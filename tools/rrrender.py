@@ -761,16 +761,18 @@ def line_points(x0, y0, x1, y1):
 # (its pixels' box) after the lines' - so it is erased and listed as a
 # line's piece is, on every page. A shape is spans (dy, dx0, dx1) from the
 # head (x0, y0): row y0 + dy, pixels [x0 + dx0, x0 + dx1). A missile adds
-# two tail dots toward (x1, y1), the delta clamped to +-MARK_TAIL each way:
-# at head + (d SAR 1) and head + d. A flare TWINKLES: '+' and 'x' by
-# ((seq >> 1) + its index) & 1, seq the packet's RRSC_SEQ.
+# one tail dot toward (x1, y1), at head + d, the delta clamped to
+# +-MARK_TAIL each way. A flare TWINKLES: a '+' and a single bright dot, by
+# ((seq >> 1) + its index) & 1, seq the packet's RRSC_SEQ. (Each span is a
+# call of R3D's line span, so the shapes are few spans: a missile three
+# calls, a flare three or one - cheaper than the line it replaced.)
 # =====================================================================
-MARK_TAIL = 4
+MARK_TAIL = 2
 MARK_SHAPES = {
     "msl": [(0, 0, 2), (1, 0, 2)],                  # yours: a 2x2 block
     "emsl": [(0, -1, 2), (1, 0, 1)],                # the enemy's: a bar, a dot under it
     "fl0": [(-1, 0, 1), (0, -1, 2), (1, 0, 1)],     # a flare: '+'
-    "fl1": [(-1, -1, 0), (-1, 1, 2), (0, 0, 1), (1, -1, 0), (1, 1, 2)],     # ...'x'
+    "fl1": [(0, 0, 1)],                             # ...and its twinkle: one dot
 }
 MK_FLARE, MK_ENEMY = 2, 0x80
 
@@ -785,7 +787,7 @@ def mark_shape(mk, j, seq):
         sh = MARK_SHAPES["emsl" if kind & MK_ENEMY else "msl"]
         tdx = max(-MARK_TAIL, min(MARK_TAIL, x1 - x0))
         tdy = max(-MARK_TAIL, min(MARK_TAIL, y1 - y0))
-        tail = [(x0 + (tdx >> 1), y0 + (tdy >> 1)), (x0 + tdx, y0 + tdy)]
+        tail = [(x0 + tdx, y0 + tdy)]
     return [(y0 + dy, x0 + a, x0 + b) for dy, a, b in sh], tail
 
 

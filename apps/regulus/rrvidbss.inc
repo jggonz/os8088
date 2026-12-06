@@ -7,6 +7,8 @@
 ; cannot drift apart.
 ; =============================================================================
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
+VVAR vid_ukey, 4                ; ...what they show, as the last pass saw it
+VVAR vid_upend, 1               ; ...and passes left to look at them
 VVAR vid_artok, 1               ; REGULUS.ART is in TABLES (vid_artld)
 VVAR vid_aok, 1                 ; ...and the panel's portraits are drawn
 VVAR vid_aseg, 2                ; the page vid_anim draws (vid_atgt)...

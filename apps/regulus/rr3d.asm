@@ -3524,17 +3524,13 @@ r3_lndrawx:
 
 ; r3_mkdraw - the marks (rrrender.draw_mark, mark_box): each a few spans of
 ; its ink's DOT colour (R3_LSPAN, a line's row, clamped to the view) and a
-; missile's two tail dots; its piece - its pixels' box - the line slot after
+; missile's tail dot; its piece - its pixels' box - the line slot after
 ; the lines' (r3_nln, counted on), one piece
 r3_mkdraw:
     mov es, [r3_dseg]
     mov byte [r3_mkj], 0
+    mov si, r3_mk
 .m:
-    mov al, [r3_mkj]
-    mov ah, RRSM_SIZE
-    mul ah
-    add ax, r3_mk
-    mov si, ax
     mov [r3_mkp], si
     mov bl, [si + RRSM_INK]         ; the ink's dot colour, as a line's
     xor bh, bh
@@ -3542,12 +3538,6 @@ r3_mkdraw:
     mov ah, al
     mov [r3_lpat], ax
     mov [r3_lpat + 2], ax
-    mov ax, 7FFFh                   ; the box: none yet
-    mov [r3_mbx0], ax
-    mov [r3_mby0], ax
-    mov ax, 8000h
-    mov [r3_mbx1], ax
-    mov [r3_mby1], ax
     mov di, r3_mkfl0                ; the shape
     mov al, [si + RRSM_KIND]
     test al, RRMK_FLARE
@@ -3565,59 +3555,78 @@ r3_mkdraw:
     jz .sh
     mov di, r3_mkemsl
 .sh:
-    mov cl, [di]                    ; its spans: db n, then (dy, dx0, dx1)
-    inc di
+    mov al, [di + 1]                ; its box: the shape's extents from the
+    cbw                             ; head (the tail grows it below)
+    add ax, [si + RRSM_X0]
+    mov [r3_mbx0], ax
+    mov al, [di + 2]
+    cbw
+    add ax, [si + RRSM_X0]
+    mov [r3_mbx1], ax
+    mov al, [di + 3]
+    cbw
+    add ax, [si + RRSM_Y0]
+    mov [r3_mby0], ax
+    mov al, [di + 4]
+    cbw
+    add ax, [si + RRSM_Y0]
+    mov [r3_mby1], ax
+    mov cl, [di]                    ; its spans: (dy, dx0, dx1)
+    add di, 5
 .sp:
     push cx
-    mov si, [r3_mkp]
-    mov al, [di]                    ; the row
+    push di
+    mov al, [di]
     cbw
     add ax, [si + RRSM_Y0]
     mov dx, ax
-    mov al, [di + 1]
-    cbw
-    add ax, [si + RRSM_X0]
-    mov bx, ax
     mov al, [di + 2]
     cbw
     add ax, [si + RRSM_X0]
     mov cx, ax
-    mov ax, bx
-    add di, 3
-    push di
-    call r3_mkspan
+    mov al, [di + 1]
+    cbw
+    add ax, [si + RRSM_X0]
+    mov si, r3_lpat
+    call R3_LSPAN
     pop di
     pop cx
+    add di, 3
+    mov si, [r3_mkp]
     dec cl
     jnz .sp
-    mov si, [r3_mkp]
     test byte [si + RRSM_KIND], RRMK_FLARE
     jnz .box
-    mov ax, [si + RRSM_X1]          ; a missile's tail: the delta clamped to
-    sub ax, [si + RRSM_X0]          ; +-R3_MKTAIL each way, dots at head +
-    call r3_mkclamp                 ; (d SAR 1) and head + d
-    mov [r3_mtdx], ax
-    mov ax, [si + RRSM_Y1]
-    sub ax, [si + RRSM_Y0]
+    mov ax, [si + RRSM_Y1]          ; a missile's tail: one dot at head + the
+    sub ax, [si + RRSM_Y0]          ; delta, clamped to +-R3_MKTAIL each way
     call r3_mkclamp
-    mov [r3_mtdy], ax
-    sar ax, 1
     add ax, [si + RRSM_Y0]
     mov dx, ax
-    mov ax, [r3_mtdx]
-    sar ax, 1
+    cmp ax, [r3_mby0]               ; (the box grows to hold it)
+    jge .t0
+    mov [r3_mby0], ax
+.t0:
+    inc ax
+    cmp ax, [r3_mby1]
+    jle .t1
+    mov [r3_mby1], ax
+.t1:
+    mov ax, [si + RRSM_X1]
+    sub ax, [si + RRSM_X0]
+    call r3_mkclamp
     add ax, [si + RRSM_X0]
+    cmp ax, [r3_mbx0]
+    jge .t2
+    mov [r3_mbx0], ax
+.t2:
     mov cx, ax
     inc cx
-    call r3_mkspan
-    mov si, [r3_mkp]
-    mov dx, [r3_mtdy]
-    add dx, [si + RRSM_Y0]
-    mov ax, [r3_mtdx]
-    add ax, [si + RRSM_X0]
-    mov cx, ax
-    inc cx
-    call r3_mkspan
+    cmp cx, [r3_mbx1]
+    jle .t3
+    mov [r3_mbx1], cx
+.t3:
+    mov si, r3_lpat
+    call R3_LSPAN
 .box:
     mov bl, [r3_nln]                ; its piece: the next line slot's one box
     xor bh, bh
@@ -3636,6 +3645,8 @@ r3_mkdraw:
     mov dx, [r3_mby1]
     call r3_pxbox
     inc byte [r3_nln]
+    mov si, [r3_mkp]
+    add si, RRSM_SIZE
     inc byte [r3_mkj]
     mov al, [r3_mkj]
     cmp al, [r3_nmk]
@@ -3652,30 +3663,6 @@ r3_mkdraw:
 %endif
     ret
 
-; r3_mkspan - a mark's span: DX = the row, [AX, CX) the pixels, in the
-; colour at r3_lpat; its box grown (unclamped: r3_pxbox clamps it)
-r3_mkspan:
-    cmp ax, [r3_mbx0]
-    jge .1
-    mov [r3_mbx0], ax
-.1:
-    cmp cx, [r3_mbx1]
-    jle .2
-    mov [r3_mbx1], cx
-.2:
-    cmp dx, [r3_mby0]
-    jge .3
-    mov [r3_mby0], dx
-.3:
-    inc dx
-    cmp dx, [r3_mby1]
-    jle .4
-    mov [r3_mby1], dx
-.4:
-    dec dx
-    mov si, r3_lpat
-    jmp R3_LSPAN
-
 ; r3_mkclamp - AX into -R3_MKTAIL .. R3_MKTAIL
 r3_mkclamp:
     cmp ax, R3_MKTAIL
@@ -3688,12 +3675,13 @@ r3_mkclamp:
 .b:
     ret
 
-R3_MKTAIL   equ 4                   ; rrrender MARK_TAIL
-; the shapes (rrrender MARK_SHAPES): db spans, then (dy, dx0, dx1) a span
-r3_mkmsl:   db 2, 0, 0, 2, 1, 0, 2                              ; yours: 2x2
-r3_mkemsl:  db 2, 0, -1, 2, 1, 0, 1                             ; the enemy's
-r3_mkfl0:   db 3, -1, 0, 1, 0, -1, 2, 1, 0, 1                   ; a flare '+'
-r3_mkfl1:   db 5, -1, -1, 0, -1, 1, 2, 0, 0, 1, 1, -1, 0, 1, 1, 2   ; ...'x'
+R3_MKTAIL   equ 2                   ; rrrender MARK_TAIL
+; the shapes (rrrender MARK_SHAPES): db spans, db the x extent (from, to),
+; db the y extent (from, to: exclusive ends), then (dy, dx0, dx1) a span
+r3_mkmsl:   db 2, 0, 2, 0, 2, 0, 0, 2, 1, 0, 2              ; yours: 2x2
+r3_mkemsl:  db 2, -1, 2, 0, 2, 0, -1, 2, 1, 0, 1            ; the enemy's
+r3_mkfl0:   db 3, -1, 2, -1, 2, -1, 0, 1, 0, -1, 2, 1, 0, 1 ; a flare '+'
+r3_mkfl1:   db 1, 0, 1, 0, 1, 0, 0, 1                       ; ...twinkling
 
 ; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
 ; Keeps every register but AX.
@@ -5439,8 +5427,6 @@ R3VAR r3_mbx0, 2                    ; ...its box (view pixels, exclusive),
 R3VAR r3_mby0, 2
 R3VAR r3_mbx1, 2
 R3VAR r3_mby1, 2
-R3VAR r3_mtdx, 2                    ; ...and its tail's delta
-R3VAR r3_mtdy, 2
 R3VAR r3_lpc, 2
 R3VAR r3_lpp, 2
 R3VAR r3_lnc, 2

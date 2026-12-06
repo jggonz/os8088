@@ -32,9 +32,11 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 | the bad-scene benchmark | `tools/rrbench.py` | 6.5's measurement: snapshots a build, runs the host-stepped fight on MartyPC's three machines, reports per stage |
 | the exactness harness | `tools/rrexact.py` | 11.3's check: pins packets through SCENE and diffs what R3D drew against `rrrender` |
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
+| the portraits and comms | `tools/rrface.py` | the pilots' art (`apps/regulus/art/pilots/*.face`) and the comms (`apps/regulus/art/comms.txt`) into `REGULUS.ART`, the game's data file beside the package (13.5) |
 
-The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA; a lone
-Hercules's two pages, section 8.4), `rrvp.asm`
+The modules so far: `rrvid.asm` (VID, slot V: two builds of the one source,
+VIDH for Hercules - a lone Hercules's two pages, section 8.4 - and VIDC for
+the CGA, section 13), `rrvp.asm`
 (VP, slot V on a VGA or an EGA: section 8.3), `rr3d.asm` (R3D, slot W2:
 section 11; four builds of the one source, R3D, R3DC, R3DP and R3DH, one a
 format or a target - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
@@ -64,7 +66,7 @@ kernel for no memory. Rows, in order:
 | 10 | TABLES | 8 | `RRSEG_TABLES` |
 | 11 | MODELS | 16 | `RRSEG_MODELS` |
 | 12 | the MODULE CACHE (section 7.4) | 56 | `RR_CACHE_KB` |
-| 13..22 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH | - | - |
+| 13..23 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, VIDC | - | - |
 
 The launch claim is **242KB** plus the spine: 186KB of slots and shared
 segments and the 56KB module cache. The ceiling for the whole game is 448KB
@@ -81,9 +83,10 @@ the build when:
   in `regulus.asm`);
 - a module's `abi` differs from `RR_ABI`, or its header is malformed;
 - a module's listing shows a direct far call, which is a kernel cell;
-- the modules one machine caches (section 7.4: every module, but one of
-  slot V's two alternates and one of slot W2's four) pass the cache's
-  `RR_CACHE_KB`, or that is over 64.
+- the modules one machine caches (section 7.4: every module, but of the
+  alternates - slot V's three, slot W2's four - only the pair a machine
+  loads, `rrbudget.py`'s `MACHINES`) pass the cache's `RR_CACHE_KB`, or that
+  is over 64.
 
 A module that passes 75% is split by the overall plan's 4.7 playbook. The
 spine holds nothing game-specific: a routine that knows what a ship is does
@@ -155,6 +158,7 @@ whichever module occupies the slot answers them.
 | V | `RRV_V_HUD` 5 | - | at most one instrument redrawn (section 13.3) |
 | V | `RRV_V_PICK` 6 | AX = FSX caps mask, DX = `VID_*` kind, CX = attempt | AL = an `FSXM_*` to try; CF=1 no more |
 | V | `RRV_V_SETUP` 7 | DX:SI -> the kernel's `FSI_*` block | `RRC_GEOM` of its own context filled; CF=1 cannot |
+| V | `RRV_V_OPTS` 8 | - | the options record changed: apply it (5.4; `RRO_NOFACE`, 13.5) |
 | W1 | `RRV_W1_TICK` 4 | AX = the input word | one simulation tick |
 | W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
 | W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
@@ -311,7 +315,8 @@ frame nothing.
 | 1 `RRO_DUST` | star dust particles | 0 = 16, 1 = 12 | FLT (`fl_optap`: `RRSC_NDUST`) |
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
-| 4..7 | room for more options | 0 | - |
+| 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
+| 5..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
 | 10 `RRO_DEFS` | no file was read: the door sets the adapter's defaults | | the door |
@@ -392,7 +397,7 @@ long before the patched instruction runs:
 | mechanism | the worked example | off-cost |
 |---|---|---|
 | **a patched immediate** | FLT: FRAME's `mov byte [es:RRSC_FLAGS], RRSF_EXT` and `mov byte [es:RRSC_NDUST], FL_NDUST` are the instructions there were before the options; `fl_optap` writes `RRSF_EXT | RRSF_ILACE` or `FL_NDUST12` into their last byte (`fl_oflg`, `fl_ondu`) | 0 |
-| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top | 0 a service |
+| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top. VID and VP, `RRO_NOFACE` (13.5): `vid_optap` puts the plain HUD verb in their `RRV_V_HUD` entry, or `vid_ahud` / `vp_ahud` (the faces' look, then the plain verb) | 0 a service, 0 a frame |
 | **a patched operand address** | SND, music off: `sn_target`'s `mov al, [sn_want]` reads `sn_ff` (a byte holding "no song") instead; `sn_optap` then makes the next service poll | 0 |
 | **a patch table, in and out** | R3D, the interlace (11.3.1): `r3_iltab` lists every word that differs between the code with no interlace and the interlace-aware code - a `CALL`'s operand (`r3_fillbox` / `r3_fillbd`, `r3_inprv` / `r3_inprvil`, `r3_bddraw` / `r3_bddrawil`, `r3_pair` / `r3_pairil`, `r3_pair` / `r3_pairend`), a `MOV CX`'s count (the histories' flag byte carried or not), `r3_lput`'s five bytes - and `r3_ilset` writes one column or the other. A build that draws a page (R3DP, R3DH: 8.3, 8.4) has no list, so no list rows, and has `r3_hswap`'s count instead: the parked page's flag is traded with the live one's only while aware, and `r3_ilframe` stays aware while EITHER page's history holds an interlaced box | 0 |
 | **an existing branch as the door** | R3D learns of the interlace from the packet, not the record (the options page's preview, the exactness harness and a recording all hand it packets): `r3_draw`'s test for a producer's packet became `cmp byte [es:RRSC_FLAGS], RRSF_EXT` / `je` - the same bytes and cycles - so a packet with an option's flag FAILS it and falls to `r3_ilframe`, which patches in; while aware the compare's operand is 0FFh so every frame comes that way, and when no packet asks and no history holds an interlaced box `r3_ilframe` patches out. VID learns from the list: `RRDN_ILACE` (80h) in `RRD_NRECT` fails the cap test `vid_present` always made (`cmp al, RRD_MAXRECT` / `jbe`), and the cap's arm, `vid_over`, runs the interlaced pass | 0 |
@@ -1109,9 +1114,9 @@ card too, and reads `RRG_VSTRIDE` (56) only as the row's check.
 +1       db ndust                 RRD_NDUST, 0..80
 +2       22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
 +90      80 x (db xb, y)          RRD_DUST: single bytes
-+250     db nlrect                RRD_NLRECT, 0..128
++250     db nlrect                RRD_NLRECT, 0..136
 +256     the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
-+0x3800  128 x (db xb, y, wb, h)  RRD_LRECT: the lines' pieces, after the pixels
++0x3800  136 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces, after the pixels
 ```
 
 The renderer **rewrites** the list every frame. VID copies each listed
@@ -1425,7 +1430,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 `RRSC_SIZE` is 420 of SCENE's 2KB: what R3D copies. **The extension**
 (`RR_ABI` 7) follows it, so nothing above moves; FLT writes it (12.4) and
-no renderer reads it yet:
+R3D draws it (11.3.2):
 
 | offset | field |
 |---|---|
@@ -1433,8 +1438,9 @@ no renderer reads it yet:
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 
-`RRSC_XEND` is 464. The models R3D carries are `RRMDL_FIGHTER`
-0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
+`RRSC_XEND` is 464 (`rrrender.pack_scene` writes up to it: the scene
+dict's `flash`, `marks` and `seq`). The models R3D carries are
+`RRMDL_FIGHTER` 0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
 
 ### 11.2 Who writes it
 
@@ -1606,15 +1612,58 @@ and its two row loops, the row table's for a card neither interleave
 describes, `vid_over`). With every option off a frame pays nothing for
 them (5.4, 6.5).
 
-**VID is at 75.9% of its slot** with this (12,431 of 16,384 bytes; it was
+**VID was at 75.9% of its slot** with this (12,431 of 16,384 bytes; it was
 74.5%), **and at 82.6% with a lone Hercules's pages** (8.4: 13,531 bytes - the
 flip, the 32KB page copy, a second page's instrument caches, 512 bytes of
 bss, and rrvidhud.inc's two-page code, which VP shares): over the 75% line
-where section 2 says a module is split, under the 90% gate. Not split here; the split that suggests itself is the W2 split's
-(11.5): VID carries both of its formats' cockpit art (Hercules' 3,314 bytes,
-the CGA's 1,058) where a machine only ever draws one, so a VIDH and a VIDC,
-each with one format's art and instruments, would each be some 1-3KB
-smaller - the door's `rr_mapid` already picks slot V's module by adapter.
+where section 2 says a module is split. **It is split now** (13: VIDH and
+VIDC, the W2 split's shape), each build with one format's art and code.
+
+### 11.3.2 The hit flash and the marks (the extension, `RR_ABI` 7)
+
+The owner's two (COMBAT-PLAN Wave 7): *a hit flashes the enemy at next to
+no cost*, and missiles and flares *drawn simply*. `tools/rrrender.py` is
+the rule (`draw_mesh(..., flash)`, `MARK_SHAPES`, `mark_shape`,
+`mark_box`, `draw_mark`), and `tools/rrexact.py`'s 13 `FX` scenes pin both
+on all four paths (`MACHINE ADAPTER fx` runs them alone).
+
+- **The flash is an ink swap at draw time.** An object whose `RRSC_FLASH`
+  byte is not 0 has EVERY visible face drawn in `FLASH_INK` - hull, shade
+  7: solid white on all three formats - the same polygons, the same
+  order, the same rows; never a second draw. R3D does it by patching the
+  two instructions that make a face's ink (`mov ah, [rr_shade + bx]`, `mov
+  al, [si]`, at `..@r3_fka` and `..@r3_fkb`) into `mov ah, 7` / NOPs and
+  `mov al, 0` for that object (`r3_drawfx`) and back after it (the bytes as
+  assembled kept at INIT, `r3_fsv`). A flashing face is CHEAPER than a lit
+  one: two immediates for two loads, and one ink, so the cores' patterns
+  are patched once an object instead of once an ink.
+- **A mark is a few pixels in its ink's DOT colour**, after the lines, by
+  shape - yours a 2 x 2 block from the head, the enemy's a three-pixel bar
+  with a dot under its middle, so the two read apart on Hercules where both
+  inks are lit; a missile adds two tail dots toward its tail point (the
+  delta clamped to 4 pixels each way, at half and whole); a flare TWINKLES
+  between `+` and `x` by `((RRSC_SEQ >> 1) + its index) & 1`. R3D draws a
+  mark's spans with the format's line span (`R3_LSPAN`: COMPOSE's, the
+  card's, the planar latch path), clamped to the view.
+- **A mark is a line's PIECE.** Its pixels' box (px_box-clamped; none off
+  the view) is the one piece of the line slot after the lines' (`r3_nln`,
+  counted on: twelve slots, `R3_NLE`), so last frame's marks are erased,
+  listed and kept per page exactly as lines' pieces are, by the code that
+  always ran - no mark-specific erase, list or page history. The lines'
+  piece list grew to 136 (`RRD_MAXLRECT`, 8.2: 8 x 8 + 4 a frame, two
+  frames).
+- **None of it runs in a frame that has neither** (the same discipline as
+  5.4's, though neither is an option). `r3_draw` makes ONE test a frame -
+  `mov ax, [es:RRSC_FLASH]` / `or ax, [es:RRSC_NMARK]` / `jnz`, the
+  extension's two flash bytes and its count in two words - and only a
+  frame with a flash or a mark goes to `r3_xtra`, which copies them and
+  patches two CALLs: the mesh loop's (`..@r3_mcall`) to `r3_drawfx` when an
+  object flashes, the lines' (`..@r3_lcall`) to `r3_lndrawx`, which every
+  frame reaches after the meshes, puts both back and draws the marks.
+  Measured with the bench (6.5).
+- With R3D drawing them, `FL_MKLINES` is 0 in `rrflt.asm` (12.4): a missile
+  is a mark alone and a flare no longer a three-pixel bar (`rrsim.py
+  frame_publish(..., mklines=False)` is the packet FLT writes now).
 
 ### 11.4 Where the tables and models live
 
@@ -1800,10 +1849,10 @@ edge - a converging tracer.
 
 **`RR_SIMVER` 7: the rest of the packet** (`rrsim.py frame_publish` is the
 rule, word for word, and `FrameState` what FLT keeps between FRAMEs): a
-missile is drawn as a bolt is (its line) and is also a MARK; a flare is a
-mark at its point and, standing in until R3D draws marks, a three-pixel bar
-in `sun` shade 7 (`FL_MKLINES` 1 in `rrflt.asm`: the renderer's agent sets
-it 0 when R3D draws `RRSC_MARK`). `RRSC_FLASH` (11.1): object 0 flashes
+missile is a MARK and a flare a mark at its point (`sun` shade 7), and R3D
+draws them (11.3.2) - `FL_MKLINES` is 0 in `rrflt.asm`, `frame_publish`'s
+`mklines=False`. (With 1 a missile was also drawn as a bolt's line and a
+flare as a three-pixel bar: the stand-in until R3D drew the marks.) `RRSC_FLASH` (11.1): object 0 flashes
 `FL_FLASHN` frames after a hit on it (`EV_E_SHIELD` or `EV_E_HULL` since
 the last packet), counting down a frame. The cockpit's extras are the RRSX
 block (13.1.1). Measured exact against the rule on MartyPC, CGA and

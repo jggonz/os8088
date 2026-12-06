@@ -346,6 +346,7 @@ vid_hreset:
     mov word [vid_icb], vid_ic
     mov al, [si + RPH_NURG]         ; the URGENT ones, first (13.3)
     mov [vid_nurg], al
+    mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
     mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
 
@@ -416,9 +417,24 @@ vid_hud:
     mov [vid_fpsd], ax
     call vid_derive
 .pass:
-    mov cl, [vid_nurg]              ; THE URGENT instruments - the HIT lamp,
-    xor ch, ch                      ; the missile warning, the lock: looked at
-    jcxz .rr                        ; in every pass, and a redraw ends it
+    mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
+    mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
+    cmp ax, [vid_ukey]              ; lock: while what they show (PFLASH,
+    jne .uk                         ; WARN, PLOCK, LOCKT) has moved in the
+    cmp dx, [vid_ukey + 2]          ; last few passes, looked at in every
+    jne .uk                         ; pass, and a redraw ends it
+    cmp byte [vid_upend], 0
+    je .rr
+    dec byte [vid_upend]
+    jmp short .ug
+.uk:
+    mov [vid_ukey], ax
+    mov [vid_ukey + 2], dx
+    mov byte [vid_upend], 7         ; (each of three, on each of two pages)
+.ug:
+    mov cl, [vid_nurg]
+    xor ch, ch
+    jcxz .rr
     mov si, [vid_ib]
     mov bx, [vid_icb]
 .u:
@@ -799,15 +815,8 @@ vid_ktext:
 .n5:
     cmp cl, TS_LOCK
     jne .n6
-    mov al, [vid_iv + VIV_X + RRSX_PLOCK]       ; the lock: its state, and a
-    mov ah, 4                                   ; quarter of its count
-    mul ah
-    mov cl, [vid_iv + VIV_X + RRSX_LOCKT]
-    or cl, cl
-    jz .l0
-    div cl
-.l0:
-    mov ah, [vid_iv + VIV_X + RRSX_LOCK]
+    mov al, [vid_iv + VIV_X + RRSX_PLOCK]       ; the lock: its count, its
+    mov ah, [vid_iv + VIV_X + RRSX_LOCK]        ; state
     jmp .key
 .n6:
     xor ah, ah                      ; TS_WARN
@@ -954,10 +963,21 @@ vid_format:
     jne .w2
     or ah, ah                       ; the lock: none blank, locked "LOCK",
     jz .rx                          ; locking its letters lit as the count
-    mov si, vid_s_lock              ; rises ("LO..")
+    mov si, vid_s_lock              ; rises ("LO.."): count x 4 / LOCK_T
     mov cx, 4
     cmp ah, 2
     jae .lk
+    mov ah, 4
+    mul ah
+    mov cl, [vid_iv + VIV_X + RRSX_LOCKT]
+    or cl, cl
+    jz .l0
+    div cl
+.l0:
+    cmp al, 4
+    jb .l1
+    mov al, 3
+.l1:
     mov cl, al
     rep movsb
     mov cl, 4

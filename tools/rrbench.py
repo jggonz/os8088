@@ -135,9 +135,12 @@ def sc_w():
 
 
 def frame_input(S, f):
-    inp = S.IN_YAW_R | S.IN_FIRE1
-    if f & 4:
-        inp |= S.IN_FIRE2
+    if os.environ.get("RRQUIET"):       # the QUIET scene: no mount fired, so no
+        inp = S.IN_YAW_R                # shot, hit, flash, mark or comm - the
+    else:                               # cockpit's idle frame (REGULUS-SPEC 13.5)
+        inp = S.IN_YAW_R | S.IN_FIRE1
+        if f & 4:
+            inp |= S.IN_FIRE2
     ph = (f // 12) % 4
     if ph == 1:
         inp |= S.IN_PITCH_UP
@@ -634,7 +637,7 @@ def tdiff(fa, fb, least=1):
     print("%+7d  in all (%d -> %d)" % (tot + jit, sum(v[0] for v in A.values()), sum(v[0] for v in B.values())))
 
 
-TRF = "20,21,22,23"                     # the frames an off-cost check steps
+TRF = os.environ.get("RRTRF", "20,21,22,23")    # the frames an off-cost check steps
 
 
 def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
