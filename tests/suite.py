@@ -9134,6 +9134,17 @@ SOAK = [
         "read BAD.",
         needs=("marty",), serial=True,
         wants=("build/dosdf360.img",)),
+    Row("doslinein", "soak", py("tests/doslinein.py"), 10.0,
+        "AH=0Ah READS A LINE, AND AN EXTENDED KEY IS TWO READS (SPEC.md "
+        "96.7.4). Infocom's Zork I reads every command with AH=0Ah, which "
+        "was `.bad`: the count stayed 0 and Zork answered `I beg your "
+        "pardon?` to an empty line forever. And AH=08h on an arrow key "
+        "answered 0 and then blocked for a NEW key, the scan dropped. "
+        "tests/dostrap/linein.asm is typed `abz BS c Enter`, Up, `x`; IBM "
+        "DOS 3.30 prints three OK lines. With `.bufin` back to `.bad` LN "
+        "reads 00; without the owed scan EX and NX read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/doslinein360.img",)),
     Row("dosfcbio", "soak", py("tests/dosfcbio.py"), 10.0,
         "WORDPERFECT 4.1's DOS CALLS (SPEC.md 96.56). It left with exit code "
         "0 and nothing printed: AH=33h fell to the invalid-function arm, "

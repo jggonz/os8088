@@ -4097,7 +4097,7 @@ dos_int21:
 ; instead of jumping over two expanded ones.
 .t21:                               ; DOS_T21_N words, 00h up: the handler,
     dw .term0, .getce, .putc, .bad, .bad, .bad, .dconio, .getc   ; 00h
-    dw .getc, .puts, .bad, .kbhit, .flushin, .dskreset, .seldrv, .fcbop ; 08h
+    dw .getc, .puts, .bufin, .kbhit, .flushin, .dskreset, .seldrv, .fcbop ; 08h
     dw .fcbcl, .fcbop, .fcbop, .fcbop, .fcbrd, .fcbrd, .fcbop, .fcbop ; 10h
     dw .bad, .curdrv, .setdta, .bad, .bad, .bad, .bad, .bad   ; 18h
     dw .bad, .fcbrd, .fcbrd, .fcbop, .fcbsr, .setvec, .bad, .fcbrd ; 20h
@@ -4119,10 +4119,13 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     call dos_getkey
     jmp .ok
 .kbhit:
+    cmp byte [dos_kpend], 0         ; an extended key's SCAN is a character
+    jne .khyes                      ; waiting too (SPEC.md 96.7.4)
     mov ah, 1                       ; AH=0Bh: FFh if a character is waiting,
     int 0x16                        ; 00h if not - the poll a program spins on
     mov al, 0
     jz .khdone
+.khyes:
     mov al, 0xFF
 .khdone:
     jmp .ok
@@ -6012,11 +6015,8 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     call dos_tty
     jmp .ok
 .dcin:
-    mov ah, 1
-    int 0x16
-    jz .dcnone
-    xor ah, ah
-    int 0x16                        ; AL = the character, and TAKE it
+    call dos_trykey                 ; AL = the character, and TAKE it - or
+    jz .dcnone                      ; the scan an extended key owes
     and word [bp+8], 0xFFBF         ; ZF=0: there was one
     jmp .ok
 .dcnone:
@@ -6038,18 +6038,87 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     int 0x16
     jmp short .fl_loop
 .fl_done:
+    mov byte [dos_kpend], 0         ; ...and the half-read extended key too
     pop ax
     mov ah, al
     cmp ah, 0x01
     je .getce5
     cmp ah, 0x06
     je .dconio
+    cmp ah, 0x0A
+    je .bufin
     cmp ah, 0x07
     je .getce5
     cmp ah, 0x08
     je .getce5
     jmp .ok                         ; flushed, and the rest is not ours
 .getce5: jmp .getce                 ; a near door, as above
+
+.bufin:
+    ; AH=0Ah - BUFFERED KEYBOARD INPUT (SPEC.md 96.7.4): DS:DX = the program's
+    ; buffer, [0] = its size counting the CR, out [1] = the characters typed
+    ; and [2..] them, CR-terminated. It was `.bad`, so a program that reads its
+    ; lines this way - Infocom's interpreters, EDLIN, compiled BASIC's INPUT -
+    ; got CF and an unchanged count, and Zork I answered "I beg your pardon?"
+    ; to a line nobody had typed, forever. BS rubs one out, Esc the whole line,
+    ; a full line rings; DOS's F1-F5 template keys are not served.
+    push bx
+    mov si, dx                      ; SI is the gate's (SPEC.md 96.7.1)
+    xor bx, bx                      ; BX = typed so far: dos_tty keeps it
+    mov es, [bp]                    ; the PROGRAM's DS, off the frame
+    cmp byte [es:si], bl
+    je .bi_out                      ; a zero-size buffer reads nothing
+.bi_key:
+    call dos_getkey
+    mov es, [bp]                    ; a ROM teletype may not keep ES
+    cmp al, 13
+    je .bi_cr
+    cmp al, 8
+    je .bi_bs
+    cmp al, 27
+    je .bi_esc
+    or al, al
+    jz .bi_ext
+    mov ah, [es:si]
+    dec ah                          ; the CR's byte is not the typist's
+    cmp bl, ah
+    jae .bi_bell
+    mov [es:si+bx+2], al
+    inc bx
+    call dos_tty
+    jmp short .bi_key
+.bi_ext:
+    call dos_getkey                 ; an extended key's scan: not ours
+    jmp short .bi_key
+.bi_bell:
+    mov al, 7
+    call dos_tty
+    jmp short .bi_key
+.bi_esc:
+    or bx, bx
+    jz .bi_key
+    call .bi_rub
+    jmp short .bi_esc
+.bi_bs:
+    or bx, bx
+    jz .bi_key
+    call .bi_rub
+    jmp short .bi_key
+.bi_cr:
+    mov [es:si+bx+2], al
+    call dos_tty                    ; DOS echoes the CR and NOT a line feed
+.bi_out:
+    mov [es:si+1], bl
+    pop bx
+    jmp .ok
+.bi_rub:                            ; one character back: BS, blank, BS
+    dec bx
+    mov al, 8
+    call dos_tty
+    mov al, ' '
+    call dos_tty
+    mov al, 8
+    jmp dos_tty
 
 .bad:
     mov [dos_badfn], ah             ; the window NAMES it (SPEC.md 47): an
@@ -6605,17 +6674,37 @@ dos_getkey:
     push dx                         ; them - DOS preserves every register but a
 .poll:                              ; call's documented outputs, and INT 21h
                                     ; here hands back whatever a handler left
-    mov ah, 1
-    int 0x16                        ; ZF=0 with a key waiting, and it is NOT
-    jnz .take                       ; consumed by the check
+    call dos_trykey
+    jnz .take
     call dos_mou_read               ; ...so keep the button edges alive
     jmp short .poll
 .take:
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; dos_trykey - ZF=1: nothing waiting; ZF=0: AL = the character, TAKEN.
+; **AN EXTENDED KEY IS TWO CHARACTERS** (SPEC.md 96.7.4): the ROM answers
+; AL = 0 with the scan in AH, and DOS hands the 0 now and the scan on the
+; NEXT read - which is what `getch() == 0 ? getch()` is written against. It
+; used to hand the 0 and drop the scan, so the second read waited for a NEW
+; key and every arrow key cost two presses and arrived as the wrong one.
+dos_trykey:
+    mov al, 0
+    xchg al, [dos_kpend]
+    or al, al
+    jnz .out                        ; ZF=0: the scan we owed
+    mov ah, 1
+    int 0x16                        ; ZF=0 with a key waiting, and it is NOT
+    jz .out                         ; consumed by the check
     xor ah, ah
-    int 0x16                        ; AL = the character, AH = the scan code.
-    pop dx                          ; An extended key answers AL = 0 and DOS
-    pop cx                          ; makes the caller ask twice for the scan;
-    pop bx                          ; wave 1 hands back the 0 and no more
+    int 0x16                        ; AL = the character, AH = the scan code
+    or al, al
+    jnz .out
+    mov [dos_kpend], ah             ; ...owed. Ctrl-Break's 0000 owes nothing
+    or ah, 1                        ; ZF=0: there WAS a key, its AL is 0
+.out:
     ret
 %endif                              ; DOS_EXTCORE
 %ifndef DOS_EXTCORE                ; THE CORE (SPEC.md 96.44)
@@ -18105,6 +18194,8 @@ dos_fh_fill:
     HBSS DOS_B_CMDX,    2           ; the column the prompt ended on, which is
                                     ; how far back BS may rub (SPEC.md 96.33.3)
     HBSS DOS_B_CMDN,    2           ; ...and how much of dsh_line is typed
+    DBSS DOS_B_KPEND,   1           ; an extended key's scan, owed to the next
+                                    ; character read (SPEC.md 96.7.4)
 
 %ifdef DOS_MEGA                     ; both hosts of one build, so not rule 1's
     DBSS DOS_B_HSLOT,   2           ; the HMA host's slot maker (dos_hvec), or
@@ -18442,6 +18533,7 @@ dos_state equ dos_hbss + DOS_B_STATE   ; byte: DST_*
 dos_err     equ DOS_CBASE + DOS_B_ERR     ; byte: DER_*, when DST_ERR
 dos_exit    equ DOS_CBASE + DOS_B_EXIT    ; byte: the program's exit code
 dos_badfn   equ DOS_CBASE + DOS_B_BADFN   ; byte: the AH we lack
+dos_kpend   equ DOS_CBASE + DOS_B_KPEND   ; byte: an extended key's scan
 dos_dir equ dos_hbss + DOS_B_DIR     ; word: its folder's cluster
 dos_vol     equ DOS_CBASE + DOS_B_VOL     ; byte: ...and its volume
 dos_name    equ DOS_CBASE + DOS_B_NAME    ; 16:   its NUL 8.3 name

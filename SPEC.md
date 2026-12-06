@@ -190284,6 +190284,37 @@ three-byte epilogue for the same reason, the tick with no event handler being
 the common one and the far `.out` having cost it a near jump every 55 ms.
 Together with §96.44.15 the core part went **16,382 -> 15,311 bytes**.
 
+#### 96.7.4 `AH=0Ah` reads a line, and an extended key is TWO characters
+
+**`AH=0Ah`, buffered keyboard input, was `.bad`** - the one console input call
+a program reads a whole line with, and the table had a hole where it belonged.
+A program got CF and an unchanged buffer, and nothing about that refusal looks
+like a refusal to the program: the count byte at `[DX+1]` is whatever it was,
+usually 0, so the program sees an EMPTY LINE, typed at once. Infocom's Zork I
+(`_ZORK1.COM`, 1984) is the report: it answered *"I beg your pardon?"* to a
+line nobody had typed, as fast as the screen would scroll. DOS compatibility
+run 2 found it (docs/reports/DOS-COMPAT-RUN2-2026-12-06.md).
+
+`.bufin` is the editor DOS's is, less the template: `[DS:DX]` is the size
+counting the CR, characters are echoed through `dos_tty` (so the window's
+console and the ROM teletype both see them), **BS** rubs one out with BS,
+blank, BS, **Esc** rubs out the whole line, a full line rings `07h` and takes
+nothing, and **CR** is stored, echoed WITHOUT a line feed - DOS's own echo, and
+what a program that prints its own LF expects - and ends the call with the
+count at `[DX+1]`. An extended key is read and dropped. DOS's F1-F5 template
+keys are not served; neither is Ctrl-C inside the line. `AH=0Ch` with
+`AL = 0Ah` flushes and then is this call, as DOS's is.
+
+**`dos_getkey` dropped half of every extended key.** The ROM answers an arrow
+or a function key as `AL = 0`, `AH = scan`, and DOS hands the 0 on one read
+and the scan on the NEXT - the shape `getch() == 0 ? getch()` is written
+against in every C runtime of the period. The 0 went back and the scan was
+discarded, so the second read blocked for a NEW key and returned THAT: every
+arrow key cost two presses and arrived as the wrong key. `dos_trykey` keeps the
+owed scan in `dos_kpend`, one core byte, and every character read (`01h`,
+`06h`, `07h`, `08h`, `0Ah`) takes it before asking the ROM; `0Bh` reports it
+as waiting, and `0Ch`'s flush clears it. Ctrl-Break's `0000h` owes nothing.
+
 #### 96.12.1.1 `AH=4Eh`'s CX is a MASK, and ignoring it answers the wrong question
 
 `AH=4Eh` takes an attribute mask in `CX`, and os8088 DOS ignored it. That is not

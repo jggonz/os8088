@@ -9102,6 +9102,15 @@ $(BUILD)/DFFLAG.COM: tests/dostrap/dfflag.asm | $(BUILD)
 $(BUILD)/dosdf360.img: $(BUILD)/DFFLAG.COM tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/DFFLAG.COM
 
+# ...and the line editor's (SPEC.md 96.7.4): AH=0Ah reads `abz BS c Enter` as
+# `abc`, and an arrow key read with AH=08h is a 0 and then its scan. The row
+# types the keys, so the disk holds nothing but the probe.
+$(BUILD)/LINEIN.COM: tests/dostrap/linein.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/linein.asm
+
+$(BUILD)/doslinein360.img: $(BUILD)/LINEIN.COM tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/LINEIN.COM
+
 # ...and the FCB file calls' (SPEC.md 96.56): WordPerfect 4.1's AH=33h, 37h and
 # 0Fh 10h 11h 13h 16h 27h 28h. The probe makes, writes, reads back, finds and
 # deletes its own files, so the disk holds nothing but itself - and must be
@@ -9336,6 +9345,7 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
         $(BUILD)/dosfcb360.img $(BUILD)/dosren360.img $(BUILD)/dossh360.img \
         $(BUILD)/dospsp360.img $(BUILD)/dosfcbio360.img \
         $(BUILD)/dosdf360.img \
+        $(BUILD)/doslinein360.img \
         $(BUILD)/dosshrink360.img $(BUILD)/doslong360.img \
         $(BUILD)/dosrange360.img $(BUILD)/irqgrab360.img
 

@@ -63,7 +63,7 @@ CORE_ORG    equ 0x0080
 ; CORE alone spends, both hosts read, and whose slack is one number in one
 ; place. Measured at the wave, with the assertion in `apps/dos/doscore.asm`.
 %ifndef DOS_MEGA
-CORE_MAX    equ 16576            ; +512 for SPEC.md 96.7.2's stack swap and
+CORE_MAX    equ 16736            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; 96.12.5's name truncation, which are 214
                                 ; bytes between them against 89 of slack. The
                                 ; two are the Playroom's whole report: a gate
@@ -182,8 +182,14 @@ CORE_MAX    equ 16576            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; a goto and the KB asked for: 14 bytes
                                 ; against 2 of slack) and the drive-only
                                 ; path's colon (96.33.21, 1): 16,572 used
+                                ; +160 for SPEC.md 96.7.4: AH=0Ah, the
+                                ; buffered line input that was `.bad`
+                                ; (Infocom's Zork I read every line as
+                                ; empty), and an extended key's scan owed
+                                ; to the next read (dos_trykey): 157 bytes
+                                ; against 5 of slack, 16,728 used
 %else                           ; **kern_mega's core is 67 bytes longer**:
-CORE_MAX    equ 17232            ; SPEC.md 96.15.4's extended-to-extended
+CORE_MAX    equ 17392            ; SPEC.md 96.15.4's extended-to-extended
 %endif                          ; move (dos_xms_move's `.bothx`), 15,409 used.
                                 ; +80, kept a multiple of 16, and paid ONLY by
                                 ; kern_mega's DOS.O88 - both of its hosts
@@ -226,6 +232,9 @@ CORE_MAX    equ 17232            ; SPEC.md 96.15.4's extended-to-extended
                                 ; +16 for COPY's destination-sized buffer
                                 ; and the drive-only path, as on kern_big's
                                 ; arm (14 bytes against 8): 17,222 used
+                                ; +160 for SPEC.md 96.7.4's AH=0Ah and
+                                ; owed extended-key scan, as on kern_big's
+                                ; arm: 17,378 used
 ; ...and the core's bss sits directly above its code, at the same offset in
 ; every host, which is what SPEC.md 96.44.2 requires of every `DBSS` cell.
 ; --- THE CORE'S BLOCK IS A BUDGET, NOT A SUM (SPEC.md 96.44.2) --------------
@@ -236,17 +245,20 @@ CORE_MAX    equ 17232            ; SPEC.md 96.15.4's extended-to-extended
 ; core cell is spent out of.
 %ifndef CORE_BSS_SIZE               ; `-DCORE_BSS_SIZE=n` is how the budget is
  %ifndef DOS_MEGA                   ; probed: bisect on it and the assertion
-CORE_BSS_SIZE equ 3818              ; below names the exact figure. +6 for
+CORE_BSS_SIZE equ 3819              ; below names the exact figure. +6 for
                                     ; dos_vcb, a byte a volume, less the
                                     ; launch-only word it replaced (SPEC.md
                                     ; 96.11.11); +301 for DOS_NFH 8 -> 15,
-                                    ; seven handle records (SPEC.md 96.11.12)
+                                    ; seven handle records (SPEC.md 96.11.12);
+                                    ; +1 for dos_kpend, an extended key's
+                                    ; owed scan (SPEC.md 96.7.4)
  %else                              ; kern_mega's +2 is `dos_hslot`, the HMA
-CORE_BSS_SIZE equ 3822              ; host's slot maker (KERN-MEGA-DOS-PLAN
+CORE_BSS_SIZE equ 3823              ; host's slot maker (KERN-MEGA-DOS-PLAN
                                     ; 10.5 defect 4), and +2 again for
                                     ; DHK_XUNP, the child's EXEPACK hook
                                     ; (SPEC.md 96.40.9.1) - DHK_NENT 7 -> 8
-                                    ; grows dos_hkv on kern_mega alone
+                                    ; grows dos_hkv on kern_mega alone;
+                                    ; +1 dos_kpend, as on kern_big's arm
  %endif
 %endif
                                     ;
