@@ -244764,6 +244764,7 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
 | 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
 | 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
+| 18 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 17. `VX_ABI_VER` 8 | vsp1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -246353,6 +246354,20 @@ no more than the AC in a VBE mode** (the same measurement, the same 52.6%),
 so on the fixture this is built and read and not seen; 86Box's SVGA core is
 where the bit's effect can be looked at. +32 resident bytes (31 and a
 never-executed parity byte, `tests/unit/t_hotpar.py`).
+
+**Where the arm lives (size pass vsp1 round 3).** On `kern_big` and
+`kern_emu` the eleven instructions are **VESA.DRV's** (`vxp_bk`, selector
+`VX_BK` = 18, `VX_ABI_VER` 8): `vid_bk.seq` is the hook's five bytes, a
+`jmp short .pf` and one parity pad, which is -14 resident for +24 bytes of
+the packed driver (its heap claim stays 8,192). Only a machine with the
+driver attached has a packed display to dark, and `vx_prim` gives every
+register back while the kernel's own `popf` at `.pf` restores the flags, so
+ports, order and interrupt state are the inline arm's. **`kern_mega` keeps
+the arm in line**: in its real-mode bracket `[vx_ep]` is `vx_null`, and
+EXTD.DRV's `vid_fsx_enter` darks a Hercules primary's VESA display 1 from
+inside one; its VESA.DRV has no `VX_BK` row (`%ifndef PKG_MEGA`) and differs
+from before only in the version bytes. `tests/megaseg.txt` rose by 10 for
+it (kern_big shrinking under an unchanged kern_mega).
 
 #### 120.12.5 VESA as the other display of a Hercules primary - the list 120.22 answers
 

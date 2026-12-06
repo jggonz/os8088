@@ -1311,6 +1311,22 @@ vid_bk:
 %ifdef GFX_VGA                  ; (without the planar arm .out is the next
     jmp short .out              ; instruction, and the jump is not assembled)
 %ifdef VID_EXT
+%ifndef KERN_MEGA
+.seq:                           ; A PACKED DISPLAY (SPEC.md 120.12.4): VESA.DRV
+    call far [vx_ep]            ; writes SR01's Screen Off (vxp_bk), AL = DH,
+    db VX_BK | VX_CONT          ; the flags pushed and IF = 0 as below - VXCALL
+    jmp short .pf               ; spelt out, vidext.inc being included later.
+    db 0                        ; PARITY, never executed: the 15 bytes this
+                                ; cut would move every hot routine after it
+                                ; to an odd shift (tests/unit/t_hotpar.py)
+                                ; Only a machine with the driver loaded has a
+                                ; packed display to dark (size pass vsp1
+                                ; round 3: the 20 bytes left kern_big and
+                                ; kern_emu for vxp_bk's 20). KERN_MEGA
+%else                           ; keeps them in line: in its real-mode
+                                ; bracket [vx_ep] is vx_null, and EXTD.DRV's
+                                ; vid_fsx_enter darks a Hercules primary's
+                                ; VESA display 1 from inside one (vxabi.inc)
 .seq:                           ; A PACKED DISPLAY (SPEC.md 120.12.4), off
     cmp al, 1                   ; .planar's head - AL = DH, the flags pushed,
     sbb ah, ah                  ; IF = 0: its pixels never pass the planes
@@ -1325,6 +1341,7 @@ vid_bk:
     out dx, al                  ; paths write 3C4h too). HERE, above
     jmp short .pf               ; .planar, so .pf falls into .out (size pass
 %endif                          ; vsp1: -6, the parity pad with it)
+%endif
 .planar:                        ; BOTH planar kinds blank the same way - the
                                 ; Attribute Controller's Color Plane Enable,
                                 ; which an EGA and a VGA both have (vid_ac_pal

@@ -79,10 +79,26 @@ to 14, `apps.img` 3 to 5, `apps120` 12 to 13, `os8088.img` +5,
   into CLAUDE.md's module rule.
 * **The joystick calibration box's stray dot: fix it** - done (`r3-bk.md`).
 * **`vid_bk`'s VESA arm into the driver (kern_big -14): approved at a
-  megaseg allowance of +4** - built, and it needs **+10** (3,392: the
-  figure the approval was given on predated `r2-big`), so it is NOT taken.
-  No claim steps anywhere (`r3-bk.md` has the four checks); the patch is
-  kept outside the tree. OPEN.
+  megaseg allowance of +4** - built, and it needed **+10** (3,392: the
+  figure the approval was given on predated `r2-big`); **the owner approved
+  the +10 (2026-12-06: "If we can do it without a huge test round, this is
+  ok") and it is TAKEN** (`VX_BK` = 18, `VX_ABI_VER` 8, SPEC.md 120.12.4).
+  Final, assembled: kern_big `.text` 39,792 -> **39,778** and kern_emu
+  39,967 -> **39,953** (-14 each, nothing else, `KERN_SIZE` 95,232);
+  kern_small byte-identical; kern_mega every section the same size, its
+  only changed bytes the two `VX_ABI_VER` immediates (`vx_boot_x`,
+  `cp_vx_attach`); **megaseg 3,392** (`tests/megaseg.txt` 3,382 -> 3,392).
+  VESA.DRV shipped arm bin 7,896 -> 7,919, image 7,688 -> 7,695, packed
+  4,002 -> **4,026**, claim still **8,192**; the kern_mega arm 8,783 /
+  5,009, three version bytes apart. No disk moved a cluster. The kernel
+  shift moves relocated addresses in four modules' images (same sizes):
+  packed CTRL.DRV +1, WIN95.DRV +2, CPWIDE.DRV -1, HIBER.DRV -2. The
+  sixteen rows the owner's small round named all green (`dispsaver`,
+  `vesashut`, `mega-vesashut`, `vesaext2`, `megaext`, `paintblank`,
+  `hdtakeblank`, `dispreboot`, `vesa`, `vesaext`, `vesahiber`, `vesamodel`,
+  `dualcheck`, `megabank-attach`, `vesatick`, `mega-vesatick`), and on
+  QEMU's VBE desktop the blanker wrote SR01 0x01 -> 0x21 and the wake put
+  it back to 0x01.
 
 ## WHAT RAN
 
