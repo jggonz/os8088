@@ -11,7 +11,7 @@ non-zero when
   * a module's image + bss passes 90% of its slot (it warns from 75%);
   * a module's IMAGE leaves the loader less than RR_LOAD_ROOM bytes of its
     slot (the slot is the read buffer, apps/os88pinto.inc);
-  * the spine's image + bss passes RR_SPINE_MAX (12KB);
+  * the spine's image + bss passes RR_SPINE_MAX (16KB);
   * a module's abi differs from the spine's, its header is not a module's, or
     the file's length is not the image its header claims;
   * a module's listing shows a direct far call - a kernel cell: every kernel

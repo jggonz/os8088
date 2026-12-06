@@ -18,7 +18,7 @@
 ;   * the debug block, at RR_DBG_OFF, and the taps
 ;
 ; NOTHING GAME-SPECIFIC GOES HERE. If a routine knows what a ship is, it is in
-; the wrong segment. The budget is RR_SPINE_MAX (12KB of image + bss) and the
+; the wrong segment. The budget is RR_SPINE_MAX (16KB of image + bss) and the
 ; %error at the foot of this file is the gate.
 ; =============================================================================
 %include "os88api.inc"
@@ -3010,5 +3010,5 @@ RRVAR rr_obuf, RR_OFSZ          ; the options file, read or about to be written
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > RR_SPINE_MAX
- %error "THE SPINE IS OVER ITS 12KB BUDGET (RR_SPINE_MAX): it holds nothing game-specific - move the routine to a module (docs/REGULUS-SPEC.md 2)"
+ %error "THE SPINE IS OVER ITS 16KB BUDGET (RR_SPINE_MAX): it holds nothing game-specific - move the routine to a module (docs/REGULUS-SPEC.md 2)"
 %endif

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 29          ; the spine refuses a module built with another
+RR_ABI          equ 31          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -98,7 +98,10 @@ RR_ABI          equ 29          ; the spine refuses a module built with another
                                 ; 29: the SAVE (Wave G7, REGULUS-SPEC 18.22) -
                                 ; RRSV_RUN, the run record at RR_RUN_OFF
                                 ; (RRRS_*, RRMS_*, RRRW_*), RRRQ_*, RRMT_*,
-                                ; RRSNF_CONT; plain F10 queued
+                                ; RRSNF_CONT; plain F10 queued; (30 another
+                                ; wave's); 31: G7's follow-ups - slot M1
+                                ; 32 KB, cache row 1 64 KB, RR_SPINE_MAX
+                                ; 16 KB (REGULUS-SPEC 2)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -156,13 +159,14 @@ RR_NSLOT        equ 9
 RRS_V_KB        equ 20
 RRS_W1_KB       equ 28
 RRS_W2_KB       equ 44
-RRS_M1_KB       equ 24
+RRS_M1_KB       equ 32          ; (24 until RR_ABI 31: the run's save, 18.22)
 RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
 RRS_M2_KB       equ 32          ; (24 until RR_ABI 28: the lane, 18.20)
 RRS_M3_KB       equ 28          ; (20 until RR_ABI 27: the galaxy map, 18.19)
-RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
+RR_SPINE_MAX    equ 16384       ; the spine: image + bss, a hard %error (12KB
+                                ; until RR_ABI 31: the run record, 18.22)
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -221,10 +225,12 @@ RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 ; the build when its PIN set and its largest KEEP module do not fit.
 ; Sized (RR_ABI 17, the owner's 2026-12-06 direction) so that EVERY machine
 ; keeps at least rrbudget's CACHE_SPARE_KB (24) spare beside all it loads:
-; the tightest, Hercules + colour, holds 86,864 and keeps 27,824.
+; the tightest, Hercules + colour, held 86,864 then and kept 27,824. Row 1
+; grew 48 -> 64 at RR_ABI 31 (REGULUS-SPEC 2, 7.4): NAV's lane and galaxy and
+; SCR's map had taken the spare to 8,880, and the rule was restored.
 RR_NCROW        equ 2
 RR_CACHE0_KB    equ 64
-RR_CACHE1_KB    equ 48
+RR_CACHE1_KB    equ 64
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
                                 ; first, never evicted

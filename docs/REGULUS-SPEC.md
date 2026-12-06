@@ -59,7 +59,7 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 0 | slot **V** - `VID` (and its alternates VP, VIDC) | 20 (16 until `RR_ABI` 17) | `RRS_V` |
 | 1 | slot **W1** - world simulation (`FLT`) | 28 | `RRS_W1` |
 | 2 | slot **W2** - world renderer (`R3D`, four builds) | 44 (32 until `RR_ABI` 17) | `RRS_W2` |
-| 3 | slot **M1** - mode module (`SHL`; later `GAL`, `STN`, ...) | 24 | `RRS_M1` |
+| 3 | slot **M1** - mode module (`SHL`; later `GAL`, `STN`, ...) | 32 (24 until `RR_ABI` 31: the save, 18.22) | `RRS_M1` |
 | 4 | slot **S** - `SND` | 12 | `RRS_S` |
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
 | 6 | slot **X2** - `REC` (not built: the slot is idle, see below) | 8 | `RRS_X2` |
@@ -71,7 +71,7 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 12 | TABLES | 8 | `RRSEG_TABLES` |
 | 13 | MODELS | 28 (16 until `RR_ABI` 23: 12KB more for the PROPS, 11.6) | `RRSEG_MODELS` |
 | 14 | the MODULE CACHE, row 0 (section 7.4) | 64 | `RR_CACHE0_KB` |
-| 15 | the module cache, row 1 | 48 | `RR_CACHE1_KB` |
+| 15 | the module cache, row 1 | 64 (48 until `RR_ABI` 31) | `RR_CACHE1_KB` |
 | 16..28 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC, SCR | - | - |
 | 29 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
 | 30 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
@@ -81,8 +81,9 @@ Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
 slot's number moved when each arrived; the shared segments follow the slots
 in the part table.
 
-The launch claim is **386KB** plus the spine: 274KB of slots and shared
-segments and the 112KB module cache (378KB until `RR_ABI` 28, when slot M2
+The launch claim is **410KB** plus the spine: 282KB of slots and shared
+segments and the 128KB module cache (386KB until `RR_ABI` 31, when slot M1
+grew by 8KB and the cache's row 1 by 16KB - the re-tune below; 378KB until `RR_ABI` 28, when slot M2
 grew by 8KB for the lane, 18.20; 370KB until `RR_ABI` 27, when slot M3
 grew by 8KB for the galaxy map, 18.19; 358KB and 246 until `RR_ABI` 23,
 when MODELS grew by the PROPS' 12KB, 11.6). **`RR_ABI` 17 sized it for growth
@@ -137,8 +138,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
 | **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
-| the launch claim 386 (`RR_ABI` 28; 298 when measured), the spine's region 8.5 | 394.5 |
-| **headroom under the ceiling** | **45.5** |
+| the launch claim 410 (`RR_ABI` 31; 386 at 28; 298 when measured), the spine's region 9.5 | 419.5 |
+| **headroom under the ceiling** | **20.5** (45.5 before `RR_ABI` 31's re-tune) |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -157,7 +158,44 @@ door's `RRI_FREE` after that day's 298KB launch claim 238.0KB (CGA, VGA) and 240
 figure is the heap map's, less the claim); a real hard-disk volume mounted.
 
 `tools/rrbudget.py` holds the ceiling (`CEILING_KB`) and fails the build
-when the launch claim and the spine pass it.
+when the launch claim and the spine pass it. It counts the spine at its
+BUDGET, `RR_SPINE_MAX`, not at its size: 410 + 16 = 426 of 440 at `RR_ABI` 31.
+
+**The `RR_ABI` 31 re-tune** (G7's follow-ups, 2026-12-06; the owner's
+standing "size for growth, do not scrimp"). After G7 two budgets stood over
+rrbudget's 75% warning and the cache's spare under its 24KB line:
+
+| budget | before | after | used then -> now |
+|---|---|---|---|
+| `RR_SPINE_MAX` | 12KB | **16KB** | 9,650 bytes: 78.5% -> 58.9% |
+| slot M1 (SHL) | 24KB | **32KB** | 18,981 bytes: 77.2% -> 57.9% |
+| the cache's row 1 | 48KB | **64KB** (a row's limit) | the tightest machine's spare 8,880 -> **25,264** |
+
+The spine's budget is a ceiling on code, not memory: the spine's region is
+its own size, so 16KB moves no claim (only rrbudget's ceiling sum, which
+counts the budget). M1 and the cache row are claimed: +24KB, the claim 386 ->
+410KB, the headroom under the ceiling 45.5 -> 20.5KB.
+
+**Why the cache, and not a smaller kept set.** What a machine holds is its
+PIN set and three KEEP modules (7.4). The tightest, Hercules beside a colour
+card: PIN VID 10,458, R3D (the 1bpp build) 22,159, FLT 15,953, SND 8,146,
+SHL 11,072 = 67,788; KEEP NAV 19,751, SCR 16,037, DBG 2,173 = 37,961
+(105,808 in paragraphs). The options that were weighed, for that machine:
+
+| option | spare after | cost |
+|---|---|---|
+| **row 1 48 -> 64KB (taken)** | **25,264** | 16KB of claim (headroom 36.5 -> 20.5KB after M1's 8) |
+| DBG not held at the door | 11,056 | the first Shift+F10 a return door (1.6-2.2 s), the debugger's every use after an eviction |
+| SCR not held at the door | 24,928 | SCR (16KB) does not fit beside NAV in the 8.9KB left, so the first M, G, dock or panel EVICTS NAV, and the flight after it is a return door: a 2-3 s door at every switch between the maps and the flight. Refused |
+| 2's "held twice" (rrnav's tables once, in a shared segment) | ~10,970 | a part row, a context word, an override on every table read in NAV's tick; 2KB is not the margin |
+| the cache's images kept PACKED, unpacked into the slot at every load | ~45,000 (LZ4's ratio on these parts, about 0.55) | an unpack at EVERY mode change (the door's ~4.7 s for ~90KB is about 1 s for NAV alone on an XT): refused |
+| a third row (16KB) | 25,264 | the same claim as the taken one, plus a part row and a word in `rr_segd`; for when a row of 64 is not enough |
+
+So the cache is the one cheap lever; the next KEEP modules (GAL, STN, OUT,
+MIS - 7.4) will each want 10-20KB, and the 24KB line covers about one of
+them. Past that the choice is the owner's: a third row (more claim, 20.5KB
+is what is left under the ceiling), or designed misses (a mode module read
+at its door, 2-3 s on the 5150).
 
 **A slot's size is its occupant's budget**, and a slot holds one module at a
 time. `tools/rrbudget.py` prints the table on every `make regulus` and fails
@@ -166,8 +204,8 @@ the build when:
 - a module's image + bss passes **90%** of its slot (it warns from 75%);
 - a module's IMAGE exceeds its slot less `RR_LOAD_ROOM` (1,536 bytes): the
   slot is the loader's read buffer (section 7.2);
-- the spine's image + bss passes `RR_SPINE_MAX`, **12KB** (also an `%error`
-  in `regulus.asm`);
+- the spine's image + bss passes `RR_SPINE_MAX`, **16KB** (12KB until
+  `RR_ABI` 31; also an `%error` in `regulus.asm`);
 - a module's `abi` differs from `RR_ABI`, or its header is malformed;
 - a module's listing shows a direct far call, which is a kernel cell;
 - the module cache cannot hold what a machine needs (section 7.4: the
@@ -1272,8 +1310,9 @@ Nothing else changes, because modules never call each other.
 
 **The modules this machine loads are held EXPANDED in the launch claim and
 no load inside the bracket reads the disk, on any kernel** (6.3). The
-cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 64KB and 48KB,
-`RR_CACHE0_KB` and `RR_CACHE1_KB`, 112KB (56 + 40 from Wave N6 to
+cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 64KB and 64KB,
+`RR_CACHE0_KB` and `RR_CACHE1_KB`, 128KB (64 + 48 from `RR_ABI` 17 to 30,
+56 + 40 from Wave N6 to
 `RR_ABI` 16, and 56 + 32 before it) - and a DIRECTORY over them. Their
 words are in `rr_segd` after the shared segments and in `rr_rlist`, so a
 real-mode bracket on kern_mega reaches each at its paragraph; they are not
@@ -1362,7 +1401,19 @@ rest (the day a miss can happen), and a WARNING when the tightest machine
 has under 24KB to spare (`CACHE_SPARE_KB`; 16KB until `RR_ABI` 17). `t_regulus_budget` is its second reader, with a
 model of its own.
 
-**What each machine holds** (`RR_ABI` 17: every module the machine loads,
+**What each machine holds at `RR_ABI` 31** (`rrbudget`, of 131,072: 64 +
+64KB; every module the machine loads, NAV, SCR and DBG included):
+
+| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
+|---|---|---|---|---|---|---|
+| a lone Hercules (8.4) | VIDH | R3DK | 63,888 | 41,824 | 25,360 | 23,712 |
+| a Hercules beside a colour card | VIDH | R3DH | 58,928 | 46,880 | **25,264** | 18,656 |
+| CGA | VIDC | R3DC | 59,056 | 43,696 | 28,320 | 21,840 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 63,168 | 42,192 | 25,712 | 23,344 |
+
+(With 48KB in row 1, `RR_ABI` 29: the same rows, 8,880 to 11,936 spare.)
+
+**At `RR_ABI` 17** (every module the machine loads,
 NAV and SCR included, held at the door), of 114,688 (64 + 48KB):
 
 | machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |

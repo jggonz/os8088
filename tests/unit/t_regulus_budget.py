@@ -17,7 +17,7 @@ caught by something that is not the gate:
     (REGULUS-SPEC 4.2), and every verb lands inside its image past the
     context block;
   * no module's image + bss is over 90% of its slot, the spine's image + bss
-    is under RR_SPINE_MAX (12KB), and the spine carries its debug block at
+    is under RR_SPINE_MAX (16KB), and the spine carries its debug block at
     RR_DBG_OFF with the ABI;
   * the spine's module directory (rr_mdir, read out of the ASSEMBLED spine
     through its listing, and again through the debug block's RRDB_MDIR, which
