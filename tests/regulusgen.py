@@ -1306,11 +1306,11 @@ def lane_go(m, p, to):
     p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
 
 
-def fly_lane(m, p, tag, g, frm, f10=False):
-    """A lane from `frm` to its first neighbour, flown to the arrival's end;
-    with `f10`, F10 in the lane is refused (SAVE AFTER THE LANE, the
-    record unwritten) -> the node arrived at, or None"""
-    to = g["nodes"][frm]["nb"][0]
+def fly_lane(m, p, tag, g, frm, f10=False, to=None):
+    """A lane from `frm` to `to` (its first neighbour by default), flown to
+    the arrival's end; with `f10`, F10 in the lane is refused (SAVE AFTER
+    THE LANE, the record unwritten) -> the node arrived at, or None"""
+    to = g["nodes"][frm]["nb"][0] if to is None else to
     lane_go(m, p, to)
     if f10:
         before = rrec(p)
@@ -1329,6 +1329,37 @@ def fly_lane(m, p, tag, g, frm, f10=False):
                "%s: the lane %d -> %d arrived at run_node %d from %d"
                % (tag, frm, to, b[G.run_at("run_node")], b[G.run_at("run_from")]))
     return to if ok else None
+
+
+def lane_path(g, a, b):
+    """The fewest lanes from node a to node b -> [a, ..., b]"""
+    par, q = {a: None}, [a]
+    while q:
+        u = q.pop(0)
+        for v in g["nodes"][u]["nb"]:
+            if v not in par:
+                par[v] = u
+                q.append(v)
+    path = [b]
+    while par[path[-1]] is not None:
+        path.append(par[path[-1]])
+    return path[::-1]
+
+
+def fly_to(m, p, tag, g, dest):
+    """Home to `dest` by REAL lanes (the gate's choice in the link, as
+    regulus-lane gives it; NAV flies each lane and its arrival), the hull
+    kept up between them; the last lane only entered (its arrival is the
+    caller's: REGULUS goes to RESULT) -> the path, or None"""
+    path = lane_path(g, g["home"], dest)
+    o = S.offs_of
+    hull = state_read(m, p, o("phull"), 2)
+    for a, b in zip(path, path[1:-1]):
+        if fly_lane(m, p, tag, g, a, to=b) is None:
+            return None
+        state_poke(m, p, o("phull"), hull)
+    lane_go(m, p, path[-1])
+    return path
 
 
 def link(m, p, name):
@@ -1666,7 +1697,9 @@ def save_one(tag, machine, fence=False):
             return
         map_f10(m, p, tag, meta)
         dock_f10(m, p, tag, meta)
-        state_poke(m, p, K["RRST_RUN"] + G.run_at("run_node"), bytes([g["regulus"]]))
+        path = fly_to(m, p, tag, g, g["regulus"])
+        if path is None:
+            return
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at REGULUS", 30.0)
         p.wait_ticks(4)
         why, rec = rrec(p)
@@ -1674,6 +1707,13 @@ def save_one(tag, machine, fence=False):
         alive = bytearray(won)
         struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
         _, meta = G.run_end(bytes(alive), meta, True)
+        check(won[G.run_at("run_node")] == g["regulus"]
+              and won[G.run_at("run_from")] == path[-2]
+              and struct.unpack_from("<H", won, G.run_at("run_jumps"))[0] == len(path) - 1,
+              "%s: REGULUS by %d lanes %r: the block's node %d from %d jumps %d" % (
+                  tag, len(path) - 1, path, won[G.run_at("run_node")],
+                  won[G.run_at("run_from")],
+                  struct.unpack_from("<H", won, G.run_at("run_jumps"))[0]))
         check(why == G.RW_OK and rec == G.save_bytes(won, meta) and rec[5] == G.RS_WON
               and meta["runs"] == 2 and meta["deaths"] == 1 and meta["wins"] == 1,
               "%s: REGULUS: the record (state %d) is not save_bytes(run_end(won)) - META %r"

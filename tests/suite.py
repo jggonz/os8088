@@ -4138,7 +4138,7 @@ SOAK = [
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 90.0,
+    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 140.0,
         "REGULUS-SPEC 18.22 (Wave G7), by KEYS on CGA, Hercules and VGA: a "
         "fresh disk's title says NO SAVED RUN, CONTINUE greyed and C refused; "
         "NEW RUN 2A17, one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
@@ -4155,8 +4155,11 @@ SOAK = [
         "MAP (RR_ABI 31) goes to SYSTEM and saves there, the note HOLDING the "
         "line (RRSL_NHOLD) under a hail raised beneath it and the hail's line "
         "back after; the hail answered, DOCK, F10 saves again from there; "
-        "run_node poked to "
-        "REGULUS: WON, META runs 2 deaths 1 wins 1. The F10 and Esc writes "
+        "then REGULUS by REAL lanes (eight, home 3 to node 28 by a gate's "
+        "choice in the link, as regulus-lane gives it; the hull kept up "
+        "between them): the block's node REGULUS, from the last lane's start, "
+        "JUMPS 8; "
+        "WON, META runs 2 deaths 1 wins 1. The F10 and Esc writes "
         "and the load timed (MartyPC cycles, the FDC's counts). On the first "
         "machine a SCRATCH copy of B: with one META byte flipped: SAVED RUN "
         "REFUSED, the record zero, C refused. Red: sh_rlines reading the "

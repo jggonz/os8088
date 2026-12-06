@@ -9496,8 +9496,17 @@ single-bit flip of three (4,128) and 12 field refusals; `rr_sv_run` SAVE,
 END and CONT deferred; SHL's `sh_award` and `sh_rlines`; NAV's CONTINUE
 over 12 seeds x 4 nodes. Red: `rr_rsum` with ROR, `sh_award` with
 `RRMT_SYS` + 1, the fence's node limit 33. `regulus-run-save` (MartyPC,
-CGA, Hercules and VGA, 90 s): every step of the save, the load, CONTINUE,
+CGA, Hercules and VGA, 140 s): every step of the save, the load, CONTINUE,
 death and REGULUS by keys against `rrgal` - the F10 save AFTER a lane
 flown (F10 inside it refused), so CONTINUE puts you at the lane's far
 end, and an Esc inside a second lane saved as the node it left - and a
 doctored file refused off a scratch copy of B:. Red: `sh_rlines` on the caller's ES.
+**REGULUS is reached by REAL lanes since G7's follow-ups**: until then the
+row POKED `run_node` to REGULUS's node; now a NEW RUN of 2A17 flies the
+fewest lanes there, eight (3, 6, 8, 13, 12, 17, 21, 25, 28), each by a
+gate's choice in the link (`RRSL_LANE`, as `regulus-lane` gives it; the
+choosing form's GO by keys is `regulus-gal-map`'s), each lane and its
+arrival flown by NAV, the hull put back between lanes - and the RESULT
+block's node is REGULUS, `run_from` the last lane's start and JUMPS 8,
+the win saved and paid as before. The row's guest time per adapter is
+about 45 s of host with the eight lanes in it.
