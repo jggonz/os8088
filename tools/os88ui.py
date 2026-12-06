@@ -666,6 +666,24 @@ class UI:
                     return
                 if attempt == 2:
                     raise
+                # **A CLOSE STILL IN PROGRESS IS NOT A LOST CLICK.** A
+                # package's close callback may do disk work: MIDIRack's takes
+                # 5.4 guest seconds and two reads on either kernel, past
+                # T_SHORT. Re-clicking then landed, once the window had gone,
+                # on whatever was underneath - and since the CGA Disk window
+                # opens at the full-width standard rectangle (SPEC.md 11.95,
+                # #435) that is the DISK WINDOW'S close box: abicompat closed
+                # B: after MIDIRack and reported the next package, XTMP3, as
+                # opening no window. So the second click waits until the UI
+                # has finished with the first, and is sent only if the window
+                # is still there with the machine idle.
+                try:
+                    os88marty.ui_done(self.m, "the close of %r to be dealt "
+                                      "with" % w.title, limit=limit)
+                except MartyError:
+                    pass
+                if gone():
+                    return
 
     def move_window(self, w, x, y, limit=T_MOVE):
         """Drag a window's title bar so its FRAME lands at (x, y), and check.
