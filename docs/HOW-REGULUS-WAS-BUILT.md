@@ -684,6 +684,52 @@ VEIL to CINDER) show a phase near half where the geometry is a crescent
 (-44 to -118), and the jump's phase (the true sun) changes to it at the
 arrival.
 
+## 2026-12-06 - Wave G0: the system generator's contract
+
+The owner answered the galaxy plan's questions the same day
+(REGULUS-GALAXY-PLAN 13).
+
+**What the answers settled:**
+
+- the transit is the bending tunnel, bent less;
+- the map is visible, but only systems one lane from you are scanned;
+- M and G are the toggles;
+- there is no abort in a lane;
+- the game saves on exit and on demand;
+- names are generated, provided they come out half decent.
+
+**What Wave G0 did.** It was documents and a host tool only. It wrote
+REGULUS-SPEC 18: the head bytes and the draw order, step by step; the
+proofs; panel templates; SETUP's `SYS` row; and stage 2's frame.
+`tools/rrgal.py` gained `emit`, `panel`, `names` and `tunables`, and
+`tests/unit/t_regulus_gal.py` was written.
+
+**What was measured on the host.** All of these numbers are predictions
+for the guest, and nothing ran on it.
+
+- **Names.** The first syllable table spelled TAAR and QUEULNO. Split
+  into heads, middles and tails, with doubled letters and doubled pairs
+  refused, it gives SEVOMOR, ZADOR and TAMAVOS.
+- **The tunnel.** The first W1 broke its own nesting on 33 of 64 frames.
+  At 192/256 of the computed limit no square leaves the one before it,
+  and a seventh square fits the 8-marker packet. Its predicted cost is
+  68-79% of a frame.
+- **The two reference-check departures.** Both were measured over 2,449
+  generated systems, and both turned out to be the reference's figures
+  rather than defects:
+  - the area build reached 140k cycles against KESTREL's 120k assert, a
+    total no tick pays;
+  - "no body ahead recedes" failed by under two su, only for bodies more
+    than 71 degrees off the path, which is the error of flooring three
+    axes.
+
+  Both moved to bounds that SPEC 18.8.2 derives.
+
+**Still open for the owner:**
+
+- whether death deletes the save;
+- F9 as the save-now key.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 **At 01507a45d three lines of work were merged that had not run

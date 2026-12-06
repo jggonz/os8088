@@ -151,19 +151,34 @@ OWN_FACTIONS = (1, 2)           # station owners today (MERIDIAN, GORSE CO)
 # PROPS: a local kind's model by (kind, variant). Today every row is the
 # model KESTREL uses (MDL_MAX = 3: an id of 16 up draws as the station);
 # docs/plans/REGULUS-PROPS.md's models replace the numbers, not the code.
-KIND_MODEL = {
-    N.K_STATION: (3, 3, 3, 3),
-    N.K_BELT: (16, 16, 16, 16),
-    N.K_GATE: (17, 17, 17, 17),
-    N.K_BEACON: (18, 18, 18, 18),
-    N.K_WRECK: (19, 19, 19, 19),
+KIND_MODEL = {          # (REGULUS-SPEC 18.7) today | the props' ids, reserved
+    N.K_STATION: (3, 3, 3, 3),          # | hub 22, spindle 23, refinery 24, bastion 25
+    N.K_BELT: (16, 16, 16, 16),         # | rock1 16, rock2 19, rock3 20
+    N.K_GATE: (17, 17, 17, 17),         # | lanegate 17
+    N.K_BEACON: (18, 18, 18, 18),       # | beacon 18
+    N.K_WRECK: (21, 21, 21, 21),        # | wreck 21 (the catalogue's; 19 is rock2)
 }
 
-# NAMES: syllables, 32 of them (5 bits), 2 or 3 to a name, at most 8 letters
-SYL = ['KA', 'VE', 'TOR', 'MI', 'SAL', 'RO', 'DU', 'NE', 'AR', 'IS', 'QUE', 'LO',
-       'BRA', 'ZEN', 'OR', 'TA', 'VAN', 'EL', 'CY', 'MOR', 'HE', 'GAR', 'SE', 'NO',
-       'RI', 'PAX', 'UL', 'DRA', 'TE', 'KOS', 'LYR', 'ON']
-BLOCK = ('ASS', 'DIE', 'KIL', 'SEX', 'NAZ', 'RAP', 'MORON', 'KAKA', 'CACA', 'PIS', 'ARSE', 'TIT', 'CUN', 'FUK')   # never inside a name
+# NAMES (the owner, 2026-12-06: "Generated is fine, if they come out half
+# decent"). A name is a HEAD, an optional MIDDLE (one in four) and a TAIL,
+# one draw each: a head is 32 (draw >> 3), a middle 16 (draw >> 4), a tail
+# 32 (draw >> 3). Heads end in a vowel or are vowel-consonant; middles are
+# consonant-vowel; tails start with a consonant - so no junction runs two
+# vowels or three consonants together, which is what made the first table
+# (one list of 32 for every place) spell TAAR, QUEULNO and LYRDRA. A name is
+# refused - and the next draws tried - when it repeats a letter at once
+# (TALLA), repeats a two-letter pair at once (VEVEVOS, DUDUS), is longer than
+# its field, is already taken, or holds a BLOCK word.
+SYL_HEAD = ['KA', 'VE', 'MI', 'RO', 'DU', 'NE', 'TA', 'CY', 'HE', 'SE', 'NO', 'RI', 'TE', 'LO', 'SA', 'BE',
+            'AR', 'IS', 'OR', 'EL', 'UL', 'AN', 'ES', 'AL', 'BRA', 'DRA', 'TRI', 'CA', 'VA', 'ZA', 'KI', 'MA']
+SYL_MID = ['LA', 'RI', 'NE', 'VO', 'TA', 'MI', 'DE', 'SO', 'RA', 'LE', 'NI', 'VE', 'TO', 'MA', 'KE', 'SA']
+SYL_TAIL = ['TOR', 'SAL', 'ZEN', 'VAN', 'MOR', 'GAR', 'PAX', 'KOS', 'LYR', 'DOR', 'RAN', 'LIS', 'NOS', 'TAN',
+            'RIS', 'VEL', 'MAR', 'XIS', 'LON', 'DUS', 'NA', 'RA', 'NE', 'LA', 'TIS', 'RUS', 'GOR', 'THA',
+            'CAR', 'TEL', 'VOS', 'RIC']
+NAME_MID_ODDS = 64      # of 256: a middle syllable
+BLOCK = ('ASS', 'DIE', 'KIL', 'SEX', 'NAZ', 'RAP', 'MORON', 'KAKA', 'CACA', 'PIS', 'ARSE', 'TIT', 'CUN',
+         'FUK', 'ANUS', 'CUM', 'FAG', 'POO', 'DICK', 'COCK', 'NIG', 'SHIT', 'PORN', 'WANK', 'GAY',
+         'RAPE', 'DAMN', 'HELL', 'SLUT', 'TWAT')   # never inside a name
 STATION_WORDS = ['HIGHDOCK', 'REFINERY', 'OUTPOST', 'FOUNDRY', 'DEPOT', 'ANCHOR',
                  'SPINDLE', 'HAVEN', 'YARDS', 'MARKET', 'BASTION', 'LOCKSIDE',
                  'TERMINUS', 'WATCH', 'HOLDFAST', 'COURT']
@@ -220,15 +235,34 @@ def atan2_10(dx, dy):
     return a & 1023
 
 
+NAME_TRIES = 16
+
+
+def name_ok(s, taken, maxlen):
+    """The name rules (cheap: one pass of byte and word compares)."""
+    if len(s) > maxlen or s in taken or any(b in s for b in BLOCK):
+        return False
+    if any(s[i] == s[i + 1] for i in range(len(s) - 1)):
+        return False                                    # TALLA
+    if any(s[i:i + 2] == s[i + 2:i + 4] for i in range(len(s) - 3)):
+        return False                                    # VEVEVOS, DUDUS
+    return True
+
+
 def make_name(st, taken=(), maxlen=8):
-    """A pronounceable name: 2 syllables, a 1-in-4 third; not in `taken`,
-    no blocked substring - else the next draws (deterministic)."""
-    for _ in range(16):
-        n = st.span(2, 3) if st.chance(64) else 2
-        sy = [SYL[st.draw() >> 3] for _ in range(n)]
+    """A pronounceable name (REGULUS-SPEC 18.6): draws, in order, the
+    middle's chance, the head, the middle (when the chance fell), the tail;
+    refused by `name_ok` -> the next draws, up to NAME_TRIES; then 'X' and
+    the stream's state in four hex digits (deterministic)."""
+    for _ in range(NAME_TRIES):
+        mid = st.chance(NAME_MID_ODDS)
+        sy = [SYL_HEAD[st.draw() >> 3]]
+        if mid:
+            sy.append(SYL_MID[st.draw() >> 4])
+        sy.append(SYL_TAIL[st.draw() >> 3])
         s = ''.join(sy)
-        C(mem=8 * n, alu=10)
-        if sy[0] == sy[1] or len(s) > maxlen or s in taken or any(b in s for b in BLOCK):
+        C(mem=8 * len(sy), alu=12 + 3 * len(s) + len(BLOCK) * 2)
+        if not name_ok(s, taken, maxlen):
             continue
         return s
     return 'X%04X' % st.seed
@@ -454,7 +488,7 @@ def attempt(st, ctx, minimal=False):
     C(mem=24, alu=24)
     return dict(name=sname, seed=ctx['seed'], light=0, pois=pois, zones=zones,
                 danger=tier['d_open'], enc=0, encs=encs, genver=GENVER, tier=ctx['tier'],
-                ruleset=ctx['ruleset'])
+                faction=ctx['faction'], ruleset=ctx['ruleset'])
 
 
 def check(sy):
@@ -506,76 +540,202 @@ def gen_cost(ctx):
 
 
 # =====================================================================
-# PANEL TEXT for a generated POI (REGULUS-SPEC 17.12's entry, built at the
-# panel's opening into RRSP_TEXT): a template by (kind, hash), expanded.
+# PANEL TEXT for a generated POI (REGULUS-SPEC 18.9): an ENTRY of 17.12's
+# shape built at the panel's opening by expanding a TEMPLATE, chosen by
+# (kind, hash), with the record's own fields. Nothing is stored per system.
+# The templates and their word lists ride in the TEXT part under the key
+# kind TK_TPL; `expand` below is the byte algorithm NAV runs.
 # =====================================================================
 
+TK_TPL = 5                      # the TEXT part's index kind (rrtext TK_* 1..4 exist)
+TPL_WORDS_ID = 0                # (TK_TPL, 0): the word lists
+# field keys (rrtext.FIELDS 1..12, and five appended for the generator:
+# rrtext's FIELDS and LABELS grow by these, in this order, at G3)
+TF = dict(kind=1, faction=2, cls=3, services=5, threat=8)
+TF_GEN = [('orbit', 'ORBIT'), ('size', 'SIZE'), ('leadsto', 'LEADS TO'), ('transit', 'TRANSIT'),
+          ('planets', 'PLANETS')]
+for _k, (_n, _l) in enumerate(TF_GEN):
+    TF[_n] = 13 + _k
+# substitution codes: a byte 01h..0Eh inside a template's string (no glyph is
+# under 20h, 13.4) is replaced by the value; the order is the code
+SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
+        'NGATE', 'SPAN', 'AGE']
+SUB = {k: i + 1 for i, k in enumerate(SUBS)}
+
+# kind -> [(fields [(TF key, value)], paragraph)]: the TITLE is always {NAME}
+# (an authored entry's title is its POI's name). Fields are in TF order.
 TEMPLATES = {
-    N.K_SUN: [('STAR', ['CLASS', '{CLS}', 'PLANETS', '{NPL}'],
-               '{NAME} BURNS {HUE}. ITS LIGHT REACHES {NPL} WORLDS AND A GREAT DEAL OF NOTHING.'),
-              ('STAR', ['CLASS', '{CLS}', 'GATES', '{NGATE}'],
-               'A {HUE} STAR. THE LANE CHARTS NAME IT {NAME}; THE CREWS WHO WORK HERE DO NOT CALL IT ANYTHING.')],
-    N.K_PLANET: [('PLANET', ['ORBIT', 'BAND {BAND}', 'SIZE', '{SIZE}'],
-                  '{NAME} IS A {SIZE} WORLD IN THE {BAND} BAND OF {STAR}. NOTHING ON THE SURVEY SAYS ANYONE LIVES THERE.'),
-                 ('PLANET', ['ORBIT', 'BAND {BAND}', 'SIZE', '{SIZE}'],
-                  'A {SIZE} WORLD. {STAR} SETS ON IT EVERY FEW HOURS AND NOBODY HAS WRITTEN DOWN WHY.')],
-    N.K_STATION: [('STATION', ['OWNER', '{FACTION}', 'ORBITS', '{PARENT}'],
+    N.K_SUN: [([('kind', 'STAR'), ('cls', '{CLS}'), ('planets', '{NPL}')],
+               '{NAME} BURNS {HUE}. EVERY WORLD IN ITS LIGHT IS ON THE SURVEY, AND NONE OF THEM IS '
+               'WORTH THE TRIP.'),
+              ([('kind', 'STAR'), ('cls', '{CLS}'), ('planets', '{NPL}')],
+               'THE STAR BURNS {HUE}. THE LANE CHARTS NAME IT {NAME}; THE CREWS WHO WORK HERE DO NOT '
+               'CALL IT ANYTHING.')],
+    N.K_PLANET: [([('kind', 'PLANET'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
+                  '{NAME} IS A {SIZE} WORLD IN THE {BAND} BAND OF {STAR}. NOTHING ON THE SURVEY SAYS '
+                  'ANYONE LIVES THERE.'),
+                 ([('kind', 'PLANET'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
+                  '{STAR} SETS ON {NAME} EVERY FEW HOURS, AND NOBODY HAS WRITTEN DOWN WHY.')],
+    N.K_STATION: [([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}')],
                    '{NAME} HANGS OFF {PARENT}. {FACTION} RUN THE LOCKS AND CHARGE FOR THE AIR.'),
-                  ('STATION', ['OWNER', '{FACTION}', 'ORBITS', '{PARENT}'],
-                   'A {FACTION} STATION OVER {PARENT}. THE DOCKMASTER WANTS YOUR NAME, YOUR CARGO AND YOUR PATIENCE.')],
-    N.K_GATE: [('LANEGATE', ['LEADS TO', '{DEST}', 'TRANSIT', '{SECS} S'],
-                'THE GATE HOLDS A LANE OPEN TO {DEST}. WHAT IS ON THE FAR SIDE IS NOT ON ANY CHART YOU OWN.')],
-    N.K_BELT: [('BELT', ['ORBIT', 'BAND {BAND}', 'RISK', 'HIGH'],
+                  ([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}')],
+                   'A {FACTION} STATION OVER {PARENT}. THE DOCKMASTER WANTS YOUR NAME, YOUR CARGO AND '
+                   'YOUR PATIENCE.')],
+    N.K_GATE: [([('kind', 'LANEGATE'), ('leadsto', '{DEST}'), ('transit', '{SECS} S')],
+                'THE GATE HOLDS A LANE OPEN TOWARD {DEST}. WHAT IS ON THE FAR SIDE IS NOT ON ANY CHART '
+                'YOU OWN.')],
+    N.K_BELT: [([('kind', 'BELT'), ('threat', 'HIGH'), ('orbit', '{BAND} BAND')],
                 '{NAME}: ROCK AND ICE IN THE {BAND} BAND. RAIDERS LIKE IT FOR THE SAME REASON MINERS DO.')],
-    N.K_NEBULA: [('NEBULA', ['SPAN', '{SPAN}K KM', 'SENSORS', 'POOR'],
+    N.K_NEBULA: [([('kind', 'NEBULA'), ('size', '{SPAN}K KM')],
                   '{NAME} IS DUST LIT FROM BEHIND BY {STAR}. SCANS INSIDE IT RETURN MOSTLY OPINIONS.')],
-    N.K_BEACON: [('BEACON', ['SIGNAL', 'AUTOMATIC', 'AGE', '{AGE} YEARS'],
-                  '{NAME} REPEATS A SURVEY CALL NOBODY ANSWERS. THE CODE IS OLDER THAN THE LANE.')],
-    N.K_WRECK: [('WRECK', ['HULL', 'BROKEN', 'SALVAGE', 'POSSIBLE'],
-                 'SOMETHING KILLED {NAME} A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
+    N.K_BEACON: [([('kind', 'BEACON'), ('cls', 'SURVEY')],
+                  '{NAME} REPEATS A SURVEY CALL NOBODY ANSWERS. ITS CODE IS {AGE} YEARS OLD, OLDER THAN '
+                  'THE LANE.')],
+    N.K_WRECK: [([('kind', 'WRECK'), ('threat', 'UNKNOWN')],
+                 'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
 }
-HUES = ['WHITE', 'YELLOW', 'ORANGE', 'RED', 'BLUE-WHITE', 'PALE']
+# the word lists, in this order (TK_TPL 0): a list is db count, then the
+# words NUL-terminated. HUE and CLS are indexed together (a class's colour).
+HUES = ['YELLOW', 'ORANGE', 'RED', 'WHITE', 'BLUE-WHITE', 'DULL ORANGE']
 CLASSES = ['G', 'K', 'M', 'F', 'A', 'K']
 BAND_NAMES = ['INNER', 'NEAR', 'MIDDLE', 'OUTER', 'FAR']
+SIZE_WORDS = ['SMALL', 'MIDDLING', 'GIANT']
+FACTION_WORDS = ['NOBODY'] + N.FACTIONS[1:]
+DEST_NONE = ['THE DARK']        # a gate with no lane (SETUP's systems)
+WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE]
+SECS_NONE = 5                   # a gate with no lane: the transit it shows
+BAND_SLACK = 400                # su: a POI's band for the text is the first whose range +-this holds it
 
 
-def panel_text(sy, i, dest=None, secs=None):
-    """-> (title, [(key, value)], paragraph): the entry NAV writes into
-    RRSP_TEXT at a panel's opening. No per-system storage: a template by
-    (kind, mix(seed, i)) and the record's own fields."""
-    p = sy['pois'][i]
-    h = mix(sy['seed'], i + 1)
-    tpl = TEMPLATES[p['kind']]
-    title, fields, para = tpl[(h >> 8) % len(tpl)]
-    rad = isqrt(p['x'] * p['x'] + p['y'] * p['y'])
-    band = next((k for k, (lo, hi) in enumerate(BANDS) if lo - 400 <= rad <= hi + 400), 4)
-    par = sy['pois'][p['parent']]['name'] if p.get('parent') is not None else sy['pois'][0]['name']
-    v = dict(NAME=p['name'], STAR=sy['pois'][0]['name'], PARENT=par,
-             FACTION=N.FACTIONS[p['faction']] if p['faction'] else 'NOBODY',
-             HUE=HUES[h % len(HUES)], CLS=CLASSES[h % len(CLASSES)],
-             NPL=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_PLANET)),
-             NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
-             BAND=BAND_NAMES[band], SIZE='SMALL' if p['r'] < 30 else 'MIDDLING' if p['r'] < 80 else 'GIANT',
-             DEST=dest or 'UNCHARTED', SECS=str(secs or 5), SPAN=str(p['r'] // 10),
-             AGE=str(40 + (h & 127)))
+def _tpl_str(s):
+    """'{NAME} IS ...' -> bytes with the substitution codes."""
+    out = bytearray()
+    k = 0
+    while k < len(s):
+        if s[k] == '{':
+            e = s.index('}', k)
+            out.append(SUB[s[k + 1:e]])
+            k = e + 1
+        else:
+            assert 32 <= ord(s[k]) < 96, s
+            out.append(ord(s[k]))
+            k += 1
+    return bytes(out)
 
-    def ex(s):
-        for k, val in v.items():
-            s = s.replace('{%s}' % k, val)
-        return s
-    out = (ex(title), [(ex(fields[k]), ex(fields[k + 1])) for k in range(0, len(fields), 2)], ex(para))
-    assert len(out[2]) <= 240 and all(len(k) + len(vv) <= 40 for k, vv in out[1]), out
-    return out
+
+def template_rows():
+    """-> [(TK_TPL, id, bytes)]: the rows the TEXT part's index gains (G3
+    packs them with rrtext's entries). id 0 the words; (kind << 2) | v a
+    template, v = 0.. its variants. A template is an ENTRY (rrtext.entry's
+    shape: db pic 0, db picid 0, the title, the fields, 0, the paragraph,
+    0 - no options) whose strings hold substitution codes."""
+    w = bytearray()
+    for lst in WORD_LISTS:
+        w.append(len(lst))
+        for x in lst:
+            w += x.encode() + b'\0'
+    rows = [(TK_TPL, TPL_WORDS_ID, bytes(w))]
+    for kind in sorted(TEMPLATES):
+        for v, (fields, para) in enumerate(TEMPLATES[kind]):
+            b = bytearray([0, 0]) + bytes([SUB['NAME']]) + b'\0'
+            for key, val in fields:
+                b += bytes([TF[key]]) + _tpl_str(val) + b'\0'
+            b += b'\0' + _tpl_str(para) + b'\0' + b'\0'
+            rows.append((TK_TPL, (kind << 2) | v, bytes(b)))
+    return rows
 
 
 def template_bytes():
-    """The templates as the TEXT part would carry them: strings with a
-    one-byte field code each, NUL-terminated."""
-    n = 0
-    for tl in TEMPLATES.values():
-        for title, fields, para in tl:
-            n += len(title) + 1 + sum(len(f) + 1 for f in fields) + len(para) + 1
-    return n + 2 * sum(len(t) for t in TEMPLATES.values()) + 2 * len(TEMPLATES)
+    """What the templates add to the TEXT part: their entries and an index
+    row (4 bytes) each."""
+    return sum(len(b) + 4 for _, _, b in template_rows())
+
+
+def poi_band(p):
+    """The band a POI's text names: the first band whose range, widened by
+    BAND_SLACK, holds its distance from the sun (isqrt32 of x^2 + y^2);
+    none -> the last."""
+    rad = isqrt(p['x'] * p['x'] + p['y'] * p['y'])
+    return next((k for k, (lo, hi) in enumerate(BANDS) if lo - BAND_SLACK <= rad <= hi + BAND_SLACK),
+                len(BANDS) - 1)
+
+
+def sub_values(sy, i, dest=None, secs=None):
+    """The fourteen substitutions for POI i, as strings (NAV's
+    expander works each out when it meets its code)."""
+    p = sy['pois'][i]
+    h = mix(sy['seed'], i + 1)                  # this POI's hash
+    h0 = mix(sy['seed'], 1)                     # the star's: its hue and class
+    par = sy['pois'][p['parent']]['name'] if p.get('parent') is not None else sy['pois'][0]['name']
+    return dict(NAME=p['name'], STAR=sy['pois'][0]['name'], PARENT=par,
+                FACTION=FACTION_WORDS[p['faction']], BAND=BAND_NAMES[poi_band(p)],
+                SIZE=SIZE_WORDS[0 if p['r'] < 30 else 1 if p['r'] < 80 else 2],
+                DEST=dest or DEST_NONE[0], SECS=str(secs or SECS_NONE),
+                HUE=HUES[(h0 >> 8) % len(HUES)], CLS=CLASSES[(h0 >> 8) % len(CLASSES)],
+                NPL=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_PLANET)),
+                NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
+                SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)))
+
+
+def template_for(sy, i):
+    """-> the template's row id: variant (hash >> 8) mod the kind's count."""
+    kind = sy['pois'][i]['kind']
+    h = mix(sy['seed'], i + 1)
+    return (kind << 2) | ((h >> 8) % len(TEMPLATES[kind]))
+
+
+def expand(sy, i, dest=None, secs=None):
+    """THE EXPANDER, byte for byte: the template row's bytes copied with
+    every code byte replaced by its value -> the ENTRY NAV hands nv_popen
+    (title, fields, 0, paragraph, 0, 0). Asserts 17.12's limits."""
+    tid = template_for(sy, i)
+    src = next(b for k, t, b in template_rows() if t == tid)
+    v = sub_values(sy, i, dest, secs)
+    out = bytearray(src[:2])                    # db pic, picid
+    k = 2
+
+    def string(k):                              # a string to its NUL, codes expanded
+        while src[k]:
+            c = src[k]
+            out.extend(v[SUBS[c - 1]].encode() if c <= len(SUBS) else bytes([c]))
+            k += 1
+        out.append(0)
+        return k + 1
+    k = string(k)                               # the title
+    while src[k]:                               # the fields: the key byte as it is
+        out.append(src[k])
+        k = string(k + 1)
+    out.append(0)
+    k = string(k + 1)                           # the paragraph
+    out.append(0)                               # no options
+    e = bytes(out)
+    t, f, p = parse_entry(e)
+    assert len(t) <= 8 and len(p) <= 240 and all(len(x) <= 40 for _, x in f), (t, f, p)
+    assert len(e) <= 16 + 9 + 3 * 42 + 242 + 1
+    return e
+
+
+def parse_entry(e):
+    """An entry's bytes -> (title, [(TF key, value)], paragraph)."""
+    k = e.index(0, 2)
+    title = e[2:k].decode()
+    k += 1
+    fields = []
+    while e[k]:
+        z = e.index(0, k + 1)
+        fields.append((e[k], e[k + 1:z].decode()))
+        k = z + 1
+    z = e.index(0, k + 1)
+    return title, fields, e[k + 1:z].decode()
+
+
+def panel_text(sy, i, dest=None, secs=None):
+    """-> (title, [(label, value)], paragraph): the expanded entry, read."""
+    labels = {v: k.upper() for k, v in TF.items()}
+    labels.update({TF[n]: lab for n, lab in TF_GEN})
+    labels[TF['cls']] = 'CLASS'
+    t, f, p = parse_entry(expand(sy, i, dest, secs))
+    return t, [(labels[k], v) for k, v in f], p
 
 
 # =====================================================================
@@ -806,7 +966,7 @@ RUN_LAYOUT = [
     ('run_kills', 2, 'kills this run'),
     ('run_jumps', 2, 'lanes crossed'),
     ('run_visited', 4, 'a bit a node (32 nodes at most)'),
-    ('run_known', 4, 'a bit a node: on the map'),
+    ('run_resv', 4, 'reserved (was a known-nodes mask: the fog derives the scanned set, 18.12)'),
     ('run_ship', 16, 'the ship carried between systems: hull, shield, missiles, flares, cargo'),
     ('run_loot', 64, 'salvage and cargo slots (Phase 4 fills)'),
     ('run_hooks', 32, 'reserved: factions, missions, meta (Phases 4-6)'),
@@ -831,9 +991,32 @@ def run_layout():
 # WORMSPACE (the lane transit): three options as NAV packets
 # =====================================================================
 
-LANE_SQ = 6             # W1's squares
+# W1, THE TUNNEL (the owner, 2026-12-06: "The bending tunnel of squares
+# looks good. W1. Maybe bend slightly less so they stay more visually
+# 'inside' the tunnel"). Every number a tunable:
+LANE_SQ = 7             # squares, nearest to farthest (W1b draws 6; RRSNX_MAXMARK
+#                         8 is the packet's limit: 7 squares and the glare)
+LANE_FAR_HALF = 3       # the farthest square's half-height, rows, at depth LANE_SQ
+LANE_BEND = 192         # the bend's amplitude, of 256 of the NESTING LIMIT: at
+#                         256 a square may just touch the one before it
+LANE_TURN = 3           # the bend's direction turns LANE_TURN/256 of a turn a frame
 LANE_INK = T.ink(T.MAT['violet'], 6)
 LANE_INK2 = T.ink(T.MAT['beam'], 2)
+LANE_OPTIONS = {        # option -> (squares, bend of 256 of the limit; None: W1 as first drawn)
+    'W1': (6, None), 'W1b': (6, LANE_BEND), 'W1c': (LANE_SQ, LANE_BEND),
+    'W2': (3, None), 'W3': (4, None)}
+LANE_PICK = 'W1c'       # the transit G6 builds
+
+
+def lane_bend_max(ad):
+    """The nesting limit (x, y) in pixels: with the axis offset A * f(half),
+    f = ((hmax - half) / hmax)^2, consecutive squares h1 > h2 lie at most
+    A * 2 (h1 - h2) / hmax apart, and the near one is (h1 - h2) * HWQ / 256
+    wider either side: so A <= hmax * HWQ / 512 across and hmax / 2 up."""
+    g = T.ADAPTERS[ad]
+    hmax = g['h'] // 2 - 2
+    hwq = (g['fx16'] << 8) // g['fy16']
+    return (hmax * hwq) >> 9, hmax >> 1
 
 
 def lane_frame(option, ad, k, nframes, dust, seed, old):
@@ -844,20 +1027,26 @@ def lane_frame(option, ad, k, nframes, dust, seed, old):
     g = T.ADAPTERS[ad]
     w, h = g['w'], g['h']
     ph = (k * 64 // 2) & 255                    # a square's travel a frame: 1/8 of a slot
-    # the bend: w/6 across, h/8 up, turning 3/256 of a turn a frame; it
-    # straightens over the lane's last quarter, so the glare ends on the
-    # nose - where the arrival's sun is drawn (no hop)
+    # the bend, turning LANE_TURN/256 of a turn a frame; it straightens over
+    # the lane's last quarter, so the glare ends on the nose - where the
+    # arrival's sun is drawn (no hop). W1 as first drawn: w/5 across, h/6
+    # up; W1b, W1c: LANE_BEND of the nesting limit (lane_bend_max)
+    nsq, bend = LANE_OPTIONS[option]
     env = min(256, ((nframes - 1 - k) << 10) // nframes)
-    bx = (((T.sin8((40 + k * 3) & 255) * (w // 5)) >> 14) * env) >> 8
-    by = (((T.cos8((40 + k * 3) & 255) * (h // 6)) >> 14) * env) >> 8
+    if bend is None:
+        ax, ay = w // 5, h // 6
+    else:
+        lx, ly = lane_bend_max(ad)
+        ax, ay = (lx * bend) >> 8, (ly * bend) >> 8
+    bx = (((T.sin8((40 + k * LANE_TURN) & 255) * ax) >> 14) * env) >> 8
+    by = (((T.cos8((40 + k * LANE_TURN) & 255) * ay) >> 14) * env) >> 8
     marks = []
-    nsq = {'W1': LANE_SQ, 'W2': 3, 'W3': 4}[option]
     hmax = h // 2 - 2
     for s in range(nsq):
         u = ((s + 1) << 8) - ph                  # depth in slots, 8.8
         if u <= 0:
             continue
-        half = (3 << 8) * nsq // u if option != 'W2' else (2 << 8) * nsq // u
+        half = (LANE_FAR_HALF << 8) * nsq // u if option != 'W2' else (2 << 8) * nsq // u
         if half > hmax or half < 2:
             continue
         # the tunnel BENDS: its axis is off the nose by the bend times the
@@ -883,6 +1072,30 @@ def lane_frame(option, ad, k, nframes, dust, seed, old):
     sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": dust, "dust_old": old, "lines": [],
           "navx": {"markers": navx, "streak": streak}, "backdrop": None}
     return sc, marks, lines, dust, seed, old
+
+
+def lane_nested(option, ad, frames=64):
+    """Does every square stay INSIDE the one before it (the owner's 'inside
+    the tunnel'), and the glare inside the farthest, on every frame of a
+    lane of `frames`? Boxes as R3D draws them (rrrender: hw = half * HWQ
+    >> 8). -> (frames failing, the least slack seen in pixels)."""
+    g = T.ADAPTERS[ad]
+    hwq = (g['fx16'] << 8) // g['fy16']
+    dust, seed, old = N.scatter(ad, 12), 0xACE1, None
+    bad, slack = 0, 1 << 30
+    for k in range(frames):
+        _, marks, _, dust, seed, old = lane_frame(option, ad, k, frames, dust, seed, old)
+        sq = sorted([m for m in marks if m[3] == N.MK_SQUARE], key=lambda m: -m[2])
+        gl = [m for m in marks if m[3] == N.MK_GLARE][0]
+        ok = True
+        for a, b in zip(sq, sq[1:] + [(gl[0], gl[1], 0, 0, 0)]):
+            ha, hb = a[2], b[2]
+            wa, wb = (ha * hwq) >> 8, (hb * hwq) >> 8
+            s = min(wa - wb - abs(a[0] - b[0]), ha - hb - abs(a[1] - b[1]))
+            slack = min(slack, s)
+            ok = ok and s >= 0
+        bad += not ok
+    return bad, slack
 
 
 # What a marker costs the FRAME, MEASURED (REGULUS-SPEC 17.9.2, R3D's draw
@@ -952,23 +1165,59 @@ GPAL = {
 
 def run_state(g, path_len=3):
     """A plausible run for a picture: home, then path_len hops toward
-    Regulus along the shortest path; known = visited + their neighbours."""
+    Regulus along the shortest path. -> (path, visited)."""
     dreg = hops(g, g['regulus'])
     path = [g['home']]
     for _ in range(path_len):
         u = path[-1]
         path.append(min(g['nodes'][u]['nb'], key=lambda v: (dreg[v], v)))
-    visited = set(path)
-    known = set(visited)
-    for u in visited:
-        known |= set(g['nodes'][u]['nb'])
-    return path, visited, known
+    return path, set(path)
 
 
-def galaxy_map(g, ad, visited, known, at, sel):
-    """THE GALAXY MAP (G): the lanes of visited systems, every node a dot,
-    names for the known; the current system and the selection; the info
-    lines. Screen pixels, scaled for the PNG. -> (Canvas, primitive counts)"""
+# THE FOG (the owner, 2026-12-06: "They can see the map, but only scan
+# systems on a lane they are connected to"). Every node and every lane is on
+# the map from the start. A node's SCAN - its name, tier and owner, and the
+# lane's length and transit - is shown for the system you are in, every
+# system one lane from it, and every system you have visited (you were
+# there). Every other node is UNSCANNED: a dim dot, no name, no tier colour;
+# the info lines say how many lanes away it is and how many hops it lies
+# from Regulus (the map's own shape - no scan needed). REGULUS is always
+# named: it is the goal.
+FOG_SCAN_LANES = 1      # a node this many lanes from you, or fewer, is scanned
+
+
+def scanned(g, visited, at):
+    """The nodes whose scan the map shows (FOG_SCAN_LANES)."""
+    d = hops(g, at)
+    return set(visited) | {i for i, n in d.items() if n <= FOG_SCAN_LANES}
+
+
+def node_info(g, visited, at, sel):
+    """The info lines for the selection (stage 2's map; REGULUS-SPEC 18.12)."""
+    nd, sn = g['nodes'][at], g['nodes'][sel]
+    sc = scanned(g, visited, at)
+    L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
+    away = hops(g, at)[sel]
+    toreg = hops(g, sel)[g['regulus']]
+    head = 'AT %s  TIER %d  SECTOR %d' % (nd['name'], nd['tier'] + 1, nd['sector'] + 1)
+    if sel == at:
+        return [head, 'YOU ARE HERE', '%d HOPS TO REGULUS' % toreg]
+    if sel in sc:
+        two = '> %s  TIER %d  %s' % (sn['name'], sn['tier'] + 1, N.FACTIONS[sn['faction']])
+        three = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
+                 ('VISITED  %d LANES AWAY  %d HOPS TO REGULUS' % (away, toreg)))
+    else:
+        nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
+        two = '> %s  %d LANES AWAY' % (nm, away)
+        three = 'NO SCAN: NOT ON A LANE FROM HERE' if sel != g['regulus'] else 'THE GOAL'
+    return [head, two, three]
+
+
+def galaxy_map(g, ad, visited, at, sel, choosing=True):
+    """THE GALAXY MAP (G): every node and lane; the scan of what is in
+    reach (FOG_SCAN_LANES), visited systems and REGULUS named; where you
+    are, the selection, the info lines. Screen pixels, scaled for the PNG.
+    -> (Canvas, primitive counts)"""
     sw, sh = T.ADAPTERS[ad]['screen']
     kx, ky = T.ADAPTERS[ad]['png_scale']
     col = GPAL[ad]
@@ -978,6 +1227,8 @@ def galaxy_map(g, ad, visited, known, at, sel):
     ox, oy = (8, 22) if herc else (4, 11)
     cv = N.Canvas(sw, sh, col['bg'])
     cnt = dict(lines=0, lpix=0, dots=0, glyphs=0)
+    sc = scanned(g, visited, at)
+    near = set(g['nodes'][at]['nb'])
 
     def txt(x, y, s, c):
         cnt['glyphs'] += len(s.rstrip())
@@ -987,22 +1238,24 @@ def galaxy_map(g, ad, visited, known, at, sel):
         nd = g['nodes'][i]
         return ox + nd['x'] * k, oy + nd['y'] * k
     txt(2, 2, 'GALAXY %04X   RUN  JUMPS %d' % (g['seed'], len(visited) - 1), col['text'])
-    # lanes: solid from a visited system, dotted between two known ones
+    # every lane: the current system's solid and bright (the ones you can
+    # take), the selected one hot, a lane you flew solid, the rest dotted dim
     for a, b, L in g['lanes']:
-        if a in visited or b in visited:
-            dash = 0
-        elif a in known and b in known:
-            dash = 2
+        if {a, b} == {at, sel}:
+            c, dash = col['hot'], 0
+        elif at in (a, b):
+            c, dash = col['lane'], 0
+        elif a in visited and b in visited:
+            c, dash = col['lane'], 2
         else:
-            continue
+            c, dash = col['dim'], 2
         (x0, y0), (x1, y1) = xy(a), xy(b)
-        c = col['hot'] if {a, b} == {at, sel} else col['lane'] if dash == 0 else col['dim']
         cv.line(x0, y0, x1, y1, c, dash=dash)
         cnt['lines'] += 1
         cnt['lpix'] += max(abs(x1 - x0), abs(y1 - y0)) + 1
     for i, nd in enumerate(g['nodes']):
         x, y = xy(i)
-        c = col['tier'][nd['tier']]
+        c = col['tier'][nd['tier']] if i in sc else col['dim']
         cnt['dots'] += 1
         if i == g['regulus']:
             for d in range(-3 * k, 3 * k + 1):
@@ -1013,14 +1266,19 @@ def galaxy_map(g, ad, visited, known, at, sel):
                 cv.set(x + d, y - d, col['hot'])
         elif i in visited:
             cv.rect(x - k, y - k, 2 * k + 1, 2 * k + 1, c)
-        elif i in known:
+        elif i in sc:
             for d in range(-k, k + 1):
                 cv.set(x + d, y - k, c)
                 cv.set(x + d, y + k, c)
                 cv.set(x - k, y + d, c)
                 cv.set(x + k, y + d, c)
         else:
-            cv.set(x, y, col['dim'])
+            if ad == 'cga':             # unscanned: CGA has no dim ink - a small plus
+                for d in (-1, 0, 1):
+                    cv.set(x + d, y, c)
+                    cv.set(x, y + d, c)
+            else:                       # ...elsewhere a dim block
+                cv.rect(x - k, y - k, 2 * k + 1, 2 * k + 1, c)
         if i == g['home']:
             cv.circle(x, y, 4 * k, col['node'])
         if i == at:
@@ -1033,15 +1291,11 @@ def galaxy_map(g, ad, visited, known, at, sel):
                 for q in (-4 * k, 4 * k):
                     cv.set(x + d, y + q, col['hot'])
                     cv.set(x + q, y + d, col['hot'])
-        if i in known and (herc or i in visited or i == sel or i in g['nodes'][at]['nb']):
+        named = (i in sc and (herc or i in (at, sel) or i in near or i in visited)) or i == g['regulus']
+        if named:
             txt(x + 4 * k, y - 2 * k, nd['name'], col['text'] if i in (at, sel) else col['sub'])
-    nd, sn = g['nodes'][at], g['nodes'][sel]
-    L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
-    info = ['AT %s  TIER %d  SECTOR %d' % (nd['name'], nd['tier'] + 1, nd['sector'] + 1),
-            '> %s  TIER %d  %s' % (sn['name'], sn['tier'] + 1, N.FACTIONS[sn['faction']]),
-            ('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), hops(g, sel)[g['regulus']]))
-            if L else 'NO LANE FROM HERE',
-            'ARROWS PICK  ENTER GO  G BACK']
+    info = node_info(g, visited, at, sel)
+    info.append('ARROWS PICK  ENTER GO  ESC STAY' if choosing else 'ARROWS LOOK  M SYSTEM  G BACK')
     if herc:
         lx = ox + 256 * 2 + 12
         y = oy
@@ -1051,9 +1305,9 @@ def galaxy_map(g, ad, visited, known, at, sel):
                 y += 7 * tk
             y += 4 * tk
         y += 6 * tk
-        txt(lx, y, 'KNOWN SYSTEMS', col['sub'])
+        txt(lx, y, 'SCANNED', col['sub'])
         y += 9 * tk
-        for i in sorted(known, key=lambda i: g['nodes'][i]['x']):
+        for i in sorted(sc, key=lambda i: g['nodes'][i]['x']):
             if y > sh - 20 * tk:
                 break
             m = '+' if i == at else '>' if i == sel else '*' if i in visited else ' '
@@ -1126,7 +1380,7 @@ def arrival(sy, gate, ad):
     return fr, c, sel, mk
 
 
-def pics(out):
+def pics(out, only=('systems', 'galaxy', 'lane'), lanes=('W1', 'W1b', 'W1c', 'W2', 'W3'), gif_frames=64):
     os.makedirs(out, exist_ok=True)
     made = []
 
@@ -1137,7 +1391,7 @@ def pics(out):
         return path
     # 1. generated systems beside KESTREL, both map adapters
     seeds = SAMPLE_SEEDS
-    for ad in ('cga', 'herc'):
+    for ad in ('cga', 'herc') if 'systems' in only else ():
         cvs = [N.system_map(N.KESTREL, ad, at=3)]
         labs = ['KESTREL (AUTHORED)']
         for s in seeds:
@@ -1151,31 +1405,37 @@ def pics(out):
         else:
             save(side_by_side(cvs, labs), 'systems_%s.png' % ad)
     # 2. the galaxy map, two seeds, every adapter
-    for gs in GAL_SEEDS:
+    for gs in GAL_SEEDS if 'galaxy' in only else ():
         gx = galaxy(gs)
-        path, visited, known = run_state(gx)
+        path, visited = run_state(gx)
         at = path[-1]
         dreg = hops(gx, gx['regulus'])
         sel = min(gx['nodes'][at]['nb'], key=lambda v: (dreg[v], v))
+        far = max(range(len(gx['nodes'])), key=lambda v: (hops(gx, at)[v], -v))
         for ad in ('cga', 'herc', 'planar16'):
-            cv, cnt = galaxy_map(gx, ad, visited, known, at, sel)
+            cv, cnt = galaxy_map(gx, ad, visited, at, sel)
             save(cv, 'galaxy_%04x_%s.png' % (gs, ad))
-        # and the whole graph, unfogged (the designer's view)
-        cv, _ = galaxy_map(gx, 'planar16', set(range(len(gx['nodes']))), set(range(len(gx['nodes']))), at, sel)
+            # the looking form (G anywhere), the selection on an unscanned node
+            cv, cnt = galaxy_map(gx, ad, visited, at, far, choosing=False)
+            save(cv, 'galaxy_%04x_%s_look.png' % (gs, ad))
+        # and the whole graph, every node scanned (the designer's view)
+        cv, _ = galaxy_map(gx, 'planar16', set(range(len(gx['nodes']))), at, sel)
         save(cv, 'galaxy_%04x_all.png' % gs)
     # 3. wormspace: three options, 8-frame strips and GIFs; the arrival
+    if 'lane' not in only:
+        return made
     gx = galaxy(GAL_SEEDS[0])
-    path, visited, known = run_state(gx)
+    path, visited = run_state(gx)
     dest = path[-1]
     sy = generate(node_context(gx, dest))
     gate = next(i for i, p in enumerate(sy['pois'])
                 if p['kind'] == N.K_GATE and p['name'][1:] == gx['nodes'][path[-2]]['name'][:7])
     for ad in ('cga', 'herc', 'planar16'):
-        for opt in ('W1', 'W2', 'W3'):
+        for opt in lanes:
             dust, seed, old = N.scatter(ad, 12), 0xACE1, None
             frames = []
-            for k in range(16):
-                sc, mk, ln, dust, seed, old = lane_frame(opt, ad, k, 16, dust, seed, old)
+            for k in range(gif_frames):
+                sc, mk, ln, dust, seed, old = lane_frame(opt, ad, k, gif_frames, dust, seed, old)
                 fr, st = N.render(sc, ad)
                 c = lane_frame_cost(fr, st, ln, mk, ad, len(dust))
                 frames.append((fr, c, len(mk) - 1, len(ln)))
@@ -1257,7 +1517,10 @@ def stats(nseeds=1024, tiers=(0, 1, 3, 5, 7), quiet=False):
     return out
 
 
-AREA_CYC_MAX = 200000
+AREA_CYC_MAX = 160000   # REGULUS-SPEC 18.8.2: the area build's work, one
+#                         bound for KESTREL (84k) and every generated system
+#                         (worst 140k over 2,449: 2,000 SETUP seeds and 449
+#                         galaxy nodes, 2026-12-06); rrnav's 120k is KESTREL's
 
 
 def prove_system(sy, deep=False):
@@ -1273,9 +1536,8 @@ def prove_system(sy, deep=False):
     # 3. the nudge
     st = N.nudge_report(sy, quiet=True)
     assert st['fails'] == 0, (sy['seed'], st['fails'])
-    # (rrnav asserts KESTREL's under 120k; a generated system has up to
-    # five planets where KESTREL's areas meet four, and AREA_CYC_MAX is the
-    # bound the plan quotes: once, at a drop-out or an arrival)
+    # (rrnav asserts KESTREL's under 120k; 7 of 2,000 generated systems
+    # pass that, to 140k: REGULUS-SPEC 18.8.2 moves both to AREA_CYC_MAX)
     assert st['cyc_max'] < AREA_CYC_MAX, (sy['seed'], st['cyc_max'])
     out['areas'] = st['areas']
     out['area_cyc'] = st['cyc_max']
@@ -1322,11 +1584,12 @@ def prove_system(sy, deep=False):
                         ahead = sum((B[c] - P[c]) * dv[c] for c in range(3))
                         d0 = sum((B[c] - lastP[c]) ** 2 for c in range(3))
                         d1 = sum((B[c] - P[c]) ** 2 for c in range(3))
-                        # (rrnav's group 6 allows 2 sqrt(d0): one su of
-                        # error. jump_pos floors each axis, up to 1 su
-                        # each, so a body ABEAM - ahead by a hair - can
-                        # gain 2 sqrt(3) sqrt(d0): KESTREL has none abeam,
-                        # a generated system does. The bound is the floor's.)
+                        # (REGULUS-SPEC 18.8.2: rrnav's group 6 allows
+                        # 2 sqrt(d0), one su of error; jump_pos floors each
+                        # axis, so the bound is the floor's, 2 sqrt(3)
+                        # sqrt(d0). Over 2,449 systems 454 samples pass
+                        # rrnav's, none this one (worst 2.81 sqrt(d0)), every
+                        # one 71 degrees or more off the line: out of view)
                         if ahead > 0 and d0 > 400:
                             assert d1 <= d0 + 2 * 1.7321 * math.sqrt(d0) + 4, (sy['seed'], a, b_, t)
                     lastP = P
@@ -1454,7 +1717,35 @@ def parse_record(rec):
     return sy
 
 
-def selfcheck(nseeds=200):
+TEXT_PART_NOW = 2997            # the TEXT part today (REGULUS-SPEC 17.13)
+TEXT_PART_MAX = 4608            # ...its ceiling
+
+# THE OWNER'S DECISIONS (REGULUS-GALAXY-PLAN 13) and the plan's numbers,
+# each a constant: `rrgal.py tunables`
+TUNABLES = [
+    ('GENVER', GENVER, 'the generator version in the record head; any change to any seed\'s output bumps it'),
+    ('RULESET', RULESET, 'the rule set: 0 = what exists today'),
+    ('MAX_TRIES', MAX_TRIES, 'attempts before the fallback layout'),
+    ('NAME_MID_ODDS', NAME_MID_ODDS, 'of 256: a middle syllable (Q9: generated names, tuned)'),
+    ('LANE_PICK', LANE_PICK, 'the transit (Q6: W1, bent less)'),
+    ('LANE_SQ', LANE_SQ, 'the tunnel\'s squares (7 + the glare = RRSNX_MAXMARK 8)'),
+    ('LANE_BEND', LANE_BEND, 'of 256 of the nesting limit (Q6: "bend slightly less")'),
+    ('LANE_TURN', LANE_TURN, '1/256 turn a frame: the bend turning'),
+    ('LANE_FAR_HALF', LANE_FAR_HALF, 'rows: the farthest square'),
+    ('LANE_ABORT', 0, 'Q7: no abort inside a lane ("No, not needed")'),
+    ('FOG_SCAN_LANES', FOG_SCAN_LANES, 'Q2: every node and lane shown; a scan this many lanes out'),
+    ('KEY_SYSMAP', 'M', 'Q4: M opens and closes the system map; from the galaxy map, switches'),
+    ('KEY_GALMAP', 'G', 'Q4: G opens and closes the galaxy map; from the system map, switches'),
+    ('SAVE_ON_EXIT', 1, 'Q5: the run is saved at the return door when the game is left'),
+    ('SAVE_NOW', 'F9 ON THE GALAXY MAP', 'Q5: save now, by a return door (proposal)'),
+    ('DEATH_DELETES', 1, 'Q5: death deletes the save (proposal: still open)'),
+    ('G_SEED_BITS', 16, 'Q1: the galaxy seed (as recommended, not confirmed)'),
+    ('LANE_EVENT', 'EVT_SYSREC', 'Q3: a lane in a recording carries the record (as recommended)'),
+    ('TIER_FROM', 'COLUMN', 'Q8: a node\'s tier is its column (as recommended)'),
+]
+
+
+def selfcheck(nseeds=200, ngal=64):
     t0 = time.time()
     n = 0
     # 1. KESTREL is unchanged through this file's record and its parser
@@ -1501,7 +1792,7 @@ def selfcheck(nseeds=200):
     #    with its gates at its lanes, and each lane's two gates name each
     #    other
     gst = dict(nodes=[], loops=[], dead=[], hops=[], tries=[], cyc=[])
-    for gs in range(0, 64 * 997, 997):
+    for gs in range(0, ngal * 997, 997):
         gx, cyc = priced(galaxy, gs & 0xFFFF)
         assert galaxy_bytes(gx) == galaxy_bytes(galaxy(gs & 0xFFFF))
         nn = len(gx['nodes'])
@@ -1521,7 +1812,7 @@ def selfcheck(nseeds=200):
         gst['hops'].append(d[gx['regulus']])
         gst['tries'].append(gx['tries'])
         gst['cyc'].append(cyc)
-        if gs < 8 * 997:
+        if gs < max(1, ngal // 8) * 997:
             for i in range(nn):
                 sy = generate(node_context(gx, i))
                 gates = [p for p in sy['pois'] if p['kind'] == N.K_GATE]
@@ -1532,6 +1823,25 @@ def selfcheck(nseeds=200):
                     prove_system(sy)
     assert gx['nodes'][gx['regulus']]['name'] == 'REGULUS'
     n += 1
+    # 8. the owner's decisions that are numbers (REGULUS-GALAXY-PLAN 13):
+    #    the tunnel's squares stay inside one another on every adapter, in
+    #    the packet's 8 markers; names obey their rules over 2,000 draws; the
+    #    templates fit the TEXT part; the fog scans exactly the lane's reach
+    for ad in ('cga', 'herc', 'planar16'):
+        bad, _ = lane_nested(LANE_PICK, ad, 64)
+        assert bad == 0, (ad, bad)
+        _, marks, _, _, _, _ = lane_frame(LANE_PICK, ad, 0, 64, N.scatter(ad, 12), 0xACE1, None)
+        assert len(marks) <= 8
+    st_ = Stream(0x5EED)
+    for _ in range(2000):
+        nm = make_name(st_, (), 8)
+        assert nm[0] == 'X' or name_ok(nm, (), 8), nm
+    assert TEXT_PART_NOW + template_bytes() <= TEXT_PART_MAX, template_bytes()
+    gx = galaxy(GAL_SEEDS[0])
+    path, visited = run_state(gx)
+    sc = scanned(gx, {path[0]}, path[0])
+    assert sc == {path[0]} | set(gx['nodes'][path[0]]['nb'])
+    n += 1
     # 7. the RUN block fits STATE's reservation
     lay, total = run_layout()
     assert total <= RUN_MAX, total
@@ -1539,11 +1849,11 @@ def selfcheck(nseeds=200):
     n += 1
     print('rrgal selfcheck: %d groups passed in %.0f s (%d generated systems proved by rrnav, %d of them '
           'deep: odds and nav_tick replay; worst area %d cycles, at most %d POIs in view, %d twins; '
-          'generator worst %d cycles, record worst %d bytes, %.1f%% attempts refused; 64 galaxies: '
+          'generator worst %d cycles, record worst %d bytes, %.1f%% attempts refused; %d galaxies: '
           '%d..%d nodes, %d..%d loops, %d..%d dead ends, %d..%d hops to Regulus, worst %d cycles; '
           'RUN block %d of %d bytes)'
           % (n, time.time() - t0, nseeds, deep_n, worst['area_cyc'], worst['inview'], worst['twins'],
-             st['cyc_max'], st['size_max'], 100 * st['rej_rate'], min(gst['nodes']), max(gst['nodes']),
+             st['cyc_max'], st['size_max'], 100 * st['rej_rate'], ngal, min(gst['nodes']), max(gst['nodes']),
              min(gst['loops']), max(gst['loops']), min(gst['dead']), max(gst['dead']),
              min(gst['hops']), max(gst['hops']), max(gst['cyc']), total, RUN_MAX))
 
@@ -1556,9 +1866,11 @@ def main():
     ap.add_argument('--seeds', type=int, default=200)
     ap.add_argument('--tier', type=int, default=1)
     ap.add_argument('--out', default='')
+    ap.add_argument('--galaxies', type=int, default=64)
+    ap.add_argument('-n', type=int, default=200)
     a = ap.parse_args()
     if a.selfcheck:
-        selfcheck(a.seeds)
+        selfcheck(a.seeds, a.galaxies)
     elif a.cmd == 'system':
         dump_system(generate(context(int(a.arg, 0), tier=a.tier)))
     elif a.cmd == 'samples':
@@ -1585,6 +1897,31 @@ def main():
     elif a.cmd == 'pics':
         for p in pics(a.out or 'build/rrgal'):
             print(p)
+    elif a.cmd in ('emit', 'dump'):
+        # THE RECORD, byte for byte (REGULUS-SPEC 18.3): what the guest's
+        # RRST_SYS must hold after generating this seed - 16 bytes a line
+        b = system_bytes(generate(context(int(a.arg, 0), tier=a.tier)))
+        print('; rrgal GENVER %d: seed %s tier %d, %d bytes' % (GENVER, a.arg, a.tier, len(b)))
+        for k in range(0, len(b), 16):
+            print('%04X  %s' % (k, ' '.join('%02X' % c for c in b[k:k + 16])))
+    elif a.cmd == 'panel':
+        # THE PANEL TEXT (18.9): each POI's expanded ENTRY, hex and read -
+        # what NAV's expander hands nv_popen (RRSP_TEXT is the title, the
+        # LIVE fields, then these fields and the paragraph)
+        sy = generate(context(int(a.arg, 0), tier=a.tier))
+        for i in range(len(sy['pois'])):
+            e = expand(sy, i)
+            t, f, para = panel_text(sy, i)
+            print('POI %2d %-8s template %02Xh, %d bytes' % (i, t, template_for(sy, i), len(e)))
+            for k in range(0, len(e), 32):
+                print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
+            print('   %s | %s' % ('; '.join('%s %s' % kv for kv in f), para))
+    elif a.cmd == 'names':
+        st_ = Stream(int(a.arg or '1', 0))
+        print(' '.join(make_name(st_, (), 7) for _ in range(a.n)))
+    elif a.cmd == 'tunables':
+        for name, val, why in TUNABLES:
+            print('  %-16s %-12s %s' % (name, val, why))
     elif a.cmd == 'run':
         lay, total = run_layout()
         for name, at, n, why in lay:

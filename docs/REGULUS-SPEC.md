@@ -5925,3 +5925,826 @@ hail answered in the viewfinder on the glass after this round's changes
 page); a recording made with F9 in a SYSTEM flight replayed by
 `rrnav.play_system` (the writer is built; no run saved one); the dock's
 launch (not built).
+
+
+## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
+
+**This section is the contract for stage 1** (Wave G0, 2026-12-06). The
+plan is [REGULUS-GALAXY-PLAN.md](plans/REGULUS-GALAXY-PLAN.md). The owner
+answered its questions the same day, and section 13 of the plan records
+the answers. The owner's brief: "we'll implement the random system
+generation work before we move to galaxy. This will cover all future
+systems, without needing to store them one by one."
+
+`tools/rrgal.py` stands to this section as `rrnav.py` stands to section
+17. The functions named below are NORMATIVE, written in the 8086's
+integer arithmetic. `python3 tools/rrgal.py --selfcheck` proves each
+claim marked *(checked)*. Every number the owner may change is a named
+constant (`rrgal.py tunables` lists them).
+
+**None of this section is built yet.** Three waves build it:
+
+- G1: the generator in NAV;
+- G2: SETUP's SYSTEM row;
+- G3: panel text and recordings.
+
+This section does not edit other sections while other agents are editing
+them. A line that begins **"amends n.m:"** is a change to that section.
+The wave that builds the code makes the change, in the same diff.
+
+### 18.1 What it produces, and what it must keep
+
+A generated system is a 17.2 record, in the same byte format as
+KESTREL's. Nothing that reads `RRST_SYS` can tell the two apart: not the
+sky, the nudge, the overlay, the jump, interception, the map, scans,
+panels or recordings.
+
+Over 5,120 seeds of five tiers *(`rrgal.py stats --seeds 1024`)* a
+system has:
+
+- 4 to 14 POIs;
+- 3 to 6 zones;
+- 3 encounter tables;
+- a record of 328 bytes on average and 448 at worst (`RRSY_MAX` is 512).
+
+NAV relies on three conventions and does not check them. A generated
+record keeps all three:
+
+- the SUN is POI 0, and is the light (head byte 6 = 0);
+- the first `CL_LOCAL` POI is the HOME STATION (`nav_init` starts there);
+- a STATION comes directly after its planet. Tab steps through the record
+  in order, and `reach_report`'s twins rely on this.
+
+### 18.2 The input: a generation CONTEXT (normative: `rrgal.context`)
+
+| field | SETUP's "SYSTEM <seed>" (stage 1) | a galaxy node (stage 2, 18.12) |
+|---|---|---|
+| seed | the row's 16-bit seed, `sysseed` (18.3) | `mix(gseed, node)` |
+| tier | **1** | the node's column |
+| faction | **0**: each station draws its owner | the faction of the node's sector |
+| name | **none**: drawn from the stream | the node's name |
+| gates | **none**: one LANEGATE, plus a FARGATE one time in four | one per lane: (bearing, `'>'` + the lane's destination) |
+| rule set | **0** | 0 |
+
+### 18.3 The bytes: the record's head, `sysseed`, `RRSNF_GEN`
+
+**amends 17.2:** four head bytes that are zero today get a meaning.
+
+| byte | 17.2 today | becomes |
+|---|---|---|
+| 9 | db 0 | **db GENVER**: 0 for an AUTHORED record (KESTREL); otherwise the version of the generator that made it |
+| 10, 11 | dw seed | dw seed: the CONTEXT's seed (KESTREL keeps 4B53h) |
+| 12 | db the name's POI | unchanged: 0 |
+| 13 | db 0 | **db tier**, 0..7 (the row of `TIERS`) |
+| 14 | db 0 | **db faction**: the context's (0 means the stations drew their own) |
+| 15 | db 0 | **db rule set** (18.5) |
+
+- KESTREL is unchanged byte for byte, because all four bytes are 0 in it
+  *(checked: group 1)*.
+- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 01 34 12 00 01 00 00`.
+- A POI's byte 15 (its flags) stays 0 in rule set 0. It is reserved as
+  the mission hook (18.5).
+
+**amends 12.3:** two additions to `RRST_SCEN`.
+
+- **`RRSN_SYSSEED` equ 6**: a dw at STATE offset 518, free today (520 is
+  `RRST_CKTICK`).
+- **`RRSNF_GEN` equ 10h** in `RRSN_FLAGS`. It means something only
+  together with `RRSNF_SYS`: the SYSTEM flight flies the system generated
+  from `RRSN_SYSSEED`, in the context of 18.2's first column, instead of
+  the pack's first record.
+
+Both lie outside the start state (`STATE[0..512)`), so no recording
+carries them. A recording carries the record itself instead (18.11).
+
+**Where it runs** (amends 17.11's INIT and TICK rows). NAV sets up a
+SYSTEM flight in two places: at INIT, and at a TICK that finds
+`RRSNF_NEW | RRSNF_SYS` pending. In both places it now fills `RRST_SYS`
+first:
+
+- if `RRSNF_GEN` is set, `rg_gen` generates the record into `RRST_SYS`;
+- if it is clear, NAV copies the pack's first record. INIT does this
+  already; the TICK did not need to while KESTREL was the only system.
+
+Then NAV calls `nav_init`. With `RRDF_RESUME` and a valid record ('RS',
+version 1), NAV leaves the record as it is and generates nothing.
+
+Generation runs inside the bracket, on every kernel. It reads no disk and
+names no segment (18.14).
+
+Its cost, predicted on the 5150 over 5,120 seeds:
+
+- 83k cycles on average;
+- 186k at the 99th percentile;
+- **303k at worst, which is 64 ms**.
+
+That is one tick, at the start of a flight, hidden behind `SYSTEM`'s
+mode set.
+
+**`GENVER`** is 1.
+
+- **Any change to the generator's output for ANY seed needs a new
+  GENVER, in the same diff.** That covers a table row, a word list, a
+  step, and a draw's place in the stream.
+- The host's replay (18.11) refuses a record that its own GENVER does not
+  reproduce.
+- A change that moves no byte of any record (a faster routine, a comment)
+  does not need a new GENVER.
+- GENVER 1 is defined by this section together with `rrgal.py` as
+  committed with it. The tuning before it shipped nowhere: the owner's
+  names, the faction byte and the wreck's model id.
+
+### 18.4 The algorithm (normative: `rrgal.generate`, `attempt`, `check`, `make_name`, `pick_word`, `polar`)
+
+**There is one random stream**: rrsim's LCG, `seed = seed * 25173 +
+13849` (16 bits). A DRAW is the new seed's high byte (`rrgal.Stream`,
+`rrnav.lcg`).
+
+**Each random decision takes exactly one draw**, in the order below.
+Nothing draws unless it is listed, and no listed draw is skipped. This
+holds even where the answer is then ignored: the fallback still draws
+its odds.
+
+The forms below each take one MUL and no DIV:
+
+```
+range(n)      = (draw * n) >> 8                 0 .. n-1
+span(lo, hi)  = lo + ((draw * (hi - lo + 1)) >> 8)
+chance(odds)  = draw < odds                     odds of 256
+polar(r, a)   = ((r * C) >> 14, (r * S) >> 14)  floor (SAR over 32 bits), a in 1/1024 turn
+                with a &= 1023; C, S = cos10(a), sin10(a) for a <= 512,
+                else cos10(1024 - a), -sin10(1024 - a)   (rrnav's quarter table, 17.3)
+```
+
+`rrgal.poi` clamps a POI's x and y to +-16,000 and its z to +-127.
+
+#### 18.4.1 One attempt
+
+`T` is the tier's row of `TIERS` (18.5).
+
+0. **The number of gates.** It is the number of lanes in the context, or
+   `1 + chance(64)` for a standalone system.
+1. **The star.** Its name is the context's, or `make_name(7)`. Its radius
+   is `span(120, 170)` and its shade `span(5, 7)`. It is POI 0, of kind
+   SUN and material `sun`.
+2. **The counts**, drawn in this order:
+   - planets: `span(T.pl)`;
+   - belt: `chance(T.belt)`;
+   - nebula: `chance(T.neb)`;
+   - beacon: `chance(T.beacon)`;
+   - wreck: `chance(T.wreck)`;
+   - stations: `min(span(T.st), planets)`.
+
+   In the FALLBACK (18.4.3) the four chances are still drawn, but all
+   four are taken as false. Planets are then 2 and stations 1.
+
+   **The cap**: while planets + stations + the four flags exceed
+   `16 - 1 - gates`, remove one thing, taking the first that applies:
+   1. the wreck;
+   2. else the beacon;
+   3. else the nebula;
+   4. else a station, while there is more than one;
+   5. else a planet.
+3. **The bands.** `BANDS` has five, in su: 3000-3800, 4600-6400,
+   7400-9200, 10200-12000 and 12800-13800.
+   - If there is a belt, it takes band `1 + range(4)`.
+   - Then planets = min(planets, the bands left), and stations =
+     min(stations, planets).
+   - Each planet takes `free[range(len(free))]` from the bands left, kept
+     in ascending order, and removes it.
+   - Finally the planets' bands are sorted into ascending order.
+4. **The planets**, in band order.
+   - Once, before the first planet: `a = draw << 2`.
+   - For each planet, in this order:
+     - the angle: `a = (a + 391 + span(0, 127) - 64) & 1023`;
+     - the orbit: `span(lo >> 4, hi >> 4) << 4`, then `(x, y) =
+       polar(orbit, a)`;
+     - the class: take the rows of `PLANET_CLASSES` whose band mask holds
+       the band, in table order, and pick one with `range(count)`;
+     - the radius: `span(class.r)`;
+     - the material: `class.mats[range(3)]`;
+     - z: `span(0, 40) - 20`;
+     - the name: `make_name(8)`;
+     - the shade: `span(class.shade)`;
+     - the action: `IA_SCAN` when the radius is 80 or more, with NO draw.
+       Otherwise `chance(128)` gives `IA_SCAN`, and a failed chance gives
+       `IA_LAND`.
+5. **The stations.**
+   - Order the planets by `abs(band - 1)`, breaking ties by the lower
+     index (a stable sort).
+   - The first `stations` planets in that order are the HOSTS. The very
+     first is the HOME host.
+   - For each host, in ascending planet index:
+     - the offset: `(r * 5 >> 1) + span(40, 120)`, then `(dx, dy) =
+       polar(offset, draw << 2)`;
+     - the name: `pick_word(STATION_WORDS)`;
+     - the faction: the context's, or `OWN_FACTIONS[range(2)]` when the
+       context's is 0;
+     - z: the planet's z `+ span(0, 4) - 2`;
+     - the action is `IA_DOCK`, the model `KIND_MODEL[STATION][0]`, and
+       the parent its planet.
+6. **The record's order**:
+   1. the sun;
+   2. the home planet, then its station;
+   3. every other planet in band order, each followed by its station.
+7. **The belt.**
+   - Its position: `polar((lo + hi) >> 1, draw << 2)`, in its band.
+   - Its name: `pick_word(BELT_WORDS)`.
+   - Its z is 0, its action `IA_SALVAGE` and its model
+     `KIND_MODEL[BELT][0]`.
+8. **The beacon, then the wreck**, each only if its flag holds.
+   - The gap: `range(4)`.
+   - The position: `polar((BANDS[gap].hi + BANDS[gap + 1].lo) >> 1, draw
+     << 2)`.
+   - The name: `'BEACON ' + span(1, 9)` for the beacon,
+     `pick_word(WRECK_WORDS)` for the wreck.
+   - z: `span(0, 20) - 10`.
+   - The action is `IA_SCAN` for the beacon and `IA_SALVAGE` for the
+     wreck.
+   - The model: `KIND_MODEL[kind][range(4)]`.
+9. **The nebula**, only if its flag holds.
+   - Its position: `polar(span(273, 312) << 6, draw << 2)`.
+   - Its name: `pick_word(NEB_WORDS)`.
+   - z: `span(20, 80)`.
+   - Its radius is 6000, and its aux byte (its template) is `range(4)`.
+10. **The gates.**
+    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. When there
+      are two gates, a FARGATE goes at `(b0 + 256 + (draw << 1)) & 1023`.
+    - In a galaxy context: sort the lanes by bearing. A lane closer than
+      `GATE_SEP` (40) to the one before it moves to that one + 40. The
+      first lane is checked the same way against the last, across 0.
+    - For each gate:
+      - the orbit: `span(912, 962) << 4`;
+      - the position: `polar(orbit, bearing + span(0, 8) - 4)`;
+      - z: `span(0, 60) - 30`;
+      - the action is `IA_GATE` and the model `KIND_MODEL[GATE][0]`.
+11. **The zones.** These take no draws, and the first zone that matches
+    wins:
+    1. the home planet's patrol: a disc of 1500, danger `T.d_patrol`,
+       table 0;
+    2. the belt's ring round POI 0: the belt's band +-300, danger
+       `T.d_ring`, table 1;
+    3. the GATE LANE from the home station to the first gate: half-width
+       900, danger `T.d_lane`, table 2;
+    4. the patrol of each other station's planet: a disc of 1800, danger
+       `T.d_patrol + 12`, table 0, added only while there are fewer than
+       5 zones;
+    5. the INNER disc: 3000 round POI 0, danger `T.d_inner`, table 0.
+
+    The record's own danger is `T.d_open`, and its table is 0.
+12. **The tables.** These take no draws.
+    - There are three, from `ENC_BASE`.
+    - Each moves `min(8 * T.shift, w0 - 32)` of weight from row 0 to
+      row 1.
+    - Every table still sums to 256 *(checked)*.
+
+#### 18.4.2 `check`: the cheap checks
+
+NAV runs these on every attempt. Only pass or fail matters, so the pairs
+may be checked in any order. An attempt passes when:
+
+- **every name is unique**;
+- **the record is within 512 bytes**: `16 + 24 n + 8 zones + 16 tables`;
+- **every pair of POIs is far enough apart.** A NEBULA is skipped, and so
+  is a station paired with its own planet. The distances are:
+
+  | pair | at least |
+  |---|---|
+  | two bodies | their `stand`s + 500 su |
+  | two local objects | 1,500 su |
+  | a body and a local object | the body's stand + 400 su |
+
+  A sun's stand is `(r << 12) / T_SUN_NEAR + 1`, and a planet's is
+  `(r << 12) / T_PLANET_NEAR + 1`. The test is a box test on x and y
+  first, then `dx^2 + dy^2 + dz^2 < need^2` in 32 bits, with `dz = (z1 -
+  z2) << ZSH`.
+
+#### 18.4.3 Generate and reject (`generate`)
+
+- The generator runs an attempt. If `check` refuses it, the next attempt
+  continues FROM THE STREAM AS IT STANDS, so a seed's system is still a
+  pure function of the seed.
+- After `MAX_TRIES` (8) refused attempts, it runs one FALLBACK attempt:
+  2 planets, 1 station and nothing optional. Its bands are apart
+  radially, and its only local objects are the home station and the
+  gates, so it passes by construction. `rrgal` asserts that it passes.
+
+Measured on the host:
+
+- 4.0% of attempts are refused;
+- **no tier-1 seed of the 65,536 needs more than 5 attempts**, so the
+  fallback never runs in SETUP *(every seed generated)*;
+- a system takes 63 to 278 draws.
+
+#### 18.4.4 `make_name` and `pick_word`
+
+- **`make_name(maxlen)`** is in 18.6.
+- **`pick_word(words)`**:
+  1. `i = range(len)`.
+  2. Take the first of `words[i], words[i + 1], ...` (wrapping round)
+     that is not taken.
+  3. If all are taken, use the first six letters of `words[i]` followed
+     by `draw mod 100` in two digits. Rule set 0 never reaches this
+     case: it has at most three stations to 16 words.
+
+### 18.5 The rule tables and the extension point
+
+**Every number in 18.4 is a row of `rrgal.py`, and the tables are
+assembled from those rows.** In G1, `rrgal.py` gains an `emit` of the
+tables beside `rrnav.py emit`'s, writing into `build/rrgen/`. The tables
+are:
+
+| table | what it holds |
+|---|---|
+| `BANDS`, `GATE_R`, `GATE_SEP`, `NEB_R`, `SUN_R`, `SUN_SHADE` | the geometry |
+| `PLANET_CLASSES` | three rows: a radius range, three materials, a shade range, a band mask |
+| `TIERS` | eight rows: planets lo-hi, stations lo-hi, the four odds, five dangers, the shift |
+| `ENC_BASE` | 3 x 16 |
+| `OWN_FACTIONS` | the station owners |
+| `KIND_MODEL` | 5 x 4 |
+| the name tables | the syllables and `BLOCK` (18.6) |
+| the word lists | the four of them |
+
+**All of these are NEUTRAL PLACEHOLDERS within KESTREL's range.** Rule
+set 0 means "what exists today".
+
+**The extension point is head byte 15, the RULE SET.**
+
+- A rule set is a block of these tables, and the code reads them through
+  one base pointer.
+- Rule set 0 is assembled into NAV.
+- When the rule sets grow past about 700 bytes, they become a `RULES`
+  asset part. It is read at the door into NAV's bss; only the pointer
+  changes.
+
+What the story, mission and progression work will fill in later (none of
+it is in this stage):
+
+- **faction rules**: who owns a sector's stations, and a faction's
+  encounter rows. A row's faction 0 means "the system's own".
+- **POI rules** by tier and sector.
+- **AUTHORED story systems**: a node names a record in `SYSTEMS.RRD`
+  (17.13), read at the door. This is the override hook.
+- **mission marks**: a POI's flags byte, written after generation.
+- **loot**: the wreck's aux byte as a loot seed.
+
+### 18.6 Names (normative: `rrgal.make_name`, `name_ok`)
+
+The owner (2026-12-06): "Generated is fine, if they come out half
+decent."
+
+**A name is a HEAD, a MIDDLE one time in four, and a TAIL.** It takes its
+draws in this order:
+
+1. `chance(NAME_MID_ODDS = 64)`;
+2. `SYL_HEAD[draw >> 3]` (32 entries);
+3. `SYL_MID[draw >> 4]` (16 entries), only if the chance fell;
+4. `SYL_TAIL[draw >> 3]` (32 entries).
+
+Heads end in a vowel or are vowel-consonant. Middles are
+consonant-vowel. Tails begin with a consonant. So no junction runs two
+vowels, or three consonants, together.
+
+**A name is refused** when:
+
+- it is longer than `maxlen` (7 for a star, 8 for a planet);
+- it is already taken in this system;
+- it holds a `BLOCK` word (there are 30);
+- a letter is doubled (TALLA);
+- a two-letter pair is repeated at once (DUDUS).
+
+A refused name is followed by the next draws, up to 16 times. After
+that the name is `'X'` and the stream's state in four hex digits.
+
+2,000 draws obey the rules *(checked)*.
+
+A sample, from seeds `s * 331 + 7`: SEVOMOR ELTIS ZADOR TAMAVOS ARLIS
+TRITEL DUSORUS SARIC ALMAR VELANA. **Seed 1234h's star is TERUS.**
+
+The name generator costs about 150 bytes of code and 200 of tables.
+
+### 18.7 Models: the kind -> model table (normative: `rrgal.KIND_MODEL`)
+
+**A local POI's model is `KIND_MODEL[kind][variant]`.** The variant is a
+draw for a beacon and a wreck (18.4.1 step 8), and 0 otherwise.
+
+Today `MDL_MAX` is 3 (17.11), so a model id of 16 or more draws as the
+station. The props' ids are reserved now. When the props exist, the
+table's numbers change, the code does not, and GENVER moves (18.3).
+
+| kind | today (every variant) | reserved: the ids in docs/plans/REGULUS-PROPS.md |
+|---|---|---|
+| STATION | 3 (R3D's station) | 22 hub, 23 spindle, 24 refinery, 25 bastion |
+| BELT | 16 | 16 rock1, 19 rock2, 20 rock3 |
+| GATE | 17 | 17 lanegate |
+| BEACON | 18 | 18 beacon |
+| WRECK | 21 | 21 wreck |
+
+### 18.8 The proofs a generated system must pass
+
+#### 18.8.1 Which proofs, and where they run
+
+| proof | where | normative |
+|---|---|---|
+| `check` (names, size, separations) | **guest**, every attempt | 18.4.2 |
+| the conventions of 18.1 | by construction (18.4.1 steps 1, 5, 6) | - |
+| 17.2's caps and the size formula | host, every seed (`prove_system`) | rrnav group 1 |
+| the nudge proved on every arrival and on sample drop-outs; the pinned body unmoved; the area build under `AREA_CYC_MAX` | host | rrnav group 3, 18.8.2 |
+| one area item in view at every POI, while turning | host | rrnav group 4 |
+| every jump: monotone, ending on its stop point, a planet's arrival at `T_PLANET_NEAR` +-10%, no body ahead recedes | host | rrnav group 6, 18.8.2 |
+| interception deterministic; the odds within 7% of the zones' | host, every 8th system | rrnav group 7 |
+| six squares reach every POI | host | rrnav group 10 |
+| a `nav_tick` session idempotent, recorded with its record and replayed | host, deep systems | rrnav group 12 |
+| determinism: the same bytes twice, read back through `parse_record` | host | rrgal group 2 |
+| **the guest's `RRST_SYS` = `rrgal.py emit SEED`** | the `regulus-gen-exact` row (G1): 64 seeds, every tier | 18.15 |
+
+The host proves the generator's OUTPUT. The guest only refuses a bad
+attempt, and the byte diff holds the guest's generator to the host's.
+
+Over 200 seeds *(checked)*:
+
+- the worst area build is 143k cycles;
+- up to 11 POIs are in one view (KESTREL has 7);
+- the six squares still reach every POI.
+
+#### 18.8.2 The two checks where rrgal departed from rrnav: decided
+
+rrgal's `prove_system` runs rrnav's groups unchanged except for two
+bounds. Both were examined over **2,449 generated systems**:
+
+- 2,000 SETUP-style seeds, `s * 331 + 7`, across all eight tiers;
+- every node of 16 galaxies: 449 systems.
+
+For each system the measurement covered every arrival, 100 drop-out
+points, and every jump between two of its POIs, sampled at rrnav's own
+step (every 8th tick).
+
+**(a) The area build.** rrnav asserts that KESTREL's build takes under
+120,000 cycles.
+
+The generated systems measured:
+
+| systems | worst | 99th percentile | over 120k | over 160k |
+|---|---|---|---|---|
+| 2,000 SETUP seeds | 140,352 | 100,348 | 7 | 0 |
+| 449 galaxy nodes | 108,412 | 97,192 | 0 | 0 |
+
+**The total is not what one tick pays.** The guest builds the area one
+STEP per tick through the 18-tick drop-out (17.11: two skies, the sort,
+then one pass per step), and the worst single tick measured is 9.7k
+cycles. So 120k was KESTREL's own figure plus a margin, not a budget.
+Holding the generator to 120k would have meant capping planets because
+of a total that no tick ever sees.
+
+**Decided: the reference check moves to one bound for both,
+`AREA_CYC_MAX` = 160,000.**
+
+- rrgal now asserts it.
+- The NAV owner changes rrnav group 3's `st['cyc_max'] < 120000` to the
+  same constant. KESTREL takes 84k and passes.
+
+**What the step model found, for G1.** A build takes `ceil(n / 2) + 1 +`
+the passes, in steps; KESTREL's worst is 17. The build passes `JT_DROP`
+(18):
+
+- in 95 of 218,609 areas of the SETUP seeds;
+- in 111 of 49,774 areas of the galaxy nodes;
+- at worst, after 26 steps.
+
+17.11 puts the remaining steps on the drop-out's last tick. That is at
+worst 9 passes, about 87k cycles, once, at an arrival *(predicted)*. If
+a measurement objects, there are two levers:
+
+- three skies per step when the record has more than 12 POIs;
+- `JT_DROP` 20.
+
+**(b) "No body ahead recedes"** (rrnav group 6). rrnav allows `d1 <= d0
++ 2 sqrt(d0) + 4`, with distances in su squared and one su of error.
+
+`jump_pos` floors each axis, so both points can be off the line by up to
+one su on each of three axes. For a body ahead, `d1 - d0 <= 2 b.(e0 -
+e1) + |e1|^2 - (2 b.s + s^2)`. With `|e0 - e1| <= sqrt(3)` that gives
+`2 sqrt(3) sqrt(d0) + 3`. **So the bound a floor allows is `2 sqrt(3)
+sqrt(d0) + 4`.**
+
+Measured:
+
+- **samples that fail rrnav's bound:** 321, in 209 of the SETUP systems,
+  and 133, in 90 of the galaxy-node systems;
+- **samples that fail the floor's bound:** none. The worst seen is
+  `2.81 sqrt(d0)`, against 3.46;
+- **where the offenders are:** every one is **71.6 degrees or more off
+  the line**, so out of every view. 17.4's widest cone is 37.9 degrees;
+- **the size of the excess:** under two su, at distances of thousands of
+  su.
+
+KESTREL passes rrnav's bound only because none of its bodies lies abeam
+of any jump.
+
+**Decided: the reference check moves.**
+
+- The NAV owner changes rrnav's group 6 test to `d1 <= d0 + 2 *
+  math.sqrt(3) * math.sqrt(d0) + 4`. KESTREL passes, because the bound
+  is looser.
+- rrgal already uses that bound.
+- The alternative, constraining the generator so that no body is abeam
+  of any jump, cannot be written as a cheap rule. It would also forbid
+  ordinary layouts.
+
+Neither change touches the guest: NAV does exactly the arithmetic the
+reference does.
+
+### 18.9 Panel text for a generated POI (normative: `rrgal.template_rows`, `expand`)
+
+KESTREL's text is authored and indexed by (kind, POI id). A generated POI
+(GENVER not 0) has no entry, **so NAV builds one when the panel opens.**
+
+- The entry has the ENTRY shape that `rrtext.entry` writes (17.12,
+  17.13):
+  - db pic 0;
+  - db picid 0;
+  - the title;
+  - the fields, each a key byte and a NUL-terminated value;
+  - a 0;
+  - the paragraph, NUL-terminated;
+  - a 0, for no options.
+- NAV hands it to `nv_popen` just as it hands an authored entry.
+  `nv_popen` then lays the title, the LIVE fields (RANGE, DANGER) and the
+  rest into `RRSP_TEXT` as it does today.
+- Hails and ship classes stay authored and keyed by class.
+
+**amends 17.13 (the TEXT part):** a new index kind, **`TK_TPL` 5**.
+
+- Row id 0 holds the WORD LISTS.
+- Row id `(POI kind << 2) | v` is template `v` of that kind. There are 12
+  today: two each for SUN, PLANET and STATION, and one each for GATE,
+  BELT, NEBULA, BEACON and WRECK.
+- A template is an entry whose strings may hold **substitution codes,
+  bytes 01h..0Eh**. No glyph lies below 20h (13.4). A template's title is
+  always code 01h.
+- The word lists are each `db count` followed by NUL-terminated words, in
+  this order:
+
+  | list | words |
+  |---|---|
+  | HUE | 6 |
+  | CLASS | 6 |
+  | BAND | 5 |
+  | SIZE | 3 |
+  | FACTION | 5; index 0 is `NOBODY` |
+  | DEST's default | 1: `THE DARK` |
+
+- **The templates and word lists take 1,330 bytes**, with their index
+  rows. That brings the TEXT part from 2,997 to 4,327 bytes of its 4,608
+  *(checked: group 8)*, leaving 281 to spare.
+
+**amends `rrtext.FIELDS`/`LABELS`:** five keys are appended:
+
+| key | label |
+|---|---|
+| 13 | `ORBIT` |
+| 14 | `SIZE` |
+| 15 | `LEADS TO` |
+| 16 | `TRANSIT` |
+| 17 | `PLANETS` |
+
+NAV's `nv_tlab` grows by these, about 40 bytes.
+
+**The expander** (`rrgal.expand`):
+
+1. Pick template `v = (h >> 8) mod count`, where `h = mix(seed, i + 1)`.
+   `mix(a, b)` is three LCG steps of `a ^ (b * 40503)` (`rrgal.mix`).
+2. Copy pic and picid.
+3. Copy the title, each field's value and the paragraph, replacing each
+   substitution code with its value. Key bytes are copied as they are.
+
+The codes:
+
+| code | name | value |
+|---|---|---|
+| 01 | NAME | the POI's name |
+| 02 | STAR | POI 0's name |
+| 03 | PARENT | the parent's name; with no parent, the star's |
+| 04 | FACTION | FACTION list [the POI's faction] |
+| 05 | BAND | BAND list [the first band whose range +-400 su holds `isqrt32(x^2 + y^2)`; otherwise the last band] |
+| 06 | SIZE | SIZE list [0 if the radius is under 30; 1 if under 80; otherwise 2] |
+| 07 | DEST | the lane's destination in stage 2; otherwise DEST's default |
+| 08 | SECS | the lane's transit time in stage 2; otherwise 5 |
+| 09, 0A | HUE, CLS | the HUE and CLASS lists [`(mix(seed, 1) >> 8) mod 6`]: the star's, the same in every panel |
+| 0B, 0C | NPL, NGATE | the number of planets and of gates in the record |
+| 0D | SPAN | radius / 10 |
+| 0E | AGE | 40 + (h & 127) |
+
+Numbers are unsigned decimal without leading zeros.
+
+**Limits and storage:**
+
+- Every expansion stays within 17.12's limits: a title of 8, a value of
+  40, a paragraph of 240. `expand` asserts these on every POI it builds.
+- Over the 2,000 SETUP seeds, the largest expanded entry is 149 bytes.
+- The entry is built in a **192-byte buffer** in the bss of the module
+  that owns the panel **[split]**. After the split, that is NAV's screens
+  module.
+- For a `TK_POI` lookup when head byte 9 is not 0, `nv_tfind` returns
+  that buffer and its segment.
+- The expander is about 350 bytes **[split]**. It costs one frame's work
+  when the panel opens.
+
+**The host reference:** `rrgal.py panel SEED` prints every POI's expanded
+entry, both in hex and as text. The guest's `RRSP_TEXT` is diffed
+against it, after the host strips its LIVE fields (keys 9 and 10).
+
+A sample, seed 1, POI 0:
+
+`SERA | KIND STAR; CLASS K; PLANETS 4 | THE STAR BURNS ORANGE. THE LANE
+CHARTS NAME IT SERA; THE CREWS WHO WORK HERE DO NOT CALL IT ANYTHING.`
+
+### 18.10 SETUP's "SYSTEM <seed>" (G2)
+
+**amends 15.1, 15.2 (the SETUP screen, the AREA row):**
+
+- The row's values are the public areas, then KESTREL, then **`SYS
+  1A2B`**: the generated system, with its seed in four hex digits.
+- Every value's field is 8 cells wide. `sh_names`' entries are 7 cells
+  today and are padded.
+- The seed starts at 1234h. SHL keeps it in its bss between visits to
+  SETUP; it is not saved.
+
+The keys, with the AREA row on `SYS`:
+
+| key | does |
+|---|---|
+| Left, Right | step through the row's values, as today |
+| 0-9, A-F (typed) | shift the seed one hex digit left and put the typed digit in the low digit |
+| R (typed) | a new seed, from the tick counter |
+| Enter | sets `RRST_SCEN` as today's SYSTEM choice does (`RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0), plus **`\| RRSNF_GEN`** and `RRSN_SYSSEED` = the seed; mode `SYSTEM` |
+| Esc | back to the title, as today |
+
+- Every seed is legal, 0 included.
+- A, E and F are flight keys elsewhere. In SETUP no tick runs, so they
+  are typed as digits (6.2).
+- The stat bars still show the enemy ship of the row, as for every area.
+- You start at the home station, as you do at HIGHDOCK.
+
+### 18.11 Recordings (G3)
+
+**amends 17.14:** nothing in the format changes.
+
+- A SYSTEM flight's `.RRC` already carries the whole record after the
+  start state, with its length and CRC in the head. A generated record is
+  just such a record.
+- **So the generator is not part of the replay's trusted base.** A
+  recording replays from the record it carries, under any later GENVER.
+  `rrgal.play_generated` replays its deep systems' recordings this way.
+- **The host's replay also CHECKS the generator.** When the record's head
+  byte 9 equals the GENVER the host knows, and its gates are standalone
+  (LANEGATE, FARGATE), the host regenerates the record from bytes 10-15.
+  It refuses a record that differs. This is a check on the generator,
+  never a dependency on it.
+- `rrsim play` gains that check in G3, through `rrgal.play_generated` or
+  the same few lines.
+
+Stage 2's events are in 18.12.
+
+### 18.12 Stage 2: what is pinned now, and what is not
+
+**Pinned now.** These are the owner's answers (REGULUS-GALAXY-PLAN 13).
+The plan is the design; this subsection is the frame.
+
+- **The galaxy seed is 16 bits** (Q1: as recommended, not explicitly
+  confirmed).
+  - A node's system seed is `mix(gseed, node)`.
+  - A node's name comes from its own stream, so the map can name a node
+    without generating it (`rrgal.galaxy`, `node_context`).
+- **The RUN block** is `RRST_RUN`, STATE offsets 5,440 to 7,167 (12.3's
+  reservation), laid out as `rrgal.RUN_LAYOUT`.
+  - It uses 1,178 of its 1,728 bytes.
+  - The save holds the block up to `run_nodes`, plus the start state and
+    the current record.
+  - The former KNOWN mask (4 bytes) is reserved, because the fog derives
+    what is scanned.
+- **Keys** (Q4):
+  - **M** opens and closes the system map;
+  - **G** opens and closes the galaxy map;
+  - pressing the other key while one map is open switches to the other.
+
+  G is typed and free today (17.5).
+- **The fog** (Q2):
+  - Every node and lane is drawn from the start.
+  - A node's SCAN shows its name, tier and owner, and the lane's length
+    and transit time.
+  - Scanned nodes are the current system, the systems one lane from it
+    (`FOG_SCAN_LANES` 1), and the visited systems.
+  - REGULUS is always named.
+  - An unscanned node is a dim dot (a 3-pixel plus on CGA). Its info
+    lines say how many lanes away it is (`rrgal.scanned`, `node_info`).
+- **No abort in a lane** (Q7), and no control there.
+- **Saves** (Q5):
+  - The game saves at the return door when you leave mid-run.
+  - It also saves ON DEMAND. **Proposed: F9 on the galaxy map.** F9 ends
+    the bracket through a return door, writes `REGULUS.RUN` at the door
+    through the deferred write path (5.2), and comes back to the map.
+  - A save is never written inside the bracket, so it is legal on
+    kern_mega.
+  - Reloading does not delete the save. The owner: "if they really want
+    to savescum the system they can".
+  - **Death deletes the save: proposed, and still open for the owner.**
+- **A lane in a recording** (Q3: as recommended, not explicitly
+  confirmed):
+  - `EVT_SYSREC` 2 carries the new system's record, as two events of at
+    most 255 bytes, applied at the arrival.
+  - `EVT_LANE` 3 carries the gate's choice (the destination node).
+- **The tier is the node's column** (Q8: as recommended, not explicitly
+  confirmed).
+- **The transit is W1, bent less** (Q6). The pick is `rrgal.LANE_PICK`,
+  `W1c`:
+  - 7 SQUARE markers and a GLARE in the NAVX packet (17.9 allows 8);
+  - the bend is `LANE_BEND`, 192/256 of the nesting limit;
+  - every square stays inside the one before it *(checked:
+    `lane_nested`, on all three adapters)*;
+  - the predicted worst frame is 240k cycles on CGA (75%), 271k on
+    Hercules (68%) and 253k on VGA (79%).
+
+**Deliberately not pinned.** The stage 2 waves (G4 to G7) contract these
+when they start:
+
+- the galaxy map's layout and draw path;
+- the `NM_LANE` mode byte and its tick;
+- the arrival's placement;
+- the save file's format, beyond its parts;
+- CONTINUE's checks;
+- the title's RUN row;
+- META and the Regulus stub;
+- lane events.
+
+### 18.13 Where the code lives, and its bytes
+
+**The generator lives in NAV (slot M2), as `apps/regulus/rrgen.inc`.**
+
+- It is pure computation on the record NAV owns.
+- It uses NAV's `isqrt32`, its quarter-cosine table and `zone_of`.
+- No other module calls it.
+- A module of its own would need a third mode slot (24KB of the claim)
+  for 3KB of code.
+
+| part | bytes *(predicted)* | where |
+|---|---|---|
+| `rg_gen`: 18.4's steps and the retry loop | 1,500 - 1,800 | NAV |
+| `rg_check` | 250 | NAV |
+| `rg_name` (18.6) | 150 code + 200 tables | NAV |
+| the rule tables (18.5) | 700 | NAV |
+| **stage 1 in NAV** | **about 2.8 - 3.1KB** | |
+| the expander, and its 192-byte buffer (18.9) | 350 + 192 bss | NAV's screens module **[split]** |
+| the templates (18.9) | 1,330 | the TEXT part (MODELS at the door) |
+| SETUP's row (18.10) | about 250 | SHL (51% of M1 today) |
+
+**[split]: G1 waits for the NAV screens split**, which is in flight, or
+makes the split itself.
+
+- Today NAV is 19,121 bytes of image and 1,930 of bss: 85.7% of its 24KB
+  (`make regulus` at 165df63). Its screens are about 8.9KB of that.
+- Adding stage 1 without the split would pass `rrbudget`'s 90% line.
+- After the split, NAV is about 10.2KB of image, and about 13KB with
+  stage 1 *(predicted)*.
+- The module cache must be rechecked at G1: its tightest machine has
+  15,392 bytes to spare today, and the gate rechecks it.
+
+### 18.14 kern_mega
+
+**The generator needs no `PKG_MEGA` arm.**
+
+- It reads no disk, makes no kernel call, and names no segment or adds
+  to one.
+- It works on STATE (`RRST_SYS`) and NAV's own bss, through the context
+  block's segments, as every NAV routine does (section 3).
+- So it runs the same inside a real-mode bracket and a protected-mode
+  bracket.
+
+The rest of stage 1 also needs nothing extra on kern_mega:
+
+- the templates come in with the TEXT part, through the existing door
+  read;
+- SETUP's row is SHL's keys;
+- the save (stage 2) is written at the return door.
+
+The rows in 18.15 run on kern_mega as well as on kern_big.
+
+### 18.15 Tests, and what each wave owes
+
+| row | tier | asserts | wave |
+|---|---|---|---|
+| `t_regulus_gal` (`tests/unit/t_regulus_gal.py`, written in G0, about 9 s; not yet registered) | fast | `rrgal.py --selfcheck --seeds 16 --galaxies 8`; `emit` is the record; the head's bytes; determinism. Red arms: a tunnel bent past the nesting limit fails `lane_nested`; a doubled pair fails `name_ok` | G0 |
+| `regulus-gen-exact` | soak | the guest's `RRST_SYS` after `RRSNF_GEN` equals `rrgal.py emit`, for 64 seeds across every tier | G1 |
+| `regulus-gen-setup` | soak | SETUP -> `SYS 1234` -> Enter puts TERUS's home station ahead, on each adapter | G2 |
+| `regulus-gen-replay` | soak | a recording made with F9 in a generated system replays to the live checksum in the guest and on the host, and the host's regeneration agrees | G3 |
+| `regulus-nav-*` (existing) | soak | unchanged: they cover KESTREL's GENVER 0 path | - |
+
+**What each wave owes:**
+
+- **G1**:
+  - `rrgen.inc`, equal to `rrgal.attempt`, `check` and `generate`;
+  - the tables, emitted from `rrgal.py`;
+  - 18.3's INIT and TICK changes;
+  - the NAV owner's two rrnav changes from 18.8.2.
+- **G2**: 18.10.
+- **G3**: 18.9, in rrtext and in NAV; and 18.11.
