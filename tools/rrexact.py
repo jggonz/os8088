@@ -278,7 +278,8 @@ def fd_scenes():
     P = R.SHEET_POSES + [("roll", 37, 90, 200), ("odd", 201, 77, 13)]
     w, h = g["w"], g["h"]
     cx, cy = w // 2, h // 2
-    i0, i1 = T.ink(T.MAT["steel"], 0), T.ink(T.MAT["hull"], 4)
+    i0, i1 = T.ink(T.MAT["red"], 0), T.ink(T.MAT["hull"], 4)
+    hy, ho, hr, cold = T.ink(T.MAT["glow"], 2), T.ink(T.MAT["glow"], 0), T.ink(T.MAT["red"], 3), 255
     out = []
     plb = {"kind": "planet", "dir": R.unit((0.3, -0.2, 1)), "radius": 500, "mat": "steel", "shade": 5,
            "night": [60, -40], "nightmat": "night", "nightshade": 1}
@@ -288,14 +289,16 @@ def fd_scenes():
     base["lines"] = lines
     base["dust"], base["dseed"] = [[0, 0, 0]] * 16, 0
 
-    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1):
-        return [x, y, rx, ry, seed, n, t, a, b]
-    sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 32, 96),
-                                           fd(cx + 40, cy - 20, 20, 16, 0x1234, 32, 96)])
+    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1, hot=cold):
+        return [x, y, rx, ry, seed, n, t, a, b, hot]
+    sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 32, 96, hot=hy),
+                                           fd(cx + 40, cy - 20, 20, 16, 0x1234, 32, 96, hot=hy)])
     out.append(("FD near full", sc))
-    for k in range(1, 6):
-        sc = dict(copy.deepcopy(base), fields=[fd(cx - 10 + k, cy + 6, 70 + k, 58 + k, 0x5A3C, 24, 96 + 3 * k),
-                                               fd(cx + 40, cy - 20 - k, 20, 16, 0x1234, 8, 96 + 3 * k)],
+    for k in range(1, 6):               # (the plates tumble every 8th tick: 3k
+        sc = dict(copy.deepcopy(base),  # crosses it; the embers cool)
+                  fields=[fd(cx - 10 + k, cy + 6, 70 + k, 58 + k, 0x5A3C, 24, 96 + 3 * k,
+                             hot=[hy, ho, hr, cold, hy][k - 1]),
+                          fd(cx + 40, cy - 20 - k, 20, 16, 0x1234 ^ (k << 8), 8, 96 + 3 * k, hot=ho)],
                   motion={"move": 30, "yaw": 120}, CONT=True)
         out.append(("FD drift %d" % k, sc))
     sc = dict(copy.deepcopy(base), fields=[fd(cx + 60, cy - 30, 9, 7, 0x0F0F, 12, 7)], CONT=True)
@@ -306,6 +309,9 @@ def fd_scenes():
     out.append(("FD off view", sc))
     sc = {"objects": [], "light": L, "fields": [fd(cx, cy, 127, 127, 0, 32, 255), fd(cx, cy, 0, 0, 1, 32, 0)]}
     out.append(("FD huge, a point", sc))
+    sc = {"objects": [], "light": L, "fields": [fd(cx, h - 2, 30, 20, 0x8001, 16, 8 * 7, hot=hr),
+                                                fd(cx - 40, h - 1, 30, 25, 0x0106, 16, 8 * 5)]}
+    out.append(("FD plates cut", sc))       # (rows past the view's bottom)
     sc = R.ship_scene("fighter", 900, P[1], 0, (10, 5)); sc["flash"] = [2, 0]; sc["lines"] = lines
     sc["marks"] = [[cx + 30, cy - 25, cx + 30, cy - 25, 2, T.ink(T.MAT["sun"], 7)],
                    [cx - 20, cy + 10, cx - 25, cy + 12, 1, T.ink(T.MAT["beam"], 0)]]

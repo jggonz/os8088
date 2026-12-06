@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 17          ; the spine refuses a module built with another
+RR_ABI          equ 18          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -64,7 +64,10 @@ RR_ABI          equ 17          ; the spine refuses a module built with another
                                 ; own (RRM_SCR), the slot table re-tuned (V 20,
                                 ; W2 44), the cache's rows 64 + 56, the debug
                                 ; block's ninth slot, RRMF_KEYM3, the NAV LINK
-                                ; record in SCENE (RRSL, REGULUS-SPEC 17.21)
+                                ; record in SCENE (RRSL, REGULUS-SPEC 17.21);
+                                ; 18:
+                                ; the field as WRECKAGE - its plates, embers
+                                ; and clustered table, RRSFD_HOT, a record 14
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -310,8 +313,12 @@ RRSFD_RY        equ 5               ;   db ...and down, rows (<= 127)
 RRSFD_SEED      equ 6               ;   dw its pieces' seed: the run, the mirror
 RRSFD_N         equ 8               ;   db its pieces, 0..RRSFD_MAXN
 RRSFD_TICK      equ 9               ;   db the tick, low byte: the shards' tumble
-RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + shade)
-RRSFD_SIZE      equ 12
+RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + shade):
+                                    ;   the dots and plates' bodies, the shards
+                                    ;   and plates' top rows
+RRSFD_HOT       equ 12              ;   db its EMBERS' ink, or RRSFD_COLD (RR_ABI
+RRSFD_COLD      equ 0FFh            ;   17); db 0 (even)
+RRSFD_SIZE      equ 14
 RRSFD_MAXN      equ 16
 RRSC_XEND       equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE
 %if RRSC_XEND > RR_SCENE_KB * 1024

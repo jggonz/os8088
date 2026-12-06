@@ -782,6 +782,64 @@ for the guest, and nothing ran on it.
 
 ## 2026-12-06 - The merged tree made green, and what N6 still owed
 
+## 2026-12-06 - The debris field as wreckage (`RR_ABI` 18)
+
+The owner: *"16 pieces is fine, though keep in mind we will add a dropped
+cargo polygon canister so we still need draw room for that. See if we can
+arrange the debris to look a bit more like debris somehow."*
+
+**Why ten points read as dust.** The `RR_ABI` 16 field spread its points
+evenly over a disc, as one-pixel dots and short shards in steel and white -
+the dust's own colours and the dust's own size. At 1 and 2 km nothing said
+"something broke here". The look was settled on HOST RENDERS first
+(`rrrender` frames of the same scene, the old field beside each candidate,
+near, mid and far on the three adapters, cropped and zoomed) before a line
+of assembly moved. What stayed:
+
+- a **clustered** table: most of the 32 points inside half the radius,
+  denser toward the centre, two outliers - one broken thing, not a scatter;
+- **plates**: three in any run of 16 points, chunks of hull two rows deep
+  on CGA and VGA, three on Hercules, four tumble shapes, a lit top row over
+  a rust body - the part that reads as wreckage at every range;
+- **rust** (red 0) for the dots and the plates' bodies, the hull's white
+  for the shards and the lit edges: magenta and white on CGA against the
+  dust's white, dark red and grey on VGA; on Hercules the shapes alone;
+- **embers**: four dots near the centre glow yellow, orange, red and go out
+  over the first seven seconds (`RRSFD_HOT`, the record's two new bytes);
+- **drift**: the radius grows `tage >> 2` hu, so the pieces spread a
+  little after the burst and then hang there.
+
+**The price**, the same bench as the last entry: sixteen points near cost
+24.5k on CGA (15.5k as ten), 23.0k Hercules, 22.6k VGA; 1 km 15.0k; 2 km
+11.6k (12.1k before). The targets were 20k near and 10k far, and **neither
+was met**. The first build cost 26.1k near; the trace that followed showed
+the cost is RECORDS, not points - every plate row is a byte record of its
+own at ~700 cycles to make and ~190 to erase and list - so the plates went
+from three rows to two (CGA, VGA) and four to three (Hercules), the points
+from `3 + rx/4` to `1 + rx/4` (16 near, 8 at 1 km, 4 at 2 km), and the
+fixed costs lost what they could: a MUL in FLT, the copy of an empty second
+record, the patches redone only when the record changes. What is left is
+the loop's floor: sixteen records near are ~20k with this loop before
+anything else is counted.
+
+**The canister fits.** With the props doc's pod predicted beside the field
+(object 0 freed when the enemy dies), the whole frame is 194k of 318k near
+on CGA in empty space and 266k (mean) / 318k (worst) over a planet - the
+one place it lands on the target, at the pod's near level; at its mid level
+there is ~18k to spare. Hercules and VGA have more room (12.10.7's table).
+
+**What was checked**: `rrexact fd`, now 24 scenes with the plates cut at
+the view's bottom and the embers varied, ALL OK on CGA, Hercules beside a
+colour card, the lone Hercules' pages and the planar card; the guest's
+record equal to `rrsim.fd_field` every bench frame; `rrrender` and `rrsim`
+selfchecks; `RR_SIMVER` unmoved. And a REAL KILL BY KEYS on each adapter
+(a Skirmish, arrows aimed off the enemy's place in STATE, Space to fire,
+the enemy's hull pinned low so the first hits kill), the burst and the
+field shot as it played and then flown into and away from by Z and A, old
+build and new.
+
+## Where it stands now (2026-12-06) - NOT yet verified
+
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the
 integration branch at `06bc2f7ea`). Each failure was traced to its cause
 before anything was changed:
