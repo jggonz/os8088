@@ -129,18 +129,6 @@ SV_HEDGE    equ 8
 sv_fish_init:
     mov byte [sv_ival], SV_FIVAL
 
-    mov word [sv_hlim], 0       ; SPEC.md 79.5.10: no reserve unless this is a
-%ifndef NOHEDGE                 ; HERCULES, which is 1bpp AND 720 across -
-    cmp byte [sv_monoff], 0     ; nothing else in SPEC.md 39 is that wide, and
-    je .nohedge                 ; the width is the quantity the strip is cut
-    mov ax, [sv_w]              ; from anyway. NOHEDGE=1 leaves the word 0 and
-    cmp ax, 720                 ; every test of it below then costs one compare
-    jne .nohedge                ; and goes the way every other adapter goes
-    sub ax, SV_HEDGE
-    mov [sv_hlim], ax
-.nohedge:
-%endif
-
     ; --- sv_dbl, built: the union it lives in was another mode's a moment
     ; ago. Entry i is i's eight bits each written twice, high bit leftmost;
     ; eight two-bit steps shift every bit of the last entry out of DX, so DX
@@ -610,9 +598,7 @@ sv_fish_blit:
     shr ax, cl
     mov [sv_bnbo], ax           ; ...as whole bytes...
     and bl, 7
-    mov bh, 8                   ; ...and the shift left over, with 8 less it
-    sub bh, bl                  ; beside it: CL and CH of the shift below
-    mov [sv_bnsh], bx
+    mov [sv_bnsh], bl
 
     mov al, SV_BNST             ; --- and the whole of it to ground: 120 bytes
     mul byte [sv_fbh]           ; where the 4bpp block was 360 (a block is
@@ -678,73 +664,53 @@ sv_fish_blit:
     push si                     ; the bitmap cursor, over the shift's own walk
     mov si, sv_bnexp
     mov di, sv_bnsft
-    mov cx, [sv_bnsh]           ; CL = the shift, CH = 8 - CL
-    mov bh, [sv_bnn]
+    mov cl, [sv_bnsh]           ; CL = the shift (0..7)
+    mov ch, [sv_bnn]
     xor dl, dl                  ; what fell off the byte before this one
 .b:
     lodsb
     mov ah, al
-    shr al, cl
-    or al, dl
-    stosb
-    xchg cl, ch
-    shl ah, cl
-    xchg cl, ch
-    mov dl, ah
-    dec bh
+    xor al, al
+    shr ax, cl
+    or ah, dl
+    mov [di], ah
+    inc di
+    mov dl, al
+    dec ch
     jnz .b
     mov [di], dl                ; ...and the tail, which is why the band is one
     pop si                      ; byte wider than the block
     pop di
 
     mov dh, [sv_bnsc]           ; ...into one band row a scale, each under the
-.emit:                          ; mask its own screen parity asks for
+    push si                     ; mask its own screen parity asks for
+    mov bl, [sv_bnn]
+    inc bl
+    mov bh, [sv_bndm]
+.emit:
     push di
-    mov bx, sv_bnsft
-    mov cl, [sv_bnn]
-    inc cl                      ; the shift makes one byte more than it took
-    mov dl, [sv_bndm]
+    mov si, sv_bnsft
+    mov cl, bl
 .byte:
-    mov al, [bx]
-    inc bx
-    and al, dl
+    lodsb
+    and al, bh
     stosb
     dec cl
     jnz .byte
     pop di
     add di, SV_BNST
-    mov al, [sv_bndx]           ; the row below is the other parity - or, for
-    xor [sv_bndm], al           ; a solid swimmer, the same 0xFF
-    dec dh
+    xor bh, [sv_bndx]           ; the row below is the other parity - or, for
+    dec dh                      ; a solid swimmer, the same 0xFF
     jnz .emit
+    mov [sv_bndm], bh
+    pop si
 
     dec byte [sv_bnrc]
     jnz .row
     pop si                      ; THE SWIMMER again
 
-    mov ax, [sv_hlim]           ; SPEC.md 79.5.10's strip, and NOTHING on a
-    or ax, ax                   ; screen that has none: CGA and VGA hand the
-    jz .edgeok                  ; whole band over and the kernel's own right
-    mov bx, [sv_bnx0]           ; clip is still the only one that cuts it
-    cmp bx, ax
-    jge .gone0                  ; wholly inside the strip - and nothing was
-                                ; ever drawn there to erase, because this cut
-                                ; has applied to every frame before it
-    mov cx, bx
-    add cx, [sv_bnw]
-    cmp cx, ax
-    jle .edgeok
-    sub ax, bx                  ; both are multiples of 8, so the width the
-    mov [sv_bnw], ax            ; blit meets still is (SPEC.md 5.4.2)
-.edgeok:
-
     mov al, [sv_fi + si]        ; the swimmer's colour on ink, black on paper.
-    mov ah, CBLACK              ; CBLACK is 0 and 0 is a subset of every
-    call OSAPI_GFX_BLIT1_PEN    ; colour, so the pair is never the one 5.4.2.2
-                                ; refuses. NOT READ on a 1bpp adapter, where
-                                ; the band's dither carries the fish /
-                                ; jellyfish distinction instead
-
+    mov [sv_bink], al
     push si                     ; SI IS THE SWIMMER EVERYWHERE ELSE IN THIS
                                 ; FILE and is the SOURCE for exactly one call:
                                 ; ES:SI = OUR band (see the file header)
@@ -755,14 +721,11 @@ sv_fish_blit:
     mov cx, [sv_bnw]
     mov dx, [sv_fbh]
     mov bp, SV_BNST
-    call OSAPI_GFX_BLIT1        ; ...which CLIPS, in both axes and exactly:
-    pop si                      ; every extent it meets is a multiple of 8 and
-    pop es                      ; so is the band. `pop` touches no flag, so the
-    jc .norun                   ; CF it answers in survives both of them -
-                                ; SPEC.md 20.3's API cell is built on the same
-                                ; property, and a clipped-away band is CF = 0
-                                ; ("drawn, and nothing drawn"), so this tests
-                                ; for a kernel and not for a screen edge
+    call sv_bnd_put             ; Hercules strip cut + pen + OSAPI_GFX_BLIT1
+    pop si
+    pop es
+    jc .norun
+
 .gone:
     mov di, si                  ; the box now on the glass, for the next frame.
     add di, di                  ; DI is RE-DERIVED: the band build spends it
@@ -774,9 +737,6 @@ sv_fish_blit:
     mov [sv_fos + si], al
     mov byte [sv_fon + si], 1
     ret
-.gone0:
-    pop es
-    jmp short .gone
 .norun:                         ; A KERNEL WITH NO gfx_blit1 - kern_small, whose
     jmp sv_fish_off             ; slot is stc/retf (SPEC.md 5.4.2). It cannot be
                                 ; this one: the Makefile's SMALLDRIVERS filters
@@ -1010,8 +970,6 @@ sv_bnsc:    resb 1                      ; shift, and band rows it then fills -
 sv_bnrc:    resb 1                      ; bitmap rows left
 sv_bndm:    resb 1                      ; the dither mask this band row takes...
 sv_bndx:    resb 1                      ; ...and the XOR that steps it to the next
-sv_hlim:    resw 1                      ; SPEC.md 79.5.10: one PAST the last column
-                                        ; this mode may light, or 0 for "all of it"
 sv_bnexp:   resb 4                      ; one bitmap row, doubled but not yet
 sv_bnsft:   resb 8                      ; shifted - and then shifted
 sv_bnd:     resb SV_BNSZ                ; the union band itself

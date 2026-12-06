@@ -5,18 +5,19 @@ or the keyboard for a while, it fills the screen with a moving picture, so
 a machine left alone still shows that it is running. Move the mouse or
 press a key and the desktop comes back exactly as you left it.
 
-![Fish and sea life, one of the four pictures.](shot:saver-drv-fish)
+![Fish and sea life, one of the five pictures.](shot:saver-drv-fish)
 
 ## What is inside it
 
 ![The spinning cube, caught face on as it turns.](shot:saver-drv-cube){right}
 
-Four pictures, and the settings window that chooses between them:
+Five pictures, and the settings window that chooses between them:
 
 - **Spinning Cube**: a wire cube turning in space.
 - **Flying Starfield**: stars streaming towards you.
 - **Geometric Shapes**: figures that draw themselves and dissolve.
 - **Fish and Sea Life**: fish and jellyfish swimming across the screen.
+- **Flying Coffee**: winged coffee makers and steaming mugs gliding diagonally across the screen.
 
 When more than one picture is ticked, the saver changes to another one
 after a set number of seconds.
@@ -45,7 +46,7 @@ The settings open in a window of their own.
 
 | Setting | What it does |
 |---|---|
-| The four boxes | Which pictures it may show. With none ticked, the screen just goes dark |
+| The five boxes | Which pictures it may show. With none ticked, the screen just goes dark |
 | **Change every** ... **seconds** | How long one picture runs before another is chosen. 30 to start with |
 | **Start after** ... **minutes (0 = off)** | How long the machine must be left alone first, up to 59 minutes. 5 to start with. **0** turns the screen saver off altogether, the dark screen included |
 | **Test** | Starts the screen saver now with these settings, so you can look at them. Move the mouse to come back to the window |

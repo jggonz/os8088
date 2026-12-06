@@ -339,7 +339,10 @@ short = "A fast drive made of memory"
 ["SAVER.DRV"]
 title = "Screen saver"
 kind = "driver"
-summary = "The animated screen saver: a bouncing cube, a starfield, geometric shapes or sea life, set in the Control Panel."
+summary = "The animated screen saver: a bouncing cube, a starfield, geometric shapes, sea life or flying coffee machines, set in the Control Panel."
+
+["COFFEE.VGA"]
+summary = "Full-colour 16-colour VGA sprite sheet loaded on demand by the Flying Coffee screen saver mode."
 short = "Animated screen saver"
 
 ["USBMOUSE.DRV"]

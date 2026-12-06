@@ -67,15 +67,16 @@ SS_M_CUBE   equ 1               ; the bits of [ss_modes]
 SS_M_STARS  equ 2
 SS_M_SHAPES equ 4
 SS_M_FISH   equ 8
-SS_M_ALL    equ 15              ; ...all four, and it is a LITERAL rather than
-                                ; the four OR-ed together because
+SS_M_COFFEE equ 16
+SS_M_ALL    equ 31              ; ...all five, and it is a LITERAL rather than
+                                ; the five OR-ed together because
                                 ; tests/unit/t_mirror.py compares the first
                                 ; token after `equ` across the two files that
                                 ; spell these out - an expression here and a
                                 ; number in the overlay would read as a
                                 ; divergence, and hiding the check to keep the
                                 ; prettier spelling is the wrong way round
-SS_NMODE    equ 4               ; ...and how many bits that is
+SS_NMODE    equ 5               ; ...and how many bits that is
 
 SS_P_MODES  equ 0               ; the block, as the overlay indexes it
 SS_P_SECS   equ 1
