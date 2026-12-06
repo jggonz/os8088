@@ -1097,6 +1097,72 @@ move - breaking the link's hail word left every row green.
 on demand, but what the panel says about a Skirmish's target, and how its
 object view is drawn, are not specified.
 
+## 2026-12-06 - The owner's eleven: a round of fixes, and S in a Skirmish (`RR_ABI` 19)
+
+The owner sent a list of eleven things seen while flying. Each one was
+reproduced, or measured, before it was changed. Each one that was fixed
+got a test, and the test was made to fail on purpose to show it checks
+the fix.
+
+**What turned out to be real, and why:**
+
+- **The map's old path stayed on screen (VGA).** The map erases its
+  dotted path by drawing it again with XOR. On mode 0Dh, the graphics
+  controller's register 3 held a rotate of one with the replace function,
+  so the second pass never undid the first.
+- **Enter now engages a jump from the map, as J does.**
+- **A planet's phase changed at the moment of arrival.** The light was
+  worked out from where the ship was being shown, not from where the
+  planet is. The fix: the reference (`rrnav.eye_at`) and the guest
+  (`nv_bdw`) both use the planet's own place for the light. They use the
+  ship's display position only for the jump's destination, and only while
+  the jump is on. `rrnav.py --selfcheck` gained a group that flies 40
+  routes and checks the phase stays the same.
+- **The speed indicator was drawn over a scan after M and M back.** The
+  cause was VID's first pass on the second page of a mode that flips.
+  That pass replays the leader's old copy of the block, and that copy was
+  taken before the form was put back up. So on every other frame it drew
+  the speed, energy, frame rate and target fields over the form. It showed
+  on VGA and Hercules. CGA has one page, so it never showed there. VID now
+  reads the form's flag directly from SCENE in that pass.
+- **The first door was slow.** It took 10.9 s on CGA and 12.3 s on
+  Hercules. Packing the parts with LZ4 instead of LZB brought it to 8.6 s
+  and 9.7 s. The cost is 15.7KB more on a disk that has 228KB free.
+  About 2.5 to 2.8 s of the first door is the disk (14 to 17 reads);
+  REGULUS-SPEC 7 has the rest of the breakdown.
+- **S in a Skirmish now scans the enemy.** It opens the enemy's class in
+  the console form, the same form a fight in a system shows.
+  - SCR is loaded into M3 only when S is first pressed.
+  - Until then, it costs 69 cycles a frame.
+  - The first try closed the form on the frame it opened. A Skirmish
+    nearly always has a lock or a warning standing, and the old rule
+    closed the form on any threat. Now only a NEW threat closes it. This
+    change applies in a system too.
+
+**What did not reproduce:** the "nose snap" of a jump started from the
+map. On the emulated 5150, the autopilot turns at the ship's own rate:
+3.6 degrees a tick at worst, the same as a jump started in the cockpit.
+What looked like a snap is that, with the overlay off, the destination's
+marker first appears at departure. A marker shown during the spool is
+proposed; it is not built.
+
+**A test fixed rather than a bug:** `regulusframe` now compares the
+debris field records frame by frame. Two of its own mistakes came to
+light while doing that:
+
+- it read a stale event word after a fight that had ended;
+- it went on comparing frames after the result screen.
+
+**The renderer intermittent** (`regulusexact`): its harness wrote each new
+packet at whatever instruction a pause happened to land on. R3D reads the
+packet in two places within a frame: its interlace state before the SEQ
+test, and the rest after it. So, by a wall-clock chance, a packet could be
+drawn with the previous packet's interlace state. The harness now writes
+at the spine's frame end. Varying the number of frames between scenes (2
+to 5, both parities) did not make it fail, so a per-page history bug in
+R3D is less likely. The intermittent was not reproduced on demand, so
+this fix removes a likely cause; it does not prove it was the cause.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
@@ -1111,8 +1177,7 @@ Still owed from the spec's lists (17.16, 17.20):
 - NAV's own tones beyond the refusal's;
 - the dock's launch;
 - a choice's outcome that changes the run;
-- S scan in a Skirmish (SCR can now be loaded into slot M3 for it; the
-  panel's text for a Skirmish target is not specified).
+- S scan in a Skirmish - built since (the entry above, `RR_ABI` 19).
 
 ## The owner's newest decision: no authored second system (nav plan 18.4)
 
@@ -1179,14 +1244,13 @@ flicker and pacing - has not been run.
 
 As the plans and the newest decision put it, in order:
 
-1. Explain the two renderer exactness intermittents (2026-12-06 entry).
-2. S scan in a Skirmish, now that the screens are a module of their own
-   (REGULUS-SPEC 17.21).
-3. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
+1. Watch whether the renderer intermittent comes back now that packets are
+   written at the frame's end (the entry on the owner's eleven).
+2. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
    (nav plan 18.4), then props (nav plan Wave N7, less its second system).
-4. Wave N8: the navigation scenes measured on the three machines, the
+3. Wave N8: the navigation scenes measured on the three machines, the
    levers decided, kern_mega's session, then the final pass once.
-5. Phase 3: the galaxy's lane map and the run from start to death.
+4. Phase 3: the galaxy's lane map and the run from start to death.
 
 ## Pictures (placeholders)
 

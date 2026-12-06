@@ -469,6 +469,23 @@ def lstoff(label):
                 if mm:
                     return int(mm.group(1), 16)
 TEND = lstoff("r3_t_end")
+
+
+def spine_fend():
+    """The spine's frame loop's end (the TAP before "call rr_mailbox ...
+    between frames"): a new packet is written there, never wherever a
+    pause happens to land - R3D's frame reads the packet in more than one
+    place (r3_ilframe's backdrop kind and interlace come before the SEQ
+    test), so a packet written between them was drawn with the last
+    packet's interlace state, on a wall-clock chance"""
+    Ls = open("build/regulus.lst").read().split("\n")
+    k = next(n for n, ln in enumerate(Ls) if "call rr_mailbox" in ln and "between frames" in ln)
+    while not re.match(r"\s*\d+ ([0-9A-F]{8}) 30C0", Ls[k]):
+        k -= 1
+    return int(re.match(r"\s*\d+ ([0-9A-F]{8})", Ls[k]).group(1), 16)
+
+
+FEND = spine_fend()
 nbad = 0
 PRIMARY = os.environ.get("RRPRIMARY")     # "herc": a two-card machine's Hercules
 with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/regulus360.img"), machine=machine,
@@ -535,7 +552,10 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         noglass = sc.pop("NOGLASS", False)
         seq = 100 + i
         sc = dict(sc, seq=seq)          # (a flare's twinkle reads RRSC_SEQ)
-        m.pause()
+        if m.stopped():                 # written at a frame's END, between
+            m.run()                     # frames (spine_fend), never inside one
+        m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": FEND}])
+        m.wait_stop(60)
         if sc.get("navx") is not None:  # the NAV extension at RRSNX (17.9)
             m.write(m.lin(scn, K["RRSNX"]), R.pack_navx(sc))
         m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))
