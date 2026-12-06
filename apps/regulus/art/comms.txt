@@ -1,6 +1,7 @@
 # Regulus Run - combat COMMUNICATIONS: the first prototype set
 # (docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Taunts and communications").
-# Nothing reads this file yet; `python3 tools/rrface.py --selfcheck` checks it.
+# VID reads it, through REGULUS.ART (`tools/rrface.py --art`, REGULUS-SPEC 13.5);
+# `python3 tools/rrface.py --selfcheck` checks it.
 #
 # LIMITS (checked): a line is at most 20 characters - the cockpit's message
 # line is 20 cells on every adapter (rrpanel.py TS_MSG, REGULUS-SPEC 13.3) -

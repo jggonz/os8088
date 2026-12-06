@@ -1029,19 +1029,27 @@ segment and no module sees it.
   hundredths. 15KB of the 448KB ceiling buys both back.
 - **The bound**: the cache is one segment, so it is at most 64KB, and
   `tools/rrbudget.py` fails the build when the images one machine caches -
-  every module, paragraph-rounded, but only the largest of slot V's
-  alternates and the largest of slot W2's (`ALT_SLOTS`) - pass
-  `RR_CACHE_KB`. What each machine holds, of the 57,344:
+  every module, paragraph-rounded, but of the alternate slots (`ALT_SLOTS`,
+  V and W2) only the PAIR a machine loads (`MACHINES`: the door's
+  `rr_r3id` names it) - pass `RR_CACHE_KB`; the gate's figure is the dearest
+  machine's. What each machine holds, of the 57,344 (Wave 7's cockpit, 13):
 
   | machine | slot V | slot W2 | cached | of the cache |
   |---|---|---|---|---|
-  | a lone Hercules (8.4) | VID | R3DH | 50,048 | 87.3% |
-  | a Hercules beside a colour card | VID | R3D | 50,112 | 87.4% |
-  | CGA | VID | R3DC | 49,696 | 86.7% |
-  | VGA, EGA (mode 0Dh) | VP | R3DP | 47,952 | 83.6% |
+  | a lone Hercules (8.4) | VIDH | R3DH | 54,816 | 95.6% |
+  | a Hercules beside a colour card | VIDH | R3D | 54,864 | 95.7% |
+  | CGA | VIDC | R3DC | 51,936 | 90.6% |
+  | VGA, EGA (mode 0Dh) | VP | R3DP | 54,736 | 95.5% |
 
-  The gate's figure is 50,800 (88.6%): VID with R3DP, a pair no machine
-  loads, so it is safe by some 700 bytes and needs no table of machines.
+  (Before Wave 7's drawing the gate's figure was 54,592 - 95.2%: VID with
+  R3DP, the largest of each set, a pair no machine loads. The VID split,
+  13, took the dearest machine to 52,416 (91.4%) and the per-machine bound
+  took the pairing no machine loads out of the figure; the flash and the
+  marks, 11.3.2, then added 0.5KB to each R3D build and the cockpit's
+  readout, portraits and comms, 13.5, 1.9KB to VIDH, 2.4KB to VP and 2.2KB
+  to VIDC. The portraits' and comms' DATA is not here: it is
+  `REGULUS.ART`, in TABLES. The cache did not need to grow: 2.5KB is left.)
+  Earlier: the gate's figure was 50,800 (88.6%), VID with R3DP.
   (The Hercules pages of 8.4 added VID's flip, its second page's caches and
   the shared page code - VID +537 bytes of image - and R3DH, which is
   smaller than R3DP, so the gate's figure rose by VID's growth alone.)
@@ -1713,6 +1721,12 @@ After it (image + bss of W2's 32KB):
 | R3DC | 16,296 | 4,747 | 21,043 | 64.2% |
 | R3DP | 17,398 | 5,240 | 22,638 | 69.1% |
 | R3DH | 16,653 | 6,545 | 23,198 | 70.8% |
+
+(Wave 7's flash and marks, 11.3.2, as they stand: R3D 17,261 + 6,383 =
+72.2%, R3DC 16,845 + 5,071 = 66.9%, R3DP 17,961 + 5,696 = 72.2%, R3DH
+17,202 + 7,001 = 73.9% - some 550 bytes of image each, `r3_xtra`,
+`r3_drawfx`, `r3_lndrawx`, `r3_mkdraw` and the shapes, and 330-460 of bss,
+the four line slots the marks take and the extension's copy.)
 
 (R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
 the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
@@ -2508,12 +2522,11 @@ what moved on the cockpit: the LOCK readout's letters as the seeker counted
 nothing while it stands), a glance's overlays. Measured costs of what is
 drawn, from the same traces:
 
-| item | cost |
+| item | cost (cycles) |
 |---|---|
-| a portrait's overlay (one box) | ~0.5k (CGA, 3 rows of the eyes box) to ~1.5k (Hercules, 7-8 rows) |
-| a face's decision (`vid_aface`, both sides) when the clock fires | ~0.4k a run |
-| a small-font field's changed cell | ~0.2k (CGA, a byte) ; a mode 0Dh pair of cells ~0.8k (four planes) |
-| a mark | ~0.9k (three spans of a missile, the box and its piece) |
+| a portrait's frame change, one box | ~2.4k on Hercules (`vid_aov` and `vid_pblit`: 7 rows of the box), ~3k on mode 0Dh (3 rows, four planes), ~1k on the CGA (3 rows) - and the decision round it, when the clock fires (`vid_anim`, `vid_aface` for both sides, `vid_adraw`), ~1.5-2k |
+| a small-font field's changed cell | ~0.2k (CGA, a byte); a mode 0Dh pair of cells ~0.8k (four planes) |
+| a frame with one missile's mark | ~3.2k (`r3_xtra` 0.6k, `r3_mkdraw` 2.3k with its three spans, `r3_lndrawx`): where the same missile as a line cost 4-5.5k (`r3_lapc`, `r3_line`, `r3_hrow`, `r3_lkof` - the base's trace of the same frames) |
 | a flashing object | cheaper than a lit one: two immediates for two loads a face, and one ink |
 
 ## 14. Sound (SND, slot S)

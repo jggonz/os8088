@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """rrface.py - Regulus Run's pilot PORTRAITS: the art source's converter
-(docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Portraits"; a PROTOTYPE - no
-module reads these assets yet).
+(docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Portraits"). The game reads
+--art's REGULUS.ART (docs/REGULUS-SPEC.md 13.5); --emit's per-pilot RF assets
+are the prototype's format, kept for the sheets and the mock-ups.
 
     python3 tools/rrface.py --emit DIR      one asset per pilot per adapter (DIR/<PILOT>.<adp>)
     python3 tools/rrface.py --png DIR       contact sheets (every frame, 1x and 4x) + frame strips

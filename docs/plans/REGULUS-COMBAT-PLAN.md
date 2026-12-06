@@ -722,28 +722,34 @@ mostly unusable by the player today, and that is known).
   locks to the ship and hits, outside it the beam is drawn where it was
   actually aimed and passes the ship by. *Done (`RR_SIMVER` 7, REGULUS-SPEC
   12.4, 12.7): the player's and the enemy's; drawn by today's lines.*
-- [ ] **A hit FLASHES the enemy**, at next to no cost: an ink swap for a
-  frame or two, never a second draw of the ship. *Simulation half done:
-  FLT publishes `RRSC_FLASH` (REGULUS-SPEC 11.1); the player's hit is the
-  cockpit's (`RRSX_PFLASH`, 13.1.1). The renderer's ink swap is to come.*
+- [x] **A hit FLASHES the enemy**, at next to no cost: an ink swap for a
+  frame or two, never a second draw of the ship. *Done: R3D patches its two
+  ink sites for a flashing object (every face hull 7, REGULUS-SPEC 11.3.2),
+  exact on all four paths; one test a frame when nothing flashes; the
+  player's hit is the cockpit's HIT lamp (13.3).*
 - [x] **Primary and ALT weapon on every ship.** Either may draw on the
   ship's energy (one pool) or on ammunition. The first alt weapon is a
   TRACKING MISSILE: very limited ammunition, locks on and follows the
   ship, drawn simply (not necessarily polygons). *Done in the simulation
-  (12.7); a missile is drawn as a bolt's line until R3D draws the marks
-  (`RRSC_MARK`, 11.1).*
+  (12.7); R3D draws it as a MARK (11.3.2: a few pixels, yours and the
+  enemy's apart by shape), `FL_MKLINES` 0.*
 - [x] **FLARES**: an ammunition type; a flare distracts a missile. Both
   sides can carry missiles and flares. *Done in the simulation (12.7, F);
-  a flare is a three-pixel bar until R3D draws the marks.*
-- [ ] **Ammunition on the cockpit** in little room: a SMALL FONT and/or a
+  a flare is a twinkling mark (11.3.2).*
+- [x] **Ammunition on the cockpit** in little room: a SMALL FONT and/or a
   terse corner readout ("M 2  F 5"), because full-size text is huge on CGA.
-  *The values are published (`RRSX`, 13.1.1); the drawing is to come.*
-- [ ] **PORTRAITS**: the OWN and TGT bars get shorter and a portrait sits
+  *Done: the small font (REGULUS-SPEC 13.4) and the readout where the
+  target block's stripes were - `M2 F5`, the lock (`L...` to `LOCK`), the
+  missile warning (`MSL!`, `LKD!`) - and the HIT lamp (13.3).*
+- [x] **PORTRAITS**: the OWN and TGT bars get shorter and a portrait sits
   above each - the player's and the enemy's. They animate a couple of times
   a second: a glance, a grimace on a hit, a mouth opening when they speak.
-  *Their triggers are published: `RRSX_FEV`/`FEV2` and the COMMs.*
-- [ ] **TAUNTS and communications** on the cockpit's message line. *The
-  COMM codes are published (`RRCM_*`, 13.1.1); no text yet.*
+  *Done (13.5): VANCE and KRAG out of `REGULUS.ART` in TABLES, overlays a
+  box, idle glances and blinks on a cosmetic clock, a grimace on a hard
+  hit, the pleased face on a kill, the mouth while speaking; option F3.*
+- [x] **TAUNTS and communications** on the cockpit's message line. *Done
+  (13.5): `comms.txt`'s pools by speaker, a hash of the fight's seed and the
+  COMM serial, cooldowns, chances; the statuses that matter keep the line.*
 
 Order: the simulation side first (aim and miss, hit events, missiles,
 flares, ammunition - `tools/rrsim.py` then `rrflt.asm`), then what is drawn
@@ -831,7 +837,7 @@ speak first), one speaker at a time with TALKA/TALKB while a line is up,
 cooldowns and a shuffle bag so lines do not repeat, a chance per trigger,
 and the flight's own seed so a recording replays the same lines.
 
-**Regenerating everything** (nothing is in `make` yet; the converter is
+**Regenerating everything** (`make regulusdisk` builds `REGULUS.ART` with `--art`, REGULUS-SPEC 13.5; the converter is
 standard library only, the mock-ups need PIL):
 
 ```

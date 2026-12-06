@@ -351,7 +351,7 @@ def run(machine, tag, area, nfr=240):
                     break
                 # this frame's packet (FLT's FRAME ran before W2.DRAW): what
                 # it published, against rrsim's rule on the mirrored turns
-                sc = bytes(m.read(m.lin(scene, 0), K["RRSC_SIZE"]))
+                sc = bytes(m.read(m.lin(scene, 0), K.get("RRSC_XEND", K["RRSC_SIZE"])))   # (the extension too: 11.1)
                 kind, nobj = sc[K["RRSC_BD"]], sc[K["RRSC_NOBJ"]]
                 gw = struct.unpack("<9h", bytes(m.read(stl + SCW, 18)))
                 if mirror is None:
