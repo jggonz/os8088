@@ -3456,11 +3456,10 @@ nv_nput:
     mov [es:RRSI + RRSI_NOTE], al
     cmp word [NP_NKEY], 0010h
     jae .x
-    push ds                     ; a refusal: its tone
+    mov al, [NP_NKEY]           ; a refusal: its tone, SND's - the cue is
+    push ds                     ; the RF_* (RRCUE_*, REGULUS-SPEC 14.3)
     mov ds, [NP_OWN]
-    mov bx, NV_TONEHZ
-    mov cx, NV_TONET
-    RR_SVC RRSV_TONE
+    RR_SVC RRSV_SNDCUE
     pop ds
 .x:
     ret
@@ -3478,8 +3477,6 @@ nv_s_icpt:  db 'INTERCEPTED', 0
 nv_s_answ:  db ' C:ANSWER', 0
 nv_s_krag:  db 'KRAG', 0
 nv_s_enter: db 'ENTER:', 0
-NV_TONEHZ   equ 220
-NV_TONET    equ 6
 NV_JDUST    equ 12              ; a jump's dust
 NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on
 NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
