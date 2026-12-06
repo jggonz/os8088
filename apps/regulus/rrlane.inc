@@ -476,6 +476,9 @@ nv_gstep:
 ; a call off its budget, and at the budget's end the slice ends (above).
 ; Keeps every register
 rg_yield:
+    ; STKBALANCE-OK: a coroutine's yield - at a slice's end it saves the
+    ; generator's frames and its own pushes to run_work and returns from
+    ; nv_gstep's base SP (RW_SP); nv_gstep's .res puts them back (18.20)
     cmp byte [RN_LANE + RRLN_ON], 0
     jne .on
     ret

@@ -9057,9 +9057,16 @@ tick out of a lane (`nv_lpre`, `nv_rpre`, `nv_rfix`) and nothing to a
 frame - the largest moves CGA's growing disc's worst tenth, 352 -> 360k,
 and VGA's C, 348 -> 334k, both frame-placement noise in scenes of 8-30
 frames. The new base, with the lane's five phases, is
-`tools/rrbench.scenebase-@@SHA@@.json`.
+`tools/rrbench.scenebase-3e374dc25.json`.
 
 **Exactness**: `rrexact.py` with `lane` - 27 tunnel packets (a short
 lane's start, middle and straightening end, a long lane's ticks, then the
 markers gone), R3D's pixels, dirty list and dust equal `rrrender`'s on
 CGA, the lone Hercules' page, the planar card and the Hercules beside a colour card (R3D into COMPOSE, `RRPRIMARY=herc` on `os8088_5150_both_gla`).
+
+**The scoped soak** (`os88test.py soak -k 'regulus*' -k 't_regulus*'`, 25
+rows, the merged tree): 24 passed and `regulusmega` failed once on "VP
+flips: the hidden page alternates" (one hidden page seen in a Skirmish's
+flight under Bochs, where NAV is not loaded) and passed when re-run alone -
+an intermittent of the sample, not the lane's. No row runs a lane on
+kern_mega yet.
