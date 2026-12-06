@@ -4322,11 +4322,14 @@ SOAK = [
     Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,
         "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
         "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
-        "skirmish flight (VP flipping, the portraits on, the mailbox), keys "
-        "held, F9, F10 in and out; SYSTEM BY KEYS (the area row, N, Tab to "
+        "skirmish flight (VP flipping - its page read with the frame count in "
+        "one stop until an odd frame step - the portraits on, the mailbox), "
+        "keys held, F9, F10 in and out; SYSTEM BY KEYS (the area row, N, Tab to "
         "MERIDIAN, J, the jump and the arrival); a forced miss and the "
         "RETURN DOOR back into a real-mode bracket with one part read and "
-        "the flight continued; Esc out, a door reading nothing, the window "
+        "the flight continued; Esc out, a door reading nothing and in it A "
+        "LANE (NEW RUN 2A17, RRSL_LANE poked, LANE, the arrival's record "
+        "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
         "replayed by rrsim",
         needs=("bochs", "nasm", "mtools"),

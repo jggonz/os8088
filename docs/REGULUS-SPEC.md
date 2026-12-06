@@ -9527,3 +9527,40 @@ props): every new save was refused. The literal is now `1 | (2 << 8)`;
 good records refused) and passes with it, and it now also refuses a
 GENVER 1 save by name - an old `REGULUS.RUN` says SAVED RUN REFUSED on
 the title, as any fenced-out file does.
+
+#### 18.23.5 A lane on kern_mega, and the VP flip check that raced
+
+**A lane on kern_mega.** `regulusmega` (Bochs, 16MB, a REAL-MODE bracket)
+now flies one: in its second door, from the title, NEW RUN (N, Enter: galaxy
+2A17h), a gate's choice poked into SCENE's `RRSL_LANE` for the home node's
+first neighbour (as G5's choosing form writes it, and as `regulus-lane`
+does on MartyPC), the mode row `LANE`, the arrival - `RRST_SYS` the
+destination's record byte for byte against `rrgal`, the RUN block's node
+and from, NAV here at the gate named for the node left - then Esc, which
+saves the run (18.22) and comes back to the TITLE with no RRE and no
+kern_mega fault; after the session `REGULUS.RUN` is read off C: and
+passes `rrgal.load_save`'s fence, LIVE, at the node the lane arrived at -
+the first check of kern_mega's DEFERRED save (`RRSV_DEFER`, written after a
+real-mode bracket), which G7 left untested. Nothing in the guest changed for it: the lane's code and
+its coroutine are NAV's, in slot M2, read through the same real-mode
+bracket as the rest.
+
+**"VP flips: the hidden page alternates (RRD_HSEG ['A000'])" was the
+ROW.** It read `RRD_HSEG` eight times, 0.15 guest seconds apart - three
+ticks, every time. Bochs's clock is its instruction count (docs/BOCHS.md,
+*The clock*), so a skirmish frame costs nearly the same number of ticks
+from one frame to the next, and three ticks spanning an EVEN number of
+frames sees the same hidden page eight times while VP flips every frame.
+Whether three ticks are an even number of frames depends on the scene
+on the screen at that moment, so the failure came and went. VP's present
+gives the same answer: a refused flip makes VP draw one page for good
+(8.3), but `OSAPI_FSX_PAGE` refuses only outside the package's own
+bracket or for a page index past `FSI_PAGES`. A retrace wait that times
+out returns CF = 0 (`fsx_wait`'s phase A and phase B), so it is not a
+refusal. Nothing that happens during a skirmish frame meets any of
+those. The row now reads the debug block's frame count and `RRD_HSEG`
+in ONE stop and at a cadence of 1, 2, then 3 ticks. It keeps sampling,
+up to 40 samples, until two samples an ODD number of frames apart have
+been seen. Then both pages must have been seen. On a failure it prints
+the frame deltas, so a VP that really stops flipping can be told apart
+from the sampling.
