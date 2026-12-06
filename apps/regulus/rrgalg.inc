@@ -281,6 +281,54 @@ rg_runok:
     stc
     ret
 
+; rg_cont - CONTINUE (18.21, rrgal.continue_run): the block's saved part
+; stands (the spine's RRSV_RUN CONT, run_gal 0: the cache unmade). Unmade:
+; the cache zeroed past the saved part, the galaxy of run_gseed into it,
+; run_gal written, a node past the galaxy's count held to home (the fence's
+; other half); then the node's system into RRST_SYS - unless the TICK after
+; INIT finds it there. Clobbers everything but DS, ES, BP
+rg_cont:
+    cmp byte [RN + RRRN_GAL], 0
+    jne .made
+    xor ax, ax
+    mov di, RN + RRRN_NODES
+    mov cx, (RRRN_LANE - RRRN_NODES) / 2
+    call g_fill
+    call rg_galaxy
+    mov ax, [G_N]               ; run_gal: nodes, home, REGULUS, attempts
+    mov [RN + RRRN_GAL], ax
+    mov ax, [G_REG]
+    mov [RN + RRRN_GAL + 2], ax
+    mov dl, [RN + RRRN_NODE]
+    cmp dl, [G_N]
+    jb .n
+    mov dl, [G_HOME]
+    mov [RN + RRRN_NODE], dl
+.n:
+    jmp rg_node
+.made:
+    mov dl, [RN + RRRN_NODE]
+    cmp word [SY], 'RS'
+    jne .gen
+    cmp byte [SY + 9], RG_GENVER
+    jne .gen
+    push dx
+    mov ax, [RN + RRRN_GSEED]
+    mov bl, dl
+    xor bh, bh
+    call g_mix
+    pop dx
+    cmp [SY + 10], ax
+    jne .gen
+    call g_rec
+    mov ax, [si + 2]
+    and al, 15
+    cmp [SY + 13], ax
+    jne .gen
+    ret
+.gen:
+    jmp rg_node
+
 ; --- the helpers --------------------------------------------------------------
 ; g_fill - DI -> CX words of DS: AX. Clobbers CX DI
 g_fill:

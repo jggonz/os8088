@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 27          ; the spine refuses a module built with another
+RR_ABI          equ 29          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -92,7 +92,11 @@ RR_ABI          equ 27          ; the spine refuses a module built with another
                                 ; (26 G6's: the lane); 27: the GALAXY MAP and
                                 ; the gate's choosing form (Wave G5,
                                 ; REGULUS-SPEC 18.19) - the link's RRSL_LANE,
-                                ; RRSL_SIZE 12, slot M3 28KB
+                                ; RRSL_SIZE 12, slot M3 28KB; (28 G6's: the
+                                ; lane); 29: the SAVE (Wave G7, REGULUS-SPEC
+                                ; 18.21) - RRSV_RUN, the run record at
+                                ; RR_RUN_OFF (RRRS_*, RRMS_*, RRRW_*), RRRQ_*,
+                                ; RRMT_*, RRSNF_CONT; plain F10 queued
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -881,7 +885,18 @@ RRSV_SNDCUE     equ 23          ; AL = a CUE (RRCUE_*): slot S is told one
                                 ;   the next service point - a key's answer is
                                 ;   never a sleep late (REGULUS-SPEC 14.3). No
                                 ;   slot S: nothing. COSMETIC: no state moves
-RRSV_COUNT      equ 24
+RRSV_RUN        equ 24          ; AL = an RRRQ_*: the RUN RECORD at RR_RUN_OFF
+                                ;   (REGULUS-SPEC 18.21) - SAVE: STATE's RUN
+                                ;   block into it and REGULUS.RUN written (CF=0
+                                ;   AX 0 or RRSV_DEFER; CF=1 AX FERR_*); END
+                                ;   (BL 0 killed, RRRNF_REGULUS won): an ALIVE
+                                ;   run ended, META paid, then SAVE; CONT: a
+                                ;   LIVE record's run into STATE (CF=0 AX = the
+                                ;   galaxy seed; CF=1 none)
+RRSV_COUNT      equ 25
+RRRQ_SAVE       equ 0
+RRRQ_END        equ 1
+RRRQ_CONT       equ 2
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -1004,6 +1019,40 @@ RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (interlace on Hercules alone)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 5
+; THE RUN RECORD (REGULUS-SPEC 18.21): the spine's one copy of the save,
+; right after the options record - db why (RRRW_*), db 0, then REGULUS.RUN's
+; RRRS_SIZE bytes (tools/rrgal.py save_bytes, load_save). Only the spine
+; writes it (RRSV_RUN); SHL reads it through RRC_SDS
+RR_RUN_OFF      equ RR_OPT_OFF + RRO_SIZE
+RRRW_OK         equ 0           ; why: the record holds a file's bytes
+RRRW_NONE       equ 1           ;   no file
+RRRW_BAD        equ 2           ;   a file the fence refused
+RRRW_ERR        equ 3           ;   the read failed
+RRRS_REC        equ 2           ; the file's bytes, from the record's start
+RRRS_MAGIC      equ 0           ; 'RRUN' (offsets from RRRS_REC)
+RRRS_VER        equ 4           ; db 1
+RRRS_STATE      equ 5           ; db RS_*
+RRS_LIVE        equ 1           ;   a run to continue
+RRS_KILLED      equ 2           ;   it ended in a death
+RRS_WON         equ 3           ;   it reached REGULUS
+RRRS_BYTES      equ 6           ; dw RRRS_SIZE
+RRRS_NAME       equ 8           ; 8: the node the run is at, NUL-padded
+RRRS_META       equ 16          ; 16: the META store, RRMS_*
+RRRS_RUN        equ 32          ; RRRN_NODES: the RUN block's saved part
+RRRS_SUM        equ 170         ; = RRRS_RUN + RRRN_NODES (asserted there): dw
+                                ;   s = rol(s, 1) + w over the words before
+RRRS_SIZE       equ RRRS_SUM + 2
+RRMS_MERIT      equ 0           ; dw the currency (saturating)
+RRMS_RUNS       equ 2           ; dw runs ended
+RRMS_DEATHS     equ 4
+RRMS_WINS       equ 6
+RRMS_BSYS       equ 8           ; dw the best run's systems visited
+RRMS_BJUMPS     equ 10          ; dw ...and lanes crossed
+RRMS_LAST       equ 12          ; dw the last award
+RRMT_SYS        equ 10          ; THE AWARD (rrgal META_*): merit a system
+RRMT_JUMP       equ 5           ;   visited, a lane crossed, a kill, and
+RRMT_KILL       equ 3           ;   REGULUS reached
+RRMT_WIN        equ 100
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif
@@ -1101,6 +1150,9 @@ RRSNF_GEN       equ 0x10        ;   with SYS: the system is GENERATED from
                                 ;   18.10), not the pack's first record
 RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3);
                                 ;   with RRSNF_RUN, the GALAXY's seed
+RRSNF_CONT      equ 0x40        ;   with RUN: CONTINUE - the block's saved
+                                ;   part stands (RRSV_RUN's CONT), NAV makes
+                                ;   its galaxy and node (REGULUS-SPEC 18.21)
 RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
                                 ;   RRSN_SYSSEED into the RUN block and its
                                 ;   home node's system (REGULUS-SPEC 18.17)
@@ -1164,6 +1216,9 @@ RRRN_LOOT       equ 42          ; 64
 RRRN_HOOKS      equ 106         ; 32
 RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none)
+%if RRRS_SUM != RRRS_RUN + RRRN_NODES
+%error "RRRS_SUM is RRRS_RUN + RRRN_NODES (REGULUS-SPEC 18.21)"
+%endif
 RRRN_NAMES      equ 394         ; 32 x 8: the nodes' names, NUL-padded
 RRRN_LANE       equ 650         ; 16: the lane in flight (G6)
 RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
