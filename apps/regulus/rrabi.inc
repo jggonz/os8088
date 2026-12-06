@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 13          ; the spine refuses a module built with another
+RR_ABI          equ 14          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -50,7 +50,11 @@ RR_ABI          equ 13          ; the spine refuses a module built with another
                                 ; R3D draws for Phase 2 (Wave N3) - RRSF_NAVX
                                 ; read, the markers, streaks and sub-window,
                                 ; RRSOL_BIG with its growth RRSOL_GROW,
-                                ; RRSB_PHASE drawn, RRD_MAXLRECT 255)
+                                ; RRSB_PHASE drawn, RRD_MAXLRECT 255); 14:
+                                ; NAV's screens (Wave N6) - RRSI_CONS, RRSP_HOLD,
+                                ; RRSP_STING, the ART's RRA_BLANKP and
+                                ; RRA_LARGE, the TEXT part in MODELS, the cache's
+                                ; row 1 40KB
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

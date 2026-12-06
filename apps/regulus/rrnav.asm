@@ -1593,10 +1593,10 @@ nv_rebase:
     mov [NP_V + 2], ax
     mov ax, [FS_WZ + 2]
     mov [NP_V + 4], ax
-    mov si, NP_U
-    mov di, NP_V
-    mov bx, NP_R
-    call nv_cross
+    mov si, NP_V                ; r = unit14(up x d), u = d x r: a RIGHT-
+    mov di, NP_U                ; handed basis, the simulation's (N6: d x up
+    mov bx, NP_R                ; was left-handed - a mirrored view until
+    call nv_cross               ; FLT's re-square flipped the nose)
     mov si, NP_R
     call nv_unit
     jnc .u
@@ -1607,8 +1607,8 @@ nv_rebase:
     mov ax, [FS_WZ]
     mov [NP_R + 4], ax
 .u:
-    mov si, NP_R
-    mov di, NP_U
+    mov si, NP_U
+    mov di, NP_R
     mov bx, NP_V
     call nv_cross
     xor si, si                  ; W[a] = (r[a], u[a], d[a])
@@ -2370,18 +2370,7 @@ nv_zlane:
 nv_t_drop:
     call nv_bvalid              ; the build for this P (a load mid-way: anew)
     jnc .b
-    mov al, [NV + NVB_HERE]     ; pinned and near: here, when it is a body
-    cmp al, 0FFh
-    je .s
-    mov bl, al
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
-    call nv_class
-    mov al, bl
-    je .s
-    mov al, 0FFh
-.s:
+    call nv_dpin                ; pinned and near (nv_dpin)
     call nv_bstart
 .b:
     cmp word [NV + NVB_TIMER], 0
@@ -2575,8 +2564,12 @@ nv_fsys:
     jne .mk                     ; FLT's area has the sky: it stands
     cmp byte [NV + NVB_MODE], NM_DROP
     jne .ar
-    mov bl, [NV + NVB_HERE]     ; A DROP-OUT at a body (N6): its disc as the
-    cmp bl, 0FFh                ; jump drew it, so no frame is without it
+    push es                     ; A DROP-OUT (N6): its pinned body's disc as
+    mov es, [NP_OWN]            ; the jump drew it, so no frame is without it
+    call nv_dpin
+    pop es
+    mov bl, al
+    cmp bl, 0FFh
     je .mk
     xor bh, bh
     call nv_ddisc
@@ -2861,6 +2854,36 @@ nv_fjump:
     mov es, [es:rr_ctx + RRC_SCENE]
     mov al, [NP_W4]
     jmp nv_navx
+
+; nv_dpin - AL = the drop-out's PINNED body (rrnav.drop_pin): here when it
+; is a body, else - an abort, an interception - the destination when it is
+; one (N6: the jump drew it, so it stays where it was drawn), else 0FFh.
+; DS = STATE, ES = ours. Clobbers BX SI
+nv_dpin:
+    mov al, [NV + NVB_HERE]
+    call .b
+    jnc .x
+    mov al, [NV + NVB_DEST]
+    call .b
+    jnc .x
+    mov al, 0FFh
+.x:
+    ret
+.b:
+    cmp al, 0FFh
+    je .n
+    mov bl, al
+    xor bh, bh
+    call nv_poi
+    mov al, [si + 5]
+    call nv_class
+    mov al, bl
+    jne .n
+    clc
+    ret
+.n:
+    stc
+    ret
 
 ; nv_cp3 - SI -> 3 dw -> DI (both STATE). Keeps BX DX SI
 nv_cp3:

@@ -229,13 +229,6 @@ sh_keys:
     mov [sh_key], ax
     jmp short .all
 .x:
-    cmp byte [sh_key], K_ESC        ; an Esc NAV took (it closed a panel,
-    jne .r                          ; RRSP_HOLD: N6) is not SHL's
-    mov es, [rr_ctx + RRC_SCENE]
-    cmp byte [es:RRSP + RRSP_HOLD], 0
-    je .r
-    mov word [sh_key], 0
-.r:
     ret
 ; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 2, an F key 1, else 0
 sh_krank:
@@ -739,6 +732,9 @@ sh_flight:
     jz .k2                          ; option's key is looked for (5.4)
     cmp al, K_ESC
     jne .k1
+    mov es, [rr_ctx + RRC_SCENE]    ; an Esc NAV took (it closed a panel:
+    cmp byte [es:RRSP + RRSP_HOLD], 0 ; RRSP_HOLD, N6) is not SHL's
+    jne .k2
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:

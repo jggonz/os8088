@@ -1995,13 +1995,16 @@ def cross14(a, b):
 
 def rebase(W, d):
     """W turned so the nose is exactly d, keeping the player's up as near as
-    it can: r = unit14(d x up), u = r x d (look_at's rule with the current
-    up). Up along d (no right): the current right is kept instead."""
+    it can: r = unit14(up x d), u = d x r - a RIGHT-handed basis, the
+    simulation's (N6: it was d x up and r x d, LEFT-handed: the view mirrored
+    left for right until FLT's re-square of W flipped the nose's z, mid-jump
+    - the owner's "flash the POI around"). Up along d (no right): the current
+    right is kept instead."""
     up = [W[a][1] for a in range(3)]
-    r = unit14(cross14(d, up))
+    r = unit14(cross14(up, d))
     if r is None:
         r = [W[a][0] for a in range(3)]
-    u = cross14(r, d)
+    u = cross14(d, r)
     return [[r[a], u[a], d[a]] for a in range(3)]
 
 
@@ -2278,8 +2281,7 @@ def nav_tick(st, sy, inp):
         if nv.timer:
             nv.timer -= 1
         if not nv.timer:
-            h = opt(nv.here)
-            pin = h if h is not None and is_body(pois[h]) else None
+            pin = drop_pin(sy, nv)
             pd = None
             if pin is not None:
                 pd = jump_dir(nv, pin, None)    # (the area the jump left: N6)
@@ -2445,6 +2447,17 @@ def nav_marks(st, sy, g):
     return markers(sy, dd, [st.WX, st.WY, st.WZ], g, opt(nv.sel), area)
 
 
+def drop_pin(sy, nv):
+    """THE DROP-OUT's PINNED (and near) body: here when it is a body (an
+    arrival), else - an abort, an interception - the destination when it is
+    one (N6: the jump drew it, so it stays where the jump drew it), else
+    None."""
+    for i in (opt(nv.here), opt(nv.dest)):
+        if i is not None and is_body(sy['pois'][i]):
+            return i
+    return None
+
+
 def jump_dir(nv, i, d_true):
     """THE DIRECTION A JUMP SHOWS POI i AT (N6, the owner: "keeping the box,
     and the background art, in place - and just actually ending up at the new
@@ -2558,7 +2571,7 @@ def nav_packet(st, sy, g, row, tables=None):
         if it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
                                   dirs[sy['light']])
-        h = opt(nv.here)            # A DROP-OUT at a body (N6): its disc as the
+        h = drop_pin(sy, nv)        # A DROP-OUT (N6): its pinned body's disc as the
         if nv.mode == NM_DROP and h is not None and tables is not None:    # jump drew
             e = tables[h]           # it (its true sky, near) - no frame without it
             p = sy['pois'][h]
