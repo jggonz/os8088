@@ -4124,8 +4124,8 @@ SOAK = [
         "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
         "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
         "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
-        "card) - every one of rrexact's own pinned scenes (151 today, NAV's "
-        "46 included: the row pins none of its own, so it follows the tool) "
+        "card) - every one of rrexact's own pinned scenes (NAV's "
+        "46 and the props' 29 among them: the row pins none of its own, so it follows the tool) "
         "drawn exactly as rrrender.py draws it, the dirty lists and the "
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
