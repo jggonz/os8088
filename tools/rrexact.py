@@ -6,7 +6,9 @@
         ADAPTER herc / cga / planar16 / hercpage; the third word: mesh, prims
         or fx (the extension alone: the flash and the marks), or nav
         (REGULUS-SPEC 17.9's NAV extension alone: markers, streaks, a large
-        object, a planet's phase, the sub-window - 47 scenes)
+        object, a planet's phase, the sub-window - 58 scenes: the
+        markers' EDGES round a disc, over a ship, past the view's edges and
+        moving among them; streaks into a sub-window)
         (herc is R3D into COMPOSE - a Hercules beside a colour card:
         RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
         hercpage is R3DH into the hidden Hercules page, a lone Hercules:
@@ -283,6 +285,23 @@ def nav_scenes():
     out.append(("NV markers fewer", sc))
     out.append(("NV markers gone", dict(sc, navx={})))
     out.append(("NV plain", R.ship_scene("gunship", 900, P[1], 0, (44, 10))))
+    # LARGE markers (half MARK_EDGE_HALF and more: their EDGES are their
+    # pieces) round a planet filling the view, over a ship, past every edge
+    # of the view, moving; then small again, and gone
+    plb = {"kind": "planet", "dir": R.unit((0.02, 0.01, 1)), "radius": 1900, "mat": "steel", "shade": 5,
+           "night": [-60, 70], "nightmat": "night", "nightshade": 1}
+    def big(dx, dy):
+        return [[cx + dx, cy + dy, 40, 2, isel, 0], [cx - 70 + dx, cy + 5, 30, 1, im, 0],
+                [cx + 90, cy - 50 + dy, R.MARK_EDGE_HALF, 1, im, 0], [8 + dx, cy, 25, 3, isel, 0],
+                [w - 5, 10 + dy, 20, 1, im, 0], [cx + 2 * dx, cy - dy, R.MARK_EDGE_HALF - 1, 2, isel, 0],
+                [cx + 3, cy - 2, 70, 1, im, 0], [cx - 40, h - 3 + dy, 60, 3, isel, 0]]
+    sc = R.ship_scene("gunship", 700, P[2], 0, (30, 5)); sc["backdrop"] = plb; sc["lines"] = lines
+    for k, (dx, dy) in enumerate([(0, 0), (4, -3), (9, 2), (9, 2)]):
+        out.append(("NV big markers %d" % k, dict(copy.deepcopy(sc), navx={"markers": big(dx, dy)})))
+    out.append(("NV big markers small", dict(copy.deepcopy(sc), navx={"markers": mk(2, 1)})))
+    out.append(("NV big markers ship", dict(R.ship_scene("station", 400, P[3], 0, (-20, 8)),
+                                             navx={"markers": big(-3, 4)[:6]})))
+    out.append(("NV big markers gone", dict(copy.deepcopy(sc), navx={})))
     # streaks: scattered (no streak), then a jump's speeds, a turn, dots again
     sc = {"objects": [], "light": L, "dust": [[0, 0, 0]] * 16, "dseed": 0, "navx": {"streak": True}}
     out.append(("NV streak scatter", sc))
@@ -337,6 +356,18 @@ def nav_scenes():
     out.append(("NV sub moved", dict(R.ship_scene("raider", 300, P[2], 0), navx={"sub": sub2}, NOGLASS=True)))
     out.append(("NV sub off", dict(R.ship_scene("raider", 900, P[2], 0), navx={}, NOGLASS=True)))
     out.append(("NV sub plain", dict(R.ship_scene("raider", 900, P[3], 0), NOGLASS=True)))
+    # streaks into a SUB-WINDOW after the whole view's: ends left outside the
+    # window are no streak (17.9); then the whole view again (the glass is
+    # the panel's from the first window on: not compared)
+    sc = {"objects": [], "light": L, "dust": [[0, 0, 0]] * 16, "dseed": 0, "navx": {"streak": True},
+          "NOGLASS": True}
+    out.append(("NV streak2 scatter", sc))
+    out.append(("NV streak2 0", dict(copy.deepcopy(sc), motion={"move": 160}, CONT=True)))
+    out.append(("NV streak sub", dict(copy.deepcopy(sc), navx={"streak": True, "sub": sub},
+                                      motion={"move": 120}, CONT=True)))
+    out.append(("NV streak sub 2", dict(copy.deepcopy(sc), navx={"streak": True, "sub": sub},
+                                        motion={"move": 180, "yaw": -200}, CONT=True)))
+    out.append(("NV streak full", dict(copy.deepcopy(sc), motion={"move": 140}, CONT=True)))
     return out
 
 def lstoff(label):

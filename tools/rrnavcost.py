@@ -6,7 +6,8 @@
         MACHINE os8088_5150_herc_gla / os8088_5150_cga_gla / os8088_xt_vga
                 (os8088_5150_both_gla with RRPRIMARY=herc: R3D into COMPOSE)
         ADAPTER herc / cga / planar16 / hercpage
-        GROUP   marks, streaks, big, phase, sub (default: all)
+        GROUP   marks, bigmarks, streaks, big, phase, sub (default: all);
+                mk, stk: one scene of marks, of streaks (for RRTRACE)
 
 A MEASUREMENT, not a suite row. As tools/rrexact.py: FLT and SHL unloaded,
 the host owns SCENE; here the host writes a NEW packet at every entry to
@@ -16,7 +17,10 @@ R3D's stages (r3_t_*), at V's PRESENT and at the next frame's input. Each
 GROUP runs its scenes against a twin without the feature, 16 frames each;
 the report is per scene: R3D's draw, the erase, raster, lines (marks,
 markers) and list stages, and PRESENT, mean and worst, thousands of cycles.
-RRSHOTS=DIR writes the glass of each scene's last frame there.
+RRSHOTS=DIR writes the glass of each scene's last frame there. RRTRACE=N
+steps the Nth frame of each scene instruction by instruction from R3D's
+draw to its end (rrbench.trace_frame) and prints its cycles by routine
+(RRTRACEOUT: the per-line JSON).
 """
 import sys, os, struct, math, copy
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +30,7 @@ os.chdir(os.environ.get('RRROOT', REPO))
 import os88ui, os88marty, rrprobe, rrrender as R, rrtables as T
 
 machine, adapter = sys.argv[1], sys.argv[2]
-groups = sys.argv[3:] or ["marks", "streaks", "big", "phase", "sub"]
+groups = sys.argv[3:] or ["marks", "bigmarks", "streaks", "big", "phase", "sub"]
 K = R.abi_equs()
 PG = adapter == "hercpage"
 g = dict(T.ADAPTERS["herc" if PG else adapter])
@@ -51,6 +55,25 @@ def seq_marks(on):
         mk = [[cx + 30 + k, cy - 12, 6, 2, isel, 0]] + \
              [[cx + dx + k, cy + dy, 4, 1, im, 0] for dx, dy in ((-80, 20), (70, 30), (-40, -40), (90, -35), (-100, -10))]
         sc["navx"] = {"markers": mk} if on else {}
+        yield sc
+
+
+def seq_bigmarks(half, n=6, r=900):
+    """The overlay round a LARGE planet (17.19's bad scene): the planet's own
+    doubled square of `half` rows round its disc (half 0: the disc's own
+    half-height + 3, enclosing it), five more squares round POIs in front
+    of it, a station far off; turning slowly."""
+    im, isel = T.ink(T.MAT["beam"], 0), T.ink(T.MAT["glow"], 0)
+    for k in range(NF):
+        sc = R.ship_scene("station", 2400, turn(k), 1, (-200 + 4 * k, 60))
+        sc["backdrop"] = {"kind": "planet", "dir": R.unit((0.03 - 0.002 * k, 0.02, 1)), "radius": r,
+                          "mat": "steel", "shade": 5, "night": [60, -40], "nightmat": "night", "nightshade": 1}
+        b = R.backdrop_box(sc["backdrop"], g)
+        pcx, pcy = (b[0] + b[2]) * ppb // 2, (b[1] + b[3]) // 2
+        mk = [[pcx, pcy, half or (b[3] - b[1]) // 2 + 3, 2, isel, 0]] + \
+             [[cx + dx - k, cy + dy, 4 if j else 6, 1, im, 0] for j, (dx, dy) in
+              enumerate(((-80, 20), (70, 30), (-40, -40), (90, -35), (-100, -10)))]
+        sc["navx"] = {"markers": mk[:n]} if n else {}
         yield sc
 
 
@@ -103,6 +126,14 @@ def seq_sub(model):
 
 SEQS = {
     "marks": [("no markers", lambda: seq_marks(False)), ("6 markers", lambda: seq_marks(True))],
+    "bigmarks": [("big planet, no markers", lambda: seq_bigmarks(16, 0)),
+                 ("big planet, sel 16 + 5", lambda: seq_bigmarks(16)),
+                 ("big planet, sel round it + 5", lambda: seq_bigmarks(0)),
+                 ("planet r500, sel round it + 5", lambda: seq_bigmarks(0, 6, 500)),
+                 ("planet r300, sel round it + 5", lambda: seq_bigmarks(0, 6, 300)),
+                 ("planet fills, sel 60 + 5", lambda: seq_bigmarks(60, 6, 2000))],
+    "mk": [("6 markers", lambda: seq_marks(True))],
+    "stk": [("12 streaks move 100", lambda: seq_streaks(True, 100))],
     "streaks": [("12 dust", lambda: seq_streaks(False)), ("12 streaks move 60", lambda: seq_streaks(True, 60)),
                 ("12 streaks move 100", lambda: seq_streaks(True, 100)),
                 ("12 streaks, 2 glare", lambda: seq_streaks(True)),
@@ -215,6 +246,17 @@ with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img", machine=ma
                     state = R.advance(sc, g)
                     nwritten += 1
                     cur = {"draw": c}
+                    if os.environ.get("RRTRACE") and nwritten == int(os.environ["RRTRACE"]):
+                        import rrbench, json as _j
+                        tf = os.environ.get("RRTRACEOUT", os.path.join(REPO, "build", "rrtrace.json"))
+                        rrbench.trace_frame(m, {w2: ("R3D", R3LST)}, (w2, lstoff(R3LST, "r3_t_end")), tf)
+                        by = {}
+                        for k_, v_ in _j.load(open(tf)).items():
+                            r_ = "|".join(k_.split("|")[:2])
+                            by[r_] = by.get(r_, 0) + v_[0]
+                        print("  trace %s: %s" % (title, ", ".join("%s %.1f" % (k_, v_ / 1000.0) for k_, v_ in
+                              sorted(by.items(), key=lambda kv: -kv[1])[:24])), flush=True)
+                        cur = None
                 elif cur is not None and nm in ("dust", "erase", "dplot", "raster", "mesh", "lines", "list", "end"):
                     cur[nm] = c
                 elif nm == "present" and cur is not None:

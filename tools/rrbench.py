@@ -11,6 +11,11 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py summary TAG [TAG2...] [-a 0,6,7]   # the 6.5 tables
     python3 tools/rrbench.py diff TAGA TAGB        # per stage, B less A, frame by frame
     python3 tools/rrbench.py base TAG [--store WHAT]   # TAG against tools/rrbench.base.json
+    python3 tools/rrbench.py nav MACHINE TAG [SEED]   # the NAVIGATION bad scenes (17.9.2):
+                                                    # tools/rrnavbench.py's script
+    python3 tools/rrbench.py navreport TAG ...     # ...per phase, mean / worst 10%
+    python3 tools/rrbench.py navbase TAG-h TAG-c TAG-v [--store WHAT]   # against
+                                                    # tools/rrbench.navbase.json
 
 THE OPTIONS' OFF-COST (REGULUS-SPEC 5.4) - an option that is off adds no
 line to a frame - in one command, the working tree against a commit:
@@ -74,7 +79,7 @@ RATE = 36.41
 
 # ---------------------------------------------------------------- snapshot
 SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rr3dk.lst", "rrflt.lst", "rrvid.lst",
-             "rrvidc.lst", "rrvp.lst", "rrsnd.lst", "rrshl.lst", "regulus360.img", "os8088-360.img"]
+             "rrvidc.lst", "rrvp.lst", "rrsnd.lst", "rrshl.lst", "rrnav.lst", "regulus360.img", "os8088-360.img"]
 # the R3D build in slot W2 (RRDB_SLOTID) -> its listing: R3DH (rr3dk) on a lone
 # Hercules since REGULUS-SPEC 8.4, R3D (rr3dh) beside a colour card
 R3BYID = {3: "build/rr3dh.lst", 14: "build/rr3dc.lst", 15: "build/rr3dp.lst", 16: "build/rr3dk.lst"}
@@ -85,7 +90,7 @@ def snap(tag, src=REPO):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "build"))
     for f in SNAPFILES:
-        if f in ("rr3dk.lst", "rrvidc.lst") and not os.path.exists(os.path.join(src, "build", f)):
+        if f in ("rr3dk.lst", "rrvidc.lst", "rrnav.lst") and not os.path.exists(os.path.join(src, "build", f)):
             continue                    # (a tree before REGULUS-SPEC 8.4, 13's VID split)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
@@ -484,6 +489,281 @@ def run(machine, tag, area, nfr=240):
         p.command("quit")
 
 
+# ---------------------------------------------------------------- navigation
+def navrun(machine, tag, seed=None):
+    """THE NAVIGATION BAD SCENES (REGULUS-SPEC 17.9.2): tools/rrnavbench.py's
+    script - the overlay on and a turn past MERIDIAN (A), the station at dock
+    scale (C), a jump and its arrival (B), an interception and the fight's
+    first frames (D) - stepped through the mailbox, two ticks a frame, by
+    the real NAV and FLT. The reference (rrnav.spine_step) is stepped beside
+    the guest and their blocks compared after every frame; each frame is
+    timed at the module verbs (V, W1, W2 and its stages, M2 - NAV - and S)
+    and tagged with its stage and phase (a jump's frames also by what the
+    packet drew: streaks or the disc). -> BENCHOUT/TAG.json"""
+    machine = MACH.get(machine, machine)
+    root = os.environ.get("RRROOT", REPO)
+    out = os.environ.get("BENCHOUT", os.path.join(BENCH, "runs"))
+    os.makedirs(out, exist_ok=True)
+    os.chdir(root)
+    import os88marty as M, os88ui, rrprobe, rrsim as S, rrnav as NV, rrnavbench as NB
+    K = rrprobe.K
+    seed = NB.SEED if seed is None else seed
+    plan, (ok, why) = NB.plan(seed)
+    assert ok, why
+    ref = NV.new_flight(NB.SY, NB.PLAYER, seed)
+    nvsz = NV.nav_block_layout()[1]
+    r3lst = R3LST[machine]
+    shots = os.environ.get("SHOTS", "")
+    with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img",
+                     machine=machine, quick=True) as ui:
+        m = ui.m
+        ui.path("B:/REGULUS.O88")
+        w = ui.wait_window("Regulus Run")
+        p = rrprobe.Probe(m, w)
+        m.key("Enter")
+        b = p.wait(lambda b: b["bracket"] and b["ticks"] > 4, "the bracket", guest=90)
+        spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
+        for o_, v_ in ((K["RRO_ILACE"], 0), (K["RRO_DUST"], 0)):
+            assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
+        p.command(K["RRMB_HOST"], 1)
+        m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
+                struct.pack("<H", seed) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 1]))
+        r = p.mode("SYSTEM")
+        assert r in (0, K["RRE_AGAIN"]), r
+        b = p.block()
+        state, scene = b["segs"]["STATE"], b["segs"]["SCENE"]
+        p.command(K["RRMB_STEP"], 0, 1)          # the setup tick
+        b = p.block()
+        spine = b["spine"]
+        stl = m.lin(state, 0)
+
+        def blocks():
+            return bytes(m.read(stl, S.STATE_SIZE)) + bytes(m.read(stl + K["RRST_NAV"], nvsz))
+        good = blocks() == S.pack(ref) + bytes(ref.nav)
+        print("setup: the guest's blocks %s the reference's" % ("EQUAL" if good else "DIFFER from"), flush=True)
+        bps, names = [], {}
+
+        def bp(seg, off, name):
+            bps.append({"type": "execseg", "seg": seg, "off": off})
+            names[(seg << 4) + off & 0xFFFFF] = name
+
+        for lab in ("rr_input", "rr_mailbox", "rr_requests", "rr_mret"):
+            bp(spine, lstoff("build/regulus.lst", lab), lab)
+        for slot, verbs in (("V", {4: "present", 5: "hud"}), ("W1", {4: "tick", 5: "frame"}),
+                            ("W2", {4: "draw"}), ("S", {4: "sound"}), ("M1", {5: "shl"}),
+                            ("M2", {4: "ntick", 5: "nframe"})):
+            seg = b["slots"][slot][0]
+            if not seg:
+                continue
+            for v, nm in verbs.items():
+                off = struct.unpack("<H", bytes(m.read(m.lin(seg, K["RRH_VERBS"] + 2 * v), 2)))[0]
+                bp(seg, off, "v:" + nm)
+        w2 = b["slots"]["W2"][0]
+        r3lst = R3BYID.get(b["slots"]["W2"][1], r3lst)
+        print("W2: module 0x%02X, %s; M2 %04X" % (b["slots"]["W2"][1], r3lst, b["slots"]["M2"][0]), flush=True)
+        for s_ in ["dust", "latch", "erase", "dplot", "raster", "mesh", "lines", "list", "end"]:
+            try:
+                bp(w2, lstoff(r3lst, "r3_t_" + s_), "s:" + s_)
+            except KeyError:
+                assert s_ == "latch", s_
+        m.breakpoints(bps)
+        mb = m.lin(spine, K["RR_DBG_OFF"])
+        frames, cur, stage, t0, sub, st0 = [], None, None, None, None, None
+        f, done, nbad = 0, False, 0
+        while True:
+            m.run()
+            if not m.wait_stop(120, poll=0.001):
+                raise SystemExit("no stop")
+            st = m.status()
+            nm = names.get(((st["cs"] << 4) + st["ip"]) & 0xFFFFF)
+            cy = int(st["cycles"])
+            if nm is None:
+                continue
+            if nm == "rr_input":
+                if cur is not None and cur.get("t_in") is None:
+                    cur["t_in"] = cy
+                continue
+            if nm.startswith("v:"):
+                stage, t0 = nm[2:], cy
+                if stage == "draw":
+                    sub, st0 = "xform", cy
+                continue
+            if nm.startswith("s:"):
+                if cur is not None and sub:
+                    cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
+                sub, st0 = nm[2:], cy
+                continue
+            if nm == "rr_mret":
+                if cur is not None and stage:
+                    cur[stage] = cur.get(stage, 0) + cy - t0
+                    if stage == "draw" and sub:
+                        cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
+                stage = sub = None
+                continue
+            if nm == "rr_mailbox":
+                if done:
+                    break
+                if f > 0:                       # the frame just drawn: its packet
+                    sc = bytes(m.read(m.lin(scene, 0), K["RRSC_SIZE"]))
+                    nx = bytes(m.read(m.lin(scene, K["RRSNX"]), K["RRSNX_SIZE"]))
+                    if cur is not None:
+                        cur["bd"] = sc[K["RRSC_BD"]]
+                        cur["nobj"] = sc[K["RRSC_NOBJ"]]
+                        rb = K["RRSC_BD"] + K["RRSB_BLOB"] + K["RRSD_RADIUS"]
+                        cur["tan"] = struct.unpack("<H", sc[rb:rb + 2])[0] if sc[K["RRSC_BD"]] else 0
+                        cur["navx"] = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
+                        cur["nmark"] = nx[K["RRSNX_NMARK"]] if cur["navx"] else 0
+                        cur["streak"] = bool(nx[K["RRSNX_FLAGS"]] & K["RRSNXF_STREAK"]) if cur["navx"] else False
+                        cur["halves"] = [nx[K["RRSNX_MARK"] + j * K["RRSNM_SIZE"] + K["RRSNM_HALF"]]
+                                         for j in range(min(cur["nmark"], 8))]
+                    g_ = blocks() == S.pack(ref) + bytes(ref.nav)
+                    if not g_:
+                        nbad += 1
+                        if nbad < 4:
+                            print("frame %d (%s): the guest's blocks differ from the reference's"
+                                  % (f - 1, plan[f - 1]["phase"]), flush=True)
+                    if str(f - 1) in shots.split(","):
+                        wd, ht, data = m.fbuf(0)
+                        M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, f - 1),
+                                        wd, ht, data)
+                if cur is None:
+                    cur = {"t_in": None}
+                if f >= len(plan):
+                    done = True
+                    m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", 0, 1))
+                    m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
+                    cur["t_mb"] = cy
+                    continue
+                fr_ = plan[f]
+                cur["t_mb"] = cy
+                cur["phase"] = fr_["phase"]
+                cur["f"] = f
+                if fr_["poke"]:                 # C: the local object, guest and reference
+                    pos = fr_["poke"][1]
+                    ref.L = [c_ << 8 for c_ in pos]
+                    ref.lrange = S.rlen(*pos)
+                    m.write(stl + S.offs_of("L"), struct.pack("<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2],
+                                                               ref.lbump, ref.lrange))
+                NV.spine_step(ref, NB.SY, fr_["w"], NB.TPF)
+                m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", fr_["w"], NB.TPF))
+                m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
+                f += 1
+                if str(f - 1) in os.environ.get("TRACE", "").split(","):
+                    mods = {spine: ("spine", "build/regulus.lst")}
+                    vl = "build/rrvp.lst" if machine == "os8088_xt_vga" else "build/rrvid.lst"
+                    if machine == "os8088_5150_cga_gla" and os.path.exists("build/rrvidc.lst"):
+                        vl = "build/rrvidc.lst"
+                    for slot, nm_, lst in (("V", "VID", vl), ("W1", "FLT", "build/rrflt.lst"),
+                                           ("W2", "R3D", r3lst), ("S", "SND", "build/rrsnd.lst"),
+                                           ("M1", "SHL", "build/rrshl.lst"), ("M2", "NAV", "build/rrnav.lst")):
+                        if b["slots"][slot][0] and os.path.exists(lst):
+                            mods[b["slots"][slot][0]] = (nm_, lst)
+                    m.breakpoints([])
+                    trace_frame(m, mods, (spine, lstoff("build/regulus.lst", "rr_mailbox")),
+                                "%s/%s.trace%d.json" % (out, tag, f - 1))
+                    m.breakpoints(bps)
+                    cur = None
+                continue
+            if nm == "rr_requests":
+                if cur is not None and "t_mb" in cur:
+                    if cur.get("t_in") and "phase" in cur:
+                        cur["work"] = cy - cur["t_in"]
+                        frames.append(cur)
+                    cur = {"t_in": None}
+                continue
+        m.breakpoints([])
+        json.dump(frames, open("%s/%s.json" % (out, tag), "w"))
+        print("%s: %d frames; the guest's blocks %s" % (tag, len(frames),
+              "EQUAL the reference's every frame" if nbad == 0 else "DIFFER in %d frames" % nbad), flush=True)
+        m.run()
+
+
+NAVPH = [("A", "A  overlay on, turning past MERIDIAN"), ("C", "C  the station at dock scale, turning"),
+         ("B.spool", "B  the spool"), ("B.jump.streak", "B  the jump: streaks"),
+         ("B.jump.disc", "B  the jump: the disc, dots"), ("B.event", "B  the arrival frame"),
+         ("B.drop", "B  the drop-out after it"), ("B.arrived", "B  arrived, turning"),
+         ("D.jump", "D  the jump"), ("D.event", "D  the interception frame"),
+         ("D.drop", "D  the drop-out"), ("D.fight", "D  the fight's first frames")]
+NAVST = [("tick", "FLT"), ("ntick", "NAVt"), ("nframe", "NAVf"), ("frame", "W1.F"), ("draw", "R3D"),
+         ("r3.erase", "erase"), ("r3.raster", "bdrop"), ("r3.mesh", "mesh"), ("r3.lines", "lines"),
+         ("r3.list", "list"), ("present", "V.P"), ("hud", "hud"), ("sound", "snd"), ("work", "FRAME")]
+
+
+def navphase(f_):
+    ph = f_["phase"]
+    if ph == "B.jump":
+        ph += ".streak" if f_.get("streak") else ".disc"
+    return ph
+
+
+def navreport(tags):
+    """Per phase, mean / worst tenth of each stage, thousands of cycles,
+    against the frame's budget (318k CGA and VGA, 398k Hercules)."""
+    for tag in tags:
+        F = json.load(open(os.path.join(BENCH, "runs", tag + ".json")))
+        F = [f_ for f_ in F[2:] if "work" in f_]
+        tg = TGT.get(tag.split("-")[-1][:1], None)
+        print("== %s: %d frames%s" % (tag, len(F), "" if tg is None else "; budget %dk" % (tg // 1000)))
+        print("  %-38s %4s %s" % ("phase", "n", " ".join("%11s" % n for _, n in NAVST)))
+        for ph, nm in NAVPH:
+            L = sorted([f_ for f_ in F if navphase(f_) == ph], key=lambda f_: f_["work"])
+            if not L:
+                continue
+            row = []
+            for k, _ in NAVST:
+                a, b = mw(L, k)
+                row.append("%5.1f/%5.1f" % (a / 1000.0, b / 1000.0))
+            mk = sum(f_.get("nmark", 0) for f_ in L) / float(len(L))
+            print("  %-38s %4d %s  (%.1f markers)" % (nm, len(L), " ".join(row), mk))
+
+
+NAVBASEF = os.path.join(HERE, "rrbench.navbase.json")
+
+
+def navstats(tag):
+    """{phase: {stage: [mean, worst tenth]}} of a `nav` run's frames."""
+    F = json.load(open(os.path.join(BENCH, "runs", tag + ".json")))
+    F = [f_ for f_ in F[2:] if "work" in f_]
+    out = {}
+    for ph, _ in NAVPH:
+        L = sorted([f_ for f_ in F if navphase(f_) == ph], key=lambda f_: f_["work"])
+        if L:
+            out[ph] = {k: [round(v) for v in mw(L, k)] for k, _ in NAVST}
+            out[ph]["n"] = len(L)
+    return out
+
+
+def navbase(tags, store=None):
+    """`nav` runs (TAG-h, TAG-c, TAG-v, the machine's letter last) against
+    the STORED navigation baseline, tools/rrbench.navbase.json - the whole
+    frame's mean and worst tenth a phase, and the budget; --store WHAT
+    rewrites it from these runs."""
+    cur = {t.split("-")[-1][:1]: navstats(t) for t in tags}
+    if store:
+        json.dump({"what": store, "phases": cur}, open(NAVBASEF, "w"), indent=1, sort_keys=True)
+        print("stored", NAVBASEF)
+        return 0
+    B = json.load(open(NAVBASEF))
+    print("against the stored navigation baseline (%s): the whole frame, mean / worst tenth, k cycles"
+          % B["what"])
+    over = 0
+    for mch in sorted(cur):
+        tg = TGT[mch] / 1000.0
+        print("  %s (budget %.0fk)" % (mch, tg))
+        for ph, nm in NAVPH:
+            if ph not in cur[mch]:
+                continue
+            a = cur[mch][ph]["work"]
+            b = B["phases"].get(mch, {}).get(ph, {}).get("work")
+            fl = "OVER" if a[1] / 1000.0 > tg else "ok"
+            over += fl == "OVER"
+            print("    %-38s %6.1f / %6.1f%s  %s" % (nm, a[0] / 1000.0, a[1] / 1000.0,
+                  "" if b is None else "  (base %6.1f / %6.1f: %+5.1f / %+5.1f)" % (
+                      b[0] / 1000.0, b[1] / 1000.0, (a[0] - b[0]) / 1000.0, (a[1] - b[1]) / 1000.0), fl))
+    print("%d phases over the budget at the worst tenth" % over)
+    return 0
+
+
 # ---------------------------------------------------------------- the matrix
 def run_all(tag, jobs=3, nfr=240, ms="h,c,v", areas="0,5,6,7,8", opts=None, snapt=None):
     rd = os.path.join(BENCH, "runs")
@@ -821,6 +1101,13 @@ def main():
         tdiff(a[0], a[1], int(a[2]) if len(a) > 2 else 1)
     elif cmd == "report":
         report(a)
+    elif cmd == "nav":
+        navrun(a[0], a[1], int(a[2]) if len(a) > 2 else None)
+    elif cmd == "navreport":
+        navreport(a)
+    elif cmd == "navbase":
+        st = opt("--store", None)
+        navbase(a, st)
     elif cmd == "summary":
         ar, ms = opt("-a", "0,5,6,7,8"), opt("-m", "h,c,v")
         summary(a, ar, ms)

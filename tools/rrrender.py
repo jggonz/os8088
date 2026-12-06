@@ -895,8 +895,21 @@ def draw_mark(fr, mk, j, seq):
 NAVX_MAXMARK = 8       # rrabi RRSNX_MAXMARK
 NM_GLARE, NM_SQUARE, NM_SELECT, NM_EDGE = 0, 1, 2, 3     # rrabi RRNM_*
 STREAK_MAX = 12        # streaks at most (the first 12 particles: a jump's 12)
-STREAK_LMAX = 64       # pixels: a longer step is no streak (it bounds a
-                       # streak's pieces at 4, the frame's at 124, RRD_MAXLRECT)
+STREAK_LMAX = 64       # pixels: a longer step is no streak
+# A marker's PIECES (17.9): a SMALL one (half under MARK_EDGE_HALF, and every
+# GLARE) is one piece, its box - four pieces' fixed costs are dearer than its
+# few bytes; a LARGE one is its EDGES, never its box (but on the planar card,
+# where the box is cheaper: measured, 17.9.2) - so a square round a
+# disc costs the disc nothing (the disc is erased, drawn and copied in its
+# own slot, and the edges' pieces outside it are rows and 1-pixel columns).
+MARK_EDGE_HALF = 24    # rr3dnav R3_MKEH
+# CORNER TICKS (a build's choice, rr3dnav R3_MKTICK): a LARGE square drawn as
+# its four corners, each an L of MARK_TICK_ARM(half) rows and its width in
+# pixels; 0 is the full square (the default: measured, 17.9.1).
+MARK_TICK = 0
+MARK_PIECES = 5        # a marker's pieces at most (an EDGE's: four and its centre)
+MARK_SLOTS = (NAVX_MAXMARK * MARK_PIECES + 7) // 8      # line slots the markers take
+STREAK_SLOTS = (STREAK_MAX + 7) // 8                     # ...and the streaks (a piece each)
 
 
 def mark_hwq(g):
@@ -905,7 +918,20 @@ def mark_hwq(g):
     return (g["fx16"] << 8) // g["fy16"]
 
 
-def marker_lines(mk, g):
+def mark_tick_arm(half):
+    """CORNER TICKS: an arm's rows (its width is (arm * mark_hwq) >> 8)."""
+    return (half >> 2) + 1
+
+
+def _mark_geom(mk, g):
+    x, y, half, style = mk[0], mk[1], mk[2], mk[3]
+    q = mark_hwq(g)
+    hw = (half * q) >> 8
+    sel = style == NM_SELECT and half >= 4
+    return x, y, half, style, q, hw, sel, ((2 * q) >> 8) if sel else 0
+
+
+def marker_lines(mk, g, tick=None):
     """A MARKER (REGULUS-SPEC 17.9) as lines in its ink's DOT colour, each
     horizontal or vertical (R3D's line takes them by its row and column
     paths), and its box: -> ([(x0, y0, x1, y1)], (x0, r0, x1, r1) view
@@ -916,34 +942,83 @@ def marker_lines(mk, g):
         SELECT  SQUARE, and inside it (half >= 4) the square of hw - d,
                 half - 2, d = (2 * mark_hwq) >> 8: doubled
         EDGE    SQUARE and its centre pixel (the selection, its centre pinned
-                inside the view's border by NAV)"""
-    x, y, half, style = mk[0], mk[1], mk[2], mk[3]
-    q = mark_hwq(g)
+                inside the view's border by NAV)
+    With CORNER TICKS (tick, else MARK_TICK) a LARGE square (half >=
+    MARK_EDGE_HALF) is its four corners instead: at each, the row from the
+    corner aw pixels in and the column from the corner's next row a - 1 rows
+    in, a = mark_tick_arm(half), aw = (a * mark_hwq) >> 8; SELECT's inner
+    square likewise, with the same arms."""
+    x, y, half, style, q, hw, sel, d = _mark_geom(mk, g)
     if style == NM_GLARE:
         return [(x - 1, y, x + 1, y), (x, y - 1, x, y + 1)], (x - 1, y - 1, x + 2, y + 2)
+    tick = MARK_TICK if tick is None else tick
+    ticks = tick and half >= MARK_EDGE_HALF
+    a = mark_tick_arm(half)
+    aw = (a * q) >> 8
 
     def sq(hw, h):
+        if ticks:
+            out = []
+            for sy in (-1, 1):
+                for sx in (-1, 1):
+                    cx_, cy_ = x + sx * hw, y + sy * h
+                    out.append((min(cx_, cx_ - sx * aw), cy_, max(cx_, cx_ - sx * aw), cy_))
+                    out.append((cx_, min(cy_ - sy, cy_ - sy * (a - 1)), cx_, max(cy_ - sy, cy_ - sy * (a - 1))))
+            return out
         out = [(x - hw, y - h, x + hw, y - h), (x - hw, y + h, x + hw, y + h)]
         if h >= 2:
             out += [(x - hw, y - h + 1, x - hw, y + h - 1), (x + hw, y - h + 1, x + hw, y + h - 1)]
         return out
-    hw = (half * q) >> 8
     ln = sq(hw, half)
-    if style == NM_SELECT and half >= 4:
-        ln += sq(hw - ((2 * q) >> 8), half - 2)
+    if sel:
+        ln += sq(hw - d, half - 2)
     elif style == NM_EDGE:
         ln.append((x, y, x, y))
     return ln, (x - hw, y - half, x + hw + 1, y + half + 1)
 
 
-def draw_marker(fr, mk, g):
-    for x0, y0, x1, y1 in marker_lines(mk, g)[0]:
+def draw_marker(fr, mk, g, tick=None):
+    for x0, y0, x1, y1 in marker_lines(mk, g, tick)[0]:
         line(fr, x0, y0, x1, y1, mk[4])
 
 
 def marker_box(mk, g):
-    """A marker's piece: its box, px_box-clamped (None: off the view)."""
+    """A marker's box, px_box-clamped (None: off the view)."""
     return px_box(g, *marker_lines(mk, g)[1])
+
+
+def marker_pieces(mk, g, tick=None):
+    """A marker's PIECES, view pixels exclusive, each px_box-clamped (None:
+    off the view, its place kept). A GLARE, a marker of half under
+    MARK_EDGE_HALF, and every marker on the PLANAR card (a page erased a
+    byte for eight pixels and nothing copied: four pieces cost more than the
+    box - measured, 17.9.2): its box, one piece. Else its EDGES - t = 3 rows and
+    e = d + 1 columns for SELECT's doubled square, else 1 and 1:
+        top     (x - hw, y - half, x + hw + 1, y - half + t)
+        bottom  (x - hw, y + half + 1 - t, x + hw + 1, y + half + 1)
+        left    (x - hw, y - half + t, x - hw + e, y + half + 1 - t)
+        right   (x + hw + 1 - e, y - half + t, x + hw + 1, y + half + 1 - t)
+    and EDGE's centre (x, y, x + 1, y + 1). With CORNER TICKS the four are
+    the corners' boxes instead - top-left (x - hw, y - half, x - hw + d + aw
+    + 1, y - half + f + a + 1), f = 2 for SELECT else 0, the others its
+    mirrors - and EDGE's centre."""
+    x, y, half, style, q, hw, sel, d = _mark_geom(mk, g)
+    if style == NM_GLARE or half < MARK_EDGE_HALF or g["fmt"] == "planar16":
+        return [marker_box(mk, g)]
+    tick = MARK_TICK if tick is None else tick
+    if tick:
+        a = mark_tick_arm(half)
+        aw = (a * q) >> 8
+        ex, ey = d + aw + 1, (2 if sel else 0) + a + 1
+        out = [(x - hw, y - half, x - hw + ex, y - half + ey), (x + hw + 1 - ex, y - half, x + hw + 1, y - half + ey),
+               (x - hw, y + half + 1 - ey, x - hw + ex, y + half + 1), (x + hw + 1 - ex, y + half + 1 - ey, x + hw + 1, y + half + 1)]
+    else:
+        t, e = (3, d + 1) if sel else (1, 1)
+        out = [(x - hw, y - half, x + hw + 1, y - half + t), (x - hw, y + half + 1 - t, x + hw + 1, y + half + 1),
+               (x - hw, y - half + t, x - hw + e, y + half + 1 - t), (x + hw + 1 - e, y - half + t, x + hw + 1, y + half + 1 - t)]
+    if style == NM_EDGE:
+        out.append((x, y, x + 1, y + 1))
+    return [px_box(g, *b) for b in out]
 
 
 def streak_lines(old, new, g):
@@ -951,9 +1026,15 @@ def streak_lines(old, new, g):
     is a line in its layer's dust DOT colour from where it was (old, before
     advance) to where it is - when its layer is unchanged (a respawn draws a
     new one: 7 in 8 are told so), it moved OUTWARD on both axes (x0 >= 0 ? x1
-    >= x0 : x1 <= x0, y likewise, 1/64 px: a respawn rarely does) and no
-    farther than STREAK_LMAX pixels either way. Pixels as dust_pixel. ->
-    [(x0, y0, x1, y1, layer)], the streaks drawn, in particle order."""
+    >= x0 : x1 <= x0, y likewise, 1/64 px: a respawn rarely does), both its
+    ends in the view (the dust is, after every step: but past a change of
+    the sub-window) and no farther than STREAK_LMAX pixels either way.
+    Pixels as dust_pixel. ->
+    [(x0, y0, x1, y1, layer)], the streaks drawn, in particle order - each
+    drawn by line() from its LEFT end (x0 <= x1: the walk R3D's streak
+    takes, rightward always). A streak's PIECE is ONE, its box (line_box): a streak is short (a jump's
+    are 3 to 24 pixels on average) and a piece's fixed costs, not its bytes,
+    were what a streak cost."""
     out = []
     for (X0, Y0, L0), (X1, Y1, L1) in zip(old[:STREAK_MAX], new[:STREAK_MAX]):
         if L0 != L1:
@@ -961,10 +1042,17 @@ def streak_lines(old, new, g):
         if not (X1 >= X0 if X0 >= 0 else X1 <= X0) or not (Y1 >= Y0 if Y0 >= 0 else Y1 <= Y0):
             continue
         a, b = dust_pixel((X0, Y0), g), dust_pixel((X1, Y1), g)
+        if not all(0 <= p_[0] < g["w"] and 0 <= p_[1] < g["h"] for p_ in (a, b)):
+            continue        # (always in the view - but past a change of the sub-window)
         if abs(b[0] - a[0]) > STREAK_LMAX or abs(b[1] - a[1]) > STREAK_LMAX:
             continue
         out.append((a[0], a[1], b[0], b[1], L1))
     return out
+
+
+def _slots(pieces):
+    """Pieces flowed into line slots of LINE_MAXPIECE each (R3D packs them)."""
+    return [pieces[i:i + LINE_MAXPIECE] for i in range(0, len(pieces), LINE_MAXPIECE)]
 
 
 def sub_geom(g, sub):
@@ -1259,7 +1347,9 @@ def _render(scene, g, prev):
     if nx.get("streak"):
         if scene.get("dust_old"):
             streaks = streak_lines(scene["dust_old"], scene.get("dust", []), g)
-        for x0, y0, x1, y1, L in streaks:
+        for x0, y0, x1, y1, L in streaks:     # (walked from its LEFT end)
+            if x0 > x1:
+                x0, y0, x1, y1 = x1, y1, x0, y0
             line(fr, x0, y0, x1, y1, T.ink(T.MAT["dust"], L))
     else:
         for d in scene.get("dust", []):
@@ -1283,16 +1373,16 @@ def _render(scene, g, prev):
     for j, mk in enumerate(marks):
         draw_mark(fr, mk, j, seq)
         lpieces.append([mark_box(mk, j, seq, g)])
-    # 5. (17.9) the streaks' pieces after the marks', a line's each; then the
-    # MARKERS, drawn after the marks, ALL their pieces one line slot's (a
-    # marker is one piece, its box: at most 8, a slot's LINE_MAXPIECE)
-    for ln in streaks:
-        lpieces.append(line_pieces(ln, g))
+    # 5. (17.9) the streaks' pieces after the marks', ONE a streak (its box),
+    # packed eight to a line slot; then the MARKERS, drawn after the marks,
+    # their pieces (marker_pieces) packed likewise into the slots after
+    lpieces += _slots([line_box(ln, g) for ln in streaks])
     mks = (nx.get("markers") or [])[:NAVX_MAXMARK]
+    mp = []
     for mk in mks:
         draw_marker(fr, mk, g)
-    if mks:
-        lpieces.append([marker_box(mk, g) for mk in mks])
+        mp += marker_pieces(mk, g)
+    lpieces += _slots(mp)
     fr.slots = slots
     fr.lpieces = lpieces
     # the box is interlaced - erased and copied on its even rows - but a
@@ -1857,15 +1947,24 @@ def selfcheck():
     #    the extension round-trips through its bytes
     nn = 0
     for ad, g in T.ADAPTERS.items():
-        for _ in range(300):
-            mk = [rnd_.randint(-20, g["w"] + 20), rnd_.randint(-20, g["h"] + 20), rnd_.randint(0, 14),
+        for _ in range(600):
+            mk = [rnd_.randint(-60, g["w"] + 60), rnd_.randint(-60, g["h"] + 60),
+                  rnd_.randint(0, 14) if rnd_.random() < 0.5 else rnd_.randint(0, 90),
                   rnd_.randint(0, 4), T.ink(T.MAT["beam"], 7), 0]
-            fr = Frame(g)
-            draw_marker(fr, mk, g)
-            bx = marker_box(mk, g)
-            for row, x0, x1, _ in fr.spans:
-                assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (mk, bx)
-            nn += 1
+            for tick in (0, 1):
+                fr = Frame(g)
+                draw_marker(fr, mk, g, tick)
+                bx = marker_box(mk, g)
+                pcs = marker_pieces(mk, g, tick)
+                assert 1 <= len(pcs) <= MARK_PIECES
+                for row, x0, x1, _ in fr.spans:     # every pixel inside its box
+                    assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (mk, bx)
+                    for xx in range(x0, x1):        # ...and inside a piece
+                        assert any(p and p[0] * fr.ppb <= xx < p[2] * fr.ppb and p[1] <= row < p[3]
+                                   for p in pcs), (mk, tick, pcs, row, xx)
+                nn += 1
+        # the lines' pieces a frame at most: two frames fit RRD_MAXLRECT
+        assert 2 * (8 * LINE_MAXPIECE + 4 + STREAK_MAX + NAVX_MAXMARK * MARK_PIECES) <= K_["RRD_MAXLRECT"]
         for _ in range(200):
             bd = {"kind": "planet", "dir": [rnd_.randint(-6000, 6000), rnd_.randint(-4000, 4000), 16384],
                   "radius": rnd_.randint(30, 1100), "mat": "steel", "shade": 5, "nightmat": "night",
@@ -1886,7 +1985,6 @@ def selfcheck():
         for _ in range(100):
             ln = [rnd_.randrange(g["w"]), rnd_.randrange(g["h"])]
             ln += [ln[0] + rnd_.randint(-STREAK_LMAX, STREAK_LMAX), ln[1] + rnd_.randint(-STREAK_LMAX, STREAK_LMAX)]
-            assert len(line_pieces(ln, g)) <= 4
         for ship in SHEET_SHIPS:
             for grow in (8, 12):
                 for off in ((0, 0), (200, 60), (-250, -90)):

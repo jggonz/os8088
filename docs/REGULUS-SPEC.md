@@ -1987,6 +1987,15 @@ could leave R3D for the panel's own module, but they draw with R3D's cores
 and its history, so moving them copies the cores; the props' guest slot
 (N7) is the one that should not land in R3D as it stands.)
 
+(The markers' edges and the streaks' piece, 17.9.2, as they stand: R3D
+19,688 + 7,210 = 82.1%, R3DC 19,276 + 5,898 = 76.8%, R3DP 20,132 + 6,754 =
+82.0%, R3DH 19,609 + 8,065 = 84.5% - image +348 to +579 (the pieces of a
+large marker, the two sides in one pass, the streaks' own walk on all but
+the planar card), bss -387 (-585 on a page) - six fewer line slots, 33
+bytes each and x3 on a page: twelve streaks of four pieces held twelve. So
+R3D and R3DC +164 and +168 bytes, R3DP -237, R3DH -4. CORNER TICKS,
+`R3_MKTICK` 1, are some 190 bytes more of image, which R3DH has not got.)
+
 (R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
 the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
 `RRSV_LATCH` and a one-page clear.)
@@ -4294,9 +4303,10 @@ ran before. In `SYSTEM` FLT writes the packet and NAV, whose FRAME is the
 next stage, ORs the flag in and writes the extension; in `JUMP` NAV writes
 the whole packet; in `PANEL` the viewfinder's owner writes it (17.12).
 `tools/rrrender.py` is the rule for all of it (the scene dict's `navx`:
-`marker_lines`, `streak_lines`, `sub_geom`, `phase_vtx`, `mesh_transform`'s
-`big`; `pack_navx`/`unpack_navx` are the bytes), and `tools/rrexact.py`'s 47
-`NV` scenes pin it on all four paths (`MACHINE ADAPTER nav` runs them alone).
+`marker_lines`, `marker_pieces`, `streak_lines`, `sub_geom`, `phase_vtx`,
+`mesh_transform`'s `big`; `pack_navx`/`unpack_navx` are the bytes), and
+`tools/rrexact.py`'s 58 `NV` scenes (47 in N3) pin it on all four paths
+(`MACHINE ADAPTER nav` runs them alone).
 
 | offset from `RRSNX` | field |
 |---|---|
@@ -4331,13 +4341,31 @@ tables' focal lengths, 11.3: square on the glass):
 | `RRNM_SELECT` 2 | SQUARE, and inside it (half >= 4) the square of hw-d, half-2, d = (2 HWQ) >> 8: doubled | the outer square's |
 | `RRNM_EDGE` 3 | SQUARE and its centre pixel - NAV pins the centre inside the view's border (`rrnav.markers`) | the square's |
 
-**All the markers are ONE line slot**, a piece each (its box, `px_box`
-clamped; off the view: an empty piece that keeps its place), after the
-lines', the marks' and the streaks' - so they are erased, listed and kept
-per page by the code that already did it for lines (11.3.2's rule for a
-mark). The slots are `R3_NLE` = 8 lines + 4 marks + 12 streaks + 1 = 25,
-and the lines' piece list `RRD_MAXLRECT` grew to 255 (8 x 8 + 4 + 12 x 4 + 8
-= 124 a frame, two frames; `RRD_NLRECT` is a byte).
+**A marker's PIECES** (`rrrender.marker_pieces`; R3D's `r3_marker`) are
+what it is erased, listed and kept by, per page, by the code that already
+did it for lines (11.3.2's rule for a mark): a GLARE, and any marker of
+half under `MARK_EDGE_HALF` (24, `R3_MKEH`), is ONE piece, its box -
+four pieces' fixed costs (an erase, a list entry, VID's copy, each a few
+hundred cycles a row and a call) are dearer than a small box's bytes; a
+LARGE one is its EDGES, never its box: its top and bottom rows (three rows
+for SELECT's doubled square), its two sides between them (one pixel wide,
+`d + 1` for SELECT), and EDGE's centre - so a square round a disc costs the
+disc nothing (the disc is erased, drawn and copied in its own slot; a piece
+inside a slot's box is neither erased nor listed apart, 11.3), and what is
+under an edge - the backdrop, a ship, the dust - is drawn again by the
+frame as everything is, since the erase leaves the view black (11.3). Off
+the view a piece is empty and keeps its place. The pieces of all the
+markers are packed eight to a line slot after the streaks' (`_slots`): an
+EDGE is five pieces at most, so eight markers take `R3_MKSL` = 5 slots.
+**CORNER TICKS** are a build's choice (`R3_MKTICK`, `MARK_TICK`; off): a
+large square drawn as its four corners - at each, its row `aw` pixels in
+and its column `a - 1` rows in, `a = (half >> 2) + 1`, `aw = (a HWQ) >> 8`,
+SELECT's inner square likewise - and its pieces the four corners' boxes.
+The slots are `R3_NLE` = 8 lines + 4 marks + 2 streaks' + 5 markers' = 19
+(25 before: twelve slots for twelve streaks of four pieces); the lines'
+piece list holds 255 (`RRD_MAXLRECT`; `RRD_NLRECT` is a byte), and a frame
+lists 8 x 8 + 4 + 12 + 8 x 5 = 120 at most, two frames 240
+(`rrrender --selfcheck` asserts it).
 
 **Streaks** (`rrrender.streak_lines`). With `RRSNXF_STREAK` the dust is
 stepped as always (11.3: `advance`, R3D's own) but only its first
@@ -4346,9 +4374,17 @@ its LAYER (a respawn draws a new one: 7 in 8 are told so), moved OUTWARD on
 both axes (`x0 >= 0 ? x1 >= x0 : x1 <= x0`, y likewise, 1/64 pixel) and no
 farther than `STREAK_LMAX` (64) pixels either way is a LINE in its layer's
 dust colour from where it was to where it is, drawn where the dust is drawn
-(the backdrop and the meshes over it), its pieces line slots after the
-marks'. A scattered field (`RRSC_DSEED` 0) draws none. The 64-pixel bound
-holds a streak to 4 pieces (the list's bound above). **A streak's length
+(the backdrop and the meshes over it), WALKED FROM ITS LEFT END (`x0 <=
+x1`: R3D's streak walk only steps right) and its PIECE ONE, its two ends'
+box (`line_box`), packed eight to a line slot after the marks': a jump's
+streaks average 3 to 24 pixels (the move 40 .. 252, CGA and Hercules), so a
+piece's fixed costs, not its bytes, were what a streak cost. Into COMPOSE
+R3D draws one by its own walk (`r3_stkln`: `line`'s pixels, its err from
+`major >> 1`, each set to the dot colour, with no walk table, no pieces and
+no multiply; a streak with an end outside the view goes by `R3_LINE`, which
+clips); on a page `R3_LINE` draws it, with `r3_lapc` - which reckons an
+unrolled walk's pieces - made a RET for the streaks. A scattered field
+(`RRSC_DSEED` 0) draws none. **A streak's length
 is the dust push of `RRSC_MOVE`** (11.3's `dust_shift`, capped at 255): the
 producer chooses its speed through the move it reports; at 255 the near
 layers leave the view in a frame or two, so only 4 to 12 of the 12 are
@@ -4544,6 +4580,134 @@ checks the guest's bytes against it - 17.19):
   marks: the destination's SELECT (or EDGE) mark while it is no disc, then
   GLARE plusses for the POIs ahead, six at most. `RRSC_DSEED` is R3D's and
   is not written.
+
+#### 17.9.2 Measured: the markers' edges, the streaks' piece, the navigation bad scenes (2026-12-06)
+
+**What changed** (17.9's rules as they now read). A large marker's pieces
+are its EDGES (four rows and one-pixel columns; three rows and `d + 1`
+columns for SELECT's doubled square), a small one's - and every marker's
+on the planar card - its box; the markers' pieces flow eight to a slot
+(`R3_MKSL` 5). A streak is ONE piece, its two ends' box, and is drawn from
+its left end by its own walk (`r3_stkln`, COMPOSE and the card: no table,
+no pieces, no multiply); both its ends must be in the view. The slots went
+from 25 to 19. Bytes: 11.5. Exact: `tools/rrexact.py`, 163 scenes (58 `NV`,
+the markers round a disc, over a ship, at the view's edges and moving among
+them, streaks into a sub-window), ALL OK on all four paths and the glass.
+
+**What a marker costs** (`tools/rrnavcost.py marks bigmarks`, R3D's draw,
+thousands of cycles at the mean; the FRAME, draw to draw with VID's copy,
+where that is what moved). Six markers are the N3 scene (five squares of
+half 4, a SELECT of 6: boxes, as before); "round it" is the planet's SELECT
+enclosing its disc (half 38 on the CGA, 60 on Hercules) and five squares:
+
+| | CGA | Hercules (COMPOSE) | Hercules page | VGA |
+|---|---|---|---|---|
+| six markers, the difference | +55.2 -> **+51.9** | +50.3 -> **+47.6** | +51.1 -> **+48.7** | +48.1 -> **+49.7** (the latch's noise) |
+| a big planet, its SELECT half 16 inside its box | +63.0 -> +58.8 | +55.9 -> +52.7 | +59.5 -> +55.2 | +62.7 -> +60.6 |
+| ...its SELECT round its disc: draw | +98.5 -> +95.1 | +117.3 -> +109.0 | +153.3 -> **+129.4** | +83.4 -> +89.1 (box both) |
+| ...the same: the FRAME | +160.4 -> **+134.6** | +202.0 -> **+149.0** | (a page: no copy) | - |
+
+The edges took the disc's area out of the frame: what a square round a
+disc costs is now its perimeter's rows - its two columns drawn, erased and
+copied a row at a time, some 2.5 thousand cycles of the frame per row of
+half on the CGA and 2 on Hercules - and the box of a SMALL marker stays the
+cheaper (four pieces of an 8-pixel square cost more than its few bytes:
+`MARK_EDGE_HALF` 24 measured against 12 and 255). On the planar card a box
+was cheaper at every size (a page erased a byte for eight pixels, nothing
+copied: four pieces cost 4 to 10 thousand more than the box), so it keeps
+boxes. **CORNER TICKS** (`R3_MKTICK` 1; pictures `markers_*_{full,ticks}.png`,
+`rrrender`, the selection still doubled) were measured with the edges from
+half 12, CGA: the SELECT round the disc +105 thousand of the FRAME against
+the full square's +134 and the box's +156 (the three builds measured side
+by side); at half 22 the three are within 5 thousand. They are some 190 bytes, which R3DH has not got:
+**full squares stay**, ticks a build's choice.
+
+**What a streak costs** (`streaks`: twelve particles, moves 60 .. 255, the
+two GLARE marks with them; R3D's draw over twelve dots'):
+
+| | CGA | Hercules (COMPOSE) | Hercules page | VGA |
+|---|---|---|---|---|
+| before (N3, measured again) | +84 to +89 | +96 to +100 | +90 to +95 | +70 to +95 |
+| now | **+63 to +67** | **+72 to +76** | **+65 to +76** | **+63 to +77** (the latch's noise) |
+
+Per streak drawn (7 to 11 of the 12), some 6 thousand cycles where it was 9:
+one piece (the
+list's, the erase's and the copy's fixed costs once, not four times), no
+DIV and MUL reckoning pieces, no walk table - but 12 at once is not the 40
+thousand asked: a streak's step and pixels (`r3_nvdust`, 1 thousand a
+particle; the walk, 70 to 140 cycles a pixel) are what is left. In the
+game's own jump (below) the streak frames are 15 to 28 thousand cheaper
+and inside the budget on every adapter with 12.
+
+**The navigation bad scenes** (`tools/rrnavbench.py`'s script, `rrbench.py
+nav MACHINE TAG`, the real NAV and FLT stepped by the host two ticks a
+frame, the reference (`rrnav.spine_step`) beside it - the guest's blocks
+EQUAL it at all 763 frames on all three machines; `navreport` per phase,
+`navbase` against `tools/rrbench.navbase.json`, the tree before stored):
+A the overlay on, turning past MERIDIAN; C the station at dock scale (200 m,
+`RRSOL_BIG`), turning; B Tab to GORSE, J: the spool, the jump (streaks, then
+the disc and dots), the arrival; D Tab to SHOALS, J, the seed's
+interception, the drop-out, the fight's first frames at 10 km. The whole
+frame, thousands of cycles, mean / worst tenth, before -> now:
+
+| phase | CGA (318) | Hercules (398) | VGA (318) |
+|---|---|---|---|
+| A overlay, turning | 238/413 -> 237/**409** | 236/461 -> 235/**457** | 220/381 -> 221/**384** |
+| C dock scale | 369/391 -> **370/393** | 431/467 -> **429/462** | 361/425 -> **359/408** |
+| B spool | 296/397 -> 295/**412** | 313/490 -> 313/**458** | 285/426 -> 290/**426** |
+| B jump, streaks | 264/297 -> 239/269 | 242/283 -> 224/268 | 226/259 -> 216/249 |
+| B jump, the disc (dots) | 278/336 -> 278/**337** | 315/401 -> 314/397 | 252/294 -> 251/293 |
+| B arrival frame | **331 -> 333** | 395 -> 397 | 289 -> 285 |
+| D jump (glare marks, streaks) | 269/313 -> 245/288 | 238/274 -> 220/257 | 226/267 -> 217/263 |
+| D interception frame | 246 -> 218 | 221 -> 192 | 208 -> 205 |
+| D fight's first frames | **337/350 -> 335/353** | 321/337 -> 322/337 | 318/364 -> **321/370** |
+
+(One spool's worst tenth is two frames: its rows move 15 to 30 thousand
+from run to run with the latch and the sound.) **What meets the budget**:
+every jump frame of streaks, the interception, the drop-outs and the
+arrival's turning on all three; the disc's approach on Hercules and VGA;
+the fight on Hercules. **What does not**, and its lever - none of them the
+markers', whose part of A is one or two small squares (17 thousand of R3D's
+lines at the mean, the reticle's with them):
+- **A's worst tenth** (MERIDIAN's disc and HIGHDOCK in view together):
+  the planet's raster 80 (CGA) to 129 (Hercules) thousand, the station's
+  mesh 63 to 73, NAV's FRAME 41 to 42 (`nv_fsys`: the backdrop it writes
+  and the marker list's projections); the levers are the interlaced
+  backdrop (11.3.1, half the planet's raster) and NAV's frame.
+- **C, the station at dock scale**: the grown mesh is 125 (CGA) to 164
+  (Hercules) thousand; `BIG_SCALE`'s g lower on CGA (4 is x1.125; 0 drops
+  the growth and some 16 thousand), or the station's level of detail.
+- **B's disc at the end of the jump and the arrival**: the near-full disc's
+  raster 150 to 228 thousand with dots; the interlaced backdrop is the lever.
+- **D's fight** (a planet behind the raider at 10 km, CGA and VGA): the
+  planet's raster again - the bad scene of 6.5 with NAV's frame added.
+
+**Tunables recommended for NAV** (`rrnav.py` and `rrnav.asm`, not this
+wave's to edit):
+- the marker shape: **full squares** (`R3_MKTICK` 0); `MAX_MARK` 6 stands.
+- **`MARK_DISC_MAX`**: the pathology it capped is gone (a square round a
+  disc no longer copies the disc), so it is a pure cost now - 2 to 2.5
+  thousand cycles of the frame per row of half over 16. **16** stays right
+  while A is over the budget on all three; with corner ticks 40 would cost
+  about 24 thousand more than 16 on the CGA.
+- **`NV_STREAK_T`**: in the game's jump a frame of streaks costs some 40
+  thousand more than one of dots at the same tangent (CGA and Hercules; 15
+  to 25 on VGA), and the disc's own cost grows with its tangent; the
+  largest tangent whose dot frames leave that much inside the budget:
+  **CGA 600, Hercules 840, VGA 950** (256 now: 3.6 degrees; 600 is 8.4).
+- **the streak count**: 12 stands - the jump's streak frames' worst tenth is
+  269 (CGA), 268 (Hercules), 249 (VGA).
+
+**A Skirmish pays no navigation** (5.4). `rrbench.py offcost` against the
+tree before (c1cc50646, `snapref`), frames 20-23 of the planet scene
+instruction by instruction on the three machines: no routine with a line
+only one tree has ran in a flight frame (+0 on all three; VID's lines that
+ran another number of times are the HUD's text, as in N3). The bad scene
+over areas 0, 6 and 7, `all` both trees then `diff`: the whole frame -148
+to +605 cycles at the mean, inside the stored noise but for Hercules' area
+7, +443, of which the sound is +371; R3D's stages swing with the spine's
+by up to 12 thousand either way, which is the bench's attribution and not
+a change (no run of the two trees drew the same packet twice).
 
 ### 17.10 Interactions
 
