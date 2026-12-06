@@ -90,7 +90,7 @@ FL_FLASHN   equ 2                   ; frames a hit flashes
 FL_BEAMFAR  equ 4096                ; hu a missed enemy beam is drawn, or...
 FL_ZN       equ 16                  ; ...to the plane z = 16, coming at you
 FL_INKFL    equ 8 * 8 + 7           ; a flare: sun, shade 7
-FL_MKLINES  equ 1                   ; 1: missiles and flares ALSO as lines,
+FL_MKLINES  equ 0                   ; 1: missiles and flares ALSO as lines,
                                     ; until R3D draws RRSC_MARK (then 0)
 
 ; --- scratch: STATE from RRST_PRIV (DS-relative inside the tick) -------------

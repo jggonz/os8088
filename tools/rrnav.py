@@ -794,11 +794,11 @@ def render(scene, adapter, big=1.0):
         if not inmesh[0]:
             st['disc_edges'] += len(pts)
 
-    def mesh(fr, t):
+    def mesh(fr, t, *flash):            # (rrrender's hit flash, 11.3.2)
         inmesh[0] = True
         st['objs'] += 1
         try:
-            keepm(fr, t)
+            keepm(fr, t, *flash)
         finally:
             inmesh[0] = False
     R.polygon, R.draw_mesh = counted, mesh

@@ -66,6 +66,7 @@ RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
 RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
 RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
+RR_ROW_ART      equ RR_ROW_MOD + 12         ; ...and the ART, the last part (13.5)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
@@ -243,8 +244,9 @@ rr_fly:
     jnz .r3                     ; the hidden page (REGULUS-SPEC 8.4); a
     mov byte [rr_r3id], RRM_R3D ; Hercules beside a colour card COMPOSE (its
     test word [rr_caps], 1 << FSXM_HERC ; vid_cand), the 1bpp R3D;
-    jnz .r3                     ; else CGA's 320x200, the 2bpp one
-    mov byte [rr_r3id], RRM_R3DC
+    jnz .r3                     ; else CGA's 320x200, the 2bpp one, and
+    mov byte [rr_r3id], RRM_R3DC ; VID's CGA build with it (VIDC, 13)
+    mov byte [rr_vid], RRM_VIDC
 .r3:
     cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the adapter's defaults
     je .od                      ; (5.3) - backdrops interlaced on Hercules,
@@ -268,8 +270,9 @@ rr_fly:
     ; bracket that wanted a module the cache does not hold comes back to
     ; here for it (rr_redo), STATE and SCENE as they stood
 .door:
-    call rr_cfill               ; THE MODULE CACHE: the door's only reads
-    jc .bad
+    call rr_cfill               ; THE MODULE CACHE: the door's only reads,
+    jc .bad                     ; with the ART's (13.5), which fails nothing
+    call rr_artld
     mov al, [rr_emode]
     call rr_setmode             ; the mode's modules, loaded and INITed
     jc .bad
@@ -817,6 +820,7 @@ rr_optgo:
     ret
 rr_optv:    db RRS_W1, RRV_W1_OPTS      ; FLT: the packet's flag, the dust
             db RRS_S, RRV_S_OPTS        ; SND: sound, music
+            db RRS_V, RRV_V_OPTS        ; VID, VP: the portraits and comms
             db 0FFh, 0FFh
 
 ; rr_dbgtog - F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1
@@ -1299,6 +1303,32 @@ rr_cfill:
 .bad:
     mov [rr_dbg + RRDB_ERR], al
     stc
+.x:
+    ret
+
+; rr_artld - at the door: THE ART (REGULUS-SPEC 13.5), the part table's last
+; row, read into TABLES unless it is there. After the modules: it is the
+; file's last part. A read that fails leaves TABLES without its mark, so
+; slot V's INIT finds no art and draws no portraits - nothing else fails, and
+; the next door tries again. Clobbers everything but DS
+rr_artld:
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
+    cmp word [es:0], 'RR'
+    jne .rd
+    cmp word [es:2], 'A' | (1 << 8)
+    je .x
+.rd:
+    mov al, RR_ROW_ART
+    call op_row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    mov dx, RR_TABLES_KB * 1024
+    call op_into                ; CX = its bytes, at ES:0
+    jc .no
+    cmp cx, [es:RRA_SIZE]       ; (the part's length is the art's own)
+    je .x
+.no:
+    mov word [es:0], 0
 .x:
     ret
 
@@ -2367,6 +2397,7 @@ rr_mdir:
     db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8,  RRMC_PIN | RRMC_ALT
     db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_PIN | RRMC_ALT
     db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_KEEP
+    db RRM_VIDC, RRS_V,  RR_ROW_MOD + 11, RRMC_PIN | RRMC_ALT
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE   ; (rr_cdir: an entry a row)
     db 0
 
@@ -2529,7 +2560,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 11
+    OS88_PARTS_BEGIN RR_ROW_ART + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -2556,6 +2587,8 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rr3dp.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rr3dk.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rrnav.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rrvidc.bin
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 27 the ART (rr_artld)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 10          ; the spine refuses a module built with another
+RR_ABI          equ 11          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -39,11 +39,16 @@ RR_ABI          equ 10          ; the spine refuses a module built with another
                                 ; slot M2, the cache directory over two rows,
                                 ; the debug block's eighth slot, RRIN_NAV/JUMP/
                                 ; ACT, the modes SYSTEM/JUMP/MAP/DOCK, RRSV_KEY
-                                ; a cursor a mode slot, RRDF_RESUME)
+                                ; a cursor a mode slot, RRDF_RESUME; 11: the
+                                ; cockpit's Wave 7 - RRM_VIDC (VID split by
+                                ; adapter), RRV_V_OPTS (RRV_V_PANEL moves to
+                                ; 9), the ART in TABLES (RRA_*))
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
-RRM_VID         equ 1           ; slot V   video: mode, present, panel (Hercules, CGA)
+RRM_VID         equ 1           ; slot V   video: mode, present, panel - its
+                                ;          HERCULES build (VIDH, rrvid.asm); the
+                                ;          mode rows' name for slot V
 RRM_FLT         equ 2           ; slot W1  flight and combat simulation
 RRM_R3D         equ 3           ; slot W2  the space renderer: the mode rows' name
                                 ;          for it, and its 1bpp build (Hercules).
@@ -67,6 +72,9 @@ RRM_R3DP        equ 15          ; slot W2  ...and its planar build (VP's mode 0D
 RRM_R3DH        equ 16          ; slot W2  ...and its 1bpp build onto the HIDDEN
                                 ;          Hercules page, no COMPOSE (a lone
                                 ;          Hercules: REGULUS-SPEC 8.4)
+RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA):
+                                ;          the door loads it IN PLACE OF RRM_VID
+                                ;          where R3DC draws (REGULUS-SPEC 13)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -113,6 +121,26 @@ RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
 RR_MODELS_KB    equ 16          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
+
+; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
+; text, data, not a module's image - a PART of REGULUS.O88 (the part table's
+; last row), read whole by the spine AT THE DOOR (rr_artld) and kept for the
+; window's life. Slot V's INIT looks for it there and draws no portraits and
+; says no comms without it (tools/rrface.py --art writes it; its docstring is
+; the format)
+RRA_SIZE        equ 4           ; dw its bytes (0: 'RRA', db 1)
+RRA_COMM        equ 6           ; dw the comm table: RRA_NCOMM x dw, a list
+RRA_DIR         equ 8           ; 6 x dw: a portrait by [adapter 0 Hercules,
+                                ;   1 CGA, 2 mode 0Dh][side 0 own, 1 target]
+RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
+RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
+RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
+RRFA_PL         equ 2
+RRFA_NOV        equ 3
+RRFA_BASE       equ 4           ;   dw the base's data,
+RRFA_FR         equ 6           ;   8 x (db eyes, db mouth): overlay indices
+RRFA_OV         equ 22          ;   overlays: db x byte, db row, db bytes, db
+RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 
 ; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW OP_ZERO rows after the shared
 ; segments, a DIRECTORY over them (RRCD_*): the modules this machine loads
@@ -413,7 +441,9 @@ RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
                                 ;    FSI_* block (read-only, far). Fills
                                 ;    RRC_GEOM in ITS OWN context; the spine
                                 ;    copies that record to every module
-RRV_V_PANEL     equ 8           ; V: RESERVED (REGULUS-SPEC 17.12) - the
+RRV_V_OPTS      equ 8           ; V: the options changed (REGULUS-SPEC 5.4:
+                                ;    RRO_NOFACE, the portraits and the comms)
+RRV_V_PANEL     equ 9           ; V: RESERVED (REGULUS-SPEC 17.12) - the
                                 ;    console form of the panel, if V.HUD
                                 ;    cannot carry it. No V answers it yet
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
@@ -516,8 +546,9 @@ RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
 RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
 RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
-RRD_MAXLRECT    equ 128         ; lines' pieces, AFTER the pixels (R3D refuses a
-                                ; view whose pixels reach it)
+RRD_MAXLRECT    equ 136         ; lines' and marks' pieces (8 x 8 + 4 a frame, two
+                                ; frames), AFTER the pixels (R3D refuses a view
+                                ; whose pixels reach it)
 %if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RR_COMP_PIX || RRD_HSEG <= RRD_NLRECT
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
 %endif
@@ -724,13 +755,15 @@ RRO_ILACE       equ 0           ; db 1: the backdrop interlaced (RRSF_ILACE)
 RRO_DUST        equ 1           ; db 0: 16 dust particles, 1: 12
 RRO_SOUND       equ 2           ; db 1: sound on (SND keyed off and silent at 0)
 RRO_MUSIC       equ 3           ; db 1: the songs play
-RRO_NOPT        equ 8           ; the option bytes (4 used, the rest 0: room)
+RRO_NOFACE      equ 4           ; db 1: no portraits' animation and no comms
+                                ;   (0, an old file's byte, is ON: 13.5)
+RRO_NOPT        equ 8           ; the option bytes (5 used, the rest 0: room)
 RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
 RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
 RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (interlace on Hercules alone)
 RRO_SIZE        equ 12
-RRO_NUSED       equ 4
+RRO_NUSED       equ 5
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif

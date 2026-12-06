@@ -1,0 +1,45 @@
+; =============================================================================
+; os8088 - apps/regulus/rrvidbss.inc - REGULUS RUN, the cockpit's Wave 7 bss
+;
+; %included into the bss lists of rrvid.asm (VIDH, VIDC) and rrvp.asm (VP),
+; whose VVAR it uses: rrvidhud.inc's urgent instruments, the portraits and
+; the comms (REGULUS-SPEC 13.3, 13.5). One list, so the three builds
+; cannot drift apart.
+; =============================================================================
+VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
+VVAR vid_ukey, 4                ; ...what they show, as the last pass saw it
+VVAR vid_upend, 1               ; ...and passes left to look at them
+VVAR vid_artok, 1               ; REGULUS.ART is in TABLES (vid_artld)
+VVAR vid_aok, 1                 ; ...and the panel's portraits are drawn
+VVAR vid_aseg, 2                ; the page vid_anim draws (vid_atgt)...
+VVAR vid_apg, 1                 ; ...its index (0, 1)
+VVAR vid_a2, 1                  ; ...and the other page is live too
+VVAR vid_adue, 2                ; the faces' clock: the next tick anything moves
+VVAR vid_atk, 2                 ; the tick vid_anim last ran
+VVAR vid_ast, 4                 ; each side's portrait in TABLES (own, target)
+VVAR vid_apx, 4                 ; ...its card byte x
+VVAR vid_apy, 4                 ; ...its screen row
+VVAR vid_psh, 8                 ; [page][side][eyes, mouth]: the overlay shown
+VVAR vid_pw, 4                  ; [side][eyes, mouth]: the overlay wanted
+VVAR vid_agr, 4                 ; [side] a grimace until
+VVAR vid_atn, 4                 ; [side] the pleased face until
+VVAR vid_ablk, 4                ; [side] an idle move (a blink, a glance) until
+VVAR vid_anx, 4                 ; [side] the next idle move
+VVAR vid_aeye, 2                ; [side] the idle move's frame
+VVAR vid_arng, 2                ; the cosmetic generator (vid_rng)
+VVAR vid_tfe, 1                 ; vid_aface: the eyes' frame, the mouth's
+VVAR vid_tfm, 1
+VVAR vid_ccn, 1                 ; the COMM serial last seen
+VVAR vid_cfn, 2                 ; RRST_FIGHTS last seen (a new fight: START)
+VVAR vid_cspk, 1                ; the line up: 0 none, 1 own, 2 target, 3 computer
+VVAR vid_tspk, 1
+VVAR vid_cend, 2                ; ...until
+VVAR vid_clast, 2               ; the last line's start
+VVAR vid_ccd, RRA_NCOMM * 2     ; [code] its last line's start
+VVAR vid_ccode, 1
+VVAR vid_ch, 2                  ; the line's hash
+VVAR vid_clp, 2                 ; the last pool spoken from, and its line
+VVAR vid_cli, 1
+VVAR vid_cser, 1                ; bumped a line: the message's key
+VVAR vid_ctxt, RRSI_NOTEN + 2   ; the line, NUL-terminated
+VVAR vid_dpsv, 4                ; vid_derive's two doors as assembled

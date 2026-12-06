@@ -30,6 +30,10 @@
 %define VID_P16
 %include "os88api.inc"
 %include "rrabi.inc"
+%include "rrsimeq.inc"              ; rrsim's EV_* (the faces' events, 13.5)
+VID_ADP     equ 2                   ; REGULUS.ART's adapter (13.5)
+%define VID_HUDPLAIN vp_hud         ; the HUD verb, and with the portraits
+%define VID_HUDANIM vp_ahud
 
     RR_MODULE RRM_VP, RRS_V
         RR_VERB vid_init            ; 0 INIT
@@ -40,6 +44,7 @@
         RR_VERB vp_hud              ; 5 RRV_V_HUD
         RR_VERB vp_pick             ; 6 RRV_V_PICK
         RR_VERB vp_setup            ; 7 RRV_V_SETUP
+        RR_VERB vid_opts            ; 8 RRV_V_OPTS (rrvidhud.inc, 5.4)
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -63,6 +68,9 @@ vid_init:
     inc ax
 .ng:
     mov [vid_glf], al
+    mov byte [vid_aok], 0           ; no portraits until a mode set draws them
+    call vid_artld                  ; is the ART in TABLES (13.5)
+    call vid_optap                  ; (the plain HUD verb)
 vid_ok:
     xor ax, ax                      ; (CF = 0)
     retf
@@ -89,6 +97,8 @@ vp_pick:
 
 ; RRV_V_SETUP - mode 0Dh is set and the card clear; DX:SI -> the FSI_* block
 vp_setup:
+    mov byte [vid_aok], 0           ; (vid_pinit: the panel's portraits)
+    call vid_optap
     push ds
     pop es
     mov di, vid_fsi
@@ -236,6 +246,7 @@ vp_panel:
     mov [vid_dseg], ax
     call vp_art                     ; page 0: the art...
     call vid_labels                 ; ...the labels
+    call vid_pinit                  ; ...the portraits (13.5)
     call vp_copy                    ; ...and all of it to page 1
     call vid_scansave
     call vid_hreset
@@ -395,6 +406,167 @@ vp_hud:
 .out:
     clc
     retf
+
+; vp_ahud - RRV_V_HUD with the PORTRAITS on (13.5; vid_optap puts it in the
+; verb table): the latch as vp_hud's, the faces, the HUD pass
+vp_ahud:
+    cmp byte [vid_pnow], 0
+    je .w
+    RR_SVC RRSV_LATCH
+.w:
+    call vid_acheck
+    jmp vid_fhud
+
+; vid_atgt - the page vid_anim draws (the hidden one) and its index; AL = 1:
+; the other page is live too
+vid_atgt:
+    mov ax, [vid_hseg]
+    mov [vid_aseg], ax
+    mov al, [vid_hid]
+    mov [vid_apg], al
+    mov al, [vid_one]
+    xor al, 1
+    ret
+
+; vid_pblit - a portrait's rectangle (13.5): SI -> its data in TABLES (plane
+; by plane), AX = its first screen row, DX = its first card byte, CL = bytes
+; a row, CH = rows, onto [vid_aseg] - a plane at a time through the map mask
+vid_pblit:
+    mov [vp_pbc], cx
+    push dx
+    call vid_lineoff
+    pop dx
+    add ax, dx
+    mov [vp_pbd], ax
+    mov es, [vid_aseg]
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane
+    pop bx
+    mov di, [vp_pbd]
+    mov cx, [vp_pbc]
+    mov ax, [rr_ctx + RRC_TABLES]
+    push ds
+    mov ds, ax
+.r:
+    push cx
+    push di
+    xor ch, ch
+    rep movsb
+    pop di
+    pop cx
+    add di, VP_STRIDE
+    dec ch
+    jnz .r
+    pop ds
+    inc bx
+    cmp bx, 4
+    jb .pl
+    jmp vp_gcrest
+
+; vid_stext - vid_text in the SMALL FONT (13.4): SI -> the new characters,
+; BX -> the ones on the card (updated), DI = the first cell's top row, [vid_tn]
+; cells, two a byte here (4 pixels each): a byte whose either cell changed is
+; drawn, its six rows a plane at a time (vid_text's way). CF=1 = drew.
+vid_stext:
+    mov cx, [vid_tn]
+    mov byte [vid_tch], 0
+    mov es, [vid_dseg]
+.c:
+    mov al, [si]                    ; a pair (the second a blank past the end)
+    mov ah, ' '
+    cmp cx, 1
+    je .one
+    mov ah, [si + 1]
+.one:
+    cmp al, [bx]
+    jne .d
+    cmp cx, 1
+    je .same
+    cmp ah, [bx + 1]
+    je .same
+.d:
+    mov [bx], al
+    cmp cx, 1
+    je .s1
+    mov [bx + 1], ah
+.s1:
+    mov byte [vid_tch], 1
+    push cx
+    push si
+    push bx
+    push di
+    mov [vp_sdi], di
+    push ax
+    call vid_sglyph
+    mov [vp_sga], si
+    pop ax
+    mov al, ah
+    call vid_sglyph
+    mov bx, si                      ; the byte's six rows: left cell high
+    mov si, [vp_sga]                ; nibble, right cell low
+    mov di, vp_srow
+    mov cx, 3
+.b:
+    mov al, [si]
+    mov ah, [bx]
+    mov dl, al
+    and dl, 0F0h
+    mov dh, ah
+    shr dh, 1
+    shr dh, 1
+    shr dh, 1
+    shr dh, 1
+    or dl, dh
+    mov [di], dl
+    mov dl, al
+    shl dl, 1
+    shl dl, 1
+    shl dl, 1
+    shl dl, 1
+    and ah, 0Fh
+    or dl, ah
+    mov [di + 1], dl
+    inc si
+    inc bx
+    inc di
+    inc di
+    loop .b
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane
+    pop bx
+    mov ah, [vp_tx + bx]
+    mov dl, [vp_tb + bx]
+    mov di, [vp_sdi]
+    mov si, vp_srow
+    mov cx, 6
+.r:
+    lodsb
+    and al, ah
+    xor al, dl
+    mov [es:di], al
+    add di, VP_STRIDE
+    loop .r
+    inc bx
+    cmp bx, 4
+    jb .pl
+    call vp_gcrest
+    pop di
+    pop bx
+    pop si
+    pop cx
+.same:
+    add si, 2
+    add bx, 2
+    inc di
+    sub cx, 2
+    jg .c
+    cmp byte [vid_tch], 1           ; CF = something changed
+    cmc
+    ret
 
 ; -----------------------------------------------------------------------------
 ; the card-writing routines rrvidhud.inc expects (its VID_P16 holes)
@@ -835,12 +1007,19 @@ VVAR vid_bmode, 1
 VVAR vid_ndh2, 2
 VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
 VVAR vid_dg, 4
-VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
+VVAR vid_iv, VIV_SIZE           ; SCENE's INSTRUMENT block, NOTE and RRSX,
+                                ; and the words derived from them
 VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
 VVAR vid_ic2, RP_MAXINST * RP_CACHE ; ...and the other's
 VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+VVAR vp_pbc, 2                  ; vid_pblit's bytes and rows, its first byte
+VVAR vp_pbd, 2
+VVAR vp_sdi, 2                  ; vid_stext's byte, its left glyph, its rows
+VVAR vp_sga, 2
+VVAR vp_srow, 6
+%include "rrvidbss.inc"         ; the urgent count, the portraits and comms
 VVAR vid_scan, 1600             ; the scanner's background, four planes
                                 ; (rrpanel.py SCAN_SAVE_P16)
     RR_MODULE_END VB

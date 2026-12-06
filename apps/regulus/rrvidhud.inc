@@ -47,6 +47,19 @@ RPC_D2      equ 6                   ;   dw a dot's y, bit 15 = from behind
 RPC_ROW     equ 8                   ;   dw the card offset of its row y, column 0
 RPC_KC      equ 10                  ;   dw (the scanner: z)
 RPC_TEXT    equ 10                  ;   the characters on the card (a field)
+VIV_X       equ RRSI_SIZE + RRSI_NOTESZ ; vid_iv: the block, the NOTE, then RRSX
+VIV_N       equ VIV_X + RRSX_SIZE   ; ...what is compared and copied
+VIV_DV      equ VIV_N               ; ...and what VID derives (dw the HIT lamp,
+VIV_SIZE    equ VIV_DV + 4          ; dw 1)
+%if VIV_DV != RP_DV || (VIV_N & 1)
+ %error "rrvidhud: vid_iv's derived words are rrpanel.py's RP_DV"
+%endif
+%ifdef VIDB_CGA
+ %define VID_SFONT                  ; the small font's builds (REGULUS-SPEC 13.4)
+%endif
+%ifdef VID_P16
+ %define VID_SFONT
+%endif
 %if RPC_TEXT + RP_TEXTMAX > RP_CACHE
  %error "rrvidhud: a field's characters outgrow its cache"
 %endif
@@ -76,14 +89,14 @@ RPC_TEXT    equ 10                  ;   the characters on the card (a field)
 ; -----------------------------------------------------------------------------
 vid_panel:
     mov word [vid_ph], 0
-    mov si, rp_herc
-    mov al, [G(RRG_FMT)]
-    cmp al, RRF_1BPP
-    je .h
+%ifdef VIDB_HERC                     ; (a build carries its one format's art:
+    mov si, rp_herc                 ; VIDH Hercules', VIDC the CGA's)
+    cmp byte [G(RRG_FMT)], RRF_1BPP
+%else
     mov si, rp_cga
-    cmp al, RRF_2BPP
+    cmp byte [G(RRG_FMT)], RRF_2BPP
+%endif
     jne .no
-.h:
     mov al, [vid_fast]              ; an interleave we step in registers
     or al, al
     jz .no
@@ -114,6 +127,7 @@ vid_panel:
     call vid_labels
     call vid_scansave
     call vid_hreset
+    call vid_pinit                  ; the portraits (13.5)
     clc
     ret
 .no:
@@ -330,6 +344,10 @@ vid_hreset:
     mov [vid_isp], ax               ; the round robin starts at the first
     mov word [vid_icp], vid_ic
     mov word [vid_icb], vid_ic
+    mov al, [si + RPH_NURG]         ; the URGENT ones, first (13.3)
+    mov [vid_nurg], al
+    mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
+    mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
 
 ; -----------------------------------------------------------------------------
@@ -368,7 +386,7 @@ vid_hud:
     pop es
     mov si, RRSI
     mov di, vid_iv
-    mov cx, (RRSI_SIZE + RRSI_NOTESZ) / 2   ; the block and the NOTE
+    mov cx, VIV_N / 2               ; the block, the NOTE and RRSX
     push ds
     mov ds, [rr_ctx + RRC_SCENE]
     repe cmpsw
@@ -386,7 +404,7 @@ vid_hud:
 .copy:
     mov si, RRSI
     mov di, vid_iv
-    mov cx, (RRSI_SIZE + RRSI_NOTESZ) / 2   ; the block and the NOTE
+    mov cx, VIV_N / 2               ; the block, the NOTE and RRSX
     push ds
     mov ds, [rr_ctx + RRC_SCENE]
     rep movsw
@@ -399,6 +417,39 @@ vid_hud:
     mov [vid_fpsd], ax
     call vid_derive
 .pass:
+    mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
+    mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
+    cmp ax, [vid_ukey]              ; lock: while what they show (PFLASH,
+    jne .uk                         ; WARN, PLOCK, LOCKT) has moved in the
+    cmp dx, [vid_ukey + 2]          ; last few passes, looked at in every
+    jne .uk                         ; pass, and a redraw ends it
+    cmp byte [vid_upend], 0
+    je .rr
+    dec byte [vid_upend]
+    jmp short .ug
+.uk:
+    mov [vid_ukey], ax
+    mov [vid_ukey + 2], dx
+    mov byte [vid_upend], 7         ; (each of three, on each of two pages)
+.ug:
+    mov cl, [vid_nurg]
+    xor ch, ch
+    jcxz .rr
+    mov si, [vid_ib]
+    mov bx, [vid_icb]
+.u:
+    push cx
+    push si
+    push bx
+    call vid_k1
+    pop bx
+    pop si
+    pop cx
+    jc .drew
+    add si, RPI_SIZE
+    add bx, RP_CACHE
+    loop .u
+.rr:
     mov byte [vid_left], VID_CHECKS
 .l:
     mov si, [vid_isp]
@@ -438,17 +489,23 @@ vid_hud:
 
 ; vid_derive - from the copy: is there a target, and the message's number
 vid_derive:
+    xor ax, ax                      ; the HIT lamp (13.5): lit while the
+    cmp al, [vid_iv + VIV_X + RRSX_PFLASH]  ; cockpit flashes
+    adc ax, ax
+    mov [vid_iv + VIV_DV], ax
     xor ax, ax                      ; AL = the message, AH = a target
     test byte [vid_iv + RRSI_FLAGS], RRSIF_LIVE
     jz .x
     mov al, [vid_iv + RRSI_RESULT]
     cmp al, 1                       ; won, or the enemy escaped: no target
-    je .x
+    je .nt
     cmp al, 3
-    je .x
-    mov ah, 1
+    je .nt
+    inc ah
+.nt:
+..@vid_dpa:                         ; (a priority COMM line: a JMP to vid_dcm)
     or al, al
-    jnz .x                          ; lost / escaped: 2, 4
+    jnz .x                          ; won, lost, escaped: 1..4
     mov bx, [vid_iv + RRSI_HULL + 2]
     shr bx, 1
     shr bx, 1
@@ -458,7 +515,8 @@ vid_derive:
     inc ax
     cmp word [vid_iv + RRSI_SHIELD], 0
     je .x                           ; SHIELDS DOWN
-    inc ax
+..@vid_dpb:                         ; (a COMM line: a JMP to vid_dcm over this
+    inc ax                          ; and the first byte of the next)
     mov bx, [vid_iv + RRSI_ENERGY + 2]
     mov cl, 3
     shr bx, cl
@@ -482,13 +540,19 @@ vid_derive:
     mov [vid_msg], al
     mov [vid_tgt], ah
     ret
+vid_dcm:                            ; a COMM line (13.5): message 0FEh, vid_ctxt
+    mov al, 0FEh
+    jmp short vid_derive.x
 
 ; vid_k1 - SI -> an instrument's record, BX -> its cache: check it, and
 ; redraw it if its display moved. CF=1 = it was redrawn.
 vid_k1:
     mov al, [si + RPI_TYPE]
     cmp al, IT_TEXT
+    je .t
+    cmp al, IT_STEXT
     jne .s
+.t:
     jmp vid_ktext
 .s:
     cmp al, IT_SCAN
@@ -696,7 +760,7 @@ vid_ktext:
     cmp byte [vid_tgt], 0
     jne .rg
     mov [bx + RPC_KB], ax           ; (no target: forget the raw range)
-    jmp short .key
+    jmp .key
 .rg:
     mov ax, [vid_iv + RRSI_RANGE]   ; the raw range: no divide while it stands
     cmp ax, [bx + RPC_KB]
@@ -707,10 +771,10 @@ vid_ktext:
     jb .km2
     div word [vid_c200]
     or ah, 80h                      ; tenths of a km, from 10 km
-    jmp short .key
+    jmp .key
 .km2:
     div word [vid_c20]              ; hundredths below 10 km
-    jmp short .key
+    jmp .key
 .n1:
     cmp al, TS_NAME
     jne .n2
@@ -719,18 +783,44 @@ vid_ktext:
     cmp byte [vid_tgt], 0
     jne .key
     mov al, 0FFh
-    jmp short .key
+    jmp .key
 .n2:
     cmp al, TS_MSG
     jne .n3
     mov al, [vid_msg]
     xor ah, ah
-    cmp al, 0FFh                    ; the NOTE: its serial is the key's high
-    jne .key                        ; byte, so a new note redraws
+    cmp al, 0FEh                    ; the NOTE, a COMM line: its serial is the
+    jb .key                         ; key's high byte, so a new one redraws
+    mov ah, [vid_cser]
+    ja .note
+    jmp .key
+.note:
     mov ah, [vid_iv + RRSI_NOTE]
-    jmp short .key
+    jmp .key
 .n3:
+    cmp al, TS_FPS
+    jne .n4
     mov ax, [vid_fps]
+    jmp .key
+.n4:                                ; THE READOUT (13.5), off RRSX
+    mov cl, al
+    mov ax, 0FFFFh                  ; (no producer: blank)
+    test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
+    jz .key
+    cmp cl, TS_AMMO
+    jne .n5
+    mov ah, [vid_iv + VIV_X + RRSX_PAMMO + 1]   ; the ALT mount's rounds,
+    mov al, [vid_iv + VIV_X + RRSX_PFLARE]      ; the flares
+    jmp .key
+.n5:
+    cmp cl, TS_LOCK
+    jne .n6
+    mov al, [vid_iv + VIV_X + RRSX_PLOCK]       ; the lock: its count, its
+    mov ah, [vid_iv + VIV_X + RRSX_LOCK]        ; state
+    jmp .key
+.n6:
+    xor ah, ah                      ; TS_WARN
+    mov al, [vid_iv + VIV_X + RRSX_WARN]
 .key:
     cmp ax, [bx + RPC_KA]
     je .no
@@ -749,7 +839,13 @@ vid_ktext:
     shr di, cl
     add di, [bx + RPC_ROW]
     add bx, RPC_TEXT
+%ifdef VID_SFONT
+    cmp byte [si + RPI_TYPE], IT_STEXT
     mov si, vid_tb
+    je vid_stext                    ; (the small font: 13.4)
+%else
+    mov si, vid_tb
+%endif
     jmp vid_text                    ; (its CF: drew)
 .no:
     clc
@@ -816,6 +912,9 @@ vid_format:
     mov si, vid_iv + RRSI_NOTET     ; a message, centred in its 20 cells:
     cmp al, 0FFh                    ; the NOTE's text...
     je .nt
+    mov si, vid_ctxt                ; ...a COMM line's (13.5)...
+    cmp al, 0FEh
+    je .nt
     xor ah, ah                      ; ...or the table's
     shl ax, 1
     mov bx, ax
@@ -838,10 +937,82 @@ vid_format:
     rep movsb
     ret
 .f3:
+    cmp cl, TS_AMMO
+    jae .rd
     cmp ax, 999                     ; the frame rate: "nn.n"
     jbe .dd
     mov ax, 999
     jmp short .dd
+.rd:                                ; THE READOUT (13.5): blank with no producer
+    cmp ax, 0FFFFh
+    je .rx
+    cmp cl, TS_AMMO
+    jne .r1
+    mov byte [di], 'M'              ; "M2 F5": the ALT mount's rounds ("-" a
+    mov byte [di + 3], 'F'          ; mount on energy), the flares
+    mov al, ah
+    call vid_dig
+    mov [di + 1], al
+    mov al, [vid_iv + VIV_X + RRSX_PFLARE]
+    call vid_dig
+    mov [di + 4], al
+.rx:
+    ret
+.r1:
+    cmp cl, TS_LOCK
+    jne .w2
+    or ah, ah                       ; the lock: none blank, locked "LOCK",
+    jz .rx                          ; locking its letters lit as the count
+    mov si, vid_s_lock              ; rises ("LO.."): count x 4 / LOCK_T
+    mov cx, 4
+    cmp ah, 2
+    jae .lk
+    mov ah, 4
+    mul ah
+    mov cl, [vid_iv + VIV_X + RRSX_LOCKT]
+    or cl, cl
+    jz .l0
+    div cl
+.l0:
+    cmp al, 4
+    jb .l1
+    mov al, 3
+.l1:
+    mov cl, al
+    rep movsb
+    mov cl, 4
+    sub cl, al
+    mov al, '.'
+    rep stosb
+    ret
+.lk:
+    rep movsb
+    ret
+.w2:
+    mov si, vid_s_wmsl              ; the warning: a missile on you, else the
+    test al, RRSXW_MSL              ; enemy's lock on you
+    jnz .w
+    mov si, vid_s_wlck
+    test al, RRSXW_LOCK
+    jz .rx
+.w:
+    movsw
+    movsw
+    ret
+
+; vid_dig - AL = a count -> AL its digit (9 at most), "-" for 0FFh
+vid_dig:
+    cmp al, 0FFh
+    je .n
+    cmp al, 9
+    jbe .d
+    mov al, 9
+.d:
+    add al, '0'
+    ret
+.n:
+    mov al, '-'
+    ret
 
 ; vid_3dig - AX (0..999) -> three ASCII digits at vid_dg. Clobbers BX.
 vid_3dig:
@@ -864,18 +1035,16 @@ vid_combo:
     mov si, [vid_ph]
     mov si, [si + RPH_CMB]
     xor ah, ah
-    cmp byte [vid_bpp], 1
-    jne .c
+%ifdef VIDB_HERC                    ; (a build is one format's, 13)
     add si, ax
     mov al, [si]
     mov [vid_hx], al
-    pop si
-    ret
-.c:
+%else
     mov cl, 4
     shl ax, cl
     add si, ax
     mov [vid_ct], si
+%endif
     pop si
     ret
 
@@ -932,8 +1101,7 @@ vid_text:
     add ax, vid_glyph
     mov si, ax                      ; SI -> the glyph
     mov cx, 8
-    cmp byte [vid_bpp], 1
-    jne .cga
+%ifdef VIDB_HERC
     mov ah, [vid_hx]
 .h:                                 ; Hercules: a byte a row
     lodsb
@@ -941,8 +1109,7 @@ vid_text:
     mov [es:di], al
     VNEXT
     loop .h
-    jmp short .done
-.cga:
+%else
     mov bx, [vid_ct]                ; CGA: two, through the nibble table
 .cg:
     lodsb
@@ -959,6 +1126,7 @@ vid_text:
     mov [es:di + 1], al
     VNEXT
     loop .cg
+%endif
 .done:
     pop di
     pop bx
@@ -967,10 +1135,9 @@ vid_text:
 .same:
     inc bx
     inc di
-    cmp byte [vid_bpp], 1
-    je .n
+%ifndef VIDB_HERC
     inc di
-.n:
+%endif
     dec cx
     jz .end
     jmp .c
@@ -1256,6 +1423,7 @@ vid_dbox:
 ; wait cannot latch half of it, SPEC.md 53.10.1) and [vid_pnow] RRP_NOW or 0.
 ; -----------------------------------------------------------------------------
 
+%ifndef VIDB_CGA                     ; (VP's and VIDH's: the CGA has one page)
 ; vid_pgcache - after vid_hreset: the other page's caches the same, the live
 ; set page 1's (the hidden one first)
 vid_pgcache:
@@ -1400,6 +1568,139 @@ vid_hswap:
     xchg ax, [vid_kicb]
     mov [vid_icb], ax
     ret
+%endif
+
+
+%ifndef VID_P16                     ; (VP, rrvp.asm, has its own)
+; vid_pblit - a portrait's rectangle (13.5): SI -> its data in TABLES, AX =
+; its first screen row, DX = its first card byte, CL = bytes a row, CH = rows,
+; onto [vid_aseg]. Whole bytes, a row at a time down the banks.
+vid_pblit:
+    push cx
+    push dx
+    call vid_lineoff                ; (clobbers BX, CX, DX)
+    pop dx
+    pop cx
+    add ax, dx
+    mov di, ax
+    mov bx, [vid_wrap]
+    mov dx, [vid_back]
+    mov es, [vid_aseg]
+    mov ax, [rr_ctx + RRC_TABLES]
+    push ds
+    mov ds, ax
+.r:
+    push cx
+    push di
+    xor ch, ch
+    rep movsb
+    pop di
+    pop cx
+    add di, 2000h                   ; (VNEXT, its words in registers: DS is
+    cmp di, bx                      ; TABLES)
+    jb .k
+    sub di, dx
+.k:
+    dec ch
+    jnz .r
+    pop ds
+    ret
+
+; vid_atgt - the page vid_anim draws: [vid_aseg], [vid_apg]; AL = 1 when the
+; other page is live too (a lone Hercules flipping, 8.4)
+vid_atgt:
+ %ifdef VIDB_HERC
+    cmp byte [vid_flip], 0
+    je .one
+    mov ax, [vid_hseg]
+    mov [vid_aseg], ax
+    mov al, [vid_hid]
+    mov [vid_apg], al
+    mov al, [vid_one]
+    xor al, 1
+    ret
+.one:
+ %endif
+    mov ax, [G(RRG_VSEG)]
+    mov [vid_aseg], ax
+    mov byte [vid_apg], 0
+    xor al, al
+    ret
+
+ %ifdef VIDB_CGA
+; vid_stext - vid_text in the SMALL FONT (13.4): SI -> the new characters, BX
+; -> the ones on the card (updated), DI = the first cell's top row, [vid_tn]
+; cells, a CGA byte each, the combination's nibble table at [vid_ct]: only the
+; cells that changed, six rows each. CF=1 = something changed.
+vid_stext:
+    mov cx, [vid_tn]
+    mov byte [vid_tch], 0
+    mov es, [vid_dseg]
+.c:
+    lodsb
+    cmp al, [bx]
+    je .same
+    mov [bx], al
+    mov byte [vid_tch], 1
+    push cx
+    push si
+    push bx
+    push di
+    call vid_sglyph                 ; SI -> its three bytes
+    mov bx, [vid_ct]
+    mov cx, 3
+.g:
+    lodsb                           ; two rows: the high nibble, the low
+    mov ah, al
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    xlat
+    mov [es:di], al
+    VNEXT
+    mov al, ah
+    and al, 0Fh
+    xlat
+    mov [es:di], al
+    VNEXT
+    loop .g
+    pop di
+    pop bx
+    pop si
+    pop cx
+.same:
+    inc bx
+    inc di
+    loop .c
+    cmp byte [vid_tch], 1           ; CF = something changed
+    cmc
+    ret
+ %endif
+%endif
+
+%ifdef VID_SFONT
+; vid_sglyph - AL = a character -> SI -> its small glyph (3 bytes, rows 0/1,
+; 2/3, 4/5 as nibbles). Lower case as upper; anything else '?'.
+vid_sglyph:
+    cmp al, 'a'
+    jb .u
+    cmp al, 'z'
+    ja .u
+    sub al, 32
+.u:
+    sub al, RR_GLYPH_FIRST
+    cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
+    jbe .g
+    mov al, '?' - RR_GLYPH_FIRST
+.g:
+    mov ah, 3
+    mul ah
+    mov si, [vid_ph]
+    add ax, [si + RPH_SFONT]
+    mov si, ax
+    ret
+%endif
 
 ; --- the words the fields are made of ---------------------------------------
 vid_c10:    dw 10
@@ -1423,3 +1724,639 @@ vid_m7:     db 'ENERGY LOW', 0
 vid_m8:     db 'TARGET SHIELDS DOWN', 0
 vid_m9:     db 'TARGET RUNNING', 0
 vid_m10:    db 'CONTACT FADING', 0
+vid_s_lock: db 'LOCK'
+vid_s_wmsl: db 'MSL!'
+vid_s_wlck: db 'LKD!'
+
+; =============================================================================
+; THE PORTRAITS AND THE COMMS (REGULUS-SPEC 13.5). Assembled into VIDH, VIDC
+; and VP; the one card-writing routine each needs, vid_pblit (whole bytes out
+; of TABLES onto a page), is the build's own.
+;
+;   AT INIT (vid_artld): is the ART in TABLES (the door's read, rr_artld).
+;   AT THE MODE SET (vid_pinit): both portraits' BASES onto the art's page
+;     (page 1 is a copy of it), the comms quiet, the clock at now.
+;   EVERY FRAME, with the option on (vid_acheck, reached through the HUD
+;     verb's own table entry - vid_optap writes it, so with the option off or
+;     no ART the frame runs the HUD verb there was before, 5.4): a look at the
+;     packet's hull hits and deaths, the COMM serial, the fight count and the
+;     clock; nothing new and nothing due - return. Otherwise vid_anim: the
+;     events into each face's timers, a COMM into a line, each face's wanted
+;     eyes and mouth (a frame of the eight), and the overlays that differ on
+;     THIS page copied (vid_aov: one rectangle a box, at most four); the other
+;     page, where there is one, next frame. The clock (vid_adue) is the next
+;     moment anything changes: a blink's end, a glance, the mouth's toggle.
+;
+; A line is a COMM's: who answers which trigger and the lines are REGULUS.ART's
+; table (tools/rrface.py COMM_MAP, apps/regulus/art/comms.txt); the pick is a
+; hash of the fight's seed, the COMM serial and the code, so the same fight
+; replayed with the same frames says the same lines. One speaker at a time,
+; a line up VID_CLINE ticks; START, DEATH and KILL always speak and cut any
+; line off; the rest not within VID_CGAP of the last line or VID_CCOOL of
+; their own last, and only by their chance. The message line is vid_derive's:
+; a line up patches one of its two doors (vid_dpa: over everything but a
+; NOTE; vid_dpb: over the lower statuses - SHIELDS DOWN, HULL CRITICAL and
+; the results keep it), so with none up it runs the bytes it always ran.
+; =============================================================================
+VID_TGRIM   equ 36                  ; ticks a grimace lasts (a hull hit, a missile)
+VID_TTAUNT  equ 109                 ; ...the winner's pleased face
+VID_TBLINK  equ 5                   ; ...a blink
+VID_TGLANCE equ 22                  ; ...a glance aside
+VID_TIDLE   equ 60                  ; ...between idle moves, + 0..127
+VID_CLINE   equ 91                  ; a comm line is up 2.5 s
+VID_CGAP    equ 146                 ; ...and the next not within 4 s of it
+VID_CCOOL   equ 364                 ; ...nor a trigger's within 10 s of its last
+VID_AMAX    equ 1000                ; the clock looks again at the latest
+FR_NEUTRAL  equ 0                   ; the frames (tools/rrface.py FRAMES)
+FR_LEFT     equ 1
+FR_RIGHT    equ 2
+FR_BLINK    equ 3
+FR_GRIM     equ 4
+FR_TALKA    equ 5
+FR_TAUNT    equ 7
+VID_FEVM    equ FEV_P_HULL | FEV_E_HULL | FEV_P_DEAD | FEV_E_DEAD
+VID_FEV2M   equ FEV2_MSL_E | FEV2_MSL_P
+%if VID_FEV2M > 0FFh
+ %error "vid_acheck tests FEV2's low byte"
+%endif
+
+; vid_artld - INIT: is THE ART in TABLES (the spine's door read it there, a
+; part of the package: rr_artld) - vid_artok its answer. None: no portraits
+; and no comms, and nothing else different
+vid_artld:
+    mov byte [vid_artok], 0
+    mov es, [rr_ctx + RRC_TABLES]
+    cmp word [es:0], 'RR'
+    jne .x
+    cmp word [es:2], 'A' | (1 << 8)
+    jne .x
+.ok:
+    mov byte [vid_artok], 1
+.x:
+    mov ax, [..@vid_dpa]            ; vid_derive's doors as assembled
+    mov [vid_dpsv], ax
+    mov ax, [..@vid_dpb]
+    mov [vid_dpsv + 2], ax
+    ret
+
+; RRV_V_OPTS (5.4) - the options changed: apply them
+vid_opts:
+    call vid_optap
+    clc
+    retf
+
+; vid_optap - RRO_NOFACE, and whether there are portraits at all: the HUD
+; verb's entry in our own header is the plain verb or vid_ahud's
+vid_optap:
+    mov es, [rr_ctx + RRC_SDS]
+    mov ax, VID_HUDPLAIN
+    cmp byte [vid_aok], 0
+    je .p
+    cmp byte [es:RR_OPT_OFF + RRO_NOFACE], 0
+    jne .off
+    mov dx, [es:RR_DBG_OFF + RRDB_TICKS]
+    mov [vid_adue], dx              ; (on: the faces looked at next frame)
+    mov ax, VID_HUDANIM
+    jmp short .p
+.off:
+    cmp byte [vid_cspk], 0          ; off with a line up: the line down
+    je .p
+    push ax
+    call vid_cstop
+    pop ax
+.p:
+    mov [RRH_VERBS + RRV_V_HUD * 2], ax
+    ret
+
+; vid_pinit - the mode set, the panel drawn on page 0: the portraits' bases
+; there (and so on page 1, its copy), every face neutral on both pages
+vid_pinit:
+    mov byte [vid_aok], 0
+    mov si, [vid_ph]
+    mov ax, [si + RPH_PY0]
+    mov [vid_apy], ax
+    mov ax, [si + RPH_PY1]
+    mov [vid_apy + 2], ax
+    mov cl, [vid_pps]
+    mov ax, [si + RPH_PX0]
+    shr ax, cl
+    mov [vid_apx], ax
+    mov ax, [si + RPH_PX1]
+    shr ax, cl
+    mov [vid_apx + 2], ax
+    cmp byte [vid_artok], 0
+    je .x
+    mov es, [rr_ctx + RRC_TABLES]
+    mov ax, [es:RRA_DIR + VID_ADP * 4]
+    mov [vid_ast], ax
+    mov ax, [es:RRA_DIR + VID_ADP * 4 + 2]
+    mov [vid_ast + 2], ax
+    mov ax, [G(RRG_VSEG)]           ; page 0, the art's
+    mov [vid_aseg], ax
+    mov byte [vid_apg], 0
+    xor di, di
+.s:
+    mov es, [rr_ctx + RRC_TABLES]
+    mov bx, [vid_ast + di]
+    mov ax, [es:bx + RRFA_FR]       ; the neutral frame's eyes and mouth:
+    mov [vid_pw + di], ax           ; the base's own
+    mov [vid_psh + di], ax
+    mov [vid_psh + 4 + di], ax
+    mov si, [es:bx + RRFA_BASE]
+    mov cx, [es:bx + RRFA_NB]       ; CL = bytes a row, CH = rows
+    mov ax, [vid_apy + di]
+    mov dx, [vid_apx + di]
+    push di
+    call vid_pblit
+    pop di
+    inc di
+    inc di
+    cmp di, 4
+    jb .s
+    mov byte [vid_aok], 1
+    call vid_cinit
+.x:
+    jmp vid_optap
+
+; vid_cinit - the comms quiet and every timer spent, the clock at now
+vid_cinit:
+    cmp byte [vid_cspk], 0
+    je .q
+    mov byte [vid_cspk], 0
+    call vid_dunpatch
+.q:
+    mov es, [rr_ctx + RRC_SDS]
+    mov dx, [es:RR_DBG_OFF + RRDB_TICKS]
+    mov [vid_adue], dx
+    mov [vid_atk], dx
+    mov ax, dx
+    or al, 1
+    mov [vid_arng], ax              ; (the cosmetic generator: never 0)
+    mov [vid_agr], dx
+    mov [vid_agr + 2], dx
+    mov [vid_atn], dx
+    mov [vid_atn + 2], dx
+    mov [vid_ablk], dx
+    mov [vid_ablk + 2], dx
+    mov ax, dx
+    add ax, 40
+    mov [vid_anx], ax
+    add ax, 37
+    mov [vid_anx + 2], ax
+    mov ax, dx
+    sub ax, VID_CGAP
+    mov [vid_clast], ax
+    mov ax, dx
+    sub ax, VID_CCOOL
+    push ds
+    pop es
+    mov di, vid_ccd
+    mov cx, RRA_NCOMM
+    rep stosw
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSX + RRSX_COMMN]
+    mov [vid_ccn], al
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_FIGHTS]
+    mov [vid_cfn], ax
+    ret
+
+; vid_acheck - every frame, the option on: CX, DX (the verb's) kept
+vid_acheck:
+    push cx
+    push dx
+    mov es, [rr_ctx + RRC_SCENE]
+    test word [es:RRSX + RRSX_FEV], VID_FEVM
+    jnz .go
+    test byte [es:RRSX + RRSX_FEV2], VID_FEV2M
+    jnz .go
+    mov al, [es:RRSX + RRSX_COMMN]
+    cmp al, [vid_ccn]
+    jne .go
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_FIGHTS]
+    cmp ax, [vid_cfn]
+    jne .go
+    cmp dx, [vid_adue]
+    js .x
+.go:
+    call vid_anim
+.x:
+    pop dx
+    pop cx
+    ret
+
+; vid_anim - DX = the tick counter: the events, the comms, the faces
+vid_anim:
+    mov [vid_atk], dx
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ax, [es:RRSX + RRSX_FEV]
+    mov bl, [es:RRSX + RRSX_FEV2]
+    mov cx, dx
+    add cx, VID_TGRIM
+    test ax, FEV_P_HULL             ; hit hard: a grimace
+    jnz .g0
+    test bl, FEV2_MSL_P
+    jz .g1
+.g0:
+    mov [vid_agr], cx
+.g1:
+    test ax, FEV_E_HULL
+    jnz .g2
+    test bl, FEV2_MSL_E
+    jz .g3
+.g2:
+    mov [vid_agr + 2], cx
+.g3:
+    mov cx, dx                      ; a kill: the winner pleased
+    add cx, VID_TTAUNT
+    test ax, FEV_E_DEAD
+    jz .k0
+    mov [vid_atn], cx
+.k0:
+    test ax, FEV_P_DEAD
+    jz .k1
+    mov [vid_atn + 2], cx
+.k1:
+    cmp byte [vid_cspk], 0          ; the line's end
+    je .nl
+    mov ax, dx
+    sub ax, [vid_cend]
+    js .nl
+    call vid_cstop
+.nl:
+    mov es, [rr_ctx + RRC_SCENE]    ; a new COMM
+    mov al, [es:RRSX + RRSX_COMMN]
+    cmp al, [vid_ccn]
+    je .nc
+    mov [vid_ccn], al
+    mov al, [es:RRSX + RRSX_COMM]
+    call vid_comm
+.nc:
+    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START
+    mov ax, [es:RRST_FIGHTS]
+    cmp ax, [vid_cfn]
+    je .nf
+    mov [vid_cfn], ax
+    xor al, al
+    call vid_comm
+.nf:
+    mov ax, dx                      ; the clock: the latest it looks again,
+    add ax, VID_AMAX                ; and each face brings it nearer
+    mov [vid_adue], ax
+    cmp byte [vid_cspk], 0
+    je .nt
+    mov ax, [vid_cend]
+    call vid_amin
+.nt:
+    xor bx, bx
+    call vid_aface
+    mov bx, 1
+    call vid_aface
+    jmp vid_adraw
+
+; vid_amin - AX = a tick: the clock is there when it is the nearest one to
+; come. DX = now. Clobbers AX, CX.
+vid_amin:
+    sub ax, dx
+    jle .x
+    mov cx, [vid_adue]
+    sub cx, dx
+    cmp ax, cx
+    jae .x
+    add ax, dx
+    mov [vid_adue], ax
+.x:
+    ret
+
+; VACT word, frame, label - the timer (a tick) still running: AL = the frame,
+; the clock at its end, to the label
+%macro VACT 3
+    mov ax, %1
+    sub ax, dx
+    jle %%no
+    add ax, dx
+    call vid_amin
+    mov al, %2
+    jmp %3
+%%no:
+%endmacro
+
+; vid_aface - BX = a side (0 own, 1 the target's), DX = now: its idle moves,
+; and the overlays it wants (vid_pw)
+vid_aface:
+    mov si, bx
+    shl si, 1
+    mov ax, dx                      ; an idle move due: a blink (one in two),
+    sub ax, [vid_anx + si]          ; or a glance to a side
+    js .ni
+    call vid_rng
+    mov cx, ax
+    and al, 3
+    mov ah, FR_BLINK
+    mov di, VID_TBLINK
+    cmp al, 2
+    jb .e
+    mov ah, FR_LEFT
+    je .gl
+    mov ah, FR_RIGHT
+.gl:
+    mov di, VID_TGLANCE
+.e:
+    mov [vid_aeye + bx], ah
+    add di, dx
+    mov [vid_ablk + si], di
+    mov al, ch
+    and ax, 127
+    add ax, VID_TIDLE
+    add ax, dx
+    mov [vid_anx + si], ax
+.ni:
+    mov ax, [vid_anx + si]
+    call vid_amin
+    VACT [vid_agr + si], FR_GRIM, .eye      ; the eyes: a grimace, the pleased
+    VACT [vid_atn + si], FR_TAUNT, .eye     ; face, an idle move, or neutral
+    mov ax, [vid_ablk + si]
+    sub ax, dx
+    jle .en
+    add ax, dx
+    call vid_amin
+    mov al, [vid_aeye + bx]
+    jmp short .eye
+.en:
+    mov al, FR_NEUTRAL
+.eye:
+    mov [vid_tfe], al
+    mov al, [vid_cspk]              ; the mouth: talking (1 own, 2 the target),
+    dec al                          ; a grimace, the pleased face, or neutral
+    cmp al, bl
+    jne .nt
+    mov ax, dx                      ; two frames, 8 ticks each (2.3 Hz)
+    or ax, 7
+    inc ax
+    call vid_amin
+    mov al, dl
+    mov cl, 3
+    shr al, cl
+    and al, 1
+    add al, FR_TALKA
+    jmp short .mo
+.nt:
+    VACT [vid_agr + si], FR_GRIM, .mo
+    VACT [vid_atn + si], FR_TAUNT, .mo
+    mov al, FR_NEUTRAL
+.mo:
+    mov [vid_tfm], al
+    mov es, [rr_ctx + RRC_TABLES]   ; the frames as overlays
+    mov di, [vid_ast + si]
+    mov al, [vid_tfe]
+    xor ah, ah
+    shl ax, 1
+    add di, ax
+    mov al, [es:di + RRFA_FR]
+    mov [vid_pw + si], al
+    mov di, [vid_ast + si]
+    mov al, [vid_tfm]
+    xor ah, ah
+    shl ax, 1
+    add di, ax
+    mov al, [es:di + RRFA_FR + 1]
+    mov [vid_pw + si + 1], al
+    ret
+
+; vid_adraw - the overlays this page lacks; the other page's next frame
+vid_adraw:
+    mov es, [rr_ctx + RRC_SDS]      ; (the debugger's overlay owns the
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG ; console: its unload
+    jnz .x                          ; sets the mode afresh)
+    call vid_atgt                   ; AL = 1: two pages live
+    mov [vid_a2], al
+    mov bl, [vid_apg]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1                       ; BX = the page's shown overlays
+    xor si, si
+.l:
+    mov al, [vid_pw + si]
+    cmp al, [vid_psh + bx + si]
+    je .n
+    mov [vid_psh + bx + si], al
+    push bx
+    push si
+    call vid_aov
+    pop si
+    pop bx
+.n:
+    inc si
+    cmp si, 4
+    jb .l
+    cmp byte [vid_a2], 0
+    je .x
+    xor bx, 4                       ; the other page: next frame
+    mov ax, [vid_pw]
+    cmp ax, [vid_psh + bx]
+    jne .p
+    mov ax, [vid_pw + 2]
+    cmp ax, [vid_psh + bx + 2]
+    je .x
+.p:
+    mov [vid_adue], dx
+.x:
+    ret
+
+; vid_aov - AL = an overlay, SI = side x 2 + box: it onto [vid_aseg]
+vid_aov:
+    push dx
+    mov di, si
+    and di, 2
+    mov es, [rr_ctx + RRC_TABLES]
+    mov bx, [vid_ast + di]
+    mov ah, RRFO_SIZE
+    mul ah
+    add bx, ax
+    mov al, [es:bx + RRFA_OV + 1]   ; its row...
+    xor ah, ah
+    add ax, [vid_apy + di]
+    mov dl, [es:bx + RRFA_OV]       ; ...its byte...
+    xor dh, dh
+    add dx, [vid_apx + di]
+    mov cx, [es:bx + RRFA_OV + 2]   ; ...its bytes and rows, its data
+    mov si, [es:bx + RRFA_OV + 4]
+    call vid_pblit
+    pop dx
+    ret
+
+; vid_rng - AX = the next COSMETIC word (xorshift16 7, 9, 8; never the
+; simulation's). Keeps the rest.
+vid_rng:
+    push cx
+    push dx
+    mov ax, [vid_arng]
+    mov dx, ax
+    mov cl, 7
+    shl dx, cl
+    xor ax, dx
+    mov dx, ax
+    mov cl, 9
+    shr dx, cl
+    xor ax, dx
+    mov dx, ax
+    mov cl, 8
+    shl dx, cl
+    xor ax, dx
+    mov [vid_arng], ax
+    pop dx
+    pop cx
+    ret
+
+; vid_comm - AL = a COMM (0 a fight's START, 1.. RRCM_*), DX = now: perhaps
+; a line. Keeps DX.
+vid_comm:
+    cmp al, RRA_NCOMM
+    jae .x
+    mov [vid_ccode], al
+    cmp al, RRCM_KILL + 1           ; START, DEATH, KILL: always, over anything
+    jb .pri
+    cmp byte [vid_cspk], 0          ; one speaker at a time
+    jne .x
+    mov ax, dx
+    sub ax, [vid_clast]
+    cmp ax, VID_CGAP
+    jb .x
+    mov bl, [vid_ccode]
+    xor bh, bh
+    shl bx, 1
+    mov ax, dx
+    sub ax, [vid_ccd + bx]
+    cmp ax, VID_CCOOL
+    jb .x
+.pri:
+    mov es, [rr_ctx + RRC_STATE]    ; the fight's hash: its seed, the serial,
+    mov ax, [es:RRST_SCEN + RRSN_SEED]  ; the code
+    mov bl, [vid_ccn]
+    mov bh, [vid_ccode]
+    add ax, bx
+    push dx
+    mov cx, 25173
+    mul cx
+    pop dx
+    add ax, 13849
+    xor al, ah
+    mov [vid_ch], ax
+    mov es, [rr_ctx + RRC_TABLES]   ; the code's candidates: one by the hash,
+    mov bl, [vid_ccode]             ; then its chance
+    xor bh, bh
+    shl bx, 1
+    mov si, [es:RRA_COMM]
+    mov si, [es:si + bx]
+    mov cl, [es:si]
+    or cl, cl
+    jz .x
+    mov al, [vid_ch + 1]
+    xor ah, ah
+    div cl
+    mov al, ah
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add si, ax
+    inc si
+    mov al, [es:si + 1]
+    or al, al
+    jz .go
+    cmp [vid_ch], al
+    jae .x
+.go:
+    mov al, [es:si]                 ; the speaker: 1 own, 2 the target's, 3 the
+    inc ax                          ; ship's computer
+    mov [vid_tspk], al
+    mov bx, [es:si + 2]             ; its pool: a line by the hash, not the
+    mov cl, [es:bx]                 ; pool's last one again
+    or cl, cl
+    jz .x
+    mov al, [vid_ch]
+    shr al, 1
+    shr al, 1
+    xor ah, ah
+    div cl
+    mov al, ah
+    cmp bx, [vid_clp]
+    jne .w
+    cmp al, [vid_cli]
+    jne .w
+    inc ax
+    cmp al, cl
+    jb .w
+    xor al, al
+.w:
+    mov [vid_clp], bx
+    mov [vid_cli], al
+    lea si, [bx + 1]
+    mov cl, al
+.wl:
+    or cl, cl
+    jz .cp
+    mov al, [es:si]
+    xor ah, ah
+    inc ax
+    add si, ax
+    dec cl
+    jmp short .wl
+.cp:
+    mov cl, [es:si]                 ; the line, ours
+    xor ch, ch
+    inc si
+    mov di, vid_ctxt
+    push ds
+    push es
+    pop ds
+    pop es
+    rep movsb
+    xor al, al
+    stosb
+    push ds
+    push es
+    pop ds
+    pop es
+    mov al, [vid_tspk]              ; up
+    mov [vid_cspk], al
+    mov ax, dx
+    add ax, VID_CLINE
+    mov [vid_cend], ax
+    mov [vid_clast], dx
+    mov bl, [vid_ccode]
+    xor bh, bh
+    shl bx, 1
+    mov [vid_ccd + bx], dx
+    inc byte [vid_cser]
+    call vid_dunpatch               ; the message line's door: a priority
+    cmp byte [vid_ccode], RRCM_KILL + 1 ; line's over everything, the rest's
+    jae .o                          ; over the lower statuses
+    mov word [..@vid_dpa], 0EBh | ((vid_dcm - (..@vid_dpa + 2)) << 8)
+.o:
+    mov word [..@vid_dpb], 0EBh | ((vid_dcm - (..@vid_dpb + 2)) << 8)
+    call vid_redo
+.x:
+    ret
+
+; vid_cstop - the line down: the doors as assembled, the message derived again
+vid_cstop:
+    mov byte [vid_cspk], 0
+    call vid_dunpatch
+vid_redo:
+    push dx
+    call vid_derive
+    pop dx
+    mov byte [vid_clean], 0
+    mov byte [vid_kclean], 0
+    ret
+vid_dunpatch:
+    mov ax, [vid_dpsv]
+    mov [..@vid_dpa], ax
+    mov ax, [vid_dpsv + 2]
+    mov [..@vid_dpb], ax
+    ret
+%if (vid_dcm - (..@vid_dpa + 2)) > 127 || (vid_dcm - (..@vid_dpb + 2)) > 127 || vid_dcm < ..@vid_dpb
+ %error "vid_derive's doors jump short to vid_dcm"
+%endif
+

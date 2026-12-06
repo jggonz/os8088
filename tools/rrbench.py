@@ -73,7 +73,7 @@ RATE = 36.41
 
 # ---------------------------------------------------------------- snapshot
 SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rr3dk.lst", "rrflt.lst", "rrvid.lst",
-             "rrvp.lst", "rrsnd.lst", "rrshl.lst", "regulus360.img", "os8088-360.img"]
+             "rrvidc.lst", "rrvp.lst", "rrsnd.lst", "rrshl.lst", "regulus360.img", "os8088-360.img"]
 # the R3D build in slot W2 (RRDB_SLOTID) -> its listing: R3DH (rr3dk) on a lone
 # Hercules since REGULUS-SPEC 8.4, R3D (rr3dh) beside a colour card
 R3BYID = {3: "build/rr3dh.lst", 14: "build/rr3dc.lst", 15: "build/rr3dp.lst", 16: "build/rr3dk.lst"}
@@ -84,8 +84,8 @@ def snap(tag, src=REPO):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "build"))
     for f in SNAPFILES:
-        if f == "rr3dk.lst" and not os.path.exists(os.path.join(src, "build", f)):
-            continue                    # (a tree before REGULUS-SPEC 8.4)
+        if f in ("rr3dk.lst", "rrvidc.lst") and not os.path.exists(os.path.join(src, "build", f)):
+            continue                    # (a tree before REGULUS-SPEC 8.4, 13's VID split)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
     for e in os.listdir(REPO):          # (the kernel's sources, where os88sym
@@ -135,9 +135,12 @@ def sc_w():
 
 
 def frame_input(S, f):
-    inp = S.IN_YAW_R | S.IN_FIRE1
-    if f & 4:
-        inp |= S.IN_FIRE2
+    if os.environ.get("RRQUIET"):       # the QUIET scene: no mount fired, so no
+        inp = S.IN_YAW_R                # shot, hit, flash, mark or comm - the
+    else:                               # cockpit's idle frame (REGULUS-SPEC 13.5)
+        inp = S.IN_YAW_R | S.IN_FIRE1
+        if f & 4:
+            inp |= S.IN_FIRE2
     ph = (f // 12) % 4
     if ph == 1:
         inp |= S.IN_PITCH_UP
@@ -257,7 +260,10 @@ def run(machine, tag, area, nfr=240):
                 ov[k_] = int(v_)
             else:
                 how = kv
-        for o_, v_ in ((K["RRO_ILACE"], ov["il"]), (K["RRO_DUST"], ov["dust"])):
+        ol = [(K["RRO_ILACE"], ov["il"]), (K["RRO_DUST"], ov["dust"])]
+        if "noface" in ov:              # (13.5's option: named, or the game's
+            ol.append((K["RRO_NOFACE"], ov["noface"]))  # default, on - a tree
+        for o_, v_ in ol:                               # before it has none)
             if how == "poke":
                 m.write(m.lin(spine, K["RR_OPT_OFF"] + o_), bytes([v_]))
             elif how != "none":
@@ -345,7 +351,7 @@ def run(machine, tag, area, nfr=240):
                     break
                 # this frame's packet (FLT's FRAME ran before W2.DRAW): what
                 # it published, against rrsim's rule on the mirrored turns
-                sc = bytes(m.read(m.lin(scene, 0), K["RRSC_SIZE"]))
+                sc = bytes(m.read(m.lin(scene, 0), K.get("RRSC_XEND", K["RRSC_SIZE"])))   # (the extension too: 11.1)
                 kind, nobj = sc[K["RRSC_BD"]], sc[K["RRSC_NOBJ"]]
                 gw = struct.unpack("<9h", bytes(m.read(stl + SCW, 18)))
                 if mirror is None:
@@ -438,6 +444,8 @@ def run(machine, tag, area, nfr=240):
                     # this frame, instruction by instruction, to the mailbox
                     mods = {spine: ("spine", "build/regulus.lst")}
                     vl = "build/rrvp.lst" if machine == "os8088_xt_vga" else "build/rrvid.lst"
+                    if machine == "os8088_5150_cga_gla" and os.path.exists("build/rrvidc.lst"):
+                        vl = "build/rrvidc.lst"     # (VIDC on the CGA since 13's split)
                     for slot, nm_, lst in (("V", "VID", vl), ("W1", "FLT", "build/rrflt.lst"),
                                            ("W2", "R3D", r3lst), ("S", "SND", "build/rrsnd.lst"),
                                            ("M1", "SHL", "build/rrshl.lst")):
@@ -629,7 +637,7 @@ def tdiff(fa, fb, least=1):
     print("%+7d  in all (%d -> %d)" % (tot + jit, sum(v[0] for v in A.values()), sum(v[0] for v in B.values())))
 
 
-TRF = "20,21,22,23"                     # the frames an off-cost check steps
+TRF = os.environ.get("RRTRF", "20,21,22,23")    # the frames an off-cost check steps
 
 
 def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
@@ -647,7 +655,7 @@ def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
     rd = os.path.join(BENCH, "runs")
     os.makedirs(rd, exist_ok=True)
     pr = []
-    for t, o in ((base, bopt), (new, "")):
+    for t, o in ((base, bopt), (new, os.environ.get("RROPT_NEW", ""))):
         for mk in ms.split(","):
             tag = "oc-%s-%s" % (t, mk)
             if all(os.path.exists("%s/%s.trace%s.json" % (rd, tag, f)) for f in TRF.split(",")):
@@ -676,7 +684,10 @@ def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
             r3 = os.path.basename(R3LST[MACH[mk]])
             if mk == "h" and os.path.exists(os.path.join(b_, "rr3dk.lst")):
                 r3 = "rr3dk.lst"        # (a lone Hercules runs R3DH since 8.4)
-            for nm, lst in (("spine", "regulus.lst"), ("VID", "rrvp.lst" if mk == "v" else "rrvid.lst"),
+            vl = "rrvp.lst" if mk == "v" else "rrvid.lst"
+            if mk == "c" and os.path.exists(os.path.join(b_, "rrvidc.lst")):
+                vl = "rrvidc.lst"       # (VIDC on the CGA since 13's split)
+            for nm, lst in (("spine", "regulus.lst"), ("VID", vl),
                             ("FLT", "rrflt.lst"), ("R3D", r3),
                             ("SND", "rrsnd.lst"), ("SHL", "rrshl.lst")):
                 if os.path.exists(os.path.join(b_, lst)):

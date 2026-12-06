@@ -36,6 +36,11 @@ The scene (a Python dict; JSON for the CLI)
       "interlace": False,       # RRSF_ILACE: the backdrop's discs on EVEN view
                                 # rows only, a sun's flare whole (REGULUS-SPEC
                                 # 11.3.1); its box listed interlaced, a 5-tuple
+      "flash": [f0, f1],        # RRSC_FLASH by object (packet order): non-zero
+                                # draws its every visible face in FLASH_INK
+      "marks": [[x0, y0, x1, y1, kind, ink], ...],    # RRSC_MARK, at most 4:
+                                # missiles and flares as a few pixels (marks)
+      "seq": s,                 # RRSC_SEQ: a flare's twinkle reads it
     }
 A packet's dust is STATE: R3D draws advance(scene), the scene with its dust
 stepped (and writes the new dust and seed back into the packet).
@@ -71,7 +76,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "..", "apps", "regulus", "models")
 Z_MIN = 16             # an object or disc nearer than this along z is not drawn
 MAX_DIRTY = 6          # the slots' rectangles (rrabi RRD_MAXRECT holds 22)
-MAX_LDIRTY = 128       # the lines' pieces (rrabi RRD_MAXLRECT)
+MAX_LDIRTY = 136       # the lines' and marks' pieces (rrabi RRD_MAXLRECT)
 
 _models = {}
 
@@ -359,7 +364,13 @@ def mesh_noclamp(t, g):
     return min(xs) >= NOCLAMP_MARGIN and max(xs) <= g["w"] - NOCLAMP_MARGIN
 
 
-def draw_mesh(fr, t):
+FLASH_INK = 7          # hull, shade 7: solid white on all three formats
+
+
+def draw_mesh(fr, t, flash=False):
+    """flash: a HIT FLASH (RRSC_FLASH, REGULUS-SPEC 11.1) - every visible
+    face in FLASH_INK, the same polygons and order: an ink swap at draw
+    time, never a second draw (R3D patches its ink sites, r3_drawfx)."""
     L, sv, zt, lo = t["L"], t["sv"], t["zt"], t["lo"]
     bits = 0
     for k, p in enumerate(L["planes"]):
@@ -373,7 +384,7 @@ def draw_mesh(fr, t):
                 continue                              # back face or edge-on
             sn = f["sn"]
             shade = T.shade_of(sn[0] * lo[0] + sn[1] * lo[1] + sn[2] * lo[2])
-            polygon(fr, [sv[i] for i in f["idx"]], T.ink(f["mat"], shade))
+            polygon(fr, [sv[i] for i in f["idx"]], FLASH_INK if flash else T.ink(f["mat"], shade))
 
 
 def edge_slope(dx16, dy):
@@ -745,6 +756,61 @@ def line_points(x0, y0, x1, y1):
 
 
 # =====================================================================
+# MARKS (REGULUS-SPEC 11.1, 11.3): a missile or a flare as a few pixels in
+# its ink's DOT colour, drawn after the lines, each one a PIECE of its own
+# (its pixels' box) after the lines' - so it is erased and listed as a
+# line's piece is, on every page. A shape is spans (dy, dx0, dx1) from the
+# head (x0, y0): row y0 + dy, pixels [x0 + dx0, x0 + dx1). A missile adds
+# one tail dot toward (x1, y1), at head + d, the delta clamped to
+# +-MARK_TAIL each way. A flare TWINKLES: a '+' and a single bright dot, by
+# ((seq >> 1) + its index) & 1, seq the packet's RRSC_SEQ. (Each span is a
+# call of R3D's line span, so the shapes are few spans: a missile three
+# calls, a flare three or one - cheaper than the line it replaced.)
+# =====================================================================
+MARK_TAIL = 2
+MARK_SHAPES = {
+    "msl": [(0, 0, 2), (1, 0, 2)],                  # yours: a 2x2 block
+    "emsl": [(0, -1, 2), (1, 0, 1)],                # the enemy's: a bar, a dot under it
+    "fl0": [(-1, 0, 1), (0, -1, 2), (1, 0, 1)],     # a flare: '+'
+    "fl1": [(0, 0, 1)],                             # ...and its twinkle: one dot
+}
+MK_FLARE, MK_ENEMY = 2, 0x80
+
+
+def mark_shape(mk, j, seq):
+    """-> (spans, tail dots) of mark j: [(row, x0, x1)], [(x, y)]."""
+    x0, y0, x1, y1, kind = mk[:5]
+    if kind & MK_FLARE:
+        sh = MARK_SHAPES["fl%d" % (((seq >> 1) + j) & 1)]
+        tail = []
+    else:
+        sh = MARK_SHAPES["emsl" if kind & MK_ENEMY else "msl"]
+        tdx = max(-MARK_TAIL, min(MARK_TAIL, x1 - x0))
+        tdy = max(-MARK_TAIL, min(MARK_TAIL, y1 - y0))
+        tail = [(x0 + tdx, y0 + tdy)]
+    return [(y0 + dy, x0 + a, x0 + b) for dy, a, b in sh], tail
+
+
+def mark_box(mk, j, seq, g):
+    """A mark's piece: its pixels' box, px_box-clamped (None: off the view)."""
+    spans, tail = mark_shape(mk, j, seq)
+    xs = [a for _, a, _ in spans] + [x for x, _ in tail]
+    xe = [b for _, _, b in spans] + [x + 1 for x, _ in tail]
+    ys = [r for r, _, _ in spans] + [y for _, y in tail]
+    return px_box(g, min(xs), min(ys), max(xe), max(ys) + 1)
+
+
+def draw_mark(fr, mk, j, seq):
+    spans, tail = mark_shape(mk, j, seq)
+    ink = mk[5]
+    for r, a, b in spans:
+        for x in range(a, b):
+            fr.dot(x, r, ink, record=False)
+    for x, y in tail:
+        fr.dot(x, y, ink, record=False)
+
+
+# =====================================================================
 # Dust (COMBAT-PLAN 4.12): the classic screen-space star dust. Its state is
 # in the packet - (x, y) in 1/64 view pixel from the view's centre and a
 # layer 0..7 a particle - and R3D ADVANCES it, every packet it draws, by the
@@ -940,6 +1006,9 @@ def render(scene, adapter, prev=None):
     g = T.ADAPTERS[adapter] if isinstance(adapter, str) else adapter
     fr = Frame(g)
     light = scene.get("light", (0, 0, -16384))
+    marks = scene.get("marks", [])[:4]
+    seq = scene.get("seq", 0)
+    flash = list(scene.get("flash") or [0, 0]) + [0, 0]
     slots = [None] * NSLOT
     objs = []
     for i, o in enumerate(scene.get("objects", [])[:2]):
@@ -949,6 +1018,7 @@ def render(scene, adapter, prev=None):
         t = mesh_transform(o, g)
         if t:
             slots[1 + i] = mesh_box(t, g)
+            t["flash"] = bool(flash[i])
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
     bd = scene.get("backdrop")
@@ -971,11 +1041,16 @@ def render(scene, adapter, prev=None):
     if bd:
         draw_backdrop(fr, bd, g, lace)
     for _, t in objs:
-        draw_mesh(fr, t)
+        draw_mesh(fr, t, t["flash"])
     # 3. lines
     for ln in lines:
         x0, y0, x1, y1, m, s = ln
         line(fr, x0, y0, x1, y1, T.ink(_mat(m), s))
+    # 4. marks: each a piece of its own after the lines' (the lines' eight
+    # places are not padded: a mark's is the next one, R3D's r3_nln)
+    for j, mk in enumerate(marks):
+        draw_mark(fr, mk, j, seq)
+        lpieces.append([mark_box(mk, j, seq, g)])
     fr.slots = slots
     fr.lpieces = lpieces
     # the box is interlaced - erased and copied on its even rows - but a
@@ -1091,10 +1166,11 @@ def _ink_of(m, s):
 
 
 def pack_scene(scene, flags=1, seq=0):
-    """scene dict -> RRSC_SIZE bytes. flags defaults to RRSF_EXT (a producer
-    owns the packet). Models by name (MODEL_IDS) or id."""
+    """scene dict -> RRSC_XEND bytes (the packet and its extension, 11.1:
+    the flash and the marks). flags defaults to RRSF_EXT (a producer owns
+    the packet). Models by name (MODEL_IDS) or id."""
     K = abi_equs()
-    b = bytearray(K["RRSC_SIZE"])
+    b = bytearray(K["RRSC_XEND"])
     objs = scene.get("objects", [])[:K["RRSC_MAXOBJ"]]
     if scene.get("interlace"):
         flags |= K["RRSF_ILACE"]
@@ -1138,6 +1214,12 @@ def pack_scene(scene, flags=1, seq=0):
                      mo.get("pitch", 0), mo.get("roll", 0), scene.get("dseed", 0))
     for j, (x0, y0, x1, y1, m, s) in enumerate(lines):
         struct.pack_into("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"], x0, y0, x1, y1, _ink_of(m, s))
+    fl = list(scene.get("flash") or [0, 0])
+    b[K["RRSC_FLASH"]], b[K["RRSC_FLASH"] + 1] = fl[0] & 255, fl[1] & 255
+    marks = scene.get("marks", [])[:K["RRSC_MAXMARK"]]
+    b[K["RRSC_NMARK"]] = len(marks)
+    for j, (x0, y0, x1, y1, kind, ink_) in enumerate(marks):
+        struct.pack_into("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"], x0, y0, x1, y1, kind, ink_)
     return bytes(b)
 
 
@@ -1188,6 +1270,11 @@ def unpack_scene(b):
     for j in range(min(b[K["RRSC_NLINE"]], K["RRSC_MAXLINE"])):
         x0, y0, x1, y1, i_ = struct.unpack_from("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"])
         sc["lines"].append([x0, y0, x1, y1, i_ >> 3, i_ & 7])
+    sc["seq"] = struct.unpack_from("<H", b, K["RRSC_SEQ"])[0]
+    if len(b) >= K["RRSC_XEND"]:
+        sc["flash"] = [b[K["RRSC_FLASH"]], b[K["RRSC_FLASH"] + 1]]
+        sc["marks"] = [list(struct.unpack_from("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
+                       for j in range(min(b[K["RRSC_NMARK"]], K["RRSC_MAXMARK"]))]
     return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
             struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
 

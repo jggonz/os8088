@@ -22,7 +22,9 @@ non-zero when
     one of its slot's ALTERNATES - and this tool then DOES WHAT THE DOOR
     DOES (rr_cfill, rr_croom, rr_cevict: the same first-fit over the cache
     rows in the directory's order, the same eviction and closing up) for
-    every combination of alternates a machine could load. It fails when a
+    every MACHINE - the pairs of alternates the door picks together
+    (MACHINES below: VIDC only with the CGA's renderer, VIDH with the
+    Hercules ones, VP with the planar one). It fails when a
     PIN module is not held after the fill, when a KEEP module could not be
     brought in by a miss (every other KEEP image evicted), or when a cache
     row is over 64KB, the one segment it is; and it PRINTS A FORECAST when a
@@ -32,6 +34,9 @@ non-zero when
     on the machine the owner named (REGULUS-SPEC 2);
   * (a WARNING, not a failure) one machine's spare room in the cache is
     under CACHE_SPARE_KB: headroom for the modules still to come.
+  * THE ART (--art, REGULUS-SPEC 13.5) is not the file tools/rrface.py
+    writes, or does not fit TABLES with the loader's room: it is read there
+    by op_into, and the segment is its read buffer.
 
 `make regulus` runs it before the package is stitched, so nothing over budget
 is ever packed. The numbers it checks against are read out of rrabi.inc, so
@@ -61,6 +66,16 @@ CEILING_KB = 440
 # Room one machine's cache should keep for the modules still to come: a
 # warning under it (the per-adapter video split, portraits, NAV's growth).
 CACHE_SPARE_KB = 16
+# THE MACHINES: the alternates the door picks TOGETHER (regulus.asm rr_fly;
+# REGULUS-SPEC 7.4's table), by RRM_* name. The cache is simulated for these
+# and not for every product of the slots' alternates, which would pair what
+# no machine loads (VIDC with a Hercules renderer) and gate the build on it.
+# An alternate no machine here names is still simulated, with every
+# alternate of the other slots - safe, and a prompt to add its machine.
+MACHINES = (("lone Hercules", ("RRM_VID", "RRM_R3DH")),
+            ("Hercules + colour", ("RRM_VID", "RRM_R3D")),
+            ("CGA", ("RRM_VIDC", "RRM_R3DC")),
+            ("VGA, EGA", ("RRM_VP", "RRM_R3DP")))
 
 
 def equs(path=ABI_INC):
@@ -222,11 +237,21 @@ def cache_check(k, dirs, images, names):
     out.append("rrbudget: module cache: %d rows, %s KB; by machine (one "
                "alternate a slot):" % (len(caps), " + ".join(
                    str(c // 64) for c in caps)))
+    known = [(label, frozenset(k[n] for n in pair)) for label, pair in MACHINES]
+    named = frozenset().union(*[ids for _label, ids in known])
+    picks = []
     for pick in itertools.product(*[alts[s] for s in slots]):
+        label = [lb for lb, ids in known if ids == frozenset(pick)]
+        if label:
+            picks.append((pick, label[0] + ": "))
+        elif not set(pick) <= named:
+            picks.append((pick, "(no machine names it) "))
+    for pick, label in picks:
         mine = [(mid, (images[mid] + 15) // 16, bool(cls & k["RRMC_KEEP"]))
                 for mid, slot, cls in rows
                 if not cls & k["RRMC_ALT"] or mid in pick]
-        tag = " + ".join(names[m] for m in pick) or "(no alternates)"
+        tag = label + (" + ".join(names[m] for m in pick)
+                       or "(no alternates)")
         c = Cache(caps)
         out_ids = c.fill(mine)
         used = [c.top(r) * 16 for r in range(len(caps))]
@@ -234,7 +259,7 @@ def cache_check(k, dirs, images, names):
         spare = sum(free)
         worst_spare = spare if worst_spare is None else min(worst_spare,
                                                             spare)
-        out.append("rrbudget:   %-14s %s = %6d of %d (%.1f%%), spare %d, "
+        out.append("rrbudget:   %-33s %s = %6d of %d (%.1f%%), spare %d, "
                    "largest image that still fits %d"
                    % (tag, " + ".join("%5d" % u for u in used), sum(used),
                       sum(caps) * 16, 100.0 * sum(used) / (sum(caps) * 16),
@@ -275,6 +300,7 @@ def cache_check(k, dirs, images, names):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--spine", help="build/regulus.bin")
+    ap.add_argument("--art", help="the ART part (tools/rrface.py --art)")
     ap.add_argument("modules", nargs="*", help="module binaries")
     a = ap.parse_args()
     k = equs()
@@ -310,6 +336,19 @@ def main():
         for line in lines:
             print(line)
         bad += b
+    if a.art:
+        art = open(a.art, "rb").read()
+        cap = k["RR_TABLES_KB"] * 1024
+        print("rrbudget: the ART %d bytes, into TABLES' %d with the "
+              "loader's %d" % (len(art), cap, k["RR_LOAD_ROOM"]))
+        if art[:4] != b"RRA\x01" or len(art) < 6 or struct.unpack_from(
+                "<H", art, k["RRA_SIZE"])[0] != len(art):
+            bad.append("%s: not the ART (no 'RRA', 1, or RRA_SIZE is not "
+                       "its length)" % a.art)
+        if len(art) + k["RR_LOAD_ROOM"] > cap:
+            bad.append("the ART: %d bytes leaves the loader less than %d of "
+                       "TABLES (the segment is its read buffer; "
+                       "REGULUS-SPEC 13.5)" % (len(art), k["RR_LOAD_ROOM"]))
     kb = sum(k["RRS_%s_KB" % s] for s in SLOT_NAMES) + sum(
         k["RR_%s_KB" % s] for s in SEG_NAMES)
     ckb = sum(k["RR_CACHE%d_KB" % r] for r in range(k["RR_NCROW"]))

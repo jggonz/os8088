@@ -2778,7 +2778,7 @@ class FrameState:
         self.comm = 0
 
 
-def frame_publish(st, fev, fev2, fs, g, mklines=True):
+def frame_publish(st, fev, fev2, fs, g, mklines=False):
     """-> dict(lines, marks, flash, sx): what FRAME writes from the state
     after the ticks since the last packet, whose events ORed are fev and
     fev2; fs is the FrameState it carries (mutated)."""

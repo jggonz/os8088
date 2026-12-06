@@ -59,8 +59,9 @@ ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # REGULUS-SPEC 4.2: the slot-class verbs, so a module in a slot has at least
-# 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP.)
-CLASS_VERBS = {"V": 4, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1, "X2": 1,
+# 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP,
+# OPTS.)
+CLASS_VERBS = {"V": 5, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1, "X2": 1,
                "M2": 2}
 
 

@@ -3,7 +3,8 @@
 
     python3 tools/rrexact.py MACHINE ADAPTER [mesh|prims]
         MACHINE os8088_5150_herc_gla / os8088_5150_cga_gla / os8088_xt_vga
-        ADAPTER herc / cga / planar16 / hercpage
+        ADAPTER herc / cga / planar16 / hercpage; the third word: mesh, prims
+        or fx (the extension alone: the flash and the marks)
         (herc is R3D into COMPOSE - a Hercules beside a colour card:
         RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
         hercpage is R3DH into the hidden Hercules page, a lone Hercules:
@@ -62,7 +63,7 @@ def poses():
         two2["objects"].append(R.ship_scene("fighter", 600, P[1], 0, (-60, 20))["objects"][0])
         out.append(("two2", two2))
         out.append(("headon", R.ship_scene("fighter", 300, P[3], 0, (0, 0))))
-    if only in (None, "prims"):
+    if only in (None, "prims", "fx"):
         w, h = g["w"], g["h"]
         cx, cy = w // 2, h // 2
         lines = [[cx - 8, cy, cx + 8, cy, "hull", 7], [cx, cy - 4, cx, cy + 4, "hull", 7],
@@ -89,6 +90,48 @@ def poses():
                            [5 + k, 7, 5 + 3 * k, h - 9, "dark", k],
                            [w - 30, h - 2, w - 9 - 40 * k, 2 + 9 * k, "red", 6]]
             out.append(("beams %d" % k, sc))
+        # THE EXTENSION (11.1): a HIT FLASH - every visible face FLASH_INK,
+        # one object or both, then off - and the MARKS - missiles (yours, the
+        # enemy's: their tails clamped, coming and going), flares in both
+        # twinkles, at and past the view's edges, over a ship and the lines;
+        # moved, then gone (each erased as a piece)
+        MK, EN, FLR = 1, 0x80, 2
+        ipb, ieb, ifl = T.ink(T.MAT["beam"], 0), T.ink(T.MAT["glow"], 0), T.ink(T.MAT["sun"], 7)
+        sc = R.ship_scene("gunship", 700, P[0], 0, (40, -10)); sc["flash"] = [2, 0]
+        out.append(("FX flash", sc))
+        sc = R.ship_scene("gunship", 700, P[0], 0, (40, -10)); sc["flash"] = [1, 0]
+        out.append(("FX flash again", sc))
+        out.append(("FX flash off", R.ship_scene("gunship", 700, P[0], 0, (40, -10))))
+        two = R.ship_scene("raider", 1500, P[0], 0, (-200, 50))
+        two["objects"].append(R.ship_scene("station", 2600, P[4], 0, (300, -80))["objects"][0])
+        out.append(("FX flash two", dict(two, flash=[1, 2])))
+        out.append(("FX flash far", dict(two, flash=[0, 1])))
+
+        def mks(dx, dy):
+            return [[cx + dx, cy + dy, cx + dx + 9, cy + dy + 12, MK, ipb],
+                    [cx - 40 + dx, cy + 20 - dy, cx - 41 + dx, cy + 19 - dy, MK | EN, ieb],
+                    [cx + 30 - dx, cy - 25 + dy, cx + 30 - dx, cy - 25 + dy, FLR, ifl],
+                    [cx - 15 + dy, cy + 5 + dx, cx - 15 + dy, cy + 5 + dx, FLR | EN, ifl]]
+        sc = R.ship_scene("fighter", 900, P[1], 0, (10, 5)); sc["marks"] = mks(0, 0)
+        sc["lines"] = lines[:2]
+        out.append(("FX marks", sc))
+        sc = R.ship_scene("fighter", 900, P[1], 0, (14, 5)); sc["marks"] = mks(6, -3)
+        sc["lines"] = lines[:2]
+        out.append(("FX marks moved", sc))
+        sc = R.ship_scene("fighter", 900, P[1], 0, (14, 5)); sc["marks"] = mks(6, -3)[:2]
+        sc["lines"] = lines[:2]
+        out.append(("FX marks fewer", sc))
+        sc = {"objects": [], "light": L, "lines": lines[:3], "marks": [
+            [0, 0, -5, -7, MK, ipb], [w - 1, h - 1, w + 20, h + 20, MK | EN, ieb],
+            [-1, 4, -1, 4, FLR, ifl], [w, h // 2, w, h // 2, FLR, ifl]]}
+        out.append(("FX marks edges", sc))
+        sc = {"objects": [], "light": L, "marks": [[-40, 30, -30, 30, MK, ipb], [cx, h + 9, cx, h + 2, MK, ipb]]}
+        out.append(("FX marks off view", sc))
+        sc = R.ship_scene("gunship", 650, P[2], 0, (0, 0)); sc["flash"] = [2, 0]
+        sc["marks"] = mks(-4, 2)
+        sc["lines"] = lines
+        out.append(("FX flash+marks", sc))
+        out.append(("FX gone", R.ship_scene("gunship", 650, P[2], 0, (0, 0))))
         import random
         rnd = random.Random(0x5252)
         for k in range(4):                  # any slope, any direction, in the view
@@ -201,6 +244,8 @@ def poses():
                                 {"pitch": -500, "roll": 700}, {"move": -80}, {"yaw": -2600, "move": 10},
                                 {"roll": -1500, "pitch": 900}, {}]):
             out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only == "fx":                # the extension alone (11.1), quick
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("FX")]
     return out
 
 def lstoff(label):
@@ -269,6 +314,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         if sc.pop("CONT", False) and state is not None:
             sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
         seq = 100 + i
+        sc = dict(sc, seq=seq)          # (a flare's twinkle reads RRSC_SEQ)
         m.pause()
         m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))
         w2 = p.block()["slots"]["W2"][0]
