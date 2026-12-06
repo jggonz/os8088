@@ -4,57 +4,60 @@
 # (20 tall): a beacon is a fraction of a station's size.
 # Reads as a buoy: a dark diamond-section spindle, two steel solar vanes
 # hanging off its waist, a burning orange lamp on its tip.
+# Wave N7's look pass: x1.25 (it read as a speck at 1 km) and the lamp RED -
+# the one material CGA keeps coloured: an orange lamp went white on the white
+# body there. Its bump follows the drawn size (rrsim.MODEL_BUMP).
 model beacon
 
 level near
 hull body
-v top 0 6 0
-v bot 0 -10 0
-vm w 2 -2 0
-v wf 0 -2 2
-v wb 0 -2 -2
+v top 0 8 0
+v bot 0 -13 0
+vm w 3 -3 0
+v wf 0 -3 3
+v wb 0 -3 -3
 auto dark
 paintm hull top w.r wf
 paintm steel top w.r wb
 
 hull lamp
-v l0 0 7 0
-vm l1 2 10 1
-v l2 0 10 -2
-v l3 0 12 0
-auto glow
+v l0 0 9 0
+vm l1 3 13 1
+v l2 0 13 -3
+v l3 0 15 0
+auto red
 
 hull vane.r
-v v1.r 3 -1 0
-v v2.r 9 -4 0
-v v3.r 3 -7 0
+v v1.r 4 -1 0
+v v2.r 11 -5 0
+v v3.r 4 -9 0
 f steel v1.r v3.r v2.r
 f glass v1.r v2.r v3.r
 hullm vane.l
 
 level mid
 hull body
-v top 0 6 0
-v bot 0 -10 0
-vm w 2 -2 0
-v wf 0 -2 2
-v wb 0 -2 -2
+v top 0 8 0
+v bot 0 -13 0
+vm w 3 -3 0
+v wf 0 -3 3
+v wb 0 -3 -3
 auto dark
 paintm hull top w.r wf
 paintm steel top w.r wb
 
 hull lamp
-v l0 0 7 0
-vm l1 2 10 1
-v l3 0 12 0
-auto glow
+v l0 0 9 0
+vm l1 3 13 1
+v l3 0 15 0
+auto red
 
 level far
 hull body
-v top 0 12 0
-v bot 0 -10 0
-vm w 3 -2 -1
-v wf 0 -2 3
+v top 0 15 0
+v bot 0 -13 0
+vm w 4 -3 -1
+v wf 0 -3 4
 auto dark
 paint glow top w.r wf
 paint glow top w.l wf

@@ -1,6 +1,14 @@
 # lanegate.rrm - the lanegate: where system travel ends (docs/plans/REGULUS-PROPS.md).
 # prop: gate GATE guard | lanegate: a square frame you fly through
-# Source axes: x = starboard, y = up, z = nose (the way through). Lattice -15..15.
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15. THE WAY
+# THROUGH IS x (Wave N7, 2026-12-06: turned a quarter about y from the
+# authored z, so that the aperture faces along the SYSTEM PLANE, where every
+# jump arrives, rather than along its pole, which every arrival saw edge-on;
+# and so the viewfinder's turntable, which turns about y, shows the face).
+# Hull names are the authored ones: 'top'/'bottom' are still top and bottom,
+# 'right'/'left' are now the pylons fore and aft of the frame's plane.
+# The simulation's RING (rrsim.ring_bump) is this frame: aperture +-9, rim
+# +-14, depth +-4 lattice, about the x axis.
 # Reads as a GATE from the front: a square frame, red pylons left and right
 # and light beams top and bottom, its four inner faces lit cyan (the field).
 # Edge-on it is a thick slab of dark armour, wider at the rim than at the
@@ -10,28 +18,28 @@ model lanegate
 
 level near
 hull top
-v otrf 14 14 4
-v otlf -14 14 4
-v otrb 14 14 -4
-v otlb -14 14 -4
-v itrf 9 9 2
-v itlf -9 9 2
-v itrb 9 9 -2
-v itlb -9 9 -2
+v otrf 4 14 -14
+v otlf 4 14 14
+v otrb -4 14 -14
+v otlb -4 14 14
+v itrf 2 9 -9
+v itlf 2 9 9
+v itrb -2 9 -9
+v itlb -2 9 9
 f hull otrf otlf itlf itrf
 f hull otlb otrb itrb itlb
 f dark otrf otrb otlb otlf
 f beam itrf itlf itlb itrb
 
 hull bottom
-v obrf 14 -14 4
-v oblf -14 -14 4
-v obrb 14 -14 -4
-v oblb -14 -14 -4
-v ibrf 9 -9 2
-v iblf -9 -9 2
-v ibrb 9 -9 -2
-v iblb -9 -9 -2
+v obrf 4 -14 -14
+v oblf 4 -14 14
+v obrb -4 -14 -14
+v oblb -4 -14 14
+v ibrf 2 -9 -9
+v iblf 2 -9 9
+v ibrb -2 -9 -9
+v iblb -2 -9 9
 f hull oblf obrf ibrf iblf
 f hull obrb oblb iblb ibrb
 f dark obrf oblf oblb obrb
@@ -53,27 +61,27 @@ f beam itlf iblf iblb itlb
 
 level mid
 hull top
-v otrf 14 14 4
-v otlf -14 14 4
-v otrb 14 14 -4
-v otlb -14 14 -4
-v itrf 9 9 2
-v itlf -9 9 2
-v itrb 9 9 -2
-v itlb -9 9 -2
+v otrf 4 14 -14
+v otlf 4 14 14
+v otrb -4 14 -14
+v otlb -4 14 14
+v itrf 2 9 -9
+v itlf 2 9 9
+v itrb -2 9 -9
+v itlb -2 9 9
 f hull otrf otlf itlf itrf
 f hull otlb otrb itrb itlb
 f beam itrf itlf itlb itrb
 
 hull bottom
-v obrf 14 -14 4
-v oblf -14 -14 4
-v obrb 14 -14 -4
-v oblb -14 -14 -4
-v ibrf 9 -9 2
-v iblf -9 -9 2
-v ibrb 9 -9 -2
-v iblb -9 -9 -2
+v obrf 4 -14 -14
+v oblf 4 -14 14
+v obrb -4 -14 -14
+v oblb -4 -14 14
+v ibrf 2 -9 -9
+v iblf 2 -9 9
+v ibrb -2 -9 -9
+v iblb -2 -9 9
 f hull oblf obrf ibrf iblf
 f hull obrb oblb iblb ibrb
 f beam ibrf ibrb iblb iblf
@@ -92,17 +100,17 @@ f beam itlf iblf iblb itlb
 
 level far
 hull top
-v otr 14 14 0
-v otl -14 14 0
-v itr 9 9 0
-v itl -9 9 0
+v otr 0 14 -14
+v otl 0 14 14
+v itr 0 9 -9
+v itl 0 9 9
 f hull otr otl itl itr
 
 hull bottom
-v obr 14 -14 0
-v obl -14 -14 0
-v ibr 9 -9 0
-v ibl -9 -9 0
+v obr 0 -14 -14
+v obl 0 -14 14
+v ibr 0 -9 -9
+v ibl 0 -9 9
 f hull obl obr ibr ibl
 
 hull right

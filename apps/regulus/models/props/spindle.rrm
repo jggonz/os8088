@@ -5,6 +5,8 @@
 # ends, with two docking arms rising from its waist to glowing berths. Light
 # upper half, red lower half; the arms steel-blue with orange ends. The
 # first station is a straight tower with flat panels; this one is all points.
+# Wave N7's look pass: the arms' roots moved in to the waist (x 5 -> 4, one row
+# lower, the arm the same shape), so they meet the core at 3/4 views instead of floating.
 model spindle
 
 level near
@@ -21,9 +23,9 @@ paint steel top w.r wb
 paint steel top w.l wf
 
 hull arm.r
-v ia.r 5 -1 2
-v ib.r 5 -1 -2
-v ic.r 5 2 0
+v ia.r 4 -2 2
+v ib.r 4 -2 -2
+v ic.r 4 1 0
 v oa.r 13 8 2
 v ob.r 13 8 -2
 v oc.r 13 11 0
@@ -47,8 +49,8 @@ paint steel top w.r wb
 paint steel top w.l wf
 
 hull arm.r
-v ia.r 5 -1 0
-v ib.r 5 2 0
+v ia.r 4 -2 0
+v ib.r 4 1 0
 v oa.r 13 8 0
 v ob.r 13 11 0
 f glass ia.r oa.r ob.r ib.r
