@@ -235,8 +235,18 @@ def main():
         else:
             m.bp_exec(pre, i13)
             t_in = None
+            # A GUEST BUDGET, as every other wait here has. Without one a
+            # join that never reached a verdict spun this loop until the
+            # suite's CPU fence killed the row with nothing printed
+            # (czseqnone: 900 CPU s, no line of output).
+            c_end = c0 + 900 * os88marty.GUEST_HZ
             try:
                 while not done():
+                    if int(m.status()["cycles"]) > c_end:
+                        raise SystemExit(
+                            "czseq: the join reached no verdict in 900 "
+                            "guest seconds; toast %r, int 13h so far %r"
+                            % (ui.toast(), tally))
                     if m.wait_stop(limit=0.5) != "breakpoint":
                         continue
                     rg = m.regs()

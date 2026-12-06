@@ -444,6 +444,12 @@ def grow_window(ui, win, width, height):
     offset = int(inset[1]) - int(span[1]) // 2
     live = ui._refresh(win)
     ui.raise_window(live)
+    # CGA OPENS A RESIZABLE WINDOW ZOOMED (SPEC.md 11.95): the whole band,
+    # its grow box 8 px above the auto-hidden Dock's edge. Restore the
+    # user-sized rectangle first - the gesture under test is the grow box,
+    # not the zoom - and size from there.
+    if live.x == 0 and live.w >= ui._word("vid_w"):
+        live = ui.unzoom(live)
     gx, gy = live.x + live.w - offset, live.y + live.h - offset
     tx, ty = live.x + width - offset, live.y + height - offset
     record = ui._wrec(live)
