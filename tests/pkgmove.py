@@ -203,6 +203,13 @@ def main():
         for name in parts[:-1]:
             wx, wy, _, _ = dispcp.win_rect(m, S, front(m))
             dispcp.open_named(m, mo, S, done, wx, wy, name)
+        if "STIKAPPS" in parts[:-1]:
+            # A STICKY APP LIES UNDER EVERY WINDOW (SPEC.md 110), and CGA
+            # opens the folder zoomed over the whole band (11.95): the widget
+            # would never paint, so its paint-time claims (Desk Clock's face
+            # cache, dk_cseg) would never exist to be moved. Restored, the
+            # folder covers part of it, as deskcalperf's restore_folder does.
+            dispcp.unzoom(m, mo, S, front(m))
         wx, wy, _, _ = dispcp.win_rect(m, S, front(m))
         before = dispcp.win_list(m, S)
         dispcp.open_named(m, mo, S, done, wx, wy, parts[-1])
