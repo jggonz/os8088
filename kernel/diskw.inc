@@ -2188,8 +2188,10 @@ dskw_rbody:
     cmp ax, bx                  ; settings core (SPEC.md 2.8.7) - and the
     jne .big                    ; file is PLAIN (U = P): a packed stream's
     mov ax, [dskw_cap]          ; prefix decodes to nothing. P becomes the
-    mov dx, [dskw_caphi]        ; capacity, so the chain walk stops there and
-    mov bx, ax                  ; the answer is what arrived
+    xor dx, dx                  ; capacity, so the chain walk stops there and
+    mov bx, ax                  ; the answer is what arrived. Its high word is
+                                ; 0: mod_need alone sets the flag, and hands
+                                ; every read DX = 0 (vsp1 m-ctrl2, -2)
     mov [dskw_len], ax
     mov [dskw_lenhi], dx
     jmp .fits
