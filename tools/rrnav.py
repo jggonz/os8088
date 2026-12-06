@@ -2587,6 +2587,12 @@ def nav_packet(st, sy, g, row, tables=None):
         out['big'] = big_level(st, g)
         if out['big'] and out['marks'] is None:
             out['marks'] = []
+        # A PLANET NAV wrote carries RRSF_NAVX whatever the overlay (2026-12-06):
+        # its PHASE is read only under the flag, so a drop-out's packet (and an
+        # area's with the overlay off) drew the half disc - the owner's "flash
+        # half phase" between the jump's and the area's
+        if out['bd'] is not None and out['bd'][0][0] == 2 and out['marks'] is None:
+            out['marks'] = []
         return out
     dest = nv.dest
     sel, skip = dest, None

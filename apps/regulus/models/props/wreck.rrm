@@ -1,0 +1,74 @@
+# wreck.rrm - a wreck: a broken hull in three pieces (docs/plans/REGULUS-PROPS.md).
+# prop: rock WRECK none | wreck: a broken ship, three separated chunks
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as wreckage: three chunks drifting apart - a forward hull piece with
+# red paint, a steel engine section cold and tilted, and a torn plate above
+# them - with black space between. No glow: it is dead. Each chunk is a
+# jagged convex lump (its points off any grid a ship would use).
+model wreck
+
+level near
+hull front
+v a1 -12 3 3
+v a2 -3 5 5
+v a3 -2 -3 4
+v a4 -11 -3 6
+v a5 -6 0 14
+v a6 -8 4 10
+auto dark
+paint red a2 a5 a6
+paint hull a1 a6 a2
+paint red a3 a4 a5
+
+hull aft
+v b1 2 -2 -4
+v b2 10 -1 -3
+v b3 9 -7 -6
+v b4 3 -8 -5
+v b5 5 -3 -14
+v b6 8 -6 -13
+auto steel
+paint dark b1 b2 b4
+paint dark b2 b6 b3
+paint hull b1 b5 b2
+
+hull plate
+v c1 -1 8 -1
+v c2 9 10 3
+v c3 5 13 -7
+f hull c1 c2 c3
+f dark c1 c3 c2
+
+level mid
+hull front
+v a1 -12 3 3
+v a2 -3 5 5
+v a3 -2 -3 4
+v a4 -11 -3 6
+v a5 -6 0 14
+auto dark
+paint red a2 a3 a5
+
+hull aft
+v b1 2 -2 -4
+v b2 10 -1 -3
+v b3 9 -7 -6
+v b4 3 -8 -5
+v b5 5 -3 -14
+auto steel
+
+level far
+hull front
+v a1 -12 3 3
+v a2 -3 5 5
+v a3 -2 -3 4
+v a5 -6 0 14
+auto red
+paint dark a1 a3 a5
+
+hull aft
+v b1 2 -2 -4
+v b2 10 -1 -3
+v b5 5 -3 -14
+f steel b1 b2 b5
+f dark b1 b5 b2

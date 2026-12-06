@@ -1,0 +1,66 @@
+# corvette.rrm - the Hammer: a corvette class (docs/plans/REGULUS-PROPS.md).
+# prop: ship - guard | corvette: a long hull, a hammerhead prow, two engine nacelles
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a T: a long tapered dark hull with a violet back, a wide red
+# hammerhead across its nose, and two steel nacelles low at the stern with
+# orange engine faces. Bigger and longer than the gunship, and the only
+# ship whose widest point is at the front.
+model corvette
+
+level near
+hull body
+vm ru 5 4 -13
+vm rd 5 -4 -13
+vm fu 3 3 9
+vm fd 3 -3 9
+auto dark
+paint violet ru.r ru.l fu.r fu.l
+paint glow ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l fd.r fd.l
+
+hull prow
+vm w 12 0 9
+v pu 0 3 9
+v pn 0 -1 15
+auto red
+paint dark w.r w.l pn
+paint dark w.r w.l pu
+
+hull nac.r
+v n1.r 7 -3 -13
+v n2.r 11 -3 -13
+v n3.r 9 -7 -13
+v n4.r 9 -5 -1
+auto steel
+paint glow n1.r n2.r n3.r
+paint dark n1.r n3.r n4.r
+hullm nac.l
+
+level mid
+hull body
+vm ru 5 4 -13
+vm rd 5 -4 -13
+vm fu 3 3 9
+vm fd 3 -3 9
+auto dark
+paint violet ru.r ru.l fu.r fu.l
+paint glow ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l fd.r fd.l
+
+hull prow
+vm w 12 0 9
+v pu 0 3 9
+v pn 0 -1 15
+auto red
+paint dark w.r w.l pn
+paint dark w.r w.l pu
+
+level far
+hull body
+vm ru 5 3 -13
+vm rd 5 -3 -13
+vm w 12 0 10
+auto dark
+paint violet ru.r ru.l w.r w.l
+paint glow ru.r ru.l rd.r rd.l
+paintm red ru.r rd.r w.r

@@ -1,0 +1,73 @@
+# freighter.rrm - the hauler: a trading ship, station-like (docs/plans/REGULUS-PROPS.md).
+# prop: ship - civil | trading ship: two container blocks and a cab, slow and big
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a stepped brick: a big steel-blue container block, red on top
+# and round its front rim, an orange engine face behind; a smaller block in
+# front of it with red sides and a light top; a pointed glass cab. Where one
+# block is light the other is red, from the side, the top and head-on, so
+# the step reads even where CGA turns every lit face white. Boxy where every fighting ship is pointed; the steps
+# read from the side, the top and head-on (the big block's rim frames the
+# small one).
+model freighter
+
+level near
+hull aft
+vm au 7 6 -13
+vm ad 7 -6 -13
+vm fu 7 6 -1
+vm fd 7 -6 -1
+auto steel
+paint glow au.r au.l ad.r ad.l
+paint red au.r au.l fu.r fu.l
+paint dark ad.r ad.l fd.r fd.l
+paint red fu.r fu.l fd.r fd.l
+
+hull fore
+vm bu 5 4 -1
+vm bd 5 -4 -1
+vm cu 5 4 9
+vm cd 5 -4 9
+f hull bu.r bu.l cu.l cu.r
+f dark bd.r cd.r cd.l bd.l
+fm red bu.r cu.r cd.r bd.r
+f hull cu.r cu.l cd.l cd.r
+
+hull cab
+vm k 4 -3 9
+v ku 0 3 9
+v kn 0 -1 15
+f glass k.r ku kn
+f glass ku k.l kn
+f dark k.l k.r kn
+
+level mid
+hull aft
+vm au 7 6 -13
+vm ad 7 -6 -13
+vm fu 7 6 -1
+vm fd 7 -6 -1
+auto steel
+paint glow au.r au.l ad.r ad.l
+paint red au.r au.l fu.r fu.l
+paint dark ad.r ad.l fd.r fd.l
+paint red fu.r fu.l fd.r fd.l
+
+hull fore
+vm bu 5 4 -1
+vm bd 5 -4 -1
+v nu 0 4 14
+v nd 0 -2 14
+f hull bu.r bu.l nu
+f dark bd.r nd bd.l
+fm red bu.r nu nd bd.r
+
+level far
+hull body
+vm au 7 6 -13
+vm ad 7 -6 -13
+vm fu 5 4 10
+vm fd 5 -4 10
+auto steel
+paint glow au.r au.l ad.r ad.l
+paint red au.r au.l fu.r fu.l
+paint glass fu.r fu.l fd.r fd.l

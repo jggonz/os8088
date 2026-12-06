@@ -574,7 +574,7 @@ draft PR, by CLAUDE.md's *Building an app or game in waves*.
 | **0 Foundations** | the spine, the module ABI, the arena, the build and budget gates, video bring-up on Hercules, CGA, VGA and EGA, the debug block and `rrprobe`, the recording skeleton, kernel items K1, K2 and K3a. Ends with a ship model turning in the view | spine, `VID`, `DBG`, `REC` |
 | **1 Combat** | **Skirmish**: pick a ship and an enemy, fight among backdrops, with speaker and AdLib sound and the black box. The combat plan | `R3D`, `FLT`, `SHL`, `SND` |
 | **2 Areas and subspace** | a system of points of interest, the subspace overlay and jump, stations as backdrops and a docking stub. Planned in [REGULUS-NAV-PLAN.md](REGULUS-NAV-PLAN.md) | `NAV` |
-| **3 Galaxy and the run** | the lane map, the seeded galaxy, the run loop from start to death | `GAL` |
+| **3 Galaxy and the run** ([REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md): system generation first, then the galaxy) | the lane map, the seeded galaxy, the run loop from start to death | `GAL` |
 | **4 Stations** | trade, outfitting and ship design, the economy, factions | `STN`, `OUT` |
 | **5 Missions and story** | the mission interpreter, events and encounters, the storyline | `MIS` |
 | **6 Meta** | perks, unlocks, balance, attract demos, the manual | - |

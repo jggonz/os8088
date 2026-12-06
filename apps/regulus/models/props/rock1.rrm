@@ -1,0 +1,70 @@
+# rock1.rrm - a grey asteroid: planet-like up close (docs/plans/REGULUS-PROPS.md).
+# prop: rock BELT none | asteroid: a lumpy grey rock with rust-red faces
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a rock: an irregular faceted lump, grey faces of two shades
+# alternating so neighbours differ, every third face iron red. Points on a
+# jittered ellipsoid, generated once by a scratch script and kept as
+# written: this file is the source.
+model rock1
+
+level near
+hull rock
+v r0 -9 2 1
+v r1 -7 -4 0
+v r2 -6 -2 -9
+v r3 -6 6 3
+v r4 -4 -1 7
+v r5 0 -8 4
+v r6 0 -7 -7
+v r7 1 5 -8
+v r8 5 10 -1
+v r9 6 4 9
+v r10 11 1 -3
+v r11 12 -4 1
+auto dust
+paint dark r0 r1 r2
+paint red r0 r2 r7
+paint dark r0 r3 r4
+paint red r1 r6 r2
+paint dark r1 r4 r5
+paint red r2 r6 r7
+paint dark r3 r9 r4
+paint red r3 r8 r9
+paint dark r4 r9 r5
+paint red r5 r9 r11
+paint dark r6 r10 r7
+paint red r7 r10 r8
+paint dark r8 r10 r9
+
+level mid
+hull rock
+v r0 -12 -1 1
+v r1 -5 -6 7
+v r2 -4 6 7
+v r3 -2 -8 -4
+v r4 0 4 -10
+v r5 6 8 -1
+v r6 7 -3 -6
+v r7 9 1 6
+auto dust
+paint dark r0 r2 r1
+paint red r0 r4 r2
+paint dark r0 r3 r4
+paint red r1 r7 r3
+paint dark r2 r4 r5
+paint red r3 r6 r4
+paint dark r3 r7 r6
+paint red r5 r6 r7
+
+level far
+hull rock
+v r0 -7 -8 -3
+v r1 -6 4 9
+v r2 4 -4 10
+v r3 4 0 -11
+v r4 8 9 3
+auto dust
+paint dark r0 r1 r2
+paint red r0 r2 r3
+paint dark r1 r4 r2
+paint red r2 r4 r3

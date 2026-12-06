@@ -1,0 +1,116 @@
+# lanegate.rrm - the lanegate: where system travel ends (docs/plans/REGULUS-PROPS.md).
+# prop: gate GATE guard | lanegate: a square frame you fly through
+# Source axes: x = starboard, y = up, z = nose (the way through). Lattice -15..15.
+# Reads as a GATE from the front: a square frame, red pylons left and right
+# and light beams top and bottom, its four inner faces lit cyan (the field).
+# Edge-on it is a thick slab of dark armour, wider at the rim than at the
+# hole (the frame's section is a trapezoid), so it never thins to a line.
+# Four mitred bars; the mitre faces lie inside the frame and are not drawn.
+model lanegate
+
+level near
+hull top
+v otrf 14 14 4
+v otlf -14 14 4
+v otrb 14 14 -4
+v otlb -14 14 -4
+v itrf 9 9 2
+v itlf -9 9 2
+v itrb 9 9 -2
+v itlb -9 9 -2
+f hull otrf otlf itlf itrf
+f hull otlb otrb itrb itlb
+f dark otrf otrb otlb otlf
+f beam itrf itlf itlb itrb
+
+hull bottom
+v obrf 14 -14 4
+v oblf -14 -14 4
+v obrb 14 -14 -4
+v oblb -14 -14 -4
+v ibrf 9 -9 2
+v iblf -9 -9 2
+v ibrb 9 -9 -2
+v iblb -9 -9 -2
+f hull oblf obrf ibrf iblf
+f hull obrb oblb iblb ibrb
+f dark obrf oblf oblb obrb
+f beam ibrf ibrb iblb iblf
+
+hull right
+use otrf otrb itrf itrb obrf obrb ibrf ibrb
+f red otrf itrf ibrf obrf
+f red otrb obrb ibrb itrb
+f dark otrf obrf obrb otrb
+f beam itrf itrb ibrb ibrf
+
+hull left
+use otlf otlb itlf itlb oblf oblb iblf iblb
+f red otlf oblf iblf itlf
+f red otlb itlb iblb oblb
+f dark otlf otlb oblb oblf
+f beam itlf iblf iblb itlb
+
+level mid
+hull top
+v otrf 14 14 4
+v otlf -14 14 4
+v otrb 14 14 -4
+v otlb -14 14 -4
+v itrf 9 9 2
+v itlf -9 9 2
+v itrb 9 9 -2
+v itlb -9 9 -2
+f hull otrf otlf itlf itrf
+f hull otlb otrb itrb itlb
+f beam itrf itlf itlb itrb
+
+hull bottom
+v obrf 14 -14 4
+v oblf -14 -14 4
+v obrb 14 -14 -4
+v oblb -14 -14 -4
+v ibrf 9 -9 2
+v iblf -9 -9 2
+v ibrb 9 -9 -2
+v iblb -9 -9 -2
+f hull oblf obrf ibrf iblf
+f hull obrb oblb iblb ibrb
+f beam ibrf ibrb iblb iblf
+
+hull right
+use otrf otrb itrf itrb obrf obrb ibrf ibrb
+f red otrf itrf ibrf obrf
+f red otrb obrb ibrb itrb
+f beam itrf itrb ibrb ibrf
+
+hull left
+use otlf otlb itlf itlb oblf oblb iblf iblb
+f red otlf oblf iblf itlf
+f red otlb itlb iblb oblb
+f beam itlf iblf iblb itlb
+
+level far
+hull top
+v otr 14 14 0
+v otl -14 14 0
+v itr 9 9 0
+v itl -9 9 0
+f hull otr otl itl itr
+
+hull bottom
+v obr 14 -14 0
+v obl -14 -14 0
+v ibr 9 -9 0
+v ibl -9 -9 0
+f hull obl obr ibr ibl
+
+hull right
+use otr itr obr ibr
+f red otr itr ibr obr
+f red otr obr ibr itr
+
+hull left
+use otl itl obl ibl
+f red otl obl ibl itl
+f red otl itl ibl obl
