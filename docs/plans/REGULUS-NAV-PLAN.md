@@ -3,8 +3,14 @@
 **Status: IN PROGRESS.** The owner answered section 16's questions on
 2026-12-06 (section 18). **Wave N0** (the contracts: REGULUS-SPEC section
 17) **and Wave N1** (the spine: slot M2, the cache directory, the mode
-rows, the keys, the return door, a stub NAV) **are built**; nothing else is,
-beyond the host prototypes `tools/rrnav.py` and `tools/rrscanproto.py`.
+rows, the keys, the return door, a stub NAV) **are built**, and so are
+**N2** (flight without a fight), **N3** (R3D's markers, streaks, the large
+object, phases) and **N4 with N5's interception** (NAV: the overlay, the
+selection, the jump, arrival, abort, interception and escape, SETUP's
+SYSTEM choice - REGULUS-SPEC 17.19). The map, the dock screen, the panel,
+the cockpit's NAV instruments and sounds (N6), props and a second system
+(N7) and the pass (N8) are not. No story below is ticked: each owes kern_mega
+and its last adapters (17.19 says what ran where).
 Where this plan and REGULUS-SPEC differ, the SPEC is the contract: the
 differences are listed in 18.3. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md)
 (read its sections 4, 5, 6 and 8 first); Phase 1 is
@@ -64,7 +70,7 @@ kern_big and kern_mega. Nothing below is done.
 
 | | story | acceptance |
 |---|---|---|
-| [ ] S1 | From the title I can start in a system instead of a skirmish | SETUP's third row offers SYSTEM; Enter puts me 3 km from HIGHDOCK with no enemy; Esc returns to SETUP |
+| [ ] S1 | From the title I can start in a system instead of a skirmish | SETUP's third row offers SYSTEM; Enter puts me 3 km from HIGHDOCK with no enemy; Esc returns to SETUP (N4: built - the AREA row's last choice, KESTREL; by keys on CGA, Hercules and VGA) |
 | [ ] S2 | I can fly and look around with nothing to fight | flight as in a fight; the station is a real object I can approach and bump; no target instruments are lit; one backdrop at a time, never two |
 | [ ] S3 | N shows me where things are | squares on the points of interest in view, at most 6; off with N; refused in words while an enemy is in contact |
 | [ ] S4 | Aiming at a square selects it | the selected square is doubled; the message line shows its name, kind, range and danger; the scanner's dot points at it; sweeping the nose across two neighbours changes the selection once each way, never back and forth |

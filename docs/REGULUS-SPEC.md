@@ -4846,3 +4846,92 @@ but no N2 row ran there; F9 in `SYSTEM` (17.14's writer is unchanged but
 for its sizes - the demo, its reader, replays: `t_regulus_sim`); NAV's
 arrival writing the local object (N4).
 
+### 17.19 Measured (Wave N4 with N5's interception, 2026-12-06)
+
+**Equal to the reference.** Three instruments, every one against
+`rrnav.nav_tick` (and `rrsim.tick` for FLT) and `rrnav.nav_packet`:
+
+- **The module under an 8086 on the host** (unicorn, FLT's tick taken from
+  `rrsim`, a host harness of the wave's): 48,000 fuzzed ticks over twelve
+  seeds - turns, thrust, fire, N, Tab, J, Enter at random - the blocks and
+  the word out equal after every tick, and NAV's FRAME's backdrop and marker
+  list equal to `nav_packet` after every tick (39,000 SYSTEM frames, 8,700
+  JUMP frames, 59,000 markers); departures, aborts, arrivals,
+  interceptions, refusals and a dock among them.
+- **The game on MartyPC** (`os8088_5150_cga_gla`, `os8088_5150_herc_gla`,
+  the 360KB disks, the host stepping by the mailbox): one session through
+  every scenario - the overlay on; the nose put on each of KESTREL's ten
+  POIs from HIGHDOCK in turn, the selection that POI ten times of ten and
+  its square in NAV's packet each time (the reach proof, live); Tab to
+  GORSE, J, a 40-tick spool, a 276-tick jump, the arrival with GORSE pinned
+  at its drawn tangent 1,021; REFINERY: the local object a station 3 km
+  ahead; SHOALS with the generator's seed set so a decision point
+  intercepts: the drop-out, a fighter 19,630 hu (9.8 km) out, N refused
+  (`NAV OFFLINE`), thrust away, J's long spool (109 ticks) to the end, the
+  jump resumed toward SHOALS and the arrival; LANEGATE aborted 100 ticks
+  in, open space with an area of two items. 374 steps, the two blocks equal
+  after each, and 17 of NAV's packets equal on both adapters.
+- **A recording**: the recorder's ring of that session from the seed on
+  (1,155 ticks: flying, the spool, the jump, the interception, the fight,
+  the escape, the resumed jump, the abort) written as an `.RRC` format 2
+  with KESTREL's record (`rrnav.record_system`): `rrnav.py play` replays
+  it, four checkpoints and the final CRC, on both adapters' files; its last
+  state is the guest's.
+
+**By keys** (the owner's way in, on CGA, Hercules and VGA - mode 0Dh):
+the title, SETUP's area row to KESTREL, Enter: the station ahead, MERIDIAN
+behind it; N: the squares, the selection doubled, its line on the message
+line; a turn; Tab to GORSE; J: the spool, the streaks, the planet growing to
+a full disc; the arrival with `ENTER:SCAN GORSE`. On VGA and Hercules the
+real clock's generator INTERCEPTED that jump (a raider 8 km out, the TGT
+side lit, the overlay off) - the game's own odds, by keys.
+
+**What it costs** - MartyPC's cycle counter at breakpoints round NAV's two
+verbs and at every frame's end, the game running on its own clock (CGA;
+VGA and Hercules within 5% of it for NAV's verbs), thousands of cycles:
+
+| | NAV tick | NAV frame | a frame (its ticks) |
+|---|---|---|---|
+| SYSTEM, overlay off | 2.3 | 12.8 | 317 (2.4) |
+| SYSTEM, overlay on, still, MERIDIAN filling the view | 8.5 | 43.0 | 420 (3.2) |
+| SYSTEM, overlay on, turning | 8.6 (12.2 at worst) | 56.0 (71.0) | 313 (2.5) |
+| the spool | 11.5 | 62.3 | 264 (2.0) |
+| a jump, streaks | 11.5 (20.7) | 50.0 (65.2) | 256 (2.0) |
+| a jump, the disc large | 12.0 (21.0) | 22.5 (44.3) | 265 (2.0) |
+| a drop-out (the area a step a tick) | 8.7 (9.7) | - | - |
+
+Against the plan's predictions (10.2): the selection sweep is 6.2k a tick
+over the overlay-off tick, not 2.4k (three cosines are 2k of it; the best
+of eleven, the rule and Tab's latch the rest); a jump tick 11.5k with
+FLT's own tick in it (NAV's part about 7k, against 6.0k); the area build's
+worst TICK 9.7k - the build is spread a pass a tick (17.11), where one
+candidate's seven pushes in one tick were 97k (measured, then split); the
+overlay's frame 43-56k against 26k predicted (the marker list's six
+projections and the backdrop NAV now writes, 12.8k of it with the overlay
+off). **The bad scene is over**: the overlay on with MERIDIAN filling the
+view is 420k on CGA (318k a frame at 15 fps), turning 313k. Of the 103k
+the overlay adds, R3D's markers are about half - and **a square round a
+large disc costs its whole box**: R3D erases and presents a marker as ONE
+rectangle (`rrrender.marker_lines`'s box), so a doubled square of half
+40 round a planet copied the planet's area twice a frame. `MARK_DISC_MAX`
+(16, was 40) caps it (a tunable: the square no longer encloses a disc
+larger than that), and N3's renderer could list a square as its four edges
+instead. The other levers are the plan's 10.3 (fewer squares; squares on
+alternate frames) - the owner's choice: six squares stand.
+
+**Also changed by the measurement**: an ARRIVAL set the video mode afresh
+(`SYSTEM` is a `RRMF_VSET` row): a 1.7-million-cycle frame, a third of a
+second, at every arrival. `RRMF_CKPT` (16) on `JUMP`'s row - its frame kept
+the cockpit - skips that; an arrival's worst frame is now 439k, the drop-out
+and the area.
+
+**Found, and fixed in the cockpit**: VID said TARGET SHIELDS DOWN in
+no-enemy flight (17.18); it now honours `RRSIF_NOTGT` - no target, none of
+the target's lines (rrvidhud.inc, +11 bytes of VIDH: 87.4% of its slot).
+
+**Not run**: kern_mega (a real-mode or a protected-mode bracket: nothing
+in NAV reads a file or adds to a segment, its pack rides in its image -
+17.13 - and its tables are read through its DS, but no session ran there);
+86Box; an EGA; the map, the dock screen and the launch (N6); SHL's F9 with
+the system record (17.14); a Skirmish's off-cost (below).
+
