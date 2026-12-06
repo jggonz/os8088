@@ -13,6 +13,8 @@
 include sfx.rrs
 
 song combat
+key D-minor d e f g a a# c c# b
+meter 16 4
 unit 4
 channel 0 bass
 channel 1 lead spk

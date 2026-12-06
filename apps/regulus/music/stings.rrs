@@ -1,0 +1,114 @@
+# Regulus Run - the STINGS. Original to this game.
+#
+# A sting is a song played ONCE (`order ... end`): it cuts the song that was
+# playing, plays to its end whatever the mode wants meanwhile, and then the
+# mode's song starts from its top (REGULUS-SPEC 14.3). On the speaker a sting
+# plays in any mode - it is short, and an effect still wins the voice.
+#   arrive     a jump's end (arrival or the abort): an Em9 bloom, the
+#              system's own voices - so SYSTEM follows without a patch write
+#   intercept  dragged out of subspace: three tritone stabs (NAV, Wave N5)
+#   hail       a hail incoming: a two-tone chime over a C pad (NAV, Wave N6)
+#   victory    the fight won: a D major fanfare (the combat song's D minor,
+#              brightened)
+#   death      the player destroyed: a D minor lament, A7 to Dm, slowly
+include sfx.rrs
+
+song arrive
+unit 4
+key E-minor e f# g a b c d
+meter 16 4
+channel 0 sub
+channel 1 flute spk
+channel 2 swell
+channel 3 glass spk2
+channel 4 swell
+# one bar of 6/4: a speaker channel's note may not run on through a hold
+# (`-`) into the next pattern - the speaker's tone is asked for the note's
+# own length (14.3) - so the bloom is one pattern
+pattern ar1
+  0: e2/24
+  1: r/8 f#5/16
+  2: g3/24
+  3: b3/2 e4 f#4 b4 e5/16
+  4: b3/24
+order ar1 end
+
+song intercept
+unit 4
+key E-alarm e f g a# b
+meter 16 4
+channel 0 drive
+channel 1 lead spk
+channel 2 sync
+channel 3 pad
+channel 4 noise fixed
+pattern ix1
+  0: e2/2 r/2 e2/2 r/2 e2/8
+  1: a#4/2 r/2 a#4/2 r/2 e5/8
+  2: e4/2 r/2 e4/2 r/2 f4/8
+  3: e3/16
+  4: c4/2 r/2 c4/2 r/2 c4/8
+order ix1 end
+
+song hail
+unit 4
+key C-major c d e f g a b
+meter 16 4
+channel 0 sub
+channel 1 glass spk
+channel 2 swell
+channel 3 flute
+channel 4 swell
+pattern h1
+  0: c2/16
+  1: e5/3 c5/3 e5/3 c5/7
+  2: g3/16
+  3: r/16
+  4: c4/16
+order h1 end
+
+song victory
+unit 4
+key D-major d e f# g a b c#
+meter 16 4
+channel 0 bass
+channel 1 horn spk
+channel 2 lead
+channel 3 pad
+channel 4 noise fixed
+pattern v1
+  0: d2/8 a2/4 d2/4
+  1: d5/2 d5 d5 a5/6 f#5/2 a5/2
+  2: a4/2 a4 a4 f#5/6 d5/2 f#5/2
+  3: f#4/16
+  4: c4/2 c4 c4 c4/10
+pattern v2
+  0: a1/6 d2/6
+  1: g5/2 f#5/2 e5/2 d5/6
+  2: e5/2 d5/2 c#5/2 a4/6
+  3: ~a4/6 ~f#4/6
+  4: r/12
+order v1 v2 end
+
+song death
+unit 5
+key D-minor d e f g a a# c c#
+meter 16 4
+channel 0 bass
+channel 1 lead spk
+channel 2 pad
+channel 3 pad
+channel 4 noise fixed
+pattern d1
+  0: d2/16
+  1: a4/4 g4/4 f4/4 e4/4
+  2: f3/16
+  3: a3/16
+  4: r/16
+pattern d2
+  0: a1/8 d2/4 r/4
+  1: d4/12 r/4
+  2: ~e3/8 ~f3/4 r/4
+  3: ~c#4/8 ~d4/4 r/4
+  4: r/16
+order d1 d2 end

@@ -1,0 +1,78 @@
+# Regulus Run - JUMP, the music of a subspace jump. An original composition
+# for this game.
+#
+# E minor, 136.5 BPM (the combat song's pulse, so an interception runs
+# straight into the fight): a unit is a sixteenth, 4 ticks of 36.41 Hz.
+#   THE PHRASE, 4.4 s - a short jump is this and the arrival: Em, C (a bar
+#   each), D (a 2/4 bar): the lead climbs B C D F#, slurred, over the bass's
+#   quarters, and the snare rolls into the drive
+#   THE DRIVE, 7.0 s, looping - a long jump: Em C Am B, the lead's tune over
+#   the arpeggio, the snare on 2 and 4
+# The arpeggio is SLURRED (`~`, the sync patch held): one strike a bar, then
+# each note its A0h and B0h and no key-off - an eighth-note sequencer at the
+# price of two writes a note. The lead slurs too, struck where a phrase
+# starts, and the bass's octave above is slurred: so the drive costs what the
+# combat song costs (REGULUS-SPEC 14.6), its eighths notwithstanding. A jump that ends - arrival, the abort, an
+# interception - is cut where it stands and the sting that ends it (stings.rrs)
+# takes over: REGULUS-SPEC 14.3.
+# On the speaker the lead plays (it never rests), so the eighths stay on the
+# chip: no machine-gun arpeggio on a square wave.
+include sfx.rrs
+
+song jump
+unit 4
+key E-minor e f# g a b c d d#
+meter 16 4
+channel 0 drive
+channel 1 lead spk
+channel 2 sync spk2
+channel 3 pad
+channel 4 noise fixed
+
+# --- the phrase --------------------------------------------------------------
+pattern p1
+  0: e2/4 e2 e2 e2
+  1: b4/16
+  2: e4/2 ~g4 ~b4 ~e5 ~b4 ~g4 ~e4 ~g4
+  3: g3/16
+  4: r/16
+pattern p2
+  0: c2/4 c2 c2 c2
+  1: ~c5/16
+  2: c4/2 ~e4 ~g4 ~c5 ~g4 ~e4 ~c4 ~e4
+  3: -/16
+  4: r/12 c4/2 c4
+pattern p3
+  0: d2/2 d2 d2 d2
+  1: ~d5/4 ~f#5
+  2: d4/2 ~f#4 ~a4 ~d5
+  3: ~a3/8
+  4: c4/2 c4 c4 c4
+
+# --- the drive ---------------------------------------------------------------
+pattern l1
+  0: e2/4 ~e3 e2 ~e3
+  1: e5/6 ~d5/2 ~e5/4 g5/4
+  2: e4/2 ~b4 ~g4 ~b4 ~e5 ~b4 ~g4 ~b4
+  3: g3/16
+  4: r/4 c4/4 r/4 c4/4
+pattern l2
+  0: c2/4 ~c3 c2 ~c3
+  1: e5/4 ~d5/4 c5/4 ~b4/4
+  2: c4/2 ~g4 ~e4 ~g4 ~c5 ~g4 ~e4 ~g4
+  3: -/16
+  4: r/4 c4/4 r/4 c4/4
+pattern l3
+  0: a1/4 ~a2 a1 ~a2
+  1: c5/6 ~b4/2 ~a4/4 c5/4
+  2: a3/2 ~e4 ~c4 ~e4 ~a4 ~e4 ~c4 ~e4
+  3: ~a3/16
+  4: r/4 c4/4 r/4 c4/4
+pattern l4
+  0: b1/4 ~b2 b1 ~b2/2 b1
+  1: b4/8 ~d#5/4 ~f#5/4
+  2: b3/2 ~f#4 ~d#4 ~f#4 ~b4 ~f#4 ~d#4 ~f#4
+  3: ~f#3/16
+  4: r/4 c4/4 r/4 c4/2 c4/2
+
+order p1 p2 p3 | l1 l2 l3 l4
