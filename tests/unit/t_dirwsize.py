@@ -150,7 +150,10 @@ def main():
     # multiplier is the divide's own register, so either width is accepted
     # - but it must be the SAME width: `div cl` then `mul cx` multiplies by
     # a CH nothing set
-    m = re.search(r"^\s*div c([xl])\b(.*?)^\s*call mem_claimp_x\b", want_src,
+    # The call is mem_claimp_lo_x since size pass vsp1 - the conventional
+    # door, which IS mem_claimp_x off kern_mega (memory.inc) - so either
+    # spelling ends the block
+    m = re.search(r"^\s*div c([xl])\b(.*?)^\s*call mem_claimp(?:_lo)?_x\b", want_src,
                   re.S | re.M)
     body = m.group(2) if m else ""
     w = m.group(1) if m else "x"
