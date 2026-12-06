@@ -633,8 +633,24 @@ mod_need:
     call drv_find                             ; AX = the file's size, refused over 64KB
     jc .fail
 .sized:
+%ifdef OS88_SHORTCUTS
+    cmp ax, modc_unz_end        ; a header with at least one entry - and on
+                                ; the shortcut kernels CTRL.DRV's modc_unz's
+                                ; first checks (SPEC.md 2.8.7), which run on
+                                ; whatever arrived: a floor no module is near
+%else
     cmp ax, MOD_H_ENT + 2       ; a header with at least one entry
+%endif
     jb .fail
+%ifdef OS88_SHORTCUTS
+    or di, di                   ; CTRL.DRV ITSELF (MOD_CTRL is 0) is TWO PARTS
+    jnz .nctl                   ; on the disk (SPEC.md 2.8.7) - a plain core
+    mov ax, MODC_SIZE           ; and a packed panel - so the file is SHORTER
+.nctl:                          ; than the image: the claim is the image's,
+%endif                          ; and so is the read's capacity, which a
+                                ; longer file (another build's, plain)
+                                ; arrives CUT at (below), never past the
+                                ; claim's end, for mod_check to refuse
     mov bp, ax                  ; THE FILE'S BYTE SIZE, in the register this
                                 ; routine already banks and never spends -
                                 ; it was a .bss word read five times, four of
@@ -643,11 +659,13 @@ mod_need:
 %ifdef OS88_SHORTCUTS
     cmp di, MOD_SETS            ; ...or the SETTINGS CORE's, which is only the
     jne .whole                  ; file's first MODS_SIZE bytes (SPEC.md 2.8.7):
-    mov ax, MODC_SIZE           ; the read stops there, but the CLAIM is the
-    mov bp, MODS_SIZE           ; WHOLE image's, so the module's bss tail
-    mov byte [dskw_trunc], 1    ; (cpc_buf) is inside it on either load. Both
-.whole:                         ; are this assembly's constants, like every
-%endif                          ; offset the module is called at - never the
+    mov bp, MODS_SIZE           ; the read stops there - so a file SHORTER
+    cmp ax, bp                  ; than that is refused here, where the read's
+    jb .fail                    ; own compare used to - but the CLAIM is the
+    mov ax, MODC_SIZE           ; WHOLE image's, so the module's bss tail
+.whole:                         ; (cpc_buf) is inside it on either load. Both
+%endif                          ; are this assembly's constants, like every
+                                ; offset the module is called at - never the
                                 ; file's size, which a short file would shrink
 
     cmp ax, MOD_MAX_KB * 1024   ; the bound FIRST, on the bytes: the round-up
@@ -667,6 +685,20 @@ mod_need:
     push bx
     mov es, dx                  ; ...and NO second `mov si, [bx+MODR_FILE]`:
     mov cx, bp                  ; SI is still the one loaded for drv_find, and
+%ifdef OS88_SHORTCUTS
+    inc byte [dskw_trunc]       ; EVERY module read CUTS a plain file at its
+                                ; capacity rather than refusing it (SPEC.md
+                                ; 2.8.7): the settings core's is MODS_SIZE,
+                                ; and every other capacity is the file's own
+                                ; size or more, which no file of the size
+                                ; drv_find just read passes - so the cut is
+                                ; the settings core's alone, and a file that
+                                ; grew under it arrives cut, for mod_check to
+                                ; refuse. Set HERE, past every refusal before
+                                ; the read, and spent at .rdone on every way
+                                ; out of it (the ROM's copy included), so no
+                                ; refusal has a flag to clear
+%endif
 %ifdef ROM_ADOPT                 ; mem_claim_x banks SI/DI around everything
     mov al, ROMF_COPY           ; including the compaction (memory.inc, mem_claim_x).
     call far [rom_mfp]          ; ...or the ROM has the bytes: the first CX
@@ -682,12 +714,19 @@ mod_need:
     call dskw_read_x                         ; the whole file, by name, on the system disk
 .rdone:
 %ifdef OS88_SHORTCUTS
-    mov byte [dskw_trunc], 0    ; ...ONE read's worth, and spent whatever it
+    dec byte [dskw_trunc]       ; ...ONE read's worth, and spent whatever it
 %endif                          ; answered
     pop bx
     jc .freefail
-    cmp ax, bp                  ; DX is 0 or the read would have refused
-    jne .freefail
+    xchg ax, bp                 ; BP = THE BYTES THAT ARRIVED (DX is 0 or the
+                                ; read would have refused), which is what
+                                ; mod_check bounds every entry by and holds
+                                ; the header's image size to - so a read
+                                ; shorter than its capacity is refused there,
+                                ; as `cmp ax, bp / jne` refused it here: an
+                                ; image is the whole file, the settings core
+                                ; its cut, and CTRL.DRV's two-part file is
+                                ; made whole by modc_unz before the compare
     jmp short .check            ; the check is written in BELOW the answers
                                 ; and not here, where it would push every
                                 ; early refusal's `.fail` past a short jump
@@ -698,9 +737,6 @@ mod_need:
 .freefail:
     call mod_free_row           ; the claim goes back; nothing was armed
 .fail:
-%ifdef OS88_SHORTCUTS
-    mov byte [dskw_trunc], 0    ; a claim that failed never reached the read
-%endif                          ; that clears it, and every read after would cut
     stc
 .back:                          ; ...and the SUCCESS path joins here, CF = 0:
     call drv_vol_back           ; it keeps the flags (pushf .. popf), so one
@@ -708,6 +744,25 @@ mod_need:
 .out:
     jmp kretc_es
 
+%ifdef OS88_SHORTCUTS
+.unz:                           ; the far call into the image's modc_unz, the
+%ifdef KERN_MEGA                ; far call above its return frame (kern_mega:
+    call mod_cs                 ; the image's CODE half)
+    push ax
+    mov ax, modc_unz
+%else
+    push es
+    mov al, modc_unz            ; (AX is 0 here: the id's, MOD_CTRL - and
+%endif                          ; the entry is under 128, asserted in
+    push ax                     ; ctrl.inc)
+    retf
+%else
+    nop                         ; PARITY (never executed): what follows -
+                                ; lz_lz4's loop among it - at the even shift
+                                ; it was measured at (tests/unit/t_hotpar.py's
+                                ; rule), the `xchg` above being 3 under the
+                                ; compare it replaced (vsp1 m-ctrl2)
+%endif
 
 .check:
 
@@ -756,6 +811,18 @@ mod_need:
     pop di                      ; settings core's two tests below, so a
 %endif                          ; kernel with no shortcuts banks nothing
     jne .freefail               ; (kernel size pass 17: kern_small -2)
+%ifdef OS88_SHORTCUTS
+    or di, di                   ; CTRL.DRV's PANEL row (MOD_CTRL is 0; the
+    jnz .one                    ; settings core's is MOD_SETS): ITS OWN CORE
+    COLDCALL .unz               ; makes what arrived whole (SPEC.md 2.8.7) -
+.one:                           ; the core is plain at its own offsets, its
+                                ; stamps are checked, and the `.cold` words are
+                                ; not fixed yet, which it does not need (it
+                                ; leaves through the decoder's API cell). It
+                                ; answers BP = the bytes the image now holds,
+                                ; 0 for a file it refuses - which the compare
+                                ; below refuses in turn
+%endif
     mov ax, [es:MOD_H_IMG]
     cmp ax, bp                  ; the image IS the file
 %ifdef OS88_SHORTCUTS
@@ -838,15 +905,12 @@ mod_need:
     mov [di], ax                ; offset...
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: the slot is a FAR CALL's, so it
-    mov ax, es                  ; holds the image's CODE half - its pair's
-    cmp byte [ss:mega_pm], 0    ; data selector less 8 (KERN-MEGA-MEMORY-PLAN
-    je .rmseg                   ; MC7.4) - safe to store rather than derive at
-    sub ax, 8                   ; every call, because a module image never
-.rmseg:                         ; moves (memory.inc pins MEM_K_MOD). In REAL
-                                ; MODE the segment, and mega_enter converts
-                                ; what the boot armed (mega_mods_fix)
-    mov [di+2], ax
-    pop ax
+    call mod_cs                 ; holds the image's CODE half - safe to store
+    mov [di+2], ax              ; rather than derive at every call, because a
+    pop ax                      ; module image never moves (memory.inc pins
+                                ; MEM_K_MOD). In REAL MODE the segment, and
+                                ; mega_enter converts what the boot armed
+                                ; (mega_mods_fix)
 %else
     mov [di+2], es              ; ...and segment, which ES IS: it was loaded
 %endif
@@ -931,6 +995,22 @@ mod_cfix:
     ret
 %endif
 
+
+%ifdef KERN_MEGA
+; -----------------------------------------------------------------------------
+; mod_cs - kern_mega: AX = the CODE half of the image ES names - its pair's
+; data selector less 8 (KERN-MEGA-MEMORY-PLAN MC7.4) in protected mode, the
+; segment itself in real mode (module internal: mod_check's arming, and its
+; far call into CTRL.DRV's modc_unz, SPEC.md 2.8.7). Clobbers flags only
+; -----------------------------------------------------------------------------
+mod_cs:
+    mov ax, es
+    cmp byte [ss:mega_pm], 0
+    je .rm
+    sub ax, 8
+.rm:
+    ret
+%endif
 
 %ifdef KERN_MEGA
 ; -----------------------------------------------------------------------------

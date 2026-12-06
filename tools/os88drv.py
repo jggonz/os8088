@@ -77,7 +77,37 @@ def image_unwrap(blob: bytes) -> bytes:
     """
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import os88lz
+    two = mod_two_part(blob)
+    if two is not None:
+        return two
     return os88lz.cz_unwrap(blob)
+
+
+def mod_two_part(blob: bytes):
+    """kern_big's CTRL.DRV is a module in TWO PARTS (SPEC.md 2.8.7): its first
+    A bytes plain - the header and the settings core, which a desktop gesture
+    reads on their own - and the rest of the image as one raw LZ4 stream, T
+    word first, that the core's modc_unz expands behind them. The file is a
+    module (magic 'O8', version 5) SHORTER than the image its header names,
+    and A is the word after its entry table. Returns the image, or None when
+    `blob` is not such a file."""
+    if len(blob) < 16 or blob[0:2] != b"O8" or blob[2] != 5:
+        return None
+    img, nent = struct.unpack_from("<HH", blob, 8)
+    at = 14 + 2 * nent
+    if img <= len(blob) or at + 2 > len(blob):
+        return None
+    a = struct.unpack_from("<H", blob, at)[0]
+    if a % 16 or a < at + 2 or a >= len(blob):
+        raise ValueError("a two-part module whose split (%d) is not a "
+                         "paragraph inside the file" % a)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import os88lz
+    tail = os88lz.decompress(blob[a:], os88lz.LZ4, img - a)
+    if len(tail) != img - a:
+        raise ValueError("a two-part module whose stream does not expand to "
+                         "its image")
+    return blob[:a] + tail
 
 
 def main() -> int:

@@ -1126,6 +1126,125 @@ modc_hdr:
 %endif                          ; (SPEC.md 120.13) - vid_switch's far body -
                                 ; or, AL = 0FFh, to Single (120.22)
     dw modc_e_shutdown          ; CPE_SHUTDOWN: confirmation and terminal splash
+%ifdef OS88_SHORTCUTS
+; -----------------------------------------------------------------------------
+; CTRL.DRV IS TWO PARTS ON THE DISK (SPEC.md 2.8.7): the image's first
+; MODC_SPLIT bytes PLAIN - the header and the settings core, so a desktop
+; gesture's cut-short read is the same request it always was - and then the
+; rest as ONE raw LZ4 stream (T word first, os88lz's own; no 'CZ' header),
+; which tools/os88mod.py writes and os88drv.image_unwrap reads back. The word
+; below is the split, where the host's readers find it (14 + 2 x CP_NENT);
+; nothing on the machine reads it. A paragraph, so the panel's expansion has
+; an ES:0 of its own, which the decoder wants.
+; -----------------------------------------------------------------------------
+MODC_SPLIT  equ (MODS_SIZE + 15) & ~15
+    dw MODC_SPLIT
+;-----------------------------------------------------------------------------
+; modc_unz - make CTRL.DRV's two-part file WHOLE (far, from mod_check alone,
+;            for the panel's row - never the settings core's; SPEC.md 2.8.7)
+; in:  ES = the claim (this image), BP = the bytes that arrived (at least
+;      modc_unz_end: mod_need's floor, so these first checks are always
+;      here), DS = KERNEL_SEG
+; out: BP = MODC_SIZE, the image whole - a whole file left as it came (the
+;      ROM's copy, or a plain CTRL.DRV), or a two-part one expanded - or 0 =
+;      refused: a file no longer than its plain part, or a stream the decoder
+;      refuses. mod_check holds the header's MOD_H_IMG to it.
+; clobbers: AX, CX, DX, SI, DI, flags. BX, DS and ES are the caller's (DI is
+;      not: mod_check reads the id again only to refuse, and a refusal at
+;      BP = 0 arms nothing whatever DI says).
+;
+; IT RUNS BEFORE mod_check FIXES THE `.cold` WORDS (mod_cfix), so on a kernel
+; that slides `.cold` it may far-call nothing there: the decoder is reached
+; through its API cell in `.text`. kern_mega's two `.cold` calls are safe,
+; its `.cold` never sliding under a module. The file was read to the claim's base,
+; so the stream sits right behind the plain part; the decoder's in-place rule
+; (SPEC.md 20.13.7) wants it to END where the image ends, U - S above the
+; panel's start, so it moves up first - backwards, as the two overlap.
+; kern_mega moves it by BYTES: the core is in the settings core's read, and
+; on kern_mega a word-sized move is the bytes that would take it over seven
+; sectors (3,584), which a gesture would then pay for.
+; -----------------------------------------------------------------------------
+modc_unz_no:
+    xor bp, bp                  ; refused
+modc_unz_r:
+    retf
+modc_unz:
+%ifdef KERN_MEGA
+    cmp bp, MODC_SIZE           ; U, the image (this assembly's, as the
+%else                           ; header's MOD_H_IMG is)
+    mov cx, MODC_SIZE
+    cmp bp, cx
+%endif
+    je modc_unz_r               ; whole: the ROM's copy, or a PLAIN file
+%ifndef KERN_MEGA
+    xchg ax, cx                 ; AX = U
+%endif
+    mov cx, bp
+    sub cx, MODC_SPLIT          ; CX = S, the stream's bytes
+    jbe modc_unz_no             ; nothing past the plain part
+modc_unz_end:                   ; (mod_need's floor on the file: the checks
+    push ds                     ; above are in what arrived)
+    push es
+    push bx
+%ifdef KERN_MEGA
+    mov ax, es                  ; kern_mega: ES:0 at the panel by SELECTOR,
+    call COLD_SEG:mega_s2segc   ; not by a sum - MEGA_SEL_ODD over the
+    add ax, MODC_SPLIT >> 4     ; claim's paragraph plus the split, as
+    call COLD_SEG:mega_oddsegc  ; dskw_czexp's .czlo has it. The claim is
+    push ax                     ; mem_claim_x's, CONVENTIONAL (mod_hi lifts
+                                ; the image above 1MB after the arming, and
+                                ; the pool is mx_alloc's), so mega_s2segc has
+                                ; a segment for it and never answers 0FFFFh
+    push es
+    pop ds                      ; DS = the image
+    push cx
+    lea si, [bp-1]              ; the stream's last byte...
+    mov di, MODC_SIZE - 1       ; ...to the image's
+    std
+    rep movsb
+    cld
+    lea si, [di+1]              ; DS:SI = U - S, the stream ending at U
+    pop cx                      ; CX = S
+    pop es                      ; ES:0 = the panel's first byte
+%else
+    push es
+    pop ds                      ; DS = the image
+    mov dx, cx
+    lea si, [bp-2]              ; the stream's last word...
+    mov di, ax
+    dec di
+    dec di                      ; ...to the image's
+    std
+    inc cx                      ; an odd S takes one byte more, the core's
+    shr cx, 1                   ; last, to U - S - 1: in the panel, under the
+    rep movsw                   ; stream, so written before it is ever read
+    cld
+    mov si, ax
+    sub si, dx                  ; DS:SI = U - S, the stream ending at U
+    mov cx, dx                  ; CX = S
+    mov ax, es
+    add ax, MODC_SPLIT >> 4
+    mov es, ax                  ; ES:0 = the panel's first byte
+%endif
+    mov dx, MODC_SIZE - MODC_SPLIT ; the panel's EXACT length
+    xor bx, bx
+    xor di, di
+    mov al, LZ_LZ4              ; (a filtered stream says so itself)
+    call KERNEL_SEG:rmk_10e     ; OSAPI_DECOMP (0x01D7, whose label rmk_10e
+                                ; is, ending fsx_rkeep's run in front of it):
+                                ; DS and ES come back
+    mov bp, MODC_SIZE           ; the image, whole
+    jnc .out
+    xor bp, bp                  ; refused
+.out:
+    pop bx
+    pop es
+    pop ds
+    retf
+%if modc_unz_end - modc_hdr > 127
+  %error "mod_check's far call into modc_unz loads its offset as a BYTE, and mod_need's floor on a module file is an imm8"
+%endif
+%endif
 section .modu                   ; ...and the PANEL from here on: the stubs below
                                 ; name the UI's bodies, so they are UI too.
                                 ; Only the header has to be at offset 0

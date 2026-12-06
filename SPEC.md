@@ -1804,7 +1804,8 @@ checks each image the way `mod_check` will and then wraps it, `mod_need`
 sizes its claim from the directory hint `drv_find` reads, and the transparent
 read expands the file into it — the route a driver takes (§20.13.3.1), with
 no byte added to the loader. `CTRL.DRV` is 4,186 bytes on the disk against
-4,363 (`kern_small`'s; `kern_big`'s ships plain, §2.8.7), `DISKOPS.DRV` 8,217
+4,363 (`kern_small`'s; `kern_big`'s ships in two parts, a plain core and a
+packed panel, §2.8.7), `DISKOPS.DRV` 8,217
 against 9,214, `HIBER.DRV` 4,814 against 5,489 and `FORMAT.DRV` 1,097 against
 1,136 — size-passed code packs poorly, and the
 four still give the 360KB disk five clusters. Every fetch decodes about 6KB,
@@ -1933,8 +1934,9 @@ in the tree.
   `CTRL.DRV` passed 16KB with §26.8.6.1's `SX` writer - each move shifted the
   refusal and no claim), so the claim holds the bss with no figure of it in the
   kernel, and the read - or the ROM's copy (§2.10.5) - delivers it zeroed on
-  every load. A packed module pays a handful of disk bytes for the zeros; a
-  plain one (`kern_big`'s `CTRL.DRV`, §2.8.7) pays them in full. It replaced
+  every load. A packed module pays a handful of disk bytes for the zeros, and so
+  does `kern_big`'s two-part `CTRL.DRV`, whose bss is in its packed half
+  (§2.8.7); a plain one would pay them in full. It replaced
   a bss that lived in the slack of a claim rounded up to whole KB: five
   fit-asserts, two dead-zone pads carrying an image one byte past a KB
   boundary, and `kern_small`'s 22 bytes of `.cold` that zeroed the tail,
@@ -2795,8 +2797,9 @@ that row:
 
 - `mod_need` sizes the READ from `MODS_SIZE` and the CLAIM from `MODC_SIZE`,
   the whole image - both assembly constants like every offset the module is
-  called at, never the file's own size - and sets `[dskw_trunc]` for one
-  read. The claim is the whole image's because the core's buffer is
+  called at, never the file's own size. `[dskw_trunc]` is set for the one
+  read (since the two-part file below, for every module's read: only this
+  row's capacity is under its file's size). The claim is the whole image's because the core's buffer is
   `.modcb`, the image's bss, which sits past the panel half: a core-sized
   claim would put it in somebody else's heap. The core-only read stops short
   of the bss's zeros, so on this load `cpc_buf` is NOT zeroed - and needs not
@@ -2828,26 +2831,81 @@ row by its path's final component and updates it in place or — byte-identical
 `desk_free` refusal; `sc_m_pdel` finds a Sticky App record's row by
 name. `MODS_SIZE` grows by what that costs (§110.6) and no resident byte.
 
-**CTRL.DRV ships PLAIN on kern_big** (`os88mod.py --plain 0`). It packed to
-90%, so it costs two sectors of disk, about what the decode it no longer
-pays (~85 ms) would buy. kern_small has no shortcuts, so it has no core row,
-and its CTRL.DRV is still packed.
+**CTRL.DRV ships in TWO PARTS on kern_big** (`os88mod.py --split 0`), the
+owner's choice of 2026-12-05 over shipping it plain (vsp1's `m-ctrl` and
+`m-ctrl2`): *"Control's two part: If it can come in at ~30, then that is
+probably worth it."* kern_small has no shortcuts, so it has no core row, and
+its CTRL.DRV is packed whole as before; under `PKGZ=lzb` kern_big's ships
+plain, as it did before this.
 
-**Measured** on a 4.77 MHz 8088 (MartyPC, `os8088_xt_vga`), 360KB disks,
-against the commit before (`8d4381f`):
+| file bytes | what |
+|---|---|
+| `0 .. MODC_SPLIT` | the image's first `MODC_SPLIT` bytes, PLAIN: `MODS_SIZE` (the header and the settings core) rounded up to a paragraph, so up to 15 bytes of `.modu` ride plain too |
+| `MODC_SPLIT .. P` | the image's REST, `.modu` and the `.modcb` zeros, as ONE raw LZ4 stream: the T word first (§20.13.7), filtered when that is shorter (§20.13.9), no `'CZ'` header |
 
-| | before | after |
-|---|---:|---:|
-| shortcut drag-out: module in | 1,847–1,992 ms, 5 reads, 29 sectors | **1,123–1,156 ms**, 4 reads, 11 sectors |
-| shortcut drag-out: whole gesture | 4,264–4,410 ms | **3,741–3,773 ms** |
-| Control Panel open: `mod_need` to `mod_check` | 1,437–1,538 ms (median ~1,450), 3 reads | 1,441–1,570 ms (median ~1,520), 4 reads |
-
-The panel opens about 70 ms slower, which is within run-to-run noise. The
-plain file is the same 24 sectors in one more read, and that read is nearly
-paid for by the decode it skips. kern_big resident: `.text` +6 (the row and
-its `mod_fpt` word), `.bss` +9 (the slot block and `[dskw_trunc]`), `.cold`
-+88 (`mod_need`, `mod_check`, `dskw_rbody` and `sc_modcall`), **+103 bytes
-in all**.
+- **The gesture's read is the same request.** `MOD_SETS` still reads the
+  file's first `MODS_SIZE` bytes, cut by `[dskw_trunc]`; they are at the
+  same file offsets, so the same sectors in the same `int 13h` calls, and
+  nothing is decoded.
+- **The file is PLAIN to everything else.** It starts with the module's
+  `'O8'` header, not `'CZ'`, and carries no compression hint, so a copy, the
+  installer and every other reader move it as bytes. Only `mod_need` and the
+  host's `os88drv.image_unwrap` know its shape. The split is the word after
+  the header's entry table (offset `14 + 2 x CP_NENT`), which the host reads
+  and the machine never does.
+- **`mod_need` for `MOD_CTRL` claims the IMAGE** (`MODC_SIZE`, an assembly
+  constant like the settings core's) rather than the file's size, and reads
+  the file to the claim's base with the image's size as its capacity. A file
+  longer than that - another build's plain `CTRL.DRV` - arrives CUT there
+  rather than past the claim's end, because every module read now cuts a
+  plain file at its capacity (`[dskw_trunc]`, set just before the read and
+  spent just after it); every other capacity is the file's own size, so the
+  cut is still the settings core's alone. `BP` becomes the bytes that
+  ARRIVED, which `mod_check` bounds the entries by and holds `MOD_H_IMG` to,
+  as before. The settings core's row refuses a file shorter than its core
+  before the read (it used to be the read's own compare that did).
+- **The core makes the panel whole.** Once `mod_check` has passed the
+  header's magic, version, id, build and stamp - never before - it far-calls
+  the core's `modc_unz`, for the panel's row alone. The core moves the
+  stream up so that it ENDS where the image does (`U - S` above the panel's
+  start, which is §20.14.2's placement for a stream with a tail, so no
+  margin), and expands it into `MODC_SPLIT .. U` through `OSAPI_DECOMP`'s
+  cell, ES:0 at the panel's first paragraph. It answers `BP` = `MOD_H_IMG`
+  for a whole file left as it came (the ROM's copy, or a plain `CTRL.DRV`)
+  and for an expanded one, and 0 for a file no longer than its plain part or
+  a stream the decoder refuses - which `mod_check`'s `MOD_H_IMG` compare
+  refuses in turn, and the claim goes back. Its first checks run on
+  whatever arrived, so `mod_need` refuses any module file shorter than they
+  are (`modc_unz_end`, 63 bytes on kern_big, in place of the header's 16: no
+  module is near it).
+- **kern_mega** takes the panel's ES:0 as a `MEGA_SEL_ODD` selector over the
+  claim's paragraph plus the split (`mega_s2segc`, then `mega_oddsegc`:
+  `dskw_czexp`'s `.czlo` shape - a module's load claim is `mem_claim_x`'s,
+  conventional, and `mod_hi` lifts it after the arming), and moves the
+  stream by bytes rather than words: the core is the settings core's read,
+  and those are the bytes that would have taken kern_mega's over seven
+  sectors (3,582 of 3,584).
+- **It runs before `mod_cfix`**, which then fixes the `.cold` words of the
+  whole image and not of a packed one. So `modc_unz` far-calls nothing in
+  `.cold` on a kernel that slides it; the decoder's API cell is in `.text`.
+- **The bytes off the disk stay fenced** (§19): the capacity bounds the read
+  to the claim, the stream's length is the bytes that arrived less the split
+  (refused at or under 0), and the decoder bounds its output to exactly
+  `MOD_H_IMG - MODC_SPLIT` (§20.13.4) and its reads to the stream.
+- **Resident cost** (`os88rdiff`, against `0a98cf033`): `kern_big` and
+  `kern_emu` `.cold` **+12** - the panel row's claim arm (+7), the settings
+  core's short-file refusal (+4), the trampoline and its gate (+13), less
+  the read compare an `xchg` replaced (-3) and the `[dskw_trunc]` set and
+  clear that moved round the read (-7) and `dskw_rbody`'s cut answering its
+  high word with `xor` (-2); `kern_mega` `.cold` +20 (its trampoline needs
+  the code half, `mod_cs`, which the arming shares); `kern_small` `.cold` -2
+  (the `xchg`, and a parity `nop` that keeps `lz_lz4` at its measured
+  shift). The core grows by `modc_unz` and its word: +80 bytes of `.modc`
+  on kern_big (+79 on kern_mega), still seven sectors - the gesture's read
+  is the same sectors in the same calls.
+- **What it buys and costs** is `docs/plans/completed/vsp1/m-ctrl2.md`'s
+  measurement: the file, the clusters on every disk that carries it, and the
+  panel open's reads and decode on a 4.77 MHz XT.
 
 #### 2.8.8 A row adopted from memory: `KBMOUSE`, the keyboard mouse's pointer half
 
