@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 9           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 11          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -288,7 +288,13 @@ RR_SIMVER = 9           # 2: four bolts, backdrops not turned, one bolt loop
                         #    through; a new press goes on (thold, 12.9)
                         # 10: the AREA THINGS: a kill leaves a debris FIELD
                         #    (turned, moved, measured, aged; two loot draws
-                        #    at the kill), cleared by a jump (12.10)
+                        #    at the kill), cleared by a jump (12.10) -
+                        #    written here and in the SPEC, but the number
+                        #    stayed 9 through the merge with Wave N6
+                        # 11: 10 as built, and Wave N6's SYSTEM rules (NAV's
+                        #    tick: no snap at the departure, the destination
+                        #    pinned, the offer) - a SYSTEM flight recorded
+                        #    under 9 replays differently (17.14, 17.20)
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 
