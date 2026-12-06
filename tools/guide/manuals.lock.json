@@ -997,6 +997,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "PRINTWRK_O88": {
+  "sources": [
+   "apps/printwrk"
+  ],
+  "stamped": "4094e47f9",
+  "strings": "fa3d933f75166e73",
+  "why": "Documented scalable vector clipart, SVG import and multi-strike HD fonts"
+ },
  "PXSTEIN_O88": {
   "sources": [
    "apps/pixelstein"

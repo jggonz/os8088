@@ -58,7 +58,8 @@ OPTIONAL = [*MEGA_SETUP_IMAGES, "pagedesk.img", "pagedesk120.img", "pagedesk720.
             "pagedesk360.img", "pagedesk360b.img",
             # ...and Christmas Tree Decorator's (`make xmastreedisk`)
             "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
-            "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img"]
+            "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img",
+            "printwrk.img", "printwrk120.img", "printwrk720.img", "printwrk360.img"]
 
 
 FIXED_SETUP = {"setup-usb.img": "setup.iso", "megasetup-usb.img": "megasetup.iso"}
