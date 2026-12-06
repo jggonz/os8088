@@ -9565,4 +9565,8 @@ in ONE stop and at a cadence of 1, 2, then 3 ticks. It keeps sampling,
 up to 40 samples, until two samples an ODD number of frames apart have
 been seen. Then both pages must have been seen. On a failure it prints
 the frame deltas, so a VP that really stops flipping can be told apart
-from the sampling.
+from the sampling. Measured on the green run: three-tick steps of 8 and 9
+frames - an even step is exactly the alias. Red: VP built with
+`RR_FLIPTEST` 3 (one page after three flips) fails the check (one page
+over twelve samples, odd steps among them); the lane's poke made a
+non-neighbour never flies (NAV refuses it, 18.23.3), and the row fails.

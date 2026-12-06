@@ -81,6 +81,9 @@ MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
 SEED = 0xF2F4
 TYPED = ("KeyF", "Digit2", "KeyF", "Digit4")
 FAILS = []
+NK.FAILS = FAILS                # (regulusnavkeys' checks - the fight's music in
+                                # `use` and `lane` - count as this row's: they
+                                # printed FAIL and were not counted before)
 HZ = 4772727.0
 
 

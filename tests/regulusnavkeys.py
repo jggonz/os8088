@@ -427,8 +427,16 @@ def fight_music(m, p, tag, at):
     if not check(fought, "%s: six jumps across the belt and no interception"
                  % tag):
         return
-    d = p.block()
     got = song_is((n["combat"],), "combat in the fight", guest=30.0)
+    # (an interception's tick sets SF_ENEMY in JUMP, and SND keys JUMP |
+    # SN_FIGHT to combat at once; the mode row SYSTEM comes a tick or so
+    # after - so the mode is read once it has come, and the song again)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM in the fight", 10.0)
+    except rrprobe.ProbeError:
+        pass
+    d = p.block()
+    got = song_is((n["combat"],), "combat in the fight, in SYSTEM", guest=5.0)
     check(got == n["combat"] and d["mode"] == K["RRMO_SYSTEM"],
           "%s: intercepted (mode %d) SND plays %s, not combat (REGULUS-SPEC "
           "14.3)" % (tag, d["mode"], nm(got)))

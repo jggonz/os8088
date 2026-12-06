@@ -4099,7 +4099,7 @@ SOAK = [
         "inside three quarters of the shortest lane. Red arms: rg_lbend "
         "doctored parts a FRAME, the shortest transit (mov cx, 109) a TICK",
         needs=("nasm", "unicorn")),
-    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 60.0,
+    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 80.0,
         "REGULUS-SPEC 18.20 (Wave G6), on MartyPC by keys on CGA, Hercules "
         "and VGA: NEW RUN 2A17, then three lanes by a gate's choice (RRSL_LANE "
         "poked, as G5's choosing form writes it): the mode row LANE, the "
@@ -4113,7 +4113,8 @@ SOAK = [
         "and after the third lane regulusnavkeys' fight: `combat` while the "
         "enemy is present. LANESHOTS=dir keeps the tunnel's frames. Red: the "
         "poke's node + 2 in place of + 1 fails it (the record and the gate); "
-        "SND's RRMO_LANE row made SONG_JUMP fails the song",
+        "SND's RRMO_LANE row made SONG_JUMP fails the lane's song, and SND's "
+        "LANE -> SYSTEM sting row taken out fails the arrival's",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
@@ -4331,7 +4332,10 @@ SOAK = [
         "LANE (NEW RUN 2A17, RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
-        "replayed by rrsim",
+        "replayed by rrsim, and the lane's Esc's REGULUS.RUN (kern_mega's "
+        "deferred save) off C: through rrgal's fence. Red: a VP built with "
+        "RR_FLIPTEST 3 (one page) fails the flip check; the lane's poke a "
+        "non-neighbour never flies (NAV refuses it, 18.23.3)",
         needs=("bochs", "nasm", "mtools"),
         wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
                "build/regulus.o88")),
