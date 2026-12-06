@@ -959,3 +959,21 @@ where they differ; the wave that builds the run (G4, G7) applies them.
   shown on the galaxy map's key line); at release F9 may become save-now
   and the recording save move to a debug key. Not decided further.
 - **Visited systems keep their scan** (confirmed).
+
+### 13.5 Decided by the owner (2026-12-06, third round)
+
+- **The galaxy seed is 16 bits** (Q1). "This doesn't need to be world class
+  random." A 16-bit seed is four hex digits the player can read and type
+  (the setup row's `SYS 1A2B`), and 65,536 galaxies; 32 bits would be eight
+  digits and buy nothing the game needs.
+- **A recording across a lane** (Q3): left to us - "mostly for debugging".
+  As recommended: the recording carries the full system record at each
+  lane, so a replay never depends on the generator's version.
+- **The danger tier comes from the map column** (Q8): yes, "and we'll add
+  more info to the scan as well when we get to actual gameplay".
+- **Save-now is F10** for now ("We will rework the keyboard layout later
+  anyway"). F10 is the debugger's key in every mode today (REGULUS-SPEC
+  6.2), so G4 moves the debugger to another key (or a chord) when it builds
+  save-now; F9 stays the recording save.
+- The debris field's near cost (24.5k cycles on CGA) is accepted for now.
+- The overlay goes off at EVERY subspace exit (confirmed).
