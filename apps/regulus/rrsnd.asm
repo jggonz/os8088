@@ -118,6 +118,7 @@ sn_init:
     mov al, 0FFh
     rep stosb
     mov [sn_mode], al               ; no mode seen, no song wanted
+    mov [sn_key], al
     mov [sn_want], al
     mov byte [sn_son], 1            ; (the options as applied: sound on, the
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_service ; music wanted)
@@ -192,6 +193,7 @@ sn_optap:
     je .x
     mov [sn_son], al
     mov byte [sn_mode], 0FFh
+    mov byte [sn_key], 0FFh
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_service
     or al, al
     jnz .x
@@ -410,10 +412,27 @@ sn_poll0:
     mov [sn_si], al
     mov es, [rr_ctx + RRC_SDS]      ; the debug block: the mode row in force
     mov al, [es:RR_DBG_OFF + RRDB_MODE]
-    cmp al, [sn_mode]
+    mov [sn_mode], al               ; (the service's compare: the row alone)
+; THE KEY the song follows: the mode row, | SN_FIGHT while an enemy is
+; PRESENT in a mode whose song is the system's (an interception's fight in
+; SYSTEM, a hail answered in PANEL): that fight plays `combat` (REGULUS-SPEC
+; 14.3). Looked at here, every SN_POLLT services - never in a Skirmish's
+; rows (their song is not the system's), nothing a frame
+    cmp al, SN_NMODE
+    jae .k
+    mov bl, al
+    xor bh, bh
+    cmp byte [sn_msong + bx], SONG_SYSTEM
+    jne .k
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:FS_flags], FSF_ENEMY
+    jz .k
+    or al, SN_FIGHT
+.k:
+    cmp al, [sn_key]
     je sn_target
     mov ah, al
-    xchg al, [sn_mode]              ; AL = the mode left, AH = the one entered
+    xchg al, [sn_key]               ; AL = the key left, AH = the one entered
     mov si, sn_trans                ; a TRANSITION's sting (db from, to, sting;
 .tr:                                ; 0FFh ends)
     mov dx, [si]
@@ -425,6 +444,9 @@ sn_poll0:
     mov dl, [si - 1]                ; DL = its sting
 .nt:
     mov al, ah
+    mov ah, SONG_COMBAT             ; (the system's fight)
+    test al, SN_FIGHT
+    jnz .w
     mov ah, 0FFh
     cmp al, SN_NMODE
     jae .w
@@ -1380,6 +1402,10 @@ sn_msong:                           ; rrabi.inc RRMO_*
  %error "sn_msong: one song per RRMO_*"
 %endif
 SN_NMODE    equ $ - sn_msong
+SN_FIGHT    equ 80h                 ; sn_key: a mode row | this, an enemy present
+%if SN_NMODE >= SN_FIGHT
+ %error "sn_key: SN_FIGHT must lie above every RRMO_*"
+%endif
 ; THE TRANSITIONS that have a STING: db the mode left, the mode entered, the
 ; sting (it plays, then the entered mode's song). A jump's end - arrival or
 ; the abort - is the one today; the interception's and the hail's are NAV's
@@ -1417,6 +1443,7 @@ SNV sn_pleg, 1                      ; ...and whether it was legato
 SNV sn_lchk, 2                      ; the sim tick of the last alarm/lock look
 SNV sn_pollt, 1
 SNV sn_mode, 1                      ; the mode row last seen
+SNV sn_key, 1                       ; ...and the song's key (sn_poll0)
 SNV sn_want, 1                      ; the song wanted, 0FFh none
 SNV sn_ltick, 2                     ; the simulation's tick last read
 SNV sn_lres, 1                      ; ...and its result
