@@ -654,6 +654,56 @@ unicorn), `regulusnav`, `regulusnavkeys`, `regulusframe`,
 commit says each was broken on purpose and seen red. That makes fourteen
 Regulus rows in `tests/suite.py`, all `soak`.
 
+## 2026-12-06 - The debris field, drawn by the renderer
+
+The owner: *"Debris optimization: the field drawn by the renderer from one
+small record inside one box, where today it uses general lines. The
+target is a near field at 15k cycles or less on CGA, down from 37k, with
+more pieces so it reads as a field."* (REGULUS-SPEC 12.10.7.)
+
+What was built (`RR_ABI` 16; `RR_SIMVER` unchanged, the recordings replay
+as before): FLT publishes a field as ONE 12-byte `RRSC_FIELD` record - its
+centre and radii in pixels, a seed, a count, the tick, two inks - and R3D
+makes up to ten pieces from a fixed table of 32 points of the unit disc,
+each piece one byte of the dust's kind, so the dust's erase, list and
+Hercules page history carry them with no code of their own.
+
+**The box was the wrong shape.** The proposal drew the pieces inside the
+field's box and erased and listed the box as one piece. Near, the box is
+the whole field - 35 bytes by 116 rows on CGA at 350 m - so erasing it and
+copying it to the card each cost tens of thousands of cycles, against a
+byte a piece. The pieces became byte records instead.
+
+**The 8088 decided the rest, three times.** The first R3D loop drew each
+piece off the dust's own generator and an 8-bit MUL a coordinate: about
+1,560 cycles a piece, so 24 pieces cost MORE than the lines they replaced
+(53k against 39k). A trace (`rrbench`'s TRACE=frame, cycles per source
+line) showed no single culprit - every memory operand is 25-35 cycles on
+the 8088 - so the second loop took the generator and the MULs out (a fixed
+point table; two 16-entry scale tables built by sums): ~980. The third
+PATCHED the field's constants into the loop (centre, view, last point,
+inks, masks; the mirror as the sign jumps' opcodes) so a piece reads no
+variable, and made the shard's pixels one more XLAT: ~640, plus ~140 for
+its erase and list next frame. With ~3.8k of fixed cost in R3D and FLT's
++3.8k, sixteen pieces were 20k and ten are **15.4k on CGA (14.8k
+Hercules, 15.0k VGA), from 40.4k** - the target missed by 0.4k, with the
+levers listed in 12.10.7 (nine pieces would be 14.6k). The far field (2 km)
+is 12k, dearer than the single glint it replaces (9.5k). The Skirmish bad
+scene, with no field, is unchanged to the noise on all three.
+
+**What was checked**: `rrexact`'s 23 new `fd` scenes ALL OK on all four
+paths (CGA, Hercules beside a colour card, the lone Hercules' two pages,
+the planar card); the guest's record equal to `rrsim.fd_field` every frame
+of every bench run on all three machines; `rrrender` and `rrsim`
+selfchecks.
+
+**The burst stays lines**: drawn as a field whose radius grows, the
+explosion read as a ring of dust rather than six streaks flying apart, and
+the burst already costs less than the ship it replaces. `RRMK_FRAG` was
+not needed. The cockpit's scope can show the field with no new FLT output
+(RRSA already carries it) and a VID change that pays for its own bytes
+(12.10.8, proposed, not built).
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 **At 01507a45d three lines of work were merged that had not run

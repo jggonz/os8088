@@ -1672,7 +1672,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 | offset | field |
 |---|---|
-| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1) |
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16) |
 | 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
@@ -1695,9 +1695,11 @@ R3D draws it (11.3.2):
 | 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw |
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
+| 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
+| 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (12): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' tumble), db x 2 `RRSFD_INK` (dots', shards') - 12.10.7 |
 
-`RRSC_XEND` is 464 (`rrrender.pack_scene` writes up to it: the scene
-dict's `flash`, `marks` and `seq`). The models R3D carries are
+`RRSC_XEND` is 490 (464 before `RR_ABI` 16; `rrrender.pack_scene` writes
+up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D carries are
 `RRMDL_FIGHTER` 0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
 
 ### 11.2 Who writes it
@@ -2001,6 +2003,12 @@ the planar card), bss -387 (-585 on a page) - six fewer line slots, 33
 bytes each and x3 on a page: twelve streaks of four pieces held twelve. So
 R3D and R3DC +164 and +168 bytes, R3DP -237, R3DH -4. CORNER TICKS,
 `R3_MKTICK` 1, are some 190 bytes more of image, which R3DH has not got.)
+
+(The debris field, 12.10.7, `RR_ABI` 16, as it stands: R3D 20,362 + 7,334 =
+84.5%, R3DC 19,945 + 6,022 = 79.2%, R3DP 20,674 + 6,926 = 84.2%, R3DH
+20,261 + 8,237 = 87.0% - +647 to +674 bytes of image (`r3_fddraw`,
+`r3_fdone`, the points, masks and scale tables) and +124 to +172 of bss,
+the byte records grown from 32 to 40 a frame.)
 
 (R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
 the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
@@ -2864,7 +2872,7 @@ piece was built first and measured: W1.FRAME +30k cycles a frame on CGA.)
 | the hull | 0..5 (`EX_HULL`) | the dead ship stays as OBJECT 0 at `T`, its last attitude, its model (`tsrc`), its level by `trange`, with `RRSC_FLASH`[0] = 2: drawn WHITE by R3D's flash (11.3.2) - the same faces, never a second draw. While an enemy is alive object 0 is the enemy's and no hull is drawn |
 | the fragments | 0..47 (`EXPL_T`, 1.32 s) | `FX_NFRAG` (6) LINES: fragment i along `FX_DIR[((tseed >> 4) + 5i) & 15]` at `v = 4 + ((tseed >> 2i) & 3)` hu a tick; its head `v x a` out, its tail `v x max(0, (5a - 48) >> 2)` - a starburst from the hull that detaches at a ~10 and shortens to nothing; both ends on the view or the fragment is not drawn; ink `INK_FX[a >> 4]`: sun 7, glow 0, red 3 (white, white, magenta on CGA; lit on Hercules) |
 | the fireball | 0..15 (`FX_CORE`) | a flare-kind MARK at the centre in sun 7, which R3D twinkles |
-| the field | 48 on | under 1.5 km (`FD_FAR` 3,000 hu): `FD_SHARDS` (3) SHARDS and `FD_GLINTS` (1) GLINT. Piece i along `FX_DIR[((tseed >> 8) + 3i) & 15]` at `rr = ((trad << 4) q) >> 2 + tri((tick >> 2) + 11i)`, `q = 1 + ((tseed >> (i + 1)) & 3)`, `tri(x) = |(x & 31) - 16|` (a quarter to the whole radius, breathing 0..16 hu: the drift); a shard is a line from it to it + `FD_SHARD[((tick >> 3) + 3i) & 7]` (3 pixels, eight angles: it TUMBLES), clamped to the view, hull 4 or steel 0 by `i & 1`; the glint a flare-kind mark in steel 7. From 1.5 to 12 km (`FD_DRAW`): one glint at the centre. Past 12 km: nothing |
+| the field | 48 on | under 12 km (`FD_DRAW` 24,000 hu): ONE `RRSC_FIELD` record (`RR_ABI` 16, 12.10.7) - its centre projected once (`fx_scale`), its radii `rx = min(127, ((trad << 4) kx) >> 6)`, `ry` likewise by `ky`, `n = min(FD_N 10, FD_N0 3 + (rx >> 2))` points, `tseed`, the tick, inks steel 0 (dots) and hull 4 (shards) - and `RRSF_FIELD`; R3D makes the pieces. Past 12 km: nothing. (Before `RR_ABI` 16 FLT drew a stand-in here: three shard LINES and a glint MARK under 1.5 km, one glint to 12 km - 12.10.6's "before" rows) |
 
 **The player's own death** has no field and no hull: FRAME notes the tick
 it first sees `EV_P_DEAD` (`SC_pdt`, FrameState `pdt`), and while the
@@ -2895,8 +2903,8 @@ from the THING, not the enemy, so it survives `despawn`.
 asked of SND. `EV2_FIELD` is there for a later "debris settles" cue.
 
 **The radar**: the cockpit's scope plots the enemy from `RRSI_POS` and no
-object 1; a field is published in RRSA (12.10.5) for a later scope pass
-and is not on the scope today.
+object 1; a field is published in RRSA (12.10.5) and is not on the scope
+today - 12.10.8 proposes the change.
 
 #### 12.10.4 The hooks for later (specified, NOT built)
 
@@ -3004,7 +3012,8 @@ it plays, on all three. **The field afterwards** costs ~37k a frame near on
 CGA (FRAME +14k, R3D +23k: three short lines and a mark, whose fixed costs
 in R3D dwarf their pixels), about 12% of the CGA target, and ~11k far (one
 glint). That is the price of drawing it with lines and marks, and the
-renderer pass (12.10.7) is what cuts it.
+renderer pass (12.10.7) is what cuts it - built: 15.4k near on CGA, ~12k
+far (12.10.7's table).
 
 **Lockstep**: the guest's blocks and its packet - object 0, the lines, the
 marks, the flash, RRSX's `PFLASH` and RRSA - equal `frame_objects` +
@@ -3017,10 +3026,128 @@ own fights in lockstep (none of its scripts kills).
 **FLT** is 15,659 bytes of image (+~1,000: the things in the tick, the
 bursts, the fields, RRSA), 56.4% of its 28KB slot.
 
-#### 12.10.7 The renderer pass (proposed for R3D and `rrrender.py`; not built)
+#### 12.10.7 The debris field, drawn by the renderer (`RR_ABI` 16, built 2026-12-06)
 
-What FLT draws today is the stand-in. Each of these takes work OUT of FLT
-and out of R3D's line pieces, and none changes a byte of the simulation:
+FLT publishes a field as ONE record and R3D makes its pieces. Nothing in
+the simulation moved: `RR_SIMVER` is 10 still, the tick is byte for byte
+the same, and `tests/regulus/*.rrc` replay as before (`rrsim.py
+--selfcheck`). `tools/rrrender.py`'s `field_pieces` and `draw_fields` are
+the rule; `tools/rrexact.py MACHINE ADAPTER fd` pins it with 23 scenes (a
+near field over a planet and a ship with the dust and the records full, the
+tick moving it five frames running, two fields, a far one, the view's four
+corners, centred off it, the largest and a point, with the marks and a
+flash, under NAV markers moved frame to frame, with streaks, in a
+sub-window, fewer, gone) - ALL OK on all four paths: CGA, Hercules into
+COMPOSE beside a colour card, the lone Hercules' two pages (`hercpage`:
+each page's history erasing its own; both pages drawn) and the planar card.
+
+**The record** (`RRSC_FIELD`, 11.1): after the marks, `RRSC_NFIELD` (0..2)
+then two 12-byte records - centre `cx, cy` (view pixels, signed), radii
+`rx, ry` (pixels, saturated at 127), `seed`, `n` (points, 0..16), the
+tick's low byte, two inks - read only when `RRSC_FLAGS` has `RRSF_FIELD`
+(8). `RRSC_XEND` 464 -> 490. FLT's `fl_fdfield` (`rrsim.fd_field`): drawn
+under 12 km (`FD_DRAW`) when the centre projects (`fx_scale`); `rx = min(127,
+((trad << 4) kx) >> 6)`, `ry` by `ky`; `n = min(10, 3 + (rx >> 2))`; inks
+steel 0 (dots: cyan on CGA) and hull 4 (shards: white). FRAME projects
+nothing more: no lines, no glint.
+
+**The pieces** come from a FIXED TABLE of 32 points of the unit disc
+(`r3_fpts` = `FIELD_PTS`; the selfcheck reads the assembly's copy): bins of
+a radius in 16 by their centres, area-uniform (a golden-angle spiral) in
+bit-reversed order, so any run of them spreads over the disc. A point is
+`ex = kx | sx << 7 | odd << 6 | phase << 5`, `ey = (16 + ky) | sy << 7`.
+The seed picks the run - points `st, st + 1, ...`, `st = (seed & 7) * 2`, at
+most 16, so the run ends in the table - and the mirror: seed bit 15 flips
+x's sign, bit 8 y's, bit 14 swaps the inks. The radii make two tables of
+16 a frame, `TX[k] = ((2k + 1) rx) >> 5` and `TY` by `ry` - 8.8 sums, no MUL
+- kept while the radii are unchanged (a field at a steady range builds
+them once). A piece is `x = cx -+ TX[kx]`, `y = cy -+ TY[ky]`, off the view
+not drawn. Even points are DOTS in the first ink; odd ones SHARDS in the
+second, `TUMBLE[((tick >> 2) + 2 phase) & 3]` = 3, 2, 1, 2 pixels from it,
+cut at the byte's end - the field's shards turn in two phases, every fourth
+tick.
+
+**Each piece is ONE BYTE of the dust's kind**: a byte record after the
+dust's (`r3_dkc`, `R3_DKMAX` = 40 a frame between them, `RRD_MAXDUST` 80),
+so last frame's are erased by `r3_erase`, listed by `r3_dirty` and kept per
+page by `r3_hswap` - the code that always ran for the dust, so no
+field-specific erase, list or page history. A field takes at most as many
+points as records are left at its start. The pieces are drawn LAST, after
+the marks and the markers (a ship or a planet never hides debris in front
+of it): `r3_lndrawx` and `r3_lndrawn` end in `r3_fddraw`. In R3D, a piece
+reads no variable: the field's constants (its centre, the view, the last
+point, the inks, the shards' masks, its mirror as the two signs' `JNS`/`JS`)
+are PATCHED into the loop once a field, so a piece is two `XLAT`s, its row's
+offset, one more `XLAT` for its pixels (`r3_ftab`'s mask runs by `x & pm`)
+and the byte (the planar card's plotted after by `r3_dplotp0`).
+
+**The plain frame pays nothing**: the field's door is behind the
+extension's (`RRSF_EXT` then `RRSF_FIELD` and a new `RRSC_SEQ`), and the
+Skirmish bad scene (6.5's bench, 120 frames, areas EMPTY and PLANET) is the
+same to the noise on all three adapters: CGA 326k / 388k mean before and
+after, Hercules 369k / 443k, VGA 298k / 353k.
+
+**What it costs** (MartyPC, `rrbench`'s fight with the enemy cleared and
+thing 0 pinned as a field each frame - trad 12, `tage` 255, 700 hu ahead
+(350 m), 2,000 (1 km), 4,000 (2 km) - the guest's record checked against
+`fd_field` every frame; W1.FRAME + W2.DRAW above the same flight with no
+field, thousands of cycles a frame, mean over 45 frames, `RR_ABI` 15 -> 16):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| the field 350 m (10 points; 16 before) | 40.4 -> **15.4** | 35.2 -> 14.8 | 36.2 -> 15.0 |
+| the field 1 km (9 points) | 40.8 -> 14.5 | 35.3 -> 14.5 | 33.7 -> 15.7 |
+| the field 2 km (6 points; one glint before) | 9.5 -> 12.2 | 8.5 -> 13.1 | 8.5 -> 11.8 |
+| the burst (`tage` swept 0..47: the lines, unchanged) | 70.3 -> 69.9 | 80.0 -> 73.0 | 63.9 -> 59.5 |
+
+and V.PRESENT on CGA +7.2k -> +4.0k near (the pieces' bytes, VIDC's copy).
+Of the near field's 15.4k on CGA, FLT's FRAME is +3.8k (the thing, its one
+projection, the record) and R3D +11.6k: some 3.8k fixed - the extension's
+copy, the door, the patches, the counts - and about 780 cycles a POINT, of
+which ~640 make and plot the byte and ~140 are its erase and list next
+frame. A field approaching or receding rebuilds TX and TY every frame:
++1.1k. Two near fields at once take the 40 records between them (the dust
+first). **The target was 15k near on CGA, from 37k; it is 15.4k.** The
+levers left, each measured or counted: `FD_N` 9 (-0.8k a point, and the
+field reads thinner); the per-point list copy folded into the loop (~55 a
+point, needs a register the loop has not got); the fixed `MUL`/`DIV`s of
+`r3_fddraw` and `r3_fdone` (~330); a 4x unrolled loop with no flag tests
+(~50 a point for ~300 bytes of image). The far field is dearer than the one
+glint it replaces (+3k at 2 km): six pieces against a single mark.
+
+**Why not one box** (the proposal's item 2): the field's pieces drawn
+inside its box, erased and listed as ONE piece. Near, the box is the
+field's whole extent - rx 69, ry 57 at 350 m, 35 bytes by 116 rows on CGA -
+and erasing it and VIDC's copy of it are each ~4,000 bytes a frame - tens of
+thousands of cycles each - against one byte a piece for the single-byte
+pieces.
+A box is the cheap shape only when the field is small, and then the pieces
+are few anyway.
+
+**`RRMK_FRAG` was not built**: the field's shards are the byte records'
+mask runs and need no mark kind, and the burst stays lines (below).
+
+**The burst's fragments stay LINES.** Drawn by the same record (a field
+whose radius grows `(FX_V0 + 2) x a`), the burst is cheaper only in its
+late frames and does not look as good: six radial streaks that detach and
+fly out read as an explosion, a ring of specks reads as dust
+(the wave's look sheets, made with `rrrender` and not committed: lines
+above, the field below, ages 4 to 40). And the burst already costs less than the ship
+it replaces (12.10.6), so there is nothing to buy back.
+
+**Bytes**: R3D 19,688 + 7,210 -> 20,362 + 7,334 (82.1% -> 84.5%), R3DC
+19,276 + 5,898 -> 19,945 + 6,022 (76.8% -> 79.2%), R3DP 20,027 + 6,754 ->
+20,674 + 6,926 (81.7% -> 84.2%), R3DH 19,609 + 8,065 -> 20,261 + 8,237
+(84.5% -> 87.0%): +647 to +674 bytes of image (`r3_fddraw`, `r3_fdone`,
+the tables: points 64, masks 24, scales 32) and +124 to +172 of bss (the
+byte records grew from 32 to 40 a frame, x3 on a page). FLT 15,659 ->
+15,511 (56.4% -> 55.9%): the stand-in's shards and glint gone.
+
+#### 12.10.7.1 The proposal it came from (2026-12-05)
+
+The items as proposed, kept for the record; item 2 is built as above (not
+in one box: 12.10.7's *Why not one box*), item 1 was not needed, item 3 is
+still to come:
 
 1. **`RRMK_FRAG` 3, a mark kind**: a 3-pixel bent shard - `x0, y0` its
    pixel, `x1` its tumble (0..3), `y1` unused - one piece like any mark;
@@ -3044,6 +3171,57 @@ and out of R3D's line pieces, and none changes a byte of the simulation:
 
 The wave's pictures include `mock-renderer-pass-{cga,herc}.png`, all three
 drawn with `rrrender`'s own primitives.
+
+#### 12.10.8 The field on the radar (PROPOSED, not built: VID's)
+
+The cockpit's scope (`vid_kscan`, 13.3) plots ONE contact: the enemy from
+`RRSI_POS` and `RRSI_RANGE`, or NAV's selection when there is no enemy
+(`RRSIF_NOTGT` with a range). The proposal puts the nearest debris field on
+it when there is neither - the same dot, so the scope shows where the
+wreck you just made, or the salvage you are flying to, lies.
+
+**What FLT publishes: nothing new.** RRSA (12.10.5) already carries each
+live thing - `RRSAT_KIND` (`TK_FIELD` 1), `RRSAT_RANGE` (hu, phase 0's) and
+`RRSAT_POS` (3 x dw, the sim's frame, y UP, hu) - in the SAME conventions
+as `RRSI_POS` and `RRSI_RANGE`, which is what the scope's arithmetic eats.
+FLT writes RRSA every frame now and no `RR_ABI` change is needed.
+
+**What VID draws** (rrvidhud.inc, VIDH and VP alike):
+
+1. `vid_iv`'s copied span grows to take RRSA's first thing: RRSA follows
+   RRSX in SCENE (592 = 574 + 18), so `VIV_N` moves from `VIV_X +
+   RRSX_SIZE` to `VIV_X + RRSX_SIZE + RRSA_THING + RRSAT_SIZE` (+14 bytes,
+   even) and the existing compare-and-copy reads it with no new code. bss
+   +14; cycles about +200 a frame (seven words compared).
+2. `vid_kscan` picks its SOURCE once, into a register: the enemy's (or NAV's)
+   `RRSI_POS` / `RRSI_RANGE` as today; else, when `RRSA_N` > 0, thing 0's
+   kind is `TK_FIELD` and its range is 16 or more, `RRSAT_POS` /
+   `RRSAT_RANGE`; else no dot. The nine `[vid_iv + RRSI_POS + k]` reads
+   become `[di + k]` reads off that register, and the three-word key's
+   compare and copy become `repe cmpsw` / `rep movsw` - the dot, its
+   ahead/behind shape (`RPH_DOT`, +8 for a ring), `vid_clamp`, `vid_dmask`
+   and `vid_dbox` are unchanged. The enemy wins over a field, as the fight
+   is what the scope is for.
+
+**Predicted bytes**: the source selection is about +22 bytes (three tests
+and two `mov di`); the register form of the nine reads saves about 9 (4- to
+3-byte encodings) and the string compare and copy about 20 (six
+`mov`/`cmp` pairs of 4 bytes each become two 3-byte `mov cx` and two string
+instructions), so VIDH moves by about **-7 to +5 bytes**: the change pays
+for itself out of `vid_kscan`, which is where VIDH's ~20 bytes under its
+line come from. **Predicted cycles**: +~200 a frame for the wider copy,
++~60 for the source test; the dot's redraw only when its pixel moves, as
+today (a dot change, traced on CGA in this wave, is `vid_kscan` ~0.8k plus a
+`vid_dbox` ~1.3k on CGA).
+
+**Not in this step**: a field's own glyph (a hollow cluster, so a field and
+a ship read apart on the scope) is two more 8-byte sprites a panel in VIDH's
+art; and the enemy AND a field at once need a second scanner instrument -
+an `RPI` row, its 32-byte cache and its share of `VID_CHECKS` - some 60-80
+bytes of VIDH that are not there: they would come from moving the scanner's
+arithmetic (`vid_kscan`'s `imul`/`idiv` pair and `vid_clamp`) into FLT,
+which would publish the dot's scope position in RRSA instead of the
+position (two bytes a thing, an `RR_ABI` change).
 
 ## 13. The cockpit and its instruments (VID)
 
