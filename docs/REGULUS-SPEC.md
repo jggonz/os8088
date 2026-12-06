@@ -9182,3 +9182,27 @@ on, the nose along the world's x sees it at 74 degrees.
 
 **Numbers:** `RR_SIMVER` **19**; every `tests/regulus/*.rrc` regenerated.
 
+
+#### 18.22.2 A row reads which song plays (G-S10)
+
+SND's playing song is the control block's byte `RRSNC_SONG`, and
+`regulusnavkeys.song_now` reads it (`SONG_*` from `build/rrgen/rrsnd.inc`,
+by name). No byte of the guest changed; `regulus-lane` now reads it at
+every one of its three lanes:
+
+- **in the lane**, within 3 s of the mode row `LANE`: `lane` (`sn_msong`'s
+  `RRMO_LANE` row);
+- **at its end**: the `arrive` sting with the mode `SYSTEM` (`sn_trans`'s
+  `LANE` -> `SYSTEM` row; the sting is 2.6 s; polled for up to 12 s of guest
+  time), then `system`;
+- **then a fight** in the system the third lane made: regulusnavkeys'
+  `fight_music` (an intercepting seed poked before a J, as
+  `regulus-gen-replay` does it): `system` before, `combat` while the enemy
+  is present, the mode's song once it is won. Its "Tab to the gate" takes
+  the POI named `LANEGATE` where there is one and the system's first gate
+  where there is not (a galaxy's gates are named for their nodes).
+
+On the speaker the row sets `RRSNCF_SPKMUS` first, as `fight_music` does,
+so the mode's music sounds and its song is there to read. Red: SND's
+`RRMO_LANE` row made `SONG_JUMP` fails the lane's read; the `LANE` ->
+`SYSTEM` sting row taken out fails the arrival's.

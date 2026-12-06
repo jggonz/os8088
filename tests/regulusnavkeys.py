@@ -378,7 +378,11 @@ def fight_music(m, p, tag, at):
         got = song_is((n["system"],), "the system's song before the fight")
         check(got == n["system"], "%s: before the fight SND plays %s, not system"
               % (tag, nm(got)))
-    lg = next(i for i, q in enumerate(SY["pois"]) if q["name"] == "LANEGATE")
+    lg = next((i for i, q in enumerate(SY["pois"]) if q["name"] == "LANEGATE"),
+              None)                         # (a galaxy's system names its
+    if lg is None:                          # gates for their nodes: its
+        lg = next(i for i, q in enumerate(SY["pois"])   # first, then)
+                  if q["kind"] == N.K_GATE)
     here = at
     for go in range(0 if fought else 6):
         dest = lg if here != lg else DEST

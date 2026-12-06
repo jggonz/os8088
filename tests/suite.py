@@ -4095,9 +4095,12 @@ SOAK = [
         "and visited bit, the overlay off; after each, F9's FLIGHT0n.RRC "
         "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
         "record and its NAV where the guest's is (the second and third a "
-        "LOST segment's fresh start). LANESHOTS=dir keeps the tunnel's "
-        "frames. Red: the poke's node + 2 in place of + 1 fails it (the "
-        "record and the gate)",
+        "LOST segment's fresh start). The song (18.22.2): SND's RRSNC_SONG "
+        "`lane` in each lane, the `arrive` sting then `system` at its end, "
+        "and after the third lane regulusnavkeys' fight: `combat` while the "
+        "enemy is present. LANESHOTS=dir keeps the tunnel's frames. Red: the "
+        "poke's node + 2 in place of + 1 fails it (the record and the gate); "
+        "SND's RRMO_LANE row made SONG_JUMP fails the song",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,

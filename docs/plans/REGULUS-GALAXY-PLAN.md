@@ -142,7 +142,11 @@ it is verified. None is ticked: nothing is built.
   `rrgal.lane_packet` every frame (`regulus-lane-exact`) and drawn by R3D
   exactly as `rrrender` (`rrexact ... lane`); a choice in a lane is
   ignored. The `lane` song is in SND's table and the arrival's sting ends
-  it - not checked by a row (no row reads the playing song).*
+  it.*
+  *Owed after G6 (SPEC 18.22.2): `regulus-lane` reads SND's playing
+  song at every lane - `lane` in it, the `arrive` sting then `system` at
+  its end - and fights in the system the last lane made, `combat` while
+  the enemy is present.*
 - [x] **G-S11 Arrive in a system made on the spot.** You come out at the
   far gate with that gate behind you, facing the sun. The lane's
   vanishing point becomes the sun (no hop). The system is generated from

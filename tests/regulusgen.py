@@ -716,6 +716,23 @@ def lane_one(tag, machine):
         g = G.galaxy(gseed)
         node, seen = g["home"], {g["home"]}
         run = K["RRST_RUN"]
+        sn = NK.songs()
+        snm = lambda v: NK.songs.inv.get(v, v)          # noqa: E731
+        if m.read(NK.snd_ctl(m, p) + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:
+            M.heap_read(m, lambda mm: mm.write(NK.snd_ctl(mm, p) + K["RRSNC_FLAGS"],
+                                               bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")
+
+        def song_is(want, what, guest=20.0):            # (the speaker sounds
+            box = {}                                    # the mode's music
+                                                        # under SPKMUS, so the
+            def ok(mm):                                 # song is there to read)
+                box["s"] = NK.song_now(mm, p)
+                return box["s"] == want
+            try:
+                M.until(m, ok, what, guest=guest, poll=0.05)
+            except M.MartyError:
+                pass
+            return box.get("s")
         for k in range(3):
             p.wait_ticks(40)
             nb = g["nodes"][node]["nb"]
@@ -724,6 +741,10 @@ def lane_one(tag, machine):
             scene = p.block()["segs"]["SCENE"]
             m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
             p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+            got = song_is(sn["lane"], "the lane's song", guest=3.0)
+            check(got == sn["lane"] and p.block()["mode"] == K["RRMO_LANE"],
+                  "%s: lane %d: in the lane SND plays %s, not lane (REGULUS-SPEC "
+                  "18.20)" % (tag, k + 1, snm(got)))
             RF.shot(m, tag, "l%d-lane" % (k + 1))
             nfr = 0
             if shots and k == 0:
@@ -738,6 +759,15 @@ def lane_one(tag, machine):
                         m.advance(frames=2)
                 finally:
                     m.run()
+            got = song_is(sn["arrive"], "the arrival's sting", guest=12.0)
+            d = p.block()
+            check(got == sn["arrive"] and d["mode"] == K["RRMO_SYSTEM"],
+                  "%s: lane %d: at its end SND plays %s in mode %d, not the arrive "
+                  "sting in SYSTEM (REGULUS-SPEC 18.20)" % (tag, k + 1, snm(got),
+                                                            d["mode"]))
+            got = song_is(sn["system"], "the system's song after the sting", guest=8.0)
+            check(got == sn["system"], "%s: lane %d: after the arrive sting SND plays "
+                  "%s, not system" % (tag, k + 1, snm(got)))
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
             M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
                     guest=20.0)
@@ -771,6 +801,15 @@ def lane_one(tag, machine):
             f9_replay(m, p, tag, k, want, NK.nav_now(m, p))     # waits for)
             seen.add(to)
             node = to
+        # combat at an interception, in the system the last lane made
+        # (REGULUS-SPEC 14.3, 18.22.2): regulusnavkeys' fight, from the gate
+        keep = NK.SY, NK.DEST
+        NK.SY = sy
+        NK.DEST = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_PLANET)
+        try:
+            NK.fight_music(m, p, tag, NK.nav_now(m, p).here)
+        finally:
+            NK.SY, NK.DEST = keep
 
 
 def shift_f10(m, p, what):
