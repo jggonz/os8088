@@ -243,6 +243,11 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     # the document: wd_onwake clears [wd_argp] and then reads and draws it
     # under the lock, so the lock coming free after that is the load done
     done(lambda: rb("wd_argp") == 0 and rw("wd_len") > 0, "WELCOME.DOC to open")
+    # THE WINDOW THE LEGS WERE ARRANGED IN: SPEC.md 11.95 opens Word zoomed
+    # to CGA's whole band, where a page down and the page ups that follow no
+    # longer come back to the same top. Restore it, as wdscroll does.
+    dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1])
+    M.settle(m)
 
     def settle_height():
         for _ in range(400):
