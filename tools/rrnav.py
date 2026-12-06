@@ -1347,7 +1347,7 @@ def system_map(sy, adapter, at=None, sel=None):
         cv.text(lx, ly, 'RANGE %dK KM' % (run // 10), col['w'], tk)
         cv.text(lx, ly + 7 * tk, 'JUMP %.1f S' % (n / TICKS_S), col['w'], tk)
         cv.text(lx, ly + 14 * tk, 'RISK %d%%' % risk_pct(sy, P, sel), col['b'], tk)
-    cv.text(2, sh - 6 * tk, 'ARROWS SELECT  J ENGAGE  M BACK', col['a'], tk)
+    cv.text(2, sh - 6 * tk, 'ARROWS SELECT  J,ENTER ENGAGE  M BACK', col['a'], tk)
     rows = []
     for r in cv.px:
         rr = bytearray()

@@ -4667,7 +4667,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
 | **J** | held, bit 13 | engage the drive; in a jump, abort | NAV's tick, on the press |
 | **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10) | NAV's tick, on the press |
-| **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** engages its choice (17.12.1) | NAV |
+| **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
 | **S** | typed | SCAN: in contact the target's class in the CONSOLE form (again: closes it); else the selection's DEEP scan in the VIEWFINDER (17.12) - a POI's console form up or not; in the viewfinder: closes it | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
@@ -5675,7 +5675,7 @@ of the misses at its decision points (`rrnav.risk_pct`), worked out by
 NAV's own `nv_stop`, `nv_jpos` and `nv_zone` on a copy of the block that is
 put back. The choice is XORed onto the plot - a bracket and a dotted line
 from you - so Up and Down redraw two list lines, the info and the
-bracket. **J engages from the map**: the choice becomes the block's
+bracket. **J or Enter engages from the map** (Enter since 2026-12-06, the owner's ask; the key line says `J,ENTER:ENGAGE`): the choice becomes the block's
 selection and the first tick back in `SYSTEM` gets a J in its input word
 (the link's `RRSL_MJUMP` and `RRSL_MCHO`, 17.21, read by NAV's tick;
 `RRSV_SETINP`: FLT records it). The choice becomes the

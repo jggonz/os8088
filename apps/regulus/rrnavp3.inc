@@ -175,8 +175,10 @@ nv_gcon:
     out dx, ax
     mov ax, 0F01h
     out dx, ax
-    mov al, 3
-    mov ah, [nv_pxor]
+    mov al, 3                   ; the function: 18h XOR under nv_pxor, else
+    mov ah, [nv_pxor]           ; replace (the byte is 0 or 1: as the value
+    neg ah                      ; of register 3 a 1 was a ROTATE of one,
+    and ah, 18h                 ; function replace, so an XOR never undid)
     out dx, ax
 .x:
     ret
@@ -856,6 +858,8 @@ nv_kmap:
     cmp bl, 'M'
     je .back
     cmp bl, 'J'
+    je .jump
+    cmp al, 13                  ; Enter engages too (17.12.1)
     je .jump
     or al, al
     jnz .x

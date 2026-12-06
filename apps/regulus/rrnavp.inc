@@ -107,7 +107,7 @@ nv_s_hint2: db 'UP/DN  ENTER:CHOOSE', 0
 nv_s_hint3: db 'ENTER OR ESC: LEAVE', 0
 nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
-nv_s_mfoot: db 'ARROWS:SELECT  J:ENGAGE  M:BACK', 0
+nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0

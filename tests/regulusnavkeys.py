@@ -242,11 +242,29 @@ def map_jump_saved(m, p, tag):
     pick = (sel + downs) % npoi
     key(p, "KeyM", "M: the map")
     p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
-    p.wait_ticks(2)
+    p.wait_ticks(4)
+    # THE CHOICE TAKES ITS PATH WITH IT (the owner's report: Up and Down left
+    # the dotted path to the old choice behind): Down then Up must give back
+    # the map as it was, pixel for pixel - the old bracket and path XORed
+    # away, the list's two lines and the info redrawn
+    f0 = m.fbuf(0)[2]
+    key(p, "ArrowDown", "Down: the map's choice (and back)")
+    p.wait_ticks(3)
+    mid = m.fbuf(0)[2]
+    key(p, "ArrowUp", "Up: the choice back")
+    p.wait_ticks(3)
+    f1 = m.fbuf(0)[2]
+    nd = sum(1 for i in range(0, len(f0), 3) if f0[i:i + 3] != f1[i:i + 3])
+    check(mid != f0 and nd == 0, "%s: the map after Down and Up is not the "
+          "map before it: %d pixels differ (Down changed %s) - the old "
+          "choice's path or bracket was left on the screen" % (
+              tag, nd, "something" if mid != f0 else "NOTHING"))
     for _ in range(downs):
         key(p, "ArrowDown", "Down: the map's choice")
     RF.shot(m, tag, "k4m-map")
-    key(p, "KeyJ", "J: engage from the map")
+    # J engages; so does Enter (17.12.1, the owner's ask): each leg one
+    eng = "KeyJ" if tag == "cga" else "Enter"
+    key(p, eng, "%s: engage from the map" % eng)
     p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]),
            "the map's J back to flight", 20.0)
     M.until(m, lambda mm: nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP,
@@ -302,10 +320,10 @@ def map_jump_saved(m, p, tag):
     except AssertionError as e:
         ok2, msg2 = False, "rrnav parted: %s" % e
     check(ok2, "%s: rrnav.play_system: %s" % (tag, msg2))
-    print("regulusnavkeys: %s: the map's J to %d recorded as an EVENT; F9's "
-          "FLIGHT00.RRC (%d ticks, %d bytes) replays: %s" % (tag, pick, h["ticks"],
-                                                             len(data), msg),
-          flush=True)
+    print("regulusnavkeys: %s: the map's Down/Up left it as it was; its %s to "
+          "%d recorded as an EVENT; F9's FLIGHT00.RRC (%d ticks, %d bytes) "
+          "replays: %s" % (tag, "J" if eng == "KeyJ" else "Enter", pick,
+                           h["ticks"], len(data), msg), flush=True)
     return box["nv"].here
 
 
@@ -497,7 +515,7 @@ def one(tag, machine):
               "(want MERIDIAN %d pinned near %d, no enemy, SYSTEM)"
               % (tag, nv.here, it0, st.flags, d["mode"], DEST, N.T_PLANET_NEAR))
         RF.shot(m, tag, "k4-arrived")
-        at = map_jump_saved(m, p, tag) if tag == "cga" else nv.here
+        at = map_jump_saved(m, p, tag)
         fight_music(m, p, tag, at)
         check(desktop(m, tag) != desk, "%s: the machine in flight shows what "
               "the desktop showed - the restore check below would compare "

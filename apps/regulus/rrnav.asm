@@ -1053,7 +1053,8 @@ nv_tick:
     mov dl, FEVT_SELECT
     mov [es:si + RRST_REC + RRSR_DATA + 1], dx
 .nr:
-    or ax, 2000h
+    and ax, 0BFFFh              ; (the map's Enter engaged it: not also an
+    or ax, 2000h                ; Enter rising at an offer this same tick)
     push ax
     mov bx, ax
     RR_SVC RRSV_SETINP
