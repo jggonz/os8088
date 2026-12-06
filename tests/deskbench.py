@@ -421,6 +421,16 @@ def build(m, mo, settle, cp_fallback, say):
     dispcp.open_named(m, mo, S, settle, dx, dy, GIF)
     paint = new_window(m, before, "Paint", GIF)
     dispcp.unzoom(m, mo, S, paint)
+    # PAINT HAS NOTHING TO RESTORE TO: it sized itself at launch, so the
+    # title double-click leaves it as wide as the band, and the scene below
+    # needs it to OVERLAP Note Pad without swallowing it. Its grow box, while
+    # it is the front window, is how a user narrows it; 448 is inside that
+    # window on every adapter this runs on.
+    px_, py_, pw_, ph_ = dispcp.win_rect(m, S, paint)
+    if pw_ > 448:
+        mo.drag(px_ + pw_ - 4, py_ + ph_ - 4, px_ + 448 - 4, py_ + ph_ - 4)
+        settle(m)
+        say("  paint narrowed %d -> %d" % (pw_, dispcp.win_rect(m, S, paint)[2]))
 
     # --- 4. Note Pad, through README.TXT's ----------------------------------
     # The Disk window has to come forward to be navigated: open_named finds the
