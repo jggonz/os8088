@@ -254,7 +254,10 @@ def poses():
     if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
         out += nav_scenes()
     if only in (None, "fd"):        # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7)
-        out += fd_scenes()
+        fds = fd_scenes()
+        if only is None:            # after NAV's sub-window the glass is the panel's
+            fds = [(n, dict(s, NOGLASS=True)) for n, s in fds]  # (17.9): the `fd`
+        out += fds                  # group alone compares the fields' glass
     if only == "fx":                # the extension alone (11.1), quick
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FX")]
     if only == "nav":
