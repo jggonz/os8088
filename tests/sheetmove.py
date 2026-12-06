@@ -744,9 +744,13 @@ def main():
         # Both failed looking exactly like a stale sh_cellseg.
         pt = uncovered(m, S, sh_win, prefer_title=True)
         if pt is None:
-            print("FAIL: Sheet's title bar is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+            # On CGA there is none: the Disk window and heapfrag between them
+            # cover the band Sheet's bar is in. Its dock tile is the way back
+            # (dispcp.raise_covered), and a tile is not the grid, so the cell
+            # cursor stays where it was
+            dispcp.raise_covered(m, mo, S, sh_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         park(mo, m)
         shot1 = m.vram("cga")
