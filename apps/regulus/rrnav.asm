@@ -46,7 +46,9 @@ NP          equ RRST_NPRIV      ; NAV's DERIVED scratch: outside every CRC
 NP_TAG      equ NP + 0          ; dw 'NP': the direction tables are for NP_P
 NP_P        equ NP + 2          ; 3 dw
 NP_BTAG     equ NP + 8          ; dw 'AB': an area build is running for NP_BP
-NP_BP       equ NP + 10         ; 3 dw
+NP_BP       equ NP_P            ; 3 dw (the tables' P: TAG and BTAG never both)
+NP_PD       equ NP + 10         ; 3 dw: the candidate being placed, as nudged
+NP_PN       equ NP + 21         ; db its passes left; 0: none being placed
 NP_BSTG     equ NP + 16         ; db the next POI to sky; 0FEh placing; 0FFh done
 NP_BPIN     equ NP + 17         ; db the pinned (and near) POI, 0FFh none
 NP_NC       equ NP + 18         ; db candidates
@@ -695,6 +697,7 @@ nv_bstart:
     mov [NP_BSTG], al
     mov [NP_NC], ax             ; (and NP_CI)
     mov [NP_NK], al
+    mov [NP_PN], al
     mov word [NP_TAG], 0        ; the tables are this build's from now
     push es
     push ds
@@ -778,7 +781,9 @@ nv_bstep:
 .done:
     stc
     ret
-.place:
+.place:                         ; THE PLACING: a pass a step (a check and
+    cmp byte [NP_PN], 0         ; a push), so no tick carries a candidate's
+    jne .pp                     ; seven
     mov bl, [NP_CI]
     cmp bl, [NP_NC]
     jb .pl
@@ -789,7 +794,19 @@ nv_bstep:
     inc byte [NP_CI]
     xor bh, bh
     mov bl, [NP_CAND + bx]
+    cmp byte [NP_NK], NV_AREA_ITEMS
+    jae .pd                     ; four kept: the rest are glare
+    call nv_tptr                ; its true direction, seven passes
+    mov ax, [si]
+    mov [NP_PD], ax
+    mov ax, [si + 2]
+    mov [NP_PD + 2], ax
+    mov ax, [si + 4]
+    mov [NP_PD + 4], ax
+    mov byte [NP_PN], NV_NUDGE_PASSES + 1
+.pp:
     call nv_place
+.pd:
     clc
     ret
 .cand:                          ; THE CANDIDATES: bodies with a disc, sorted
@@ -902,19 +919,21 @@ nv_key:
 .k3:
     ret
 
-; nv_place - BL = a candidate: placed (nudged as make_area does) and kept,
-; or not (AREA_ITEMS kept already, it cannot be placed, it does not settle)
+; nv_place - ONE PASS of make_area's placing for the candidate being
+; placed (NP_CAND[NP_CI - 1], NP_PD as nudged so far, NP_PN passes left): a
+; check against every kept body - settled: kept; one it cannot be placed
+; beside: not kept - else a push from the one it violates most, and, the
+; passes spent, not kept. NP_PN is 0 when the candidate is done
 nv_place:
-    cmp byte [NP_NK], NV_AREA_ITEMS
-    jae .x
+    mov bl, [NP_CI]
     xor bh, bh
+    mov bl, [NP_CAND - 1 + bx]
     mov [NP_W4], bx             ; NP_W4 = the candidate
-    call nv_tptr                ; NP_D = its true direction
-    mov ax, [si]
+    mov ax, [NP_PD]             ; NP_D = it as nudged so far
     mov [NP_D], ax
-    mov ax, [si + 2]
+    mov ax, [NP_PD + 2]
     mov [NP_D + 2], ax
-    mov ax, [si + 4]
+    mov ax, [NP_PD + 4]
     mov [NP_D + 4], ax
     call nv_poi
     mov al, [si + 5]
@@ -924,8 +943,6 @@ nv_place:
     mov bx, [NP_TD + si]
     call nv_rule
     mov [NP_R], ax              ; its angle for the rule
-    mov byte [NP_R + 2], NV_NUDGE_PASSES + 1
-.pass:
     mov byte [NP_R + 3], 0FFh   ; the worst: none
     xor bp, bp                  ; BP = the kept item k (its offset)
 .k:
@@ -977,7 +994,7 @@ nv_place:
 .kd:
     cmp byte [NP_R + 3], 0FFh
     je .keep                    ; settled
-    dec byte [NP_R + 2]
+    dec byte [NP_PN]
     jz .x                       ; it did not settle
     mov bl, [NP_R + 3]
     xor bh, bh
@@ -985,7 +1002,13 @@ nv_place:
     mov ax, [NP_V]
     add ax, NV_NUDGE_MARGIN
     call nv_push
-    jmp .pass
+    mov ax, [NP_D]              ; (the next pass, the next step)
+    mov [NP_PD], ax
+    mov ax, [NP_D + 2]
+    mov [NP_PD + 2], ax
+    mov ax, [NP_D + 4]
+    mov [NP_PD + 4], ax
+    ret
 .keep:
     mov al, [NP_NK]
     mov ah, NV_ITEMSZ
@@ -1008,6 +1031,7 @@ nv_place:
     mov [di + 8], ax
     inc byte [NP_NK]
 .x:
+    mov byte [NP_PN], 0         ; the candidate done
     ret
 
 ; nv_over - AX = a dot, BX = a cosine -> DX:AX = their difference (s32).
@@ -2941,8 +2965,8 @@ nv_marks:
     mov si, bx
     shl si, 1
     mov [es:nv_fz + si], ax
-    or ax, ax
-    jg .zc
+    cmp ax, NV_FA_ZMIN          ; (51 degrees off the nose: never in a view)
+    jge .zc
     cmp bl, [es:nv_msel]
     jne .zn
 .zc:
@@ -3238,6 +3262,14 @@ nv_marks:
 ; the offer, else the selection's line (sel_text), else none. Written only
 ; when what it shows changes (NP_NKEY): a note is a cockpit redraw
 nv_note:
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    cmp byte [es:RRSI + RRSI_NOTE], 0
+    jne .own                    ; a note stands (ours, or SHL's: it wins)
+    cmp word [NP_NKEY], 0       ; ours was cleared (SHL clears the line as a
+    je .own                     ; flying mode begins): said again below
+    mov word [NP_NKEY], 0FFFFh
+.own:
     mov es, [NP_OWN]
     mov al, [NP_RF]
     or al, al

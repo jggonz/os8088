@@ -521,8 +521,9 @@ def markers(sy, dirs, W, g, sel, area=None, style=MK_SQUARE):
     cand = []
     for i, d in dirs.items():
         z = view_z(W, d)
-        if z <= 0 and i != sel:
-            continue
+        if z < FA_ZMIN and i != sel:        # (Wave N4: over 51 degrees off the
+            continue                        # nose no square can be in a view -
+            #                                 the cull is free, and proved so)
         cand.append((i != sel, -z, i))
     cand.sort()
     out = []
@@ -2764,9 +2765,39 @@ def selfcheck():
         assert globals()[name] == val, name
     assert [s_[0] for s_ in SITUATIONS] == ['POI', 'SCAN_FIGHT', 'SCAN_DEEP', 'HAIL_STN', 'HAIL_TAKEN']
     n += 1
+    # 12. THE TICK (nav_tick, Wave N4): a session through the overlay, Tab,
+    #     a spool, jumps, an abort, arrivals and interceptions - every tick's
+    #     word out handed back to nav_tick gives itself and the same state
+    #     (so a recording of FLT's words replays: step 9's rule), and a
+    #     recording of it replays through play_system
+    import random
+    rnd = random.Random(3)
+    fl = new_flight(sy, seed=11)
+    start = S.unpack_start(S.pack_start(fl))
+    words, seen = [], set()
+    while len(words) < 6000:
+        r = rnd.random()
+        inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
+                    (rnd.choice([1, 2, 4, 8, 0x40, 0x100]), rnd.randrange(1, 30)) if r < 0.5 else
+                    (0x1000, 1) if r < 0.58 else (0x0400, 1) if r < 0.78 else (0x2000, 1))
+        for _ in range(cnt):
+            twin = S.unpack_start(S.pack_start(fl))
+            out, ev = nav_tick(fl, sy, inp)
+            out2, _ = nav_tick(twin, sy, out)
+            assert out2 == out and S.pack_start(twin) == S.pack_start(fl), (len(words), inp, out)
+            if ev.event:
+                seen.add(ev.event[0])
+            S.tick(fl, out)
+            words.append(out)
+    assert {'depart', 'abort', 'area'} <= seen, seen
+    data, fin = record_system(start, words, sy)
+    ok, msg, _ = play_system(data)
+    assert ok and S.checksum(fin) == S.checksum(fl), msg
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
-          '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes)'
-          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total))
+          '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
+          'nav_tick: %d ticks idempotent, recorded and replayed)'
+          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words)))
 
 
 def main():
