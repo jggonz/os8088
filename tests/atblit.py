@@ -193,6 +193,22 @@ def drive(img, apps, machine, card, tree, census, shot=None):
                     os88geom.W_SEG, 2))
         ui.settle()
         sw, sh, splash = m.fbuf()                  # SCENE 1: the splash card
+        # ONLY THE SPLASH WINDOW IS THE PACKAGE'S. Since SPEC.md 11.95 the
+        # Disk window it was opened from fills CGA's desktop band behind it,
+        # and that window LISTS ARTFUL.O88's size and the disk's free space -
+        # which a knob arm changes by being a different build. It cost the
+        # row 86 pixels of "12.5x K / 74.51K" against "13.3x K / 75.30K"
+        # that no blit drew. So everything outside ArtfulType's own window
+        # rectangle is blanked, the same in both arms, before the compare.
+        wr = [o for o in ui.windows() if o.i == w.i][0]
+        splash = bytearray(splash)
+        for row in range(sh):
+            for col in range(sw):
+                if not (wr.x <= col < wr.x + wr.w
+                        and wr.y <= row < wr.y + wr.h):
+                    i = (row * sw + col) * 3
+                    splash[i:i + 3] = b"\0\0\0"
+        splash = bytes(splash)
         if shot:
             os88marty.write_png_rgb(shot.replace(".png", "-splash.png"),
                                     sw, sh, splash)
