@@ -211,7 +211,7 @@ vx_detach:
     mov [es:bx], ax             ; a hook that fires after this draws nothing
     mov word [es:bx+2], VX_KCODE ; and goes back the way this image would have
     mov bx, [vx_p_avail]
-    and byte [es:bx], ~VXA_BIT
+    and byte [es:bx], ~(VXA_BIT | VXA_VBE8) ; (and FSXM_VBE8's, 120.16)
     pop ax
     pop bx
     pop es
@@ -731,18 +731,26 @@ vx_info:
 
 ; -----------------------------------------------------------------------------
 ; vx_fsx - VXV_FSX (SPEC.md 120.16): the first 640x480x8 record, for a
-;          fullscreen bracket's FSXM_VBE8. CL = 0 asks, CL = 1 also SETS the
-;          mode (4F02h, banked, the BIOS clears the screen)
-; out: CF = 0, AX = the VBE mode number, DX = BytesPerScanLine, SI = the
-;      4F05h step of one 64KB page, CL = the 64KB pages the surface spans.
-;      CF = 1: no such record, or 4F02h failed (the mode untouched). BX, DI,
-;      ES and BP are kept. The set runs through vx_int10: this image's stack
+;          fullscreen bracket's FSXM_VBE8. CL = 0 ASKS; CL = 1 SETS the mode
+;          (4F02h, banked, the BIOS clears the screen) and writes its ROW -
+;          FSI bytes 0..13 (fsx.inc's fsx_mtab layout, which it asserts):
+;          window A (A000h or kern_mega's selector), 640, 480,
+;          BytesPerScanLine, VXR_FSXF, 8, the 64KB pages the
+;          surface spans, one display page, the 4F05h step of one 64KB page
+; in:  CL; for the SET, DX:DI = the caller's FSI block (drv_call hands the
+;      image ES = KERNEL_SEG, so the block's segment comes in DX)
+; out: CF = 0: the ASK has a record (AH clobbered); the SET wrote the
+;      row, DI past it (AX, DX, SI clobbered). CF = 1: no such record, or
+;      4F02h failed (the mode untouched, nothing written). BX, CX, ES and BP
+;      kept. The set runs through vx_int10: this image's stack. (The ASK's
+;      AX/DX/SI/CL answers and the kernel's fsx_vbe that kept them went in
+;      size pass vsp1 round 2: the row was the kernel's, and its fixup)
 ; -----------------------------------------------------------------------------
 vx_fsx:
     push bx
-    push di
+    push cx                     ; (CH is fsx_mode's id across the call)
     push es
-    mov di, cx                  ; DI = the argument (CL)
+    mov ah, cl                  ; AH = the argument (CL)
     mov ch, [vx_nmodes]         ; (0 = the image never initialised: no record)
     mov si, vx_modes
 .w:
@@ -759,37 +767,48 @@ vx_fsx:
     dec ch
     jmp short .w
 .f:
-    mov bx, di                  ; DI's high byte is the caller's CH: only CL
-    cmp bl, 1                   ; says "set"
-    jne .ans
+    dec ah                      ; only CL = 1 says "set"
+    jnz .yes
+    push dx                     ; the block's segment...
     push si
+    push di
     mov bx, [si+VM_MODE]
     mov ax, VBE_SET
     call vx_int10
+    pop di
     pop si
+    pop es                      ; ...in ES for the row
     cmp ax, VBE_OK
     jne .no
     mov word [vx_win], 0xFFFF   ; (the window the BIOS left is not ours)
     mov byte [vx_cursaved], 0
-.ans:
+    mov ax, [vx_wsel]           ; FSI_SEG: A000h, or the selector over it
+    stosw                       ; kern_mega handed VXV_PM (mega_vfixall's,
+    mov ax, 640                 ; the one its other rows carry)
+    stosw                       ; FSI_W
+    mov ax, 480
+    stosw                       ; FSI_H
+    xchg ax, bx                 ; (BX = 480 for the page count)
     mov ax, [si+VM_BPSL]
-    mov bx, 480
+    stosw                       ; FSI_STRIDE
     mul bx
     add ax, 0xFFFF              ; DX = pages: the high word, plus one if the
     adc dx, 0                   ; low word is not zero
-    mov ch, dl
+    mov ax, (8 << 8) | VXR_FSXF
+    stosw                       ; FSI_FLAGS, FSI_BPP
+    xchg ax, dx
+    mov ah, 1
+    stosw                       ; FSI_BANKS (the pages), FSI_PAGES (one)
     mov cl, [si+VM_WSH]
-    mov bx, 1
-    shl bx, cl                  ; BX = the page's 4F05h step
-    mov dx, [si+VM_BPSL]
-    mov ax, [si+VM_MODE]
-    mov si, bx
-    mov cl, ch                  ; CL = pages
+    mov ax, 1
+    shl ax, cl
+    stosw                       ; FSI_BSTEP
+.yes:
     db 0xA8                     ; test al, imm8 - the stc below: CF = 0...
 .no:
     stc                         ; ...and a jump here is CF = 1
     pop es                      ; (pops write no flag)
-    pop di
+    pop cx
     pop bx
     ret
 
@@ -3620,7 +3639,6 @@ vx_p_icog   dw 0
 vx_p_icop   dw 0
 vx_p_icoxy  dw 0
 vx_p_icoc   dw 0
-vx_p_kind   dw 0
 vx_p_pat    dw 0
 vx_p_blit   dw 0
 vx_p_b1     dw 0
@@ -3628,7 +3646,6 @@ vx_p_b1hm   dw 0
 vx_p_scroll dw 0
 vx_p_spans  dw 0
 vx_p_fontfg dw 0
-vx_p_cfgve  dw 0
 vx_p_kret   dw 0                ; a kernel `ret`: where a tail hook goes back
 vx_p_null   dw 0                ; ...and the kernel's draw-nothing entry
 vx_p_fontlim dw 0               ; font_last, font_span: the LIVE glyph bounds

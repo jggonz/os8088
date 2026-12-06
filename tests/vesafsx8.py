@@ -13,8 +13,9 @@ window moved with int 10h AX=4F05h and FSI_BSTEP so the picture crosses all
 five windows.
 
 WHAT IT ASSERTS
-  the fact   fsx_vbe (the kernel's cell, vx_boot_x's publish of the driver's
-             answer): mode 0101h, stride 640, five 64KB pages
+  the fact   vid_avail's VID_A_VBE8 beside VID_A_VESA (vx_boot_x's publish of
+             the driver's ask); the stride, pages and window step are the
+             row VXV_FSX's SET writes into the block, which the glass checks
   the mode   fsx_cur = 9 and the screendump is 640x480
   the glass  every sampled pixel (a bar centre in every 7th row, so every
              window and the seams between them) is the colour the package's
@@ -179,15 +180,11 @@ def main():
         if (sw, sh) != (vesa.WANT_W, vesa.WANT_H):
             fails.append("before: screen is %dx%d, want %dx%d"
                          % (sw, sh, vesa.WANT_W, vesa.WANT_H))
-        vbe = q.read(os88sym.linear("fsx_vbe"), 7)
-        mode = vbe[0] | (vbe[1] << 8)
-        stride = vbe[2] | (vbe[3] << 8)
-        step = vbe[4] | (vbe[5] << 8)
-        pages = vbe[6]
-        if mode != 0x0101 or stride != 640 or pages != 5 or step not in (1, 2):
-            fails.append("fsx_vbe = mode %04X stride %d step %d pages %d: want "
-                         "0101h, 640, 1 or 2, 5 - VXV_FSX's answer was not "
-                         "published at attach" % (mode, stride, step, pages))
+        avail = q.read(os88sym.linear("vid_avail"), 1)[0]
+        if avail & 0x50 != 0x50:
+            fails.append("vid_avail = %02X: want VID_A_VESA (10h) and "
+                         "VID_A_VBE8 (40h) lit - VXV_FSX's ask did not find "
+                         "the 640x480x8 record at attach" % avail)
         fsx_cur = os88sym.linear("fsx_cur")
         q.hmp("sendkey g")
         os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 9, secs=30.0,

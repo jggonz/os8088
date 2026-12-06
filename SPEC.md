@@ -116616,8 +116616,9 @@ not a guess, §47:
 `*` id 9 is offered only where VESA.DRV is attached and its mode table holds
 a 640x480x8 record (`kern_big`, `kern_emu` and `kern_mega`; `kern_small` has
 no VESA). It is the one id whose bit is not a function of `[vid_kind]` alone:
-`fsx_caps` adds bit 9 to the VGA and VESA rows while the kernel's `fsx_vbe`
-cell is non-zero - the fact `vx_boot_x` publishes at attach (SPEC.md 120.16).
+`fsx_caps` strikes bit 9 from the VGA and VESA rows unless `[vid_avail]`'s
+`VID_A_VBE8` is lit - the fact `vx_boot_x` publishes at attach (SPEC.md
+120.16).
 
 The EGA column is the **CGA-compatible modes only** (§39.24). Its own mode
 10h has no `FSXM_*` id — a fullscreen mode the desktop is already in buys
@@ -244720,11 +244721,13 @@ Then one private verb, `VXV_INIT` (0x40), hands the driver `vx_blk` in DX:SI
 — a table of **pointers**, `vid_dbg_blk`'s idiom (§57.4): every word names
 state that already exists (`vid_tab` row 4, `gfx_color`, `vga_xorm`,
 `vga_pn`, `gfx_sub_st`, `font_seg`, `wm_clip_r0`, `wm_clip_cm`, `cur_tabp`,
-`cur_hx`, `cur_drawn_x`, the `ico_*` cells, `vid_kind`, `gfx_pat`, `vx_ep`
+`cur_hx`, `cur_drawn_x`, the `ico_*` cells, `gfx_pat`, `vx_ep`
 itself, the two kernel addresses `vx_kret` and `vx_null`, and `font_last`
 with `font_span` - §6.7's LIVE glyph bounds, `VXB_FONTLIM`, which
 `VX_FONTRUN` reads with the table it bounds; until `VX_ABI_VER` 6 the run
-tested the constant 126 and drew every CP850 code as a blank cell). The driver
+tested the constant 126 and drew every CP850 code as a blank cell; until 7
+it also named `vid_kind` and `drv_cfg + CFG_VE`, which the driver never read).
+The driver
 banks the kernel's segment (ES) and COPIES the pointers, and **fills
 `vid_tab` row 4** (`vid_vxrow`, which is that row where the table is
 resident and the one resident row where it is not, §39.2) from the chosen
@@ -244735,7 +244738,8 @@ driver, and both ends assert their copy against it.
 
 `vx_ep` (dword, `.text`, initialised 0) and `vx_bpp` are armed by `vx_boot_x`
 from the attach answer; the driver's detach points `vx_ep` at the kernel's
-`vx_null` (`VXB_NULL`) and clears the `VID_A_VESA` bit through the block. A
+`vx_null` (`VXB_NULL`) and clears the `VID_A_VESA` bit - and `VID_A_VBE8`
+(§120.16) - through the block. A
 hook CAN fire after a detach - `drv_shutdown_x` detaches every driver while
 `[vid_kind]` is still `VID_VESA`, and the arrow, `cur_unlazy` and
 `vid_setmode` run before the machine leaves the GUI - so `vx_null` keeps the
@@ -245424,40 +245428,53 @@ description, and a package that wants depth at a window size has
 
 *The fact.* VESA.DRV's mode table is the card's, filtered (120.2.2); the
 kernel cannot read it, so the driver answers. **`VXV_FSX` (0x46,
-`kernel/vxabi.inc`, additive - `VX_ABI_VER` stays 6)**: CL = 0 ASKS, CL = 1
-SETS. Both walk the table for the first record of 640x480 at 8bpp and answer
-CF = 0 with **AX = the VBE mode number**, **DX = its BytesPerScanLine**,
-**SI = the window step** (the DX of `4F05h` for one 64KB page, `1 << VM_WSH`)
-and **CL = the 64KB pages the surface spans**; CF = 1 when the table has no
-such record, or - SETS only - when `4F02h` fails, with the desktop's mode
-still set (or the image predates the verb: `vx_entry`'s `.no`). SETS then
-issues `4F02h` for that mode with bits 14 and 15 clear (banked, and the BIOS
-clears the screen) through `vx_int10` - **on the image's own stack, which is
-why the kernel does not make the call itself**: a VBE BIOS is a deep call
-(120.3.4), and the bracket's task stack is the 512 bytes that measured
-overwrote the heap - and resets the driver's window cache and cursor state as
-`VX_SETMODE` does. BX, BP, DI and ES are kept.
+`kernel/vxabi.inc`)**: CL = 0 ASKS, CL = 1 SETS. Both walk the table for the
+first record of 640x480 at 8bpp; CF = 1 when there is none, or - SETS only -
+when `4F02h` fails, with the desktop's mode still set and nothing written (or
+the image predates the verb: `vx_entry`'s `.no`). The ASK answers CF = 0 and
+nothing else. SETS issues `4F02h` for that mode with bits 14 and 15 clear
+(banked, and the BIOS clears the screen) through `vx_int10` - **on the image's
+own stack, which is why the kernel does not make the call itself**: a VBE BIOS
+is a deep call (120.3.4), and the bracket's task stack is the 512 bytes that
+measured overwrote the heap - resets the driver's window cache and cursor
+state as `VX_SETMODE` does, and **writes the mode's ROW**: FSI bytes 0..13
+(53.4) at DX:DI - DX the caller's segment, because `drv_call` hands an image
+ES = `KERNEL_SEG` - with DI left past it: A000h, 640, 480, **the record's
+BytesPerScanLine** (`FSI_STRIDE`), `VXR_FSXF` = `FSIF_BANKED | FSIF_WINDOW`,
+8bpp, **the 64KB pages the surface spans** (`FSI_BANKS`), one display page,
+and **the window step** (`FSI_BSTEP`: the DX of `4F05h` for one 64KB page,
+`1 << VM_WSH`). `fsx.inc` asserts the layout is `fsx_mtab`'s. BX, BP and ES
+are kept.
 `vx_boot_x` (`.boot3`, so no resident byte) sends the ASK after `VXV_INIT` and
-stores the answers in `fsx_vbe` (`.bss`, 7 bytes, VID_EXT builds only: mode,
-stride, step words and the pages byte; the mode word is the flag and is 0 at
-rest). A driver attached later by the run-time attach path (120.14) publishes
-the same: `cp_vx_attach`, both arms, calls `cp_vx_fsx` (`CTRL.DRV`, 0 resident
-bytes) right after `VXV_INIT` (kern_mega: after `VXV_PM`, before the image is
-moved above 1MB), which sends the same ASK and stores the same seven bytes -
-or zeroes the mode word when the image predates the verb. Until that call a
-tick lit `VID_A_VESA` and left `fsx_vbe` at 0, so id 9 was not offered until
-the next boot. `fsx_vbe` needs no clear on detach: `fsx_vbeok` requires
-`VID_A_VESA`, which the detach clears, and the next attach rewrites it.
-`tests/vesatick.py` (`vesatick`, `mega-vesatick`) asserts `fsx_vbe` = mode
-0101h, stride 640, five pages after the tick and zero before.
+lights **`VID_A_VBE8`** (`[vid_avail]` bit 6, a bit no kind owns) when it
+answers CF = 0. A driver attached later by the run-time attach path (120.14)
+publishes the same: `cp_vx_attach`, both arms, expands `CP_VX_FSX` (`CTRL.DRV`,
+0 resident bytes) right after `VXV_INIT` (kern_mega: after `VXV_PM`, before
+the image is moved above 1MB). The detach clears it with `VID_A_VESA` (the
+driver's `and` through `VXB_AVAIL`, `~(VXA_BIT | VXA_VBE8)`). Until the
+run-time ask a tick lit `VID_A_VESA` alone, so id 9 was not offered until the
+next boot. `tests/vesatick.py` (`vesatick`, `mega-vesatick`) asserts the bit
+dark before the tick, lit after it and dark after the untick.
 
-*The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s `VID_A_VESA`
-(lit while the image is attached, cleared by its detach) **and** `fsx_vbe` non-zero -
-then the ordinary preamble (the extended-desktop collapse, the progress widget),
-then `VXV_FSX` SETS through `drv_call` on `vesa_row`. A refusal is CF = 1 and
-the desktop's mode intact. The block is `fsx_mtab`'s row 9 - A000h, 640, 480,
-flags `FSIF_BANKED | FSIF_WINDOW`, 8bpp, 1 page - with `FSI_STRIDE`, `FSI_BANKS`
-and `FSI_BSTEP` replaced by `fsx_vbe`'s (53.4). Pages: one (`FSI_PAGES` = 1);
+**Size pass vsp1 round 2** moved the row to the driver: until then the ASK
+answered the mode, stride, step and pages, `vx_boot_x` and `CP_VX_FSX` kept
+them in `fsx_vbe` (7 bytes of `.bss`), `fsx_mtab` carried a row 9 and
+`fsx_mode` a 28-byte fixup copying the three words into the block, and
+`fsx_vbeok` (15 bytes) tested `VID_A_VESA` and the mode word - kern_big's
+resident image fell 61 bytes (`.text` -54, `.bss` -7; kern_mega 59: `.text`
+-50, `.bss` -7, `.lowbss` -2) and CTRL.DRV 16, with VESA.DRV +6 (`VX_ABI_VER`
+7: the SET's contract and the detach's mask changed, and `vx_blk` lost
+`VXB_KIND` and `VXB_CFGVE`, two pointers the driver never read).
+
+*The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s
+`VID_A_VBE8` (lit while an image whose table holds the record is attached,
+cleared by its detach) - then the ordinary preamble (the extended-desktop
+collapse, the progress widget), then `VXV_FSX` SETS through `drv_call` on
+`vesa_row` with DX:DI the caller's block. A refusal is CF = 1 and the
+desktop's mode intact. The row is the driver's (above) and `fsx_mode` enters
+its fill past the row copy, at `FSI_MODE`; on kern_mega it then puts A000h's
+selector (`[k_vsa]`) over `FSI_SEG`, as `mega_vwalk` does for every row of
+`fsx_mtab`. Pages: one (`FSI_PAGES` = 1);
 `OSAPI_FSX_PAGE` refuses it. **kern_mega, bracket in REAL mode
 (`FSXF_REAL`, 53.2.3): id 9 refuses (CF = 1)** - the image is reached through
 an LDT selector pair that real mode cannot load, and the kernel's own `4F02h`
@@ -246509,7 +246526,7 @@ The bit is lit after the arrangement was made, twice, and cleared once:
 `VX_CURPUT` and `VX_CURMOVE` read `cur_drawn_x`/`y`, which are VIRTUAL, and
 treated them as the display's own - true only at the origin (120.12.3). The
 block gains **`VXB_ORG`, a pointer to `vid_ox`/`vid_oy`** (appended at offset
-60: additive, `VX_ABI_VER` stays 6), and `vx_curcell` subtracts the origin
+60: additive, `VX_ABI_VER` stays 6; offset 56 since `VX_ABI_VER` 7), and `vx_curcell` subtracts the origin
 after the hot spot - the subtraction the kernel's `cur_geom` makes. The mouse
 ISR has made the arrow's display current before any hook runs
 (`cur_move_multi`), so `[vid_ox]` is that display's. Six driver bytes and a
@@ -247236,7 +247253,7 @@ lit with the hook on the code half : `vx_prim`, the image above 1MB, the
 untick left every claim as it was, the re-tick armed again, and Set Primary
 drew the desktop at the Cirrus's 1024x768x16 (the script's one failure was
 that it expects Bochs's 800x600). `VXV_FSX`'s fact
-(`fsx_vbe`, §120.16) is published by `vx_boot_x` only; neither kernel's
+(then `fsx_vbe`, now `VID_A_VBE8`, §120.16) was published by `vx_boot_x` only; neither kernel's
 run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
 and not after a tick until the next boot. The wide face's `CPG_DRVON`
 reaches the same `cp_drv_on`, but `mega-vesatick` drives the compact face.

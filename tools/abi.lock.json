@@ -12,8 +12,8 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "508f16577349473e2a3c9daba32ecee430b4413e23bed76753db9515c4f17b04",
-  "version": 6
+  "fingerprint": "13682866f817f5d7086b5888c14a485191d687a0c94859a5d89ad15ffb011791",
+  "version": 7
  },
  "XM_ABI_VER": {
   "fingerprint": "114f77439b31382fb16b939b64cda26da58be28cebac546af3f9223102db339b",
@@ -2869,6 +2869,13 @@
    "guard": "DRV_VER",
    "reason": "merge elendilon into the VESA/MCGA branch: additive SDK changes from both sides",
    "to": 14
+  },
+  {
+   "fingerprint": "13682866f817f5d7086b5888c14a485191d687a0c94859a5d89ad15ffb011791",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_ABI_VER 7 (size pass vsp1 round 2): VXV_FSX's SET writes FSXM_VBE8's FSI row into the caller's block at DX:DI and the ASK answers CF alone, so the kernel's fsx_vbe, fsx_mtab row 9 and fsx_mode's fixup go; the detach clears the new VID_A_VBE8 (VXA_VBE8) with VID_A_VESA; VXB_KIND and VXB_CFGVE, which the driver never read, leave vx_blk. A version-6 VESA.DRV cannot run beside this kernel: bump, and the attach refuses the mismatch.",
+   "to": 7
   }
  ]
 }

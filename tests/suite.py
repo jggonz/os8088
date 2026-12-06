@@ -7814,8 +7814,8 @@ SOAK = [
     Row("vesafsx8", "soak", py("tests/vesafsx8.py"), 25.0,
         "FSXM_VBE8, a bracket in a VBE mode (SPEC.md 120.16, 53.4): "
         "build/vesafsx8.img is vesa.img plus an AUTOSTRT link to VESAFSX8.O88 "
-        "on build/vxfsx8.img. The kernel's fsx_vbe cell must carry VESA.DRV's "
-        "VXV_FSX answer (mode 0101h, stride 640, five pages); key g takes the "
+        "on build/vxfsx8.img. vid_avail's VID_A_VBE8 must be lit beside "
+        "VID_A_VESA (VXV_FSX's ask at attach); key g takes the "
         "bracket, the screendump must be 640x480 and every sampled pixel the "
         "colour the package's formula and DAC ramp name - the picture crosses "
         "all five 64KB windows, moved with int 10h 4F05h and FSI_BSTEP, so a "

@@ -34,6 +34,11 @@ VID_A_MCGA  equ 1 << VID_MCGA    ; bit 5. An MCGA machine is MCGA + CGA (mode
 VID_A_VESA  equ 1 << VID_VESA    ; bit 4. Lit by vx_boot_x when VESA.DRV
                                  ; attaches, and by nothing a probe can find:
                                  ; the probe IS the driver (SPEC.md 120.2)
+VID_A_VBE8  equ 0x40             ; bit 6, NO KIND: lit beside VID_A_VESA when
+                                 ; the driver's table has FSXM_VBE8's 640x480x8
+                                 ; record (VXV_FSX's ask), cleared with it by
+                                 ; the detach - fsx_caps' and fsx_mode's whole
+                                 ; test for id 9 (SPEC.md 120.16)
 
 ; SPEC.md 39.19.2's placements. TWO and not four, because the primary is
 ; always at the virtual origin, so "which monitor is on the left" is answered
