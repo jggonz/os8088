@@ -73,10 +73,12 @@ sc_init:
     mov [es:RRSI + RRSI_CONS], al
     mov [es:RRSP + RRSP_SERIAL], al
     mov [es:RRSP + RRSP_STING], al
+    mov dl, [es:RRSL + RRSL_SSCAN]  ; (a Skirmish's S that asked for us)
     mov di, RRSL                ; THE LINK: nothing held, nothing asked
     mov cx, RRSL_SIZE / 2
     cld
     rep stosw
+    mov [es:RRSL + RRSL_SSCAN], dl
     mov byte [es:RRSL + RRSL_VPOI], 0FFh
     mov byte [nv_lhere], 0FEh   ; (where the flight starts: a hail too)
     mov byte [nv_pdis], 0FFh
@@ -96,10 +98,19 @@ sc_init:
 ; dock screen, PANEL the viewfinder. COSMETIC: nothing here is in a block
 ; =============================================================================
 sc_frame:
-    inc word [nv_rep + NVR_FRAMES]
-    mov [nv_now], dx            ; the tick counter (the notes' clock)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
+    cmp bl, RRMO_FLIGHT         ; A SKIRMISH (RR_ABI 19): nothing to do
+    jne .nf                     ; until SHL's S and while no form is up -
+    mov es, [rr_ctx + RRC_SCENE]    ; the frame's whole cost when S is
+    mov al, [es:RRSL + RRSL_SSCAN]  ; never pressed
+    or al, [nv_pform]
+    jnz .nf
+    clc
+    retf
+.nf:
+    inc word [nv_rep + NVR_FRAMES]
+    mov [nv_now], dx            ; the tick counter (the notes' clock)
     mov [nv_rep + NVR_MODE], bl
     call nv_pgeo
     mov es, [rr_ctx + RRC_SCENE]
@@ -164,6 +175,11 @@ sc_frame:
     call nv_fpanel
     jmp short .x
 .f3:
+    cmp bl, RRMO_FLIGHT
+    jne .f4
+    call nv_skir                ; a Skirmish's scan
+    jmp short .x
+.f4:
     cmp bl, RRMO_SYSTEM
     je .go
     cmp bl, RRMO_JUMP
@@ -338,5 +354,6 @@ nv_cgak     equ nv_gly + 512         ; dw nv_cgat's colours (nv_ik, nv_pp)
 nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
 nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
-SC_BSS      equ nv_pdw0 + 2 - rr_image_end
+nv_pthr     equ nv_pdw0 + 2         ; db the threats standing (nv_cupd)
+SC_BSS      equ nv_pthr + 1 - rr_image_end
     RR_MODULE_END SC_BSS

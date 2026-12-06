@@ -302,10 +302,21 @@ nv_copen:
     call nv_cdraw
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSI + RRSI_CONS], 1
+    call nv_threat              ; (the threats standing at the open are not
+    mov [nv_pthr], al           ; the NEXT one: nv_cupd)
     mov ax, [nv_now]
     mov [nv_pt0], ax
     mov al, [G(RRG_GEN)]
     mov [nv_pgen], al
+    ret
+
+; nv_threat - AL = the threats now: a hit's flash, the missile warning, the
+; enemy's lock (RRSX), ORed. ES = SCENE
+nv_threat:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSX + RRSX_PFLASH]
+    or al, [es:RRSX + RRSX_WARN]
+    or al, [es:RRSX + RRSX_PLOCK]
     ret
 
 ; nv_cclose - a CONSOLE form down: the blocks' pixels back (unless a mode
@@ -545,8 +556,12 @@ nv_cupd:
     mov al, [G(RRG_GEN)]
     cmp al, [nv_pgen]
     jne .cl
-    cmp byte [nv_rep + NVR_MODE], RRMO_SYSTEM
+    mov al, [nv_rep + NVR_MODE]
+    cmp al, RRMO_FLIGHT         ; (a Skirmish's scan: nv_skir)
+    je .fl
+    cmp al, RRMO_SYSTEM
     jne .cl
+.fl:
     cmp byte [nv_psit], RRPS_POI
     jne .fight
     call .over
@@ -557,16 +572,23 @@ nv_cupd:
     jl .cl
     ret
 .fight:
-    mov es, [rr_ctx + RRC_SCENE]
-    mov al, [es:RRSX + RRSX_PFLASH]
-    or al, [es:RRSX + RRSX_WARN]
-    or al, [es:RRSX + RRSX_PLOCK]
+    call nv_threat              ; THE NEXT THREAT closes it - a bit that was
+    mov ah, al                  ; not standing at the last frame (a lock or
+    xchg ah, [nv_pthr]          ; a warning standing when S was pressed
+    not ah                      ; does not: in a Skirmish one almost always
+    and al, ah                  ; is, RR_ABI 19)
     jnz .cl
     mov ax, [nv_now]
     sub ax, [nv_pt0]
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
+    cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
+    jne .ct
+    test byte [es:FS_flags], FSF_ENEMY  ; (a Skirmish: no NAV block)
+    jz .cl
+    ret
+.ct:
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jz .cl
     ret
@@ -778,6 +800,33 @@ nv_kscan:
     jnc .x
     mov al, NVRF_NOREPLY
     jmp nv_refuse2
+.x:
+    ret
+
+; nv_skir - a SKIRMISH's frame (mode FLIGHT, RR_ABI 19): SHL's S, left in
+; the link (RRSL_SSCAN), opens the enemy's class in the CONSOLE form - the
+; text a SYSTEM fight's S shows (SCAN_FIGHT) - or puts it down; then the
+; form's life as in a system (nv_cupd: 8 s, a threat, the enemy gone)
+nv_skir:
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_SSCAN]
+    or al, al
+    jz .u
+    cmp byte [nv_pform], RRPF_CONSOLE
+    je nv_cclose
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:FS_flags], FSF_ENEMY
+    jz .x
+    mov es, [rr_ctx + RRC_SCENE]
+    mov bh, [es:RRSI + RRSI_MODEL]
+    mov bl, RRT_TK_SHIP
+    mov dl, 0FFh
+    mov ah, RRPS_SCAN_FIGHT
+    call nv_popen
+.u:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    je nv_cupd
 .x:
     ret
 

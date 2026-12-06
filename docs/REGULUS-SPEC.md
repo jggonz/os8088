@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 18 (17: slot M3, 17.21; 18: the wreck, 12.10.7).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 19 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -98,12 +98,12 @@ What a slot holds at `RR_ABI` 17 (image + bss, `make regulus`'s table):
 | V | 20 | VID 14,574; VP 13,116; VIDC 11,483 | 71.2% |
 | W1 | 28 | FLT 16,030 | 55.9% |
 | W2 | 44 | R3DH 27,696; R3DP 27,600; R3DK 28,498; R3DC 25,967 | 63.3% |
-| M1 | 24 | SHL 15,817 | 64.4% |
+| M1 | 24 | SHL 15,868 | 64.6% |
 | S | 12 | SND 7,619 | 62.0% |
 | X1 | 16 | DBG 4,135 | 25.2% |
 | X2 | 8 | (nothing: REC is not built) | - |
 | M2 | 24 | NAV 10,741 (+ 3KB reserved for the system generator: 56.2%) | 43.7% |
-| M3 | 20 | SCR 13,654 | 66.7% |
+| M3 | 20 | SCR 13,817 | 67.5% |
 
 No module is near a segment's 64KB: the largest image + bss is R3DK's
 28,498 bytes, and the largest a cache row holds is 64,400 of its 65,536.
@@ -333,7 +333,7 @@ calls neither, so the nesting is one deep.
 |---|---|---|---|
 | 0 | `RRSV_FREAD` | DS:SI = a NUL 8.3 name, ES:DI = a buffer, CX = its bytes | CF=0 AX = bytes read (the whole file); CF=1 AX = `FERR_*` |
 | 1 | `RRSV_FWRITE` | DS:SI = a name, ES:DI = bytes, CX = count | creates or replaces; CF=1 AX = `FERR_*` |
-| 2 | `RRSV_MODREQ` | AL = a module id, or `RRQ_UNLOAD` \| a slot | queued for the frame's end; CF=1 queue full |
+| 2 | `RRSV_MODREQ` | AL = a module id, or `RRQ_UNLOAD` \| a slot | queued for the frame's end; CF=1 queue full. A module already in its slot is no request, CF=0 (`RR_ABI` 19: a load re-INITs it) |
 | 3 | `RRSV_MODEREQ` | AL = a mode row | queued likewise |
 | 4 | `RRSV_TONE` | BX = Hz (0 off), CX = ticks | CF=1 refused |
 | 5 | `RRSV_RAND` | - | AX = a COSMETIC random word (the spine's own generator; never feeds STATE) |
@@ -5034,6 +5034,24 @@ destination on the glass (17.20).
 J during a spool gives it up (no refusal); in contact, the enemy inside
 `ESCAPE_HU` gives it up with `DRIVE JAMMED`.
 
+**The nose in a map-engaged spool** (measured 2026-12-06, the owner's
+report that a jump engaged from the map "snaps the nose"). The map's J
+(`RRSL_MJUMP`) starts the SAME spool on the next SYSTEM tick, and the
+autopilot turns by FLT's rule at the ship's own `turn_rate`: on the
+emulated 5150 with CGA, a map J to a POI 127 degrees off the nose spooled
+85 ticks and its largest step was **3.60 degrees a tick, 6.4 a frame**; a
+cockpit J from the same kind of heading, 3.58 a tick and 7.6 a frame. The
+host model (`rrnav.nav_tick`, every KESTREL POI from four headings, fighter
+and gunship) never exceeds one tick's `turn_rate` either. No snap was
+reproduced; what was seen is that the turn shows only as dust and the
+scanner's dot - the overlay is off on the way back from the map, so the
+destination's marker first appears at the departure, and that reads as
+the nose arriving all at once. **The cap is already the ship's
+`turn_rate`** (a separate autopilot cap would be a tunable in
+`rrnav.py`, not added), and **no maximum time is needed**: the turn
+converges (any direction is reached, *checked*). Proposed, not built:
+the selection's marker shown through a SPOOL whatever the overlay.
+
 **The line.**
 
 ```
@@ -5773,7 +5791,7 @@ of each `RRPS_*`; the code tests no situation for a form):
 | situation | opened by | form | closes |
 |---|---|---|---|
 | `POI` 1 | itself: the overlay in effect (on, no contact, AREA) and the selection inside `COS_PICK` of the nose | CONSOLE | the selection leaves `COS_KEEP`, another is selected, the overlay goes; S or Esc put it away until the selection changes |
-| `SCAN_FIGHT` 2 | S with an enemy in contact: the enemy's CLASS entry, its HULL and SHIELD live | CONSOLE | a hit (`RRSX_PFLASH`), a missile or a lock on you (`RRSX_WARN`), your own lock (`RRSX_PLOCK`), the contact gone, 8 s (`NVP_CTIME` 291 ticks), S, Esc |
+| `SCAN_FIGHT` 2 | S with an enemy in contact, in a system or a Skirmish (17.21): the enemy's CLASS entry, its HULL and SHIELD live | CONSOLE | the NEXT threat - a hit (`RRSX_PFLASH`), a missile or a lock on you (`RRSX_WARN`), your own lock (`RRSX_PLOCK`) that was not standing the frame before (one standing when S was pressed does not: in a fight one nearly always is, and the form closed the frame it opened, `RR_ABI` 19); the contact gone, 8 s (`NVP_CTIME` 291 ticks), S, Esc (in a system) |
 | `SCAN_DEEP` 3 | S with a selection, out of contact: the POI's entry, its RANGE and DANGER live | VIEWFINDER | S, C, Esc |
 | `HAIL_STN` 4 | C with no hail raised, here a station with a hail entry | VIEWFINDER | S, C, Esc, a choice |
 | `HAIL_TAKEN` 5 | C with a hail raised | VIEWFINDER | S, C, Esc, a choice |
@@ -6385,7 +6403,7 @@ gunship: `KRAG C:ANSWER`, the fight's console form for 8 s, the console
 put back - on all three adapters.
 
 **Not run**: kern_mega; 86Box; an EGA; a Skirmish S (NAV is not loaded in
-a Skirmish: the fight's console form is a SYSTEM fight's); the pirate's
+a Skirmish: the fight's console form is a SYSTEM fight's - built since, 17.21, `RR_ABI` 19); the pirate's
 hail answered in the viewfinder on the glass after this round's changes
 (it was, CGA, before the drop-out pin); paging (every KESTREL entry is one
 page); a recording made with F9 in a SYSTEM flight replayed by
@@ -6420,8 +6438,9 @@ in M2 with room to grow, and section 2's sizes were reworked for growth.
 **The module.** `apps/regulus/rrscr.asm`, id `RRM_SCR` 18, slot **M3**
 (the ninth, number 8, added at the end so no other slot's number moved),
 class `RRMC_KEEP`, 20KB. Six verbs: INIT, EXIT, INFO, SELFTEST,
-`RRV_M_TICK` (nothing: no row ticks it) and `RRV_M_FRAME`. 11,773 bytes
-of image and 1,881 of bss: 66.7% of the slot. It is NAV's Wave N6 code
+`RRV_M_TICK` (nothing: no row ticks it) and `RRV_M_FRAME`. 11,935 bytes
+of image and 1,882 of bss: 67.5% of the slot (`RR_ABI` 19; 11,773 and
+1,881 before a Skirmish's S). It is NAV's Wave N6 code
 moved whole - `rrnavp.inc`, `rrnavp2.inc`, `rrnavp3.inc` are included by
 SCR now, not by NAV - with:
 
@@ -6429,7 +6448,7 @@ SCR now, not by NAV - with:
 |---|---|
 | INIT | `RRSV_TRACE` 'SC'; the 8x8 glyphs (`RRSV_GLYPHS`); the panel (`RRSI_CONS`, `RRSP_SERIAL`, `RRSP_STING`) and the LINK cleared |
 | EXIT | the panel put away (`RRSI_CONS`, `RRSP_SERIAL` 0) |
-| FRAME | the page geometry; the keys (its own place in the queue, 6.2: SYSTEM's, the map's, the dock screen's, the panel's); then by the mode - `MAP` the map, `DOCK` the dock screen, `PANEL` the viewfinder, `SYSTEM` and `JUMP` the hails and the console form; last, the hail it holds into the link |
+| FRAME | the page geometry; the keys (its own place in the queue, 6.2: SYSTEM's, the map's, the dock screen's, the panel's); then by the mode - `MAP` the map, `DOCK` the dock screen, `PANEL` the viewfinder, `SYSTEM` and `JUMP` the hails and the console form, `FLIGHT` a Skirmish's S (below); last, the hail it holds into the link |
 
 **What NAV keeps**: INIT's pack read and block, the tick, the packet and
 the markers, the note and the message line, the backdrops, and in `PANEL`
@@ -6456,6 +6475,7 @@ CRC: cosmetic or consumed the next tick):
 | 4 `RRSL_MCHO` | db the map's choice (a POI) | SCR (the map) | NAV's tick: the selection, and `EVT_SELECT` (17.14) |
 | 5 `RRSL_VBACK` | db a viewfinder just closed: NAV's next SYSTEM frame redraws the backdrop | SCR (`nv_vclose`) | NAV's frame (cleared there) |
 | 6 `RRSL_VPOI` | db the viewfinder's planet (0FFh: none asked) | SCR (`nv_vplanet`) | NAV's `PANEL` frame, which takes it (0FFh back) |
+| 7 `RRSL_SSCAN` | db a Skirmish's S (`RR_ABI` 19) | SHL (S in `FLIGHT`) | SCR's `FLIGHT` frame, which takes it (0 back); SCR's INIT keeps it |
 | 8 `RRSL_VTAN` | dw its tangent, for the direction | SCR | NAV's `PANEL` frame |
 
 **The stage order** (15.1): in every row with both, `M3.FRAME` runs just
@@ -6467,12 +6487,35 @@ reader is M3's (`RRMF_KEYM3`, 6.2).
 **The cache**: SCR is `RRMC_KEEP` and every machine holds it beside NAV
 at the door (7.4's table), so entering a system is no miss.
 
-**A Skirmish's S scan** (17.12): a Skirmish's rows still name neither NAV
-nor SCR. A scan in a Skirmish would load SCR on demand into M3 (it holds no
-NAV state it cannot do without: the viewfinder's planet needs NAV's packet,
-a Skirmish's target does not), but the panel's text and the Skirmish's
-object view are not specified, so it is not built: it is the first user of
-this slot after the move.
+**A Skirmish's S scan** (17.12; `RR_ABI` 19, 2026-12-06). A Skirmish's
+rows still name neither NAV nor SCR, so a Skirmish starts with M3 as the
+title left it - empty after the door - and pays nothing for the screens.
+S in mode `FLIGHT` is SHL's key: it sets the link's **`RRSL_SSCAN`** (7,
+the byte that was padding) and asks `RRSV_MODREQ RRM_SCR`. The spine
+loads SCR between frames from the cache (`RRMC_KEEP`: every machine holds
+it from the door, so this is no disk read; a miss is a RETURN DOOR, 7.4,
+like any load the bracket cannot make). SCR's INIT keeps `RRSL_SSCAN` (the
+load it asked for) and its first `FLIGHT` frame takes it: with the enemy
+in contact (`FSF_ENEMY`) the enemy's CLASS entry (`RRT_TK_SHIP`, the
+packet's model) opens in the CONSOLE form as `SCAN_FIGHT`, the same form
+and text a SYSTEM fight's S shows; with the form up, S puts it down. The
+form then lives as in a system (`nv_cupd`): 8 s, the next threat, the
+enemy gone. Esc stays SHL's (the Skirmish's own Esc, to SETUP). SCR stays
+in M3 after that - a SYSTEM's rows name it anyway - and a second S is no
+load: **a module already in its slot is no request** (`RRSV_MODREQ`,
+5.2), because a load re-INITs and would forget the form on the screen.
+
+**The cost when S is never pressed.** `FLIGHT`'s row has the stage
+`M3.FRAME` between `W1.FRAME` and `W2.DRAW` (before the present, so the
+form is on the page that is shown). With M3 empty it is `rr_mcall`'s
+refusal, **69 cycles a frame** on all three adapters (`rrbench offcost`
+against the commit before, 2026-12-06: no other routine of any module
+moved - VID's image differs from the base's only in its `RR_ABI` byte, and
+VGA's flagged +33 in VID is the scene's). With SCR loaded and no form up,
+SCR's FRAME returns after one compare of the mode, `RRSL_SSCAN` and the
+form (`sc_frame`'s first lines). `tests/regulusnavkeys.py`
+(`skirmish_scan`) holds it: M3 empty in a Skirmish, S, SCR in M3 and the
+gunship's class in the form, S, the form down - on CGA and VGA.
 
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 

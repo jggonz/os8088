@@ -726,6 +726,8 @@ sh_flight:
     call sh_note0
     mov byte [sh_res], 0
     mov byte [sh_svq], 0
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
 .on:
     mov ax, [sh_key]
     or ax, ax                       ; no key (most frames): one test, and no
@@ -743,6 +745,18 @@ sh_flight:
     mov byte [sh_svq], 1
     jmp short .k2
 .kf:
+    cmp byte [sh_mode], RRMO_FLIGHT ; S in a SKIRMISH (RR_ABI 19, 17.21): the
+    jne .kg                         ; enemy's scan - SCR into slot M3 (a held
+    mov dl, al                      ; module is no request; a miss is a
+    and dl, 0DFh                    ; return door) and the link's RRSL_SSCAN
+    cmp dl, 'S'                     ; for its FRAME, which takes it
+    jne .kg
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SSCAN], 1
+    mov al, RRM_SCR
+    RR_SVC RRSV_MODREQ
+    jmp short .k2
+.kg:
     call sh_fkey                    ; F1, F2: a graphics option (5.3)
 .k2:
     call sh_notet

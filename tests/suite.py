@@ -4057,7 +4057,9 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusnavkeys", "soak", py("tests/regulusnavkeys.py"), 25.0,
         "REGULUS-SPEC 5, 17, by KEYS on the game's own clock, CGA and VGA: "
-        "the door, SETUP's area row to the SYSTEM, Enter (mode SYSTEM, NAV "
+        "the door; a Skirmish's S (17.21, RR_ABI 19: M3 empty, SCR loaded "
+        "on demand, the gunship's class in the console form, S down); "
+        "SETUP's area row to the SYSTEM, Enter (mode SYSTEM, NAV "
         "in M2 at HIGHDOCK, no enemy), N (the overlay flag), Tab round to "
         "MERIDIAN one POI a press, J (NM_SPOOL, mode JUMP) and the ARRIVAL "
         "(SYSTEM, here MERIDIAN, the planet pinned) - every assertion on "

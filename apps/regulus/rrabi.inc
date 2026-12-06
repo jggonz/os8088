@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 18          ; the spine refuses a module built with another
+RR_ABI          equ 19          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -67,7 +67,10 @@ RR_ABI          equ 18          ; the spine refuses a module built with another
                                 ; record in SCENE (RRSL, REGULUS-SPEC 17.21);
                                 ; 18:
                                 ; the field as WRECKAGE - its plates, embers
-                                ; and clustered table, RRSFD_HOT, a record 14
+                                ; and clustered table, RRSFD_HOT, a record 14;
+                                ; 19: a Skirmish's S - SCR in slot M3 on
+                                ; demand, FLIGHT's row calls its FRAME, the
+                                ; link's RRSL_SSCAN (REGULUS-SPEC 17.21)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -401,6 +404,11 @@ RRSL_VBACK      equ 5           ; db 1: a viewfinder just closed - NAV's next
                                 ;   SYSTEM frame ends R3D's window (nv_vend)
 RRSL_VPOI       equ 6           ; db a PLANET for the viewfinder: NAV's PANEL
                                 ;   frame writes its backdrop (0FFh none)...
+RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
+                                ;   sets it and asks for SCR in M3; SCR's next
+                                ;   FLIGHT frame takes it - the enemy's class
+                                ;   in the console form, or the form down.
+                                ;   SCR's INIT keeps it (the load it asked for)
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
 RRSL_SIZE       equ 10
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -719,7 +727,9 @@ RRSV_FWRITE     equ 1           ; DS:SI = a name, ES:DI = bytes, CX = count:
                                 ;   creates or replaces. CF=1 AX = FERR_*
 RRSV_MODREQ     equ 2           ; AL = a module id to load into its slot, or
                                 ;   RRQ_UNLOAD | a slot. QUEUED: done between
-                                ;   frames. CF=1 = the queue is full
+                                ;   frames. CF=1 = the queue is full. A module
+                                ;   already in its slot is no request (19);
+                                ;   one not cached is a RETURN DOOR
 RRSV_MODEREQ    equ 3           ; AL = a mode row. Queued likewise
 RRSV_TONE       equ 4           ; BX = Hz (0 = off), CX = ticks (0 = until off)
 RRSV_RAND       equ 5           ; -> AX: COSMETIC random. Never feeds STATE

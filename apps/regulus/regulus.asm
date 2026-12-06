@@ -2136,7 +2136,23 @@ rr_sv_setinp:                   ; BX = the input word for the rest of the tick
 rr_sv_modereq:
     mov ah, 2
     jmp rr_reqput
-rr_sv_modreq:
+rr_sv_modreq:                   ; (RR_ABI 19: a module already in its slot
+    test al, RRQ_UNLOAD         ; is no request - a load would INIT it
+    jnz .q                      ; afresh, over what it has on the screen)
+    push ax
+    call rr_mapid
+    jc .p
+    mov bl, [si + 1]
+    xor bh, bh
+    shl bx, 1
+    cmp al, [rr_slnv + bx + 1]
+    jne .p
+    pop ax
+    clc
+    ret
+.p:
+    pop ax
+.q:
     mov ah, 1
     jmp rr_reqput
 rr_sv_tone:                     ; CF and AL (the owner generation) are
@@ -2509,7 +2525,8 @@ rr_mflight:                     ; the fight: the simulation, the renderer,
     db RRS_W1, RRV_W1_TICK      ; the result and the black box
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
-    db RRS_W2, RRV_W2_DRAW
+    db RRS_M3, RRV_M_FRAME      ; S's scan (RR_ABI 19): SCR, when SHL has
+    db RRS_W2, RRV_W2_DRAW      ; asked for it - an empty M3 is no verb
     db RRS_V, RRV_V_HUD         ; (before the present: on a mode that flips
     db RRS_V, RRV_V_PRESENT     ; it draws the hidden page, shown with the
     db RRS_M1, RRV_M_FRAME      ; frame, never the page just left - 8.3)

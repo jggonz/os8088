@@ -7,7 +7,10 @@ keys").
 For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
 
   1. Enter at the window: the door; the title (RRDB_MODE TITLE);
-  2. Enter: SETUP; Down, Down to the AREA row; Right until the choice is
+  2. Enter: SETUP; Enter: a Skirmish, M3 empty; S: SCR into M3 on demand
+     and the gunship's class in the console form (SCAN_FIGHT); S: down;
+     Esc: SETUP (skirmish_scan, RR_ABI 19);
+     Down, Down to the AREA row; Right until the choice is
      the SYSTEM (FA_DEFAULT -> FA_NPUBLIC, rrsim's numbers); Enter: the
      spine in mode SYSTEM with NAV in slot M2, the scenario RRSNF_SYS, NAV
      at HIGHDOCK (here 3) with the station as the local object, no enemy;
@@ -489,6 +492,73 @@ def form_round_map(m, p, tag):
           "drawn over the form" % (tag, len(bad), bad, len(before)))
 
 
+def skirmish_scan(m, p, tag):
+    """A SKIRMISH'S S (REGULUS-SPEC 17.21, RR_ABI 19): SETUP's Enter with
+    the default area is a Skirmish, whose rows name no NAV and no SCR - M3
+    empty until S. S: SHL asks for SCR in M3 (on demand, from the cache) and
+    leaves RRSL_SSCAN; SCR's next FLIGHT frame opens the enemy's class in
+    the CONSOLE form (SCAN_FIGHT). S again: the form down. Esc: SETUP
+    again, its row where it was."""
+    def scene(off, n):
+        seg = p.block()["segs"]["SCENE"]
+        return bytes(m.read((seg << 4) + off, n))
+    key(p, "Enter", "SETUP -> a Skirmish")
+    p.wait(lambda d: d["mode"] == K["RRMO_FLIGHT"] and d["bracket"],
+           "the Skirmish", 40.0)
+    p.wait_ticks(20)
+    m3 = p.block()["slots"]["M3"][1]
+    key(p, "KeyS", "S: the scan")
+    if scan_up(m, p, tag, scene, m3):
+        print("regulusnavkeys: %s: a Skirmish's S - SCR into M3 on demand, "
+              "the gunship's class in the console form, S: down" % tag,
+              flush=True)
+    for k in range(3):                  # (out, whatever the scan did)
+        key(p, "Escape", "the Skirmish -> SETUP")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 8.0)
+            break
+        except M.MartyError:
+            if k == 2:
+                raise
+
+
+def scan_up(m, p, tag, scene, m3):
+    """skirmish_scan's S, S: True when both did what they should"""
+    try:
+        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1,
+                "the console form", guest=15.0)
+    except M.MartyError:
+        check(False, "%s: S in a Skirmish opened no console form (M3 %d, "
+              "RRSL_SSCAN %d, mode %d)" % (tag, p.block()["slots"]["M3"][1],
+                                          scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0],
+                                          p.block()["mode"]))
+        return False
+    f0 = p.block()["frames"]
+    p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
+    d = p.block()
+    sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
+    txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
+    RF.shot(m, tag, "k0-skirmish-scan")
+    ok = check(m3 == 0 and d["slots"]["M3"][1] == K["RRM_SCR"]
+               and sit == K["RRPS_SCAN_FIGHT"] and b"GUNSHIP" in txt
+               and d["mode"] == K["RRMO_FLIGHT"],
+               "%s: a Skirmish's S: M3 %d before, %d after (want empty, then SCR "
+               "%d), the situation %d (want SCAN_FIGHT), the text %r (want "
+               "the gunship's class), mode %d"
+               % (tag, m3, d["slots"]["M3"][1], K["RRM_SCR"], sit, txt[:24],
+                  d["mode"]))
+    key(p, "KeyS", "S: the scan down")
+    try:
+        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 0,
+                "the form down", guest=10.0)
+    except M.MartyError:
+        return check(False, "%s: S again left a Skirmish's scan up" % tag)
+    f0 = p.block()["frames"]
+    p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
+    RF.shot(m, tag, "k0-skirmish-down")
+    return ok
+
+
 def key(p, name, what):
     M.key_taken(p.m, name, ui=False, tail=0.1, what="Regulus to take %s (%s)"
                 % (name, what))
@@ -511,6 +581,7 @@ def one(tag, machine):
         p.wait_ticks(9)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        skirmish_scan(m, p, tag)
         key(p, "ArrowDown", "the ENEMY row")
         key(p, "ArrowDown", "the AREA row")
         for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
