@@ -631,9 +631,11 @@ def main():
         # --- close heapfrag: the floor under Sheet opens up -----------------
         pt = uncovered(m, S, hf_win, prefer_title=True)
         if pt is None:
-            print("FAIL: heapfrag is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+            # wholly covered is CGA's normal case now (SPEC.md 11.95 opens
+            # Sheet over the whole band): its dock tile, as raise_disk does
+            dispcp.raise_covered(m, mo, S, hf_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)          # its close box
         os88marty.settle(m)

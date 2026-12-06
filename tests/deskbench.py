@@ -301,8 +301,14 @@ def raise_win(m, mo, slot, settle, why):
         raise RuntimeError("no window %04x to raise (%s)" % (slot, why))
     pt = exposed_title(zs, i[0])
     if pt is None:
-        raise RuntimeError("cannot raise %04x for %s - its title bar is "
-                           "wholly buried: %r" % (slot, why, [r for _, r in zs]))
+        # WHOLLY BURIED is the normal case on CGA now: SPEC.md 11.95 opens a
+        # resizable window over the whole band, so the windows the scene
+        # opens bury the Disk window's title bar entirely. Its dock tile still
+        # raises it - os88ui opens the auto-hidden Dock first and confirms
+        # the raise from wm_zord.
+        dispcp.raise_covered(m, mo, S, slot)
+        os88marty.ui_done(m)
+        return
     mo.click(*pt)
     os88marty.ui_done(m)                # the next reads are guest state
 
