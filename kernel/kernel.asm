@@ -5617,6 +5617,8 @@ SEG_LEND    equ 11              ; kern_mega's lent stack (124.31.2), refused bel
 SEG_HND     equ 12              ; kern_mega's handle descriptor (124.31.3), and too
 SEG_TYPE    equ 13              ; kern_mega's code/data retype of a window (124.31.6), and too
 SEG_LOW     equ 14              ; kern_mega's own region down to conventional memory (50.6.11), and too
+SEG_FLAT32  equ 15              ; kern_mega 386+ 32-bit flat LDT pair (50.6.11, 141.2), refused below
+SEG_CALL32  equ 16              ; kern_mega 386+ 32-bit flat call + IDT/IRQ bridge (50.6.11, 141.2)
 section .cold
 osapi_seg:                      ; (the door's RCX kind's far body: DS = KDATA)
 %ifdef KERN_MEGA

@@ -107587,6 +107587,8 @@ verb:
 | `SEG_HND` 12 | SI = a selector based in a claim or a pool block, AX = a paragraph offset into it, CX = bytes (0 = 64KB), DX = a HANDLE descriptor to re-aim, or 0 for a new one; SI = 0 frees DX | DX = a handle descriptor based there, its reach CX clipped at that block's end (§124.31.3) |
 | `SEG_TYPE` 13 | DX = a WINDOW of the caller's (made by `SEG_WIN`, `SEG_WINL` or `SEG_AT`) or a HANDLE descriptor (`SEG_HND`) based in a block of the caller's own, CX = 0 data / 1 code / 2 code NOT PRESENT; **CX = 3: DX:SI = the caller's `#NP` handler** (0 in DX takes it back) | the descriptor's type set in place, F2h (data, DPL 3) / 9Eh (code, conforming, DPL 0) / 1Ah since KERN-MEGA-PLAN 14.144 (92h / 9Ah / 1Ah before it); base, limit and selector kept (§124.31.6). CF = 1, AX = 4 for anything that is not the caller's own window or handle descriptor (a SUB, a pair, a tile, another's window or handle descriptor, a DX that is no allocator LDT entry). CX = 3 needs only a caller that is somebody (CF = 1, AX = 4 otherwise) |
 | `SEG_LOW` 14 | DX = the caller's OWN DS (its region), AX = a relocation proc of its (`OSAPI_MEM_MOVABLE`'s AX) or 0 | the region, when kern_mega put it above 1MB (`OS88_HIGH`), MOVED into a conventional claim at the arena's top owned by its slot - as a region loaded low is - with every selector KEPT: the bytes copied and every LDT descriptor based inside the old block rebased by the drop, as a pool move rebases them (a window excepted), in one step with interrupts off and `[sch_lock]` held; the claim's mem_sel row made the region's pair, MC_RLOC = AX (movable with a proc, pinned with 0), and the pool block freed (KERN-MEGA-PLAN 14.178). DS and CS read the new base as the cell returns; a caller reloads ES itself. Conventional already: CF = 0 and nothing done. CF = 1, AX = 1 no conventional room, AX = 3 DX is not the caller's own region - nothing moved either way. For a real-mode bracket's package (SPEC.md 53.2.3), asked BEFORE it sizes its extended memory |
+| `SEG_FLAT32` 15 | DX = the first selector of a contiguous, non-bridged `OSAPI_MEM_HUGE` pool block above 1MB owned by the caller, AX = size in KB (0 = whole block; multiple of 4KB, <= block's KB) | **386+ on kern_mega only** (§141.2): allocates an LDT code/data pair (`code32` = DX, `data32` = DX + 8) with `G=1, D/B=1, P=1, DPL=0` over the block's linear base and `(KB / 4) - 1` page limit; out CF = 0, DX = `code32`, AX = granted KB. Tied to the pool block: `mx_desc` rebases both selectors on compaction and `mx_dfree` frees both when the block is freed or the instance exits. CF = 1: AX = 1 not protected mode, 2 CPU below 386, 3 DX not a contiguous pool block of the caller's (or bridged / bad size), 4 no free LDT pair |
+| `SEG_CALL32` 16 | SI = offset in caller's DS of a `MEGA32_CTX` (30-byte) call record (`cs32`, `host_cb`, `entry_eip`, `stack_esp`, `arg0`, `ret_val`, `fault_vec`, `fault_eip`, `idt32_off`) | **386+ on kern_mega only** (§141.2): calls `cs32:entry_eip` in 32-bit flat protected mode with `DS = ES = FS = GS = SS = cs32 + 8`, `ESP = stack_esp`, `EAX = arg0` (also pushed at `[esp+4]` for cdecl), and a 32-bit IDT + stub table built at `ds32:idt32_off` (4KB scratch). While 32-bit code executes, `[sch_lock]` is held and every hardware IRQ (`20h-27h`, `70h-77h`) is caught by a 32-bit interrupt gate (`0x8E`), saves full 32-bit registers and `SS:ESP`, switches to `mega_idtr` and the caller's 16-bit stack, invokes kern_mega's existing 16-bit ISR unmodified, and returns via `iretd`. CPU exceptions `00h-0Fh` restore the 16-bit kernel state cleanly and return CF = 1 with `fault_vec = 0x100 | vec` and `fault_eip`. A 32-bit call to `idt32_off + 0x900` (`os88_hostcall(fn, a1, a2, a3)`) synchronously switches back to 16-bit mode (`mega_idtr`, `[sch_lock]` decremented, `IF = 1`), far-calls the caller's `host_cb` (with `DS = caller DS`, `ES = KERNEL_SEG`, `SI` = 16-byte arg/ret buffer in `MEGA_SEL_MXT` copied to/from caller's stack/regs), and on return recomputes `idtr32` from `mega_selbase(cs32) + idt32_off` (compaction-safe) before resuming 32-bit execution. Zero conventional bytes: all code lives in `.mega` and state in `MEGA_SEL_MXT` |
 
 **Every real-mode kernel answers what the caller's own arithmetic was** -
 `DX x 16`, `DX`, `DX`, `DX + AX` (`SEG_SUB` and `SEG_SUBC` alike), `DX` for
@@ -267438,3 +267440,79 @@ docs/XMASTREE-SPEC.md; its story list is docs/plans/XMASTREE-PLAN.md. It
 reuses the C package runtime (§73), band core (§130.6), game kit and its
 music player (§133), and native fullscreen latch (§11.2). No new resident
 kernel memory or API slot is allocated.
+
+## 141. DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`)
+
+Native port of id Software's DOOM engine (`doomgeneric` / `linuxdoom-1.10`,
+GPLv2) running as 32-bit flat protected-mode i386 code under `kern_mega` on
+386+ machines, playable both inside a standard os8088 desktop window and in
+fullscreen VGA Mode 13h (320×200×256) with runtime switching between the two.
+
+### 141.1 Build model and external source policy
+
+- **Nothing from upstream DOOM or any WAD is vendored in git.** Like
+  `tools/setup-cc.sh` (§73) and `tools/setup-watcom.sh` (§124),
+  `tools/setup-doom.sh` fetches a pinned upstream `doomgeneric` commit into
+  `build/doom-src/` and (when building the test disk) Shareware `DOOM1.WAD`
+  v1.9 into `build/doom-wad/`, verified by SHA-256. `make clean` spares both.
+- **On-demand targets only.** Plain `make` and `make mega` require neither
+  `clang` nor fetched DOOM sources; `make doom` builds `build/megak/apps/doom.o88`
+  and `build/doom32.bin`, and `make doomhdd` assembles a bootable FAT16 test
+  hard-disk image (`build/doomhdd.img`) carrying `DOOM.O88`, `DOOM32.BIN`, and
+  `DOOM1.WAD` for QEMU / Bochs / 86Box.
+- **32-bit i386 compilation and linking.** `clang -target i386-none-elf -m32 -march=i386 -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector` compiles the DOOM engine and `apps/doom/dg_os88.c` into ELF32-i386 object files, and `tools/elf32flat.py` links them with zero external linker dependency into a flat binary (`DOOM32.BIN`) loaded at offset `0x00001000` of the 32-bit flat segment (`0x00000000..0x00000FFF` is reserved for `SEG_CALL32`'s 32-bit IDT and IRQ/hostcall stubs).
+
+### 141.2 Kernel ABI: `SEG_FLAT32` and `SEG_CALL32` (§50.6.11)
+
+`OSAPI_SEG` (`0x022C`) adds two `kern_mega`-only verbs (`BL = 15` and `BL = 16`)
+implemented entirely in `section .mega` with state in `MEGA_SEL_MXT` (above
+1 MB): **0 bytes** in `kern_big`, **0 bytes** in `kern_small`, and **0
+conventional resident bytes** in `kern_mega`.
+
+- Both verbs refuse (`CF = 1`) on every real-mode kernel and on `kern_mega`
+  below `CPU_386` (286 machines).
+- `MEGA32_CTX` (30 bytes, caller's DS:SI):
+  - `+0x00` `dw cs32`: 32-bit code selector from `SEG_FLAT32` (`ds32 = cs32 + 8`)
+  - `+0x02` `dw host_cb`: near offset in caller's 16-bit CS (0 = none) for synchronous 32→16 host callbacks
+  - `+0x04` `dd entry_eip`: 32-bit entry point in `cs32`
+  - `+0x08` `dd stack_esp`: 32-bit initial stack pointer in `ds32` (dword-aligned)
+  - `+0x0C` `dd arg0`: 32-bit argument in `EAX` and `[esp+4]`
+  - `+0x10` `dd ret_val`: out — 32-bit `EAX` returned by `entry_eip`
+  - `+0x14` `dw fault_vec`: out — 0 on normal return, else `0x100 | vector` (`0..15`)
+  - `+0x16` `dd fault_eip`: out — faulting 32-bit `EIP` when `fault_vec != 0`
+  - `+0x1A` `dd idt32_off`: 32-bit offset in `ds32` of a 4 KB scratch region (`+0x000..+0x7FF` 256-entry 32-bit IDT, `+0x800..+0x8FF` IRQ/exception/return stubs, `+0x900..+0x97F` `os88_hostcall` entry)
+- **Host callback protocol (`idt32_off + 0x900`)**: 32-bit cdecl function
+  `uint32_t os88_hostcall(uint32_t fn, uint32_t a1, uint32_t a2, uint32_t a3)`.
+  `SEG_CALL32` switches back to 16-bit `mega_idtr`, releases `[sch_lock]`,
+  enables `IF`, and far-calls `caller_cs:host_cb` with `DS = caller_ds`,
+  `ES = MEGA_SEL_MXT`, `SI = mega_c32_hcargs` (four dwords: `fn, a1, a2, a3`).
+  `host_cb` returns its 32-bit result in `DX:AX` via `retf`. Before resuming
+  32-bit execution, `SEG_CALL32` recomputes `idtr32` from
+  `mega_selbase(cs32) + idt32_off` so any pool compaction triggered during the
+  host callback is transparent.
+
+### 141.3 Package layout, arena, and refusal paths
+
+- `apps/doom/doom.asm` assembles `DOOM.O88` (`OS88_HIGH | OS88_HIGHMEM | OS88_F_ICON`, `PKG_MEGA` arm). On non-mega kernels or below `CPU_386`, `doom_entry` toasts `"Needs kern_mega + 386+"` and returns `CF = 1` (§20.18, §47).
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 6,144 KB (minimum 2,560 KB). If the pool lacks 2,560 KB contiguous, `doom_entry` toasts `"Need 2.5MB extended RAM"` and refuses cleanly.
+- `DOOM32.BIN` is read from the launch folder (or `\DOOM\`) into the flat arena at offset `0x1000` using the huge claim's 64 KB window selectors, followed by zeroed BSS, a 64 KB stack at the top of the arena, and DOOM's zone heap (`Z_Init`) occupying the remaining contiguous megabytes.
+- IWAD discovery: opens the argument file (`OSAPI_ARG_FILE`) if launched on a `.WAD`, else searches the launch folder and `\DOOM\` / `C:\` for `DOOM1.WAD`, `DOOM.WAD`, `DOOM2.WAD`, `FREEDOOM1.WAD`, `FREEDOOM2.WAD`. Lumps are read on demand through the host callback using `OSAPI_FILE_READ_SEQ` / `OSAPI_FILE_READ_AT`.
+
+### 141.4 Windowed and Fullscreen display modes
+
+- **Windowed mode** (default at launch, 320×200 content rect):
+  - **VESA 8bpp** (`VID_VESA`, `DH == 8`): loads DOOM's active 256-color palette into DAC entries `16..255` via `OSAPI_GFX_BLITD` (`CX = 0`), remapping pixels in 32-bit code to `16..255` so desktop indices `0..15` stay untouched, and blits the 320×200 framebuffer in one `OSAPI_GFX_BLITD` call.
+  - **VGA / EGA 4bpp** (`DH == 4`): maps DOOM's active PLAYPAL to os8088's 16-color palette using a 4×4 Bayer ordered dither LUT computed in 32-bit code whenever PLAYPAL changes, packing 320×200 pixels into 32,000 bytes (two pixels per byte, high nibble leftmost) in a dedicated 64 KB window of the arena and blitting in one `OSAPI_GFX_BLIT4` call per frame.
+  - **1bpp adapters** (`DH == 1`, Hercules / CGA): Bayer-dithered luminance into an 8,000-byte 1bpp band blitted via `OSAPI_GFX_BLIT1`.
+  - Windowed execution runs on a worker task (`OSAPI_TASK_SPAWN`) that steps DOOM via `SEG_CALL32`, notifies the UI task (`OSAPI_WM_WAKE`) when a new frame is ready, and yields (`OSAPI_TASK_YIELD`) so the desktop, menus, dragging, and other apps stay responsive.
+- **Fullscreen mode** (`OSAPI_FSX_RUN` bracket with `FSXM_VGA13`, 320×200×256):
+  - Entered via `Alt+Enter` (`KEY_ALTENTER`, §11.2.1.1) or `Game > Full Screen` when `fsxw_pick` finds a display supporting `FSXM_VGA13` (greyed when no display supports `FSXM_VGA13`, §47).
+  - Inside the bracket, VGA DAC registers (`0x3C8`/`0x3C9`) receive DOOM's full 256-color PLAYPAL directly (6-bit VGA DAC values), and each frame copies 64,000 bytes straight into `FSI_SEG:0` (`A000:0000`) via 32-bit `rep movsd`.
+  - Exited cleanly back to the desktop window via `Alt+Enter` (`os88alt_edge` on `OSAPI_KEY_MAP`) or `F10` / quitting DOOM, without restarting the engine or losing game state.
+
+### 141.5 Input and menu bar
+
+- **Keyboard**: full scancode polling via `OSAPI_KEY_MAP` (`KEYMAP_BYTES`) in both windowed (while frontmost) and fullscreen modes, translating XT set-1 scancodes into DOOM `KEY_*` press/release events (arrows/WASD, Ctrl fire, Space use, Shift run, `,`/`.` strafe, `1`-`7` weapons, Tab automap, Esc menu, Enter, Y/N, `F1`-`F10`, `+`/`-` screen size, Pause).
+- **Mouse**: relative motion and buttons via `OSAPI_MOUSE_REL` + `OSAPI_MOUSE` inside fullscreen mode (and when captured in windowed mode) fed as `ev_mouse` events.
+- **Menu bar**: `Game` (`Full Screen / Windowed` `Alt+Enter`, `Open WAD...`, `Pause`, `Quit`) and `Help` (`Controls`, `About DOOM...`).
+

@@ -590,6 +590,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 138 | ZIP.DRV — an Iomega Zip drive on the parallel port (`drivers/zip/`) |
 | 139 | INPUTCHK — Input Check, a keyboard and mouse diagnostic (`apps/inputchk/`) |
 | 140 | XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`, `XMASCGA.O88`) |
+| 141 | DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`) |
 
 ## docs/
 

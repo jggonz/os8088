@@ -1,0 +1,94 @@
+#ifndef OS88DOOM_H
+#define OS88DOOM_H
+
+#include <stdint.h>
+
+/* Fixed entry point of SEG_CALL32's host callback trampoline (SPEC.md 141.2) */
+#define OS88_HOSTCALL_ADDR  0x00000900u
+
+typedef uint32_t (*os88_hostcall_fn)(uint32_t fn, uint32_t a1, uint32_t a2, uint32_t a3);
+
+static inline uint32_t os88_hostcall(uint32_t fn, uint32_t a1, uint32_t a2, uint32_t a3)
+{
+    return ((os88_hostcall_fn)OS88_HOSTCALL_ADDR)(fn, a1, a2, a3);
+}
+
+/* Hostcall function IDs (mirrored in apps/doom/doom.asm) */
+#define HC_LOG          1u  /* a1 = str flat ptr, a2 = len */
+#define HC_GET_TICKS_MS 2u  /* -> ms since launch */
+#define HC_YIELD        3u  /* a1 = ms (0 = yield) */
+#define HC_FILE_OPEN    4u  /* a1 = &os88_open_req_t -> handle (1..8) or 0 */
+#define HC_FILE_READ    5u  /* a1 = &os88_io_req_t -> bytes read */
+#define HC_FILE_WRITE   6u  /* a1 = &os88_io_req_t -> bytes written */
+#define HC_FILE_CLOSE   7u  /* a1 = handle */
+#define HC_POLL_INPUT   8u  /* a1 = &os88_input_t -> flags */
+#define HC_PRESENT      9u  /* a1 = &os88_present_t -> 0 */
+#define HC_GET_INFO     10u /* a1 = &os88_sysinfo_t -> 0 */
+#define HC_SET_TITLE    11u /* a1 = str flat ptr */
+#define HC_EXIT         12u /* a1 = exit code, a2 = err msg flat ptr (or 0) */
+#define HC_FILE_EXISTS  13u /* a1 = name flat ptr -> 1 if exists, 0 if not */
+
+/* Display pixel formats sent to HC_PRESENT */
+#define OS88_FMT_VGA13  0u  /* 320x200x8bpp raw DOOM indices -> Mode 13h A000:0 + DAC */
+#define OS88_FMT_VESA8  1u  /* 320x200x8bpp remapped 16..255 -> OSAPI_GFX_BLITD */
+#define OS88_FMT_VGA4   2u  /* 320x200x4bpp packed nibbles   -> OSAPI_GFX_BLIT4 */
+#define OS88_FMT_MONO1  3u  /* 320x200x1bpp MSB-first bits   -> OSAPI_GFX_BLIT1 */
+
+/* Input flags returned by HC_POLL_INPUT */
+#define OS88_IN_FOCUSED     0x01u
+#define OS88_IN_FSX         0x02u
+#define OS88_IN_QUIT        0x04u
+#define OS88_IN_MODECHG     0x08u
+#define OS88_IN_PAUSE_TOG   0x10u
+
+/* Entry command codes passed in arg0 to os88_doom_main(uint32_t cmd) */
+#define DOOM_CMD_INIT       0u
+#define DOOM_CMD_STEP       1u  /* run one Doom tic (or render pending frame) */
+#define DOOM_CMD_FSX_LOOP   2u  /* run fullscreen loop until Alt+Enter or quit */
+
+typedef struct {
+    uint32_t arena_bytes;   /* +0:  total flat arena bytes */
+    uint32_t bss_end;       /* +4:  end of BSS (= heap start) */
+    uint32_t stack_bottom;  /* +8:  lowest usable stack address (= heap limit) */
+    uint8_t  vid_kind;      /* +12: VID_VGA(0)/HERC(1)/CGA(2)/EGA(3)/VESA(4) */
+    uint8_t  vid_bpp;       /* +13: 1, 4, 8, or 16 */
+    uint8_t  in_fsx;        /* +14: 1 if currently in FSXM_VGA13 bracket */
+    uint8_t  pad0;          /* +15 */
+    char     wad_name[32];  /* +16: discovered IWAD 8.3 name (NUL-terminated) */
+} os88_sysinfo_t;
+
+typedef struct {
+    uint32_t name_ptr;      /* +0:  flat ptr to NUL filename */
+    uint32_t mode;          /* +4:  0 = read, 1 = write/create */
+    uint32_t out_size;      /* +8:  filled by host with file size in bytes */
+} os88_open_req_t;
+
+typedef struct {
+    uint32_t handle;        /* +0:  1..8 */
+    uint32_t offset;        /* +4:  file byte offset */
+    uint32_t buf_ptr;       /* +8:  flat ptr (64KB-window safe chunk) */
+    uint32_t len;           /* +12: bytes to transfer (<= 32768) */
+} os88_io_req_t;
+
+typedef struct {
+    uint8_t  keymap[16];    /* +0:  OSAPI_KEY_MAP 128-bit scancode bitmap */
+    int16_t  mouse_dx;      /* +16: relative mickeys X */
+    int16_t  mouse_dy;      /* +18: relative mickeys Y */
+    uint8_t  mouse_btn;     /* +20: bit 0 left, bit 1 right */
+    uint8_t  flags;         /* +21: OS88_IN_* */
+    uint8_t  vid_kind;      /* +22: current window display VID_* */
+    uint8_t  vid_bpp;       /* +23: current window display bpp */
+} os88_input_t;
+
+typedef struct {
+    uint32_t fb_ptr;        /* +0:  64KB-aligned flat ptr to formatted framebuffer */
+    uint32_t pal_ptr;       /* +4:  flat ptr to palette bytes (768B RGB for VGA13/VESA8) */
+    uint8_t  fmt;           /* +8:  OS88_FMT_* */
+    uint8_t  pal_dirty;     /* +9:  1 if palette changed since last present */
+    uint8_t  pad[2];        /* +10 */
+} os88_present_t;
+
+void os88_libc_init(uint32_t heap_start, uint32_t heap_end);
+void os88_log(const char *s);
+
+#endif /* OS88DOOM_H */

@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
+  "fingerprint": "878d7cee30f7cba5c8d7b685f44a196f0c700c0344be05c4d24683717f1e2f30",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
+  "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2778,6 +2778,20 @@
    "guard": "HD_ABI_VER",
    "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
    "to": 9
+  },
+  {
+   "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Add SEG_FLAT32 and SEG_CALL32 verbs to OSAPI_SEG for kern_mega 386+ 32-bit flat execution (SPEC.md 50.6.11, 141.2)",
+   "to": 13
+  },
+  {
+   "fingerprint": "878d7cee30f7cba5c8d7b685f44a196f0c700c0344be05c4d24683717f1e2f30",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Add SEG_FLAT32 and SEG_CALL32 verbs to OSAPI_SEG for kern_mega 386+ 32-bit flat execution (SPEC.md 50.6.11, 141.2)",
+   "to": 14
   }
  ]
 }

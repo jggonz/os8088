@@ -21755,7 +21755,7 @@ pentium-pciether: $(BUILD)/pciethertest.img $(BUILD)/megaapps.img
 clean:
 	find $(BUILD) -mindepth 1 -maxdepth 1 ! -name martypc ! -name cc \
 		! -name apple2-rom ! -name nasm3 ! -name gbtest ! -name rgbds \
-		! -name watcom ! -name soak \
+		! -name watcom ! -name soak ! -name doom-src ! -name doom-wad \
 		-exec rm -rf {} + 2>/dev/null || true
 	@rm -f $(BUILD)/apple2-rom/APPLE2.ROM
 
@@ -23771,3 +23771,52 @@ $(BUILD)/xmascga360.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
 	python3 tools/os88disk.py --verify $@
 .PHONY: xmascga xmascgadisk
 # ==== END XMASCGA ====
+
+# ==== DOOM for kern_mega on 386+ (SPEC.md 141) ====
+# On-demand only: plain `make` and `make mega` require neither clang nor
+# fetched DOOM sources/WADs. Run `tools/setup-doom.sh --wad` (or `make doomhdd`
+# which invokes it when missing) to fetch pinned doomgeneric + Shareware DOOM1.WAD.
+DOOM_SRC  := $(BUILD)/doom-src/doomgeneric
+DOOM_WAD  := $(BUILD)/doom-wad/DOOM1.WAD
+DOOM_HOST := apps/doom/os88doom.h apps/doom/os88libc.c apps/doom/dg_os88.c \
+             $(wildcard apps/doom/libc/*.h apps/doom/libc/sys/*.h)
+
+$(MEGAAPPDIR)/doom.bin: apps/doom/doom.asm apps/doom/doomicon.inc \
+                        apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
+                        apps/os88alt.inc apps/os88ui.inc | $(MEGAAPPDIR)
+	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/doom/ -o $@ $<
+
+$(MEGAAPPDIR)/doom.o88: $(MEGAAPPDIR)/doom.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
+
+$(BUILD)/doom32.bin: $(DOOM_HOST) apps/doom/build32.py tools/elf32flat.py | $(BUILD)
+	@if [ ! -f "$(DOOM_SRC)/doomgeneric.c" ]; then \
+		tools/setup-doom.sh --build-dir $(BUILD); \
+	fi
+	python3 apps/doom/build32.py --src $(DOOM_SRC) --app apps/doom \
+		--objdir $(BUILD)/doom32-obj -o $@ --map $(BUILD)/doom32.map
+
+#> [Applications] doom :: 32-bit DOOM for kern_mega on 386+ (DOOM.O88 + DOOM32.BIN, SPEC.md 141)
+doom: $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin
+
+#> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
+doomhdd: $(BUILD)/doomhdd.img
+$(BUILD)/doomhdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin tools/os88disk.py
+	@if [ ! -f "$(DOOM_WAD)" ]; then \
+		tools/setup-doom.sh --wad --build-dir $(BUILD); \
+	fi
+	python3 tools/os88disk.py -o $@ --hdd \
+		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
+		--kernel $(MEGADIR)/kernel.sys \
+		$(MEGADRIVERS) \
+		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		DOOM:$(MEGAAPPDIR)/doom.o88 \
+		DOOM:$(BUILD)/doom32.bin \
+		DOOM:$(DOOM_WAD) \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+	@echo "doomhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
+
+.PHONY: doom doomhdd
+# ==== END DOOM ====

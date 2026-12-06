@@ -2409,6 +2409,24 @@ SEG_LEND    equ 11
 SEG_HND     equ 12
 SEG_TYPE    equ 13
 SEG_LOW     equ 14
+SEG_FLAT32  equ 15               ; 386+ kern_mega only (SPEC.md 50.6.11, 141.2):
+                                 ; DX = contiguous non-bridged pool block sel,
+                                 ; AX = KB (0 = full block) -> CF=0 DX=code32
+                                 ; (data32 = DX+8), AX = granted KB
+SEG_CALL32  equ 16               ; 386+ kern_mega only (SPEC.md 50.6.11, 141.2):
+                                 ; SI = MEGA32_CTX in caller's DS -> enters 32-bit
+                                 ; flat code with 32-bit IDT + IRQ/hostcall bridge
+MEGA32_CS32     equ 0            ; dw: 32-bit code selector (ds32 = cs32 + 8)
+MEGA32_HOSTCB   equ 2            ; dw: near offset in caller's CS (0 = none)
+MEGA32_ENTRY    equ 4            ; dd: 32-bit entry EIP in cs32
+MEGA32_ESP      equ 8            ; dd: 32-bit initial ESP in ds32
+MEGA32_ARG0     equ 12           ; dd: 32-bit arg0 (EAX and [esp+4])
+MEGA32_RET      equ 16           ; dd: out 32-bit return EAX
+MEGA32_FVEC     equ 20           ; dw: out 0 on normal return, else 0x100|vec
+MEGA32_FEIP     equ 22           ; dd: out faulting EIP when fault_vec != 0
+MEGA32_IDT32    equ 26           ; dd: 32-bit offset in ds32 of 4KB IDT/stub area
+MEGA32_SIZE     equ 30
+MEGA32_HC_OFF   equ 0x0900       ; offset past idt32_off of os88_hostcall(fn,a1,a2,a3)
 
 ; OSAPI_MEM_P - THE CLAIM HEAP IN PARAGRAPHS (SPEC.md 50.2.1, 50.3.7), and
 ; since the flag day (kernel size pass 19) the ONLY cell that claims, grows or
