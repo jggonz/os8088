@@ -547,10 +547,7 @@ clk_rp_write:
 ; have to rely on it.
 ; -----------------------------------------------------------------------------
 clk_bios_write:
-    push ax
-    push bx
-    push cx
-    push dx
+    call kentm_si               ; CTRL.DRV's ladder (the includer's: -3, vsp1)
 
     mov al, [clk_hour]          ; AH=03h: CH/CL/DH = hour/min/sec BCD,
     call clkw_tobcd              ; DL = 0 (no daylight saving, SPEC.md 37)
@@ -585,11 +582,7 @@ clk_bios_write:
     int 0x1a
 
 .out:
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp kretm_si
 
 ; =============================================================================
 ; Shared by the three rungs that write a weekday counter

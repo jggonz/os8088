@@ -425,7 +425,7 @@ TK_KS     equ 0x1F              ; S - back
 ; tk_adapter - the raster this machine would give us, and the mode to ask for
 ;
 ; in:  nothing.  out: [tk_want] = a TKB_*, [tk_fsxm] = the FSXM_* to set,
-;      [tk_vidk] = that display's VID_* kind, and the menu item's caption.
+;      [tk_vidk] = that display's DEPTH (DH), and the menu item's caption.
 ; preserves every register (tk_onresize is a callback)
 ;
 ; EVERY BRANCH WRITES BOTH WAYS - SPEC.md 48's own lesson, and it is the same
@@ -454,7 +454,7 @@ tk_adapter:
 .prim:
     call OSAPI_VIDEO
 .wk:
-    mov [tk_vidk], dl
+    mov [tk_vidk], dh               ; the DEPTH, not the kind (SPEC.md 120.5)
     ; ...and the RASTER is the FULL-SCREEN TARGET's: the display the window
     ; is mostly on when it can set one of the three, else the first that can
     ; (os88fsxw.inc, SPEC.md 53.1.2.1); [tk_fsdisp] is the bracket's CH
@@ -782,7 +782,7 @@ tk_tpl:
     ZBYTE tk_want
     ZBYTE tk_fsxm
     OS88_ADJACENT tk_want, tk_fsxm, 1   ; tk_adapter writes the pair as a word
-    ZBYTE tk_vidk                   ; the VID_* kind of the display we are on
+    ZBYTE tk_vidk                   ; the DEPTH (DH) of the display we are on
     ZBYTE tk_fsdisp                 ; the full-screen target, FSX_RUN's CH
     ZBUF  tk_numbuf, 14
     ZBYTE tk_ctry

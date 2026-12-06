@@ -1149,6 +1149,10 @@ br_imgblits:
     je .stride
     shl bp, 1
     shl bp, 1                       ; ...four planes of them
+    test byte [bx+IT_FLG], IF_DEPTH ; a depth copy (120.24): a byte a pixel,
+    jz .stride                      ; and DI's top bit says so
+    shl bp, 1
+    neg di                          ; (DI is negative for it, below)
 .stride:
     mov al, [br_rimg+si+2]          ; the slice: its eight rows
     xor ah, ah
@@ -1174,7 +1178,7 @@ br_imgblits:
     jnc .src
     pop cx
     pop ax
-    jmp short .next
+    jmp .next
 .src:
     pop cx
     shl cx, 1
@@ -1185,8 +1189,74 @@ br_imgblits:
     mov dx, BR_CELL
     cmp byte [br_bpp], 1
     je .mono
+    test di, di
+    js .deep
     or di, 0x4000                   ; walk an armed clip (SPEC.md 5.4.3.6)
     call OSAPI_GFX_BLITP
+    jmp .drawn
+; --- a depth copy's slice at the display's depth (SPEC.md 120.24): ES:SI = its
+; first row, BP = a row's bytes, AX/BX = x/y, CX = the width in pixels, eight
+; rows, in strips of 48 pixels: each is composed through the copy's palette
+; (its first 512 bytes) into the copy's strip (the next 768) and put up with
+; one OSAPI_GFX_BLITD. CF=1 the kernel refused a strip
+.deep:
+    add si, 1280                    ; past a depth copy's palette and strip
+    push es                         ; the frame: [bp+8] the copy, +6 a row's
+    push bp                         ; bytes, +4 y, +2 x, [bp] the pixels left
+    push bx
+    push ax
+    push cx
+    mov bp, sp
+.strip:
+    mov cx, [bp]
+    cmp cx, 48
+    jbe .w
+    mov cx, 48
+.w:
+    push si                         ; [bp-2] its first byte in the slice,
+    push cx                         ; [bp-4] the strip's width
+    push ds                         ; [bp-6] ours
+    mov es, [bp+8]
+    push es
+    pop ds                          ; DS = ES = the copy: indices in, palette
+    mov di, 512                     ; words out to its strip at 512
+    mov dx, 8
+    cld
+.rows:
+    mov cx, [bp-4]
+.px:
+    lodsb
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [bx]
+    stosw
+    loop .px
+    add si, [bp+6]
+    sub si, [bp-4]
+    dec dx
+    jnz .rows
+    pop ds
+    pop cx                          ; the width, kept on the stack
+    push cx
+    mov ax, [bp+2]
+    mov bx, [bp+4]
+    mov dl, 8                       ; (DX was spent down to 0)
+    mov si, 512
+    push bp
+    mov bp, cx
+    shl bp, 1
+    call OSAPI_GFX_BLITD            ; ES:SI = the strip, eight rows
+    pop bp
+    pop cx
+    pop si
+    jc .out
+    add si, cx                      ; the next strip's first byte
+    add [bp+2], cx
+    sub [bp], cx
+    jnz .strip                      ; (CF = 0: pixels left never went below 0)
+.out:
+    lea sp, [bp+10]
     jmp short .drawn
 .mono:
     call OSAPI_GFX_BLIT1

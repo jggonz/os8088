@@ -15,8 +15,10 @@ br_dl_s_connect:    db 'Connecting...', 0
 br_dl_s_receiving:  db 'Downloading...', 0
 br_dl_s_canceling:  db 'Cancelling...', 0
 br_dl_s_cancelled:  db 'Cancelled; partial deleted', 0
-br_dl_s_delerror:   db 'Could not delete partial file', 0
-br_dl_s_kept:       db 'Saved as .$$$; could not rename', 0
+br_dl_s_delerror:   db 'Could not delete partial '
+br_s_file:          db 'file', 0      ; <input type=file>, the tail
+br_dl_s_kept:       db 'Saved as .$$$; could not re'
+br_a_name:          db 'name', 0      ; the attribute, the tail of a refusal
 br_dl_s_complete:   db 'Download complete.', 0
 br_dl_s_http:       db 'HTTP request failed', 0
 br_dl_s_headers:    db 'Invalid HTTP headers', 0
@@ -43,7 +45,6 @@ br_dl_s_server:     db 'Server', 0
 br_dl_s_pc:         db 'Your PC', 0
 br_dl_s_default:    db 'DOWNLOAD.BIN', 0
 br_dl_ext_htm:      db 'htm', 0
-br_dl_ext_html:     db 'html', 0
 br_dl_ext_cgi:      db 'cgi', 0
 br_dl_ext_php:      db 'php', 0
 br_dl_ext_phtml:    db 'phtml', 0
@@ -61,7 +62,8 @@ br_dl_exttab:       dw br_dl_ext_htm, br_dl_ext_html, br_dl_ext_cgi
 
 br_dl_s_nopart:     db 'Download Manager unavailable', 0
 br_dl_s_nocold:     db 'Browser part unavailable', 0
-br_dl_s_imgbusy:    db 'Busy decoding an image', 0
+br_dl_s_imgbusy:    db 'Busy decoding an '
+br_s_image:         db 'image', 0     ; <input type=image>, the tail
 
 ; =============================================================================
 ; THE DOWNLOAD MANAGER LIVES IN PART 0 (SPEC.md 71.20.5, roadmap S2)
@@ -816,14 +818,9 @@ br_dl_sockclose:
     pop ax
     ret
 
-br_dl_s_get: db 'GET ', 0
-br_dl_s_http10: db ' HTTP/1.0', 13, 10, 0
-br_dl_s_host: db 'Host: ', 0
-br_dl_s_agent: db 13, 10, 'User-Agent: os8088 Browser 1.8', 0
-br_dl_s_conn: db 13, 10, 'Connection: close', 13, 10, 13, 10, 0
-
-br_dl_s_cl: db 'content-length:', 0
-br_dl_s_loc: db 'location:', 0
+; the request's pieces are brnet.inc's own (br_s_get, br_s_http, br_s_tail: the
+; wire bytes are the same), and the two header names are its br_s_clen and
+; br_s_location - one copy each, 80+26 bytes of the Browser's resident segment
 br_dl_s_te: db 'transfer-encoding:', 0
 
 br_dl_tpl:

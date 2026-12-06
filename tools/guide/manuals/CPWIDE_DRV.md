@@ -22,12 +22,12 @@ Panel and frees it when you close it.
 
 ## When the wide layout appears
 
-The Control Panel opens wide when the desktop is VGA or VESA and the room left
+The Control Panel opens wide when the desktop is VGA, MCGA or VESA and the room left
 for windows, the screen less the menu bar and the dock, is at least 632 pixels
 wide and 408 tall. The window is 616x408 on a 640x480 screen and 760x520 on
 an 800x600 or larger one.
 
-Otherwise it opens in its compact layout: on EGA, MCGA, Hercules or CGA, on a VESA
+Otherwise it opens in its compact layout: on EGA, Hercules or CGA, on a VESA
 640x400 screen, and on a 640x480 screen with the dock on its left or right
 edge. A hidden dock leaves room. The compact layout also opens, with no
 message, when `CPWIDE.DRV` is not on the system disk or there is not enough
@@ -97,14 +97,17 @@ Display on the Drivers page for more.**
   Clearing it goes back to Auto. It does not switch the screen, and it is
   greyed unless VESA is selected.
 - **Force Color** works as on the Control Panel's Display page. It is greyed
-  without a VGA and while the desktop is VESA.
+  without a VGA.
 - **Apply** switches to the selected adapter and mode, and keeps it.
 - **Test...** switches for 15 seconds. The **Keep this mode?** box counts
   down, **Reverting in 15 seconds.** Press **Keep** to stay. **Revert**, Esc,
   the end of the count or closing the panel go back to the mode you had.
   While a test runs, only Keep and Revert respond.
 
-Apply and Test... are greyed when the selection is what is running.
+Apply and Test... are greyed when the selection is what is running. On an
+MCGA or CGA desktop, with that adapter selected, the two are one **Ink**
+button instead, which cycles the desktop ink as the Control Panel's Display
+page does.
 **Running mode** shows the mode in use and the card, such as `VBE 3.0, 16 MB
 video memory`.
 

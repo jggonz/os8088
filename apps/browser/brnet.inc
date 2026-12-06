@@ -142,6 +142,10 @@ br_promise:
     mov bx, [br_win]
     or bx, bx                       ; before wm_create, and after a refused
     jz .out                         ; one: there is nothing to promise about
+    mov ax, WFB_1BPP * 256          ; TWO COLOURS only with NO PICTURE on the
+    cmp word [br_imgn], 1           ; page (71.11.1): the claim sizes every
+    sbb al, al                      ; cache of this window, a drag's too, and
+    call OSAPI_WM_FLAG              ; one plane put pictures back black/white
     xor al, al                      ; ...a fetch IS in flight: withdraw
     cmp byte [br_nstate], BN_OPEN
     jb .say                         ; BN_IDLE - nothing fetched yet, so still
@@ -1023,7 +1027,7 @@ br_req:
     je .cookie
     cmp byte [br_cookievalid], 0    ; a POST's body is the tail: add the Cookie
     je .cookie                      ; header only if the tail still fits after
-    mov ax, br_r_endbody - br_r_posttail + 7
+    mov ax, BR_R_POSTN + 3 + BR_S_TAILN ; header, 3 digits, the shared tail
     add ax, [br_un]                 ; it (header, length digits, CRLFCRLF, body)
     add ax, di
     mov si, br_cookievalue
@@ -1046,7 +1050,7 @@ br_req:
     call br_rputs
     mov ax, [br_un]
     call br_rputdec
-    mov si, br_r_endbody
+    mov si, br_s_tail               ; User-Agent, Connection, the blank line
     call br_rputs
     mov si, br_url
     call br_rputs
@@ -1893,7 +1897,7 @@ br_cookiebyte:
     je .pathqvalue
     cmp al, ';'
     je .attrstart
-    cmp bl, 0
+    test bl, bl
     je .seekpath
     cmp bl, 4
     je .pathsep
@@ -2833,11 +2837,12 @@ br_r_post:   db 'POST ', 0
 br_s_http:   db ' HTTP/1.0', 13, 10, 'Host: ', 0
 br_s_tail:   db 13, 10, 'User-Agent: os8088 Browser 1.8', 13, 10
              db 'Connection: close', 13, 10, 13, 10, 0
-br_r_posttail: db 13, 10, 'User-Agent: os8088 Browser 1.8', 13, 10
-               db 'Connection: close', 13, 10
-               db 'Content-Type: application/x-www-form-urlencoded', 13, 10
+BR_S_TAILN   equ $ - br_s_tail
+; A POST's headers lead with the two it owns and END with br_s_tail - the User-Agent
+; and Connection lines are written once, here, for both forms (HTTP does not order them)
+br_r_posttail: db 13, 10, 'Content-Type: application/x-www-form-urlencoded', 13, 10
                db 'Content-Length: ', 0
-br_r_endbody: db 13, 10, 13, 10, 0
+BR_R_POSTN   equ $ - br_r_posttail
 
 br_nnames:   dw br_s_ready, br_s_look, br_s_conn, br_s_asking
              dw br_s_read, br_s_read, br_s_ready, br_s_fail
@@ -2869,14 +2874,18 @@ br_s_setcookie: db 'set-cookie:', 0
 br_s_contenttype: db 'content-type:', 0
 br_s_clen:     db 'content-length:'
 BR_S_CLENN     equ $ - br_s_clen
-br_s_text_html: db 'text/html', 0
+               db 0                    ; ...and NUL-ended for the Download Manager's prefix match
+br_s_text_html: db 'text/'
+br_dl_ext_html: db 'html', 0          ; the Download Manager's extension too
 br_s_xhtml: db 'application/xhtml+xml', 0
 br_s_cookiehdr: db 13, 10, 'Cookie: ', 0
 br_s_redirect: db 'Too many redirects', 0
 br_s_redirbad: db 'Redirect failed', 0
 br_s_framebad: db 'Frame URL invalid', 0
 br_s_linklim: db 'Links limited', 0
-br_s_nomem:  db 'Not enough memory', 0
+; 'Not enough memory' is the parts runtime's op_s_mem (os88partsbody.inc),
+; the same bytes: br_s_nomem names it (size pass vsp1)
+br_s_nomem equ op_s_mem
 
 ; --- br_hreset - a response's header state, before its first byte: the
 ; status line's column and state, the line state, Content-Type's and

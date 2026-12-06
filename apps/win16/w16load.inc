@@ -2257,28 +2257,24 @@ w16_pcopy:
 ; -----------------------------------------------------------------------------
 w16_findexp:
     push bx
-    push cx
-    mov bx, w16_exports             ; XSEC-OK: read through cs:
-    xor cx, cx
+    xor bx, bx                      ; BX = the row
 .row:
-    cmp cx, W16_NX
+    cmp bx, W16_NX
     jae .none
-    cmp [cs:bx + W16X_MOD], dl
+    cmp [cs:w16x_mod + bx], dl      ; XSEC-OK: read through cs:
     jne .next
-    cmp [cs:bx + W16X_ORD], ax
+    cmp [cs:w16x_ordl + bx], al     ; XSEC-OK: read through cs:
+    jne .next
+    cmp [cs:w16x_ordh + bx], ah     ; XSEC-OK: read through cs:
     je .hit
 .next:
-    add bx, W16X_SIZE
-    inc cx
+    inc bx
     jmp short .row
 .hit:
-    mov ax, cx
-    pop cx
+    xchg ax, bx                     ; (CF = 0 from the CMP)
     pop bx
-    clc
     ret
 .none:
-    pop cx
     pop bx
     stc
     ret
@@ -2331,26 +2327,21 @@ w16_bindrow:
     mov dx, [cs:w16l_rowslot + bx]  ; (0 is the image's own slot, never a row's)
     or dx, dx
     jnz .have
-    push ax                         ; SI = the row
-    mov cx, W16X_SIZE
-    mul cx
-    mov si, ax
-    add si, w16_exports             ; XSEC-OK: read through cs:
-    pop ax
+    mov si, ax                      ; SI = the row (its index in every column)
+    mov ax, [cs:w16x_proc + bx]     ; XSEC-OK: read through cs: (AX = the handler)
     push bx                         ; a slot another task's load bound to
     mov bx, 4 * W16_NFIXED          ;   the same handler serves this row as
     mov dx, W16_NFIXED              ;   well: a fresh copy of the loader
 .same:                              ;   knows no rows (SPEC.md 124.19.1)
     cmp dx, [w16_nbind]
     jae .new
-    mov cl, [cs:si + W16X_ARGB]
+    mov cl, [cs:w16x_argb + si]     ; XSEC-OK: read through cs:
     cmp [w16_bind + bx + W16B_ARGB], cl
     jne .next
-    mov cl, [cs:si + W16X_PART]
+    mov cl, [cs:w16x_part + si]     ; XSEC-OK: read through cs:
     cmp [w16_bind + bx + W16B_PART], cl
     jne .next
-    mov cx, [cs:si + W16X_PROC]
-    cmp [w16_bind + bx + W16B_PROC], cx
+    cmp [w16_bind + bx + W16B_PROC], ax
     je .found
 .next:
     add bx, W16B_SIZE
@@ -2367,18 +2358,14 @@ w16_bindrow:
     jae .full
     inc word [w16_nbind]
     mov [cs:w16l_rowslot + bx], dx
-    mov bx, [cs:w16l_rowslot + bx]
+    mov bx, dx
     shl bx, 1
     shl bx, 1
-    mov al, [cs:si + W16X_ARGB]
-    mov [w16_bind + bx + W16B_ARGB], al
-    mov al, [cs:si + W16X_PART]
-    mov [w16_bind + bx + W16B_PART], al
-    mov ax, [cs:si + W16X_PROC]
     mov [w16_bind + bx + W16B_PROC], ax
-    shr bx, 1
-    shr bx, 1
-    mov dx, bx
+    mov al, [cs:w16x_argb + si]     ; XSEC-OK: read through cs:
+    mov [w16_bind + bx + W16B_ARGB], al
+    mov al, [cs:w16x_part + si]     ; XSEC-OK: read through cs:
+    mov [w16_bind + bx + W16B_PART], al
 .have:
     mov ax, dx
     clc

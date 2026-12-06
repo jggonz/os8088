@@ -34,6 +34,11 @@ VID_A_MCGA  equ 1 << VID_MCGA    ; bit 5. An MCGA machine is MCGA + CGA (mode
 VID_A_VESA  equ 1 << VID_VESA    ; bit 4. Lit by vx_boot_x when VESA.DRV
                                  ; attaches, and by nothing a probe can find:
                                  ; the probe IS the driver (SPEC.md 120.2)
+VID_A_VBE8  equ 0x40             ; bit 6, NO KIND: lit beside VID_A_VESA when
+                                 ; the driver's table has FSXM_VBE8's 640x480x8
+                                 ; record (VXV_FSX's ask), cleared with it by
+                                 ; the detach - fsx_caps' and fsx_mode's whole
+                                 ; test for id 9 (SPEC.md 120.16)
 
 ; SPEC.md 39.19.2's placements. TWO and not four, because the primary is
 ; always at the virtual origin, so "which monitor is on the left" is answered
@@ -523,18 +528,29 @@ vid_reboot:
                                 ; never run - [vid_avail]'s VGA bit is never
                                 ; set there - so that build is the tail jump
                                 ; above, and nothing banks AX for it)
-    cmp byte [vid_kind], VID_HERC   ; the mono card is the ONLY primary int 10h
-    jne .out                    ; does not drive - and on a VGA machine the CGA
+    mov al, VID_HERC            ; (vid_reboot clobbers AX: see its header)
+    cmp byte [vid_kind], al     ; the mono card is the ONLY primary int 10h
+    jne .other                  ; does not drive - and on a VGA machine the CGA
                                 ; row IS the VGA doing mode 6, so vid_text has
                                 ; already given that case its mode 3
-    test byte [vid_avail], VID_A_VGA
-    jz .out                     ; no VGA: int 10h drove the primary already
+    test byte [vid_avail], VID_A_VGA | VID_A_MCGA
+    jz .out                     ; no VGA or MCGA: int 10h drove the primary
+                                ; already (SPEC.md 39.35.1)
     call vid_cga_equip          ; 40:10 -> colour, or the ROM's mode set can
     mov ax, 0x0003              ; refuse on a machine flagged mono
     int 0x10
 .out:
     ret
-%endif
+.other:                         ; A COLOUR PRIMARY WITH A HERCULES BESIDE IT
+    test byte [vid_avail], VID_A_HERC   ; (SPEC.md 39.20.1): the colour card
+    jz .out                     ; prints, and the mono one was left scanning
+                                ; a frozen graphics desktop - extended - into
+                                ; the next boot. Dark it: 3B8h's video bit,
+                                ; the mode left alone. AL = VID_HERC, and
+vid_reboot_bk:                  ; INTO vid_blank_kind, which is the next
+%endif                          ; `.text` byte (nothing between assembles
+                                ; there): the `jmp` that stood here was EB 00
+                                ; (size pass vsp1, -2; asserted at the label)
 
 ; =============================================================================
 ; THE BOOT STATUS LINE (SPEC.md 15.6) - ENTIRELY IN THE BOOT OVERLAY
@@ -975,14 +991,15 @@ section .text
 ; ...AND VID_MCGA (5) IS ADMITTED BECAUSE EVERY ONE OF THOSE NAMES IT (SPEC.md
 ; 39.35): `dec` maps it to 4, PLANAR to the `>= 2` test, which it is not - it
 ; is a CGA to vid_bk (the 3D8h arm), 1bpp to vid_depth_set, thm_set,
-; cp_thm_colgrey and vid_disp_planes, and never half of a pair to
-; vid_dual_ok. A SIXTH kind owes each of them the same arm.
+; cp_thm_colgrey and vid_disp_planes, and half of a pair with a Hercules
+; (SPEC.md 39.35.1: vid_disp_other names it). A SIXTH kind owes each of them
+; the same arm.
 ; ...AND VID_VESA (4) IS ADMITTED ON THE STRENGTH OF EXACTLY THAT TEST
-; (SPEC.md 120.5): `dec` maps it to 3, so it is PLANAR to vid_bk - which
-; blanks through the Attribute Controller, the right thing for what is the
-; same VGA card in another mode - and COLOUR to thm_set, which it is. Neither
-; routine needed an arm; vid_disp_planes did (below), because a plane count is
-; the one answer that differs.
+; (SPEC.md 120.5): `dec` maps it to 3, so it would be PLANAR to vid_bk - and
+; COLOUR to thm_set, which it is. thm_set needed no arm; vid_disp_planes did
+; (below), because a plane count is an answer that differs, and so did vid_bk
+; (SPEC.md 120.12.4): the Attribute Controller's plane mask never sees a
+; 16bpp pixel, so a packed display blanks through SR01's screen-off instead.
 %if !VID_KIND_OK
   %error "vid_blank, vid_blank_kind and vid_unblank_kind decide WHICH CARD by comparing against VID_HERC BY NAME and then treating `kind-1 >= 2` as PLANAR and everything else as the CGA (SPEC.md 39.18.1), vga12.inc's thm_set spells the same `kind-1 >= 2` for `is the primary a colour adapter` (SPEC.md 76.12.1), and vid_avail_test's `cmp al, VID_KIND_MAX` is the range that rests on it. A FIFTH kind is silently PLANAR to the dispatch and to the theme, and silently a CGA to vid_blank. Give it an arm in each of them before raising VID_KIND_MAX"
 %endif
@@ -1206,6 +1223,11 @@ section .text
 ; same SR01 with bit 5 put back down.
 ; -----------------------------------------------------------------------------
 vid_blank_kind:
+%ifdef GFX_VGA
+%if vid_blank_kind != vid_reboot_bk
+  %error "vid_reboot falls into vid_blank_kind: nothing may assemble between"
+%endif
+%endif
     push dx                     ; DX FIRST, and the bit goes STRAIGHT into DH:
     xor dh, dh                  ; AH IS LIVE ACROSS THIS CALL at
     jmp short vid_bk            ; vid_disp_init's SINGLE arm, which banks the
@@ -1288,6 +1310,38 @@ vid_bk:
     out dx, al
 %ifdef GFX_VGA                  ; (without the planar arm .out is the next
     jmp short .out              ; instruction, and the jump is not assembled)
+%ifdef VID_EXT
+%ifndef KERN_MEGA
+.seq:                           ; A PACKED DISPLAY (SPEC.md 120.12.4): VESA.DRV
+    call far [vx_ep]            ; writes SR01's Screen Off (vxp_bk), AL = DH,
+    db VX_BK | VX_CONT          ; the flags pushed and IF = 0 as below - VXCALL
+    jmp short .pf               ; spelt out, vidext.inc being included later.
+    db 0                        ; PARITY, never executed: the 15 bytes this
+                                ; cut would move every hot routine after it
+                                ; to an odd shift (tests/unit/t_hotpar.py)
+                                ; Only a machine with the driver loaded has a
+                                ; packed display to dark (size pass vsp1
+                                ; round 3: the 20 bytes left kern_big and
+                                ; kern_emu for vxp_bk's 20). KERN_MEGA
+%else                           ; keeps them in line: in its real-mode
+                                ; bracket [vx_ep] is vx_null, and EXTD.DRV's
+                                ; vid_fsx_enter darks a Hercules primary's
+                                ; VESA display 1 from inside one (vxabi.inc)
+.seq:                           ; A PACKED DISPLAY (SPEC.md 120.12.4), off
+    cmp al, 1                   ; .planar's head - AL = DH, the flags pushed,
+    sbb ah, ah                  ; IF = 0: its pixels never pass the planes
+    and ah, 0x20                ; the AC masks, so it is the Sequencer's
+    mov dx, 0x3C4               ; SCREEN OFF, SR01 bit 5, which gates the
+    mov al, 1                   ; video signal in every mode a VGA-class card
+    out dx, al                  ; has: Color Plane Enable reaches the 4bpp
+    inc dx                      ; path alone, and a 15/16bpp pixel bypasses
+    in al, dx                   ; the AC entirely. AH = 20h dark / 0 lit; the
+    and al, 0xDF                ; other bits kept. Index and data under one
+    or al, ah                   ; cli, as ext_seqblank's (the arrow's planar
+    out dx, al                  ; paths write 3C4h too). HERE, above
+    jmp short .pf               ; .planar, so .pf falls into .out (size pass
+%endif                          ; vsp1: -6, the parity pad with it)
+%endif
 .planar:                        ; BOTH planar kinds blank the same way - the
                                 ; Attribute Controller's Color Plane Enable,
                                 ; which an EGA and a VGA both have (vid_ac_pal
@@ -1298,12 +1352,18 @@ vid_bk:
                                 ; banks both already, -8). It reads the
                                 ; direction byte as ZERO / NONZERO, so 0 dark,
                                 ; 8 lit is already the argument
-    mov al, dh
+%ifdef VID_EXT
+    cmp al, VID_VESA - 1        ; ...and the packed one, its own arm (.seq)
+%endif
+    mov al, dh                  ; (`mov`, `pushf` and `cli` keep ZF)
+    pushf
+    cli
+%ifdef VID_EXT
+    je .seq
+%endif
     neg al                      ; 0 -> 0, CF=0; nonzero -> CF=1
     sbb ah, ah                  ; AH = 0x00 dark / 0xFF lit...
     and ah, 0x0F                ; ...and the four planes are the low nibble
-    pushf
-    cli
     mov dx, 0x3DA               ; Input Status 1: latch to INDEX...
     in al, dx
     mov dl, 0xC0                ; (3C0h: DH is 3 from the move above)
@@ -1313,6 +1373,7 @@ vid_bk:
     out dx, al                  ; 0 = every pixel reads as attribute 0
     mov dl, 0xDA                ; leave the latch where every reader assumes
     in al, dx                   ; it, INDEX, and not mid-pair
+.pf:
     popf
 %endif
 .out:
@@ -1979,10 +2040,6 @@ vid_dual_ok:
                                     ; still gets one desktop; switching the
                                     ; primary to CGA re-opens the HERC|CGA
                                     ; case, which this then allows as before
-%ifdef GFX_VGA
-    test byte [vid_avail], VID_A_MCGA ; an MCGA is never half of a pair, in
-    jnz .no                     ; mode 11h or 6 (SPEC.md 39.35)
-%endif
     test byte [vid_avail], VID_A_HERC
     jz .no                      ; nothing to extend ONTO...
     test byte [vid_avail], VID_A_VGA | VID_A_CGA
@@ -1991,6 +2048,11 @@ vid_dual_ok:
 .no:
     stc
     ret
+%ifdef GFX_VGA
+    nop                         ; PARITY, never executed: the MCGA refusal's
+%endif                          ; seven bytes went (SPEC.md 39.35.1), and an
+                                ; ODD cut ahead of the hot routines costs each
+                                ; a second bus cycle per word (t_hotpar)
 
 ; -----------------------------------------------------------------------------
 ; vid_disp_other - which adapter is the display that is NOT the primary?
@@ -2026,10 +2088,25 @@ vid_dual_ok:
     mov al, VID_HERC            ; on a colour card: the other one is the mono
     cmp byte [vid_kind], VID_HERC   ; card, the only second card 39.13 admits
     jne .out
-    mov al, VID_CGA             ; on the mono card: the colour one - and a VGA
-    test byte [vid_avail], VID_A_VGA    ; wears the CGA bit as well, so the VGA
-    jz .out                             ; bit has to be asked about FIRST
+%ifdef VID_EXT                  ; on the mono card with VESA.DRV attached: the
+    mov al, VID_VESA            ; colour card AS the driver drives it - its
+    test byte [vid_avail], VID_A_VESA   ; packed display, not mode 12h
+    jnz .out                    ; (SPEC.md 120.22). Asked FIRST: the VGA bit
+%endif                          ; is lit on the same card
+%ifdef GFX_VGA                  ; on the mono card: the colour one - and a VGA
+    mov al, VID_VGA             ; wears the CGA bit as well, so the VGA bit
+    test byte [vid_avail], VID_A_VGA    ; has to be asked about FIRST
+    jnz .out                            ; ...and so does an MCGA, in its mode 11h
+    mov al, VID_MCGA                    ; and not its mode 6 (SPEC.md 39.35.1)
+    test byte [vid_avail], VID_A_MCGA   ; (each answer loaded ahead of its
+    jnz .out                            ; test, CGA last: vsp1, -1 a copy)
+    mov al, VID_CGA
+%else
+    mov al, VID_CGA
+    test byte [vid_avail], VID_A_VGA
+    jz .out
     mov al, VID_VGA
+%endif
 .out:
     ret
 

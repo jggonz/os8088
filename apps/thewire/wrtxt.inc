@@ -101,7 +101,8 @@ wr_r_newer:  db 'Needs a newer os8088 - update the system disk', 0
 wr_r_older:  db 'Made for an older os8088', 0
 wr_r_wire:   db 'Needs a newer Wire - update the system disk', 0
 wr_s_fmt:    db 'Made for another os8088 version', 0
-wr_r_flop:   db 'Available as a floppy from os8088.com', 0
+wr_r_flop:   db 'Available as a floppy from '
+wr_def_host: db 'os8088.com', 0         ; the default host, the refusal's tail
 wr_r_space:  db 'Not enough room on that disk', 0
 
 ; --- ...and the three the RAM disk answers (SPEC.md 92.7, 92.14) -------------
@@ -179,5 +180,4 @@ wr_s_k       equ wr_x_wpk + 3           ; ...whose last letter is the 'K' every
 wr_cfg_name: db 'WIRE.CFG', 0
 wr_d_system: db 'SYSTEM', 0
 wr_d_appdat: db 'APPDATA', 0
-wr_def_host: db 'os8088.com', 0
 wr_def_pfx:  db '/wire/', 0

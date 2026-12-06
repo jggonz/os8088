@@ -85,8 +85,12 @@ CPG_WDSET   equ 20              ; SYSTEM.CFG owed at the close (SPEC.md 31.8)
 CPG_REPOST  equ 21              ; ...and every window repainted (cp_repost)
 CPG_LINE    equ 22              ; -> AX:SI = the selected driver page's own
                                 ; header line, CF = 1 none (SPEC.md 31.9.4)
-                                ; 23-24 were reserved for S7 (SPEC.md 135.8),
-                                ; which needed none: refused (cpg_none)
+CPG_INK     equ 23              ; AL = 0 / 1 step: -> SI = the ink button's
+                                ; caption, CF = 1 no ink (SPEC.md 39.35.2).
+CPG_FCOK    equ 24              ; -> CF = 1: Force Color greyed - the
+                                ; compact page's own predicate, cp_vid_fcok
+                                ; (SPEC.md 120.15). 23-24 were reserved for
+                                ; S7 (SPEC.md 135.8), which needed neither
 CPG_VIDARR  equ 25              ; AL = 0 Single / 1 Right / 2 Below: the
                                 ; desktop arrangement, now (SPEC.md 135.9.5)
 CPG_GLYPH   equ 26              ; os88ui_glyph: CX/DX screen, AL = OS88UI_G*,

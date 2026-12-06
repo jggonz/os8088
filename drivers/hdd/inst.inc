@@ -3714,7 +3714,8 @@ hd_s_bootsys: db 'BOOTHD.SYS', 0    ; ...and the boot sector it came with
                                 ; (SPEC.md 52.10.16)
 hd_s_cfg:     db 'SYSTEM.CFG', 0    ; ...and the two a KEPT volume keeps
 hd_s_autostrt: db 'AUTOSTRT', 0
-hd_s_ossetup:  db 'OSSETUP.LNK', 0
+hd_s_ossetup:  db 'OSSETUP.LN'    ; ...and hd_s_kb is its tail (vsp1)
+hd_s_kb:       db 'K', 0
 hd_s_setupcat: db 'SETUP.CAT', 0
 hd_s_setupart: db 'SETUP.ART', 0
 hd_s_appdata: db 'APPDATA', 0       ; (SPEC.md 52.10.15)
@@ -3733,11 +3734,9 @@ hd_s_iunread: db 'Unreadable', 0    ; the table itself would not read
 hd_s_ismall:  db 'Too Small', 0
 hd_s_inone:   db 'No Room', 0
 hd_s_ibig:    db 'Too Big', 0       ; FAT, past FAT16's ceiling (18.7.5)
-hd_s_ireach:  db 'Past BIOS Reach', 0   ; ends past cylinder 1,023 (52.1.5)
-hd_s_icolon:  db ': ', 0
-hd_s_icomma:  db ', ', 0
+hd_s_ireach:  db 'Past BIOS Reac'   ; ends past cylinder 1,023 (52.1.5) - and
+hd_s_ih:      db 'h', 0             ; hd_s_ih is its tail (vsp1)
 hd_s_itype:   db 'Type ', 0
-hd_s_ih:      db 'h', 0
 
 ; The foreign types worth a NAME: type byte, then the string. Anything else
 ; reads 'Type nnh', which is still more than 'Unusable' said.

@@ -117,7 +117,7 @@ static void xu_ring_go(int i, int on)
 {
     int x, y, x2, y2;
     x = xu_wx[i]; y = xu_wy[i]; x2 = x + xu_ww[i] - 1; y2 = y + xu_wh[i] - 1;
-    if (on >= 0 && xu_locked && !xu_dlg && !xt_queue_busy() && xt_bpp <= 4 && !os88_wm_clip_set(xt_win)) {
+    if (on >= 0 && xu_locked && !xu_dlg && !xt_queue_busy() && !os88_wm_clip_set(xt_win)) {
         os88_set_color(xu_rc[on + (xt_bpp == 1)]);
         os88_gfx_frame(x, y, x2, y2);
         os88_gfx_frame(x + 1, y + 1, x2 - 1, y2 - 1);

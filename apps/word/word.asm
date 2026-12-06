@@ -760,6 +760,7 @@ wd_entry:
     pop dx
     pop cx
     push si                         ; ...and the HERCULES has 720 columns, of
+    OS88_PREFER_GROW wd_pref, 920, 720   ; a VESA desktop: more (SPEC.md 120.18)
     mov si, wd_pref                 ; which this window has never used more
     call OSAPI_WM_PREFER            ; than 600 (SPEC.md 11.100.1). A page is
     pop si                          ; the one thing that is always glad of them

@@ -84,6 +84,7 @@ zip_entry:
     je zip_detach
     cmp al, DRVV_READY
     je zip_ready
+zip_no:
     stc                         ; TIER, HWINFO, SLEEP, WAKE and any later
     ret                         ; verb: refused, nothing done (SPEC.md 51.2.2)
 
@@ -106,7 +107,7 @@ zip_entry:
 zip_attach:
     cmp word [zt_base], 0
     mov al, DRVE_TWICE          ; (a `mov`: the compare's ZF stands)
-    jne .fail                   ; attached already: touch nothing (51.2.2)
+    jne zip_no                  ; attached already: touch nothing (51.2.2)
     push bx
     push cx
     push dx
@@ -140,20 +141,16 @@ zip_attach:
     jnc .yes
 .no:
     mov word [zt_base], 0       ; DETACH and a second ATTACH read it as "none"
-    pop es
-    pop dx
-    pop cx
-    pop bx
     mov al, DRVE_HW
-.fail:
     stc
-    ret
-.yes:
+.yes:                           ; (CF = 0 from zip_try)
     pop es
     pop dx
     pop cx
     pop bx
-    mov si, zip_svc             ; CF = 0 from zip_try
+    jc .r
+    mov si, zip_svc
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -220,10 +217,8 @@ zip_try:
     jc .none
 .found:
     mov ax, [si]                ; the one that probed, into zt_vec
-    mov [zt_vec+ZTV_PROBE], ax
-    mov ax, [si+2]
     mov [zt_vec+ZTV_CMD], ax
-    mov ax, [si+4]
+    mov ax, [si+2]
     mov [zt_vec+ZTV_RESET], ax
     call zs_ident               ; INQUIRY: IOMEGA, or not ours
     jnc .out
@@ -236,8 +231,11 @@ zip_try:
     pop bx
     ret
 
-zip_ppavec: dw ppa_probe, ppa_cmd, ppa_reset
-zip_immvec: dw imm_probe, imm_cmd, imm_reset
+zip_ppavec: dw ppa_cmd, ppa_reset   ; in ZTV_* order
+zip_immvec: dw imm_cmd, imm_reset
+%if ZTV_CMD != 0 || ZTV_RESET != 2
+  %error "zip: zip_try copies zt_vec as ZTV_CMD, ZTV_RESET"
+%endif
 
 ; -----------------------------------------------------------------------------
 ; DRVV_READY - the volume, registered now that the fence answers (51.2.2)
@@ -328,7 +326,7 @@ zip_vol:    db 0xFF             ; the volume index we registered, FF = none
 zt_base:    dw 0                ; the port; 0 = not attached
 zt_mode:    db 0                ; ZIPM_NIBBLE / ZIPM_PS2
 zt_id:      db 0                ; the drive's SCSI ID
-zt_vec:     dw 0, 0, 0          ; the probed transport's _probe, _cmd, _reset
+zt_vec:     dw 0, 0             ; the probed transport's _cmd, _reset
 
 ; --- the drive (zipscsi.inc) -------------------------------------------------
 zp_proto:   db 0                ; ZIPP_VPI0 / ZIPP_VPI2

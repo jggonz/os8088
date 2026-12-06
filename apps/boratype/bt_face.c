@@ -232,6 +232,10 @@ static int tf_append(int n,const char *s){while(*s&&n<94)tf_buf[n++]=*s++;tf_buf
 static int tf_number(int n,unsigned v){os88_utoa(v,tf_num);return tf_append(n,tf_num);}
 static void tf_text(int x,int y,int w,const char *s,int c,int font)
 {if(y>=tf_sy+tf_sh||y+24<=tf_sy||x>=tf_sx+tf_sw||x+w<=tf_sx)return;gk_text(x,y,w,s,tf_ink(c),font,GK_LEFT|GK_FIT);}
+/* A label on a radio's button. Selected is the solid black GK_B_FOCUS face on a 1bpp display
+ * (tf_button), so its label is white there: tf_text's tf_ink() would pin it to black on black. */
+static void tf_stext(int x,int y,int w,const char *s,int font,int sel)
+{if(y>=tf_sy+tf_sh||y+24<=tf_sy||x>=tf_sx+tf_sw||x+w<=tf_sx)return;gk_text(x,y,w,s,tf_mono&&sel?15:0,font,GK_LEFT|GK_FIT);}
 static void tf_line(int x,int y,int w,const char *s)
 {tf_text(x,y,w,s,TF_WHITE,tf_font);}
 /* Word wrap bounded to80 characters per line. Caption reads real director text. */

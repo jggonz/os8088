@@ -75,6 +75,7 @@ xb_fullscreen:
     mov byte [xb_cga], 0            ; bracket on another card the machine has
                                     ; collapsed onto it (SPEC.md 39.18.3)
     mov byte [xb_herc], 0
+    mov byte [xb_mcga], 0
     mov word [xb_wcols], XB_COLS
     mov word [xb_xlo], XB_EDGE      ; a bike shows from 22 pixels off the left edge to 22 off the right:
     mov word [xb_xspan], XB_COLS * 8 + XB_EDGE - 1   ; the clipping blitters draw the part that is on (SPEC.md 102.7.4)
@@ -85,6 +86,11 @@ xb_fullscreen:
     je .set
     inc byte [xb_cga]
     mov al, FSXM_CGA320
+    cmp dl, VID_MCGA
+    jne .nomcga
+    inc byte [xb_mcga]                      ; MCGA: the CGA engine over a RAM ring, no start address (SPEC.md 39.35.4)
+    jmp short .set
+.nomcga:
     cmp dl, VID_HERC
     jne .set
     inc byte [xb_herc]                      ; Hercules: the CGA back end's shape at two card pixels a

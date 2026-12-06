@@ -278,10 +278,12 @@ def rows(binfile, syms, where):
         elif line.startswith("%define w16res_"):
             res.add(line.split()[1][len("w16res_"):])
     data = open(binfile, "rb").read()
-    at = where["w16_exports"][0]
+    atp = where["w16x_part"][0]     # the rows are columns (SPEC.md 124.19.1)
+    atx = where["w16x_proc"][0]
     out = []
     for k, h in enumerate(names):
-        part, proc = struct.unpack_from("<BH", data, at + 7 * k + 4)
+        part = data[atp + k]
+        proc, = struct.unpack_from("<H", data, atx + 2 * k)
         sec = syms.get(h)
         want = {".text": 0, ".w16dlg": 3, ".w16sys": 9, ".w16tsk": 10,
                 ".w16rare": 11}.get(sec)

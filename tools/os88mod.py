@@ -132,6 +132,37 @@ def check_image(name, img, ident, build, knent):
     return nent, struct.unpack_from("<H", img, MOD_H_STAMP)[0]
 
 
+def two_part(name, img, nent, wrap):
+    """The image as SPEC.md 2.8.7's two-part file: img[:A] plain, then
+    img[A:] as one raw LZ4 stream (T word first, filtered when that is
+    shorter), A being the paragraph the image names after its entry table.
+    Checked the way the machine will read it: the stream must round-trip
+    and need no in-place margin, since modc_unz puts it so that it ENDS where
+    the image does. Plain when it would not be smaller."""
+    if wrap != "lz4":
+        fail("%s: a two-part module's tail is LZ4 - modc_unz names the "
+             "format" % name)
+    at = MOD_H_ENT + 2 * nent
+    a = struct.unpack_from("<H", img, at)[0]
+    if a % 16 or a < at + 2 or a >= len(img):
+        fail("%s: split %d is not a paragraph past the header and its own "
+             "word" % (name, a))
+    tail = img[a:]
+    try:
+        z = os88lz.compress(tail, os88lz.LZ4, filt=True, tight=True)
+    except ValueError:
+        return img
+    if os88lz.decompress(z, os88lz.LZ4, len(tail)) != tail:
+        fail("%s: the panel's stream does not round-trip - os88lz is the "
+             "reference" % name)
+    if os88lz.in_place_margin(tail, os88lz.LZ4, packed=z):
+        fail("%s: the panel's stream wants an in-place margin, and modc_unz "
+             "gives it none" % name)
+    if a + len(z) >= len(img):
+        return img
+    return img[:a] + z
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("image", help="the assembled kernel, modules and all")
@@ -151,9 +182,18 @@ def main():
     ap.add_argument("--plain", action="append", type=int, default=[],
                     metavar="N",
                     help="write module N PLAIN even under --wrap: kern_big's "
-                         "CTRL.DRV, whose first bytes are read on their own "
-                         "as the settings core (SPEC.md 2.8.7) - and a packed "
-                         "stream's prefix decodes to nothing")
+                         "CTRL.DRV under PKGZ=lzb, whose first bytes are read "
+                         "on their own as the settings core (SPEC.md 2.8.7) "
+                         "- a packed stream's prefix decodes to nothing - and "
+                         "whose two-part form names LZ4")
+    ap.add_argument("--split", action="append", type=int, default=[],
+                    metavar="N",
+                    help="write module N in TWO PARTS under --wrap lz4: its "
+                         "first A bytes plain and the rest one raw LZ4 "
+                         "stream, A being the word after its entry table - "
+                         "kern_big's CTRL.DRV, whose plain core a desktop "
+                         "gesture reads on its own and whose core expands "
+                         "the panel behind it (SPEC.md 2.8.7)")
     ap.add_argument("-q", "--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -193,7 +233,9 @@ def main():
                  "of one assembly cannot disagree about the kernel they are "
                  "for" % (os.path.basename(path), layout, out[0][0], out[0][3]))
         data = img
-        if args.wrap and i not in args.plain:
+        if args.wrap and i in args.split and i not in args.plain:
+            data = two_part(os.path.basename(path), img, nent, args.wrap)
+        elif args.wrap and i not in args.plain:
             data, _ = os88lz.cz_wrap(     # code: the near-call filter
                 img, os88lz.LZ4 if args.wrap == "lz4" else os88lz.LZB,
                 filt=True)                # when it pays (SPEC.md 20.13.9)

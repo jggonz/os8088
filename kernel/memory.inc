@@ -4101,7 +4101,9 @@ mem_reloc_call:
     ; unchanged and the rows it was made about are not the only ones.
     mov ds, ax                  ; DS = KERNEL_SEG: a kernel proc's own
     mov bp, mem_region_reloc    ; THE KERNEL'S HALF, for the reason above and
-    call KERNEL_SEG:cw_mem_disp ; (a direct far call: the pointer this staged
+    call ct_cw_mem_disp         ; (`.cold`'s door to it since vsp1, -2: the
+                                ; far call it was is in that door, which
+                                ; reads no DS) (a direct far call: the pointer this staged
                                 ; in mem_fptr first is the .kernel arm's now,
                                 ; kernel size pass 16, -8). SPEC.md
                                 ; 66.6.1's: a region, a driver image
@@ -5110,18 +5112,14 @@ mem_free_rec_x:
     mov bx, [di+I_SPTR]         ; ...and a package's with its segment, which
     call mem_free_owner_x       ; is what it could name itself by
 %ifdef KERN_MEGA
-    push ax                     ; ...and a region ABOVE 1MB is no claim at
-    push dx                     ; all: its pair and pool block go back
-    mov dx, bx                  ; (KERN-MEGA-PLAN 13.3 step 4). BX is still
-    call mem_ishidx             ; [di+I_SPTR] - mem_free_owner_x keeps it -
-    jc .hlow                    ; and is popped below, so it is spent on the
-    xchg ax, bx                 ; slot (kern_mega size pass 3, -5)
-    call ld_slot
-    mov dl, bl
-    call MEGA_SEL_CODE:mega_pkghifree
-.hlow:
-    pop dx
-    pop ax
+    push dx                     ; ...and a region ABOVE 1MB is no claim at
+    mov dx, bx                  ; all: its pair and pool block go back
+    call ld_slot                ; (KERN-MEGA-PLAN 13.3 step 4). BX is still
+    call ld_hifree              ; [di+I_SPTR] - mem_free_owner_x keeps it -
+    pop dx                      ; and is popped below, so it is spent on the
+                                ; slot. ld_hifree is this arm exactly (DX the
+                                ; base, BL the slot, every register kept):
+                                ; vsp1, -12, where it was written out again
 .done:
 %else
 .done:
@@ -6224,25 +6222,18 @@ mem_own:
     cmp bx, [ld_base]                ; the pair's data selector - the one the
     je .yes                          ; loader is starting (whose entry proc
     push di                          ; claims before step 9 publishes it), or
-    mov di, inst_tab                 ; a live instance's I_SPTR
-.hscan:
-    cmp byte [di+I_STATE], 0
-    je .hnext
-    test byte [di+I_KIND], KIND_PKG
-    jz .hnext
-    cmp [di+I_SPTR], bx
-    je .hyes
-.hnext:
-    add di, I_RECSZ
-    cmp di, inst_tab + INST_MAX * I_RECSZ
-    jb .hscan
-    pop di                           ; ...or a DRIVER placed above 1MB (item
-    jmp short .no                    ; 82), whose claims it owns by the same
+    push bp                          ; a live instance's I_SPTR: inst_of_seg's
+    mov bp, inst_of_seg              ; own walk, through the `.text` door
+    call ct_cw_mem_disp              ; (vsp1, -22: it was written out here)
+    pop bp
+    pop di
+    jc .no                           ; ...or a DRIVER placed above 1MB (item
+                                     ; 82), whose claims it owns by the same
                                      ; data selector: .no asks drv_tab, for
                                      ; this arm and the conventional one alike
-.hyes:                               ; (BX = ES, and CF = 0 off the equal
-    pop di                           ; compare: .yes's two lines already
-    ret                              ; true - kern_mega size pass 3, -1)
+    ret                              ; (BX = ES, and CF = 0 off the equal
+                                     ; compare: .yes's two lines already
+                                     ; true - kern_mega size pass 3, -1)
 %else
     mov bx, es                       ; a claim that starts exactly here...
 %endif
@@ -6923,10 +6914,10 @@ mem_ringtop:
     mov dx, cx
     jmp short .re
 .fit:
-    mov si, mem_tab             ; ONE WALK (kern_mega size pass 3, -24): an
+    mov si, MEM_FIRST           ; ONE WALK (kern_mega size pass 3, -24): an
 .ov:                            ; OVERLAP moves the candidate just under it,
-    cmp word [ss:si+MC_SEG], 0  ; as mem_claim_1 does going down, and walks
-    je .ovn                     ; again from the top; a claim ABOVE it - its
+    call mem_next               ; as mem_claim_1 does going down, and walks
+    jc .ok                      ; again from the top; a claim ABOVE it - its
     mov cx, dx                  ; base at or past the candidate's end, which
     add cx, ax                  ; for a live claim that does not overlap is
     cmp [ss:si+MC_SEG], cx      ; "at or above DX" - must be a ring, or the
@@ -6934,29 +6925,26 @@ mem_ringtop:
     mov cx, [ss:si+MC_SEG]      ; boot drivers' images of a machine with no
     add cx, [ss:si+MC_PARA]     ; pool, which hold the top from the boot), or
     cmp cx, dx                  ; it is not the top end. A claim above refused
-    jbe .ovn                    ; at one candidate is above every lower one,
+    jbe .ov                     ; at one candidate is above every lower one,
     mov dx, [ss:si+MC_SEG]      ; so refusing before the last move answers as
     jmp short .cand             ; the two walks did
 .up:
     test word [ss:si+MC_DMA], MC_DMA_HEAD
-    jnz .ovn
+    jnz .ov
     cmp byte [ss:si+MC_OWN+1], 0xFF
-    jne .no
-.ovn:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .ov
- cpu 286
-    popa
- cpu 8086
-    or di, MC_DMA_HI            ; THE CANDIDATE, DX: the top door, and
-    ret                         ; mem_claim_1 takes DX
+    je .ov                      ; (the walk is mem_next's: vsp1, -8)
 .no:
  cpu 286
     popa
  cpu 8086
 .r:
     ret
+.ok:
+ cpu 286
+    popa
+ cpu 8086
+    or di, MC_DMA_HI            ; THE CANDIDATE, DX: the top door, and
+    ret                         ; mem_claim_1 takes DX
 %endif
 
 section .text                   ; ...and the file ends in .text (CLAUDE.md 1)

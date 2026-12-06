@@ -63,6 +63,14 @@ modc_e_shutdown:
 %endif
     mov bp, vid_setmode
     call sd_disp                ; clear the display and reset planar state
+%ifdef GFX_VGA                  ; (kern_small: unchanged, byte for byte)
+    cmp byte [vid_ndisp], 2     ; EXTENDED: the other monitor is still
+    jb .one                     ; scanning the desktop (SPEC.md 39.20.1) -
+    call vid_disp_other         ; dark it, its mode left alone (AL = its
+    mov bp, vid_blank_kind      ; kind, CTRL.DRV's own copy of the derivation)
+    call sd_disp
+.one:
+%endif
     mov ax, [vid_cw]
     shr ax, 1
     mov dx, [vid_ch]            ; (read BEFORE the run: on kern_mega DS is the

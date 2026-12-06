@@ -3304,8 +3304,8 @@ in_tbuf      equ in_face_end                    ; setup-type.inc's heading band
 in_type_end  equ in_tbuf + INT_STRIDE * INT_ROWS
 ; --- ...and what used to be zeroes in the IMAGE: the same bytes, loaded as
 ; nothing (SPEC.md 20.4's bss), every launch starting them at 0 as before
-in_items    equ in_type_end                     ; 4 words, RD_ITEMS
-in_lines    equ in_items + 8                    ; IN_NL words
+in_items    equ in_type_end                     ; 5 words, RD_ITEMS (the
+in_lines    equ in_items + 10                   ; Drivers page's five rows)
 in_head     equ in_lines + 2 * IN_NL
 in_hline    equ in_head + 2
 in_rady     equ in_hline + 2

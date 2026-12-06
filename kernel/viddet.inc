@@ -660,6 +660,13 @@ vid_detect:                     ; in it - the splash's first tick, and vid_init
     ret
 %ifdef GFX_VGA
 .vga:
+    cmp bl, 1                   ; A MONO CARD IS THE ACTIVE DISPLAY (SPEC.md
+    jne .act                    ; 39.35.1): a PS/2 Model 30 BIOS that finds an
+    mov bl, bh                  ; ISA Hercules POSTs on it and answers BL = 01h,
+.act:                           ; BH = 0Ch - and 01h - 0Ah wraps to VGA, whose
+                                ; mode 12h an MCGA refuses. Classify the
+                                ; ALTERNATE, the colour card the DCC is about
+                                ; (a VGA+mono machine: BH = 08h, VGA as before)
     sub bl, 0x0A                ; BL = the ACTIVE display's code: 0Ah..0Ch is
     cmp bl, 3                   ; an MCGA (PS/2 Models 25 and 30) - no mode
     mov al, VID_MCGA            ; 12h, no GC or Sequencer - which runs mode
@@ -1314,13 +1321,17 @@ vid_setmode:
 %ifdef VID_EXT
     cmp al, VID_VESA            ; SPEC.md 120.4: the driver sets its VBE mode
     jne .notvx                  ; and loads the DAC's first sixteen; the
-    call far [vx_ep]            ; caller owes the repaint as on every kind.
-    db VX_SETMODE | VX_CONT     ; (VXCALL's two lines: vidext.inc is
-    jmp .done                   ; included after this file.) The driver COMES
-                                ; BACK HERE - the pushes and
-.notvx:                         ; the spl_busy count above are still ours to
-%endif                          ; undo, at .done. Twelve bytes, even
-                                ; (tests/unit/t_hotpar.py)
+    call vid_cga_equip          ; caller owes the repaint as on every kind.
+    call far [vx_ep]            ; (VXCALL's two lines: vidext.inc is
+    db VX_SETMODE | VX_CONT     ; included after this file.) The driver COMES
+    jmp .done                   ; BACK HERE - the pushes and the spl_busy
+    nop                         ; count above are still ours to undo, at
+.notvx:                         ; .done. 40:10 COLOUR FIRST (SPEC.md 120.22),
+%endif                          ; as for mode 12h below: a VESA display 1 of
+                                ; a Hercules primary is set with the flag
+                                ; saying mono, and a VGA BIOS's mode set reads
+                                ; it (39.19.4). Sixteen bytes, even - the nop
+                                ; is never executed (tests/unit/t_hotpar.py)
     cmp al, VID_HERC            ; AL is idle until `mov ax, 0x0010`, and
     je .herc                    ; `cmp reg,imm8` is 2 bytes where
 %ifdef GFX_VGA                  ; `cmp byte [mem],imm8` is 5
@@ -1416,13 +1427,14 @@ vid_setmode:
                                 ; (0000:0465 = 0040:0065, segment 0 being a byte
                                 ; cheaper to load - size pass 9)
     mov [vid_cgamode], al       ; vid_wipe each load their own
+    cmp byte [vid_cgaink], 15   ; the BIOS just installed white
+    je .inkdone
+    call vid_ink_apply          ; an MCGA's mode 11h takes the ink from 3D9h
+.inkdone:                       ; too (39.35.2), so the CGA's call serves it
 %ifdef GFX_VGA
-    cmp byte [vid_kind], VID_MCGA ; no desktop ink on an MCGA (39.35) - and
+    cmp byte [vid_kind], VID_MCGA
     je .mcgawipe                ; its framebuffer is ours to clear
 %endif
-    cmp byte [vid_cgaink], 15   ; the BIOS just installed white
-    je .nocga
-    call vid_ink_apply
 .nocga:
 %ifdef GFX_VGA
     ; THE TWO PLANAR ARMS CLEAR A0000 THEMSELVES (SPEC.md 39.23) - the ROM's
@@ -1636,12 +1648,12 @@ vid_wipe:
 vid_cga_equip:
     push ax
     push ds
-    xor ax, ax                  ; the BIOS data area, by segment 0 and the
 %ifdef KERN_MEGA
-    MEGA_SEG0 ds                  ; segment 0 is the NULL selector
-%else
-    mov ds, ax                  ; LINEAR offset (0040:0010 = 0000:0410, a byte
-%endif
+    MEGA_SEG0 ds                ; segment 0 is the NULL selector (and no
+%else                           ; `xor`: AL is loaded below, AH read by
+    xor ax, ax                  ; nobody - size pass vsp1, -2). The BIOS data
+    mov ds, ax                  ; area, by segment 0 and the LINEAR offset
+%endif                          ; (0040:0010 = 0000:0410, a byte
     mov al, [0x0410]            ; cheaper than mov ax, 40h - size pass 9):
     and al, 0x30                ; equipment flag, bits 5:4 = the display
     cmp al, 0x30                ; 11b = monochrome at B000
@@ -2044,8 +2056,9 @@ vid_text:
     out dx, al                  ; (AL is still 0) and let mode 7 re-enable.
     mov al, 0x07                ; the ROM's mode 7 (AH is still 0)...
 %ifdef GFX_VGA
-    test byte [vid_avail], VID_A_VGA ; ...unless int 10h would land on a VGA
-    jz .go                      ; (`mov` sets no flag, so the test may follow
+    test byte [vid_avail], VID_A_VGA | VID_A_MCGA ; ...unless int 10h would
+    jz .go                      ; land on a VGA or an MCGA (SPEC.md 39.35.1)
+                                ; (`mov` sets no flag, so the test may follow
                                 ; it): then the card is programmed by hand,
                                 ; HERE, in line (kernel size pass 17: the
                                 ; `jnz .mono / jmp short .go` pair was one

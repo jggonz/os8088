@@ -446,6 +446,17 @@ class MegaBochs(MegaMixin, om.Marty):
             if not m:
                 raise om.MartyError("os88megabochs: no GDTR in `sreg`")
             g = (int(m.group(1), 16), int(m.group(2), 16))
+            if g[0] == 0:               # THE RESET GDTR, base 0 limit
+                return (0, 0)           # FFFFh: no GDT has been loaded
+                                        # (the boot, or a resume refused
+                                        # before the switch). Its "table"
+                                        # is low memory from 0 up: _desc read
+                                        # whatever sat there as descriptors -
+                                        # which one layout happened to
+                                        # decline and the next did not
+                                        # (mega-hibsumbad's B800 came back
+                                        # as base 1B2B0EFEh). kern_mega's
+                                        # GDT is never at linear 0
             if g[1] < 0x100:            # not in protected mode yet (the
                 return g                # boot): not worth keeping
             self._gdt = g
@@ -1546,7 +1557,12 @@ def launch(image, apps=None, machine="", boot=True, label=None, extra=(),
     fixed disk (`--mount hd:0:`, or a staged `run_dir`) is `row_disk`'s."""
     own = cimg                  # a C: handed as `cimg=` (copied, below)
     cimg, cgeom = row_disk(machine, extra, run_dir)
-    noa = bool(cimg) and (not image or _blank(image))
+    noa = bool(cimg or own) and (not image or _blank(image))
+    # ...and a C: handed as `cimg=` behind a blank A: is BOOTED: Box's own
+    # boot order only falls to the disk for row_disk's C:, so a blank A:
+    # in front of the row's copied C: ended at "FATAL: No bootable device"
+    # (tests/vesados.py's kern_mega arm, fix-mega F4)
+    bootc = bool(own) and noa
     a, b = mega_images(image, apps)
     import os88build
     bld = os88build.mega_build()        # the run's tree under a soak
@@ -1634,7 +1650,7 @@ def launch(image, apps=None, machine="", boot=True, label=None, extra=(),
                  build=bld, display=disp, megs=megs, noc=noc, vgahz=20, flog=True,
                  ne2k=ne2k, noserial=noserial, imps2=wheel, put=put,
                  cimg=cimg, cgeom=cgeom, noa=noa, ne2k_io=ne2k_io,
-                 rate=rate)
+                 rate=rate, bootc=bootc)
     m = MegaBochs(box, run_dir, label=label)
     m.cimg = cimg or (own and os.path.join(run_dir, "c.img"))  # its own C:
     m.imps2 = wheel or "type=imps2" in ob.BOCHSRC

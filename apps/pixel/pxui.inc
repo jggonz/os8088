@@ -3507,6 +3507,10 @@ px_bvband:
 ; px_artload - the pictures, if any display is colour and the heap can spare
 ; them. Silent when it cannot: op_lazyok is asked first, so op_fetch's own
 ; toast is only ever a read that failed. Preserves all
+PXA_MONO equ (1 << VID_HERC) | (1 << VID_CGA) | (1 << VID_MCGA)
+%if PXA_MONO & 1
+  %error "PXA_MONO: kind 0 cannot be tested by the shift (a count of 0)"
+%endif
 px_artload:
     cmp word [pxa_seg], 0           ; held already: nothing to read
     jne .ret
@@ -3524,10 +3528,11 @@ px_artload:
     pop bx                          ; last). A Hercules or a CGA is 1bpp
     jc .out
     inc bx
-    cmp dl, VID_HERC
-    je .disp
-    cmp dl, VID_CGA
-    je .disp
+    mov cl, dl                      ; mono is the kinds in PXA_MONO, the
+    mov al, PXA_MONO >> 1           ; Hercules, the CGA and the MCGA's 640x480
+    shr al, cl                      ; (SPEC.md 39.35.7): CF = bit DL of it.
+    jc .disp                        ; DL = 0 shifts nothing and leaves the
+                                    ; CF = 0 the `jc .out` above left - VGA
     mov al, PXPART_GFX
     call op_lazyok                  ; the largest run holds the fetch...
     jc .out

@@ -163,6 +163,7 @@ tp_entry:                       ; (an entry proc answers BX = its window and
     mov dx, TP_MIN_H            ; 11.100.2). Two panes with minimums cannot be
     call OSAPI_WM_MINSIZE       ; expressed by WMIN_W, which is one number for
                                 ; the whole machine and is 96
+    OS88_PREFER_GROW tp_pref, 960, 720   ; a VESA desktop: more (SPEC.md 120.18)
     mov si, tp_pref             ; ...and the HERCULES is 720 columns wide
     call OSAPI_WM_PREFER        ; (SPEC.md 11.100.1). A two-pane editor is the
                                 ; one window in the tree with somewhere to put

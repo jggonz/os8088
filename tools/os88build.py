@@ -873,7 +873,14 @@ def qemuvt():
     the vCPU thread runs at the instruction count of its deadline, so the
     transfer follows the GUEST: the same play survives two-second stalls of
     that thread. Without -icount the patched device is stock. A row whose
-    answer rests on the card's clock under -icount needs `qemuvt`."""
+    answer rests on the card's clock under -icount needs `qemuvt`.
+
+    jmp16-wrap.patch is the other: stock QEMU (8.2.2 and 9.2.4) leaves a
+    16-bit `jmp rel16` that wraps below offset 0 untruncated when the
+    untruncated target lies on the jump's own page, and runs on 64KB under
+    the real target. RealDMG's recompiler makes that jump from its cache's
+    foot to a tail at FCxxh, so a row that RUNS RealDMG's recompiler on
+    QEMU needs `qemuvt` too (realdmgdepth, vesafaces)."""
     p = os.path.join(QEMU9_BIN, "qemu-system-i386")
     if not os.path.exists(p):
         return None

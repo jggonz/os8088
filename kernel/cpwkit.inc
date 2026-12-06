@@ -96,11 +96,22 @@ cpw_fill:
 ; out: CX = the x just past the run (8 a character: the font is a fixed
 ;      8x8); every other register kept
 ;
+; 1bpp (SPEC.md 39.35.3): a run reduces its paper like its ink, so black words
+; on a grey paper would be black on black - black ink gets WHITE paper there
+; (the caller's AX comes back as it went in)
+;
 ; OSAPI_FONT_RUN's cell reads the string through the CALLER's DS (an X cell,
 ; SPEC.md 20.3), so a run is drawn from wherever its string is by setting DS
 ; for the one call - no copy into a kernel buffer, whatever its length.
 ; -----------------------------------------------------------------------------
 cpw_run:
+    push ax                     ; (the paper below is changed for the call
+    cmp al, CBLACK              ; alone: the caller's AX comes back)
+    jne .k1
+    cmp byte [vid_mono], 1      ; 1bpp (SPEC.md 39.35.3): a run's paper is
+    jne .k1                     ; reduced like its ink (39.4), a grey one to
+    mov ah, CWHITE              ; BLACK - so black words on a grey band were
+.k1:                            ; black on black. White paper under them
     push bx
     push dx
     push si
@@ -124,6 +135,7 @@ cpw_run:
     pop si
     pop dx
     pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -278,11 +290,18 @@ cpk_group:
 ; A press on it is the page's to arm with an id from CPW_ID0 up.
 ; -----------------------------------------------------------------------------
 cpk_button:
+    push si
+    call cpw_stage              ; SI = cp_sbuf
+    call cpk_btns
+    pop si
+    ret
+; cpk_btns - cpk_button with its label ALREADY staged: SI = a kernel-segment
+; string (cp_sbuf - CTRL.DRV's CPG_INK caption, SPEC.md 39.35.2). Keeps all
+cpk_btns:
     push ax
     push bx
     push cx
     push dx
-    push si
     add ax, [es:CPW_W_OX]
     add cx, [es:CPW_W_OX]
     add bx, [es:CPW_W_OY]
@@ -291,10 +310,8 @@ cpk_button:
     mov [os88ui_krect+2], bx
     mov [os88ui_krect+4], cx
     mov [os88ui_krect+6], dx
-    call cpw_stage              ; SI = cp_sbuf
     mov bx, os88ui_krect
     CPWC os88ui_kbtn
-    pop si
     pop dx
     pop cx
     pop bx
@@ -422,12 +439,8 @@ cpk_tabhit:
     sub cx, bx
     inc al
     jmp short .t
-.no:
-    stc
-    jmp short .out
 .yes:
-    clc
-.out:
+    CLC_OR_STC .no
     pop si
     pop cx
     pop bx
@@ -612,8 +625,7 @@ cpk_tbclick:
     add ax, [es:si+CPKT_TOP]    ; a row
     cmp ax, [es:si+CPKT_N]
     jae .no                     ; past the last: the ground
-    clc
-    jmp .out
+    jmp short .ok
 .bar:
     mov bx, si
     call cpk_tbsb               ; BX = os88ui_ksb
@@ -669,11 +681,8 @@ cpk_tbclick:
     CPWC os88ui_sbmove
 .done:
     mov ax, 0FFFFh
-    clc
-    jmp short .out
-.no:
-    stc
-.out:
+.ok:
+    CLC_OR_STC .no
     pop si
     pop dx
     pop cx
@@ -715,15 +724,13 @@ cpk_tbgo:                       ; to land
 ; is - 2 ES, the image's data view). The caller pushes DS first and pops it
 ; after. Keeps all
 cpk_ds:
-    or bl, bl
-    jnz .n
-    push cs
-    pop ds
-    ret
-.n:
-    cmp bl, 2
-    jne .r
+    cmp bl, 1                   ; 1: DS as it is
+    je .r
+    push cs                     ; (the flags are the cmp's still)
+    jb .p                       ; 0: CS
+    pop ds                      ; 2: ES (vsp1: one exit, -3)
     push es
+.p:
     pop ds
 .r:
     ret

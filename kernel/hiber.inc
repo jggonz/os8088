@@ -772,12 +772,9 @@ hb_ok_x:
     call kentc_di               ; AX too - a clobber, so the ladder may keep
     COLDCALL hb_pick_x          ; it - and kretfc_di is the far end (pass 16)
     mov bx, menu_s_hibernh      ; ...none: '(no disk)'. A `mov` writes no
-    jc .set                     ; flag, so the string can be chosen first
-%ifdef VID_EXT
-    mov bx, menu_s_hibervx      ; a VESA primary (SPEC.md 120.4): an image
-    cmp byte [vid_kind], VID_VESA   ; carrying [vid_kind] = 4 into a machine
-    je .set                     ; whose driver has not attached would arm
-%endif                          ; nothing and draw nothing - greyed, with why
+    jc .set                     ; flag, so the string can be chosen first.
+                                ; (A VESA primary greys nothing: the image
+                                ; carries it, SPEC.md 120.13)
 %ifdef KERN_MEGA
     test byte [cpu_feat], CPU_F_PM  ; protected mode: the image carries the
     jz .rm                      ; pool (hbm_xwrite), so a block the store has
@@ -2384,9 +2381,9 @@ hbm_sweep:
 %ifdef VID_EXT
     cmp bx, vesa_row            ; THE DISPLAY'S RENDERER STAYS (SPEC.md 120.4):
     je .tonext                  ; a suspend that took it would leave every
-                                ; drawing body calling nothing. A hibernate
-                                ; never reaches here with it - hb_ok refuses
-                                ; while VID_VESA is the kind
+                                ; drawing body calling nothing - and a
+                                ; hibernate's image and the DOS handoff's
+                                ; CARRY it, driver and all (SPEC.md 120.13)
 %endif
     mov al, [bx+DRVR_CLASS]
     cmp al, DRVC_DISK
@@ -2847,6 +2844,12 @@ hbm_ptrfix_set:
     mov ax, [mem_top]
     mov [cs:hbm_ptrfix + HBP_MEMTOP], ax
     mov al, [vid_kind]
+%ifdef VID_EXT
+    cmp al, VID_VESA            ; THE CARD UNDER THE DESKTOP (SPEC.md 120.13):
+    jne .vk                     ; a VBE card is a VGA to every question this
+    mov al, VID_VGA             ; head answers, and the boot that resumes the
+.vk:                            ; image compares at P1/P2 - before vx_boot_x,
+%endif                          ; when every VESA machine is still VID_VGA
     mov [cs:hbm_ptrfix + HBP_VID], al
 %ifdef ROM_ADOPT
     ; ...and WHERE `.cold` RUNS, in the pad byte the head always compared as
@@ -3464,9 +3467,8 @@ hbm_dosrun:
     lea di, [bx+KDL_CLK]        ; two of them are clk_rtc and clk_dirty and
     mov cx, 10                  ; nothing over there can know them
 .hbclk:                         ; (kernel/clock.inc)
-    mov al, [si]
+    lodsb                       ; ovlchk: lods DS = the kernel (clk_sec)
     mov [cs:di], al
-    inc si
     inc di
     loop .hbclk
     ; --- ...AND THE TICK THOSE TEN BYTES WERE TRUE AT (SPEC.md 96.49.5) -----
@@ -4891,6 +4893,105 @@ cpu 8086
 ;      [sch_lock] up - all of it as the write left it
 ; out: does not return: it RETURNS THROUGH THE FRAME, into modh_e_perform
 ; -----------------------------------------------------------------------------
+;---------------------------------------------------------------------------
+; hbm_vxchk - step 4v of the wake (SPEC.md 120.13): did the card take the
+;             VESA desktop's mode back?
+; in:  vid_setmode has just run; gfx lock held. out: nothing. Clobbers
+;      everything but SP, BP and DS - step 4a reloads what it reads
+;
+; The image carries the VESA desktop whole - driver, vx_ep, row 4 - and the
+; one thing that is the MACHINE's is the card's mode, which VX_SETMODE has
+; just asked for with the number the attach chose. That is right on the
+; machine that wrote the image; on one without that card or mode the 4F02h
+; did nothing and every hooked body would draw into a text screen. So the
+; driver is asked which mode it runs (VXV_INFO twice: the running record,
+; then its VBE number) and the BIOS which mode the card IS in (4F03h);
+; 004Fh and the same number in bits 0-13 is success. Anything else is
+; hbm_vxoff. On kern_mega both int 10h's are reflected and nothing is
+; re-armed: VXV_PM's selectors are the image's own LDT and GDT
+;---------------------------------------------------------------------------
+%ifdef VID_EXT
+HB_VXROW equ (vesa_row - drv_tab) / DRVR_SIZE
+%endif
+%ifdef KERN_BIG
+hbm_vxchk:
+    cmp byte [vid_ndisp], 1     ; DISPLAY 1, WHATEVER ITS KIND (SPEC.md
+    jbe .one                    ; 120.22.5): step 4 set the PRIMARY's mode and
+    mov ah, [vid_kind]          ; nothing else, so the other card is the
+    mov al, [vid_ctx + VID_CTX_SZ + VID_CTX_KIND]   ; boot's - in text, in
+    push ax                     ; mode 12h, or dark. EXTD.DRV is the image's
+    EXTCALL EXT_EXTEND          ; (Extend mounts it), so its Extend arm runs
+    pop ax                      ; again: display 1's own mode set (a
+%ifdef VID_EXT                  ; Hercules' CRTC, a VGA's 12h, a VESA's 4F02h
+    jc hbm_vxoff                ; through the driver), 40:10 back to the
+    cmp al, VID_VESA            ; primary's kind, and the same place. It was
+    je .ask                     ; run for a packed display 1 alone, and a
+%endif                          ; mono one came back BLACK (qa-ext D2). A
+.one:                           ; packed display 1 is then asked the question
+%ifdef VID_EXT                  ; below; a planar or mono one has no mode
+    cmp byte [vid_kind], VID_VESA   ; for the card to refuse
+    jne .ret
+.ask:
+    mov cl, 0xFF                ; the card: CH = the running record's index
+    call .info
+    jc hbm_vxoff
+    mov cl, ch                  ; ...and that record: DI = its VBE number
+    call .info
+    jc hbm_vxoff
+    push bp
+    mov ax, 0x4F03              ; the mode the card is in, BX
+    int 0x10
+    pop bp
+    cmp ax, 0x004F
+    jne hbm_vxoff
+    xor bx, di
+    and bh, 0x3F                ; bits 14/15: the LFB and no-clear flags
+    jnz hbm_vxoff
+%endif
+.ret:
+    ret
+%ifdef VID_EXT
+.info:                          ; VXV_INFO record CL (BX re-established each
+    mov bx, vesa_row            ; time: the driver's to keep) - size pass vsp1
+    mov al, VXV_INFO
+    HBGC drv_call_ent
+    ret
+%endif
+%endif                          ; KERN_BIG
+
+%ifdef VID_EXT
+; hbm_vxoff - LEAVE FOR THE VGA (SPEC.md 120.13): CTRL.DRV's vid_switch, the
+;             whole of 39.11.2's ladder (refit included), then the driver
+;             detached and released with DRVE_HW - vx_boot_x's refusal. The
+;             settings file is not touched
+hbm_vxoff:
+    push bp
+    mov al, MOD_CTRL
+    call hbg_cgo
+    dw mod_need
+    jc .out                     ; no panel: nothing else here can do it
+    mov al, [vid_kind]
+    sub al, VID_VESA            ; a VESA primary: AL = 0, VID_VGA...
+%if VID_VGA != 0
+  %error "hbm_vxoff reads VID_VGA as vid_kind - VID_VESA"
+%endif
+    je .sw
+    mov al, 0FFh                ; display 1's (SPEC.md 120.22): SINGLE, on the
+.sw:                            ; Hercules - a card that took no VBE mode is
+                                ; not trusted with mode 12h either, and the
+                                ; settings file keeps Extend for the next boot
+    call far [CPFP + CPE_VIDSW*4]   ; vid_switch itself, ending in its retf
+    mov al, HB_VXROW            ; DRVV_DETACH (vx_ep to vx_null, VID_A_VESA
+    call hbg_cgo                ; out) and the image freed
+    dw drv_unload_x
+    mov byte [vesa_row + DRVR_ERR], DRVE_HW ; 'No hardware found'
+    call hbg_cgo                ; ...and CTRL.DRV back, unless the image
+    dw cp_unpin                 ; carried an open panel
+.out:
+    pop bp
+    ret
+%endif
+
 hbm_wake:
     mov ax, LOW_SEG             ; 0. every task stack is in LOW_SEG (SPEC.md
     mov ss, ax                  ;    2.1) and [hb_sp] is the frame
@@ -4995,9 +5096,8 @@ hbm_wake:
     mov di, clk_sec
     mov cx, 10
 .clk:
-    mov al, [es:si]
+    es lodsb                    ; (one byte a turn: no `rep` under an override)
     mov [di], al
-    inc si
     inc di
     loop .clk
     mov ax, [ticks]
@@ -5479,6 +5579,10 @@ hbm_wake:
     ;    any disk work, so the progress widget has a graphics mode to draw in
     mov bp, vid_setmode
     call hbm_kd                
+%ifdef KERN_BIG
+    call hbm_vxchk              ; 4v. ...display 1's mode too, and a VESA
+%endif                          ;     card ASKED whether it took the mode
+                                ;     (120.13, 120.22.5)
 %ifndef BAKED_FONT
     ; 4a. ...AND THE GLYPH TABLE, which the image names BY ADDRESS (SPEC.md
     ;     6.0.1). The renderers read [font_seg]:[font_base] in a ROM, and the

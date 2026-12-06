@@ -118,6 +118,40 @@ class Chains:
             c = self.prev[c] - 1
         return (best_l, best_o) if best_l >= self.minlen else (0, 0)
 
+    def find_all(self, pos, maxoff, maxlen, depth):
+        """Every match at pos that is LONGER than every nearer one, nearest
+        first: [(length, offset), ...]. For a format whose offset has a price
+        that grows with its distance (LZB's gamma of the high byte), a nearer
+        shorter match can be the cheaper one, and a farther one is worth
+        costing only where it reaches further - so this list is all of them
+        a parse needs. Same chains, same depth, same cheap reject as find."""
+        src = self.src
+        limit = min(maxlen, len(src) - pos)
+        if limit < self.minlen:
+            return []
+        self.insert_to(pos)
+        best_l = self.minlen - 1
+        res = []
+        lo = pos - maxoff
+        c = self.prev[pos] - 1
+        k = 0
+        while c >= 0 and c > lo and k < depth:
+            k += 1
+            if src[c + best_l] == src[pos + best_l]:      # cheap reject
+                l = 0
+                while l + 16 <= limit and \
+                        src[c + l:c + l + 16] == src[pos + l:pos + l + 16]:
+                    l += 16
+                while l < limit and src[c + l] == src[pos + l]:
+                    l += 1
+                if l > best_l:
+                    best_l = l
+                    res.append((l, pos - c))
+                    if l >= limit:
+                        break
+            c = self.prev[c] - 1
+        return res
+
 
 # =============================================================================
 # the raw tail (SPEC.md 20.13.7) - the one rule both formats share
@@ -208,7 +242,8 @@ LZ4_SKIP = 256                  # a match this long is followed, not searched
                                 # taken to be this one a byte shorter
 
 
-def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
+def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0,
+                 tight=False):
     """An OPTIMAL parse over hash chains - the cheapest LZ4 stream for the
     matches the chains find, priced in the format's real bytes.
 
@@ -246,6 +281,22 @@ def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
     every decoder in the tree reads it unchanged. Deterministic: no hashing
     of anything but the input, ties broken by position.
 
+    `tight=True` (size pass vsp1) drops the two rules the raw tail made
+    redundant - MFLIMIT and LASTLITS are the reference decoder's wildcopy
+    margins, and kernel/lz.inc copies exactly with `rep movsb` and finds the
+    end of the symbols by the tail's offset - and prices the stream's END as
+    what it really is: raw bytes behind the T word, with no closing literal
+    token. So a match may start in the last 12 bytes and end on the last one,
+    and the symbols end on a match (T may be 0). The DECODER is unchanged, and
+    so is the format: lz4_decompress here and both arms of kernel/lz.inc read
+    a stream that ends on a match, as they read the one `_cut` made whenever
+    its peak fell after a match. It is an encoder fact, and it is OPT-IN
+    because the streams the packagers do not write - a package's own data,
+    packed by its own generator for a decoder of its own - are not this
+    file's to re-shape: os88pkg.py and cz_wrap pass it, nothing else does.
+    -1,349 bytes over the 477 LZ4 inputs a `make` repack hands compress()
+    (filtered twins included), none longer, no slower.
+
     `tail=False` is the CLASSIC block - no T word, the last sequence literals
     only - and exists for one caller: the boot blob's own decoder
     (tools/os88kz.py, boot/boot2.asm kz_expand). `parse="lazy"` is the old
@@ -268,15 +319,16 @@ def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
         return _lz4_lazy(src, depth, tail)
     src = bytes(src)
     n = len(src)
-    if n - prefix <= MFLIMIT:                    # one literal sequence either way
+    if n - prefix <= MFLIMIT and not (tight and tail):  # one literal sequence
         if not prefix:
             return _lz4_lazy(src, depth, tail)
         out = bytearray()
         _lz4_emit(out, src[prefix:], 0, 0)
         return bytes(out)
+    tight = tight and tail
     ch = Chains(src, MINMATCH)
-    lim = n - MFLIMIT
-    mend = n - LASTLITS
+    lim = n - MINMATCH + 1 if tight else n - MFLIMIT
+    mend = n if tight else n - LASTLITS
     INF = 1 << 60
     # the longest match at every legal start, each seeded by the one before.
     # Chains inserts every position in order, the dictionary's included, so a
@@ -301,7 +353,7 @@ def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
     Q = [INF] * (n + 256)       # min over j >= x of H[j] + (j - x) // 255
     QA = [-1] * (n + 256)       # ...at this j
     win = deque()               # sliding minimum of H over [x, x + 254]
-    F[n] = 1                    # the empty last-literals token
+    F[n] = 0 if tight else 1    # the empty last-literals token
     for i in range(n - 1, prefix - 1, -1):
         L = ml[i] if i < lim else 0
         if L:
@@ -339,7 +391,8 @@ def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
             else:
                 Q[x], QA[x] = H[wj], wj
         rem = n - i
-        best = 1 + rem + (0 if rem < 15 else 1 + (rem - 15) // 255)
+        best = rem if tight else \
+            1 + rem + (0 if rem < 15 else 1 + (rem - 15) // 255)
         bd = -1
         for j in range(i, min(i + 15, lim)):
             c = 1 + (j - i) + G[j]
@@ -357,8 +410,9 @@ def lz4_compress(src, depth=512, tail=True, parse="opt", prefix=0):
         _lz4_emit(out, src[i:j], GL[j], mo[j])
         i = j + GL[j]
         bounds.append((i, len(out)))
-    _lz4_emit(out, src[i:n], 0, 0)
-    bounds.append((n, len(out)))
+    if not tight:
+        _lz4_emit(out, src[i:n], 0, 0)
+        bounds.append((n, len(out)))
     return _cut(src, out, bounds) if tail else bytes(out[2:])
 
 
@@ -538,7 +592,6 @@ def lzb_compress(src, depth=128):
     for i in range(n - 1, -1, -1):
         dp[i] = 9 + dp[i + 1]
         nxt[i] = (0, 0)
-        ml, off = ch.find(i, 65535, min(n - i, LZ_MAXLEN), depth)
         # A shorter match at the same offset is legal too and can win, because
         # its gamma is cheaper - so the candidates are not just the longest.
         # But walking every length is O(n * matchlen), which on a 4,066-byte
@@ -546,16 +599,28 @@ def lzb_compress(src, depth=128):
         # The cost is FLAT inside a gamma bracket [2^j, 2^(j+1)-1], so only the
         # bracket ends can win: try every length up to LZB_DENSE exactly, then
         # one candidate per bracket above it.
-        if ml:
+        #
+        # AND NOT ONLY THE LONGEST MATCH'S OFFSET (size pass vsp1): the high
+        # offset byte is a gamma too, so a NEARER match a few bytes shorter
+        # can be the cheaper symbol. find_all gives every match longer than
+        # all the nearer ones, and each is costed only at the lengths the
+        # nearer ones cannot reach - a length they reach is theirs, cheaper
+        # or equal. -2,285 bytes over the 90 LZB inputs a `make` repack packs,
+        # and no slower: one walk of the chain where find made the same one.
+        best = dp[i]
+        prevl = LZB_MIN - 1
+        for ml, off in ch.find_all(i, 65535, min(n - i, LZ_MAXLEN), depth):
             # _lzb_cost(k, off) with the offset's part hoisted out of the loop
             base = 9 + _gamma_bits((off >> 8) + 2) - 2
-            best = dp[i]
             for k in _lzb_lengths(ml):
+                if k <= prevl:          # not `break`: _lzb_lengths puts
+                    continue            # a bracket's bottom after its top
                 c = base + 2 * k.bit_length() + dp[i + k]
                 if c < best:
                     best = c
                     nxt[i] = (k, off)
-            dp[i] = best
+            prevl = ml
+        dp[i] = best
     ch.insert_to(n)
     w = _BitOut()
     w.buf += b"\0\0"                     # the T word, filled in by _cut
@@ -820,17 +885,20 @@ def is_filtered(stream, outlen=None):
 # =============================================================================
 # the two entry points everything else uses
 # =============================================================================
-def compress(data, fmt=LZ4, tail=True, filt=False):
-    """`filt`: also try the near-call filter and keep whichever stream is
+def compress(data, fmt=LZ4, tail=True, filt=False, tight=False):
+    """`tight`: lz4_compress's, for a stream only kernel/lz.inc reads.
+
+    `filt`: also try the near-call filter and keep whichever stream is
     SHORTER - per file, so data never takes it (SPEC.md 20.13.9). Only a
     stream with a tail can carry the escape, and only an output the decoder
     can address from one segment can be filtered."""
-    z = lz4_compress(data, tail=tail) if fmt == LZ4 else lzb_compress(data)
+    z = lz4_compress(data, tail=tail, tight=tight) if fmt == LZ4 \
+        else lzb_compress(data)
     if filt and tail and 3 <= len(data) <= FILT_MAX:
         f = bcj_encode(data)
         if f != bytes(data):
             try:
-                zf = compress(f, fmt)
+                zf = compress(f, fmt, tight=tight)
             except ValueError:  # all tail at 0xFFFF (_cut): longer than z
                 zf = z
             if len(zf) + 2 < len(z):
@@ -953,7 +1021,7 @@ def cz_wrap(data, fmt=LZ4, packed=None, filt=False):
     without even asking.
     """
     try:
-        z = compress(data, fmt, filt=filt) if packed is None else packed
+        z = compress(data, fmt, filt=filt, tight=True) if packed is None else packed
     except ValueError:          # a tail T cannot count, or an LZ4 literal
         return data, False      # run the decoder cannot (20.14.5.3)
     if CZ_HDR + len(z) >= len(data):

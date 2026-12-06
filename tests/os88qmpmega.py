@@ -306,6 +306,20 @@ def mega_twin(img, bld=None):
                 rel.endswith((".DRV", ".SYS")) and q is not None
                 and rel in megas and body(q) != body(megas[rel])):
             continue
+        # ...and a SHIPPED PACKAGE WITH A kern_mega ARM is that arm (SPEC.md
+        # 20.18): a fixture that carries build/<pkg>.o88 byte for byte
+        # (vesafaces-realdmg's REALDMG.O88) means the package, and on
+        # kern_mega the package is build/megak/apps/<pkg>.o88 - the plain
+        # build refuses to start there (OS88_MEGA_REFUSE), so the row tested
+        # nothing. A fixture's OWN package (netinst's gate INSTALL.O88) is
+        # not the shipped bytes and is copied as it is
+        if rel.upper().endswith(".O88"):
+            low = os.path.basename(rel).lower()
+            arm = os.path.join(bld, "megak", "apps", low)
+            plain = os.path.join(bld, low)
+            if os.path.exists(arm) and os.path.exists(plain) and \
+                    body(plain) == body(p):
+                p = arm
         parts = rel.split(os.sep)
         for i in range(1, len(parts)):
             subprocess.run(["mmd", "-D", "s", "-i", out,

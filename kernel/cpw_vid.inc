@@ -77,6 +77,9 @@ CPV_RH      equ 12              ; a ROW (cpv_row): 2 + 8 + 2
 CPV_CR      equ CPV_L + 211     ; the controls' right
 CPV_IX      equ CPV_L + 216     ; the Running mode / Keep group's left
 CPV_TEST    equ 15              ; Test...'s seconds
+CPV_APPR    equ 68              ; Apply's right and Test...'s, from the
+CPV_TESTR   equ 140             ; controls' left: the Ink button spans both
+                                ; (Test... starts 9 past Apply's right)
 
 ; control ids (os88ui_arm): CPW_ID0 + n, n the cpv_ctab row
 CPV_ISTART  equ 0               ; Use this mode at startup
@@ -139,13 +142,9 @@ cpv_rbox:
     call cpv_new                ; the card
     mov si, cpv_s_novx
     test byte [vid_avail], VID_A_VESA
-    jnz .vx
-%ifdef VID_EXT                  ; NOVIDEXT: no VESA.DRV row, so never loaded
-    cmp word [vesa_row + DRVR_SEG], 0
-    je .c
-    mov si, cpv_s_novl          ; loaded at run time: it attaches at boot
-%endif
-    jmp short .c
+    jnz .vx                     ; (a LOADED row is a lit one on every kernel
+    jmp short .c                ; since SPEC.md 120.14/120.21: the tick
+                                ; attaches, so "Restart to use" went)
 .vx:
     mov si, cpv_s_nolist
     cmp byte [es:CPV_NREC], 0
@@ -159,12 +158,12 @@ cpv_rbox:
     push dx
     push ax
     mov al, ah
-    xor ah, ah
-    call cpw_utoa
+    cbw                         ; (VBE's major and minor are small numbers:
+    call cpw_utoa               ; 1..3 and 0..2, under 128 - vsp1, -2)
     mov al, '.'
     stosb
     pop ax
-    xor ah, ah
+    cbw
     call cpw_utoa
     mov si, cpv_s_comma
     call cpw_strcat
@@ -290,6 +289,17 @@ cpv_ctl1:
     xchg ax, si
     shl si, 1
     mov si, [cs:si + cpv_blab - 2 * CPV_IAPPLY]
+    mov ax, bp                  ; AL = the id again
+    cmp al, CPV_ITEST
+    ja .bn                      ; Keep and Revert are never the Ink button
+    call cpv_inkok              ; SPEC.md 39.35.2: on the adapter running, and
+    jc .bn                      ; one that takes an ink, Apply and Test... are
+    cmp al, CPV_IAPPLY          ; ONE button, the Ink: its caption staged in
+    pop ax                      ; SI, its rect Apply's left to Test...'s right
+    jne .out                    ; (cpv_rect's; Test...'s own id draws nothing)
+    call cpk_btns
+    jmp short .out
+.bn:
     pop ax
     call cpk_button
     jmp short .out
@@ -501,8 +511,8 @@ cpv_up:
     ret
 .act:
     cmp al, CPV_IAPPLY
-    je cpv_apply                ; switched, kept, owed - and NOTHING drawn
-    cmp al, CPV_ITEST           ; (SPEC.md 31.10)
+    je .apply                   ; (cpv_apply: switched, kept, owed - and
+    cmp al, CPV_ITEST           ; NOTHING drawn, SPEC.md 31.10)
     je cpv_test
     cmp al, CPV_IREV
     je cpv_revert
@@ -526,6 +536,13 @@ cpv_up:
     mov ah, CPG_VGC             ; Force Color (SPEC.md 31.10.4): its box, the
     call cpw_gate               ; one thing it changes
     mov ax, CPV_IFC
+    jmp cpv_ctl1
+.apply:
+    call cpv_inkok              ; the Ink button (SPEC.md 39.35.2): the next
+    jc cpv_apply                ; ink, applied now and owed - CTRL.DRV's body,
+    mov ax, (CPG_INK << 8) | 1  ; the compact face's press - and the button
+    call cpw_gate               ; again with its new caption
+    mov ax, CPV_IAPPLY
     jmp cpv_ctl1
 .keep:
     call cpv_tend               ; Keep: the switch stands (cp_repost owed it)
@@ -920,7 +937,7 @@ cpv_dbit:
     ret
 
 ; cpv_slot - adapter slot AL -> AL = the kind in it, CF = 1 none. Keeps the
-; rest but AH. The order is VGA, VESA, EGA, Hercules, CGA, absent adapters
+; rest but AH. The order is VGA, VESA, EGA, MCGA, Hercules, CGA, absent adapters
 ; skipped
 cpv_slot:
     push cx
@@ -934,7 +951,7 @@ cpv_slot:
     dec cl
     js .out                     ; (CF = 0 off the `test`)
 .s:
-    cmp si, cpv_aord + 10
+    cmp si, cpv_aord + 12
     jb .n
     stc
 .out:
@@ -947,6 +964,7 @@ cpv_slot:
 cpv_aord:   CPVKIND VID_VGA
             CPVKIND VID_VESA
             CPVKIND VID_EGA
+            CPVKIND VID_MCGA    ; SPEC.md 39.35.3: an MCGA machine's own row
             CPVKIND VID_HERC
             CPVKIND VID_CGA
 
@@ -1004,10 +1022,7 @@ cpv_ctls:
     call cpw_fill               ; rows C0+26..C0+31
     add bx, 6
     add dx, 18                  ; rows C0+32..C0+49, round the buttons
-    mov ax, CPV_L + 69
-    mov cx, CPV_L + 76
-    call cpw_fill               ; between the buttons
-    mov ax, CPV_L + 141
+    mov ax, CPV_L + CPV_TESTR + 1
     mov cx, CPV_CR
     call cpw_fill               ; right of them
     mov ax, CPV_L               ; ...and left of them all, rows C0..C0+49:
@@ -1015,6 +1030,17 @@ cpv_ctls:
     sub bx, 32                  ; the buttons' words are on a byte
     call cpw_fill
 .ctl:
+    call cpv_inkok              ; between the buttons - here, so the press
+    jnc .btn                    ; that turns the Ink button (SPEC.md 39.35.2)
+    call cpv_c0                 ; back into Apply and Test... clears it too;
+    add ax, 32                  ; under the Ink button it is the button's
+    xchg ax, bx
+    lea dx, [bx + 17]
+    mov ax, CPV_L + CPV_APPR + 1
+    mov cx, CPV_L + CPV_APPR + 8
+    call cpv_wh
+    call cpw_fill
+.btn:
     xor ax, ax                  ; the startup box, Apply and Test..., up
     call cpv_ctl1
     mov al, CPV_IAPPLY
@@ -1199,8 +1225,8 @@ cpv_geo:
     ret
 .planar:
     push bx
-    mov bl, al
-    xor bh, bh
+    cbw                         ; (a kind: under 128, and AX is an output)
+    xchg ax, bx
     mov cl, [cs:bx + cpv_pdep]  ; VGA and EGA 16 colours, the mono two
     shl bx, 1
     shl bx, 1
@@ -1209,10 +1235,8 @@ cpv_geo:
     pop bx
     ret
 cpv_ptab:   dw 640, 480,  720, 348,  640, 200,  640, 350    ; VGA HERC CGA EGA
-cpv_pdep:   db 4, 1, 1, 4       ; (no MCGA: cpg_open's VGA-or-VESA test keeps
-                                ; this page off an MCGA desktop, and an MCGA
-                                ; shares its machine with no other card -
-                                ; vid_dual_ok, SPEC.md 39.35)
+            dw 0, 0,      640, 480     ; (VESA answers above) MCGA, 39.35
+cpv_pdep:   db 4, 1, 1, 4, 0, 1
 %if VID_VGA != 0 || VID_HERC != 1 || VID_CGA != 2 || VID_EGA != 3
   %error "cpw_vid: cpv_ptab and cpv_pdep are in VID_* order"
 %endif
@@ -1232,6 +1256,7 @@ cpv_name:
     pop bx
     ret
 cpv_anam:   dw cpv_s_vga, cpv_s_herc, cpv_s_cga, cpv_s_ega, cpv_s_vesa
+            dw cpv_s_mcga
 
 ; -----------------------------------------------------------------------------
 ; cpv_mode - "<adapter> WxH, <n> colours" onto ES:DI for kind AL, record BL.
@@ -1380,12 +1405,11 @@ cpv_adap:
 ; its label). Keeps the rest
 cpv_arect:
     push bx
-    mov bl, al
-    xor bh, bh
+    cbw                         ; (a radio, 0..2)
+    xchg ax, bx
     mov ax, [cs:bx + cpv_arx]   ; AL = its left, AH = the next's
-    mov cl, ah
-    xor ah, ah
-    xor ch, ch
+    xor cx, cx
+    xchg cl, ah
     add ax, CPV_L + 16
     add cx, CPV_L + 16 - 1
     pop bx
@@ -1614,14 +1638,9 @@ cpv_modesc:                     ; ...its inside alone, for the adapter press
     mov byte [es:di], 0
     test byte [vid_avail], VID_A_VESA
     jnz .l2
-    mov si, cpv_s_load          ; ...and where more come from, or that the
-%ifdef VID_EXT                  ; driver IS loaded and attaches at the next
-    cmp word [vesa_row + DRVR_SEG], 0   ; start (SPEC.md 120.4, 135.9.1).
-    je .ld                      ; NOVIDEXT has no VESA.DRV row to load
-    mov si, cpv_s_rst
-%endif
-.ld:
-    call cpw_strcat
+    mov si, cpv_s_load          ; ...and where more come from (SPEC.md
+    call cpw_strcat             ; 135.9.1; the restart note went with
+                                ; 120.14's attach)
 .l2:
     add dx, CPV_RH
     call cpv_rrow
@@ -1908,12 +1927,15 @@ cpv_ctlok:
     jz .no                      ; Auto, ticked: there is nothing to un-tick to
     jmp short .yes
 .fc:
-    test byte [vid_avail], VID_A_VGA
-    jz .no
-    cmp byte [vid_kind], VID_VESA
-    je .no                      ; a VESA desktop: its DAC is its own (135.9.1)
-    jmp short .yes
+    mov ah, CPG_FCOK            ; THE COMPACT PAGE'S OWN PREDICATE (cp_vid_fcok,
+    call cpw_gate               ; SPEC.md 120.15): a VESA desktop's tick is
+    jc .no                      ; live too, and CPG_VGC is the compact tick
+    jmp short .yes              ; path, VXV_DAC16 and all
 .switch:                        ; Apply / Test...: not what is running
+    push si
+    call cpv_inkok              ; ...or, on the adapter running, the Ink
+    pop si                      ; button they become (SPEC.md 39.35.2)
+    jnc .yes
     mov al, [es:CPV_ASEL]
     cmp al, [vid_kind]
     jne .yes
@@ -1929,6 +1951,24 @@ cpv_ctlok:
 .yes:
     CLC_OR_STC .no
     jmp cpv_row.p3              ; (pop cx, bx, ax; the flags kept)
+
+; -----------------------------------------------------------------------------
+; cpv_inkok - CF = 0: Apply and Test... are the Ink button (SPEC.md 39.35.2) -
+; the adapter chosen is the one running and it takes an ink (CTRL.DRV's
+; CPG_INK answers that half, as the compact face's own button asks it), and
+; SI = the caption, staged. CF = 1 otherwise. Keeps the rest
+; -----------------------------------------------------------------------------
+cpv_inkok:
+    push ax
+    mov al, [es:CPV_ASEL]
+    cmp al, [vid_kind]
+    stc
+    jne .r
+    mov ax, CPG_INK << 8        ; AL = 0: the caption, nothing stepped
+    call cpw_gate
+.r:
+    pop ax
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpv_rect - control AL's rect, content-relative: AX/BX/CX/DX. Keeps SI, DI
@@ -1961,6 +2001,12 @@ cpv_rect:
     mov dl, [cs:si + cpv_ctab + 1]
     add bx, dx
     pop dx
+    cmp si, CPV_IAPPLY * 4      ; APPLY UNDER THE INK BUTTON spans Test...
+    jne .r                      ; too (SPEC.md 39.35.2), so its press, its
+    call cpv_inkok              ; drawing and its hit are one rect - and the
+    jc .r                       ; hit walks Apply before Test...
+    add cx, CPV_TESTR - CPV_APPR
+.r:
     pop si
     ret
 .arr:
@@ -1976,8 +2022,8 @@ cpv_rect:
 ; Keep group's left being 7 past one)
 cpv_ctab:   db 5, 0, 211, 11        ; Use this mode at startup (L, C0)
             db 5, 14, 211, 25       ; Force Color
-            db 5, 32, 68, 49        ; Apply
-            db 77, 32, 140, 49      ; Test...
+            db 5, 32, CPV_APPR, 49  ; Apply
+            db CPV_APPR + 9, 32, CPV_TESTR, 49 ; Test...
             db 9, 26, 72, 43        ; Keep   (the Keep group's left, top)
             db 81, 26, 144, 43      ; Revert
 
@@ -2057,7 +2103,8 @@ cpv_s_grun:     db 'Running mode', 0
 cpv_s_gkeep:    db ' Keep this mode?', 0
 cpv_s_vga:      db 'VGA ', 0       ; (cpv_name's names carry their space)
 cpv_s_herc:     db 'Hercules ', 0
-cpv_s_cga:      db 'CGA ', 0
+cpv_s_mcga:     db 'M'          ; 'MCGA ' is 'M' and the CGA below: one copy of
+cpv_s_cga:      db 'CGA ', 0    ; the four bytes (SPEC.md 39.35.3)
 cpv_s_ega:      db 'EGA ', 0
 cpv_s_vesa:     db 'VESA ', 0
 cpv_s_running:  db ', running', 0
@@ -2089,8 +2136,6 @@ cpv_s_test:     db 'Test...', 0
 cpv_s_keep:     db 'Keep', 0
 cpv_s_revert:   db 'Revert', 0
 cpv_s_novx:     db 'VESA Display is not loaded', 0
-cpv_s_novl:     db 'Restart to use VESA Display', 0
-cpv_s_rst:      db ' Restart to use the VESA Display modes.', 0
 cpv_s_nolist:   db 'No mode list from the driver', 0
 cpv_s_vbe:      db 'VBE ', 0
 cpv_s_mb:       db ' MB', 0

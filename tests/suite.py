@@ -1967,6 +1967,15 @@ FAST = [
         "four profiles, minimum128px content, fullscreen, readonly writer and cold-reboot progress",
         needs=("marty", "nasm", "cc"), timeout=700,
         wants=("build/boratype360.img",)),
+    Row("boratypemcga", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "mcga",
+        "--evidence", "build/boratype-final/mcga"), 45.0,
+        "D-bt (SPEC.md 39.35.7): BoraType on an MCGA - a private VIDEO=mcga kernel on MartyPC's VGA (mode 11h, "
+        "kind 5, 640x480 1bpp). The rich Sound and Display page's SELECTED radio (Windowed / Full screen, the "
+        "Roast options) is the solid black 1bpp face: its label must be white on it. Reads the hit rect from "
+        "the production face cache and counts lit pixels in the button on the glass (>= 20; the defect is 0, "
+        "black on black). Hercules and CGA windows are the compact page and have no radio, which the probe "
+        "says. Goes red when the label is drawn black (seen)",
+        needs=("marty", "nasm", "cc")),
     Row("boratypecgacolor", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "cga",
         "--evidence", "build/boratype-final/cgacolor"), 21.1,
         "SPEC.md 134: actual CGA640mono to320four-color FSX, strict full lesson, "
@@ -6022,6 +6031,20 @@ SOAK = [
     Row("arcfacecga", "soak", py("tests/arcface.py", "--machine", "os8088_5150_cga_gla"), 14.0,
         "ARCADE's frontend (ARCADE-SPEC 11) on MartyPC's CGA 5150 (the compact layout): opening is a look - every game's state read out of the package, Pac-Man and Q*bert NEEDS VGA; Down, End, Home, a letter and a click move the selection, ADD ROMS opens the chooser; a move redraws with no pixel changed twice (m.flicker); the incremental face is pixel for pixel a whole repaint; Space Invaders played and left gets its picture, INVADERS.PIC written. Red (120 rows) when a move did not redraw the row it left",
         needs=("marty",), wants=("build/arcade720.img", "build/arcade.o88", "build/os8088-360.img")),
+    Row("arcademcga", "soak", py("tests/arcademcga.py"), 240.0,
+        "ARCADE plays on an MCGA (SPEC.md 39.35.5, ARCADE-SPEC 4.7, 7.7.1, "
+        "10.4.1) on QEMU's VGA under a VIDEO=mcga kernel (private tree; "
+        "OSAPI_FSX_CAPS answers 0x004F there): Pac-Man and Q*bert each in "
+        "FSXM_VGA13 ([fsx_cur] = 6) - the maze's blue, Pac-Man's yellow and "
+        "the pause box on a 640x400 dump, the pyramid's four colours, each "
+        "inside its columns - and Space Invaders in a same-mode bracket on "
+        "mode 11h ([fsx_cur] = FFh, 640x480, the desktop under it cleared), "
+        "every game left with Esc to the launcher and the desktop back. "
+        "The disk is `make arcadedisk`'s: the user's ROMs, fetched, never "
+        "committed. Red with ar_play's mask back to VGA12 alone: no bracket "
+        "for Pac-Man and Q*bert",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/arcade720.img", "build/arcade.o88")),
     Row("arcopt", "soak", py("tests/arcopt.py"), 22.0,
         "ARCADE's settings, scores, pause and help (ARCADE-SPEC 12) on MartyPC's "
         "VGA XT: SETTINGS turns Space Invaders' BASES to 5, kept in ARCADE.DAT and "
@@ -6599,6 +6622,32 @@ SOAK = [
         "to `make test`, so it cannot share the tree",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/excitebike360.img", "build/os8088-360.img")),
+    Row("excitebikemcga", "soak", py("tests/excitebike_mcga.py"), 150.0,
+        "EXCITEBIKE on an MCGA (SPEC.md 39.35.4): a private VIDEO=mcga kernel makes "
+        "OSAPI_FSX_CAPS answer VID_MCGA (QEMU's VGA runs mode 4 and B800 byte for byte as "
+        "the MCGA's CGA mode does), and the game that refused a Model 25/30 PLAYS - the CGA "
+        "scroll engine over a 16KB RAM ring with a software present and no 6845 start "
+        "address. Asserts the front end plays (xb_fskind = VID_MCGA), the bracket sets BIOS "
+        "mode 4 with the MCGA arm, the card's two banks are the ring's window at the shown "
+        "column byte for byte after a jump and a scroll, the picture is the reference "
+        "renderer's (tools/exbsim.py) pixel for pixel with two sprites on it - scrolled, and "
+        "then with only the sprites moved (the boxes-only present, old footprints erased) - "
+        "that CRTC R12/R13 were never written, and that Esc restores the 640x480 desktop. "
+        "A real Model 25/30 (vm/ps2-m30) is NOT run; see 39.35.4 for what is unverified",
+        needs=("qemu", "nasm"), timeout=600,
+        wants=("build/excitebike360.img",)),
+    Row("1942mcga", "soak", py("tests/n1942_mcga.py"), 110.0,
+        "1942 on an MCGA (SPEC.md 101.1.1): a private VIDEO=mcga kernel makes OSAPI_FSX_CAPS "
+        "answer VID_MCGA on QEMU's VGA. The CGA arm scrolled by moving the 6845 start "
+        "address, which an MCGA does not have (alternating-row tearing on a Model 30); now "
+        "the engine writes a 16KB RAM ring and n_present presents it to B800. Asserts the "
+        "bracket takes the MCGA arm in BIOS mode 4 with a ring claim, and - in frames that "
+        "scrolled and frames that did not - the card's two banks are the ring's window at "
+        "n_cgastart byte for byte and are tests/n1942.py's reference renderer's picture, that "
+        "CRTC R12/R13 were never written, and that Esc restores mode 11h and frees the ring. "
+        "A real Model 30 (vm/ps2-m30) is NOT run by it",
+        needs=("qemu", "nasm"), timeout=400,
+        wants=("build/1942-360.img", "build/1942.SFX")),
     Row("excitebikeperf", "soak", py("tests/excitebike_perf.py", "--scroll", "--governor"), 80.0,
         "EXCITEBIKE wave 2 frame rate on MartyPC's 4.77 MHz XT (SPEC.md 102.6, "
         "PERFORMANCE.md Set 148): a scripted 3.4 px/step scroll under one bike, "
@@ -7465,6 +7514,16 @@ SOAK = [
         "drives the wide face - the compact rows are pinned (tests/cpface.py)",
         needs=("qemu", "nasm"), timeout=180,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("cpwmcga", "soak", py("tests/cpwmcga.py"), 60.0,
+        "The wide Control Panel on an MCGA (SPEC.md 39.35.3, 135.2): a "
+        "VIDEO=mcga kernel in a private tree on QEMU's mode 11h; vid_kind 5 "
+        "and 1bpp, the panel opens 618x408 WIDE, every page of the list "
+        "selects, the Display page's selected adapter is the MCGA (white "
+        "words on a black bar) and a group title and the status line carry "
+        "both colours - black words on a grey paper were black on black "
+        "until cpw_run's 1bpp paper rule. QEMU by name: the renderer on a "
+        "VGA's mode 11h is the MCGA's framebuffer (39.35 Testing)",
+        needs=("qemu", "nasm"), timeout=900),
     Row("vesacp", "soak", py("tests/vesacp.py"), 60.0,
         "Choosing a VESA mode on the Display page (SPEC.md 120.6): on the "
         "1024x768x16 desktop, the Control Panel's Display page lists the "
@@ -7474,6 +7533,75 @@ SOAK = [
         "longer label's tail erased); Set Primary sends VXV_PICK and "
         "switches - 640x480x8, vx_class 0x84, a 640x480 screendump. QEMU "
         "by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesafc", "soak", py("tests/vesafc.py"), 60.0,
+        "Force Color on a VESA 8bpp desktop (SPEC.md 120.15): the box is no "
+        "longer greyed on a packed display - a click on it takes (CFG_VGCB "
+        "set in drv_cfg) - and its live DAC load (the EGA table over DAC "
+        "0..63, which is the 8bpp desktop's own sixteen) is put right by "
+        "VXV_DAC16: the screendump after the tick has the same colours as "
+        "before it and white is still white (entry 15 would be 2Ah,2Ah,3Fh). "
+        "800x600x8 on build/vesa8.img. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa8.img")),
+    Row("mcgaink", "soak", py("tests/mcgaink.py"), 90.0,
+        "The desktop ink on an MCGA (SPEC.md 39.35.2): a private VIDEO=mcga "
+        "tree on QEMU's VGA (mode 11h, [vid_kind] = VID_MCGA); the compact "
+        "Display page offers the ink button there (cp_vid_inkok accepts "
+        "VID_MCGA), a press steps [vid_cgaink] and the glass follows - "
+        "vid_ink_apply's attribute-palette arm on a VGA. Says plainly what it "
+        "does NOT prove: a real MCGA's 3D9h/DAC path (vm/ps2-m30's)",
+        needs=("qemu", "nasm"), serial=True, timeout=600),
+    Row("vesatick", "soak", py("tests/vesatick.py"), 70.0,
+        "VESA.DRV attaches at the Drivers-page tick, no restart (SPEC.md "
+        "120.14): on the ordinary system disk (VESA.DRV present, not wanted) "
+        "ticking the VESA row loads AND attaches it - VID_A_VESA lit, vx_ep "
+        "armed, the display still the VGA; unticking darkens both; ticking "
+        "again reuses the same block (no leak); the Display page then lists "
+        "the Vesa row and Set Primary lands on 1024x768x16. `--break` neuters "
+        "cp_vx_attach in the guest and the row goes red at the first tick. "
+        "kern_mega keeps its restart (120.14.4), so no mega- port. QEMU by "
+        "name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img")),
+    Row("vesaext", "soak", py("tests/vesaext.py"), 60.0,
+        "The extended desktop on a VESA primary (SPEC.md 120.12): on the "
+        "1024x768x16 desktop with a Hercules bit poked into [vid_avail] "
+        "(QEMU has no Hercules: its writes land nowhere, and the PACKED half "
+        "is what is asserted), the Display page's Right EXTENDS - "
+        "[vid_ndisp] 2, display 1 a Hercules at (1024, MBAR_H), [vid_w] "
+        "1744 (D2: it set [vid_dmode] and stayed single) - and the arrow "
+        "parked beside the seam is the driver's, crosses onto display 1 "
+        "leaving the packed glass the arrow-free picture to the pixel (the "
+        "driver's VX_CURGET restores the cell it banked, not cur_drawn's) "
+        "and comes back the same picture. Red: the refusal back in "
+        "ext_extend_b; vxp_curget re-deriving its cell. QEMU by name, "
+        "vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesaext2", "soak", py("tests/vesaext2.py"), 35.0,
+        "VESA as the OTHER display of a Hercules primary (SPEC.md 120.22): "
+        "on vesaext's fixture (a Hercules bit poked into [vid_avail]; QEMU "
+        "has no Hercules, so the PACKED display - display 1 - is what the "
+        "glass shows) the Display page extends Right and then Set Primary "
+        "makes the Hercules the primary - [vid_kind] the Hercules, display 1 "
+        "VID_VESA at (720, MBAR_H), [vid_w] 1744 (vid_disp_other's arm); the "
+        "arrow walked onto display 1 is drawn only inside its cell at the "
+        "LOCAL position at three places (vx_curcell's origin), the seam is "
+        "crossed both ways leaving the packed glass the arrow-free picture "
+        "to the pixel, the Hercules' live row table under the mouse ISR's "
+        "stack is unchanged after the walk; Below puts display 1 at (0, 348) "
+        "with the arrow local again; Set Primary swaps to the VESA primary "
+        "and back; Single. And (SPEC.md 12.4, qa-ext D1) a Disk window "
+        "dragged onto display 1 and right-pressed: the context menu's rect "
+        "wholly on display 1 under the pointer, drawn on its glass, the "
+        "fourth item's highlight drawn there, nothing left outside the "
+        "window after the release. Red: the origin subtraction out of "
+        "vx_curcell; vid_disp_other's VESA arm out; menu_popup's EXT_MENU "
+        "clamp out (the menu at (560,140)-(719,253), the PRIMARY's edge); "
+        "menu_item_xor's EXT_MENU out (0 px of the highlight on display 1). "
+        "QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
@@ -7487,6 +7615,25 @@ SOAK = [
         "reason",
         needs=("qemu", "nasm"),
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("videodepth", "soak", py("tests/videodepth.py"), 80.0,
+        "The Video player at real colour depth on a VESA desktop (SPEC.md "
+        "120.23): a 256-colour Mode X clip opens on build/vesavid.img "
+        "(1024x768x16, an AUTOSTRT link to V.V88 on B:) and its Preview "
+        "is the palette INDEXES put up through the player's RGB565 table "
+        "with OSAPI_GFX_BLITD: [vp_pdeep] 1, the table the palette's "
+        "quantisation entry for entry, the picture on the glass a canvas of "
+        "the clip pixel for pixel in 256 colours, the Disk window opened over "
+        "it and dragged about neither painted over nor leaving the picture "
+        "wrong, the whole picture back when it goes, and F/Space/Esc round "
+        "the full-screen play. Leg `8` (800x600x8): [vp_pdeep] 0, the one-bit "
+        "dither as before. Leg `vga`: the same on the plain VGA. Leg `v4`: a "
+        "VGA4 clip's Play from the VESA desktop is the full screen, not the "
+        "in-window decode that wrote planes across the glass (vp_canwin's "
+        "VID_VESA refusal). Red: vp_canwin without it, vp_deepq answering "
+        "no, the table's words byte-swapped. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/vesavid.img", "build/vesavid8.img",
+               "build/vgavid.img", "build/video.o88")),
     Row("vesablitd", "soak", py("tests/vesablitd.py"), 90.0,
         "A package at the display's depth (SPEC.md 120.7, 106.27): "
         "build/vesablitd.img is vesa.img plus an AUTOSTRT link to CITY.PCX "
@@ -7500,6 +7647,133 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("walldepth", "soak", py("tests/walldepth.py"), 110.0,
+        "The wallpaper at real depth (SPEC.md 120.25): a .WAL whose flags "
+        "bit 0 carries its own sixteen RGB565 colours (a Bricks recoloured "
+        "by tools/os88wall.py --palette) is the active wallpaper of three "
+        "boots - build/walldepth.img (VESA 1024x768x16: every ground pixel "
+        "is the tile in THAT palette, none an EGA colour; a Disk window "
+        "opened, dragged twice and closed leaves the tile beside it and the "
+        "ground IDENTICAL to before - which is what found the driver's "
+        "16bpp XOR destroying any word that is not one of the sixteen), "
+        "build/walldepth0.img (the same Bricks with no palette: the EGA "
+        "sixteen, untouched) and build/walldepthv.img (the palette file on "
+        "a VGA: the planar renderer never reads it). Red on "
+        "WALLDEPTH_RED=1 (the model one palette index off) and with the "
+        "driver's .xor16 fix reverted. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img", "build/walldepth.img",
+               "build/walldepth0.img", "build/walldepthv.img",
+               "build/walldepthv0.img", "build/walldepth8.img")),
+    Row("vesamodel", "soak", py("tests/vesamodel.py"), 3.0,
+        "SPEC.md 120.11: VESA.DRV's own code AS IT SHIPS under unicorn against "
+        "a MODEL of a VBE card no emulator here presents. The mode filter "
+        "vx_offer is run against a mode information block built field by "
+        "field: window A must be exists + READABLE + writable (a split-window "
+        "card's write-only window A is refused, 120.11.1), a good block is "
+        "offered and each other field broken alone is refused. Then VX_BLITD "
+        "(120.11.3: 8/16bpp copied, a 15bpp mode's 565 converted to 5:5:5, "
+        "clipped on every side, a window edge mid-row) and VX_BLITP "
+        "(120.11.2) through vx_prim against a banked framebuffer model (4F05h "
+        "through the int 10h hook, 64KB and 32KB granularity, 8 and 16bpp, a "
+        "stride that puts a window edge mid-row): random plane-major blocks "
+        "at aligned and unaligned x, rows above and below the display, "
+        "pixel-exact and nothing outside the block moved. And the WALLPAPER'S "
+        "shape (120.3.4, fix-mega F2): 800x600x16, one-row VX_BLITDs down "
+        "every row in the ground's piece order, the window never reset, on a "
+        "BIOS whose 4F05h hands BP back changed as Bochs's does (916Dh) - "
+        "every byte asserted. Broken on "
+        "purpose: the readable bit taken out of vx_offer's mask offers the "
+        "05h block, the 15bpp conversion skipped, two planes swapped in vxp_blitp's composition or its left "
+        "mask ignored, vx_int10's stack-hop path without `push bp` (rows "
+        "41/92/123/138 draw the window: measured), and the row FAILS. And the Display page's WALK (SPEC.md "
+        "120.6, qa-ext D4): a model VBE 1.2 BIOS answering 4F00h/4F01h with "
+        "86Box's CL-GD5428 list (the 16bpp twin BEFORE the 15bpp one), "
+        "attached, detached and attached again: all eight offered, Auto "
+        "1024x768x16, VXV_NEXT from Auto names each class once in the card's "
+        "order and comes back to Auto, and every class selects its record. "
+        "Red: vx_next without the shadowed-twin skip loops 640x480x16 <-> "
+        "800x600x16 for ever",
+        needs=("unicorn", "nasm")),
+    Row("vesablitp", "soak", py("tests/vesablitp.py"), 150.0,
+        "A package's PLANE blit on the packed display (SPEC.md 120.11.2, "
+        "110.14.4), held to MODE 12h's picture: Desk Clock (an AUTOSTRT link "
+        "to STIKAPPS\\DESKCLOK.O88) booted on a plain VGA "
+        "(build/vgablitp.img), at 1024x768x16 (vesablitp.img) and x8 "
+        "(vesablitp8.img). Classes every 2x2 block of the clock's window as "
+        "the desktop's own dither or face, and asserts the packed legs' "
+        "ground mask is the VGA leg's block for block and their face colours "
+        "a subset of its (the reference must show ground in the corners at "
+        "all - the four-plane face). Round 1 asserted 2,000 EGA-magenta "
+        "pixels, which was the defect (fix-bpwalk D8: OSAPI_GFX_SAVE answers "
+        "pixels on a packed display, the clock decoded planes). Broken on "
+        "purpose (measured): the call to dk_gpack out - 821 blocks differ at "
+        "16bpp and 8bpp, EGA magenta at 16. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img",
+               "build/vesablitp8.img", "build/vgablitp.img")),
+    Row("vesafaces", "soak", py("tests/vesafaces.py"), 140.0,
+        "Four packages' COLOUR faces on the packed display (SPEC.md "
+        "120.27.1): build/vesafaces-<pkg>.img for isoTron, MIDIRack, WireChat "
+        "and RealDMG (with GBDEMO.GB, loaded through Machine > Load Game), "
+        "each probing OSAPI_GFX_BLITP, which a packed display refused until "
+        "VX_BLITP. Asserts reference-pixel counts: 5,000+ EGA magenta/blue in "
+        "isoTron's window, 300+ dark-grey icon pixels on MIDIRack's "
+        "transport buttons, 10+ grey pixels in WireChat's status LED, 500+ "
+        "grey pixels in RealDMG's frame. Broken on purpose: gfx_blitp's "
+        "`jb .no` made `jne .no` reads 0, 113, 0 and 0 and the row FAILS "
+        "(measured). QEMU by name, vesa's reason - and `qemuvt`, the "
+        "patched build: stock QEMU 8.2/9.2 send RealDMG's recompiled jumps "
+        "64KB low (tools/qemu9/jmp16-wrap.patch)",
+        needs=("qemu", "qemuvt", "nasm"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-isotron.img", "build/vesafaces-midirack.img",
+               "build/vesafaces-wirechat.img", "build/vesafaces-realdmg.img")),
+    Row("realdmgdepth", "soak", py("tests/realdmgdepth.py"), 120.0,
+        "RealDMG's four shades as the Game Boy's green ramp on a 16bpp "
+        "desktop (SPEC.md 120.27.2): build/vesafaces-realdmg.img, GBDEMO.GB "
+        "loaded through Machine > Load Game. Asserts the page and the demo's "
+        "three-block shade strip, by position, are exactly rw_dtab's four "
+        "RGB565 words as the card renders them, and the 160x144 frame holds "
+        "no EGA-grey pixel. Broken on purpose: rw_dtab's last two words "
+        "swapped fails the strip at shades 2 and 3 (measured); the depth "
+        "arm's `jne .c0` made unconditional draws the four planes' greys and "
+        "fails with no ramp pixel (the second not run). QEMU by name, vesa's "
+        "reason - and `qemuvt`, the patched build: on stock QEMU 8.2/9.2 a "
+        "recompiled block's rel16 jump that wraps below offset 0 (the cache "
+        "at 2040:0010 to its tail at FC28) runs 64KB LOW, and the guest hung "
+        "in the core with interrupts off (tools/qemu9/jmp16-wrap.patch)",
+        needs=("qemu", "qemuvt", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-realdmg.img")),
+    Row("vesaclip", "soak", py("tests/vesaclip.py"), 30.0,
+        "OSAPI_GFX_BLITD under a covering window (SPEC.md 120.7, 120.11.3): "
+        "build/vesaclip.img is vesa.img plus tests/vesaclip/vesaclip.asm, a "
+        "one-window package whose TIMER, with its own clip armed "
+        "(OSAPI_WM_CLIP_SET), puts a 128x64 RGB565 red block down with ONE "
+        "OSAPI_GFX_BLITD every 165 ms. Opens the A: Disk window across the "
+        "block, lets a dozen ticks fire, and asserts ZERO red pixels inside "
+        "that window, its body unchanged between two dumps, and the block's "
+        "visible part whole. Broken on purpose (measured): the call to "
+        "gfx_bdwalk stubbed out in gfx_blitd - 1,274 red pixels inside the "
+        "Disk window, which is also what the kernel did before 120.11.3. "
+        "QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesaclip.img")),
+    Row("blitpwalk", "soak", py("tests/blitpwalk.py"), 130.0,
+        "OSAPI_GFX_BLITP's region walk (SPEC.md 5.4.3.6, DI bit 14) under a "
+        "covering window, on a plain VGA and the VESA desktop at 16bpp and "
+        "8bpp (build/bpwalkv.img, bpwalk.img, bpwalk8.img: "
+        "tests/bpwalk/bpwalk.asm, whose timer arms its own clip and blits a "
+        "128x32 four-plane block of all sixteen colours in the Browser's "
+        "row-interleaved layout). Finds the block on the glass, then drags "
+        "the A: Disk window across it with corners off the byte grid and "
+        "checks every visible pixel against its cell's colour. Broken on "
+        "purpose (measured): gfx_bppiece's GFX_BPSTEP 14 -> 10 - all three "
+        "legs red at S0. QEMU by name: the VBE BIOS is -vga std's",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/apps.img", "build/bpwalk.img", "build/bpwalk8.img",
+               "build/bpwalkv.img")),
     Row("vesablit4", "soak", py("tests/vesablit4.py"), 8.0,
         "A package's 4-bit blit on the packed display, pixel for pixel "
         "(SPEC.md 120.3): build/vesablit4.img is vesa.img plus an AUTOSTRT "
@@ -7526,6 +7800,31 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesafsx.img",
                "build/gorillas.o88")),
+    Row("vesatrk", "soak", py("tests/vesatrk.py"), 10.0,
+        "Tracker's full screen on the packed desktop (SPEC.md 45.6, 120.16): "
+        "build/vesatrk.img is vesa.img plus an AUTOSTRT link to TRACKER.O88 "
+        "on the apps disk; Alt+Enter takes its same-mode bracket, whose "
+        "surface is the whole 1024x768, and the 640x480 layout must be drawn "
+        "centred with every pixel outside the box black and the right-hand "
+        "row numbers at the box's edge (the first version drew the panel at "
+        "the top-left, a second gutter mid-screen and the band across the "
+        "whole width). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesatrk.img")),
+    Row("vesafsx8", "soak", py("tests/vesafsx8.py"), 25.0,
+        "FSXM_VBE8, a bracket in a VBE mode (SPEC.md 120.16, 53.4): "
+        "build/vesafsx8.img is vesa.img plus an AUTOSTRT link to VESAFSX8.O88 "
+        "on build/vxfsx8.img. vid_avail's VID_A_VBE8 must be lit beside "
+        "VID_A_VESA (VXV_FSX's ask at attach); key g takes the "
+        "bracket, the screendump must be 640x480 and every sampled pixel the "
+        "colour the package's formula and DAC ramp name - the picture crosses "
+        "all five 64KB windows, moved with int 10h 4F05h and FSI_BSTEP, so a "
+        "window that is not switched repeats the wrong rows - and the key "
+        "brings the 1024x768x16 desktop and its checkerboard margin back. "
+        "QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/apps.img", "build/vesafsx8.img",
+               "build/vxfsx8.img")),
     Row("vesapref", "soak", py("tests/vesapref.py"), 10.0,
         "A package's OS88_PREFER on the packed display (SPEC.md 120.5, "
         "11.100.1): build/vesapref.img is vesa.img plus an AUTOSTRT link to "
@@ -7537,6 +7836,45 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesapref.img",
                "build/solitair.o88")),
+    Row("vesagrow", "soak", py("tests/vesagrow.py"), 14.0,
+        "A package's opt-in to OS88_PREFER_GROW on the packed display (SPEC.md "
+        "120.18): build/vesagrow.img is vesa.img plus an AUTOSTRT link to "
+        "NOTEPAD.O88; its window record must be larger than its 440x260 VGA "
+        "row and inside the work area, and the un-opted Solitaire (vesapref) "
+        "must keep its VGA row. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img", "build/vesagrow.img",
+               "build/vesapref.img", "build/notepad.o88",
+               "build/solitair.o88")),
+    Row("win16vesa", "soak", py("tests/win16vesa.py"), 12.0,
+        "WIN16 reads the packed display (SPEC.md 120.19, D7): "
+        "build/vesapx.img (1024x768x16) and build/vesapx8.img (800x600x8) are "
+        "vesa.img plus an AUTOSTRT link to VESAPX.EXE (tests/win16/vesapx.c, "
+        "`make win16fixtures`) on a B: the row builds from WIN16, DOS.O88 and "
+        "the fixture. The fixture's lamp must be GREEN - GetPixel, the "
+        "screen-to-bitmap BitBlt and transparent text cut by a clip edge read "
+        "the screen right - and the GLASS must show SRCINVERT's complement "
+        "stripes and SRCAND's black-and-keep cells. Red against the unfixed "
+        "package: every one of them gave up silently on kind 4. QEMU by "
+        "name, vesa's reason",
+        needs=("qemu", "nasm", "win16fixtures"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/vesapx.img", "build/vesapx8.img",
+               "build/win16.o88", "build/win16/DOS.O88")),
+    Row("win16dib", "soak", py("tests/win16dib.py"), 9.0,
+        "WIN16's 256-colour and 24-bit DIBs at real depth (SPEC.md 120.26, "
+        "plan P5): build/vesadib.img (1024x768x16) and build/vesadib8.img "
+        "(800x600x8) are vesa.img plus an AUTOSTRT link to VESADIB.EXE "
+        "(tests/win16/vesadib.c, `make win16fixtures`), which draws an 8-bit "
+        "ramp, a 24-bit gradient and a source sub-rectangle with "
+        "SetDIBitsToDevice under a second window. At 16bpp the GLASS must show "
+        "over sixteen colours in the ramp's rectangle, every sampled pixel its "
+        "own RGB565 and nothing of it inside the covering window; at 8bpp the "
+        "rectangle holds no more than sixteen colours (the call draws nothing, as "
+        "before). Red when the arm is made to refuse (its depth test changed): "
+        "two colours, 3200 of 3200 pixels wrong. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm", "win16fixtures"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/vesadib.img", "build/vesadib8.img",
+               "build/win16.o88", "build/win16/DOS.O88")),
     Row("vesakbd", "soak", py("tests/vesakbd.py"), 7.0,
         "CP850 text on the packed display (SPEC.md 6.7, 120.3.2): on "
         "vesa.img's 1024x768x16 desktop the Control Panel's Keyboard page "
@@ -7579,6 +7917,21 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("vesamenu2", "soak", py("tests/vesamenu2.py"), 60.0,
+        "a menu's save-under puts back exactly what was under it on the "
+        "packed desktop with TWO windows open (SPEC.md 5.8, 120.3.1 "
+        "selector 4): build/vesamenu2.img (1024x768x16) and "
+        "build/vesamenu2-8.img (800x600x8) open Notepad and Calc at boot; "
+        "every menu of the live bar and the dock's pop-up is dropped and "
+        "closed without a pick, and the screen must equal the screen before, "
+        "pixel for pixel outside the clock, with no sub-rect restore left "
+        "armed. VESA.DRV's VX_RESTORE honoured gfx_sub_st/rs and never "
+        "disarmed them, so the window cache's first sub-rect restore turned "
+        "every later menu's restore into stripes (QA's D3); one window never "
+        "arms one. QEMU by name, vesa's reason. Measured 28 s",
+        needs=("qemu", "nasm"), serial=True,
+        wants=("build/os8088.img", "build/apps.img", "build/vesamenu2.img",
+               "build/vesamenu2-8.img")),
     Row("vesabench", "soak", py("tests/vesabench.py"), 150.0,
         "VESABENCH's correctness run (SPEC.md 120.8): build/vesabench.img "
         "and build/vesabnc8.img each open VESABNCH.O88 off build/vxbench.img "
@@ -7592,6 +7945,48 @@ SOAK = [
         needs=("qemu", "nasm", "mtools"), serial=True, timeout=600,
         wants=("build/os8088.img", "build/apps.img", "build/vesabench.img",
                "build/vesabnc8.img", "build/vxbench.img")),
+    Row("vesahiber", "soak", py("tests/vesahiber.py"), 26.0,
+        "Hibernate on the VESA desktop (SPEC.md 120.13, VIDEO-COMPLETE-PLAN "
+        "S2/R4): a FAT16 C: with the kernel, HIBER.DRV, CTRL.DRV, VESA.DRV "
+        "and vesatest's SYSTEM.CFG, booted from C: on QEMU's standard VGA "
+        "(1024x768x16). A: Hibernate... is OFFERED (it was greyed as "
+        "`Hibernate (VESA)`), the image written, the power cut, C: booted - "
+        "[hb_resumes] 1, no toast, [vid_kind] 4 at 1024x768 and the bar on "
+        "the glass. B: the driver's own mode number poked to 01FFh through "
+        "QEMU's GDB stub before the hibernate, so the wake's 4F02h fails as "
+        "on a machine without the card - the desktop must come back on the "
+        "VGA (step 4v, hbm_vxchk/hbm_vxoff): [vid_kind] 0 at 640x480, "
+        "VID_A_VESA out, vesa_row released with DRVE_HW, the bar painted. "
+        "RED, verified in private trees: hbm_ptrfix_set's VESA arm out -> A2 "
+        "and B2 'Hibernation: other build', [hb_resumes] 0; step 4v forced "
+        "to refuse -> A3 VGA; step 4v out -> B4 [vid_kind] 4 and a 720x400 "
+        "text screen of garbage (B5). The base tree fails A1 (greyed). "
+        "secs measured 26. QEMU 9 for the resume stub (hmahiber's reason); "
+        "QEMU by necessity, as every VESA row (MartyPC has no VBE)",
+        needs=("qemu", "qemu9", "nasm"), timeout=300,
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/ctrl.drv", "build/vesa.drv",
+               "build/vxcfg/system.cfg", "build/install.map")),
+    Row("vesados", "soak", py("tests/vesados.py"), 24.0,
+        "DOS on the whole machine from the VESA desktop (SPEC.md 120.13, "
+        "96.40, 96.49; VIDEO-COMPLETE-PLAN S0/D9): vesahiber's C: and a B: "
+        "with DOS.O88 and DOSHELLO.COM. DOSHELLO in the OS (the console's "
+        "TEXT80 bracket, home on the VESA desktop), then Run on the whole "
+        "machine (dos_keepc through the GDB stub, hmadosret's way): A home "
+        "by the LIVE route - exit code 42, [vid_kind] 4 at 1024x768, the "
+        "mailbox untouched, the bar on the glass; B the power cut under "
+        "kern_dos and C: booted - the session RESUMED ([hb_resumes] 1, no "
+        "toast) with the DOS window back on the VESA desktop. RED, verified: "
+        "the tree before 120.13 passes A (the live route never compares "
+        "the pointer's head) and fails B5 'Hibernation: other build' - the "
+        "session behind the program deleted, D9's answer; step 4v forced to "
+        "refuse -> A3 and B6 home on the VGA. secs measured 23. QEMU 9 and "
+        "QEMU by necessity, as vesahiber",
+        needs=("qemu", "qemu9", "nasm"), timeout=400,
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/ctrl.drv", "build/vesa.drv",
+               "build/vxcfg/system.cfg", "build/kdos/DOS.O88",
+               "build/DOSHELLO.COM", "build/install.map")),
     Row("vmmouse", "soak", py("tests/vmmouse.py"), 10.0,
         "The VMware absolute pointer (SPEC.md 9.11), the browser's grabless "
         "mouse - and the one CI gate a browser-only feature gets. QEMU's pc "
@@ -8217,6 +8612,140 @@ SOAK = [
         needs=("86box",),
         wants=("build/mega.img", "build/megaxtmp3.img",
                "build/megak/apps/xtmp3.map", "build/megak/kernel.map")),
+    Row("megaext", "soak", py("tests/megaext.py"), 160.0,
+        "THE EXTENDED DESKTOP ON A VESA PRIMARY UNDER kern_mega, ON THE CARD "
+        "THAT HAS THE HERCULES (SPEC.md 120.12, 120.22; vesaext's 86Box form - "
+        "Bochs has no Hercules, QEMU's vesaext pokes it): 86Box's 386DX-25 "
+        "(vm/386-mega-cdrom) with an ISA CL-GD5428 as the primary and a real "
+        "Hercules as the second card boots the VESA gate disk rebuilt on "
+        "mega.img; the real Control Panel's Display page extends it Right "
+        "([vid_ndisp] 2, display 1 a Hercules at (primary width, MBAR_H)), the "
+        "arrow is handed over at the seam both ways (the packed glass the "
+        "arrow-free reference to the pixel after the crossing, the arrow the "
+        "same picture walked back), sixty fast sweeps across it, and "
+        "`os88box.py faults` shows nothing the desktop did not already have. "
+        "RUN RED: --red noherc (no second card: the click that extends cannot "
+        "happen). 21s measured at load 0.4, 156s at load 12",
+        needs=("86box", "nasm", "pil"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map")),
+    Row("megabank", "soak", py("tests/megabank.py"), 55.0,
+        "A CIRRUS'S BANK SWITCH IS ITS OWN REGISTER UNDER kern_mega, AND THE "
+        "PICTURE IS THE BIOS'S (SPEC.md 120.20, plan M6/R17): 86Box's "
+        "386DX-25 with an ISA CL-GD5428 (VBE 1.2) boots the VESA desktop "
+        "twice, 1024x768x16 - with kern_mega's VESA.DRV arm and with the same "
+        "arm built -DVXNOBANK - reads vx_chip/vx_dispi out of the driver's "
+        "data above 1MB (arm 1 and 2, the knob 0 and 0), drags a Disk window "
+        "across a dozen 64KB windows in each and asserts the two pictures "
+        "pixel-identical. RUN RED: --red formula (the shift's `sub` made an "
+        "`add`: the self-check falls back, 'the arm is NOT DIRECT') and --red "
+        "both (and the self-check's compare made nops: 39,000 pixels wrong). "
+        "55s is ~50 measured",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("boxhiberext", "soak", py("tests/boxhiberext.py"), 120.0,
+        "A HIBERNATE RESUME BRINGS DISPLAY 1 BACK, WHATEVER ITS KIND (SPEC.md "
+        "120.22.5, qa-ext D2): 86Box's 386DX-25 with a CL-GD5428 and a "
+        "Hercules, booted off a 10MB fixed disk built here (the CMOS is the "
+        "profile's seed with drive 80h written in); A extends the VESA "
+        "desktop Right onto the Hercules with a Disk window on it, B makes "
+        "the Hercules primary with the VGA in mode 12h as display 1; each "
+        "hibernates, hard-resets, resumes, and both monitors must be the "
+        "same pictures (0 px, the bar's rows excepted). RUN RED: hbm_vxchk's "
+        "display-1 arm restricted to a packed display 1 again - A's Hercules "
+        "and B's VGA came back in TEXT mode, 0 and 18 lit pixels. 120s is "
+        "~111 measured",
+        needs=("86box",), serial=True,
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/ctrl.drv", "build/extd.drv",
+               "build/vesa.drv", "build/dock.drv", "build/desk.drv",
+               "build/stikmenu.drv", "build/format.drv", "build/diskops.drv",
+               "build/vxcfg/system.cfg", "build/kernel.map")),
+    Row("megabank8", "soak", py("tests/megabank.py", "--mode", "8"), 40.0,
+        "megabank at 800x600x8 (4KB granularity, wsh 4: the GR0B unit the "
+        "BIOS reports there is not the 16bpp mode's, so vx_bkchk derives the "
+        "shift again at VXV_PM's arming); the same two boots and the same "
+        "pixel compare. 40s is ~39 measured",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa8.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-trident", "soak", py("tests/megabank.py", "--chip", "trident"), 55.0,
+        "megabank for a TRIDENT TVGA 8900CL/D (GR0F bit 2: the BIOS writes the page port 3D8h) (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-tvga9000", "soak", py("tests/megabank.py", "--chip", "tvga9000"), 45.0,
+        "megabank for a TRIDENT TVGA 9000B (SR0Eh in the new mode, bit 1 inverted), 800x600x8 (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-tgui", "soak", py("tests/megabank.py", "--chip", "tgui"), 55.0,
+        "megabank for a TRIDENT TGUI 9440AGi (VLB, on vm/486-vlb: the ALi M1429 486DX2 board) (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-s3", "soak", py("tests/megabank.py", "--chip", "s3"), 60.0,
+        "megabank for a S3 86C928 ISA, 4MB (CRTC 35h + 51h bits 3..2 behind the 38h/39h unlock), 1024x768x16 (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("vesasplit", "soak", py("tests/vesasplit.py"), 60.0,
+        "kern_big, REAL MODE, on 86Box: the two VBE 1.2 cards whose BIOS reports window A write-only and window B read-only at the SAME segment "
+        "(Tseng ET4000/W32 and ATI Mach64GX) are SERVED (SPEC.md 120.2.2, 120.11.1): vx_offer takes the pair, vx_setwin sets both windows "
+        "(4F05h BL=0 then BL=1). The shipped build/vesa8.img on each card: the arrow swept across every window edge, the File menu dropped and "
+        "closed, and a list scrolled down 22 rows and back must each leave the picture exactly as it was (the same boot against itself: a "
+        "card's ROM font is its own). RED: --red pair (vx_setwin's second 4F05h removed: 1,800 / 1,900 / 14,900 wrong pixels on W32)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa8.img", "build/apps.img", "build/kernel.map")),
+    Row("megabank-w32", "soak", py("tests/megabank.py", "--chip", "w32"), 80.0,
+        "megabank for a TSENG ET4000/W32 (a SPLIT-WINDOW card: window A write-only, B read-only, both at A000h; SPEC.md 120.11.1 + 120.20), "
+        "1024x768x8: the arm identifies the chip (vx_chip 4: 3CDh/3CBh take every "
+        "value written), PROVES 3CDh (write nibble | read nibble << 4) and 3CBh "
+        "bit 0/4 are what the BIOS's PAIR of 4F05h calls (BL=0 then BL=1) write, "
+        "for three windows (vx_bkone), and the pictures are pixel-identical to the "
+        "VXNOBANK driver's (the reflected pair). RED: --red formula (the read "
+        "nibble never follows: the self-check falls back, vx_dispi 0) and --red "
+        "both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-mach64", "soak", py("tests/megabank.py", "--chip", "mach64"), 80.0,
+        "megabank for an ATI MACH64GX ISA (a SPLIT-WINDOW card: A write-only, B read-only, both at A000h; SPEC.md 120.11.1 + 120.20), 640x480x16: "
+        "the arm identifies the chip by CONFIG_CHIP_ID (vx_chip 5), PROVES that "
+        "MEM_VGA_WP_SEL/RP_SEL (I/O 56ECh/56EEh, 5AECh/5AEEh, the 32KB halves "
+        "2W and 2W+1) are what the BIOS's pair of 4F05h calls write, and the "
+        "pictures are pixel-identical to the VXNOBANK driver's. RED: --red "
+        "formula (a read half left stale: falls back, vx_dispi 0) and --red "
+        "both (a wrong picture)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-attach", "soak", py("tests/megabank.py", "--attach"), 70.0,
+        "a RUN-TIME tick of VESA Display on kern_mega with the direct-bank "
+        "arm (SPEC.md 120.21 + 120.20): the driver is armed while the display "
+        "is still VGA 12h, so no self-check may run (vx_moded) - the glass "
+        "must keep changing and vx_dispi stay 0. RED: --red arming (the "
+        "check back at the arming: the glass freezes, 0 pixels change)",
+        needs=("86box", "nasm"), serial=True,
+        wants=("build/mega.img", "build/megaapps.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("officetrap-sheet", "soak", py("tests/officetrap.py", "--leg",
                                        "sheet"), 35.0,
         "SHEET IN REAL USE UNDER kern_mega, NO STORE THROUGH CS (KERN-MEGA-PLAN "
@@ -12350,6 +12879,20 @@ SOAK = [
     Row("dispherc1", "soak", py("tests/dispherc1.py"), 30.0,
         "HERCULES PRIMARY, VGA SECOND (SPEC.md 39.19.2's other arrangement)",
         needs=("marty",), serial=True),
+    Row("mcgaext", "soak", py("tests/mcgaext.py"), 150.0,
+        "MCGA + HERCULES, THE EXTENDED DESKTOP (SPEC.md 39.35.1): a private "
+        "VIDEO=mcga kernel tree (mode 11h forced on a VGA, the MCGA's "
+        "framebuffer byte for byte) on MartyPC's os8088_xt_vga_herc, which "
+        "has a real Hercules beside the VGA. vid_dual_ok must accept (it "
+        "refused every MCGA until 39.35.1): MCGA primary + Hercules Right "
+        "gives ndisp 2, display 1 the Hercules at (640, MBAR_H) and a "
+        "640+720 desktop; a HERCULES primary names the MCGA in mode 11h "
+        "(kind 5, 640x480) as the other display and NOT its mode-6 CGA row "
+        "(vid_disp_other's MCGA arm); the MCGA switched to mode 6 with the "
+        "Hercules is the existing HERC+CGA pair, offered; both cards carry a "
+        "desktop. Cannot show the MCGA BIOS or the 3D8h blank (a VGA has "
+        "neither): that is a Model 30 with a Hercules, a vm/ profile owed",
+        needs=("marty", "nasm"), serial=True),
     Row("dispmcfs", "soak", py("tests/dispmcfs.py"), 120.0,
         "SPEC.md 11.2 fullscreen with the window's CENTRE on the second"
         "display"
@@ -15173,6 +15716,31 @@ SOAK = [
         "on os8088_5150_herc_hdd_gla, the same 29 its CGA twin passes. Same "
         "body as `hibernate`, one argument apart. MartyPC.",
         needs=("marty",), serial=True, timeout=1500),
+    Row("mcga", "soak", py("tests/mcga.py"), 110.0,
+        "SPEC.md 39.35 VID_MCGA, which had NO row in any tier (VIDEO-COMPLETE-"
+        "PLAN D1): a private VIDEO=mcga kern_big tree (tools/os88build.py) on "
+        "MartyPC's os8088_xt_vga, whose BIOS sets mode 11h as the MCGA's own "
+        "single-plane 640x480 framebuffer. [vid_kind] 5, [vid_mono] 1, "
+        "[vid_planes] 1, 640x480, [vid_avail] MCGA+CGA; osapi_video's body "
+        "answers DL 5 / DH 1; the card's rendering equals A000:0000 bit for "
+        "bit; a Disk window's frame and a dropped menu draw, and the menu "
+        "leaves NO ghost (byte-identical framebuffer after); then the Display "
+        "page's Set Primary to the CGA row (mode 6, 640x200) and back to MCGA "
+        "redraws the desktop. NOT here, because a VGA is not an MCGA: DCC "
+        "detection and the 3D8h blank - box-mcga, 86Box's PS/2 Model 30. "
+        "RED when --break kind (the shipped VGA kernel), mono (poke "
+        "[vid_mono]) or vram (a flipped framebuffer byte). MartyPC.",
+        needs=("marty", "nasm"), serial=True),
+    Row("mcgahiber", "soak", py("tests/mcgahiber.py"), 105.0,
+        "SPEC.md 87 + 39.35: Hibernate... and the wake on the MCGA desktop - a "
+        "private VIDEO=mcga tree's kernel, HIBER.DRV and CTRL.DRV on a "
+        "VHD (tests/hibernate.py's own fixture and driving) on os8088_xt_vga_hdd: "
+        "[hb_resumes] 1, the About box back, [vid_kind] 5 / 640x480 / mono, "
+        "the 38,400-byte framebuffer equal to the one before to within the "
+        "pointer's footprint, and the glass equal to it. RED when --break kind "
+        "(the shipped VGA kernel) or wipe (a zeroed framebuffer after the "
+        "wake). MartyPC.",
+        needs=("marty", "nasm"), serial=True, timeout=1500),
     Row("hibsumok", "soak", py("tests/hibernate.py", "--sum", "clean"),
         35.0,
         "SPEC.md 87.4.1's POSITIVE CONTROL: Mines is open across the "
@@ -18117,6 +18685,22 @@ SOAK = [
         "lines, blink off through the BIOS",
         needs=("marty", "nasm"), serial=True,
         wants=("build/video.o88",)),
+    Row("videomcga", "soak", py("tests/videomcga.py"), 60.0,
+        "SPEC.md 39.35.6: the Video player on an MCGA (VIDEO=mcga forces "
+        "VID_MCGA on QEMU's VGA, a private tree with build/mcgavid.img's "
+        "rule: the system disk plus an AUTOSTRT link to the clip on B:). "
+        "A C160 clip, a 320 x 240 Mode X clip, a 320 x 200 Mode X one and "
+        "a 160 x 96 Mode X one are each opened, taken full screen with F "
+        "(paused on frame 0) and played with Space: the card's choice "
+        "([vp_mcga], [vp_shadow], mode 13h), then frame 0 and a played "
+        "frame whole on the glass against the rule's picture (C160 2 x 2, "
+        "Mode X's planes interleaved, every sixth row dropped on 240), and "
+        "the desktop back after Esc; a VGA4 clip is refused with the fact "
+        "(vp_s_mcpl). Broken on purpose (the plane interleave undone) the "
+        "Mode X rows FAIL on frame 0; (C160's nibbles swapped) the played "
+        "frame FAILS. QEMU by name: MartyPC is not built in a container, "
+        "and VIDEO=mcga is the same mode 13h",
+        needs=("qemu", "nasm"), serial=True, timeout=900),
     Row("vidtext", "soak", py("tests/vidcga.py", "--fmt", "text"), 40.0,
         "SPEC.md 98.1.3.6, 98.3.16, 98.4.6: TEXT VIDEO in colour on the CGA "
         "5150 - the 80 x 25 text screen played NATIVE, the colour byte "
@@ -24022,6 +24606,34 @@ SOAK = [
         needs=("86box",), serial=True, timeout=3000,
         wants=("build/brtest360.img", "build/etherems360.img",
                "build/browser.o88")),
+    Row("browserdepth", "soak", py("tests/browserdepth.py"), 900.0,
+        "SPEC.md 120.24: the Browser's pictures at real depth on a 16bpp "
+        "VESA desktop (QEMU -vga std 1024x768x16, ETHER.DRV + NE2000, the "
+        "page and a 256-colour GIF served from the host). The depth arm is "
+        "part of the shipped Browser: the picture "
+        "on the glass is the host's own RGB565 reduction of the GIF, pixel "
+        "for pixel, with far more than sixteen colours; scrolled partly "
+        "out of the view its visible rows are the picture's rows and the "
+        "chrome above the view is untouched; and at 800x600x8 the same Browser "
+        "(the control) keeps the sixteen-colour path. QEMU by name: MartyPC has no NIC "
+        "and no VBE.",
+        needs=("qemu", "nasm"), serial=True, timeout=3600,
+        wants=("build/brtest360.img", "build/vesabr.img", "build/vesabr8.img"),
+        locks=("port:8090",)),
+    Row("brcover", "soak", py("tests/brcover.py"), 245.0,
+        "SPEC.md 71.11.1: the Browser's pictures survive a covering window "
+        "moved off them and a drag of the Browser itself, on a plain VGA "
+        "(build/vgabr.img) and at 1024x768x16 (build/vesabr.img), ETHER.DRV "
+        "+ NE2000 with the page and four 256-colour GIFs served by the row "
+        "on its own leased port. Counts the coloured pixels in the Browser "
+        "after the page settles, after the Disk window is dragged off, and "
+        "after the Browser is dragged: each at least 97% of the first. "
+        "Broken on purpose (measured, the WFB_1BPP re-statement out of "
+        "br_promise): 9,344 of 56,326 after the cover and 0 after the drag, "
+        "both legs - the one-plane cache QA's V1 saw. QEMU by name: the NIC",
+        needs=("qemu", "nasm"), serial=True, timeout=900,
+        wants=("build/brtest360.img", "build/vgabr.img", "build/vesabr.img"),
+        locks=("port:8197",)),
     Row("pciether", "soak", py("tests/pciether.py"), 20.0,
         "SPEC.md 125 (docs/plans/PCIETHER-PLAN.md S8), 72.25: ETHER.DRV's "
         "PCI backend, through the PCI row, on "
@@ -24982,6 +25594,19 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
                "build/zip/zip100super.img")),
+    Row("vesa360", "soak", py("tests/vesa360.py"), 50.0,
+        "The 360KB system disk carries no VESA.DRV (SPEC.md 24.3.1.6, the "
+        "owner's decision of 2026-12-05) and says so honestly. Boots "
+        "build/os8088-360.img on QEMU -vga std (a VBE card IS present): the "
+        "FAT lists no VESA.DRV, the desktop is the VGA, VID_A_VESA dark; the "
+        "Drivers page's VESA row reads 'Not on the system disk' and two ticks "
+        "load nothing, light nothing and leave the heap's claim count as it "
+        "was. A second boot puts a SYSTEM.CFG wanting VESA.DRV (a 1.44MB "
+        "install's, DW bit 9) on that disk: VGA desktop, DRVE_NOENT in the "
+        "row. `--break` puts VESA.DRV back on a scratch copy and the row goes "
+        "red. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=240,
+        wants=("build/os8088-360.img", "build/vesa.drv")),
 ]
 
 
@@ -25017,9 +25642,11 @@ MEGA_WANTS = ("build/mega.img", "build/megaapps.img",
 def _ports(base, path, prefix, env0, wants0, what):
     """PREFIX + <name> for every line of PATH. A line is
 
-        name[@alias] [secs=N] [timeout=N] [@VAR=VAL ...] [NAME=VAL ...]
-             [+arg ...] [-arg ...]   # why
+        name[@alias] [secs=N] [timeout=N] [want=build/X.img ...]
+             [@VAR=VAL ...] [NAME=VAL ...] [+arg ...] [-arg ...]   # why
 
+    `want=PATH` adds one artefact to the port's `wants` (a kern_mega gate
+    disk the base row has no use for: vesafaces' RealDMG arm's).
     `+arg` appends an argument to the base row's command and `-arg` removes
     one (with the value after it when written `-arg=`, i.e. `-machine=`
     drops `--machine X`). An upper-case `NAME=VAL` is put in the row's
@@ -25054,9 +25681,11 @@ def _ports(base, path, prefix, env0, wants0, what):
         if r is None:
             raise SystemExit("%s: no soak row %r" % (os.path.relpath(
                 path, os.path.dirname(HERE_)), name))
-        cmd, secs, tmo, env = list(r.cmd), None, None, []
+        cmd, secs, tmo, env, more = list(r.cmd), None, None, [], []
         for o in opts:
-            if o.startswith("@"):           # @NAME=VAL: the row's environment
+            if o.startswith("want="):       # one more artefact for this port
+                more.append(o[5:])
+            elif o.startswith("@"):           # @NAME=VAL: the row's environment
                 env.append(o[1:])           # (OS88_BOCHS_MEGS=1: a 1MB machine)
             elif re.match(r"[A-Z][A-Z0-9_]*=", o):
                 env.append(o)
@@ -25096,7 +25725,8 @@ def _ports(base, path, prefix, env0, wants0, what):
                        # fixture server the base row's does
                        locks=r.locks,
                        wants=tuple(dict.fromkeys(tuple(r.wants) +
-                                                 tuple(wants0)))))
+                                                 tuple(wants0) +
+                                                 tuple(more)))))
     return out
 
 

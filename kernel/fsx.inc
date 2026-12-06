@@ -26,7 +26,15 @@ FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA          (mode 0Dh)
 FSXM_VGA13  equ 6               ; 320x200x256       VGA          (mode 13h)
 FSXM_VGA12  equ 7               ; 640x480x16        VGA          (mode 12h)
 FSXM_MODEX  equ 8               ; 320x240x256       VGA  (13h + unchain/retime)
-FSXM_COUNT  equ 9
+%ifdef VID_EXT
+FSXM_VBE8   equ 9               ; 640x480x256 packed, banked (SPEC.md 120.16)
+FSXM_COUNT  equ 10              ; (the id exists only where the driver can)
+FSX_CAPS_VGA equ 0x03EF         ; fsx_capstab's VGA and VESA rows: 0..3, 5..9
+FSXR_ROWS   equ 9               ; ...and its ROW is VESA.DRV's: VXV_FSX's SET
+%else                           ; writes it into the caller's block, so
+FSXM_COUNT  equ 9               ; fsx_mtab stops at id 8 (size pass vsp1 r2)
+FSXR_ROWS   equ 9
+%endif
 
 FSXF_KEEPWORKER equ 1           ; fsx_run CX bit 0 (SPEC.md 53.2)
 FSX_SUBTICK     equ 3           ; sub-ticks per tick when it is asked for
@@ -107,6 +115,7 @@ FSI_SIZE   equ 16
 FSIF_TEXT   equ 1
 FSIF_PLANAR equ 2
 FSIF_BANKED equ 4
+FSIF_WINDOW equ 8               ; FSXM_VBE8: banked by a 64KB window (120.16)
 
 ; -----------------------------------------------------------------------------
 ; fsx_caps - which FSXM ids a window's display can set (SPEC.md 53.8, 0x022F)
@@ -172,9 +181,18 @@ fsx_caps:
     xor bh, bh
     shl bx, 1                   ; (CF = 0: BX is a kind, 0..5)
     mov ax, [bx+fsx_capstab]
-.out:
-    pop bx                      ; `pop` writes no flag: either answer's CF
-    ret
+%ifdef VID_EXT
+    test dl, dl                 ; FSXM_VBE8 (SPEC.md 120.16) sits in VGA's and
+    jnz .out                    ; VESA's rows - DL is VGA for both - and is
+    test byte [vid_avail], VID_A_VBE8   ; struck from the answer unless the
+    jnz .out                    ; driver is attached AND its table has the
+    mov ah, FSX_CAPS_VGA >> 8 & 0xFD    ; mode: ONE bit, lit by the attach's
+%endif                          ; VXV_FSX ask and cleared by the detach with
+.out:                           ; VID_A_VESA. Bit 9 off by a `mov`: AH is
+    pop bx                      ; the VGA row's whatever DL named (`test`
+    ret                         ; left CF = 0, `pop` writes no flag)
+                                ; (fsx_vbeok and the 7-byte fsx_vbe it read
+                                ; went in size pass vsp1 round 2: -11, -7)
 
 %ifdef GFX_VGA
 ; fsx_kcard - DL = a display's kind -> DL = the kind of the CARD (SPEC.md
@@ -195,7 +213,11 @@ fsx_kcard:
 
 fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
 %ifdef GFX_VGA
+%ifdef VID_EXT
+    dw FSX_CAPS_VGA             ; VGA:  0,1,2,3 + 5,6,7,8 + 9 (FSXM_VBE8, which
+%else                           ; fsx_caps strikes while there is no driver)
     dw 0x01EF                   ; VGA:  0,1,2,3 + 5,6,7,8
+%endif
 %else
     dw 0x000F                   ; ...and on a build with no VGA renderer
                                 ; (kern_small) the CGA's row: no kind there is
@@ -216,7 +238,7 @@ fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
                                ; (SPEC.md 39.24, docs/plans/completed/EGA-PLAN.md 7)
 %endif
 %ifdef VID_EXT
-    dw 0x01EF                   ; VESA: VGA's row (SPEC.md 120.5) - it is the
+    dw FSX_CAPS_VGA             ; VESA: VGA's row (SPEC.md 120.5) - it is the
                                ; same card, every BIOS mode in it is legal
                                ; from a VBE mode, and fsx_leave's vid_setmode
                                ; takes the VESA arm back. WITHOUT THIS ROW the
@@ -678,6 +700,17 @@ fsx_mode:
     jnc fsx_mfail                   ; one: `shr bx, cl` with CL = 0 leaves the
                                 ; flags alone on an 8086, so the fixed shift
                                 ; is what actually sets CF. Do not fold them
+%ifdef VID_EXT
+    cmp al, FSXM_VBE8           ; ...and id 9's bit is a row's, not a fact:
+    jne .fact                   ; the same bit fsx_caps strikes it with
+%ifdef KERN_MEGA
+    cmp byte [fsx_rmode], 0     ; (kern_mega: and not in a REAL-MODE bracket,
+    jne fsx_mfail               ; which cannot reach the image - SPEC.md
+%endif                          ; 120.16 - a gap said where it is)
+    test byte [vid_avail], VID_A_VBE8
+    jz fsx_mfail
+.fact:
+%endif
 
                                 ; **NO KERNEL CHROME SURVIVES INTO A FOREIGN
                                 ; MODE** (SPEC.md 12.8.5) - and nothing has to
@@ -707,6 +740,10 @@ fsx_mode:
     cmp al, FSXM_MODEX          ; no VGA in the build = fsx_capstab's VGA row
     je .modex                   ; is unreachable ([vid_kind] can never be
 %endif                          ; VID_VGA), so this id never arrives
+%ifdef VID_EXT
+    cmp al, FSXM_VBE8
+    je .vbe
+%endif
     mov bx, fsx_bmodes - 1      ; the plain BIOS rows, indexed FROM 1: ids 0
                                 ; and 4 branch away above the xlatb on every
                                 ; build, so id 0's row was never read
@@ -720,6 +757,25 @@ fsx_mode:
     call vid_setmode            ; the 6845 body + the load-bearing 32KB clear
 %ifdef GFX_VGA                  ; (without a VGA .fill is the next instruction,
     jmp short .fill             ; and a jump onto it is two dead bytes)
+%ifdef VID_EXT
+.vbe:                           ; SPEC.md 120.16: the DRIVER sets the mode (a
+    push bp                     ; VBE BIOS is a deep call and the driver hops
+    mov bx, vesa_row            ; to a stack of its own for it); CH = the id,
+    mov cl, 1                   ; which it keeps, and BP is the driver's
+    mov al, VXV_FSX             ; entry, which this routine's frame does not
+    mov dx, es                  ; bank. CL = 1 SETS, and writes the ROW -
+    call COLD_SEG:drvf_vx_call  ; bytes 0..13 of DX:DI (the image is handed
+                                ; ES = KERNEL_SEG): the card's own stride,
+                                ; pages and window step in it - with DI left
+    pop bp                      ; past it, where .fill's copy would have (size pass
+    jc fsx_mfail                ; vsp1 r2: the row, its fixup and fsx_vbe were
+    jmp short .filled           ; the kernel's). The desktop's mode is as it
+%ifdef KERN_MEGA                ; was on CF = 1. kern_mega: FSI_SEG is A000h's
+    db 0                        ; SELECTOR, the one VXV_PM handed the image -
+%endif                          ; mega_useg's, as every other row's. (PARITY,
+                                ; never executed: fsx_rtick and the rest of
+                                ; the file keep kern_mega's entry parity)
+%endif
 .modex:
     mov al, 0x13
     call fsx_setbios
@@ -776,6 +832,7 @@ fsx_mode:
     mov cx, FSXR_SIZE / 2
     rep movsw
     pop cx
+.filled:
     mov al, ch                  ; FSI_MODE and FSI_RSVD, ONE word: the id,
     cbw                         ; and 0 above it (ids are < 128), stored
     stosw                       ; where the row ENDED. AX is free, restored
@@ -793,14 +850,17 @@ fsx_mode:
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; (SPEC.md 39.9) flows through to the app,
     jmp short .f3               ; or hercshot could never see an fsx frame
 .f1:
-    or ch, ch                   ; FSXM_TEXT80 is 0, so the compare is a test
+    or ch, ch                  ; FSXM_TEXT80 is 0, so the compare is a test
     jne .f3
     mov al, [vid_kind]          ; read ONCE, accumulator form - AL is spent
     cmp al, VID_HERC            ; here (the mul's product went into SI four
     jne .f2                     ; instructions above) and the caller's AX is
                                 ; on the stack - and so is AH, below
 %ifdef KERN_MEGA
-    VSEG ax, 0xB000             ; kern_mega: the row holds B800h's SELECTOR
+    mov ax, [k_vsb]             ; kern_mega: the row holds B800h's SELECTOR
+                                ; (VSEG's word through DS, which is the
+                                ; kernel's here - [vid_kind] above - and not
+                                ; CS: size pass vsp1, -1)
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; after the switch, so B000h's whole
 %else                           ; word (KERN-MEGA-MEMORY-PLAN MC7.4)
     mov byte [es:di+FSI_SEG+1-FSI_SIZE], 0xB0 ; B800h -> B000h: the
@@ -861,14 +921,11 @@ fsx_surf:
     call fsx_mine               ; a bracket, and ours - and it preserves AX,
     stc                         ; so the bank the refusal path needed is gone
     jne .out                    ; (stc writes CF alone: ZF is still fsx_mine's)
-%ifdef VID_EXT
-    cmp byte [vid_kind], VID_VESA   ; the DESKTOP's own surface on a VESA
-    jne .surf                   ; display is packed pixels (SPEC.md 120.5), and
-    cmp byte [fsx_cur], 0xFF    ; a same-mode bracket's caller writes planar
-    stc                         ; VGA: refused, CF = 1, unless a foreign mode
-    je .out                     ; is up - then the surface is that mode's
-.surf:
-%endif
+                                ; (A PACKED desktop answers too - SPEC.md
+                                ; 120.16: no caller of this slot writes VRAM
+                                ; in a same-mode bracket, so the VESA refusal
+                                ; that stood here only cost them their full
+                                ; screen)
     xor ax, ax
     xor bx, bx
     mov cx, [vid_cw]
@@ -1260,6 +1317,14 @@ fsx_mtab:
     dw 0xA000, 320, 240, 80
     db FSIF_PLANAR, 8, 1, 3
     dw 0                        ; 8 MODEX (stride = bytes per PLANE row)
+%if $ - fsx_mtab != FSXR_ROWS * FSXR_SIZE
+  %error "fsx_mtab's rows and FSXR_ROWS (mega_vwalk's count) disagree"
+%endif
+%ifdef VID_EXT                  ; 9 VBE8 has NO ROW HERE: VESA.DRV's VXV_FSX
+%if FSIF_BANKED | FSIF_WINDOW != VXR_FSXF || FSI_STRIDE != 6 || FSI_FLAGS != 8 || FSI_BPP != 9 || FSI_BANKS != 10 || FSI_PAGES != 11 || FSI_BSTEP != 12 || FSXR_SIZE != 14
+  %error "VESA.DRV's vx_fsx writes FSXM_VBE8's row in fsx_mtab's layout"
+%endif                          ; SET writes it into the caller's block (the
+%endif                          ; stosws of vx_fsx: SPEC.md 120.16)
 %endif
 
 fsx_bmodes:                     ; the plain-BIOS rows' mode numbers, INDEXED
@@ -4316,9 +4381,9 @@ section .lowbss                 ; PROTECTED-MODE STATE, so out of the kernel
 ; order - VSEG's four, vid_tab's column, the live block's three, each
 ; context's three, the full-screen rows, the glyph table (and the band)
 %ifdef BANDCOMP
-FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXM_COUNT + 2
+FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXR_ROWS + 2
 %else
-FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXM_COUNT + 1
+FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXR_ROWS + 1
 %endif
 fsx_rbank   resw FSX_RBN
 fsx_rhi     resw 2              ; the region's linear base, above 1MB

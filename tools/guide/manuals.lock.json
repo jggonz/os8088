@@ -65,9 +65,9 @@
   "sources": [
    "apps/arcade"
   ],
-  "stamped": "607f6357",
-  "strings": "f2e769a1e0e72cf8",
-  "why": "About card credits the contributor and covers every board; page gains the Arcade menu table (About Arcade, Close) as 1942's has"
+  "stamped": "00a73e27e",
+  "strings": "50b1b777b6ed90ec",
+  "why": "the needs-VGA mark is now VGA or MCGA"
  },
  "ARCHIVO_F88": {
   "sources": [],
@@ -150,9 +150,9 @@
   "sources": [
    "apps/boratype"
   ],
-  "stamped": "242d42709",
-  "strings": "a1a14df9480fe648",
-  "why": "first page: written from apps/boratype (menus, key routing, HELP.TXT, lessons, achievements, save files) and docs/BORATYPE-SPEC.md"
+  "stamped": "00a73e27e",
+  "strings": "1fcdd30c663c43f8",
+  "why": "MCGA named among the screens; radio buttons and Video line checked"
  },
  "BOUNCE_GIF": {
   "sources": [],
@@ -186,9 +186,9 @@
   "sources": [
    "apps/browser"
   ],
-  "stamped": "eb98bddb5",
-  "strings": "7932a94cf472f150",
-  "why": "Verified monochrome still, animation, and window and full-screen dither choices against the displays."
+  "stamped": "6709a3edc",
+  "strings": "fdd89e9a834de521",
+  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
  },
  "BYTEOPLY_O88": {
   "sources": [
@@ -315,9 +315,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "94cbae3d2",
-  "strings": "ef671ca4f36601b8",
-  "why": "Checked against the wide speed/size round: OK/error/warning marks are no longer stored (icon size pass), Window animations is a check box, the image is ~29KB; layout pixel moves, damage-gated repaint, planar icons and the size passes are below the page's level of detail"
+  "stamped": "326856e52",
+  "strings": "52febd13c8643303",
+  "why": "merge of elendilon (byte-aligned layout, names carry a space) with the VESA/MCGA branch: wide face on MCGA, Force Color live on VESA, the Ink button and the gone restart note - page corrected for the first three; layout pixels are below its detail"
  },
  "CTRL_DRV": {
   "sources": [
@@ -613,17 +613,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6c7f47371",
-  "strings": "42aa7f8f4ac781e4",
-  "why": "merge of PR #446 with main: typed digits, Backspace, arrows, geometry source and Detect said beside main's release disk checklist and prompts"
+  "stamped": "6709a3edc",
+  "strings": "e7de0141824d3818",
+  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6c7f47371",
-  "strings": "42aa7f8f4ac781e4",
-  "why": "merge of PR #446 with main: C/H/S boxes take typed digits (SPEC 52.13.5.1) and the geometry-source line with Detect (52.13.5.2), both said in the page; main's Setup disk note unchanged"
+  "stamped": "6709a3edc",
+  "strings": "e7de0141824d3818",
+  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
  },
  "HELLO_O88": {
   "sources": [
@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "9e05677f5",
-  "strings": "abc02f8482d2fc3f",
-  "why": "INSTALL is fullscreen, so the copy's progress bar sits at the top right of the screen rather than in a menu bar (SPEC.md 12.8.11); the Setup-only pages moved to a Setup edition and the heading text changed, neither of which the page describes"
+  "stamped": "326856e52",
+  "strings": "0a9e781e9d6c01d6",
+  "why": "merge of elendilon (Setup edition, fullscreen progress at the top right) with the VESA/MCGA branch (the VESA display driver row and its VBE probe): the page carries both and both match apps/install"
  },
  "INTRO_MID": {
   "sources": [],
@@ -715,9 +715,9 @@
   "sources": [
    "drivers/joy"
   ],
-  "stamped": "e05031191",
-  "strings": "66c1ea9985056ab4",
-  "why": "new page: written against SPEC 137 and the built Joystick page (labels from drivers/joy/joyui.inc), checked on MartyPC and QEMU looks"
+  "stamped": "6709a3edc",
+  "strings": "79ed4aad1daff20a",
+  "why": "size pass vsp1: page code reshaped, strings folded; the calibration box shows Not connected when only X answers - a fix below the page's level of detail"
  },
  "KERNEL_SYS": {
   "sources": [],
@@ -749,9 +749,9 @@
   "sources": [
    "apps/lemmings"
   ],
-  "stamped": "0664412ac",
-  "strings": "bf55221b1990d241",
-  "why": "48ddb98ca only makes the Mode row and Play follow the display a two-display desktop will play on (SPEC.md 116.8.1); the page's level of detail names no display choice, and what it says about the Mode row and the adapters is still true"
+  "stamped": "00a73e27e",
+  "strings": "a32d617bdb4d8f5c",
+  "why": "no user-visible string changed; checked"
  },
  "LICENSE": {
   "sources": [],
@@ -1047,9 +1047,9 @@
   "sources": [
    "apps/redline"
   ],
-  "stamped": "1b555f02",
-  "strings": "4f8e15c5f39d9498",
-  "why": "the Inspect tab (SPEC.md 103.7): a section with its eight pages, buttons and keys; I and H in the key table; Inspect in the Bench menu; INSPECTn.TXT in Files"
+  "stamped": "00a73e27e",
+  "strings": "74c0bd19703bdeeb",
+  "why": "Video row names MCGA and VESA; report text checked"
  },
  "RLAPPLY_O88": {
   "sources": [
@@ -1289,9 +1289,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "324a520b1",
-  "strings": "d6b3ce6bd54c8bd6",
-  "why": "Load Program runs a version 2 bundle from an XMS RAM disk; new reason Needs an XMS RAM disk - use Add to Disk"
+  "stamped": "6709a3edc",
+  "strings": "08bd8dd65424abc1",
+  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
  },
  "THMPAL_DRV": {
   "sources": [
@@ -1408,17 +1408,17 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "47f959cc6",
   "strings": "a425ab9eab9331fd",
-  "why": "Reviewed the VESA mode and activation instructions. The ink selector appears only for an active CGA desktop."
+  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
  },
  "VIDEO_O88": {
   "sources": [
    "apps/video"
   ],
-  "stamped": "24c3d243",
-  "strings": "6ad659a8b7aa49d5",
-  "why": "only a rare kern_mega refusal string was added (No LDT entry); below the page's level of detail"
+  "stamped": "5af7dfd33",
+  "strings": "d119b4b8c9a21824",
+  "why": "Read git diff 893382259 -- apps/video against the page: the only string change is five MCGA card lines (CGA colour/Mode X via 256 colours, the three refusals) MOVED from video.asm into the cold part vcold.inc with the copy and the 16bpp poster (120.23.1); no text, key or menu changed. The page's 256-colour/VESA paragraph and its Files paragraph (a copy on another screen, the card says why) still describe MCGA and depth play at the page's level; a cold part that will not load leaves the one-bit poster, below that level. Stamped unchanged"
  },
  "VMMOUSE_DRV": {
   "sources": [
@@ -1532,9 +1532,9 @@
   "sources": [
    "apps/wirechat"
   ],
-  "stamped": "8f688c2bb",
-  "strings": "6e00d17167409314",
-  "why": "claimed nicks (SPEC.md 113.6.6); reserved-name examples are ones the server lets through as nicks (help, wirebot)"
+  "stamped": "6709a3edc",
+  "strings": "cff124ee8bfe2332",
+  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
  },
  "WIREFLET_O88": {
   "sources": [

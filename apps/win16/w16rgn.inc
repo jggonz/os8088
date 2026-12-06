@@ -229,7 +229,10 @@ W16SYS w16g_setdib
     ICALL w16_dibhdr
     pop bx
     pop es
+    jnc .hok
+    call w16d_hdr                   ; 8 or 24 bits on a 16bpp desktop (120.26)
     jc .ret
+.hok:
     ; --- the visible rectangle, on the screen ---
     mov ax, [es:bx + 24]
     add ax, [w16_ox]
@@ -267,8 +270,14 @@ W16SYS w16g_setdib
     sub ax, [w16_rl]
     inc ax
     mov [w16_dvw], ax
+    cmp byte [w16_dbpp], 8
+    jae .dp
     inc ax
     shr ax, 1
+    jmp short .gs
+.dp:
+    shl ax, 1                       ; RGB565: two bytes a pixel
+.gs:
     mov [w16_d4s], ax               ; 4bpp bytes a row
     mov bx, ax
     mov ax, W16_GBUF
@@ -289,7 +298,13 @@ W16SYS w16g_setdib
     jg .bput
     cmp cx, [w16_dband]
     jae .bput
+    cmp byte [w16_dbpp], 8
+    jae .drow
     ICALL w16_dibrow                ; CF=1: lpBits has not that row
+    jmp short .rowd
+.drow:
+    call w16d_row
+.rowd:
     jc .bput
     add di, [w16_d4s]
     inc dx
@@ -308,6 +323,8 @@ W16SYS w16g_setdib
     mov dx, cx
     add [w16_dres], cx
     mov cx, [w16_dvw]
+    cmp byte [w16_dbpp], 8
+    jae .blitd
     cmp byte [w16_mtgt], 0
     jne .mem
     call OSAPI_GFX_BLIT4
@@ -321,11 +338,160 @@ W16SYS w16g_setdib
 .mem:                               ; a memory DC's bitmap (SPEC.md 124.25.3)
     SLCALL w16_mblit4
     jmp short .put
+.blitd:
+    call OSAPI_GFX_BLITD            ; the same rows at depth (SPEC.md 120.26)
+    jmp short .put
 .ret:
     mov ax, [w16_dres]
     pop bp
     pop di
     pop si
+    ret
+
+; w16d_hdr - SetDIBitsToDevice's DIB when w16_dibhdr refused it (SPEC.md
+; 120.26): ES:BX = the arguments. CF=0: a BI_RGB DIB of 8 or 24 bits a pixel
+; with DIB_RGB_COLORS, drawn to the window on a 16bpp VESA desktop - [w16_dwid],
+; [w16_dhgt], [w16_dbpp], [w16_dstride] set, and for 8 bits [w16_dmap] a far
+; pointer to the palette's quads. Keeps ES:BX.
+w16d_hdr:
+    push si
+    push di
+    push es
+    push bx
+    cmp word [es:bx], 0             ; DIB_RGB_COLORS
+    jne .no
+    cmp byte [w16_mtgt], 0
+    jne .no
+    les si, [es:bx + 2]
+    cmp word [es:si], 40
+    jb .no                          ; (a core header is 12)
+    cmp word [es:si + 16], 0
+    jne .no                         ; BI_RGB only
+    cmp word [es:si + 10], 0
+    jl .no                          ; (top-down: not here)
+    mov cl, [es:si + 14]
+    cmp cl, 8
+    je .ok
+    cmp cl, 24
+    jne .no
+.ok:
+    push es
+    push si
+    push cx
+    mov bx, [w16_win]
+    call OSAPI_WM_DISPLAY           ; DL = the kind, DH = the depth
+    pop cx                          ; (CL = the bit count: not kept by it)
+    pop si
+    pop es
+    cmp dx, 16 * 256 + 4            ; a VESA display (DL 4) at 16bpp (DH)
+    jne .no
+    mov ax, [es:si + 4]
+    mov [w16_dwid], ax              ; (AX = the width, below)
+    mov dx, [es:si + 8]
+    mov [w16_dhgt], dx
+    mov [w16_dbpp], cl
+    cmp cl, 8
+    jne .st
+    add si, [es:si]                 ; 8 bits: the palette's quads, kept as a
+    mov [w16_dmap], si              ;   far pointer (the 4bpp map is unused)
+    mov [w16_dmap + 2], es
+    jmp short .sd
+.st:
+    mov cx, ax                      ; 24 bits: three bytes a pixel
+    shl ax, 1
+    add ax, cx
+.sd:
+    add ax, 3
+    and ax, 0FFFCh                  ; DWORD-aligned rows
+    mov [w16_dstride], ax
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop bx
+    pop es
+    pop di
+    pop si
+    ret
+
+; w16d_row - w16_dibrow's for a depth DIB: screen row DX of it as RGB565
+; words at DS:DI, [w16_dvw] of them from [w16_rl]. CF=1: lpBits has not that
+; row. Keeps all but AX, BX. A pixel's blue, green and red are three bytes at
+; ES:BP: the pixel's own (24 bits), or its index's quad in the palette's
+; segment (8 bits) - and each is made the word OSAPI_GFX_BLITD takes, red's
+; and blue's top five bits and green's six (the RGB565 step, written in here)
+w16d_row:
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov ax, dx
+    sub ax, [w16_dy0]
+    mov bx, [w16_dtop]
+    sub bx, ax
+    sub bx, [w16_dstart]
+    jb .none
+    cmp bx, [w16_dlines]
+    jae .none
+    mov ax, [w16_dstride]
+    mul bx
+    les si, [w16_dbits]
+    add si, ax
+    mov ax, [w16_rl]
+    sub ax, [w16_dx0]
+    add ax, [w16_dsx]               ; AX = the first pixel's, in the row
+    add si, ax
+    cmp byte [w16_dbpp], 24
+    jne .n8
+    add si, ax                      ; (24 bits: three bytes a pixel)
+    add si, ax
+.n8:
+    mov bx, [w16_dvw]               ; BX = the pixels
+    mov cl, 3
+.px:
+    mov bp, si                      ; 24 bits: the pixel's own three bytes
+    push es
+    cmp byte [w16_dbpp], 24
+    je .q
+    mov al, [es:si]                 ; 8 bits: its index's quad, through the
+    inc si                          ;   palette's segment
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, [w16_dmap]
+    xchg ax, bp
+    mov es, [w16_dmap + 2]
+    jmp short .rd
+.q:
+    add si, 3
+.rd:
+    mov ah, [es:bp + 2]             ; red
+    mov al, [es:bp + 1]             ; green
+    mov dl, [es:bp]                 ; blue
+    pop es
+    shr ah, cl                      ; red's top five, three bits low ...
+    and al, 0FCh                    ; ... green's six ...
+    shl ax, cl                      ; ... both into place
+    shr dl, cl
+    or al, dl                       ; blue's five (and CF = 0)
+    mov [di], ax
+    inc di
+    inc di
+    dec bx
+    jnz .px
+    jmp short .out                  ; (CF = 0 from the OR)
+.none:
+    stc
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
     ret
 
 ; GetDIBits (GDI.441) - args: +0 wUsage, +2 lpbi, +6 lpBits, +10 nNumScans,
@@ -1060,6 +1226,10 @@ w16r_snap:
     sub ax, [w16_oy]
     mov [w16b_ys], ax
     mov byte [w16b_pl], 0
+    mov bx, [w16_win]               ; a packed display (SPEC.md 120.19): the
+    call OSAPI_WM_DISPLAY           ;   mask row has no packed arm, so it
+    cmp dh, 8                       ;   reads nothing, as it did
+    jae .none
     SLCALL w16_scr2bm               ; ...into the mask, w16_scrmrow's way
     cmp byte [w16b_pl], 0           ; no planes: it read nothing
     je .none

@@ -1,0 +1,30 @@
+diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
+index 2b08ddf..76dffd8 100644
+--- a/target/i386/tcg/translate.c
++++ b/target/i386/tcg/translate.c
+@@ -2228,6 +2228,16 @@ static void gen_jmp_rel(DisasContext *s, MemOp ot, int diff, int tb_num)
+         }
+     }
+     new_eip &= mask;
++    /*
++     * os8088: the target is the TRUNCATED eip's. A 16-bit jump that wraps
++     * below offset 0 (rel16 from 001Ah to FC28h) has an unmasked s->pc + diff
++     * 64KB under the real target; when that lies on this TB's page the
++     * same-page test below passed, the mask was skipped and EIP became
++     * FFFFFC28h - execution went on 64KB low, where a real CPU never goes.
++     */
++    if (!CODE64(s)) {
++        new_pc = (uint32_t)(new_eip + s->cs_base);
++    }
+ 
+     if (tb_cflags(s->base.tb) & CF_PCREL) {
+         tcg_gen_addi_tl(cpu_eip, cpu_eip, new_pc - s->pc_save);
+@@ -2240,8 +2250,6 @@ static void gen_jmp_rel(DisasContext *s, MemOp ot, int diff, int tb_num)
+             tcg_gen_andi_tl(cpu_eip, cpu_eip, mask);
+             use_goto_tb = false;
+         }
+-    } else if (!CODE64(s)) {
+-        new_pc = (uint32_t)(new_eip + s->cs_base);
+     }
+ 
+     if (use_goto_tb && translator_use_goto_tb(&s->base, new_pc)) {

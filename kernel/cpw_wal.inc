@@ -406,11 +406,8 @@ cpl_stg:
     mov ax, 0xFF0F              ; the dither: a black/white checker, AH the
     jmp short .g                ; row-to-row toggle
 .sol:
-    mov ah, al
-    mov cl, 4
-    shl al, cl
-    or al, ah
-    mov ah, 0
+    mov ah, 11h                 ; the colour in both nibbles, AH = 0 (a
+    mul ah                      ; colour is under 16: x 11h fits AL - vsp1)
 .g:
     mov cx, bx
     rep stosb
@@ -598,9 +595,7 @@ cpl_preview:
     xor ch, ch
     add ax, cx
     mov di, ax
-    mov cl, [cs:si + 3]
-    sub cl, [cs:si + 2]
-    inc cl
+    mov cl, [cs:si + 3]         ; (the run's width, from the table)
     mov al, [cs:si + 4]
     cld
     rep stosb
@@ -939,12 +934,10 @@ cpl_apply:
     jne cpl_toast
     mov si, cpl_t_bad
 ; cpl_toast - SI = an image string, put on the bar
-cpl_toast:
-    push es
-    push cx
-    PUSH_CSDATA
-    pop es
-    xor cx, cx
+cpl_toast:                      ; (ES is the image's data view already: both
+    push es                     ; callers come straight from cpw_gate, which
+    push cx                     ; hands it back - vsp1, -2 and kern_mega's
+    xor cx, cx                  ; mega_csdata call)
     KDOOR toast_show
     pop cx
     pop es
@@ -1284,15 +1277,18 @@ cpl_mtab:
     db 0xFF
 ; the screen's menu bar and window, in the staging bytes: first row, last row,
 ; first byte, last byte, the two pixels' byte (0 black, FFh white)
+%macro CPLW 5                   ; rows y1..y2, bytes x1..x2, the byte: stored
+    db %1, %2, %3, %4 - %3 + 1, %5  ; as x1 and the WIDTH (vsp1: no arithmetic
+%endmacro                       ; per run in cpl_preview)
 cpl_wtab:
-    db 0, 4, 0, 47, 0xFF            ; the menu bar and its rule
-    db 5, 5, 0, 47, 0x00
-    db 18, 53, 12, 35, 0xFF         ; the window
-    db 18, 18, 12, 35, 0x00
-    db 22, 22, 12, 35, 0x00
-    db 53, 53, 12, 35, 0x00
-    db 18, 53, 12, 12, 0x00
-    db 18, 53, 35, 35, 0x00
+    CPLW 0, 4, 0, 47, 0xFF          ; the menu bar and its rule
+    CPLW 5, 5, 0, 47, 0x00
+    CPLW 18, 53, 12, 35, 0xFF       ; the window
+    CPLW 18, 18, 12, 35, 0x00
+    CPLW 22, 22, 12, 35, 0x00
+    CPLW 53, 53, 12, 35, 0x00
+    CPLW 18, 53, 12, 12, 0x00
+    CPLW 18, 53, 35, 35, 0x00
     db 0xFF
 
 ; why the gallery has no cards: the information line of each CPLE_*, in its

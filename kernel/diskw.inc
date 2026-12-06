@@ -2188,8 +2188,10 @@ dskw_rbody:
     cmp ax, bx                  ; settings core (SPEC.md 2.8.7) - and the
     jne .big                    ; file is PLAIN (U = P): a packed stream's
     mov ax, [dskw_cap]          ; prefix decodes to nothing. P becomes the
-    mov dx, [dskw_caphi]        ; capacity, so the chain walk stops there and
-    mov bx, ax                  ; the answer is what arrived
+    xor dx, dx                  ; capacity, so the chain walk stops there and
+    mov bx, ax                  ; the answer is what arrived. Its high word is
+                                ; 0: mod_need alone sets the flag, and hands
+                                ; every read DX = 0 (vsp1 m-ctrl2, -2)
     mov [dskw_len], ax
     mov [dskw_lenhi], dx
     jmp .fits
@@ -3459,11 +3461,11 @@ dskw_sync_x:
                                 ; the single remount at its end has left
     cmp byte [dskw_batch], 0    ; a tree copy remounts ONCE, when it ends -
     jne .defer                  ; not after every one of its files (22.3)
-%ifdef KERN_SMALL
     and word [disk_nfiles], 0   ; ...otherwise publish the EMPTY listing and
-%else                           ; (`and`: the flags it leaves are the `cmp`'s
-    mov word [disk_nfiles], 0   ; above, ZF = 1 and CF = 0 - SPEC.md
-%endif                          ; 50.6.13.2's byte)
+                                ; (`and`: the flags it leaves are the `cmp`'s
+                                ; above, ZF = 1 and CF = 0 - SPEC.md
+                                ; 50.6.13.2's byte. kern_small's spelling
+                                ; on every kernel now: size pass vsp1, -1)
     mov byte [dsk_lstale], 1    ; the debt, exactly the state a quiet mount
                                 ; leaves (18.9): a wrong listing is worse than
                                 ; no listing, and the next listing mount pays
@@ -6091,12 +6093,15 @@ dskw_flush_x:
     push dx
     push es
     mov ax, [dsk_fatd0]
-    cmp ax, 0xFFFF
-    je .done                    ; clean (and .done's re-store of the empty
-                                ; range is a no-op: d1 is 0 whenever d0 is)
+    inc ax                      ; 0xFFFF as `inc / jz / dec`, twice: .done and
+    jz .done                    ; .stale both load AX themselves and read no
+    dec ax                      ; BX (size pass vsp1, -2). Clean (and .done's
+                                ; re-store of the empty range is a no-op: d1
+                                ; is 0 whenever d0 is)
     mov bx, [dsk_fatw0]         ; nothing resident: there is no buffer the
-    cmp bx, 0xFFFF              ; dirty range could be read out of, and
-    je .stale                   ; writing one anyway is what would corrupt
+    inc bx                      ; dirty range could be read out of, and
+    jz .stale                   ; writing one anyway is what would corrupt
+    dec bx
 %ifdef OS88_FAT32
     ; kern_mega: the range is WINDOW-RELATIVE (19.12.4), so it is inside the
     ; window exactly when its top is under [dsk_fatwn], and every LBA is

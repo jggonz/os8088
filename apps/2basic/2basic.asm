@@ -2206,8 +2206,7 @@ bas_redraw:
     jne .busy
     ; bas_paint already performs the needed full background clear. Doing a
     ; second GFX_FILL before it visibly blanked the screen twice on an XT.
-    call bas_paint
-    ret
+    jmp bas_paint
 .busy:
     mov byte [bas_dirty], 1
     ret
@@ -3072,8 +3071,7 @@ bas_parse_optional_color:
     ja .illegal
     mov dl, al
 .end:
-    call bas_expect_end
-    ret
+    jmp bas_expect_end
 .illegal:
     mov byte [bas_error_code], BERR_ILLEGAL
 .fail:
@@ -3603,8 +3601,7 @@ bas_cls:
     pop di
     pop cx
     pop ax
-    call bas_clear_graphics
-    ret
+    jmp bas_clear_graphics
 
 ; Find the first line strictly greater than AX.
 ; out: SI=record, DX=line, CF clear; CF set when none
@@ -4066,9 +4063,7 @@ bas_worker_finish_ready:
     cmp byte [bas_screen_mode], 0
     je .text_done
     mov byte [bas_dirty], 1
-.text_done:
-    call bas_worker_redraw
-    ret
+.text_done:                         ; (and on into bas_worker_redraw)
 
 bas_worker_redraw:
     cmp byte [bas_var_dirty], 0
@@ -5222,8 +5217,7 @@ bas_exec_if_branch:
 .fail:
     ret
 .statement:
-    call bas_exec_statement
-    ret
+    jmp bas_exec_statement
 
 ; Locate an ELSE keyword belonging to this single-line IF. Quoted text is
 ; skipped, and apostrophe/REM comments consume the remainder of the branch.
@@ -7877,20 +7871,16 @@ bas_parse_primary:
 
 .rescount:
     mov al, 2
-    call bas_expr_res
-    ret
+    jmp bas_expr_res
 .reslen:
     mov al, 1
-    call bas_expr_res
-    ret
+    jmp bas_expr_res
 .resbyte:
     mov al, 3
-    call bas_expr_res
-    ret
+    jmp bas_expr_res
 .resword:
     mov al, 4
-    call bas_expr_res
-    ret
+    jmp bas_expr_res
 
 .inkey:
     mov ax, [bas_last_key]
@@ -7899,16 +7889,13 @@ bas_parse_primary:
     ret
 
 .event:
-    call bas_expr_event
-    ret
+    jmp bas_expr_event
 
 .value:
-    call bas_expr_value
-    ret
+    jmp bas_expr_value
 
 .val:
-    call bas_expr_val
-    ret
+    jmp bas_expr_val
 
 .peek:
     call bas_skip_spaces

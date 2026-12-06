@@ -572,10 +572,8 @@ cpt_drag:
 ; ZF = 1 the glass already shows that
 cpt_lit:
     call cpt_hit
-    mov al, 0
-    jc .l
-    inc ax
-.l:
+    sbb al, al                  ; FFh outside, 0 inside...
+    inc al                      ; ...and 0 / 1 (vsp1)
     jmp cpw_lit
 
 ; -----------------------------------------------------------------------------
@@ -780,5 +778,5 @@ cpt_s_eff:  db 'Effects', 0
 cpt_s_anim: db 'Window animations', 0
 cpt_s_tabs:                     ; (cpt_arect: the label's end)
 cpt_s_sav:  db 'Screen Saver', 0
-cpt_s_set:  db 'Settings...', 0
+cpt_s_set   equ cpd_b2      ; the Drivers page's 'Settings...': one copy
 %endif

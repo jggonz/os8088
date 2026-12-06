@@ -30,6 +30,19 @@
 
 %include "os88api.inc"
 
+%ifndef PKG_MEGA
+ %ifdef VP_DIAG
+%define VP_NOCOLD                   ; VIDEOD, the field-diagnostic build, has no
+                                    ; cold part: its profile code fills the
+                                    ; room, and an MCGA or a VESA machine runs
+                                    ; the shipped player
+ %else
+%define VP_MCGA                     ; AN MCGA'S mode 13h for C160 and Mode X
+ %endif                             ; content (SPEC.md 39.35.6): the shipped
+%endif                              ; build's, its copy and its words in the
+                                    ; COLD PART (120.23.1). The kern_mega arm
+                                    ; keeps what it refused (the card says why)
+
 %ifdef PKG_MEGA
     OS88_HEADER 'Video Player', vp_entry, 0x23 | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
                                     ; icon, assoc, doc glyph - and the block
@@ -45,6 +58,11 @@
 %include "os88parts.inc"
 %include "video/vblk.inc"
 %include "os88mega.inc"
+%ifdef PKG_MEGA
+VP_CPART    equ 3                   ; the cold part's row in the table below
+%else
+VP_CPART    equ 1
+%endif
 
 ; THE kern_mega ARM (KERN-MEGA-PLAN 14.66, apps/os88mega.inc). Everything this
 ; player does only because segments may be SELECTORS - in-place reads through
@@ -2194,6 +2212,9 @@ vp_canp1:
     mov [vp_caps], ax
     xor cx, cx
     mov [vp_shadow], cl
+%ifdef VP_MCGA
+    mov [vp_mcga], cl               ; (39.35.6: the MCGA's copy, set below)
+%endif
     test al, 1 << FSXM_VGA12        ; WRITE MODE 3 (98.1.3.2.4) is a VGA's:
     jz .m3n                         ; an EGA has modes 0 to 2 and no 12h,
     inc cx                          ; and its colour sub-records are stored
@@ -2211,7 +2232,11 @@ vp_canp1:
     je .text                        ; screen, in colour any but a mono one
     cmp dl, VID_CGA                 ; C160: a CGA's text mode retimed, or a
     je .c16                         ; VGA's - an EGA's 350 lines hold no
-    cmp dl, VID_VGA                 ; hundred rows of the cell
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA                ; hundred rows of the cell; an MCGA's
+    je .mc                          ; through its mode 13h (39.35.6)
+%endif
+    cmp dl, VID_VGA
     jne .cno
 .c16:
     call vp_try                     ; TEXT80, and 80 x 100 holds the canvas
@@ -2219,6 +2244,19 @@ vp_canp1:
     mov byte [vp_shadow], 1         ; ...always THROUGH THE SHADOW: the
 .okj:                               ; screen's stride is 160, a byte of two
     jmp .ok
+%ifdef VP_MCGA
+.mc:                                ; AN MCGA (39.35.6): the card has mode
+    call vp_cpget                   ; 13h and a DAC, no planes and no 6845 to
+    jc .cno                         ; retime: C160 and Mode X are COPIED into
+    call vp_mcch                    ; 13h's 320 x 200 - the part (120.23.1)
+                                    ; asks it all, and answers CF=1 and the
+    jc .say                         ; reason (AX), or has set the copy up
+    mov al, LAY_LIN320
+    jmp .ok
+.mcpl:                              ; VGA4 on an MCGA: the fact (39.35.6)
+    mov ax, vp_s_mcpl
+    jmp .say
+%endif
 .c4:
     test byte [vp_caps], 1 << FSXM_CGA320
     jnz .okj
@@ -2259,11 +2297,26 @@ vp_canp1:
 .sc:
     test [vp_caps], cx
     jnz .ok
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA
+    je .mcpl
+%endif
     mov ax, vp_s_novga
     jmp short .say
 .std1:
     call vp_try
     jnc .ok
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA                ; an MCGA: Mode X through 13h, or the
+    jne .nmc                        ; planes' refusal (39.35.6)
+    cmp ah, PF_VGA4
+    je .mcpl
+    cmp ah, PF_VGA8
+    jne .nmc
+    cmp byte [vp_layout], LAY_MODEX
+    je .mc
+.nmc:
+%endif
     cmp ah, PF_VGA8                 ; colour has no one-bit screen to be
     jae .none                       ; copied onto
     cmp byte [vp_flip], 2           ; ...and page-ahead's second page is the
@@ -2282,7 +2335,7 @@ vp_canp1:
     xor bh, bh                      ; it
     shl bx, 1
     mov ax, [vp_laynotab+bx]
-    jmp short .say
+    jmp .say
 .shadow:
     inc byte [vp_shadow]            ; (0 since the entry: 1)
 .ok:
@@ -2314,6 +2367,14 @@ vp_canp1:
     mov word [vp_msg], vp_s_ready
     cmp byte [vp_shadow], 0
     je .out
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0
+    je .nmcm
+    mov ax, vp_s_ready              ; (39.35.6: what the copy is)
+    call vp_mcnote
+    jmp .say
+.nmcm:
+%endif
     mov bl, [vp_layout]
     cmp byte [vp_target], 0         ; a RENDITION names the screen it was
     je .cp                          ; drawn for (98.1.7), and its layout is
@@ -3422,6 +3483,11 @@ vp_mkpic:
     call vp_cmono                   ; colours the same way (98.4.6)
     jmp short .v8p
 .v8:
+    cmp byte [vp_pdeep], 0          ; ...or, on a 16bpp VESA desktop, the
+    je .v8m                         ; indexes as they are (120.23)
+    call vp_v8deep                  ; (AX = its rows)
+    jmp .rows
+.v8m:
     call vp_v8mono
 .v8p:
     mov ax, [vp_pwb]
@@ -3538,6 +3604,8 @@ vp_sesspic:
 vp_psize:
     push cx
     push dx
+    call vp_deepq                   ; (the picture at depth, 120.23: it sets
+                                    ; [vp_pdeep] and spends AX and CX)
     cmp byte [vp_pixfmt], PF_VGA4   ; packed nibbles at the scale
     jne .n4
     call vp_v4dims                  ; AX = bytes a row, CX = rows
@@ -3546,7 +3614,15 @@ vp_psize:
     mov ax, [vp_pwb]
     mov cx, [vp_ph]
     cmp byte [vp_pixfmt], PF_VGA8   ; made whole, then halved in place (and
-    jae .sz                         ; CGA's colours: 98.4.6)
+    jb .nd                          ; CGA's colours: 98.4.6)
+    jne .sz
+    cmp byte [vp_pdeep], 0          ; 256 COLOURS AT DEPTH (120.23): a byte a
+    je .sz                          ; pixel, whole, in the poster's claim
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    jmp short .sz
+.nd:
     cmp word [vp_ps], 1
     je .sz
     inc ax
@@ -4116,8 +4192,15 @@ vp_tquad:
 vp_cgaset:
     cmp byte [vp_pixfmt], PF_CGA4
     jae .go
+%ifdef VP_MCGA
+.nope:
+%endif
     ret
 .go:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; (C160 through 13h, 39.35.6: nothing of
+    jne .nope                       ; a text mode's to set)
+%endif
     push ax
     push bx
     push cx
@@ -4524,6 +4607,10 @@ vp_inkset:
 ; desktop's mode and its timing is the file's.
 ; Preserves all
 vp_scrset:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; (39.35.6: 13h as the BIOS set it)
+    jne .mcg
+%endif
     push ax
     push bx
     push cx
@@ -4606,6 +4693,9 @@ vp_scrset:
     pop cx
     pop bx
     pop ax
+%ifdef VP_MCGA
+.mcg:
+%endif
     ret
 
 ; vp_crtc - a row scale of 2 (98.2.4): the CRTC's Maximum Scan Line (3D4h
@@ -4757,13 +4847,8 @@ vp_v8mono:
 %else
     mov ax, [vp_kshd]               ; 4, byte x div 4 - so an output byte's
     mov bx, vp_mxseg                ; eight are two bytes of each plane
-    mov cx, 4
-.seg:
-    mov [bx], ax
-    add ax, VP_MXPL
-    inc bx
-    inc bx
-    loop .seg
+    mov cx, VP_MXPL
+    call vp_mpset
 %endif
     xor di, di
     xor dx, dx
@@ -4813,6 +4898,98 @@ vp_v8mono:
     loop .mbyte
     inc dx
     jmp short .mrow
+
+; -----------------------------------------------------------------------------
+; THE POSTER AT DEPTH (SPEC.md 120.23). A 256-colour file's Preview is its
+; luma dithered to ONE BIT (98.4.4) on every desktop, because the desktop is
+; sixteen colours; on a 16bpp VESA desktop the window can show what the file
+; has. The poster is then the canvas's palette INDEXES, a byte a pixel at the
+; video's own size, and every paint puts each row up through the palette's
+; RGB565 words with one OSAPI_GFX_BLITD, the window's clip walked by the
+; kernel (120.11.3). Where any of it does not hold the one-bit poster is made
+; exactly as before
+; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
+vp_deepq:                           ; THE ARM'S: the three routines are the cold
+    mov byte [vp_pdeep], 0          ; part's (apps/video/vcold.asm, 120.23.1);
+    mov byte [vp_cpv], VK_DEEPQ     ; a part that will not come is a poster
+    jmp vp_cpcall                   ; that stays the one-bit dither
+vp_v8deep:
+    mov byte [vp_cpv], VK_V8DEEP
+    jmp vp_cpcall
+vp_pdraw:
+    stc                             ; (a part that will not come: the box black)
+    mov byte [vp_cpv], VK_PDRAW
+    jmp vp_cpcall
+vp_wdisp:                           ; OSAPI_WM_DISPLAY (an int: the part asks
+    call OSAPI_WM_DISPLAY           ; through us)
+    ret
+%elifdef VP_NOCOLD
+vp_deepq:                           ; VIDEOD has no room for the depth poster
+    mov byte [vp_pdeep], 0          ; beside its profile code and no cold part
+    ret                             ; to put it in: the one-bit dither on every
+vp_v8deep:                          ; desktop, as before 120.23 (neither of
+    ret                             ; these two is reached with [vp_pdeep]
+vp_pdraw:                           ; clear)
+    stc
+    ret
+%else
+; THE SHIPPED PLAYER'S: the question stays here, so a machine that is not a
+; 16bpp VESA desktop never fetches the cold part; the rows and the paint are
+; the part's (apps/video/vcold.asm, 120.23.1)
+; vp_deepq - sets [vp_pdeep], 1 when this VGA8 poster can be made at depth: the picture at its
+; own size, no stored desktop posters (98.1.3.11: their bytes are one-bit), and
+; the window's display a 16bpp VESA one (the palette is the file's: vp_rdpal
+; refuses an open without it), and the cold part to be had. Spends AX, CX, DX;
+; BX kept
+vp_deepq:
+    mov byte [vp_pdeep], 0
+    cmp byte [vp_pixfmt], PF_VGA8
+    jne .ret
+    cmp word [vp_ps], 1
+    jne .ret
+    cmp word [vp_thn], 0
+    jne .ret
+    push bx
+    mov bx, [vp_win]
+    call OSAPI_WM_DISPLAY           ; DL = the display's kind, DH = its depth
+    pop bx
+    cmp dl, VID_VESA
+    jne .ret
+    cmp dh, 16
+    jne .ret
+    call vp_cpget                   ; (a part that will not come: the poster
+    jc .ret                         ; stays the one-bit dither)
+    mov byte [vp_pdeep], 1
+.ret:
+    ret
+vp_v8deep:                          ; the canvas as bytes, dense (the part's)
+    mov byte [vp_cpv], VK_V8DEEP
+    jmp vp_cpcall
+vp_pdraw:                           ; the poster at depth (the part's)
+    stc                             ; (a part that will not come: the box black)
+    mov byte [vp_cpv], VK_PDRAW
+    jmp vp_cpcall
+    nop                             ; (never run: what follows keeps its
+                                    ; parity, for the play's routines)
+%endif
+
+%ifndef PKG_MEGA                    ; (the arm has its own in its cold part)
+; vp_mpset - four plane segments: BX = the table of four words, AX = the
+; first, CX = the step between them. Preserves all but AX and BX
+vp_mpset:
+    push dx
+    mov dx, 4
+.l:
+    mov [bx], ax
+    add ax, cx
+    inc bx
+    inc bx
+    dec dx
+    jnz .l
+    pop dx
+    ret
+%endif
 
 ; vp_plshd - AX = the KB a planar keyframe decodes into: three planes'
 ; spacing and 64 KB past the last one's base, so a 16-bit write from any
@@ -11636,8 +11813,14 @@ vp_sstart:
     mov byte [vp_kneed], 1
     jmp short .kpl                  ; (checked at load: the planes exactly)
 .kps:
-    cmp byte [vp_livem], 0          ; A LIVE STREAM (98.3.18.1): nothing
-    je .kpl                         ; checks its records ahead, so the claim
+    mov al, [vp_livem]              ; (AN MCGA's Mode X, 39.35.6, decodes
+%ifdef VP_MCGA
+    or al, [vp_mcga]                ; through the shadow the same way: its
+%endif
+    or al, al                       ; claim is the bound)
+    jz .kpl
+                                    ; A LIVE STREAM (98.3.18.1): nothing
+                                    ; checks its records ahead, so the claim
     call vp_plshd                   ; is the bound, as a keyframe's is
     jmp short .kc                   ; (VP_MXSHD): plane 3's base + 64 KB, and
                                     ; a 16-bit write from any plane stays in
@@ -12589,9 +12772,12 @@ vp_smov:
 %ifdef PKG_MEGA
     mov dx, [vp_fxseg]              ; (and the speaker shaper, 98.3.15.2)
     call vp_mmovz
+%endif
+%ifndef VP_NOCOLD
     mov dx, [vp_cpseg]              ; (and the cold part, 98.3.24.1, which
-    call vp_mmovz                   ; the bracket's ninth line calls)
-    nop                             ; (parity: the hot routines below stay even)
+    call vp_mmovz                   ; the bracket's ninth line calls, and the
+    nop                             ; MCGA's copy runs in: 120.23.1) (parity:
+                                    ; the hot routines below stay even)
 %endif
     cmp byte [vp_lyb], 0            ; (and THE LAYER's own claim, in place -
     jne .nly                        ; 98.1.9: a flip's slots are the ring
@@ -12660,6 +12846,8 @@ vp_smtab:     dw vp_rclm, vp_keep, vp_prevseg, vp_shseg, vp_pseg, vp_kshd
               dw vp_pevseg, vp_p8seg, vo_s1seg, vp_bseg
 %ifdef PKG_MEGA
               dw vp_fxseg           ; (the speaker shaper's part, 98.3.15.2)
+%endif
+%ifndef VP_NOCOLD
               dw vp_cpseg           ; (and the cold part, 98.3.24.1)
 %endif
 %ifdef VP_DIAG
@@ -14719,6 +14907,7 @@ vp_plset:
 %else
 %endif
 
+%include "video/vcold.inc"          ; (the cold part's header and vectors)
 %ifdef PKG_MEGA
 ;
 ; =============================================================================
@@ -14740,7 +14929,6 @@ vp_plset:
 ; real-mode bracket as on the desktop ([vp_cpseg] is in vp_rlst).
 ; A part that will not come is a door not asked and a line not drawn.
 ; =============================================================================
-%include "video/vcold.inc"          ; (its header and vectors)
 
 vp_rdoor:                           ; ...each its routine's contract
     mov byte [vp_rasked], 0         ; (none asked if the part will not come)
@@ -14768,6 +14956,9 @@ vp_rqget:
     mov byte [vp_cpv], VK_RQGET
     jmp short vp_cpcall
 %endif
+%endif                              ; (PKG_MEGA: the rest is the shipped
+                                    ; player's too, SPEC.md 120.23.1)
+%ifndef VP_NOCOLD
 
 ; vp_cpcall - vector [vp_cpv] of the cold part, every register and the flags
 ; as the stub's caller left them; nothing when the part will not come
@@ -14805,12 +14996,14 @@ vp_cpget:
     mov dx, [vp_cpseg]
     or dx, dx
     jnz .have
+%ifdef PKG_MEGA
     cmp byte [vp_rbr], 0
     jne .no
-    mov al, 3
+%endif
+    mov al, VP_CPART
     call op_fetch
     jc .no
-    mov al, 3
+    mov al, VP_CPART
     call op_seg
     or ax, ax
     jz .no
@@ -14826,11 +15019,13 @@ vp_cpget:
 .have:
     mov es, dx
     mov ax, dx
+%ifdef PKG_MEGA
     cmp byte [vp_pm], 0
     je .cs
     call OSAPI_MEM_CODESEL
     jnc .cs
     mov ax, dx
+%endif
 .cs:
     mov [vp_cpfp + 2], ax
     mov [vp_ptfp + 2], cs
@@ -14852,7 +15047,9 @@ vp_cpget:
     pop bx
     pop ax
     ret
+%endif
 
+%ifdef PKG_MEGA
 ; vp_rin - FIRST in the entry proc: in a REAL-MODE bracket (kern_mega, and
 ; OSAPI_CPU_INFO answers real mode) every listed word its real segment,
 ; [vp_self] our CS, [vp_pm] 0 - every runtime-dual arm the shipped one -
@@ -15331,6 +15528,8 @@ vp_canwin:
     cmp ax, [vp_lpw]
     jne .no
     call vp_video                   ; AX, BX = the screen
+    cmp dl, VID_VESA                ; a PACKED desktop is not the framebuffer
+    je .no                          ; the decoder writes (120.23)
     mov cx, [vp_px]
     test cx, cx
     js .no
@@ -15647,6 +15846,9 @@ vp_main0:
     call vp_crtc                    ; ...and each row twice, if it asks
     call vp_scrset                  ; ...or a VGA4 file's own screen
     call vp_cgaset                  ; ...or CGA's colours (98.3.12)
+%ifdef VP_MCGA
+    call vp_mdac                    ; ...or an MCGA's C160 in 13h (39.35.6)
+%endif
     ; the origin: centred, the row on a bank (SPEC.md 98.1.2), on the
     ; screen's layout - the file's own, or the shadow's target (98.3.2)
     mov bl, [vp_tlay]
@@ -15683,6 +15885,9 @@ vp_main0:
     mov [vp_tx0], cx
     add ax, cx
     mov [vp_org], ax
+%ifdef VP_MCGA
+    call vp_morg                    ; (an MCGA's copy is placed by its own)
+%endif
     ; COMPOSITE (SPEC.md 98.3.3): a CGACOMP file on a real CGA turns the
     ; colour burst on, which is what makes its stripes colours on a
     ; composite monitor. 3D8h is the app's past the mode set (§53.7), and the
@@ -19589,6 +19794,10 @@ vp_blitck:
     ret
 
 vp_blit:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; AN MCGA's 13h: its own copy (39.35.6)
+    jne vp_mblit
+%endif
     cmp byte [vo_drawn], 0          ; the full screen's text up: the copy
     jne vp_blitr                    ; goes round it (98.3.13.1)
     mov cx, [vp_dy0]
@@ -19650,6 +19859,56 @@ vp_blit:
     dec dx
     jnz .c16
     jmp short .dn
+
+%ifdef VP_MCGA
+; -----------------------------------------------------------------------------
+; AN MCGA'S COPY (SPEC.md 39.35.6): the shadow's band [vp_dy0, vp_dy1), in the
+; FILE's layout, onto mode 13h's linear 320 x 200 - C160's cells 2 x 2, Mode
+; X's four planes interleaved with every sixth row dropped (a 320 x 200 one
+; 1:1). The decode is the shadow's own; only this is new, and it is the COLD
+; PART's (apps/video/vcold.asm, 120.23.1), fetched when the choice of the
+; mode is made (vp_canp1) and never on a machine that is not an MCGA: these
+; three are its stubs, each a vector of the part
+; -----------------------------------------------------------------------------
+; vp_mcch - the choice of the copy (vp_canp1's .mc): CF=0 made - [vp_mcga] and
+; [vp_shadow] set - or CF=1 and AX the reason. vp_mcnote - AX = what the copy
+; is ("CGA colour: via 256 colours"). The words are the part's, written into
+; vp_mbuf, which vp_msg may name as it names vp_fits's line
+vp_mcch:
+    mov byte [vp_cpv], VK_MCCH
+    jmp vp_cpcall
+vp_mcnote:
+    mov byte [vp_cpv], VK_MCNOTE
+    jmp vp_cpcall
+
+; vp_mblit - the dirty band onto the glass; the band empty again
+vp_mblit:
+    mov byte [vp_cpv], VK_MBLIT
+    jmp vp_cpcall
+
+; vp_morg - the canvas's first 13h pixel, centred ([vp_mtb]): C160 is 4 x 2
+; output pixels a byte and row, Mode X's 4 x 1 less its sixth rows. A no-op
+; but for the MCGA's copy
+vp_morg:
+    cmp byte [vp_mcga], 0
+    je .r
+    mov byte [vp_cpv], VK_MORG
+    jmp vp_cpcall
+.r:
+    ret
+    nop                             ; (never run: what follows keeps its
+                                    ; parity, for the play's routines)
+
+; vp_mdac - the MCGA's copy once the bracket has set the mode: the screen
+; black, and C160's sixteen into the DAC's first sixteen. Preserves all
+vp_mdac:
+    cmp byte [vp_mcga], 0
+    je .r
+    mov byte [vp_cpv], VK_MDAC
+    jmp vp_cpcall
+.r:
+    ret
+%endif
 
 ; vp_rsfirst / vp_rsnext - THE COPY'S ROWS (98.3.2), for vp_blit and
 ; vp_blitr: [vb_s] the shadow's row in the file's layout, [vb_t] the
@@ -21111,8 +21370,14 @@ vp_decrec:
 .y1k:
     mov es, [vp_shseg]
     xor bp, bp
+%ifdef VP_MCGA
+    cmp byte [vp_planar], 0         ; VGA4 (98.3.10.4): its sub-records into
+    jne .shp                        ; the four planes of a RAM image - and
+                                    ; Mode X's, through an MCGA (39.35.6)
+%else
     cmp byte [vp_planar], 2         ; VGA4 (98.3.10.4): its sub-records into
     je .shp                         ; the four planes of a RAM image
+%endif
     cmp byte [vp_lrun], 0           ; LIVE (98.3.10.2): the record's blit runs,
     je .go2                         ; after its lists, onto the pass's
     cmp byte [vp_fruns], 0
@@ -22615,7 +22880,13 @@ vp_pposter:
     call OSAPI_GFX_BLIT4
     jmp .out
 .b1:
+    cmp byte [vp_pdeep], 0          ; AT DEPTH: the indexes through the
+    je .b1a                         ; palette's 565 words (120.23)
+    call vp_pdraw
+    jmp short .b1b
+.b1a:
     call vp_blit1                   ; (every register kept)
+.b1b:
     jnc .out
     add cx, ax                      ; refused: black where it would be
     dec cx
@@ -24569,6 +24840,12 @@ vp_s_novga:   db 'Made for VGA; not on this screen', 0
 vp_s_hpage:   db 'No Hercules page 2: a colour card', 0
 vp_s_novga8:  db '256 colours: a VGA, full screen', 0
 vp_s_nocol:   db 'CGA colour: needs a CGA or VGA', 0
+%ifdef VP_MCGA
+vp_s_mcpl:    db '16 colours in planes: not an MCGA', 0
+              db 0                  ; (the five that were beside it are the
+                                    ; part's: this keeps what follows at the
+                                    ; parity it had)
+%endif
 vp_s_ontab:   dw vp_s_onvga, vp_s_onherc, vp_s_oncga, vp_s_onega
 vp_s_onvga:   db 'Plays full screen on the VGA', 0
 vp_s_onherc:  db 'Plays full screen on the Hercules', 0
@@ -24821,6 +25098,23 @@ vp_own:       db 0                  ; byte 37 7: each record against its own
                                     ; page, none brought up (VIDEO-SEEN-PLAN 3b)
 ; the shadow (SPEC.md 98.3.2) and the burst (98.3.3)
 vp_shadow:    db 0                  ; this file plays through the shadow
+%ifdef VP_MCGA
+vp_mcga:      db 0                  ; ...onto an MCGA's mode 13h, the copy
+                                    ; re-laid (SPEC.md 39.35.6)
+vp_mtb:       dw 0                  ; ...the canvas's first pixel there
+vp_mps:       dw 0, 0, 0, 0         ; ...a Mode X shadow's four planes
+vm_y:         dw 0                  ; ...the copy's row, and rows to go
+vm_n:         dw 0
+%endif
+%ifndef PKG_MEGA
+%ifndef VP_NOCOLD
+vp_cpseg:     dw 0                  ; THE COLD PART (120.23.1): its claim,
+vp_cpfp:      dw 0, 0               ; ...the vector being called, far,
+vp_ptfp:      dw vp_ptramp, 0       ; ...our way back, far,
+vp_ptgt:      dw 0                  ; ...where it goes,
+vp_cpv:       db 0, 0               ; ...and which vector
+%endif
+%endif
 vp_burst:     db 0                  ; the colour burst was turned on
 vp_cgapal:    db 0                  ; CGA4: the palette byte (98.1.3.3)
 vp_c16lum:    db 0, 1, 6, 8, 3, 5, 6, 11, 6, 7, 12, 13, 9, 10, 15, 17
@@ -25114,6 +25408,7 @@ vp_sess:      db 0                  ; a play is alive, brackets or none
 vp_autop:     db 0                  ; paused by a bracket's end, not the user:
                                     ; the next bracket resumes it
 vp_sfirst:    db 0                  ; ...and the next bracket is its first
+vp_pdeep:     db 0                  ; the poster is VGA8's indexes, a byte a pixel (120.23)
 vp_winm:      db 0                  ; this bracket is in the window
 vp_wantwin:   db 0                  ; ...and the next one asks for it
 vp_exitr:     db 0                  ; VPX_*: how the bracket ended
@@ -25390,8 +25685,10 @@ vp_s_buf:     db 'Buffering ', 0    ; (here, past the libraries: eleven bytes
 ; =============================================================================
 %ifdef PKG_MEGA
     OS88_PARTS_BEGIN 4
-%else
+%elifdef VP_NOCOLD
     OS88_PARTS_BEGIN 1
+%else
+    OS88_PARTS_BEGIN 2
 %endif
       OS88_PART OP_SEG, OP_COMP | OP_LAZY   ; 0 the block decoder (vblk.asm)
 %ifdef PKG_MEGA
@@ -25401,9 +25698,12 @@ vp_s_buf:     db 'Buffering ', 0    ; (here, past the libraries: eleven bytes
                                             ;   98.3.15.2)
       OS88_PART OP_SEG, OP_COMP | OP_LAZY   ; 3 the cold part (vcold.asm,
     OS88_PARTS_END                          ;   98.3.24.1)
-%else
+%elifdef VP_NOCOLD
     OS88_PARTS_END
-%endif
+%else
+      OS88_PART OP_SEG, OP_COMP | OP_LAZY   ; 1 the cold part (vcold.asm,
+    OS88_PARTS_END                          ;   120.23.1): fetched when an MCGA
+%endif                                      ;   or a 16bpp poster needs it
 
 ; vp_bget - the entry proc's: the block decoder FETCHED - on every machine,
 ; since every screen plays a one-bit file, natively or through the shadow -
@@ -25842,6 +26142,8 @@ vc_pg         equ vo_sav + VO_SAV   ; ...and a 256-byte page -> the first
 ; never needs them
 vp_dtab       equ vo_sav            ; the half-scaler's two tables
 vp_lum        equ vo_sav + 512      ; VGA8's lumas, 0..16 (or CGA's colours')
+vp_d565       equ vo_sav            ; ...and at depth the palette's 256 RGB565 words
+                                    ; (vp_pdraw makes them at each paint: 120.23)
 ; ...and the info card's text, which only the desktop draws (vp_ptext) and
 ; only the desktop side writes (vp_fmt): a bracket's box clobbers it, so
 ; EVERY exit from the full screen formats it again before the bracket's

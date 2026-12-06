@@ -320,7 +320,7 @@ wsm_set:
 .frame: mov ax, [wsm_ad]
         cmp al, [es:si + WSR_NFR]
         jae .no                     ; 10.6.1's `frame %d of %d.` - the CALLER
-        cmp ah, 0                   ; spells it, from WSMF_NFRAME
+        test ah, ah                 ; spells it, from WSMF_NFRAME
         jne .no
         mov ah, [es:si + WSR_FRAME]
         and ah, 0xF0

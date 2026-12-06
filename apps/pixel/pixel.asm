@@ -215,6 +215,7 @@ px_entry:
     mov cx, PX_MINW
     mov dx, PX_MINH
     call OSAPI_WM_MINSIZE
+    OS88_PREFER_GROW px_pref, 1000, 720   ; VESA only (SPEC.md 120.18)
     mov si, px_pref
     call OSAPI_WM_PREFER
     mov si, px_menus

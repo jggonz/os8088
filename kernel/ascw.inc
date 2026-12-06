@@ -862,15 +862,8 @@ asw_emit:
     mov cx, (DSK_ICO_SIZE + 8) / 2
     rep movsw
     pop ds
-    cmp byte [cs:bp+asw_hblk-asw_v], 0
-    je .out
-    mov si, ASW_BLK             ; and the extensions it declares
-    mov cl, [es:si]
-    cmp cl, ASSOC_DECLMAX
-    ja .out                     ; a corrupt count declares nothing
-    xor ch, ch
+    call asw_blk                ; and the extensions it declares
     jcxz .out
-    inc si
 .e:
     push si
     call asw_dok
@@ -888,15 +881,8 @@ asw_ndecl:
     push cx
     push si
     xor al, al
-    cmp byte [cs:bp+asw_hblk-asw_v], 0
-    je .out
-    mov si, ASW_BLK
-    mov cl, [es:si]
-    cmp cl, ASSOC_DECLMAX
-    ja .out
-    xor ch, ch
+    call asw_blk
     jcxz .out
-    inc si
 .one:
     call asw_dok
     jc .skip
@@ -907,6 +893,21 @@ asw_ndecl:
 .out:
     pop si
     pop cx
+    ret
+
+; asw_blk - CX = the declarations in ASW_BLK and SI = its first: CX = 0
+; with no block, and for a corrupt count, which declares nothing
+asw_blk:
+    xor cx, cx
+    cmp byte [cs:bp+asw_hblk-asw_v], 0
+    je .r
+    mov si, ASW_BLK
+    mov cl, [es:si]
+    inc si
+    cmp cl, ASSOC_DECLMAX
+    jbe .r
+    mov cl, ch
+.r:
     ret
 
 ; asw_dok - is the extension at ES:SI usable? CF=0 = yes (hd_ia_dok's test:

@@ -72,8 +72,11 @@ N or P to select a row, and B to go back. A mouse or the arrow keys
 can also navigate when the OS routes them to the window. T or a click
 cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed setting or the system default.
 **Available** means the driver file is on your source disk. **Detected**
-means a running driver reported the hardware. The help line describes
+means a running driver reported the hardware; for the VESA display it means the card's BIOS answered as VBE 1.2 or later. The help line describes
 the hardware each driver supports.
+
+The 360 KB Setup disk carries neither the VESA display driver nor the CD-ROM
+driver, so those two rows are not available when you install from it.
 
 With a network driver and working sockets, Setup also offers **The Wire**
 after copying the system. Choose **Open The Wire**, select a package, choose

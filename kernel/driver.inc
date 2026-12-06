@@ -1890,7 +1890,7 @@ DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
 DRVM_IMG_EMS equ 2              ; ceil(build/ems.drv / 512)
 DRVM_IMG_CD  equ 17              ; ceil(build/cdrom.drv / 512)
 DRVM_IMG_HTTP equ 11             ; ceil(build/httpfs.drv / 512)
-DRVM_IMG_VESA equ 15             ; ceil(build/vesa.drv / 512)
+DRVM_IMG_VESA equ 16             ; ceil(build/vesa.drv / 512)
 
 DRVM_SND     equ DRVM_IMG_SND + 16*2      ; SBL_PLAYKB: what it holds PLAYING -
                                 ; a 16KB ring the card reads in place, and no
@@ -2948,18 +2948,8 @@ drv_fs_hi:
     jnz .in                     ; READAT (12) have it, WRITE (8) and APPEND
                                 ; (10) do not - one test for the two
                                 ; compares, here and twice below
-    push ds                     ; a write: the piece into the scratch first
-    push es
-    mov si, [dfh_buf]
-    push ss
-    pop es
-    mov di, dsk_secbuf
-    mov ds, [dfh_sel]
-    cld
-    rep movsb
-    pop es
-    pop ds
-    mov cx, [dfh_n]
+    call .mv                    ; a write: the piece into the scratch first
+                                ; (CF = 0 out of the `test`)
     mov si, [dfh_name]
     xor di, di                  ; (WRITE's DI:CX)
     cmp byte [dfh_nf], 0
@@ -2982,18 +2972,8 @@ drv_fs_hi:
     jz .adv                     ; a write: the whole piece went
     mov cx, ax                  ; a read: what it delivered (512 at most)
     jcxz .done
-    push ds
-    push es
-    mov di, [dfh_buf]
-    mov es, [dfh_sel]
-    push ss
-    pop ds
-    mov si, dsk_secbuf
-    cld
-    rep movsb
-    pop es
-    pop ds
-    mov cx, ax
+    stc                         ; ...out of the scratch into the buffer
+    call .mv
 .adv:
     add [dfh_buf], cx
     add [dfh_off], cx
@@ -3018,6 +2998,33 @@ drv_fs_hi:
     pop si
     pop cx
     pop bx
+    ret
+
+; .mv - CX bytes between the buffer ([dfh_sel]:[dfh_buf]) and the scratch
+; (SS:dsk_secbuf): CF = 0 into the scratch (a write's), CF = 1 out of it (a
+; read's). CX and AX kept; SI, DI clobbered. The two directions' copies were
+; written out twice (vsp1, -7)
+.mv:
+    push cx
+    push ds
+    push es
+    mov si, [dfh_buf]           ; (both words read while DS is the kernel's)
+    mov di, dsk_secbuf
+    push ss
+    pop es
+    mov ds, [dfh_sel]
+    jnc .mvgo
+    xchg si, di                 ; a read: the other way round - DS:SI the
+    push ds                     ; scratch, ES:DI the buffer
+    push es
+    pop ds
+    pop es
+.mvgo:
+    cld
+    rep movsb
+    pop es
+    pop ds
+    pop cx
     ret
 
 section .bss
@@ -4529,6 +4536,12 @@ drv_release:
 drv_hi:
     cmp byte [mega_on], 0
     je .out
+%ifdef VID_EXT
+    cmp bx, vesa_row            ; VESA.DRV loaded in protected mode (a run-time
+    je .out                     ; attach) stays low: vx_attach's 4F00h/4F01h
+%endif                          ; write the image's own buffers through a
+                                ; reflection, which reaches nothing above 1MB
+                                ; (SPEC.md 120.17)
     test byte [es:DRV_H_DSV], 0x80
     jnz drv_hi_move             ; (a tail jump: drv_hi_move's ret is this
 .out:                           ; one's - kern_mega size pass 3, -3)
@@ -4562,8 +4575,17 @@ drv_hi_move:
     call drv_hi_ivt             ; (the vectors a real-mode attach hooked)
     mov bx, es                  ; every holder: the old segment -> the pair
     mov bp, mem_region_reloc
-    call KERNEL_SEG:cw_mem_disp
+    call ct_cw_mem_disp         ; (the `.cold` door, vsp1, -2)
     pop bp
+%ifdef VID_EXT
+    lea ax, [bx-8]              ; VESA.DRV's hook names the image's CODE half
+    cmp ax, [vx_ep+2]           ; (mega_vxpm), which the walk - asked about
+    jne .novx                   ; the DATA half - never matches: it follows
+    xchg ax, dx                 ; here, inside the boot's cli (SPEC.md 120.17)
+    sub ax, 8                   ; DX = the new pair's DATA half, spent: the
+    mov [vx_ep+2], ax           ; `mov dx, bx` below reloads it (vsp1, -1)
+.novx:
+%endif
     mov dx, bx                  ; ...and the claim it was read into, which
     mov bx, MEM_K_DRV           ; nothing names now
     call mem_free_x
@@ -6036,15 +6058,18 @@ drv_boot_x:
                                 ; whole (SPEC.md 2.9.5.4)
 %ifdef KERN_BIG
     mov al, [vid_cgaink]        ; an invisible ink must never blank the desktop
-    dec al
-    cmp al, 15
-    jb .inkvalid
-    mov byte [vid_cgaink], 15
+    dec al                      ; 1..14 is an ink to apply; 0 and 16 up are
+    cmp al, 14                  ; made 15, and 15 is the mode-set default
+    jb .inkvalid                ; already - so all three skip the apply here
+    mov byte [vid_cgaink], 15   ; (one compare where a range check and a
+    jmp short .inkdone          ; `cmp [vid_cgaink], 15` were two, vsp1, -5)
 .inkvalid:
-    cmp byte [vid_kind], VID_CGA
+    mov al, [vid_kind]
+    cmp al, VID_CGA
+    je .inkchk
+    cmp al, VID_MCGA            ; an MCGA's mode 11h has the ink too (39.35.2)
     jne .inkdone
-    cmp byte [vid_cgaink], 15   ; already the mode-set default
-    je .inkdone
+.inkchk:
     call b3_kgo                 ; vid_switch won't reset an already-running CGA
     dw vid_ink_apply
 .inkdone:
@@ -6564,6 +6589,10 @@ drvf_drv_vol_back:       call drv_vol_back
                     retf
 drvf_drv_mounted:        call drv_mounted
                     retf
+%ifdef VID_EXT                  ; ...and fsx_mode's FSXM_VBE8 (SPEC.md 120.16): a
+drvf_vx_call:            call drv_call_ent ; `.text` caller with a ROW in BX
+                    retf                    ; and no hop image of its own
+%endif
 ; (drvf_drv_release went in kernel size pass 14: every caller is CTRL.DRV's
 ; panel, through CPXC, or the boot, through b3_cgo - the hops those two
 ; images already carry - at the five bytes the far call was. drvf_drv_mounted
@@ -6892,8 +6921,12 @@ cpc_fdbs:
     call COLD_SEG:dskf_disk_write   ; CX and BX survive: dsk_xfer is KENT
     jc .err
 .done:
-    mov byte [cp_fdbsd], 0
-    clc
+    and byte [cp_fdbsd], 0      ; cleared, and CF = 0 with it. (`mov` + `clc`
+                                ; made the `jc` above `72 08` - which IS
+                                ; kern_emu's COLD_SEG, 0872h, three bytes
+                                ; after a far call's 9Ah: mod_cfix's scan
+                                ; would have re-pointed it, and os88rom's
+                                ; proof refused the build, MOVABLE-COLD-PLAN 4)
     jmp short .out
 .err:
     mov ax, FERR_IO             ; [cp_wdirty] stays set and so does this, so

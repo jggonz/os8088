@@ -1729,13 +1729,16 @@ gfx_ls_box:
     pop ax
     ret
 
+
+
+%ifndef VID_EXT
 ; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
 ; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
 ; a jump-over is 16 clocks on the path that does NOT jump, which is every
 ; non-empty blit. The empty block pays a jmp more instead
 vga_b4out:
     jmp gfx_blit4.out
-
+%endif
 
 ; -----------------------------------------------------------------------------
 ; SPEC.md 5.6's LINE FAMILY WAS HERE, and SPEC.md 5.12.7 took it out.
@@ -1855,10 +1858,52 @@ vga_b4out:
 ; -----------------------------------------------------------------------------
 gfx_blitd:
 %ifdef VID_EXT
+    cmp byte [vid_ndisp], 1     ; TWO DISPLAYS (SPEC.md 120.22): the packed one
+    ja .two                     ; may be display 1, and [vid_planes] is the
+                                ; display drawn LAST - asked at .go instead,
+                                ; of the display the block is on
     cmp byte [vid_planes], 4    ; a packed display (vidext.inc's VIDEXT)
     jbe .no
+.two:
     call cur_unlazy             ; off the clip list (SPEC.md 11.3): 7.1.4
-    VXGO VX_BLITD               ; the driver's whole, back to our caller
+    jcxz .go                    ; the palette form has no rectangle
+    CLIPQ                       ; A REGION IS ARMED: WALK IT (SPEC.md 120.11.3),
+    je .go                      ; every fragment a blit of its own with the
+    call COLD_SEG:gfx_bdwalk    ; region disarmed - gfx_blit4's walk (5.4.1.5).
+    jnc .done                   ; walked (CF = 1: nested in an outer hook, not)
+                                ; NOTHING BANKED ROUND IT: .frags keeps AX..DI
+                                ; (its head's six pushes, .pcout's pops), a
+                                ; piece keeps BP and ES (gfx_bdpiece's
+                                ; api_gfx_blitd keeps all), and gfx_bdwalk's
+                                ; own two writes are memory - so every register
+                                ; comes back as it went, walked or nested. The
+                                ; eight pushes and pops that stood here were
+                                ; gfx_blit4's habit (size pass vsp1: -18)
+.go:
+    cmp byte [vid_ndisp], 1     ; one display: packed, asked at the top - the
+    jbe .gtest                  ; driver's (the one emission of the selector)
+    jcxz .gpal                  ; --- two displays (SPEC.md 120.22) ---------
+    call gfx_disp_enter         ; the block's anchor: its display current and
+    call .gtest                 ; AX/BX that display's own - a whole shape,
+    jmp gfx_dleave              ; gfx_blit4's hook; the leave keeps CF
+.gpal:                          ; the palette form has no anchor: the DAC is
+    push ax                     ; the packed display's, which is display 1
+    mov al, [vid_ctx + VID_CTX_SZ + VID_CTX_KIND]   ; when it is the VESA one
+    sub al, VID_VESA            ; (a Hercules primary's) and display 0
+    cmp al, 1                   ; otherwise: CF = 1 exactly when AL was VESA
+    sbb al, al
+    neg al                      ; AL = 1 or 0
+    call vid_ctx_act
+    pop ax
+.gtest:
+    cmp byte [vid_planes], 4    ; that display packed? (the Hercules is not)
+    jbe .no
+    VXCALL VX_BLITD             ; the driver's, and back here with its CF
+.done:
+    ret
+    db 0                        ; PARITY, never executed: every hot routine
+                                ; after this keeps its entry parity
+                                ; (t_hotpar.py)
 %endif
 .no:                            ; ...and THE refusal (CF = 1, nothing else
     stc                         ; touched) for the slots a build has no body
@@ -1866,6 +1911,17 @@ gfx_blitd:
                                 ; and gfx_spans on kern_small name it rather
                                 ; than carry a `stc / ret` each (kernel size
                                 ; pass 21: -4 on kern_small)
+
+%ifdef VID_EXT
+; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
+; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
+; a jump-over is 16 clocks on the path that does NOT jump, which is every
+; non-empty blit. The empty block pays a jmp more instead. RIGHT ABOVE the
+; entry on a kernel with gfx_blitd's body, since SPEC.md 120.22 grew it past
+; a rel8 of the old place (kept there on kern_small, byte for byte)
+vga_b4out:
+    jmp gfx_blit4.out
+%endif
 
 gfx_blit4:
     KFZ 25                      ; a packed-4bpp block (SPEC.md 5.4)
@@ -2940,15 +2996,16 @@ gfx_blitp_v:
     ; today, so both spellings assemble, and this one stays right if that ever
     ; stops being true.
 %ifdef VID_EXT
-    cmp byte [vid_planes], 4    ; FOUR PLANES OR NOTHING: a 1bpp display is 1
-    jne .no                     ; and a packed one its depth, 8 or 16, and both
-                                ; refuse (SPEC.md 120.3.1) - the source is a
-                                ; plane layout neither display has, and Paint
-                                ; keeps its gfx_blit4 fallback for exactly this
-                                ; answer. vid_depth_set writes the bytes
-                                ; together, so this is "not 1bpp" and "not
-                                ; packed" in one compare (kernel size pass 14:
-                                ; VIDEXTR's seven bytes and a parity pad, -8)
+    cmp byte [vid_planes], 4    ; FOUR PLANES OR MORE: a 1bpp display is 1 and
+    jb .no                      ; refuses (SPEC.md 120.3.1) - four planes mean
+                                ; nothing to it - and a packed one its depth, 8
+                                ; or 16, which VESA.DRV draws by translating the
+                                ; planes to pixels (VX_BLITP, SPEC.md 120.11.2,
+                                ; at the hook below the probe). It was `jne`:
+                                ; both refused, and Paint kept its gfx_blit4
+                                ; fallback for the answer. vid_depth_set writes
+                                ; the bytes together, so this is "not 1bpp" in
+                                ; one compare (kernel size pass 14)
 %else
     cmp byte [vid_mono], 0
     jne .no
@@ -2977,6 +3034,14 @@ gfx_blitp_v:
                                 ; 39.16.4.2 resolves one by usable BAND rather
                                 ; than by colour, so a window across a 640-wide
                                 ; VGA and a 720-wide Hercules reads as the VGA
+%ifdef VID_EXT
+    cmp byte [vid_planes], 4    ; A PACKED DISPLAY (SPEC.md 120.11.2): every
+    jbe .vgap                   ; guard and the probe have been answered, and
+    pop ax                      ; nothing has touched a port - the driver
+    VXCALL VX_BLITP             ; draws the planes as pixels, AX = x again,
+    jmp .out                    ; CF its answer, through the common teardown
+.vgap:
+%endif
     mov [ss:vga_pr_ps], di      ; the plane step and the row stride, banked
     mov [ss:vga_pr_rs], bp      ; - and DI and BP are free from here
     pop bp                      ; BP = x
@@ -7063,15 +7128,25 @@ gfx_bpwalk:
 ; through kret_bp, so what it clobbers does not matter - or CF = 1 NESTED in an
 ; outer hook, whose x is display-local where wm_clip_tab is virtual, and
 ; nothing was touched
+%ifdef VID_EXT                  ; (the walk's only caller is gfx_blitd's packed arm)
+gfx_bdwalk:                     ; ...and gfx_blitd's (SPEC.md 120.11.3), the
+    mov word [gfx_bpfn], gfx_bdpiece    ; same walk with gfx_bdpiece for its
+    jmp short gfx_b4walk.nest   ; piece, and the same nesting test
+%endif
 gfx_b4walk:
-    cmp byte [gfx_dnest], 0
-    stc
-    jne gfx_walk.out
-    mov word [gfx_bpfn], gfx_b4piece
+    mov word [gfx_bpfn], gfx_b4piece    ; THE PIECE FIRST, then the test, so
+.nest:                          ; both entries share it and its refusal: a
+    cmp byte [gfx_dnest], 0     ; NESTED call (CF = 1, not walked) puts
+    stc                         ; [gfx_bpfn] back on its way out, as the walk
+    jne gfx_walk.back           ; does. Nothing reads the word between: no
+                                ; walk is running when either entry is called
+                                ; (a piece's region is disarmed, so it never
+                                ; reaches one) and an ISR draws no blit
+                                ; (size pass vsp1, -8)
 gfx_walk:
-    call gfx_blit1_x.frags
-    mov word [gfx_bpfn], gfx_blit1_x    ; ...and back (CF = 0: drawn)
-.out:
+    call gfx_blit1_x.frags      ; (CF = 0: drawn)
+.back:
+    mov word [gfx_bpfn], gfx_blit1_x    ; ...and back; `mov` keeps CF
     retf
 
 %ifdef GFX_PLANE
@@ -7088,6 +7163,27 @@ gfx_bppiece:
     mov di, [ss:di + GFX_BPSTEP]
     call KERNEL_SEG:api_gfx_blitp
     ret
+%endif
+
+%ifdef VID_EXT
+; gfx_bdpiece - one piece of gfx_blitd's walk (SPEC.md 120.11.3). AX/BX/CX/DX
+; = the piece, BP = the stride, ES = the source, DI = the source's row at the
+; piece's y: the column is the pixels into the block, at the display's depth
+; in bytes (8 or 16). The piece is a gfx_blitd of its own, the region being
+; disarmed. Clobbers SI, which .frags allows
+gfx_bdpiece:
+    mov si, ax
+    sub si, [gfx_cl_x1]
+    cmp byte [vx_bpp], 8        ; the DRIVER's depth, not [vid_planes]: on two
+                                ; displays that is the one drawn last, which
+                                ; may be a Hercules primary's (SPEC.md 120.22)
+    je .b8
+    add si, si
+.b8:
+    add si, di
+    call KERNEL_SEG:api_gfx_blitd
+    ret
+    nop                         ; PARITY, never executed (t_hotpar.py)
 %endif
 
 ; gfx_b4piece - one piece of gfx_blit4's walk (SPEC.md 5.4.1.5). AX/BX/CX/DX

@@ -2138,8 +2138,9 @@ w16_nibst:
 ; w16_scr2bm - a same-size SRCCOPY from the window's DC into bitmap
 ; [w16b_dbm]: the screen read back with OSAPI_GFX_SAVE a band at a time (a
 ; byte a plane a column of 8, plane 0 first) and each pixel's plane bits made
-; its colour. Nothing on a hidden DC or a VESA display, whose save is the
-; driver's own format.
+; its colour. Nothing on a hidden DC. A VESA display's save is the driver's
+; packed rows, DH bytes a byte column (SPEC.md 120.19): [w16b_pl] = DH, and
+; w16_scrpix decodes (ExtFloodFill's mask row does not: w16r_snap gives up first).
 w16_scr2bm:
     cmp byte [w16_dcon], 0
     je .out
@@ -2150,8 +2151,6 @@ w16_scr2bm:
     call OSAPI_WM_DISPLAY           ; AX/BX = the size, DL kind, DH planes
     mov cx, bx
     pop bx
-    cmp dl, VID_KIND_VESA
-    je .out
     or dh, dh
     jz .out
     mov [w16b_pl], dh
@@ -2241,6 +2240,10 @@ w16_scrrow:
     push bp
     push dx                         ; (the multiplies take DX)
     mov ax, [w16b_bw]
+    cmp byte [w16b_pl], 8           ; packed: a row is bw * DH bytes
+    jb .st
+    mul byte [w16b_pl]
+.st:
     mul cx
     mov si, ax
     add si, w16_gbuf                ; SI = plane 0's byte for this row
@@ -2345,16 +2348,26 @@ w16_scrmrow:
 
 ; w16_scrpix - CX pixels of a saved screen row (DS:SI = plane 0's byte of
 ; its first, BP = one plane's bytes, [w16b_sxs] its first column, [w16b_pl]
-; the planes) as colours to ES:DI from the half BL says (1 low)
+; the planes) as colours to ES:DI from the half BL says (1 low). A packed row
+; ([w16b_pl] = DH, 8 or 16; SI = its first byte column's) is decoded the same
+; way, and may be decoded in place: SI = DI (SPEC.md 120.19)
 w16_scrpix:
+    mov cx, [w16_rr]
+    sub cx, [w16_rl]
+    inc cx                          ; CX = the pixels
+    cmp byte [w16b_pl], 8
+    jb .planes
+    mov al, [w16b_sxs]              ; the image's w16_pkrow: from pixel
+    ICALL w16_pkrow
+    ret
+.planes:
+    push cx
     mov cl, [w16b_sxs]
     and cl, 7
     mov ah, 0x80
     shr ah, cl                      ; AH = the first pixel's bit
+    pop cx
     mov dl, [w16b_pl]
-    mov cx, [w16_rr]
-    sub cx, [w16_rl]
-    inc cx
 .px:
     xor al, al
     mov dh, dl
@@ -2390,8 +2403,9 @@ w16_scrpix:
 ; bit), applied to each colour's four bits as Windows' VGA driver applied it
 ; to each plane: the screen row is read back, combined and put down again.
 ; -----------------------------------------------------------------------------
-W16_ROPROW  equ 400                 ; the combined row, in w16_gbuf past the
-                                    ;   saved planes (4 x 92 bytes at 720 px)
+W16_ROPROW  equ 400                 ; the row as READ BACK sits in w16_gbuf past
+                                    ;   the colours' (360 bytes at 720 px): 4 planes
+                                    ;   of 92, or a packed row of up to 1520
 
 ; w16_roptab - [w16b_ropb] (the ROP's index byte) under the solid brush
 ; [w16b_ropp] -> w16_ropt: the answer for each source colour * 16 + screen
@@ -2454,8 +2468,6 @@ w16_ropscr:
     jc .out
     mov bx, [w16_win]
     call OSAPI_WM_DISPLAY           ; DL = the kind, DH = the planes
-    cmp dl, VID_KIND_VESA
-    je .out
     or dh, dh
     jz .out
     mov [w16b_pl], dh
@@ -2469,6 +2481,9 @@ w16_ropscr:
     sub ax, dx
     inc ax
     mov [w16b_bw], ax               ; one plane's bytes for the row
+    mul byte [w16b_pl]              ; the saved row (bw * planes or DH bytes)
+    cmp ax, W16_GBUF - W16_ROPROW   ;   must fit past the colours' (SPEC.md
+    ja .out                         ;   120.19)
     mov dx, [w16_rt]
 .row:
     cmp dx, [w16_rb]
@@ -2479,12 +2494,12 @@ w16_ropscr:
     mov cx, [w16_rr]
     push ds
     pop es
-    mov di, w16_gbuf
+    mov di, w16_gbuf + W16_ROPROW
     call OSAPI_GFX_SAVE
     jc .next
     push bp
-    mov si, w16_gbuf                ; ...as colours, into the row buffer
-    mov di, w16_gbuf + W16_ROPROW
+    mov si, w16_gbuf + W16_ROPROW   ; ...as colours, into the row buffer
+    mov di, w16_gbuf
     mov bp, [w16b_bw]
     xor bl, bl
     call w16_scrpix
@@ -2495,7 +2510,7 @@ w16_ropscr:
     push bp
     push ds
     pop es
-    mov si, w16_gbuf + W16_ROPROW
+    mov si, w16_gbuf
     mov cx, [w16_rr]
     sub cx, [w16_rl]
     inc cx
@@ -2533,7 +2548,7 @@ w16_roprow:
     mov dh, cl
     and dh, 1                       ; DH = 1: the source starts low
     xor dl, dl                      ; DL = 1: the row buffer's low half
-    mov di, w16_gbuf + W16_ROPROW
+    mov di, w16_gbuf
     mov cx, [w16_rr]
     sub cx, [w16_rl]
     inc cx

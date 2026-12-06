@@ -484,7 +484,8 @@ def compress_image(out: bytearray, image: int, bss: int, flags: int,
     fid = os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
     pre = clear_prefix(flags)
     body = bytes(out[pre:])
-    z = packer(body) if packer else os88lz.compress(body, fid, filt=True)
+    z = packer(body) if packer else os88lz.compress(body, fid, filt=True,
+                                                     tight=True)
     if z is None:
         return refuse("the packer made nothing smaller of this image")
     if os88lz.decompress(z, fid, len(body)) != body:
@@ -576,7 +577,7 @@ def compress_parted(out: bytearray, image: int, bss: int, flags: int,
         for o, poff in filed:
             struct.pack_into("<H", img, o, poff + delta)
         body = bytes(img[pre:])
-        z = os88lz.compress(body, fid, filt=True)
+        z = os88lz.compress(body, fid, filt=True, tight=True)
         if os88lz.decompress(z, fid, len(body)) != body:
             fail(f"{fmt} did not round-trip this image - tools/os88lz.py is "
                  "the reference the kernel copies, so this is a bug there")
@@ -768,7 +769,7 @@ def compress_part(i: int, body: bytes, fmt: str, filt: bool = True,
     fid = os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
     if zfill:
         return compress_zfill(i, body, fmt, fid, filt)
-    z = os88lz.compress(body, fid, filt=filt)
+    z = os88lz.compress(body, fid, filt=filt, tight=True)
     if os88lz.decompress(z, fid, len(body)) != body:
         fail(f"part {i}: {fmt} did not round-trip - tools/os88lz.py is the "
              "reference the kernel copies, so this is a bug there, not here")
@@ -800,7 +801,7 @@ def compress_zfill(i: int, body: bytes, fmt: str, fid, filt: bool = False):
         # each stream lands at offset 0 of its own window, and the near-call
         # filter counts positions from there on both sides (SPEC.md 20.13.9),
         # so each takes it on its own merits
-        z = os88lz.compress(piece, fid, filt=filt)
+        z = os88lz.compress(piece, fid, filt=filt, tight=True)
         if os88lz.decompress(z, fid, len(piece)) != piece:
             fail(f"part {i}: {fmt} did not round-trip - tools/os88lz.py is "
                  "the reference the kernel copies, so this is a bug there")

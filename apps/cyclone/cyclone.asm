@@ -516,21 +516,28 @@ cy_pal:
     mov bx, [cy_win]
     cmp byte [cy_fsx], 0
     je .win
-    call OSAPI_FSX_CAPS             ; DL = that display's VID_* kind
-    jmp short .kind
+    call OSAPI_FSX_CAPS             ; DL = that display's VID_* kind (no
+                                    ; depth here: the bracket's own mode is
+                                    ; 4bpp or better; a VESA desktop answers
+                                    ; VID_VGA here, SPEC.md 120.5)
+    cmp dl, VID_VGA
+    je .colour
+    cmp dl, VID_EGA                 ; planar at 640x350 too (SPEC.md 39.24)
+    je .colour
+    jmp short .mono
 .win:
     push si
-    call OSAPI_WM_DISPLAY           ; DL = the window's display's kind
-    pop si
-.kind:
-    mov al, CY_C_ENEMY2
-    mov ah, CY_C_ESHOT
-    cmp dl, VID_VGA
-    je .have
-    cmp dl, VID_EGA                 ; planar at 640x350 too (SPEC.md 39.24)
-    je .have
+    call OSAPI_WM_DISPLAY           ; DH = the window's display's depth:
+    pop si                          ; COLOUR IS DH >= 4, never the kind
+    cmp dh, 4                       ; (SPEC.md 120.5, 39.35.7)
+    jae .colour
+.mono:
     mov al, CWHITE
     mov ah, CWHITE
+    jmp short .have
+.colour:
+    mov al, CY_C_ENEMY2
+    mov ah, CY_C_ESHOT
 .have:
     mov [cy_c_e2], al
     mov [cy_c_es], ah
@@ -7794,7 +7801,9 @@ cy_fsx_main:
     mov word [cy_needlay], CY_LAYFULL ; two-card machine drew the whole game
                                     ; onto the monitor we were not on
 .nosurf:                            ; (CF=1 is impossible here - we ARE the
-                                    ; bracket - and leaves what cy_entry banked)
+                                    ; bracket, and since SPEC.md 120.16 the
+                                    ; packed VESA desktop answers too - and
+                                    ; leaves what cy_entry banked)
     OS88_ALTENTER_SEED              ; ...and the Alt+Enter that got us here is
                                     ; the same thought one key along: still
                                     ; held, and a level read cannot tell that

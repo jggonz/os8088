@@ -316,7 +316,7 @@ def adapter_kind(avail, slot):
     row, like the user's eye does; the guest word is in the other space.
     """
     n = 0
-    for kind in range(5):               # VGA / HERC / CGA / EGA / VESA
+    for kind in range(6):               # VGA / HERC / CGA / EGA / VESA / MCGA
         if avail & (1 << kind):
             if n == slot:
                 return kind
