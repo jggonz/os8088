@@ -19,10 +19,9 @@ Control Panel's compact Drivers page:
      the desktop on `VID_VESA` at the card's 1024x768x16.
 
   2b. FSXM_VBE8 (SPEC.md 120.16) is offered at once: the attach asks the
-     driver's VXV_FSX as the boot's vx_boot_x does, so `fsx_vbe` (zero before
-     the tick, and while VID_A_VESA is dark `fsx_vbeok` strikes id 9 whatever
-     it holds) carries mode 0101h, stride 640, five 64KB pages after it -
-     what OSAPI_FSX_CAPS' bit 9 is made of. Before this the 640x480x256
+     driver's VXV_FSX as the boot's vx_boot_x does, so `VID_A_VBE8` (dark
+     before the tick, and cleared by the untick's detach with VID_A_VESA)
+     is lit after it - what OSAPI_FSX_CAPS' bit 9 is made of. Before this the 640x480x256
      bracket was not offered until the next boot. The red is the call to
      cp_vx_fsx removed from cp_vx_attach (either arm).
 
@@ -65,6 +64,7 @@ import xmcheck                                              # noqa: E402
 from os88geom import MBAR_H, MENU_ITEM_H, TITLE_H, VID_VESA             # noqa: E402
 
 VID_VGA = 0
+VID_A_VBE8 = 0x40               # kernel/vidsel.inc: FSXM_VBE8 offered (SPEC.md 120.16)
 CP_IDRV = 2                     # kernel/ctrl.inc: the Drivers record
 DRVR_SZ, DRVR_SEG, DRVR_PARA = 16, 2, 8
 MEGA = os88qemu.MEGA
@@ -245,9 +245,8 @@ def main():
         mo.click(cx + dispcp.CP_RX + 8, dispcp.drv_row_y(cy, vis))
 
     # --- 2. TICK -----------------------------------------------------------
-    if vesa.word(q, "fsx_vbe"):
-        fails.append("start: fsx_vbe is already %04X with VESA not attached"
-                     % vesa.word(q, "fsx_vbe"))
+    if b("vid_avail") & VID_A_VBE8:
+        fails.append("start: VID_A_VBE8 is already lit with VESA not attached")
     before = claims()
     click_row()
     os88qemu.acted(q, lambda: seg() != 0 and lit(), 30.0,
@@ -282,30 +281,25 @@ def main():
                          "segment - want the window's selector")
     seg1 = seg()
     look("2-ticked.png")
-    # FSXM_VBE8 offered NOW (120.16): fsx_vbeok's two tests, read as the
-    # kernel reads them - VID_A_VESA lit and [fsx_vbe] >= 1 - and the answer
-    # VXV_FSX gave: mode 0101h, BytesPerScanLine 640, five 64KB pages
-    vbe = q.read(S("fsx_vbe"), 7)
-    fmode, fstride = vbe[0] | vbe[1] << 8, vbe[2] | vbe[3] << 8
-    print("vesatick: after the tick fsx_vbe = mode %04X stride %d step %d "
-          "pages %d, VID_A_VESA %s" % (fmode, fstride, vbe[4] | vbe[5] << 8,
-                                       vbe[6], lit()))
-    if not (lit() and fmode >= 1):
-        fails.append("tick: FSXM_VBE8 (id 9) is not offered: VID_A_VESA %s, "
-                     "fsx_vbe mode word %04X - the attach did not ask VXV_FSX "
-                     "(only the boot does)" % (lit(), fmode))
-    elif (fmode, fstride, vbe[6]) != (0x0101, 640, 5):
-        fails.append("tick: fsx_vbe is mode %04X stride %d pages %d, want "
-                     "0101h, 640, 5" % (fmode, fstride, vbe[6]))
+    # FSXM_VBE8 offered NOW (120.16): the one bit fsx_caps and fsx_mode
+    # read, VID_A_VBE8, lit beside VID_A_VESA by the attach's VXV_FSX ask
+    # (the row itself - stride 640, five 64KB pages - is VXV_FSX's SET's,
+    # written into the bracket's block: vesafsx8's glass checks it)
+    print("vesatick: after the tick vid_avail = %02X" % b("vid_avail"))
+    if not (lit() and b("vid_avail") & VID_A_VBE8):
+        fails.append("tick: FSXM_VBE8 (id 9) is not offered: vid_avail %02X "
+                     "- the attach did not ask VXV_FSX (only the boot does)"
+                     % b("vid_avail"))
 
     # --- 3. UNTICK ---------------------------------------------------------
     click_row()
     os88qemu.acted(q, lambda: seg() == 0, 30.0, "VESA.DRV unloaded")
     settle()
     look("2b-unticked.png")
-    if seg() or lit():
-        fails.append("untick: row seg %04x, VID_A_VESA %s - want both down"
-                     % (seg(), lit()))
+    if seg() or lit() or b("vid_avail") & VID_A_VBE8:
+        fails.append("untick: row seg %04x, vid_avail %02X - want the row "
+                     "down and VID_A_VESA and VID_A_VBE8 dark (the detach "
+                     "clears both)" % (seg(), b("vid_avail")))
     if MEGA:
         if (w("vx_ep"), w("vx_ep", 2)) != (os88sym.syms()["vx_null"],
                                            0x0060):

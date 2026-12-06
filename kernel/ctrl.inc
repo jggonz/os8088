@@ -8972,11 +8972,10 @@ cp_drv_ans:
 
 %ifdef VID_EXT
 ; CP_VX_FSX - vx_boot_x's VXV_FSX ASK at run time (SPEC.md 120.16, 120.14): the
-; attach stores the driver's answer for FSXM_VBE8 in fsx_vbe, as the boot does,
-; so id 9 is offered the moment the tick lights VID_A_VESA and not at the next
-; boot. A driver that predates the verb answers CF = 1 and the mode word is
-; zeroed (the flag), as at rest. In: BX = vesa_row. Out: BX = vesa_row, BP
-; spent; AX, CX, DX, SI spent (cp_vx_attach has saved them). Written in at
+; attach lights VID_A_VBE8 when the driver has FSXM_VBE8's record, as the boot
+; does, so id 9 is offered the moment the tick lights VID_A_VESA and not at the
+; next boot; the detach clears both. In: BX = vesa_row. Out: BX = vesa_row, BP
+; spent; AX, CX spent (cp_vx_attach has saved them). Written in at
 ; cp_vx_attach's one site on each arm (it was a routine with one caller per
 ; kernel: -4, size pass vsp1)
 %macro CP_VX_FSX 0
@@ -8985,13 +8984,9 @@ cp_drv_ans:
     mov al, VXV_FSX
     CPXC drv_call
     mov bx, vesa_row            ; (kept, as the boot does: the callee is only asked to)
-    jnc %%a
-    xor ax, ax
+    jc %%a
+    or byte [vid_avail], VID_A_VBE8
 %%a:
-    mov [fsx_vbe], ax
-    mov [fsx_vbe+2], dx
-    mov [fsx_vbe+4], si
-    mov [fsx_vbe+6], cl
 %endmacro
 %ifndef KERN_MEGA
 ; -----------------------------------------------------------------------------

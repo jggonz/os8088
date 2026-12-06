@@ -189,6 +189,9 @@ vx_b1:
 %if vid_oy - vid_ox != 2
   %error "VXB_ORG reads vid_ox then vid_oy (SPEC.md 120.22)"
 %endif
+%if VID_A_VESA != VXA_BIT || VID_A_VBE8 != VXA_VBE8
+  %error "the detach clears vid_avail's VESA bits by vxabi.inc's names"
+%endif
 %endmacro
 
 ; -----------------------------------------------------------------------------
@@ -266,12 +269,9 @@ vx_boot_x:
     mov al, VXV_FSX             ; 640x480x8 record - CL = 0 asks, sets nothing
     call b3_cgo
     dw drv_call_ent
-    jc .nofsx                   ; (an image that predates the verb: no mode,
-    mov [fsx_vbe], ax           ; and fsx_vbe's zero at rest says so)
-    mov [fsx_vbe+2], dx
-    mov [fsx_vbe+4], si
-    mov [fsx_vbe+6], cl
-.nofsx:
+    jc .nofsx                   ; (no record: the bit stays dark, and id 9 is
+    or byte [vid_avail], VID_A_VBE8 ; not offered; the detach clears it with
+.nofsx:                         ; VID_A_VESA's)
     or byte [vid_avail], VID_A_VESA
     cmp byte [vid_kind], VID_HERC   ; A HERCULES PRIMARY STAYS ONE (SPEC.md
     jne .sw                     ; 120.22) - the settings file chose it, or a
@@ -337,7 +337,6 @@ vx_boot_x:
     dw ico_maskp                    ; VXB_ICOP
     dw ico_x                        ; VXB_ICOXY
     dw ico_c1                       ; VXB_ICOC
-    dw vid_kind                     ; VXB_KIND
     dw gfx_pat                      ; VXB_PAT
     dw gfx_blit_x                   ; VXB_BLIT
     dw gfx_b1ink                    ; VXB_B1
@@ -345,7 +344,6 @@ vx_boot_x:
     dw vgas_col                     ; VXB_SCROLL
     dw gfx_sp_seg                   ; VXB_SPANS
     dw font_rn_fg                   ; VXB_FONTFG
-    dw drv_cfg + CFG_VE             ; VXB_CFGVE (a byte)
     dw vx_kret                      ; VXB_KRET (an address, not a cell)
     dw vx_null                      ; VXB_NULL (likewise)
     dw font_last                    ; VXB_FONTLIM (font_span follows)

@@ -11,7 +11,7 @@
 ; Drivers-page line and not a wrong pixel.
 ; =============================================================================
 
-VX_ABI_VER  equ 6               ; bump on ANY change to the contract below
+VX_ABI_VER  equ 7               ; bump on ANY change to the contract below
                                 ; (2: the S2 block pointers and selectors;
                                 ;  3: the VE class at attach, PICK and NEXT;
                                 ;  4: VX_BLITD, the package's depth blit;
@@ -19,7 +19,12 @@ VX_ABI_VER  equ 6               ; bump on ANY change to the contract below
                                 ;     selector's address IS the far return,
                                 ;     VX_CONT, VXB_KRET and VXB_NULL;
                                 ;  6: VXB_FONTLIM, the live glyph bounds
-                                ;     the CP850 face moves, SPEC.md 6.7)
+                                ;     the CP850 face moves, SPEC.md 6.7;
+                                ;  7: VXV_FSX's SET writes FSXM_VBE8's row
+                                ;     and the detach clears VXA_VBE8 too;
+                                ;     VXB_KIND and VXB_CFGVE, which the
+                                ;     driver never read, out of the block -
+                                ;     size pass vsp1 round 2)
 
 ; --- the widest primary VESA.DRV will choose (SPEC.md 120.2.2) ---------------
 ; Here and not in the driver, because the KERNEL is sized for it: the menu
@@ -77,14 +82,19 @@ VXV_DAC16   equ 0x45            ; Force Color's live half (SPEC.md 120.15): at
                                 ; 8bpp load DAC 0..15 with the desktop's
                                 ; sixteen again (nothing at 15/16bpp). In: none.
                                 ; Out: CF = 0, every register kept. ADDITIVE
-VXV_FSX     equ 0x46            ; a fullscreen bracket's VBE mode (SPEC.md 120.16):
-                                ; CL = 0 ASKS, CL = 1 SETS the first 640x480x8
-                                ; record: out CF = 0, AX = the VBE mode, DX =
-                                ; its BytesPerScanLine, SI = the 4F05h step of
-                                ; one 64KB page, CL = the pages the surface
-                                ; spans; CF = 1 no such record (SETS: or 4F02h
-                                ; failed, the mode untouched). BX, BP, DI, ES
-                                ; kept. ADDITIVE, so VX_ABI_VER stays
+VXV_FSX     equ 0x46            ; a fullscreen bracket's VBE mode (SPEC.md 120.16),
+                                ; the first 640x480x8 record. CL = 0 ASKS: CF =
+                                ; 0 there is one, CF = 1 none; AH
+                                ; clobbered. CL = 1 SETS it (4F02h) and WRITES
+                                ; ITS ROW - bytes 0..13 of an FSI block, the
+                                ; card's own stride, pages and 4F05h step of a
+                                ; 64KB page in it, VXR_FSXF the flags, window
+                                ; A's segment - at DX:DI, DI left past it; AX,
+                                ; DX and SI clobbered. CF = 1: no such record,
+                                ; or 4F02h failed (the mode untouched, nothing
+                                ; written). BX, CX, BP and ES kept
+VXR_FSXF    equ 0x0C            ; ...the row's FSI_FLAGS: FSIF_BANKED |
+                                ; FSIF_WINDOW (fsx.inc asserts it)
 
 ; --- a mode CLASS: the user's name for a mode, a card's number being the
 ; card's (SPEC.md 120.2.3). ONE BYTE, because SYSTEM.CFG's buffer was boot
@@ -140,35 +150,32 @@ VXB_ICOG    equ 28              ; -> ico_ww, ico_h, ico_rows, ico_rb (4 dw)
 VXB_ICOP    equ 30              ; -> ico_maskp, ico_datap (2 dw, kernel offs)
 VXB_ICOXY   equ 32              ; -> ico_x, ico_y (2 dw, x signed)
 VXB_ICOC    equ 34              ; -> ico_c1 (db), ico_c2 (db)
-VXB_KIND    equ 36              ; -> vid_kind (db)
-VXB_PAT     equ 38              ; -> gfx_pat (dw -> 8 pattern bytes, kernel)
-VXB_BLIT    equ 40              ; -> gfx_blit_x, gfx_blit_w, gfx_blit_h,
+VXB_PAT     equ 36              ; -> gfx_pat (dw -> 8 pattern bytes, kernel)
+VXB_BLIT    equ 38              ; -> gfx_blit_x, gfx_blit_w, gfx_blit_h,
                                 ;    gfx_blit_sv (4 dw): gfx_blit4's block
-VXB_B1      equ 42              ; -> gfx_b1ink, gfx_b1pap (2 db). NOT the
+VXB_B1      equ 40              ; -> gfx_b1ink, gfx_b1pap (2 db). NOT the
                                 ;    composer's polarity byte, which only a
                                 ;    BAND=1 knob kernel declares: a band is
                                 ;    taken in SCREEN polarity, set = ink
-VXB_B1HM    equ 44              ; -> gfx_b1hm (db): the head column's mask
-VXB_SCROLL  equ 46              ; -> vgas_col, vgas_nb, vgas_sdy, vgas_ydst,
+VXB_B1HM    equ 42              ; -> gfx_b1hm (db): the head column's mask
+VXB_SCROLL  equ 44              ; -> vgas_col, vgas_nb, vgas_sdy, vgas_ydst,
                                 ;    vgas_step, vgas_rows (6 dw)
-VXB_SPANS   equ 48              ; -> gfx_sp_seg, gfx_sp_si, gfx_sp_n (3 dw)
-VXB_FONTFG  equ 50              ; -> font_rn_fg (db fg), font_rn_bg (db)
-VXB_CFGVE   equ 52              ; -> drv_cfg + CFG_VE: the class byte the
-                                ;    settings file carries, for PICK's callers
-VXB_KRET    equ 54              ; = vx_kret: a kernel `ret`, where a hook whose
+VXB_SPANS   equ 46              ; -> gfx_sp_seg, gfx_sp_si, gfx_sp_n (3 dw)
+VXB_FONTFG  equ 48              ; -> font_rn_fg (db fg), font_rn_bg (db)
+VXB_KRET    equ 50              ; = vx_kret: a kernel `ret`, where a hook whose
                                 ;    selector has VX_CONT clear goes back to
-VXB_NULL    equ 56              ; = vx_null: what the detach points vx_ep at
-VXB_FONTLIM equ 58              ; -> font_last (db), font_span (db): the LIVE
+VXB_NULL    equ 52              ; = vx_null: what the detach points vx_ep at
+VXB_FONTLIM equ 54              ; -> font_last (db), font_span (db): the LIVE
                                 ;    glyph bounds - 126/94 on the ROM face,
                                 ;    255/223 while KEYBOARD.DRV's CP850 table
                                 ;    is bound (SPEC.md 6.7)
-VXB_ORG     equ 60              ; -> vid_ox, vid_oy (2 dw): the CURRENT
+VXB_ORG     equ 56              ; -> vid_ox, vid_oy (2 dw): the CURRENT
                                 ;    display's origin in the virtual desktop,
                                 ;    which the arrow's cell subtracts from
                                 ;    cur_drawn (SPEC.md 120.22: a packed
                                 ;    display 1 sits at (720, MBAR_H) or (0,
                                 ;    348)). ADDITIVE, so VX_ABI_VER stays
-VXB_SIZE    equ 62
+VXB_SIZE    equ 58
 
 ; font_char's first glyph, which the run body indexes from; the LAST one is
 ; live, through VXB_FONTLIM. The kernel's FONT_FIRST, asserted equal in
@@ -176,6 +183,9 @@ VXB_SIZE    equ 62
 VX_FONT_FIRST equ 32
 
 VXA_BIT     equ 0x10            ; VID_A_VESA: 1 << VID_VESA, VID_VESA being 4
+VXA_VBE8    equ 0x40            ; VID_A_VBE8: lit beside it by the attach when
+                                ; VXV_FSX's ask finds the record; the detach
+                                ; clears both (SPEC.md 120.16)
 
 ; --- the selectors: the byte after the hook's `call far [vx_ep]` ------------
 ; Each names a kernel body and takes that body's registers (SPEC.md 120.3.1).

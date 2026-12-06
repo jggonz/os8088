@@ -14910,7 +14910,7 @@ mega_vwalk:
     add di, VID_CTX_SZ - (vid_tseg - vid_seg)
     loop .c
     mov di, fsx_mtab
-    mov cx, FSXM_COUNT
+    mov cx, FSXR_ROWS              ; (FSXM_VBE8 has no row: vx_fsx writes it)
 .f:
     call bx
     add di, FSXR_SIZE
