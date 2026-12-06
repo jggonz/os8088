@@ -177,15 +177,19 @@ it is verified. None is ticked: nothing is built.
   greys with `LAST RUN: KILLED`. There is no separate META screen: META's
   award is RESULT's `MERIT +n` line (a decision taken for the owner, see
   the diary) - so this box stays open for the memorial stub.*
-- [ ] **G-S13 Reach Regulus.** The far node is named REGULUS. Arriving
+- [x] **G-S13 Reach Regulus.** The far node is named REGULUS. Arriving
   there shows a stub screen ("REGULUS - PHASE 5") and then the title. The
   run is closed.
   *G7 (SPEC 18.22): the stub is built - a run's SYSTEM frame at
   `run_gal`'s REGULUS node shows RESULT's `REGULUS` and the run ends as a
   WIN in the save and META - but checked only with `run_node` POKED: you
   cannot fly there until G6's lanes move `run_node`, so the box stays
-  open.*
-- [ ] **G-S14 Continue, and save now.** Quitting mid-run saves it, and F9
+  open.* *G7's follow-ups: flown there - `regulus-run-save` takes a NEW
+  RUN of 2A17 home to REGULUS by eight REAL lanes (each a gate's choice in
+  the link, each lane and arrival NAV's), and the arrival ends the run:
+  RESULT's `REGULUS`, the block's node REGULUS and JUMPS 8, the win saved
+  and paid, on CGA, Hercules and VGA.*
+- [x] **G-S14 Continue, and save now.** Quitting mid-run saves it, and F9
   on the galaxy map saves it on demand (a return door). CONTINUE puts you
   at the station of the system you were in, with the same ship and the
   same galaxy. Reloading a save never deletes it (the owner: "if they
@@ -199,6 +203,13 @@ it is verified. None is ticked: nothing is built.
   and Esc saves the node you left. Open: the SAME SHIP (CONTINUE gives a fresh hull
   of SETUP's class: `run_ship` is G6's copy and nothing applies it yet),
   and F10 on the galaxy map (SCR owns the keys there; fly out first).*
+  *G7's follow-ups (SPEC 18.22): both closed. The save carries the SHIP
+  (`run_ship`, REGULUS.RUN version 2) and CONTINUE gives it back - the
+  saved class, hull, shield, energy, rounds and flares, never above a
+  fresh ship's; F10 on the system map, the galaxy map and in the dock
+  goes back to flight and saves there; and the save note holds the
+  message line against NAV's hail (`RRSL_NHOLD`). By keys on all three
+  adapters (`regulus-run-save`).*
 - [x] **G-S15 A seed you can see.** The galaxy seed shows on the map's top
   line and on the RESULT screen, so a run can be shared by its seed.
   *G4: only half - the seed is on the NEW RUN page and in the RUN block

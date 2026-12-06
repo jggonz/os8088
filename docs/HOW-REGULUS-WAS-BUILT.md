@@ -1998,6 +1998,86 @@ bump every new save would have been refused. `regulus-save-exact` caught
 it on the merged tree. The literal is now GENVER 2, and the row also
 checks that a GENVER 1 save is refused.
 
+## 2026-12-06 - G7's follow-ups (RR_ABI 31)
+
+Six items were left open after G7. They were built one commit each, then
+merged with the owed items above (REGULUS-SPEC 2, 13.3, 18.17-18.23).
+
+**Room.** The spine was at 78.5% of its budget and SHL at 77.2% of slot
+M1, both past `rrbudget`'s 75% warning. The tightest machine, Hercules
+beside a colour card, kept 8,880 bytes of module cache against the 24KB
+line. The spine's budget went from 12KB to 16KB, M1 from 24KB to 32KB,
+and the cache's first row from 48KB to 64KB. The launch claim is now
+410KB, 20.5KB under the ceiling. The other ways to win cache margin are
+written down in REGULUS-SPEC 2, but none of them was taken.
+
+**CONTINUE restores the ship.** `run_ship` in the RUN block is now a
+ship record holding the set, class, hull, shield, energy, the mounts'
+rounds and the flares. The file's version is 2. SHL writes the record
+before every save. FLT applies it to a CONTINUE's fresh ship, taking the
+lesser of the saved and fresh values, with the hull at least 1, because
+the file is hostile. A lane leaves the ship as it is. FLT +127 bytes,
+SHL +78.
+
+**NEW RUN and CONTINUE generate with the page still up.** If a NAV was
+left in its slot by an earlier flight, the galaxy was made in NAV's
+first TICK, after the cockpit was drawn. That showed 0.8 to 2.2 seconds
+of empty cockpit. SHL now unloads M2 before asking for SYSTEM, so NAV's
+INIT always makes the run while GENERATING... is still on the glass.
+SHL +12.
+
+**F10 on the map and in the dock.** On the maps and the dock F10 did
+nothing. Now SCR asks for SYSTEM and sets a new link byte, `RRSL_SAVE`.
+SHL takes that byte as an F10, so the save is the same one flight makes.
+SCR +51, SHL +50.
+
+The "RUN SAVED" note was seen being overwritten at once. The cause was
+not what it seemed. On every adapter it was NAV's hail line that won the
+note, because NAV rewrites the note whenever its line changes, and SHL's
+frame runs last. A fix in SHL alone would still have flashed NAV's line
+for a frame. So SHL raises a second link byte, `RRSL_NHOLD`, with a
+save's notes, and NAV leaves the note alone while it is set. The byte
+clears when SHL's note times out. NAV +15. `RRSL_SIZE` is 14.
+
+**REGULUS is reached by real lanes.** `regulus-run-save` used to poke
+the run's node to REGULUS. Now it finds the shortest lane path,
+3-6-8-13-12-17-21-25-28 in galaxy 2A17, flies each lane by the link's
+lane request, and enters the last one. It checks the won node, the node
+the run came from and the jump count of 8. The row now takes about 45 s
+for each machine.
+
+**A lane's start shows no stale target.** Measured first: at a lane's
+start VID kept the old TARGET name and RANGE until the round robin came
+round to them. The caches showed 4 frames of it on VGA and about 6 on
+CGA, and about 12 frames were seen on glass captures. "Range 0.00" was
+not reproduced. The lane's block has no LOCAL object, so RANGE shows
+dashes. VID now keeps a contact key made of the target and its
+NOTGT/LOCAL/FIELD flags. When the key changes, the round robin is aimed
+at the NAME instrument, and RANGE follows it in every layout.
+`rrpanel` now asserts that layout rule. NAV is unchanged. This is +73
+bytes in each of VIDH, VIDC and VP, plus 1 byte of bss. The row
+measures 1 frame on all three adapters. With the call made a nop it
+measured 4 on VGA.
+
+**Found at the merge.** The spine's save fence carried GALVER and GENVER
+as a literal, the thing that went wrong at the G7 merge. Now `rrgal`
+emits `rrgalv.inc` and the fence is built from it, so a GENVER bump
+cannot leave the fence behind. The "old GENVER refused" check stays.
+
+A save to a volume with no SYSTEM\APPDATA used to fail with a generic
+message. SPEC.md 19.9 says APPDATA is built, never created on demand, so
+the game does not create it. Instead SHL's note says NO SYSTEM\APPDATA,
+and the spine's deferred save toasts "No SYSTEM\APPDATA folder". SHL
++26, spine +33.
+
+Tested: `regulus-run-save` on CGA, Hercules and VGA covers the ship,
+CONTINUE's order, F10 on the map and the dock, the held note and the
+real lanes. `regulus-lane` covers the lane's start. `t_regulus_save`
+checks the ship record, the fence and the APPDATA message, each with a
+red arm. The rows were broken on purpose for the hold (NAV's test made
+a nop, then SHL's take made a nop) and for the lane start. G-S12, the
+memorial, is still open.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
