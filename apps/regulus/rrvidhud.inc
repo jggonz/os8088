@@ -76,14 +76,14 @@ RPC_TEXT    equ 10                  ;   the characters on the card (a field)
 ; -----------------------------------------------------------------------------
 vid_panel:
     mov word [vid_ph], 0
-    mov si, rp_herc
-    mov al, [G(RRG_FMT)]
-    cmp al, RRF_1BPP
-    je .h
+%ifdef VIDB_HERC                     ; (a build carries its one format's art:
+    mov si, rp_herc                 ; VIDH Hercules', VIDC the CGA's)
+    cmp byte [G(RRG_FMT)], RRF_1BPP
+%else
     mov si, rp_cga
-    cmp al, RRF_2BPP
+    cmp byte [G(RRG_FMT)], RRF_2BPP
+%endif
     jne .no
-.h:
     mov al, [vid_fast]              ; an interleave we step in registers
     or al, al
     jz .no
@@ -1256,6 +1256,7 @@ vid_dbox:
 ; wait cannot latch half of it, SPEC.md 53.10.1) and [vid_pnow] RRP_NOW or 0.
 ; -----------------------------------------------------------------------------
 
+%ifndef VIDB_CGA                     ; (VP's and VIDH's: the CGA has one page)
 ; vid_pgcache - after vid_hreset: the other page's caches the same, the live
 ; set page 1's (the hidden one first)
 vid_pgcache:
@@ -1400,6 +1401,7 @@ vid_hswap:
     xchg ax, [vid_kicb]
     mov [vid_icb], ax
     ret
+%endif
 
 ; --- the words the fields are made of ---------------------------------------
 vid_c10:    dw 10

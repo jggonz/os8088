@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 9           ; the spine refuses a module built with another
+RR_ABI          equ 10          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -35,11 +35,15 @@ RR_ABI          equ 9           ; the spine refuses a module built with another
                                 ; an option is APPLIED, not read - RRV_W1_OPTS,
                                 ; RRV_S_OPTS, RRDN_ILACE, RRMB_OPT; 9:
                                 ; combat extras - RRSC_FLASH, the marks, the
-                                ; RRSX block, RRIN_FLARE)
+                                ; RRSX block, RRIN_FLARE; 10: the cockpit's
+                                ; Wave 7 - RRM_VIDC (VID split by adapter),
+                                ; RRV_V_OPTS, the ART file in TABLES (RRA_*))
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
-RRM_VID         equ 1           ; slot V   video: mode, present, panel (Hercules, CGA)
+RRM_VID         equ 1           ; slot V   video: mode, present, panel - its
+                                ;          HERCULES build (VIDH, rrvid.asm); the
+                                ;          mode rows' name for slot V
 RRM_FLT         equ 2           ; slot W1  flight and combat simulation
 RRM_R3D         equ 3           ; slot W2  the space renderer: the mode rows' name
                                 ;          for it, and its 1bpp build (Hercules).
@@ -62,6 +66,9 @@ RRM_R3DP        equ 15          ; slot W2  ...and its planar build (VP's mode 0D
 RRM_R3DH        equ 16          ; slot W2  ...and its 1bpp build onto the HIDDEN
                                 ;          Hercules page, no COMPOSE (a lone
                                 ;          Hercules: REGULUS-SPEC 8.4)
+RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA):
+                                ;          the door loads it IN PLACE OF RRM_VID
+                                ;          where R3DC draws (REGULUS-SPEC 13)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's

@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk
+RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk rrvidc
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
 # (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),
@@ -23708,13 +23708,18 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -l $(BUILD)/regulus.lst -o $@ $<
-$(filter-out $(RR3DBINS),$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+$(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 $(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rrabi.inc apps/os88api.inc $(RRGENINC) | $(BUILD)
 	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
 $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc
+# VID is ONE SOURCE BUILT ONCE AN ADAPTER, as R3D is (REGULUS-SPEC 13): rrvid
+# the Hercules' (VIDH, RRM_VID), rrvidc the CGA's (VIDC, -DVIDB_CGA), each with
+# its one format's cockpit art; the door loads the one its adapter draws
+$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -DVIDB_CGA -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
 $(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc

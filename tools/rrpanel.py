@@ -669,6 +669,8 @@ def emit(outdir):
     sizes = {}
     L.append("%ifndef VID_P16                     ; VID's (VP assembles rp_p16 alone)")
     for adapter, fmt in (("herc", 1), ("cga", 2)):
+        # one format a build (REGULUS-SPEC 13): VIDH Hercules', VIDC the CGA's
+        L.append("%ifndef VIDB_CGA" if adapter == "herc" else "%else")
         A = ADAPTERS[adapter]
         c, inst, labels = build(adapter)
         rows = card_rows(adapter, c)
@@ -745,6 +747,7 @@ def emit(outdir):
         L.append("%s_art:" % pfx)
         for i in range(0, len(stream), 24):
             L.append("    db " + ", ".join(str(b) for b in stream[i:i + 24]))
+    L.append("%endif")
     L.append("%else")
     # mode 0Dh (VP, REGULUS-SPEC 8.3, 13): the same records; the art is four
     # plane streams one after another (rrvp.asm expands each with the map

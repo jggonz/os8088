@@ -1971,17 +1971,23 @@ rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
 
 ; rr_mapid - AL = a module id -> the one this machine loads for it: VID is VP
-; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp), and R3D is the
-; build for the adapter's format (the door's rr_r3id)
+; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp), VIDC where the
+; CGA's R3DC draws, else itself (VIDH, Hercules); and R3D is the build for the
+; adapter's format (the door's rr_r3id)
 rr_mapid:
     cmp al, RRM_R3D
     je .r3
     cmp al, RRM_VID
     jne .x
     cmp byte [rr_vp], 0
-    je .x
+    je .c
     mov al, RRM_VP
 .x:
+    ret
+.c:
+    cmp byte [rr_r3id], RRM_R3DC
+    jne .x
+    mov al, RRM_VIDC
     ret
 .r3:
     mov al, [rr_r3id]
@@ -1996,7 +2002,10 @@ rr_mine:
     push ax
     mov ah, al                  ; AH = the id asked about
     cmp al, RRM_VP              ; an alternate is ours when its set's first
-    jne .v                      ; id maps to it...
+    je .vv                      ; id maps to it...
+    cmp al, RRM_VIDC
+    jne .v
+.vv:
     mov al, RRM_VID
 .v:
     cmp al, RRM_R3DC
@@ -2027,6 +2036,7 @@ rr_mdir:
     db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7
     db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8
     db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9
+    db RRM_VIDC, RRS_V,  RR_ROW_MOD + 10
 RR_NMOD     equ ($ - rr_mdir) / 3   ; (rr_cdir: a cache entry a row)
     db 0
 
@@ -2137,7 +2147,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 10
+    OS88_PARTS_BEGIN RR_ROW_MOD + 11
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -2161,6 +2171,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dc.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dp.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dk.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rrvidc.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------

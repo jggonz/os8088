@@ -16,17 +16,37 @@
 ;
 ; A module calls no OSAPI_*: os88api.inc is here for the FSI_*, FSXM_* and
 ; VID_* constants, and tools/rrbudget.py fails the build on a kernel call.
+;
+; TWO BUILDS OF THIS ONE SOURCE (REGULUS-SPEC 13, the W2 split's shape, 11.5):
+; a machine draws one of the two formats, so each build carries ONE format's
+; cockpit art, layout, row loops and present - VIDH (RRM_VID, build/rrvid.bin:
+; Hercules, its two pages on a lone card, 8.4) and VIDC (RRM_VIDC,
+; build/rrvidc.bin, -DVIDB_CGA: the CGA's 320x200). The door's rr_mapid picks
+; slot V's occupant (VP, VIDC where R3DC draws, else VID); what both share is
+; this source and rrvidhud.inc, %if'd, never copied.
 ; =============================================================================
+    cpu 8086
 %include "os88api.inc"
 %include "rrabi.inc"
+%ifdef VIDB_CGA
+ %define VID_ID RRM_VIDC
+%else
+ %define VIDB_HERC
+ %define VID_ID RRM_VID
+%endif
 
-    RR_MODULE RRM_VID, RRS_V
+    RR_MODULE VID_ID, RRS_V
         RR_VERB vid_init            ; 0 INIT
         RR_VERB vid_exit            ; 1 EXIT
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
+%ifdef VIDB_HERC
         RR_VERB vid_vpresent        ; 4 RRV_V_PRESENT
         RR_VERB vid_vhud            ; 5 RRV_V_HUD (rrvidhud.inc)
+%else
+        RR_VERB vid_present         ; 4 RRV_V_PRESENT
+        RR_VERB vid_hud             ; 5 RRV_V_HUD (rrvidhud.inc)
+%endif
         RR_VERB vid_pick            ; 6 RRV_V_PICK
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
     RR_VERBS_END
@@ -48,9 +68,11 @@ vid_init:
 .ng:
     mov [vid_glf], al
 vid_exit:                           ; a flipping mode: page 0 back first
+%ifdef VIDB_HERC
     cmp byte [vid_flip], 0          ; (rrvidhud.inc; REGULUS-SPEC 8.4)
     je vid_ok
     jmp vid_fexit
+%endif
 vid_ok:
     xor ax, ax                      ; (CF = 0)
     retf
@@ -63,9 +85,11 @@ vid_info:
 ; RRV_V_PICK - AX = the FSX caps mask, DX = the VID_* kind, CX = the attempt:
 ; the CX'th candidate this adapter offers, best first. CF=1 = no more.
 vid_pick:
+%ifdef VIDB_HERC
     mov bl, ah                      ; FSXC_PAGE1: a lone Hercules' page 1 is
     and bl, FSXC_PAGE1 >> 8         ; ours to flip to (SPEC.md 53.10.2) - the
     mov [vid_p1], bl                ; bit the door picked R3DH by (8.4)
+%endif
     mov bp, ax
     mov di, cx
     mov si, vid_cand
@@ -88,7 +112,11 @@ vid_pick:
 .none:
     stc
     retf
-vid_cand:   db FSXM_HERC, FSXM_CGA320, 0FFh
+%ifdef VIDB_HERC                     ; (the door's rr_r3id reads the same
+vid_cand:   db FSXM_HERC, 0FFh      ; order: Hercules where it is offered,
+%else                               ; else the CGA's, REGULUS-SPEC 11.5)
+vid_cand:   db FSXM_CGA320, 0FFh
+%endif
 
 ; RRV_V_SETUP - the mode is set and the screen is clear. DX:SI -> the FSI_*
 ; block. Fills the geometry record in OUR context block (the spine copies it
@@ -119,11 +147,11 @@ vid_setup:
     mov al, [si + VG_FMT]
     mov [G(RRG_FMT)], al
     mov byte [G(RRG_FLAGS)], 0
-    mov ax, 0x8001                  ; the frame's two edge pixels: the last
-    cmp byte [si + VG_FMT], RRF_2BPP ; of the byte left of the view, the
-    jne .m                          ; first of the byte right of it
+%ifdef VIDB_HERC                     ; the frame's two edge pixels: the last
+    mov ax, 0x8001                  ; of the byte left of the view, the
+%else                               ; first of the byte right of it
     mov ax, 0xC003
-.m:
+%endif
     mov [vid_lmask], ax             ; (AL left, AH right)
     add si, VG_WORDS
     mov di, G(RRG_VX)
@@ -160,6 +188,7 @@ vid_setup:
     mov word [G(RRG_VSEG1)], 0      ; one page...
     mov ax, [G(RRG_VSEG)]
     mov [vid_dseg], ax              ; (the HUD's card writes: page 0)
+%ifdef VIDB_HERC
     mov [vid_seg0], ax
     mov [vid_seg1], ax
     mov byte [vid_flip], 0
@@ -186,6 +215,7 @@ vid_setup:
     mov ax, [vid_seg0]              ; nothing copied anywhere else: B800h may
     mov [vid_seg1], ax              ; be a colour card's after all
 .np:
+%endif
     cmp word [G(RRG_VH)], VID_VH_MAX
     ja .bad
     ; the row table: card offset of each view row's first byte
@@ -245,6 +275,7 @@ vid_setup:
     dec bp
     jnz .fl
 .done:
+%ifdef VIDB_HERC
     cmp byte [vid_flip], 0
     je .x
     call vid_hcopy                  ; the cockpit on page 1 too...
@@ -254,9 +285,11 @@ vid_setup:
 .nc:
     call vid_pgstart                ; ...page 1 hidden, or ONE page
 .x:
+%endif
     clc
     retf
 
+%ifdef VIDB_HERC
 ; vid_hcopy - page 0 to page 1, the whole 32KB (the mode set cleared page 0
 ; and nothing page 1, SPEC.md 53.10), a sound poll every 4KB
 vid_hcopy:
@@ -289,6 +322,7 @@ vid_vhud:
     cmp word [vid_ph], 0
     je vid_hud
     jmp vid_fhud
+%endif
 
 ; vid_lineoff - AX = a screen line -> AX = the card offset of its first byte.
 ; Clobbers BX, CX, DX.
@@ -613,12 +647,17 @@ vid_rects:
     jmp vid_rects.back
 %endmacro
 vid_rge:    VROWG 0
-vid_rce:    VROWC 0
+%ifdef VIDB_HERC
 vid_rhe:    VROWH 0
-vid_rowt:   dw vid_rge, vid_rce, vid_rhe
+vid_rowt:   dw vid_rge, vid_rge, vid_rhe    ; (by vid_fast: 0, 2, 4)
+%else
+vid_rce:    VROWC 0
+vid_rowt:   dw vid_rge, vid_rce, vid_rge
+%endif
 ; INTERLACED (RRDR_ILACE): the view's even rows are screen rows of one parity
 ; (the view's VY is even), so the CGA's are all in bank 0, a line apart, and
 ; Hercules' alternate banks 0 and 2
+%ifdef VIDB_CGA
 vid_rci:                            ; CGA: bank 0, 80 a line
     mov di, dx
     VCPY 0
@@ -626,6 +665,7 @@ vid_rci:                            ; CGA: bank 0, 80 a line
     dec bx
     jnz vid_rci
     jmp vid_rects.back
+%else
 vid_rhi:                            ; Hercules: bank 0, bank 2, the next line
     mov di, dx
     VCPY 0
@@ -636,8 +676,13 @@ vid_rhi:                            ; Hercules: bank 0, bank 2, the next line
     dec bx
     jnz vid_rhi
     jmp vid_rects.back
+%endif
 vid_rgi:    VROWG 0, 4              ; anything: every other row of the table
-vid_rowti:  dw vid_rgi, vid_rci, vid_rhi
+%ifdef VIDB_HERC
+vid_rowti:  dw vid_rgi, vid_rgi, vid_rhi
+%else
+vid_rowti:  dw vid_rgi, vid_rci, vid_rgi
+%endif
 
 ; the geometry rows: db mode, db RRF_*, then RRG_VX..RRG_VXB as they lie in
 ; the record. START VALUES (the combat plan's 3.1; D3 tunes the Hercules row).
@@ -650,10 +695,13 @@ VG_SIZE     equ VG_WORDS + VG_NWORD * 2
  %error "vid_geo's words are RRG_VX..RRG_VXB in the record's order"
 %endif
 vid_geo:
+%ifdef VIDB_HERC
     db FSXM_HERC, RRF_1BPP
     dw 136, 16, 448, 208, 56, 448, 289, 17
+%else
     db FSXM_CGA320, RRF_2BPP
     dw 32, 8, 256, 128, 64, 256, 213, 8
+%endif
     db 0FFh
 
 %include "rrvidhud.inc"
@@ -739,7 +787,9 @@ VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
 VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
+%ifdef VIDB_HERC
 VVAR vid_ic2, RP_MAXINST * RP_CACHE ; ...and the other's (a lone Hercules)
+%endif
 VVAR vid_p1, 1                  ; PICK: the kernel flips to page 1 here
 VVAR vid_flip, 1                ; SETUP: this mode presents by flipping
 VVAR vid_hid, 1                 ; the hidden page: 0, 1 (rrvidhud's two pages)

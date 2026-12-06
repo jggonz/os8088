@@ -17,10 +17,10 @@ non-zero when
   * a module's listing shows a direct far call - a kernel cell: every kernel
     call is the spine's (REGULUS-SPEC 3);
   * the images ONE MACHINE caches - every module, paragraph-rounded, but of
-    an ALTERNATE set (ALT_SLOTS: slot V's VID and VP, slot W2's four R3D
-    builds, which rr_mapid picks between) only the largest - pass
-    RR_CACHE_KB, or that is over 64KB, the
-    one segment the cache is (REGULUS-SPEC 7.4).
+    the ALTERNATE slots (ALT_SLOTS: slot V's VID, VIDC and VP, slot W2's four
+    R3D builds, which rr_mapid picks between) only the pair one MACHINE loads
+    (MACHINES), the dearest of them - pass RR_CACHE_KB, or that is over 64KB,
+    the one segment the cache is (REGULUS-SPEC 7.4).
 
 `make regulus` runs it before the package is stitched, so nothing over budget
 is ever packed. The numbers it checks against are read out of rrabi.inc, so
@@ -43,6 +43,15 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2")
 # R3D, R3DH or R3DC, VP's with R3DP): safe by at most the difference, and one
 # line.
 ALT_SLOTS = ("V", "W2")
+# ...and the pairs of them a machine loads (REGULUS-SPEC 7.4's table: the
+# door's rr_r3id names the set): a lone Hercules VIDH and R3DH, a Hercules
+# beside a colour card VIDH and R3D, the CGA VIDC and R3DC, a VGA or an EGA
+# VP and R3DP. An alternate no pair names falls back to the largest-of-each
+# bound, which is safe (it pairs what no machine loads).
+MACHINES = (("lone Hercules", ("rrvid", "rr3dk")),
+            ("Hercules + colour", ("rrvid", "rr3dh")),
+            ("CGA", ("rrvidc", "rr3dc")),
+            ("VGA, EGA", ("rrvp", "rr3dp")))
 
 
 def equs(path=ABI_INC):
@@ -150,17 +159,27 @@ def main():
     kb = sum(k["RRS_%s_KB" % s] for s in SLOT_NAMES) + sum(
         k["RR_%s_KB" % s] for s in ("STATE", "SCENE", "COMPOSE", "TABLES",
                                     "MODELS"))
-    need, alt = 0, {}
+    need, alt, altp = 0, {}, {}
     for name, mid, slot, image, bss, used, cap, pct in rows:
         if name == "spine":
             continue
         para = (image + 15) // 16 * 16
         if slot in ALT_SLOTS:
             alt[slot] = max(alt.get(slot, 0), para)
+            altp[name] = para
         else:
             need += para
-    need += sum(alt.values())
+    named = {n for _, pair in MACHINES for n in pair}
     ckb = k["RR_CACHE_KB"]
+    if altp and set(altp) <= named:
+        per = [(m, need + sum(altp.get(n, 0) for n in pair))
+               for m, pair in MACHINES]
+        for m, n in per:
+            print("rrbudget:   cache, %-18s %6d (%.1f%%)"
+                  % (m, n, 100.0 * n / (ckb * 1024)))
+        need = max(n for _, n in per)
+    else:
+        need += sum(alt.values())
     print("rrbudget: module cache %d of %d bytes (%.1f%%) for one machine"
           % (need, ckb * 1024, 100.0 * need / (ckb * 1024)))
     if ckb > 64:
