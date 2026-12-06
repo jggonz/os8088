@@ -70,7 +70,7 @@ SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 CMDS = {"ping": K["RRMB_PING"], "quit": K["RRMB_QUIT"], "load": K["RRMB_LOAD"],
         "unload": K["RRMB_UNLOAD"], "mode": K["RRMB_MODE"],
-        "host": K["RRMB_HOST"], "step": K["RRMB_STEP"],
+        "host": K["RRMB_HOST"], "step": K["RRMB_STEP"], "opt": K["RRMB_OPT"],
         "dbg": K["RRMB_DBG0"], "dbginfo": K["RRMB_DBG_INFO"],
         "fuzz": K["RRMB_DBG_FUZZ"]}
 

@@ -9,15 +9,33 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7] [-o il=1,dust=1]
     python3 tools/rrbench.py report TAG-h-a0 ...   # per stage, mean / worst 10%
     python3 tools/rrbench.py summary TAG [TAG2...] [-a 0,6,7]   # the 6.5 tables
+    python3 tools/rrbench.py diff TAGA TAGB        # per stage, B less A, frame by frame
+    python3 tools/rrbench.py base TAG [--store WHAT]   # TAG against tools/rrbench.base.json
+
+THE OPTIONS' OFF-COST (REGULUS-SPEC 5.4) - an option that is off adds no
+line to a frame - in one command, the working tree against a commit:
+
+    python3 tools/rrbench.py snapref HEAD base && python3 tools/rrbench.py snap new \
+        && python3 tools/rrbench.py offcost base new
+
+(snapref REF TAG archives and builds that commit's game under $RRBENCH;
+offcost steps frames 20-23 of the planet scene on each machine INSTRUCTION
+BY INSTRUCTION - TRACE=frames on a `run` does the same - and lists every
+routine where a frame ran a source line only one of the two trees HAS, with
+its cycles a frame (the rest is the scene's, summed apart); -b poke
+or -b none for a base older than RRMB_OPT or than the options. `tdiff A B`
+compares two such traces line by line.)
 
 Snapshots and runs live under $RRBENCH (default build/rrbench/): a
 snapshot is the listings and the two 360KB images a run reads, so a tree
 can be rebuilt while its snapshot is measured. MACHINE is a MartyPC
 machine (os8088_5150_herc_gla, os8088_5150_cga_gla, os8088_xt_vga) or
 h / c / v; AREA is a scenario area (12.6): 0 EMPTY, 5 sun, 6 planet,
-7 nebula, 8 station. The OPTIONS (5.3) are poked into the spine's record
-before the fight: RROPT (or `all`'s -o) "il=1" interlaces the backdrop,
-"dust=1" asks for 12 particles; unnamed, both are off on every adapter. SHOTS=n writes the glass of n frames beside the run
+7 nebula, 8 station. The OPTIONS (5.3) are set through the mailbox
+(RRMB_OPT) before the fight: RROPT (or `all`'s -o) "il=1" interlaces the
+backdrop, "dust=1" asks for 12 particles; unnamed, both are off on every
+adapter ("none": a snapshot older than the options; "poke": one older than
+RRMB_OPT, the record written directly). SHOTS=n writes the glass of n frames beside the run
 (SHOTDIR), every seventh frame or, with SHOTWHEN=beams, frames that drew a
 player's beam, or with SHOTWHEN=cross, frames whose enemy overlaps the
 backdrop (the options' look sheets, REGULUS-SPEC 11.3.1).
@@ -55,7 +73,7 @@ RATE = 36.41
 
 # ---------------------------------------------------------------- snapshot
 SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rr3dk.lst", "rrflt.lst", "rrvid.lst",
-             "rrvp.lst", "regulus360.img", "os8088-360.img"]
+             "rrvp.lst", "rrsnd.lst", "rrshl.lst", "regulus360.img", "os8088-360.img"]
 # the R3D build in slot W2 (RRDB_SLOTID) -> its listing: R3DH (rr3dk) on a lone
 # Hercules since REGULUS-SPEC 8.4, R3D (rr3dh) beside a colour card
 R3BYID = {3: "build/rr3dh.lst", 14: "build/rr3dc.lst", 15: "build/rr3dp.lst", 16: "build/rr3dk.lst"}
@@ -70,7 +88,29 @@ def snap(tag, src=REPO):
             continue                    # (a tree before REGULUS-SPEC 8.4)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
+    for e in os.listdir(REPO):          # (the kernel's sources, where os88sym
+        if e != "build" and not e.startswith(".git"):   # assembles its map from)
+            os.symlink(os.path.join(REPO, e), os.path.join(d, e))
     print("snapshot", d)
+
+
+def snapref(ref, tag):
+    """A snapshot of another COMMIT's game (the base of an off-cost check):
+    the ref's tree archived under $RRBENCH, `make regulus regulusdisk` there,
+    this tree's system disk beside it (the kernel is not what is compared)."""
+    src = os.path.join(BENCH, tag + "-src")
+    shutil.rmtree(src, ignore_errors=True)
+    os.makedirs(os.path.join(src, "build"))
+    tar = os.path.join(BENCH, tag + ".tar")
+    subprocess.check_call(["git", "-C", REPO, "archive", "-o", tar, ref])
+    subprocess.check_call(["tar", "-xf", tar, "-C", src])
+    os.remove(tar)
+    os.symlink(os.path.realpath(os.path.join(REPO, "build", "martypc")), os.path.join(src, "build", "martypc"))
+    log = os.path.join(BENCH, tag + "-build.log")
+    with open(log, "w") as f:
+        subprocess.check_call(["make", "regulus", "regulusdisk"], cwd=src, stdout=f, stderr=subprocess.STDOUT)
+    shutil.copy(os.path.join(REPO, "build", "os8088-360.img"), os.path.join(src, "build", "os8088-360.img"))
+    snap(tag, src)
 
 
 # ---------------------------------------------------------------- one run
@@ -128,6 +168,53 @@ def enemy_pose(f):
     return (int(round(x)), int(round(y)), int(round(z))), X, Y, Z
 
 
+def lstmap(lst):
+    """A listing as {offset: (routine, source text)}: the routine is the last
+    label that is neither local nor a macro's."""
+    d, lab = {}, "?"
+    for l in open(lst, errors="replace"):
+        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]\(\)]+)\S*\s+(?:<\d+>\s*)?(.*)", l)
+        body = mm.group(3) if mm else re.sub(r"^\s*\d+\s+(?:<\d+>\s*)?", "", l.rstrip("\n"))
+        lm = re.match(r"\s*([A-Za-z_][\w]*):", body)
+        if lm:
+            lab = lm.group(1)
+        if mm:
+            d.setdefault(int(mm.group(1), 16), (lab, " ".join(body.split(";")[0].split())[:60]))
+    return d
+
+
+def trace_frame(m, mods, stop, out):
+    """Single-step from here to `stop` (seg, off), every instruction's cycles
+    to its (module, routine, source line): the per-instruction profile of a
+    frame (TRACE=frame; REGULUS-SPEC 5.4's instrument for an option's
+    off-cost). {key: [cycles, times]}; code in no module is "other"."""
+    maps = {seg: (nm, lstmap(lst)) for seg, (nm, lst) in mods.items()}
+    by = {}
+    rg = m.regs()
+    prev = int(m.status()["cycles"])
+    n = 0
+    while True:
+        cs, ip = rg["cs"], rg["ip"]
+        m.step(1)
+        rg = m.regs()
+        c = int(m.status()["cycles"])
+        if cs in maps:
+            nm, mp = maps[cs]
+            lab, txt = mp.get(ip, ("?", "?"))
+            key = "%s|%s|%s" % (nm, lab, txt)
+        else:
+            key = "other||"
+        e = by.setdefault(key, [0, 0])
+        e[0] += c - prev
+        e[1] += 1
+        prev = c
+        n += 1
+        if (rg["cs"], rg["ip"]) == stop or n > 400000:
+            break
+    json.dump(by, open(out, "w"))
+    print("trace: %d instructions, %d cycles -> %s" % (n, sum(v[0] for v in by.values()), out), flush=True)
+
+
 def run(machine, tag, area, nfr=240):
     machine = MACH.get(machine, machine)
     root = os.environ.get("RRROOT", REPO)
@@ -157,19 +244,24 @@ def run(machine, tag, area, nfr=240):
         m.key("Enter")
         b = p.wait(lambda b: b["bracket"] and b["ticks"] > 4, "the bracket", guest=90)
         spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
-        # THE OPTIONS (REGULUS-SPEC 5.3), poked into the spine's record: RROPT
-        # "il=1,dust=1"; unnamed ones 0 (interlace off, 16 dust) on every
-        # adapter, whatever its default; "none" for a snapshot older than
-        # the record (nothing poked)
+        # THE OPTIONS (REGULUS-SPEC 5.3), set through the mailbox's RRMB_OPT so
+        # the modules APPLY them (5.4): RROPT "il=1,dust=1"; unnamed ones 0
+        # (interlace off, 16 dust) on every adapter, whatever its default.
+        # "none": a snapshot older than the record (nothing set); "poke":
+        # one older than RRMB_OPT, whose modules read the record in place
         ov = {"il": 0, "dust": 0}
-        rropt = os.environ.get("RROPT", "")
-        for kv in filter(None, rropt.split(",")):
-            if kv != "none":
+        how = "mb"
+        for kv in filter(None, os.environ.get("RROPT", "").split(",")):
+            if "=" in kv:
                 k_, v_ = kv.split("=")
                 ov[k_] = int(v_)
-        if rropt != "none":
-            m.write(m.lin(spine, K["RR_OPT_OFF"] + K["RRO_ILACE"]), bytes([ov["il"]]))
-            m.write(m.lin(spine, K["RR_OPT_OFF"] + K["RRO_DUST"]), bytes([ov["dust"]]))
+            else:
+                how = kv
+        for o_, v_ in ((K["RRO_ILACE"], ov["il"]), (K["RRO_DUST"], ov["dust"])):
+            if how == "poke":
+                m.write(m.lin(spine, K["RR_OPT_OFF"] + o_), bytes([v_]))
+            elif how != "none":
+                assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)
         p.command("mode", K["RRMO_FLIGHT"])
         m.write(m.lin(state, K["RRST_SCEN"]),
@@ -342,6 +434,20 @@ def run(machine, tag, area, nfr=240):
                 m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
                 m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
                 f += 1
+                if str(f - 1) in os.environ.get("TRACE", "").split(","):
+                    # this frame, instruction by instruction, to the mailbox
+                    mods = {spine: ("spine", "build/regulus.lst")}
+                    vl = "build/rrvp.lst" if machine == "os8088_xt_vga" else "build/rrvid.lst"
+                    for slot, nm_, lst in (("V", "VID", vl), ("W1", "FLT", "build/rrflt.lst"),
+                                           ("W2", "R3D", r3lst), ("S", "SND", "build/rrsnd.lst"),
+                                           ("M1", "SHL", "build/rrshl.lst")):
+                        if b["slots"][slot][0] and os.path.exists(lst):
+                            mods[b["slots"][slot][0]] = (nm_, lst)
+                    m.breakpoints([])
+                    trace_frame(m, mods, (spine, lstoff("build/regulus.lst", "rr_mailbox")),
+                                "%s/%s.trace%d.json" % (out, tag, f - 1))
+                    m.breakpoints(bps)
+                    cur = None                          # (not a measured frame)
                 continue
             if nm == "rr_requests":
                 if cur is not None and "t_mb" in cur:
@@ -463,6 +569,203 @@ def summary(tags, areas="0,5,6,7,8", ms="h,c,v"):
         print()
 
 
+def diff(ta, tb, areas="0,6,7", ms="h,c,v"):
+    """Per stage, tree B less tree A, frame by frame (the same deterministic
+    fight, so frame i is frame i): the mean in CYCLES a frame - the options'
+    OFF cost when A is the stored baseline (REGULUS-SPEC 5.4)."""
+    keys = [k for _, k in ROWS] + ["work"]
+    names = [n.strip() for n, _ in ROWS] + ["A FRAME"]
+    bad = 0
+    for m in ms.split(","):
+        for a in areas.split(","):
+            A = json.load(open(os.path.join(BENCH, "runs", "%s-%s-a%s.json" % (ta, m, a))))
+            B = json.load(open(os.path.join(BENCH, "runs", "%s-%s-a%s.json" % (tb, m, a))))
+            P = [(x, y) for x, y in list(zip(A, B))[2:] if "work" in x and "work" in y]
+            same = sum(1 for x, y in P if x.get("sc") == y.get("sc") and x.get("dl") == y.get("dl"))
+            n = len(P)
+            d = {k: sum(y.get(k, 0) - x.get(k, 0) for x, y in P) / n for k in keys}
+            oth = d["work"] - sum(d[k] for nm, k in ROWS if not nm.startswith("  "))
+            print("== %s - %s, %s area %s: %d frames, %d with the same packet and list"
+                  % (tb, ta, m, a, n, same))
+            print("   " + "  ".join("%s %+.0f" % (nm, d[k]) for nm, k in zip(names, keys) if abs(d[k]) >= 0.5)
+                  + ("  spine,keys %+.0f" % oth if abs(oth) >= 0.5 else ""))
+            if abs(d["work"]) >= 0.5:
+                bad += 1
+    print("%s: %d of the runs differ at the mean" % ("DIFFERS" if bad else "EQUAL", bad))
+    return bad
+
+
+def tdiff(fa, fb, least=1):
+    """Two traces (TRACE=frame), B less A by routine: the source lines whose
+    cycles or times moved."""
+    def ld(fs):                         # (a comma list: summed)
+        T = {}
+        for f in fs.split(","):
+            for k, v in json.load(open(f)).items():
+                e = T.setdefault(k, [0, 0])
+                e[0] += v[0]
+                e[1] += v[1]
+        return T
+    A, B = ld(fa), ld(fb)
+    R = {}
+    for k in set(A) | set(B):
+        a, b_ = A.get(k, [0, 0]), B.get(k, [0, 0])
+        if a != b_:
+            mod, lab, txt = k.split("|", 2)
+            R.setdefault((mod, lab), []).append((b_[0] - a[0], a, b_, txt))
+    tot = jit = 0
+    for (mod, lab), L in sorted(R.items(), key=lambda kv: -abs(sum(x[0] for x in kv[1] if x[1][1] != x[2][1]))):
+        N = [x for x in L if x[1][1] != x[2][1]]        # run another number of times
+        d = sum(x[0] for x in N)
+        tot += d
+        jit += sum(x[0] for x in L) - d
+        if abs(d) < least:
+            continue
+        print("%+7d  %s %s" % (d, mod, lab))
+        for dd, a, b_, txt in sorted(N, key=lambda x: -abs(x[0])):
+            print("      %+6d  %5d x%-4d -> %5d x%-4d  %s" % (dd, a[0], a[1], b_[0], b_[1], txt))
+    print("%+7d  in lines run another number of times; %+d in lines run the same number (the fetch queue's state)"
+          % (tot, jit))
+    print("%+7d  in all (%d -> %d)" % (tot + jit, sum(v[0] for v in A.values()), sum(v[0] for v in B.values())))
+
+
+TRF = "20,21,22,23"                     # the frames an off-cost check steps
+
+
+def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
+    """THE OPTIONS' OFF-COST (REGULUS-SPEC 5.4): the bad scene's frames 20-23
+    with every option off, instruction by instruction, on snapshot `new`
+    against snapshot `base`; then every ROUTINE in which a frame ran a
+    source line only one of the two trees HAS (by its text, off the
+    listings), with the lines that ran another number of times and their
+    cycles a frame. An option that is off must add none: a line of plumbing
+    shows here with its price. (A routine both trees have whole is the
+    scene's - the dust, the sound's phase and the HUD's instrument differ
+    from boot to boot - and is summed apart.)
+    Exit status 1 when a routine of this tree's nets `least` cycles a frame
+    or more in lines the base never ran."""
+    rd = os.path.join(BENCH, "runs")
+    os.makedirs(rd, exist_ok=True)
+    pr = []
+    for t, o in ((base, bopt), (new, "")):
+        for mk in ms.split(","):
+            tag = "oc-%s-%s" % (t, mk)
+            if all(os.path.exists("%s/%s.trace%s.json" % (rd, tag, f)) for f in TRF.split(",")):
+                continue
+            env = dict(os.environ, RRROOT=os.path.join(BENCH, t), BENCHOUT=rd, TRACE=TRF, RROPT=o)
+            log = open(os.path.join(rd, tag + ".log"), "w")
+            pr.append((subprocess.Popen([sys.executable, os.path.abspath(__file__), "run", MACH[mk], tag, area,
+                                         str(int(TRF.split(",")[-1]) + 2)], stdout=log, stderr=subprocess.STDOUT,
+                                        env=env), tag))
+    for q, tag in pr:
+        if q.wait():
+            raise SystemExit("%s failed: see %s/%s.log" % (tag, rd, tag))
+    nfr, over = len(TRF.split(",")), 0
+    for mk in ms.split(","):
+        def ld(t):
+            T = {}
+            for f in TRF.split(","):
+                for k, v in json.load(open("%s/oc-%s-%s.trace%s.json" % (rd, t, mk, f))).items():
+                    e = T.setdefault(k, [0, 0])
+                    e[0] += v[0]
+                    e[1] += v[1]
+            return T
+        def src(t):                     # every line of the tree's listings
+            S_ = set()
+            b_ = os.path.join(BENCH, t, "build")
+            r3 = os.path.basename(R3LST[MACH[mk]])
+            if mk == "h" and os.path.exists(os.path.join(b_, "rr3dk.lst")):
+                r3 = "rr3dk.lst"        # (a lone Hercules runs R3DH since 8.4)
+            for nm, lst in (("spine", "regulus.lst"), ("VID", "rrvp.lst" if mk == "v" else "rrvid.lst"),
+                            ("FLT", "rrflt.lst"), ("R3D", r3),
+                            ("SND", "rrsnd.lst"), ("SHL", "rrshl.lst")):
+                if os.path.exists(os.path.join(b_, lst)):
+                    S_ |= set("%s|%s|%s" % (nm, lab, txt) for lab, txt in lstmap(os.path.join(b_, lst)).values())
+            return S_
+        A, B = ld(base), ld(new)
+        SA, SB = src(base), src(new)
+        R, scene, touched, only = {}, 0, set(), {}
+        for k in set(A) | set(B):
+            a, b_ = A.get(k, [0, 0]), B.get(k, [0, 0])
+            mod, lab, txt = k.split("|", 2)
+            if mod == "other":
+                continue
+            if not (k in SA and k in SB):
+                touched.add((mod, lab))
+        for k in set(A) | set(B):
+            a, b_ = A.get(k, [0, 0]), B.get(k, [0, 0])
+            mod, lab, txt = k.split("|", 2)
+            if mod == "other":
+                continue
+            if (mod, lab) in touched and a[1] != b_[1]:
+                R.setdefault((mod, lab), []).append((b_[0] - a[0], a[1], b_[1], txt))
+            else:                       # a routine both trees have whole: the
+                scene += b_[0] - a[0]   # scene's (or the fetch queue's state)
+                if not (a[1] and b_[1]):
+                    only[(mod, lab)] = only.get((mod, lab), 0) + b_[0] - a[0]
+        print("== %s, area %s: %s less %s, the routines with a line only one of them HAS, as run (cycles a frame, %d frames)"
+              % (MACH[mk], area, new, base, nfr))
+        tot = 0
+        for (mod, lab), L in sorted(R.items(), key=lambda kv: -abs(sum(x[0] for x in kv[1]))):
+            d = sum(x[0] for x in L) / nfr
+            tot += d
+            if abs(d) < 1:
+                continue
+            flag = d >= least and mod != "other"
+            over += flag
+            print("%+8.0f  %s %s%s" % (d, mod, lab, "   <-- OFF-COST" if flag else ""))
+            for dd, na, nb, txt in sorted(L, key=lambda x: -abs(x[0]))[:12]:
+                print("      %+7.0f  x%-4d -> x%-4d %s" % (dd / nfr, na, nb, txt))
+        O = sorted(((d / nfr, k) for k, d in only.items() if abs(d / nfr) >= least), key=lambda x: -abs(x[0]))
+        if O:                           # (code moved to or from a cold path shows
+            print("          also, lines both HAVE that only one RAN - the scene's as a rule (a "    # here)
+                  "re-orthonormalisation, an effect), but a helper now called every frame too:")
+            print("          " + ", ".join("%s %s %+.0f" % (k[0], k[1], d) for d, k in O[:10]))
+        print("%+8.0f  in all, in those routines; %+.0f in the routines both have whole (the scene's)" % (tot, scene / nfr))
+    print("OFF-COST: %s" % ("%d routine(s) cost %d+ cycles a frame more than the base's" % (over, least)
+                            if over else "no routine adds %d cycles a frame with the options off" % least))
+    return over
+
+
+BASEF = os.path.join(HERE, "rrbench.base.json")
+
+
+def base(tag, store=False, areas="0,6,7", ms="h,c,v"):
+    """The bad scene's per-stage means of run TAG (options off) against the
+    STORED baseline, tools/rrbench.base.json; --store rewrites it. The bench
+    is not cycle-exact from boot to boot: NOISE is what two runs of one
+    build differed by when the baseline was stored."""
+    keys = [k for _, k in ROWS] + ["work"]
+    cur = {}
+    for m in ms.split(","):
+        for a in areas.split(","):
+            F = json.load(open(os.path.join(BENCH, "runs", "%s-%s-a%s.json" % (tag, m, a))))
+            F = [f for f in F[2:] if "work" in f]
+            cur["%s-a%s" % (m, a)] = {k: round(sum(f.get(k, 0) for f in F) / len(F)) for k in keys}
+    if store:
+        old = json.load(open(BASEF)) if os.path.exists(BASEF) else {}
+        json.dump({"noise": old.get("noise", {"h": 300, "c": 300, "v": 3000}), "what": store, "stages": cur},
+                  open(BASEF, "w"), indent=1, sort_keys=True)
+        print("stored", BASEF)
+        return 0
+    B = json.load(open(BASEF))
+    names = dict((k, n.strip()) for n, k in ROWS)
+    names["work"] = "A FRAME"
+    bad = 0
+    print("%s against the stored baseline (%s); cycles a frame at the mean" % (tag, B["what"]))
+    for r in sorted(cur):
+        st, nz = B["stages"][r], B["noise"][r[0]]
+        d = cur[r]["work"] - st["work"]
+        over = d > nz
+        bad += over
+        print("  %-5s A FRAME %7d -> %7d  %+6d (noise %d)%s   %s" % (
+            r, st["work"], cur[r]["work"], d, nz, "  OVER" if over else "",
+            "  ".join("%s %+d" % (names[k], cur[r][k] - st[k]) for k in keys[:-1]
+                      if k in ("tick", "frame", "present", "shl", "hud", "sound") and abs(cur[r][k] - st[k]) >= 100)))
+    print("%s" % ("OVER the baseline in %d runs: `offcost` says where" % bad if bad else "within the noise of the baseline"))
+    return bad
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -485,6 +788,19 @@ def main():
         j, fr, ms, ar = int(opt("-j", "3")), int(opt("-f", "240")), opt("-m", "h,c,v"), opt("-a", "0,5,6,7,8")
         op, sn = opt("-o", None), opt("-s", None)     # -s SNAP: runs named TAG of snapshot SNAP
         run_all(a[0], j, fr, ms, ar, op, sn)
+    elif cmd == "diff":
+        ar, ms = opt("-a", "0,6,7"), opt("-m", "h,c,v")
+        sys.exit(1 if diff(a[0], a[1], ar, ms) else 0)
+    elif cmd == "snapref":
+        snapref(a[0], a[1])
+    elif cmd == "offcost":
+        ms, ar, bo, le = opt("-m", "h,c,v"), opt("-a", "6"), opt("-b", ""), int(opt("-l", "20"))
+        sys.exit(1 if offcost(a[0], a[1], ms, ar, bo, le) else 0)
+    elif cmd == "base":
+        st = opt("--store", None)
+        sys.exit(1 if base(a[0], st) else 0)
+    elif cmd == "tdiff":
+        tdiff(a[0], a[1], int(a[2]) if len(a) > 2 else 1)
     elif cmd == "report":
         report(a)
     elif cmd == "summary":

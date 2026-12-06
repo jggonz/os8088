@@ -706,16 +706,20 @@ sh_flight:
     mov byte [sh_svq], 0
 .on:
     mov ax, [sh_key]
+    or ax, ax                       ; no key (most frames): one test, and no
+    jz .k2                          ; option's key is looked for (5.4)
     cmp al, K_ESC
     jne .k1
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:
     cmp ah, S_F9
-    jne .k2
+    jne .kf
     mov byte [sh_svq], 1
-.k2:
+    jmp short .k2
+.kf:
     call sh_fkey                    ; F1, F2: a graphics option (5.3)
+.k2:
     call sh_notet
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD

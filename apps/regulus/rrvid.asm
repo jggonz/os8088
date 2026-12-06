@@ -22,7 +22,7 @@
 
     RR_MODULE RRM_VID, RRS_V
         RR_VERB vid_init            ; 0 INIT
-        RR_VERB vid_ok              ; 1 EXIT
+        RR_VERB vid_exit            ; 1 EXIT
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
         RR_VERB vid_vpresent        ; 4 RRV_V_PRESENT
@@ -47,6 +47,10 @@ vid_init:
     inc ax
 .ng:
     mov [vid_glf], al
+vid_exit:                           ; a flipping mode: page 0 back first
+    cmp byte [vid_flip], 0          ; (rrvidhud.inc; REGULUS-SPEC 8.4)
+    je vid_ok
+    jmp vid_fexit
 vid_ok:
     xor ax, ax                      ; (CF = 0)
     retf
@@ -187,6 +191,8 @@ vid_setup:
     ; the row table: card offset of each view row's first byte
     ; ...and vid_crow, the row's first byte in COMPOSE: no MUL a rectangle
     ; or a dust byte in the present
+    mov ax, [G(RRG_VSTRIDE)]        ; (COMPOSE's row step: a whole pass's,
+    mov [vid_cst], ax               ; which vid_over alone ever changes)
     xor si, si
     mov di, vid_rows
     mov bp, RR_COMP_PIX
@@ -318,42 +324,25 @@ vid_lineoff:
 vid_present:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
     je .out
+    mov bl, [vid_fast]              ; the row loop: 0 generic, 2 CGA, 4 Herc
+    xor bh, bh
+    mov ax, [vid_rowt + bx]
+    mov [vid_rowe], ax
     mov es, [rr_ctx + RRC_COMPOSE]  ; (the list, through ES)
-    mov al, [es:RRD_NRECT]
-    cmp al, RRD_MAXRECT
-    jbe .r1
-    mov al, RRD_MAXRECT
-.r1:
-    mov cl, al                      ; the INTERLACED rectangles are the list's
-    xor ch, ch                      ; last (8.2): AH = how many
-    mov bx, cx
-    shl bx, 1
-    shl bx, 1
-    xor ah, ah
-.c:
-    jcxz .cd
-    test byte [es:bx + RRD_RECT - 2], RRDR_ILACE
-    jz .cd
-    inc ah
-    sub bx, 4
-    loop .c
-.cd:
-    sub al, ah
-    mov [vid_nil], ah
     mov bx, RRD_RECT
-    xor dx, dx                      ; the whole ones...
-    call vid_pass
-    mov al, [vid_nil]               ; ...then those
-    mov dx, vid_rowti - vid_rowt
-    call vid_pass
-    xor dx, dx
+    mov al, [es:RRD_NRECT]
+    cmp al, RRD_MAXRECT             ; over the cap - or RRDN_ILACE: the door
+    jbe .r1                         ; to the interlaced pass (a whole list
+    call vid_over                   ; never tests for one: REGULUS-SPEC 5.4)
+.r1:
+    call vid_rects
     mov bx, RRD_LRECT
     mov al, [es:RRD_NLRECT]
     cmp al, RRD_MAXLRECT
     jbe .r2
     mov al, RRD_MAXLRECT
 .r2:
-    call vid_pass
+    call vid_rects
     mov cl, [es:RRD_NDUST]          ; the dust: single bytes. DS = COMPOSE
     cmp cl, RRD_MAXDUST             ; for LODSW, ES flipped between OUR
     jbe .nd                         ; tables (DX) and the card (BP): two
@@ -385,11 +374,64 @@ vid_present:
     clc
     retf
 
-; vid_pass - AL rectangles at ES:BX, DX = 0: whole, vid_rowti - vid_rowt:
-; INTERLACED (8.2: every other row, COMPOSE's step two rows)
+; vid_over - RRD_NRECT (AL) over RRD_MAXRECT: the cap - or RRDN_ILACE, a list
+; whose LAST rectangles are INTERLACED (RRDR_ILACE, 8.2). Those are copied
+; here, every other row (their row loop, COMPOSE's step two rows), their flag
+; out of the width for the copy and back after it; then the whole pass's row
+; loop and step again. Out: AL = the whole rectangles, at ES:BX
+vid_over:
+    test al, RRDN_ILACE
+    jnz .il
+    mov al, RRD_MAXRECT
+    ret
+.il:
+    and al, ~RRDN_ILACE & 0FFh
+    cmp al, RRD_MAXRECT
+    jbe .n
+    mov al, RRD_MAXRECT
+.n:
+    mov cl, al                      ; AH = how many of the last are interlaced
+    xor ch, ch
+    mov bx, cx
+    shl bx, 1
+    shl bx, 1
+    xor ah, ah
+.c:
+    jcxz .cd
+    test byte [es:bx + RRD_RECT - 2], RRDR_ILACE
+    jz .cd
+    and byte [es:bx + RRD_RECT - 2], ~RRDR_ILACE & 0FFh
+    inc ah
+    sub bx, 4
+    loop .c
+.cd:
+    sub al, ah
+    add bx, RRD_RECT                ; the first of them
+    push ax
+    push bx
+    mov dx, vid_rowti - vid_rowt
+    call vid_pass
+    mov al, ah
+    call vid_rects
+    xor dx, dx
+    call vid_pass
+    pop bx
+    pop ax
+    mov cl, ah
+    xor ch, ch
+    jcxz .rd
+.rb:
+    or byte [es:bx + 2], RRDR_ILACE
+    add bx, 4
+    loop .rb
+.rd:
+    mov bx, RRD_RECT
+    ret
+; vid_pass - the row loop and COMPOSE's row step for a pass: DX = 0 whole,
+; vid_rowti - vid_rowt INTERLACED. Keeps AX, BX
 vid_pass:
     push bx
-    mov bl, [vid_fast]              ; the row loop: 0 generic, 2 CGA, 4 Herc
+    mov bl, [vid_fast]
     xor bh, bh
     add bx, dx
     mov cx, [vid_rowt + bx]
@@ -401,6 +443,7 @@ vid_pass:
 .w:
     mov [vid_cst], cx
     pop bx
+    ret
 ; vid_rects - AL rectangles at ES:BX (db xb, y, wb, h) from COMPOSE (ES on
 ; the way in and out) to the card. DS is ours throughout but for each copy,
 ; which runs with DS = COMPOSE and ES = the card, ours pushed round it
@@ -412,8 +455,7 @@ vid_rects:
     mov ax, [es:bx]                 ; AL = xb, AH = y
     mov cx, [es:bx + 2]             ; CL = wb, CH = h
     add bx, 4
-    and cl, ~RRDR_ILACE & 0FFh      ; (an interlaced one's row loop and step
-    or cl, cl                       ; are vid_present's to set)
+    or cl, cl
     jz .nx
     or ch, ch
     jz .nx
@@ -627,7 +669,6 @@ vid_xb      equ vid_p + 2
 vid_rowe    equ vid_xb + 2                  ; the present's row loop
 vid_skip    equ vid_rowe + 2
 vid_fast    equ vid_skip + 2                ; db 4 / 2: a fast present (vid_present)
-vid_nil     equ vid_fast + 1                ; db the list's interlaced rectangles
 vid_cst     equ vid_fast + 2                ; COMPOSE's row step (two: interlaced)
 vid_rows    equ vid_cst + 2                 ; VID_VH_MAX words
 vid_dl      equ vid_rows + VID_VH_MAX * 2   ; (the cockpit's cells follow)

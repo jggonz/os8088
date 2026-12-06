@@ -33,7 +33,7 @@
 
     RR_MODULE RRM_VP, RRS_V
         RR_VERB vid_init            ; 0 INIT
-        RR_VERB vid_ok              ; 1 EXIT
+        RR_VERB vid_fexit           ; 1 EXIT (rrvidhud.inc: page 0 back)
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
         RR_VERB vid_fpresent        ; 4 RRV_V_PRESENT (rrvidhud.inc)

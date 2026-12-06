@@ -1340,6 +1340,17 @@ vid_fpresent:
     clc
     retf
 
+; vid_fexit - RRV EXIT on a flipping mode: PAGE 0 back on the glass before
+; the bracket ends (SPEC.md 53.10: the kernel restores the desktop's mode,
+; not the page a package left selected - a lone Hercules that left on page 1
+; came back to the desktop showing the game's last frame, one exit in two).
+; Refused (no bracket, no mode, one page): nothing to put back
+vid_fexit:
+    mov al, [vid_pnow]              ; (page 0; no wait where a flip takes none)
+    RR_SVC RRSV_PAGE
+    xor ax, ax                      ; (CF = 0)
+    retf
+
 ; vid_single - ONE PAGE from here on (REGULUS-SPEC 8.3): the page on the glass
 ; is the one R3D and the HUD draw, every frame. Each keeps a page's history
 ; and swaps sets only when the page it is handed changes, so a page that

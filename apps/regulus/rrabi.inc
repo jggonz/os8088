@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 7           ; the spine refuses a module built with another
+RR_ABI          equ 8           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -31,7 +31,9 @@ RR_ABI          equ 7           ; the spine refuses a module built with another
                                 ; the options - the record at RR_OPT_OFF,
                                 ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE; 7: the
                                 ; pages without a wait - RRP_NOW, RRSV_LATCH,
-                                ; RRM_R3DH, the Hercules card's hidden page)
+                                ; RRM_R3DH, the Hercules card's hidden page; 8:
+                                ; an option is APPLIED, not read - RRV_W1_OPTS,
+                                ; RRV_S_OPTS, RRDN_ILACE, RRMB_OPT)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -252,12 +254,14 @@ RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
                                 ;    copies that record to every module
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
 RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
+RRV_W1_OPTS     equ 6           ; W1: the options changed (REGULUS-SPEC 5.4)
 RRV_W2_DRAW     equ 4           ; W2: SCENE -> COMPOSE and its dirty list
 RRV_S_SERVICE   equ 4           ; S: AX = rate periods since the last call,
                                 ;    all of them -> AX = periods it may sleep
                                 ;    through (REGULUS-SPEC 14.2)
 RRV_S_HUSH      equ 5           ; S: every voice keyed off - a gap nothing
                                 ;    can service through follows
+RRV_S_OPTS      equ 6           ; S: the options changed (REGULUS-SPEC 5.4)
 RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    (slot << 4 | verb) after a stage, else
                                 ;    0; SI = low, DI = high word of the PIT
@@ -328,7 +332,10 @@ RRGF_VGA        equ 2           ; the card has write mode 3 and a DAC (a VGA;
 ; The renderer REWRITES the list every frame (it is not appended to across
 ; frames); VID copies each listed rectangle and byte to the card and leaves
 ; the list alone. Coordinates are in the VIEW: x in COMPOSE BYTES, y in rows.
-RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT
+RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT,
+RRDN_ILACE      equ 0x80        ;   | this when its LAST ones are interlaced
+                                ;   (RRDR_ILACE): the list's door to VID's
+                                ;   interlaced pass - a whole list never tests
 RRD_NDUST       equ 1           ; db single bytes in RRD_DUST, 0..RRD_MAXDUST
 RRD_RECT        equ 2           ; RRD_MAXRECT x (db xb, db y, db wb, db h)
 RRDR_ILACE      equ 0x80        ; in a rectangle's wb: INTERLACED - copy its
@@ -521,8 +528,11 @@ RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
                                 ; rate periods the sound service point has not
                                 ; taken (REGULUS-SPEC 9, 14.2). Modules READ it
 ; THE OPTIONS RECORD (REGULUS-SPEC 5.3), right after the sound-due word in the
-; spine's segment (RRC_SDS): the player's choices, read IN PLACE every frame by
-; the module each concerns; changed only through RRSV_OPTSET. COSMETIC: nothing
+; spine's segment (RRC_SDS): the player's choices; changed only through
+; RRSV_OPTSET (a host: RRMB_OPT). A module reads it at its INIT and at its
+; class's options verb (RRV_*_OPTS, called by the spine between two frames
+; after a change) and APPLIES it to its own code and tables: no frame, row,
+; rectangle or service tests an option (REGULUS-SPEC 5.4). COSMETIC: nothing
 ; here reaches STATE's simulation block or a recording.
 RR_OPT_OFF      equ RR_SDUE_OFF + 2
 RRO_ILACE       equ 0           ; db 1: the backdrop interlaced (RRSF_ILACE)
@@ -567,6 +577,9 @@ RRMB_HOST       equ 6           ; ARG0 = 1: RRDF_HOST on (the clock ticks
                                 ; nothing), 0: off
 RRMB_STEP       equ 7           ; ARG0 = an input word, ARG1 = n: n ticks with
                                 ; that input, now -> RES1 = ticks (low)
+RRMB_OPT        equ 8           ; ARG0 = an option (RRO_*), ARG1 = its value:
+                                ; RRSV_OPTSET's change, not kept for the file
+                                ; (a host never pokes the record: 5.4)
 RRMB_DBG0       equ 16          ; the first command that is DBG's
 RRMB_DBG_INFO   equ 16          ; -> RES0 = DBG's version, RES1 = fuzz left
 RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's
