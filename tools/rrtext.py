@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rrtext.py - Regulus Run's PANEL TEXT: apps/regulus/art/scantext.txt
 converted into the TEXT part the spine reads into MODELS at the door
-(docs/REGULUS-SPEC.md 17.12, 17.13; Wave N6). Deterministic; standard
+(REGULUS-SPEC 17.12, 17.13; Wave N6). Deterministic; standard
 library only.
 
     python3 tools/rrtext.py --emit DIR      DIR/rrtext.bin (the part) and
