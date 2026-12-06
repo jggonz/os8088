@@ -3353,6 +3353,11 @@ nv_note:
     jae .k
     ret
 .k:
+    push es                     ; a run's save note holds the line (the
+    mov es, [es:rr_ctx + RRC_SCENE] ; link's RRSL_NHOLD, SHL's: 18.22) - what
+    cmp byte [es:RRSL + RRSL_NHOLD], 0 ; it would show is worked out again
+    pop es                      ; once the hold is gone
+    jne .x
     mov ax, 0030h               ; IN A LANE: LANE TO <node> (G6)
     cmp byte [NV + NVB_MODE], NM_LANE
     je .c

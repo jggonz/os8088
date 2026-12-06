@@ -101,7 +101,9 @@ RR_ABI          equ 31          ; the spine refuses a module built with another
                                 ; RRSNF_CONT; plain F10 queued; (30 another
                                 ; wave's); 31: G7's follow-ups - slot M1
                                 ; 32 KB, cache row 1 64 KB, RR_SPINE_MAX
-                                ; 16 KB (REGULUS-SPEC 2)
+                                ; 16 KB (REGULUS-SPEC 2), the run's
+                                ; ship record (RRSH_*, REGULUS.RUN v2), the
+                                ; link's RRSL_SAVE and RRSL_NHOLD (18.22)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -452,7 +454,18 @@ RRSL_LANE       equ 10          ; db a GATE's choice (RR_ABI 27, 18.19): the
                                 ;   next TICK takes it in a run's AREA and
                                 ;   writes 0: the block's lane and llen, an
                                 ;   EVT_LANE, and that tick the lane (G6)
-RRSL_SIZE       equ 12
+RRSL_SAVE       equ 11          ; db 1: F10 on a map or in the dock, in a
+                                ;   run (RR_ABI 31, 18.22): SCR writes it and
+                                ;   asks for SYSTEM; SHL's first SYSTEM frame
+                                ;   takes it (writes 0) as an F10 - SAVE NOW
+RRSL_NHOLD      equ 12          ; db 1: a run's save note holds the message
+                                ;   line (RR_ABI 31, 18.22): SHL sets it with
+                                ;   SAVING RUN and its answer, and clears it
+                                ;   when the note's time (SH_NOTET) is up or
+                                ;   another note of SHL's replaces it; NAV
+                                ;   writes none of its untimed lines (a hail,
+                                ;   an offer, the selection) while it is set
+RRSL_SIZE       equ 14
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif

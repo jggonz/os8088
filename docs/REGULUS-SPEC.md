@@ -7376,7 +7376,7 @@ in both images). NAV's core includes `rrtexteq.inc`, the TEXT part's
 labels without its bytes (grep'd out of `rrtext.inc` by the Makefile, as
 `rrsimeq.inc` is out of the simulation's).
 
-**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 12 bytes (10 until `RR_ABI` 27), outside every
+**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 14 bytes (10 until `RR_ABI` 27, 12 until 31), outside every
 CRC: cosmetic or consumed the next tick):
 
 | offset | what | written by | read by |
@@ -7390,6 +7390,8 @@ CRC: cosmetic or consumed the next tick):
 | 7 `RRSL_SSCAN` | db a Skirmish's S (`RR_ABI` 19) | SHL (S in `FLIGHT`) | SCR's `FLIGHT` frame, which takes it (0 back); SCR's INIT keeps it |
 | 8 `RRSL_VTAN` | dw its tangent, for the direction | SCR | NAV's `PANEL` frame |
 | 10 `RRSL_LANE` | db a gate's choice: the node + 1 (0: none; `RR_ABI` 27, 18.19) | SCR's choosing form (18.19); a test host | NAV's tick, which takes it (0 back) and flies it in a run's AREA (the lane, 18.20) |
+| 11 `RRSL_SAVE` | db F10 on a map or in the dock, in a run (`RR_ABI` 31, 18.22) | SCR's keys (`MAP`, `DOCK`), with its request for `SYSTEM` | SHL's first `SYSTEM` frame, which takes it (0 back) as an F10 |
+| 12 `RRSL_NHOLD` | db a run's save note holds the message line (`RR_ABI` 31, 18.22) | SHL: 1 with `SAVING RUN` and its answer, 0 when that note's time (`SH_NOTET`) is up, at any other note of SHL's and at a flying mode's entry | NAV's note: none of its untimed lines (a hail, an offer, the selection, the lane's) is written while it is 1 |
 
 **The stage order** (15.1): in every row with both, `M3.FRAME` runs just
 before `M2.FRAME`, so a hail SCR raises reaches NAV's message line the same
@@ -9245,7 +9247,7 @@ bracket, on every kernel. Nothing here needs a `PKG_MEGA` arm.
 
 | key | where | does |
 |---|---|---|
-| **F10** | `SYSTEM`, `JUMP`, in a run, alive | SAVE NOW: the note `SAVING RUN`; two frames later (the note on the glass before the disk stalls a frame) `RRRQ_SAVE`; then `RUN SAVED`, `RUN SAVED AT EXIT` (deferred) or `RUN SAVE FAILED Enn` |
+| **F10** | `SYSTEM`, `JUMP`, in a run, alive; **`MAP` and `DOCK`** (`RR_ABI` 31: SCR's key - back to `SYSTEM`, whose first frame saves) | SAVE NOW: the note `SAVING RUN`; two frames later (the note on the glass before the disk stalls a frame) `RRRQ_SAVE`; then `RUN SAVED`, `RUN SAVED AT EXIT` (deferred) or `RUN SAVE FAILED Enn` |
 | F10 | `SYSTEM`, `JUMP`, not in a run | the note `NOT IN A RUN` |
 | F10 | `LANE`, in a run | the note `SAVE AFTER THE LANE` (below: Esc saves there) |
 | **Esc** | `SYSTEM`, `JUMP`, `LANE`, in a run, alive | SAVE AND LEAVE: as F10, then mode `TITLE` (the Esc of a Skirmish and of SETUP's SYS flight is `SETUP`, as before) |
@@ -9254,8 +9256,19 @@ bracket, on every kernel. Nothing here needs a `PKG_MEGA` arm.
 | **C** | `TITLE`, a LIVE record | CONTINUE (below); greyed, nothing |
 | N | `TITLE` | the NEW RUN page (18.17), as before |
 
-F10 on the maps, the dock and a panel (`MAP`, `DOCK`, `PANEL`: SCR owns
-the keys there) is not taken in G7: fly out of them first.
+**F10 on the maps and in the dock** (G7's follow-ups, `RR_ABI` 31). SCR
+owns the keys in `MAP` (the system map and the galaxy's, looking) and
+`DOCK` (the dock, and the galaxy's choosing form), and SCR does not save:
+SHL does, and a save needs the cockpit's note. So SCR's F10 (4400h), in a
+run (`RRSNF_RUN`), writes the link's **`RRSL_SAVE`** 1 and asks for
+`SYSTEM` - what Esc there does - and **SHL's first `SYSTEM` frame takes
+it** (0 back) as an F10: `SAVING RUN`, the save two frames later, `RUN
+SAVED`. F10 is a way OUT of those screens that saves on the way, the
+choosing form's lane not chosen; the next M or G opens them again. Outside
+a run SCR ignores it (a SYSTEM flight's map stays up rather than leaving
+to say `NOT IN A RUN`). `PANEL` (a hail's viewfinder, the console form)
+does not take it: answer or close it first. Cost: SCR +51 bytes, SHL +17
+(the take).
 
 **The title's RUN row.** Under REGULUS RUN, two lines; the hint becomes
 `ENTER SKIRMISH  O OPTIONS  ESC QUITS`:
@@ -9403,6 +9416,34 @@ one is up (the flight's first, `COMBAT MODE ENGAGED`, is up for its first
 seconds) and a hail prompt may replace it a frame later; on CGA and VGA
 the note shows at once. Nothing else waits on the note: the save is made
 and the record and file written whether it is seen or not.
+
+**Corrected in G7's follow-ups (`RR_ABI` 31): it was NAV's line, on every
+adapter, not the COMMS on Hercules.** VID's `vid_derive` puts any NOTE
+over a COMM line (15.5) on all three cards. What replaced `RUN SAVED` was
+NAV's message line: NAV writes its line into the same note whenever what
+it would say CHANGES (17.6), whoever's note stands - so a station's hail
+raised under the save note (`<NAME> C:ANSWER`, 73 ticks after the
+arrival), an offer or a new selection took the line at once, and in a
+JUMP the range's count-down every 9 ticks. MartyPC on Hercules, F10 ten
+ticks after NEW RUN's flight: `SAVING RUN` (serial 01), and two ticks
+later `LOCKSIDE C:ANSWER` (81h) for good - `RUN SAVED` was never written
+over it to be seen. **The change**: the link's **`RRSL_NHOLD`** (17.21).
+SHL's `sh_nhold` puts `SAVING RUN` and the save's answer with it set;
+SHL's `sh_notet` clears it when the note's time (`SH_NOTET`, 110 ticks,
+3 s) is up, `sh_note` (any other note of SHL's) and `sh_note0` (a flying
+mode's entry) clear it too; and NAV's `nv_note` writes none of its UNTIMED
+lines while it is set - one test at the head of its "what it should show
+now" (`.k`), so what it would show is worked out again when the hold has
+gone and the hail's line comes back then (the line is a state, re-derived
+each frame, so nothing is lost). NAV's timed notes (a refusal, INTERCEPTED:
+a key's answer) still write. Why NAV and not SHL alone: SHL's FRAME is the
+row's LAST stage and NAV's runs before VID's HUD, so SHL writing its note
+back would put NAV's line on the glass for one frame each time - a flash,
+and every 9 ticks in a JUMP. Cost: NAV +15 bytes, SHL +33 (the hold's
+three writes and `sh_nhold`), `RRSL_SIZE` 12 to 14. `regulus-run-save`
+holds it on every adapter: F10 on the system map, the station's hail
+raised under the note (SCR's `nv_hdue` moved 18 ticks on), `RUN SAVED`
+kept while the hold stands and `<NAME> C:ANSWER` back after it.
 
 **Measured** (MartyPC, the row `regulus-run-save`, 360KB disks; cycles of
 a 4.77 MHz 8088 from `rr_rwrite` to `RRSV_RUN`'s return, and from

@@ -4151,13 +4151,19 @@ SOAK = [
         "inside a second lane saves the node it left and C continues there; "
         "the hull 0: RESULT KILLED, "
         "the record save_bytes(run_end), RESULT's lines result_lines', the "
-        "title LAST RUN: KILLED and C refused; NEW RUN, run_node poked to "
+        "title LAST RUN: KILLED and C refused; NEW RUN: F10 on the system "
+        "MAP (RR_ABI 31) goes to SYSTEM and saves there, the note HOLDING the "
+        "line (RRSL_NHOLD) under a hail raised beneath it and the hail's line "
+        "back after; the hail answered, DOCK, F10 saves again from there; "
+        "run_node poked to "
         "REGULUS: WON, META runs 2 deaths 1 wins 1. The F10 and Esc writes "
         "and the load timed (MartyPC cycles, the FDC's counts). On the first "
         "machine a SCRATCH copy of B: with one META byte flipped: SAVED RUN "
         "REFUSED, the record zero, C refused. Red: sh_rlines reading the "
         "caller's ES (the defect this row found first) fails it on RESULT's "
-        "lines (GALAXY 0000, JUMPS 21845)",
+        "lines (GALAXY 0000, JUMPS 21845); NAV's hold test (nv_note's jne) "
+        "a NOP fails the held note; SHL's take of RRSL_SAVE a NOP fails the "
+        "map's F10",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 55.0,

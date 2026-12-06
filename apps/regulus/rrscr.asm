@@ -144,6 +144,22 @@ sc_frame:
     inc word [nv_rep + NVR_KEYS]
     mov [nv_rep + NVR_LAST], ax
     mov bl, [nv_rep + NVR_MODE]
+    cmp ax, 4400h               ; F10 on a map or in the dock, in a run:
+    jne .k0b                    ; back to SYSTEM, whose first frame SHL
+    cmp bl, RRMO_MAP            ; saves in (the link's RRSL_SAVE, 18.22)
+    je .sv
+    cmp bl, RRMO_DOCK
+    jne .k0b
+.sv:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .k
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SAVE], 1
+    mov al, RRMO_SYSTEM
+    RR_SVC RRSV_MODEREQ
+    jmp short .k
+.k0b:
     cmp bl, RRMO_SYSTEM
     jne .k1
     call nv_ksys

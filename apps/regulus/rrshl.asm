@@ -855,6 +855,11 @@ sh_flight:
     mov [sh_clk], ax                ; the run's clock)
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
+    xor al, al                      ; F10 on a map or in the dock (SCR's,
+    xchg al, [es:RRSL + RRSL_SAVE]  ; the link: 18.22): SAVE NOW, here
+    or al, al
+    jz .on
+    mov word [sh_key], S_F10 << 8
 .on:
     mov ax, [sh_key]
     or ax, ax                       ; no key (most frames): one test, and no
@@ -889,6 +894,8 @@ sh_flight:
     mov [sh_rsx], al
     mov byte [sh_rsq], SH_RSWAIT + 1
     mov si, sh_s_rsave
+    call sh_nhold                   ; (the line held: 18.22)
+    jmp short .k2
 .say:
     call sh_note
     jmp short .k2
@@ -1024,7 +1031,7 @@ sh_runtk:
     mov al, RRRQ_SAVE
     RR_SVC RRSV_RUN
     call sh_rsmsg
-    call sh_note
+    call sh_nhold                   ; (its answer holds the line too)
     cmp byte [sh_rsx], 0
     je .x
     mov al, RRMO_TITLE              ; Esc's: saved, to the title
@@ -1995,9 +2002,15 @@ sh_mode_go:                         ; AL = a mode: asked for, carried out at
 sh_note0:                           ; no note
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSI + RRSI_NOTE], 0
+    mov byte [es:RRSL + RRSL_NHOLD], 0
     ret
+sh_nhold:                           ; a run's save note (SI): shown, and the
+    call sh_note                    ; message line HELD for its time - NAV's
+    mov byte [es:RRSL + RRSL_NHOLD], 1  ; hail or selection would replace it
+    ret                             ; (the link's RRSL_NHOLD, 18.22)
 sh_note:                            ; SI -> a NUL-ended text (< 20): shown
     mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_NHOLD], 0
     mov di, RRSI + RRSI_NOTET
     mov cx, RRSI_NOTEN - 1
 .c:
@@ -2020,17 +2033,18 @@ sh_note:                            ; SI -> a NUL-ended text (< 20): shown
     mov ax, [sh_now]
     mov [sh_ntick], ax
     ret
-sh_notet:                           ; a note's time is up
-    mov es, [rr_ctx + RRC_SCENE]
+sh_notet:                           ; a note's time is up: the line's hold
+    mov es, [rr_ctx + RRC_SCENE]    ; ends (18.22) and SHL's own note goes
+    mov ax, [sh_now]
+    sub ax, [sh_ntick]
+    cmp ax, SH_NOTET
+    jb .x
+    mov byte [es:RRSL + RRSL_NHOLD], 0
     mov al, [es:RRSI + RRSI_NOTE]
     or al, al
     je .x
     cmp al, [sh_nser]
     jne .x
-    mov ax, [sh_now]
-    sub ax, [sh_ntick]
-    cmp ax, SH_NOTET
-    jb .x
     mov byte [es:RRSI + RRSI_NOTE], 0
 .x:
     ret

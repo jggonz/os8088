@@ -1331,6 +1331,108 @@ def fly_lane(m, p, tag, g, frm, f10=False):
     return to if ok else None
 
 
+def link(m, p, name):
+    seg = p.block()["segs"]["SCENE"]
+    return m.read((seg << 4) + K["RRSL"] + K[name], 1)[0]
+
+
+def map_f10(m, p, tag, meta):
+    """F10 on the system MAP (18.22, RR_ABI 31): SCR's link RRSL_SAVE and a
+    SYSTEM frame's save - RUN SAVED, the record save_bytes; then the save
+    note HOLDS the message line (RRSL_NHOLD) against a hail raised under it
+    (SCR's nv_hdue moved to 18 ticks on), and NAV's hail line comes back
+    when the note's time is up"""
+    L = "build/rrscr.lst"
+    hk, hsaid = bss_off(L, r"mov \[nv_hk\], bx"), bss_off(L, r"mov byte \[nv_hsaid\], 1")
+    hdue, now = bss_off(L, r"mov \[nv_hdue\], ax"), bss_off(L, r"mov \[nv_now\], dx")
+    NK.key(p, "KeyM", "M: the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 10.0)
+    p.wait_ticks(3)
+    NK.key(p, "F10", "F10 on the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the map's F10", 10.0)
+    try:
+        M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
+    except M.MartyError:
+        pass
+    why, rec = rrec(p)
+    want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
+    check(b"RUN SAVED" in note(m, p) and why == G.RW_OK and rec == want,
+          "%s: F10 on the map: the note %r, the record (why %d) %s save_bytes" % (
+              tag, note(m, p), why, "equal to" if rec == want else "NOT"))
+    check(link(m, p, "RRSL_SAVE") == 0 and link(m, p, "RRSL_NHOLD") == 1,
+          "%s: F10 on the map: the link's SAVE %d NHOLD %d (want 0, 1: taken, the line "
+          "held)" % (tag, link(m, p, "RRSL_SAVE"), link(m, p, "RRSL_NHOLD")))
+    m.pause()
+    try:
+        seg, mid = p.block()["slots"]["M3"]
+        base = seg << 4
+        k = struct.unpack("<H", bytes(m.read(base + hk, 2)))[0]
+        t = struct.unpack("<H", bytes(m.read(base + now, 2)))[0]
+        m.write(base + hsaid, b"\0")
+        m.write(base + hdue, struct.pack("<H", (t + 18) & 0xFFFF))
+    finally:
+        m.run()
+    check(mid == K["RRM_SCR"] and k != 0, "%s: no hail held at the station (SCR %d, nv_hk "
+          "%04X): the hold is not tried" % (tag, mid, k))
+    raised, kept, n = False, True, b""
+    for _ in range(60):                 # (read paused: the three of one frame)
+        p.wait_ticks(1)
+        m.pause()
+        try:
+            h, r, nt = link(m, p, "RRSL_NHOLD"), link(m, p, "RRSL_HSAID"), note(m, p)
+        finally:
+            m.run()
+        if not h:
+            break
+        raised |= r == 1
+        if b"RUN SAVED" not in nt:
+            kept, n = False, nt
+    check(raised and kept, "%s: the save note under a hail: the hail %s, the note %s (%r) - "
+          "want RUN SAVED held while RRSL_NHOLD is (18.22)" % (
+              tag, "raised" if raised else "NOT raised", "kept" if kept else "REPLACED", n))
+    RF.shot(m, tag, "s5b-map-f10-held")
+    try:
+        M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0, "the hold's end", guest=10.0)
+        M.until(m, lambda mm: b"C:ANSWER" in note(mm, p), "the hail's line", guest=3.0)
+    except M.MartyError:
+        pass
+    check(b"C:ANSWER" in note(m, p), "%s: the hold's end: the note %r (want the hail's "
+          "<NAME> C:ANSWER back)" % (tag, note(m, p)))
+
+
+def dock_f10(m, p, tag, meta):
+    """F10 in the DOCK (18.22, RR_ABI 31): the hail answered (C), REQUEST
+    DOCKING (Enter), then F10 - SYSTEM, RUN SAVED, the record save_bytes"""
+    NK.key(p, "KeyC", "C: answer the hail")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
+    p.wait_ticks(20)
+    for _ in range(3):
+        NK.key(p, "Enter", "Enter: REQUEST DOCKING")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_DOCK"], "DOCK", 6.0)
+            break
+        except M.MartyError:
+            pass
+    if not check(p.block()["mode"] == K["RRMO_DOCK"], "%s: REQUEST DOCKING gave mode %d, "
+                 "not DOCK" % (tag, p.block()["mode"])):
+        return
+    p.wait_ticks(10)
+    before = rrec(p)[1]
+    NK.key(p, "F10", "F10 in the dock")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the dock's F10", 10.0)
+    try:
+        M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
+    except M.MartyError:
+        pass
+    why, rec = rrec(p)
+    want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
+    check(b"RUN SAVED" in note(m, p) and why == G.RW_OK and rec == want and rec != before,
+          "%s: F10 in the dock: the note %r, the record (why %d) %s save_bytes, %s" % (
+              tag, note(m, p), why, "equal to" if rec == want else "NOT",
+              "written" if rec != before else "NOT WRITTEN AGAIN"))
+    RF.shot(m, tag, "s5c-dock-f10")
+
+
 SHIP_POKE = dict(phull=77, pammo=(0, 1), pflare=1)      # a worn fighter (18.22)
 
 
@@ -1562,6 +1664,8 @@ def save_one(tag, machine, fence=False):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
+        map_f10(m, p, tag, meta)
+        dock_f10(m, p, tag, meta)
         state_poke(m, p, K["RRST_RUN"] + G.run_at("run_node"), bytes([g["regulus"]]))
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at REGULUS", 30.0)
         p.wait_ticks(4)
