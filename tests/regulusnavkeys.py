@@ -56,6 +56,7 @@ DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "MERIDIAN")
 START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "HIGHDOCK")
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("vga", "os8088_xt_vga"))
 FAILS = []
+CLOCK_X, CLOCK_H = 560, 14      # the menu bar's clock, masked in desktop()
 
 
 def check(cond, msg):
@@ -132,7 +133,13 @@ def desktop(m, tag):
     (seen 2026-12-06: a FLIGHT, Esc out, fbuf 640x400 with the registers
     and the BIOS mode byte identical to the desktop's before the door)."""
     if tag != "vga":
-        return ("raster",) + tuple(m.fbuf())
+        w, h, data = m.fbuf()
+        data = bytearray(data)
+        bpp = len(data) // (w * h)
+        for y in range(CLOCK_H):        # the menu bar's CLOCK masked: the
+            a = (y * w + CLOCK_X) * bpp     # fight's minutes can carry its
+            data[a:(y + 1) * w * bpp] = bytes((y + 1) * w * bpp - a)  # minute
+        return ("raster", w, h, bytes(data))
     m.pause()
     try:
         regs = []
@@ -146,17 +153,249 @@ def desktop(m, tag):
         regs.append(m.inb(0x3CC))
     finally:
         m.run()
-    return ("planes", bytes(regs), tuple(m.planes()))
+    pl = []
+    for q in m.planes():
+        q = bytearray(q)
+        for y in range(CLOCK_H + 2):    # (mode 12h: 80 bytes a row)
+            q[y * 80 + CLOCK_X // 8:(y + 1) * 80] = bytes(80 - CLOCK_X // 8)
+        pl.append(bytes(q))
+    return ("planes", bytes(regs), tuple(pl))
 
 
 def differ(a, b):
     if a[0] == "raster":
-        return ("%dx%d, %d bytes, against %dx%d, %d bytes: %d differ"
-                % (a[1], a[2], len(a[3]), b[1], b[2], len(b[3]),
-                   sum(x != y for x, y in zip(a[3], b[3]))))
+        bd = [i for i, (x, y) in enumerate(zip(a[3], b[3])) if x != y]
+        bpp = len(a[3]) // max(1, a[1] * a[2])
+        xy = [((i // bpp) % a[1], (i // bpp) // a[1]) for i in bd]
+        box = ((min(x for x, _ in xy), min(y for _, y in xy),
+                max(x for x, _ in xy), max(y for _, y in xy)) if xy else None)
+        return ("%dx%d, %d bytes, against %dx%d, %d bytes: %d differ, in %s"
+                % (a[1], a[2], len(a[3]), b[1], b[2], len(b[3]), len(bd), box))
     return ("registers %s against %s; plane bytes differing %s"
             % (a[1].hex(), b[1].hex(), [sum(x != y for x, y in zip(p, q))
                                         for p, q in zip(a[2], b[2])]))
+
+
+def snd_ctl(m, p):
+    """SND's control block (REGULUS-SPEC 14.4): its linear address."""
+    def rd(mm):
+        seg, mid = p.block()["slots"]["S"]
+        if not seg or mid != K["RRM_SND"]:
+            return None
+        hdr = bytes(mm.read(seg << 4, 16))
+        return (seg << 4) + struct.unpack_from("<H", hdr, K["RRH_CTX"])[0] + K["RRC_SIZE"]
+    return M.heap_read(m, rd, "SND's control block")
+
+
+def songs():
+    if not hasattr(songs, "n"):
+        inc = open(os88build.at("build/rrgen/rrsnd.inc")).read()
+        songs.n = {n.lower(): int(v) for n, v in
+                   re.findall(r"^SONG_(\w+) equ (\d+)", inc, re.M)}
+        songs.inv = {v: k for k, v in songs.n.items()}
+    return songs.n
+
+
+def song_now(m, p):
+    a = snd_ctl(m, p)
+    return m.read(a + K["RRSNC_SONG"], 1)[0]
+
+
+def state_byte(m, p, off):
+    return M.heap_read(m, lambda mm: mm.read(
+        (p.block()["segs"]["STATE"] << 4) + off, 1)[0], "a STATE byte")
+
+
+def intercept_seed(st0):
+    """A seed under which a J now, at the selection, is intercepted (the
+    reference decides, as t_regulus_navmod's), or None."""
+    for sd in range(1, 600):
+        st = S.unpack_start(S.pack_start(st0))
+        st.seed = sd
+        N.spine_step(st, SY, 0x2000, 1)
+        for k in range(800):
+            N.spine_step(st, SY, 0, 1)
+            nv = N.NavView(st.nav)
+            if nv.mode == N.NM_AREA and k > 8:
+                return None
+            if nv.mode == N.NM_DROP:
+                if nv.here == 0xFF:
+                    return sd
+                break
+    return None
+
+
+def map_jump_saved(m, p, tag):
+    """THE MAP's J, RECORDED (REGULUS-SPEC 17.14, EVT_SELECT), and F9 by
+    keys: M (mode MAP), Down to the next POI (twice if that is here), J -
+    the spine back in SYSTEM, NAV bound for that POI, the drive's jump to
+    its end; F9; FLIGHT00.RRC flushed off B: and replayed by
+    rrnav.play_system, and its stream carries the choice as an EVENT before
+    the J. Nothing of the guest's state is poked before this (the fight
+    below pokes): the file must replay as the flight flew. -> where NAV is"""
+    npoi = len(SY["pois"])
+    M.until(m, lambda mm: nav_now(mm, p).charge == 0 and nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    nv = nav_now(m, p)
+    sel = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    downs = 1 if (sel + 1) % npoi != nv.here else 2
+    pick = (sel + downs) % npoi
+    key(p, "KeyM", "M: the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(2)
+    for _ in range(downs):
+        key(p, "ArrowDown", "Down: the map's choice")
+    RF.shot(m, tag, "k4m-map")
+    key(p, "KeyJ", "J: engage from the map")
+    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]),
+           "the map's J back to flight", 20.0)
+    M.until(m, lambda mm: nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP,
+                                                  N.NM_DROP),
+            "the map's J to spool", guest=10.0)
+    nv = nav_now(m, p)
+    check(nv.dest == pick, "%s: the map's J: NAV bound for %d, not the map's "
+          "choice %d" % (tag, nv.dest, pick))
+    box = {}
+
+    def done(mm):
+        box["nv"] = nav_now(mm, p)
+        return box["nv"].mode == N.NM_AREA
+    M.until(m, done, "the map's jump to end", guest=120.0)
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+    key(p, "F9", "F9: save")
+    p.wait_ticks(120)                   # (the save's disk work: guest time)
+    d = p.block()
+    check(d["err"] == 0, "%s: F9: RRE %d" % (tag, d["err"]))
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        img, rrc = os.path.join(td, "b.img"), os.path.join(td, "f.rrc")
+        m.pause()
+        try:
+            m.flush(1, path=img)
+        finally:
+            m.run()
+        r = subprocess.run(["mcopy", "-o", "-i", img, "::FLIGHT00.RRC", rrc],
+                           env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+                           capture_output=True, text=True)
+        if not check(r.returncode == 0, "%s: F9 wrote no FLIGHT00.RRC on B: "
+                     "(%s)" % (tag, r.stderr.strip())):
+            return box["nv"].here
+        data = open(rrc, "rb").read()
+    h = S.parse_rrc(data)
+    evs = []
+    ok, msg, fin = N._with_nav(N.KESTREL, S.play, data, events=evs)
+    sel_ev = [e for e in evs if e[1] == S.EVT_SELECT]
+    check(ok and h["sysrec"] and sel_ev and sel_ev[-1][2] == bytes([pick])
+          and N.NavView(fin.nav).here == box["nv"].here,
+          "%s: F9's flight (%d ticks, %d bytes) replayed by rrnav: %s, events "
+          "%r, here %s (want the map's choice %d as an EVT_SELECT, and NAV "
+          "where the guest's is, %d)" % (tag, h["ticks"], len(data), msg, evs,
+                                        fin and N.NavView(fin.nav).here,
+                                        pick, box["nv"].here))
+    ok2, msg2, _ = N.play_system(data)
+    check(ok2, "%s: rrnav.play_system: %s" % (tag, msg2))
+    print("regulusnavkeys: %s: the map's J to %d recorded as an EVENT; F9's "
+          "FLIGHT00.RRC (%d ticks, %d bytes) replays: %s" % (tag, pick, h["ticks"],
+                                                             len(data), msg),
+          flush=True)
+    return box["nv"].here
+
+
+def fight_music(m, p, tag, at):
+    """THE FIGHT IN A SYSTEM PLAYS combat (REGULUS-SPEC 14.3, the owner's
+    report of 2026-12-06): from `at`, Tab to LANEGATE and back across the
+    belt, J, until intercepted (a seed the reference says is intercepted
+    poked before each J, so it is the first jump in practice); SND's song
+    is `system` before, `combat` while the enemy is present (the intercept
+    sting may come first), and `system` or `jump` again once the fight is
+    won (the host writes FS_result, as regulussong does). On the speaker
+    the host's RRSNCF_SPKMUS lets SYSTEM's music sound, so its song is
+    there to read."""
+    n = songs()
+    a = snd_ctl(m, p)
+    spk = m.read(a + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]
+    if spk:
+        M.heap_read(m, lambda mm: mm.write(snd_ctl(mm, p) + K["RRSNC_FLAGS"],
+                                           bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")
+    nm = lambda v: songs.inv.get(v, v)                      # noqa: E731
+
+    def song_is(want, what, guest=20.0):
+        box = {}
+
+        def ok(mm):
+            box["s"] = song_now(mm, p)
+            return box["s"] in want
+        try:
+            M.until(m, ok, what, guest=guest, poll=0.1)
+        except M.MartyError:
+            pass
+        return box.get("s")
+
+    got = song_is((n["system"],), "the system's song before the fight")
+    check(got == n["system"], "%s: before the fight SND plays %s, not system"
+          % (tag, nm(got)))
+    lg = next(i for i, q in enumerate(SY["pois"]) if q["name"] == "LANEGATE")
+    here = at
+    fought = False
+    for go in range(6):
+        dest = lg if here != lg else DEST
+        nv = nav_now(m, p)
+        for _ in range(len(SY["pois"]) + 2):
+            if nv.sel == dest:
+                break
+            b = nv.sel
+            nv = hold(m, p, "Tab", lambda v, b=b: v.sel != b, "Tab to step on")
+        if not check(nv.sel == dest, "%s: Tab never reached POI %d" % (tag, dest)):
+            return
+        M.until(m, lambda mm: nav_now(mm, p).charge == 0, "the drive to "
+                "charge", guest=20.0)
+        st, nv, d, _ = whole(m, p)
+        sd = intercept_seed(st)
+        if sd is not None:
+            M.heap_read(m, lambda mm: mm.write(
+                (p.block()["segs"]["STATE"] << 4) + S.offs_of("seed"),
+                struct.pack("<H", sd)), "the seed")
+        hold(m, p, "KeyJ", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP), "J")
+        box = {}
+
+        def out(mm):
+            box["f"] = state_byte(mm, p, S.offs_of("flags"))
+            box["nv"] = nav_now(mm, p)
+            return box["f"] & S.SF_ENEMY or (box["nv"].mode == N.NM_AREA
+                                             and box["nv"].here == dest)
+        M.until(m, out, "an interception or the arrival", guest=120.0)
+        if box["f"] & S.SF_ENEMY:
+            fought = True
+            break
+        here = dest
+        song_is((n["system"],), "the system's song after an arrival")
+    if not check(fought, "%s: six jumps across the belt and no interception"
+                 % tag):
+        return
+    d = p.block()
+    got = song_is((n["combat"],), "combat in the fight", guest=30.0)
+    check(got == n["combat"] and d["mode"] == K["RRMO_SYSTEM"],
+          "%s: intercepted (mode %d) SND plays %s, not combat (REGULUS-SPEC "
+          "14.3)" % (tag, d["mode"], nm(got)))
+    RF.shot(m, tag, "k5-fight")
+    M.heap_read(m, lambda mm: mm.write(
+        (p.block()["segs"]["STATE"] << 4) + S.offs_of("result"),
+        bytes([S.RES_WON])), "FS_result")
+    M.until(m, lambda mm: not state_byte(mm, p, S.offs_of("flags")) & S.SF_ENEMY,
+            "the encounter to dissolve", guest=20.0)
+    got = song_is((n["system"], n["jump"]), "the mode's song after the fight",
+                  guest=30.0)
+    d = p.block()
+    want = n["jump"] if d["mode"] == K["RRMO_JUMP"] else n["system"]
+    check(got == want, "%s: the fight won (mode %d) SND plays %s, not %s"
+          % (tag, d["mode"], nm(got), nm(want)))
+    print("regulusnavkeys: %s: the fight's music (%s): system, combat in the "
+          "fight, %s after it" % (tag, "speaker" if spk else "FM", nm(got)),
+          flush=True)
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM again", 120.0)
+    M.until(m, lambda mm: nav_now(mm, p).mode == N.NM_AREA, "NAV in AREA",
+            guest=30.0)
 
 
 def key(p, name, what):
@@ -251,6 +490,8 @@ def one(tag, machine):
               "(want MERIDIAN %d pinned near %d, no enemy, SYSTEM)"
               % (tag, nv.here, it0, st.flags, d["mode"], DEST, N.T_PLANET_NEAR))
         RF.shot(m, tag, "k4-arrived")
+        at = map_jump_saved(m, p, tag) if tag == "cga" else nv.here
+        fight_music(m, p, tag, at)
         check(desktop(m, tag) != desk, "%s: the machine in flight shows what "
               "the desktop showed - the restore check below would compare "
               "nothing" % tag)
@@ -259,8 +500,14 @@ def one(tag, machine):
               "tick %d)" % (tag, len(seen), nv.here, it0.get("t", -1), st.tick),
               flush=True)
         # out
-        key(p, "Escape", "SYSTEM -> SETUP")
-        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        for k in range(3):              # (a POI's console form, 17.12, takes
+            key(p, "Escape", "SYSTEM -> SETUP")     # an Esc of its own)
+            try:
+                p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 8.0)
+                break
+            except M.MartyError:
+                if k == 2:
+                    raise
         key(p, "Escape", "SETUP -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         key(p, "Escape", "out")
@@ -271,6 +518,7 @@ def one(tag, machine):
                 "the kernel to close the FSX bracket", guest=20.0)
         ui.still()
         back = desktop(m, tag)
+        RF.shot(m, tag, "k6-desktop")
         check(back == desk, "%s: the desktop after the bracket is not the one "
               "before it: %s" % (tag, differ(back, desk)))
         ui.close(ui.window("Regulus Run"))

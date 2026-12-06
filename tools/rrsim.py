@@ -2384,10 +2384,19 @@ EVT_SPAWN = 1           # an EVENT: 10 bytes, a spawn record, into the NAV
                         # injects one - the tests - records it so)
 
 
+EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
+                        # selection before the next tick - THE MAP's J
+                        # (REGULUS-SPEC 17.14): the choice is made in a
+                        # frame, not a tick, so the stream carries it; the
+                        # tick it precedes has J in its word (nv_mjump)
+
+
 def apply_event(st, eid, data):
     if eid == EVT_SPAWN and len(data) == 10:
         o = nvb()['SPAWN']
         st.nav[o:o + 10] = data
+    elif eid == EVT_SELECT and len(data) == 1:
+        st.nav[nvb()['SEL']] = data[0]
 
 
 def record(start, inputs, scenario=0, sysrec=b'', events=None):
@@ -3873,6 +3882,7 @@ def emit(outdir):
          'FSIM_NAV equ %d' % RRST_NAV,
          'FSIM_NVB equ %d' % nvb()['SIZE'],
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
+         'FEVT_SELECT equ %d' % EVT_SELECT,
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):

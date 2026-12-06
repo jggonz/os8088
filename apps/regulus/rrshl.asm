@@ -1294,11 +1294,14 @@ sh_save:
     rep movsb
     pop ds
     ; THE SYSTEM RECORD after it (17.14, Wave N6): a SYSTEM flight's - the
-    ; scenario's enemy 0FFh - its 16 + 24 POIs + 8 zones + 16 tables bytes
+    ; block's FSF_SYS; its head's enemy is written 0FFh - its 16 + 24 POIs
+    ; + 8 zones + 16 tables bytes. (Not the ring's enemy byte: FLT keeps
+    ; SETUP's enemy choice there, so the 0FFh this tested never came and
+    ; no F9 wrote a system record until 2026-12-06)
     mov word [sh_ylen], 0
     mov es, [rr_ctx + RRC_STATE]
-    cmp byte [es:RRST_REC + RRSR_ENEMY], 0FFh
-    jne .ny
+    test byte [es:FS_flags], FSF_SYS
+    jz .ny
     cmp word [es:RRST_SYS], 'RS'
     jne .ny
     mov al, [es:RRST_SYS + 3]
@@ -1343,6 +1346,17 @@ sh_save:
     add word [sh_rp], 3
     push ds
     pop es
+    cmp byte [sh_hold], 0           ; hold 0: NAV's EVENT (17.14, the map's
+    jne .piece                      ; selection): (db 0, id, 1, its byte),
+    xor al, al                      ; before the tick it precedes
+    stosb
+    mov ax, [sh_inw]
+    stosb
+    mov al, 1
+    stosb
+    mov al, ah
+    stosb
+    jmp short .rec
 .piece:
     cmp byte [sh_hold], 0
     je .rec
@@ -1410,6 +1424,10 @@ sh_save:
     mov [sh_sbuf + 8], ax
     mov ah, [es:RRST_REC + RRSR_PLAYER]
     mov al, [es:RRST_REC + RRSR_ENEMY]
+    cmp word [sh_ylen], 0           ; a SYSTEM flight's: no enemy (17.14)
+    je .hd
+    mov al, 0FFh
+.hd:
     mov [sh_sbuf + 10], ax
     mov word [sh_sbuf + 12], FSIM_START
     mov si, sh_sbuf + 32
@@ -2319,6 +2337,7 @@ SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
 SV sh_gly, RR_GLYPH_BYTES
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
-SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64
+SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX
+                                    ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
 SV sh_ylen, 2                       ; the system record's bytes in it (N6)
     RR_MODULE_END SB

@@ -892,10 +892,9 @@ nv_kmap:
     call nv_mover
     jmp nv_gcoff
 .jump:
-    mov es, [rr_ctx + RRC_STATE] ; ENGAGE: the choice is the selection, and
-    mov al, [nv_mcho]           ; the first tick back gets a J (nv_tick) -
-    mov [es:NV + NVB_SEL], al   ; the selection made here is NOT in a
-    mov byte [nv_mjump], 1      ; recording (an EVENT owed: 17.14)
+    mov byte [nv_mjump], 1      ; ENGAGE: the first tick back makes nv_mcho
+                                ; the selection, as an EVENT, and gets a J
+                                ; (nv_tick; 17.14)
 .back:
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ

@@ -1227,7 +1227,24 @@ nv_tick:
     inc word [nv_rep + NVR_TICKS]
     cmp byte [nv_mjump], 0      ; THE MAP's J (N6): this tick's word has it,
     je .nj                      ; and so does every later stage's (FLT
-    mov byte [nv_mjump], 0      ; records it)
+    mov byte [nv_mjump], 0      ; records it) - and the choice is the
+    mov es, [rr_ctx + RRC_STATE] ; selection BEFORE the tick, an EVENT in
+    mov dl, [nv_mcho]           ; FLT's ring (EVT_SELECT, 17.14: a record
+    mov [es:NV + NVB_SEL], dl   ; of hold 0, the word id | POI << 8; SHL's
+    test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL  ; F9 writes it as
+    jnz .nr                     ; (0, id, 1, POI)). A full ring takes none:
+    mov bx, [es:RRST_REC + RRSR_N]  ; it records nothing until a fresh
+    cmp bx, RRSR_MAX            ; segment, whose start state has the choice
+    jae .nr
+    inc word [es:RRST_REC + RRSR_N]
+    mov si, bx
+    shl si, 1
+    add si, bx
+    mov byte [es:si + RRST_REC + RRSR_DATA], 0
+    mov dh, dl
+    mov dl, FEVT_SELECT
+    mov [es:si + RRST_REC + RRSR_DATA + 1], dx
+.nr:
     or ax, 2000h
     push ax
     mov bx, ax

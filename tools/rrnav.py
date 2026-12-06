@@ -2882,6 +2882,38 @@ def selfcheck():
     ok, msg, _ = play_system(data)
     assert ok and S.checksum(fin) == S.checksum(fl), msg
     n += 1
+    # 13. THE MAP's J (17.14, EVT_SELECT): a choice the nose is not on,
+    #     made between two ticks, rides the stream as an EVENT before the
+    #     tick whose word has J - the replay jumps where the flight did, and
+    #     the same words without the event go elsewhere (the CONTROL)
+    fl = new_flight(sy, seed=11)
+    start = S.unpack_start(S.pack_start(fl))
+    mw, evs = [], {}
+    for _ in range(40):
+        S.tick(fl, nav_tick(fl, sy, 0)[0])
+        mw.append(0)
+    nv = NavView(fl.nav)
+    pick = next(i for i in range(len(sy['pois']))
+                if i != opt(nv.sel) and i != opt(nv.here))
+    evs[len(mw)] = [(S.EVT_SELECT, bytes([pick]))]
+    S.apply_event(fl, S.EVT_SELECT, bytes([pick]))
+    for k in range(300):
+        out, _ = nav_tick(fl, sy, 0x2000 if k == 0 else 0)
+        S.tick(fl, out)
+        mw.append(out)
+    assert NavView(fl.nav).dest == pick, (NavView(fl.nav).dest, pick)
+    data, fin = record_system(start, mw, sy, events=evs)
+    got = []
+    ok, msg, rp = _with_nav(sy, S.play, data, events=got)
+    assert ok and S.checksum(rp) == S.checksum(fl) \
+        and got == [(40, S.EVT_SELECT, bytes([pick]))], (msg, got)
+    bare, _ = record_system(start, mw, sy)
+    try:
+        ok, msg, rp = play_system(bare)
+    except AssertionError:
+        ok, rp = False, None            # NAV would change a recorded word
+    assert not ok or NavView(rp.nav).dest != pick, 'the control: no event, the same jump'
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
           'nav_tick: %d ticks idempotent, recorded and replayed)'

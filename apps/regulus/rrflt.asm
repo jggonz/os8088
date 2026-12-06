@@ -668,9 +668,11 @@ fl_rec:
     jz .new
     cmp [si + RRST_REC + RRSR_DATA - 2], dx
     jne .new
-    cmp byte [si + RRST_REC + RRSR_DATA - 3], 255
-    je .new
-    inc byte [si + RRST_REC + RRSR_DATA - 3]
+    mov al, [si + RRST_REC + RRSR_DATA - 3]
+    inc al                          ; a hold of 255 is full, and one of 0
+    cmp al, 2                       ; is NAV's EVENT (17.14): neither
+    jb .new                         ; takes this tick
+    mov [si + RRST_REC + RRSR_DATA - 3], al
     inc word [RRST_REC + RRSR_TICKS]
     ret
 .new:

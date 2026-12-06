@@ -3605,9 +3605,27 @@ reads STATE, reads the NAV block (17.7) at the transition - its `mode` byte
 `NM_DROP` with the `spawn` record pending is the interception, a POI's
 interaction on offer (`NVF_OFFER`) rising is a hail - once `rrnav.py emit`'s
 equates are in `make regulus` (N4). That is one more row of `sn_trans`'s
-kind and no new interface. And while an enemy is in contact (`NVF_CONTACT`)
-`SYSTEM` should want `combat` (the jump is written at its 136.5 BPM so an
-interception runs straight into it).
+kind and no new interface.
+
+**A FIGHT IN A SYSTEM PLAYS `combat`** (the owner's report, 2026-12-06:
+*"combat music is not playing when I am interdicted"* - `sn_msong` gave
+`SYSTEM` its song whatever was in it, and nothing else was asked). The
+rule: on an interception the `intercept` sting plays (above), then
+`combat` for as long as an enemy is PRESENT - STATE's `FSF_ENEMY`, which
+the simulation sets at the spawn and clears at the despawn (a kill, or an
+escape by jump: 17.11) - and when the fight ends the mode's own song comes
+back: `system`, or during a resumed jump `jump`. The song SND follows is
+a KEY, `sn_key`: the mode row, OR `SN_FIGHT` (80h) when that row's song is
+`system` and `FSF_ENEMY` is set; a change of KEY is what changes the song
+(and looks up `sn_trans`), so the map and the panel opened mid-fight go on
+playing `combat` where it stands, as `system` goes on across them. The KEY
+is made in `sn_poll0` and nowhere else - on a mode change and every
+`SN_POLLT` services - so a SKIRMISH pays nothing (its service compares the
+mode row alone, as before, and its rows' song is never `system`), and a
+system flight pays one test of a STATE byte a poll, not a frame; the song
+follows the fight's end within `SN_POLLT` services (a second or less).
+Music is not the simulation's: no `RR_SIMVER` moves for it. `combat` is
+written at the jump's 136.5 BPM, so an interception runs straight into it.
 
 On the chip a patch is written only where it differs from what the channel
 holds, and every A0h, B0h and level is shadowed, so nothing is written
@@ -3865,11 +3883,11 @@ spine mode requests.
 | 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `combat`; its result: `victory` / `death` |
 | 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` | `title` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` | `combat` |
-| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first |
+| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first; an enemy present: `combat` (14.3) |
 | 6 | `JUMP` | `M2.TICK` | `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
-| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `system`, not restarted |
+| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `system`, not restarted (`combat` mid-fight) |
 | 8 | `DOCK` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `station` |
-| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` | `system`, not restarted |
+| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` | `system`, not restarted (`combat` mid-fight) |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
 leave slots X1, X2 and M2 as they are: a Skirmish never names NAV, so it
@@ -5369,9 +5387,11 @@ put back. The choice is XORed onto the plot - a bracket and a dotted line
 from you - so Up and Down redraw two list lines, the info and the
 bracket. **J engages from the map**: the choice becomes the block's
 selection and the first tick back in `SYSTEM` gets a J in its input word
-(`nv_mjump`, `RRSV_SETINP`: FLT records it). The selection made on the map
-is NOT in a recording - an EVENT owed (17.14) before a map-engaged flight
-can be replayed; nothing else of the map touches a block. M or Esc go back
+(`nv_mjump`, `RRSV_SETINP`: FLT records it). The choice becomes the
+selection IN that tick, not in the map's frame, and as an EVENT
+(`EVT_SELECT`, 17.14) written into FLT's ring ahead of the J'd word, so a
+map-engaged flight replays (2026-12-06; `tests/regulusnavkeys.py` saves
+one by keys and replays it); nothing else of the map touches a block. M or Esc go back
 (the mode set puts the cockpit back). Every adapter, both pages of a mode
 that flips; mode 0Dh's pixels through set/reset and the bit mask, the
 controller put back at rest after.
@@ -5434,7 +5454,9 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   input word); FLT appends it in `SYSTEM` and in `JUMP` (Wave N4: FLT ticks
   in both rows, 17.7) - the word FLT flew by, after NAV's substitution.
 - **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
-  `RRC1`), `RR_SIMVER` (8 then, 9 now), the start state's length 512, and in its six
+  `RRC1`), `RR_SIMVER` (8 then, 11 now: 10 the area things, 12.10; 11
+  Wave N6's SYSTEM rules - 10 was written in this document but never set
+  in `rrsim.py` until 2026-12-06), the start state's length 512, and in its six
   spare bytes: dw the system record's length (0: a Skirmish), dw its
   CRC-16, 2 x 0. The scenario word is player << 8 | enemy, the enemy 0FFh
   for a flight begun with no enemy (a `SYSTEM` flight).
@@ -5456,11 +5478,20 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   tick that is no multiple of 256, or after the checkpoint at one that
   is: (db 0, db id, db length) and then `length` bytes, applied before the
   next tick. (The plan said hold 0 was free; it is format 1's checkpoint.)
-  One id is defined: **`EVT_SPAWN` 1**, 10 bytes, a spawn record written
-  into the NAV block - what NAV's tick will write at an interception
-  (N5), recorded so by a HOST that injects one (the tests; `rrsim.py
-  system`). The guest writes none in Phase 2, and SHL's demo player skips
-  no event (its recording has none).
+  Two ids are defined. **`EVT_SPAWN` 1**, 10 bytes, a spawn record
+  written into the NAV block - what NAV's tick will write at an
+  interception (N5), recorded so by a HOST that injects one (the tests;
+  `rrsim.py system`). **`EVT_SELECT` 2**, 1 byte, a POI made the NAV
+  block's selection - THE MAP's J (17.12.1): the choice is made in a frame,
+  so the stream carries it. The guest writes it: NAV's tick, at
+  `nv_mjump`, sets `NVB_SEL` and puts a record of hold 0 and word
+  `EVT_SELECT | POI << 8` in FLT's ring (none when the ring is full: a
+  fresh segment's start state then has the choice); FLT's `fl_rec` never
+  merges a tick into a hold-0 record; SHL's F9 writes one as (0, 2, 1,
+  POI) - four bytes for the ring's three, so `sh_sbuf` grew `RRSR_MAX`.
+  Music is not an event: SND's song is no part of the simulation. SHL's
+  demo player skips no event (its recordings are Skirmishes and have
+  none).
 - F9 works in `SYSTEM` and `JUMP` because SHL's FRAME is a stage of both
   (run: 17.17); the larger start state rides in SHL's file buffer
   (`sh_sbuf` already had `RRST_SIMMAX` for it).
