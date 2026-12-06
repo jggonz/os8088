@@ -1214,7 +1214,7 @@ def lane_cos(b):
 
 
 def lane_packet(jt, jn, g):
-    """THE TUNNEL AS NAV WRITES IT (REGULUS-SPEC 18.19, G6): the marker list
+    """THE TUNNEL AS NAV WRITES IT (REGULUS-SPEC 18.20, G6): the marker list
     of the lane's packet at tick jt of jn, in the view g (rrtables.ADAPTERS:
     the guest's geometry by RRG_FMT) -> [[x, y, half, style, ink, tag]]. A
     square travels 1/16 of its slot a tick; its ink by (s + (jt >> 4)) & 1,
@@ -1274,13 +1274,14 @@ def lane_check(lens=(1, 16, 64, 127)):
     return not bad, bad[:8]
 
 
-# --- A RUN THROUGH LANES on the host (REGULUS-SPEC 18.19): the reference's
+# --- A RUN THROUGH LANES on the host (REGULUS-SPEC 18.20): the reference's
 # side of the guest's run - the galaxy, the node the player is in, and at a
 # lane the destination's record handed to nav_tick (st.lane_sys) as the
 # guest's generator makes it, and as a recording's EVT_SYSREC carries it
 
 def lane_len(g, a, b):
-    """The lane's MAP LENGTH between nodes a and b (the door's llen)."""
+    """The lane's MAP LENGTH between nodes a and b: isqrt of the squared
+    distance, at least 1 (the block's llen; G5's map's SECS)."""
     na, nb = g['nodes'][a], g['nodes'][b]
     return max(1, isqrt((na['x'] - nb['x']) ** 2 + (na['y'] - nb['y']) ** 2))
 
@@ -1291,15 +1292,6 @@ def sysrec_events(rec):
     for k, at in enumerate(range(0, len(rec), 254)):
         out.append((S.EVT_SYSREC, bytes([k]) + rec[at:at + 254]))
     return out
-
-
-def gate_node(g, sy, gate):
-    """THE TEMPORARY RULE's destination: the node a gate POI's name names
-    ('>' and the node's name), or None."""
-    nm = sy['pois'][gate]['name']
-    if sy['pois'][gate]['kind'] != N.K_GATE or not nm.startswith('>'):
-        return None
-    return next((i for i, nd in enumerate(g['nodes']) if nd['name'][:7] == nm[1:8]), None)
 
 
 class Run(object):
@@ -1322,7 +1314,7 @@ class Run(object):
         """THE DOOR, as NAV's tick takes it: in AREA only -> True if taken.
         The request (EVT_LANE) is an event before the next tick; the
         destination's record (EVT_SYSREC) one before the ARRIVAL's tick -
-        where the guest's NAV puts both in FLT's ring (18.19)."""
+        where the guest's NAV puts both in FLT's ring (18.20)."""
         nv = N.NavView(self.st.nav)
         if nv.mode != N.NM_AREA:
             return False
@@ -1467,6 +1459,64 @@ def node_info(g, visited, at, sel):
         two = '> %s  %d LANES AWAY' % (nm, away)
         three = 'NO SCAN: NOT ON A LANE FROM HERE' if sel != g['regulus'] else 'THE GOAL'
     return [head, two, three]
+
+
+# THE GALAXY MAP's text and keys as the guest has them (REGULUS-SPEC 18.19,
+# Wave G5; SCR's rrgmap.inc equals these, t_regulus_galmap)
+GM_KEYS = ('right', 'left', 'down', 'up', 'tab')
+
+
+def gmap_top(g, at, jumps):
+    """The map's top line: the run's SEED (G-S15), where you are, lanes crossed."""
+    return 'GALAXY %04X  %s  JUMPS %d' % (g['seed'] & 0xFFFF, g['nodes'][at]['name'], jumps)
+
+
+def gmap_foot(choosing):
+    return 'ARROWS PICK  ENTER GO  ESC STAY' if choosing else 'ARROWS LOOK  M SYSTEM  G BACK'
+
+
+def gmap_step(g, at, sel, key, choosing):
+    """An arrow or Tab on the map -> the new selection. The candidates are
+    at's neighbours (choosing) or every node (looking), in their order. Tab:
+    the one after sel, wrapping. An arrow: the candidate ahead of sel that
+    way (along > 0) with the least along + 2 |across|, the earlier on a tie;
+    none: sel stays."""
+    cand = list(g['nodes'][at]['nb']) if choosing else list(range(len(g['nodes'])))
+    if key == 'tab':
+        return cand[(cand.index(sel) + 1) % len(cand)] if sel in cand else cand[0]
+    s = g['nodes'][sel]
+    best = None
+    for k, c in enumerate(cand):
+        if c == sel:
+            continue
+        dx, dy = g['nodes'][c]['x'] - s['x'], g['nodes'][c]['y'] - s['y']
+        along, across = {'right': (dx, dy), 'left': (-dx, dy), 'down': (dy, dx), 'up': (-dy, dx)}[key]
+        if along <= 0:
+            continue
+        sc = along + 2 * abs(across)
+        if best is None or sc < best[0]:
+            best = (sc, c)
+    return sel if best is None else best[1]
+
+
+def gate_node(g, at, gate_name):
+    """The neighbour of `at` a gate named '>NAME' leads to (node_context
+    names it '>' + the far node's name, 8 characters), or None."""
+    if not gate_name.startswith('>'):
+        return None
+    for j in g['nodes'][at]['nb']:
+        if ('>' + g['nodes'][j]['name'])[:8] == gate_name[:8]:
+            return j
+    return None
+
+
+def gmap_start(g, at, choosing, gate_name=None):
+    """Where the map's selection starts: looking, here; choosing, the node the
+    gate here leads to, else the first neighbour."""
+    if not choosing:
+        return at
+    j = gate_node(g, at, gate_name or '')
+    return g['nodes'][at]['nb'][0] if j is None else j
 
 
 def galaxy_map(g, ad, visited, at, sel, choosing=True):
@@ -2255,7 +2305,7 @@ def emit_tables(outdir):
     L.append("rg_sgate:   db 'LANEGATE'")
     L.append("rg_sfar:    db 'FARGATE', 0")
     L.append("rg_sbcn:    db 'BEACON '")
-    # THE LANE (18.19, G6): the tunnel's numbers, and its bend by RRG_FMT
+    # THE LANE (18.20, G6): the tunnel's numbers, and its bend by RRG_FMT
     eq('RG_LANE_SQ', LANE_SQ)
     eq('RG_LANE_FARH', (LANE_FAR_HALF << 8) * LANE_SQ, 'a square\'s half: this // its depth')
     eq('RG_LANE_TURN', LANE_TURN)
@@ -2368,13 +2418,13 @@ def main():
         for k in range(0, len(rec), 16):
             print('S%04X  %s' % (k, ' '.join('%02X' % c for c in rec[k:k + 16])))
     elif a.cmd == 'lanecheck':
-        # THE TUNNEL NESTED (18.19): every tick of the shortest and longest
+        # THE TUNNEL NESTED (18.20): every tick of the shortest and longest
         # lanes on every adapter
         ok, why = lane_check()
         print('lanecheck: %s' % ('OK' if ok else 'FAILED: ' + '; '.join(why)))
         sys.exit(0 if ok else 1)
     elif a.cmd == 'lanerun':
-        # A RUN OF LANES (18.19) on the host: GSEED's run through three
+        # A RUN OF LANES (18.20) on the host: GSEED's run through three
         # lanes, its recording replayed by rrsim's player -> --out
         r = run_lanes(int(a.arg or '0x2A17', 0), 3)
         data = r.record()

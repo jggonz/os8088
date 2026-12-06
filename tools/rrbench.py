@@ -19,7 +19,7 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py scenes MACHINE TAG    # THE SEVEN SCENES A-G
                                                     # (rrnavbench.py --scenes;
                                                     # REGULUS-SPEC 17.9.3)
-    python3 tools/rrbench.py lane MACHINE TAG      # THE LANE (REGULUS-SPEC 18.19,
+    python3 tools/rrbench.py lane MACHINE TAG      # THE LANE (REGULUS-SPEC 18.20,
                                                     # G6): a RUN (galaxy 2A17h), the
                                                     # door to a neighbour, the tunnel
                                                     # while the destination is made
@@ -574,7 +574,7 @@ def navrun(machine, tag, seed=None, script="nav"):
     K = rrprobe.K
     props = os.environ.get("RRNAVPLAN") == "props"     # the props' scenes (11.6)
     lane = script == "lane"
-    if lane:                                # THE LANE (18.19): a run, the door
+    if lane:                                # THE LANE (18.20): a run, the door
         import rrgal as G_
         seed = 1 if seed is None else seed
         R_ = G_.Run(LANE_GSEED, NB.PLAYER, seed)

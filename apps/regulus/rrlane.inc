@@ -1,6 +1,6 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrlane.inc - THE LANE (REGULUS-SPEC 18.19, Wave G6):
-; the door, NM_LANE's tick, the arrival at the far gate, the destination's
+; os8088 - apps/regulus/rrlane.inc - THE LANE (REGULUS-SPEC 18.20, Wave G6):
+; a gate's choice taken, NM_LANE's tick, the arrival at the far gate, the destination's
 ; generation spread over the lane (a coroutine), and the tunnel's packet.
 ; %included by NAV (rrnav.asm, slot M2) only. It EQUALS tools/rrnav.py's
 ; nav_tick (the lane's branches, lane_arrive) and tools/rrgal.py's
@@ -16,7 +16,7 @@ RW_BUD      equ GW + 2              ; dw yields left in this slice
 RW_N        equ GW + 4              ; dw bytes of stack saved
 RW_STK      equ GW + 6              ; the saved frames
 RW_MAX      equ 256                 ; ...at most (deeper: no yield there)
-; THE FRESH SEGMENT's NAV block (18.19): FLT begins a fresh segment of the
+; THE FRESH SEGMENT's NAV block (18.20): FLT begins a fresh segment of the
 ; black box in its tick, AFTER NAV's - so the start state it copies holds
 ; NAV's block one tick on. NAV keeps its block as the tick began (when FLT
 ; will begin one: the ring FULL, the tick a multiple of 256) and puts it
@@ -26,16 +26,18 @@ NV_FIXB     equ GW + 266            ; NVB_SIZE: the block as the tick began
 ; (the check that these stop short of rg_node's GW+432 is rrnav.asm's,
 ; past the include that defines NVB_SIZE)
 NV_GSLICE   equ 2                   ; rg_yield calls a slice in the lane's first
-                                    ; half (18.20: made by about its 60th tick)
+                                    ; half (18.21: made by about its 60th tick)
 NV_GSLICE2  equ 8                   ; ...and in its second (a sure finish)
 
 ; nv_lpre - at a run's tick start (before step 1): the black box's segment
-; (RRLN_HDR), THE DOOR (RRSL_LANE) and THE TEMPORARY RULE. DS = STATE, ES =
-; ours. Clobbers all but BP
+; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, G5's choosing form writes
+; it): taken - the link zeroed - whatever is done with it, flown in a run's
+; AREA (nv_lreq: the block's lane and llen, EVT_LANE; this tick starts the
+; lane). DS = STATE, ES = ours. Clobbers all but BP
 nv_lpre:
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
-    mov bl, [es:RRSL + RRSL_LANE]   ; the door, taken whatever is done with it
+    mov bl, [es:RRSL + RRSL_LANE]   ; the choice, taken whatever is done with it
     mov byte [es:RRSL + RRSL_LANE], 0
     pop es
     cmp word [RN + RRRN_MAGIC], 'RN'
@@ -57,54 +59,13 @@ nv_lpre:
 .d:
     cmp byte [NV + NVB_MODE], NM_AREA
     jne .x
-    or bl, bl
-    jz .tmp
+    or bl, bl                       ; (0: no choice)
+    jz .x
     dec bl
     mov al, bl
     cmp al, [RN + RRRN_GAL]         ; (a node of this galaxy)
     jae .x
     jmp nv_lreq
-.tmp:                               ; THE TEMPORARY RULE (18.19; G5 removes
-    test word [FS_events2], FEV2_GATE   ; it): through a gate's aperture, the
-    jz .x                           ; lane to the node the gate names
-    mov bl, [NV + NVB_HERE]
-    cmp bl, 0FFh
-    je .x
-    xor bh, bh
-    call nv_poi
-    cmp byte [si + 5], NVK_GATE
-    jne .x
-    mov al, bl
-    call nv_snad                    ; SI -> its name: '>' and a node's
-    cmp byte [si], '>'
-    jne .x
-    inc si
-    xor dx, dx                      ; every node of the galaxy
-.n:
-    cmp dl, [RN + RRRN_GAL]
-    jae .x
-    mov al, dl
-    call g_nmp
-    mov di, ax
-    push si
-    mov cx, 7
-.c:
-    mov al, [si]
-    cmp al, [di]
-    jne .ne
-    or al, al
-    jz .eq
-    inc si
-    inc di
-    loop .c
-.eq:
-    pop si
-    mov al, dl
-    jmp nv_lreq
-.ne:
-    pop si
-    inc dx
-    jmp short .n
 .x:
     ret
 
@@ -150,11 +111,11 @@ nv_cpnav:                           ; SI -> DI, the NAV block (STATE)
     pop es
     ret
 
-; nv_lreq - AL = a node: THE REQUEST - the block's lnode and llen (the
+; nv_lreq - AL = a node: THE REQUEST - the block's lane and llen (the
 ; lane's map length, isqrt of the squared distance, at least 1) and
 ; EVT_LANE in FLT's ring. Clobbers all but BP
 nv_lreq:
-    mov [NV + NVB_LNODE], al
+    mov [NV + NVB_LANE], al
     mov dl, al
     call g_rec                      ; SI -> its record
     mov al, [si]
@@ -198,8 +159,8 @@ nv_lreq:
     shl si, 1
     add si, bx
     mov byte [si + RRST_REC + RRSR_DATA], 0
-    or al, 80h                      ; EVT_LANE: (80h | llen) | lnode << 8
-    mov ah, [NV + NVB_LNODE]
+    or al, 80h                      ; EVT_LANE: (80h | llen) | lane << 8
+    mov ah, [NV + NVB_LANE]
     mov [si + RRST_REC + RRSR_DATA + 1], ax
 .x:
     ret
@@ -259,7 +220,7 @@ nv_t_lane0:
     rep stosw
     mov si, SY                      ; the system LEFT -> run_stage (F9's
     mov di, RN_STAGE                ; head record while the segment holds
-    mov cx, RRSY_MAX / 2            ; the lane: 18.19)
+    mov cx, RRSY_MAX / 2            ; the lane: 18.20)
     rep movsw
     pop es
     cmp byte [RN_LANE + RRLN_HDR], 0    ; the segment holds an arrival
@@ -282,7 +243,7 @@ nv_t_lane:
     jmp nv_t_sel
 .arr:
     call nv_gstep                   ; (finished whole if it is not yet: a
-    cmp byte [RN_LANE + RRLN_GEN], 2    ; stall, never measured, 18.20)
+    cmp byte [RN_LANE + RRLN_GEN], 2    ; stall, never seen, 18.21)
     jne .arr
     call nv_larrive
     jmp nv_t_sel
@@ -291,7 +252,7 @@ nv_t_lane:
 ; the gate behind, the nose on the sun, the sun the drop-out's pin, the
 ; overlay off, the drop-out. Then the run's bookkeeping and EVT_SYSREC
 nv_larrive:
-    mov al, [NV + NVB_LNODE]        ; (the node arrived at: the bookkeeping's)
+    mov al, [NV + NVB_LANE]        ; (the node arrived at: the bookkeeping's)
     mov [NP_W3], al
     mov al, [RN + RRRN_NODE]        ; the system left: its node's name
     call g_nmp
@@ -407,7 +368,7 @@ nv_larrive:
     jc .nr
     call nv_rebase
 .nr:
-    mov byte [NV + NVB_LNODE], 0FFh
+    mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
     mov byte [NV + NVB_MODE], NM_DROP
@@ -431,7 +392,7 @@ nv_larrive:
     mov bl, [SY + 6]
     xor bh, bh
     call nv_sky
-    ; THE RUN (18.19): from, node, jumps, the visited bit
+    ; THE RUN (18.20): from, node, jumps, the visited bit
     mov al, [RN + RRRN_NODE]
     mov [RN + RRRN_FROM], al
     mov bl, [NP_W3]
@@ -454,7 +415,7 @@ nv_larrive:
     jmp nv_ring0
 
 ; =============================================================================
-; THE COROUTINE (18.19): the destination's generation (rg_node, 341k-980k
+; THE COROUTINE (18.20): the destination's generation (rg_node, 341k-980k
 ; cycles) spread over the lane's ticks. nv_gstep runs a SLICE - NV_GSLICE
 ; of the generator's rg_yield calls - and rg_yield, the slice spent, copies
 ; the generator's stack (SS, from SP to the slice's base) into run_work and
@@ -483,7 +444,7 @@ nv_gstep:
     cmp al, 1
     je .res
     mov byte [RN_LANE + RRLN_GEN], 1
-    mov dl, [NV + NVB_LNODE]
+    mov dl, [NV + NVB_LANE]
     call rg_node
     mov byte [RN_LANE + RRLN_ON], 0 ; MADE (a resumed slice returns here too,
     mov byte [RN_LANE + RRLN_GEN], 2    ; its base the resuming tick's)
@@ -749,7 +710,7 @@ nv_lcos:
 nv_lnote:
     mov si, rg_slane
     call nv_scopy
-    mov al, [NV + NVB_LNODE]
+    mov al, [NV + NVB_LANE]
     call g_nmp
     mov si, ax
     mov cx, 8

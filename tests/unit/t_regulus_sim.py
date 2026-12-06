@@ -48,7 +48,7 @@ NAME = re.compile(r"^([a-z]+)-([a-z]+)-s(\d+)(-passive)?\.rrc$")
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
 GENNAME = re.compile(r"^gen-([0-9a-f]{4})-s(\d+)\.rrc$")
 LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
-#   three lanes (REGULUS-SPEC 18.19, G6): rrgal.run_lanes's recording
+#   three lanes (REGULUS-SPEC 18.20, G6): rrgal.run_lanes's recording
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
@@ -151,7 +151,7 @@ def main():
           "a system-* recording (no-enemy flight, then a spawned fight)",
           "RR_SIMVER 8's flight without a fight is replayed by none else")
     check(any(LANENAME.match(os.path.basename(p)) for p in RECS),
-          "a lane-* recording (a RUN through three lanes, 18.19)",
+          "a lane-* recording (a RUN through three lanes, 18.20)",
           "EVT_LANE and EVT_SYSREC and an arrival's record replace are replayed by none else")
     gens = [p for p in RECS if GENNAME.match(os.path.basename(p))]
     check(gens, "a gen-* recording (a GENERATED system's flight, 18.11)",

@@ -193,7 +193,7 @@ sh_frame:
 sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
             dw sh_flight, sh_flight ; SYSTEM, JUMP: a flight's keys and notes
             dw sh_none, sh_none, sh_none ; MAP, DOCK, PANEL: NAV's (no stage)
-            dw sh_flight        ; LANE (18.19): a jump's
+            dw sh_flight        ; LANE (18.20): a jump's
 %if ($ - sh_modes) != RR_NMODE * 2
  %error "sh_modes: a screen per RRMO_*"
 %endif
@@ -1371,6 +1371,13 @@ sh_newrun:
     mov al, [fs_pship0 + si + FSS_model]
     jmp sh_scene
 .go:                                ; THE RUN: as SYS (18.10), and RRSNF_RUN
+    call sh_scale1                  ; GENERATING... over the hint, opaque and
+    mov ax, C_ALT                   ; as wide, so 18.18's pause says what it
+    call sh_col                     ; is (18.19)
+    mov si, sh_s_nrgen
+    mov bx, [sh_lay]
+    mov ax, [bx + L_CHY]
+    call sh_ctext
     mov byte [sh_cfg], 0            ; with the galaxy's seed (NAV: 18.17)
     call sh_scen0
     mov ax, [sh_rseed]
@@ -1503,7 +1510,7 @@ sh_save:
     ; + 8 zones + 16 tables bytes. (Not the ring's enemy byte: FLT keeps
     ; SETUP's enemy choice there, so the 0FFh this tested never came and
     ; no F9 wrote a system record until 2026-12-06)
-    ; A RUN'S LANE (18.19): a segment that holds a lane's entry began in
+    ; A RUN'S LANE (18.20): a segment that holds a lane's entry began in
     ; the system LEFT - NAV's copy of it, run_stage (RRLN_HDR 1)
     mov word [sh_ylen], 0
     mov es, [rr_ctx + RRC_STATE]
@@ -1549,7 +1556,7 @@ sh_save:
     cmp byte [sh_hold], 0           ; hold 0: NAV's EVENT (17.14, the map's
     jne .piece                      ; selection): (db 0, id, 1, its byte),
     mov ax, [sh_inw]                ; before the tick it precedes
-    test al, 80h                    ; EVT_LANE (18.19): (80h | length) |
+    test al, 80h                    ; EVT_LANE (18.20): (80h | length) |
     jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
@@ -1722,7 +1729,7 @@ sh_sylen:
 .x:
     ret
 
-; sh_sysrec - EVT_SYSREC (18.19): RRST_SYS - the system a lane arrived in,
+; sh_sysrec - EVT_SYSREC (18.20): RRST_SYS - the system a lane arrived in,
 ; the segment's only arrival (RRSRF_LOST) - at DI as events of up to 254
 ; bytes: (0, 4, n + 1, part, n bytes). DS = ES = ours. Clobbers AX BX CX DX SI
 sh_sysrec:
@@ -2469,6 +2476,7 @@ sh_s_esc:   db 'N NEW RUN  O OPTIONS  ESC QUITS', 0
 sh_s_nrun:  db 'NEW RUN', 0
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_nrhint: db '0-F R SEED  ENTER FLY  ESC BACK', 0
+sh_s_nrgen:  db '         GENERATING...         ', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
                                     ; space: 18.10's 8)

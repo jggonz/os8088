@@ -23789,7 +23789,7 @@ $(RRPROPS): $(wildcard apps/regulus/models/props/*.rrm) tools/rrmodel.py tools/r
 # NAV's SCREENS (REGULUS-SPEC 17.21): a module of their own in slot M3 - the
 # panel's two forms, the hails, the map and the dock screen - sharing NAV's
 # equates, tables and arithmetic as SOURCE (rrnavq.inc, rrnav.inc, rrnavm.inc)
-$(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc
+$(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc apps/regulus/rrgmap.inc
 # ITS PARTS ARE LZ4, its 8KB image LZB (REGULUS-SPEC 7, 2026-12-06): the
 # first door unpacks some 90KB of modules, art and text, and LZB's bit
 # decoder cost 2.25 s of it on the 5150's CGA (10.85 -> 8.60 s) and 2.6 s on

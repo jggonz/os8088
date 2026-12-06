@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""t_regulus_lanemod - Regulus Run's LANE (REGULUS-SPEC 18.19, Wave G6) as
+"""t_regulus_lanemod - Regulus Run's LANE (REGULUS-SPEC 18.20, Wave G6) as
 ASSEMBLED in NAV (apps/regulus/rrlane.inc in a private tree's rrnav.bin)
 equals the reference - rrnav.nav_tick's NM_LANE and lane_arrive, rrgal's
 Run and lane_packet - tick for tick and frame for frame, on an 8086
@@ -9,10 +9,11 @@ t_regulus_navmod's harness (NAV alone, FLT's tick rrsim.tick on both
 sides), on a RUN: INIT with RRSNF_RUN and galaxy 2A17h, then the reference's
 rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
 
-  * THE DOOR: RRSL_LANE (the destination + 1) poked into the link before a
-    tick; the reference takes rrgal.Run.lane (EVT_LANE). The third lane is
-    THE TEMPORARY RULE instead: FEV2_GATE in the block with `here` the gate
-    the last lane arrived at - back to the node it names;
+  * A GATE'S CHOICE: RRSL_LANE (the destination + 1, as G5's choosing
+    form writes it) poked into the link before a tick; the reference takes
+    rrgal.Run.lane (EVT_LANE). The third lane goes back to the node the
+    gate `here` names (rrgal.gate_node). A choice poked while a lane is
+    flown is taken and does nothing (no abort, 18.20);
   * every tick: the word out, the mode row asked for and both blocks (the
     simulation's and NAV's) BYTE FOR BYTE; every frame: in a lane the
     tunnel's packet (no object, no backdrop, RRSC_MOVE and the dust, the
@@ -22,7 +23,7 @@ rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
     generator ran in SLICES over the lane: each lane tick's instructions,
     the tick the record was made, printed), the RUN block's node, from,
     jumps and visited bit moved, and FLT's ring holds EVT_LANE and
-    EVT_SYSREC as 18.19 encodes them;
+    EVT_SYSREC as 18.20 encodes them;
   * per adapter: Hercules, CGA and the planar card (RRG_FMT 1, 2, 4);
   * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
     shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK.
@@ -47,8 +48,6 @@ import t_regulus_navmod as M                                # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 
 K = dict(M.K)
-K["FS_events2"] = 8                     # (rrsimeq.inc: the block's events2;
-K["FEV2_GATE"] = 0x4000                 # checked against rrsim below)
 K["FEVT_SYSREC"] = S.EVT_SYSREC
 STATE, SCENE = M.STATE, M.SCENE
 GSEED = 0x2A17
@@ -195,26 +194,23 @@ def session(img, adapter, stats, gap=GAP):
             h.mu.mem_write(SCENE << 4, bytes(sc))
         return p
 
-    def gaterule():
-        def p():
-            st = h.state()
-            o = K["FS_events2"]
-            v = struct.unpack_from("<H", st, o)[0] | K["FEV2_GATE"]
-            struct.pack_into("<H", st, o, v)
-            h.set_state(st)
-            r.st.events2 |= K["FEV2_GATE"]
-        return p
-
     def fly(n):
         for t in range(n):
             step(0x0008 if t < 20 else 0x0040 if t < 30 else 0)
 
-    def through(node, poke):
+    def through(node, poke, midpoke=None):
         assert r.lane(node)
         step(0, poke)
         n = 0
         while N.NavView(r.st.nav).mode == N.NM_LANE:
-            step(0)
+            if n == 50 and midpoke:     # a choice in the lane: taken, ignored
+                step(0, midpoke)
+                sc = h.scene()
+                if sc[K["RRSL"] + K["RRSL_LANE"]]:
+                    raise Part(box["tick"], "a choice in the lane was not taken")
+                stats["ignored"] = stats.get("ignored", 0) + 1
+            else:
+                step(0)
             n += 1
             if n > 400:
                 raise Part(box["tick"], "no arrival")
@@ -225,17 +221,17 @@ def session(img, adapter, stats, gap=GAP):
             fly(gap)
             nb = r.g["nodes"][r.node]["nb"]
             to = next((j for j in nb if j not in seen), nb[0])
-            through(to, door(to))
+            through(to, door(to), door(nb[-1]) if k == 1 else None)
             seen.add(to)
-        fly(gap)                    # THE TEMPORARY RULE: back through the gate
+        fly(gap)                    # back through the gate arrived at
         nv = N.NavView(r.st.nav)
         if nv.mode != N.NM_AREA or nv.here == 0xFF:
             raise Part(box["tick"], "after the arrival: mode %d here %d" % (nv.mode, nv.here))
-        to = G.gate_node(r.g, r.sy, nv.here)
+        to = G.gate_node(r.g, r.node, r.sy["pois"][nv.here]["name"])
         if to is None:
             raise Part(box["tick"], "here (%d) names no node" % nv.here)
-        through(to, gaterule())
-        stats["temporary"] = stats.get("temporary", 0) + 1
+        through(to, door(to))
+        stats["back"] = stats.get("back", 0) + 1
         fly(40)
     except Part as e:
         return e.args, lanes, h
@@ -245,7 +241,7 @@ def session(img, adapter, stats, gap=GAP):
 def spread(img, gseeds):
     """THE COROUTINE over every node of `gseeds`' galaxies: NAV in NM_LANE
     (jn 109, the shortest lane; stopped before its arrival), the node in
-    lnode, TICKs until RRLN_GEN is 2 ->
+    lane byte, TICKs until RRLN_GEN is 2 ->
     ([what differs], [(slices, worst tick's instructions, total, gseed,
     node)]). RRST_SYS must then be the node's system, byte for byte."""
     h = Host(img, "cga")
@@ -259,7 +255,7 @@ def spread(img, gseeds):
             st = h.state()
             st[nvo + nb["MODE"]] = N.NM_LANE
             struct.pack_into("<HH", st, nvo + nb["JT"], 0, 109)
-            st[nvo + nb["LNODE"]] = i
+            st[nvo + nb["LANE"]] = i
             st[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] = 0
             st[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
             h.set_state(st)
@@ -294,9 +290,9 @@ def main():
     allanes = {}
     for ad in ADS:
         r, lanes, h = session(img, ad, stats)
-        check(r is None, "%s: three lanes of galaxy %04X (the door twice, the temporary rule "
-              "once) in unicorn equal rrnav/rrgal, blocks and packets" % (ad, GSEED),
-              "REGULUS-SPEC 18.19: parted at tick %s: %s" % r if r else "")
+        check(r is None, "%s: three lanes of galaxy %04X (a gate's choice each, the third "
+              "back the way it came, a choice in a lane ignored) in unicorn equal rrnav/rrgal, blocks and packets" % (ad, GSEED),
+              "REGULUS-SPEC 18.20: parted at tick %s: %s" % r if r else "")
         allanes[ad] = lanes
         if r is None:
             rg = ring(h)
@@ -309,11 +305,12 @@ def main():
                   "%s: FLT's ring (no FLT here: one segment) holds the first lane's EVT_LANE "
                   "and EVT_SYSREC, the second's EVT_LANE (%s), then FULL | LOST - a second "
                   "lane in a segment" % (ad, ", ".join("%04X" % v for v in lz)),
-                  "REGULUS-SPEC 18.19's ring entries and RRSRF_LOST (flags %02X)" % fl)
+                  "REGULUS-SPEC 18.20's ring entries and RRSRF_LOST (flags %02X)" % fl)
     check(stats.get("lane", 0) == 9 and stats.get("lanearrive", 0) == 9
-          and stats.get("temporary", 0) == 3,
-          "the sessions took nine lanes and nine arrivals, three by the temporary rule (%r)"
-          % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "temporary")})
+          and stats.get("back", 0) == 3 and stats.get("ignored", 0) == 3,
+          "the sessions took nine lanes and nine arrivals, three back the way they came, "
+          "three choices in a lane ignored (%r)"
+          % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "back", "ignored")})
     # the generation's spread and the frame's cost
     for ad, lanes in allanes.items():
         for i, L in enumerate(lanes):

@@ -1572,7 +1572,7 @@ fl_things:
     je .x                           ; packed: thing 0 empty, none at all
     cmp byte [FSIM_NAV], FNM_JUMP   ; a JUMP leaves every thing behind
     je .clr
-    cmp byte [FSIM_NAV], FNM_LANE   ; ...and so does a LANE (18.19)
+    cmp byte [FSIM_NAV], FNM_LANE   ; ...and so does a LANE (18.20)
     jne .go
 .clr:
     push es

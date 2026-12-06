@@ -127,7 +127,7 @@ rg_genc:
 .ok:                            ; each POI's zone byte (zone_of)
     xor bx, bx
 .z:
-    call rg_yield               ; (a lane's slice may end here: 18.19)
+    call rg_yield               ; (a lane's slice may end here: 18.20)
     cmp bl, [SY + 3]
     jae .x
     call nv_poi
@@ -149,7 +149,7 @@ rg_genc:
 ; --- the stream --------------------------------------------------------------
 ; rg_draw - AX = the draw (0..255), the stream advanced. Clobbers DX
 rg_draw:
-    call rg_yield               ; (a lane's slice may end here: 18.19)
+    call rg_yield               ; (a lane's slice may end here: 18.20)
     mov ax, 25173
     mul word [RG_SEED]
     add ax, 13849
@@ -1394,7 +1394,7 @@ rg_check:
     clc
     ret
 .p2:
-    call rg_yield               ; (a lane's slice may end here: 18.19)
+    call rg_yield               ; (a lane's slice may end here: 18.20)
     mov [RG_I], bx
     call nv_poi
     mov di, si                  ; DI -> p

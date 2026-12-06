@@ -177,7 +177,7 @@ nv_reinit:
     mov [NV + NVB_SEL], al
     mov [NV + NVB_DEST], al
     mov [NV + NVB_TBEST], al
-    mov [NV + NVB_LNODE], al    ; (no lane: G6)
+    mov [NV + NVB_LANE], al     ; (no gate's choice, no lane: 18.20)
     mov di, RN_LANE             ; the lane's bookkeeping (RRLN_*): none
     push es
     push ds
@@ -224,7 +224,7 @@ nv_reinit:
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
 %include "rrgalg.inc"              ; the galaxy and NEW RUN (18.17, Wave G4)
-%include "rrlane.inc"              ; the lane and the arrival (18.19, Wave G6)
+%include "rrlane.inc"              ; the lane and the arrival (18.20, Wave G6)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1191,8 +1191,8 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
-    call nv_rfix                ; 0 a fresh segment's start state (18.19),
-    call nv_rpre                ;   then a run's: the segment, THE DOOR
+    call nv_rfix                ; 0 a fresh segment's start state (18.20),
+    call nv_rpre                ;   then a run's: the segment, a gate's choice
     call nv_lpre
     ; 1 the keys
     mov al, [es:nv_inp + 1]
@@ -1269,7 +1269,7 @@ nv_tick:
     mov al, [NV + NVB_MODE]
     cmp al, NM_AREA
     jne .m0
-    cmp byte [NV + NVB_LLEN], 0 ; THE LANE's request (G6, 18.19): before N,
+    cmp byte [NV + NVB_LLEN], 0 ; THE LANE's request (G6, 18.20): before N,
     je .ma                      ; J and the offer
     jmp nv_t_lane0
 .ma:
@@ -2072,7 +2072,7 @@ nv_frame:
     call nv_vpserve             ; 17.21 - a viewfinder's planet is NAV's)
     jmp short .x
 .f3:
-    cmp bl, RRMO_LANE           ; THE TUNNEL (G6, 18.19): no backdrop, no
+    cmp bl, RRMO_LANE           ; THE TUNNEL (G6, 18.20): no backdrop, no
     jne .f4                     ; direction table (the generator's scratch
     call nv_enter               ; stands between the tick's slices)
     call nv_rfix
@@ -2088,7 +2088,7 @@ nv_frame:
     jne .x
 .go:
     call nv_enter
-    call nv_rfix                ; (before SHL's F9 this frame: 18.19)
+    call nv_rfix                ; (before SHL's F9 this frame: 18.20)
     call nv_fgeom
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j

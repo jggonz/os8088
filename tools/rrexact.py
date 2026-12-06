@@ -12,7 +12,7 @@
         12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
         over a ship and a planet, with marks, markers and streaks, in a
         sub-window, drifting frame to frame, the records full, gone), or
-        lane (REGULUS-SPEC 18.19's TUNNEL alone, Wave G6: the packets NAV
+        lane (REGULUS-SPEC 18.20's TUNNEL alone, Wave G6: the packets NAV
         writes in a lane, rrgal.lane_packet - its squares coming, the bend
         turning and straightening, the glare - with the lane's dust, frame
         after frame, a short lane and a long one), or
@@ -293,7 +293,7 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
-    if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.19, G6)
+    if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.20, G6)
         lns = lane_scenes()
         if only is None:
             lns = [(n, dict(s, NOGLASS=True)) for n, s in lns]
@@ -306,7 +306,7 @@ def poses():
 
 
 def lane_scenes():
-    """REGULUS-SPEC 18.19 (Wave G6): THE TUNNEL - the marker packets
+    """REGULUS-SPEC 18.20 (Wave G6): THE TUNNEL - the marker packets
     rrgal.lane_packet makes (rrnav.asm nv_flane writes the same), with the
     lane's dust (LANE_NDUST, RRSC_MOVE LANE_MOVE): a lane of map length 19
     (120 ticks) frame by frame through its start, its middle and its last

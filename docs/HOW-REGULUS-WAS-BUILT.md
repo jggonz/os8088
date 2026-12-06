@@ -1692,6 +1692,158 @@ the whole view at once would be a design change, not a fix.
 (`adda96210`) and after; the card dumps above; the Regulus soak rows
 that reach SCR, NAV and VP.
 
+## 2026-12-06 - The galaxy map, and the gate's choice (G5, `RR_ABI` 27)
+
+G4 made a galaxy and put you in it. G5 lets you see it. G opens the
+galaxy map anywhere in a run's flight, out of a fight: every node and
+every lane from the start, the fog's scans (the system you are in, the
+ones a lane away, the ones you have visited), REGULUS always named, and
+the run's seed on the top line, so a run can be shared by its seed
+(REGULUS-SPEC 18.19). At a LANEGATE the same map opens in its CHOOSING
+form. The arrows pick a neighbour, Enter makes the choice, Esc stays.
+
+**Decisions for the owner, made in the wave.** No new mode: the looking
+form is the MAP mode with a flag, and the choosing form is the DOCK mode
+at a gate, where 17.10's placeholder used to say "not yet". Both ways into
+a gate open it: the offer's Enter inside 300 m, and flying through the
+ring. Tab steps through the candidates, beside the arrows. The plan's
+right-hand list of known systems on Hercules was not built; the
+selection's three info lines sit under the map on every card. VGA keeps
+the system map's colours rather than the plan's tier colours.
+
+**Where the choice goes.** G5 stops at the choice: G6 flies the lane, in
+parallel. Enter in the choosing form puts the node in the screens' link,
+and NAV's next tick takes it. The tick writes the node into a new byte
+of NAV's block (`lane`) and an `EVT_LANE` record into the input ring, so
+a recording replays the choice, and it says LANE NOT YET OPEN. G6's tick
+reads that byte instead of saying the note. The gate's scan in a run now
+names its lane, as DEST and SECS.
+
+**The arithmetic is checked off the glass.** The map's text and keys are
+`rrgal.py`'s: `node_info`, and the new `gmap_top`, `gmap_step` and
+`gmap_start`. The host row (`regulus-gal-mapx`) runs SCR's own routines
+under unicorn. It stubs out the drawing and reads each line as it is
+handed to the text routine. Over 12 galaxies and five run states each,
+12,196 cases (every key from every node, both forms) equal the
+reference. Its two red arms, a doctored arrow score and a doctored
+lane-to-seconds divisor, go red.
+
+**What the keys row found.** `regulus-gal-map` drives it all by keys on
+CGA, Hercules and VGA. It found three things the host row could not:
+
+- **The note vanished.** SHL empties the message line on a flying mode's
+  first frame, after NAV has spoken. A note said on that frame was never
+  seen. GO now waits one frame before it puts the choice in the link.
+- **The Makefile did not know the new file.** SCR's rule listed its
+  includes, and `rrgmap.inc` was not among them. A change to the map
+  alone rebuilt nothing. The first "break it on purpose" stayed green for
+  exactly that reason.
+- **Getting to a gate by keys is a dice roll.** An interception's draw
+  lands on whatever tick the keys do. The row stands the home system's
+  dangers down with a poke, because it is about the map, not a fight.
+
+**The Hercules title glitch** reported before this wave ("STEM ALDOR" on
+the system map) is not the game's. Hercules VRAM holds the whole title
+and the CRTC is IBM's standard set. MartyPC's capture of a Hercules
+screen starts 16 pixels in, so the first two characters are cropped. The
+G5 pictures of Hercules are rendered from VRAM for that reason.
+
+**GENERATING...** goes over NEW RUN's hint line before the run is made.
+A breakpoint inside the generator found the flight's cockpit already on
+the glass, empty: the cockpit is drawn before NAV makes the galaxy. So
+the line covers the mode change, and the 0.9 to 1.35 s of generation
+shows an empty cockpit. Moving the generation ahead of the cockpit is a
+change in the spine's order, left for the owner.
+
+**Measured.** The map's opening is drawn once on page 0 and copied to
+page 1, as N8 does for the viewfinder. It costs 452 ms on CGA, 885 ms on
+Hercules and 468 ms on VGA. An arrow costs about 10 to 12 ms before its
+three info lines. Both pages read back from VRAM equal after every step.
+SCR grew by about 4.4 KB to 18,237 bytes. That is 89% of its old 20 KB
+slot, at the edge of `rrbudget`'s failure line, so slot M3 is 28 KB now
+(63.6%) and the launch claim 378 KB.
+
+**Tested.** `regulus-gal-mapx` and `regulus-gal-map` (both red on
+purpose), the regenerated recordings, `t_regulus_sim`,
+`t_regulus_budget`, the rrgal and rrnav selfchecks. **Not tested:** the
+transit itself (G6's), and a real 5150. Every number above is MartyPC's.
+
+## 2026-12-06 - The lane, and the system made while you fly it (G6, `RR_ABI` 28)
+
+G5 let you choose a neighbour at a gate. G6 takes you there. GO starts a
+LANE: a transit of 3 to 8 seconds by the lane's length, through a tunnel
+of squares that bends a little and straightens before the end, with the
+`lane` song. There is no abort. You come out at the destination's gate,
+with that gate behind you and the sun ahead, the overlay off. That
+system did not exist when you left: NAV made it during the lane
+(REGULUS-SPEC 18.20).
+
+**The system is made in slices.** A system costs the generator 13,000
+to 55,000 instructions on the 8088, too much for one tick. So the
+generator became a coroutine without being rewritten. Three of its loops
+call `rg_yield`. When the tick's budget runs out, `rg_yield` copies the
+generator's stack (return addresses and registers) into the run block
+and returns to the tick. The next lane tick copies the stack back and
+returns into the generator. This works because the generator keeps no
+stack address anywhere, and it takes DS and ES from the tick, so a
+block that moved between ticks is harmless. Over 223 systems of eight
+galaxies the slowest is made in 74 ticks of the shortest lane's 109. In
+the real lanes it was done by tick 55 to 64. No lane has ever reached
+its end with the system unmade.
+
+**The tunnel is a marker packet.** NAV writes squares and a glare into
+the packet the renderer already draws (17.9's markers), so R3D draws the
+tunnel without a line of new code. `rrgal.lane_packet` is the reference.
+The tunnel's frames cost 156 to 246 thousand cycles on average and at
+most 306 thousand, inside the frame budget on every adapter while the
+system is being made: 19 to 31 frames a second.
+
+**The recording carries the new system.** An arrival replaces the whole
+system record, and a replay must not need the generator. So the arrival
+puts the record in the recording as `EVT_SYSREC` parts, and F9 writes
+them. A saved segment can hold only one arrival. A second lane in the
+same segment marks it LOST until the next fresh segment begins.
+
+**What the keys row found.** `regulus-lane` flies three lanes on CGA,
+Hercules and VGA and saves after each one. The second save would not
+replay. FLT starts a fresh segment of the recording in its tick, after
+NAV's, so the segment's start state held NAV's block one tick late, and
+the replay ran a tick ahead. This was older than the lane. Segments
+without a lane only got away with it because nothing in NAV's block had
+changed in that tick. NAV now keeps its block as the tick began and
+writes it into the start state after FLT has begun the segment.
+
+**The join with G5.** G6 was built in parallel with G5, behind a
+placeholder way in: the host poked the link, and a TEMPORARY rule let
+you enter a lane by flying through a gate's ring. G5's choosing form
+landed first. At the merge the temporary rule went. NAV's tick now
+takes G5's choice from the link, and the NAV block's `lane` byte holds
+the destination through the lane. G5's pad byte became `llen`. G5's
+LANE NOT YET OPEN is gone. After an arrival, G opens the map on the new
+node, with JUMPS counting it and the old node drawn as visited. The keys
+row checks that.
+
+**Space.** NAV grew by 1,608 bytes, and slot M2 grew from 24 to 32 KB
+(the owner: "do not scrimp"). NAV is 60% of the new slot, and the launch
+claim is 386 KB. NAV lives in the module cache, so the cache's spare
+room on the tightest machine fell from 12.5 KB to 10.7 KB. That room is
+for the modules still to come. When it runs out, a module that does not
+fit is read off the floppy mid-game, through the return door.
+
+**Not done, and why.** The GENERATING... line on NEW RUN still covers
+only the mode change, not the galaxy's generation, which runs in NAV's
+first tick after the cockpit is drawn. Fixing that means deferring the
+generation a tick, which changes the reference simulation. That is not
+small, so it is left for the owner, as G5 left it.
+
+**Tested.** `regulus-lane-exact` (host, unicorn, red on purpose twice),
+`regulus-lane` (MartyPC on three adapters, red on purpose),
+`regulus-gal-map` through a real GO, `t_regulus_sim` with a three-lane
+recording, and `rrexact`'s 27 tunnel packets on all four renderers.
+**Not tested:** a real 5150, and kern_mega's disks (the lane adds no
+segment arithmetic, but no row has run it there). Every number above is
+MartyPC's or unicorn's.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

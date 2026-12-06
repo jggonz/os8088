@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""t_regulus_galmap - Regulus Run's GALAXY MAP as ASSEMBLED in SCR
+(apps/regulus/rrgmap.inc in a private tree's rrscr.bin) says what the
+reference says, on an 8086 emulated by unicorn (REGULUS-SPEC 18.19 in
+docs/REGULUS-SPEC.md, Wave G5).
+
+Host only, no MartyPC: t_regulus_genmod's Scr harness, the module laid at a
+paragraph with a STATE of its own holding a RUN block (`rrgal.new_run`) and
+the node's system. The map's routines are NEAR procs, entered at their
+listing offsets; the drawing ones (nv_fill, nv_glanes, nv_glabs, nv_gnodes,
+nv_scopy, nv_gsover) are a `ret` in the row's copy of the image, and
+nv_gtext - the one way a line reaches the glass - is a `ret` whose entry is
+hooked: the row reads the line it was handed out of nv_gtb.
+
+  * nv_gopen, LOOKING and CHOOSING, over many galaxies and run states (a path
+    toward REGULUS, every node's visited bit as `run_state` has it): the top
+    line is `gmap_top` (the run's SEED, G-S15), the three info lines are
+    `node_info`, the foot is `gmap_foot`, the selection starts at
+    `gmap_start` (choosing: the node the gate HERE leads to);
+  * nv_gstep for every key from every node, both forms, equals `gmap_step`;
+    nv_ginfo after the step equals `node_info` for the new selection;
+  * the EXPANDER's gate in a run (18.19 amends 18.9): every gate POI of every
+    node's system, its scan's DEST and SECS are the far node's name and
+    `lane_secs(lane_len)` - `rrgal.expand(sy, i, dest, secs)`; with
+    RRSNF_RUN clear, the defaults (`expand(sy, i)`);
+  * EVT_LANE on the host: `rrsim.apply_event` sets the block's `lane` and
+    `llen` (its two bytes, G6), and a recording carrying one replays it;
+  * RED ARMS: a doctored arrow score (`shl cx, 1` gone: along + |across|)
+    DIFFERS from gmap_step, and a doctored lane-to-seconds constant DIFFERS
+    from the expander's reference - the row can fail.
+
+    python3 tests/unit/t_regulus_galmap.py [--seeds N]
+"""
+import os
+import re
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrsim                                                # noqa: E402
+import rrtext as rrtextk                                    # noqa: E402
+import t_regulus_genmod as T                                # noqa: E402
+from unicorn import UC_HOOK_CODE                            # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,  # noqa: E402
+                               UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES,
+                               UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
+
+K = T.K
+SYS = K["RRST_SYS"]
+RUN = K["RRST_RUN"]
+KEPT = G.run_at(G.RUN_KEPT)
+NVB = rrsim.nvb()
+NV = K["RRST_NAV"]
+SEEDS = 12
+RET = 0xFFF0                    # a near call's return: where a run stops
+KEYS = G.GM_KEYS
+
+
+def seedlist(n):
+    out = [0x2A17, 0xC0DE, 0, 0xFFFF]
+    s = 0
+    while len(out) < n:
+        out.append((s * 2654435761 >> 9) & 0xFFFF)
+        s += 1
+    return out
+
+
+class Lst(object):
+    """Offsets out of rrscr.lst: a label's, and the bss a line names."""
+    def __init__(self, path):
+        self.L = open(path).read().split("\n")
+
+    def label(self, name):
+        for k, ln in enumerate(self.L):
+            if re.search(r"\s%s:" % re.escape(name), ln):
+                for j in range(k, k + 8):
+                    m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
+                    if m:
+                        return int(m.group(1), 16)
+        raise SystemExit("t_regulus_galmap: no label %s" % name)
+
+    def bss(self, name):
+        """The address of [name]: the first instruction naming it alone."""
+        pat = re.compile(r"\[%s\]" % re.escape(name))
+        for ln in self.L:
+            if pat.search(ln):
+                m = re.search(r"\[([0-9A-F]{2})([0-9A-F]{2})\]", ln)
+                if m:
+                    return int(m.group(2) + m.group(1), 16)
+        pat = re.compile(r"mov di, %s$" % re.escape(name))   # an address loaded
+        for ln in self.L:
+            if pat.search(ln.rstrip()):
+                m = re.search(r" BF\[([0-9A-F]{2})([0-9A-F]{2})\]", ln)
+                if m:
+                    return int(m.group(2) + m.group(1), 16)
+        raise SystemExit("t_regulus_galmap: no [%s]" % name)
+
+
+STUBS = ("nv_fill", "nv_glanes", "nv_glabs", "nv_gnodes", "nv_scopy", "nv_gsover", "nv_gtext")
+CELLS = ("nv_gsel", "nv_gat", "nv_gcho", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat")
+
+
+class Map(T.Scr):
+    def __init__(self, img, text, lst):
+        self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo")}
+        self.cell = {n: lst.bss(n) for n in CELLS}
+        im = bytearray(img)
+        for n in STUBS:
+            im[self.off[n]] = 0xC3                      # ret
+        T.Scr.__init__(self, bytes(im), text)
+        self.lines = []
+        a = (T.MOD << 4) + self.off["nv_gtext"]
+        self.mu.hook_add(UC_HOOK_CODE, self._text, begin=a, end=a)
+
+    def _text(self, uc, addr, size, ud):
+        b = bytes(uc.mem_read((T.MOD << 4) + self.cell["nv_gtb"], 80))
+        self.lines.append(b[:b.index(0)].decode("latin-1"))
+
+    def near(self, name, ax=0, dx=0):
+        mu = self.mu
+        mu.reg_write(UC_X86_REG_SS, T.STK)
+        mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 2)
+        mu.mem_write((T.STK << 4) + 0xFFF0 - 2, struct.pack("<H", RET))
+        for r, v in ((UC_X86_REG_CS, T.MOD), (UC_X86_REG_DS, T.MOD), (UC_X86_REG_ES, 0),
+                     (UC_X86_REG_AX, ax), (UC_X86_REG_DX, dx), (UC_X86_REG_BX, 0),
+                     (UC_X86_REG_IP, self.off[name])):
+            mu.reg_write(r, v)
+        self.lines = []
+        mu.emu_start((T.MOD << 4) + self.off[name], (T.MOD << 4) + RET, count=5000000)
+        return mu.reg_read(UC_X86_REG_AX) & 0xFF
+
+    def peek(self, name):
+        return self.mu.mem_read((T.MOD << 4) + self.cell[name], 1)[0]
+
+    def poke1(self, name, v):
+        self.mu.mem_write((T.MOD << 4) + self.cell[name], bytes([v]))
+
+
+def state(scr, g, blk, path, run=True):
+    """The run's block in STATE at path[-1], having crossed path's lanes."""
+    at = path[-1]
+    b = bytearray(blk)
+    b[K["RRRN_NODE"]] = at
+    struct.pack_into("<H", b, K["RRRN_JUMPS"], len(path) - 1)
+    vis = 0
+    for v in path:
+        vis |= 1 << v
+    struct.pack_into("<I", b, K["RRRN_VISITED"], vis)
+    scr.poke(RUN, b)
+    fl = K["RRSNF_SET"] | K["RRSNF_SYS"] | (K["RRSNF_RUN"] if run else 0)
+    scr.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl])
+    sy = G.generate(G.node_context(g, at))
+    scr.poke(SYS, G.system_bytes(sy) + bytes(512 - len(G.system_bytes(sy))))
+    return sy
+
+
+def paths(g):
+    """Run states: home alone, then 1..3 hops toward REGULUS, and one by a
+    neighbour that is not on that way (a visited node off the path)."""
+    out = []
+    for n in range(4):
+        p, _ = G.run_state(g, n)
+        if g["regulus"] in p[:-1]:
+            break
+        out.append(p)
+    h = g["home"]
+    for j in g["nodes"][h]["nb"]:
+        if len(out) and j not in out[-1]:
+            out.append([h, j, h])
+            break
+    return out
+
+
+def mapcheck(scr, seeds, deep=True):
+    """-> (what differs, cases compared)"""
+    bad, n = [], 0
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for path in paths(g):
+            at, vis = path[-1], set(path)
+            sy = state(scr, g, blk, path)
+            gates = [i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_GATE]
+            for cho in (0, 1):
+                runs = [None] if not cho else gates
+                for gi in runs:
+                    if cho:
+                        scr.poke(NV + NVB["HERE"], [gi])
+                    scr.poke1("nv_gcho", cho)
+                    scr.near("nv_gopen")
+                    got = scr.lines
+                    sel = G.gmap_start(g, at, bool(cho), sy["pois"][gi]["name"] if cho else None)
+                    want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel)
+                            + [G.gmap_foot(bool(cho))])
+                    n += 1
+                    gs = scr.peek("nv_gsel")
+                    if got != want or gs != sel:
+                        bad.append("seed %04X at %d %s: sel %d/%d %r != %r" % (
+                            seed, at, "choosing" if cho else "looking", gs, sel, got, want))
+                        return bad, n
+                    if not deep and cho:
+                        continue
+                    cand = g["nodes"][at]["nb"] if cho else range(len(g["nodes"]))
+                    for s in cand:
+                        for k, key in enumerate(KEYS):
+                            scr.poke1("nv_gsel", s)
+                            a = scr.near("nv_gstep", dx=k << 8)
+                            w = G.gmap_step(g, at, s, key, bool(cho))
+                            n += 1
+                            if a != w:
+                                bad.append("seed %04X at %d %s: from %d %s guest %d rrgal %d" % (
+                                    seed, at, "choosing" if cho else "looking", s, key, a, w))
+                                return bad, n
+                        if not cho:
+                            scr.poke1("nv_gsel", s)
+                            scr.near("nv_ginfo")
+                            w = G.node_info(g, vis, at, s)
+                            n += 1
+                            if scr.lines != w:
+                                bad.append("seed %04X at %d sel %d: %r != %r" % (
+                                    seed, at, s, scr.lines, w))
+                                return bad, n
+                    if not deep:
+                        break
+    return bad, n
+
+
+def gates(scr, seeds):
+    """The expander's gates in a run, and out of one -> (what differs, n)"""
+    bad, n = [], 0
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for at in range(len(g["nodes"])):
+            for run in (True, False):
+                sy = state(scr, g, blk, [at], run)
+                for i, q in enumerate(sy["pois"]):
+                    if q["kind"] != N.K_GATE:
+                        continue
+                    got = scr.entry(None, rrtextk.TK_POI, i)
+                    j = G.gate_node(g, at, q["name"]) if run else None
+                    if j is None:
+                        w = G.expand(sy, i)
+                    else:
+                        w = G.expand(sy, i, g["nodes"][j]["name"],
+                                     G.lane_secs(G.lane_len(g, at, j)))
+                    n += 1
+                    if got is None or got[:len(w)] != w:
+                        bad.append("seed %04X node %d gate %d %s: guest %r rrgal %r" % (
+                            seed, at, i, "run" if run else "no run", got and got[:len(w)], w))
+                        return bad, n
+            if run is False and n > 400:
+                break
+    return bad, n
+
+
+class Map2(Map):
+    def entry(self, rec, kind, poi):
+        """Scr.entry with the record already in STATE (rec None)"""
+        if rec is None:
+            keep = bytes(self.mu.mem_read((T.STATE << 4) + SYS, 512))
+            return T.Scr.entry(self, keep, kind, poi)
+        return T.Scr.entry(self, rec, kind, poi)
+
+
+def main():
+    nseeds = SEEDS
+    if "--seeds" in sys.argv:
+        nseeds = int(sys.argv[sys.argv.index("--seeds") + 1])
+    import os88build
+    t = os88build.tree(targets=("regulus.o88",))
+    img = open(os.path.join(t.dir, "rrscr.bin"), "rb").read()
+    text = open(os.path.join(t.dir, "rrgen", "rrtext.bin"), "rb").read()
+    lst = Lst(os.path.join(t.dir, "rrscr.lst"))
+    check(img[:4] == b"RRM1" and img[K["RRH_ID"]] == K["RRM_SCR"],
+          "rrscr.bin is a module image, id RRM_SCR", "REGULUS-SPEC 7.1")
+    t0 = time.time()
+    seeds = seedlist(nseeds)
+    scr = Map2(img, text, lst)
+    scr.call(K["RRV_INIT"])
+    bad, n = mapcheck(scr, seeds)
+    check(not bad, "%d galaxies: the map's top line, info lines, foot and start (looking and "
+          "choosing at every gate), and every key from every node, equal rrgal's gmap_top, "
+          "node_info, gmap_foot, gmap_start and gmap_step (%d cases)" % (len(seeds), n),
+          "REGULUS-SPEC 18.19: " + "; ".join(bad))
+    xb, xn = gates(scr, seeds[:6])
+    check(not xb, "the expander's gates in a run: DEST the far node and SECS the lane's "
+          "transit, and the defaults out of a run - %d entries equal rrgal.expand" % xn,
+          "REGULUS-SPEC 18.19: " + "; ".join(xb))
+    # EVT_LANE, host: apply_event, and a recording replays the choice
+    st0 = rrsim.new_system(nav=bytes(N.nav_init(N.KESTREL)))
+    data, fin = rrsim.record(st0, [0] * 40, events={5: [(rrsim.EVT_LANE, bytes([5, 19]))]})
+    ev = []
+    ok, msg, pst = rrsim.play(data, events=ev)
+    check(st0.nav[NVB["LANE"]] == 0xFF and fin.nav[NVB["LANE"]] == 5 and ok
+          and pst.nav[NVB["LANE"]] == 5 and pst.nav[NVB["LLEN"]] == 19
+          and ev == [(5, rrsim.EVT_LANE, bytes([5, 19]))],
+          "EVT_LANE (%d): the block's lane is 0FFh at the start; a recording with one "
+          "replays it (%s)" % (rrsim.EVT_LANE, msg),
+          "REGULUS-SPEC 18.19: a recording must replay the choice")
+    # RED ARM 1: the arrow's score without its doubled across
+    pat = bytes([0xD1, 0xE1, 0x01, 0xC8])                 # shl cx, 1 / add ax, cx
+    at = [i for i in range(len(img) - 4) if img[i:i + 4] == pat]
+    if check(len(at) == 1, "the arrow score's `shl cx, 1` is in rrscr.bin once",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[at[0]:at[0] + 2] = b"\x90\x90"
+        rs = Map2(bytes(red), text, lst)
+        rs.call(K["RRV_INIT"])
+        rb, _ = mapcheck(rs, seeds[:4])
+        check(rb, "RED ARM: a doctored arrow score DIFFERS from gmap_step",
+              "if not, this row compares nothing")
+        if rb:
+            print("t_regulus_galmap: red arm 1: %s" % rb[0][:160])
+    # RED ARM 2: the lane's seconds (3 + (L - 16) * 5 // 48): 48 -> 40
+    pat = bytes([0xB9, 48, 0])                            # mov cx, 48
+    at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
+    if check(len(at) == 1, "lane_secs' divisor is in rrscr.bin once",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[at[0] + 1] = 40
+        rs = Map2(bytes(red), text, lst)
+        rs.call(K["RRV_INIT"])
+        rb, _ = gates(rs, seeds[:6])
+        check(rb, "RED ARM: a doctored lane transit DIFFERS from the expander's reference",
+              "if not, the gate arm compares nothing")
+        if rb:
+            print("t_regulus_galmap: red arm 2: %s" % rb[0][:160])
+    print("t_regulus_galmap: %d map cases, %d gate entries in %.0f s" % (n, xn, time.time() - t0))
+    done("t_regulus_galmap")
+
+
+if __name__ == "__main__":
+    main()

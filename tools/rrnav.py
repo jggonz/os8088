@@ -1705,7 +1705,7 @@ TUNABLES = [
 # --- THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's simulation state, at RRST_NAV
 # of STATE, inside the 512 bytes a recording's start state holds, and in the
 # checkpoint CRC after the simulation block. (name, struct fmt, count)
-NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP, NM_LANE = range(5)   # (NM_LANE: G6, 18.19)
+NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP, NM_LANE = range(5)   # (NM_LANE: G6, 18.20)
 NVF_OVERLAY, NVF_CONTACT, NVF_OFFER, NVF_LONG = 1, 2, 4, 8
 NVF_START, NVF_TAB = 16, 32      # (Wave N4) the flight's first tick; Tab's latch
 NAV_BLOCK = [
@@ -1732,8 +1732,11 @@ NAV_BLOCK = [
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
     ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
-    ('lnode', 'B', 1),      # G6 (18.19): the lane's destination node, FFh none
-    ('llen', 'B', 1),       # ...its map length: a REQUEST in AREA, 0 none
+    ('lane', 'B', 1),       # G5/G6 (REGULUS-SPEC 18.19): the node a gate's choosing
+    #                         form chose (EVT_LANE), FFh none - the lane's
+    #                         destination until the arrival
+    ('llen', 'B', 1),       # G6: its map length - with lane, a REQUEST in AREA
+    #                         (the tick starts the lane); 0 none
 ]
 
 
@@ -1911,8 +1914,10 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 # the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
-           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY']
+           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART']
 RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
+RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
+#                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
 IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
            'GATE TRANSIT NOT YET OPEN', 'SCAN ONLY', 'SALVAGE NOT YET AVAILABLE']
@@ -2039,7 +2044,7 @@ def nav_init(sy, at=None):
     nv = NavView(bytearray(nav_block_layout()[1]))
     nv.flags = NVF_START
     nv.keys = NV_KEYS
-    nv.sel = nv.dest = nv.tbest = nv.lnode = 0xFF
+    nv.sel = nv.dest = nv.tbest = nv.lane = 0xFF
     nv.here = at
     P = list(ppos(sy['pois'][at]))
     nv.P = nv.P0 = nv.Ps = P
@@ -2191,7 +2196,7 @@ def nav_tick(st, sy, inp):
     # 7 by mode
     mode = nv.mode
     ap = None
-    if mode == NM_AREA and nv.llen:     # THE LANE (G6, 18.19): the door's
+    if mode == NM_AREA and nv.llen:     # THE LANE (G6, 18.20): the door's
         depart(st)                      # request, before N, J and the offer
         nv.mode = NM_LANE
         nv.jt, nv.jn = 0, lane_ticks(nv.llen)
@@ -2200,7 +2205,7 @@ def nav_tick(st, sy, inp):
         nv.set_items([])
         nv.grace = 0
         ev.mode = MO_LANE
-        ev.event = ('lane', nv.lnode)
+        ev.event = ('lane', nv.lane)
     elif mode == NM_AREA:
         if rose & K_NAV:
             if contact:
@@ -2357,7 +2362,7 @@ def lane_ticks(length):
 
 
 def lane_arrive(st, sy, nv):
-    """THE ARRIVAL out of a lane (REGULUS-SPEC 18.19): the record replaced
+    """THE ARRIVAL out of a lane (REGULUS-SPEC 18.20): the record replaced
     IN PLACE by st.lane_sys; at the gate named '>' + the system left, the
     gate BEHIND (ARRIVE_HU), the nose on the sun; the sun the drop-out's
     pin (dest); the overlay off; the drop-out a jump's arrival's."""
@@ -2380,7 +2385,7 @@ def lane_arrive(st, sy, nv):
     local_object(st, pois[gate])
     st.L = [0, 0, (-ARRIVE_HU) << 8]
     nv.dest = sy['light']
-    nv.lnode, nv.llen = 0xFF, 0
+    nv.lane, nv.llen = 0xFF, 0
     nv.flags = nv.flags & ~NVF_OVERLAY
     nv.mode = NM_DROP
     nv.timer = JT_DROP
@@ -2698,7 +2703,7 @@ def nav_packet(st, sy, g, row, tables=None):
         if out['bd'] is not None and out['bd'][0][0] == 2 and out['marks'] is None:
             out['marks'] = []
         return out
-    if row == 'lane':                   # THE TUNNEL (G6, 18.19): rrgal's
+    if row == 'lane':                   # THE TUNNEL (G6, 18.20): rrgal's
         import rrgal
         out['marks'] = rrgal.lane_packet(nv.jt, nv.jn, g)
         return out
@@ -2752,6 +2757,7 @@ def emit_tick():
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
           ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
+          ('NVRF_NOCHART', RF_NOCHART),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),

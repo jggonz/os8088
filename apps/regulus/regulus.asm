@@ -2514,7 +2514,7 @@ rr_keys:
 ; kern_mega refuses a load (6.3). Rows are RRMO_* (rrabi.inc).
 rr_modetab: dw rr_mtitle, rr_msetup, rr_mflight, rr_mresult, rr_mdemo
             dw rr_msystem, rr_mjump, rr_mmap, rr_mdock, rr_mpanel
-            dw rr_mjump         ; the LANE (18.19): a jump's row - NAV writes
+            dw rr_mjump         ; the LANE (18.20): a jump's row - NAV writes
                                 ; the whole packet (the tunnel), FLT ticks
 %if ($ - rr_modetab) != RR_NMODE * 2
  %error "rr_modetab: one row per RRMO_*"
