@@ -264,6 +264,15 @@ def main():
                         lambda: m.key("Enter"), "macro",
                         count=[(n, SH[n]) for n in
                                os.environ.get("SXB_COUNT", "").split()]))
+            # sh_m2call STARTS the run; the loop goes on over later ticks.
+            # A pixel settle is not its end - a turn that changes no visible
+            # cell is a quiet interval, and the CGA window SPEC.md 11.95 now
+            # opens zoomed met one: the next Macro > Run landed on a run in
+            # progress and K2 came out 1210.28 against 1234.85. Wait on the
+            # package's own flag, in the guest's seconds.
+            os88marty.until(m, lambda _: m.read(
+                seg * 16 + SH["sh_macro_running"], 1)[0] == 0,
+                "macro run %d to finish" % (i + 1), poll=0.5, guest=120)
             os88marty.settle(m, limit=240)
             msg = u16(m.read(seg * 16 + SH["sh_msg"], 2))
             got.setdefault("macromsg", []).append(
