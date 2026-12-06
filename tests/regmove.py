@@ -177,10 +177,10 @@ def main():
 
         # --- close PAINT: the hole above Note Pad's region ----------------------
         pt = uncovered(m, S, pt_win, prefer_title=True)
-        if pt is None:
-            print("FAIL: Paint is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+        if pt is None:              # SPEC.md 11.95: a CGA window opened
+            dispcp.raise_covered(m, mo, S, pt_win.i)    # zoomed over it
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(pt_win.x + 8, pt_win.y + 9)          # its close box
         os88marty.settle(m)
@@ -233,10 +233,10 @@ def main():
         # RAISE THE FILLER FIRST: a key goes to the front window, and by now
         # the Disk window is on top of it.
         pt = uncovered(m, S, fl_win, prefer_title=True)
-        if pt is None:
-            print("FAIL: the Filler's title bar is wholly covered")
-            return 1
-        mo.click(*pt)
+        if pt is None:              # SPEC.md 11.95: a CGA window opened
+            dispcp.raise_covered(m, mo, S, fl_win.i)    # zoomed over it
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         for i in range(5):                  # fill, ask, fill, ask...
             m.key("KeyA")
@@ -300,10 +300,10 @@ def main():
 
         # 5: it still DRAWS - the repaint goes through W_SEG and W_DISP
         pt = uncovered(m, S, ca_win2, prefer_title=True)
-        if pt is None:
-            print("FAIL: Note Pad's title bar is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+        if pt is None:              # SPEC.md 11.95: a CGA window opened
+            dispcp.raise_covered(m, mo, S, ca_win2.i)    # zoomed over it
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         park(mo, m)
         shot1 = m.vram("cga")

@@ -767,8 +767,11 @@ class UI:
         # carrying snapw's caveat: on an extended desktop the window's display
         # may not be the primary, and a caller that lands elsewhere should
         # read the record rather than trust this.
+        # ...judged WHERE IT LANDS: wm_flush asks W_X = 0, so a band-wide
+        # window dragged to x >= 8 (runclipcga's CGA Disk window, opened
+        # zoomed) is an ordinary one there and snaps the +7 way
         try:
-            span = self.spans(w)
+            span = self.spans(w) and x < 8
         except Exception:
             span = False
         try:                        # ...and display 1's left edge snaps
@@ -1854,12 +1857,14 @@ class UI:
         """The centre of column button k: CH_OPEN (Open/Save), CH_CANCEL,
         CH_DRIVE (SPEC.md 38.3) - fm_rgt + 5, 20px apart, off the window."""
         w = win if win is not None else self.chooser()
-        # a chooser as wide as the screen - CGA opens it zoomed, SPEC.md
-        # 11.95 - has neither side border (11.95.2/.3): content from W_X, W_W
-        span = self.spans(w)
-        cx = w.x if span else w.x + 1
+        # fm_layout's own arithmetic (kernel/files.inc): the content LEFT is
+        # wm_bord's - W_X itself for a window spanning its display, which CGA
+        # opens the chooser as (SPEC.md 11.95.2) - but fm_cw is W_W - 2 either
+        # way, so fdlg_brect's column (fm_rgt + 5) sits at the same distance
+        # from the window's right edge zoomed or not
+        cx = w.x if self.spans(w) else w.x + 1
         cy = w.y + w.title_h + 1
-        rgt = cx + ((w.w if span else w.w - 2) - geom.FM_CHCOLW) - 1
+        rgt = cx + (w.w - 2 - geom.FM_CHCOLW) - 1
         return (rgt + 5 + geom.FM_BTN_W // 2,
                 cy + 2 + 20 * k + geom.FM_BTN_H // 2)
 

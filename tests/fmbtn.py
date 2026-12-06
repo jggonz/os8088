@@ -68,13 +68,17 @@ VW = 640                        # [vid_w], read once the machine is up
 
 
 def brect(w, which):
-    """fm_brect's answer, computed the way fm_btab says. ABSOLUTE, inclusive."""
-    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
-    # has neither side border (11.95.2/.3): content from W_X, W_W wide
-    span = w[0] == 0 and w[2] >= VW
-    cx, cy = (w[0] if span else w[0] + 1), w[1] + TITLE_H
-    cw = w[2] if span else w[2] - 2
-    rgt = cx + cw - 1
+    """fm_brect's answer, computed the way fm_btab says. ABSOLUTE, inclusive.
+
+    Off the guest's own fm_layout words ([fm_rgt], [fm_cy], [fm_cw]) - the
+    very ones fm_brect measures back from - rather than a border model of
+    the window: SPEC.md 11.95.2/.3 made the content edges depend on where
+    the window sits and on the adapter (CGA's zoomed window, its added
+    column), and a model re-derived here was a pixel off at the right and
+    then two the other way. The window `w` is the one fm_layout last laid
+    out, the acting Disk window."""
+    rd = lambda n: int.from_bytes(m.read(m.sym(n), 2), "little")
+    rgt, cy, cw = rd("fm_rgt"), rd("fm_cy"), rd("fm_cw")
     need, back = FM_BTAB[which]
     if cw < need:
         return None
