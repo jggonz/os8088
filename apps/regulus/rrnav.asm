@@ -4060,5 +4060,6 @@ nv_lmask    equ nv_zero + 90
 nv_gly      equ nv_lmask + 768
 nv_ppid     equ nv_ppic + 1
 nv_strk     equ nv_gly + 512        ; dw NV_STREAK_T for this adapter
-NV_BSS      equ nv_strk + 2 - rr_image_end
+nv_cgak     equ nv_strk + 2         ; dw nv_cgat's colours (nv_ik, nv_pp)
+NV_BSS      equ nv_cgak + 2 - rr_image_end
     RR_MODULE_END NV_BSS

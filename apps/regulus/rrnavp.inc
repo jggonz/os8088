@@ -199,6 +199,10 @@ nv_put:
     mov [nv_pp], al
     cmp byte [nv_fmt], RRF_2BPP
     jne .p
+    mov ax, [nv_ik]             ; (nv_ik, nv_pp: the table already theirs?)
+    cmp ax, [nv_cgak]
+    je .p
+    mov [nv_cgak], ax
     xor bx, bx                  ; CGA: a nibble's four pixels -> a byte
 .n:
     xor al, al
@@ -249,6 +253,16 @@ nv_put:
     mov si, [nv_s]
     mov cx, [nv_pw]
     cld
+    cmp si, nv_zero             ; A FILL (black, every format's 0, the map
+    jne .t                      ; mask at rest): the bytes, stored
+    cmp byte [nv_cpb], 1
+    je .z
+    shl cx, 1
+.z:
+    xor al, al
+    rep stosb
+    jmp short .nr
+.t:
     mov al, [nv_fmt]
     cmp al, RRF_1BPP
     je .h
@@ -356,7 +370,10 @@ nv_mclr:
     push ds
     pop es
     mov di, nv_lmask
-    mov cx, NVP_MW * NVP_MH / 2
+    mov ax, [nv_lw]             ; (the rows a line can use, its width only)
+    mov cx, NVP_MH / 2
+    mul cx
+    mov cx, ax
     xor ax, ax
     cld
     rep stosw
@@ -456,6 +473,16 @@ nv_gstr:
     pop cx
     inc dx
     loop .l
+.x:
+    ret
+
+; nv_gstrd - nv_gstr when the line is drawn (a line only counted, or one
+; the teletype passes over, builds no glyphs; the caller takes SI from BX)
+nv_gstrd:
+    cmp byte [nv_fdraw], 0
+    je .x
+    cmp byte [nv_lskip], 0
+    je nv_gstr
 .x:
     ret
 
@@ -632,7 +659,7 @@ nv_fline:
     call nv_snthe
     mov cx, 12
     mov dx, 1
-    call nv_gstr
+    call nv_gstrd
     pop es
     pop si
     mov [nv_fval], si
@@ -654,7 +681,7 @@ nv_fline:
     pop dx
     push bx
     mov dx, [nv_flab]
-    call nv_gstr
+    call nv_gstrd
     pop bx
     mov si, bx
     cmp byte [es:si], 0
@@ -706,7 +733,7 @@ nv_fline:
 .tt1:
     push bx
     mov dx, 1
-    call nv_gstr
+    call nv_gstrd
     pop si
     mov [nv_fsi], si
     mov byte [nv_link2], NVC_VAL
