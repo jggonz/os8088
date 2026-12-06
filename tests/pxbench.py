@@ -52,7 +52,7 @@ print = functools.partial(print, flush=True)
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, "tests"); sys.path.insert(0, "tools")
 import os88marty as M
-import os88ui, os88build
+import os88ui, os88build, os88geom
 from pxsyms import pkg_syms, instance, u16
 
 HZ = 4772727
@@ -174,6 +174,17 @@ def session(disk, pics, work, machine=None):
         px = Guest(m, seg)
         M.until(m, lambda _: px.W("px_ndone") and px.idle(), "the first open",
                 poll=0.05, limit=1800)
+        # THE WINDOW THE FIGURES WERE TAKEN IN. SPEC.md 11.95 opens a
+        # resizable window ZOOMED to CGA's whole desktop band now, and
+        # SPEC.md 106.17's figures are PiXEL's own window: a 640x178 canvas
+        # is more to compose, and the zoom step read 1.05 s against a 1.00 s
+        # ceiling for that reason alone. Restored, the bench measures what
+        # its ceilings describe.
+        w = ui.window("PiXEL")
+        if w.x == 0 and w.w >= os88geom.word(m, "vid_w", S):
+            ui.unzoom(w)
+            M.until(m, lambda _: px.idle(), "the restored canvas",
+                    poll=0.05, limit=120)
         ui.settle()
         ui.mo.to(2, 2)                  # the pointer off the canvas
         ui.settle()
