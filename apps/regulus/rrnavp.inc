@@ -274,6 +274,10 @@ nv_put:
     mov ah, [nv_ik]
     xor ah, [nv_pp]
     mov dl, [nv_pp]
+    or dl, dl                   ; (ink on black: the mask itself)
+    jnz .hl
+    rep movsb
+    jmp short .nr
 .hl:
     lodsb
     and al, ah
@@ -327,14 +331,26 @@ nv_pplan:
 .p1:
     xor bh, bh
     test [nv_pp], bl
-    jz .pb
+    jz .p2
     dec bh
+.p2:
+    or ah, ah                   ; the plane's ink and paper the same: its
+    jnz .p3                     ; paper, stored
+    mov al, bh
+    rep stosb
+    jmp short .p4
+.p3:
+    or bh, bh                   ; ink on black: the mask itself
+    jnz .pb
+    rep movsb
+    jmp short .p4
 .pb:
     lodsb
     and al, ah
     xor al, bh
     stosb
     loop .pb
+.p4:
     pop cx
     pop di
     pop si

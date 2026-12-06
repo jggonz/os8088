@@ -70,15 +70,18 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 11 | TABLES | 8 | `RRSEG_TABLES` |
 | 12 | MODELS | 16 | `RRSEG_MODELS` |
 | 13 | the MODULE CACHE, row 0 (section 7.4) | 56 | `RR_CACHE0_KB` |
-| 14 | the module cache, row 1 | 32 | `RR_CACHE1_KB` |
+| 14 | the module cache, row 1 | 40 (32 until Wave N6) | `RR_CACHE1_KB` |
 | 15..26 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC | - | - |
 | 27 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
+| 28 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
 
 Slot M2 is the last slot (number 7) so that no other slot's number moved
 when it arrived; the shared segments follow the slots in the part table.
 
-The launch claim is **298KB** plus the spine: 210KB of slots and shared
-segments and the 88KB module cache. `RR_ABI` 9's was 242KB; Phase 2 added
+The launch claim is **306KB** plus the spine: 210KB of slots and shared
+segments and the 96KB module cache (298KB and 88KB until Wave N6, whose
+NAV - 18.8KB of image with its screens - could not be brought into a 32KB
+second row beside a lone Hercules' or a VGA's R3D: the row is 40KB). `RR_ABI` 9's was 242KB; Phase 2 added
 slot M2 (24KB) and the cache's second row (32KB).
 
 **The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
@@ -1174,8 +1177,9 @@ Nothing else changes, because modules never call each other.
 
 **The modules this machine loads are held EXPANDED in the launch claim and
 no load inside the bracket reads the disk, on any kernel** (6.3). The
-cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 56KB and 32KB,
-`RR_CACHE0_KB` and `RR_CACHE1_KB`, 88KB - and a DIRECTORY over them. Their
+cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 56KB and 40KB,
+`RR_CACHE0_KB` and `RR_CACHE1_KB`, 96KB (row 1 was 32KB until Wave N6) -
+and a DIRECTORY over them. Their
 words are in `rr_segd` after the shared segments and in `rr_rlist`, so a
 real-mode bracket on kern_mega reaches each at its paragraph; they are not
 shared segments and no module sees them.
@@ -1923,7 +1927,9 @@ on all four paths (`MACHINE ADAPTER fx` runs them alone).
 
 In R3D's own image, generated at build time into `build/rrgen/` by
 `tools/rrtables.py --emit` and `tools/rrmodel.py build --emit` and never
-committed; TABLES and MODELS stay unassigned. R3D is their only reader, and
+committed; TABLES holds the ART (13.5) and MODELS the panel TEXT and the
+console form's save-under (17.12, Wave N6) - the props of N7 need another
+home or a share of it. R3D is their only reader, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once a load.
 
@@ -4829,7 +4835,12 @@ four OPTIONS, each a key byte with bit 7 set, its label, a NUL and one byte
 naming its OUTCOME - an interaction handler's id (17.10). `RRSPF_CHOICE`
 says an answer is owed; the answer is written to `RRSP_ANSWER`, the handler
 runs at the next tick, and because it changes the run it is an EVENT in
-the recording (17.14). Planned, not built.
+the recording (17.14). **Built in Wave N6** as far as the panel goes: the
+options are drawn as a list, Up and Down move the choice, Enter takes it,
+`RRSP_ANSWER` is written and the OUTCOME byte acted on by NAV's FRAME -
+`CLOSE` 0 (the panel down), `DOCK` 1 (the dock screen, 17.10), `PAY` 2 (not
+built: `NO CREDITS YET` on the message line). No outcome changes the run
+yet, so none is an event; the first that does owes 17.14 its event.
 
 **The panel record** (`RRSP`, 1024 of SCENE): the OPEN entry and how to
 show it. Its opener writes it and bumps the serial; serial 0 closes.
@@ -4844,36 +4855,169 @@ show it. Its opener writes it and bumps the serial; serial 0 closes.
 | 10 `RRSP_ANSWER` | db the option taken, 0 none |
 | 16 `RRSP_TEXT` | the entry, at most `RRSP_MAXTEXT` (496) bytes |
 
-**Who draws.** The CONSOLE form is slot V's: the console is VID's and
-VP's, as its instruments are. V draws it in its HUD pass, a line a call
-(13.3's "at most one redraw a frame"), draws no instrument under it while
-it is up, and at serial 0 puts the console's art back and lets every
-instrument's cache go stale - DBG's rule (16.1) with the roles reversed.
-`RRV_V_PANEL` is reserved in case the HUD verb cannot carry it. The
-VIEWFINDER form is its module's: in mode `PANEL` the row's `M2.FRAME`
-draws the text straight onto the card inside the view (on both pages of a
-mode that flips), writes a packet with the object and its sub-window (or
-none), and R3D draws only that; V presents; closing sets the video mode
-afresh, as leaving the map does.
+**Who draws - NAV, both forms (Wave N6; the owner's brief left it open).**
+The panel is NAV's (slot M2, `apps/regulus/rrnavp*.inc`): it opens a form,
+fills the record, draws it and takes it down; VID only stays out of its
+way. VID had about 400 bytes left (VIDH at 87.4% of its slot), and a VID
+that drew the console form would have needed its text engine, the wrap,
+the options and the save in all three of its builds. So:
+
+- **The CONSOLE form** is drawn by NAV's FRAME straight onto the card over
+  the lower console's LEFT and RIGHT blocks (the layout's `LY_CL`, `LY_CR`:
+  320x200 the blocks at bytes 0-13 and 25-39 of rows 152-192; Hercules
+  bytes 1-32 of rows 256-327 and 56-87 of rows 252-337), on every page of a
+  mode that flips. Before it draws, NAV **saves the blocks' card bytes** in
+  MODELS above the text (`NVP_SAVE`, 6144: CGA 2,378 bytes, mode 0Dh 9,512
+  for two pages of four planes, Hercules 10,112 for two pages; 10,240 there
+  are) and sets **`RRSI_CONS`** (the byte after the NOTE's serial, inside the
+  block VID compares). VID's instruments in those blocks are the LAST
+  `RP_NBLOCK` (6) of its list (`rrpanel.blocks_last`: the speed and energy
+  bars, the frame rate, the target's name and range, the rounds); while
+  `RRSI_CONS` is set its round robin counts them out (`vid_cons`), so their
+  pixels and caches stand still under the form. At the close NAV puts the
+  saved bytes back and clears the byte: card and caches agree again, and
+  **no VID verb was added** - `RRV_V_PANEL` stays reserved, `RRSP_COLS` and
+  `RRSP_ROWS` unwritten. The scanner, the message line, the side gauges and
+  the portraits stay live: they are not in the blocks. The urgent WARN and
+  LOCK texts lie in the right block, so any change of theirs - a lock, a
+  missile - closes the form first (below). A mode set (F10's debugger, a
+  return door) draws the cockpit afresh: NAV notices the geometry's
+  generation and forgets the form without putting anything back.
+- **The VIEWFINDER** is the mode `PANEL` (no tick): its first frame writes
+  the picture's packet (`RRSF_EXT | RRSF_NAVX`, a new `RRSC_SEQ`, the
+  window) - a model's, or an EMPTY one for a planet, a portrait or nothing,
+  so R3D makes the window geometry and forgets the view's last frame and
+  presents none of it again; its second frame draws the whole view - every
+  row once, the gaps black - and, for a planet, the one packet R3D draws it
+  from; then a model's packet every frame (a turn in 256 ticks, 7 s, SHL's
+  title pose, at the size ceiling's 300 hu), the teletype and the talking
+  mouth. The 20-cell message slot under the view (no HUD stage runs in
+  `PANEL`) is written by NAV: `S:CLOSE  PGDN:MORE`, or `UP/DN  ENTER:CHOOSE`
+  with options. S, C or Esc close it: the mode `SYSTEM` again, whose mode
+  set puts the cockpit and the view back.
+- **The window** (17.9's sub-window, as built - the prototype's places):
+  320x200 view bytes 4 (CGA) or 2 (mode 0Dh) wide 24 or 12, rows 16-87 of
+  the view (screen x 48-143, y 24-95); Hercules view byte 2 wide 22, rows
+  16-135 (screen x 152-327, y 32-151).
+
+**The boxes as built** (`nv_lyh`, `nv_lylo`; x in 8-pixel bytes):
+
+| | Hercules (8x8 glyphs, 10-row lines) | CGA and mode 0Dh (the small font, 6-row lines) |
+|---|---|---|
+| viewfinder title bar | bytes 17-72, rows 16-27, 8x8 | bytes 4-35, rows 8-17, 8x8 |
+| the fields, beside the picture | bytes 43-71: 29 cells x 12 lines = **348** | bytes 19-34: 32 cells x 12 lines = **384** |
+| the paragraph and the options, paged | bytes 17-72: 56 x 6 = **336** a page | bytes 4-35: 64 x 6 = **384** a page |
+| console form, left block | a title bar, then 30 cells x 6 lines | a title bar, then 28 cells x 5 lines |
+| console form, right block | 32 cells x 8 lines | 30 cells x 6 lines |
+| console form, in all | **436** characters | **320** |
+
+The prototype's capacities were 805 (viewfinder) and 516 (console) on
+Hercules, 630 and 248 in the small font: the built boxes keep the
+prototype's places and give the paragraph its own full-width region, and
+every entry of KESTREL fits one page. Labels are 9 or 10 cells
+(`LY_LW`); a field's value wraps under its own column. The console form
+shows the fields first and the paragraph after, to what fits; it has no
+paging.
+
+**The situation table, as built** (`rrnav.SITUATIONS` -> `nv_sit`: the form
+of each `RRPS_*`; the code tests no situation for a form):
+
+| situation | opened by | form | closes |
+|---|---|---|---|
+| `POI` 1 | itself: the overlay in effect (on, no contact, AREA) and the selection inside `COS_PICK` of the nose | CONSOLE | the selection leaves `COS_KEEP`, another is selected, the overlay goes; S or Esc put it away until the selection changes |
+| `SCAN_FIGHT` 2 | S with an enemy in contact: the enemy's CLASS entry, its HULL and SHIELD live | CONSOLE | a hit (`RRSX_PFLASH`), a missile or a lock on you (`RRSX_WARN`), your own lock (`RRSX_PLOCK`), the contact gone, 8 s (`NVP_CTIME` 291 ticks), S, Esc |
+| `SCAN_DEEP` 3 | S with a selection, out of contact: the POI's entry, its RANGE and DANGER live | VIEWFINDER | S, C, Esc |
+| `HAIL_STN` 4 | C with no hail raised, here a station with a hail entry | VIEWFINDER | S, C, Esc, a choice |
+| `HAIL_TAKEN` 5 | C with a hail raised | VIEWFINDER | S, C, Esc, a choice |
+
+**"In combat" for the panel** is the drive's own JAMMED test - an enemy in
+contact inside `ESCAPE_HU`, or a hit within `JAM_T` (`nv_engaged`): a
+VIEWFINDER situation then opens as the CONSOLE form. The plan said "an
+enemy in contact"; the owner's own example - a pirate offering to be paid
+to go away, answered in the viewfinder - is in contact from the moment of
+the interception (the enemy spawns 10 km out), and the simulation stands
+still while the viewfinder is open, so it cannot blind a player who is not
+yet fighting. S in contact is always `SCAN_FIGHT` (the console form).
+
+**The hails** (`nv_hupd`, cosmetic, NAV's bss): arriving at a POI with a
+`TK_HAIL` entry - the flight's start counts as one - raises the station's
+hail 2 s later (`NVP_HDELAY`); an enemy coming into contact (an
+interception) plays the INTERCEPTION sting at once and raises the pirate's
+hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
+message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
+selection, under a refusal); it stands 15 s, or until answered, or until a
+spool begins. A hail with a pilot shows the pilot's portrait - the ART's
+`RRA_LARGE` record for the adapter and side when it has one, drawn 1:1,
+else the small one DOUBLED (none is drawn yet: every `RRA_LARGE` entry is
+0) - with its mouth talking (`talka`, `talkb`, 4 frames each) while the
+text comes in as a TELETYPE (3 characters a frame, its options after it;
+Enter shows all of it at once); a station's hail shows the station's
+model turning. A scan appears at once.
+
+**The text**: the TEXT part (17.13), an entry copied into `RRSP_TEXT`
+with its LIVE fields first - a POI's RANGE (`nnnnK KM`, su / 10) and
+DANGER (LOW to 24, MODERATE to 64, HIGH: its zone's), a ship's HULL and
+SHIELD as `value/maximum` in a fight. The picture: a scan's from what it
+is - a body's disc (`nv_vplanet`: the backdrop NAV's SYSTEM frame would
+make of it, its phase from where you are, dead ahead in the window at a
+tangent that fills it), a local POI's or a ship's model, a nebula none; a
+hail's as its entry says.
 
 **Fonts.** Hercules uses its 8x8 glyphs everywhere - on its pixels that is
-already the small font. CGA and VGA use the cockpit's small font in every
-panel and 8x8 for titles.
+already the small font. CGA and VGA use the cockpit's small font (NAV's
+copy, `nv_sfont`, emitted from `rrpanel.SFONT` by `rrtext.py`) in every
+panel and 8x8 for titles and the message slot. Colours by role (`nv_colh`,
+`nv_colc`, `nv_colp`): labels cyan, values white, the title black on cyan,
+the chosen option black on white, a risk in magenta (CGA) or orange.
 
 **Large portraits** are DOUBLED from the small faces for now. The asset
-format and the draw path must let a purpose-drawn one replace a doubled
-one per pilot with no engine change: a portrait's directory entry has an
-OPTIONAL large-art record (its offset; 0: absent, double the small one),
-and the drawer asks for "the large portrait of pilot n" and never knows
-which it got. The portraits are the cockpit's (section 13); this is the
-rule their format must keep.
+format and the draw path let a purpose-drawn one replace a doubled one
+per pilot with no engine change: the ART's header has a `RRA_LARGE`
+directory, 6 words by [adapter][side], 0 absent (13.5); `nv_face` asks for
+"the large portrait of side n", draws a present one 1:1 and doubles the
+small one otherwise, and never knows which it got.
 
-**To be decided from the prototype, not pinned here**: each form's box and
-capacity per adapter (the prototype's are 117 to 516 characters for the
-console and 268 to 805 for the viewfinder: plan 17.1), the open and close
-costs (its estimates: 100 to 400 thousand cycles to open, 80 to 230 to
-close), whether a comm is drawn as a teletype, and the console form's box
-in a fight (the prototype's compact form keeps the scanner).
+**How a pixel is written** (PERFORMANCE rule 2): a line of text is built
+as a 1-bit mask in NAV's bss and put opaque, its blank cells with it - a
+byte on Hercules, two through a nibble table on the CGA, a plane at a time
+through the map mask in mode 0Dh; the gaps between lines and boxes are
+black fills; nothing is filled under text. A teletype frame redraws only
+the line its new characters are in. The two double writes are the
+window's: its box is filled black before a planet or a portrait is drawn
+in it (once, at the open).
+
+**What it costs** - 17.20.
+
+#### 17.12.1 The map and the dock screen (Wave N6)
+
+**The MAP** (M in `SYSTEM`, out of contact; mode `MAP`, no tick): the
+screen black, then the system from above - the zones whose danger is not 0
+as dotted circles (a disc, a ring's two edges; a lane is left out), the
+POIs by kind (the sun a star, a planet a block, a nebula a ring, a local
+POI a hollow square), where you are a cross - beside a list of the POIs
+(`+` here, `>` the choice) and, for the choice, its range in thousands of
+km, the jump's time and the RISK of an interception on the way: the product
+of the misses at its decision points (`rrnav.risk_pct`), worked out by
+NAV's own `nv_stop`, `nv_jpos` and `nv_zone` on a copy of the block that is
+put back. The choice is XORed onto the plot - a bracket and a dotted line
+from you - so Up and Down redraw two list lines, the info and the
+bracket. **J engages from the map**: the choice becomes the block's
+selection and the first tick back in `SYSTEM` gets a J in its input word
+(`nv_mjump`, `RRSV_SETINP`: FLT records it). The selection made on the map
+is NOT in a recording - an EVENT owed (17.14) before a map-engaged flight
+can be replayed; nothing else of the map touches a block. M or Esc go back
+(the mode set puts the cockpit back). Every adapter, both pages of a mode
+that flips; mode 0Dh's pixels through set/reset and the bit mask, the
+controller put back at rest after.
+
+**THE DOCK SCREEN** (17.10): the interaction's screen in the viewfinder's
+frame - `DOCK <name>`, the POI's KIND and FACTION, and the interaction's
+own text (`rrnav.IA_TEXT`: `DOCKING NOT YET AVAILABLE`, `LANDING ...`,
+`GATE TRANSIT NOT YET OPEN`, `SALVAGE ...`) through the interaction table
+(the POI's action -> its prompt -> its text); Enter or Esc leave, once a
+frame with no key has gone by. Entered by the offer's Enter (17.10) and by
+a hail's `REQUEST DOCKING`. The launch (`LAUNCH_HU`, facing away) is not
+built: the ship is where it was.
 
 ### 17.13 Data on the disk, and the disk out
 

@@ -704,11 +704,14 @@ nv_refuse2:
     mov [es:NP_RF], al
     ret
 
-; nv_kscan - S: a console form up: down. In contact: the enemy's class, in
-; the situation SCAN_FIGHT; else the selection's DEEP scan (SCAN_DEEP)
+; nv_kscan - S: a fight's console form up: down. In contact: the enemy's
+; class, in the situation SCAN_FIGHT; else the selection's DEEP scan
+; (SCAN_DEEP) - a POI's console form up or not
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
+    cmp byte [nv_psit], RRPS_POI    ; (a POI's console form: S is its DEEP
+    je .o                           ; scan - the form goes as that opens)
     mov al, [nv_ppoi]
     mov [nv_pdis], al
     jmp nv_cclose
