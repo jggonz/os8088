@@ -9134,6 +9134,21 @@ SOAK = [
         "read BAD.",
         needs=("marty",), serial=True,
         wants=("build/dosdf360.img",)),
+    Row("dosdup", "soak", py("tests/dosdup.py"), 10.0,
+        "AH=45h/46h DUPLICATE A HANDLE AND THE COPY SHARES THE FILE (SPEC.md "
+        "96.11.13). dBase, WordPerfect and a C runtime's commit() duplicate "
+        "a handle and close the copy so the directory entry is written while "
+        "the original stays open; both calls were `.bad`. "
+        "tests/dostrap/dupfh.asm writes through a copy and checks the "
+        "original's pointer moved, closes the copy and checks a fresh open "
+        "sees the bytes, dups stdout, forces an open handle onto the file "
+        "with 46h, closes the ORIGINAL first so the copy must inherit it, "
+        "reads ABCDEFGHI back and checks a closed handle is refused with 6. "
+        "IBM DOS 3.30 prints ten OK lines. Red with 45h back to `.bad` (D1), "
+        "with AH=3Eh closing the file a copy names (SZ), and with "
+        "dos_fh_heir skipped (RD).",
+        needs=("marty",), serial=True,
+        wants=("build/dosdup360.img",)),
     Row("doslinein", "soak", py("tests/doslinein.py"), 10.0,
         "AH=0Ah READS A LINE, AND AN EXTENDED KEY IS TWO READS (SPEC.md "
         "96.7.4). Infocom's Zork I reads every command with AH=0Ah, which "

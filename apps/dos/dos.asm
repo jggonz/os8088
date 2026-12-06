@@ -4148,7 +4148,7 @@ dos_int21:
     dw .fcbrd, .parsefcb, .getdate, .setdate, .gettime, .settime, .setvfy, .getdta ; 28h
     dw .ver, .term, .bad, .brk, .bad, .getvec, .dfree, .swch   ; 30h
     dw .bad, .mkdir, .rmdir, .chdir, .create, .open, .close, .read   ; 38h
-    dw .write, .unlink, .seek, .getattr, .ioctl, .bad, .bad, .getcwd   ; 40h
+    dw .write, .unlink, .seek, .getattr, .ioctl, .dup, .fdup, .getcwd ; 40h
     dw .alloc, .free, .resize, .exec, .term, .retcode, .ff, .fn   ; 48h
     dw .bad, .getpsp, .bad, .bad, .getvfy, .bad, .rename ; 50h: 51h is 62h
 DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
@@ -4380,13 +4380,80 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
 .close:
     ; AH=3Eh: BX = the handle.
     push bx
-    call dos_fh_slot                ; SI = the record, BX = its index
-    jc .fhbad
+    call dos_fh_raw                 ; SI = the record, BX = its index - the
+    jc .fhbad                       ; SLOT's, and not the file a copy names:
+    test byte [si+FH_FLAGS], FHF_USED ; closing a copy is not closing its
+    jz .fhbad                       ; file (SPEC.md 96.11.13)
     call dos_fh_close
     jc .fherr0
     call dos_jft_sync
     xor ax, ax
     jmp .fhok
+
+.dup:
+    ; AH=45h: BX = a handle; out AX = a second handle onto the SAME open file
+    ; (SPEC.md 96.11.13). The copy is an ALIAS record that dos_fh_slot
+    ; follows, so the two share one position, one size and one window, as two
+    ; JFT entries onto one SFT do under DOS - and closing the copy COMMITS,
+    ; which is what dBase's and a C runtime's commit() duplicate it FOR.
+    push bx
+    call .dupsrc                    ; AX = what the copy's record holds
+    jc .fhbad1
+    call dos_fh_new                 ; BX = the handle, SI = the record
+    jc .fmany0
+.dupmk:
+    mov [si+FH_VOL], al             ; the original's index, or a device code
+    mov [si+FH_FLAGS], ah
+    call dos_jft_sync
+    mov ax, bx
+.dupok:
+    jmp .fhok
+
+.fdup:
+    ; AH=46h: BX = a handle, CX = the handle to make a copy of it, closing
+    ; whatever CX had open first. CX must be a FILE handle: 0..4 are the
+    ; console and the ROM here and cannot be pointed at a file (96.11.13).
+    push bx
+    call .dupsrc                    ; BX must be a handle at all...
+    jc .fhbad1
+    cmp bx, cx
+    je .dupok                       ; ...and a copy of itself is itself
+    mov bx, cx
+    call dos_fh_raw                 ; SI = CX's record, BL = its index
+    jc .fhbad1
+    test byte [si+FH_FLAGS], FHF_USED
+    jz .fdfree
+    call dos_fh_close               ; an alias commits, a file with a copy
+    jc .fherr0                      ; moves into it, any other one closes
+.fdfree:
+    call dos_fh_clr                 ; ...and the slot holds nothing
+    mov bx, [bp-10]                 ; the source again: a close above can
+    call .dupsrc                    ; have MOVED the record it names
+    mov bx, cx
+    jmp short .dupmk
+
+.dupsrc:
+    ; BX = a handle to copy; out CF=0 with AH = the copy's FH_FLAGS and AL its
+    ; FH_VOL, CF=1 if BX is not open. BX and SI are kept. A standard handle
+    ; becomes the DEVICE it is (96.11.7's record): 0..2 CON, 3 AUX, 4 PRN.
+    push bx
+    push si
+    cmp bx, DOS_FH0
+    jb .dsstd
+    call dos_fh_slot                ; follows an alias, so a copy of a copy
+    jc .dsout                       ; names the file and never a chain
+    mov al, bl
+    mov ah, FHF_USED | FHF_ALIAS
+    jmp short .dsout                ; (CF=0 from dos_fh_slot)
+.dsstd:
+    mov ah, FHF_USED | FHF_DEV      ; (CF=1 off the compare: BX < DOS_FH0,
+    mov al, [.dstab + bx]           ; so BH is 0 and the row is BX)
+    clc
+.dsout:
+    pop si
+    pop bx
+    ret
+.dstab: db DOS_DEV_CON, DOS_DEV_CON, DOS_DEV_CON, DOS_DEV_AUX, DOS_DEV_PRN
 
 .read:
     ; AH=3Fh: BX = the handle, CX = bytes, DS:DX = the buffer; out AX = the
@@ -13408,6 +13475,10 @@ FHF_DEV     equ 64                  ; a CHARACTER DEVICE and not a file at
                                     ; the full count reported. That is how
                                     ; Microsoft Works saved a document with
                                     ; its 384-byte header all zeroes
+FHF_ALIAS   equ 128                 ; a COPY made by AH=45h/46h (SPEC.md
+                                    ; 96.11.13): FH_VOL is the index of the
+                                    ; record it copies and nothing else in it
+                                    ; means anything. dos_fh_slot follows it
 
 DOS_DEV_CON equ 0                   ; ...and the four device names, in
 DOS_DEV_NUL equ 1                   ; dos_devtab's order, because the index IS
@@ -16157,6 +16228,29 @@ dos_fh_setname:
 ; loop over this.
 ; -----------------------------------------------------------------------------
 dos_fh_close:
+    ; --- A COPY CLOSES AS A COMMIT, AND THE FILE STAYS (SPEC.md 96.11.13) ---
+    ; An alias (AH=45h/46h) frees only its own slot; the file it names is
+    ; flushed and its held stream ended - which is DOS's close of a handle
+    ; whose SFT has another user, and the reason a program duplicates one.
+    test byte [si+FH_FLAGS], FHF_ALIAS
+    jz .file
+    mov byte [si+FH_FLAGS], 0
+    push bx
+    push si
+    mov bl, [si+FH_VOL]
+    call dos_fh_rix                 ; SI = the file's record, BL its index
+    call .body
+    pop si
+    pop bx
+    ret
+.file:
+    ; ...and the FILE's own close, while a copy is open, hands the record to
+    ; that copy rather than closing anything (dos_fh_heir).
+    call dos_fh_heir
+    jnc .out
+    call .body
+    jmp short .out
+.body:
     cmp bl, [dos_wown]
     jne .clnw
     call dos_fh_flush
@@ -16165,7 +16259,7 @@ dos_fh_close:
     call dos_fh_commit              ; 96.53): this record is freed below, so
     pop ax                          ; nothing - not even dos_fh_sweep - could
     stc                             ; reach its token again, and every window
-    jmp short .out                  ; before the failed one stays pending. The
+    ret                             ; before the failed one stays pending. The
                                     ; flush's AL is the answer
 .clnw:
     test byte [si+FH_FLAGS], FHF_WRITE
@@ -16180,11 +16274,59 @@ dos_fh_close:
                                     ; file would truncate the one it just
                                     ; overwrote in place (SPEC.md 96.11.6)
     call dos_fh_touch               ; created, never written: DOS leaves a
-    jc .out                         ; zero-length file and so does this
+    jc .ret                         ; zero-length file and so does this
 .done:
-    call dos_fh_commit              ; ...and its held stream, if it has one
+    jmp dos_fh_commit               ; ...and its held stream, if it has one
 .out:
     mov byte [si+FH_FLAGS], 0       ; flags only: CF is the answer
+.ret:
+    ret
+
+; dos_fh_heir - the record at SI, index BL, is being closed: if a COPY of it
+; is open (AH=45h/46h), the first one becomes the file - the record is copied
+; over it, the window's ownership follows, and every other copy is re-aimed at
+; it (SPEC.md 96.11.13). Nothing is flushed: the file has not closed.
+; out: CF=0 if a copy took it (the caller frees SI's slot); CF=1 if none did
+dos_fh_heir:
+    push cx
+    push dx
+    push di
+    push es
+    push ds
+    pop es
+    mov dx, 0xFFFF                  ; DH = the index walked, DL = the heir
+    mov di, dos_fhtab
+.l:
+    inc dh
+    test byte [di+FH_FLAGS], FHF_ALIAS ; only an open copy has it
+    jz .n
+    cmp [di+FH_VOL], bl
+    jne .n
+    or dl, dl                       ; no heir yet: DL is still 0FFh
+    js .take
+    mov [di+FH_VOL], dl             ; every later copy follows the heir
+    jmp short .n
+.take:
+    mov dl, dh
+    push si
+    push di
+    mov cx, FH_SIZEOF
+    cld
+    rep movsb                       ; the file, FHF_ALIAS clear with it
+    pop di
+    pop si
+    cmp bl, [dos_wown]
+    jne .n
+    mov [dos_wown], dl
+.n:
+    add di, FH_SIZEOF
+    cmp dh, DOS_NFH - 1
+    jb .l
+    shl dl, 1                       ; CF = DL's top bit: 1 only for 0FFh,
+    pop es                          ; "nobody took it"
+    pop di
+    pop dx
+    pop cx
     ret
 
 ; dos_fh_commit - the held stream of the record at SI, if it ever streamed,
@@ -16990,26 +17132,40 @@ dos_devtab: db 'CON', 0
 ;      is not an open file handle
 ; -----------------------------------------------------------------------------
 dos_fh_slot:
-    push ax
-    cmp bx, DOS_FH0
-    jb .no
-    cmp bx, DOS_FH0 + DOS_NFH
-    jae .no
-    sub bx, DOS_FH0
-    mov ax, FH_SIZEOF
-    mul bl
-    mov si, ax
-    add si, dos_fhtab
-    test byte [si+FH_FLAGS], FHF_USED
-    jz .no
+    call dos_fh_raw
+    jc .out
+    test byte [si+FH_FLAGS], FHF_USED | FHF_ALIAS
+    stc                             ; neither: a closed slot. FHF_ALIAS is
+    jz .out                         ; the SIGN bit, so the same test says
+    jns .real                       ; whether it is a copy
+    mov bl, [si+FH_VOL]             ; A COPY (AH=45h/46h, SPEC.md 96.11.13)
+    call dos_fh_rix                 ; is the file it copies, for every call
+.real:                              ; but the close - and it never names
+                                    ; another copy, so one step is all
     mov [dos_fhix], bl              ; THE INDEX LIVES HERE and not in a
-    pop ax                          ; register: the window's owner is asked
-    clc                             ; for at four call sites down two levels,
+    clc                             ; register: the window's owner is asked
+.out:                               ; for at four call sites down two levels,
     ret                             ; and threading BL through all of them is
                                     ; how one of them ends up holding a count
-.no:
+
+; dos_fh_raw - the record SLOT for handle BX, open or not, alias or not
+; in:  BX = a DOS handle
+; out: CF=0 with SI = the record and BX = the index; CF=1 if BX is not a
+;      file handle at all. AX kept
+dos_fh_raw:
+    cmp bx, DOS_FH0                 ; BX KEPT on a "no": AH=3Fh's device arm
+    jb dos_fh_slot.out              ; reads it after the refusal
+    cmp bx, DOS_FH0 + DOS_NFH
+    cmc
+    jc dos_fh_slot.out              ; (that `ret`, one byte not spent)
+    sub bx, DOS_FH0
+dos_fh_rix:                         ; ...or from an INDEX in BX (BH = 0)
+    push ax
+    mov ax, FH_SIZEOF
+    mul bl
+    xchg si, ax
+    add si, dos_fhtab               ; CF=0: the table is not at the top of DS
     pop ax
-    stc
     ret
 %endif                              ; DOS_EXTCORE
 %ifndef DOS_EXTCORE                ; THE CORE (SPEC.md 96.44)
@@ -17020,12 +17176,6 @@ dos_fh_slot:
 ;      table is full
 ; -----------------------------------------------------------------------------
 dos_fh_new:
-    push ax
-    push cx
-    push di
-    push es
-    push ds
-    pop es
     mov si, dos_fhtab
     xor bx, bx
 .scan:
@@ -17036,9 +17186,24 @@ dos_fh_new:
     cmp bx, DOS_NFH
     jb .scan
     stc
-    jmp short .out
+    ret
 .free:
     mov [dos_fhix], bl
+    call dos_fh_clr
+    add bx, DOS_FH0
+    clc
+    ret
+
+; dos_fh_clr - the record at SI, index BL, emptied: zeroed, and the window
+; disowned if it was this slot's. Every register kept. AH=46h's target slot
+; comes here as well as dos_fh_new's (SPEC.md 96.11.13)
+dos_fh_clr:
+    push ax
+    push cx
+    push di
+    push es
+    push ds
+    pop es
     ; --- AND THE WINDOW CANNOT SURVIVE ITS FILE (SPEC.md 96.11.5) ----------
     ; dos_fh_take decides whether the window already holds the right bytes by
     ; comparing this record's INDEX with the window's owner - so a handle that
@@ -17056,9 +17221,6 @@ dos_fh_new:
     xor al, al                      ; file
     cld
     rep stosb
-    add bx, DOS_FH0
-    clc
-.out:
     pop es
     pop di
     pop cx

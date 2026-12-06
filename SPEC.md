@@ -195054,6 +195054,66 @@ answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
 assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
 follow.
 
+#### 96.11.13 `AH=45h` and `46h` duplicate a handle, and the copy shares the file
+
+`AH=45h` (duplicate a handle) and `AH=46h` (force-duplicate onto a chosen
+handle) were `.bad`: CF set, `AX = 1`. The call is how a program **commits** a
+file it is still holding - dBase, WordPerfect and a C runtime's `commit()`
+duplicate the handle and close the copy, because a close is what writes the
+directory entry and the original stays open. A program that checked the
+refusal reported a save error; one that did not lost the commit silently.
+
+**A copy is an ALIAS record, not a second file.** Under DOS two JFT entries
+name one SFT, so the copies share one position, one size and one buffer. Here
+the record is the SFT, so `45h` takes a free slot and marks it `FHF_ALIAS`
+(bit 7, the sign bit, so `dos_fh_slot`'s one `test` sees both "open" and
+"copy"), with `FH_VOL` holding the **index of the record it copies**. Every
+call that takes a handle goes through `dos_fh_slot`, which follows an alias
+once - a copy of a copy names the file, never a chain - so a read, a write, a
+seek or an `AH=44h` through either handle moves the same record and the same
+window.
+
+**The close is the only call that sees the alias itself.** Closing a COPY
+frees its slot and runs the file's close body without freeing the file:
+the window is flushed if the file owns it, a created file never written is
+made (zero length, as DOS leaves it), and the held stream (§96.53) is ended,
+which writes the FAT and the directory entry. That is the commit. Closing the
+ORIGINAL while a copy is open must not close the file, and must not leave the
+copy aiming at a slot the next open reuses for something else:
+`dos_fh_heir` copies the record over the first open copy, moves the window's
+ownership with it, re-aims every other copy at that one, and frees the
+original's slot - nothing is flushed, because under DOS nothing has closed.
+`dos_fh_sweep` at a terminate walks the slots in order, so whichever of the
+pair it meets first goes through one of the two paths above.
+
+**A standard handle (0 to 4) duplicates as the DEVICE it is** - a §96.11.7
+device record: 0, 1 and 2 are `CON`, 3 is `AUX`, 4 is `PRN`. So a C runtime's
+`dup(1)` writes to the screen. Such a copy reads as `CON` opened by name does,
+end of file, not stdin's cooked line (§96.7.4.1).
+
+**`46h`'s destination must be a FILE handle**, 5 or above: `CX` = 0..4 is
+refused with 6. Those five are the console and the ROM here (§96.11), not
+records, so pointing stdout at a file - a shell's redirection, or a program
+that runs a child with its output captured - is a feature this DOS does not
+have, and refusing names it rather than writing the child's output to the
+screen while reporting success. `CX = BX` succeeds and changes nothing. An
+open `CX` is closed first, by the close above, and the source is looked up
+AGAIN after it: if the destination was the original and the source its copy,
+the heir has just moved the file into the source's slot.
+
+Measured against IBM DOS 3.30 with `tests/dostrap/dupfh.asm`, which prints
+ten lines and needs no reference file: a copy writes, the original's pointer
+moved with it, closing the copy makes a fresh open of the name see the bytes,
+the original still writes, `dup(1)` prints, `46h` forces an open handle onto
+the file, the read-back is exact, and a closed handle is refused with 6. IBM
+DOS 3.30 prints ten OK lines and so does this DOS. The row is `dosdup`.
+
+The price is **241 bytes of the core** on both arms (`CORE_MAX` +240 each,
+17,179 used on kern_big's and 17,839 on kern_mega's): about 110 for the two
+handlers, about 90 for `dos_fh_heir`, the rest the alias step in
+`dos_fh_slot`, the raw lookup `AH=3Eh` now makes, and the close. No bss: an
+alias is an ordinary record slot.
+
 ### 96.12 Vectors, drives, the DTA and the directory
 
 The calls that are not I/O and not memory, and that a program makes without

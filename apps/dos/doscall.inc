@@ -63,7 +63,7 @@ CORE_ORG    equ 0x0080
 ; CORE alone spends, both hosts read, and whose slack is one number in one
 ; place. Measured at the wave, with the assertion in `apps/dos/doscore.asm`.
 %ifndef DOS_MEGA
-CORE_MAX    equ 16944            ; +512 for SPEC.md 96.7.2's stack swap and
+CORE_MAX    equ 17184            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; 96.12.5's name truncation, which are 214
                                 ; bytes between them against 89 of slack. The
                                 ; two are the Playroom's whole report: a gate
@@ -198,8 +198,14 @@ CORE_MAX    equ 16944            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; header asks for (IBM's SORT.EXE asked
                                 ; 48h for 64KB beside a whole-arena
                                 ; block): 96 bytes against 6, 16,938 used
+                                ; +240 for SPEC.md 96.11.13: AH=45h and
+                                ; 46h, a duplicated handle that shares its
+                                ; file (an alias record dos_fh_slot follows,
+                                ; ~110 bytes of handlers) and survives the
+                                ; original's close (dos_fh_heir, ~90): 241
+                                ; bytes against 6, 17,179 used
 %else                           ; **kern_mega's core is 67 bytes longer**:
-CORE_MAX    equ 17600            ; SPEC.md 96.15.4's extended-to-extended
+CORE_MAX    equ 17840            ; SPEC.md 96.15.4's extended-to-extended
 %endif                          ; move (dos_xms_move's `.bothx`), 15,409 used.
                                 ; +80, kept a multiple of 16, and paid ONLY by
                                 ; kern_mega's DOS.O88 - both of its hosts
@@ -249,6 +255,9 @@ CORE_MAX    equ 17600            ; SPEC.md 96.15.4's extended-to-extended
                                 ; on kern_big's arm: 17,492 used
                                 ; +96 for 96.8.4's MAXALLOC, as on
                                 ; kern_big's arm: 17,588 used
+                                ; +240 for 96.11.13's AH=45h/46h, as on
+                                ; kern_big's arm (241 bytes against 2 of
+                                ; slack with DOS_PMGATE): 17,839 used
 ; ...and the core's bss sits directly above its code, at the same offset in
 ; every host, which is what SPEC.md 96.44.2 requires of every `DBSS` cell.
 ; --- THE CORE'S BLOCK IS A BUDGET, NOT A SUM (SPEC.md 96.44.2) --------------

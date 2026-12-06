@@ -9110,6 +9110,16 @@ $(BUILD)/MAXAL.EXE: tests/dostrap/maxal.asm | $(BUILD)
 $(BUILD)/dosmaxal360.img: $(BUILD)/MAXAL.EXE tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/MAXAL.EXE
 
+# ...and AH=45h/46h's (SPEC.md 96.11.13): a duplicated handle shares the
+# file's pointer, and closing the copy commits it while the original stays
+# open. The probe makes, writes, reads back and deletes its own file, so the
+# disk holds nothing but itself and must be writable.
+$(BUILD)/DUPFH.COM: tests/dostrap/dupfh.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/dupfh.asm
+
+$(BUILD)/dosdup360.img: $(BUILD)/DUPFH.COM tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/DUPFH.COM
+
 # ...and the line editor's (SPEC.md 96.7.4): AH=0Ah reads `abz BS c Enter` as
 # `abc`, and an arrow key read with AH=08h is a 0 and then its scan. The row
 # types the keys, so the disk holds nothing but the probe.
@@ -9352,7 +9362,7 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
         $(BUILD)/dosdfsel360.img \
         $(BUILD)/dosfcb360.img $(BUILD)/dosren360.img $(BUILD)/dossh360.img \
         $(BUILD)/dospsp360.img $(BUILD)/dosfcbio360.img \
-        $(BUILD)/dosdf360.img \
+        $(BUILD)/dosdf360.img $(BUILD)/dosdup360.img \
         $(BUILD)/doslinein360.img \
         $(BUILD)/dosmaxal360.img \
         $(BUILD)/dosshrink360.img $(BUILD)/doslong360.img \
