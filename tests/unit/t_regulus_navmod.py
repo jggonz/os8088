@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""t_regulus_navmod - Regulus Run's ASSEMBLED NAV module (build's rrnav.bin)
+equals the reference's `rrnav.nav_tick` and `nav_packet` over fuzzed
+sessions, on an 8086 emulated by unicorn (REGULUS-SPEC 17.7 and 17.9, in
+docs/REGULUS-SPEC.md; docs/plans/REGULUS-NAV-PLAN.md 11.1).
+
+Host only (unicorn), no MartyPC: the module is a flat real-mode image with a
+header (RRH_*), a context block (RRC_*) and a verb table, and it reaches the
+spine only through RRC_SVC - so it can run alone. The harness lays it at a
+paragraph with its bss, points its context at a STATE, a SCENE and a spine
+of its own (the service entry an `int 80h; retf 2` the hook answers:
+RRSV_SETINP the word FLT is to fly by, RRSV_MODEREQ the mode row asked for,
+RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
+
+  * the setup: RRSNF_SET | RRSNF_NEW | RRSNF_SYS in the scenario, RRV_INIT
+    and one RRV_M_TICK, then the simulation block is rrnav.new_flight's
+    (FLT is not here: its tick is rrsim.tick on both sides, which
+    tests/regulusflight.py holds equal to the guest's FLT);
+  * EVERY TICK of a fuzzed session (waits, turns and thrust in every
+    combination, N, Tab, J, Enter), on both sides: NAV's tick (the guest's
+    RRV_M_TICK against rrnav.nav_tick), the word FLT is to fly by and the
+    mode row asked for compared, then rrsim.tick on both - and the two
+    blocks (the simulation's and the NAV block) equal BYTE FOR BYTE;
+  * after every tick a FRAME (RRV_M_FRAME, over a packet FLT left with no
+    backdrop) and its SCENE against rrnav.nav_packet: the backdrop fields,
+    RRSF_NAVX, the marker list and, in a jump, the streak flag;
+  * per adapter geometry (CGA's view and Hercules', RRG_FMT 2 and 1), two
+    seeds each; the session must have DEPARTED, ARRIVED or ABORTED and been
+    INTERCEPTED somewhere, and drawn markers, or it compared too little;
+  * RED ARM: the same module with one word of its cosine table (nv_cosq,
+    as `rrnav.py emit` wrote it) every word past the first off by 40 must DIVERGE from the reference
+    within the session - the harness can fail.
+
+This is NAV in isolation: the spine's scheduling, FLT and R3D are
+tests/regulusflight.py's and the MartyPC lockstep's (tests/regulusnav.py).
+"""
+import os
+import random
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrsim as S                                           # noqa: E402
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR  # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX,  # noqa: E402
+                               UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_DX,
+                               UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP,
+                               UC_X86_REG_SS)
+
+K = rrprobe.K
+SY = N.KESTREL
+MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
+NPR = K["RRST_NPRIV"]
+TICKS = 2500
+SEEDS = (1, 2)
+# (fmt, view w, view h, fx, fy) as the guest's VID sets them for NAV
+GEO = {"cga": (2, 256, 128, 256, 213), "herc": (1, 448, 208, 448, 289)}
+
+
+class Host(object):
+    """rrnav.bin in unicorn's 8086 with a spine of the harness's own."""
+
+    def __init__(self, img, adapter):
+        self.mu = mu = Uc(UC_ARCH_X86, UC_MODE_16)
+        mu.mem_map(0, 1 << 20)
+        bss = struct.unpack_from("<H", img, K["RRH_BSS"])[0]
+        mu.mem_write(MOD << 4, img + bytes(bss + 64))
+        ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+        self.verbs = [struct.unpack_from("<H", img, K["RRH_VERBS"] + 2 * v)[0]
+                      for v in range(img[K["RRH_NVERBS"]])]
+        c = (MOD << 4) + ctx
+        mu.mem_write(c, struct.pack("<HHHHHHHH", STATE, SCENE, 0, 0, 0,
+                                    0, SPINE, SPINE))   # RRC_SVC = SPINE:0
+        fmt, vw, vh, fx, fy = GEO[adapter]
+        g = bytearray(K["RRG_SIZE"])
+        g[K["RRG_MODE"]] = 4
+        g[K["RRG_FMT"]] = fmt
+        for name, v in (("RRG_VW", vw), ("RRG_VH", vh), ("RRG_FX", fx),
+                        ("RRG_FY", fy)):
+            struct.pack_into("<H", g, K[name], v)
+        mu.mem_write(c + K["RRC_GEOM"], bytes(g))
+        # the service entry: int 80h (the hook), retf 2; the return lands
+        # on a nop at SPINE:10h, where emu_start stops
+        mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
+        mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
+        mu.hook_add(UC_HOOK_INTR, self._svc)
+        self.inp, self.reqs, self.tones = None, [], 0
+        self.mode = K["RRMO_SYSTEM"]
+
+    def _svc(self, uc, intno, ud):
+        ax = uc.reg_read(UC_X86_REG_AX)
+        ah, al = ax >> 8, ax & 0xFF
+        if ah == K["RRSV_SETINP"]:
+            self.inp = uc.reg_read(UC_X86_REG_BX)
+        elif ah == K["RRSV_MODEREQ"]:
+            self.reqs.append(al)
+        elif ah == K["RRSV_KEY"]:
+            uc.reg_write(UC_X86_REG_AX, 0)
+        elif ah == K["RRSV_TONE"]:
+            self.tones += 1
+
+    def call(self, verb, ax=0, dx=0):
+        mu = self.mu
+        mu.mem_write((SPINE << 4) + K["RR_DBG_OFF"] + K["RRDB_MODE"],
+                     bytes([self.mode]))
+        mu.reg_write(UC_X86_REG_SS, STK)
+        mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 4)
+        mu.mem_write((STK << 4) + 0xFFF0 - 4, struct.pack("<HH", 0x10, SPINE))
+        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD),
+                     (UC_X86_REG_ES, 0), (UC_X86_REG_AX, ax),
+                     (UC_X86_REG_DX, dx), (UC_X86_REG_IP, self.verbs[verb])):
+            mu.reg_write(r, v)
+        mu.emu_start((MOD << 4) + self.verbs[verb], (SPINE << 4) + 0x10,
+                     count=5000000)
+
+    def state(self):
+        return bytearray(self.mu.mem_read(STATE << 4, 8192))
+
+    def set_state(self, b):
+        self.mu.mem_write(STATE << 4, bytes(b))
+
+    def scene(self):
+        return bytearray(self.mu.mem_read(SCENE << 4, 2048))
+
+
+def put_sim(h, st):
+    b = h.state()
+    b[:S.STATE_SIZE] = S.pack(st)
+    b[K["RRST_NAV"]:K["RRST_NAV"] + len(st.nav)] = st.nav
+    h.set_state(b)
+
+
+def get_sim(h):
+    b = h.state()
+    st = S.unpack_into(S.Rec(S.STATE), S.STATE, bytes(b[:S.STATE_SIZE]))
+    st.nav = bytearray(b[K["RRST_NAV"]:K["RRST_NAV"] + S.nvb()["SIZE"]])
+    return st
+
+
+def want(st):
+    return S.pack(st) + bytes(st.nav)
+
+
+def first_diff(a, b):
+    return next((i for i in range(min(len(a), len(b))) if a[i] != b[i]),
+                None if len(a) == len(b) else min(len(a), len(b)))
+
+
+def start(img, adapter, seed):
+    h = Host(img, adapter)
+    b = h.state()
+    b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"]
+                                           | K["RRSNF_SYS"])
+    h.set_state(b)
+    h.call(K["RRV_INIT"])
+    h.call(K["RRV_M_TICK"], 0)
+    ref = N.new_flight(SY, seed=seed)
+    put_sim(h, ref)
+    b = h.state()
+    b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"]
+    h.set_state(b)
+    return h, ref
+
+
+def frame(h, ref, g, stats):
+    """RRV_M_FRAME over FLT's packet with no backdrop; -> [what differs]."""
+    sc = h.scene()
+    sc[K["RRSC_FLAGS"]] = K["RRSF_EXT"]
+    sc[K["RRSC_BD"]] = 0
+    h.mu.mem_write(SCENE << 4, bytes(sc))
+    stb = h.state()
+    h.call(K["RRV_M_FRAME"], 0, 0)
+    sc = h.scene()
+    if h.mode == K["RRMO_JUMP"]:
+        tabs = []
+        for i in range(len(SY["pois"])):
+            if stb[NPR + 336 + i]:
+                d0, d1, d2, _, t = struct.unpack_from("<hhhHH", stb,
+                                                      NPR + 80 + 10 * i)
+                tabs.append(([d0, d1, d2], t))
+            else:
+                tabs.append(None)
+        exp = N.nav_packet(ref, SY, g, "jump", tabs)
+        stats["jump frames"] += 1
+    else:
+        exp = N.nav_packet(ref, SY, g, "system")
+        stats["system frames"] += 1
+    bad = []
+    if exp["bd"] is not None:
+        stats["backdrops"] += 1
+        for off, b in exp["bd"].items():
+            o = K["RRSC_BD"] + off
+            if bytes(sc[o:o + len(b)]) != b:
+                bad.append("backdrop +%d %s, rrnav %s" % (off, sc[o:o + len(b)].hex(),
+                                                          b.hex()))
+    elif sc[K["RRSC_BD"]]:
+        bad.append("backdrop kind %d, rrnav none" % sc[K["RRSC_BD"]])
+    navx = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
+    X = K["RRSNX"]
+    if exp["marks"] is None:
+        if navx:
+            bad.append("RRSF_NAVX with no overlay")
+    else:
+        stats["markers"] += len(exp["marks"])
+        got = [list(struct.unpack_from("<hhBBBB", sc, X + 8 + 8 * k))
+               for k in range(sc[X])]
+        if not navx or got != exp["marks"]:
+            bad.append("markers %r (NAVX %d), rrnav %r" % (got, navx, exp["marks"]))
+        if h.mode == K["RRMO_JUMP"] and sc[X + 1] != exp["streak"]:
+            bad.append("streak %d, rrnav %d" % (sc[X + 1], exp["streak"]))
+    return bad
+
+
+class Part(Exception):
+    """The guest and the reference parted: (tick, what)."""
+
+
+def session(img, adapter, seed, ticks, stats):
+    """A fuzzed session, then a directed tail (Tab to a planet and a
+    station, J, the arrival uninterrupted) -> None, or (tick, what
+    differed)."""
+    rnd = random.Random(seed)
+    h, ref = start(img, adapter, seed)
+    g = N.guest_geom(GEO[adapter][0])
+    box = {"tick": 0}
+
+    def step(inp, cnt):
+        for _ in range(cnt):
+            tick = box["tick"]
+            h.inp, h.reqs = None, []
+            h.call(K["RRV_M_TICK"], inp)
+            w = h.inp if h.inp is not None else inp
+            gst = get_sim(h)
+            out, ev = N.nav_tick(ref, SY, inp)
+            if w != out:
+                raise Part(tick, "input %04X: NAV flies FLT by %04X, rrnav %04X"
+                           % (inp, w, out))
+            if (ev.mode is not None) != bool(h.reqs) or (h.reqs and h.reqs[0] != ev.mode):
+                raise Part(tick, "input %04X: mode rows asked %r, rrnav %r"
+                           % (inp, h.reqs, ev.mode))
+            dd = first_diff(want(gst), want(ref))
+            if dd is not None:
+                nvg, nvr = N.NavView(gst.nav), N.NavView(ref.nav)
+                raise Part(tick, "input %04X: the blocks differ at %d (the NAV "
+                           "block from %d): guest %s rrnav %s; NAV mode %d/%d "
+                           "sel %d/%d" % (inp, dd, S.STATE_SIZE,
+                                          want(gst)[dd:dd + 6].hex(),
+                                          want(ref)[dd:dd + 6].hex(), nvg.mode,
+                                          nvr.mode, nvg.sel, nvr.sel))
+            if ev.event:
+                stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+            S.tick(gst, w)
+            S.tick(ref, out)
+            put_sim(h, gst)
+            box["tick"] += 1
+            bad = frame(h, ref, g, stats)
+            if bad:
+                raise Part(box["tick"], "FRAME (mode %d): %s" % (h.mode, "; ".join(bad)))
+            for rq in h.reqs:
+                if rq in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]):
+                    h.mode = rq
+
+    def nv():
+        return N.NavView(ref.nav)
+    try:
+        while box["tick"] < ticks:
+            r = rnd.random()
+            if r < 0.25:
+                step(0, rnd.randrange(1, 60))
+            elif r < 0.45:
+                step(rnd.choice([1, 2, 4, 8, 5, 6, 9, 10, 0x10, 0x20])
+                     | rnd.choice([0, 0x40, 0x80, 0x100, 0x200, 0x800]),
+                     rnd.randrange(1, 40))
+            elif r < 0.55:
+                step(0x1000, 1)                 # N
+            elif r < 0.75:
+                step(0x0400, 1)                 # Tab
+            elif r < 0.92:
+                step(0x2000, rnd.randrange(1, 3))   # J
+            else:
+                step(0x4000, 1)                 # Enter
+        # the directed tail: wherever the fuzz left the ship, out of any
+        # fight's reach is not guaranteed - so it flies to two destinations
+        # by the keys, and whatever the reference does (an arrival, an
+        # interception) the guest must do too
+        step(0, 1600)
+        for dest in (4, 5):                     # GORSE (a planet), REFINERY
+            for _ in range(len(SY["pois"]) + 1):
+                if nv().sel == dest:
+                    break
+                step(0x0400, 1)
+                step(0, 1)
+            step(0, N.CHARGE_T)
+            step(0x2000, 1)
+            n = 0
+            while n < 1600 and not (nv().mode == N.NM_AREA and n > 8):
+                step(0, 8)
+                n += 8
+            step(0, 40)
+    except Part as e:
+        return e.args
+    return None
+
+
+def main():
+    import os88build
+    t = os88build.tree(targets=("regulus.o88",))
+    img = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
+    check(img[:4] == b"RRM1" and img[K["RRH_ID"]] == K["RRM_NAV"],
+          "rrnav.bin is a module image, id RRM_NAV", "REGULUS-SPEC 7.1")
+    stats = {"system frames": 0, "jump frames": 0, "markers": 0,
+             "backdrops": 0}
+    for adapter in GEO:
+        for seed in SEEDS:
+            r = session(img, adapter, seed, TICKS, stats)
+            check(r is None, "%s, seed %d: %d ticks of NAV in unicorn equal "
+                  "to rrnav.nav_tick, blocks and packets" % (adapter, seed, TICKS),
+                  "REGULUS-SPEC 17.7: the guest's NAV and the reference part "
+                  "at tick %s: %s" % r if r else "")
+    for ev in ("depart", "arrive", "abort", "intercept"):
+        check(stats.get(ev, 0) > 0, "the sessions saw a %r (%r)"
+              % (ev, {k: v for k, v in stats.items()}),
+              "a fuzz that never reached it compared less than it says")
+    check(stats["markers"] > 1000 and stats["jump frames"] > 100,
+          "the frames compared markers and jumps (%r)" % stats)
+    # RED ARM: nv_cosq's words past the first off by 40 - the session must part
+    cos = b"".join(struct.pack("<H", v) for v in N.COS_Q)
+    at = img.find(cos)
+    check(at > 0 and img.count(cos) == 1, "nv_cosq is in rrnav.bin once",
+          "the red arm below would patch nothing")
+    if at > 0:
+        bad = bytearray(img)
+        for k in range(at + 2, at + len(cos), 2):
+            struct.pack_into("<H", bad, k, (struct.unpack_from("<H", img, k)[0] - 40) & 0xFFFF)
+        r = session(bytes(bad), "cga", SEEDS[0], TICKS, {"system frames": 0,
+                                                       "jump frames": 0,
+                                                       "markers": 0,
+                                                       "backdrops": 0})
+        check(r is not None, "RED ARM: a doctored cosine table DIVERGES from "
+              "the reference", "if not, this row compares nothing")
+        if r:
+            print("t_regulus_navmod: red arm parted at tick %d: %s" % (r[0], r[1][:100]))
+    print("t_regulus_navmod: %d sessions of %d ticks: %s"
+          % (len(GEO) * len(SEEDS), TICKS, ", ".join("%s %d" % kv for kv in sorted(stats.items()))))
+    done("t_regulus_navmod")
+
+
+if __name__ == "__main__":
+    main()

@@ -4010,6 +4010,131 @@ SOAK = [
         "the one before, and every claim of the launch freed on close",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # Regulus Run's navigation (Phase 2) and the rest of the trailing test
+    # agent's rows (docs/plans/REGULUS-NAV-PLAN.md 11.1, REGULUS-COMBAT-PLAN
+    # 11): soak, as above - `soak -k 't_regulus*' -k 'regulus*'`
+    Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 22.0,
+        "REGULUS-SPEC 17: tools/rrnav.py, NORMATIVE for NAV's tick - its "
+        "selfcheck's 12 groups; a fuzzed session (overlay, Tab, J, turns, "
+        "thrust) stepped twice from one start equal after every step and "
+        "another seed differing (it jumped: a `depart` seen); the nudge "
+        "proved over 611 areas with the unnudged directions failing the same "
+        "proof (the control); six squares reach every POI, and with the twin "
+        "cone shut reach_report refuses (red arm); pack_systems round-trips, "
+        "`rrnav.py emit` now is a private-tree build's rrgen/rrnav.inc byte "
+        "for byte, and every table it emits (nv_pack the packed KESTREL) is "
+        "in the assembled rrnav.bin",
+        needs=("nasm",)),
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
+        "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
+        "build) run under unicorn's 8086 with a spine of the row's own "
+        "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
+        "nav_packet - four fuzzed sessions (CGA's and Hercules' view, two "
+        "seeds) and a directed tail to a planet and a station: every tick the "
+        "word FLT flies by, the mode row asked for and both blocks byte for "
+        "byte, every frame the backdrop, RRSF_NAVX, the markers and the "
+        "streak flag; departures, arrivals, aborts and interceptions all "
+        "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
+        needs=("nasm", "unicorn")),
+    Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
+        "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
+        "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "
+        "KESTREL session - the overlay and the reach proof live (the nose "
+        "on each POI: its square and its selection), Tab, J, a spool, jumps "
+        "and arrivals at a planet (pinned) and a station (the local object), "
+        "a seeded interception, the long spool's escape and the resumed "
+        "jump, an abort into open space - both blocks equal after all 374 "
+        "steps, NAV's packet (backdrop, markers, streaks) equal at 17 "
+        "frame-ends; the recorder's ring as an .RRC format 2 that "
+        "rrnav.play_system replays, and every checkpoint the GUEST's "
+        "recorder took equal to the reference's checksum at its tick",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusnavkeys", "soak", py("tests/regulusnavkeys.py"), 25.0,
+        "REGULUS-SPEC 5, 17, by KEYS on the game's own clock, CGA and VGA: "
+        "the door, SETUP's area row to the SYSTEM, Enter (mode SYSTEM, NAV "
+        "in M2 at HIGHDOCK, no enemy), N (the overlay flag), Tab round to "
+        "MERIDIAN one POI a press, J (NM_SPOOL, mode JUMP) and the ARRIVAL "
+        "(SYSTEM, here MERIDIAN, the planet pinned) - every assertion on "
+        "the debug block and the NAV block read at a frame's end; Esc x3 "
+        "out with every slot empty and the desktop back (CGA's raster; "
+        "VGA's planes and registers - MartyPC's VGA raster stays 400 lines "
+        "there, see the script)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusframe", "soak", py("tests/regulusframe.py"), 112.0,
+        "REGULUS-SPEC 12.4, 12.7, 13.1.1: what FLT's FRAME PUBLISHES of a "
+        "fight, on the 5150 with CGA and Hercules - a breakpoint at "
+        "rr_mailbox so exactly one frame separates two host steps, and "
+        "after every frame of two fights (fighter v gunship, gunship v "
+        "raider, 400 frames each, rrsim's bot after a prelude turning away "
+        "firing) the block, the LINES (a beam that misses to the crosshair, "
+        "one that hits to the target), the MARKS, the FLASH and the whole "
+        "RRSX block (lock and its count, rounds and flares by mount, FEV and "
+        "FEV2, COMM and its serial, the cockpit flash, the warning) equal "
+        "to rrsim.frame_publish; the row fails if the fights never showed "
+        "a miss, a hit, a lock, a missile after it, a decoy, a flash",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 55.0,
+        "REGULUS-SPEC 5.3, 13.3, 13.5, CGA and a lone Hercules: the readout "
+        "complete (VID's vid_fill 0) within 1 and 2 HUD passes of a "
+        "flight's first frame; the portraits in their wells; F1, F2, F3 by "
+        "key - the option record, the packet's RRSF_ILACE and dust count, "
+        "and the wells the DARK PANEL (rrface.blank_pixels) pixel for pixel "
+        "on every page; REGULUS.CFG keeps all three over a close and a "
+        "reopen (RRO_DEFS 0) and the next flight applies them; F3 again "
+        "brings the faces back; the HIT lamp (rrpanel's layout) dark before "
+        "a hit and lit - its `lampon` pattern - on every page within two "
+        "frames of the first RRSX_PFLASH. Card memory read at rrpanel's and "
+        "rrface's own rectangles",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulussong", "soak", py("tests/regulussong.py"), 60.0,
+        "REGULUS-SPEC 14.4-14.6: `rrsong.check` over every song (key, whole "
+        "beats, no stuck note, the loop on a bar line) with no finding and "
+        "every song rrsnd.inc numbers analysed - a note moved out of its key "
+        "is a finding (red arm); and tools/rrsongguest.py's PARITY in the "
+        "guest - SND's services made again by rrsong's Player, register "
+        "pair for pair: title and combat on an AdLib, title and system on "
+        "the speaker",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,
+        "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
+        "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
+        "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
+        "card) - every one of rrexact's own pinned scenes (151 today, NAV's "
+        "46 included: the row pins none of its own, so it follows the tool) "
+        "drawn exactly as rrrender.py draws it, the dirty lists and the "
+        "glass where there is one page, both pages where there are two",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 20.0,
+        "REGULUS-SPEC 7.4, 6, 17.17, CGA and a lone Hercules: the guest's "
+        "module cache directory EXACTLY rrbudget.Cache's model of the "
+        "door's fill (each module held or not, its row, its paragraph, its "
+        "image length the built header's) at the first door, after "
+        "RRMB_EVICT NAV (the row closed up) and after the miss's store; a "
+        "PIN module's eviction refused; SYSTEM by keys from the cache with "
+        "no part read; the RETURN DOOR reading ONE part with the flight on "
+        "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
+        "later door reading nothing",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,
+        "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
+        "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
+        "skirmish flight (VP flipping, the portraits on, the mailbox), keys "
+        "held, F9, F10 in and out; SYSTEM BY KEYS (the area row, N, Tab to "
+        "MERIDIAN, J, the jump and the arrival); a forced miss and the "
+        "RETURN DOOR back into a real-mode bracket with one part read and "
+        "the flight continued; Esc out, a door reading nothing, the window "
+        "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
+        "replayed by rrsim",
+        needs=("bochs", "nasm", "mtools"),
+        wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
+               "build/regulus.o88")),
     Row("paccman", "soak", py("tests/paccman.py"), 80.0,
         "PACCMAN's attract screen and tick path on a cycle-accurate 8088 "
         "(SPEC.md 91): the program opening on the attract screen with the "

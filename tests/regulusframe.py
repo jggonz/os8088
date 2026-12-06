@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""regulusframe - Regulus Run's FRAME packet in a FIGHT, on the emulated
+5150 with CGA and with Hercules: FLT stepped by the host one step a frame,
+and after EVERY frame the simulation block, the packet's LINES, MARKS and
+FLASH and the cockpit's RRSX block equal to tools/rrsim.py's frame_publish
+(docs/REGULUS-SPEC.md 12.4, 12.7, 13.1.1 - "frame_publish is the rule, word
+for word, and FrameState what FLT keeps between FRAMEs").
+
+tests/regulusflight.py holds the BLOCK equal through a scripted fight; this
+row's subject is what a frame PUBLISHES of it, which the block does not
+show: a beam that MISSES drawn to the crosshair and one that hits drawn to
+the target, the lock count and its LOCKED state, the rounds and flares by
+mount, a missile as a MARK and a flare as one, the hit FLASH counting down,
+the cockpit's flash, the warning bits, the COMM and its serial, and the
+EV_*/EV2_* words ORed since the last packet.
+
+THE LOCKSTEP: a breakpoint at the spine's rr_mailbox, which the frame loop
+calls after every FRAME - so exactly ONE frame separates two steps and the
+reference's FrameState is advanced exactly as FLT's scratch is. At each
+stop the guest is read, compared, and the next RRMB_STEP (the reference
+bot's input, TPF ticks) is written while it is stopped.
+
+The fights: per adapter, fighter v gunship (seed 7) and gunship v raider
+(seed 3), each a FRESH FLT (loaded after the scenario is set, so its
+scratch is a fresh FrameState), to the end of the fight or FRAMES frames:
+the first NPRELUDE frames turn away firing the primary (beams that miss),
+the rest are rrsim's Bot(1).
+Together they must have shown a player beam that missed AND one that hit,
+the player's lock reaching LOCK_T and a player missile launched after it,
+an enemy missile, an enemy missile DECOYED by a flare, a hit flash, and
+both the enemy-missile warning and a COMM - or the fights compared less
+than this row claims, and it fails saying which was never seen.
+"""
+import os
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88build                                            # noqa: E402
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrsim as S                                           # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
+ADAPTERS = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"))
+FIGHTS = (("fighter", "gunship", 7), ("gunship", "raider", 3))
+FRAMES = 400
+PRELUDE, NPRELUDE = S.IN_YAW_R | S.IN_PITCH_UP | S.IN_FIRE1, 40
+TPF = 2
+FAILS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusframe: FAIL %s" % msg, flush=True)
+    return cond
+
+
+def lstoff(label):
+    """A spine label's offset off build/regulus.lst: its line, then the first
+    line after it that carries an address and bytes."""
+    L = open(os88build.at("build/regulus.lst"), errors="replace").read().split("\n")
+    for i, ln in enumerate(L):
+        if re.search(r"(^|\s)%s:" % re.escape(label), ln):
+            for l2 in L[i:]:
+                mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", l2)
+                if mm:
+                    return int(mm.group(1), 16)
+    raise KeyError(label)
+
+
+def geometry(m, p):
+    """(view w, view h, fx, fy) as the spine handed them to FLT: the RRG
+    record in FLT's own context block (slot W1's module, RRH_CTX)."""
+    def rd(mm):
+        seg = p.block()["slots"]["W1"][0]
+        ctx = struct.unpack("<H", bytes(mm.read((seg << 4) + K["RRH_CTX"], 2)))[0]
+        return bytes(mm.read((seg << 4) + ctx + K["RRC_GEOM"], K["RRG_SIZE"]))
+    g = M.heap_read(m, rd, "FLT's context block")
+    return tuple(struct.unpack_from("<H", g, K[n])[0]
+                 for n in ("RRG_VW", "RRG_VH", "RRG_FX", "RRG_FY"))
+
+
+def compare(sc, out):
+    """-> [what differs] between the guest's SCENE and frame_publish's."""
+    errs = []
+    nl = sc[K["RRSC_NLINE"]]
+    gl = [list(struct.unpack_from("<4hB", sc, K["RRSC_LINE"] + j * K["RRSC_LINESZ"]))
+          for j in range(nl)]
+    if gl != out["lines"]:
+        errs.append("lines %s, rrsim %s" % (gl, out["lines"]))
+    nm = sc[K["RRSC_NMARK"]]
+    gm = [list(struct.unpack_from("<4hBB", sc, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
+          for j in range(nm)]
+    if gm != out["marks"]:
+        errs.append("marks %s, rrsim %s" % (gm, out["marks"]))
+    gf = list(sc[K["RRSC_FLASH"]:K["RRSC_FLASH"] + 2])
+    if gf != out["flash"]:
+        errs.append("flash %s, rrsim %s" % (gf, out["flash"]))
+    x = K["RRSX"]
+    g = struct.unpack_from("<BBBBBBBBHHBBBBBB", sc, x)
+    sx = out["sx"]
+    w = (K["RRSIF_LIVE"], sx["lock"], sx["pammo"][0], sx["pammo"][1],
+         sx["pflare"], sx["eflare"], sx["eammo"][0], sx["eammo"][1], sx["fev"],
+         sx["fev2"], sx["comm"], sx["commn"], sx["pflash"], sx["warn"],
+         sx["plock"], sx["lockt"])
+    if g != w:
+        names = ("flags lock pammo0 pammo1 pflare eflare eammo0 eammo1 fev fev2 "
+                 "comm commn pflash warn plock lockt").split()
+        errs.append("RRSX %s" % ", ".join("%s %r/%r" % (n, a, b) for n, a, b
+                                          in zip(names, g, w) if a != b))
+    return errs
+
+
+def fight(m, p, tag, pl, en, seed, seen):
+    """One fight in lockstep; -> frames compared (or None on a difference)."""
+    b = p.block()
+    spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
+    p.command("mode", K["RRMO_FLIGHT"])
+    p.wait(lambda d: d["mode"] == K["RRMO_FLIGHT"] and d["bracket"], "FLIGHT", 20.0)
+    m.pause()
+    try:
+        m.write((state << 4) + K["RRST_SCEN"],
+                struct.pack("<BBHBB", S.SHIP_NAMES.index(pl),
+                            S.SHIP_NAMES.index(en), seed, K["RRSNF_SET"], 0))
+    finally:
+        m.run()
+    r = p.command("load", K["RRM_FLT"])        # INIT afresh: the scenario, and
+    if not check(r[0] == 0, "%s: RRMB_LOAD FLT answered %04X" % (tag, r[0])):
+        return None                            # a fresh FrameState
+    g = geometry(m, p)
+    mb = (spine << 4) + K["RR_DBG_OFF"]
+    ref = S.new_state(pl, en, seed)
+    fs = S.FrameState()
+    bot = S.Bot(1)
+    fev = fev2 = 0
+    what = "%s: %s v %s seed %d" % (tag, pl, en, seed)
+    m.breakpoints([{"type": "execseg", "seg": spine, "off": lstoff("rr_mailbox")}])
+    f = 0
+    try:
+        first = True
+        while f < FRAMES:
+            m.run()
+            M.until(m, lambda mm: mm.stopped(), "rr_mailbox (a frame's end)", guest=30.0)
+            st = bytes(m.read(state << 4, S.STATE_SIZE))
+            sc = bytes(m.read(scene << 4, 1024))
+            if first:               # the frames since the load: the start
+                first = False
+                if not check(st == S.pack(ref), "%s: the block after FLT's "
+                             "load is not rrsim.new_state's" % what):
+                    return None
+                fev = fev2 = 0
+            else:
+                want = S.pack(ref)
+                if st != want:
+                    i = next(i for i in range(len(st)) if st[i] != want[i])
+                    check(False, "%s: frame %d (tick %d): the BLOCK differs at "
+                          "%d (guest %02X, rrsim %02X)" % (what, f, ref.tick, i,
+                                                           st[i], want[i]))
+                    return None
+                out = S.frame_publish(ref, fev, fev2, fs, g)
+                errs = compare(sc, out)
+                if errs:
+                    check(False, "%s: frame %d (tick %d, fev %04X fev2 %04X): %s"
+                          % (what, f, ref.tick, fev, fev2, "; ".join(errs)))
+                    return None
+                note(seen, ref, fev, fev2, out)
+                if ref.result:
+                    break
+            # the PRELUDE: the first frames turn away firing the primary -
+            # the beam's misses, drawn to the crosshair; then the bot
+            inp = PRELUDE if f < NPRELUDE else bot(ref)
+            fev = fev2 = 0
+            for _ in range(TPF):
+                fev |= S.tick(ref, inp)
+                fev2 |= ref.events2
+            m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
+            m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
+            f += 1
+    finally:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
+    p.wait(lambda d: not d["cmd"], "the last step answered", 20.0)
+    print("regulusframe: %s: %d frames equal (tick %d, %s)"
+          % (what, f, ref.tick, S.RES_NAMES[ref.result] if ref.result
+             else "still fighting"), flush=True)
+    return f
+
+
+def note(seen, ref, fev, fev2, out):
+    """What this frame showed, for the coverage check."""
+    sx = out["sx"]
+
+    def add(k):
+        seen[k] = seen.get(k, 0) + 1
+    if fev & S.EV_P_BEAM:
+        add("player beam hit" if fev & S.EV_P_BEAM_HIT else "player beam miss")
+    if sx["lock"] == 2:
+        add("player locked")
+        seen["_locked_at"] = ref.tick
+    if fev2 & S.EV2_P_MSL and "_locked_at" in seen:
+        add("player missile after a lock")
+    if fev2 & S.EV2_E_MSL:
+        add("enemy missile")
+    if fev2 & S.EV2_DECOY:
+        add("a missile decoyed")
+    if out["flash"][0]:
+        add("hit flash")
+    if sx["pflash"]:
+        add("cockpit flash")
+    if sx["warn"] & 1:
+        add("missile warning")
+    if sx["comm"]:
+        add("a COMM")
+    if sx["pammo"][1] != 0xFF and sx["pammo"][1] < 255:
+        add("alt rounds counted")
+
+
+WANT = ("player beam miss", "player beam hit", "player locked",
+        "player missile after a lock", "enemy missile", "a missile decoyed",
+        "hit flash", "cockpit flash", "missile warning", "a COMM")
+
+
+def one(tag, machine):
+    with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(5)
+        r = p.command("host", 1)
+        check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
+        seen = {}
+        for pl, en, seed in FIGHTS:
+            if fight(m, p, tag, pl, en, seed, seen) is None:
+                return
+        missing = [k for k in WANT if not seen.get(k)]
+        check(not missing, "%s: the fights never showed %s - they compare less "
+              "than the row claims (seen %s)" % (tag, missing, {
+                  k: v for k, v in seen.items() if not k.startswith("_")}))
+        print("regulusframe: %s: seen %s" % (tag, ", ".join(
+            "%s %d" % (k, v) for k, v in sorted(seen.items())
+            if not k.startswith("_"))), flush=True)
+
+
+def main():
+    need(SYSIMG)
+    need(GAMEIMG)
+    only = sys.argv[1:] or [a[0] for a in ADAPTERS]
+    for tag, machine in ADAPTERS:
+        if tag in only:
+            try:
+                one(tag, machine)
+            except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                check(False, "%s: %s" % (tag, e))
+    if FAILS:
+        print("regulusframe: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusframe: ok (%s)" % ", ".join(only))
+
+
+if __name__ == "__main__":
+    main()
