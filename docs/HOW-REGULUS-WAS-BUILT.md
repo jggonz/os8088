@@ -1250,7 +1250,76 @@ enemy's; after the kill (in open space) RNG went dark.
 
 Each of the three was broken on purpose and the row went red.
 
-## 2026-12-06 - The props built in: KESTREL's belt, gate, beacon and refinery (`RR_ABI` 21, `RR_SIMVER` 13)
+## 2026-12-06 - NAV's tones, and a piece for the wormspace lane (`RR_ABI` 21)
+
+N6 owed "SND's four effects": NAV refused with a note on the message line
+and one flat 220 Hz tone it played itself, whatever the reason. The
+owner's brief: a tone of its own for each of NO DESTINATION, DRIVE
+JAMMED, DRIVE CHARGING and ALREADY THERE, speaker and FM; fewer sounds
+rather than more; nothing that repeats every tick.
+
+**Where the event comes from was the design question.** A refusal is
+not in the simulation - it is a key NAV turned down - so SND cannot read
+it off STATE, and putting it there would move `RR_SIMVER` and every
+recording for a sound. So NAV's one tone call became a CUE: at the same
+place, `nv_nput`, NAV hands the refusal code to a new spine service,
+`RRSV_SNDCUE`, which writes it into SND's control block (its pad byte,
+now `RRSNC_CUE`) and wakes SND. That is two lines of NAV changed and two
+dead equates removed, and the ABI went to 21. Everything else NAV does
+that deserved a sound, SND works out for itself from the NAV block it
+could already read: the mode byte going AREA to SPOOL is the drive
+spooling, SPOOL to AREA is the spool given up, SPOOL to JUMP the
+departure. The selection moving (Tab) gets a short tick, at most one
+every quarter-second, so a sweep through a cluster is one tick, not one
+per point.
+
+**What was left silent**, on purpose: the overlay on and off, the docking
+offer (it flickers at its threshold, so a tone would chatter), the map,
+panel and dock screens opening (the screen changing is the answer), and
+the arrival, interception and hail, which have their stings. The
+departure has a sound only on the speaker. On the chip the `jump` song
+starting IS the departure, and the speaker's JUMP mode plays no music, so
+there it borrows the existing whoosh effect.
+
+**The tones themselves** are data in `sfx.rrs`, in E minor like the
+system songs: a falling fourth for "no destination" and the rising
+answer for "already there", two quick pips for "charging", the alarm's
+klaxon patch warbled low for "jammed", an arpeggio up and down for the
+spool. The first spool used the jump's whoosh patch on an exponential
+slide; listened to as a WAV, it rang for nearly two seconds and walked
+through tritones, so it became the drive patch on plain arpeggio steps.
+Rendering the speaker's selection tick showed silence. That turned out
+to be the renderer starting an effect before the first service rather
+than inside it, which `rrsong.py` now does as the module does.
+
+**The lane piece.** Phase 3's wormspace lane will want music for its 3
+to 8 seconds, ending in the arrival sting. `lane` is written now and
+played by nothing yet: `jump`'s five voices and tempo, four bars of
+climb (bass E G A B, lead G4 to G5) and then a B7 bar that loops, so
+wherever the lane ends, `arrive`'s E minor resolves it. `jump` itself,
+which the owner likes, is untouched.
+
+**Measured** (MartyPC, the Hercules 5150 twins). The idle service point
+costs what it did: 0.195% of the machine with the AdLib, 0.188% on the
+speaker, against 0.18% and 0.17% before, inside the run-to-run spread.
+Outside the NAV modes the new code is one compare a service. In a NAV
+mode, SND's look at the block is 212 cycles at each new simulation tick.
+`lane` costs 1.88% on the chip and 0.73% on the speaker, `jump`'s class,
+and over the 1% budget as every song but `system` is. SND is at 68.9% of
+its slot (was 62.3%). The game's own
+`rrsongguest.py modes` check fails six or seven of its checks, the
+same ones, at this branch's base too: a poked `SYSTEM` reads `title`.
+It is not a row and nothing runs it. It is recorded here rather
+than fixed.
+
+**Tested by keys** on a 5150 CGA (speaker) and a Hercules with an
+AdLib. From SETUP to a system, every refusal raises its own effect; the
+selection, the spool, the spool given up and the departure sound too.
+The jam is forced by poking NAV's jam counter. Broken on purpose: with
+the cue's index off by one in SND, the guest test failed on all four
+refusals (NO DESTINATION heard as JAMMED, and so on).
+
+## 2026-12-06 - The props built in: KESTREL's belt, gate, beacon and refinery (`RR_ABI` 23, `RR_SIMVER` 13)
 
 Until today a POI whose model was a prop drew as R3D's station: the
 fourteen props of docs/plans/REGULUS-PROPS.md were authored and proved but
@@ -1331,7 +1400,8 @@ failures.
 
 Still owed from the spec's lists (17.16, 17.20):
 
-- NAV's own tones beyond the refusal's;
+- NAV's own tones beyond the refusal's - done since (the entry above,
+  `RR_ABI` 21);
 - the dock's launch;
 - a choice's outcome that changes the run;
 - S scan in a Skirmish - built since (the entry above, `RR_ABI` 19).

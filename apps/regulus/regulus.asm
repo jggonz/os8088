@@ -1777,7 +1777,7 @@ rr_svtab:
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
-    dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch
+    dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1878,6 +1878,16 @@ rr_sv_sndpoll:                  ; the service point from a module's long loop
     push bp                     ; (RR_SNDPOLL; REGULUS-SPEC 14.2). Slot S is a
     call rr_sndpt               ; leaf - SND never polls - so this nests once
     pop bp
+    clc
+    ret
+rr_sv_sndcue:                   ; AL = a cue (RRCUE_*; REGULUS-SPEC 14.3):
+    cmp byte [rr_slnv + RRS_S * 2], 0   ; into slot S's control block, and
+    je .x                       ; the sleep SERVICE asked for forgotten, so
+    mov es, [rr_segd + RRS_S * 2]   ; the next service point calls it
+    mov bx, [es:RRH_CTX]
+    mov [es:bx + RRC_SIZE + RRSNC_CUE], al
+    mov word [rr_ssleep], 0
+.x:
     clc
     ret
 rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3),

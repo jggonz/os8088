@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 21          ; the spine refuses a module built with another
+RR_ABI          equ 23          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -75,11 +75,14 @@ RR_ABI          equ 21          ; the spine refuses a module built with another
                                 ; instruments' contact is the local object
                                 ; (13.3);
                                 ; 20: the field TURNS with the view -
-                                ; RRSFD_ROLL, R3D's table polar; 21: the
-                                ; PROPS (Wave N7) - MODELS 28KB with the
-                                ; PROPS part at RRP_OFF, the part table's
-                                ; row RR_ROW_PROPS, R3D's guest slot, model
-                                ; ids 16 up drawn (REGULUS-SPEC 11.6)
+                                ; RRSFD_ROLL, R3D's table polar;
+                                ; 21: NAV's tones - RRSV_SNDCUE, SND's
+                                ; control block's RRSNC_CUE (its pad byte);
+                                ; 23 (22 the generator's): the PROPS (Wave
+                                ; N7) - MODELS 28KB with the PROPS part at
+                                ; RRP_OFF, the part table's row RR_ROW_PROPS,
+                                ; R3D's guest slot, model ids 16 up drawn
+                                ; (REGULUS-SPEC 11.6)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -850,7 +853,20 @@ RRSV_LATCH      equ 22          ; the last RRP_NOW flip has LATCHED: returns at
                                 ;   once when it has (the spine's prediction from
                                 ;   the retrace it measured), else waits for the
                                 ;   retrace. No flip pending: at once
-RRSV_COUNT      equ 23
+RRSV_SNDCUE     equ 23          ; AL = a CUE (RRCUE_*): slot S is told one
+                                ;   (its control block's RRSNC_CUE) and woken at
+                                ;   the next service point - a key's answer is
+                                ;   never a sleep late (REGULUS-SPEC 14.3). No
+                                ;   slot S: nothing. COSMETIC: no state moves
+RRSV_COUNT      equ 24
+RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
+RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
+RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
+RRCUE_THERE     equ 4           ;   ALREADY THERE, NAV OFFLINE, a choice not
+RRCUE_OFFLINE   equ 5           ;   built yet, NO REPLY
+RRCUE_NOCRED    equ 6
+RRCUE_NOREPLY   equ 7
+RRCUE_N         equ 7           ; ...the last
 RRP_NOW         equ 80h         ; RRSV_PAGE's AL bit 7: OSAPI_FSX_PAGE's FSXP_NOW
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
@@ -881,6 +897,9 @@ RRSNC_NPAIR     equ 8           ; dw register pairs sent (wraps)
 RRSNC_NCALL     equ 10          ; dw kernel calls through the spine: OPLW
                                 ;    batches and tones (wraps)
 RRSNC_NFX       equ 12          ; db effects started (wraps)
+RRSNC_CUE       equ 13          ; db a cue (RRCUE_*) the SPINE wrote for
+                                ;    RRSV_SNDCUE, 0 none: SND takes it and
+                                ;    zeroes it at its next service
 RRSNC_SIZE      equ 14
 RRSNCF_SPKMUS   equ 1           ; the speaker may play music whatever the mode
 RRSNB_NONE      equ 0

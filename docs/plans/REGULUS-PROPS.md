@@ -176,7 +176,7 @@ order (section 5).
   scale. A freighter that should look bigger than a fighter needs the BIG
   flag outside the dock, which is a renderer change and not this work.
 - **Size of MODELS.** 8KB, in MODELS' last 12KB (28KB since `RR_ABI`
-  21), so no per-system pack is needed yet (NAV-PLAN 9.5).
+  23), so no per-system pack is needed yet (NAV-PLAN 9.5).
 - **Decided in N7** (section 7): the beacon was enlarged (radius 15) and
   its bump raised to its drawn size, 260; the lanegate is a RING; every
   prop's bump is its own; the freighter stays ship-class.

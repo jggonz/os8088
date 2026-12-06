@@ -38,6 +38,12 @@
 ; over the fight. A tone is asked for only when the note changes, and with a
 ; duration, so the kernel ends it: no "off" call.
 ;
+;
+; NAV'S TONES (REGULUS-SPEC 14.3): a refusal is a CUE NAV hands the spine
+; (RRSV_SNDCUE), which writes it into the control block and wakes us; the
+; spool, its giving up, the departure and a selection's tick SND works out
+; for itself from the NAV block at a new tick (sn_nav) - no NAV code for them.
+;
 ; THE SONGS follow the mode (sn_msong); a STING is a song played once - a
 ; mode's transition (sn_trans), the fight's result, the host - that plays to
 ; its end whatever is wanted meanwhile and then hands over to the mode's song
@@ -99,6 +105,19 @@ EV_END      equ 0xFF
 LOOP_ONESHOT equ 0xFE               ; a song's loop index: a STING (rrsong.py)
 SNG_ORD     equ 10                  ; a song's header: dw order list...
 SNG_PAT     equ 12                  ; ...dw pattern table (dw ticks, 5 x track)
+SN_SELGAP   equ 9                   ; periods between two selection ticks
+; THE NAV BLOCK as sn_nav reads it (rrnav.py NAV_BLOCK, NM_*, NVF_*: the
+; generated rrnav.inc carries NAV's tables too, so it is not included here;
+; tests/regulussong.py holds these to rrnav.py)
+SN_NVB_MODE equ 0                   ; db the mode; db the flags after it
+SN_NVB_SEL  equ 3                   ; db the selection, 0FFh none
+SN_NM_AREA  equ 0
+SN_NM_SPOOL equ 1
+SN_NM_JUMP  equ 2
+SN_NVF_OVERLAY equ 1
+%if RRMO_JUMP < RRMO_SYSTEM || RRMO_MAP < RRMO_SYSTEM || RRMO_DOCK < RRMO_SYSTEM || RRMO_PANEL < RRMO_SYSTEM || RRMO_TITLE >= RRMO_SYSTEM || RRMO_SETUP >= RRMO_SYSTEM || RRMO_FLIGHT >= RRMO_SYSTEM || RRMO_RESULT >= RRMO_SYSTEM || RRMO_DEMO >= RRMO_SYSTEM
+ %error "rrsnd: the NAV rows are RRMO_SYSTEM and every row above it (sn_nav)"
+%endif
 
 sn_info:
     mov ax, SN_VER
@@ -120,6 +139,7 @@ sn_init:
     mov [sn_mode], al               ; no mode seen, no song wanted
     mov [sn_key], al
     mov [sn_want], al
+    mov [sn_nvm], al                ; (the NAV block unseen: sn_nav)
     mov byte [sn_son], 1            ; (the options as applied: sound on, the
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_service ; music wanted)
     mov word [..@sn_omus], sn_want
@@ -210,6 +230,7 @@ sn_svmute:
     mov [sn_n], ax
     add [sn_now], ax
     inc word [C(RRSNC_NSVC)]
+    mov byte [C(RRSNC_CUE)], 0      ; (a cue is not kept for later)
     mov ax, SN_SLEEPMAX
     jmp ..@sn_ret
 
@@ -313,6 +334,16 @@ sn_service:
     call sn_poll
 .ev:
     call sn_events
+    cmp byte [C(RRSNC_CUE)], 0      ; a CUE the spine wrote (RRSV_SNDCUE):
+    je .cu                          ; after the tick's events, so it wins a
+    xor bx, bx                      ; tie on the speaker
+    xchg bl, [C(RRSNC_CUE)]
+    dec bx
+    cmp bx, RRCUE_N
+    jae .cu
+    mov al, [sn_cuefx + bx]
+    call sn_fx
+.cu:
     mov bp, [sn_now]                ; BP = NOW, for the rest of the service
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
@@ -422,6 +453,10 @@ sn_poll0:
     mov es, [rr_ctx + RRC_SDS]      ; the debug block: the mode row in force
     mov al, [es:RR_DBG_OFF + RRDB_MODE]
     mov [sn_mode], al               ; (the service's compare: the row alone)
+    cmp al, RRMO_SYSTEM             ; out of the NAV rows the NAV block is
+    jae .nr                         ; forgotten: the next one may be another
+    mov byte [sn_nvm], 0FFh         ; flight's (sn_nav)
+.nr:
 ; THE KEY the song follows: the mode row, | SN_FIGHT while an enemy is
 ; PRESENT in a mode whose song is the system's (an interception's fight in
 ; SYSTEM, a hail answered in PANEL): that fight plays `combat` (REGULUS-SPEC
@@ -566,6 +601,7 @@ sn_events:
     cmp ax, [sn_ltick]
     je .x                           ; no new tick since the last service
     mov [sn_ltick], ax
+    call sn_nav                     ; (NAV's tones: ES kept)
     mov al, [es:FS_result]
     mov ah, al
     xchg ah, [sn_lres]
@@ -678,6 +714,77 @@ sn_events:
     call sn_fx
 .x:
     ret
+
+; =============================================================================
+; NAV'S TONES THAT SND WORKS OUT FOR ITSELF (REGULUS-SPEC 14.3): the NAV block
+; (17.7), looked at when a simulation tick is new and the row is a NAV row.
+; Its MODE byte moving AREA -> SPOOL is the spool, SPOOL -> AREA the spool
+; given up (a J; or jammed, whose refusal - a cue - then replaces it),
+; SPOOL -> JUMP the departure: on the speaker the drive's whoosh, since the
+; JUMP row lets the speaker play no music (on the chip the `jump` song is the
+; departure). Its SELECTION moving with the overlay on and the drive idle is
+; a tick - at most one a SN_SELGAP periods, and then the selection that
+; stands (a sweep across a cluster is one tick, not one a POI; A, B and back
+; to A inside the gap is none). sn_poll0 forgets the block outside the NAV
+; rows, so the first look in a flight records what it finds and sounds
+; nothing. ES = STATE: kept. Clobbers AX, BX, CX, DX
+; =============================================================================
+sn_nav:
+    cmp byte [sn_mode], RRMO_SYSTEM ; (a Skirmish's tick: a compare)
+    jb .x
+    mov dx, [es:RRST_NAV + SN_NVB_MODE] ; DL = the mode, DH = the flags
+    mov al, [es:RRST_NAV + SN_NVB_SEL]  ; AL = the selection
+    cmp dx, [sn_nvm]                ; NOTHING MOVED - most ticks: two
+    jne .ch                         ; compares (sn_nvm, sn_nvf: one word)
+    cmp al, [sn_lsel]
+    jne .sel
+.x:
+    ret
+.ch:
+    mov cx, dx
+    xchg cx, [sn_nvm]               ; CL = the mode last seen
+    cmp cl, 0FFh
+    je .rs                          ; (the first look: recorded)
+    cmp cl, dl
+    je .sel                         ; (only a flag moved)
+    mov ch, dl                      ; CX = from | to << 8
+    mov bl, SFX_SPOOL
+    cmp cx, (SN_NM_SPOOL << 8) | SN_NM_AREA
+    je .fx
+    mov bl, SFX_SPOOLDN
+    cmp cx, (SN_NM_AREA << 8) | SN_NM_SPOOL
+    je .fx
+    cmp cx, (SN_NM_JUMP << 8) | SN_NM_SPOOL
+    jne .sel
+    cmp byte [C(RRSNC_BE)], RRSNB_SPK
+    jne .sel
+    mov bl, SFX_JUMP
+.fx:
+    push ax
+    mov al, bl
+    call sn_fx                      ; (keeps DX; ES untouched)
+    pop ax
+.sel:                               ; AL = the selection, DL/DH as above
+    cmp dl, SN_NM_AREA
+    jne .rs
+    test dh, SN_NVF_OVERLAY
+    jz .rs
+    cmp al, [sn_lsel]
+    je .x
+    mov bx, [sn_now]
+    mov cx, bx
+    sub bx, [sn_selt]
+    cmp bx, SN_SELGAP
+    jb .x                           ; inside the gap: looked at again later
+    mov [sn_selt], cx
+    mov [sn_lsel], al
+    cmp al, 0FFh                    ; (a selection lost: no tick)
+    je .x
+    mov al, SFX_SELECT
+    jmp sn_fx
+.rs:
+    mov [sn_lsel], al               ; (no tick: recorded, so the overlay
+    ret                             ; coming on over it is no change)
 
 ; sn_fx - AL = an effect (SFX_*): started where its priority lets it. Keeps
 ; DX and SI
@@ -1422,6 +1529,14 @@ SN_FIGHT    equ 80h                 ; sn_key: a mode row | this, an enemy presen
 sn_trans:
     db RRMO_JUMP, RRMO_SYSTEM, SONG_ARRIVE
     db 0FFh
+; THE CUES (RRSV_SNDCUE, RRCUE_* - 1): NAV's refusals, each its own tone;
+; the three that are no key on the drive share one (REGULUS-SPEC 14.3)
+sn_cuefx:
+    db SFX_NODEST, SFX_JAMMED, SFX_CHARGE, SFX_THERE
+    db SFX_REFUSE, SFX_REFUSE, SFX_REFUSE
+%if ($ - sn_cuefx) != RRCUE_N
+ %error "sn_cuefx: one effect per RRCUE_*"
+%endif
 ; THE STINGS NAV ASKS FOR (RRSP_STING, RRSTG_* - 1)
 sn_rsting:
     db SONG_INTERCEPT, SONG_HAIL
@@ -1480,4 +1595,8 @@ SNV sn_wrote, 1                     ; the last service sent a batch
 SNV sn_rekey, 1                     ; a HUSH came: key again what still sounds
 SNV sn_fxn, 2                       ; the nearest effect step (fm_fx, sp_fx)
 SNV sn_sting, 1                     ; 1: the song is a STING (sn_play)
+SNV sn_nvm, 1                       ; the NAV block's mode last seen, 0FFh
+SNV sn_nvf, 1                       ; ...its flags (a word with sn_nvm)
+SNV sn_lsel, 1                      ; ...its selection last ticked (sn_nav)
+SNV sn_selt, 2                      ; ...when (sn_now's clock)
     RR_MODULE_END SNB
