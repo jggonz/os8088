@@ -6332,6 +6332,24 @@ pc1mousetest: $(BUILD)/pc1mouse720-ref.img
 	@echo "pc1mousetest: build/pc1mouse720-ref.img - the PC1 field disk (SYSTEM.CFG bit 12)."
 	@echo "              Carries the shipped PC1MOUSE.DRV: the DOS reference axis mapping."
 
+# AMSMOUSETEST - the Amstrad PC1512/PC1640 field disk (SPEC.md 9.15.1): the
+# shipped 360KB system disk - both machines' own drive - with the PC1 field
+# disk's SYSTEM.CFG, which wants PC1MOUSE.DRV (bit 12). The same driver finds
+# the Amstrad by its ROS and drives ports 78h/7Ah. No emulator in this tree
+# has the Amstrad ROMs, so the check is a boot on the machine: pointer both
+# ways, both buttons, typing, and a joystick's arrows if one is fitted.
+$(BUILD)/amsmouse360.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) $(BUILD)/pc1cfg/system.cfg tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
+		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(BUILD)/pc1cfg/system.cfg $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+
+#> [Gate disks] amsmousetest :: field disk for the Amstrad PC1512/PC1640 mouse (PC1MOUSE.DRV wanted)
+.PHONY: amsmousetest
+amsmousetest: $(BUILD)/amsmouse360.img
+	@echo "amsmousetest: build/amsmouse360.img - the Amstrad PC1512/PC1640 field disk"
+	@echo "              (SYSTEM.CFG bit 12: PC1MOUSE.DRV, which finds the Amstrad by its ROS)."
+
 # EMSTEST - SPEC.md 107.7's gate disk: the 360KB system disk with a SYSTEM.CFG
 # that wants EMS.DRV (bit 7) and EMSTEST.O88 in its root. MartyPC's
 # os8088_5150_herc_hdd_sb_ems_gla carries the Lo-tech board the driver finds;

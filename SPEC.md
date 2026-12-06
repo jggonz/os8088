@@ -20394,6 +20394,56 @@ to field measurement; no emulator in this tree models the V6335D mouse. Record
 the result for horizontal and vertical sweeps, both buttons, simultaneous
 keyboard input, and detach/restart in `docs/plans/PC1-MOUSE-PLAN.md`.
 
+#### 9.15.1 The Amstrad PC1512 and PC1640 mouse, in the same driver
+
+`PC1MOUSE.DRV` also drives the mouse port built into the Amstrad PC1512 and
+PC1640. Both machines put it on the motherboard and wire it the same way. It
+is the same row, the same SYSTEM.CFG bit (12) and the same tick on the Drivers
+page. The row is still titled **PC1 Mouse**, a name that fits both makers'
+machines, and only one of the two machines can be present at a time. The
+hardware, as the PC1512 Technical Reference Manual documents it and as the
+MAME and 86Box machine models implement it:
+
+- **Movement** is two 8-bit signed counters, X at port 78h and Y at port 7Ah.
+  Reading one returns the count since that port was last written; writing
+  any value clears it. X grows to the right and Y grows **upwards**, so the
+  driver negates Y for the screen. The worker reads each counter and writes
+  it straight back to clear it, once a tick. A count that lands between the
+  read and the write is lost (one mickey at most). The PC1's acceleration
+  rule (double a delta over two mickeys) applies unchanged.
+- **Buttons** are keyboard codes: 7Eh is the left button (M1) and 7Dh the
+  right (M2), with bit 7 set for the release. The ROS turns them into FFFFh
+  entries in the BIOS keyboard buffer, so the kernel must consume them. No
+  controller set-up is needed: unlike the PC1, the Amstrad always sends them.
+- **Identity**: attach accepts an Amstrad when `INT 15h` `AH=06h` (the
+  ROS's *get ROS version*) returns with CF clear and BX non-zero. BX is zero
+  on entry. A BIOS without the call returns CF set and leaves BX alone. The
+  PC1's ROM signature is tested first, and no Amstrad port is touched before
+  the ROS answers. Attach then clears both counters, so movement made before
+  the driver started is not replayed.
+
+**The kernel's filter range is the driver's to name.** The Amstrad keyboard's
+joystick port sends 77h-7Ch, and its ROS turns the directions into arrow
+keys. Codes 77h-79h are the PC1's buttons, so a fixed 77h-79h filter on an
+Amstrad would eat both fire buttons and one direction. `KBM_SCAN` therefore
+reads the FIRST of its three consecutive codes from the driver's image, at
+offset `KBM_P1EAT` (32, the byte after the driver header). `pc1mouse.asm`
+defines that offset as `P1_EATOFF` and asserts its position. The byte is 77h
+as shipped, and Amstrad attach rewrites it to 7Dh, so the kernel eats
+7Dh-7Fh there (7Fh is unused). The test masks bit 7 first, so it eats a
+button's release with its press on both machines. On the PC1 the BIOS never
+saw the press, so it has no use for the release. The range read costs
+resident `.text`: measured against the fixed range, 10 bytes on kern_big and
+kern_emu and 14 on kern_mega, where a jump in `kbm_isr` grows. kern_small has
+no driver layer and no filter. The eat tail is
+unchanged: the PC1512 and PC1640 acknowledge a keyboard byte with the XT's
+port-61h bit-7 pulse.
+
+No emulator in this tree models either machine: 86Box and MAME have both,
+but their ROMs are not in the tree. The Amstrad half is therefore verified on
+the host (the build, and `tests/unit/t_pc1mouse.py`) and by a field run,
+recorded in `docs/plans/PC1-MOUSE-PLAN.md`.
+
 ### 9.16 Optional international keyboard module (`KEYBOARD.DRV`)
 
 **Delivery contract, issue #385.** The story list is

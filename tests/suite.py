@@ -1687,7 +1687,12 @@ FAST = [
         "so a stationary mouse drifts to the right. The kernel must also "
         "consume the PC1's 77h/78h/79h scans before KBM_SCAN's early BIOS-chain "
         "exit, including its shared mem expansion; the host-side source check "
-        "guards both paths without charging every build"),
+        "guards both paths without charging every build. SPEC.md 9.15.1: the "
+        "same driver drives the Amstrad PC1512/PC1640 port (78h/7Ah, buttons "
+        "7Eh/7Dh), so the eaten range's first code is a byte in the driver's "
+        "image the kernel reads - 7Dh there, or the Amstrad joystick's "
+        "77h-7Ch would be eaten - and Amstrad attach must ask the ROS before "
+        "touching a port"),
     Row("inktab", "soak", py("tests/unit/t_inktab.py"), 0.2,
         "SPEC.md 42.23.1: Paint's two ink-class masks ARE the kernel's "
         "gfx_inktab. A one-bit canvas stores what a 1bpp SCREEN shows, so the "

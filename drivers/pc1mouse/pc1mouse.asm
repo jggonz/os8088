@@ -1,17 +1,24 @@
 ; =============================================================================
 ; os8088 - PC1MOUSE.DRV
 ;
-; Olivetti Prodest PC1's built-in Yamaha V6335D mouse, based on the DOS
-; reference `pc1mouse.asm` supplied with the feature request. Unlike that TSR,
-; this driver leaves IRQ0/IRQ1/INT 33h and the PC1 hardware cursor alone. It
-; polls the V6335 movement counters from a driver worker, observes the PC1's
-; button scan codes through OSAPI_KEY_DOWN, and reports through the kernel's
-; ordinary OSAPI_MOUSE_FEED path.
+; Two machines' built-in mice, one row (SPEC.md 9.15):
+;
+; - the Olivetti Prodest PC1's Yamaha V6335D mouse, based on the DOS
+;   reference `pc1mouse.asm` supplied with the feature request, and
+; - the Amstrad PC1512 / PC1640 mouse port (SPEC.md 9.15.1): two 8-bit
+;   counters at ports 78h (X) and 7Ah (Y), cleared by a write, and the two
+;   buttons as keyboard codes 7Eh (left) and 7Dh (right).
+;
+; Unlike the DOS TSRs, this driver leaves IRQ0/IRQ1/INT 33h and any hardware
+; cursor alone. It polls the movement counters from a driver worker, observes
+; the button scan codes through OSAPI_KEY_DOWN, and reports through the
+; kernel's ordinary OSAPI_MOUSE_FEED path.
 ; =============================================================================
 
 %include "os88drv.inc"
 
     OS88_DRIVER 'PC1 Mouse', DRVC_POINT, p1_entry
+
 
 P1_KBCMD    equ 0x64
 P1_KBDATA   equ 0x60
@@ -19,6 +26,12 @@ P1_REG10    equ 0x10
 P1_REG11    equ 0x11
 P1_LEFT     equ 0x77
 P1_RIGHT    equ 0x79
+AM_XPORT    equ 0x78            ; Amstrad PC1512/PC1640 mouse counters: read
+AM_YPORT    equ 0x7A            ; the signed count, write anything to clear it
+AM_RIGHT    equ 0x7D            ; ...and its buttons, as keyboard codes (the
+AM_LEFT     equ 0x7E            ; ROS would queue them as FFFFh keys)
+P1_EATOFF   equ 32              ; the kernel reads p1_eatlo HERE (mouse.inc's
+                                ; KBM_P1EAT): the byte after the 32-byte header
 
 ; The DOS driver's default speed rule (Max_speed_D2 = 2): double either
 ; signed axis when its magnitude exceeds two mickeys in one sample.
@@ -36,6 +49,18 @@ P1_RIGHT    equ 0x79
 
 %if DRVV_ATTACH != 0 || DRVV_DETACH != 1 || DRVV_READY != 3
     %error "pc1mouse.asm assumes the published DRVV_* verb values"
+%endif
+
+; THE FIRST OF THE THREE CONSECUTIVE SCANS THE KERNEL EATS while this row is
+; loaded (SPEC.md 9.15.1, kernel/mouse.inc's KBM_SCAN): 77h-79h on the PC1,
+; whose buttons are 77h/79h, and 7Dh-7Fh on an Amstrad, whose buttons are
+; 7Dh/7Eh. One range per machine, because the Amstrad's JOYSTICK sends
+; 77h-7Ch and its ROS turns the directions into arrow keys: a fixed 77h-79h
+; filter would eat its fire buttons and one direction. A private contract
+; with the kernel, at a fixed image offset, so no resident byte names it.
+p1_eatlo:   db P1_LEFT
+%if p1_eatlo - $$ != P1_EATOFF
+  %error "pc1mouse: p1_eatlo must sit at image offset P1_EATOFF (mouse.inc's KBM_P1EAT)"
 %endif
 
 ; Attach's probe and the PC1 key-code setup are written here, at their only
@@ -65,7 +90,7 @@ p1_entry:
     cmp ax, 0xFE49
     je .pc1
     cmp ax, 0xFE4A
-    jne .refuse
+    jne .amstrad
 .pc1:
     mov al, P1_LEFT            ; arm the kernel's make/break map before PC1
     call OSAPI_KEY_DOWN        ; button scans can arrive (SPEC.md 9.7)
@@ -115,10 +140,48 @@ p1_entry:
     pop cx
     pop bx
     jc .refuse
+.attached:
     mov byte [p1_stop], 0
     mov byte [p1_alive], 0
     clc
     ret
+    ; Not a PC1: an Amstrad PC1512 or PC1640 (SPEC.md 9.15.1)? Its ROS
+    ; answers INT 15h AH=06h with its version in BX; a BIOS without the call
+    ; returns CF = 1 (AH = 80h or 86h) and leaves BX alone, so BX = 0 going
+    ; in and non-zero coming out, with CF clear, is the identity. Nothing
+    ; Amstrad-specific is touched before it.
+.amstrad:
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    xor bx, bx
+    mov ah, 0x06
+    clc
+    int 0x15
+    jnc .rosver
+    xor bx, bx                  ; refused: whatever BX says is not a version
+.rosver:
+    or bx, bx
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    jz .refuse
+    mov byte [p1_kind], 1
+    mov byte [p1_eatlo], AM_RIGHT ; the kernel eats 7Dh-7Fh, not 77h-79h
+    mov word [p1_lbtn], AM_LEFT | (AM_RIGHT << 8)
+    mov al, AM_LEFT             ; arm the key-state map (SPEC.md 9.7)
+    call OSAPI_KEY_DOWN
+    out AM_XPORT, al            ; start both counters from zero: what moved
+    out AM_YPORT, al            ; before attach is not a movement
+    jmp short .attached
 .refuse:
     mov al, DRVE_HW            ; the Drivers page's reason (SPEC.md 51.2)
 .no:
@@ -204,6 +267,8 @@ p1_worker:
 ; PC1 confirmed once the right-button drift was fixed: register 10h, negated,
 ; is X and register 11h is Y (SPEC.md 9.15).
 p1_sample:
+    cmp byte [p1_kind], 0
+    jne .amstrad
     mov dx, 0xD4
     mov al, P1_REG10
     out dx, al
@@ -221,6 +286,23 @@ p1_sample:
     cbw
     mov bx, ax                  ; Y
     pop ax                      ; OSAPI_MOUSE_FEED wants X in AX, Y in BX
+    jmp short .moved
+; The Amstrad's two counters (SPEC.md 9.15.1): signed counts since the last
+; write, X growing to the right and Y growing UP, so Y is negated for the
+; screen. Each is cleared straight after its read; a count that lands between
+; the two instructions is lost, one mickey at most.
+.amstrad:
+    in al, AM_XPORT
+    out AM_XPORT, al
+    cbw
+    push ax                     ; X
+    in al, AM_YPORT
+    out AM_YPORT, al
+    cbw
+    neg ax
+    mov bx, ax                  ; Y, screen-down
+    pop ax
+.moved:
 %ifndef PC1_SCALE8
     P1_ACCEL ax
     P1_ACCEL bx
@@ -246,10 +328,10 @@ p1_sample:
 
     push ax                     ; the key-query scan codes use AL; preserve dx
     xor cx, cx
-    mov al, P1_LEFT
+    mov al, [p1_lbtn]           ; P1_LEFT, or AM_LEFT on an Amstrad
     call OSAPI_KEY_DOWN
     adc cl, 0                   ; CL = 1 while the left button is down
-    mov al, P1_RIGHT
+    mov al, [p1_rbtn]           ; P1_RIGHT, or AM_RIGHT
     call OSAPI_KEY_DOWN
     jnc .compare
     or cl, 2
@@ -266,13 +348,16 @@ p1_sample:
 .out:
     mov ax, 1
     call OSAPI_TASK_SLEEP
-    jmp short p1_worker
+    jmp p1_worker
 
 p1_keyseq: db 0x12, 0x77, 0x78, 0x79, 0x01
 p1_stop:   db 0
 p1_alive:  db 0
 p1_buttons: db 0
 p1_imr:    db 0
+p1_kind:   db 0                 ; 0 = Olivetti PC1, 1 = Amstrad PC1512/PC1640
+p1_lbtn:   db P1_LEFT           ; the left and right buttons' scan codes, in
+p1_rbtn:   db P1_RIGHT          ; this order (attach writes them as one word)
 %ifdef PC1_SCALE8
 p1_remx:   dw 0
 p1_remy:   dw 0
