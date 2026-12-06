@@ -2807,6 +2807,17 @@ nv_c127:
 .b:
     ret
 
+; nv_view2 - nv_view's x and y alone (the caller has z). Keeps SI
+nv_view2:
+    mov bx, FS_WX
+    call nv_wcol
+    mov [NP_V], ax
+    mov bx, FS_WX + 2
+    call nv_wcol
+    neg ax
+    mov [NP_V + 2], ax
+    ret
+
 ; nv_view - SI -> a world direction -> NP_V = it in view space (to_view:
 ; the player's frame, y down). Clobbers AX BX CX DX DI
 nv_view:
@@ -3040,7 +3051,11 @@ nv_marks:
 .one:
     mov [NP_W1], bx
     call .dir
-    call nv_view                ; NP_V: x, y (down), z
+    call nv_view2               ; NP_V: x, y (down); z the frame's cosine
+    mov si, [NP_W1]
+    shl si, 1
+    mov ax, [es:nv_fz + si]
+    mov [NP_V + 4], ax
     mov ax, [NP_V + 4]          ; project_centre: z >= ZMIN, |x| >> 2 < z,
     cmp ax, NV_ZMIN             ; |y| >> 2 < z
     jl .off
@@ -3089,9 +3104,9 @@ nv_marks:
     mov ax, [si + 2]            ; min(((t fy16) >> 16) + 3, 40)
     mul word [NP_FY16]
     add dx, 3
-    cmp dx, 40
+    cmp dx, NV_MARK_DISC_MAX
     jbe .h4
-    mov dx, 40
+    mov dx, NV_MARK_DISC_MAX
 .h4:
     cmp dx, [NP_U]
     jbe .h3

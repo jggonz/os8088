@@ -475,6 +475,10 @@ COS_KEEP = 15897                    # 14 degrees: the selection's own hysteresis
 COS_STEAL = 16322                   # 5 degrees: another POI this close takes it
 MAX_MARK = 6            # 8 is 12,000 cycles a frame more (`costs`, the plan's 10.3)
 MARK_HALF, SEL_HALF = 4, 6      # a square is 9 pixels high, the selection's 13
+MARK_DISC_MAX = 16      # a square round a disc is at most this half-height (was
+#                         40): R3D erases and presents a marker as ONE box, so a
+#                         square round a large disc copies the disc's whole
+#                         area twice a frame (Wave N4, measured: 17.19)
 MK_GLARE, MK_SQUARE, MK_SELECT, MK_EDGE = 0, 1, 2, 3
 
 
@@ -548,7 +552,7 @@ def markers(sy, dirs, W, g, sel, area=None, style=MK_SQUARE):
         y = ((pc[1] + 8) >> 4) + h // 2
         half = SEL_HALF if i == sel else MARK_HALF
         if i in tsize:                      # round the disc it marks
-            half = max(half, min(((tsize[i] * g['fy16']) >> 16) + 3, 40))
+            half = max(half, min(((tsize[i] * g['fy16']) >> 16) + 3, MARK_DISC_MAX))
         hx = half * g['fx16'] // g['fy16']
         if not (-hx <= x < w + hx and -half <= y < h + half):
             if i == sel:
@@ -1659,6 +1663,7 @@ TUNABLES = [
     ('MAX_MARK', MAX_MARK, 'squares', 'Q4: six at a time (owner: fine, if all are reachable)'),
     ('MARK_HALF', MARK_HALF, 'rows', 'Q4: a square is 9 pixels high'),
     ('SEL_HALF', SEL_HALF, 'rows', 'Q4: the selection 13'),
+    ('MARK_DISC_MAX', MARK_DISC_MAX, 'rows', 'a square round a disc at most (its box is redrawn whole)'),
     ('COS_PICK', COS_PICK, 's2.14', 'Q6: aiming inside 10 degrees selects'),
     ('COS_KEEP', COS_KEEP, 's2.14', 'Q6: kept inside 14 degrees'),
     ('COS_STEAL', COS_STEAL, 's2.14', 'Q6: another POI inside 5 degrees takes it'),
