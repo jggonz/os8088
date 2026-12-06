@@ -2275,8 +2275,9 @@ def nav_tick(st, sy, inp):
                 _, zi, row, r3 = e
                 S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1])
                 drop = e
-        if drop:
-            nv.mode = NM_DROP
+        if drop:                        # OUT OF SUBSPACE - an arrival, an
+            nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
+            nv.mode = NM_DROP           # the overlay OFF (RR_SIMVER 12, 17.6)
             nv.timer = JT_DROP
             nv.charge = CHARGE_T
             nv.grace = SEG_GRACE
@@ -2967,7 +2968,7 @@ def selfcheck():
     n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
-          'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each)'
+          'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace)'
           % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes))
 
 
@@ -2989,10 +2990,15 @@ def _arrival_fly(st, sy, dest, rec):
         rec.append((nv.mode, None if bd is None or bd[0][0] != 2
                     else struct.unpack('<bbBb', bd[2])))
     jumped = False
-    for _ in range(4000):
+    nv = NavView(st.nav)
+    nv.flags = nv.flags | NVF_OVERLAY   # (the overlay ON through the jump:
+    for _ in range(4000):               # out of subspace it is OFF, 17.6)
         spine_step(st, sy, 0, 1)
         nv = NavView(st.nav)
         frame()
+        if jumped and nv.mode != NM_JUMP:
+            assert not nv.flags & NVF_OVERLAY, ('the overlay ON out of '
+                                                'subspace', nv.mode, rec[-1:])
         jumped = jumped or nv.mode == NM_JUMP
         if jumped and nv.mode == NM_AREA:
             for _ in range(3):
@@ -3041,6 +3047,23 @@ def arrival_phases(sy):
                                     [v for _, v in rec[last:first + 1]])
             routes += 1
             assert _arrival_sure(st, sy, a, [])
+    # ...and an ABORT out of subspace (J mid-jump): the overlay OFF too
+    import copy
+    t = copy.deepcopy(st)
+    spine_step(t, sy, 0, CHARGE_T + 2)
+    NavView(t.nav).sel = planets[0] if NavView(t.nav).here != planets[0] else planets[-1]
+    spine_step(t, sy, 0x2000, 1)
+    for _ in range(4000):
+        spine_step(t, sy, 0, 1)
+        if NavView(t.nav).mode == NM_JUMP:
+            break
+    nv = NavView(t.nav)
+    assert nv.mode == NM_JUMP, ('no jump to abort', nv.mode)
+    nv.flags = nv.flags | NVF_OVERLAY
+    spine_step(t, sy, 0x2000, 1)
+    nv = NavView(t.nav)
+    assert nv.mode == NM_DROP and not nv.flags & NVF_OVERLAY, (
+        'an abort out of subspace left the overlay on', nv.mode, nv.flags)
     return routes
 
 

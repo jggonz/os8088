@@ -1866,8 +1866,9 @@ nv_t_jump:
     mov [NV + NVB_SPAWN + 8], cx
     mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
     ; fall through: the drop-out (here stays 0FFh: open space)
-nv_dropout:
-    mov byte [NV + NVB_MODE], NM_DROP
+nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
+    and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; an abort): the overlay
+    mov byte [NV + NVB_MODE], NM_DROP   ; OFF (RR_SIMVER 12, 17.6)
     mov word [NV + NVB_TIMER], NV_JT_DROP
     mov byte [NV + NVB_CHARGE], NV_CHARGE_T
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE

@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 11          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 12          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -295,6 +295,9 @@ RR_SIMVER = 11          # 2: four bolts, backdrops not turned, one bolt loop
                         #    tick: no snap at the departure, the destination
                         #    pinned, the offer) - a SYSTEM flight recorded
                         #    under 9 replays differently (17.14, 17.20)
+                        # 12: NAV's tick - out of subspace (an arrival,
+                        #    an interception, an abort) the overlay goes
+                        #    OFF (17.6, the owner 2026-12-06)
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 
