@@ -30,6 +30,7 @@ window's right edge.
 """
 import os
 import subprocess
+import tempfile
 import re
 import sys
 
@@ -57,6 +58,26 @@ def _pkgnum(name, default):
     m = re.search(r"^%define\s+" + name + r"\s+(\d+)",
                   open("apps/notepad/notepad.asm").read(), re.M)
     return int(m.group(1)) if m else default
+
+
+def np_sym(name):
+    """A Note Pad bss offset, by re-assembling it with a map (editmove.py's
+    pkg_syms): its bss is `equ os88_image_end + N`, so the offset moves with
+    every edit and with the $(PKGSBDEF) knobs this build was made with."""
+    defs = os.environ.get("OS88_PKGDEFS", "").split()
+    with tempfile.TemporaryDirectory() as d:
+        cp, mp = os.path.join(d, "p.asm"), os.path.join(d, "p.map")
+        open(cp, "w").write(open("apps/notepad/notepad.asm").read()
+                            + "\n__p_%s equ %s\n[map symbols %s]\n"
+                            % (name, name, mp))
+        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "build/"] + defs
+                       + ["-o", os.path.join(d, "p.bin"), cp], check=True)
+        for line in open(mp):
+            f = line.split()
+            if len(f) == 3 and f[2] == "__p_" + name:
+                return int(f[0], 16)
+    raise SystemExit("no Note Pad symbol %s" % name)
 
 
 RATE = int(next((a.split("=")[1] for a in sys.argv[1:]
@@ -250,6 +271,21 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     w = wins(m)[-1]
     check("the app opened a window", w[2] > 100, f"{w}")
 
+    if APP == "notepad":
+        # THE THUMB IS NOT FINAL UNTIL THE COUNT IS (SPEC.md 27.7.3). A long
+        # note opens with [np_drows] at np_hguess's LOWER BOUND - characters
+        # over cells a row - and the worker counts the rest in chunks. On
+        # CGA's zoomed window (SPEC.md 11.95) a row is 78 cells, so this
+        # 220-line note guesses 85 and the first bar has a 26px thumb that the
+        # count later shrinks to 8. Measured before that, the press below
+        # lands in the TRACK under the real thumb and pages the view, which
+        # the row then reads as "the content followed at rate 0". So wait on
+        # the debt itself, in guest memory, not on the screen going quiet: the
+        # count's chunks are a worker tick apart, and settle can fall between.
+        hdirty = np_sym("np_hdirty")
+        nw = dispcp.win_list(m, S)[-1]
+        M.until(m, lambda _: M.pkg_read(m, nw, hdirty, 1)[0] == 0,
+                "Note Pad's height count", poll=0.25, limit=120)
     mo.to(4, 4)                                  # pointer off everything
     M.settle(m)
     px = rows(m)
@@ -318,10 +354,25 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     # packets of one drag and again during the wait, and the row read the pause
     # commit as "the content followed at rate 0". A raw stream is ~17 ms a
     # packet, which is a real hand and is inside the deadline.
+    #
+    # ...AND ON THE GUEST'S CLOCK, NOT THE HOST'S. Sent as fast as the host
+    # could, the stream was two races: a packet sent while the last is still
+    # on the 1200-baud line is DROPPED (os88marty.Marty.mouse), and the read
+    # after it landed however many guest ms the host took to get there - past
+    # SB_IDLE on a busy box, so the pause commit had already moved the content
+    # and both legs below failed as one. Now the guest is STOPPED: each packet
+    # gets exactly one packet-time of guest (3 bytes at 1200 baud, 25 ms - a
+    # real hand), the bar its repaint, and the reading is taken still stopped,
+    # all of it well inside SB_IDLE.
     step = 8 if target > ttop else -8
+    pkt = int(M.GUEST_HZ * 30 // 1000)            # one packet on the line, + slack
+    m.pause()
     for _ in range(abs(target - (ttop + th // 2)) // 8):
         m.mouse(0, step, l=True)
+        m.advance(cycles=pkt)
+    m.advance(cycles=int(M.GUEST_HZ * 120 // 1000))  # the bar's repaint
     px1 = rows(m)
+    m.run()
     b1, c1 = band(px1, barband), band(px1, content)
     check("the bar changed under the hand", b1 != b0)
     if RATE == 0:

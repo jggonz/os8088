@@ -236,13 +236,18 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     if cx < pw:
         print("      (it did not cross: nothing to judge)")
     else:
-        # the second display is 200 rows tall and starts at the virtual origin
-        # in y (SPEC.md 39.19.2), so its last row is 199
-        print("      it ends at row %d; the CGA's last row is 199"
-              % (cy + ch - 1))
-        if cy + ch - 1 > 199:
+        # the second display's last row is ITS origin plus its height, read
+        # off its own vid_ctx record: it is placed below the menu bar now
+        # (display 1 at y = 20 on this machine), so 199 - the origin-0 answer
+        # - was twenty rows short of the glass it has
+        rec = S("vid_ctx") + os88geom.VID_CTX_SZ
+        oy = u16(m.read(rec + os88geom.VID_CTX_VY, 2))
+        last = oy + u16(m.read(rec + os88geom.VID_CTX_CH, 2)) - 1
+        print("      it ends at row %d; the CGA's last row is %d"
+              % (cy + ch - 1, last))
+        if cy + ch - 1 > last:
             fails.append("dragged onto the CGA the frame ends at row %d, "
-                         "past the display's last (199)" % (cy + ch - 1))
+                         "past the display's last (%d)" % (cy + ch - 1, last))
     n = both_diff(m, "dragged onto the CGA", (cx, cy + ch), soft=True)
 
     # THE CONTROL, and it is the only thing that can say whose those pixels

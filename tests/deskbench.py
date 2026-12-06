@@ -404,6 +404,11 @@ def build(m, mo, settle, cp_fallback, say):
     # --- 2. a Disk window on the SYSTEM disk, which carries both files -------
     dispcp.open_drive(m, mo, S, settle, "A")
     disk = dispcp.win_list(m, S)[-1]
+    # SPEC.md 11.95: CGA opens a resizable window ZOOMED across the whole
+    # band, and two of those bury the Control Panel and every title bar the
+    # scene arranges. The scene is the windows' own rectangles, so each is
+    # restored as it opens (a no-op where nothing spans the screen)
+    dispcp.unzoom(m, mo, S, disk)
     place(disk, DB_CASC, "disk")
 
     # --- 3. Paint, through MEDIA/OS8088.GIF's association (SPEC.md 54) ------
@@ -415,6 +420,7 @@ def build(m, mo, settle, cp_fallback, say):
     before = set(dispcp.win_list(m, S))
     dispcp.open_named(m, mo, S, settle, dx, dy, GIF)
     paint = new_window(m, before, "Paint", GIF)
+    dispcp.unzoom(m, mo, S, paint)
 
     # --- 4. Note Pad, through README.TXT's ----------------------------------
     # The Disk window has to come forward to be navigated: open_named finds the
@@ -430,6 +436,7 @@ def build(m, mo, settle, cp_fallback, say):
     before = set(dispcp.win_list(m, S))
     dispcp.open_named(m, mo, S, settle, dx, dy, TXT)
     note = new_window(m, before, "Note Pad", TXT)
+    dispcp.unzoom(m, mo, S, note)
 
     # ...stretched to the desktop's full height, while it is still the front
     # window - which is what wm_hit needs for the grow box (SPEC.md 13.5
