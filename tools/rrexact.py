@@ -12,6 +12,8 @@
         12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
         over a ship and a planet, with marks, markers and streaks, in a
         sub-window, drifting frame to frame, the records full, gone), or
+        file (the scenes in the JSON file $RRSCENES, [[name, scene], ...]:
+        tests/regulusprops.py's packets out of a flight), or
         props (REGULUS-SPEC 11.6's GUEST SLOT alone: every prop by id, near,
         mid and far, the gate's levels, a station-class prop LARGE, a prop
         beside a ship, two props in turn - each a reload - one held, an id
@@ -287,7 +289,9 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
-    return out
+    if only == "file":              # RRSCENES: [[name, scene], ...] - another
+        out += [(n, s) for n, s in json.load(open(os.environ["RRSCENES"]))]   # tool's
+    return out                      # (tests/regulusprops.py: a flight's own packets)
 
 
 def fd_scenes():
@@ -539,6 +543,12 @@ def props_scenes():
     sc = R.ship_scene("rock1", 600, P[4], 0)
     sc["objects"][0]["model"] = 16 + len(RM.PROP_IDS)          # past the directory
     out.append(("PR no such prop", dict(sc, GL=0, SKIPOBJ=True)))
+    sc = copy.deepcopy(out[-3][1])                              # the beacon and the ship
+    out.append(("PR held past no prop", dict(sc, GL=0)))        # again: the refused id
+    sc = R.ship_scene("beacon", 500, P[1], 0, (30, -10))        # left the slot alone
+    sc["objects"].insert(0, None)                               # FLT's empty object 0
+    out.append(("PR empty object first", dict(sc, GL=0)))       # (model 0FFh) before a
+    out.append(("PR empty object held", dict(copy.deepcopy(sc), GL=0)))     # prop, held
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
     sub = [((w - sw) // ppb // 2) & ~1, ((h - sh) // 2) & ~3, sw // ppb, sh]

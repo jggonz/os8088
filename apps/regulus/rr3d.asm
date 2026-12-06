@@ -236,7 +236,6 @@ r3_gload:
     je .held
     push si
     push di
-    mov byte [r3_gid], 0            ; (a failed load holds nothing)
     push es
     mov es, [rr_ctx + RRC_MODELS]
     cmp word [es:RRP_OFF], 'RR'
@@ -258,7 +257,10 @@ r3_gload:
     mov si, [es:bx + RRP_OFF + RRP_DIR + RRPD_OFF]
     add si, RRP_OFF
     jc .no
-    push ds
+    mov byte [r3_gid], 0            ; (the slot is overwritten: a load that
+    push ds                         ; fails past here holds nothing - an id
+                                    ; the directory refuses, as the empty
+                                    ; object's 0FFh, leaves the slot alone)
     push ds
     push es
     pop ds                          ; DS = MODELS
