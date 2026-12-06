@@ -190,6 +190,13 @@ with os88marty.launch(SYS_IMG, apps=APPS_IMG, machine=MACHINE,
         sys.exit("assocwake: no %s in A:\\MEDIA - this disk cannot answer the "
                  "question (SPEC.md 63 puts it there)" % DOC)
 
+    # SPEC.md 11.95: on CGA the Disk window opened zoomed over the band, and
+    # so does the program the GIF launches - a window drawn exactly over one
+    # of the same rect changes few pixels, and the 20% test below would read
+    # a window that IS on the glass as missing. Restored, the launch is drawn
+    # over the desktop, which is the comparison this row was written for.
+    dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1])
+    wx, wy = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])[:2]
     before_wins = dispcp.win_list(m, S)
     before = frame(m)
 

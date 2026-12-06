@@ -383,7 +383,9 @@ def main():
             print("FAIL: heapfrag is %s before the dock click, where it should "
                   "be shown and covered" % (hf_state(),))
             return 1
-        mo.click(*os88geom.tile_xy(m, hf_win, S))        # fronted
+        # through os88ui: CGA's Dock is auto-hidden (SPEC.md 30.6), so a bare
+        # tile click lands on the desktop; raise_window opens the Dock first
+        dispcp.raise_covered(m, mo, S, hf_win.i)          # fronted
         os88marty.until(m, lambda _: hf_state() == (True, True),
                         "heapfrag fronted by its dock tile", limit=20)
         mo.click(hf_win.x + 8, hf_win.y + 9)             # now its close box

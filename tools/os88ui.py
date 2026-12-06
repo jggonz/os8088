@@ -1830,9 +1830,12 @@ class UI:
         """The centre of column button k: CH_OPEN (Open/Save), CH_CANCEL,
         CH_DRIVE (SPEC.md 38.3) - fm_rgt + 5, 20px apart, off the window."""
         w = win if win is not None else self.chooser()
-        cx = w.x + 1
+        # a chooser as wide as the screen - CGA opens it zoomed, SPEC.md
+        # 11.95 - has neither side border (11.95.2/.3): content from W_X, W_W
+        span = w.x == 0 and w.w >= self._word("vid_w")
+        cx = w.x if span else w.x + 1
         cy = w.y + w.title_h + 1
-        rgt = cx + (w.w - 2 - geom.FM_CHCOLW) - 1
+        rgt = cx + ((w.w if span else w.w - 2) - geom.FM_CHCOLW) - 1
         return (rgt + 5 + geom.FM_BTN_W // 2,
                 cy + 2 + 20 * k + geom.FM_BTN_H // 2)
 

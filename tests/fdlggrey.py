@@ -146,10 +146,16 @@ with os88ui.boot(SYS, apps=APPS, machine=MACHINE, quick=True) as ui:
         check("CGA button has two ink columns inside each edge",
               list(raster[yc][x1 - 1:x1 + 3]) == [1, 0, 0, 1]
               and list(raster[yc][x2 - 2:x2 + 2]) == [1, 0, 0, 1])
-        check("CGA window stroke is outside the aligned client",
-              w.x > 0 and (w.x + 1) % 8 == 0
-              and all(list(row[w.x - 1:w.x + 1]) == [0, 0]
-                      for row in raster[w.y + 1:w.y + 8]))
+        if w.x == 0 and w.w >= ui._word("vid_w"):
+            # SPEC.md 11.95: the chooser opened zoomed and has no left
+            # stroke at all (11.95.2) - there is no stroke to be outside
+            print("  [n/a ] CGA window stroke: the chooser spans the screen "
+                  "and has no side border (SPEC.md 11.95.2)")
+        else:
+            check("CGA window stroke is outside the aligned client",
+                  w.x > 0 and (w.x + 1) % 8 == 0
+                  and all(list(row[w.x - 1:w.x + 1]) == [0, 0]
+                          for row in raster[w.y + 1:w.y + 8]))
 
     # --- live -> live, by Down (kern_big: SPEC.md 22.26 moves a selection) ---
     # FDH_SEL again, and this time the greying does not flip, so 38.8 draws
