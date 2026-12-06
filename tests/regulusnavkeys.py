@@ -284,16 +284,23 @@ def map_jump_saved(m, p, tag):
         data = open(rrc, "rb").read()
     h = S.parse_rrc(data)
     evs = []
-    ok, msg, fin = N._with_nav(N.KESTREL, S.play, data, events=evs)
+    try:
+        ok, msg, fin = N._with_nav(N.KESTREL, S.play, data, events=evs)
+    except AssertionError as e:         # NAV would change a recorded word:
+        ok, msg, fin = False, "rrnav parted: %s" % e, None  # the jump went
+                                        # elsewhere than the flight's
     sel_ev = [e for e in evs if e[1] == S.EVT_SELECT]
     check(ok and h["sysrec"] and sel_ev and sel_ev[-1][2] == bytes([pick])
-          and N.NavView(fin.nav).here == box["nv"].here,
+          and fin and N.NavView(fin.nav).here == box["nv"].here,
           "%s: F9's flight (%d ticks, %d bytes) replayed by rrnav: %s, events "
           "%r, here %s (want the map's choice %d as an EVT_SELECT, and NAV "
           "where the guest's is, %d)" % (tag, h["ticks"], len(data), msg, evs,
                                         fin and N.NavView(fin.nav).here,
                                         pick, box["nv"].here))
-    ok2, msg2, _ = N.play_system(data)
+    try:
+        ok2, msg2, _ = N.play_system(data)
+    except AssertionError as e:
+        ok2, msg2 = False, "rrnav parted: %s" % e
     check(ok2, "%s: rrnav.play_system: %s" % (tag, msg2))
     print("regulusnavkeys: %s: the map's J to %d recorded as an EVENT; F9's "
           "FLIGHT00.RRC (%d ticks, %d bytes) replays: %s" % (tag, pick, h["ticks"],
