@@ -134,8 +134,16 @@ agents' harnesses and reading.
   (`p-office.md`): fixed.
 * **The joystick box drew a dot when only X answered** (`d-other.md`,
   `r3-bk.md`): fixed.
-* **`mcga`: MCGA to CGA and back sometimes leaves a 640x400 raster** - from
-  the MCGA work, not this pass; being run down separately.
+* **`mcga`: MCGA to CGA and back sometimes showed a 640x400 raster - on
+  MartyPC only, and it is MartyPC's**: its VGA model's display aperture can
+  only shrink between clock changes, modes 6 and 11h share a clock, and the
+  BIOS writes the Sequencer before Misc Output, so a vsync between the two
+  latches 400 lines for good. The card is programmed for 480 either way (no
+  register differs); a boot sector with no os8088 in it shows it 15 times
+  in 40, with interrupts masked too. The row now asserts the programmed
+  line count and re-latches the emulator (15 failures in 40 before, 0 in 40
+  after; SPEC.md 39.35 *Testing*). A MartyPC patch is the real cure and is
+  not written.
 * Package rules did not depend on the encoder, so an encoder change
   repacked nothing: the packing stamp now does.
 * Not changed: on Shut Down a Hercules primary's VESA display 1 is darked
