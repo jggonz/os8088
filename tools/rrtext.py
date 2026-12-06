@@ -43,13 +43,15 @@ import rrnav as N  # noqa: E402
 
 TEXTFILE = os.path.join(ROOT, "apps", "regulus", "art", "scantext.txt")
 MAGIC = b"RRT\x01"
-TK_POI, TK_SHIP, TK_HAIL, TK_PIRATE = 1, 2, 3, 4
+TK_POI, TK_SHIP, TK_HAIL, TK_PIRATE, TK_TPL = 1, 2, 3, 4, 5   # 5: 18.9's
 # field keys, in the order a panel shows them; LIVE ones NAV makes (the
 # labels: rrtext.inc's nv_tlab, by key)
 FIELDS = ["kind", "faction", "class", "pilot", "services", "weapons", "speed",
-          "threat", "range", "danger", "hull", "shield"]
+          "threat", "range", "danger", "hull", "shield",
+          "orbit", "size", "leadsto", "transit", "planets"]    # 13-17: 18.9's
 LABELS = ["KIND", "FACTION", "CLASS", "PILOT", "SERVICES", "WEAPONS", "SPEED",
-          "THREAT", "RANGE", "DANGER", "HULL", "SHIELD"]
+          "THREAT", "RANGE", "DANGER", "HULL", "SHIELD",
+          "ORBIT", "SIZE", "LEADS TO", "TRANSIT", "PLANETS"]
 LIVE = ("range", "danger", "hull", "shield")
 TF = {k: i + 1 for i, k in enumerate(FIELDS)}
 OUTCOMES = ["CLOSE", "DOCK", "PAY"]
@@ -57,8 +59,12 @@ SHIPS = {"FIGHTER": 0, "GUNSHIP": 1, "RAIDER": 2}      # RRMDL_*
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
-MAXSIZE = 5120 - 1536   # MODELS' first 5KB less the loader's room (rr_artld);
-                        # the console form's save-under lies above it
+MAXSIZE = 6144 - 1536   # MODELS' first 6KB less the loader's room (rr_artld;
+                        # regulus.asm RR_TEXT_MAX); the console form's
+                        # save-under lies above it (rrnavp.inc NVP_SAVE), and
+                        # NAV's expansion buffer (18.9) in the loader's room's
+                        # last 192 bytes, free once the door has read the part
+EXPBUF = 6144 - 192     # MODELS: where a generated POI's entry is expanded
 
 
 def load(path=TEXTFILE):
@@ -136,13 +142,18 @@ def entry(e):
     return bytes(b + b"\0")
 
 
-def pack(entries):
-    idx = [(ident(e), e) for e in entries if ident(e) is not None]
+def pack(entries, templates=True):
+    """The part: the authored entries, then (REGULUS-SPEC 18.9, G3) the
+    generator's templates and word lists, rrgal.template_rows, as they are"""
+    idx = [(ident(e), entry(e)) for e in entries if ident(e) is not None]
+    if templates:
+        import rrgal
+        idx += [((k, i), b) for k, i, b in rrgal.template_rows()]
     head = 8 + 4 * len(idx)
     body, rows = bytearray(), bytearray()
-    for (k, i), e in idx:
+    for (k, i), b in idx:
         rows += struct.pack("<BBH", k, i, head + len(body))
-        body += entry(e)
+        body += b
     size = head + len(body)
     out = MAGIC + struct.pack("<HBB", size, len(idx), 0) + bytes(rows) + bytes(body)
     assert len(out) == size
@@ -163,6 +174,8 @@ def unpack(b):
         return b[at:e].decode(), e + 1
     for k in range(n):
         kind, i, off = struct.unpack_from("<BBH", b, 8 + 4 * k)
+        if kind == TK_TPL:
+            continue                    # (templates: rrgal.expand reads them)
         pic, picid = b[off], b[off + 1]
         title, at = z(off + 2)
         fields = []
@@ -188,6 +201,15 @@ def emit(outdir):
          "RRT_TK_POI equ %d" % TK_POI, "RRT_TK_SHIP equ %d" % TK_SHIP,
          "RRT_TK_HAIL equ %d" % TK_HAIL, "RRT_TK_PIRATE equ %d" % TK_PIRATE,
          "RRT_SIZE equ %d" % len(b), "RRT_MAX equ %d" % MAXSIZE]
+    import rrgal                        # THE EXPANDER's (REGULUS-SPEC 18.9)
+    L += ["RRT_TK_TPL equ %d" % TK_TPL, "RRT_TPL_HAIL equ %d" % rrgal.TPL_HAIL_ID,
+          "RRT_EXPBUF equ %d" % EXPBUF, "RRT_SECS_NONE equ %d" % rrgal.SECS_NONE,
+          "RRT_NHUE equ %d" % len(rrgal.HUES), "RRT_NBAND equ %d" % len(rrgal.BANDS),
+          "RRT_NSUB equ %d" % len(rrgal.SUBS)]
+    assert len(rrgal.HUES) == len(rrgal.CLASSES)
+    L.append("nv_xband:                   ; rrgal.BANDS widened by BAND_SLACK: lo, hi")
+    for lo, hi in rrgal.BANDS:
+        L.append("    dw %d, %d" % (lo - rrgal.BAND_SLACK, hi + rrgal.BAND_SLACK))
     for i, k in enumerate(FIELDS):
         L.append("RRT_F_%s equ %d" % (k.upper(), i + 1))
     for i, k in enumerate(OUTCOMES):
@@ -218,6 +240,11 @@ def selfcheck():
         g = u[key]
         assert g["para"] == e["para"] and len(g["fields"]) == len(e["fields"]), e["name"]
         assert [o for o, _ in g["opts"]] == [o for o, _ in e["opts"]], e["name"]
+    import rrgal
+    for k, i, t in rrgal.template_rows():          # the templates, as packed
+        at = next(struct.unpack_from("<H", b, 8 + 4 * j + 2)[0] for j in range(b[6])
+                  if b[8 + 4 * j:10 + 4 * j] == bytes([k, i]))
+        assert b[at:at + len(t)] == t, (k, i)
     pois = {i for (k, i) in u if k == TK_POI}
     assert pois == set(range(len(N.KESTREL["pois"]))), "a POI of KESTREL has no scan"
     assert {i for (k, i) in u if k == TK_SHIP} == set(SHIPS.values())

@@ -23772,7 +23772,7 @@ $(RRART): tools/rrface.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcar
 # apps/regulus/art/scantext.txt, the package's last part, read into MODELS by
 # the spine at the door (rr_artld); its labels and equates are NAV's include
 RRTEXT := $(RRGEN)/rrtext.bin
-$(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py apps/regulus/art/scantext.txt | $(BUILD)
+$(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py tools/rrgal.py apps/regulus/art/scantext.txt | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN)
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc

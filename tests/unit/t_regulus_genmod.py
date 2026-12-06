@@ -41,6 +41,7 @@ from harness import check, done                             # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
 import rrprobe                                              # noqa: E402
+import rrtext as rrtextk                                    # noqa: E402
 from rrnav import priced                                    # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_CODE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS,  # noqa: E402
@@ -51,6 +52,7 @@ K = rrprobe.K
 MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
 SYS = K["RRST_SYS"]
 SEEDS = 256                     # a tier: 2,048 seeds and the extra ones
+XSEEDS = 200                    # SETUP's seeds the expander is run on
 
 
 class Nav(object):
@@ -100,6 +102,67 @@ class Nav(object):
 
     def poke(self, off, b):
         self.mu.mem_write((STATE << 4) + off, bytes(b))
+
+
+MODELS = 0x8000
+
+
+class Scr(Nav):
+    """SCR (NAV's screens, slot M3) on the same harness, with a MODELS of its
+    own holding the TEXT part: its SELFTEST verb is the EXPANDER's door
+    (BL = TK_POI or TK_HAIL, BH = a POI of the record in STATE)."""
+    def __init__(self, img, text):
+        Nav.__init__(self, img)
+        ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+        self.mu.mem_write((MOD << 4) + ctx + K["RRC_MODELS"], struct.pack("<H", MODELS))
+        self.mu.mem_write(MODELS << 4, text)
+
+    def entry(self, rec, kind, poi):
+        """-> the entry's bytes (192 at most), or None (CF=1)"""
+        self.mu.mem_write((STATE << 4) + SYS, rec + bytes(512 - len(rec)))
+        mu = self.mu
+        from unicorn.x86_const import UC_X86_REG_BX, UC_X86_REG_FLAGS
+        mu.reg_write(UC_X86_REG_BX, kind | (poi << 8))
+        mu.reg_write(UC_X86_REG_SS, STK)
+        mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 4)
+        mu.mem_write((STK << 4) + 0xFFF0 - 4, struct.pack("<HH", 0x10, SPINE))
+        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, 0),
+                     (UC_X86_REG_IP, self.verbs[K["RRV_SELFTEST"]])):
+            mu.reg_write(r, v)
+        mu.emu_start((MOD << 4) + self.verbs[K["RRV_SELFTEST"]], (SPINE << 4) + 0x10, count=5000000)
+        if mu.reg_read(UC_X86_REG_FLAGS) & 1:
+            return None
+        at = mu.reg_read(UC_X86_REG_AX)
+        return bytes(mu.mem_read((MODELS << 4) + at, 192))
+
+
+def expander(img, text, seeds):
+    """The guest's expander against rrgal.expand: every POI's scan and every
+    station's hail of each seed's system, and a hail asked of a POI that is
+    no station refused -> (what differs, entries compared)"""
+    scr = Scr(img, text)
+    scr.call(K["RRV_INIT"])
+    bad, n = [], 0
+    for seed in seeds:
+        sy = G.generate(G.context(seed))
+        rec = G.system_bytes(sy)
+        for i, q in enumerate(sy["pois"]):
+            for kind, hail in ((rrtextk.TK_POI, False), (rrtextk.TK_HAIL, True)):
+                got = scr.entry(rec, kind, i)
+                if hail and q["kind"] != N.K_STATION:
+                    if got is not None:
+                        bad.append("seed %04X POI %d: a hail for a %d" % (seed, i, q["kind"]))
+                    continue
+                w = G.expand(sy, i, hail=hail)
+                n += 1
+                if got is None or got[:len(w)] != w:
+                    k = next((j for j in range(len(w)) if got is None or got[j] != w[j]), 0)
+                    bad.append("seed %04X POI %d %s: byte %d guest %s rrgal %s" % (
+                        seed, i, "hail" if hail else "scan", k,
+                        got[k:k + 12].hex() if got else None, w[k:k + 12].hex()))
+            if len(bad) >= 5:
+                return bad, n
+    return bad, n
 
 
 def want(seed, tier):
@@ -243,7 +306,33 @@ def main():
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_genmod: red arm: %s" % rb[0])
-    print("t_regulus_genmod: %d generations compared in %.0f s" % (st["n"], time.time() - t0))
+    # THE EXPANDER (18.9): SCR's, against rrgal.expand, scans and hails
+    simg = open(os.path.join(t.dir, "rrscr.bin"), "rb").read()
+    text = open(os.path.join(t.dir, "rrgen", "rrtext.bin"), "rb").read()
+    xs = [(s * 331 + 7) & 0xFFFF for s in range(XSEEDS)] + [0x1234, 0xF2F4, 0, 0xFFFF]
+    xb, xn = expander(simg, text, xs)
+    check(not xb, "the EXPANDER: %d entries of %d systems (every POI's scan, every "
+          "station's hail) equal rrgal.expand byte for byte" % (xn, len(xs)),
+          "REGULUS-SPEC 18.9: " + "; ".join(xb))
+    scr = Scr(simg, text)
+    scr.call(K["RRV_INIT"])
+    kb = N.system_bytes(N.KESTREL)
+    ke = scr.entry(kb, rrtextk.TK_POI, 0)
+    import rrtext
+    kw = rrtext.entry(next(e for e in rrtext.load() if e["type"] == "scan"
+                           and e["name"] == N.KESTREL["pois"][0]["name"]))
+    check(ke is not None and ke[:len(kw)] == kw, "KESTREL (GENVER 0): a POI's scan is "
+          "still its authored row", "the expander must not touch an authored system")
+    tpl = next(b for k, i, b in G.template_rows() if i == 4)      # SUN's first
+    at = text.find(tpl)
+    if check(at > 0, "the SUN's first template is in the TEXT part", "red arm"):
+        red = bytearray(text)
+        red[at + len(tpl) - 6] ^= 0x01          # a letter of its paragraph
+        rb, _ = expander(simg, bytes(red), xs[:40])
+        check(rb, "RED ARM: a doctored template DIFFERS from rrgal.expand",
+              "if not, the expander row compares nothing")
+    print("t_regulus_genmod: %d generations compared, %d entries expanded, in %.0f s"
+          % (st["n"], xn, time.time() - t0))
     done("t_regulus_genmod")
 
 

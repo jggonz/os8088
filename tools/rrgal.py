@@ -549,6 +549,7 @@ def gen_cost(ctx):
 
 TK_TPL = 5                      # the TEXT part's index kind (rrtext TK_* 1..4 exist)
 TPL_WORDS_ID = 0                # (TK_TPL, 0): the word lists
+TPL_HAIL_ID = 1                 # (TK_TPL, 1): a generated station's HAIL (G3)
 # field keys (rrtext.FIELDS 1..12, and five appended for the generator:
 # rrtext's FIELDS and LABELS grow by these, in this order, at G3)
 TF = dict(kind=1, faction=2, cls=3, services=5, threat=8)
@@ -594,6 +595,17 @@ TEMPLATES = {
     N.K_WRECK: [([('kind', 'WRECK'), ('threat', 'UNKNOWN')],
                  'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
 }
+# A GENERATED STATION'S HAIL (G3, as built: REGULUS-SPEC 18.9). KESTREL's
+# hails are authored by POI (rrtext TK_HAIL); a generated station has none,
+# so its hail is this template, expanded like a scan's: a comm's ENTRY (no
+# picture: the station's model), its title '<NAME> CONTROL' (16 cells at
+# most, as KESTREL's 'HIGHDOCK CONTROL'), and the two options every station
+# hail has. Not part of the record: no GENVER moves with it.
+HAIL_TEMPLATE = ('{NAME} CONTROL',
+                 '{NAME} CONTROL. A {FACTION} STATION IN THE {BAND} BAND OF {STAR}. DOCKING IS '
+                 'OPEN AND THE FEES ARE POSTED.',
+                 [('REQUEST DOCKING', 1), ('LEAVE', 0)])     # rrtext OUTCOMES: DOCK, CLOSE
+
 # the word lists, in this order (TK_TPL 0): a list is db count, then the
 # words NUL-terminated. HUE and CLS are indexed together (a class's colour).
 HUES = ['YELLOW', 'ORANGE', 'RED', 'WHITE', 'BLUE-WHITE', 'DULL ORANGE']
@@ -642,6 +654,11 @@ def template_rows():
                 b += bytes([TF[key]]) + _tpl_str(val) + b'\0'
             b += b'\0' + _tpl_str(para) + b'\0' + b'\0'
             rows.append((TK_TPL, (kind << 2) | v, bytes(b)))
+    title, para, opts = HAIL_TEMPLATE
+    b = bytearray([1, 0]) + _tpl_str(title) + b'\0' + b'\0' + _tpl_str(para) + b'\0'
+    for k, (lab, oc) in enumerate(opts):
+        b += bytes([0x80 | (k + 1)]) + lab.encode() + b'\0' + bytes([oc])
+    rows.append((TK_TPL, TPL_HAIL_ID, bytes(b + b'\0')))
     return rows
 
 
@@ -684,11 +701,13 @@ def template_for(sy, i):
     return (kind << 2) | ((h >> 8) % len(TEMPLATES[kind]))
 
 
-def expand(sy, i, dest=None, secs=None):
+def expand(sy, i, dest=None, secs=None, hail=False):
     """THE EXPANDER, byte for byte: the template row's bytes copied with
     every code byte replaced by its value -> the ENTRY NAV hands nv_popen
-    (title, fields, 0, paragraph, 0, 0). Asserts 17.12's limits."""
-    tid = template_for(sy, i)
+    (title, fields, 0, paragraph, then the options as they are: 0 for a
+    scan's none). Asserts 17.12's limits. hail: the station's HAIL
+    (TPL_HAIL_ID) in place of its scan."""
+    tid = TPL_HAIL_ID if hail else template_for(sy, i)
     src = next(b for k, t, b in template_rows() if t == tid)
     v = sub_values(sy, i, dest, secs)
     out = bytearray(src[:2])                    # db pic, picid
@@ -707,11 +726,11 @@ def expand(sy, i, dest=None, secs=None):
         k = string(k + 1)
     out.append(0)
     k = string(k + 1)                           # the paragraph
-    out.append(0)                               # no options
+    out.extend(src[k:])                         # the options, as they are
     e = bytes(out)
     t, f, p = parse_entry(e)
-    assert len(t) <= 8 and len(p) <= 240 and all(len(x) <= 40 for _, x in f), (t, f, p)
-    assert len(e) <= 16 + 9 + 3 * 42 + 242 + 1
+    assert len(t) <= (16 if hail else 8) and len(p) <= 240 and all(len(x) <= 40 for _, x in f), (t, f, p)
+    assert len(e) <= 192, len(e)                # NAV's expansion buffer (18.9)
     return e
 
 
@@ -727,6 +746,22 @@ def parse_entry(e):
         k = z + 1
     z = e.index(0, k + 1)
     return title, fields, e[k + 1:z].decode()
+
+
+def hail_text(sy, i):
+    """-> (title, paragraph, [option labels]): a generated station's hail,
+    expanded; None for a POI that is no station."""
+    if sy['pois'][i]['kind'] != N.K_STATION:
+        return None
+    e = expand(sy, i, hail=True)
+    t, f, p = parse_entry(e)
+    k = e.index(0, e.index(0, 2) + 2) + 1       # past the paragraph's NUL
+    labs = []
+    while e[k]:
+        z = e.index(0, k + 1)
+        labs.append(e[k + 1:z].decode())
+        k = z + 2
+    return t, p, labs
 
 
 def panel_text(sy, i, dest=None, secs=None):
@@ -1653,7 +1688,35 @@ def prove_system(sy, deep=False):
     return out
 
 
-def play_generated(data):
+def record_session(seed, flight=11, ticks=2500, tier=1):
+    """A GENERATED SYSTEM's recording, made the way prove_system's group 12
+    makes one (a fuzz session of waits, turns, thrust, N, Tab and J, seeded
+    by the system's seed): tests/regulus/gen-SEED-sFLIGHT.rrc is this, and
+    t_regulus_sim regenerates it by its name -> (the .RRC bytes, the events
+    seen)"""
+    import random
+    sy = generate(context(seed, tier=tier))
+    rnd = random.Random(seed)
+    fl = N.new_flight(sy, seed=flight)
+    start = S.unpack_start(S.pack_start(fl))
+    words, seen = [], set()
+    while len(words) < ticks:
+        r = rnd.random()
+        inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
+                    (rnd.choice([1, 2, 4, 8, 0x40, 0x100]), rnd.randrange(1, 30)) if r < 0.5 else
+                    (0x1000, 1) if r < 0.58 else (0x0400, 1) if r < 0.78 else (0x2000, 1))
+        for _ in range(cnt):
+            o, ev = N.nav_tick(fl, sy, inp)
+            if ev.event:
+                seen.add(ev.event[0])
+            S.tick(fl, o)
+            words.append(o)
+    data, _ = N._with_nav(sy, S.record, start, words[:ticks], scenario=0xFF,
+                          sysrec=system_bytes(sy))     # (18.3's head: GENVER)
+    return data, seen
+
+
+def play_generated(data, events=None):
     """Replays a SYSTEM flight's .RRC whose record a GENVER generated: the
     record rides in the file (17.14), so the replay needs no generator - but
     it CAN check it: regenerating from the head's seed, tier and rule set
@@ -1666,7 +1729,7 @@ def play_generated(data):
         again = system_bytes(generate(context(sy['seed'], tier=rec[13])))
         if again != rec:
             return False, 'the record is not the one GENVER %d gives seed %d' % (GENVER, sy['seed']), None
-    return N._with_nav(sy, S.play, data)
+    return N._with_nav(sy, S.play, data, events=events)
 
 
 def parse_record(rec):
@@ -1786,6 +1849,7 @@ def selfcheck(nseeds=200, ngal=64):
         sy = generate(context(s))
         for i in range(len(sy['pois'])):
             panel_text(sy, i)
+            hail_text(sy, i)
     n += 1
     # 6. the galaxy: deterministic, connected, planar, degree <= 4, at
     #    least G_MINHOPS from home to Regulus, every node's system generated
@@ -2019,6 +2083,21 @@ def main():
             for k in range(0, len(e), 32):
                 print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
             print('   %s | %s' % ('; '.join('%s %s' % kv for kv in f), para))
+            if sy['pois'][i]['kind'] == N.K_STATION:
+                e = expand(sy, i, hail=True)
+                t, para, labs = hail_text(sy, i)
+                print('   HAIL %s, %d bytes' % (t, len(e)))
+                for k in range(0, len(e), 32):
+                    print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
+                print('   %s | %s | %s' % (t, para, ' / '.join(labs)))
+    elif a.cmd == 'record':
+        # A GENERATED SYSTEM's recording (18.11): record_session's fuzz
+        # flight in SYS ARG's system -> --out (tests/regulus/gen-*.rrc)
+        data, seen = record_session(int(a.arg, 0))
+        ok, msg, _ = play_generated(data)
+        print('%d bytes, events %s; replayed: %s' % (len(data), sorted(seen), msg))
+        if a.out:
+            open(a.out, 'wb').write(data)
     elif a.cmd == 'names':
         st_ = Stream(int(a.arg or '1', 0))
         print(' '.join(make_name(st_, (), 7) for _ in range(a.n)))
