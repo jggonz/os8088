@@ -622,6 +622,8 @@ dg_row6:
     xor bx, bx
 .l:
     push bx
+    cmp bl, RRS_X2                  ; (REC is not built, and eight slots do
+    je .sk                          ; not fit the row's 40 cells)
     shl bx, 1
     mov ax, [dg_slotn + bx]
     stosb
@@ -654,6 +656,7 @@ dg_row6:
     call dg_dec
 .nx:
     inc di
+.sk:
     pop bx
     inc bx
     cmp bx, RR_NSLOT
@@ -682,6 +685,10 @@ dg_draw:
     mov [dg_mode], al
     jne .full
     cmp al, RRMO_FLIGHT
+    je .go
+    cmp al, RRMO_SYSTEM             ; (a system's flying modes have the HUD
+    je .go                          ; too, which draws nothing while we are
+    cmp al, RRMO_JUMP               ; home)
     je .go
     cmp al, RRMO_DEMO
     je .go
@@ -959,7 +966,7 @@ dg_s_rec:   db 'REC ', 0
 dg_s_max:   db '/1024 TK ', 0
 dg_s_t0:    db 'T0 ', 0
 dg_s_ck:    db 'CK ', 0
-dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m5
+dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m6, dg_m7, dg_m8, dg_m9, dg_m10, dg_m5
 %if ($ - dg_modes) != (RR_NMODE + 1) * 2
  %error "DBG: a name for every RRMO_* and one for anything else"
 %endif
@@ -969,7 +976,12 @@ dg_m2:      db 'FLIGHT', 0
 dg_m3:      db 'RESULT', 0
 dg_m4:      db 'DEMO', 0
 dg_m5:      db 'MODE?', 0
-dg_slotn:   db 'V.W1W2M1S.X1X2??'   ; by RRS_*: two characters ('.' = one)
+dg_m6:      db 'SYSTEM', 0
+dg_m7:      db 'JUMP', 0
+dg_m8:      db 'MAP', 0
+dg_m9:      db 'DOCK', 0
+dg_m10:     db 'PANEL', 0
+dg_slotn:   db 'V.W1W2M1S.X1X2M2??'   ; by RRS_*: two characters ('.' = one)
 dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', '????'
                                     ; by slot, verbs 4..7: V's PRESENT, HUD,
                                     ; PICK, SETUP; W1's and M1's TICK and

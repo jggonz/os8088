@@ -3962,15 +3962,19 @@ SOAK = [
     # (WRITING-TESTS 2.1 rule 1) although docs/plans/REGULUS-COMBAT-PLAN.md
     # 11 named the three host rows `fast`: `soak -k 't_regulus*' -k
     # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
-    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 1.0,
+    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 3.5,
         "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
         "off a private-tree build - rrbudget passes and still REFUSES a "
         "doctored module over 90% / with another ABI; every module header "
         "and verb table well-formed for its slot class, no slot over 90%, "
         "the spine under 12KB with its debug block; rr_mdir (read out of the "
         "assembled spine) agrees with each stitched part's header, and each "
-        "part IS the gated binary; the carve's rows are the slot and segment "
-        "KB rrabi.inc says. Red arms in the row",
+        "part IS the gated binary; the carve's rows are the slot, segment "
+        "and cache-row KB rrabi.inc says; the module cache (7.4): classes, "
+        "alternates, every machine's PIN set fits the rows by this row's own "
+        "model, and the gate refuses rows too small, a KEEP module that "
+        "cannot be brought in and a claim over the ceiling. Red arms in "
+        "the row",
         needs=("nasm",)),
     Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 5.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "

@@ -20,13 +20,22 @@ caught by something that is not the gate:
     is under RR_SPINE_MAX (12KB), and the spine carries its debug block at
     RR_DBG_OFF with the ABI;
   * the spine's module directory (rr_mdir, read out of the ASSEMBLED spine
-    through its listing) names each module's id, slot and part row, and the
+    through its listing, and again through the debug block's RRDB_MDIR, which
+    is how the gate finds it) names each module's id, slot, part row and
+    class, and the
     STITCHED package's part there, unpacked, is that module's binary byte for
     byte, with that id and slot in its header - so what was gated is what
     ships;
-  * the carve's rows 0..12 are OP_ZERO scratch of exactly the slot, shared
-    segment and module cache KB rrabi.inc says (REGULUS-SPEC 2's table), and
-    the total is the launch claim.
+  * the carve's rows are OP_ZERO scratch of exactly the slot, shared segment
+    and module cache ROW KB rrabi.inc says (REGULUS-SPEC 2's table), and the
+    total is the launch claim;
+  * THE MODULE CACHE (REGULUS-SPEC 7.4), by this row's own model of the door
+    and not the gate's: every machine's PIN set fits the rows, first fit in
+    the directory's order; every module with alternates is marked so and no
+    other is; DBG and NAV are KEEP and nothing a flight's mode rows name is;
+    and the gate REFUSES a tree whose cache rows are too small for the PIN
+    set, one whose largest KEEP module cannot be brought in, and one whose
+    launch claim passes the ceiling - each from a doctored copy of rrabi.inc.
 
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
@@ -47,11 +56,12 @@ import os88build                                            # noqa: E402
 import os88parts                                            # noqa: E402
 
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # REGULUS-SPEC 4.2: the slot-class verbs, so a module in a slot has at least
 # 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP.)
-CLASS_VERBS = {"V": 4, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1, "X2": 1}
+CLASS_VERBS = {"V": 4, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1, "X2": 1,
+               "M2": 2}
 
 
 def equs():
@@ -77,8 +87,8 @@ def u16(b, o):
 
 
 def mdir(lst_path, spine):
-    """[(id, slot, row)] out of the ASSEMBLED spine: rr_mdir's offset from the
-    listing, its bytes from the image."""
+    """[(id, slot, row, class)] out of the ASSEMBLED spine: rr_mdir's offset
+    from the listing, its bytes from the image."""
     lines = open(lst_path, encoding="utf-8", errors="replace").read().split("\n")
     for i, ln in enumerate(lines):
         if re.search(r"^\s*\d+\s+rr_mdir:", ln):
@@ -88,8 +98,8 @@ def mdir(lst_path, spine):
                     at = int(m.group(1), 16)
                     out = []
                     while spine[at]:
-                        out.append(tuple(spine[at:at + 3]))
-                        at += 3
+                        out.append(tuple(spine[at:at + 4]))
+                        at += 4
                     return out
     raise SystemExit("t_regulus_budget: no rr_mdir in %s" % lst_path)
 
@@ -165,12 +175,36 @@ def part_bytes(raw, row):
                              row["len"])
 
 
-def run_gate(spine, mods):
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "rrbudget.py"),
-                        "--spine", spine] + mods,
-                       capture_output=True, text=True)
+def run_gate(spine, mods, abi=None):
+    """tools/rrbudget.py over a spine and modules; `abi`: a doctored copy of
+    rrabi.inc to read the budgets from (its ABI_INC, patched in a child)."""
+    gate = os.path.join(ROOT, "tools", "rrbudget.py")
+    if abi is None:
+        cmd = [sys.executable, gate, "--spine", spine] + mods
+    else:
+        cmd = [sys.executable, "-c",
+               "import sys, runpy; sys.argv = sys.argv[1:]; "
+               "g = runpy.run_path(%r); g['equs'].__defaults__ = (%r,); "
+               "sys.exit(g['main']())" % (gate, abi),
+               gate, "--spine", spine] + mods
+    r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
+
+
+def fits(paras, caps):
+    """First fit of `paras` (in order) into rows of `caps` paragraphs: this
+    row's own model of the door's fill (REGULUS-SPEC 7.4) -> the ones left
+    out."""
+    top = [0] * len(caps)
+    out = []
+    for i, n in enumerate(paras):
+        for r, c in enumerate(caps):
+            if c - top[r] >= n:
+                top[r] += n
+                break
+        else:
+            out.append(i)
+    return out
 
 
 def main():
@@ -191,7 +225,8 @@ def main():
     # --- the carve: rows 0..12 - the slots, the shared segments and the
     # module cache (REGULUS-SPEC 7.4) -----------------------------------------
     want_kb = [K["RRS_%s_KB" % s] for s in SLOTS] + \
-              [K["RR_%s_KB" % s] for s in SEGS] + [K["RR_CACHE_KB"]]
+              [K["RR_%s_KB" % s] for s in SEGS] + \
+              [K["RR_CACHE%d_KB" % r] for r in range(K["RR_NCROW"])]
     got_kb = [r["zkb"] for r in rows[:len(want_kb)]]
     eq(got_kb, want_kb, "the carve's scratch KB, rows 0..%d"
        % (len(want_kb) - 1),
@@ -206,7 +241,13 @@ def main():
     # --- each module: directory, part, binary, header ----------------------
     by_name = {}
     ids = set()
-    for mid, slot, row in dirs:
+    o = K["RR_DBG_OFF"]
+    at = u16(spine, o + K["RRDB_MDIR"])
+    eq([tuple(spine[at + 4 * i:at + 4 * i + 4])
+        for i in range(spine[o + K["RRDB_NMOD"]])], dirs,
+       "the directory the debug block names (RRDB_MDIR, RRDB_NMOD) is "
+       "rr_mdir", "tools/rrbudget.py reads the classes there")
+    for mid, slot, row, cls in dirs:
         ok = check(row < len(rows), "rr_mdir row %d is in the part table"
                    % row)
         if not ok:
@@ -234,11 +275,83 @@ def main():
     check(len(by_name) == len(dirs), "every directory row resolved to a "
           "module (%d of %d)" % (len(by_name), len(dirs)))
 
+    # --- the module cache: classes, alternates, and the PIN set's fit --------
+    import itertools
+    ALT, KEEP = K["RRMC_ALT"], K["RRMC_KEEP"]
+    per_slot = {}
+    for mid, slot, row, cls in dirs:
+        per_slot.setdefault(slot, []).append((mid, cls))
+    for slot, ms in per_slot.items():
+        alt = [m for m, c in ms if c & ALT]
+        check(len(alt) in (0, len(ms)) and len(alt) != 1,
+              "slot %s: its %d modules are all alternates or none is (%d)"
+              % (SLOTS[slot], len(ms), len(alt)),
+              "an alternate is one of SEVERAL a machine picks one of; a "
+              "slot whose modules take turns (M1) has none")
+    cls_of = {mid: cls for mid, slot, row, cls in dirs}
+    for n in ("RRM_DBG", "RRM_NAV"):
+        check(cls_of.get(K[n], 0) & KEEP, "%s is a KEEP module" % n,
+              "a mode or tool module may be evicted; REGULUS-SPEC 7.4")
+    for n in ("RRM_VID", "RRM_VP", "RRM_FLT", "RRM_R3D", "RRM_SND", "RRM_SHL"):
+        check(not cls_of.get(K[n], KEEP) & KEEP, "%s is a PIN module" % n,
+              "every bracket runs it: it is never evicted")
+    size = {part_id: len(open(pth, "rb").read()) for part_id, pth in
+            ((open(pth, "rb").read()[4], pth) for pth in by_name.values())}
+    caps = [K["RR_CACHE%d_KB" % r] * 64 for r in range(K["RR_NCROW"])]
+    check(all(c <= 4096 for c in caps), "every cache row is one segment "
+          "(%s paragraphs)" % caps)
+    alts = [[m for m, c in ms if c & ALT] for ms in per_slot.values()
+            if any(c & ALT for m, c in ms)]
+    worst = 0
+    for pick in itertools.product(*alts):
+        pins = [(size[mid] + 15) // 16 for mid, slot, row, cls in dirs
+                if not cls & KEEP and (not cls & ALT or mid in pick)]
+        worst = max(worst, sum(pins))
+        check(not fits(pins, caps), "the PIN set of the machine that loads "
+              "%s fits the cache rows (%d paragraphs into %s)"
+              % ([hex(m) for m in pick], sum(pins), caps),
+              "a PIN module the cache cannot hold is read at every door")
+    print("t_regulus_budget: the largest PIN set is %d bytes of the cache's "
+          "%d" % (worst * 16, sum(caps) * 16))
+
     # --- the gate itself, and its red arm ----------------------------------
     mods = list(by_name.values())
     rc, out = run_gate(spine_p, mods)
     eq(rc, 0, "tools/rrbudget.py over the tree's spine and modules",
        "make regulus would have refused this package:\n" + out)
+    check("module cache: %d rows" % K["RR_NCROW"] in out,
+          "the gate printed its per-machine cache table",
+          "no table means it never found the directory: the cache rule is "
+          "not being checked:\n" + out)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = open(ABI_INC, encoding="utf-8").read()
+        biggest_keep = max(size[m] for m, c in cls_of.items() if c & KEEP)
+        for tag, edits, sees in (
+                ("cache rows too small for the PIN set",
+                 {"RR_CACHE0_KB": 24, "RR_CACHE1_KB": 24}, "PIN module"),
+                ("no room to bring a KEEP module in",
+                 {"RR_CACHE0_KB": (worst * 16 + 1023) // 1024,
+                  "RR_CACHE1_KB": max(1, biggest_keep // 1024 - 1)}
+                 if worst * 16 <= 64 * 1024 and biggest_keep >= 2048 else None,
+                 "cannot be brought in"),
+                ("a cache row over one segment", {"RR_CACHE1_KB": 68},
+                 "one segment"),
+                ("a launch claim over the ceiling", {"RRS_M2_KB": 400},
+                 "launch claim")):
+            if edits is None:
+                continue
+            txt = src
+            for name, val in edits.items():
+                txt, n = re.subn(r"^(%s\s+equ\s+)\d+" % name,
+                                 lambda m: m.group(1) + str(val), txt,
+                                 flags=re.M)
+                check(n == 1, "doctoring rrabi.inc: %s found once" % name)
+            pth = os.path.join(tmp, "rrabi.inc")
+            open(pth, "w", encoding="utf-8").write(txt)
+            rc, out = run_gate(spine_p, mods, abi=pth)
+            check(rc != 0 and sees in out,
+                  "rrbudget refuses %s (rc %d)" % (tag, rc),
+                  "a gate that passes this would let it ship:\n" + out)
     with tempfile.TemporaryDirectory() as tmp:
         victim = max(mods, key=lambda p: os.path.getsize(p))
         b = bytearray(open(victim, "rb").read())

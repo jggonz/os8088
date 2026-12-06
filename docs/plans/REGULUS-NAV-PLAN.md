@@ -1,7 +1,12 @@
 # REGULUS RUN - systems, subspace navigation and interception (Phase 2)
 
-**Status: PROPOSED. Nothing here is built** except the host prototype,
-`tools/rrnav.py`. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md)
+**Status: IN PROGRESS.** The owner answered section 16's questions on
+2026-12-06 (section 18). **Wave N0** (the contracts: REGULUS-SPEC section
+17) **and Wave N1** (the spine: slot M2, the cache directory, the mode
+rows, the keys, the return door, a stub NAV) **are built**; nothing else is,
+beyond the host prototypes `tools/rrnav.py` and `tools/rrscanproto.py`.
+Where this plan and REGULUS-SPEC differ, the SPEC is the contract: the
+differences are listed in 18.3. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md)
 (read its sections 4, 5, 6 and 8 first); Phase 1 is
 [REGULUS-COMBAT-PLAN.md](REGULUS-COMBAT-PLAN.md); what exists today is
 [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited below as `SPEC n`. This
@@ -1027,8 +1032,8 @@ soak union and `test-full` run once, after N8.
 
 | wave | delivers | stories | verification | can start | agent |
 |---|---|---|---|---|---|
-| **N0 contracts** | REGULUS-SPEC sections: the system record, the NAV block, the input bits (with Wave 7's bit 11 agreed), SCENE's marker list and flags, slot M2 and the cache directory, the four mode rows, `.RRC` format 2. `rrnav.py` made normative for the NAV tick, and `rrsim.py`'s `tick()` calling it | - | `rrnav.py --selfcheck`; `rrsim.py --selfcheck`; `checkdocs` | **now** for the documents and `rrnav.py`; the three hook lines in `rrsim.py` after Wave 7's simulation side merges | Fable: short, and every later wave reads it |
-| **N1 the spine** | slot M2, the cache directory and its second row, the mode rows, three keys in `rr_keys`, the debug block's eighth slot, `rrbudget.py` and `rrprobe.py` to match; a NAV module that is only a header and four verbs | - | `make regulus`; the budget table; one boot: the title, a skirmish, F10 in and out | **now**: the spine is not in Wave 7's path beyond one key | Fable: the spine and the ABI |
+| **N0 contracts** (DONE: SPEC 17; `rrsim.py`'s hook is N2's) | REGULUS-SPEC sections: the system record, the NAV block, the input bits (with Wave 7's bit 11 agreed), SCENE's marker list and flags, slot M2 and the cache directory, the four mode rows, `.RRC` format 2. `rrnav.py` made normative for the NAV tick, and `rrsim.py`'s `tick()` calling it | - | `rrnav.py --selfcheck`; `rrsim.py --selfcheck`; `checkdocs` | **now** for the documents and `rrnav.py`; the three hook lines in `rrsim.py` after Wave 7's simulation side merges | Fable: short, and every later wave reads it |
+| **N1 the spine** (DONE: SPEC 2, 6, 7, 9, 15.1, 17.17) | slot M2, the cache directory and its second row, the mode rows, three keys in `rr_keys`, the debug block's eighth slot, `rrbudget.py` and `rrprobe.py` to match; a NAV module that is only a header and four verbs | - | `make regulus`; the budget table; one boot: the title, a skirmish, F10 in and out | **now**: the spine is not in Wave 7's path beyond one key | Fable: the spine and the ABI |
 | **N2 flight without a fight** | FLT: `W` in the block, the enemy optional, the local object, area items as directions, the spawn request, the ring as an include; `RR_SIMVER` 7; the demo recording regenerated | S2, S16 | guest block equal to `rrsim` on a stepped flight; the Skirmish bad scene before and after (the one measurement this wave is allowed: it decides 4.7's two-path question) | after Wave 7's simulation side (same files: `rrflt.asm`, `rrsim.py`) | Opus |
 | **N3 what is drawn** | `rrrender.py` then R3D's three builds: the marker list, streak dust, the large-object flag, the guest model slot; optionally the planet's phase | (S3, S6, S8) | `rrexact.py` pins for markers, streaks and a large station on all three formats | after the renderer work now in flight merges; `rrrender.py`'s additions are additive and can be written **now** | Opus |
 | **N4 the overlay and the jump** | NAV: keys, the sweep and selection, the spool and its autopilot, the jump, arrival and abort, the sky and the nudge, its FRAME; SHL's SYSTEM row | S1, S3-S7, S12, S14 | host: `rrnav` equals the guest's NAV block over a stepped session; one boot on each adapter: N, aim, J, arrive | `rrnav.asm` is a new file and can be written against N0 **now**, driven by pinned state under DBG; it runs for real after N1, N2, N3 | Opus, with the Fable agent of N0 reviewing the nudge and the selection against `rrnav.py` |
@@ -1406,3 +1411,81 @@ mock-ups, `mock-*-1x.png`). It writes:
 
 The pictures from this round are in
 `/tmp/claude-0/s/957589517167/scratchpad/scanproto/`.
+
+---
+
+## 18. Decided by the owner (2026-12-06)
+
+Section 16's ten questions, answered, and what else the owner said in the
+same round. Every answer is a named constant of `tools/rrnav.py` (`python3
+tools/rrnav.py tunables`) or a table, so a later change of mind is a
+constant; REGULUS-SPEC 17.16 maps each decision to its constant.
+
+### 18.1 The ten questions
+
+| | question | decided |
+|---|---|---|
+| 1 | how long is a jump | **4 to 10 s by distance: yes** |
+| 2 | can you steer | **no - "point to point, not live fly"; J aborts** |
+| 3 | is the map a separate screen | a BONUS, wanted if the real one comes out like the prototype: **keep it, after the overlay, the jump and interception** |
+| 4 | how many squares | **six at a time is fine as long as moving the view reaches all of them**: the six are the selection and the POIs nearest the crosshair, and `rrnav.py reach` proves every POI gets a square and can be selected at every arrival (SPEC 17.6). **The POI the crosshair is over shows its info in the text area.** New: **a key that overlays SCAN INFO** about the selected thing (S), and the panels of section 17 |
+| 5 | names on screen | as recommended: the message line; a tag on the selected square once a small font draws in the view |
+| 6 | does a selection stay | as recommended: latched, and J turns the ship onto it |
+| 7 | how do you escape | as recommended: beyond 2.5 km, a 3 s spool a hit restarts. **Keep the numbers tunable**: ships and AI will be tuned so that escape is possible in some situations |
+| 8 | how large is "close", and the compressed scale | **do what works for a first pass**; the owner judges by seeing it |
+| 9 | planet phases | **yes, wanted** (`RRSB_PHASE`, SPEC 17.9) |
+| 10 | the background-ship backdrop | not now: **more backdrop kinds will come - plan the format, add none** (SPEC 17.9) |
+
+### 18.2 Said in the same round
+
+- **The disk.** Loading system data can fail, so the "insert the Regulus
+  disk" retry (K5, section 14 item 1) is in THIS round, not Wave N7's. Built
+  in N1 at the door (SPEC 6.1): a toast, the window, and Enter tries again
+  - into the same flight when the door was a return door.
+- **Open space** is an area anywhere, the bodies placed as they are from
+  the intercept point. No POI is hard-coded: open space and POI space
+  differ only in coordinates (SPEC 17.1).
+- **Stations** are nearby objects when the player has travelled to one, and
+  not while a fight has drifted outside its near draw range. Larger trading
+  ships (functionally stations) and small asteroids (functionally planets)
+  come later, so there are two CLASSES of prop, station-like and
+  planet-like, not two special cases (`rrnav.KIND_CLASS`, SPEC 17.1).
+- **Memory**: "use memory smartly, but claim it as needed". The machine to
+  assume is 640KB, kern_big, with SOUND.DRV (no Sound Blaster buffers), the
+  hard-disk driver, ETHER.DRV (no active buffers) and the joystick loaded,
+  and some read-ahead that must not be entirely dropped. MEASURED: 504KB
+  free with the kernel's caches shed, 472.5KB with its 31.5KB read-ahead
+  kept; the game's ceiling is 440KB and its launch claim 298KB plus the
+  spine (SPEC 2). The 448KB of 9.4 and of the earlier plans is replaced by
+  that figure.
+- **Scans and communications: BOTH forms, chosen per situation, one text
+  source** (section 17's prototype; the contract is SPEC 17.12):
+  - the CONSOLE form (compact, in the lower console; the scanner, the
+    message line, the bars and the portraits stay live) when the overlay is
+    on and the crosshair is over a POI, and for a scan DURING COMBAT;
+  - the VIEWFINDER form (takes the main view, the scene not drawn; a
+    turning model, a phase-lit planet, a large portrait; the simulation
+    paused) for a DEEP scan out of combat, hailing a station, and a hail
+    the player ACCEPTS - which can lead to a choice (a pirate offering to
+    be paid to go away), so the panel has a small choice mechanism, planned
+    as data: options with outcomes, not built now;
+  - which form a situation uses is a TABLE (situation -> form);
+  - large portraits are DOUBLED from the small faces for now, with the
+    asset format and draw path such that a purpose-drawn one replaces a
+    doubled one per pilot with no engine change;
+  - Hercules uses its 8x8 glyphs everywhere; CGA and VGA the small font in
+    panels.
+
+### 18.3 Where the SPEC now differs from this plan
+
+| this plan | REGULUS-SPEC |
+|---|---|
+| 2, 8.3: `RR_SIMVER` 7 for Phase 2 | 8: combat's Wave 7 took 7 (SPEC 17.7) |
+| 5.5: bit 11 "left for Wave 7's flare" | it is the flare; N, J, Enter are 12, 13, 14; **S** scans and **C** answers a hail, typed keys (SPEC 17.5) |
+| 8.3: "`hold = 0` is impossible today and becomes an event" | hold 0 is format 1's CHECKPOINT; an event is a hold-0 record that is not the checkpoint at its place (SPEC 17.14) |
+| 9.3: the row tables | `V.HUD` before `V.PRESENT`, as a fight's; a tenth row, `PANEL` (SPEC 15.1) |
+| 9.4: a second cache row of 24KB, a claim of 290KB of 448KB | 32KB, 298KB of a measured 440KB: 24KB left 13KB to spare after NAV, under what the video split and the portraits need (SPEC 2, 7.4) |
+| 9.4 step 2: on kern_big a miss reads inside the bracket | ONE path on every kernel, the return door (SPEC 7.4: why) |
+| 9.4: "steps 1 to 3 are built in the phase that first needs them" | built in N1 and run, on kern_big and kern_mega, with a test build that forces them |
+| 5.1: the marker list "in SCENE" | at `RRSNX`, behind `RRSF_NAVX`; a marker is 8 bytes with an ink and a tag (SPEC 17.9) |
+| 11: K5 in Wave N7 | in N1 |

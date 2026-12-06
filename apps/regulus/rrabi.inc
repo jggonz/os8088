@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 9           ; the spine refuses a module built with another
+RR_ABI          equ 10          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -35,7 +35,11 @@ RR_ABI          equ 9           ; the spine refuses a module built with another
                                 ; an option is APPLIED, not read - RRV_W1_OPTS,
                                 ; RRV_S_OPTS, RRDN_ILACE, RRMB_OPT; 9:
                                 ; combat extras - RRSC_FLASH, the marks, the
-                                ; RRSX block, RRIN_FLARE)
+                                ; RRSX block, RRIN_FLARE; 10: Phase 2's spine -
+                                ; slot M2, the cache directory over two rows,
+                                ; the debug block's eighth slot, RRIN_NAV/JUMP/
+                                ; ACT, the modes SYSTEM/JUMP/MAP/DOCK, RRSV_KEY
+                                ; a cursor a mode slot, RRDF_RESUME)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -49,7 +53,8 @@ RRM_SHL         equ 4           ; slot M1  title, menus, Skirmish setup
 RRM_SND         equ 5           ; slot S   effects and music
 RRM_DBG         equ 6           ; slot X1  the debugger
 RRM_REC         equ 7           ; slot X2  the black box
-RRM_NAV         equ 8           ; slot M1  (Phase 2)
+RRM_NAV         equ 8           ; slot M2  the system: navigation, the jump,
+                                ;          the map (REGULUS-SPEC 17; Phase 2)
 RRM_GAL         equ 9           ; slot M1  (Phase 3)
 RRM_STN         equ 10          ; slot M1  (Phase 4)
 RRM_OUT         equ 11          ; slot M1  (Phase 4)
@@ -74,7 +79,9 @@ RRS_M1          equ 3
 RRS_S           equ 4
 RRS_X1          equ 5
 RRS_X2          equ 6
-RR_NSLOT        equ 7
+RRS_M2          equ 7           ; the SECOND mode slot: a mode module that runs
+                                ; BESIDE the world and M1 (NAV; later MIS)
+RR_NSLOT        equ 8
 
 RRS_V_KB        equ 16
 RRS_W1_KB       equ 28
@@ -83,6 +90,7 @@ RRS_M1_KB       equ 24
 RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
+RRS_M2_KB       equ 24
 RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
@@ -106,11 +114,30 @@ RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
 RR_MODELS_KB    equ 16          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
 
-; THE MODULE CACHE (REGULUS-SPEC 7.4): one OP_ZERO row after the shared
-; segments, every module this machine loads held EXPANDED, filled at the
-; door, so no load inside the bracket reads the disk. One segment: <= 64.
-; tools/rrbudget.py fails the build when one machine's modules pass it.
-RR_CACHE_KB     equ 56
+; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW OP_ZERO rows after the shared
+; segments, a DIRECTORY over them (RRCD_*): the modules this machine loads
+; held EXPANDED, filled at the door, so no load inside the bracket reads the
+; disk. A row is one segment: <= 64. An image lies whole in one row.
+; tools/rrbudget.py places one machine's modules as the door does and fails
+; the build when its PIN set and its largest KEEP module do not fit.
+RR_NCROW        equ 2
+RR_CACHE0_KB    equ 56
+RR_CACHE1_KB    equ 32
+; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
+RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
+                                ; first, never evicted
+RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
+                                ; evicted least recently LOADED first
+RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
+                                ; loads ONE of them, the door's pick (rr_alt)
+; THE CACHE DIRECTORY (RRDB_CDIR in the spine's segment): an entry a module
+; directory row, in rr_mdir's order, RRDB_NMOD of them
+RRCD_PARA       equ 0           ; dw its paragraph in its row; 0FFFFh not held
+RRCD_LEN        equ 2           ; dw the image's bytes
+RRCD_ROW        equ 4           ; db the cache row it lies in
+RRCD_ID         equ 5           ; db the module's id (RRM_*)
+RRCD_STAMP      equ 6           ; dw the load clock when it was last loaded
+RRCD_SIZE       equ 8
 
 ; --- SCENE: the simulation -> renderer packet (REGULUS-SPEC 11) --------------
 ; tools/rrrender.py's scene dict as bytes; rrrender.pack_scene/unpack_scene
@@ -125,7 +152,11 @@ RRSC_LIGHT      equ 6           ; 3 x dw, s2.14, pointing TOWARD the light
 RRSC_OBJ        equ 12          ; RRSC_MAXOBJ x RRSO_SIZE
 RRSC_MAXOBJ     equ 2
 RRSO_MODEL      equ 0           ;   db RRMDL_*
-RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far
+RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far; | RRSOL_BIG
+RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
+                                ;   vertices are kept in 1/128 pixel, so it
+                                ;   may pass 127 pixels from its centre
+                                ;   (REGULUS-SPEC 17.9; R3D from Wave N3)
 RRSO_CENTRE     equ 2           ;   3 x dw, half-metres, int16
 RRSO_BASIS      equ 8           ;   9 x dw: the model's X axis (x, y, z) in
                                 ;   view space, then Y, then Z; s2.14
@@ -137,6 +168,11 @@ RRSB_NBLOB      equ 1           ;   db blobs used (sun, planet 1; nebula 1..6)
 RRSB_NIGHTX     equ 2           ;   db planet: night offset, s.7 of the
 RRSB_NIGHTY     equ 3           ;   db   radius
 RRSB_NIGHTINK   equ 4           ;   db planet: the night side's ink
+RRSB_PHASE      equ 5           ;   db planet: its PHASE, s.7 - the cosine of
+                                ;   the angle between the light and the view
+                                ;   at the disc: 0 half lit (every packet
+                                ;   before RR_ABI 10), +127 full, -127 new
+                                ;   (REGULUS-SPEC 17.9; R3D draws it from N3)
 RRSB_BLOB       equ 8           ;   RRSB_MAXBLOB x RRSD_SIZE
 RRSB_MAXBLOB    equ 6
 RRSD_DIR        equ 0           ;     3 x dw s2.14
@@ -189,6 +225,69 @@ RRSC_XEND       equ RRSC_MARK + RRSC_MAXMARK * RRSM_SIZE
 %if RRSC_XEND > RR_SCENE_KB * 1024
  %error "rrabi: the SCENE packet outgrew its segment"
 %endif
+; PHASE 2's PART OF SCENE (REGULUS-SPEC 17.9, 17.12; RR_ABI 10). CONTRACT
+; ONLY in Wave N1: NAV writes these from Wave N4, R3D reads them from N3, V
+; draws the console form from N6. The gap up to RRSNX is RRSX's to grow into.
+RRSNX           equ 640         ; THE NAV EXTENSION's offset in SCENE: live in
+                                ; a packet whose RRSC_FLAGS has RRSF_NAVX
+RRSNX_NMARK     equ 0           ; db markers in RRSNX_MARK, 0..RRSNX_MAXMARK
+RRSNX_FLAGS     equ 1           ; db RRSNXF_*
+RRSNX_SUBX      equ 4           ; db x 4: a SUB-WINDOW of the view the packet's
+RRSNX_SUBY      equ 5           ;   objects are drawn in (the viewfinder panel:
+RRSNX_SUBW      equ 6           ;   x, w in view BYTES, y, h in rows); w = 0:
+RRSNX_SUBH      equ 7           ;   the whole view
+RRSNX_MARK      equ 8           ; RRSNX_MAXMARK x RRSNM_SIZE
+RRSNX_MAXMARK   equ 8
+RRSNM_X         equ 0           ;   dw x, y: the marker's centre, view pixels
+RRSNM_Y         equ 2
+RRSNM_HALF      equ 4           ;   db its half-height, rows (half-width =
+                                ;   half x RRG_FX / RRG_FY: square on the glass)
+RRSNM_STYLE     equ 5           ;   db RRNM_*
+RRSNM_INK       equ 6           ;   db an ink (material * 8 + shade)
+RRSNM_TAG       equ 7           ;   db 0, or a POI's index + 1: its label, once
+                                ;   a renderer draws text (reserved)
+RRSNM_SIZE      equ 8
+RRNM_GLARE      equ 0           ; a 5-pixel plus: a POI during a jump
+RRNM_SQUARE     equ 1           ; a square: a POI in view
+RRNM_SELECT     equ 2           ; a doubled square: the selection
+RRNM_EDGE       equ 3           ; a mark on the view's border: the selection,
+                                ; out of view
+RRSNXF_STREAK   equ 1           ; the dust is STREAKS: each particle a line
+                                ; from where it was to where this packet's
+                                ; motion took it
+RRSNX_SIZE      equ RRSNX_MARK + RRSNX_MAXMARK * RRSNM_SIZE
+; THE PANEL RECORD (REGULUS-SPEC 17.12): the open entry of the one text
+; source, and which FORM shows it. Its opener writes it; slot V draws the
+; CONSOLE form, the panel's module the VIEWFINDER form (mode RRMO_PANEL).
+RRSP            equ 1024        ; its offset in SCENE
+RRSP_SERIAL     equ 0           ; db 0: no panel; else bumped with every entry
+RRSP_FORM       equ 1           ; db RRPF_*
+RRSP_SIT        equ 2           ; db the situation (RRPS_*) that opened it
+RRSP_FLAGS      equ 3           ; db RRSPF_*
+RRSP_LEN        equ 4           ; dw bytes of text at RRSP_TEXT
+RRSP_PIC        equ 6           ; db what stands beside the text in the
+                                ;   viewfinder: 0 nothing, 1 the packet's
+                                ;   object (RRSNX_SUB*), 2 a planet (the
+                                ;   packet's backdrop), 3 a portrait
+RRSP_PICID      equ 7           ; db the pilot (a portrait's)
+RRSP_COLS       equ 8           ; db x 2: WRITTEN BY V at its SETUP - the
+RRSP_ROWS       equ 9           ;   console form's box in characters (0: this
+                                ;   V draws no console form)
+RRSP_ANSWER     equ 10          ; db the option taken (1..), 0 none yet
+RRSP_TEXT       equ 16          ; the entry, RRSP_MAXTEXT bytes at most
+RRSP_MAXTEXT    equ 496
+RRPF_CONSOLE    equ 1           ; in the cockpit's lower console; the view,
+                                ; the scanner and the message line stay live
+RRPF_VIEW       equ 2           ; the VIEWFINDER: takes the 3D view, the
+                                ; simulation stands still (mode RRMO_PANEL)
+RRSPF_CHOICE    equ 1           ; the entry ends in options: an answer is owed
+%if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_KB * 1024
+ %error "rrabi: the NAV extension or the panel record leaves SCENE"
+%endif
+RRSF_NAVX       equ 4           ; the packet carries the NAV extension (RRSNX):
+                                ; markers, streaks, a sub-window. A packet
+                                ; without it costs R3D nothing (the flags
+                                ; byte fails the compare it always made, 5.4)
 RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
                                 ; packet. Clear: R3D's demo writes it itself
 RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
@@ -198,6 +297,9 @@ RRBD_NONE       equ 0
 RRBD_SUN        equ 1
 RRBD_PLANET     equ 2
 RRBD_NEBULA     equ 3
+RRBD_SPHERE_MAX equ 15          ; 4..15: more kinds drawn from the blob list
+RRBD_MODEL      equ 16          ; 16..: a MODEL as a backdrop (a background
+                                ; ship): reserved, none is drawn
 RRMDL_FIGHTER   equ 0           ; the models R3D carries, in this order
 RRMDL_GUNSHIP   equ 1
 RRMDL_RAIDER    equ 2
@@ -311,6 +413,9 @@ RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
                                 ;    FSI_* block (read-only, far). Fills
                                 ;    RRC_GEOM in ITS OWN context; the spine
                                 ;    copies that record to every module
+RRV_V_PANEL     equ 8           ; V: RESERVED (REGULUS-SPEC 17.12) - the
+                                ;    console form of the panel, if V.HUD
+                                ;    cannot carry it. No V answers it yet
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
 RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
 RRV_W1_OPTS     equ 6           ; W1: the options changed (REGULUS-SPEC 5.4)
@@ -328,8 +433,8 @@ RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    less the sound service's; CX = the sound
                                 ;    service's counts (REGULUS-SPEC 9)
 RRV_X2_TAP      equ 4           ; X2: AL = the tap, AH = the stage
-RRV_M_TICK      equ 4           ; M1: one tick of a menu or map. AX = input
-RRV_M_FRAME     equ 5           ; M1: draw
+RRV_M_TICK      equ 4           ; M1, M2: one tick of a mode module. AX = input
+RRV_M_FRAME     equ 5           ; M1, M2: draw
 
 ; --- the taps (X1's and X2's RRV_*_TAP, AX) ----------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
@@ -472,9 +577,14 @@ RRSV_SNDWAKE    equ 14          ; BL = an RRSEG_* (0FFh none), DI = an offset:
                                 ;   slot S's WAKE WORD - while it is zero the
                                 ;   spine may skip the calls SERVICE said it
                                 ;   could sleep through (REGULUS-SPEC 14.2)
-RRSV_KEY        equ 15          ; -> AX = the key the frame took from the BIOS
-                                ;   ring (int 16h's AX), 0 = none; taken once.
-                                ;   Only in a mode with RRMF_KEYS (and M1 home)
+RRSV_KEY        equ 15          ; -> AX = the next key the frames took from the
+                                ;   BIOS ring (int 16h's AX), 0 = none. Each MODE
+                                ;   SLOT has its own place in the queue (the
+                                ;   caller is told by its DS): M1 and M2 each see
+                                ;   every key once. The queue is the mode's OWNER
+                                ;   slot's to empty (M1; M2 under RRMF_KEYM2): the
+                                ;   other reads what is there in its own stage of
+                                ;   the frame. Only in a mode with RRMF_KEYS
 RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
                                 ;   this tick receives (a recording's, played)
 RRSV_INFO       equ 17          ; -> AX = the offset of the spine's INFO
@@ -488,7 +598,12 @@ RRI_TDBG        equ 8           ; dd PIT counts X1's tap verb has taken (the
                                 ;   spine adds, X1 clears)
 RRI_CPARA       equ 12          ; dw paragraphs of the module cache filled
 RRI_CREAD       equ 14          ; dw module parts read off the disk since launch
-RRI_SIZE        equ 16
+RRI_CLOAD       equ 16          ; dw loads the cache answered (a copy)
+RRI_CMISS       equ 18          ; dw loads it could not, inside a bracket: each
+                                ;   a RETURN DOOR (REGULUS-SPEC 7.4)
+RRI_CEVICT      equ 20          ; dw images evicted to make room
+RRI_DOORS       equ 22          ; dw brackets entered since launch
+RRI_SIZE        equ 24
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a
@@ -560,6 +675,10 @@ RRE_NOVERB      equ 9           ; rr_mcall: empty slot, or no such verb
 RRE_VIDEO       equ 10          ; no mode this adapter and VID agree on
 RRE_SEGS        equ 11          ; a part has no segment (the carve is wrong)
 RRE_QUEUE       equ 12          ; the request queue was full
+RRE_AGAIN       equ 13          ; NOT a failure: the module is not in the cache,
+                                ; so the game leaves the bracket, reads it at
+                                ; the door and comes back (the RETURN DOOR,
+                                ; REGULUS-SPEC 7.4). Never left in RRDB_ERR
 
 ; --- the debug block: RR_DBG_OFF in the spine's segment, RRDB_SIZE bytes -----
 ; A host tool finds it through the package's window with no symbol map
@@ -576,13 +695,20 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 42          ; RR_NSLOT x db: its occupant's RRM_*
-RRDB_FSXM       equ 49          ; db the FSXM_* mode, RRG_NOMODE outside
-RRDB_CROSS      equ 50          ; db boundary crossings, the last whole frame
-RRDB_NTICK      equ 51          ; db ticks the last frame caught up
-RRDB_MB         equ 52          ; the mailbox, RRMB_*
-RRDB_TRACE      equ 62          ; dw RRSV_TRACE's last word
-RRDB_SIZE       equ 64
+RRDB_SLOTID     equ 44          ; RR_NSLOT x db: its occupant's RRM_*
+RRDB_FSXM       equ 52          ; db the FSXM_* mode, RRG_NOMODE outside
+RRDB_CROSS      equ 53          ; db boundary crossings, the last whole frame
+RRDB_NTICK      equ 54          ; db ticks the last frame caught up
+RRDB_NMOD       equ 55          ; db rows of the module directory (and of RRDB_CDIR)
+RRDB_MB         equ 56          ; the mailbox, RRMB_*
+RRDB_TRACE      equ 66          ; dw RRSV_TRACE's last word
+RRDB_INFO       equ 68          ; dw the INFO record's offset in this segment
+                                ;    (RRI_*: what RRSV_INFO answers a module)
+RRDB_CDIR       equ 70          ; dw the cache directory's (RRCD_*)
+RRDB_CTOP       equ 72          ; RR_NCROW x dw: paragraphs used of each cache row
+RRDB_MDIR       equ 76          ; dw the module directory's offset: RRDB_NMOD rows
+                                ;    of db id, slot, part row, class (RRMC_*)
+RRDB_SIZE       equ 80
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
                                 ; rate periods the sound service point has not
                                 ; taken (REGULUS-SPEC 9, 14.2). Modules READ it
@@ -615,6 +741,12 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
+RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
+                                ; game left the bracket to fetch a module and is
+                                ; coming back into the same flight. Set while
+                                ; the door INITs the modules, clear once the
+                                ; bracket runs: an INIT that would start shared
+                                ; state afresh (STATE, SCENE) LEAVES it instead
 
 ; The mailbox. The HOST writes the arguments, then a non-zero RRMB_CMD. The
 ; guest runs it at the frame's end, writes the results, zeroes RRMB_CMD and
@@ -639,6 +771,9 @@ RRMB_STEP       equ 7           ; ARG0 = an input word, ARG1 = n: n ticks with
 RRMB_OPT        equ 8           ; ARG0 = an option (RRO_*), ARG1 = its value:
                                 ; RRSV_OPTSET's change, not kept for the file
                                 ; (a host never pokes the record: 5.4)
+RRMB_EVICT      equ 9           ; ARG0 = a module id: its image out of the cache
+                                ; (a test's way to a miss) -> RES0 = 0, or
+                                ; RRE_NOMOD: not held, or a PIN module
 RRMB_DBG0       equ 16          ; the first command that is DBG's
 RRMB_DBG_INFO   equ 16          ; -> RES0 = DBG's version, RES1 = fuzz left
 RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's
@@ -646,8 +781,9 @@ RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's
 RRMB_NONE       equ 0xFFFF      ; RES0: nobody answers that command
 
 ; --- the input word: TICK's AX (REGULUS-SPEC 12.1; tools/rrsim.py IN_*) -----
-; The spine samples the held keys once a tick into these bits. Bits 12-15
-; are reserved and the simulation ignores them.
+; The spine samples the held keys once a FRAME into these bits. Bit 15 is
+; reserved. Bits 12-14 are NAV's (REGULUS-SPEC 17.5): FLT's tick masks them
+; off, NAV's acts on a RISING EDGE (a key held is one press).
 RRIN_PITCH_UP   equ 0x0001      ; Down arrow (nose up, the stick pulled back)
 RRIN_PITCH_DN   equ 0x0002      ; Up arrow
 RRIN_YAW_L      equ 0x0004      ; Left arrow
@@ -660,6 +796,9 @@ RRIN_FIRE1      equ 0x0100      ; Space: the PRIMARY (mount 0)
 RRIN_FIRE2      equ 0x0200      ; Ctrl or X: the ALT (mount 1; a missile)
 RRIN_NEXT       equ 0x0400      ; Tab: next target
 RRIN_FLARE      equ 0x0800      ; F: drop a flare
+RRIN_NAV        equ 0x1000      ; N: Subspace Navigation on and off
+RRIN_JUMP       equ 0x2000      ; J: engage the drive; in a jump, abort
+RRIN_ACT        equ 0x4000      ; Enter: the interaction on offer (dock, land)
 
 ; --- STATE: the simulation's block and its neighbours (REGULUS-SPEC 12) ------
 ; FLT owns every byte; a host reads them at these offsets (the segment is
@@ -704,7 +843,22 @@ RRST_RSTART     equ 3648        ; the segment's START STATE: the block as it
                                 ; and at a fresh segment), RRST_SIMMAX bytes
 RRST_RCK        equ RRST_RSTART + RRST_SIMMAX   ; RRCK_MAX x dw: the CRC of
 RRCK_MAX        equ 128         ; the block after 256 n ticks of the segment
+RRST_NAV        equ 384         ; THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's
+RRNV_MAX        equ 128         ; simulation state, inside the 512 bytes the
+                                ; simulation has (RRST_SIMMAX) - so it rides
+                                ; in the start state and the checkpoint CRC.
+                                ; tools/rrnav.py's layout (`rrnav.py emit`)
+RRST_SYS        equ RRST_RCK + RRCK_MAX * 2 ; THE SYSTEM RECORD (17.2): the
+RRSY_MAX        equ 512         ; current system's, constant while in it
+RRST_NPRIV      equ RRST_SYS + RRSY_MAX     ; NAV's derived scratch (each
+RRNP_MAX        equ 512         ; POI's displayed direction, ...): outside
+                                ; every CRC, rebuilt after any load
+RRST_RUN        equ RRST_NPRIV + RRNP_MAX   ; reserved for the RUN block
+                                ; (Phase 3), up to RRST_PRIV
 RRST_PRIV       equ 0x1C00      ; FLT's private scratch, to the segment's end
+%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN > RRST_PRIV
+ %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
+%endif
 %if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
  %error "rrabi: STATE's map overlaps itself"
 %endif
@@ -715,7 +869,29 @@ RRMO_SETUP      equ 1           ; Skirmish setup (SHL)
 RRMO_FLIGHT     equ 2           ; the fight (FLT, R3D, VID; SHL watches)
 RRMO_RESULT     equ 3           ; the fight's result (SHL), the view frozen
 RRMO_DEMO       equ 4           ; the attract demo: a shipped recording, played
-RR_NMODE        equ 5
+RRMO_SYSTEM     equ 5           ; flying in a system: FLT and NAV tick (17)
+RRMO_JUMP       equ 6           ; a jump: NAV ticks alone
+RRMO_MAP        equ 7           ; the system map: NAV's screen, no tick
+RRMO_DOCK       equ 8           ; an interaction's screen (docked): no tick
+RRMO_PANEL      equ 9           ; a PANEL that takes the view (17.12): no tick
+RR_NMODE        equ 10
+; the mode flags (the spine's rr_modeflg, a byte a row)
+RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
+RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules
+RRMF_VSET       equ 4           ; entered inside the bracket: the video mode
+                                ; is set afresh and VID draws its cockpit
+RRMF_KEYM2      equ 8           ; the key queue's owner is slot M2, not M1
+
+; --- the PANEL's situations (REGULUS-SPEC 17.12): which FORM a situation
+; uses is a table of the panel's module (situation -> form), never a test
+RRPS_POI        equ 1           ; the overlay is on and the crosshair is over
+                                ; a POI: its info - CONSOLE
+RRPS_SCAN_FIGHT equ 2           ; a scan in combat (the enemy) - CONSOLE
+RRPS_SCAN_DEEP  equ 3           ; a deep scan out of combat - VIEWFINDER
+RRPS_HAIL_STN   equ 4           ; hailing a station - VIEWFINDER
+RRPS_HAIL_TAKEN equ 5           ; a hail the player accepted (it may end in a
+                                ; choice) - VIEWFINDER
+RRPS_COUNT      equ 6
 
 ; --- the loop's clock --------------------------------------------------------
 RR_RATE_DIV     equ 32768       ; FSXF_RATE's divisor: 36.41 Hz, 2 x the tick

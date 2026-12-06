@@ -1293,6 +1293,11 @@ sn_msong:                           ; rrabi.inc RRMO_*
     db SONG_COMBAT                  ; flight
     db SONG_TITLE                   ; the result
     db SONG_COMBAT                  ; the demo
+    db SONG_COMBAT                  ; a system, flying (its own song: Wave N6)
+    db SONG_COMBAT                  ; a jump
+    db SONG_TITLE                   ; the map
+    db SONG_TITLE                   ; docked
+    db SONG_TITLE                   ; the panel
 %if ($ - sn_msong) != RR_NMODE
  %error "sn_msong: one song per RRMO_*"
 %endif

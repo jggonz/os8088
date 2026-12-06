@@ -1,7 +1,8 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
-**Status: Wave 0 (the walking skeleton).** This is the contract between the
-spine and its modules. `apps/regulus/rrabi.inc` is the same contract as
+**Status: Phase 1 built; Phase 2's contracts written (section 17) and its
+spine built (`RR_ABI` 10).** This is the contract between the spine and its
+modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
 everything" (docs/plans/REGULUS-PLAN.md 10.1).
@@ -32,43 +33,85 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 | the bad-scene benchmark | `tools/rrbench.py` | 6.5's measurement: snapshots a build, runs the host-stepped fight on MartyPC's three machines, reports per stage |
 | the exactness harness | `tools/rrexact.py` | 11.3's check: pins packets through SCENE and diffs what R3D drew against `rrrender` |
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
+| the system's reference | `tools/rrnav.py` | Phase 2's rules in the 8086's integer arithmetic (section 17): the system record, the sky, the nudge, the selection, the jump, interception; `--selfcheck` proves them |
 
 The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA; a lone
 Hercules's two pages, section 8.4), `rrvp.asm`
 (VP, slot V on a VGA or an EGA: section 8.3), `rr3d.asm` (R3D, slot W2:
 section 11; four builds of the one source, R3D, R3DC, R3DP and R3DH, one a
 format or a target - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
-S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and `rrdbg.asm` (DBG,
-slot X1: section 16), which is loaded only when it is asked for.
+S: section 14), `rrshl.asm` (SHL, slot M1: section 15), `rrdbg.asm` (DBG,
+slot X1: section 16), which is loaded only when it is asked for, and
+`rrnav.asm` (NAV, slot M2: section 17), a STUB until Wave N4 (17.11).
 
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): seven slots and five shared segments, every one an
-`OP_ZERO` row of the spine's part table, so launch reads no part and a
-refusal costs no disk and is said in a toast. After launch the game asks the
-kernel for no memory. Rows, in order:
+(SPEC.md 20.12): eight slots, five shared segments and the module cache's
+two rows, every one an `OP_ZERO` row of the spine's part table, so launch
+reads no part and a refusal costs no disk and is said in a toast. After
+launch the game asks the kernel for no memory. Rows, in order:
 
 | row | what | KB | constant |
 |---|---|---|---|
 | 0 | slot **V** - `VID` | 16 | `RRS_V` |
 | 1 | slot **W1** - world simulation (`FLT`) | 28 | `RRS_W1` |
 | 2 | slot **W2** - world renderer (`R3D`) | 32 | `RRS_W2` |
-| 3 | slot **M1** - mode module (`SHL`, later `NAV`, `GAL`, ...) | 24 | `RRS_M1` |
+| 3 | slot **M1** - mode module (`SHL`; later `GAL`, `STN`, ...) | 24 | `RRS_M1` |
 | 4 | slot **S** - `SND` | 12 | `RRS_S` |
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
 | 6 | slot **X2** - `REC` | 8 | `RRS_X2` |
-| 7 | STATE | 8 | `RRSEG_STATE` |
-| 8 | SCENE | 2 | `RRSEG_SCENE` |
-| 9 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 10 | TABLES | 8 | `RRSEG_TABLES` |
-| 11 | MODELS | 16 | `RRSEG_MODELS` |
-| 12 | the MODULE CACHE (section 7.4) | 56 | `RR_CACHE_KB` |
-| 13..22 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH | - | - |
+| 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 24 | `RRS_M2` |
+| 8 | STATE | 8 | `RRSEG_STATE` |
+| 9 | SCENE | 2 | `RRSEG_SCENE` |
+| 10 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 11 | TABLES | 8 | `RRSEG_TABLES` |
+| 12 | MODELS | 16 | `RRSEG_MODELS` |
+| 13 | the MODULE CACHE, row 0 (section 7.4) | 56 | `RR_CACHE0_KB` |
+| 14 | the module cache, row 1 | 32 | `RR_CACHE1_KB` |
+| 15..25 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV | - | - |
 
-The launch claim is **242KB** plus the spine: 186KB of slots and shared
-segments and the 56KB module cache. The ceiling for the whole game is 448KB
-(a budget).
+Slot M2 is the last slot (number 7) so that no other slot's number moved
+when it arrived; the shared segments follow the slots in the part table.
+
+The launch claim is **298KB** plus the spine: 210KB of slots and shared
+segments and the 88KB module cache. `RR_ABI` 9's was 242KB; Phase 2 added
+slot M2 (24KB) and the cache's second row (32KB).
+
+**The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
+the owner named as the one to assume: 640KB, kern_big, with SOUND.DRV (no
+Sound Blaster buffers), the hard-disk driver, ETHER.DRV (no active buffers)
+and the joystick driver loaded, and some of the kernel's read-ahead kept.
+
+| | KB |
+|---|---|
+| the arena (the heap, `mem_base`..`mem_top`), VGA | 544.0 |
+| JOYSTICK.DRV 11.0, ETHER.DRV 18.5, SOUND.DRV 6.0, HDD.DRV 4.5, a kernel module's stub 0.5 | 40.5 |
+| **free with the kernel's purgeable caches shed** | **503.5** |
+| the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
+| free with the read-ahead kept whole | 472.5 |
+| **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
+| the launch claim 298, the spine's region 8.5 | 306.5 |
+| **headroom under the ceiling** | **133.5** |
+
+How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
+OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
+`SYSTEM.CFG` wants the four drivers (the `DW` record, bits 0, 1, 4 and 13:
+SPEC.md 51.5), read with `tools/heapmap.py` once the desktop was up. All
+four drivers were resident (QEMU has no game port; JOYSTICK.DRV stays
+loaded). What the kernel holds beside them is PURGEABLE: the read-ahead is
+given back the moment a claim wants its room and is asked for again only
+when twice its size is free (docs/KERNEL-MEMORY.md), so it SHRINKS UNDER
+PRESSURE to nothing - which is why the ceiling keeps 32KB back for it
+rather than counting on it. The margin is for what that boot did not have: a
+mounted hard-disk volume's FAT window, a Sound Blaster's buffers. The same
+arena on MartyPC's 640KB machines with no driver: 544 to 546KB, and the
+door's `RRI_FREE` after the launch claim 238.0KB (CGA, VGA) and 240.5KB
+(Hercules). NOT run: the game launched on the QEMU machine itself (the
+figure is the heap map's, less the claim); a real hard-disk volume mounted.
+
+`tools/rrbudget.py` holds the ceiling (`CEILING_KB`) and fails the build
+when the launch claim and the spine pass it.
 
 **A slot's size is its occupant's budget**, and a slot holds one module at a
 time. `tools/rrbudget.py` prints the table on every `make regulus` and fails
@@ -81,9 +124,10 @@ the build when:
   in `regulus.asm`);
 - a module's `abi` differs from `RR_ABI`, or its header is malformed;
 - a module's listing shows a direct far call, which is a kernel cell;
-- the modules one machine caches (section 7.4: every module, but one of
-  slot V's two alternates and one of slot W2's four) pass the cache's
-  `RR_CACHE_KB`, or that is over 64.
+- the module cache cannot hold what a machine needs (section 7.4: the
+  gate does what the door does, for every combination of alternates), or
+  a cache row is over 64KB;
+- the launch claim and the spine pass the ceiling above.
 
 A module that passes 75% is split by the overall plan's 4.7 playbook. The
 spine holds nothing game-specific: a routine that knows what a ship is does
@@ -142,7 +186,9 @@ my_var  equ rr_image_end + 0        ; bss: an equ chain off rr_image_end
 ### 4.2 Verbs
 
 Verbs 0-3 are every module's: `RRV_INIT` (after every load; CF=1 refuses and
-the slot is emptied), `RRV_EXIT` (before the slot is reused and when the
+the slot is emptied - with AX = `RRE_READ` when a file it needs could not be
+read, which the door says as "insert the disk": 6.1; while `RRDF_RESUME` is
+set an INIT LEAVES shared state as it stands: 7.4), `RRV_EXIT` (before the slot is reused and when the
 bracket ends), `RRV_INFO` (AX = the module's version word), `RRV_SELFTEST`
 (CF=0 passed).
 
@@ -158,7 +204,8 @@ whichever module occupies the slot answers them.
 | W1 | `RRV_W1_TICK` 4 | AX = the input word | one simulation tick |
 | W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
 | W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
-| M1 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a menu or map |
+| M1, M2 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a mode module's tick and its frame: M1's a menu or the shell's part of a flight, M2's the system (section 17) |
+| V | `RRV_V_PANEL` 8 | - | RESERVED (17.12): no V answers it |
 | S | `RRV_S_SERVICE` 4 | AX = rate periods since its last call, every one (1 .. any) | AX = periods it may sleep through (section 14.2) |
 | S | `RRV_S_HUSH` 5 | - | every voice keyed off now: a gap the spine cannot service through follows (section 14.2) |
 | W1 | `RRV_W1_OPTS` 6 | - | the options record changed: apply it (5.4) |
@@ -253,7 +300,7 @@ calls neither, so the nesting is one deep.
 | 12 | `RRSV_FMREL` | - | every channel off, the chip given back |
 | 13 | `RRSV_OPLW` | DS:SI = CX `{register, value}` pairs | ONE `SNDV_OPLW`; AX = pairs written, CF=1 AX = `SNDE_*` |
 | 14 | `RRSV_SNDWAKE` | BL = an `RRSEG_*` (0FFh none), DI = an offset | slot S's wake word (section 14.2) |
-| 15 | `RRSV_KEY` | - | AX = the oldest key queued for the mode module (int 16h's AX), 0 none (section 15.1) |
+| 15 | `RRSV_KEY` | - | AX = the caller's next key of the key queue (int 16h's AX), 0 none: slot M2 has a place of its own in the queue and every other caller M1's, told by the caller's DS (section 6.2) |
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
 | 18 | `RRSV_PAGE` | AL = a display page, `\| RRP_NOW` (80h) for no wait | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); with `RRP_NOW` (`FSXP_NOW`, SPEC.md 53.10.1) selected and returned at once - a Hercules shows it then, a CRTC at the next retrace, which `RRSV_LATCH` waits for. CF=1 refused (sections 8.3, 8.4) |
@@ -272,7 +319,8 @@ module's own there, as for any service. A poll that calls is a crossing
 (rule 5); there is one a rate period at most.
 
 The INFO record is what the spine learnt at the door and what it keeps for
-the debugger, read in place (`RRI_SIZE` 16 bytes):
+the debugger, read in place (`RRI_SIZE` 24 bytes; a host finds it through
+the debug block's `RRDB_INFO`):
 
 | offset | field |
 |---|---|
@@ -281,8 +329,12 @@ the debugger, read in place (`RRI_SIZE` 16 bytes):
 | 5 `RRI_SND`, 6 `RRI_FM` | db `rr_sndf` (`RRSNI_*` less `SPKMUS`) and the chip, as `RRSV_SNDINFO` |
 | 7 | db 0 |
 | 8 `RRI_TDBG` | dd PIT counts spent inside X1's tap verb, added by the spine after every call; X1 clears it when it reads it (section 9) |
-| 12 `RRI_CPARA` | dw paragraphs of the module cache filled (section 7.4); 0 = empty |
-| 14 `RRI_CREAD` | dw module parts read off the DISK since launch: the cache's fills, and loads the cache could not answer |
+| 12 `RRI_CPARA` | dw paragraphs of the module cache filled (section 7.4), both rows; 0 = empty |
+| 14 `RRI_CREAD` | dw module parts read off the DISK since launch: every one at a door |
+| 16 `RRI_CLOAD` | dw loads the cache answered (a copy) |
+| 18 `RRI_CMISS` | dw loads it could not, inside a bracket: each a return door (7.4) |
+| 20 `RRI_CEVICT` | dw images evicted to make room |
+| 22 `RRI_DOORS` | dw brackets entered since launch |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -296,7 +348,7 @@ one paragraph inside the bracket.
 ### 5.3 The options record and its file
 
 The player's choices are ONE record the spine owns, `RRO_SIZE` (12) bytes at
-**`RR_OPT_OFF` (162) of the spine's segment** - right after the sound-due
+**`RR_OPT_OFF` (178) of the spine's segment** - right after the sound-due
 word (9), so a module reaches it through `RRC_SDS` as it reaches the debug
 block, and a host tool finds it with no symbol map. Only the spine WRITES
 it, through `RRSV_OPTSET` (a host: the mailbox's `RRMB_OPT`, 9). A module
@@ -475,10 +527,25 @@ which does before `OSAPI_FSX_RUN` everything a real-mode bracket could not:
 1. asks the parts standard for every slot's and shared segment's word
    (`op_seg`) and every slot's code selector (`op_cseg`);
 2. asks `OSAPI_FSX_CAPS` for the adapter;
-3. fills the MODULE CACHE when it is empty or was filled for the other slot
-   V module (section 7.4) - the only disk the door reads - then loads mode
-   0's modules out of it and calls their INIT;
+3. chooses each slot's ALTERNATE (7.1) and fills the MODULE CACHE with what
+   it does not hold yet (section 7.4) - the only disk the door reads - then
+   loads the entry mode's modules out of it and calls their INIT;
 4. `os88real_prep`: every one of those words' real-mode twin, banked.
+
+**The door is a loop.** A bracket that wanted a module the cache does not
+hold LEAVES (7.4's return door): `OSAPI_FSX_RUN` returns, the door fills
+the cache for it, sets `RRDF_RESUME`, loads the mode the bracket was in (or
+going to) and runs the bracket again. The entry mode is `TITLE` for the
+first bracket of an Enter and that mode for a return.
+
+**K5, the disk out.** A door whose read fails (`RRE_READ`: a part, or a
+module's INIT that could not read its file) empties the slots, toasts
+`Insert the Regulus disk` and ends at the window. Nothing is lost: the cache
+keeps what it holds, STATE and SCENE stand, and when the failed door was a
+return door `RRDF_RESUME` and the mode are KEPT, so the next Enter goes
+straight back into the flight. Any other failure toasts `A game module
+failed` and the next Enter starts at the title. Run on MartyPC's three
+machines (17.17).
 
 Then one bracket: `OSAPI_FSX_RUN` with `FSXF_RATE` (divisor 32,768, 36.41
 Hz) and `FSXF_REAL`, no `FSXL_` list. The rate hook adds its period count to
@@ -509,20 +576,35 @@ frame:
 
 A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
-each stage a (slot, verb) pair, and a flag byte (`rr_modeflg`). The rows are
-section 15's five (`RRMO_*` in `rrabi.inc`); between any two stages SND's
-`SERVICE` runs when a rate period is owed (section 14.2).
+each stage a (slot, verb) pair, and a flag byte (`rr_modeflg`, `RRMF_*` in
+`rrabi.inc`). The rows are section 15's ten (`RRMO_*`); between any two
+stages SND's `SERVICE` runs when a rate period is owed (section 14.2).
 
-The BIOS key ring: in a mode with `RRMF_KEYS` (all five) and slot M1
-occupied, the spine DRAINS it every frame into a queue of 8 for
-`RRSV_KEY` (the rest dropped), Esc included - what a key does is the mode
-module's. Otherwise it carries the spine's one key: **Esc** leaves. **F10**
-is the spine's in EVERY mode and is never queued: it loads DBG into slot X1,
-or unloads it and sets the video mode afresh (`rr_video`), so VID's cockpit
-and its caches and SHL's screen start true again (section 16). The HELD keys are sampled once a FRAME with
-`OSAPI_KEY_MAP` into the input word every `TICK` of that frame receives
-(section 12.1): a frame's catch-up ticks run back to back, so a sample each
-would read the same keys and cost a kernel call apiece.
+**The key queue.** In a mode with `RRMF_KEYS` (all ten) whose OWNER slot is
+occupied, the spine DRAINS the BIOS key ring every frame into a queue of 8
+(the rest dropped), Esc included - what a key does is a mode module's.
+Otherwise the ring carries the spine's one key: **Esc** leaves. The queue
+has TWO READERS, the mode slots: `RRSV_KEY` gives its caller the next key
+it has not had, slot M2 from a place of its own (the caller is told by its
+DS) and everyone else from M1's. The OWNER is M1, or M2 in a mode with
+`RRMF_KEYM2` (the map, a docked screen, the panel): each frame the keys the
+owner has read are taken off the queue; the other slot sees what is there
+when its own stage runs, so it reads to the queue's end each frame, and its
+stage is before the owner's in the row (`M2.FRAME` before `M1.FRAME` in
+`SYSTEM` and `JUMP`). At a mode change a key EITHER slot has read counts as
+read by both - the new owner must not take the Esc that left the old
+owner's screen. So in a system SHL keeps Esc, F9 and the F keys exactly as
+in a fight, and NAV takes M, S and C from the same queue.
+
+**F10** is the spine's in EVERY mode and is never queued: it loads DBG into
+slot X1, or unloads it and sets the video mode afresh (`rr_video`), so VID's
+cockpit and its caches and SHL's screen start true again (section 16). The
+HELD keys are sampled once a FRAME with `OSAPI_KEY_MAP` into the input word
+every `TICK` of that frame receives (section 12.1): a frame's catch-up ticks
+run back to back, so a sample each would read the same keys and cost a
+kernel call apiece. A press shorter than a frame can therefore fall between
+two samples; a module that acts on a PRESS (NAV's three bits) acts on the
+bit's rising edge, and a held key is one press.
 
 ### 6.3 kern_mega (the K4 decision)
 
@@ -539,15 +621,12 @@ and (last bullet) what has been run:
 - **A part READ inside a real-mode bracket is refused by the kernel**
   (SPEC.md 53.2.3: `OSAPI_FILE_READ_AT` and `OSAPI_DECOMP` are not in the
   real-mode table), so **no load inside the bracket reads the disk, on any
-  kernel**: the door fills the MODULE CACHE (section 7.4) with every module
-  this machine can load, expanded, and a load is a copy out of it - F10's
-  DBG, a mode's module, the host's `RRMB_LOAD`. Every mode row still names
-  VID, FLT, R3D, SHL and SND, so the door's mode (the title) loads all five
-  and a mode change loads nothing. A load the cache cannot answer (a module
-  that did not fit) is read off the disk as before: on kern_big and in a
-  protected-mode bracket it works, in a real-mode bracket on kern_mega it
-  fails cleanly - `RRE_READ` in the debug block, the slot left empty, the
-  game running.
+  kernel**: the door fills the MODULE CACHE (section 7.4), and a load is a
+  copy out of it - F10's DBG, a mode's module, the host's `RRMB_LOAD`. A
+  load the cache cannot answer is THE RETURN DOOR (7.4): the game leaves
+  the bracket, reads the part at the door and comes back. It is the one
+  path on every kernel - kern_big does not read inside the bracket either -
+  so the path kern_mega depends on is the path every test of a miss runs.
 - **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (the
   spine keeps the write and makes it after the bracket: section 5.2), `RRSV_TONE`
   (`OSAPI_SND_TONE` is not in the real-mode table), and `RRSV_FMCLAIM` and
@@ -594,6 +673,21 @@ and (last bullet) what has been run:
   design). With the W2 split (11.5) the Bochs session from C: was run
   again and nothing else: the cache held VP and R3DP alone (44,752 bytes,
   six parts read), the second door read none.
+- **Phase 2's spine (`RR_ABI` 10), run on Bochs** (from C:, a real-mode
+  bracket; nothing else): the session above, and then `SYSTEM` by the
+  mailbox with NAV copied out of the cache into slot M2 inside the
+  bracket, `JUMP`, `MAP`, `DOCK` and back, the M key, and A MISS - NAV
+  unloaded and evicted (`RRMB_EVICT`), `SYSTEM` asked for again: the
+  bracket left, ONE part was read at the door, and a second REAL-MODE
+  bracket came up in `SYSTEM` with NAV loaded; then F9's file (written at
+  the first bracket's end, before the return door's loads reuse the slot it
+  lies in) replayed by `rrsim.py play`. The first run of it closed the
+  package with a `#GP` in NAV's INIT: the return door bound the modules
+  with the bracket's real-mode paragraphs for the spine's own segments,
+  which a real-mode bracket had left in `rr_scs` and `rr_sds`. The door
+  takes them afresh before every bracket now - the kind of fault only
+  kern_mega's protected mode shows. Not run: a protected-mode bracket,
+  86Box's 286, a floppy.
 
 ### 6.4 What a frame costs (measured once, at the integration)
 
@@ -946,17 +1040,32 @@ box is two words a row where the line touches one).
 
 ## 7. The module manager
 
-### 7.1 Loading
+### 7.1 Loading, the directory and the alternates
 
-`rr_mload` (AL = a module id) finds the id in the spine's directory
-(`rr_mdir`: id, slot, part row), EXITs the slot's occupant, COPIES the image
-out of the module cache into the slot (section 7.4) - or, when the cache
-does not hold it, reads the part into the slot with `op_into` - and then
-checks, in this order: the magic, the
-id, the slot, `image` = the part's length (`RRE_MAGIC`); the abi
-(`RRE_ABI`); image + bss within the slot (`RRE_SIZE`). It zeroes the bss,
-writes `ds_cell` and the context block, and calls INIT (`RRE_INIT` if that
-refuses). A failure leaves the slot empty and the code in `RRDB_ERR`.
+**The module directory** (`rr_mdir`, four bytes a module: id, slot, the
+part's row, its class) is the one table that says what a module is. The
+class byte is `RRMC_PIN` or `RRMC_KEEP` (7.4), `| RRMC_ALT` for a module
+that is one of its slot's **alternates**: modules of which a machine loads
+ONE (slot V's VID and VP; slot W2's R3D, R3DC, R3DP, R3DH - 11.5). The door
+chooses each such slot's (`rr_alt`, a byte a slot: `rr_vid`, `rr_r3id`),
+and `rr_mapid` turns any member of a set into the chosen one, so a mode row
+names the set by any member (`RRM_VID`, `RRM_R3D`). **Adding an alternate
+is a row of `rr_mdir`, a part row, and the door's line that picks it** -
+nothing else in the spine knows the set's members. A host reads the
+directory through the debug block (`RRDB_MDIR`, `RRDB_NMOD`); the budget
+gate does.
+
+`rr_mload` (AL = a module id) maps the id, EXITs the slot's occupant and
+COPIES the image out of the module cache into the slot (7.4). When the
+cache does not hold it: at the door the part is read into the slot with
+`op_into` (and kept in the cache if there is room); inside the bracket
+nothing is read - the load answers `RRE_AGAIN` and the game goes by the
+return door (7.4). Then it checks, in this order: the magic, the id, the
+slot, `image` = the part's length (`RRE_MAGIC`); the abi (`RRE_ABI`); image
++ bss within the slot (`RRE_SIZE`). It zeroes the bss, writes `ds_cell` and
+the context block, and calls INIT (`RRE_INIT` if that refuses; `RRE_READ`
+if it refused with that). A failure leaves the slot empty and the code in
+`RRDB_ERR`; `RRE_AGAIN` is not a failure and is not left there.
 
 ### 7.2 `op_into` (`apps/os88pinto.inc`)
 
@@ -974,94 +1083,154 @@ launch in words.
 1. `apps/regulus/rr<name>.asm`, with `RR_MODULE`; an id in `rrabi.inc` if
    it is new.
 2. `regulus.asm`: a lazy row at the end of the part table (and the count in
-   `OS88_PARTS_BEGIN`), and a line in `rr_mdir` naming its slot and row.
+   `OS88_PARTS_BEGIN`), and a line in `rr_mdir` naming its slot, its row
+   and its CLASS: `RRMC_PIN` if every bracket of the machine runs it,
+   `RRMC_KEEP` if it is a mode's or a tool's; `| RRMC_ALT` and the door's
+   line if it is an alternate (7.1).
 3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**. (A
    module built more than once from one source, as R3D is - 11.5 - has a
    rule of its own and is left out of the pattern rule.)
-4. A mode row that names it, or a request that loads it.
-5. `RR_CACHE_KB` if `tools/rrbudget.py` says the cache no longer holds
+4. A mode row that names it, or a request that loads it. A new SLOT is a
+   row of the carve, `RRS_*` and its size in `rrabi.inc`, `rr_slotkb`, a
+   word of the debug block, and the slot's name in `tools/rrbudget.py`,
+   `tools/rrprobe.py`, DBG's `dg_slotn` and `t_regulus_budget`.
+5. A cache row's size if `tools/rrbudget.py` says the cache no longer holds
    what one machine loads (section 7.4).
 
 Nothing else changes, because modules never call each other.
 
 ### 7.4 The module cache
 
-**Every module this machine can load is held EXPANDED in one OP_ZERO row
-of the launch claim, `RR_CACHE_KB` (56) KB, filled at the door, so no load
-inside the bracket reads the disk on any kernel** (6.3). Its word is in
-`rr_segd` after the shared segments and in `rr_rlist`, so a real-mode
-bracket on kern_mega reaches it at its paragraph; it is not a shared
-segment and no module sees it.
+**The modules this machine loads are held EXPANDED in the launch claim and
+no load inside the bracket reads the disk, on any kernel** (6.3). The
+cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 56KB and 32KB,
+`RR_CACHE0_KB` and `RR_CACHE1_KB`, 88KB - and a DIRECTORY over them. Their
+words are in `rr_segd` after the shared segments and in `rr_rlist`, so a
+real-mode bracket on kern_mega reaches each at its paragraph; they are not
+shared segments and no module sees them.
 
-- **The fill** (`rr_cfill`, the door, before mode 0's loads; slots are all
-  empty there): every directory row that is this machine's (`rr_mine`: a
-  module with no alternate always; of slot V's VID and VP, and of slot
-  W2's R3D, R3DC, R3DP and R3DH - 11.5 - the ONE `rr_mapid` answers with) is
-  read with `op_into` INTO ITS OWN
-  SLOT, which is the read buffer it always was, and its image copied to the
-  cache's next paragraph. `rr_cdir` keeps, per directory row, the image's
-  paragraph in the cache and its length (0FFFFh: not held). Rows are filled
-  in part order, which is the file's, so the door's reads walk the file
-  forwards. A row that does not fit, or whose read fails, is not held; its
-  load reads the disk then, as before the cache.
-- **The key** is `rr_r3id`, the R3D build, which names the whole set (R3DP
-  goes with VP, the other two with VID): a door whose build differs from
-  the one the cache was filled for (`rr_cfor`; the window moved to another
-  display) empties it and fills it again. Otherwise the cache is filled ONCE for the
-  window's life: every door after the first reads no disk at all.
-- **A load** is the cache's image copied to the slot (`rep movsw`), then
-  section 7.1's checks, the bss zeroed and INIT. The cache is never written
-  after the fill: a module that patches its own code (R3D, 11.3) or converts
-  its tables in place (INIT) does so in its SLOT, and the next load starts
-  from the pristine image.
-- **Why expanded and not packed**: the packed parts one machine loads are
-  31-33KB against 45-46KB expanded, but a packed cache needs a decoder
-  inside the bracket, where
-  `OSAPI_DECOMP` is refused on kern_mega - `kernel/lz.inc`'s LZB with its
-  E8 filter, which is `.cold` section code and roughly a kilobyte in a
-  spine that has no sections - and LZB costs ~200 cycles a byte on the
-  5150, so R3D's 17KB would be most of a second's pause where the copy is a few
-  hundredths. 15KB of the 448KB ceiling buys both back.
-- **The bound**: the cache is one segment, so it is at most 64KB, and
-  `tools/rrbudget.py` fails the build when the images one machine caches -
-  every module, paragraph-rounded, but only the largest of slot V's
-  alternates and the largest of slot W2's (`ALT_SLOTS`) - pass
-  `RR_CACHE_KB`. What each machine holds, of the 57,344:
+**Why rows.** A segment ends at 64KB, and at `RR_ABI` 9 one machine's
+modules were 54,592 bytes of the one 57,344-byte row (95.2%) with NAV, the
+per-adapter video split and the portraits still to come. An image lies
+WHOLE in one row; a row fills upward and is closed up when an image leaves
+it, so a row has no holes. A third row is a constant and a part row.
 
-  | machine | slot V | slot W2 | cached | of the cache |
-  |---|---|---|---|---|
-  | a lone Hercules (8.4) | VID | R3DH | 50,048 | 87.3% |
-  | a Hercules beside a colour card | VID | R3D | 50,112 | 87.4% |
-  | CGA | VID | R3DC | 49,696 | 86.7% |
-  | VGA, EGA (mode 0Dh) | VP | R3DP | 47,952 | 83.6% |
+**The directory** (`rr_cdir`, `RRCD_*`, 8 bytes an `rr_mdir` row; a host
+reads it through `RRDB_CDIR`): dw the image's paragraph in its row (0FFFFh:
+not held), dw its length, db its row, db its id, dw the LOAD CLOCK when it
+was last stored or loaded. `RRDB_CTOP` is each row's paragraphs in use.
 
-  The gate's figure is 50,800 (88.6%): VID with R3DP, a pair no machine
-  loads, so it is safe by some 700 bytes and needs no table of machines.
-  (The Hercules pages of 8.4 added VID's flip, its second page's caches and
-  the shared page code - VID +537 bytes of image - and R3DH, which is
-  smaller than R3DP, so the gate's figure rose by VID's growth alone.)
-  (The options of 5.3 added 1.3KB across the cached modules - SHL 719 bytes,
-  R3D 402, VID 155, SND 78, FLT 24 - and making them cost nothing when off,
-  5.4, 0.4KB more: R3D 285 (R3DH 150: it keeps no list), VID 60 - and the
-  cache did not need to grow. The
-  areas, 12.6, added 1.5KB to FLT; the polygon discs, 11.3, took 2.3KB of
-  half-width tables out of every R3D build.) `RRI_CPARA` and `RRI_CREAD` (5.2) say what
-  it holds and how many parts were read off the disk.
-- **Measured on the 5150** (MartyPC's twins, the 360KB disk, guest seconds
-  off the cycle counter and the FDC's own counts; the tree before the cache
-  against this one, the same kernel and system disk):
+**The classes** (`rr_mdir`'s fourth byte):
 
-  | | Hercules before | after | CGA before | after |
-  |---|---|---|---|---|
-  | the first door (Enter to the first frame) | 6.65 s, 9 reads, 72 sectors | 5.90 s, 8 reads, 64 sectors | 6.15 s, 8 reads, 66 sectors | 5.57 s, 7 reads, 64 sectors |
-  | F10, DBG in | 0.40 s, 0 reads (the kernel's sector cache) | 0.35 s, none | 0.73 s, 1 read, 7 sectors | 0.13 s, none |
-  | every later door | 4.62 s, 3 reads, 29 sectors | 1.67 s, none | 3.83 s, 2 reads, 21 sectors | 1.33 s, none |
+| class | modules | rule |
+|---|---|---|
+| `RRMC_PIN` | what every bracket of this machine runs: its slot V and W2 alternates, FLT, SND, SHL | cached at the door, never evicted |
+| `RRMC_KEEP` | mode and tool modules: NAV, DBG; later GAL, STN, OUT, MIS | cached at the door while it fits beside the rest; evicted **least recently LOADED first** |
 
-  The first door reads DBG as well and is still the faster: the parts are
-  read in the file's order, where the mode row's order (VID, FLT, R3D, SHL,
-  SND) seeked back. So the cache is the path on every kernel, the 5150's
-  included; what it costs is 56KB of the launch claim, which raises the
-  smallest machine the game starts on by that much.
+**The fill** (`rr_cfill`, at every door, before the mode's loads; the slots
+are all empty at a door): every directory row that is this machine's
+(`rr_mine`: no alternate, or its slot's chosen one) and is not held, in the
+directory's order - the file's, so the reads walk the file forwards. Room
+is looked for FIRST, from the part table's length (`rr_croom`: the first
+row with that many paragraphs free). A PIN module that finds none evicts
+KEEP images until it has room; so does the one module a bracket came back
+for (`rr_want`); **any other KEEP module that finds no room is not read at
+all** and stays out. Then the part is read with `op_into` INTO ITS OWN
+SLOT, the read buffer it always was, and its image copied to the room
+found. A fill made for other alternates than this door's (`rr_cfor`
+against `rr_alt`: the window moved to another display) empties the cache
+first. Otherwise a second door reads nothing.
+
+**A load** is the cache's image copied to the slot (`rep movsw`), the
+entry's stamp set from the load clock, then 7.1's checks, the bss zeroed
+and INIT. The cache is never written by a module: one that patches its own
+code (R3D, 11.3) or converts its tables in place does so in its SLOT, and
+the next load starts from the pristine image.
+
+**A MISS, and the return door.** A load inside the bracket of a module the
+cache does not hold:
+
+1. `rr_mload` notes the module (`rr_want`), counts the miss
+   (`RRI_CMISS`), asks for the bracket's end and answers CF=1, AL =
+   `RRE_AGAIN`. The frame finishes; the mode byte already says where the
+   game was going.
+2. `rr_main` EXITs every module and returns; the kernel restores the
+   desktop.
+3. The door (6.1) writes a file write the bracket deferred (its bytes are
+   in a slot about to be reused), takes its own segments afresh, sets
+   `RRDF_RESUME`, and runs `rr_cfill` - which evicts for `rr_want` and reads
+   that one part - then loads the mode's modules and `rr_want` if the mode
+   does not name it (F10's DBG), and enters the bracket again.
+
+STATE, SCENE and the rest of the launch claim are untouched, so the flight
+is where it was; what a module kept in its own bss is not, which is what
+`RRDF_RESUME` is for: **an INIT that would set shared state up afresh
+leaves it when the flag is set** (it is clear again once the bracket runs).
+FLT's INIT does not honour it yet - it starts a new fight - and that is
+Wave N2's first line (17.16).
+
+**It is the ONE path, on every kernel.** On kern_big a miss could read the
+part from inside the bracket; it does not. A real-mode bracket on kern_mega
+cannot (6.3), so that path would be a second one, exercised only on the
+kernel the tests run least - and the first kern_mega run of this path
+found a fault no kern_big run could (6.3). One path costs the spine less
+(the read inside the bracket, its sound hush and its error arm are gone)
+and costs the player a second door, 1.6 to 2.2 s on the 5150, at a moment
+the design already pauses: docking, the map, the debugger.
+
+**The gate** (`tools/rrbudget.py`, every `make regulus`): it reads the
+directory out of the assembled spine and DOES WHAT THE DOOR DOES - the same
+first fit over the rows in the directory's order, the same eviction and
+closing up - for every combination of alternates. It fails the build when
+a PIN module is not held after the fill, when a KEEP module could not be
+brought in by a miss with every other KEEP image evicted, or when a row is
+over 64KB; it prints a FORECAST when a KEEP module does not fit beside the
+rest (the day a miss can happen), and a WARNING when the tightest machine
+has under 16KB to spare. `t_regulus_budget` is its second reader, with a
+model of its own.
+
+**What each machine holds** (`RR_ABI` 10, NAV a 313-byte stub), of 90,112:
+
+| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
+|---|---|---|---|---|---|---|
+| a lone Hercules (8.4) | VID | R3DH | 54,240 | 0 | 35,872 | 32,768 |
+| a Hercules beside a colour card | VID | R3D | 54,304 | 0 | 35,808 | 32,768 |
+| CGA | VID | R3DC | 53,888 | 0 | 36,224 | 32,768 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 52,144 | 0 | 37,968 | 32,768 |
+
+With NAV at its predicted 10.7KB of image (17.11) the tightest machine
+keeps 25KB and row 1 holds NAV with 21KB beside it: Phase 2 has no miss.
+The gate checks four pairs no machine loads as well (VID with R3DP, ...):
+the worst of those is 54,992. The spine is 8,057 bytes of image and 568 of
+bss, 70.2% of its 12KB (it was 7,652, 62.3%, before slot M2, the directory,
+the return door and the second key reader).
+
+**Measured on the 5150** (MartyPC's twins, the 360KB disk, guest seconds
+off the cycle counter and the FDC's own counts; this tree against its
+parent commit, the same kernel, system disk and harness, 2026-12-06):
+
+| | Hercules before | after | CGA before | after |
+|---|---|---|---|---|
+| the first door (Enter to the first frame) | 8.02 s, 10 reads, 84 sectors | 7.98 s, 10 reads, 82 sectors | 6.72 s, 9 reads, 76 sectors | 7.02 s, 10 reads, 83 sectors |
+| every later door | 2.17 s, none | 2.32 s, none | 1.30 s, none | 1.37 s, none |
+| F10, DBG in | 0.13 s, none | 0.43 s, none | 0.40 s, none | 0.15 s, none |
+| a return door (NAV evicted, `SYSTEM` asked for) | - | 1.85 s, 2 reads, 12 sectors | - | 1.57 s, 2 reads, 12 sectors |
+
+(VGA, the XT: 7.47 s, 1.73 s and 1.90 s. The first door reads one part
+more, NAV's 249 packed bytes; the rest is run-to-run - F10's two figures
+swap between the columns with where the debugger's first window falls.
+The first door was 5.6 to 5.9 s when the cache was introduced: the modules
+have grown by a third since.) A return door for the real NAV reads about
+14 sectors more than the stub's.
+
+**Under pressure** (a test build, never shipped: rows of 36 + 25KB and the
+NAV stub padded to 8.7KB, so NAV and DBG cannot both be held; CGA): the
+gate printed the forecast; the first door read six parts and NOT NAV, into
+both rows; `SYSTEM` was a miss - DBG evicted from the middle of row 0, FLT
+and SND closed up over it, NAV read and stored, back in `SYSTEM` in 2.15 s
+with the flight running from the images that had moved; then F10 was a
+miss - NAV evicted, DBG read, the bracket back in `SYSTEM` with DBG in slot
+X1 in 1.8 s; counters 2 misses, 2 evictions, 9 parts read in all.
 
 ## 8. Video
 
@@ -1320,25 +1489,29 @@ loads R3D and VID copies COMPOSE to the card, as before.
 
 ## 9. The debug block, the taps and the mailbox
 
-**64 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
+**80 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
 the header and the icon, so a host tool finds it through the package's
 window with no symbol map.
 
 | offset | field |
 |---|---|
 | 0 | db `'RRDB'` |
-| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8; the error is the last `RRE_*` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | 7 x dw: a slot's data segment, 0 when empty |
-| 42 `RRDB_SLOTID` | 7 x db: its occupant's id |
-| 49 `RRDB_FSXM` | db the mode, FFh outside the bracket |
-| 50 `RRDB_CROSS`, 51 `RRDB_NTICK` | db: crossings and ticks of the last frame |
-| 52 `RRMB_CMD`, 53 `RRMB_SEQ`, 54 `RRMB_ARG0`, 56 `RRMB_ARG1`, 58 `RRMB_RES0`, 60 `RRMB_RES1` | the mailbox |
-| 62 `RRDB_TRACE` | dw |
+| 28 `RRDB_SLOTSEG` | 8 x dw: a slot's data segment, 0 when empty |
+| 44 `RRDB_SLOTID` | 8 x db: its occupant's id |
+| 52 `RRDB_FSXM` | db the mode, FFh outside the bracket |
+| 53 `RRDB_CROSS`, 54 `RRDB_NTICK` | db: crossings and ticks of the last frame |
+| 55 `RRDB_NMOD` | db rows of the module directory and of the cache directory |
+| 56 `RRMB_CMD`, 57 `RRMB_SEQ`, 58 `RRMB_ARG0`, 60 `RRMB_ARG1`, 62 `RRMB_RES0`, 64 `RRMB_RES1` | the mailbox |
+| 66 `RRDB_TRACE` | dw |
+| 68 `RRDB_INFO`, 70 `RRDB_CDIR` | dw each: the offset in this segment of the INFO record (5.2) and of the cache directory (7.4) |
+| 72 `RRDB_CTOP` | 2 x dw: paragraphs in use of each cache row |
+| 76 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
-**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 160,
+**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 176,
 a dw right after the block): the rate periods the hook has counted that the
 sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
@@ -1383,12 +1556,18 @@ tick off the clock; 0: the clock again) and `RRMB_STEP` 7 (ARG0 = an input
 word, ARG1 = n: n ticks with that input, now; RES1 = ticks) and `RRMB_OPT` 8
 (ARG0 = an option, ARG1 = its value: `RRSV_OPTSET`'s change, not marked for
 the file - **a host never pokes the options record**, whose modules would
-not hear of it, 5.4). The rest are
+not hear of it, 5.4) and `RRMB_EVICT` 9 (ARG0 = a module id: its image out
+of the module cache, a test's way to a miss - RES0 = 0, or `RRE_NOMOD` when
+it is not a KEEP image the cache holds). `RRMB_LOAD` and `RRMB_MODE` answer
+`RRE_AGAIN` (13) when the load went by the return door (7.4): the bracket
+then leaves and comes back. The rest are
 DBG's to answer at its own tap (section 16.3); with X1 empty they answer
 `RRMB_NONE` (FFFFh).
 
 `tools/rrprobe.py` is the host side: `Probe(m).block()`, `.text()`,
-`.wait_ticks(n)`, `.command("ping", 41)`, and the same from a shell.
+`.wait_ticks(n)`, `.command("ping", 41)`, `.cache()` and `.cache_text()`
+(the rows, the directory and the counters), `.mode("SYSTEM")` (through the
+return door when there is one), and the same from a shell.
 
 ## 10. Building
 
@@ -1704,9 +1883,15 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl or X: the ALT mount (12.7) |
 | 10 | `NEXT` | Tab (no effect with one enemy) |
 | 11 | `FLARE` | F: drop a flare (12.7) |
+| 12 | `NAV` | N: Subspace Navigation on and off (17.6) |
+| 13 | `JUMP` | J: engage the drive; in a jump, abort (17.8) |
+| 14 | `ACT` | Enter: the interaction on offer (17.10) |
 
-Bits 12-15 are reserved; the simulation masks them off. A recording's input
-word is the whole u16, so the .RRC carries the flare key as it is.
+Bit 15 is reserved. FLT's tick masks bits 12-15 off; NAV's tick reads 12-14
+and acts on a RISING EDGE (6.2). A recording's input word is the whole u16,
+so the .RRC carries every key as it is: a skirmish recorded with Enter held
+across its first ticks has bit 14 in them and replays the same (run:
+17.17). The whole key map is 17.5.
 
 ### 12.2 The tick is `tools/rrsim.py`
 
@@ -1733,7 +1918,8 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (287 bytes at `RR_SIMVER` 7; room for 512) |
+| 0 `RRST_SIM` | rrsim's state block (287 bytes at `RR_SIMVER` 7; room for 384, up to the NAV block) |
+| 384 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` 128 bytes, inside the 512 the start state holds |
 | 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
@@ -1741,6 +1927,9 @@ and then tests its hit.)
 | 544 `RRST_REC` | the input ring: dw records, db flags (`RRSRF_FULL`, `RRSRF_MID`), db player, db enemy, dw the seed `new_state` was given, dw ticks, dw `RRSR_T0` (the sim's tick at the segment's start), dw `RRSR_NCK` (checkpoints in `RRST_RCK`), then up to 1,024 records of (db hold 1..255, dw input word) from the segment's first tick. `rrsim.py ring DUMP` replays a ring from a fight's start |
 | 3648 `RRST_RSTART` | the segment's START STATE: the block at `RRSR_T0` (section 15.4) |
 | 4160 `RRST_RCK` | 128 x dw: the CRC of the block after 256 n ticks of the segment, n = 1.. |
+| 4416 `RRST_SYS` | THE SYSTEM RECORD (17.2): the current system's, `RRSY_MAX` 512 bytes, constant while in it |
+| 4928 `RRST_NPRIV` | NAV's derived scratch, 512 bytes: outside every CRC, rebuilt after any load (17.7) |
+| 5440 `RRST_RUN` | reserved for the RUN block (Phase 3), up to `RRST_PRIV` |
 | 7168 `RRST_PRIV` | FLT's scratch, to the segment's end |
 
 A host that wants exact ticks sends `RRMB_HOST` 1, pokes `RRST_SCEN`,
@@ -2577,10 +2766,40 @@ spine mode requests.
 | 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` |
 | 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` |
+| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` |
+| 6 | `JUMP` | `M2.TICK` | `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` |
+| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` |
+| 8 | `DOCK` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` |
+| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` |
+
+**Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
+leave slots X1, X2 and M2 as they are: a Skirmish never names NAV, so it
+never loads it and never runs a stage of it. Rows 5-9 (a system's) name
+the same five and NAV in slot M2. Every row names every module a flight
+needs, so a mode change inside a bracket is at most a copy out of the
+cache.
+
+**What stays true in every flying mode** (`FLIGHT`, `DEMO`, `SYSTEM`,
+`JUMP`): SHL's FRAME is a stage, so F9 saves, F1..F8 change an option and
+say so in the NOTE, and Esc is SHL's; F10 is the spine's in every mode.
+Run in `SYSTEM` and `JUMP` on the three machines (17.17). `MAP`, `DOCK` and
+`PANEL` tick nothing and have no SHL stage: their keys are NAV's
+(`RRMF_KEYM2`), Esc included, and a flight saved on leaving them is the
+same flight.
+
+**`SYSTEM`'s order.** NAV ticks BEFORE FLT: its spool's autopilot
+substitutes the input word (`RRSV_SETINP`) FLT then flies by. `M2.FRAME` is
+after `W1.FRAME` - FLT writes the packet, NAV adds its markers and its flag
+(17.9) - and before `M1.FRAME` (the key queue: 6.2). In `JUMP` NAV writes
+the whole packet. `JUMP` has no `VSET`: it is entered from `SYSTEM` and the
+cockpit stands. `PANEL` is the row for a panel that takes the VIEW (17.12):
+its owner writes the packet - an object in a sub-window, or nothing - and
+there is no HUD stage, so the console stands as it was.
 
 `RRMF_VSET`: entered inside the bracket, the mode set is made afresh
 (`rr_video`: VID's `PICK` and `SETUP`), so VID's cockpit art and its caches
-start true after a shell screen. The door enters `TITLE`.
+start true after a shell screen. The door enters `TITLE` (a return door:
+the mode the bracket left, 6.1).
 
 **`V.HUD` runs BEFORE `V.PRESENT`** (it ran after it until the pages of 8.3
 and 8.4 stopped waiting): on a mode that flips, the HUD draws the hidden
@@ -2596,14 +2815,20 @@ the card outside the view and the present copies the view.
 | `FLIGHT` | Esc / F9 / F1, F2 (a graphics option, 15.7); the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / - / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
+| `SYSTEM`, `JUMP` | as `FLIGHT` for SHL; NAV's keys are 17.5 | |
+
+**How `SYSTEM` is entered today: by the mailbox only** (`RRMB_MODE` 5;
+`tools/rrprobe.py ... mode 5`). SETUP's SYSTEM row is Wave N4's (the plan's
+story S1); nothing on the glass leads there yet, so a player cannot reach
+the stub.
 
 Enter in `SETUP` writes `RRST_SCEN` (the two ships, a seed off the tick
 counter, `RRSNF_SET | RRSNF_NEW`, the area: 12.6) and asks for `FLIGHT`: FLT's next tick sets
 the fight up. SHL learns the mode from the debug block's `RRDB_MODE` through
 `RRC_SDS`, as SND does; a mode it has not seen (or a geometry generation it
-has not seen) is a screen drawn whole. In `FLIGHT` and `DEMO` it drains the
-key queue each frame (Esc over F9 over an option's F key over the first other): a held key's
-repeats are in it too.
+has not seen) is a screen drawn whole. In `FLIGHT`, `DEMO`, `SYSTEM` and
+`JUMP` it drains the key queue each frame (Esc over F9 over an option's F
+key over the first other): a held key's repeats are in it too.
 
 ### 15.2 The screens
 
@@ -2787,7 +3012,7 @@ its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 | 2, 3 | THE STAGES, in thousands of 4.77 MHz cycles a frame (PIT counts x 4), over the window: `SIM` (every tick of the frame), each FRAME stage by name (`W1F`, `W2D`, `V.P`, `M1F`, `V.H`: slot and verb), `SND` (the service point), `SPN` (the spine, the requests and the WAIT for a rate period: a machine with time to spare shows it here) |
 | 4 | the last checkpoint: `CRC` and the tick it is of, the checkpoints so far, the boundary crossings of the last frame, and DBG's own share of the window (`RRI_TDBG`) |
 | 5 | the black box (12.3): records used of 1,024, ticks recorded, `T0`, checkpoints in the segment, `F` full and `M` a mid-fight segment |
-| 6 | the slots: each occupant's image + bss in KB (`-` empty) |
+| 6 | the slots: each occupant's image + bss in KB (`-` empty); X2 is left out (REC is not built, and eight slots do not fit 40 cells) |
 
 ### 16.2 What it reads
 
@@ -2822,3 +3047,767 @@ and DBG 7% of the machine; CGA 17.5 frames a second, `W2D` 171.0, `V.P`
 24.7, DBG 9%. Over a whole heavy fight on the Hercules twin (14.6) DBG took
 11.3% of the machine: its taps (about nine a frame at 25 frames a second)
 and the once-a-second refresh. The stages it shows exclude all of it.
+
+## 17. The system: navigation, the jump and interception (NAV, slot M2)
+
+**Phase 2's contract** (Wave N0; the plan is
+[REGULUS-NAV-PLAN.md](plans/REGULUS-NAV-PLAN.md), whose open questions the
+owner answered on 2026-12-06: its section 18). `tools/rrnav.py` is to this
+section what `rrsim.py` is to section 12 and `rrrender.py` to section 11:
+the functions named below are NORMATIVE, in the 8086's integer arithmetic,
+and `python3 tools/rrnav.py --selfcheck` proves what is marked *(checked)*.
+Every number the owner may still change is a named constant of that file
+(`rrnav.py tunables`: 17.16) and reaches the assembler through `rrnav.py
+emit` (`build/rrgen/rrnav.inc`), so a different answer is a constant and
+never a redesign.
+
+**What exists** (Wave N1, measured in 17.17): slot M2, the cache
+directory, the mode rows, the keys, the return door and the STUB NAV of
+17.11. **Everything else in this section is specified, not built**: each
+subsection says which wave builds it. `RR_SIMVER` is still 7 and `.RRC`
+format 1 until Wave N2 lands 17.7 and 17.14.
+
+### 17.1 Units, and the two classes of thing
+
+| unit | what | range |
+|---|---|---|
+| **su**, the system unit | nominally 100 km | x, y are s16 and use +-16,000 only, so the difference of two positions is an s16; z is an s8 scaled by 32 (`ZSH` 5): +-4,064 su |
+| **hu**, the encounter unit | half a metre (section 12's) | the enemy and an area's local object, relative to the player |
+| a direction | a unit vector, s2.14, in the WORLD frame | |
+| an angular radius | a tangent, 4.12: `rrrender`'s disc radius | |
+
+The two layers never mix: a system position changes only in a jump, and
+nothing converts hu to su. The scale is compressed on purpose (a system is
+3.2 million km across with bodies too large for it): bearing is true, size
+is clamped between a floor and a ceiling (17.3), and it is a first pass the
+owner judges by seeing it - every size is a tunable.
+
+**A kind has a CLASS, and there are two** (`rrnav.KIND_CLASS`; the owner:
+"station-like and planet-like classes of prop rather than two special
+cases"):
+
+| class | kinds today | what it is |
+|---|---|---|
+| `CL_BODY`, planet-like | SUN 1, PLANET 2, NEBULA 3 | on the SPHERE: a direction and an angular size, derived from the geometry each time it is needed (17.3); a backdrop when it is a disc, else a point of interest only |
+| `CL_LOCAL`, station-like | STATION 4, GATE 5, BELT 6, BEACON 7, WRECK 8 | a LOCAL OBJECT in hu when you are there (a position, a range, a bump radius: the simulation's second object), a square from anywhere else |
+
+A later kind is a row of that table and nothing else: a large trading ship
+is `CL_LOCAL`, a small asteroid `CL_BODY`. No code tests a kind where a
+class will do.
+
+**No point of interest is hard-coded, and open space is not a special
+place**: an AREA is built at any position in the system (17.4), with the
+bodies where the geometry puts them from there. A position that is a
+`CL_LOCAL` POI's has that POI as its local object; any other position -
+where an abort or an interception left you - has none. Open space and "at
+a POI" differ only in the coordinates.
+
+### 17.2 The system record and a point of interest
+
+`rrnav.system_bytes` is the record, byte for byte. `RRSY_MAX` is 512 bytes
+a system (16 POIs, 8 zones, 4 tables is 528: the compiler refuses a record
+over 512); KESTREL, the sample, is 368 *(checked)*. Authored and generated
+systems are the same record: nothing in the tick can tell them apart. The
+current system's record lies at `RRST_SYS` of STATE (12.3), constant while
+in the system.
+
+```
+head, 16:  db 'RS', db version (1), db POIs (<= 16), db zones (<= 8), db tables (<= 4),
+           db the light's POI, db the system's own danger, db its encounter table, db 0,
+           dw seed, db the POI whose name is the system's, 3 x db 0
+POIs, 16 each (below)
+zones, 8 each (17.8)
+tables, 16 each: four rows of db weight, faction, ship, AI profile; a table's weights sum to 256
+names, 8 each, one a POI, NUL-padded, upper case (13.4's glyphs)
+```
+
+A point of interest:
+
+```
++0   dw x, y        su
++4   db z           s8, x 32 su
++5   db kind        17.1
++6   dw radius      su: a body's radius; 0 for a local kind
++8   db ink         a body: material * 8 + shade; a local kind: its MODEL id
+                    (0..15 R3D's own, 16.. a prop: plan 9.5)
++9   db aux         a planet's night ink, a nebula's template, a model's variant
++10  db faction     0 none
++11  db zone        the zone it lies in (derived by the compiler; 0FFh none)
++12  db action      the interaction it offers (17.10): 0 none
++13  db parent      the POI it orbits, 0FFh none (the map and a generator use it)
++14  db name        the index of its name
++15  db flags       0; reserved: hidden until scanned, mission-marked
+```
+
+### 17.3 The sky from any position (normative: `rrnav.body_sky`, `disp_tan`)
+
+For a body at B and the player at P, both su, z already shifted:
+
+```
+v      = B - P                              three s16 subtractions
+L      = isqrt32(v.x^2 + v.y^2 + v.z^2)     three IMULs summed in 32 bits (3 x 32767^2 < 2^32),
+                                            the bit-by-bit root, 16 rounds, floor
+if L < L_HERE (4):  the body is HERE - it is not on the sphere
+d      = trunc((v << 14) / L)               three 32/16 divides, toward zero: a unit vector
+t_true = 0FFFFh if (radius << 12) >> 16 >= L, else trunc((radius << 12) / L)
+```
+
+The length is exact, not section 12's `rlen`: a selection cone is a cosine,
+and a 4% error in a unit vector is the whole cone. Directions agree with
+floating point to 0.005 degrees over every POI seen from every POI and 600
+mid-jump points *(checked)*. 2,700 cycles a body (predicted).
+
+**The tangent a body is DRAWN at** (`disp_tan(kind, t_true, near)`; `near`
+is true for the one body allowed the close-up ceiling, the destination):
+
+| kind | floor | ceiling, `near` false | ceiling, `near` true |
+|---|---|---|---|
+| sun | `T_SUN_MIN` 64 | `T_SUN_AREA` 170 | `T_SUN_NEAR` 300 |
+| planet | below `T_GLARE` 56 it is a glare point, not a disc | `T_PLANET_AREA` 520 | `T_PLANET_NEAR` 1,024 (14 degrees) |
+| nebula | `T_NEB` 520 always: its template | | |
+
+A body is a DISC when it is a sun, a nebula, or a planet at `T_GLARE` or
+more; everything else in the system is a point of interest only. **In the
+player's frame** a world direction d is `sum d[a] * W[a][c] >> 14` (nine
+IMULs; three for z alone, the cosine off the nose: `rrnav.view_z`), W the
+simulation's orientation (17.7).
+
+Its tables, emitted by `rrnav.py`: `COS_Q`, a quarter cosine of 257 entries
+in s2.14 by 1/1024 turn (`cos10`, `sin10`), and `ATAN_T`, 64 entries, the
+arctangent of a 4.12 tangent in 1/1024 turn, ROUNDED UP, indexed by `t >> 6`.
+
+### 17.4 An area, and the nudge (normative: `rrnav.make_area`, `push`)
+
+**12.6's rule is kept**: no two of an area's backdrops can be in the view
+together, under any roll - every pair is further apart than twice the
+widest view's circumscribed half-angle (`CONE10`, 37.9 degrees rounded up
+in 1/1024 turn) plus both angular radii (`rule_angle`: `atan10(t)`; a sun's
+is `atan10(2 t)`, its flare).
+
+An AREA INSTANCE is built whenever the player comes to rest: at the
+system's start, on arrival, at an interception, at an abort. Its
+candidates are the bodies that are discs from here, in this order: the
+PINNED body (the destination, when it is a body: it keeps its true
+direction, always); the sun; planets, the largest first; nebulae; ties by
+index. At most `AREA_ITEMS` (4) are kept. Each candidate is placed in turn:
+
+```
+need(i, j) = 2 * CONE10 + a_i + a_j                      1/1024 turn
+violated   when  dot14(d_i, d_j) > cos10(need)
+if need + NUDGE_MARGIN > 512: the candidate cannot be placed
+else, up to NUDGE_PASSES (6) times: find the kept body it violates MOST (the largest
+     dot14 - cos10) and push it away from that one:
+       c   = dot14(d_k, d_j)
+       u   = d_k - (c * d_j >> 14)          (|u| under 512 in the 1-norm: the unit axis
+                                             d_j is smallest along, less its part on d_j)
+       u   = unit14(u)
+       d_k = (cos10(need + NUDGE_MARGIN) * d_j + sin10(need + NUDGE_MARGIN) * u) >> 14
+```
+
+A candidate that cannot be placed or does not settle is not kept: it is a
+point of interest like any other. Kept bodies are drawn, selected and
+marked at their NUDGED directions; everything else at its true one
+(`displayed_dirs`). Over KESTREL's 11 arrivals and 600 drop-out points: 611
+areas, the rule proved on each in exact arithmetic, the pinned body never
+moved, the sun kept 610 times and moved 0, and no turn at any arrival shows
+two items at once *(checked)*. Built once an area, in the drop-out's ticks:
+45,000 cycles mean, 84,000 worst (predicted).
+
+**The swap is out of sight.** A jump shows TRUE directions (the view is
+locked on the line, so nothing can pop); the area shows nudged ones; the
+destination is pinned, and the rule puts every other kept body more than a
+view away from it in both skies. At a departure the tick RE-BASES `W` so
+that the nose is on the true line when the spool ends (17.8).
+
+**The local object** (a `CL_LOCAL` POI you are at) is not on the sphere: it
+is in hu, turned and moved by the tick as the enemy is. With no enemy it
+is the primary object and one sphere backdrop may share the view. With an
+enemy it is drawn only inside `LOCAL_DRAW_HU` (12 km) and no larger than
+the fight band's size, and the arbiter of the overall plan's section 8
+applies between it and the sphere backdrop (the one nearer the nose is
+drawn, with hysteresis). On arrival it is dead ahead, `ARRIVE_HU` (3 km)
+out. Wave N2 builds it in FLT.
+
+### 17.5 The keys - the whole map
+
+Nothing that existed before Phase 2 moved. **Held keys** go to the input
+word (12.1), sampled once a frame from the key map; they are simulation
+and are in a recording. **Typed keys** come from the BIOS ring through the
+key queue (6.2); they change no simulation state and are in no recording.
+
+| key | held or typed | does | whose |
+|---|---|---|---|
+| Down, Up arrows | held, bits 0, 1 | pitch up, down | FLT |
+| Left, Right arrows | held, bits 2, 3 | yaw | FLT |
+| Q, E | held, bits 4, 5 | roll | FLT |
+| A, Z | held, bits 6, 7 | thrust up, down | FLT |
+| Space | held, bit 8 | the primary mount | FLT |
+| Ctrl, X | held, bit 9 | the alt mount | FLT |
+| Tab | held, bit 10 | next target; with no enemy in contact and the overlay on, the next POI (17.6) | FLT; NAV |
+| F | held, bit 11 | a flare | FLT |
+| **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
+| **J** | held, bit 13 | engage the drive; in a jump, abort | NAV's tick, on the press |
+| **Enter** | held, bit 14 | the interaction on offer | NAV's tick, on the press |
+| **M** | typed | the system map, and back | NAV |
+| **S** | typed | SCAN: the selection, or the target in a fight - the panel (17.12); again closes it | NAV |
+| **C** | typed | answer the last hail - the panel; again closes it | NAV (reserved: no hail exists yet) |
+| Up, Down, PgUp, PgDn | typed | in the map: move the selection; in a viewfinder panel: page the text | NAV, only where no tick runs |
+| Esc | typed | in a fight or a system: back to SETUP; in the map, a docked screen or a panel: closes it first | SHL; NAV where the queue is its own |
+| F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
+| F9 | typed | save the flight | SHL |
+| F10 | typed | the debugger, in every mode | the spine |
+| O | typed, title | the options page | SHL |
+
+**Collisions, checked.** Scancodes in `rr_keys`: 50h 48h 4Bh 4Dh 10h 12h
+1Eh 2Ch 39h 1Dh 2Dh 0Fh 21h 31h 24h 1Ch - sixteen entries, all different.
+N, J, M, S and C are no flight key (the letters taken are Q, E, A, Z, X,
+F). Enter is held as bit 14 AND typed as the menus' key: it starts a
+flight from SETUP and is usually still down when the flight begins, so
+**NAV's tick starts with all three of its bits "held"** and a key that was
+down at the load is not a press (the stub does this: 17.11). The arrows
+are held (flight) and typed (the map, a panel) - never both at once, since
+the modes where they are typed tick nothing. Bit 15 is free.
+
+### 17.6 The overlay and the selection (normative: `rrnav.select`, `markers`)
+
+**Selection is simulation**: aiming decides where a jump goes, so it runs
+in the tick on integer state and replays.
+
+- Each tick with the overlay on, NAV refreshes the cosine off the nose
+  (`view_z`) of 3 POIs, round robin (the block's `sweep` and `zs`), so each
+  is fresh within 6 ticks of 16 POIs.
+- With no selection: the POI nearest the nose (the largest cosine, ties by
+  the lower index) is selected when it is inside `COS_PICK` (10 degrees).
+- The selection is kept while it is inside `COS_KEEP` (14 degrees), unless
+  another POI is inside `COS_STEAL` (5 degrees) and nearer the nose; outside
+  the keep cone, a POI inside the pick cone takes it; otherwise it STAYS -
+  **it is latched**: looking away keeps it, and J turns the ship onto it.
+  Sweeping the nose across two POIs 12 degrees apart changes the selection
+  once, and once on the way back *(checked)*.
+- Tab (bit 10, with the overlay on and no enemy in contact) steps to the
+  next POI in the record's order and latches it (`tab_next`).
+- N is refused in words (`NAV OFFLINE`) while an enemy is in contact, and
+  the overlay goes off when one arrives: a fight draws no squares.
+
+**The squares** (the marker list, 17.9), `MAX_MARK` (6) at most: the
+SELECTION first, then **the POIs nearest the crosshair** - by cosine off
+the nose, ahead of the player only - until six are marked. A POI in view is
+a square `MARK_HALF` (4) rows in half-height, 9 pixels high, drawn round a
+kept body's disc when that is larger; the selection is a doubled square
+`SEL_HALF` (6), 13 high; a selection out of view is an EDGE mark pinned to
+the view's border. **Six at a time reach every POI** (the owner's
+condition): with the nose turned onto any POI that POI is first in the
+list, so it has a square, and the selection rule takes it - or, where
+another POI lies in the same direction to within the steal cone (a station
+against its own planet, seen from across the system), that twin does and
+Tab steps between them. Proved at every arrival of KESTREL on the three
+adapters: 348 views, a square every time, the selection direct 3,411 times
+and by a twin and Tab 267; up to 7 POIs are in one view, so the cap does
+bite *(checked: `rrnav.py reach`)*.
+
+**What is shown for the POI under the crosshair** (the selection): the
+cockpit's 20-cell message line, below every combat message - its name,
+kind, range in thousands of km and one or two marks of danger on the way -
+and, with the overlay on, the panel's CONSOLE form with its info (17.12).
+With no enemy the scanner's dot points at the selection and the range
+field shows its range. Nothing is written inside the 3D view; the marker
+record keeps a byte for a tag.
+
+**Refusals**, each a tone and a 20-cell note: `NO DESTINATION` (nothing
+selected), `DRIVE JAMMED` (an enemy inside `ESCAPE_HU`, or a hit on you in
+the last `JAM_T` ticks), `DRIVE CHARGING` (`CHARGE_T` ticks after any
+drop-out), `ALREADY THERE`, `NAV OFFLINE`.
+
+### 17.7 State: the NAV block, the run, and what `RR_SIMVER` 8 changes
+
+**The NAV block** is NAV's simulation state: `RRNV_MAX` 128 bytes at
+`RRST_NAV` (384) of STATE, inside the 512 bytes the simulation has. Its
+layout is written once, in `rrnav.py` (`NAV_BLOCK`; `rrnav.py block` prints
+it, `emit` gives the assembler `NVB_*`): 118 bytes today.
+
+| offset | field | |
+|---|---|---|
+| 0 | db mode | `NM_AREA` 0 (flying in an area), `NM_SPOOL` 1, `NM_JUMP` 2, `NM_DROP` 3 |
+| 1 | db flags | `NVF_OVERLAY` 1, `NVF_CONTACT` 2 (an enemy in contact), `NVF_OFFER` 4 (an interaction on offer), `NVF_LONG` 8 (the long spool) |
+| 2 | db keys | last tick's bits 12-14 (the word's high byte) |
+| 3, 4, 5 | db sel, here, dest | POIs; 0FFh none (`here`: open space) |
+| 6, 7 | db sweep, grace | the round robin's next POI; decision points still to skip |
+| 8 | dw timer | the spool's or the drop-out's ticks left |
+| 10, 11 | db charge, jam | ticks until the drive may be engaged; ticks since a hit, counting down |
+| 12, 18, 24 | 3 x dw each: P, P0, Ps | where we are; the jump's start; its stop point (su) |
+| 30, 32 | dw jt, jn | ticks into the jump, of this many |
+| 34 | db nitem, db 0 | the AREA INSTANCE: items kept |
+| 36 | 4 x 10 | an item: db POI, db kind, dw tangent, 3 x dw its (nudged) direction |
+| 76 | 10 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu |
+| 86 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed |
+
+**What joins the simulation block at `RR_SIMVER` 8** (Wave N2, in
+`rrsim.py` and FLT; this wave edits neither):
+
+- **`W`, the orientation** (9 x dw, 18 bytes): it was FLT's scratch,
+  re-squared by every fourth FRAME. Where the nose points now decides a
+  jump, so it is in the block and is re-squared by a TICK count - a frame
+  count differs between machines.
+- the ENEMY-PRESENT flag; the LOCAL OBJECT (db kind, db model, 3 x dw
+  position in hu, dw bump radius: 14 bytes with its flags);
+- the block stays under `RRST_NAV`: `rrsim.py emit` must assert
+  `FSIM_SIZE <= 384` (it is 287 at `RR_SIMVER` 7; about 320 then).
+
+**The checkpoint CRC** covers the simulation block and then the NAV block
+as one run of bytes: `STATE[0 .. FSIM_SIZE)` followed by `STATE[RRST_NAV ..
+RRST_NAV + NVB_SIZE)`. **The start state** of a segment is the whole 512
+bytes at `RRST_RSTART`, as it always had room for. Derived and outside
+every CRC, rebuilt from the two blocks and the record after any load: each
+POI's displayed direction and whatever else NAV caches, in `RRST_NPRIV`.
+
+**RUN and the simulation.** The simulation block is one encounter's: it is
+set up afresh at a fight or an arrival. The NAV block and the system
+record are the RUN's "where am I": by nature they outlive an encounter.
+Phase 2 keeps no run - `SYSTEM` starts at the first `CL_LOCAL` POI every
+time and quitting loses the place; `RRST_RUN` (12.3) is reserved for the
+block Phase 3 gives a file.
+
+**Who ticks**, and so who records (exactly one module appends a tick's
+record, from one shared include, `rrring.inc`: Wave N2):
+
+| mode | TICK stages | records |
+|---|---|---|
+| `FLIGHT`, `DEMO` | `W1.TICK` | FLT |
+| `SYSTEM` | `M2.TICK`, `W1.TICK` | FLT |
+| `JUMP` | `M2.TICK` | NAV |
+| `MAP`, `DOCK`, `PANEL` | none | nobody: the simulation stands still |
+
+NAV changes the mode by `RRSV_MODEREQ` at the tick that changes its mode
+byte, so a replay changes mode at the same tick. `rrsim.tick()` will call
+`rrnav`'s tick the same way; the two host files together are the reference.
+
+### 17.8 The jump and interception (normative: `rrnav.stop_point`, `jump_pos`, `zone_of`, `Jump.tick`, `intercept_spawn`)
+
+**No steering: a jump is point to point, not live flying** (the owner).
+The view is locked on the line; J aborts.
+
+**The spool.** J with a selection, the drive charged and not jammed starts
+it: `JT_SPOOL` (36 ticks, one second); `ESCAPE_SPOOL` (109, three seconds)
+with an enemy in contact beyond `ESCAPE_HU` (2.5 km), and then a hit on
+shields or hull restarts it. NAV ticks before FLT and substitutes the input
+word (`RRSV_SETINP`) with the pitch and yaw bits that turn the nose toward
+the selection (`rrnav.autopilot`), so the turn is FLT's own, by its own
+rule and rate; a target far astern takes longer and the spool waits. Any
+direction is reached *(checked)*. When the selection is inside the turn's
+last step the tick re-bases `W` onto the true line and the jump begins.
+
+**The line.**
+
+```
+v    = B - P0;  L = isqrt32(|v|^2)
+run  = L                                         to a CL_LOCAL POI
+     = max(L - (trunc((radius << 12) / ceil) + 1), 0)   to a body: short of it, where its
+                                                 disc is at the ceiling (sun 300, planet 1,024,
+                                                 nebula 4,096)
+Ps   = P0 + trunc(v * run / max(L, 1))           the stop point
+n    = clamp(JT_MIN + (run >> JT_SH), JT_MIN, JT_MAX)    146 .. 364 ticks: 4 s .. 10 s
+at tick t = 1 .. n:
+f    = EASE[min((t << 8) / n, 256)]              a 257-entry smootherstep, 0 .. 65,535
+P    = P0 + (((Ps - P0) * (f >> 1)) >> 15)       and exactly Ps at t = n
+```
+
+Progress is monotone and the last tick lands on the stop point *(checked)*.
+A body in the forward half is never receding, so nothing in view during a
+jump shrinks *(checked over every pair of POIs)*. During a jump one body's
+sky (17.3) is recomputed a tick, round robin, the destination on alternate
+ticks. J again ABORTS: the jump ends where it is, in open space.
+
+**Zones.** Up to 8, tested in order, the first match wins, on x and y only;
+a position in none takes the system's own danger and table. Eight bytes,
+the first `shape | table << 4`:
+
+| shape | record | holds P when |
+|---|---|---|
+| 0 disc | dw cx, cy, r; db danger | abs(dx) <= r and abs(dy) <= r and dx^2 + dy^2 <= r^2 |
+| 1 ring round a POI | db poi; dw r0, r1; db danger; db 0 | r0 <= isqrt32(dx^2 + dy^2) <= r1 |
+| 2 lane between two POIs | db a, b; db 0; dw half width; db danger; db 0 | with `ll` = max(isqrt32(\|b - a\|^2), 1): 0 <= floor((p - a) . (b - a) / ll) <= ll and floor(abs((p - a) x (b - a)) / ll) <= half width |
+
+**The rolls.** A decision point is every `SEG_TICKS` (64) ticks of a jump,
+never in its last `DROP_LOCK` (32). At one: if `grace` is not zero it is
+decremented and nothing happens; else the zone at P, then ONE draw of the
+simulation's generator (`seed = seed * 25173 + 13849`; the draw is `seed >>
+8`) - an interception when the draw is below the zone's danger; then one
+draw picks the table's row by cumulative weight, and one places the ship:
+
+```
+x = (((r3 >> 4) & 15) - 8) * 800;   y = ((r3 & 15) - 8) * 500;   z = ENEMY_HU - (abs(x) >> 2) - (abs(y) >> 2)
+```
+
+in the player's frame, hu: about 10 km out, inside 20 degrees of the nose,
+inside `FENCE`. The same seed gives the same decisions, draws and result,
+and the odds a route shows are its zones' own *(checked over 1,500 seeds a
+route)*. After any drop-out the next `SEG_GRACE` (2) decision points are
+skipped.
+
+**The drop-out** - arrival, abort or interception - is `JT_DROP` (18)
+ticks: the area is built at P (17.4), the nose stays where it is, and at an
+interception NAV writes the spawn into its block for FLT's next tick. At a
+body the area pins it; at a `CL_LOCAL` POI the object is `ARRIVE_HU`
+ahead. Afterwards the selection is still latched, and a jump to it is a new
+jump from here: its time is the remaining distance's.
+
+**Escape.** With the enemy beyond `ESCAPE_HU` the drive spools (the long
+spool); inside it, or within `JAM_T` of a hit, `DRIVE JAMMED`. Section 12's
+contact-lost rule still ends an encounter on its own. The numbers are
+tunables on purpose: ships and AI will be tuned so that escape is possible
+in some situations and not in others.
+
+### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
+
+**A packet with `RRSF_NAVX` (4) in `RRSC_FLAGS` carries the NAV extension**
+at `RRSNX` (640) of SCENE. The flag is how R3D learns of it at no cost to a
+packet without it: the flags byte fails the compare `r3_draw` always made
+(5.4's "existing branch as the door"), so a Skirmish frame runs the code it
+ran before. In `SYSTEM` FLT writes the packet and NAV, whose FRAME is the
+next stage, ORs the flag in and writes the extension; in `JUMP` NAV writes
+the whole packet.
+
+| offset from `RRSNX` | field |
+|---|---|
+| 0 `RRSNX_NMARK` | db markers, 0..`RRSNX_MAXMARK` (8; NAV sends 6 at most) |
+| 1 `RRSNX_FLAGS` | db `RRSNXF_STREAK` 1: the dust is STREAKS |
+| 4 `RRSNX_SUBX`, `SUBY`, `SUBW`, `SUBH` | db each: a SUB-WINDOW of the view the packet's objects are drawn in - x and w in view bytes, y and h in rows; w = 0 the whole view (the viewfinder panel, 17.12) |
+| 8 `RRSNX_MARK` | 8 x `RRSNM_SIZE` (8): dw x, y - the marker's CENTRE, view pixels; db half - its half-height in rows (R3D makes the half-width `half * RRG_FX / RRG_FY`, square on the glass); db style; db ink; db tag (0, or a POI's index + 1 for a label: reserved) |
+
+| style | drawn as |
+|---|---|
+| `RRNM_GLARE` 0 | a 5-pixel plus: a POI during a jump |
+| `RRNM_SQUARE` 1 | two horizontal runs and two vertical walks |
+| `RRNM_SELECT` 2 | a doubled square |
+| `RRNM_EDGE` 3 | a mark on the view's border |
+
+**The marker is a primitive of its own**, not four of the packet's eight
+lines: one small dirty rectangle a marker, erased and copied like a line's
+piece. It is not `RRSC_MARK` (11.1), which is a missile's or a flare's.
+Predicted: about 4,700 cycles a 9-pixel square on CGA and Hercules, 2,500
+on the planar card, twice that for the selection's.
+
+**Streaks.** With `RRSNXF_STREAK` each of the packet's `RRSC_NDUST`
+particles (12 in a jump) is drawn as a LINE from where it was to where
+this packet's motion (`RRSC_MOVE`) took it, outward from the view's centre;
+the dust's state stays R3D's (11.3). Predicted: 9,000 cycles of line and
+25,000 to 30,000 of erase and present on CGA and Hercules.
+
+**Three more fields R3D reads from Wave N3**, each zero in every packet
+made before `RR_ABI` 10 and meaning what was drawn before:
+
+- `RRSOL_BIG` (80h in an object's `RRSO_LEVEL`): a LARGE object - its
+  vertices are kept in 1/128 pixel, so it may pass 127 pixels from its
+  centre. A station close up, at up to 1.25 times the size curve's ceiling
+  (`BIG_SCALE`); without it Hercules stops at 1.13.
+- `RRSB_PHASE` (byte 5 of the backdrop record): a planet's PHASE, s.7 - the
+  cosine of the angle between the light and the view at the disc: 0 is the
+  half disc of today, +127 full, -127 new. The owner wants phases; the
+  disc is two spans a row, lit then night, the terminator offset by the
+  phase.
+- `RRSNX_SUB*`: the sub-window.
+
+**More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
+today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
+list (a new kind is a draw routine in `rrrender.py` and R3D and no change
+to the record); 16 up (`RRBD_MODEL`) are for a MODEL as a backdrop - a
+background ship, its direction in blob 0 and its model id in
+`RRSB_NIGHTINK`. A renderer draws nothing for a kind it does not know.
+
+### 17.10 Interactions
+
+A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a
+row:
+
+```
+db cond       IC_NEVER 0, IC_AT_BODY 1 (arrived at the body), IC_NEAR_OBJ 2 (the local object
+              inside `range` and the ship under `speed`), IC_ALWAYS 3
+db range      hu / 16         db speed    the simulation's speed / 16
+db prompt     the index of its word: DOCK, LAND, ENTER GATE, SCAN, SALVAGE
+db screen     the screen it opens (0: none, it acts at once)
+db handler    what the tick does when it is taken
+```
+
+While a row's condition holds and no enemy is in contact, `NVF_OFFER` is
+set and the message line shows `ENTER: DOCK HIGHDOCK`. Enter (bit 14, a
+press) takes it. In Phase 2 every handler is one stub: the mode becomes
+`DOCK`, NAV draws a placeholder screen round the view (the POI's name, kind
+and faction), and Enter or Esc there leaves - the simulation puts the ship
+`LAUNCH_HU` (1 km) from the object, facing away, at half speed. `DOCK` is
+offered inside `DOCK_HU` (300 m) under `DOCK_SPEED`. No tick runs on a
+screen, so a recording does not see it; one that changes the run is an
+EVENT in the recording (17.14). **A screen entered by a held key must not
+leave by the same key's repeat**: it takes no key until it has seen a frame
+with the queue empty.
+
+### 17.11 NAV, the module (`apps/regulus/rrnav.asm`)
+
+Id `RRM_NAV` 8, slot M2, class `RRMC_KEEP`. Six verbs: INIT, EXIT, INFO,
+SELFTEST, `RRV_M_TICK` (AX = the input word) and `RRV_M_FRAME`. It lives by
+the five rules of section 3.
+
+**The services it needs - all exist**: `RRSV_MODEREQ` (a mode change at a
+tick), `RRSV_SETINP` (the autopilot), `RRSV_KEY` (its own place in the
+queue: 6.2), `RRSV_FREAD` at INIT (the data pack: 17.13; INIT answers
+`RRE_READ` when it cannot), `RRSV_GLYPHS` at INIT (its screens' text),
+`RRSV_SEGAT` never (its map draws at `RRG_VSEG` and `RRG_VSEG1`, VP's own
+second page), `RRSV_TONE` or SND's events for its four sounds (Wave N6),
+`RR_SNDPOLL` inside a screen drawn whole. What is reserved and not built:
+an offset file read (a pack over one read, Phase 3).
+
+**Budget**: predicted 10.7KB of image and 1.5KB of bss, 50% of the slot
+(tick 2.6, sky and nudge 1.4, frame 1.2, map 1.8, interaction 0.6, text
+cells 1.2, tables and two systems 1.9).
+
+**Wave N1's module is a STUB**: 313 bytes, so that the slot, the cache, the
+mode rows and the keys run end to end now. What it does is not the game's
+rule and Wave N4 replaces every body:
+
+| verb | the stub |
+|---|---|
+| INIT | `RRSV_TRACE` 'NV' (564Eh); notes `RRDF_RESUME`; starts with its three bits held |
+| TICK | on a rising edge: N flips its overlay flag; J asks for `JUMP` from `SYSTEM` and `SYSTEM` from `JUMP`; Enter asks for `DOCK` from `SYSTEM` |
+| FRAME | reads its place in the key queue to the end: M `SYSTEM` <-> `MAP`; S `SYSTEM` <-> `PANEL`; Esc leaves `MAP`, `DOCK`, `PANEL`; Enter leaves `DOCK` |
+
+**The report block** stays: 16 bytes at the image's end (the first of its
+bss, as DBG's totals are), read by a host at `RRDB_SLOTSEG[M2]` :
+`RRH_IMAGE` - dw TICKs, dw FRAMEs, dw keys taken, dw the last key, db INIT
+ran, db `RRDF_RESUME` as INIT saw it, db the overlay flag, db last tick's
+bits, db the mode at its last FRAME. N4's NAV keeps these and grows it.
+
+### 17.12 The panel: scans and communications
+
+A PANEL shows more than the 20-cell message line can: a scan, a long
+hail, later a mission's text. **There are two forms, and which one a
+situation uses is a table** (the owner, 2026-12-06, from the prototype of
+the plan's section 17: `tools/rrscanproto.py`, `apps/regulus/art/scantext.txt`).
+
+| form | takes | while it is open |
+|---|---|---|
+| `RRPF_CONSOLE` 1 | the cockpit's lower console, compact | the 3D view runs; the scanner, the message line, the side bars and the portraits stay live; the simulation runs |
+| `RRPF_VIEW` 2, the VIEWFINDER | the 3D view | no scene is drawn; beside the text a turning model, a phase-lit planet or a large portrait; the console stands as it was; the simulation is PAUSED (mode `PANEL`, 15.1) |
+
+**Situation -> form** (`rrnav.SITUATIONS`, `RRPS_*`; a new situation is a
+row, never a test in code):
+
+| situation | form | flags |
+|---|---|---|
+| `RRPS_POI` 1: the overlay is on and the crosshair is over a POI - its info | CONSOLE | |
+| `RRPS_SCAN_FIGHT` 2: a scan during combat - the enemy's class, pilot, hull, shield, weapons, cargo | CONSOLE | closes itself after 8 s, or at the next threat event |
+| `RRPS_SCAN_DEEP` 3: a deep scan out of combat | VIEWFINDER | pauses |
+| `RRPS_HAIL_STN` 4: hailing a station | VIEWFINDER | pauses |
+| `RRPS_HAIL_TAKEN` 5: a hail the player ACCEPTED (C) - a pirate offering to be paid to go away | VIEWFINDER | pauses; may end in a CHOICE |
+
+A hail never takes the screen unasked: it arrives as the message line and
+a talking portrait, and C opens it. In combat the viewfinder is never used:
+a scan or a comm cannot blind the player.
+
+**One text source.** An entry is stored once, unwrapped, upper case in
+13.4's glyphs: a name byte, then fields - a key byte and a NUL-terminated
+value (at most 40 characters) - then one NUL-terminated paragraph (at most
+240), then an end byte. Whoever draws it wraps it to its own box; the
+console form chooses which fields to show. An entry is 140 to 230 bytes;
+a system's POI text rides with its system record in the data pack (17.13),
+never in VID.
+
+**A choice** is data in the entry, not code: after the paragraph, up to
+four OPTIONS, each a key byte with bit 7 set, its label, a NUL and one byte
+naming its OUTCOME - an interaction handler's id (17.10). `RRSPF_CHOICE`
+says an answer is owed; the answer is written to `RRSP_ANSWER`, the handler
+runs at the next tick, and because it changes the run it is an EVENT in
+the recording (17.14). Planned, not built.
+
+**The panel record** (`RRSP`, 1024 of SCENE): the OPEN entry and how to
+show it. Its opener writes it and bumps the serial; serial 0 closes.
+
+| offset | field |
+|---|---|
+| 0 `RRSP_SERIAL` | db 0: no panel |
+| 1 `RRSP_FORM`, 2 `RRSP_SIT`, 3 `RRSP_FLAGS` | db the form, the situation, `RRSPF_CHOICE` |
+| 4 `RRSP_LEN` | dw bytes of text |
+| 6 `RRSP_PIC`, 7 `RRSP_PICID` | db what stands beside the text in the viewfinder: 0 nothing, 1 the packet's object (in `RRSNX_SUB*`), 2 a planet (the packet's backdrop), 3 a portrait; db the pilot |
+| 8 `RRSP_COLS`, 9 `RRSP_ROWS` | db each, WRITTEN BY SLOT V at its SETUP: the console form's box in characters (0: this V draws none) |
+| 10 `RRSP_ANSWER` | db the option taken, 0 none |
+| 16 `RRSP_TEXT` | the entry, at most `RRSP_MAXTEXT` (496) bytes |
+
+**Who draws.** The CONSOLE form is slot V's: the console is VID's and
+VP's, as its instruments are. V draws it in its HUD pass, a line a call
+(13.3's "at most one redraw a frame"), draws no instrument under it while
+it is up, and at serial 0 puts the console's art back and lets every
+instrument's cache go stale - DBG's rule (16.1) with the roles reversed.
+`RRV_V_PANEL` is reserved in case the HUD verb cannot carry it. The
+VIEWFINDER form is its module's: in mode `PANEL` the row's `M2.FRAME`
+draws the text straight onto the card inside the view (on both pages of a
+mode that flips), writes a packet with the object and its sub-window (or
+none), and R3D draws only that; V presents; closing sets the video mode
+afresh, as leaving the map does.
+
+**Fonts.** Hercules uses its 8x8 glyphs everywhere - on its pixels that is
+already the small font. CGA and VGA use the cockpit's small font in every
+panel and 8x8 for titles.
+
+**Large portraits** are DOUBLED from the small faces for now. The asset
+format and the draw path must let a purpose-drawn one replace a doubled
+one per pilot with no engine change: a portrait's directory entry has an
+OPTIONAL large-art record (its offset; 0: absent, double the small one),
+and the drawer asks for "the large portrait of pilot n" and never knows
+which it got. The portraits are the cockpit's (section 13); this is the
+rule their format must keep.
+
+**To be decided from the prototype, not pinned here**: each form's box and
+capacity per adapter (the prototype's are 117 to 516 characters for the
+console and 268 to 805 for the viewfinder: plan 17.1), the open and close
+costs (its estimates: 100 to 400 thousand cycles to open, 80 to 230 to
+close), whether a comm is drawn as a teletype, and the console form's box
+in a fight (the prototype's compact form keeps the scanner).
+
+### 17.13 Data on the disk, and the disk out
+
+**`SYSTEMS.RRD`** (`rrnav.pack_systems`, `rrnav.py pack`): a 16-byte head -
+db 'RRSY', db version (1), db systems, dw the record's size (512), dw the
+first record's offset, 6 x 0 - a 16-byte directory entry a system (its
+8-character name, dw seed, db POIs, 5 x 0) and then 512 bytes a record,
+zero-padded. `PACK_MAX` is 7 systems while a pack is read whole (4KB).
+A system's panel text follows the records in a later version of the pack.
+
+**It is read at the door, never inside a bracket** (6.3): NAV's INIT asks
+`RRSV_FREAD` for it and copies the current system's record to `RRST_SYS`.
+Phase 2's two authored systems may ride in NAV's image instead; the pack
+is the format a generator and story systems write. Changing system (Phase
+3) is at a gate, where a return door is natural.
+
+**Loading can fail, and that is K5** (6.1): INIT answers `RRE_READ`, the
+door says `Insert the Regulus disk`, and the next Enter tries again - into
+the same flight when it was a return door. With `RRDF_RESUME` set NAV's
+INIT reads nothing it already has: the record at `RRST_SYS` is valid (its
+'RS' and version) and stands.
+
+### 17.14 Recordings: `.RRC` format 2 (Wave N2)
+
+Nothing old is kept: the demo recording and the tests' are regenerated.
+
+- **One stream across every mode.** A record is still (db hold 1..255, dw
+  input word); FLT appends it in `SYSTEM`, NAV in `JUMP`.
+- **The head** is format 1's 32 bytes with `fmt` 2, `RR_SIMVER` 8, and in
+  its six spare bytes: dw the system record's length (0: a Skirmish), dw
+  its CRC-16, 2 x 0.
+- **The start state** is 512 bytes: `STATE[0 .. 512)` at the segment's
+  start, the simulation block and the NAV block where they lie.
+- **The system record** follows it when its length is not zero, so a file
+  replays with nothing else.
+- **A checkpoint** is the record (0, CRC) after every 256th tick, the CRC
+  of 17.7.
+- **An EVENT** is a record of hold 0 that is NOT that checkpoint - at a
+  tick that is no multiple of 256, or after the checkpoint at one that
+  is: (db 0, db id, db length) and then `length` bytes. (The plan said
+  hold 0 was free; it is format 1's checkpoint.) Phase 2 writes none.
+- F9 works in `SYSTEM` and `JUMP` because SHL's FRAME is a stage of both
+  (run: 17.17); the larger start state rides in SHL's file buffer.
+
+### 17.15 kern_mega
+
+| item | on kern_mega |
+|---|---|
+| slot M2, the cache's second row | rows of the one launch carve: no new claim; their words are in `rr_segd` and `rr_rlist`, and M2's code selector in `rr_segc`, as every row's |
+| NAV | section 3's five rules: no kernel call, nothing through CS, segments from the context block at the moment of use; its screens draw through `RRG_VSEG` and `RRG_VSEG1`, never a sum |
+| loading NAV | a copy out of the cache in every kind of bracket |
+| a cache miss | the return door (7.4), the one path on every kernel |
+| the directory, eviction, closing a row up | at the door and by `RRMB_EVICT`: copies inside the cache's own rows through their words as they are then - selectors at the door, paragraphs in a real-mode bracket |
+| the system's record, the data pack | read at the door (INIT), never inside the bracket |
+| the key queue's two readers | told apart by the caller's DS against slot M2's word, which is M2's selector or its paragraph as the bracket is |
+| the save | the deferred write (5.2); a return door writes it before its loads reuse the slot |
+| the door's own segments | taken afresh before every bracket: a real-mode bracket leaves its copy's paragraphs in them (6.3) |
+| verified | Bochs, a real-mode bracket: 6.3's last bullet. Not yet: a protected-mode bracket, 86Box's 286, the session through a real jump (there is none) |
+
+### 17.16 The tunables, the decisions, and what each wave owes
+
+`python3 tools/rrnav.py tunables` prints every constant with the decision
+it carries. The owner's answers of 2026-12-06 (the plan's section 18) and
+where each is a constant:
+
+| decided | constant |
+|---|---|
+| a jump is 4 to 10 s by distance | `JT_MIN`, `JT_MAX`, `JT_SH` |
+| no steering; J aborts | the rule of 17.8 (no constant: the view is locked) |
+| the full-screen map on M: wanted, after the overlay, the jump and interception | mode `MAP`; Wave N6 |
+| six squares, every POI reachable | `MAX_MARK`; the proof of 17.6 |
+| the POI under the crosshair shows its info; a scan key; two panel forms by situation | 17.12, `rrnav.SITUATIONS` |
+| latched selection, the ship turns itself | `COS_PICK`, `COS_KEEP`, `COS_STEAL`, `JT_SPOOL` |
+| escape beyond 2.5 km with a 3 s spool - and tunable | `ESCAPE_HU`, `ESCAPE_SPOOL`, `JAM_T`, `CHARGE_T` |
+| scale: a first pass, judged by seeing it | `T_*`, `ZSH`, `ARRIVE_HU`, `BIG_SCALE` |
+| planet phases | `RRSB_PHASE` (17.9) |
+| more backdrop kinds later, none now | `RRBD_SPHERE_MAX`, `RRBD_MODEL` |
+| the disk-out prompt in this round | 6.1 (built), 17.13 |
+| open space is an area anywhere; stations are local objects; two classes of prop | 17.1, 17.4 |
+
+**What this section hard-codes that a later answer could touch**: `J`,
+`N`, `M`, `S`, `C` and Enter as the keys (a row of `rr_keys` or of NAV's
+key table each); the input word's bits 12-14; three POIs a tick in the
+selection's round robin (the `zs` cache is 16 words: a 17th POI is a
+format change); `MAX_MARK` under `RRSNX_MAXMARK` (8); one local object an
+area; the system record's 512 bytes and 16 POIs.
+
+**Owed by the waves that follow** (found while building N1):
+
+- **N2 (FLT, `rrsim.py`)**: INIT honours `RRDF_RESUME` (7.4) - today a
+  return door starts a new fight; `W`, the enemy-present flag and the
+  local object into the block with `FSIM_SIZE <= 384`; the checkpoint over
+  both blocks; `rrring.inc`; the spawn read from the NAV block; `.RRC`
+  format 2; bits 12-14 masked (they are already, and a recording with bit
+  14 set replays).
+- **N3 (`rrrender.py`, R3D)**: `RRSF_NAVX` through `r3_ilframe`'s door, the
+  marker primitive, streaks, `RRSOL_BIG`, `RRSB_PHASE`, the sub-window;
+  `rrrender.pack_scene` learns `RRSNX`.
+- **N4 (NAV, SHL)**: the tick assembled from 17.3-17.8 as ONE reference
+  function in `rrnav.py` (its steps are normative; their order in a tick is
+  17.7's and 17.8's prose until that function exists) and the guest equal
+  to it; SETUP's SYSTEM row; `rrnav.py emit` in `make regulus`; SHL's and
+  SND's per-mode tables already have rows for the five new modes.
+- **N6 (VID, VP, SND)**: the console form and `RRSP_COLS`/`ROWS`; the NAV
+  message line; four effects; `SYSTEM` and `JUMP` songs (`sn_msong` plays
+  the combat song there now).
+- **DBG**: its stage table times five FRAME stages one by one and `SYSTEM`
+  has six: the sixth is added to the fifth's figure.
+
+### 17.17 Measured (Wave N1, 2026-12-06)
+
+MartyPC, the 360KB disk, `os8088_5150_cga_gla`, `os8088_5150_herc_gla` and
+`os8088_xt_vga` (mode 0Dh), one session each, every wait on the guest's
+own counters, the same on all three:
+
+- the door: `TITLE`, `RR_ABI` 10, seven parts read, the cache holding this
+  machine's modules in row 0 (7.4's table), slot M2 empty on the title and
+  in `FLIGHT`;
+- `SYSTEM` by the mailbox: NAV copied into slot M2, its INIT's trace, its
+  TICK and FRAME counting, 10 crossings a frame at 3 ticks a frame (the
+  budget for the row is 20), no part read;
+- the keys: N flips NAV's flag and again (bit 12); J to `JUMP`, where NAV
+  ticks alone, **F9 saves** (`FLIGHT SAVED 00`) and **F1 flips the
+  interlace** with its NOTE; J back; M to `MAP` and back (the cockpit set
+  afresh); Enter to `DOCK`, Esc back (and SHL does not take that Esc); S to
+  `PANEL` and back; every new mode entered and left by the mailbox as
+  well; F10 in and out in `SYSTEM`;
+- a forced miss: NAV unloaded and evicted (a PIN module's eviction is
+  refused), `SYSTEM` asked for - `RRE_AGAIN`, one part read, the second
+  bracket in `SYSTEM` with NAV's INIT having seen `RRDF_RESUME`: 1.57 s on
+  CGA, 1.85 s on Hercules, 1.90 s on VGA;
+- K5: the same miss with the package's file name made wrong in memory - the
+  door fails with `RRE_READ`, the toast, the window, `RRDF_RESUME` kept; the
+  name put back and Enter: straight into `SYSTEM`, 1.4 to 1.8 s;
+- Esc from `SYSTEM` to SETUP (SHL's), out, every slot empty; the second
+  door reads nothing.
+
+The cache under pressure and the door's times are 7.4's; kern_mega is
+6.3's. Host: `rrnav.py --selfcheck` (11 groups), `t_regulus_budget` (the
+gate's second reader, with the cache's red arms). **Also found**: at
+`RR_SIMVER` 7 the block is 287 bytes, an odd number, and SHL copied it as
+`FSIM_SIZE / 2` words in two places - F9's file lost its last state byte
+and its stream began a byte early (every save failed to replay), and the
+attract demo's start state lost a byte. Both copy bytes now; a save made
+after Enter was held into the flight (bit 14 in its first records) replays
+(`381 ticks, 1 checkpoints: OK`).
+
+**Not run**: any of 17.3 to 17.10 on a guest (none is built); a
+protected-mode bracket; 86Box; an EGA; a miss on a machine whose disk
+really is out; the return door in the middle of a real flight that
+continues (FLT restarts: N2).

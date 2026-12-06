@@ -1607,6 +1607,274 @@ def jump_report(sy, a, b, seed):
           '%s at %s hu' % (S.SHIP_NAMES[j.event[2][2]], intercept_spawn(j.event[3])))
 
 
+# =====================================================================
+# THE CONTRACT (docs/REGULUS-SPEC.md 17, Wave N0). REGULUS-SPEC cites this
+# file for everything below the way it cites rrsim.py for the tick: the
+# record's bytes (system_bytes), the sky (body_sky, disp_tan), the nudge
+# (make_area), the selection (select), the marker list (markers), the jump
+# (stop_point, jump_pos), the zones and the rolls (zone_of, Jump.tick,
+# intercept_spawn) are NORMATIVE - the guest's NAV equals them step for
+# step. What is here and not yet a function is data the contract pins: the
+# classes of a kind, the tunables and who decided them, the NAV block's
+# layout, the interaction and situation tables, the data pack.
+# =====================================================================
+
+# --- a kind's CLASS: two kinds of prop, never a special case (the owner,
+# 2026-12-06: "station-like and planet-like"). A later kind is a row.
+CL_BODY, CL_LOCAL = 0, 1
+KIND_CLASS = {
+    K_SUN: CL_BODY, K_PLANET: CL_BODY, K_NEBULA: CL_BODY,   # on the sphere: a
+    #   direction and an angular size; drawn as a backdrop when a disc
+    K_STATION: CL_LOCAL, K_GATE: CL_LOCAL, K_BELT: CL_LOCAL,    # a LOCAL OBJECT
+    K_BEACON: CL_LOCAL, K_WRECK: CL_LOCAL,                      # in hu when you
+    #   are there, a square from anywhere else. (Later: a trading ship is
+    #   CL_LOCAL, a small asteroid CL_BODY.)
+}
+assert set(KIND_CLASS) == set(range(1, len(KIND_NAMES))) and \
+    all((k in BODIES) == (c == CL_BODY) for k, c in KIND_CLASS.items())
+
+# a local object is DRAWN only inside this range (the model's far level: the
+# fight's contact range). Beyond it - a fight that drifted away from the
+# station - it is a square with the overlay on and nothing with it off.
+LOCAL_DRAW_HU = 24000       # 12 km
+DOCK_HU, DOCK_SPEED = 600, 1024     # the offer: inside 300 m and under this speed
+LAUNCH_HU = 2000            # leaving a dock: 1 km off, facing away, half speed
+ESCAPE_HU = 5000            # the drive works with the enemy beyond 2.5 km...
+ESCAPE_SPOOL = 109          # ...after a 3 s spool that any hit restarts
+CHARGE_T = 109              # ticks the drive recharges after a drop-out
+JAM_T = 109                 # ticks after a hit on you the drive is jammed
+DROP_LOCK = 32              # a jump's last ticks: no interception decision
+TAB_ORDER = 'record'        # Tab steps POIs in the record's order
+
+# Every tunable, with who decided it. A different answer is this constant.
+TUNABLES = [
+    # name, value, unit, the decision (the plan's question)
+    ('JT_MIN', JT_MIN, 'ticks', 'Q1: a hop is 4 s (owner: yes)'),
+    ('JT_MAX', JT_MAX, 'ticks', 'Q1: across the system is 10 s (owner: yes)'),
+    ('JT_SH', JT_SH, 'shift', 'Q1: + a tick every 128 su'),
+    ('JT_SPOOL', JT_SPOOL, 'ticks', 'Q2/Q6: the spool, the ship turning itself'),
+    ('JT_DROP', JT_DROP, 'ticks', 'the drop-out; the area is built in it'),
+    ('SEG_TICKS', SEG_TICKS, 'ticks', 'Q1: an interception decision every 1.76 s'),
+    ('SEG_GRACE', SEG_GRACE, 'decisions', 'skipped after a drop-out'),
+    ('DROP_LOCK', DROP_LOCK, 'ticks', 'never pulled out on arrival'),
+    ('MAX_MARK', MAX_MARK, 'squares', 'Q4: six at a time (owner: fine, if all are reachable)'),
+    ('MARK_HALF', MARK_HALF, 'rows', 'Q4: a square is 9 pixels high'),
+    ('SEL_HALF', SEL_HALF, 'rows', 'Q4: the selection 13'),
+    ('COS_PICK', COS_PICK, 's2.14', 'Q6: aiming inside 10 degrees selects'),
+    ('COS_KEEP', COS_KEEP, 's2.14', 'Q6: kept inside 14 degrees'),
+    ('COS_STEAL', COS_STEAL, 's2.14', 'Q6: another POI inside 5 degrees takes it'),
+    ('ENEMY_HU', ENEMY_HU, 'hu', 'an interceptor appears 10 km out'),
+    ('ARRIVE_HU', ARRIVE_HU, 'hu', 'a local object is 3 km ahead on arrival'),
+    ('ESCAPE_HU', ESCAPE_HU, 'hu', 'Q7: escape beyond 2.5 km (owner: yes; keep it tunable)'),
+    ('ESCAPE_SPOOL', ESCAPE_SPOOL, 'ticks', 'Q7: a 3 s spool, restarted by a hit'),
+    ('CHARGE_T', CHARGE_T, 'ticks', 'DRIVE CHARGING after a drop-out'),
+    ('JAM_T', JAM_T, 'ticks', 'DRIVE JAMMED after a hit'),
+    ('T_GLARE', T_GLARE, 'tan 4.12', 'Q8: under this a planet is a glare'),
+    ('T_SUN_MIN', T_SUN_MIN, 'tan 4.12', 'Q8: a sun is never smaller'),
+    ('T_SUN_AREA', T_SUN_AREA, 'tan 4.12', 'Q8: a sun with something near'),
+    ('T_PLANET_AREA', T_PLANET_AREA, 'tan 4.12', 'Q8: a planet with something near'),
+    ('T_SUN_NEAR', T_SUN_NEAR, 'tan 4.12', 'Q8: the destination sun'),
+    ('T_PLANET_NEAR', T_PLANET_NEAR, 'tan 4.12', 'Q8: the destination planet, 14 degrees'),
+    ('T_NEB', T_NEB, 'tan 4.12', 'a nebula for the rule'),
+    ('L_HERE', L_HERE, 'su', 'nearer than this a body is HERE'),
+    ('NUDGE_MARGIN', NUDGE_MARGIN, '1/1024 turn', 'the nudge stops this far past the rule'),
+    ('NUDGE_PASSES', NUDGE_PASSES, 'pushes', 'then the body is a glare'),
+    ('AREA_ITEMS', AREA_ITEMS, 'bodies', 'an area keeps four at most'),
+    ('LOCAL_DRAW_HU', LOCAL_DRAW_HU, 'hu', 'a local object is drawn inside 12 km'),
+    ('DOCK_HU', DOCK_HU, 'hu', 'DOCK is offered inside 300 m'),
+    ('DOCK_SPEED', DOCK_SPEED, 'speed', '...and slow'),
+    ('LAUNCH_HU', LAUNCH_HU, 'hu', 'launching puts you 1 km off'),
+    ('ZSH', ZSH, 'shift', 'Q8: z is s8 x 32 su (a flat system)'),
+]
+
+# --- THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's simulation state, at RRST_NAV
+# of STATE, inside the 512 bytes a recording's start state holds, and in the
+# checkpoint CRC after the simulation block. (name, struct fmt, count)
+NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP = range(4)
+NVF_OVERLAY, NVF_CONTACT, NVF_OFFER, NVF_LONG = 1, 2, 4, 8
+NAV_BLOCK = [
+    ('mode', 'B', 1),       # NM_*
+    ('flags', 'B', 1),      # NVF_*: the overlay; an enemy in contact; an
+    #                         interaction on offer; the spool is the long one
+    ('keys', 'B', 1),       # last tick's RRIN_NAV/JUMP/ACT (the word's high byte)
+    ('sel', 'B', 1),        # the selection, a POI; FFh none
+    ('here', 'B', 1),       # the POI we are at; FFh open space
+    ('dest', 'B', 1),       # the jump's destination
+    ('sweep', 'B', 1),      # the selection's round robin: the next POI to refresh
+    ('grace', 'B', 1),      # decision points still to skip
+    ('timer', 'H', 1),      # the spool's or the drop-out's ticks left
+    ('charge', 'B', 1),     # ticks until the drive may be engaged
+    ('jam', 'B', 1),        # ticks since a hit, counting down
+    ('P', 'h', 3),          # where we are, su
+    ('P0', 'h', 3),         # the jump: from
+    ('Ps', 'h', 3),         # ...its stop point
+    ('jt', 'H', 1),         # ...ticks into it
+    ('jn', 'H', 1),         # ...of this many
+    ('nitem', 'B', 1),      # THE AREA INSTANCE: items kept, 0..AREA_ITEMS
+    ('pad', 'B', 1),
+    ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
+    ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
+    ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
+]
+
+
+def nav_block_layout():
+    """-> [(name, offset, size)], total. The block is at most RRNV_MAX (128)."""
+    import struct
+    out, at = [], 0
+    for name, fmt, cnt in NAV_BLOCK:
+        sz = struct.calcsize('<' + fmt) * cnt
+        out.append((name, at, sz))
+        at += sz
+    return out, at
+
+
+RRNV_MAX = 128
+assert nav_block_layout()[1] <= RRNV_MAX, nav_block_layout()[1]
+
+# --- THE INTERACTION TABLE (REGULUS-SPEC 17.10), indexed by a POI's action
+IC_NEVER, IC_AT_BODY, IC_NEAR_OBJ, IC_ALWAYS = range(4)
+IH_NONE, IH_DOCK = 0, 1     # handlers: Phase 2 has the one stub (mode DOCK)
+INTERACTIONS = [
+    # cond, range (hu / 16), speed (/ 16), prompt, screen, handler
+    (IC_NEVER, 0, 0, '', 0, IH_NONE),
+    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'DOCK', 1, IH_DOCK),
+    (IC_AT_BODY, 0, 0, 'LAND', 1, IH_DOCK),
+    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'ENTER GATE', 1, IH_DOCK),
+    (IC_ALWAYS, 0, 0, 'SCAN', 0, IH_NONE),
+    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'SALVAGE', 1, IH_DOCK),
+]
+assert len(INTERACTIONS) == len(IA_PROMPT)
+
+# --- THE PANEL: situation -> form (REGULUS-SPEC 17.12; the owner,
+# 2026-12-06: "we'll have to pick which goes where per situation"). A table,
+# never a test in code.
+PF_CONSOLE, PF_VIEW = 1, 2
+PS_PAUSE, PS_AUTOCLOSE, PS_CHOICE = 1, 2, 4
+SITUATIONS = [
+    # RRPS_*, form, flags, seconds before it closes itself (0 never)
+    ('POI', PF_CONSOLE, 0, 0),              # the overlay on, the crosshair over a POI
+    ('SCAN_FIGHT', PF_CONSOLE, PS_AUTOCLOSE, 8),    # a scan in combat
+    ('SCAN_DEEP', PF_VIEW, PS_PAUSE, 0),    # a deep scan out of combat
+    ('HAIL_STN', PF_VIEW, PS_PAUSE, 0),     # hailing a station
+    ('HAIL_TAKEN', PF_VIEW, PS_PAUSE | PS_CHOICE, 0),   # a hail accepted
+]
+
+
+def tab_next(sy, cur):
+    """Tab: the next POI in the record's order, wrapping; from none, the first."""
+    n = len(sy['pois'])
+    return 0 if cur is None else (cur + 1) % n
+
+
+# --- THE DATA PACK, SYSTEMS.RRD (REGULUS-SPEC 17.13)
+PACK_MAGIC, PACK_VER, PACK_REC = b'RRSY', 1, 512
+PACK_MAX = 7                # systems a pack read whole may hold (Phase 2)
+
+
+def pack_systems(systems):
+    """[system dict] -> SYSTEMS.RRD: a 16-byte head, a 16-byte directory entry
+    a system (its 8-character name, dw seed, db POIs, 5 x 0), then PACK_REC
+    bytes a record, zero-padded."""
+    import struct
+    assert 1 <= len(systems) <= PACK_MAX
+    out = bytearray(struct.pack('<4sBBHH6x', PACK_MAGIC, PACK_VER, len(systems), PACK_REC,
+                                16 + 16 * len(systems)))
+    for sy in systems:
+        out += struct.pack('<8sHB5x', sy['name'].encode().ljust(8, b'\0'), sy['seed'],
+                           len(sy['pois']))
+    for sy in systems:
+        b = system_bytes(sy)
+        assert len(b) <= PACK_REC, (sy['name'], len(b))
+        out += b.ljust(PACK_REC, b'\0')
+    return bytes(out)
+
+
+def unpack_systems(data):
+    import struct
+    magic, ver, n, rec, at = struct.unpack_from('<4sBBHH', data, 0)
+    if magic != PACK_MAGIC or ver != PACK_VER or rec != PACK_REC:
+        raise ValueError('not a SYSTEMS.RRD of this version')
+    out = []
+    for i in range(n):
+        name, seed, npoi = struct.unpack_from('<8sHB', data, 16 + 16 * i)
+        out.append((name.rstrip(b'\0').decode(), seed, npoi, data[at + i * rec:at + (i + 1) * rec]))
+    return out
+
+
+def emit(outdir):
+    """build/rrgen/rrnav.inc: the tunables and the NAV block's offsets, for
+    the assembler (never committed; `make regulus` will run this from N4)."""
+    import os
+    os.makedirs(outdir, exist_ok=True)
+    lines = ['; rrnav.inc - GENERATED by tools/rrnav.py emit. REGULUS-SPEC 17.']
+    for name, val, unit, why in TUNABLES:
+        lines.append('NV_%-16s equ %-8d ; %s: %s' % (name, val, unit, why))
+    lay, total = nav_block_layout()
+    for name, at, sz in lay:
+        lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
+    lines.append('NVB_SIZE            equ %d' % total)
+    for i, k in enumerate(KIND_NAMES[1:], 1):
+        lines.append('NVK_%-15s equ %d' % (k, i))
+    lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))
+    path = os.path.join(outdir, 'rrnav.inc')
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    return path
+
+
+def reach_report(sy, quiet=False):
+    """THE OWNER'S CONDITION on six squares (2026-12-06): "as long as moving
+    the view around lets the player reach all of them". The six are the
+    selection and the POIs NEAREST THE CROSSHAIR (markers(): by cosine off
+    the nose), so with the nose on any POI that POI is first in the list.
+    Proved here, at every arrival and on every adapter: for every POI, with
+    the nose turned onto it, (a) it has a square, and (b) the selection rule
+    takes it from nothing and from any other selection - or, where another
+    POI lies in the same direction to within the aim (a station against its
+    own planet, seen from across the system), that twin does and Tab steps
+    between them. -> stats"""
+    st = dict(views=0, squares=0, direct=0, twins=0, most_in_view=0)
+    for at in range(len(sy['pois'])):
+        P, W, area, _ = at_poi(sy, at, came_from=0 if at else 2)
+        dirs = displayed_dirs(sy, area)
+        for g in T.ADAPTERS.values():
+            for step in range(0, 101, 4):       # how many are in view at once
+                Wt = turned(W, yaw=step)
+                st['most_in_view'] = max(st['most_in_view'], sum(
+                    1 for d in dirs.values()
+                    if R.project_centre(to_view(Wt, d), g) is not None
+                    and abs((R.project_centre(to_view(Wt, d), g)[0] + 8) >> 4) < g['w'] // 2
+                    and abs((R.project_centre(to_view(Wt, d), g)[1] + 8) >> 4) < g['h'] // 2))
+            for i, d in dirs.items():
+                Wi = look_at(d)
+                st['views'] += 1
+                mk = markers(sy, dirs, Wi, g, None, area)
+                assert len(mk) <= MAX_MARK
+                assert any(m[4] == i and m[3] == MK_SQUARE for m in mk), \
+                    (sy['pois'][at]['name'], sy['pois'][i]['name'], mk)
+                st['squares'] += 1
+                for cur in [None] + [j for j in dirs if j != i]:
+                    got = select(dirs, Wi, cur)
+                    if got == i:
+                        st['direct'] += 1
+                        continue
+                    # a twin: in the same direction to within the steal cone
+                    assert got is not None and dot14(dirs[got], d) >= COS_STEAL, \
+                        (sy['pois'][at]['name'], sy['pois'][i]['name'], cur, got)
+                    c, seen = got, set()
+                    while c != i:               # ...and Tab gets there
+                        assert c not in seen
+                        seen.add(c)
+                        c = tab_next(sy, c)
+                    st['twins'] += 1
+    if not quiet:
+        print('reach: %(views)d (arrival, POI, adapter) views: a square every time; the selection '
+              'took it directly %(direct)d times, by a twin and Tab %(twins)d; at most '
+              '%(most_in_view)d POIs in view at once (the cap is %%d)' % st % MAX_MARK)
+    return st
+
+
 def selfcheck():
     sy = KESTREL
     n = 0
@@ -1746,8 +2014,25 @@ def selfcheck():
     for ad, name, c in costs():
         assert 60000 < c['total'] < 700000, (ad, name, c['total'])
     n += 1
+    # 10. six squares reach every POI (the owner's condition, 2026-12-06)
+    rs = reach_report(sy, quiet=True)
+    assert rs['squares'] == rs['views'] and rs['direct'] > 0
+    n += 1
+    # 11. the contract's data: the NAV block fits its place in STATE, the
+    #     pack round-trips, every tunable is the constant it names
+    lay, total = nav_block_layout()
+    assert total <= RRNV_MAX and lay[0][1] == 0
+    pk = pack_systems([sy])
+    (nm, seed, npoi, rec), = unpack_systems(pk)
+    assert nm == sy['name'] and seed == sy['seed'] and npoi == len(sy['pois'])
+    assert rec[:len(b)] == b and len(pk) == 16 + 16 + PACK_REC
+    for name, val, unit, why in TUNABLES:
+        assert globals()[name] == val, name
+    assert [s_[0] for s_ in SITUATIONS] == ['POI', 'SCAN_FIGHT', 'SCAN_DEEP', 'HAIL_STN', 'HAIL_TAKEN']
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
-          '%d areas proved)' % (n, len(b), worst, st['areas']))
+          '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes)'
+          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total))
 
 
 def main():
@@ -1779,6 +2064,27 @@ def main():
         print('KESTREL: %d bytes (%d head, %d x %d POIs, %d x %d zones, %d x %d tables, %d x %d names)'
               % (len(b), SYS_HEAD, len(KESTREL['pois']), POI_BYTES, len(KESTREL['zones']), ZONE_BYTES,
                  len(KESTREL['encs']), ENC_BYTES, len(KESTREL['pois']), NAME_BYTES))
+        return
+    if a.cmd == 'reach':
+        return reach_report(KESTREL)
+    if a.cmd == 'tunables':
+        for name, val, unit, why in TUNABLES:
+            print('%-14s %7d %-12s %s' % (name, val, unit, why))
+        return
+    if a.cmd == 'block':
+        lay, total = nav_block_layout()
+        for name, at, sz in lay:
+            print('%3d  %-7s %3d' % (at, name, sz))
+        print('NAV block: %d bytes of %d' % (total, RRNV_MAX))
+        return
+    if a.cmd == 'emit':
+        print(emit(a.out if a.out != 'nav-pics' else 'build/rrgen'))
+        return
+    if a.cmd == 'pack':
+        data = pack_systems([KESTREL])
+        with open(a.out if a.out != 'nav-pics' else 'build/SYSTEMS.RRD', 'wb') as f:
+            f.write(data)
+        print('SYSTEMS.RRD: %d bytes, %d system(s)' % (len(data), 1))
         return
     if a.cmd == 'pics':
         for p in pics(a.out, tuple(a.adapters.split(','))):

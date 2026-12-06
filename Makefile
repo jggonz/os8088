@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk
+RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk rrnav
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
 # (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),

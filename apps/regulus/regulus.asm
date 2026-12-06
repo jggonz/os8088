@@ -7,10 +7,12 @@
 ; the game that ever calls the kernel:
 ;
 ;   * the identity: the header, the window, every callback (SPEC.md 20.12.5)
-;   * the launch claim: seven module SLOTS and five shared DATA segments, all
-;     OP_ZERO parts of one carve, granted or refused before a sector is read
-;   * the module manager: a lazy part read into its slot (os88pinto.inc),
-;     checked, bound and INITed; rr_mcall, the far call into a slot
+;   * the launch claim: eight module SLOTS, five shared DATA segments and the
+;     module cache's rows, all OP_ZERO parts of one carve, granted or refused
+;     before a sector is read
+;   * the module manager: a lazy part read into its slot (os88pinto.inc) AT THE
+;     DOOR and kept in the module cache; a load is a copy out of it, checked,
+;     bound and INITed; rr_mcall, the far call into a slot
 ;   * the services modules far-call back into (rr_svc)
 ;   * the one fullscreen bracket and the frame loop inside it
 ;   * the debug block, at RR_DBG_OFF, and the taps
@@ -36,7 +38,13 @@
 rr_dbg:
     db 'RRDB'
     db RR_ABI
-    times RRDB_SIZE - 5 db 0
+    times RRDB_NMOD - 5 db 0
+    db RR_NMOD                  ; (a host walks the cache directory with it)
+    times RRDB_INFO - RRDB_NMOD - 1 db 0
+    dw rr_info, rr_cdir         ; RRDB_INFO, RRDB_CDIR
+    times RRDB_MDIR - RRDB_CDIR - 2 db 0    ; (RRDB_CTOP: the cache rows' tops)
+    dw rr_mdir                  ; RRDB_MDIR
+    times RRDB_SIZE - RRDB_MDIR - 2 db 0
 %if (rr_dbg - $$) != RR_DBG_OFF || ($ - rr_dbg) != RRDB_SIZE
  %error "the debug block is RRDB_SIZE bytes at RR_DBG_OFF"
 %endif
@@ -55,9 +63,9 @@ rr_opt:                         ; THE OPTIONS RECORD (rrabi.inc RRO_*,
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
 RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
-RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache (7.4)...
-RR_ROW_MOD      equ RR_ROW_CACHE + 1        ; ...then the lazy modules
-RR_NWORD        equ RR_ROW_CACHE + 1        ; data segment words we hold
+RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
+RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
+RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
@@ -216,18 +224,20 @@ rr_fly:
 .av:
     mov [rr_info + RRI_FREE], bx
     mov [rr_info + RRI_LARGE], ax
-    mov byte [rr_vp], 0         ; a VGA or an EGA with mode 0Dh: slot V's
+    ; --- THE ALTERNATES (REGULUS-SPEC 7.1): of a slot whose directory rows
+    ; are RRMC_ALT, the ONE this machine loads - rr_alt, a byte a slot
+    ; (rr_vid slot V's, rr_r3id slot W2's). A new alternate is a row of
+    ; rr_mdir and a line here.
+    mov byte [rr_vid], RRM_VP   ; a VGA or an EGA with mode 0Dh: slot V's
     mov byte [rr_r3id], RRM_R3DP ; occupant is VP, not VID, and slot W2's
-    test word [rr_caps], 1 << FSXM_VGA0D ; the planar R3D (rr_mapid;
-    jz .nvp                     ; REGULUS-SPEC 8.3, 11.5)
+    test word [rr_caps], 1 << FSXM_VGA0D ; the planar R3D (REGULUS-SPEC 8.3,
+    jz .nvp                     ; 11.5)
     cmp byte [rr_kind], VID_VGA ; (the CAPS' answer, kept: OSAPI_MEM_P took
-    je .vp                      ; AX and DX)
+    je .r3                      ; AX and DX)
     cmp byte [rr_kind], VID_EGA
-    jne .nvp
-.vp:
-    inc byte [rr_vp]
-    jmp short .r3
+    je .r3
 .nvp:                           ; else the format VID's PICK takes first:
+    mov byte [rr_vid], RRM_VID
     mov byte [rr_r3id], RRM_R3DH ; a LONE Hercules - the kernel will flip to
     test word [rr_caps], FSXC_PAGE1 ; its page 1 (SPEC.md 53.10.2) - draws
     jnz .r3                     ; the hidden page (REGULUS-SPEC 8.4); a
@@ -250,10 +260,33 @@ rr_fly:
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_RESUME ; (a return door that had no
+    jnz .door                   ; disk: this Enter goes back into the flight)
+    mov byte [rr_emode], RRMO_TITLE
+    ; --- THE DOOR PROPER, and THE RETURN DOOR (REGULUS-SPEC 7.4): everything
+    ; a bracket cannot do on every kernel - read a part - is done here, and a
+    ; bracket that wanted a module the cache does not hold comes back to
+    ; here for it (rr_redo), STATE and SCENE as they stood
+.door:
     call rr_cfill               ; THE MODULE CACHE: the door's only reads
-    xor al, al
-    call rr_setmode             ; the first mode's modules, loaded and INITed
     jc .bad
+    mov al, [rr_emode]
+    call rr_setmode             ; the mode's modules, loaded and INITed
+    jc .bad
+    xor ax, ax
+    xchg al, [rr_want]          ; a module a load inside the bracket wanted
+    or al, al                   ; and the mode does not name (F10's DBG)
+    jz .prep
+    call rr_mapid
+    jc .prep
+    mov bl, [si + 1]
+    xor bh, bh
+    shl bx, 1
+    cmp al, [rr_slnv + bx + 1]
+    je .prep
+    call rr_mload
+    jc .bad
+.prep:
     mov si, rr_rlist
     mov di, rr_rlist_bank
     call os88real_prep          ; every segment word's real-mode twin, banked
@@ -274,10 +307,28 @@ rr_fly:
     call OSAPI_FSX_RUN
     mov si, rr_t_fsx
     jc .say
+    xor al, al
+    xchg al, [rr_redo]
+    or al, al
+    jz .ran
+    call rr_dwrite              ; (a write the bracket deferred: its bytes are
+    mov al, [rr_dbg + RRDB_MODE] ; in a slot the loads are about to reuse)
+    mov [rr_emode], al          ; THE RETURN DOOR: the mode the bracket was
+    or byte [rr_dbg + RRDB_FLAGS], RRDF_RESUME ; in (or going to), resumed
+    mov ax, cs                  ; (who we are HERE again: a real-mode bracket
+    mov [rr_scs], ax            ; left its copy's paragraphs in these, and the
+    mov ax, ds                  ; loads below bind the modules with them)
+    mov [rr_sds], ax
+    jmp .door
+.ran:
     cmp byte [rr_dbg + RRDB_ERR], 0
     je .out
 .bad:
     call rr_unload_all
+    mov si, rr_t_disk           ; K5: a part or a module's file could not be
+    cmp byte [rr_dbg + RRDB_ERR], RRE_READ ; read - the disk is out. Enter
+    je .say                     ; tries again (and a resumed flight stays so)
+    and byte [rr_dbg + RRDB_FLAGS], ~RRDF_RESUME & 0xFF
     mov si, rr_t_mod
 .say:
     push ds
@@ -337,6 +388,8 @@ rr_main:
     mov [rr_stk], ax
     mov [rr_inp], ax
     mov [rr_kn], al
+    mov [rr_kc], ax             ; (both mode slots' places in the key queue)
+    inc word [rr_info + RRI_DOORS]
     mov [rr_quit], al
     mov [rr_nreq], al
     mov [rr_cross], al
@@ -349,7 +402,7 @@ rr_main:
     je .real                    ; in kern_mega's protected mode
     or al, RRDF_PM
 .real:
-    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST) & 0xFF
+    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST | RRDF_RESUME) & 0xFF
     or [rr_dbg + RRDB_FLAGS], al
     call rr_bindall             ; every loaded module's cells, as they are now
     mov byte [rr_hookon], 1
@@ -638,6 +691,34 @@ rr_input:
     jmp short .k
 .kd:
     mov [rr_inp], dx
+    ; THE KEY QUEUE (REGULUS-SPEC 6.2): what its OWNER slot has read goes -
+    ; M1's, or M2's in a mode with RRMF_KEYM2 - and the other mode slot's
+    ; place moves down with it
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh
+    mov al, [rr_modeflg + bx]
+    xor bx, bx
+    test al, RRMF_KEYM2
+    jz .own
+    inc bx
+.own:
+    mov ah, [rr_kslot + bx]     ; (rr_slnv's offset of the owner's id)
+    mov [rr_kfl], ax            ; AL = the mode's flags, AH = that offset
+    xor cx, cx
+    xchg cl, [rr_kc + bx]       ; CX = keys the owner took
+    jcxz .ring
+    xor bl, 1
+    sub [rr_kc + bx], cl
+    jnc .oth
+    mov byte [rr_kc + bx], 0
+.oth:
+    sub [rr_kn], cl
+    mov si, cx
+    shl si, 1
+    add si, rr_kq
+    mov di, rr_kq
+    mov cx, RR_NKEY             ; (the tail copied is past the count: unread)
+    rep movsw
 .ring:
     mov ah, 1
     int 16h
@@ -646,14 +727,14 @@ rr_input:
     int 16h
     cmp ax, 4400h               ; F10: the debugger in or out, in every mode
     je .f10                     ; (REGULUS-SPEC 6.2, 16), never queued
-    mov bl, [rr_dbg + RRDB_MODE]
-    xor bh, bh                  ; a mode that takes the keys (RRMF_KEYS) gets
-    test byte [rr_modeflg + bx], RRMF_KEYS  ; every one, Esc included, from
-    jz .esc                     ; RRSV_KEY - while its module is home. The
-    cmp byte [rr_slnv + RRS_M1 * 2 + 1], 0  ; ring is DRAINED into a queue
-    je .esc                     ; of RR_NKEY a frame, the rest dropped: a
-    mov bl, [rr_kn]             ; held key's repeats must not fill the BIOS
-    cmp bl, RR_NKEY             ; ring and lose the next key pressed
+    test byte [rr_kfl], RRMF_KEYS ; a mode that takes the keys gets every
+    jz .esc                     ; one, Esc included, from RRSV_KEY - while
+    mov bl, [rr_kfl + 1]        ; the queue's owner is home. The ring is
+    xor bh, bh                  ; DRAINED into a queue of RR_NKEY, the rest
+    cmp byte [rr_slnv + bx], 0  ; dropped: a held key's repeats must not fill
+    je .esc                     ; the BIOS ring and lose the next key pressed
+    mov bl, [rr_kn]
+    cmp bl, RR_NKEY
     jae .ring
     inc byte [rr_kn]
     shl bx, 1
@@ -850,6 +931,12 @@ rr_mailbox:
     jc .on
     jmp .ok
 .on:
+    cmp byte [rr_dbg + RRMB_CMD], RRMB_EVICT ; a KEEP image out of the cache:
+    jne .nb                     ; a test's way to a miss (7.4)
+    mov al, [rr_dbg + RRMB_ARG0]
+    call rr_cevid
+    jmp .err
+.nb:
     mov ax, RRMB_NONE           ; nobody answers that command
     jmp .done
 
@@ -946,6 +1033,13 @@ rr_setmode:
     cmp al, RR_NMODE
     jae .bad
     mov [rr_dbg + RRDB_MODE], al
+    mov bx, [rr_kc]             ; the key queue may change OWNER with the
+    cmp bl, bh                  ; mode: a key either mode slot has read is
+    jae .kc                     ; read (the new owner must not take the Esc
+    mov bl, bh                  ; that left the old one's screen)
+.kc:
+    mov bh, bl
+    mov [rr_kc], bx
     xor ah, ah
     shl ax, 1
     mov bx, ax
@@ -972,13 +1066,13 @@ rr_setmode:
     mov al, [si + bx]           ; the occupant this row wants (0 = as it is)
     or al, al
     jz .l
-    call rr_mapid
-    shl bx, 1
+    call rr_mapid               ; (an id of no directory row: rr_mload's
+    shl bx, 1                   ; to refuse)
     cmp al, [rr_slnv + bx + 1]
     je .l
     call rr_mload
     jnc .l
-    ret
+    ret                         ; (RRE_AGAIN: the return door sets it again)
 .ok:
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh                  ; a mode that draws its own screen whole (VID's
@@ -1000,46 +1094,40 @@ rr_setmode:
     stc
     ret
 
-; rr_mload - AL = a module id: read its part into its slot, check it, bind it,
-; INIT it. The slot's occupant is EXITed first. CF=1 = AL an RRE_* (and
-; RRDB_ERR), and the slot is empty. Clobbers everything but DS.
+; rr_mload - AL = a module id: its image COPIED out of the module cache into
+; its slot (REGULUS-SPEC 7.1, 7.4), checked, bound, INITed. The slot's
+; occupant is EXITed first. CF=1 = AL an RRE_* (and RRDB_ERR), and the slot
+; is empty. A module the cache does not hold: at the door it is read (and
+; cached if there is room for it); INSIDE THE BRACKET nothing is read on any
+; kernel - the game leaves the bracket for the RETURN DOOR (rr_fly) and
+; comes back, CF=1 AL = RRE_AGAIN meanwhile. Clobbers everything but DS.
 rr_mload:
-    call rr_mapid
-    mov si, rr_mdir
-.f:
-    mov ah, [si]
-    or ah, ah
-    jz .nomod
-    cmp ah, al
-    je .found
-    add si, 3
-    jmp short .f
-.nomod:
+    call rr_mapid               ; AL = this machine's id, SI -> its row
+    jnc .found
     mov al, RRE_NOMOD
     jmp .fail
 .found:
     mov [rr_ld_id], al
-    mov ax, [si + 1]            ; AL = its slot, AH = its row
-    mov [rr_ld_slot], ax
+    mov [rr_ld_row], si
+    mov al, [si + 1]
+    mov [rr_ld_slot], al
     call rr_munload             ; (AL = the slot)
     mov bl, [rr_ld_slot]
-    xor bh, bh
-    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10
-    shl dh, 1
-    shl dh, 1
-    xor dl, dl
-    mov [rr_ld_cap], dx
-    shl bx, 1
-    mov es, [rr_segd + bx]
-    mov bl, [rr_ld_slot + 1]    ; THE MODULE CACHE (REGULUS-SPEC 7.4): its
-    sub bl, RR_ROW_MOD          ; image copied, no disk and no kernel call -
-    xor bh, bh                  ; which is what makes a load inside a
-    shl bx, 1                   ; real-mode bracket on kern_mega work
-    shl bx, 1
-    mov si, [rr_cdir + bx]      ; SI = its paragraph in the cache
+    call rr_ldcap               ; ES = the slot, rr_ld_cap its bytes
+    mov bx, [rr_ld_row]
+    sub bx, rr_mdir
+    shl bx, 1                   ; BX = its entry of the cache directory
+    mov si, [rr_cdir + bx + RRCD_PARA]
     cmp si, 0FFFFh
-    je .disk                    ; not held: the disk, as before the cache
-    mov ax, [rr_cdir + bx + 2]  ; AX = its length
+    je .miss
+    inc word [rr_cclk]          ; held: the load clock stamps it (the least
+    mov ax, [rr_cclk]           ; recently LOADED goes first)
+    mov [rr_cdir + bx + RRCD_STAMP], ax
+    inc word [rr_info + RRI_CLOAD]
+    mov ax, [rr_cdir + bx + RRCD_LEN]
+    mov bl, [rr_cdir + bx + RRCD_ROW]
+    xor bh, bh
+    shl bx, 1
     mov cl, 4
     shl si, cl
     mov cx, ax
@@ -1047,23 +1135,29 @@ rr_mload:
     shr cx, 1                   ; which is zeroed below)
     xor di, di
     push ds
-    mov ds, [rr_segd + RR_ROW_CACHE * 2]
+    mov ds, [rr_segd + RR_ROW_CACHE * 2 + bx]
     cld
     rep movsw
     pop ds
     xchg ax, cx                 ; CX = the image's bytes, at ES:0
     jmp short .got
-.disk:
-    inc word [rr_info + RRI_CREAD]
-    mov al, [rr_ld_slot + 1]
-    call op_row                 ; SI -> the part's row
-    mov di, op_name
-    mov al, [op_table + OP_T_FMT]
-    call op_into                ; CX = the image's bytes, at ES:0
-    jnc .got
-    mov bx, ax                  ; an OPI_E_* -> its RRE_*
-    mov al, [rr_opie + bx - 1]
-    jmp .fail
+.miss:
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz .door
+    inc word [rr_info + RRI_CMISS] ; THE RETURN DOOR: asked for, and the
+    mov al, [rr_ld_id]          ; bracket left after this frame
+    mov [rr_want], al
+    mov al, 1
+    mov [rr_redo], al
+    mov [rr_quit], al
+    mov al, RRE_AGAIN
+    stc
+    ret
+.door:
+    mov si, [rr_ld_row]
+    mov ah, RRCR_MUST           ; (cached if there is room; it evicts
+    call rr_cread               ; nothing - the fill did, for rr_want alone)
+    jc .fail
 .got:
     mov al, RRE_MAGIC
     cmp word [es:RRH_MAGIC], 'RR'
@@ -1107,11 +1201,15 @@ rr_mload:
     mov bh, RRV_INIT
     call rr_mcall
     jnc .ok
+    push ax
     mov bl, [rr_ld_slot]        ; INIT refused: the slot is emptied WITHOUT
     xor bh, bh                  ; an EXIT (it never came up)
     shl bx, 1
     mov word [rr_slnv + bx], 0
     call rr_dbgsync
+    pop ax
+    cmp ax, RRE_READ            ; (a file it needs could not be read: the
+    je .fail                    ; door's "insert the disk", K5)
     mov al, RRE_INIT
 .fail:
     mov [rr_dbg + RRDB_ERR], al
@@ -1119,85 +1217,300 @@ rr_mload:
 .ok:
     ret
 
-; rr_cfill - THE MODULE CACHE (REGULUS-SPEC 7.4), at the door: every module
-; this machine loads (rr_mine: VID or VP, and ONE of the three R3D builds)
-; read with op_into into
-; its own slot - empty at the door, and the read buffer it always was - and
-; its image copied to the cache's next paragraph, in part order, which is the
-; file's. Filled once for the window's life, again only when the modules
-; it was filled for are not this door's (rr_r3id). A part that does not
-; fit or cannot be read is not held: its load reads the disk (rr_mload).
-; Clobbers everything but DS.
-rr_cfill:
-    mov al, [rr_r3id]           ; (the R3D build names the machine: R3DP is
-    cmp al, [rr_cfor]           ; VP's, the other two VID's)
-    je .x                       ; held already, for this machine's modules
-    mov [rr_cfor], al
-    push ds
-    pop es
-    mov di, rr_cdir             ; every row: not held
-    mov cx, RR_NMOD * 2
-    mov ax, 0FFFFh
-    cld
-    rep stosw
-    mov word [rr_info + RRI_CPARA], 0
-    mov si, rr_mdir
-.l:
-    mov al, [si]
-    or al, al
-    jz .x
-    push si
-    call rr_mine
-    jne .n                      ; another machine's alternate: not held
-    mov bl, [si + 1]
+; rr_ldcap - BL = a slot: ES = its segment, rr_ld_cap and DX = its bytes.
+; Clobbers BX
+rr_ldcap:
     xor bh, bh
-    mov dh, [rr_slotkb + bx]    ; the slot's capacity, KB << 10
+    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10
     shl dh, 1
     shl dh, 1
     xor dl, dl
+    mov [rr_ld_cap], dx
     shl bx, 1
     mov es, [rr_segd + bx]
-    mov al, [si + 2]            ; the part's row
-    push ax
-    call op_row                 ; SI -> it
+    ret
+
+; -----------------------------------------------------------------------------
+; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW rows of the launch claim and
+; a directory over them (rr_cdir, an RRCD_* entry a rr_mdir row). An image
+; lies whole in one row; a row fills upward (RRDB_CTOP) and is closed up
+; when an image leaves it. PIN modules are never evicted; KEEP modules go
+; least recently LOADED first. Nothing here runs inside the bracket but the
+; copy out (rr_mload) and the host's rr_cevid.
+; -----------------------------------------------------------------------------
+
+; rr_cfill - at the door: every module this machine loads (rr_mine) that the
+; cache does not hold, in the directory's order - the file's, so the reads
+; walk it forwards - read into its own slot (empty at a door, and the read
+; buffer it always was) and stored. A PIN module evicts KEEP images to get
+; in, and so does the module a bracket came back for (rr_want); any other
+; KEEP module that finds no room is NOT READ. Emptied first when it was
+; filled for other alternates (the window moved to another display).
+; CF=1: a read failed, AL and RRDB_ERR = the RRE_*. Clobbers all but DS
+rr_cfill:
+    push ds
+    pop es
+    mov si, rr_alt
+    mov di, rr_cfor
+    mov cx, RR_NSLOT
+    cld
+    repe cmpsb
+    je .have
+    mov si, rr_alt
+    mov di, rr_cfor
+    mov cx, RR_NSLOT
+    rep movsb
+    mov di, rr_cdir             ; every entry: not held
+    mov cx, RR_NMOD * (RRCD_SIZE / 2)
+    mov ax, 0FFFFh
+    rep stosw
+    inc ax
+    mov [rr_info + RRI_CPARA], ax
+    mov di, rr_dbg + RRDB_CTOP
+    mov cx, RR_NCROW
+    rep stosw
+.have:
+    mov si, rr_mdir
+.l:
+    cmp byte [si], 0
+    je .x                       ; (CF = 0)
+    call rr_mine
+    jne .n                      ; another machine's alternate: not held
+    mov bx, si
+    sub bx, rr_mdir
+    shl bx, 1
+    cmp word [rr_cdir + bx + RRCD_PARA], 0FFFFh
+    jne .n                      ; held already
+    mov ax, (RRCR_EVICT << 8) | RRMC_KEEP
+    test [si + 3], al
+    jz .rd                      ; PIN
+    mov al, [si]
+    cmp al, [rr_want]
+    je .rd                      ; the KEEP module a bracket came back for
+    xor ah, ah
+.rd:
+    push si
+    call rr_cread
+    pop si
+    jc .bad
+.n:
+    add si, RRMD_SIZE
+    jmp short .l
+.bad:
+    mov [rr_dbg + RRDB_ERR], al
+    stc
+.x:
+    ret
+
+; rr_cread - SI -> a directory row, AH = RRCR_*: room found for its image
+; (rr_croom, by the part table's length), its part read with op_into into
+; its own slot, and the image copied to that room. Without RRCR_MUST a part
+; that finds no room is not read (CX = 0). CF=0: CX = the image's bytes at
+; ES:0, ES = the slot. CF=1: AL = an RRE_*. Clobbers everything but DS
+RRCR_EVICT  equ 1               ; KEEP images may be evicted for it
+RRCR_MUST   equ 2               ; read it even if the cache cannot hold it
+rr_cread:
+    mov [rr_ld_row], si
+    mov [rr_crf], ah
+    mov al, [si + 2]
+    call op_row                 ; SI -> the part's row
+    mov ax, [si + OP_R_LEN]
+    mov [rr_crlen], ax
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    call rr_croom               ; rr_crrow = a cache row with that room
+    jnc .rd
+    xor cx, cx
+    test byte [rr_crf], RRCR_MUST
+    jz .x                       ; (CF = 0: not held, not read)
+.rd:
+    mov si, [rr_ld_row]
+    mov bl, [si + 1]
+    call rr_ldcap
+    mov al, [si + 2]
+    call op_row
     mov di, op_name
     mov al, [op_table + OP_T_FMT]
     call op_into                ; CX = the image's bytes, at ES:0
-    pop bx                      ; BL = the part's row
-    inc word [rr_info + RRI_CREAD]
-    jc .n
-    mov dx, cx                  ; DX = the image's bytes
-    add cx, 15
+    inc word [rr_info + RRI_CREAD]  ; (INC keeps CF)
+    jnc .st
+    mov bx, ax                  ; an OPI_E_* -> its RRE_*
+    mov al, [rr_opie + bx - 1]
+    stc
+    ret
+.st:
+    mov bx, [rr_crrow]
+    cmp bx, 0FFFFh
+    je .ok
+    cmp cx, [rr_crlen]
+    jne .ok                     ; (not the table's length: not stored)
+    mov di, [rr_dbg + RRDB_CTOP + bx]
+    mov si, [rr_ld_row]
+    mov dl, [si]                ; DL = its id
+    sub si, rr_mdir
+    shl si, 1                   ; SI = its entry
+    mov [rr_cdir + si + RRCD_PARA], di
+    mov [rr_cdir + si + RRCD_LEN], cx
+    mov dh, bl
+    shr dh, 1
+    xchg dl, dh
+    mov [rr_cdir + si + RRCD_ROW], dx   ; (the row, then the id)
+    inc word [rr_cclk]
+    mov ax, [rr_cclk]
+    mov [rr_cdir + si + RRCD_STAMP], ax
+    mov ax, [rr_crp]
+    add [rr_dbg + RRDB_CTOP + bx], ax
+    add [rr_info + RRI_CPARA], ax
+    push cx
     mov ax, cx
     mov cl, 4
-    shr ax, cl                  ; AX = its paragraphs
-    mov di, [rr_info + RRI_CPARA]
-    add ax, di
-    cmp ax, RR_CACHE_KB * 64
-    ja .n                       ; does not fit: not held
-    mov [rr_info + RRI_CPARA], ax
-    sub bl, RR_ROW_MOD
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    mov [rr_cdir + bx], di
-    mov [rr_cdir + bx + 2], dx
-    shl di, cl                  ; ES:0 -> the cache at DI, DX bytes
-    mov cx, dx
+    shl di, cl                  ; ES:0 -> the row at DI
+    mov cx, ax
     inc cx
     shr cx, 1
-    mov ax, [rr_segd + RR_ROW_CACHE * 2]
+    mov ax, [rr_segd + RR_ROW_CACHE * 2 + bx]
     push ds
+    push es
     push es
     pop ds
     mov es, ax
     xor si, si
+    cld
+    rep movsw
+    pop es
+    pop ds
+    pop cx
+.ok:
+    clc
+.x:
+    ret
+
+; rr_croom - AX = paragraphs wanted: rr_crrow = the first cache row with
+; that much free (x 2), evicting KEEP images, least recently loaded first,
+; while rr_crf allows (RRCR_EVICT) and one is left. CF=1: none (0FFFFh)
+rr_croom:
+    mov [rr_crp], ax
+.try:
+    xor bx, bx
+.r:
+    mov ax, [rr_ccap + bx]
+    sub ax, [rr_dbg + RRDB_CTOP + bx]
+    cmp ax, [rr_crp]
+    jae .fit
+    inc bx
+    inc bx
+    cmp bx, RR_NCROW * 2
+    jb .r
+    test byte [rr_crf], RRCR_EVICT
+    jz .no
+    call rr_cevict
+    jnc .try
+.no:
+    mov bx, 0FFFFh
+    stc
+.fit:
+    mov [rr_crrow], bx          ; (MOV keeps CF)
+    ret
+
+; rr_cevict - the least recently loaded KEEP image out of the cache (never
+; the row rr_cread is placing). CF=1: there is none. rr_cevid - AL = a module
+; id: that KEEP image out (the host's RRMB_EVICT); CF=1 AL = RRE_NOMOD: no
+; such KEEP image held. rr_cdrop - BX = a held entry: out, its row closed up
+; over it. Clobber everything but DS
+rr_cevid:
+    call rr_mfind
+    jc .no
+    test byte [si + 3], RRMC_KEEP
+    jz .no
+    mov bx, si
+    sub bx, rr_mdir
+    shl bx, 1
+    cmp word [rr_cdir + bx + RRCD_PARA], 0FFFFh
+    jne rr_cdrop
+.no:
+    mov al, RRE_NOMOD
+    stc
+    ret
+rr_cevict:
+    mov si, rr_mdir
+    xor bx, bx
+    mov di, 0FFFFh              ; DI = the oldest's entry, DX = its stamp
+    mov dx, di
+.l:
+    cmp byte [si], 0
+    je .d
+    test byte [si + 3], RRMC_KEEP
+    jz .n
+    cmp word [rr_cdir + bx + RRCD_PARA], 0FFFFh
+    je .n
+    cmp si, [rr_ld_row]
+    je .n
+    mov ax, [rr_cdir + bx + RRCD_STAMP]
+    cmp ax, dx
+    ja .n
+    mov dx, ax
+    mov di, bx
+.n:
+    add si, RRMD_SIZE
+    add bx, RRCD_SIZE
+    jmp short .l
+.d:
+    mov bx, di
+    inc di
+    stc
+    jz rr_cdrop.x               ; none
+rr_cdrop:
+    inc word [rr_info + RRI_CEVICT]
+    mov ax, [rr_cdir + bx + RRCD_LEN]
+    add ax, 15
+    mov cl, 4
+    shr ax, cl                  ; AX = the paragraphs it gives back
+    mov dx, 0FFFFh
+    xchg dx, [rr_cdir + bx + RRCD_PARA] ; DX = where they are
+    mov bl, [rr_cdir + bx + RRCD_ROW]
+    mov [rr_crow], bl
+    xor bh, bh
+    shl bx, 1
+    sub [rr_info + RRI_CPARA], ax
+    mov cx, [rr_dbg + RRDB_CTOP + bx]
+    sub [rr_dbg + RRDB_CTOP + bx], ax
+    sub cx, dx
+    sub cx, ax                  ; CX = the paragraphs above it: moved down
+    mov es, [rr_segd + RR_ROW_CACHE * 2 + bx]
+    mov di, dx
+    mov si, dx
+    add si, ax
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1                   ; (words)
+    mov bx, cx
+    mov cl, 4
+    shl di, cl
+    shl si, cl
+    mov cx, bx
+    push ds
+    push es
+    pop ds
+    cld
     rep movsw
     pop ds
-.n:
-    pop si
-    add si, 3
-    jmp short .l
+    mov si, rr_cdir             ; ...and their entries with them
+    mov cx, RR_NMOD
+.f:
+    mov bx, [si + RRCD_PARA]
+    cmp bx, 0FFFFh
+    je .fn
+    cmp bx, dx
+    jb .fn
+    mov bl, [si + RRCD_ROW]
+    cmp bl, [rr_crow]
+    jne .fn
+    sub [si + RRCD_PARA], ax
+.fn:
+    add si, RRCD_SIZE
+    loop .f
+    clc
 .x:
     ret
 
@@ -1736,20 +2049,25 @@ rr_dwrite:
     call OSAPI_TOAST
 .x:
     ret
-rr_sv_key:                      ; the oldest key rr_input queued for the
-    xor ax, ax                  ; mode module, 0 none
-    cmp [rr_kn], al
-    je .x
-    dec byte [rr_kn]
-    mov ax, [rr_kq]
-    push ds
-    pop es
-    mov si, rr_kq + 2
-    mov di, rr_kq
-    mov cx, RR_NKEY - 1
-    rep movsw
-.x:
+rr_sv_key:                      ; the caller's next key of the queue, 0 none:
+    xor bx, bx                  ; slot M2 has a place of its own in it, every
+    mov ax, [bp - 2]            ; other caller M1's (REGULUS-SPEC 6.2). The
+    cmp ax, [rr_segd + RRS_M2 * 2] ; caller is told by its DS
+    jne .m1
+    inc bx
+.m1:
+    mov al, [rr_kc + bx]
+    cmp al, [rr_kn]
+    jae .none
+    inc byte [rr_kc + bx]
+    cbw
+    shl ax, 1
+    xchg ax, bx
+    mov ax, [rr_kq + bx]
     clc
+    ret
+.none:
+    xor ax, ax
     ret
 rr_sv_info:                     ; the INFO record's offset (REGULUS-SPEC 5.2)
     mov ax, rr_info
@@ -1959,6 +2277,7 @@ TOASTSTR rr_t_mod, 'A game module failed'
 TOASTSTR rr_t_fsx, 'No full screen here'
 TOASTSTR rr_t_dsav, 'Flight saved'
 TOASTSTR rr_t_dbad, 'Flight not saved'
+TOASTSTR rr_t_disk, 'Insert the Regulus disk'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
 rr_omagic:  db 'RRO', 1
@@ -1969,65 +2288,86 @@ rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
+    db RRS_M2_KB
+%if ($ - rr_slotkb) != RR_NSLOT
+ %error "rr_slotkb: a size per slot"
+%endif
+rr_ccap:    dw RR_CACHE0_KB * 64, RR_CACHE1_KB * 64 ; the cache rows, paragraphs
+%if ($ - rr_ccap) != RR_NCROW * 2 || RR_CACHE0_KB > 64 || RR_CACHE1_KB > 64
+ %error "rr_ccap: a size per cache row, and a row is one segment"
+%endif
+rr_kslot:   db RRS_M1 * 2 + 1, RRS_M2 * 2 + 1   ; the key queue's owner: rr_slnv's
+                                                ; offset of its id, M1 then M2
 
-; rr_mapid - AL = a module id -> the one this machine loads for it: VID is VP
-; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp), and R3D is the
-; build for the adapter's format (the door's rr_r3id)
-rr_mapid:
-    cmp al, RRM_R3D
-    je .r3
-    cmp al, RRM_VID
-    jne .x
-    cmp byte [rr_vp], 0
-    je .x
-    mov al, RRM_VP
+; rr_mfind - AL = a module id -> SI = its directory row; CF=1 none. Keeps
+; every other register
+rr_mfind:
+    mov si, rr_mdir
+.f:
+    cmp byte [si], 0
+    je .no
+    cmp [si], al
+    je .x                       ; (CF = 0)
+    add si, RRMD_SIZE
+    jmp short .f
+.no:
+    stc
 .x:
     ret
-.r3:
-    mov al, [rr_r3id]
+
+; rr_mapid - AL = a module id -> the one this machine loads for it, and SI =
+; that one's directory row: a row with RRMC_ALT is one of its slot's
+; ALTERNATES, and the door chose the slot's (rr_alt: VP for VID on a VGA or
+; an EGA that offers mode 0Dh, the R3D build for the adapter's format). A
+; mode row names any member of the set. CF=1: no such id. Keeps BX
+rr_mapid:
+    call rr_mfind
+    jc .x
+    test byte [si + 3], RRMC_ALT
+    jz .x                       ; (CF = 0)
+    push bx
+    mov bl, [si + 1]
+    xor bh, bh
+    mov al, [rr_alt + bx]
+    pop bx
+    jmp short rr_mfind
+.x:
     ret
 
-; rr_mine - AL = a directory id: ZF=1 when THIS machine loads it. A module
-; with no alternate always; of slot V's two (VID, VP) and slot W2's four
-; (R3D, R3DC, R3DP, R3DH) the one rr_mapid answers with. What the module cache
-; holds (rr_cfill). A new alternate is a line in rr_mapid; a new SET of
-; alternates one more first id here. Keeps AL
+; rr_mine - SI -> a directory row: ZF=1 when THIS machine loads it - a module
+; with no alternate always, an alternate when it is its slot's rr_alt. What
+; the module cache holds (rr_cfill). Keeps every register
 rr_mine:
-    push ax
-    mov ah, al                  ; AH = the id asked about
-    cmp al, RRM_VP              ; an alternate is ours when its set's first
-    jne .v                      ; id maps to it...
-    mov al, RRM_VID
-.v:
-    cmp al, RRM_R3DC
-    je .w
-    cmp al, RRM_R3DH
-    je .w
-    cmp al, RRM_R3DP
-    jne .m
-.w:
-    mov al, RRM_R3D
-.m:
-    call rr_mapid               ; ...and any other id maps to itself
-    cmp al, ah
-    pop ax
+    test byte [si + 3], RRMC_ALT
+    jz .x
+    push bx
+    mov bl, [si + 1]
+    xor bh, bh
+    mov bl, [rr_alt + bx]
+    cmp bl, [si]
+    pop bx
+.x:
     ret
 
-; THE MODULE DIRECTORY: db id, slot, the part's row. A new module is a line
-; here, a row in the part table below, a --part in the Makefile's rule and a
-; line in $(RRMODS) - REGULUS-SPEC 7 is the checklist.
+; THE MODULE DIRECTORY: db id, slot, the part's row, its class (RRMC_PIN or
+; RRMC_KEEP, | RRMC_ALT for one of its slot's alternates). A new module is a
+; line here, a row in the part table below, a --part in the Makefile's rule
+; and a line in $(RRMODS) - REGULUS-SPEC 7.3 is the checklist. A new
+; ALTERNATE is the same and the door's line that picks it (rr_fly).
+RRMD_SIZE   equ 4
 rr_mdir:
-    db RRM_VID, RRS_V,  RR_ROW_MOD + 0
-    db RRM_R3D, RRS_W2, RR_ROW_MOD + 1
-    db RRM_DBG, RRS_X1, RR_ROW_MOD + 2
-    db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
-    db RRM_SND, RRS_S,  RR_ROW_MOD + 4
-    db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
-    db RRM_VP,  RRS_V,  RR_ROW_MOD + 6
-    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7
-    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8
-    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9
-RR_NMOD     equ ($ - rr_mdir) / 3   ; (rr_cdir: a cache entry a row)
+    db RRM_VID,  RRS_V,  RR_ROW_MOD + 0,  RRMC_PIN | RRMC_ALT
+    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 1,  RRMC_PIN | RRMC_ALT
+    db RRM_DBG,  RRS_X1, RR_ROW_MOD + 2,  RRMC_KEEP
+    db RRM_FLT,  RRS_W1, RR_ROW_MOD + 3,  RRMC_PIN
+    db RRM_SND,  RRS_S,  RR_ROW_MOD + 4,  RRMC_PIN
+    db RRM_SHL,  RRS_M1, RR_ROW_MOD + 5,  RRMC_PIN
+    db RRM_VP,   RRS_V,  RR_ROW_MOD + 6,  RRMC_PIN | RRMC_ALT
+    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7,  RRMC_PIN | RRMC_ALT
+    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8,  RRMC_PIN | RRMC_ALT
+    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_PIN | RRMC_ALT
+    db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_KEEP
+RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE   ; (rr_cdir: an entry a row)
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -2058,6 +2398,12 @@ rr_keys:
     dw RRIN_NEXT                ; Tab
     db 0x21
     dw RRIN_FLARE               ; F
+    db 0x31
+    dw RRIN_NAV                 ; N
+    db 0x24
+    dw RRIN_JUMP                ; J
+    db 0x1C
+    dw RRIN_ACT                 ; Enter
     db 0
 
 ; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave
@@ -2067,21 +2413,29 @@ rr_keys:
 ; loads them all and no mode change reads the disk: a real-mode bracket on
 ; kern_mega refuses a load (6.3). Rows are RRMO_* (rrabi.inc).
 rr_modetab: dw rr_mtitle, rr_msetup, rr_mflight, rr_mresult, rr_mdemo
+            dw rr_msystem, rr_mjump, rr_mmap, rr_mdock, rr_mpanel
 %if ($ - rr_modetab) != RR_NMODE * 2
  %error "rr_modetab: one row per RRMO_*"
 %endif
-RRMF_SPKMUS equ 1               ; the speaker may play music (RRSNI_SPKMUS)
-RRMF_KEYS   equ 2               ; the keys, Esc too, go to M1 (RRSV_KEY)
-RRMF_VSET   equ 4               ; entered inside the bracket: the video mode
-                                ; is set afresh and VID draws its cockpit
-rr_modeflg:                     ; by mode row
+rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_SPKMUS | RRMF_KEYS  ; title
     db RRMF_SPKMUS | RRMF_KEYS  ; setup
     db RRMF_KEYS | RRMF_VSET    ; flight
     db RRMF_SPKMUS | RRMF_KEYS  ; result
     db RRMF_KEYS | RRMF_VSET    ; the demo
-%macro RR_ALL 0                 ; the occupants: everything, in every row
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0
+    db RRMF_KEYS | RRMF_VSET    ; system
+    db RRMF_KEYS                ; jump (entered from SYSTEM: the cockpit stands)
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; the map
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; docked
+    db RRMF_KEYS | RRMF_KEYM2   ; the panel
+%if ($ - rr_modeflg) != RR_NMODE
+ %error "rr_modeflg: a byte per RRMO_*"
+%endif
+%macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0 ; flight needs, in
+%endmacro                       ; every row - and never NAV (slot M2 as it is)
+%macro RR_ALLN 0                ; ...and of a SYSTEM's: the same and NAV
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV
 %endmacro
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
 rr_msetup:                      ; ship to turn and draws its own screen
@@ -2117,6 +2471,44 @@ rr_mdemo:                       ; the attract demo: a fight whose inputs SHL
     db RRS_V, RRV_V_PRESENT     ; it draws the hidden page, shown with the
     db RRS_M1, RRV_M_FRAME      ; frame, never the page just left - 8.3)
     db 0FFh
+; --- PHASE 2's rows (REGULUS-SPEC 15.1, 17): a SYSTEM's modes name NAV in
+; slot M2, beside FLT and SHL. SHL's FRAME is in every row that ticks, so F9,
+; the F keys, the notes and Esc are where they are in a fight.
+rr_msystem:                     ; flying in a system: NAV ticks FIRST (its
+    RR_ALLN                     ; spool's autopilot substitutes the input
+    db RRS_M2, RRV_M_TICK       ; word FLT then flies by: RRSV_SETINP)
+    db RRS_W1, RRV_W1_TICK
+    db 0FFh
+    db RRS_W1, RRV_W1_FRAME     ; FLT's packet...
+    db RRS_M2, RRV_M_FRAME      ; ...and NAV's markers into it
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_HUD
+    db RRS_V, RRV_V_PRESENT
+    db RRS_M1, RRV_M_FRAME
+    db 0FFh
+rr_mjump:                       ; a jump: NAV ticks alone and writes the
+    RR_ALLN                     ; whole packet
+    db RRS_M2, RRV_M_TICK
+    db 0FFh
+    db RRS_M2, RRV_M_FRAME
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_HUD
+    db RRS_V, RRV_V_PRESENT
+    db RRS_M1, RRV_M_FRAME
+    db 0FFh
+rr_mmap:                        ; the map and an interaction's screen: NAV
+rr_mdock:                       ; draws the card itself; nothing ticks, and
+    RR_ALLN                     ; the keys are NAV's (RRMF_KEYM2)
+    db 0FFh
+    db RRS_M2, RRV_M_FRAME
+    db 0FFh
+rr_mpanel:                      ; THE PANEL (REGULUS-SPEC 17.12): a text
+    RR_ALLN                     ; facility whose placement is not decided.
+    db 0FFh                     ; This row hosts the kind that takes the VIEW:
+    db RRS_M2, RRV_M_FRAME      ; its owner writes the packet (a sub-window
+    db RRS_W2, RRV_W2_DRAW      ; object, or nothing), nothing ticks, no HUD
+    db RRS_V, RRV_V_PRESENT
+    db 0FFh
 
 ; os88real.inc's list: every word below that holds a segment, and its bank
 rr_rlist:
@@ -2137,7 +2529,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 10
+    OS88_PARTS_BEGIN RR_ROW_MOD + 11
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -2145,22 +2537,25 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 4  slot S
       OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 5  slot X1
       OS88_PART OP_SEG, OP_ZERO, RRS_X2_KB          ; 6  slot X2
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 7  STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 8  SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 9  COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 10 TABLES
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
-      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE_KB      ; 12 the module cache
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rr3dh.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrdbg.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrflt.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrsnd.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrshl.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrvp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dc.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dk.bin
+      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 7  slot M2
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 8  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 9  SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 10 COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 11 TABLES
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 12 MODELS
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE0_KB     ; 13 the module cache, row 0
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE1_KB     ; 14 ...and row 1
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvid.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rr3dh.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrdbg.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrflt.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrsnd.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rrshl.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrvp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dc.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rr3dp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rr3dk.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rrnav.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -2192,8 +2587,11 @@ RRVAR rr_tnow, 4                ; ...and when this one was called
 RRVAR rr_tsnd, 2                ; the sound service's counts since that
 RRVAR rr_ts0, 2                 ; ...and the clock's low word as one began
 RRVAR rr_inp, 2                 ; the tick's input word
-RRVAR rr_kn, 1                  ; keys queued for the mode module (RRSV_KEY)
-RRVAR rr_kq, RR_NKEY * 2
+RRVAR rr_kn, 1                  ; keys queued for the mode modules (RRSV_KEY)
+RRVAR rr_kc, 2                  ; ...how many of them slot M1 has read, and M2
+RRVAR rr_kfl, 2                 ; this frame: db the mode's RRMF_*, db rr_slnv's
+                                ; offset of the queue's owner's id
+RRVAR rr_kq, RR_NKEY * 2 + RR_NKEY * 2  ; (and the tail rr_input's move reads)
 RRVAR rr_dpm, 1                 ; the door ran protected (kern_mega)
 RRVAR rr_dfon, 1                ; a write kept for the bracket's exit...
 RRVAR rr_dfidx, 2               ; ...rr_segd's offset of its segment word
@@ -2214,7 +2612,8 @@ RRVAR rr_mi, 1
 RRVAR rr_nreq, 1
 RRVAR rr_reqi, 1
 RRVAR rr_ld_id, 1
-RRVAR rr_ld_slot, 2             ; db the slot, db the part's row
+RRVAR rr_ld_slot, 1
+RRVAR rr_ld_row, 2              ; its rr_mdir row
 RRVAR rr_ld_cap, 2
 RRVAR rr_tapv, 2
 RRVAR rr_lp, 2
@@ -2223,17 +2622,27 @@ RRVAR rr_ltick, 2
 RRVAR rr_lframe, 2
 RRVAR rr_vtry, 2
 RRVAR rr_caps, 2
-RRVAR rr_vp, 1                  ; slot V is VP (a VGA or an EGA: rr_mapid)
-RRVAR rr_r3id, 1                ; slot W2's R3D build, by format (rr_mapid)
+RRVAR rr_alt, RR_NSLOT          ; by slot: of its ALTERNATES (RRMC_ALT), the
+rr_vid      equ rr_alt + RRS_V  ; id this machine loads - slot V's (VID, VP)
+rr_r3id     equ rr_alt + RRS_W2 ; and slot W2's R3D build, by format; 0 none
 RRVAR rr_pwin, 2                ; RRSV_SEGAT's window (kern_mega PM), 0 none
 RRVAR rr_lflip, 4               ; RRSV_LATCH: the clock at the last RRP_NOW
 RRVAR rr_vt, 4                  ; flip, a retrace's (the anchor), the period
 RRVAR rr_vper, 2                ; (0 not measured), none to be had, and a
 RRVAR rr_vnone, 1               ; flip pending
 RRVAR rr_lpend, 1
-RRVAR rr_cfor, 1                ; the cache was filled for this rr_r3id; 0 empty
-RRVAR rr_cdir, RR_NMOD * 4      ; per rr_mdir row: dw its paragraph in the
-                                ; cache (0FFFFh not held), dw its length
+RRVAR rr_cfor, RR_NSLOT         ; the rr_alt the cache was filled for; 0s empty
+RRVAR rr_cdir, RR_NMOD * RRCD_SIZE  ; THE CACHE DIRECTORY: an RRCD_* entry a
+                                ; rr_mdir row (0FFFFh in RRCD_PARA: not held)
+RRVAR rr_cclk, 2                ; the load clock (RRCD_STAMP: eviction's order)
+RRVAR rr_crf, 1                 ; rr_cread: RRCR_*
+RRVAR rr_crow, 1                ; rr_cdrop: the row it closes up
+RRVAR rr_crp, 2                 ; rr_cread: the paragraphs it wants
+RRVAR rr_crrow, 2               ; ...the cache row found (x 2), 0FFFFh none
+RRVAR rr_crlen, 2               ; ...the part's length, by the table
+RRVAR rr_want, 1                ; the module a load inside the bracket missed
+RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
+RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2
 RRVAR rr_seed, 2
 RRVAR rr_req, (RR_NREQ + 1) * 2   ; (and rr_optset's one, 5.4)

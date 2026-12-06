@@ -191,6 +191,13 @@ sh_frame:
     clc
     retf
 sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
+            dw sh_flight, sh_flight ; SYSTEM, JUMP: a flight's keys and notes
+            dw sh_none, sh_none, sh_none ; MAP, DOCK, PANEL: NAV's (no stage)
+%if ($ - sh_modes) != RR_NMODE * 2
+ %error "sh_modes: a screen per RRMO_*"
+%endif
+sh_none:
+    ret
 
 ; sh_keys - the frame's key, sh_key. A menu takes one a frame; a fight's
 ; screen takes every key queued and keeps Esc over F9 over an option's F key
@@ -200,6 +207,10 @@ sh_keys:
     RR_SVC RRSV_KEY
     mov [sh_key], ax
     cmp byte [sh_mode], RRMO_FLIGHT
+    je .all
+    cmp byte [sh_mode], RRMO_SYSTEM ; (a system's flying modes: the same)
+    je .all
+    cmp byte [sh_mode], RRMO_JUMP
     je .all
     cmp byte [sh_mode], RRMO_DEMO
     jne .x
@@ -901,9 +912,9 @@ sh_demo_go:
     mov es, [rr_ctx + RRC_STATE]
     mov si, sh_rrc + 32
     mov di, RRST_RSTART
-    mov cx, FSIM_SIZE / 2
+    mov cx, FSIM_SIZE               ; (bytes: an odd block, whole)
     cld
-    rep movsw
+    rep movsb
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
     mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen)
     mov [es:RRST_SCEN + RRSN_AREA], al
@@ -1254,11 +1265,11 @@ sh_save:
     pop es
     mov di, sh_sbuf + 32
     mov si, RRST_RSTART
-    mov cx, FSIM_SIZE / 2
-    push ds
-    mov ds, [rr_ctx + RRC_STATE]
+    mov cx, FSIM_SIZE               ; (bytes: the block is 287 at RR_SIMVER 7,
+    push ds                         ; and FSIM_SIZE / 2 words left its last
+    mov ds, [rr_ctx + RRC_STATE]    ; byte out and the stream a byte early)
     cld
-    rep movsw
+    rep movsb
     pop ds
     ; the stream: the ring's records, cut at every 256th tick, a checkpoint
     ; after each (rrsim.py record())

@@ -2,8 +2,8 @@
 """rrprobe.py - the host side of Regulus Run's DEBUG BLOCK (MartyPC).
 
 docs/REGULUS-SPEC.md 9 is the contract and apps/regulus/rrabi.inc its
-constants, which this file READS rather than repeats. The block is 64 bytes
-at RR_DBG_OFF in the spine's segment: found through the package's window, so
+constants, which this file READS rather than repeats. The block is RRDB_SIZE
+bytes at RR_DBG_OFF in the spine's segment: found through the package's window, so
 no symbol map of the package is needed (the kernel's, for the window table,
 is tools/os88sym.py's as for every MartyPC tool).
 
@@ -16,6 +16,11 @@ As a library, over a Marty you already hold (tools/os88ui.py's `ui.m`):
     r = p.command("ping", 41)           # mailbox: write, wait for RRMB_SEQ
     p.command("load", rrprobe.K["RRM_DBG"]); p.command("unload", 5)
     p.command("fuzz", 0x1234, 2000)     # DBG's (REGULUS-SPEC 16.3)
+    c = p.cache()                       # the module cache: rows, directory,
+    print(p.cache_text(c))              #   loads, misses, evictions, doors
+    p.command("evict", rrprobe.K["RRM_NAV"])    # a KEEP image out: a miss next
+    p.mode("SYSTEM")                    # a mode row - through the RETURN
+                                        #   DOOR when its module is not cached
 
 From a shell, against a free instance (`os88marty.py launch` prints its addr;
 an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
@@ -25,6 +30,9 @@ an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
     python3 tools/rrprobe.py 127.0.0.1:9001 ping 41
     python3 tools/rrprobe.py 127.0.0.1:9001 load 6       # DBG, as F10 does
     python3 tools/rrprobe.py 127.0.0.1:9001 unload 5
+    python3 tools/rrprobe.py 127.0.0.1:9001 cache        # the module cache
+    python3 tools/rrprobe.py 127.0.0.1:9001 mode 5       # SYSTEM (RRMO_*)
+    python3 tools/rrprobe.py 127.0.0.1:9001 evict 8      # NAV out of the cache
     python3 tools/rrprobe.py 127.0.0.1:9001 quit
 
 The mailbox answers only INSIDE the bracket (the frame loop runs it), and
@@ -66,11 +74,13 @@ def _equs():
 K = _equs()
 MODS = {v: n[4:] for n, v in K.items() if n.startswith("RRM_")}
 ERRS = {v: n[4:] for n, v in K.items() if n.startswith("RRE_")}
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2")
+MODES = {v: n[5:] for n, v in K.items() if n.startswith("RRMO_")}
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 CMDS = {"ping": K["RRMB_PING"], "quit": K["RRMB_QUIT"], "load": K["RRMB_LOAD"],
         "unload": K["RRMB_UNLOAD"], "mode": K["RRMB_MODE"],
         "host": K["RRMB_HOST"], "step": K["RRMB_STEP"], "opt": K["RRMB_OPT"],
+        "evict": K["RRMB_EVICT"],
         "dbg": K["RRMB_DBG0"], "dbginfo": K["RRMB_DBG_INFO"],
         "fuzz": K["RRMB_DBG_FUZZ"]}
 
@@ -136,6 +146,7 @@ class Probe(object):
             "bracket": bool(fl & K["RRDF_BRACKET"]),
             "dbg": bool(fl & K["RRDF_DBG"]), "rec": bool(fl & K["RRDF_REC"]),
             "pm": bool(fl & K["RRDF_PM"]),
+            "resume": bool(fl & K["RRDF_RESUME"]),
             "err": b[K["RRDB_ERR"]],
             "ticks": u32(K["RRDB_TICKS"]), "frames": u32(K["RRDB_FRAMES"]),
             "spine": u16(K["RRDB_SPINE"]),
@@ -150,13 +161,90 @@ class Probe(object):
             "arg0": u16(K["RRMB_ARG0"]), "arg1": u16(K["RRMB_ARG1"]),
             "res0": u16(K["RRMB_RES0"]), "res1": u16(K["RRMB_RES1"]),
             "trace": u16(K["RRDB_TRACE"]),
+            "nmod": b[K["RRDB_NMOD"]],
+            "info": u16(K["RRDB_INFO"]), "cdir": u16(K["RRDB_CDIR"]),
+            "mdir": u16(K["RRDB_MDIR"]),
+            "ctop": [u16(K["RRDB_CTOP"] + 2 * r)
+                     for r in range(K["RR_NCROW"])],
         }
         return d
 
+    def spine_read(self, off, n):
+        """n bytes at `off` of the spine's segment (the real-mode copy while
+        a real-mode bracket runs on kern_mega)."""
+        base = self._rcopy()
+        if base is not None:
+            return bytes(self.m.read(base + off, n))
+        return bytes(os88marty.pkg_read(self.m, self.win, off, n))
+
+    # --- the module cache (REGULUS-SPEC 7.4) ---------------------------------
+    def cache(self, d=None):
+        """The cache as the spine holds it: the rows' tops, the directory
+        and the INFO record's counters."""
+        d = d or self.block()
+        inf = self.spine_read(d["info"], K["RRI_SIZE"])
+        u = lambda o: struct.unpack_from("<H", inf, o)[0]   # noqa: E731
+        raw = self.spine_read(d["cdir"], d["nmod"] * K["RRCD_SIZE"])
+        md = self.spine_read(d["mdir"], d["nmod"] * 4)
+        ents = []
+        for i in range(d["nmod"]):
+            para, ln, row, mid, stamp = struct.unpack_from(
+                "<HHBBH", raw, i * K["RRCD_SIZE"])
+            cls = md[4 * i + 3]
+            ents.append({"id": md[4 * i], "slot": md[4 * i + 1],
+                         "keep": bool(cls & K["RRMC_KEEP"]),
+                         "alt": bool(cls & K["RRMC_ALT"]),
+                         "held": para != 0xFFFF, "para": para, "len": ln,
+                         "row": row, "stamp": stamp})
+        return {"ctop": d["ctop"],
+                "caps": [K["RR_CACHE%d_KB" % r] * 64
+                         for r in range(K["RR_NCROW"])],
+                "para": u(K["RRI_CPARA"]), "reads": u(K["RRI_CREAD"]),
+                "loads": u(K["RRI_CLOAD"]), "misses": u(K["RRI_CMISS"]),
+                "evicts": u(K["RRI_CEVICT"]), "doors": u(K["RRI_DOORS"]),
+                "free_kb": u(K["RRI_FREE"]) / 64.0,
+                "large_kb": u(K["RRI_LARGE"]) / 64.0,
+                "dir": ents}
+
+    def cache_text(self, c=None):
+        c = c or self.cache()
+        out = ["  cache: doors %d  parts read %d  loads %d  misses %d  "
+               "evictions %d  held %d bytes"
+               % (c["doors"], c["reads"], c["loads"], c["misses"],
+                  c["evicts"], c["para"] * 16)]
+        for r, (top, cap) in enumerate(zip(c["ctop"], c["caps"])):
+            held = sorted((e for e in c["dir"] if e["held"] and e["row"] == r),
+                          key=lambda e: e["para"])
+            out.append("  row %d: %5d of %5d bytes  %s"
+                       % (r, top * 16, cap * 16, "  ".join(
+                           "%s%s@%d+%d#%d" % (MODS.get(e["id"], "?"),
+                                              "(K)" if e["keep"] else "",
+                                              e["para"] * 16, e["len"],
+                                              e["stamp"]) for e in held)))
+        out.append("  not held: %s" % (", ".join(
+            MODS.get(e["id"], "?") + ("(K)" if e["keep"] else "")
+            for e in c["dir"] if not e["held"]) or "-"))
+        return "\n".join(out)
+
+    def mode(self, row, guest=40.0):
+        """RRMB_MODE and wait until the game IS in that mode inside a
+        bracket - through the return door (the bracket left and entered
+        again) when the mode's module was not in the cache. -> the RES0 the
+        mailbox gave (RRE_AGAIN: it went by the door)."""
+        if isinstance(row, str):
+            row = K["RRMO_" + row]
+        doors = self.cache()["doors"]
+        r = self.command("mode", row, guest=guest)
+        if r[0] == K["RRE_AGAIN"]:
+            self.wait(lambda b: b["bracket"] and b["mode"] == row
+                      and self.cache(b)["doors"] > doors,
+                      "the return door into mode %d" % row, guest)
+        return r[0]
+
     def text(self, d=None):
         d = d or self.block()
-        out = ["RRDB abi %d  mode %d  %s%s%s  err %d%s"
-               % (d["abi"], d["mode"],
+        out = ["RRDB abi %d  mode %d (%s)  %s%s%s  err %d%s"
+               % (d["abi"], d["mode"], MODES.get(d["mode"], "?"),
                   "in the bracket" if d["bracket"] else "at the window",
                   " (protected mode)" if d["pm"] else "",
                   "  taps live" if d["dbg"] or d["rec"] else "",
@@ -221,6 +309,9 @@ class Probe(object):
         else:
             d = self.wait(lambda b: b["seq"] != seq and not b["cmd"],
                           "mailbox command %d to be answered" % code, guest)
+        # (an answer of RRE_AGAIN - a load or a mode whose module is not in
+        # the cache - is followed by the bracket leaving and the RETURN DOOR
+        # entering it again: Probe.mode waits for that)
         return d["res0"], d["res1"]
 
 
@@ -234,6 +325,8 @@ def main(argv):
     args = [int(a, 0) for a in argv[3:]]
     if verb == "show":
         print(p.text())
+    elif verb == "cache":
+        print(p.cache_text())
     elif verb == "watch":
         for _ in range(args[0] if args else 3):
             print(p.text(p.wait_ticks(18) if p.block()["bracket"]
@@ -244,7 +337,7 @@ def main(argv):
         if verb != "quit":
             print(p.text())
     else:
-        print("rrprobe: no verb %r (show, watch, %s)"
+        print("rrprobe: no verb %r (show, watch, cache, %s)"
               % (verb, ", ".join(sorted(CMDS))), file=sys.stderr)
         return 2
     return 0
