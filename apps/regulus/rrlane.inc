@@ -32,8 +32,8 @@ NV_GSLICE2  equ 8                   ; ...and in its second (a sure finish)
 ; nv_lpre - at a run's tick start (before step 1): the black box's segment
 ; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, G5's choosing form writes
 ; it): taken - the link zeroed - whatever is done with it, flown in a run's
-; AREA (nv_lreq: the block's lane and llen, EVT_LANE; this tick starts the
-; lane). DS = STATE, ES = ours. Clobbers all but BP
+; AREA to a neighbour of run_node (nv_lreq: the block's lane and llen,
+; EVT_LANE; this tick starts the lane). DS = STATE, ES = ours. Clobbers all but BP
 nv_lpre:
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -62,12 +62,19 @@ nv_lpre:
     or bl, bl                       ; (0: no choice)
     jz .x
     dec bl
-    mov al, bl
-    cmp al, [RN + RRRN_GAL]         ; (a node of this galaxy)
-    jae .x
-    jmp nv_lreq
+    mov al, bl                      ; (18.23.3) a NEIGHBOUR of run_node only:
+    mov dl, [RN + RRRN_NODE]        ; one of its cache record's bytes 4..7 -
+    call g_rec                      ; never run_node itself, never a node off
+    mov cx, 4                       ; the galaxy (0FFh, none, is no choice)
+.nb:
+    cmp al, [si + 4]
+    je .go
+    inc si
+    loop .nb
 .x:
     ret
+.go:
+    jmp nv_lreq
 
 ; nv_rfix - THE FRESH SEGMENT's start state (above): the block kept at a
 ; tick FLT has since run - put in RRST_RSTART if FLT began its segment
@@ -340,6 +347,7 @@ nv_larrive:
     mov ax, [es:nv_lbump + bx]
 .bp:
     mov [FS_lbump], ax
+    call nv_lface                   ; its facing (RR_SIMVER 19)
     xor ax, ax                      ; ...BEHIND: (0, 0, -ARRIVE_HU)
     mov [FS_L], ax
     mov [FS_L + 2], ax

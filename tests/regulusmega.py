@@ -23,6 +23,8 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
       NAV in M2, and the flight CONTINUED (the sim tick past the one before,
       still at MERIDIAN);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
+      10b. in it, A LANE: NEW RUN 2A17, a gate's choice poked, the mode
+      LANE, the arrival with the destination's record, Esc to the title;
   11. the window closed, no fault anywhere; F9's FLIGHT00.RRC copied off
       C: and replayed by rrsim to its checksum.
 """
@@ -88,6 +90,7 @@ def spine_syms():
 
 SYM = spine_syms()
 FAILS = []
+LANE = {}
 NAMES = {0: "title", 1: "setup", 2: "flight", 3: "result", 4: "demo"}
 NS = K["RR_NSLOT"]
 
@@ -105,6 +108,11 @@ def main():
     pkg = args.pkg or os.path.join(BUILD, "regulus.o88")
     disp = os.environ.get("OS88_BOCHS_DISPLAY") or os88bochs.take_display()
     kw = dict(megs=16, display=disp)
+    if not args.floppy:                 # C: as an installed system has it:
+        keep = os.path.join(out, "keep.txt")    # a SYSTEM\APPDATA, where
+        with open(keep, "w") as f:      # 10b's Esc saves the run (18.22;
+            f.write("APPDATA\r\n")    # od_write refuses a volume without one)
+        kw["put"] = ("SYSTEM/APPDATA:" + keep,)
     if args.sb:
         kw.update(sb=True, cfg=1)
     if args.floppy:
@@ -241,6 +249,75 @@ def main():
         gsleep(1)
         return show(what)
 
+    def segbase(i):
+        bb = blk()
+        seg = int.from_bytes(box.read(bb["addr"] + K["RRDB_SEGS"] + 2 * i, 2),
+                             "little")
+        return box.sel_base(seg) if bb["flags"] & 8 else seg * 16
+
+    def lane_leg():
+        """10b. A LANE on kern_mega (REGULUS-SPEC 18.20, 18.23.5): NEW RUN
+        2A17 from the title, a gate's choice poked (RRSL_LANE, as G5's
+        choosing form writes it) for the home node's first neighbour, the
+        mode row LANE, the arrival - RRST_SYS the destination's record byte
+        for byte, the RUN block's node and from, at the gate named for the
+        node left - then Esc: the run saved, the TITLE."""
+        import rrgal as G
+        box.key("n")
+        gsleep(1)
+        box.key("Return")
+        b = to_mode(K["RRMO_SYSTEM"], "NEW RUN 2A17 -> fly")
+        box.until(lambda: (lambda v: v is not None and v.mode == N.NM_AREA)(navb())
+                  or box.faults(), "NAV in AREA at the run's start", 60)
+        g = G.galaxy(0x2A17)
+        home = g["home"]
+        to = g["nodes"][home]["nb"][0]
+        LANE["to"] = to
+        run = K["RRST_RUN"]
+        raw = box.read(segbase(K["RRSEG_STATE"]), K["RRST_RUN"] + 16)
+        want(b and b["mode"] == K["RRMO_SYSTEM"] and raw[run:run + 2] == b"RN"
+             and raw[run + K["RRRN_NODE"]] == home,
+             "10b. NEW RUN: a run's SYSTEM at the home node (mode %s, magic %r, "
+             "node %d, want %d)" % (b and b["mode"], bytes(raw[run:run + 2]),
+                                    raw[run + K["RRRN_NODE"]], home))
+        shot("10b-run")
+        gsleep(2)
+        sc = segbase(K["RRSEG_SCENE"])
+        box.dbg(["setpmem 0x%x 1 0x%x" % (sc + K["RRSL"] + K["RRSL_LANE"], to + 1)])
+        box.until(lambda: (blk() or {}).get("mode") == K["RRMO_LANE"]
+                  or box.faults(), "the lane", 30)
+        b = show("lane")
+        want(b and b["mode"] == K["RRMO_LANE"], "10b. the gate's choice: the "
+             "mode row LANE (mode %s)" % (b and b["mode"]))
+        gsleep(1)
+        shot("10b-lane")
+        box.until(lambda: (lambda b, v: b and v and b.get("mode") ==
+                           K["RRMO_SYSTEM"] and v.mode == N.NM_AREA)(blk(), navb())
+                  or box.faults(), "the lane's arrival", 120)
+        want_sys = G.system_bytes(G.generate(G.node_context(g, to)))
+        raw = box.read(segbase(K["RRSEG_STATE"]), K["RRST_RUN"] + 16)
+        got = bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + len(want_sys)])
+        kk = next((i for i in range(len(want_sys)) if got[i] != want_sys[i]), None)
+        sy = G.generate(G.node_context(g, to))
+        nv = navb()
+        here = sy["pois"][nv.here]["name"] if nv and nv.here != 0xFF else None
+        want(kk is None and raw[run + K["RRRN_NODE"]] == to
+             and raw[run + K["RRRN_FROM"]] == home
+             and here == (">" + g["nodes"][home]["name"])[:8] and not box.faults(),
+             "10b. the ARRIVAL (%s -> %s): RRST_SYS the node's record (first "
+             "difference %s), run node %d from %d, here %r"
+             % (g["nodes"][home]["name"], g["nodes"][to]["name"], kk,
+                raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], here))
+        shot("10b-arrived")
+        box.key("Escape")
+        box.until(lambda: (blk() or {}).get("mode") == K["RRMO_TITLE"]
+                  or box.faults(), "Esc: the run saved, the title", 60)
+        gsleep(1)
+        b = show("Esc: saved")
+        want(b and b["mode"] == K["RRMO_TITLE"] and b["err"] == 0 and not box.faults(),
+             "10b. Esc in the run: the TITLE, no RRE (mode %s, err %s)"
+             % (b and b["mode"], b and b["err"]))
+
     t0 = time.time()
     try:
         box.up()
@@ -310,12 +387,28 @@ def main():
                 cb = box.sel_base(comp)
             else:
                 cb = comp * 16
-            seen = set()
-            for _ in range(8):
-                seen.add(int.from_bytes(box.read(cb + 252, 2), "little"))
-                gsleep(0.15)
-            want(len(seen) == 2, "4. VP flips: the hidden page alternates "
-                 "(RRD_HSEG %s)" % sorted("%04X" % v for v in seen))
+            # (REGULUS-SPEC 18.23.5) THE FRAME COUNT AND THE PAGE IN ONE
+            # STOP, until two samples an ODD number of frames apart: Bochs's
+            # clock is its instruction count, so a frame costs the same ticks
+            # every time and a fixed cadence of 3 ticks could land on an even
+            # number of frames every sample - one page seen while VP flipped
+            # every frame. The cadence now varies (1, 2, 3 ticks) and the
+            # sampling goes on until the parity has been seen to change.
+            seen, smp, odd = set(), [], False
+            for k in range(40):
+                fr, hs = box.reads([(a + 12, 4), (cb + K["RRD_HSEG"], 2)])
+                fr, hs = int.from_bytes(fr, "little"), int.from_bytes(hs, "little")
+                if smp and (fr - smp[-1][0]) & 1:
+                    odd = True
+                smp.append((fr, hs))
+                seen.add(hs)
+                if odd and len(seen) == 2:
+                    break
+                gsleep((k % 3 + 1) / TPS)
+            want(odd and len(seen) == 2, "4. VP flips: the hidden page alternates "
+                 "(RRD_HSEG %s over frames %s)" % (
+                     sorted("%04X" % v for v in seen),
+                     [f - smp[0][0] for f, _ in smp][:12]))
         r = mbox(1, 41)
         want(r[0] == 42, "4. the mailbox answers a ping (%s)" % (r,))
         a = dbase()
@@ -492,6 +585,7 @@ def main():
         shot("09-door2-dbg")
         box.key("shift+F10")
         gsleep(1)
+        lane_leg()
         box.key("Escape")
         box.until(lambda: not box.in_fsx() or box.faults(),
                   "the bracket's end (2)", 60)
@@ -530,6 +624,21 @@ def main():
                 capture_output=True, text=True)
             want(r.returncode == 0 and r.stdout.strip().endswith("OK"),
                  "11. rrsim replays it: %s" % r.stdout.strip()[-60:])
+        if not args.floppy and LANE.get("to") is not None:
+            # 10b's Esc saved the run: kern_mega's DEFERRED write (18.22,
+            # RRSV_DEFER in a real-mode bracket), off C: and through
+            # rrgal's fence - LIVE, at the node the lane arrived at
+            import rrgal as G
+            sv = os.path.join(out, "regulus.run")
+            r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.RUN",
+                                sv], env=env, capture_output=True, text=True)
+            why, rec = G.load_save(open(sv, "rb").read() if r.returncode == 0 else None)
+            want(why == G.RW_OK and rec["state"] == G.RS_LIVE
+                 and rec["run"][G.run_at("run_node")] == LANE["to"],
+                 "11. 10b's Esc wrote REGULUS.RUN after the bracket: rrgal's fence "
+                 "%s, state %s, node %s (want OK, LIVE, %d; %s)"
+                 % (why, rec and rec["state"], rec and rec["run"][G.run_at("run_node")],
+                    LANE["to"], r.stderr.strip()))
     except Exception as e:
         FAILS.append("exception: %s" % e)
         print("regulusmega: EXCEPTION %s" % e, flush=True)

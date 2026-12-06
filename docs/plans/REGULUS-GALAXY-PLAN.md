@@ -107,7 +107,7 @@ it is verified. None is ticked: nothing is built.
   RUN  O OPTIONS  ESC QUITS`.* *G7 (SPEC 18.22): the title's RUN row is
   `C CONTINUE   N NEW RUN`, CONTINUE greyed with the reason under it when
   there is no live run.*
-- [ ] **G-S7 Fly to a LANEGATE.** In a run, a system has one gate per
+- [x] **G-S7 Fly to a LANEGATE.** In a run, a system has one gate per
   lane. Each gate is named for where it leads (`>TACY`) and placed at that
   lane's bearing on the galaxy map, so the map and the system agree about
   direction.
@@ -116,6 +116,13 @@ it is verified. None is ticked: nothing is built.
   is checked by keys (`regulus-gal-map`); its placement at the lane's
   bearing is `node_context`'s and was not checked in G5, so the box stays
   open.*
+  *Owed after G6 (SPEC 18.23.1): the placement checked - `rrgal
+  check_placement` over 64 galaxies (selfcheck 1c; `t_regulus_gal`, red
+  on mirrored bearings), within 8/1024 of a turn of the lane's bearing -
+  and the ring now FACES along it (`RR_SIMVER` 19: the block's `lfc`,
+  `lfs`, NAV's `nv_lface`, FLT's `fl_lrows`); `regulusprops` flies a
+  turned gate off its axis, `regulus-gal-map` flies the run's first gate
+  through its turned ring. Looked at on VGA at NOMAR.*
 - [x] **G-S8 The galaxy map.** G opens it anywhere outside contact, to
   look, and G closes it; M switches to the system map (and G back). It
   shows every node and every lane from the start. Only the system you are
@@ -144,7 +151,11 @@ it is verified. None is ticked: nothing is built.
   `rrgal.lane_packet` every frame (`regulus-lane-exact`) and drawn by R3D
   exactly as `rrrender` (`rrexact ... lane`); a choice in a lane is
   ignored. The `lane` song is in SND's table and the arrival's sting ends
-  it - not checked by a row (no row reads the playing song).*
+  it.*
+  *Owed after G6 (SPEC 18.23.2): `regulus-lane` reads SND's playing
+  song at every lane - `lane` in it, the `arrive` sting then `system` at
+  its end - and fights in the system the last lane made, `combat` while
+  the enemy is present.*
 - [x] **G-S11 Arrive in a system made on the spot.** You come out at the
   far gate with that gate behind you, facing the sun. The lane's
   vanishing point becomes the sun (no hop). The system is generated from

@@ -25,8 +25,11 @@ rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
     jumps and visited bit moved, and FLT's ring holds EVT_LANE and
     EVT_SYSREC as 18.20 encodes them;
   * per adapter: Hercules, CGA and the planar card (RRG_FMT 1, 2, 4);
+  * Before the first lane, a choice of the current node and of a node
+    that is no neighbour: refused by rrgal.Run.lane and by NAV (18.23.3).
   * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
-    shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK.
+    shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK;
+    NAV's neighbour compare made `cmp al, al` must part a TICK.
 
     python3 tests/unit/t_regulus_lanemod.py
 """
@@ -215,10 +218,23 @@ def session(img, adapter, stats, gap=GAP):
             if n > 400:
                 raise Part(box["tick"], "no arrival")
 
+    def refused(node):                  # (18.23.3) here, or no neighbour:
+        if r.lane(node):                # rrgal refuses it, and the guest -
+            raise Part(box["tick"], "rrgal took a lane to %d" % node)
+        step(0, door(node))             # else the blocks part at this tick
+        if h.scene()[K["RRSL"] + K["RRSL_LANE"]]:
+            raise Part(box["tick"], "a refused choice (%d) was not taken" % node)
+        stats["refused"] = stats.get("refused", 0) + 1
+
     try:
         seen = {r.node}
         for k in range(2):
             fly(gap)
+            if k == 0:
+                nb = r.g["nodes"][r.node]["nb"]
+                refused(r.node)
+                refused(next(j for j in range(len(r.g["nodes"]))
+                             if j != r.node and j not in nb))
             nb = r.g["nodes"][r.node]["nb"]
             to = next((j for j in nb if j not in seen), nb[0])
             through(to, door(to), door(nb[-1]) if k == 1 else None)
@@ -307,10 +323,12 @@ def main():
                   "lane in a segment" % (ad, ", ".join("%04X" % v for v in lz)),
                   "REGULUS-SPEC 18.20's ring entries and RRSRF_LOST (flags %02X)" % fl)
     check(stats.get("lane", 0) == 9 and stats.get("lanearrive", 0) == 9
-          and stats.get("back", 0) == 3 and stats.get("ignored", 0) == 3,
+          and stats.get("back", 0) == 3 and stats.get("ignored", 0) == 3
+          and stats.get("refused", 0) == 6,
           "the sessions took nine lanes and nine arrivals, three back the way they came, "
-          "three choices in a lane ignored (%r)"
-          % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "back", "ignored")})
+          "three choices in a lane ignored, six to here or a non-neighbour refused (%r)"
+          % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "back", "ignored",
+                                                      "refused")})
     # the generation's spread and the frame's cost
     for ad, lanes in allanes.items():
         for i, L in enumerate(lanes):
@@ -362,6 +380,18 @@ def main():
               "if not, the ticks compare nothing")
         if r:
             print("t_regulus_lanemod: red arm (transit): tick %d: %s" % (r[0], r[1][:90]))
+    pat = bytes([0x3A, 0x44, 0x04])             # cmp al, [si + 4]: the neighbour
+    at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
+    if check(len(at) == 1, "NAV's neighbour compare (cmp al, [si + 4]) is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0]:at[0] + 3] = bytes([0x3A, 0xC0, 0x90])    # cmp al, al; nop
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FRAME" not in r[1],
+              "RED ARM: NAV taking any node (18.23.3) parts a TICK at the refused poke",
+              "if not, the refusal is checked by nothing")
+        if r:
+            print("t_regulus_lanemod: red arm (refusal): tick %d: %s" % (r[0], r[1][:90]))
     print("t_regulus_lanemod: %.0f s" % (time.time() - t0))
     done("t_regulus_lanemod")
 

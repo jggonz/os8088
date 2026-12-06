@@ -181,6 +181,8 @@ SCV SC_bz, 2                        ; ...its z
 SCV SC_bi, 2                        ; ...its item
 SCV SC_lt, 4                        ; the light axis as an item's triple
 SCV SC_uv, 36                       ; a nebula's U and V SAR 4, 5, 6
+SCV SC_lr, 18                       ; the local object's axes turned by its
+                                    ; facing (fl_lrows, RR_SIMVER 19)
 ; COSMETIC (RR_SIMVER 7, rrsim frame_publish): what FRAME remembers
 SCV SC_fev2, 2                      ; every tick's EV2_*, ORed
 SCV SC_ex, 2                        ; FRAME: the enemy on the view
@@ -1555,20 +1557,20 @@ fl_sim:
 ; clobbered. Nine IMULs, only inside the ring's sphere
 fl_ring:
     push ax
-    mov si, FS_WX
+    call fl_lrows                   ; (RR_SIMVER 19: the ring's facing)
     call fl_rdot
     cwd
     xor ax, dx
     sub ax, dx                      ; |d[0]|, the way through
     cmp ax, FRING_D
     jae .no
-    mov si, FS_WY
+    add si, 6
     call fl_rdot
     cwd
     xor ax, dx
     sub ax, dx
     xchg ax, di
-    mov si, FS_WZ
+    add si, 6
     call fl_rdot
     cwd
     xor ax, dx
@@ -1589,6 +1591,59 @@ fl_ring:
     cmc
     pop ax
     ret
+; fl_lrows - SI -> the local object's three model axes in the player's
+; frame, contiguous (rrsim.local_rows, RR_SIMVER 19): W itself (FS_WX..WZ)
+; with no facing (FS_lfc, FS_lfs both 0); else SC_lr = x' = (c WX + s WY)
+; >> 14, y' = (c WY - s WX) >> 14 a component, floored, and z' = WZ.
+; Clobbers AX BX CX DX
+fl_lrows:
+    mov si, FS_WX
+    mov ax, [FS_lfc]
+    or ax, [FS_lfs]
+    jz .x
+    xor bx, bx
+.c:
+    mov ax, [FS_WX + bx]            ; x' = c WX + s WY
+    imul word [FS_lfc]
+    push dx
+    push ax
+    mov ax, [FS_WY + bx]
+    imul word [FS_lfs]
+    pop cx
+    add ax, cx
+    pop cx
+    adc dx, cx
+    call .sh
+    mov [SC_lr + bx], ax
+    mov ax, [FS_WX + bx]            ; y' = c WY - s WX
+    imul word [FS_lfs]
+    push dx
+    push ax
+    mov ax, [FS_WY + bx]
+    imul word [FS_lfc]
+    pop cx
+    sub ax, cx
+    pop cx
+    sbb dx, cx
+    call .sh
+    mov [SC_lr + 6 + bx], ax
+    mov ax, [FS_WZ + bx]
+    mov [SC_lr + 12 + bx], ax
+    inc bx
+    inc bx
+    cmp bx, 6
+    jb .c
+    mov si, SC_lr
+.x:
+    ret
+.sh:                                ; AX = DX:AX >> 14, floored
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    xchg ax, dx
+    ret
+
 ; fl_rdot - SI -> a W row (3 x dw, s2.14): AX = (W . L ints) >> 14, floored
 fl_rdot:
     mov ax, [si]
@@ -4321,7 +4376,8 @@ fl_alocal:
     mov [es:di + RRSO_CENTRE + 2], ax
     mov ax, [FS_L + 7]
     mov [es:di + RRSO_CENTRE + 4], ax
-    jmp fl_wbasis
+    call fl_lrows                   ; its axes, turned by its facing
+    jmp fl_wbasis.si                ; (RR_SIMVER 19)
 
 ; fl_anebula - SI -> the item: a blob a template row, d + us (U SAR ush) +
 ; vs (V SAR vsh), U and V the next two of W after the item's axis. U and V
@@ -4441,6 +4497,7 @@ fl_astation:
     mov [es:di + RRSO_CENTRE + 4], ax
 fl_wbasis:                          ; ES:DI -> an object: its basis is W
     mov si, SC_W                    ; W0 (x, -y, z), -(W1 x -y z), W2 (x, -y, z)
+.si:                                ; (SI -> three rows: fl_lrows')
     add di, RRSO_BASIS
     mov cx, 3
 .v:

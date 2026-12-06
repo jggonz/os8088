@@ -1942,6 +1942,62 @@ visited bit it set, and an Esc inside a second lane is checked too.
 found), with the older run, map and lane rows. **Not tested:** a real
 5150, and kern_mega's deferred write on the guest.
 
+## 2026-12-06 - What G6 owed: props, facing gates, the song, kern_mega's lane
+
+Five items were left open after G6. They were built as one round, on top
+of G6 and then G7 (REGULUS-SPEC 18.7, 18.23).
+
+**Generated systems draw the props (GENVER 2).** A generated system used
+to draw only the station and the gate. Now its belts are rock2, and a
+station's model comes from its name's word. A HUB is a DEPOT, HAVEN,
+MARKET or COURT. A SPINDLE is an ANCHOR, LOCKSIDE or TERMINUS. A
+REFINERY is a REFINERY, FOUNDRY or YARDS. A BASTION is an OUTPOST, WATCH
+or HOLDFAST, and so is any station the LANE GUARD builds. The rule was
+"no prop may cost more to draw than the built-in station at docking
+distance". It was applied to the predicted mean and worst-pose cost on
+CGA, Hercules and VGA. It took rock1 and rock3 out of the belts: their
+worst poses are 162 and 166 thousand cycles on CGA, against the
+station's 161. The gate is exempt, because it was already there. The
+change went into `rrgal` first, and the guest was then made equal to it.
+It cost NAV 42 bytes. Looked at on CGA, Hercules and VGA, through the
+viewfinder after answering the hail.
+
+**A gate faces its lane (RR_SIMVER 19).** The gates were already placed
+at their lanes' bearings. `rrgal` now checks that over 64 galaxies. But
+every ring opened along the world's x, so at a gate 74 degrees round the
+sun you flew through it nearly edge on. NAV now gives a generated gate a
+facing, its bearing from the sun. FLT turns the axes it tests the ring
+against. NAV gained 85 bytes and FLT 103.
+
+**A row hears the song.** `regulus-lane` now reads SND's playing song:
+`lane` in the tunnel, the `arrive` sting at its end, then `system`. After
+the third lane it starts a fight and reads `combat`. No guest byte
+changed for this.
+
+**NAV refuses a lane to nowhere.** A poke for the node you are in, or
+for a node no lane joins, used to fly. Now only a neighbour flies. It
+cost 12 bytes. The test before the first lane is held by
+`regulus-lane-exact`.
+
+**kern_mega flies a lane.** `regulusmega`'s second door now does NEW
+RUN, a poked lane, the arrival with the destination's record byte for
+byte, and Esc to save. The row's C: was given a SYSTEM\APPDATA, so the
+deferred save has somewhere to go, and the saved file is checked after
+the session.
+
+The intermittent "VP flips" failure was the row's own sampling. Bochs's
+clock counts instructions, so a frame costs nearly the same ticks every
+time, and a fixed three-tick cadence could land on an even number of
+frames every sample. The row now reads the frame count and the page in
+one stop, and keeps reading until the frame count has stepped by an odd
+number. The game was not at fault.
+
+**Found at the merge with G7.** The spine's save fence compared the
+version word with a literal written under GENVER 1, so after the GENVER
+bump every new save would have been refused. `regulus-save-exact` caught
+it on the merged tree. The literal is now GENVER 2, and the row also
+checks that a GENVER 1 save is refused.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

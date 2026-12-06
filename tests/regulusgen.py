@@ -81,6 +81,9 @@ MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
 SEED = 0xF2F4
 TYPED = ("KeyF", "Digit2", "KeyF", "Digit4")
 FAILS = []
+NK.FAILS = FAILS                # (regulusnavkeys' checks - the fight's music in
+                                # `use` and `lane` - count as this row's: they
+                                # printed FAIL and were not counted before)
 HZ = 4772727.0
 
 
@@ -709,6 +712,10 @@ def f9_replay(m, p, tag, nn, want_rec, nv_now):
     parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
     lanes = [e for e in evs if e[1] == S.EVT_LANE]
     fnv = N.NavView(fin.nav) if fin else None
+    hs = bytes(h["sysrec"] or b"")      # (a segment begun AFTER the arrival - the
+    if not parts and hs[:len(want_rec)] == want_rec and not any(hs[len(want_rec):]):
+        parts = want_rec                # ring's next tick-256 start - carries the
+                                        # arrived record as its HEAD's, 18.20)
     check(ok and parts == want_rec and fnv and fnv.here == nv_now.here and fnv.mode == nv_now.mode,
           "%s: FLIGHT%02d.RRC (%d ticks, %d bytes, events %r) replayed by "
           "rrnav.play_system: %s; its EVT_SYSREC %s the arrived record; the replay's NAV "
@@ -775,6 +782,23 @@ def lane_one(tag, machine):
         g = G.galaxy(gseed)
         node, seen = g["home"], {g["home"]}
         run = K["RRST_RUN"]
+        sn = NK.songs()
+        snm = lambda v: NK.songs.inv.get(v, v)          # noqa: E731
+        if m.read(NK.snd_ctl(m, p) + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:
+            M.heap_read(m, lambda mm: mm.write(NK.snd_ctl(mm, p) + K["RRSNC_FLAGS"],
+                                               bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")
+
+        def song_is(want, what, guest=20.0):            # (the speaker sounds
+            box = {}                                    # the mode's music
+                                                        # under SPKMUS, so the
+            def ok(mm):                                 # song is there to read)
+                box["s"] = NK.song_now(mm, p)
+                return box["s"] == want
+            try:
+                M.until(m, ok, what, guest=guest, poll=0.05)
+            except M.MartyError:
+                pass
+            return box.get("s")
         for k in range(3):
             p.wait_ticks(40)
             nb = g["nodes"][node]["nb"]
@@ -785,6 +809,10 @@ def lane_one(tag, machine):
             if k == 0:
                 lane_hud(m, p, tag, machine)
             p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+            got = song_is(sn["lane"], "the lane's song", guest=3.0)
+            check(got == sn["lane"] and p.block()["mode"] == K["RRMO_LANE"],
+                  "%s: lane %d: in the lane SND plays %s, not lane (REGULUS-SPEC "
+                  "18.20)" % (tag, k + 1, snm(got)))
             RF.shot(m, tag, "l%d-lane" % (k + 1))
             nfr = 0
             if shots and k == 0:
@@ -799,6 +827,15 @@ def lane_one(tag, machine):
                         m.advance(frames=2)
                 finally:
                     m.run()
+            got = song_is(sn["arrive"], "the arrival's sting", guest=12.0)
+            d = p.block()
+            check(got == sn["arrive"] and d["mode"] == K["RRMO_SYSTEM"],
+                  "%s: lane %d: at its end SND plays %s in mode %d, not the arrive "
+                  "sting in SYSTEM (REGULUS-SPEC 18.20)" % (tag, k + 1, snm(got),
+                                                            d["mode"]))
+            got = song_is(sn["system"], "the system's song after the sting", guest=8.0)
+            check(got == sn["system"], "%s: lane %d: after the arrive sting SND plays "
+                  "%s, not system" % (tag, k + 1, snm(got)))
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
             M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
                     guest=20.0)
@@ -832,6 +869,15 @@ def lane_one(tag, machine):
             f9_replay(m, p, tag, k, want, NK.nav_now(m, p))     # waits for)
             seen.add(to)
             node = to
+        # combat at an interception, in the system the last lane made
+        # (REGULUS-SPEC 14.3, 18.23.2): regulusnavkeys' fight, from the gate
+        keep = NK.SY, NK.DEST
+        NK.SY = sy
+        NK.DEST = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_PLANET)
+        try:
+            NK.fight_music(m, p, tag, NK.nav_now(m, p).here)
+        finally:
+            NK.SY, NK.DEST = keep
 
 
 def shift_f10(m, p, what):
@@ -1103,18 +1149,25 @@ def map_one(tag, machine):
         check(md == SYSM and NK.nav_now(m, p).lane == 0xFF and scr_link(m, p) == 0,
               "%s: Esc on the choosing form: mode %d, lane %d (want SYSTEM, none)"
               % (tag, md, NK.nav_now(m, p).lane))
-        # THE RING: W turned so the gate's way through is the nose, L 900 hu
-        # ahead on it (regulusprops' poke), A held: the aperture's EV2_GATE
-        # opens the choosing form
+        # THE RING: the gate FACES ALONG ITS BEARING (RR_SIMVER 19, 18.23):
+        # NAV's lfc, lfs are rrnav.local_facing's; W turned so that facing's
+        # way through is the nose, L 900 hu ahead and 140 OFF the axis
+        # (inside the turned aperture only - the unturned test bumps there:
+        # regulusprops' turned pass), A held: the aperture's EV2_GATE opens
+        # the choosing form
         import rrnavbench as NB
+        st, nv, d, raw = NK.whole(m, p)
+        fw = N.local_facing(sy["pois"][gi], True)
+        check((st.lfc, st.lfs) == fw and fw != (0, 0),
+              "%s: at the gate %s NAV's facing (lfc, lfs) is (%d, %d), not its bearing's %r "
+              "(18.23)" % (tag, sy["pois"][gi]["name"], st.lfc, st.lfs, fw))
+        GW, GL = NB.gate_w(*fw), NB.GATE_LT
         m.pause()
         try:
             sa = p.block()["segs"]["STATE"] << 4
-            m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(NB.GATE_W[0] + NB.GATE_W[1]
-                                                               + NB.GATE_W[2])))
-            m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, NB.GATE_L[0], 0,
-                                                     NB.GATE_L[1], 0, NB.GATE_L[2]))
-            m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*NB.GATE_L)))
+            m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(GW[0] + GW[1] + GW[2])))
+            m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, GL[0], 0, GL[1], 0, GL[2]))
+            m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
         finally:
             m.run()
         m.key("KeyA", down=True, up=False)

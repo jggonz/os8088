@@ -3793,8 +3793,10 @@ world's x: the gate lies in the system plane), y and z the frame's plane:
 
 `EV2_GATE` is raised on every tick in the aperture and ORed into the
 packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
-accounting is Phase 3's). The gate's FACING from a lane is not set: it
-lies along the world's x, so an arrival mostly sees it face on.
+accounting is Phase 3's). The gate's FACING: KESTREL's (authored) lies
+along the world's x; **a generated gate faces along its bearing**
+(`RR_SIMVER` 19, 18.23) - the block's `lfc`, `lfs` turn the model's axes
+about the system's z before `ring_bump` and the frame's basis read them.
 `regulusprops` flies through it on the guest, in lockstep with rrsim.
 
 The four `.rrc` recordings were regenerated (`RR_SIMVER` 12 -> 13 and
@@ -7522,7 +7524,7 @@ record keeps all three:
 
 - KESTREL is unchanged byte for byte, because all four bytes are 0 in it
   *(checked: group 1)*.
-- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 01 34 12 00 01 00 00`.
+- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 02 34 12 00 01 00 00` (GENVER 2; 01 under GENVER 1).
 - A POI's byte 15 (its flags) stays 0 in rule set 0. It is reserved as
   the mission hook (18.5).
 
@@ -7580,7 +7582,7 @@ refusal (five attempts), **980k cycles, 205 ms**, against rrgal's 456k
 for the same seed. Still one pause, once, between SETUP's Enter and the
 first frame of the flight. 18.16 has the figures.
 
-**`GENVER`** is 1.
+**`GENVER`** is 2 (1 until 18.7's props, 2026-12-06).
 
 - **Any change to the generator's output for ANY seed needs a new
   GENVER, in the same diff.** That covers a table row, a word list, a
@@ -7866,26 +7868,78 @@ TRITEL DUSORUS SARIC ALMAR VELANA. **Seed 1234h's star is TERUS.**
 
 The name generator costs about 150 bytes of code and 200 of tables.
 
-### 18.7 Models: the kind -> model table (normative: `rrgal.KIND_MODEL`)
+### 18.7 Models: the kind -> model table (normative: `rrgal.KIND_MODEL`, `station_model`)
 
-**A local POI's model is `KIND_MODEL[kind][variant]`.** The variant is a
-draw for a beacon and a wreck (18.4.1 step 8), and 0 otherwise.
+**A local POI's model is `KIND_MODEL[kind][variant]`**, except a
+STATION's (below). The variant is a draw for a beacon and a wreck (18.4.1
+step 8), and 0 otherwise.
 
 `MDL_MAX` is 29 (17.11; 3 until Wave N7), so every id below draws as
-its prop (11.6), its bump its own (12.11). The table itself did not move
-in N7 and GENVER did not: a generated STATION is still R3D's station (3),
-and its variants among 22..25 are the next generator's step (GENVER
-then moves, 18.3). The authored KESTREL names its own: BELT -> rock1,
-GATE -> lanegate, BEACON -> beacon, and the second station, REFINERY, the
-refinery (24) - HIGHDOCK keeps R3D's station.
+its prop (11.6), its bump its own (12.11). The authored KESTREL names its
+own: BELT -> rock1, GATE -> lanegate, BEACON -> beacon, and the second
+station, REFINERY, the refinery (24) - HIGHDOCK keeps R3D's station.
 
-| kind | generated (every variant) | the prop ids (docs/plans/REGULUS-PROPS.md) |
+**GENVER 2 (2026-12-06): generated systems use the props.** No draw was
+added or moved: only the model bytes of stations and belts changed.
+
+- **A STATION's model is `station_model(word, faction)`**: the faction's
+  (`FACTION_STATION`: the LANE GUARD, faction 4, builds only bastions),
+  else its WORD's role (`STATION_MODEL`, in `STATION_WORDS`' order - the
+  word `pick_word` copied last, so its every-word-taken case takes
+  `words[i]`'s): trade - hub (DEPOT, HAVEN, MARKET, TERMINUS... see the
+  table), port - spindle, works - refinery, fort - bastion, and HIGHDOCK
+  R3D's own station, as KESTREL's HIGHDOCK is. The station row of
+  `KIND_MODEL` is not read.
+- **THE CEILING: only a prop that draws at or under the built-in
+  station's cost at the dock may be picked** - rrprops' cost model (the
+  catalogue's, REGULUS-PROPS 1), its MEAN and its WORST pose of 48, on
+  CGA, Hercules and the planar card, each at the distance it is judged at
+  (a station at the dock, grown; anything else at 150 m). `rrgal.pickable`
+  computes it and `--selfcheck` (group 1b) refuses a pick over it; rock1
+  is the check's red arm. The lanegate is over it and EXEMPT: it is the
+  only gate there is, and 11.6 measured its frames.
+- So a generated BELT is **rock2**: rock1's worst pose is 162k on CGA and
+  rock3's 166k, against the station's 161k (both under it on the
+  measured whole frame, 11.6, but the rule reads the draw's cost).
+
+| kind | generated | rule |
 |---|---|---|
-| STATION | 3 (R3D's station) | 22 hub, 23 spindle, 24 refinery, 25 bastion |
-| BELT | 16 | 16 rock1, 19 rock2, 20 rock3 |
-| GATE | 17 | 17 lanegate |
-| BEACON | 18 | 18 beacon |
-| WRECK | 21 | 21 wreck |
+| STATION | 3, 22, 23, 24, 25 | `FACTION_STATION[faction]` or `STATION_MODEL[word]` |
+| BELT | 19 rock2 | `KIND_MODEL` (rock1 16 and rock3 20: over the ceiling) |
+| GATE | 17 lanegate | `KIND_MODEL` (exempt from the ceiling) |
+| BEACON | 18 beacon | `KIND_MODEL` |
+| WRECK | 21 wreck | `KIND_MODEL` |
+
+`STATION_MODEL`, by word: HIGHDOCK 3; REFINERY, FOUNDRY, YARDS 24;
+OUTPOST, BASTION, WATCH, HOLDFAST 25; DEPOT, HAVEN, MARKET, COURT 22;
+ANCHOR, SPINDLE, LOCKSIDE, TERMINUS 23.
+
+What the rule can pick, near level and drawn cost (`rrgal.py picks`;
+thousands of cycles, mean / worst pose):
+
+| id | model | near hulls / faces / edges / vertices | CGA | Hercules | planar |
+|---|---|---|---|---|---|
+| - | **the ceiling**: R3D's station at the dock | 3 / 12 / 26 / 20 | 134/161 | 189/230 | 143/173 |
+| 3 | station | 3 / 12 / 26 / 20 | 134/161 | 189/230 | 143/173 |
+| 22 | hub | 2 / 15 / 28 / 16 | 132/148 | 182/204 | 140/156 |
+| 23 | spindle | 3 / 16 / 30 / 18 | 133/158 | 184/222 | 141/168 |
+| 24 | refinery | 3 / 17 / 30 / 18 | 116/133 | 153/178 | 122/139 |
+| 25 | bastion | 3 / 14 / 30 / 20 | 98/160 | 128/215 | 103/169 |
+| 19 | rock2 | 1 / 20 / 30 / 12 | 121/155 | 158/212 | 121/155 |
+| 18 | beacon | 4 / 18 / 27 / 17 | 106/129 | 138/170 | 106/129 |
+| 21 | wreck | 3 / 18 / 27 / 15 | 110/127 | 142/168 | 110/127 |
+| 17 | lanegate (exempt) | 4 / 16 / 32 / 16 | 172/189 | 247/271 | 172/189 |
+
+Over 4,000 systems of every tier (`s * 331 + 7`): stations hub 1,708,
+spindle 1,714, bastion 1,694, refinery 1,219, R3D's station 387.
+
+*As built:* NAV's `rg_pick` keeps the word it copied last (`RG_PW`) and
+the station step reads `rg_facst` then `rg_stmdl` (`rrgal.py --emit`,
+37 bytes of tables and code together); `regulus-gen-exact` holds 2,051
+generations to `rrgal` and doctors `rg_stmdl` as its red arm. The panels
+are unchanged (no template names a model) and the viewfinder turns the
+record's model: looked at on CGA, Hercules and VGA for SYS 1234 (OUTPOST,
+a bastion), 0004 (MARKET, a hub) and 0001 (LOCKSIDE, a spindle).
 
 ### 18.8 The proofs a generated system must pass
 
@@ -8867,9 +8921,11 @@ through lanes on the host and `rrgal.run_lanes` records one.
 choosing form writes it in a FRAME (a test host may poke it); NAV's next
 TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
 then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
-and `RUNF_ALIVE`), in mode `NM_AREA` and for a node of the galaxy (under
-`run_gal`); anywhere else - in a lane, in a drop-out, out of a run - it is
-dropped and nothing is recorded (there is no abort: the owner). Taken,
+and `RUNF_ALIVE`), in mode `NM_AREA` and for a NEIGHBOUR of the node the
+player is in (one of `run_node`'s four cache bytes; so never `run_node`
+itself and never a node off the galaxy - 18.23.3); anywhere else - in a
+lane, in a drop-out, out of a run, a non-neighbour - it is dropped and
+nothing is recorded (there is no abort: the owner). Taken,
 NAV's `nv_lreq`:
 
 1. writes the NAV block's **`lane`** (18.19's byte: the node) and
@@ -9526,3 +9582,163 @@ arrival flown by NAV, the hull put back between lanes - and the RESULT
 block's node is REGULUS, `run_from` the last lane's start and JUMPS 8,
 the win saved and paid as before. The row's guest time per adapter is
 about 45 s of host with the eight lanes in it.
+
+### 18.23 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
+
+Written as built (2026-12-06), on top of G6 (657594009). Five owed items;
+the first, generated systems drawing the props, is 18.7 (GENVER 2).
+
+#### 18.23.1 A gate at its lane's bearing, facing along it (G-S7)
+
+**Placement** was right and is now checked. `node_context` gives each
+lane's map bearing (`atan2_10(dx, -dy)`: the map's y is down, the system's
+up, and SCR's system map draws +y up), `attempt` places the gate at
+`polar(orbit, bearing + span(0, 8) - 4)`, fanned `GATE_SEP` apart where two
+lanes are closer. `rrgal.gate_placement` / `check_placement` hold every
+node of a galaxy to it: one gate a lane, named for the neighbour the lane
+leads to, its place within `GATE_AIM` (8/1024 of a turn: the jitter and
+`polar`'s rounding) of the bearing it was placed at, and moved off its
+lane's own bearing only beside another lane. Over 64 galaxies (5,152
+gates) the place is off by -7..+7, and 8 gates were fanned.
+`--selfcheck` runs it (group 1c); `t_regulus_gal` mirrors the bearings as
+its red arm. Looked at on VGA in galaxy 2A17h at NOMAR: >ARDEKOS east,
+>VATIS north on both maps.
+
+**Facing** was not: the ring's way through was the world's x for every
+gate, so a gate at bearing 74 degrees (NOMAR's >VATIS) was flown through
+nearly edge on from its lane. Now (`RR_SIMVER` 19):
+
+- **the block grows two words at its end, `lfc`, `lfs`** (s2.14; the sim
+  block 360 -> 364 bytes, still under the NAV block at 384): the local
+  object's model x axis is `(lfc, lfs, 0)` in the world; (0, 0) is none.
+- **NAV writes them with `lkind`** (`rrnav.local_facing`, NAV's
+  `nv_lface`, at a jump's arrival and a lane's): a GATE of a GENERATED
+  record (head byte 9 not 0) gets `unit14((x, y, 0))` of its place - its
+  bearing from the sun, which is its lane's; anything else, and KESTREL's
+  authored gate, (0, 0). `depart` clears them.
+- **FLT turns the axes** (`rrsim.local_rows`, FLT's `fl_lrows`): x' = (c
+  WX + s WY) >> 14, y' = (c WY - s WX) >> 14 a component (floor), z' = WZ;
+  `ring_bump` (`fl_ring`) and the local object's basis in the frame
+  (`fl_alocal`) read x', y', z' instead of W. Twelve IMULs, only with a
+  facing.
+
+A lane's arrival (18.20) puts the player at the gate with the nose on the
+sun: with the facing, that is along the ring's axis, so the player leaves
+the ring it came through.
+
+**Tests.** `regulusprops` flies KESTREL's gate a second time TURNED (a
+host's write of the facing KESTREL's gate's own bearing would give, W
+turned to it, L 900 ahead and 140 OFF the axis - inside the turned aperture
+only), every frame's blocks against the reference, `EV2_GATE`, no bump,
+through, and the packet's basis the turned axes'; red: the reference's
+`local_rows` unturned bumps on that path. `regulus-gal-map` reads NAV's
+`lfc`, `lfs` at the run's first gate against `local_facing` and flies
+through its ring by the same off-axis poke. `regulus-lane-exact` holds
+NAV's facing at every lane arrival (the sim block is compared whole).
+Looked at on VGA: at >VATIS, the nose along the facing sees the ring face
+on, the nose along the world's x sees it at 74 degrees.
+
+**Numbers:** `RR_SIMVER` **19**; every `tests/regulus/*.rrc` regenerated.
+
+
+#### 18.23.2 A row reads which song plays (G-S10)
+
+SND's playing song is the control block's byte `RRSNC_SONG`, and
+`regulusnavkeys.song_now` reads it (`SONG_*` from `build/rrgen/rrsnd.inc`,
+by name). No byte of the guest changed; `regulus-lane` now reads it at
+every one of its three lanes:
+
+- **in the lane**, within 3 s of the mode row `LANE`: `lane` (`sn_msong`'s
+  `RRMO_LANE` row);
+- **at its end**: the `arrive` sting with the mode `SYSTEM` (`sn_trans`'s
+  `LANE` -> `SYSTEM` row; the sting is 2.6 s; polled for up to 12 s of guest
+  time), then `system`;
+- **then a fight** in the system the third lane made: regulusnavkeys'
+  `fight_music` (an intercepting seed poked before a J, as
+  `regulus-gen-replay` does it): `system` before, `combat` while the enemy
+  is present, the mode's song once it is won. Its "Tab to the gate" takes
+  the POI named `LANEGATE` where there is one and the system's first gate
+  where there is not (a galaxy's gates are named for their nodes).
+
+On the speaker the row sets `RRSNCF_SPKMUS` first, as `fight_music` does,
+so the mode's music sounds and its song is there to read. Red: SND's
+`RRMO_LANE` row made `SONG_JUMP` fails the lane's read; the `LANE` ->
+`SYSTEM` sting row taken out fails the arrival's.
+
+#### 18.23.3 NAV refuses a lane to a non-neighbour or to here
+
+G5's choosing form only ever writes a gate's own node, but `nv_lpre`
+took any node of the galaxy (`node < run_gal`): a test host's poke, or a
+stale link, flew a lane between two nodes no lane joins, or from a node
+to itself (`llen` 1, the shortest transit). Now the choice is acted on
+only for one of `run_node`'s four neighbour bytes in the galaxy cache
+(18.20's GN record, bytes 4..7, 0FFh none) - which also excludes
+`run_node` itself (a node is never its own neighbour, `rrgal.galaxy`) and
+every node off the galaxy (a neighbour byte is a node or 0FFh, and 0FFh
+is no choice's node: the link holds node + 1, at most 255). Refused, it
+is dropped as any other: the link 0, nothing recorded, no cue (no key
+asked for it). The reference is `rrgal.Run.lane`, which answers False
+for either. No ABI or SIMVER moves: a recording made by a guest that took
+such a choice still replays (its EVT_LANE is applied as recorded).
+
+**Test:** `regulus-lane-exact` pokes, before its first lane on every
+adapter, the current node and a node that is not a neighbour; each tick
+compares the blocks with `rrgal.Run`, which refused both, and the link
+must be 0 after it. Red arm: the neighbour compare (`cmp al, [si + 4]`)
+made `cmp al, al` takes the poke and parts the blocks at that tick.
+
+#### 18.23.4 GENVER 2 and the save's fence (the merge with G7)
+
+18.22's fence refuses a save whose RUN block was started under another
+`GALVER` or `GENVER` (a run's systems are regenerated from its seeds, so
+a run made under GENVER 1 would come back to different systems). The
+spine's `rr_rfence` compared the version word with a literal written
+under GENVER 1, while NAV's `rg_new` stamps `RG_GENVER` (2 since 18.7's
+props): every new save was refused. The literal is now `1 | (2 << 8)`;
+`regulus-save-exact` (`t_regulus_save`) failed on the merged tree (36
+good records refused) and passes with it, and it now also refuses a
+GENVER 1 save by name - an old `REGULUS.RUN` says SAVED RUN REFUSED on
+the title, as any fenced-out file does.
+
+#### 18.23.5 A lane on kern_mega, and the VP flip check that raced
+
+**A lane on kern_mega.** `regulusmega` (Bochs, 16MB, a REAL-MODE bracket)
+now flies one: in its second door, from the title, NEW RUN (N, Enter: galaxy
+2A17h), a gate's choice poked into SCENE's `RRSL_LANE` for the home node's
+first neighbour (as G5's choosing form writes it, and as `regulus-lane`
+does on MartyPC), the mode row `LANE`, the arrival - `RRST_SYS` the
+destination's record byte for byte against `rrgal`, the RUN block's node
+and from, NAV here at the gate named for the node left - then Esc, which
+saves the run (18.22) and comes back to the TITLE with no RRE and no
+kern_mega fault; after the session `REGULUS.RUN` is read off C: (the
+row gives C: a `SYSTEM\APPDATA`, as an installed system has: `od_write`
+refuses a volume without one, and the bare staged disk had none) and
+passes `rrgal.load_save`'s fence, LIVE, at the node the lane arrived at -
+the first check of kern_mega's DEFERRED save (`RRSV_DEFER`, written after a
+real-mode bracket), which G7 left untested. Nothing in the guest changed for it: the lane's code and
+its coroutine are NAV's, in slot M2, read through the same real-mode
+bracket as the rest.
+
+**"VP flips: the hidden page alternates (RRD_HSEG ['A000'])" was the
+ROW.** It read `RRD_HSEG` eight times, 0.15 guest seconds apart - three
+ticks, every time. Bochs's clock is its instruction count (docs/BOCHS.md,
+*The clock*), so a skirmish frame costs nearly the same number of ticks
+from one frame to the next, and three ticks spanning an EVEN number of
+frames sees the same hidden page eight times while VP flips every frame.
+Whether three ticks are an even number of frames depends on the scene
+on the screen at that moment, so the failure came and went. VP's present
+gives the same answer: a refused flip makes VP draw one page for good
+(8.3), but `OSAPI_FSX_PAGE` refuses only outside the package's own
+bracket or for a page index past `FSI_PAGES`. A retrace wait that times
+out returns CF = 0 (`fsx_wait`'s phase A and phase B), so it is not a
+refusal. Nothing that happens during a skirmish frame meets any of
+those. The row now reads the debug block's frame count and `RRD_HSEG`
+in ONE stop and at a cadence of 1, 2, then 3 ticks. It keeps sampling,
+up to 40 samples, until two samples an ODD number of frames apart have
+been seen. Then both pages must have been seen. On a failure it prints
+the frame deltas, so a VP that really stops flipping can be told apart
+from the sampling. Measured on the green run: three-tick steps of 8 and 9
+frames - an even step is exactly the alias. Red: VP built with
+`RR_FLIPTEST` 3 (one page after three flips) fails the check (one page
+over twelve samples, odd steps among them); the lane's poke made a
+non-neighbour never flies (NAV refuses it, 18.23.3), and the row fails.

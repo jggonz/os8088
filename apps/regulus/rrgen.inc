@@ -58,6 +58,7 @@ RG_FAR      equ NP + 318        ; dw the far gate's bearing
 RG_K        equ NP + 320        ; db a name's tries left; pick_word's count
 RG_PI       equ NP + 321        ; db pick_word's i
 RG_MIDF     equ NP + 322        ; db make_name's middle
+RG_PW       equ NP + 323        ; db pick_word's word, as copied (GENVER 2)
 RG_POI      equ NP + 324        ; dw -> the planet being made
 RG_CLS      equ NP + 326        ; dw -> its class (ours)
 RG_GB       equ NP + 328        ; 4 dw: the gates' bearings, in record order
@@ -494,6 +495,7 @@ rg_pick:
     pop bx
     jmp rg_keep
 .cp8:                           ; AL = a word's index: its 8 bytes to RG_NM
+    mov [RG_PW], al             ; (the last copied is the word's: rrgal pick_ix)
     xor ah, ah
     push cx
     mov cl, 3
@@ -868,7 +870,14 @@ rg_attempt:
     pop ax
     mov [si + 10], al
     mov byte [si + 12], 1       ; IA_DOCK
-    mov al, [es:rg_kmodel + (RGK_STATION - 4) * 4]
+    mov bl, al                  ; the model (GENVER 2, rrgal.station_model):
+    xor bh, bh                  ; the faction's, else the word's
+    mov al, [es:rg_facst + bx]
+    or al, al
+    jnz .s4
+    mov bl, [RG_PW]
+    mov al, [es:rg_stmdl + bx]
+.s4:
     mov [si + 8], al
     mov bx, [RG_I]
 .s9:

@@ -184,6 +184,7 @@ def spine(img, S, blks):
     fields = (("magic", 0, b"RRUM"), ("version 1", 4, b"\x01"), ("state 0", 5, b"\x00"),
               ("state 4", 5, b"\x04"), ("size", 6, b"\xAC\x01"),
               ("block magic", 32, b"RM"), ("GALVER", 34, b"\x02"), ("GENVER", 35, b"\x09"),
+              ("GENVER 1 (a save from before 18.7's props)", 35, b"\x01"),
               ("node 32", 32 + G.run_at("run_node"), b"\x20"),
               ("from 40", 32 + G.run_at("run_from"), b"\x28"),
               ("LIVE not ALIVE", 32 + G.run_at("run_flags"), b"\x00"),

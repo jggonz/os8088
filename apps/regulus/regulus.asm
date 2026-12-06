@@ -1950,7 +1950,8 @@ rr_rfence:
     jne .no
     cmp word [RRR + RRRS_RUN + RRRN_MAGIC], 'RN'
     jne .no
-    cmp word [RRR + RRRS_RUN + RRRN_VER], 1 | (1 << 8)  ; GALVER, GENVER
+    cmp word [RRR + RRRS_RUN + RRRN_VER], 1 | (2 << 8)  ; GALVER 1, GENVER 2: rrgal's
+                                ; (t_regulus_save holds them equal; 18.23.4)
     jne .no
     cmp byte [RRR + RRRS_RUN + RRRN_NODE], 32
     jae .no
