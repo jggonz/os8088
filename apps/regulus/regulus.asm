@@ -2056,6 +2056,8 @@ rr_keys:
     dw RRIN_FIRE2               ; X
     db 0x0F
     dw RRIN_NEXT                ; Tab
+    db 0x21
+    dw RRIN_FLARE               ; F
     db 0
 
 ; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave

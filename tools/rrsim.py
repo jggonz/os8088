@@ -100,10 +100,11 @@ phase 1 turns its yaw and takes its view of the player, T; phase 2 decides
 
 The tick, in order (tick() is the authority, and its comments number these):
   0  result != 0: tick += 1, nothing else (a finished fight is frozen)
-  1  events = 0; input &= 0x07FF
+  1  events = events2 = 0; input &= 0x0FFF
   2  player turn: tacc, the round robin (above)
   4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max
-  5  phase 2: the enemy decides (decide(), unless flags bit 0)
+  5  phase 2: the enemy decides (decide(), unless flags bit 0), then its
+     seeker (enemy_seek) and a flare (enemy_flare), the same
   6  phases 0, 1, if bit (cyc & 7) of the enemy duty: phase 0 its pitch
      (+1 rot3 of vector pair (Y, Z), -1 (Z, Y)); phase 1 its yaw (+1 (X, Z),
      -1 (Z, X)): rot3 per component, x then y then z. Then phase 1:
@@ -118,29 +119,92 @@ The tick, in order (tick() is the authority, and its comments number these):
      bump_cool = 36. Fence: range >= FENCE (29,000) sets far_timer to 182;
      else range > 24000 counts it up, else it is 0. far_timer >= 182 ends
      the contact (enemy escaped if in FLEE, else contact lost)
-  10 player fire: mount 0 on input bit 8, then mount 1 on bit 9
-  11 bolts n = tick & 1, then n + 2 (RR_SIMVER 3: half the bolts a tick):
-     a live bolt moves two ticks' worth (pos += 2 vel, pos.z -= 2 pspeed,
-     life -= 2 to 0; at 0 it is dead and tests nothing), then tests its hit
-     over that step (bolt_hit, q = dv SAR 9). A new bolt lives min(life,
-     (range >> 5) + BOLT_SPARE) ticks: a little past the range it was
-     fired at
-  12 the player's cooldowns -1 (to 0); phase 2: the enemy's cooldowns and
-     bump_cool -3 (to 0), hit_age +3 (to 255), delays -3 (to 0), shields +
-     rech when the delay is 0 and (cyc & 3) == 0, energy + rech
-  13 phase 2 with (cyc & 15) < 5: re-orthonormalisation stage cyc & 15
+  9b phase 2: the player's seeker, plock (above)
+  10 player fire: mount 0 on input bit 8, then mount 1 on bit 9, then a
+     flare on bit 11
+  11a one missile's steer: phase 0 its aim, phase 1 its turn (FLIGHT)
+  11 slots n = tick & 1, then n + 2 (RR_SIMVER 3: half the slots a tick):
+     a live slot moves two ticks' worth (pos += 2 vel, pos.z -= 2 pspeed, life -= 2 to
+     0; at 0 it is dead and tests nothing), then a bolt or a missile tests
+     its hit over that step (bolt_hit, q = dv SAR 9; a missile chasing
+     a flare tests the flare); a flare tests nothing. A new bolt lives min(life, (range >> 5) + BOLT_SPARE) ticks:
+     a little past the range it was fired at
+  12 the player's cooldowns and pfcool -1 (to 0); phase 2: the enemy's
+     cooldowns, efcool and bump_cool -3 (to 0), hit_age +3 (to 255), delays
+     -3 (to 0), shields + rech when the delay is 0 and (cyc & 3) == 0,
+     energy + rech
+  13 phase 2 with (cyc & 15) < 11: re-orthonormalisation stage cyc & 15
   14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
      tick += 1; ph, cyc advance
 
-Weapons. Beam: instant; hits when the target centre is within its apparent
-radius of the crosshair, in normalised view units (u = x / z * 1024):
-d * 1024 <= ((A(r) * hit_radius) SAR 5) * z, z > 0, where d = rlen(x, y, 0)
-and A() is ATAB (below). Damage dmg - (r SAR 10), not below dmg SAR 1.
+Weapons. A ship has two mounts: w[0] the PRIMARY (Space, IN_FIRE1) and
+w[1] the ALT (Ctrl or X, IN_FIRE2). A mount whose preset `ammo` is 0 draws
+on the ship's ENERGY (the one pool, `energy` a shot); one whose `ammo` is
+not 0 starts the fight with that many ROUNDS (pammo[n] / eammo[n]) and
+spends one a shot, refusing at 0 (its `energy` is still charged: 0 for the
+missile). A missile may sit on the ALT mount only (emit asserts it).
+
+Beam (RR_SIMVER 7): instant. It LOCKS when the target's centre is within
+its apparent radius PLUS THE WEAPON'S TARGETING AREA of the aim axis, in
+normalised view units (u = x / z * 1024; the view's half-height is 512):
+d * 1024 <= (((A(r) * hit_radius) SAR 5) + area) * z, z > 0, where d =
+rlen(x, y, 0) and A() is ATAB (below). Lock is hit: damage dmg - (r SAR
+10), not below dmg SAR 1. `area` is per weapon (a beam upgrade widens it);
+0 is the old rule (the crosshair on the ship's disc). The player's beam
+fires on the key whatever it aims at; the enemy's fires when the player is
+inside its profile's cone (the bolt's: max(|Tx|, |Ty|) < Tz SAR fire_tol),
+so it too can miss. A miss is DRAWN along the true aim line (FRAME, below).
 Bolt: player bolts fly along the nose at (speed << 8) + pspeed; enemy
 mounts are turrets aimed at a lead point (one DIV a shot), and fire when
 the player itself (T) is inside the profile's cone; a hit is a pass within
 hit_radius + 16 hu during the bolt's two-tick step, sampled at four points.
 Damage takes shields first, then hull.
+
+Missiles and flares (RR_SIMVER 7) live in the bolt SLOTS - a slot's flags
+say what it holds (FK_*: bit 0 the owner, bit 1 a missile, bit 2 a flare,
+bit 3 a missile DECOYED, bits 4-5 the slot of the flare it chases) - so a
+player turn costs what four live bolts always cost. A missile or a flare
+with no free slot takes the BOLT slot with the least life (the first of
+equals; never a missile's or a flare's); with none, it is not launched and
+nothing is spent.
+  LOCK. The player's seeker (step 9b, on phase 2) counts plock up by 3 to
+  LOCK_T (18: six cycles, half a second) while the enemy is inside the alt
+  missile's cone - pz > 0 and max(|px|, |py|) < pz SAR lead - inside its
+  range and while a round is left; anywhere else plock = 0. EV2_LOCK on the
+  tick it reaches LOCK_T. The enemy's (elock, phase 2 after decide, unless frozen) is the
+  same test on T, counting by 3; EV2_ELOCK.
+  LAUNCH. The player's ALT key with plock = LOCK_T: a missile at the origin,
+  velocity (0, 0, (speed << 8) + pspeed), life `life`; plock = 0, a round
+  spent (no lock: EV2_NOLOCK, nothing spent). The enemy's: in a FIRING
+  state on phase 0, after mount 0 did not fire, elock = LOCK_T, then one
+  DRAW < prof.msl_ch: a missile at P flying at the player, (-P SCALED to
+  speed) as the turret's aim, without a lead.
+  FLIGHT. A missile moves as a bolt (its parity's ticks, two ticks' worth).
+  ONE missile STEERS a cycle, in two halves (step 11a): on phase 0 the
+  first live missile at or after slot mnext (a round robin; mnext becomes
+  the slot after it, mslot the slot) takes its AIM - D = its target less
+  its position (ints), aux = q = (speed << 14) DIV rlen(D) (0FFFFh when
+  speed SAR 2 >= rlen) - and on phase 1 that slot TURNS, D afresh: want[c]
+  = (D[c] * q) SAR 6, vel[c] += want[c] - vel[c] clamped to +-((speed <<
+  8) SAR MSL_TURN) - or to +-(speed << 8), a full re-aim, when q >=
+  MSL_QTERM (TERMINAL: the target within speed x 16 hu, so a missile that
+  overshoots a slow target turns back on it instead of orbiting) - aux = 0. So one missile in the air steers every cycle
+  (3 ticks), two every other. Its target: the opponent (the enemy's P,
+  or the player at the origin), or, DECOYED, the flare in slot bits 4-5
+  while that slot holds a live flare (else it flies straight). Its hit:
+  bolt_hit against its target with the target's hit_radius + MSL_FUSE (a
+  flare: FLARE_FUSE, the missile and the flare both spent, EV2_FIZZLE);
+  `dmg` to the ship, EV2_MSL_E / EV2_MSL_P. Its life runs out: EV2_FIZZLE.
+  An enemy missile chasing the player within MSL_NEAR on every axis after
+  its move: EV2_NEAR.
+  FLARES. IN_FLARE (F) with a flare left and pfcool 0: a flare at the
+  origin, velocity 0 - it stays where it was dropped in the world, so the
+  ship flies on from it - life FLARE_LIFE, pfcool = FLARE_COOL. The enemy
+  drops one on phase 2 (after decide, unless frozen) when it has one,
+  efcool is 0 and a player missile chasing it is within FLARE_R of it on
+  every axis (enemy_flare, after enemy_seek). A dropped flare DECOYS: each live missile chasing the
+  dropper, slot 0..3 in order, takes ONE DRAW, and draw < DECOY_CH sets
+  it chasing the flare (EV2_DECOY).
 
 Units are counted, never timed: nothing here knows a pixel or an adapter.
 """
@@ -151,7 +215,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 6           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 7           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -159,6 +223,9 @@ RR_SIMVER = 6           # 2: four bolts, backdrops not turned, one bolt loop
                         # 5: 4 and the size curve's third tuning, merged
                         # 6: the player's turn: one a tick to a HELD axis,
                         #    round robin, half steps by turn_rate (tacc)
+                        # 7: the alt mount, ammunition, missiles and flares
+                        #    in the bolt slots, the beam's targeting area,
+                        #    the enemy's beam fired in its cone (it can miss)
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -322,14 +389,15 @@ def atab(r):
     return ATAB[i]
 
 
-def beam_hits(d, z, r, hit_radius):
+def beam_hits(d, z, r, hit_radius, area=0):
     """The crosshair test: d lateral, z depth (same units), r true range.
-    Hit iff z > 0 and d * 1024 <= R_app * z, R_app = (A(r) * hr) >> 5."""
+    LOCK (a hit) iff z > 0 and d * 1024 <= (R_app + area) * z, R_app =
+    (A(r) * hr) >> 5, area the weapon's targeting area (RR_SIMVER 7)."""
     C(alu=3)
     if z <= 0:
         return False
-    rapp = (atab(r) * hit_radius) >> 5
-    C(mul=2, alu=8, shi=2, shb=15)
+    rapp = ((atab(r) * hit_radius) >> 5) + area
+    C(mul=2, alu=9, shi=2, shb=15, mem=1)
     return (d << 10) <= rapp * z
 
 
@@ -340,8 +408,11 @@ def beam_hits(d, z, r, hit_radius):
 WEAPON = [('kind', 'u8'), ('dmg', 'u8'), ('cool', 'u8'), ('energy', 'u8'),
           ('range', 'u8'),     # x128 hu; no fire at or past it
           ('speed', 'u8'),     # bolt: hu per tick
-          ('life', 'u8'),      # bolt: ticks
-          ('lead', 'u8')]      # bolt: lead time = range >> lead
+          ('life', 'u8'),      # bolt, missile: ticks
+          ('lead', 'u8'),      # bolt: lead time = range >> lead; missile:
+                               #   the seeker's cone, |x|, |y| < z >> lead
+          ('ammo', 'u8'),      # rounds at a fight's start; 0: on energy
+          ('area', 'u8')]      # beam: the targeting area, view units
 STAT = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
         ('turn_k', 'u8'), ('turn_duty', 'u8'),
         ('shield_max', 'u16'), ('shield_rech', 'u8'), ('shield_delay', 'u8'),
@@ -350,7 +421,8 @@ STAT = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
         ('w', WEAPON, 2),
         ('bump', 'u8'),        # x2 hu; bump range = (player + enemy) * 2
         ('model', 'u8'), ('profile', 'u8'),
-        ('turn_rate', 'u8')]   # flown by the player: half steps a tick, /256
+        ('turn_rate', 'u8'),   # flown by the player: half steps a tick, /256
+        ('flares', 'u8')]      # flares carried at a fight's start
 PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('break_r', 'u8'),    # x8 hu: ATTACK/CIRCLE -> BREAK inside this
            ('hold_r', 'u8'),     # x64 hu: CIRCLE closes to this
@@ -363,13 +435,18 @@ PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('cruise_shift', 'u8'),  # cruise = max - (max >> n)
            ('hit_mem', 'u8'),    # ticks a hit is "recent" for EVADE
            ('jump_t', 'u8'),     # FLEE: decisions to charge the drive
-           ('extend_t', 'u8')]   # BREAK: decisions flying straight out
+           ('extend_t', 'u8'),   # BREAK: decisions flying straight out
+           ('msl_ch', 'u8')]     # locked: a missile when a draw is below
 BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
-        ('flags', 'u8'),        # bit0 owner: 0 player, 1 enemy
-        ('dmg', 'u8')]
+        ('flags', 'u8'),        # FK_*: bit0 owner (0 player, 1 enemy),
+                                # bit1 a missile, bit2 a flare, bit3 a
+                                # missile decoyed, bits 4-5 its flare's slot
+        ('dmg', 'u8'),
+        ('aux', 'u16')]         # a missile: its steer's scale q (msl_aim)
 STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose)
-         ('events', 'u16'), ('range', 'u16'), ('far_timer', 'u16'),
+         ('events', 'u16'), ('events2', 'u16'),
+         ('range', 'u16'), ('far_timer', 'u16'),
          ('bump_cool', 'u8'),
          ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
          ('cyc', 'u8'),         # count of completed phase cycles, wraps
@@ -378,6 +455,8 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
          ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
          ('tacc', 'u8'),        # the player's turn owed, 1/256 half step
+         ('pammo', 'u8', 2),    # rounds left, by mount (ammo weapons)
+         ('pflare', 'u8'), ('plock', 'u8'), ('pfcool', 'u8'),
          # enemy
          ('P', 'p24', 3), ('espare', 'u8'),
          ('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
@@ -386,6 +465,11 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('edelay', 'u8'), ('ai', 'u8'), ('ai_timer', 'u8'),
          ('tpitch', 's8'), ('tyaw', 's8'), ('side', 's8'),
          ('hit_age', 'u8'), ('espare2', 'u8'),
+         ('eammo', 'u8', 2), ('eflare', 'u8'), ('elock', 'u8'),
+         ('efcool', 'u8'),
+         ('rtmp', 's16'),       # reortho: a dot product between two stages
+         ('mnext', 'u8'),       # the missiles' round robin: the next slot
+         ('mslot', 'u8'),       # ...the one steering this cycle, 0FFh none
          ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
          ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
          ('bolt', BOLT, MAX_BOLTS),
@@ -516,17 +600,32 @@ IN_ROLL_L, IN_ROLL_R = 0x0010, 0x0020
 IN_THR_UP, IN_THR_DN = 0x0040, 0x0080
 IN_FIRE1, IN_FIRE2 = 0x0100, 0x0200
 IN_NEXT = 0x0400          # next target: reserved, no effect with one enemy
-IN_MASK = 0x07FF          # bits 11-15 reserved: the sim ignores them
+IN_FLARE = 0x0800         # F: drop a flare (RR_SIMVER 7)
+IN_MASK = 0x0FFF          # bits 12-15 reserved: the sim ignores them
 
 EV_P_BEAM, EV_P_BOLT, EV_E_BEAM, EV_E_BOLT = 0x0001, 0x0002, 0x0004, 0x0008
 EV_E_SHIELD, EV_E_HULL, EV_P_SHIELD, EV_P_HULL = 0x0010, 0x0020, 0x0040, 0x0080
 EV_BUMP, EV_E_DEAD, EV_P_DEAD, EV_E_JUMP = 0x0100, 0x0200, 0x0400, 0x0800
 EV_LOST, EV_P_BEAM_HIT, EV_E_BEAM_HIT, EV_ALARM = 0x1000, 0x2000, 0x4000, 0x8000
+# the second word (RR_SIMVER 7): the alt mount, missiles and flares
+EV2_P_MSL, EV2_E_MSL = 0x0001, 0x0002           # a missile launched
+EV2_P_FLARE, EV2_E_FLARE = 0x0004, 0x0008       # a flare dropped
+EV2_MSL_E, EV2_MSL_P = 0x0010, 0x0020           # a missile hit the enemy / you
+EV2_DECOY = 0x0040        # a dropped flare took a missile (its one draw)
+EV2_FIZZLE = 0x0080       # a missile spent itself: its life, or on a flare
+EV2_LOCK = 0x0100         # the player's seeker locked this tick
+EV2_ELOCK = 0x0200        # the enemy's seeker locked on the player this tick
+EV2_NEAR = 0x0400         # an enemy missile chasing you is within MSL_NEAR
+EV2_NOLOCK = 0x0800       # the alt key on a missile with no lock: nothing
+EV2_DRY = 0x1000          # a key on a mount or flares with nothing left
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
 
-WK_NONE, WK_BEAM, WK_BOLT = 0, 1, 2
+WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
+# a slot's flags (BOLT.flags)
+FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
+FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
 
 RES_NONE, RES_WON, RES_LOST, RES_E_ESCAPED, RES_P_ESCAPED = range(5)
 RES_NAMES = ['fighting', 'player won', 'player destroyed', 'enemy escaped',
@@ -537,15 +636,41 @@ BOLT_FUSE = 16           # hu added to the target's hit radius for a bolt
 BUMP_DMG = 4             # shield points to each ship, once per BUMP_COOL
 BUMP_COOL = 36
 ALARM_SHIFT = 2          # player hull below hull_max >> 2: alarm event
+# missiles and flares (RR_SIMVER 7): first numbers, not a balance pass
+LOCK_T = 18              # ticks the target holds the seeker's cone: a lock
+MSL_TURN = 2             # a steer moves vel by <= (speed << 8) >> this, an axis
+MSL_QTERM = 1024         # ...or by <= speed << 8 (a full re-aim) once the aim's
+                         # q is this or more: within speed x 16 hu of its target
+MSL_FUSE = 24            # hu added to the target's hit radius for a missile
+MSL_NEAR = 1536          # hu on every axis: an enemy missile is NEAR you
+FLARE_LIFE = 72          # ticks a flare burns (2 s)
+FLARE_COOL = 18          # ticks between two flares of one ship
+FLARE_FUSE = 32          # hu: a decoyed missile spends itself on its flare
+FLARE_R = 1280           # hu on every axis: the enemy flares an inbound missile
+DECOY_CH = 160           # /256: a missile chasing the dropper takes the flare
 
 # ---------------------------------------------------------------------------
 # the presets: three ships (both sides) and three AI profiles
 # ---------------------------------------------------------------------------
 
 
-def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0):
+def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0):
     return dict(kind=kind, dmg=dmg, cool=cool, energy=energy, range=rng,
-                speed=speed, life=life, lead=lead)
+                speed=speed, life=life, lead=lead, ammo=ammo, area=area)
+
+
+# THE WEAPONS TABLE (RR_SIMVER 7): every new number in one place - first
+# numbers, NOT a balance pass. A beam's `area` is its targeting area (view
+# units, the view's half-height 512: 16 is two CGA pixels); a missile's
+# `range` (x128 hu) is how far its seeker locks, `speed` hu a tick, `life`
+# ticks, `lead` its seeker's cone (|x|, |y| < z >> lead: 3 is +-7 degrees),
+# `cool` ticks between two, `ammo` its rounds. FLARES: rounds a ship carries.
+BEAM_AREA = 16           # the player's beams (an upgrade widens it)
+EBEAM_AREA = 24          # the enemy's (they fire in a cone and can miss)
+MISSILE = W(WK_MSL, 40, 36, 0, 32, 24, 200, 3, ammo=3)      # the player's
+EMISSILE = W(WK_MSL, 32, 120, 0, 32, 22, 200, 3, ammo=2)    # an enemy's
+FLARES = {'fighter': 3, 'gunship': 4, 'raider': 5}          # the player's
+EFLARES = {'fighter': 2, 'gunship': 3, 'raider': 3}         # an enemy's
 
 
 # Six presets (REGULUS-COMBAT-PLAN 6.2): three the player flies, three the
@@ -561,44 +686,42 @@ def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0):
 # 21.8, the raider 32.6 - as the phase rule's 43.5, 21.7, 32.6). An enemy
 # preset carries the turn_rate its duty equals, for SHL's bar only.
 SHIPS = {
-    # fast, fragile, quick beam
+    # fast, fragile, quick beam; a missile on the alt mount
     'fighter': dict(speed_max=3100, rev_max=800, accel=48, turn_k=4,
                     turn_duty=0, turn_rate=171, shield_max=150, shield_rech=2,
                     shield_delay=110, hull_max=120, energy_max=400,
                     energy_rech=3, hit_radius=20,
-                    w=[W(WK_BEAM, 2, 12, 8, 22),
-                       W(WK_BOLT, 14, 36, 30, 40, 36, 140, 5)],
-                    bump=75, model=0, profile=0),
-    # slow, tough, bolts first
+                    w=[W(WK_BEAM, 2, 12, 8, 22, area=BEAM_AREA), MISSILE],
+                    bump=75, model=0, profile=0, flares=FLARES['fighter']),
+    # slow, tough, bolts first; four missiles (RR_SIMVER 7: its beam is gone)
     'gunship': dict(speed_max=2000, rev_max=600, accel=24, turn_k=5,
                     turn_duty=0, turn_rate=171, shield_max=220, shield_rech=3,
                     shield_delay=130, hull_max=220, energy_max=600,
                     energy_rech=4, hit_radius=30,
                     w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5),
-                       W(WK_BEAM, 3, 14, 12, 18)],
-                    bump=75, model=1, profile=1),
-    # fastest, weakest, turns between the two
+                       dict(MISSILE, ammo=4)],
+                    bump=75, model=1, profile=1, flares=FLARES['gunship']),
+    # fastest, weakest, turns between the two; its alt stays a bolt gun on
+    # ENERGY (no missiles), and it carries the most flares
     'raider': dict(speed_max=3600, rev_max=900, accel=60, turn_k=4,
                    turn_duty=0, turn_rate=128, shield_max=120, shield_rech=2,
                    shield_delay=90, hull_max=100, energy_max=360,
                    energy_rech=3, hit_radius=18,
-                   w=[W(WK_BEAM, 2, 12, 8, 20),
+                   w=[W(WK_BEAM, 2, 12, 8, 20, area=BEAM_AREA),
                       W(WK_BOLT, 12, 40, 26, 36, 38, 120, 5)],
-                   bump=75, model=2, profile=2),
+                   bump=75, model=2, profile=2, flares=FLARES['raider']),
 }
 ENEMY_SHIPS = {
     # out-turns the player's fighter (65 deg/s against 43) and hits harder
     'fighter': dict(SHIPS['fighter'], turn_k=3, turn_duty=0xEE, turn_rate=128,
-                    shield_max=200, hull_max=160,
-                    w=[W(WK_BEAM, 5, 9, 8, 22),
-                       W(WK_BOLT, 18, 30, 30, 40, 36, 140, 5)]),
+                    shield_max=200, hull_max=160, flares=EFLARES['fighter'],
+                    w=[W(WK_BEAM, 5, 9, 8, 22, area=EBEAM_AREA), EMISSILE]),
     'gunship': dict(SHIPS['gunship'], turn_k=4, turn_duty=0xB6, turn_rate=107,
-                    shield_max=260, hull_max=260,
-                    w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5),
-                       W(WK_BEAM, 5, 12, 12, 18)]),
+                    shield_max=260, hull_max=260, flares=EFLARES['gunship'],
+                    w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5), EMISSILE]),
     'raider': dict(SHIPS['raider'], turn_k=3, turn_duty=0xB6, turn_rate=107,
-                   shield_max=150, hull_max=130,
-                   w=[W(WK_BEAM, 5, 9, 8, 20),
+                   shield_max=150, hull_max=130, flares=EFLARES['raider'],
+                   w=[W(WK_BEAM, 5, 9, 8, 20, area=EBEAM_AREA),
                       W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5)]),
 }
 SHIP_NAMES = ['fighter', 'gunship', 'raider']
@@ -607,15 +730,15 @@ PROFILES = [
     # fighter: makes passes, breaks short, rarely circles, never flees
     dict(attack_r=40, break_r=50, hold_r=36, recall_r=70, attack_t=36,
          break_t=10, circle_t=16, evade_t=7, evade_ch=80, circle_ch=50,
-         flee_shift=0, fire_tol=2, cruise_shift=2, hit_mem=36, jump_t=0, extend_t=16),
+         flee_shift=0, fire_tol=2, cruise_shift=2, hit_mem=36, jump_t=0, extend_t=16, msl_ch=24),
     # gunship: stands off and circles, bolts at a lead
     dict(attack_r=48, break_r=60, hold_r=30, recall_r=64, attack_t=40,
          break_t=8, circle_t=40, evade_t=5, evade_ch=24, circle_ch=210,
-         flee_shift=0, fire_tol=2, cruise_shift=1, hit_mem=36, jump_t=0, extend_t=16),
+         flee_shift=0, fire_tol=2, cruise_shift=1, hit_mem=36, jump_t=0, extend_t=16, msl_ch=40),
     # raider: jinks a lot, flees below half hull
     dict(attack_r=36, break_r=50, hold_r=40, recall_r=70, attack_t=28,
          break_t=12, circle_t=12, evade_t=9, evade_ch=150, circle_ch=30,
-         flee_shift=1, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96, extend_t=16),
+         flee_shift=1, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96, extend_t=16, msl_ch=16),
 ]
 
 
@@ -651,6 +774,9 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     st.pspeed = ps.speed_max >> 1
     st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
     st.eshield, st.ehull, st.eenergy = es.shield_max, es.hull_max, es.energy_max
+    st.pammo = [ps.w[0].ammo, ps.w[1].ammo]   # rounds; flares
+    st.eammo = [es.w[0].ammo, es.w[1].ammo]
+    st.pflare, st.eflare = ps.flares, es.flares
     d = draw(st)                              # draw 0: the lateral offset
     st.P = [((d - 128) * 12) << 8, (((d & 15) - 8) * 40) << 8, 4000 << 8]
     st.X, st.Y, st.Z = [-16384, 0, 0], [0, 16384, 0], [0, 0, -16384]
@@ -857,6 +983,184 @@ def spawn_bolt(st, owner, pos, vel, w):
     return True
 
 
+def spawn_special(st, flags, pos, vel, life, dmg):
+    """A missile or a flare (RR_SIMVER 7): the first free slot, else the
+    BOLT slot with the least life (the first of equals) - a missile's or a
+    flare's is never taken. -> the slot, or -1 (nothing launched)."""
+    n = free_bolt(st)
+    if n < 0:
+        best = 256
+        for i, b in enumerate(st.bolt):
+            C(mem=2, alu=4)
+            if not b.flags & (FK_MSL | FK_FLARE) and b.life < best:
+                n, best = i, b.life
+        if n < 0:
+            return -1
+    b = st.bolt[n]
+    b.pos = list(pos)
+    b.vel = list(vel)
+    b.life = life
+    b.flags = flags
+    b.dmg = dmg
+    b.aux = 0
+    C(mem=17, alu=4)
+    return n
+
+
+def decoy(st, dropper, fslot):
+    """A flare dropped by `dropper` (0 the player, 1 the enemy) in slot
+    fslot: every live missile chasing the dropper - owned by the other
+    side, not decoyed already - slot 0..3 in order, takes ONE DRAW, and
+    draw < DECOY_CH sets it chasing the flare. -> EV2_DECOY or 0."""
+    ev2 = 0
+    for b in st.bolt:
+        C(mem=1, alu=4)
+        if not b.flags & FK_MSL:
+            continue
+        C(mem=1, alu=6)
+        if (b.life and not b.flags & FK_DECOY
+                and (b.flags & FK_ENEMY) != dropper):
+            if draw(st) < DECOY_CH:                         # DRAW
+                b.flags |= FK_DECOY | (fslot << FK_FSHIFT)
+                ev2 = EV2_DECOY
+                C(mem=2, alu=2)
+    return ev2
+
+
+def aimq(speed, r):
+    """(speed << 14) DIV max(1, r), as the 8086's DIV takes it: 0FFFFh
+    where the quotient would not fit (speed SAR 2 >= r)."""
+    r = max(1, r)
+    return 0xFFFF if (speed >> 2) >= r else (speed << 14) // r
+
+
+def in_cone(x, y, z, sh):
+    """The seeker's (and a fire) cone: z > 0, max(|x|, |y|) < z SAR sh."""
+    C(alu=12, shb=sh, shi=1)
+    return z > 0 and max(iabs(x), iabs(y)) < (z >> sh)
+
+
+def player_seek(st, w, px, py, pz):
+    """Step 9b, phase 2: the player's lock on the enemy for the alt
+    missile, by 3, on the enemy as step 9 saw it (before a bump's push), as
+    the beam is."""
+    C(mem=4, alu=6)
+    if (w.kind == WK_MSL and st.pammo[1] and st.range < w.range * 128
+            and in_cone(px, py, pz, w.lead)):
+        if st.plock < LOCK_T:
+            st.plock = min(LOCK_T, st.plock + 3)
+            C(mem=2, alu=4)
+            if st.plock == LOCK_T:
+                return EV2_LOCK
+        return 0
+    st.plock = 0
+    return 0
+
+
+def enemy_seek(st):
+    """Phase 0 (unless frozen): the enemy's lock on the player, by 3."""
+    w = st.estat.w[1]
+    C(mem=4, alu=6)
+    if (w.kind == WK_MSL and st.eammo[1] and st.range < w.range * 128
+            and in_cone(st.T[0], st.T[1], st.T[2], w.lead)):
+        if st.elock < LOCK_T:
+            st.elock = min(LOCK_T, st.elock + 3)
+            C(mem=2, alu=4)
+            if st.elock == LOCK_T:
+                return EV2_ELOCK
+        return 0
+    st.elock = 0
+    return 0
+
+
+def msl_target(st, b):
+    """A missile's target, ints: the opponent, or its flare (None: the
+    flare is gone, so it flies straight)."""
+    C(mem=3, alu=6)
+    if b.flags & FK_DECOY:
+        f = st.bolt[(b.flags >> FK_FSHIFT) & 3]
+        C(mem=3, alu=6)
+        if not f.life or not f.flags & FK_FLARE:
+            return None
+        return f.pos[0] >> 8, f.pos[1] >> 8, f.pos[2] >> 8
+    if b.flags & FK_ENEMY:
+        return 0, 0, 0
+    return st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+
+
+def msl_d(st, b):
+    """D = the target less the missile (ints, 16-bit differences), or None."""
+    t = msl_target(st, b)
+    if t is None:
+        return None
+    C(mem=6, alu=6)
+    return (w16(t[0] - (b.pos[0] >> 8)), w16(t[1] - (b.pos[1] >> 8)),
+            w16(t[2] - (b.pos[2] >> 8)))
+
+
+def msl_speed(st, b):
+    """A missile flies at its owner's alt mount's speed."""
+    return (st.estat if b.flags & FK_ENEMY else st.pstat).w[1].speed
+
+
+def msl_aim(st, b):
+    """Phase 1, the slot cyc & 3 (the header's FLIGHT, its first half):
+    aux = q = (speed << 14) DIV rlen(D)."""
+    D = msl_d(st, b)
+    if D is None:
+        return
+    b.aux = aimq(msl_speed(st, b), rlen(*D))
+    C(mul=1, mem=3, alu=8, shi=2, shb=2)
+
+
+def msl_turn(st, b):
+    """Phase 2, the same slot (its second half): want = (D * aux) SAR 6, and
+    vel moves toward it by at most a = (speed << 8) >> MSL_TURN an axis;
+    aux = 0 (a turn needs this cycle's aim)."""
+    q = b.aux
+    C(mem=1, alu=2)
+    if not q:
+        return
+    b.aux = 0
+    D = msl_d(st, b)
+    if D is None:
+        return
+    a = msl_speed(st, b) << 8
+    if q < MSL_QTERM:               # terminal: within speed x 16 hu, no limit
+        a >>= MSL_TURN
+    C(mul=3, mem=4, alu=8, shi=2, shb=8 + MSL_TURN)
+    for c in range(3):
+        want = s16((D[c] * q) >> 6)
+        dv = max(-a, min(a, want - b.vel[c]))
+        b.vel[c] = s16(b.vel[c] + dv)
+        C(mem=3, alu=14, shi=4, shb=4)
+
+
+def enemy_flare(st):
+    """Phase 2 (unless frozen): a flare when a player missile chasing the
+    enemy is within FLARE_R of it on every axis, it has one and efcool is
+    0; the flare stays where it was dropped (velocity 0)."""
+    C(mem=2, alu=4)
+    if not st.eflare or st.efcool:
+        return 0
+    px, py, pz = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    for b in st.bolt:
+        C(mem=1, alu=6)
+        if (b.flags & FK_MSL and not b.flags & (FK_ENEMY | FK_DECOY)
+                and b.life):
+            C(mem=7, alu=20)
+            if max(iabs(w16((b.pos[0] >> 8) - px)), iabs(w16((b.pos[1] >> 8) - py)),
+                   iabs(w16((b.pos[2] >> 8) - pz))) < FLARE_R:
+                n = spawn_special(st, FK_ENEMY | FK_FLARE, st.P, (0, 0, 0),
+                                  FLARE_LIFE, 0)
+                if n < 0:
+                    return 0
+                st.eflare -= 1
+                st.efcool = FLARE_COOL
+                return EV2_E_FLARE | decoy(st, 1, n)
+    return 0
+
+
 def steer(st, lx, ly, lz):
     """Turn toward a local direction: one decision per axis."""
     tol = (lz >> 4) if lz > 0 else 0
@@ -879,11 +1183,15 @@ def locals_of(st, dx, dy, dz):
 
 def enemy_try_fire(st, T):
     """T: the player in the enemy's frame. Mounts 0 then 1; at most one
-    fires. A beam fires when its own crosshair test passes against T; a bolt
-    when T is within the profile's cone: max(|Tx|, |Ty|) < Tz SAR fire_tol
-    (RR_SIMVER 3: the cone and the steering are on the player itself, not
-    on a lead point in the enemy's frame - that cost four multiplies every
-    decision; the turret's own aim, below, still leads)."""
+    fires. -> (events, events2). A mount with rounds (its preset `ammo`)
+    needs one left. A MISSILE (the alt mount) needs the lock (elock =
+    LOCK_T), then ONE DRAW < msl_ch; it flies at the player itself. A bolt
+    or a BEAM fires when T is within the profile's cone: max(|Tx|, |Ty|) <
+    Tz SAR fire_tol (RR_SIMVER 3: the cone and the steering are on the
+    player itself, not on a lead point in the enemy's frame - that cost
+    four multiplies every decision; the turret's own aim, below, still
+    leads). The beam hits when its crosshair test passes, with its area
+    (RR_SIMVER 7: it fired only on a hit before, so it never missed)."""
     es, pr = st.estat, st.prof
     r = st.range
     for n in range(2):
@@ -892,10 +1200,29 @@ def enemy_try_fire(st, T):
         if (w.kind == WK_NONE or st.ecool[n] or st.eenergy < w.energy
                 or r >= w.range * 128):
             continue
-        if w.kind == WK_BOLT:
-            C(alu=8, shi=1, shb=pr.fire_tol)
-            if T[2] <= 0 or max(iabs(T[0]), iabs(T[1])) >= (T[2] >> pr.fire_tol):
+        C(mem=2, alu=3)
+        if w.ammo and not st.eammo[n]:
+            continue
+        if w.kind == WK_MSL:
+            C(mem=1, alu=2)
+            if st.elock < LOCK_T or draw(st) >= pr.msl_ch:   # DRAW
                 continue
+            A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
+                 s16(-(st.P[2] >> 8)))
+            q = aimq(w.speed, rlen(*A))
+            vel = [s16((A[c] * q) >> 6) for c in range(3)]
+            C(mul=4, mem=8, alu=30, shi=3, shb=18)
+            if spawn_special(st, FK_ENEMY | FK_MSL, st.P, vel, w.life,
+                             w.dmg) < 0:
+                continue
+            st.ecool[n] = w.cool
+            st.eenergy -= w.energy
+            st.eammo[n] -= 1
+            st.elock = 0
+            return 0, EV2_E_MSL
+        if not in_cone(T[0], T[1], T[2], pr.fire_tol):
+            continue
+        if w.kind == WK_BOLT:
             # the mount is a turret: the bolt flies at the lead point, at
             # the mount's speed, whatever the enemy's own speed. The flight
             # time is range SAR lead and the player travels along its z, so
@@ -906,21 +1233,27 @@ def enemy_try_fire(st, T):
             C(mul=1, alu=6, shi=2, shb=w.lead + 8)
             A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
                  s16(lead - (st.P[2] >> 8)))
-            q = (w.speed << 14) // max(1, rlen(*A))
+            q = aimq(w.speed, rlen(*A))
             vel = [s16((A[c] * q) >> 6) for c in range(3)]
             C(mul=4, mem=8, alu=30, shi=3, shb=18)
-            if not spawn_bolt(st, 1, st.P, vel, w):
+            if not spawn_bolt(st, FK_ENEMY, st.P, vel, w):
                 continue
             st.ecool[n] = w.cool
             st.eenergy -= w.energy
-            return EV_E_BOLT
-        if not beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius):
-            continue
+            if w.ammo:
+                st.eammo[n] -= 1
+            return EV_E_BOLT, 0
         st.ecool[n] = w.cool
         st.eenergy -= w.energy
-        return (EV_E_BEAM | EV_E_BEAM_HIT
-                | damage(st, 0, beam_damage(w, r)))
-    return 0
+        if w.ammo:
+            st.eammo[n] -= 1
+        C(mem=4, alu=4)
+        if beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
+                     w.area):
+            return (EV_E_BEAM | EV_E_BEAM_HIT
+                    | damage(st, 0, beam_damage(w, r))), 0
+        return EV_E_BEAM, 0
+    return 0, 0
 
 
 FIRING = (AI_APPROACH, AI_ATTACK, AI_CIRCLE)    # the states whose mounts fire
@@ -1064,35 +1397,41 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
     return False
 
 
-def reortho(st, stage):
-    """Stage cyc & 15, 0..4, on phase-2 ticks: one stage every 3 ticks,
-    the whole set every 48 ticks, no stage over six multiplies (RR_SIMVER
-    3: X and Y were corrected together off one dot product, nine)."""
-    def norm(v):
-        n2 = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) >> 14
-        f = (49152 - n2) >> 1
-        C(mul=6, mem=6, alu=10, shi=2, shb=15)
-        return [mul14(c, f) for c in v]
+RO_STAGES = 11           # reortho's stages (RR_SIMVER 7: five of six multiplies)
 
-    def unskew(a, b):
-        """a less half its component along b"""
-        e = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) >> 14
-        C(mul=6, mem=9, alu=14, shi=3, shb=15)
-        return [s16(a[c] - ((e * b[c]) >> 15)) for c in range(3)]
+
+def reortho(st, stage):
+    """Stage cyc & 15, 0..10, on phase-2 ticks: one stage every 3 ticks,
+    the whole set every 48 ticks, no stage over three multiplies (RR_SIMVER
+    7: five stages of six before, nine before RR_SIMVER 3). A dot product or
+    a norm is carried to the next stage in rtmp - X, Y and Z have turned
+    since, which a correction does not mind."""
     X, Y = st.X, st.Y
-    if stage == 0:
-        st.X = unskew(X, Y)
-    elif stage == 1:
-        st.Y = unskew(Y, X)
-    elif stage == 2:
-        st.X = norm(X)
-    elif stage == 3:
-        st.Y = norm(Y)
-    elif stage == 4:
-        st.Z = [s16((X[1] * Y[2] - X[2] * Y[1]) >> 14),
-                s16((X[2] * Y[0] - X[0] * Y[2]) >> 14),
-                s16((X[0] * Y[1] - X[1] * Y[0]) >> 14)]
-        C(mul=6, mem=9, alu=12, shi=3, shb=12)
+    if stage in (0, 2):                 # e = a.b >> 14
+        a, b = (X, Y) if stage == 0 else (Y, X)
+        st.rtmp = s16((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) >> 14)
+        C(mul=3, mem=7, alu=8, shi=2, shb=2)
+    elif stage in (1, 3):               # a less half its component along b
+        a, b = (X, Y) if stage == 1 else (Y, X)
+        e = st.rtmp
+        for c in range(3):
+            a[c] = s16(a[c] - ((e * b[c]) >> 15))
+        C(mul=3, mem=7, alu=6, shi=3, shb=3)
+    elif stage in (4, 6):               # f = (49152 - |v|^2 >> 14) >> 1
+        v = X if stage == 4 else Y
+        n2 = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) >> 14
+        st.rtmp = s16((49152 - n2) >> 1)
+        C(mul=3, mem=4, alu=10, shi=2, shb=3)
+    elif stage in (5, 7):               # v = v * f >> 14
+        v = X if stage == 5 else Y
+        for c in range(3):
+            v[c] = mul14(v[c], st.rtmp)
+        C(mul=3, mem=7, alu=6, shi=6, shb=6)
+    elif stage in (8, 9, 10):           # Z = X x Y, a component a stage
+        c = stage - 8
+        i, j = (c + 1) % 3, (c + 2) % 3
+        st.Z[c] = s16((X[i] * Y[j] - X[j] * Y[i]) >> 14)
+        C(mul=2, mem=5, alu=6, shi=2, shb=2)
 
 
 def tick(st, inp):
@@ -1106,7 +1445,7 @@ def tick(st, inp):
     ph = st.ph
     duty_bit = 1 << (st.cyc & 7)
     ps, es = st.pstat, st.estat
-    ev = 0
+    ev = ev2 = 0
 
     # 2 player turning: one turn at most, to a held axis (RR_SIMVER 6)
     turn_rule(st, inp)
@@ -1124,6 +1463,7 @@ def tick(st, inp):
     if ph == 2:
         if not st.flags & 1:
             ev |= decide(st)
+            ev2 |= enemy_seek(st) | enemy_flare(st)
     else:
         if es.turn_duty & duty_bit:
             if ph == 0 and st.tpitch:
@@ -1145,7 +1485,9 @@ def tick(st, inp):
             st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
             C(mul=3, mem=6, alu=6)
             if not st.flags & 1 and st.ai in FIRING:
-                ev |= enemy_try_fire(st, st.T)
+                e1, e2 = enemy_try_fire(st, st.T)
+                ev |= e1
+                ev2 |= e2
 
     # 7 enemy speed
     C(alu=6, mem=3)
@@ -1159,7 +1501,8 @@ def tick(st, inp):
     for c in range(3):
         st.P[c] = s24(st.P[c] + edisp[c], 'P')
     st.P[2] = s24(st.P[2] - st.pspeed, 'P')
-    C(mul=3, mem=14, alu=10)
+    C(mem=14, alu=8)        # (RR_SIMVER 7: three multiplies were billed
+                            # here since E moved to phase 0 - FLT has none)
 
     # 9 range and the envelope
     pxi, pyi, pzi = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
@@ -1195,32 +1538,94 @@ def tick(st, inp):
             st.result = RES_P_ESCAPED
             ev |= EV_LOST
 
-    # 10 player weapons
+    # 9b phase 2: the player's seeker, the lock for the alt missile
+    C(alu=2, mem=1)
+    if ph == 2:
+        ev2 |= player_seek(st, ps.w[1], pxi, pyi, pzi)
+
+    # 10 player weapons: the primary, the alt, a flare
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         C(alu=6, mem=4)
         if (not inp & bit or w.kind == WK_NONE or st.pcool[n]
                 or st.penergy < w.energy):
             continue
+        C(mem=2, alu=3)
+        if w.ammo and not st.pammo[n]:
+            ev2 |= EV2_DRY
+            continue
         if w.kind == WK_BEAM:
             st.pcool[n] = w.cool
             st.penergy -= w.energy
+            if w.ammo:
+                st.pammo[n] -= 1
             ev |= EV_P_BEAM
             C(mem=4, alu=4)
             if r < w.range * 128 and beam_hits(rlen(pxi, pyi, 0), pzi, r,
-                                                es.hit_radius):
+                                                es.hit_radius, w.area):
                 ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r))
-        else:
+        elif w.kind == WK_BOLT:
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
             if spawn_bolt(st, 0, (0, 0, 0), vel, w):
                 st.pcool[n] = w.cool
                 st.penergy -= w.energy
+                if w.ammo:
+                    st.pammo[n] -= 1
                 ev |= EV_P_BOLT
+        else:
+            C(mem=1, alu=2)
+            if st.plock < LOCK_T:
+                ev2 |= EV2_NOLOCK
+                continue
+            vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
+            if spawn_special(st, FK_MSL, (0, 0, 0), vel, w.life, w.dmg) >= 0:
+                st.pcool[n] = w.cool
+                st.penergy -= w.energy
+                st.pammo[n] -= 1
+                st.plock = 0
+                ev2 |= EV2_P_MSL
+    C(alu=2, mem=1)
+    if inp & IN_FLARE:
+        C(mem=2, alu=3)
+        if not st.pflare:
+            ev2 |= EV2_DRY
+        elif not st.pfcool:
+            n = spawn_special(st, FK_FLARE, (0, 0, 0), (0, 0, 0), FLARE_LIFE, 0)
+            if n >= 0:
+                st.pflare -= 1
+                st.pfcool = FLARE_COOL
+                ev2 |= EV2_P_FLARE | decoy(st, 0, n)
 
-    # 11 bolts: move, then hit (one loop). RR_SIMVER 3: a bolt moves on
-    # every other tick, two ticks' worth - bolts 0 and 2 on even ticks, 1
+    # 11a ONE missile's steer a cycle, in two halves: on phase 0 the first
+    # live missile at or after slot mnext (round robin) takes its aim, on
+    # phase 1 that slot (mslot) turns
+    C(mem=1, alu=2)
+    if ph == 0:
+        st.mslot = 0xFF
+        n = st.mnext
+        # (FLT first ORs the four flags: no slot that ever held a missile,
+        # no scan - the same answer, cheaper)
+        C(mem=6, alu=4)
+        for _ in range(4 if any(b.flags & FK_MSL for b in st.bolt) else 0):
+            b = st.bolt[n]
+            C(mem=1, alu=7)
+            if b.flags & FK_MSL and b.life:
+                st.mslot = n
+                st.mnext = (n + 1) & 3
+                msl_aim(st, b)
+                break
+            n = (n + 1) & 3
+    elif ph == 1 and st.mslot != 0xFF:
+        b = st.bolt[st.mslot]
+        C(mem=2, alu=3)
+        if b.flags & FK_MSL and b.life:
+            msl_turn(st, b)
+
+    # 11 the slots: move, then hit (one loop). RR_SIMVER 3: a slot moves on
+    # every other tick, two ticks' worth - slots 0 and 2 on even ticks, 1
     # and 3 on odd - so a tick moves at most two; its hit test samples the
-    # two ticks' path (four samples, q = dv SAR 9)
+    # two ticks' path (four samples, q = dv SAR 9). RR_SIMVER 7: a missile
+    # steers first, on every other of its move ticks; a flare only moves
     for n, b in enumerate(st.bolt):
         C(mem=2, alu=3)
         if not b.life or (n & 1) != (t & 1):
@@ -1231,18 +1636,43 @@ def tick(st, inp):
         b.life = max(0, b.life - 2)
         C(mem=14, alu=18)
         if not b.life:
+            if b.flags & FK_MSL:
+                ev2 |= EV2_FIZZLE
             continue
-        if b.flags & 1:      # enemy bolt -> the player, at the origin
+        C(alu=4)
+        if b.flags & FK_FLARE:
+            continue
+        if b.flags & FK_DECOY:          # a missile on a flare
+            f = st.bolt[(b.flags >> FK_FSHIFT) & 3]
+            C(mem=3, alu=6)
+            if (f.life and f.flags & FK_FLARE
+                    and bolt_hit(st, b, f.pos[0] >> 8, f.pos[1] >> 8,
+                                 f.pos[2] >> 8, b.vel[0], b.vel[1], b.vel[2],
+                                 FLARE_FUSE)):
+                b.life = f.life = 0
+                ev2 |= EV2_FIZZLE
+            continue
+        fuse = MSL_FUSE if b.flags & FK_MSL else BOLT_FUSE
+        if b.flags & FK_ENEMY:      # the enemy's -> the player, the origin
+            if b.flags & FK_MSL:
+                C(mem=3, alu=12)
+                if max(iabs(b.pos[0] >> 8), iabs(b.pos[1] >> 8),
+                       iabs(b.pos[2] >> 8)) < MSL_NEAR:
+                    ev2 |= EV2_NEAR
             if bolt_hit(st, b, 0, 0, 0, b.vel[0], b.vel[1],
-                        b.vel[2] - st.pspeed, ps.hit_radius + BOLT_FUSE):
+                        b.vel[2] - st.pspeed, ps.hit_radius + fuse):
                 ev |= damage(st, 0, b.dmg)
                 b.life = 0
+                if b.flags & FK_MSL:
+                    ev2 |= EV2_MSL_P
         else:
             if bolt_hit(st, b, st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8,
                         b.vel[0] - edisp[0], b.vel[1] - edisp[1],
-                        b.vel[2] - edisp[2], es.hit_radius + BOLT_FUSE):
+                        b.vel[2] - edisp[2], es.hit_radius + fuse):
                 ev |= damage(st, 1, b.dmg)
                 b.life = 0
+                if b.flags & FK_MSL:
+                    ev2 |= EV2_MSL_E
 
     # 12 timers and recharge. The player's cooldowns count every tick;
     # everything else on phase 2 only, by 3 (RR_SIMVER 3: the enemy's
@@ -1252,10 +1682,13 @@ def tick(st, inp):
     for n in range(2):
         if st.pcool[n]:
             st.pcool[n] -= 1
-    C(mem=4, alu=4)
+    if st.pfcool:
+        st.pfcool -= 1
+    C(mem=6, alu=6)
     if ph == 2:
         for n in range(2):
             st.ecool[n] = max(0, st.ecool[n] - 3)
+        st.efcool = max(0, st.efcool - 3)
         st.hit_age = min(255, st.hit_age + 3)
         st.bump_cool = max(0, st.bump_cool - 3)
         if st.pdelay:
@@ -1270,9 +1703,9 @@ def tick(st, inp):
         st.eenergy = min(es.energy_max, st.eenergy + es.energy_rech)
         C(mem=28, alu=32)
 
-    # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 5
+    # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11
     C(alu=4, mem=1)
-    if ph == 2 and (st.cyc & 15) < 5:
+    if ph == 2 and (st.cyc & 15) < RO_STAGES:
         reortho(st, st.cyc & 15)
 
     # 14 results
@@ -1287,6 +1720,7 @@ def tick(st, inp):
     if st.phull < (ps.hull_max >> ALARM_SHIFT):
         ev |= EV_ALARM
     st.events = ev
+    st.events2 = ev2
     st.tick = (t + 1) & 0xFFFF
     if ph == 2:
         st.ph = 0
@@ -1354,15 +1788,28 @@ def bot_input(st, skill=1):
         inp |= IN_THR_UP
     elif st.pspeed > want + ps.accel:
         inp |= IN_THR_DN
-    # fire
+    # fire. A beam when the enemy is inside TWICE its lock zone (RR_SIMVER
+    # 7: so the recordings carry misses too); the alt missile once the
+    # seeker has locked and the enemy is past 300 m; a flare when an enemy
+    # missile chasing us is within 1,200 hu and the last flare is cold
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         if w.kind == WK_BEAM and pz > 0 and r < w.range * 128:
-            if rlen(px, py, 0) * 1024 <= ((atab(r) * es.hit_radius) >> 5) * pz:
+            rapp = ((atab(r) * es.hit_radius) >> 5) + w.area
+            if rlen(px, py, 0) * 1024 <= 2 * rapp * pz:
                 inp |= bit
         elif w.kind == WK_BOLT and az > 0 and r < 4500:
             if max(abs(ax), abs(ay)) * 16 < az:
                 inp |= bit
+        elif w.kind == WK_MSL and st.pammo[n] and st.plock >= LOCK_T and r > 600:
+            inp |= bit
+    if st.pflare and not st.pfcool:
+        for b in st.bolt:
+            if (b.life and b.flags & FK_MSL and b.flags & FK_ENEMY
+                    and not b.flags & FK_DECOY
+                    and max(abs(b.pos[c] >> 8) for c in range(3)) < 1200):
+                inp |= IN_FLARE
+                break
     return inp
 
 
@@ -1488,6 +1935,12 @@ class Stats:
         self.bands[0 if r < R_BUMP else 1 if r < R_FIGHT else
                    2 if r <= R_BREAK else 3] += 1
         self.ai[st.ai] += 1
+        for name, bit in (('p_msl', EV2_P_MSL), ('e_msl', EV2_E_MSL),
+                          ('p_flare', EV2_P_FLARE), ('e_flare', EV2_E_FLARE),
+                          ('msl_e', EV2_MSL_E), ('msl_p', EV2_MSL_P),
+                          ('decoy', EV2_DECOY), ('fizzle', EV2_FIZZLE)):
+            if st.events2 & bit:
+                self.counts[name] = self.counts.get(name, 0) + 1
         for name, bit in (('p_beam', EV_P_BEAM), ('p_beam_hit', EV_P_BEAM_HIT),
                           ('p_bolt', EV_P_BOLT), ('e_beam', EV_E_BEAM),
                           ('e_beam_hit', EV_E_BEAM_HIT), ('e_bolt', EV_E_BOLT),
@@ -1652,6 +2105,11 @@ def summary(st, stats, player, enemy, seed):
     lines.append('  enemy:  beams %d (hit %d), bolts %d; hits taken by player %d' % (
         c.get('e_beam', 0), c.get('e_beam_hit', 0), c.get('e_bolt', 0),
         c.get('hits_on_p', 0)))
+    lines.append('  missiles: player %d (hit %d), enemy %d (hit %d); flares: '
+                 'player %d, enemy %d; decoyed %d, fizzled %d' % tuple(
+                     c.get(k, 0) for k in ('p_msl', 'msl_e', 'e_msl', 'msl_p',
+                                           'p_flare', 'e_flare', 'decoy',
+                                           'fizzle')))
     lines.append('  range min %d max %d mean %d hu; bump ticks %d' % (
         stats.rmin, stats.rmax, stats.dist_sum // max(1, stats.ticks),
         c.get('bump', 0)))
@@ -1747,46 +2205,63 @@ def extremes(quiet=False):
     return n
 
 
-def ops_report(quiet=False):
-    """Worst case: all three axes turning, four bolts live, the enemy
-    turning on both axes and deciding, a beam fired. Prints per-tick
-    cycles by phase and the worst."""
-    global OPS
-    OPS = Ops()
-    st = new_state('fighter', 'gunship', 5)
-    st.flags = 0
-    st.P = [400 << 8, 300 << 8, 3000 << 8]
-    # four live bolts that never expire during the run, far from anything
+OPS_SLOTS = {           # the worst case's four live slots (RR_SIMVER 7)
+    'bolts': (0, 1, 0, 1),                      # four bolts, as before
+    'missiles': (FK_MSL, FK_MSL | FK_ENEMY, FK_MSL, FK_MSL | FK_ENEMY),
+    'mixed': (0, FK_ENEMY, FK_MSL, FK_MSL | FK_ENEMY),
+}
+
+
+def _ops_slots(st, kinds):
+    """Four live slots that never expire, far from anything; re-placed every
+    tick so a missile keeps steering and never arrives."""
     for n, b in enumerate(st.bolt):
         b.pos = [(n * 500 - 1200) << 8, 900 << 8, (1500 + n * 100) << 8]
         b.vel = [300, -200, 9000]
-        b.life = 250
-        b.flags = n & 1
+        b.life = 100
+        b.flags = kinds[n]
         b.dmg = 10
-    st.pstat.turn_rate = 255
-    st.estat.turn_duty = 0xFF
-    inp = (IN_PITCH_UP | IN_YAW_R | IN_ROLL_L | IN_FIRE1 | IN_FIRE2)
-    per = {}
-    worst = 0
-    for n in range(240):
-        st.tpitch, st.tyaw = 1, 1
-        for b in st.bolt:
-            b.life = max(b.life, 100)
-        ph = st.ph
-        OPS.reset()
-        tick(st, inp)
-        cyc = OPS.cycles()
-        st.result = 0
-        per.setdefault(ph, []).append((cyc, OPS.snap()))
-        worst = max(worst, cyc)
+
+
+def ops_report(quiet=False):
+    """Worst case: all three axes turning, four slots live (four bolts,
+    four missiles, or two of each: the worst of the three is quoted), the
+    enemy turning and deciding, both mounts and the flare key held. Prints
+    per-tick cycles by phase and the worst."""
+    global OPS
+    OPS = Ops()
+    inp = (IN_PITCH_UP | IN_YAW_R | IN_ROLL_L | IN_FIRE1 | IN_FIRE2
+           | IN_FLARE)
     lines = ['worst case: one player axis turning every tick (all three held),'
-             ' the enemy turning and deciding, 4 live bolts, both weapons held']
-    for ph in sorted(per):
-        cs = [c for c, _ in per[ph]]
-        mx = max(per[ph])
-        lines.append('phase %d: mean %6d, max %6d cycles  (mem %d alu %d '
-                     'shift-bits %d shifts %d imul %d)' % (
-                         ph, sum(cs) // len(cs), mx[0], *mx[1]))
+             ' the enemy turning and deciding, 4 live slots, both mounts and'
+             ' the flare key held']
+    worst = 0
+    for label, kinds in OPS_SLOTS.items():
+        st = new_state('fighter', 'gunship', 5)
+        st.flags = 0
+        st.P = [400 << 8, 300 << 8, 3000 << 8]
+        st.pstat.turn_rate = 255
+        st.estat.turn_duty = 0xFF
+        per = {}
+        w = 0
+        for n in range(240):
+            st.tpitch, st.tyaw = 1, 1
+            _ops_slots(st, kinds)
+            ph = st.ph
+            OPS.reset()
+            tick(st, inp)
+            cyc = OPS.cycles()
+            st.result = 0
+            per.setdefault(ph, []).append((cyc, OPS.snap()))
+            w = max(w, cyc)
+        worst = max(worst, w)
+        lines.append('%s:' % label)
+        for ph in sorted(per):
+            cs = [c for c, _ in per[ph]]
+            mx = max(per[ph])
+            lines.append('  phase %d: mean %6d, max %6d cycles  (mem %d alu %d '
+                         'shift-bits %d shifts %d imul %d)' % (
+                             ph, sum(cs) // len(cs), mx[0], *mx[1]))
     lines.append('worst tick %d cycles (an estimate: MartyPC measures; the '
                  'budget is 13,000, REGULUS-SPEC 12.5)' % worst)
     # the components, for the report
@@ -1795,16 +2270,12 @@ def ops_report(quiet=False):
                             ('turning, no bolts', inp & 0x3F, 0)):
         st2 = new_state('fighter', 'gunship', 5)
         st2.P = [400 << 8, 300 << 8, 3000 << 8]
-        for n, b in enumerate(st2.bolt[:nb]):
-            b.pos = [(n * 500 - 1200) << 8, 900 << 8, (1500 + n * 100) << 8]
-            b.vel = [300, -200, 9000]
-            b.flags = n & 1
         st2.pstat.turn_rate, st2.estat.turn_duty = 255, 0xFF
         w2 = tot = 0
         for n in range(240):
             st2.tpitch = st2.tyaw = 1
-            for b in st2.bolt[:nb]:
-                b.life = 100
+            if nb:
+                _ops_slots(st2, OPS_SLOTS['bolts'])
             OPS.reset()
             tick(st2, inp2)
             st2.result = 0
@@ -1907,8 +2378,8 @@ def selfcheck():
 # identity at a fight's setup and turned by every player turn exactly as the
 # enemy's X, Y, Z are (rot3 on the pair the tick turns). Every fourth FRAME
 # runs one re-orthonormalisation stage of reortho() on it: the FRAME count
-# is bumped, and when count & 3 is 0, stage (count >> 2) & 7 (5..7: none) -
-# the whole set every 32 frames, some 64 ticks (the enemy's is 48).
+# is bumped, and when count & 3 is 0, stage (count >> 2) & 15 (11..15:
+# none; its carry, rtmp, kept beside W) - the whole set every 64 frames.
 #
 # An area holds up to four ITEMS, each on an AXIS of the world (0 +x, 1 -x,
 # 2 +y, 3 -y, 4 +z, 5 -z), optionally tilted toward a second axis by a
@@ -2008,6 +2479,7 @@ class Orient:
     def __init__(self):
         self.W = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]]
         self.nf = 0
+        self.rtmp = 0                   # reortho's carry (RR_SIMVER 7)
 
     def turn(self, i, j, k):
         for v in self.W:
@@ -2015,11 +2487,14 @@ class Orient:
 
     def frame(self):
         self.nf = (self.nf + 1) & 0xFFFF
-        if self.nf & 3 == 0 and (self.nf >> 2) & 7 < 5:
-            r = Rec([('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3)])
+        if self.nf & 3 == 0 and (self.nf >> 2) & 15 < RO_STAGES:
+            r = Rec([('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
+                     ('rtmp', 's16')])
             r.X, r.Y, r.Z = [list(v) for v in self.W]
-            reortho(r, (self.nf >> 2) & 7)
+            r.rtmp = self.rtmp
+            reortho(r, (self.nf >> 2) & 15)
             self.W = [list(r.X), list(r.Y), list(r.Z)]
+            self.rtmp = r.rtmp
 
 
 def _neb_blobs(it, d, W):
@@ -2156,6 +2631,233 @@ def area_check():
     return bad
 
 
+# ---------------------------------------------------------------------------
+# FRAME's lines, marks and extras (REGULUS-SPEC 12.4, RR_SIMVER 7). COSMETIC
+# - nothing in the block depends on them - but FLT's FRAME writes them by
+# these rules, exactly, so a host can check the packet it wrote. `g` is the
+# view: (vw, vh, fx, fy), VID's geometry record (rrvid.asm vid_geo).
+#
+# Lines, in order (at most RRSC_MAXLINE; a line past it is dropped):
+#   the crosshair, two, at the view's centre (x0, y0) = (vw >> 1, vh >> 1);
+#   each live slot 0..3 but a flare: its head (pos ints; the player's drawn
+#     from a gun mount, frame_gun) to its tail (pos less (vel - (0, 0,
+#     pspeed)) SAR 7, two ticks back); a tail behind the glass: the
+#     enemy's is not drawn, the player's runs down the ray from the
+#     crosshair through the head to the lower edge (a converging tracer);
+#     a missile is drawn so until R3D draws the marks (FL_MKLINES), and a
+#     flare as a three-pixel bar (x - 1, y) - (x + 1, y);
+#   the beams fired since the last packet (fev, the ticks' events ORed):
+#     the player's from (vw >> 2, vh - 1) and (vw - (vw >> 2), vh - 1) to
+#     the enemy when the beam LOCKED (EV_P_BEAM_HIT) and the enemy projects,
+#     else to the crosshair - the true aim line, the nose, whose far end is
+#     the view's centre; the enemy's (only when it projects) from it to the
+#     lower edge's centre (x0, vh - 1) when it HIT, else along its true aim
+#     line (frame_ebeam): it visibly passes the cockpit by.
+# Marks (RRSC_MARK, at most 4, slot order): each live missile and flare,
+#   kind RRMK_MSL / RRMK_FLARE | RRMK_ENEMY, an ink, and a missile's head
+#   and tail as its line's, a flare's point twice.
+# RRSC_FLASH: object 0 (the enemy) FL_FLASHN frames after a hit on it
+#   (EV_E_SHIELD or EV_E_HULL in fev), counting down a frame; object 1 0.
+# RRSX (the combat extras): the player's lock (0 none, 1 locking, 2
+#   locked), rounds by mount (0FFh: the mount draws on energy) and flares
+#   for both, fev, fev2, the player's flash (as the enemy's, on
+#   EV_P_SHIELD / EV_P_HULL), WARN (bit 0 a live enemy missile chasing the
+#   player, bit 1 the enemy locked: elock = LOCK_T), plock, LOCK_T, and a
+#   COMM: the first of COMMS that happened since the last packet, its
+#   serial bumped.
+# ---------------------------------------------------------------------------
+FL_XH = 8                       # the crosshair's half length, pixels
+FL_GUNX, FL_GUNY = 24, 16       # a drawn player shot's gun mount, hu
+FL_FLASHN = 2                   # frames a hit flashes
+FL_BEAMFAR = 4096               # hu: how far a missed enemy beam is drawn
+FL_ZN = 16                      # ...or to the plane z = 16, coming at you
+INK_X, INK_PB, INK_EB, INK_FL = 0 * 8 + 7, 10 * 8 + 0, 4 * 8 + 0, 8 * 8 + 7
+RRMK_MSL, RRMK_FLARE, RRMK_ENEMY = 1, 2, 0x80
+# the comm codes (RRCM_*, 1..), in their priority order: the first that
+# happened since the last packet is published
+COMMS = ['DEATH', 'KILL', 'E_JUMP', 'MSL_IN', 'E_FLEE', 'P_SHDOWN',
+         'E_SHDOWN', 'P_HURT', 'E_HURT', 'DECOY']
+
+
+def _tdiv(a, b):
+    """The 8086's IDIV: truncated toward zero."""
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+
+def frame_proj(x, y, z, g):
+    """FLT's fl_proj: a sim-frame point -> a view pixel, or None."""
+    vw, vh, fx, fy = g
+    if z < 16 or iabs(x) >= z or iabs(y) >= z:
+        return None
+    X = _tdiv(x * fx, z) + (vw >> 1)
+    if not 0 <= X < vw:
+        return None
+    Y = _tdiv(w16(-y) * fy, z) + (vh >> 1)
+    if not 0 <= Y < vh:
+        return None
+    return X, Y
+
+
+def frame_gun(n, b, x, y):
+    """A player's shot drawn from a gun mount: left or right by slot."""
+    if b.flags & FK_ENEMY:
+        return x, y
+    return w16(x + (FL_GUNX if not n & 1 else -FL_GUNX)), w16(y - FL_GUNY)
+
+
+def frame_slot(st, n, b, g):
+    """A bolt's or a missile's line [x0, y0, x1, y1], or None."""
+    vw, vh = g[0], g[1]
+    x0, y0 = vw >> 1, vh >> 1
+    hx, hy = frame_gun(n, b, b.pos[0] >> 8, b.pos[1] >> 8)
+    h = frame_proj(hx, hy, b.pos[2] >> 8, g)
+    if h is None:
+        return None
+    tx = w16((b.pos[0] >> 8) - (b.vel[0] >> 7))
+    ty = w16((b.pos[1] >> 8) - (b.vel[1] >> 7))
+    tz = w16((b.pos[2] >> 8) - (w16(b.vel[2] - st.pspeed) >> 7))
+    tx, ty = frame_gun(n, b, tx, ty)
+    t = frame_proj(tx, ty, tz, g)
+    if t is None:
+        if b.flags & FK_ENEMY:
+            return None
+        dy = h[1] - y0
+        if dy <= 0:
+            return None
+        x = _tdiv((vh - 1 - y0) * (h[0] - x0), dy) + x0
+        t = (max(0, min(vw - 1, x)), vh - 1)
+    return [h[0], h[1], t[0], t[1]]
+
+
+def _psat(v, z, f):
+    """A coordinate's projection, saturated at 8 focal lengths."""
+    if z < 4096 and iabs(v) >= z << 3:
+        return (f << 3) if v > 0 else -(f << 3)
+    return _tdiv(v * f, z)
+
+
+def frame_ebeam(st, e, g):
+    """The enemy's MISSED beam: from its point e on the view along its nose
+    Z, FL_BEAMFAR hu or to the plane z = FL_ZN when it comes at the viewer,
+    projected (saturated) and clipped to the view: it passes you by."""
+    vw, vh, fx, fy = g
+    px, py, pz = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    Z = st.Z
+    L = FL_BEAMFAR
+    if Z[2] < 0 and pz - FL_ZN < -Z[2]:
+        L = min(L, ((pz - FL_ZN) << 14) // -Z[2])
+    F = [max(-32767, min(32767, p + ((L * Z[c]) >> 14)))
+         for c, p in enumerate((px, py, pz))]
+    X = (vw >> 1) + _psat(F[0], F[2], fx)
+    Y = (vh >> 1) + _psat(-F[1], F[2], fy)
+    if 0 <= X < vw and 0 <= Y < vh:
+        return X, Y
+    dx, dy = X - e[0], Y - e[1]
+    best = None                         # (n, d): the fraction n / d of the way
+    for v, d, ev, lim in ((X, dx, e[0], vw - 1), (Y, dy, e[1], vh - 1)):
+        if v < 0:
+            c = (ev, -d)
+        elif v > lim:
+            c = (lim - ev, d)
+        else:
+            continue
+        if best is None or c[0] * best[1] < best[0] * c[1]:
+            best = c
+    n, d = best
+    return e[0] + _tdiv(dx * n, d), e[1] + _tdiv(dy * n, d)
+
+
+class FrameState:
+    """FLT's cosmetic memory between FRAMEs (its scratch)."""
+
+    def __init__(self):
+        self.eflash = self.pflash = 0
+        self.aip, self.psh, self.esh = AI_APPROACH, 1, 1
+        self.commn = 0
+        self.comm = 0
+
+
+def frame_publish(st, fev, fev2, fs, g, mklines=True):
+    """-> dict(lines, marks, flash, sx): what FRAME writes from the state
+    after the ticks since the last packet, whose events ORed are fev and
+    fev2; fs is the FrameState it carries (mutated)."""
+    vw, vh = g[0], g[1]
+    x0, y0 = vw >> 1, vh >> 1
+    ps, es = st.pstat, st.estat
+    lines, marks = [], []
+
+    def add(ln, ink):
+        if len(lines) < 8:
+            lines.append(ln + [ink])
+    if vw:
+        add([x0 - FL_XH, y0, x0 + FL_XH, y0], INK_X)
+        add([x0, y0 - FL_XH // 2, x0, y0 + FL_XH // 2], INK_X)
+        for n, b in enumerate(st.bolt):
+            if not b.life:
+                continue
+            en = RRMK_ENEMY if b.flags & FK_ENEMY else 0
+            if b.flags & FK_FLARE:
+                h = frame_proj(b.pos[0] >> 8, b.pos[1] >> 8, b.pos[2] >> 8, g)
+                if h is None:
+                    continue
+                marks.append([h[0], h[1], h[0], h[1], RRMK_FLARE | en, INK_FL])
+                if mklines:
+                    add([h[0] - 1, h[1], h[0] + 1, h[1]], INK_FL)
+                continue
+            ln = frame_slot(st, n, b, g)
+            if ln is None:
+                continue
+            ink = INK_EB if en else INK_PB
+            if b.flags & FK_MSL:
+                marks.append(ln + [RRMK_MSL | en, ink])
+                if not mklines:
+                    continue
+            add(ln, ink)
+        if fev & (EV_P_BEAM | EV_E_BEAM):
+            e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g)
+            if fev & EV_P_BEAM:
+                t = list(e) if e and fev & EV_P_BEAM_HIT else [x0, y0]
+                add([vw >> 2, vh - 1] + t, INK_PB)
+                add([vw - (vw >> 2), vh - 1] + t, INK_PB)
+            if fev & EV_E_BEAM and e:
+                if fev & EV_E_BEAM_HIT:
+                    t = [x0, vh - 1]
+                else:
+                    t = list(frame_ebeam(st, e, g))
+                add(list(e) + t, INK_EB)
+    # the flashes
+    fs.eflash = FL_FLASHN if fev & (EV_E_SHIELD | EV_E_HULL) else max(0, fs.eflash - 1)
+    fs.pflash = FL_FLASHN if fev & (EV_P_SHIELD | EV_P_HULL) else max(0, fs.pflash - 1)
+    # the comm
+    fired = {'DEATH': fev & EV_P_DEAD, 'KILL': fev & EV_E_DEAD,
+             'E_JUMP': fev & EV_E_JUMP, 'MSL_IN': fev2 & EV2_E_MSL,
+             'E_FLEE': st.ai == AI_FLEE and fs.aip != AI_FLEE,
+             'P_SHDOWN': st.pshield == 0 and fs.psh,
+             'E_SHDOWN': st.eshield == 0 and fs.esh,
+             'P_HURT': fev & EV_P_HULL or fev2 & EV2_MSL_P,
+             'E_HURT': fev & EV_E_HULL or fev2 & EV2_MSL_E,
+             'DECOY': fev2 & EV2_DECOY}
+    for i, name in enumerate(COMMS):
+        if fired[name]:
+            fs.comm = i + 1
+            fs.commn = (fs.commn + 1) & 0xFF
+            break
+    fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
+    lock = 0 if not st.plock else (2 if st.plock >= LOCK_T else 1)
+    warn = 2 if st.elock >= LOCK_T else 0
+    for b in st.bolt:
+        if b.life and b.flags & FK_MSL and b.flags & FK_ENEMY and not b.flags & FK_DECOY:
+            warn |= 1
+    sx = dict(lock=lock,
+              pammo=[st.pammo[n] if ps.w[n].ammo else 0xFF for n in range(2)],
+              pflare=st.pflare, eflare=st.eflare,
+              eammo=[st.eammo[n] if es.w[n].ammo else 0xFF for n in range(2)],
+              fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
+              pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T)
+    return dict(lines=lines, marks=marks[:4], flash=[fs.eflash, 0], sx=sx)
+
+
 def emit(outdir):
     """The FLT module's view of this file, as NASM (apps/regulus/rrflt.asm
     includes it): every offset of the state block, the constants, ATAB and
@@ -2179,11 +2881,13 @@ def emit(outdir):
     offsets('FSP_', PROFILE)
     offsets('FSB_', BOLT)
     for k, v in sorted(globals().items()):
-        if (k.startswith(('IN_', 'EV_', 'AI_', 'WK_', 'RES_'))
+        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))
     for k in ('BOLT_FUSE', 'BOLT_SPARE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
-              'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY'):
+              'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
+              'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
+              'FLARE_R', 'DECOY_CH', 'RO_STAGES'):
         L.append('F%s equ %d' % (k, globals()[k]))
 
     def blob(label, spec, fill):
@@ -2192,6 +2896,11 @@ def emit(outdir):
         buf = bytearray()
         _pack_into(buf, rec, spec)
         L.append('%s: db %s' % (label, ', '.join(str(b) for b in buf)))
+    for d in list(SHIPS.values()) + list(ENEMY_SHIPS.values()):
+        assert d['w'][0]['kind'] != WK_MSL, 'a missile sits on the alt mount only'
+        for w in d['w']:
+            assert w['kind'] != WK_MSL or (w['ammo'] and w['speed'] < 128
+                                           and not w['life'] & 1), w
     L.append('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
     assert len(ATAB) == 252 and max(ATAB) < 256
     for i, nm in enumerate(SHIP_NAMES):
