@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """regulusprops - Regulus Run's PROPS on the emulated 5150 with CGA
-(docs/REGULUS-SPEC.md 11.6, 12.11; Wave N7): KESTREL's prop POIs each show
+(REGULUS-SPEC 11.6, 12.11; Wave N7): KESTREL's prop POIs each show
 their own model, and the lanegate can be flown through.
 
 THE FLIGHT: tools/rrnavbench.py's plan_props (arrive=8, near=False) - a
