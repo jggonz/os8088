@@ -684,28 +684,194 @@ VEIL to CINDER) show a phase near half where the geometry is a crescent
 (-44 to -118), and the jump's phase (the true sun) changes to it at the
 arrival.
 
-## Where it stands now (2026-12-06) - NOT yet verified
+## 2026-12-06 - The merged tree made green, and what N6 still owed
 
-**At 01507a45d three lines of work were merged that had not run
-together**: Wave N6's screens, the explosions and debris field, and the ten
-new test rows. The merge commit says only "RR_ABI is 15". Each line had
-been measured on its own tree; nothing in the record shows the merged tree
-measured or run as a whole.
+A restart of a lost job on the merged tree (`a2ba4fbf3` merges the
+integration branch at `06bc2f7ea`). Each failure was traced to its cause
+before anything was changed:
 
-**What the previous session reported** (a session report, not a commit or
-a spec section - recorded here as reported): 11 of the 14 Regulus rows
-passing, and one fast-tier failure. The problems named were: kern_mega's
-session (`regulusmega`) failing one step; one Hercules two-page exactness
-scene bad of `rrexact.py`'s 163; the NAV module check (`t_regulus_navmod`)
-failing since N6; and a stale kern_mega image left in `build/`. Fixes are
-in progress in other worktrees at the time of writing and are **not
-verified**. This section is to be rewritten when they land, with the rows
-that then pass named.
+- **The fast tier's image gate** failed on a stale on-demand
+  `megasetup*.img`. About a hundred soak rows want `build/mega.img` and
+  rebuild kern_mega, which leaves an on-demand image older than the kernel
+  it was made from. The gate now skips one that is older than the mega
+  kernel, as stale (fba2daeeb).
+- **`t_regulus_navmod`** ran NAV under unicorn without the direction table
+  the drop-outs need, and with no seed that reaches an interception. It now
+  passes the table and forces an interception seed (768a23f5b).
+- **`regulusmega`**: its Esc reached the POI console rather than the
+  flight. It now puts the console away first (768a23f5b). Its panel check
+  now prints the panel's serial rather than asserting that the panel is
+  open (47468b7a9).
+- **`regulussong`'s guest helper** cloned SND at the wrong place; it now
+  clones it between services, at `sn_ret` (a0cce7113).
+- **The Hercules two-page intermittent** (`regulusexact`'s `hercpage`,
+  scene 'NV streak scatter': no lit pixel expected, right after a scene
+  that lit 3,079) was **not explained**. It went BAD once, in this
+  session's baseline. It then passed 22 times: 7 runs alone and 15 at
+  three emulators at once. No cause was found and nothing was changed for
+  it. The next sighting should keep the BAD scene's dump.
 
-Also open, from the spec's own "owed" lists (17.16, 17.20): NAV's own tones
-beyond the refusal's; the dock's launch; a choice's outcome that changes
-the run, and its recording event; the map's selection in a recording; and
-NAV's screens moved out of slot M2.
+**`RR_SIMVER` is 11** (e84401817). The spec said 10, but the code had
+never been moved from 9. The four `tests/regulus/*.rrc` were regenerated.
+`RR_ABI` was not touched.
+
+**F9 in a SYSTEM flight works and replays** (70cd4c983, ba5b41dcf). It had
+never saved a system record, for two reasons:
+
+- SHL tested for an enemy byte of 0FFh, which FLT never stores. It now
+  tests `FSF_SYS`.
+- The head's last two words were at 24 and 26 instead of 26 and 28.
+
+`regulusnavkeys`' CGA leg now flies by keys: M, Down, J, F9. It copies the
+file off B:, replays it with `rrnav.play_system`, and finds the map's
+choice in it.
+
+**The map's choice is an EVENT** (REGULUS-SPEC 17.14): `EVT_SELECT`, one
+byte, the POI. NAV writes it into FLT's ring as a hold-0 entry. FLT's
+merge leaves that entry alone, and SHL writes it out as `0, 2, 1, poi`.
+`rrsim.py` applies it, and `rrnav.py --selfcheck` has a thirteenth group
+for it.
+
+**Combat music when interdicted** (the owner's report, 74d34a0f2). SND
+picked its song by the mode row alone, and an interception does not change
+the row. SND now keys on the mode row OR `SN_FIGHT`. `SN_FIGHT` is set
+while that row's song is the system's and STATE says an enemy is present.
+So the sting plays, then combat while the enemy lives, then the system
+song, or the jump song in a resumed jump (REGULUS-SPEC 14.3). The extra
+work is one compare in SND's poll, nothing in a Skirmish frame, and
+`RR_SIMVER` does not move.
+
+- `regulusnavkeys` asserts it on every leg.
+- It was verified with FM on `os8088_5150_herc_sb_gla`.
+- It goes red with the `or al, SN_FIGHT` taken out.
+
+**The cockpit's start-up flash** (b7a16b2a6). VID's SETUP drew the cockpit
+for whatever mode the door entered in, and that mode was the title. The
+spine now passes the mode's `RRMF_VSET` in CX, and VID (and VP) draw the
+panel only when it is set. This was verified by reading `vid_ph`: it is 0
+at the title and set in flight, on CGA, Hercules and VGA. VIDH became 4
+bytes smaller (88.95%).
+
+**Red-tested, each assertion group broken on purpose:**
+
+- `regulusnavkeys`:
+  - the overlay key;
+  - Tab;
+  - the spool;
+  - the fight music;
+  - the map event's write, which makes the replay part ways.
+- `reguluscockpit`:
+  - the readout's fill;
+  - the portraits;
+  - the dust;
+  - the options save;
+  - the HIT lamp.
+- `regulusmega`:
+  - the recording's version;
+  - the flight continuing through the door.
+
+The first portrait break did not go red. A cockpit that drew no face still
+differed from the dark panel in 84 pixels of bezel art, which was over the
+old floor of 20. The floor is now a tenth of the wells (dbf77ef27).
+
+Two groups were **not** red-tested: `regulusnavkeys`' desktop restore and
+`regulusmega`'s F10.
+
+**Off-cost** (`rrbench.py offcost`, area 6, the options off):
+
+- Against the integration head, the one routine that moved is `fl_rec`, by
+  +12 cycles a frame. That is the hold-0 guard.
+- Against the pre-N6 base `0bb3a97f5`, the frame is cheaper overall:
+  - 2,166 cycles cheaper on Hercules;
+  - 728 cycles cheaper on CGA;
+  - 1,812 cycles cheaper on VGA.
+
+  Eight routines are flagged in that comparison. They are N6's work moved
+  between VID routines, for example `vid_hud` into `vid_follow`; none is a
+  new cost.
+
+**Door times** (MartyPC, guest seconds):
+
+| machine | first door | later door | return door |
+|---|---|---|---|
+| 5150 CGA | 10.63 | 1.17 | 3.23 |
+| 5150 Hercules | 11.52 | 1.97 | 3.90 |
+
+What each door measures:
+
+- The first door runs from Enter at the window to the title's first frame.
+- The later door is the same, after Esc and Enter again.
+- The return door has NAV evicted, then runs from the request for SYSTEM to
+  SYSTEM's next frame.
+
+The earlier figures (7-8 s, 1.4-2.3 s, 1.6-1.9 s) were taken by a method
+the record does not give, so these are not compared with them.
+
+**Not done: NAV's screens in a module of their own**, and with them
+S scan in a Skirmish. REGULUS-SPEC 17.20.1 gives the reasons:
+
+- the console and the hails run inside SYSTEM's own tick and frame;
+- NAV calls twelve screen entry points;
+- the screens name about 160 NAV symbols;
+- X2 is 8KB, against a need of about 12KB, and the cache spare is already
+  15,264 bytes.
+
+It is a design of its own, best taken with the system generator.
+
+**What the system generator will meet** (nav plan 18.4). Four places assume
+KESTREL is the only system:
+
+- `rrnav.play_system` replays against `(KESTREL,)` alone;
+- NAV's INIT copies the pack's first record;
+- the TEXT part's index is keyed by KESTREL's POI ids;
+- `regulusnavkeys`' map and fight legs name KESTREL's places.
+
+**Budget** after this round:
+
+| module | share of its slot |
+|---|---|
+| spine | 71.5% |
+| VIDH | 89.0% |
+| VP | 80.1% |
+| VIDC | 70.1% |
+| NAV | 85.9% |
+| SHL | 64.4% |
+| SND | 62.0% |
+| FLT | 56.4% |
+
+The launch claim is 306KB, and the cache spare is 15,264 bytes (warned).
+
+**The fourteen Regulus rows, three times, three emulators at once**
+(`os88test.py soak -k '*regulus*' --marty-jobs 3`):
+
+- Runs 1 and 3: 14 of 14 passed.
+- Run 2: 13 of 14. `regulusexact`'s CGA leg had one BAD scene, 'NV phase
+  -100', on the glass as well.
+
+That leg then passed twelve times in a row: four rounds of three at once,
+against the same build. Like the Hercules scene above, it is a renderer
+intermittent, seen once, with no cause found. Both belong to the renderer
+work, where the next sighting's dump should go.
+
+**Boot to look** on the CGA 5150 and the VGA XT, by keys: the window, the
+title (no cockpit under it), SETUP, a Skirmish, a SYSTEM flight, the map,
+and Esc back to a whole desktop.
+
+## Where it stands now (2026-12-06)
+
+The merged tree is green. The fast tier passes, and `rrbudget` passes
+with warnings only. `checkdocs` passes. The fourteen Regulus rows passed
+in two of three runs; the one failure was a renderer intermittent (see
+the entry above). That entry also gives the causes of the earlier
+failures.
+
+Still owed from the spec's lists (17.16, 17.20):
+
+- NAV's own tones beyond the refusal's;
+- the dock's launch;
+- a choice's outcome that changes the run;
+- NAV's screens moved out of slot M2, which is blocked
+  (REGULUS-SPEC 17.20.1).
 
 ## The owner's newest decision: no authored second system (nav plan 18.4)
 
@@ -748,8 +914,7 @@ a VGA); kern_mega for Waves N4 and N6 (no session ran there) and a
 protected-mode bracket for Phase 2's spine; 86Box for any Phase 2 wave; a
 286 with 640KB alone; a miss on a machine whose disk really is out; the
 game launched on the QEMU machine the ceiling was measured on; a mounted
-hard-disk volume; F9 in a SYSTEM flight replayed by `rrnav.play_system`
-(the writer is built, no run saved one); the pirate's hail answered in the
+hard-disk volume; the pirate's hail answered in the
 viewfinder after the drop-out pin; panel paging; the dock's launch (not
 built). The decision measurements D1 to D5 of combat plan 2.1 are not
 reported under those names; related figures are in REGULUS-SPEC 6.4 and
@@ -773,11 +938,9 @@ flicker and pacing - has not been run.
 
 As the plans and the newest decision put it, in order:
 
-1. Land and verify the fixes for the merged tree (the kern_mega step, the
-   Hercules exactness scene, the NAV module check, the stale image), and
-   rewrite *Where it stands now* with what passes.
-2. NAV's screens into a module of their own, before NAV grows again
-   (REGULUS-SPEC 17.20).
+1. Explain the two renderer exactness intermittents (2026-12-06 entry).
+2. NAV's screens into a module of their own. This is a design first
+   (REGULUS-SPEC 17.20.1), best taken with the generator.
 3. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
    (nav plan 18.4), then props (nav plan Wave N7, less its second system).
 4. Wave N8: the navigation scenes measured on the three machines, the

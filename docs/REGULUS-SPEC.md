@@ -5967,3 +5967,36 @@ hail answered in the viewfinder on the glass after this round's changes
 page); a recording made with F9 in a SYSTEM flight replayed by
 `rrnav.play_system` (the writer is built; no run saved one); the dock's
 launch (not built).
+
+Since then (2026-12-06): F9 in a SYSTEM flight writes the system record
+and `rrnav.play_system` replays it (`regulusnavkeys`, CGA leg, 17.14); a
+map jump's choice is a recorded EVENT (17.14, `RR_SIMVER` 11).
+
+#### 17.20.1 NAV's screens: why the move is not made yet (2026-12-06)
+
+The screens were measured for the move and the move was **not made**,
+because they are not a leaf NAV calls into:
+
+- **They run inside SYSTEM, not only in their own modes.** The console
+  form and the hails are drawn and keyed in SYSTEM's own tick and frame
+  (17.12.1), so a module holding them would have to be resident for every
+  SYSTEM row, beside NAV, not swapped in for MAP, DOCK and PANEL alone.
+- **Twelve ways in.** NAV's core calls the console update, the hail
+  update, the SYSTEM keys, the page geometry, the answer and fight-answer
+  forms, and the three screens' frame and key routines. Modules never call
+  each other (2), so each would become a spine stage or a verb.
+- **About 160 NAV symbols named the other way**: some 60 bss cells shared
+  both ways (the map's choice and its jump request, the form, the hails'
+  timers ...) and the arithmetic and text helpers the screens draw with,
+  which would be duplicated as shared source.
+- **The key queue's second reader** is NAV's, wired to slot M2's DS.
+- **The room**: the screens are about 8.2KB of NAV's image; slot X2 is
+  8KB, so a home for them is X2 at about 12KB or a third mode slot, and
+  the tightest machine's cache spare is already 15,264 bytes, under the
+  16KB `make regulus` warns at.
+
+So the move is a design of its own - which entries become stages, which
+cells move to a shared block - and is best taken with SYSTEM GENERATION
+(nav plan 18.4), which changes what NAV reads anyway. NAV stands at 85.9%
+of M2. A Skirmish's S scan waits on it: a Skirmish never loads NAV, and
+the viewfinder is NAV's.
