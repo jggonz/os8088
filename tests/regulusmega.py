@@ -47,7 +47,10 @@ from os88fixture import need  # noqa: E402
 
 
 class _A(object):
-    sb = keep = floppy = pm = False
+    sb = keep = floppy = False
+    # RRMEGA_PM=1: expect a PROTECTED-mode bracket (a test build without
+    # FSXF_REAL - and, against the shipped one, the row's red arm)
+    pm = bool(os.environ.get("RRMEGA_PM"))
     pkg = None
     out = os.environ.get("RRMEGA_OUT")
 

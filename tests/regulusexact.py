@@ -83,10 +83,12 @@ def main():
     only = sys.argv[1:] or [a for a, _, _ in LEGS]
     with tempfile.TemporaryDirectory() as farm:
         # rrexact chdirs to RRROOT and reads build/<x> there: a root whose
-        # build/ is the tree os88build.at answers for
+        # build/ is the tree os88build.at answers for, the rest the repo's
         os.symlink(os.path.dirname(os.path.abspath(os88build.at("build/regulus.lst"))),
                    os.path.join(farm, "build"))
-        os.symlink(os.path.join(ROOT, "apps"), os.path.join(farm, "apps"))
+        for e in os.listdir(ROOT):          # (the symbol reader assembles
+            if e != "build":                # the kernel from there too:
+                os.symlink(os.path.join(ROOT, e), os.path.join(farm, e))
         for adapter, machine, env in LEGS:
             if adapter in only:
                 out = os.path.join(farm, "out-" + adapter)

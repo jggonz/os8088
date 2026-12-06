@@ -4013,7 +4013,7 @@ SOAK = [
     # Regulus Run's navigation (Phase 2) and the rest of the trailing test
     # agent's rows (docs/plans/REGULUS-NAV-PLAN.md 11.1, REGULUS-COMBAT-PLAN
     # 11): soak, as above - `soak -k 't_regulus*' -k 'regulus*'`
-    Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 14.0,
+    Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 22.0,
         "REGULUS-SPEC 17: tools/rrnav.py, NORMATIVE for NAV's tick - its "
         "selfcheck's 12 groups; a fuzzed session (overlay, Tab, J, turns, "
         "thrust) stepped twice from one start equal after every step and "
@@ -4025,7 +4025,7 @@ SOAK = [
         "for byte, and every table it emits (nv_pack the packed KESTREL) is "
         "in the assembled rrnav.bin",
         needs=("nasm",)),
-    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 19.0,
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
         "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
@@ -4036,7 +4036,7 @@ SOAK = [
         "streak flag; departures, arrivals, aborts and interceptions all "
         "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
         needs=("nasm", "unicorn")),
-    Row("regulusnav", "soak", py("tests/regulusnav.py"), 80.0,
+    Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
         "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
         "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "
         "KESTREL session - the overlay and the reach proof live (the nose "
@@ -4062,7 +4062,7 @@ SOAK = [
         "there, see the script)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusframe", "soak", py("tests/regulusframe.py"), 125.0,
+    Row("regulusframe", "soak", py("tests/regulusframe.py"), 112.0,
         "REGULUS-SPEC 12.4, 12.7, 13.1.1: what FLT's FRAME PUBLISHES of a "
         "fight, on the 5150 with CGA and Hercules - a breakpoint at "
         "rr_mailbox so exactly one frame separates two host steps, and "
@@ -4076,7 +4076,7 @@ SOAK = [
         "a miss, a hit, a lock, a missile after it, a decoy, a flash",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 50.0,
+    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 55.0,
         "REGULUS-SPEC 5.3, 13.3, 13.5, CGA and a lone Hercules: the readout "
         "complete (VID's vid_fill 0) within 1 and 2 HUD passes of a "
         "flight's first frame; the portraits in their wells; F1, F2, F3 by "
@@ -4090,7 +4090,7 @@ SOAK = [
         "rrface's own rectangles",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulussong", "soak", py("tests/regulussong.py"), 70.0,
+    Row("regulussong", "soak", py("tests/regulussong.py"), 60.0,
         "REGULUS-SPEC 14.4-14.6: `rrsong.check` over every song (key, whole "
         "beats, no stuck note, the loop on a bar line) with no finding and "
         "every song rrsnd.inc numbers analysed - a note moved out of its key "
@@ -4100,7 +4100,7 @@ SOAK = [
         "the speaker",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusexact", "soak", py("tests/regulusexact.py"), 135.0,
+    Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,
         "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
         "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
         "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
@@ -4110,7 +4110,7 @@ SOAK = [
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmods", "soak", py("tests/regulusmods.py"), 25.0,
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 20.0,
         "REGULUS-SPEC 7.4, 6, 17.17, CGA and a lone Hercules: the guest's "
         "module cache directory EXACTLY rrbudget.Cache's model of the "
         "door's fill (each module held or not, its row, its paragraph, its "
@@ -4122,7 +4122,7 @@ SOAK = [
         "later door reading nothing",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmega", "soak", py("tests/regulusmega.py"), 100.0,
+    Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,
         "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
         "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
         "skirmish flight (VP flipping, the portraits on, the mailbox), keys "
