@@ -146,8 +146,11 @@ KD_IMG_KB   equ 35              ; 34 until SPEC.md 96.11.7's character devices
 ; rung (35,951 -> 36,483 of 36,864), so no DOS program pays for it
 ; **38 -> 39 FOR SPEC.md 96.56**'s FCB file calls: 38,937 of 38,912, 25
 ; over. The HMA's kilobyte; the LOW image below pays its own, off the program
+; **39 -> 40 FOR SPEC.md 96.7.4.1**, stdin's cooked line: 133 bytes of the
+; core's bss and 114 of its code, after 96.7.4's 158 had fit. The HMA's
+; kilobyte; the LOW image below pays its own
 %elifdef KD_HMA
-KD_IMG_KB   equ 39
+KD_IMG_KB   equ 40
 %else
 ; **kern_mega's LOW kern_dos** (KD_LOWDOS, SPEC.md 96.40.9.2) has neither the
 ; HMA's low half nor the loader's EXEPACK unpacker - with A20 shut the
@@ -155,7 +158,9 @@ KD_IMG_KB   equ 39
 ; **36 -> 37 FOR SPEC.md 96.56**: 36,982 of 36,864, 118 over
 ; (96.56.3's +368 fit both kern_mega images: 39,465 of 39,936 HMA, 37,510
 ; of 37,888 low)
-KD_IMG_KB   equ 37
+; **37 -> 38 FOR SPEC.md 96.7.4.1**, stdin's cooked line, as the HMA's -
+; and this one IS off the program, on the A20-shut arm only
+KD_IMG_KB   equ 38
 %endif
                                 ; since apps size pass 1 (above): this rung
                                 ; reserves the core's block, so a kilobyte

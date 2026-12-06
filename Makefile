@@ -9476,6 +9476,43 @@ $(BUILD)/GETPSP.COM: tests/dostrap/getpsp.asm | $(BUILD)
 $(BUILD)/dospsp360.img: $(BUILD)/GETPSP.COM tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/GETPSP.COM
 
+# ...and the DIRECTION flag's (SPEC.md 96.7.2.3): INT 21h called with DF SET,
+# as Lotus 1-2-3's loader calls it, must still find and open a file, and hand
+# DF back set. The probe looks for itself by a lower-case name, so the disk
+# holds nothing but itself.
+$(BUILD)/DFFLAG.COM: tests/dostrap/dfflag.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/dfflag.asm
+
+$(BUILD)/dosdf360.img: $(BUILD)/DFFLAG.COM tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/DFFLAG.COM
+
+# ...and MAXALLOC's (SPEC.md 96.8.4): an .EXE whose header asks for 40h
+# paragraphs past its image gets that block, and AH=48h the rest.
+$(BUILD)/MAXAL.EXE: tests/dostrap/maxal.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/maxal.asm
+
+$(BUILD)/dosmaxal360.img: $(BUILD)/MAXAL.EXE tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/MAXAL.EXE
+
+# ...and AH=45h/46h's (SPEC.md 96.11.13): a duplicated handle shares the
+# file's pointer, and closing the copy commits it while the original stays
+# open. The probe makes, writes, reads back and deletes its own file, so the
+# disk holds nothing but itself and must be writable.
+$(BUILD)/DUPFH.COM: tests/dostrap/dupfh.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/dupfh.asm
+
+$(BUILD)/dosdup360.img: $(BUILD)/DUPFH.COM tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/DUPFH.COM
+
+# ...and the line editor's (SPEC.md 96.7.4): AH=0Ah reads `abz BS c Enter` as
+# `abc`, and an arrow key read with AH=08h is a 0 and then its scan. The row
+# types the keys, so the disk holds nothing but the probe.
+$(BUILD)/LINEIN.COM: tests/dostrap/linein.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/linein.asm
+
+$(BUILD)/doslinein360.img: $(BUILD)/LINEIN.COM tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/LINEIN.COM
+
 # ...and the FCB file calls' (SPEC.md 96.56): WordPerfect 4.1's AH=33h, 37h and
 # 0Fh 10h 11h 13h 16h 27h 28h. The probe makes, writes, reads back, finds and
 # deletes its own files, so the disk holds nothing but itself - and must be
@@ -9709,6 +9746,9 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
         $(BUILD)/dosdfsel360.img \
         $(BUILD)/dosfcb360.img $(BUILD)/dosren360.img $(BUILD)/dossh360.img \
         $(BUILD)/dospsp360.img $(BUILD)/dosfcbio360.img \
+        $(BUILD)/dosdf360.img $(BUILD)/dosdup360.img \
+        $(BUILD)/doslinein360.img \
+        $(BUILD)/dosmaxal360.img \
         $(BUILD)/dosshrink360.img $(BUILD)/doslong360.img \
         $(BUILD)/dosrange360.img $(BUILD)/irqgrab360.img
 

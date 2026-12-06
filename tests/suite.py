@@ -9652,6 +9652,56 @@ SOAK = [
         "with the handler taken out every line reads BX=5A5A BAD.",
         needs=("marty",), serial=True,
         wants=("build/dospsp360.img",)),
+    Row("dosdf", "soak", py("tests/dosdf.py"), 10.0,
+        "INT 21h RUNS FORWARDS WHATEVER THE CALLER'S DF (SPEC.md 96.7.2.3). "
+        "Lotus 1-2-3 Release 2's loader calls AH=4Eh on `123.cnf` with DF "
+        "SET; the gate never cleared it, so the name parser's lodsb/stosb "
+        "ran backwards and the find answered 18 for a file on the disk. "
+        "tests/dostrap/dfflag.asm finds and opens ITSELF by a lower-case "
+        "name with DF set, and checks DF is still set on return. IBM DOS "
+        "3.30 prints three OK lines; with the gate's cld taken out FF and OP "
+        "read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/dosdf360.img",)),
+    Row("dosdup", "soak", py("tests/dosdup.py"), 10.0,
+        "AH=45h/46h DUPLICATE A HANDLE AND THE COPY SHARES THE FILE (SPEC.md "
+        "96.11.13). dBase, WordPerfect and a C runtime's commit() duplicate "
+        "a handle and close the copy so the directory entry is written while "
+        "the original stays open; both calls were `.bad`. "
+        "tests/dostrap/dupfh.asm writes through a copy and checks the "
+        "original's pointer moved, closes the copy and checks a fresh open "
+        "sees the bytes, dups stdout, forces an open handle onto the file "
+        "with 46h, closes the ORIGINAL first so the copy must inherit it, "
+        "reads ABCDEFGHI back and checks a closed handle is refused with 6. "
+        "IBM DOS 3.30 prints ten OK lines. Red with 45h back to `.bad` (D1), "
+        "with AH=3Eh closing the file a copy names (SZ), and with "
+        "dos_fh_heir skipped (RD).",
+        needs=("marty",), serial=True,
+        wants=("build/dosdup360.img",)),
+    Row("doslinein", "soak", py("tests/doslinein.py"), 10.0,
+        "AH=0Ah READS A LINE, AND AN EXTENDED KEY IS TWO READS (SPEC.md "
+        "96.7.4). Infocom's Zork I reads every command with AH=0Ah, which "
+        "was `.bad`: the count stayed 0 and Zork answered `I beg your "
+        "pardon?` to an empty line forever. And AH=08h on an arrow key "
+        "answered 0 and then blocked for a NEW key, the scan dropped. "
+        "And AH=3Fh on stdin answered EOF at once, so gets()/scanf()/"
+        "Readln saw end of file (96.7.4.1). tests/dostrap/linein.asm is "
+        "typed `abz BS c Enter`, Up, `x`, `hello Enter`; IBM DOS 3.30 "
+        "prints five OK lines. With `.bufin` back to `.bad` LN reads 00; "
+        "without the owed scan the third read blocks; with stdin at EOF S1 "
+        "and S2 read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/doslinein360.img",)),
+    Row("dosmaxal", "soak", py("tests/dosmaxal.py"), 10.0,
+        "AN .EXE'S BLOCK IS WHAT ITS HEADER ASKS FOR (SPEC.md 96.8.4). IBM "
+        "DOS 3.30's SORT.EXE declares MINALLOC = MAXALLOC = 1 and asks "
+        "AH=48h for 64KB; DOS gave every .EXE the whole arena, so SORT said "
+        "`Insufficient memory` with 467KB free. tests/dostrap/maxal.asm is "
+        "that header by hand: 48h for 64KB, and PSP:0002 under 1000h "
+        "paragraphs. IBM DOS 3.30 prints two OK lines; with dos_exe_fit "
+        "left 0 both read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/dosmaxal360.img",)),
     Row("dosfcbio", "soak", py("tests/dosfcbio.py"), 10.0,
         "WORDPERFECT 4.1's DOS CALLS (SPEC.md 96.56). It left with exit code "
         "0 and nothing printed: AH=33h fell to the invalid-function arm, "

@@ -191107,6 +191107,26 @@ kernel's canary is live throughout, precisely because it fires on the ticks
 where `SS` is `LOW_SEG`, which is now every tick of an `INT 21h` instead of
 only the ones inside a door.
 
+##### 96.7.2.3 The gate clears the DIRECTION flag, because the caller's is not ours
+
+`INT 21h` runs its handlers with **DF = 0**: one `cld` after the gate's
+`sti`. The program's own DF comes back unchanged on return, because the
+epilogue returns the FLAGS image the `int` pushed and not the live flags.
+Every string instruction in this DOS (the name parser's `lodsb`/`stosb`,
+the DTA copy's `rep movsb`, the handle table's `rep stosb`) assumes DF = 0,
+and a real DOS clears it at its own entry for the same reason.
+
+Lotus 1-2-3 Release 2 found it. Its loader calls `AH=4Eh` on `123.cnf` with
+DF set. `dos_fh_core` then copied the name BACKWARDS, so `lodsb` walked from
+the `1` back into the bytes before it and `stosb` wrote downward from the
+start of `dos_fname`. What was left read `1MMXXXX0`: one character over the
+`EMMXXXX0` of 1-2-3's EMS probe two calls earlier. The find answered 18, IBM
+DOS 3.30 found the file at the same call site, and 1-2-3 ran without its
+configuration file, on defaults. The calls before it were byte-identical on
+both DOSes (docs/DOS-DEBUGGING.md's diff), and a probe making the same calls
+with DF clear could not reproduce it. Stepping the parser showed SI and DI
+both falling.
+
 #### 96.7.3 The dispatch is a TABLE, and every branch out of it is short
 
 `dos_int21` found its handler with forty-eight `cmp ah, n` / `je` pairs, and
@@ -191139,6 +191159,59 @@ path that does NOT fail, a taken branch fewer. `dos_m33_tick` got its own
 three-byte epilogue for the same reason, the tick with no event handler being
 the common one and the far `.out` having cost it a near jump every 55 ms.
 Together with §96.44.15 the core part went **16,382 -> 15,311 bytes**.
+
+#### 96.7.4 `AH=0Ah` reads a line, and an extended key is TWO characters
+
+**`AH=0Ah`, buffered keyboard input, was `.bad`** - the one console input call
+a program reads a whole line with, and the table had a hole where it belonged.
+A program got CF and an unchanged buffer, and nothing about that refusal looks
+like a refusal to the program: the count byte at `[DX+1]` is whatever it was,
+usually 0, so the program sees an EMPTY LINE, typed at once. Infocom's Zork I
+(`_ZORK1.COM`, 1984) is the report: it answered *"I beg your pardon?"* to a
+line nobody had typed, as fast as the screen would scroll. DOS compatibility
+run 2 found it (docs/reports/DOS-COMPAT-RUN2-2026-12-06.md).
+
+`.bufin` is the editor DOS's is, less the template: `[DS:DX]` is the size
+counting the CR, characters are echoed through `dos_tty` (so the window's
+console and the ROM teletype both see them), **BS** rubs one out with BS,
+blank, BS, **Esc** rubs out the whole line, a full line rings `07h` and takes
+nothing, and **CR** is stored, echoed WITHOUT a line feed - DOS's own echo, and
+what a program that prints its own LF expects - and ends the call with the
+count at `[DX+1]`. An extended key is read and dropped. DOS's F1-F5 template
+keys are not served; neither is Ctrl-C inside the line. `AH=0Ch` with
+`AL = 0Ah` flushes and then is this call, as DOS's is.
+
+**`dos_getkey` dropped half of every extended key.** The ROM answers an arrow
+or a function key as `AL = 0`, `AH = scan`, and DOS hands the 0 on one read
+and the scan on the NEXT - the shape `getch() == 0 ? getch()` is written
+against in every C runtime of the period. The 0 went back and the scan was
+discarded, so the second read blocked for a NEW key and returned THAT: every
+arrow key cost two presses and arrived as the wrong key. `dos_trykey` keeps the
+owed scan in `dos_kpend`, one core byte, and every character read (`01h`,
+`06h`, `07h`, `08h`, `0Ah`) takes it before asking the ROM; `0Bh` reports it
+as waiting, and `0Ch`'s flush clears it. Ctrl-Break's `0000h` owes nothing.
+
+##### 96.7.4.1 ...and stdin reads a LINE, not end of file
+
+`AH=3Fh` on handle 0 answered **0 bytes, end of file**, at once: stdin had no
+line editor, so a device read had nothing to give. That is every console
+program written in a high-level language - `gets()` and `scanf()` in Turbo C
+and Microsoft C, `Readln` in Turbo Pascal without the CRT unit, compiled
+BASIC's `INPUT` - reading EOF before the user had pressed a key. Most of them
+end; some loop on it.
+
+DOS reads `CON` in **cooked mode**, and so does this now. A read of ANY size
+takes a whole edited line - `.rdline`, the same editor as `AH=0Ah` - into
+DOS's own buffer (`dos_inbuf`, 128 bytes counting the CR, as DOS's), echoes
+the CR and then the LF, and stores the line with **CR LF** at its end. The
+read is then served out of that line, `CX` bytes at a time, and the NEXT line
+is read only when this one is spent: a C runtime that reads one byte at a time
+gets the line a byte at a time, and one that reads 128 gets it whole. `^Z`
+typed first is end of file, as it is under DOS. `CX = 0` reads nothing.
+
+`dos_psp_make` zeroes the line's two counters and the owed scan, so neither
+outlives the program that left them. The cost is 133 bytes of the core's bss
+- the buffer, the two counters - and its code.
 
 #### 96.12.1.1 `AH=4Eh`'s CX is a MASK, and ignoring it answers the wrong question
 
@@ -194470,9 +194543,10 @@ the arena and refuses with `Not enough memory` rather than loading a program
 that cannot start; the relocation table; and the four entry words, with `CS`
 and `SS` relocated and `IP` and `SP` taken as they are.
 
-**What is not**: `e_maxalloc` — the block is the whole arena, which is what
-`FFFFh` asks for and is more than any smaller value asks for; and `e_ovno`,
-because overlays arrive with `AH=4B03h` and there is no `AH=4Bh` yet.
+**What is not**: `e_ovno`, because overlays arrive with `AH=4B03h`. And
+`e_maxalloc` was not, on the argument that the whole arena *is more than any
+smaller value asks for* - which is true and is the defect: a program that asks
+for LESS is asking DOS to leave the rest free, and §96.8.4 is what that cost.
 
 `AX` on entry is **0**, which is DOS's "both FCB drive letters are valid" —
 the honest answer when the command tail is empty, which it always is until a
@@ -194638,6 +194712,34 @@ bytes into an image of zeros, then `CNEXT.COM` - and `tests/dosexenext.py` is
 the row: before the fix the `.COM` prints `XFIRST ran` and ends with the
 `.EXE`'s code 88 (measured in the bracket, leg 1; leg 2 runs the pair again in the
 window, whose launch is the same `dos_run`).
+
+#### 96.8.4 `e_maxalloc` is honoured, because a small one is a request to leave memory FREE
+
+IBM DOS 3.30's `SORT.EXE` declares `MINALLOC` = `MAXALLOC` = 1 and, as its
+first act, asks `AH=48h` for 64 KB. Under DOS the block it was loaded into is
+PSP + image + 1 paragraph, so the 64 KB comes out of the free memory above it.
+Here the block was the whole arena, `48h` found nothing free, answered error 8
+with `BX = 0`, and SORT printed `SORT: Insufficient memory` with 467 KB in the
+window. DOS compatibility run 2 found it.
+
+So `dos_exe_setup` now sizes the block DOS's way: PSP + image + the larger of
+`e_minalloc` and `e_maxalloc` (`dos_exe_fit`), when that is LESS than the
+block it was given, and 0 - all of it - otherwise, which is every `FFFFh`
+program unchanged. `0`/`0` is "load high" and keeps everything too. The cut is
+made at the foot of `dos_psp_make`, because that is the one point every launch
+path - DOS.O88's, `kern_dos`'s, and an `AH=4Bh` child's - reaches after the
+program's MCB exists: `dos_mcb_resize` splits a free block off the top, and
+`PSP:0002` and `[dos_ldpara]` follow it. A program that wants its memory back
+grows into that free neighbour with `AH=4Ah`, which §96.9.2's join already
+serves.
+
+`tests/dostrap/maxal.asm` (row `dosmaxal`) is SORT's header by hand. IBM DOS
+3.30 answers its `PSP:0002` as **6Eh** paragraphs above the PSP and this DOS
+as **5Bh**: IBM sizes the image from the 512-byte PAGE count (1Eh paragraphs
+for a 176-byte image) and this from the exact length (Bh), so IBM's block is
+the larger by the last page's slack. Nothing a program can do depends on the
+difference except a larger free remainder here; the row checks the cut, not
+the figure.
 
 ### 96.9 The MCB chain is a real allocator, not a stub
 
@@ -195827,6 +195929,66 @@ WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
 answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
 assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
 follow.
+
+#### 96.11.13 `AH=45h` and `46h` duplicate a handle, and the copy shares the file
+
+`AH=45h` (duplicate a handle) and `AH=46h` (force-duplicate onto a chosen
+handle) were `.bad`: CF set, `AX = 1`. The call is how a program **commits** a
+file it is still holding - dBase, WordPerfect and a C runtime's `commit()`
+duplicate the handle and close the copy, because a close is what writes the
+directory entry and the original stays open. A program that checked the
+refusal reported a save error; one that did not lost the commit silently.
+
+**A copy is an ALIAS record, not a second file.** Under DOS two JFT entries
+name one SFT, so the copies share one position, one size and one buffer. Here
+the record is the SFT, so `45h` takes a free slot and marks it `FHF_ALIAS`
+(bit 7, the sign bit, so `dos_fh_slot`'s one `test` sees both "open" and
+"copy"), with `FH_VOL` holding the **index of the record it copies**. Every
+call that takes a handle goes through `dos_fh_slot`, which follows an alias
+once - a copy of a copy names the file, never a chain - so a read, a write, a
+seek or an `AH=44h` through either handle moves the same record and the same
+window.
+
+**The close is the only call that sees the alias itself.** Closing a COPY
+frees its slot and runs the file's close body without freeing the file:
+the window is flushed if the file owns it, a created file never written is
+made (zero length, as DOS leaves it), and the held stream (§96.53) is ended,
+which writes the FAT and the directory entry. That is the commit. Closing the
+ORIGINAL while a copy is open must not close the file, and must not leave the
+copy aiming at a slot the next open reuses for something else:
+`dos_fh_heir` copies the record over the first open copy, moves the window's
+ownership with it, re-aims every other copy at that one, and frees the
+original's slot - nothing is flushed, because under DOS nothing has closed.
+`dos_fh_sweep` at a terminate walks the slots in order, so whichever of the
+pair it meets first goes through one of the two paths above.
+
+**A standard handle (0 to 4) duplicates as the DEVICE it is** - a §96.11.7
+device record: 0, 1 and 2 are `CON`, 3 is `AUX`, 4 is `PRN`. So a C runtime's
+`dup(1)` writes to the screen. Such a copy reads as `CON` opened by name does,
+end of file, not stdin's cooked line (§96.7.4.1).
+
+**`46h`'s destination must be a FILE handle**, 5 or above: `CX` = 0..4 is
+refused with 6. Those five are the console and the ROM here (§96.11), not
+records, so pointing stdout at a file - a shell's redirection, or a program
+that runs a child with its output captured - is a feature this DOS does not
+have, and refusing names it rather than writing the child's output to the
+screen while reporting success. `CX = BX` succeeds and changes nothing. An
+open `CX` is closed first, by the close above, and the source is looked up
+AGAIN after it: if the destination was the original and the source its copy,
+the heir has just moved the file into the source's slot.
+
+Measured against IBM DOS 3.30 with `tests/dostrap/dupfh.asm`, which prints
+ten lines and needs no reference file: a copy writes, the original's pointer
+moved with it, closing the copy makes a fresh open of the name see the bytes,
+the original still writes, `dup(1)` prints, `46h` forces an open handle onto
+the file, the read-back is exact, and a closed handle is refused with 6. IBM
+DOS 3.30 prints ten OK lines and so does this DOS. The row is `dosdup`.
+
+The price is **241 bytes of the core** on both arms (`CORE_MAX` +240 each,
+17,179 used on kern_big's and 17,839 on kern_mega's): about 110 for the two
+handlers, about 90 for `dos_fh_heir`, the rest the alias step in
+`dos_fh_slot`, the raw lookup `AH=3Eh` now makes, and the close. No bss: an
+alias is an ordinary record slot.
 
 ### 96.12 Vectors, drives, the DTA and the directory
 
