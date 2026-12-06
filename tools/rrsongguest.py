@@ -65,7 +65,7 @@ def fail(msg):
     print("rrsongguest: FAIL %s" % msg, flush=True)
 
 
-def lst_labels(path, names=("sn_service", "..@sn_oplw", "sp_tk")):
+def lst_labels(path, names=("sn_service", "..@sn_oplw", "sp_tk", "..@sn_ret")):
     """{label: offset} off SND's listing: the label's line, then the first
     line after it that carries an address and bytes"""
     L = open(path, errors="replace").read().split("\n")
@@ -195,6 +195,23 @@ def resume(m):
     raise SystemExit("rrsongguest: the guest will not resume")
 
 
+def between_services(s):
+    """the guest stopped at a SERVICE'S END (..@sn_ret), not wherever a pause
+    lands: a pause inside a service clones SND's state half-updated into the
+    Player (the speaker's channel read before the service that changes it
+    finished - a first service then differs by an off call), and the rest of
+    that service runs uncaptured"""
+    m = s.m
+    m.pause()
+    m.breakpoints([{"type": "execseg", "seg": s.seg, "off": s.lab["..@sn_ret"]}])
+    try:
+        mark = m.go()
+        if m.wait_stop(30.0, since=mark) is None:
+            raise SystemExit("rrsongguest: no service's end in 30 s")
+    finally:
+        m.breakpoints([])
+
+
 def capture(s, spk, on_service):
     """run the guest service by service: on_service(AX, the request byte it
     found, its pairs - or its tone calls) for each, until it answers True"""
@@ -243,7 +260,7 @@ def parity(src, s, spk, songs, secs):
         oneshot = song.loop == rrsong.LOOP_ONESHOT
         ticks = rrsong.song_ticks(song)[0]
         target = int((secs or (ticks / rrsong.TICK_HZ + (1.5 if oneshot else 0))) * rrsong.TICK_HZ)
-        s.m.pause()
+        between_services(s)
         pl = player_from_guest(src, s, spk)
         s.poke_ctl("RRSNC_REQ", [nums[name]])
         st = dict(k=0, bad=0, pairs=0, per=0)
