@@ -5,15 +5,17 @@
 # canted out at the wingtips. Head-on a wide U (the Dart is a bow-tie, the
 # Pincer a tent), from the side a low wedge under a fin, from above a
 # delta. Orange engine faces across the whole trailing edge.
+# Wave N7's look pass: the hump 3 -> 5 and the tail's keel -2 -> -4, so side-on
+# it is a wedge with a body rather than a line.
 model lancer
 
 level near
 hull body
 v nose 0 0 15
 vm tip 11 0 -11
-v hump 0 3 -2
+v hump 0 5 -2
 v rt 0 2 -11
-v rb 0 -2 -11
+v rb 0 -4 -11
 auto hull
 paintm glass nose tip.r hump
 paintm steel hump tip.r rt
@@ -33,7 +35,7 @@ hull body
 v nose 0 0 15
 vm tip 11 0 -11
 v rt 0 3 -11
-v rb 0 -2 -11
+v rb 0 -4 -11
 auto hull
 paintm steel nose tip.r rt
 paintm dark nose tip.r rb
@@ -52,7 +54,7 @@ hull body
 v nose 0 0 15
 vm tip 13 0 -10
 v rt 0 4 -10
-v rb 0 -2 -11
+v rb 0 -4 -11
 auto hull
 paintm red nose tip.r rt
 paintm dark nose tip.r rb

@@ -26,8 +26,21 @@ either is a defect the guest is then proved equal to. This row:
     and the private-tree build's rrmodels.inc is exactly what the compiler
     emits now - the guest flies the model this row proved.
 
+  * THE PROPS (REGULUS-SPEC 11.6, Wave N7): every models/props/*.rrm gets
+    the same second reading; the PROPS part is read back by a reader of its
+    own - the 'RRP', 1 mark, its size, the first id RRP_FIRST, a directory
+    row an id in rrmodel.PROP_IDS's order, every blob landing inside the
+    part, no blob over R3D's RRP_GUEST, the blob the model's own bytes, the
+    class its catalogue line's - and the private-tree build's rrprops.bin is
+    exactly that part; the bump each row carries is rrsim.MODEL_BUMP's, and
+    MODEL_BUMP is the DRAWN size (rrmodel.prop_bump of the compiled radius),
+    the lanegate's a RING (LB_RING) round its own; the part fits MODELS
+    above RRP_OFF with the loader's room.
+
 Red arms in the row: a level with an order row reversed, and one with a face
-flipped inside out, must each be refused by the second reader.
+flipped inside out, must each be refused by the second reader; a PROPS part
+with a row past its end, a row's class changed and a bump off its drawn size
+must each be refused by the part's reader.
 """
 import copy
 import os
@@ -218,6 +231,94 @@ def main():
         eq(built, open(p).read(),
            "the build's rrmodels.inc is what rrmodel emits now",
            "R3D carries a model this row did not prove")
+    # --- THE PROPS (REGULUS-SPEC 11.6) --------------------------------------
+    pdir = rrmodel.PROP_DIR
+    pnames = sorted(f[:-4] for f in os.listdir(pdir) if f.endswith(".rrm"))
+    eq(pnames, sorted(rrmodel.PROP_IDS.values()),
+       "models/props/ holds exactly rrmodel.PROP_IDS's props",
+       "a prop with no id ships nowhere; an id with no file is a hole")
+    props = {}
+    for n in pnames:
+        props[n] = rrmodel.compile_file(os.path.join(pdir, n + ".rrm"))
+        for L in props[n]["levels"]:
+            for pr in audit_level("%s %s" % (n, L["name"]), L):
+                check(False, pr, "REGULUS-SPEC 11.6: a prop is a model like any")
+    K = {}
+    for line in open(ABI_INC, encoding="utf-8"):
+        mm = re.match(r"^(\w+)\s+equ\s+(\d+)\s*(;.*)?$", line)
+        if mm:
+            K[mm.group(1)] = int(mm.group(2))
+    import rrsim
+
+    def read_props(b):
+        """The part's own reader -> (problems, rows)."""
+        bad, rows = [], []
+        if b[:4] != b"RRP\x01":
+            return ["no 'RRP', 1 mark"], rows
+        if int.from_bytes(b[K["RRP_SIZE"]:K["RRP_SIZE"] + 2], "little") != len(b):
+            bad.append("RRP_SIZE is not the part's length")
+        if b[K["RRP_ID0"]] != K["RRP_FIRST"]:
+            bad.append("the first id is not RRP_FIRST")
+        ids = sorted(rrmodel.PROP_IDS)
+        if b[K["RRP_COUNT"]] != len(ids):
+            bad.append("%d rows, want %d" % (b[K["RRP_COUNT"]], len(ids)))
+        for k in range(b[K["RRP_COUNT"]]):
+            o = K["RRP_DIR"] + k * K["RRPD_SIZE"]
+            off = int.from_bytes(b[o + K["RRPD_OFF"]:o + K["RRPD_OFF"] + 2], "little")
+            ln = int.from_bytes(b[o + K["RRPD_LEN"]:o + K["RRPD_LEN"] + 2], "little")
+            cl, rad = b[o + K["RRPD_CLASS"]], b[o + K["RRPD_RADIUS"]]
+            bump = int.from_bytes(b[o + K["RRPD_BUMP"]:o + K["RRPD_BUMP"] + 2], "little")
+            name = rrmodel.PROP_IDS.get(K["RRP_FIRST"] + k)
+            if off + ln > len(b) or off < K["RRP_DIR"] + b[K["RRP_COUNT"]] * K["RRPD_SIZE"]:
+                bad.append("%s: its blob is not inside the part" % name)
+                continue
+            if ln > K["RRP_GUEST"]:
+                bad.append("%s: %d bytes, over the guest slot" % (name, ln))
+            if name not in props:
+                bad.append("row %d: no prop" % k)
+                continue
+            if b[off:off + ln] != rrmodel.model_bytes(props[name]):
+                bad.append("%s: the blob is not the model's bytes" % name)
+            want_c = rrmodel.prop_class(os.path.join(pdir, name + ".rrm"))
+            if rrmodel.PROP_CLASSES[cl] != want_c or rad != props[name]["radius"]:
+                bad.append("%s: class %s radius %d, want %s %d"
+                           % (name, rrmodel.PROP_CLASSES[cl], rad, want_c, props[name]["radius"]))
+            want_b = rrmodel.prop_bump(props[name]["radius"])
+            if want_c == "gate":
+                want_b |= rrsim.LB_RING
+            if bump != want_b or rrsim.MODEL_BUMP.get(K["RRP_FIRST"] + k) != want_b:
+                bad.append("%s: bump %d (rrsim %s), its drawn size says %d"
+                           % (name, bump, rrsim.MODEL_BUMP.get(K["RRP_FIRST"] + k), want_b))
+            rows.append((name, off, ln))
+        return bad, rows
+
+    part, _ = rrmodel.props_part()
+    bad, rows = read_props(part)
+    for pr in bad:
+        check(False, "the PROPS part: " + pr, "REGULUS-SPEC 11.6")
+    eq(len(rows), len(rrmodel.PROP_IDS), "the PROPS part: every prop read back")
+    check(len(part) + K["RR_LOAD_ROOM"] <= K["RRP_KB"] * 1024
+          and K["RRP_OFF"] + K["RRP_KB"] * 1024 == K["RR_MODELS_KB"] * 1024,
+          "the PROPS part (%d bytes) fits MODELS above RRP_OFF with the "
+          "loader's room" % len(part))
+    built_p = open(os.path.join(t.dir, "rrgen", "rrprops.bin"), "rb").read()
+    eq(built_p, part, "the build's rrprops.bin is the part rrmodel makes now",
+       "R3D's guest would draw a prop this row did not prove")
+    # red arms: the reader refuses a row past the end, a class changed, a
+    # bump off the drawn size
+    o0 = K["RRP_DIR"]
+    br = bytearray(part)
+    br[o0 + K["RRPD_LEN"]:o0 + K["RRPD_LEN"] + 2] = (len(part)).to_bytes(2, "little")
+    check(any("not inside" in pr for pr in read_props(bytes(br))[0]),
+          "red: a directory row past the part's end is refused")
+    br = bytearray(part)
+    br[o0 + K["RRPD_CLASS"]] ^= 1
+    check(any("class" in pr for pr in read_props(bytes(br))[0]),
+          "red: a row's class changed is refused")
+    br = bytearray(part)
+    br[o0 + K["RRPD_BUMP"]] ^= 0x10
+    check(any("bump" in pr for pr in read_props(bytes(br))[0]),
+          "red: a bump off the drawn size is refused")
     done("t_regulus_model")
 
 

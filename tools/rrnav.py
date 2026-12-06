@@ -126,7 +126,7 @@ KESTREL = dict(
         poi('MERIDIAN', K_PLANET, -5200,   6100, -10, r=40,  mat='steel', shade=5, ia=IA_LAND),
         poi('HIGHDOCK', K_STATION, -5120,  6165,  -9, ia=IA_DOCK, parent=2, faction=1, model=3),
         poi('GORSE',    K_PLANET, 11800,   3900,  20, r=110, mat='green', shade=5, ia=IA_SCAN),
-        poi('REFINERY', K_STATION, 11640,  4130,  22, ia=IA_DOCK, parent=4, faction=2, model=3),
+        poi('REFINERY', K_STATION, 11640,  4130,  22, ia=IA_DOCK, parent=4, faction=2, model=24),
         poi('SHOALS',   K_BELT,   -1500,  -9800,   0, ia=IA_SALVAGE, model=16),
         poi('THE VEIL', K_NEBULA, -15500, -13000,  60, r=6000, aux=0),
         poi('LANEGATE', K_GATE,   14800, -11200, -30, ia=IA_GATE, model=17),
@@ -1917,8 +1917,9 @@ IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
 assert len(IA_TEXT) == len(IA_PROMPT) and all(len(t) <= 30 for t in IA_TEXT)
 # the mode rows NAV asks the spine for (rrabi.inc RRMO_*)
 MO_SYSTEM, MO_JUMP, MO_DOCK = 5, 6, 8
-MDL_MAX = 3             # R3D carries models 0..3: a prop's id (16 up) is drawn as
-#                         the station until props exist (N7) - PROVISIONAL
+MDL_MAX = 29            # the highest model id drawn: R3D's own 0..3 and the PROPS
+#                         16..29 (rrmodel.PROP_IDS; Wave N7, REGULUS-SPEC 11.6).
+#                         An id over it is drawn as the station
 
 
 class NavView:
@@ -2055,7 +2056,7 @@ def local_object(st, p, W=None, P0=None, Ps=None):
     S_ = S
     st.lkind = p['kind']
     st.lmodel = p['model'] if p['model'] <= MDL_MAX else S_.MDL_STATION
-    st.lbump = S_.LOCAL_BUMP.get(p['kind'], 0)
+    st.lbump = S_.local_bump(p['kind'], st.lmodel)       # (RR_SIMVER 13)
     st.L = [0, 0, ARRIVE_HU << 8]
     dl = unit14([Ps[c] - P0[c] for c in range(3)]) if W is not None else None
     if dl is not None:
@@ -2280,8 +2281,8 @@ def nav_tick(st, sy, inp):
             nv.mode = NM_DROP           # the overlay OFF (RR_SIMVER 12, 17.6)
             nv.timer = JT_DROP
             nv.charge = CHARGE_T
-            nv.grace = SEG_GRACE
-            ev.mode = MO_SYSTEM
+            nv.grace = 0 if drop[0] == 'arrive' else SEG_GRACE  # (RR_SIMVER 14:
+            ev.mode = MO_SYSTEM         # only a fight or an abort earns one)
             ev.event = drop
     elif mode == NM_DROP:
         if nv.timer:
@@ -2717,6 +2718,8 @@ def emit_tick():
     rows('nv_atan', ATAN_T, 'db', 16)
     rows('nv_ease', EASE)
     rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
+    L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
+    rows('nv_mbump', [S.MODEL_BUMP[m] for m in range(S.MODEL_BUMP0, MDL_MAX + 1)])  # model
     rows('nv_kclass', [KIND_CLASS.get(k, CL_LOCAL) for k in range(len(KIND_NAMES))], 'db')
     ia = []
     for cond, rng, spd, prompt, scr, hd in INTERACTIONS:
@@ -2915,7 +2918,7 @@ def selfcheck():
     rnd = random.Random(3)
     fl = new_flight(sy, seed=11)
     start = S.unpack_start(S.pack_start(fl))
-    words, seen = [], set()
+    words, seen, graced = [], set(), set()
     while len(words) < 6000:
         r = rnd.random()
         inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
@@ -2928,9 +2931,36 @@ def selfcheck():
             assert out2 == out and S.pack_start(twin) == S.pack_start(fl), (len(words), inp, out)
             if ev.event:
                 seen.add(ev.event[0])
+                if NavView(fl.nav).mode == NM_DROP and ev.event[0] != 'depart':
+                    g = NavView(fl.nav).grace   # (RR_SIMVER 14: the grace
+                    assert g == (0 if ev.event[0] == 'arrive' else SEG_GRACE), \
+                        (ev.event[0], g)        # is a fight's or an abort's)
+                    graced.add(ev.event[0])
             S.tick(fl, out)
             words.append(out)
     assert {'depart', 'abort', 'area'} <= seen, seen
+    assert {'arrive', 'abort'} <= graced, graced
+    #     ...and an INTERCEPTION's: the first seed under which a J from the
+    #     start is intercepted, the grace SEG_GRACE at that drop-out
+    st0 = new_flight(sy, seed=11)
+    for _ in range(40):
+        S.tick(st0, nav_tick(st0, sy, 0)[0])
+    hit = None
+    nv0 = NavView(st0.nav)
+    picks = [i for i in range(len(sy['pois'])) if i != opt(nv0.here)]
+    for sd in range(1, 400):
+        sti = S.unpack_start(S.pack_start(st0))
+        sti.seed = sd
+        S.apply_event(sti, S.EVT_SELECT, bytes([picks[sd % len(picks)]]))
+        for k in range(900):
+            out, ev = nav_tick(sti, sy, 0x2000 if k == 0 else 0)
+            S.tick(sti, out)
+            if ev.event and ev.event[0] in ('arrive', 'intercept'):
+                hit = ev.event[0], NavView(sti.nav).grace
+                break
+        if hit and hit[0] == 'intercept':
+            break
+    assert hit and hit == ('intercept', SEG_GRACE), hit
     data, fin = record_system(start, words, sy)
     ok, msg, _ = play_system(data)
     assert ok and S.checksum(fin) == S.checksum(fl), msg

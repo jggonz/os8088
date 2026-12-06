@@ -87,11 +87,33 @@ MAX_LDIRTY = 136       # the lines' and marks' pieces (rrabi RRD_MAXLRECT)
 _models = {}
 
 
+def model_name(mid):
+    """A model id -> its name: R3D's own (MODEL_IDS, 0..3), a PROP
+    (rrmodel.PROP_IDS, 16 up: REGULUS-SPEC 11.6), or None (not drawn)."""
+    if 0 <= mid < len(MODEL_IDS):
+        return MODEL_IDS[mid]
+    return RM.PROP_IDS.get(mid)
+
+
+def model_id(name):
+    """A model's name -> its id (the inverse of model_name)."""
+    if name in MODEL_IDS:
+        return MODEL_IDS.index(name)
+    return {v: k for k, v in RM.PROP_IDS.items()}[name]
+
+
 def model(name_or_model):
+    """A compiled model by name, by id, or as given. A PROP (16 up) is
+    apps/regulus/models/props/NAME.rrm - drawn exactly as a built-in: R3D
+    converts its guest slot's copy as INIT does its own (11.6)."""
     if isinstance(name_or_model, dict):
         return name_or_model
+    if isinstance(name_or_model, int):
+        name_or_model = model_name(name_or_model)
     if name_or_model not in _models:
-        _models[name_or_model] = RM.compile_file(os.path.join(MODEL_DIR, name_or_model + ".rrm"))
+        d = MODEL_DIR if name_or_model in MODEL_IDS or name_or_model not in \
+            RM.PROP_IDS.values() else RM.PROP_DIR
+        _models[name_or_model] = RM.compile_file(os.path.join(d, name_or_model + ".rrm"))
     return _models[name_or_model]
 
 
@@ -1786,7 +1808,7 @@ def pack_scene(scene, flags=1, seq=0):
         if o is None:                   # a place held, nothing drawn (R3D culls
             b[p + K["RRSO_MODEL"]] = 255    # a model it does not carry)
             continue
-        mid = o["model"] if isinstance(o["model"], int) else MODEL_IDS.index(o["model"])
+        mid = o["model"] if isinstance(o["model"], int) else model_id(o["model"])
         b[p + K["RRSO_MODEL"]] = mid
         b[p + K["RRSO_LEVEL"]] = o.get("level", 0) | (
             K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else 0)
@@ -1869,12 +1891,12 @@ def unpack_scene(b):
     for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
         bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])
-        if b[p + K["RRSO_MODEL"]] >= len(MODEL_IDS):
+        if model_name(b[p + K["RRSO_MODEL"]]) is None:
             sc["objects"].append(None)
             continue
         lv = b[p + K["RRSO_LEVEL"]]
         sc["objects"].append({
-            "model": MODEL_IDS[b[p + K["RRSO_MODEL"]]], "level": lv & K["RRSOL_LEV"],
+            "model": model_name(b[p + K["RRSO_MODEL"]]), "level": lv & K["RRSOL_LEV"],
             "big": bool(lv & K["RRSOL_BIG"]), "grow": (lv & K["RRSOL_GROW"]) >> K["RRSOL_GSH"],
             "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
             "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
@@ -2081,17 +2103,26 @@ def selfcheck():
         # 4a: no edge of any model, at the nearest range on any adapter, is
         # taller than RECIP_MAX rows or wider than DX16_MAX (edge_slope's
         # operands): the bounding circle's diameter bounds both
-        for ship in SHEET_SHIPS:
+        # ...and every PROP (11.6), GROWN as a local object is at the dock
+        # (RRSOL_BIG, rrnav.BIG_G: any local object inside DOCK_HU)
+        bigg = {"1bpp": 4, "2bpp": 4, "planar16": 8}
+        for ship in SHEET_SHIPS + sorted(RM.PROP_IDS.values()):
             m = model(ship)
             for ad, g in T.ADAPTERS.items():
                 Pm = T.max_P(g)
                 for L in m["levels"]:
                     d16 = 2 * ((L["radius"] * Pm) >> 6) + 16
+                    if ship not in SHEET_SHIPS and RM.prop_class(
+                            os.path.join(RM.PROP_DIR, ship + ".rrm")) != "ship":
+                        d16 += (d16 >> 5) * bigg[g["fmt"]]  # (a SHIP-class prop is
+                        # never a local object: the lancer, radius 22, grown on
+                        # Hercules would pass DX16_MAX - it may not become one)
                     assert d16 < T.DX16_MAX and d16 // 16 + 1 < T.RECIP_MAX, (ship, ad, d16)
-        for ship in SHEET_SHIPS:
+        for ship in SHEET_SHIPS + sorted(RM.PROP_IDS.values()):
+            prop = ship not in SHEET_SHIPS
             for ad, g in T.ADAPTERS.items():
-                for r in (300, 301, 2000, 5000, 24000):
-                    for pose in SHEET_POSES + [("roll", 37, 90, 200)]:
+                for r in ((300, 2000, 24000) if prop else (300, 301, 2000, 5000, 24000)):
+                    for pose in (SHEET_POSES[:3] if prop else SHEET_POSES + [("roll", 37, 90, 200)]):
                         for off in ((0, 0), (r, 0), (-r, r // 3), (0, -r // 3), (r // 2, r // 5)):
                             sc = ship_scene(ship, r, pose, 0, off)
                             t = mesh_transform(dict(sc["objects"][0], light=sc["light"]), g)
@@ -2110,7 +2141,13 @@ def selfcheck():
                                         (ship, ad, r, pose, off, row, x0, x1)
                                 nc += 1
                             nb += 1
-    # 5. the SCENE packet round-trips
+    # 5. the SCENE packet round-trips - a PROP by id and by name too (11.6)
+    for i, nm in RM.PROP_IDS.items():
+        assert model_name(i) == nm and model_id(nm) == i
+        u = unpack_scene(pack_scene(ship_scene(i, 900, SHEET_POSES[1], 0)))[0]
+        assert u["objects"][0]["model"] == nm
+    assert model_name(16 + len(RM.PROP_IDS)) is None and model_name(4) is None
+    assert unpack_scene(pack_scene(ship_scene(30, 900, SHEET_POSES[1])))[0]["objects"] == [None]
     sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
     sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))
     sc["backdrop"] = {"kind": "planet", "dir": [100, -200, 16000], "radius": 600, "mat": 2,

@@ -67,7 +67,8 @@ RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
 RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
 RR_ROW_ART      equ RR_ROW_MOD + 13         ; ...and the ART (13.5)
-RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT, the last (17.12)
+RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
+RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS, the last (11.6)
 RR_TEXT_MAX     equ 6144                    ; MODELS' bytes the TEXT may use (with
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
@@ -1323,12 +1324,16 @@ rr_cfill:
 .x:
     ret
 
-; rr_artld - at the door: THE ART (REGULUS-SPEC 13.5) into TABLES and the
-; panel TEXT (17.12, Wave N6) into MODELS, the part table's last two rows,
-; each unless it is there (its 'RR', letter, 1 mark). After the modules: they
-; are the file's last parts. A read that fails leaves its segment without the
-; mark - no portraits, or no panel text - nothing else fails, and the next
-; door tries again. Clobbers everything but DS
+; rr_artld - at the door: THE ART (REGULUS-SPEC 13.5) into TABLES, the
+; panel TEXT (17.12, Wave N6) into MODELS and the PROPS (11.6, Wave N7) into
+; MODELS at RRP_OFF, the part table's last three rows, each unless it is
+; there (its 'RR', letter, 1 mark). After the modules: they are the file's
+; last parts. A read that fails leaves its segment without the mark - no
+; portraits, no panel text, or no props (R3D draws none) - nothing else
+; fails, and the next door tries again. The PROPS' segment is OSAPI_SEG's
+; SEG_SUB over MODELS (a selector under kern_mega's protected mode, the sum
+; elsewhere), asked at every door: the door's alone, no module holds it.
+; Clobbers everything but DS
 rr_artld:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
     mov ax, ('A' << 8) | RR_ROW_ART
@@ -1337,6 +1342,16 @@ rr_artld:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov ax, ('T' << 8) | RR_ROW_TEXT
     mov dx, RR_TEXT_MAX
+    call rr_assld
+    mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ax, RRP_OFF / 16
+    mov cx, RRP_KB * 64
+    mov bl, SEG_SUB
+    call OSAPI_SEG                  ; DX = MODELS + RRP_OFF, not a sum
+    jc rr_assld.x
+    mov es, dx
+    mov ax, ('P' << 8) | RR_ROW_PROPS
+    mov dx, RRP_KB * 1024
 rr_assld:                       ; ES = its segment, AH its letter, AL its row,
     cmp word [es:0], 'RR'       ; DX the room
     jne .rd
@@ -2623,7 +2638,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_TEXT + 1
+    OS88_PARTS_BEGIN RR_ROW_PROPS + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -2655,6 +2670,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 28 build/rrscr.bin
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 29 the ART (rr_artld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 30 the TEXT (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 31 the PROPS (rr_artld)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
