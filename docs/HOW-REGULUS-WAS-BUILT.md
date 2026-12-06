@@ -1163,6 +1163,42 @@ to 5, both parities) did not make it fail, so a per-page history bug in
 R3D is less likely. The intermittent was not reproduced on demand, so
 this fix removes a likely cause; it does not prove it was the cause.
 
+## 2026-12-06 - Three more from the owner: the songs, the overlay, RNG (`RR_SIMVER` 12)
+
+**"Accepting a station's hail then selecting LEAVE leaves the station
+music playing."** This was not reproduced. SND's song was traced service
+by service through the hail, LEAVE, REQUEST DOCKING and the dock screen's
+Esc on four machines (5150 CGA speaker, Hercules with and without an
+AdLib, XT VGA with a Sound Blaster). Each time it played `system`,
+`station`, `system` as it should. The trace found a relative of the bug
+instead: a SYSTEM flight started with `combat` for about 10 seconds. The
+song depends on two things, the mode and whether an enemy is present, but
+SND only looked at the enemy every 31 services, and when the music sleeps
+that is about 10 s. Now both inputs are compared on every service. No exit
+has anything to undo, because the song is worked out again from the state
+it lands in. REGULUS-SPEC 14.3 now has one table of the song for every
+state.
+
+**"When coming out of subspace, turn subspace nav mode off."** Every
+drop-out (an arrival, an interception and an abort) now turns the overlay
+off and keeps the selection. It is a flag in the simulation's NAV block,
+so `rrnav.py` changed first, `RR_SIMVER` went to 12 and the four
+recordings were made again (only their version byte moved). One knock-on
+was found by the test: Tab needs the overlay, so after an arrival N comes
+first.
+
+**"When approaching a station have RNG be to the station."** The
+instruments now pick one contact in order: the enemy, else the area's
+station, else NAV's selection (direction only). FLT publishes the station
+with a new flag, `RRSIF_LOCAL` (`RR_ABI` 19); VID only had to draw RNG
+under that flag. The range is the same word the DOCK prompt tests, so the
+two agree. The target portrait stays dark, because a station is not a
+target. Tested by keys on CGA and VGA: at HIGHDOCK RNG read 5102 hu (2.6
+km) and counted down under thrust; in an interception the contact was the
+enemy's; after the kill (in open space) RNG went dark.
+
+Each of the three was broken on purpose and the row went red.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

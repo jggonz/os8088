@@ -376,6 +376,9 @@ def fight_music(m, p, tag, at):
     for go in range(6):
         dest = lg if here != lg else DEST
         nv = nav_now(m, p)
+        if not nv.flags & N.NVF_OVERLAY:    # (out of subspace the overlay
+            nv = hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY,  # is
+                      "N: the overlay back on for Tab")     # off, 17.6)
         for _ in range(len(SY["pois"]) + 2):
             if nv.sel == dest:
                 break
@@ -404,6 +407,11 @@ def fight_music(m, p, tag, at):
             fought = True
             break
         here = dest
+        check(not box["nv"].flags & N.NVF_OVERLAY and box["nv"].sel == dest,
+              "%s: out of subspace at POI %d the overlay flags %02X, the "
+              "selection %d: the overlay must be OFF and the selection "
+              "latched (REGULUS-SPEC 17.6)" % (tag, dest, box["nv"].flags,
+                                               box["nv"].sel))
         song_is((n["system"],), "the system's song after an arrival")
     if not check(fought, "%s: six jumps across the belt and no interception"
                  % tag):
@@ -414,6 +422,13 @@ def fight_music(m, p, tag, at):
           "%s: intercepted (mode %d) SND plays %s, not combat (REGULUS-SPEC "
           "14.3)" % (tag, d["mode"], nm(got)))
     RF.shot(m, tag, "k5-fight")
+    st, fl, rng, lit = contact(m, p)        # the drop-out: the overlay off,
+    nv = nav_now(m, p)                      # and the contact the ENEMY's
+    check(not nv.flags & N.NVF_OVERLAY and fl & K["RRSIF_LIVE"]
+          and not fl & (K["RRSIF_LOCAL"] | K["RRSIF_NOTGT"]),
+          "%s: intercepted: the overlay flags %02X (want off), the "
+          "instruments' flags %02X (want LIVE, the enemy's - not the local "
+          "object's, REGULUS-SPEC 13.3)" % (tag, nv.flags, fl))
     M.heap_read(m, lambda mm: mm.write(
         (p.block()["segs"]["STATE"] << 4) + S.offs_of("result"),
         bytes([S.RES_WON])), "FS_result")
@@ -431,6 +446,17 @@ def fight_music(m, p, tag, at):
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM again", 120.0)
     M.until(m, lambda mm: nav_now(mm, p).mode == N.NM_AREA, "NAV in AREA",
             guest=30.0)
+    st, fl, rng, lit = contact(m, p)        # after the kill: the local
+    loc = bool(fl & K["RRSIF_LOCAL"])       # object's again, if there is one
+    check(loc == bool(st.lkind) and (not loc or rng == st.lrange),
+          "%s: after the fight the instruments' flags %02X, RANGE %d, the "
+          "area's local object kind %d (lrange %d): the contact must return "
+          "to the local object iff there is one" % (tag, fl, rng, st.lkind,
+                                                    st.lrange))
+    print("regulusnavkeys: %s: out of subspace the overlay off; the contact "
+          "the enemy's in the fight, then %s" % (
+              tag, "the station's (%d hu)" % rng if loc else "none (open "
+              "space: RNG dark)"), flush=True)
 
 
 def lowers(m, p, n):
@@ -492,6 +518,135 @@ def form_round_map(m, p, tag):
           "drawn over the form" % (tag, len(bad), bad, len(before)))
 
 
+def contact(m, p):
+    """At a frame's end: (the sim state, the instrument block's flags, its
+    RANGE, the RNG readout's pixels on the glass)."""
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
+    try:
+        for _ in range(2):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+        d = p.block()
+        raw = bytes(m.read(d["segs"]["STATE"] << 4, S.STATE_SIZE))
+        si = bytes(m.read((d["segs"]["SCENE"] << 4) + K["RRSI"], K["RRSI_SIZE"]))
+        glass = rng_cells(m)
+    finally:
+        m.breakpoints([])
+        m.run()
+    st = S.unpack_into(S.Rec(S.STATE), S.STATE, raw)
+    return st, si[K["RRSI_FLAGS"]], struct.unpack_from("<H", si, K["RRSI_RANGE"])[0], glass
+
+
+def rng_cells(m):
+    """The RNG readout's six cells on the glass (rrpanel's "lo" layout, the
+    TS_RANGE text) - distinct pixel values: 1 is an empty well."""
+    if not hasattr(rng_cells, "at"):
+        import rrpanel as RP
+        _, inst, _ = RP.build("cga")
+        i = next(i for i in inst if i["type"] == RP.IT_TEXT and i["src"] == RP.TS_RANGE)
+        rng_cells.at = (i["x"], i["y"], 6 * 8, 8)
+    wd, ht, data = m.fbuf(0)
+    sx, sy = wd // 320, ht // 200
+    x0, y0, w, h = rng_cells.at
+    px = set()
+    for y in range(y0 * sy, (y0 + h) * sy):
+        for x in range(x0 * sx, (x0 + w) * sx):
+            q = (y * wd + x) * 3
+            px.add(bytes(data[q:q + 3]))
+    return len(px)
+
+
+def song_is(m, p, want, what, guest=3.0):
+    """SND's song becomes `want` within `guest` seconds -> what it was."""
+    box = {}
+
+    def ok(mm):
+        box["s"] = song_now(mm, p)
+        return box["s"] == want
+    try:
+        M.until(m, ok, what, guest=guest, poll=0.1)
+    except M.MartyError:
+        pass
+    return box.get("s")
+
+
+def station_legs(m, p, tag):
+    """THE SONG UNDER EVERY EXIT (REGULUS-SPEC 14.3's table, the owner's
+    "accepting a station's hail then selecting LEAVE leaves the station
+    music playing") and THE CONTACT with no enemy (13.3, RR_ABI 19: the
+    RNG readout is the local object's), at HIGHDOCK's start: the song
+    `system` within 3 s of the start (it played `combat` for ~10 s: the
+    enemy bit was looked at every SN_POLLT services); RNG lit with the
+    station's range, the same STATE word NAV's DOCK offer tests, counting
+    down under thrust; the hail answered (C), LEAVE: `system`; C again,
+    REQUEST DOCKING: `station`; Esc: `system`."""
+    n = songs()
+    nm = lambda v: songs.inv.get(v, v)                      # noqa: E731
+    got = song_is(m, p, n["system"], "the system's song at the start")
+    check(got == n["system"], "%s: 3 s into a SYSTEM flight at HIGHDOCK "
+          "SND plays %s, not system (no enemy is present)" % (tag, nm(got)))
+    st, fl, rng, lit = contact(m, p)
+    check(st.lkind and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_LOCAL"]
+          and rng == st.lrange and rng > 0 and lit > 1,
+          "%s: at HIGHDOCK with no enemy the instruments' contact: local "
+          "object kind %d, flags %02X (want NOTGT|LOCAL), RANGE %d against "
+          "the station's lrange %d, the RNG readout %d colours (want text)"
+          % (tag, st.lkind, fl, rng, st.lrange, lit))
+    m.key("KeyA", down=True, up=False)      # thrust at the station, then Z
+    p.wait_ticks(30)                        # back to a stop (thold: it
+    m.key("KeyA", down=False, up=True)      # stops at 0 on the way through)
+    m.key("KeyZ", down=True, up=False)
+    p.wait_ticks(60)
+    m.key("KeyZ", down=False, up=True)
+    st2, fl2, rng2, lit2 = contact(m, p)
+    check(fl2 & K["RRSIF_LOCAL"] and rng2 == st2.lrange and rng2 < rng
+          and lit2 > 1, "%s: closing on HIGHDOCK the RNG readout's range "
+          "went %d -> %d (lrange %d, flags %02X, %d colours): it must count "
+          "down with the station's" % (tag, rng, rng2, st2.lrange, fl2, lit2))
+    RF.shot(m, tag, "k1r-station-range")
+    # the hail answered, LEAVE
+    key(p, "KeyC", "C: answer HIGHDOCK's hail")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
+    p.wait_ticks(20)
+    key(p, "ArrowDown", "Down: LEAVE")
+    for _ in range(3):
+        key(p, "Enter", "Enter: LEAVE")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 6.0)
+            break
+        except M.MartyError:
+            pass
+    got = song_is(m, p, n["system"], "system after LEAVE", guest=6.0)
+    check(p.block()["mode"] == K["RRMO_SYSTEM"] and got == n["system"],
+          "%s: the station's hail answered, LEAVE: mode %d, SND plays %s "
+          "(want SYSTEM and system)" % (tag, p.block()["mode"], nm(got)))
+    # C again: the station hailed, REQUEST DOCKING, the dock screen, Esc
+    key(p, "KeyC", "C: hail HIGHDOCK")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
+    p.wait_ticks(20)
+    for _ in range(3):
+        key(p, "Enter", "Enter: REQUEST DOCKING")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_DOCK"], "DOCK", 6.0)
+            break
+        except M.MartyError:
+            pass
+    got = song_is(m, p, n["station"], "station docked", guest=6.0)
+    check(p.block()["mode"] == K["RRMO_DOCK"] and got == n["station"],
+          "%s: REQUEST DOCKING: mode %d, SND plays %s (want DOCK and "
+          "station)" % (tag, p.block()["mode"], nm(got)))
+    key(p, "Escape", "Esc: leave the dock screen")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM again", 20.0)
+    got = song_is(m, p, n["system"], "system after the dock", guest=6.0)
+    check(got == n["system"], "%s: the dock screen left by Esc: SND plays "
+          "%s, not system - the station's song outlived its state"
+          % (tag, nm(got)))
+    print("regulusnavkeys: %s: the songs under every exit (start, LEAVE, "
+          "the dock, Esc) and RNG on the station (%d -> %d hu)"
+          % (tag, rng, rng2), flush=True)
+
+
 def skirmish_scan(m, p, tag):
     """A SKIRMISH'S S (REGULUS-SPEC 17.21, RR_ABI 19): SETUP's Enter with
     the default area is a Skirmish, whose rows name no NAV and no SCR - M3
@@ -524,20 +679,40 @@ def skirmish_scan(m, p, tag):
 
 def scan_up(m, p, tag, scene, m3):
     """skirmish_scan's S, S: True when both did what they should"""
-    try:
-        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1,
-                "the console form", guest=15.0)
-    except M.MartyError:
+    for k in range(3):          # (a threat landing in the form's first
+        try:                    # frames closes it between two polls: S
+            M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0]
+                    == 1, "the console form", guest=8.0)        # again)
+            break
+        except M.MartyError:
+            if k < 2 and not scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0]:
+                key(p, "KeyS", "S: the scan again")
+    else:
         check(False, "%s: S in a Skirmish opened no console form (M3 %d, "
               "RRSL_SSCAN %d, mode %d)" % (tag, p.block()["slots"]["M3"][1],
                                           scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0],
                                           p.block()["mode"]))
         return False
-    f0 = p.block()["frames"]
-    p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
-    d = p.block()
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
+    for k in range(3):                  # THE NEXT THREAT closes it (17.12):
+        f0 = p.block()["frames"]        # an enemy's first lock or missile
+        p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
+        if scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1:
+            break                       # can land in these frames - then
+        x = scene(K["RRSX"], K["RRSX_PLOCK"] + 1)  # it was a threat, and
+        if not check(k < 2 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
+                                or x[K["RRSX_PLOCK"]]),     # S scans again
+                     "%s: a Skirmish's scan closed within 3 frames, %s"
+                     % (tag, "three times" if k == 2 else "with no threat "
+                        "standing (flash %d, warn %d, lock %d)"
+                        % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
+                           x[K["RRSX_PLOCK"]]))):
+            return False
+        key(p, "KeyS", "S: the scan again, after a threat closed it")
+        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1,
+                "the console form again", guest=15.0)
+    d = p.block()
     RF.shot(m, tag, "k0-skirmish-scan")
     ok = check(m3 == 0 and d["slots"]["M3"][1] == K["RRM_SCR"]
                and sit == K["RRPS_SCAN_FIGHT"] and b"GUNSHIP" in txt
@@ -579,6 +754,11 @@ def one(tag, machine):
         check(d["mode"] == K["RRMO_TITLE"], "%s: the door entered mode %d, "
               "not TITLE" % (tag, d["mode"]))
         p.wait_ticks(9)
+        a = snd_ctl(m, p)               # (on the speaker SYSTEM's music
+        if m.read(a + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:   # sounds, so
+            M.heap_read(m, lambda mm: mm.write(                 # its song is
+                snd_ctl(mm, p) + K["RRSNC_FLAGS"],             # there to read:
+                bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")         # station_legs)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         skirmish_scan(m, p, tag)
@@ -621,6 +801,7 @@ def one(tag, machine):
               "%s: no hail on the message line 8 s after the start at "
               "HIGHDOCK: it reads %r (want HIGHDOCK C:ANSWER - SCR's hail "
               "through the link to NAV's note)" % (tag, box.get("t")))
+        station_legs(m, p, tag)
         # N: the overlay
         nv = hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY,
                   "N to switch the overlay on")

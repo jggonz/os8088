@@ -2016,12 +2016,16 @@ nv_vend:
     mov es, [NP_OWN]
     ret
 
-; nv_scanpos - WITH NO ENEMY the scanner's dot is the selection (17.6, N6):
-; its direction in the player's frame into the instrument block's POS, the
-; RANGE 16384 (VID scales POS by it). DS = STATE, ES = ours
+; nv_scanpos - WITH NO ENEMY AND NO LOCAL OBJECT the scanner's dot is the
+; selection (17.6, N6; 13.3's contact rule): its direction in the player's
+; frame into the instrument block's POS, the RANGE 16384 (VID scales POS by
+; it). A local object is FLT's to publish (RRSIF_LOCAL, RR_ABI 19). DS =
+; STATE, ES = ours
 nv_scanpos:
     test byte [NV + NVB_FLAGS], NVF_CONTACT
     jnz .x
+    cmp byte [FS_lkind], 0
+    jne .x
     mov bl, [NV + NVB_SEL]
     cmp byte [NV + NVB_MODE], NM_SPOOL
     jb .s

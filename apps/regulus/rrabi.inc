@@ -70,7 +70,10 @@ RR_ABI          equ 19          ; the spine refuses a module built with another
                                 ; and clustered table, RRSFD_HOT, a record 14;
                                 ; 19: a Skirmish's S - SCR in slot M3 on
                                 ; demand, FLIGHT's row calls its FRAME, the
-                                ; link's RRSL_SSCAN (REGULUS-SPEC 17.21)
+                                ; link's RRSL_SSCAN (REGULUS-SPEC 17.21);
+                                ; and RRSIF_LOCAL - with no enemy, the
+                                ; instruments' contact is the local object
+                                ; (13.3)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -470,6 +473,9 @@ RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
                                 ; (a SYSTEM flight's no-enemy flight, 17.7) -
                                 ; the enemy's fields are 0, RRSI_MODEL 0FFh;
                                 ; the cockpit's target side shows nothing
+RRSIF_LOCAL     equ 4           ; with NOTGT (RR_ABI 19): RANGE and POS are the
+                                ;   area's LOCAL OBJECT's (a station), true
+                                ;   range - FLT writes it; NAV leaves them be
 ; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
 ; message slot, right after the block so VID compares and copies the two as
 ; one. SHL writes it; VID shows its text over every derived message while the

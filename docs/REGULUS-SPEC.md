@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 19 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 19 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -3387,7 +3387,10 @@ drawn with `rrrender`'s own primitives.
 
 The cockpit's scope (`vid_kscan`, 13.3) plots ONE contact: the enemy from
 `RRSI_POS` and `RRSI_RANGE`, or NAV's selection when there is no enemy
-(`RRSIF_NOTGT` with a range). The proposal puts the nearest debris field on
+(`RRSIF_NOTGT` with a range) - or, since `RR_ABI` 19, the area's local
+object (`RRSIF_LOCAL`, 13.5.1's CONTACT RULE, which this proposal now
+slots into: the field would be the next source after the local object,
+chosen by the producer). The proposal puts the nearest debris field on
 it when there is neither - the same dot, so the scope shows where the
 wreck you just made, or the salvage you are flying to, lies.
 
@@ -3863,6 +3866,34 @@ block - not done here, FLT being another wave's.
   (`vid_cons`, a compare in a pass that saw the block move).
 - **The scanner with no enemy** shows NAV's selection (17.6): `vid_kscan`'s
   no-target arm takes the dot when `RRSIF_NOTGT` and a RANGE are there.
+- **THE CONTACT RULE** (the owner, 2026-12-06: *"when approaching a station
+  (aka not in combat) have RNG be to the station"*; `RR_ABI` 19). The
+  instruments' one contact - the RNG readout, `RRSI_RANGE`, and the
+  scanner's dot, `RRSI_POS` - is, in order: **the enemy** (always wins);
+  else **the area's LOCAL OBJECT** - STATE's `FS_lkind` not 0 (a station),
+  its true range `FS_lrange` and position `FS_L`, published by FLT with
+  `RRSIF_NOTGT | RRSIF_LOCAL`; else **NAV's selection** (direction only,
+  RANGE 16384 - the scale - and RNG dark, its thousands of km being the
+  message line's). One source, chosen ONCE, by the producer: FLT writes
+  the local object in its instrument publish's no-enemy branch
+  (`fl_frame`, after the block's `rep stosw` and before `.tx` - not
+  `fl_fdfield`), and NAV's `nv_scanpos` leaves the block alone when
+  `FS_lkind` is set, so a station's RANGE is never overwritten by the
+  selection's. VID's only change is that `TS_RANGE` is drawn under
+  `RRSIF_LOCAL` as under an enemy - a SOURCE SELECT, one flag test; the
+  scope already took any POS with a RANGE. The RANGE is in the enemy's
+  units (hu, 0.5 m) and is the very word NAV's DOCK offer tests
+  (`NV_DOCK_HU`), so RNG and the DOCK prompt agree. The TGT well stays DARK
+  with a local object: it is the ENEMY's portrait and a station is not a
+  target. Cost: a Skirmish has no local object - its publish takes the
+  enemy branch and never reaches the test - and a SYSTEM frame with no
+  enemy one compare (plus three words copied where there is a station).
+  12.10.8's field would slot in as the next source in the same order, after
+  the local object and before the selection, in the producer, so VID stays
+  a flag test. Checked by keys on the CGA and VGA (`regulusnavkeys`'s
+  `station_legs`: at HIGHDOCK RANGE = `FS_lrange`, RNG lit, counting down
+  under thrust; `fight_music`: in an interception the contact is the
+  enemy's, after the kill the local object's iff the area has one).
 
 VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 (+151 bytes for the four; the owner's line for this wave was 89%). VIDC
@@ -4031,13 +4062,56 @@ a KEY, `sn_key`: the mode row, OR `SN_FIGHT` (80h) when that row's song is
 `system` and `FSF_ENEMY` is set; a change of KEY is what changes the song
 (and looks up `sn_trans`), so the map and the panel opened mid-fight go on
 playing `combat` where it stands, as `system` goes on across them. The KEY
-is made in `sn_poll0` and nowhere else - on a mode change and every
-`SN_POLLT` services - so a SKIRMISH pays nothing (its service compares the
-mode row alone, as before, and its rows' song is never `system`), and a
-system flight pays one test of a STATE byte a poll, not a frame; the song
-follows the fight's end within `SN_POLLT` services (a second or less).
-Music is not the simulation's: no `RR_SIMVER` moves for it. `combat` is
-written at the jump's 136.5 BPM, so an interception runs straight into it.
+is made in `sn_poll0` and nowhere else. Music is not the
+simulation's: no `RR_SIMVER` moves for it. `combat` is written at the
+jump's 136.5 BPM, so an interception runs straight into it.
+
+**ONE TABLE: the song each state plays**, and the rule that makes every
+exit right without a case per exit:
+
+| state | the KEY's inputs | song |
+|---|---|---|
+| title, setup, result | mode row `TITLE`/`SETUP`/`RESULT` | `title` |
+| a Skirmish's fight, the demo | `FLIGHT`/`DEMO` | `combat` |
+| system flight, no enemy | `SYSTEM`, `FSF_ENEMY` clear | `system` |
+| the jump (spool, subspace) | `JUMP` | `jump` |
+| an interception | `JUMP` -> `SYSTEM` with `RRSP_STING` 1 | `intercept` (a sting), then the next row |
+| a fight in a system, the map or panel over it | `SYSTEM`/`MAP`/`PANEL`, `FSF_ENEMY` set | `combat` |
+| a station's hail; the panel over a planet or station | `PANEL`, `FSF_ENEMY` clear | `system` (the `hail` sting first where NAV raised one) |
+| docked (the dock screen) | `DOCK` | `station` |
+| the map, no enemy | `MAP` | `system` |
+
+**THE RULE**: the song is a FUNCTION of the KEY, and the KEY's inputs are
+exactly two - the mode row and the enemy bit - and **SND compares BOTH on
+every service** (`sn_service`'s `.poll` test: the mode against `sn_mode`,
+`FSF_ENEMY` against `sn_lfe`, the bit as the last poll saw it). Neither is
+remembered as a state of SND's own, so no exit has anything to undo: every
+way OUT of a state - the panel's LEAVE, Esc, a choice that docks, a choice
+that ends in a fight; the dock screen's Esc and launch; the map's M; a
+kill or an escape - lands in a mode row and an enemy bit, and the next
+service makes that pair's song. The state underneath is restored because
+it is recomputed, not because it was saved. The cost is the second
+compare, a STATE byte and an `and`, on every service in every mode (in a
+Skirmish the bit moves at the spawn and the kill and nowhere else, so it
+costs two extra polls a fight, and the key it makes is the `FLIGHT` row's
+either way); `SN_POLLT` remains for what no compare sees - the hail and
+interception stings' `RRSP_STING` and the events' bookkeeping.
+
+The owner's report that this table answers, *"accepting a station's hail
+then selecting LEAVE leaves the station music playing"* (2026-12-06), was
+**not reproduced**: LEAVE, the dock screen's Esc and REQUEST DOCKING were
+traced service by service on a 5150 CGA (speaker, with `RRSNCF_SPKMUS`), a
+Hercules with and without an AdLib, and an XT VGA with a Sound Blaster, and
+the song was `system`, `station`, `system` each time. What the trace found
+instead was the same family: the enemy bit was looked at only at a poll,
+and polls come every `SN_POLLT` services - sparse when the music sleeps,
+~3 a second - so a SYSTEM start, whose first poll saw the previous fight's
+stale `FSF_ENEMY`, played `combat` for **about 10 seconds** (the "second
+or less" this section claimed was wrong), and a fight's end was as late.
+With the bit compared every service the start corrects at the first
+service after the simulation's first tick. `regulusnavkeys` asserts the
+song after the start, LEAVE, REQUEST DOCKING and the dock screen's Esc,
+and after an interception and its kill (`station_legs`, `fight_music`).
 
 On the chip a patch is written only where it differs from what the channel
 holds, and every A0h, B0h and level is shadowed, so nothing is written
@@ -4856,6 +4930,20 @@ in the tick on integer state and replays.
   built); a POI that is HERE has `zs` = 8000h and is never selected.
 - N is refused in words (`NAV OFFLINE`) while an enemy is in contact, and
   the overlay goes off when one arrives: a fight draws no squares.
+- **OUT OF SUBSPACE THE OVERLAY GOES OFF** (the owner, 2026-12-06: *"when
+  coming out of subspace, turn subspace nav mode off"*; `RR_SIMVER` 12):
+  every drop-out - the arrival, an interception and a J abort, all three
+  through `nav_tick`'s `drop` (`nv_dropout` in the asm) - clears
+  `NVF_OVERLAY`. The SELECTION stays latched (the destination arrived at is
+  HERE and never selectable, so it is the POI selected next that the
+  overlay shows when N brings it back). With the overlay off nothing draws
+  a square and there is no POI console form (17.12; the cockpit's message
+  line still names the selection), and the scanner's dot is the contact
+  rule's (13.3): the local object's at a station, else the selection's
+  direction. It is a flag in the NAV block, so the recordings moved
+  (17.14); `rrnav.py selfcheck` asserts it at every arrival leg and at an
+  abort, and `regulusnavkeys` on the guest after an arrival and an
+  interception.
 
 **The squares** (the marker list, 17.9), `MAX_MARK` (6) at most: the
 SELECTION first, then **the POIs nearest the crosshair** - by cosine off
@@ -4882,7 +4970,7 @@ N4) while sparing the frame their projections.
 cockpit's 20-cell message line, below every combat message - its name,
 kind, range in thousands of km and one or two marks of danger on the way -
 and, with the overlay on, the panel's CONSOLE form with its info (17.12).
-With no enemy the scanner's dot points at the selection - in a jump at
+With no enemy and no local object (13.3's contact rule) the scanner's dot points at the selection - in a jump at
 the destination (N6, built: NAV writes the instrument block's POS, the
 direction in the player's frame, with RANGE 16384, which VID scales by;
 the range FIELD stays the target's - its kilometres cannot say thousands
@@ -5937,9 +6025,10 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   input word); FLT appends it in `SYSTEM` and in `JUMP` (Wave N4: FLT ticks
   in both rows, 17.7) - the word FLT flew by, after NAV's substitution.
 - **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
-  `RRC1`), `RR_SIMVER` (8 then, 11 now: 10 the area things, 12.10; 11
+  `RRC1`), `RR_SIMVER` (8 then, 12 now: 10 the area things, 12.10; 11
   Wave N6's SYSTEM rules - 10 was written in this document but never set
-  in `rrsim.py` until 2026-12-06), the start state's length 512, and in its six
+  in `rrsim.py` until 2026-12-06; 12 the overlay off out of subspace,
+  17.6), the start state's length 512, and in its six
   spare bytes: dw the system record's length (0: a Skirmish), dw its
   CRC-16, 2 x 0. The scenario word is player << 8 | enemy, the enemy 0FFh
   for a flight begun with no enemy (a `SYSTEM` flight).

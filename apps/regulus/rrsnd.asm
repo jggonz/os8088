@@ -301,6 +301,11 @@ sn_service:
     mov al, [es:RR_DBG_OFF + RRDB_MODE] ; service; it waited SN_POLLT calls,
     cmp al, [sn_mode]               ; seconds when SND sleeps)
     jne .pl
+    mov es, [rr_ctx + RRC_STATE]    ; ...and so does an enemy come or gone:
+    mov al, [es:FS_flags]           ; EVERY input of the song's KEY is
+    and al, FSF_ENEMY               ; compared each service, so every way out
+    cmp al, [sn_lfe]                ; of a state plays the song of the state
+    jne .pl                         ; under it at once (14.3's table)
     dec byte [sn_pollt]             ; now and then: what the spine allows
     jns .ev
 .pl:
@@ -408,6 +413,10 @@ sn_poll:
 .x:
     ret
 sn_poll0:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:FS_flags]
+    and al, FSF_ENEMY
+    mov [sn_lfe], al                ; (the enemy bit this key was made with)
     RR_SVC RRSV_SNDINFO
     mov [sn_si], al
     mov es, [rr_ctx + RRC_SDS]      ; the debug block: the mode row in force
@@ -1445,6 +1454,7 @@ SNV sn_pollt, 1
 SNV sn_mode, 1                      ; the mode row last seen
 SNV sn_key, 1                       ; ...and the song's key (sn_poll0)
 SNV sn_want, 1                      ; the song wanted, 0FFh none
+SNV sn_lfe, 1                       ; FS_flags' FSF_ENEMY when the key was made
 SNV sn_ltick, 2                     ; the simulation's tick last read
 SNV sn_lres, 1                      ; ...and its result
 SNV sn_alarm, 1                     ; ticks to the next alarm

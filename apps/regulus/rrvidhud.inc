@@ -955,6 +955,8 @@ vid_ktext:
     mov ax, 0FFFFh
     cmp byte [vid_tgt], 0
     jne .rg
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL    ; no enemy: the local
+    jnz .rg                         ; object's range (RR_ABI 19, 13.3)
     mov [bx + RPC_KB], ax           ; (no target: forget the raw range)
     jmp .key
 .rg:

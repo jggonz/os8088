@@ -3958,6 +3958,13 @@ fl_frame:
     mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
     cld
     rep stosw
+    cmp byte [FS_lkind], 0          ; THE CONTACT with no enemy (RR_ABI 19,
+    je .tx                          ; 13.3): the area's LOCAL OBJECT, in the
+    or byte [es:RRSI + RRSI_FLAGS], RRSIF_LOCAL ; enemy's units - VID's RNG
+    FL_I RRSI_RANGE, FS_lrange      ; and the scanner's dot read it as they
+    FL_I RRSI_POS, FS_L + 1         ; read the enemy's
+    FL_I RRSI_POS + 2, FS_L + 4
+    FL_I RRSI_POS + 4, FS_L + 7
 .tx:
     jmp fl_ok
 
