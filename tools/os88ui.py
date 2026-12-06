@@ -1135,6 +1135,18 @@ class UI:
                     return o
             raise UIError("window slot %d is not in use. Open: %r"
                           % (w, self.titles()))
+        # A Win is a SNAPSHOT: a caller holding one from before a zoom, a
+        # restore or a drag aims at where the window WAS. regrowshed raised a
+        # Note Pad by a record taken while SPEC.md 11.95 had it zoomed across
+        # CGA's band, clicked x=475 - clear of everything above it in that
+        # picture and nowhere near the window now at 55..320 - and timed out.
+        # The live record for the same slot, when there is one - by slot and
+        # not by title, because a Disk window's title is the folder it shows
+        # and ldcost's B: window was 'Disk' when it was taken and 'APPS' by
+        # the time it was handed back
+        for o in self.windows():
+            if o.i == w.i:
+                return o
         return w
 
     def _refresh(self, w):
