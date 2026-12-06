@@ -255,8 +255,15 @@ def fresh_disk(img):
     return img
 
 
-def open_game(ui, drive="B"):
-    """Open ISOTRON.O88 off a drive's root and hand back its Game."""
-    ui.open_drive(drive)
+def open_game(ui, drive="B", restore=False):
+    """Open ISOTRON.O88 off a drive's root and hand back its Game.
+
+    `restore` takes the Disk window out of SPEC.md 11.95's zoom first, where
+    CGA opens it across the whole band: a leg that raises the Disk window
+    over the game to take its front away needs part of the game still on the
+    glass, or nothing it is owed can ever be presented."""
+    w = ui.open_drive(drive)
+    if restore and ui.spans(w):
+        ui.unzoom(w)
     ui.open(FILE)
     return Game(ui)

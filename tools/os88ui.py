@@ -599,6 +599,14 @@ class UI:
                    snapshot=lambda: "front is %r, z-order bottom-first is %r"
                    % (getattr(self.front(), "title", None),
                       [self._title_of(i) for i in geom.zorder(self.m, self.sym)]))
+        if how == "dock tile":
+            # ...and PUT IT AWAY AGAIN. On CGA the Dock is auto-hidden
+            # (SPEC.md 30.6) and a window opened zoomed to the band (11.95)
+            # covers every other title bar, so the tile is the usual route;
+            # left up, the Dock sits across the bottom of the window just
+            # raised and every capture after it reads the Dock as the app's
+            # own pixels (isotronflow: 8084 px "differ from the model").
+            self.dock_hide(limit=limit)
         return self._refresh(w)
 
     def dock_reveal(self, x, limit=T_RAISE):
