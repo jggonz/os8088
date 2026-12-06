@@ -9927,29 +9927,12 @@ wm_dc_take:
     pop es
     jmp kret_di
 
-; wm_dc_done - the repaint is over: spend the waiver
-; preserves every register and the flags
-;
-; A window that DOES promise keeps what was banked - it is an ordinary raise
-; cache now, correctly labelled. One that does not must lose it here, or the
-; next raise would put back a picture its worker has moved on from.
-wm_dc_done:
-    pushf
-    push bx
-    mov bx, [wm_dc_win]
-    or bx, bx
-    jz .out
-    and word [wm_dc_win], 0
-    test byte [bx+W_FLAGS], WF_SAVEU
-    jnz .out
-    call wm_su_drop
-.out:
-    pop bx
-    popf
-    ret
+; (wm_dc_done - the repaint is over: spend the waiver - is written in at its
+; one call, ui_drag's tail in ui.inc, where nothing after it reads a register
+; or a flag: vsp1 r2-big, -8.)
 ; wm_su_tkout - wm_su_take's two refusals share this one near jump: -3.  It is
-; a global rather than a `.local` because it sits after wm_dc_done's `ret` - on
-; a path nothing falls into - and a NASM local there would be wm_dc_done's.
+; a global rather than a `.local` because it sits after wm_dc_take's tail - on
+; a path nothing falls into - and a NASM local there would be wm_dc_take's.
 wm_su_tkout:
     jmp wm_su_take.out
 

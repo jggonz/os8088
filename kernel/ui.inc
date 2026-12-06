@@ -507,7 +507,27 @@ ui_task:
 %endif
     cmp cx, [vid_clk_hx]        ; the clock cell at the right end (SPEC 12.1)?
     jae .clock_cell             ; tested BEFORE menu_track: it is not a title
-    call ui_loc_gate            ; ...and Locator's own items go grey or live.
+.locgate:                       ; ...and Locator's own items go grey or live
+                                ; (ui_loc_gate, written in: see its comment)
+    mov ax, menu_s_close        ; live: the plain string
+    call wm_top                 ; BX = frontmost visible, 0 = nothing to close
+    or bx, bx
+    jnz .locset
+    dec ax                      ; ...or its MENU_DIS twin, the byte before it
+.locset:
+    mov [menu_items_file], ax   ; Close Window is item 0 now: Locator's File
+                                ; menu is that item and nothing else, the
+                                ; builtins having moved to Builtins (12.3.1)
+                                ; (item 1, Remove Shortcut, is desk_select's:
+                                ; it changes when the selection does)
+%ifdef KERN_BIG
+    call COLD_SEG:hb_ok_x       ; ...and Hibernate greys with its reason
+                                ; (SPEC.md 87.2): no fixed disk, or extended
+                                ; memory held that the image would not carry.
+                                ; The CHOICE is hb_ok_x's own tail now - it is
+                                ; the only reader its answer ever had, and the
+                                ; three movs are .cold bytes there
+%endif
                                 ; **CX IS THE PRESS'S X ACROSS BOTH GATES AND
                                 ; menu_track WANTS IT** - neither saves it, so
                                 ; both must honour "all registers preserved"
@@ -2025,7 +2045,19 @@ ui_drag:
                                 ; on every drop - the 15-call path
     call wm_paint_dmg           ; caller-held lock, per the wm contract
 %ifndef NODRAGCACHE
-    call wm_dc_done             ; ...and the waiver is spent (SPEC.md 11.96.12)
+    ; ...and the waiver is spent (SPEC.md 11.96.12): wm_dc_done, written in
+    ; at its one call (vsp1 r2-big, -8: ui_drag clobbers every register and
+    ; .yield reads no flag, so it banks nothing). A window that DOES promise
+    ; keeps what was banked - an ordinary raise cache now, correctly
+    ; labelled; one that does not loses it here, or the next raise would put
+    ; back a picture its worker has moved on from.
+    mov bx, [wm_dc_win]
+    or bx, bx
+    jz .done
+    and word [wm_dc_win], 0
+    test byte [bx+W_FLAGS], WF_SAVEU
+    jnz .done
+    call wm_su_drop
 %endif
 .done:
     jmp gfx_unlock              ; NO second gfx_lock here - already held (§7)
@@ -2451,27 +2483,8 @@ ui_grow_clamp:
 ; slices the seventh Bounce failed on the TASK table, which really did beep.
 ; Disk is not in the list - fm_choose counts FM_MAXWIN itself (§22.1).
 ; -----------------------------------------------------------------------------
-ui_loc_gate:
-    mov ax, menu_s_close        ; live: the plain string
-    call wm_top                 ; BX = frontmost visible, 0 = nothing to close
-    or bx, bx
-    jnz .set
-    dec ax                      ; ...or its MENU_DIS twin, the byte before it
-.set:
-    mov [menu_items_file], ax   ; Close Window is item 0 now: Locator's File
-                                ; menu is that item and nothing else, the
-                                ; builtins having moved to Builtins (12.3.1)
-                                ; (item 1, Remove Shortcut, is desk_select's:
-                                ; it changes when the selection does)
-%ifdef KERN_BIG
-    call COLD_SEG:hb_ok_x       ; ...and Hibernate greys with its reason
-                                ; (SPEC.md 87.2): no fixed disk, or extended
-                                ; memory held that the image would not carry.
-                                ; The CHOICE is hb_ok_x's own tail now - it is
-                                ; the only reader its answer ever had, and the
-                                ; three movs are .cold bytes there
-%endif
-    ret
+; (ui_loc_gate is written in at its one call, ui_task's bar press: vsp1
+; r2-big, -4. The comment above is its own; the label is `.locgate` there.)
 
 ui_dispatch:
     inc ax                      ; 0xFFFF, nothing selected? A byte under

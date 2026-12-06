@@ -9479,15 +9479,15 @@ fm_draw_status:
 ;
 ; Every two-line prompt - replace, format, disk swap, clone - drew line one in
 ; the row area and then restaged, in the same five instructions. fm_stat_row
-; never writes DI (it walks fm_hdrbuf with BX), and this reloads it anyway.
+; never writes DI (it walks fm_hdrbuf with BX), so DI is loaded first.
 ; -----------------------------------------------------------------------------
 fm_staty2:
     mov dx, [fm_cy]
     add dx, [fm_staty]
     sub dx, FM_STAT2_DY
-    call fm_stat_row
-    mov di, fm_hdrbuf
-    ret
+    mov di, fm_hdrbuf           ; ...first: fm_stat_row reads no DI and keeps
+                                ; it (kentc_di), so this FALLS INTO it, its one
+                                ; caller (vsp1 r2-big, -4)
 
 ; -----------------------------------------------------------------------------
 ; fm_stat_row is the same line drawn UP IN THE ROW AREA - line one of a
