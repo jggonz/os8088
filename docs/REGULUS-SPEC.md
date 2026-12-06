@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 23 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3; 23 - 22 is the generator's - the PROPS, 11.6).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 23 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3; 22: the field as the contact, `RRSIF_FIELD` and `RRSI_LNAME`, 13.5.1; 23: the PROPS, 11.6).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -1151,6 +1151,41 @@ immediates, the vertex scan) - some 50k of a Hercules frame, the one large
 item left that changes no pixel; and the lines' pieces as VID copies them
 (a two-beam frame still adds ~22k to Hercules' present: a diagonal piece's
 box is two words a row where the line touches one).
+
+**Measured (2026-12-06, merged tree)** - the bad scene re-taken on
+`74d9dd556` (`RR_ABI` 20, `RR_SIMVER` 12: everything since the base above -
+the area things and the debris field, the wreck, NAV, the screens, the
+songs), options off, every frame EXACT against the reference (`rrbench.py
+all m74d9 -a 0,6,7`). Thousands of cycles a frame, mean / worst 10%, the
+base being the merged tree's row above:
+
+| adapter | none | planet | nebula | target |
+|---|---|---|---|---|
+| Hercules (lone, two pages) | 365 / 434 (base 364 / 429) | 414 / 547 (412 / 537) | 444 / 615 | 398 |
+| CGA | 325 / 388 (320 / 382) | 367 / 474 (363 / 467) | 396 / 524 | 318 |
+| VGA (mode 0Dh) | 294 / 345 (292 / 345) | 332 / 424 (329 / 416) | 359 / 472 | 318 |
+
+Hercules beside a colour card is not in the bench (its machines are the
+three above): `rrexact.py`'s two-card arm is a check of the glass, not a
+timing, and adding a fourth machine is one row in `MACH` when it is wanted.
+**Every stage that moved** against the stored base (`base`'s per-stage
+means, the noise 300 cycles): the TICKS +1.5 to +2.0k on every run and
+W1.FRAME +1.4 to +1.6k on every run (`RR_SIMVER` 8-12's things, the
+local object, the field and its turn with the roll: 12.10), the HUD -2.0
+to -2.7k on Hercules and VGA (two pages: the leader draws, the follower
+replays, 13.3), the backdrop's raster +0.6k with a planet (the phase, 18),
+VGA's latch +0.3 to +0.4k, CGA's sound +0.3k; the mesh moved -11 to +10k
+and R3D's draw with it, which is the SCENE, not the code - the
+simulation's later versions put the bolts and hits elsewhere, so the
+enemy shows other faces (both signs, area by area, on one adapter: a
+change of code would move every area one way).
+The whole frame: CGA +4.6 to +5.1k, Hercules +1.8 to +2.5k, VGA +1.3 to
++2.8k. Nothing is new in the frame's shape; it is two ticks' and a FRAME's
+worth of simulation (~3k) and the noise. The store is
+`tools/rrbench.base-74d9dd556.json` (`RRBASEF` names the file `base`
+reads and `--store` writes; `tools/rrbench.base.json` is left as the
+merged tree's). The navigation and system scenes on the same tree are
+17.9.3.
 
 ## 7. The module manager
 
@@ -3611,7 +3646,17 @@ still to come:
 The wave's pictures include `mock-renderer-pass-{cga,herc}.png`, all three
 drawn with `rrrender`'s own primitives.
 
-#### 12.10.8 The field on the radar (PROPOSED, not built: VID's)
+#### 12.10.8 The field on the radar (BUILT 2026-12-06, `RR_ABI` 22 - as 13.5.1's contact rule's third source, not as proposed here)
+
+**As built** (13.5.1, *THE FIELD*): the PRODUCER chooses, as for the
+local object - FLT's instrument publish writes thing 0's range and place
+into `RRSI_RANGE` / `RRSI_POS` with `RRSIF_FIELD` when there is no enemy
+and no local object, NAV's `nv_scanpos` defers to it, and VID's change is
+the flag in one immediate. Decided by bytes and cycles against the
+proposal below: FLT +16 bytes and NAV +7, VIDH and VP 0 bytes; the
+proposal's VIDH -7 to +5 bytes and +14 of bss, but +~260 cycles on EVERY
+frame of every mode (the wider compare-and-copy runs in a Skirmish too),
+where the producer's branch costs a Skirmish nothing. Kept for the record:
 
 The cockpit's scope (`vid_kscan`, 13.3) plots ONE contact: the enemy from
 `RRSI_POS` and `RRSI_RANGE`, or NAV's selection when there is no enemy
@@ -4156,6 +4201,72 @@ block - not done here, FLT being another wave's.
   `station_legs`: at HIGHDOCK RANGE = `FS_lrange`, RNG lit, counting down
   under thrust; `fight_music`: in an interception the contact is the
   enemy's, after the kill the local object's iff the area has one).
+- **THE FIELD, the rule's third source** (12.10.8 as built, `RR_ABI` 22,
+  2026-12-06). With no enemy and no local object, a DEBRIS FIELD - RRSA's
+  thing 0 when its kind is `TK_FIELD` - is the contact: FLT's same
+  no-enemy branch publishes `RRSIF_NOTGT | RRSIF_FIELD` (8), RANGE its
+  `trange` (hu, the phase-0 range the tick keeps) and POS its `T`, in the
+  enemy's units. The order is now **enemy > local object > field > NAV's
+  selection (direction only)**. "Within scanner range" is every live thing:
+  a field past `FENCE` (29,000 hu, 14.5 km) is dropped by the tick, so a
+  live field is always in range, and the scope needs none of its own (it
+  takes a direction; RNG reads to 65 km). Thing 0 is the one looked at:
+  things are PACKED (12.10.1), so thing 0 is a field whenever any is, and
+  a second field is the older one's neighbour - the wreck you just made is
+  thing 0 only until a second kill, after which the scope shows the first
+  (the next refinement, if it matters: the nearer of the two, a compare).
+  **The producer chooses; VID tests a flag**: `vid_ktext` draws `TS_RANGE`
+  under `RRSIF_LOCAL | RRSIF_FIELD` - the same instruction with a wider
+  immediate (0 bytes, 0 cycles) - and the scanner already plots any POS
+  with a RANGE under `RRSIF_NOTGT`. **NAV defers as it does to a station**:
+  `nv_scanpos` leaves the block alone when `FS_lkind` is set OR thing 0 is
+  a field (one compare and a branch, +7 bytes of NAV: NAV's FRAME runs
+  after FLT's in `SYSTEM`'s row, so without it the selection's direction
+  would overwrite the field's). The local object's copy and the field's
+  are ONE copy off a source register: `FS_L` and `FST_T` both have their
+  range 11 bytes on (`FS_lrange`, `FST_trange`, an `%error` if either
+  moves), so FLT's branch grew by **+16 bytes**, not by a second list of
+  copies (+43). **Cycles**: a Skirmish with an enemy alive never reaches
+  the branch (the enemy arm jumps over it: `offcost` 0); a SYSTEM frame
+  with neither an enemy, a station nor a field, two compares where it was
+  one (~+25 cycles); with a field, the four copies (~+120). **The dot's
+  style** stays the enemy's (a solid dot ahead, a ring behind): a hollow
+  or slow-blinking field glyph is two more 8-byte sprites a panel in VIDH's
+  art and its selection, and VIDH is at 88.9% of its slot - not free, so
+  not built (12.10.8's *Not in this step*, unchanged). RNG says which it
+  is: a field's range counts DOWN as you fly in and stops at 0 inside it.
+- **THE TGT WELL NAMES THE CONTACT** (the owner, 2026-12-06, asked whether
+  the well should show the station's name when RNG shows a station: *"yes
+  that would be good"*; `RR_ABI` 22). Where an enemy's class goes
+  (`TS_NAME`, now **8 cells**: a planet's or a station's name is up to 8,
+  18.6, where a ship's class is 7), under `RRSIF_LOCAL` the LOCAL OBJECT'S
+  NAME - `HIGHDOCK` - and under `RRSIF_FIELD` `DEBRIS`. The portrait well
+  stays dark and the bars empty: a station is not a target. **The source**
+  is the block VID already copies: `RRSI_LNAME` (= `RRSI_ESHIELD`, 8 bytes:
+  the enemy's shield and hull words, which FLT zeroes whenever there is no
+  enemy) holds the name, space-padded, written by NAV in `nv_scanpos`'s
+  local-object arm off the system record (`nv_snad`: the record's name
+  cells for `NVB_HERE`, the POI the local object is - the routine
+  `nv_sname` already used, split so both share it), so a GENERATED
+  system's names work as KESTREL's do, and VID learns no record layout.
+  `DEBRIS` is VID's own 7-cell constant. **VID's key**: a model's or
+  `DEBRIS`'s name is a constant, so its key is a byte as before (0FDh for
+  `DEBRIS`); a local object's is not, so under `RRSIF_LOCAL` the field is
+  FORMATTED each time the round robin looks at it (the key forced stale)
+  and `vid_text` draws only the cells whose character changed - nothing,
+  while the name stands. **Costs**: a Skirmish, nothing (the target arm
+  takes the field's key before the new tests; NAV is not loaded); a
+  SYSTEM frame with a station NAV's eight-byte copy (~250 cycles) and,
+  one pass in five or six, the name's format and compare (~700); with a
+  field one more test. **Bytes**: NAV +49 (with the field's +7), VIDH,
+  VIDC and VP +51 each (with 0 for the field), FLT +16. (The two bytes
+  over a `dec cx` are `vid_format`'s `.c7` keeping `mov cx, 7`: TS_RANGE's
+  `-------` arrives there with CX unset, and the first build's `dec cx`
+  ran `rep movsb` across the segment on a jump's first frame.) Both pages agree
+  (the name is drawn by the leader and replayed by the follower, 13.3).
+  Checked by `reguluscockpit`'s contact leg on CGA, a lone Hercules and
+  mode 0Dh: VID's own caches, every page, read `HIGHDOCK` at the start and
+  `DEBRIS` beside a field at MERIDIAN.
 
 VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 (+151 bytes for the four; the owner's line for this wave was 89%). VIDC
@@ -6004,6 +6115,107 @@ to +605 cycles at the mean, inside the stored noise but for Hercules' area
 by up to 12 thousand either way, which is the bench's attribution and not
 a change (no run of the two trees drew the same packet twice).
 
+#### 17.9.3 Measured (2026-12-06, merged tree): the seven scenes
+
+**The harness.** `tools/rrbench.py scenes M TAG` (`M` h, c or v) steps
+`tools/rrnavbench.py --scenes`' script through the mailbox, two ticks a
+frame, the reference beside the guest - their blocks EQUAL every frame on
+all three machines - and `scenereport TAG-h TAG-c TAG-v` prints the
+stages and the table below (`--store FILE` keeps it:
+`tools/rrbench.scenebase-9ddc787aa.json`, this tree, job 1's commit of
+13.5.1 on `74d9dd556`; `rrbench.navbase.json` is untouched). A frame is
+the input sample to the mailbox's end, as 6.5; G is the exception: mode
+`PANEL` has no tick, so the script releases the stepping, presses S and
+times the loop from one mailbox poll to the next - the period the glass
+sees. The scenes, one flight from HIGHDOCK (the nav plan's 10.1 as this
+pass named them; each one turning, as a bad scene must):
+
+- **A** the overlay on, turning right, twice round (MERIDIAN and its station
+  cross the view among up to six markers);
+- **B** Tab to GORSE, J: the spool, the streaks, the growing disc (the
+  frames split by what the packet drew);
+- **C** arrived at MERIDIAN (a second jump: GORSE meets the arrival on its
+  night side, a dark disc that costs nothing), the planet at the
+  destination ceiling, a lit phase, swinging +-15 degrees;
+- **D** the dock approach: the station put 200 m ahead (`DOCK_L`), the large
+  model, swinging;
+- **E** a fight in SYSTEM, NAV and SCR loaded: a gunship by the spawn record
+  (NAV's way in at an interception), held at 6.5's pose (250-400 m) in
+  front of MERIDIAN, both mounts firing, its hull kept up;
+- **F** the kill (hull 1, the player's fire) and the debris field 300 m
+  ahead with MERIDIAN behind it, swinging;
+- **G** the VIEWFINDER (S, REFINERY selected): its first two frames, then the
+  station model turning.
+
+**Thousands of cycles a frame: mean / worst 10% / worst frame, and the
+frames a second the mean allows** (OVER: the worst tenth past the budget,
+398k Hercules, 318k CGA and VGA):
+
+| scene | Hercules (lone, two pages) | CGA | VGA (mode 0Dh) |
+|---|---|---|---|
+| A overlay, turning among the markers | 256 / **491** / 510, 18.6 | 266 / **452** / 486, 18.0 | 245 / **425** / 482, 19.5 |
+| B the jump: streaks | 263 / **402** / 450, 18.1 | 274 / **353** / 421, 17.4 | 253 / **350** / 383, 18.8 |
+| B the jump: the growing disc | 401 / **450** / 450, 11.9 | 348 / **391** / 391, 13.7 | 330 / **429** / 429, 14.5 |
+| C arrived at MERIDIAN, a phase | 434 / **451** / 462, 11.0 | 371 / **385** / 415, 12.9 | 314 / **369** / 448, 15.2 |
+| D the dock approach, the large station | 435 / **460** / 464, 11.0 | 376 / **394** / 396, 12.7 | 366 / **398** / 416, 13.0 |
+| E a fight in SYSTEM before a planet | 727 / **776** / 791, 6.6 | 609 / **661** / 671, 7.8 | 534 / **606** / 695, 8.9 |
+| F the field near, the planet behind | 483 / **628** / 814, 9.9 | 424 / **542** / 694, 11.3 | 363 / **492** / 677, 13.1 |
+| G the viewfinder, first two frames | 1,584 / **2,841**, 3.0 | 258 / 259, 18.5 | 283 / **319**, 16.9 |
+| G the viewfinder, a station turning | 332 / 345 / 347, 14.4 | 250 / 263 / 266, 19.1 | 241 / 274 / 307, 19.8 |
+
+**Every scene but the turning viewfinder is over at its worst tenth on
+every adapter.** Where the worst tenth goes (R3D's stages, and the verbs
+over ~10k; thousands):
+
+| scene | Hercules | CGA | VGA |
+|---|---|---|---|
+| A | raster 121, mesh 113, NAV.F 59, xform 38, erase 33, lines 30 | mesh 86, raster 86, NAV.F 58, xform 37, present 36 | mesh 84, raster 83, NAV.F 59, xform 37, HUD 25 |
+| B streaks | raster 157, NAV.F 61, erase 39, dust plot 36, dust 33 | raster 84, NAV.F 64, present 39, dust 32, dust plot 25 | raster 120, NAV.F 56, dust plot 36, dust 33 |
+| B disc | raster 227, NAV.F 79, erase 54 | raster 151, NAV.F 79, present 42 | raster 143, NAV.F 78, **HUD 69** |
+| C | raster 252, erase 59, NAV.F 31, HUD 20 | raster 168, present 52, NAV.F 30, erase 22 | raster 164, latch 32, HUD 32, NAV.F 31 |
+| D | mesh 241, xform 40, NAV.F 38, erase 28 | mesh 158, xform 40, NAV.F 38, present 29 | mesh 165, xform 39, NAV.F 38, latch 22 |
+| E | raster 251, mesh 224, erase 91, lines 40, xform 39 | raster 169, mesh 152, present 90, xform 39, erase 36 | raster 165, mesh 160, HUD 45, xform 39, erase 29 |
+| F | raster 250, erase 67, lines 44, FLT.F 30, HUD 22 | raster 169, present 55, lines 37, FLT.F 32 | raster 165, lines 38, HUD 34, FLT.F 30 |
+
+**Plainly wasteful, first** (measured, causes not yet found - each a
+look before a lever):
+
+1. **The viewfinder's opening on Hercules: 2.84 million cycles in one
+   frame** (0.6 s; 1.58 million the mean of the two), against 259k on the
+   CGA and 319k on VGA for the same two frames. R3D's draw is ~0.3 million
+   of it: more than a million cycles run outside every timed verb (the
+   mode set and VID's redraw of the cockpit round the window are the
+   suspects; nothing is drawn that the CGA does not draw).
+2. **NAV's FRAME with the overlay OFF: 27 to 31k** in C, E and F (the
+   overlay goes off out of subspace, 17.6), and **56 to 79k in a jump**,
+   against 8k and 17k predicted in the nav plan's 10.2. With the overlay
+   on (A, D) it is 38k at the mean and 58k at the worst tenth.
+3. **VGA's HUD: 69k in B's disc frames and 45k in E**, three to five times
+   Hercules' (also two pages, 13.3) in the same frames.
+4. (The bench's, not the game's) R3D's draw is lost from the stage columns
+   in frames where the sound verb runs inside it (`navrun` keeps one open
+   stage; about half of E's frames): the whole frame is right, and the
+   breakdowns above use only the frames whose draw was seen.
+
+**The three cheapest levers per over-budget scene** (savings out of the
+stage figures; PREDICTED unless marked; none is pulled):
+
+| scene | lever 1 | lever 2 | lever 3 |
+|---|---|---|---|
+| A | NAV.F's projection of unselected marks on alternate frames: ~20k (the mean 39 to the worst 58 is the marks' share) | the backdrop interlace (5.3; MEASURED in 6.5 to halve the raster on Hercules): ~60k H, ~43k C, ~41k V | with the overlay on, the local object held at the fight band's ceiling: ~40-60k of mesh (10.3's estimate, ~55k) |
+| B streaks | NAV.F in a jump down to its predicted 17k (item 2): ~40k | interlace: ~78k H, ~42k C, ~60k V | streaks 8 for 12: ~10k |
+| B disc | NAV.F (item 2): ~60k | the planet ceiling 900 for 1,024 (area 0.77): ~52k H, ~35k C, ~33k V | interlace: ~110k H, ~75k C, ~70k V |
+| C | interlace: ~125k H, ~84k C, ~82k V | the planet ceiling 900: ~58k H, ~39k C, ~38k V | NAV.F at 8k (item 2): ~22k |
+| D | `BIG_SCALE` 1.12 for 1.25 (area 0.80): ~48k H, ~32k C, ~33k V | NAV.F (item 2): ~20k | the face set-up (6.5's next lever, ~6,400 a face): ~20-30k |
+| E | in contact, the body held at the fight band's ceiling (a third of the view: raster ~250k to ~60k on H): ~190k H, ~125k C, ~120k V | interlace: ~125k H, ~84k C, ~82k V | the face set-up: ~20-30k |
+| F | interlace: ~125k H, ~84k C, ~82k V | the planet ceiling 900: ~58k H, ~39k C, ~38k V | the field's lines (40k: its particles drawn as lines): ~15-20k at half the count |
+
+E does not fit with any three: a gunship over a planet at the destination
+ceiling is two of the largest things the renderer draws at once, and on
+Hercules even the first two levers leave ~460k. Holding the body small in
+contact is a design decision (the planet visibly shrinks when a fight
+starts) and is the owner's.
+
 ### 17.10 Interactions
 
 A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a
@@ -6353,6 +6565,12 @@ no mark, and NAV opens no panel - nothing else fails). 2,997 bytes today,
 lies above it. Per-system text: the index's POI ids are KESTREL's; a
 second system's text is a second part or a longer one, read at the same
 door. NAV's labels and the small font ride in NAV's image (`rrtext.inc`).
+*As built (G3, 18.9):* the index's POI ids are still KESTREL's alone, and
+they are looked up only while the record's head byte 9 (GENVER) is 0. A
+GENERATED system's scans and station hails are no index rows: they are
+built from the `TK_TPL` rows the same part now carries (4,455 bytes of
+4,608), and the part's 6KB in MODELS (`RR_TEXT_MAX` 6,144 with the
+loader's room) ends where the console form's save-under begins.
 
 **It is read at the door, never inside a bracket** (6.3). As built (Wave
 N4) the pack RIDES IN NAV'S IMAGE (`rrnav.py emit` packs KESTREL into
@@ -7069,6 +7287,16 @@ first:
 - if it is clear, NAV copies the pack's first record. INIT does this
   already; the TICK did not need to while KESTREL was the only system.
 
+*As built (G1):* the TICK that follows INIT finds `RRSNF_NEW` still
+pending, so a generated record would be made twice on the way in. NAV
+skips the second: when `RRST_SYS` already holds 'RS' with this GENVER,
+this seed and SETUP's context (tier 1, faction 0) in its head, the record
+is the one the seed makes and only the block is reset. The
+`regulus-gen-setup` row counts the generations on the way in: one.
+`NAV`'s `SELFTEST` verb (AX = seed, DL = tier, the faction 0) is the
+generator's door for a host (`t_regulus_genmod`); the spine never calls
+it.
+
 Then NAV calls `nav_init`. With `RRDF_RESUME` and a valid record ('RS',
 version 1), NAV leaves the record as it is and generates nothing.
 
@@ -7083,6 +7311,14 @@ Its cost, predicted on the 5150 over 5,120 seeds:
 
 That is one tick, at the start of a flight, hidden behind `SYSTEM`'s
 mode set.
+
+*Measured (G1, MartyPC, the 5150 and the XT):* the prediction is low by
+about 2.2x - rrgal's `C()` prices the draws and the arithmetic but not
+the record addressing, the name checks' scans or the zone bytes. SYS
+1234h (one attempt) takes **341k cycles, 71 ms**; F2F4h, tier 1's deepest
+refusal (five attempts), **980k cycles, 205 ms**, against rrgal's 456k
+for the same seed. Still one pause, once, between SETUP's Enter and the
+first frame of the flight. 18.16 has the figures.
 
 **`GENVER`** is 1.
 
@@ -7211,8 +7447,12 @@ polar(r, a)   = ((r * C) >> 14, (r * S) >> 14)  floor (SAR over 32 bits), a in 1
    - z: `span(20, 80)`.
    - Its radius is 6000, and its aux byte (its template) is `range(4)`.
 10. **The gates.**
-    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. When there
-      are two gates, a FARGATE goes at `(b0 + 256 + (draw << 1)) & 1023`.
+    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. Then
+      `b1 = (b0 + 256 + (draw << 1)) & 1023` is drawn **always**, and a
+      FARGATE goes at `b1` when there are two gates. (As built, G1: the
+      text said the draw was taken only for two gates; `rrgal.py` - the
+      reference, 18.3 - evaluates it either way, so the draw is part of
+      every standalone stream and NAV's rrgen takes it too.)
     - In a galaxy context: sort the lanes by bearing. A lane closer than
       `GATE_SEP` (40) to the one before it moves to that one + 40. The
       first lane is checked the same way against the last, across 0.
@@ -7403,7 +7643,7 @@ refinery (24) - HIGHDOCK keeps R3D's station.
 | six squares reach every POI | host | rrnav group 10 |
 | a `nav_tick` session idempotent, recorded with its record and replayed | host, deep systems | rrnav group 12 |
 | determinism: the same bytes twice, read back through `parse_record` | host | rrgal group 2 |
-| **the guest's `RRST_SYS` = `rrgal.py emit SEED`** | the `regulus-gen-exact` row (G1): 64 seeds, every tier | 18.15 |
+| **the guest's `RRST_SYS` = `rrgal.py emit SEED`** | the `regulus-gen-exact` row (G1): 64 seeds, every tier (as built: 2,051, 18.16) | 18.15 |
 
 The host proves the generator's OUTPUT. The guest only refuses a bad
 attempt, and the byte diff holds the guest's generator to the host's.
@@ -7465,6 +7705,17 @@ a measurement objects, there are two levers:
 
 - three skies per step when the record has more than 12 POIs;
 - `JT_DROP` 20.
+
+*Measured (G1), and decided: neither lever.* The assembled NAV under
+unicorn, every arrival of 2,000 SETUP seeds' generated systems (21,298
+drop-outs, each from `rrnav.stop_point`), counting `nv_bstep` calls a
+tick: **17 arrivals** need more than the 18 ticks, by **at most 7**
+steps, all on the last tick. That last tick runs **at most 6,273
+instructions**, while the worst ORDINARY drop-out tick (any arrival, any
+tick before the last) is 9,607. The catch-up tick is therefore cheaper
+than ticks the drop-out already pays everywhere: the step model's 87k was
+a worst case no generated system reaches. `JT_DROP` stays 18, and the
+build's rule stays 17.11's.
 
 **(b) "No body ahead recedes"** (rrnav group 6). rrnav allows `d1 <= d0
 + 2 sqrt(d0) + 4`, with distances in su squared and one su of error.
@@ -7607,12 +7858,48 @@ A sample, seed 1, POI 0:
 `SERA | KIND STAR; CLASS K; PLANETS 4 | THE STAR BURNS ORANGE. THE LANE
 CHARTS NAME IT SERA; THE CREWS WHO WORK HERE DO NOT CALL IT ANYTHING.`
 
+*As built (G3).* `rrgal.py` is the reference and these notes follow it
+where the text above says otherwise:
+
+- **A generated station's HAIL is generated too** (it was "stays
+  authored" above). KESTREL's hails stay authored and keyed by POI; a
+  generated system has no such rows, so its stations hailed with nothing.
+  `rrgal.HAIL_TEMPLATE` is `TK_TPL` row **1** (`TPL_HAIL_ID`; row 1 is no
+  kind's, because `(kind << 2) | v` starts at 4): title `{NAME} CONTROL`
+  (16 cells at most, as `HIGHDOCK CONTROL`), the paragraph `{NAME}
+  CONTROL. A {FACTION} STATION IN THE {BAND} BAND OF {STAR}. DOCKING IS
+  OPEN AND THE FEES ARE POSTED.`, and the options `REQUEST DOCKING` (DOCK)
+  and `LEAVE` (CLOSE), copied as they are; pic 1. `rrgal.expand(...,
+  hail=True)` and `hail_text` are its reference; `rrgal.py panel` prints
+  it under each station. The hail is not part of the record, so no
+  GENVER moved.
+- **The templates take 1,458 bytes** with their index rows (1,330 before
+  the hail row): the TEXT part is **4,455 of 4,608**, 153 to spare
+  (`rrtext.py --selfcheck`).
+- **The buffer is not bss.** It is `RRT_EXPBUF` = 5,952 in MODELS: the
+  last 192 bytes of the loader's 1,536-byte room above the part, free
+  once the door has read it (`RR_TEXT_MAX` 6,144 = 4,608 + 1,536). The
+  console form's save-under (`NVP_SAVE`) moved up to 6,144 with it.
+- **The expander is SCR's `nv_texp`** (the screens module, slot M3):
+  `nv_tfind` sends `TK_POI` and `TK_HAIL` there when head byte 9 is not 0
+  and returns `RRT_EXPBUF` in MODELS; otherwise `nv_trow` is the index
+  lookup it always was. 711 bytes and 64 of bss.
+- **SCR's `SELFTEST` verb is the expander's host door** (`sc_door`: BL
+  the kind, BH the POI -> AX the entry's offset in MODELS);
+  `t_regulus_genmod` drives it under unicorn for every scan and hail of
+  204 systems (2,711 entries) against `rrgal.expand`.
+- Over 2,000 SETUP seeds the largest scan entry is 151 bytes and the
+  largest hail 156: both inside 192, which `expand` asserts.
+
 ### 18.10 SETUP's "SYSTEM <seed>" (G2)
 
 **amends 15.1, 15.2 (the SETUP screen, the AREA row):**
 
 - The row's values are the public areas, then KESTREL, then **`SYS
   1A2B`**: the generated system, with its seed in four hex digits.
+  *As built (G2):* SHL's `sh_ar` is `FA_NPUBLIC + 1` on SYS; the seed is
+  SHL's `sh_gseed`. KESTREL's attract demo shows a public area for the
+  row's KESTREL and SYS alike (`FA_NPUBLIC`, as before).
 - Every value's field is 8 cells wide. `sh_names`' entries are 7 cells
   today and are padded.
 - The seed starts at 1234h. SHL keeps it in its bss between visits to
@@ -7624,7 +7911,7 @@ The keys, with the AREA row on `SYS`:
 |---|---|
 | Left, Right | step through the row's values, as today |
 | 0-9, A-F (typed) | shift the seed one hex digit left and put the typed digit in the low digit |
-| R (typed) | a new seed, from the tick counter |
+| R (typed) | a new seed, from the tick counter (*as built:* one LCG step of SHL's `sh_now`, `x * 25173 + 13849`, so presses a tick apart land far apart) |
 | Enter | sets `RRST_SCEN` as today's SYSTEM choice does (`RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0), plus **`\| RRSNF_GEN`** and `RRSN_SYSSEED` = the seed; mode `SYSTEM` |
 | Esc | back to the title, as today |
 
@@ -7651,6 +7938,17 @@ The keys, with the AREA row on `SYS`:
   never a dependency on it.
 - `rrsim play` gains that check in G3, through `rrgal.play_generated` or
   the same few lines.
+
+*As built (G3):* `rrnav.play_system` plays a GENVER 0 record as before and
+hands any other to `rrgal.play_generated`, which regenerates the record
+from head bytes 10-15 and refuses a mismatch with a message naming
+GENVER; `rrsim.py play` routes every recording that carries a record
+through `play_system`. `rrgal.py record SEED --out` writes one
+(`record_session`): `tests/regulus/gen-1234-s11.rrc` (SYS 1234, flight 11,
+2,500 ticks) is replayed and regenerated by `t_regulus_sim`, which also
+refuses a copy with one record byte doctored. In the guest, F9 in a
+generated system writes the same format; `regulus-gen-replay` replays it
+on the host (an EVT_SELECT from the map's J inside it).
 
 Stage 2's events are in 18.12.
 
@@ -7757,6 +8055,27 @@ makes the split itself.
 - The module cache must be rechecked at G1: its tightest machine has
   15,392 bytes to spare today, and the gate rechecks it.
 
+*As built (G1-G3):* the split had landed before G1 (SCR, slot M3), so G1
+did not make it. Measured off the listings (symbol spans, not a padded
+image):
+
+| part | bytes, as built | predicted |
+|---|---|---|
+| `rrgen.inc` (`rg_gen` to its end: steps, retry, `rg_check`, `rg_name`) | 3,004 | 1,900 - 2,200 |
+| the rule tables (`build/rrgen/rrgent.inc`, `rrgal.py --emit`) | 919 | 900 |
+| **stage 1 in NAV** | **3,923** | 2.8 - 3.1KB |
+| the expander `nv_texp` in SCR, plus `nv_tfind`'s 74 | 711 + 64 bss | 350 + 192 bss |
+| the templates in the TEXT part | 1,458 | 1,330 |
+
+The modules after G3 (`rrbudget`): NAV 14,822 + 67 bss, **60.6%** of M2;
+SCR 12,770 + 1,948, **71.9%** of M3; SHL 8,873 + 7,170, **65.3%** of M1.
+Every one is under 75%. The module cache's tightest machine (Hercules
+with a colour card) has 20,512 bytes to spare (19,696 once the sound
+work's SND merged after G3); `rrbudget` warns because
+that is under the 24KB it keeps for the modules still to come - a
+warning, not a failure, and not moved by stage 1 (the cache holds the
+video and 3D modules, not NAV, SCR or SHL).
+
 ### 18.14 kern_mega
 
 **The generator needs no `PKG_MEGA` arm.**
@@ -7777,6 +8096,17 @@ The rest of stage 1 also needs nothing extra on kern_mega:
 
 The rows in 18.15 run on kern_mega as well as on kern_big.
 
+*As built (G3):* checked by INSPECTION, not run. `rrgen.inc`, `nv_texp`
+and SHL's row make no kernel call, no file access and no segment
+arithmetic: the generator writes `RRST_SYS` through the STATE segment the
+context block names, the expander reads the TEXT part and writes
+`RRT_EXPBUF` through MODELS' segment from the same block, and the seed
+row is keys and SHL's own bss. No `PKG_MEGA` arm was added and none of
+`tests/megapkg.txt`'s markers moved. The three G rows boot kern_big
+(MartyPC, an 8088); none was run on kern_mega (Bochs or 86Box) in
+G1-G3 - that is a gap, owed with the first stage 2 wave that touches a
+door.
+
 ### 18.15 Tests, and what each wave owes
 
 | row | tier | asserts | wave |
@@ -7796,3 +8126,73 @@ The rows in 18.15 run on kern_mega as well as on kern_big.
   - the NAV owner's two rrnav changes from 18.8.2.
 - **G2**: 18.10.
 - **G3**: 18.9, in rrtext and in NAV; and 18.11.
+
+*As built (G1-G3)*, each row red-tested by breaking the thing on purpose,
+secs measured on this container:
+
+| row | secs | what it covers as built | red |
+|---|---|---|---|
+| `regulus-gen-exact` (`t_regulus_genmod`) | 20 | 2,051 generations (256 seeds a tier, all eight tiers, plus the refusal path's deepest seeds) equal to `rrgal`; the FALLBACK layout with the limit lowered to 1 in image and reference; INIT and TICK with and without `RRSNF_GEN`; 2,711 expanded scan and hail entries of 204 systems through SCR's door; KESTREL's authored entries still the index's | TIERS' tier-1 planet count doctored in the image; a doctored sun template |
+| `regulus-gen-setup` (`regulusgen.py`) | 50 | by keys on CGA, Hercules and VGA: the AREA row to SYS 1234, R, F2F4 typed, Enter, `RRST_SYS` = `rrgal.py emit` and the cycles at the door, 1234 typed back | SHL's Enter without `RRSNF_GEN` (KESTREL flies) |
+| `regulus-gen-replay` (`regulusgen.py use`) | 45 | by keys on CGA and VGA in TERUS: hail, dock, four deep scans equal to `rrgal.py panel`, Tab round every POI, the map's J (an EVT_SELECT), F9's recording replayed and its record regenerated on the host (and a doctored one refused), a fight and its music | `nv_tfind` skipping `nv_texp` (no hail text) |
+| `t_regulus_sim` | 10 | gains `gen-1234-s11.rrc`: replayed, regenerated from its name, a doctored record refused | the doctored record itself |
+
+`t_regulus_gal` is registered as a soak row (9 s), not fast as planned;
+the full `rrgal.py --selfcheck` (102 s) is run by hand.
+
+### 18.16 Measured (G1-G3)
+
+Measured on this tree's G3 build (`worktree-agent-ad6344653fdd44a49`),
+2026-12-06. *Predicted* figures are `rrgal`'s and 18.13's.
+
+**Byte-exact (unicorn, the assembled modules):**
+
+- the generator: **2,051 records** equal to `rrgal.py emit` - 256 seeds
+  in each of the eight tiers plus the refusal path's deepest seeds. An
+  exhaustive search of 8 x 65,536 contexts found that **no seed reaches
+  the fallback** and that **five attempts** is the most any takes; the
+  fallback layout is proved by lowering the attempt limit to 1 in image
+  and reference alike;
+- the expander: **2,711 entries** (every scan and every station hail of
+  204 systems) equal to `rrgal.expand`, through SCR's door;
+- on the glass, by keys (MartyPC): `RRST_SYS` after SETUP's Enter equals
+  `rrgal.py emit` for 1234h and F2F4h on CGA, Hercules and VGA, and four
+  deep scans and the hail of TERUS equal `rrgal.py panel` on CGA and VGA.
+
+**The generation's cost at the door** (MartyPC's cycle counter at
+`rg_gen` and at its return, the 5150 and the XT alike):
+
+| seed | attempts | measured | *predicted* (`rrgal` `C()`) |
+|---|---|---|---|
+| 1234h (TERUS) | 1 | **341k cycles, 71 ms** | - |
+| F2F4h (tier 1's deepest) | 5 | **980k cycles, 205 ms** | 456k |
+| `rrgal`'s worst over 5,120 seeds | - | - | 303k, 64 ms |
+
+`rrgal`'s model is about 2.2x low (the guest ran about 18 cycles for
+each instruction unicorn counts on the same seed): it counts the draws and arithmetic, not the record
+addressing, the name checks' scans or the zone bytes. The pause is paid
+**once**, between SETUP's Enter and the flight's first frame (the TICK
+after INIT finds the record made, 18.3). A fifth of a second on the worst
+seed is accepted; the lever, if one is wanted, is the name scan.
+
+**`JT_DROP`:** 17 of 21,298 arrivals need a catch-up last tick, which
+runs at most 6,273 instructions against the drop-out's 9,607 elsewhere;
+no change (18.8.2).
+
+**The off-cost of stage 1** (`rrbench.py snapref` at the pre-G1 commit,
+`snap`, `offcost`, frames 20-23 of the planet scene on each machine):
+Skirmish frames ran no new routine. The one line over 20 cycles (+31 a
+frame, VGA, in VID) is in a module whose code is byte-identical between
+the two trees (its listing differs only in `rrabi.inc`'s line numbers);
+it is the scene's run, not stage 1's. Hercules -11 and CGA -2 cycles a
+frame in the routines one tree has. KESTREL's flight pays one byte test
+(`[SY+9]`) a panel open and nothing a frame.
+
+**Bytes:** 18.13's as-built table; the TEXT part 4,455 of 4,608; NAV
+60.6%, SCR 71.9%, SHL 65.3%.
+
+**`GENVER`** stays 1: G1-G3 moved no record byte (the hail template and
+the TEXT rows are not part of the record). Stage 1 bumps neither
+**`RR_ABI`** (20 when G1 began; 21 is the sound work's, merged after) nor
+**`RR_SIMVER`** (12): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
+state, and no tick rule changed.

@@ -2401,13 +2401,19 @@ def record_system(start, words, sy, player=0, events=None):
                      sysrec=system_bytes(sy), events=events)
 
 
-def play_system(data):
-    """Replays a SYSTEM flight's .RRC (its system record must be one this
-    file knows) -> rrsim.play's (ok, message, final)."""
+def play_system(data, events=None):
+    """Replays a SYSTEM flight's .RRC -> rrsim.play's (ok, message, final).
+    KESTREL's record is this file's; a GENERATED one (head byte 9, GENVER,
+    not 0: REGULUS-SPEC 18.11) is replayed from the record the file carries,
+    by rrgal.play_generated, which also regenerates it from its head and
+    refuses a record its own GENVER does not reproduce."""
     h = S.parse_rrc(data)
-    for sy in (KESTREL,):
-        if bytes(h['sysrec']) == system_bytes(sy):
-            return _with_nav(sy, S.play, data)
+    rec = bytes(h['sysrec'])
+    if rec == system_bytes(KESTREL):
+        return _with_nav(KESTREL, S.play, data, events=events)
+    if len(rec) >= 16 and rec[:2] == b'RS' and rec[9]:
+        import rrgal
+        return rrgal.play_generated(data, events=events)
     return False, 'a system record this file does not know', None
 
 

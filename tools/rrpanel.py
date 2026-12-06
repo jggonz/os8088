@@ -96,7 +96,7 @@ TS_RANGE, TS_NAME, TS_MSG, TS_FPS, TS_AMMO, TS_LOCK, TS_WARN = 0, 1, 2, 3, 4, 5,
 RP_DV = 40 + 22 + 18
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
        "hit": RP_DV}
-TEXTLEN = {TS_RANGE: 6, TS_NAME: 7, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
+TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4}
 # THE SMALL FONT (REGULUS-SPEC 13.4): the readout's face on 320x200 (CGA and
 # mode 0Dh), where the 8x8 glyphs are huge - a 3x5 glyph in a 4x6 cell, 32..95

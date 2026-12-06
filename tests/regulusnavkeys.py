@@ -367,13 +367,20 @@ def fight_music(m, p, tag, at):
             pass
         return box.get("s")
 
-    got = song_is((n["system"],), "the system's song before the fight")
-    check(got == n["system"], "%s: before the fight SND plays %s, not system"
-          % (tag, nm(got)))
+    # Already intercepted (the jump before this leg met an enemy: in a
+    # generated system whether it does hangs on the tick the keys landed
+    # on) - that IS the fight; the rest of the leg holds as it stands.
+    fought = bool(state_byte(m, p, S.offs_of("flags")) & S.SF_ENEMY)
+    if fought:
+        print("regulusnavkeys: %s: already intercepted on the way to POI %d: "
+              "that fight is the leg's" % (tag, at), flush=True)
+    else:
+        got = song_is((n["system"],), "the system's song before the fight")
+        check(got == n["system"], "%s: before the fight SND plays %s, not system"
+              % (tag, nm(got)))
     lg = next(i for i, q in enumerate(SY["pois"]) if q["name"] == "LANEGATE")
     here = at
-    fought = False
-    for go in range(6):
+    for go in range(0 if fought else 6):
         dest = lg if here != lg else DEST
         nv = nav_now(m, p)
         if not nv.flags & N.NVF_OVERLAY:    # (out of subspace the overlay

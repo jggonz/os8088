@@ -21,9 +21,9 @@
 ; its live fields first, and drawn from there, wrapped to whatever box.
 ; =============================================================================
 
-NVP_SAVE    equ 5120            ; MODELS: the console form's save-under (and,
+NVP_SAVE    equ 6144            ; MODELS: the console form's save-under (and,
                                 ; the viewfinder's, its message slot's)
-NVP_SAVEMAX equ RRP_OFF - NVP_SAVE   ; (up to the PROPS, RR_ABI 21)
+NVP_SAVEMAX equ RRP_OFF - NVP_SAVE   ; (up to the PROPS, RR_ABI 23)
 NVP_MW      equ 64              ; the line mask: bytes a row...
 NVP_MH      equ 12              ; ...rows
 NVC_BG      equ 0               ; colour roles: nv_colh, nv_colc, nv_colp
@@ -991,8 +991,19 @@ nv_lset0:                       ; an 8x8 line of CX bytes, rows 0.., white
 ; =============================================================================
 
 ; nv_tfind - BL = a kind (RRT_TK_*), BH = its id -> CF=0: SI -> the entry
-; in MODELS (ES = MODELS)
+; in MODELS (ES = MODELS). A GENERATED system's (head byte 9, GENVER, not
+; 0) POI scans and station hails are no rows: nv_texp expands one (18.9)
 nv_tfind:
+    cmp bl, RRT_TK_POI
+    je .g
+    cmp bl, RRT_TK_HAIL
+    jne nv_trow
+.g:
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:SY + 9], 0
+    jne nv_texp
+; nv_trow - the same, the TEXT part's index only
+nv_trow:
     mov es, [rr_ctx + RRC_MODELS]
     cmp word [es:0], 'RR'
     jne .no
@@ -1013,5 +1024,362 @@ nv_tfind:
 .got:
     mov si, [es:si + 2]
     clc
+    ret
+
+; =============================================================================
+; THE EXPANDER (REGULUS-SPEC 18.9, rrgal.expand byte for byte): a generated
+; POI's entry made from its kind's TEMPLATE (the TEXT part's TK_TPL rows)
+; and the record, into MODELS' expansion buffer (RRT_EXPBUF: the loader's
+; room's end, free once the door has read the part) - so every caller
+; reads it where it reads an authored entry
+; =============================================================================
+
+; nv_texp - BL = RRT_TK_POI (its scan) or RRT_TK_HAIL (a station's hail), BH
+; = the POI, ES = STATE -> CF=0: SI -> the entry, ES = MODELS; CF=1 none
+; (a hail asked of no station, no TEXT part). Clobbers AX BX CX DX DI
+nv_texp:
+    mov [nv_xk], bl
+    mov [nv_xi], bh
+    mov bl, bh                  ; its record
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov cx, 16
+    xor si, si
+.c:
+    mov al, [es:SYP + bx + si]
+    mov [nv_xp + si], al
+    inc si
+    loop .c
+    cmp byte [nv_xk], RRT_TK_HAIL
+    jne .k
+    cmp byte [nv_xp + 5], NVK_STATION
+    jne .no
+.k:
+    mov dx, [es:SY + 10]        ; THE HASHES: mix(seed, i + 1), mix(seed, 1)
+    mov al, [nv_xi]
+    xor ah, ah
+    inc ax
+    call .mix
+    mov [nv_xh], ax
+    mov ax, 1
+    call .mix
+    mov [nv_xh0], ax
+    xor bx, bx                  ; THE COUNTS: planets, gates
+    mov [nv_xnpl], bx           ; (and nv_xngt)
+.n:
+    cmp bl, [es:SY + 3]
+    jae .n3
+    mov si, bx
+    mov cl, 4
+    shl si, cl
+    mov al, [es:SYP + si + 5]
+    cmp al, NVK_PLANET
+    jne .n1
+    inc byte [nv_xnpl]
+.n1:
+    cmp al, NVK_GATE
+    jne .n2
+    inc byte [nv_xngt]
+.n2:
+    inc bx
+    jmp short .n
+.n3:
+    mov bl, [nv_xi]             ; THE NAMES: its, the star's, its parent's
+    mov di, nv_xname
+    call .nm
+    xor bl, bl
+    mov di, nv_xstar
+    call .nm
+    mov bl, [nv_xp + 13]
+    cmp bl, 0FFh
+    jne .np
+    xor bl, bl
+.np:
+    mov di, nv_xpar
+    call .nm
+    mov ax, [nv_xp]             ; THE BAND: the first whose range (+-
+    mov [nv_xv], ax             ; BAND_SLACK) holds isqrt(x^2 + y^2)
+    mov ax, [nv_xp + 2]
+    mov [nv_xv + 2], ax
+    mov word [nv_xv + 4], 0
+    mov si, nv_xv
+    call nv_sq3
+    call nv_isqrt
+    xor bx, bx
+.b:
+    cmp bl, RRT_NBAND - 1
+    jae .b2
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    cmp ax, [nv_xband + si]
+    jb .b1
+    cmp ax, [nv_xband + si + 2]
+    jbe .b2
+.b1:
+    inc bx
+    jmp short .b
+.b2:
+    mov [nv_xbnd], bl
+    mov bx, RRT_TK_TPL          ; THE ROWS: the word lists...
+    call nv_trow
+    jc .no
+    mov [nv_xw], si
+    mov bh, RRT_TPL_HAIL        ; ...and the template: a hail's, or the
+    cmp byte [nv_xk], RRT_TK_HAIL   ; kind's variant (h >> 8) mod its count
+    je .t
+    mov ch, [nv_xp + 5]
+    shl ch, 1
+    shl ch, 1
+    xor cl, cl                  ; CL = the kind's variants
+.v:
+    mov bh, ch
+    or bh, cl
+    mov bl, RRT_TK_TPL
+    push cx
+    call nv_trow
+    pop cx
+    jc .v1
+    inc cl
+    cmp cl, 4
+    jb .v
+.v1:
+    or cl, cl
+    jz .no
+    mov al, [nv_xh + 1]
+    xor ah, ah
+    div cl
+    mov bh, ch
+    or bh, ah
+.t:
+    mov bl, RRT_TK_TPL
+    call nv_trow
+    jc .no
+    mov di, RRT_EXPBUF          ; THE COPY (ES = MODELS both sides)
+    mov ax, [es:si]             ; db pic, picid
+    mov [es:di], ax
+    add si, 2
+    add di, 2
+    call .str                   ; the title
+.f:
+    mov al, [es:si]             ; the fields: the key as it is
+    inc si
+    mov [es:di], al
+    inc di
+    or al, al
+    jz .p
+    call .str
+    jmp short .f
+.p:
+    call .str                   ; the paragraph
+.o:
+    mov al, [es:si]             ; the options, as they are: 0 ends them
+    inc si
+    mov [es:di], al
+    inc di
+    or al, al
+    jz .ok
+.o1:
+    mov al, [es:si]             ; its label to its NUL...
+    inc si
+    mov [es:di], al
+    inc di
+    or al, al
+    jnz .o1
+    mov al, [es:si]             ; ...and its outcome
+    inc si
+    mov [es:di], al
+    inc di
+    jmp short .o
+.ok:
+    mov si, RRT_EXPBUF
+    clc
+    ret
+.no:
+    stc
+    ret
+; .mix - AX = b, DX = a -> AX = mix(a, b): three LCG steps of a ^ (b 40503).
+; Keeps DX
+.mix:
+    push dx
+    mov cx, 40503
+    mul cx
+    pop dx
+    xor ax, dx
+    push dx
+    mov cx, 3
+.mx:
+    push cx
+    mov cx, 25173
+    mul cx
+    add ax, 13849
+    pop cx
+    loop .mx
+    pop dx
+    ret
+; .nm - BL = a POI, DI -> 9 bytes of ours: its name, NUL-ended. Keeps ES
+.nm:
+    push es
+    push di
+    call nv_poiname
+    pop di
+    mov si, nv_nbuf
+.nm1:
+    mov al, [si]
+    mov [di], al
+    inc si
+    inc di
+    or al, al
+    jnz .nm1
+    pop es
+    ret
+; .str - ES:SI a template's string -> ES:DI, each code byte its value, the
+; NUL too; SI and DI past them
+.str:
+    mov al, [es:si]
+    inc si
+    or al, al
+    jz .s9
+    cmp al, RRT_NSUB
+    ja .s1
+    push si
+    call .sub
+    pop si
+    jmp short .str
+.s1:
+    mov [es:di], al
+    inc di
+    jmp short .str
+.s9:
+    mov [es:di], al
+    inc di
+    ret
+; .sub - AL = a code (1..RRT_NSUB): its value at ES:DI, DI past it
+.sub:
+    mov si, nv_xname
+    cmp al, 1                   ; NAME
+    je .zs
+    mov si, nv_xstar
+    cmp al, 2                   ; STAR
+    je .zs
+    mov si, nv_xpar
+    cmp al, 3                   ; PARENT
+    je .zs
+    mov bl, al
+    mov bh, 4                   ; FACTION: list 4 [its faction]
+    mov al, [nv_xp + 10]
+    cmp bl, 4
+    je .wd
+    mov bh, 2                   ; BAND: list 2 [its band]
+    mov al, [nv_xbnd]
+    cmp bl, 5
+    je .wd
+    mov bh, 3                   ; SIZE: list 3 [r < 30, < 80, else]
+    xor al, al
+    mov dx, [nv_xp + 6]
+    cmp bl, 6
+    jne .u7
+    cmp dx, 30
+    jb .wd
+    inc ax
+    cmp dx, 80
+    jb .wd
+    inc ax
+    jmp short .wd
+.u7:
+    mov bh, 5                   ; DEST: list 5 [0] (a gate with no lane)
+    cmp bl, 7
+    je .wd
+    mov ax, RRT_SECS_NONE       ; SECS
+    cmp bl, 8
+    je .dec
+    push bx                     ; HUE, CLS: lists 0 and 1 [(h0 >> 8) mod
+    mov al, [nv_xh0 + 1]        ; their length]
+    xor ah, ah
+    mov cl, RRT_NHUE
+    div cl
+    mov al, ah
+    pop bx
+    mov bh, 0
+    cmp bl, 9
+    je .wd
+    mov bh, 1
+    cmp bl, 10
+    je .wd
+    mov al, [nv_xnpl]           ; NPL, NGATE: the counts
+    xor ah, ah
+    cmp bl, 11
+    je .dec
+    mov al, [nv_xngt]
+    cmp bl, 12
+    je .dec
+    mov ax, [nv_xp + 6]         ; SPAN: radius / 10
+    cmp bl, 13
+    jne .u14
+    xor dx, dx
+    mov cx, 10
+    div cx
+    jmp short .dec
+.u14:
+    mov ax, [nv_xh]             ; AGE: 40 + (h & 127)
+    and ax, 127
+    add ax, 40
+.dec:
+    push di
+    mov di, nv_xd
+    call nv_sdec
+    mov byte [di], 0
+    pop di
+    mov si, nv_xd
+.zs:
+    mov al, [si]                ; DS:SI, NUL-ended, to ES:DI
+    or al, al
+    jz .z9
+    mov [es:di], al
+    inc si
+    inc di
+    jmp short .zs
+.z9:
+    ret
+.wd:                            ; list BH, word AL of it (MODELS) to ES:DI
+    mov ah, al
+    mov si, [nv_xw]
+.w1:
+    or bh, bh
+    jz .w3
+    mov cl, [es:si]             ; a list passed: its count, its words
+    inc si
+.w2:
+    or cl, cl
+    jz .w2e
+    call .skip
+    dec cl
+    jmp short .w2
+.w2e:
+    dec bh
+    jmp short .w1
+.w3:
+    inc si                      ; the list's count
+    mov cl, ah
+.w4:
+    or cl, cl
+    jz .w5
+    call .skip
+    dec cl
+    jmp short .w4
+.w5:
+    mov al, [es:si]
+    inc si
+    or al, al
+    jz .z9
+    mov [es:di], al
+    inc di
+    jmp short .w5
+.skip:                          ; ES:SI past a NUL-ended word
+    mov al, [es:si]
+    inc si
+    or al, al
+    jnz .skip
     ret
 

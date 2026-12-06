@@ -16,6 +16,14 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py navreport TAG ...     # ...per phase, mean / worst 10%
     python3 tools/rrbench.py navbase TAG-h TAG-c TAG-v [--store WHAT]   # against
                                                     # tools/rrbench.navbase.json
+    python3 tools/rrbench.py scenes MACHINE TAG    # THE SEVEN SCENES A-G
+                                                    # (rrnavbench.py --scenes;
+                                                    # REGULUS-SPEC 17.9.3)
+    python3 tools/rrbench.py scenereport TAG-h TAG-c TAG-v [--store FILE]
+                                                    # ...the stages, and ONE
+                                                    # table scene x adapter
+    (RRBASEF / RRNAVBASEF name the file `base` / `navbase` read and
+    --store writes: a base named by commit leaves the stored one alone)
 
 THE OPTIONS' OFF-COST (REGULUS-SPEC 5.4) - an option that is off adds no
 line to a frame - in one command, the working tree against a commit:
@@ -79,7 +87,7 @@ RATE = 36.41
 
 # ---------------------------------------------------------------- snapshot
 SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rr3dk.lst", "rrflt.lst", "rrvid.lst",
-             "rrvidc.lst", "rrvp.lst", "rrsnd.lst", "rrshl.lst", "rrnav.lst", "regulus360.img", "os8088-360.img"]
+             "rrvidc.lst", "rrvp.lst", "rrsnd.lst", "rrshl.lst", "rrnav.lst", "rrscr.lst", "regulus360.img", "os8088-360.img"]
 # the R3D build in slot W2 (RRDB_SLOTID) -> its listing: R3DH (rr3dk) on a lone
 # Hercules since REGULUS-SPEC 8.4, R3D (rr3dh) beside a colour card
 R3BYID = {3: "build/rr3dh.lst", 14: "build/rr3dc.lst", 15: "build/rr3dp.lst", 16: "build/rr3dk.lst"}
@@ -90,7 +98,7 @@ def snap(tag, src=REPO):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "build"))
     for f in SNAPFILES:
-        if f in ("rr3dk.lst", "rrvidc.lst", "rrnav.lst") and not os.path.exists(os.path.join(src, "build", f)):
+        if f in ("rr3dk.lst", "rrvidc.lst", "rrnav.lst", "rrscr.lst") and not os.path.exists(os.path.join(src, "build", f)):
             continue                    # (a tree before REGULUS-SPEC 8.4, 13's VID split)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
@@ -490,7 +498,7 @@ def run(machine, tag, area, nfr=240):
 
 
 # ---------------------------------------------------------------- navigation
-def navrun(machine, tag, seed=None):
+def navrun(machine, tag, seed=None, script="nav"):
     """THE NAVIGATION BAD SCENES (REGULUS-SPEC 17.9.2): tools/rrnavbench.py's
     script - the overlay on and a turn past MERIDIAN (A), the station at dock
     scale (C), a jump and its arrival (B), an interception and the fight's
@@ -508,8 +516,12 @@ def navrun(machine, tag, seed=None):
     import os88marty as M, os88ui, rrprobe, rrsim as S, rrnav as NV, rrnavbench as NB
     K = rrprobe.K
     props = os.environ.get("RRNAVPLAN") == "props"     # the props' scenes (11.6)
-    seed = (NB.PROPS_SEED if props else NB.SEED) if seed is None else seed
-    plan, (ok, why) = NB.plan_props(seed) if props else NB.plan(seed)
+    if props:
+        seed = NB.PROPS_SEED if seed is None else seed
+        plan, (ok, why) = NB.plan_props(seed)
+    else:
+        seed = NB.SEED if seed is None else seed
+        plan, (ok, why) = (NB.scenes if script == "scenes" else NB.plan)(seed)
     assert ok, why
     ref = NV.new_flight(NB.SY, NB.PLAYER, seed)
     nvsz = NV.nav_block_layout()[1]
@@ -552,7 +564,7 @@ def navrun(machine, tag, seed=None):
             bp(spine, lstoff("build/regulus.lst", lab), lab)
         for slot, verbs in (("V", {4: "present", 5: "hud"}), ("W1", {4: "tick", 5: "frame"}),
                             ("W2", {4: "draw"}), ("S", {4: "sound"}), ("M1", {5: "shl"}),
-                            ("M2", {4: "ntick", 5: "nframe"})):
+                            ("M2", {4: "ntick", 5: "nframe"}), ("M3", {5: "sframe"})):
             seg = b["slots"][slot][0]
             if not seg:
                 continue
@@ -646,7 +658,11 @@ def navrun(machine, tag, seed=None):
                 cur["t_mb"] = cy
                 cur["phase"] = fr_["phase"]
                 cur["f"] = f
-                if fr_["poke"]:                 # C: the local object, guest and reference
+                if fr_["poke"] and callable(fr_["poke"]):   # the scenes' E and F:
+                    fr_["poke"](ref)            # the reference poked, and the guest's
+                    m.write(stl, S.pack(ref))   # blocks made the reference's whole
+                    m.write(stl + K["RRST_NAV"], bytes(ref.nav))
+                elif fr_["poke"]:               # C: the local object, guest and reference
                     pos = fr_["poke"][-1]
                     if fr_["poke"][0] == "W":   # (the props' gate run: W too)
                         ref.WX, ref.WY, ref.WZ = [list(v_) for v_ in fr_["poke"][1]]
@@ -683,10 +699,72 @@ def navrun(machine, tag, seed=None):
                     cur = {"t_in": None}
                 continue
         m.breakpoints([])
+        if script == "scenes":
+            frames += viewfinder(m, p, K, bps, names, scene, int(os.environ.get("GFRAMES", "90")))
         json.dump(frames, open("%s/%s.json" % (out, tag), "w"))
         print("%s: %d frames; the guest's blocks %s" % (tag, len(frames),
               "EQUAL the reference's every frame" if nbad == 0 else "DIFFER in %d frames" % nbad), flush=True)
         m.run()
+
+
+def viewfinder(m, p, K, bps, names, scene, n):
+    """THE SCENES' G, run FREE (mode PANEL has no tick, so nothing is
+    stepped): the host's stepping released, S - the selection's DEEP SCAN,
+    REFINERY's station model turning in the VIEWFINDER (17.21) - and n
+    frames, each the cycles between two of the spine's mailbox polls (the
+    whole loop: a frame's `work` here INCLUDES any wait, so it is the
+    period the glass sees), the verbs timed as navrun times them. The
+    first two PANEL frames (the window's set-up, the whole view drawn
+    once) are G.open; then G. Esc closes it. -> frames"""
+    m.run()
+    p.command(K["RRMB_HOST"], 0)
+    m.key("KeyS", down=True, up=False)
+    try:
+        p.wait(lambda b: b["mode"] == K["RRMO_PANEL"], "the viewfinder", guest=20)
+    finally:
+        m.key("KeyS", down=False, up=True)
+    m.breakpoints(bps)
+    out, cur, stage, t0, sub, st0, npanel = [], None, None, None, None, None, 0
+    while len(out) < n:
+        m.run()
+        if not m.wait_stop(120, poll=0.001):
+            raise SystemExit("no stop")
+        st = m.status()
+        nm = names.get(((st["cs"] << 4) + st["ip"]) & 0xFFFFF)
+        cy = int(st["cycles"])
+        if nm is None or nm in ("rr_input", "rr_requests"):
+            continue
+        if nm.startswith("v:"):
+            stage, t0 = nm[2:], cy
+            if stage == "draw":
+                sub, st0 = "xform", cy
+            continue
+        if nm.startswith("s:"):
+            if cur is not None and sub:
+                cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
+            sub, st0 = nm[2:], cy
+            continue
+        if nm == "rr_mret":
+            if cur is not None and stage:
+                cur[stage] = cur.get(stage, 0) + cy - t0
+                if stage == "draw" and sub:
+                    cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
+            stage = sub = None
+            continue
+        if nm == "rr_mailbox":
+            if cur is not None:
+                cur["work"] = cy - cur["t_mb"]
+                out.append(cur)
+            pm = p.block()["mode"] == K["RRMO_PANEL"]
+            npanel += pm
+            cur = {"t_mb": cy, "t_in": None, "phase": "G" if npanel > 2 else "G.open",
+                   "f": 10000 + len(out)}
+            if not pm:
+                raise SystemExit("the viewfinder closed by itself")
+    m.breakpoints([])
+    m.run()
+    m.key("Escape")
+    return out
 
 
 NAVPH = [("A", "A  overlay on, turning past MERIDIAN"), ("C", "C  the station at dock scale, turning"),
@@ -735,7 +813,78 @@ def navreport(tags):
             print("  %-38s %4d %s  (%.1f markers)" % (nm, len(L), " ".join(row), mk))
 
 
-NAVBASEF = os.path.join(HERE, "rrbench.navbase.json")
+SCENES = [("A", "A  overlay on, turning among the markers"),
+          ("B.jump.streak", "B  the jump: streaks"),
+          ("B.jump.disc", "B  the jump: the growing disc"),
+          ("C", "C  arrived close to MERIDIAN, a phase, swinging"),
+          ("D", "D  the dock approach, the large station"),
+          ("E", "E  a fight in SYSTEM, NAV and SCR loaded"),
+          ("F", "F  the field near, MERIDIAN behind"),
+          ("G.open", "G  the viewfinder's first two frames"),
+          ("G", "G  the viewfinder, a station turning")]
+SCST = NAVST[:-1] + [("sframe", "SCR"), ("work", "FRAME")]
+
+
+def scenestats(tag):
+    """{scene: {stage: [mean, worst tenth], 'max': worst frame, 'n': frames}}
+    of a `scenes` run (its first two frames, the set-up's, left out)."""
+    F = json.load(open(os.path.join(BENCH, "runs", tag + ".json")))
+    F = [f_ for f_ in F[2:] if "work" in f_]
+    out = {}
+    for ph, _ in SCENES:
+        L = sorted([f_ for f_ in F if navphase(f_) == ph], key=lambda f_: f_["work"])
+        if L:
+            out[ph] = {k: [round(v) for v in mw(L, k)] for k, _ in SCST}
+            out[ph]["max"] = L[-1]["work"]
+            out[ph]["n"] = len(L)
+    return out
+
+
+def scenereport(tags, store=None):
+    """`scenes` runs (TAG-h, TAG-c, TAG-v): per scene the stages, mean /
+    worst tenth, k cycles; then ONE table, scene x adapter, the whole
+    frame's mean / worst tenth / worst frame and the frames a second the
+    mean allows, against the budget (OVER at the worst tenth). --store FILE
+    writes the figures (a new base: name it by commit; nothing is
+    overwritten unless named)."""
+    cur = {t.split("-")[-1][:1]: scenestats(t) for t in tags}
+    for t in tags:
+        mch = t.split("-")[-1][:1]
+        print("== %s (budget %dk)" % (t, TGT[mch] // 1000))
+        print("  %-44s %4s %s" % ("scene", "n", " ".join("%11s" % n for _, n in SCST)))
+        for ph, nm in SCENES:
+            r = cur[mch].get(ph)
+            if r:
+                print("  %-44s %4d %s" % (nm, r["n"], " ".join(
+                    "%5.1f/%5.1f" % (r[k][0] / 1000.0, r[k][1] / 1000.0) for k, _ in SCST)))
+    ms = sorted(cur, key="hcv".index)
+    print("\nscene x adapter: mean / worst 10%% / worst frame (k cycles), frames a second; "
+          "OVER = the worst tenth past the budget (%s)" % ", ".join(
+              "%s %dk" % (m_, TGT[m_] // 1000) for m_ in ms))
+    print("  %-44s %s" % ("", "  ".join("%-30s" % {"h": "Hercules", "c": "CGA", "v": "VGA"}[m_]
+                                        for m_ in ms)))
+    over = 0
+    for ph, nm in SCENES:
+        cells = []
+        for m_ in ms:
+            r = cur[m_].get(ph)
+            if not r:
+                cells.append("%-30s" % "-")
+                continue
+            a, b = r["work"]
+            fl = b > TGT[m_]
+            over += fl
+            cells.append("%-30s" % ("%5.0f/%5.0f/%5.0f %4.1f/s%s" % (
+                a / 1000.0, b / 1000.0, r["max"] / 1000.0, 4772727.0 / a, " OVER" if fl else "")))
+        print("  %-44s %s" % (nm, "  ".join(cells)))
+    print("%d cells over the budget at the worst tenth" % over)
+    if store:
+        json.dump({"what": os.path.basename(store), "scenes": cur}, open(store, "w"),
+                  indent=1, sort_keys=True)
+        print("stored", store)
+
+
+NAVBASEF = os.environ.get("RRNAVBASEF", os.path.join(HERE, "rrbench.navbase.json"))  # (a base named by commit: set it)
 
 
 def navstats(tag):
@@ -1043,7 +1192,7 @@ def offcost(base, new, ms="h,c,v", area="6", bopt="", least=20):
     return over
 
 
-BASEF = os.path.join(HERE, "rrbench.base.json")
+BASEF = os.environ.get("RRBASEF", os.path.join(HERE, "rrbench.base.json"))  # (a base named by commit: set it)
 
 
 def base(tag, store=False, areas="0,6,7", ms="h,c,v"):
@@ -1123,6 +1272,10 @@ def main():
         navrun(a[0], a[1], int(a[2]) if len(a) > 2 else None)
     elif cmd == "navreport":
         navreport(a)
+    elif cmd == "scenes":
+        navrun(a[0], a[1], int(a[2]) if len(a) > 2 else None, script="scenes")
+    elif cmd == "scenereport":
+        scenereport(a, opt("--store", None))
     elif cmd == "navbase":
         st = opt("--store", None)
         navbase(a, st)

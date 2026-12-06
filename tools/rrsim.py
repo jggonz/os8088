@@ -4188,7 +4188,12 @@ def main():
             print('  wrote', a.out, os.path.getsize(a.out), 'bytes')
     elif a.cmd == 'play':
         with open(a.file, 'rb') as fh:
-            good, msg, st = play(fh.read())
+            data = fh.read()
+        if parse_rrc(data)['sysrec']:     # a SYSTEM flight: NAV's ticks too,
+            import rrnav                    # and a generated record checked
+            good, msg, st = rrnav.play_system(data)     # (REGULUS-SPEC 18.11)
+        else:
+            good, msg, st = play(data)
         print(msg)
         if st is not None and st.result:
             print('result:', RES_NAMES[st.result])

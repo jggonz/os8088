@@ -78,7 +78,10 @@ RR_ABI          equ 23          ; the spine refuses a module built with another
                                 ; RRSFD_ROLL, R3D's table polar;
                                 ; 21: NAV's tones - RRSV_SNDCUE, SND's
                                 ; control block's RRSNC_CUE (its pad byte);
-                                ; 23 (22 the generator's): the PROPS (Wave
+                                ; 22: RRSIF_FIELD - with no enemy and no
+                                ; local object, a debris field is the
+                                ; contact (13.5.1); NAV defers to it
+                                ; 23: the PROPS (Wave
                                 ; N7) - MODELS 28KB with the PROPS part at
                                 ; RRP_OFF, the part table's row RR_ROW_PROPS,
                                 ; R3D's guest slot, model ids 16 up drawn
@@ -518,6 +521,15 @@ RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
 RRSIF_LOCAL     equ 4           ; with NOTGT (RR_ABI 19): RANGE and POS are the
                                 ;   area's LOCAL OBJECT's (a station), true
                                 ;   range - FLT writes it; NAV leaves them be
+RRSI_LNAME      equ RRSI_ESHIELD    ; 8 cells under RRSIF_LOCAL (RR_ABI 22):
+                                ;   the local object's NAME, space-padded, in
+                                ;   the enemy's shield and hull words (zero
+                                ;   with no enemy) - NAV writes it, VID's TGT
+                                ;   well shows it (13.5.1)
+RRSIF_FIELD     equ 8           ; with NOTGT, no LOCAL (RR_ABI 22): RANGE and
+                                ;   POS are thing 0's, a debris FIELD (RRSA's
+                                ;   TK_FIELD) - the contact rule's third
+                                ;   source; FLT writes it, NAV defers
 ; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
 ; message slot, right after the block so VID compares and copies the two as
 ; one. SHL writes it; VID shows its text over every derived message while the
@@ -1073,6 +1085,10 @@ RRSNF_SYS       equ 8           ;   with SET: a SYSTEM flight (rrsim
                                 ;   enemy's byte is not read
 RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
                                 ;   COSMETIC: no recording carries it)
+RRSNF_GEN       equ 0x10        ;   with SYS: the system is GENERATED from
+                                ;   RRSN_SYSSEED at tier 1 (REGULUS-SPEC 18.3,
+                                ;   18.10), not the pack's first record
+RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3)
 RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
