@@ -715,7 +715,22 @@ nv_bstart:
     cld
     rep stosw
     pop es
+    mov al, [NP_BPIN]           ; THE PIN'S DIRECTION (N6): the one the jump
+    mov cl, [NV + NVB_NITEM]    ; showed it at - its item's in the area the
+    xor ch, ch                  ; jump left (still the block's), else its true
+    jcxz .x                     ; one (NP_KEPT's first row's direction, 0)
+    mov si, NV + NVB_ITEM
+.f:
+    cmp [si], al
+    je .got
+    add si, NV_ITEMSZ
+    loop .f
+.x:
     ret
+.got:
+    add si, 4
+    mov di, NP_KEPT + 4
+    jmp nv_cp3
 
 ; nv_bvalid - CF=0 when the running build is for the block's P
 nv_bvalid:
@@ -804,13 +819,20 @@ nv_bstep:
     mov bl, [NP_CAND + bx]
     cmp byte [NP_NK], NV_AREA_ITEMS
     jae .pd                     ; four kept: the rest are glare
-    call nv_tptr                ; its true direction, seven passes
-    mov ax, [si]
-    mov [NP_PD], ax
-    mov ax, [si + 2]
-    mov [NP_PD + 2], ax
-    mov ax, [si + 4]
-    mov [NP_PD + 4], ax
+    call nv_tptr                ; its true direction, seven passes - the
+    cmp bl, [NP_BPIN]           ; pinned's as the jump showed it (nv_bstart)
+    jne .tr
+    cmp word [NP_KEPT + 4], 0
+    jne .pi
+    cmp word [NP_KEPT + 6], 0
+    jne .pi
+    cmp word [NP_KEPT + 8], 0
+    je .tr
+.pi:
+    mov si, NP_KEPT + 4
+.tr:
+    mov di, NP_PD
+    call nv_cp3
     mov byte [NP_PN], NV_NUDGE_PASSES + 1
 .pp:
     call nv_place
@@ -901,6 +923,17 @@ nv_bstep:
     jmp short .s1
 .s9:
     mov byte [NP_BSTG], 0FEh
+    mov al, [NP_CAND]           ; the pinned is no candidate: its direction
+    cmp byte [NP_NC], 0         ; (nv_bstart's) is not left in a row
+    je .s10
+    cmp al, [NP_BPIN]
+    je .s11
+.s10:
+    xor ax, ax
+    mov [NP_KEPT + 4], ax
+    mov [NP_KEPT + 6], ax
+    mov [NP_KEPT + 8], ax
+.s11:
     clc
     ret
 
@@ -1605,8 +1638,8 @@ nv_t_area:
     mov bl, [NV + NVB_HERE]
     cmp bl, 0FFh
     je .ox
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jnz .ox
+    test byte [NV + NVB_FLAGS], NVF_CONTACT | NVF_OVERLAY
+    jnz .ox                     ; (the overlay on: the selection has the line)
     xor bh, bh
     call nv_poi
     mov al, [si + 12]
@@ -1774,17 +1807,7 @@ nv_t_spool:
     je .t
     dec word [NV + NVB_TIMER]
 .t:
-    xor si, si                  ; the line: unit14(Ps - P0)
-.l:
-    mov ax, [NV + NVB_PS + si]
-    sub ax, [NV + NVB_P0 + si]
-    mov [NP_U + si], ax
-    inc si
-    inc si
-    cmp si, 6
-    jb .l
-    mov si, NP_U
-    call nv_unit
+    call nv_line                ; the line: unit14(Ps - P0)
     jnc .ap
     mov ax, [FS_WX + 4]         ; (no line: the nose)
     mov [NP_U], ax
@@ -1798,8 +1821,9 @@ nv_t_spool:
     jnz .x
     cmp word [NV + NVB_TIMER], 0
     jne .x
-    call nv_rebase              ; DEPART
-    call nv_depart
+    call nv_depart              ; DEPART - and NO re-base (N6, the owner: nothing
+                                ; on the glass jumps; the nose stays where the
+                                ; autopilot left it, within a step of the line)
     mov byte [NV + NVB_HERE], 0FFh
     and byte [NV + NVB_FLAGS], ~(NVF_LONG | NVF_CONTACT) & 0FFh
     mov byte [NV + NVB_MODE], NM_JUMP
@@ -1809,6 +1833,20 @@ nv_t_spool:
     mov byte [es:nv_req], RRMO_JUMP
 .x:
     jmp nv_t_sel
+
+; nv_line - NP_U = the jump's line, unit14(Ps - P0). CF=1: none (P0 = Ps)
+nv_line:
+    xor si, si
+.l:
+    mov ax, [NV + NVB_PS + si]
+    sub ax, [NV + NVB_P0 + si]
+    mov [NP_U + si], ax
+    inc si
+    inc si
+    cmp si, 6
+    jb .l
+    mov si, NP_U
+    jmp nv_unit
 
 ; nv_ap - the autopilot toward NP_U (ap_bits) -> AX = the input bits, ZF=1
 ; when there are none (the nose on the line)
@@ -1930,12 +1968,33 @@ nv_t_jump:
     shl bx, 1
     mov ax, [es:nv_lbump + bx]
     mov [FS_lbump], ax
-    xor ax, ax
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
+    xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
+    mov [FS_L], ax              ; frame (N6: where the jump showed it - the
+    mov [FS_L + 2], ax          ; nose is within a step of the line); no
+    mov [FS_L + 4], ax          ; line: dead ahead
     mov [FS_L + 6], al
     mov word [FS_L + 7], NV_ARRIVE_HU
+    call nv_line
+    jc .la
+    mov bx, FS_WX
+    mov di, FS_L + 1
+.lc:
+    push bx
+    push di
+    mov si, NP_U
+    call nv_wcol
+    mov cx, NV_ARRIVE_HU
+    imul cx
+    call nv_sar14
+    pop di
+    pop bx
+    mov [di], ax
+    add di, 3
+    inc bx
+    inc bx
+    cmp bx, FS_WX + 6
+    jb .lc
+.la:
     mov word [FS_lrange], NV_LRANGE0
     jmp nv_dropout
 .dp:                            ; a DECISION POINT: every SEG_TICKS, never
@@ -2408,7 +2467,14 @@ nv_fsys:
     cmp byte [es:RRSC_BD + RRSB_KIND], RRBD_NONE
     jne .mk                     ; FLT's area has the sky: it stands
     cmp byte [NV + NVB_MODE], NM_DROP
+    jne .ar
+    mov bl, [NV + NVB_HERE]     ; A DROP-OUT at a body (N6): its disc as the
+    cmp bl, 0FFh                ; jump drew it, so no frame is without it
     je .mk
+    xor bh, bh
+    call nv_ddisc
+    jmp short .mk
+.ar:
     call nv_dirs0
     jc .mk
     mov dx, 8000h               ; the pick: the item furthest ahead (the
@@ -2649,15 +2715,91 @@ nv_fjump:
     mov bl, [NV + NVB_DEST]
     xor bh, bh
     mov [NP_AP], bx             ; the mark's selection: the destination
+    call nv_ddisc
+    jc .mk
+    cmp dx, NV_STREAK_T
+    jb .ds
+    mov byte [NP_W4], 0
+.ds:
+    mov byte [NP_AP], 0FFh      ; a disc: no mark for it
+.mk:
+    mov byte [NP_W4 + 1], 0     ; no item sizes a mark
+    mov al, [NV + NVB_DEST]     ; a destination drawn as a disc is no mark
+    cmp byte [NP_AP], 0FFh
+    je .sk
+    mov al, 0FFh
+.sk:
+    mov es, [NP_OWN]
+    mov [es:nv_mskip], al
+    mov bl, [NV + NVB_DEST]     ; the destination's entry at the direction the
+    xor bh, bh                  ; jump shows it (N6; the table is the tick's
+    call nv_jdir                ; cosmetic round robin, rewritten every tick)
+    mov di, bx
+    shl di, 1
+    mov ax, di
+    shl di, 1
+    shl di, 1
+    add di, ax
+    add di, NP_TRUE
+    call nv_cp3
+    mov al, [NP_AP]
+    mov ah, NV_MKGLARE
+    mov si, NP_TRUE
+    mov di, 10
+    call nv_marks
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov al, [NP_W4]
+    jmp nv_navx
+
+; nv_cp3 - SI -> 3 dw -> DI (both STATE). Keeps BX DX SI
+nv_cp3:
+    mov ax, [si]
+    mov [di], ax
+    mov ax, [si + 2]
+    mov [di + 2], ax
+    mov ax, [si + 4]
+    mov [di + 4], ax
+    ret
+
+; nv_jdir - BX = the destination: SI -> the direction the jump SHOWS it at
+; (rrnav.jump_dir, N6): its item's in the area the jump left, when it was
+; one (that area is the block's until the drop-out publishes the next), else
+; its true one (NP_TRUE). Keeps BX
+nv_jdir:
+    call nv_tptr
+    mov cl, [NV + NVB_NITEM]
+    xor ch, ch
+    jcxz .x
+    push si
+    mov si, NV + NVB_ITEM
+.f:
+    cmp [si], bl
+    je .got
+    add si, NV_ITEMSZ
+    loop .f
+    pop si
+.x:
+    ret
+.got:
+    add si, 4
+    add sp, 2
+    ret
+
+; nv_ddisc - BX = a POI: the backdrop at the near ceiling when it is a disc,
+; its TRUE tangent and the direction the jump shows it at (nv_jdir) - the
+; jump's destination, and the body arrived at through the drop-out (N6). ES
+; = SCENE. CF=0: drawn, DX = its tangent
+nv_ddisc:
     cmp byte [NP_HAS + bx], 0
-    je .mk
+    je .no
     call nv_poi
     mov al, [si + 5]
     push es
     mov es, [NP_OWN]
     call nv_class
     pop es
-    jne .mk
+    jne .no
     call nv_tptr
     push bx
     push ax
@@ -2670,40 +2812,22 @@ nv_fjump:
     cmp al, NVK_PLANET
     jne .dk
     cmp dx, NV_T_GLARE
-    jb .mk
+    jb .no
 .dk:
-    cmp dx, NV_STREAK_T
-    jb .ds
-    mov byte [NP_W4], 0
-.ds:
-    mov byte [NP_AP], 0FFh      ; a disc: no mark for it
-    mov ax, [si]
-    mov [NP_D], ax
-    mov ax, [si + 2]
-    mov [NP_D + 2], ax
-    mov ax, [si + 4]
-    mov [NP_D + 4], ax
-    mov ax, dx
+    push dx
+    call nv_jdir
+    mov di, NP_D
+    call nv_cp3
+    pop ax
+    push ax
     mov di, 10                  ; the light as it truly is (NP_TRUE)
     call nv_bdw
-.mk:
-    mov byte [NP_W4 + 1], 0     ; no item sizes a mark
-    mov al, [NV + NVB_DEST]     ; a destination drawn as a disc is no mark
-    cmp byte [NP_AP], 0FFh
-    je .sk
-    mov al, 0FFh
-.sk:
-    mov es, [NP_OWN]
-    mov [es:nv_mskip], al
-    mov al, [NP_AP]
-    mov ah, NV_MKGLARE
-    mov si, NP_TRUE
-    mov di, 10
-    call nv_marks
-    mov es, [NP_OWN]
-    mov es, [es:rr_ctx + RRC_SCENE]
-    mov al, [NP_W4]
-    jmp nv_navx
+    pop dx
+    clc
+    ret
+.no:
+    stc
+    ret
 
 ; nv_bdw - THE BACKDROP: POI BL seen along NP_D (world) at tangent AX; DI =
 ; the light's table: 6 NP_DISP, 10 NP_TRUE (its bytes a POI). ES = SCENE

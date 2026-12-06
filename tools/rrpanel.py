@@ -148,6 +148,8 @@ def sfont_bytes():
 PATS = {
     "herc": {
         "solid":  (0xFF, 0xFF, 0xFF, 0xFF),
+        "rev":    (0xAA, 0x55, 0xAA, 0x55),     # REVERSE (the pattern after a
+                                                # bar's fill: vid_kbar, N6)
         "seg":    (0xEE, 0xEE, 0xEE, 0xEE),     # a segmented bar: hull
         "half":   (0xFF, 0x00, 0xFF, 0xFF),     # energy: one line in four out
         "track":  (0x00, 0x00, 0x88, 0x00),
@@ -158,6 +160,7 @@ PATS = {
     "cga": {
         "cyan":   (0x55, 0x55, 0x55, 0x55),
         "white":  (0xFF, 0xFF, 0xFF, 0xFF),
+        "rev":    (0xCC, 0x33, 0xCC, 0x33),     # REVERSE: white checks
         "mag":    (0xAA, 0xAA, 0xAA, 0xAA),
         "segw":   (0xFC, 0xFC, 0xFC, 0xFC),
         "track":  (0x00, 0x00, 0x04, 0x00),
@@ -171,6 +174,7 @@ PATS = {
     "p16": {
         "cyan":   ("cyan",) * 4,
         "white":  ("white",) * 4,
+        "rev":    ("red2",) * 4,                 # REVERSE
         "mag":    ("orange",) * 4,
         "segw":   ("white", "white", "white", "grey1"),    # a segmented gauge
         "track":  ("black", "black", "grey1", "black"),
@@ -804,6 +808,8 @@ def emit(outdir):
                 aux = i["h"] if t == IT_HBAR else i["w"]
                 rec = (t, i["src"], i["x"], i["y"], i["len"], aux,
                        pnames.index(i["fill"]), pnames.index(i["track"]))
+                if i["src"] == SRC["speed"]:    # NEGATIVE: the pattern after the fill
+                    assert pnames[rec[6] + 1] == "rev", adapter
             elif t in (IT_TEXT, IT_STEXT):
                 assert i["x"] % ppb == 0, (adapter, i)
                 rec = (t, i["src"], i["x"], i["y"], TEXTLEN[i["src"]], cnames.index(i["combo"]), 0, 0)
@@ -888,6 +894,8 @@ def emit(outdir):
             aux = i["h"] if t == IT_HBAR else vbar_bytes(adapter, i)
             rec = (t, i["src"], i["x"], i["y"], i["len"], aux,
                    pnames.index(i["fill"]), pnames.index(i["track"]))
+            if i["src"] == SRC["speed"]:    # NEGATIVE: the pattern after the fill
+                assert pnames[rec[6] + 1] == "rev", adapter
         elif t in (IT_TEXT, IT_STEXT):
             assert i["x"] % 8 == 0, (adapter, i)
             rec = (t, i["src"], i["x"], i["y"], TEXTLEN[i["src"]], cnames.index(i["combo"]), 0, 0)

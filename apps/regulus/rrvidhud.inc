@@ -663,17 +663,25 @@ vid_kbar:
 .ch:
     mov [bx + RPC_KA], ax
     mov [bx + RPC_KB], dx
-    or dx, dx                       ; L = min(max(v, 0), m) x len / m
-    jle .zero
-    or ax, ax
-    jle .zero
+    or dx, dx                       ; L = min(|v|, m) x len / m; a NEGATIVE
+    jle .zero                       ; value (the speed in REVERSE, N6) keeps
+    xor cx, cx                      ; its sign in bit 15 of the display key
+    or ax, ax                       ; and is drawn in the pattern after the
+    jg .p1                          ; bar's fill
+    jz .zero
+    neg ax
+    mov ch, 80h
+.p1:
     cmp ax, dx
     jbe .m
     mov ax, dx
 .m:
+    push cx
     mov cx, dx
     mul word [si + RPI_LEN]
     div cx
+    pop cx
+    or ax, cx
     jmp short .have
 .zero:
     xor ax, ax
@@ -686,17 +694,27 @@ vid_kbar:
     mov [vid_row0], cx
     mov di, [vid_ph]
     mov di, [di + RPH_PAT]
+    mov cl, [si + RPI_FILL]
+    or ah, ah
+    jns .s0
+    inc cx                          ; (reverse: the pattern after the fill)
+.s0:
+    mov ch, dh                      ; the sign flipped: [0, L) in the new
+    xor ch, ah                      ; pattern, then the track over [L, old)
+    js .flip
+    and ah, 7Fh
+    and dh, 7Fh
     cmp ax, dx
     ja .grow
     mov [vid_a], ax                 ; shrink: the track over [L, old)
     mov [vid_b], dx
-    mov al, [si + RPI_TRACK]
+    mov cl, [si + RPI_TRACK]
     jmp short .go
 .grow:
     mov [vid_a], dx                 ; grow: the fill over [old, L)
     mov [vid_b], ax
-    mov al, [si + RPI_FILL]
 .go:
+    mov al, cl
     xor ah, ah
     shl ax, 1
     shl ax, 1
@@ -705,6 +723,30 @@ vid_kbar:
     cmp byte [si + RPI_TYPE], IT_VBAR
     je .v
     call vid_hbar
+    stc
+    ret
+.flip:
+    and ah, 7Fh
+    and dh, 7Fh
+    push dx
+    push di
+    mov [vid_b], ax
+    mov word [vid_a], 0
+    push ax
+    or ax, ax
+    jz .f1
+    call .go
+.f1:
+    pop ax
+    pop di
+    pop dx
+    cmp dx, ax
+    jbe .fx
+    mov [vid_a], ax
+    mov [vid_b], dx
+    mov cl, [si + RPI_TRACK]
+    jmp short .go
+.fx:
     stc
     ret
 .v:

@@ -397,10 +397,11 @@ def push(dk, dj, ang):
     return [(cs * dj[i] + sn * u[i]) >> 14 for i in range(3)]
 
 
-def make_area(sy, P, pin=None, near=None):
+def make_area(sy, P, pin=None, near=None, pin_d=None):
     """The area instance at P: up to AREA_ITEMS bodies, their directions
     adjusted as little as possible so that no two can share the view.
-    pin: the POI that must keep its true direction (the destination).
+    pin: the POI that must keep its true direction (the destination) - or
+    pin_d, when given (N6: the direction the jump showed it at, jump_dir).
     -> dict(items=[dict(i, kind, d, d_true, t, moved10)], glare=[sky entries],
             dropped=[i]).  Deterministic; integer; runs once per area."""
     sk = sky(sy, P, near)
@@ -414,7 +415,7 @@ def make_area(sy, P, pin=None, near=None):
         if len(kept) == AREA_ITEMS:
             dropped.append(e['i'])
             continue
-        d = list(e['d'])
+        d = list(pin_d) if e['i'] == pin and pin_d is not None else list(e['d'])
         ok = True
         for _ in range(NUDGE_PASSES + 1):
             worst = None
@@ -2031,14 +2032,21 @@ def nav_init(sy, at=None):
     return nv.b
 
 
-def local_object(st, p):
+def local_object(st, p, W=None, P0=None, Ps=None):
     """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
-    kind, its model, ARRIVE_HU dead ahead, its bump radius and range."""
+    kind, its model, its bump radius and range, ARRIVE_HU along the jump's
+    LINE in the player's frame ((v * ARRIVE_HU) >> 14 a component, v =
+    to_player(W, unit14(Ps - P0)); N6: where the jump showed it, since the
+    nose is within the turn's last step of the line and is not re-based) -
+    dead ahead with no line."""
     S_ = S
     st.lkind = p['kind']
     st.lmodel = p['model'] if p['model'] <= MDL_MAX else S_.MDL_STATION
     st.lbump = S_.LOCAL_BUMP.get(p['kind'], 0)
     st.L = [0, 0, ARRIVE_HU << 8]
+    dl = unit14([Ps[c] - P0[c] for c in range(3)]) if W is not None else None
+    if dl is not None:
+        st.L = [((v * ARRIVE_HU) >> 14) << 8 for v in to_player(W, dl)]
     st.lrange = S_.rlen(0, 0, ARRIVE_HU)
 
 
@@ -2096,8 +2104,10 @@ def nav_tick(st, sy, inp):
                 CHARGING (charge), ALREADY THERE (sel = here); else SPOOL:
                 dest = sel, P0 = P, (Ps, jn) = stop_point, jt = 0, timer =
                 JT_SPOOL, or ESCAPE_SPOOL and NVF_LONG in contact.
-                The OFFER (17.10) of here's action, out of contact; Enter
-                rose with it: the mode row DOCK
+                The OFFER (17.10) of here's action, out of contact and
+                with the overlay OFF (N6, the owner: with the overlay on
+                the selection has the message line and Enter takes no
+                offer); Enter rose with it: the mode row DOCK
          SPOOL  J rose: back to AREA (the spool given up). In contact with
                 the enemy inside ESCAPE_HU: AREA, DRIVE JAMMED. Else the
                 timer counts down, the AUTOPILOT (ap_bits toward the line
@@ -2197,7 +2207,7 @@ def nav_tick(st, sy, inp):
         if nv.mode == NM_AREA:
             offer = False
             h = opt(nv.here)
-            if h is not None and not contact:
+            if h is not None and not contact and not nv.flags & NVF_OVERLAY:
                 cond, rng, spd = INTERACTIONS[pois[h]['ia']][:3]
                 if cond == IC_ALWAYS:
                     offer = True
@@ -2228,9 +2238,7 @@ def nav_tick(st, sy, inp):
                 dl = [W[a][2] for a in range(3)]
             ap, on = ap_bits(W, dl, st.pstat.turn_k)
             if not nv.timer and on:
-                W = rebase(W, dl)
-                st.WX, st.WY, st.WZ = W
-                depart(st)
+                depart(st)              # (no re-base, N6: nothing on the glass jumps)
                 nv.here = 0xFF
                 nv.flags = nv.flags & ~(NVF_LONG | NVF_CONTACT)
                 nv.mode = NM_JUMP
@@ -2248,7 +2256,7 @@ def nav_tick(st, sy, inp):
                 d = nv.dest
                 nv.here = d
                 if not is_body(pois[d]):
-                    local_object(st, pois[d])
+                    local_object(st, pois[d], W, nv.P0, nv.Ps)
                 drop = e
             elif e is not None:
                 _, zi, row, r3 = e
@@ -2267,7 +2275,10 @@ def nav_tick(st, sy, inp):
         if not nv.timer:
             h = opt(nv.here)
             pin = h if h is not None and is_body(pois[h]) else None
-            nv.set_items(make_area(sy, nv.P, pin, pin)['items'])
+            pd = None
+            if pin is not None:
+                pd = jump_dir(nv, pin, None)    # (the area the jump left: N6)
+            nv.set_items(make_area(sy, nv.P, pin, pin, pd)['items'])
             nv.mode = NM_AREA
             dirs = poi_dirs(sy, nv.P, nv.items())
             ev.event = ('area',)
@@ -2429,6 +2440,20 @@ def nav_marks(st, sy, g):
     return markers(sy, dd, [st.WX, st.WY, st.WZ], g, opt(nv.sel), area)
 
 
+def jump_dir(nv, i, d_true):
+    """THE DIRECTION A JUMP SHOWS POI i AT (N6, the owner: "keeping the box,
+    and the background art, in place - and just actually ending up at the new
+    place - is fine"): its item's in the area the jump left, when it was one
+    (that area stays the block's until the drop-out publishes the next), else
+    d_true. The spool draws it at the same (the area's displayed direction),
+    the arrival's area PINS it there (make_area's pin_d), so nothing on the
+    glass moves at either end; the place you end up is the real one."""
+    for it in nv.items():
+        if it['i'] == i:
+            return [it['d0'], it['d1'], it['d2']]
+    return d_true
+
+
 def nav_pick(st, sy):
     """The area's backdrop a SYSTEM frame shows (pick(): the item furthest
     ahead, inside FA_ZMIN) -> an item dict or None. In a drop-out none."""
@@ -2511,7 +2536,9 @@ def nav_packet(st, sy, g, row, tables=None):
     without one, and the marker list with the overlay in effect (AREA,
     SPOOL); row 'jump' - the destination's disc (its TRUE sky, near) once it
     is one, the glare marks (the destination's mark while it is not a disc),
-    streaks while its tangent is under NV_STREAK_T. `tables` (jump): the
+    streaks while its tangent is under NV_STREAK_T. N6: the destination at
+    jump_dir; in a DROP-OUT at a body that body's disc as the jump drew it
+    (`tables`). `tables` (jump, drop-out): the
     frame's direction table, [d or None] a POI - the tick's round robin of
     true skies (cosmetic, read off the guest). -> dict(bd={off: bytes} or
     None, marks=[...] (navx_markers' rows) or None, streak)"""
@@ -2524,6 +2551,16 @@ def nav_packet(st, sy, g, row, tables=None):
         if it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
                                   dirs[sy['light']])
+        h = opt(nv.here)            # A DROP-OUT at a body (N6): its disc as the
+        if nv.mode == NM_DROP and h is not None and tables is not None:    # jump drew
+            e = tables[h]           # it (its true sky, near) - no frame without it
+            p = sy['pois'][h]
+            if e is not None and is_body(p):
+                t = disp_tan(p['kind'], e[1], True)
+                if p['kind'] != K_PLANET or t >= T_GLARE:
+                    lt = tables[sy['light']]
+                    out['bd'] = bd_fields(sy, h, jump_dir(nv, h, e[0]), t, W,
+                                          lt[0] if lt else None)
         f = nv.flags
         if f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode in (NM_AREA, NM_SPOOL):
             out['marks'] = navx_markers(nav_marks(st, sy, g))
@@ -2543,8 +2580,11 @@ def nav_packet(st, sy, g, row, tables=None):
                 out['streak'] = 0
             sel, skip = None, dest
             lt = tables[sy['light']]
-            out['bd'] = bd_fields(sy, dest, e[0], t, W, lt[0] if lt else None)
+            out['bd'] = bd_fields(sy, dest, jump_dir(nv, dest, e[0]), t, W,
+                                  lt[0] if lt else None)
     dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
+    if dest in dd:
+        dd[dest] = jump_dir(nv, dest, dd[dest])
     out['marks'] = navx_markers(markers(sy, dd, W, g, sel, None, style=MK_GLARE))
     return out
 
