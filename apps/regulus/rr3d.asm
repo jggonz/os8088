@@ -3530,9 +3530,17 @@ r3_xtra:                            ; ES = SCENE
     mov al, RRSC_MAXFIELD
 .d:
     mov [r3_nfd], al
+    cbw                             ; the fields there: n x 7 words
+    mov cx, ax
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    sub cx, ax
+%if RRSFD_SIZE != 14
+ %error "r3_xtra copies a field as 7 words"
+%endif
     mov si, RRSC_FIELD
     mov di, r3_fd
-    mov cx, RRSC_MAXFIELD * RRSFD_SIZE / 2
     push ds
     push es
     pop ds
@@ -3860,22 +3868,42 @@ r3_fdone:
     xor bl, 4
     mov ax, [r3_fpls + bx]
     mov [.pb + 2], ax
-    mov bl, [si + RRSFD_INK]        ; THE INKS: ink0 the dots and the plates'
-    mov al, [r3_dsol + bx]          ; bodies, ink1 the shards and the plates'
-    mov [.c0 + 1], al               ; top rows, the hot ink the EMBERS (ink0's
-    mov [.p0 + 1], al               ; while RRSFD_COLD)
-    mov ah, al
-    mov bl, [si + RRSFD_HOT]
-    cmp bl, RRSFD_COLD
+    mov dx, [si + RRSFD_SEED]
+    mov bx, dx                      ; the first point: (seed & 7) * 2
+    and bx, 7
+    shl bx, 1
+    shl bx, 1
+    add bx, r3_fpts
+    push bx
+    mov ax, [si + RRSFD_INK]        ; the rest is patched only when the
+    mov cl, [si + RRSFD_N]          ; record's seed, n, inks or embers' ink
+    mov ch, [si + RRSFD_HOT]        ; moved (a field at rest: once)
+    cmp dx, [r3_fdks]
+    jne .nk
+    cmp ax, [r3_fdks + 2]
+    jne .nk
+    cmp cx, [r3_fdks + 4]
+    je .kk
+.nk:
+    mov [r3_fdks], dx
+    mov [r3_fdks + 2], ax
+    mov [r3_fdks + 4], cx
+    push bx
+    mov bl, al                      ; THE INKS: ink0 the dots and the plates'
+    xor bh, bh                      ; bodies, ink1 the shards and the plates'
+    mov al, [r3_dsol + bx]          ; top rows, the hot ink the EMBERS (ink0's
+    mov [.c0 + 1], al               ; while RRSFD_COLD)
+    mov [.p0 + 1], al
+    cmp ch, RRSFD_COLD
     je .i
-    mov ah, [r3_dsol + bx]
+    mov bl, ch
+    mov al, [r3_dsol + bx]
 .i:
-    mov [.ce + 1], ah
-    mov bl, [si + RRSFD_INK + 1]
+    mov [.ce + 1], al
+    mov bl, ah
     mov al, [r3_dsol + bx]
     mov [.c1 + 1], al
     mov [.p1 + 1], al
-    mov dx, [si + RRSFD_SEED]
     mov al, 79h                     ; THE MIRROR (seed bits 15, 8): each sign's
     test dh, 80h                    ; jump turned (JNS <-> JS)
     jz .sx
@@ -3888,13 +3916,8 @@ r3_fdone:
     dec ax
 .sy:
     mov [.y1j], al
-    mov bx, dx                      ; the first point: (seed & 7) * 2
-    and bx, 7
-    shl bx, 1
-    shl bx, 1
-    add bx, r3_fpts
-    push bx
-    mov al, [si + RRSFD_N]          ; the points: n, at most RRSFD_MAXN
+    pop bx
+    mov al, cl                      ; the points: n, at most RRSFD_MAXN
     cmp al, RRSFD_MAXN
     jbe .n1
     mov al, RRSFD_MAXN
@@ -3903,6 +3926,7 @@ r3_fdone:
     shl ax, 1
     add ax, bx
     mov [.e + 2], ax
+.kk:
     mov ax, [si + RRSFD_RX]         ; THE SCALES: TX[k] = ((2k + 1) rx) >> 5 -
     cmp ax, [r3_fkey]               ; 8.8 sums from rx * 8 by rx * 16 - and
     je .k                           ; TY by ry; kept while the radii are
@@ -4064,6 +4088,7 @@ r3_fdone:
     jmp .e
 
 r3_fkey:    dw 0                    ; the radii TX and TY were made for
+r3_fdks:    dw 0FFFFh, 0FFFFh, 0FFFFh   ; the seed, inks, n and hot the loop is patched for
 ; r3_ftab: TX, TY (r3_fdone's, a field's), then a run's bits in a card byte
 ; by its first pixel (x & pm): one pixel, two, three (cut at the byte's end)
 %if R3_FMT == RRF_2BPP
@@ -4105,9 +4130,9 @@ r3_fpts:
 ; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
 ; four shapes' first masks
 %if R3_FMT == RRF_1BPP
-R3_FPLR     equ 4
-%else
 R3_FPLR     equ 3
+%else
+R3_FPLR     equ 2
 %endif
 r3_fpls:
 %assign R3FP_K 0
@@ -4118,32 +4143,26 @@ r3_fpls:
 %if R3_FMT == RRF_2BPP
 r3_fplm:
 ; field_plate_masks 2bpp
-    db 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 03Ch, 00Fh, 00Fh, 00Fh, 0FCh, 03Fh, 03Fh, 03Fh
-    db 0FFh, 0FFh, 0FFh, 0FFh, 03Ch, 00Fh, 00Fh, 00Fh, 03Ch, 00Fh, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh
-    db 0FCh, 03Fh, 03Fh, 03Fh, 0F0h, 03Ch, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0FFh, 0FFh, 0FFh, 0FFh, 0FCh, 03Fh, 03Fh, 03Fh, 0FCh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 03Ch, 00Fh, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh, 0F0h, 03Ch, 00Fh, 00Fh, 03Fh, 03Fh, 03Fh, 03Fh
 
 %elif R3_FMT == RRF_1BPP
 r3_fplm:
 ; field_plate_masks 1bpp
-    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
-    db 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
-    db 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 003h
-    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 0F8h, 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh
-    db 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 01Ch, 00Eh, 007h, 007h, 007h, 007h, 007h, 007h
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh
+    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 003h
+    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
+    db 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 01Ch, 00Eh, 007h, 007h, 007h, 007h, 007h, 007h
 
 %else
 r3_fplm:
 ; field_plate_masks planar16
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
+    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
     db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 0C0h, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h
-
+    db 0C0h, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
 %endif
 
 ; the shapes (rrrender MARK_SHAPES): db spans, db the x extent (from, to),

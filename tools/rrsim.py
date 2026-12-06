@@ -3615,7 +3615,7 @@ FD_SHARD = [(3, 0), (3, 1), (2, 2), (1, 3), (0, 3), (-1, 3), (-2, 2), (-3, 1)]
 INK_SHARD = [0 * 8 + 4, 2 * 8 + 0]          # hull 4, steel 0, by piece & 1
 INK_GLINT = 2 * 8 + 7                       # steel 7
 FD_N = 16                       # a field's points (RRSC_FIELD, 12.10.7): FD_N0
-FD_N0 = 3                       # + a quarter of its radius in pixels, at most FD_N
+FD_N0 = 1                       # + a quarter of its radius in pixels, at most FD_N
 FD_RMAX = 127                   # its radii saturate here (pixels)
 FD_DRIFT = 2                    # its radius grows tage >> FD_DRIFT hu (the
                                 # pieces drift out, 63 hu by tage 255)

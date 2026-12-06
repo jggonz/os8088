@@ -938,16 +938,17 @@ FIELD_PTS = [(0x04, 0x31), (0xC0, 0x90), (0xB2, 0x12), (0x62, 0x10), (0x81, 0x94
 FIELD_PLATES_AT = (0, 5, 10, 16, 21, 26)
 FIELD_EMBERS_AT = (2, 9, 18, 25)
 # the plates' four tumble shapes (X drawn), by the card: the LO set (CGA, the
-# planar card: 320 pixels across) 3 rows, the HI set (the Hercules' smaller
-# pixels) 4 - every shape of a set the same rows; = rr3d.asm R3_FPL*
-FIELD_PLATE_LO = [["XXXX", "XXXX", ".XX."],
-                  ["XXX.", "XXXX", ".XX."],
-                  [".XX.", "XXXX", "XXX."],
-                  ["XX..", "XXXX", "..XX"]]
-FIELD_PLATE_HI = [["XXXXXX", "XXXXXX", ".XXXX.", "..XX.."],
-                  ["XXXX..", "XXXXXX", ".XXXXX", "...XX."],
-                  ["..XX..", ".XXXX.", "XXXXXX", "XXXX.."],
-                  ["XXX...", "XXXXX.", "..XXXX", "...XXX"]]
+# planar card: 320 pixels across) 2 rows, the HI set (the Hercules' smaller
+# pixels) 3 - every shape of a set the same rows (a row is a record: the
+# rows are the plate's price); = rr3d.asm R3_FPLR and r3_fplm
+FIELD_PLATE_LO = [["XXXX", "XXX."],
+                  ["XXX.", ".XXX"],
+                  [".XX.", "XXXX"],
+                  ["XX..", ".XXX"]]
+FIELD_PLATE_HI = [["XXXXXX", ".XXXXX", "..XX.."],
+                  ["XXXX..", "XXXXXX", "...XX."],
+                  ["..XX..", "XXXXXX", "XXXX.."],
+                  ["XXX...", ".XXXX.", "...XXX"]]
 
 
 def field_plates(fmt):
