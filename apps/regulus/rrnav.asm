@@ -1950,6 +1950,10 @@ nv_t_jump:
 .x:
     jmp nv_t_sel
 .roll:
+    mov ax, [NV + NVB_P]        ; the zone at P
+    mov [NP_R], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NP_R + 2], ax
     call nv_zone                ; AL = its danger, AH = its table
     mov [NP_W3], ax
     call nv_draw                ; decision 1: is there one
@@ -2078,8 +2082,8 @@ nv_draw:
     xor ah, ah
     ret
 
-; nv_zone - the zone at the block's P (zone_of: x and y only, the first that
-; holds it) -> AL = its danger, AH = its table; the system's own when none
+; nv_zone - the zone at the point NP_R (x, y: zone_of on x and y only, the
+; first that holds it) -> AL = its danger, AH = its table; the system's own when none
 nv_zone:
     mov al, [SY + 3]
     mov ah, 16
@@ -2121,7 +2125,7 @@ nv_zone:
     ret
 ; each: SI -> the zone -> CF=0 and AL = its danger when it holds P
 nv_zdisc:
-    mov ax, [NV + NVB_P]        ; dx = P.x - cx: |dx| <= r, |dy| <= r
+    mov ax, [NP_R]        ; dx = P.x - cx: |dx| <= r, |dy| <= r
     sub ax, [si + 1]
     jns .a
     neg ax
@@ -2129,7 +2133,7 @@ nv_zdisc:
     cmp ax, [si + 5]
     ja .no
     mov bx, ax
-    mov ax, [NV + NVB_P + 2]
+    mov ax, [NP_R + 2]
     sub ax, [si + 3]
     jns .b
     neg ax
@@ -2162,10 +2166,10 @@ nv_zring:
     xor bh, bh
     push si
     call nv_poi
-    mov ax, [NV + NVB_P]
+    mov ax, [NP_R]
     sub ax, [si]
     mov [NP_V], ax
-    mov ax, [NV + NVB_P + 2]
+    mov ax, [NP_R + 2]
     sub ax, [si + 2]
     mov [NP_V + 2], ax
     mov word [NP_V + 4], 0
@@ -2185,10 +2189,10 @@ nv_zlane:
     mov bl, [si + 1]            ; across <= half width, as products (no
     xor bh, bh                  ; divide: floor(S / ll) <= ll is S < ll (ll
     call nv_poi                 ; + 1))
-    mov ax, [NV + NVB_P]
+    mov ax, [NP_R]
     sub ax, [si]
     mov [NP_V], ax              ; px
-    mov ax, [NV + NVB_P + 2]
+    mov ax, [NP_R + 2]
     sub ax, [si + 2]
     mov [NP_V + 2], ax          ; py
     mov ax, [si]
@@ -3450,19 +3454,13 @@ nv_ntext:
     mov byte [di], 'K'
     inc di
     pop si                      ; the danger of the zone it lies in
-    mov ax, [NV + NVB_P]        ; (nv_zone reads the block's P: lent)
-    push ax
-    mov ax, [NV + NVB_P + 2]
-    push ax
-    mov ax, [si]
-    mov [NV + NVB_P], ax
+    mov ax, [si]                ; the zone at the POI
+    mov [NP_R], ax
     mov ax, [si + 2]
-    mov [NV + NVB_P + 2], ax
+    mov [NP_R + 2], ax
     push di
     call nv_zone
     pop di
-    pop word [NV + NVB_P + 2]
-    pop word [NV + NVB_P]
     cmp al, 24
     jbe .z
     mov byte [di], '!'
