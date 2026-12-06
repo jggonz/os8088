@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrscr.asm - REGULUS RUN's SCREENS module (slot M3)
 ;
-; NAV's SCREENS (docs/REGULUS-SPEC.md 17.12, 17.21): the PANEL in both its
+; NAV's SCREENS (REGULUS-SPEC 17.12, 17.21): the PANEL in both its
 ; forms (the console form over the lower console, the viewfinder in mode
 ; PANEL), the HAILS, the system MAP and the DOCK screen - Wave N6's code,
 ; which was rrnav.asm's until RR_ABI 17 gave it a slot of its own so that
