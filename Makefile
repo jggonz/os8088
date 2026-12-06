@@ -23714,15 +23714,15 @@ $(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc ap
 	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
-$(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc
+$(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc
 # VID is ONE SOURCE BUILT ONCE AN ADAPTER, as R3D is (REGULUS-SPEC 13): rrvid
 # the Hercules' (VIDH, RRM_VID), rrvidc the CGA's (VIDC, -DVIDB_CGA), each with
 # its one format's cockpit art; the door loads the one its adapter draws
-$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -DVIDB_CGA -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
-$(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc
+$(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc $(RRGEN)/rrsimeq.inc
 $(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py | $(BUILD)
 	python3 tools/rrpanel.py --emit $(RRGEN)
 # FLT's view of the reference simulator: the state block's offsets, the
@@ -23753,14 +23753,20 @@ $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS)) --part-compress $(PKGZBFMT)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
-$(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<
-$(BUILD)/regulus720.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 720 $(APPDATAFOLDER) -o $@ $<
-$(BUILD)/regulus120.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 $(APPDATAFOLDER) -o $@ $<
-$(BUILD)/regulus360.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 360 $(APPDATAFOLDER) -o $@ $<
+# REGULUS.ART beside the package: the portraits and the comms (REGULUS-SPEC
+# 13.5), data read into TABLES at the door - generated from the pilots' art
+# and comms.txt by tools/rrface.py, never committed
+RRART := $(BUILD)/rrart/REGULUS.ART
+$(RRART): tools/rrface.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
+	python3 tools/rrface.py --art $@
+$(BUILD)/regulus.img: $(BUILD)/regulus.o88 $(RRART) tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $< $(RRART)
+$(BUILD)/regulus720.img: $(BUILD)/regulus.o88 $(RRART) tools/os88disk.py
+	python3 tools/os88disk.py --size 720 $(APPDATAFOLDER) -o $@ $< $(RRART)
+$(BUILD)/regulus120.img: $(BUILD)/regulus.o88 $(RRART) tools/os88disk.py
+	python3 tools/os88disk.py --size 1200 $(APPDATAFOLDER) -o $@ $< $(RRART)
+$(BUILD)/regulus360.img: $(BUILD)/regulus.o88 $(RRART) tools/os88disk.py
+	python3 tools/os88disk.py --size 360 $(APPDATAFOLDER) -o $@ $< $(RRART)
 
 # Native WireBall art is reproducible from the committed imagegen source.
 apps/wireball/art/wbfront.inc: apps/wireball/art/splash-source.png tools/wbfront.py

@@ -9,6 +9,35 @@ module reads these assets yet).
     python3 tools/rrface.py --sizes         bytes per pilot per adapter, raw and RLE
     python3 tools/rrface.py --mock DIR --shot vga=P --shot cga=P --shot herc=P
                                              cockpit mock-ups and 2 fps GIFs (needs PIL)
+    python3 tools/rrface.py --art FILE       REGULUS.ART: the game's portraits and comms
+                                             (make regulus; REGULUS-SPEC 13.5)
+
+THE GAME'S FILE, REGULUS.ART (--art; REGULUS-SPEC 13.5), read whole into the
+shared TABLES segment by VID's INIT at the door - data, not a module's image,
+so it costs no slot and no module cache. Little-endian, offsets from its start:
+
+    0  'RRA', db 1             magic, version
+    4  dw size
+    6  dw the comm table
+    8  6 x dw                  a portrait asset by [adapter 0 herc, 1 cga,
+                               2 p16][side 0 own, 1 target]
+   20  the assets, then the comm table
+
+A portrait asset (RFA): the frames as overlay INDICES, never "the base's own"
+- each box's base pixels are an overlay of their own - so a frame change is
+one copy a box:
+
+    0  db base bytes a row, db rows, db planes, db overlays
+    4  dw the base's data (rows x bytes, plane by plane)
+    6  8 x (db eyes, db mouth)   overlay indices, FRAMES order
+   22  overlays x (db byte x, db row, db bytes, db rows, dw data)   portrait-local
+       bytes; the screen byte is the portrait's (x >> pixels-a-byte) + byte x
+
+The comm table: 11 x dw, a candidate list by RRCM_* code (0 = a fight's
+START, then DEATH .. DECOY: rrabi.inc); a list is db n, n x (db speaker - 0
+own pilot, 1 the target's, 2 the ship's computer - db chance /256, 0 always,
+dw pool); a pool is db n, n x (db length, the characters). COMM_MAP below is
+who answers which trigger.
 
 THE ART IS apps/regulus/art/pilots/*.face - hand-placed pixels, one grid per
 adapter: Regulus-16 role letters for the 320x200 portrait (mode 0Dh takes the
@@ -446,6 +475,179 @@ def pilots():
     return [Pilot(f) for f in sorted(glob.glob(os.path.join(SRCDIR, "*.face")))]
 
 
+# =====================================================================
+# THE GAME'S FILE (REGULUS-SPEC 13.5): --art
+# =====================================================================
+# Who speaks for a COMM (rrabi.inc RRCM_*; 0 = a fight's START, which VID
+# notices itself): candidates (speaker, trigger, chance of 256), one of them
+# picked by the flight's hash, then its chance. Speakers: 0 the own pilot
+# (OWN_VOICE), 1 the target's (TGT_VOICE), 2 the ship's COMPUTER.
+OWN_PILOT, TGT_PILOT = "VANCE", "KRAG"
+VOICES = {0: "PILOT", 1: "RAIDER", 2: "COMPUTER"}
+COMM_MAP = [
+    ("START", [(1, "START", 256), (0, "START", 256), (2, "START", 256)]),
+    ("DEATH", [(1, "KILL", 256), (0, "DEATH", 256), (2, "DEATH", 256)]),
+    ("KILL", [(1, "DEATH", 256), (0, "KILL", 256)]),
+    ("E_JUMP", [(1, "FLEE", 256), (0, "THEY_FLEE", 256)]),
+    ("MSL_IN", [(1, "MISSILE", 192), (2, "INCOMING", 192)]),
+    ("E_FLEE", [(1, "FLEE", 192), (0, "THEY_FLEE", 192), (2, "THEY_FLEE", 192)]),
+    ("P_SHDOWN", [(1, "YOUR_SHIELDS", 160)]),
+    ("E_SHDOWN", [(0, "YOUR_SHIELDS", 160), (1, "MY_SHIELDS", 160)]),
+    ("P_HURT", [(0, "TOOK_HIT", 96), (1, "GAVE_HIT", 96), (2, "TOOK_HIT", 96)]),
+    ("E_HURT", [(1, "TOOK_HIT", 96), (0, "GAVE_HIT", 96)]),
+    ("DECOY", [(0, "FLARE_OK", 160), (2, "FLARE_OK", 160), (1, "FLARE_OK", 160)]),
+]
+ART_ADP = ("herc", "cga", "p16")
+
+
+def art_asset(p, adp, base_off):
+    """The runtime portrait (module docstring, RFA) with every offset from
+    the ART file's start, the asset at base_off. -> bytes."""
+    A = ADP[adp]
+    g = A["grid"]
+    W, H = SIZE[g]
+    phase = A["at"][p.side][0] % A["ppb"]
+    base = part_pixels(p, adp, "base")
+    bdata, _b0, nb = pack_rect(base, 0, 0, W, H, adp, phase)
+    ovs, index = [], {}
+    for box in BOXES:
+        x, y, w, h = p.boxes[(g, box)]
+        for part in [None] + p.parts(box):
+            img = [row[:] for row in base]
+            if part is not None:
+                ov = part_pixels(p, adp, box + ":" + part)
+                for yy in range(h):
+                    for xx in range(w):
+                        img[y + yy][x + xx] = ov[yy][xx]
+            _d, b0, obn = pack_rect(img, x, y, w, h, adp, phase)
+            lo = b0 * A["ppb"] - phase
+            hi = (b0 + obn) * A["ppb"] - phase
+            data, b0, obn = pack_rect(img, max(0, lo), y, min(W, hi) - max(0, lo), h, adp, phase)
+            index[(box, part)] = len(ovs)
+            ovs.append((b0, y, obn, h, data))
+    hdr = bytearray([nb, H, A["planes"], len(ovs)])
+    head = 22 + 6 * len(ovs)
+    hdr += struct.pack("<H", base_off + head)
+    for f in FRAMES:
+        d = p.frames[f]
+        hdr += bytes([index[("eyes", d.get("eyes"))], index[("mouth", d.get("mouth"))]])
+    off = base_off + head + len(bdata)
+    recs = bytearray()
+    for b0, y, obn, h, data in ovs:
+        recs += struct.pack("<BBBBH", b0, y, obn, h, off)
+        off += len(data)
+    out = bytes(hdr + recs + bdata + b"".join(o[4] for o in ovs))
+    assert len(hdr) + len(recs) == head
+    return out
+
+
+def art_file():
+    """REGULUS.ART (module docstring), deterministic."""
+    ps = {q.name: q for q in pilots()}
+    own, tgt = ps[OWN_PILOT], ps[TGT_PILOT]
+    assert own.side == 0 and tgt.side == 1, "the own pilot is side 0, the target's 1"
+    body = bytearray(20)
+    dirw = []
+    for adp in ART_ADP:
+        for p in (own, tgt):
+            dirw.append(len(body))
+            body += art_asset(p, adp, len(body))
+    c = comms()
+    cpos = len(body)
+    body += bytes(2 * len(COMM_MAP))
+    pools = {}
+    lists = []
+    for code, (name, cands) in enumerate(COMM_MAP):
+        ok = []
+        for spk, trig, ch in cands:
+            lines = [t for tr, t in c.get(VOICES[spk], []) if tr == trig]
+            if lines:
+                ok.append((spk, trig, ch, lines))
+        lists.append(ok)
+    for code, ok in enumerate(lists):
+        struct.pack_into("<H", body, cpos + 2 * code, len(body))
+        lst = bytearray([len(ok)])
+        body += bytes(1 + 4 * len(ok))
+        at = len(body) - 4 * len(ok)
+        for k, (spk, trig, ch, lines) in enumerate(ok):
+            key = (VOICES[spk], trig)
+            if key not in pools:
+                pools[key] = None
+            body[at + 4 * k] = spk
+            body[at + 4 * k + 1] = ch & 255
+            lst.append(0)
+        body[at - 1] = len(ok)
+        lists[code] = (ok, at)
+    for key in sorted(pools, key=lambda k: (list(VOICES.values()).index(k[0]), TRIGGERS.index(k[1]))):
+        pools[key] = len(body)
+        lines = [t for tr, t in c[key[0]] if tr == key[1]]
+        body.append(len(lines))
+        for t in lines:
+            body.append(len(t))
+            body += t.encode("ascii")
+    for code, (ok, at) in enumerate(lists):
+        for k, (spk, trig, ch, lines) in enumerate(ok):
+            struct.pack_into("<H", body, at + 4 * k + 2, pools[(VOICES[spk], trig)])
+    body[0:4] = b"RRA\x01"
+    struct.pack_into("<HH", body, 4, len(body), cpos)
+    struct.pack_into("<6H", body, 8, *dirw)
+    return bytes(body)
+
+
+def art_check(b):
+    """A second reader of REGULUS.ART: every frame decodes to the art, every
+    comm list names a pool whose lines fit the message line."""
+    assert b[:4] == b"RRA\x01" and struct.unpack_from("<H", b, 4)[0] == len(b)
+    ps = {q.name: q for q in pilots()}
+    for k, off in enumerate(struct.unpack_from("<6H", b, 8)):
+        adp, p = ART_ADP[k // 2], ps[(OWN_PILOT, TGT_PILOT)[k & 1]]
+        A = ADP[adp]
+        nb, H, planes, nov = b[off:off + 4]
+        boff = struct.unpack_from("<H", b, off + 4)[0]
+        recs = [struct.unpack_from("<BBBBH", b, off + 22 + 6 * j) for j in range(nov)]
+        ppb, bpp = A["ppb"], A["bpp"]
+        phase = A["at"][p.side][0] % ppb
+        for fi, f in enumerate(FRAMES):
+            scr = {}
+
+            def put(o, b0, y0, obn, h):
+                for pl in range(planes):
+                    for y in range(h):
+                        for bb in range(obn):
+                            v = b[o + (pl * h + y) * obn + bb]
+                            for q in range(ppb):
+                                sx = (b0 + bb) * ppb + q
+                                if planes == 4:
+                                    bit = (v >> (7 - q)) & 1
+                                    old = scr.get((sx, y0 + y), 0)
+                                    scr[(sx, y0 + y)] = (old & ~(1 << pl)) | (bit << pl)
+                                else:
+                                    scr[(sx, y0 + y)] = (v >> (8 - bpp * (q + 1))) & ((1 << bpp) - 1)
+            put(boff, 0, 0, nb, H)
+            for j in (b[off + 6 + 2 * fi], b[off + 7 + 2 * fi]):
+                b0, y, obn, h, o = recs[j]
+                put(o, b0, y, obn, h)
+            W = SIZE[A["grid"]][0]
+            got = [[scr[(x + phase, y)] for x in range(W)] for y in range(H)]
+            if got != frame_pixels(p, adp, f):
+                raise FaceError("REGULUS.ART: %s %s %s does not decode to its art" % (p.name, adp, f))
+    cpos = struct.unpack_from("<H", b, 6)[0]
+    n = 0
+    for code in range(len(COMM_MAP)):
+        lo = struct.unpack_from("<H", b, cpos + 2 * code)[0]
+        for k in range(b[lo]):
+            spk, ch, pool = struct.unpack_from("<BBH", b, lo + 1 + 4 * k)
+            assert spk in VOICES
+            q = pool + 1
+            for _ in range(b[pool]):
+                ln = b[q]
+                t = b[q + 1:q + 1 + ln].decode("ascii")
+                assert 0 < ln <= MSG_CELLS and all(32 <= ord(ch_) < 96 for ch_ in t), t
+                q += 1 + ln
+                n += 1
+    return n
+
+
 def sizes(ps):
     rows = []
     for p in ps:
@@ -552,6 +754,11 @@ def selfcheck():
                 if unrle(rle(blk)) != blk:
                     raise FaceError("%s %s: RLE does not round-trip" % (p.name, adp))
     c = comms()
+    art = art_file()
+    if art != art_file():
+        raise FaceError("REGULUS.ART: not deterministic")
+    na = art_check(art)
+    print("rrface: REGULUS.ART %d bytes, %d comm candidates' lines decode" % (len(art), na))
     print("rrface: %d pilots, %d frames x %d adapters each decode to their art; "
           "%d comm lines in %d voices fit the %d-cell line"
           % (len(ps), len(FRAMES), len(ADP), sum(len(v) for v in c.values()), len(c), MSG_CELLS))
@@ -689,8 +896,17 @@ def main():
     ap.add_argument("--mock", metavar="DIR")
     ap.add_argument("--shot", action="append", default=[], metavar="ADP=PNG")
     ap.add_argument("--taunt", default="YOUR CARGO OR YOUR LIFE"[:20])
+    ap.add_argument("--art", metavar="FILE")
     a = ap.parse_args()
     try:
+        if a.art:
+            art = art_file()
+            art_check(art)
+            os.makedirs(os.path.dirname(os.path.abspath(a.art)), exist_ok=True)
+            with open(a.art + ".tmp", "wb") as f:
+                f.write(art)
+            os.replace(a.art + ".tmp", a.art)
+            print("rrface: %s, %d bytes" % (a.art, len(art)))
         if a.selfcheck:
             selfcheck()
         if a.emit:

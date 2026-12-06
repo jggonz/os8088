@@ -28,12 +28,18 @@
     cpu 8086
 %include "os88api.inc"
 %include "rrabi.inc"
+%include "rrsimeq.inc"              ; rrsim's EV_* (the faces' events, 13.5)
 %ifdef VIDB_CGA
  %define VID_ID RRM_VIDC
+ VID_ADP equ 1                      ; REGULUS.ART's adapter (13.5)
+ %define VID_HUDPLAIN vid_hud       ; the HUD verb, and with the portraits
 %else
  %define VIDB_HERC
  %define VID_ID RRM_VID
+ VID_ADP equ 0
+ %define VID_HUDPLAIN vid_vhud
 %endif
+%define VID_HUDANIM vid_ahud
 
     RR_MODULE VID_ID, RRS_V
         RR_VERB vid_init            ; 0 INIT
@@ -49,6 +55,7 @@
 %endif
         RR_VERB vid_pick            ; 6 RRV_V_PICK
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
+        RR_VERB vid_opts            ; 8 RRV_V_OPTS (rrvidhud.inc, 5.4)
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -67,6 +74,9 @@ vid_init:
     inc ax
 .ng:
     mov [vid_glf], al
+    mov byte [vid_aok], 0           ; no portraits until a mode set draws them
+    call vid_artld                  ; REGULUS.ART into TABLES (13.5)
+    call vid_optap                  ; (the plain HUD verb)
 vid_exit:                           ; a flipping mode: page 0 back first
 %ifdef VIDB_HERC
     cmp byte [vid_flip], 0          ; (rrvidhud.inc; REGULUS-SPEC 8.4)
@@ -122,6 +132,8 @@ vid_cand:   db FSXM_CGA320, 0FFh
 ; block. Fills the geometry record in OUR context block (the spine copies it
 ; to every module), builds the row table and draws the view's frame.
 vid_setup:
+    mov byte [vid_aok], 0           ; (vid_pinit: the panel's portraits)
+    call vid_optap
     push ds
     pop es
     mov di, vid_fsi
@@ -288,6 +300,12 @@ vid_setup:
 %endif
     clc
     retf
+
+; RRV_V_HUD with the PORTRAITS on (13.5; vid_optap puts it in the verb table):
+; the faces, then the HUD verb there was
+vid_ahud:
+    call vid_acheck
+    jmp VID_HUDPLAIN
 
 %ifdef VIDB_HERC
 ; vid_hcopy - page 0 to page 1, the whole 32KB (the mode set cleared page 0
@@ -783,7 +801,8 @@ VVAR vid_bmode, 1
 VVAR vid_ndh2, 2
 VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
 VVAR vid_dg, 4
-VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
+VVAR vid_iv, VIV_SIZE           ; SCENE's INSTRUMENT block, NOTE and RRSX,
+                                ; and the words derived from them
 VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
@@ -811,6 +830,7 @@ VVAR vid_kicp, 2
 VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+%include "rrvidbss.inc"         ; the urgent count, the portraits and comms
 VVAR vid_scan, 1408             ; the scanner's background (rrpanel SCAN_SAVE)
 VID_BSS     equ (vid_dl - rr_image_end) + VB
     RR_MODULE_END VID_BSS

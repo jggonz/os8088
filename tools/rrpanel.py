@@ -87,12 +87,62 @@ MAT = {n: i for i, (n, *_) in enumerate(MATERIALS)}
 # =====================================================================
 # instruments (rrvid.asm reads these records; REGULUS-SPEC 13.3)
 # =====================================================================
-IT_HBAR, IT_VBAR, IT_TEXT, IT_SCAN = 1, 2, 3, 4
-TS_RANGE, TS_NAME, TS_MSG, TS_FPS = 0, 1, 2, 3
+IT_HBAR, IT_VBAR, IT_TEXT, IT_SCAN, IT_STEXT = 1, 2, 3, 4, 5
+TS_RANGE, TS_NAME, TS_MSG, TS_FPS, TS_AMMO, TS_LOCK, TS_WARN = 0, 1, 2, 3, 4, 5, 6
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
-# follows it (rrabi.inc RRSI_*)
-SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24}
-TEXTLEN = {TS_RANGE: 6, TS_NAME: 7, TS_MSG: 20, TS_FPS: 4}   # each <= RP_TEXTMAX (22)
+# follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
+# and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the
+# HIT lamp (RRSX_PFLASH not 0), dw 1, its maximum
+RP_DV = 40 + 22 + 18
+SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
+       "hit": RP_DV}
+TEXTLEN = {TS_RANGE: 6, TS_NAME: 7, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
+           TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4}
+# THE SMALL FONT (REGULUS-SPEC 13.4): the readout's face on 320x200 (CGA and
+# mode 0Dh), where the 8x8 glyphs are huge - a 3x5 glyph in a 4x6 cell, 32..95
+# (lower case as upper). A cell is a CGA byte, half a mode 0Dh byte; Hercules
+# keeps the 8x8 glyphs, which are its own small size at 720x348.
+SFONT = {
+    " ": "... ... ... ... ...", "!": ".#. .#. .#. ... .#.", '"': "#.# #.# ... ... ...",
+    "#": "#.# ### #.# ### #.#", "$": ".## ##. .#. .## ##.", "%": "#.. ..# .#. #.. ..#",
+    "&": ".#. #.# .#. #.# .##", "'": ".#. .#. ... ... ...", "(": "..# .#. .#. .#. ..#",
+    ")": "#.. .#. .#. .#. #..", "*": "... #.# .#. #.# ...", "+": "... .#. ### .#. ...",
+    ",": "... ... ... .#. #..", "-": "... ... ### ... ...", ".": "... ... ... ... .#.",
+    "/": "..# ..# .#. #.. #..", "0": "### #.# #.# #.# ###", "1": ".#. ##. .#. .#. ###",
+    "2": "### ..# ### #.. ###", "3": "### ..# .## ..# ###", "4": "#.# #.# ### ..# ..#",
+    "5": "### #.. ### ..# ###", "6": "### #.. ### #.# ###", "7": "### ..# .#. .#. .#.",
+    "8": "### #.# ### #.# ###", "9": "### #.# ### ..# ###", ":": "... .#. ... .#. ...",
+    ";": "... .#. ... .#. #..", "<": "..# .#. #.. .#. ..#", "=": "... ### ... ### ...",
+    ">": "#.. .#. ..# .#. #..", "?": "### ..# .#. ... .#.", "@": "### #.# #.# #.. ###",
+    "A": ".#. #.# ### #.# #.#", "B": "##. #.# ##. #.# ##.", "C": ".## #.. #.. #.. .##",
+    "D": "##. #.# #.# #.# ##.", "E": "### #.. ##. #.. ###", "F": "### #.. ##. #.. #..",
+    "G": ".## #.. #.# #.# .##", "H": "#.# #.# ### #.# #.#", "I": "### .#. .#. .#. ###",
+    "J": "..# ..# ..# #.# .#.", "K": "#.# #.# ##. #.# #.#", "L": "#.. #.. #.. #.. ###",
+    "M": "#.# ### ### #.# #.#", "N": "##. #.# #.# #.# #.#", "O": ".#. #.# #.# #.# .#.",
+    "P": "##. #.# ##. #.. #..", "Q": ".#. #.# #.# ##. .##", "R": "##. #.# ##. #.# #.#",
+    "S": ".## #.. .#. ..# ##.", "T": "### .#. .#. .#. .#.", "U": "#.# #.# #.# #.# ###",
+    "V": "#.# #.# #.# #.# .#.", "W": "#.# #.# ### ### #.#", "X": "#.# #.# .#. #.# #.#",
+    "Y": "#.# #.# .#. .#. .#.", "Z": "### ..# .#. #.. ###", "[": "##. #.. #.. #.. ##.",
+    "\\": "#.. #.. .#. ..# ..#", "]": ".## ..# ..# ..# .##", "^": ".#. #.# ... ... ...",
+    "_": "... ... ... ... ###",
+}
+
+
+def sfont_rows(ch):
+    """A character's six rows as 4-bit nibbles (bit 3 the cell's left pixel)."""
+    o = ord(ch.upper())
+    g = SFONT.get(chr(o) if 32 <= o < 96 else "?")
+    rows = [sum(8 >> k for k, c in enumerate(r) if c == "#") for r in g.split()]
+    return rows + [0]
+
+
+def sfont_bytes():
+    """rp_sfont: 64 glyphs x 3 bytes - rows 0/1, 2/3, 4/5 as high/low nibbles."""
+    out = bytearray()
+    for o in range(32, 96):
+        r = sfont_rows(chr(o))
+        out += bytes(((r[0] << 4) | r[1], (r[2] << 4) | r[3], (r[4] << 4) | r[5]))
+    return bytes(out)
 
 # bar and track patterns, card bytes by row & 3
 PATS = {
@@ -102,6 +152,8 @@ PATS = {
         "half":   (0xFF, 0x00, 0xFF, 0xFF),     # energy: one line in four out
         "track":  (0x00, 0x00, 0x88, 0x00),
         "vtrack": (0x00, 0x18, 0x00, 0x00),     # a dotted spine up the gauge
+        "lampon": (0xFF, 0xFF, 0xFF, 0xFF),     # the HIT lamp, lit...
+        "lampoff": (0x00, 0x00, 0x00, 0x00),    # ...and dark
     },
     "cga": {
         "cyan":   (0x55, 0x55, 0x55, 0x55),
@@ -110,6 +162,8 @@ PATS = {
         "segw":   (0xFC, 0xFC, 0xFC, 0xFC),
         "track":  (0x00, 0x00, 0x04, 0x00),
         "vtrack": (0x00, 0x14, 0x00, 0x00),
+        "lampon": (0xAA, 0xAA, 0xAA, 0xAA),
+        "lampoff": (0x00, 0x00, 0x00, 0x00),
     },
     # mode 0Dh: a Regulus-16 ROLE by row & 3 (the planar bar is a colour a
     # row: a pattern across a row would cost a mask a byte). The LO layout's
@@ -121,6 +175,8 @@ PATS = {
         "segw":   ("white", "white", "white", "grey1"),    # a segmented gauge
         "track":  ("black", "black", "grey1", "black"),
         "vtrack": ("black", "steel1", "black", "black"),
+        "lampon": ("red2",) * 4,
+        "lampoff": ("black",) * 4,
     },
 }
 # text colour combos: Hercules an XOR byte; CGA (fg, bg) 2-bit colours
@@ -275,13 +331,24 @@ def herc_layout(c):
     c.hline(0, W - 1, sy, "hilite")
     c.hline(0, W - 1, sy + 1, "mid")
     # --- side consoles: two vertical gauges each -------------------------
-    gy0, gy1 = 122, 222                    # gauge rows (inclusive top, bottom)
+    # (Wave 7: a PORTRAIT above each pair, 48 x 44 at PORTRAIT_AT, and the
+    # gauges 53 rows where they were 101; the OWN side's HIT lamp under its
+    # portrait - REGULUS-SPEC 13.5)
+    gy0, gy1 = 170, 222                    # gauge rows (inclusive top, bottom)
+    ty0 = 122                              # the panel's top was gy0 - 22 here
     for side, (names, srcs, title) in enumerate(((("SHD", "HUL"), ("shield", "hull"), "OWN"),
                                                 (("SHD", "HUL"), ("eshield", "ehull"), "TGT"))):
         bx = 16 if side == 0 else W - 16 - 104
-        c.bevel(bx - 6, gy0 - 22, 116, gy1 - gy0 + 42, "frame2", "hilite", "shade")
-        c.bevel(bx + 32, gy0 - 18, 40, 12, "well", "hilite", "shade", sunken=True)
-        labels.append((bx + 40, gy0 - 16, "norm", title))
+        c.bevel(bx - 6, ty0 - 22, 116, gy1 - ty0 + 42, "frame2", "hilite", "shade")
+        c.bevel(bx + 32, ty0 - 18, 40, 12, "well", "hilite", "shade", sunken=True)
+        labels.append((bx + 40, ty0 - 16, "norm", title))
+        px, py = PORTRAIT_AT["herc"][side]
+        c.frame(px - 1, py - 1, 50, 46, "rim")
+        c.rect(px, py, 48, 44, "well")
+        if side == 0:
+            c.rect(px - 1, py + 46, 50, 2, "well")
+            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 46, len=50, h=2,
+                                fill="lampon", track="lampoff"))
         for k in range(2):
             gx = bx + 8 + k * 56
             c.bevel(gx - 4, gy0 - 2, 32, gy1 - gy0 + 5, "well", "hilite", "shade", sunken=True)
@@ -333,8 +400,13 @@ def herc_layout(c):
     c.bevel(tx - 4, ty + 26, 232, 16, "well", "hilite", "shade", sunken=True)
     labels.append((tx + 8, ty + 30, "norm", "RANGE"))
     inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + 8 + 9 * 8, y=ty + 30, combo="norm"))
-    # warning stripes under the target block, and the frame-rate readout
-    c.poly([(tx - 4, ty + 52), (tx + 228, ty + 52), (tx + 228, ty + 60), (tx - 4, ty + 60)], "warn")
+    # THE READOUT (Wave 7, REGULUS-SPEC 13.5) where the warning stripes were:
+    # rounds and flares, the missile lock, the missile warning (the last two
+    # URGENT: looked at every pass, after the HIT lamp)
+    c.bevel(tx - 4, ty + 48, 232, 14, "well", "hilite", "shade", sunken=True)
+    inst.append(dict(type=IT_TEXT, src=TS_AMMO, x=tx + 8, y=ty + 51, combo="norm"))
+    inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 72, y=ty + 51, combo="norm"))
+    inst.insert(1, dict(type=IT_TEXT, src=TS_WARN, x=tx + 176, y=ty + 51, combo="norm"))
     c.bevel(tx - 4, ty + 64, 96, 12, "well", "hilite", "shade", sunken=True)
     labels.append((tx, ty + 66, "norm", "FPS"))
     inst.append(dict(type=IT_TEXT, src=TS_FPS, x=tx + 32, y=ty + 66, combo="norm"))
@@ -354,13 +426,23 @@ def lo_layout(c):
     for x in range(vx + 16, vx + vw, 56):
         c.rect(x, 3, 2, 2, "rivet")
     c.frame(vx - 1, vy - 1, vw + 2, vh + 2, "rim")
-    # side gauges: own ship left, the target right
-    gy0, gy1 = 22, 118
+    # side gauges: own ship left, the target right - Wave 7: a PORTRAIT
+    # above each pair (24 x 28 at PORTRAIT_AT, a frame round it) and the
+    # gauges 65 rows where they were 97; the OWN side's HIT lamp under its
+    # portrait (REGULUS-SPEC 13.5)
+    gy0, gy1 = 54, 118
+    ty0 = 22                               # the panel's top was gy0 - 14 here
     for side, srcs in enumerate((("shield", "hull"), ("eshield", "ehull"))):
         bx = 0 if side == 0 else vx + vw + 1          # the post: 31 pixels
         lx = 4 if side == 0 else vx + vw + 4          # (byte aligned)
-        c.bevel(bx, gy0 - 14, vx - 1, gy1 - gy0 + 26, "frame2", "hilite", "shade")
-        labels.append((lx, gy0 - 12, ("white", "mag")[side], ("OWN", "TGT")[side]))
+        c.bevel(bx, ty0 - 14, vx - 1, gy1 - ty0 + 26, "frame2", "hilite", "shade")
+        labels.append((lx, ty0 - 12, ("white", "mag")[side], ("OWN", "TGT")[side]))
+        px, py = PORTRAIT_AT["lo"][side]
+        c.frame(px - 1, py - 1, 26, 30, "shade")
+        c.rect(px, py, 24, 28, "well")
+        if side == 0:
+            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 29, len=26, h=2,
+                                fill="lampon", track="lampoff"))
         for k in range(2):
             gx = lx + k * 12
             c.bevel(gx - 1, gy0 - 1, 10, gy1 - gy0 + 3, "well", "shade", "hilite")
@@ -416,13 +498,23 @@ def lo_layout(c):
     c.rect(tx, ly + 12, 108, 10, "well")
     labels.append((tx + to, ly + 13, "cyan", "RNG"))
     inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + to + 4 * 8, y=ly + 13, combo="white"))
-    c.poly([(tx, ly + 27), (tx + 108, ly + 27), (tx + 108, ly + 33), (tx, ly + 33)], "warn")
+    # THE READOUT (Wave 7, REGULUS-SPEC 13.5) where the warning stripes were,
+    # in the SMALL FONT (4x6 cells, a CGA byte, half a mode 0Dh byte): rounds
+    # and flares, the missile lock, the missile warning (the last two URGENT)
+    c.rect(tx, ly + 25, 108, 10, "well")
+    inst.append(dict(type=IT_STEXT, src=TS_AMMO, x=216, y=ly + 27, combo="white"))
+    inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=240, y=ly + 27, combo="cyan"))
+    inst.insert(1, dict(type=IT_STEXT, src=TS_WARN, x=288, y=ly + 27, combo="mag"))
     # the foot of the console
     c.hline(0, W - 1, H - 1, "shade")
     return inst, labels
 
 
 LAYOUTS = {"herc": herc_layout, "lo": lo_layout}
+# the portraits' places (tools/rrface.py ADP's "at": the assets are shifted to
+# these screens' byte phases), own then the target's
+PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
+NURGENT = 3            # the first instruments: looked at every pass (13.3)
 
 
 # =====================================================================
@@ -647,7 +739,7 @@ def scan_box(adapter, s):
 # =====================================================================
 # the include rrvid.asm assembles (REGULUS-SPEC 13.2)
 # =====================================================================
-RPH_SIZE = 28
+RPH_SIZE = 40
 
 
 def emit(outdir):
@@ -658,13 +750,18 @@ def emit(outdir):
          "RPH_CMB equ 8", "RPH_DOT equ 10", "RPH_SBX equ 12", "RPH_SBY equ 14",
          "RPH_SBW equ 16", "RPH_SBH equ 18", "RPH_NINST equ 20", "RPH_PPS equ 21",
          "RPH_BPP equ 22", "RPH_STRIDE equ 23", "RPH_VX equ 24", "RPH_VY equ 26",
+         "RPH_NURG equ 28", "RPH_PX0 equ 30", "RPH_PY0 equ 32", "RPH_PX1 equ 34",
+         "RPH_PY1 equ 36", "RPH_SFONT equ 38",
          "RPH_SIZE equ %d" % RPH_SIZE,
          "RPI_TYPE equ 0", "RPI_SRC equ 1", "RPI_X equ 2", "RPI_Y equ 4", "RPI_LEN equ 6",
          "RPI_AUX equ 8", "RPI_FILL equ 9", "RPI_TRACK equ 10", "RPI_SIZE equ 12",
          "IT_HBAR equ %d" % IT_HBAR, "IT_VBAR equ %d" % IT_VBAR,
          "IT_TEXT equ %d" % IT_TEXT, "IT_SCAN equ %d" % IT_SCAN,
+         "IT_STEXT equ %d" % IT_STEXT,
          "TS_RANGE equ %d" % TS_RANGE, "TS_NAME equ %d" % TS_NAME,
          "TS_MSG equ %d" % TS_MSG, "TS_FPS equ %d" % TS_FPS,
+         "TS_AMMO equ %d" % TS_AMMO, "TS_LOCK equ %d" % TS_LOCK, "TS_WARN equ %d" % TS_WARN,
+         "RP_DV equ %d" % RP_DV,
          "RP_MAXINST equ 16", "RP_TEXTMAX equ 22"]
     sizes = {}
     L.append("%ifndef VID_P16                     ; VID's (VP assembles rp_p16 alone)")
@@ -693,6 +790,9 @@ def emit(outdir):
         L.append("    dw %d, %d, %d, %d" % (sbx, sby, sbw, sbh))
         L.append("    db %d, %d, %d, %d" % (len(inst), {8: 3, 4: 2}[ppb], A["bpp"], A["stride"]))
         L.append("    dw %d, %d" % A["view"][:2])
+        pa = PORTRAIT_AT[A["layout"]]
+        L.append("    dw %d, %d, %d, %d, %d, %s" % (NURGENT, pa[0][0], pa[0][1], pa[1][0], pa[1][1],
+                                                 "0" if adapter == "herc" else "rp_sfont"))
         assert len(inst) <= 16
         L.append("%s_inst:" % pfx)
         for i in inst:
@@ -703,7 +803,7 @@ def emit(outdir):
                 aux = i["h"] if t == IT_HBAR else i["w"]
                 rec = (t, i["src"], i["x"], i["y"], i["len"], aux,
                        pnames.index(i["fill"]), pnames.index(i["track"]))
-            elif t == IT_TEXT:
+            elif t in (IT_TEXT, IT_STEXT):
                 assert i["x"] % ppb == 0, (adapter, i)
                 rec = (t, i["src"], i["x"], i["y"], TEXTLEN[i["src"]], cnames.index(i["combo"]), 0, 0)
             else:
@@ -744,6 +844,11 @@ def emit(outdir):
             data += [0] * (5 - len(data))
             L.append("    db %d, %d, 0x%02X, %s" % (len(rows_), len(rows_[0]), fill,
                                                      ", ".join("0x%02X" % b for b in data)))
+        if adapter != "herc":
+            L.append("rp_sfont:                           ; the small font (REGULUS-SPEC 13.4)")
+            sf = sfont_bytes()
+            for i in range(0, len(sf), 24):
+                L.append("    db " + ", ".join("0x%02X" % b for b in sf[i:i + 24]))
         L.append("%s_art:" % pfx)
         for i in range(0, len(stream), 24):
             L.append("    db " + ", ".join(str(b) for b in stream[i:i + 24]))
@@ -773,6 +878,8 @@ def emit(outdir):
     L.append("    dw %d, %d, %d, %d" % (sbx, sby, sbw, sbh))
     L.append("    db %d, %d, %d, %d" % (len(inst), 3, 1, A["stride"]))
     L.append("    dw %d, %d" % A["view"][:2])
+    pa = PORTRAIT_AT["lo"]
+    L.append("    dw %d, %d, %d, %d, %d, rp_sfont" % (NURGENT, pa[0][0], pa[0][1], pa[1][0], pa[1][1]))
     L.append("%s_inst:" % pfx)
     for i in inst:
         t = i["type"]
@@ -780,12 +887,16 @@ def emit(outdir):
             aux = i["h"] if t == IT_HBAR else vbar_bytes(adapter, i)
             rec = (t, i["src"], i["x"], i["y"], i["len"], aux,
                    pnames.index(i["fill"]), pnames.index(i["track"]))
-        elif t == IT_TEXT:
+        elif t in (IT_TEXT, IT_STEXT):
             assert i["x"] % 8 == 0, (adapter, i)
             rec = (t, i["src"], i["x"], i["y"], TEXTLEN[i["src"]], cnames.index(i["combo"]), 0, 0)
         else:
             rec = (t, 0, i["x"], i["y"], i["len"], i["ry"], 0, 0)
         L.append("    db %d, %d\n    dw %d, %d, %d\n    db %d, %d, %d, 0" % rec)
+    L.append("rp_sfont:                           ; the small font (REGULUS-SPEC 13.4)")
+    sf = sfont_bytes()
+    for i in range(0, len(sf), 24):
+        L.append("    db " + ", ".join("0x%02X" % b for b in sf[i:i + 24]))
     L.append("%s_lab:" % pfx)
     for x, y, cmb, text in labels:
         L.append("    dw %d, %d\n    db %d, %d, '%s'" % (x, y, cnames.index(cmb), len(text), text))
@@ -832,10 +943,11 @@ DAC_RGB = [tuple(v * 255 // 63 for v in rgb) for rgb in RT.DAC]
 SCAN_SAVE = 1408     # rrvid's vid_scan: the scanner's saved background
 SCAN_SAVE_P16 = 1600  # rrvp's: four planes of it
 ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0, 1),
-            ehull=(0, 1), text=" " * 24, dot=None)
+            ehull=(0, 1), hit=(0, 1), text=" " * 24, dot=None)
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
-              msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True))
+              msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
+              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!")
 
 
 def instrument_values(adapter, inst, s, rows, glyphs):
@@ -862,7 +974,8 @@ def instrument_values(adapter, inst, s, rows, glyphs):
         sh = 8 - bpp * (x % ppb + 1)
         return (b >> sh) & ((1 << bpp) - 1)
 
-    names = {4: "speed", 8: "energy", 12: "shield", 16: "hull", 20: "eshield", 24: "ehull"}
+    names = {4: "speed", 8: "energy", 12: "shield", 16: "hull", 20: "eshield", 24: "ehull",
+             RP_DV: "hit"}
     for i in inst:
         t = i["type"]
         if t == IT_HBAR:
@@ -885,14 +998,18 @@ def instrument_values(adapter, inst, s, rows, glyphs):
                     continue
                 for xb in range(i["x"] // ppb, i["x"] // ppb + i["w"]):
                     rows[y][xb] = pats[p.index(i["fill"] if fill else i["track"])][y & 3]
-        elif t == IT_TEXT:
+        elif t in (IT_TEXT, IT_STEXT):
             r = s.get("range", 0)        # rrvidhud.inc vid_format's two forms
             rng = ("%d.%02dKM" % divmod(r // 20, 100) if r < 20000
                    else "%2d.%dKM" % divmod(r // 200, 10))
             text = s.get("text") or {TS_RANGE: rng,
-                    TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"]}[i["src"]]
-            draw_text(adapter, rows, i["x"], i["y"], text[:TEXTLEN[i["src"]]].ljust(TEXTLEN[i["src"]]),
-                      i["combo"], glyphs)
+                    TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"],
+                    TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"]}[i["src"]]
+            text = text[:TEXTLEN[i["src"]]].ljust(TEXTLEN[i["src"]])
+            if t == IT_STEXT:
+                draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])
+            else:
+                draw_text(adapter, rows, i["x"], i["y"], text, i["combo"], glyphs)
         elif t == IT_SCAN and s["dot"]:
             dx, dy, front = s["dot"]
             spr, col = DOTS[adapter][0 if front else 1]
@@ -928,6 +1045,25 @@ def draw_text(adapter, rows, x, y, text, combo, glyphs):
                     xx = x + k * 8 + q
                     b = xx // ppb
                     sh = 8 - 2 * (xx % ppb + 1)
+                    rows[y + r][b] = (rows[y + r][b] & ~(3 << sh)) | (v << sh)
+
+
+def draw_stext(adapter, rows, x, y, text, combo):
+    """The small font (sfont_rows): a 4x6 cell a character, opaque."""
+    cmb = dict(COMBOS[adapter])[combo]
+    fg, bg = cmb
+    for k, ch in enumerate(text):
+        g = sfont_rows(ch)
+        for r in range(6):
+            for q in range(4):
+                on = g[r] >> (3 - q) & 1
+                xx = x + 4 * k + q
+                if adapter == "p16":
+                    rows[y + r][xx] = RT.ROLE[fg if on else bg]
+                else:
+                    v = fg if on else bg
+                    b = xx // 4
+                    sh = 8 - 2 * (xx % 4 + 1)
                     rows[y + r][b] = (rows[y + r][b] & ~(3 << sh)) | (v << sh)
 
 
