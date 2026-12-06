@@ -55,6 +55,7 @@ import os88marty                                            # noqa: E402
 import os88mouse                                            # noqa: E402
 import os88sym                                              # noqa: E402
 import dispcp                                               # noqa: E402
+import os88geom                                             # noqa: E402
 from os88geom import (VID_CTX_SZ, VID_CTX_VX, VID_CTX_VY,   # noqa: E402
                       VID_CTX_CW, VID_CTX_CH, WIN_SIZE, W_TITLE, KERNEL_SEG)
 
@@ -252,6 +253,8 @@ def leg(image, apps, machine, tree, say):
             sys.exit("dispseam: the reference position is not clear of the "
                      "seam")
         solo = bar(m, disp, (r[0], r[1], r[0] + r[2], r[1] + TITLE_H))
+        th_solo = next(o.title_h for o in os88geom.windows(m, S)
+                       if o.i == slot)
         ph = phase(r[0], r[2])
         say("solo     at x=%d, pen %d: %d lit" % (r[0], pen(r[0], r[2]),
                                                   lit(solo)))
@@ -269,6 +272,28 @@ def leg(image, apps, machine, tree, say):
         strad = bar(m, disp, (t[0], t[1], t[0] + t[2], t[1] + TITLE_H))
         say("straddle at x=%d, pen %d (%d px of the cell past the seam): "
             "%d lit" % (t[0], pen(t[0], t[2]), ph, lit(strad)))
+        # THE REFERENCE MUST HAVE THE SAME TITLE HEIGHT. SPEC.md 11.95's
+        # framed inset is 16 on CGA and 18 on the other displays, and a
+        # window reaching onto the CGA takes 16: on the Hercules-primary
+        # machine the solo bar (wholly on the Hercules) was drawn at 18 and
+        # the straddling one at 16 - the same caption one row higher, 3,832
+        # pixels of "difference" that were the inset and not the seam. Take
+        # the reference wholly on the display whose height the straddle got
+        th = lambda: next(o.title_h for o in os88geom.windows(m, S)
+                          if o.i == slot)
+        ts = th()
+        if ts != th_solo:
+            r = move_to(seam + 64)          # wholly on display 1
+            if r[0] < seam or r[0] + r[2] > seam + disp[1][3]:
+                sys.exit("dispseam: the reference cannot sit wholly on "
+                         "display 1")
+            if th() != ts or phase(r[0], r[2]) != ph:
+                sys.exit("dispseam: no reference with the straddle's title "
+                         "height (%d) and pen phase (%d)" % (ts, ph))
+            solo = bar(m, disp, (r[0], r[1], r[0] + r[2], r[1] + TITLE_H))
+            say("...its title is %d high and the solo one's %d: the "
+                "reference is retaken wholly on display 1, at x=%d: %d lit"
+                % (ts, th_solo, r[0], lit(solo)))
         return solo, strad, ph, seam
 
 
