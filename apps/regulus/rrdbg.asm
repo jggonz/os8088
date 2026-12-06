@@ -1,9 +1,10 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrdbg.asm - REGULUS RUN, module DBG (slot X1)
 ;
-; THE DEBUGGER (docs/REGULUS-SPEC.md 16). Never resident in play: F10 (any
-; mode) or the host's RRMB_LOAD brings it in, F10 again takes it out. While
-; it is home the spine's taps are live and TIMED (REGULUS-SPEC 9): every tap
+; THE DEBUGGER (docs/REGULUS-SPEC.md 16). Never resident in play: Shift+F10
+; (any mode; plain F10 is SAVE NOW's, 18.17) or the host's RRMB_LOAD brings it
+; in, Shift+F10 again takes it out. While it is home the spine's taps are
+; live and TIMED (REGULUS-SPEC 9): every tap
 ; hands it the PIT counts since its previous tap returned, less the sound
 ; service's, and the sound service's - so the stages it shows exclude its own
 ; cost, which the spine keeps apart in the INFO record (RRI_TDBG).

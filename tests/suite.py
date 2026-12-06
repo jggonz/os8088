@@ -4058,6 +4058,17 @@ SOAK = [
         "Red arms: TIERS' tier-1 planet count doctored in the image must "
         "diverge, and so must a doctored sun template",
         needs=("nasm", "unicorn")),
+    Row("regulus-gal-exact", "soak", py("tests/unit/t_regulus_galmod.py"), 15.0,
+        "REGULUS-SPEC 18.17: NAV's GALAXY GENERATOR and NEW RUN (rrgalg.inc) in "
+        "the ASSEMBLED rrnav.bin under unicorn's 8086, through SELFTEST's "
+        "selector (DH 1 NEW RUN, 2 a node's system): RRRN_* are "
+        "rrgal.run_layout's; 16 galaxy seeds and 12 hard ones (refused by "
+        "degree, by hops, three attempts): the RUN block to RUN_KEPT and the "
+        "home record equal `rrgal.new_run`, and all 441 nodes' systems "
+        "`node_context`'s; the candidate bands at a capacity of 5 give the "
+        "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
+        "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
         "REGULUS-SPEC 18.10, 18.3, by KEYS on CGA, Hercules and VGA: SETUP's "
         "AREA row Right x2 to SYS (SHL's seed 1234h), Enter: RRST_SYS is "

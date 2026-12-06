@@ -75,14 +75,27 @@ nv_enter:
 ; =============================================================================
 ; INIT
 ; =============================================================================
-; SELFTEST is the GENERATOR's door for a host (REGULUS-SPEC 18.15): AX = a
-; seed, DL = a tier -> RRST_SYS is that system's record (rrgal.py emit),
-; CF=0. The spine never calls it; a host (tests/unit/t_regulus_genmod.py, a
-; MartyPC session) does, on a NAV with no flight it cares about
+; SELFTEST is the GENERATOR's door for a host (REGULUS-SPEC 18.15, 18.17),
+; DH says which: 0, AX = a seed, DL = a tier -> RRST_SYS is that system's
+; record (rrgal.py emit); 1, AX = a galaxy seed -> NEW RUN: the RUN block and
+; the home system (rrgal.py newrun); 2, DL = a node of the galaxy in the block
+; -> RRST_SYS is its system (rrgal.node_context). CF=0. The spine never calls
+; it; a host (tests/unit/t_regulus_genmod.py, a MartyPC session) does, on a
+; NAV with no flight it cares about
 nv_test:
     call nv_enter
-    xor dh, dh
+    or dh, dh
+    jnz .r
     call rg_gen
+    jmp short .x
+.r:
+    cmp dh, 1
+    jne .n
+    call rg_newrun
+    jmp short .x
+.n:
+    call rg_node
+.x:
     clc
     retf
 nv_init:
@@ -108,6 +121,14 @@ nv_init:
 ; nv_reinit - the record out of the pack, and rrnav.nav_init's block (the
 ; area built whole at the first CL_LOCAL POI). DS = STATE, ES = ours
 nv_reinit:
+    mov ax, [RRST_SCEN + RRSN_SYSSEED]
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .ng
+    call rg_runok               ; NEW RUN (18.17): the galaxy of the seed in
+    jnc .blk                    ; the RUN block, its home node's system - not
+    call rg_newrun              ; made twice on the way in (rg_runok)
+    jmp short .blk
+.ng:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_GEN
     jz .pk
     mov ax, [RRST_SCEN + RRSN_SYSSEED]  ; A GENERATED SYSTEM (18.3): SETUP's
@@ -192,6 +213,7 @@ nv_reinit:
 
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
+%include "rrgalg.inc"              ; the galaxy and NEW RUN (18.17, Wave G4)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE

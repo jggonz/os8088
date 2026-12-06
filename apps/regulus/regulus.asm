@@ -281,7 +281,7 @@ rr_fly:
     jc .bad
     xor ax, ax
     xchg al, [rr_want]          ; a module a load inside the bracket wanted
-    or al, al                   ; and the mode does not name (F10's DBG)
+    or al, al                   ; and the mode does not name (Shift+F10's DBG)
     jz .prep
     call rr_mapid
     jc .prep
@@ -731,8 +731,10 @@ rr_input:
     jz .x
     xor ah, ah
     int 16h
-    cmp ax, 4400h               ; F10: the debugger in or out, in every mode
-    je .f10                     ; (REGULUS-SPEC 6.2, 16), never queued
+    cmp ax, 5D00h               ; Shift+F10: the debugger in or out, in
+    je .f10                     ; every mode (REGULUS-SPEC 6.2, 16, 18.17)
+    cmp ax, 4400h               ; F10 is SAVE NOW's (18.17, Wave G7): until
+    je .ring                    ; then dropped here, so no mode sees it
     test byte [rr_kfl], RRMF_KEYS ; a mode that takes the keys gets every
     jz .esc                     ; one, Esc included, from RRSV_KEY - while
     mov bl, [rr_kfl + 1]        ; the queue's owner is home. The ring is
@@ -826,7 +828,7 @@ rr_optv:    db RRS_W1, RRV_W1_OPTS      ; FLT: the packet's flag, the dust
             db RRS_V, RRV_V_OPTS        ; VID, VP: the portraits and comms
             db 0FFh, 0FFh
 
-; rr_dbgtog - F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1
+; rr_dbgtog - Shift+F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1
 ; emptied, and inside the bracket the video mode set afresh: the overlay
 ; drew over VID's console and SHL's screen, and a new geometry generation is
 ; what makes both draw whole again (REGULUS-SPEC 16)
@@ -2342,7 +2344,7 @@ RR_TXTN     equ 4
 rr_help:
     db 'Regulus Run               ', 0
     db 'Enter, or Game - Fly      ', 0
-    db 'Esc returns, F10 debugs   ', 0
+    db 'Esc returns, S-F10 debugs ', 0
     db 'F9 saves a flight (.RRC)  ', 0
 rr_about_t:
     db 'Regulus Run               ', 0

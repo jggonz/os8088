@@ -100,6 +100,7 @@ sh_init:
     mov word [sh_pl], 1 << 8        ; a fighter against a gunship...
     mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
     mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
+    mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
@@ -288,8 +289,9 @@ sh_geom:
 
 ; --- TITLE -------------------------------------------------------------------
 sh_title:
-    cmp byte [sh_cfg], 0            ; (the OPTIONS page is the title's)
-    jne sh_config
+    cmp byte [sh_cfg], 1            ; (the OPTIONS and NEW RUN pages are the
+    je sh_config                    ; title's: sh_cfg 1, 2)
+    ja sh_newrun
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
@@ -328,8 +330,13 @@ sh_title:
     mov dl, al                      ; O: the options page
     or dl, 20h
     cmp dl, 'o'
-    jne .e
+    jne .n
     mov word [sh_ent], 0100h        ; (sh_ent 0, sh_cfg 1: drawn whole)
+    ret
+.n:
+    cmp dl, 'n'                     ; N: NEW RUN (18.17)
+    jne .e
+    mov word [sh_ent], 0200h
     ret
 .e:
     cmp al, K_ESC
@@ -431,6 +438,7 @@ sh_setup:
     jne .k2b
     push ax
     mov al, [sh_key]                ; (AL is the row here: the typed key)
+    mov bx, sh_gseed
     call sh_hexkey
     pop ax
     jc .redraw
@@ -467,17 +475,8 @@ sh_setup:
     mov al, [si + FSS_model]
     jmp sh_scene
 .fly:                               ; THE FIGHT: the scenario, a fresh seed
-    mov es, [rr_ctx + RRC_STATE]    ; off the tick counter, and FLT's next
-    mov ax, [sh_pl]                 ; tick sets it up (RRSNF_NEW)
-    mov [es:RRST_SCEN + RRSN_PLAYER], ax
-    mov ax, [sh_now]
-    or ax, ax
-    jnz .sd
-    inc ax
-.sd:
-    mov [es:RRST_SCEN + RRSN_SEED], ax
-    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW
-    mov al, [sh_ar]
+    call sh_scen0                   ; off the tick counter, and FLT's next
+    mov al, [sh_ar]                 ; tick sets it up (RRSNF_NEW)
     cmp al, FA_NPUBLIC              ; THE SYSTEM (17.7, Wave N4): a SYSTEM
     je .sys                         ; flight at its first station, no enemy
     ja .gen
@@ -497,9 +496,25 @@ sh_setup:
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
 
-; sh_hexkey - AL = a typed key, on SYS: 0-9 A-F shift the seed a hex digit
-; left and put this one low, R rolls a new one off the tick counter (18.10)
-; -> CF=1 when the seed changed. Clobbers AX CX DX
+; sh_scen0 - ES = STATE, RRST_SCEN set as every start sets it: SETUP's
+; ships, a fresh seed off the tick counter, RRSNF_SET | RRSNF_NEW
+sh_scen0:
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [sh_pl]
+    mov [es:RRST_SCEN + RRSN_PLAYER], ax
+    mov ax, [sh_now]
+    or ax, ax
+    jnz .sd
+    inc ax
+.sd:
+    mov [es:RRST_SCEN + RRSN_SEED], ax
+    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW
+    ret
+
+; sh_hexkey - AL = a typed key, BX -> a seed word (SYS's, NEW RUN's): 0-9
+; A-F shift the seed a hex digit left and put this one low, R rolls a new
+; one off the tick counter (18.10) -> CF=1 when the seed changed. Clobbers
+; AX CX DX
 sh_hexkey:
     cmp al, 'r'
     je .roll
@@ -514,11 +529,11 @@ sh_hexkey:
     ja .no
     add al, 10
 .dig:
-    mov dx, [sh_gseed]
+    mov dx, [bx]
     mov cl, 4
     shl dx, cl
     or dl, al
-    mov [sh_gseed], dx
+    mov [bx], dx
     stc
     ret
 .roll:
@@ -526,7 +541,7 @@ sh_hexkey:
     mov dx, 25173
     mul dx
     add ax, 13849
-    mov [sh_gseed], ax
+    mov [bx], ax
     stc
     ret
 .no:
@@ -629,13 +644,15 @@ sh_rows:
     jb .l
     ret
 
-; sh_sysname - 'SYS ' and the seed in four hex digits at ES:DI (8 cells)
+; sh_sysname - 'SYS ' and the seed in four hex digits at ES:DI (8 cells).
+; sh_hex4 - DX in four hex digits at ES:DI
 sh_sysname:
     mov ax, 'SY'
     stosw
     mov ax, 'S '
     stosw
     mov dx, [sh_gseed]
+sh_hex4:
     mov cx, 4
 .h:
     push cx
@@ -1281,6 +1298,84 @@ sh_oval:
     add dx, 3
 .x:
     ret
+
+; --- NEW RUN (REGULUS-SPEC 18.17): the title's third page --------------------
+; N on the title. The galaxy's seed, typed (0-9 A-F) or rolled (R) as SETUP's
+; SYS row's is; Enter starts the run - a SYSTEM flight at the galaxy's home
+; node, NAV generating both (RRSNF_RUN); Esc the title again. The view shows
+; the ship SETUP's YOU row last chose
+sh_newrun:
+    cmp byte [sh_ent], 0
+    jne .on
+    mov byte [sh_ent], 1
+    call sh_note0
+    call sh_screen
+    call sh_scale1
+    mov ax, C_ALT
+    call sh_col
+    mov si, sh_s_nrhint
+    mov bx, [sh_lay]
+    mov ax, [bx + L_CHY]
+    call sh_ctext
+    mov ax, C_TEXT
+    call sh_col
+    mov si, sh_s_nrun
+    mov bx, [sh_lay]
+    mov ax, [bx + L_C0]
+    call sh_ctext
+    jmp short .rd
+.on:
+    mov ax, [sh_key]
+    or ax, ax
+    jz .sc
+    cmp al, K_ESC
+    jne .k1
+    mov word [sh_ent], 0            ; the title, drawn whole
+    mov ax, [sh_now]
+    mov [sh_idle], ax
+    ret
+.k1:
+    cmp al, K_ENTER
+    je .go
+    mov bx, sh_rseed
+    call sh_hexkey
+    jnc .sc
+.rd:
+    push ds                         ; "GALAXY < 2A17 >", selected
+    pop es
+    mov di, sh_tbuf
+    mov si, sh_s_gal
+    mov cx, 9
+    rep movsb
+    mov dx, [sh_rseed]
+    call sh_hex4
+    mov ax, ' >'
+    stosw
+    mov byte [di], 0
+    mov ax, C_HI << 8
+    call sh_col
+    mov si, sh_tbuf
+    mov bx, [sh_lay]
+    mov al, [bx + L_CP]
+    shl al, 1
+    xor ah, ah
+    add ax, [bx + L_C0]
+    call sh_ctext
+.sc:
+    mov al, FSS_SIZE                ; the ship on show: YOU's
+    mul byte [sh_pl]
+    mov si, ax
+    mov al, [fs_pship0 + si + FSS_model]
+    jmp sh_scene
+.go:                                ; THE RUN: as SYS (18.10), and RRSNF_RUN
+    mov byte [sh_cfg], 0            ; with the galaxy's seed (NAV: 18.17)
+    call sh_scen0
+    mov ax, [sh_rseed]
+    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
+    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
+    mov byte [es:RRST_SCEN + RRSN_AREA], 0
+    mov al, RRMO_SYSTEM
+    jmp sh_mode_go
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end
@@ -2286,7 +2381,10 @@ sh_lherc:                           ; 720x348: rows 226..347
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
-sh_s_esc:   db 'O OPTIONS  ESC QUITS', 0
+sh_s_esc:   db 'N NEW RUN  O OPTIONS  ESC QUITS', 0
+sh_s_nrun:  db 'NEW RUN', 0
+sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
+sh_s_nrhint: db '0-F R SEED  ENTER FLY  ESC BACK', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
                                     ; space: 18.10's 8)
@@ -2408,6 +2506,7 @@ SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
 SV sh_gseed, 2                      ; SYS's seed (18.10)
+SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2

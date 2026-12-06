@@ -8051,3 +8051,130 @@ the TEXT rows are not part of the record). Stage 1 bumps neither
 **`RR_ABI`** (20 when G1 began; 21 is the sound work's, merged after) nor
 **`RR_SIMVER`** (12): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
 state, and no tick rule changed.
+
+### 18.17 Stage 2's first wave: the RUN block, the galaxy in NAV, NEW RUN (G4)
+
+Written before the code (2026-12-06), as 18.12 left these points for "the
+stage 2 waves". `rrgal.py` stays the reference: `galaxy`, `node_context`,
+`galaxy_bytes`, and **`new_run(gseed)`**, which G4 adds - the RUN block's
+bytes as NAV leaves them and the home system's record. `rrgal.py newrun
+GSEED` prints both.
+
+**amends 18.12 (the RUN block):** `rrgal.RUN_LAYOUT` changes in two
+places, and nothing else moves. In `rrabi.inc` the block's fields are
+`RRRN_*`, offsets from `RRST_RUN` (5,440); `t_regulus_genmod` holds them to
+`rrgal.run_layout`.
+
+| at | bytes | field | G4 |
+|---|---|---|---|
+| 0 | 2 | `run_magic` 'RN' | written |
+| 2, 3 | 1, 1 | `run_ver` GALVER (1), `run_genver` GENVER (1) | written |
+| 4 | 2 | `run_gseed` | written |
+| 6, 7 | 1, 1 | `run_node` (home at NEW RUN), `run_from` (0FFh) | written |
+| 8 | 2 | `run_flags`: `RUNF_ALIVE` 1, `RUNF_REGULUS` 2, `RUNF_SAVE` 4 | ALIVE |
+| 10 | 4 | `run_clock` | 0; nothing advances it yet (G6, G7) |
+| 14, 16 | 2, 2 | `run_kills`, `run_jumps` | 0 |
+| 18 | 4 | `run_visited`, a bit a node | home's bit |
+| **22** | 4 | **`run_gal`** (was `run_resv`, the former KNOWN mask): db the nodes, db home, db REGULUS, db the galaxy's attempts | written; regenerated, never trusted from a save |
+| 26 | 16 | `run_ship` | 0 (G6's copy at an arrival) |
+| 42, 106 | 64, 32 | `run_loot`, `run_hooks` | 0 |
+| 138 | 256 | `run_nodes`: `galaxy_bytes`' 8-byte node records, node 0 first; zeros past the last node | written |
+| 394 | 256 | `run_names`: the names, 8 bytes each, NUL-padded; zeros past the last | written |
+| 650 | 16 | `run_lane` | scratch (G6) |
+| 666 | 512 | `run_stage` | scratch at NEW RUN: the galaxy's candidate lanes |
+| **1,178** | **512** | **`run_work`** (new): the galaxy generator's work area | scratch |
+
+The block is now **1,690 of its 1,728 bytes**. `RUN_KEPT` (`run_lane`,
+650) is where what NEW RUN writes ends: the guest's bytes `[0, 650)` equal
+`new_run`'s, and the rest is scratch. The galaxy cache splits
+`galaxy_bytes` (node records, then names, `8 n` bytes each) at the two
+fields' fixed offsets, so a node's name is `run_names + 8 i` whatever `n`
+is. A node record is `db x, y, tier | sector << 4, faction, nb[4]` (0FFh:
+no lane), its lanes in the order `rrgal` appends them (the tree's in Prim's
+order, then the extra lanes').
+
+**The galaxy generator in NAV** (`apps/regulus/rrgalg.inc`, %included by
+`rrnav.asm` beside `rrgen.inc`) equals `rrgal.galaxy` byte for byte: the
+same stream (`gseed ^ 5247h`), one draw a decision in the reference's
+order, refusals continuing the stream. Where the reference uses wide
+integers the guest uses exact narrower forms:
+
+- squared map distances are 32-bit (up to 250^2 + 122^2), compared as
+  such in Prim's tree and the sectors' nearest centre (ties: the lower
+  index, as Python's `min`);
+- `_seg_dist2(p, a, b) < 36` is `Ex^2 + Ey^2 < 36 ll^2`, with `E = (p - a)
+  ll - (b - a) t` - the same floor comparison without a 64-bit product (a
+  coordinate of `E` at `6 ll` or more fails at once, so the squares stay
+  in 32 bits);
+- the extra lanes' candidates (pairs at most 60 apart that are no tree
+  lane, by `(d^2, i, j)`) are collected and sorted in **bands of squared
+  length**: as many as fit `run_stage` (128 of 4 bytes) at once, a band
+  halved when it overflows. The order they are tried in is the
+  reference's; the bands only bound the memory;
+- a name is `rrgen`'s `make_name` on the node's own stream (`mix(gseed, i)
+  ^ 4E4Dh`, 7 letters), the names taken being the nodes' before it -
+  generated once the attempt is accepted, since no name draws from the
+  galaxy's stream.
+
+**A node's system** (`rrgal.node_context`) is `rrgen` with a GALAXY
+CONTEXT: the seed `mix(gseed, i)`, the tier the node's column, the faction
+its sector's, the star named for the node (no draws), and one gate a lane -
+its bearing `atan2_10` of the lane on the map (NAV's quarter atan table),
+named `'>'` and the far node's name (8 bytes), the gates sorted by (bearing,
+name) and fanned `GATE_SEP` apart as 18.4.1 step 10 says. 18.4's every
+other step is unchanged; the standalone path (SETUP's `SYS`) is byte for
+byte what it was, and **GENVER stays 1** (no seed's record moved).
+
+**NEW RUN** (the flow):
+
+1. The title's **N** opens the NEW RUN page: `NEW RUN`, `GALAXY < 2A17 >`
+   and its hint. The seed is SHL's (`sh_rseed`, 2A17h at the door, kept
+   between visits, not saved); 0-9 and A-F type it and R rolls it exactly
+   as SETUP's `SYS` row does (18.10). Esc goes back to the title.
+2. **Enter** sets `RRST_SCEN` as `SYS` does - `RRSNF_SET | RRSNF_NEW |
+   RRSNF_SYS`, `RRSN_AREA` 0, the ship SETUP's YOU row last chose - plus
+   **`RRSNF_RUN` (20h)** and `RRSN_SYSSEED` = the galaxy seed; mode
+   `SYSTEM`.
+3. NAV, where it sets a SYSTEM flight up (INIT, or the TICK with
+   `RRSNF_NEW` pending; 18.3), tests `RRSNF_RUN` before `RRSNF_GEN`: it
+   zeroes the block to `RUN_KEPT`, generates the galaxy into it, writes the
+   run's fields (the table above), and generates the HOME node's system
+   into `RRST_SYS`. Then the block build, as for any system: you start at
+   the home station.
+4. As in 18.3, the TICK after INIT does not make it all twice: when the
+   block is this seed's fresh run ('RN', the seed, at home, ALIVE, no lane
+   crossed, no tick on the clock) and `RRST_SYS` is the home system's head
+   (GENVER, `mix(gseed, home)`, its tier and faction), only NAV's block is
+   reset.
+
+**The cost lands at the same place as SYS's**: once, between the page's
+Enter and the flight's first frame, inside the bracket. The prediction
+was the galaxy's 0.19 s mean and 0.54 s worst plus a system (18.16's
+71-205 ms); 18.18 has what MartyPC measured.
+
+**The SELFTEST door** (18.3's) grows a selector in DH: 0 a standalone
+system (AX the seed, DL the tier: as before); **1 NEW RUN** (AX the galaxy
+seed: the block and `RRST_SYS`, step 3 above); **2 a node's system** (DL
+the node, of the galaxy in the block) into `RRST_SYS`.
+
+**Where a run is** is the block's `run_node` (STATE 5,446), read by a host
+through the debug block's segments; G5's map is the player's view of it.
+
+**amends 6.2, 16 and 17.5 (the debugger's key):** the owner's decision
+(REGULUS-GALAXY-PLAN 13.5) makes **F10 the run's SAVE NOW** (G7 builds
+it). So the debugger moves to **Shift+F10** (5D00h: a chord every PC
+keyboard sends, the 83-key XT's included; Shift is no flight key, and F1
+to F8 stay the options' range). The spine takes Shift+F10 in every mode,
+never queued, as it took F10. **Plain F10 is reserved**: the spine drops it
+(never queued, so no mode reads it) until G7 gives it the save. F9 stays
+the recording's save.
+
+**What G4 does not do** (G5-G7): the galaxy map, `G`, the gates' choosing
+form; the lane and arrival; the save, CONTINUE, death, REGULUS. A run's
+gate is still `IA_GATE`'s `GATE NOT YET AVAILABLE`, and its panel's DEST
+and SECS are 18.9's defaults (`THE DARK`, 5 s) until G5 hands the expander
+the lane.
+
+**`RR_ABI` 25** (the RUN block's `RRRN_*`, `RRSNF_RUN`, the spine's keys).
+**`RR_SIMVER`** does not move: the block lies outside the start state, and
+no tick rule changed. **GALVER** stays 1 and **GENVER** 1.

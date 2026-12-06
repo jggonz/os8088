@@ -13,7 +13,7 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
    3. SETUP; 4. a SKIRMISH flight: ticks and frames moving, VP flipping its
       pages, the mailbox answering, the portraits ON (RRO_NOFACE 0);
    5. flown with keys held; 6. F9: the flight saved (11. replays it);
-   7. F10: DBG in and out;
+   7. Shift+F10: DBG in and out (plain F10 is reserved for G7's save);
    8. SYSTEM BY KEYS: Esc to SETUP, the area row to KESTREL, Enter - NAV in
       slot M2 from the cache (no part read), at HIGHDOCK; N held: the
       overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
@@ -339,20 +339,20 @@ def main():
         shot("06-f9")
         want(b and b.get("err") == 0, "6. F9: no RRE")
 
-        # --- 7. F10: DBG in, out ------------------------------------------
-        box.key("F10")
+        # --- 7. Shift+F10: DBG in, out ------------------------------------
+        box.key("shift+F10")
         gsleep(2)
         b = show("F10")
         shot("07-f10")
         want(b and (b.get("flags", 0) & 2) and b["slotid"][5] == 6,
-             "7. F10 loads DBG into X1 (flags %s, err %s, X1 %s)" % (
+             "7. Shift+F10 loads DBG into X1 (flags %s, err %s, X1 %s)" % (
                  b and b.get("flags"), b and b.get("err"),
                  b and b["slotid"][5]))
-        box.key("F10")
+        box.key("shift+F10")
         gsleep(2)
         b = show("F10 again")
         shot("07b-f10off")
-        want(b and not (b.get("flags", 0) & 2), "7. F10 again unloads DBG")
+        want(b and not (b.get("flags", 0) & 2), "7. Shift+F10 again unloads DBG")
 
         # --- 8. SYSTEM BY KEYS: the area row to KESTREL ------------------
         M2, NAV = K["RRS_M2"], K["RRM_NAV"]
@@ -484,13 +484,13 @@ def main():
         want(b and b.get("cread") == cread and b.get("err") == 0,
              "10. the second door read no part (RRI_CREAD %s -> %s)"
              % (cread, b and b.get("cread")))
-        box.key("F10")
+        box.key("shift+F10")
         gsleep(2)
         b = show("F10 (2)")
         want(b and (b.get("flags", 0) & 2) and b["slotid"][5] == 6,
-             "10. F10 on the title loads DBG")
+             "10. Shift+F10 on the title loads DBG")
         shot("09-door2-dbg")
-        box.key("F10")
+        box.key("shift+F10")
         gsleep(1)
         box.key("Escape")
         box.until(lambda: not box.in_fsx() or box.faults(),

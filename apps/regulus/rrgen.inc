@@ -60,7 +60,15 @@ RG_PI       equ NP + 321        ; db pick_word's i
 RG_MIDF     equ NP + 322        ; db make_name's middle
 RG_POI      equ NP + 324        ; dw -> the planet being made
 RG_CLS      equ NP + 326        ; dw -> its class (ours)
-%if RG_CLS + 2 > NP_V
+RG_GB       equ NP + 328        ; 4 dw: the gates' bearings, in record order
+RG_GNAMES   equ NP + 336        ; 4 x 8: the gates' names (DS)
+RG_GJ       equ NP + 368        ; 4 db: a galaxy gate's far node (sorting)
+RG_CTX      equ NP + 372        ; db 1: a GALAXY context (18.17), 0 standalone
+RG_NGC      equ NP + 373        ; db the context's gates
+RG_TKB      equ NP + 374        ; dw -> the names taken (rg_taken, rg_keep)
+RG_TKN      equ NP + 376        ; db how many there are room for
+RG_STARP    equ NP + 378        ; dw -> the context's star name (DS)
+%if RG_STARP + 2 > NP_V
  %error "rrgen: the work area reaches NAV's scratch vectors"
 %endif
 
@@ -80,9 +88,16 @@ RGK_WRECK   equ 8
 
 ; rg_gen - AX = the seed, DL = the tier, DH = the faction (0: the stations
 ; draw theirs) -> RRST_SYS is the system rrgal.generate makes of that
-; context (standalone gates, rule set 0). Clobbers everything but DS, ES, BP
+; context (standalone gates, rule set 0). rg_genc - the same with the
+; context RG_CTX says: 1, a galaxy node's (18.17: RG_NGC gates at RG_GB,
+; named RG_GNAMES, the star named at RG_STARP; rg_node sets them). Clobbers
+; everything but DS, ES, BP
 rg_gen:
+    mov byte [RG_CTX], 0
+rg_genc:
     cld
+    mov word [RG_TKB], RG_NAMES
+    mov byte [RG_TKN], 16
     mov [RG_SEED], ax
     mov [RG_CSEED], ax
     mov [RG_TIER], dx           ; (and RG_FAC)
@@ -234,8 +249,9 @@ rg_taken:
     push es
     push ds
     pop es
-    mov bx, RG_NAMES
-    mov dx, 16
+    mov bx, [RG_TKB]
+    mov dl, [RG_TKN]
+    xor dh, dh
     mov ax, [RG_NM]
 .l:
     cmp ax, [bx]                ; the first two letters first
@@ -263,7 +279,7 @@ rg_keep:
     mov di, bx
     mov cl, 3
     shl di, cl
-    add di, RG_NAMES
+    add di, [RG_TKB]
     mov ax, [si]
     mov [di], ax
     mov ax, [si + 2]
@@ -505,16 +521,35 @@ rg_attempt:
     mov cx, 64
     rep stosw
     pop es
-    ; 0. gates: 1 + chance(64)
+    ; 0. gates: the context's lanes, or 1 + chance(64)
+    mov al, [RG_NGC]
+    cmp byte [RG_CTX], 0
+    jne .g0
     mov cl, 64
     call rg_chance
     mov al, 1
     adc al, 0
+.g0:
     mov [RG_NG], al
-    ; 1. the star: name, radius, shade
+    ; 1. the star: its name the context's (no draw) or made, its radius,
+    ; its shade
     mov byte [RG_ML], 7
     xor bx, bx
+    cmp byte [RG_CTX], 0
+    je .sn
+    call rg_nclr
+    mov si, [RG_STARP]
+    mov cx, 4
+    push es
+    push ds
+    pop es
+    rep movsw
+    pop es
+    call rg_keep
+    jmp short .sr
+.sn:
     call rg_name
+.sr:
     RG_RNG RG_SUN_RN
     add ax, RG_SUN_RLO
     mov [SYP + 6], ax
@@ -903,27 +938,50 @@ rg_attempt:
     mov [si + 4], al
     mov word [si + 6], 6000
     mov byte [si + 8], RG_NEB_INK
-    ; 9. the gates (standalone): a LANEGATE at b0; the far one's bearing is
-    ; drawn even when there is none (rrgal's list)
+    ; 9. the gates. Standalone: a LANEGATE at b0, the far one's bearing
+    ; drawn even when there is none (rrgal's list); a galaxy's: RG_GB's
+    ; bearings and RG_GNAMES' names, as rg_node sorted and fanned them
 .gates:
+    cmp byte [RG_CTX], 0
+    jne .gc
     call rg_ang
-    mov [RG_A], ax
+    mov [RG_GB], ax
     call rg_draw
     shl ax, 1
-    add ax, [RG_A]
+    add ax, [RG_GB]
     add ax, 256
     and ax, 1023
-    mov [RG_FAR], ax
+    mov [RG_GB + 2], ax
+    push es                     ; the two names, ours -> RG_GNAMES
+    push ds
+    push es
+    push ds
+    pop es
+    pop ds
+    mov si, rg_sgate
+    mov di, RG_GNAMES
+    mov cx, 8
+    rep movsw                   ; (rg_sfar follows rg_sgate)
+    pop ds
+    pop es
+.gc:
     mov al, [RG_N]
     mov [RG_G0], al
-    mov bx, [RG_A]
-    mov di, rg_sgate
+    xor bx, bx
+.g1:
+    cmp bl, [RG_NG]
+    jae .zones
+    push bx
+    mov si, bx
+    mov cl, 3
+    shl si, cl
+    add si, RG_GNAMES
+    shl bx, 1
+    mov bx, [RG_GB + bx]
     call rg_gate
-    cmp byte [RG_NG], 1
-    je .zones
-    mov bx, [RG_FAR]
-    mov di, rg_sfar
-    call rg_gate
+    pop bx
+    inc bx
+    jmp short .g1
     ; 10. the zones, first match
 .zones:
     mov al, [RG_N]
@@ -1214,9 +1272,9 @@ rg_lone:
 .x:
     ret
 
-; rg_gate - BX = its bearing, DI -> its name (ours): a gate
+; rg_gate - BX = its bearing, SI -> its name (8 bytes, DS): a gate
 rg_gate:
-    push di
+    push si
     push bx
     RG_RNG RG_GATE_N            ; the orbit: span(912, 962) << 4
     add ax, RG_GATE_LO
@@ -1240,7 +1298,7 @@ rg_gate:
     push ax
     mov cx, 8                   ; its name
 .n:
-    mov al, [es:si]
+    mov al, [si]
     mov [di], al
     inc si
     inc di

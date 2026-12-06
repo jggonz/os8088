@@ -1001,7 +1001,8 @@ RUN_LAYOUT = [
     ('run_kills', 2, 'kills this run'),
     ('run_jumps', 2, 'lanes crossed'),
     ('run_visited', 4, 'a bit a node (32 nodes at most)'),
-    ('run_resv', 4, 'reserved (was a known-nodes mask: the fog derives the scanned set, 18.12)'),
+    ('run_gal', 4, "the galaxy's head (G4): db nodes, home, Regulus, attempts - regenerated "
+                   "(was a known-nodes mask: the fog derives the scanned set, 18.12)"),
     ('run_ship', 16, 'the ship carried between systems: hull, shield, missiles, flares, cargo'),
     ('run_loot', 64, 'salvage and cargo slots (Phase 4 fills)'),
     ('run_hooks', 32, 'reserved: factions, missions, meta (Phases 4-6)'),
@@ -1009,9 +1010,14 @@ RUN_LAYOUT = [
     ('run_names', 8 * 32, 'the nodes\' names'),
     ('run_lane', 16, 'the lane in flight: from, to, ticks, tick, event seed'),
     ('run_stage', 512, 'the next system\'s record, generated during the lane'),
+    ('run_work', 512, 'the galaxy generator\'s scratch, at NEW RUN and CONTINUE only (G4)'),
 ]
 RUN_MAX = 7168 - 5440
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
+RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest is scratch
+RUNF_ALIVE = 1                  # run_flags: the run is on
+RUNF_REGULUS = 2                # ...it reached REGULUS (G7)
+RUNF_SAVE = 4                   # ...a save is owed (G7)
 
 
 def run_layout():
@@ -1020,6 +1026,30 @@ def run_layout():
         out.append((name, at, n, why))
         at += n
     return out, at
+
+
+def run_at(field):
+    """A RUN field's offset in the block (RRST_RUN + this)."""
+    return next(at for name, at, n, why in run_layout()[0] if name == field)
+
+
+def new_run(gseed):
+    """NEW RUN (REGULUS-SPEC 18.17): -> (galaxy, the RUN block's bytes up to
+    RUN_KEPT as NAV leaves them, the home system's record). The block: 'RN',
+    GALVER, GENVER, the seed, at home having come from nowhere (0FFh), alive,
+    the clock, kills and lanes 0, home visited, the galaxy's head, the ship,
+    loot and hooks zero, then the cache - galaxy_bytes' node records at
+    run_nodes and its names at run_names, each padded with zeros to 32 nodes."""
+    g = galaxy(gseed)
+    n = len(g['nodes'])
+    b = bytearray(run_at(RUN_KEPT))
+    struct.pack_into('<2sBBHBBHIHHI', b, 0, b'RN', GALVER, GENVER, gseed & 0xFFFF, g['home'], 0xFF,
+                     RUNF_ALIVE, 0, 0, 0, 1 << g['home'])
+    b[run_at('run_gal'):run_at('run_gal') + 4] = bytes([n, g['home'], g['regulus'], g['tries']])
+    cb = galaxy_bytes(g)
+    b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
+    b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
+    return g, bytes(b), system_bytes(generate(node_context(g, g['home'])))
 
 
 # =====================================================================
@@ -1910,6 +1940,10 @@ def selfcheck(nseeds=200, ngal=64):
     lay, total = run_layout()
     assert total <= RUN_MAX, total
     assert len(galaxy_bytes(galaxy(GAL_SEEDS[0]))) <= 16 * 32
+    assert (run_at('run_gal'), run_at('run_nodes'), run_at('run_names'), run_at(RUN_KEPT),
+            run_at('run_stage'), run_at('run_work')) == (22, 138, 394, 650, 666, 1178)
+    g, blk, rec = new_run(GAL_SEEDS[0])
+    assert len(blk) == 650 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     print('rrgal selfcheck: %d groups passed in %.0f s (%d generated systems proved by rrnav, %d of them '
           'deep: odds and nav_tick replay; worst area %d cycles, at most %d POIs in view, %d twins; '
@@ -2013,6 +2047,20 @@ def emit_tables(outdir):
                        ('rg_wwrk', WRECK_WORDS)):
         assert all(len(w) <= 8 for w in lst)
         db(label, [c for w in lst for c in w.encode().ljust(8, b'\0')], 16)
+    # THE GALAXY (18.17, G4): its constants and the sectors' factions
+    eq('RG_GALVER', GALVER, 'the RUN block\'s run_ver')
+    eq('RG_GCOLS', G_COLS)
+    eq('RG_GROWS', G_ROWS)
+    eq('RG_GCELL', G_CELL)
+    eq('RG_GLANE2', G_LANE_MAX * G_LANE_MAX, 'an extra lane: squared length at most')
+    eq('RG_GEXTRA', G_EXTRA)
+    eq('RG_GDEG', G_DEG)
+    eq('RG_GMINHOPS', G_MINHOPS)
+    eq('RG_GSECTORS', G_SECTORS)
+    eq('RG_GATE_SEP', GATE_SEP)
+    assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32 and G_SECTORS == 4
+    db('rg_secfac', SECTOR_FACTIONS)
+    L.append("rg_sreg:    db 'REGULUS', 0")
     L.append("rg_sgate:   db 'LANEGATE'")
     L.append("rg_sfar:    db 'FARGATE', 0")
     L.append("rg_sbcn:    db 'BEACON '")
@@ -2104,6 +2152,18 @@ def main():
     elif a.cmd == 'tunables':
         for name, val, why in TUNABLES:
             print('  %-16s %-12s %s' % (name, val, why))
+    elif a.cmd == 'newrun':
+        # NEW RUN (18.17): the RUN block as NAV leaves it, and the home
+        # system's record - what the guest's STATE must hold after NEW RUN
+        g, blk, rec = new_run(int(a.arg, 0))
+        print('; rrgal GALVER %d GENVER %d: NEW RUN %s - home %d %s, Regulus %d; block %d bytes '
+              '(RRST_RUN + 0), home record %d bytes (RRST_SYS)'
+              % (GALVER, GENVER, a.arg, g['home'], g['nodes'][g['home']]['name'], g['regulus'],
+                 len(blk), len(rec)))
+        for k in range(0, len(blk), 16):
+            print('R%04X  %s' % (k, ' '.join('%02X' % c for c in blk[k:k + 16])))
+        for k in range(0, len(rec), 16):
+            print('S%04X  %s' % (k, ' '.join('%02X' % c for c in rec[k:k + 16])))
     elif a.cmd == 'run':
         lay, total = run_layout()
         for name, at, n, why in lay:

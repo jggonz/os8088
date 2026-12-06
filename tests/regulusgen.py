@@ -132,12 +132,12 @@ def home(seed):
     return next(i for i, q in enumerate(sy["pois"]) if not N.is_body(q)), sy
 
 
-def gen_cycles(m, p, nav_seg, go):
-    """Breakpoints at rg_gen and at its return in nv_reinit (NAV's slot,
-    `nav_seg`), `go()` run; every generation until NAV ticks in AREA ->
-    [cycles, ...]"""
-    at = label_off("build/rrnav.lst", "rg_gen")
-    ret = [o for o in lst_offs("build/rrnav.lst", r"call rg_gen\s*$")][-1] + 3   # (nv_reinit's:
+def gen_cycles(m, p, nav_seg, go, label="rg_gen"):
+    """Breakpoints at rg_gen (or `label`: rg_newrun) and at its return in
+    nv_reinit (NAV's slot, `nav_seg`), `go()` run; every generation until NAV
+    ticks in AREA -> [cycles, ...]"""
+    at = label_off("build/rrnav.lst", label)
+    ret = [o for o in lst_offs("build/rrnav.lst", r"call %s\b" % label)][-1] + 3   # (nv_reinit's:
                                         # the first is SELFTEST's door)
     out = []
     if os.environ.get("RGDEBUG"):
@@ -566,10 +566,158 @@ def gen_map_jump(m, p, tag, sy):
 USE = (("cga", "os8088_5150_cga_gla"), ("vga", "os8088_xt_vga"))
 
 
+# =============================================================================
+# NEW RUN (the row `regulus-run-new`, REGULUS-SPEC 18.17, Wave G4): the
+# title's N, the galaxy's seed, Enter - a run at the galaxy's home node
+# =============================================================================
+
+RSEED = 0xC0DE
+RTYPED = ("KeyC", "Digit0", "KeyD", "KeyE")
+
+
+def fly_run(m, p, tag, gseed, cyc):
+    """After NEW RUN's Enter on `gseed`: the run's start against
+    rrgal.new_run -> NAV's slot segment, or None when there is no flight."""
+    d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
+               and d["bracket"], "the run to start", 40.0)
+    if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: NEW RUN's Enter on %04X gave "
+                 "mode %d, not SYSTEM" % (tag, gseed, d["mode"])):
+        return None
+    p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
+    p.wait_ticks(4)
+    st, nv, d, raw = NK.whole(m, p)
+    g, wb, wr = G.new_run(gseed)
+    run = K["RRST_RUN"]
+    blk = raw[run:run + len(wb)]
+    got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+    k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
+    check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
+          "at byte %s (guest %s, rrgal %s)" % (tag, gseed, k,
+                                               blk[k:k + 8].hex() if k is not None else "",
+                                               wb[k:k + 8].hex() if k is not None else ""))
+    k = next((i for i in range(len(wr)) if got[i] != wr[i]), None)
+    check(k is None and not any(got[len(wr):]), "%s: RRST_SYS after NEW RUN %04X "
+          "differs from the home node's record at byte %s" % (tag, gseed, k))
+    sy = G.generate(G.node_context(g, g["home"]))
+    hi = next(i for i, q in enumerate(sy["pois"]) if not N.is_body(q))
+    scen = raw[K["RRST_SCEN"] + K["RRSN_FLAGS"]]
+    sseed = struct.unpack_from("<H", raw, K["RRST_SCEN"] + K["RRSN_SYSSEED"])[0]
+    node = raw[run + K["RRRN_NODE"]]
+    check(scen & K["RRSNF_RUN"] and scen & K["RRSNF_SYS"] and sseed == gseed
+          and node == g["home"] and nv.here == hi and nv.mode == N.NM_AREA
+          and st.lkind == N.K_STATION and not st.flags & S.SF_ENEMY,
+          "%s: the run's start: scenario %02X seed %04X, run_node %d, NAV here %d "
+          "mode %d, the local object kind %d, flags %02X (want RUN|SYS, %04X, node "
+          "%d, the home station %d, AREA, a station, no enemy)"
+          % (tag, scen, sseed, node, nv.here, nv.mode, st.lkind, st.flags, gseed,
+             g["home"], hi))
+    RF.shot(m, tag, "r2-run-%04x" % gseed)
+    if cyc is not None:
+        check(len(cyc) == 1, "%s: the way in made the run %d times (want once: "
+              "INIT; the first TICK finds it made, rg_runok)" % (tag, len(cyc)))
+        print("regulusgen: %s: NEW RUN %04X (%d nodes, %d attempts; home %s) made at "
+              "the door in %s cycles (%s ms of a 4.77 MHz 8088)"
+              % (tag, gseed, len(g["nodes"]), g["tries"], g["nodes"][g["home"]]["name"],
+                 ", ".join(str(c) for c in cyc),
+                 ", ".join("%.1f" % (c * 1000.0 / HZ) for c in cyc)), flush=True)
+    print("regulusgen: %s: NEW RUN %04X: the block and %s's record byte for byte, "
+          "node %d" % (tag, gseed, g["nodes"][g["home"]]["name"], node), flush=True)
+    return p.block()["slots"]["M2"][0]
+
+
+def shift_f10(m, p, what):
+    m.key("ShiftLeft", down=True, up=False)
+    try:
+        NK.key(p, "F10", what)
+    finally:
+        m.key("ShiftLeft", down=False, up=True)
+
+
+def run_one(tag, machine):
+    rs_shl = bss_off("build/rrshl.lst", r"mov word \[sh_rseed\], 2A17h")
+    cfg_shl = bss_off("build/rrshl.lst", r"mov word \[sh_ent\], 0200h")
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        p.wait_ticks(2)
+        sd0 = struct.unpack("<H", shl_read(m, p, rs_shl, 2))[0]
+        pg = shl_read(m, p, cfg_shl + 1, 1)[0]
+        check(p.block()["mode"] == K["RRMO_TITLE"] and pg == 2 and sd0 == 0x2A17,
+              "%s: N on the title: mode %d, page %d, seed %04X (want TITLE's page 2, "
+              "2A17h - 18.17)" % (tag, p.block()["mode"], pg, sd0))
+        RF.shot(m, tag, "r0-newrun")
+        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        nav_seg = fly_run(m, p, tag, 0x2A17, None)
+        if nav_seg is None:
+            return
+        # the debugger's key (18.17 amends 6.2, 16): plain F10 is SAVE NOW's,
+        # dropped until G7; Shift+F10 brings DBG in and takes it out
+        NK.key(p, "F10", "plain F10")
+        p.wait_ticks(6)
+        check(p.block()["slots"]["X1"][1] == 0, "%s: plain F10 loaded %r into X1 (it "
+              "is reserved for SAVE NOW)" % (tag, p.block()["slots"]["X1"]))
+        shift_f10(m, p, "Shift+F10: the debugger in")
+        try:
+            p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
+        except M.MartyError as e:
+            check(False, "%s: Shift+F10: %s" % (tag, e))
+        RF.shot(m, tag, "r3-dbg")
+        shift_f10(m, p, "Shift+F10: the debugger out")
+        try:
+            p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
+        except M.MartyError as e:
+            check(False, "%s: Shift+F10 again: %s" % (tag, e))
+        to_setup(p)
+        NK.key(p, "Escape", "SETUP -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        p.wait_ticks(2)
+        pg = shl_read(m, p, cfg_shl + 1, 1)[0]
+        check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        for k in RTYPED:
+            NK.key(p, k, "a hex digit")
+        p.wait_ticks(2)
+        sd1 = struct.unpack("<H", shl_read(m, p, rs_shl, 2))[0]
+        check(sd1 == RSEED, "%s: typed C 0 D E on NEW RUN: the seed is %04X" % (tag, sd1))
+        RF.shot(m, tag, "r1-newrun-typed")
+        cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"), "rg_newrun")
+        if fly_run(m, p, tag, RSEED, cyc) is None:
+            return
+        to_setup(p)
+        NK.key(p, "Escape", "SETUP -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        NK.key(p, "Escape", "out")
+        d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        check(all(not mid for _, mid in d["slots"].values()),
+              "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
+
+
 def main():
     need(RF.SYSIMG)
     need(RF.GAMEIMG)
     args = sys.argv[1:]
+    if args and args[0] == "run":       # the row regulus-run-new
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    run_one(tag, machine)
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: run ok (%s)" % ", ".join(only))
+        return
     if args and args[0] == "use":       # the row regulus-gen-replay
         only = args[1:] or [t for t, _ in USE]
         for tag, machine in USE:

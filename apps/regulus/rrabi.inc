@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 22          ; the spine refuses a module built with another
+RR_ABI          equ 25          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -80,7 +80,11 @@ RR_ABI          equ 22          ; the spine refuses a module built with another
                                 ; control block's RRSNC_CUE (its pad byte);
                                 ; 22: RRSIF_FIELD - with no enemy and no
                                 ; local object, a debris field is the
-                                ; contact (13.5.1); NAV defers to it
+                                ; contact (13.5.1); NAV defers to it;
+                                ; (23, 24 are other agents' in flight);
+                                ; 25: the RUN block's RRRN_* and
+                                ; RRSNF_RUN (REGULUS-SPEC 18.17, Wave G4),
+                                ; the debugger on Shift+F10, F10 reserved
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1052,7 +1056,11 @@ RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
 RRSNF_GEN       equ 0x10        ;   with SYS: the system is GENERATED from
                                 ;   RRSN_SYSSEED at tier 1 (REGULUS-SPEC 18.3,
                                 ;   18.10), not the pack's first record
-RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3)
+RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3);
+                                ;   with RRSNF_RUN, the GALAXY's seed
+RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
+                                ;   RRSN_SYSSEED into the RUN block and its
+                                ;   home node's system (REGULUS-SPEC 18.17)
 RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
@@ -1090,7 +1098,35 @@ RRNP_MAX        equ 512         ; POI's displayed direction, ...): outside
 RRST_RUN        equ RRST_NPRIV + RRNP_MAX   ; reserved for the RUN block
                                 ; (Phase 3), up to RRST_PRIV
 RRST_PRIV       equ 0x1C00      ; FLT's private scratch, to the segment's end
-%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN > RRST_PRIV
+; THE RUN BLOCK (REGULUS-SPEC 18.17; tools/rrgal.py RUN_LAYOUT, which
+; t_regulus_genmod holds these to): offsets from RRST_RUN. NAV writes it at
+; NEW RUN; what it writes ends at RRRN_LANE, the rest is scratch
+RRRN_MAGIC      equ 0           ; dw 'RN'
+RRRN_VER        equ 2           ; db GALVER
+RRRN_GENVER     equ 3           ; db GENVER the run began with
+RRRN_GSEED      equ 4           ; dw the galaxy seed
+RRRN_NODE       equ 6           ; db the node the player is in
+RRRN_FROM       equ 7           ; db the node they came from, 0FFh none
+RRRN_FLAGS      equ 8           ; dw RRRNF_*
+RRRNF_ALIVE     equ 1           ;   the run is on
+RRRNF_REGULUS   equ 2           ;   it reached REGULUS (G7)
+RRRNF_SAVE      equ 4           ;   a save is owed (G7)
+RRRN_CLOCK      equ 10          ; dd ticks flown this run
+RRRN_KILLS      equ 14          ; dw
+RRRN_JUMPS      equ 16          ; dw lanes crossed
+RRRN_VISITED    equ 18          ; dd a bit a node
+RRRN_GAL        equ 22          ; db nodes, db home, db REGULUS, db attempts
+RRRN_SHIP       equ 26          ; 16: the ship carried between systems
+RRRN_LOOT       equ 42          ; 64
+RRRN_HOOKS      equ 106         ; 32
+RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,
+                                ; four neighbours (0FFh none)
+RRRN_NAMES      equ 394         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 650         ; 16: the lane in flight (G6)
+RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
+RRRN_SIZE       equ 1690
+%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
  %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
 %endif
 %if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
