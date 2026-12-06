@@ -481,6 +481,12 @@ def window_checks(app, directory):
     app.shot(directory, "window-live-lesson-help")
     app.press("Escape").wait_screen("PAUSE")
     assert app.state()["pos"] == before["pos"]
+    # The size to come back to is the USER rectangle: on CGA the window opens
+    # zoomed (SPEC.md 11.95) and grow_window restores it before it grows, so
+    # the zoomed band is a rectangle the round trip can never return to.
+    if ui.spans(ui._refresh(app.win)):
+        ui.unzoom(app.win)
+        app.wait_screen("PAUSE")
     app.press("F4").wait_screen("PLAY")
     live = ui._refresh(app.win)
     original = [live.x, live.y, live.w, live.h]
@@ -511,7 +517,7 @@ def window_checks(app, directory):
     app.key(app.state()["passage"][app.state()["pos"]], True)
     app.press("F4").wait_screen("PAUSE")
     enlarged = grow_window(ui, app.win, original[2], original[3])
-    assert [enlarged.x, enlarged.y, enlarged.w, enlarged.h] == original
+    assert [enlarged.x, enlarged.y, enlarged.w, enlarged.h] == original, (enlarged, original)
     app.shot(directory, "window-size-restored")
     app.evidence["window_checks"] = {"minimum_frame": list(minimum),
                                     "actual_minimum": [shrunk.w, shrunk.h],
