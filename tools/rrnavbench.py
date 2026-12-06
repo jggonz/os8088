@@ -100,6 +100,9 @@ def plan(seed=SEED, sy=SY):
     # D: recharge, Tab to SHOALS, J, the interception and the fight
     for _ in range(60):
         step(0, "D")
+    if not nv().flags & N.NVF_OVERLAY:  # (out of subspace the overlay is
+        step(IN_N, "D")                 # off, RR_SIMVER 12: N before Tab)
+        step(0, "D")
     if not tab_to("SHOALS", "D"):
         why.append("no SHOALS by Tab")
     step(IN_J, "D")
@@ -307,7 +310,138 @@ def scenes(seed=SEED, sy=SY):
     return out, (not why, why)
 
 
+# THE PROPS (REGULUS-SPEC 11.6, Wave N7): `plan_props` - KESTREL's prop
+# POIs, each Tab, J, the arrival (its first frames: the guest slot's load)
+# and a turn; then the prop at NEAR range (a host's write of L, as C: 450
+# hu ahead, level 0) turning; and the LANEGATE flown THROUGH: W turned so
+# the gate's way through (the world's x) is the nose, L 900 hu ahead on it,
+# full throttle until it is 600 behind (EV2_GATE, no bump).
+PROP_POIS = (("SHOALS", "belt"), ("LANEGATE", "gate"), ("BEACON", "beacon"), ("REFINERY", "refinery"))
+PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and 6 is intercepted on the way to BEACON)
+NEAR_L = (40, -20, 450)
+GATE_L = (0, 0, 900)
+GATE_W = ([0, 0, 16384], [0, 16384, 0], [-16384, 0, 0])   # world x on the nose
+
+
+def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
+    """-> (frames, (ok, why)) as plan(); stages '<poi>.<what>': .jump (the
+    spool and the jump), .event (the arrival frame), .arrive (the 24 frames
+    after it), .near (the prop 450 hu ahead, turning), .through (the gate's
+    approach and passage). A frame's poke is ('L', pos) or ('W', basis, pos)
+    (the basis written too: the gate's run). f['gate'] = EV2_GATE on a tick
+    of the frame, f['bump'] = EV_BUMP. arrive: the frames after an arrival;
+    near=False: no .near stage (tests/regulusprops.py's shorter flight)."""
+    st = N.new_flight(sy, PLAYER, seed)
+    out = []
+    why = []
+
+    def nv():
+        return N.NavView(st.nav)
+
+    def step(w, stage, poke=None):
+        if poke:
+            if poke[0] == "W":
+                st.WX, st.WY, st.WZ = [list(v) for v in poke[1]]
+            pos = poke[-1]
+            st.L = [c << 8 for c in pos]
+            st.lrange = S.rlen(*pos)
+        lg = []
+        ev2 = bump = 0
+        for _ in range(TPF):
+            N.spine_step(st, sy, w, 1, lg)
+            ev2 |= st.events2
+            bump |= st.events & S.EV_BUMP
+        ev = [e.event for e, _ in lg if e.event]
+        out.append(dict(w=w, stage=stage, poke=poke, mode=nv().mode, ev=ev, lmodel=st.lmodel,
+                        gate=bool(ev2 & S.EV2_GATE), bump=bool(bump), lz=st.L[2] >> 8))
+        return ev
+
+    def tab_to(name, stage):
+        want = N.poi_index(sy, name)
+        if not nv().flags & N.NVF_OVERLAY:   # (an arrival leaves it off, 17.6)
+            step(IN_N, stage)
+            step(0, stage)
+        for _ in range(2 * len(sy['pois'])):
+            if nv().sel == want:
+                return True
+            step(IN_TAB, stage)
+            step(0, stage)
+        return nv().sel == want
+
+    step(0, "start")
+    step(IN_N, "start")                      # the overlay on: Tab picks
+    step(0, "start")
+    for name, tag in PROP_POIS:
+        for _ in range(60):                  # the drive recharged
+            step(0, tag + ".jump")
+        if not tab_to(name, tag + ".jump"):
+            why.append("no %s by Tab" % name)
+        step(IN_J, tag + ".jump")
+        arrived = False
+        for _ in range(500):
+            ev = step(0, tag + ".jump")
+            if any(e[0] == "intercept" for e in ev):
+                why.append("%s intercepted" % name)
+                break
+            if any(e[0] == "arrive" for e in ev):
+                arrived = True
+                out[-1]["stage"] = tag + ".event"
+                break
+        if not arrived:
+            why.append("%s: no arrival" % name)
+            break
+        want = sy['pois'][N.poi_index(sy, name)]['model']
+        if st.lmodel != want:
+            why.append("%s: lmodel %d, not %d" % (name, st.lmodel, want))
+        for k in range(arrive):
+            step(S.IN_YAW_R if k >= 8 else 0, tag + ".arrive")
+        if tag == "gate":
+            step(0, tag + ".through", ("W", GATE_W, GATE_L))
+            for _ in range(160):
+                step(S.IN_THR_UP, tag + ".through")
+                if out[-1]["lz"] < -600:
+                    break
+            seg = [f for f in out if f["stage"] == "gate.through"]
+            if not any(f["gate"] for f in seg):
+                why.append("the gate: no EV2_GATE")
+            if any(f["bump"] for f in seg):
+                why.append("the gate: a bump flying through")
+            if seg[-1]["lz"] >= -600:
+                why.append("the gate: not through (L.z %d)" % seg[-1]["lz"])
+            for _ in range(10):              # (slow down: the next jump)
+                step(S.IN_THR_DN, tag + ".through")
+        elif near:
+            step(0, tag + ".near", ("L", NEAR_L))
+            for k in range(30):
+                step(S.IN_YAW_R if (k // 10) % 2 else S.IN_YAW_L, tag + ".near")
+    for f in out:
+        f["phase"] = f["stage"]
+    return out, (not why, why)
+
+
 def main():
+    if "--props" in sys.argv:
+        sd = PROPS_SEED
+        if "--seed" in sys.argv:
+            sd = int(sys.argv[sys.argv.index("--seed") + 1])
+        if "--search" in sys.argv:
+            for sd in range(1, 200):
+                fr, (ok, why) = plan_props(sd)
+                print("seed %d: %s, %d frames" % (sd, "ok" if ok else why, len(fr)))
+                if ok:
+                    break
+            return
+        fr, (ok, why) = plan_props(sd)
+        print("props seed %d: %s, %d frames" % (sd, "OK" if ok else "NOT OK: %s" % why, len(fr)))
+        cnt = {}
+        for f in fr:
+            cnt[f["phase"]] = cnt.get(f["phase"], 0) + 1
+        for k in sorted(cnt):
+            print("  %-16s %d frames" % (k, cnt[k]))
+        g = [f for f in fr if f["stage"] == "gate.through"]
+        print("  gate: L.z %s; EV2_GATE frames %d, bump frames %d" % (
+            [f["lz"] for f in g[:40]], sum(f["gate"] for f in g), sum(f["bump"] for f in g)))
+        return
     if "--scenes" in sys.argv:
         fr, (ok, why) = scenes()
         print("scenes: %s, %d frames" % ("OK" if ok else "NOT OK: %s" % why, len(fr)))

@@ -303,6 +303,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--spine", help="build/regulus.bin")
     ap.add_argument("--art", help="the ART part (tools/rrface.py --art)")
+    ap.add_argument("--props", help="the PROPS part (tools/rrmodel.py props)")
     ap.add_argument("modules", nargs="*", help="module binaries")
     a = ap.parse_args()
     k = equs()
@@ -351,6 +352,28 @@ def main():
             bad.append("the ART: %d bytes leaves the loader less than %d of "
                        "TABLES (the segment is its read buffer; "
                        "REGULUS-SPEC 13.5)" % (len(art), k["RR_LOAD_ROOM"]))
+    if a.props:
+        pr = open(a.props, "rb").read()
+        cap = k["RRP_KB"] * 1024
+        n = pr[k["RRP_COUNT"]] if len(pr) > 8 else 0
+        big = max((struct.unpack_from("<H", pr, k["RRP_DIR"] + k["RRPD_SIZE"] * i
+                                      + k["RRPD_LEN"])[0] for i in range(n)), default=0)
+        print("rrbudget: the PROPS %d bytes (%d props, the largest %d of the "
+              "guest slot's %d), into MODELS' %d at %d with the loader's %d"
+              % (len(pr), n, big, k["RRP_GUEST"], cap, k["RRP_OFF"], k["RR_LOAD_ROOM"]))
+        if pr[:4] != b"RRP\x01" or len(pr) < 8 or struct.unpack_from(
+                "<H", pr, k["RRP_SIZE"])[0] != len(pr) or pr[k["RRP_ID0"]] != k["RRP_FIRST"]:
+            bad.append("%s: not the PROPS (no 'RRP', 1, RRP_SIZE is not its "
+                       "length, or the first id is not RRP_FIRST)" % a.props)
+        if len(pr) + k["RR_LOAD_ROOM"] > cap:
+            bad.append("the PROPS: %d bytes leaves the loader less than %d of "
+                       "MODELS' %d above RRP_OFF (REGULUS-SPEC 11.6)"
+                       % (len(pr), k["RR_LOAD_ROOM"], cap))
+        if big > k["RRP_GUEST"]:
+            bad.append("the PROPS: a %d-byte model, over R3D's %d-byte guest "
+                       "slot" % (big, k["RRP_GUEST"]))
+        if k["RRP_OFF"] + cap != k["RR_MODELS_KB"] * 1024:
+            bad.append("RRP_OFF + RRP_KB is not MODELS' end")
     kb = sum(k["RRS_%s_KB" % s] for s in SLOT_NAMES) + sum(
         k["RR_%s_KB" % s] for s in SEG_NAMES)
     ckb = sum(k["RR_CACHE%d_KB" % r] for r in range(k["RR_NCROW"]))

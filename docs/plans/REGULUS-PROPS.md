@@ -1,9 +1,10 @@
 # Regulus Run props: the model catalogue
 
-Status: **models authored and proved; not yet built into the game.** This
-is the content half of REGULUS-NAV-PLAN 9.5 (props: model ids 16 and up,
-the `PROPS` lazy part, the MODELS segment, R3D's one guest slot). It
-does not cover the pipeline that ships them. That is Wave N7. Since
+Status: **models authored, proved and BUILT into the game (Wave N7,
+2026-12-06; section 7).** This is the content half of REGULUS-NAV-PLAN 9.5
+(props: model ids 16 and up, the `PROPS` lazy part, the MODELS segment,
+R3D's one guest slot); the pipeline that ships them is REGULUS-SPEC 11.6
+and 12.11, and section 7 below says what it decided. Since
 REGULUS-NAV-PLAN 18.4 there is no authored second system: a system
 GENERATOR picks models by kind from tables. The catalogue below is written
 to be that table.
@@ -11,8 +12,9 @@ to be that table.
 Everything here is host-side. The `.rrm` sources are in
 `apps/regulus/models/props/`. They compile with `tools/rrmodel.py` and pass
 its proofs (budgets, the cull proof, hull separation and now the draw-order
-check, below). Nothing in `make` builds them yet: the Makefile's `RRMODELS`
-list and the `RRMDL_*` set stay the four built-ins. The props must stay in
+check, below). `make regulus` builds them into the PROPS part
+(`rrmodel.py props`); the Makefile's `RRMODELS` list and the `RRMDL_*` set
+stay the four built-ins, which R3D carries in its image. The props must stay in
 the `props/` subdirectory, because `tests/unit/t_regulus_model.py` holds the
 top-level `models/*.rrm` equal to `RRMDL_*`.
 
@@ -56,22 +58,23 @@ station at the dock. A ship is judged against the built-in ships at 1 km.
 | id | model | class | POI kind | style | role | near h/f/v | mid h/f/v | far h/f/v | radius | bump hu | bytes | CGA k | Herc k | VGA k |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 16 | rock1 | rock | BELT | none | lumpy grey asteroid, rust-red faces | 1/20/12 | 1/12/8 | 1/6/5 | 13 | 230 | 553 | 132/162 | 176/219 | 132/162 |
-| 17 | lanegate | gate | GATE | guard | square frame you fly through | 4/16/16 | 4/12/16 | 4/6/8 | 21 | see 4 | 717 | 136/163 | 189/227 | 136/163 |
-| 18 | beacon | small | BEACON | civil | spindle, two vanes, a lamp | 4/18/17 | 2/12/10 | 1/6/5 | 12 | 210 | 604 | 94/113 | 118/144 | 94/113 |
+| 17 | lanegate | gate | GATE | guard | square frame you fly through (its way through the model's x since N7) | 4/16/16 | 4/12/16 | 4/6/8 | 21 | ring (7) | 717 | 171/188 | 246/270 | 171/188 |
+| 18 | beacon | small | BEACON | civil | spindle, two vanes, a red lamp (x1.25 in N7) | 4/18/17 | 2/12/10 | 1/6/5 | 15 | 260 | 604 | 105/129 | 137/170 | 105/129 |
 | 19 | rock2 | rock | BELT | none | long dark shard, green ore | 1/20/12 | 1/12/8 | 1/6/5 | 15 | 260 | 553 | 120/154 | 158/211 | 120/154 |
 | 20 | rock3 | rock | BELT | none | squat round rock, violet crystal | 1/19/12 | 1/12/8 | 1/6/5 | 13 | 230 | 543 | 124/166 | 166/225 | 124/166 |
 | 21 | wreck | rock | WRECK | none | a broken ship in three chunks | 3/18/15 | 2/12/10 | 2/6/7 | 17 | 300 | 592 | 110/127 | 141/167 | 110/127 |
 | 22 | hub | station | STATION | civil | trade hub: a faceted ball, a docking slot | 2/15/16 | 1/8/6 | 1/6/8 | 15 | 260 | 491 | 131/147 | 182/204 | 140/155 |
-| 23 | spindle | station | STATION | civil | port: tall spindle, two raised arms | 3/16/18 | 3/12/14 | 1/6/5 | 18 | 320 | 599 | 130/152 | 180/215 | 138/164 |
+| 23 | spindle | station | STATION | civil | port: tall spindle, two raised arms rooted at the core | 3/16/18 | 3/12/14 | 1/6/5 | 18 | 320 | 599 | 133/157 | 184/221 | 141/168 |
 | 24 | refinery | station | STATION | industrial | deck, round tank, flare stack | 3/17/18 | 2/12/14 | 2/6/8 | 16 | 280 | 619 | 115/132 | 153/177 | 121/139 |
-| 25 | bastion | station | STATION | military | armour wedge, two turret blocks | 3/14/20 | 2/9/14 | 1/6/8 | 19 | 340 | 560 | 99/162 | 130/218 | 104/170 |
+| 25 | bastion | station | STATION | military | armour wedge, two turret blocks | 3/14/20 | 2/9/14 | 1/6/8 | 19 | 340 | 560 | 98/160 | 128/215 | 103/169 |
 | 26 | freighter | ship | - | civil | trading ship: two container blocks and a cab | 3/14/20 | 2/10/14 | 1/6/8 | 16 | 280 | 572 | 81/101 | 101/128 | 81/101 |
-| 27 | lancer | ship | - | guard | second fighter: flat delta, canted red fins | 3/11/12 | 3/9/11 | 1/6/5 | 22 | 390 | 476 | 76/99 | 97/128 | 76/99 |
+| 27 | lancer | ship | - | guard | second fighter: flat delta, a hump, canted red fins | 3/11/12 | 3/9/11 | 1/6/5 | 22 | 390 | 476 | 77/100 | 98/132 | 77/100 |
 | 28 | corvette | ship | - | guard | long hull, hammerhead prow, two nacelles | 4/18/20 | 2/10/12 | 1/5/6 | 18 | 320 | 604 | 95/134 | 119/173 | 95/134 |
 | 29 | pod | small | - | civil | cargo pod: a small box with a hazard band | 3/14/16 | 2/10/12 | 1/6/8 | 8 | 140 | 559 | 73/82 | 89/102 | 73/82 |
 
-All fourteen props come to **8,042 bytes**, half of MODELS's 16KB. The
-four built-ins come to 2,357 bytes.
+All fourteen props come to **8,042 bytes**; the PROPS part, with its
+header and directory, 8,162 (5,535 packed), read into MODELS' last 12KB.
+The four built-ins come to 2,357 bytes.
 
 The built-ins, for comparison, costed on the same terms:
 
@@ -85,13 +88,17 @@ The built-ins, for comparison, costed on the same terms:
 ### Against the budget
 
 - **Stations.** Every station's mean comes in under the built-in station's
-  on every adapter: hub 131 against 134 on CGA, spindle 130, refinery 115
-  and bastion 99. The bastion's WORST pose is 162k against 160k on CGA, a
-  little over (218 against 229 on Hercules and 170 against 173 on VGA are
-  under). It is a looking-up-at-the-glacis pose. The freighter, costed at
+  on every adapter: hub 131 against 134 on CGA, spindle 133, refinery 115
+  and bastion 98. The bastion's WORST pose was 162k against 160k on CGA,
+  a little over; N7's look pass dropped its near turrets a row and it is
+  160k now, the station's (215 against 229 on Hercules, 169 against 173 on
+  VGA). It is a looking-up-at-the-glacis pose. The freighter, costed at
   the dock as a station before it was reclassed, was 103/130.
 - **Ships.** All three ships are at or under the built-in fighter at 1 km.
-- **Gate and rocks.** These cost about the same as the station at 150 m.
+- **Gate and rocks.** These cost about the same as the station at 150 m;
+  the lanegate, turned in N7 so its way through is the model's x, is seen
+  face on in more of the 48 poses and costs 171/188 on CGA (was 136/163)
+  - over the station's 134/160 at 150 m, as a frame filling the view is.
   They are never drawn grown, but they are a scene's only local object
   (NAV-PLAN 9.5), exactly as a station is.
 
@@ -104,15 +111,15 @@ pose. Each also has a turntable at the viewfinder's pitch.
 | model | VGA/EGA | CGA | Hercules |
 |---|---|---|---|
 | hub | good: red squares, white/grey triangles, slot reads | good: magenta squares on white, the most legible station | good: two dithers alternate, but the slot is only a dark patch |
-| spindle | good; the arms float free of the core at 3/4 views at 1 km (they touch it, but the join is thin) | good | fair: the core and arms are close in tone |
+| spindle | good; the arms root at the core (N7: before, they floated free at 3/4 views at 1 km) | good | fair: the core and arms are close in tone |
 | refinery | good: green deck, tank, flare | fair: the deck is cyan/white dither, the tank white | fair: tones close; the silhouette (deck, ball, stick) carries it |
 | bastion | good | good: red turrets on white | good silhouette, two tones |
 | lanegate | very good from the front, reads edge-on as a bar | very good | very good; **invisible edge-on at FAR** (a flat frame has no depth there) |
 | freighter | good: red and blue blocks | good: magenta/white alternate | fair: two blocks of similar dither |
-| lancer | good: dark delta, red fins | good from the front (a wide U), weaker from the side (a thin wedge) | fair: hatched wing on black, fins thin |
+| lancer | good: dark delta, red fins | good from the front (a wide U); from the side a body since N7's hump and deeper belly (was a thin wedge) | fair: hatched wing on black, fins thin |
 | corvette | good: violet top, red prow | good | fair: tones similar; the hammerhead silhouette reads |
 | pod | good at 6-12 px: a red band between two light ends | good | fair: a small grey box; band not always visible |
-| beacon | good: a yellow lamp | fair: lamp white on a white body at 3/4 | fair: small and thin, the vanes carry it |
+| beacon | good: a red lamp | good since N7: the lamp is red (magenta on CGA), not white on white | fair: small and thin, the vanes carry it |
 | rock1/2/3 | good: three distinct rocks (rust, green ore, violet) | good: rocks differ by shape more than colour | good: faceted lumps; rock2 the darkest |
 | wreck | good: three chunks with black between | good | good: the gaps read as wreckage |
 
@@ -168,8 +175,11 @@ order (section 5).
 - **The freighter is ship-sized**, because every model shares one range
   scale. A freighter that should look bigger than a fighter needs the BIG
   flag outside the dock, which is a renderer change and not this work.
-- **Size of MODELS.** 8KB of 16KB, so no per-system pack is needed yet
-  (NAV-PLAN 9.5).
+- **Size of MODELS.** 8KB, in MODELS' last 12KB (28KB since `RR_ABI`
+  23), so no per-system pack is needed yet (NAV-PLAN 9.5).
+- **Decided in N7** (section 7): the beacon was enlarged (radius 15) and
+  its bump raised to its drawn size, 260; the lanegate is a RING; every
+  prop's bump is its own; the freighter stays ship-class.
 
 ## 5. The draw-order check (tools/rrmodel.py)
 
@@ -208,3 +218,36 @@ A prop's catalogue line is a comment in its `.rrm`:
 is adding a file. The three rocks were generated once by a scratch script
 (points on a jittered ellipsoid, convex hull, alternating materials) and
 are kept as written: the `.rrm` is the source.
+
+## 7. What Wave N7 built (2026-12-06)
+
+REGULUS-SPEC 11.6 and 12.11 are the contract; this is the summary and the
+decisions.
+
+- **Where they live.** One part, PROPS (row 31; `rrmodel.py props`): a
+  header, a directory of id, offset, length, class, radius and bump, and
+  the fourteen blobs. Read at the door into MODELS at 16KB through an
+  `OSAPI_SEG` `SEG_SUB` segment; MODELS is 28KB, the launch claim 370KB.
+  The 360KB Regulus disk went from 204 free clusters to 197.
+- **The guest slot.** 1,024 bytes of R3D's bss in all four builds; a prop
+  is copied and converted once, on the first frame that DRAWS it (at an
+  arrival, the second frame after the event), and held while it stays.
+- **Bumps** (`RR_SIMVER` 13). Every prop's bump is `300 x radius / 17`
+  rounded to 10, set by NAV at the arrival from `nv_mbump`. The **beacon**
+  was enlarged x1.25 (radius 15) with a red lamp and bumps at 260, its
+  drawn size (it was drawn at 210 hu and bumped at 80). The **lanegate**
+  bumps as a RING: none through the aperture (+-160 hu), a bump on the
+  frame (to 250), and `EV2_GATE` raised in the aperture - the crossing's
+  hook. It was turned (x, y, z) -> (z, y, -x) so its way through is the
+  model's x, which is the world's x in the system plane.
+- **Look pass** (sheets: before in the props scratch set, after in N7's):
+  spindle's arms rooted at the core; beacon x1.25, red lamp; lancer a hump
+  and a deeper belly so it has a body side on; bastion's near turrets a
+  row lower, its worst CGA pose the station's 160k.
+- **The freighter stays ship-class**: never drawn grown, and the
+  renderer's DX16 proof excludes ship-class props from growth (the lancer,
+  radius 22, grown on Hercules would exceed it).
+- **rrmodel's separation test** refuses the degenerate plane two coplanar
+  flat hulls share (`_separates`): the lanegate's far level, whose two
+  hulls lie in one plane, was emitted with a plane that orders nothing.
+  Only the lanegate's bytes changed.

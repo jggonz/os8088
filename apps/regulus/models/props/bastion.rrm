@@ -4,6 +4,8 @@
 # Reads as a fortress: a broad low wedge of dark armour, its front sloped
 # like a violet glacis, two red turret blocks with lit muzzles in a row
 # along its spine, an orange engine face behind. Wide and low where the civil stations are tall.
+# Wave N7's look pass: the fore turret 8 -> 7 tall, as the aft one: its worst
+# pose (looking up at the glacis) 162k -> 160k on CGA, the built-in station's.
 model bastion
 
 level near
@@ -21,8 +23,8 @@ paint dark bf.r bf.l bb.r bb.l
 hull tur1
 vm a 3 4 3
 vm b 3 4 -2
-v c 0 8 3
-v d 0 8 -2
+v c 0 7 3
+v d 0 7 -2
 f glow a.r c a.l
 f dark b.l d b.r
 fm red a.r b.r d c

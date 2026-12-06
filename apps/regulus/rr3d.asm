@@ -219,6 +219,102 @@ r3_init:
     jb .m
     jmp short r3_ok
 
+; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6).
+; In the GUEST SLOT already (r3_gid): BL = RRMDL_COUNT, the guest's index.
+; Else its blob is COPIED out of MODELS - the PROPS part the spine read there
+; at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id) - into
+; r3_guest, and CONVERTED there exactly as INIT converts R3D's own (one
+; r3_convlevel a level, its hull words the guest's row of r3_hfp): once an
+; id, on the first frame that names it (an area's first, a scan's first).
+; Then the object draws by the paths every model takes. CF=1: no such prop
+; (no part, an id past its directory, a blob over the slot or not a model)
+; and nothing is drawn. The copy is DS and ES from the context block and
+; this module's own DS - legal in either kind of bracket (6.3). SI, DI kept;
+; AX, BX, CX, DX clobbered
+r3_gload:
+    cmp bl, [r3_gid]
+    je .held
+    push si
+    push di
+    push es
+    mov es, [rr_ctx + RRC_MODELS]
+    cmp word [es:RRP_OFF], 'RR'
+    jne .no
+    cmp word [es:RRP_OFF + 2], 'P' | 1 << 8
+    jne .no
+    mov al, bl
+    sub al, [es:RRP_OFF + RRP_ID0]
+    jb .no
+    cmp al, [es:RRP_OFF + RRP_COUNT]
+    jae .no
+    mov [r3_gnew], bl
+    mov bl, RRPD_SIZE
+    mul bl
+    xchg ax, bx                     ; BX = its directory row
+    mov cx, [es:bx + RRP_OFF + RRP_DIR + RRPD_LEN]
+    cmp cx, RRP_GUEST
+    ja .no
+    mov si, [es:bx + RRP_OFF + RRP_DIR + RRPD_OFF]
+    add si, RRP_OFF
+    jc .no
+    mov byte [r3_gid], 0            ; (the slot is overwritten: a load that
+    push ds                         ; fails past here holds nothing - an id
+                                    ; the directory refuses, as the empty
+                                    ; object's 0FFh, leaves the slot alone)
+    push ds
+    push es
+    pop ds                          ; DS = MODELS
+    pop es                          ; ES = ours
+    mov di, r3_guest
+    mov dx, cx
+    cld
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    pop ds
+    pop es
+    cmp word [r3_guest], 'R' | 'M' << 8 ; a model (rrmodel.model_bytes):
+    jne .no1                        ; 'RM', 1, 3 levels, each level's
+    cmp word [r3_guest + 2], 1 | 3 << 8 ; offset inside the blob
+    jne .no1
+    xor si, si
+.lc:
+    cmp [r3_guest + 4 + si], dx
+    jae .no1
+    inc si
+    inc si
+    cmp si, 6
+    jb .lc
+    mov di, r3_hfp + 8 * 3 * RRMDL_COUNT
+    xor si, si
+.lv:
+    mov [r3_li], si
+    shl si, 1
+    mov bx, [r3_guest + 4 + si]
+    add bx, r3_guest                ; BX = the level record
+    call r3_convlevel               ; (DI += 8)
+    mov si, [r3_li]
+    inc si
+    cmp si, 3
+    jb .lv
+    mov al, [r3_gnew]
+    mov [r3_gid], al
+    inc word [r3_gloads]            ; (counted: a host reads how often)
+    pop di
+    pop si
+.held:
+    mov bl, RRMDL_COUNT
+    clc
+    ret
+.no:
+    pop es
+.no1:
+    pop di
+    pop si
+    stc
+    ret
+
 ; r3_convlevel - BX = a level record (rrmodel.py's layout), DI -> its four
 ; hull-first-face words, which this fills; DI += 8.
 r3_convlevel:
@@ -785,7 +881,10 @@ r3_xform:
     mov [r3_po], si
     mov bl, [si + RRSO_MODEL]
     cmp bl, RRMDL_COUNT
-    jae .cull
+    jb .mok
+    call r3_gload                   ; a PROP: the guest slot (11.6)
+    jc .cull
+.mok:
     mov al, [si + RRSO_LEVEL]
     cmp al, 3
     jae .cull
@@ -6009,6 +6108,7 @@ r3_patchv:  dw r3c_clip_patch, r3c_free_patch
 %endif
 
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
+            dw r3_guest             ; RRMDL_COUNT: the guest slot (11.6)
 r3_dix:                             ; a disc's corners in order (x V_SIZE)
 %assign k 0
 %rep 16
@@ -6194,7 +6294,11 @@ R3VAR r3_nfull, 1                   ; the list's rectangles before them
 R3VAR r3_lsv, 8                     ; r3_laceon: the phase-1 entries' bytes
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
-R3VAR r3_hfp, 8 * 3 * RRMDL_COUNT
+R3VAR r3_hfp, 8 * 3 * (RRMDL_COUNT + 1)   ; ...and the guest's (11.6)
+R3VAR r3_gid, 1                     ; the PROP in the guest slot, 0 none
+R3VAR r3_gnew, 1                    ; (the one being loaded)
+R3VAR r3_gloads, 2                  ; guest loads since this load (a count)
+R3VAR r3_guest, RRP_GUEST           ; THE GUEST SLOT: a prop's converted blob
 R3VAR r3_fink, 24                   ; each face's ink this object (0FFh: hidden)
 R3VAR r3_mx0, 62                    ; the vertex multiples: x then y, k * s
 R3VAR r3_mx1, 62                    ; for k = -15..15 (words)
