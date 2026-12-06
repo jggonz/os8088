@@ -2146,7 +2146,11 @@ the marks, the flash and RRSX equal after every FRAME.
 The tick runs about 2.4 times a displayed frame, and a frame has some
 318,000 cycles of a 4.77 MHz 8088 for everything, so the budget is a
 typical tick of 7,000 cycles, a turning one of 9,000 and a worst one of
-13,000. MartyPC's cycle counter, fighter v gunship seed 5 driven by the host
+13,000. **The worst tick is 15,984 in the model** (`rrsim.py ops`:
+gunship v gunship, four missiles in the slots, phase 1), **about 20,400
+measured** of FLT's own (12.5.3): ~14.2k accepted, 2026-12-06 (the owner,
+on 17.18's estimate; 12.5.3 found the estimate low); under 13,000 would
+need a visible cut. MartyPC's cycle counter, fighter v gunship seed 5 driven by the host
 (the median and 95th percentile over every tick of the run):
 
 | | `RR_SIMVER` 2 | 3 |
@@ -2315,6 +2319,82 @@ FRAME 1.2k to 5.8k more (a missile is a line AND a mark); after them the two
 ticks cost 0.3k to 1.4k LESS than `RR_SIMVER` 6's (the reortho split, no
 bolt in the air). Before the terminal rule (12.7) the bench's missiles
 orbited its pinned target for 280 ticks and the two ticks cost 22.4k.
+
+### 12.5.3 The worst tick (2026-12-06)
+
+17.18 left the worst tick at 15,608 in the model and offered the owner (a)
+a restructure that changes nothing the player sees or feels, estimated at
+~14,200, or (b) under 13,000 by a visible cut (three live slots, or a
+slower three-axis turn). **The owner chose (a): "Optimizing for 14.2k
+seems fine for now."** What (a) turned out to be:
+
+**The model's worst was not the worst.** `ops` quoted the fighter only; it
+now runs every pair of ships (the player's `turn_k` sets the turn's shift
+bits, its mounts what it spawns) and names the tick: before this work the
+worst was **16,556** (gunship v gunship, four missiles, phase 1), not
+15,608. MartyPC, the same state driven tick by tick on CGA (FLT's own
+cycles, single-stepped so an interrupt is not counted): **22,857** (phase
+2) - the model underbills the guest by about a third, most of it on the
+spawn paths and phase 2's inline code.
+
+**What was done - every change is a COST rule, no bit moves** (`RR_SIMVER`
+stays 8; the four recordings replay unchanged; `sweep` is identical):
+
+| change | model, worst tick | measured, worst tick (CGA, FLT's own) | the mean | risk |
+|---|---|---|---|---|
+| the tick's SLOT MEMO (`SLOTS_FULL`, FLT's `SC_full`): between a tick's first spawn and its last nothing frees a slot, so a search that found none is remembered for the tick - a held key failing on four live slots costs a test from its second try on | -536 (with the next row) | -2,750 (with the next two) | +0 (cleared by `SC_dbit`'s word store) | none: the memo is negative only and dies with the tick |
+| `spawn_special` in ONE pass (the first free slot, else the least-life bolt seen) | (above) | (above) | -21 a tick in a bot's fight | none: the same slot (the first of equals) |
+| `fl_zero` stops re-zeroing `SC_zero` (zeroed by `fl_setup`, written by nothing) | not billed | ~-250 a spawn | small | none |
+| the model bills the enemy turret's aim only when a slot is free (FLT's order since `RR_SIMVER` 3) | phase 0 -1,356 | - (a model correction) | - | none |
+
+Model: **16,556 -> 15,984** (phase 1: the player's turn with four live
+slots, the view, a missile's turn and a failed spawn; phase 0 14,096,
+phase 2 15,304). Measured, CGA, FLT's own cycles, worst of 30 ticks of each
+slot mix (gunship v gunship, the `ops` state written before every tick):
+
+| slots | before | after |
+|---|---|---|
+| four missiles | 22,857 | 20,108 |
+| two and two | 21,159 | 20,208 |
+| four bolts | 20,727 | 20,448 |
+
+The whole tick verb with interrupts and the spine's dispatch: 23-24k;
+Hercules the same to a percent. A natural fight (gunship v gunship, all
+three axes, both mounts and the flare key held from the first tick, 400
+ticks): mean 16.2k -> 15.9k a tick, worst 25.8k -> 23.5k (the tick that
+starts the 256-tick checkpoint's copy, with an interrupt in it). The 6.5
+bench (CGA, area 6, two ticks a frame), where the slots are rarely full:
+21.68k -> 21.71k mean, 25.44k -> 25.05k worst tenth: unchanged.
+
+**What was evaluated and NOT done** (17.18's levers, each measured
+against the model and the frame):
+
+- **`W` as two vectors**, `WZ = WX x WY` worked out where read: -300 a
+  turning tick (one `rot3` of three), but FRAME needs `WZ` every frame
+  for the area pick and NAV for its view (6 multiplies each, ~1,200
+  cycles): a turning frame (2.4 ticks) saves ~700 in the tick and pays
+  ~2,400 outside it - the frame gets SLOWER - and the block changes under
+  NAV. Rejected.
+- **`W` turned by `rot2`**: -64 a vector. Over 20,000 ticks of three-axis
+  turning `W` strays from the orientation the enemy and the slots are
+  turned by - 2.5 degrees (gunship) to 90 (fighter) - and from unit length
+  by 2.5% to 7% between re-squarings (`rrsim.py drift` holds 1%): the
+  backdrop would slide off the enemy. Rejected (visible).
+- **The slots in the WORLD frame**: a turn no longer turns them (-2,300 a
+  turning tick, four slots), but every moving slot then needs the player's
+  displacement in the world (3 multiplies a tick), every hit test and
+  missile aim against the enemy its place in the world (9 a tick), every
+  enemy shot its place and aim turned out of the player's frame (18), and
+  FRAME every live slot turned in (9 to 18 a slot): the worst tick gains
+  ~2,000 back and more, FRAME ~10k a frame. A net loss. Rejected.
+- **Moving work between phases**: the model says phase 1 is the worst, the
+  guest phase 2 (decide's code and the timers cost more than they are
+  billed); a move that helps one hurts the other. Not done.
+
+So the honest worst is **15,984 in the model, ~20,400 on the guest**; the
+~14.2k the owner accepted was 17.18's estimate of a model that saw only the
+fighter. Under 13,000 still needs (b), and against the guest's own count
+more than (b): the model's 13,000 is about 17,000 measured.
 
 ### 12.6 Areas and their backdrops
 
@@ -2569,7 +2649,8 @@ three axes 4,493 / 5,596 (9,289 / 10,812); turning with four live slots
 and both mounts and the flare key held 7,932 / 9,156 (12,704 / 14,048) -
 and `W1.FRAME` drops the enemy's object and its beams (17.18: measured).
 **Item 6 of N2 - the missile and flare worst tick back under 13,000 - is
-not done**: 17.18 says what it would take.
+not done**: 17.18 says what it would take, and 12.5.3 what the owner
+decided and what the restructure bought.
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -4327,7 +4408,7 @@ area; the system record's 512 bytes and 16 POIs.
   block; `.RRC` format 2; bits 12-14 masked. NOT done: `rrring.inc` (one
   user until N4: 17.7), area items as general directions (plan 4.7: the
   area instance is NAV's, N4, and FLT reads its `item`s then), the worst
-  tick under 13,000 (17.18).
+  tick under 13,000 (17.18; the owner accepted ~14.2k, 12.5.3).
 - **N3 (`rrrender.py`, R3D)**: `RRSF_NAVX` through `r3_ilframe`'s door, the
   marker primitive, streaks, `RRSOL_BIG`, `RRSB_PHASE`, the sub-window;
   `rrrender.pack_scene` learns `RRSNX`.
@@ -4462,6 +4543,14 @@ seekers. What it would take (2,600 cycles):
 The first three are honest and together ~1,400: about 14,200. Under
 13,000 needs one of the last two, which change what the player sees or
 feels - the owner's decision, not a wave's.
+
+**The decision and what came of it** (2026-12-06): the owner chose the
+restructure ("Optimizing for 14.2k seems fine for now"). 12.5.3 is the
+account: the first three levers do not pay (the first two cost FRAME and
+NAV more than they save, or move the backdrop; the third costs more
+multiplies than it removes), the model's worst was really 16,556 (a
+gunship player), and the cost rules that changed no bit took it to
+**15,984** - 20,108 to 20,448 measured, from 20,727 to 22,857.
 
 **Not run**: a protected-mode bracket; 86Box; VGA (VP, mode 0Dh) - the
 packet is VID-independent and the planar R3D draws the same object list,
