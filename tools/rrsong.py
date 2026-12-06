@@ -63,7 +63,11 @@ PATCH_REGS = (0x20, 0x40, 0x60, 0x80, 0xE0, 0x21, 0x41, 0x61, 0x81, 0xE1, 0xC0)
 OP_FIELDS = ("mult", "tl", "ar", "dr", "sl", "rr", "wave", "ksl", "egt",
              "ksr", "vib", "am")
 SFX_EVENTS = ("beam", "ebeam", "bolt", "ebolt", "shield", "eshield", "hull",
-              "ehull", "bump", "boom", "jump", "alarm", "lock")
+              "ehull", "bump", "boom", "jump", "alarm", "lock",
+              # NAV's tones (REGULUS-SPEC 14.3): its cues and what SND works
+              # out of the NAV block
+              "refuse", "nodest", "there", "charge", "jammed", "select",
+              "spool", "spooldn")
 NOTE_RE = re.compile(r"^([a-g])([#b]?)(-?\d)$")
 SEMI = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 
@@ -1080,10 +1084,13 @@ def render(src, what, name, spk, secs, rate=11025, seq=()):
         p.play(name)
         nticks = int(secs * TICK_HZ)
     else:
-        p.start_fx(name)
         nticks = int(max(secs, 2.0) * TICK_HZ)
     for t in range(nticks):
         kw = {}
+        if what == "sfx" and not seq and t == 0:
+            kw["fx"] = (name,)          # started IN the first service, at its
+                                        # NOW, as sn_events starts one: a
+                                        # first step of one tick sounds
         while todo and todo[0][0] <= t:
             n = todo.pop(0)[2]
             if n in stings:

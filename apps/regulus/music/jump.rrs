@@ -76,3 +76,62 @@ pattern l4
   4: r/4 c4/4 r/4 c4/2 c4/2
 
 order p1 p2 p3 | l1 l2 l3 l4
+
+# LANE - WORMSPACE, the transit down a lane between two systems (Phase 3
+# stage 2; REGULUS-SPEC 14.3's row `lane`, 18.12; the galaxy plan 6.4). An
+# original composition for this game, built before the mode that plays it.
+#
+# The owner asked for "a rising pitch". A lane is 3 to 8 s, so the piece
+# RISES for its first 7 s and then waits on the top: E minor, the jump's
+# 136.5 BPM, the jump's five voices (so a jump's song handing over to it, or
+# it to the arrive sting's sub and swell, is no surprise to the ear).
+#   bars 1-4: the bass climbs E, G, A, B - i, III, iv, V - a bar each; the
+#   lead climbs a step a half-bar, G4 to G5; the slurred arpeggio climbs a
+#   register a bar
+#   bar 5, looped: the DOMINANT, B7 - the bass in eighths, the lead struck
+#   again and circling F#5, the pad's seventh struck, the snare in eighths:
+#   tension that only an E minor answers, and the arrive sting (Em9) is that
+#   answer wherever the lane ends
+# On the speaker the lead plays alone, a note a half-bar (a beat in bar 5):
+# a rising line, no arpeggio.
+song lane
+unit 4
+key E-minor e f# g a b c d d#
+meter 16 4
+channel 0 drive
+channel 1 lead spk
+channel 2 sync spk2
+channel 3 pad
+channel 4 noise fixed
+pattern la1
+  0: e2/4 ~e3 e2 ~e3
+  1: g4/8 ~a4
+  2: e4/2 ~g4 ~b4 ~g4 ~e4 ~g4 ~b4 ~g4
+  3: e3/16
+  4: r/4 c4/4 r/4 c4/4
+pattern la2
+  0: g1/4 ~g2 g1 ~g2
+  1: ~b4/8 ~c5
+  2: g4/2 ~b4 ~d5 ~b4 ~g4 ~b4 ~d5 ~b4
+  3: ~g3/16
+  4: r/4 c4/4 r/4 c4/4
+pattern la3
+  0: a1/4 ~a2 a1 ~a2
+  1: ~d5/8 ~e5
+  2: a4/2 ~c5 ~e5 ~c5 ~a4 ~c5 ~e5 ~c5
+  3: ~a3/16
+  4: r/4 c4/4 r/4 c4/2 c4
+pattern la4
+  0: b1/4 ~b2 b1 ~b2
+  1: ~f#5/8 ~g5
+  2: b4/2 ~d#5 ~f#5 ~d#5 ~b4 ~d#5 ~f#5 ~d#5
+  3: ~f#3/16
+  4: r/4 c4/4 c4/2 c4 c4 c4
+pattern la5
+  0: b1/2 b1 b1 b1 b1 b1 b1 b1
+  1: f#5/4 ~g5 ~f#5 ~d#5
+  2: b4/2 ~d#5 ~f#5 ~a5 ~f#5 ~d#5 ~b4 ~d#5
+  3: a3/16
+  4: c4/2 c4 c4 c4 c4 c4 c4 c4
+
+order la1 la2 la3 la4 | la5

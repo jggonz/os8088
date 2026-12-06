@@ -4153,7 +4153,13 @@ SOAK = [
         "is a finding (red arm); and tools/rrsongguest.py's PARITY in the "
         "guest - SND's services made again by rrsong's Player, register "
         "pair for pair: title and combat on an AdLib, title and system on "
-        "the speaker",
+        "the speaker; and NAV's tones (14.3): SND's view of the NAV block "
+        "held to rrnav.py (an offset moved is refused: red arm), the cues "
+        "to RF_*, every tone keyed 310 ms at most, `lane` looping in key - "
+        "then BY KEYS on a 5150 CGA (speaker) and a Hercules with an AdLib: "
+        "NO DESTINATION, DRIVE CHARGING, ALREADY THERE and DRIVE JAMMED each "
+        "its own effect, the selection's tick, the spool, its giving up and "
+        "the departure",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

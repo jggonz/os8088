@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 20 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 21 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -354,6 +354,7 @@ calls neither, so the nesting is one deep.
 | 20 | `RRSV_SNDPOLL` | - | the sound service point (section 14.2), from inside a module's long loop. No kernel call. Called through `RR_SNDPOLL`, never bare |
 | 21 | `RRSV_OPTSET` | BX = an option (`RRO_*`), AL = its value | the options record (5.3) changed: `RRO_GEN` bumped, `RRO_DIRTY` set, `RRO_DEFS` cleared, and the slot classes' options verbs called once at this frame's end (5.4); CF=1 BX out of range. No kernel call: the file is written after the bracket |
 | 22 | `RRSV_LATCH` | - | the last `RRP_NOW` flip has LATCHED: at once when no flip is pending or the spine's prediction says its retrace has passed, else `FSXW_VSYNC` - which returns as that retrace begins (section 8.3). A module calls it before its first write into the page a flip left |
+| 23 | `RRSV_SNDCUE` | AL = a cue, `RRCUE_*` (NAV's `RF_*`: 1..7) | SND's control block's `RRSNC_CUE` = AL and SND's sleep ended, so its next service plays the cue's tone (section 14.3); nothing when slot S is empty. No kernel call (`RR_ABI` 21) |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -4208,6 +4209,72 @@ exit right without a case per exit:
 | a station's hail; the panel over a planet or station | `PANEL`, `FSF_ENEMY` clear | `system` (the `hail` sting first where NAV raised one) |
 | docked (the dock screen) | `DOCK` | `station` |
 | the map, no enemy | `MAP` | `system` |
+| wormspace (Phase 3 stage 2) | - (no row yet: UNUSED) | `lane`, looping; it ends in the `arrive` sting |
+
+**`lane`** is written now and asked for by nothing: it is the wormspace
+lane's piece for Phase 3 stage 2, in the table so that the row that will
+play it has its song. E minor at `jump`'s 136.5 BPM with `jump`'s five
+voices (drive, lead, sync, pad, noise), so `arrive` takes it over with no
+patch written and in key, as it takes `jump`: four bars climbing - the
+bass E G A B, the lead G4 to G5, the arpeggio rising - then a fifth bar,
+the B7 dominant in eighths, that LOOPS (`order la1 la2 la3 la4 | la5`).
+The head is 7.0 s and a loop 1.8 s, so a lane run of 3 to 8 s is cut
+inside the climb or on the dominant, and the dominant is what `arrive`'s
+E resolves. Cut anywhere, it is the jump's end's mechanism and nothing
+else (above).
+
+**NAV'S TONES** (Wave N6's owed item; the owner: *fewer sounds is
+better, nothing that repeats every tick*). Each is an effect in
+`sfx.rrs` - data, both backends - in group 2 on the chip (channel 7, the
+"big" group: an effect there replaces one of no higher priority), on the
+speaker's one voice. All are in E minor, the system songs' key, and none
+is longer than 310 ms keyed:
+
+| what | effect, priority | FM (Hz/periods; 27.5 ms a period) | speaker | keyed | raised by |
+|---|---|---|---|---|---|
+| a jump asked for with no destination (`NO DESTINATION`) | `nodest`, 5 | 659/4, 494/6: a falling fourth, "uh-uh" | 659/4, a gap, 494/5 | 275 ms | the cue `RRCUE_NODEST` |
+| the drive jammed (`DRIVE JAMMED`) | `jammed`, 5 | the klaxon patch, 175/165 Hz warbled twice | 147/110 Hz twice | 247 ms | `RRCUE_JAMMED` |
+| the drive still charging (`DRIVE CHARGING`) | `charge`, 5 | 988/2, a gap, 988/3: two short pips | the same | 192 ms | `RRCUE_CHARGE` |
+| the jump asked for where you are (`ALREADY THERE`) | `there`, 5 | 494/3, 659/6: a rising fourth, the answer to `nodest`'s | 494/3, a gap, 659/5 | 247 ms | `RRCUE_THERE` |
+| any other refusal (offline, no credit, no reply) | `refuse`, 5 | 220/8, the tone NAV played itself until now | 220/8 | 220 ms | `RRCUE_OFFLINE`, `_NOCRED`, `_NOREPLY` |
+| the drive spooling (`J` with a destination) | `spool`, 4 | the drive patch, E3 B3 E4 B4 E5 rising | the same notes | 302 ms | SND: NAV's mode `AREA` -> `SPOOL` |
+| the spool given up (`J` again; or jammed, whose cue then replaces it) | `spooldn`, 4 | the same falling | the same | 302 ms | SND: `SPOOL` -> `AREA` |
+| the departure | `jump`, 7 (the effect a Skirmish's enemy jumps out with) | - (the `jump` SONG is the departure on the chip) | its slide, 200 to 2,400 Hz in 10 calls | 275 ms | SND: `SPOOL` -> `JUMP`, on the speaker only |
+| the selection moved (Tab, the overlay's cursor) | `select`, 1 | 1319/2, a tick | 1319/2 | 55 ms | SND: NAV's `sel` byte, overlay on, mode `AREA`; at most one a `SN_SELGAP` (9) periods, 247 ms |
+
+**How they are raised.** The four refusals and the rest are a CUE:
+`nv_nput`, where NAV has always made the refusal's tone, now hands its
+refusal code (`RF_*`, which `RRCUE_*` equals) to the spine's
+`RRSV_SNDCUE`, which writes it into SND's control block (`RRSNC_CUE`) and
+clears SND's sleep, so the next service - within a period - plays
+`sn_cuefx`'s effect and zeroes the byte. NO tick state: a refusal is not
+in the simulation and `RR_SIMVER` does not move; a cue is not kept across
+a muted service. Everything else SND WORKS OUT for itself from the NAV
+block (17.7) it can already read in STATE, at a new simulation tick in a
+NAV row (`sn_nav`, called by `sn_events`): the mode byte moving is the
+spool, the spool given up and the departure; the selection byte moving
+with the overlay on and the drive idle is the tick. A sweep through a
+cluster inside the gap is ONE tick, sounded for the selection that stands
+when the gap ends; a selection lost (0FFh) is none; the first look after
+another mode row records the block and sounds nothing (`sn_poll0` forgets
+it outside the NAV rows), so entering a system is silent. These lag by
+SND's sleep - up to `SN_SLEEPMAX` periods (220 ms) with no music - which
+for a spool and a tick is below what the ear sorts from the keypress.
+
+**What is NOT sounded, and why**: the overlay switched on or off (`N`:
+the tick covers what it changes, and the overlay is on the glass at
+once); a station's docking offer (`NVF_OFFER` - it rises and falls at the
+range and speed threshold, so a tone there would chatter; the message line
+says it); the map, the panel and the dock screen opening or closing, and a
+panel choice made (the screen changing is the answer, and a tone would be
+an edit to SCR and SHL); the arrival, the interception and a hail (their
+stings, above); the jump's abort (`arrive`, the same transition); the
+drive's charge running down (a countdown would be a sound a tick). On the
+chip a tone is on channel 7 and never touches a song's 0..4, so it lands
+over `arrive`, `intercept` or `hail` without cutting them; on the speaker
+it takes the voice for its 55-302 ms and the sting's next note takes it
+back (the stings have the speaker in every mode, an effect over them, as
+in a fight).
 
 **THE RULE**: the song is a FUNCTION of the KEY, and the KEY's inputs are
 exactly two - the mode row and the enemy bit - and **SND compares BOTH on
@@ -4281,7 +4348,9 @@ starts the mode's song. The chip stays claimed either way.
 the host's), `RRSNC_FLAGS` (`RRSNCF_SPKMUS`), `RRSNC_BE` (`RRSNB_NONE`/`_SPK`/
 `_FM`), `RRSNC_SONG`, `RRSNC_LAST`, and the counters `RRSNC_NSVC` (calls),
 `RRSNC_NPAIR` (register pairs), `RRSNC_NCALL` (OPLW batches and tones),
-`RRSNC_NFX` (effects started).
+`RRSNC_NFX` (effects started), and `RRSNC_CUE` (byte 13, the pad it was
+until RR_ABI 21: a NAV tone's cue, `RRCUE_*`, written by the spine's
+`RRSV_SNDCUE` and zeroed by the service that plays it; 14.3).
 
 ### 14.5 The data: `tools/rrsong.py` and the `.rrs` source
 
@@ -4316,6 +4385,7 @@ schedule, one service a period, the song's patches at INIT not counted):
 | `combat` | D minor, 136.5 BPM | 20, 35.2 s | bass octaves, lead, snare and hat | 10.3 | 21.7, 4.6 | 2.6 | 611 |
 | `system` | E minor, 68.3 BPM | 20, 70.3 s (A, B with the flute, A') | a glass bell's slow arpeggio, swelling pads, a sub bass; the flute in B | 2.0 | 5.9, 1.1 | 1.1 | 499 |
 | `jump` | E minor, 136.5 BPM | a 4.4 s phrase (2 bars and a 2/4), then a 7.0 s drive that loops | the lead climbs B-C-D-F# slurred over a slurred eighth arpeggio | 10.5 | 23.2, 4.6 | 1.8 | 446 |
+| `lane` (unused until Phase 3 stage 2) | E minor, 136.5 BPM | 5 bars: a 7.0 s climb, then a 1.8 s B7 bar that loops | `jump`'s voices: the bass E-G-A-B, the lead G4 to G5, the arpeggio rising onto the dominant | 11.5 | 24.4, 4.7 | 1.5 | 316 |
 | `station` | F major, a shuffle at 121.4 BPM | 28, 55.4 s (A, A, B, turnaround) | a walking upright, electric-piano stabs, a marimba tune, a shaker | 7.3 | 19.5, 3.5 | 2.3 | 698 |
 | `arrive` | E minor (Em9) | a 6/4 bar, 2.6 s | the bell climbing into a swell | 3.4 | 10.2, 2.3 | 2.3 | 54 |
 | `intercept` | E (the tritone) | 1 bar, 1.8 s | three stabs, a semitone clash | 7.4 | 18.8, 3.4 | 3.4 | 73 |
@@ -4323,9 +4393,11 @@ schedule, one service a period, the song's patches at INIT not counted):
 | `victory` | D major | 1.75 bars, 3.1 s | a fanfare, the horn and the lead in thirds | 10.4 | 28.3, 3.9 | 3.6 | 120 |
 | `death` | D minor | 2 bars, 4.4 s | a slow descent, A7 to Dm | 3.2 | 8.6, 1.6 | 1.4 | 87 |
 
-Songs 3,210 bytes, patches (24) 264, effects 677, the note tables 384:
-4,535 bytes of SND's 7,220-byte image, which with its bss is 61.4% of the
-12KB slot. Every song stays resident: a per-mode load would save ~2KB the
+Songs 3,526 bytes, patches (25) 275, effects (21) 976, the note tables 384:
+5,161 bytes of SND's 8,142-byte image, which with its bss (329) is 68.9%
+of the 12KB slot (`rrbudget`, after NAV's tones and `lane`, from 7,328: +316
+the song, +310 the eight tones and their patch, +188 the code and tables
+that raise them; bss +5). Every song stays resident: a per-mode load would save ~2KB the
 slot does not need and cost a read at a mode change. The speaker's
 arrangement is the `spk` channel, its `spk2` where that rests: every
 melody line kept between A3 and A5 (880 Hz), no arpeggio on the speaker
@@ -4473,6 +4545,28 @@ the machine by DBG's PIT-timed totals (DBG's own time in the whole):
 10 s of a jump, in a mode with no simulation tick. `station` plays where
 the simulation stands still. The stings are seconds long and between 8.6
 and 28 pairs a second (14.5's table).
+
+**NAV's tones and `lane`, measured** (2026-12-06, the same twins and the
+same tool; `rrsongguest.py` now measures `lane` too). `lane` at SETUP for
+20 guest seconds: on the chip **1.88% of the machine, 6,289 cycles a
+frame** (31.0 pairs, 4.5 batches a second), on the speaker (host-allowed)
+0.73%, 2,352 a frame - `jump`'s class, as its 24.4 nominal pairs a second
+against `jump`'s 23.2 said, and like every song but `system` over the 1%
+budget on the chip, for a lane's 3 to 8 seconds; parity EQUAL on both
+backends over 20 s (91 services). The idle service point, re-measured
+with the tones' code in: **0.195%, 638 a frame (FM; 0.199%, 631 on a
+second run) and 0.188%, 594 (speaker)**, against 0.18%/591 and
+0.17%/559 above - inside the run-to-run spread of a measurement whose
+frame rate is 14 to 15 fps, because at SETUP the tones' code costs ONE
+compare a service (the cue byte, ~45 cycles: zero, so nothing more) and
+`sn_nav` returns at its first compare outside the NAV rows. In a NAV row,
+`sn_nav` is **212 cycles at a new simulation tick** (breakpoints on the
+call and its return, 40 samples, overlay off and on alike: the
+nothing-moved path is two compares), ~2,400 cycles a second at 11.4 Hz,
+0.05% of the machine; the cue compare is the same ~45 a service. A tone
+when it sounds is an effect's start and its steps: 3 to 12 FM pairs or 1
+to 5 speaker tones over its 55-302 ms, a refusal's or a spool's - once a
+keypress, never a tick.
 
 ### 14.7 kern_mega
 
@@ -5114,7 +5208,7 @@ lies in), else nothing; rewritten only when what it says changes, and
 said again when another mode's entry cleared the line. Nothing is written inside the 3D view; the marker
 record keeps a byte for a tag.
 
-**Refusals**, each a tone and a 20-cell note: `NO DESTINATION` (nothing
+**Refusals**, each a tone (SND's, by a cue: 14.3) and a 20-cell note: `NO DESTINATION` (nothing
 selected), `DRIVE JAMMED` (an enemy inside `ESCAPE_HU`, or a hit on you in
 the last `JAM_T` ticks), `DRIVE CHARGING` (`CHARGE_T` ticks after any
 drop-out), `ALREADY THERE`, `NAV OFFLINE`.
@@ -5816,7 +5910,7 @@ tick), `RRSV_SETINP` (the autopilot), `RRSV_KEY` (its own place in the
 queue: 6.2), `RRSV_FREAD` at INIT (the data pack: 17.13; INIT answers
 `RRE_READ` when it cannot), `RRSV_GLYPHS` at INIT (its screens' text),
 `RRSV_SEGAT` never (its map draws at `RRG_VSEG` and `RRG_VSEG1`, VP's own
-second page), `RRSV_TONE` or SND's events for its four sounds (Wave N6),
+second page), `RRSV_SNDCUE` for its refusals' tones (14.3; the rest SND reads off the NAV block itself),
 `RR_SNDPOLL` inside a screen drawn whole. What is reserved and not built:
 an offset file read (a pack over one read, Phase 3).
 
@@ -6272,7 +6366,7 @@ area; the system record's 512 bytes and 16 POIs.
   `JUMP` too (17.7). Owed onward: SHL's F9 writing the system record
   (17.14); the map, the dock screen and the interaction's launch (17.10:
   the mode `DOCK` is entered and left, the ship is not moved); NAV's tones
-  beyond the refusal's (N6); the scanner's dot on the selection (N6); the
+  beyond the refusal's (N6; done since, 14.3); the scanner's dot on the selection (N6); the
   marker box (17.19's finding, N3's): a square round a large disc is
   erased and presented as its whole box.
 - **N6** - DONE (17.12, 17.12.1, 17.20): the panel, both forms, by
@@ -6281,8 +6375,9 @@ area; the system record's 512 bytes and 16 POIs.
   the scanner's dot on the selection; the jump's countdown; F9's system
   record; the cockpit's TGT well dark with no target and the SPD bar's
   REVERSE; the owner's first-look items (the offer with the overlay off;
-  nothing hops at a jump's ends). NOT done: NAV's own tones beyond the
-  refusal's ("four effects"); the dock's launch; a choice's outcome that
+  nothing hops at a jump's ends). NAV's tones (DONE 2026-12-06, 14.3: a
+  tone a refusal, the spool, its giving up, the speaker's departure and
+  a rate-limited selection tick, `RR_ABI` 21). NOT done: the dock's launch; a choice's outcome that
   changes the run (and its event); the map's selection in a recording (an
   event); NAV over 75% of its slot - the screens (8.9KB) should move to a
   module of their own (X2 grown, or a split) before N7 adds to NAV.
@@ -7618,7 +7713,8 @@ image):
 The modules after G3 (`rrbudget`): NAV 14,822 + 67 bss, **60.6%** of M2;
 SCR 12,770 + 1,948, **71.9%** of M3; SHL 8,873 + 7,170, **65.3%** of M1.
 Every one is under 75%. The module cache's tightest machine (Hercules
-with a colour card) has 20,512 bytes to spare; `rrbudget` warns because
+with a colour card) has 20,512 bytes to spare (19,696 once the sound
+work's SND merged after G3); `rrbudget` warns because
 that is under the 24KB it keeps for the modules still to come - a
 warning, not a failure, and not moved by stage 1 (the cache holds the
 video and 3D modules, not NAV, SCR or SHL).
@@ -7739,6 +7835,7 @@ frame in the routines one tree has. KESTREL's flight pays one byte test
 60.6%, SCR 71.9%, SHL 65.3%.
 
 **`GENVER`** stays 1: G1-G3 moved no record byte (the hail template and
-the TEXT rows are not part of the record). **`RR_ABI`** stays 20 and
-**`RR_SIMVER`** 12: `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
+the TEXT rows are not part of the record). Stage 1 bumps neither
+**`RR_ABI`** (20 when G1 began; 21 is the sound work's, merged after) nor
+**`RR_SIMVER`** (12): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
 state, and no tick rule changed.
