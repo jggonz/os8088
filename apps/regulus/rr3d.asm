@@ -3278,84 +3278,20 @@ r3_dvtx:                            ; AX = S, DX = C: a vertex at DI, DI += 4
     add di, V_SIZE
     ret
 
-; r3_planet - rrrender.draw_planet: the N-gon cut through its sun vertex's
-; quarter-turn neighbours and its centre - the lit half, then the night half.
-; The sun vertex (rrrender.planet_sun_vertex) is searched in the quadrant the
-; night vector's signs name, where both products are >= 0: score = A t[j] +
-; B t[N/4 - j] (unsigned), A, B = |nx|, |ny| in the 1st and 3rd quadrants
-; and |ny|, |nx| in the 2nd and 4th; k = lo + j, the first greatest.
+; r3_planet - rrrender.draw_planet: the N-gon TURNED to its light
+; (r3_pverts, rrrender.planet_turn) and cut through vertex k_s's
+; quarter-turn neighbours and its centre - the lit half, then the night half
 r3_planet:
     mov di, r3_bg
-    call r3_dverts
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
-    cbw
-    xchg ax, dx
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
-    cbw
-    xchg ax, dx                     ; AX = nx, DX = ny
-    xor bx, bx                      ; BX = lo (vertices x 2)
-    or ax, ax
-    jl .xn
-    or dx, dx
-    jge .s                          ; nx >= 0, ny >= 0: lo 0
-    mov bx, [r3_dq2]                ; nx >= 0, ny < 0: lo N/4
-    neg dx
-    xchg ax, dx
-    jmp short .s
-.xn:
-    neg ax
-    mov bx, [r3_dq2]
-    shl bx, 1
-    or dx, dx
-    jl .q2
-    add bx, [r3_dq2]                ; nx < 0, ny >= 0: lo 3N/4
-    xchg ax, dx
-    jmp short .s
-.q2:
-    neg dx                          ; both < 0: lo N/2
-.s:
-    mov [r3_pa], ax                 ; A, B
-    mov [r3_pb], dx
-    shr bx, 1
-    mov [r3_plo], bx
-    mov si, [r3_dtab]
-    mov cx, [r3_dq2]
-    xor bx, bx                      ; j (x 2)
-    mov word [r3_pbj], 0
-.j:
-    mov ax, [si + bx]
-    mul word [r3_pa]
-    mov di, ax
-    push bx
-    neg bx
-    add bx, cx
-    mov ax, [si + bx]
-    pop bx
-    mul word [r3_pb]
-    add ax, di
-    or bx, bx
-    jz .nb                          ; (j = 0: the first)
-    cmp ax, [r3_pbs]
-    jbe .nx
-.nb:
-    mov [r3_pbs], ax
-    mov [r3_pbj], bx
-.nx:
-    inc bx
-    inc bx
-    cmp bx, cx
-    jbe .j
+    call r3_pverts
 ..@r3_pks:                          ; (JMP r3_phx for a PHASE, 17.9)
-    mov ax, [r3_pbj]                ; k_s = lo + j, then the lit half from
-    shr ax, 1                       ; k_s - N/4
-    add ax, [r3_plo]
+    mov ax, [r3_pks]                ; the lit half from k_s - N/4
+    mov cx, [r3_dq2]
     shr cx, 1                       ; CX = N/4
     sub ax, cx
     mov dl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
     call r3_phalf
-    mov ax, [r3_pbj]                ; the night half from k_s + N/4
-    shr ax, 1
-    add ax, [r3_plo]
+    mov ax, [r3_pks]                ; the night half from k_s + N/4
     mov cx, [r3_dq2]
     shr cx, 1
     add ax, cx
@@ -3402,6 +3338,226 @@ r3_phalf:
     mov al, dl
     mov si, r3_dixp
     jmp r3_dpoly
+
+; r3_pverts - rrrender.planet_turn, planet_quarter, planet_verts: DI -> the
+; planet's geometry (cxp, cyp, rx, ry) -> its N-gon TURNED so that vertex
+; k_s points at the light, at r3_dvb (the centre as vertex N), k_s in
+; [r3_pks], N in [r3_dn], 2 N/4 in [r3_dq2], the core in [r3_dcore]. The
+; light's angle a = disc_ang(nx, ny) - an octant, one DIV, rr_datan - made
+; again only when the night vector moved; (a N) >> 4 = 16 k_s + d. The
+; quarter's products A, B, C, D (planet_quarter: four MULs a vertex of it)
+; made again only when rx, ry or d moved.
+r3_pverts:
+    mov ax, [di + 6]                ; N by ry (rrtables DISC_N)
+    mov si, rr_dsinq8
+    mov cx, RR_DISC_N0
+    cmp ax, RR_DISC_RY0
+    jb .t
+    mov si, rr_dsinq12
+    mov cx, RR_DISC_N1
+    cmp ax, RR_DISC_RY1
+    jb .t
+    mov si, rr_dsinq16
+    mov cx, RR_DISC_N2
+.t:
+    mov [r3_dn], cl
+    mov bx, cx
+    shr bx, 1
+    mov [r3_dq2], bx                ; 2 (N / 4)
+    mov ax, [r3_sc + RRSC_BD + RRSB_NIGHTX]     ; THE LIGHT'S ANGLE (nx, ny
+    cmp ax, [r3_pkn]                ; together: a word)
+    je .ak
+    mov [r3_pkn], ax
+    push cx
+    push si
+    push di
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
+    cbw
+    mov si, ax                      ; SI = s = nx
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
+    cbw
+    mov di, ax                      ; DI = c = ny
+    mov ax, si
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov cx, ax                      ; CX = |s|
+    mov ax, di
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax                      ; BX = |c|
+    xor dx, dx                      ; DX: 1 past the octant
+    mov ax, cx
+    cmp cx, bx                      ; |s| <= |c|: atan(|s| / |c|); else 64 -
+    jbe .o1                         ; atan(|c| / |s|)
+    xchg ax, bx
+    inc dx
+.o1:
+    push dx
+    or bx, bx                       ; (0, 0): 0 (|s| <= 127: << 6 fits a word)
+    jz .o2
+    mov cl, 6
+    shl ax, cl
+    mov dx, bx                      ; ROUNDED: + the divisor / 2 (floored,
+    shr dx, 1                       ; the turn steps two sub-steps a frame
+    add ax, dx                      ; at 2.5 degrees - REGULUS-SPEC 17.9)
+    xor dx, dx
+    div bx                          ; 0..64
+    mov bx, rr_datan
+    xlat
+.o2:
+    pop dx
+    or dx, dx
+    jz .o4
+    neg al
+    add al, 64
+.o4:
+    or di, di                       ; c < 0: 128 - a
+    jns .o5
+    neg al
+    add al, 128
+.o5:
+    or si, si                       ; s < 0: -a
+    jns .o6
+    neg al
+.o6:
+    mov [r3_pang], al
+    pop di
+    pop si
+    pop cx
+.ak:
+    mov al, [r3_pang]               ; (a N) >> 4 = 16 k_s + d
+    mul cl
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov bl, al
+    and bl, 15
+    mov cl, 4
+    shr ax, cl
+    mov [r3_pks], ax                ; k_s
+    xor bh, bh                      ; BX = d
+    mov ax, [di + 4]                ; THE QUARTER (planet_quarter): made when
+    cmp ax, [r3_pkrx]               ; rx, ry or d moved
+    jne .k
+    mov ax, [di + 6]
+    cmp ax, [r3_pkry]
+    jne .k
+    cmp bx, [r3_pkd]
+    je .c0
+.k:
+    mov ax, [di + 4]
+    mov [r3_pkrx], ax
+    mov ax, [di + 6]
+    mov [r3_pkry], ax
+    mov [r3_pkd], bx
+    shl bx, 1                       ; BX -> SINQ[d] (j = 16 i + d, then by 16
+    mov ax, [r3_dq2]                ; a vertex), SI -> SINQ[N Q / 4 - d]
+    mov cl, 4
+    shl ax, cl                      ; (2 N Q / 4 bytes)
+    sub ax, bx
+    add bx, si
+    add si, ax
+    push di
+    mov ax, [r3_pkrx]               ; CX = 0 when rx = ry: then D = A and
+    sub ax, [r3_pkry]               ; C = B, two MULs a vertex, not four
+    mov cx, ax
+    xor di, di                      ; i (x 2)
+.q:
+    mov ax, [bx]
+    mul word [r3_pkrx]              ; A = (SINQ[j] rx) >> 4
+    R3SHR4
+    mov [r3_pqa + di], ax
+    jcxz .qd
+    mov ax, [bx]
+    mul word [r3_pkry]              ; D = (SINQ[j] ry) >> 4
+    R3SHR4
+.qd:
+    mov [r3_pqd + di], ax
+    mov ax, [si]
+    mul word [r3_pkry]              ; B = (SINQ[NQ/4 - j] ry) >> 4
+    R3SHR4
+    mov [r3_pqb + di], ax
+    jcxz .qc
+    mov ax, [si]
+    mul word [r3_pkrx]              ; C = (SINQ[NQ/4 - j] rx) >> 4
+    R3SHR4
+.qc:
+    mov [r3_pqc + di], ax
+    add bx, 2 * RR_DISC_Q
+    sub si, 2 * RR_DISC_Q
+    inc di
+    inc di
+    cmp di, [r3_dq2]
+    jb .q
+    pop di
+.c0:
+    mov ax, [di]                    ; the core: clamp-free when the disc is
+    mov dx, ax                      ; R3_NCM inside both sides
+    sub ax, [di + 4]
+    add dx, [di + 4]
+    mov byte [r3_dcore], 0
+    cmp ax, R3_NCM
+    jl .c
+    mov ax, [r3_w]
+    sub ax, R3_NCM
+    cmp dx, ax
+    jg .c
+    inc byte [r3_dcore]
+.c:
+    mov ax, [di]
+    mov cl, 4
+    shl ax, cl
+    add ax, 8
+    mov [r3_dcx16], ax              ; cxp * 16 + 8
+    mov ax, [di + 2]
+    mov [r3_dcyp], ax
+    mov di, r3_dvb                  ; vertex k = 0 .. N - 1 (planet_SC), a
+    xor bx, bx                      ; quadrant u at a time, then the centre
+.e0:                                ; u 0: (A, B)
+    mov ax, [r3_pqa + bx]
+    mov dx, [r3_pqb + bx]
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e0
+    xor bx, bx
+.e1:                                ; u 1: (C, -D)
+    mov ax, [r3_pqc + bx]
+    mov dx, [r3_pqd + bx]
+    neg dx
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e1
+    xor bx, bx
+.e2:                                ; u 2: (-A, -B)
+    mov ax, [r3_pqa + bx]
+    neg ax
+    mov dx, [r3_pqb + bx]
+    neg dx
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e2
+    xor bx, bx
+.e3:                                ; u 3: (-C, D)
+    mov ax, [r3_pqc + bx]
+    neg ax
+    mov dx, [r3_pqd + bx]
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e3
+    xor ax, ax
+    xor dx, dx
+    jmp r3_dvtx
 
 ; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
 ; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
@@ -6006,11 +6162,15 @@ R3VAR r3_dvb, V_SIZE * (16 + 1 + 8) ; the vertices and the centre (and a
 R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
 R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)
 R3VAR r3_dixp, 16 / 2 + 2           ; a planet half's corners
-R3VAR r3_pa, 2                      ; r3_planet: the scores' A, B,
-R3VAR r3_pb, 2
-R3VAR r3_plo, 2                     ; the quadrant's first vertex,
-R3VAR r3_pbj, 2                     ; the best j (x 2) and its score
-R3VAR r3_pbs, 2
+R3VAR r3_pkn, 2                     ; r3_pverts: the night vector its angle
+R3VAR r3_pang, 1                    ; is for, the angle,
+R3VAR r3_pkrx, 2                    ; the rx, ry, d its quarter is for
+R3VAR r3_pkry, 2                    ; (0: none - INIT's bss),
+R3VAR r3_pkd, 2
+R3VAR r3_pqa, 8                     ; ...and the quarter: A, B, C, D
+R3VAR r3_pqb, 8                     ; (planet_quarter), N/4 words each
+R3VAR r3_pqc, 8
+R3VAR r3_pqd, 8
 R3VAR r3_bg, 8 * RRSB_MAXBLOB       ; each blob's disc: cxp, cyp, rx, ry (0: none)
 R3VAR r3_lst, 2                     ; the lines
 R3VAR r3_lwp, 2

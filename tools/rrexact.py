@@ -451,6 +451,20 @@ def nav_scenes():
     out.append(("NV phase edge", {"objects": [], "light": L, "navx": {},
                                    "backdrop": dict(pl, dir=R.unit((0.42, -0.2, 1)), radius=1024, phase=90)}))
     out.append(("NV phase off", {"objects": [], "light": L, "backdrop": dict(pl, radius=1024, phase=90)}))
+    # ...ROLLED (the turned N-gon, rrrender.planet_turn): the light turned a
+    # few degrees at a time - inside one of the old vertex steps (22.5 to 45
+    # degrees) and across them - crescent, half and gibbous; N 16, 12 and 8
+    import math as _m
+    for k, (deg, ph, r) in enumerate([(0, -60, 1024), (2, -60, 1024), (5, -60, 1024), (9, -60, 1024),
+                                      (12, -60, 1024), (23, -60, 1024), (24, 0, 1024), (47, 70, 1024),
+                                      (101, 70, 420), (104, 70, 420), (137, -90, 420), (200, 40, 180),
+                                      (203, 40, 180), (271, -30, 180), (333, 100, 700)]):
+        nv = [int(round(110 * _m.sin(_m.radians(deg)))), int(round(110 * _m.cos(_m.radians(deg))))]
+        out.append(("NV phase roll %d %d" % (deg, ph), {
+            "objects": [], "light": L, "navx": {},
+            "backdrop": dict(pl, dir=R.unit((0.03, 0.02, 1)), radius=r, night=nv, phase=ph)}))
+    out.append(("NV phase roll off", {"objects": [], "light": L,
+                                      "backdrop": dict(pl, radius=1024, night=[57, 95], phase=-60)}))
     # the SUB-WINDOW: the viewfinder's turning model (17.12), a planet, then back
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)

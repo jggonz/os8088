@@ -255,6 +255,36 @@ def DISC_N(ry):
 DISC_SIN8 = {n: [rnd(256 * math.sin(2 * math.pi * i / n)) for i in range(n // 4 + 1)]
              for n in DISC_NS}
 
+# A PLANET's N-gon is TURNED so that a vertex points at its light
+# (rrrender.planet_verts, REGULUS-SPEC 17.9): its vertices at 2 pi (k + d /
+# DISC_Q) / N, d 0..DISC_Q - 1 - a sixteenth of a vertex's step, 2.8 degrees
+# at N = 8, 1.4 at N = 16. DISC_SINQ[N][j], j = 0..N DISC_Q / 4, is round(256
+# sin(2 pi j / (N DISC_Q))): DISC_SIN8 is every DISC_Q-th entry of it. The
+# light's angle is DISC_ANG's: an octant and DISC_ATAN, round(atan(q / 64)
+# 128 / pi), q = 0..64 - 0..255 a turn.
+DISC_Q = 16
+DISC_SINQ = {n: [rnd(256 * math.sin(2 * math.pi * j / (n * DISC_Q))) for j in range(n * DISC_Q // 4 + 1)]
+             for n in DISC_NS}
+DISC_ATAN = [rnd(math.atan(q / 64) * 128 / math.pi) for q in range(65)]
+
+
+def disc_ang(s, c):
+    """The angle, 0..255 a turn, whose sine is s's way and cosine c's: the
+    smaller of |s|, |c| over the larger, << 6, ROUNDED (+ the larger >> 1,
+    one DIV - floored, the s.7 vector's own jitter and the floor's together
+    stepped the turn two sub-steps in one frame at 2.5 degrees a frame),
+    DISC_ATAN, then the octant and the quadrant; 0 for (0, 0)."""
+    a_s, a_c = abs(s), abs(c)
+    if a_s <= a_c:
+        a = DISC_ATAN[((a_s << 6) + (a_c >> 1)) // a_c] if a_c else 0
+    else:
+        a = 64 - DISC_ATAN[((a_c << 6) + (a_s >> 1)) // a_s]
+    if c < 0:
+        a = 128 - a
+    if s < 0:
+        a = -a
+    return a & 255
+
 
 # =====================================================================
 # Shade ramp
@@ -518,6 +548,7 @@ def selfcheck():
     assert all(len(p) == 4 for p in INK_HERC + INK_CGA)
     assert all(0 <= x < 16 for x in EGA_INDEX)
     assert all(DISC_SIN8[n][0] == 0 and DISC_SIN8[n][-1] == 256 and n % 4 == 0 for n in DISC_NS)
+    assert all(DISC_SINQ[n][i * DISC_Q] == DISC_SIN8[n][i] for n in DISC_NS for i in range(n // 4 + 1))
     assert SHADE_RAMP == sorted(SHADE_RAMP) and SHADE_RAMP[0] == 0 and SHADE_RAMP[-1] == 7
     # the floor and the fight end, as fractions of view height
     fc = RANGE[0] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
@@ -562,7 +593,7 @@ def emit(d):
           "RR_NMAT         equ %d" % NMAT,
           "RR_DISC_N0      equ %d" % DISC_NS[0], "RR_DISC_RY0     equ %d" % DISC_NRY[0],
           "RR_DISC_N1      equ %d" % DISC_NS[1], "RR_DISC_RY1     equ %d" % DISC_NRY[1],
-          "RR_DISC_N2      equ %d" % DISC_NS[2],
+          "RR_DISC_N2      equ %d" % DISC_NS[2], "RR_DISC_Q       equ %d" % DISC_Q,
           "RR_DUST_TURN    equ %d" % DUST_TURN_MAX, "RR_DUST_CEN     equ %d" % DUST_CEN,
           "RR_DUST_SEED0   equ 0x%04X" % DUST_SEED0, ""]
     for n, i in MAT.items():
@@ -573,6 +604,9 @@ def emit(d):
     L += _rows("rr_range", "dw", RANGE)
     for n in DISC_NS:                   # (rr3d: r3_dverts reads by N)
         L += _rows("rr_dsin%d" % n, "dw", DISC_SIN8[n])
+    for n in DISC_NS:                   # (rr3d: r3_pverts, a planet's turned N-gon)
+        L += _rows("rr_dsinq%d" % n, "dw", DISC_SINQ[n])
+    L += _rows("rr_datan", "db", DISC_ATAN)
     L += _rows("rr_shade", "db", SHADE_RAMP)
     L += _rows("rr_dust_layk", "dw", DUST_LAYK)
     with open(os.path.join(d, "rrtables.inc"), "w") as f:

@@ -580,38 +580,68 @@ def draw_sun(fr, d, g):
         fr.lace = lace
 
 
-def planet_sun_vertex(n, nx, ny):
-    """The N-gon's vertex toward the light: the night vector (nx, ny) points
-    AWAY from it, so a k with the greatest sin_k nx + cos_k ny (the vertex's
-    direction is (-sin, -cos)). Searched in the quadrant the signs name -
-    first vertex lo = 0 (nx >= 0, ny >= 0), N/4 (nx >= 0, ny < 0), N/2 (both
-    < 0), 3N/4 (nx < 0, ny >= 0) - k = lo .. lo + N/4 (mod N), the first
-    greatest; selfcheck() proves no vertex outside it scores more."""
+def planet_turn(n, nx, ny):
+    """A planet's N-gon TURNED to its light (REGULUS-SPEC 17.9): the light's
+    angle a = disc_ang(nx, ny) - the night vector (nx, ny) points away from
+    it and vertex k sits at (-sin, -cos)(2 pi k / N), so the vertex toward
+    the light has sine nx's way and cosine ny's - in steps of a sixteenth
+    of a vertex, (a N) >> 4 = k_s * 16 + d -> (k_s, d): vertex k_s points at
+    the light and every vertex is turned by d sixteenths of a step."""
+    a = (T.disc_ang(nx, ny) * n) >> 4
+    return a >> 4, a & (T.DISC_Q - 1)
+
+
+def planet_quarter(rx, ry, n, d):
+    """-> (A, B, C, D), a quarter of the turned N-gon's products, i = 0..N/4
+    - 1, j = 16 i + d: A = (SINQ[j] rx) >> 4, B = (SINQ[NQ/4 - j] ry) >> 4,
+    C = (SINQ[NQ/4 - j] rx) >> 4, D = (SINQ[j] ry) >> 4 (four MULs a vertex
+    of the quarter: turned, the N-gon has no mirror, only its quarter turn)."""
+    t, nq = T.DISC_SINQ[n], n * T.DISC_Q // 4
+    js = [i * T.DISC_Q + d for i in range(n // 4)]
+    return ([(t[j] * rx) >> 4 for j in js], [(t[nq - j] * ry) >> 4 for j in js],
+            [(t[nq - j] * rx) >> 4 for j in js], [(t[j] * ry) >> 4 for j in js])
+
+
+def planet_SC(n, pq, k):
+    """Vertex k's (S, C) of the turned N-gon, 1/16 pixel: the quadrant u = k
+    // (N/4) turns (A, B) by u quarter turns - (A, B), (C, -D), (-A, -B),
+    (-C, D). d = 0 is disc_SC's N-gon exactly."""
     q = n // 4
-    lo = 0 if nx >= 0 and ny >= 0 else q if nx >= 0 else 2 * q if ny < 0 else 3 * q
-    best = None
-    for k in range(lo, lo + q + 1):
-        si, co = disc_sc(n, k % n)
-        v = si * nx + co * ny
-        if best is None or v > best[0]:
-            best = (v, k % n)
-    return best[1]
+    k %= n
+    u, i = divmod(k, q)
+    A, B, C, D = pq
+    return [(A[i], B[i]), (C[i], -D[i]), (-A[i], -B[i]), (-C[i], D[i])][u]
+
+
+def planet_verts(dg, n, pq):
+    cxp, cyp = dg[0], dg[1]
+    out = []
+    for k in range(n):
+        S, C = planet_SC(n, pq, k)
+        x16 = cxp * 16 - S
+        out.append((x16, x16 << 4, cyp + ((8 - C) >> 4)))
+    return out
 
 
 def draw_planet(fr, d, g, phased=False):
     """A planet is HALF LIT, the terminator straight through the centre at
     right angles to the light (the night vector gives the direction only):
-    the N-gon cut through the two vertices a quarter turn either side of the
-    sun's vertex and its centre (cxp * 16, cyp) - so no edge is longer than
-    a radius - into two polygons, every pixel drawn once: the lit half, the
-    arc k_s - N/4 .. k_s + N/4 and the centre, then the night half, the arc
-    k_s + N/4 .. k_s + 3N/4 and the centre."""
+    the N-gon - TURNED so that vertex k_s points at the light (planet_turn:
+    to 1/16 of a vertex's step; until 2026-12-06 the light took the nearest
+    vertex, so a roll turned the terminator in steps of 22.5 to 45 degrees)
+    - cut through the two vertices a quarter turn either side of k_s and its
+    centre (cxp * 16, cyp) - so no edge is longer than a radius - into two
+    polygons, every pixel drawn once: the lit half, the arc k_s - N/4 .. k_s
+    + N/4 and the centre, then the night half, the arc k_s + N/4 .. k_s +
+    3N/4 and the centre."""
     dg = disc_geom(d, g)
     if dg is None:
         return
-    n, v = disc_verts(*dg)
+    n = T.DISC_N(dg[3])
+    ks, dd = planet_turn(n, d["night"][0], d["night"][1])
+    pq = planet_quarter(dg[2], dg[3], n, dd)
+    v = planet_verts(dg, n, pq)
     q = n // 4
-    ks = planet_sun_vertex(n, d["night"][0], d["night"][1])
     lit = T.ink(_mat(d["mat"]), d.get("shade", 5))
     dark = T.ink(_mat(d.get("nightmat", "night")), d.get("nightshade", 0))
     c = (dg[0] * 16, dg[0] * 256, dg[1])
@@ -628,15 +658,14 @@ def draw_planet(fr, d, g, phased=False):
     # CRESCENT (ph < 0) the other way round: the lit half, then the dark side
     # over it. Every pixel of the disc once, and the half-ellipse's twice.
     t = abs(ph)
-    nq, sq, cq = disc_quarter(dg[2], dg[3])
     if ph > 0:
         polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
         polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)]
-                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(q + 1, 3 * q)], lit)
+                + [phase_vtx(dg, n, pq, ks, ks + j, t) for j in range(q + 1, 3 * q)], lit)
     else:
         polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
         polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)]
-                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(3 * q + 1, 5 * q)], dark)
+                + [phase_vtx(dg, n, pq, ks, ks + j, t) for j in range(3 * q + 1, 5 * q)], dark)
 
 
 PHASE_FULL = 127       # RRSB_PHASE 127: the whole disc lit, one polygon
@@ -653,7 +682,7 @@ def phase_of(p):
     return max(-PHASE_RIM, p)
 
 
-def phase_vtx(dg, n, s, c, ks, k, t):
+def phase_vtx(dg, n, pq, ks, k, t):
     """The TERMINATOR's point for vertex k (REGULUS-SPEC 17.9): the chord
     through vertices ks +- N/4 halves the disc; k's mirror across it is m =
     2 ks + N/2 - k, and the point is k pulled toward its mirror by the phase
@@ -661,9 +690,10 @@ def phase_vtx(dg, n, s, c, ks, k, t):
     other semi-axis is t/128 of the radius:
         S' = ((128 + t) S(k) + (128 - t) S(m)) SAR 8     (IMUL, ADD, SAR)
         C' likewise;  x16 = cxp * 16 - S',  row = cyp + ((8 - C') SAR 4)
-    as disc_verts makes a vertex of (S, C)."""
-    sk, ck = disc_SC(n, s, c, k)
-    sm, cm = disc_SC(n, s, c, 2 * ks + n // 2 - k)
+    as disc_verts makes a vertex of (S, C) - of the TURNED N-gon (planet_SC),
+    which is symmetric about vertex k_s's axis, so the mirror is a vertex."""
+    sk, ck = planet_SC(n, pq, k)
+    sm, cm = planet_SC(n, pq, 2 * ks + n // 2 - k)
     S_ = ((128 + t) * sk + (128 - t) * sm) >> 8
     C_ = ((128 + t) * ck + (128 - t) * cm) >> 8
     x16 = dg[0] * 16 - S_
@@ -2135,15 +2165,31 @@ def selfcheck():
                 for row, x0, x1, _ in fr.spans:
                     assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
                 nl += 1
-    # 6b. a planet's sun vertex, searched in one quadrant, scores as much as
-    #     any vertex of the N-gon
+    # 6b. a planet's TURNED N-gon (planet_turn): vertex k_s within a step and
+    #     a half (DISC_Q of a vertex's) of the light's true angle; turned by 0
+    #     it is disc_verts' N-gon; the light turned a degree at a time round a
+    #     whole turn moves k_s * 16 + d by at most two steps (nothing jumps)
     for nn in T.DISC_NS:
-        q = nn // 4
+        st = 2 * math.pi / (nn * T.DISC_Q)
         for nx in range(-127, 128, 3):
             for ny in range(-127, 128, 3):
-                sc_ = [disc_sc(nn, k) for k in range(nn)]
-                k = planet_sun_vertex(nn, nx, ny)
-                assert sc_[k][0] * nx + sc_[k][1] * ny == max(a * nx + b * ny for a, b in sc_), (nn, nx, ny, k)
+                if abs(nx) + abs(ny) < 40:
+                    continue
+                ks_, dd = planet_turn(nn, nx, ny)
+                e = (2 * math.pi * (ks_ + dd / T.DISC_Q) / nn - math.atan2(nx, ny)) % (2 * math.pi)
+                assert min(e, 2 * math.pi - e) <= 1.5 * st + 2 * math.pi / 256, (nn, nx, ny, ks_, dd)
+        for rx_, ry_ in ((5, 7), (40, 17), (127, 90), (64, 127)):
+            if T.DISC_N(ry_) == nn:
+                assert planet_verts((100, 80), nn, planet_quarter(rx_, ry_, nn, 0)) == \
+                    disc_verts(100, 80, rx_, ry_)[1]
+        prev = None
+        for deg in range(361):
+            r_ = math.radians(deg)
+            ks_, dd = planet_turn(nn, int(round(127 * math.sin(r_))), int(round(127 * math.cos(r_))))
+            a_ = ks_ * T.DISC_Q + dd
+            if prev is not None:
+                assert (a_ - prev) % (nn * T.DISC_Q) <= 2, (nn, deg, prev, a_)
+            prev = a_
     # 7. dust: scattered inside the view; a long flight keeps every particle
     #    inside it, forward, backward and turning
     for ad, g in T.ADAPTERS.items():
@@ -2226,8 +2272,12 @@ def selfcheck():
         a = render({"backdrop": dict(bd, phase=0)}, g)
         assert render({"backdrop": dict(bd, phase=0), "navx": {}}, g).buf == a.buf
         assert render({"backdrop": dict(bd, phase=90)}, g).buf == a.buf     # (no NAVX: not read)
-        full = Frame(g)
-        draw_disc(full, dict(bd, shade=5), g)
+        full = Frame(g)                     # (full: the TURNED N-gon, whole)
+        dg_ = disc_geom(bd, g)
+        nn_ = T.DISC_N(dg_[3])
+        polygon(full, planet_verts(dg_, nn_, planet_quarter(dg_[2], dg_[3], nn_,
+                                                            planet_turn(nn_, 40, 70)[1])),
+                T.ink(_mat("steel"), 5))
         assert render({"backdrop": dict(bd, phase=127), "navx": {}}, g).buf == full.buf
         for _ in range(100):
             ln = [rnd_.randrange(g["w"]), rnd_.randrange(g["h"])]

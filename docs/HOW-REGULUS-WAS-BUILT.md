@@ -872,6 +872,23 @@ Checked: nineteen backward `rrexact` scenes on the four paths, the bench
 at full forward, stopped and full reverse on each adapter, and strips of a
 real Skirmish backed out of by Z, before and after.
 
+**And the planets' shadows stopped jumping.** The owner: *"When rotating
+with a planet that is not 'full', it rotates in jerks instead of smoothly.
+Nebula, stations both rotate smoothly already."* NAV publishes the night
+direction finely. The renderer was the coarse part: it snapped the light to
+the nearest corner of the planet's 8-, 12- or 16-sided outline, so the
+terminator stayed still for several frames and then jumped 45, 30 or 22.5
+degrees. Now the outline itself turns to the light in sixteenths of a
+corner. Rolling at 2.5 degrees a frame, the terminator moves at most
+2.8-3.8 degrees a frame. Rounding the angle's one `DIV` instead of
+flooring it removed the last double steps. At rest a planet is ~2k cycles
+a frame cheaper than before, because the corner search is gone. Rolling,
+the turned outline's multiplies cost 3-7k a frame, with one draw as
+before. Checked: sixteen new `rrexact` phase scenes at light angles between
+the old corners, all four paths; the planet bench at rest and rolling on
+each adapter; and KESTREL by keys, GORSE then ASH (a near-half phase),
+with E held through a full turn before and after on CGA, Hercules and VGA.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

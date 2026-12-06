@@ -1831,7 +1831,33 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   `DISC_RMAX` (127) pixels and rows. A planet is HALF LIT
   (`rrrender.draw_planet`): the N-gon cut by a straight terminator through
   its centre at right angles to the night direction - two polygons, the lit
-  half and the night half, every pixel drawn once. Each is clamped to the
+  half and the night half, every pixel drawn once. **A planet's N-gon is
+  TURNED to its light** (`rrrender.planet_turn`, `planet_quarter`,
+  `planet_SC`; R3D's `r3_pverts`): the light's angle `a =
+  rrtables.disc_ang(nx, ny)` (0..255 a turn: the smaller of |nx|, |ny|
+  over the larger, << 6 and ROUNDED, one `DIV`, `DISC_ATAN`, then the
+  octant), and `(a N) >> 4 = 16 k_s + d` - vertex k_s points at the light
+  and every vertex sits at 2 pi (k + d/16) / N, a sixteenth of a vertex's
+  step (2.8 degrees at N 8, 1.9 at 12, 1.4 at 16). It was the light SNAPPED
+  to the untouched N-gon's nearest vertex until the owner rolled past a
+  non-full planet: the terminator stood still and then jumped 45 / 30 /
+  22.5 degrees while stations and nebulae turned smoothly. Rolling at 2.5
+  degrees a frame the terminator now steps at most 2.8 / 3.8 / 2.8 degrees
+  a frame (N 8 / 12 / 16; `disc_ang`'s q floored instead of rounded, the s.7
+  vector's own jitter and the floor together made it 5.6). Turned, the
+  N-gon has no mirror, only its quarter turn: a quarter of products `A =
+  (SINQ[j] rx) >> 4, B = (SINQ[NQ/4 - j] ry) >> 4, C` and `D` likewise with
+  rx and ry swapped, j = 16 i + d (`DISC_SINQ`, `rr_dsinq8/12/16`; `DISC_SIN8`
+  is every 16th entry, so d = 0 is `disc_verts` exactly), vertex k of
+  quadrant u = k / (N/4) at (A, B), (C, -D), (-A, -B), (-C, D) - four MULs a
+  quarter vertex, two when rx = ry. The angle is made again only when the
+  night word moves and the quarter only when rx, ry or d moves: a planet AT
+  REST costs ~2k cycles a frame LESS than the old nearest-vertex search
+  (its 2 (N/4 + 1) MULs a frame are gone), a ROLLING one +3.2k (CGA), +6.7k
+  (Hercules), +3.5k (VGA) a frame, medians, the quarter's MULs and a
+  turned outline's edges - one draw, no second pass. +693 bytes an R3D
+  build, 359 of them the tables (`DISC_SINQ`'s three, `DISC_ATAN`); N 8's
+  table is every other entry of N 16's, 66 bytes a stride would save. Each is clamped to the
   view and held in card bytes, in a SLOT: the backdrop, objects 0 and 1
   (packet order). A line's are its PIECES (`rrrender.line_pieces`): its walk
   cut every K = max(16, ceil(n / 8)) steps, each piece the box of its two
@@ -5264,8 +5290,8 @@ clipped as any object is (the clamping core, rows off the view skipped).
 **A planet's PHASE** (`RRSB_PHASE`, s.7, read as a signed byte;
 `rrrender.draw_planet`, `phase_vtx`): 0 is the half disc of 11.3, byte for
 byte; +127 FULL, the whole N-gon lit, one polygon; else the TERMINATOR is a
-half-ellipse through the ends of the chord that cuts the N-gon at its sun
-vertex's quarter-turn neighbours, its other semi-axis |phase| / 128 of the
+half-ellipse through the ends of the chord that cuts the TURNED N-gon (11.3)
+at its sun vertex's quarter-turn neighbours, its other semi-axis |phase| / 128 of the
 radius: vertex k (on the side being covered) becomes `((128 + t) S(k) +
 (128 - t) S(m)) SAR 8` and likewise C, m = 2 k_s + N/2 - k its mirror across
 the chord, t = |phase|. GIBBOUS (phase > 0): the night half as before, then
