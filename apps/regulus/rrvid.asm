@@ -823,10 +823,8 @@ VVAR vid_seg0, 2                ; the two pages' segments
 VVAR vid_seg1, 2
 VVAR vid_hseg, 2                ; the hidden one's
 VVAR vid_dseg, 2                ; the one the HUD writes
-VVAR vid_krr, 1                 ; THE PARKED PAGE's HUD state (vid_hswap)
-VVAR vid_kclean, 1
-VVAR vid_kisp, 2
-VVAR vid_kicp, 2
+VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
+VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
 VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95

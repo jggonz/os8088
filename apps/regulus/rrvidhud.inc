@@ -343,6 +343,7 @@ vid_hreset:
     mov [vid_clean], al             ; nothing is known to be up to date
     mov [vid_fps], ax
     mov [vid_hown], al              ; (a page: the one; vid_pgcache: the hidden)
+    mov [vid_fdue], al              ; (no page owes a replay)
     mov [vid_iv + VIV_DV], ax       ; the HIT lamp dark
     dec ax                          ; THE FIRST PASS (vid_dfill): the next pass
     mov [vid_fpsd], ax              ; sees a change, and its CALL vid_derive
@@ -423,8 +424,6 @@ vid_hud:
     pop ds
 .new:
     mov byte [vid_clean], 0
-    mov byte [vid_kclean], 0        ; (a flipping mode's other page's caches
-                                    ; are behind too)
     mov ax, [vid_fps]
     mov [vid_fpsd], ax
 ..@vid_cdv:
@@ -461,7 +460,7 @@ vid_hud:
     pop bx
     pop si
     pop cx
-    jc .drew
+    jc .ud
     add si, RPI_SIZE
     add bx, RP_CACHE
     loop .u
@@ -499,8 +498,14 @@ vid_hud:
     jnz .l
     clc
     retf
+.ud:
+    mov al, [vid_nurg]              ; (an urgent one: which)
+    sub al, cl
+    mov [vid_ii], al
 .drew:                              ; (a separate exit: a probe can tell them
-    clc                             ; apart, and vid_ii says which it was)
+    mov al, [vid_ii]                ; apart, and vid_ii says which it was) -
+    mov [vid_fdo], al               ; the one the other page replays (vid_follow)
+    clc
     retf
 
 ; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form owns the
@@ -524,12 +529,6 @@ vid_cons:
     mov [vid_isp], ax
     mov bx, [vid_icb]
     mov [vid_icp], bx
-%ifndef VIDB_CGA
-    mov byte [vid_krr], 0
-    mov [vid_kisp], ax
-    mov ax, [vid_kicb]
-    mov [vid_kicp], ax
-%endif
     jmp vid_hud.pass
 
 ; THE HIT LAMP's hold (13.3), off the frame's path: FLT flashes the cockpit
@@ -656,6 +655,7 @@ vid_ptsel:
 ; pass after this one comes this way whatever the block does.
 vid_dfill:
     call vid_derive
+vid_dfl:                            ; (vid_follow's door: no derive there)
     mov al, [vid_hown]              ; this page's bit
     inc ax
     test [vid_fill], al
@@ -1624,12 +1624,6 @@ vid_pgcache:
     rep movsw
     mov word [vid_icb], vid_ic
     mov word [vid_kicb], vid_ic2
-    mov word [vid_kicp], vid_ic2
-    mov ax, [vid_ib]
-    mov [vid_kisp], ax
-    xor al, al
-    mov [vid_krr], al
-    mov [vid_kclean], al
     mov byte [vid_hown], 1          ; the live set is page 1's (hidden first)
     mov byte [vid_fill], 3          ; (each page its first pass: vid_dfill)
     ret
@@ -1731,35 +1725,68 @@ vid_single:
     ret
 
 ; vid_fhud - RRV_V_HUD on a flipping mode: rrvidhud's pass on the hidden page
-; with its own caches
+; with its own caches, the two pages IN STEP (REGULUS-SPEC 13.3): a LEADER
+; pass - the block copied, the round robin moved, at most one instrument
+; redrawn - and on the other page, the next frame, its FOLLOWER: the same
+; instrument redrawn from the same copy (vid_follow), nothing newer. So the
+; glass never goes from a newer reading back to an older one. A frame that
+; did not flip (the same page again) while a follower is owed draws nothing.
 vid_fhud:
     mov ax, [vid_hseg]
     mov [vid_dseg], ax
     mov al, [vid_hid]
     cmp al, [vid_hown]
-    je .go
+    je .same
     mov [vid_hown], al
     call vid_hswap
-.go:
+    shr byte [vid_fdue], 1          ; CF: this page owes the leader's replay
+    jc vid_follow
+.lead:
+    mov al, [vid_one]               ; two pages: the next page's follower owed
+    xor al, 1
+    mov [vid_fdue], al
+    mov byte [vid_fdo], 0FFh        ; (nothing redrawn yet)
     jmp vid_hud
+.same:
+    cmp byte [vid_fdue], 0
+    je .lead
+    clc
+    retf
 
-; vid_hswap - the live page's HUD state and the parked page's trade places
+; vid_follow - the FOLLOWER's pass: the leader's redraws on this page, from
+; the copy, the derived words and the round robin the leader left - the
+; FIRST PASS's every instrument while this page owes one (vid_dfl), and the
+; one instrument the leader's pass redrew (vid_fdo) - and nothing else
+vid_follow:
+    mov es, [rr_ctx + RRC_SDS]      ; (the debugger's overlay: vid_hud's rule)
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG
+    jnz .x
+    call vid_dfl
+    mov al, [vid_fdo]
+    cmp al, 0FFh
+    je .x
+    mov ah, RPI_SIZE
+    mul ah
+    add ax, [vid_ib]
+    xchg ax, si
+    mov al, [vid_fdo]
+    mov ah, RP_CACHE
+    mul ah
+    add ax, [vid_icb]
+    xchg ax, bx
+    call vid_k1
+.x:
+    clc
+    retf
+
+; vid_hswap - the live cache set and the parked page's trade places; the
+; round robin's place moves to the same instrument in the new set
 vid_hswap:
-    mov al, [vid_rr]
-    xchg al, [vid_krr]
-    mov [vid_rr], al
-    mov al, [vid_clean]
-    xchg al, [vid_kclean]
-    mov [vid_clean], al
-    mov ax, [vid_isp]
-    xchg ax, [vid_kisp]
-    mov [vid_isp], ax
-    mov ax, [vid_icp]
-    xchg ax, [vid_kicp]
-    mov [vid_icp], ax
     mov ax, [vid_icb]
     xchg ax, [vid_kicb]
     mov [vid_icb], ax
+    sub ax, [vid_kicb]
+    add [vid_icp], ax
     ret
 %endif
 
@@ -2234,6 +2261,8 @@ vid_anim:
     jz .k1
     mov [vid_atn + 2], cx
 .k1:
+    cmp byte [vid_fdue], 0          ; (a follower's frame: the message line
+    jne .nf                         ; moves before the next LEADER, 13.3)
     cmp byte [vid_cspk], 0          ; the line's end
     je .nl
     mov ax, dx
@@ -2604,7 +2633,6 @@ vid_redo:
     call vid_derive
     pop dx
     mov byte [vid_clean], 0
-    mov byte [vid_kclean], 0
     ret
 vid_dunpatch:
     mov ax, [vid_dpsv]
