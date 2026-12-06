@@ -34,16 +34,19 @@ TOOL_ORDER = [
     "ELLIPSE", "FILL", "ZOOM", "LOGO",
 ]
 
-# 8 Document Font Families (all sourced from committed SIL OFL 1.1 strikes)
+# 8 Document Font Families x 3 Optical Tiers (Small ~10px, Med ~16px, Large 24..34px HD)
+# All sourced from committed SIL OFL 1.1 strikes in apps/pagedesk/fonts/ & faces/.
 DOC_FONTS = [
-    ("Roman",   "pd",   "serif-r-14.t88"),
-    ("Sans",    "pd",   "sans-r-14.t88"),
-    ("Courier", "pd",   "mono-r-14.t88"),
-    ("Script",  "pd",   "serif-i-16.t88"),
-    ("Banner",  "pd",   "serif-b-24.t88"),
-    ("Poster",  "pd",   "sans-b-24.t88"),
-    ("Narrow",  "face", "archivo.t88"),
-    ("Charter", "face", "charter.t88"),
+    # (name, small_spec, med_spec, large_spec)
+    # spec = (kind, filename, target_h_or_0_for_native)
+    ("Roman",   ("pd", "serif-r-10.t88", 0), ("pd", "serif-r-16.t88", 0), ("pd", "serif-r-24.t88", 0)),
+    ("Sans",    ("pd", "sans-r-10.t88",  0), ("pd", "sans-r-16.t88",  0), ("pd", "sans-r-24.t88",  0)),
+    ("Courier", ("pd", "mono-r-10.t88",  0), ("pd", "mono-r-16.t88",  0), ("pd", "mono-r-24.t88",  0)),
+    ("Script",  ("pd", "serif-i-14.t88", 10),("pd", "serif-i-14.t88", 0), ("pd", "serif-i-16.t88", 24)),
+    ("Banner",  ("pd", "serif-b-10.t88", 0), ("pd", "serif-b-16.t88", 0), ("pd", "serif-b-24.t88", 34)),
+    ("Poster",  ("pd", "sans-b-10.t88",  0), ("pd", "sans-b-16.t88",  0), ("pd", "sans-b-24.t88",  34)),
+    ("Narrow",  ("face", "archivo.t88", 10), ("face", "archivo.t88",  0), ("face", "archivo.t88",  24)),
+    ("Charter", ("face", "charter.t88", 10), ("face", "charter.t88",  0), ("face", "charter.t88",  24)),
 ]
 
 
@@ -262,33 +265,115 @@ def parse_face_t88(path):
     return height, ascent, glyphs
 
 
-def pack_doc_font(name, kind, filename):
+def _epx_scale2x(rows):
+    """Pure-Python EPX / Scale2x smooth curve expansion on a 1bpp glyph bitmap."""
+    h = len(rows)
+    w = len(rows[0]) if h else 0
+    if w == 0 or h == 0:
+        return rows
+    def px(x, y):
+        if 0 <= x < w and 0 <= y < h:
+            return rows[y][x] == "#"
+        return False
+    out = []
+    for y in range(h):
+        r0 = []
+        r1 = []
+        for x in range(w):
+            p = px(x, y)
+            a = px(x, y - 1)
+            b = px(x + 1, y)
+            c = px(x - 1, y)
+            d = px(x, y + 1)
+            e0 = c if (c == a and c != d and a != b) else p
+            e1 = a if (a == b and a != c and b != d) else p
+            e2 = d if (d == c and d != b and c != a) else p
+            e3 = b if (b == d and b != a and d != c) else p
+            r0.append("#" if e0 else ".")
+            r0.append("#" if e1 else ".")
+            r1.append("#" if e2 else ".")
+            r1.append("#" if e3 else ".")
+        out.append("".join(r0))
+        out.append("".join(r1))
+    return out
+
+
+def _resample_glyph(rows, nw, nh, stroke_preserve=False):
+    """High-quality area-resampled 1bpp glyph resize."""
+    sh = len(rows)
+    sw = len(rows[0]) if sh else 0
+    if sw == 0 or sh == 0 or nw <= 0 or nh <= 0:
+        return []
+    out = []
+    for dy in range(nh):
+        y0 = (dy * sh) // nh
+        y1 = max(y0 + 1, ((dy + 1) * sh + nh - 1) // nh)
+        line = []
+        for dx in range(nw):
+            x0 = (dx * sw) // nw
+            x1 = max(x0 + 1, ((dx + 1) * sw + nw - 1) // nw)
+            hits = 0
+            tot = 0
+            for sy in range(y0, min(sh, y1)):
+                srow = rows[sy]
+                for sx in range(x0, min(sw, x1)):
+                    tot += 1
+                    if srow[sx] == "#":
+                        hits += 1
+            if stroke_preserve:
+                on = (hits > 0) if tot <= 2 else (hits * 2 >= tot)
+            else:
+                on = (hits * 2 >= tot)
+            line.append("#" if on else ".")
+        out.append("".join(line))
+    return out
+
+
+def pack_doc_font(name, kind, filename, target_h=0):
     path = os.path.join(PD_FONTS if kind == "pd" else SYS_FACES, filename)
     if kind == "pd":
         height, ascent, glyphs = parse_pd_t88(path)
     else:
         height, ascent, glyphs = parse_face_t88(path)
+    scale = 1.0
+    if target_h > 0 and height > 0 and target_h != height:
+        scale = target_h / float(height)
+        out_h = target_h
+        out_asc = max(1, int(round(ascent * scale)))
+    else:
+        out_h = height
+        out_asc = ascent
     first, count = 32, 95
-    # Record layout:
-    #   u8 height, u8 ascent, u8 first, u8 count
-    #   char name[12] (NUL padded)
-    #   u8 adv[95]
-    #   u16 goff[95] (relative to start of this font record; 0 = blank)
-    #   glyphs: u8 w, u8 h, i8 lb, i8 top, rows of ceil(w/8) bytes MSB-first
     hdr_sz = 4 + 12 + count + count * 2
     advs = bytearray()
     goffs = []
     gdata = bytearray()
     for code in range(first, first + count):
         adv, w, lb, top, rows = glyphs.get(code, (max(4, height // 3), 0, 0, 0, []))
-        adv = max(1, min(32, adv))
+        if scale != 1.0:
+            adv = max(1, int(round(adv * scale)))
+            lb = int(round(lb * scale))
+            top = int(round(top * scale))
+        adv = max(1, min(40, adv))
         advs.append(adv)
         if w <= 0 or not rows:
             goffs.append(0)
             continue
         assert len(rows) > 0, f"missing bitmap rows for char {code} in {filename}"
-        w = min(24, w)
-        h = min(28, len(rows))
+        if scale > 1.05:
+            # Smooth EPX curve expansion before area resampling -> zero blocky stairs!
+            hi = _epx_scale2x(rows)
+            nw = max(1, min(40, int(round(w * scale))))
+            nh = max(1, min(44, int(round(len(rows) * scale))))
+            rows = _resample_glyph(hi, nw, nh, stroke_preserve=False)
+            w = nw
+        elif scale < 0.95:
+            nw = max(1, min(40, int(round(w * scale))))
+            nh = max(1, min(44, int(round(len(rows) * scale))))
+            rows = _resample_glyph(rows, nw, nh, stroke_preserve=True)
+            w = nw
+        w = min(40, w)
+        h = min(44, len(rows))
         goffs.append(hdr_sz + len(gdata))
         stride = (w + 7) // 8
         gdata.extend(struct.pack("<BBbb", w, h, max(-128, min(127, lb)), max(-128, min(127, top))))
@@ -301,7 +386,7 @@ def pack_doc_font(name, kind, filename):
                     if x < len(s) and s[x] == "#":
                         b |= (0x80 >> bit)
                 gdata.append(b)
-    out = bytearray([min(255, height), min(255, ascent), first, count])
+    out = bytearray([min(255, out_h), min(255, out_asc), first, count])
     nb = name.encode("ascii")[:11]
     out.extend(nb + b"\x00" * (12 - len(nb)))
     out.extend(advs)
@@ -311,8 +396,13 @@ def pack_doc_font(name, kind, filename):
     return bytes(out)
 
 
-def pack_font_bank():
-    recs = [pack_doc_font(n, k, f) for (n, k, f) in DOC_FONTS]
+def pack_font_bank_tiers(tiers):
+    recs = []
+    for tier in tiers:
+        for fam in DOC_FONTS:
+            name = fam[0]
+            kind, fn, th = fam[1 + tier]
+            recs.append(pack_doc_font(name, kind, fn, th))
     n = len(recs)
     hdr_sz = 4 + n * 2
     offs = []
@@ -320,10 +410,38 @@ def pack_font_bank():
     for r in recs:
         off = hdr_sz + len(body)
         if off > 0xFFFF:
-            sys.exit(f"os88pwart: PWFONT.BIN overflow ({off} > 65535)")
+            sys.exit(f"os88pwart: font bank overflow ({off} > 65535)")
         offs.append(off)
         body.extend(r)
     out = bytearray(b"PF")
+    out.extend(struct.pack("<H", n))
+    for o in offs:
+        out.extend(struct.pack("<H", o))
+    out.extend(body)
+    return bytes(out)
+
+
+def pack_vec_bank():
+    """'PV' bank: 'PV', u16 count (64), u16 off[count+1], PWV1 vector bytecode streams."""
+    streams = []
+    for _, _, fn in pwc.CLIPART_DEFS:
+        c = fn()
+        streams.append(c.to_pwv1())
+    n = len(streams)
+    hdr_sz = 4 + (n + 1) * 2
+    offs = []
+    body = bytearray()
+    for st in streams:
+        off = hdr_sz + len(body)
+        if off > 0xFFFF:
+            sys.exit(f"os88pwart: PWVEC.BIN overflow ({off} > 65535)")
+        offs.append(off)
+        body.extend(st)
+    end_off = hdr_sz + len(body)
+    if end_off > 0xFFFF:
+        sys.exit(f"os88pwart: PWVEC.BIN end overflow ({end_off} > 65535)")
+    offs.append(end_off)
+    out = bytearray(b"PV")
     out.extend(struct.pack("<H", n))
     for o in offs:
         out.extend(struct.pack("<H", o))
@@ -514,20 +632,20 @@ def build_all(build_dir, app_dir):
     tx_names = list(pwc.CATEGORIES) + [n for (n, _, _) in pwc.CLIPART_DEFS]
     core[96] = pack_tx_record(tx_names)
     core[97] = pack_tx_record(pwc.BORDER_NAMES)
-    core[98] = pack_tx_record([n for (n, _, _) in DOC_FONTS])
+    core[98] = pack_tx_record([f[0] for f in DOC_FONTS])
 
     core_bin = pack_ba_table(core, b"BA")
     open(os.path.join(build_dir, "PWCORE.BIN"), "wb").write(core_bin)
 
-    # 2. PWFONT.BIN
-    font_bin = pack_font_bank()
+    # 2. PWFONT.BIN (tier 0: ~8 KB -> fits 256 KB XT!) & PWFONTHD.BIN (tiers 1+2: Med+Large HD!)
+    font_bin = pack_font_bank_tiers((0,))
+    fonthd_bin = pack_font_bank_tiers((1, 2))
     open(os.path.join(build_dir, "PWFONT.BIN"), "wb").write(font_bin)
+    open(os.path.join(build_dir, "PWFONTHD.BIN"), "wb").write(fonthd_bin)
 
-    # 3. PWCLIP1.BIN & PWCLIP2.BIN
-    clip1_bin = pack_clip_bank(0, 32)
-    clip2_bin = pack_clip_bank(32, 32)
-    open(os.path.join(build_dir, "PWCLIP1.BIN"), "wb").write(clip1_bin)
-    open(os.path.join(build_dir, "PWCLIP2.BIN"), "wb").write(clip2_bin)
+    # 3. PWVEC.BIN (all 64 clipart items as compact resolution-independent PWV1 vectors!)
+    vec_bin = pack_vec_bank()
+    open(os.path.join(build_dir, "PWVEC.BIN"), "wb").write(vec_bin)
 
     # 4. PWTHUMB.BIN (128 sprites: 64 color 24x20 + 64 mono 24x20)
     thumbs = []
@@ -538,7 +656,7 @@ def build_all(build_dir, app_dir):
     thumb_bin = pack_ba_table(thumbs, b"BA")
     open(os.path.join(build_dir, "PWTHUMB.BIN"), "wb").write(thumb_bin)
 
-    # 5. PWCHOOS.BIN (lazy part 6: 9 VGA 112x62 color + 9 EGA 84x44 color + 9 Herc 84x44 mono)
+    # 5. PWCHOOS.BIN (lazy part 5: 9 VGA 112x62 color + 9 EGA 84x44 color + 9 Herc 84x44 mono)
     choos = []
     for c in pwc.draw_proj_thumbs(112, 62):
         choos.append(pack_sprite_4bpp(c))
@@ -553,9 +671,8 @@ def build_all(build_dir, app_dir):
     write_pkg_includes(app_dir)
     write_ids_header(app_dir)
 
-    print(f"os88pwart: PWCORE={len(core_bin)} PWFONT={len(font_bin)} "
-          f"PWCLIP1={len(clip1_bin)} PWCLIP2={len(clip2_bin)} "
-          f"PWTHUMB={len(thumb_bin)} PWCHOOS={len(choos_bin)} bytes")
+    print(f"os88pwart: PWCORE={len(core_bin)} PWFONT={len(font_bin)} PWFONTHD={len(fonthd_bin)} "
+          f"PWVEC={len(vec_bin)} PWTHUMB={len(thumb_bin)} PWCHOOS={len(choos_bin)} bytes")
 
 
 def render_preview(out_dir):
@@ -621,7 +738,7 @@ def main():
         build_all(a.build_dir, a.app_dir)
         # Validate binary headers & sizes
         for fn, magic in [("PWCORE.BIN", b"BA"), ("PWFONT.BIN", b"PF"),
-                          ("PWCLIP1.BIN", b"PC"), ("PWCLIP2.BIN", b"PC"),
+                          ("PWFONTHD.BIN", b"PF"), ("PWVEC.BIN", b"PV"),
                           ("PWTHUMB.BIN", b"BA"), ("PWCHOOS.BIN", b"BA")]:
             p = os.path.join(a.build_dir, fn)
             d = open(p, "rb").read()

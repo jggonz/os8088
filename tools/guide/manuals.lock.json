@@ -1001,9 +1001,9 @@
   "sources": [
    "apps/printwrk"
   ],
-  "stamped": "c2696fefd",
-  "strings": "33ddc661d94b180e",
-  "why": "New PrintWorks XT manual page written against apps/printwrk/"
+  "stamped": "4094e47f9",
+  "strings": "fa3d933f75166e73",
+  "why": "Documented scalable vector clipart, SVG import and multi-strike HD fonts"
  },
  "PXSTEIN_O88": {
   "sources": [

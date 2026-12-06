@@ -120,21 +120,30 @@ drive **B:** (or open `PRINTWRK/` on the live USB/CD volume):
 
 | Component | Uncompressed | Compressed (LZ4) | Load Mode |
 |---|---:|---:|---|
-| Resident code + data (`printwrk.trim.bin`) | 41,444 B | 29,418 B | Eager (DS/CS segment) |
-| Resident BSS (`pw_doc`, undo ring, `pw_scratch`) | 13,141 B | — | Zeroed in DS segment |
-| **Total resident DS+CS claim** | **54,585 B** | — | **10,439 B below 65,024 B cap** |
-| Part 0: `PWCORE.BIN` (UI fonts, 18 icons, 16 borders, strings) | 14,529 B | 6,571 B | Eager asset part |
-| Part 1: `PRINTWRK.OVL` (56 overlay C functions) | 48,392 B | 22,542 B | Overlay segment (`CC_OVL_PART`) |
-| Part 2: `PWFONT.BIN` (8 SIL OFL 1.1 display font families) | 16,147 B | 12,179 B | Lazy LRU part |
-| Part 3: `PWCLIP1.BIN` (32 clipart items, color + explicit 1bpp mono) | 32,516 B | 9,531 B | Lazy LRU part |
-| Part 4: `PWCLIP2.BIN` (32 clipart items, color + explicit 1bpp mono) | 32,516 B | 8,272 B | Lazy LRU part |
-| Part 5: `PWTHUMB.BIN` (64 color + 64 mono 24×20 thumbnails) | 31,236 B | 8,428 B | Lazy LRU part |
-| Part 6: `PWCHOOS.BIN` (9 VGA 112×62 + 9 EGA/Herc 84×44 chooser cards) | 64,624 B | 7,604 B | Lazy (dropped on Chooser exit) |
-| **Total `PRINTWRK.O88` package on disk** | — | **104,580 B** | **241 KB free on 360 KB floppy** |
+| Resident code + data (`printwrk.trim.bin`) | 42,800 B | 30,414 B | Eager (DS/CS segment) |
+| Resident BSS (`pw_doc`, undo ring, `pw_svec_buf`, `pw_scratch`) | 15,151 B | — | Zeroed in DS segment |
+| **Total resident DS+CS claim** | **57,951 B** | — | **7,073 B below 65,024 B cap** |
+| Part 0: `PWCORE.BIN` (UI fonts, 18 icons, 16 borders, strings) | 14,529 B | 6,563 B | Eager asset part |
+| Part 1: `PRINTWRK.OVL` (77 overlay C functions incl. vector & SVG parser) | 61,141 B | 27,899 B | Overlay segment (`CC_OVL_PART`) |
+| Part 2: `PWFONT.BIN` (8 Small ~10px hinted optical fonts — fits 256 KB XT) | ~8 KB | ~6 KB | Lazy LRU part |
+| Part 3: `PWVEC.BIN` (ALL 64 clipart items as resolution-independent `PWV1` vectors) | 4,420 B | 4,008 B | Lazy LRU part |
+| Part 4: `PWTHUMB.BIN` (64 color + 64 mono 24×20 thumbnails) | 31,236 B | 8,434 B | Lazy LRU part (dropped before print) |
+| Part 5: `PWCHOOS.BIN` (9 VGA 112×62 + 9 EGA/Herc 84×44 chooser cards) | 64,624 B | 7,604 B | Lazy (dropped on Chooser exit) |
+| Part 6: `PWFONTHD.BIN` (16 Med + Large 24–34 px EPX-smoothed HD fonts) | ~44 KB | ~30 KB | Lazy (skipped on 256 KB XT) |
+| **Total `PRINTWRK.O88` package on disk** | — | **~121 KB** | **224 KB free on 360 KB floppy** |
 
-- **C stack discipline (`SPEC.md §73`)**: 133 compiled C functions, **max stack
+- **C stack discipline (`SPEC.md §73`)**: 157 compiled C functions, **max stack
   frame = 50 bytes** (ceiling: 96 bytes), `stkapps` stack-balance gate passed
   with 0 unbalanced paths.
+- **Scalable Vector & SVG Engine (`apps/printwrk/pw_vec.c`)**: All 64 built-in
+  clipart items compile into 4,420 B of normalized `PWV1` vector bytecode
+  (`PV_RECT`, `PV_ELL`, `PV_LINE`, `PV_POLY`, `PV_PLINE`), rendering at full
+  native resolution on VGA, EGA, Hercules, CGA, Print Preview, and 60/120 DPI
+  Epson ESC/P + PBM. `File → Import Graphic` also parses standard `.SVG` XML
+  files (`viewBox`, `<rect>`, `<circle>`, `<ellipse>`, `<line>`, `<polygon>`,
+  `<polyline>`, `<path d="M L H V Q C Z">`, `style`, `#hex` & named colors)
+  directly on the 8088 and embeds them in `.PWX` (`SV` chunk). Sample
+  `STAR.SVG` and `TROPHY.SVG` ship on every PrintWorks XT floppy.
 - **Print band memory**: Bounded single **4 KB temporary claim** (`OSAPI_MEM_CLAIM`)
   + 2 KB sequential I/O buffer, freed immediately on completion or `Esc` cancel.
 - **256 KB IBM 5150 XT behavior**: Verified in MartyPC

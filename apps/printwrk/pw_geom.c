@@ -271,19 +271,22 @@ static int pw_inv_y(int scr_y)
 
 /* ---- Deterministic typography metrics in document points (PWX-05) ------- */
 
-static int pw_char_adv_pt(int font_id, int size_pt, int style, int ch)
+static int pw_char_adv_seg(unsigned fseg, int strike, int size_pt, int style, int ch)
 {
-    unsigned fseg;
     int fh, adv, pt;
-    fseg = pw_ensure_font();
-    fh = pw_font_h(fseg, font_id);
+    fh = pw_font_h(fseg, strike);
     if (fh < 6) fh = 12;
-    adv = pw_font_adv(fseg, font_id, ch);
+    adv = pw_font_adv(fseg, strike, ch);
     if (style & PW_TS_BOLD) adv += 1;
     if (style & PW_TS_OUTLINE) adv += 1;
     pt = pw_muldiv(adv, size_pt, fh);
     if (pt < 2) pt = 2;
     return pt;
+}
+
+static int pw_char_adv_pt(int font_id, int size_pt, int style, int ch)
+{
+    return pw_char_adv_seg(pw_ensure_font(), font_id, size_pt, style, ch);
 }
 
 static int pw_str_width_pt(int font_id, int size_pt, int style, const char *s, int len)

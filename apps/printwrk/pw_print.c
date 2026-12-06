@@ -289,6 +289,16 @@ static int ovl_print_run(void)
     ovl_prn_sheet_dots(&dw, &dh);
 
 #ifndef PW_HOST_TEST
+    /* Release Art-browser thumbnail cache (31 KB) so print band + I/O claim always fits,
+     * and pre-fetch lazy font & vector parts BEFORE opening a held write stream on B:! */
+    if (pw_thumb_seg != 0) {
+        os88_part_drop(PW_PART_THUMB);
+        pw_thumb_seg = 0;
+        bx_setart2(0);
+    }
+    pw_ensure_font();
+    pw_ensure_fonthd();
+    pw_ensure_vec();
     prn_clus_sz = (unsigned)os88_disk_cluster_sectors() * 512;
     if (prn_clus_sz < 512 || prn_clus_sz > 2048) prn_clus_sz = 1024;
     pseg = os88_mem_claim(PW_PBAND_KB);

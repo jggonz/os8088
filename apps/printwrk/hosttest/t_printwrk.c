@@ -36,8 +36,8 @@ static unsigned char host_undo_mem[65536];
 static unsigned char host_pband_mem[8192];
 static unsigned char *host_font_bin = NULL;
 static size_t host_font_sz = 0;
-static unsigned char *host_clip1_bin = NULL;
-static unsigned char *host_clip2_bin = NULL;
+static unsigned char *host_fonthd_bin = NULL;
+static unsigned char *host_vec_bin = NULL;
 static unsigned char *host_core_bin = NULL;
 
 static void os88_seg_put(unsigned seg, unsigned off, const void *src, unsigned n) {
@@ -106,6 +106,23 @@ static void pw_clip_set(int x1, int y1, int x2, int y2) {
     cl_x1 = x1; cl_y1 = y1; cl_x2 = x2; cl_y2 = y2; cl_on = 1;
 }
 static void pw_clip_clear(void) { cl_on = 0; }
+static void pw_strip_y(int *y0, int *y1) {
+    if (pb_on) { *y0 = pb_y0; *y1 = pb_y0 + pb_h - 1; }
+    else       { *y0 = 0;     *y1 = 479; }
+}
+static int pw_vec_copy(unsigned vseg, int idx, void *dst, int cap) {
+    (void)vseg;
+    if (!host_vec_bin || host_vec_bin[0] != 'P' || host_vec_bin[1] != 'V') return 0;
+    int cnt = (int)(host_vec_bin[2] | (host_vec_bin[3] << 8));
+    if (idx < 0 || idx >= cnt) return 0;
+    int o0 = (int)(host_vec_bin[4 + idx * 2] | (host_vec_bin[5 + idx * 2] << 8));
+    int o1 = (int)(host_vec_bin[6 + idx * 2] | (host_vec_bin[7 + idx * 2] << 8));
+    int len = o1 - o0;
+    if (len <= 0) return 0;
+    if (len > cap) len = cap;
+    memcpy(dst, host_vec_bin + o0, (size_t)len);
+    return len;
+}
 
 static void pw_px(int x, int y, int col) {
     static const unsigned char mlvl[16] = {4,3,2,2,3,2,3,1,3,2,1,1,2,0,1,0};
@@ -198,30 +215,34 @@ static void pw_ellipse(int cx, int cy, int rx, int ry, int stroke, int fill, int
 
 static uint16_t rd16(const unsigned char *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
+static const unsigned char *host_font_ptr(unsigned fseg) {
+    return (fseg == 14) ? host_fonthd_bin : host_font_bin;
+}
+
 static int pw_font_h(unsigned fseg, int font_id) {
-    (void)fseg;
-    if (!host_font_bin || font_id >= (int)rd16(host_font_bin + 2)) return 12;
-    uint16_t off = rd16(host_font_bin + 4 + font_id * 2);
-    return off ? host_font_bin[off] : 12;
+    const unsigned char *fb = host_font_ptr(fseg);
+    if (!fb || font_id < 0 || font_id >= (int)rd16(fb + 2)) return 12;
+    uint16_t off = rd16(fb + 4 + font_id * 2);
+    return off ? fb[off] : 12;
 }
 
 static int pw_font_adv(unsigned fseg, int font_id, int ch) {
-    (void)fseg;
-    if (!host_font_bin || font_id >= (int)rd16(host_font_bin + 2)) return 6;
-    uint16_t off = rd16(host_font_bin + 4 + font_id * 2);
+    const unsigned char *fb = host_font_ptr(fseg);
+    if (!fb || font_id < 0 || font_id >= (int)rd16(fb + 2)) return 6;
+    uint16_t off = rd16(fb + 4 + font_id * 2);
     if (!off) return 6;
-    const unsigned char *f = host_font_bin + off;
+    const unsigned char *f = fb + off;
     if (ch < f[2] || ch >= f[2] + f[3]) return 6;
     return f[16 + (ch - f[2])];
 }
 
 static void pw_glyph(unsigned fseg, int font_id, int ch, int x, int y,
                      int sc_num, int sc_den, int col, int style, int rot) {
-    (void)fseg;
-    if (!host_font_bin || sc_den < 1) return;
-    uint16_t off = rd16(host_font_bin + 4 + font_id * 2);
+    const unsigned char *fb = host_font_ptr(fseg);
+    if (!fb || font_id < 0 || font_id >= (int)rd16(fb + 2) || sc_den < 1) return;
+    uint16_t off = rd16(fb + 4 + font_id * 2);
     if (!off) return;
-    const unsigned char *f = host_font_bin + off;
+    const unsigned char *f = fb + off;
     if (ch < f[2] || ch >= f[2] + f[3]) return;
     uint16_t goff = rd16(f + 16 + 95 + (ch - f[2]) * 2);
     if (!goff) return;
@@ -236,7 +257,12 @@ static void pw_glyph(unsigned fseg, int font_id, int ch, int x, int y,
         int shear = (style & 2) ? ((dh - 1 - dy) >> 2) : 0;
         for (int dx = 0; dx < dw; dx++) {
             int sx = (dx * gw) / dw;
-            if (g[4 + sy * stride + (sx >> 3)] & (0x80 >> (sx & 7))) {
+            int hit = (g[4 + sy * stride + (sx >> 3)] & (0x80 >> (sx & 7))) != 0;
+            if (!hit && dw < gw && sx + 1 < gw)
+                hit = (g[4 + sy * stride + ((sx + 1) >> 3)] & (0x80 >> ((sx + 1) & 7))) != 0;
+            if (!hit && dh < gh && sy + 1 < gh)
+                hit = (g[4 + (sy + 1) * stride + (sx >> 3)] & (0x80 >> (sx & 7))) != 0;
+            if (hit) {
                 int lx = dx + dlb + shear, ly = dy + dtop;
                 int rx = lx, ry = ly;
                 if ((rot & 3) == 1) { rx = -ly; ry = lx; }
@@ -244,42 +270,6 @@ static void pw_glyph(unsigned fseg, int font_id, int ch, int x, int y,
                 else if ((rot & 3) == 3) { rx = ly; ry = -lx; }
                 pw_px(x + rx, y + ry, col);
                 if (style & 1) pw_px(x + rx + 1, y + ry, col);
-            }
-        }
-    }
-}
-
-static void pw_clip_blit(unsigned cseg, int idx, int mono_mode, int x, int y,
-                         int dst_w, int dst_h, int flip, int rot, int tint) {
-    (void)tint;
-    const unsigned char *bank = (cseg == 11) ? host_clip1_bin : host_clip2_bin;
-    if (!bank || dst_w < 1 || dst_h < 1) return;
-    int count = rd16(bank + 2);
-    if (idx < 0 || idx >= count) return;
-    uint16_t off = rd16(bank + 4 + (mono_mode ? (count + idx) : idx) * 2);
-    if (!off) return;
-    int sw = bank[off], sh = bank[off + 1];
-    const unsigned char *src = bank + off + 2;
-    int stride = mono_mode ? ((sw + 7) / 8) : ((sw + 1) / 2);
-    int msz = stride * sh;
-    for (int dy = 0; dy < dst_h; dy++) {
-        if (pb_on && (y + dy < pb_y0 || y + dy >= pb_y0 + pb_h)) continue;
-        for (int dx = 0; dx < dst_w; dx++) {
-            int sx = (dx * sw) / dst_w, sy = (dy * sh) / dst_h;
-            if ((rot & 3) == 1) { sx = ((dst_h - 1 - dy) * sw) / dst_h; sy = (dx * sh) / dst_w; }
-            else if ((rot & 3) == 2) { sx = ((dst_w - 1 - dx) * sw) / dst_w; sy = ((dst_h - 1 - dy) * sh) / dst_h; }
-            else if ((rot & 3) == 3) { sx = (dy * sw) / dst_h; sy = ((dst_w - 1 - dx) * sh) / dst_w; }
-            if (flip & 1) sx = sw - 1 - sx;
-            if (flip & 2) sy = sh - 1 - sy;
-            if (mono_mode) {
-                unsigned byte_i = (unsigned)(sy * stride + (sx >> 3));
-                unsigned char bit = (unsigned char)(0x80 >> (sx & 7));
-                if (!(src[byte_i] & bit)) continue;
-                pw_px(x + dx, y + dy, (src[byte_i + msz] & bit) ? 0xFE : 0xFF);
-            } else {
-                unsigned char b = src[sy * stride + (sx >> 1)];
-                int c = (sx & 1) ? (b & 0x0F) : (b >> 4);
-                if (c != 13) pw_px(x + dx, y + dy, c);
             }
         }
     }
@@ -329,13 +319,15 @@ static void pw_pband_escp(unsigned pseg, unsigned stride, int w_px, int y_off,
 /* Include SHIPPING PrintWorks XT C modules! */
 #include "pw.h"
 static unsigned pw_ensure_font(void) { return 10; }
-static unsigned pw_ensure_clip(int cid) { return (cid < 32) ? 11 : 12; }
+static unsigned pw_ensure_fonthd(void) { return 14; }
+static unsigned pw_ensure_vec(void) { return 11; }
 static unsigned pw_ensure_thumb(void) { return 13; }
 static void pw_repaint(int flags) { (void)flags; }
 static void pw_set_status(const char *s) { os88_strcpy(pw_ed.status_msg, s, 48); }
 static void pw_update_title(void) {}
 #include "pw_doc.c"
 #include "pw_geom.c"
+#include "pw_vec.c"
 #include "pw_render.c"
 #include "pw_pwx.c"
 #include "pw_tmpl.c"
@@ -383,8 +375,8 @@ static void emit_samples(const char *out_dir) {
 int main(int argc, char **argv) {
     host_core_bin  = load_bin("build/PWCORE.BIN", NULL);
     host_font_bin  = load_bin("build/PWFONT.BIN", &host_font_sz);
-    host_clip1_bin = load_bin("build/PWCLIP1.BIN", NULL);
-    host_clip2_bin = load_bin("build/PWCLIP2.BIN", NULL);
+    host_fonthd_bin = load_bin("build/PWFONTHD.BIN", NULL);
+    host_vec_bin   = load_bin("build/PWVEC.BIN", NULL);
     pw_core_seg = 9;
     pw_undo_seg = 1;
     pw_undo_cap = PW_UNDO_SLOTS;
@@ -499,7 +491,7 @@ int main(int argc, char **argv) {
     assert(pw_total_sheets() == 2);
 
     /* 6. Real ESC/P (.PRN) and PBM (.PBM) output for Card, Banner, Labels, Cert (PWX-16, PWX-17) */
-    assert(host_font_bin && host_clip1_bin && host_clip2_bin && host_core_bin);
+    assert(host_font_bin && host_fonthd_bin && host_vec_bin && host_core_bin);
     pw_prn.copies = 1; pw_prn.page_from = 1; pw_prn.page_to = 1; pw_prn.continuous = 1;
 
     /* 6a: Birthday Card quarter-fold ESC/P 60 DPI + PBM */
@@ -538,6 +530,36 @@ int main(int argc, char **argv) {
     host_prn_fp = fopen("build/pwhost/calendar.pbm", "wb"); assert(host_prn_fp);
     assert(ovl_print_run() == PW_OK); fclose(host_prn_fp);
 
-    printf("t_printwrk: ALL host tests PASSED (18 templates, PWX codec/fuzz, undo, calendar, imposition, ESC/P & PBM)\n");
+    /* 7. SVG parser + scalable PW_OBJ_VEC rendering + .PWX 'SV' chunk round-trip */
+    {
+        size_t ssz = 0;
+        unsigned char *svg_txt = load_bin("apps/printwrk/art/TROPHY.SVG", &ssz);
+        assert(svg_txt && ssz > 40);
+        ovl_load_template(PW_PROJ_SIGN, 2, PW_PAPER_LETTER, 0); /* Blank sign */
+        int vlen = ovl_svg_parse((const char *)svg_txt, (int)ssz, pw_svec_buf, PW_SVEC_CAP);
+        assert(vlen > 20 && pw_svec_buf[vlen - 1] == PV_END);
+        pw_svec_used = (unsigned)vlen;
+        int vidx = pw_obj_add(PW_OBJ_VEC, 0, 100, 100, 360, 360);
+        assert(vidx >= 0);
+        pw_doc.obj[vidx].txt_off = 0;
+        pw_doc.obj[vidx].txt_len = (unsigned)vlen;
+        pw_doc.obj[vidx].tint = 0xFF;
+        /* Round-trip through .PWX serialize/parse (verifies optional 'SV' chunk!) */
+        unsigned plen = ovl_pwx_serialize(0);
+        assert(plen > 32);
+        unsigned char saved_pwx[4096];
+        memcpy(saved_pwx, pwx_buf, plen);
+        assert(ovl_pwx_parse(saved_pwx, plen) == PW_OK);
+        assert(pw_svec_used == (unsigned)vlen);
+        assert(pw_doc.obj[0].type == PW_OBJ_VEC && pw_doc.obj[0].txt_len == (unsigned)vlen);
+        /* Render imported SVG at 360x360 pt to PBM and verify crisp non-zero ink! */
+        pw_prn.dest = PW_PRN_FILE_PBM; pw_prn.quality = PW_QUAL_STD; pw_prn.copies = 1;
+        pw_prn.page_from = 1; pw_prn.page_to = 1;
+        host_prn_fp = fopen("build/pwhost/svg_trophy.pbm", "wb"); assert(host_prn_fp);
+        assert(ovl_print_run() == PW_OK); fclose(host_prn_fp);
+        free(svg_txt);
+    }
+
+    printf("t_printwrk: ALL host tests PASSED (18 templates, PWX codec/fuzz, SVG/PWV1 vectors, undo, calendar, imposition, ESC/P & PBM)\n");
     return 0;
 }

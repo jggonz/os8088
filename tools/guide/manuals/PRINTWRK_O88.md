@@ -21,11 +21,14 @@ types, choose a paper size (**Letter** or **A4**) and a starting template
 - **Tools.** Use the left palette to select and move objects, add text frames,
   insert clipart, draw lines, rectangles or ovals, change fills, or zoom.
 - **Right panel / CGA strip.** On VGA, EGA and Hercules the right inspector
-  switches between **Art** (64 clipart pieces across 8 categories), **Text**
-  (8 font families, size, alignment, Bold, Italic, Outline, Shadow, 16 colours)
-  and **Page** (16 decorative borders, grid snap, margins, orientation and fold
-  mode). On CGA 640x200 a compact bottom strip opens the same controls as
-  modal panels.
+  switches between **Art** (64 scalable vector clipart pieces across 8
+  categories), **Text** (8 multi-strike optical font families, size, alignment,
+  Bold, Italic, Outline, Shadow, 16 colours) and **Page** (16 decorative
+  borders, grid snap, margins, orientation and fold mode). On CGA 640x200 a
+  compact bottom strip opens the same controls as modal panels.
+- **Importing graphics.** **File → Import Graphic** imports scalable `.SVG`
+  vector files (embedded inside saved `.PWX` documents) as well as `.PCX`,
+  `.BMP` and `.PIX` rasters.
 - **Multi-panel projects.** Greeting cards expose **Front**, **Inside L**,
   **Inside R** and **Back** tabs; banners span 2 to 6 continuous sheets;
   calendars generate Gregorian monthly grids with leap-year handling.

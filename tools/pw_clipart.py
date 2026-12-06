@@ -49,16 +49,21 @@ def bayer_bit(x, y, lvl):
 
 
 class Canvas:
-    """Tiny pure-Python pixel canvas for crisp retro pixel art."""
+    """Tiny pure-Python pixel canvas that ALSO records resolution-independent
+    PWV1 vector primitives for high-definition rendering on PrintWorks XT."""
     def __init__(self, w, h, bg=T):
         self.w = w
         self.h = h
         self.px = [[bg] * w for _ in range(h)]
+        self.ops = []
+        self._in_prim = 0
 
     def set(self, x, y, c):
         ix, iy = int(round(x)), int(round(y))
         if 0 <= ix < self.w and 0 <= iy < self.h:
             self.px[iy][ix] = c
+        if self._in_prim == 0 and c != T:
+            self.ops.append(("dot", x, y, c))
 
     def get(self, x, y):
         if 0 <= x < self.w and 0 <= y < self.h:
@@ -68,15 +73,23 @@ class Canvas:
     def rect(self, x1, y1, x2, y2, fill=None, edge=None):
         if x1 > x2: x1, x2 = x2, x1
         if y1 > y2: y1, y2 = y2, y1
-        for y in range(max(0, y1), min(self.h, y2 + 1)):
-            for x in range(max(0, x1), min(self.w, x2 + 1)):
-                on_edge = (x == x1 or x == x2 or y == y1 or y == y2)
+        if self._in_prim == 0:
+            self.ops.append(("rect", x1, y1, x2, y2, fill, edge))
+        self._in_prim += 1
+        for y in range(max(0, int(round(y1))), min(self.h, int(round(y2)) + 1)):
+            for x in range(max(0, int(round(x1))), min(self.w, int(round(x2)) + 1)):
+                on_edge = (x == int(round(x1)) or x == int(round(x2)) or
+                           y == int(round(y1)) or y == int(round(y2)))
                 if on_edge and edge is not None:
                     self.px[y][x] = edge
                 elif fill is not None:
                     self.px[y][x] = fill
+        self._in_prim -= 1
 
-    def line(self, x0, y0, x1, y1, c):
+    def line(self, x0, y0, x1, y1, c, thick=1):
+        if self._in_prim == 0 and c != T:
+            self.ops.append(("line", x0, y0, x1, y1, c, thick))
+        self._in_prim += 1
         x0, y0, x1, y1 = int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))
         dx = abs(x1 - x0)
         dy = -abs(y1 - y0)
@@ -94,10 +107,14 @@ class Canvas:
             if e2 <= dx:
                 err += dx
                 y0 += sy
+        self._in_prim -= 1
 
     def ellipse(self, cx, cy, rx, ry, fill=None, edge=None):
         if rx <= 0 or ry <= 0:
             return
+        if self._in_prim == 0:
+            self.ops.append(("ell", cx, cy, rx, ry, fill, edge))
+        self._in_prim += 1
         for y in range(max(0, int(cy - ry - 1)), min(self.h, int(cy + ry + 2))):
             for x in range(max(0, int(cx - rx - 1)), min(self.w, int(cx + rx + 2))):
                 nx = (x - cx) / float(rx)
@@ -111,8 +128,12 @@ class Canvas:
             for i in range(steps):
                 a = 2.0 * math.pi * i / steps
                 self.set(cx + math.cos(a) * rx, cy + math.sin(a) * ry, edge)
+        self._in_prim -= 1
 
     def poly(self, pts, fill=None, edge=None):
+        if self._in_prim == 0 and len(pts) >= 3:
+            self.ops.append(("poly", list(pts), fill, edge))
+        self._in_prim += 1
         if fill is not None and len(pts) >= 3:
             ys = [p[1] for p in pts]
             ymin = max(0, int(min(ys)))
@@ -137,6 +158,57 @@ class Canvas:
                 x1, y1 = pts[i]
                 x2, y2 = pts[(i + 1) % n]
                 self.line(x1, y1, x2, y2, edge)
+        self._in_prim -= 1
+
+    def to_pwv1(self):
+        """Encode recorded high-precision primitives into compact PWV1 bytecode (0..255)."""
+        out = bytearray()
+        sx = 255.0 / float(max(1, self.w - 1))
+        sy = 255.0 / float(max(1, self.h - 1))
+        def u8x(v): return max(0, min(255, int(round(v * sx))))
+        def u8y(v): return max(0, min(255, int(round(v * sy))))
+        def u8c(c): return 0xFF if (c is None or c == T) else (int(c) & 0x0F)
+
+        dot_count = 0
+        for op in self.ops:
+            kind = op[0]
+            if kind == "rect":
+                _, x1, y1, x2, y2, fill, edge = op
+                if u8c(fill) == 0xFF and u8c(edge) == 0xFF:
+                    continue
+                out.extend([1, u8x(x1), u8y(y1), u8x(x2), u8y(y2), u8c(fill), u8c(edge)])
+            elif kind == "ell":
+                _, cx, cy, rx, ry, fill, edge = op
+                if u8c(fill) == 0xFF and u8c(edge) == 0xFF:
+                    continue
+                out.extend([2, u8x(cx), u8y(cy),
+                            max(1, min(255, int(round(rx * sx)))),
+                            max(1, min(255, int(round(ry * sy)))),
+                            u8c(fill), u8c(edge)])
+            elif kind == "line":
+                _, x0, y0, x1, y1, col, th = op
+                if u8c(col) == 0xFF:
+                    continue
+                out.extend([3, u8x(x0), u8y(y0), u8x(x1), u8y(y1), u8c(col), max(1, min(4, int(th)))])
+            elif kind == "poly":
+                _, pts, fill, edge = op
+                if u8c(fill) == 0xFF and u8c(edge) == 0xFF:
+                    continue
+                if len(pts) > 24:
+                    step = len(pts) / 24.0
+                    pts = [pts[int(i * step)] for i in range(24)]
+                out.extend([4, len(pts), u8c(fill), u8c(edge)])
+                for px, py in pts:
+                    out.extend([u8x(px), u8y(py)])
+            elif kind == "dot":
+                _, x, y, col = op
+                dot_count += 1
+                if dot_count <= 28 and u8c(col) != 0xFF:
+                    ux, uy = u8x(x), u8y(y)
+                    out.extend([1, max(0, ux - 2), max(0, uy - 2),
+                                min(255, ux + 2), min(255, uy + 2), u8c(col), 0xFF])
+        out.append(0)  # PV_END
+        return bytes(out)
 
     def outline(self, c=K):
         """Add crisp 1px black outline around all non-transparent pixels."""
@@ -200,14 +272,18 @@ def star_pts(cx, cy, r_out, r_in, n=5, start_deg=-90):
 
 
 def heart_canvas(c, cx, cy, s, fill=LR, edge=K):
-    c.ellipse(cx - s * 0.45, cy - s * 0.25, s * 0.55, s * 0.52, fill=fill)
-    c.ellipse(cx + s * 0.45, cy - s * 0.25, s * 0.55, s * 0.52, fill=fill)
-    c.poly([(cx - s * 0.96, cy - s * 0.05), (cx + s * 0.96, cy - s * 0.05), (cx, cy + s * 1.05)], fill=fill)
-    c.outline(edge)
+    # Smooth 16-vertex parametric heart polygon (crisp vector at every scale!)
+    pts = []
+    for i in range(16):
+        t = 2.0 * math.pi * i / 16.0
+        hx = 16.0 * (math.sin(t) ** 3)
+        hy = -(13.0 * math.cos(t) - 5.0 * math.cos(2 * t) - 2.0 * math.cos(3 * t) - math.cos(4 * t))
+        pts.append((cx + hx * s / 16.0, cy + hy * s / 16.0))
+    c.poly(pts, fill=fill, edge=edge)
 
 
 # =============================================================================
-# 64 CLIPART ITEMS (8 CATEGORIES x 8 ITEMS) - 36x36 native resolution
+# 64 CLIPART ITEMS (8 CATEGORIES x 8 ITEMS) - High-def PWV1 vectors + thumbs
 # =============================================================================
 
 CATEGORIES = [
@@ -223,99 +299,96 @@ CATEGORIES = [
 
 
 def draw_cake():
-    # Iconic 3-tier birthday cake with 3 candles, pink icing, yellow layers & sprinkles!
+    # Iconic 3-tier birthday cake with 3 striped candles, scalloped pink icing,
+    # yellow cake layers, colorful sprinkles & blue platter!
     c = Canvas(40, 40)
     # Blue platter
-    c.ellipse(20, 35, 17, 3.2, fill=LB, edge=K)
-    c.ellipse(20, 34, 15, 2.2, fill=LC)
+    c.ellipse(20, 35.5, 17.5, 3.3, fill=LB, edge=K)
+    c.ellipse(20, 34.5, 15.0, 2.0, fill=LC)
     # Bottom tier
     c.rect(7, 25, 33, 34, fill=Y, edge=K)
-    c.rect(7, 25, 33, 27, fill=LR)
-    for x in range(8, 33, 4):
-        c.ellipse(x + 1, 28, 1.8, 1.4, fill=LR)
+    c.rect(7.3, 25, 32.7, 27.2, fill=LR, edge=K)
+    for x in (9.5, 13.7, 17.9, 22.1, 26.3, 30.5):
+        c.ellipse(x, 27.6, 2.1, 1.5, fill=LR, edge=R)
+    c.rect(7.6, 25.4, 32.4, 27.1, fill=LR)
     # Middle tier
     c.rect(10, 18, 30, 25, fill=Y, edge=K)
-    c.rect(10, 18, 30, 20, fill=LR)
-    for x in range(11, 30, 4):
-        c.ellipse(x + 1, 21, 1.6, 1.3, fill=LR)
+    c.rect(10.3, 18, 29.7, 20.1, fill=LR, edge=K)
+    for x in (12.2, 16.1, 20.0, 23.9, 27.8):
+        c.ellipse(x, 20.5, 1.9, 1.4, fill=LR, edge=R)
+    c.rect(10.6, 18.4, 29.4, 20.0, fill=LR)
     # Top tier
     c.rect(13, 12, 27, 18, fill=Y, edge=K)
-    c.rect(13, 12, 27, 14, fill=LR)
-    for x in range(14, 27, 3):
-        c.ellipse(x + 1, 15, 1.3, 1.1, fill=LR)
+    c.rect(13.3, 12, 26.7, 13.9, fill=LR, edge=K)
+    for x in (15.0, 18.3, 21.7, 25.0):
+        c.ellipse(x, 14.3, 1.6, 1.2, fill=LR, edge=R)
+    c.rect(13.6, 12.4, 26.4, 13.8, fill=LR)
     # Colorful sprinkles on tiers
-    for sx, sy, sc in [(10, 31, LB), (15, 32, LG), (21, 31, LR), (27, 32, LB), (30, 30, R),
-                       (13, 23, LB), (19, 23, R), (25, 23, LG), (16, 16, LB), (23, 16, LG)]:
-        c.set(sx, sy, sc)
-        c.set(sx + 1, sy, sc)
-    # 3 striped candles + yellow/red flames
+    for sx, sy, sc in [(10, 31, LB), (15, 32, LG), (20, 30.5, R), (25, 32, LB), (30, 30.5, LR),
+                       (13, 23, LB), (19, 23, R), (25.5, 22.8, LG), (16, 16, LB), (23, 16, LG)]:
+        c.rect(sx - 0.6, sy - 0.5, sx + 0.6, sy + 0.5, fill=sc)
+    # 3 striped candles + glowing yellow/red teardrop flames
     for cx in (15, 20, 25):
-        c.rect(cx - 1, 6, cx + 1, 12, fill=W, edge=K)
-        c.set(cx, 7, LB)
-        c.set(cx, 9, LB)
-        c.set(cx, 11, LB)
-        c.ellipse(cx, 3.5, 1.4, 2.2, fill=Y, edge=R)
-        c.set(cx, 4, Y)
+        c.rect(cx - 1.2, 6, cx + 1.2, 12, fill=W, edge=K)
+        c.line(cx - 1, 7.5, cx + 1, 6.8, LB)
+        c.line(cx - 1, 9.5, cx + 1, 8.8, LB)
+        c.line(cx - 1, 11.3, cx + 1, 10.6, LB)
+        c.ellipse(cx, 3.6, 1.5, 2.3, fill=LR, edge=R)
+        c.ellipse(cx, 4.0, 0.9, 1.4, fill=Y)
     return c
 
 
 def draw_balloons():
     c = Canvas(36, 36)
-    # Strings & bow
+    # Strings & blue ribbon bow
     c.line(11, 21, 18, 33, K)
     c.line(19, 17, 18, 33, K)
     c.line(25, 22, 18, 33, K)
-    c.ellipse(16, 29, 2.2, 1.3, fill=B, edge=K)
-    c.ellipse(20, 29, 2.2, 1.3, fill=B, edge=K)
-    # Yellow balloon (right)
-    c.ellipse(25, 15, 6.2, 7.2, fill=Y, edge=K)
-    c.set(23, 11, W); c.set(24, 11, W)
-    # Blue balloon (top center)
-    c.ellipse(19, 10, 6.4, 7.4, fill=LB, edge=K)
-    c.set(17, 6, W); c.set(17, 7, W)
-    # Red balloon (left)
-    c.ellipse(11, 14, 6.4, 7.4, fill=LR, edge=K)
-    c.set(9, 10, W); c.set(9, 11, W)
+    c.ellipse(15.5, 29, 2.5, 1.4, fill=B, edge=K)
+    c.ellipse(20.5, 29, 2.5, 1.4, fill=B, edge=K)
+    c.ellipse(18, 29, 1.2, 1.2, fill=LB, edge=K)
+    # Yellow balloon (right) + glossy specular highlight
+    c.ellipse(25, 15, 6.2, 7.4, fill=Y, edge=K)
+    c.ellipse(23, 11.5, 1.3, 2.0, fill=W)
+    # Blue balloon (top center) + specular highlight
+    c.ellipse(19, 10, 6.4, 7.6, fill=LB, edge=K)
+    c.ellipse(17, 6.5, 1.3, 2.0, fill=W)
+    # Red balloon (left) + specular highlight
+    c.ellipse(11, 14, 6.4, 7.6, fill=LR, edge=K)
+    c.ellipse(9, 10.5, 1.3, 2.0, fill=W)
     return c
 
 
 def draw_gift():
     c = Canvas(36, 36)
-    # Blue box with yellow diamonds
+    # Blue box with yellow diamond accents
     c.rect(6, 13, 29, 32, fill=LB, edge=K)
-    for y in range(16, 31, 4):
-        for x in range(8, 28, 4):
-            c.set(x + ((y // 4) & 1) * 2, y, Y)
-            c.set(x + ((y // 4) & 1) * 2, y + 1, Y)
+    for dy in (18, 28):
+        for dx in (10, 25):
+            c.poly([(dx, dy - 2), (dx + 2, dy), (dx, dy + 2), (dx - 2, dy)], fill=Y)
     # Lid
     c.rect(5, 11, 30, 15, fill=B, edge=K)
-    # Red ribbon band
+    # Red ribbon bands
     c.rect(15, 11, 20, 32, fill=LR, edge=K)
     c.rect(6, 21, 29, 24, fill=LR, edge=K)
     # Red bow on top
-    c.ellipse(13, 8, 4.5, 3.2, fill=LR, edge=K)
-    c.ellipse(22, 8, 4.5, 3.2, fill=LR, edge=K)
+    c.ellipse(13, 8, 4.6, 3.2, fill=LR, edge=K)
+    c.ellipse(22, 8, 4.6, 3.2, fill=LR, edge=K)
     c.ellipse(17.5, 9, 2.5, 2.5, fill=R, edge=K)
     return c
 
 
 def draw_partyhat():
     c = Canvas(36, 36)
-    # Cone
+    # Cone + crisp vector yellow diagonal stripes
     c.poly([(18, 6), (7, 32), (29, 32)], fill=LB, edge=K)
-    # Yellow diagonal stripes
-    for y in range(11, 32):
-        # Cone half-width at y
-        hw = int((y - 6) * 11 / 26.0)
-        for x in range(18 - hw + 1, 18 + hw):
-            if ((x + y) // 4) % 2 == 0:
-                c.set(x, y, Y)
-    # Re-stroke cone edge
+    c.poly([(15.5, 12), (20.5, 12), (22.5, 16.5), (13.5, 16.5)], fill=Y)
+    c.poly([(11.5, 21), (24.5, 21), (26.5, 25.5), (9.5, 25.5)], fill=Y)
     c.poly([(18, 6), (7, 32), (29, 32)], fill=None, edge=K)
     c.ellipse(18, 32, 11, 2.2, fill=Y, edge=K)
     # Red pom-pom
     c.ellipse(18, 5, 3.2, 3.2, fill=LR, edge=K)
-    c.set(17, 4, Y)
+    c.ellipse(17, 4, 1.0, 1.0, fill=Y)
     return c
 
 

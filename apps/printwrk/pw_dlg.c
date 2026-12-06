@@ -662,7 +662,7 @@ static void ovl_menu_exec(int menu, int item)
             os88_file_dlg(OS88_FDLG_SAVE, pw_ed.win, "COLLECT.PWX");
         } else if (item == 5) {
             pw_ed.fdlg_purpose = 2;
-            os88_file_dlg(OS88_FDLG_OPEN, pw_ed.win, "ART.PCX");
+            os88_file_dlg(OS88_FDLG_OPEN, pw_ed.win, "STAR.SVG");
         } else if (item == 6) pw_ed.view = PW_VIEW_PAGESET;
         else if (item == 7) os88_wm_close(pw_ed.win);
     } else if (menu == 1) { /* Edit */

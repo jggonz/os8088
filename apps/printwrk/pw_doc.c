@@ -307,6 +307,7 @@ static void pw_doc_init(int proj, int paper, int orient)
 {
     int i;
     os88_memset(&pw_doc, 0, sizeof(pw_doc));
+    pw_svec_used = 0;
     pw_doc.proj_type = (unsigned char)proj;
     pw_doc.paper_kind = (unsigned char)paper;
     pw_doc.orient = (unsigned char)orient;

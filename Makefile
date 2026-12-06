@@ -11818,9 +11818,9 @@ $(BUILD)/breadxt-check360.img: $(BUILD)/breadxt.o88 $(BREADXTFILES) $(BUILD)/bbn
 .PHONY: breadxtcheckdisk
 
 # --- PrintWorks XT, desktop publishing for os8088 (docs/PRINTWORKS-SPEC.md) ---
-$(eval $(call CC_PACKAGE,printwrk,printwrk,PRINTWRK.OVL,$(BUILD)/PWCORE.BIN,part,$(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN))
+$(eval $(call CC_PACKAGE,printwrk,printwrk,PRINTWRK.OVL,$(BUILD)/PWCORE.BIN,part,$(BUILD)/PWFONT.BIN $(BUILD)/PWVEC.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN $(BUILD)/PWFONTHD.BIN))
 PRINTWRKSRC := $(wildcard apps/printwrk/*.c apps/printwrk/*.h)
-PWARTPARTS  := $(BUILD)/PWCORE.BIN $(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN
+PWARTPARTS  := $(BUILD)/PWCORE.BIN $(BUILD)/PWFONT.BIN $(BUILD)/PWFONTHD.BIN $(BUILD)/PWVEC.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN
 $(PWARTPARTS) apps/printwrk/pw_art_ids.h apps/printwrk/icon.inc apps/printwrk/assoc.inc apps/printwrk/glyph.inc: \
         tools/os88pwart.py tools/pw_clipart.py \
         $(wildcard apps/win16/fonts/*.txt) $(wildcard apps/pagedesk/fonts/*.t88) \
@@ -11834,20 +11834,21 @@ $(BUILD)/printwrk.bin: $(wildcard apps/printwrk/*.inc) apps/printwrk/icon.inc \
 
 #> [Applications] printworks :: PrintWorks XT desktop publishing (cards, banners, calendars, printing)
 printworks: $(BUILD)/printwrk.o88
-PRINTWRKSAMP := $(addprefix $(BUILD)/pwsamp/,BIRTHDAY.PWX BANNER.PWX YARDSALE.PWX CALENDAR.PWX LABELS.PWX LETTERHD.PWX ENVELOPE.PWX CERT.PWX BAKESALE.PWX)
+PRINTWRKSAMP := $(addprefix $(BUILD)/pwsamp/,BIRTHDAY.PWX BANNER.PWX YARDSALE.PWX CALENDAR.PWX LABELS.PWX LETTERHD.PWX ENVELOPE.PWX CERT.PWX BAKESALE.PWX) \
+                apps/printwrk/art/STAR.SVG apps/printwrk/art/TROPHY.SVG
 PRINTWRKFILES := $(BUILD)/printwrk.o88
 #> [Applications] printworksdisk :: PrintWorks XT software disk in all four floppy geometries
 printworksdisk: $(BUILD)/printwrk.img $(BUILD)/printwrk720.img $(BUILD)/printwrk120.img $(BUILD)/printwrk360.img
-$(BUILD)/printwrk.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+$(BUILD)/printwrk.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/art/STAR.SVG apps/printwrk/art/TROPHY.SVG tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
-$(BUILD)/printwrk720.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+$(BUILD)/printwrk720.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/art/STAR.SVG apps/printwrk/art/TROPHY.SVG tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 720 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
-$(BUILD)/printwrk120.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+$(BUILD)/printwrk120.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/art/STAR.SVG apps/printwrk/art/TROPHY.SVG tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1200 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
-$(BUILD)/printwrk360.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+$(BUILD)/printwrk360.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/art/STAR.SVG apps/printwrk/art/TROPHY.SVG tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
 

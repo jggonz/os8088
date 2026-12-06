@@ -5,6 +5,7 @@
 #include "pw.h"
 #include "pw_doc.c"
 #include "pw_geom.c"
+#include "pw_vec.c"
 #include "pw_render.c"
 #include "pw_pwx.c"
 #include "pw_tmpl.c"
@@ -60,6 +61,7 @@ static char pw_title_buf[44];
 static unsigned pw_ensure_font(void)
 {
     if (pw_font_seg == 0) {
+        if (!os88_part_lazyok(PW_PART_FONT)) return 0;
         if (os88_part_fetch(PW_PART_FONT) == 0) {
             pw_font_seg = os88_part_seg(PW_PART_FONT);
             os88_part_movable(PW_PART_FONT);
@@ -68,29 +70,35 @@ static unsigned pw_ensure_font(void)
     return pw_font_seg;
 }
 
-static unsigned pw_ensure_clip(int clip_id)
+static unsigned pw_ensure_fonthd(void)
 {
-    if (clip_id < 32) {
-        if (pw_clip1_seg == 0) {
-            if (os88_part_fetch(PW_PART_CLIP1) == 0) {
-                pw_clip1_seg = os88_part_seg(PW_PART_CLIP1);
-                os88_part_movable(PW_PART_CLIP1);
-            }
-        }
-        return pw_clip1_seg;
-    }
-    if (pw_clip2_seg == 0) {
-        if (os88_part_fetch(PW_PART_CLIP2) == 0) {
-            pw_clip2_seg = os88_part_seg(PW_PART_CLIP2);
-            os88_part_movable(PW_PART_CLIP2);
+    if (pw_ed.low_mem) return 0; /* Keep 256 KB XT clean without OOM toast */
+    if (pw_fonthd_seg == 0) {
+        if (!os88_part_lazyok(PW_PART_FONTHD)) return 0;
+        if (os88_part_fetch(PW_PART_FONTHD) == 0) {
+            pw_fonthd_seg = os88_part_seg(PW_PART_FONTHD);
+            os88_part_movable(PW_PART_FONTHD);
         }
     }
-    return pw_clip2_seg;
+    return pw_fonthd_seg;
+}
+
+static unsigned pw_ensure_vec(void)
+{
+    if (pw_vec_seg == 0) {
+        if (!os88_part_lazyok(PW_PART_VEC)) return 0;
+        if (os88_part_fetch(PW_PART_VEC) == 0) {
+            pw_vec_seg = os88_part_seg(PW_PART_VEC);
+            os88_part_movable(PW_PART_VEC);
+        }
+    }
+    return pw_vec_seg;
 }
 
 static unsigned pw_ensure_thumb(void)
 {
     if (pw_thumb_seg == 0) {
+        if (!os88_part_lazyok(PW_PART_THUMB)) return 0;
         if (os88_part_fetch(PW_PART_THUMB) == 0) {
             pw_thumb_seg = os88_part_seg(PW_PART_THUMB);
             os88_part_movable(PW_PART_THUMB);
@@ -103,6 +111,7 @@ static unsigned pw_ensure_thumb(void)
 static unsigned pw_ensure_choos(void)
 {
     if (pw_choos_seg == 0) {
+        if (!os88_part_lazyok(PW_PART_CHOOS)) return 0;
         if (os88_part_fetch(PW_PART_CHOOS) == 0) {
             pw_choos_seg = os88_part_seg(PW_PART_CHOOS);
             os88_part_movable(PW_PART_CHOOS);
@@ -160,9 +169,9 @@ void os88_onmove(unsigned was, unsigned now)
     if (pw_imp_seg  == was) pw_imp_seg  = now;
     /* Re-read movable part segments */
     pw_core_seg  = os88_part_seg(PW_PART_CORE);
-    if (pw_font_seg)  pw_font_seg  = os88_part_seg(PW_PART_FONT);
-    if (pw_clip1_seg) pw_clip1_seg = os88_part_seg(PW_PART_CLIP1);
-    if (pw_clip2_seg) pw_clip2_seg = os88_part_seg(PW_PART_CLIP2);
+    if (pw_font_seg)   pw_font_seg   = os88_part_seg(PW_PART_FONT);
+    if (pw_fonthd_seg) pw_fonthd_seg = os88_part_seg(PW_PART_FONTHD);
+    if (pw_vec_seg)   pw_vec_seg   = os88_part_seg(PW_PART_VEC);
     if (pw_thumb_seg) {
         pw_thumb_seg = os88_part_seg(PW_PART_THUMB);
         bx_setart2(pw_thumb_seg);

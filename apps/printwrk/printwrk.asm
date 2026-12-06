@@ -30,21 +30,21 @@
 %assign CC_PARTS_AFTER_OVL 5
 %include "cc/crt0.asm"
 ; Eager parts first, then eager overlay, then 5 lazy LZ4 asset parts:
-;   0 PWCORE.BIN  - UI fonts, 18 tool icons, 16 borders, indexed UI strings
-;   1 PRINTWRK.OVL - cold code (chooser, templates, PWX codec, dialogs, print)
-;   2 PWFONT.BIN  - 8 document font families (ASCII 32..126, SIL OFL 1.1)
-;   3 PWCLIP1.BIN - Clipart 0..31 (4bpp + explicit 1bpp)
-;   4 PWCLIP2.BIN - Clipart 32..63 (4bpp + explicit 1bpp)
-;   5 PWTHUMB.BIN - 64 color + 64 mono 24x20 thumbnails (bx_setart2)
-;   6 PWCHOOS.BIN - 9 high-res project chooser cards (112x62 VGA, 84x44 EGA/Herc)
+;   0 PWCORE.BIN   - UI fonts, 18 tool icons, 16 borders, indexed UI strings
+;   1 PRINTWRK.OVL - cold code (chooser, templates, PWX/SVG/vector, dialogs, print)
+;   2 PWFONT.BIN   - 16 Small/Med hinted optical fonts (~18 KB, fits 256 KB XT!)
+;   3 PWVEC.BIN    - 64 clipart items as resolution-independent PWV1 vectors (4.4 KB!)
+;   4 PWTHUMB.BIN  - 64 color + 64 mono 24x20 thumbnails (bx_setart2)
+;   5 PWCHOOS.BIN  - 9 high-res project chooser cards (112x62 VGA, 84x44 EGA/Herc)
+;   6 PWFONTHD.BIN - 8 Large 24..34px EPX-smoothed HD display headline strikes
     CC_PARTS_BEGIN 7
       OS88_PART OP_ASSET, OP_COMP              ; 0 PWCORE.BIN
       CC_OVL_ROW                               ; 1 PRINTWRK.OVL
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 2 PWFONT.BIN
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 3 PWCLIP1.BIN
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 4 PWCLIP2.BIN
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 5 PWTHUMB.BIN
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 6 PWCHOOS.BIN
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 3 PWVEC.BIN
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 4 PWTHUMB.BIN
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 5 PWCHOOS.BIN
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP    ; 6 PWFONTHD.BIN
     CC_PARTS_END
 %define OS88IMG_CONSTS_ONLY
 %include "os88img.inc"

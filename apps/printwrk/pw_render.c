@@ -100,6 +100,34 @@ static void ovl_draw_border(int page)
     }
 }
 
+/* Pick best optical strike & bank:
+ *   target <= 12 px -> PWFONT.BIN   0..7  (Small ~10px hinted; 8 KB fits 256 KB XT!)
+ *   target <= 20 px -> PWFONTHD.BIN 0..7  (Medium ~14..16px hinted; fallback PWFONT 0..7)
+ *   target >  20 px -> PWFONTHD.BIN 8..15 (Large 24..34px EPX HD; fallback PWFONT 0..7)
+ */
+static unsigned pw_pick_font(int font_id, int target_h_px, int *out_strike, int *out_is_hd)
+{
+    int fam;
+    fam = font_id & 7;
+    if (target_h_px > 12) {
+        unsigned hd;
+        hd = pw_ensure_fonthd();
+        if (hd != 0) {
+            if (target_h_px > 20) {
+                *out_strike = fam + 8;
+                *out_is_hd = 1;
+            } else {
+                *out_strike = fam;
+                *out_is_hd = 0;
+            }
+            return hd;
+        }
+    }
+    *out_is_hd = 0;
+    *out_strike = fam;
+    return pw_ensure_font();
+}
+
 /* ---- Multiline wrapped & aligned text box renderer (PWX-05) ------------- */
 
 static void pw_render_text_obj(struct pw_obj *o, int idx)
@@ -107,15 +135,13 @@ static void pw_render_text_obj(struct pw_obj *o, int idx)
     const char *txt;
     unsigned fseg;
     int fh, size_pt, lead_pt, cur_y_pt, line_start, len, i;
-    int sc_num, sc_den, fg, rot, overflow;
+    int sc_num, sc_den, fg, rot, overflow, draw_style;
+    static int strike, is_hd;
 
     txt = pw_obj_text_ptr(idx);
     len = (int)o->txt_len;
     if (len <= 0)
         return;
-    fseg = pw_ensure_font();
-    fh = pw_font_h(fseg, (int)o->font);
-    if (fh < 6) fh = 12;
 
     size_pt = (int)o->size_pt;
     if (size_pt < 8) size_pt = 8;
@@ -137,12 +163,33 @@ static void pw_render_text_obj(struct pw_obj *o, int idx)
         pw_rect_pat(bx1, by1, bx2, by2, (int)o->bg, 15, (int)o->pat);
     }
 
-    /* Scale factor from strike pixels (fh) to device pixels */
+    /* Select highest-definition optical strike for exact device pixel height! */
     sc_num = pw_th(size_pt);
     if (sc_num < 4) sc_num = 4;
+    fseg = pw_pick_font((int)o->font, sc_num, &strike, &is_hd);
+    fh = pw_font_h(fseg, strike);
+    if (fh < 6) {
+        fseg = pw_ensure_font();
+        strike = (int)o->font & 7;
+        is_hd = 0;
+        fh = pw_font_h(fseg, strike);
+        if (fh < 6) fh = 12;
+    }
+    /* Snap within +/-1 px to exact 1:1 native hinted strike (zero rounding jitter!) */
+    if (sc_num >= fh - 1 && sc_num <= fh + 1)
+        sc_num = fh;
     sc_den = fh;
     fg = pw_xf.mono ? 0 : (int)o->fg;
     rot = ((int)o->rot + (pw_xf.rot180 ? 2 : 0)) & 3;
+    draw_style = (int)o->style;
+    /* Script (3) uses genuine italic strikes (serif-i-*.t88) -> avoid double shear */
+    if ((o->font & 7) == 3) draw_style &= ~PW_TS_ITALIC;
+    /* Banner (4) & Poster (5) use genuine bold strikes -> avoid smearing on large HD strike */
+    if (((o->font & 7) == 4 || (o->font & 7) == 5) && is_hd)
+        draw_style &= ~PW_TS_BOLD;
+    /* Avoid over-bolding tiny preview text (< 13 px) */
+    if (sc_num < 13)
+        draw_style &= ~PW_TS_BOLD;
 
     /* Word-wrap & draw lines */
     cur_y_pt = o->y;
@@ -161,7 +208,7 @@ static void pw_render_text_obj(struct pw_obj *o, int idx)
             int ch, cw;
             ch = (unsigned char)txt[line_end];
             if (ch == '\n') break;
-            cw = pw_char_adv_pt((int)o->font, size_pt, (int)o->style, ch);
+            cw = pw_char_adv_seg(fseg, strike, size_pt, draw_style, ch);
             if (lw_pt + cw > o->w && line_end > line_start) {
                 if (last_sp > line_start) {
                     line_end = last_sp;
@@ -173,8 +220,9 @@ static void pw_render_text_obj(struct pw_obj *o, int idx)
             line_end++;
         }
         /* Recompute exact line width for alignment */
-        lw_pt = pw_str_width_pt((int)o->font, size_pt, (int)o->style,
-                                txt + line_start, line_end - line_start);
+        lw_pt = 0;
+        for (i = line_start; i < line_end; i++)
+            lw_pt += pw_char_adv_seg(fseg, strike, size_pt, draw_style, (unsigned char)txt[i]);
         if (o->align == PW_AL_CENTER)
             x_pt = o->x + (o->w - lw_pt) / 2;
         else if (o->align == PW_AL_RIGHT)
@@ -190,10 +238,10 @@ static void pw_render_text_obj(struct pw_obj *o, int idx)
             if (ch > 32 && ch <= 126) {
                 gx = pw_tx(cx_pt);
                 gy = pw_ty(cur_y_pt);
-                pw_glyph(fseg, (int)o->font, ch, gx, gy,
-                         sc_num, sc_den, fg, (int)o->style, rot);
+                pw_glyph(fseg, strike, ch, gx, gy,
+                         sc_num, sc_den, fg, draw_style, rot);
             }
-            cx_pt += pw_char_adv_pt((int)o->font, size_pt, (int)o->style, ch);
+            cx_pt += pw_char_adv_seg(fseg, strike, size_pt, draw_style, ch);
         }
 
         cur_y_pt += lead_pt;
@@ -337,13 +385,25 @@ static void pw_render_obj(int idx)
     flip = ((o->flags & PW_OF_FLIPH) ? 1 : 0) | ((o->flags & PW_OF_FLIPV) ? 2 : 0);
 
     if (o->type == PW_OBJ_CLIP) {
-        unsigned cseg;
-        int cid, tint;
+        unsigned vseg;
+        int cid, tint, vlen;
         cid = (int)o->sub;
         if (cid < 0 || cid >= PW_CLIP_COUNT) return;
-        cseg = pw_ensure_clip(cid);
+        vseg = pw_ensure_vec();
         tint = (o->tint == 0xFF) ? -1 : (int)o->tint;
-        pw_clip_blit(cseg, cid & 31, pw_xf.mono, x1, y1, dw, dh, flip, rot, tint);
+        vlen = pw_vec_copy(vseg, cid, pw_scratch + 3584, 1024);
+        if (vlen > 0)
+            ovl_vec_render(pw_scratch + 3584, vlen, x1, y1, dw, dh, flip, rot, tint, pw_xf.mono);
+        return;
+    }
+
+    if (o->type == PW_OBJ_VEC) {
+        int tint;
+        if (o->txt_len == 0 || o->txt_off + o->txt_len > pw_svec_used)
+            return;
+        tint = (o->tint == 0xFF) ? -1 : (int)o->tint;
+        ovl_vec_render(pw_svec_buf + o->txt_off, (int)o->txt_len,
+                       x1, y1, dw, dh, flip, rot, tint, pw_xf.mono);
         return;
     }
 

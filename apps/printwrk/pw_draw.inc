@@ -51,6 +51,86 @@ _pw_clip_clear:
     mov byte [pw_cl_on],0
     ret
 
+; void pw_strip_y(int *y0, int *y1)
+; Returns active screen strip or printer band inclusive [y0..y1] for fast culling.
+_pw_strip_y:
+    push bp
+    mov bp,sp
+    push si
+    cmp byte [pw_pb_on],0
+    jne .pb
+    mov ax,[bx_y0]
+    mov dx,ax
+    add dx,[bx_h]
+    dec dx
+    jmp short .st
+.pb:
+    mov ax,[pw_pb_y0]
+    mov dx,ax
+    add dx,[pw_pb_h]
+    dec dx
+.st:
+    mov si,[bp+4]
+    mov [si],ax
+    mov si,[bp+6]
+    mov [si],dx
+    pop si
+    pop bp
+    ret
+
+; int pw_vec_copy(unsigned vseg, int idx, void *dst, int cap)
+; Copies vector stream `idx` from 'PV' bank `vseg` into near buffer `dst` (max `cap`).
+; Returns copied byte length (or 0 if absent).
+_pw_vec_copy:
+    push bp
+    mov bp,sp
+    push si
+    push di
+    push ds
+    push es
+    mov ax,[bp+4]                   ; vseg
+    test ax,ax
+    jz .zero
+    mov es,ax
+    cmp word [es:0],'PV'
+    jne .zero
+    mov bx,[bp+6]                   ; idx
+    cmp bx,[es:2]
+    jae .zero
+    shl bx,1
+    mov si,[es:bx+4]                ; stream start offset
+    test si,si
+    jz .zero
+    mov cx,[es:bx+6]                ; next offset (table has count+1 entries)
+    sub cx,si
+    jbe .zero
+    cmp cx,[bp+10]                  ; cap
+    jbe .clok
+    mov cx,[bp+10]
+.clok:
+    mov di,[bp+8]                   ; dst (near DS)
+    mov ax,ds
+    push es
+    pop ds                          ; DS = vseg
+    mov es,ax                       ; ES = app DS
+    mov ax,cx                       ; return len
+    cld
+    rep movsb
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop bp
+    ret
+.zero:
+    xor ax,ax
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop bp
+    ret
+
 ; ---- internal pixel plotter -------------------------------------------------
 ; pw_putpx: AX = x, BX = y, DL = colour (0..15; in 1bpp printer mode uses 2x2
 ; Bayer threshold: 0=black ink, 15=white paper; DL=0xFE forces black ink,
@@ -897,6 +977,7 @@ _pw_glyph:
     ; sy = (dy * gh) / dh
     mul word [pw_gl_h]
     div word [pw_gl_dh]
+    mov [pw_gl_sy],ax
     ; Row byte address in glyph bitmap
     mul word [pw_gl_str]
     add ax,[pw_gl_src]
@@ -920,6 +1001,7 @@ _pw_glyph:
     ; sx = (dx * gw) / dw
     mul word [pw_gl_w]
     div word [pw_gl_dw]
+    mov dx,ax                       ; save sx in DX
     mov cl,al
     and cl,7
     shr ax,1
@@ -932,7 +1014,52 @@ _pw_glyph:
     mov ah,80h
     shr ah,cl
     test al,ah
+    jnz .hit
+    ; Stroke-preserving downsampling: when shrinking (dw < gw or dh < gh),
+    ; check adjacent source pixel so 1px serif/italic strokes never vanish!
+    mov bx,[pw_gl_dw]
+    cmp bx,[pw_gl_w]
+    jae .chk_sy2
+    inc dx
+    cmp dx,[pw_gl_w]
+    jae .chk_sy2
+    mov ax,dx
+    mov cl,al
+    and cl,7
+    shr ax,1
+    shr ax,1
+    shr ax,1
+    mov si,[pw_gl_rptr]
+    add si,ax
+    mov al,[es:si]
+    mov ah,80h
+    shr ah,cl
+    test al,ah
+    jnz .hit
+    dec dx
+.chk_sy2:
+    mov bx,[pw_gl_dh]
+    cmp bx,[pw_gl_h]
+    jae .nextx
+    mov ax,[pw_gl_sy]
+    inc ax
+    cmp ax,[pw_gl_h]
+    jae .nextx
+    mov ax,dx
+    mov cl,al
+    and cl,7
+    shr ax,1
+    shr ax,1
+    shr ax,1
+    mov si,[pw_gl_rptr]
+    add si,[pw_gl_str]
+    add si,ax
+    mov al,[es:si]
+    mov ah,80h
+    shr ah,cl
+    test al,ah
     jz .nextx
+.hit:
     ; Compute rotated local position (lx, ly) relative to (x, y)
     mov ax,[pw_gl_dx]
     add ax,[pw_gl_dlb]
@@ -1628,6 +1755,7 @@ pw_gl_dtop:   resw 1
 pw_gl_dy:     resw 1
 pw_gl_dx:     resw 1
 pw_gl_rptr:   resw 1
+pw_gl_sy:     resw 1
 pw_gl_shear:  resw 1
 pw_cb_sw:     resw 1
 pw_cb_sh:     resw 1

@@ -52,6 +52,7 @@
 #define PW_OBJ_SHAPE     3
 #define PW_OBJ_IMPORT    4
 #define PW_OBJ_CAL       5
+#define PW_OBJ_VEC       6      /* imported scalable .SVG vector graphic */
 
 /* Shape subtypes */
 #define PW_SHP_LINE      0
@@ -143,10 +144,10 @@
 #define PW_PART_CORE     0
 #define PW_PART_OVL      1
 #define PW_PART_FONT     2
-#define PW_PART_CLIP1    3
-#define PW_PART_CLIP2    4
-#define PW_PART_THUMB    5
-#define PW_PART_CHOOS    6
+#define PW_PART_VEC      3
+#define PW_PART_THUMB    4
+#define PW_PART_CHOOS    5
+#define PW_PART_FONTHD   6
 
 /* ---- Data structures (never copied by value!) --------------------------- */
 
@@ -354,6 +355,8 @@ void pw_pband_set(unsigned seg, unsigned stride, int w_px, int y0, int h_px);
 void pw_pband_off(void);
 void pw_clip_set(int x1, int y1, int x2, int y2);
 void pw_clip_clear(void);
+void pw_strip_y(int *y0, int *y1);
+int  pw_vec_copy(unsigned vseg, int idx, void *dst, int cap);
 void pw_px(int x, int y, int col);
 void pw_rect_pat(int x1, int y1, int x2, int y2, int fg, int bg, int pat);
 void pw_line(int x0, int y0, int x1, int y1, int col, int thick);
@@ -387,11 +390,16 @@ static int      pw_undo_count;  /* valid undo steps behind head */
 static int      pw_redo_count;  /* valid redo steps ahead of head */
 static unsigned pw_imp_seg;     /* imported raster pool */
 static unsigned pw_core_seg;    /* Part 0 PWCORE.BIN */
-static unsigned pw_font_seg;    /* Part 2 PWFONT.BIN */
-static unsigned pw_clip1_seg;   /* Part 3 PWCLIP1.BIN */
-static unsigned pw_clip2_seg;   /* Part 4 PWCLIP2.BIN */
-static unsigned pw_thumb_seg;   /* Part 5 PWTHUMB.BIN */
-static unsigned pw_choos_seg;   /* Part 6 PWCHOOS.BIN (only while Chooser open) */
+static unsigned pw_font_seg;    /* Part 2 PWFONT.BIN (Small+Med ~18 KB) */
+static unsigned pw_fonthd_seg;  /* Part 6 PWFONTHD.BIN (Large 24..34px HD) */
+static unsigned pw_vec_seg;     /* Part 3 PWVEC.BIN (all 64 vector clipart items) */
+static unsigned pw_thumb_seg;   /* Part 4 PWTHUMB.BIN */
+static unsigned pw_choos_seg;   /* Part 5 PWCHOOS.BIN (only while Chooser open) */
+
+/* Imported .SVG vector pool (persisted in .PWX optional 'SV' chunk) */
+#define PW_SVEC_CAP 1536
+static unsigned char pw_svec_buf[PW_SVEC_CAP];
+static unsigned      pw_svec_used;
 
 /* Static fallback band (used if heap claim refused on 256 KB machine) */
 static unsigned char pw_band_fallback[1024];

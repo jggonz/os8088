@@ -130,6 +130,14 @@ static unsigned ovl_pwx_serialize(int embed_imports)
         }
     }
 
+    /* Chunk 'SV' (optional): imported scalable SVG vector streams (PWV1) */
+    if (pw_svec_used > 0 && pw_svec_used <= PW_SVEC_CAP) {
+        ovl_wchunk_hdr('S', 'V', 0, pw_svec_used + 2);
+        ovl_w16(pw_svec_used);
+        for (i = 0; i < (int)pw_svec_used; i++)
+            ovl_w8(pw_svec_buf[i]);
+    }
+
     /* Chunk 'IM' (optional): embedded imported rasters (if any fit in pwx_buf or streamed) */
     if (embed_imports && pw_imp_seg != 0) {
         for (i = 0; i < PW_MAX_IMPORTS; i++) {
@@ -213,6 +221,7 @@ static int ovl_pwx_parse(const unsigned char *buf, unsigned len)
     for (pass = 0; pass < 2; pass++) {
         if (pass == 1) {
             os88_memset(&pw_doc, 0, sizeof(pw_doc));
+            pw_svec_used = 0;
             pw_doc.proj_type = buf[14];
             pw_doc.paper_kind = buf[15];
             pw_doc.page_w = (int)ovl_r16(buf + 16);
@@ -336,6 +345,16 @@ static int ovl_pwx_parse(const unsigned char *buf, unsigned len)
                         q += (unsigned)sl;
                     }
                 }
+            } else if (c0 == 'S' && c1 == 'V') {
+                unsigned sv_len;
+                if (clen < 2) return PW_ERR_FMT;
+                sv_len = ovl_r16(cp);
+                if (sv_len > PW_SVEC_CAP || sv_len + 2 > clen) return PW_ERR_FMT;
+                if (pass == 1) {
+                    pw_svec_used = sv_len;
+                    if (sv_len > 0)
+                        os88_memcpy(pw_svec_buf, cp + 2, sv_len);
+                }
             } else {
                 if (cflags & 1)
                     return PW_ERR_UNSUP;
@@ -349,6 +368,11 @@ static int ovl_pwx_parse(const unsigned char *buf, unsigned len)
     for (i = 0; i < (int)pw_doc.num_objs; i++) {
         if (pw_doc.obj[i].type == PW_OBJ_TEXT) {
             if (pw_doc.obj[i].txt_off + pw_doc.obj[i].txt_len > pw_doc.text_used) {
+                pw_doc.obj[i].txt_off = 0;
+                pw_doc.obj[i].txt_len = 0;
+            }
+        } else if (pw_doc.obj[i].type == PW_OBJ_VEC) {
+            if (pw_doc.obj[i].txt_off + pw_doc.obj[i].txt_len > pw_svec_used) {
                 pw_doc.obj[i].txt_off = 0;
                 pw_doc.obj[i].txt_len = 0;
             }
@@ -434,12 +458,61 @@ static int ovl_pwx_load(const char *name)
     return PW_OK;
 }
 
-/* Import .PCX / .BMP / .PIX raster image via apps/os88img.inc (PWX-15). */
+/* Helper: case-insensitive check for .SVG extension */
+static int ovl_is_svg_name(const char *name)
+{
+    int n;
+    n = os88_strlen(name);
+    if (n < 4) return 0;
+    if (name[n - 4] != '.') return 0;
+    if ((name[n - 3] != 'S' && name[n - 3] != 's') ||
+        (name[n - 2] != 'V' && name[n - 2] != 'v') ||
+        (name[n - 1] != 'G' && name[n - 1] != 'g'))
+        return 0;
+    return 1;
+}
+
+/* Import .SVG (scalable vector) OR .PCX / .BMP / .PIX raster image (PWX-15). */
 static int ovl_import_image(const char *name)
 {
     static int info[3];
     unsigned src_seg, dst_seg, nbytes;
     int slot, err, idx, w_pt, h_pt;
+
+    /* Scalable SVG vector import path (uses pw_scratch + pw_svec_buf, zero extra heap!) */
+    if (ovl_is_svg_name(name)) {
+        int n, vlen, rem;
+        n = os88_file_read(name, pw_scratch, 4096);
+        if (n <= 0) {
+            os88_ferr_text(os88_ferr(), pw_ed.status_msg, 48);
+            return PW_ERR_IO;
+        }
+        rem = (int)(PW_SVEC_CAP - pw_svec_used);
+        if (rem < 32) {
+            pw_set_status("SVG vector pool full");
+            return PW_ERR_FULL;
+        }
+        vlen = ovl_svg_parse((const char *)pw_scratch, n, pw_svec_buf + pw_svec_used, rem);
+        if (vlen <= 1) {
+            pw_set_status("Unsupported or empty SVG file");
+            return PW_ERR_FMT;
+        }
+        pw_undo_push();
+        idx = pw_obj_add(PW_OBJ_VEC, pw_ed.cur_page,
+                         (pw_doc.page_w - 180) / 2, (pw_doc.page_h - 180) / 2, 180, 180);
+        if (idx >= 0) {
+            pw_doc.obj[idx].txt_off = pw_svec_used;
+            pw_doc.obj[idx].txt_len = (unsigned)vlen;
+            pw_doc.obj[idx].tint = 0xFF;
+            pw_doc.obj[idx].flags |= PW_OF_ASPECT;
+            pw_svec_used += (unsigned)vlen;
+            pw_sel_one(idx);
+            pw_update_title();
+            pw_set_status("Imported scalable SVG graphic");
+            return PW_OK;
+        }
+        return PW_ERR_FULL;
+    }
 
     slot = -1;
     for (idx = 0; idx < PW_MAX_IMPORTS; idx++) {
