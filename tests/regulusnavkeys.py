@@ -362,6 +362,7 @@ def fight_music(m, p, tag, at):
             box["s"] = song_now(mm, p)
             return box["s"] in want
         try:
+            # host: the deadline is guest= seconds; poll is only how often guest state is read
             M.until(m, ok, what, guest=guest, poll=0.1)
         except M.MartyError:
             pass
@@ -584,6 +585,7 @@ def song_is(m, p, want, what, guest=3.0):
         box["s"] = song_now(mm, p)
         return box["s"] == want
     try:
+        # host: the deadline is guest= seconds; poll is only how often guest state is read
         M.until(m, ok, what, guest=guest, poll=0.1)
     except M.MartyError:
         pass

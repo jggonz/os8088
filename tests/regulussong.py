@@ -356,6 +356,7 @@ def cue_guest(tag, machine):
               % (tag, st["here"], SONG.get(st["song"])))
         press("KeyJ", "charge", "J at once: DRIVE CHARGING",
               extra=lambda s: s["charge"] > 0)
+        # host: the deadline is guest= seconds; poll is only how often guest state is read
         M.until(m, lambda mm: snd()["charge"] == 0, "the drive to charge",
                 guest=8.0, poll=0.1)
         press("KeyJ", "there", "J, charged: ALREADY THERE",

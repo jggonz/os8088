@@ -824,6 +824,7 @@ def lane_one(tag, machine):
                         M.write_png_rgb(os.path.join(shots, "%s-lane-%03d.png" % (tag, nfr)),
                                         wd, ht, data)
                         nfr += 1
+                        # host: a capture cadence - two emulated frames between shots, nothing waits on it
                         m.advance(frames=2)
                 finally:
                     m.run()

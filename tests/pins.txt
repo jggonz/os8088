@@ -861,3 +861,14 @@ C apps/xmastree/xt_cgaswap.c xt_sw_seg   # the scene handed over by XMASCGA
                                          # when the art prompt is cancelled,
                                          # until Continue or another scene.
                                          # A relocation proc would retire it
+
+# --- Regulus Run ----------------------------------------------------------------
+
+X apps/regulus/regulus.asm op:carve      # THE LAUNCH CLAIM (REGULUS-SPEC 2, 7.4):
+                                         # every module slot, shared segment and
+                                         # cache row in one carve. Modules hold each
+                                         # other's SEGMENT WORDS (the ABI's far
+                                         # doors, SCENE/STATE/MODELS) and the FSX
+                                         # rate hook points into it for the whole
+                                         # session, so no relocation proc can reach
+                                         # every holder; freed when the window closes

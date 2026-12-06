@@ -131,6 +131,7 @@ def main():
 
     def gsleep(secs):
         t = ticks()
+        # host: Bochs has no guest-clock wait; the condition is guest state, poll is the read interval
         box.until(lambda: (ticks() - t) & 0xFFFF >= secs * TPS,
                   "%g guest s" % secs, 60 + secs * 10, poll=0.25)
 
@@ -209,6 +210,7 @@ def main():
         """a HELD key until cond(NavView) (NAV samples the key map a frame)"""
         box.xd("keydown", k)
         try:
+            # host: Bochs has no guest-clock wait; the condition is guest state, poll is the read interval
             box.until(lambda: (lambda v: v is not None and cond(v))(navb())
                       or box.faults(), what, secs, poll=0.1)
         finally:
@@ -236,6 +238,7 @@ def main():
         box.dbg(["setpmem 0x%x 2 0x%x" % (a + K["RRMB_ARG0"], a0),
                  "setpmem 0x%x 2 0x%x" % (a + K["RRMB_ARG1"], a1),
                  "setpmem 0x%x 1 0x%x" % (a + K["RRMB_CMD"], cmd)])
+        # host: Bochs has no guest-clock wait; the condition is guest state, poll is the read interval
         box.until(lambda: box.read(a + K["RRMB_SEQ"], 1)[0] != seq,
                   "the mailbox's answer to %d" % cmd, secs, poll=0.2)
         r = box.read(a + K["RRMB_RES0"], 4)
