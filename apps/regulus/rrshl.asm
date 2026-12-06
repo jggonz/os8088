@@ -99,6 +99,7 @@ sh_init:
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8        ; a fighter against a gunship...
     mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
+    mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
@@ -424,12 +425,22 @@ sh_setup:
     mov [sh_row], al
     jmp short .redraw
 .k2:
+    cmp byte [sh_row], 2            ; the AREA row on SYS: a typed hex digit
+    jne .k2b                        ; or R (18.10)
+    cmp byte [sh_ar], FA_NPUBLIC + 1
+    jne .k2b
+    push ax
+    mov al, [sh_key]                ; (AL is the row here: the typed key)
+    call sh_hexkey
+    pop ax
+    jc .redraw
+.k2b:
     mov bl, [sh_row]
     xor bh, bh
     mov cl, 3                       ; choices on the row: three ships...
     cmp bl, 2
     jb .nc
-    mov cl, FA_NPUBLIC + 1          ; ...or SHL's areas, and the SYSTEM
+    mov cl, FA_NPUBLIC + 2          ; ...or SHL's areas, KESTREL and SYS
 .nc:
     mov al, [sh_pl + bx]
     cmp ah, S_LEFT
@@ -469,6 +480,7 @@ sh_setup:
     mov al, [sh_ar]
     cmp al, FA_NPUBLIC              ; THE SYSTEM (17.7, Wave N4): a SYSTEM
     je .sys                         ; flight at its first station, no enemy
+    ja .gen
     mov [es:RRST_SCEN + RRSN_AREA], al
     mov al, RRMO_FLIGHT
     jmp sh_mode_go
@@ -477,6 +489,49 @@ sh_setup:
     mov byte [es:RRST_SCEN + RRSN_AREA], 0  ; (FLT's area EMPTY: NAV's sky)
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
+.gen:                               ; SYS <seed> (18.10): the same, generated
+    mov ax, [sh_gseed]
+    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
+    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_GEN
+    mov byte [es:RRST_SCEN + RRSN_AREA], 0
+    mov al, RRMO_SYSTEM
+    jmp sh_mode_go
+
+; sh_hexkey - AL = a typed key, on SYS: 0-9 A-F shift the seed a hex digit
+; left and put this one low, R rolls a new one off the tick counter (18.10)
+; -> CF=1 when the seed changed. Clobbers AX CX DX
+sh_hexkey:
+    cmp al, 'r'
+    je .roll
+    cmp al, 'R'
+    je .roll
+    sub al, '0'
+    cmp al, 9
+    jbe .dig
+    and al, 0DFh                    ; ('a' - '0' and 'A' - '0' alike)
+    sub al, 'A' - '0'
+    cmp al, 5
+    ja .no
+    add al, 10
+.dig:
+    mov dx, [sh_gseed]
+    mov cl, 4
+    shl dx, cl
+    or dl, al
+    mov [sh_gseed], dx
+    stc
+    ret
+.roll:
+    mov ax, [sh_now]                ; one LCG step of the tick counter
+    mov dx, 25173
+    mul dx
+    add ax, 13849
+    mov [sh_gseed], ax
+    stc
+    ret
+.no:
+    clc
+    ret
 
 ; sh_sel - SI -> the preset of the selected row's ship (player or enemy; the
 ; area's row shows the enemy)
@@ -527,13 +582,21 @@ sh_rows:
     jb .nm
     mov si, fa_names
     cmp byte [sh_ar], FA_NPUBLIC
-    jne .nm
+    jb .nm
+    ja .sy
     mov si, sh_s_sys                ; (the SYSTEM's: one name, at index 0)
     xor ax, ax
+    jmp short .nm
+.sy:
+    call sh_sysname                 ; SYS <seed>: its 8 cells
+    jmp short .n8
 .nm:
     add si, ax
-    mov cx, 7
+    mov cx, 7                       ; a value's field is 8 cells (18.10)
     rep movsb
+    mov al, ' '
+    stosb
+.n8:
     mov ax, '  '
     cmp bl, [sh_row]
     jne .a2
@@ -564,6 +627,30 @@ sh_rows:
     inc bx
     cmp bx, 3
     jb .l
+    ret
+
+; sh_sysname - 'SYS ' and the seed in four hex digits at ES:DI (8 cells)
+sh_sysname:
+    mov ax, 'SY'
+    stosw
+    mov ax, 'S '
+    stosw
+    mov dx, [sh_gseed]
+    mov cx, 4
+.h:
+    push cx
+    mov cl, 4
+    rol dx, cl
+    pop cx
+    mov al, dl
+    and al, 15
+    add al, '0'
+    cmp al, '9'
+    jbe .d
+    add al, 'A' - '9' - 1
+.d:
+    stosb
+    loop .h
     ret
 
 ; sh_stats - the selected ship's five bars and whose they are
@@ -948,7 +1035,11 @@ sh_demo_go:
     rep movsb
     add si, [sh_rrc + 26]           ; (past a system record: 17.14)
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
-    mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen)
+    mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen;
+    cmp al, FA_NPUBLIC              ; SYS shows as KESTREL does)
+    jbe .ar
+    mov al, FA_NPUBLIC
+.ar:
     mov [es:RRST_SCEN + RRSN_AREA], al
     mov [sh_dp], si
     add si, [sh_rrc + 22]
@@ -2197,7 +2288,8 @@ sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
 sh_s_esc:   db 'O OPTIONS  ESC QUITS', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
-sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells)
+sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
+                                    ; space: 18.10's 8)
 sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
 sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
@@ -2315,6 +2407,7 @@ SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
+SV sh_gseed, 2                      ; SYS's seed (18.10)
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2

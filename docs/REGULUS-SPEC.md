@@ -6431,6 +6431,12 @@ no mark, and NAV opens no panel - nothing else fails). 2,997 bytes today,
 lies above it. Per-system text: the index's POI ids are KESTREL's; a
 second system's text is a second part or a longer one, read at the same
 door. NAV's labels and the small font ride in NAV's image (`rrtext.inc`).
+*As built (G3, 18.9):* the index's POI ids are still KESTREL's alone, and
+they are looked up only while the record's head byte 9 (GENVER) is 0. A
+GENERATED system's scans and station hails are no index rows: they are
+built from the `TK_TPL` rows the same part now carries (4,455 bytes of
+4,608), and the part's 6KB in MODELS (`RR_TEXT_MAX` 6,144 with the
+loader's room) ends where the console form's save-under begins.
 
 **It is read at the door, never inside a bracket** (6.3). As built (Wave
 N4) the pack RIDES IN NAV'S IMAGE (`rrnav.py emit` packs KESTREL into
@@ -7140,6 +7146,16 @@ first:
 - if it is clear, NAV copies the pack's first record. INIT does this
   already; the TICK did not need to while KESTREL was the only system.
 
+*As built (G1):* the TICK that follows INIT finds `RRSNF_NEW` still
+pending, so a generated record would be made twice on the way in. NAV
+skips the second: when `RRST_SYS` already holds 'RS' with this GENVER,
+this seed and SETUP's context (tier 1, faction 0) in its head, the record
+is the one the seed makes and only the block is reset. The
+`regulus-gen-setup` row counts the generations on the way in: one.
+`NAV`'s `SELFTEST` verb (AX = seed, DL = tier, the faction 0) is the
+generator's door for a host (`t_regulus_genmod`); the spine never calls
+it.
+
 Then NAV calls `nav_init`. With `RRDF_RESUME` and a valid record ('RS',
 version 1), NAV leaves the record as it is and generates nothing.
 
@@ -7154,6 +7170,14 @@ Its cost, predicted on the 5150 over 5,120 seeds:
 
 That is one tick, at the start of a flight, hidden behind `SYSTEM`'s
 mode set.
+
+*Measured (G1, MartyPC, the 5150 and the XT):* the prediction is low by
+about 2.2x - rrgal's `C()` prices the draws and the arithmetic but not
+the record addressing, the name checks' scans or the zone bytes. SYS
+1234h (one attempt) takes **341k cycles, 71 ms**; F2F4h, tier 1's deepest
+refusal (five attempts), **980k cycles, 205 ms**, against rrgal's 456k
+for the same seed. Still one pause, once, between SETUP's Enter and the
+first frame of the flight. 18.16 has the figures.
 
 **`GENVER`** is 1.
 
@@ -7282,8 +7306,12 @@ polar(r, a)   = ((r * C) >> 14, (r * S) >> 14)  floor (SAR over 32 bits), a in 1
    - z: `span(20, 80)`.
    - Its radius is 6000, and its aux byte (its template) is `range(4)`.
 10. **The gates.**
-    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. When there
-      are two gates, a FARGATE goes at `(b0 + 256 + (draw << 1)) & 1023`.
+    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. Then
+      `b1 = (b0 + 256 + (draw << 1)) & 1023` is drawn **always**, and a
+      FARGATE goes at `b1` when there are two gates. (As built, G1: the
+      text said the draw was taken only for two gates; `rrgal.py` - the
+      reference, 18.3 - evaluates it either way, so the draw is part of
+      every standalone stream and NAV's rrgen takes it too.)
     - In a galaxy context: sort the lanes by bearing. A lane closer than
       `GATE_SEP` (40) to the one before it moves to that one + 40. The
       first lane is checked the same way against the last, across 0.
@@ -7470,7 +7498,7 @@ table's numbers change, the code does not, and GENVER moves (18.3).
 | six squares reach every POI | host | rrnav group 10 |
 | a `nav_tick` session idempotent, recorded with its record and replayed | host, deep systems | rrnav group 12 |
 | determinism: the same bytes twice, read back through `parse_record` | host | rrgal group 2 |
-| **the guest's `RRST_SYS` = `rrgal.py emit SEED`** | the `regulus-gen-exact` row (G1): 64 seeds, every tier | 18.15 |
+| **the guest's `RRST_SYS` = `rrgal.py emit SEED`** | the `regulus-gen-exact` row (G1): 64 seeds, every tier (as built: 2,051, 18.16) | 18.15 |
 
 The host proves the generator's OUTPUT. The guest only refuses a bad
 attempt, and the byte diff holds the guest's generator to the host's.
@@ -7532,6 +7560,17 @@ a measurement objects, there are two levers:
 
 - three skies per step when the record has more than 12 POIs;
 - `JT_DROP` 20.
+
+*Measured (G1), and decided: neither lever.* The assembled NAV under
+unicorn, every arrival of 2,000 SETUP seeds' generated systems (21,298
+drop-outs, each from `rrnav.stop_point`), counting `nv_bstep` calls a
+tick: **17 arrivals** need more than the 18 ticks, by **at most 7**
+steps, all on the last tick. That last tick runs **at most 6,273
+instructions**, while the worst ORDINARY drop-out tick (any arrival, any
+tick before the last) is 9,607. The catch-up tick is therefore cheaper
+than ticks the drop-out already pays everywhere: the step model's 87k was
+a worst case no generated system reaches. `JT_DROP` stays 18, and the
+build's rule stays 17.11's.
 
 **(b) "No body ahead recedes"** (rrnav group 6). rrnav allows `d1 <= d0
 + 2 sqrt(d0) + 4`, with distances in su squared and one su of error.
@@ -7674,12 +7713,48 @@ A sample, seed 1, POI 0:
 `SERA | KIND STAR; CLASS K; PLANETS 4 | THE STAR BURNS ORANGE. THE LANE
 CHARTS NAME IT SERA; THE CREWS WHO WORK HERE DO NOT CALL IT ANYTHING.`
 
+*As built (G3).* `rrgal.py` is the reference and these notes follow it
+where the text above says otherwise:
+
+- **A generated station's HAIL is generated too** (it was "stays
+  authored" above). KESTREL's hails stay authored and keyed by POI; a
+  generated system has no such rows, so its stations hailed with nothing.
+  `rrgal.HAIL_TEMPLATE` is `TK_TPL` row **1** (`TPL_HAIL_ID`; row 1 is no
+  kind's, because `(kind << 2) | v` starts at 4): title `{NAME} CONTROL`
+  (16 cells at most, as `HIGHDOCK CONTROL`), the paragraph `{NAME}
+  CONTROL. A {FACTION} STATION IN THE {BAND} BAND OF {STAR}. DOCKING IS
+  OPEN AND THE FEES ARE POSTED.`, and the options `REQUEST DOCKING` (DOCK)
+  and `LEAVE` (CLOSE), copied as they are; pic 1. `rrgal.expand(...,
+  hail=True)` and `hail_text` are its reference; `rrgal.py panel` prints
+  it under each station. The hail is not part of the record, so no
+  GENVER moved.
+- **The templates take 1,458 bytes** with their index rows (1,330 before
+  the hail row): the TEXT part is **4,455 of 4,608**, 153 to spare
+  (`rrtext.py --selfcheck`).
+- **The buffer is not bss.** It is `RRT_EXPBUF` = 5,952 in MODELS: the
+  last 192 bytes of the loader's 1,536-byte room above the part, free
+  once the door has read it (`RR_TEXT_MAX` 6,144 = 4,608 + 1,536). The
+  console form's save-under (`NVP_SAVE`) moved up to 6,144 with it.
+- **The expander is SCR's `nv_texp`** (the screens module, slot M3):
+  `nv_tfind` sends `TK_POI` and `TK_HAIL` there when head byte 9 is not 0
+  and returns `RRT_EXPBUF` in MODELS; otherwise `nv_trow` is the index
+  lookup it always was. 711 bytes and 64 of bss.
+- **SCR's `SELFTEST` verb is the expander's host door** (`sc_door`: BL
+  the kind, BH the POI -> AX the entry's offset in MODELS);
+  `t_regulus_genmod` drives it under unicorn for every scan and hail of
+  204 systems (2,711 entries) against `rrgal.expand`.
+- Over 2,000 SETUP seeds the largest scan entry is 151 bytes and the
+  largest hail 156: both inside 192, which `expand` asserts.
+
 ### 18.10 SETUP's "SYSTEM <seed>" (G2)
 
 **amends 15.1, 15.2 (the SETUP screen, the AREA row):**
 
 - The row's values are the public areas, then KESTREL, then **`SYS
   1A2B`**: the generated system, with its seed in four hex digits.
+  *As built (G2):* SHL's `sh_ar` is `FA_NPUBLIC + 1` on SYS; the seed is
+  SHL's `sh_gseed`. KESTREL's attract demo shows a public area for the
+  row's KESTREL and SYS alike (`FA_NPUBLIC`, as before).
 - Every value's field is 8 cells wide. `sh_names`' entries are 7 cells
   today and are padded.
 - The seed starts at 1234h. SHL keeps it in its bss between visits to
@@ -7691,7 +7766,7 @@ The keys, with the AREA row on `SYS`:
 |---|---|
 | Left, Right | step through the row's values, as today |
 | 0-9, A-F (typed) | shift the seed one hex digit left and put the typed digit in the low digit |
-| R (typed) | a new seed, from the tick counter |
+| R (typed) | a new seed, from the tick counter (*as built:* one LCG step of SHL's `sh_now`, `x * 25173 + 13849`, so presses a tick apart land far apart) |
 | Enter | sets `RRST_SCEN` as today's SYSTEM choice does (`RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0), plus **`\| RRSNF_GEN`** and `RRSN_SYSSEED` = the seed; mode `SYSTEM` |
 | Esc | back to the title, as today |
 
@@ -7718,6 +7793,17 @@ The keys, with the AREA row on `SYS`:
   never a dependency on it.
 - `rrsim play` gains that check in G3, through `rrgal.play_generated` or
   the same few lines.
+
+*As built (G3):* `rrnav.play_system` plays a GENVER 0 record as before and
+hands any other to `rrgal.play_generated`, which regenerates the record
+from head bytes 10-15 and refuses a mismatch with a message naming
+GENVER; `rrsim.py play` routes every recording that carries a record
+through `play_system`. `rrgal.py record SEED --out` writes one
+(`record_session`): `tests/regulus/gen-1234-s11.rrc` (SYS 1234, flight 11,
+2,500 ticks) is replayed and regenerated by `t_regulus_sim`, which also
+refuses a copy with one record byte doctored. In the guest, F9 in a
+generated system writes the same format; `regulus-gen-replay` replays it
+on the host (an EVT_SELECT from the map's J inside it).
 
 Stage 2's events are in 18.12.
 
@@ -7824,6 +7910,27 @@ makes the split itself.
 - The module cache must be rechecked at G1: its tightest machine has
   15,392 bytes to spare today, and the gate rechecks it.
 
+*As built (G1-G3):* the split had landed before G1 (SCR, slot M3), so G1
+did not make it. Measured off the listings (symbol spans, not a padded
+image):
+
+| part | bytes, as built | predicted |
+|---|---|---|
+| `rrgen.inc` (`rg_gen` to its end: steps, retry, `rg_check`, `rg_name`) | 3,004 | 1,900 - 2,200 |
+| the rule tables (`build/rrgen/rrgent.inc`, `rrgal.py --emit`) | 919 | 900 |
+| **stage 1 in NAV** | **3,923** | 2.8 - 3.1KB |
+| the expander `nv_texp` in SCR, plus `nv_tfind`'s 74 | 711 + 64 bss | 350 + 192 bss |
+| the templates in the TEXT part | 1,458 | 1,330 |
+
+The modules after G3 (`rrbudget`): NAV 14,822 + 67 bss, **60.6%** of M2;
+SCR 12,770 + 1,948, **71.9%** of M3; SHL 8,873 + 7,170, **65.3%** of M1.
+Every one is under 75%. The module cache's tightest machine (Hercules
+with a colour card) has 20,512 bytes to spare (19,696 once the sound
+work's SND merged after G3); `rrbudget` warns because
+that is under the 24KB it keeps for the modules still to come - a
+warning, not a failure, and not moved by stage 1 (the cache holds the
+video and 3D modules, not NAV, SCR or SHL).
+
 ### 18.14 kern_mega
 
 **The generator needs no `PKG_MEGA` arm.**
@@ -7844,6 +7951,17 @@ The rest of stage 1 also needs nothing extra on kern_mega:
 
 The rows in 18.15 run on kern_mega as well as on kern_big.
 
+*As built (G3):* checked by INSPECTION, not run. `rrgen.inc`, `nv_texp`
+and SHL's row make no kernel call, no file access and no segment
+arithmetic: the generator writes `RRST_SYS` through the STATE segment the
+context block names, the expander reads the TEXT part and writes
+`RRT_EXPBUF` through MODELS' segment from the same block, and the seed
+row is keys and SHL's own bss. No `PKG_MEGA` arm was added and none of
+`tests/megapkg.txt`'s markers moved. The three G rows boot kern_big
+(MartyPC, an 8088); none was run on kern_mega (Bochs or 86Box) in
+G1-G3 - that is a gap, owed with the first stage 2 wave that touches a
+door.
+
 ### 18.15 Tests, and what each wave owes
 
 | row | tier | asserts | wave |
@@ -7863,3 +7981,73 @@ The rows in 18.15 run on kern_mega as well as on kern_big.
   - the NAV owner's two rrnav changes from 18.8.2.
 - **G2**: 18.10.
 - **G3**: 18.9, in rrtext and in NAV; and 18.11.
+
+*As built (G1-G3)*, each row red-tested by breaking the thing on purpose,
+secs measured on this container:
+
+| row | secs | what it covers as built | red |
+|---|---|---|---|
+| `regulus-gen-exact` (`t_regulus_genmod`) | 20 | 2,051 generations (256 seeds a tier, all eight tiers, plus the refusal path's deepest seeds) equal to `rrgal`; the FALLBACK layout with the limit lowered to 1 in image and reference; INIT and TICK with and without `RRSNF_GEN`; 2,711 expanded scan and hail entries of 204 systems through SCR's door; KESTREL's authored entries still the index's | TIERS' tier-1 planet count doctored in the image; a doctored sun template |
+| `regulus-gen-setup` (`regulusgen.py`) | 50 | by keys on CGA, Hercules and VGA: the AREA row to SYS 1234, R, F2F4 typed, Enter, `RRST_SYS` = `rrgal.py emit` and the cycles at the door, 1234 typed back | SHL's Enter without `RRSNF_GEN` (KESTREL flies) |
+| `regulus-gen-replay` (`regulusgen.py use`) | 45 | by keys on CGA and VGA in TERUS: hail, dock, four deep scans equal to `rrgal.py panel`, Tab round every POI, the map's J (an EVT_SELECT), F9's recording replayed and its record regenerated on the host (and a doctored one refused), a fight and its music | `nv_tfind` skipping `nv_texp` (no hail text) |
+| `t_regulus_sim` | 10 | gains `gen-1234-s11.rrc`: replayed, regenerated from its name, a doctored record refused | the doctored record itself |
+
+`t_regulus_gal` is registered as a soak row (9 s), not fast as planned;
+the full `rrgal.py --selfcheck` (102 s) is run by hand.
+
+### 18.16 Measured (G1-G3)
+
+Measured on this tree's G3 build (`worktree-agent-ad6344653fdd44a49`),
+2026-12-06. *Predicted* figures are `rrgal`'s and 18.13's.
+
+**Byte-exact (unicorn, the assembled modules):**
+
+- the generator: **2,051 records** equal to `rrgal.py emit` - 256 seeds
+  in each of the eight tiers plus the refusal path's deepest seeds. An
+  exhaustive search of 8 x 65,536 contexts found that **no seed reaches
+  the fallback** and that **five attempts** is the most any takes; the
+  fallback layout is proved by lowering the attempt limit to 1 in image
+  and reference alike;
+- the expander: **2,711 entries** (every scan and every station hail of
+  204 systems) equal to `rrgal.expand`, through SCR's door;
+- on the glass, by keys (MartyPC): `RRST_SYS` after SETUP's Enter equals
+  `rrgal.py emit` for 1234h and F2F4h on CGA, Hercules and VGA, and four
+  deep scans and the hail of TERUS equal `rrgal.py panel` on CGA and VGA.
+
+**The generation's cost at the door** (MartyPC's cycle counter at
+`rg_gen` and at its return, the 5150 and the XT alike):
+
+| seed | attempts | measured | *predicted* (`rrgal` `C()`) |
+|---|---|---|---|
+| 1234h (TERUS) | 1 | **341k cycles, 71 ms** | - |
+| F2F4h (tier 1's deepest) | 5 | **980k cycles, 205 ms** | 456k |
+| `rrgal`'s worst over 5,120 seeds | - | - | 303k, 64 ms |
+
+`rrgal`'s model is about 2.2x low (the guest ran about 18 cycles for
+each instruction unicorn counts on the same seed): it counts the draws and arithmetic, not the record
+addressing, the name checks' scans or the zone bytes. The pause is paid
+**once**, between SETUP's Enter and the flight's first frame (the TICK
+after INIT finds the record made, 18.3). A fifth of a second on the worst
+seed is accepted; the lever, if one is wanted, is the name scan.
+
+**`JT_DROP`:** 17 of 21,298 arrivals need a catch-up last tick, which
+runs at most 6,273 instructions against the drop-out's 9,607 elsewhere;
+no change (18.8.2).
+
+**The off-cost of stage 1** (`rrbench.py snapref` at the pre-G1 commit,
+`snap`, `offcost`, frames 20-23 of the planet scene on each machine):
+Skirmish frames ran no new routine. The one line over 20 cycles (+31 a
+frame, VGA, in VID) is in a module whose code is byte-identical between
+the two trees (its listing differs only in `rrabi.inc`'s line numbers);
+it is the scene's run, not stage 1's. Hercules -11 and CGA -2 cycles a
+frame in the routines one tree has. KESTREL's flight pays one byte test
+(`[SY+9]`) a panel open and nothing a frame.
+
+**Bytes:** 18.13's as-built table; the TEXT part 4,455 of 4,608; NAV
+60.6%, SCR 71.9%, SHL 65.3%.
+
+**`GENVER`** stays 1: G1-G3 moved no record byte (the hail template and
+the TEXT rows are not part of the record). Stage 1 bumps neither
+**`RR_ABI`** (20 when G1 began; 21 is the sound work's, merged after) nor
+**`RR_SIMVER`** (12): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
+state, and no tick rule changed.

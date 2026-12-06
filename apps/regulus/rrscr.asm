@@ -38,7 +38,7 @@ SC_VER      equ 0x0100          ; INFO's answer: RR_ABI 17's split
         RR_VERB sc_init         ; 0 INIT
         RR_VERB sc_exit         ; 1 EXIT
         RR_VERB sc_info         ; 2 INFO
-        RR_VERB sc_test         ; 3 SELFTEST (nothing to test: CF = 0)
+        RR_VERB sc_door         ; 3 SELFTEST: the expander's host door
         RR_VERB sc_test         ; 4 RRV_M_TICK (no row ticks the screens)
         RR_VERB sc_frame        ; 5 RRV_M_FRAME
     RR_VERBS_END
@@ -49,6 +49,13 @@ sc_info:
     retf
 sc_test:
     clc
+    retf
+; sc_door - SELFTEST, the EXPANDER's door for a host (18.9; the spine never
+; calls it): BL = RRT_TK_POI or RRT_TK_HAIL, BH = a POI of the record in
+; STATE -> nv_tfind's answer, AX = the entry's offset in MODELS
+sc_door:
+    call nv_tfind
+    mov ax, si
     retf
 sc_exit:                        ; (no panel stands past the bracket)
     mov es, [rr_ctx + RRC_SCENE]
@@ -355,5 +362,19 @@ nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
 nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
 nv_pthr     equ nv_pdw0 + 2         ; db the threats standing (nv_cupd)
-SC_BSS      equ nv_pthr + 1 - rr_image_end
+nv_xk       equ nv_pthr + 1         ; THE EXPANDER (18.9): db the kind asked
+nv_xi       equ nv_xk + 1           ; db the POI
+nv_xp       equ nv_xi + 1           ; 16 bytes: its record
+nv_xname    equ nv_xp + 16          ; 9: its name, NUL-ended
+nv_xstar    equ nv_xname + 9        ; 9: POI 0's
+nv_xpar     equ nv_xstar + 9        ; 9: its parent's (the star's: none)
+nv_xd       equ nv_xpar + 9         ; 6: a number in decimal
+nv_xh       equ nv_xd + 6           ; dw mix(seed, i + 1)
+nv_xh0      equ nv_xh + 2           ; dw mix(seed, 1)
+nv_xnpl     equ nv_xh0 + 2          ; db planets
+nv_xngt     equ nv_xnpl + 1         ; db gates
+nv_xbnd     equ nv_xngt + 1         ; db the band
+nv_xw       equ nv_xbnd + 1         ; dw the word lists' row (MODELS)
+nv_xv       equ nv_xw + 2           ; 3 dw: x, y, 0
+SC_BSS      equ nv_xv + 6 - rr_image_end
     RR_MODULE_END SC_BSS

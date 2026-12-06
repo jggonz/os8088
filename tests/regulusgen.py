@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""regulusgen - Regulus Run's GENERATED SYSTEM by keys, on the emulated 5150
+with CGA and Hercules and the XT with VGA, the game on its own clock
+(REGULUS-SPEC 18.10, 18.3, docs/REGULUS-SPEC.md; the row `regulus-gen-setup`).
+
+For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
+
+  1. Enter at the window (the door, TITLE), Enter (SETUP), Down, Down (the
+     AREA row), Right, Right: the row on SYS, SHL's seed 1234h (18.10's
+     start, read out of SHL's bss);
+  2. R: a new seed (off the tick counter: not 1234h); then F 2 F 4 typed
+     (lower case, as a key press makes them): the seed F2F4h, a digit
+     shifted in a press - F2F4h is tier 1's (SETUP's context) deepest
+     refusal seed, five attempts, so the guest's generation runs its
+     costliest path here;
+  3. Enter: mode SYSTEM, NAV in M2; RRST_SYS read at a frame's end is
+     `rrgal.py emit F2F4` byte for byte, NAV here = the home station (the
+     first local POI), the local object a station, no enemy;
+  4. the GENERATION'S CYCLES at the door: MartyPC's cycle counter at NAV's
+     rg_gen and at its return, every time it runs on the way in (INIT; the
+     first TICK finds the record made and does not make it again) - printed
+     in cycles and ms of a 4.77 MHz 8088 - for F2F4h and for 1234h typed
+     back (the first flight, 1234h as SETUP starts it, loads NAV and so
+     tells the row NAV's segment; Esc back to SETUP keeps the row and the
+     seed, 18.10).
+
+Every assertion reads guest state (the debug block, SHL's bss, STATE at a
+frame's end), never a pixel of the game. RFSHOTS=dir keeps the glass.
+
+    python3 tests/regulusgen.py [cga] [herc] [vga]
+
+`use` is the row `regulus-gen-replay` (REGULUS-SPEC 18.9, 18.11): SYS 1234
+flown and USED on CGA and VGA - the hail and the dock, deep scans, each
+panel equal to `rrgal.py panel`; the map's J (an EVT_SELECT), F9's
+recording replayed on the host; a fight and its music (see use()).
+
+    python3 tests/regulusgen.py use [cga] [vga]
+"""
+import os
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88build                                            # noqa: E402
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusflight as RF                                  # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrsim as S                                           # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
+            ("vga", "os8088_xt_vga"))
+SEED = 0xF2F4
+TYPED = ("KeyF", "Digit2", "KeyF", "Digit4")
+FAILS = []
+HZ = 4772727.0
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusgen: FAIL %s" % msg, flush=True)
+    return cond
+
+
+def lst_off(lst, pat):
+    """The offset of the first listing line matching `pat` (a module's
+    listing: the offset is in its segment)."""
+    for ln in open(os88build.at(lst)):
+        if re.search(pat, ln):
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", ln)
+            if m:
+                return int(m.group(1), 16)
+    raise SystemExit("regulusgen: %r is not in %s" % (pat, lst))
+
+
+def lst_offs(lst, pat):
+    for ln in open(os88build.at(lst)):
+        if re.search(pat, ln):
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", ln)
+            if m:
+                yield int(m.group(1), 16)
+
+
+def label_off(lst, name):
+    """A label's offset: the first line with an address at or after it."""
+    L = open(os88build.at(lst)).read().split("\n")
+    for k, ln in enumerate(L):
+        if re.search(r"\s%s:" % name, ln):
+            for j in range(k, k + 8):
+                m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", L[j])
+                if m:
+                    return int(m.group(1), 16)
+    raise SystemExit("regulusgen: no label %s in %s" % (name, lst))
+
+
+def bss_off(lst, pat):
+    """The bss offset a listing line `pat` names in brackets ([D222] is
+    22D2h, the operand's little-endian bytes)."""
+    for ln in open(os88build.at(lst)):
+        if re.search(pat, ln):
+            m = re.search(r"\[([0-9A-F]{2})([0-9A-F]{2})\]", ln)
+            if m:
+                return int(m.group(2) + m.group(1), 16)
+    raise SystemExit("regulusgen: %r is not in %s" % (pat, lst))
+
+
+def shl_read(m, p, off, n):
+    def rd(mm):
+        seg, mid = p.block()["slots"]["M1"]
+        if mid != K["RRM_SHL"]:
+            return None
+        return bytes(mm.read((seg << 4) + off, n))
+    return M.heap_read(m, rd, "SHL's bss")
+
+
+def want_record(seed):
+    return G.system_bytes(G.generate(G.context(seed)))
+
+
+def home(seed):
+    sy = G.generate(G.context(seed))
+    return next(i for i, q in enumerate(sy["pois"]) if not N.is_body(q)), sy
+
+
+def gen_cycles(m, p, nav_seg, go):
+    """Breakpoints at rg_gen and at its return in nv_reinit (NAV's slot,
+    `nav_seg`), `go()` run; every generation until NAV ticks in AREA ->
+    [cycles, ...]"""
+    at = label_off("build/rrnav.lst", "rg_gen")
+    ret = [o for o in lst_offs("build/rrnav.lst", r"call rg_gen\s*$")][-1] + 3   # (nv_reinit's:
+                                        # the first is SELFTEST's door)
+    out = []
+    if os.environ.get("RGDEBUG"):
+        print("regulusgen: bps at %04X:%04X and :%04X" % (nav_seg, at, ret), flush=True)
+    m.breakpoints([{"type": "execseg", "seg": nav_seg, "off": at},
+                   {"type": "execseg", "seg": nav_seg, "off": ret}])
+    try:
+        go()
+        t0 = None
+        for _ in range(8):
+            try:
+                M.until(m, lambda mm: mm.stopped(), "a generation", guest=6.0)
+            except M.MartyError:
+                break
+            cy = int(m.status()["cycles"])
+            if t0 is None:
+                t0 = cy
+            else:
+                out.append(cy - t0)
+                t0 = None
+            m.run()
+    finally:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
+    return out
+
+
+def to_setup(p):
+    for k in range(3):
+        NK.key(p, "Escape", "SYSTEM -> SETUP")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 8.0)
+            return
+        except M.MartyError:
+            if k == 2:
+                raise
+
+
+def fly(m, p, tag, seed, cyc):
+    """After SETUP's Enter on SYS `seed`: the flight's start checked against
+    rrgal -> NAV's slot segment, or None when there is no flight."""
+    d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
+               and d["bracket"], "the flight to start", 40.0)
+    if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: Enter on SYS %04X gave mode "
+                 "%d, not SYSTEM" % (tag, seed, d["mode"])):
+        return None
+    p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
+    p.wait_ticks(4)
+    st, nv, d, raw = NK.whole(m, p)
+    got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+    want = want_record(seed)
+    hi, sy = home(seed)
+    k = next((i for i in range(len(want)) if got[i] != want[i]), None)
+    scen = raw[K["RRST_SCEN"] + K["RRSN_FLAGS"]]
+    sseed = struct.unpack_from("<H", raw, K["RRST_SCEN"] + K["RRSN_SYSSEED"])[0]
+    check(k is None and not any(got[len(want):]),
+          "%s: RRST_SYS after SYS %04X differs from rrgal emit at byte %s "
+          "(guest %s, rrgal %s)" % (tag, seed, k, got[k:k + 8].hex() if k is not None
+                                    else "", want[k:k + 8].hex() if k is not None else ""))
+    check(scen & K["RRSNF_GEN"] and scen & K["RRSNF_SYS"] and sseed == seed
+          and nv.here == hi and nv.mode == N.NM_AREA
+          and st.lkind == N.K_STATION and not st.flags & S.SF_ENEMY,
+          "%s: the generated flight's start: scenario %02X seed %04X, NAV here %d "
+          "mode %d, the local object kind %d, flags %02X (want GEN|SYS, %04X, "
+          "the home station %d (%s), AREA, a station, no enemy)"
+          % (tag, scen, sseed, nv.here, nv.mode, st.lkind, st.flags, seed, hi,
+             sy["pois"][hi]["name"]))
+    RF.shot(m, tag, "g2-home-%04x" % seed)
+    if cyc is not None:
+        check(len(cyc) == 1, "%s: the way in generated %d times (want once: "
+              "INIT; the first TICK finds the record made)" % (tag, len(cyc)))
+        print("regulusgen: %s: SYS %04X (%s, %d POIs, %d bytes) generated at the "
+              "door in %s cycles (%s ms of a 4.77 MHz 8088)"
+              % (tag, seed, sy["pois"][0]["name"], len(sy["pois"]), len(want),
+                 ", ".join(str(c) for c in cyc),
+                 ", ".join("%.1f" % (c * 1000.0 / HZ) for c in cyc)), flush=True)
+    print("regulusgen: %s: SYS %04X: %s's record byte for byte, at %s"
+          % (tag, seed, sy["pois"][0]["name"], sy["pois"][hi]["name"]), flush=True)
+    if os.environ.get("RGDEBUG"):
+        print("regulusgen: slots %r" % (p.block()["slots"],), flush=True)
+    return p.block()["slots"]["M2"][0]
+
+
+def one(tag, machine):
+    rng_shl = bss_off("build/rrshl.lst", r"mov word \[sh_gseed\], 1234h")
+    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], FA_DEFAULT")
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        NK.key(p, "Enter", "TITLE -> SETUP")
+        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        NK.key(p, "ArrowDown", "the ENEMY row")
+        NK.key(p, "ArrowDown", "the AREA row")
+        for _ in range(2):
+            NK.key(p, "ArrowRight", "the area choice")
+        p.wait_ticks(2)
+        ar = shl_read(m, p, ar_shl, 1)[0]
+        sd0 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
+        check(ar == S.FA_NPUBLIC + 1 and sd0 == 0x1234,
+              "%s: SETUP's AREA row after Right x2 from the default: value %d, "
+              "seed %04X (want SYS, %d, and 1234h - 18.10)"
+              % (tag, ar, sd0, S.FA_NPUBLIC + 1))
+        RF.shot(m, tag, "g0-setup-sys")
+        # the first flight: 1234h as SETUP starts it (TERUS, 18.3's example)
+        NK.key(p, "Enter", "SETUP -> fly SYS 1234")
+        nav_seg = fly(m, p, tag, 0x1234, None)
+        if nav_seg is None:
+            return
+        to_setup(p)
+        NK.key(p, "KeyR", "R: roll a seed")
+        p.wait_ticks(2)
+        sd1 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
+        check(sd1 != 0x1234, "%s: R left the seed %04X" % (tag, sd1))
+        for k in TYPED:
+            NK.key(p, k, "a hex digit")
+        p.wait_ticks(2)
+        sd2 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
+        check(sd2 == SEED, "%s: typed F 2 F 4 after R (%04X): the seed is %04X, "
+              "not F2F4" % (tag, sd1, sd2))
+        RF.shot(m, tag, "g1-setup-typed")
+        # the second: F2F4h, its generation's cycles measured (NAV's slot is
+        # where the first flight loaded it)
+        cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"))
+        if fly(m, p, tag, SEED, cyc) is None:
+            return
+        to_setup(p)
+        # the third: 1234h typed back (a typical seed's generation measured)
+        for k in ("Digit1", "Digit2", "Digit3", "Digit4"):
+            NK.key(p, k, "a hex digit")
+        p.wait_ticks(2)
+        cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"))
+        if fly(m, p, tag, 0x1234, cyc) is None:
+            return
+        to_setup(p)
+        for k in TYPED:
+            NK.key(p, k, "a hex digit")
+        p.wait_ticks(3)
+        ar = shl_read(m, p, ar_shl, 1)[0]
+        sd3 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
+        check(ar == S.FA_NPUBLIC + 1 and sd3 == SEED, "%s: back in SETUP the row "
+              "is %d, the seed %04X (want SYS and F2F4 kept)" % (tag, ar, sd3))
+        NK.key(p, "Escape", "SETUP -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        NK.key(p, "Escape", "out")
+        d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        check(all(not mid for _, mid in d["slots"].values()),
+              "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
+
+
+# =============================================================================
+# THE GENERATED SYSTEM IN USE (the row `regulus-gen-replay`, REGULUS-SPEC
+# 18.9, 18.11): its panels' text, the map's J, F9's recording, a fight
+# =============================================================================
+
+LIVE = (9, 10)                  # rrtext RANGE, DANGER: worked out live
+
+
+def panel(m, p):
+    """SCENE's panel record -> (situation, title, [(key, value)], paragraph,
+    [option labels])"""
+    seg = p.block()["segs"]["SCENE"]
+    b = bytes(m.read((seg << 4) + K["RRSP"], K["RRSP_TEXT"] + K["RRSP_MAXTEXT"]))
+    sit = b[K["RRSP_SIT"]]
+    n = struct.unpack_from("<H", b, K["RRSP_LEN"])[0]
+    t = b[K["RRSP_TEXT"]:K["RRSP_TEXT"] + n] + b"\0\0"
+    k = t.index(0)
+    title = t[:k].decode()
+    k += 1
+    fields = []
+    while t[k]:
+        z = t.index(0, k + 1)
+        fields.append((t[k], t[k + 1:z].decode()))
+        k = z + 1
+    z = t.index(0, k + 1)
+    para = t[k + 1:z].decode()
+    k = z + 1
+    opts = []
+    while k < len(t) and t[k]:
+        z = t.index(0, k + 1)
+        opts.append(t[k + 1:z].decode())
+        k = z + 2
+    return sit, title, fields, para, opts
+
+
+def want_panel(sy, i, hail=False):
+    t, f, para = G.parse_entry(G.expand(sy, i, hail=hail))
+    return t, f, para, (G.hail_text(sy, i)[2] if hail else [])
+
+
+def panel_is(m, p, tag, sy, i, hail, what):
+    sit, t, f, para, opts = panel(m, p)
+    wt, wf, wp, wo = want_panel(sy, i, hail)
+    gf = [kv for kv in f if kv[0] not in LIVE]
+    live = [kv[0] for kv in f if kv[0] in LIVE]
+    ok = check(t == wt and gf == wf and para == wp and opts == wo
+               and live == ([] if hail else list(LIVE)),
+               "%s: %s of %s: the guest's panel %r %r %r %r (live %r) is not "
+               "`rrgal.py panel`'s %r %r %r %r" % (tag, what, sy["pois"][i]["name"],
+                                                    t, gf, para, opts, live, wt, wf, wp, wo))
+    if ok:
+        print("regulusgen: %s: %s of %s = rrgal: %s | %s | %s...%s" % (
+            tag, what, sy["pois"][i]["name"], t, "; ".join("%d %s" % kv for kv in gf),
+            para[:40], " | " + " / ".join(opts) if opts else ""), flush=True)
+    return ok
+
+
+def use(tag, machine, seed=0x1234):
+    """SYS `seed` flown and USED, by keys: the station's hail (C) and its
+    DOCK; N, Tab round every POI, S on up to four kinds (a deep scan each:
+    the text is rrgal's); the map (M), Down, J - the jump recorded as an
+    EVT_SELECT; F9, FLIGHT00.RRC off B: replayed on the host (no generator
+    needed, and the generator checked); then an interception and a fight
+    between the gate and a planet (regulusnavkeys' fight leg on this
+    system); Esc out, every slot empty."""
+    sy = G.generate(G.context(seed))
+    hi = home(seed)[0]
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        a = NK.snd_ctl(m, p)
+        if m.read(a + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:
+            M.heap_read(m, lambda mm: mm.write(NK.snd_ctl(mm, p) + K["RRSNC_FLAGS"],
+                                               bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")
+        NK.key(p, "Enter", "TITLE -> SETUP")
+        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        NK.key(p, "ArrowDown", "the ENEMY row")
+        NK.key(p, "ArrowDown", "the AREA row")
+        for _ in range(2):
+            NK.key(p, "ArrowRight", "the area choice")
+        if seed != 0x1234:
+            for c in "%04X" % seed:
+                NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
+        NK.key(p, "Enter", "SETUP -> fly SYS %04X" % seed)
+        if fly(m, p, tag, seed, None) is None:
+            return
+        # THE HAIL (C) and the DOCK
+        box = {}
+
+        def hailed(mm):
+            sg = p.block()["segs"]["SCENE"]
+            box["t"] = bytes(mm.read((sg << 4) + K["RRSI"] + K["RRSI_NOTET"], K["RRSI_NOTEN"]))
+            return b"C:ANSWER" in box["t"]
+        try:
+            M.until(m, hailed, "the home station's hail", guest=8.0)
+        except M.MartyError:
+            pass
+        name = sy["pois"][hi]["name"].encode()
+        check(b"C:ANSWER" in box.get("t", b"") and name in box["t"],
+              "%s: no hail from %s on the message line: %r" % (tag, name, box.get("t")))
+        NK.key(p, "KeyC", "C: answer the hail")
+        p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
+        p.wait_ticks(20)
+        panel_is(m, p, tag, sy, hi, True, "the HAIL")
+        if os.environ.get("RFSHOTS"):
+            p.wait_ticks(90)            # (the teletype, 3 characters a frame)
+        RF.shot(m, tag, "u1-hail")
+        for _ in range(3):
+            NK.key(p, "Enter", "Enter: REQUEST DOCKING")
+            try:
+                p.wait(lambda d: d["mode"] == K["RRMO_DOCK"], "DOCK", 6.0)
+                break
+            except M.MartyError:
+                pass
+        check(p.block()["mode"] == K["RRMO_DOCK"], "%s: REQUEST DOCKING gave mode %d, "
+              "not DOCK" % (tag, p.block()["mode"]))
+        p.wait_ticks(10)
+        RF.shot(m, tag, "u2-dock")
+        NK.key(p, "Escape", "Esc: leave the dock")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM again", 20.0)
+        # N, Tab round, S on up to four kinds
+        nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N: the overlay")
+        kinds, seen = set(), []
+        for _ in range(len(sy["pois"]) + 2):
+            sel = nv.sel
+            if (sel != 0xFF and sel != hi and len(kinds) < 4
+                    and sy["pois"][sel]["kind"] not in kinds):
+                kinds.add(sy["pois"][sel]["kind"])
+                NK.key(p, "KeyS", "S: a deep scan")
+                try:
+                    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the deep scan", 10.0)
+                    p.wait_ticks(10)
+                    panel_is(m, p, tag, sy, sel, False, "the deep SCAN")
+                    RF.shot(m, tag, "u3-scan-%s" % sy["pois"][sel]["name"].lower().replace(" ", ""))
+                except M.MartyError:
+                    check(False, "%s: S on %s opened no viewfinder" % (tag, sy["pois"][sel]["name"]))
+                NK.key(p, "Escape", "Esc: the scan down")
+                p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+                nv = NK.nav_now(m, p)
+                if not nv.flags & N.NVF_OVERLAY:
+                    nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
+            b = nv.sel
+            nv = NK.hold(m, p, "Tab", lambda v, b=b: v.sel != b, "Tab to step on")
+            seen.append(nv.sel)
+        check(len(set(seen)) >= len(sy["pois"]) - 1 and len(kinds) >= 3,
+              "%s: Tab round %s reached %d of %d POIs, %d kinds scanned"
+              % (tag, sy["pois"][0]["name"], len(set(seen)), len(sy["pois"]), len(kinds)))
+        RF.shot(m, tag, "u4-overlay")
+        at = gen_map_jump(m, p, tag, sy)
+        keep = NK.SY, NK.DEST           # regulusnavkeys' fight, here: the
+        NK.SY = sy                      # gate and this system's first planet
+        NK.DEST = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_PLANET)
+        try:
+            NK.fight_music(m, p, tag, at)
+        finally:
+            NK.SY, NK.DEST = keep
+        to_setup(p)
+        NK.key(p, "Escape", "SETUP -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        NK.key(p, "Escape", "out")
+        d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        check(all(not mid for _, mid in d["slots"].values()),
+              "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
+
+
+def gen_map_jump(m, p, tag, sy):
+    """M, Down to a POI that is neither the selection nor here, J (Enter on
+    VGA), the jump to its end; F9; FLIGHT00.RRC replayed by
+    rrnav.play_system - from the record it carries, regenerated and checked
+    by rrgal (18.11) - with the map's choice an EVT_SELECT and the replay's
+    NAV where the guest's is; the same file with its record doctored is
+    refused. -> where NAV is"""
+    import subprocess
+    import tempfile
+    npoi = len(sy["pois"])
+    M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    nv = NK.nav_now(m, p)
+    sel = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    downs = 1 if (sel + 1) % npoi != nv.here else 2
+    pick = (sel + downs) % npoi
+    NK.key(p, "KeyM", "M: the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(4)
+    for _ in range(downs):
+        NK.key(p, "ArrowDown", "Down: the map's choice")
+    p.wait_ticks(4)
+    RF.shot(m, tag, "u5-map")
+    eng = "KeyJ" if tag == "cga" else "Enter"
+    NK.key(p, eng, "%s: engage from the map" % eng)
+    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
+            "the map's J to spool", guest=10.0)
+    nv = NK.nav_now(m, p)
+    check(nv.dest == pick, "%s: the map's J: NAV bound for %d, not the map's choice %d"
+          % (tag, nv.dest, pick))
+    box = {}
+
+    def done(mm):
+        box["nv"] = NK.nav_now(mm, p)
+        return box["nv"].mode == N.NM_AREA
+    M.until(m, done, "the map's jump to end", guest=120.0)
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+    RF.shot(m, tag, "u6-arrived")
+    NK.key(p, "F9", "F9: save")
+    p.wait_ticks(120)
+    d = p.block()
+    check(d["err"] == 0, "%s: F9: RRE %d" % (tag, d["err"]))
+    with tempfile.TemporaryDirectory() as td:
+        img, rrc = os.path.join(td, "b.img"), os.path.join(td, "f.rrc")
+        m.pause()
+        try:
+            m.flush(1, path=img)
+        finally:
+            m.run()
+        r = subprocess.run(["mcopy", "-o", "-i", img, "::FLIGHT00.RRC", rrc],
+                           env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+                           capture_output=True, text=True)
+        if not check(r.returncode == 0, "%s: F9 wrote no FLIGHT00.RRC on B: (%s)"
+                     % (tag, r.stderr.strip())):
+            return box["nv"].here
+        data = open(rrc, "rb").read()
+    if os.environ.get("RGKEEP"):
+        open(os.path.join(os.environ["RGKEEP"], "%s-flight00.rrc" % tag), "wb").write(data)
+    h = S.parse_rrc(data)
+    evs = []
+    try:
+        ok, msg, fin = N.play_system(data, events=evs)
+    except AssertionError as e:
+        ok, msg, fin = False, "rrnav parted: %s" % e, None
+    sel_ev = [e for e in evs if e[1] == S.EVT_SELECT]
+    check(bytes(h["sysrec"]) == want_record(sy["seed"]),
+          "%s: F9's recording carries a record that is not rrgal's for %04X"
+          % (tag, sy["seed"]))
+    check(ok and sel_ev and sel_ev[-1][2] == bytes([pick]) and fin
+          and N.NavView(fin.nav).here == box["nv"].here,
+          "%s: F9's flight in %s (%d ticks, %d bytes) replayed by rrnav.play_system: "
+          "%s, events %r, here %s (want the map's choice %d as an EVT_SELECT, and "
+          "NAV where the guest's is, %d)" % (tag, sy["pois"][0]["name"], h["ticks"],
+                                            len(data), msg, evs, fin and N.NavView(fin.nav).here,
+                                            pick, box["nv"].here))
+    rec = bytearray(h["sysrec"])        # the generator is CHECKED, never
+    rec[16 + 6] ^= 1                    # trusted: a doctored record refused
+    hd = bytearray(data[:h["head"]])
+    hd[h["head"] - len(rec):h["head"]] = rec
+    struct.pack_into("<H", hd, 28, S.crc16(bytes(rec)))
+    try:
+        okr, msgr, _ = N.play_system(bytes(hd) + bytes(h["stream"]))
+    except AssertionError as e:
+        okr, msgr = False, str(e)
+    check(not okr and "GENVER" in msgr, "%s: the recording with its record "
+          "doctored was not refused by the host's regeneration: %s" % (tag, msgr))
+    print("regulusgen: %s: the map's %s to %d recorded as an EVT_SELECT; F9's "
+          "FLIGHT00.RRC (%d ticks, %d bytes, %s's record) replays on the host: %s"
+          % (tag, "J" if eng == "KeyJ" else "Enter", pick, h["ticks"], len(data),
+             sy["pois"][0]["name"], msg), flush=True)
+    return box["nv"].here
+
+
+USE = (("cga", "os8088_5150_cga_gla"), ("vga", "os8088_xt_vga"))
+
+
+def main():
+    need(RF.SYSIMG)
+    need(RF.GAMEIMG)
+    args = sys.argv[1:]
+    if args and args[0] == "use":       # the row regulus-gen-replay
+        only = args[1:] or [t for t, _ in USE]
+        for tag, machine in USE:
+            if tag in only:
+                try:
+                    use(tag, machine)
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: use ok (%s)" % ", ".join(only))
+        return
+    only = args or [t for t, _ in MACHINES]
+    for tag, machine in MACHINES:
+        if tag in only:
+            try:
+                one(tag, machine)
+            except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                check(False, "%s: %s" % (tag, e))
+    if FAILS:
+        print("regulusgen: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusgen: ok (%s)" % ", ".join(only))
+
+
+if __name__ == "__main__":
+    main()

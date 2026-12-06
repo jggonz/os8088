@@ -549,6 +549,7 @@ def gen_cost(ctx):
 
 TK_TPL = 5                      # the TEXT part's index kind (rrtext TK_* 1..4 exist)
 TPL_WORDS_ID = 0                # (TK_TPL, 0): the word lists
+TPL_HAIL_ID = 1                 # (TK_TPL, 1): a generated station's HAIL (G3)
 # field keys (rrtext.FIELDS 1..12, and five appended for the generator:
 # rrtext's FIELDS and LABELS grow by these, in this order, at G3)
 TF = dict(kind=1, faction=2, cls=3, services=5, threat=8)
@@ -594,6 +595,17 @@ TEMPLATES = {
     N.K_WRECK: [([('kind', 'WRECK'), ('threat', 'UNKNOWN')],
                  'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
 }
+# A GENERATED STATION'S HAIL (G3, as built: REGULUS-SPEC 18.9). KESTREL's
+# hails are authored by POI (rrtext TK_HAIL); a generated station has none,
+# so its hail is this template, expanded like a scan's: a comm's ENTRY (no
+# picture: the station's model), its title '<NAME> CONTROL' (16 cells at
+# most, as KESTREL's 'HIGHDOCK CONTROL'), and the two options every station
+# hail has. Not part of the record: no GENVER moves with it.
+HAIL_TEMPLATE = ('{NAME} CONTROL',
+                 '{NAME} CONTROL. A {FACTION} STATION IN THE {BAND} BAND OF {STAR}. DOCKING IS '
+                 'OPEN AND THE FEES ARE POSTED.',
+                 [('REQUEST DOCKING', 1), ('LEAVE', 0)])     # rrtext OUTCOMES: DOCK, CLOSE
+
 # the word lists, in this order (TK_TPL 0): a list is db count, then the
 # words NUL-terminated. HUE and CLS are indexed together (a class's colour).
 HUES = ['YELLOW', 'ORANGE', 'RED', 'WHITE', 'BLUE-WHITE', 'DULL ORANGE']
@@ -642,6 +654,11 @@ def template_rows():
                 b += bytes([TF[key]]) + _tpl_str(val) + b'\0'
             b += b'\0' + _tpl_str(para) + b'\0' + b'\0'
             rows.append((TK_TPL, (kind << 2) | v, bytes(b)))
+    title, para, opts = HAIL_TEMPLATE
+    b = bytearray([1, 0]) + _tpl_str(title) + b'\0' + b'\0' + _tpl_str(para) + b'\0'
+    for k, (lab, oc) in enumerate(opts):
+        b += bytes([0x80 | (k + 1)]) + lab.encode() + b'\0' + bytes([oc])
+    rows.append((TK_TPL, TPL_HAIL_ID, bytes(b + b'\0')))
     return rows
 
 
@@ -684,11 +701,13 @@ def template_for(sy, i):
     return (kind << 2) | ((h >> 8) % len(TEMPLATES[kind]))
 
 
-def expand(sy, i, dest=None, secs=None):
+def expand(sy, i, dest=None, secs=None, hail=False):
     """THE EXPANDER, byte for byte: the template row's bytes copied with
     every code byte replaced by its value -> the ENTRY NAV hands nv_popen
-    (title, fields, 0, paragraph, 0, 0). Asserts 17.12's limits."""
-    tid = template_for(sy, i)
+    (title, fields, 0, paragraph, then the options as they are: 0 for a
+    scan's none). Asserts 17.12's limits. hail: the station's HAIL
+    (TPL_HAIL_ID) in place of its scan."""
+    tid = TPL_HAIL_ID if hail else template_for(sy, i)
     src = next(b for k, t, b in template_rows() if t == tid)
     v = sub_values(sy, i, dest, secs)
     out = bytearray(src[:2])                    # db pic, picid
@@ -707,11 +726,11 @@ def expand(sy, i, dest=None, secs=None):
         k = string(k + 1)
     out.append(0)
     k = string(k + 1)                           # the paragraph
-    out.append(0)                               # no options
+    out.extend(src[k:])                         # the options, as they are
     e = bytes(out)
     t, f, p = parse_entry(e)
-    assert len(t) <= 8 and len(p) <= 240 and all(len(x) <= 40 for _, x in f), (t, f, p)
-    assert len(e) <= 16 + 9 + 3 * 42 + 242 + 1
+    assert len(t) <= (16 if hail else 8) and len(p) <= 240 and all(len(x) <= 40 for _, x in f), (t, f, p)
+    assert len(e) <= 192, len(e)                # NAV's expansion buffer (18.9)
     return e
 
 
@@ -727,6 +746,22 @@ def parse_entry(e):
         k = z + 1
     z = e.index(0, k + 1)
     return title, fields, e[k + 1:z].decode()
+
+
+def hail_text(sy, i):
+    """-> (title, paragraph, [option labels]): a generated station's hail,
+    expanded; None for a POI that is no station."""
+    if sy['pois'][i]['kind'] != N.K_STATION:
+        return None
+    e = expand(sy, i, hail=True)
+    t, f, p = parse_entry(e)
+    k = e.index(0, e.index(0, 2) + 2) + 1       # past the paragraph's NUL
+    labs = []
+    while e[k]:
+        z = e.index(0, k + 1)
+        labs.append(e[k + 1:z].decode())
+        k = z + 2
+    return t, p, labs
 
 
 def panel_text(sy, i, dest=None, secs=None):
@@ -1653,7 +1688,35 @@ def prove_system(sy, deep=False):
     return out
 
 
-def play_generated(data):
+def record_session(seed, flight=11, ticks=2500, tier=1):
+    """A GENERATED SYSTEM's recording, made the way prove_system's group 12
+    makes one (a fuzz session of waits, turns, thrust, N, Tab and J, seeded
+    by the system's seed): tests/regulus/gen-SEED-sFLIGHT.rrc is this, and
+    t_regulus_sim regenerates it by its name -> (the .RRC bytes, the events
+    seen)"""
+    import random
+    sy = generate(context(seed, tier=tier))
+    rnd = random.Random(seed)
+    fl = N.new_flight(sy, seed=flight)
+    start = S.unpack_start(S.pack_start(fl))
+    words, seen = [], set()
+    while len(words) < ticks:
+        r = rnd.random()
+        inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
+                    (rnd.choice([1, 2, 4, 8, 0x40, 0x100]), rnd.randrange(1, 30)) if r < 0.5 else
+                    (0x1000, 1) if r < 0.58 else (0x0400, 1) if r < 0.78 else (0x2000, 1))
+        for _ in range(cnt):
+            o, ev = N.nav_tick(fl, sy, inp)
+            if ev.event:
+                seen.add(ev.event[0])
+            S.tick(fl, o)
+            words.append(o)
+    data, _ = N._with_nav(sy, S.record, start, words[:ticks], scenario=0xFF,
+                          sysrec=system_bytes(sy))     # (18.3's head: GENVER)
+    return data, seen
+
+
+def play_generated(data, events=None):
     """Replays a SYSTEM flight's .RRC whose record a GENVER generated: the
     record rides in the file (17.14), so the replay needs no generator - but
     it CAN check it: regenerating from the head's seed, tier and rule set
@@ -1666,7 +1729,7 @@ def play_generated(data):
         again = system_bytes(generate(context(sy['seed'], tier=rec[13])))
         if again != rec:
             return False, 'the record is not the one GENVER %d gives seed %d' % (GENVER, sy['seed']), None
-    return N._with_nav(sy, S.play, data)
+    return N._with_nav(sy, S.play, data, events=events)
 
 
 def parse_record(rec):
@@ -1786,6 +1849,7 @@ def selfcheck(nseeds=200, ngal=64):
         sy = generate(context(s))
         for i in range(len(sy['pois'])):
             panel_text(sy, i)
+            hail_text(sy, i)
     n += 1
     # 6. the galaxy: deterministic, connected, planar, degree <= 4, at
     #    least G_MINHOPS from home to Regulus, every node's system generated
@@ -1858,6 +1922,106 @@ def selfcheck(nseeds=200, ngal=64):
              min(gst['hops']), max(gst['hops']), max(gst['cyc']), total, RUN_MAX))
 
 
+def emit_tables(outdir):
+    """build/rrgen/rrgent.inc: rule set 0's tables and the generator's
+    constants as NASM source, for NAV's rrgen.inc (REGULUS-SPEC 18.5, 18.13).
+    GENERATED, never committed, never hand-copied: a table row changed here
+    is the guest's on the next `make regulus` (and a new GENVER, 18.3)."""
+    os.makedirs(outdir, exist_ok=True)
+    L = ['; rrgent.inc - GENERATED by tools/rrgal.py --emit. REGULUS-SPEC 18. Rule set %d.' % RULESET]
+
+    def eq(name, v, why=''):
+        L.append('%-18s equ %-6d%s' % (name, v, ('  ; ' + why) if why else ''))
+
+    def db(label, vals, per=16):
+        L.append(label + ':')
+        vals = list(vals)
+        for k in range(0, len(vals), per):
+            L.append('    db ' + ', '.join(str(v) for v in vals[k:k + per]))
+
+    eq('RG_GENVER', GENVER, 'byte 9 of the record head')
+    eq('RG_RULESET', RULESET, 'byte 15')
+    eq('RG_MAX_TRIES', MAX_TRIES)
+    eq('RG_NAME_TRIES', NAME_TRIES)
+    eq('RG_NAME_MID', NAME_MID_ODDS)
+    eq('RG_NTIER', len(TIERS))
+    eq('RG_NBAND', len(BANDS))
+    eq('RG_SUN_RLO', SUN_R[0])
+    eq('RG_SUN_RN', SUN_R[1] - SUN_R[0] + 1)
+    eq('RG_SUN_SLO', SUN_SHADE[0])
+    eq('RG_SUN_SN', SUN_SHADE[1] - SUN_SHADE[0] + 1)
+    eq('RG_SUN_INK', N.T.ink(N.T.MAT['sun'], 0))
+    eq('RG_NEB_INK', N.T.ink(N.T.MAT['steel'], 5), 'a nebula: N.poi\'s default material')
+    eq('RG_GATE_LO', GATE_R[0] >> 4)
+    eq('RG_GATE_N', (GATE_R[1] >> 4) - (GATE_R[0] >> 4) + 1)
+    eq('RG_NEB_LO', NEB_R[0] >> 6)
+    eq('RG_NEB_N', (NEB_R[1] >> 6) - (NEB_R[0] >> 6) + 1)
+    eq('RG_SEP_LOCAL', SEP_LOCAL)
+    eq('RG_SEP_BODY', SEP_BODY)
+    eq('RG_SEP_LB', SEP_LB)
+    eq('RG_NOWN', len(OWN_FACTIONS))
+    for nm, lst in (('ST', STATION_WORDS), ('BELT', BELT_WORDS), ('NEB', NEB_WORDS), ('WRK', WRECK_WORDS)):
+        eq('RG_NW%s' % nm, len(lst))
+    # TIERS: 14 bytes a row
+    TCOLS = ['pl0', 'pl1', 'st0', 'st1', 'belt', 'neb', 'beacon', 'wreck', 'd_open', 'd_ring',
+             'd_lane', 'd_patrol', 'd_inner', 'shift']
+    for k, c in enumerate(TCOLS):
+        eq('RGT_%s' % c.upper(), k)
+    eq('RGT_SIZE', len(TCOLS))
+    rows = []
+    for t in TIERS:
+        rows += [t['pl'][0], t['pl'][1], t['st'][0], t['st'][1], t['belt'], t['neb'], t['beacon'],
+                 t['wreck'], t['d_open'], t['d_ring'], t['d_lane'], t['d_patrol'], t['d_inner'], t['shift']]
+    db('rg_tiers', rows, 14)
+    L.append('rg_bands:')
+    for lo, hi in BANDS:
+        L.append('    dw %d, %d' % (lo, hi))
+    # PLANET_CLASSES: r lo, r n, three inks (material * 8), shade lo, shade n, band mask
+    eq('RGC_SIZE', 8)
+    rows = []
+    for c in PLANET_CLASSES:
+        rows += [c['r'][0], c['r'][1] - c['r'][0] + 1] + [N.T.ink(N.T.MAT[m], 0) for m in c['mats']] + \
+            [c['shade'][0], c['shade'][1] - c['shade'][0] + 1, c['bands']]
+    db('rg_classes', rows, 8)
+    eq('RG_NCLASS', len(PLANET_CLASSES))
+    db('rg_enc', [v for e in ENC_BASE for r in e for v in r], 16)
+    db('rg_own', OWN_FACTIONS)
+    db('rg_kmodel', [v for k in (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK)
+                     for v in KIND_MODEL[k]], 4)
+    assert (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK) == (4, 5, 6, 7, 8)
+
+    def syl(label, lst, w):
+        assert all(len(s) <= w for s in lst)
+        db(label, [c for s in lst for c in s.encode().ljust(w, b'\0')], w * 4)
+    assert len(SYL_HEAD) == 32 and len(SYL_MID) == 16 and len(SYL_TAIL) == 32
+    syl('rg_shead', SYL_HEAD, 3)
+    syl('rg_smid', SYL_MID, 2)
+    syl('rg_stail', SYL_TAIL, 3)
+    # BLOCK, by first letter: 26 offsets from rg_block into the word lists,
+    # each word NUL-terminated (its first letter left out), a list ending 0
+    blob = bytearray()
+    idx = []
+    for c in range(26):
+        idx.append(len(blob))
+        for w in sorted(b for b in BLOCK if ord(b[0]) - 65 == c):
+            blob += w[1:].encode() + b'\0'
+        blob.append(0xFF)
+    assert len(blob) < 256
+    db('rg_blkix', idx, 13)
+    db('rg_block', blob, 16)
+    for label, lst in (('rg_wst', STATION_WORDS), ('rg_wbelt', BELT_WORDS), ('rg_wneb', NEB_WORDS),
+                       ('rg_wwrk', WRECK_WORDS)):
+        assert all(len(w) <= 8 for w in lst)
+        db(label, [c for w in lst for c in w.encode().ljust(8, b'\0')], 16)
+    L.append("rg_sgate:   db 'LANEGATE'")
+    L.append("rg_sfar:    db 'FARGATE', 0")
+    L.append("rg_sbcn:    db 'BEACON '")
+    path = os.path.join(outdir, 'rrgent.inc')
+    with open(path, 'w') as f:
+        f.write('\n'.join(L) + '\n')
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('cmd', nargs='?', default='')
@@ -1868,8 +2032,11 @@ def main():
     ap.add_argument('--out', default='')
     ap.add_argument('--galaxies', type=int, default=64)
     ap.add_argument('-n', type=int, default=200)
+    ap.add_argument('--emit', metavar='DIR', help="rule set 0's tables as NASM source (rrgent.inc)")
     a = ap.parse_args()
-    if a.selfcheck:
+    if a.emit:
+        print('rrgal: %s' % emit_tables(a.emit))
+    elif a.selfcheck:
         selfcheck(a.seeds, a.galaxies)
     elif a.cmd == 'system':
         dump_system(generate(context(int(a.arg, 0), tier=a.tier)))
@@ -1916,6 +2083,21 @@ def main():
             for k in range(0, len(e), 32):
                 print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
             print('   %s | %s' % ('; '.join('%s %s' % kv for kv in f), para))
+            if sy['pois'][i]['kind'] == N.K_STATION:
+                e = expand(sy, i, hail=True)
+                t, para, labs = hail_text(sy, i)
+                print('   HAIL %s, %d bytes' % (t, len(e)))
+                for k in range(0, len(e), 32):
+                    print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
+                print('   %s | %s | %s' % (t, para, ' / '.join(labs)))
+    elif a.cmd == 'record':
+        # A GENERATED SYSTEM's recording (18.11): record_session's fuzz
+        # flight in SYS ARG's system -> --out (tests/regulus/gen-*.rrc)
+        data, seen = record_session(int(a.arg, 0))
+        ok, msg, _ = play_generated(data)
+        print('%d bytes, events %s; replayed: %s' % (len(data), sorted(seen), msg))
+        if a.out:
+            open(a.out, 'wb').write(data)
     elif a.cmd == 'names':
         st_ = Stream(int(a.arg or '1', 0))
         print(' '.join(make_name(st_, (), 7) for _ in range(a.n)))

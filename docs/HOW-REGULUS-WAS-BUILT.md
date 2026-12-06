@@ -1250,6 +1250,85 @@ enemy's; after the kill (in open space) RNG went dark.
 
 Each of the three was broken on purpose and the row went red.
 
+## 2026-12-06 - Stage 1 of the galaxy: a system from a seed (G1, G2, G3)
+
+**The user story:** SETUP's area row has a third value, `SYS 1234`. Type
+four hex digits (or press R), press Enter, and you fly a system nobody
+wrote: its star, planets, stations, belts, beacons and gates, with names,
+a map, hails, scans and fights, all from sixteen bits.
+
+**G1, the generator in NAV.** `tools/rrgal.py` was written first (G0) and
+is normative, so the work was to make 8086 code produce its bytes exactly.
+`apps/regulus/rrgen.inc` is 3,004 bytes, and its rule tables (919 bytes)
+are emitted by `rrgal.py --emit`, so the two cannot drift apart. NAV's
+`SELFTEST` verb became the generator's host door, which let
+`t_regulus_genmod` call the assembled code under unicorn and compare
+**2,051 records** across all eight tiers. Along the way:
+
+- NAV's zone helpers were reshaped so the generator could share them:
+  `nv_zone` now returns the zone's index, and `nv_zring` compares squares
+  (`r0^2 <= n < (r1+1)^2`) instead of taking a root. The host did not
+  move.
+- The spec said the FARGATE's bearing was drawn only sometimes; `rrgal`
+  always draws it. The spec was corrected to match (rrgal is the truth).
+
+An exhaustive search of 8 x 65,536 contexts found that no seed ever
+reaches the fallback layout and that five attempts is the most any seed
+takes, so the fallback is tested by forcing the attempt limit to 1.
+
+**Measured, not predicted.** `rrgal` priced the worst generation at 303k
+cycles (64 ms). MartyPC's cycle counter at `rg_gen` and at its return
+says **341k for 1234h and 980k (205 ms) for F2F4h**, tier 1's deepest
+refusal seed. The model is about 2.2x low because it prices the
+arithmetic, not the addressing. The pause is paid once, at the door, and
+was accepted. The `JT_DROP` risk was measured as well: 17 of 21,298
+arrivals need a catch-up tick, and that tick is cheaper than ordinary
+drop-out ticks. Nothing was changed for it.
+
+**G2, SETUP's row.** SHL keeps the seed in its bss. One bug: the key
+handler was given the row number in AL instead of the key, because
+another path had overwritten it. `regulus-gen-setup` drives the row by
+keys on CGA, Hercules and VGA and checks the record byte for byte.
+
+**G3, text and recordings.** A generated POI has no authored text. The
+TEXT part now carries `rrgal`'s templates (`TK_TPL`, 1,458 bytes; the part
+is 4,455 of its 4,608). SCR's `nv_texp` (711 bytes) expands one into the
+last 192 bytes of MODELS' loader room, which is free once the door has
+read the part. Then the first look found that **a generated station's hail
+was empty**: KESTREL's hails are authored per station. So the hail became
+a template too, `{NAME} CONTROL`, with the same two options every station
+offers. Two expander bugs were found only by comparing against `rrgal`: a
+`movsb` read from DS where the text is in ES, and a skip loop that
+clobbered the word index.
+
+A recording made in a generated system carries its record, so
+`rrnav.play_system` replays it without the generator and *then*
+regenerates the record to check it. A doctored record is refused.
+`tests/regulus/gen-1234-s11.rrc` is the shipped example.
+`regulus-gen-replay` flies TERUS by keys: hail, dock, scans compared with
+`rrgal.py panel`, the map's J, F9, the host's replay, and a fight with its
+music.
+
+**The final pass caught a test, not the game.** The Regulus soak union
+(18 rows) failed one row: `regulus-gen-replay`. TERUS's map jump had been
+INTERCEPTED. Whether that happens depends on the tick the keys land on,
+and a generated system is allowed to intercept. The look boots showed the
+same thing in ALDOR on CGA and in NETEL and ULMITEL on Hercules. The
+fight leg assumed it started calm. Now it accepts an interception that
+has already happened as its fight. That branch was run once by forcing
+the interception, then the row and `regulusnavkeys` (which shares the
+helper) passed again.
+
+**Pictures:** the look boots (`regulusgen.py use` on three seeds and
+three adapters) are the source of this entry's screenshots: TERUS's hail
+on VGA, NETEL's sparse map and ALDOR's fourteen-POI one.
+
+**What it cost:** NAV 60.6%, SCR 71.9%, SHL 65.3%. Skirmish frames ran
+no new code (`rrbench.py offcost`). `GENVER` is still 1, and stage 1
+bumped neither `RR_ABI` (20 when it began, 21 after the entry below)
+nor `RR_SIMVER` (12). kern_mega was checked by reading the code, not by
+running it (REGULUS-SPEC 18.14).
+
 ## 2026-12-06 - NAV's tones, and a piece for the wormspace lane (`RR_ABI` 21)
 
 N6 owed "SND's four effects": NAV refused with a note on the message line

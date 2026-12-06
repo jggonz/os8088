@@ -75,7 +75,14 @@ nv_enter:
 ; =============================================================================
 ; INIT
 ; =============================================================================
+; SELFTEST is the GENERATOR's door for a host (REGULUS-SPEC 18.15): AX = a
+; seed, DL = a tier -> RRST_SYS is that system's record (rrgal.py emit),
+; CF=0. The spine never calls it; a host (tests/unit/t_regulus_genmod.py, a
+; MartyPC session) does, on a NAV with no flight it cares about
 nv_test:
+    call nv_enter
+    xor dh, dh
+    call rg_gen
     clc
     retf
 nv_init:
@@ -101,6 +108,22 @@ nv_init:
 ; nv_reinit - the record out of the pack, and rrnav.nav_init's block (the
 ; area built whole at the first CL_LOCAL POI). DS = STATE, ES = ours
 nv_reinit:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_GEN
+    jz .pk
+    mov ax, [RRST_SCEN + RRSN_SYSSEED]  ; A GENERATED SYSTEM (18.3): SETUP's
+    mov dx, 1                   ; context, tier 1 and no faction (18.2)
+    cmp word [SY], 'RS'         ; (already made - INIT's, the TICK after it
+    jne .g                      ; finds: the same seed, GENVER and context
+    cmp byte [SY + 9], RG_GENVER    ; make the same bytes, so it is not
+    jne .g                      ; made twice on the way in)
+    cmp [SY + 10], ax
+    jne .g
+    cmp [SY + 13], dx           ; (tier 1, faction 0)
+    je .blk
+.g:
+    call rg_gen
+    jmp short .blk
+.pk:
     push ds                     ; the pack's first record (KESTREL) -> RRST_SYS
     push es
     push es
@@ -114,6 +137,7 @@ nv_reinit:
     rep movsw
     pop es
     pop ds
+.blk:
     mov di, NV                  ; the block zeroed
     push es
     push ds
@@ -167,6 +191,7 @@ nv_reinit:
     ret
 
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
+%include "rrgen.inc"               ; the system generator (18, Wave G1)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -3512,6 +3537,7 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
+%include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
 
