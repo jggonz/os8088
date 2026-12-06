@@ -2,7 +2,8 @@
 """t_regulus_galmod - Regulus Run's GALAXY GENERATOR and NEW RUN as ASSEMBLED
 in NAV (apps/regulus/rrgalg.inc in a private tree's rrnav.bin) equal the
 reference, `rrgal.new_run` and `rrgal.node_context`, BYTE FOR BYTE, on an
-8086 emulated by unicorn (docs/REGULUS-SPEC.md 18.17, `regulus-gal-exact`).
+8086 emulated by unicorn (REGULUS-SPEC 18.17 in docs/REGULUS-SPEC.md, the
+row `regulus-gal-exact`).
 
 Host only, no MartyPC: t_regulus_genmod's harness, through NAV's SELFTEST
 door with 18.17's selector in DH (1 NEW RUN, AX the galaxy seed; 2 a node's

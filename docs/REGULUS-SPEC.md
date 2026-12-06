@@ -650,7 +650,9 @@ owner must not take the Esc that left the old owner's screen. So in a
 system SHL keeps Esc, F9 and the F keys exactly as in a fight, and the
 screens take M, S and C from the same queue.
 
-**F10** is the spine's in EVERY mode and is never queued: it loads DBG into
+**Shift+F10** (F10 until 18.17 gave plain F10 to the run's SAVE NOW; the
+spine drops plain F10 until G7) is the spine's in EVERY mode and is never
+queued: it loads DBG into
 slot X1, or unloads it and sets the video mode afresh (`rr_video`), so VID's
 cockpit and its caches and SHL's screen start true again (section 16). The
 HELD keys are sampled once a FRAME with `OSAPI_KEY_MAP` into the input word
@@ -4851,7 +4853,8 @@ cache.
 
 **What stays true in every flying mode** (`FLIGHT`, `DEMO`, `SYSTEM`,
 `JUMP`): SHL's FRAME is a stage, so F9 saves, F1..F8 change an option and
-say so in the NOTE, and Esc is SHL's; F10 is the spine's in every mode.
+say so in the NOTE, and Esc is SHL's; Shift+F10 is the spine's in every
+mode (18.17).
 Run in `SYSTEM` and `JUMP` on the three machines (17.17). `MAP`, `DOCK` and
 `PANEL` tick nothing and have no SHL stage: their keys are the screens'
 (`RRMF_KEYM3`), Esc included, and a flight saved on leaving them is the
@@ -5004,8 +5007,9 @@ measured on the cycle counter yet.
 
 Clear Skies' convention (SPEC.md 88.13.5, 88.13.10) as far as it applies:
 **the F keys are the GRAPHICS options**, one key an option, each a toggle;
-the page shows every option with its key beside it; F9 (the save) and F10
-(the debugger, the spine's in every mode) are taken. Sound and music are not
+the page shows every option with its key beside it; F9 (the save), F10
+(the run's SAVE NOW, 18.17) and Shift+F10 (the debugger, the spine's in
+every mode) are taken. Sound and music are not
 graphics options and have no key.
 
 | key | option (5.3) | values | default |
@@ -5055,8 +5059,9 @@ opened again: the record read back from the file was the one left.
 ## 16. The debugger (DBG, slot X1)
 
 `apps/regulus/rrdbg.asm`. **It is never resident in play**: nothing loads it
-but **F10** (any mode, section 6.2) and the host's `RRMB_LOAD` `RRM_DBG`, and
-F10 again (or `RRMB_UNLOAD` 5) takes it out. Absent, it costs the frame loop
+but **Shift+F10** (any mode, section 6.2; F10 until 18.17) and the host's
+`RRMB_LOAD` `RRM_DBG`, and Shift+F10 again (or `RRMB_UNLOAD` 5) takes it
+out. Absent, it costs the frame loop
 nothing but the taps' not-taken branches it always cost. Loading it is a
 copy out of the module cache (7.4), so it works in every bracket and reads
 no disk.
@@ -5354,8 +5359,10 @@ key queue (6.2); they change no simulation state and are in no recording.
 | Esc | typed | in a fight or a system: back to SETUP; in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
-| F10 | typed | the debugger, in every mode | the spine |
+| F10 | typed | reserved: the run's SAVE NOW (18.17, G7); dropped until then | the spine |
+| Shift+F10 | typed | the debugger, in every mode (18.17) | the spine |
 | O | typed, title | the options page | SHL |
+| N | typed, title | the NEW RUN page (18.17) | SHL |
 
 **Collisions, checked.** Scancodes in `rr_keys`: 50h 48h 4Bh 4Dh 10h 12h
 1Eh 2Ch 39h 1Dh 2Dh 0Fh 21h 31h 24h 1Ch - sixteen entries, all different.
@@ -8306,7 +8313,7 @@ byte what it was, and **GENVER stays 1** (no seed's record moved).
 **The cost lands at the same place as SYS's**: once, between the page's
 Enter and the flight's first frame, inside the bracket. The prediction
 was the galaxy's 0.19 s mean and 0.54 s worst plus a system (18.16's
-71-205 ms); 18.18 has what MartyPC measured.
+71-205 ms); 18.18 has what MartyPC measured - about seven times that.
 
 **The SELFTEST door** (18.3's) grows a selector in DH: 0 a standalone
 system (AX the seed, DL the tier: as before); **1 NEW RUN** (AX the galaxy
@@ -8335,3 +8342,44 @@ the lane.
 23 is the props', 24 unused). **`RR_SIMVER`** does not move (15, the props'
 and the grace fix's): the block lies outside the start state, and no tick
 rule changed. **GALVER** stays 1 and **GENVER** 1.
+
+### 18.18 Measured (G4)
+
+**The cost of NEW RUN, on MartyPC** (`regulus-run-new`: MartyPC's cycle
+counter at NAV's `rg_newrun` and its return in `nv_reinit`, a 4.77 MHz
+8088): galaxy **C0DEh** (28 nodes, two attempts, home CYKOS) takes
+**6,448,334 cycles, 1.35 s**, the same to a few cycles on CGA, Hercules
+and VGA, once - the TICK after INIT finds the run made (`rg_runok`). The
+pause lands where 18.17 put it: between the NEW RUN page's Enter and the
+flight's first frame, inside the bracket, the page still on the glass.
+
+That is **about seven times the plan's prediction** (0.19 s mean for the
+galaxy, from `rrgal.py`'s cost model): the model priced the decisions, not
+the 32-bit distance arithmetic and the lane tests the 8086 does for each.
+By unicorn's instruction counts (`regulus-gal-exact`), at C0DEh's 17.7
+cycles an instruction:
+
+| galaxy | attempts | instructions (NEW RUN) | of which the home system | at 4.77 MHz |
+|---|---|---|---|---|
+| 2A17h | 1 | 230,874 | 16,284 | ~0.86 s (predicted from C0DEh's ratio) |
+| C0DEh | 2 | 363,350 | 18,428 | **1.35 s measured** |
+| 2169h | 3 | 602,506 | 17,988 | ~2.2 s (predicted; three attempts is rare) |
+
+The mean over `regulus-gal-exact`'s sixteen seeds is 215,227 instructions,
+about **0.8 s**. Where the time goes (C0DEh, by routine): the attempt's
+loops 25%, the cells' and nodes' points 17%, the node records 11%, the
+crossing test 11%, squared distances 10%, the near-node test 6%, the
+degree and hops check 6%; the names 4%. Nothing dominates, so a faster
+galaxy is a different algorithm (a grid for the candidates, a cached
+distance table), not a hot loop; G4 leaves it, since it is paid once a
+run. A first optimisation pass (direct record loads in the distance, the
+tree test by Prim's parent) took about an eighth off (2A17h and 1234h:
+260,000 instructions a run to 227,000).
+
+**Bytes** (`rrbudget`, after the merge with the props): NAV **17,754** +
+67 bss = **72.5%** of M2's 24 KB (60.8% before G4: the galaxy generator,
+`rrgalg.inc`, is about 2.9 KB); SHL 9,154 + 7,170 = 66.4% of M1 (65.3%
+before: the NEW RUN page); the spine 8,358 + 595 = 72.9%. No slot crosses
+the 75% warning. The module cache's spare on the tightest machine is
+16,064 bytes, under rrbudget's 24 KB line - a warning that stood before G4
+(NAV's growth takes about 2.9 KB of it).

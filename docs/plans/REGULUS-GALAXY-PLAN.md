@@ -97,9 +97,14 @@ it is verified. None is ticked: nothing is built.
 
 ### 1.2 Stage 2: the galaxy and the run (waves G4 to G8)
 
-- [ ] **G-S6 New run.** The title gains RUN (`NEW RUN` / `CONTINUE`). NEW
+- [x] **G-S6 New run.** The title gains RUN (`NEW RUN` / `CONTINUE`). NEW
   RUN shows the galaxy seed, which you can edit or roll as in G-S2. You
   start at the home system's station, at the galaxy's left edge.
+  *G4 (SPEC 18.17): the title's N opens the NEW RUN page (`GALAXY < 2A17
+  >`, 0-F and R as SETUP's SYS row), Enter flies from the home node's
+  station - checked by keys on CGA, Hercules and VGA (`regulus-run-new`).
+  CONTINUE is G7's, with the save; until then the title's line is `N NEW
+  RUN  O OPTIONS  ESC QUITS`.*
 - [ ] **G-S7 Fly to a LANEGATE.** In a run, a system has one gate per
   lane. Each gate is named for where it leads (`>TACY`) and placed at that
   lane's bearing on the galaxy map, so the map and the system agree about
@@ -137,6 +142,8 @@ it is verified. None is ticked: nothing is built.
   really want to savescum the system they can").
 - [ ] **G-S15 A seed you can see.** The galaxy seed shows on the map's top
   line and on the RESULT screen, so a run can be shared by its seed.
+  *G4: only half - the seed is on the NEW RUN page and in the RUN block
+  (`run_gseed`); the map's top line is G5's and the RESULT screen's G7's.*
 
 ---
 
@@ -844,7 +851,7 @@ wave at a time.
 | **G2 SETUP's SYSTEM <seed>** - DONE (SPEC 18.10) | SHL's area row third value, the hex seed editor, R to roll | G-S2 | one boot per adapter, by keys | with G1 (SHL is a separate file) | Opus |
 | **G3 generated panels and recordings** - DONE (SPEC 18.9, 18.11) | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
 | *(stage 1 playable: owner look)* | | G-S1 to G-S5 | | | |
-| **G4 the run block and galaxy** | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node | G-S6, G-S15 | guest galaxy cache = `galaxy_bytes` over 16 seeds | after G1 | Opus |
+| **G4 the run block and galaxy** - DONE (SPEC 18.17, 18.18) | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node; the debugger to Shift+F10, F10 reserved | G-S6, G-S15 (half: the page; the map and RESULT are G5's, G7's) | guest galaxy cache = `galaxy_bytes` over 16 seeds and 12 hard ones, every node's system too (`regulus-gal-exact`); one boot per adapter by keys (`regulus-run-new`); NEW RUN measured at 1.35 s on MartyPC | after G1 | Opus |
 | **G5 the galaxy map** | the screens module's map, G, the gate's choosing form, `EVT_LANE` | G-S7, G-S8, G-S9 | one boot per adapter; a choice replayed | after G4 and the split | Opus |
 | **G6 the lane** | `NM_LANE`, W1, the generation in the lane, the arrival, `EVT_SYSREC` | G-S10, G-S11 | rrexact pins for W1's frames; a run of three lanes replayed | after G4 | Opus |
 | **G7 death, Regulus, save** | RESULT's run summary, META and Regulus stubs, the save at the door, CONTINUE, the title's RUN row | G-S12, G-S13, G-S14 | one boot: die, continue-greyed; quit, continue, same place | after G6 | Opus |
@@ -995,6 +1002,8 @@ where they differ; the wave that builds the run (G4, G7) applies them.
 - **Save-now is F10** for now ("We will rework the keyboard layout later
   anyway"). F10 is the debugger's key in every mode today (REGULUS-SPEC
   6.2), so G4 moves the debugger to another key (or a chord) when it builds
-  save-now; F9 stays the recording save.
+  save-now; F9 stays the recording save. *G4 did: the debugger is
+  Shift+F10, plain F10 is dropped by the spine until G7 builds the save
+  (SPEC 18.17).*
 - The debris field's near cost (24.5k cycles on CGA) is accepted for now.
 - The overlay goes off at EVERY subspace exit (confirmed).

@@ -1548,6 +1548,79 @@ The bench's per-scene table is in REGULUS-SPEC 11.6. Every mean is under
 budget. The worst tenths of the near scenes and the gate's are over on CGA
 and VGA, as the built-in station's dock scale already was.
 
+## 2026-12-06 - Stage 2 begins: a galaxy from a seed, and NEW RUN (G4, `RR_ABI` 25)
+
+**The user story.** On the title, N opens a page that says `NEW RUN` and
+`GALAXY < 2A17 >`. Type four hex digits or press R, press Enter, and you
+are at a station in the home system of a galaxy of up to 32 nodes, which
+`rrgal.py` can also make from the same seed. The galaxy is not on screen
+yet; G5's map shows it.
+
+**Spec first.** REGULUS-SPEC 18.17 was written before the code. It covers
+the RUN block field by field, how the guest does the reference's wide
+arithmetic exactly, the NEW RUN flow and the debugger's new key.
+`rrgal.py` gained `new_run(gseed)`, which returns the block's bytes as NAV
+leaves them and the home record, plus a `newrun` command. It also gained
+two layout changes: `run_resv` became `run_gal` (count, home, REGULUS,
+attempts), and a 512-byte `run_work` field holds the generator's scratch.
+The block went from 1,178 to 1,690 of its 1,728 bytes.
+
+**The galaxy in NAV.** `rrgalg.inc` (about 2.9 KB) sits beside `rrgen.inc`
+and follows `rrgal.galaxy` one draw at a time: cells, nodes, Prim's tree,
+the extra lanes, sectors, refusals that keep the stream going, then names.
+Three places needed care to stay exact without 64-bit products:
+
+- the "no node within 6 of a lane" test is done as `Ex^2 + Ey^2 < 36 ll^2`,
+  with an early exit that keeps the squares inside 32 bits;
+- the extra lanes' candidates are sorted in bands of squared length small
+  enough for `run_stage`, and a band that overflows is halved. The test
+  lowers the capacity to 5 and gets the same galaxies;
+- a node's system is `rrgen` with a context: the tier is the node's
+  column, the faction is its sector's, the star takes the node's name, and
+  there is one gate per lane at the lane's bearing on the map, sorted and
+  fanned as 18.4 says. SETUP's standalone `SYS` path is byte for byte what
+  it was, so GENVER stays 1.
+
+One bug on the way. A rewrite of the distance routine for speed left
+AH holding the sign of the first difference before the second, so `dy`
+was wrong whenever `dx` was negative. The comparison against rrgal caught
+it at once ("bad 4"). That is also the red test this row would give if
+it broke again.
+
+**The key.** The owner made F10 the run's SAVE NOW (plan 13.5). The
+debugger moved to **Shift+F10**: a chord every PC keyboard sends, the
+83-key XT's included, and Shift is not a flight key. The spine drops plain
+F10 until G7 builds the save. `regulusmega.py` (Bochs) presses the chord now.
+
+**Measured.** On MartyPC, NEW RUN C0DEh (two attempts) costs 6,448,334
+cycles, **1.35 s** on a 4.77 MHz 8088. It is the same on CGA, Hercules and
+VGA, paid once, between the page's Enter and the first flight frame. The
+plan predicted 0.19 s for the galaxy, so the real cost is about seven
+times that. rrgal's cost model priced the decisions, not the 32-bit
+arithmetic around them. The profile is flat: no routine takes more than a
+quarter. A faster galaxy needs a different algorithm, so it is left as a
+known cost of starting a run (SPEC 18.18). NAV is 72.5% of its slot and
+SHL 66.4%.
+
+**Tested** (observations, not intentions):
+
+- `regulus-gal-exact` (unicorn, 12 s): 28 galaxies (16 spread, 12 that
+  are refused by degree, refused by hops or need three attempts). The
+  block and the home record equal `new_run`, and all 441 node systems equal
+  `node_context`'s. It also runs the band arm, INIT plus one TICK making
+  the run once, and a red arm with a doctored faction table.
+- `regulus-run-new` (MartyPC, 39 s): N, Enter, the block and home record
+  equal rrgal for 2A17h; plain F10 loads nothing; Shift+F10 loads DBG and
+  unloads it; C0DEh typed, measured and equal; the slots empty after. All
+  on CGA, Hercules and VGA.
+- The merge with the props wave (RR_ABI 23, RR_SIMVER 15) left all five
+  recordings byte-identical when regenerated.
+
+**Not done** (G5 to G7): the map, `G`, choosing a gate, the lane,
+arrival, the save, CONTINUE, death, REGULUS. A run's gates still say
+`GATE NOT YET AVAILABLE`, and Esc from a run goes to SETUP as any flight's
+does.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

@@ -4069,6 +4069,18 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
+        "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
+        "title's N opens NEW RUN (SHL's seed 2A17h), Enter: the RUN block to "
+        "RUN_KEPT and RRST_SYS equal `rrgal.py newrun 2A17` byte for byte, "
+        "run_node the home node, NAV at its station; plain F10 loads nothing "
+        "(SAVE NOW's, reserved), Shift+F10 loads DBG into X1 and takes it "
+        "out; Esc, Esc, N, C 0 D E typed: C0DEh, Enter: its run equal and "
+        "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
+        "rg_newrun and its return); every slot empty after. Red: SHL's "
+        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
         "REGULUS-SPEC 18.10, 18.3, by KEYS on CGA, Hercules and VGA: SETUP's "
         "AREA row Right x2 to SYS (SHL's seed 1234h), Enter: RRST_SYS is "
