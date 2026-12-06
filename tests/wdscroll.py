@@ -298,10 +298,18 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     # the pixels the blit pushed into it happened to be white. Against a view
     # with text at the foot of the window it is 529 differing pixels
     # (SPEC.md 27.7.2.2).
+    # The FIRST track pixel (SPEC.md 13.10.6: the track is ty+11..sbb-11),
+    # which is above the thumb whenever the view is off the top. yup, a
+    # quarter of the bar down, is ON the thumb on CGA's restored Word once
+    # the view is a few rows down (the thumb covered ty+14..19 at top 4), so
+    # the press grabbed it and up_to(0) stopped at 4 - and leg G's "thumb"
+    # press then landed on the track and paged instead of dragging
+    ytrack = ty + 11
+
     def up_to(target):
         for _ in range(14):
             if rw("wd_top") <= target: break
-            m.run(); tap(yup); quiet()
+            m.run(); tap(ytrack); quiet()
         mo.to(4, 4); quiet(); M.settle(m)
         return rw("wd_top")
 
@@ -448,15 +456,38 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     # TWELVE pixels: the leg needs the view past a page (topG >= vrows), and
     # on CGA's restored Word (SPEC.md 11.95) the track is 41px for 38 rows,
     # so six pixels was five and a half rows against a page of nine
+    # Each packet is waited out on the GUEST: the press dispatched before the
+    # hand moves, and every step out of the event ring AND followed by the
+    # view before the next. With fixed pauses the repainting arm (each commit
+    # a full repaint, so slower) took every other move without moving the
+    # hand's pos, and its release committed top 11 against the other arm's 12
+    evq = S("evq_count")
+    drained = lambda what: M.until(
+        m, lambda mm: mm.read(evq, 1)[0] == 0, what, poll=0.02, limit=30)
+
     def thumb_drag(steps=12, counted=False):
         mo.to(sbx, ty + 12); M.pace(m, 0.4)
-        mo._edge(True); M.pace(m, 0.8)
+        mo._edge(True); drained("the thumb press to be dispatched")
+        M.pace(m, 0.3)
         for k in range(1, steps + 1):
-            mo.to(sbx, ty + 12 + k, l=True); M.pace(m, 0.7)
+            mo.to(sbx, ty + 12 + k, l=True)
+            drained("drag step %d to be taken" % k)
+            # ...and the VIEW caught up with the hand (the pause commit,
+            # 13.10.5.4.2) before the next one, in both arms alike
+            M.until(m, lambda mm: rw("wd_top") == rw("os88ui_sbd_pos")
+                    and mm.read(lock, 1)[0] == 0,
+                    "the view to follow drag step %d" % k, poll=0.02, limit=30)
         # under bp_count the guest STOPS at its breakpoint, where `quiet`'s
         # wait would call a stopped guest dead; bp_count waits the work out
         # itself, so there the tail is only the old pause
         mo._edge(False)
+        # ...and the RELEASE taken: the gesture record dropped, which is the
+        # commit having run. A pause alone let the repainting arm's quiet()
+        # see a still screen before the release was dispatched, and it read
+        # top 11 - the last pause commit - against the other arm's 12
+        M.until(m, lambda mm: rb("os88ui_sbd_on") == 0,
+                "the thumb release to be taken", poll=0.02, limit=30)
+        drained("the thumb release to be dispatched")
         if counted:
             M.pace(m, 1.4)
         else:
