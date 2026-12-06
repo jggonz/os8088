@@ -273,6 +273,11 @@ def run(img, machine, kind, want):
         os88marty.ui_done(m, "the desktop's first paint")
         os88marty.guest_sleep(m, 0.1)
         screen = os88marty._Screen(m)
+        # ...and asked HERE: hidden_cga_dock reads guest memory (vid_dock_y0)
+        # as well as the captured band, and after this block the machine is
+        # closed - "write to closed file", on exactly the machine whose Dock
+        # is hidden (CGA, SPEC.md 30.6)
+        hidden_dock = screen.hidden_cga_dock
 
     print("  %-22s lines %r" % (machine, lines))
     print("  %-22s %d distinct status bands, desktop: %s"
@@ -302,7 +307,7 @@ def run(img, machine, kind, want):
     # the dock strip, or CGA's auto-hidden one (SPEC.md 30.6): one black row
     # with the desktop above it - os88marty's desktop_up asks the same
     if screen.field < 0.9 or screen.rule > 0.05 or not (
-            screen.dock >= 0.9 or screen.hidden_cga_dock):
+            screen.dock >= 0.9 or hidden_dock):
         fail.append("the desktop did not come up: %s" % screen)
     return fail
 
