@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_save - Regulus Run's RUN SAVE as ASSEMBLED equals the reference,
 `tools/rrgal.py`'s save half, byte for byte, on an 8086 emulated by unicorn
-(docs/REGULUS-SPEC.md 18.21, `regulus-save-exact`).
+(REGULUS-SPEC 18.21 in docs/, the row `regulus-save-exact`).
 
 Host only, no MartyPC. Three modules of a private tree, each assembled again
 here with a `[map]` (the image must equal the tree's, byte for byte) so its
