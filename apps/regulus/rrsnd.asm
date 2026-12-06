@@ -115,7 +115,7 @@ SN_NM_AREA  equ 0
 SN_NM_SPOOL equ 1
 SN_NM_JUMP  equ 2
 SN_NVF_OVERLAY equ 1
-%if RRMO_JUMP < RRMO_SYSTEM || RRMO_MAP < RRMO_SYSTEM || RRMO_DOCK < RRMO_SYSTEM || RRMO_PANEL < RRMO_SYSTEM || RRMO_TITLE >= RRMO_SYSTEM || RRMO_SETUP >= RRMO_SYSTEM || RRMO_FLIGHT >= RRMO_SYSTEM || RRMO_RESULT >= RRMO_SYSTEM || RRMO_DEMO >= RRMO_SYSTEM
+%if RRMO_JUMP < RRMO_SYSTEM || RRMO_MAP < RRMO_SYSTEM || RRMO_DOCK < RRMO_SYSTEM || RRMO_PANEL < RRMO_SYSTEM || RRMO_LANE < RRMO_SYSTEM || RRMO_TITLE >= RRMO_SYSTEM || RRMO_SETUP >= RRMO_SYSTEM || RRMO_FLIGHT >= RRMO_SYSTEM || RRMO_RESULT >= RRMO_SYSTEM || RRMO_DEMO >= RRMO_SYSTEM
  %error "rrsnd: the NAV rows are RRMO_SYSTEM and every row above it (sn_nav)"
 %endif
 
@@ -1514,6 +1514,7 @@ sn_msong:                           ; rrabi.inc RRMO_*
     db SONG_SYSTEM                  ; the map
     db SONG_STATION                 ; docked
     db SONG_SYSTEM                  ; the panel
+    db SONG_LANE                    ; a lane (18.20: the arrival's sting ends it)
 %if ($ - sn_msong) != RR_NMODE
  %error "sn_msong: one song per RRMO_*"
 %endif
@@ -1528,6 +1529,7 @@ SN_FIGHT    equ 80h                 ; sn_key: a mode row | this, an enemy presen
 ; to raise (Waves N5, N6: REGULUS-SPEC 14.3)
 sn_trans:
     db RRMO_JUMP, RRMO_SYSTEM, SONG_ARRIVE
+    db RRMO_LANE, RRMO_SYSTEM, SONG_ARRIVE  ; (G6: out of a lane, at the gate)
     db 0FFh
 ; THE CUES (RRSV_SNDCUE, RRCUE_* - 1): NAV's refusals, each its own tone;
 ; the three that are no key on the drive share one (REGULUS-SPEC 14.3)

@@ -59,7 +59,7 @@ rr_opt:                         ; THE OPTIONS RECORD (rrabi.inc RRO_*,
 %if (rr_opt - $$) != RR_OPT_OFF || ($ - rr_opt) != RRO_SIZE
  %error "the options record is RRO_SIZE bytes at RR_OPT_OFF"
 %endif
-rr_rrec:                        ; THE RUN RECORD (REGULUS-SPEC 18.21): db
+rr_rrec:                        ; THE RUN RECORD (REGULUS-SPEC 18.22): db
     db RRRW_NONE, 0             ; why, db 0, then REGULUS.RUN's bytes - read
     times RRRS_SIZE db 0        ; at the entry proc, written by RRSV_RUN
 %if (rr_rrec - $$) != RR_RUN_OFF || ($ - rr_rrec) != RRRS_REC + RRRS_SIZE || RRRS_SIZE != 172
@@ -106,7 +106,7 @@ rr_entry:
     mov si, rr_menus
     call OSAPI_MENU_SET
     call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
-    call rr_rload               ; the run's save, once (18.21)
+    call rr_rload               ; the run's save, once (18.22)
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
     mov bx, [rr_win]
     clc
@@ -353,7 +353,7 @@ rr_fly:
     call OSAPI_TOAST
 .out:
     call rr_dwrite              ; a write the bracket could not make
-    call rr_rflush              ; ...and the run's save it kept (18.21)
+    call rr_rflush              ; ...and the run's save it kept (18.22)
     call rr_osave               ; the options, when they changed (5.3)
     call rr_fmoff               ; the chip back, whatever the bracket did
     pop es
@@ -744,7 +744,7 @@ rr_input:
     int 16h
     cmp ax, 5D00h               ; Shift+F10: the debugger in or out, in
     je .f10                     ; every mode (REGULUS-SPEC 6.2, 16, 18.17);
-                                ; plain F10 is queued: SHL's SAVE NOW (18.21)
+                                ; plain F10 is queued: SHL's SAVE NOW (18.22)
     test byte [rr_kfl], RRMF_KEYS ; a mode that takes the keys gets every
     jz .esc                     ; one, Esc included, from RRSV_KEY - while
     mov bl, [rr_kfl + 1]        ; the queue's owner is home. The ring is
@@ -1886,7 +1886,7 @@ rr_osave:
     ret
 
 ; -----------------------------------------------------------------------------
-; THE RUN'S SAVE (REGULUS-SPEC 18.21): SYSTEM\APPDATA\REGULUS.RUN, one copy
+; THE RUN'S SAVE (REGULUS-SPEC 18.22): SYSTEM\APPDATA\REGULUS.RUN, one copy
 ; in memory - the RUN RECORD at RR_RUN_OFF, db why, db 0, the file's bytes.
 ; Read ONCE in the entry proc and FENCED (the file is hostile: SPEC.md 19);
 ; written by RRSV_RUN inside the bracket - a bracket is the UI task - or,
@@ -1931,7 +1931,7 @@ rr_rload:                       ; UI task, DS = ours
     ret
 
 ; rr_rfence - the record's bytes (RRR, DS = ours): CF=0 when they are a run
-; record of ours (18.21's list, rrgal.load_save). Clobbers AX CX DX SI
+; record of ours (18.22's list, rrgal.load_save). Clobbers AX CX DX SI
 rr_rfence:
     cmp word [RRR + RRRS_MAGIC], 'RR'
     jne .no
@@ -1988,7 +1988,7 @@ rr_rsum:
     xchg ax, dx
     ret
 
-; RRSV_RUN (18.21) - AL = RRRQ_SAVE, RRRQ_END (the caller's ES:DI -> the
+; RRSV_RUN (18.22) - AL = RRRQ_SAVE, RRRQ_END (the caller's ES:DI -> the
 ; record's new META, 16 bytes) or RRRQ_CONT
 rr_sv_run:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
@@ -2614,7 +2614,7 @@ TOASTSTR rr_t_rbad, 'Run not saved'
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
 rr_omagic:  db 'RRO', 1
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
-rr_rfile:   db 'REGULUS.RUN', 0 ; the run's save (rr_rload, RRSV_RUN: 18.21)
+rr_rfile:   db 'REGULUS.RUN', 0 ; the run's save (rr_rload, RRSV_RUN: 18.22)
 rr_rip:     db 0                ; ...its in-place stamp
 rr_rdue:    db 0                ; ...a save a real-mode bracket kept
 %include "os88data.inc"
@@ -2751,6 +2751,8 @@ rr_keys:
 ; kern_mega refuses a load (6.3). Rows are RRMO_* (rrabi.inc).
 rr_modetab: dw rr_mtitle, rr_msetup, rr_mflight, rr_mresult, rr_mdemo
             dw rr_msystem, rr_mjump, rr_mmap, rr_mdock, rr_mpanel
+            dw rr_mjump         ; the LANE (18.20): a jump's row - NAV writes
+                                ; the whole packet (the tunnel), FLT ticks
 %if ($ - rr_modetab) != RR_NMODE * 2
  %error "rr_modetab: one row per RRMO_*"
 %endif
@@ -2767,6 +2769,7 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_KEYS | RRMF_KEYM3 | RRMF_CKPT ; the panel (the cockpit stands:
                                 ; SCR puts its message slot back, R3D's
                                 ; window ends with a packet's w 0 - N6)
+    db RRMF_KEYS | RRMF_CKPT    ; the lane (entered from SYSTEM, as a jump)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif

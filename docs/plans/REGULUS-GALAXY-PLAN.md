@@ -104,7 +104,7 @@ it is verified. None is ticked: nothing is built.
   >`, 0-F and R as SETUP's SYS row), Enter flies from the home node's
   station - checked by keys on CGA, Hercules and VGA (`regulus-run-new`).
   CONTINUE is G7's, with the save; until then the title's line is `N NEW
-  RUN  O OPTIONS  ESC QUITS`.* *G7 (SPEC 18.21): the title's RUN row is
+  RUN  O OPTIONS  ESC QUITS`.* *G7 (SPEC 18.22): the title's RUN row is
   `C CONTINUE   N NEW RUN`, CONTINUE greyed with the reason under it when
   there is no live run.*
 - [ ] **G-S7 Fly to a LANEGATE.** In a run, a system has one gate per
@@ -134,20 +134,32 @@ it is verified. None is ticked: nothing is built.
   PUBLISHES the choice (the NAV block's `lane`, an `EVT_LANE` in the ring,
   replayed by `rrsim`) and says LANE NOT YET OPEN - the lane itself, the
   "goes", is G6's (G-S10).*
-- [ ] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
+- [x] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
   bending tunnel of squares that stay inside one another (section 6, W1
   bent less: `W1c`). The lane's music plays. There are no controls and no
   abort (the owner: "No, not needed"). The ship keeps its hull, shield,
   missiles and flares.
-- [ ] **G-S11 Arrive in a system made on the spot.** You come out at the
+  *G6 (SPEC 18.20): GO in G5's choosing form flies it; 109 to 291 ticks by
+  `lane_ticks`; the tunnel is NAV's marker packet, equal to
+  `rrgal.lane_packet` every frame (`regulus-lane-exact`) and drawn by R3D
+  exactly as `rrrender` (`rrexact ... lane`); a choice in a lane is
+  ignored. The `lane` song is in SND's table and the arrival's sting ends
+  it - not checked by a row (no row reads the playing song).*
+- [x] **G-S11 Arrive in a system made on the spot.** You come out at the
   far gate with that gate behind you, facing the sun. The lane's
   vanishing point becomes the sun (no hop). The system is generated from
   the node's seed, and its gates lead on.
+  *G6 (SPEC 18.20): the record made in slices over the lane, byte for byte
+  the node's (`regulus-lane`, three lanes on CGA, Hercules and VGA, the
+  third back the way it came); the gate named for the system left, behind;
+  the sun pinned; the overlay off; the RUN block's node, from, JUMPS and
+  visited moved, and G's map shows them; F9's recording carries the
+  record (`EVT_SYSREC`) and replays.*
 - [ ] **G-S12 Die.** The RESULT screen says KILLED and shows the run's
   summary (systems, kills, time). It leads to a stub META screen ("THE
   PILOTS' MEMORIAL - PHASE 6") and then the title. The save is deleted
   (proposed; still open for the owner, section 13).
-  *G7 (SPEC 18.21): RESULT says KILLED, `GALAXY 2A17  SYSTEMS 2  JUMPS 3`
+  *G7 (SPEC 18.22): RESULT says KILLED, `GALAXY 2A17  SYSTEMS 2  JUMPS 3`
   and `KILLS 2  TIME 0:03  MERIT +41`, then the title - checked by keys on
   CGA, Hercules and VGA (`regulus-run-save`). Per the owner's 13.4 the
   save is NOT deleted: the run is ENDED in it and META is paid; CONTINUE
@@ -157,7 +169,7 @@ it is verified. None is ticked: nothing is built.
 - [ ] **G-S13 Reach Regulus.** The far node is named REGULUS. Arriving
   there shows a stub screen ("REGULUS - PHASE 5") and then the title. The
   run is closed.
-  *G7 (SPEC 18.21): the stub is built - a run's SYSTEM frame at
+  *G7 (SPEC 18.22): the stub is built - a run's SYSTEM frame at
   `run_gal`'s REGULUS node shows RESULT's `REGULUS` and the run ends as a
   WIN in the save and META - but checked only with `run_node` POKED: you
   cannot fly there until G6's lanes move `run_node`, so the box stays
@@ -167,12 +179,13 @@ it is verified. None is ticked: nothing is built.
   at the station of the system you were in, with the same ship and the
   same galaxy. Reloading a save never deletes it (the owner: "if they
   really want to savescum the system they can").
-  *G7 (SPEC 18.21): Esc in a run saves it and goes to the title; F10 saves
+  *G7 (SPEC 18.22): Esc in a run saves it and goes to the title; F10 saves
   it on demand in flight (`SAVING RUN`, `RUN SAVED`; F9 stays the
   recording's, 13.5); C CONTINUEs at the station of the saved node's
   system, the same galaxy, the visited systems keeping their scan - by
-  keys on all three adapters, the window closed and opened again between
-  (`regulus-run-save`). Open: the SAME SHIP (CONTINUE gives a fresh hull
+  keys on all three adapters, the window closed and opened again between,
+  after a lane flown (`regulus-run-save`). Inside a lane F10 is refused
+  and Esc saves the node you left. Open: the SAME SHIP (CONTINUE gives a fresh hull
   of SETUP's class: `run_ship` is G6's copy and nothing applies it yet),
   and F10 on the galaxy map (SCR owns the keys there; fly out first).*
 - [x] **G-S15 A seed you can see.** The galaxy seed shows on the map's top
@@ -892,8 +905,8 @@ wave at a time.
 | *(stage 1 playable: owner look)* | | G-S1 to G-S5 | | | |
 | **G4 the run block and galaxy** - DONE (SPEC 18.17, 18.18) | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node; the debugger to Shift+F10, F10 reserved | G-S6, G-S15 (half: the page; the map and RESULT are G5's, G7's) | guest galaxy cache = `galaxy_bytes` over 16 seeds and 12 hard ones, every node's system too (`regulus-gal-exact`); one boot per adapter by keys (`regulus-run-new`); NEW RUN measured at 1.35 s on MartyPC | after G1 | Opus |
 | **G5 the galaxy map** - DONE (SPEC 18.19) | the screens module's map, G, the gate's choosing form (the offer and the ring), `EVT_LANE` and the block's `lane` for G6; the gate's scan as its lane; GENERATING... on NEW RUN; slot M3 28 KB | G-S8, G-S9 (the choice published; the lane is G6's), G-S15's map half; G-S7 half (the gate's scan) | the map and the steps equal `rrgal` over 12 galaxies under unicorn (`regulus-gal-mapx`); one boot per adapter by keys, both ways into the choosing form (`regulus-gal-map`); `EVT_LANE` replayed on the host; the opening measured at 452 / 885 / 468 ms (CGA / Hercules / VGA) | after G4 and the split | Opus |
-| **G6 the lane** | `NM_LANE`, W1, the generation in the lane, the arrival, `EVT_SYSREC` | G-S10, G-S11 | rrexact pins for W1's frames; a run of three lanes replayed | after G4 | Opus |
-| **G7 death, Regulus, save** - BUILT (SPEC 18.21) | `REGULUS.RUN` (172 bytes, fenced), META and its award, RESULT's run summary, the REGULUS stub (a win), F10 and Esc's saves, CONTINUE, the title's RUN row | G-S15; G-S12, G-S13, G-S14 in part (the boxes say what is open) | the spine's fence and SHL's award and lines and NAV's CONTINUE equal `rrgal` under unicorn (`regulus-save-exact`); one boot per adapter by keys: no save greyed, F10 and Esc equal `save_bytes` and the file, close and reopen, CONTINUE same place, die greyed, REGULUS won, a doctored file refused (`regulus-run-save`); a save 0.3 s in place and 1.2 s the first, the load 0.4 s | built beside G6 | Opus |
+| **G6 the lane** - DONE (SPEC 18.20, 18.21) | `NM_LANE`, W1c, the generation in the lane (a coroutine), the arrival at the far gate, `EVT_SYSREC`, F9 across a lane (`RRSRF_LOST`), the fresh segment's start state fixed; joined to G5's choice at the merge; slot M2 32 KB | G-S10, G-S11 | `regulus-lane-exact` (unicorn: three lanes on three adapters tick for tick, 223 systems in slices); `regulus-lane` (MartyPC by keys, three lanes, each F9 replayed); `regulus-gal-map` through a real GO; rrexact's 27 tunnel packets on four renderers; the tunnel 156-246k cycles a frame on average, 306k at worst | after G4 | Opus |
+| **G7 death, Regulus, save** - BUILT (SPEC 18.22) | `REGULUS.RUN` (172 bytes, fenced), META and its award, RESULT's run summary, the REGULUS stub (a win), F10 and Esc's saves, CONTINUE, the title's RUN row | G-S15; G-S12, G-S13, G-S14 in part (the boxes say what is open) | the spine's fence and SHL's award and lines and NAV's CONTINUE equal `rrgal` under unicorn (`regulus-save-exact`); one boot per adapter by keys: no save greyed, F10 and Esc equal `save_bytes` and the file, close and reopen, CONTINUE same place, die greyed, REGULUS won, a doctored file refused (`regulus-run-save`); a save 0.3 s in place and 1.2 s the first, the load 0.4 s | built beside G6 | Opus |
 | **G8 the pass** | the soak union, `test-full`, kern_mega's session, the owner's look | every story's last box | the rows below, once | last | Opus harness, Fable decisions |
 
 **Can start now, in parallel**: G0. G3's text-part half (`rrtext.py`'s
@@ -1044,6 +1057,6 @@ where they differ; the wave that builds the run (G4, G7) applies them.
   save-now; F9 stays the recording save. *G4 did: the debugger is
   Shift+F10, plain F10 is dropped by the spine until G7 builds the save
   (SPEC 18.17).* *G7 did: plain F10 is queued and SHL saves the run with
-  it (SPEC 18.21).*
+  it (SPEC 18.22).*
 - The debris field's near cost (24.5k cycles on CGA) is accepted for now.
 - The overlay goes off at EVERY subspace exit (confirmed).

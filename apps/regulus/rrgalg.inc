@@ -281,7 +281,7 @@ rg_runok:
     stc
     ret
 
-; rg_cont - CONTINUE (18.21, rrgal.continue_run): the block's saved part
+; rg_cont - CONTINUE (18.22, rrgal.continue_run): the block's saved part
 ; stands (the spine's RRSV_RUN CONT, run_gal 0: the cache unmade). Unmade:
 ; the cache zeroed past the saved part, the galaxy of run_gseed into it,
 ; run_gal written, a node past the galaxy's count held to home (the fence's

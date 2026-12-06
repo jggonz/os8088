@@ -23,8 +23,8 @@ hooked: the row reads the line it was handed out of nv_gtb.
     node's system, its scan's DEST and SECS are the far node's name and
     `lane_secs(lane_len)` - `rrgal.expand(sy, i, dest, secs)`; with
     RRSNF_RUN clear, the defaults (`expand(sy, i)`);
-  * EVT_LANE on the host: `rrsim.apply_event` sets the block's `lane`, and a
-    recording carrying one replays it;
+  * EVT_LANE on the host: `rrsim.apply_event` sets the block's `lane` and
+    `llen` (its two bytes, G6), and a recording carrying one replays it;
   * RED ARMS: a doctored arrow score (`shl cx, 1` gone: along + |across|)
     DIFFERS from gmap_step, and a doctored lane-to-seconds constant DIFFERS
     from the expander's reference - the row can fail.
@@ -294,11 +294,12 @@ def main():
           "REGULUS-SPEC 18.19: " + "; ".join(xb))
     # EVT_LANE, host: apply_event, and a recording replays the choice
     st0 = rrsim.new_system(nav=bytes(N.nav_init(N.KESTREL)))
-    data, fin = rrsim.record(st0, [0] * 40, events={5: [(rrsim.EVT_LANE, bytes([5]))]})
+    data, fin = rrsim.record(st0, [0] * 40, events={5: [(rrsim.EVT_LANE, bytes([5, 19]))]})
     ev = []
     ok, msg, pst = rrsim.play(data, events=ev)
     check(st0.nav[NVB["LANE"]] == 0xFF and fin.nav[NVB["LANE"]] == 5 and ok
-          and pst.nav[NVB["LANE"]] == 5 and ev == [(5, rrsim.EVT_LANE, bytes([5]))],
+          and pst.nav[NVB["LANE"]] == 5 and pst.nav[NVB["LLEN"]] == 19
+          and ev == [(5, rrsim.EVT_LANE, bytes([5, 19]))],
           "EVT_LANE (%d): the block's lane is 0FFh at the start; a recording with one "
           "replays it (%s)" % (rrsim.EVT_LANE, msg),
           "REGULUS-SPEC 18.19: a recording must replay the choice")

@@ -63,7 +63,7 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 4 | slot **S** - `SND` | 12 | `RRS_S` |
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
 | 6 | slot **X2** - `REC` (not built: the slot is idle, see below) | 8 | `RRS_X2` |
-| 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 24 | `RRS_M2` |
+| 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 32 (24 until `RR_ABI` 28: the lane, 18.20) | `RRS_M2` |
 | 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21; `RR_ABI` 17) | 28 (20 until `RR_ABI` 27: the galaxy map, 18.19) | `RRS_M3` |
 | 9 | STATE | 8 | `RRSEG_STATE` |
 | 10 | SCENE | 2 | `RRSEG_SCENE` |
@@ -81,8 +81,9 @@ Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
 slot's number moved when each arrived; the shared segments follow the slots
 in the part table.
 
-The launch claim is **378KB** plus the spine: 266KB of slots and shared
-segments and the 112KB module cache (370KB until `RR_ABI` 27, when slot M3
+The launch claim is **386KB** plus the spine: 274KB of slots and shared
+segments and the 112KB module cache (378KB until `RR_ABI` 28, when slot M2
+grew by 8KB for the lane, 18.20; 370KB until `RR_ABI` 27, when slot M3
 grew by 8KB for the galaxy map, 18.19; 358KB and 246 until `RR_ABI` 23,
 when MODELS grew by the PROPS' 12KB, 11.6). **`RR_ABI` 17 sized it for growth
 rather than for the day** (the owner, 2026-12-06: *"I specifically asked
@@ -136,8 +137,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
 | **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
-| the launch claim 378 (`RR_ABI` 27; 298 when measured), the spine's region 8.5 | 386.5 |
-| **headroom under the ceiling** | **53.5** |
+| the launch claim 386 (`RR_ABI` 28; 298 when measured), the spine's region 8.5 | 394.5 |
+| **headroom under the ceiling** | **45.5** |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -358,7 +359,7 @@ calls neither, so the nesting is one deep.
 | 21 | `RRSV_OPTSET` | BX = an option (`RRO_*`), AL = its value | the options record (5.3) changed: `RRO_GEN` bumped, `RRO_DIRTY` set, `RRO_DEFS` cleared, and the slot classes' options verbs called once at this frame's end (5.4); CF=1 BX out of range. No kernel call: the file is written after the bracket |
 | 22 | `RRSV_LATCH` | - | the last `RRP_NOW` flip has LATCHED: at once when no flip is pending or the spine's prediction says its retrace has passed, else `FSXW_VSYNC` - which returns as that retrace begins (section 8.3). A module calls it before its first write into the page a flip left |
 | 23 | `RRSV_SNDCUE` | AL = a cue, `RRCUE_*` (NAV's `RF_*`: 1..7) | SND's control block's `RRSNC_CUE` = AL and SND's sleep ended, so its next service plays the cue's tone (section 14.3); nothing when slot S is empty. No kernel call (`RR_ABI` 21) |
-| 24 | `RRSV_RUN` | AL = `RRRQ_SAVE`, `RRRQ_END` (ES:DI = the record's new META, 16 bytes) or `RRRQ_CONT` | the RUN RECORD at `RR_RUN_OFF` and `SYSTEM\APPDATA\REGULUS.RUN` (18.21): SAVE packs STATE's RUN block into it and writes the file, END takes the META SHL worked out and saves, CONT puts a LIVE record's run into STATE. A file write inside the bracket (`RRSV_DEFER` in a real-mode bracket on kern_mega: written after it). `RR_ABI` 29 |
+| 24 | `RRSV_RUN` | AL = `RRRQ_SAVE`, `RRRQ_END` (ES:DI = the record's new META, 16 bytes) or `RRRQ_CONT` | the RUN RECORD at `RR_RUN_OFF` and `SYSTEM\APPDATA\REGULUS.RUN` (18.22): SAVE packs STATE's RUN block into it and writes the file, END takes the META SHL worked out and saves, CONT puts a LIVE record's run into STATE. A file write inside the bracket (`RRSV_DEFER` in a real-mode bracket on kern_mega: written after it). `RR_ABI` 29 |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -653,7 +654,7 @@ system SHL keeps Esc, F9 and the F keys exactly as in a fight, and the
 screens take M, S and C from the same queue.
 
 **Shift+F10** (F10 until 18.17 gave plain F10 to the run's SAVE NOW; the
-spine queues plain F10 since G7, 18.21, and SHL saves the run with it) is the spine's in EVERY mode and is never
+spine queues plain F10 since G7, 18.22, and SHL saves the run with it) is the spine's in EVERY mode and is never
 queued: it loads DBG into
 slot X1, or unloads it and sets the video mode afresh (`rr_video`), so VID's
 cockpit and its caches and SHL's screen start true again (section 16). The
@@ -5358,10 +5359,10 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **S** | typed | SCAN: in contact the target's class in the CONSOLE form (again: closes it); else the selection's DEEP scan in the VIEWFINDER (17.12) - a POI's console form up or not; in the viewfinder: closes it | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
-| Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.21); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
+| Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
-| F10 | typed | a run's SAVE NOW (18.21): queued by the spine, taken in a run's `SYSTEM` and `JUMP` | SHL |
+| F10 | typed | a run's SAVE NOW (18.22): queued by the spine, taken in a run's `SYSTEM` and `JUMP` | SHL |
 | Shift+F10 | typed | the debugger, in every mode (18.17) | the spine |
 | O | typed, title | the options page | SHL |
 | N | typed, title | the NEW RUN page (18.17) | SHL |
@@ -7324,7 +7325,7 @@ in both images). NAV's core includes `rrtexteq.inc`, the TEXT part's
 labels without its bytes (grep'd out of `rrtext.inc` by the Makefile, as
 `rrsimeq.inc` is out of the simulation's).
 
-**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 10 bytes, outside every
+**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 12 bytes (10 until `RR_ABI` 27), outside every
 CRC: cosmetic or consumed the next tick):
 
 | offset | what | written by | read by |
@@ -7337,6 +7338,7 @@ CRC: cosmetic or consumed the next tick):
 | 6 `RRSL_VPOI` | db the viewfinder's planet (0FFh: none asked) | SCR (`nv_vplanet`) | NAV's `PANEL` frame, which takes it (0FFh back) |
 | 7 `RRSL_SSCAN` | db a Skirmish's S (`RR_ABI` 19) | SHL (S in `FLIGHT`) | SCR's `FLIGHT` frame, which takes it (0 back); SCR's INIT keeps it |
 | 8 `RRSL_VTAN` | dw its tangent, for the direction | SCR | NAV's `PANEL` frame |
+| 10 `RRSL_LANE` | db a gate's choice: the node + 1 (0: none; `RR_ABI` 27, 18.19) | SCR's choosing form (18.19); a test host | NAV's tick, which takes it (0 back) and flies it in a run's AREA (the lane, 18.20) |
 
 **The stage order** (15.1): in every row with both, `M3.FRAME` runs just
 before `M2.FRAME`, so a hail SCR raises reaches NAV's message line the same
@@ -8186,9 +8188,11 @@ The plan is the design; this subsection is the frame.
   - **Death deletes the save: proposed, and still open for the owner.**
 - **A lane in a recording** (Q3: as recommended, not explicitly
   confirmed):
-  - `EVT_SYSREC` 2 carries the new system's record, as two events of at
-    most 255 bytes, applied at the arrival.
-  - `EVT_LANE` 3 carries the gate's choice (the destination node).
+  - `EVT_SYSREC` **4** carries the new system's record, in parts of at
+    most 254 bytes, applied at the arrival (*corrected at G6*: this line
+    said 2, which is `EVT_SELECT`, the map's J since N6; 18.20).
+  - `EVT_LANE` 3 carries the gate's choice (the destination node, and
+    from G6 the lane's length: 18.20).
 - **The tier is the node's column** (Q8: as recommended, not explicitly
   confirmed).
 - **The transit is W1, bent less** (Q6). The pick is `rrgal.LANE_PICK`,
@@ -8675,13 +8679,21 @@ NAV's FRAME, so a note NAV said on that frame was gone before it was seen
   `NO GALAXY CHART`). **That note is G5's stand-in for the lane**: the ship
   stays where it is.
 
+**As G6 merged** (18.20): the take is the lane's (`nv_lpre` in
+`rrlane.inc`; G5's block after `.nj:` is gone), the pad byte is `llen`, the
+ring's word is `(80h | llen) | node << 8`, F9 writes it as (0, 3, 2, node,
+llen) and `apply_event` sets both bytes; the tick that takes the choice
+starts the lane, and `lane` holds the destination until the arrival writes
+0FFh. `LANE NOT YET OPEN` and `RF_LANE` are gone.
+
 **THE JOIN FOR G6.** The choice is the NAV block's `lane` byte, set by the
 TICK (guest) and by `EVT_LANE` (host and replay) before the tick runs; G6's
 tick reads it (and clears it when it starts `NM_LANE`) in place of G5's
 note, which is the one `mov byte [es:NP_RF], NVRF_LANE` in `nv_tick`'s take
 of `RRSL_LANE` (`rrnav.asm`, the block after `.nj:`, before `.nl:`); the
 ring record beside it stays. The RUN block is not written by G5: `run_lane` and `run_from`
-stay G6's.
+stay G6's. (*As joined*: the paragraph above, and 18.20's "A gate's
+choice".)
 
 **The gate's panel (amends 18.9, 18.17).** In a run, a gate's scan shows
 its lane: DEST = the far node's name and SECS = `lane_secs` of the lane's
@@ -8700,9 +8712,10 @@ the line through the generation is a change of order in the spine's mode
 change (NAV's INIT before VID's cockpit), left to the owner.
 
 **Numbers.** `RR_ABI` **27** (the link's `RRSL_LANE`, `RRSL_SIZE` 12, slot
-M3 28 KB; 26 is G6's). `RR_SIMVER` **17** (the block's `lane` byte, 0FFh in
-the start state, and `EVT_LANE`; 16 is G6's): the recordings are
-regenerated. GALVER and GENVER stay 1.
+M3 28 KB). `RR_SIMVER` **17** (the block's `lane` byte, 0FFh in the start
+state, and `EVT_LANE`): the recordings are regenerated. GALVER and GENVER
+stay 1. (26 and 16 were left for G6, which merged after G5 and took **28**
+and **18**: 18.20.)
 
 **Slot M3** grows from 20 to **28 KB** (2's table), the way `RR_ABI` 17
 made it: SCR is **18,237** bytes (16,055 image + 2,182 bss) - 89.0% of a
@@ -8732,6 +8745,10 @@ held, L poked 225 m ahead: the offer's Enter opens the choosing form at
 way through, A held: the aperture opens it again; Enter: `lane`, the
 ring's record (0, 3, node), the link taken, `LANE NOT YET OPEN` still said
 2 s on; SETUP's `SYS` 1234: G is `NO GALAXY CHART`. Red: GO's node + 2.
+*From G6* Enter flies the lane: the row checks NM_LANE, `lane` and `llen`,
+the record (0, 80h | llen, node), the arrival's RUN block (node, from,
+JUMPS 1, both visited bits) and that G then opens the map on the new node
+with the old one visited (18.20).
 
 **Measured** (MartyPC, a 4.77 MHz 8088 / the XT's VGA; galaxy 2A17h at
 NOMAR, 30 nodes): the map's OPENING - `nv_gopen` to its last call, the
@@ -8745,12 +8762,323 @@ and on) is **48,483 cycles (10.2 ms) on CGA, 55,351 (11.6 ms) Hercules,
 back from VRAM equal after the opening and after every step, on Hercules
 (B000h, B800h) and VGA (A000h, page 4 at 7D00h).
 
-### 18.21 Death, the save, CONTINUE, the title's RUN row (G7)
+### 18.20 The lane and the arrival (G6)
+
+Written before the code (2026-12-06) and corrected AS BUILT after the merge
+with G5 (18.19): the way in is G5's choosing form, the temporary rule is
+gone, the numbers are `RR_ABI` 28 and `RR_SIMVER` 18, and 18.21 is what was
+measured. G6 starts from "a destination node has been chosen" and ends with
+the player flying in the destination's system. `rrnav.py` and `rrgal.py`
+stay the reference: `rrnav.nav_tick` grows the mode **`NM_LANE`** (4),
+`rrgal.lane_packet` is the tunnel's packet, `rrgal.Run` flies a run
+through lanes on the host and `rrgal.run_lanes` records one.
+
+**A GATE'S CHOICE, TAKEN** (the one way in): the link byte **`RRSL_LANE`**
+(SCENE `RRSL` + 10, 18.19) = the destination NODE + 1 (0: none). G5's
+choosing form writes it in a FRAME (a test host may poke it); NAV's next
+TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
+then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
+and `RUNF_ALIVE`), in mode `NM_AREA` and for a node of the galaxy (under
+`run_gal`); anywhere else - in a lane, in a drop-out, out of a run - it is
+dropped and nothing is recorded (there is no abort: the owner). Taken,
+NAV's `nv_lreq`:
+
+1. writes the NAV block's **`lane`** (18.19's byte: the node) and
+   **`llen`** (the byte after it, G5's pad: the lane's MAP LENGTH,
+   `isqrt(dx^2 + dy^2)` of the two nodes' cache records, at least 1 -
+   `rrgal.lane_len`) - the REQUEST;
+2. puts **`EVT_LANE`** in FLT's ring: hold 0, word `(80h | llen) | lane
+   << 8` (a length is under 128: the map is 256 x 128 and no lane is near
+   128 long); SHL's F9 writes it as `(0, 3, 2, lane, llen)`, and the
+   reference's `apply_event` writes the two bytes into the block - so a
+   recording replays the request whoever made it;
+3. ticks on: step 7 sees the request (below), the same tick.
+
+NAV does not check that the node is a neighbour: the form offers only the
+system's own lanes (a host that pokes another node gets a lane to it, and
+its arrival finds no gate named for the system left - `regulus-lane`'s red
+arm).
+
+*The temporary rule* (flying through a gate's aperture, `FEV2_GATE`,
+entered the lane to the node the gate names) carried G6 until G5's form
+existed; it was REMOVED at the merge, with its test path, and no code
+names it.
+
+**The NAV block** (`RR_SIMVER` 18): G5's `lane` (block offset 118, 0FFh
+none) and **`llen`** (119, 0 none) - 120 of its 128 bytes. `nav_init`
+writes `lane` 0FFh. `lane` holds the destination for the whole lane and
+is 0FFh again from the arrival.
+
+**`NM_LANE` in `nav_tick`** (17.8's step 7; every other step as it is):
+
+- **AREA** with `llen` (a request): ENTER THE LANE, before N, J and the
+  offer: `depart` (the encounter and the local object left), mode
+  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (3 s at 16 map units, 8 s
+  at 64: 109..291 ticks), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
+  `OVERLAY`, `CONTACT`, `OFFER`, `LONG`, `TAB` cleared, no area item
+  (`nitem` 0), `grace` 0; the row **`LANE`**. Nothing else this tick.
+- **LANE**: no key does anything (the owner: no abort in a lane). `jt`
+  += 1; when `jt` reaches `jn`, THE ARRIVAL:
+  1. the system record is replaced IN PLACE by the destination's (the
+     reference: `st.lane_sys`, the bytes a host or `EVT_SYSREC` gave; the
+     guest: the record it generated during the lane, below);
+  2. the ARRIVAL GATE: the POI of kind GATE named `'>'` and the name of
+     the system left (its light's name: a node's star is named for it);
+  3. `P` = `P0` = `Ps` = the gate's place; `W` = `rebase(W, unit14(the
+     light's place - P))` - the nose on the sun, the up kept as near as
+     it can be;
+  4. `here` = the gate, and the local object the GATE (`local_object`
+     with no line), **behind**: `L` = (0, 0, -`ARRIVE_HU`);
+  5. `dest` = the light, so the drop-out pins the SUN (`drop_pin`: `here`
+     when it is a body, else `dest`), at its true direction (no item) -
+     the tunnel's vanishing point is the view's centre, where the sun is
+     then drawn: nothing hops;
+  6. `lane` 0FFh, `llen` 0; the drop-out as a jump's arrival: mode
+     `NM_DROP`, `timer` `JT_DROP`, `charge` `CHARGE_T`, `grace` 0 (an
+     arrival earns none: `RR_SIMVER` 14), the OVERLAY OFF (the owner: at
+     every subspace exit); the row `SYSTEM`.
+- **Step 9**: a lane's word is `IN_KEEP`'s, as a jump's.
+- **FLT's things** (`rrsim.things_tick`, `RR_SIMVER` 18): `NM_LANE` empties
+  the area things' table as `NM_JUMP` does - a lane leaves everything
+  behind.
+
+The danger tier of the new system is its node's column (18.12, Q8: the
+generator's `node_context`). A planet's PHASE needs nothing new: it is the
+light's direction from the planet's own place (17.9), the same in the
+drop-out and the area, so it cannot jump across the arrival; the lane
+draws no planet.
+
+**THE RECORD, `EVT_SYSREC` 4**: a recording carries the WHOLE destination
+record at the arrival, so a replay needs no generator and no galaxy: the
+record's bytes (its length as 17.14's head counts it) in parts of at most
+254, `(0, 4, n + 1, part, n bytes)`, part 0 first, all before the arrival
+tick; `apply_event` collects them into `st.lane_sys`. The guest's ring
+holds one hold-0 record, word `4`, at the arrival tick; SHL's F9 writes the
+parts from `RRST_SYS` (`sh_sysrec`; SHL's save buffer grows by
+`RRSY_MAX` + 16). **`EVT_SELECT` is 2 and `EVT_LANE` 3** (18.12's
+"EVT_SYSREC 2" is corrected there).
+
+**The guest generates during the lane, in slices**: at the lane's entry
+NAV copies `RRST_SYS` (the system left) to **`run_stage`**; from the
+lane's first tick it generates the destination (`rg_node`) INTO
+`RRST_SYS`. The generator is a COROUTINE (`nv_gstep`, `rg_yield`):
+`rg_yield`, called at three loop points of `rrgen.inc` (a POI placed, a
+zone, a retry), counts a budget down and at 0 saves the generator's stack
+between the slice's base and SP (its registers and flags on top) to
+`run_work` and unwinds to the tick; the next lane tick copies the bytes
+back under its own SP and returns into the generator. The budget is
+**`NV_GSLICE` = 2** yields a tick in the lane's first half and
+**`NV_GSLICE2` = 8** in its second; a frame deeper than `RW_MAX` (256
+bytes) does not yield there. Nothing the generator keeps names a stack
+address (no BP frame, no pointer to a local), so the frames may land at
+another SP; DS and ES are taken from the tick, never from the saved
+frames, so a module or STATE that MOVED between ticks (66) is harmless. A
+generation not finished at the arrival tick is finished there whole (a
+stall - never seen: 18.21). During the lane `RRST_SYS` is half made and
+nothing reads it: NAV's lane tick and frame touch no POI, SCR's frame in
+`LANE` takes the keys and draws no screen, SHL takes its record from
+`run_stage`.
+
+**F9 across a lane** (15.4, 17.14): the head's record is the system the
+SEGMENT began in. **`RRLN_HDR`** (`run_lane` + 0) says which: 1
+`run_stage`, 0 `RRST_SYS`. NAV sets it at a lane's entry, and at every
+tick's start compares the ring's (`RRST_FIGHTS`, `RRSR_T0`) with the pair
+it saw last (`RRLN_FIGHTS`, `RRLN_T0`): a FRESH segment begun outside a
+lane sets it 0; one begun inside a lane leaves it 1. So a saved segment
+holds at most ONE arrival, its record in `RRST_SYS`. A lane entered while
+the segment already holds one (`RRLN_HDR` 1 out of a lane) would need two
+records: NAV sets **`RRSRF_LOST` (4)** and `RRSRF_FULL` on the ring -
+nothing is recorded until the next 256th tick's fresh segment, and F9
+meanwhile answers that there is no recording (at most 255 ticks). SHL
+refuses a LOST ring like an empty one. `fl_rec`'s fresh segment writes the
+flags anew.
+
+**A fresh segment's start state** (found by `regulus-lane`, fixed in NAV):
+FLT begins a fresh segment in ITS tick, after NAV's, so the start state it
+copies (`FSIM_START`: the simulation block and NAV's) held NAV's block one
+tick ON - a replay from it ran NAV a tick ahead, and a lane's events landed
+a tick late. NAV now keeps its block as the tick BEGAN whenever FLT will
+begin a segment in that tick (`nv_rpre`: the ring FULL and the tick a
+multiple of 256; the copy in `run_work` + 266), and once FLT has run
+(`nv_rfix`, at the next tick's start or the next frame, before SHL's F9)
+puts it in `RRST_RSTART`'s NAV block if FLT did begin there (`RRSR_T0`
+that tick, the ring no longer FULL). It is a fix to every segment, not to
+lanes only; a segment that began without a lane replayed before only
+because nothing in NAV's block had changed in that tick.
+
+**The tunnel** (W1c, the owner's "bend slightly less so they stay more
+visually inside the tunnel"): NAV's FRAME in mode `LANE` (`nv_flane`)
+writes the WHOLE packet, as a jump's: no object, no backdrop, 12 dust
+particles at `RRSC_MOVE` 120, no streak, and the NAV extension's markers -
+exactly `rrgal.lane_packet(jt, jn, g)`:
+
+- `ph` = `(jt * 16) & 255`: a square travels a sixteenth of its slot a
+  tick (an eighth a frame);
+- the bend `(ax, ay)` = `lane_bend_max(g)` (the nesting limit) times
+  `LANE_BEND` / 256 (192: three quarters of it), `rg_lbend` by `RRG_FMT`;
+  its direction `a` = `(40 + ((jt * LANE_TURN) >> 1)) & 255` of 256,
+  through `sin10(4 a)` and `cos10(4 a)`; its envelope `env` = `min(256,
+  ((jn - jt) << 10) // jn)`, straightening over the lane's last quarter so
+  the glare ends on the nose; `bx` = `(((sin * ax) >> 14) * env) >> 8`,
+  `by` the same with cos and `ay` (arithmetic shifts);
+- square `s` = 0..6 (`LANE_SQ` 7): depth `u` = `((s + 1) << 8) - ph`,
+  `half` = `(LANE_FAR_HALF << 8) * LANE_SQ // u`, left out when over
+  `hmax` = `h // 2 - 2` or under 2; `far` = `((hmax - half) << 8) //
+  hmax`, squared `>> 8`; centre `(w // 2 + ((bx * far) >> 8), h // 2 +
+  ((by * far) >> 8))`; style SQUARE, ink `LANE_INK` (violet 6) when `(s +
+  (jt >> 4)) & 1` is 0, else `LANE_INK2` (beam 2), so a square keeps its
+  ink as it comes; tag 0;
+- last, the GLARE at `(w // 2 + bx, h // 2 + by)`, half 1, `INK_GLARE`.
+
+At most 8 markers (7 and the glare), the packet's limit, written straight
+into SCENE's `RRSNX_MARK`. `rrgal.py lanecheck` proves every frame NESTED -
+each square inside the one before it, the glare inside the last, as R3D
+draws them - for the shortest and longest lane on every adapter; R3D draws
+these packets exactly as `rrrender` does (`rrexact.py ... lane`, 18.21).
+The message line is **`LANE TO <NAME>`** (`nv_lnote`, said as the lane
+starts; it survives SHL's first-frame clear, 18.19, because the lane's
+first frame comes a tick after the row is asked for). On CGA, a one-page
+card, a frame of the tunnel can be seen half drawn (the squares' old and
+new edges together) - as every scene there; the two-page cards show only
+finished frames.
+
+**The mode row `LANE`** (`RRMO_LANE` 10, `RR_NMODE` 11; 15.1): the stages
+of `JUMP` - NAV's TICK, then FLT's (by the word NAV hands it, which FLT
+records); the frame M3, M2, W2, V's HUD and present, M1. Flags `RRMF_KEYS
+| RRMF_CKPT` (entered from SYSTEM - GO asks for SYSTEM first and the link
+is written on its first frame, 18.19 - so the cockpit stands). SHL treats it as `JUMP` (F9, Esc, the notes); DBG names it `LANE`.
+**The song** (14.3): `lane` (`SONG_LANE`, `music/jump.rrs`), and `LANE` ->
+`SYSTEM` is the ARRIVE sting, which ends it.
+
+**The RUN block at the arrival** (the guest's, outside every CRC):
+`run_from` = `run_node`, `run_node` = the destination, `run_jumps` + 1,
+its `run_visited` bit - which is what G5's map reads, so after an arrival
+G opens on the new node, `JUMPS` counts it and the old node is drawn
+visited. `run_lane`: `RRLN_HDR` (db), `RRLN_GEN` (db: 0 idle, 1
+generating, 2 made), `RRLN_FIGHTS` (dw), `RRLN_T0` (dw). The coroutine's
+bytes (`RW_*`) and the fresh segment's kept block (`NV_FIXT`, `NV_FIXB`)
+are in `run_work`, free in a flight: the galaxy generator uses it at NEW
+RUN and CONTINUE, and `rg_node` only past its 432nd byte (an assembly-time
+`%error` holds both under it).
+
+**kern_mega**: the lane adds no segment arithmetic and no new segment. It
+is computation on STATE and NAV's own image through the selectors the
+spine handed NAV, with the same overrides the rest of NAV's tick uses; the
+coroutine moves stack BYTES (return offsets and register values, never a
+segment) between SS and STATE, and takes DS and ES from the tick at every
+resume, so a STATE that is an LDT selector - or a block that moved between
+ticks - is harmless; the tunnel is a marker packet R3D draws as it draws
+any other. No `PKG_MEGA` arm is needed and the lane behaves on kern_mega as
+on kern_big (`regulus-lane` is not yet run on kern_mega's disks: 18.21).
+
+**Space** (`rrbudget`; bytes by symbol span, the merged tree against G5's
+50221b251): NAV **19,620** + 97 bss (18,012 before: **+1,608**) -
+`rrlane.inc` 1,583 (`nv_flane` 464, `nv_larrive` 405, `nv_t_lane0` 131,
+`nv_lreq` 111, `nv_gstep` 97, `nv_lpre` 95, `rg_yield` 80, `nv_rfix` 42,
+`nv_ring0` 37, `nv_t_lane` 35, `nv_lnote` 35, `nv_rpre` 27, `nv_lcos` 13,
+`nv_cpnav` 11), the tables `rg_lbend` and `rg_slane` 21, `rrgen.inc`'s
+three `rg_yield` calls 9, the rest the tick's calls, less G5's take
+(gone). **Slot M2 grows to 32 KB** (`RRS_M2_KB`; the owner: "do not
+scrimp"): NAV is **60.2%** of it (73.7% of 24 KB before). SHL 9,351 +
+7,698 bss (+143 image: F9's EVT_LANE and EVT_SYSREC; +528 bss: the save
+buffer); FLT +10, SND +4, DBG +11, the spine +3; SCR -18 (G5's note text
+gone). The launch claim 378 -> **386 KB**, 45.5 KB under the 440 KB
+ceiling. **The module cache** holds NAV (a KEEP module, 7.4), so NAV's
+growth is the cache's too: the tightest machine (Hercules with a colour
+card) has **10,720** bytes to spare (12,496 at G5) - `rrbudget`'s warning
+(under its 24 KB) stood before and stands. That margin is the room for the
+KEEP modules still to come (GAL, STN, OUT, MIS) beside the PIN set; at
+zero a KEEP module no longer fits at the door, is not read, and its first
+load in the bracket is a MISS: the bracket ends, the desktop is restored,
+the door reads the part off the disk and comes back (7.4's return door) -
+seconds on an XT, visible, every time that module is next wanted after an
+eviction.
+
+**`RR_ABI` 28** (the mode row, `RRSRF_LOST`, EVT_LANE's word and M2's
+size; 26 was left for G6 and is unused); **`RR_SIMVER` 18** (`llen`,
+EVT_LANE's second byte, `NM_LANE` and its arrival, EVT_SYSREC, FLT's
+things in a lane): every `tests/regulus/*.rrc` regenerated, and
+`lane-2a17-s1.rrc` - a run through three lanes - added. GALVER and GENVER
+stay 1.
+
+**Tests.** `regulus-lane-exact` (`tests/unit/t_regulus_lanemod.py`, host,
+unicorn): a run of galaxy 2A17h on Hercules, CGA and the planar card,
+three lanes by the link (the third back the way it came, a choice poked
+mid-lane ignored), every tick's word, mode row and blocks and every lane
+frame's packet against `rrnav`/`rrgal`, each arrival's record and RUN
+block, the ring's EVT_LANE, EVT_SYSREC and FULL | LOST; the coroutine over
+every node of eight galaxies. Red arms: `rg_lbend` doctored parts a FRAME,
+the shortest transit (`mov cx, 109`) a TICK. `regulus-lane`
+(`tests/regulusgen.py lane`, MartyPC by keys on CGA, Hercules and VGA):
+three lanes, each arrival's record byte for byte, the gate, the RUN block,
+the overlay off, and F9's recording replayed by `rrnav.play_system` with
+its EVT_SYSREC the arrived record; red: the poke's node + 2.
+`regulus-gal-map` drives the real way in (18.19's GO) through a lane to
+the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
+`rrexact.py MACHINE ADAPTER lane` pins 27 tunnel packets on R3D against
+`rrrender`.
+
+### 18.21 Measured (G6)
+
+MartyPC, a 4.77 MHz 8088 (the XT's VGA for VGA), the merged tree; the HUD
+on. **The tunnel's frames** (`rrbench.py lane`: a run of 2A17h, the door
+to the home's first neighbour, the lane, the arrival and its drop-out;
+whole frame, thousands of cycles, mean / worst tenth / worst):
+
+| | Hercules (lone, 398k) | CGA (318k) | VGA (318k) |
+|---|---|---|---|
+| the tunnel, the system being made (30 frames) | 193 / 232 / 242 | 246 / 292 / 306 | 175 / 202 / 205 |
+| the tunnel, made (29) | 174 / 200 / 201 | 225 / 266 / 270 | 156 / 170 / 172 |
+| the arrival frame (1) | 213 | 286 | 203 |
+| the drop-out at the gate (8) | 163 / 283 / 283 | 181 / **338** / 338 | 168 / 252 / 252 |
+| arrived, the sun ahead (33) | 137 / 149 / 156 | 147 / 156 / 157 | 137 / 156 / 164 |
+
+Every tunnel frame is inside the budget on every adapter, with the
+generation running: 19-31 frames a second. The generation's slices cost a
+tunnel frame about 20k on average and 30-45k at worst (NAV's tick: 21k
+mean, 44k worst tenth on Hercules, against 5k once the record is made).
+The one cell over is the drop-out's FIRST frame on CGA (338k, one frame
+of eight; 308k in the run before the G5 merge): it is a jump's arrival
+frame - the new system's backdrop and the cockpit's refresh - not the
+tunnel's, and the jump's own drop-out stands over budget in 17.9.4's table
+(B's growing disc, 327 / 360 on CGA).
+
+**The generation's spread** (`regulus-lane-exact`, unicorn instructions):
+a whole system costs **13,336 to 55,209** instructions over 223 systems of
+eight galaxies; in slices it is made in **48 lane ticks at the median and
+74 at most** (of the shortest lane's 109), its worst tick 4,898
+instructions - about 2.5% of a frame's budget; in the guest's real lanes
+the record was made by tick 55-64. No lane reached its arrival with the
+record unmade, so the stall path never ran.
+
+**The seven scenes** (17.9.4) on the merged tree, against the stored base
+(`tools/rrbench.scenebase-9058d488d.json`): every cell within a few
+thousand cycles of it - the lane adds about 30 instructions to a run's
+tick out of a lane (`nv_lpre`, `nv_rpre`, `nv_rfix`) and nothing to a
+frame - the largest moves CGA's growing disc's worst tenth, 352 -> 360k,
+and VGA's C, 348 -> 334k, both frame-placement noise in scenes of 8-30
+frames. The new base, with the lane's five phases, is
+`tools/rrbench.scenebase-3e374dc25.json`.
+
+**Exactness**: `rrexact.py` with `lane` - 27 tunnel packets (a short
+lane's start, middle and straightening end, a long lane's ticks, then the
+markers gone), R3D's pixels, dirty list and dust equal `rrrender`'s on
+CGA, the lone Hercules' page, the planar card and the Hercules beside a colour card (R3D into COMPOSE, `RRPRIMARY=herc` on `os8088_5150_both_gla`).
+
+**The scoped soak** (`os88test.py soak -k 'regulus*' -k 't_regulus*'`, 25
+rows, the merged tree): 24 passed and `regulusmega` failed once on "VP
+flips: the hidden page alternates" (one hidden page seen in a Skirmish's
+flight under Bochs, where NAV is not loaded) and passed when re-run alone -
+an intermittent of the sample, not the lane's. No row runs a lane on
+kern_mega yet.
+
+### 18.22 Death, the save, CONTINUE, the title's RUN row (G7)
 
 Written before the code (2026-12-06), as 18.12 left "the save file's
 format, beyond its parts", "CONTINUE's checks", "the title's RUN row" and
 "META and the Regulus stub" to the stage 2 waves; corrected AS BUILT.
-**18.20 is left to G6** (the lane), built beside this wave. The owner's
+**18.20 and 18.21 are G6's** (the lane and its measurements), built
+beside this wave and merged into it before its last pass. The owner's
 decisions (REGULUS-GALAXY-PLAN 13.4, 13.5) win over the older text of
 18.12 and the plan's 7.2 and 7.3: **death does not delete the save, it
 ENDS the run in it and pays the META store; save-now is F10; F9 stays
@@ -8848,7 +9176,8 @@ bracket, on every kernel. Nothing here needs a `PKG_MEGA` arm.
 |---|---|---|
 | **F10** | `SYSTEM`, `JUMP`, in a run, alive | SAVE NOW: the note `SAVING RUN`; two frames later (the note on the glass before the disk stalls a frame) `RRRQ_SAVE`; then `RUN SAVED`, `RUN SAVED AT EXIT` (deferred) or `RUN SAVE FAILED Enn` |
 | F10 | `SYSTEM`, `JUMP`, not in a run | the note `NOT IN A RUN` |
-| **Esc** | `SYSTEM`, `JUMP`, in a run, alive | SAVE AND LEAVE: as F10, then mode `TITLE` (the Esc of a Skirmish and of SETUP's SYS flight is `SETUP`, as before) |
+| F10 | `LANE`, in a run | the note `SAVE AFTER THE LANE` (below: Esc saves there) |
+| **Esc** | `SYSTEM`, `JUMP`, `LANE`, in a run, alive | SAVE AND LEAVE: as F10, then mode `TITLE` (the Esc of a Skirmish and of SETUP's SYS flight is `SETUP`, as before) |
 | F10, Esc | a run whose player is dead (the result pending) | ignored: the death is on its way to RESULT and must not be saved alive |
 | Enter, Esc | `RESULT` of a run | `TITLE` |
 | **C** | `TITLE`, a LIVE record | CONTINUE (below); greyed, nothing |
@@ -8901,10 +9230,18 @@ and heading, a fight in progress (you start at the station with no
 enemy), FLT's hull, shield, missiles and flares (a fresh ship: `run_ship`
 is G6's copy at an arrival and nothing applies it yet), the ship's CLASS
 (SETUP's YOU row at the time of CONTINUE), the recording's ring, and
-NAV's block (the overlay, a jump in progress). A save taken in a lane
-resumes at the node `run_node` names when it is taken - **the join for
-G6: `run_node` must change at the ARRIVAL**, not at the lane's start, or
-a lane saved mid-transit resumes at the far end.
+NAV's block (the overlay, a jump in progress, a LANE in flight).
+
+**A save and a lane (merged with G6).** G6 changes the saved part only
+at the ARRIVAL - `run_from`, `run_node`, `run_jumps` and the visited bit,
+in one tick (18.20) - and keeps the lane itself in `run_lane` and the
+generator's coroutine stack in `run_work`, both past `run_nodes`, so
+never saved. Inside a lane the saved part is therefore exactly the run as
+it LEFT the node: **Esc in a lane saves that and goes to the title**, and
+CONTINUE puts you at the station of the node you left, the lane not
+crossed. **F10 in a lane is refused** with the note `SAVE AFTER THE
+LANE`: a save there would stall the tunnel and the destination's slices
+for 0.4-1.3 s while you keep flying, for a record Esc writes anyway.
 
 **Death** (amends 18.12's "death deletes the save"). A run's SYSTEM
 flight that ends `FRES_LOST` goes to `RESULT` as before (1.5 s on, every
@@ -8942,7 +9279,9 @@ replay is untouched.
 
 **Numbers.** `RR_ABI` **29** (`RRSV_RUN`, `RR_RUN_OFF`, `RRRS_*`,
 `RRMS_*`, `RRRW_*`, `RRRQ_*`, `RRMT_*`, `RRSNF_CONT`; 28 is G6's).
-`RR_SIMVER` stays **17** (no tick rule, nothing the simulation reads).
+`RR_SIMVER` stays G6's **18** (no tick rule, nothing the simulation
+reads: the recordings in `tests/regulus/` still equal their regeneration,
+`t_regulus_sim`).
 GALVER and GENVER stay 1.
 
 **As built (2026-12-06).** Three things differ from the text written
@@ -8966,27 +9305,33 @@ from outside):
 
 | | CGA | Hercules | VGA | the FDC |
 |---|---|---|---|---|
-| F10, the session's first save (a full `OSAPI_FILE_WRITE`) | 1.23 s | 1.16 s | 1.20-1.25 s | 2 reads (5 sectors), 4 writes (4 sectors), 3 seeks: **6 calls** |
-| Esc, a later save (one sector in place) | 0.33 s | 0.36 s | 0.31-0.42 s | 1 read (2 sectors), 1 write: **2 calls** |
-| the load, in the entry proc (the window opened) | 0.40 s | 0.40 s | 0.40 s | 1 read (8 sectors), no write: **1 call** |
+| F10, the session's first save (a full `OSAPI_FILE_WRITE`) | 1.18-1.23 s | 1.16-1.29 s | 1.20-1.32 s | 2 reads (5 sectors), 4 writes (4 sectors), 3 seeks: **6 calls** |
+| Esc, a later save (one sector in place) | 0.33-0.38 s | 0.36-0.46 s | 0.31-0.44 s | 1 read (2 sectors), 1 write: **2 calls** |
+| the load, in the entry proc (the window opened) | 0.40 s | 0.40 s | 0.40 s | 1 read (6-8 sectors), no write: **1 call** |
 
-The save's 0.3-1.25 s is the disk and not the game: the voices are hushed
+(The ranges are the runs before and after G6's merge; the spread is
+where the head and the rotation happen to be, not the game.) The save's
+0.3-1.3 s is the disk and not the game: the voices are hushed
 and the frame stalls for it, with `SAVING RUN` on the glass first. The
 load is paid once, when the window opens, outside every bracket. The
 two frames between the note and the write are not in these figures.
 
 **Bytes** (symbol spans of the built images, against G5's 50221b251):
-the spine **+694** image (9,052; bss unchanged at 595): the record 174,
+the spine **+697** image (9,055 after the merge; bss unchanged at 595): the record 174,
 `rr_rload` 75, `rr_rfence` 104, `rr_rsum` 17, `rr_sv_run` 232, `rr_rwrite`
 17, `rr_rflush` 31, the file name, two toasts and a service-table word -
-78.5% of `RR_SPINE_MAX` (12,288), rrbudget's warn, 2,641 bytes still
+78.5% of `RR_SPINE_MAX` (12,288), rrbudget's warn, 2,638 bytes still
 free. SHL **+1,688** image (10,896) and **+211** bss (7,381): `sh_rrun`
 267, `sh_rlines` 186, `sh_fact` 179, `sh_runtk` 160, `sh_trun` 84,
 `sh_award` 82, `sh_cont` 67, `sh_rsmsg` 43, `sh_inrun` 33, `sh_live` 24,
 `sh_dec` 22, the rest the strings, the two layouts' six rows and the
-key and death hooks - 74.4% of its slot. NAV **+131** (18,143):
-`rg_cont` 109 and SELFTEST's selector 3. The launch claim is unchanged
-(378 KB of 440): no slot or segment grew.
+key and death hooks - 74.4% of its slot before G6's merge; with G6's
+528 bss bytes (`sh_sbuf`) and the lane's note SHL is 11,072 + 7,909 =
+77.2% of its 24 KB slot, rrbudget's warn, 5.6 KB free. NAV **+131**:
+`rg_cont` 109 and SELFTEST's selector 3. No slot or segment grew in G7:
+the launch claim is G6's 386 KB of 440, and the module cache's spare
+(8.9 KB on the Hercules + colour machine, rrvid + rr3dh) is untouched -
+neither module changed.
 
 **kern_mega.** The READ is in the entry proc, outside every bracket, so
 it is the same on every kernel. A protected-mode bracket writes at once.
@@ -9004,6 +9349,8 @@ single-bit flip of three (4,128) and 12 field refusals; `rr_sv_run` SAVE,
 END and CONT deferred; SHL's `sh_award` and `sh_rlines`; NAV's CONTINUE
 over 12 seeds x 4 nodes. Red: `rr_rsum` with ROR, `sh_award` with
 `RRMT_SYS` + 1, the fence's node limit 33. `regulus-run-save` (MartyPC,
-CGA, Hercules and VGA, 60 s): every step of the save, the load, CONTINUE,
-death and REGULUS by keys against `rrgal`, and a doctored file refused
-off a scratch copy of B:. Red: `sh_rlines` on the caller's ES.
+CGA, Hercules and VGA, 90 s): every step of the save, the load, CONTINUE,
+death and REGULUS by keys against `rrgal` - the F10 save AFTER a lane
+flown (F10 inside it refused), so CONTINUE puts you at the lane's far
+end, and an Esc inside a second lane saved as the node it left - and a
+doctored file refused off a scratch copy of B:. Red: `sh_rlines` on the caller's ES.

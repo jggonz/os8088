@@ -693,6 +693,8 @@ dg_draw:
     je .go                          ; too, which draws nothing while we are
     cmp al, RRMO_JUMP               ; home)
     je .go
+    cmp al, RRMO_LANE
+    je .go
     cmp al, RRMO_DEMO
     je .go
 .full:
@@ -969,7 +971,7 @@ dg_s_rec:   db 'REC ', 0
 dg_s_max:   db '/1024 TK ', 0
 dg_s_t0:    db 'T0 ', 0
 dg_s_ck:    db 'CK ', 0
-dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m6, dg_m7, dg_m8, dg_m9, dg_m10, dg_m5
+dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m6, dg_m7, dg_m8, dg_m9, dg_m10, dg_m11, dg_m5
 %if ($ - dg_modes) != (RR_NMODE + 1) * 2
  %error "DBG: a name for every RRMO_* and one for anything else"
 %endif
@@ -984,6 +986,7 @@ dg_m7:      db 'JUMP', 0
 dg_m8:      db 'MAP', 0
 dg_m9:      db 'DOCK', 0
 dg_m10:     db 'PANEL', 0
+dg_m11:     db 'LANE', 0
 dg_slotn:   db 'V.W1W2M1S.X1X2M2M3??'   ; by RRS_*: two characters ('.' = one)
 dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', 'TF??', 'TF??', '????'
                                     ; by slot, verbs 4..7: V's PRESENT, HUD,

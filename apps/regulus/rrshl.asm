@@ -67,7 +67,7 @@ S_DOWN      equ 50h
 S_LEFT      equ 4Bh
 S_RIGHT     equ 4Dh
 S_F9        equ 43h
-S_F10       equ 44h                 ; the run's SAVE NOW (REGULUS-SPEC 18.21)
+S_F10       equ 44h                 ; the run's SAVE NOW (REGULUS-SPEC 18.22)
 SH_RSWAIT   equ 2                   ; frames from SAVING RUN to the write: the
                                     ; note on the glass before the disk stalls
 SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
@@ -201,6 +201,7 @@ sh_frame:
 sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
             dw sh_flight, sh_flight ; SYSTEM, JUMP: a flight's keys and notes
             dw sh_none, sh_none, sh_none ; MAP, DOCK, PANEL: NAV's (no stage)
+            dw sh_flight        ; LANE (18.20): a jump's
 %if ($ - sh_modes) != RR_NMODE * 2
  %error "sh_modes: a screen per RRMO_*"
 %endif
@@ -219,6 +220,8 @@ sh_keys:
     cmp byte [sh_mode], RRMO_SYSTEM ; (a system's flying modes: the same)
     je .all
     cmp byte [sh_mode], RRMO_JUMP
+    je .all
+    cmp byte [sh_mode], RRMO_LANE
     je .all
     cmp byte [sh_mode], RRMO_DEMO
     jne .x
@@ -324,7 +327,7 @@ sh_title:
     mov bx, [sh_lay]
     mov ax, [bx + L_HY]
     call sh_ctext
-    call sh_trun                    ; the RUN row and its fact (18.21)
+    call sh_trun                    ; the RUN row and its fact (18.22)
     mov byte [sh_rend], 0
     mov byte [sh_blk], 0FFh
     mov ax, [sh_now]
@@ -353,7 +356,7 @@ sh_title:
     ret
 .c:
     cmp dl, 'c'                     ; C: CONTINUE, when there is a run to
-    jne .e                          ; continue (greyed, nothing: 18.21)
+    jne .e                          ; continue (greyed, nothing: 18.22)
     jmp sh_cont
 .e:
     cmp al, K_ESC
@@ -862,16 +865,19 @@ sh_flight:
     cmp byte [es:RRSP + RRSP_HOLD], 0 ; RRSP_HOLD, N6) is not SHL's
     jne .k2
     call sh_inrun                   ; a RUN's Esc saves it and leaves for
-    mov al, 1                       ; the title (18.21); a Skirmish's and
+    mov al, 1                       ; the title (18.22); a Skirmish's and
     jnc .rsv                        ; SYS's is SETUP, as ever
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:
-    cmp ah, S_F10                   ; F10: the run's SAVE NOW (18.21)
+    cmp ah, S_F10                   ; F10: the run's SAVE NOW (18.22)
     jne .k1b
     call sh_inrun
     mov si, sh_s_norun
     jc .say
+    mov si, sh_s_nolane             ; not in a LANE: the save would stall the
+    cmp byte [sh_mode], RRMO_LANE   ; tunnel and the destination's slices,
+    je .say                         ; and Esc saves there anyway (18.22)
     xor al, al
 .rsv:                               ; AL = 1: leave once it is written
     cmp byte [sh_res], 0            ; dead: the death is on its way to
@@ -948,7 +954,7 @@ sh_flight:
     call sh_ckready
     jc .x
     call sh_inrun                   ; a RUN's death: RESULT ends the run
-    mov byte [sh_rend], 0           ; (18.21)
+    mov byte [sh_rend], 0           ; (18.22)
     jc .wr
     mov byte [sh_rend], 1
 .wr:
@@ -971,7 +977,7 @@ sh_inrun:
     stc
     ret
 
-; sh_runtk - a flying frame of a RUN (18.21): the spine's ticks since the
+; sh_runtk - a flying frame of a RUN (18.22): the spine's ticks since the
 ; last frame onto run_clock, a kill in the packet (FEV_E_DEAD: every tick
 ; since the last packet, ORed) onto run_kills, REGULUS reached (the stub:
 ; RESULT at once), and a save F10 or Esc asked for, two frames on. CF=1: a
@@ -1064,7 +1070,7 @@ sh_result:
     mov bx, [sh_lay]
     mov ax, [bx + L_RM]
     mov [sh_rmy], ax
-    cmp byte [sh_rend], 0           ; a RUN's end: its own screen (18.21)
+    cmp byte [sh_rend], 0           ; a RUN's end: its own screen (18.22)
     je .fight
     call sh_rrun
     jmp .on
@@ -1175,7 +1181,7 @@ sh_rmline:
     pop ax
     jmp sh_ctext
 
-; sh_rrun - RESULT for a RUN (18.21): the run ENDED - when it is ALIVE, its
+; sh_rrun - RESULT for a RUN (18.22): the run ENDED - when it is ALIVE, its
 ; flags (REGULUS if sh_rend says won) and the META award worked out here,
 ; handed to the spine's RRSV_RUN END with the block - and the file written;
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
@@ -1765,7 +1771,7 @@ sh_newrun:
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
 
-; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.21) -------------------------------
+; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.22) -------------------------------
 ; sh_live - ES = the spine's segment: CF=0 when its RUN RECORD holds a LIVE
 ; run (a file the fence kept, state RS_LIVE)
 SR          equ RR_RUN_OFF + RRRS_REC   ; the file's bytes in the spine
@@ -1913,7 +1919,7 @@ sh_dec:
     loop .o
     ret
 
-; sh_cont - C on the title: CONTINUE (18.21) - the record's run into STATE
+; sh_cont - C on the title: CONTINUE (18.22) - the record's run into STATE
 ; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
@@ -2024,6 +2030,8 @@ sh_save:
     mov byte [sh_fck], 0            ; the final CRC: the block's own
     or ax, ax
     jz .none
+    test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_LOST
+    jnz .none                       ; (a second lane: its head record is gone)
     test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL
     jnz .trunc                      ; FULL: the recording stopped and the sim
     call sh_ckready                 ; ran on, so the block is past the last
@@ -2061,30 +2069,25 @@ sh_save:
     ; + 8 zones + 16 tables bytes. (Not the ring's enemy byte: FLT keeps
     ; SETUP's enemy choice there, so the 0FFh this tested never came and
     ; no F9 wrote a system record until 2026-12-06)
+    ; A RUN'S LANE (18.20): a segment that holds a lane's entry began in
+    ; the system LEFT - NAV's copy of it, run_stage (RRLN_HDR 1)
     mov word [sh_ylen], 0
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:FS_flags], FSF_SYS
     jz .ny
-    cmp word [es:RRST_SYS], 'RS'
+    mov si, RRST_SYS
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .hs
+    cmp byte [es:RRST_RUN + RRRN_LANE + RRLN_HDR], 1
+    jne .hs
+    mov si, RRST_RUN + RRRN_STAGE
+.hs:
+    cmp word [es:si], 'RS'
     jne .ny
-    mov al, [es:RRST_SYS + 3]
-    mov ah, 24
-    mul ah
-    mov bx, ax
-    mov al, [es:RRST_SYS + 4]
-    mov ah, 8
-    mul ah
-    add bx, ax
-    mov al, [es:RRST_SYS + 5]
-    mov ah, 16
-    mul ah
-    add bx, ax
-    add bx, 16
-    mov [sh_ylen], bx
-    mov cx, bx
+    call sh_sylen
+    mov [sh_ylen], cx
     push ds
     pop es
-    mov si, RRST_SYS
     push ds
     mov ds, [rr_ctx + RRC_STATE]
     rep movsb
@@ -2111,7 +2114,28 @@ sh_save:
     pop es
     cmp byte [sh_hold], 0           ; hold 0: NAV's EVENT (17.14, the map's
     jne .piece                      ; selection): (db 0, id, 1, its byte),
-    xor al, al                      ; before the tick it precedes
+    mov ax, [sh_inw]                ; before the tick it precedes
+    test al, 80h                    ; EVT_LANE (18.20): (80h | length) |
+    jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
+    cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
+    jne .ev                         ; parts (sh_sysrec)
+    call sh_sysrec
+    jmp short .rec
+.ln:
+    xor al, al
+    stosb
+    mov al, FEVT_LANE
+    stosb
+    mov al, 2
+    stosb
+    mov al, ah
+    stosb
+    mov al, [sh_inw]
+    and al, 7Fh
+    stosb
+    jmp short .rec
+.ev:
+    xor al, al
     stosb
     mov ax, [sh_inw]
     stosb
@@ -2239,6 +2263,69 @@ sh_save:
     mov ah, 0
     jne .x
     add al, SV_DEFER
+.x:
+    ret
+
+; sh_sylen - ES:SI -> a system record: CX = its bytes (16 + 24 a POI + 8 a
+; zone + 16 a table), at most RRSY_MAX. Clobbers AX
+sh_sylen:
+    mov al, [es:si + 3]
+    mov ah, 24
+    mul ah
+    mov cx, ax
+    mov al, [es:si + 4]
+    mov ah, 8
+    mul ah
+    add cx, ax
+    mov al, [es:si + 5]
+    mov ah, 16
+    mul ah
+    add cx, ax
+    add cx, 16
+    cmp cx, RRSY_MAX
+    jbe .x
+    mov cx, RRSY_MAX
+.x:
+    ret
+
+; sh_sysrec - EVT_SYSREC (18.20): RRST_SYS - the system a lane arrived in,
+; the segment's only arrival (RRSRF_LOST) - at DI as events of up to 254
+; bytes: (0, 4, n + 1, part, n bytes). DS = ES = ours. Clobbers AX BX CX DX SI
+sh_sysrec:
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, RRST_SYS
+    call sh_sylen
+    push ds
+    pop es
+    mov dx, [rr_ctx + RRC_STATE]
+    xor bl, bl                      ; the part
+.p:
+    jcxz .x
+    mov ax, 254
+    cmp cx, ax
+    jae .n
+    mov ax, cx
+.n:
+    sub cx, ax
+    push cx
+    mov cx, ax
+    xor al, al
+    stosb
+    mov al, FEVT_SYSREC
+    stosb
+    mov al, cl
+    inc al
+    stosb
+    mov al, bl
+    stosb
+    inc bl
+    push ds
+    mov ds, dx
+    cld
+    rep movsb
+    pop ds
+    pop cx
+    jmp short .p
 .x:
     ret
 
@@ -2727,7 +2814,7 @@ sh_text:
 .flush:
     sub di, sh_ba
     mov [sh_tn], di
-    cmp byte [sh_dim], 0            ; GREYED (18.21): the row ANDed with a
+    cmp byte [sh_dim], 0            ; GREYED (18.22): the row ANDed with a
     je .nd                          ; checkerboard, 55h and AAh by turns - a
     mov cx, di                      ; 1bpp card has no grey (SPEC.md 39.4)
     jcxz .nd
@@ -2943,7 +3030,7 @@ L_R2        equ 36                  ; setup: the third choice line (the area)
 L_C0        equ 38                  ; options: the first line's y
 L_CP        equ 40                  ; db the lines' pitch
 L_CHY       equ 42                  ; options: the hint
-L_RN        equ 44                  ; the title's RUN row (18.21)...
+L_RN        equ 44                  ; the title's RUN row (18.22)...
 L_RF        equ 46                  ; ...and its fact
 L_RS1       equ 48                  ; a run's RESULT: the summary's lines,
 L_RS2       equ 50
@@ -2967,7 +3054,7 @@ sh_lherc:                           ; 720x348: rows 226..347
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
 sh_s_esc:   db 'ENTER SKIRMISH  O OPTIONS  ESC QUITS', 0
-sh_s_cont:  db 'C CONTINUE', 0     ; the RUN row (18.21): 10 cells...
+sh_s_cont:  db 'C CONTINUE', 0     ; the RUN row (18.22): 10 cells...
 sh_s_newr:  db '   N NEW RUN', 0   ; ...and 12, centred as one of 22
 sh_s_fnone: db 'NO SAVED RUN', 0   ; the fact under it (rrgal.title_fact)
 sh_s_fbad:  db 'SAVED RUN REFUSED', 0
@@ -2984,11 +3071,12 @@ sh_s_merit: db '  MERIT +', 0
 sh_s_killed: db 'KILLED', 0
 sh_s_regul: db 'REGULUS', 0
 sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
-sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.21)
+sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
 sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
 sh_s_rsfail: db 'RUN SAVE FAILED E', 0
 sh_s_norun: db 'NOT IN A RUN', 0
+sh_s_nolane: db 'SAVE AFTER THE LANE', 0 ; (F10 in a lane: Esc saves there)
 sh_s_nrun:  db 'NEW RUN', 0
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_nrhint: db '0-F R SEED  ENTER FLY  ESC BACK', 0
@@ -3151,10 +3239,10 @@ SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
 SV sh_gly, RR_GLYPH_BYTES
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
-SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX
+SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
 SV sh_ylen, 2                       ; the system record's bytes in it (N6)
-SV sh_dim, 1                        ; text GREYED (18.21: a checkerboard)
+SV sh_dim, 1                        ; text GREYED (18.22: a checkerboard)
 SV sh_rsq, 1                        ; frames to a run's save (0 none)...
 SV sh_rsx, 1                        ; ...and to the title after it (Esc)
 SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS

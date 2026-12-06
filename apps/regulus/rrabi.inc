@@ -89,14 +89,16 @@ RR_ABI          equ 29          ; the spine refuses a module built with another
                                 ; 25: the RUN block's RRRN_* and
                                 ; RRSNF_RUN (REGULUS-SPEC 18.17, Wave G4),
                                 ; the debugger on Shift+F10, F10 reserved;
-                                ; (26 G6's: the lane); 27: the GALAXY MAP and
+                                ; (26 unused); 27: the GALAXY MAP and
                                 ; the gate's choosing form (Wave G5,
                                 ; REGULUS-SPEC 18.19) - the link's RRSL_LANE,
-                                ; RRSL_SIZE 12, slot M3 28KB; (28 G6's: the
-                                ; lane); 29: the SAVE (Wave G7, REGULUS-SPEC
-                                ; 18.21) - RRSV_RUN, the run record at
-                                ; RR_RUN_OFF (RRRS_*, RRMS_*, RRRW_*), RRRQ_*,
-                                ; RRMT_*, RRSNF_CONT; plain F10 queued
+                                ; RRSL_SIZE 12, slot M3 28KB; 28: the LANE
+                                ; (18.20, Wave G6): RRMO_LANE, the choice
+                                ; flown, RRSRF_LOST, EVT_SYSREC, M2 32 KB;
+                                ; 29: the SAVE (Wave G7, REGULUS-SPEC 18.22) -
+                                ; RRSV_RUN, the run record at RR_RUN_OFF
+                                ; (RRRS_*, RRMS_*, RRRW_*), RRRQ_*, RRMT_*,
+                                ; RRSNF_CONT; plain F10 queued
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -158,7 +160,7 @@ RRS_M1_KB       equ 24
 RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
-RRS_M2_KB       equ 24
+RRS_M2_KB       equ 32          ; (24 until RR_ABI 28: the lane, 18.20)
 RRS_M3_KB       equ 28          ; (20 until RR_ABI 27: the galaxy map, 18.19)
 RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
 
@@ -440,8 +442,10 @@ RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
 RRSL_LANE       equ 10          ; db a GATE's choice (RR_ABI 27, 18.19): the
                                 ;   node + 1 (0 none) - SCR's choosing form
-                                ;   writes it, NAV's next TICK takes it: the
-                                ;   block's lane byte and an EVT_LANE
+                                ;   writes it (a test host may too), NAV's
+                                ;   next TICK takes it in a run's AREA and
+                                ;   writes 0: the block's lane and llen, an
+                                ;   EVT_LANE, and that tick the lane (G6)
 RRSL_SIZE       equ 12
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
@@ -886,7 +890,7 @@ RRSV_SNDCUE     equ 23          ; AL = a CUE (RRCUE_*): slot S is told one
                                 ;   never a sleep late (REGULUS-SPEC 14.3). No
                                 ;   slot S: nothing. COSMETIC: no state moves
 RRSV_RUN        equ 24          ; AL = an RRRQ_*: the RUN RECORD at RR_RUN_OFF
-                                ;   (REGULUS-SPEC 18.21) - SAVE: STATE's RUN
+                                ;   (REGULUS-SPEC 18.22) - SAVE: STATE's RUN
                                 ;   block into it and REGULUS.RUN written (CF=0
                                 ;   AX 0 or RRSV_DEFER; CF=1 AX FERR_*); END
                                 ;   (BL 0 killed, RRRNF_REGULUS won): an ALIVE
@@ -1019,7 +1023,7 @@ RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (interlace on Hercules alone)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 5
-; THE RUN RECORD (REGULUS-SPEC 18.21): the spine's one copy of the save,
+; THE RUN RECORD (REGULUS-SPEC 18.22): the spine's one copy of the save,
 ; right after the options record - db why (RRRW_*), db 0, then REGULUS.RUN's
 ; RRRS_SIZE bytes (tools/rrgal.py save_bytes, load_save). Only the spine
 ; writes it (RRSV_RUN); SHL reads it through RRC_SDS
@@ -1152,7 +1156,7 @@ RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3);
                                 ;   with RRSNF_RUN, the GALAXY's seed
 RRSNF_CONT      equ 0x40        ;   with RUN: CONTINUE - the block's saved
                                 ;   part stands (RRSV_RUN's CONT), NAV makes
-                                ;   its galaxy and node (REGULUS-SPEC 18.21)
+                                ;   its galaxy and node (REGULUS-SPEC 18.22)
 RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
                                 ;   RRSN_SYSSEED into the RUN block and its
                                 ;   home node's system (REGULUS-SPEC 18.17)
@@ -1175,6 +1179,9 @@ RRSR_DATA       equ 16          ;   RRSR_MAX x (db hold 1..255, dw input word)
 RRSR_MAX        equ 1024
 RRSRF_FULL      equ 1
 RRSRF_MID       equ 2           ; the segment starts mid-fight (RRST_RSTART)
+RRSRF_LOST      equ 4           ; (with FULL) the segment's head record is
+                                ; gone - a second lane in it (18.20): F9 saves
+                                ; nothing until the next fresh segment
 RRST_RSTART     equ 3648        ; the segment's START STATE: the block as it
                                 ; was at RRSR_T0 (FLT copies it at a new fight
                                 ; and at a fresh segment), RRST_SIMMAX bytes
@@ -1217,10 +1224,19 @@ RRRN_HOOKS      equ 106         ; 32
 RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none)
 %if RRRS_SUM != RRRS_RUN + RRRN_NODES
-%error "RRRS_SUM is RRRS_RUN + RRRN_NODES (REGULUS-SPEC 18.21)"
+%error "RRRS_SUM is RRRS_RUN + RRRN_NODES (REGULUS-SPEC 18.22)"
 %endif
 RRRN_NAMES      equ 394         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 650         ; 16: the lane in flight (G6)
+RRRN_LANE       equ 650         ; 16: the lane in flight (G6), RRLN_*:
+RRLN_HDR        equ 0           ;   db 1: the recording's head record is
+                                ;   run_stage (the system the segment began
+                                ;   in), 0: RRST_SYS (18.20)
+RRLN_GEN        equ 1           ;   db the destination's generation: 0 idle,
+                                ;   1 under way, 2 made
+RRLN_FIGHTS     equ 2           ;   dw RRST_FIGHTS and RRSR_T0 as NAV last saw
+RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
+RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
+                                ;   (rg_yield's door: 0 everywhere else)
 RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
 RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
 RRRN_SIZE       equ 1690
@@ -1242,7 +1258,8 @@ RRMO_JUMP       equ 6           ; a jump: NAV ticks alone
 RRMO_MAP        equ 7           ; the system map: NAV's screen, no tick
 RRMO_DOCK       equ 8           ; an interaction's screen (docked): no tick
 RRMO_PANEL      equ 9           ; a PANEL that takes the view (17.12): no tick
-RR_NMODE        equ 10
+RRMO_LANE       equ 10          ; a LANE between systems (18.20): NAV ticks
+RR_NMODE        equ 11
 ; the mode flags (the spine's rr_modeflg, a byte a row)
 RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules

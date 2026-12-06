@@ -12,6 +12,10 @@
         12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
         over a ship and a planet, with marks, markers and streaks, in a
         sub-window, drifting frame to frame, the records full, gone), or
+        lane (REGULUS-SPEC 18.20's TUNNEL alone, Wave G6: the packets NAV
+        writes in a lane, rrgal.lane_packet - its squares coming, the bend
+        turning and straightening, the glare - with the lane's dust, frame
+        after frame, a short lane and a long one), or
         file (the scenes in the JSON file $RRSCENES, [[name, scene], ...]:
         tests/regulusprops.py's packets out of a flight), or
         props (REGULUS-SPEC 11.6's GUEST SLOT alone: every prop by id, near,
@@ -289,9 +293,39 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
+    if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.20, G6)
+        lns = lane_scenes()
+        if only is None:
+            lns = [(n, dict(s, NOGLASS=True)) for n, s in lns]
+        out += lns
+    if only == "lane":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("LN")]
     if only == "file":              # RRSCENES: [[name, scene], ...] - another
         out += [(n, s) for n, s in json.load(open(os.environ["RRSCENES"]))]   # tool's
     return out                      # (tests/regulusprops.py: a flight's own packets)
+
+
+def lane_scenes():
+    """REGULUS-SPEC 18.20 (Wave G6): THE TUNNEL - the marker packets
+    rrgal.lane_packet makes (rrnav.asm nv_flane writes the same), with the
+    lane's dust (LANE_NDUST, RRSC_MOVE LANE_MOVE): a lane of map length 19
+    (120 ticks) frame by frame through its start, its middle and its last
+    quarter (the bend straightening, the glare on the nose), and ticks of a
+    long one (127: 291 ticks); then out of the lane, the markers gone."""
+    import rrgal as G_
+    out = []
+    sc0 = {"objects": [], "light": L, "dust": [[0, 0, 0]] * G_.LANE_NDUST, "dseed": 0}
+    def lane(jt, jn, cont):
+        return dict(copy.deepcopy(sc0), navx={"markers": G_.lane_packet(jt, jn, g)},
+                    motion={"move": G_.LANE_MOVE}, CONT=cont)
+    jn = G_.lane_ticks(19)
+    for k, jt in enumerate(list(range(0, 12, 2)) + [30, 31, 32, 60, 61, 88, 90, 100, 110, 116, 118, 119]):
+        out.append(("LN %d/%d" % (jt, jn), lane(jt, jn, k > 0)))
+    jn = G_.lane_ticks(127)
+    for jt in (5, 6, 7, 140, 141, 250, 280, 290):
+        out.append(("LN %d/%d" % (jt, jn), lane(jt, jn, True)))
+    out.append(("LN gone", dict(copy.deepcopy(sc0), navx={}, motion={"move": 40}, CONT=True)))
+    return out
 
 
 def fd_scenes():

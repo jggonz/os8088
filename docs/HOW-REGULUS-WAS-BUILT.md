@@ -1768,11 +1768,87 @@ purpose), the regenerated recordings, `t_regulus_sim`,
 `t_regulus_budget`, the rrgal and rrnav selfchecks. **Not tested:** the
 transit itself (G6's), and a real 5150. Every number above is MartyPC's.
 
+## 2026-12-06 - The lane, and the system made while you fly it (G6, `RR_ABI` 28)
+
+G5 let you choose a neighbour at a gate. G6 takes you there. GO starts a
+LANE: a transit of 3 to 8 seconds by the lane's length, through a tunnel
+of squares that bends a little and straightens before the end, with the
+`lane` song. There is no abort. You come out at the destination's gate,
+with that gate behind you and the sun ahead, the overlay off. That
+system did not exist when you left: NAV made it during the lane
+(REGULUS-SPEC 18.20).
+
+**The system is made in slices.** A system costs the generator 13,000
+to 55,000 instructions on the 8088, too much for one tick. So the
+generator became a coroutine without being rewritten. Three of its loops
+call `rg_yield`. When the tick's budget runs out, `rg_yield` copies the
+generator's stack (return addresses and registers) into the run block
+and returns to the tick. The next lane tick copies the stack back and
+returns into the generator. This works because the generator keeps no
+stack address anywhere, and it takes DS and ES from the tick, so a
+block that moved between ticks is harmless. Over 223 systems of eight
+galaxies the slowest is made in 74 ticks of the shortest lane's 109. In
+the real lanes it was done by tick 55 to 64. No lane has ever reached
+its end with the system unmade.
+
+**The tunnel is a marker packet.** NAV writes squares and a glare into
+the packet the renderer already draws (17.9's markers), so R3D draws the
+tunnel without a line of new code. `rrgal.lane_packet` is the reference.
+The tunnel's frames cost 156 to 246 thousand cycles on average and at
+most 306 thousand, inside the frame budget on every adapter while the
+system is being made: 19 to 31 frames a second.
+
+**The recording carries the new system.** An arrival replaces the whole
+system record, and a replay must not need the generator. So the arrival
+puts the record in the recording as `EVT_SYSREC` parts, and F9 writes
+them. A saved segment can hold only one arrival. A second lane in the
+same segment marks it LOST until the next fresh segment begins.
+
+**What the keys row found.** `regulus-lane` flies three lanes on CGA,
+Hercules and VGA and saves after each one. The second save would not
+replay. FLT starts a fresh segment of the recording in its tick, after
+NAV's, so the segment's start state held NAV's block one tick late, and
+the replay ran a tick ahead. This was older than the lane. Segments
+without a lane only got away with it because nothing in NAV's block had
+changed in that tick. NAV now keeps its block as the tick began and
+writes it into the start state after FLT has begun the segment.
+
+**The join with G5.** G6 was built in parallel with G5, behind a
+placeholder way in: the host poked the link, and a TEMPORARY rule let
+you enter a lane by flying through a gate's ring. G5's choosing form
+landed first. At the merge the temporary rule went. NAV's tick now
+takes G5's choice from the link, and the NAV block's `lane` byte holds
+the destination through the lane. G5's pad byte became `llen`. G5's
+LANE NOT YET OPEN is gone. After an arrival, G opens the map on the new
+node, with JUMPS counting it and the old node drawn as visited. The keys
+row checks that.
+
+**Space.** NAV grew by 1,608 bytes, and slot M2 grew from 24 to 32 KB
+(the owner: "do not scrimp"). NAV is 60% of the new slot, and the launch
+claim is 386 KB. NAV lives in the module cache, so the cache's spare
+room on the tightest machine fell from 12.5 KB to 10.7 KB. That room is
+for the modules still to come. When it runs out, a module that does not
+fit is read off the floppy mid-game, through the return door.
+
+**Not done, and why.** The GENERATING... line on NEW RUN still covers
+only the mode change, not the galaxy's generation, which runs in NAV's
+first tick after the cockpit is drawn. Fixing that means deferring the
+generation a tick, which changes the reference simulation. That is not
+small, so it is left for the owner, as G5 left it.
+
+**Tested.** `regulus-lane-exact` (host, unicorn, red on purpose twice),
+`regulus-lane` (MartyPC on three adapters, red on purpose),
+`regulus-gal-map` through a real GO, `t_regulus_sim` with a three-lane
+recording, and `rrexact`'s 27 tunnel packets on all four renderers.
+**Not tested:** a real 5150, and kern_mega's disks (the lane adds no
+segment arithmetic, but no row has run it there). Every number above is
+MartyPC's or unicorn's.
+
 ## 2026-12-06 - Death, the save and CONTINUE (G7, `RR_ABI` 29)
 
 Until G7 a run lived only as long as the window did. Now it is a file:
 `SYSTEM\APPDATA\REGULUS.RUN` on the game's own disk, 172 bytes, one
-sector (REGULUS-SPEC 18.21). The title gains its RUN row, `C CONTINUE   N
+sector (REGULUS-SPEC 18.22). The title gains its RUN row, `C CONTINUE   N
 NEW RUN`, and under it one line of fact: the saved run's galaxy, where it
 is and its lanes, or why there is nothing to continue. Esc in a run saves
 it and goes to the title. F10 saves it in flight. Death and REGULUS end
@@ -1849,11 +1925,22 @@ the note says `RUN SAVED AT EXIT` and a toast says whether it was. The
 host row runs the service in exactly that state. `regulusmega` was not
 run for this wave.
 
+**Merged with G6 before the last pass.** G6 (the lane) was built beside
+this wave and took 18.20 and 18.21, so the save's section is 18.22. Its
+lane changes the run's saved bytes only at the arrival, and keeps the
+lane and the generator's coroutine stack past the saved part. So a save
+inside a lane is the run as it left the node, and that is what Esc there
+writes: CONTINUE puts you back at that station, the lane not crossed. F10
+inside a lane is refused with `SAVE AFTER THE LANE`: a disk stall of up
+to 1.3 s in the tunnel, while you keep flying, buys nothing Esc does not
+already give. The keys row now flies a real lane before the F10 save, so
+"quit, CONTINUE, same place" is checked at the lane's far end with the
+visited bit it set, and an Esc inside a second lane is checked too.
+
 **Tested.** `regulus-save-exact` (host; red on purpose three ways) and
 `regulus-run-save` (CGA, Hercules and VGA by keys; red on the defect it
-found), with the older run and map rows. **Not tested:** a real 5150, a
-lane saved mid-transit (G6's), and kern_mega's deferred write on the
-guest.
+found), with the older run, map and lane rows. **Not tested:** a real
+5150, and kern_mega's deferred write on the guest.
 
 ## Where it stands now (2026-12-06)
 

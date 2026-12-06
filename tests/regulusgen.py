@@ -42,6 +42,18 @@ gate's CHOOSING form by the offer and by the ring, Esc and GO (the block's
 lane, an EVT_LANE in the ring, the note), and G outside a run refused.
 
     python3 tests/regulusgen.py map [cga] [herc] [vga]
+
+`lane` is the row `regulus-lane` (REGULUS-SPEC 18.20, Wave G6): NEW RUN
+2A17h by keys, then THREE LANES through the door (the host writes
+RRSL_LANE, the destination + 1, into the link - G5's form is to come):
+each a tunnel, the mode row LANE, and an arrival at the destination's gate
+with RRST_SYS that node's record byte for byte (made in slices over the
+lane), the RUN block moved, NAV in a drop-out then AREA at the gate named
+for the system left; after each, F9 - FLIGHT0n.RRC replayed on the host by
+rrnav.play_system, its EVT_SYSREC parts the arrived record and the replay's
+NAV where the guest's is. LANESHOTS=dir keeps the tunnel's frames (a gif's).
+
+    python3 tests/regulusgen.py lane [cga] [herc] [vga]
 """
 import os
 import re
@@ -186,7 +198,7 @@ def to_setup(p):
 
 def to_title(p):
     """Out of a RUN's flight: Esc saves the run and goes to the TITLE
-    (REGULUS-SPEC 18.21); a flight that is not a run's goes to SETUP, and a
+    (REGULUS-SPEC 18.22); a flight that is not a run's goes to SETUP, and a
     second Esc to the title."""
     NK.key(p, "Escape", "the flight -> TITLE")
     d = p.wait(lambda d: d["mode"] in (K["RRMO_TITLE"], K["RRMO_SETUP"]), "TITLE", 20.0)
@@ -608,7 +620,7 @@ def fly_run(m, p, tag, gseed, cyc):
     run = K["RRST_RUN"]
     blk = bytearray(raw[run:run + len(wb)])
     c = G.run_at("run_clock")           # (the run's clock runs from the first
-    blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.21)
+    blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.22)
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -645,6 +657,135 @@ def fly_run(m, p, tag, gseed, cyc):
     return p.block()["slots"]["M2"][0]
 
 
+# =============================================================================
+# THE LANE (the row `regulus-lane`, REGULUS-SPEC 18.20, Wave G6)
+# =============================================================================
+
+def f9_replay(m, p, tag, nn, want_rec, nv_now):
+    """F9; FLIGHT<nn>.RRC off B: replayed by rrnav.play_system -> its events"""
+    import subprocess
+    import tempfile
+    NK.key(p, "F9", "F9: save")
+    p.wait_ticks(120)
+    d = p.block()
+    check(d["err"] == 0, "%s: F9: RRE %d" % (tag, d["err"]))
+    with tempfile.TemporaryDirectory() as td:
+        img, rrc = os.path.join(td, "b.img"), os.path.join(td, "f.rrc")
+        m.pause()
+        try:
+            m.flush(1, path=img)
+        finally:
+            m.run()
+        r = subprocess.run(["mcopy", "-o", "-i", img, "::FLIGHT%02d.RRC" % nn, rrc],
+                           env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+                           capture_output=True, text=True)
+        if not check(r.returncode == 0, "%s: F9 wrote no FLIGHT%02d.RRC (%s)"
+                     % (tag, nn, r.stderr.strip())):
+            return None
+        data = open(rrc, "rb").read()
+    if os.environ.get("RGKEEP"):
+        open(os.path.join(os.environ["RGKEEP"], "%s-lane%d.rrc" % (tag, nn)), "wb").write(data)
+    h = S.parse_rrc(data)
+    evs = []
+    try:
+        ok, msg, fin = N.play_system(data, events=evs)
+    except AssertionError as e:
+        ok, msg, fin = False, "rrnav parted: %s" % e, None
+    parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
+    lanes = [e for e in evs if e[1] == S.EVT_LANE]
+    fnv = N.NavView(fin.nav) if fin else None
+    check(ok and parts == want_rec and fnv and fnv.here == nv_now.here and fnv.mode == nv_now.mode,
+          "%s: FLIGHT%02d.RRC (%d ticks, %d bytes, events %r) replayed by "
+          "rrnav.play_system: %s; its EVT_SYSREC %s the arrived record; the replay's NAV "
+          "here %s mode %s, the guest's %d %d" % (
+              tag, nn, h["ticks"], len(data), [(t, i, len(b)) for t, i, b in evs], msg,
+              "IS" if parts == want_rec else "is NOT", fnv and fnv.here, fnv and fnv.mode,
+              nv_now.here, nv_now.mode))
+    print("regulusgen: %s: FLIGHT%02d.RRC: %d ticks, %d bytes, %d EVT_LANE, %d EVT_SYSREC "
+          "parts; replayed: %s" % (tag, nn, h["ticks"], len(data), len(lanes),
+                                   sum(1 for e in evs if e[1] == S.EVT_SYSREC), msg), flush=True)
+    return evs
+
+
+def lane_one(tag, machine):
+    gseed = 0x2A17
+    shots = os.environ.get("LANESHOTS")
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        p.wait_ticks(2)
+        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        if fly_run(m, p, tag, gseed, None) is None:
+            return
+        g = G.galaxy(gseed)
+        node, seen = g["home"], {g["home"]}
+        run = K["RRST_RUN"]
+        for k in range(3):
+            p.wait_ticks(40)
+            nb = g["nodes"][node]["nb"]
+            to = next((j for j in nb if j not in seen), nb[0])
+            ln = G.lane_len(g, node, to)
+            scene = p.block()["segs"]["SCENE"]
+            m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
+            p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+            RF.shot(m, tag, "l%d-lane" % (k + 1))
+            nfr = 0
+            if shots and k == 0:
+                os.makedirs(shots, exist_ok=True)
+                m.pause()                   # (two displayed frames a capture,
+                try:                        # guest time stopped while it is taken)
+                    while p.block()["mode"] == K["RRMO_LANE"] and nfr < 400:
+                        wd, ht, data = m.fbuf(0)
+                        M.write_png_rgb(os.path.join(shots, "%s-lane-%03d.png" % (tag, nfr)),
+                                        wd, ht, data)
+                        nfr += 1
+                        m.advance(frames=2)
+                finally:
+                    m.run()
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
+            M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+                    guest=20.0)
+            st, nv, d, raw = NK.whole(m, p)
+            want = G.system_bytes(G.generate(G.node_context(g, to)))
+            got = bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + len(want)])
+            kk = next((i for i in range(len(want)) if got[i] != want[i]), None)
+            check(kk is None, "%s: lane %d (%s -> %s): RRST_SYS differs from the node's record "
+                  "at byte %s" % (tag, k + 1, g["nodes"][node]["name"], g["nodes"][to]["name"], kk))
+            gname = ("<" + g["nodes"][node]["name"])[:8]
+            sy = G.generate(G.node_context(g, to))
+            here = sy["pois"][nv.here]["name"] if nv.here != 0xFF else None
+            jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
+            vis = struct.unpack_from("<L", raw, run + K["RRRN_VISITED"])[0]
+            check(here == (">" + g["nodes"][node]["name"])[:8] and raw[run + K["RRRN_NODE"]] == to
+                  and raw[run + K["RRRN_FROM"]] == node and jm == k + 1 and vis >> to & 1
+                  and not nv.flags & N.NVF_OVERLAY,
+                  "%s: lane %d arrived: here %r (want the gate %r), run node %d from %d, "
+                  "jumps %d, visited %08X, overlay %d"
+                  % (tag, k + 1, here, (">" + g["nodes"][node]["name"])[:8],
+                     raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], jm, vis,
+                     nv.flags & N.NVF_OVERLAY))
+            del gname
+            RF.shot(m, tag, "l%d-arrived" % (k + 1))
+            print("regulusgen: %s: lane %d: %s -> %s, length %d (%d ticks)%s; at the gate %s, "
+                  "the record byte for byte" % (tag, k + 1, g["nodes"][node]["name"],
+                                                g["nodes"][to]["name"], ln, N.lane_ticks(ln),
+                                                ", %d frames kept" % nfr if nfr else "", here),
+                  flush=True)
+            p.wait_ticks(300)                   # (past the 256th tick a LOST segment
+            f9_replay(m, p, tag, k, want, NK.nav_now(m, p))     # waits for)
+            seen.add(to)
+            node = to
+
+
 def shift_f10(m, p, what):
     m.key("ShiftLeft", down=True, up=False)
     try:
@@ -679,13 +820,13 @@ def run_one(tag, machine):
         nav_seg = fly_run(m, p, tag, 0x2A17, None)
         if nav_seg is None:
             return
-        # the debugger's key (18.17 amends 6.2, 16; 18.21): plain F10 SAVES
+        # the debugger's key (18.17 amends 6.2, 16; 18.22): plain F10 SAVES
         # THE RUN, it never loads the debugger; Shift+F10 brings DBG in and
         # takes it out
         NK.key(p, "F10", "plain F10")
         p.wait_ticks(6)
         check(p.block()["slots"]["X1"][1] == 0, "%s: plain F10 loaded %r into X1 (it "
-              "is the run's save, 18.21)" % (tag, p.block()["slots"]["X1"]))
+              "is the run's save, 18.22)" % (tag, p.block()["slots"]["X1"]))
         shift_f10(m, p, "Shift+F10: the debugger in")
         try:
             p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
@@ -943,38 +1084,50 @@ def map_one(tag, machine):
                   % (tag, kn, sel, want))
         n0 = struct.unpack_from("<H", NK.whole(m, p)[3], K["RRST_REC"] + K["RRSR_N"])[0]
         NK.key(p, "Enter", "Enter: GO")
-        p.wait(lambda d: d["mode"] == SYSM, "SYSTEM after GO", 10.0)
-        seen = set()
-
-        def said(mm):
-            t = note(mm, p)
-            seen.add(t.split(b"\0")[0])
-            return b"LANE NOT YET OPEN" in t
-        try:
-            M.until(m, said, "the lane's note", guest=4.0, poll=0.02)
-            seen = {b"LANE NOT YET OPEN"}
-            p.wait_ticks(72)             # ...and still said 2 s on (NV_NOTET 3 s)
-            if b"LANE NOT YET OPEN" not in note(m, p):
-                seen.add(note(m, p).split(b"\0")[0])
-        except M.MartyError:
-            print("regulusgen: %s: notes seen after GO: %r" % (tag, seen), flush=True)
+        # GO FLIES THE LANE (G6, 18.20): the link taken by NAV's next tick,
+        # the block's lane and llen, EVT_LANE (0, 80h | llen, node) in the
+        # ring, the mode row LANE; then the arrival at the chosen node
+        LANE = K["RRMO_LANE"]
+        p.wait(lambda d: d["mode"] == LANE, "the lane after GO", 10.0)
         st, nv, d, raw = NK.whole(m, p)
         rec = K["RRST_REC"]
         n1 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
         evs = [bytes(raw[rec + K["RRSR_DATA"] + 3 * i:rec + K["RRSR_DATA"] + 3 * i + 3])
                for i in range(n0, n1)]
         link = scr_link(m, p)
-        check(nv.lane == want and bytes([0, S.EVT_LANE, want]) in evs and link == 0
-              and seen == {b"LANE NOT YET OPEN"},
-              "%s: GO on %d: the block's lane %d, the ring's new records %r, the link %d, "
-              "the notes %r (want lane %d, a record (0, EVT_LANE %d, %d), the link taken, "
-              "LANE NOT YET OPEN)" % (tag, want, nv.lane, evs, link, seen, want,
-                                       S.EVT_LANE, want))
-        RF.shot(m, tag, "g6-go")
+        ln = G.lane_len(g, at, want)
+        check(nv.lane == want and nv.llen == ln and nv.mode == N.NM_LANE
+              and bytes([0, 0x80 | ln, want]) in evs and link == 0,
+              "%s: GO on %d: NAV mode %d, the block's lane %d llen %d, the ring's new records "
+              "%r, the link %d (want NM_LANE, lane %d, llen %d, a record (0, 80h | %d, %d), "
+              "the link taken)" % (tag, want, nv.mode, nv.lane, nv.llen, evs, link, want, ln,
+                                   ln, want))
+        RF.shot(m, tag, "g6-go-lane")
+        p.wait(lambda d: d["mode"] == SYSM, "the arrival", 40.0)
+        M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+                guest=20.0)
+        st, nv, d, raw = NK.whole(m, p)
+        run = K["RRST_RUN"]
+        jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
+        vis = struct.unpack_from("<L", raw, run + K["RRRN_VISITED"])[0]
+        check(raw[run + K["RRRN_NODE"]] == want and raw[run + K["RRRN_FROM"]] == at
+              and jm == 1 and vis >> want & 1 and vis >> at & 1 and nv.lane == 0xFF,
+              "%s: arrived at %d: the RUN block's node %d from %d, jumps %d, visited %08X, "
+              "lane %d (want node %d from %d, 1 jump, both visited, lane FFh)"
+              % (tag, want, raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], jm, vis,
+                 nv.lane, want, at))
+        # THE MAP AFTER: G opens on the new node (here), the old one visited
+        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G after the lane", MAP)
+        check(md == MAP and gal == 1 and sel == want,
+              "%s: G after the lane: mode %d, nv_gal %d, selection %d (want MAP, the new "
+              "here %d)" % (tag, md, gal, sel, want))
+        RF.shot(m, tag, "g7-map-after")
+        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G: back to flight", SYSM)
         if len(FAILS) == nf:
             print("regulusgen: %s: the galaxy map by G (%d steps equal gmap_step), the gate %s's "
-                  "choosing form at %d, GO on %d: lane, EVT_LANE, note" % (
-                      tag, len(GM_ARROWS), sy["pois"][gi]["name"], w0, want), flush=True)
+                  "choosing form at %d, GO on %d: the lane (EVT_LANE, length %d), the arrival, "
+                  "the RUN block, the map's here" % (
+                      tag, len(GM_ARROWS), sy["pois"][gi]["name"], w0, want, ln), flush=True)
         # OUTSIDE A RUN: SETUP's SYS 1234, G refused with NO GALAXY CHART
         to_title(p)
         NK.key(p, "Enter", "TITLE -> SETUP")
@@ -1006,7 +1159,7 @@ def map_one(tag, machine):
 
 
 # =============================================================================
-# THE RUN SAVE (the row `regulus-run-save`, REGULUS-SPEC 18.21, Wave G7): the
+# THE RUN SAVE (the row `regulus-run-save`, REGULUS-SPEC 18.22, Wave G7): the
 # title's RUN row, F10 and Esc's saves against rrgal.save_bytes and the file
 # off the guest's disk, the window closed and opened again (the load, timed),
 # CONTINUE against rrgal.continue_run, death (KILLED, META, RESULT's lines),
@@ -1125,6 +1278,40 @@ def title_c_refused(m, p, tag, what):
           "(CONTINUE is greyed: want the title)" % (tag, what, p.block()["mode"]))
 
 
+def lane_go(m, p, to):
+    """Into the lane to node `to` (the choosing form's GO, as regulus-lane
+    gives it: the link's RRSL_LANE)"""
+    p.wait_ticks(40)
+    scene = p.block()["segs"]["SCENE"]
+    m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
+    p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+
+
+def fly_lane(m, p, tag, g, frm, f10=False):
+    """A lane from `frm` to its first neighbour, flown to the arrival's end;
+    with `f10`, F10 in the lane is refused (SAVE AFTER THE LANE, the
+    record unwritten) -> the node arrived at, or None"""
+    to = g["nodes"][frm]["nb"][0]
+    lane_go(m, p, to)
+    if f10:
+        before = rrec(p)
+        NK.key(p, "F10", "F10 in the lane")
+        p.wait_ticks(4)
+        check(b"SAVE AFTER THE LANE" in note(m, p) and rrec(p) == before,
+              "%s: F10 in a lane: the note %r, the record %s (want SAVE AFTER THE LANE, "
+              "nothing written)" % (tag, note(m, p), "unchanged" if rrec(p) == before
+                                     else "CHANGED"))
+        RF.shot(m, tag, "s1a-lane-f10")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+            guest=20.0)
+    b = run_block(m, p)
+    ok = check(b[G.run_at("run_node")] == to and b[G.run_at("run_from")] == frm,
+               "%s: the lane %d -> %d arrived at run_node %d from %d"
+               % (tag, frm, to, b[G.run_at("run_node")], b[G.run_at("run_from")]))
+    return to if ok else None
+
+
 def save_one(tag, machine, fence=False):
     SP, SH = _maps()
     nf = len(FAILS)
@@ -1145,20 +1332,21 @@ def save_one(tag, machine, fence=False):
         fact_is(m, p, SH, tag, G.title_fact(G.RW_NONE, None), "a fresh disk")
         RF.shot(m, tag, "s0-title-nosave")
         title_c_refused(m, p, tag, "no saved run")
-        # 2. NEW RUN 2A17, the run given some history (2 kills, 3 lanes, two
-        # more systems), F10
+        # 2. NEW RUN 2A17; one LANE flown (G6: node, from, jumps and visited
+        # move at the arrival) - F10 inside it refused - and 2 kills poked;
+        # then F10
         NK.key(p, "KeyN", "TITLE -> NEW RUN")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
         g = G.galaxy(0x2A17)
-        b = run_block(m, p)
-        vis = struct.unpack_from("<I", b, G.run_at("run_visited"))[0] | 0b1010
-        state_poke(m, p, K["RRST_RUN"] + G.run_at("run_kills"),
-                   struct.pack("<HHI", 2, 3, vis))
-        p.wait_ticks(200)                # (the flight's first COMMS line, COMBAT MODE
-                                         # ENGAGED, gone: it covers the note on Hercules)
+        to = fly_lane(m, p, tag, g, g["home"], f10=True)
+        if to is None:
+            return
+        state_poke(m, p, K["RRST_RUN"] + G.run_at("run_kills"), struct.pack("<H", 2))
+        p.wait_ticks(200)                # (the arrival's COMMS lines gone: on
+                                         # Hercules they cover the note)
         spine = p.block()["spine"]
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("F10"), "F10's write")
@@ -1241,7 +1429,35 @@ def save_one(tag, machine, fence=False):
             check(nv.here == hi and st.lkind == N.K_STATION and nv.mode == N.NM_AREA,
                   "%s: CONTINUE: NAV here %d mode %d, the local object %d (want node %d's "
                   "station %d, AREA)" % (tag, nv.here, nv.mode, st.lkind, node, hi))
+            check(node == to and node != g["home"],
+                  "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
         RF.shot(m, tag, "s3-continued")
+        # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
+        # crossed until the arrival, 18.22), the title; C back to that node
+        b0 = run_block(m, p)
+        lane_go(m, p, g["nodes"][to]["nb"][0])
+        NK.key(p, "Escape", "Esc in the lane")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE from the lane", 20.0)
+        p.wait_ticks(3)
+        why, rec = rrec(p)
+        wy, rc = G.load_save(rec)
+        check(wy == G.RW_OK and rc["run"][G.run_at("run_node")] == to
+              and rc["run"][:G.run_at("run_clock")] == b0[:G.run_at("run_clock")]
+              and rc["run"][G.run_at("run_kills"):] == b0[G.run_at("run_kills"):G.run_at(G.RUN_SAVED)],
+              "%s: Esc in a lane: the record (why %d) is not the run as it left node %d"
+              % (tag, wy, to))
+        NK.key(p, "KeyC", "C: CONTINUE after the lane's Esc")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
+               "CONTINUE's flight", 40.0)
+        p.wait_ticks(4)
+        st, nv, d, raw = NK.whole(m, p)
+        if wy == G.RW_OK:
+            gg, wb, wr = G.continue_run(rc)
+            blk = at_clock(raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)], G.save_bytes(wb, meta))
+            sy = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+            check(blk == wb and sy[:len(wr)] == wr and wb[G.run_at("run_node")] == to,
+                  "%s: CONTINUE after a lane's Esc: the block or RRST_SYS is not "
+                  "continue_run's at node %d" % (tag, to))
         # 7. death: KILLED, META, RESULT's lines, CONTINUE greyed
         state_poke(m, p, S.offs_of("phull"), b"\0\0")
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT after the death", 30.0)
@@ -1373,6 +1589,19 @@ def main():
             print("regulusgen: %d FAILED" % len(FAILS))
             sys.exit(1)
         print("regulusgen: save ok (%s)" % ", ".join(only))
+        return
+    if args and args[0] == "lane":      # the row regulus-lane
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    lane_one(tag, machine)
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: lane ok (%s)" % ", ".join(only))
         return
     if args and args[0] == "map":       # the row regulus-gal-map
         only = args[1:] or [t for t, _ in MACHINES]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_save - Regulus Run's RUN SAVE as ASSEMBLED equals the reference,
 `tools/rrgal.py`'s save half, byte for byte, on an 8086 emulated by unicorn
-(REGULUS-SPEC 18.21 in docs/, the row `regulus-save-exact`).
+(REGULUS-SPEC 18.22 in docs/, the row `regulus-save-exact`).
 
 Host only, no MartyPC. Three modules of a private tree, each assembled again
 here with a `[map]` (the image must equal the tree's, byte for byte) so its
@@ -333,19 +333,19 @@ def main():
     bad, flips, ngood = spine(spimg, SS, blks)
     check(not bad, "the spine's fence (rr_rfence, rr_rsum) equals rrgal.load_save on %d good "
           "records, %d single-bit flips and 12 field refusals" % (ngood, flips),
-          "REGULUS-SPEC 18.21: " + "; ".join(bad[:4]))
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad = spine_svc(spimg, SS, blks)
     check(not bad, "rr_sv_run SAVE, END and CONT (deferred, a real-mode bracket's) equal "
           "save_bytes, save_bytes(run_end) and continue_block on %d runs" % len(blks),
-          "REGULUS-SPEC 18.21: " + "; ".join(bad[:4]))
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, n = shl(shimg, SH, blks)
     check(not bad, "SHL's sh_award and sh_rlines equal meta_award and result_lines on %d "
           "blocks (the award's saturation and the clock's cap among them)" % n,
-          "REGULUS-SPEC 18.21: " + "; ".join(bad[:4]))
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, ins = nav_cont(nvimg, seeds)
     check(not bad, "NAV's CONTINUE (rg_cont) equals rrgal.continue_run on %d seeds x 4 nodes "
           "(node 31 held to home), and a second call keeps the cache" % len(seeds),
-          "REGULUS-SPEC 18.21: " + "; ".join(bad[:4]))
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     if ins:
         print("  CONTINUE: %d instructions mean, %d worst (the galaxy and the node's system)"
               % (sum(ins) // len(ins), max(ins)))
