@@ -136707,7 +136707,8 @@ transitions `[te_state]` to `TS_UP` (status `COMn <baud> 8N1`) or `TS_ERR`
 (mapping `AX = 1..9` to a specific reason and restoring region movement).
 While `[te_state] == TS_UP`, the worker pumps TX and RX using the block verbs
 `AL=4` / `AL=5` (§115.1.2, falling back per byte to `AL=3` / `AL=2` on an
-older module answering `AX=5`). Closing sets `[te_want] = 1`; the worker
+older module answering `AX=5`), yielding instead of sleeping 1 tick while serial
+RX is active so high-baud bursts do not overflow the 256-byte ring. Closing sets `[te_want] = 1`; the worker
 transitions to `TS_DOWN`, sets `[te_ser_req] = SR_CLOSE` and wakes the UI
 task, which releases the lease and re-declares the region movable. Window
 destruction and reboot rely on §115.2's kernel-side `ser_release_inst`.

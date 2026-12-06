@@ -1165,6 +1165,11 @@ te_worker:
     mov bx, [te_win]
     call OSAPI_TASK_ALIVE           ; the death door: may never return
     call te_step
+    cmp byte [te_ser_act], 0        ; active serial burst: yield, don't sleep
+    je .sleep                       ; 55 ms (keeps 256-byte RX ring drained at
+    call OSAPI_TASK_YIELD           ; 38400-115200 baud; idle sleeps 1 tick)
+    jmp .loop
+.sleep:
     mov ax, 1
     call OSAPI_TASK_SLEEP
     jmp .loop
@@ -1182,6 +1187,7 @@ te_step:
                                     ; door is the one driver entry point handed
                                     ; the CALLER's segment (SPEC.md 20.11)
     mov byte [te_dirty], 0
+    mov byte [te_ser_act], 0
     cmp byte [te_ser_req], SR_CLOSE ; backstop if a close wake was dropped
     jne .disp
     mov bx, [te_win]
@@ -1293,6 +1299,7 @@ te_step:
     je .netrx
     call ts_rx
     jcxz .done                      ; empty UART is never a hangup
+    mov byte [te_ser_act], 1        ; drain bursts without a 55 ms sleep gap
     jmp short .gotrx
 .netrx:
     mov al, [te_hnd]
@@ -2483,7 +2490,8 @@ te_ser_port equ te_ser_req + 1        ; byte: 1 = COM1, 2 = COM2
 te_ser_div  equ te_ser_port + 1       ; byte: 8250 divisor (115200 / baud)
 te_ser_bidx equ te_ser_div + 1        ; byte: active session baud index
 te_ser_old  equ te_ser_bidx + 1       ; byte: 1 = older SERIAL.DRV (no blk verbs)
-te_baud_idx equ te_ser_old + 1        ; byte: Serial menu default baud (0..8)
+te_ser_act  equ te_ser_old + 1        ; byte: 1 = serial RX active this pass
+te_baud_idx equ te_ser_act + 1        ; byte: Serial menu default baud (0..8)
 te_echo     equ te_baud_idx + 1       ; byte: 1 = Local Echo enabled
 te_ecb      equ te_echo + 1           ; TS_ECSZ (32): local-echo ring
 te_serstat  equ te_ecb + TS_ECSZ      ; 16: "COMn <baud> 8N1" status string
