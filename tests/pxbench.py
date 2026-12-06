@@ -180,9 +180,19 @@ def session(disk, pics, work, machine=None):
         # is more to compose, and the zoom step read 1.05 s against a 1.00 s
         # ceiling for that reason alone. Restored, the bench measures what
         # its ceilings describe.
+        # **PiXEL MAY REFUSE.** A restore is asked of the window's own size
+        # negotiator (SPEC.md 11.95, "it asks the window - twice, and the
+        # second answer can be no"), and PiXEL's answered no in the re-run:
+        # the record stayed 640x178. Then the bench measures the window the
+        # user actually gets, and says so - a figure over its ceiling there
+        # is a finding about CGA's default, not a harness fault.
         w = ui.window("PiXEL")
         if w.x == 0 and w.w >= os88geom.word(m, "vid_w", S):
-            ui.unzoom(w)
+            try:
+                ui.unzoom(w)
+            except os88ui.UIError:
+                print("  PiXEL declined the restore: measuring the ZOOMED "
+                      "640-wide window CGA opens (SPEC.md 11.95)")
             M.until(m, lambda _: px.idle(), "the restored canvas",
                     poll=0.05, limit=120)
         ui.settle()

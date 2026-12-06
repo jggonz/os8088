@@ -159,9 +159,9 @@ def main():
 
         def front(win, what):
             pt = uncovered(m, S, win, prefer_title=True)
-            if pt is None:
-                print("FAIL: %s is wholly covered; cannot raise it" % what)
-                raise SystemExit(1)
+            if pt is None:          # SPEC.md 11.95: a CGA window opened
+                dispcp.raise_covered(m, mo, S, win.i)   # zoomed over it
+                return
             mo.click(*pt, settle=0)
             done(m)
 

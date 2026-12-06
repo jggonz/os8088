@@ -350,7 +350,9 @@ def main():
                        for o in os88geom.windows(m, S))
 
         if a.hide:
-            mo.click(*os88geom.tile_xy(m, win, S))
+            tx, ty = os88geom.tile_xy(m, win, S)        # CGA hides the Dock
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # (SPEC.md 30.6)
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: not shown(), "the target hidden",
                             limit=20)
             os88marty.pace(m, 1.0)
@@ -430,7 +432,9 @@ def main():
                              "with the package standing in it"
                              % (k, loose[0], len(loose), len(standing)))
         if a.hide:
-            mo.click(*os88geom.tile_xy(m, win, S))
+            tx, ty = os88geom.tile_xy(m, win, S)        # CGA hides the Dock
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # (SPEC.md 30.6)
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: shown(), "the target raised",
                             limit=20)
             os88marty.ui_done(m)
