@@ -1,0 +1,22 @@
+# PrintWorks XT asset and font provenance manifest
+
+## UI Fonts (reused directly as source)
+- `apps/win16/fonts/dlg08.txt`, `dlg10.txt`, `dlg13.txt`, `sys12.txt`
+  Source: Wine System / MS Sans Serif bitmap strikes (LGPL-2.1-or-later), shared as source from `apps/win16/fonts/`.
+
+## Document Typography — 8 Families (reused directly as source)
+0. **Roman** — `apps/pagedesk/fonts/serif-r-14.t88`, `serif-b-14.t88` (Liberation Serif 2.1.5, SIL OFL 1.1)
+1. **Sans** — `apps/pagedesk/fonts/sans-r-14.t88`, `sans-b-14.t88` (Liberation Sans 2.1.5, SIL OFL 1.1)
+2. **Courier** — `apps/pagedesk/fonts/mono-r-14.t88`, `mono-b-14.t88` (Liberation Mono 2.1.5, SIL OFL 1.1)
+3. **Script** — `apps/pagedesk/fonts/serif-i-16.t88`, `serif-bi-16.t88` (Liberation Serif Italic 2.1.5, SIL OFL 1.1)
+4. **Banner** — `apps/pagedesk/fonts/serif-b-24.t88` (Liberation Serif Bold 24px display, SIL OFL 1.1)
+5. **Poster** — `apps/pagedesk/fonts/sans-b-24.t88` (Liberation Sans Bold 24px display, SIL OFL 1.1)
+6. **Narrow** — `faces/archivo.t88` (Archivo Narrow Bold, SIL OFL 1.1)
+7. **Charter** — `faces/charter.t88` (Charter serif, SIL OFL 1.1 / repository license)
+
+See `apps/pagedesk/fonts/LICENSES.txt` and `faces/LICENSES.txt` for full license texts.
+
+## Clipart (64 items across 8 categories), Borders (16 styles), Icons (16 tools + 9 project thumbnails)
+- Original procedural / hand-authored pixel art generated deterministically by `tools/os88pwart.py` (pure Python stdlib, MIT / repository license).
+- Every clipart item ships with both a 16-color EGA/VGA bitmap (index 13 = transparent) and an explicit 1-bit monochrome bitmap (crisp outlines + intentional ordered stipple shading) plus a pre-rendered thumbnail.
+- Design references stored in `docs/printworks/reference/` (`main-vga.png`, `display-mode-concepts.png`, `art-reference.png`) are visual direction only and are never shipped in runtime packages.

@@ -403,6 +403,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | PAGEDESK | `apps/pagedesk/pagedesk.asm` | §129 | no |
 | PAINT | `apps/paint/paint.asm` | §42 | yes |
 | PIANO | `apps/piano/piano.asm` | §36 | yes |
+| PRINTWRK | `apps/printwrk/printwrk.asm` |  | no |
 | PiXEL | `apps/pixel/pixel.asm` | §106 | yes |
 | Pixelstein 3D | `apps/pixelstein/pxgame.asm` | §97 | no |
 | Pixelstein 3D | `apps/pixelstein/pxstein.asm` | §97 | yes |

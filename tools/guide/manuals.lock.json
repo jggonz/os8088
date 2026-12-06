@@ -997,6 +997,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "PRINTWRK_O88": {
+  "sources": [
+   "apps/printwrk"
+  ],
+  "stamped": "c2696fefd",
+  "strings": "33ddc661d94b180e",
+  "why": "New PrintWorks XT manual page written against apps/printwrk/"
+ },
  "PXSTEIN_O88": {
   "sources": [
    "apps/pixelstein"

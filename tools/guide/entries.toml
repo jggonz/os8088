@@ -1858,6 +1858,12 @@ kind = "program"
 summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
 short = "Vintage-computer trading game"
 
+["PRINTWRK.O88"]
+title = "PrintWorks XT"
+kind = "program"
+summary = "Desktop publishing for greeting cards, banners, signs, calendars, labels, letterhead, envelopes, certificates and flyers, with 8 fonts, 64 clipart pieces, 16 borders, print preview, PBM export and Epson ESC/P printing."
+short = "Cards, banners, calendars and flyers"
+
 # --- carried back from the website's guide, where these were first written --
 
 ["2B99.BAS"]
@@ -1985,6 +1991,12 @@ title = "Byteopoly"
 kind = "folder"
 summary = "Byteopoly, the board game about trading vintage computers."
 short = "Byteopoly"
+
+["PRINTWRK/"]
+title = "PrintWorks XT"
+kind = "folder"
+summary = "PrintWorks XT desktop publishing."
+short = "PrintWorks XT"
 
 ["CARDS.MF"]
 title = "Cards manifest"

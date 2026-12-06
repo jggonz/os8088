@@ -11817,6 +11817,57 @@ $(BUILD)/breadxt-check360.img: $(BUILD)/breadxt.o88 $(BREADXTFILES) $(BUILD)/bbn
 	@python3 tools/os88disk.py --verify $@
 .PHONY: breadxtcheckdisk
 
+# --- PrintWorks XT, desktop publishing for os8088 (docs/PRINTWORKS-SPEC.md) ---
+$(eval $(call CC_PACKAGE,printwrk,printwrk,PRINTWRK.OVL,$(BUILD)/PWCORE.BIN,part,$(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN))
+PRINTWRKSRC := $(wildcard apps/printwrk/*.c apps/printwrk/*.h)
+PWARTPARTS  := $(BUILD)/PWCORE.BIN $(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN
+$(PWARTPARTS) apps/printwrk/pw_art_ids.h apps/printwrk/icon.inc apps/printwrk/assoc.inc apps/printwrk/glyph.inc: \
+        tools/os88pwart.py tools/pw_clipart.py \
+        $(wildcard apps/win16/fonts/*.txt) $(wildcard apps/pagedesk/fonts/*.t88) \
+        faces/archivo.t88 faces/charter.t88 | $(BUILD)
+	python3 tools/os88pwart.py build --build-dir $(BUILD) --app-dir apps/printwrk
+$(BUILD)/printwrk.raw.asm: $(PRINTWRKSRC) apps/printwrk/pw_art_ids.h apps/cc/gk.h
+$(BUILD)/printwrk.bin: $(wildcard apps/printwrk/*.inc) apps/printwrk/icon.inc \
+                       apps/printwrk/assoc.inc apps/printwrk/glyph.inc \
+                       apps/breadxt/draw.inc apps/cc/gk.inc apps/os88ui.inc \
+                       apps/os88img.inc apps/os88rgb.inc
+
+#> [Applications] printworks :: PrintWorks XT desktop publishing (cards, banners, calendars, printing)
+printworks: $(BUILD)/printwrk.o88
+PRINTWRKSAMP := $(addprefix $(BUILD)/pwsamp/,BIRTHDAY.PWX BANNER.PWX YARDSALE.PWX CALENDAR.PWX LABELS.PWX LETTERHD.PWX ENVELOPE.PWX CERT.PWX BAKESALE.PWX)
+PRINTWRKFILES := $(BUILD)/printwrk.o88
+#> [Applications] printworksdisk :: PrintWorks XT software disk in all four floppy geometries
+printworksdisk: $(BUILD)/printwrk.img $(BUILD)/printwrk720.img $(BUILD)/printwrk120.img $(BUILD)/printwrk360.img
+$(BUILD)/printwrk.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/printwrk720.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 720 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/printwrk120.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1200 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/printwrk360.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
+	@python3 tools/os88disk.py --verify $@
+
+$(BUILD)/pwhost/t_printwrk: apps/printwrk/hosttest/t_printwrk.c $(PRINTWRKSRC) apps/printwrk/pw_art_ids.h
+	@mkdir -p $(BUILD)/pwhost
+	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+		-DPW_HOST_TEST -I apps/printwrk -I apps/printwrk/hosttest $< -o $@
+
+$(BUILD)/pwsamp.stamp: $(BUILD)/pwhost/t_printwrk
+	@mkdir -p $(BUILD)/pwsamp
+	$(BUILD)/pwhost/t_printwrk --emit-samples $(BUILD)/pwsamp
+	@touch $@
+
+#> [Test] printworkshost :: PrintWorks XT host tests (PWX codec, geometry, calendars, undo, ESC/P & PBM oracles)
+printworkshost: $(BUILD)/pwhost/t_printwrk
+	$(BUILD)/pwhost/t_printwrk
+	python3 tools/pw_escp_decode.py --selfcheck $(BUILD)/pwhost
+
+.PHONY: printworks printworksdisk printworkshost
+
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------
 # One C package, BYTEOPLY.O88: the resident image, an eager embedded overlay
 # (73.14.2) and the art as a lazy part after it (131.10), Breadboard XT's
@@ -19949,7 +20000,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
                $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
-               $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
+               $(BUILD)/byteoply.o88 $(BUILD)/printwrk.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
@@ -19959,6 +20010,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(BUILD)/recorder.o88 $(BUIL
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
+               $(addprefix PRINTWRK:,$(BUILD)/printwrk.o88) \
                $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
                $(addprefix SCRIBE:,$(SCRIBEDISK)) \

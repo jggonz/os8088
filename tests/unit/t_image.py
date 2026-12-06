@@ -148,7 +148,8 @@ OPTIONAL_DATA = ["pagedesk.img", "pagedesk120.img", "pagedesk720.img",
                  # plan in tools/os88xmdisk.py: one disk at 1.44MB and 1.2MB,
                  # two at 720KB, four at 360KB
                  "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
-                 "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img"]
+                 "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img",
+                 "printwrk.img", "printwrk120.img", "printwrk720.img", "printwrk360.img"]
 
 
 class Vol:
