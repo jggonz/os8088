@@ -139,6 +139,7 @@ def main():
         wx, wy, _, _ = dispcp.win_rect(m, S, ds)
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name=NAME)
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
         sl = dispcp.win_list(m, S, check=False)[-1]     # SHEET's, in front
         seg = m.read(S("wm_wins") + sl * WIN_SIZE + W_SEG, 2)
         seg = seg[0] | (seg[1] << 8)

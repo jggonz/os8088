@@ -376,9 +376,10 @@ def roundtrip(a):
 
         def raise_win(slot, title=False):
             pt = uncovered(m, S, win(slot), prefer_title=title)
-            if pt is None:
-                raise RuntimeError("window %d is wholly covered" % slot)
-            mo.click(*pt)
+            if pt is None:          # SPEC.md 11.95: buried under a window
+                dispcp.raise_covered(m, mo, S, slot)    # CGA opened zoomed
+            else:
+                mo.click(*pt)
             os88marty.settle(m)
 
         dispcp.open_named(m, mo, S, os88marty.settle, *disk,

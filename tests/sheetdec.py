@@ -275,6 +275,7 @@ def main():
         def open_file(name):
             dispcp.open_named(m, mo, S, M.settle, wx, wy, name=name)
             M.settle(m, limit=240)
+            SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
 
         def save_as(kind, name, before=None):
             SF.menu(m, mo, SF.FILE_MENU[0], SF.FILE_MENU[1], SF.SAVE_AS[0],

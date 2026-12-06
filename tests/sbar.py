@@ -133,9 +133,15 @@ if DLG:
         ui.open("..", expect="nav", win=w)          # MEDIA -> B:\
         ui.open("APPS", expect="nav", win=w)        # ...a folder that pages
         ui.settle()
-        cx, cy = w.x + 1, w.y + TITLE_H
+        # A chooser as wide as the screen has NEITHER side border (SPEC.md
+        # 11.95.2/11.95.3) - which is how CGA opens it, zoomed to the band
+        # (11.95) - so its content starts at W_X and is W_W wide, not W_X+1
+        # and W_W-2. The bar is checked where the CGA user sees it.
+        span = w.x == 0 and w.w >= ui._word("vid_w")
+        cx, cy = (w.x if span else w.x + 1), w.y + TITLE_H
+        cw = w.w if span else w.w - 2
         listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-        x2 = cx + (w.w - 2 - os88geom.FM_CHCOLW) - 1
+        x2 = cx + (cw - os88geom.FM_CHCOLW) - 1
         x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
         print(f"  bar {x1},{y1} .. {x2},{y2}   ({len(ui.listing(w))} rows)")
         r = rows(m)

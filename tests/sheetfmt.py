@@ -337,6 +337,24 @@ def open_shin(m, mo, name="SHIN.SLK"):
     ds = dispcp.win_list(m, S)[-1]
     wx, wy, _, _ = dispcp.win_rect(m, S, ds)
     dispcp.open_named(m, mo, S, M.settle, wx, wy, name=name)
+    unzoom_sheet(m, mo)
+
+
+def unzoom_sheet(m, mo):
+    """Restore the front window (SHEET, just opened) out of SPEC.md 11.95's
+    zoomed state; a no-op for a window that does not span the display.
+
+    On CGA a resizable window OPENS zoomed to the whole band, and SHEET is
+    one. Every sheet row was written against the window SHEET used to open -
+    at (55, 20), not spanning the screen - and reads the grid off the glass
+    (glass.grid's 100..500 probe), presses SHEET's bar at measured points
+    and hangs a pull-down past the window's bottom edge. Restored, the
+    window is the one those rows were measured on; the title double-click
+    is what the guide tells a CGA user to do."""
+    S = lambda n: m.sym(n)
+    sl = dispcp.win_list(m, S, check=False)[-1]
+    dispcp.unzoom(m, mo, S, sl)
+    M.settle(m)
 
 
 # =============================================================================

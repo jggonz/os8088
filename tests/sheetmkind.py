@@ -183,6 +183,7 @@ def main():
 
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name="MAC.BIF")
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
         shot("1-macro")
         own = [(sheet_byte("sh_dockind"), sheet_byte("sh_showformulas"))]
         saved["MAC"] = save("MAC.BIF", files["MAC.BIF"])

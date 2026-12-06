@@ -155,6 +155,7 @@ def main():
         for i, name in enumerate(FILES):
             if i == 0:
                 dispcp.open_named(m, mo, S, M.settle, wx, wy, name=name)
+                SF.unzoom_sheet(m, mo)      # SPEC.md 11.95: CGA opens it zoomed
             else:
                 # what the dialog lists: the kernel's species filter drops
                 # hidden and system files (ASSOC.DAT) from every listing
