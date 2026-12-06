@@ -106,6 +106,10 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     M.quiesce(m, lambda: m.disk().get("reads"), guest=1.0,
               what="Word to finish reading WELCOME.DOC")
     M.settle(m)
+    # SPEC.md 11.95: CGA opens Word zoomed to the band, and every leg here
+    # arranges its case (the top row, the note's place) on the window the
+    # row was written against - the restored rect, as wdtype does
+    dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1]); M.settle(m)
 
     def find_seg():
         raw = m.read(S("inst_tab"), 32*12)
