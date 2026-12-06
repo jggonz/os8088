@@ -92,6 +92,14 @@ NP_MK       equ NP + 464        ; 6 x 8: the marker list (RRSNM_* layout)
  %error "rrnav: NAV's derived scratch outgrew RRST_NPRIV"
 %endif
 
+; the NAV block's flags (rrnav.py NVF_*; rrnav.inc checks each against it)
+NVF_OVERLAY equ 1               ; the overlay
+NVF_CONTACT equ 2               ; an enemy in contact
+NVF_OFFER   equ 4               ; an interaction on offer
+NVF_LONG    equ 8               ; the spool is the long one (an escape)
+NVF_START   equ 16              ; the flight's first tick
+NVF_TAB     equ 32              ; Tab's latch
+
 NV_NOTET    equ 110             ; ticks a refusal's or an event's note stays: 3 s
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -3543,6 +3551,7 @@ nv_sdec:
     xor cx, cx
     mov bx, 10
 .d:
+    ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
     xor dx, dx
     div bx
     push dx

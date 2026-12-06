@@ -4933,5 +4933,16 @@ the target's lines (rrvidhud.inc, +11 bytes of VIDH: 87.4% of its slot).
 in NAV reads a file or adds to a segment, its pack rides in its image -
 17.13 - and its tables are read through its DS, but no session ran there);
 86Box; an EGA; the map, the dock screen and the launch (N6); SHL's F9 with
-the system record (17.14); a Skirmish's off-cost (below).
+the system record (17.14).
+
+**A Skirmish pays no navigation** (5.4; `rrbench.py offcost`, this tree
+against the N3 merge f95718ff6, frames 20-23 of the planet scene stepped
+instruction by instruction on CGA, Hercules and VGA): NAV runs not one
+instruction there (no Skirmish row names slot M2; `JUMP`'s row and the
+spine's `RRMF_CKPT` test are not reached). The gate names three routines
+over its 20-cycle line, all the COCKPIT's and SHL's fixes of this wave, not
+navigation: VID's `vid_derive` +52 to +58 cycles a frame (the
+`RRSIF_NOTGT` test and the target lines' skip, 17.18's finding) and SHL's
+`sh_notet` -4 (its own serial's compare). A Skirmish frame is 300,000
+cycles and more; those 60 are VID's to keep or to move behind its JNE.
 

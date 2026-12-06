@@ -2588,6 +2588,11 @@ def emit_tick():
           ('NV_SIMVER', S.RR_SIMVER), ('NV_LIGHT0', R.DEFAULT_LIGHT[0]),
           ('NV_LIGHT1', R.DEFAULT_LIGHT[1]), ('NV_LIGHT2', R.DEFAULT_LIGHT[2])]
     for n, v in eq:
+        if n.startswith('NVF_'):            # (the source defines the flags, so
+            L.append('%%if %s != %d' % (n, v))  # t_bits sees them; this
+            L.append(' %%error "rrnav.asm: %s is not rrnav.py\'s %d"' % (n, v))
+            L.append('%endif')              # checks them)
+            continue
         L.append('%-19s equ %d' % (n, v))
 
     def rows(label, vals, kind='dw', per=12):

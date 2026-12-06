@@ -208,26 +208,32 @@ def fight(m, p, tag):
 
 
 def scene(m, p):
-    """SCENE (the packet and the instrument block) as FRAME writes it from
-    the blocks as they stand: read a frame apart until two reads agree on
-    the objects, the backdrop and RRSI's flags - a read can land INSIDE a
-    FRAME (the guest is paused wherever it is), half written."""
-    def rd(mm):
-        return bytes(mm.read(p.block()["segs"]["SCENE"] << 4, 1024))
-
-    def key(sc):
-        return sc[K["RRSC_NOBJ"]:K["RRSC_NOBJ"] + 1] + \
-            sc[K["RRSC_OBJ"]:K["RRSC_BD"] + 4] + \
-            sc[K["RRSI"] + K["RRSI_FLAGS"]:K["RRSI"] + K["RRSI_FLAGS"] + 1]
-    last = None
-    for _ in range(12):
-        f0 = p.block()["frames"]
-        p.wait(lambda b: b["frames"] >= f0 + 1, "a frame", 10.0)
-        sc = M.heap_read(m, rd, "the Regulus SCENE segment")
-        if last is not None and key(sc) == key(last):
-            return sc
-        last = sc
-    return last
+    """SCENE (the packet and the instrument block) as a WHOLE frame left it:
+    the guest stopped by a breakpoint at the frame loop's end (every FRAME
+    stage run, the mailbox not yet) - a read anywhere else can land between
+    FLT's FRAME and NAV's (Wave N4: NAV's FRAME writes into FLT's packet),
+    or inside one, half written. The host holds the clock: the state does
+    not move between frames."""
+    if not hasattr(scene, "fend"):
+        L = open(os.path.join(ROOT, "build", "regulus.lst")).read().split("\n")
+        k = next(n for n, ln in enumerate(L)
+                 if "call rr_mailbox" in ln and "between frames" in ln)
+        while not re.match(r"\s*\d+ ([0-9A-F]{8}) 30C0", L[k]):
+            k -= 1
+        scene.fend = int(re.match(r"\s*\d+ ([0-9A-F]{8})", L[k]).group(1), 16)
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"],
+                    "off": scene.fend}])
+    try:
+        for _ in range(2):          # (the first stop may close a frame begun
+            if m.stopped():         # before the state was poked)
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end",
+                    guest=20.0)
+        sc = bytes(m.read(p.block()["segs"]["SCENE"] << 4, 1024))
+    finally:
+        m.breakpoints([])
+        m.run()
+    return sc
 
 
 def shot(m, tag, name):
@@ -243,6 +249,12 @@ def frame_check(m, p, ref, fs, area, tag, what):
     """FRAME's object list against rrsim.frame_objects."""
     sc = scene(m, p)
     exp = rrsim.frame_objects(ref, area, fs)
+    # NAV's FRAME follows FLT's in SYSTEM (Wave N4, REGULUS-SPEC 17.9): the
+    # area's backdrop into a packet FLT left without one, and the local
+    # object close up made LARGE (rrnav.nav_packet, big_level)
+    g = rrnav.guest_geom(1 if tag == "herc" else 2)
+    nav = rrnav.nav_packet(ref, rrnav.KESTREL, g, "system")
+    big = rrnav.big_level(ref, g)
     nobj = sc[K["RRSC_NOBJ"]]
     ok = check(nobj == len(exp["objs"]), "%s: %s: %d objects in the packet, "
                "rrsim.frame_objects %d (the arbiter %d; the guest's models "
@@ -263,6 +275,8 @@ def frame_check(m, p, ref, fs, area, tag, what):
                        "%s: %s: object %d is not the held place (%r)"
                        % (tag, what, i, got)) and ok
             continue
+        if i == 1 and big:
+            o = dict(o, level=o["level"] | big)
         ok = check(all(got[k] == o[k] for k in ("model", "level", "centre",
                                                 "basis", "range")),
                    "%s: %s: object %d is %r, rrsim %r" % (tag, what, i, got,
@@ -270,6 +284,8 @@ def frame_check(m, p, ref, fs, area, tag, what):
     bk = sc[K["RRSC_BD"] + K["RRSB_KIND"]]
     wk = {None: 0, "sun": 1, "planet": 2, "nebula": 3}[
         exp["backdrop"] and exp["backdrop"]["kind"]]
+    if not wk and nav["bd"]:
+        wk = nav["bd"][0][0]
     ok = check(bk == wk, "%s: %s: backdrop kind %d, rrsim %d"
                % (tag, what, bk, wk)) and ok
     notgt = bool(sc[K["RRSI"] + K["RRSI_FLAGS"]] & K["RRSIF_NOTGT"])
