@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 12          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 14          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -298,6 +298,11 @@ RR_SIMVER = 12          # 2: four bolts, backdrops not turned, one bolt loop
                         # 12: NAV's tick - out of subspace (an arrival,
                         #    an interception, an abort) the overlay goes
                         #    OFF (17.6, the owner 2026-12-06)
+                        # 14: NAV's tick - only an interception or an abort
+                        #    earns the SEG_GRACE decisions skipped; an
+                        #    arrival none (NAV plan 7.2: a fight is never
+                        #    followed at once by another). Measured 4
+                        #    interceptions in 44 jumps under 12
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 

@@ -5518,8 +5518,11 @@ x = (((r3 >> 4) & 15) - 8) * 800;   y = ((r3 & 15) - 8) * 500;   z = ENEMY_HU - 
 in the player's frame, hu: about 10 km out, inside 20 degrees of the nose,
 inside `FENCE`. The same seed gives the same decisions, draws and result,
 and the odds a route shows are its zones' own *(checked over 1,500 seeds a
-route)*. After any drop-out the next `SEG_GRACE` (2) decision points are
-skipped.
+route)*. After an interception or an abort the next `SEG_GRACE` (2)
+decision points are skipped; an arrival skips none (`RR_SIMVER` 14: until
+then every drop-out set it, so every jump after the first lost its first
+two decisions - 4 interceptions measured in 44 jumps where the zones give
+about 13).
 
 **The drop-out** - arrival, abort or interception - is `JT_DROP` (18)
 ticks: the area is built at P (17.4), the nose stays where it is, and at an
@@ -6465,10 +6468,10 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   input word); FLT appends it in `SYSTEM` and in `JUMP` (Wave N4: FLT ticks
   in both rows, 17.7) - the word FLT flew by, after NAV's substitution.
 - **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
-  `RRC1`), `RR_SIMVER` (8 then, 12 now: 10 the area things, 12.10; 11
+  `RRC1`), `RR_SIMVER` (8 then, 14 now: 10 the area things, 12.10; 11
   Wave N6's SYSTEM rules - 10 was written in this document but never set
   in `rrsim.py` until 2026-12-06; 12 the overlay off out of subspace,
-  17.6), the start state's length 512, and in its six
+  17.6; 14 the grace after an interception or an abort only, 17.8), the start state's length 512, and in its six
   spare bytes: dw the system record's length (0: a Skirmish), dw its
   CRC-16, 2 x 0. The scenario word is player << 8 | enemy, the enemy 0FFh
   for a flight begun with no enemy (a `SYSTEM` flight).
@@ -8048,6 +8051,14 @@ frame in the routines one tree has. KESTREL's flight pays one byte test
 
 **`GENVER`** stays 1: G1-G3 moved no record byte (the hail template and
 the TEXT rows are not part of the record). Stage 1 bumps neither
-**`RR_ABI`** (20 when G1 began; 21 is the sound work's, merged after) nor
-**`RR_SIMVER`** (12): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
+**`RR_ABI`** (20 when G1 began; 21 and 22 are the sound and field work's,
+merged after) nor **`RR_SIMVER`** for itself (12; 14 is 17.8's grace fix,
+carried on the same branch): `RRSN_SYSSEED` and `RRSNF_GEN` lie outside the start
 state, and no tick rule changed.
+
+**Interceptions after 17.8's grace fix** (`RR_SIMVER` 14), one host
+harness for both (a chain of jumps POI to POI from each arrival, an
+interception re-flown under the next seed): KESTREL **12 in 60** jumps,
+twenty generated systems **60 in 400**. Generated systems run a little
+cooler than KESTREL, so their zone dangers were not retuned (the belt's
+90 and the lane's 48 remain the levers).

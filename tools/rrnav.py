@@ -2280,8 +2280,8 @@ def nav_tick(st, sy, inp):
             nv.mode = NM_DROP           # the overlay OFF (RR_SIMVER 12, 17.6)
             nv.timer = JT_DROP
             nv.charge = CHARGE_T
-            nv.grace = SEG_GRACE
-            ev.mode = MO_SYSTEM
+            nv.grace = 0 if drop[0] == 'arrive' else SEG_GRACE  # (RR_SIMVER 14:
+            ev.mode = MO_SYSTEM         # only a fight or an abort earns one)
             ev.event = drop
     elif mode == NM_DROP:
         if nv.timer:
@@ -2915,7 +2915,7 @@ def selfcheck():
     rnd = random.Random(3)
     fl = new_flight(sy, seed=11)
     start = S.unpack_start(S.pack_start(fl))
-    words, seen = [], set()
+    words, seen, graced = [], set(), set()
     while len(words) < 6000:
         r = rnd.random()
         inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
@@ -2928,9 +2928,36 @@ def selfcheck():
             assert out2 == out and S.pack_start(twin) == S.pack_start(fl), (len(words), inp, out)
             if ev.event:
                 seen.add(ev.event[0])
+                if NavView(fl.nav).mode == NM_DROP and ev.event[0] != 'depart':
+                    g = NavView(fl.nav).grace   # (RR_SIMVER 14: the grace
+                    assert g == (0 if ev.event[0] == 'arrive' else SEG_GRACE), \
+                        (ev.event[0], g)        # is a fight's or an abort's)
+                    graced.add(ev.event[0])
             S.tick(fl, out)
             words.append(out)
     assert {'depart', 'abort', 'area'} <= seen, seen
+    assert {'arrive', 'abort'} <= graced, graced
+    #     ...and an INTERCEPTION's: the first seed under which a J from the
+    #     start is intercepted, the grace SEG_GRACE at that drop-out
+    st0 = new_flight(sy, seed=11)
+    for _ in range(40):
+        S.tick(st0, nav_tick(st0, sy, 0)[0])
+    hit = None
+    nv0 = NavView(st0.nav)
+    picks = [i for i in range(len(sy['pois'])) if i != opt(nv0.here)]
+    for sd in range(1, 400):
+        sti = S.unpack_start(S.pack_start(st0))
+        sti.seed = sd
+        S.apply_event(sti, S.EVT_SELECT, bytes([picks[sd % len(picks)]]))
+        for k in range(900):
+            out, ev = nav_tick(sti, sy, 0x2000 if k == 0 else 0)
+            S.tick(sti, out)
+            if ev.event and ev.event[0] in ('arrive', 'intercept'):
+                hit = ev.event[0], NavView(sti.nav).grace
+                break
+        if hit and hit[0] == 'intercept':
+            break
+    assert hit and hit == ('intercept', SEG_GRACE), hit
     data, fin = record_system(start, words, sy)
     ok, msg, _ = play_system(data)
     assert ok and S.checksum(fin) == S.checksum(fl), msg
