@@ -118,7 +118,7 @@ class Near(object):
 
 REG = dict(ax=UC_X86_REG_AX, bx=UC_X86_REG_BX, cx=UC_X86_REG_CX, dx=UC_X86_REG_DX,
            si=UC_X86_REG_SI, di=UC_X86_REG_DI, bp=UC_X86_REG_BP, cs=UC_X86_REG_CS,
-           ds=UC_X86_REG_DS, es=UC_X86_REG_ES, ip=UC_X86_REG_IP)
+           ds=UC_X86_REG_DS, es=UC_X86_REG_ES, ip=UC_X86_REG_IP, flags=UC_X86_REG_FLAGS)
 
 
 def blocks(seeds):
@@ -305,6 +305,25 @@ def shl_ship(img, S, n=64):
     return bad, n
 
 
+RSMSG = ((0, 0, "RUN SAVED"), (0, 0xFFFE, None), (1, 4, "NO SYSTEM\\APPDATA"),
+         (1, 5, "RUN SAVE FAILED E05"), (1, 3, "RUN SAVE FAILED E03"))
+
+
+def shl_rsmsg(img, S):
+    """sh_rsmsg: RRSV_RUN's answer -> the note; a volume with no
+    SYSTEM\\APPDATA (FERR_NOENT) said plainly (SPEC.md 19.9: never made)"""
+    sh = Near(img)
+    bad = []
+    for cf, ax, want in RSMSG:
+        if want is None:
+            continue
+        sh.call(S["sh_rsmsg"], ax=ax, flags=0x0002 | cf)
+        got = sh.rd(MOD, S["sh_nbuf"], 24).split(b"\0")[0].decode("latin-1")
+        if got != want:
+            bad.append("CF %d AX %d: %r (want %r)" % (cf, ax, got, want))
+    return bad, len(RSMSG)
+
+
 # --- FLT ---------------------------------------------------------------------
 def flt_ship(img, S):
     """fl_shipin on each class's fresh SYSTEM block, a record good or hostile,
@@ -387,7 +406,7 @@ def main():
     nvimg = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
     flimg = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
     gen = os.path.join(t.dir, "rrgen")
-    SS = mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound"], spimg)
+    SS = mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound", gen], spimg)
     SH = mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", gen], shimg)
     SF = mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus", gen], flimg)
     seeds = [0x2A17, 0xC0DE, 0, 0xFFFF] + [(k * 2654435761 >> 9) & 0xFFFF
@@ -408,6 +427,10 @@ def main():
     bad, n = shl_ship(shimg, SH)
     check(not bad, "SHL's sh_ship (the SHIP RECORD a save writes) equals ship_record on %d "
           "random FLT blocks and classes" % n, "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = shl_rsmsg(shimg, SH)
+    check(not bad, "SHL's sh_rsmsg: RUN SAVED, RUN SAVE FAILED Enn, and NO SYSTEM\\APPDATA "
+          "for FERR_NOENT (the folder is built, never made: SPEC.md 19.9)",
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, n = flt_ship(flimg, SF)
     check(not bad, "FLT's fl_shipin (CONTINUE's ship) equals ship_apply on %d cases: every "
           "class, records good and hostile, the scenario a CONTINUE's or not" % n,
@@ -438,6 +461,12 @@ def main():
     rb, _ = shl_ship(bytes(red), SH, 4)
     check(bool(rb), "RED ARM: sh_ship writing SET 2 differs from ship_record",
           "the ship record did not notice - the row cannot fail")
+    j = shimg.index(b"\x83\xF8\x04", SH["sh_rsmsg"]) + 1  # cmp ax, FERR_NOENT
+    red = bytearray(shimg)
+    red[j + 1] = 7
+    rb, _ = shl_rsmsg(bytes(red), SH)
+    check(bool(rb), "RED ARM: sh_rsmsg testing FERR 7 for FERR_NOENT differs",
+          "the no-APPDATA note did not notice - the row cannot fail")
     red = bytearray(flimg)
     red[SF["fl_shipin"]] = 0xC3                             # ret
     rb, _ = flt_ship(bytes(red), SF)

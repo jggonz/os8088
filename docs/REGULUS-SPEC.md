@@ -9489,6 +9489,16 @@ seconds) and a hail prompt may replace it a frame later; on CGA and VGA
 the note shows at once. Nothing else waits on the note: the save is made
 and the record and file written whether it is seen or not.
 
+**A volume with no `SYSTEM\APPDATA`** (G7's follow-ups). The save
+refused there as any refused write does, and said `RUN SAVE FAILED E04`.
+SPEC.md 19.9 has the folder BUILT, never made on demand (the disk-full
+path nobody tests), so the save does not create it; it says so plainly:
+`od_write`'s `FERR_NOENT` (no folder) gives SHL's note `NO SYSTEM\APPDATA`
+and, for a save kept for the bracket's exit (kern_mega's real-mode
+bracket), the toast `No SYSTEM\APPDATA folder` in place of `Run not saved`.
+`regulus-save-exact` holds `sh_rsmsg`'s answers (red: the test against
+FERR 7). Cost: SHL +26 bytes, the spine +33 (the toast and its test).
+
 **Corrected in G7's follow-ups (`RR_ABI` 31): it was NAV's line, on every
 adapter, not the COMMS on Hercules.** VID's `vid_derive` puts any NOTE
 over a COMM line (15.5) on all three cards. What replaced `RUN SAVED` was
@@ -9698,7 +9708,14 @@ props): every new save was refused. The literal is now `1 | (2 << 8)`;
 `regulus-save-exact` (`t_regulus_save`) failed on the merged tree (36
 good records refused) and passes with it, and it now also refuses a
 GENVER 1 save by name - an old `REGULUS.RUN` says SAVED RUN REFUSED on
-the title, as any fenced-out file does.
+the title, as any fenced-out file does. **No longer a literal** (G7's
+follow-ups): `rrgal.py --emit` writes `build/rrgen/rrgalv.inc`
+(`RG_GALVER_S`, `RG_GENVER_S`, its `GALVER` and `GENVER`) beside
+`rrgent.inc`, the spine `%include`s it and the fence compares with
+`RG_GALVER_S | (RG_GENVER_S << 8)` - so a bump of either moves the
+fence with it on the next `make regulus` (`regulus.bin` depends on the
+generated file). The same version bump still refuses every save made
+before it, which is the fence's purpose.
 
 #### 18.23.5 A lane on kern_mega, and the VP flip check that raced
 

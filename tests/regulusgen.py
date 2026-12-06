@@ -1280,7 +1280,8 @@ def _maps():
     `mapped`: the image re-assembled with a [map], held equal to build/'s)"""
     sys.path.insert(0, os.path.join(HERE, "unit"))
     import t_regulus_save as TS
-    sp = TS.mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound"],
+    sp = TS.mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound",
+                                                os88build.at("build/rrgen")],
                    open(os88build.at("build/regulus.bin"), "rb").read())
     sh = TS.mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", os88build.at("build/rrgen")],
                    open(os88build.at("build/rrshl.bin"), "rb").read())

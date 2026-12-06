@@ -32,6 +32,7 @@
     dw 0x1e78, 0x3e7c, 0x7ffe, 0x7ffe, 0x63c6, 0x4182, 0x0180, 0x0000
     OS88_ICON16_END
 %include "rrabi.inc"
+%include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
@@ -1950,8 +1951,9 @@ rr_rfence:
     jne .no
     cmp word [RRR + RRRS_RUN + RRRN_MAGIC], 'RN'
     jne .no
-    cmp word [RRR + RRRS_RUN + RRRN_VER], 1 | (2 << 8)  ; GALVER 1, GENVER 2: rrgal's
-                                ; (t_regulus_save holds them equal; 18.23.4)
+    cmp word [RRR + RRRS_RUN + RRRN_VER], RG_GALVER_S | (RG_GENVER_S << 8)
+                                ; (rrgal.py's GALVER, GENVER: rrgalv.inc,
+                                ; generated - a bump cannot leave it; 18.22)
     jne .no
     cmp byte [RRR + RRRS_RUN + RRRN_NODE], 32
     jae .no
@@ -2101,6 +2103,9 @@ rr_rflush:
     mov si, rr_t_rsav
     jnc .say
     mov si, rr_t_rbad
+    cmp ax, FERR_NOENT          ; no SYSTEM\APPDATA there: said (19.9)
+    jne .say
+    mov si, rr_t_rnoap
 .say:
     push ds
     pop es
@@ -2611,6 +2616,7 @@ TOASTSTR rr_t_dbad, 'Flight not saved'
 TOASTSTR rr_t_disk, 'Insert the Regulus disk'
 TOASTSTR rr_t_rsav, 'Run saved'
 TOASTSTR rr_t_rbad, 'Run not saved'
+TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
 rr_omagic:  db 'RRO', 1

@@ -1057,6 +1057,9 @@ sh_rsmsg:
     call sh_cpy
     jmp short .z
 .f:
+    mov si, sh_s_noapp              ; no SYSTEM\APPDATA on the volume: said
+    cmp ax, FERR_NOENT              ; plainly - it is built, never made on
+    je .c                           ; demand (SPEC.md 19.9; 18.22)
     push ax
     mov si, sh_s_rsfail
     call sh_cpy
@@ -3128,6 +3131,7 @@ sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
 sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
 sh_s_rsfail: db 'RUN SAVE FAILED E', 0
+sh_s_noapp: db 'NO SYSTEM\APPDATA', 0  ; (FERR_NOENT: no folder to save in)
 sh_s_norun: db 'NOT IN A RUN', 0
 sh_s_nolane: db 'SAVE AFTER THE LANE', 0 ; (F10 in a lane: Esc saves there)
 sh_s_nrun:  db 'NEW RUN', 0
