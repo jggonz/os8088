@@ -10,6 +10,9 @@
 ;   copied at INIT, the scanner's background saved, every cache reset to what
 ;   the art shows - empty bars on their tracks, blank fields, no dot.
 ;
+;   THE FIRST PASS after that (vid_dfill): every instrument looked at and
+;   drawn, on each page - a flight starts with its cockpit whole.
+;
 ;   EVERY FRAME (vid_hud, RRV_V_HUD): SCENE's INSTRUMENT block compared with
 ;   the copy of it the last pass took. Unchanged, and every instrument checked
 ;   since it last changed: return (the IDLE pass). Otherwise the ROUND ROBIN
@@ -39,6 +42,8 @@ VID_FPSWIN  equ 73                  ; ticks a frame-rate window lasts: 2.005 s,
                                     ; so frames x 5 is frames a second x 10
 VID_TFLEE   equ 5                   ; rrsim AI_FLEE
 VID_CHECKS  equ 3                   ; instruments a frame looks at, at most
+VID_THIT    equ 5                   ; ticks the HIT lamp stays lit after the last
+                                    ; frame FLT flashes the cockpit (13.3)
 RP_CACHE    equ 32                  ; bytes of cache an instrument (vid_ic)
 RPC_KA      equ 0                   ;   dw raw key (a bar: its value)
 RPC_KB      equ 2                   ;   dw raw key (a bar: its maximum)
@@ -336,6 +341,12 @@ vid_hreset:
     mov [vid_fon], al
     mov [vid_clean], al             ; nothing is known to be up to date
     mov [vid_fps], ax
+    mov [vid_hown], al              ; (a page: the one; vid_pgcache: the hidden)
+    mov [vid_iv + VIV_DV], ax       ; the HIT lamp dark
+    dec ax                          ; THE FIRST PASS (vid_dfill): the next pass
+    mov [vid_fpsd], ax              ; sees a change, and its CALL vid_derive
+    mov byte [vid_fill], 1          ; draws every instrument on its page
+    mov word [..@vid_cdv + 1], vid_dfill - (..@vid_cdv + 3)
     mov si, [vid_ph]
     mov al, [si + RPH_NINST]
     mov [vid_ni], al
@@ -415,7 +426,8 @@ vid_hud:
                                     ; are behind too)
     mov ax, [vid_fps]
     mov [vid_fpsd], ax
-    call vid_derive
+..@vid_cdv:
+    call vid_derive                 ; (vid_dfill while a FIRST PASS is owed)
 .pass:
     mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
     mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
@@ -487,12 +499,39 @@ vid_hud:
     clc                             ; apart, and vid_ii says which it was)
     retf
 
-; vid_derive - from the copy: is there a target, and the message's number
-vid_derive:
-    xor ax, ax                      ; the HIT lamp (13.5): lit while the
-    cmp al, [vid_iv + VIV_X + RRSX_PFLASH]  ; cockpit flashes
-    adc ax, ax
+; THE HIT LAMP's hold (13.3), off the frame's path: FLT flashes the cockpit
+; for FL_FLASHN (2) frames (RRSX_PFLASH), which a lamp cannot be seen in - so
+; it is lit from the first of them until VID_THIT ticks after the last, and
+; while it is, vid_derive's JNE is a JMP: every pass that derives comes here
+; (DX = the tick, ZF = PFLASH is 0), and the one that finds the time spent
+; puts the lamp out and the JNE back - the frame runs what it always ran
+vid_dhit:
+    je .hh
+    mov ax, dx
+    add ax, VID_THIT
+    mov [vid_hitu], ax
+    mov ax, 1
+    mov byte [..@vid_hj], 0EBh
+    jmp short .hs
+.hh:
+    mov ax, dx
+    sub ax, [vid_hitu]
+    js vid_derive.hd                ; held
+    xor ax, ax
+    mov byte [..@vid_hj], 75h
+.hs:
     mov [vid_iv + VIV_DV], ax
+    mov byte [vid_upend], 7         ; (looked at now, on each page: the urgent gate)
+    jmp short vid_derive.hd
+
+; vid_derive - from the copy: is there a target, and the message's number;
+; and the HIT lamp. DX = the tick
+vid_derive:
+    xor ax, ax                      ; the HIT lamp (13.3): the cockpit flashes...
+    cmp al, [vid_iv + VIV_X + RRSX_PFLASH]
+..@vid_hj:
+    jne vid_dhit                    ; (...or the lamp is held lit: a JMP)
+.hd:
     xor ax, ax                      ; AL = the message, AH = a target
     test byte [vid_iv + RRSI_FLAGS], RRSIF_LIVE
     jz .x
@@ -543,6 +582,46 @@ vid_derive:
 vid_dcm:                            ; a COMM line (13.5): message 0FEh, vid_ctxt
     mov al, 0FEh
     jmp short vid_derive.x
+
+; vid_dfill - vid_hud's CALL vid_derive while a FIRST PASS is owed (vid_hreset
+; aims it here): the caches were reset - a mode set: a flight's start, a
+; return door, a shell screen left - and the round robin would take a frame an
+; instrument and a page to show the cockpit (14 frames on the CGA, 30 on two
+; pages). So the first pass on each page looks at EVERY instrument and draws
+; what it must; the last page's pass aims the CALL at vid_derive again, and a
+; frame runs what it always ran. Until then vid_fpsd is kept stale, so the
+; pass after this one comes this way whatever the block does.
+vid_dfill:
+    call vid_derive
+    mov al, [vid_hown]              ; this page's bit
+    inc ax
+    test [vid_fill], al
+    jz .k                           ; (it had its pass: the other's is owed)
+    xor [vid_fill], al
+    mov si, [vid_ib]
+    mov bx, [vid_icb]
+    mov cl, [vid_ni]
+    xor ch, ch
+.l:
+    push cx
+    push si
+    push bx
+    call vid_k1
+    pop bx
+    pop si
+    pop cx
+    RR_SNDPOLL                      ; (an instrument: the sound keeps time, 14.2)
+    add si, RPI_SIZE
+    add bx, RP_CACHE
+    loop .l
+.k:
+    cmp byte [vid_fill], 0
+    je .d
+    dec word [vid_fpsd]
+    ret
+.d:
+    mov word [..@vid_cdv + 1], vid_derive - (..@vid_cdv + 3)
+    ret
 
 ; vid_k1 - SI -> an instrument's record, BX -> its cache: check it, and
 ; redraw it if its display moved. CF=1 = it was redrawn.
@@ -1442,6 +1521,7 @@ vid_pgcache:
     mov [vid_krr], al
     mov [vid_kclean], al
     mov byte [vid_hown], 1          ; the live set is page 1's (hidden first)
+    mov byte [vid_fill], 3          ; (each page its first pass: vid_dfill)
     ret
 
 ; vid_pgstart - SETUP's last step on a flipping mode: page 0 on the glass,
@@ -1535,6 +1615,9 @@ vid_single:
     mov [vid_hseg], ax
     mov es, [rr_ctx + RRC_COMPOSE]
     mov [es:RRD_HSEG], ax
+    mov al, [vid_hid]               ; (a first pass owed, vid_dfill: this
+    inc ax                          ; page's alone)
+    and [vid_fill], al
     ret
 
 ; vid_fhud - RRV_V_HUD on a flipping mode: rrvidhud's pass on the hidden page
@@ -1735,7 +1818,10 @@ vid_s_wlck: db 'LKD!'
 ;
 ;   AT INIT (vid_artld): is the ART in TABLES (the door's read, rr_artld).
 ;   AT THE MODE SET (vid_pinit): both portraits' BASES onto the art's page
-;     (page 1 is a copy of it), the comms quiet, the clock at now.
+;     (page 1 is a copy of it) - with the option OFF the ART's BLANK, a dark
+;     panel, in each well - the comms quiet, the clock at now.
+;   WHEN THE OPTION CHANGES (vid_optap; vid_pfix, the next HUD verb): the
+;     wells drawn again on every page, once: the bases, or OFF the blanks.
 ;   EVERY FRAME, with the option on (vid_acheck, reached through the HUD
 ;     verb's own table entry - vid_optap writes it, so with the option off or
 ;     no ART the frame runs the HUD verb there was before, 5.4): a look at the
@@ -1806,14 +1892,26 @@ vid_opts:
     retf
 
 ; vid_optap - RRO_NOFACE, and whether there are portraits at all: the HUD
-; verb's entry in our own header is the plain verb or vid_ahud's
+; verb's entry in our own header is the plain verb or vid_ahud's - or, when
+; the option is not what the wells show, vid_pfix: the NEXT HUD verb draws
+; them and puts the frame's verb back. The HUD verb and not this one, because
+; an option changes on the shell's OPTIONS page too, where there is no
+; cockpit on the glass to draw a well in - a mode calls the HUD verb only
+; with the cockpit up, and the mode set that puts it up draws the wells by
+; the option itself (vid_pinit)
 vid_optap:
     mov es, [rr_ctx + RRC_SDS]
     mov ax, VID_HUDPLAIN
     cmp byte [vid_aok], 0
     je .p
-    cmp byte [es:RR_OPT_OFF + RRO_NOFACE], 0
-    jne .off
+    mov bl, [es:RR_OPT_OFF + RRO_NOFACE]
+    cmp bl, [vid_pfs]
+    je .s
+    mov ax, vid_pfix                ; IT CHANGED: the wells, at the next HUD verb
+    jmp short .p
+.s:
+    or bl, bl
+    jnz .off
     mov dx, [es:RR_DBG_OFF + RRDB_TICKS]
     mov [vid_adue], dx              ; (on: the faces looked at next frame)
     mov ax, VID_HUDANIM
@@ -1822,11 +1920,32 @@ vid_optap:
     cmp byte [vid_cspk], 0          ; off with a line up: the line down
     je .p
     push ax
+    mov dx, [es:RR_DBG_OFF + RRDB_TICKS]    ; (vid_derive's tick)
     call vid_cstop
     pop ax
 .p:
     mov [RRH_VERBS + RRV_V_HUD * 2], ax
     ret
+
+; vid_pfix - RRV_V_HUD, ONCE, after RRO_NOFACE changed (vid_optap): the wells
+; on every page - the portraits, or OFF the blanks - then the verb the option
+; asks for, in the table and run. CX, DX the verb's. Not under the debugger's
+; overlay, which owns the console (its unload sets the mode afresh)
+vid_pfix:
+    mov es, [rr_ctx + RRC_SDS]
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG
+    jnz .h
+    mov al, [es:RR_OPT_OFF + RRO_NOFACE]
+    mov [vid_pfs], al
+    push cx
+    push dx
+    call vid_pall
+    call vid_optap
+    pop dx
+    pop cx
+    jmp [RRH_VERBS + RRV_V_HUD * 2]
+.h:
+    jmp VID_HUDPLAIN
 
 ; vid_pinit - the mode set, the panel drawn on page 0: the portraits' bases
 ; there (and so on page 1, its copy), every face neutral on both pages
@@ -1851,9 +1970,31 @@ vid_pinit:
     mov [vid_ast], ax
     mov ax, [es:RRA_DIR + VID_ADP * 4 + 2]
     mov [vid_ast + 2], ax
+    mov es, [rr_ctx + RRC_SDS]      ; the portraits, or with them OFF the
+    mov al, [es:RR_OPT_OFF + RRO_NOFACE] ; blank wells
+    mov [vid_pfs], al
     mov ax, [G(RRG_VSEG)]           ; page 0, the art's
+    call vid_pall.pg
+    mov byte [vid_aok], 1
+    call vid_cinit
+.x:
+    jmp vid_optap
+
+; vid_pall - the wells on EVERY page as [vid_pfs] says (RRO_NOFACE changed,
+; vid_pfix): each side's BASE - or OFF the ART's BLANK, a dark panel
+; (RRA_BLANK, a base's bytes) - and every page's shown overlays the bases'
+; own, so the faces turned on again draw what differs. .pg: AX = one page's
+; segment (vid_pinit: the art's page)
+vid_pall:
+    mov ax, [G(RRG_VSEG)]
+%ifndef VIDB_CGA
+    call .pg
+    mov ax, [vid_seg1]
+    cmp ax, [G(RRG_VSEG)]
+    je vid_pall.r                   ; (one page)
+%endif
+.pg:
     mov [vid_aseg], ax
-    mov byte [vid_apg], 0
     xor di, di
 .s:
     mov es, [rr_ctx + RRC_TABLES]
@@ -1863,6 +2004,10 @@ vid_pinit:
     mov [vid_psh + di], ax
     mov [vid_psh + 4 + di], ax
     mov si, [es:bx + RRFA_BASE]
+    cmp byte [vid_pfs], 0
+    je .b
+    mov si, [es:RRA_BLANK + VID_ADP * 2]
+.b:
     mov cx, [es:bx + RRFA_NB]       ; CL = bytes a row, CH = rows
     mov ax, [vid_apy + di]
     mov dx, [vid_apx + di]
@@ -1873,10 +2018,8 @@ vid_pinit:
     inc di
     cmp di, 4
     jb .s
-    mov byte [vid_aok], 1
-    call vid_cinit
-.x:
-    jmp vid_optap
+.r:
+    ret
 
 ; vid_cinit - the comms quiet and every timer spent, the clock at now
 vid_cinit:

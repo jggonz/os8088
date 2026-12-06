@@ -452,7 +452,7 @@ long before the patched instruction runs:
 | mechanism | the worked example | off-cost |
 |---|---|---|
 | **a patched immediate** | FLT: FRAME's `mov byte [es:RRSC_FLAGS], RRSF_EXT` and `mov byte [es:RRSC_NDUST], FL_NDUST` are the instructions there were before the options; `fl_optap` writes `RRSF_EXT | RRSF_ILACE` or `FL_NDUST12` into their last byte (`fl_oflg`, `fl_ondu`) | 0 |
-| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top. VID and VP, `RRO_NOFACE` (13.5): `vid_optap` puts the plain HUD verb in their `RRV_V_HUD` entry, or `vid_ahud` / `vp_ahud` (the faces' look, then the plain verb) | 0 a service, 0 a frame |
+| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top. VID and VP, `RRO_NOFACE` (13.5): `vid_optap` puts the plain HUD verb in their `RRV_V_HUD` entry, or `vid_ahud` / `vp_ahud` (the faces' look, then the plain verb) - or, for the one HUD verb after the option changed, `vid_pfix`, which draws the wells on every page (the portraits, or OFF the dark panels) and puts the frame's verb back | 0 a service, 0 a frame |
 | **a patched operand address** | SND, music off: `sn_target`'s `mov al, [sn_want]` reads `sn_ff` (a byte holding "no song") instead; `sn_optap` then makes the next service poll | 0 |
 | **a patch table, in and out** | R3D, the interlace (11.3.1): `r3_iltab` lists every word that differs between the code with no interlace and the interlace-aware code - a `CALL`'s operand (`r3_fillbox` / `r3_fillbd`, `r3_inprv` / `r3_inprvil`, `r3_bddraw` / `r3_bddrawil`, `r3_pair` / `r3_pairil`, `r3_pair` / `r3_pairend`), a `MOV CX`'s count (the histories' flag byte carried or not), `r3_lput`'s five bytes - and `r3_ilset` writes one column or the other. A build that draws a page (R3DP, R3DH: 8.3, 8.4) has no list, so no list rows, and has `r3_hswap`'s count instead: the parked page's flag is traded with the live one's only while aware, and `r3_ilframe` stays aware while EITHER page's history holds an interlaced box | 0 |
 | **an existing branch as the door** | R3D learns of the interlace from the packet, not the record (the options page's preview, the exactness harness and a recording all hand it packets): `r3_draw`'s test for a producer's packet became `cmp byte [es:RRSC_FLAGS], RRSF_EXT` / `je` - the same bytes and cycles - so a packet with an option's flag FAILS it and falls to `r3_ilframe`, which patches in; while aware the compare's operand is 0FFh so every frame comes that way, and when no packet asks and no history holds an interlaced box `r3_ilframe` patches out. VID learns from the list: `RRDN_ILACE` (80h) in `RRD_NRECT` fails the cap test `vid_present` always made (`cmp al, RRD_MAXRECT` / `jbe`), and the cap's arm, `vid_over`, runs the interlaced pass | 0 |
@@ -2639,7 +2639,7 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 6 `RRSX_EAMMO` | db x 2: the enemy's rounds, as `RRSX_PAMMO` |
 | 8 `RRSX_FEV`, 10 `RRSX_FEV2` | dw rrsim `EV_*` and `EV2_*` of every tick since the last packet, ORed - a one-tick event (a launch, a lock, a decoy) is never lost between frames |
 | 12 `RRSX_COMM`, 13 `RRSX_COMMN` | db the last COMM (`RRCM_*`), db its serial, bumped with every new one |
-| 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's |
+| 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's. Two frames is a flash's length, not a lamp's: VID holds its HIT lamp lit `VID_THIT` ticks longer (13.3) |
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
 
@@ -2687,18 +2687,19 @@ skipped:
 | UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
 | ROW | `FF` r | at a row's start: the whole row is the row r up |
 
-The assets ride INSIDE the module's image (VIDH: Hercules' 3,330 bytes,
+The assets ride INSIDE the module's image (VIDH: Hercules' 3,347 bytes,
 VIDC: the CGA's 1,064; VP: mode 0Dh's four planes, 2,764), so a real-mode
 bracket on kern_mega needs no file read to draw them (6.3). The PORTRAITS do
 not: they are data, the ART in TABLES (13.5).
 
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
-24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 65 rows where they
-were 97; 48 x 44 at (48, 120) and (624, 120) on Hercules, the gauges 53 rows
+24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 63 rows where they
+were 97; 48 x 44 at (48, 120) and (624, 120) on Hercules, the gauges 51 rows
 where they were 101 (`PORTRAIT_AT`; `tools/rrface.py`'s assets are shifted
-to those byte phases) - the OWN side's HIT lamp a 2-row strip under its
-portrait, and the READOUT where the target block's warning stripes were
+to those byte phases) - the OWN side's HIT lamp a 4-row bar under its
+portrait (26 x 4 at row 51, 50 x 4 at row 166; it was 2 rows, which read as
+the frame's edge, and the gauges gave it the two more), and the READOUT where the target block's warning stripes were
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
 
@@ -2715,7 +2716,7 @@ Wave 7's instruments (`tools/rrpanel.py`):
 
 | instrument | kind | shows |
 |---|---|---|
-| the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: `RRSX_PFLASH` not 0, of 1), `lampon` / `lampoff` | the player was hit: lit for FLT's `FL_FLASHN` frames - the player's flash is the cockpit's (13.1.1), never the view's |
+| the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: 1 from the first frame `RRSX_PFLASH` is not 0 until `VID_THIT` = 5 ticks after the last, of 1), `lampon` / `lampoff` | the player was hit - the player's flash is the cockpit's (13.1.1), never the view's. FLT's `FL_FLASHN` is 2 frames, 110-170 ms at 12-18 frames a second and less than that on the glass of a mode that flips (a page shows the lamp in one frame of two), so VID holds it: measured in a flight by keys, lit on the glass for three frames on the CGA and four on a lone Hercules and in mode 0Dh, 7-9 ticks (0.4-0.5 s) from the hit, where it was two frames of a 2-row strip; under a beam that hits every 14 ticks it blinks |
 | `TS_WARN` | text, 4 cells | `MSL!` an enemy missile on you (`RRSXW_MSL`), else `LKD!` the enemy's seeker locked on you (`RRSXW_LOCK`), else blank |
 | `TS_LOCK` | text, 4 cells | your missile lock: blank, `LOCK` locked, and while locking its letters lit as the count rises - `L...`, `LO..`, `LOC.` (`RRSX_PLOCK` x 4 / `RRSX_LOCKT`) |
 | `TS_AMMO` | text, 5 cells | `M3 F2`: the ALT mount's rounds (`-` when it draws on energy) and the flares, a digit each (9 at most) |
@@ -2729,6 +2730,14 @@ within the last seven passes (`vid_upend`: each of three on each of two
 pages) they are looked at first, and a redraw of one ends the pass. A pass
 whose four bytes stood still for seven passes spends two compares on them.
 
+**The lamp's hold costs a frame nothing** (5.4's patched jump): `vid_derive`
+tests `RRSX_PFLASH` and `jne`s - never taken in a frame with no hit, which
+is two instructions fewer than deriving the word every pass was. A hit takes
+the jump (`vid_dhit`): the word 1, `vid_hitu` the tick it is held until, and
+the `jne` made a `jmp`, so every deriving pass comes that way while the lamp
+is lit; the pass that finds the time spent writes 0 and the `jne` back. Both
+edges set `vid_upend`, so each page's lamp is drawn in its next pass.
+
 Each instrument has a 32-byte cache: its RAW key (the values it reads), its
 DISPLAY key (a bar's length in pixels, a field's characters, a dot's place
 and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is occupied
@@ -2736,6 +2745,21 @@ and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is o
 unloading it sets the mode afresh, so the art and every cache start true.
 Otherwise:
 
+0. **THE FIRST PASS** after the caches were reset (`vid_hreset`: every mode
+   set - a flight's start, a return door, a shell screen or a panel left):
+   EVERY instrument is looked at and drawn, on each page in its own first
+   pass, so a flight starts with its cockpit whole. The round robin took a
+   frame an instrument and a page: measured from the first HUD pass of a
+   flight by keys until no instrument was unlooked-at on any page, **14
+   passes on the CGA, 28 on a lone Hercules, 30 in mode 0Dh** (38, 70 and
+   77 ticks: the reviewer's blank TARGET and RANGE two seconds into a
+   fight) - now **1, 2 and 2** (the first frame; each page's first). It is
+   `vid_hud`'s `call vid_derive`: `vid_hreset` aims the call at `vid_dfill`
+   (the derive, then every instrument through `vid_k1` with a sound poll
+   between them, 14.2) and leaves the frame-rate key stale so the next pass
+   takes it; `vid_fill` holds a bit a page still owed, and the last page's
+   pass aims the call at `vid_derive` again. After that a frame runs the
+   instructions it always ran;
 1. compares the block - with the NOTE and RRSX after it (`VIV_N`, 80
    bytes) - with the copy the last pass took. Unchanged, the
    frame rate unchanged, and every instrument checked since the copy last
@@ -2805,12 +2829,13 @@ animated a couple of times a second, and taunts on the message line.
 
 **The data is not in a module.** THE ART is the portraits of the two
 pilots in use - for now VANCE the player's and KRAG every enemy's - in all
-three renditions, and the comms' table and text: 4,299 bytes, written by
+three renditions, a BLANK for each rendition (below), and the comms' table
+and text: 5,185 bytes, written by
 `tools/rrface.py --art` from `apps/regulus/art/pilots/*.face` and
 `apps/regulus/art/comms.txt` (deterministic; `--selfcheck` decodes every
 frame and every line again; its docstring is the format, `RRA_*` and
 `RRFA_*` in `rrabi.inc`). **It is a PART of `REGULUS.O88`** - the part
-table's last row (27, `OP_ASSET, OP_LAZY | OP_COMP | OP_SELF`; 2,864 bytes
+table's last row (27, `OP_ASSET, OP_LAZY | OP_COMP | OP_SELF`; 2,939 bytes
 packed), so there is one file on the game's disks - and **the spine reads
 it AT THE DOOR** (`rr_artld`, after the cache's fill: it is the file's last
 part, so the reads still walk forwards) with `op_into` whole into the
@@ -2823,13 +2848,19 @@ nothing, so the first door reads it and none after does - a return door
 Slot V's INIT (VIDH, VIDC, VP: `vid_artld`) only LOOKS for the mark. So it
 costs no slot, no module cache (7.4) and nothing of a module's image; a
 machine uses 2 x 368 (CGA), 570 + 594 (Hercules) or 2 x 840 (mode 0Dh)
-bytes of it, and the comms' 699.
+bytes of it, its blank's 168, 264 or 448, and the comms' 699.
 
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
 has empty portrait wells and no comms and runs as before (the option's
 line greys nothing; F3 has nothing to turn on), and the next door tries
-again. A disk that is OUT fails the cache's fill first, which is K5's
+again. Tested for real (MartyPC, the CGA twin: the door stopped at
+`rr_artld`'s return and the mark wiped, as a failed read leaves it): slot
+V's INIT found no ART (`vid_artok` 0), the mode sets drew no portrait
+(`vid_aok` 0, the art's black wells), the HUD verb stayed the plain one
+through F3 off and on, 300 ticks of a fight with hits spoke no line, the
+HIT lamp and the readout worked, and nothing was drawn in the wells or on
+the options page. A disk that is OUT fails the cache's fill first, which is K5's
 "Insert the Regulus disk" and Enter again (6.1). (Until the merge onto
 Phase 2's spine it was a file, `REGULUS.ART`, beside the package, read by
 slot V's INIT through `RRSV_FREAD`.)
@@ -2885,11 +2916,43 @@ default. `vid_optap` - at INIT, at the mode set and at `RRV_V_OPTS` - puts
 the plain HUD verb (VIDH `vid_vhud`, VIDC `vid_hud`, VP `vp_hud`) in its own
 header's `RRV_V_HUD` entry when the option is off or there is no ART, and
 `vid_ahud` / `vp_ahud` - `vid_acheck`, then the plain verb - when it is on.
-Off, a frame runs the HUD verb there was, instruction for instruction (the
-portraits stand at their bases' neutral faces); turned off with a line up,
-the line is taken down. `vid_acheck` is the faces' whole cost in a frame
-with nothing new: the packet's FEV words, the COMM serial, the fight count
-and the clock (`vid_adue`, the next tick anything moves) - some 100 cycles.
+Off, a frame runs the HUD verb there was, instruction for instruction;
+turned off with a line up, the line is taken down.
+
+**OFF is off the glass.** When the option CHANGES (`vid_optap` compares it
+with `vid_pfs`, what the wells show) the NEXT HUD verb is `vid_pfix`, once:
+it draws the wells again on every page (`vid_pall`: page 0, and page 1
+where there is one - written straight to both, the one on the glass
+included), puts the verb the option asks for in the table and runs it. The
+HUD verb and not the options verb, because the option changes on the
+shell's OPTIONS page too, whose screen has no cockpit to draw a well in: a
+mode calls the HUD verb only with the cockpit up. OFF, each well takes THE
+BLANK - the ART's dark panel for this rendition (`RRA_BLANK`, 3 x dw by
+adapter: black with a dotted bezel in the dimmest ink, `rrface.py
+art_blank`; a base's bytes, both sides' bases being one size at one byte
+phase) through the same `vid_pblit` a base takes; ON, the bases again, and
+every page's shown overlays (`vid_psh`) are the bases' own, so the faces'
+next look draws what differs. The mode set draws by the option too
+(`vid_pinit`), so a flight entered with the portraits off has dark panels
+from its first frame. Nothing of it is in a frame: the blank is data, the
+draw is one verb-table entry for one call. (It was: the animation stopped
+and the two faces stood in their wells for as long as the option was off.)
+Not drawn while the debugger's overlay is up (16): its unload sets the
+mode afresh.
+
+`vid_acheck` is the faces' whole cost in a frame with nothing new: the
+packet's FEV words, the COMM serial, the fight count and the clock
+(`vid_adue`, the next tick anything moves) - **384-386 cycles** on an 8088
+(13.6), not the 100-150 first written here: it is nineteen instructions
+and 62 bytes with two segment loads (SCENE's, STATE's), and an 8088 pays
+some 4.3 cycles to fetch a byte whatever the instruction costs
+(PERFORMANCE.md Part 2), so 62 bytes are 270 cycles before one of them
+executes. It is a POLL, and stays one: three of its four questions are
+events FLT leaves in the packet for one frame (`RRSX_FEV`, `FEV2`), so a
+clock alone would lose them. What would make it a single compare is FLT's:
+one serial byte in RRSX bumped with any event a face answers (a hull hit,
+a missile, a death, a COMM, a new fight), read from VID's copy of the
+block - not done here, FLT being another wave's.
 
 ### 13.6 What the Wave 7 cockpit costs
 
@@ -2901,10 +2964,10 @@ MartyPC, instruction by instruction; cycles a frame):
 | site | Hercules | CGA | VGA | why |
 |---|---|---|---|---|
 | R3D `r3_draw`: the extension's door | 67 | 67 | 73 | one test a frame: two words of SCENE, `jnz` not taken |
-| VID `vid_derive`: the HIT lamp's word | 68 | 68 | 71 | three instructions a pass that sees the block move |
+| VID `vid_derive`: the HIT lamp's test | 42 | 43 | 48 | two instructions and a `jne` not taken a pass that sees the block move; it was 68, 68 and 71 with the word derived and stored every pass - `offcost` against the tree before the hold: `vid_derive` -26, -25 and -23 cycles a frame (the word is written only at a hit and at the hold's end, 13.3) |
 | VID `vid_k1`: `IT_STEXT`'s dispatch | 31 | 157 | 80 | a compare a text instrument looked at |
 | VID `vid_hud`: the urgent gate, 9 more words compared | (in the pass's noise) | | | two compares and a test a pass |
-| VID `vid_acheck`, `vid_ahud` / `vp_ahud` - the option ON | ~150 | ~145 | ~150 | the faces' look a frame; OFF: none (5.4). (The merged tree, the same frames against Phase 2's spine before the merge: 436, 443 and 603 - `vid_acheck` 384-386 on each, `vid_ahud` 52 and 57, `vp_ahud` 217 - so this row is ~0.45k on the 5150 twins and ~0.6k in mode 0Dh; the other four rows re-measured at 67, 66-72, 60-161 and in the noise) |
+| VID `vid_acheck`, `vid_ahud` / `vp_ahud` - the option ON | 436 | 443 | 603 | the faces' look a frame: `vid_acheck` 384-386 on each (a poll of 62 bytes, 13.5 - the ~150 first written in this row was an estimate by instruction count, not a measurement), `vid_ahud` 52 and 57, `vp_ahud` 217 with its latch; OFF: none (5.4). Measured on the merged tree, the same frames against Phase 2's spine before the merge; the other four rows re-measured there at 67, 66-72, 60-161 and in the noise |
 
 and with `RRO_NOFACE` 1 (portraits off) no line of `vid_acheck`, `vid_ahud`
 or the faces ran on any machine. The rest of those frames' differences was
@@ -3476,7 +3539,7 @@ graphics options and have no key.
 | F2 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
-| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the faces' animation and the taunts | ON, OFF (0 is ON) | ON |
+| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
 | F4-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`

@@ -9,7 +9,10 @@
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
 VVAR vid_ukey, 4                ; ...what they show, as the last pass saw it
 VVAR vid_upend, 1               ; ...and passes left to look at them
+VVAR vid_fill, 1                ; pages owed their FIRST PASS (bit 0, bit 1: vid_dfill)
+VVAR vid_hitu, 2                ; the HIT lamp is held lit until this tick (13.3)
 VVAR vid_artok, 1               ; REGULUS.ART is in TABLES (vid_artld)
+VVAR vid_pfs, 1                 ; the wells show the portraits (0) or are blank (1)
 VVAR vid_aok, 1                 ; ...and the panel's portraits are drawn
 VVAR vid_aseg, 2                ; the page vid_anim draws (vid_atgt)...
 VVAR vid_apg, 1                 ; ...its index (0, 1)
