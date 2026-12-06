@@ -23,6 +23,20 @@ R3_NSTRK    equ 12                  ; rrrender STREAK_MAX
 R3_SLMAX    equ 64                  ; rrrender STREAK_LMAX
 R3_PHFULL   equ 127                 ; rrrender PHASE_FULL
 R3_PHRIM    equ 108                 ; rrrender PHASE_RIM
+%ifndef R3_MKEH
+R3_MKEH     equ 24                  ; rrrender MARK_EDGE_HALF: a marker this
+%endif                              ; large is its edges, a smaller its box
+%if R3_P16 == 0                       ; a streak's line: its own walk
+ %define R3_STKLN r3_stkln
+%else
+ %define R3_STKLN R3_LINE
+%endif
+%ifndef R3_MKTICK
+R3_MKTICK   equ 0                   ; rrrender MARK_TICK: corner ticks
+%endif
+%if R3_MKEH < 4 || RRSC_DUSTSZ & 1
+ %error "rr3dnav: a large marker's half is 4 at least; the dust's copy is in words"
+%endif
 
 %if (..@r3_xine - ..@r3_xin) != 3 || (..@r3_xse - ..@r3_xs) != 4
  %error "rr3dnav: the extension's door is a near JMP, the range read four bytes"
@@ -249,7 +263,8 @@ r3_nvxtra:
     jmp r3_xtra
 
 ; r3_lndrawn - the lines' CALL in a NAVX frame: every patch put back, the
-; lines, the marks, and after the streaks' slots the MARKERS, one slot
+; lines, the marks, and after the streaks' slots the MARKERS: their pieces
+; (r3_marker) packed eight to a line slot (rrrender.marker_pieces, _slots)
 r3_lndrawn:
     mov word [..@r3_mcall - 2], r3_drawobj - ..@r3_mcall
     mov word [..@r3_lcall - 2], r3_lndraw - ..@r3_lcall
@@ -265,7 +280,10 @@ r3_lndrawn:
     je .s
     call r3_mkdraw
 .s:
-    mov al, [r3_nstk]               ; the streaks' slots (r3_stkdraw's)
+    mov al, [r3_nstk]               ; the streaks' slots (r3_stkdraw's): a
+    add al, 7                       ; piece each, eight a slot
+    mov cl, 3
+    shr al, cl
     add [r3_nln], al
     mov cl, [r3_nvx + RRSNX_NMARK]
     cmp cl, RRSNX_MAXMARK
@@ -277,37 +295,46 @@ r3_lndrawn:
     ret
 .m:
     mov es, [r3_dseg]
-    mov bl, [r3_nln]                ; the markers' slot: one piece each
-    xor bh, bh
-    mov si, [r3_lnc]
-    mov [si + bx], cl
-    mov al, R3_LMAXP * 4
-    mul bl
+    mov al, R3_LMAXP * 4            ; DI -> the markers' first piece
+    mul byte [r3_nln]
     mov di, [r3_lpc]
     add di, ax
-    inc byte [r3_nln]
+    push di
     xor ch, ch
     mov si, r3_nvx + RRSNX_MARK
 .k:
     push cx
     push si
-    push di
     call r3_marker
-    pop di
     pop si
     pop cx
     add si, RRSNM_SIZE
-    add di, 4
     loop .k
+    pop ax                          ; DI = the pieces made, into slots of 8
+    sub di, ax
+    shr di, 1
+    shr di, 1
+    mov bl, [r3_nln]
+    xor bh, bh
+    add bx, [r3_lnc]
+.f:
+    mov ax, R3_LMAXP
+    cmp di, ax
+    ja .g
+    mov ax, di
+.g:
+    mov [bx], al
+    inc bx
+    inc byte [r3_nln]
+    sub di, R3_LMAXP
+    jg .f
     ret
 
-; r3_marker - SI -> a marker, DI -> its piece: rrrender.marker_lines, each a
-; row or a column through R3_LINE in the ink's dot colour, and its box
+; r3_marker - SI -> a marker, DI -> its first piece: rrrender.marker_lines,
+; each a row or a column in the ink's dot colour (R3_LSPAN, r3_mkv), and
+; marker_pieces at DI - its box, or its edges (or with R3_MKTICK its
+; corners) when it is large. -> DI past its pieces
 r3_marker:
-    xor ax, ax
-    mov [di], ax
-    mov [di + 2], ax
-    push di
     mov bl, [si + RRSNM_INK]
     xor bh, bh
     mov al, [r3_dsol + bx]
@@ -319,67 +346,213 @@ r3_marker:
     mov [r3_mkx], ax
     mov ax, [si + RRSNM_Y]
     mov [r3_mky], ax
+    mov bl, [si + RRSNM_STYLE]
+    mov [r3_mks], bl
     mov al, [si + RRSNM_HALF]
     xor ah, ah
-    mov [r3_mkh], ax
-    mov bl, [si + RRSNM_STYLE]
+    mov cx, ax
+    mov word [r3_mkd], 0
+%if R3_MKTICK
+    mov byte [r3_mktk], 0
+%endif
     or bl, bl
     jnz .sq
-    mov word [r3_mkw], 1            ; GLARE: (x-1..x+1, y), (x, y-1..y+1)
-    mov word [r3_mkh], 1
-    mov cx, 1
+    mov ax, 1                       ; GLARE: its box (x-1, y-1, x+2, y+2)
+    mov cx, ax
+    mov [r3_mkw], ax
+    jmp short .wh
+.sq:
+    mul word [r3_hwq]               ; hw = (half * hwq) >> 8
+    mov al, ah
+    mov ah, dl
+    mov [r3_mkw], ax
+    cmp bl, RRNM_SELECT             ; SELECT (half >= 4): d = (2 hwq) >> 8
+    jne .wh
+    cmp cx, 4
+    jb .wh
+    mov ax, [r3_hwq]
+    shl ax, 1
+    mov al, ah
+    xor ah, ah
+    mov [r3_mkd], ax
+.wh:
+    mov [r3_mkh], cx
+    mov ax, [r3_mkx]                ; the box: x0, x1 (exclusive), y0, y1
+    sub ax, [r3_mkw]
+    mov [r3_mbx0], ax
+    mov ax, [r3_mkx]
+    add ax, [r3_mkw]
+    inc ax
+    mov [r3_mbx1], ax
+    mov ax, [r3_mky]
+    sub ax, cx
+    mov [r3_mby0], ax
+    mov ax, [r3_mky]
+    add ax, cx
+    inc ax
+    mov [r3_mby1], ax
+%if R3_MKTICK
+    or bl, bl                       ; CORNERS (a large square): a = (half >>
+    jz .nt                          ; 2) + 1, aw = (a hwq) >> 8
+    cmp cx, R3_MKEH
+    jb .nt
+    mov byte [r3_mktk], 1
+    mov ax, cx
+    shr ax, 1
+    shr ax, 1
+    inc ax
+    mov [r3_mka], ax
+    mul word [r3_hwq]
+    mov al, ah
+    mov ah, dl
+    mov [r3_mkaw], ax
+.nt:
+%endif
+    ; --- the pieces (rrrender.marker_pieces) -------------------------------
+%if R3_P16 == 0                     ; (the planar card: its box, always)
+    or bl, bl
+    jz .one
+    cmp cx, R3_MKEH
+    jae .edges
+%endif
+.one:
+    call .bx0                       ; its box: one piece
+    call .put
+    jmp .draw
+%if R3_P16 == 0
+.edges:
+ %if R3_MKTICK
+    mov ax, [r3_mkaw]               ; CORNERS: ex = d + aw + 1, ey = f + a + 1
+    add ax, [r3_mkd]
+    inc ax
+    mov [r3_mke], ax
+    mov ax, [r3_mka]
+    inc ax
+    cmp word [r3_mkd], 0
+    je .ey
+    inc ax
+    inc ax
+.ey:
+    mov [r3_mkt], ax
+    call .bx0                       ; top-left: (x0, y0, x0 + ex, y0 + ey)
+    mov cx, ax
+    add cx, [r3_mke]
+    mov dx, bx
+    add dx, [r3_mkt]
+    call .put
+    call .bx0                       ; top-right: (x1 - ex, y0, x1, y0 + ey)
+    mov ax, cx
+    sub ax, [r3_mke]
+    mov dx, bx
+    add dx, [r3_mkt]
+    call .put
+    call .bx0                       ; bottom-left: (x0, y1 - ey, x0 + ex, y1)
+    mov cx, ax
+    add cx, [r3_mke]
+    mov bx, dx
+    sub bx, [r3_mkt]
+    call .put
+    call .bx0                       ; bottom-right: (x1 - ex, y1 - ey, x1, y1)
+    mov ax, cx
+    sub ax, [r3_mke]
+    mov bx, dx
+    sub bx, [r3_mkt]
+    call .put
+%else
+    mov ax, 1                       ; EDGES: t = 3, e = d + 1 for SELECT's
+    mov cx, ax                      ; doubled square, else 1 and 1
+    cmp word [r3_mkd], 0
+    je .te
+    mov al, 3
+    add cx, [r3_mkd]
+.te:
+    mov [r3_mkt], ax
+    mov [r3_mke], cx
+    call .bx0                       ; top: (x0, y0, x1, y0 + t)
+    mov dx, bx
+    add dx, [r3_mkt]
+    call .put
+    call .bx0                       ; bottom: (x0, y1 - t, x1, y1)
+    mov bx, dx
+    sub bx, [r3_mkt]
+    call .put
+    call .bx0                       ; left: (x0, y0 + t, x0 + e, y1 - t)
+    mov cx, ax
+    add cx, [r3_mke]
+    call .lr
+    call .bx0                       ; right: (x1 - e, y0 + t, x1, y1 - t)
+    mov ax, cx
+    sub ax, [r3_mke]
+    call .lr
+%endif
+    cmp byte [r3_mks], RRNM_EDGE    ; EDGE: its centre, (x, y, x + 1, y + 1)
+    jne .draw
+    mov ax, [r3_mkx]
+    mov cx, ax
+    inc cx
+    mov bx, [r3_mky]
+    mov dx, bx
+    inc dx
+    call .put
+%endif
+    ; --- the lines (rrrender.marker_lines) ---------------------------------
+.draw:
+    push di
+    cmp byte [r3_mks], 0
+    jne .dsq
+    mov cx, 1                       ; GLARE: (x-1..x+1, y), (x, y-1..y+1)
     xor dx, dx
     call .ln
     xor cx, cx
     mov ax, -1
     mov dx, 1
     call .lnv
-    jmp short .box
-.sq:
-    push bx
-    mul word [r3_hwq]               ; hw = (half * hwq) >> 8
-    mov al, ah
-    mov ah, dl
-    mov [r3_mkw], ax
+    pop di
+    ret
+.dsq:
     call .square
-    pop bx
-    cmp bl, RRNM_SELECT
-    jne .e
-    cmp word [r3_mkh], 4
-    jl .box
-    push word [r3_mkw]              ; doubled: hw - d, half - 2 inside it
-    push word [r3_mkh]
-    mov ax, [r3_hwq]
-    shl ax, 1
-    mov al, ah
-    xor ah, ah
+    cmp word [r3_mkd], 0
+    je .e
+    mov ax, [r3_mkd]                ; SELECT: hw - d, half - 2 inside it
     sub [r3_mkw], ax
     sub word [r3_mkh], 2
     call .square
-    pop word [r3_mkh]
-    pop word [r3_mkw]
-    jmp short .box
 .e:
-    cmp bl, RRNM_EDGE
-    jne .box
+    cmp byte [r3_mks], RRNM_EDGE
+    jne .x
     xor cx, cx                      ; EDGE: its centre pixel
     xor dx, dx
     call .lnv0
-.box:
-    pop di                          ; (x - hw, y - h, x + hw + 1, y + h + 1)
-    mov ax, [r3_mkx]
-    sub ax, [r3_mkw]
-    mov cx, [r3_mkx]
-    add cx, [r3_mkw]
-    inc cx
-    mov bx, [r3_mky]
-    sub bx, [r3_mkh]
-    mov dx, [r3_mky]
-    add dx, [r3_mkh]
-    inc dx
-    jmp r3_pxbox
-; .square - the outline of [x - mkw, x + mkw] x [y - mkh, y + mkh]
+.x:
+    pop di
+    ret
+%if R3_MKTICK == 0
+.lr:                                ; a side's rows: y0 + t .. y1 - t
+    add bx, [r3_mkt]
+    sub dx, [r3_mkt]
+%endif
+.put:                               ; (AX, BX, CX, DX) -> the piece at DI
+    xor si, si
+    mov [di], si
+    mov [di + 2], si
+    call r3_pxbox
+    add di, 4
+    ret
+.bx0:                               ; AX, BX, CX, DX = x0, y0, x1, y1
+    mov ax, [r3_mbx0]
+    mov bx, [r3_mby0]
+    mov cx, [r3_mbx1]
+    mov dx, [r3_mby1]
+    ret
+; .square - the outline of [x - mkw, x + mkw] x [y - mkh, y + mkh] (or, with
+; R3_MKTICK and a large one, its corners)
 .square:
+%if R3_MKTICK
+    cmp byte [r3_mktk], 0           ; (the outer square's half: SELECT's inner
+    je .full                        ; square has corners when its outer has)
+    jmp r3_mktick
+.full:
+%endif
     mov cx, [r3_mkw]                ; the top and bottom rows
     mov dx, [r3_mkh]
     neg dx
@@ -387,18 +560,18 @@ r3_marker:
     mov cx, [r3_mkw]
     mov dx, [r3_mkh]
     call .ln
-    cmp word [r3_mkh], 2            ; the sides between them
-    jl .x
-    mov cx, [r3_mkw]
-    neg cx
-    call .side
-    mov cx, [r3_mkw]
-.side:                              ; CX = the column's x offset
-    mov dx, [r3_mkh]
+    mov dx, [r3_mkh]                ; the sides between them, both in one
+    cmp dx, 2                       ; pass (r3_mkv2)
+    jl .y
     dec dx
-    mov ax, dx
-    neg ax
-    jmp short .lnv
+    mov bx, [r3_mky]
+    sub bx, dx
+    add dx, [r3_mky]
+    mov ax, [r3_mkx]
+    mov cx, ax
+    sub ax, [r3_mkw]
+    add cx, [r3_mkw]
+    jmp r3_mkv2
 ; .ln - the row y + DX from x - CX to x + CX: the format's span (R3_LSPAN,
 ; the line's row path without its boundary points)
 .ln:
@@ -420,8 +593,130 @@ r3_marker:
     add dx, [r3_mky]
     mov ax, cx
     jmp r3_mkv
+.y:
+    ret
+
+%if R3_MKTICK
+; r3_mktick - CORNER TICKS (R3_MKTICK, rrrender.marker_lines): the corners of
+; [x - mkw, x + mkw] x [y - mkh, y + mkh], at each the row aw pixels in and
+; the column from the corner's next row a - 1 rows in
+r3_mktick:
+    mov dx, [r3_mky]                ; the top: row ya, columns ya+1 .. ya+a-1
+    sub dx, [r3_mkh]
+    mov bx, dx
+    inc bx
+    mov cx, dx
+    add cx, [r3_mka]
+    dec cx
+    call .pair
+    mov dx, [r3_mky]                ; the bottom: yb, yb-a+1 .. yb-1
+    add dx, [r3_mkh]
+    mov cx, dx
+    dec cx
+    mov bx, dx
+    sub bx, [r3_mka]
+    inc bx
+.pair:                              ; DX = the row, BX .. CX the columns' rows
+    mov [r3_mkr0], bx
+    mov [r3_mkr1], cx
+    mov [r3_mkrw], dx
+    mov ax, [r3_mkx]                ; the left row: xa .. xa + aw
+    sub ax, [r3_mkw]
+    mov cx, ax
+    add cx, [r3_mkaw]
+    call .row
+    mov cx, [r3_mkx]                ; the right row: xb - aw .. xb
+    add cx, [r3_mkw]
+    mov ax, cx
+    sub ax, [r3_mkaw]
+    mov dx, [r3_mkrw]
+    call .row
+    mov ax, [r3_mkx]                ; the columns at xa and xb
+    sub ax, [r3_mkw]
+    call .col
+    mov ax, [r3_mkx]
+    add ax, [r3_mkw]
+.col:
+    mov bx, [r3_mkr0]
+    mov dx, [r3_mkr1]
+    jmp r3_mkv
+.row:                               ; AX .. CX (inclusive), row DX
+    inc cx
+    mov si, r3_lpat
+    jmp R3_LSPAN
+%endif
+
+; r3_mkv2 - a square's two sides: columns AX <= CX, rows BX .. DX (BX <=
+; DX), clamped to the view - both in one pass down the rows when both are
+; in it, else the one that is (r3_mkv). ES = the target
+r3_mkv2:
+%if R3_P16
+    push cx
+    push bx
+    push dx
+    call r3_mkv
+    pop dx
+    pop bx
+    pop ax
+    jmp r3_mkv
+%else
+    cmp cx, [r3_w]
+    jae r3_mkv                      ; (the right off: the left, or nothing)
+    cmp ax, [r3_w]
+    jb .b
+    mov ax, cx                      ; (the left off: the right)
+    jmp r3_mkv
+.b:
+    or bx, bx
+    jge .1
+    xor bx, bx
+.1:
+    mov si, [r3_h]
+    dec si
+    cmp dx, si
+    jle .2
+    mov dx, si
+.2:
+    sub dx, bx
+    jl .x
+    inc dx                          ; DX = rows
+    mov si, ax
+    shl si, 1
+    mov ah, [r3_pix + si]
+    not ah                          ; AH = the left's bits kept
+    mov di, [r3_lb + si]
+    mov si, cx
+    shl si, 1
+    mov ch, [r3_pix + si]
+    not ch                          ; CH = the right's
+    mov bp, [r3_lb + si]
+    sub bp, di                      ; BP = the right's byte from the left's
+    shl bx, 1
+    add di, [r3_rowtab + bx]
+    mov bl, [r3_lsol]
+    mov si, [r3_stride]
+.v:
+    mov al, [es:di]
+    xor al, bl
+    and al, ah
+    xor al, bl
+    mov [es:di], al
+    mov al, [es:bp + di]
+    xor al, bl
+    and al, ch
+    xor al, bl
+    mov [es:bp + di], al
+    add di, si
+ %if R3_HC
+    jns .k                          ; (down the card: R3HSTEP)
+    sub di, R3_HWRAP
+.k:
+ %endif
+    dec dx
+    jnz .v
 .x:
     ret
+%endif
 
 ; r3_mkv - a marker's column: x = AX, rows BX .. DX (BX <= DX), clamped to
 ; the view, each pixel OR'd in its dot colour ([r3_lsol]; r3_line's column
@@ -585,7 +880,8 @@ r3_nvdust:
     pop es
     mov si, RRSC_DUST
     mov di, r3_sold
-    rep movsb
+    shr cx, 1                       ; (RRSC_DUSTSZ is even)
+    rep movsw
     push ds
     push es
     pop ds
@@ -641,6 +937,10 @@ r3_nvdust:
     sar dx, cl
     add dx, [r3_w2]
     mov [bx + 4], dx
+    cmp ax, [r3_w]                  ; both ends in the view
+    jae .nx
+    cmp dx, [r3_w]
+    jae .nx
     sub dx, ax
     jns .a1
     neg dx
@@ -655,6 +955,10 @@ r3_nvdust:
     sar dx, cl
     add dx, [r3_h2]
     mov [bx + 6], dx
+    cmp ax, [r3_h]
+    jae .nx
+    cmp dx, [r3_h]
+    jae .nx
     sub dx, ax
     jns .a2
     neg dx
@@ -677,28 +981,178 @@ r3_nvdust:
 
 
 ; r3_stkdraw - the dust plot's CALL in a frame of STREAKS (ES = the target):
-; each streak a line, its pieces the line slots after the marks' (r3_nln +
-; r3_nmk: r3_lndrawn counts them on after the marks)
+; each streak a line through R3_LINE, its ONE piece its ends' box
+; (rrrender.streak_lines, line_box) - the slots after the marks' (r3_nln +
+; r3_nmk), eight to a slot. A piece is no walk's: r3_lapc, which reckons an
+; unrolled walk's pieces, is made a RET while they are drawn (the tested
+; walks record their points at r3_lbpt, unused)
 r3_stkdraw:
 %if R3_P16
     call r3_dplotp                  ; (no dot: a VGA's write mode 3 from here)
 %endif
     mov cl, [r3_nstk]
     xor ch, ch
-    jcxz .x
+    jcxz .x0
+    jmp short .go
+.x0:
+    ret
+.go:
     mov al, [r3_nln]
     add al, [r3_nmk]
     xor ah, ah
     mov bx, [r3_lnc]
     add bx, ax
-    mov dl, R3_LMAXP * 4
-    mul dl
-    mov di, [r3_lpc]
-    add di, ax
+    mov ah, R3_LMAXP * 4
+    mul ah
+    add ax, [r3_lpc]
+    mov di, ax
+    mov al, cl                      ; the counts: 8, and the rest
+    cmp al, R3_LMAXP
+    jbe .c
+    mov al, R3_LMAXP
+    mov ah, cl
+    sub ah, al
+    mov [bx + 1], ah
+.c:
+    mov [bx], al
+%if R3_P16
+    mov byte [r3_lapc], 0C3h        ; RET
+%endif
     mov si, r3_stk
-    jmp r3_lndraw.l
+.l:
+    push cx
+    push si
+    push di
+    mov bl, [si + 8]
+    xor bh, bh
+    mov al, [r3_dsol + bx]
+    mov [r3_lsol], al
+%if R3_P16
+    mov word [r3_lbq], r3_lbpt
+%endif
+    xor bp, bp
+    mov [di], bp
+    mov [di + 2], bp
+    mov ax, [si]                    ; the piece: (min x, min y, max x + 1,
+    mov cx, [si + 4]                ; max y + 1)
+    cmp ax, cx
+    jle .a
+    xchg ax, cx
+.a:
+    inc cx
+    mov bx, [si + 2]
+    mov dx, [si + 6]
+    cmp bx, dx
+    jle .b
+    xchg bx, dx
+.b:
+    inc dx
+    call r3_pxbox
+    mov ax, [si]                    ; the line from its LEFT end
+    mov bx, [si + 2]
+    mov cx, [si + 4]
+    mov dx, [si + 6]
+    cmp ax, cx
+    jle .o
+    xchg ax, cx
+    xchg bx, dx
+.o:
+    call R3_STKLN
+    pop di
+    pop si
+    pop cx
+    add si, RRSC_LINESZ
+    add di, 4
+    loop .l
+%if R3_P16
+    mov byte [r3_lapc], 50h         ; PUSH AX, r3_lapc's first
+%endif
 .x:
     ret
+
+%if R3_P16 == 0
+; r3_stkln - a STREAK into COMPOSE or onto the card: (AX, BX) to (CX, DX),
+; AX <= CX, both in the view (r3_nvdust's rule): rrrender.line's walk, err
+; from major >> 1, each pixel set to [r3_lsol] - R3_LINE's pixels without
+; its set-up (no walk table, no pieces, no multiply, no test). ES = the
+; target. On the card a row step is a bank and its wrap (R3HSTEP)
+r3_stkln:
+    sub cx, ax                      ; CX = dx (>= 0)
+    sub dx, bx                      ; DX = |dy|, BP = the row step
+    mov bp, [r3_stride]
+ %if R3_HC
+    mov word [r3_stkfx], R3_HWRAP
+ %endif
+    jge .d
+    neg dx
+    neg bp
+ %if R3_HC
+    neg word [r3_stkfx]
+ %endif
+.d:
+    shl bx, 1
+    mov di, [r3_rowtab + bx]
+    mov si, ax
+    shl si, 1
+    add di, [r3_lb + si]
+    mov ah, [r3_pix + si]           ; AH = the pixel's bits
+    mov bl, [r3_lsol]
+    cmp cx, dx
+    jb .y
+    mov [r3_stkm], cx               ; x major: dx + 1 pixels, err dx >> 1
+    mov si, dx
+    mov dx, cx
+    shr dx, 1
+    inc cx
+.xl:
+    mov al, [es:di]
+    xor al, bl
+    and al, ah
+    xor [es:di], al
+    sub dx, si
+    jge .xs
+    add di, bp
+ %if R3_HC
+    jns .xw
+    sub di, [r3_stkfx]
+.xw:
+ %endif
+    add dx, [r3_stkm]
+.xs:
+ %rep 4 - R3_SH
+    ror ah, 1
+ %endrep
+    adc di, 0
+    loop .xl
+    ret
+.y:
+    mov [r3_stkm], dx               ; y major: dy + 1 pixels, err dy >> 1
+    mov si, cx
+    mov cx, dx
+    shr dx, 1
+    inc cx
+.yl:
+    mov al, [es:di]
+    xor al, bl
+    and al, ah
+    xor [es:di], al
+    add di, bp
+ %if R3_HC
+    jns .yw
+    sub di, [r3_stkfx]
+.yw:
+ %endif
+    sub dx, si
+    jge .ys
+    add dx, [r3_stkm]
+ %rep 4 - R3_SH
+    ror ah, 1
+ %endrep
+    adc di, 0
+.ys:
+    loop .yl
+    ret
+%endif
 
 ; r3_phx - r3_planet's end for a PHASE (rrrender.draw_planet, phase_vtx): k_s
 ; found; full - the whole disc lit; gibbous - the night half, then the lit

@@ -5442,9 +5442,12 @@ R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * RRSC_MAXDUST ; the dust drawn (r3_dstep's records),
 R3VAR r3_dkB, R3_DKSZ * RRSC_MAXDUST ; this frame's and last (swapped)
 R3VAR r3_dkc, 2
-R3_NLE      equ RRSC_MAXLINE + RRSC_MAXMARK + R3_NSTRK + 1 ; line slots: the
-                                    ; lines, the marks, the streaks and one
-                                    ; for all the markers (17.9)
+R3_SKSL     equ (R3_NSTRK + 7) / 8  ; the streaks' line slots (a piece each)
+R3_MKSL     equ (RRSNX_MAXMARK * 5 + 7) / 8 ; ...the markers' (five at most each)
+R3_NLE      equ RRSC_MAXLINE + RRSC_MAXMARK + R3_SKSL + R3_MKSL
+                                    ; line slots: the lines, the marks, the
+                                    ; streaks and the markers, eight pieces a
+                                    ; slot (17.9)
 R3VAR r3_lpA, R3_LMAXP * 4 * R3_NLE ; the lines' pieces, this frame's and
 R3VAR r3_lpB, R3_LMAXP * 4 * R3_NLE ; last (swapped): 8 boxes a line
 R3VAR r3_lnA, R3_NLE                ; ...and how many each line has
@@ -5511,11 +5514,27 @@ R3VAR r3_sseed, 2                   ; the seed then,
 R3VAR r3_nsd, 1                     ; the particles, the streaks drawn and
 R3VAR r3_nstk, 1                    ; their lines (r3_sc's line records)
 R3VAR r3_stk, R3_NSTRK * RRSC_LINESZ
+R3VAR r3_stkm, 2                    ; a streak's major delta (r3_stkln)
+%if R3_HC
+R3VAR r3_stkfx, 2                   ; ...and on the card its row step's wrap
+%endif
 R3VAR r3_hwq, 2                     ; a MARKER's half-width a row (8.8),
 R3VAR r3_mkx, 2                     ; ...its centre, half-width and half
 R3VAR r3_mky, 2
 R3VAR r3_mkw, 2
 R3VAR r3_mkh, 2
+R3VAR r3_mks, 1                     ; ...its style, SELECT's d, a piece's
+R3VAR r3_mkd, 2                     ; t and e (r3_mbx0..: its box)
+R3VAR r3_mkt, 2
+R3VAR r3_mke, 2
+%if R3_MKTICK
+R3VAR r3_mktk, 1                    ; ...CORNERS: drawn so, an arm's rows and
+R3VAR r3_mka, 2                     ; pixels, the corner's row and its
+R3VAR r3_mkaw, 2                    ; columns' rows
+R3VAR r3_mkrw, 2
+R3VAR r3_mkr0, 2
+R3VAR r3_mkr1, 2
+%endif
 R3VAR r3_sub, 4                     ; the SUB-WINDOW: the packet's x, y, w, h,
 R3VAR r3_subon, 1                   ; that one is drawn in,
 R3VAR r3_suboff, 2                  ; ...its first byte from the view's
