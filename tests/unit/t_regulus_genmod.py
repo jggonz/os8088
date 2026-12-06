@@ -283,7 +283,7 @@ def main():
     b = bytes(nav.mu.mem_read((STATE << 4) + SYS, 512))
     w = G.system_bytes(G.generate(G.context(0x1234)))
     check(a[:len(w)] == w and b[:len(w)] == w and w[:16].hex(" ") ==
-          "52 53 01 0d 06 03 00 12 00 01 34 12 00 01 00 00",
+          "52 53 01 0d 06 03 00 12 00 %02x 34 12 00 01 00 00" % G.GENVER,
           "INIT and the first TICK with RRSNF_GEN generate SYS 1234 (TERUS) into RRST_SYS",
           "REGULUS-SPEC 18.3's 'where it runs'")
     nav = Nav(img)
@@ -306,6 +306,21 @@ def main():
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_genmod: red arm: %s" % rb[0])
+    # RED ARM (GENVER 2, 18.7): the station-by-word table doctored - every
+    # station's model is its word's, so a swapped row must show
+    srow = bytes(G.STATION_MODEL) + bytes(G.FACTION_STATION)
+    at = img.find(srow)
+    check(at > 0 and img.count(srow) == 1, "STATION_MODEL and FACTION_STATION are in "
+          "rrnav.bin once", "the station-model red arm would patch nothing")
+    if at > 0:
+        red = bytearray(img)
+        for k in range(len(G.STATION_MODEL)):   # every word's model the next role's
+            red[at + k] = G.STATION_MODEL[(k + 1) % len(G.STATION_MODEL)]
+        rb, _ = run(bytes(red), 8)
+        check(rb, "RED ARM: a doctored station-model table DIFFERS from the reference",
+              "if not, no compared system's station models are checked")
+        if rb:
+            print("t_regulus_genmod: red arm (station models): %s" % rb[0])
     # THE EXPANDER (18.9): SCR's, against rrgal.expand, scans and hails
     simg = open(os.path.join(t.dir, "rrscr.bin"), "rb").read()
     text = open(os.path.join(t.dir, "rrgen", "rrtext.bin"), "rb").read()

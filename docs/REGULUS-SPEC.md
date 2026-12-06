@@ -7452,7 +7452,7 @@ record keeps all three:
 
 - KESTREL is unchanged byte for byte, because all four bytes are 0 in it
   *(checked: group 1)*.
-- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 01 34 12 00 01 00 00`.
+- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 02 34 12 00 01 00 00` (GENVER 2; 01 under GENVER 1).
 - A POI's byte 15 (its flags) stays 0 in rule set 0. It is reserved as
   the mission hook (18.5).
 
@@ -7510,7 +7510,7 @@ refusal (five attempts), **980k cycles, 205 ms**, against rrgal's 456k
 for the same seed. Still one pause, once, between SETUP's Enter and the
 first frame of the flight. 18.16 has the figures.
 
-**`GENVER`** is 1.
+**`GENVER`** is 2 (1 until 18.7's props, 2026-12-06).
 
 - **Any change to the generator's output for ANY seed needs a new
   GENVER, in the same diff.** That covers a table row, a word list, a
@@ -7796,26 +7796,78 @@ TRITEL DUSORUS SARIC ALMAR VELANA. **Seed 1234h's star is TERUS.**
 
 The name generator costs about 150 bytes of code and 200 of tables.
 
-### 18.7 Models: the kind -> model table (normative: `rrgal.KIND_MODEL`)
+### 18.7 Models: the kind -> model table (normative: `rrgal.KIND_MODEL`, `station_model`)
 
-**A local POI's model is `KIND_MODEL[kind][variant]`.** The variant is a
-draw for a beacon and a wreck (18.4.1 step 8), and 0 otherwise.
+**A local POI's model is `KIND_MODEL[kind][variant]`**, except a
+STATION's (below). The variant is a draw for a beacon and a wreck (18.4.1
+step 8), and 0 otherwise.
 
 `MDL_MAX` is 29 (17.11; 3 until Wave N7), so every id below draws as
-its prop (11.6), its bump its own (12.11). The table itself did not move
-in N7 and GENVER did not: a generated STATION is still R3D's station (3),
-and its variants among 22..25 are the next generator's step (GENVER
-then moves, 18.3). The authored KESTREL names its own: BELT -> rock1,
-GATE -> lanegate, BEACON -> beacon, and the second station, REFINERY, the
-refinery (24) - HIGHDOCK keeps R3D's station.
+its prop (11.6), its bump its own (12.11). The authored KESTREL names its
+own: BELT -> rock1, GATE -> lanegate, BEACON -> beacon, and the second
+station, REFINERY, the refinery (24) - HIGHDOCK keeps R3D's station.
 
-| kind | generated (every variant) | the prop ids (docs/plans/REGULUS-PROPS.md) |
+**GENVER 2 (2026-12-06): generated systems use the props.** No draw was
+added or moved: only the model bytes of stations and belts changed.
+
+- **A STATION's model is `station_model(word, faction)`**: the faction's
+  (`FACTION_STATION`: the LANE GUARD, faction 4, builds only bastions),
+  else its WORD's role (`STATION_MODEL`, in `STATION_WORDS`' order - the
+  word `pick_word` copied last, so its every-word-taken case takes
+  `words[i]`'s): trade - hub (DEPOT, HAVEN, MARKET, TERMINUS... see the
+  table), port - spindle, works - refinery, fort - bastion, and HIGHDOCK
+  R3D's own station, as KESTREL's HIGHDOCK is. The station row of
+  `KIND_MODEL` is not read.
+- **THE CEILING: only a prop that draws at or under the built-in
+  station's cost at the dock may be picked** - rrprops' cost model (the
+  catalogue's, REGULUS-PROPS 1), its MEAN and its WORST pose of 48, on
+  CGA, Hercules and the planar card, each at the distance it is judged at
+  (a station at the dock, grown; anything else at 150 m). `rrgal.pickable`
+  computes it and `--selfcheck` (group 1b) refuses a pick over it; rock1
+  is the check's red arm. The lanegate is over it and EXEMPT: it is the
+  only gate there is, and 11.6 measured its frames.
+- So a generated BELT is **rock2**: rock1's worst pose is 162k on CGA and
+  rock3's 166k, against the station's 161k (both under it on the
+  measured whole frame, 11.6, but the rule reads the draw's cost).
+
+| kind | generated | rule |
 |---|---|---|
-| STATION | 3 (R3D's station) | 22 hub, 23 spindle, 24 refinery, 25 bastion |
-| BELT | 16 | 16 rock1, 19 rock2, 20 rock3 |
-| GATE | 17 | 17 lanegate |
-| BEACON | 18 | 18 beacon |
-| WRECK | 21 | 21 wreck |
+| STATION | 3, 22, 23, 24, 25 | `FACTION_STATION[faction]` or `STATION_MODEL[word]` |
+| BELT | 19 rock2 | `KIND_MODEL` (rock1 16 and rock3 20: over the ceiling) |
+| GATE | 17 lanegate | `KIND_MODEL` (exempt from the ceiling) |
+| BEACON | 18 beacon | `KIND_MODEL` |
+| WRECK | 21 wreck | `KIND_MODEL` |
+
+`STATION_MODEL`, by word: HIGHDOCK 3; REFINERY, FOUNDRY, YARDS 24;
+OUTPOST, BASTION, WATCH, HOLDFAST 25; DEPOT, HAVEN, MARKET, COURT 22;
+ANCHOR, SPINDLE, LOCKSIDE, TERMINUS 23.
+
+What the rule can pick, near level and drawn cost (`rrgal.py picks`;
+thousands of cycles, mean / worst pose):
+
+| id | model | near hulls / faces / edges / vertices | CGA | Hercules | planar |
+|---|---|---|---|---|---|
+| - | **the ceiling**: R3D's station at the dock | 3 / 12 / 26 / 20 | 134/161 | 189/230 | 143/173 |
+| 3 | station | 3 / 12 / 26 / 20 | 134/161 | 189/230 | 143/173 |
+| 22 | hub | 2 / 15 / 28 / 16 | 132/148 | 182/204 | 140/156 |
+| 23 | spindle | 3 / 16 / 30 / 18 | 133/158 | 184/222 | 141/168 |
+| 24 | refinery | 3 / 17 / 30 / 18 | 116/133 | 153/178 | 122/139 |
+| 25 | bastion | 3 / 14 / 30 / 20 | 98/160 | 128/215 | 103/169 |
+| 19 | rock2 | 1 / 20 / 30 / 12 | 121/155 | 158/212 | 121/155 |
+| 18 | beacon | 4 / 18 / 27 / 17 | 106/129 | 138/170 | 106/129 |
+| 21 | wreck | 3 / 18 / 27 / 15 | 110/127 | 142/168 | 110/127 |
+| 17 | lanegate (exempt) | 4 / 16 / 32 / 16 | 172/189 | 247/271 | 172/189 |
+
+Over 4,000 systems of every tier (`s * 331 + 7`): stations hub 1,708,
+spindle 1,714, bastion 1,694, refinery 1,219, R3D's station 387.
+
+*As built:* NAV's `rg_pick` keeps the word it copied last (`RG_PW`) and
+the station step reads `rg_facst` then `rg_stmdl` (`rrgal.py --emit`,
+37 bytes of tables and code together); `regulus-gen-exact` holds 2,051
+generations to `rrgal` and doctors `rg_stmdl` as its red arm. The panels
+are unchanged (no template names a model) and the viewfinder turns the
+record's model: looked at on CGA, Hercules and VGA for SYS 1234 (OUTPOST,
+a bastion), 0004 (MARKET, a hub) and 0001 (LOCKSIDE, a spindle).
 
 ### 18.8 The proofs a generated system must pass
 

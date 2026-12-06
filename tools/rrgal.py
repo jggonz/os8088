@@ -41,10 +41,12 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 1              # the generator's version: byte 9 of the record head
+GENVER = 2              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
-#                         seed's record is a new GENVER.
+#                         seed's record is a new GENVER. 2 (2026-12-06): a
+#                         station's model by its word and faction, a belt's
+#                         the one rock under the station's cost (18.7).
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -148,16 +150,36 @@ ENC_BASE = [
 ]
 OWN_FACTIONS = (1, 2)           # station owners today (MERIDIAN, GORSE CO)
 
-# PROPS: a local kind's model by (kind, variant). Today every row is the
-# model KESTREL uses (MDL_MAX = 3: an id of 16 up draws as the station);
-# docs/plans/REGULUS-PROPS.md's models replace the numbers, not the code.
-KIND_MODEL = {          # (REGULUS-SPEC 18.7) today | the props' ids, reserved
-    N.K_STATION: (3, 3, 3, 3),          # | hub 22, spindle 23, refinery 24, bastion 25
-    N.K_BELT: (16, 16, 16, 16),         # | rock1 16, rock2 19, rock3 20
-    N.K_GATE: (17, 17, 17, 17),         # | lanegate 17
-    N.K_BEACON: (18, 18, 18, 18),       # | beacon 18
-    N.K_WRECK: (21, 21, 21, 21),        # | wreck 21 (the catalogue's; 19 is rock2)
+# PROPS: a local kind's model by (kind, variant) (REGULUS-SPEC 18.7). A
+# STATION's row is not read since GENVER 2: its model is STATION_MODEL's
+# for its word, or FACTION_STATION's for a faction that builds one kind.
+# Only a prop whose DRAWN COST is at or under the built-in station's at the
+# dock (rrprops' mean AND worst pose, on CGA, Hercules and the planar card)
+# may be picked - PICK_CEILING; the lanegate is the one gate there is and is
+# exempt (`pickable`, checked). rock1 (worst 162k on CGA) and rock3 (166k)
+# are over the station's 160k, so a generated belt is rock2.
+KIND_MODEL = {
+    N.K_STATION: (3, 3, 3, 3),          # not read (GENVER 2): STATION_MODEL
+    N.K_BELT: (19, 19, 19, 19),         # rock2 (rock1 16, rock3 20: over the ceiling)
+    N.K_GATE: (17, 17, 17, 17),         # lanegate 17 (exempt: the only gate)
+    N.K_BEACON: (18, 18, 18, 18),       # beacon 18
+    N.K_WRECK: (21, 21, 21, 21),        # wreck 21
 }
+M_STATION, M_HUB, M_SPINDLE, M_REFINERY, M_BASTION = 3, 22, 23, 24, 25
+# a station's model by its WORD (STATION_WORDS' order): its role - trade
+# (hub), port (spindle), works (refinery), fort (bastion); HIGHDOCK is
+# R3D's own station, as KESTREL's HIGHDOCK is (and REFINERY the refinery,
+# as KESTREL's). In pick_word's every-word-taken case (rule set 0 never
+# reaches it) the word is words[i]'s, whose letters the name keeps.
+STATION_MODEL = (M_STATION, M_REFINERY, M_BASTION, M_REFINERY,     # HIGHDOCK REFINERY OUTPOST FOUNDRY
+                 M_HUB, M_SPINDLE, M_SPINDLE, M_HUB,               # DEPOT ANCHOR SPINDLE HAVEN
+                 M_REFINERY, M_HUB, M_BASTION, M_SPINDLE,          # YARDS MARKET BASTION LOCKSIDE
+                 M_SPINDLE, M_BASTION, M_BASTION, M_HUB)           # TERMINUS WATCH HOLDFAST COURT
+# a faction that builds ONE kind of station, whatever the word (0: by the
+# word): by faction 0..4 ('-', MERIDIAN, GORSE CO, PIRATES, LANE GUARD) -
+# the LANE GUARD builds forts
+FACTION_STATION = (0, 0, 0, 0, M_BASTION)
+PICK_EXEMPT = (17,)             # the lanegate: the only gate model there is
 
 # NAMES (the owner, 2026-12-06: "Generated is fine, if they come out half
 # decent"). A name is a HEAD, an optional MIDDLE (one in four) and a TAIL,
@@ -193,6 +215,37 @@ MAX_TRIES = 8                   # attempts before the fallback layout
 SEP_LOCAL = 1500                # su between two local objects (not attached)
 SEP_BODY = 500                  # su between two bodies' stands
 SEP_LB = 400                    # su from a body's stand to a local object
+
+
+def station_model(word_ix, faction):
+    """A generated station's model (GENVER 2): its faction's, else its word's."""
+    return FACTION_STATION[faction] or STATION_MODEL[word_ix]
+
+
+def pickable():
+    """Every model id the rule can pick, each with its near level's hulls,
+    faces, edges and vertices and its drawn cost (rrprops: mean and worst
+    pose, thousands of cycles, CGA, Hercules, planar) against the built-in
+    station's at the dock. -> [(id, name, (h, f, e, v), costs, ok)] and the
+    station's costs. `ok`: at or under the station's mean AND worst on every
+    adapter (or PICK_EXEMPT)."""
+    import rrprops as P
+    import rrmodel as RM
+    ids = sorted(set(STATION_MODEL) | {f for f in FACTION_STATION if f} |
+                 {v for k in (N.K_BELT, N.K_GATE, N.K_BEACON, N.K_WRECK) for v in KIND_MODEL[k]})
+
+    def costs(nm):
+        return [P.stats(nm, ad)[:2] for ad in ('cga', 'herc', 'planar16')]
+    base = costs('station')
+    out = []
+    for i in ids:
+        nm = 'station' if i == M_STATION else RM.PROP_IDS[i]
+        L = P.model(nm)['levels'][0]
+        c = costs(nm)
+        ok = i in PICK_EXEMPT or all(m_ <= bm and w <= bw for (m_, w), (bm, bw) in zip(c, base))
+        out.append((i, nm, (len(L['hulls']), len(L['faces']), L['nedges'], len(L['verts'])), c, ok))
+    return out, base
+
 
 
 def stand(p):
@@ -269,11 +322,15 @@ def make_name(st, taken=(), maxlen=8):
 
 
 def pick_word(st, words, taken):
+    """-> the word; `st.pick_ix` is the index of the word it came from
+    (GENVER 2: a station's model is its word's)."""
     i = st.range(len(words))
     for k in range(len(words)):
-        w = words[(i + k) % len(words)]
+        st.pick_ix = (i + k) % len(words)
+        w = words[st.pick_ix]
         if w not in taken:
             return w
+    st.pick_ix = i
     return words[i][:6] + '%02d' % (st.draw() % 100)
 
 
@@ -398,10 +455,11 @@ def attempt(st, ctx, minimal=False):
         off = (p['r'] * 5 >> 1) + st.span(40, 120)
         dx, dy = polar(off, st.draw() << 2)
         w = pick_word(st, STATION_WORDS, taken)
+        wix = st.pick_ix
         taken.add(w)
         fac = ctx['faction'] or OWN_FACTIONS[st.range(len(OWN_FACTIONS))]
         stations[i] = poi(w, N.K_STATION, p['x'] + dx, p['y'] + dy, p['z'] + st.span(0, 4) - 2,
-                          ia=N.IA_DOCK, faction=fac, model=KIND_MODEL[N.K_STATION][0])
+                          ia=N.IA_DOCK, faction=fac, model=station_model(wix, fac))
     # the record: sun; the home planet and its station first (nav_init
     # starts at the first local POI); the other planets, each followed by
     # its station (Tab steps record order: a station after its own planet)
@@ -2087,6 +2145,18 @@ def selfcheck(nseeds=200, ngal=64):
     assert kb == N.system_bytes(N.KESTREL), 'GENVER 0, tier 0: KESTREL byte for byte'
     assert system_bytes(parse_record(kb)) == kb
     n += 1
+    # 1b. GENVER 2's picks: every model the rule can pick draws at or under
+    #     the built-in station's cost at the dock (18.7), the gate exempt;
+    #     and the rule's red arm - rock1 (16) is over it
+    picks, base = pickable()
+    bad = [p[1] for p in picks if not p[4]]
+    assert not bad, 'a pickable model over the station\'s cost: %s' % bad
+    assert set(p[0] for p in picks) >= {3, 17, 18, 19, 21, 22, 23, 24, 25}
+    import rrprops as _P
+    assert any(m > bm or w > bw for (m, w), (bm, bw) in
+               zip([_P.stats('rock1', ad)[:2] for ad in ('cga', 'herc', 'planar16')], base)), \
+        'rock1 is the ceiling\'s red arm: over the station somewhere'
+    n += 1
     # 2. determinism: a seed gives the same bytes twice, through a parse,
     #    and from a fresh stream; neighbouring seeds differ
     seen = {}
@@ -2263,6 +2333,9 @@ def emit_tables(outdir):
     db('rg_own', OWN_FACTIONS)
     db('rg_kmodel', [v for k in (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK)
                      for v in KIND_MODEL[k]], 4)
+    assert len(STATION_MODEL) == len(STATION_WORDS) and len(FACTION_STATION) == len(N.FACTIONS)
+    db('rg_stmdl', STATION_MODEL)           # GENVER 2: a station's model by its word
+    db('rg_facst', FACTION_STATION)         # ...or by its faction (0: by the word)
     assert (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK) == (4, 5, 6, 7, 8)
 
     def syl(label, lst, w):
@@ -2399,6 +2472,15 @@ def main():
         print('%d bytes, events %s; replayed: %s' % (len(data), sorted(seen), msg))
         if a.out:
             open(a.out, 'wb').write(data)
+    elif a.cmd == 'picks':
+        picks, base = pickable()
+        print('| id | model | near hulls/faces/edges/verts | CGA mean/worst k | Herc | planar | <= station |')
+        print('|---|---|---|---|---|---|---|')
+        fk = lambda c: '%d/%d' % (round(c[0] / 1000), round(c[1] / 1000))
+        print('| - | station (the ceiling) | - | %s | %s | %s | - |' % tuple(fk(c) for c in base))
+        for i, nm, hf, c, ok in picks:
+            print('| %d | %s | %d/%d/%d/%d | %s | %s | %s | %s |' % ((i, nm) + hf + tuple(fk(x) for x in c) +
+                  ('exempt' if i in PICK_EXEMPT else 'yes' if ok else 'NO',)))
     elif a.cmd == 'names':
         st_ = Stream(int(a.arg or '1', 0))
         print(' '.join(make_name(st_, (), 7) for _ in range(a.n)))
