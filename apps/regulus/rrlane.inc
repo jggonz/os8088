@@ -62,7 +62,7 @@ nv_lpre:
     or bl, bl                       ; (0: no choice)
     jz .x
     dec bl
-    mov al, bl                      ; (18.22.3) a NEIGHBOUR of run_node only:
+    mov al, bl                      ; (18.23.3) a NEIGHBOUR of run_node only:
     mov dl, [RN + RRRN_NODE]        ; one of its cache record's bytes 4..7 -
     call g_rec                      ; never run_node itself, never a node off
     mov cx, 4                       ; the galaxy (0FFh, none, is no choice)

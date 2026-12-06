@@ -26,7 +26,7 @@ rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
     EVT_SYSREC as 18.20 encodes them;
   * per adapter: Hercules, CGA and the planar card (RRG_FMT 1, 2, 4);
   * Before the first lane, a choice of the current node and of a node
-    that is no neighbour: refused by rrgal.Run.lane and by NAV (18.22.3).
+    that is no neighbour: refused by rrgal.Run.lane and by NAV (18.23.3).
   * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
     shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK;
     NAV's neighbour compare made `cmp al, al` must part a TICK.
@@ -218,7 +218,7 @@ def session(img, adapter, stats, gap=GAP):
             if n > 400:
                 raise Part(box["tick"], "no arrival")
 
-    def refused(node):                  # (18.22.3) here, or no neighbour:
+    def refused(node):                  # (18.23.3) here, or no neighbour:
         if r.lane(node):                # rrgal refuses it, and the guest -
             raise Part(box["tick"], "rrgal took a lane to %d" % node)
         step(0, door(node))             # else the blocks part at this tick
@@ -388,7 +388,7 @@ def main():
         red[at[0]:at[0] + 3] = bytes([0x3A, 0xC0, 0x90])    # cmp al, al; nop
         r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
         check(r is not None and "FRAME" not in r[1],
-              "RED ARM: NAV taking any node (18.22.3) parts a TICK at the refused poke",
+              "RED ARM: NAV taking any node (18.23.3) parts a TICK at the refused poke",
               "if not, the refusal is checked by nothing")
         if r:
             print("t_regulus_lanemod: red arm (refusal): tick %d: %s" % (r[0], r[1][:90]))

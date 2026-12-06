@@ -2054,7 +2054,7 @@ def nav_init(sy, at=None):
 
 
 def local_facing(p, gen):
-    """A local object's FACING (RR_SIMVER 19, REGULUS-SPEC 18.22): a GATE of
+    """A local object's FACING (RR_SIMVER 19, REGULUS-SPEC 18.23): a GATE of
     a generated record (head byte 9 not 0) faces along its bearing from the
     sun at the origin - (lfc, lfs) = unit14((x, y, 0))'s x and y, so the
     ring's way through (the model's x) lies along the lane it leads down;

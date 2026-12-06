@@ -79,7 +79,8 @@ nv_enter:
 ; DH says which: 0, AX = a seed, DL = a tier -> RRST_SYS is that system's
 ; record (rrgal.py emit); 1, AX = a galaxy seed -> NEW RUN: the RUN block and
 ; the home system (rrgal.py newrun); 2, DL = a node of the galaxy in the block
-; -> RRST_SYS is its system (rrgal.node_context). CF=0. The spine never calls
+; -> RRST_SYS is its system (rrgal.node_context); 3, CONTINUE on the block's
+; saved part as it stands (18.22, rrgal.continue_run). CF=0. The spine never calls
 ; it; a host (tests/unit/t_regulus_genmod.py, a MartyPC session) does, on a
 ; NAV with no flight it cares about
 nv_test:
@@ -94,7 +95,12 @@ nv_test:
     call rg_newrun
     jmp short .x
 .n:
+    cmp dh, 3
+    je .c
     call rg_node
+    jmp short .x
+.c:
+    call rg_cont                ; 3: CONTINUE on the block as it stands (18.22)
 .x:
     clc
     retf
@@ -124,6 +130,11 @@ nv_reinit:
     mov ax, [RRST_SCEN + RRSN_SYSSEED]
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .ng
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_CONT
+    jz .nr
+    call rg_cont                ; CONTINUE (18.22): the saved run's galaxy and
+    jmp short .blk              ; node, made once on the way in
+.nr:
     call rg_runok               ; NEW RUN (18.17): the galaxy of the seed in
     jnc .blk                    ; the RUN block, its home node's system - not
     call rg_newrun              ; made twice on the way in (rg_runok)
@@ -1838,7 +1849,7 @@ nv_depart:
     ret
 
 ; nv_lface - SI -> the local object's POI: FS_lfc, FS_lfs = its FACING
-; (rrnav.local_facing, RR_SIMVER 19, REGULUS-SPEC 18.22): a GATE of a
+; (rrnav.local_facing, RR_SIMVER 19, REGULUS-SPEC 18.23): a GATE of a
 ; GENERATED record (head byte 9 not 0) faces along unit14((x, y, 0)), its
 ; bearing from the sun, so the ring's way through lies along its lane;
 ; anything else (0, 0). Keeps every register.

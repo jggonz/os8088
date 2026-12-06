@@ -81,7 +81,7 @@ def red_arms():
     check(not G.name_ok("VEVEVOS", (), 8) and G.name_ok("ZADOR", (), 8),
           "RED ARM: name_ok refuses VEVEVOS and takes ZADOR",
           "REGULUS-SPEC 18.6's name rules")
-    # G-S7 (18.22): the gates at their lanes' bearings - and a context whose
+    # G-S7 (18.23): the gates at their lanes' bearings - and a context whose
     # bearings are MIRRORED (the map's y not turned up) is caught
     g = G.galaxy(0x2A17)
     check(not G.check_placement(g), "G-S7: galaxy 2A17's gates at their lanes' bearings",

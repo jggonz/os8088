@@ -67,6 +67,11 @@ S_DOWN      equ 50h
 S_LEFT      equ 4Bh
 S_RIGHT     equ 4Dh
 S_F9        equ 43h
+S_F10       equ 44h                 ; the run's SAVE NOW (REGULUS-SPEC 18.22)
+SH_RSWAIT   equ 2                   ; frames from SAVING RUN to the write: the
+                                    ; note on the glass before the disk stalls
+SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
+                                    ; width whatever it says)
 S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
 S_F8        equ 42h
 ; sh_save's answers (AX)
@@ -101,6 +106,9 @@ sh_init:
     mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
     mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
+    mov word [sh_rsq], 0            ; (and sh_rsx: no run's save pending)
+    mov byte [sh_rend], 0
+    mov byte [sh_dim], 0
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
@@ -235,13 +243,16 @@ sh_keys:
     jmp short .all
 .x:
     ret
-; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 2, an F key 1, else 0
+; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 and F10 2, an F key 1,
+; else 0
 sh_krank:
     mov cl, 3
     cmp al, K_ESC
     je .r
     dec cx
     cmp ah, S_F9
+    je .r
+    cmp ah, S_F10
     je .r
     dec cx
     or al, al
@@ -316,6 +327,8 @@ sh_title:
     mov bx, [sh_lay]
     mov ax, [bx + L_HY]
     call sh_ctext
+    call sh_trun                    ; the RUN row and its fact (18.22)
+    mov byte [sh_rend], 0
     mov byte [sh_blk], 0FFh
     mov ax, [sh_now]
     mov [sh_idle], ax
@@ -338,9 +351,13 @@ sh_title:
     ret
 .n:
     cmp dl, 'n'                     ; N: NEW RUN (18.17)
-    jne .e
+    jne .c
     mov word [sh_ent], 0200h
     ret
+.c:
+    cmp dl, 'c'                     ; C: CONTINUE, when there is a run to
+    jne .e                          ; continue (greyed, nothing: 18.22)
+    jmp sh_cont
 .e:
     cmp al, K_ESC
     jne .nk
@@ -833,6 +850,9 @@ sh_flight:
     call sh_note0
     mov byte [sh_res], 0
     mov byte [sh_svq], 0
+    mov byte [sh_rsq], 0
+    mov ax, [sh_now]                ; (a mode's first frame adds no time to
+    mov [sh_clk], ax                ; the run's clock)
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
 .on:
@@ -844,9 +864,35 @@ sh_flight:
     mov es, [rr_ctx + RRC_SCENE]    ; an Esc NAV took (it closed a panel:
     cmp byte [es:RRSP + RRSP_HOLD], 0 ; RRSP_HOLD, N6) is not SHL's
     jne .k2
+    call sh_inrun                   ; a RUN's Esc saves it and leaves for
+    mov al, 1                       ; the title (18.22); a Skirmish's and
+    jnc .rsv                        ; SYS's is SETUP, as ever
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:
+    cmp ah, S_F10                   ; F10: the run's SAVE NOW (18.22)
+    jne .k1b
+    call sh_inrun
+    mov si, sh_s_norun
+    jc .say
+    mov si, sh_s_nolane             ; not in a LANE: the save would stall the
+    cmp byte [sh_mode], RRMO_LANE   ; tunnel and the destination's slices,
+    je .say                         ; and Esc saves there anyway (18.22)
+    xor al, al
+.rsv:                               ; AL = 1: leave once it is written
+    cmp byte [sh_res], 0            ; dead: the death is on its way to
+    jne .k2                         ; RESULT and is not saved alive
+    cmp byte [es:FS_result], FRES_LOST
+    je .k2
+    cmp byte [sh_rsq], 0            ; (one at a time)
+    jne .k2
+    mov [sh_rsx], al
+    mov byte [sh_rsq], SH_RSWAIT + 1
+    mov si, sh_s_rsave
+.say:
+    call sh_note
+    jmp short .k2
+.k1b:
     cmp ah, S_F9
     jne .kf
     mov byte [sh_svq], 1
@@ -870,6 +916,8 @@ sh_flight:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
     jnz .x                          ; FLT has not set the fight up yet
+    call sh_runtk                   ; a run's counters, REGULUS, the save
+    jc .x                           ; (a mode asked for)
     cmp byte [sh_svq], 0
     je .r
     mov al, 1                       ; (a pending checkpoint may be waited for)
@@ -905,8 +953,112 @@ sh_flight:
     jb .x
     call sh_ckready
     jc .x
+    call sh_inrun                   ; a RUN's death: RESULT ends the run
+    mov byte [sh_rend], 0           ; (18.22)
+    jc .wr
+    mov byte [sh_rend], 1
+.wr:
     mov al, RRMO_RESULT
     jmp sh_mode_go
+
+; sh_inrun - ES = STATE: CF=0 when this flight is a RUN's and NAV has made
+; it (RRSNF_RUN, the block's 'RN', no NEW or LOAD pending)
+sh_inrun:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
+    jnz .no
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .no
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; sh_runtk - a flying frame of a RUN (18.22): the spine's ticks since the
+; last frame onto run_clock, a kill in the packet (FEV_E_DEAD: every tick
+; since the last packet, ORed) onto run_kills, REGULUS reached (the stub:
+; RESULT at once), and a save F10 or Esc asked for, two frames on. CF=1: a
+; mode was asked for
+sh_runtk:
+    mov ax, [sh_now]
+    mov dx, ax
+    xchg ax, [sh_clk]
+    sub dx, ax                      ; DX = ticks since SHL's last frame
+    call sh_inrun
+    jc .x
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_ALIVE
+    jz .x
+    add [es:RRST_RUN + RRRN_CLOCK], dx
+    adc word [es:RRST_RUN + RRRN_CLOCK + 2], 0
+    cmp byte [sh_mode], RRMO_SYSTEM ; (JUMP has no FLT frame: its packet
+    jne .sv                         ; is the last one's)
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    test word [es:RRSX + RRSX_FEV], FEV_E_DEAD
+    pop es
+    jz .rg
+    add word [es:RRST_RUN + RRRN_KILLS], 1
+    sbb word [es:RRST_RUN + RRRN_KILLS], 0
+.rg:
+    cmp byte [es:RRST_RUN + RRRN_GAL], 0
+    je .sv
+    mov al, [es:RRST_RUN + RRRN_GAL + 2]
+    cmp al, [es:RRST_RUN + RRRN_NODE]
+    jne .sv
+    cmp byte [sh_res], 0            ; (a death first)
+    jne .sv
+    mov byte [sh_rend], 2           ; REGULUS: the run is WON (G-S13)
+    mov al, RRMO_RESULT
+    call sh_mode_go
+    stc
+    ret
+.sv:
+    cmp byte [sh_rsq], 0
+    je .x
+    dec byte [sh_rsq]
+    jnz .x
+    mov al, RRRQ_SAVE
+    RR_SVC RRSV_RUN
+    call sh_rsmsg
+    call sh_note
+    cmp byte [sh_rsx], 0
+    je .x
+    mov al, RRMO_TITLE              ; Esc's: saved, to the title
+    call sh_mode_go
+    stc
+    ret
+.x:
+    clc
+    ret
+
+; sh_rsmsg - RRSV_RUN's answer (CF, AX) -> SI -> its words: RUN SAVED, RUN
+; SAVED AT EXIT, RUN SAVE FAILED Enn
+sh_rsmsg:
+    push ds
+    pop es
+    mov di, sh_nbuf
+    jc .f
+    mov si, sh_s_rsaved
+    cmp ax, RRSV_DEFER
+    jne .c
+    mov si, sh_s_rsexit
+.c:
+    call sh_cpy
+    jmp short .z
+.f:
+    push ax
+    mov si, sh_s_rsfail
+    call sh_cpy
+    pop ax
+    xor ah, ah
+    call sh_2dig
+.z:
+    mov byte [di], 0
+    mov si, sh_nbuf
+    ret
 
 ; --- RESULT ------------------------------------------------------------------
 sh_result:
@@ -915,6 +1067,14 @@ sh_result:
     mov byte [sh_ent], 1
     call sh_note0
     call sh_screen
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RM]
+    mov [sh_rmy], ax
+    cmp byte [sh_rend], 0           ; a RUN's end: its own screen (18.22)
+    je .fight
+    call sh_rrun
+    jmp .on
+.fight:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:FS_result]
     or al, al
@@ -973,13 +1133,25 @@ sh_result:
     jne .k1
 .back:
     mov al, RRMO_SETUP
+    cmp byte [sh_rend], 0           ; (a run's: the title)
+    je .bk
+    mov al, RRMO_TITLE
+.bk:
     jmp sh_mode_go
 .k1:
     cmp ah, S_F9
     jne .x
     xor al, al                      ; (nothing ticks here: no waiting)
     call sh_save
-    call sh_smsg                    ; the message line, 20 cells, centred
+    call sh_smsg
+    mov ax, [sh_rmy]
+    jmp short sh_rmline
+.x:
+    ret
+; sh_rmline - sh_nbuf's message (< 20), AX = y: the result's message line,
+; 20 cells centred, opaque
+sh_rmline:
+    push ax
     mov di, sh_tbuf
     push ds
     pop es
@@ -1006,10 +1178,222 @@ sh_result:
     call sh_col
     call sh_scale1
     mov si, sh_tbuf
+    pop ax
+    jmp sh_ctext
+
+; sh_rrun - RESULT for a RUN (18.22): the run ENDED - when it is ALIVE, its
+; flags (REGULUS if sh_rend says won) and the META award worked out here,
+; handed to the spine's RRSV_RUN END with the block - and the file written;
+; then KILLED or REGULUS, the run's two summary lines, the save's message
+sh_rrun:
+    mov es, [rr_ctx + RRC_SDS]      ; META as the record holds it
+    push ds
+    push es
+    push ds
+    pop es
+    pop ds
+    mov si, SR + RRRS_META
+    mov di, sh_meta
+    mov cx, 8
+    rep movsw
+    pop ds
+    mov es, [rr_ctx + RRC_STATE]
+    call sh_award                   ; (CX = systems, for the summary)
+    mov [sh_rsys], cx
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_ALIVE
+    jz .sv                          ; (ended already: paid already)
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_ALIVE & 0FFh
+    cmp byte [sh_rend], 2
+    jne .k
+    or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
+.k:
+    call sh_award                   ; AX = the award (REGULUS's in it now)
+    mov bx, RRMS_DEATHS
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
+    jz .k2
+    mov bx, RRMS_WINS
+.k2:
+    mov [sh_meta + RRMS_LAST], ax
+    add [sh_meta + RRMS_MERIT], ax
+    jnc .m
+    mov word [sh_meta + RRMS_MERIT], 0FFFFh
+.m:
+    add word [sh_meta + RRMS_RUNS], 1
+    sbb word [sh_meta + RRMS_RUNS], 0
+    add word [sh_meta + bx], 1
+    sbb word [sh_meta + bx], 0
+    cmp cx, [sh_meta + RRMS_BSYS]
+    jbe .b1
+    mov [sh_meta + RRMS_BSYS], cx
+.b1:
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]
+    cmp ax, [sh_meta + RRMS_BJUMPS]
+    jbe .b2
+    mov [sh_meta + RRMS_BJUMPS], ax
+.b2:
+    push ds
+    pop es
+    mov di, sh_meta
+    mov al, RRRQ_END
+    jmp short .go
+.sv:
+    mov al, RRRQ_SAVE
+.go:
+    RR_SVC RRSV_RUN
+    call sh_rsmsg                   ; (into sh_nbuf: the message line's)
+    ; the screen
+    mov si, sh_s_killed
+    mov ax, C_ALT
+    cmp byte [sh_rend], 2
+    jne .t
+    mov si, sh_s_regul
+    mov al, C_HI
+.t:
+    push si
+    call sh_col
+    pop si
     mov bx, [sh_lay]
-    mov ax, [bx + L_RM]
+    mov ax, [bx + L_RHS]
+    mov [sh_hs], ax
+    mov ax, [bx + L_RY]
     call sh_ctext
+    call sh_scale1
+    call sh_rlines
+    mov ax, C_TEXT
+    call sh_col
+    mov si, sh_rl1
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RS1]
+    call sh_ctext
+    mov si, sh_rl2
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RS2]
+    call sh_ctext
+    mov ax, C_ALT
+    call sh_col
+    mov si, sh_s_rrhint
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RSH]
+    call sh_ctext
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RSM]
+    mov [sh_rmy], ax
+    jmp sh_rmline
+
+; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
+; RRMT_SYS a system visited, _JUMP a lane, _KILL a kill, _WIN REGULUS;
+; saturating), CX = the systems visited (run_visited's bits). Clobbers BX DX
+; DI
+sh_award:
+    mov ax, [es:RRST_RUN + RRRN_VISITED]
+    mov dx, [es:RRST_RUN + RRRN_VISITED + 2]
+    xor cx, cx
+    mov bx, 32
+.b:
+    shr dx, 1
+    rcr ax, 1
+    adc cx, 0
+    dec bx
+    jnz .b
+    mov ax, RRMT_SYS
+    mul cx
+    mov di, ax
+    mov bx, dx
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]
+    mov dx, RRMT_JUMP
+    mul dx
+    add di, ax
+    adc bx, dx
+    mov ax, [es:RRST_RUN + RRRN_KILLS]
+    mov dx, RRMT_KILL
+    mul dx
+    add di, ax
+    adc bx, dx
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
+    jz .w
+    add di, RRMT_WIN
+    adc bx, 0
+.w:
+    xchg ax, di
+    or bx, bx
+    jz .x
+    mov ax, 0FFFFh
 .x:
+    ret
+
+; sh_rlines - the RESULT's two summary lines (rrgal.result_lines)
+; into sh_rl1 and sh_rl2 - GALAXY 2A17  SYSTEMS 3  JUMPS 2 / KILLS 1  TIME
+; 4:12  MERIT +35 - the time the run's clock at 36.41 ticks a second
+; (capped at 2166 x 65536 ticks, about 1,083 hours: the minutes stay a word)
+sh_rlines:
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    mov [sh_rgs], ax
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]
+    mov [sh_rjm], ax
+    mov ax, [es:RRST_RUN + RRRN_KILLS]
+    mov [sh_rki], ax
+    mov ax, [es:RRST_RUN + RRRN_CLOCK]
+    mov dx, [es:RRST_RUN + RRRN_CLOCK + 2]
+    push ds
+    pop es
+    cmp dx, 2166
+    jb .t
+    mov dx, 2166
+    xor ax, ax
+.t:
+    mov bx, 3641                    ; seconds = clock x 100 / 3641, as
+    div bx                          ; q x 100 + r x 100 / 3641
+    push ax
+    mov ax, dx
+    mov cx, 100
+    mul cx
+    div bx
+    mov cx, ax
+    pop ax
+    mov bx, 100
+    mul bx
+    add ax, cx
+    adc dx, 0
+    mov bx, 60
+    div bx
+    mov [sh_rmin], ax
+    mov [sh_rsec], dx
+    mov di, sh_rl1
+    mov si, sh_s_gal
+    mov cx, 7
+    rep movsb
+    mov dx, [sh_rgs]
+    call sh_hex4
+    mov si, sh_s_sys2
+    call sh_cpy
+    mov ax, [sh_rsys]
+    call sh_dec
+    mov si, sh_s_jumps
+    call sh_cpy
+    mov ax, [sh_rjm]
+    call sh_dec
+    mov byte [di], 0
+    mov di, sh_rl2
+    mov si, sh_s_kills
+    call sh_cpy
+    mov ax, [sh_rki]
+    call sh_dec
+    mov si, sh_s_rtime
+    call sh_cpy
+    mov ax, [sh_rmin]
+    call sh_dec
+    mov al, ':'
+    stosb
+    mov ax, [sh_rsec]
+    call sh_2dig
+    mov si, sh_s_merit
+    call sh_cpy
+    mov ax, [sh_meta + RRMS_LAST]
+    call sh_dec
+    mov byte [di], 0
+    pop es
     ret
 
 ; --- DEMO --------------------------------------------------------------------
@@ -1386,6 +1770,181 @@ sh_newrun:
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
+
+; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.22) -------------------------------
+; sh_live - ES = the spine's segment: CF=0 when its RUN RECORD holds a LIVE
+; run (a file the fence kept, state RS_LIVE)
+SR          equ RR_RUN_OFF + RRRS_REC   ; the file's bytes in the spine
+sh_live:
+    mov es, [rr_ctx + RRC_SDS]
+    cmp byte [es:RR_RUN_OFF], RRRW_OK
+    jne .no
+    cmp byte [es:SR + RRRS_STATE], RRS_LIVE
+    jne .no
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; sh_trun - the RUN row, `C CONTINUE   N NEW RUN` - CONTINUE greyed when
+; there is no live run - and under it the FACT (rrgal.title_fact)
+sh_trun:
+    call sh_scale1
+    call sh_live
+    sbb al, al                      ; 0FFh: greyed
+    mov [sh_dim], al
+    mov ax, C_TEXT
+    call sh_col
+    mov dx, [sh_cells]
+    sub dx, 22
+    sar dx, 1
+    push dx
+    mov si, sh_s_cont
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RN]
+    call sh_text
+    mov byte [sh_dim], 0
+    pop dx
+    add dx, 10
+    mov si, sh_s_newr
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RN]
+    call sh_text
+    call sh_fact
+    mov ax, C_ALT
+    call sh_col
+    mov si, sh_fbuf
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RF]
+    jmp sh_ctext
+
+; sh_fact - the fact line into sh_fbuf, centred in SH_FACTN cells: the live
+; run's seed, node and lanes, or why there is none (rrgal.title_fact)
+sh_fact:
+    mov es, [rr_ctx + RRC_SDS]      ; (what it needs, out of the spine)
+    mov al, [es:RR_RUN_OFF]
+    mov ah, [es:SR + RRRS_STATE]
+    mov [sh_rwhy], ax
+    mov ax, [es:SR + RRRS_RUN + RRRN_GSEED]
+    mov [sh_rgs], ax
+    mov ax, [es:SR + RRRS_RUN + RRRN_JUMPS]
+    mov [sh_rjm], ax
+    push ds
+    push es
+    push ds
+    pop es
+    pop ds
+    mov si, SR + RRRS_NAME
+    mov di, sh_rnm
+    movsw
+    movsw
+    movsw
+    movsw
+    pop ds
+    mov di, sh_fraw
+    mov ax, [sh_rwhy]
+    mov si, sh_s_fnone
+    cmp al, RRRW_NONE
+    je .cp
+    mov si, sh_s_fbad
+    cmp al, RRRW_BAD
+    je .cp
+    mov si, sh_s_ferr
+    cmp al, RRRW_OK
+    jne .cp
+    mov si, sh_s_fkill
+    cmp ah, RRS_KILLED
+    je .cp
+    mov si, sh_s_fwon
+    cmp ah, RRS_WON
+    je .cp
+    mov si, sh_s_gal                ; GALAXY 2A17  AT NOMAR  JUMPS 3
+    mov cx, 7
+    rep movsb
+    mov dx, [sh_rgs]
+    call sh_hex4
+    mov si, sh_s_at
+    call sh_cpy
+    mov si, sh_rnm
+    mov cx, 8
+.nm:
+    lodsb
+    or al, al
+    jz .nd
+    stosb
+    loop .nm
+.nd:
+    mov si, sh_s_jumps
+    call sh_cpy
+    mov ax, [sh_rjm]
+    call sh_dec
+    jmp short .z
+.cp:
+    call sh_cpy
+.z:
+    mov cx, di
+    sub cx, sh_fraw                 ; (36 at most: a name is 8)
+    mov di, sh_fbuf
+    push cx
+    mov cx, SH_FACTN
+    mov al, ' '
+    rep stosb
+    mov byte [di], 0
+    pop cx
+    mov di, SH_FACTN
+    sub di, cx
+    shr di, 1
+    add di, sh_fbuf
+    mov si, sh_fraw
+    rep movsb
+    ret
+
+; sh_dec - AX in decimal at ES:DI, no leading zero. Clobbers AX BX CX DX
+sh_dec:
+    xor cx, cx
+    mov bx, 10
+.d:
+    ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
+    xor dx, dx
+    div bx
+    push dx
+    inc cx
+    or ax, ax
+    jnz .d
+.o:
+    pop ax
+    add al, '0'
+    stosb
+    loop .o
+    ret
+
+; sh_cont - C on the title: CONTINUE (18.22) - the record's run into STATE
+; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
+; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
+sh_cont:
+    call sh_live
+    jc .x
+    mov al, RRRQ_CONT
+    RR_SVC RRSV_RUN
+    jc .x
+    push ax
+    call sh_scale1
+    mov ax, C_ALT
+    call sh_col
+    mov si, sh_s_fgen
+    mov bx, [sh_lay]
+    mov ax, [bx + L_RF]
+    call sh_ctext
+    call sh_scen0
+    pop ax
+    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
+    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
+    mov byte [es:RRST_SCEN + RRSN_AREA], 0
+    mov al, RRMO_SYSTEM
+    jmp sh_mode_go
+.x:
+    ret
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end
@@ -2255,6 +2814,20 @@ sh_text:
 .flush:
     sub di, sh_ba
     mov [sh_tn], di
+    cmp byte [sh_dim], 0            ; GREYED (18.22): the row ANDed with a
+    je .nd                          ; checkerboard, 55h and AAh by turns - a
+    mov cx, di                      ; 1bpp card has no grey (SPEC.md 39.4)
+    jcxz .nd
+    mov si, sh_ba
+    mov al, 55h
+    test byte [sh_r], 1
+    jz .dm
+    mov al, 0AAh
+.dm:
+    and [si], al
+    inc si
+    loop .dm
+.nd:
     mov al, [sh_r]
     mul byte [sh_vs]
     add ax, [sh_ty]
@@ -2457,22 +3030,53 @@ L_R2        equ 36                  ; setup: the third choice line (the area)
 L_C0        equ 38                  ; options: the first line's y
 L_CP        equ 40                  ; db the lines' pitch
 L_CHY       equ 42                  ; options: the hint
+L_RN        equ 44                  ; the title's RUN row (18.22)...
+L_RF        equ 46                  ; ...and its fact
+L_RS1       equ 48                  ; a run's RESULT: the summary's lines,
+L_RS2       equ 50
+L_RSM       equ 52                  ; its message line
+L_RSH       equ 54                  ; and its hint
 sh_lcga:                            ; 320x200: below the view, rows 138..199
-    dw 146, 0202h, 172, 186
+    dw 140, 0202h, 177, 189
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
     dw 140, 9, 189                  ; (five lines of 30 cells: 40 px margins)
+    dw 158, 167, 162, 171, 180, 190
 sh_lherc:                           ; 720x348: rows 226..347
-    dw 242, 0304h, 286, 304
+    dw 236, 0304h, 300, 318
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
     dw 240, 0304h, 282, 298, 318
     dw 254
     dw 238, 16, 324
+    dw 274, 286, 278, 290, 302, 318
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
-sh_s_esc:   db 'N NEW RUN  O OPTIONS  ESC QUITS', 0
+sh_s_esc:   db 'ENTER SKIRMISH  O OPTIONS  ESC QUITS', 0
+sh_s_cont:  db 'C CONTINUE', 0     ; the RUN row (18.22): 10 cells...
+sh_s_newr:  db '   N NEW RUN', 0   ; ...and 12, centred as one of 22
+sh_s_fnone: db 'NO SAVED RUN', 0   ; the fact under it (rrgal.title_fact)
+sh_s_fbad:  db 'SAVED RUN REFUSED', 0
+sh_s_ferr:  db 'SAVED RUN NOT READ', 0
+sh_s_fkill: db 'LAST RUN: KILLED', 0
+sh_s_fwon:  db 'LAST RUN: REGULUS REACHED', 0
+sh_s_fgen:  db '            GENERATING...           ', 0 ; (SH_FACTN)
+sh_s_at:    db '  AT ', 0
+sh_s_jumps: db '  JUMPS ', 0
+sh_s_sys2:  db '  SYSTEMS ', 0
+sh_s_kills: db 'KILLS ', 0
+sh_s_rtime: db '  TIME ', 0
+sh_s_merit: db '  MERIT +', 0
+sh_s_killed: db 'KILLED', 0
+sh_s_regul: db 'REGULUS', 0
+sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
+sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
+sh_s_rsaved: db 'RUN SAVED', 0
+sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
+sh_s_rsfail: db 'RUN SAVE FAILED E', 0
+sh_s_norun: db 'NOT IN A RUN', 0
+sh_s_nolane: db 'SAVE AFTER THE LANE', 0 ; (F10 in a lane: Esc saves there)
 sh_s_nrun:  db 'NEW RUN', 0
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_nrhint: db '0-F R SEED  ENTER FLY  ESC BACK', 0
@@ -2638,4 +3242,23 @@ SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
 SV sh_ylen, 2                       ; the system record's bytes in it (N6)
+SV sh_dim, 1                        ; text GREYED (18.22: a checkerboard)
+SV sh_rsq, 1                        ; frames to a run's save (0 none)...
+SV sh_rsx, 1                        ; ...and to the title after it (Esc)
+SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
+SV sh_clk, 2                        ; the tick counter at SHL's last frame
+SV sh_rmy, 2                        ; RESULT's message line, y
+SV sh_rwhy, 2                       ; the record's why and state (sh_fact)
+SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
+SV sh_rjm, 2
+SV sh_rki, 2
+SV sh_rsys, 2
+SV sh_rmin, 2                       ; ...its time
+SV sh_rsec, 2
+SV sh_rnm, 8                        ; the record's node name
+SV sh_meta, 16                      ; the META a run's end hands the spine
+SV sh_fraw, 40                      ; the fact line, as built...
+SV sh_fbuf, SH_FACTN + 1            ; ...and centred
+SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
+SV sh_rl2, 44
     RR_MODULE_END SB

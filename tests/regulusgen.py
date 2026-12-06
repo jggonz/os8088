@@ -196,6 +196,17 @@ def to_setup(p):
                 raise
 
 
+def to_title(p):
+    """Out of a RUN's flight: Esc saves the run and goes to the TITLE
+    (REGULUS-SPEC 18.22); a flight that is not a run's goes to SETUP, and a
+    second Esc to the title."""
+    NK.key(p, "Escape", "the flight -> TITLE")
+    d = p.wait(lambda d: d["mode"] in (K["RRMO_TITLE"], K["RRMO_SETUP"]), "TITLE", 20.0)
+    if d["mode"] == K["RRMO_SETUP"]:
+        NK.key(p, "Escape", "SETUP -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+
+
 def fly(m, p, tag, seed, cyc):
     """After SETUP's Enter on SYS `seed`: the flight's start checked against
     rrgal -> NAV's slot segment, or None when there is no flight."""
@@ -607,7 +618,9 @@ def fly_run(m, p, tag, gseed, cyc):
     st, nv, d, raw = NK.whole(m, p)
     g, wb, wr = G.new_run(gseed)
     run = K["RRST_RUN"]
-    blk = raw[run:run + len(wb)]
+    blk = bytearray(raw[run:run + len(wb)])
+    c = G.run_at("run_clock")           # (the run's clock runs from the first
+    blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.22)
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -802,7 +815,7 @@ def lane_one(tag, machine):
             seen.add(to)
             node = to
         # combat at an interception, in the system the last lane made
-        # (REGULUS-SPEC 14.3, 18.22.2): regulusnavkeys' fight, from the gate
+        # (REGULUS-SPEC 14.3, 18.23.2): regulusnavkeys' fight, from the gate
         keep = NK.SY, NK.DEST
         NK.SY = sy
         NK.DEST = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_PLANET)
@@ -846,12 +859,13 @@ def run_one(tag, machine):
         nav_seg = fly_run(m, p, tag, 0x2A17, None)
         if nav_seg is None:
             return
-        # the debugger's key (18.17 amends 6.2, 16): plain F10 is SAVE NOW's,
-        # dropped until G7; Shift+F10 brings DBG in and takes it out
+        # the debugger's key (18.17 amends 6.2, 16; 18.22): plain F10 SAVES
+        # THE RUN, it never loads the debugger; Shift+F10 brings DBG in and
+        # takes it out
         NK.key(p, "F10", "plain F10")
         p.wait_ticks(6)
         check(p.block()["slots"]["X1"][1] == 0, "%s: plain F10 loaded %r into X1 (it "
-              "is reserved for SAVE NOW)" % (tag, p.block()["slots"]["X1"]))
+              "is the run's save, 18.22)" % (tag, p.block()["slots"]["X1"]))
         shift_f10(m, p, "Shift+F10: the debugger in")
         try:
             p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
@@ -863,9 +877,7 @@ def run_one(tag, machine):
             p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
         except M.MartyError as e:
             check(False, "%s: Shift+F10 again: %s" % (tag, e))
-        to_setup(p)
-        NK.key(p, "Escape", "SETUP -> TITLE")
-        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        to_title(p)
         p.wait_ticks(2)
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
@@ -879,9 +891,7 @@ def run_one(tag, machine):
         cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"), "rg_newrun")
         if fly_run(m, p, tag, RSEED, cyc) is None:
             return
-        to_setup(p)
-        NK.key(p, "Escape", "SETUP -> TITLE")
-        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        to_title(p)
         NK.key(p, "Escape", "out")
         d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
         check(all(not mid for _, mid in d["slots"].values()),
@@ -1080,7 +1090,7 @@ def map_one(tag, machine):
         check(md == SYSM and NK.nav_now(m, p).lane == 0xFF and scr_link(m, p) == 0,
               "%s: Esc on the choosing form: mode %d, lane %d (want SYSTEM, none)"
               % (tag, md, NK.nav_now(m, p).lane))
-        # THE RING: the gate FACES ALONG ITS BEARING (RR_SIMVER 19, 18.22):
+        # THE RING: the gate FACES ALONG ITS BEARING (RR_SIMVER 19, 18.23):
         # NAV's lfc, lfs are rrnav.local_facing's; W turned so that facing's
         # way through is the nose, L 900 hu ahead and 140 OFF the axis
         # (inside the turned aperture only - the unturned test bumps there:
@@ -1091,7 +1101,7 @@ def map_one(tag, machine):
         fw = N.local_facing(sy["pois"][gi], True)
         check((st.lfc, st.lfs) == fw and fw != (0, 0),
               "%s: at the gate %s NAV's facing (lfc, lfs) is (%d, %d), not its bearing's %r "
-              "(18.22)" % (tag, sy["pois"][gi]["name"], st.lfc, st.lfs, fw))
+              "(18.23)" % (tag, sy["pois"][gi]["name"], st.lfc, st.lfs, fw))
         GW, GL = NB.gate_w(*fw), NB.GATE_LT
         m.pause()
         try:
@@ -1165,9 +1175,7 @@ def map_one(tag, machine):
                   "the RUN block, the map's here" % (
                       tag, len(GM_ARROWS), sy["pois"][gi]["name"], w0, want, ln), flush=True)
         # OUTSIDE A RUN: SETUP's SYS 1234, G refused with NO GALAXY CHART
-        to_setup(p)
-        NK.key(p, "Escape", "SETUP -> TITLE")
-        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        to_title(p)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
@@ -1196,6 +1204,403 @@ def map_one(tag, machine):
               "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
 
 
+# =============================================================================
+# THE RUN SAVE (the row `regulus-run-save`, REGULUS-SPEC 18.22, Wave G7): the
+# title's RUN row, F10 and Esc's saves against rrgal.save_bytes and the file
+# off the guest's disk, the window closed and opened again (the load, timed),
+# CONTINUE against rrgal.continue_run, death (KILLED, META, RESULT's lines),
+# the REGULUS stub (WON), and - on the first machine - a doctored file
+# REFUSED, on a scratch copy of B:
+# =============================================================================
+
+COSTS = []
+
+
+def _maps():
+    """{label: offset} of the spine and of SHL as built (t_regulus_save's
+    `mapped`: the image re-assembled with a [map], held equal to build/'s)"""
+    sys.path.insert(0, os.path.join(HERE, "unit"))
+    import t_regulus_save as TS
+    sp = TS.mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound"],
+                   open(os88build.at("build/regulus.bin"), "rb").read())
+    sh = TS.mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", os88build.at("build/rrgen")],
+                   open(os88build.at("build/rrshl.bin"), "rb").read())
+    return sp, sh
+
+
+def rrec(p):
+    """-> (why, the file's 172 bytes) out of the spine's RUN RECORD"""
+    b = p.spine_read(K["RR_RUN_OFF"], K["RRRS_REC"] + K["RRRS_SIZE"])
+    return b[0], b[K["RRRS_REC"]:]
+
+
+def shl_str(m, p, off, n=48):
+    return shl_read(m, p, off, n).split(b"\0")[0].decode("latin-1")
+
+
+def run_block(m, p):
+    seg = p.block()["segs"]["STATE"]
+    return bytes(m.read((seg << 4) + K["RRST_RUN"], G.run_at(G.RUN_KEPT)))
+
+
+def at_clock(blk, rec):
+    """`blk` with the record's run_clock: the clock runs on after a save"""
+    b = bytearray(blk)
+    c = G.run_at("run_clock")
+    b[c:c + 4] = rec[G.RS_RUN + c:G.RS_RUN + c + 4]
+    return bytes(b)
+
+
+def fact_is(m, p, SH, tag, want, what):
+    got = shl_str(m, p, SH["sh_fbuf"]).strip()
+    return check(got == want, "%s: %s: the title's fact %r, rrgal.title_fact %r"
+                 % (tag, what, got, want))
+
+
+def timed(m, seg, at, back, go, what):
+    """A breakpoint at `at` in `seg`; `go()`; once it stops there, one at
+    `back` (armed only then: the spine's service return is every service's)
+    -> (cycles, the FDC's counts) between them, or None"""
+    m.breakpoints([{"type": "execseg", "seg": seg, "off": at}])
+    out = None
+    try:
+        go()
+        M.until(m, lambda mm: mm.stopped(), what + " to start", guest=30.0)
+        m.disk(reset=True)
+        c0 = int(m.status()["cycles"])
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": back}])
+        m.run()
+        M.until(m, lambda mm: mm.stopped(), what + " to end", guest=30.0)
+        out = (int(m.status()["cycles"]) - c0, m.disk())
+    except M.MartyError as e:
+        check(False, "%s: %s" % (what, e))
+    finally:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
+    return out
+
+
+def cost(tag, what, r):
+    if r is None:
+        return
+    cy, dk = r
+    COSTS.append((tag, what, cy, dk))
+    print("regulusgen: %s: %s: %d cycles = %.0f ms of a 4.77 MHz 8088; the FDC: %s"
+          % (tag, what, cy, cy * 1000.0 / HZ,
+             ", ".join("%s %s" % kv for kv in sorted(dk.items())
+                       if not isinstance(kv[1], (list, dict)))), flush=True)
+
+
+def after_call(lst, pat):
+    """The return address of the call a listing line `pat` makes - the
+    spine's `call` is a macro (os88api.inc), so the first line after it
+    with an address is the instruction, and the return is past its bytes."""
+    L = open(os88build.at(lst)).read().split("\n")
+    for k, ln in enumerate(L):
+        if re.search(pat, ln):
+            for j in range(k, k + 12):
+                mm = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]()]+)", L[j])
+                if mm:                  # ([1234] is a relocated word: its bytes)
+                    hexb = re.sub(r"[^0-9A-F]", "", mm.group(2))
+                    return int(mm.group(1), 16) + len(hexb) // 2
+    raise SystemExit("regulusgen: %r is not in %s" % (pat, lst))
+
+
+def door(ui, m, w):
+    p = rrprobe.Probe(m, w)
+    ui.still()
+    ui.press("Enter", done=False)
+    p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+    p.wait_ticks(9)
+    p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+    return p
+
+
+def title_c_refused(m, p, tag, what):
+    NK.key(p, "KeyC", "C on a greyed CONTINUE")
+    p.wait_ticks(6)
+    check(p.block()["mode"] == K["RRMO_TITLE"], "%s: %s: C on the title went to mode %d "
+          "(CONTINUE is greyed: want the title)" % (tag, what, p.block()["mode"]))
+
+
+def lane_go(m, p, to):
+    """Into the lane to node `to` (the choosing form's GO, as regulus-lane
+    gives it: the link's RRSL_LANE)"""
+    p.wait_ticks(40)
+    scene = p.block()["segs"]["SCENE"]
+    m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
+    p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+
+
+def fly_lane(m, p, tag, g, frm, f10=False):
+    """A lane from `frm` to its first neighbour, flown to the arrival's end;
+    with `f10`, F10 in the lane is refused (SAVE AFTER THE LANE, the
+    record unwritten) -> the node arrived at, or None"""
+    to = g["nodes"][frm]["nb"][0]
+    lane_go(m, p, to)
+    if f10:
+        before = rrec(p)
+        NK.key(p, "F10", "F10 in the lane")
+        p.wait_ticks(4)
+        check(b"SAVE AFTER THE LANE" in note(m, p) and rrec(p) == before,
+              "%s: F10 in a lane: the note %r, the record %s (want SAVE AFTER THE LANE, "
+              "nothing written)" % (tag, note(m, p), "unchanged" if rrec(p) == before
+                                     else "CHANGED"))
+        RF.shot(m, tag, "s1a-lane-f10")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+            guest=20.0)
+    b = run_block(m, p)
+    ok = check(b[G.run_at("run_node")] == to and b[G.run_at("run_from")] == frm,
+               "%s: the lane %d -> %d arrived at run_node %d from %d"
+               % (tag, frm, to, b[G.run_at("run_node")], b[G.run_at("run_from")]))
+    return to if ok else None
+
+
+def save_one(tag, machine, fence=False):
+    SP, SH = _maps()
+    nf = len(FAILS)
+    lst = "build/regulus.lst"
+    svc_back = after_call(lst, r"call \[rr_svtab \+ bx\]")
+    load_back = after_call(lst, r"call rr_rload\b")
+    meta = G.meta_zero()
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = door(ui, m, w)
+        # 1. NO SAVED RUN: CONTINUE greyed, C refused
+        why, _ = rrec(p)
+        check(why == G.RW_NONE, "%s: a fresh disk: the record's why %d (want NONE)" % (tag, why))
+        fact_is(m, p, SH, tag, G.title_fact(G.RW_NONE, None), "a fresh disk")
+        RF.shot(m, tag, "s0-title-nosave")
+        title_c_refused(m, p, tag, "no saved run")
+        # 2. NEW RUN 2A17; one LANE flown (G6: node, from, jumps and visited
+        # move at the arrival) - F10 inside it refused - and 2 kills poked;
+        # then F10
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        p.wait_ticks(2)
+        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        if fly_run(m, p, tag, 0x2A17, None) is None:
+            return
+        g = G.galaxy(0x2A17)
+        to = fly_lane(m, p, tag, g, g["home"], f10=True)
+        if to is None:
+            return
+        state_poke(m, p, K["RRST_RUN"] + G.run_at("run_kills"), struct.pack("<H", 2))
+        p.wait_ticks(200)                # (the arrival's COMMS lines gone: on
+                                         # Hercules they cover the note)
+        spine = p.block()["spine"]
+        r = timed(m, spine, SP["rr_rwrite"], svc_back,
+                  lambda: m.key("F10"), "F10's write")
+        cost(tag, "F10's save (the session's first: a full write)", r)
+        try:
+            M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=6.0)
+        except M.MartyError:
+            pass
+        check(b"RUN SAVED" in note(m, p), "%s: F10: the note %r (want RUN SAVED)"
+              % (tag, note(m, p)))
+        f0 = p.block()["frames"]        # (the note on the glass: two frames drawn)
+        p.wait(lambda d: d["frames"] >= f0 + 2, "two frames", 6.0)
+        RF.shot(m, tag, "s1-saved")
+        why, rec = rrec(p)
+        want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
+        check(why == G.RW_OK and rec == want, "%s: F10: the record (why %d) is not "
+              "rrgal.save_bytes of the block (first difference at %s)" % (
+                  tag, why, next((i for i in range(len(want)) if rec[i] != want[i]), None)))
+        # 3. Esc: SAVING RUN, the save, the title - CONTINUE live
+        r = timed(m, spine, SP["rr_rwrite"], svc_back,
+                  lambda: m.key("Escape"), "Esc's write")
+        cost(tag, "Esc's save (in place: one sector)", r)
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        p.wait_ticks(3)
+        why, rec = rrec(p)
+        wy, rc = G.load_save(rec)
+        check(why == G.RW_OK and wy == G.RW_OK and rc["state"] == G.RS_LIVE,
+              "%s: Esc: the record why %d, rrgal reads it %d (want a LIVE run)" % (tag, why, wy))
+        if wy == G.RW_OK:
+            fact_is(m, p, SH, tag, G.title_fact(G.RW_OK, rc), "after Esc")
+        RF.shot(m, tag, "s2-title-live")
+        # 4. out of the bracket: the file on B: is the record
+        NK.key(p, "Escape", "out")
+        p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        import tempfile
+        from arcimport import fat_cat
+        with tempfile.TemporaryDirectory() as td:
+            back = os.path.join(td, "b.img")
+            m.pause()
+            m.flush(1, back)
+            m.run()
+            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.RUN")
+            check(disk == rec, "%s: SYSTEM\\APPDATA\\REGULUS.RUN on B: (%s bytes) is not the "
+                  "record" % (tag, None if disk is None else len(disk)))
+            if fence and disk is not None:
+                doctored(tag, machine, back, disk)
+        # 5. the window closed and opened again: the LOAD, timed
+        seg = p.block()["spine"]
+        ui.close(w)
+        ui.still()
+        r = timed(m, seg, SP["rr_rload"], load_back,
+                  lambda: ui.open("REGULUS.O88", expect=None), "the load")
+        cost(tag, "the load (the window opened)", r)
+        w = ui.wait_window(rrprobe.TITLE)
+        p = door(ui, m, w)
+        why, rec2 = rrec(p)
+        check(why == G.RW_OK and rec2 == rec, "%s: opened again: the record why %d, %s the "
+              "file" % (tag, why, "equal to" if rec2 == rec else "NOT"))
+        if wy == G.RW_OK:
+            fact_is(m, p, SH, tag, G.title_fact(G.RW_OK, rc), "opened again")
+        # 6. CONTINUE: the same galaxy, node and station
+        NK.key(p, "KeyC", "C: CONTINUE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
+               "CONTINUE's flight", 40.0)
+        p.wait_ticks(4)
+        st, nv, d, raw = NK.whole(m, p)
+        if wy == G.RW_OK:
+            gg, wb, wr = G.continue_run(rc)
+            blk = raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)]
+            blk = at_clock(blk, G.save_bytes(wb, meta))
+            k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
+            check(k is None, "%s: CONTINUE: the block differs from rrgal.continue_run at %s"
+                  % (tag, k))
+            sy = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+            check(sy[:len(wr)] == wr and not any(sy[len(wr):]),
+                  "%s: CONTINUE: RRST_SYS is not the saved node's system" % tag)
+            node = wb[G.run_at("run_node")]
+            sx = G.generate(G.node_context(gg, node))
+            hi = next(i for i, q in enumerate(sx["pois"]) if not N.is_body(q))
+            check(nv.here == hi and st.lkind == N.K_STATION and nv.mode == N.NM_AREA,
+                  "%s: CONTINUE: NAV here %d mode %d, the local object %d (want node %d's "
+                  "station %d, AREA)" % (tag, nv.here, nv.mode, st.lkind, node, hi))
+            check(node == to and node != g["home"],
+                  "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
+        RF.shot(m, tag, "s3-continued")
+        # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
+        # crossed until the arrival, 18.22), the title; C back to that node
+        b0 = run_block(m, p)
+        lane_go(m, p, g["nodes"][to]["nb"][0])
+        NK.key(p, "Escape", "Esc in the lane")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE from the lane", 20.0)
+        p.wait_ticks(3)
+        why, rec = rrec(p)
+        wy, rc = G.load_save(rec)
+        check(wy == G.RW_OK and rc["run"][G.run_at("run_node")] == to
+              and rc["run"][:G.run_at("run_clock")] == b0[:G.run_at("run_clock")]
+              and rc["run"][G.run_at("run_kills"):] == b0[G.run_at("run_kills"):G.run_at(G.RUN_SAVED)],
+              "%s: Esc in a lane: the record (why %d) is not the run as it left node %d"
+              % (tag, wy, to))
+        NK.key(p, "KeyC", "C: CONTINUE after the lane's Esc")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
+               "CONTINUE's flight", 40.0)
+        p.wait_ticks(4)
+        st, nv, d, raw = NK.whole(m, p)
+        if wy == G.RW_OK:
+            gg, wb, wr = G.continue_run(rc)
+            blk = at_clock(raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)], G.save_bytes(wb, meta))
+            sy = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+            check(blk == wb and sy[:len(wr)] == wr and wb[G.run_at("run_node")] == to,
+                  "%s: CONTINUE after a lane's Esc: the block or RRST_SYS is not "
+                  "continue_run's at node %d" % (tag, to))
+        # 7. death: KILLED, META, RESULT's lines, CONTINUE greyed
+        state_poke(m, p, S.offs_of("phull"), b"\0\0")
+        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT after the death", 30.0)
+        p.wait_ticks(4)
+        why, rec = rrec(p)
+        dead = run_block(m, p)
+        alive = bytearray(dead)
+        struct.pack_into("<H", alive, G.run_at("run_flags"),
+                         struct.unpack_from("<H", dead, G.run_at("run_flags"))[0] | G.RUNF_ALIVE)
+        eb, meta = G.run_end(bytes(alive), meta, False)
+        check(eb == dead, "%s: death: the block is not run_end's" % tag)
+        want = G.save_bytes(dead, meta)
+        check(why == G.RW_OK and rec == want and rec[5] == G.RS_KILLED,
+              "%s: death: the record (why %d, state %d) is not save_bytes(run_end) - META "
+              "%r" % (tag, why, rec[5], meta))
+        l1, l2 = shl_str(m, p, SH["sh_rl1"]), shl_str(m, p, SH["sh_rl2"])
+        w1, w2 = G.result_lines(dead, meta["last"])
+        check((l1, l2) == (w1, w2), "%s: RESULT's lines %r / %r, rrgal %r / %r"
+              % (tag, l1, l2, w1, w2))
+        RF.shot(m, tag, "s4-result-killed")
+        NK.key(p, "Enter", "RESULT -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        p.wait_ticks(3)
+        fact_is(m, p, SH, tag, "LAST RUN: KILLED", "after the death")
+        RF.shot(m, tag, "s5-title-killed")
+        title_c_refused(m, p, tag, "after the death")
+        # 8. REGULUS: the stub's end, WON
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        p.wait_ticks(2)
+        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        if fly_run(m, p, tag, 0x2A17, None) is None:
+            return
+        state_poke(m, p, K["RRST_RUN"] + G.run_at("run_node"), bytes([g["regulus"]]))
+        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at REGULUS", 30.0)
+        p.wait_ticks(4)
+        why, rec = rrec(p)
+        won = run_block(m, p)
+        alive = bytearray(won)
+        struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
+        _, meta = G.run_end(bytes(alive), meta, True)
+        check(why == G.RW_OK and rec == G.save_bytes(won, meta) and rec[5] == G.RS_WON
+              and meta["runs"] == 2 and meta["deaths"] == 1 and meta["wins"] == 1,
+              "%s: REGULUS: the record (state %d) is not save_bytes(run_end(won)) - META %r"
+              % (tag, rec[5], meta))
+        RF.shot(m, tag, "s6-result-regulus")
+        NK.key(p, "Enter", "RESULT -> TITLE")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
+        p.wait_ticks(3)
+        fact_is(m, p, SH, tag, "LAST RUN: REGULUS REACHED", "after REGULUS")
+        title_c_refused(m, p, tag, "after REGULUS")
+        NK.key(p, "Escape", "out")
+        d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        check(all(not mid for _, mid in d["slots"].values()),
+              "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
+    if len(FAILS) == nf:
+        print("regulusgen: %s: the run save - NONE greyed, F10 and Esc equal save_bytes and "
+              "the file, the load, CONTINUE equal continue_run, KILLED's and REGULUS's "
+              "records and META" % tag, flush=True)
+
+
+def doctored(tag, machine, img, good):
+    """THE FENCE on the guest: REGULUS.RUN with one META byte changed (the sum
+    not made good) on a SCRATCH copy of B: -> no run, CONTINUE greyed"""
+    from os88fat import Fat12
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        bad = os.path.join(td, "bad.img")
+        shutil.copy(img, bad)
+        v = Fat12(bad)
+        data = bytes(v.img)
+        at = data.find(good)
+        if not check(at > 0 and data.count(good) == 1, "%s: the fence: the file's bytes are "
+                     "not once on the scratch image" % tag):
+            return
+        v.img[at + G.RS_META] ^= 0x40
+        v.save()
+        _, SH = _maps()
+        check(G.load_save(bytes(v.img[at:at + G.RS_SIZE]))[0] == G.RW_BAD,
+              "%s: the fence: rrgal does not refuse the doctored file" % tag)
+        with os88ui.boot(RF.SYSIMG, apps=bad, machine=machine, quick=True,
+                         verbose=False) as ui:
+            m = ui.m
+            ui.open_drive("B")
+            ui.still()
+            w = ui.open("REGULUS.O88")
+            p = door(ui, m, w)
+            why, rec = rrec(p)
+            check(why == G.RW_BAD and not any(rec), "%s: the fence: a doctored file gave why "
+                  "%d (want BAD, the record zero)" % (tag, why))
+            fact_is(m, p, SH, tag, "SAVED RUN REFUSED", "a doctored file")
+            RF.shot(m, tag, "s7-title-refused")
+            title_c_refused(m, p, tag, "a doctored file")
+            NK.key(p, "Escape", "out")
+            p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+
+
 def scr_link(m, p):
     seg = p.block()["segs"]["SCENE"]
     return m.read((seg << 4) + K["RRSL"] + K["RRSL_LANE"], 1)[0]
@@ -1217,6 +1622,19 @@ def main():
             print("regulusgen: %d FAILED" % len(FAILS))
             sys.exit(1)
         print("regulusgen: run ok (%s)" % ", ".join(only))
+        return
+    if args and args[0] == "save":      # the row regulus-run-save
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    save_one(tag, machine, fence=(tag == only[0]))
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: save ok (%s)" % ", ".join(only))
         return
     if args and args[0] == "lane":      # the row regulus-lane
         only = args[1:] or [t for t, _ in MACHINES]

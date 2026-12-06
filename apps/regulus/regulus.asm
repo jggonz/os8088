@@ -59,6 +59,13 @@ rr_opt:                         ; THE OPTIONS RECORD (rrabi.inc RRO_*,
 %if (rr_opt - $$) != RR_OPT_OFF || ($ - rr_opt) != RRO_SIZE
  %error "the options record is RRO_SIZE bytes at RR_OPT_OFF"
 %endif
+rr_rrec:                        ; THE RUN RECORD (REGULUS-SPEC 18.22): db
+    db RRRW_NONE, 0             ; why, db 0, then REGULUS.RUN's bytes - read
+    times RRRS_SIZE db 0        ; at the entry proc, written by RRSV_RUN
+%if (rr_rrec - $$) != RR_RUN_OFF || ($ - rr_rrec) != RRRS_REC + RRRS_SIZE || RRRS_SIZE != 172
+ %error "the run record is RRRS_REC + RRRS_SIZE (172) bytes at RR_RUN_OFF"
+%endif
+RRR         equ rr_rrec + RRRS_REC   ; the file's bytes
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
@@ -99,6 +106,7 @@ rr_entry:
     mov si, rr_menus
     call OSAPI_MENU_SET
     call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
+    call rr_rload               ; the run's save, once (18.22)
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
     mov bx, [rr_win]
     clc
@@ -319,7 +327,8 @@ rr_fly:
     or al, al
     jz .ran
     call rr_dwrite              ; (a write the bracket deferred: its bytes are
-    mov al, [rr_dbg + RRDB_MODE] ; in a slot the loads are about to reuse)
+    call rr_rflush              ; in a slot the loads are about to reuse;
+    mov al, [rr_dbg + RRDB_MODE] ; and the run's save it kept)
     mov [rr_emode], al          ; THE RETURN DOOR: the mode the bracket was
     or byte [rr_dbg + RRDB_FLAGS], RRDF_RESUME ; in (or going to), resumed
     mov ax, cs                  ; (who we are HERE again: a real-mode bracket
@@ -344,6 +353,7 @@ rr_fly:
     call OSAPI_TOAST
 .out:
     call rr_dwrite              ; a write the bracket could not make
+    call rr_rflush              ; ...and the run's save it kept (18.22)
     call rr_osave               ; the options, when they changed (5.3)
     call rr_fmoff               ; the chip back, whatever the bracket did
     pop es
@@ -733,9 +743,8 @@ rr_input:
     xor ah, ah
     int 16h
     cmp ax, 5D00h               ; Shift+F10: the debugger in or out, in
-    je .f10                     ; every mode (REGULUS-SPEC 6.2, 16, 18.17)
-    cmp ax, 4400h               ; F10 is SAVE NOW's (18.17, Wave G7): until
-    je .ring                    ; then dropped here, so no mode sees it
+    je .f10                     ; every mode (REGULUS-SPEC 6.2, 16, 18.17);
+                                ; plain F10 is queued: SHL's SAVE NOW (18.22)
     test byte [rr_kfl], RRMF_KEYS ; a mode that takes the keys gets every
     jz .esc                     ; one, Esc included, from RRSV_KEY - while
     mov bl, [rr_kfl + 1]        ; the queue's owner is home. The ring is
@@ -1779,7 +1788,7 @@ rr_svtab:
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
-    dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue
+    dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1873,6 +1882,230 @@ rr_osave:
     mov cx, RR_OFSZ
     mov di, rr_oip
     call od_write
+.x:
+    ret
+
+; -----------------------------------------------------------------------------
+; THE RUN'S SAVE (REGULUS-SPEC 18.22): SYSTEM\APPDATA\REGULUS.RUN, one copy
+; in memory - the RUN RECORD at RR_RUN_OFF, db why, db 0, the file's bytes.
+; Read ONCE in the entry proc and FENCED (the file is hostile: SPEC.md 19);
+; written by RRSV_RUN inside the bracket - a bracket is the UI task - or,
+; in a real-mode bracket on kern_mega, after it (rr_rflush). What a run's
+; numbers MEAN (the award) is SHL's: RRRQ_END hands the spine its META.
+; -----------------------------------------------------------------------------
+rr_rload:                       ; UI task, DS = ours
+    push ds
+    pop es
+    mov si, rr_rfile
+    mov bx, RRR
+    mov cx, RRRS_SIZE
+    xor dx, dx
+    call od_read                ; DX:AX = bytes; CF=1 AX = FERR_*
+    mov bl, RRRW_NONE
+    jnc .got
+    cmp ax, FERR_NOENT
+    je .no
+    mov bl, RRRW_BAD            ; (FERR_BIG: a file longer than ours)
+    cmp ax, FERR_BIG
+    je .no
+    mov bl, RRRW_ERR
+    jmp short .no
+.got:
+    mov bl, RRRW_BAD
+    or dx, dx
+    jnz .no
+    cmp ax, RRRS_SIZE
+    jne .no
+    call rr_rfence
+    jc .no
+    mov byte [rr_rrec], RRRW_OK
+    ret
+.no:
+    mov [rr_rrec], bl            ; why, and the record zero: never trusted
+    push ds
+    pop es
+    mov di, RRR
+    mov cx, RRRS_SIZE / 2
+    xor ax, ax
+    rep stosw
+    ret
+
+; rr_rfence - the record's bytes (RRR, DS = ours): CF=0 when they are a run
+; record of ours (18.22's list, rrgal.load_save). Clobbers AX CX DX SI
+rr_rfence:
+    cmp word [RRR + RRRS_MAGIC], 'RR'
+    jne .no
+    cmp word [RRR + RRRS_MAGIC + 2], 'UN'
+    jne .no
+    cmp byte [RRR + RRRS_VER], 1
+    jne .no
+    cmp word [RRR + RRRS_BYTES], RRRS_SIZE
+    jne .no
+    mov al, [RRR + RRRS_STATE]
+    dec ax
+    cmp al, RRS_WON - 1
+    ja .no                      ; (a state 1..3)
+    call rr_rsum
+    cmp ax, [RRR + RRRS_SUM]
+    jne .no
+    cmp word [RRR + RRRS_RUN + RRRN_MAGIC], 'RN'
+    jne .no
+    cmp word [RRR + RRRS_RUN + RRRN_VER], 1 | (2 << 8)  ; GALVER 1, GENVER 2: rrgal's
+                                ; (t_regulus_save holds them equal; 18.23.4)
+    jne .no
+    cmp byte [RRR + RRRS_RUN + RRRN_NODE], 32
+    jae .no
+    mov al, [RRR + RRRS_RUN + RRRN_FROM]
+    cmp al, 0FFh
+    je .f
+    cmp al, 32
+    jae .no
+.f:
+    mov al, [RRR + RRRS_RUN + RRRN_FLAGS]
+    and al, RRRNF_ALIVE         ; ALIVE exactly when LIVE
+    cmp byte [RRR + RRRS_STATE], RRS_LIVE
+    je .l
+    xor al, RRRNF_ALIVE
+.l:
+    cmp al, RRRNF_ALIVE
+    jne .no
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; rr_rsum - AX = RRRS_SUM of the record: s = rol(s, 1) + w over the words
+; before it. Clobbers CX DX SI
+rr_rsum:
+    mov si, RRR
+    mov cx, RRRS_SUM / 2
+    xor dx, dx
+.l:
+    lodsw
+    rol dx, 1
+    add dx, ax
+    loop .l
+    xchg ax, dx
+    ret
+
+; RRSV_RUN (18.22) - AL = RRRQ_SAVE, RRRQ_END (the caller's ES:DI -> the
+; record's new META, 16 bytes) or RRRQ_CONT
+rr_sv_run:
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    cmp al, RRRQ_CONT
+    je .cont
+    ja .bad
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .bad                    ; (not a run's block: nothing to save)
+    cmp al, RRRQ_END
+    jne .pack
+    push ds
+    pop es
+    mov di, RRR + RRRS_META     ; END: the META SHL worked out
+    mov si, [bp - 6]            ; (the caller's DI and ES)
+    mov cx, 8
+    push ds
+    mov ds, [bp - 4]
+    rep movsw
+    pop ds
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+.pack:                          ; the block's saved part, its node's name
+    push ds
+    push es
+    push ds
+    push es
+    pop ds                      ; DS = STATE, ES = ours
+    pop es
+    mov si, RRST_RUN
+    mov di, RRR + RRRS_RUN
+    mov cx, RRRN_NODES / 2
+    rep movsw
+    mov bl, [RRST_RUN + RRRN_NODE]
+    and bx, 31
+    mov cl, 3
+    shl bx, cl
+    lea si, [RRST_RUN + RRRN_NAMES + bx]
+    mov di, RRR + RRRS_NAME
+    movsw
+    movsw
+    movsw
+    movsw
+    pop es
+    pop ds
+    mov word [RRR + RRRS_MAGIC], 'RR'
+    mov word [RRR + RRRS_MAGIC + 2], 'UN'
+    mov word [RRR + RRRS_VER], 1 | (RRS_LIVE << 8)
+    mov word [RRR + RRRS_BYTES], RRRS_SIZE
+    mov al, [RRR + RRRS_RUN + RRRN_FLAGS]
+    test al, RRRNF_ALIVE        ; ALIVE: LIVE; REGULUS: WON; else KILLED
+    jnz .st
+    mov byte [RRR + RRRS_STATE], RRS_KILLED
+    test al, RRRNF_REGULUS
+    jz .st
+    mov byte [RRR + RRRS_STATE], RRS_WON
+.st:
+    mov byte [rr_rrec], RRRW_OK
+    call rr_rsum
+    mov [RRR + RRRS_SUM], ax
+    cmp byte [rr_dpm], 0        ; a real-mode bracket on kern_mega has no
+    je .now                     ; file write: kept for the exit (rr_rflush)
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz .now
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_PM
+    jnz .now
+    mov byte [rr_rdue], 1
+    mov ax, RRSV_DEFER
+    clc
+    ret
+.now:
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    jmp short rr_rwrite
+.cont:                          ; a LIVE record's run into STATE, its galaxy
+    cmp byte [rr_rrec], RRRW_OK  ; unmade (run_gal 0: NAV regenerates it)
+    jne .bad
+    cmp byte [RRR + RRRS_STATE], RRS_LIVE
+    jne .bad
+    mov si, RRR + RRRS_RUN
+    mov di, RRST_RUN
+    mov cx, RRRN_NODES / 2
+    rep movsw
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_GAL], ax
+    mov [es:RRST_RUN + RRRN_GAL + 2], ax
+    mov ax, [RRR + RRRS_RUN + RRRN_GSEED]
+    clc
+    ret
+.bad:
+    mov ax, FERR_NAME
+    stc
+    ret
+
+; rr_rwrite - the record to REGULUS.RUN (od_write: a full write the first
+; time a session, one sector in place after). CF=0 AX 0, CF=1 AX = FERR_*
+rr_rwrite:
+    push ds
+    pop es
+    mov si, rr_rfile
+    mov bx, RRR
+    mov cx, RRRS_SIZE
+    mov di, rr_rip
+    jmp od_write
+
+; rr_rflush - after the bracket: the save a real-mode bracket kept
+rr_rflush:
+    cmp byte [rr_rdue], 0
+    je .x
+    mov byte [rr_rdue], 0
+    call rr_rwrite
+    mov si, rr_t_rsav
+    jnc .say
+    mov si, rr_t_rbad
+.say:
+    push ds
+    pop es
+    xor cx, cx
+    call OSAPI_TOAST
 .x:
     ret
 
@@ -2360,7 +2593,7 @@ rr_help:
     db 'Regulus Run               ', 0
     db 'Enter, or Game - Fly      ', 0
     db 'Esc returns, S-F10 debugs ', 0
-    db 'F9 saves a flight (.RRC)  ', 0
+    db 'F9 a flight, F10 the run  ', 0
 rr_about_t:
     db 'Regulus Run               ', 0
     db 'A space combat game for   ', 0
@@ -2376,10 +2609,15 @@ TOASTSTR rr_t_fsx, 'No full screen here'
 TOASTSTR rr_t_dsav, 'Flight saved'
 TOASTSTR rr_t_dbad, 'Flight not saved'
 TOASTSTR rr_t_disk, 'Insert the Regulus disk'
+TOASTSTR rr_t_rsav, 'Run saved'
+TOASTSTR rr_t_rbad, 'Run not saved'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
 rr_omagic:  db 'RRO', 1
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
+rr_rfile:   db 'REGULUS.RUN', 0 ; the run's save (rr_rload, RRSV_RUN: 18.22)
+rr_rip:     db 0                ; ...its in-place stamp
+rr_rdue:    db 0                ; ...a save a real-mode bracket kept
 %include "os88data.inc"
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none

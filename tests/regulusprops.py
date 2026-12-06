@@ -25,7 +25,7 @@ Then, per POI:
 And the gate: some frame's RRSX_FEV2 carried EV2_GATE (in the aperture),
 no frame's RRSX_FEV carried EV_BUMP, and L went from 900 ahead to 600
 behind - flown THROUGH. Then the gate TURNED (RR_SIMVER 19, REGULUS-SPEC
-18.22.1): its facing written (a generated gate's at that bearing), W turned
+18.23.1): its facing written (a generated gate's at that bearing), W turned
 to it, L 900 ahead and 140 off the axis - inside the turned aperture only -
 and through again: EV2_GATE, no bump, and the packet's basis for it the
 turned axes (rrsim.local_rows), every frame.
@@ -222,7 +222,7 @@ def judge(out):
             pick += near[::max(1, len(near) // 4)][:4]
             print("regulusprops: the gate: %d frames of the passage, EV2_GATE on %d, no bump; L.z %d .. %d"
                   % (len(T), sum(1 for r in T if r["fev2"] & S.EV2_GATE), T[0]["lz"], T[-1]["lz"]), flush=True)
-            # THE TURNED GATE (RR_SIMVER 19, REGULUS-SPEC 18.22): its facing
+            # THE TURNED GATE (RR_SIMVER 19, REGULUS-SPEC 18.23): its facing
             # poked, flown through OFF its axis (inside the turned aperture
             # only: the unturned test bumps there) - and the packet's basis
             # for it is its axes turned (rrsim.local_rows), not W

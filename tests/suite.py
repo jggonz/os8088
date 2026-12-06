@@ -4072,6 +4072,19 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 8.0,
+        "REGULUS-SPEC 18.22 (Wave G7): the RUN SAVE as ASSEMBLED, under "
+        "unicorn's 8086, against tools/rrgal.py's save half: the spine's "
+        "rr_rfence and rr_rsum equal load_save and run_sum on 36 good records "
+        "(live, killed, won), every single-bit flip of three (4,128) and 12 "
+        "field refusals; rr_sv_run SAVE, END and CONT, deferred as kern_mega's "
+        "real-mode bracket defers them, equal save_bytes, run_end's and "
+        "continue_block; SHL's sh_award and sh_rlines equal meta_award and "
+        "result_lines (saturation, the clock's cap); NAV's CONTINUE "
+        "(SELFTEST DH 3, rg_cont) equals continue_run on 12 seeds x 4 nodes "
+        "and keeps the cache on a second call. Red arms: rr_rsum with ROR, "
+        "sh_award with RRMT_SYS + 1",
+        needs=("nasm", "unicorn")),
     Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 9.0,
         "REGULUS-SPEC 18.20 (Wave G6): the LANE in the ASSEMBLED rrnav.bin "
         "(rrlane.inc) under unicorn's 8086 against rrnav.nav_tick and "
@@ -4095,7 +4108,7 @@ SOAK = [
         "and visited bit, the overlay off; after each, F9's FLIGHT0n.RRC "
         "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
         "record and its NAV where the guest's is (the second and third a "
-        "LOST segment's fresh start). The song (18.22.2): SND's RRSNC_SONG "
+        "LOST segment's fresh start). The song (18.23.2): SND's RRSNC_SONG "
         "`lane` in each lane, the `arrive` sting then `system` at its end, "
         "and after the third lane regulusnavkeys' fight: `combat` while the "
         "enemy is present. LANESHOTS=dir keeps the tunnel's frames. Red: the "
@@ -4121,11 +4134,33 @@ SOAK = [
         "title's N opens NEW RUN (SHL's seed 2A17h), Enter: the RUN block to "
         "RUN_KEPT and RRST_SYS equal `rrgal.py newrun 2A17` byte for byte, "
         "run_node the home node, NAV at its station; plain F10 loads nothing "
-        "(SAVE NOW's, reserved), Shift+F10 loads DBG into X1 and takes it "
-        "out; Esc, Esc, N, C 0 D E typed: C0DEh, Enter: its run equal and "
+        "(it saves the run, 18.22), Shift+F10 loads DBG into X1 and takes it "
+        "out; Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return); every slot empty after. Red: SHL's "
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 90.0,
+        "REGULUS-SPEC 18.22 (Wave G7), by KEYS on CGA, Hercules and VGA: a "
+        "fresh disk's title says NO SAVED RUN, CONTINUE greyed and C refused; "
+        "NEW RUN 2A17, one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
+        "nothing written), 2 kills poked: F10's note RUN SAVED and the "
+        "spine's record equal rrgal.save_bytes; Esc saves again and goes to "
+        "the title (the fact: the far node, JUMPS 1); "
+        "REGULUS.RUN off B: (flushed) is the record; the window closed and "
+        "opened again reads it back; C CONTINUEs at the lane's far end: the "
+        "block, RRST_SYS and NAV's station equal rrgal.continue_run; Esc "
+        "inside a second lane saves the node it left and C continues there; "
+        "the hull 0: RESULT KILLED, "
+        "the record save_bytes(run_end), RESULT's lines result_lines', the "
+        "title LAST RUN: KILLED and C refused; NEW RUN, run_node poked to "
+        "REGULUS: WON, META runs 2 deaths 1 wins 1. The F10 and Esc writes "
+        "and the load timed (MartyPC cycles, the FDC's counts). On the first "
+        "machine a SCRATCH copy of B: with one META byte flipped: SAVED RUN "
+        "REFUSED, the record zero, C refused. Red: sh_rlines reading the "
+        "caller's ES (the defect this row found first) fails it on RESULT's "
+        "lines (GALAXY 0000, JUMPS 21845)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 55.0,

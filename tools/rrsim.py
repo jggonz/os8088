@@ -323,7 +323,7 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         # 19: the local object's FACING (lfc, lfs: a
                         #    generated gate faces along its bearing),
                         #    ring_bump and the frame's basis turned by it
-                        #    (REGULUS-SPEC 12.11, 18.22)
+                        #    (REGULUS-SPEC 12.11, 18.23)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -606,7 +606,7 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          # axis, s2.14 - the model's x axis is (lfc, lfs, 0) in the world;
          # (0, 0): none, the model's axes the world's. NAV writes it with
          # lkind (rrnav.local_object): a GENERATED record's gate faces along
-         # its bearing from the sun (REGULUS-SPEC 18.22); anything else 0.
+         # its bearing from the sun (REGULUS-SPEC 18.23); anything else 0.
          ('lfc', 's16'), ('lfs', 's16')]
 
 SIZES = {'u8': 1, 's8': 1, 'u16': 2, 's16': 2, 'p24': 3}

@@ -1844,6 +1844,104 @@ recording, and `rrexact`'s 27 tunnel packets on all four renderers.
 segment arithmetic, but no row has run it there). Every number above is
 MartyPC's or unicorn's.
 
+## 2026-12-06 - Death, the save and CONTINUE (G7, `RR_ABI` 29)
+
+Until G7 a run lived only as long as the window did. Now it is a file:
+`SYSTEM\APPDATA\REGULUS.RUN` on the game's own disk, 172 bytes, one
+sector (REGULUS-SPEC 18.22). The title gains its RUN row, `C CONTINUE   N
+NEW RUN`, and under it one line of fact: the saved run's galaxy, where it
+is and its lanes, or why there is nothing to continue. Esc in a run saves
+it and goes to the title. F10 saves it in flight. Death and REGULUS end
+the run in the file instead of deleting it, and pay a currency, MERIT.
+
+**The owner's decisions it follows** (galaxy plan 13.4, 13.5): death
+does not delete the save; save-now is F10, and F9 stays the recording's.
+The brief added: one format version and no legacy reader, a fence on
+every byte read, and CONTINUE greyed with the reason - "grey a fact, never
+a guess".
+
+**What the file holds.** A header (magic, version, state, size), the
+name of the node the run is at, so the title can say where without making
+the galaxy, the META store, the RUN block up to the galaxy cache, and a
+checksum. The galaxy itself is never saved: it is regenerated from its
+seed, as NEW RUN makes it, so a save is a seed and the run's own few
+bytes.
+
+**Decisions taken for the owner in the wave.**
+
+- **The award** is `10 x systems visited + 5 x lanes + 3 x kills + 100
+  for REGULUS`, saturating at 65,535. Each weight is one constant in
+  `rrgal.py` and one in `rrabi.inc`. What MERIT buys is Phase 6's.
+- **No META screen.** The plan's stub "THE PILOTS' MEMORIAL" was not
+  built: RESULT's second line ends `MERIT +41`, and the store keeps runs,
+  deaths, wins and the two bests for whatever Phase 6 shows.
+- **The spine keeps bytes, SHL keeps meaning.** The spine owns the record
+  and the file. SHL decides what a run's end is worth and hands the spine
+  the new META. The first text had the award in the spine; it moved
+  before any code depended on it.
+- **CONTINUE gives a fresh ship.** It restores the galaxy, the node, the
+  visited systems (so they keep their scan), kills, lanes and the clock,
+  and starts you at that system's station. The hull and the ship's class
+  are not saved yet: `run_ship` is G6's copy, and nothing applies it.
+- **The run's clock and kills are SHL's,** counted in its own frame,
+  because NAV's tick belongs to G6 this week. A kill is the packet's
+  `FEV_E_DEAD`, ORed over every tick since the last frame, so none is
+  missed. Neither is in the start state or a CRC: replay is untouched and
+  `RR_SIMVER` stays 17.
+- **F10 is not taken on the maps or in the dock**: SCR owns the keys
+  there. Fly out first.
+
+**The fence, on both sides.** `rrgal.load_save` is the reference and the
+spine's `rr_rfence` is held to it under unicorn: 36 good records, every
+single-bit flip of three of them (4,128) and twelve fields made wrong with
+the checksum made good again, so the FIELD is what refuses. A refused
+file is "no run": `SAVED RUN REFUSED` on the title, CONTINUE greyed, and
+the next save replaces it. On the guest, the keys row flips one byte of
+the real file on a scratch copy of B: and boots it.
+
+**What the keys row found.** The host row passed first time. The guest
+row did not: RESULT said `GALAXY 0000  JUMPS 21845`. `sh_rlines` read the
+run through whatever ES the drawing before it had left. It loads STATE
+itself now, and the host row calls it with ES zero so it would see the
+same defect. The row also caught its own older rows out: NEW RUN's block
+check compared the clock, which now runs from the first frame.
+
+**Hercules hides the note sometimes.** Its cockpit has one message box,
+and a COMMS line wins it: `RUN SAVED` said while `COMBAT MODE ENGAGED` is
+up is never seen. The save is made either way. Giving the note priority
+is a change to VID, left for the owner.
+
+**Measured** (MartyPC). The session's first save is a full file write:
+about 1.2 s and six `int 13h` calls. Every later save writes one sector in
+place: 0.31 to 0.42 s and two calls. The load is one call, 0.40 s, paid
+when the window opens. The spine grew 694 bytes (78.5% of its 12 KB:
+`rrbudget`'s warning, 2.6 KB still free), SHL 1,688 and NAV 131. No slot
+grew, so the launch claim is unchanged.
+
+**kern_mega.** The read is in the entry proc, outside every bracket, so it
+is the same on every kernel. In a real-mode bracket the kernel cannot
+write a file, so the save is kept and written when the bracket returns:
+the note says `RUN SAVED AT EXIT` and a toast says whether it was. The
+host row runs the service in exactly that state. `regulusmega` was not
+run for this wave.
+
+**Merged with G6 before the last pass.** G6 (the lane) was built beside
+this wave and took 18.20 and 18.21, so the save's section is 18.22. Its
+lane changes the run's saved bytes only at the arrival, and keeps the
+lane and the generator's coroutine stack past the saved part. So a save
+inside a lane is the run as it left the node, and that is what Esc there
+writes: CONTINUE puts you back at that station, the lane not crossed. F10
+inside a lane is refused with `SAVE AFTER THE LANE`: a disk stall of up
+to 1.3 s in the tunnel, while you keep flying, buys nothing Esc does not
+already give. The keys row now flies a real lane before the F10 save, so
+"quit, CONTINUE, same place" is checked at the lane's far end with the
+visited bit it set, and an Esc inside a second lane is checked too.
+
+**Tested.** `regulus-save-exact` (host; red on purpose three ways) and
+`regulus-run-save` (CGA, Hercules and VGA by keys; red on the defect it
+found), with the older run, map and lane rows. **Not tested:** a real
+5150, and kern_mega's deferred write on the guest.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

@@ -359,6 +359,7 @@ calls neither, so the nesting is one deep.
 | 21 | `RRSV_OPTSET` | BX = an option (`RRO_*`), AL = its value | the options record (5.3) changed: `RRO_GEN` bumped, `RRO_DIRTY` set, `RRO_DEFS` cleared, and the slot classes' options verbs called once at this frame's end (5.4); CF=1 BX out of range. No kernel call: the file is written after the bracket |
 | 22 | `RRSV_LATCH` | - | the last `RRP_NOW` flip has LATCHED: at once when no flip is pending or the spine's prediction says its retrace has passed, else `FSXW_VSYNC` - which returns as that retrace begins (section 8.3). A module calls it before its first write into the page a flip left |
 | 23 | `RRSV_SNDCUE` | AL = a cue, `RRCUE_*` (NAV's `RF_*`: 1..7) | SND's control block's `RRSNC_CUE` = AL and SND's sleep ended, so its next service plays the cue's tone (section 14.3); nothing when slot S is empty. No kernel call (`RR_ABI` 21) |
+| 24 | `RRSV_RUN` | AL = `RRRQ_SAVE`, `RRRQ_END` (ES:DI = the record's new META, 16 bytes) or `RRRQ_CONT` | the RUN RECORD at `RR_RUN_OFF` and `SYSTEM\APPDATA\REGULUS.RUN` (18.22): SAVE packs STATE's RUN block into it and writes the file, END takes the META SHL worked out and saves, CONT puts a LIVE record's run into STATE. A file write inside the bracket (`RRSV_DEFER` in a real-mode bracket on kern_mega: written after it). `RR_ABI` 29 |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -653,7 +654,7 @@ system SHL keeps Esc, F9 and the F keys exactly as in a fight, and the
 screens take M, S and C from the same queue.
 
 **Shift+F10** (F10 until 18.17 gave plain F10 to the run's SAVE NOW; the
-spine drops plain F10 until G7) is the spine's in EVERY mode and is never
+spine queues plain F10 since G7, 18.22, and SHL saves the run with it) is the spine's in EVERY mode and is never
 queued: it loads DBG into
 slot X1, or unloads it and sets the video mode afresh (`rr_video`), so VID's
 cockpit and its caches and SHL's screen start true again (section 16). The
@@ -3743,7 +3744,7 @@ world's x: the gate lies in the system plane), y and z the frame's plane:
 packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
 accounting is Phase 3's). The gate's FACING: KESTREL's (authored) lies
 along the world's x; **a generated gate faces along its bearing**
-(`RR_SIMVER` 19, 18.22) - the block's `lfc`, `lfs` turn the model's axes
+(`RR_SIMVER` 19, 18.23) - the block's `lfc`, `lfs` turn the model's axes
 about the system's z before `ring_bump` and the frame's basis read them.
 `regulusprops` flies through it on the guest, in lockstep with rrsim.
 
@@ -5360,10 +5361,10 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **S** | typed | SCAN: in contact the target's class in the CONSOLE form (again: closes it); else the selection's DEEP scan in the VIEWFINDER (17.12) - a POI's console form up or not; in the viewfinder: closes it | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
-| Esc | typed | in a fight or a system: back to SETUP; in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
+| Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
-| F10 | typed | reserved: the run's SAVE NOW (18.17, G7); dropped until then | the spine |
+| F10 | typed | a run's SAVE NOW (18.22): queued by the spine, taken in a run's `SYSTEM` and `JUMP` | SHL |
 | Shift+F10 | typed | the debugger, in every mode (18.17) | the spine |
 | O | typed, title | the options page | SHL |
 | N | typed, title | the NEW RUN page (18.17) | SHL |
@@ -8833,7 +8834,7 @@ TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
 then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
 and `RUNF_ALIVE`), in mode `NM_AREA` and for a NEIGHBOUR of the node the
 player is in (one of `run_node`'s four cache bytes; so never `run_node`
-itself and never a node off the galaxy - 18.22.3); anywhere else - in a
+itself and never a node off the galaxy - 18.23.3); anywhere else - in a
 lane, in a drop-out, out of a run, a non-neighbour - it is dropped and
 nothing is recorded (there is no abort: the owner). Taken,
 NAV's `nv_lreq`:
@@ -9127,12 +9128,295 @@ flight under Bochs, where NAV is not loaded) and passed when re-run alone -
 an intermittent of the sample, not the lane's. No row runs a lane on
 kern_mega yet.
 
-### 18.22 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
+### 18.22 Death, the save, CONTINUE, the title's RUN row (G7)
+
+Written before the code (2026-12-06), as 18.12 left "the save file's
+format, beyond its parts", "CONTINUE's checks", "the title's RUN row" and
+"META and the Regulus stub" to the stage 2 waves; corrected AS BUILT.
+**18.20 and 18.21 are G6's** (the lane and its measurements), built
+beside this wave and merged into it before its last pass. The owner's
+decisions (REGULUS-GALAXY-PLAN 13.4, 13.5) win over the older text of
+18.12 and the plan's 7.2 and 7.3: **death does not delete the save, it
+ENDS the run in it and pays the META store; save-now is F10; F9 stays
+the recording's.** `rrgal.py` is the reference: **`RS_*`, `RW_*`,
+`META_*`, `save_bytes`, `load_save`, `run_end`, `meta_award`,
+`continue_block`** (G7 adds them); `rrgal.py save FILE` reads a
+`REGULUS.RUN` the way the spine does.
+
+**The file** is `SYSTEM\APPDATA\REGULUS.RUN` on the instance's own volume
+(SPEC.md 19.9), through `apps/os88data.inc`, beside `REGULUS.CFG` (5.3).
+**172 bytes, one sector**, little-endian, one format version (nothing is
+shipped: no legacy reader):
+
+| at | bytes | field |
+|---|---|---|
+| 0 | 4 | `'RRUN'` |
+| 4 | 1 | `RRRS_VER`: 1 |
+| 5 | 1 | `RRRS_STATE`: **1 `RS_LIVE`** (a run to continue), **2 `RS_KILLED`**, **3 `RS_WON`** (it reached REGULUS). 0 is never written |
+| 6 | 2 | `RRRS_BYTES`: 172 |
+| 8 | 8 | `RRRS_NAME`: the node the run is at, NUL-padded (the title's line, so the title needs no galaxy) |
+| 16 | 16 | `RRRS_META`, the META store (below) |
+| 32 | 138 | `RRRS_RUN`: the RUN block `[0, run_nodes)` (18.17's `RUN_SAVED`) |
+| 170 | 2 | `RRRS_SUM`: over the 85 words before it, `s = rol(s, 1) + w` from 0, 16 bits |
+
+**The galaxy cache is never saved**: `run_nodes`, `run_names`, the lane
+and the scratch regenerate from `run_gseed` (18.17); `run_gal`, the
+galaxy's head inside the saved part, is written but never trusted - the
+regeneration replaces it.
+
+**The META store** (`RRRS_META`, 8 words, `RRMS_*`): `merit` (the
+currency, saturating at 65,535), `runs` ended, `deaths`, `wins`, the best
+run's `systems` visited and `jumps`, the `last` award, and a word
+reserved (0). **What merit buys is Phase 6's**; G7 keeps the store and the
+award. **The award** (`rrgal.meta_award`; the constants `META_SYS`,
+`META_JUMP`, `META_KILL`, `META_WIN` in `rrgal.py` and `RRMT_*` in
+`rrabi.inc`, so a change of mind is a constant):
+
+    award = 10 x systems visited + 5 x lanes crossed + 3 x kills + (100 if REGULUS)
+
+"Systems visited" is the bits of `run_visited` (the home system counts).
+It is paid ONCE, at the run's end - death or REGULUS - by SHL entering
+`RESULT` (`sh_rrun`, `sh_award`; `rrgal.run_end` is the reference), keyed
+on the block's `RRRNF_ALIVE`: SHL clears it (and sets `RRRNF_REGULUS` for
+a win), pays the award into its copy of META - merit (saturating), runs,
+deaths or wins, the two bests, `last` - and hands that META to
+`RRSV_RUN`'s END, so a second end of the same run pays nothing and is a
+plain SAVE. **What a number MEANS is SHL's; the spine keeps bytes.**
+
+**Where it lives in memory.** The spine owns the one copy: **the RUN
+RECORD at `RR_RUN_OFF` (192) of its segment**, right after the options
+record - `db why`, `db 0`, then the file's 172 bytes - so SHL reads it
+through `RRC_SDS` as it reads the options, and a host finds it with no
+symbol map. `why` (`RRRW_*`): 0 the record holds a file's bytes; **1
+`RRRW_NONE`** no file; **2 `RRRW_BAD`** a file the fence refused; **3
+`RRRW_ERR`** the read failed (a disk error). With any `why` but 0 the
+record is zero, its META zero.
+
+**THE FENCE** (`rr_rfence`; `rrgal.load_save`). The file is read off a
+disk, so it is hostile (SPEC.md 19). It is read ONCE, in the entry proc
+(beside `rr_oload`), into the record, and refused - `why` 2, the record
+zeroed - unless ALL of: exactly 172 bytes read; the magic; version 1;
+`RRRS_BYTES` 172; a state 1, 2 or 3; the checksum; the RUN part's
+`'RN'`, GALVER 1 and GENVER 1 (ours: a file of another generator is
+foreign, not upgraded); `run_node` under 32; `run_from` under 32 or
+0FFh; and `RRRNF_ALIVE` set exactly when the state is `RS_LIVE`. A
+refused file is "no run": CONTINUE greyed, META zero, and the next save
+replaces it. Nothing else inside the RUN part is trusted: `run_gal` is
+regenerated and NAV holds the node to the regenerated galaxy (below).
+
+**`RRSV_RUN` 24** (`RR_ABI` 29). AL an operation:
+
+| AL | does | out |
+|---|---|---|
+| 0 `RRRQ_SAVE` | STATE's RUN block `[0, 138)` into the record; the state from its flags (`ALIVE`: LIVE; else `REGULUS`: WON, else KILLED); the node's name from `run_names`; META as it stands; `why` 0; the checksum; the file written | CF=0 AX 0; AX `RRSV_DEFER` in a real-mode bracket on kern_mega; CF=1 AX `FERR_*`, `FERR_NAME` when the block is not a run's (`'RN'`) |
+| 1 `RRRQ_END` | the caller's ES:DI -> 16 bytes: the record's new META, as SHL worked it out (below), copied in. Then as SAVE | as SAVE |
+| 2 `RRRQ_CONT` | a LIVE record (`why` 0): its RUN part into STATE's block `[0, 138)` with `run_gal` zeroed (the cache unmade: NAV regenerates it) | CF=0 AX = the galaxy seed; CF=1 no run to continue |
+
+The write is `od_write` with the record's own in-place stamp: the first
+save of a session is a full `OSAPI_FILE_WRITE`, every later one ONE
+sector in place (os88data.inc). It is made INSIDE the bracket - a bracket
+is the UI task (SPEC.md 53.7) - with the voices hushed first (14.2), as
+F9's `RRSV_FWRITE` is. **kern_mega**: in a REAL-MODE bracket the kernel
+has no file write (6.3), so `RRSV_RUN` updates the record and answers
+`RRSV_DEFER`; the spine writes the record after `OSAPI_FSX_RUN` returns
+(at a return door and on the way out), from its own segment - the
+bracket's copy of the region is copied back over the window's, so the
+record carries out (apps/os88real.inc). In a protected-mode bracket the
+write is made at once. The READ is in the entry proc, outside every
+bracket, on every kernel. Nothing here needs a `PKG_MEGA` arm.
+
+**The keys (amends 6.2, 15.1, 17.5).** The spine queues plain **F10**
+(4400h) like any key now (Shift+F10 stays the spine's). SHL takes it:
+
+| key | where | does |
+|---|---|---|
+| **F10** | `SYSTEM`, `JUMP`, in a run, alive | SAVE NOW: the note `SAVING RUN`; two frames later (the note on the glass before the disk stalls a frame) `RRRQ_SAVE`; then `RUN SAVED`, `RUN SAVED AT EXIT` (deferred) or `RUN SAVE FAILED Enn` |
+| F10 | `SYSTEM`, `JUMP`, not in a run | the note `NOT IN A RUN` |
+| F10 | `LANE`, in a run | the note `SAVE AFTER THE LANE` (below: Esc saves there) |
+| **Esc** | `SYSTEM`, `JUMP`, `LANE`, in a run, alive | SAVE AND LEAVE: as F10, then mode `TITLE` (the Esc of a Skirmish and of SETUP's SYS flight is `SETUP`, as before) |
+| F10, Esc | a run whose player is dead (the result pending) | ignored: the death is on its way to RESULT and must not be saved alive |
+| Enter, Esc | `RESULT` of a run | `TITLE` |
+| **C** | `TITLE`, a LIVE record | CONTINUE (below); greyed, nothing |
+| N | `TITLE` | the NEW RUN page (18.17), as before |
+
+F10 on the maps, the dock and a panel (`MAP`, `DOCK`, `PANEL`: SCR owns
+the keys there) is not taken in G7: fly out of them first.
+
+**The title's RUN row.** Under REGULUS RUN, two lines; the hint becomes
+`ENTER SKIRMISH  O OPTIONS  ESC QUITS`:
+
+- the RUN row, `C CONTINUE   N NEW RUN`. **CONTINUE is GREYED** - its
+  glyph rows ANDed with a checkerboard (55h, AAh alternately), on every
+  adapter since a 1bpp card has no grey (SPEC.md 39.4) - **when the
+  record holds no LIVE run**;
+- under it, the FACT, dim: with a live run `GALAXY 2A17  AT NOMAR  JUMPS
+  3` (the record's seed, name and lanes); otherwise why not - `NO SAVED
+  RUN` (`why` 1), `SAVED RUN REFUSED` (2), `SAVED RUN NOT READ` (3),
+  `LAST RUN: KILLED`, `LAST RUN: REGULUS REACHED`.
+
+| | CGA, mode 0Dh (320 x 200) | Hercules (720 x 348) |
+|---|---|---|
+| REGULUS RUN | y 140, 2 x 2 | y 236, 3 x 4 |
+| the RUN row | y 158 | y 274 |
+| the fact | y 167 | y 286 |
+| PRESS ENTER | y 177 | y 300 |
+| the hint | y 189 | y 318 |
+
+**CONTINUE** (C with a live run): `RRRQ_CONT` puts the saved part in
+STATE; the fact line says `GENERATING...`; SHL sets `RRST_SCEN` as NEW
+RUN does with the saved seed - `RRSNF_SET | NEW | SYS | RUN` - **plus
+`RRSNF_CONT` (40h)**, and asks for `SYSTEM`. NAV (`nv_reinit`; `rg_cont`
+in `rrgalg.inc`) on `RRSNF_RUN` with `RRSNF_CONT`:
+
+1. `run_gal`'s node count 0 (the cache unmade): the galaxy of `run_gseed`
+   into the cache (`rg_galaxy`) and `run_gal` written; a `run_node` not
+   under the regenerated count becomes home (the fence's other half);
+2. the node's system into `RRST_SYS` (`rg_node`) - unless the TICK after
+   INIT finds it there (the cache made and `RRST_SYS` that node's head:
+   18.17 step 4's rule, so the way in makes it once);
+3. the block build, as for any system: **you start at that system's
+   station** (its first local POI), with FLT's fresh ship.
+
+**What CONTINUE restores, and what it does not.** Restored: the galaxy
+(regenerated), the node you were in and the one you came from, the
+visited systems (so they keep their scan, 18.12), lanes crossed, kills,
+the clock, the flags, and `run_ship`, `run_loot` and `run_hooks` as bytes
+(nothing reads them yet). Not restored: the place in the system, speed
+and heading, a fight in progress (you start at the station with no
+enemy), FLT's hull, shield, missiles and flares (a fresh ship: `run_ship`
+is G6's copy at an arrival and nothing applies it yet), the ship's CLASS
+(SETUP's YOU row at the time of CONTINUE), the recording's ring, and
+NAV's block (the overlay, a jump in progress, a LANE in flight).
+
+**A save and a lane (merged with G6).** G6 changes the saved part only
+at the ARRIVAL - `run_from`, `run_node`, `run_jumps` and the visited bit,
+in one tick (18.20) - and keeps the lane itself in `run_lane` and the
+generator's coroutine stack in `run_work`, both past `run_nodes`, so
+never saved. Inside a lane the saved part is therefore exactly the run as
+it LEFT the node: **Esc in a lane saves that and goes to the title**, and
+CONTINUE puts you at the station of the node you left, the lane not
+crossed. **F10 in a lane is refused** with the note `SAVE AFTER THE
+LANE`: a save there would stall the tunnel and the destination's slices
+for 0.4-1.3 s while you keep flying, for a record Esc writes anyway.
+
+**Death** (amends 18.12's "death deletes the save"). A run's SYSTEM
+flight that ends `FRES_LOST` goes to `RESULT` as before (1.5 s on, every
+checkpoint worked out); entering `RESULT`, SHL ends the run and calls `RRRQ_END`:
+the run is ended in the block (SHL), META is paid, the record and the
+file are written. The record stays; CONTINUE greys with `LAST RUN: KILLED`.
+**REGULUS** (the stub, G-S13): a run's SYSTEM frame that finds `run_node`
+equal to `run_gal`'s REGULUS while ALIVE asks for `RESULT` at once and
+ends the run as a WIN (`RRRNF_REGULUS` set in the block). No content beyond the screen.
+
+**RESULT for a run** (the rest of G-S15): the title `KILLED` or
+`REGULUS`, two summary lines and the message line:
+
+    GALAXY 2A17  SYSTEMS 3  JUMPS 2
+    KILLS 1  TIME 4:12  MERIT +35
+    RUN SAVED
+
+`SYSTEMS` is the visited bits, `TIME` the run's clock (minutes and
+seconds at 36.41 ticks a second, the minutes not padded; the clock is
+capped at 2166 x 65536 ticks, about 1,083 hours, so the minutes stay a
+word - `rrgal.result_lines`), `MERIT +n` the award just paid (META's
+`last`). The hint is `ENTER TITLE  F9 SAVE FLIGHT`; F9 still writes the
+fight's recording. CGA and 0Dh: the title at 144 (2 x 2), the lines at
+162 and 171, the message at 180, the hint at 190; Hercules: 240 (3 x 4),
+278, 290, 302, 318.
+
+**The run's counters, kept by SHL** (NAV's tick is not touched): in a
+run's `SYSTEM` frame, `FEV_E_DEAD` in the packet's `RRSX_FEV` (every tick
+since the last packet, ORed - a kill is never missed between frames) adds
+one to `run_kills`; in a live run's `SYSTEM` and `JUMP` frames the
+spine's ticks since SHL's previous frame are added to the 32-bit
+`run_clock` (a mode's first frame adds nothing, so time on the maps and
+in the dock is not flown time). Neither is in the start state or a CRC:
+replay is untouched.
+
+**Numbers.** `RR_ABI` **29** (`RRSV_RUN`, `RR_RUN_OFF`, `RRRS_*`,
+`RRMS_*`, `RRRW_*`, `RRRQ_*`, `RRMT_*`, `RRSNF_CONT`; 28 is G6's).
+`RR_SIMVER` stays G6's **18** (no tick rule, nothing the simulation
+reads: the recordings in `tests/regulus/` still equal their regeneration,
+`t_regulus_sim`).
+GALVER and GENVER stay 1.
+
+**As built (2026-12-06).** Three things differ from the text written
+first, and the text above now says them: END takes the META SHL worked
+out (the award is SHL's, the spine keeps bytes); the record is at 192, not
+190; the time is not zero-padded (`4:12`). One defect was found by the
+guest row and not by the host one: `sh_rlines` read the block through
+whatever ES RESULT's drawing had left, and printed `GALAXY 0000  JUMPS
+21845`; it loads STATE itself now, and `t_regulus_save` calls it with ES
+0 so the host row would catch it too. On Hercules the cockpit's message
+box shows the COMMS line over the note, so `RUN SAVED` is hidden while
+one is up (the flight's first, `COMBAT MODE ENGAGED`, is up for its first
+seconds) and a hail prompt may replace it a frame later; on CGA and VGA
+the note shows at once. Nothing else waits on the note: the save is made
+and the record and file written whether it is seen or not.
+
+**Measured** (MartyPC, the row `regulus-run-save`, 360KB disks; cycles of
+a 4.77 MHz 8088 from `rr_rwrite` to `RRSV_RUN`'s return, and from
+`rr_rload` to its return; FDC commands, each one `int 13h` call, counted
+from outside):
+
+| | CGA | Hercules | VGA | the FDC |
+|---|---|---|---|---|
+| F10, the session's first save (a full `OSAPI_FILE_WRITE`) | 1.18-1.23 s | 1.16-1.29 s | 1.20-1.32 s | 2 reads (5 sectors), 4 writes (4 sectors), 3 seeks: **6 calls** |
+| Esc, a later save (one sector in place) | 0.33-0.38 s | 0.36-0.46 s | 0.31-0.44 s | 1 read (2 sectors), 1 write: **2 calls** |
+| the load, in the entry proc (the window opened) | 0.40 s | 0.40 s | 0.40 s | 1 read (6-8 sectors), no write: **1 call** |
+
+(The ranges are the runs before and after G6's merge; the spread is
+where the head and the rotation happen to be, not the game.) The save's
+0.3-1.3 s is the disk and not the game: the voices are hushed
+and the frame stalls for it, with `SAVING RUN` on the glass first. The
+load is paid once, when the window opens, outside every bracket. The
+two frames between the note and the write are not in these figures.
+
+**Bytes** (symbol spans of the built images, against G5's 50221b251):
+the spine **+697** image (9,055 after the merge; bss unchanged at 595): the record 174,
+`rr_rload` 75, `rr_rfence` 104, `rr_rsum` 17, `rr_sv_run` 232, `rr_rwrite`
+17, `rr_rflush` 31, the file name, two toasts and a service-table word -
+78.5% of `RR_SPINE_MAX` (12,288), rrbudget's warn, 2,638 bytes still
+free. SHL **+1,688** image (10,896) and **+211** bss (7,381): `sh_rrun`
+267, `sh_rlines` 186, `sh_fact` 179, `sh_runtk` 160, `sh_trun` 84,
+`sh_award` 82, `sh_cont` 67, `sh_rsmsg` 43, `sh_inrun` 33, `sh_live` 24,
+`sh_dec` 22, the rest the strings, the two layouts' six rows and the
+key and death hooks - 74.4% of its slot before G6's merge; with G6's
+528 bss bytes (`sh_sbuf`) and the lane's note SHL is 11,072 + 7,909 =
+77.2% of its 24 KB slot, rrbudget's warn, 5.6 KB free. NAV **+131**:
+`rg_cont` 109 and SELFTEST's selector 3. No slot or segment grew in G7:
+the launch claim is G6's 386 KB of 440, and the module cache's spare
+(8.9 KB on the Hercules + colour machine, rrvid + rr3dh) is untouched -
+neither module changed.
+
+**kern_mega.** The READ is in the entry proc, outside every bracket, so
+it is the same on every kernel. A protected-mode bracket writes at once.
+A real-mode bracket answers `RRSV_DEFER`: the note says `RUN SAVED AT
+EXIT`, and the spine writes the record after `OSAPI_FSX_RUN` returns
+(`rr_rflush`, at a return door and on the way out, with a toast `Run
+saved` or `Run not saved`). `t_regulus_save` runs `rr_sv_run` in exactly
+that state (`rr_dpm`, `RRDF_BRACKET` without `RRDF_PM`). The kern_mega
+boot row is `regulusmega` (not run for this wave: it boots the game and
+the door, and reaches none of this unless a run is flown).
+
+**Rows.** `regulus-save-exact` (host, unicorn, 8 s): the spine's fence
+and sum against `load_save` and `run_sum` on 36 good records, every
+single-bit flip of three (4,128) and 12 field refusals; `rr_sv_run` SAVE,
+END and CONT deferred; SHL's `sh_award` and `sh_rlines`; NAV's CONTINUE
+over 12 seeds x 4 nodes. Red: `rr_rsum` with ROR, `sh_award` with
+`RRMT_SYS` + 1, the fence's node limit 33. `regulus-run-save` (MartyPC,
+CGA, Hercules and VGA, 90 s): every step of the save, the load, CONTINUE,
+death and REGULUS by keys against `rrgal` - the F10 save AFTER a lane
+flown (F10 inside it refused), so CONTINUE puts you at the lane's far
+end, and an Esc inside a second lane saved as the node it left - and a
+doctored file refused off a scratch copy of B:. Red: `sh_rlines` on the caller's ES.
+
+### 18.23 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
 
 Written as built (2026-12-06), on top of G6 (657594009). Five owed items;
 the first, generated systems drawing the props, is 18.7 (GENVER 2).
 
-#### 18.22.1 A gate at its lane's bearing, facing along it (G-S7)
+#### 18.23.1 A gate at its lane's bearing, facing along it (G-S7)
 
 **Placement** was right and is now checked. `node_context` gives each
 lane's map bearing (`atan2_10(dx, -dy)`: the map's y is down, the system's
@@ -9185,7 +9469,7 @@ on, the nose along the world's x sees it at 74 degrees.
 **Numbers:** `RR_SIMVER` **19**; every `tests/regulus/*.rrc` regenerated.
 
 
-#### 18.22.2 A row reads which song plays (G-S10)
+#### 18.23.2 A row reads which song plays (G-S10)
 
 SND's playing song is the control block's byte `RRSNC_SONG`, and
 `regulusnavkeys.song_now` reads it (`SONG_*` from `build/rrgen/rrsnd.inc`,
@@ -9209,7 +9493,7 @@ so the mode's music sounds and its song is there to read. Red: SND's
 `RRMO_LANE` row made `SONG_JUMP` fails the lane's read; the `LANE` ->
 `SYSTEM` sting row taken out fails the arrival's.
 
-#### 18.22.3 NAV refuses a lane to a non-neighbour or to here
+#### 18.23.3 NAV refuses a lane to a non-neighbour or to here
 
 G5's choosing form only ever writes a gate's own node, but `nv_lpre`
 took any node of the galaxy (`node < run_gal`): a test host's poke, or a
@@ -9230,3 +9514,16 @@ adapter, the current node and a node that is not a neighbour; each tick
 compares the blocks with `rrgal.Run`, which refused both, and the link
 must be 0 after it. Red arm: the neighbour compare (`cmp al, [si + 4]`)
 made `cmp al, al` takes the poke and parts the blocks at that tick.
+
+#### 18.23.4 GENVER 2 and the save's fence (the merge with G7)
+
+18.22's fence refuses a save whose RUN block was started under another
+`GALVER` or `GENVER` (a run's systems are regenerated from its seeds, so
+a run made under GENVER 1 would come back to different systems). The
+spine's `rr_rfence` compared the version word with a literal written
+under GENVER 1, while NAV's `rg_new` stamps `RG_GENVER` (2 since 18.7's
+props): every new save was refused. The literal is now `1 | (2 << 8)`;
+`regulus-save-exact` (`t_regulus_save`) failed on the merged tree (36
+good records refused) and passes with it, and it now also refuses a
+GENVER 1 save by name - an old `REGULUS.RUN` says SAVED RUN REFUSED on
+the title, as any fenced-out file does.

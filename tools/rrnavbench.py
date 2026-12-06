@@ -321,7 +321,7 @@ PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and
 NEAR_L = (40, -20, 450)
 GATE_L = (0, 0, 900)
 GATE_W = ([0, 0, 16384], [0, 16384, 0], [-16384, 0, 0])   # world x on the nose
-# RR_SIMVER 19 (REGULUS-SPEC 18.22): the gate again, TURNED - a host's write
+# RR_SIMVER 19 (REGULUS-SPEC 18.23): the gate again, TURNED - a host's write
 # of its facing (lfc, lfs) as a generated gate's at KESTREL's gate's own
 # bearing (NAV writes 0 for an authored record), W turned so the turned way
 # through is the nose, and through: the ring's test and the frame's basis
