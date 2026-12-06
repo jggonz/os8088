@@ -2188,6 +2188,19 @@ INSTRUMENTS that redraw only when what they show changes. VID draws it on
 Hercules and CGA, VP in mode 0Dh (8.3) - the same instruments, the same
 source (`rrvidhud.inc`, assembled into both with `VID_P16` for VP).
 
+**VID is two builds of `rrvid.asm`** (Wave 7; the W2 split's shape, 11.5),
+because a machine draws one format: **VIDH** (`RRM_VID`, `build/rrvid.bin`:
+Hercules, its two pages on a lone card, 8.4) and **VIDC** (`RRM_VIDC` 17,
+`build/rrvidc.bin`, `-DVIDB_CGA`: the CGA's 320x200), each with ONE
+format's art, layout, row loops, text and present (`%ifdef VIDB_HERC` /
+`VIDB_CGA`; `rrpanel.inc` emits `rp_herc` or `rp_cga` by the same define).
+The door picks slot V's occupant in `rr_mapid` - VP on a VGA or an EGA
+with mode 0Dh, VIDC where the CGA's R3DC draws (`rr_r3id`), else VIDH - and
+`rr_mine` holds VID, VIDC and VP as one alternate set, so the module cache
+holds the one this machine loads (7.4). The split took VID from 9,485
+bytes of image to 7,990 (VIDH) and 5,153 (VIDC) before Wave 7's cockpit
+was added to them (13.6).
+
 ### 13.1 The INSTRUMENT block (`RRSI_*`, at `RRSI` = 512 of SCENE)
 
 The simulation's FRAME copies its values here, RAW: no pixels, no strings,
@@ -2222,7 +2235,7 @@ TARGET RUNNING (AI FLEE), CONTACT FADING (`RRSI_FAR` > 0), or nothing.
 After the NOTE, so VID's copy of the block and the note is unchanged: FLT's
 FRAME writes it, RAW, for what the cockpit will show - the ammunition
 readout, the lock, the player's hit flash, the portraits and the taunts
-(the drawing is the cockpit agent's; nothing reads it yet).
+(13.3, 13.5 draw them).
 
 | offset | field |
 |---|---|
@@ -2237,7 +2250,9 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
 
-`RRSX_SIZE` is 18. **A COMM** is a taunt's trigger, not its text: FRAME
+`RRSX_SIZE` is 18, and VID's copy of the block (13.3) takes it: the
+readout, the HIT lamp, the warning and the lock read it there, the faces and
+the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
 order - `RRCM_DEATH` 1 (your ship destroyed), `KILL` 2 (the enemy), `E_JUMP`
 3 (it jumped out), `MSL_IN` 4 (it launched a missile at you), `E_FLEE` 5
@@ -2279,9 +2294,20 @@ skipped:
 | UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
 | ROW | `FF` r | at a row's start: the whole row is the row r up |
 
-The assets ride INSIDE the module's image (VID: Hercules 3,314 bytes, CGA
-1,058; VP: mode 0Dh's four planes), so a real-mode bracket on kern_mega
-needs no file read to draw them (6.3).
+The assets ride INSIDE the module's image (VIDH: Hercules' 3,330 bytes,
+VIDC: the CGA's 1,064; VP: mode 0Dh's four planes, 2,764), so a real-mode
+bracket on kern_mega needs no file read to draw them (6.3). The PORTRAITS do
+not: they are data, in `REGULUS.ART` (13.5).
+
+**Wave 7's layout** (both layouts, the owner's approved mock-ups): a
+PORTRAIT above each side's pair of gauges in a well with a frame round it -
+24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 65 rows where they
+were 97; 48 x 44 at (48, 120) and (624, 120) on Hercules, the gauges 53 rows
+where they were 101 (`PORTRAIT_AT`; `tools/rrface.py`'s assets are shifted
+to those byte phases) - the OWN side's HIT lamp a 2-row strip under its
+portrait, and the READOUT where the target block's warning stripes were
+(13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
+`RPH_PY1`) and `RPH_SFONT` (40 bytes).
 
 ### 13.3 The instruments and the HUD verb
 
@@ -2292,6 +2318,24 @@ needs no file read to draw them (6.3).
 | `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5) |
 | `IT_SCAN` | the scanner: the enemy's unit direction (x, y) scaled to the disc, Elite's compass; a solid dot ahead, a ring behind |
 
+Wave 7's instruments (`tools/rrpanel.py`):
+
+| instrument | kind | shows |
+|---|---|---|
+| the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: `RRSX_PFLASH` not 0, of 1), `lampon` / `lampoff` | the player was hit: lit for FLT's `FL_FLASHN` frames - the player's flash is the cockpit's (13.1.1), never the view's |
+| `TS_WARN` | text, 4 cells | `MSL!` an enemy missile on you (`RRSXW_MSL`), else `LKD!` the enemy's seeker locked on you (`RRSXW_LOCK`), else blank |
+| `TS_LOCK` | text, 4 cells | your missile lock: blank, `LOCK` locked, and while locking its letters lit as the count rises - `L...`, `LO..`, `LOC.` (`RRSX_PLOCK` x 4 / `RRSX_LOCKT`) |
+| `TS_AMMO` | text, 5 cells | `M3 F2`: the ALT mount's rounds (`-` when it draws on energy) and the flares, a digit each (9 at most) |
+
+The texts are `IT_STEXT` on 320x200 - the SMALL FONT (13.4) - and plain
+`IT_TEXT` on Hercules, whose 8x8 glyphs are its own small size. The first
+three are URGENT (`RPH_NURG` 3, listed first): a lamp that lights for two
+frames cannot wait for the round robin (16 instruments, three a frame), so
+in every pass whose PFLASH, WARN, PLOCK and LOCKT bytes (`vid_ukey`) moved
+within the last seven passes (`vid_upend`: each of three on each of two
+pages) they are looked at first, and a redraw of one ends the pass. A pass
+whose four bytes stood still for seven passes spends two compares on them.
+
 Each instrument has a 32-byte cache: its RAW key (the values it reads), its
 DISPLAY key (a bar's length in pixels, a field's characters, a dot's place
 and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is occupied
@@ -2299,7 +2343,8 @@ and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is o
 unloading it sets the mode afresh, so the art and every cache start true.
 Otherwise:
 
-1. compares the block with the copy the last pass took. Unchanged, the
+1. compares the block - with the NOTE and RRSX after it (`VIV_N`, 80
+   bytes) - with the copy the last pass took. Unchanged, the
    frame rate unchanged, and every instrument checked since the copy last
    moved: return - **the IDLE pass**;
 2. otherwise looks at the next `VID_CHECKS` (3) instruments in ROUND ROBIN.
@@ -2346,6 +2391,130 @@ A module may not call the kernel, and the desktop's drawing slots are
 illegal in a foreign mode (SPEC.md 53.7), so the spine's `RRSV_GLYPHS`
 copies `OSAPI_FONT_GLYPHS`' table for 32..95 into VID's bss at INIT, which
 runs at the door. Lower case is drawn as upper case; anything else as `?`.
+
+**The SMALL FONT** (Wave 7; the owner: *full-size text is huge on CGA*):
+a 3 x 5 glyph in a 4 x 6 cell for 32..95, authored in `tools/rrpanel.py`
+(`SFONT`, as rows of `#` and `.`) and emitted as `rp_sfont` - 64 glyphs x 3
+bytes, rows 0/1, 2/3, 4/5 as a byte's high and low nibbles (bit 3 the
+cell's left pixel) - into the 320x200 builds alone (VIDC, VP). A cell is a
+CGA byte: VIDC's `vid_stext` puts a nibble a row through the combination's
+nibble table, as `vid_text` does a glyph's two. On mode 0Dh a cell is half
+a byte: VP's `vid_stext` draws a PAIR of cells a byte (either changed), its
+six rows a plane at a time through the map mask - `(row AND tx) XOR tb`, as
+`vid_text`'s glyphs. A small field's x is on a CGA byte and on a mode 0Dh
+byte (the LO layout's 216, 240, 288). Hercules keeps the 8x8 glyphs.
+
+### 13.5 The portraits and the comms
+
+The owner's Wave 7 (COMBAT-PLAN Wave 7, its *prototypes* section is the art's
+and the comms' source): a portrait of each pilot above the shortened bars,
+animated a couple of times a second, and taunts on the message line.
+
+**The data is not in a module.** `REGULUS.ART`, beside `REGULUS.O88` on the
+game's disks (`make regulusdisk`), is the portraits of the two pilots in
+use - for now VANCE the player's and KRAG every enemy's - in all three
+renditions, and the comms' table and text: 4,299 bytes, written by
+`tools/rrface.py --art` from `apps/regulus/art/pilots/*.face` and
+`apps/regulus/art/comms.txt` (deterministic; `--selfcheck` decodes every
+frame and every line again; its docstring is the format, `RRA_*` and
+`RRFA_*` in `rrabi.inc`). Slot V's INIT (VIDH, VIDC, VP: `vid_artld`)
+reads it whole into the shared **TABLES** segment (8KB, unused until now -
+R3D keeps its tables in its own image, 11.4) with `RRSV_FREAD`, unless
+TABLES already holds it: INIT runs at the door, so the first door reads it
+and none after does, and a real-mode bracket on kern_mega - where
+`RRSV_FREAD` is refused - finds it there. So it costs no slot, no module
+cache (7.4) and nothing of a module's image; a machine uses 2 x 368 (CGA),
+570 + 594 (Hercules) or 2 x 840 (mode 0Dh) bytes of it, and the comms' 699. Without the file the
+cockpit has empty portrait wells and no comms, and runs as before. (A part
+of `REGULUS.O88` read into TABLES by the spine at the door is the same
+thing in one file; it waits for the spine's module-cache work.)
+
+**A portrait** is a BASE and OVERLAYS - an eyes box and a mouth box - and a
+FRAME is one overlay a box (`neutral left right blink grimace talka talkb
+taunt`); in the runtime asset each box's base pixels are an overlay of
+their own, so a frame change is one copy of whole card bytes a box, at most
+two a side (`vid_aov`, through the build's `vid_pblit`: a row at a time down
+the banks on VIDH and VIDC, a plane at a time through the map mask on VP).
+The bases are drawn at the mode set onto the art's page (`vid_pinit`), so a
+lone Hercules' and mode 0Dh's page copy carries them to the other page.
+
+**The faces** (`vid_anim`, `vid_aface`): a blink or a glance aside on a
+slow schedule (every 1.6-5 s, VID's own COSMETIC xorshift16, `vid_rng` - not
+the simulation's generator); a GRIMACE for 1 s when that side is hit hard
+(`EV_P_HULL` or `EV2_MSL_P`, `EV_E_HULL` or `EV2_MSL_E`, the packet's
+`RRSX_FEV`/`FEV2`); the PLEASED face (`taunt`) for 3 s on a kill
+(`EV_E_DEAD`: yours; `EV_P_DEAD`: the enemy's); and while that side
+SPEAKS a line, its mouth `talka` and `talkb` in turn, 8 ticks each (2.3
+Hz). A face wants a frame; what differs from what THIS page shows is copied
+(`vid_adraw`), and on a flipping mode the other page next frame. The
+debugger's overlay (16) stops the drawing, as it stops the HUD.
+
+**The comms** (`vid_comm`; `comms.txt`'s proposal in its simplest form): on
+a new `RRSX_COMMN` serial - or a new fight (`RRST_FIGHTS` moved: the code 0,
+START) - the code's CANDIDATES (`tools/rrface.py COMM_MAP`: the speaker - 0
+the own pilot, VANCE's `PILOT` pool; 1 the target's, KRAG's `RAIDER` pool;
+2 the ship's `COMPUTER` - a trigger of `comms.txt` and a chance of 256)
+give one by the line's HASH (the fight's seed `RRSN_SEED`, the COMM serial
+and the code, through one multiply - so the same fight, frame for frame,
+says the same lines; nothing of it reaches STATE or a recording), its
+chance is tested, and a line of its pool is picked, never the pool's last
+again. The rules: START, DEATH and KILL always speak, over any line; the
+rest only with no line up, not within 4 s of the last line (`VID_CGAP`)
+nor 10 s of their own code's last (`VID_CCOOL`), and by their chance (1 in
+2.7 for a hull hit, 5 in 8 for most). A line is up 2.5 s (`VID_CLINE`).
+
+**The message line keeps its priorities**: a line goes out through
+`vid_derive`'s two DOORS - `..@vid_dpa`, a two-byte `or al, al` that a
+START, DEATH or KILL line patches into a `JMP` to `vid_dcm` (message
+0FEh: the line, over everything but a NOTE), and `..@vid_dpb`, the `inc ax`
+before ENERGY LOW (and a byte of the next instruction) that any line
+patches likewise - so the results, HULL CRITICAL and SHIELDS DOWN keep the
+line over an ordinary taunt, and the lower statuses (ENERGY LOW, TARGET
+SHIELDS DOWN, TARGET RUNNING, CONTACT FADING) give way to it. With no line
+up both doors hold the bytes they were assembled with (`vid_dpsv`): the
+message is derived by the instructions it always was. A NOTE (15.5) is over
+all of them, as before.
+
+**The option** (5.3, 15.7): `RRO_NOFACE`, F3 `PORTRAITS, COMMS`, 0 (on) by
+default. `vid_optap` - at INIT, at the mode set and at `RRV_V_OPTS` - puts
+the plain HUD verb (VIDH `vid_vhud`, VIDC `vid_hud`, VP `vp_hud`) in its own
+header's `RRV_V_HUD` entry when the option is off or there is no ART, and
+`vid_ahud` / `vp_ahud` - `vid_acheck`, then the plain verb - when it is on.
+Off, a frame runs the HUD verb there was, instruction for instruction (the
+portraits stand at their bases' neutral faces); turned off with a line up,
+the line is taken down. `vid_acheck` is the faces' whole cost in a frame
+with nothing new: the packet's FEV words, the COMM serial, the fight count
+and the clock (`vid_adue`, the next tick anything moves) - some 100 cycles.
+
+### 13.6 What the Wave 7 cockpit costs
+
+Measured (`tools/rrbench.py offcost` against the tree before Wave 7's
+drawing, frames 100-103 of the bad scene with no mount fired - `RRQUIET=1
+RRTRF=100,101,102,103`, the enemy in the view and the seeker counting -
+MartyPC, instruction by instruction; cycles a frame):
+
+| site | Hercules | CGA | VGA | why |
+|---|---|---|---|---|
+| R3D `r3_draw`: the extension's door | 67 | 67 | 73 | one test a frame: two words of SCENE, `jnz` not taken |
+| VID `vid_derive`: the HIT lamp's word | 68 | 68 | 71 | three instructions a pass that sees the block move |
+| VID `vid_k1`: `IT_STEXT`'s dispatch | 31 | 157 | 80 | a compare a text instrument looked at |
+| VID `vid_hud`: the urgent gate, 9 more words compared | (in the pass's noise) | | | two compares and a test a pass |
+| VID `vid_acheck`, `vid_ahud` / `vp_ahud` - the option ON | ~150 | ~145 | ~150 | the faces' look a frame; OFF: none (5.4) |
+
+and with `RRO_NOFACE` 1 (portraits off) no line of `vid_acheck`, `vid_ahud`
+or the faces ran on any machine. The rest of those frames' differences was
+what moved on the cockpit: the LOCK readout's letters as the seeker counted
+(`vid_ktext`, `vid_format`, `vid_stext`: 1-3k a frame while it changes,
+nothing while it stands), a glance's overlays. Measured costs of what is
+drawn, from the same traces:
+
+| item | cost |
+|---|---|
+| a portrait's overlay (one box) | ~0.5k (CGA, 3 rows of the eyes box) to ~1.5k (Hercules, 7-8 rows) |
+| a face's decision (`vid_aface`, both sides) when the clock fires | ~0.4k a run |
+| a small-font field's changed cell | ~0.2k (CGA, a byte) ; a mode 0Dh pair of cells ~0.8k (four planes) |
+| a mark | ~0.9k (three spans of a missile, the box and its piece) |
+| a flashing object | cheaper than a lit one: two immediates for two loads a face, and one ink |
 
 ## 14. Sound (SND, slot S)
 
@@ -2764,12 +2933,14 @@ graphics options and have no key.
 | F2 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
-| F3-F8 | free: the next graphics options | | |
+| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the faces' animation and the taunts | ON, OFF (0 is ON) | ON |
+| F4-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
 and says where it landed on the cockpit's message line - the NOTE (15.5),
 which VID already shows over its own messages for 110 ticks: `INTERLACE
-ON`, `INTERLACE OFF`, `STAR DUST 16`, `STAR DUST 12`. It takes effect on the
+ON`, `INTERLACE OFF`, `STAR DUST 16`, `STAR DUST 12`, `PORTRAITS ON`,
+`PORTRAITS OFF`. It takes effect on the
 next frame: the spine calls FLT's options verb at this frame's end (5.4),
 and R3D erases and lists each box as it was drawn (11.3.1), so no full
 redraw is needed and none is made. FLIGHT looks for an option's key only in
@@ -2787,7 +2958,7 @@ the label, the value, the selected line black on cyan with its arrows - and
 flip its value, an option's F key flips that option, Esc is the title again
 (and the title's 20 s to the demo start over). Laid out by the screen's
 height like the setup (`L_C0`, `L_CP`, `L_CHY`): on 320 pixels (CGA, and
-VP's mode 0Dh) four lines of 30 cells at rows 141 to 171 - 40 pixels of
+VP's mode 0Dh) five lines of 30 cells at rows 140 to 176 - 40 pixels of
 margin either side - and the hint at 189; on Hercules the header OPTIONS
 above the view (setup's place), the lines 16 rows apart from 238, the hint
 at 324. Adding an option is 5.4's list. The table of options (`sh_otab`: the `RRO_*`, its key, its label,

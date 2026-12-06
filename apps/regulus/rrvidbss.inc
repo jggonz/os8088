@@ -3,7 +3,7 @@
 ;
 ; %included into the bss lists of rrvid.asm (VIDH, VIDC) and rrvp.asm (VP),
 ; whose VVAR it uses: rrvidhud.inc's urgent instruments, the portraits and
-; the comms (docs/REGULUS-SPEC.md 13.3, 13.5). One list, so the three builds
+; the comms (REGULUS-SPEC 13.3, 13.5). One list, so the three builds
 ; cannot drift apart.
 ; =============================================================================
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
