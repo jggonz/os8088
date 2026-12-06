@@ -69,6 +69,12 @@ nv_fdock:
     cmp byte [nv_dst], 0
     jne .x
     mov byte [nv_dst], 1
+    mov byte [nv_gcho], 0       ; A RUN's GATE: the galaxy map, choosing
+    call nv_ggate               ; (G5, 18.19)
+    jc .pl
+    mov byte [nv_gcho], 1
+    jmp nv_gopen
+.pl:
     mov byte [nv_pform], 0
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [es:NV + NVB_HERE]
@@ -144,6 +150,8 @@ nv_fdock:
 
 ; nv_kdock - AX = a key on the dock screen
 nv_kdock:
+    cmp byte [nv_gcho], 0       ; (the choosing form's keys, G5)
+    jne nv_kgal
     cmp byte [nv_darm], 0
     je .x
     cmp al, 27
@@ -229,6 +237,8 @@ nv_pset:
     out dx, ax
     mov ax, [nv_pg0]
     call .lp
+    cmp byte [nv_p1x], 0        ; (page 1 copied after: 18.19)
+    jne .x
     mov ax, [nv_pg1]
     or ax, ax
     jz .x
@@ -248,6 +258,8 @@ nv_pset:
     mov dx, ax
     mov ax, [nv_pg0]
     call .hp
+    cmp byte [nv_p1x], 0        ; (page 1 copied after: 18.19)
+    jne .x
     mov ax, [nv_pg1]
     or ax, ax
     jz .x
@@ -666,6 +678,11 @@ nv_fmap:
     cmp byte [nv_mst], 0
     jne .x
     mov byte [nv_mst], 1
+    cmp byte [nv_gal], 0        ; THE GALAXY's map, the looking form (G5)
+    je .sy
+    mov byte [nv_gcho], 0
+    jmp nv_gopen
+.sy:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:NV + NVB_SEL]   ; the choice starts at the selection, or here
     cmp al, 0FFh
@@ -851,12 +868,22 @@ nv_fmap:
 
 ; nv_kmap - AX = a key on the map
 nv_kmap:
+    cmp byte [nv_gal], 0        ; (the galaxy's: its own keys, G5)
+    jne nv_kgal
     cmp al, 27
     je .back
     mov bl, al
     and bl, 0DFh
     cmp bl, 'M'
     je .back
+    cmp bl, 'G'                 ; G: the galaxy's map, in a run (18.19)
+    jne .ng
+    call nv_grun
+    jc .x
+    mov byte [nv_gal], 1
+    mov byte [nv_mst], 0
+    ret
+.ng:
     cmp bl, 'J'
     je .jump
     cmp al, 13                  ; Enter engages too (17.12.1)

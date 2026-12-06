@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 25          ; the spine refuses a module built with another
+RR_ABI          equ 27          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -88,7 +88,11 @@ RR_ABI          equ 25          ; the spine refuses a module built with another
                                 ; (REGULUS-SPEC 11.6); (24 unused);
                                 ; 25: the RUN block's RRRN_* and
                                 ; RRSNF_RUN (REGULUS-SPEC 18.17, Wave G4),
-                                ; the debugger on Shift+F10, F10 reserved
+                                ; the debugger on Shift+F10, F10 reserved;
+                                ; (26 G6's: the lane); 27: the GALAXY MAP and
+                                ; the gate's choosing form (Wave G5,
+                                ; REGULUS-SPEC 18.19) - the link's RRSL_LANE,
+                                ; RRSL_SIZE 12, slot M3 28KB
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -151,7 +155,7 @@ RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
 RRS_M2_KB       equ 24
-RRS_M3_KB       equ 20
+RRS_M3_KB       equ 28          ; (20 until RR_ABI 27: the galaxy map, 18.19)
 RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
@@ -430,7 +434,11 @@ RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
                                 ;   in the console form, or the form down.
                                 ;   SCR's INIT keeps it (the load it asked for)
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
-RRSL_SIZE       equ 10
+RRSL_LANE       equ 10          ; db a GATE's choice (RR_ABI 27, 18.19): the
+                                ;   node + 1 (0 none) - SCR's choosing form
+                                ;   writes it, NAV's next TICK takes it: the
+                                ;   block's lane byte and an EVT_LANE
+RRSL_SIZE       equ 12
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif

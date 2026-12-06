@@ -1732,6 +1732,9 @@ NAV_BLOCK = [
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
     ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
+    ('lane', 'B', 1),       # G5 (REGULUS-SPEC 18.19): the node a gate's choosing
+    #                         form chose (EVT_LANE), FFh none - G6's tick flies it
+    ('lpad', 'B', 1),       # (the block's size even: INIT zeroes it in words)
 ]
 
 
@@ -1909,8 +1912,10 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 # the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
-           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY']
+           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART', 'LANE NOT YET OPEN']
 RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
+RF_NOCHART, RF_LANE = 8, 9      # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
+#                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
 IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
            'GATE TRANSIT NOT YET OPEN', 'SCAN ONLY', 'SALVAGE NOT YET AVAILABLE']
@@ -2037,7 +2042,7 @@ def nav_init(sy, at=None):
     nv = NavView(bytearray(nav_block_layout()[1]))
     nv.flags = NVF_START
     nv.keys = NV_KEYS
-    nv.sel = nv.dest = nv.tbest = 0xFF
+    nv.sel = nv.dest = nv.tbest = nv.lane = 0xFF
     nv.here = at
     P = list(ppos(sy['pois'][at]))
     nv.P = nv.P0 = nv.Ps = P
@@ -2691,6 +2696,7 @@ def emit_tick():
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
           ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
+          ('NVRF_NOCHART', RF_NOCHART), ('NVRF_LANE', RF_LANE),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),

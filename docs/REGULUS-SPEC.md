@@ -64,7 +64,7 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
 | 6 | slot **X2** - `REC` (not built: the slot is idle, see below) | 8 | `RRS_X2` |
 | 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 24 | `RRS_M2` |
-| 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21; `RR_ABI` 17) | 20 | `RRS_M3` |
+| 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21; `RR_ABI` 17) | 28 (20 until `RR_ABI` 27: the galaxy map, 18.19) | `RRS_M3` |
 | 9 | STATE | 8 | `RRSEG_STATE` |
 | 10 | SCENE | 2 | `RRSEG_SCENE` |
 | 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
@@ -81,9 +81,10 @@ Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
 slot's number moved when each arrived; the shared segments follow the slots
 in the part table.
 
-The launch claim is **370KB** plus the spine: 258KB of slots and shared
-segments and the 112KB module cache (358KB and 246 until `RR_ABI` 23, when
-MODELS grew by the PROPS' 12KB, 11.6). **`RR_ABI` 17 sized it for growth
+The launch claim is **378KB** plus the spine: 266KB of slots and shared
+segments and the 112KB module cache (370KB until `RR_ABI` 27, when slot M3
+grew by 8KB for the galaxy map, 18.19; 358KB and 246 until `RR_ABI` 23,
+when MODELS grew by the PROPS' 12KB, 11.6). **`RR_ABI` 17 sized it for growth
 rather than for the day** (the owner, 2026-12-06: *"I specifically asked
 for a design so we were not constantly skipping features and scrimping for
 space"*): W2 32 -> 44KB and V 16 -> 20KB, so no renderer or video module is
@@ -135,8 +136,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
 | **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
-| the launch claim 370 (`RR_ABI` 23; 298 when measured), the spine's region 8.5 | 378.5 |
-| **headroom under the ceiling** | **61.5** |
+| the launch claim 378 (`RR_ABI` 27; 298 when measured), the spine's region 8.5 | 386.5 |
+| **headroom under the ceiling** | **53.5** |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -8560,3 +8561,185 @@ before: the NEW RUN page); the spine 8,358 + 595 = 72.9%. No slot crosses
 the 75% warning. The module cache's spare on the tightest machine is
 16,064 bytes, under rrbudget's 24 KB line - a warning that stood before G4
 (NAV's growth takes about 2.9 KB of it).
+
+### 18.19 The galaxy map, the gate's choosing form, `EVT_LANE` (G5)
+
+Written before the code (2026-12-06), as 18.12 left "the galaxy map's
+layout and draw path" to the stage 2 waves, and corrected AS BUILT (GO's
+frame of delay, the tests, the `GENERATING...` finding, Measured below). `rrgal.py` stays the
+reference: `node_info` (the info lines), **`gmap_top`**, **`gmap_foot`**,
+**`gmap_step`** (the arrows and Tab), **`gate_node`** (the node a gate
+leads to) and **`gmap_start`** (where the selection starts), which G5 adds;
+`galaxy_map` draws the picture the guest is held to by eye.
+
+**Where it lives.** SCR (slot M3), `apps/regulus/rrgmap.inc`, %included by
+`rrscr.asm` after the system map, whose primitives it uses (`nv_pset`,
+`nv_tline`, the small font). It reads the RUN block (18.17: `run_gseed`,
+`run_node`, `run_visited`, `run_gal`, `run_nodes`, `run_names`,
+`run_jumps`) and never the galaxy generator. No new mode: the LOOKING form
+is mode `MAP` with SCR's bss byte `nv_gal` 1 (the system map is `nv_gal`
+0); the CHOOSING form is mode `DOCK` at a gate in a run.
+
+**A run's flight** is one whose `RRSN_FLAGS` has `RRSNF_RUN` and whose
+block has 'RN': only then is there a galaxy. Elsewhere (KESTREL, SETUP's
+`SYS`, a Skirmish) G answers `NO GALAXY CHART` on the message line, the map
+says nothing of a galaxy, and a gate is 17.10's placeholder as before.
+
+**The keys (amends 17.5).**
+
+| key | where | does |
+|---|---|---|
+| **G** | SYSTEM, out of contact, in a run | the galaxy map (LOOKING form); in contact `NAV OFFLINE`; not in a run `NO GALAXY CHART` |
+| G, Esc | the galaxy map (looking) | back to SYSTEM |
+| M | the galaxy map (looking) | the system map (switches; M there closes it) |
+| G | the system map, in a run | the galaxy map (switches) |
+| arrows, Tab | the galaxy map | the selection: `gmap_step` |
+| Enter | the CHOOSING form | GO: the lane to the selection (below) |
+| Esc | the CHOOSING form | stay: back to SYSTEM, nothing recorded |
+
+**`gmap_step(g, at, sel, key, choosing)`** - the candidates are `at`'s
+neighbours in their record order (choosing) or every node in index order
+(looking). Tab: the candidate after `sel` in that order, wrapping (the
+first when `sel` is none of them). An arrow: of the candidates other than
+`sel`, with `(dx, dy)` = the candidate's map place less `sel`'s (y down),
+`along` = dx (Right), -dx (Left), dy (Down), -dy (Up) and `across` the other
+axis's absolute value, those with `along > 0`; the least `along + 2
+across`, ties to the earlier candidate; none: `sel` stays.
+
+**Where the selection starts** (`gmap_start`): looking, `at`; choosing, the
+node the gate HERE leads to (`gate_node`: the neighbour whose name is the
+gate's name after its '>', 7 letters at most), else the first neighbour.
+
+**The screen** (drawn once whole, then only what a step changes):
+
+| | CGA, VGA/EGA (320 x 200) | Hercules (720 x 348) |
+|---|---|---|
+| the map | 256 x 128 at (4, 11), a map unit a pixel | 512 x 256 at (8, 22), a unit 2 pixels |
+| text | the small font, 6-row lines | the 8x8 font |
+| top line, row 2 | `gmap_top`: `GALAXY 2A17  NOMAR  JUMPS 0` - **the run's seed** (G-S15) | the same |
+| info lines | three, under the map: `node_info`'s | the same |
+| foot | `gmap_foot`: `ARROWS PICK  ENTER GO  ESC STAY` (choosing) or `ARROWS LOOK  M SYSTEM  G BACK` | the same |
+
+In order: the screen black; every lane (the current system's solid, a
+lane both of whose ends were visited dotted 1 in 2, every other dotted 1
+in 4 - dim); the names (opaque, the small font or 8x8, a byte column right
+of the node: every SCANNED node's and REGULUS's); the nodes over them
+(REGULUS a star; a visited node filled 3 x 3; another scanned node a
+hollow 3 x 3; an unscanned one a 3-pixel plus, dim; home ringed; where you
+are a cross); then the selection, a 9 x 9 square drawn by XOR, so a step
+takes the old one away with the same call and draws the new one, and the
+info lines again (opaque, whole). Sizes double on Hercules. Colours are the
+system map's roles (`NVC_VAL` bright, `NVC_LAB` dim, `NVC_HOT` REGULUS and
+the selection); VGA keeps them, so the plan's tier colours are not built.
+
+**On two pages** (13.3: mode 0Dh and a lone Hercules) the whole screen is
+drawn on page 0 alone and copied to page 1 (`nv_p1x`, `nv_scopy`, the
+viewfinder's N8 pattern); a step's few changes are drawn on both.
+
+**The fog** is 18.12's: scanned = the current node, its neighbours
+(`FOG_SCAN_LANES` 1) and `run_visited`. An unscanned node's info lines are
+`> UNSCANNED  N LANES AWAY` / `NO SCAN: NOT ON A LANE FROM HERE`; REGULUS
+is always named. Hops are breadth-first over `run_nodes` (`rrgal.hops`).
+
+**The choosing form.** At a gate in a run - HERE's action `IA_GATE` - the
+gate's two ways in both end in mode `DOCK` with that gate HERE:
+
+1. **the offer**: Enter at the gate (17.10: inside 300 m, under the
+   docking speed): NAV's tick asks for `DOCK` as it does today;
+2. **the ring**: a SYSTEM frame whose packet carries `EV2_GATE` (12.11: the
+   ship in the aperture) - SCR asks for `DOCK`, once per passage (its latch
+   `nv_gringl` clears on the first SYSTEM frame without `EV2_GATE`).
+
+SCR's `DOCK` frame then draws the galaxy map in its choosing form instead of
+17.10's placeholder (`GATE TRANSIT NOT YET OPEN` stays the text of a gate
+outside a run). Neither way into it is a tick; neither is recorded.
+
+**GO** (Enter in the choosing form) holds the chosen node + 1 in SCR's
+`nv_gpend` and asks for `SYSTEM`; SCR's **first SYSTEM frame** writes it to
+the link's new cell **`RRSL_LANE`** (SCENE + 1536 + 10: db the node + 1, 0
+none; `RRSL_SIZE` 12), and **NAV's next TICK takes it**, as it takes the
+map's J (17.14). The frame of delay is for the note: SHL empties the
+message line on a flying mode's first frame (`sh_flight`'s entry), after
+NAV's FRAME, so a note NAV said on that frame was gone before it was seen
+(found by `regulus-gal-map`). The tick takes:
+
+- the NAV block's new byte **`lane`** (`NVB_LANE`, block offset 118, then a
+  pad byte; `rrnav.NAV_BLOCK`) = the node: **the published choice**. It is
+  0FFh in every block `nav_init` makes and nothing in G5 clears it;
+- a record of hold 0 and word **`EVT_LANE` 3** | node << 8 in FLT's ring
+  (none when the ring is full), which SHL's F9 writes as (0, 3, 1, node)
+  and `rrsim.apply_event` applies by setting the block's `lane` - so a
+  recording replays the choice;
+- the message line's `LANE NOT YET OPEN` (`RF_LANE` 9; `RF_NOCHART` 8 is
+  `NO GALAXY CHART`). **That note is G5's stand-in for the lane**: the ship
+  stays where it is.
+
+**THE JOIN FOR G6.** The choice is the NAV block's `lane` byte, set by the
+TICK (guest) and by `EVT_LANE` (host and replay) before the tick runs; G6's
+tick reads it (and clears it when it starts `NM_LANE`) in place of G5's
+note, which is the one `mov byte [es:NP_RF], NVRF_LANE` in `nv_tick`'s take
+of `RRSL_LANE` (`rrnav.asm`, the block after `.nj:`, before `.nl:`); the
+ring record beside it stays. The RUN block is not written by G5: `run_lane` and `run_from`
+stay G6's.
+
+**The gate's panel (amends 18.9, 18.17).** In a run, a gate's scan shows
+its lane: DEST = the far node's name and SECS = `lane_secs` of the lane's
+length (`isqrt` of the squared map distance) - the expander finds the node
+by `gate_node`. Outside a run, 18.9's defaults (`THE DARK`, 5 s) stand.
+
+**`GENERATING...`** (amends 18.17's flow, step 2): the NEW RUN page's Enter
+writes `GENERATING...` over the page's hint line (SHL draws both pages
+where there are two; padded to the hint's 31 cells, so it is one opaque
+pass) before it asks for `SYSTEM`. **As built it covers the mode change,
+not the generation**: a breakpoint at NAV's `rg_newrun` on CGA, Hercules and
+VGA finds the flight's COCKPIT already on the glass, empty - VID draws it
+before NAV's INIT runs - so 18.18's "the page still on the glass" does not
+hold, and the generation's 0.9 to 1.35 s shows an empty cockpit. Showing
+the line through the generation is a change of order in the spine's mode
+change (NAV's INIT before VID's cockpit), left to the owner.
+
+**Numbers.** `RR_ABI` **27** (the link's `RRSL_LANE`, `RRSL_SIZE` 12, slot
+M3 28 KB; 26 is G6's). `RR_SIMVER` **17** (the block's `lane` byte, 0FFh in
+the start state, and `EVT_LANE`; 16 is G6's): the recordings are
+regenerated. GALVER and GENVER stay 1.
+
+**Slot M3** grows from 20 to **28 KB** (2's table), the way `RR_ABI` 17
+made it: SCR is **18,237** bytes (16,055 image + 2,182 bss) - 89.0% of a
+20 KB slot, just under `rrbudget`'s 90% failure and over its 75% warning;
+**63.6%** of 28 KB. The galaxy map cost SCR about 4.4 KB (13,817 at
+`RR_ABI` 17; the N8 merge's drawing changes are in the difference too). The
+launch claim grows by 8 KB, to 378 KB (2; 53.5 KB under the ceiling).
+
+**Tests** (as built: no SELFTEST selector was spent on it).
+`regulus-gal-mapx` (`tests/unit/t_regulus_galmap.py`, host, unicorn): the
+map's routines entered NEAR at their listing offsets in a copy of the
+private tree's `rrscr.bin` whose drawing procs are a `ret` and whose
+`nv_gtext` - the one way a line reaches the glass - is hooked to read
+`nv_gtb`: over 12 galaxies and five run states each, `nv_gopen` looking and
+choosing at every gate (the top line, the three info lines, the foot, the
+start) and `nv_gstep` for every key from every node equal `gmap_top`,
+`node_info`, `gmap_foot`, `gmap_start` and `gmap_step` (12,196 cases);
+the expander's gates in and out of a run equal `rrgal.expand` with and
+without DEST and SECS (414 entries); `EVT_LANE` recorded and replayed by
+`rrsim`. Red arms: the arrow score's `shl cx, 1` and `lane_secs`' divisor
+doctored in the image. `regulus-gal-map` (`tests/regulusgen.py map`,
+MartyPC, by keys on CGA, Hercules and VGA): G, eight arrows and Tab equal
+to `gmap_step`, M and G, G out; the system map's J to the LANEGATE (the
+home's dangers poked to 0 so no interception lands on the keys' timing), Z
+held, L poked 225 m ahead: the offer's Enter opens the choosing form at
+`gmap_start`; arrows; Esc stays (no lane); W and L poked onto the ring's
+way through, A held: the aperture opens it again; Enter: `lane`, the
+ring's record (0, 3, node), the link taken, `LANE NOT YET OPEN` still said
+2 s on; SETUP's `SYS` 1234: G is `NO GALAXY CHART`. Red: GO's node + 2.
+
+**Measured** (MartyPC, a 4.77 MHz 8088 / the XT's VGA; galaxy 2A17h at
+NOMAR, 30 nodes): the map's OPENING - `nv_gopen` to its last call, the
+selection's XOR - **2,155,388 cycles, 452 ms on CGA; 4,223,642, 885 ms on
+Hercules; 2,232,648, 468 ms on VGA**: the whole picture is drawn once and
+copied, so this is the price of G and of a gate's choosing form, paid once
+each; Hercules pays the x2 map's lanes and the 8x8 text on 64-byte lines.
+An arrow's step up to `nv_ginfo` (the candidates, the scores, the XOR off
+and on) is **48,483 cycles (10.2 ms) on CGA, 55,351 (11.6 ms) Hercules,
+49,329 (10.3 ms) VGA**; the three info lines follow it. Both pages read
+back from VRAM equal after the opening and after every step, on Hercules
+(B000h, B800h) and VGA (A000h, page 4 at 7D00h).

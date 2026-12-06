@@ -353,24 +353,40 @@ nv_rcga:
 ; bytes made again. Cheaper than drawing page 1 a second time on both
 ; (N8, REGULUS-SPEC 17.9.4); the CGA has no page 1
 nv_vcopy:
-    mov byte [nv_p1x], 0
-    mov ax, [nv_pg1]
-    or ax, ax
-    jz .x
-    mov es, ax
     mov si, [nv_ly]
     mov bp, [si + LY_VH]
     mov ax, [si + LY_VY]
-    push si
+    mov cx, [si + LY_VX]
+    mov dx, [si + LY_VW]
+    jmp short nv_rcopyp
+; nv_scopy - THE WHOLE SCREEN onto page 1 from page 0, as nv_vcopy (the
+; galaxy map's opening, 18.19)
+nv_scopy:
+    mov bp, [G(RRG_SH)]
+    xor ax, ax
+    xor cx, cx
+    mov dx, [G(RRG_SW)]
+    shr dx, 1
+    shr dx, 1
+    shr dx, 1
+; nv_rcopyp - rows AX.. (BP of them), bytes CX.. (DX of them): page 0 onto
+; page 1 (nothing on a card with one page)
+nv_rcopyp:
+    mov byte [nv_p1x], 0
+    cmp word [nv_pg1], 0
+    je .x
+    mov es, [nv_pg1]
     push ax
+    push cx
+    push dx
     call nv_crow
+    pop dx
+    pop cx
     pop ax
-    pop si
-    add di, [si + LY_VX]
+    add di, cx
     and ax, [nv_bmask]
     mov bx, [nv_bmask]
     sub bx, ax                  ; BX = the banks after the row's in its line
-    mov dx, [si + LY_VW]
     mov ax, 0105h               ; write mode 1 (mode 0Dh)
     call .wm
     mov al, [nv_fmt]            ; AL nonzero: mode 0Dh
@@ -1242,6 +1258,7 @@ nv_texp:
     jmp short .b
 .b2:
     mov [nv_xbnd], bl
+    call nv_xlane               ; (a run's gate: its lane, G5)
     mov bx, RRT_TK_TPL          ; THE ROWS: the word lists...
     call nv_trow
     jc .no
@@ -1406,12 +1423,22 @@ nv_texp:
     cmp dx, 80
     jb .wd
     inc ax
-    jmp short .wd
+    jmp .wd
 .u7:
-    mov bh, 5                   ; DEST: list 5 [0] (a gate with no lane)
-    cmp bl, 7
-    je .wd
-    mov ax, RRT_SECS_NONE       ; SECS
+    cmp bl, 7                   ; DEST: a run's gate's far node (G5, 18.19),
+    jne .u8                     ; else list 5 [0] (a gate with no lane)
+    mov si, nv_xdn
+    cmp byte [nv_xdst], 0FFh
+    jne .zs
+    mov bh, 5
+    xor al, al
+    jmp short .wd
+.u8:
+    mov ax, [nv_xsec]           ; SECS: the lane's, or the default
+    cmp byte [nv_xdst], 0FFh
+    jne .u8a
+    mov ax, RRT_SECS_NONE
+.u8a:
     cmp bl, 8
     je .dec
     push bx                     ; HUE, CLS: lists 0 and 1 [(h0 >> 8) mod

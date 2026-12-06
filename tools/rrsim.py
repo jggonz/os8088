@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 15          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 17          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -310,6 +310,10 @@ RR_SIMVER = 15          # 2: four bolts, backdrops not turned, one bolt loop
                         #    followed at once by another). Measured 4
                         #    interceptions in 44 jumps under 12
                         # 15: 13 and 14 merged
+                        # (16: the lane, Wave G6's)
+                        # 17: the gate's choice (Wave G5, REGULUS-SPEC
+                        #    18.19): the NAV block's `lane` byte (FFh in
+                        #    the start state) and EVT_LANE 3
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 
@@ -2456,12 +2460,20 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
                         # tick it precedes has J in its word (nv_mjump)
 
 
+EVT_LANE = 3            # an EVENT: 1 byte, a galaxy node, made the NAV block's
+                        # `lane` before the next tick - a GATE's choosing form
+                        # (REGULUS-SPEC 18.19, Wave G5): chosen in a frame, so
+                        # the stream carries it; G6's tick flies the lane
+
+
 def apply_event(st, eid, data):
     if eid == EVT_SPAWN and len(data) == 10:
         o = nvb()['SPAWN']
         st.nav[o:o + 10] = data
     elif eid == EVT_SELECT and len(data) == 1:
         st.nav[nvb()['SEL']] = data[0]
+    elif eid == EVT_LANE and len(data) == 1:
+        st.nav[nvb()['LANE']] = data[0]
 
 
 def record(start, inputs, scenario=0, sysrec=b'', events=None):
@@ -3966,6 +3978,7 @@ def emit(outdir):
          'FSIM_NVB equ %d' % nvb()['SIZE'],
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FEVT_SELECT equ %d' % EVT_SELECT,
+         'FEVT_LANE equ %d' % EVT_LANE,
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):

@@ -177,6 +177,7 @@ nv_reinit:
     mov [NV + NVB_SEL], al
     mov [NV + NVB_DEST], al
     mov [NV + NVB_TBEST], al
+    mov [NV + NVB_LANE], al     ; (no gate's choice: G5, 18.19)
     mov cl, [SY + 3]            ; here = the first CL_LOCAL POI
     xor ch, ch
     xor bx, bx
@@ -1163,6 +1164,29 @@ nv_tick:
     RR_SVC RRSV_SETINP
     pop ax
 .nj:
+    mov es, [rr_ctx + RRC_SCENE]    ; A GATE'S CHOICE (G5, 18.19; the link's
+    xor dl, dl                  ; RRSL_LANE, the node + 1): the block's lane
+    xchg dl, [es:RRSL + RRSL_LANE]  ; byte - the choice G6's tick flies -
+    or dl, dl                   ; set BEFORE the tick, and an EVENT in FLT's
+    jz .nl                      ; ring (EVT_LANE | node << 8, as EVT_SELECT)
+    dec dl
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:NV + NVB_LANE], dl
+    mov byte [es:NP_RF], NVRF_LANE  ; G5's stand-in for the lane: a note
+    test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL
+    jnz .nl
+    mov bx, [es:RRST_REC + RRSR_N]
+    cmp bx, RRSR_MAX
+    jae .nl
+    inc word [es:RRST_REC + RRSR_N]
+    mov si, bx
+    shl si, 1
+    add si, bx
+    mov byte [es:si + RRST_REC + RRSR_DATA], 0
+    mov dh, dl
+    mov dl, FEVT_LANE
+    mov [es:si + RRST_REC + RRSR_DATA + 1], dx
+.nl:
     mov [nv_inp], ax
     mov byte [nv_req], 0FFh     ; no mode asked for
     call nv_enter

@@ -109,16 +109,29 @@ it is verified. None is ticked: nothing is built.
   lane. Each gate is named for where it leads (`>TACY`) and placed at that
   lane's bearing on the galaxy map, so the map and the system agree about
   direction.
-- [ ] **G-S8 The galaxy map.** G opens it anywhere outside contact, to
+  *G5: a gate in a run scans as its lane - DEST the far node, SECS
+  `lane_secs` (`regulus-gal-mapx`) - and flying to one and through its ring
+  is checked by keys (`regulus-gal-map`); its placement at the lane's
+  bearing is `node_context`'s and was not checked in G5, so the box stays
+  open.*
+- [x] **G-S8 The galaxy map.** G opens it anywhere outside contact, to
   look, and G closes it; M switches to the system map (and G back). It
   shows every node and every lane from the start. Only the system you are
   in and the systems one lane from it can be SCANNED (and the ones you have
   visited keep their scan): their names, tiers, owners, lane lengths and
   transit times. Every other node is UNSCANNED: a dim dot, its lanes and
   how many lanes away it is (section 13, Q2; SPEC 18.12).
-- [ ] **G-S9 Pick a neighbour at a gate.** At a gate, Enter (`IA_GATE`)
+  *G5 (SPEC 18.19): G in a run, M and G switching, the fog's info lines and
+  the run's seed on the top line - equal to `rrgal` over 12 galaxies
+  (`regulus-gal-mapx`) and by keys on CGA, Hercules and VGA
+  (`regulus-gal-map`). G outside a run says NO GALAXY CHART.*
+- [x] **G-S9 Pick a neighbour at a gate.** At a gate, Enter (`IA_GATE`)
   opens the map in its choosing form. The arrows pick a neighbour, Enter
   goes, Esc stays.
+  *G5: the offer's Enter and the ring's aperture both open it; Enter
+  PUBLISHES the choice (the NAV block's `lane`, an `EVT_LANE` in the ring,
+  replayed by `rrsim`) and says LANE NOT YET OPEN - the lane itself, the
+  "goes", is G6's (G-S10).*
 - [ ] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
   bending tunnel of squares that stay inside one another (section 6, W1
   bent less: `W1c`). The lane's music plays. There are no controls and no
@@ -144,6 +157,8 @@ it is verified. None is ticked: nothing is built.
   line and on the RESULT screen, so a run can be shared by its seed.
   *G4: only half - the seed is on the NEW RUN page and in the RUN block
   (`run_gseed`); the map's top line is G5's and the RESULT screen's G7's.*
+  *G5: the map's top line carries it (`GALAXY 2A17  NOMAR  JUMPS 0`); the
+  RESULT screen is still G7's, so the box stays open.*
 
 ---
 
@@ -852,7 +867,7 @@ wave at a time.
 | **G3 generated panels and recordings** - DONE (SPEC 18.9, 18.11) | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
 | *(stage 1 playable: owner look)* | | G-S1 to G-S5 | | | |
 | **G4 the run block and galaxy** - DONE (SPEC 18.17, 18.18) | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node; the debugger to Shift+F10, F10 reserved | G-S6, G-S15 (half: the page; the map and RESULT are G5's, G7's) | guest galaxy cache = `galaxy_bytes` over 16 seeds and 12 hard ones, every node's system too (`regulus-gal-exact`); one boot per adapter by keys (`regulus-run-new`); NEW RUN measured at 1.35 s on MartyPC | after G1 | Opus |
-| **G5 the galaxy map** | the screens module's map, G, the gate's choosing form, `EVT_LANE` | G-S7, G-S8, G-S9 | one boot per adapter; a choice replayed | after G4 and the split | Opus |
+| **G5 the galaxy map** - DONE (SPEC 18.19) | the screens module's map, G, the gate's choosing form (the offer and the ring), `EVT_LANE` and the block's `lane` for G6; the gate's scan as its lane; GENERATING... on NEW RUN; slot M3 28 KB | G-S8, G-S9 (the choice published; the lane is G6's), G-S15's map half; G-S7 half (the gate's scan) | the map and the steps equal `rrgal` over 12 galaxies under unicorn (`regulus-gal-mapx`); one boot per adapter by keys, both ways into the choosing form (`regulus-gal-map`); `EVT_LANE` replayed on the host; the opening measured at 452 / 885 / 468 ms (CGA / Hercules / VGA) | after G4 and the split | Opus |
 | **G6 the lane** | `NM_LANE`, W1, the generation in the lane, the arrival, `EVT_SYSREC` | G-S10, G-S11 | rrexact pins for W1's frames; a run of three lanes replayed | after G4 | Opus |
 | **G7 death, Regulus, save** | RESULT's run summary, META and Regulus stubs, the save at the door, CONTINUE, the title's RUN row | G-S12, G-S13, G-S14 | one boot: die, continue-greyed; quit, continue, same place | after G6 | Opus |
 | **G8 the pass** | the soak union, `test-full`, kern_mega's session, the owner's look | every story's last box | the rows below, once | last | Opus harness, Fable decisions |

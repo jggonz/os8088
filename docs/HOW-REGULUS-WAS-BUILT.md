@@ -1692,6 +1692,82 @@ the whole view at once would be a design change, not a fix.
 (`adda96210`) and after; the card dumps above; the Regulus soak rows
 that reach SCR, NAV and VP.
 
+## 2026-12-06 - The galaxy map, and the gate's choice (G5, `RR_ABI` 27)
+
+G4 made a galaxy and put you in it. G5 lets you see it. G opens the
+galaxy map anywhere in a run's flight, out of a fight: every node and
+every lane from the start, the fog's scans (the system you are in, the
+ones a lane away, the ones you have visited), REGULUS always named, and
+the run's seed on the top line, so a run can be shared by its seed
+(REGULUS-SPEC 18.19). At a LANEGATE the same map opens in its CHOOSING
+form. The arrows pick a neighbour, Enter makes the choice, Esc stays.
+
+**Decisions for the owner, made in the wave.** No new mode: the looking
+form is the MAP mode with a flag, and the choosing form is the DOCK mode
+at a gate, where 17.10's placeholder used to say "not yet". Both ways into
+a gate open it: the offer's Enter inside 300 m, and flying through the
+ring. Tab steps through the candidates, beside the arrows. The plan's
+right-hand list of known systems on Hercules was not built; the
+selection's three info lines sit under the map on every card. VGA keeps
+the system map's colours rather than the plan's tier colours.
+
+**Where the choice goes.** G5 stops at the choice: G6 flies the lane, in
+parallel. Enter in the choosing form puts the node in the screens' link,
+and NAV's next tick takes it. The tick writes the node into a new byte
+of NAV's block (`lane`) and an `EVT_LANE` record into the input ring, so
+a recording replays the choice, and it says LANE NOT YET OPEN. G6's tick
+reads that byte instead of saying the note. The gate's scan in a run now
+names its lane, as DEST and SECS.
+
+**The arithmetic is checked off the glass.** The map's text and keys are
+`rrgal.py`'s: `node_info`, and the new `gmap_top`, `gmap_step` and
+`gmap_start`. The host row (`regulus-gal-mapx`) runs SCR's own routines
+under unicorn. It stubs out the drawing and reads each line as it is
+handed to the text routine. Over 12 galaxies and five run states each,
+12,196 cases (every key from every node, both forms) equal the
+reference. Its two red arms, a doctored arrow score and a doctored
+lane-to-seconds divisor, go red.
+
+**What the keys row found.** `regulus-gal-map` drives it all by keys on
+CGA, Hercules and VGA. It found three things the host row could not:
+
+- **The note vanished.** SHL empties the message line on a flying mode's
+  first frame, after NAV has spoken. A note said on that frame was never
+  seen. GO now waits one frame before it puts the choice in the link.
+- **The Makefile did not know the new file.** SCR's rule listed its
+  includes, and `rrgmap.inc` was not among them. A change to the map
+  alone rebuilt nothing. The first "break it on purpose" stayed green for
+  exactly that reason.
+- **Getting to a gate by keys is a dice roll.** An interception's draw
+  lands on whatever tick the keys do. The row stands the home system's
+  dangers down with a poke, because it is about the map, not a fight.
+
+**The Hercules title glitch** reported before this wave ("STEM ALDOR" on
+the system map) is not the game's. Hercules VRAM holds the whole title
+and the CRTC is IBM's standard set. MartyPC's capture of a Hercules
+screen starts 16 pixels in, so the first two characters are cropped. The
+G5 pictures of Hercules are rendered from VRAM for that reason.
+
+**GENERATING...** goes over NEW RUN's hint line before the run is made.
+A breakpoint inside the generator found the flight's cockpit already on
+the glass, empty: the cockpit is drawn before NAV makes the galaxy. So
+the line covers the mode change, and the 0.9 to 1.35 s of generation
+shows an empty cockpit. Moving the generation ahead of the cockpit is a
+change in the spine's order, left for the owner.
+
+**Measured.** The map's opening is drawn once on page 0 and copied to
+page 1, as N8 does for the viewfinder. It costs 452 ms on CGA, 885 ms on
+Hercules and 468 ms on VGA. An arrow costs about 10 to 12 ms before its
+three info lines. Both pages read back from VRAM equal after every step.
+SCR grew by about 4.4 KB to 18,237 bytes. That is 89% of its old 20 KB
+slot, at the edge of `rrbudget`'s failure line, so slot M3 is 28 KB now
+(63.6%) and the launch claim 378 KB.
+
+**Tested.** `regulus-gal-mapx` and `regulus-gal-map` (both red on
+purpose), the regenerated recordings, `t_regulus_sim`,
+`t_regulus_budget`, the rrgal and rrnav selfchecks. **Not tested:** the
+transit itself (G6's), and a real 5150. Every number above is MartyPC's.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

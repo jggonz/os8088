@@ -4069,6 +4069,19 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
+        "REGULUS-SPEC 18.19 (Wave G5): SCR's GALAXY MAP (rrgmap.inc) in the "
+        "ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered near "
+        "with the drawing stubbed and nv_gtext's lines read: over 12 galaxies "
+        "and five run states each, nv_gopen looking and choosing at every gate "
+        "(top line with the SEED, the three info lines, the foot, the start) "
+        "and nv_gstep for every key from every node equal rrgal's gmap_top, "
+        "node_info, gmap_foot, gmap_start and gmap_step (12,196 cases); the "
+        "expander's gates in a run carry the far node and the lane's seconds "
+        "and the defaults out of one; EVT_LANE replays on the host. Red arms: "
+        "the arrow score's doubled across and lane_secs' divisor doctored must "
+        "diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
         "title's N opens NEW RUN (SHL's seed 2A17h), Enter: the RUN block to "
@@ -4079,6 +4092,21 @@ SOAK = [
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return); every slot empty after. Red: SHL's "
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 50.0,
+        "REGULUS-SPEC 18.19 (Wave G5), by KEYS on CGA, Hercules and VGA: NEW "
+        "RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the selection "
+        "here), eight arrows and Tab each equal rrgal.gmap_step, M the system "
+        "map and G back, G to flight; the system map's J to the LANEGATE (the "
+        "home's dangers poked to 0: no interception), Z held, L poked 225 m "
+        "ahead: the offer's Enter opens the CHOOSING form at gmap_start (the "
+        "gate's far node), arrows among the lanes, Esc stays (no lane); W and "
+        "L poked onto the ring's way through and A held: the aperture opens it "
+        "again; Enter GOes - the block's lane the node, a ring record (0, "
+        "EVT_LANE, node), the link taken, LANE NOT YET OPEN still said 2 s on; "
+        "SETUP's SYS 1234: G is NO GALAXY CHART; every slot empty after. Red: "
+        "GO's node + 2 in place of + 1 fails it (the lane)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,

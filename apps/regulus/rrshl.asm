@@ -1368,6 +1368,13 @@ sh_newrun:
     mov al, [fs_pship0 + si + FSS_model]
     jmp sh_scene
 .go:                                ; THE RUN: as SYS (18.10), and RRSNF_RUN
+    call sh_scale1                  ; GENERATING... over the hint, opaque and
+    mov ax, C_ALT                   ; as wide, so 18.18's pause says what it
+    call sh_col                     ; is (18.19)
+    mov si, sh_s_nrgen
+    mov bx, [sh_lay]
+    mov ax, [bx + L_CHY]
+    call sh_ctext
     mov byte [sh_cfg], 0            ; with the galaxy's seed (NAV: 18.17)
     call sh_scen0
     mov ax, [sh_rseed]
@@ -2385,6 +2392,7 @@ sh_s_esc:   db 'N NEW RUN  O OPTIONS  ESC QUITS', 0
 sh_s_nrun:  db 'NEW RUN', 0
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_nrhint: db '0-F R SEED  ENTER FLY  ESC BACK', 0
+sh_s_nrgen:  db '         GENERATING...         ', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
                                     ; space: 18.10's 8)

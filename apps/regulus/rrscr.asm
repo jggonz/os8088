@@ -91,6 +91,10 @@ sc_init:
     mov byte [nv_pdis], 0FFh
     mov byte [nv_pdws], 0FFh
     mov byte [nv_lmode], 0FFh
+    mov byte [nv_gal], 0        ; (the system map; no ring passage asked)
+    mov byte [nv_gcho], 0
+    mov byte [nv_gringl], 0
+    mov byte [nv_gpend], 0
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
     and al, RRDF_RESUME
@@ -192,6 +196,10 @@ sc_frame:
     cmp bl, RRMO_JUMP
     jne .x
 .go:
+    cmp bl, RRMO_SYSTEM         ; a run's gate's RING: the choosing form
+    jne .g1                     ; (G5, 18.19)
+    call nv_gring
+.g1:
     call nv_hupd                ; the hails, the console form (N6)
     call nv_cupd
 .x:
@@ -214,6 +222,7 @@ sc_frame:
 %include "rrnavp.inc"
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
+%include "rrgmap.inc"
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss
@@ -382,5 +391,46 @@ nv_pdi0     equ nv_pcx + 2          ; dw the first row's card offset
 nv_pdi      equ nv_pdi0 + 2         ; dw this row's
 nv_pwrap    equ nv_pdi + 2          ; dw a row past the last bank (nv_rnext)
 nv_p1x      equ nv_pwrap + 2        ; db 1: page 1 is nv_vcopy's (nv_vdraw)
-SC_BSS      equ nv_p1x + 1 - rr_image_end
+; THE GALAXY MAP (G5, rrgmap.inc; REGULUS-SPEC 18.19)
+nv_gal      equ nv_p1x + 1          ; db 1: mode MAP shows the galaxy
+nv_gcho     equ nv_gal + 1          ; db 1: the choosing form (mode DOCK)
+nv_gsel     equ nv_gcho + 1         ; db the selection, a node
+nv_gat      equ nv_gsel + 1         ; db here (run_node)
+nv_greg     equ nv_gat + 1          ; db REGULUS
+nv_ghome    equ nv_greg + 1         ; db home
+nv_gn       equ nv_ghome + 1        ; db the nodes
+nv_gk       equ nv_gn + 1           ; db the map's scale: a shift (Hercules 1)
+nv_gringl   equ nv_gk + 1           ; db the ring's latch: this passage asked
+nv_gpend    equ nv_gringl + 1       ; db GO's node + 1, for the link next frame
+nv_gmask    equ nv_gpend + 1       ; db a lane's dots (nv_gseg)
+nv_gi       equ nv_gmask + 1        ; db, db, db: loops' nodes
+nv_gj       equ nv_gi + 1
+nv_gb       equ nv_gj + 1
+nv_gpt      equ nv_gb + 1           ; db the info lines' pitch
+nv_gqh      equ nv_gpt + 1          ; db, db: the queue's head and tail
+nv_gox      equ nv_gqh + 2          ; dw, dw: the map's corner
+nv_goy      equ nv_gox + 2
+nv_gw       equ nv_goy + 2          ; dw a line's bytes
+nv_glo      equ nv_gw + 2           ; dw a name's rows above its node
+nv_gy       equ nv_glo + 2          ; dw the info lines' first row
+nv_gtoreg   equ nv_gy + 2           ; dw the selection's hops to REGULUS
+nv_gaway    equ nv_gtoreg + 2       ; dw ...from here
+nv_gcn      equ nv_gaway + 2        ; dw candidates
+nv_gx0      equ nv_gcn + 2          ; dw x 4: a lane's ends
+nv_gy0      equ nv_gx0 + 2
+nv_gx1      equ nv_gy0 + 2
+nv_gy1      equ nv_gx1 + 2
+nv_gdx      equ nv_gy1 + 2          ; dw x 5: Bresenham's (nv_gstep: the score)
+nv_gdy      equ nv_gdx + 2
+nv_gsx      equ nv_gdy + 2
+nv_gsy      equ nv_gsx + 2
+nv_gerr     equ nv_gsy + 2
+nv_gdat     equ nv_gerr + 2         ; 32: the hops from here
+nv_gdist    equ nv_gdat + 32        ; 32: ...from the selection
+nv_gq       equ nv_gdist + 32       ; 32: the queue; the candidates
+nv_gtb      equ nv_gq + 32          ; 64: a line being made
+nv_xdst     equ nv_gtb + 64         ; db THE EXPANDER's gate: its node, 0FFh
+nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
+nv_xdn      equ nv_xsec + 2         ; 9: ...its name
+SC_BSS      equ nv_xdn + 9 - rr_image_end
     RR_MODULE_END SC_BSS

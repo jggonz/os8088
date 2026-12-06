@@ -1278,6 +1278,70 @@ def node_info(g, visited, at, sel):
     return [head, two, three]
 
 
+# THE GALAXY MAP's text and keys as the guest has them (REGULUS-SPEC 18.19,
+# Wave G5; SCR's rrgmap.inc equals these, t_regulus_galmap)
+GM_KEYS = ('right', 'left', 'down', 'up', 'tab')
+
+
+def gmap_top(g, at, jumps):
+    """The map's top line: the run's SEED (G-S15), where you are, lanes crossed."""
+    return 'GALAXY %04X  %s  JUMPS %d' % (g['seed'] & 0xFFFF, g['nodes'][at]['name'], jumps)
+
+
+def gmap_foot(choosing):
+    return 'ARROWS PICK  ENTER GO  ESC STAY' if choosing else 'ARROWS LOOK  M SYSTEM  G BACK'
+
+
+def gmap_step(g, at, sel, key, choosing):
+    """An arrow or Tab on the map -> the new selection. The candidates are
+    at's neighbours (choosing) or every node (looking), in their order. Tab:
+    the one after sel, wrapping. An arrow: the candidate ahead of sel that
+    way (along > 0) with the least along + 2 |across|, the earlier on a tie;
+    none: sel stays."""
+    cand = list(g['nodes'][at]['nb']) if choosing else list(range(len(g['nodes'])))
+    if key == 'tab':
+        return cand[(cand.index(sel) + 1) % len(cand)] if sel in cand else cand[0]
+    s = g['nodes'][sel]
+    best = None
+    for k, c in enumerate(cand):
+        if c == sel:
+            continue
+        dx, dy = g['nodes'][c]['x'] - s['x'], g['nodes'][c]['y'] - s['y']
+        along, across = {'right': (dx, dy), 'left': (-dx, dy), 'down': (dy, dx), 'up': (-dy, dx)}[key]
+        if along <= 0:
+            continue
+        sc = along + 2 * abs(across)
+        if best is None or sc < best[0]:
+            best = (sc, c)
+    return sel if best is None else best[1]
+
+
+def gate_node(g, at, gate_name):
+    """The neighbour of `at` a gate named '>NAME' leads to (node_context
+    names it '>' + the far node's name, 8 characters), or None."""
+    if not gate_name.startswith('>'):
+        return None
+    for j in g['nodes'][at]['nb']:
+        if ('>' + g['nodes'][j]['name'])[:8] == gate_name[:8]:
+            return j
+    return None
+
+
+def gmap_start(g, at, choosing, gate_name=None):
+    """Where the map's selection starts: looking, here; choosing, the node the
+    gate here leads to, else the first neighbour."""
+    if not choosing:
+        return at
+    j = gate_node(g, at, gate_name or '')
+    return g['nodes'][at]['nb'][0] if j is None else j
+
+
+def lane_len(g, a, b):
+    """A lane's map length: isqrt of the squared distance (as `galaxy` has it)."""
+    na, nb = g['nodes'][a], g['nodes'][b]
+    return isqrt((na['x'] - nb['x']) ** 2 + (na['y'] - nb['y']) ** 2)
+
+
 def galaxy_map(g, ad, visited, at, sel, choosing=True):
     """THE GALAXY MAP (G): every node and lane; the scan of what is in
     reach (FOG_SCAN_LANES), visited systems and REGULUS named; where you

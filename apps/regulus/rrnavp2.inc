@@ -757,11 +757,25 @@ nv_ksys:
     je nv_kscan
     cmp al, 'C'
     je nv_kcomm
+    mov ah, 0                   ; M: the system map, G: the galaxy's (18.19)
     cmp al, 'M'
+    je .m
+    inc ah
+    cmp al, 'G'
     jne .x
+.m:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jnz nv_refuse               ; (no map in a fight: NAV OFFLINE)
+    or ah, ah
+    jz .m1
+    push ax
+    call nv_grun                ; (no run, no galaxy: NO GALAXY CHART)
+    pop ax
+    mov al, NVRF_NOCHART
+    jc nv_refuse2
+.m1:
+    mov [nv_gal], ah
     call nv_cclose
     mov byte [nv_mst], 0
     mov al, RRMO_MAP
