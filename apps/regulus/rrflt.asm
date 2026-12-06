@@ -5153,18 +5153,37 @@ fl_fdfield:
     jae .x
     inc byte [es:RRSC_NFIELD]
     or byte [es:RRSC_FLAGS], RRSF_FIELD
-    mov ah, RRSFD_SIZE
-    mul ah
-    mov bx, ax
-    add bx, RRSC_FIELD
+    mov bx, RRSC_FIELD              ; its record: the first or the second
+    or al, al                       ; (no MUL)
+    jz .r0
+    add bx, RRSFD_SIZE
+.r0:
+%if RRSC_MAXFIELD != 2
+ %error "fl_fdfield's record: two fields"
+%endif
     mov ax, [SC_fcx]
     mov [es:bx + RRSFD_CX], ax
     mov ax, [SC_fcy]
     mov [es:bx + RRSFD_CY], ax
-    mov al, [si + FST_trad]         ; rad = trad << 4
+    mov al, [si + FST_tage]         ; the embers' ink: INK_FD_HOT[tage >> 5]
+    mov dl, al                      ; (RR_ABI 18)
+    mov cl, 5
+    shr al, cl
+    push bx
+    mov bx, fl_fdhot
+    cs xlatb                        ; (the table is the module's: DS is STATE)
+    pop bx
     xor ah, ah
+    mov [es:bx + RRSFD_HOT], ax     ; (and the pad byte)
+    mov al, [si + FST_trad]         ; rad = (trad << 4) + (tage >> FD_DRIFT):
+    xor ah, ah                      ; the pieces drift out
     mov cl, 4
     shl ax, cl
+    xor dh, dh
+%rep FFD_DRIFT
+    shr dl, 1
+%endrep
+    add ax, dx
     mov [SC_fa], ax
     mul word [SC_fkx]               ; rx = min(FD_RMAX, (rad kx) >> 6)
     call .sat
@@ -5199,6 +5218,7 @@ fl_fdfield:
 .s1:
     mov al, FFD_RMAX
     ret
+fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------

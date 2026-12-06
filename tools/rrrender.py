@@ -41,9 +41,10 @@ The scene (a Python dict; JSON for the CLI)
       "marks": [[x0, y0, x1, y1, kind, ink], ...],    # RRSC_MARK, at most 4:
                                 # missiles and flares as a few pixels (marks)
       "seq": s,                 # RRSC_SEQ: a flare's twinkle reads it
-      "fields": [[cx, cy, rx, ry, seed, n, tick, ink0, ink1], ...],  # RRSC_FIELD,
-                                # at most 2 (RRSF_FIELD): DEBRIS FIELDS, each n
-                                # pieces off R3D's own generator (field_pieces)
+      "fields": [[cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot], ...],
+                                # RRSC_FIELD, at most 2 (RRSF_FIELD): DEBRIS
+                                # FIELDS, each n points of R3D's own table
+                                # (field_pieces); hot the embers' ink, 0FFh none
     }
 A packet's dust is STATE: R3D draws advance(scene), the scene with its dust
 stepped (and writes the new dust and seed back into the packet).
@@ -890,35 +891,99 @@ def draw_mark(fr, mk, j, seq):
 # producer projects a field ONCE - its centre, its radii in pixels - and the
 # renderer makes its pieces from a FIXED TABLE of 32 points, FIELD_PTS - no
 # generator and no multiply a piece. A point is (ex, ey): ex = kx | sx << 7
-# | odd << 6 | phase << 5 (odd: its index t is; phase: (t + 1) & 2), ey =
-# (16 + ky) | sy << 7, kx and ky (0..15) a bin of a radius in 16 by its
-# centre, inside the unit disc ((2k + 1)^2 summed <= 1024), area-uniform (a
-# golden-angle spiral) and in bit-reversed order, so any run of them spreads
-# over the disc. A field's SEED picks the run and its mirror: points st, st
-# + 1, ... (st = (seed & 7) * 2, at most FIELD_MAXN of them, so the run ends
-# inside the table); ex ^= (seed >> 8) & 80h (x's sign), ey ^= (seed >> 1) &
-# 80h (y's), the inks swapped by seed bit 14. Its RADII make two tables of 16
-# a frame, TX[k] = ((2k + 1) rx) >> 5 (and TY by ry: sums, no MUL), so a
-# piece is x = cx -+ TX[kx], y = cy -+ TY[ky]. Even points are DOTS in ink0;
-# odd ones SHARDS in ink1, a run of TUMBLE[((tick >> 2) + 2 phase) & 3]
-# pixels from it (the field's shards in two phases),
-# cut at its byte's end (so every piece is one byte). A piece off the view is
-# not drawn (its point still taken). Each piece is ONE BYTE of the dust's
-# kind (`dots`): erased, listed and kept by page by the dust's code, R3D's
-# records after the dust's, at most DK_MAX a frame between them - a field
-# takes at most as many points as there are records left at its start; the
-# pieces are drawn LAST, so a ship or a planet never hides debris in front.
+# | shard << 6 | phase << 5 | ember << 4, ey = (16 + ky) | sy << 7 | plate
+# << 5; kx and ky (0..15) a bin of a radius in 16 by its centre, inside the
+# unit disc ((2k + 1)^2 summed <= 1024). The table is a WRECK, not a disc
+# (RR_ABI 18): CLUSTERED - most points inside half the radius, denser
+# toward the centre, two outliers at 0.7..0.9 (t 7, 23) - with PLATES at
+# FIELD_PLATES_AT (any run of 16 holds three, any run of 6 at least one),
+# EMBER dots at FIELD_EMBERS_AT near the centre, and the rest alternating
+# dots and shards (made once by a seeded golden-angle spiral, radius r =
+# 0.06 + 0.5 u^1.6; FIELD_PTS is the result, not the generator). A field's
+# SEED picks the run and its mirror: points st, st + 1, ... (st = (seed & 7)
+# * 2, at most FIELD_MAXN of them, so the run ends inside the table); ex ^=
+# (seed >> 8) & 80h (x's sign), ey ^= (seed >> 1) & 80h (y's). Its RADII make
+# two tables of 16 a frame, TX[k] = ((2k + 1) rx) >> 5 (and TY by ry: sums,
+# no MUL), so a point is x = cx -+ TX[kx], y = cy -+ TY[ky]; a point off the
+# view draws nothing (its point still taken). What a point draws:
+#   - a DOT: FIELD_DOTW (2) pixels from it in ink0 - an EMBER dot in the
+#     record's hot ink instead while that is not FIELD_HOT_NONE - cut at its
+#     byte's end;
+#   - a SHARD: FIELD_TUMBLE[((tick >> 2) + 2 phase) & 3] = 3, 2, 1, 2 pixels
+#     in ink1, cut at its byte's end (it turns every fourth tick);
+#   - a PLATE: a chunk of hull, FIELD_PLR rows of the shape
+#     field_plates()[((tick >> 3) + 2 phase) & 3] (it tumbles every eighth
+#     tick), its top row in ink1 and the rest in ink0 (a lit edge over the
+#     body), PLACED in the point's card byte - its left pixel (x & -ppb) +
+#     min(x & pm, ppb - its width) - so a row is one byte; rows past the
+#     view's bottom are not drawn.
+# Each row of a piece is ONE BYTE of the dust's kind (`dots`): erased, listed
+# and kept by page by the dust's code, R3D's records after the dust's, at most
+# DK_MAX a frame between them - a POINT is taken only while at least
+# FIELD_PLR records are left, so no piece is cut by the records; the pieces
+# are drawn LAST, so a ship or a planet never hides debris in front.
 # =====================================================================
 FIELD_MAX = 2          # rrabi RRSC_MAXFIELD
 FIELD_MAXN = 16        # rrabi RRSFD_MAXN
 DK_MAX = 40            # rrabi RRD_MAXDUST // 2: the byte records of a frame
 FIELD_TUMBLE = [3, 2, 1, 2]
-FIELD_PTS = [(0x01, 0x10), (0x66, 0x19), (0x26, 0x14), (0x42, 0x1D), (0x85, 0x92), (0xE4, 0x9B),
-             (0xA6, 0x97), (0xC0, 0x9E), (0x01, 0x94), (0x6A, 0x95), (0x25, 0x96), (0x4D, 0x91),
-             (0x83, 0x15), (0xEC, 0x13), (0xA8, 0x16), (0xCF, 0x90), (0x83, 0x11), (0xEB, 0x92),
-             (0xA8, 0x10), (0xCB, 0x97), (0x06, 0x91), (0x6B, 0x15), (0x2A, 0x10), (0x4A, 0x1A),
-             (0x01, 0x14), (0xE4, 0x1B), (0x20, 0x19), (0xC9, 0x1B), (0x81, 0x97), (0x66, 0x9B),
-             (0x21, 0x9A), (0x4B, 0x99)]       # = rr3d.asm r3_fpts (the selfcheck reads it)
+FIELD_DOTW = 2
+FIELD_HOT_NONE = 0xFF  # rrabi RRSFD_COLD: no embers
+FIELD_PTS = [(0x04, 0x31), (0xC0, 0x90), (0xB2, 0x12), (0x62, 0x10), (0x81, 0x94), (0x80, 0x30),
+             (0x22, 0x10), (0xE1, 0x9E), (0x83, 0x11), (0x11, 0x10), (0xA0, 0xB0), (0xE1, 0x11),
+             (0x06, 0x13), (0x40, 0x94), (0xA0, 0x10), (0x61, 0x10), (0x00, 0xB4), (0xC1, 0x10),
+             (0x32, 0x13), (0x63, 0x96), (0x86, 0x90), (0x03, 0x33), (0x20, 0x91), (0xED, 0x91),
+             (0x01, 0x13), (0x12, 0x93), (0xA4, 0xB0), (0x63, 0x16), (0x02, 0x91), (0xC7, 0x92),
+             (0x20, 0x13), (0x61, 0x91)]       # = rr3d.asm r3_fpts (the selfcheck reads it)
+FIELD_PLATES_AT = (0, 5, 10, 16, 21, 26)
+FIELD_EMBERS_AT = (2, 9, 18, 25)
+# the plates' four tumble shapes (X drawn), by the card: the LO set (CGA, the
+# planar card: 320 pixels across) 2 rows, the HI set (the Hercules' smaller
+# pixels) 3 - every shape of a set the same rows (a row is a record: the
+# rows are the plate's price); = rr3d.asm R3_FPLR and r3_fplm
+FIELD_PLATE_LO = [["XXXX", "XXX."],
+                  ["XXX.", ".XXX"],
+                  [".XX.", "XXXX"],
+                  ["XX..", ".XXX"]]
+FIELD_PLATE_HI = [["XXXXXX", ".XXXXX", "..XX.."],
+                  ["XXXX..", "XXXXXX", "...XX."],
+                  ["..XX..", "XXXXXX", "XXXX.."],
+                  ["XXX...", ".XXXX.", "...XXX"]]
+
+
+def field_plates(fmt):
+    """The plate shapes for a card format: [shape][row] = the row's pixels
+    as a string (X drawn), every shape the same rows."""
+    return FIELD_PLATE_HI if fmt == "1bpp" else FIELD_PLATE_LO
+
+
+def field_plate_row(row, x, ppb):
+    """A plate row's pixels, the plate PLACED in x's card byte: its left
+    pixel (x & -ppb) + min(x & pm, ppb - the shape's width)."""
+    w = max(i + 1 for i, ch in enumerate(row) if ch == "X")
+    x0 = (x & -ppb) + min(x & (ppb - 1), ppb - w)
+    return [x0 + i for i, ch in enumerate(row) if ch == "X"]
+
+
+def field_plate_masks(fmt):
+    """R3D's table of a plate's rows as card-byte masks: [shape][row][x & pm]
+    (the 2bpp card two bits a pixel, bit 7 leftmost)."""
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[fmt]
+    bpp = 8 // ppb
+    out = []
+    for s in field_plates(fmt):
+        w = max(max(i + 1 for i, ch in enumerate(r) if ch == "X") for r in s)
+        rows = []
+        for r in s:
+            ms = []
+            for p in range(ppb):
+                m = 0
+                for x in field_plate_row(r, p, ppb):
+                    m |= ((1 << bpp) - 1) << (8 - bpp * (x + 1))
+                ms.append(m)
+            rows.append(ms)
+        out.append(rows)
+    return out
 
 
 def field_scale(r):
@@ -926,19 +991,23 @@ def field_scale(r):
     return [((2 * k + 1) * (r & 255)) >> 5 for k in range(16)]
 
 
-def field_pieces(fd, g, cap=FIELD_MAXN):
-    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1] -> its
-    pieces on the view, in order: [(x0, x1, y, ink)] - pixels [x0, x1) of
-    row y, inside one card byte - from at most cap points."""
+def field_pieces(fd, g, cap=DK_MAX):
+    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot] ->
+    its pieces on the view, in order, one per card byte: [(pixels, y, ink)]
+    - the pixels of row y inside one card byte - in at most cap records (a
+    point is taken only while FIELD_PLR records are left)."""
     cx, cy, rx, ry, seed, n, tick, i0, i1 = fd[:9]
+    hot = fd[9] if len(fd) > 9 else FIELD_HOT_NONE
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    shp = field_plates(g["fmt"])
+    plr = len(shp[0])
     tx, ty = field_scale(rx), field_scale(ry)
     fx, fy = (seed >> 8) & 0x80, (seed >> 1) & 0x80
-    if seed & 0x4000:
-        i0, i1 = i1, i0
-    st, t4 = (seed & 7) * 2, tick >> 2
+    st, t4, t8 = (seed & 7) * 2, tick >> 2, tick >> 3
     out = []
-    for j in range(min(n, FIELD_MAXN, cap)):
+    for j in range(min(n, FIELD_MAXN)):
+        if cap - len(out) < plr:
+            break
         t = st + j
         ex, ey = FIELD_PTS[t]
         ex ^= fx
@@ -948,26 +1017,34 @@ def field_pieces(fd, g, cap=FIELD_MAXN):
         y = cy - dy if ey & 0x80 else cy + dy
         if not (0 <= x < g["w"] and 0 <= y < g["h"]):
             continue
-        if ex & 0x40:
+        end = (x // ppb + 1) * ppb
+        if ey & 0x20:
+            s = shp[(t8 + ((ex >> 4) & 2)) & 3]
+            for r, row in enumerate(s):
+                if y + r >= g["h"]:
+                    break
+                out.append((field_plate_row(row, x, ppb), y + r, i1 if r == 0 else i0))
+        elif ex & 0x40:
             n_ = FIELD_TUMBLE[(t4 + ((ex >> 4) & 2)) & 3]
-            out.append((x, min(x + n_, (x // ppb + 1) * ppb), y, i1))
+            out.append((list(range(x, min(x + n_, end))), y, i1))
         else:
-            out.append((x, x + 1, y, i0))
+            ink_ = hot if ex & 0x10 and hot != FIELD_HOT_NONE else i0
+            out.append((list(range(x, min(x + FIELD_DOTW, end))), y, ink_))
     return out
 
 
 def draw_fields(fr, fields, g):
     """The fields' pieces after everything else, each pixel in its ink's DOT
-    colour, each piece one entry of `dots` - a field taking at most as many
-    points as the frame's records (the dust's first) leave under DK_MAX."""
+    colour, each card byte one entry of `dots` - a field taking at most as
+    many records as the frame's (the dust's first) leave under DK_MAX."""
     for fd in fields[:FIELD_MAX]:
         cap = DK_MAX - len(fr.dots)
         if cap <= 0:
             return
-        for x0, x1, y, ink_ in field_pieces(fd, g, cap):
-            for x in range(x0, x1):
+        for px, y, ink_ in field_pieces(fd, g, cap):
+            for x in px:
                 fr.dot(x, y, ink_, record=False)
-            fr.dots.append((y, x0 // fr.ppb))
+            fr.dots.append((y, px[0] // fr.ppb))
 
 
 # =====================================================================
@@ -1653,7 +1730,8 @@ def pack_scene(scene, flags=1, seq=0):
         struct.pack_into("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"], x0, y0, x1, y1, kind, ink_)
     b[K["RRSC_NFIELD"]] = len(fields)
     for j, fd in enumerate(fields):
-        struct.pack_into("<2hBBHBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"], *fd[:9])
+        struct.pack_into("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"],
+                         *(list(fd[:9]) + [fd[9] if len(fd) > 9 else FIELD_HOT_NONE]))
     return bytes(b)
 
 
@@ -1741,7 +1819,7 @@ def unpack_scene(b):
         sc["marks"] = [list(struct.unpack_from("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
                        for j in range(min(b[K["RRSC_NMARK"]], K["RRSC_MAXMARK"]))]
         if b[K["RRSC_FLAGS"]] & K["RRSF_FIELD"]:
-            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
                             for j in range(min(b[K["RRSC_NFIELD"]], K["RRSC_MAXFIELD"]))]
     return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
             struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
@@ -2111,31 +2189,47 @@ def selfcheck():
         pk = pack_scene(sc) + bytes(K_["RRSNX"] - K_["RRSC_XEND"]) + pack_navx(sc)
         assert unpack_scene(pk)[0]["navx"] == {"markers": sc["navx"]["markers"], "streak": True, "sub": sub}
     # 9. THE DEBRIS FIELD (12.10.7): the points are inside the disc, none
-    # alike, and are R3D's own table; every piece is one byte inside the
+    # alike, their classes where the table says, and are R3D's own table,
+    # as are the plates' masks; every piece is one card byte near the
     # field's radii; the records stop at DK_MAX; the packet round trips
     assert len(set(FIELD_PTS)) == 32
-    for a, b_ in FIELD_PTS:
-        assert (2 * (a & 15) + 1) ** 2 + (2 * (b_ & 15) + 1) ** 2 <= 1024 and a & 0x10 == 0 \
-            and b_ & 0x70 == 0x10
     for t, (a, b_) in enumerate(FIELD_PTS):
-        assert bool(a & 0x40) == bool(t & 1) and bool(a & 0x20) == bool((t + 1) & 2)
+        assert (2 * (a & 15) + 1) ** 2 + (2 * (b_ & 15) + 1) ** 2 <= 1024 \
+            and b_ & 0x50 == 0x10 and bool(a & 0x20) == bool(t & 2)
+        assert bool(b_ & 0x20) == (t in FIELD_PLATES_AT) and bool(a & 0x10) == (t in FIELD_EMBERS_AT)
+        assert not ((b_ & 0x20 or a & 0x10) and a & 0x40) and not (b_ & 0x20 and a & 0x10)
+    for st in range(0, 16, 2):
+        assert sum(st <= t < st + 16 for t in FIELD_PLATES_AT) == 3
+        assert sum(st <= t < st + 6 for t in FIELD_PLATES_AT) >= 1
     asm = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus",
                             "rr3d.asm")).read()
-    tb = asm[asm.index("r3_fpts:"):]
-    tb = tb[:tb.index("\n\n")]
-    vals = [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
-            if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
-    assert vals == [c for p_ in FIELD_PTS for c in p_], "rr3d.asm r3_fpts is not FIELD_PTS"
+
+    def asm_bytes(label):
+        tb = asm[asm.index(label):]
+        tb = tb[:tb.index("\n\n")]
+        return [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
+                if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
+    assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_PTS for c in p_], "rr3d.asm r3_fpts is not FIELD_PTS"
+    for fmt in ("1bpp", "2bpp", "planar16"):
+        assert asm_bytes("; field_plate_masks %s\n" % fmt) == [m for s in field_plate_masks(fmt)
+                                                              for r in s for m in r], \
+            "rr3d.asm's plate masks (%s) are not field_plate_masks" % fmt
     nf = 0
     for ad in T.ADAPTERS:
         g = T.ADAPTERS[ad]
         ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
-        for fd in ([128, 64, 60, 50, 0x1234, 32, 77, 4 * 8 + 4, 2 * 8 + 7],
-                   [3, 120, 127, 127, 0, 32, 255, 1, 2], [g["w"] - 2, 5, 9, 7, 99, 7, 3, 9, 9]):
-            for x0, x1, y, _ in field_pieces(fd, g):
-                assert 0 <= x0 < x1 <= g["w"] and (x1 - 1) // ppb == x0 // ppb, (ad, fd)
-                assert abs(x0 - fd[0]) <= fd[2] + 1 and abs(y - fd[1]) <= fd[3] + 1, (ad, fd)
+        plr = len(field_plates(g["fmt"])[0])
+        for fd in ([128, 64, 60, 50, 0x1234, 16, 77, 4 * 8 + 4, 2 * 8 + 7, 4 * 8 + 2],
+                   [3, 120, 127, 127, 0, 32, 255, 1, 2, 255], [g["w"] - 2, g["h"] - 2, 9, 7, 99, 7, 3, 9, 9, 3],
+                   [100, 50, 20, 17, 0xC105, 16, 200, 3 * 8, 4, 255]):
+            ps = field_pieces(fd, g)
+            assert len(ps) <= DK_MAX
+            for px, y, _ in ps:
+                assert px and 0 <= px[0] and px[-1] < g["w"] and px[-1] // ppb == px[0] // ppb, (ad, fd)
+                assert abs(px[0] - fd[0]) <= fd[2] + ppb and 0 <= y < g["h"] \
+                    and abs(y - fd[1]) <= fd[3] + plr, (ad, fd)
                 nf += 1
+            assert len(field_pieces(fd, g, 5)) <= 5
             sc = {"objects": [], "light": DEFAULT_LIGHT, "fields": [fd, fd],
                   "dust": [[k * 64, k * 32, k & 7] for k in range(16)], "dseed": 7}
             fr = render(advance(sc, g), g)
