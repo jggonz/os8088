@@ -1,0 +1,528 @@
+#!/usr/bin/env python3
+"""regulusmega - Regulus Run on kern_mega, under Bochs (docs/BOCHS.md;
+docs/REGULUS-SPEC.md 6.3, 7.4, 17; the nav plan's `regulus-nav-mega`).
+
+kern_mega (16MB, Bochs's 386, its VGA: VP's mode 0Dh), REGULUS.O88 in
+C:\\RUN started through MEGARUN, the bracket a REAL-MODE one (FSXF_REAL:
+the spine runs in a copy of its region at [fsx_rseg], SPEC.md 53.2.3), and
+one session, every step asserted on the debug block (REGULUS-SPEC 9) read
+in that copy while the bracket runs and in the region outside it, and on
+the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
+
+   1. the launch; 2. the door: the bracket up, REAL mode, the title's frames;
+   3. SETUP; 4. a SKIRMISH flight: ticks and frames moving, VP flipping its
+      pages, the mailbox answering, the portraits ON (RRO_NOFACE 0);
+   5. flown with keys held; 6. F9: the flight saved (11. replays it);
+   7. F10: DBG in and out;
+   8. SYSTEM BY KEYS: Esc to SETUP, the area row to KESTREL, Enter - NAV in
+      slot M2 from the cache (no part read), at HIGHDOCK; N held: the
+      overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
+      ARRIVAL - mode SYSTEM, NAV here MERIDIAN, no enemy;
+   9. A FORCED MISS: M2 emptied, NAV evicted, SYSTEM asked for - THE RETURN
+      DOOR: out of the bracket and back in, REAL mode again, ONE part read,
+      NAV in M2, and the flight CONTINUED (the sim tick past the one before,
+      still at MERIDIAN);
+  10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
+  11. the window closed, no fault anywhere; F9's FLIGHT00.RRC copied off
+      C: and replayed by rrsim to its checksum.
+"""
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path[:0] = [os.path.join(ROOT, "tools"), HERE]
+import os88build  # noqa: E402
+BUILD = os.path.dirname(os.path.abspath(os88build.at("build/mega.img")))
+os.environ["OS88_BUILD"] = os.path.join(BUILD, "megak")
+import os88bochs  # noqa: E402
+import rrnav as N  # noqa: E402
+import rrprobe  # noqa: E402  (for rrabi.inc's constants)
+import rrsim as S  # noqa: E402
+from os88fixture import need  # noqa: E402
+
+
+class _A(object):
+    sb = keep = floppy = pm = False
+    pkg = None
+    out = os.environ.get("RRMEGA_OUT")
+
+
+args = _A()
+K = rrprobe.K
+DBG = K["RR_DBG_OFF"]
+SY = N.KESTREL
+DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "MERIDIAN")
+START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "HIGHDOCK")
+
+
+def spine_syms():
+    """the spine's labels off a [map symbols] assembly of regulus.asm,
+    checked byte-identical to the build's regulus.bin"""
+    import re
+    d = tempfile.mkdtemp(prefix="rrmap-")
+    w = os.path.join(d, "w.asm")
+    with open(w, "w") as f:
+        f.write('[map symbols %s/rr.map]\n%%include "regulus.asm"\n' % d)
+    subprocess.run(["nasm", "-f", "bin", "-I", ROOT + "/apps/", "-I",
+                    ROOT + "/apps/regulus/", "-I", ROOT + "/drivers/sound/",
+                    "-I", BUILD + "/rrgen/", "-o", d + "/rr.bin", w], check=True)
+    if open(d + "/rr.bin", "rb").read() != open(
+            os.path.join(BUILD, "regulus.bin"), "rb").read():
+        sys.exit("regulusmega: the build's regulus.bin is not this tree's "
+                 "regulus.asm")
+    out = {}
+    for line in open(d + "/rr.map"):
+        m = re.match(r"\s+([0-9A-F]+)\s+([0-9A-F]+)\s+(\w+)$", line)
+        if m:
+            out[m.group(3)] = int(m.group(2), 16)
+    return out
+
+
+SYM = spine_syms()
+FAILS = []
+NAMES = {0: "title", 1: "setup", 2: "flight", 3: "result", 4: "demo"}
+NS = K["RR_NSLOT"]
+
+
+def want(cond, what):
+    print("   %s  %s" % ("ok  " if cond else "FAIL", what), flush=True)
+    if not cond:
+        FAILS.append(what)
+    return cond
+
+
+def main():
+    out = args.out or tempfile.mkdtemp(prefix="rrmega-")
+    os.makedirs(out, exist_ok=True)
+    pkg = args.pkg or os.path.join(BUILD, "regulus.o88")
+    disp = os.environ.get("OS88_BOCHS_DISPLAY") or os88bochs.take_display()
+    kw = dict(megs=16, display=disp)
+    if args.sb:
+        kw.update(sb=True, cfg=1)
+    if args.floppy:
+        kw.update(bimg=os.path.join(ROOT, "build", "regulus.img"),
+                  btype="1_44")
+        pkgs = []
+    else:
+        pkgs = [pkg]
+    box = os88bochs.Box(out, pkgs, build=BUILD, **kw)
+    print("regulusmega: Bochs pid %d, out %s, display %s" % (box.p.pid, out, disp),
+          flush=True)
+    TPS = 18.2
+
+    def ticks():
+        return int.from_bytes(box.read(box.sym("ticks"), 2), "little")
+
+    def gsleep(secs):
+        t = ticks()
+        box.until(lambda: (ticks() - t) & 0xFFFF >= secs * TPS,
+                  "%g guest s" % secs, 60 + secs * 10, poll=0.25)
+
+    def dbase():
+        """the linear base of the debug block NOW"""
+        if box.in_fsx():
+            rseg = int.from_bytes(box.read(box.sym("fsx_rseg"), 2), "little")
+            rmode = box.read(box.sym("fsx_rmode"), 1)[0]
+            if rmode:
+                return rseg * 16 + DBG
+        b = box.pkg_base("Regulus")
+        return None if b is None else b + DBG
+
+    def blk():
+        a = dbase()
+        if a is None:
+            return None
+        r = box.read(a, K["RRDB_SIZE"])
+        if r[:4] != b"RRDB":
+            return {"bad": r[:8].hex()}
+        u16 = lambda o: int.from_bytes(r[o:o + 2], "little")
+        u32 = lambda o: int.from_bytes(r[o:o + 4], "little")
+        i = box.read(a - DBG + u16(K["RRDB_INFO"]), K["RRI_SIZE"])
+        nm = r[K["RRDB_NMOD"]]
+        cd = box.read(a - DBG + u16(K["RRDB_CDIR"]), nm * 8)
+        cdir = ["%s@%d:%d" % (rrprobe.MODS.get(cd[k + 5], "?"), cd[k + 4],
+                              int.from_bytes(cd[k:k + 2], "little") * 16)
+                for k in range(0, nm * 8, 8)
+                if cd[k:k + 2] != b"\xff\xff"]
+        iw = lambda o: int.from_bytes(i[o:o + 2], "little")
+        return dict(kind=i[4], snd=i[5], fm=i[6], cdir=cdir,
+                    cpara=iw(K["RRI_CPARA"]), cread=iw(K["RRI_CREAD"]),
+                    cload=iw(K["RRI_CLOAD"]), cmiss=iw(K["RRI_CMISS"]),
+                    cevict=iw(K["RRI_CEVICT"]), doors=iw(K["RRI_DOORS"]),
+                    ctop=[u16(K["RRDB_CTOP"]), u16(K["RRDB_CTOP"] + 2)],
+                    mode=r[5], flags=r[6], err=r[7], ticks=u32(8),
+                    frames=u32(12), spine=u16(16),
+                    slotseg=[u16(K["RRDB_SLOTSEG"] + 2 * j)
+                             for j in range(NS)],
+                    slotid=list(r[K["RRDB_SLOTID"]:K["RRDB_SLOTID"] + NS]),
+                    fsxm=r[K["RRDB_FSXM"]], seq=r[K["RRMB_SEQ"]],
+                    res0=u16(K["RRMB_RES0"]), res1=u16(K["RRMB_RES1"]),
+                    trace=u16(K["RRDB_TRACE"]), addr=a)
+
+    def stateb():
+        """STATE's bytes (the real-mode bracket: its segment is a paragraph)."""
+        bb = blk()
+        if not bb or not box.in_fsx():
+            return None
+        a = bb["addr"]
+        seg = int.from_bytes(box.read(a + K["RRDB_SEGS"], 2), "little")
+        base = box.sel_base(seg) if bb["flags"] & 8 else seg * 16
+        return box.read(base, K["RRST_NAV"] + S.nvb()["SIZE"])
+
+    def navb():
+        raw = stateb()
+        return None if raw is None else N.NavView(bytearray(
+            raw[K["RRST_NAV"]:K["RRST_NAV"] + S.nvb()["SIZE"]]))
+
+    def simb():
+        raw = stateb()
+        return None if raw is None else S.unpack_into(
+            S.Rec(S.STATE), S.STATE, bytes(raw[:S.STATE_SIZE]))
+
+    def hold(k, cond, what, secs=60):
+        """a HELD key until cond(NavView) (NAV samples the key map a frame)"""
+        box.xd("keydown", k)
+        try:
+            box.until(lambda: (lambda v: v is not None and cond(v))(navb())
+                      or box.faults(), what, secs, poll=0.1)
+        finally:
+            box.xd("keyup", k)
+        gsleep(0.3)
+
+    def show(tag):
+        b = blk()
+        print("   [%s] %s" % (tag, b), flush=True)
+        return b
+
+    def shot(name):
+        box.shot(os.path.join(out, name + ".png"))
+
+    def moving(secs=2.0):
+        b0 = blk()
+        gsleep(secs)
+        b1 = blk()
+        return b0, b1, (b1 and b0 and b1.get("frames", 0) > b0.get("frames", 0))
+
+    def mbox(cmd, a0=0, a1=0, secs=30):
+        """the mailbox (REGULUS-SPEC 9): ARGs, then CMD; wait on SEQ"""
+        a = dbase()
+        seq = box.read(a + K["RRMB_SEQ"], 1)[0]
+        box.dbg(["setpmem 0x%x 2 0x%x" % (a + K["RRMB_ARG0"], a0),
+                 "setpmem 0x%x 2 0x%x" % (a + K["RRMB_ARG1"], a1),
+                 "setpmem 0x%x 1 0x%x" % (a + K["RRMB_CMD"], cmd)])
+        box.until(lambda: box.read(a + K["RRMB_SEQ"], 1)[0] != seq,
+                  "the mailbox's answer to %d" % cmd, secs, poll=0.2)
+        r = box.read(a + K["RRMB_RES0"], 4)
+        return (int.from_bytes(r[0:2], "little"),
+                int.from_bytes(r[2:4], "little"))
+
+    def to_mode(row, what, secs=90):
+        box.until(lambda: (lambda b: b and b.get("mode") == row and
+                           box.in_fsx() and b.get("frames", 0) > 3)(blk())
+                  or box.faults(), what, secs)
+        gsleep(1)
+        return show(what)
+
+    t0 = time.time()
+    try:
+        box.up()
+        print("regulusmega: desktop after %.0fs" % (time.time() - t0), flush=True)
+        if args.floppy:
+            box.capture()
+            box.dbl(591, 105, "B:'s Disk window")
+            shot("00-bwin")
+            box.dbl(150, 123, "REGULUS's start", lock=False)
+        else:
+            box.megarun()
+        box.until(lambda: box.pkg_base("Regulus"), "Regulus started", 180)
+        rb = box.pkg_base("Regulus")
+        print("regulusmega: Regulus up after %.0fs, region at %06X"
+              % (time.time() - t0, rb), flush=True)
+        box.ui_done("the window's paint", secs=60)
+        shot("01-window")
+        show("window")
+        f = box.faults()
+        want(not f, "1. launch: no fault (%s)" % (f,))
+
+        # --- 2. the door: Enter -----------------------------------------
+        box.key("Return")
+        box.until(lambda: box.in_fsx() or box.faults(), "the bracket", 180)
+        want(box.in_fsx(), "2. the door: the bracket is up")
+        rmode = box.read(box.sym("fsx_rmode"), 1)[0]
+        rseg = int.from_bytes(box.read(box.sym("fsx_rseg"), 2), "little")
+        print("regulusmega: fsx_rmode %d fsx_rseg %04X" % (rmode, rseg))
+        box.until(lambda: (blk() or {}).get("frames", 0) > 5 or box.faults()
+                  or not box.in_fsx(), "title frames", 120)
+        b = show("title")
+        want(b and b.get("mode") == 0 and b.get("err") == 0,
+             "2. title: mode 0, no RRE (err %s)" % (b and b.get("err")))
+        want(b and bool(b.get("flags", 0) & 8) == args.pm,
+             "2. the bracket is %s mode (RRDF_PM; flags %s)"
+             % ("PROTECTED" if args.pm else "REAL", b and b.get("flags")))
+        b0, b1, mv = moving()
+        want(mv, "2. title frames move")
+        shot("02-title")
+
+        # --- 3. setup -----------------------------------------------------
+        box.key("Return")
+        box.until(lambda: (blk() or {}).get("mode") == 1 or box.faults(),
+                  "setup", 60)
+        gsleep(1.5)
+        b = show("setup")
+        want(b and b.get("mode") == 1 and b.get("err") == 0, "3. setup")
+        shot("03-setup")
+
+        # --- 4. flight ----------------------------------------------------
+        box.key("Return")
+        box.until(lambda: (blk() or {}).get("mode") == 2 or box.faults(),
+                  "flight", 60)
+        gsleep(2)
+        b0, b1, mv = moving(3)
+        show("flight")
+        want(b1 and b1.get("mode") == 2 and mv and
+             b1["ticks"] > b0["ticks"], "4. flight: ticks and frames move "
+             "(ticks %s->%s, frames %s->%s)" % (
+                 b0 and b0.get("ticks"), b1 and b1.get("ticks"),
+                 b0 and b0.get("frames"), b1 and b1.get("frames")))
+        shot("04-flight")
+        if b1 and b1.get("fsxm") == 5:      # VP: the page flip (8.3)
+            a = dbase()
+            comp = int.from_bytes(box.read(a + 18 + 4, 2), "little")
+            if b1["flags"] & 8:             # a selector: its base
+                cb = box.sel_base(comp)
+            else:
+                cb = comp * 16
+            seen = set()
+            for _ in range(8):
+                seen.add(int.from_bytes(box.read(cb + 252, 2), "little"))
+                gsleep(0.15)
+            want(len(seen) == 2, "4. VP flips: the hidden page alternates "
+                 "(RRD_HSEG %s)" % sorted("%04X" % v for v in seen))
+        r = mbox(1, 41)
+        want(r[0] == 42, "4. the mailbox answers a ping (%s)" % (r,))
+        a = dbase()
+        o = box.read(a - DBG + K["RR_OPT_OFF"], K["RRO_SIZE"])
+        want(o[K["RRO_NOFACE"]] == 0, "4. the portraits ON in the flight "
+             "(RRO_NOFACE %d)" % o[K["RRO_NOFACE"]])
+
+        # --- 5. fly: keys held --------------------------------------------
+        box.xd("keydown", "Left", "keydown", "space")
+        gsleep(2)
+        box.xd("keyup", "Left", "keyup", "space")
+        b = show("flown")
+        shot("05-flown")
+        want(b and b.get("mode") in (2, 3) and not box.faults(),
+             "5. flew with keys held")
+
+        # --- 6. F9: save ------------------------------------------------
+        box.key("F9")
+        gsleep(2)
+        b = show("F9")
+        shot("06-f9")
+        want(b and b.get("err") == 0, "6. F9: no RRE")
+
+        # --- 7. F10: DBG in, out ------------------------------------------
+        box.key("F10")
+        gsleep(2)
+        b = show("F10")
+        shot("07-f10")
+        want(b and (b.get("flags", 0) & 2) and b["slotid"][5] == 6,
+             "7. F10 loads DBG into X1 (flags %s, err %s, X1 %s)" % (
+                 b and b.get("flags"), b and b.get("err"),
+                 b and b["slotid"][5]))
+        box.key("F10")
+        gsleep(2)
+        b = show("F10 again")
+        shot("07b-f10off")
+        want(b and not (b.get("flags", 0) & 2), "7. F10 again unloads DBG")
+
+        # --- 8. SYSTEM BY KEYS: the area row to KESTREL ------------------
+        M2, NAV = K["RRS_M2"], K["RRM_NAV"]
+        want(b and b["slotid"][M2] == 0, "8. slot M2 is empty in a "
+             "skirmish (%s)" % (b and b["slotid"]))
+        cread = b and b.get("cread")
+        box.key("Escape")
+        to_mode(K["RRMO_SETUP"], "Esc -> SETUP")
+        box.key("Down", "Down")
+        gsleep(0.5)
+        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
+            box.key("Right")
+            gsleep(0.3)
+        box.key("Return")
+        b = to_mode(K["RRMO_SYSTEM"], "SETUP's area row to KESTREL, Enter")
+        nv = navb()
+        want(b and b["slotid"][M2] == NAV and b["cread"] == cread
+             and b["err"] == 0 and nv and nv.here == START,
+             "8. SYSTEM by keys: NAV in M2 out of the cache, no part read, "
+             "at HIGHDOCK (M2 %s, parts read %s -> %s, here %s)"
+             % (b and b["slotid"][M2], cread, b and b["cread"],
+                nv and nv.here))
+        shot("08a-system")
+        hold("n", lambda v: v.flags & N.NVF_OVERLAY, "N: the overlay")
+        nv = navb()
+        want(nv and nv.flags & N.NVF_OVERLAY, "8. N held: the overlay on "
+             "(NAV flags %s)" % (nv and nv.flags))
+        seen = []
+        for _ in range(len(SY["pois"]) + 2):
+            nv = navb()
+            if nv.sel == DEST and seen:
+                break
+            hold("Tab", lambda v, b0=nv.sel: v.sel != b0, "Tab")
+            seen.append(navb().sel)
+        nv = navb()
+        want(nv.sel == DEST and len(seen) >= 3, "8. Tab round to MERIDIAN "
+             "(the selection %s)" % seen)
+        shot("08b-selected")
+        hold("j", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP), "J: the spool")
+        b = to_mode(K["RRMO_JUMP"], "the jump")
+        want(b and b["mode"] == K["RRMO_JUMP"] and navb().dest == DEST,
+             "8. J held: the spool and the JUMP (bound for %s)" % navb().dest)
+        shot("08c-jump")
+        box.until(lambda: (lambda b, v: b and v and b.get("mode") ==
+                           K["RRMO_SYSTEM"] and v.mode == N.NM_AREA)(blk(), navb())
+                  or box.faults(), "the arrival", 180)
+        nv, st = navb(), simb()
+        want(nv and nv.here == DEST and st and not st.flags & S.SF_ENEMY
+             and not box.faults(), "8. the ARRIVAL at MERIDIAN (here %s, "
+             "flags %s)" % (nv and nv.here, st and st.flags))
+        shot("08d-arrived")
+        tick0 = st and st.tick
+
+        # --- 9. a MISS: the return door ----------------------------------
+        mbox(K["RRMB_UNLOAD"], M2)
+        r = mbox(K["RRMB_EVICT"], NAV)
+        b = show("evicted")
+        want(r[0] == 0 and b and b["cevict"] == 1 and
+             not [c for c in b["cdir"] if c.startswith("NAV")],
+             "9. RRMB_EVICT NAV: out of the cache")
+        doors = b and b["doors"]
+        cread = b and b["cread"]
+        a_ = dbase()
+        box.dbg(["setpmem 0x%x 2 0x%x" % (a_ + K["RRMB_ARG0"],
+                                          K["RRMO_SYSTEM"]),
+                 "setpmem 0x%x 1 0x%x" % (a_ + K["RRMB_CMD"],
+                                          K["RRMB_MODE"])])
+        box.until(lambda: (lambda b: b and b.get("doors", 0) > doors and
+                           box.in_fsx() and b.get("frames", 0) > 3)(blk())
+                  or box.faults(), "the return door", 180)
+        gsleep(1)
+        b = show("returned")
+        want(b and b["mode"] == K["RRMO_SYSTEM"] and b["slotid"][M2] == NAV
+             and b["cmiss"] == 1 and b["cread"] == cread + 1 and
+             b["err"] == 0 and box.in_fsx(),
+             "9. the RETURN DOOR: left the bracket, read ONE part, came "
+             "back into SYSTEM with NAV (misses %s, parts read %s -> %s, "
+             "doors %s -> %s)" % (b and b["cmiss"], cread, b and b["cread"],
+                                  doors, b and b["doors"]))
+        want(b and bool(b.get("flags", 0) & 8) == args.pm,
+             "9. the bracket it came back into is %s mode"
+             % ("PROTECTED" if args.pm else "REAL"))
+        nv, st = navb(), simb()
+        want(st and tick0 is not None and st.tick > tick0 and nv.here == DEST,
+             "9. the flight CONTINUED through the door (tick %s -> %s, here %s)"
+             % (tick0, st and st.tick, nv and nv.here))
+        shot("09-returned")
+        f = box.faults()
+        want(not f, "9. no fault (%s)" % (f,))
+
+        # --- 10. Esc out ---------------------------------------------------
+        for want_mode, what in ((1, "setup"), (0, "title")):
+            box.key("Escape")
+            box.until(lambda: (blk() or {}).get("mode") == want_mode or
+                      box.faults(), what, 60)
+            gsleep(1)
+            b = show("Esc " + what)
+            want(b and b.get("mode") == want_mode, "10. Esc -> " + what)
+        box.key("Escape")
+        box.until(lambda: not box.in_fsx() or box.faults(),
+                  "the bracket's end", 60)
+        want(not box.in_fsx(), "10. Esc on the title leaves the bracket")
+        box.ui_done("the desktop back", secs=60)
+        shot("08-desk")
+        b = show("after")
+        want(b and b.get("err") == 0, "10. no RRE after the bracket")
+
+        cread = b and b.get("cread")
+        # --- 10. a SECOND door: no disk at all (the cache, 7.4) -------------
+        box.key("Return")
+        box.until(lambda: box.in_fsx() or box.faults(), "bracket 2", 120)
+        box.until(lambda: (blk() or {}).get("frames", 0) > 5 or
+                  box.faults(), "title frames (2)", 120)
+        b = show("door 2")
+        want(b and b.get("cread") == cread and b.get("err") == 0,
+             "10. the second door read no part (RRI_CREAD %s -> %s)"
+             % (cread, b and b.get("cread")))
+        box.key("F10")
+        gsleep(2)
+        b = show("F10 (2)")
+        want(b and (b.get("flags", 0) & 2) and b["slotid"][5] == 6,
+             "10. F10 on the title loads DBG")
+        shot("09-door2-dbg")
+        box.key("F10")
+        gsleep(1)
+        box.key("Escape")
+        box.until(lambda: not box.in_fsx() or box.faults(),
+                  "the bracket's end (2)", 60)
+        want(not box.in_fsx(), "10. Esc leaves again")
+        box.ui_done("the desktop back (2)", secs=60)
+        # --- 10. close ----------------------------------------------------
+        # --- 10. close the window: the close box at the title bar's left -
+        box.capture()
+        box.click(67, 64, "the close box")
+        box.until(lambda: box.pkg_base("Regulus") is None or box.faults(),
+                  "Regulus closed", 60)
+        want(box.pkg_base("Regulus") is None, "11. the window closes")
+        shot("10-closed")
+        f = box.faults()
+        want(not f, "11. no fault anywhere (%s)" % (f,))
+        # --- 11. F9's file, off the disk, replayed by rrsim -----------------
+        box.stop()
+        env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        if args.floppy:
+            img = os.path.join(out, "b.img")
+            src = "::FLIGHT00.RRC"
+        else:
+            import struct
+            d = open(os.path.join(out, "c.img"), "rb").read()
+            lba, n = struct.unpack_from("<II", d, 0x1C6)
+            img = os.path.join(out, "cpart.img")
+            open(img, "wb").write(d[lba * 512:(lba + n) * 512])
+            src = "::RUN/FLIGHT00.RRC"
+        rrc = os.path.join(out, "flight00.rrc")
+        r = subprocess.run(["mcopy", "-o", "-i", img, src, rrc], env=env,
+                           capture_output=True, text=True)
+        if want(r.returncode == 0, "11. F9 wrote FLIGHT00.RRC (%s)"
+                % r.stderr.strip()):
+            r = subprocess.run([sys.executable, os.path.join(
+                ROOT, "tools", "rrsim.py"), "play", rrc],
+                capture_output=True, text=True)
+            want(r.returncode == 0 and r.stdout.strip().endswith("OK"),
+                 "11. rrsim replays it: %s" % r.stdout.strip()[-60:])
+    except Exception as e:
+        FAILS.append("exception: %s" % e)
+        print("regulusmega: EXCEPTION %s" % e, flush=True)
+        try:
+            print("regulusmega: faults %s" % (box.faults(),))
+            show("at exception")
+            shot("99-exception")
+            print(box.dbg(["r", "sreg"]))
+        except Exception as e2:
+            print("regulusmega: (and %s)" % e2)
+    finally:
+        if not args.keep:
+            box.stop()
+    print("regulusmega: %s (%d failed) in %.0fs; out %s" % (
+        "FAIL" if FAILS else "ok", len(FAILS), time.time() - t0, out))
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    for p_ in ("build/mega.img", "build/megarun.o88", "build/mbr.bin",
+               "build/regulus.o88"):
+        need(p_)
+    sys.exit(main())
