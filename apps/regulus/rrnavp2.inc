@@ -310,14 +310,25 @@ nv_copen:
     mov [nv_pgen], al
     ret
 
-; nv_threat - AL = the threats now: a hit's flash, the missile warning, the
-; enemy's lock (RRSX), ORed. ES = SCENE
+; nv_threat - AL = the threats now, ONE BIT EACH (a count is not a threat:
+; PFLASH counts frames down, PLOCK counts the lock up): the warning's own
+; RRSXW_* bits (a missile 1, the enemy's lock 2), a hit's flash 4, your own
+; lock 8. ES = SCENE
 nv_threat:
     mov es, [rr_ctx + RRC_SCENE]
-    mov al, [es:RRSX + RRSX_PFLASH]
-    or al, [es:RRSX + RRSX_WARN]
-    or al, [es:RRSX + RRSX_PLOCK]
+    mov al, [es:RRSX + RRSX_WARN]
+    cmp byte [es:RRSX + RRSX_PFLASH], 0
+    je .f
+    or al, 4
+.f:
+    cmp byte [es:RRSX + RRSX_PLOCK], 0
+    je .l
+    or al, 8
+.l:
     ret
+%if (RRSXW_MSL | RRSXW_LOCK) & 0Ch
+ %error "nv_threat: the warning's bits are 0 and 1"
+%endif
 
 ; nv_cclose - a CONSOLE form down: the blocks' pixels back (unless a mode
 ; set has drawn the cockpit afresh since), VID's instruments theirs again
