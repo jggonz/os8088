@@ -50,10 +50,15 @@ PLAY = 60                       # 400 frames at 24 fps, and its settle
 
 
 def build_pkg(tmp):
-    """The kern_mega arm assembled VP_TTEST=3, with its four parts"""
+    """The kern_mega arm assembled VP_TTEST=3, with its four parts.
+
+    AND VP_NOLIVESND (the Makefile's NOLIVESND=1): the shipped arm is within
+    ~70 bytes of APP_MAX_SIZE and the gate's counters are 72, so the
+    instrument gives back Live's sound (SPEC.md 98.3.10.1, 229 bytes) - a
+    path this row's silent V88 play never takes"""
     b = os.path.join(tmp, "video.bin")
     subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/",
-                    "-DPKG_MEGA", "-DVP_TTEST=3",
+                    "-DPKG_MEGA", "-DVP_TTEST=3", "-DVP_NOLIVESND",
                     "--before", "[map all %s]" % os.path.join(tmp, "video.map"),
                     "-o", b, "apps/video/video.asm"], check=True, cwd=ROOT)
     fx = os.path.join(tmp, "vfx.bin")
