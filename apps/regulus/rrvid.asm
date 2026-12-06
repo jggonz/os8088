@@ -132,6 +132,7 @@ vid_cand:   db FSXM_CGA320, 0FFh
 ; block. Fills the geometry record in OUR context block (the spine copies it
 ; to every module), builds the row table and draws the view's frame.
 vid_setup:
+    push cx                         ; (CX: the spine's RRMF_VSET, vid_panel)
     mov byte [vid_aok], 0           ; (vid_pinit: the panel's portraits)
     call vid_optap
     push ds
@@ -152,6 +153,7 @@ vid_setup:
     add si, VG_SIZE
     jmp short .f
 .bad:
+    pop cx
     stc
     retf
 .g:
@@ -179,22 +181,23 @@ vid_setup:
     mov [G(RRG_SSTRIDE)], ax
     mov ax, [vid_fsi + FSI_BANKS]   ; AL = banks, AH = pages
     mov [G(RRG_BANKS)], ax
-    mov byte [vid_fast], 0          ; the two interleaves vid_present walks
+    mov dx, [vid_fsi + FSI_STRIDE]
+    xor ah, ah                      ; the two interleaves vid_present walks
     cmp word [vid_fsi + FSI_BSTEP], 2000h ; in registers: Hercules' four
     jne .nf                         ; banks of 90 bytes a line, the CGA's
-    cmp al, 4                       ; two of 80
+    cmp al, 4                       ; two of 80 (vid_fast the banks, else 0)
     jne .f2
-    cmp word [vid_fsi + FSI_STRIDE], 90
-    jne .nf
-    mov byte [vid_fast], 4
-    jmp short .nf
+    cmp dx, 90
+    je .f4
 .f2:
     cmp al, 2
     jne .nf
-    cmp word [vid_fsi + FSI_STRIDE], 80
+    cmp dx, 80
     jne .nf
-    mov byte [vid_fast], 2
+.f4:
+    mov ah, al
 .nf:
+    mov [vid_fast], ah
     shr al, 1                       ; 1, 2, 4 banks -> a shift of 0, 1, 2
     mov [vid_bsh], al
     mov word [G(RRG_VSEG1)], 0      ; one page...
@@ -251,6 +254,7 @@ vid_setup:
     inc si
     cmp si, [G(RRG_VH)]
     jb .r
+    pop cx                          ; (the mode's RRMF_VSET: 0, no cockpit)
     call vid_panel                  ; the cockpit (Hercules, CGA)...
     jnc .done
     ; ...or the plain frame, one pixel outside the view all round

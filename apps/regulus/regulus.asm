@@ -972,6 +972,10 @@ rr_video:
     inc word [rr_vtry]
     jmp short .try
 .set:
+    mov bl, [rr_dbg + RRDB_MODE] ; CX = the mode's RRMF_VSET: VID draws its
+    xor bh, bh                  ; cockpit for a mode that shows it, and
+    mov cl, [rr_modeflg + bx]   ; nothing for one whose screen is the
+    and cx, RRMF_VSET           ; shell's (the door's TITLE: REGULUS-SPEC 8.1)
     mov dx, [rr_sds]
     mov si, rr_fsi
     mov bx, RRS_V | (RRV_V_SETUP << 8)

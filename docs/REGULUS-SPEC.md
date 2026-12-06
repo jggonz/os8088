@@ -209,7 +209,7 @@ whichever module occupies the slot answers them.
 | V | `RRV_V_PRESENT` 4 | - | COMPOSE's dirty list copied to the card |
 | V | `RRV_V_HUD` 5 | - | at most one instrument redrawn (section 13.3) |
 | V | `RRV_V_PICK` 6 | AX = FSX caps mask, DX = `VID_*` kind, CX = attempt | AL = an `FSXM_*` to try; CF=1 no more |
-| V | `RRV_V_SETUP` 7 | DX:SI -> the kernel's `FSI_*` block | `RRC_GEOM` of its own context filled; CF=1 cannot |
+| V | `RRV_V_SETUP` 7 | DX:SI -> the kernel's `FSI_*` block, CX = the mode's `RRMF_VSET` (8.1) | `RRC_GEOM` of its own context filled, and the cockpit drawn when CX is not 0; CF=1 cannot |
 | V | `RRV_V_OPTS` 8 | - | the options record changed: apply it (5.4; `RRO_NOFACE`, 13.5) |
 | W1 | `RRV_W1_TICK` 4 | AX = the input word | one simulation tick |
 | W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
@@ -1322,6 +1322,17 @@ X1 in 1.8 s; counters 2 misses, 2 evictions, 9 parts read in all.
 
 Filled by VID at `RRV_V_SETUP`, copied to every module. The simulation
 never reads it.
+
+**The cockpit at the mode set is the mode's** (2026-12-06): the spine
+passes CX = the entered mode's `RRMF_VSET` to `RRV_V_SETUP`, and VID
+(`vid_panel`, VP's `vp_panel`) draws its cockpit - or the plain frame -
+only when it is not 0. The door's mode set is for `TITLE`, whose screen
+is the shell's: it used to draw the whole cockpit (the art stream, every
+label, the HUD's caches) and the title then painted over it, a flash of
+cockpit on every start-up on the 5150. A `VSET` mode entered after it
+sets the video mode afresh (15.1) and gets the cockpit then. Cost: VIDH
+4 bytes and VIDC 7 SMALLER (the `vid_fast` test rewritten round DX paid for the
+`push`/`pop cx` and the `jcxz`), VP +5, the spine +13.
 
 | offset | field |
 |---|---|

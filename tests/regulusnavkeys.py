@@ -56,7 +56,7 @@ DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "MERIDIAN")
 START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "HIGHDOCK")
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("vga", "os8088_xt_vga"))
 FAILS = []
-CLOCK_X, CLOCK_H = 560, 14      # the menu bar's clock, masked in desktop()
+CLOCK_X, CLOCK_H = 560, 16      # the menu bar's clock, masked in desktop()
 
 
 def check(cond, msg):

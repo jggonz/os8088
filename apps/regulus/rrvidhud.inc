@@ -94,6 +94,8 @@ VIV_SIZE    equ VIV_DV + 4          ; dw 1)
 ; -----------------------------------------------------------------------------
 vid_panel:
     mov word [vid_ph], 0
+    jcxz .none                      ; CX 0: the mode's screen is the shell's -
+                                    ; no cockpit and no frame (8.1)
 %ifdef VIDB_HERC                     ; (a build carries its one format's art:
     mov si, rp_herc                 ; VIDH Hercules', VIDC the CGA's)
     cmp byte [G(RRG_FMT)], RRF_1BPP
@@ -133,6 +135,7 @@ vid_panel:
     call vid_scansave
     call vid_hreset
     call vid_pinit                  ; the portraits (13.5)
+.none:
     clc
     ret
 .no:

@@ -97,6 +97,7 @@ vp_pick:
 
 ; RRV_V_SETUP - mode 0Dh is set and the card clear; DX:SI -> the FSI_* block
 vp_setup:
+    push cx                         ; (CX: the spine's RRMF_VSET)
     mov byte [vid_aok], 0           ; (vid_pinit: the panel's portraits)
     call vid_optap
     push ds
@@ -144,11 +145,15 @@ vp_setup:
 .e:
     call vp_gcrest
     call vp_palette
+    pop cx                          ; a mode whose screen is the shell's (CX
+    jcxz .np                        ; 0, the door's TITLE): no cockpit (8.1)
     call vp_panel
+.np:
     call vid_pgstart                ; page 0 on the glass (the mode set's),
     clc                             ; page 1 hidden: R3D's first frame - or
     retf                            ; ONE PAGE (REGULUS-SPEC 8.3)
 .bad:
+    pop cx
     stc
     retf
 
