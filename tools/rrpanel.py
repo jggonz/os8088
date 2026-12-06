@@ -332,9 +332,9 @@ def herc_layout(c):
     c.hline(0, W - 1, sy + 1, "mid")
     # --- side consoles: two vertical gauges each -------------------------
     # (Wave 7: a PORTRAIT above each pair, 48 x 44 at PORTRAIT_AT, and the
-    # gauges 53 rows where they were 101; the OWN side's HIT lamp under its
+    # gauges 51 rows where they were 101; the OWN side's HIT lamp, 4 rows, under its
     # portrait - REGULUS-SPEC 13.5)
-    gy0, gy1 = 170, 222                    # gauge rows (inclusive top, bottom)
+    gy0, gy1 = 172, 222                    # gauge rows (inclusive top, bottom)
     ty0 = 122                              # the panel's top was gy0 - 22 here
     for side, (names, srcs, title) in enumerate(((("SHD", "HUL"), ("shield", "hull"), "OWN"),
                                                 (("SHD", "HUL"), ("eshield", "ehull"), "TGT"))):
@@ -346,8 +346,8 @@ def herc_layout(c):
         c.frame(px - 1, py - 1, 50, 46, "rim")
         c.rect(px, py, 48, 44, "well")
         if side == 0:
-            c.rect(px - 1, py + 46, 50, 2, "well")
-            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 46, len=50, h=2,
+            c.rect(px - 1, py + 46, 50, 4, "well")
+            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 46, len=50, h=4,
                                 fill="lampon", track="lampoff"))
         for k in range(2):
             gx = bx + 8 + k * 56
@@ -428,9 +428,9 @@ def lo_layout(c):
     c.frame(vx - 1, vy - 1, vw + 2, vh + 2, "rim")
     # side gauges: own ship left, the target right - Wave 7: a PORTRAIT
     # above each pair (24 x 28 at PORTRAIT_AT, a frame round it) and the
-    # gauges 65 rows where they were 97; the OWN side's HIT lamp under its
+    # gauges 63 rows where they were 97; the OWN side's HIT lamp, 4 rows, under its
     # portrait (REGULUS-SPEC 13.5)
-    gy0, gy1 = 54, 118
+    gy0, gy1 = 56, 118
     ty0 = 22                               # the panel's top was gy0 - 14 here
     for side, srcs in enumerate((("shield", "hull"), ("eshield", "ehull"))):
         bx = 0 if side == 0 else vx + vw + 1          # the post: 31 pixels
@@ -441,7 +441,8 @@ def lo_layout(c):
         c.frame(px - 1, py - 1, 26, 30, "shade")
         c.rect(px, py, 24, 28, "well")
         if side == 0:
-            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 29, len=26, h=2,
+            c.rect(px - 1, py + 29, 26, 4, "well")
+            inst.insert(0, dict(type=IT_HBAR, src=SRC["hit"], x=px - 1, y=py + 29, len=26, h=4,
                                 fill="lampon", track="lampoff"))
         for k in range(2):
             gx = lx + k * 12

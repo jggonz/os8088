@@ -132,6 +132,9 @@ RRA_SIZE        equ 4           ; dw its bytes (0: 'RRA', db 1)
 RRA_COMM        equ 6           ; dw the comm table: RRA_NCOMM x dw, a list
 RRA_DIR         equ 8           ; 6 x dw: a portrait by [adapter 0 Hercules,
                                 ;   1 CGA, 2 mode 0Dh][side 0 own, 1 target]
+RRA_BLANK       equ 20          ; 3 x dw by adapter: a base's bytes of a dark
+                                ;   panel, a well with the portraits OFF
+                                ;   (RRO_NOFACE, 13.5; rrface.py art_blank)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
