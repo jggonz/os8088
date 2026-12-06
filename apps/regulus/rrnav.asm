@@ -2443,8 +2443,56 @@ nv_fsys:
     mov es, [es:rr_ctx + RRC_SCENE]
     or byte [es:RRSC_FLAGS], RRSF_NAVX
     xor al, al
-    jmp nv_navx
+    call nv_navx
+    jmp short nv_big
 .x:
+    mov byte [NP_NM], 0
+    call nv_big                 ; no overlay: a large station still says NAVX
+    jnc .xx
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    xor al, al
+    jmp nv_navx
+.xx:
+    ret
+
+; nv_big - THE LOCAL OBJECT CLOSE UP (17.4, 17.9): no enemy, and inside
+; DOCK_HU: object 1 LARGE, grown by g = gmax (DOCK_HU - lrange) / DOCK_HU
+; (RRSOL_BIG | g << RRSOL_GSH; gmax NV_BIGG_MONO on CGA and Hercules,
+; NV_BIGG_PLANAR on the planar card: N3's measured fit, 17.9.1). -> CF=1 when
+; it grew one (the packet then needs RRSF_NAVX)
+nv_big:
+    test byte [FS_flags], FSF_ENEMY
+    jnz .n
+    cmp byte [FS_lkind], 0
+    je .n
+    mov ax, NV_DOCK_HU
+    sub ax, [FS_lrange]
+    jbe .n
+    mov es, [NP_OWN]
+    mov cx, NV_BIGG_MONO
+    cmp byte [es:G(RRG_FMT)], RRF_PLANAR16
+    jne .g
+    mov cx, NV_BIGG_PLANAR
+.g:
+    mul cx
+    mov cx, NV_DOCK_HU
+    div cx
+    or al, al
+    jz .n
+    shl al, 1
+    shl al, 1
+    or al, RRSOL_BIG
+    mov es, [es:rr_ctx + RRC_SCENE]
+    cmp byte [es:RRSC_NOBJ], 2
+    jb .n
+    or [es:RRSC_OBJ + RRSO_SIZE + RRSO_LEVEL], al
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    stc
+    ret
+.n:
+    clc
     ret
 
 ; nv_dirs0 - the direction tables for P, unless an area is being built
@@ -2564,7 +2612,7 @@ nv_fjump:
     mov byte [NP_W4], RRSNXF_STREAK
     mov bl, [NV + NVB_DEST]
     xor bh, bh
-    mov [NP_W3], bx             ; the mark's selection: the destination
+    mov [NP_AP], bx             ; the mark's selection: the destination
     cmp byte [NP_HAS + bx], 0
     je .mk
     call nv_poi
@@ -2592,7 +2640,7 @@ nv_fjump:
     jb .ds
     mov byte [NP_W4], 0
 .ds:
-    mov byte [NP_W3], 0FFh      ; a disc: no mark for it
+    mov byte [NP_AP], 0FFh      ; a disc: no mark for it
     mov ax, [si]
     mov [NP_D], ax
     mov ax, [si + 2]
@@ -2605,13 +2653,13 @@ nv_fjump:
 .mk:
     mov byte [NP_W4 + 1], 0     ; no item sizes a mark
     mov al, [NV + NVB_DEST]     ; a destination drawn as a disc is no mark
-    cmp byte [NP_W3], 0FFh
+    cmp byte [NP_AP], 0FFh
     je .sk
     mov al, 0FFh
 .sk:
     mov es, [NP_OWN]
     mov [es:nv_mskip], al
-    mov al, [NP_W3]
+    mov al, [NP_AP]
     mov ah, NV_MKGLARE
     mov si, NP_TRUE
     mov di, 10
@@ -3502,6 +3550,8 @@ nv_s_enter: db 'ENTER:', 0
 NV_TONEHZ   equ 220
 NV_TONET    equ 6
 NV_JDUST    equ 12              ; a jump's dust
+NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on
+NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 NV_STREAK_T equ 256             ; streaks while the destination's disc is
                                 ; under this tangent (14 degrees is 1024)
 

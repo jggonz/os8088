@@ -2517,10 +2517,13 @@ rr_msystem:                     ; flying in a system: NAV ticks FIRST (its
     db RRS_V, RRV_V_PRESENT
     db RRS_M1, RRV_M_FRAME
     db 0FFh
-rr_mjump:                       ; a jump: NAV ticks alone and writes the
-    RR_ALLN                     ; whole packet
-    db RRS_M2, RRV_M_TICK
-    db 0FFh
+rr_mjump:                       ; a jump: NAV writes the whole packet. FLT
+    RR_ALLN                     ; ticks here too, by the word NAV hands it
+    db RRS_M2, RRV_M_TICK       ; (only NAV's own bits: nothing turns,
+    db RRS_W1, RRV_W1_TICK      ; fires or thrusts), and records: a mode
+    db 0FFh                     ; request lands between FRAMES, so who ticks
+                                ; must not depend on the row (REGULUS-SPEC
+                                ; 17.7, Wave N4)
     db RRS_M2, RRV_M_FRAME
     db RRS_W2, RRV_W2_DRAW
     db RRS_V, RRV_V_HUD

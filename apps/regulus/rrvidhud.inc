@@ -540,6 +540,8 @@ vid_derive:
     je .nt
     cmp al, 3
     je .nt
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_NOTGT
+    jnz .nt                         ; no enemy present (a SYSTEM flight): none
     inc ah
 .nt:
 ..@vid_dpa:                         ; (a priority COMM line: a JMP to vid_dcm)
@@ -562,6 +564,8 @@ vid_derive:
     cmp [vid_iv + RRSI_ENERGY], bx
     jb .x                           ; ENERGY LOW below an eighth
     inc ax
+    or ah, ah                       ; no target: none of the target's lines
+    jz .z
     cmp word [vid_iv + RRSI_ESHIELD], 0
     je .x                           ; TARGET SHIELDS DOWN
     inc ax
@@ -570,6 +574,7 @@ vid_derive:
     inc ax
     cmp word [vid_iv + RRSI_FAR], 0
     jne .x                          ; CONTACT FADING
+.z:
     xor al, al
 .x:
     cmp byte [vid_iv + RRSI_NOTE], 0    ; the mode module's NOTE, over all

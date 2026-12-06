@@ -23728,6 +23728,13 @@ $(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py | $(BUILD)
 # FLT's view of the reference simulator: the state block's offsets, the
 # constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
 $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
+# NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
+# tables and the packed systems (`rrnav.py emit`), R3D's projection and the
+# simulation's offsets
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc
+$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrnav.py emit --out $(RRGEN)
 $(RRGEN)/rrsim.inc: tools/rrsim.py | $(BUILD)
 	python3 tools/rrsim.py emit $(RRGEN)
 # SND (REGULUS-SPEC 13): the patches, effects and songs compiled out of

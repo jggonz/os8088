@@ -429,7 +429,7 @@ sh_setup:
     mov cl, 3                       ; choices on the row: three ships...
     cmp bl, 2
     jb .nc
-    mov cl, FA_NPUBLIC              ; ...or SHL's areas
+    mov cl, FA_NPUBLIC + 1          ; ...or SHL's areas, and the SYSTEM
 .nc:
     mov al, [sh_pl + bx]
     cmp ah, S_LEFT
@@ -467,8 +467,15 @@ sh_setup:
     mov [es:RRST_SCEN + RRSN_SEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW
     mov al, [sh_ar]
+    cmp al, FA_NPUBLIC              ; THE SYSTEM (17.7, Wave N4): a SYSTEM
+    je .sys                         ; flight at its first station, no enemy
     mov [es:RRST_SCEN + RRSN_AREA], al
     mov al, RRMO_FLIGHT
+    jmp sh_mode_go
+.sys:
+    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS
+    mov byte [es:RRST_SCEN + RRSN_AREA], 0  ; (FLT's area EMPTY: NAV's sky)
+    mov al, RRMO_SYSTEM
     jmp sh_mode_go
 
 ; sh_sel - SI -> the preset of the selected row's ship (player or enemy; the
@@ -519,6 +526,10 @@ sh_rows:
     cmp bl, 2
     jb .nm
     mov si, fa_names
+    cmp byte [sh_ar], FA_NPUBLIC
+    jne .nm
+    mov si, sh_s_sys                ; (the SYSTEM's: one name, at index 0)
+    xor ax, ax
 .nm:
     add si, ax
     mov cx, 7
@@ -751,6 +762,11 @@ sh_flight:
     mov al, [es:FS_result]
     or al, al
     jz .x
+    cmp byte [sh_mode], RRMO_FLIGHT ; a SYSTEM flight's encounter that ends
+    je .rs                          ; any way but your death dissolves (12.8):
+    cmp al, FRES_LOST               ; the flight goes on (Wave N4)
+    jne .x
+.rs:
     mov [sh_res], al                ; the fight is over: when, and how long
     mov ax, [sh_now]                ; it took
     mov [sh_rtick], ax
@@ -1183,8 +1199,9 @@ sh_note:                            ; SI -> a NUL-ended text (< 20): shown
     inc cx
     xor al, al
     rep stosb
-    inc byte [sh_nser]
-    jnz .s
+    inc byte [sh_nser]              ; SHL's serials are 1..7Fh: NAV's (the
+    and byte [sh_nser], 7Fh         ; message line, 17.6) have bit 7, and
+    jnz .s                          ; sh_notet expires only SHL's own
     inc byte [sh_nser]
 .s:
     mov al, [sh_nser]
@@ -1194,8 +1211,11 @@ sh_note:                            ; SI -> a NUL-ended text (< 20): shown
     ret
 sh_notet:                           ; a note's time is up
     mov es, [rr_ctx + RRC_SCENE]
-    cmp byte [es:RRSI + RRSI_NOTE], 0
+    mov al, [es:RRSI + RRSI_NOTE]
+    or al, al
     je .x
+    cmp al, [sh_nser]
+    jne .x
     mov ax, [sh_now]
     sub ax, [sh_ntick]
     cmp ax, SH_NOTET
@@ -2102,6 +2122,7 @@ sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
 sh_s_esc:   db 'O OPTIONS  ESC QUITS', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
+sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells)
 sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
 sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)

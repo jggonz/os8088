@@ -2326,6 +2326,55 @@ def system_tick(st, sy, inp):
     return out, ev, S.tick(st, out)
 
 
+def spine_step(st, sy, word, cnt, log=None):
+    """The spine's RRMB_STEP (and a frame's ticks): `cnt` ticks of a SYSTEM
+    or JUMP row from ONE sampled word - a tick whose NAV substituted the
+    word (RRSV_SETINP) leaves it for the next tick of the same step, as
+    rr_inp does. -> [the words FLT flew by]; `log` gets (NavEv, FLT's events)"""
+    out = []
+    w = word
+    for _ in range(cnt):
+        w, ev, fev = system_tick(st, sy, w)
+        out.append(w)
+        if log is not None:
+            log.append((ev, fev))
+    return out
+
+
+def _with_nav(sy, fn, *a, **k):
+    """fn (rrsim.record or play) with every tick a SYSTEM row's: NAV's, then
+    FLT's. A recording keeps the words FLT flew by, and nav_tick hands a
+    recorded word back unchanged (step 9's rule), which this asserts."""
+    orig = S.tick
+
+    def t(st, inp):
+        out, ev = nav_tick(st, sy, inp)
+        assert out == inp, 'a recorded word NAV would change: %04X -> %04X' % (inp, out)
+        return orig(st, out)
+    S.tick = t
+    try:
+        return fn(*a, **k)
+    finally:
+        S.tick = orig
+
+
+def record_system(start, words, sy, player=0, events=None):
+    """A SYSTEM flight's .RRC format 2 (17.14): rrsim.record over FLT's
+    words, the system record after the start state. -> (bytes, final)"""
+    return _with_nav(sy, S.record, start, words, scenario=player << 8 | 0xFF,
+                     sysrec=system_bytes(sy), events=events)
+
+
+def play_system(data):
+    """Replays a SYSTEM flight's .RRC (its system record must be one this
+    file knows) -> rrsim.play's (ok, message, final)."""
+    h = S.parse_rrc(data)
+    for sy in (KESTREL,):
+        if bytes(h['sysrec']) == system_bytes(sy):
+            return _with_nav(sy, S.play, data)
+    return False, 'a system record this file does not know', None
+
+
 def new_flight(sy, player='fighter', seed=1):
     """A SYSTEM flight's start as the guest's setup tick leaves it: NAV's
     block (nav_init) and rrsim.new_system's simulation, its station the
@@ -2398,6 +2447,110 @@ def sel_text(sy, P, i):
 
 
 KIND3 = ['---', 'SUN', 'PLN', 'NEB', 'STN', 'GAT', 'BLT', 'BCN', 'WRK']
+
+NV_STREAK_T = 256       # a jump's dust is STREAKS while the destination's disc is
+#                         under this tangent (3.6 degrees), then DOTS: N3's
+#                         measured cost (17.9.1) - streaks over a near-full disc
+#                         are over the frame's budget on CGA and Hercules
+NV_JDUST = 12           # a jump's particles
+
+
+def bd_fields(sy, poi, d, t, W, light):
+    """THE BACKDROP NAV writes (17.9; rrnav.asm nv_bdw): POI `poi` along
+    world direction d at drawn tangent t; `light` the light's direction as
+    the frame's table has it (None: none). -> {offset in RRSC_BD: bytes}"""
+    import struct
+    p = sy['pois'][poi]
+    ink = T.ink(T.MAT[p['mat']], p['shade'])
+    v = to_view(W, d)
+    out = {}
+    if p['kind'] == K_NEBULA:
+        a = min(range(3), key=lambda i: abs(d[i]))
+        e = [16384 if i == a else 0 for i in range(3)]
+        U = unit14(cross14(e, d))
+        V = cross14(d, U)
+        Uv, Vv = to_view(W, U), to_view(W, V)
+        out[0] = bytes([3, len(S.NEB_BLOBS[0])])
+        for k, (ush, vsh, r, mat, shade) in enumerate(S.NEB_BLOBS[0]):
+            b = list(v)
+            for sh, vec in ((ush, Uv), (vsh, Vv)):
+                if sh & 0x7F:
+                    for c in range(3):
+                        e_ = vec[c] >> (sh & 0x7F)
+                        b[c] = b[c] - e_ if sh & 0x80 else b[c] + e_
+            out[8 + 10 * k] = struct.pack('<hhhHB', *b, r, S.MAT_IDS[mat] * 8 + shade)
+        return out
+    out[0] = bytes([1 if p['kind'] == K_SUN else 2, 1])
+    out[8] = struct.pack('<hhhHB', *v, t, ink)
+    if p['kind'] == K_PLANET:
+        nx, ny, ph = 57, 95, 0
+        if light is not None:
+            L = to_player(W, light)
+            ax, ay = (-L[0]) >> 7, L[1] >> 7
+            if abs(ax) + abs(ay) >= 8:
+                nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
+            ph = max(-127, min(127, -((dot14(light, d) * 127) >> 14)))
+        out[2] = struct.pack('<bbBb', nx, ny, T.ink(T.MAT['night'], 1), ph)
+    return out
+
+
+def nav_packet(st, sy, g, row, tables=None):
+    """THE FRAME'S PACKET as NAV writes it (rrnav.asm nv_fsys, nv_fjump):
+    row 'system' - the backdrop of the area's pick into a packet FLT left
+    without one, and the marker list with the overlay in effect (AREA,
+    SPOOL); row 'jump' - the destination's disc (its TRUE sky, near) once it
+    is one, the glare marks (the destination's mark while it is not a disc),
+    streaks while its tangent is under NV_STREAK_T. `tables` (jump): the
+    frame's direction table, [d or None] a POI - the tick's round robin of
+    true skies (cosmetic, read off the guest). -> dict(bd={off: bytes} or
+    None, marks=[...] (navx_markers' rows) or None, streak)"""
+    nv = NavView(st.nav)
+    W = [st.WX, st.WY, st.WZ]
+    out = dict(bd=None, marks=None, streak=0)
+    if row == 'system':
+        dirs = poi_dirs(sy, nv.P, nv.items())
+        it = nav_pick(st, sy)
+        if it is not None:
+            out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
+                                  dirs[sy['light']])
+        f = nv.flags
+        if f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode in (NM_AREA, NM_SPOOL):
+            out['marks'] = navx_markers(nav_marks(st, sy, g))
+        out['big'] = big_level(st, g)
+        if out['big'] and out['marks'] is None:
+            out['marks'] = []
+        return out
+    dest = nv.dest
+    sel, skip = dest, None
+    out['streak'] = RRSNXF_STREAK
+    e = tables[dest]
+    if e is not None and is_body(sy['pois'][dest]):
+        p = sy['pois'][dest]
+        t = disp_tan(p['kind'], e[1], True)
+        if p['kind'] != K_PLANET or t >= T_GLARE:
+            if t >= NV_STREAK_T:
+                out['streak'] = 0
+            sel, skip = None, dest
+            lt = tables[sy['light']]
+            out['bd'] = bd_fields(sy, dest, e[0], t, W, lt[0] if lt else None)
+    dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
+    out['marks'] = navx_markers(markers(sy, dd, W, g, sel, None, style=MK_GLARE))
+    return out
+
+
+RRSNXF_STREAK = 1
+BIG_G = {'1bpp': 4, '2bpp': 4, 'planar16': 8}   # the dock's growth, g/32: x1.125
+#   on CGA and Hercules, x1.25 on the planar card (N3's measured fit, 17.9.1)
+
+
+def big_level(st, g):
+    """THE LOCAL OBJECT CLOSE UP: no enemy and inside DOCK_HU, object 1's
+    level ORed with RRSOL_BIG | gr << 2, gr = gmax (DOCK_HU - lrange) /
+    DOCK_HU (0: none). -> the bits, or 0"""
+    if st.flags & S.SF_ENEMY or not st.lkind or st.lrange >= DOCK_HU:
+        return 0
+    gr = BIG_G[g['fmt']] * (DOCK_HU - st.lrange) // DOCK_HU
+    return 0x80 | gr << 2 if gr else 0
 
 
 def emit_tick():

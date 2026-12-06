@@ -281,13 +281,15 @@ def frame_check(m, p, ref, fs, area, tag, what):
 
 
 def steps(m, p, ref, script, tag, what, events=None):
-    """Step a script in guest and reference; compare after each step."""
+    """Step a script in guest and reference; compare after each step. A
+    SYSTEM flight's tick is NAV's and then FLT's (rrnav.spine_step: NAV
+    ticks first in the row and may hand FLT another word, Wave N4)."""
     for inp, cnt in script:
         mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
-        for _ in range(cnt):
-            ev = rrsim.tick(ref, inp)
-            if events is not None:
-                events.append(ev)
+        log = []
+        rrnav.spine_step(ref, rrnav.KESTREL, inp, cnt, log)
+        if events is not None:
+            events.extend(fev for _, fev in log)
         _, st = state_block(m, p)
         if not check(blocks(st) == want(ref),
                      "%s: %s: after input %04X x %d (tick %d) the guest "
@@ -315,15 +317,14 @@ def system(m, p, tag):
     mailbox(p, K["RRMB_HOST"], 1)
     d, st0 = state_block(m, p)
     seg = d["segs"]["STATE"]
-    nav0 = st0[K["RRST_NAV"]:K["RRST_NAV"] + NVB["SIZE"]]
     scen = bytes([I.SHIP_NAMES.index(pl), 0]) + struct.pack("<H", seed) + \
         bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], area])
     _poke(m, seg, K["RRST_SCEN"], scen)
     r = p.mode("SYSTEM")
     check(r == 0 and p.block()["mode"] == K["RRMO_SYSTEM"],
           "%s: RRMB_MODE SYSTEM answered %04X" % (tag, r))
-    mailbox(p, K["RRMB_STEP"], 0, 1)        # the setup tick
-    ref = rrsim.new_system(pl, seed, nav=nav0)
+    mailbox(p, K["RRMB_STEP"], 0, 1)        # the setup tick: NAV's block
+    ref = rrnav.new_flight(rrnav.KESTREL, pl, seed)     # anew, then FLT's
     _, st = state_block(m, p)
     if not check(blocks(st) == want(ref), "%s: the SYSTEM setup: the guest "
                  "blocks are not rrsim.new_system (first difference at %s)"
@@ -359,8 +360,7 @@ def system(m, p, tag):
     _, st = state_block(m, p)
     gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]
     ran = (gt - ref.tick) & 0xFFFF
-    for _ in range(ran):                    # the clock's ticks, no keys
-        rrsim.tick(ref, 0)
+    rrnav.spine_step(ref, rrnav.KESTREL, 0, ran)  # the clock's ticks, no keys
     if not check(0 < ran < 2000 and blocks(st) == want(ref),
                  "%s: after the return door the flight did not CONTINUE: "
                  "%d ticks ran, the blocks differ from the reference advanced "
