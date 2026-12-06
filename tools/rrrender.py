@@ -296,6 +296,10 @@ def mesh_transform(obj, g):
         return None
     cx16, cy16 = pc
     S = T.scale_for_range(obj["range"])
+    big = bool(obj.get("big"))              # RRSOL_BIG (REGULUS-SPEC 17.9): a
+    if big:                                 # LARGE object - its scale grown by
+        S += (S >> 5) * obj.get("grow", 0)  # g/32 (x1.25: g = 8), its x in
+        assert S < 65536, S                 # 1/128 px (R3D's patched xform)
     Px = T.hi16(S, g["F7x"])                 # MUL: floor(S*F7/65536), < 32768
     Py = T.hi16(S, g["F7y"])
     rx16 = (L["radius"] * Px) >> 6           # bounding radius, 1/16 px
@@ -306,7 +310,9 @@ def mesh_transform(obj, g):
     B = obj["basis"]
     # one lattice step in 1/256 px (IMUL high word); a vertex sums three
     # exact multiples k*s, which R3D builds by repeated addition
-    sx = [T.hi16(B[i][0], Px) for i in range(3)]
+    # (BIG: x a lattice step in 1/128 px, hi16(B, Px >> 1), and SAR 3 below:
+    # y stays 1/256, a station's height being under 128 rows on every view)
+    sx = [T.hi16(B[i][0], Px >> 1 if big else Px) for i in range(3)]
     sy = [T.hi16(B[i][1], Py) for i in range(3)]
     xo, yo = g["w"] << 7, g["h"] >> 1
     sv = []
@@ -314,7 +320,7 @@ def mesh_transform(obj, g):
         X = v[0] * sx[0] + v[1] * sx[1] + v[2] * sx[2]      # 1/256 px, a word
         Y = v[0] * sy[0] + v[1] * sy[1] + v[2] * sy[2]
         assert -32768 <= X < 32768 and -32768 <= (cy16 & 15) * 16 + 128 + Y < 32768, (X, Y, cy16)
-        vx16 = cx16 + (X >> 4)                              # SAR 4
+        vx16 = cx16 + (X >> (3 if big else 4))              # SAR 4 (BIG: SAR 3)
         # x kept at 1/256 px (24-bit, absolute in the view); y rounded to a
         # row: R3D adds (cy16 SAR 4) + h/2 to the high byte of
         # ((cy16 & 15) << 4) + 128 + Y, which is this exactly
@@ -519,23 +525,33 @@ def disc_verts(cxp, cyp, rx, ry):
         S(k), C(k) = s, c of the quadrant's mirror index, with its signs
         x16 = cxp * 16 - S(k),  row = cyp + ((8 - C(k)) SAR 4)
     -> (N, [(x16, x16 << 4, row)]): polygon()'s (vx16, x256, row)."""
-    n = T.DISC_N(ry)
-    q, t = n // 4, T.DISC_SIN8[n]
-    s = [(t[i] * rx) >> 4 for i in range(q + 1)]
-    c = [(t[q - i] * ry) >> 4 for i in range(q + 1)]
+    n, s, c = disc_quarter(rx, ry)
     out = []
     for k in range(n):
-        if k <= q:
-            S, C = s[k], c[k]
-        elif k <= 2 * q:
-            S, C = s[2 * q - k], -c[2 * q - k]
-        elif k <= 3 * q:
-            S, C = -s[k - 2 * q], -c[k - 2 * q]
-        else:
-            S, C = -s[n - k], c[n - k]
+        S, C = disc_SC(n, s, c, k)
         x16 = cxp * 16 - S
         out.append((x16, x16 << 4, cyp + ((8 - C) >> 4)))
     return n, out
+
+
+def disc_quarter(rx, ry):
+    """-> (N, s, c): the N-gon's quarter turn of products (disc_verts)."""
+    n = T.DISC_N(ry)
+    q, t = n // 4, T.DISC_SIN8[n]
+    return n, [(t[i] * rx) >> 4 for i in range(q + 1)], [(t[q - i] * ry) >> 4 for i in range(q + 1)]
+
+
+def disc_SC(n, s, c, k):
+    """Vertex k's (S, C), 1/16 pixel, from its quadrant's mirror (disc_verts)."""
+    q = n // 4
+    k %= n
+    if k <= q:
+        return s[k], c[k]
+    if k <= 2 * q:
+        return s[2 * q - k], -c[2 * q - k]
+    if k <= 3 * q:
+        return -s[k - 2 * q], -c[k - 2 * q]
+    return -s[n - k], c[n - k]
 
 
 def draw_disc(fr, d, g):
@@ -576,7 +592,7 @@ def planet_sun_vertex(n, nx, ny):
     return best[1]
 
 
-def draw_planet(fr, d, g):
+def draw_planet(fr, d, g, phased=False):
     """A planet is HALF LIT, the terminator straight through the centre at
     right angles to the light (the night vector gives the direction only):
     the N-gon cut through the two vertices a quarter turn either side of the
@@ -593,8 +609,59 @@ def draw_planet(fr, d, g):
     lit = T.ink(_mat(d["mat"]), d.get("shade", 5))
     dark = T.ink(_mat(d.get("nightmat", "night")), d.get("nightshade", 0))
     c = (dg[0] * 16, dg[0] * 256, dg[1])
-    polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
-    polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
+    ph = phase_of(d.get("phase", 0)) if phased else 0
+    if ph == 0:
+        polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
+        polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
+        return
+    if ph == PHASE_FULL:                    # full: the whole disc lit
+        polygon(fr, v, lit)
+        return
+    # GIBBOUS (ph > 0): the night half as today, then the LIT side over it - the
+    # sun's half and the terminator's half-ellipse, one convex polygon; a
+    # CRESCENT (ph < 0) the other way round: the lit half, then the dark side
+    # over it. Every pixel of the disc once, and the half-ellipse's twice.
+    t = abs(ph)
+    nq, sq, cq = disc_quarter(dg[2], dg[3])
+    if ph > 0:
+        polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
+        polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)]
+                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(q + 1, 3 * q)], lit)
+    else:
+        polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
+        polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)]
+                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(3 * q + 1, 5 * q)], dark)
+
+
+PHASE_FULL = 127       # RRSB_PHASE 127: the whole disc lit, one polygon
+PHASE_RIM = 108        # a phase under -PHASE_RIM is drawn AS -PHASE_RIM: a NEW
+                       # planet keeps a hairline crescent of limb. A dark disc
+                       # on a black sky is no disc at all - the night ink is
+                       # black on the CGA and a sparse dither on Hercules - so
+                       # the limb is what shows the planet is there (17.9)
+
+
+def phase_of(p):
+    """RRSB_PHASE as R3D reads it: a signed byte, clamped to -PHASE_RIM."""
+    p = p - 256 if p > 127 else p
+    return max(-PHASE_RIM, p)
+
+
+def phase_vtx(dg, n, s, c, ks, k, t):
+    """The TERMINATOR's point for vertex k (REGULUS-SPEC 17.9): the chord
+    through vertices ks +- N/4 halves the disc; k's mirror across it is m =
+    2 ks + N/2 - k, and the point is k pulled toward its mirror by the phase
+    t = |RRSB_PHASE| (0..126) - the half-ellipse through the chord's ends whose
+    other semi-axis is t/128 of the radius:
+        S' = ((128 + t) S(k) + (128 - t) S(m)) SAR 8     (IMUL, ADD, SAR)
+        C' likewise;  x16 = cxp * 16 - S',  row = cyp + ((8 - C') SAR 4)
+    as disc_verts makes a vertex of (S, C)."""
+    sk, ck = disc_SC(n, s, c, k)
+    sm, cm = disc_SC(n, s, c, 2 * ks + n // 2 - k)
+    S_ = ((128 + t) * sk + (128 - t) * sm) >> 8
+    C_ = ((128 + t) * ck + (128 - t) * cm) >> 8
+    x16 = dg[0] * 16 - S_
+    return (x16, x16 << 4, dg[1] + ((8 - C_) >> 4))
 
 
 def draw_nebula(fr, d, g):
@@ -617,11 +684,15 @@ def backdrop_box(bd, g):
     return px_box(g, *b) if b else None
 
 
-def draw_backdrop(fr, bd, g, lace=False):
+def draw_backdrop(fr, bd, g, lace=False, phased=False):
     """lace: INTERLACED (REGULUS-SPEC 11.3.1, the packet's RRSF_ILACE) - every
-    disc's polygon spans on EVEN view rows only; a sun's flare whole."""
+    disc's polygon spans on EVEN view rows only; a sun's flare whole.
+    phased: a planet's RRSB_PHASE is drawn (a packet with RRSF_NAVX)."""
     fr.lace = lace
-    {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[bd["kind"]](fr, bd, g)
+    if bd["kind"] == "planet":
+        draw_planet(fr, bd, g, phased)
+    else:
+        {"sun": draw_sun, "nebula": draw_nebula}[bd["kind"]](fr, bd, g)
     fr.lace = False
 
 
@@ -811,6 +882,108 @@ def draw_mark(fr, mk, j, seq):
 
 
 # =====================================================================
+# THE NAV EXTENSION (REGULUS-SPEC 17.9: a packet with RRSF_NAVX, the scene
+# dict's "navx"): MARKERS round points of interest, the dust as STREAKS, a
+# SUB-WINDOW; and two fields it unlocks - a planet's PHASE (draw_planet) and
+# a LARGE object (mesh_transform's "big"). Without "navx" none of it is read.
+#   "navx": {"markers": [[x, y, half, style, ink, tag], ...],   # at most 8
+#            "streak": bool,                 # RRSNXF_STREAK
+#            "sub": [xb, y, wb, h] or None}  # view bytes and rows; None/w 0:
+#                                            # the whole view
+# =====================================================================
+
+NAVX_MAXMARK = 8       # rrabi RRSNX_MAXMARK
+NM_GLARE, NM_SQUARE, NM_SELECT, NM_EDGE = 0, 1, 2, 3     # rrabi RRNM_*
+STREAK_MAX = 12        # streaks at most (the first 12 particles: a jump's 12)
+STREAK_LMAX = 64       # pixels: a longer step is no streak (it bounds a
+                       # streak's pieces at 4, the frame's at 124, RRD_MAXLRECT)
+
+
+def mark_hwq(g):
+    """A marker's half-width per row of half-height, 8.8: (fx16 << 8) // fy16
+    (DIV, at the geometry) - square on the glass."""
+    return (g["fx16"] << 8) // g["fy16"]
+
+
+def marker_lines(mk, g):
+    """A MARKER (REGULUS-SPEC 17.9) as lines in its ink's DOT colour, each
+    horizontal or vertical (R3D's line takes them by its row and column
+    paths), and its box: -> ([(x0, y0, x1, y1)], (x0, r0, x1, r1) view
+    pixels, exclusive ends). hw = (half * mark_hwq) >> 8 (MUL).
+        GLARE   a 5-pixel plus: (x-1..x+1, y), (x, y-1..y+1)
+        SQUARE  the outline of [x - hw, x + hw] x [y - half, y + half]: its
+                top and bottom rows, and (half >= 2) its sides between them
+        SELECT  SQUARE, and inside it (half >= 4) the square of hw - d,
+                half - 2, d = (2 * mark_hwq) >> 8: doubled
+        EDGE    SQUARE and its centre pixel (the selection, its centre pinned
+                inside the view's border by NAV)"""
+    x, y, half, style = mk[0], mk[1], mk[2], mk[3]
+    q = mark_hwq(g)
+    if style == NM_GLARE:
+        return [(x - 1, y, x + 1, y), (x, y - 1, x, y + 1)], (x - 1, y - 1, x + 2, y + 2)
+
+    def sq(hw, h):
+        out = [(x - hw, y - h, x + hw, y - h), (x - hw, y + h, x + hw, y + h)]
+        if h >= 2:
+            out += [(x - hw, y - h + 1, x - hw, y + h - 1), (x + hw, y - h + 1, x + hw, y + h - 1)]
+        return out
+    hw = (half * q) >> 8
+    ln = sq(hw, half)
+    if style == NM_SELECT and half >= 4:
+        ln += sq(hw - ((2 * q) >> 8), half - 2)
+    elif style == NM_EDGE:
+        ln.append((x, y, x, y))
+    return ln, (x - hw, y - half, x + hw + 1, y + half + 1)
+
+
+def draw_marker(fr, mk, g):
+    for x0, y0, x1, y1 in marker_lines(mk, g)[0]:
+        line(fr, x0, y0, x1, y1, mk[4])
+
+
+def marker_box(mk, g):
+    """A marker's piece: its box, px_box-clamped (None: off the view)."""
+    return px_box(g, *marker_lines(mk, g)[1])
+
+
+def streak_lines(old, new, g):
+    """The dust as STREAKS (RRSNXF_STREAK): particle j (the first STREAK_MAX)
+    is a line in its layer's dust DOT colour from where it was (old, before
+    advance) to where it is - when its layer is unchanged (a respawn draws a
+    new one: 7 in 8 are told so), it moved OUTWARD on both axes (x0 >= 0 ? x1
+    >= x0 : x1 <= x0, y likewise, 1/64 px: a respawn rarely does) and no
+    farther than STREAK_LMAX pixels either way. Pixels as dust_pixel. ->
+    [(x0, y0, x1, y1, layer)], the streaks drawn, in particle order."""
+    out = []
+    for (X0, Y0, L0), (X1, Y1, L1) in zip(old[:STREAK_MAX], new[:STREAK_MAX]):
+        if L0 != L1:
+            continue
+        if not (X1 >= X0 if X0 >= 0 else X1 <= X0) or not (Y1 >= Y0 if Y0 >= 0 else Y1 <= Y0):
+            continue
+        a, b = dust_pixel((X0, Y0), g), dust_pixel((X1, Y1), g)
+        if abs(b[0] - a[0]) > STREAK_LMAX or abs(b[1] - a[1]) > STREAK_LMAX:
+            continue
+        out.append((a[0], a[1], b[0], b[1], L1))
+    return out
+
+
+def sub_geom(g, sub):
+    """The SUB-WINDOW's geometry (RRSNX_SUB*: x, w in view bytes, y, h in
+    rows; REGULUS-SPEC 17.9): the same focal lengths, its own centre - R3D
+    draws a packet there as in a view of that size whose row 0 is the view's
+    row y and byte 0 its byte x. None: the whole view (w 0, or a window that
+    does not fit: x + w past the view's bytes, y + h past its rows, y not a
+    multiple of 4 - the Hercules banks', and the interlace's, parity)."""
+    if not sub or not sub[2] or not sub[3]:
+        return None
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    xb, y, wb, h = sub
+    if xb + wb > g["w"] // ppb or y + h > g["h"] or y & 3:
+        return None
+    return dict(g, w=wb * ppb, h=h)
+
+
+# =====================================================================
 # Dust (COMBAT-PLAN 4.12): the classic screen-space star dust. Its state is
 # in the packet - (x, y) in 1/64 view pixel from the view's centre and a
 # layer 0..7 a particle - and R3D ADVANCES it, every packet it draws, by the
@@ -876,6 +1049,15 @@ def advance(scene, adapter):
     dust = scene.get("dust") or []
     if not dust:
         return scene
+    nx = scene.get("navx")
+    if nx:                                  # the NAV extension (17.9): the dust
+        g = sub_geom(g, nx.get("sub")) or g  # of a sub-window is its; STREAKS
+        if nx.get("streak"):                # step the first STREAK_MAX alone
+            k = min(len(dust), STREAK_MAX)  # and keep where they were
+            a = advance(dict(scene, dust=dust[:k], navx=None), g)
+            return dict(scene, dust=[list(p) for p in a["dust"]] + [list(p) for p in dust[k:]],
+                        dseed=a["dseed"], dust_old=None if scene.get("dseed", 0) == 0
+                        else [list(p) for p in dust[:k]])
     c = dust_consts(g)
     W32, H32 = c["W32"], c["H32"]
     w, h = g["w"], g["h"]
@@ -1002,9 +1184,48 @@ def line_dirty(cur, prev):
 def render(scene, adapter, prev=None):
     """Scene -> Frame, the scene AS GIVEN (R3D draws advance(scene)). `prev`:
     the previous Frame on the same page, whose boxes and dust R3D erased
-    (they join the dirty list) - so COMPOSE starts black."""
+    (they join the dirty list) - so COMPOSE starts black.
+    A SUB-WINDOW (the scene's navx "sub", sub_geom): the scene is drawn as in
+    a view of the window's size, and that frame put at the window's place in
+    a black view, every rectangle of its lists moved there. R3D FORGETS its
+    histories when the window changes (to one, from one, or another one) and
+    clears COMPOSE black - on a page, the window's rectangle on both pages:
+    the rest of the view is the panel's - so `prev` counts only when it was
+    drawn in the same window."""
     g = T.ADAPTERS[adapter] if isinstance(adapter, str) else adapter
+    nx = scene.get("navx")
+    sg = sub_geom(g, nx.get("sub")) if nx is not None else None
+    key = tuple(nx["sub"]) if sg else None
+    if prev is not None and getattr(prev, "subkey", None) != key:
+        prev = None                         # (the window changed: no history)
+    if sg is None:
+        fr = _render(scene, g, prev)
+        fr.subkey = None
+        return fr
+    inner = _render(scene, sg, prev.inner if prev is not None else None)
     fr = Frame(g)
+    xb, y0 = nx["sub"][0], nx["sub"][1]
+    if g["fmt"] == "planar16":
+        xo, n = xb * 4, sg["w"] // 2
+    else:
+        xo, n = xb, nx["sub"][2]
+    for r in range(sg["h"]):
+        fr.buf[(y0 + r) * fr.stride + xo:(y0 + r) * fr.stride + xo + n] = \
+            inner.buf[r * inner.stride:r * inner.stride + n]
+    mv = lambda r: (r[0] + xb, r[1] + y0, r[2] + xb, r[3] + y0) + tuple(r[4:])   # noqa: E731
+    fr.dirty = [mv(r) for r in inner.dirty]
+    fr.ldirty = [mv(r) for r in inner.ldirty]
+    fr.dots = [(r + y0, x + xb) for r, x in inner.dots]
+    fr.dustdots = [(r + y0, x + xb) for r, x in inner.dustdots]
+    fr.spans = [(r + y0, a + xb * fr.ppb, b + xb * fr.ppb, c) for r, a, b, c in inner.spans]
+    fr.slots, fr.lpieces, fr.bdlace = inner.slots, inner.lpieces, inner.bdlace
+    fr.inner, fr.subkey = inner, key
+    return fr
+
+
+def _render(scene, g, prev):
+    fr = Frame(g)
+    nx = scene.get("navx") or {}
     light = scene.get("light", (0, 0, -16384))
     marks = scene.get("marks", [])[:4]
     seq = scene.get("seq", 0)
@@ -1015,6 +1236,8 @@ def render(scene, adapter, prev=None):
         if o is None:                       # a place held (R3D: a model it
             continue                        # does not carry is culled)
         o = dict(o, light=light)
+        if scene.get("navx") is None:       # (RRSOL_BIG is read under RRSF_NAVX)
+            o["big"] = False
         t = mesh_transform(o, g)
         if t:
             slots[1 + i] = mesh_box(t, g)
@@ -1028,18 +1251,27 @@ def render(scene, adapter, prev=None):
     lines = scene.get("lines", [])[:8]
     lpieces = [line_pieces(ln, g) for ln in lines]
     # 1. dust, skipping pixels inside a live box (the backdrop's, the objects')
+    #    - or, as STREAKS (17.9), each a line from where it was, drawn first
+    #    like the dust (the backdrop and the meshes over it), no dot at all
     p = fr.ppb
     live = [b for b in slots[:3] if b]
-    for d in scene.get("dust", []):
-        x, y = dust_pixel(d, g)
-        if not (0 <= x < g["w"] and 0 <= y < g["h"]):
-            continue
-        if any(b[0] * p <= x < b[2] * p and b[1] <= y < b[3] for b in live):
-            continue
-        fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
+    streaks = []
+    if nx.get("streak"):
+        if scene.get("dust_old"):
+            streaks = streak_lines(scene["dust_old"], scene.get("dust", []), g)
+        for x0, y0, x1, y1, L in streaks:
+            line(fr, x0, y0, x1, y1, T.ink(T.MAT["dust"], L))
+    else:
+        for d in scene.get("dust", []):
+            x, y = dust_pixel(d, g)
+            if not (0 <= x < g["w"] and 0 <= y < g["h"]):
+                continue
+            if any(b[0] * p <= x < b[2] * p and b[1] <= y < b[3] for b in live):
+                continue
+            fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
     # 2. backdrop, then meshes far to near
     if bd:
-        draw_backdrop(fr, bd, g, lace)
+        draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None)
     for _, t in objs:
         draw_mesh(fr, t, t["flash"])
     # 3. lines
@@ -1051,6 +1283,16 @@ def render(scene, adapter, prev=None):
     for j, mk in enumerate(marks):
         draw_mark(fr, mk, j, seq)
         lpieces.append([mark_box(mk, j, seq, g)])
+    # 5. (17.9) the streaks' pieces after the marks', a line's each; then the
+    # MARKERS, drawn after the marks, ALL their pieces one line slot's (a
+    # marker is one piece, its box: at most 8, a slot's LINE_MAXPIECE)
+    for ln in streaks:
+        lpieces.append(line_pieces(ln, g))
+    mks = (nx.get("markers") or [])[:NAVX_MAXMARK]
+    for mk in mks:
+        draw_marker(fr, mk, g)
+    if mks:
+        lpieces.append([marker_box(mk, g) for mk in mks])
     fr.slots = slots
     fr.lpieces = lpieces
     # the box is interlaced - erased and copied on its even rows - but a
@@ -1174,6 +1416,8 @@ def pack_scene(scene, flags=1, seq=0):
     objs = scene.get("objects", [])[:K["RRSC_MAXOBJ"]]
     if scene.get("interlace"):
         flags |= K["RRSF_ILACE"]
+    if scene.get("navx") is not None:       # the NAV extension: pack_navx's
+        flags |= K["RRSF_NAVX"]             # bytes go at RRSNX (17.9)
     b[K["RRSC_FLAGS"]] = flags
     b[K["RRSC_NOBJ"]] = len(objs)
     struct.pack_into("<H", b, K["RRSC_SEQ"], seq & 0xFFFF)
@@ -1185,7 +1429,8 @@ def pack_scene(scene, flags=1, seq=0):
             continue
         mid = o["model"] if isinstance(o["model"], int) else MODEL_IDS.index(o["model"])
         b[p + K["RRSO_MODEL"]] = mid
-        b[p + K["RRSO_LEVEL"]] = o.get("level", 0)
+        b[p + K["RRSO_LEVEL"]] = o.get("level", 0) | (
+            K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else 0)
         struct.pack_into("<3h", b, p + K["RRSO_CENTRE"], *o["centre"])
         struct.pack_into("<9h", b, p + K["RRSO_BASIS"], *[c for ax in o["basis"] for c in ax])
         struct.pack_into("<H", b, p + K["RRSO_RANGE"], o["range"])
@@ -1199,6 +1444,7 @@ def pack_scene(scene, flags=1, seq=0):
             b[p + K["RRSB_NIGHTX"]] = bd["night"][0] & 255
             b[p + K["RRSB_NIGHTY"]] = bd["night"][1] & 255
             b[p + K["RRSB_NIGHTINK"]] = _ink_of(bd.get("nightmat", "night"), bd.get("nightshade", 0))
+            b[p + K["RRSB_PHASE"]] = bd.get("phase", 0) & 255
         for j, d in enumerate(blobs):
             q = p + K["RRSB_BLOB"] + j * K["RRSD_SIZE"]
             struct.pack_into("<3hH", b, q + K["RRSD_DIR"], *(list(d["dir"]) + [d["radius"]]))
@@ -1223,6 +1469,33 @@ def pack_scene(scene, flags=1, seq=0):
     return bytes(b)
 
 
+def pack_navx(scene):
+    """The scene's navx as the RRSNX_SIZE bytes at RRSNX (REGULUS-SPEC 17.9)."""
+    K = abi_equs()
+    nx = scene.get("navx") or {}
+    b = bytearray(K["RRSNX_SIZE"])
+    mks = (nx.get("markers") or [])[:K["RRSNX_MAXMARK"]]
+    b[K["RRSNX_NMARK"]] = len(mks)
+    b[K["RRSNX_FLAGS"]] = K["RRSNXF_STREAK"] if nx.get("streak") else 0
+    sub = nx.get("sub") or (0, 0, 0, 0)
+    b[K["RRSNX_SUBX"]:K["RRSNX_SUBX"] + 4] = bytes(sub)
+    for j, mk in enumerate(mks):
+        x, y, half, style, ink_ = mk[:5]
+        struct.pack_into("<hhBBBB", b, K["RRSNX_MARK"] + j * K["RRSNM_SIZE"], x, y, half, style,
+                         ink_, mk[5] if len(mk) > 5 else 0)
+    return bytes(b)
+
+
+def unpack_navx(b):
+    """RRSNX_SIZE bytes -> the scene's navx dict."""
+    K = abi_equs()
+    mks = [list(struct.unpack_from("<hhBBBB", b, K["RRSNX_MARK"] + j * K["RRSNM_SIZE"]))
+           for j in range(min(b[K["RRSNX_NMARK"]], K["RRSNX_MAXMARK"]))]
+    sub = list(b[K["RRSNX_SUBX"]:K["RRSNX_SUBX"] + 4])
+    return {"markers": mks, "streak": bool(b[K["RRSNX_FLAGS"]] & K["RRSNXF_STREAK"]),
+            "sub": sub if sub[2] else None}
+
+
 def unpack_scene(b):
     """RRSC_SIZE bytes -> (scene dict, flags, seq, drawn). Inks come back as
     (material id, shade) pairs, which render() takes as well as names."""
@@ -1235,8 +1508,10 @@ def unpack_scene(b):
         if b[p + K["RRSO_MODEL"]] >= len(MODEL_IDS):
             sc["objects"].append(None)
             continue
+        lv = b[p + K["RRSO_LEVEL"]]
         sc["objects"].append({
-            "model": MODEL_IDS[b[p + K["RRSO_MODEL"]]], "level": b[p + K["RRSO_LEVEL"]],
+            "model": MODEL_IDS[b[p + K["RRSO_MODEL"]]], "level": lv & K["RRSOL_LEV"],
+            "big": bool(lv & K["RRSOL_BIG"]), "grow": (lv & K["RRSOL_GROW"]) >> K["RRSOL_GSH"],
             "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
             "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
             "range": struct.unpack_from("<H", b, p + K["RRSO_RANGE"])[0]})
@@ -1258,7 +1533,9 @@ def unpack_scene(b):
                 sb = lambda v: v - 256 if v > 127 else v   # noqa: E731
                 ni = b[p + K["RRSB_NIGHTINK"]]
                 sc["backdrop"].update(night=[sb(b[p + K["RRSB_NIGHTX"]]), sb(b[p + K["RRSB_NIGHTY"]])],
-                                      nightmat=ni >> 3, nightshade=ni & 7)
+                                      nightmat=ni >> 3, nightshade=ni & 7, phase=sb(b[p + K["RRSB_PHASE"]]))
+    if len(b) >= K["RRSNX"] + K["RRSNX_SIZE"] and b[K["RRSC_FLAGS"]] & K["RRSF_NAVX"]:
+        sc["navx"] = unpack_navx(b[K["RRSNX"]:K["RRSNX"] + K["RRSNX_SIZE"]])
     sc["dust"] = []
     for j in range(min(b[K["RRSC_NDUST"]], K["RRSC_MAXDUST"])):
         x, y, L = struct.unpack_from("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"])
@@ -1383,6 +1660,7 @@ def sheet(out):
 def selfcheck():
     import time
     t0 = time.time()
+    K_ = abi_equs()
     # 1. a square: rows and columns exactly as the rules say
     for ad in T.ADAPTERS:
         g = T.ADAPTERS[ad]
@@ -1571,8 +1849,70 @@ def selfcheck():
                 for x in range(g["w"]):
                     if b.pixel(x, y):
                         assert r[0] * b.ppb <= x < r[2] * b.ppb and r[1] <= y < r[3], (ad, kind, x, y)
+    # 9. THE NAV EXTENSION (REGULUS-SPEC 17.9): a marker's pixels inside its
+    #    box; a phased planet's inside the backdrop's box, full = the N-gon,
+    #    0 = the half disc, unread without NAVX; a streak at most 4 pieces; a
+    #    LARGE object (x1.25, and x1.375) transforms on every view and its
+    #    box holds it; a sub-window's frame is its inner frame put in place;
+    #    the extension round-trips through its bytes
+    nn = 0
+    for ad, g in T.ADAPTERS.items():
+        for _ in range(300):
+            mk = [rnd_.randint(-20, g["w"] + 20), rnd_.randint(-20, g["h"] + 20), rnd_.randint(0, 14),
+                  rnd_.randint(0, 4), T.ink(T.MAT["beam"], 7), 0]
+            fr = Frame(g)
+            draw_marker(fr, mk, g)
+            bx = marker_box(mk, g)
+            for row, x0, x1, _ in fr.spans:
+                assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (mk, bx)
+            nn += 1
+        for _ in range(200):
+            bd = {"kind": "planet", "dir": [rnd_.randint(-6000, 6000), rnd_.randint(-4000, 4000), 16384],
+                  "radius": rnd_.randint(30, 1100), "mat": "steel", "shade": 5, "nightmat": "night",
+                  "night": [rnd_.randint(-127, 127), rnd_.randint(-127, 127)], "phase": rnd_.randint(-128, 127)}
+            fr = Frame(g)
+            draw_backdrop(fr, bd, g, False, True)
+            bx = backdrop_box(bd, g)
+            for row, x0, x1, _ in fr.spans:
+                assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
+            nn += 1
+        bd = {"kind": "planet", "dir": unit((0.05, 0.02, 1)), "radius": 1024, "mat": "steel", "night": [40, 70]}
+        a = render({"backdrop": dict(bd, phase=0)}, g)
+        assert render({"backdrop": dict(bd, phase=0), "navx": {}}, g).buf == a.buf
+        assert render({"backdrop": dict(bd, phase=90)}, g).buf == a.buf     # (no NAVX: not read)
+        full = Frame(g)
+        draw_disc(full, dict(bd, shade=5), g)
+        assert render({"backdrop": dict(bd, phase=127), "navx": {}}, g).buf == full.buf
+        for _ in range(100):
+            ln = [rnd_.randrange(g["w"]), rnd_.randrange(g["h"])]
+            ln += [ln[0] + rnd_.randint(-STREAK_LMAX, STREAK_LMAX), ln[1] + rnd_.randint(-STREAK_LMAX, STREAK_LMAX)]
+            assert len(line_pieces(ln, g)) <= 4
+        for ship in SHEET_SHIPS:
+            for grow in (8, 12):
+                for off in ((0, 0), (200, 60), (-250, -90)):
+                    o = dict(ship_scene(ship, 300, SHEET_POSES[1], 0, off)["objects"][0], big=True, grow=grow)
+                    t = mesh_transform(dict(o, light=DEFAULT_LIGHT), g)
+                    if t is None:
+                        continue
+                    fr = Frame(g)
+                    draw_mesh(fr, t)
+                    bx = mesh_box(t, g)
+                    for row, x0, x1, _ in fr.spans:
+                        assert bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (ship, ad)
+                    nn += 1
+        ppb = fr.ppb
+        sub = [2, 8, 96 // ppb, 64]
+        sc = dict(ship_scene("station", 300, SHEET_POSES[0]), navx={"sub": sub})
+        a = render(sc, g)
+        for y in range(g["h"]):
+            for x in range(g["w"]):
+                inside = sub[1] <= y < sub[1] + sub[3] and sub[0] * ppb <= x < (sub[0] + sub[2]) * ppb
+                assert a.pixel(x, y) == (a.inner.pixel(x - sub[0] * ppb, y - sub[1]) if inside else 0)
+        sc = dict(sc, navx={"markers": [[5, 6, 4, 1, 80, 3], [-5, 9, 6, 2, 81, 0]], "streak": True, "sub": sub})
+        pk = pack_scene(sc) + bytes(K_["RRSNX"] - K_["RRSC_XEND"]) + pack_navx(sc)
+        assert unpack_scene(pk)[0]["navx"] == {"markers": sc["navx"]["markers"], "streak": True, "sub": sub}
     print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
-          "%d line/disc boxes, %.1fs)" % (n, nb, nc, nl, time.time() - t0))
+          "%d line/disc boxes, %d NAV extension cases, %.1fs)" % (n, nb, nc, nl, nn, time.time() - t0))
 
 
 def main():

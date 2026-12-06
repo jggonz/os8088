@@ -324,6 +324,9 @@ r3_convlevel:
 ; we can draw.
 ; =============================================================================
 r3_setgeom:
+    mov word [r3_sub], 0            ; a mode set ends a SUB-WINDOW (17.9)
+    mov word [r3_sub + 2], 0
+r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     mov al, [G(RRG_GEN)]
     mov [r3_gen], al
     mov byte [r3_fmt], 0
@@ -381,6 +384,7 @@ r3_setgeom:
     jne .no
     mov [r3_stride], ax
     mov [r3_fst], ax                ; (r3_fillbox's row step: r3_fillil's x2)
+    call r3_subgeom                 ; a SUB-WINDOW: its w, h and offset (17.9)
     mov ax, [r3_w]
     mov cl, 3
     shl ax, cl
@@ -418,6 +422,13 @@ r3_setgeom:
     mov ax, [r3_fy16]
     call r3_kturn
     mov [r3_ky], ax
+    mov ax, [r3_fx16]               ; a marker's half-width a row, 8.8:
+    xor dx, dx                      ; (fx16 << 8) / fy16 (rrrender.mark_hwq)
+    mov dl, ah
+    mov ah, al
+    xor al, al
+    div word [r3_fy16]
+    mov [r3_hwq], ax
     mov ax, [si + FR_INKS]
     mov [r3_inks], ax
     mov al, [si + FR_SH]
@@ -465,6 +476,7 @@ r3_setgeom:
  %else
     mov ax, RR_COMP_PIX
  %endif
+    add ax, [r3_suboff]             ; (a sub-window's first byte, 17.9)
     mov [..@r3_cp9 - 2], ax         ; (the line walk's row 0)
     mov di, r3_rowtab
     mov cx, [r3_h]
@@ -536,7 +548,7 @@ r3_setgeom:
    %assign ph ph + 1
   %endrep
     mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
-    mov ax, [r3_h]
+    mov ax, [G(RRG_VH)]             ; (the whole view's: a sub-window's too)
     mul word [r3_stride]
     add ax, RR_COMP_PIX
     shr ax, 1
@@ -590,6 +602,9 @@ r3_draw:
     jmp short .go
 .exo:
     call r3_ilframe
+    test byte [es:RRSC_FLAGS], RRSF_NAVX    ; THE NAV EXTENSION's door (17.9):
+    jz .ext                         ; only a packet that is not the plain
+    jmp r3_nvdoor                   ; frame's comes this way (rr3dnav.inc)
 .ext:
     mov ax, [es:RRSC_SEQ]
     cmp ax, [es:RRSC_DRAWN]
@@ -597,8 +612,9 @@ r3_draw:
     mov es, [rr_ctx + RRC_COMPOSE]  ; drawn already: nothing changed
     mov word [es:RRD_NRECT], 0
     jmp r3_ok
-..@r3_xin:                          ; (the extension's door, out of line)
-    jmp r3_xtra
+..@r3_xin:                          ; (the extension's door, out of line;
+    jmp r3_xtra                     ; r3_nvxtra in a NAVX frame)
+..@r3_xine:
 .go:
     ; the packet into r3_sc (its own offsets): the head, the objects, the
     ; backdrop and the counts; the lines it uses; the motion. The dust stays
@@ -641,6 +657,7 @@ r3_draw:
     mov [es:RRSC_DRAWN], ax
     mov ax, [es:RRSC_FLASH]         ; THE EXTENSION'S DOOR (11.1): a hit flash
     or ax, [es:RRSC_NMARK]          ; or a mark - ONE test a frame (5.4); the
+..@r3_xjz:                          ; (a JMP in a NAVX frame: r3_nvdoor)
     jnz ..@r3_xin                   ; rest is patched in by r3_xtra and out by
 ..@r3_xret:                         ; r3_lndrawx, and a frame with neither
     push ds                         ; runs nothing of it. No slot drawn yet
@@ -663,7 +680,8 @@ r3_draw:
     jae .td
     push ax
     push cx
-    call r3_xform
+    call r3_xform                   ; (r3_xformn in a NAVX frame with a LARGE
+..@r3_xfc:                          ; object, 17.9)
     pop cx
     pop ax
     inc al
@@ -683,7 +701,8 @@ r3_draw:
     call r3_bdprep                  ; the backdrop's box: slot 0
     call r3_lnprep                  ; the lines
 r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
-    call r3_dstep
+    call r3_dstep                   ; (r3_nvdust in a NAVX frame)
+..@r3_dsc:
 %if R3_P16
 r3_t_latch:                         ; --- THE FIRST WRITE INTO THE HIDDEN PAGE
     RR_SVC RRSV_LATCH               ; is the erase's: VP flips without waiting
@@ -700,7 +719,8 @@ r3_t_erase:                         ; --- last frame's dust and boxes ----------
     mov es, [r3_dseg]
     call r3_erase
 r3_t_dplot:                         ; --- this frame's dust ---------------------
-    call r3_dplot
+    call r3_dplot                   ; (r3_stkdraw in a frame of STREAKS)
+..@r3_dpc:
 r3_t_raster:                        ; --- the backdrop, the meshes far to near -
     call r3_bddraw                  ; (r3_bddrawil while interlace-aware)
 ..@r3_ilp_b    equ $ - 2
@@ -728,7 +748,8 @@ r3_t_list:                          ; --- the dirty list ----------------------
 %if R3_PG
     call r3_pend                    ; (a page: no list, rr3dp.inc)
 %else
-    call r3_dirty
+    call r3_dirty                   ; (r3_dirtys while a SUB-WINDOW is set)
+..@r3_dlc:
 %endif
 r3_t_end:
     jmp r3_ok
@@ -810,7 +831,9 @@ r3_xform:
 .r3:
     shl ax, 1
     mov bx, ax
+..@r3_xs:                           ; (CALL r3_sbig for a LARGE object, 17.9)
     mov ax, [rr_range + bx]
+..@r3_xse:
     mov [r3_S], ax
     mul word [r3_F7x]               ; Px = hi16(S, F7x): MUL, high word
     mov [r3_Px], dx
@@ -877,7 +900,8 @@ r3_xform:
     add di, [r3_ax]
     mov [di + O_ZT], ax
     mov ax, [si + RRSO_BASIS]
-    imul word [r3_Px]
+    imul word [r3_Px]               ; (a LARGE object's: [r3_Pxh], 1/128 px)
+..@r3_xsx:
     mov [r3_sx], dx
     mov ax, [si + RRSO_BASIS + 2]
     imul word [r3_Py]
@@ -952,6 +976,7 @@ r3_xform:
     add bp, [r3_cx16]               ; BP = cx'
     mov bx, [r3_lv]
     mov ch, [bx]                    ; CH = vertices, CL = 4
+..@r3_xcl:                          ; (3 for a LARGE object: its x in 1/128)
     mov cl, 4
     lea si, [bx + R3_LVHDR]
     mov di, [r3_pob]
@@ -3233,6 +3258,7 @@ r3_planet:
     inc bx
     cmp bx, cx
     jbe .j
+..@r3_pks:                          ; (JMP r3_phx for a PHASE, 17.9)
     mov ax, [r3_pbj]                ; k_s = lo + j, then the lit half from
     shr ax, 1                       ; k_s - N/4
     add ax, [r3_plo]
@@ -4290,18 +4316,20 @@ r3_line:
 %macro R3UX 5                       ; x major
  %assign %%ppb 8 / %4
 %1:
-    mov cl, [r3_sh]
-    mov ax, [r3_lnx1]
-    shr ax, cl
-    mov dx, si
-    shr dx, cl
-    sub ax, dx                      ; whole bytes before x1's
- %if %2 < 0
-    neg ax
- %endif
+    mov cl, [r3_sh]                 ; (AH, the pixel, kept for the tested
+    mov dx, [r3_lnx1]               ; walk: it was lost here, and a line of
+    shr dx, cl                      ; one byte drew nothing - Wave N3's
+    push si                         ; streaks found it)
+    shr si, cl
+    sub dx, si                      ; whole bytes before x1's
+    pop si
     jnz .go
     jmp %5                          ; (one byte: the tested walk)
 .go:
+    mov ax, dx
+ %if %2 < 0
+    neg ax
+ %endif
     call r3_lapc                    ; the pieces
  %if R3_HC
     push ax                         ; x1's byte: its row's on the card and
@@ -5225,6 +5253,7 @@ r3_conv:    db 0                    ; the models are converted (once a load)
 r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
 r3_gen:     db 0
 
+%include "rr3dnav.inc"              ; THE NAV EXTENSION (REGULUS-SPEC 17.9)
 %if R3_PG
 %include "rr3dp.inc"                ; a page's path: planar (REGULUS-SPEC 8.3)
 %endif                              ; and the Hercules card's (8.4)
@@ -5360,7 +5389,8 @@ R3VAR r3_dcx16, 2                   ; cxp * 16 + 8,
 R3VAR r3_dcyp, 2                    ; cyp,
 R3VAR r3_ds, 10                     ; s[0..N/4], c[0..N/4] (1/16 px),
 R3VAR r3_dc, 10
-R3VAR r3_dvb, V_SIZE * (16 + 1)     ; the vertices and the centre
+R3VAR r3_dvb, V_SIZE * (16 + 1 + 8) ; the vertices and the centre (and a
+                                    ; PHASE's terminator points, r3_phx)
 R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
 R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)
 R3VAR r3_dixp, 16 / 2 + 2           ; a planet half's corners
@@ -5412,7 +5442,9 @@ R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * RRSC_MAXDUST ; the dust drawn (r3_dstep's records),
 R3VAR r3_dkB, R3_DKSZ * RRSC_MAXDUST ; this frame's and last (swapped)
 R3VAR r3_dkc, 2
-R3_NLE      equ RRSC_MAXLINE + RRSC_MAXMARK ; line slots: the lines, then the marks
+R3_NLE      equ RRSC_MAXLINE + RRSC_MAXMARK + R3_NSTRK + 1 ; line slots: the
+                                    ; lines, the marks, the streaks and one
+                                    ; for all the markers (17.9)
 R3VAR r3_lpA, R3_LMAXP * 4 * R3_NLE ; the lines' pieces, this frame's and
 R3VAR r3_lpB, R3_LMAXP * 4 * R3_NLE ; last (swapped): 8 boxes a line
 R3VAR r3_lnA, R3_NLE                ; ...and how many each line has
@@ -5461,6 +5493,36 @@ R3VAR r3_lm, 2 * R3_WMAX            ; by x0: its bits kept (even bytes), and
 r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
 R3VAR r3_rt, 2 * (R3_WMAX + 1)      ; by x1: the last byte, its bits
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
+R3VAR r3_nvx, RRSNX_SIZE            ; THE NAV EXTENSION (rr3dnav.inc): its copy,
+R3VAR r3_big, RRSC_MAXOBJ           ; each object's RRSOL_BIG | growth bits,
+R3VAR r3_grow, 1                    ; ...the one being transformed,
+R3VAR r3_Pxh, 2                     ; ...its Px >> 1 (x in 1/128 px),
+R3VAR r3_xsv, 4                     ; ...and the bytes its CALL r3_sbig hides
+R3VAR r3_phase, 1                   ; a planet's phase (clamped), its sun
+R3VAR r3_pks, 2                     ; vertex, N/4, |phase|,
+R3VAR r3_pq, 2
+R3VAR r3_pt, 2
+R3VAR r3_pa0, 2                     ; ...the terminator's arc start, its ink,
+R3VAR r3_pik, 1
+R3VAR r3_psk, 4                     ; ...vertex k's S, C
+R3VAR r3_dixb, 16                   ; ...the lit (or dark) side's corners
+R3VAR r3_sold, R3_NSTRK * RRSC_DUSTSZ ; the STREAKS: the dust before its step,
+R3VAR r3_sseed, 2                   ; the seed then,
+R3VAR r3_nsd, 1                     ; the particles, the streaks drawn and
+R3VAR r3_nstk, 1                    ; their lines (r3_sc's line records)
+R3VAR r3_stk, R3_NSTRK * RRSC_LINESZ
+R3VAR r3_hwq, 2                     ; a MARKER's half-width a row (8.8),
+R3VAR r3_mkx, 2                     ; ...its centre, half-width and half
+R3VAR r3_mky, 2
+R3VAR r3_mkw, 2
+R3VAR r3_mkh, 2
+R3VAR r3_sub, 4                     ; the SUB-WINDOW: the packet's x, y, w, h,
+R3VAR r3_subon, 1                   ; that one is drawn in,
+R3VAR r3_suboff, 2                  ; ...its first byte from the view's
+%if R3_HC
+R3VAR r3_hvy, 2                     ; ...on the card: its VY and VXB
+R3VAR r3_hvxb, 2
+%endif
 %if R3_P16
 R3VAR r3_cvtt, 8                    ; the card's cores (r3_cvtv's shape)...
 R3VAR r3_patv, 4                    ; ...and pattern patchers

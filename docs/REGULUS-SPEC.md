@@ -1974,6 +1974,19 @@ After it (image + bss of W2's 32KB):
 `r3_drawfx`, `r3_lndrawx`, `r3_mkdraw` and the shapes, and 330-460 of bss,
 the four line slots the marks take and the extension's copy.)
 
+(Phase 2's NAV extension, 17.9 - Wave N3 - as it stands: R3D 19,137 +
+7,597 = 81.6%, R3DC 18,721 + 6,285 = 76.3%, R3DP 19,784 + 7,339 = 82.8%,
+R3DH 19,030 + 8,648 = 84.5% - 1,823 to 1,876 bytes of image each
+(`rr3dnav.inc`: the door and the patches 340, the markers 370, the
+streaks 310, the phase 470, the large object 130, the sub-window 140-220) and
+1,210 of bss (1,640 on a page: its third buffers), most of it the thirteen
+line slots the streaks and the markers take (33 bytes each, x2, x3 on a
+page). Over 2's 75% line on every build, under the gate's 90%: the next
+grower here is the split's second step - the sub-window and the phase
+could leave R3D for the panel's own module, but they draw with R3D's cores
+and its history, so moving them copies the cores; the props' guest slot
+(N7) is the one that should not land in R3D as it stands.)
+
 (R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
 the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
 `RRSV_LATCH` and a one-page clear.)
@@ -3778,47 +3791,126 @@ packet without it: the flags byte fails the compare `r3_draw` always made
 (5.4's "existing branch as the door"), so a Skirmish frame runs the code it
 ran before. In `SYSTEM` FLT writes the packet and NAV, whose FRAME is the
 next stage, ORs the flag in and writes the extension; in `JUMP` NAV writes
-the whole packet.
+the whole packet; in `PANEL` the viewfinder's owner writes it (17.12).
+`tools/rrrender.py` is the rule for all of it (the scene dict's `navx`:
+`marker_lines`, `streak_lines`, `sub_geom`, `phase_vtx`, `mesh_transform`'s
+`big`; `pack_navx`/`unpack_navx` are the bytes), and `tools/rrexact.py`'s 47
+`NV` scenes pin it on all four paths (`MACHINE ADAPTER nav` runs them alone).
 
 | offset from `RRSNX` | field |
 |---|---|
 | 0 `RRSNX_NMARK` | db markers, 0..`RRSNX_MAXMARK` (8; NAV sends 6 at most) |
 | 1 `RRSNX_FLAGS` | db `RRSNXF_STREAK` 1: the dust is STREAKS |
-| 4 `RRSNX_SUBX`, `SUBY`, `SUBW`, `SUBH` | db each: a SUB-WINDOW of the view the packet's objects are drawn in - x and w in view bytes, y and h in rows; w = 0 the whole view (the viewfinder panel, 17.12) |
-| 8 `RRSNX_MARK` | 8 x `RRSNM_SIZE` (8): dw x, y - the marker's CENTRE, view pixels; db half - its half-height in rows (R3D makes the half-width `half * RRG_FX / RRG_FY`, square on the glass); db style; db ink; db tag (0, or a POI's index + 1 for a label: reserved) |
+| 4 `RRSNX_SUBX`, `SUBY`, `SUBW`, `SUBH` | db each: a SUB-WINDOW of the view the packet is drawn in - x and w in view bytes, y and h in rows; w or h 0: the whole view (the viewfinder panel, 17.12) |
+| 8 `RRSNX_MARK` | 8 x `RRSNM_SIZE` (8): dw x, y - the marker's CENTRE, view pixels; db half - its half-height in rows; db style; db ink; db tag (0, or a POI's index + 1 for a label: reserved, not drawn) |
 
-| style | drawn as |
-|---|---|
-| `RRNM_GLARE` 0 | a 5-pixel plus: a POI during a jump |
-| `RRNM_SQUARE` 1 | two horizontal runs and two vertical walks |
-| `RRNM_SELECT` 2 | a doubled square |
-| `RRNM_EDGE` 3 | a mark on the view's border |
+**How R3D takes it (5.4).** Only a packet that is not the plain frame's
+reaches `r3_draw.exo`, and there ONE test sends a NAVX packet to
+`r3_nvdoor` (`apps/regulus/rr3dnav.inc`, every build). Everything else is
+PATCHED in for that frame and out by its end: the extension's door
+(11.3.2) is made a JMP to `r3_nvxtra`, which copies the extension, keeps
+each large object's bits aside, sets the planet's phase and re-aims the
+dust's CALL (`r3_nvdust`), which re-aims the dust plot's (streaks), the
+transform's (`r3_xformn`, a large object), a planet's sun-vertex search's
+end (`r3_phx`) and the lines' (`r3_lndrawn`, which puts every patch back
+and draws the markers). `tools/rrbench.py offcost` over the bad scene on
+the three machines finds no line of R3D that a flight frame runs and the
+tree before had not.
 
-**The marker is a primitive of its own**, not four of the packet's eight
-lines: one small dirty rectangle a marker, erased and copied like a line's
-piece. It is not `RRSC_MARK` (11.1), which is a missile's or a flare's.
-Predicted: about 4,700 cycles a 9-pixel square on CGA and Hercules, 2,500
-on the planar card, twice that for the selection's.
+**Markers** (`rrrender.marker_lines`), after the lines and the marks, each
+a row or a column in its ink's DOT colour through the format's span and a
+column walk of OR'd pixels (no boundary points, no Bresenham), clamped to
+the view. `hw = (half * HWQ) >> 8`, `HWQ = (fx16 << 8) // fy16` (the
+tables' focal lengths, 11.3: square on the glass):
 
-**Streaks.** With `RRSNXF_STREAK` each of the packet's `RRSC_NDUST`
-particles (12 in a jump) is drawn as a LINE from where it was to where
-this packet's motion (`RRSC_MOVE`) took it, outward from the view's centre;
-the dust's state stays R3D's (11.3). Predicted: 9,000 cycles of line and
-25,000 to 30,000 of erase and present on CGA and Hercules.
+| style | drawn as | its box (view pixels, exclusive) |
+|---|---|---|
+| `RRNM_GLARE` 0 | a 5-pixel plus: the row x-1..x+1 and the column y-1..y+1 (half unused) | (x-1, y-1, x+2, y+2) |
+| `RRNM_SQUARE` 1 (and any style past 3) | the outline of [x-hw, x+hw] x [y-half, y+half]: its top and bottom rows and, when half >= 2, its two sides between them | (x-hw, y-half, x+hw+1, y+half+1) |
+| `RRNM_SELECT` 2 | SQUARE, and inside it (half >= 4) the square of hw-d, half-2, d = (2 HWQ) >> 8: doubled | the outer square's |
+| `RRNM_EDGE` 3 | SQUARE and its centre pixel - NAV pins the centre inside the view's border (`rrnav.markers`) | the square's |
 
-**Three more fields R3D reads from Wave N3**, each zero in every packet
-made before `RR_ABI` 10 and meaning what was drawn before:
+**All the markers are ONE line slot**, a piece each (its box, `px_box`
+clamped; off the view: an empty piece that keeps its place), after the
+lines', the marks' and the streaks' - so they are erased, listed and kept
+per page by the code that already did it for lines (11.3.2's rule for a
+mark). The slots are `R3_NLE` = 8 lines + 4 marks + 12 streaks + 1 = 25,
+and the lines' piece list `RRD_MAXLRECT` grew to 255 (8 x 8 + 4 + 12 x 4 + 8
+= 124 a frame, two frames; `RRD_NLRECT` is a byte).
 
-- `RRSOL_BIG` (80h in an object's `RRSO_LEVEL`): a LARGE object - its
-  vertices are kept in 1/128 pixel, so it may pass 127 pixels from its
-  centre. A station close up, at up to 1.25 times the size curve's ceiling
-  (`BIG_SCALE`); without it Hercules stops at 1.13.
-- `RRSB_PHASE` (byte 5 of the backdrop record): a planet's PHASE, s.7 - the
-  cosine of the angle between the light and the view at the disc: 0 is the
-  half disc of today, +127 full, -127 new. The owner wants phases; the
-  disc is two spans a row, lit then night, the terminator offset by the
-  phase.
-- `RRSNX_SUB*`: the sub-window.
+**Streaks** (`rrrender.streak_lines`). With `RRSNXF_STREAK` the dust is
+stepped as always (11.3: `advance`, R3D's own) but only its first
+`STREAK_MAX` (12) particles, and no dot is plotted: each particle that kept
+its LAYER (a respawn draws a new one: 7 in 8 are told so), moved OUTWARD on
+both axes (`x0 >= 0 ? x1 >= x0 : x1 <= x0`, y likewise, 1/64 pixel) and no
+farther than `STREAK_LMAX` (64) pixels either way is a LINE in its layer's
+dust colour from where it was to where it is, drawn where the dust is drawn
+(the backdrop and the meshes over it), its pieces line slots after the
+marks'. A scattered field (`RRSC_DSEED` 0) draws none. The 64-pixel bound
+holds a streak to 4 pieces (the list's bound above). **A streak's length
+is the dust push of `RRSC_MOVE`** (11.3's `dust_shift`, capped at 255): the
+producer chooses its speed through the move it reports; at 255 the near
+layers leave the view in a frame or two, so only 4 to 12 of the 12 are
+drawn (`rrnav.jump_move` is the prototype's choice, speed x 4).
+
+**A LARGE object** (`RRSO_LEVEL`: `RRSOL_BIG` 80h, its GROWTH g in bits 2-6,
+`RRSOL_GROW`, the level in bits 0-1): its scale S (11.3's range table) is
+grown, `S += (S >> 5) * g` - x1.25 is g = 8, `BIG_SCALE` - and its
+vertices' x is kept in 1/128 pixel (`hi16(B, Px >> 1)`, the vertex SAR 3 not
+4) so it may pass 127 pixels from its centre, which on Hercules x1.13 did
+not. Its y stays 1/256: a station is under 128 rows high on every view up to
+x1.5 (`rrrender --selfcheck` proves every model at g 8 and 12, off every
+edge). R3D patches three instructions of `r3_xform` for that object alone
+(the range read a CALL to `r3_sbig`, the x multiplier's operand, the vertex
+loop's shift) and puts them back. A large object overflowing the view is
+clipped as any object is (the clamping core, rows off the view skipped).
+
+**A planet's PHASE** (`RRSB_PHASE`, s.7, read as a signed byte;
+`rrrender.draw_planet`, `phase_vtx`): 0 is the half disc of 11.3, byte for
+byte; +127 FULL, the whole N-gon lit, one polygon; else the TERMINATOR is a
+half-ellipse through the ends of the chord that cuts the N-gon at its sun
+vertex's quarter-turn neighbours, its other semi-axis |phase| / 128 of the
+radius: vertex k (on the side being covered) becomes `((128 + t) S(k) +
+(128 - t) S(m)) SAR 8` and likewise C, m = 2 k_s + N/2 - k its mirror across
+the chord, t = |phase|. GIBBOUS (phase > 0): the night half as before, then
+the LIT side over it - the sun's arc and the half-ellipse, one convex
+polygon of N corners; a CRESCENT (< 0) the other way round: the lit half,
+then the dark side over it. Every pixel of the disc is drawn once, but the
+half-ellipse's twice. **A new planet keeps a hairline limb**: a phase under
+-108 (`PHASE_RIM`) is drawn as -108, because a dark disc on a black sky is
+no disc at all - the night ink is black on the CGA and a sparse dither on
+Hercules - and the limb is what shows the planet is there (pictures:
+`phases_*.png`, Wave N3's report). Interlaced (11.3.1) it stays interlaced:
+both polygons go through the patched cores.
+
+**The SUB-WINDOW** (`rrrender.sub_geom`, `render`). A window that fits -
+x + w within the view's bytes, y + h within its rows, y a multiple of 4
+(the Hercules card's banks and the interlace's parity), x and w even
+(a page is cleared in words) - is drawn as a VIEW of w bytes and h rows
+whose row 0 is the view's row y and byte 0 its byte x: the same focal
+lengths (11.3's tables), its own centre, its own clipping, the dust, the
+lines and the markers in it too. Any other is the whole view. It is
+GEOMETRY: when a NAVX packet names another window than the one drawn
+(`r3_sub`), R3D makes its geometry afresh (`r3_setgeom1`) - every history,
+both pages', FORGOTTEN (nothing is erased: the view's pixels are the
+panel's), COMPOSE cleared black, a page's window rectangle cleared black
+on both pages - and the dirty list's every rectangle, piece and dust byte
+moved to the window's place (`r3_dirtys`, patched for as long as the window
+stands); on the Hercules card `r3_hrow`'s VY and VXB are the window's. A
+mode set ends a window (`r3_setgeom`), and so does a NAVX packet with w 0.
+**The panel owner's form**: in mode `PANEL` its FRAME writes the packet -
+`RRSF_EXT | RRSF_NAVX`, a new `RRSC_SEQ`, the object (or the planet as the
+backdrop, its phase) and its pose, no dust, no lines - and the window
+(17.12's sizes: 176 x 120 on Hercules, 22 bytes at byte 16 or 18 and row
+44; 96 x 72 on the CGA and the planar card, 24 or 12 bytes and row 28);
+R3D's DRAW verb does the rest. No verb is added. The model turns by its
+basis; it is drawn at the size curve's ceiling (range 300) and fits both
+windows without a zoom.
+
+**What reads under the flag alone.** `RRSOL_BIG` and its growth, and
+`RRSB_PHASE`, are read only in a packet with `RRSF_NAVX`; elsewhere they
+must be 0 (a Skirmish packet's level byte with bit 7 set is culled, as any
+level past 2 always was). A `SYSTEM` packet always carries the flag.
 
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
@@ -3827,6 +3919,97 @@ to the record); 16 up (`RRBD_MODEL`) are for a MODEL as a backdrop - a
 background ship, its direction in blob 0 and its model id in
 `RRSB_NIGHTINK`. A renderer draws nothing for a kind it does not know.
 
+**Not R3D's in Wave N3**: the guest model slot for props (the plan's 9.5:
+model ids 16 and up copied from MODELS) - this section assigns it to no
+wave of the renderer, and the props pipeline is N7's; a marker's TAG (the
+small font is VID's, and no text is drawn in the view).
+
+#### 17.9.1 Measured (Wave N3)
+
+MartyPC (`os8088_5150_cga_gla`, `os8088_5150_both_gla` with the Hercules
+primary - R3D into COMPOSE - `os8088_5150_herc_gla` - R3DH, the card's
+page - and `os8088_xt_vga`, mode 0Dh), `tools/rrnavcost.py`: FLT and SHL
+unloaded, the host writing a new packet at every entry to R3D's DRAW, 16
+frames a scene, the first two dropped; thousands of cycles a frame, the
+mean (the worst in brackets where it decides). Every figure below is a
+measurement of the scene named, not of a NAV frame - NAV writes none yet.
+
+**Exact.** `tools/rrexact.py`'s 47 `NV` scenes - and its 105 others,
+unchanged - ALL OK on all four paths, the glass too where there is one
+(COMPOSE's two; a sub-window's glass compared in the rectangles VID
+copied). They found one fault that was not Wave N3's: R3UX's one-byte
+path (an x-major line wholly in the view whose two ends share a byte)
+jumped to the tested walk with AH, the pixel, overwritten, so such a line
+drew nothing; a streak is often one. Fixed (11.3's walks keep AH).
+
+**The cost rule (5.4).** `rrbench.py offcost` over the bad scene (area 6)
+against the tree before, with this tree's `rrabi.inc` in both (its
+comments renumber the macro lines every listing carries): no line of R3D
+that one tree has and the other has not ran in a flight frame on any of
+the three machines (Hercules 0, CGA 0; VGA's one row, +22 in VP at a line
+of `rrabi.inc`'s macros, is the HUD's text varying between runs - VP is
+byte-identical in both trees). `rrbench.py base` over areas 0, 6 and 7:
+eight of nine runs inside the stored noise, CGA area 6 +338 against 300
+with its sound +123 (outside R3D, whose stages moved under 100 in every
+run): the bad scene of 6.5 is unchanged.
+
+| R3D draw (+ present) | Hercules (COMPOSE) | Hercules page | CGA | VGA |
+|---|---|---|---|---|
+| a station at 350 m, a planet, turning: no markers | 406 + 64 | 444 + 10 | 308 + 45 | 317 + 10 |
+| ...and 6 markers (one SELECT) | 458 + 72 | 494 + 11 | 362 + 58 | 362 + 10 |
+| 6 markers, the difference | **+52, +8** | **+50** | **+54, +14** | **+46** |
+| 12 dust, nothing else | 26 | 25 | 26 | 28 |
+| 12 streaks (move 60 .. 255) and 2 glare marks | 123 - 126 | 116 - 121 | 109 - 115 | 100 - 118 |
+| streaks, the difference | **+97 to +100** | **+91 to +96** | **+83 to +89** | **+72 to +90** |
+| the dock scene (station 150 m, a large planet behind) x1.00 | 446 + 88 | 505 + 10 | 332 + 59 | 338 + 11 |
+| ...x1.125 (g 4), the difference | **+26, +8** | **+31** | **+16, +5** | **+15 to +28** |
+| ...x1.25 (g 8), the difference | **+51, +15** | **+60** | **+31, +10** | **+38** |
+| a planet at 14 degrees, phase 0 (as before; no NAVX 221/265/157/192) | 224 + 81 | 268 + 10 | 160 + 52 | 192 + 10 |
+| ...phase +60 / +120 / -60 / -108, the difference | **+39 / +48 / +39 / +47** | **+41 / +53 / +42 / +51** | **+36 / +44 / +37 / +42** | **+33 to +37** of raster (the draw's total moves with VP's latch wait) |
+| ...phase -60, interlaced | 207 + 50 | 230 + 10 | 165 + 31 | 191 + 11 |
+
+Against the plan's predictions (its 10.2): **markers cost twice the
+prediction** - some 9,000 cycles of R3D a marker (a square's two spans and
+two OR'd columns, its box erased and listed) and 1,500-2,500 of VID's
+copy, where 4,700 in all was predicted; six are 46-54 thousand of R3D,
+about 15% of a frame. **Streaks cost two to three times it**: the twelve
+lines with their pieces 38-57 thousand, their list 16-19, their erase
+15-25, the step 9 more than the dust's, so a frame of streaks is 72-100
+thousand more than one of dots, where 34-39 were predicted; their length
+barely moves it (a line's set-up and its pieces dominate: 4-5 thousand a
+streak). **A large object is as predicted**: x1.25 costs 31 (CGA) to 60
+(the Hercules page) thousand more than x1.00, the plan said 50 and 80; so
+from the plan's own D at x1.00 (CGA 284, Hercules 363, VGA 277), x1.125 is
+inside the budget on all three (CGA 300, Hercules 397 - at it - VGA 305)
+and x1.25 on VGA alone (316): **`BIG_SCALE` g 4 (x1.125) on CGA and
+Hercules, g 8 on VGA**. **The phase costs its half-ellipse drawn twice**:
++36 to +53 thousand over the half disc on a 14-degree planet (23-25%),
++33 to +37 of raster on VGA; interlaced it is half.
+
+What that does to the plan's bad scenes, read with 10.2's other columns:
+**B (the jump's last half-second)** is over the budget with streaks while
+the disc is near its ceiling (CGA about 362 of 318, Hercules 465 of 398 -
+417 interlaced) - so the jump should draw its dust as streaks only while
+the destination's disc is small, and as dots once it is large (the dots
+cost 26), or 8 streaks; **A (the overlay with the station)** is 10-15%
+over on CGA and Hercules with six squares (+60-70 on 10.2's start); the
+levers of 10.3 that remain - four corner ticks, fewer squares, the
+unselected squares on alternate frames - are N4's and N8's to take.
+
+**The sub-window** (the viewfinder of 17.12, at its prototype sizes; the
+whole frame, draw to draw - no tick runs in `PANEL`): a station turning at
+the size ceiling **229 thousand on CGA (20.8 frames a second, worst 19.5),
+311 on Hercules beside a colour card (15.3), 304 on a lone Hercules (15.7),
+218 on VGA (21.9)**; the gunship 228, 307, 304 and 218; a phase-lit planet
+188, 242, 232 and 204. The prototype estimated 203-211, 238-242 and
+173-181 (23, 20 and 27 frames a second): the turning model fills more of
+its window than it assumed. A turn of 4-8 s needs nothing like that rate.
+
+Bytes, from the listings: `rr3dnav.inc` is 1,680-1,730 bytes of image a
+build - the door, its patches and their undoing 340; the markers 370; the
+streaks 310; the phase 470; the large object 130; the sub-window 140-220 -
+and R3D's other files some 150 more (labels cost nothing; `r3_setgeom`'s
+window and HWQ, R3UX's fix). 11.5 has the totals.
 ### 17.10 Interactions
 
 A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a
@@ -4068,9 +4251,14 @@ area; the system record's 512 bytes and 16 POIs.
   both blocks; `rrring.inc`; the spawn read from the NAV block; `.RRC`
   format 2; bits 12-14 masked (they are already, and a recording with bit
   14 set replays).
-- **N3 (`rrrender.py`, R3D)**: `RRSF_NAVX` through `r3_ilframe`'s door, the
-  marker primitive, streaks, `RRSOL_BIG`, `RRSB_PHASE`, the sub-window;
-  `rrrender.pack_scene` learns `RRSNX`.
+- **N3 (`rrrender.py`, R3D)** - DONE (17.9, 17.9.1): `RRSF_NAVX` through
+  `r3_draw.exo`'s door, the marker primitive, streaks, `RRSOL_BIG` with its
+  growth, `RRSB_PHASE`, the sub-window; `rrrender.pack_navx`. Owed to N4:
+  NAV writes the extension (`rrnav.navx_markers` is the marker list's form,
+  `rrnav.jump_move` a first choice of a jump's `RRSC_MOVE`) and a SYSTEM
+  packet's planet phase (`rrnav.backdrop_of`); to N6 or the panel's owner:
+  the viewfinder's packet (17.9's form). The guest model slot for props
+  (the plan's 9.5) is N7's.
 - **N4 (NAV, SHL)**: the tick assembled from 17.3-17.8 as ONE reference
   function in `rrnav.py` (its steps are normative; their order in a tick is
   17.7's and 17.8's prose until that function exists) and the guest equal

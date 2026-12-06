@@ -250,7 +250,8 @@ r3_hgeom:
 ; r3_hrow - AX = a view row, ANY (off the view too: a line's walk starts
 ; where its end is) -> AX = the card offset of its byte 0 (VXB). Clobbers DX
 r3_hrow:
-    add ax, [G(RRG_VY)]
+    add ax, [G(RRG_VY)]             ; (r3_hvy while a SUB-WINDOW is set, 17.9)
+..@r3_hry:
     push cx
     mov cx, ax
     sar ax, 1
@@ -262,7 +263,8 @@ r3_hrow:
     ror cx, 1
     ror cx, 1
     add ax, cx
-    add ax, [G(RRG_VXB)]
+    add ax, [G(RRG_VXB)]            ; (r3_hvxb likewise)
+..@r3_hrx:
     pop cx
     ret
 
