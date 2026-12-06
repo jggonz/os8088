@@ -1036,7 +1036,9 @@ rr_segs:
 rr_setmode:
     cmp al, RR_NMODE
     jae .bad
-    mov [rr_dbg + RRDB_MODE], al
+    mov ah, al
+    xchg ah, [rr_dbg + RRDB_MODE]
+    mov [rr_omode], ah          ; (the mode it leaves: RRMF_CKPT)
     mov bx, [rr_kc]             ; the key queue may change OWNER with the
     cmp bl, bh                  ; mode: a key either mode slot has read is
     jae .kc                     ; read (the new owner must not take the Esc
@@ -1082,6 +1084,12 @@ rr_setmode:
     xor bh, bh                  ; a mode that draws its own screen whole (VID's
     test byte [rr_modeflg + bx], RRMF_VSET  ; cockpit) after one that drew
     jz .ok2                     ; something else: the video mode set afresh,
+    mov bl, [rr_omode]          ; - not after one whose frame kept the
+    cmp bl, RR_NMODE            ; cockpit (a jump's: an arrival is no 0.3 s
+    jae .vs                     ; mode set, Wave N4)
+    test byte [rr_modeflg + bx], RRMF_CKPT
+    jnz .ok2
+.vs:
     test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET  ; inside the bracket (the
     jz .ok2                     ; door's first mode is set by rr_main)
     call rr_video
@@ -2455,7 +2463,7 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_SPKMUS | RRMF_KEYS  ; result
     db RRMF_KEYS | RRMF_VSET    ; the demo
     db RRMF_KEYS | RRMF_VSET    ; system
-    db RRMF_KEYS                ; jump (entered from SYSTEM: the cockpit stands)
+    db RRMF_KEYS | RRMF_CKPT    ; jump (entered from SYSTEM: the cockpit stands)
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; the map
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; docked
     db RRMF_KEYS | RRMF_KEYM2   ; the panel
@@ -2623,6 +2631,7 @@ RRVAR rr_tnow, 4                ; ...and when this one was called
 RRVAR rr_tsnd, 2                ; the sound service's counts since that
 RRVAR rr_ts0, 2                 ; ...and the clock's low word as one began
 RRVAR rr_inp, 2                 ; the tick's input word
+RRVAR rr_omode, 1               ; the mode rr_setmode left
 RRVAR rr_kn, 1                  ; keys queued for the mode modules (RRSV_KEY)
 RRVAR rr_kc, 2                  ; ...how many of them slot M1 has read, and M2
 RRVAR rr_kfl, 2                 ; this frame: db the mode's RRMF_*, db rr_slnv's

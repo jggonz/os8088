@@ -4378,6 +4378,40 @@ build - the door, its patches and their undoing 340; the markers 370; the
 streaks 310; the phase 470; the large object 130; the sub-window 140-220 -
 and R3D's other files some 150 more (labels cost nothing; `r3_setgeom`'s
 window and HWQ, R3UX's fix). 11.5 has the totals.
+**What NAV writes** (Wave N4; `rrnav.nav_packet` is the rule, and a host
+checks the guest's bytes against it - 17.19):
+
+- **`SYSTEM`'s row**, after FLT's FRAME. A packet FLT left without a
+  backdrop (SETUP's SYSTEM sets the scenario's area EMPTY: the sky is
+  NAV's) gets the AREA'S PICK - the item furthest ahead, inside `FA_ZMIN`,
+  not in a drop-out - as its backdrop (`rrnav.bd_fields`): a sun or a
+  planet one blob (its direction in view space, its drawn tangent, its
+  ink); a planet's night offset from the light as displayed (`(-L.x) >>
+  7, L.y >> 7`, L the light in the player's frame; (57, 95) under 8 or with
+  none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
+  d) * 127) >> 14)`, clamped to +-127; a nebula its four blobs off `U =
+  unit14(e x d)`, `V = d x U` (e the axis d is least along). FLT's light
+  and objects stand. With the overlay in effect (on, no contact, AREA or
+  SPOOL): `RRSF_NAVX`, `RRSNX_NMARK`, `RRSNX_FLAGS` 0, the sub-window 0,
+  and the marker list (`navx_markers`: x, y, half, style, ink, tag = the
+  POI + 1). **The local object close up**: no enemy and `lrange` under
+  `DOCK_HU`, object 1's level ORs `RRSOL_BIG | g << RRSOL_GSH`, g = gmax
+  (`DOCK_HU` - lrange) / `DOCK_HU` - growing as you close, no pop - gmax 4
+  on CGA and Hercules (x1.125) and 8 on the planar card (x1.25), N3's
+  measured fit (`rrnav.big_level`); and `RRSF_NAVX` (R3D reads the flag).
+- **`JUMP`'s row**, the whole packet: `RRSF_EXT | RRSF_NAVX` (and
+  `RRSF_ILACE` by the option), SEQ + 1, the default light, no object, the
+  DESTINATION as the backdrop once it is a disc (its true sky at P, the
+  near ceiling: from the tick's table, a body a tick), 12 particles, no
+  line, `RRSC_MOVE` = `min(63, df >> 3) * 4` with df the ease's progress
+  since the last packet (`rrnav.jump_move`'s scale), no turn, no flash, no
+  combat mark; `RRSNXF_STREAK` while the destination's drawn tangent is
+  under `NV_STREAK_T` (256, 3.6 degrees) and dots after - the streaks over a
+  near-full disc are the frame N3 measured over budget (17.9.1) - and the
+  marks: the destination's SELECT (or EDGE) mark while it is no disc, then
+  GLARE plusses for the POIs ahead, six at most. `RRSC_DSEED` is R3D's and
+  is not written.
+
 ### 17.10 Interactions
 
 A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a
@@ -4553,10 +4587,14 @@ first record's offset, 6 x 0 - a 16-byte directory entry a system (its
 zero-padded. `PACK_MAX` is 7 systems while a pack is read whole (4KB).
 A system's panel text follows the records in a later version of the pack.
 
-**It is read at the door, never inside a bracket** (6.3): NAV's INIT asks
-`RRSV_FREAD` for it and copies the current system's record to `RRST_SYS`.
-Phase 2's two authored systems may ride in NAV's image instead; the pack
-is the format a generator and story systems write. Changing system (Phase
+**It is read at the door, never inside a bracket** (6.3). As built (Wave
+N4) the pack RIDES IN NAV'S IMAGE (`rrnav.py emit` packs KESTREL into
+`build/rrgen/rrnav.inc`, 544 bytes): the image is read at the door as a
+part of the package, so its read is the door's, K5 included, and INIT
+copies the current system's record to `RRST_SYS` with no file of its own -
+no read inside any bracket on any kernel. A pack too large for the image,
+or one a generator writes, is `RRSV_FREAD` at INIT (`RRE_READ` when it
+cannot); the pack is the format either way. Changing system (Phase
 3) is at a gate, where a return door is natural.
 
 **Loading can fail, and that is K5** (6.1): INIT answers `RRE_READ`, the
@@ -4573,7 +4611,8 @@ Built in Wave N2: `rrsim.record`, `parse_rrc` and `play` are the format
 and the reference reader; SHL's F9 writer and its attract demo the guest's.
 
 - **One stream across every mode.** A record is still (db hold 1..255, dw
-  input word); FLT appends it in `SYSTEM`, NAV in `JUMP`.
+  input word); FLT appends it in `SYSTEM` and in `JUMP` (Wave N4: FLT ticks
+  in both rows, 17.7) - the word FLT flew by, after NAV's substitution.
 - **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
   `RRC1`), `RR_SIMVER` 8, the start state's length 512, and in its six
   spare bytes: dw the system record's length (0: a Skirmish), dw its
@@ -4583,8 +4622,12 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   start, the simulation block and the NAV block where they lie and the
   gaps 0 (`rrsim.pack_start`).
 - **The system record** follows it when its length is not zero, so a file
-  replays with nothing else. (N2 writes 0: no system record is loaded yet,
-  N4/N7.)
+  replays with nothing else. Wave N4: `rrnav.record_system` writes a
+  SYSTEM flight's (from FLT's words: the recorder's ring) and
+  `rrnav.play_system` replays it, every tick NAV's and then FLT's - and
+  asserts that NAV hands each recorded word back unchanged. **SHL's F9
+  still writes 0** (its writer gains the record in N6 or N7; a host builds
+  the file from the guest's ring meanwhile - 17.19).
 - **A checkpoint** is the record (0, CRC) after every 256th tick, the CRC
   of 17.7 - the FIRST hold-0 record once the tick count reaches a
   multiple of 256.
@@ -4661,15 +4704,19 @@ area; the system record's 512 bytes and 16 POIs.
   packet's planet phase (`rrnav.backdrop_of`); to N6 or the panel's owner:
   the viewfinder's packet (17.9's form). The guest model slot for props
   (the plan's 9.5) is N7's.
-- **N4 (NAV, SHL)**: at an arrival, the local object written from the
-  POI (`lkind`, `lmodel`, `lbump`, `L` = (0, 0, `ARRIVE_HU`)) - FLT's
-  SYSTEM set-up puts a default station there until then; `rrring.inc`
-  out of FLT's `fl_rec` when NAV records `JUMP`; the tick assembled from
-  17.3-17.8 as ONE reference
-  function in `rrnav.py` (its steps are normative; their order in a tick is
-  17.7's and 17.8's prose until that function exists) and the guest equal
-  to it; SETUP's SYSTEM row; `rrnav.py emit` in `make regulus`; SHL's and
-  SND's per-mode tables already have rows for the five new modes.
+- **N4 (NAV, SHL), with N5's interception** - DONE (17.19): `nav_tick` as
+  ONE reference function (its docstring the order), the guest equal to it;
+  the local object written at an arrival from the POI (a prop's model id
+  drawn as the station until N7's props: `MDL_MAX`); SETUP's SYSTEM choice;
+  `rrnav.py emit` (and the packed systems) in `make regulus`; the zones,
+  the decision points, the spawn, the long spool and its reset, the resumed
+  jump. `rrring.inc` is NOT made and not needed: FLT ticks and records in
+  `JUMP` too (17.7). Owed onward: SHL's F9 writing the system record
+  (17.14); the map, the dock screen and the interaction's launch (17.10:
+  the mode `DOCK` is entered and left, the ship is not moved); NAV's tones
+  beyond the refusal's (N6); the scanner's dot on the selection (N6); the
+  marker box (17.19's finding, N3's): a square round a large disc is
+  erased and presented as its whole box.
 - **N6 (VID, VP, SND)**: the console form and `RRSP_COLS`/`ROWS`; the NAV
   message line; four effects; the INTERCEPTION's and the HAIL's stings
   raised by NAV (the stings and the `SYSTEM`, `JUMP` and `DOCK` songs are

@@ -11,15 +11,20 @@ systems, the sky, the subspace overlay, the jump and interception
     python3 tools/rrnav.py costs                    the NAV bad scenes, cycles per stage
     python3 tools/rrnav.py pics --out DIR           every picture the plan cites
     python3 tools/rrnav.py bytes                    the system record's size
+    python3 tools/rrnav.py emit --out DIR           rrnav.inc for the assembler
+    python3 tools/rrnav.py play FILE.RRC            replay a SYSTEM flight's recording
 
 Standard library only. It IMPORTS tools/rrtables.py, tools/rrrender.py and
 tools/rrsim.py and changes none of them: bodies and the station are drawn by
 rrrender itself, so a picture here is what R3D would draw for that packet.
 
-THIS IS A PROTOTYPE, not yet normative. Phase 2's Wave N0 makes it the
-reference for the NAV half of the tick (tools/rrsim.py's tick() will call
-it) and the system compiler. Until then it exists to make the plan's
-numbers real.
+NORMATIVE (REGULUS-SPEC 17): the guest's NAV (apps/regulus/rrnav.asm) equals
+nav_tick - THE TICK, one function whose docstring is the order of its steps
+- tick for tick, and nav_packet byte for byte. system_tick is a SYSTEM or
+JUMP row's tick on the host (nav_tick, then rrsim.tick with the word NAV
+hands FLT); record_system and play_system the .RRC format 2 of a SYSTEM
+flight. `emit` writes the assembler's equates, tables and packed systems
+(`make regulus` runs it).
 
 Every routine a tick or a frame would run is written in the integer
 arithmetic an 8086 would do, and counts its own operations (class Ops: a
@@ -2808,6 +2813,7 @@ def selfcheck():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', nargs='?', default='')
+    ap.add_argument('file', nargs='?', default='')
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('--at', default='HIGHDOCK')
     ap.add_argument('--from', dest='a', default='HIGHDOCK')
@@ -2856,6 +2862,10 @@ def main():
             f.write(data)
         print('SYSTEMS.RRD: %d bytes, %d system(s)' % (len(data), 1))
         return
+    if a.cmd == 'play':
+        ok, msg, _ = play_system(open(a.file, 'rb').read())
+        print(msg)
+        return 0 if ok else 1
     if a.cmd == 'pics':
         for p in pics(a.out, tuple(a.adapters.split(','))):
             print(p)
