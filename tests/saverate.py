@@ -86,7 +86,8 @@ NFISH = 4
 # six slots short. tools/os88geom.py mirrors it too, so t_mirror catches the
 # next copy.
 MAX_TASKS = os88sym.equates()["MAX_TASKS"]
-MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8)]
+MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
+         ("coffee", 16)]
 
 TICKRATE = 18.2065
 KEEPUP = 17.0       # below this a mode is not getting its frame a tick...

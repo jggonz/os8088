@@ -21,7 +21,7 @@ CP_ITHM = 5                             # the Theme page's record in cp_items
 CPH_BTX, CPH_BTY = 112, 110             # the Theme page's Screen Saver button
 RP_MNTX, RP_MNTW, RP_B0Y, RP_BH = 2, 64, 52, 16     # the Ram Disk page's Mount
 # drivers/saver/svcfg.inc, content-relative
-SC_GX, SC_R0Y, SC_ROWH, SC_BY, SC_TESTX, SC_OKX = 4, 2, 16, 112, 4, 176
+SC_GX, SC_R0Y, SC_ROWH, SC_BY, SC_TESTX, SC_OKX = 4, 2, 14, 112, 4, 176
 
 
 def _cp(ui):
@@ -71,8 +71,8 @@ def capture(ui, shot):
     _away(ui)
     shot("saver-drv-settings", window="Screen Saver", pad=8)
 
-    # Each picture alone, with Test: cube, shapes, sea life, starfield.
-    for i in (1, 2, 3):
+    # Each picture alone, with Test: cube, shapes, sea life, starfield, coffee.
+    for i in (1, 2, 3, 4):
         _box(ui, cx, cy, i)
     _session(ui, shot, cx, cy, "saver-drv-cube")
     _box(ui, cx, cy, 0)
@@ -84,7 +84,10 @@ def capture(ui, shot):
     _box(ui, cx, cy, 3)
     _box(ui, cx, cy, 1)
     _session(ui, shot, cx, cy, "saver-drv-stars")
-    for i in (0, 2, 3):                                 # all four again
+    _box(ui, cx, cy, 1)
+    _box(ui, cx, cy, 4)
+    _session(ui, shot, cx, cy, "saver-drv-coffee", wait=14)
+    for i in (0, 1, 2, 3):                              # all five again
         _box(ui, cx, cy, i)
     os88marty.no_saver(m)
     mo.click(cx + SC_OKX + 30, cy + SC_BY + 8)          # Ok

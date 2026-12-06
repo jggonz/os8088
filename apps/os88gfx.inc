@@ -1563,6 +1563,7 @@ gfxe_wstep:
 ; does the rest. It is the piece a program wants when it is NOT animating -
 ; drawing a figure once - and it needs nothing GFXE_WALK did not already carry.
 ; -----------------------------------------------------------------------------
+%ifndef GFXE_NOWLINE
 gfxe_wline:
     call gfxe_winit
     mov cx, [di + GLS_DX]
@@ -1572,6 +1573,7 @@ gfxe_wline:
 .n:
     inc cx
     jmp gfxe_wstep              ; tail: its ret is ours
+%endif
 
 ; -----------------------------------------------------------------------------
 ; gfxe_wstepv - step MANY walks into the list, OSAPI_GFX_LSTEPV's shape

@@ -1109,9 +1109,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "e4576a70",
-  "strings": "98fcc452bb00e1f8",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "53f8dad74",
+  "strings": "1e58188dfea789a8",
+  "why": "Added Flying Coffee fifth mode to SAVER.DRV manual and capture"
  },
  "SCRIBE_O88": {
   "sources": [

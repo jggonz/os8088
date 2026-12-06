@@ -47,13 +47,13 @@ SC_Y        equ 24              ; would leave every offset below laid out for
 SC_GX       equ 4               ; the check boxes
 SC_LX       equ 22              ; ...and their labels
 SC_R0Y      equ 2
-SC_ROWH     equ 16
+SC_ROWH     equ 14
 SC_TXDY     equ 2               ; an 8px glyph centred in the 12px box
-SC_HITW     equ 200             ; how far right of the glyph a click still
+SC_HITW     equ 220             ; how far right of the glyph a click still
                                 ; means the row - the label, and no further
 
-SC_N0Y      equ 68              ; the two numbers
-SC_NPIT     equ 22
+SC_N0Y      equ 74              ; the two numbers
+SC_NPIT     equ 18
 SC_NHT      equ 14
 SC_FX1      equ 116             ; the field, five columns wide
 SC_FX2      equ 160
@@ -191,11 +191,9 @@ sc_layout:
 ; sc_frect - one field's rect: SI = the block, DI = content left, DX = its top
 sc_frect:
     push ax
-    mov ax, di
-    add ax, SC_FX1
+    lea ax, [di + SC_FX1]
     mov [si + LN_X1], ax
-    mov ax, di
-    add ax, SC_FX2
+    add ax, SC_FX2 - SC_FX1
     mov [si + LN_X2], ax
     mov [si + LN_Y1], dx
     mov ax, dx
@@ -757,11 +755,12 @@ sc_tpl:    dw SC_X, SC_Y, SC_FW, SC_FH, sc_s_title, sc_cls
                ONCLOSE, sc_close, ONMOUSEUP, sc_up, ONDRAG, sc_drag
 sc_s_title: db 'Screen Saver', 0
 
-sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3
+sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3, sc_s_m4
 sc_s_m0:    db 'Spinning Cube', 0
 sc_s_m1:    db 'Flying Starfield', 0
 sc_s_m2:    db 'Geometric Shapes', 0
 sc_s_m3:    db 'Fish and Sea Life', 0
+sc_s_m4:    db 'Flying Coffee', 0
 sc_s_every: db 'Change every', 0
 sc_s_secs:  db 'seconds', 0
 sc_s_after: db 'Start after', 0

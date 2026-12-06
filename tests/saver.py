@@ -44,7 +44,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import os88marty                                            # noqa: E402
 
 MBAR_H = 20
-MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8)]
+MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
+         ("coffee", 16)]
 IDLE_SOON = b"\x1c\x00"          # 28 ticks, about a second and a half
 IDLE_NEVER = b"\x00\x40"         # ...and a quarter of an hour
 
@@ -232,7 +233,7 @@ def main():
         # --- the three fallbacks (SPEC.md 79.1) -----------------------------
         for name, setup in (
                 ("no mode ticked", lambda: m.write(m.sym("ss_modes"), b"\x00")),
-                ("no SAVER.DRV", lambda: (m.write(m.sym("ss_modes"), b"\x0f"),
+                ("no SAVER.DRV", lambda: (m.write(m.sym("ss_modes"), b"\x1f"),
                                           m.write(m.sym("ss_fname"), b"NOSUCH"))),
         ):
             # **THE BLANKER HAS TO BE OFF BEFORE IT CAN BE SEEN TO COME ON**,

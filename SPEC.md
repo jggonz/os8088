@@ -151593,7 +151593,7 @@ the overlay as one block - its `Test` writes `SS_P_IDLE`, +4:
 
 | | |
 |---|---|
-| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8. **Zero is legal and means "just blank it"** |
+| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16 (`SS_M_ALL` = 31, `SS_NMODE` = 5). **Zero is legal and means "just blank it"** |
 | `ss_secs` | seconds one mode runs before another is picked |
 | `ss_mins` | minutes of idle before any of it starts. **Zero disables the whole feature**, animation and blanker alike |
 | `ss_post` | the settings window changed something and the UI task owes it work (§79.7) |
@@ -151671,6 +151671,7 @@ Four rules bind every mode, and the first is the feature:
 | **Starfield** | 2 calls a star, 28 stars, **the new one drawn before the old is taken off** | 1 |
 | **Geometric shapes** | 1 `OSAPI_GFX_LSTEPV` a figure: every live edge grows a few pixels in one arrival (§79.5.4) | 1 |
 | **Sea life** | 12: **one `OSAPI_GFX_BLIT1` a swimmer** (§79.5.8), four bubbles at two | 1 |
+| **Flying coffee machines** | 6: **one `OSAPI_GFX_BLIT1` a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
 
 The cube is WIREFRAME's maths unchanged (§78.2) — two byte-sized rotations
 with each term's two products summed at 16 bits before the shift, an
@@ -152678,6 +152679,44 @@ worth one ~756 µs arrival when it is wrong. The `%if` beside it IS a bound: the
 shapes mode's own need is exact, and an edit that sized the buffer for the
 stars alone would silently cost that mode an arrival an edge.
 
+#### 79.5.12 Flying coffee machines (`svcoffee.inc`)
+
+Mode 5 (`SV_COFFEE = 4`, `SS_M_COFFEE = 16`, `SS_M_ALL = 31`, `SS_NMODE = 5`,
+labelled *Flying Coffee* in the settings window) adds an After Dark *Flying
+Toasters*-style diagonal flight mode: **four winged drip coffee machines**
+(`32×20`, three sculpted feathered wing-flap frames cycled `0 → 1 → 2 → 1`
+with a ±2 px wing-beat bob) gliding from top-right to bottom-left alongside
+**two steaming coffee mugs** (`16×16`, two alternating curling steam frames).
+
+- **Screen coverage.** Flyers start staggered across the screen at init and
+  respawn proportionally along both the top edge and the right edge, so every
+  corner of the display receives diagonal traffic (`dx = -2`, `dy = +1` when
+  `sv_h < 300`, `dy = +2` otherwise).
+- **Opaque union band.** Like sea life (§79.5.8), every flyer is composed into
+  a byte-aligned 1bpp union band (`SV_CBNST = 8` bytes × up to 24 rows = 192
+  bytes) and put down in a single `OSAPI_GFX_BLIT1` arrival via shared
+  `sv_bnd_put` (which also applies §79.5.10's Hercules right-edge strip,
+  `[sv_hlim]`, now initialized once in `sv_do_start`). Because every flyer
+  always moves down-left (`dx = -2`, `dy` in `0..3`), the union x origin is
+  always the new x and the y origin is always the old y. Bitmaps are stored
+  column-major so common body columns repeat verbatim for LZ4 and the
+  left-to-right column shift loop runs with a 16-bit `shr ax, cl` and no
+  carry register, keeping all six flyers comfortably inside one 54.9 ms tick
+  on a 4.77 MHz 8088.
+- **Colour and 1bpp pens.** `sv_inks` gives the mode gleaming white (`CWHITE`)
+  and cool chrome (`CLCYAN`) coffee machines with warm cream/yellow (`CYELLOW`)
+  steaming mugs on colour adapters, and solid `CWHITE` on 1bpp so 1 px steam
+  wisps and carafe contours never break up under a 50% dither.
+- **Zero resident kernel cost and unchanged heap claim.** `SS_M_ALL` changes
+  from 15 to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
+  `SV_COFFEE_STATE` (240 bytes) fits inside the existing `sv_union` with
+  >1.8 KB to spare. `sv_pick` counts eligible modes and never repeats the
+  running mode when another is ticked.
+- **Settings window.** `svcfg.inc` fits all five check boxes inside the
+  existing CGA-safe `320×150` frame (`y = 24..173`, above CGA's dock at 176)
+  by tightening `SC_ROWH` 16 → 14 and `SC_NPIT` 22 → 18 while keeping `SC_BY`
+  at 112.
+
 
 ### 79.6 Waking, the cursor, and the repaint
 
@@ -152756,7 +152795,7 @@ already owed (§79.6), so nothing has to be put back.
 
 The Control Panel's **Theme page** (§76.4) gains a `Screen Saver` button in
 the pane's bottom-right corner, at pane-relative (112,110). Pressing it loads
-`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: four check
+`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: five check
 boxes, a *Change every … seconds* field, a *Start after … minutes (0 = off)*
 field, and **Test**, Ok and Cancel.
 
