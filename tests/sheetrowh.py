@@ -6,11 +6,12 @@
 SHEET had ONE row height for the whole sheet, in pixels, and an Excel file's
 ROW records were skipped. Excel's Row Height is per row, in POINTS. The grid
 is read off the glass (tests/glass.py - rgrid, since grid() needs its rows
-one height), and BIFF saves say what the glass cannot. CGA leaves the grid
-about sixty pixels, so the heights are the ones that fit it:
+one height), and BIFF saves say what the glass cannot. CGA's restored
+window (SPEC.md 11.95) leaves the grid 84 pixels, so the heights are the
+ones that fit it:
 
   1. The HOST writes a BIFF3 file whose ROW records make row 2 eighteen
-     points, row 3 eight and row 5 thirty - and row 4 twenty with bit 15
+     points, row 3 eight and row 5 forty-two - and row 4 twenty with bit 15
      set, which says "the default height" and must be ignored. SHEET opens
      it: the lines must be 14, 20, 9 and 14 pixels apart, and row 2's text
      must sit LOW in it, as Excel's does.
@@ -23,12 +24,16 @@ about sixty pixels, so the heights are the ones that fit it:
   4. Save As Normal: ROW records for rows 2-5, in twips - 9.75 is 195.
   5. Edit > Insert, Row, at 1, then Save: every height moves down a row; then
      Undo, and Save: they are back.
-  6. Down from B4, the last whole row, onto row 5's thirty points: the view
+  6. Down from B4, the last whole row, onto row 5's forty-two points: the view
      must scroll until row 5 shows WHOLE, which is two rows here - taking
      off as many rows as the old view held above it, one, leaves row 5 below
-     the glass. And the rows either view shows are not one height, so the
+     the glass (20 + 9 + 11 + 46 = 86 of 84; 9 + 11 + 46 = 66 fits, with row 6's 14
+     under it). It was thirty points until the restored CGA window grew
+     taller, and then one row was enough and the case no longer told the two
+     answers apart. Fifty is past what SHEET lets one row be here (it saved
+     874 twips, 48 pixels), so the room for the case is 45 to 48 pixels. And the rows either view shows are not one height, so the
      blit that moves the picture by standard rows must stand aside: the grid
-     comes out 9, 11 and 33.
+     comes out 9, 11, 46 and row 6's 14.
 """
 import os
 import struct
@@ -74,7 +79,7 @@ def biff3():
     out = rec(0x0209, struct.pack('<HHH', 0x0300, 0x0010, 0))
     out += rec(0x0231, struct.pack('<HHH', 200, 0, 0x7FFF) + b'\x04Helv')
     out += rec(0x0243, plain)
-    out += row(1, 360) + row(2, 160) + row(3, 0x8000 | 400) + row(4, 600)
+    out += row(1, 360) + row(2, 160) + row(3, 0x8000 | 400) + row(4, 840)
     for r in range(6):
         if r in LABELS:
             t = LABELS[r].encode()
@@ -241,7 +246,7 @@ def main():
     check(cells.get((1, 1)) == 7.0,
           "the click in the lower part of B2 typed into B2",
           "B2 holds %r, B3 %r" % (cells.get((1, 1)), cells.get((2, 1))))
-    want = {1: 360, 2: 160, 3: 195, 4: 600}
+    want = {1: 360, 2: 160, 3: 195, 4: 840}
     for tag, exp, what in (
             ("4-saved", want, "Save As Normal writes a ROW for rows 2-5 in "
              "twips, and none for row 1"),
@@ -250,9 +255,9 @@ def main():
             ("5-undone", want, "Undo Insert puts every height back")):
         got = biff_rows(saved[tag]) if tag in saved else None
         check(got == exp, what, "it wrote %r" % (got,))
-    check(g("6-scrolled") == [9, 11, 33],
-          "Down onto the thirty-point row scrolls until it shows whole, and "
-          "the rows come out 9, 11, 33 - no blit by standard rows",
+    check(g("6-scrolled") == [9, 11, 46, 14],
+          "Down onto the forty-two-point row scrolls until it shows whole, and "
+          "the rows come out 9, 11, 46, 14 - no blit by standard rows",
           "the gaps are %r" % (g("6-scrolled"),))
     done("sheetrowh")
 

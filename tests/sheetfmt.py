@@ -357,6 +357,21 @@ def unzoom_sheet(m, mo):
     M.settle(m)
 
 
+def status_box(m, right=430):
+    """The status bar's strip in the front window (SHEET), for glass.cell_text.
+
+    It was the constant (58, 158, 430, 172): SHEET at (55, 20), 155 tall, and
+    the strip the last SH_SB_H rows inside its frame. CGA's restored window is
+    taller than that (SPEC.md 11.95), so the strip is read off the window
+    record now - the same offsets from its bottom-left corner. `right` is the
+    caller's own right edge in screen x, as it always was."""
+    S = lambda n: m.sym(n)
+    sl = dispcp.win_list(m, S, check=False)[-1]
+    wx, wy, ww, wh = dispcp.win_rect(m, S, sl)
+    bot = wy + wh - 3                   # 172 = 20 + 155 - 3
+    return (wx + 3, bot - 14, min(right, wx + ww - 4), bot)
+
+
 # =============================================================================
 # SHEET'S OWN MENU BAR, driven BY NAME (SPEC.md 81.99, 81.114.7)
 #

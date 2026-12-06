@@ -49,7 +49,6 @@ FREEZE = 1                              # ...and Freeze Panes in it: second, as
                                         # Excel has it, since 81.106 (it was
                                         # 5, after Calculate Now). An index
                                         # is the ROW'S POSITION - SH_OI_FREEZE
-STATUS = (58, 158, 430, 172)            # the status bar's own strip
 N = 24                                  # labelled rows and columns
 
 
@@ -129,7 +128,7 @@ def main():
         M.settle(m)
         _, _, rows = m.vram("cga")
         M.write_png(os.path.join(WORK, "1-message.png"), 640, 200, rows)
-        status = glass.cell_text(rows, STATUS, table)   # before look()'s own
+        status = glass.cell_text(rows, SF.status_box(m), table)   # before look()'s own
                                                          # click clears it
         look("1-refused")
 

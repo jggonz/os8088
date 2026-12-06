@@ -168,7 +168,7 @@ def main():
         mo.to(634, 180)
         M.settle(m)
         _, _, rows = m.vram("cga")
-        status = glass.cell_text(rows, (58, 158, 300, 172), table)
+        status = glass.cell_text(rows, SF.status_box(m, 300), table)
         run("B1")
         shot("2-alert")
         m.type_text("\n")                   # the alert's OK
