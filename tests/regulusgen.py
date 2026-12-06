@@ -694,6 +694,10 @@ def f9_replay(m, p, tag, nn, want_rec, nv_now):
     parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
     lanes = [e for e in evs if e[1] == S.EVT_LANE]
     fnv = N.NavView(fin.nav) if fin else None
+    hs = bytes(h["sysrec"] or b"")      # (a segment begun AFTER the arrival - the
+    if not parts and hs[:len(want_rec)] == want_rec and not any(hs[len(want_rec):]):
+        parts = want_rec                # ring's next tick-256 start - carries the
+                                        # arrived record as its HEAD's, 18.20)
     check(ok and parts == want_rec and fnv and fnv.here == nv_now.here and fnv.mode == nv_now.mode,
           "%s: FLIGHT%02d.RRC (%d ticks, %d bytes, events %r) replayed by "
           "rrnav.play_system: %s; its EVT_SYSREC %s the arrived record; the replay's NAV "

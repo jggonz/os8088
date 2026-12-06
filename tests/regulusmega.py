@@ -108,6 +108,11 @@ def main():
     pkg = args.pkg or os.path.join(BUILD, "regulus.o88")
     disp = os.environ.get("OS88_BOCHS_DISPLAY") or os88bochs.take_display()
     kw = dict(megs=16, display=disp)
+    if not args.floppy:                 # C: as an installed system has it:
+        keep = os.path.join(out, "keep.txt")    # a SYSTEM\APPDATA, where
+        with open(keep, "w") as f:      # 10b's Esc saves the run (18.22;
+            f.write("APPDATA\r\n")    # od_write refuses a volume without one)
+        kw["put"] = ("SYSTEM/APPDATA:" + keep,)
     if args.sb:
         kw.update(sb=True, cfg=1)
     if args.floppy:

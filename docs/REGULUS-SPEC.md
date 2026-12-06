@@ -9538,7 +9538,9 @@ does on MartyPC), the mode row `LANE`, the arrival - `RRST_SYS` the
 destination's record byte for byte against `rrgal`, the RUN block's node
 and from, NAV here at the gate named for the node left - then Esc, which
 saves the run (18.22) and comes back to the TITLE with no RRE and no
-kern_mega fault; after the session `REGULUS.RUN` is read off C: and
+kern_mega fault; after the session `REGULUS.RUN` is read off C: (the
+row gives C: a `SYSTEM\APPDATA`, as an installed system has: `od_write`
+refuses a volume without one, and the bare staged disk had none) and
 passes `rrgal.load_save`'s fence, LIVE, at the node the lane arrived at -
 the first check of kern_mega's DEFERRED save (`RRSV_DEFER`, written after a
 real-mode bracket), which G7 left untested. Nothing in the guest changed for it: the lane's code and
