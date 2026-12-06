@@ -3260,11 +3260,34 @@ cells; the message changes rarely).
 
 **VP (mode 0Dh), and VID on a lone Hercules (8.4),** run the same pass on the
 HIDDEN page, right before the flip (15.1), with that page's caches
-(rrvidhud.inc's `vid_fhud`, `vid_hswap`, `vid_pgcache`): two sets of the 32-byte caches, and the
-round robin's place and the clean count for each, traded when the hidden
-page changes. A change of the block or the frame rate makes BOTH pages'
-counts stale, so a value that moves is drawn on each page in turn - two
-redraws, two frames apart. A bar is a colour a row (`rp_p16_pat`: a role by
+(rrvidhud.inc's `vid_fhud`, `vid_hswap`, `vid_pgcache`): two sets of the
+32-byte caches, traded when the hidden page changes - and **the two pages in
+step** (2026-12-06). One page's pass is the LEADER: steps 1-2 above (the
+copy, the derive, the round robin, at most one redraw), and it records the
+instrument it redrew (`vid_fdo`). The other page's pass, the next frame, is
+its FOLLOWER (`vid_follow`): that one instrument through `vid_k1` from the
+SAME copy and derived words - nothing compared, nothing newer - and the
+FIRST PASS's every instrument while that page owes one. A frame that did not
+flip while a follower is owed draws no HUD. The message line moves only
+before a leader: `vid_anim` leaves a new COMM line or a line's end for the
+next frame while a follower is owed (`vid_fdue`). So the round robin's place
+and the clean count are ONE (no longer a page's each), a changed value is
+drawn once on each page, one frame apart, and **the glass never goes from a
+newer reading back to an older one**. Until then each page had its own round
+robin and drew whatever IT found changed: with a value moving (the speed bar
+under A or Z, the range, the scanner, a new message) the pages held
+different readings for up to 50 frames and the glass alternated between
+them every frame - the owner's "the HUD flickers ... back and forth for a
+while before they get in sync". Measured by keys in a Skirmish (A held 40
+frames, Z held 40, 160 completed frames, both pages read out of card
+memory each frame): frames whose instruments differed between the pages
+147 -> 50 on a lone Hercules and 139 -> 44 in mode 0Dh, every one of them
+now the single frame between a leader and its follower; frames where the
+glass showed an A-B-A alternation 140 -> **0** and 130 -> **0**. A pixel is
+still written once a page - two pages are two copies - but the compare,
+derive and round robin run once a pair, so `V.HUD` in the bad scene (6.5,
+area 6) went **10,545 -> 7,853** cycles a frame on Hercules and **14,737 ->
+11,715** on VGA; VIDH +20 bytes (image +24, bss -4), VP +20 (+24, -4). A bar is a colour a row (`rp_p16_pat`: a role by
 row & 3) through set/reset and the bit mask, a field a plane at a time
 through the map mask (each plane's byte is `(glyph AND fg^bg) XOR bg` of
 that plane), the scanner's background saved per plane. The cockpit is laid
@@ -4816,7 +4839,14 @@ windows without a zoom.
 **What reads under the flag alone.** `RRSOL_BIG` and its growth, and
 `RRSB_PHASE`, are read only in a packet with `RRSF_NAVX`; elsewhere they
 must be 0 (a Skirmish packet's level byte with bit 7 set is culled, as any
-level past 2 always was). A `SYSTEM` packet always carries the flag.
+level past 2 always was). A `SYSTEM` packet whose backdrop NAV wrote as a
+PLANET always carries the flag (2026-12-06; `rrnav.nav_packet`, `nv_fsys`'s
+no-overlay exit), its marker list empty when there is no overlay: before,
+the flag came only with the overlay or a large station, so a DROP-OUT's
+packets - and an area's with the overlay off or in contact - drew the
+planet's phase 0, the half disc, between the jump's and the area's phase
+(the owner's "briefly flash half phase"; 7 frames from HIGHDOCK to GORSE,
+phase 114 -> half -> 114).
 
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob

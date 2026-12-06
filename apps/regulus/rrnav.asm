@@ -2671,10 +2671,13 @@ nv_fsys:
     jmp short nv_big
 .x:
     mov byte [NP_NM], 0
-    call nv_big                 ; no overlay: a large station still says NAVX
-    jnc .xx
-    mov es, [NP_OWN]
-    mov es, [es:rr_ctx + RRC_SCENE]
+    call nv_big                 ; no overlay: a large station still says NAVX,
+    mov es, [NP_OWN]            ; and so does a PLANET's backdrop - its phase is
+    mov es, [es:rr_ctx + RRC_SCENE] ; read under the flag alone (a drop-out drew
+    jc .nx                      ; the half disc, 17.9)
+    cmp byte [es:RRSC_BD + RRSB_KIND], RRBD_PLANET
+    jne .xx
+.nx:
     or byte [es:RRSC_FLAGS], RRSF_NAVX
     xor al, al
     jmp nv_navx

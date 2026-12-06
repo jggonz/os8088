@@ -654,6 +654,36 @@ unicorn), `regulusnav`, `regulusnavkeys`, `regulusframe`,
 commit says each was broken on purpose and seen red. That makes fourteen
 Regulus rows in `tests/suite.py`, all `soak`.
 
+## 2026-12-06 - Two pages in step, and a planet's phase in the drop-out
+
+Two owner reports from the glass. *"The hud often flickers ... it flickers
+back and forth for a while before they get in sync"*: measured by keys in a
+Skirmish on a lone Hercules and in mode 0Dh, both VRAM pages read out of
+card memory every completed frame. Each page had its own round robin and
+drew whatever it found changed, so with the speed, the range or the
+scanner moving the pages held different readings for up to 50 frames and
+the glass alternated between them every frame (140 of 160 frames on
+Hercules, 130 on VGA). The pages now run in step (REGULUS-SPEC 13.3): a
+leader pass does the work and redraws at most one instrument; the other
+page's next pass replays exactly that instrument from the same copy. After:
+no alternation on either adapter, a page difference only in the one frame
+between leader and follower, and the HUD a frame **cheaper** (bad scene,
+10,545 -> 7,853 cycles on Hercules, 14,737 -> 11,715 on VGA), because the
+compare and the round robin run once a pair instead of once a page.
+
+*"After the jump, they briefly flash half phase"*: the packet's phase never
+moved (114 through the jump, the drop-out and the area, HIGHDOCK to GORSE),
+but the drop-out's packets went without `RRSF_NAVX`, and R3D reads a phase
+only under it - seven frames of half disc. A planet's backdrop now always
+carries the flag (REGULUS-SPEC 17.9). The planets *are* mostly full: the
+arrival is on the sun's side for most routes (rrnav, 39 routes in KESTREL:
+28 over phase 90). Not changed, and found on the way: the area's phase uses
+the sun's DISPLAYED direction, which the nudge pushes off a near planet's
+disc, so five routes (GORSE, REFINERY, LANEGATE and BEACON 7 to ASH, THE
+VEIL to CINDER) show a phase near half where the geometry is a crescent
+(-44 to -118), and the jump's phase (the true sun) changes to it at the
+arrival.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 **At 01507a45d three lines of work were merged that had not run
