@@ -3187,6 +3187,16 @@ Skirmish bad scene (6.5's bench, 120 frames, areas EMPTY and PLANET) is the
 same to the noise on all three adapters: CGA 326k / 388k mean before and
 after, Hercules 369k / 443k, VGA 298k / 353k.
 
+**Held in a fight** (2026-12-06): `tests/regulusframe.py` compares, every
+frame of its two fights on CGA and Hercules, `RRSF_FIELD` (set exactly when
+`frame_publish` has a field) and `RRSC_NFIELD`'s 14-byte records against
+`fd_field`'s. A field is born only at a kill, so the second fight's enemy
+is left a hull of 1 and no shields at frame 60, in the guest's block and
+the reference's alike, and the compare runs past the result - the
+explosion, then the field - until SHL's result screen takes the mode (the
+row fails if no frame had a field). Red: the flag not set (frame 183,
+`RRSF_FIELD 0, rrsim 1 fields`), the record's tick one out (its record).
+
 **What it costs** (MartyPC, `rrbench`'s fight with the enemy cleared and
 thing 0 pinned as a field each frame - trad 12, `tage` 255, 700 hu ahead
 (350 m), 2,000 (1 km), 4,000 (2 km) - the guest's record checked against

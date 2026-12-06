@@ -20,8 +20,8 @@ reference's FrameState is advanced exactly as FLT's scratch is. At each
 stop the guest is read, compared, and the next RRMB_STEP (the reference
 bot's input, TPF ticks) is written while it is stopped.
 
-The fights: per adapter, fighter v gunship (seed 7) and gunship v raider
-(seed 3), each a FRESH FLT (loaded after the scenario is set, so its
+The fights: per adapter, gunship v raider (seed 3) and fighter v gunship
+(seed 7), each a FRESH FLT (loaded after the scenario is set, so its
 scratch is a fresh FrameState), to the end of the fight or FRAMES frames:
 the first NPRELUDE frames turn away firing the primary (beams that miss),
 the rest are rrsim's Bot(1).
@@ -30,6 +30,15 @@ the player's lock reaching LOCK_T and a player missile launched after it,
 an enemy missile, an enemy missile DECOYED by a flare, a hit flash, and
 both the enemy-missile warning and a COMM - or the fights compared less
 than this row claims, and it fails saying which was never seen.
+
+THE DEBRIS FIELD (REGULUS-SPEC 12.10.7): every frame RRSF_FIELD is set
+exactly when frame_publish has a field, and RRSC_NFIELD's 14-byte records
+equal its fields. A field is born only at a kill and neither fight kills in
+FRAMES, so at frame WEAKEN of the first the enemy's hull is set to 1 and its
+shields to 0 in the guest's block and the reference's alike; the fight goes
+on past the result (frames of the explosion, then the field) until SHL's
+result screen takes the mode or POST frames - "a debris field" must have
+been seen.
 """
 import os
 import re
@@ -50,8 +59,14 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 ADAPTERS = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"))
-FIGHTS = (("fighter", "gunship", 7), ("gunship", "raider", 3))
 FRAMES = 400
+WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
+POST = 40                       # in the guest's block and the reference's
+                                # alike: the kill, and POST frames of its
+                                # debris FIELD after the result)
+FIGHTS = (("gunship", "raider", 3, None), ("fighter", "gunship", 7, WEAKEN))
+                                # (the kill LAST: SHL's result screen has a
+                                # life of its own a next fight would meet)
 PRELUDE, NPRELUDE = S.IN_YAW_R | S.IN_PITCH_UP | S.IN_FIRE1, 40
 TPF = 2
 FAILS = []
@@ -105,6 +120,18 @@ def compare(sc, out):
     gf = list(sc[K["RRSC_FLASH"]:K["RRSC_FLASH"] + 2])
     if gf != out["flash"]:
         errs.append("flash %s, rrsim %s" % (gf, out["flash"]))
+    # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7): RRSF_FIELD exactly when the
+    # frame has one, RRSC_NFIELD of them and each 14-byte record (cx, cy,
+    # rx, ry, seed, n, tick, two inks, the embers' ink) as fd_field made it
+    wf = out.get("fields", [])[:K["RRSC_MAXFIELD"]]
+    gflag = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_FIELD"])
+    if gflag != bool(wf):
+        errs.append("RRSF_FIELD %d, rrsim %d fields" % (gflag, len(wf)))
+    elif wf:
+        gfd = [list(struct.unpack_from("<2hBBHBBBBB", sc, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+               for j in range(sc[K["RRSC_NFIELD"]])]
+        if gfd != wf:
+            errs.append("fields %s, rrsim %s" % (gfd, wf))
     x = K["RRSX"]
     g = struct.unpack_from("<BBBBBBBBHHBBBBBB", sc, x)
     sx = out["sx"]
@@ -120,7 +147,7 @@ def compare(sc, out):
     return errs
 
 
-def fight(m, p, tag, pl, en, seed, seen):
+def fight(m, p, tag, pl, en, seed, seen, weak=None):
     """One fight in lockstep; -> frames compared (or None on a difference)."""
     b = p.block()
     spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
@@ -146,7 +173,7 @@ def fight(m, p, tag, pl, en, seed, seen):
     m.breakpoints([{"type": "execseg", "seg": spine, "off": lstoff("rr_mailbox")}])
     f = 0
     try:
-        first = True
+        first, post = True, None
         while f < FRAMES:
             m.run()
             M.until(m, lambda mm: mm.stopped(), "rr_mailbox (a frame's end)", guest=30.0)
@@ -159,6 +186,8 @@ def fight(m, p, tag, pl, en, seed, seen):
                     return None
                 fev = fev2 = 0
             else:
+                if post is not None and p.block()["mode"] != K["RRMO_FLIGHT"]:
+                    break               # (SHL's result screen: FLT frames no more)
                 want = S.pack(ref)
                 if st != want:
                     i = next(i for i in range(len(st)) if st[i] != want[i])
@@ -174,14 +203,21 @@ def fight(m, p, tag, pl, en, seed, seen):
                     return None
                 note(seen, ref, fev, fev2, out)
                 if ref.result:
-                    break
+                    post = (post or 0) + 1
+                    if weak is None or post > POST:
+                        break
+            if weak is not None and f == weak:  # the kill made near: both
+                ref.ehull, ref.eshield = 1, 0   # blocks alike
+                m.write(state << 4, S.pack(ref))
             # the PRELUDE: the first frames turn away firing the primary -
             # the beam's misses, drawn to the crosshair; then the bot
             inp = PRELUDE if f < NPRELUDE else bot(ref)
             fev = fev2 = 0
             for _ in range(TPF):
-                fev |= S.tick(ref, inp)
-                fev2 |= ref.events2
+                done = ref.result       # (a finished fight's tick returns
+                fev |= S.tick(ref, inp)     # at once and leaves events2 as
+                if not done:                # the kill's tick wrote it)
+                    fev2 |= ref.events2
             m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
             m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
             f += 1
@@ -223,11 +259,14 @@ def note(seen, ref, fev, fev2, out):
         add("a COMM")
     if sx["pammo"][1] != 0xFF and sx["pammo"][1] < 255:
         add("alt rounds counted")
+    if out.get("fields"):
+        add("a debris field")
 
 
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
-        "hit flash", "cockpit flash", "missile warning", "a COMM")
+        "hit flash", "cockpit flash", "missile warning", "a COMM",
+        "a debris field")
 
 
 def one(tag, machine):
@@ -244,8 +283,8 @@ def one(tag, machine):
         r = p.command("host", 1)
         check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
         seen = {}
-        for pl, en, seed in FIGHTS:
-            if fight(m, p, tag, pl, en, seed, seen) is None:
+        for pl, en, seed, weak in FIGHTS:
+            if fight(m, p, tag, pl, en, seed, seen, weak) is None:
                 return
         missing = [k for k in WANT if not seen.get(k)]
         check(not missing, "%s: the fights never showed %s - they compare less "

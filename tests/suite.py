@@ -4077,8 +4077,11 @@ SOAK = [
         "one that hits to the target), the MARKS, the FLASH and the whole "
         "RRSX block (lock and its count, rounds and flares by mount, FEV and "
         "FEV2, COMM and its serial, the cockpit flash, the warning) equal "
-        "to rrsim.frame_publish; the row fails if the fights never showed "
-        "a miss, a hit, a lock, a missile after it, a decoy, a flash",
+        "to rrsim.frame_publish, and the DEBRIS FIELDS (RRSF_FIELD and the "
+        "14-byte RRSC_FIELD records, 12.10.7: the second fight's enemy "
+        "weakened to a kill, compared past the result); the row fails if "
+        "the fights never showed a miss, a hit, a lock, a missile after it, "
+        "a decoy, a flash, a debris field",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 55.0,
