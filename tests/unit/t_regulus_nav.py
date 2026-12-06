@@ -7,10 +7,10 @@ Host only. rrnav.py is NORMATIVE for the NAV tick (17.7: the guest's
 rrnav.asm equals `nav_tick` tick for tick), so a reference that drifts moves
 the target every guest comparison is made against. This row holds:
 
-  * `rrnav.py --selfcheck` passes, all its groups (12 today: the record's
+  * `rrnav.py --selfcheck` passes, all its groups (14 today: the record's
     size, integer directions, the nudge, one area item in view, selection
     hysteresis, the jump, interception, the autopilot, costs, six squares
-    reach, the contract's data, the tick);
+    reach, the contract's data, the tick, the map's J, a planet's phase across an arrival);
   * NAV_TICK IS DETERMINISTIC, read a second way: a fuzzed session (the
     overlay, Tab, J, turns, thrust, waits) stepped through `spine_step`
     twice from one start gives the same packed start record after EVERY
@@ -58,12 +58,12 @@ def selfcheck():
                         "--selfcheck"], cwd=ROOT, capture_output=True,
                        text=True, timeout=600)
     m = re.search(r"rrnav selfcheck: (\d+) groups passed", r.stdout)
-    check(r.returncode == 0 and m and int(m.group(1)) >= 12,
-          "rrnav.py --selfcheck passes all 12 groups",
+    check(r.returncode == 0 and m and int(m.group(1)) >= 14,
+          "rrnav.py --selfcheck passes all 14 groups",
           "REGULUS-SPEC 17: the reference every NAV comparison is made "
           "against has moved under its own proofs",
           got="rc %d: %s%s" % (r.returncode, r.stdout[-400:], r.stderr[-800:]),
-          want="rc 0, 12 groups")
+          want="rc 0, 14 groups")
 
 
 def session(seed, words):

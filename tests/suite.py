@@ -4015,7 +4015,7 @@ SOAK = [
     # 11): soak, as above - `soak -k 't_regulus*' -k 'regulus*'`
     Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 22.0,
         "REGULUS-SPEC 17: tools/rrnav.py, NORMATIVE for NAV's tick - its "
-        "selfcheck's 12 groups; a fuzzed session (overlay, Tab, J, turns, "
+        "selfcheck's 14 groups (13: the map's J; 14: one planet phase across every KESTREL arrival); a fuzzed session (overlay, Tab, J, turns, "
         "thrust) stepped twice from one start equal after every step and "
         "another seed differing (it jumped: a `depart` seen); the nudge "
         "proved over 611 areas with the unnudged directions failing the same "

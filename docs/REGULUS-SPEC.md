@@ -5118,6 +5118,30 @@ planet's phase 0, the half disc, between the jump's and the area's phase
 (the owner's "briefly flash half phase"; 7 frames from HIGHDOCK to GORSE,
 phase 114 -> half -> 114).
 
+**A planet's phase does not change at an arrival** (2026-12-06, the owner:
+*"keeping the phase from jumping is good; if it is technically correct is of
+secondary concern, do pick a method and keep them from flashing between
+phases"*). Both vectors of the phase and the night are taken off the
+SYSTEM'S places, never off a displayed direction, which the nudge moves and
+the drop-out pins: `light` = `unit14(sun - planet)`, the light FROM THE
+PLANET'S OWN PLACE (one vector a planet, `null` when the system has no
+light), and `e` = `unit14(planet - eye)`, the eye line, the eye being `P` -
+or, for a jump's DESTINATION while NAV's mode is `JUMP`, the stop point `Ps`,
+so the jump already shows the phase its arrival will (`rrnav.eye_dir`,
+`eye_at`; `nv_bdw`). It is the correct phase (the sun-planet-eye angle) as
+well as a steady one. Before, the light came from the frame's table (seen
+from the player) and the phase from the displayed direction, and the last
+jump tick, the drop-out and the area differed by up to 142 of 254
+(`--selfcheck` group 14's red arm). **Group 14** flies every KESTREL route
+into a planet (40) and asserts one phase and one night from the last JUMP
+frame through every DROP frame to the first AREA frame; NAV's guest is held
+to the same frames by `t_regulus_navmod`. It is PUBLISH ONLY - the packet's
+`RRSB` fields, nothing in a block - so `RR_SIMVER` and `RR_ABI` stand. The
+viewfinder's planet (`nv_vpserve`) is the same `nv_bdw`, so it shows the
+area's phase. Two routes (HIGHDOCK to MERIDIAN, REFINERY to GORSE) have a
+first AREA frame whose pick is another POI: that frame draws no planet, which
+is no phase change.
+
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
 list (a new kind is a draw routine in `rrrender.py` and R3D and no change
@@ -5224,10 +5248,10 @@ checks the guest's bytes against it - 17.19):
   NAV's) gets the AREA'S PICK - the item furthest ahead, inside `FA_ZMIN`,
   not in a drop-out - as its backdrop (`rrnav.bd_fields`): a sun or a
   planet one blob (its direction in view space, its drawn tangent, its
-  ink); a planet's night offset from the light as displayed (`(-L.x) >>
+  ink); a planet's night offset from the light (`(-L.x) >>
   7, L.y >> 7`, L the light in the player's frame; (57, 95) under 8 or with
   none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
-  d) * 127) >> 14)`, clamped to +-127; a nebula its four blobs off `U =
+  e) * 127) >> 14)`, clamped to +-127; a nebula its four blobs off `U =
   unit14(e x d)`, `V = d x U` (e the axis d is least along). FLT's light
   and objects stand. With the overlay in effect (on, no contact, AREA or
   SPOOL): `RRSF_NAVX`, `RRSNX_NMARK`, `RRSNX_FLAGS` 0, the sub-window 0,

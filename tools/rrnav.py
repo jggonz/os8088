@@ -46,6 +46,7 @@ Units
 import argparse
 import math
 import os
+import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -2515,10 +2516,30 @@ NV_STREAK_T = {'2bpp': 600, '1bpp': 840, 'planar16': 950}
 NV_JDUST = 12           # a jump's particles
 
 
-def bd_fields(sy, poi, d, t, W, light):
+def eye_dir(p, E):
+    """THE EYE LINE a planet's PHASE is taken along (17.9, 2026-12-06): the
+    unit vector from E (su) to POI p, or None. E is the player's P - in a
+    JUMP, for its destination, the stop point Ps (eye_at), so the phase a jump shows is the one its
+    arrival will (P lands on Ps there; one tick before it is still a su or
+    two off, which at a near planet moved the phase by 2). An abort or an
+    interception drops out short of Ps: the phase settles once, there."""
+    return unit14([p['x'] - E[0], p['y'] - E[1], (p['z'] << ZSH) - E[2]])
+
+
+def eye_at(nv, i):
+    """Where POI i's phase is seen from (eye_dir): the jump's stop point for
+    the DESTINATION while NAV is in a jump, else P - the planet being left
+    at a departure keeps the phase it had (NAV's mode is JUMP a frame before
+    the row is)."""
+    return nv.Ps if nv.mode == NM_JUMP and i == nv.dest else nv.P
+
+
+def bd_fields(sy, poi, d, t, W, light, d_true=None):
     """THE BACKDROP NAV writes (17.9; rrnav.asm nv_bdw): POI `poi` along
-    world direction d at drawn tangent t; `light` the light's direction as
-    the frame's table has it (None: none). -> {offset in RRSC_BD: bytes}"""
+    world direction d at drawn tangent t; `light` the light's entry in the
+    frame's table (None: none to have); d_true the POI's TRUE direction
+    from the player (the frame's table; None: d). -> {offset in RRSC_BD:
+    bytes}"""
     import struct
     p = sy['pois'][poi]
     ink = T.ink(T.MAT[p['mat']], p['shade'])
@@ -2544,12 +2565,27 @@ def bd_fields(sy, poi, d, t, W, light):
     out[8] = struct.pack('<hhhHB', *v, t, ink)
     if p['kind'] == K_PLANET:
         nx, ny, ph = 57, 95, 0
+        # THE LIGHT AT THE PLANET (2026-12-06, the owner: "pick a method and
+        # keep them from flashing between phases"): the light's direction
+        # FROM THE PLANET'S OWN PLACE, not from the player - one vector a
+        # planet, the same in a jump, a drop-out, an area and a viewfinder,
+        # so nothing the nudge or the player's motion does moves the phase
+        # or the terminator. `light` (the frame's table) now says only
+        # whether there is a light to have (None: none). (It is also the
+        # correct one: a phase is the sun-planet-eye angle.)
+        if light is not None:
+            lp = sy['pois'][sy['light']]
+            light = unit14([lp['x'] - p['x'], lp['y'] - p['y'],
+                            (lp['z'] << ZSH) - (p['z'] << ZSH)])
         if light is not None:
             L = to_player(W, light)
             ax, ay = (-L[0]) >> 7, L[1] >> 7
             if abs(ax) + abs(ay) >= 8:
                 nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
-            ph = max(-127, min(127, -((dot14(light, d) * 127) >> 14)))
+            dp = d_true if d_true is not None else d    # (the TRUE eye line:
+            ph = max(-127, min(127, -((dot14(light, dp) * 127) >> 14)))  # the
+            # same at the last jump tick, the drop-out and the area - the
+            # displayed one is nudged and pinned, and moves at the arrival)
         out[2] = struct.pack('<bbBb', nx, ny, T.ink(T.MAT['night'], 1), ph)
     return out
 
@@ -2574,7 +2610,7 @@ def nav_packet(st, sy, g, row, tables=None):
         it = nav_pick(st, sy)
         if it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
-                                  dirs[sy['light']])
+                                  dirs[sy['light']], eye_dir(sy['pois'][it['i']], eye_at(nv, it['i'])))
         h = drop_pin(sy, nv)        # A DROP-OUT (N6): its pinned body's disc as the
         if nv.mode == NM_DROP and h is not None and tables is not None:    # jump drew
             e = tables[h]           # it (its true sky, near) - no frame without it
@@ -2584,7 +2620,7 @@ def nav_packet(st, sy, g, row, tables=None):
                 if p['kind'] != K_PLANET or t >= T_GLARE:
                     lt = tables[sy['light']]
                     out['bd'] = bd_fields(sy, h, jump_dir(nv, h, e[0]), t, W,
-                                          lt[0] if lt else None)
+                                          lt[0] if lt else None, eye_dir(p, eye_at(nv, h)))
         f = nv.flags
         if f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode in (NM_AREA, NM_SPOOL):
             out['marks'] = navx_markers(nav_marks(st, sy, g))
@@ -2611,7 +2647,7 @@ def nav_packet(st, sy, g, row, tables=None):
             sel, skip = None, dest
             lt = tables[sy['light']]
             out['bd'] = bd_fields(sy, dest, jump_dir(nv, dest, e[0]), t, W,
-                                  lt[0] if lt else None)
+                                  lt[0] if lt else None, eye_dir(p, eye_at(nv, dest)))
     dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
     if dest in dd:
         dd[dest] = jump_dir(nv, dest, dd[dest])
@@ -2924,10 +2960,88 @@ def selfcheck():
         ok, rp = False, None            # NAV would change a recorded word
     assert not ok or NavView(rp.nav).dest != pick, 'the control: no event, the same jump'
     n += 1
+    # 14. A PLANET'S PHASE DOES NOT JUMP AT AN ARRIVAL (17.9.2): every
+    #     route into a planet, the published phase on the last JUMP frame,
+    #     every DROP frame and the first AREA frame is ONE value
+    routes = arrival_phases(sy)
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
-          'nav_tick: %d ticks idempotent, recorded and replayed)'
-          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words)))
+          'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each)'
+          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes))
+
+
+def _arrival_fly(st, sy, dest, rec):
+    """J to dest from an AREA; True on an arrival there. rec gets each
+    frame's (mode, the planet backdrop's phase or None)."""
+    spine_step(st, sy, 0, CHARGE_T + 2)
+    NavView(st.nav).sel = dest
+    spine_step(st, sy, 0x2000, 1)
+    if NavView(st.nav).mode not in (NM_SPOOL, NM_JUMP):
+        return False
+
+    def frame():
+        nv = NavView(st.nav)
+        tabs = [None if s is None else (s[0], s[2])
+                for s in (body_sky(p, nv.P) for p in sy['pois'])]
+        pk = nav_packet(st, sy, T.ADAPTERS['cga'], 'jump' if nv.mode == NM_JUMP else 'system', tabs)
+        bd = pk['bd']
+        rec.append((nv.mode, None if bd is None or bd[0][0] != 2
+                    else struct.unpack('<bbBb', bd[2])))
+    jumped = False
+    for _ in range(4000):
+        spine_step(st, sy, 0, 1)
+        nv = NavView(st.nav)
+        frame()
+        jumped = jumped or nv.mode == NM_JUMP
+        if jumped and nv.mode == NM_AREA:
+            for _ in range(3):
+                frame()
+                spine_step(st, sy, 0, 1)
+            return nv.here == dest
+    return False
+
+
+def _arrival_sure(st, sy, dest, rec):
+    """_arrival_fly with the seed walked past interceptions."""
+    import copy
+    for k in range(1, 400):
+        t = copy.deepcopy(st)
+        t.seed = (st.seed + k * 7919) & 0xFFFF
+        r = []
+        if _arrival_fly(t, sy, dest, r):
+            st.__dict__.update(t.__dict__)
+            rec.extend(r)
+            return True
+    return False
+
+
+def arrival_phases(sy):
+    """Group 14: from every POI to every other planet, the planet
+    backdrop's fields (phase and night) from the last JUMP frame to the
+    first AREA frame are identical. A frame whose backdrop is another POI
+    (the area's first pick is not the planet) is not a phase and is
+    skipped. -> the number of arrivals checked."""
+    st = new_flight(sy, seed=3)
+    spine_step(st, sy, 0, 40)
+    planets = [i for i, p in enumerate(sy['pois']) if p['kind'] == K_PLANET]
+    routes = 0
+    for a in range(len(sy['pois'])):
+        if NavView(st.nav).here != a:
+            assert _arrival_sure(st, sy, a, []), ('cannot reach', a)
+        for b in planets:
+            if b == a:
+                continue
+            rec = []
+            assert _arrival_sure(st, sy, b, rec), ('route not flown', a, b)
+            last = max(k for k, (m, _) in enumerate(rec) if m == NM_JUMP)
+            first = next(k for k, (m, _) in enumerate(rec) if k > last and m == NM_AREA)
+            seen = {v for _, v in rec[last:first + 1] if v is not None}
+            assert len(seen) == 1, (sy['pois'][a]['name'], sy['pois'][b]['name'],
+                                    [v for _, v in rec[last:first + 1]])
+            routes += 1
+            assert _arrival_sure(st, sy, a, [])
+    return routes
 
 
 def main():

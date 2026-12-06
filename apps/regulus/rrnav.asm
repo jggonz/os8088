@@ -2503,6 +2503,7 @@ nv_bdw:
     mov [NP_W2], di
     xor bh, bh
     call nv_poi
+    mov [NP_U], si              ; (its record: a planet's light, below)
     mov al, [si + 8]            ; the ink
     mov [NP_W3 + 1], al
     mov al, [si + 5]
@@ -2537,22 +2538,65 @@ nv_bdw:
     mov byte [es:RRSC_BD + RRSB_NIGHTINK], NV_INKNIGHT
     mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57   ; (no light)
     mov byte [es:RRSC_BD + RRSB_PHASE], 0
-    mov bl, [SY + 6]            ; the light, as the table has it
+    mov bl, [SY + 6]            ; a light (the table has it: not HERE)?
     xor bh, bh
     cmp byte [NP_HAS + bx], 0
-    je .x
-    mov ax, bx
-    mul word [NP_W2 + 0]        ; (the table's stride: 6 or 10)
-    jmp short .lt
+    jne .lt
 .x:
     ret
 .lt:
-    mov si, NP_DISP
-    cmp word [NP_W2], 6
-    je .l6
-    mov si, NP_TRUE
-.l6:
-    add si, ax
+    call nv_poi                 ; THE LIGHT AT THE PLANET (17.9, 2026-12-06):
+    mov di, [NP_U]              ; the light's direction from the planet's
+    mov ax, [si]                ; own place - one vector a planet, the same
+    sub ax, [di]                ; in a jump, a drop-out, an area and the
+    mov [NP_V], ax              ; viewfinder, so no nudge and no motion of
+    mov ax, [si + 2]            ; yours moves the phase (rrnav.bd_fields).
+    sub ax, [di + 2]            ; NP_V is free: the disc's view direction
+    mov [NP_V + 2], ax          ; is in the packet already
+    mov cl, NV_ZSH
+    mov al, [si + 4]
+    cbw
+    shl ax, cl
+    mov dx, ax
+    mov al, [di + 4]
+    cbw
+    shl ax, cl
+    sub dx, ax
+    mov [NP_V + 4], dx
+    mov si, NP_V
+    call nv_unit
+    jc .x                       ; (the light at the planet: none to have)
+    mov si, [NP_U]              ; THE EYE LINE the phase is taken along
+    mov bx, NV + NVB_P          ; (rrnav.eye_dir, eye_at): the planet's
+    cmp byte [NV + NVB_MODE], NM_JUMP   ; TRUE direction from P - for a
+    jne .e                      ; jump's destination from the stop point
+    mov ax, si                  ; Ps, so the jump shows the phase its
+    sub ax, SYP                 ; arrival will - into NP_R
+    mov cl, 4
+    shr ax, cl
+    cmp al, [NV + NVB_DEST]
+    jne .e
+    mov bx, NV + NVB_PS
+.e:
+    mov ax, [si]
+    sub ax, [bx]
+    mov [NP_R], ax
+    mov ax, [si + 2]
+    sub ax, [bx + 2]
+    mov [NP_R + 2], ax
+    mov al, [si + 4]
+    cbw
+    mov cl, NV_ZSH
+    shl ax, cl
+    sub ax, [bx + 4]
+    mov [NP_R + 4], ax
+    mov byte [NP_W3 + 1], 0     ; (0: none, the displayed d instead)
+    mov si, NP_R
+    call nv_unit
+    jc .e1
+    mov byte [NP_W3 + 1], 1
+.e1:
+    mov si, NP_V
     push si
     mov bx, FS_WX               ; night = ((-L.x) >> 7, L.y >> 7), L the
     call nv_wcol                ; light in the player's frame
@@ -2587,8 +2631,12 @@ nv_bdw:
     call nv_c127
     mov [es:RRSC_BD + RRSB_NIGHTY], al
 .ph:
-    pop si                      ; PHASE = -((dot14(light, d) 127) >> 14)
+    pop si                      ; PHASE = -((dot14(light, eye) 127) >> 14)
     mov di, NP_D
+    cmp byte [NP_W3 + 1], 0
+    je .pd
+    mov di, NP_R
+.pd:
     call nv_dot
     mov cx, 127
     imul cx
