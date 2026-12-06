@@ -3115,6 +3115,34 @@ one serial byte in RRSX bumped with any event a face answers (a hull hit,
 a missile, a death, a COMM, a new fight), read from VID's copy of the
 block - not done here, FLT being another wave's.
 
+### 13.5.1 Wave N6's cockpit items
+
+- **No target, a dark TGT well.** With no enemy present (`RRSIF_NOTGT`)
+  the target side's portrait is the ART's BLANK PORTRAIT (`RRA_BLANKP`, an
+  RFA by adapter whose base and two overlays are the dark panel: the faces'
+  animation draws nothing on it); `vid_derive` compares the flag with what
+  the wells show (`vid_ptg`) and on a change puts the asset in `vid_ast` and
+  draws both wells (`vid_pall`); the mode set picks by the flag too, so a
+  SYSTEM flight's cockpit never shows KRAG before it goes dark. The target's
+  bars read empty as before (`vid_kbar`), its name `-------`.
+- **REVERSE.** `RRSI_SPEED` is signed (12.9: the thrust stops at 0, a new
+  press goes on into reverse). A NEGATIVE value is drawn in the pattern
+  after the bar's fill (`rrpanel.py` puts `rev` there: checked white on the
+  CGA, a 50% check on Hercules, red in mode 0Dh), its length |v| x len /
+  maximum - scaled against `speed_max`, as FLT publishes no `rev_max`, so a
+  full reverse is about a quarter of the bar. The display key keeps the
+  sign in bit 15; a sign change draws [0, L) in the new pattern and the
+  track over [L, old), each pixel once.
+- **The panel's console form** (17.12): `RRSI_CONS` counts the last
+  `RP_NBLOCK` instruments (`rrpanel.blocks_last`) out of the round robin
+  (`vid_cons`, a compare in a pass that saw the block move).
+- **The scanner with no enemy** shows NAV's selection (17.6): `vid_kscan`'s
+  no-target arm takes the dot when `RRSIF_NOTGT` and a RANGE are there.
+
+VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
+(+151 bytes for the four; the owner's line for this wave was 89%). VIDC
+70.1%, VP 79.9%.
+
 ### 13.6 What the Wave 7 cockpit costs
 
 Measured (`tools/rrbench.py offcost` against the tree before Wave 7's
@@ -3253,7 +3281,7 @@ one:
 |---|---|---|
 | `arrive` | a mode TRANSITION, `sn_trans`: `JUMP` -> `SYSTEM` (the arrival, or the abort) | `system` (the same five voices: no patch write) |
 | `victory`, `death` | the fight's RESULT, on the tick it appears (`FS_result` = won / destroyed; an escape has none) | the mode's song: in `FLIGHT` that is `title` by then (`RESULT` comes 55 ticks on and the stings are 3.1 and 4.4 s); in `SYSTEM`, `system` |
-| `intercept`, `hail` | NOT YET: NAV raises them (Waves N5, N6). The host's `RRSNC_REQ` plays them today | the mode's song |
+| `intercept`, `hail` | NAV (Wave N6): an enemy coming into contact, a hail raised (17.12) - `RRSP_STING` (SCENE, 1 the interception's, 2 the hail's), which `sn_poll` takes after a transition's own sting and zeroes, so the interception's plays over `arrive` (both are `JUMP` -> `SYSTEM`). A poll SND already made a mode change and every `SN_POLLT` calls: no service pays for it. The host's `RRSNC_REQ` plays them too | the mode's song |
 
 **The jump's end** is that mechanism and nothing else: `jump` is cut where
 it stands - its phrase and its drive can end on any tick - and the sting
@@ -3987,11 +4015,18 @@ moved, the sun kept 610 times and moved 0, and no turn at any arrival shows
 two items at once *(checked)*. Built once an area, in the drop-out's ticks:
 45,000 cycles mean, 84,000 worst (predicted).
 
-**The swap is out of sight.** A jump shows TRUE directions (the view is
-locked on the line, so nothing can pop); the area shows nudged ones; the
-destination is pinned, and the rule puts every other kept body more than a
-view away from it in both skies. At a departure the tick RE-BASES `W` so
-that the nose is on the true line when the spool ends (17.8).
+**The swap is out of sight - by not swapping the destination** (Wave N6,
+the owner: "fake it is fine here ... keeping the box, and the background
+art, in place - and just actually ending up at the new place"). A jump
+shows the DESTINATION where the area it left showed it - its kept item's
+(nudged) direction when it was one, its true one otherwise
+(`rrnav.jump_dir`) - and every other POI at its true one; the drop-out
+draws it there too, and the area built at the drop-out PINS it at that
+direction (`make_area`'s `pin_d`; `drop_pin`: here when it is a body, else
+the destination when it is one - an abort or an interception keep it as
+well). The place you end up is the real one; the picture never hops. The
+rule still puts every other kept body more than a view away from the
+pinned one. W is NOT re-based at a departure any more (17.8).
 
 **The local object** (a `CL_LOCAL` POI you are at) is not on the sphere: it
 is in hu, turned and moved by the tick as the enemy is. With no enemy it
@@ -4025,12 +4060,12 @@ key queue (6.2); they change no simulation state and are in no recording.
 | F | held, bit 11 | a flare | FLT |
 | **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
 | **J** | held, bit 13 | engage the drive; in a jump, abort | NAV's tick, on the press |
-| **Enter** | held, bit 14 | the interaction on offer | NAV's tick, on the press |
-| **M** | typed | the system map, and back | NAV |
-| **S** | typed | SCAN: the selection, or the target in a fight - the panel (17.12); again closes it | NAV |
-| **C** | typed | answer the last hail - the panel; again closes it | NAV (reserved: no hail exists yet) |
-| Up, Down, PgUp, PgDn | typed | in the map: move the selection; in a viewfinder panel: page the text | NAV, only where no tick runs |
-| Esc | typed | in a fight or a system: back to SETUP; in the map, a docked screen or a panel: closes it first | SHL; NAV where the queue is its own |
+| **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10) | NAV's tick, on the press |
+| **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** engages its choice (17.12.1) | NAV |
+| **S** | typed | SCAN: in contact the target's class in the CONSOLE form (again: closes it); else the selection's DEEP scan in the VIEWFINDER (17.12) - a POI's console form up or not; in the viewfinder: closes it | NAV |
+| **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
+| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
+| Esc | typed | in a fight or a system: back to SETUP; in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
 | F10 | typed | the debugger, in every mode | the spine |
@@ -4101,8 +4136,13 @@ N4) while sparing the frame their projections.
 cockpit's 20-cell message line, below every combat message - its name,
 kind, range in thousands of km and one or two marks of danger on the way -
 and, with the overlay on, the panel's CONSOLE form with its info (17.12).
-With no enemy the scanner's dot points at the selection and the range
-field shows its range (N6: the cockpit's; not built). **Built in N4** (the
+With no enemy the scanner's dot points at the selection - in a jump at
+the destination (N6, built: NAV writes the instrument block's POS, the
+direction in the player's frame, with RANGE 16384, which VID scales by;
+the range FIELD stays the target's - its kilometres cannot say thousands
+of km - and the message line's range is the selection's), and in a jump
+the message line's range COUNTS DOWN (made again every 9 ticks, written
+when it reads otherwise). **Built in N4** (the
 cockpit's note, REGULUS-SPEC 15.5, with NAV's own serials 80h..FFh - SHL's
 are 1..7Fh and SHL expires only its own): a refusal or `INTERCEPTED` for 3
 s, else `ENTER:<prompt> <name>` while an interaction is on offer, else the
@@ -4229,12 +4269,22 @@ word (`RRSV_SETINP`) with the pitch and yaw bits that turn the nose toward
 the selection (`rrnav.autopilot`), so the turn is FLT's own, by its own
 rule and rate; a target far astern takes longer and the spool waits. Any
 direction is reached *(checked)*. When the selection is inside the turn's
-last step the tick re-bases `W` onto the true line and the jump begins.
+last step the jump begins - with NO re-base of `W` (Wave N6: the nose stays
+where the autopilot left it, within that step of the line, so nothing on
+the glass jumps at the departure; a CL_LOCAL destination's local object is
+placed at the arrival ARRIVE_HU along the LINE in the player's frame, where
+the jump showed it, `rrnav.local_object`).
 As built (N4, `rrnav.ap_bits`, `rebase`): the line is `unit14(Ps - P0)`,
 P0 and Ps worked out at the J; "inside the turn's last step" is |x| and
 |y| in the player's frame within `z >> turn_k` of the ship (its largest
 step, so a step cannot jump the window); the spool ends at its timer's 0
-AND on the line; the re-base is `r = unit14(line x up)`, `u = r x line`.
+AND on the line. `rebase` (now the flight's first tick's alone, onto here's
+parent) is `r = unit14(up x d)`, `u = d x r`: a RIGHT-handed basis, the
+simulation's. Until Wave N6 it was `d x up` and `r x d` - LEFT-handed: the
+view was mirrored left for right after it, and FLT's re-square of `W`
+(12.8), which builds a right-handed one, flipped the nose's world z a few
+dozen ticks later - in a jump, a hop of 100 to 220 pixels of the
+destination on the glass (17.20).
 J during a spool gives it up (no refusal); in contact, the enemy inside
 `ESCAPE_HU` gives it up with `DRIVE JAMMED`.
 
@@ -4729,12 +4779,15 @@ db screen     the screen it opens (0: none, it acts at once)
 db handler    what the tick does when it is taken
 ```
 
-While a row's condition holds and no enemy is in contact, `NVF_OFFER` is
-set and the message line shows `ENTER: DOCK HIGHDOCK`. Enter (bit 14, a
+While a row's condition holds, no enemy is in contact and the OVERLAY IS
+OFF (Wave N6, the owner: with the overlay on the selection has the message
+line, and Enter takes no offer), `NVF_OFFER` is set and the message line
+shows `ENTER: DOCK HIGHDOCK`. Enter (bit 14, a
 press) takes it. In Phase 2 every handler is one stub: the mode becomes
-`DOCK`, NAV draws a placeholder screen round the view (the POI's name, kind
-and faction), and Enter or Esc there leaves - the simulation puts the ship
-`LAUNCH_HU` (1 km) from the object, facing away, at half speed. `DOCK` is
+`DOCK`, NAV draws a placeholder screen in the view (17.12.1: the POI's
+name, kind and faction, the interaction's own text), and Enter or Esc
+there leaves - the simulation is to put the ship `LAUNCH_HU` (1 km) from
+the object, facing away, at half speed (NOT built: it is where it was). `DOCK` is
 offered inside `DOCK_HU` (300 m) under `DOCK_SPEED`. No tick runs on a
 screen, so a recording does not see it; one that changes the run is an
 EVENT in the recording (17.14). **A screen entered by a held key must not
@@ -5028,6 +5081,19 @@ first record's offset, 6 x 0 - a 16-byte directory entry a system (its
 zero-padded. `PACK_MAX` is 7 systems while a pack is read whole (4KB).
 A system's panel text follows the records in a later version of the pack.
 
+**The panel TEXT** (Wave N6, 17.12): `apps/regulus/art/scantext.txt`, every
+POI of KESTREL, the three ship classes and the hails, converted by
+`tools/rrtext.py` (its docstring is the format: `'RRT', 1`, an index by
+(kind, id) - a POI's scan, a ship class, a station's hail, the pirates' -
+then the entries; `--selfcheck` reads every entry back and checks every POI
+and class has one) into the package's LAST part (28), which the spine reads
+AT THE DOOR into MODELS (`rr_artld`'s second asset; a failed read leaves
+no mark, and NAV opens no panel - nothing else fails). 2,997 bytes today,
+4,608 at most (6KB less the loader's room); the console form's save-under
+lies above it. Per-system text: the index's POI ids are KESTREL's; a
+second system's text is a second part or a longer one, read at the same
+door. NAV's labels and the small font ride in NAV's image (`rrtext.inc`).
+
 **It is read at the door, never inside a bracket** (6.3). As built (Wave
 N4) the pack RIDES IN NAV'S IMAGE (`rrnav.py emit` packs KESTREL into
 `build/rrgen/rrnav.inc`, 544 bytes): the image is read at the door as a
@@ -5067,8 +5133,9 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   SYSTEM flight's (from FLT's words: the recorder's ring) and
   `rrnav.play_system` replays it, every tick NAV's and then FLT's - and
   asserts that NAV hands each recorded word back unchanged. **SHL's F9
-  still writes 0** (its writer gains the record in N6 or N7; a host builds
-  the file from the guest's ring meanwhile - 17.19).
+  writes it** since Wave N6 (`sh_save`: a scenario whose enemy is 0FFh,
+  `RRST_SYS` with its 'RS', 16 + 24 POIs + 8 zones + 16 tables bytes, its
+  CRC-16 in the head; `sh_sbuf` grew `RRSY_MAX`).
 - **A checkpoint** is the record (0, CRC) after every 256th tick, the CRC
   of 17.7 - the FIRST hold-0 record once the tick count reaches a
   multiple of 256.
@@ -5158,10 +5225,17 @@ area; the system record's 512 bytes and 16 POIs.
   beyond the refusal's (N6); the scanner's dot on the selection (N6); the
   marker box (17.19's finding, N3's): a square round a large disc is
   erased and presented as its whole box.
-- **N6 (VID, VP, SND)**: the console form and `RRSP_COLS`/`ROWS`; the NAV
-  message line; four effects; the INTERCEPTION's and the HAIL's stings
-  raised by NAV (the stings and the `SYSTEM`, `JUMP` and `DOCK` songs are
-  built: 14.3).
+- **N6** - DONE (17.12, 17.12.1, 17.20): the panel, both forms, by
+  situation, with its text (the TEXT part), its choices and hails; the map;
+  the dock screen; the INTERCEPTION's and the HAIL's stings raised by NAV;
+  the scanner's dot on the selection; the jump's countdown; F9's system
+  record; the cockpit's TGT well dark with no target and the SPD bar's
+  REVERSE; the owner's first-look items (the offer with the overlay off;
+  nothing hops at a jump's ends). NOT done: NAV's own tones beyond the
+  refusal's ("four effects"); the dock's launch; a choice's outcome that
+  changes the run (and its event); the map's selection in a recording (an
+  event); NAV over 75% of its slot - the screens (8.9KB) should move to a
+  module of their own (X2 grown, or a split) before N7 adds to NAV.
 - **DBG**: its stage table times five FRAME stages one by one and `SYSTEM`
   has six: the sixth is added to the fifth's figure.
 

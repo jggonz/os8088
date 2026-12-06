@@ -20,7 +20,8 @@
 ; its live fields first, and drawn from there, wrapped to whatever box.
 ; =============================================================================
 
-NVP_SAVE    equ 6144            ; MODELS: the console form's save-under
+NVP_SAVE    equ 5120            ; MODELS: the console form's save-under (and,
+                                ; the viewfinder's, its message slot's)
 NVP_SAVEMAX equ RR_MODELS_KB * 1024 - NVP_SAVE
 NVP_MW      equ 64              ; the line mask: bytes a row...
 NVP_MH      equ 12              ; ...rows

@@ -68,7 +68,7 @@ RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
 RR_ROW_ART      equ RR_ROW_MOD + 12         ; ...and the ART (13.5)
 RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT, the last (17.12)
-RR_TEXT_MAX     equ 6144                    ; MODELS' bytes the TEXT may use (with
+RR_TEXT_MAX     equ 5120                    ; MODELS' bytes the TEXT may use (with
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
@@ -2479,7 +2479,9 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_KEYS | RRMF_CKPT    ; jump (entered from SYSTEM: the cockpit stands)
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; the map
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; docked
-    db RRMF_KEYS | RRMF_KEYM2   ; the panel
+    db RRMF_KEYS | RRMF_KEYM2 | RRMF_CKPT ; the panel (the cockpit stands:
+                                ; NAV puts its message slot back, R3D's
+                                ; window ends with a packet's w 0 - N6)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif

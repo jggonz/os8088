@@ -57,7 +57,7 @@ SHIPS = {"FIGHTER": 0, "GUNSHIP": 1, "RAIDER": 2}      # RRMDL_*
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
-MAXSIZE = 6144 - 1536   # MODELS' first 6KB less the loader's room (rr_artld);
+MAXSIZE = 5120 - 1536   # MODELS' first 5KB less the loader's room (rr_artld);
                         # the console form's save-under lies above it
 
 

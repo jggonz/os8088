@@ -2473,6 +2473,7 @@ nv_frame:
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
     call nv_fsys
+    call nv_vend
     jmp short .n
 .j:
     call nv_fjump
@@ -2483,6 +2484,26 @@ nv_frame:
 .x:
     clc
     retf
+
+; nv_vend - the first SYSTEM frame after a viewfinder (nv_vback): the
+; packet ends R3D's window - RRSF_NAVX with w 0, no markers unless NAV's
+; frame wrote some - so R3D makes the whole view afresh. DS = STATE
+nv_vend:
+    mov es, [NP_OWN]
+    cmp byte [es:nv_vback], 0
+    je .x
+    mov byte [es:nv_vback], 0
+    mov es, [es:rr_ctx + RRC_SCENE]
+    test byte [es:RRSC_FLAGS], RRSF_NAVX
+    jnz .x                      ; (NAV's frame wrote the extension: w 0)
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    xor ax, ax
+    mov [es:RRSNX + RRSNX_NMARK], ax
+    mov [es:RRSNX + RRSNX_SUBX], ax
+    mov [es:RRSNX + RRSNX_SUBW], ax
+.x:
+    mov es, [NP_OWN]
+    ret
 
 ; nv_scanpos - WITH NO ENEMY the scanner's dot is the selection (17.6, N6):
 ; its direction in the player's frame into the instrument block's POS, the
@@ -4084,5 +4105,7 @@ nv_gly      equ nv_lmask + 768
 nv_ppid     equ nv_ppic + 1
 nv_strk     equ nv_gly + 512        ; dw NV_STREAK_T for this adapter
 nv_cgak     equ nv_strk + 2         ; dw nv_cgat's colours (nv_ik, nv_pp)
-NV_BSS      equ nv_cgak + 2 - rr_image_end
+nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
+nv_vback    equ nv_mrect + 8        ; db 1: a viewfinder just closed
+NV_BSS      equ nv_vback + 2 - rr_image_end
     RR_MODULE_END NV_BSS

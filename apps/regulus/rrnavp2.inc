@@ -426,6 +426,32 @@ nv_cxfer:
     jnz .row
     ret
 
+; nv_mxfer - the 20-cell MESSAGE SLOT's card bytes, every page: saved into
+; MODELS (nv_cdir 0) or put back (1) - the viewfinder writes its hint there
+; and the cockpit stands round a panel (the row's RRMF_CKPT), so it is put
+; back as it was, VID's cache of it true
+nv_mxfer:
+    mov si, [nv_ly]
+    mov ax, [si + LY_MX]
+    mov [nv_mrect], ax
+    mov ax, [si + LY_MY]
+    mov [nv_mrect + 2], ax
+    mov word [nv_mrect + 4], 20
+    mov word [nv_mrect + 6], 8
+    mov word [nv_sv], NVP_SAVE
+    mov ax, [nv_pg0]
+    call .pg
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .x
+    call .pg
+.x:
+    jmp nv_cxfer.x
+.pg:
+    mov [nv_cseg], ax
+    mov si, nv_mrect
+    jmp nv_cxfer.box
+
 ; nv_cdraw - the form's text: its title over the left block, then the flow
 ; - the fields, then the paragraph - through the left block's lines and the
 ; right block's, to what fits; every row of both blocks written once
@@ -894,9 +920,20 @@ nv_kpanel:
 .x:
     ret
 
-; nv_vclose - the viewfinder down: SYSTEM again (its mode set puts the
-; cockpit and the view back)
+; nv_vclose - the viewfinder down: SYSTEM again - with no mode set (the
+; panel's row keeps the cockpit): the message slot put back, and the first
+; SYSTEM packet ends R3D's window (nv_vback), which redraws the view whole
 nv_vclose:
+    cmp byte [nv_vst], 2
+    jb .n
+    mov al, [G(RRG_GEN)]
+    cmp al, [nv_pgen]
+    jne .n
+    mov byte [nv_cdir], 1
+    call nv_mxfer
+.n:
+    mov byte [nv_vback], 1
+    mov byte [nv_vst], 0
     mov byte [nv_pform], 0
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSP + RRSP_SERIAL], 0
@@ -1048,6 +1085,13 @@ nv_vdraw:
     mov al, 0                   ; (the neutral face)
     call nv_face
 .hint:
+    cmp byte [nv_pkind], 0      ; (the dock screen's row sets the mode
+    je .h0                      ; afresh: nothing to keep)
+    mov al, [G(RRG_GEN)]
+    mov [nv_pgen], al
+    mov byte [nv_cdir], 0
+    call nv_mxfer
+.h0:
     mov si, nv_s_hint
     cmp byte [nv_pnopt], 0
     je .h
