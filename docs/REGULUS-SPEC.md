@@ -941,6 +941,48 @@ real - though the glass hid it here: the view is the screen's top two thirds
 and the beam was below it. On the lone Hercules one sampled row in 98 frames
 was split mid-row, the tear.
 
+**Wave 7's drawing: the flash, the marks and the cockpit** (11.3.2, 13.3 -
+13.5; `RR_ABI` 10). The same 240 frames, the tree before them ("base") and
+after, one pass each, options off but `RRO_NOFACE` (the portraits ON, the
+game's default). The bad scene fires both mounts, so with `RR_SIMVER` 7 it
+launches the fighter's three missiles (marks in 62 of the 239 frames) and
+hits the gunship (a flash in 86); the cockpit's lock readout counts, the
+warning lamp lights, the faces grimace and the comms speak. Thousands of
+cycles a frame, mean / worst 10%:
+
+| adapter | backdrop | base | after | target |
+|---|---|---|---|---|
+| Hercules (lone) | none | 363 / 430 | 363 / 428 | 398 |
+| Hercules (lone) | planet | 411 / 538 | 412 / 537 | 398 |
+| CGA | none | 320 / 385 | 319 / 381 | 318 |
+| CGA | planet | 363 / 468 | 362 / 465 | 318 |
+| VGA | none | 291 / 346 | 291 / 343 | 318 |
+| VGA | planet | 327 / 414 | 328 / 414 | 318 |
+
+By the packet's extension (the bench keeps `RRSC_XEND` bytes a frame now),
+the mean frame of each kind, base -> after (thousands; the bench is not
+cycle-exact from boot to boot - 0.1k on Hercules and the CGA, 2.6k on VGA,
+which waits on its latch):
+
+| adapter | backdrop | a missile in flight (62) | a flash (86) | neither (116) | `V.HUD`, all frames |
+|---|---|---|---|---|---|
+| Hercules | none | 399.1 -> 396.6 | 371.5 -> 370.2 | 346.0 -> 347.9 | 8.0 -> 10.1 |
+| Hercules | planet | 459.4 -> 458.1 | 413.5 -> 411.0 | 377.3 -> 380.1 | 8.2 -> 10.4 |
+| CGA | none | 347.8 -> 346.9 | 351.4 -> 349.0 | 293.2 -> 294.1 | 7.7 -> 8.6 |
+| CGA | planet | 402.4 -> 401.9 | 387.0 -> 385.0 | 320.2 -> 320.3 | 7.6 -> 8.7 |
+| VGA | none | 317.8 -> 318.8 | 296.1 -> 295.4 | 278.2 -> 280.3 | 12.1 -> 13.9 |
+| VGA | planet | 361.4 -> 364.9 | 324.9 -> 328.4 | 303.0 -> 302.2 | 12.0 -> 13.6 |
+
+A missile's frame is CHEAPER on the 5150 twins (the lines' stage -3.2k on
+Hercules, -0.4k on the CGA: the mark replaced the missile's line, 13.6), a
+flash's frame no dearer (two immediates for two loads a face, one ink an
+object: the meshes' stage moved by the scene's noise), and the frame with
+neither pays the cockpit's: `V.HUD` +0.9k to +2.1k at the mean in this
+scene - the lock readout's letters as the seeker counts, the grimaces on
+every hull hit, the lines up - which a quiet frame does not (13.6: ~0.3k
+of fixed looks, ~0.15k of them the portraits' option). Over the 239
+frames the mean frame moved by -1k to +1k, inside the bench's noise.
+
 **The next levers**, in order: (g) the body's side faces (~20k, the
 owner's look); then the face set-up (~6,400 a face: the edges' IMUL and
 the four slope immediates patched into the core, the segment's end
