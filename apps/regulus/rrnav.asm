@@ -112,6 +112,15 @@ nv_reinit:
     jz .pk
     mov ax, [RRST_SCEN + RRSN_SYSSEED]  ; A GENERATED SYSTEM (18.3): SETUP's
     mov dx, 1                   ; context, tier 1 and no faction (18.2)
+    cmp word [SY], 'RS'         ; (already made - INIT's, the TICK after it
+    jne .g                      ; finds: the same seed, GENVER and context
+    cmp byte [SY + 9], RG_GENVER    ; make the same bytes, so it is not
+    jne .g                      ; made twice on the way in)
+    cmp [SY + 10], ax
+    jne .g
+    cmp [SY + 13], dx           ; (tier 1, faction 0)
+    je .blk
+.g:
     call rg_gen
     jmp short .blk
 .pk:
