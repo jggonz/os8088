@@ -2022,7 +2022,7 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 0, 1 | `PITCH_UP`, `PITCH_DN` | Down arrow (the stick pulled back: nose up), Up arrow |
 | 2, 3 | `YAW_L`, `YAW_R` | Left, Right arrows |
 | 4, 5 | `ROLL_L`, `ROLL_R` | Q, E |
-| 6, 7 | `THR_UP`, `THR_DN` | A, Z |
+| 6, 7 | `THR_UP`, `THR_DN` | A, Z: thrust up, down. The speed stops at 0 on the way through, and a new press goes on (12.9) |
 | 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl or X: the ALT mount (12.7) |
 | 10 | `NEXT` | Tab (no effect with one enemy) |
 | 11 | `FLARE` | F: drop a flare (12.7) |
@@ -2043,6 +2043,8 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
+`RR_SIMVER` 9: the player's speed stops at 0 on the way through, and a new
+press goes on (12.9: one byte, `thold`, in what was a spare).
 `RR_SIMVER` 8 (Phase 2's state, 17.7): `W` in the block and re-squared by
 the tick, the enemy-present flag and NO-ENEMY FLIGHT, the local object,
 the SPAWN from the NAV block, the checkpoint over both blocks (12.8).
@@ -2159,7 +2161,8 @@ the marks, the flash and RRSX equal after every FRAME.
 The tick runs about 2.4 times a displayed frame, and a frame has some
 318,000 cycles of a 4.77 MHz 8088 for everything, so the budget is a
 typical tick of 7,000 cycles, a turning one of 9,000 and a worst one of
-13,000. **The worst tick is 15,984 in the model** (`rrsim.py ops`:
+13,000. **The worst tick is 16,020 in the model** (15,984 before 12.9's
+thrust latch, which the measurements below predate) (`rrsim.py ops`:
 gunship v gunship, four missiles in the slots, phase 1), **about 20,400
 measured** of FLT's own (12.5.3): ~14.2k accepted, 2026-12-06 (the owner,
 on 17.18's estimate; 12.5.3 found the estimate low); under 13,000 would
@@ -2404,7 +2407,8 @@ against the model and the frame):
   guest phase 2 (decide's code and the timers cost more than they are
   billed); a move that helps one hurts the other. Not done.
 
-So the honest worst is **15,984 in the model, ~20,400 on the guest**; the
+So the honest worst is **15,984 in the model, ~20,400 on the guest** (both
+before 12.9's thrust latch: +36 in the model, not re-measured); the
 ~14.2k the owner accepted was 17.18's estimate of a model that saw only the
 fighter. Under 13,000 still needs (b), and against the guest's own count
 more than (b): the model's 13,000 is about 17,000 measured.
@@ -2664,6 +2668,54 @@ and `W1.FRAME` drops the enemy's object and its beams (17.18: measured).
 **Item 6 of N2 - the missile and flare worst tick back under 13,000 - is
 not done**: 17.18 says what it would take, and 12.5.3 what the owner
 decided and what the restructure bought.
+
+### 12.9 `RR_SIMVER` 9: the speed stops at zero
+
+The owner, off the first flights: *"the speed should always hit '0' on the
+way by to negative (right now I go straight from moving forward to moving
+backward with a single keypress)."* `rrsim.thrust_rule` is the rule word for
+word; FLT's stage 4 is it bit for bit.
+
+- **The thrust keys as before**: `THR_UP` alone adds `accel` a tick, up to
+  `speed_max`; `THR_DN` alone takes it off, down to `-rev_max`; neither, or
+  both, leave the speed alone - so letting go mid-deceleration keeps the
+  speed it had.
+- **A hold stops at 0.** A tick whose step would take a moving ship to 0 or
+  past it (down: old > 0 >= new; up: old < 0 <= new) leaves the speed at
+  EXACTLY 0 - never the remainder past it - and sets `thold` to that key's
+  input bit (40h or 80h). While `thold`'s key stays down the hold is spent:
+  the ship stays stopped, for as long as the key is held.
+- **A new press goes on.** Each tick `thold` is ANDed with the word's two
+  thrust bits before anything else, so one tick's word with the key up
+  clears it, and the next press moves the ship from 0 at once - into reverse
+  with Z, forward with A. There is NO dwell: the first tick of the new press
+  is a full `accel`. Pressing the OTHER key alone clears the latch too and
+  moves the ship that key's way (from a stop made with Z, A goes forward).
+  With both held nothing moves and the latch waits for its key.
+- **A stop made any other way has no latch**: a bump's stop (12.8, and the
+  enemy's), or a start at 0. A key held then goes on from 0, as it did.
+- **`thold`** is one byte of the block, at offset 44 - the byte after the
+  enemy's position that was spare, so the block is still 320 bytes and no
+  other field moved. It is the simulation's own state and not a property of
+  the input's history, which is what makes it the same rule under a
+  recording, the bot and NAV: a `.RRC` replays word by word and never needs
+  the word before it; NAV's substituted word (17.7, 17.8) changes only the
+  turn bits in a spool-up and carries no thrust bit at all in a jump or a
+  drop-out - which lets go of the key as far as the latch is concerned, so a
+  hold carried across a jump is a new press after it; the bot
+  (`rrsim.bot_input`) slows to half speed and never asks for less than that,
+  so no fight of its crosses 0 and `rrsim.py sweep --seeds 8` is the same
+  table, line for line, as at `RR_SIMVER` 8.
+- **The key is seen once a frame** (12.1): a release and a press that both
+  fall inside one frame's time are not a release to the simulation. A frame
+  is one to four ticks (27 to 110 ms), so a deliberate tap is seen and a
+  flutter may not be.
+- **Cost**: one AND to memory and a branch on every tick, and on a tick
+  that thrusts a copy and a sign test: +36 cycles on the model's worst tick
+  (15,984 to 16,020), 32 bytes of FLT.
+- **The cockpit**: `RRSI_SPEED` (13's instrument block) already carries the
+  speed SIGNED, with `speed_max` beside it, and `RRSC_MOVE` is negative in
+  reverse; FLT publishes nothing new for this.
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -3951,7 +4003,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | Down, Up arrows | held, bits 0, 1 | pitch up, down | FLT |
 | Left, Right arrows | held, bits 2, 3 | yaw | FLT |
 | Q, E | held, bits 4, 5 | roll | FLT |
-| A, Z | held, bits 6, 7 | thrust up, down | FLT |
+| A, Z | held, bits 6, 7 | thrust up, down; a hold stops at 0, a new press goes on into reverse or forward (12.9) | FLT |
 | Space | held, bit 8 | the primary mount | FLT |
 | Ctrl, X | held, bit 9 | the alt mount | FLT |
 | Tab | held, bit 10 | next target; with no enemy in contact and the overlay on, the next POI (17.6) | FLT; NAV |
@@ -4695,7 +4747,7 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   input word); FLT appends it in `SYSTEM` and in `JUMP` (Wave N4: FLT ticks
   in both rows, 17.7) - the word FLT flew by, after NAV's substitution.
 - **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
-  `RRC1`), `RR_SIMVER` 8, the start state's length 512, and in its six
+  `RRC1`), `RR_SIMVER` (8 then, 9 now), the start state's length 512, and in its six
   spare bytes: dw the system record's length (0: a Skirmish), dw its
   CRC-16, 2 x 0. The scenario word is player << 8 | enemy, the enemy 0FFh
   for a flight begun with no enemy (a `SYSTEM` flight).
