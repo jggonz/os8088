@@ -30,6 +30,9 @@
 ;           RRDF_RESUME (a RETURN DOOR, REGULUS-SPEC 7.4) nothing: the
 ;           flight in STATE goes on where the bracket left it
 ;
+; RR_SIMVER 9 (REGULUS-SPEC 12.9): the player's speed stops at 0 on the way
+; through, and the hold that stopped it is spent until its key is let go
+; (FS_thold, stage 4).
 ; RR_SIMVER 8 (REGULUS-SPEC 12.8): W in the block, turned by the tick and
 ; re-squared by it; NO-ENEMY FLIGHT (FSF_ENEMY clear: every enemy stage
 ; skipped); the LOCAL OBJECT (FS_lkind, FS_L: turned, moved, measured,
@@ -991,28 +994,48 @@ fl_sim:
     call fl_kset                    ; AL = the shift (keeps BX)
     call [es:fl_turns + bx]
     ; --- 4 thrust ------------------------------------------------------
+    ; (rrsim thrust_rule, RR_SIMVER 9: a hold that takes the speed to 0 or
+    ; past it stops AT 0 and is spent - thold = its key's bit - until a
+    ; tick's word has that key up)
 .s4:
     mov ax, [SC_inp]
     and al, FIN_THR_UP | FIN_THR_DN
+    and [FS_thold], al              ; the latch lives while its key is down
+    jnz .s5                         ; ...and its hold does nothing
+    or al, al
     jz .s5
-    cmp al, FIN_THR_UP
+    mov cl, al                      ; (the key, for the latch)
+    mov bx, [FS_pspeed]             ; BX = the speed before
+    mov ax, bx
+    cmp cl, FIN_THR_UP
     jne .dn
-    mov ax, [FS_pspeed]
     add ax, [FS_pstat + FSS_accel]
     cmp ax, [FS_pstat + FSS_speed_max]
-    jle .ts
+    jle .up
     mov ax, [FS_pstat + FSS_speed_max]
-    jmp short .ts
+.up:
+    or bx, bx                       ; a stop: old < 0 <= new
+    jns .ts
+    or ax, ax
+    js .ts
+    jmp short .stop
 .dn:
-    cmp al, FIN_THR_DN
+    cmp cl, FIN_THR_DN
     jne .s5
-    mov ax, [FS_pspeed]
     sub ax, [FS_pstat + FSS_accel]
-    mov bx, [FS_pstat + FSS_rev_max]
-    neg bx
-    cmp ax, bx
-    jge .ts
-    mov ax, bx
+    mov dx, [FS_pstat + FSS_rev_max]
+    neg dx
+    cmp ax, dx
+    jge .dn1
+    mov ax, dx
+.dn1:
+    or bx, bx                       ; a stop: old > 0 >= new
+    jle .ts
+    or ax, ax
+    jg .ts
+.stop:
+    xor ax, ax
+    mov [FS_thold], cl
 .ts:
     mov [FS_pspeed], ax
     ; --- 5 phase 2: the enemy decides; 6 phases 0, 1: it turns ----------

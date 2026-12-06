@@ -107,7 +107,9 @@ The tick, in order (tick() is the authority, and its comments number these):
      take_spawn() sets the enemy up from it and clears the byte (RR_SIMVER 8)
   1  events = events2 = 0; input &= 0x0FFF
   2  player turn: tacc, the round robin (above)
-  4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max
+  4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max;
+     a hold that brings the speed to or through 0 STOPS at 0 and is spent
+     (thold) until its key is let go (RR_SIMVER 9, thrust_rule)
   5  phase 2: the enemy decides (decide(), unless flags bit 0), then its
      seeker (enemy_seek) and a flare (enemy_flare), the same
   6  phases 0, 1, if bit (cyc & 7) of the enemy duty: phase 0 its pitch
@@ -262,7 +264,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 8           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 9           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -277,6 +279,8 @@ RR_SIMVER = 8           # 2: four bolts, backdrops not turned, one bolt loop
                         #    in the block; the spawn from the NAV block; the
                         #    checkpoint over both blocks; W's reortho beside
                         #    the enemy's (Phase 2, REGULUS-SPEC 17.7)
+                        # 9: the player's speed stops at 0 on the way
+                        #    through; a new press goes on (thold, 12.9)
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -510,7 +514,10 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('pammo', 'u8', 2),    # rounds left, by mount (ammo weapons)
          ('pflare', 'u8'), ('plock', 'u8'), ('pfcool', 'u8'),
          # enemy
-         ('P', 'p24', 3), ('espare', 'u8'),
+         ('P', 'p24', 3),
+         ('thold', 'u8'),       # the PLAYER's thrust latch (RR_SIMVER 9):
+                                # the IN_THR_* bit of the hold that stopped
+                                # the ship at 0, while that key stays down
          ('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
          ('espeed', 's16'), ('ewant', 's16'), ('eshield', 'u16'),
          ('ehull', 'u16'), ('eenergy', 'u16'), ('ecool', 'u8', 2),
@@ -1117,6 +1124,42 @@ def held_axes(inp):
     return out
 
 
+def thrust_rule(st, inp):
+    """Step 4: the player's thrust (RR_SIMVER 9). Up alone adds accel, to
+    speed_max; down alone takes it off, to -rev_max; neither or both leave
+    the speed alone. THE SPEED STOPS AT 0 ON THE WAY THROUGH: a tick whose
+    step would take a moving ship to 0 or past it (up: old < 0 <= new;
+    down: old > 0 >= new) leaves it at exactly 0 and sets thold to that
+    key's input bit, and while thold's key stays down the hold does
+    nothing - the ship stays stopped. thold is ANDed with the tick's thrust
+    bits first, so letting the key go for one tick's word clears it, and so
+    does pressing the other key alone (which then moves the ship its own
+    way from 0); with both held nothing moves and the latch waits. No
+    dwell: the first tick of a new press moves the ship. A ship stopped
+    any other way (a bump, a start at 0) has no latch: a held key goes on
+    from 0. One byte of state and nothing of the input's history, so a
+    recording, the bot and NAV's substituted word (rrnav nav_tick: it never
+    sets a thrust bit) replay it alike."""
+    C(alu=9, mem=5)
+    thr = inp & (IN_THR_UP | IN_THR_DN)
+    st.thold &= thr
+    if st.thold or not thr:
+        return
+    ps = st.pstat
+    old = st.pspeed
+    if thr == IN_THR_UP:
+        new = min(ps.speed_max, old + ps.accel)
+        stop = old < 0 <= new
+    elif thr == IN_THR_DN:
+        new = max(-ps.rev_max, old - ps.accel)
+        stop = old > 0 >= new
+    else:
+        return
+    if stop:
+        new, st.thold = 0, thr
+    st.pspeed = new
+
+
 def turn_rule(st, inp):
     """Step 2: the player's turn (RR_SIMVER 6, the header's rule). Returns
     (axis, d, k) of the turn made, or None."""
@@ -1711,11 +1754,7 @@ def tick(st, inp):
     turn_rule(st, inp)
 
     # 4 thrust
-    C(alu=8, mem=4)
-    if inp & IN_THR_UP and not inp & IN_THR_DN:
-        st.pspeed = min(ps.speed_max, st.pspeed + ps.accel)
-    elif inp & IN_THR_DN and not inp & IN_THR_UP:
-        st.pspeed = max(-ps.rev_max, st.pspeed - ps.accel)
+    thrust_rule(st, inp)
 
     # 5 phase 2: the enemy decides; 6 phases 0, 1: it turns, own frame;
     # then phase 1 takes its view of the player and phase 0 fires
@@ -2877,6 +2916,45 @@ def selfcheck():
         e = tick(st, IN_THR_UP | IN_FIRE1 | IN_FLARE)
     check(not st.flags & SF_ENEMY and st.result == 0 and st.L[2] >> 8 < 3000,
           'no-enemy flight flies: L.z %d' % (st.L[2] >> 8))
+    # the thrust rule (RR_SIMVER 9): a hold stops at 0 and is spent; a new
+    # press goes on; both ways, with a remainder and without
+    st = new_system('fighter', 1, kind=0)
+    U, D = IN_THR_UP, IN_THR_DN
+    acc, rev = st.pstat.accel, st.pstat.rev_max
+
+    def fly(inp, n):
+        got = []
+        for _ in range(n):
+            tick(st, inp)
+            got.append(st.pspeed)
+        return got
+    st.pspeed = 100                     # 100 - 3 * 48 passes 0: stops AT 0
+    g = fly(D, 40)
+    check(g[:3] == [52, 4, 0] and set(g[2:]) == {0} and st.thold == D,
+          'reverse held from 100: %r, thold %02X' % (g[:5], st.thold))
+    g = fly(D | IN_YAW_L, 10)           # another key beside it: still held
+    check(set(g) == {0}, 'a held reverse stays stopped: %r' % g)
+    g = fly(0, 3)
+    check(set(g) == {0} and st.thold == 0, 'released: %r' % g)
+    g = fly(D, 30)                      # the new press: at once, to -rev_max
+    check(g[0] == -acc and g[-1] == -rev and st.thold == 0,
+          'a new press reverses: %r' % g[:3])
+    g = fly(U, 40)                      # ...and forward stops at 0 the same
+    check(0 in g and set(g[g.index(0):]) == {0} and st.thold == U
+          and min(g) < 0 and max(g) == 0, 'forward held from reverse: %r' % g)
+    g = fly(U | D, 3) + fly(U, 3)       # both: nothing, the latch waits
+    check(set(g) == {0} and st.thold == U, 'both keys, then up still held')
+    g = fly(D, 2)                       # the other key alone goes its way
+    check(g == [-acc, -2 * acc] and st.thold == 0, 'the other key: %r' % g)
+    st.pspeed = 2 * acc                 # an exact landing on 0 is a stop too
+    g = fly(D, 4)
+    check(g == [acc, 0, 0, 0] and st.thold == D, 'an exact 0: %r' % g)
+    st.thold = 0                        # a stop with no latch (a bump's)
+    g = fly(D, 2)
+    check(g == [-acc, -2 * acc], 'no latch from a standing stop: %r' % g)
+    st.pspeed = 3 * acc                 # let go on the way down: it keeps it
+    g = fly(D, 1) + fly(0, 5)
+    check(set(g) == {2 * acc}, 'a release keeps the speed: %r' % g)
     d = drift(20000, quiet=True)
     for pl, w_, o, rd, ww, wo in d:
         check(w_ < 0.01 and o < 0.01 and ww < 0.01 and wo < 0.01,
