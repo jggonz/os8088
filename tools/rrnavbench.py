@@ -315,7 +315,7 @@ def scenes(seed=SEED, sy=SY):
 # the gate's way through (the world's x) is the nose, L 900 hu ahead on it,
 # full throttle until it is 600 behind (EV2_GATE, no bump).
 PROP_POIS = (("SHOALS", "belt"), ("LANEGATE", "gate"), ("BEACON", "beacon"), ("REFINERY", "refinery"))
-PROPS_SEED = 6
+PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and 6 is intercepted on the way to BEACON)
 NEAR_L = (40, -20, 450)
 GATE_L = (0, 0, 900)
 GATE_W = ([0, 0, 16384], [0, 16384, 0], [-16384, 0, 0])   # world x on the nose
