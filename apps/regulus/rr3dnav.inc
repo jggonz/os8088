@@ -292,7 +292,7 @@ r3_lndrawn:
 .c:
     or cl, cl
     jnz .m
-    ret
+    jmp short .fd
 .m:
     mov es, [r3_dseg]
     mov al, R3_LMAXP * 4            ; DI -> the markers' first piece
@@ -328,6 +328,9 @@ r3_lndrawn:
     inc byte [r3_nln]
     sub di, R3_LMAXP
     jg .f
+.fd:
+    cmp byte [r3_nfd], 0            ; the DEBRIS FIELDS last (12.10.7)
+    jne r3_fddraw
     ret
 
 ; r3_marker - SI -> a marker, DI -> its first piece: rrrender.marker_lines,

@@ -299,9 +299,10 @@ r3_dplotp:
 .e0:
     mov cl, [r3_ndc]
     or cl, cl
-    jz .x
+    jz r3_dplotp0.x
     mov si, [r3_dkc]
-    mov ch, 0FFh                    ; CH = set/reset's colour (none yet)
+r3_dplotp0:                         ; (r3_fddraw's entry: CL records at SI, DX
+    mov ch, 0FFh                    ; the port) CH = set/reset's colour (none yet)
     cmp byte [r3_vga], 0
     je .e
 .v:
