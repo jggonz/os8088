@@ -1,0 +1,1514 @@
+; =============================================================================
+; os8088 - apps/regulus/rrnavp2.inc - NAV's SCREENS, part two (Wave N6): the
+; entry, the console form, the viewfinder, the hails, the keys, the dock
+; screen and the map. %included by rrnav.asm after rrnavp.inc; DS = this
+; module throughout (rrnavp.inc's head says why)
+; =============================================================================
+
+; nv_elen - ES:SI at an entry's fields -> CX = the bytes to its end (the
+; end byte too), AL = its options
+nv_elen:
+    mov di, si
+    xor dx, dx
+.f:
+    mov al, [es:di]
+    inc di
+    or al, al
+    jz .p
+.v:
+    cmp byte [es:di], 0
+    je .v1
+    inc di
+    jmp short .v
+.v1:
+    inc di
+    jmp short .f
+.p:
+    cmp byte [es:di], 0
+    je .p1
+    inc di
+    jmp short .p
+.p1:
+    inc di
+.o:
+    mov al, [es:di]
+    inc di
+    or al, al
+    jz .e
+    inc dx
+.ol:
+    cmp byte [es:di], 0
+    je .o1
+    inc di
+    jmp short .ol
+.o1:
+    add di, 2
+    jmp short .o
+.e:
+    mov cx, di
+    sub cx, si
+    mov al, dl
+    ret
+
+; nv_engaged - CF=1 while an enemy in contact is inside ESCAPE_HU or hit you
+; within JAM_T: the drive's own JAMMED test. "In combat" for the panel: the
+; viewfinder never blinds a player who is fighting (17.12)
+nv_engaged:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jz .n
+    cmp byte [es:NV + NVB_JAM], 0
+    jne .y
+    cmp word [es:FS_range], NV_ESCAPE_HU
+    jae .n
+.y:
+    stc
+    ret
+.n:
+    clc
+    ret
+
+; nv_popen - AH = the situation (RRPS_*), BL, BH = the entry's kind and id,
+; DL = its POI (the live fields' and the picture's; 0FFh none): the FORM the
+; situation table says (rrnav.SITUATIONS: nv_sit; a viewfinder while
+; engaged is the console form), the panel record written (17.12), the form
+; opened. CF=1: no entry (nothing changed)
+nv_popen:
+    mov [nv_psit], ah
+    mov [nv_ppoi], dl
+    mov [nv_pkind], bl
+    mov [nv_pkid], bh
+    call nv_tfind
+    jnc .ok
+    ret
+.ok:
+    push si
+    call nv_cclose              ; (a console form up: down first)
+    mov bl, [nv_psit]
+    xor bh, bh
+    mov al, [nv_sit + bx - 1]
+    cmp al, RRPF_VIEW
+    jne .fm
+    call nv_engaged
+    jnc .fm
+    mov al, RRPF_CONSOLE
+.fm:
+    mov [nv_pform], al
+    call nv_live                ; the LIVE fields -> nv_lvb, nv_lvn
+    pop si
+    mov es, [rr_ctx + RRC_MODELS]
+    mov ax, [es:si]
+    mov [nv_ppic], ax           ; (and nv_ppid)
+    push si
+    call nv_ppick
+    pop si
+    mov es, [rr_ctx + RRC_MODELS]
+    add si, 2
+    mov dx, es                  ; DX = MODELS
+    mov es, [rr_ctx + RRC_SCENE]
+    mov di, RRSP + RRSP_TEXT
+    cld
+    push ds
+    mov ds, dx
+.t:
+    lodsb                       ; the title
+    stosb
+    or al, al
+    jnz .t
+    pop ds
+    push si
+    mov si, nv_lvb              ; the live fields
+    mov cx, [nv_lvn]
+    rep movsb
+    pop si
+    push es
+    mov es, dx
+    push di
+    push dx
+    call nv_elen                ; the rest: fields, paragraph, options
+    pop dx
+    pop di
+    pop es
+    mov [nv_pnopt], al
+    push ds
+    mov ds, dx
+    rep movsb
+    pop ds
+    mov ax, di
+    sub ax, RRSP + RRSP_TEXT
+    mov [es:RRSP + RRSP_LEN], ax
+    inc byte [nv_pser]
+    jnz .s
+    inc byte [nv_pser]
+.s:
+    mov al, [nv_pser]
+    mov [es:RRSP + RRSP_SERIAL], al
+    mov al, [nv_pform]
+    mov [es:RRSP + RRSP_FORM], al
+    mov al, [nv_psit]
+    mov [es:RRSP + RRSP_SIT], al
+    xor al, al
+    cmp byte [nv_pnopt], 0
+    je .f
+    inc ax                      ; RRSPF_CHOICE
+.f:
+    mov [es:RRSP + RRSP_FLAGS], al
+    mov ax, [nv_ppic]
+    mov [es:RRSP + RRSP_PIC], ax
+    mov byte [es:RRSP + RRSP_ANSWER], 0
+    mov byte [nv_pchoice], 1
+    mov byte [nv_ppage], 0
+    mov byte [nv_vst], 0
+    mov byte [nv_fbase], 0
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .v
+    call nv_copen
+    clc
+    ret
+.v:
+    mov al, RRMO_PANEL          ; the VIEWFINDER: the mode PANEL (no tick)
+    RR_SVC RRSV_MODEREQ
+    clc
+    ret
+
+; nv_live - the LIVE fields of the entry about to open into nv_lvb (key,
+; text, NUL each), nv_lvn its bytes: a POI's RANGE (thousands of km) and
+; DANGER (its zone's), worked out where you are; a ship's HULL and SHIELD
+; as they are now (the instrument block's), in a fight
+nv_live:
+    push ds
+    pop es
+    mov di, nv_lvb
+    cmp byte [nv_pkind], RRT_TK_POI
+    jne .sh
+    mov bl, [nv_ppoi]
+    push di
+    mov ax, ds
+    mov es, ax
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    call nv_rngz                ; AX = range K, DL = danger (STATE, ES ours)
+    pop ds
+    pop di
+    push ds
+    pop es
+    push dx
+    mov byte [di], RRT_F_RANGE
+    inc di
+    call nv_sdec
+    mov si, nv_s_kkm
+    call .cp
+    pop dx
+    mov byte [di], RRT_F_DANGER
+    inc di
+    mov si, nv_s_low
+    cmp dl, 24
+    jbe .d
+    mov si, nv_s_mod
+    cmp dl, 64
+    jbe .d
+    mov si, nv_s_high
+.d:
+    call .cp
+    jmp short .x
+.sh:
+    cmp byte [nv_pkind], RRT_TK_SHIP
+    jne .x
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jz .x
+    mov si, RRSI + RRSI_EHULL
+    mov al, RRT_F_HULL
+    call .vm
+    mov si, RRSI + RRSI_ESHIELD
+    mov al, RRT_F_SHIELD
+    call .vm
+.x:
+    sub di, nv_lvb
+    mov [nv_lvn], di
+    ret
+.vm:                            ; AL = the key, SI -> dw value, dw max (SCENE)
+    push ds
+    pop es
+    stosb
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ax, [es:si]
+    push word [es:si + 2]
+    call nv_sdec
+    mov byte [di], '/'
+    inc di
+    pop ax
+    call nv_sdec
+    mov byte [di], 0
+    inc di
+    ret
+.cp:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .cp
+    ret
+
+; nv_rngz - BL = a POI: AX = its range in thousands of km (su / 10, 9999 at
+; most), DL = the danger of the zone it lies in. DS = STATE, ES = ours
+nv_rngz:
+    xor bh, bh
+    call nv_poi
+    push si
+    mov ax, [si]
+    sub ax, [NV + NVB_P]
+    mov [NP_V], ax
+    mov ax, [si + 2]
+    sub ax, [NV + NVB_P + 2]
+    mov [NP_V + 2], ax
+    mov al, [si + 4]
+    cbw
+    mov cl, NV_ZSH
+    shl ax, cl
+    sub ax, [NV + NVB_P + 4]
+    mov [NP_V + 4], ax
+    mov si, NP_V
+    call nv_sq3
+    call nv_isqrt
+    xor dx, dx
+    mov bx, 10
+    div bx
+    cmp ax, 9999
+    jbe .r
+    mov ax, 9999
+.r:
+    pop si
+    push ax
+    mov ax, [si]
+    mov [NP_R], ax
+    mov ax, [si + 2]
+    mov [NP_R + 2], ax
+    call nv_zone
+    mov dl, al
+    pop ax
+    ret
+
+; =============================================================================
+; THE CONSOLE FORM (17.12): over the lower console's two blocks, their pixels
+; saved in MODELS first and put back at the close; RRSI_CONS keeps VID's
+; instruments out of them meanwhile
+; =============================================================================
+
+; nv_copen - the form up: saved, drawn, VID told
+nv_copen:
+    mov byte [nv_cdir], 0
+    call nv_cxfer
+    call nv_cdraw
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSI + RRSI_CONS], 1
+    mov ax, [nv_now]
+    mov [nv_pt0], ax
+    mov al, [G(RRG_GEN)]
+    mov [nv_pgen], al
+    ret
+
+; nv_cclose - a CONSOLE form down: the blocks' pixels back (unless a mode
+; set has drawn the cockpit afresh since), VID's instruments theirs again
+nv_cclose:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .x
+    mov al, [G(RRG_GEN)]
+    cmp al, [nv_pgen]
+    jne .n
+    mov byte [nv_cdir], 1
+    call nv_cxfer
+.n:
+    mov byte [nv_pform], 0
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSI + RRSI_CONS], 0
+    mov byte [es:RRSP + RRSP_SERIAL], 0
+.x:
+    ret
+
+; nv_cxfer - the two blocks' card bytes, every page: saved into MODELS
+; (nv_cdir 0) or put back (1). Mode 0Dh a plane at a time (the read map,
+; the map mask), both put back at rest after
+nv_cxfer:
+    mov word [nv_sv], NVP_SAVE
+    mov ax, [nv_pg0]
+    call .pg
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .x
+    call .pg
+.x:
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .y
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    mov dx, 3CEh
+    mov ax, 0004h
+    out dx, ax
+.y:
+    ret
+.pg:
+    mov [nv_cseg], ax
+    mov si, [nv_ly]
+    add si, LY_CL
+    call .box
+    mov si, [nv_ly]
+    add si, LY_CR
+.box:
+    mov ax, [si + 2]
+    mov [nv_r], ax
+    mov ax, [si + 6]
+    mov [nv_rows], ax
+    mov ax, [si]
+    mov cl, [nv_cpb]
+    xor ch, ch
+    mul cx
+    mov [nv_px], ax             ; (card bytes from here on)
+    mov ax, [si + 4]
+    mul cx
+    mov [nv_pw], ax
+.row:
+    RR_SNDPOLL
+    mov ax, [nv_r]
+    call nv_crow
+    add di, [nv_px]
+    mov bl, 1                   ; the plane's bit: 1 (8, 4, 2, 1 in mode 0Dh)
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .go
+    mov bl, 8
+.pl:
+    mov dx, 3C4h                ; the map mask (a put back)...
+    mov al, 2
+    mov ah, bl
+    out dx, ax
+    mov dl, 0CEh                ; ...and the read map (a save)
+    mov al, 4
+    mov ah, 3
+    cmp bl, 8
+    je .rm
+    dec ah
+    cmp bl, 4
+    je .rm
+    dec ah
+    cmp bl, 2
+    je .rm
+    dec ah
+.rm:
+    out dx, ax
+.go:
+    push di
+    mov cx, [nv_pw]
+    mov si, [nv_sv]
+    add [nv_sv], cx
+    mov ax, [nv_cseg]
+    mov dx, [rr_ctx + RRC_MODELS]
+    cld
+    push ds
+    cmp byte [nv_cdir], 0
+    jne .rs
+    mov es, dx                  ; card -> MODELS
+    xchg si, di
+    mov ds, ax
+    rep movsb
+    jmp short .d
+.rs:
+    mov es, ax                  ; MODELS -> card
+    mov ds, dx
+    rep movsb
+.d:
+    pop ds
+    pop di
+    shr bl, 1
+    jnz .pl
+    inc word [nv_r]
+    dec word [nv_rows]
+    jnz .row
+    ret
+
+; nv_cdraw - the form's text: its title over the left block, then the flow
+; - the fields, then the paragraph - through the left block's lines and the
+; right block's, to what fits; every row of both blocks written once
+nv_cdraw:
+    call nv_ptitle
+    mov byte [nv_pnpg], 1
+    mov si, [nv_ly]
+    mov ax, [si + LY_CL]
+    mov bx, [si + LY_CL + 2]
+    mov cx, [si + LY_CL + 4]
+    mov dx, [si + LY_TH]
+    call nv_title
+    call nv_fstart
+    mov byte [nv_fstop], 3
+    mov word [nv_ttl], 0FFFFh
+    mov word [nv_fskip], 0
+    mov byte [nv_pchoice], 0
+    mov si, [nv_ly]
+    mov ax, [si + LY_TH]
+    add si, LY_CL
+    call nv_cblk
+    mov si, [nv_ly]
+    add si, LY_CR
+    push si
+    mov ax, [si]
+    mov bx, [si + 2]
+    mov cx, [si + 4]
+    mov dx, 1
+    mov byte [nv_ppap], NVC_BG
+    call nv_fill
+    pop si
+    mov ax, 1
+; nv_cblk - SI -> a block (x, y, w, h), AX = its rows already drawn: its
+; lines from there, then the rows over at its foot, blank
+nv_cblk:
+    mov [nv_cbk], si
+    mov [nv_cofs], ax
+    mov cx, [si + 6]
+    sub cx, ax
+    mov ax, cx
+    xor dx, dx
+    mov bx, [nv_ly]
+    div word [bx + LY_PT]
+    mov [nv_crem], dx
+    mov dx, ax
+    mov si, [nv_cbk]
+    mov ax, [si]
+    mov bx, [si + 2]
+    add bx, [nv_cofs]
+    mov cx, [si + 4]
+    call nv_fbox
+    mov si, [nv_cbk]
+    mov ax, [si]
+    mov bx, [si + 2]
+    add bx, [si + 6]
+    mov dx, [nv_crem]
+    sub bx, dx
+    mov cx, [si + 4]
+    mov byte [nv_ppap], NVC_BG
+    jmp nv_fill
+
+; nv_ptitle - nv_tb = SCAN or COMM and the entry's title
+nv_ptitle:
+    mov si, nv_s_dock
+    cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
+    je .t
+    mov si, nv_s_scan
+    cmp byte [nv_pkind], RRT_TK_HAIL
+    jb .t
+    mov si, nv_s_comm
+.t:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov di, RRSP + RRSP_TEXT
+    jmp nv_tbset
+
+; nv_cupd - every SYSTEM and JUMP frame: the console form's life. Down when
+; its row is not SYSTEM's, at a mode set, and by its situation: a POI's when
+; the overlay is no longer in effect or the crosshair has left it (COS_KEEP),
+; a fight's at any threat - a hit, a lock, a missile - or after 8 s or with
+; the contact gone. Up, a POI's, when the overlay is in effect and the
+; crosshair is on the selection (COS_PICK) and it was not put away by hand
+nv_cupd:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:NV + NVB_SEL]
+    cmp bl, [nv_pdis]
+    je .d0
+    mov byte [nv_pdis], 0FFh    ; (put away: until the selection moves)
+.d0:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .auto
+    mov al, [G(RRG_GEN)]
+    cmp al, [nv_pgen]
+    jne .cl
+    cmp byte [nv_rep + NVR_MODE], RRMO_SYSTEM
+    jne .cl
+    cmp byte [nv_psit], RRPS_POI
+    jne .fight
+    call .over
+    jc .cl
+    cmp bl, [nv_ppoi]
+    jne .cl
+    cmp ax, NV_COS_KEEP
+    jl .cl
+    ret
+.fight:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSX + RRSX_PFLASH]
+    or al, [es:RRSX + RRSX_WARN]
+    or al, [es:RRSX + RRSX_PLOCK]
+    jnz .cl
+    mov ax, [nv_now]
+    sub ax, [nv_pt0]
+    cmp ax, NVP_CTIME
+    jae .cl
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jz .cl
+    ret
+.cl:
+    jmp nv_cclose
+.auto:
+    cmp byte [nv_pform], 0
+    jne .x
+    cmp byte [nv_rep + NVR_MODE], RRMO_SYSTEM
+    jne .x
+    call .over
+    jc .x
+    cmp bl, [nv_pdis]
+    je .x
+    cmp ax, NV_COS_PICK
+    jl .x
+    mov bh, bl
+    mov dl, bl
+    mov bl, RRT_TK_POI
+    mov ah, RRPS_POI
+    call nv_popen
+.x:
+    ret
+; .over - CF=0: the overlay in effect and a selection: BL = it, AX = its
+; cosine off the nose (the block's zs)
+.over:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_OVERLAY
+    jz .no
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jnz .no
+    cmp byte [es:NV + NVB_MODE], NM_AREA
+    jne .no
+    mov bl, [es:NV + NVB_SEL]
+    cmp bl, 0FFh
+    je .no
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:NV + NVB_ZS + bx]
+    shr bx, 1
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; =============================================================================
+; THE HAILS (17.12): a station's on arriving there, a pirate's at an
+; interception - the message line and the HAIL sting; C answers
+; =============================================================================
+
+; nv_hupd - every SYSTEM and JUMP frame
+nv_hupd:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_HERE]  ; ARRIVED somewhere: a station's hail
+    cmp al, [nv_lhere]
+    je .h1
+    mov [nv_lhere], al
+    call nv_hdrop
+    cmp al, 0FFh
+    je .h1
+    mov bh, al
+    mov bl, RRT_TK_HAIL
+    push bx
+    call nv_tfind
+    pop bx
+    jc .h1
+    mov ax, NVP_HDELAY
+    call nv_hset
+.h1:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_FLAGS] ; CONTACT rose: the interception's sting,
+    and al, NVF_CONTACT         ; and a pirate's hail
+    cmp al, [nv_lcon]
+    je .h2
+    mov [nv_lcon], al
+    or al, al
+    jz .h2
+    mov al, RRSTG_ICPT
+    call nv_sting
+    mov bx, RRT_TK_PIRATE
+    mov ax, NVP_PDELAY
+    call nv_hset
+.h2:
+    cmp byte [nv_hk], 0
+    je .x
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:NV + NVB_MODE], NM_SPOOL
+    jae nv_hdrop                ; (gone: the hail with you)
+    mov ax, [nv_now]
+    sub ax, [nv_hdue]
+    js .x
+    cmp byte [nv_hsaid], 0
+    jne .h3
+    mov byte [nv_hsaid], 1      ; RAISED: the sting, the line (nv_note)
+    mov al, RRSTG_HAIL
+    jmp short nv_sting
+.h3:
+    cmp ax, NVP_HLIFE
+    jae nv_hdrop
+.x:
+    ret
+
+; nv_hset - BL, BH = a hail's entry, AX = ticks until it is raised
+nv_hset:
+    mov [nv_hk], bx
+    add ax, [nv_now]
+    mov [nv_hdue], ax
+    mov byte [nv_hsaid], 0
+    ret
+nv_hdrop:
+    mov word [nv_hk], 0
+    mov byte [nv_hsaid], 0
+    ret
+; nv_sting - AL = RRSTG_*: SND plays it at its next poll (14.3)
+nv_sting:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSP + RRSP_STING], al
+    ret
+
+; =============================================================================
+; THE KEYS (17.5): S, C, M, Esc in SYSTEM; the screens' own
+; =============================================================================
+
+; nv_ksys - AX = a key in SYSTEM
+nv_ksys:
+    cmp al, 27
+    jne .l
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .x
+    mov al, [nv_ppoi]           ; Esc puts a console form away (and SHL
+    mov [nv_pdis], al           ; does not leave on it)
+    call nv_cclose
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSP + RRSP_HOLD], 1
+.x:
+    ret
+.l:
+    and al, 0DFh
+    cmp al, 'S'
+    je nv_kscan
+    cmp al, 'C'
+    je nv_kcomm
+    cmp al, 'M'
+    jne .x
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jnz nv_refuse               ; (no map in a fight: NAV OFFLINE)
+    call nv_cclose
+    mov byte [nv_mst], 0
+    mov al, RRMO_MAP
+    RR_SVC RRSV_MODEREQ
+    ret
+
+; nv_refuse - AL = an RF_* (NAV OFFLINE by default): the message line's
+; refusal and its tone, by the tick's own path (NP_RF)
+nv_refuse:
+    mov al, NVRF_OFFLINE
+nv_refuse2:
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:NP_RF], al
+    ret
+
+; nv_kscan - S: a console form up: down. In contact: the enemy's class, in
+; the situation SCAN_FIGHT; else the selection's DEEP scan (SCAN_DEEP)
+nv_kscan:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .o
+    mov al, [nv_ppoi]
+    mov [nv_pdis], al
+    jmp nv_cclose
+.o:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jz .deep
+    mov es, [rr_ctx + RRC_SCENE]
+    mov bh, [es:RRSI + RRSI_MODEL]
+    mov bl, RRT_TK_SHIP
+    mov dl, 0FFh
+    mov ah, RRPS_SCAN_FIGHT
+    jmp short .op
+.deep:
+    mov bh, [es:NV + NVB_SEL]
+    mov al, NVRF_NODEST
+    cmp bh, 0FFh
+    je nv_refuse2
+    mov bl, RRT_TK_POI
+    mov dl, bh
+    mov ah, RRPS_SCAN_DEEP
+.op:
+    call nv_popen
+    jnc .x
+    mov al, NVRF_NOREPLY
+    jmp nv_refuse2
+.x:
+    ret
+
+; nv_kcomm - C: a hail raised is ANSWERED (HAIL_TAKEN); with none, here's
+; station is HAILED (HAIL_STN); a console form a hail opened: down
+nv_kcomm:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .o
+    cmp byte [nv_pkind], RRT_TK_HAIL
+    jb .o
+    jmp nv_cclose
+.o:
+    cmp byte [nv_hsaid], 0
+    je .stn
+    mov bx, [nv_hk]
+    mov dl, bh
+    cmp bl, RRT_TK_PIRATE
+    jne .s
+    mov dl, 0FFh
+.s:
+    call nv_hdrop
+    mov ah, RRPS_HAIL_TAKEN
+    jmp short .op
+.stn:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bh, [es:NV + NVB_HERE]
+    mov al, NVRF_NOREPLY
+    cmp bh, 0FFh
+    je nv_refuse2
+    mov bl, RRT_TK_HAIL
+    mov dl, bh
+    mov ah, RRPS_HAIL_STN
+.op:
+    call nv_popen
+    jnc .x
+    mov al, NVRF_NOREPLY
+    jmp nv_refuse2
+.x:
+    ret
+
+; nv_kpanel - AX = a key in the VIEWFINDER: S, C or Esc close it; the
+; arrows and PgUp, PgDn page its text - or, with options, Up and Down move
+; the choice; Enter takes it
+nv_kpanel:
+    cmp al, 27
+    je nv_vclose
+    mov bl, al
+    and bl, 0DFh
+    cmp bl, 'S'
+    je nv_vclose
+    cmp bl, 'C'
+    je nv_vclose
+    cmp al, 0Dh
+    je .ent
+    or al, al
+    jnz .x
+    mov al, 1
+    cmp ah, 51h                 ; PgDn
+    je .pg
+    cmp ah, 4Dh                 ; Right
+    je .pg
+    mov al, 0FFh
+    cmp ah, 49h                 ; PgUp
+    je .pg
+    cmp ah, 4Bh                 ; Left
+    je .pg
+    mov al, 1
+    cmp ah, 50h                 ; Down
+    je .ud
+    mov al, 0FFh
+    cmp ah, 48h                 ; Up
+    jne .x
+.ud:
+    cmp byte [nv_pnopt], 0
+    je .pg
+    add al, [nv_pchoice]
+    jz .x
+    cmp al, [nv_pnopt]
+    ja .x
+    mov [nv_pchoice], al
+    mov word [nv_ttl], 0FFFFh
+    jmp nv_vpara
+.pg:
+    add al, [nv_ppage]
+    js .x
+    cmp al, [nv_pnpg]
+    jae .x
+    mov [nv_ppage], al
+    call nv_vtitle
+    jmp nv_vpara
+.ent:
+    cmp word [nv_ttl], 0FFFFh   ; (a hail still coming in: all of it now)
+    je .e1
+    mov word [nv_ttl], 0FFFFh
+    jmp nv_vpara
+.e1:
+    cmp byte [nv_pnopt], 0
+    je nv_vclose
+    mov al, [nv_pchoice]        ; THE ANSWER (17.12): RRSP_ANSWER, and its
+    mov es, [rr_ctx + RRC_SCENE] ; OUTCOME - the option's last byte
+    mov [es:RRSP + RRSP_ANSWER], al
+    call nv_fstart
+    mov si, [nv_fsi]
+    call nv_elen                ; (DI: the end; options are before it)
+    mov si, [nv_fsi]
+.f:
+    cmp byte [es:si], 0         ; (the fields)
+    je .f1
+    inc si
+.fv:
+    cmp byte [es:si], 0
+    je .fn
+    inc si
+    jmp short .fv
+.fn:
+    inc si
+    jmp short .f
+.f1:
+    inc si
+.pp:
+    cmp byte [es:si], 0         ; (the paragraph)
+    je .p1
+    inc si
+    jmp short .pp
+.p1:
+    inc si
+    mov cl, [nv_pchoice]
+.op:
+    inc si                      ; (80h | n)
+.ol:
+    cmp byte [es:si], 0
+    je .o1
+    inc si
+    jmp short .ol
+.o1:
+    inc si
+    mov al, [es:si]             ; its outcome
+    inc si
+    dec cl
+    jnz .op
+    cmp al, RRT_O_DOCK
+    jne .o2
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSP + RRSP_SERIAL], 0
+    mov al, RRMO_DOCK           ; (the form stands until the dock screen's
+                                ; first frame: this frame's panel is drawn)
+    RR_SVC RRSV_MODEREQ
+    ret
+.o2:
+    cmp al, RRT_O_PAY
+    jne nv_vclose
+    mov al, NVRF_NOCRED         ; (not built: a note when the flight is back)
+    call nv_refuse2
+.x:
+    ret
+
+; nv_vclose - the viewfinder down: SYSTEM again (its mode set puts the
+; cockpit and the view back)
+nv_vclose:
+    mov byte [nv_pform], 0
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSP + RRSP_SERIAL], 0
+    mov al, RRMO_SYSTEM
+    RR_SVC RRSV_MODEREQ
+    ret
+
+; =============================================================================
+; THE VIEWFINDER (17.12, mode PANEL): the view is the panel's - a title bar,
+; the picture (R3D's sub-window, or a portrait), the fields beside it, the
+; paragraph and the options under them, paged; the gaps between written
+; black, so every pixel of the view is written once
+; =============================================================================
+
+; nv_vtitle - the title bar, its page n/m
+nv_vtitle:
+    call nv_ptitle
+    mov si, [nv_ly]
+    mov ax, [si + LY_VX]
+    mov bx, [si + LY_VY]
+    mov cx, [si + LY_VW]
+    mov dx, [si + LY_TH]
+    jmp nv_title
+
+; nv_vpara - the paragraph region (QX, QY, QW, QN lines), the page shown;
+; in the teletype's dirty mode only the lines it reached
+nv_vpara:
+    mov ax, [nv_qsi]            ; the flow at the paragraph
+    mov [nv_fsi], ax
+    mov word [nv_fval], 0
+    mov byte [nv_fstg], 1
+    mov byte [nv_fpara], 1
+    mov byte [nv_fany], 1
+    mov byte [nv_fdraw], 1
+    mov byte [nv_fstop], 3
+    mov si, [nv_ly]
+    mov al, [nv_ppage]
+    cbw
+    mul word [si + LY_QN]
+    mov [nv_fskip], ax
+    mov ax, [si + LY_QX]
+    mov bx, [si + LY_QY]
+    mov cx, [si + LY_QW]
+    mov dx, [si + LY_QN]
+    jmp nv_fbox
+
+; nv_vdraw - the whole view (the first PANEL frame): every row of it once
+nv_vdraw:
+    mov byte [nv_ppap], NVC_BG
+    call nv_fstart              ; the paragraph's place and the pages
+    mov byte [nv_fstop], 1
+    mov word [nv_ttl], 0FFFFh
+    mov si, [nv_ly]
+    mov cx, [si + LY_FW]
+    call nv_fcount              ; (the fields: passed over)
+    mov ax, [nv_fsi]
+    mov [nv_qsi], ax
+    mov byte [nv_fstop], 3
+    mov byte [nv_fpara], 1
+    mov si, [nv_ly]
+    mov cx, [si + LY_QW]
+    call nv_fcount              ; the paragraph's and options' lines
+    mov si, [nv_ly]
+    xor dx, dx
+    add ax, [si + LY_QN]
+    dec ax
+    div word [si + LY_QN]
+    or al, al
+    jnz .np
+    inc ax
+.np:
+    mov [nv_pnpg], al
+    call nv_vtitle
+    mov si, [nv_ly]             ; the gap under the title
+    mov ax, [si + LY_VX]
+    mov bx, [si + LY_VY]
+    add bx, [si + LY_TH]
+    mov cx, [si + LY_VW]
+    mov dx, [si + LY_SY]
+    sub dx, bx
+    call nv_fill
+    mov si, [nv_ly]             ; the band: a gap, the picture, a gap, the
+    mov ax, [si + LY_VX]        ; fields, a gap
+    mov bx, [si + LY_SY]
+    mov cx, [si + LY_SX]
+    sub cx, ax
+    mov dx, [si + LY_SH]
+    call nv_fill
+    mov si, [nv_ly]             ; the picture's box, black (R3D draws a
+    mov ax, [si + LY_SX]        ; model, a planet in it from here)
+    mov bx, [si + LY_SY]
+    mov cx, [si + LY_SW]
+    mov dx, [si + LY_SH]
+    call nv_fill
+    mov si, [nv_ly]
+    mov ax, [si + LY_SX]
+    add ax, [si + LY_SW]
+    mov bx, [si + LY_SY]
+    mov cx, [si + LY_FX]
+    sub cx, ax
+    mov dx, [si + LY_SH]
+    call nv_fill
+    mov si, [nv_ly]
+    mov ax, [si + LY_FX]
+    add ax, [si + LY_FW]
+    mov bx, [si + LY_SY]
+    mov cx, [si + LY_VX]
+    add cx, [si + LY_VW]
+    sub cx, ax
+    mov dx, [si + LY_SH]
+    call nv_fill
+    call nv_fstart              ; the fields
+    mov byte [nv_fstop], 1
+    mov word [nv_fskip], 0
+    mov si, [nv_ly]
+    mov ax, [si + LY_FX]
+    mov bx, [si + LY_FY]
+    mov cx, [si + LY_FW]
+    mov dx, [si + LY_FN]
+    call nv_fbox
+    mov si, [nv_ly]             ; the gap above the paragraph
+    mov ax, [si + LY_VX]
+    mov bx, [si + LY_SY]
+    add bx, [si + LY_SH]
+    mov cx, [si + LY_VW]
+    mov dx, [si + LY_QY]
+    sub dx, bx
+    call nv_fill
+    mov word [nv_ttl], 0FFFFh   ; THE TELETYPE: a hail comes in a few
+    cmp byte [nv_pkind], RRT_TK_HAIL ; characters a frame
+    jb .tt
+    mov ax, [nv_qsi]
+    mov [nv_ttl], ax
+.tt:
+    call nv_vpara
+    mov si, [nv_ly]             ; the gap at the view's foot
+    mov ax, [si + LY_QN]
+    mul word [si + LY_PT]
+    add ax, [si + LY_QY]
+    mov bx, ax
+    mov ax, [si + LY_VX]
+    mov cx, [si + LY_VW]
+    mov dx, [si + LY_VY]
+    add dx, [si + LY_VH]
+    sub dx, bx
+    call nv_fill
+    cmp byte [nv_ppic], 3       ; a PORTRAIT: the pilot's, doubled
+    jne .hint
+    mov al, 0                   ; (the neutral face)
+    call nv_face
+.hint:
+    mov si, nv_s_hint
+    cmp byte [nv_pnopt], 0
+    je .h
+    mov si, nv_s_hint2
+.h:
+    jmp nv_msg
+
+; nv_fpanel - mode PANEL's frame: drawn whole once; the picture's packet;
+; the teletype and the talking face
+nv_fpanel:
+    cmp byte [nv_pform], RRPF_VIEW
+    je .go
+    jmp nv_vclose               ; (none open - a return door: the flight)
+.go:
+    cmp byte [nv_vst], 1        ; THE FIRST FRAME: a model's packet only (R3D
+    je .d                       ; makes its window this frame, and what it
+    ja .run                     ; leaves in it is not all black); THE SECOND:
+    mov byte [nv_vst], 1        ; the view drawn over it, the window black,
+    cmp byte [nv_ppic], 1       ; and a planet's one packet. Any other: an
+    jne .em                     ; EMPTY packet with the window, so R3D
+    jmp nv_vmodel               ; forgets the view's last frame and nothing
+.em:                            ; of it is presented again over the panel
+    jmp nv_vsub
+.d:
+    call nv_vdraw
+    mov byte [nv_vst], 2
+    cmp byte [nv_ppic], 2
+    jne .run
+    jmp nv_vplanet              ; a planet: one packet, R3D draws it once
+.run:
+    cmp byte [nv_ppic], 1
+    jne .tt
+    call nv_vmodel              ; a model: a packet a frame, turning
+.tt:
+    cmp word [nv_ttl], 0FFFFh
+    je .x
+    mov ax, [nv_ttl]
+    mov [nv_tlo], ax
+    add word [nv_ttl], NVP_TTN
+    mov es, [rr_ctx + RRC_SCENE]
+    mov si, [nv_ttl]
+    mov cx, NVP_TTN             ; past the paragraph's end: all of it, the
+.e:                             ; options too
+    cmp byte [es:si - 1], 0
+    je .all
+    dec si
+    loop .e
+    mov byte [nv_tdm], 1        ; only the lines the new characters are in
+    call nv_vpara
+    mov byte [nv_tdm], 0
+    cmp byte [nv_ppic], 3
+    jne .x
+    mov al, [nv_tfr]            ; the mouth: talka, talkb, 4 frames each
+    inc ax
+    mov [nv_tfr], al
+    test al, 3
+    jnz .x
+    and al, 4
+    shr al, 1
+    shr al, 1
+    add al, 5
+    jmp nv_face
+.all:
+    mov word [nv_ttl], 0FFFFh
+    call nv_vpara
+    cmp byte [nv_ppic], 3
+    jne .x
+    mov al, 0
+    jmp nv_face
+.x:
+    ret
+
+; nv_vsub - the packet's head for the viewfinder: RRSF_EXT | RRSF_NAVX, a new
+; SEQ, the default light, no dust, no lines, no motion, the sub-window
+; (17.9's: R3D draws only there). ES = SCENE
+nv_vsub:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSC_FLAGS], RRSF_EXT | RRSF_NAVX
+    inc word [es:RRSC_SEQ]
+    mov word [es:RRSC_LIGHT], NV_LIGHT0
+    mov word [es:RRSC_LIGHT + 2], NV_LIGHT1
+    mov word [es:RRSC_LIGHT + 4], NV_LIGHT2
+    xor ax, ax
+    mov [es:RRSC_NOBJ], al
+    mov [es:RRSC_BD + RRSB_KIND], ax
+    mov [es:RRSC_NDUST], ax     ; (and NLINE)
+    mov [es:RRSC_MOVE], ax
+    mov [es:RRSC_YAW], ax
+    mov [es:RRSC_PITCH], ax
+    mov [es:RRSC_ROLL], ax
+    mov [es:RRSC_FLASH], ax
+    mov [es:RRSC_NMARK], al
+    mov [es:RRSNX + RRSNX_NMARK], ax
+    mov si, [nv_ly]
+    mov ax, [si + LY_SUBX]      ; x, then y (view rows): in R3D's bytes - a
+    mov bx, [si + LY_SUBW]      ; CGA's are 4 pixels, the layout's numbers;
+    cmp byte [nv_fmt], RRF_PLANAR16 ; mode 0Dh's 8
+    jne .w
+    shr al, 1
+    shr bl, 1
+.w:
+    mov ah, [si + LY_SY]
+    sub ah, [si + LY_VY]
+    mov [es:RRSNX + RRSNX_SUBX], ax
+    mov al, bl
+    mov ah, [si + LY_SH]
+    mov [es:RRSNX + RRSNX_SUBW], ax
+    ret
+
+; nv_vmodel - the scanned thing's MODEL turning in the window: a turn in
+; 256 ticks (7 s), tilted to show its back (SHL's title pose); at the size
+; ceiling's range (300 hu, 17.9: it fits both windows)
+nv_vmodel:
+    call nv_vsub
+    mov byte [es:RRSC_NOBJ], 1
+    mov al, [nv_pkid]           ; a ship's: its class; else its POI's model
+    cmp byte [nv_pkind], RRT_TK_SHIP
+    je .m2
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [nv_ppoi]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov al, [es:SYP + bx + 8]
+    pop es
+    cmp al, NV_MDLMAX
+    jbe .m2
+    mov al, RRMDL_STATION
+.m2:
+    mov [es:RRSC_OBJ + RRSO_MODEL], al
+    xor ax, ax
+    mov [es:RRSC_OBJ + RRSO_LEVEL], al
+    mov [es:RRSC_OBJ + RRSO_CENTRE], ax
+    mov [es:RRSC_OBJ + RRSO_CENTRE + 2], ax
+    mov ax, 300
+    mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
+    mov [es:RRSC_OBJ + RRSO_RANGE], ax
+    push es
+    push ds
+    pop es                      ; (nv_cos reads its table through ES)
+    mov ax, [nv_now]
+    shl ax, 1
+    shl ax, 1
+    and ax, 1023
+    push ax
+    call nv_cosf
+    mov [nv_mc], ax
+    pop ax
+    sub ax, 256
+    and ax, 1023
+    call nv_cosf
+    mov [nv_ms], ax
+    pop es
+%define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
+    mov ax, [nv_mc]             ; X = (c, s st, -s ct), Y = (0, ct, st),
+    mov [es:B(0)], ax           ; Z = (s, -c st, c ct)
+    mov ax, [nv_ms]
+    mov bx, NV_TILT_S
+    call nv_m14
+    mov [es:B(1)], ax
+    mov ax, [nv_ms]
+    mov bx, NV_TILT_C
+    call nv_m14
+    neg ax
+    mov [es:B(2)], ax
+    mov word [es:B(3)], 0
+    mov word [es:B(4)], NV_TILT_C
+    mov word [es:B(5)], NV_TILT_S
+    mov ax, [nv_ms]
+    mov [es:B(6)], ax
+    mov ax, [nv_mc]
+    mov bx, NV_TILT_S
+    call nv_m14
+    neg ax
+    mov [es:B(7)], ax
+    mov ax, [nv_mc]
+    mov bx, NV_TILT_C
+    call nv_m14
+    mov [es:B(8)], ax
+    ret
+NV_TILT_S   equ 5566            ; sin, cos of 14/256 turn (SHL's SH_TILT_*)
+NV_TILT_C   equ 15408
+
+; nv_m14 - AX * BX >> 14 (s2.14). Clobbers DX
+nv_m14:
+    imul bx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov ax, dx
+    ret
+
+; nv_cosf - AX = an angle, 1/1024 turn (0..1023) -> AX = its cosine, s2.14.
+; ES = ours. Clobbers BX
+nv_cosf:
+    cmp ax, 512
+    jbe .c
+    neg ax
+    add ax, 1024
+.c:
+    jmp nv_cos
+
+; nv_vplanet - a PLANET (or the sun) in the window: the backdrop NAV's
+; SYSTEM frame would make of it (its ink, its night, its PHASE from where
+; you are - nv_bdw), set dead ahead in the window at a tangent that fills it
+nv_vplanet:
+    call nv_vsub
+    mov si, [nv_ly]             ; t = (rows / 2 - 4) x 4096 / FY
+    mov ax, [si + LY_SH]
+    shr ax, 1
+    sub ax, 4
+    mov cx, 4096
+    mul cx
+    div word [G(RRG_FY)]
+    mov [nv_mt], ax
+    mov bl, [nv_ppoi]
+    push ds
+    mov cx, ds
+    mov ds, [rr_ctx + RRC_STATE]
+    mov [NP_OWN], cx
+    push bx
+    call nv_dirs0
+    pop bx
+    jc .x
+    xor bh, bh
+    call nv_dptr                ; NP_D = its direction as displayed
+    mov di, NP_D
+    call nv_cp3
+    mov es, [NP_OWN]
+    mov ax, [es:nv_mt]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov di, 6                   ; the light as displayed
+    call nv_bdw
+    xor ax, ax                  ; dead ahead in the window
+    mov [es:RRSC_BD + RRSB_BLOB + RRSD_DIR], ax
+    mov [es:RRSC_BD + RRSB_BLOB + RRSD_DIR + 2], ax
+    mov word [es:RRSC_BD + RRSB_BLOB + RRSD_DIR + 4], 16384
+.x:
+    pop ds
+    ret
+
+; nv_ppick - the PICTURE of the entry just read (nv_ppic, as the entry says
+; for a hail): a scan's from what it is - a body's disc (its class), a local
+; POI's model, a ship's model; a nebula none
+nv_ppick:
+    cmp byte [nv_pkind], RRT_TK_SHIP
+    jne .p
+    mov byte [nv_ppic], 1
+    ret
+.p:
+    cmp byte [nv_pkind], RRT_TK_POI
+    jne .x
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [nv_ppoi]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov al, [es:SYP + bx + 5]   ; the kind
+    mov byte [nv_ppic], 0
+    cmp al, NVK_NEBULA
+    je .x
+    mov byte [nv_ppic], 2
+    cmp al, NVK_PLANET
+    jbe .x
+    mov byte [nv_ppic], 1
+.x:
+    ret
+
+; nv_face - AL = a FRAME (0 neutral, 5 talka, 6 talkb): the pilot's
+; portrait in the picture box - its LARGE art 1:1 when the ART has one for
+; this adapter and side (RRA_LARGE, 17.12), else the small one DOUBLED. The
+; base and the eyes once (nv_fbase), the mouth every call
+nv_face:
+    mov [nv_ffr], al
+    mov es, [rr_ctx + RRC_TABLES]
+    cmp word [es:0], 'RR'
+    jne .x
+    mov bl, [nv_fmt]
+    shr bl, 1                   ; 1, 2, 4 -> the ART's adapter 0, 1, 2
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov al, [nv_ppid]
+    and ax, 1
+    shl ax, 1
+    add bx, ax
+    mov byte [nv_dsc], 1
+    mov si, [es:RRA_LARGE + bx]
+    or si, si
+    jnz .a
+    mov byte [nv_dsc], 2
+    mov si, [es:RRA_DIR + bx]
+.a:
+    mov [nv_fa], si
+    mov di, [nv_ly]             ; centred in the box: card bytes, rows
+    mov al, [es:si + RRFA_NB]
+    mul byte [nv_dsc]
+    mov dx, ax
+    mov ax, [di + LY_SW]
+    mul byte [nv_cpb]
+    sub ax, dx
+    shr ax, 1
+    mov dx, ax
+    mov ax, [di + LY_SX]
+    mul byte [nv_cpb]
+    add ax, dx
+    mov [nv_fcx], ax
+    mov al, [es:si + RRFA_H]
+    mul byte [nv_dsc]
+    mov dx, [di + LY_SH]
+    sub dx, ax
+    shr dx, 1
+    add dx, [di + LY_SY]
+    mov [nv_fcy], dx
+    cmp byte [nv_fbase], 0
+    jne .m
+    mov byte [nv_fbase], 1
+    mov si, [nv_fa]
+    mov cx, [es:si + RRFA_NB]   ; CL bytes, CH rows
+    mov dl, [es:si + RRFA_PL]
+    mov ax, [nv_fcx]
+    mov bx, [nv_fcy]
+    mov si, [es:si + RRFA_BASE]
+    call nv_dblit
+    xor bl, bl                  ; the eyes
+    call .ov
+.m:
+    mov bl, 1                   ; the mouth
+.ov:
+    mov es, [rr_ctx + RRC_TABLES]
+    mov si, [nv_fa]
+    mov al, [nv_ffr]
+    shl al, 1
+    add al, bl
+    xor ah, ah
+    mov di, ax
+    add di, si
+    mov al, [es:di + RRFA_FR]
+    mov ah, 6
+    mul ah
+    mov di, ax
+    add di, si
+    add di, RRFA_OV             ; DI -> db x byte, row, bytes, rows, dw data
+    mov dl, [es:si + RRFA_PL]
+    mov al, [es:di]
+    mul byte [nv_dsc]
+    add ax, [nv_fcx]
+    push ax
+    mov al, [es:di + 1]
+    mul byte [nv_dsc]
+    add ax, [nv_fcy]
+    mov bx, ax
+    pop ax
+    mov cl, [es:di + 2]
+    mov ch, [es:di + 3]
+    mov si, [es:di + 4]
+    jmp nv_dblit
+.x:
+    ret
+
+; nv_dblit - TABLES:SI, CL bytes a row, CH rows, DL planes (1, or 4 plane by
+; plane) onto every page at card byte AX of row BX - DOUBLED across and down
+; (nv_dsc 2: a nibble a byte through nv_dbl1, or nv_dbl2 on the CGA) or as
+; it is (1)
+nv_dblit:
+    mov [nv_dcx], ax
+    mov [nv_dy], bx
+    mov [nv_dnb], cl
+    mov [nv_dnr], ch
+    mov [nv_dnp], dl
+    mov [nv_dsrc], si
+    mov byte [nv_dpb], 1
+.pl:
+    mov al, [nv_dnr]
+    mov [nv_drr], al
+    mov ax, [nv_dy]
+    mov [nv_dyy], ax
+.row:
+    RR_SNDPOLL
+    mov es, [rr_ctx + RRC_TABLES]
+    mov si, [nv_dsrc]
+    mov di, nv_dbuf
+    mov cl, [nv_dnb]
+    xor ch, ch
+    add [nv_dsrc], cx
+    mov dx, cx
+    cmp byte [nv_dsc], 1
+    je .c1
+    mov bx, nv_dbl1
+    cmp byte [nv_fmt], RRF_2BPP
+    jne .d
+    mov bx, nv_dbl2
+.d:
+    mov cl, 4
+.dl:
+    mov al, [es:si]
+    inc si
+    mov ah, al
+    shr al, cl
+    xlat
+    mov [di], al
+    inc di
+    mov al, ah
+    and al, 0Fh
+    xlat
+    mov [di], al
+    inc di
+    dec dx
+    jnz .dl
+    jmp short .put
+.c1:
+    mov al, [es:si]
+    inc si
+    mov [di], al
+    inc di
+    dec dx
+    jnz .c1
+.put:
+    sub di, nv_dbuf
+    mov [nv_dlen], di
+    mov cl, [nv_dsc]
+    xor ch, ch
+.rr:
+    push cx
+    mov ax, [nv_dyy]
+    call nv_crow
+    add di, [nv_dcx]
+    mov ax, [nv_pg0]
+    call .pg
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .p2
+    call .pg
+.p2:
+    inc word [nv_dyy]
+    pop cx
+    loop .rr
+    dec byte [nv_drr]
+    jnz .row
+    shl byte [nv_dpb], 1
+    dec byte [nv_dnp]
+    jnz .pl
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .x
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+.x:
+    ret
+.pg:
+    push di
+    mov es, ax
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .w
+    mov dx, 3C4h
+    mov al, 2
+    mov ah, [nv_dpb]
+    out dx, ax
+.w:
+    mov si, nv_dbuf
+    mov cx, [nv_dlen]
+    cld
+    rep movsb
+    pop di
+    ret

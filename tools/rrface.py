@@ -27,7 +27,16 @@ so it costs no slot and no module cache. Little-endian, offsets from its start:
                                one size at one byte phase) of a DARK PANEL, a
                                dotted bezel on black: a portrait's well with
                                the portraits OFF (art_blank)
-   26  the assets, the blanks, then the comm table
+   26  3 x dw                  the BLANK PORTRAIT by adapter (Wave N6): an RFA
+                               (below) whose base and two overlays (an eyes
+                               box, a mouth box, every frame (0, 1)) are the
+                               dark panel - the TARGET's well with no target,
+                               so the faces' animation draws nothing on it
+   32  6 x dw                  the LARGE portrait by [adapter][side] (Wave N6,
+                               REGULUS-SPEC 17.12): an RFA at twice the size,
+                               or 0 - ABSENT: the drawer DOUBLES the small one.
+                               None is drawn yet: every entry is 0
+   44  the assets, the blanks, the blank portraits, then the comm table
 
 A portrait asset (RFA): the frames as overlay INDICES, never "the base's own"
 - each box's base pixels are an overlay of their own - so a frame change is
@@ -571,12 +580,40 @@ def art_blank(adp):
     return pack_rect(blank_pixels(adp), 0, 0, W, H, adp, ph.pop())[0]
 
 
+def art_blankp(adp, tgt, base_off):
+    """THE BLANK PORTRAIT (RRA_BLANKP): an RFA whose base and both boxes'
+    one overlay each are the dark panel, at the target's phase and boxes."""
+    A = ADP[adp]
+    g = A["grid"]
+    W, H = SIZE[g]
+    phase = A["at"][1][0] % A["ppb"]
+    img = blank_pixels(adp)
+    bdata, _b0, nb = pack_rect(img, 0, 0, W, H, adp, phase)
+    ovs = []
+    for box in BOXES:
+        x, y, w, h = tgt.boxes[(g, box)]
+        _d, b0, obn = pack_rect(img, x, y, w, h, adp, phase)
+        lo = b0 * A["ppb"] - phase
+        hi = (b0 + obn) * A["ppb"] - phase
+        data, b0, obn = pack_rect(img, max(0, lo), y, min(W, hi) - max(0, lo), h, adp, phase)
+        ovs.append((b0, y, obn, h, data))
+    head = 22 + 6 * len(ovs)
+    hdr = bytearray([nb, H, A["planes"], len(ovs)]) + struct.pack("<H", base_off + head)
+    hdr += bytes([0, 1] * len(FRAMES))
+    off = base_off + head + len(bdata)
+    recs = bytearray()
+    for b0, y, obn, h, data in ovs:
+        recs += struct.pack("<BBBBH", b0, y, obn, h, off)
+        off += len(data)
+    return bytes(hdr + recs + bdata + b"".join(o[4] for o in ovs))
+
+
 def art_file():
     """REGULUS.ART (module docstring), deterministic."""
     ps = {q.name: q for q in pilots()}
     own, tgt = ps[OWN_PILOT], ps[TGT_PILOT]
     assert own.side == 0 and tgt.side == 1, "the own pilot is side 0, the target's 1"
-    body = bytearray(26)
+    body = bytearray(44)
     dirw = []
     sizes = []
     for adp in ART_ADP:
@@ -590,6 +627,9 @@ def art_file():
         assert sizes[2 * k] == sizes[2 * k + 1] == len(bl), "a blank is either side's base's size"
         struct.pack_into("<H", body, 20 + 2 * k, len(body))
         body += bl
+    for k, adp in enumerate(ART_ADP):                   # the BLANK PORTRAITs
+        struct.pack_into("<H", body, 26 + 2 * k, len(body))
+        body += art_blankp(adp, tgt, len(body))
     c = comms()
     cpos = len(body)
     body += bytes(2 * len(COMM_MAP))

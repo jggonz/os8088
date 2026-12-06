@@ -1,7 +1,7 @@
-# Regulus Run - SCAN and COMMS long text: the PROTOTYPE set
-# (docs/plans/REGULUS-NAV-PLAN.md, "Scan and communication panels:
-# prototype"). Read by tools/rrscanproto.py only; nothing in the game reads
-# it yet. ONE text source serves every panel form: the drawer word-wraps a
+# Regulus Run - SCAN and COMMS long text (REGULUS-SPEC 17.12): THE GAME'S
+# panel text since Wave N6 - tools/rrtext.py converts it into the TEXT part
+# the spine reads into MODELS at the door - and still the prototype's
+# (tools/rrscanproto.py). ONE text source serves every panel form: the drawer word-wraps a
 # value or a paragraph to whatever box it is given (the console panel, the
 # viewfinder panel, either font), so nothing here is wrapped by hand.
 #
@@ -16,7 +16,15 @@
 # in this order (a missing one is not shown):
 #   scan:  kind faction range danger services desc
 #   ship:  class faction pilot hull shield weapons speed threat desc
-#   comm:  pilot from say
+#   comm:  pilot from say option
+# The game shows RANGE and DANGER (a scan), HULL and SHIELD (a ship) LIVE -
+# worked out where you are - so rrtext.py drops those four keys; the lines
+# stay for the prototype's pictures.
+# A comm is a HAIL: `comm <POI>_HAIL` a station's (its POI by name), `comm
+# KRAG_HAIL` the pirates'. `pilot` names whose doubled portrait talks beside
+# it (KRAG: the target well's art; none, or a station: its model turns).
+# `option LABEL -> OUTCOME` (at most four) are its CHOICES; an outcome is
+# CLOSE, DOCK (the docking screen) or PAY (not built: a note).
 
 scan HIGHDOCK
 kind      STATION
@@ -64,6 +72,48 @@ services  NAV FIX
 desc      AN AUTOMATED NAV BEACON. ITS LOG SHOWS THREE JUMPS PULLED SHORT
 desc      NEAR HERE IN THE LAST WATCH.
 
+scan KESTREL
+kind      STAR
+faction   NONE
+services  NONE - KEEP CLEAR
+desc      AN ORANGE DWARF, OLD AND STEADY. ITS FLARES FOG EVERY SCANNER
+desc      INSIDE THE INNER ORBIT, AND THE SMART PILOTS JUMP ROUND IT.
+
+scan GORSE
+kind      PLANET
+faction   GORSE CO
+services  LAND: COMPANY TOWN
+desc      A GREEN GAS GIANT WRAPPED IN STORM BANDS. THE COMPANY OWNS THE
+desc      AIR, THE MOONS AND MOST OF THE PEOPLE BREATHING IT.
+
+scan SHOALS
+kind      BELT
+faction   NONE
+services  SALVAGE
+desc      A WIDE RING OF ICE AND SLAG. PROSPECTORS WORK IT IN PAIRS, AND
+desc      THE REAVERS WORK THE PROSPECTORS.
+
+scan THE VEIL
+kind      NEBULA
+faction   NONE
+services  NONE - SENSORS BLIND
+desc      A COLD DUST CLOUD AT THE SYSTEM'S EDGE. NOTHING SHOWS ON A SCOPE
+desc      IN THERE, WHICH IS EXACTLY WHY SOME SHIPS GO.
+
+scan LANEGATE
+kind      GATE
+faction   LANE GUARD
+services  GATE TRANSIT - LICENCE CHECKED
+desc      THE JUMP GATE OUT OF KESTREL. THE GUARD SCANS EVERY HULL THAT
+desc      COMES THROUGH AND REMEMBERS THE ONES THAT RAN.
+
+scan CINDER
+kind      PLANET
+faction   NONE
+services  LAND: MINING CAMP
+desc      A BLACK ROCK SCORCHED BY AN OLD IMPACT. A FEW HUNDRED MINERS
+desc      LIVE IN THE CRATER WALLS AND SELL WATER AT A FORTUNE.
+
 ship GUNSHIP
 class     GUNSHIP, HEAVY
 faction   PIRATES
@@ -104,15 +154,26 @@ comm KRAG_HAIL
 pilot     KRAG
 from      KRAG, ASH REAVERS
 say       THIS IS KRAG OF THE ASH REAVERS. YOU ARE IN MY LANE NOW, PILOT.
-say       DUMP YOUR CARGO POD AND THROTTLE DOWN, AND YOU FLY HOME IN ONE
-say       PIECE. RUN, AND I TAKE IT OFF YOUR WRECK.
+say       PAY THE TOLL, FIVE HUNDRED, AND YOU FLY HOME IN ONE PIECE.
+say       REFUSE, AND I TAKE IT OFF YOUR WRECK.
+option    PAY 500 CR -> PAY
+option    REFUSE -> CLOSE
 
 comm HIGHDOCK_HAIL
-pilot     VANCE
 from      HIGHDOCK CONTROL
 say       HIGHDOCK CONTROL TO INBOUND FIGHTER. YOU ARE CLEARED TO RING
 say       THREE. MATCH OUR SPIN, KEEP UNDER FIFTY, AND DO NOT ARM ANYTHING
 say       INSIDE TEN KILOMETRES.
+option    REQUEST DOCKING -> DOCK
+option    LEAVE -> CLOSE
+
+comm REFINERY_HAIL
+from      REFINERY TRAFFIC
+say       REFINERY TRAFFIC. THE CABLES ARE LIVE, PILOT: COME IN SLOW ALONG
+say       THE NORTH SPAR OR DO NOT COME IN AT ALL. ESCORT WORK IS POSTED AT
+say       THE PIT BOSS'S DESK.
+option    REQUEST DOCKING -> DOCK
+option    LEAVE -> CLOSE
 
 comm KRAG_FLEE
 pilot     KRAG

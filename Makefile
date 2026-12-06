@@ -23764,9 +23764,17 @@ RRART := $(RRGEN)/rrart.bin
 $(RRART): tools/rrface.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrface.py --art $@
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+# THE PANEL TEXT (REGULUS-SPEC 17.12, Wave N6): the scans and hails out of
+# apps/regulus/art/scantext.txt, the package's last part, read into MODELS by
+# the spine at the door (rr_artld); its labels and equates are NAV's include
+RRTEXT := $(RRGEN)/rrtext.bin
+$(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py apps/regulus/art/scantext.txt | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtext.py --emit $(RRGEN)
+$(BUILD)/rrnav.bin: $(RRGEN)/rrtext.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART)) --part-compress $(PKGZBFMT)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT)) --part-compress $(PKGZBFMT)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

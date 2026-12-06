@@ -1904,7 +1904,12 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 # the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
-           'NAV OFFLINE']
+           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY']
+RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
+# THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
+IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
+           'GATE TRANSIT NOT YET OPEN', 'SCAN ONLY', 'SALVAGE NOT YET AVAILABLE']
+assert len(IA_TEXT) == len(IA_PROMPT) and all(len(t) <= 30 for t in IA_TEXT)
 # the mode rows NAV asks the spine for (rrabi.inc RRMO_*)
 MO_SYSTEM, MO_JUMP, MO_DOCK = 5, 6, 8
 MDL_MAX = 3             # R3D carries models 0..3: a prop's id (16 up) is drawn as
@@ -2484,10 +2489,12 @@ def sel_text(sy, P, i):
 
 KIND3 = ['---', 'SUN', 'PLN', 'NEB', 'STN', 'GAT', 'BLT', 'BCN', 'WRK']
 
-NV_STREAK_T = 256       # a jump's dust is STREAKS while the destination's disc is
-#                         under this tangent (3.6 degrees), then DOTS: N3's
-#                         measured cost (17.9.1) - streaks over a near-full disc
-#                         are over the frame's budget on CGA and Hercules
+NV_STREAK_T = {'2bpp': 600, '1bpp': 840, 'planar16': 950}
+#                         a jump's dust is STREAKS while the destination's disc
+#                         is under this tangent, then DOTS - BY ADAPTER (N6, the
+#                         renderer's measurement of 2026-12-06: the largest
+#                         values that keep the jump inside its frame budget;
+#                         256 everywhere before)
 NV_JDUST = 12           # a jump's particles
 
 
@@ -2576,7 +2583,7 @@ def nav_packet(st, sy, g, row, tables=None):
         p = sy['pois'][dest]
         t = disp_tan(p['kind'], e[1], True)
         if p['kind'] != K_PLANET or t >= T_GLARE:
-            if t >= NV_STREAK_T:
+            if t >= NV_STREAK_T[g['fmt']]:
                 out['streak'] = 0
             sel, skip = None, dest
             lt = tables[sy['light']]
@@ -2616,6 +2623,7 @@ def emit_tick():
           ('NVKY_ACT', K_ACT), ('NV_HERE_Z', HERE_Z & 0xFFFF), ('NV_INTURN', IN_TURN),
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
+          ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
@@ -2655,10 +2663,22 @@ def emit_tick():
     L.append('nv_prompt:')
     for t in IA_PROMPT:
         L.append("    db %s" % ("'%s', 0" % t if t else '0'))
+    L.append('nv_iatext:')
+    for t in IA_TEXT:
+        L.append("    db %s" % ("'%s', 0" % t if t else '0'))
+    L.append('nv_kname:')
+    for t in KIND_NAMES:
+        L.append("    db '%s', 0" % t)
+    L.append('nv_fname:')
+    for t in FACTIONS:
+        L.append("    db '%s', 0" % t)
     nb = []
     for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
         nb += [ush, vsh, r & 0xFF, r >> 8, S.MAT_IDS[mat] * 8 + shade]
     rows('nv_nebt', nb, 'db', 5)
+    L.append('nv_sit:                 ; THE SITUATION TABLE (17.12): a form an RRPS_*')
+    for name, form, flags, secs in SITUATIONS:
+        L.append('    db %d    ; %s' % (form, name))
     pk = pack_systems([KESTREL])
     rows('nv_pack', list(pk), 'db', 16)
     L.append('NV_PACKSZ equ %d' % len(pk))

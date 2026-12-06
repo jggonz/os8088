@@ -46,3 +46,5 @@ VVAR vid_cli, 1
 VVAR vid_cser, 1                ; bumped a line: the message's key
 VVAR vid_ctxt, RRSI_NOTEN + 2   ; the line, NUL-terminated
 VVAR vid_dpsv, 4                ; vid_derive's two doors as assembled
+VVAR vid_cown, 1                ; RRSI_CONS as the round robin last saw it (N6)
+VVAR vid_ptg, 1                 ; RRSIF_NOTGT as the wells show it (N6)
