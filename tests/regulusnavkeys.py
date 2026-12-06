@@ -247,16 +247,22 @@ def map_jump_saved(m, p, tag):
     # the dotted path to the old choice behind): Down then Up must give back
     # the map as it was, pixel for pixel - the old bracket and path XORed
     # away, the list's two lines and the info redrawn
-    f0 = m.fbuf(0)[2]
+    # (VGA: the four planes whole, so BOTH of mode 0Dh's pages - the map is
+    # drawn on each - and not only the one on the glass)
+    def grab():
+        if tag == "vga":
+            return b"".join(bytes(q) for q in m.planes())
+        return bytes(m.fbuf(0)[2])
+    f0 = grab()
     key(p, "ArrowDown", "Down: the map's choice (and back)")
     p.wait_ticks(3)
-    mid = m.fbuf(0)[2]
+    mid = grab()
     key(p, "ArrowUp", "Up: the choice back")
     p.wait_ticks(3)
-    f1 = m.fbuf(0)[2]
-    nd = sum(1 for i in range(0, len(f0), 3) if f0[i:i + 3] != f1[i:i + 3])
+    f1 = grab()
+    nd = sum(1 for a, b in zip(f0, f1) if a != b)
     check(mid != f0 and nd == 0, "%s: the map after Down and Up is not the "
-          "map before it: %d pixels differ (Down changed %s) - the old "
+          "map before it: %d bytes differ (Down changed %s) - the old "
           "choice's path or bracket was left on the screen" % (
               tag, nd, "something" if mid != f0 else "NOTHING"))
     for _ in range(downs):
@@ -467,6 +473,23 @@ def one(tag, machine):
               "%d, AREA, a station, no enemy)" % (tag, scen, nv.here, nv.mode,
                                                   st.lkind, st.flags, START))
         RF.shot(m, tag, "k1-system")
+        # THE HAIL (17.12; the link, 17.21): HIGHDOCK hails NVP_HDELAY ticks
+        # after the start - SCR raises it, NAV's message line says it
+        box = {}
+
+        def hailed(mm):
+            seg = p.block()["segs"]["SCENE"]
+            box["t"] = bytes(mm.read((seg << 4) + K["RRSI"] + K["RRSI_NOTET"],
+                                     K["RRSI_NOTEN"]))
+            return b"C:ANSWER" in box["t"]
+        try:
+            M.until(m, hailed, "HIGHDOCK's hail on the message line", guest=8.0)
+        except M.MartyError:
+            pass
+        check(b"C:ANSWER" in box.get("t", b"") and b"HIGHDOCK" in box["t"],
+              "%s: no hail on the message line 8 s after the start at "
+              "HIGHDOCK: it reads %r (want HIGHDOCK C:ANSWER - SCR's hail "
+              "through the link to NAV's note)" % (tag, box.get("t")))
         # N: the overlay
         nv = hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY,
                   "N to switch the overlay on")
