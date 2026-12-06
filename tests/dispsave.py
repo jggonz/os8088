@@ -141,6 +141,11 @@ def main(argv):
         if len(w) < 2:
             sys.exit("dispsave: wanted two Disk windows, got %d" % len(w))
         back, front = w[0], w[1]
+        # ...each at its own size: on a CGA primary both OPEN zoomed across the
+        # band (SPEC.md 11.95), and the arrangement below is written for two
+        # ordinary Disk windows standing still
+        for s_ in (back, front):
+            dispcp.unzoom(m, mo, S, s_, card=pri["idx"], span=seam)
 
         # THE FRONT ONE GOES FIRST, and it is not tidiness: two Disk windows
         # open 16 px apart, so the front one is sitting on the back one's
