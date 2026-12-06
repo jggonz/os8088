@@ -142,9 +142,7 @@ sh_tick:
     mov [sh_dtend], dx
     push ds
     mov ds, [rr_ctx + RRC_STATE]
-    xor si, si
-    mov cx, FSIM_SIZE
-    call sh_crc
+    call sh_crcb
     pop ds
     mov bx, 0600Dh
     cmp dx, [sh_rrc + 20]
@@ -907,14 +905,15 @@ sh_demo_go:
     jne .x
     cmp word [sh_rrc + 6], FSIM_VER
     jne .x
-    cmp word [sh_rrc + 12], FSIM_SIZE
+    cmp word [sh_rrc + 12], FSIM_START  ; (.RRC format 2: both blocks)
     jne .x
     mov es, [rr_ctx + RRC_STATE]
     mov si, sh_rrc + 32
     mov di, RRST_RSTART
-    mov cx, FSIM_SIZE               ; (bytes: an odd block, whole)
+    mov cx, FSIM_START
     cld
     rep movsb
+    add si, [sh_rrc + 26]           ; (past a system record: 17.14)
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
     mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen)
     mov [es:RRST_SCEN + RRSN_AREA], al
@@ -1265,9 +1264,9 @@ sh_save:
     pop es
     mov di, sh_sbuf + 32
     mov si, RRST_RSTART
-    mov cx, FSIM_SIZE               ; (bytes: the block is 287 at RR_SIMVER 7,
-    push ds                         ; and FSIM_SIZE / 2 words left its last
-    mov ds, [rr_ctx + RRC_STATE]    ; byte out and the stream a byte early)
+    mov cx, FSIM_START              ; (both blocks: .RRC format 2, 17.14)
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
     cld
     rep movsb
     pop ds
@@ -1341,9 +1340,7 @@ sh_save:
 .fb:
     push ds
     mov ds, [rr_ctx + RRC_STATE]
-    xor si, si
-    mov cx, FSIM_SIZE
-    call sh_crc
+    call sh_crcb
     pop ds
 .fx:
     mov [sh_sbuf + 20], dx
@@ -1351,16 +1348,16 @@ sh_save:
     mov es, [rr_ctx + RRC_STATE]
     mov word [sh_sbuf], 'RR'
     mov word [sh_sbuf + 2], 'C1'
-    mov word [sh_sbuf + 4], 1       ; format 1, reserved 0
+    mov word [sh_sbuf + 4], 2       ; format 2, reserved 0
     mov word [sh_sbuf + 6], FSIM_VER
     mov ax, [es:RRST_REC + RRSR_SEED]
     mov [sh_sbuf + 8], ax
     mov ah, [es:RRST_REC + RRSR_PLAYER]
     mov al, [es:RRST_REC + RRSR_ENEMY]
     mov [sh_sbuf + 10], ax
-    mov word [sh_sbuf + 12], FSIM_SIZE
+    mov word [sh_sbuf + 12], FSIM_START
     mov si, sh_sbuf + 32
-    mov cx, FSIM_SIZE
+    mov cx, FSIM_START
     call sh_crc
     mov [sh_sbuf + 14], dx
     mov ax, [sh_T]
@@ -1372,7 +1369,7 @@ sh_save:
     mov [sh_sbuf + 28], ax
     mov [sh_sbuf + 30], ax
     mov ax, [sh_send]
-    sub ax, sh_sbuf + 32 + FSIM_SIZE
+    sub ax, sh_sbuf + 32 + FSIM_START
     mov [sh_sbuf + 22], ax
     ; the name, and the write
     call sh_free
@@ -1492,9 +1489,20 @@ sh_2dig:
     inc di
     ret
 
-; sh_crc - rrsim checksum(): CRC-16/CCITT-FALSE of CX bytes at DS:SI -> DX
+; sh_crcb - rrsim checksum() (RR_SIMVER 8): the simulation block and then the
+; NAV block of the STATE at DS:0, one run -> DX
+sh_crcb:
+    xor si, si
+    mov cx, FSIM_SIZE
+    call sh_crc
+    mov si, FSIM_NAV
+    mov cx, FSIM_NVB
+    jmp short sh_crcc
+
+; sh_crc - CRC-16/CCITT-FALSE of CX bytes at DS:SI -> DX (sh_crcc: onto DX)
 sh_crc:
     mov dx, 0FFFFh
+sh_crcc:
     cld
 .b:
     lodsb

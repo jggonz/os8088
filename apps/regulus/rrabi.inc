@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 11          ; the spine refuses a module built with another
+RR_ABI          equ 12          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -42,7 +42,11 @@ RR_ABI          equ 11          ; the spine refuses a module built with another
                                 ; a cursor a mode slot, RRDF_RESUME; 11: the
                                 ; cockpit's Wave 7 - RRM_VIDC (VID split by
                                 ; adapter), RRV_V_OPTS (RRV_V_PANEL moves to
-                                ; 9), the ART in TABLES (RRA_*))
+                                ; 9), the ART in TABLES (RRA_*); 12:
+                                ; RR_SIMVER 8 - STATE's block grew W, the
+                                ; enemy-present flag and the local object,
+                                ; RRSNF_SYS, RRSIF_NOTGT, the local object as
+                                ; object 1, .RRC format 2)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -358,6 +362,10 @@ RRSI_FAR        equ 36          ; dw ticks the contact has been past the break
 RRSI_EVENTS     equ 38          ; dw the last tick's rrsim EV_* word
 RRSI_SIZE       equ 40
 RRSIF_LIVE      equ 1
+RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
+                                ; (a SYSTEM flight's no-enemy flight, 17.7) -
+                                ; the enemy's fields are 0, RRSI_MODEL 0FFh;
+                                ; the cockpit's target side shows nothing
 ; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
 ; message slot, right after the block so VID compares and copies the two as
 ; one. SHL writes it; VID shows its text over every derived message while the
@@ -850,6 +858,10 @@ RRSNF_NEW       equ 2           ;   a NEW FIGHT: FLT's next TICK sets the
                                 ;   scenario up afresh instead of ticking
 RRSNF_LOAD      equ 4           ;   ...or starts from the block at RRST_RSTART
                                 ;   (a recording's start: the attract demo)
+RRSNF_SYS       equ 8           ;   with SET: a SYSTEM flight (rrsim
+                                ;   new_system: no enemy, the local object
+                                ;   ARRIVE_HU ahead; RR_SIMVER 8, 17.7) - the
+                                ;   enemy's byte is not read
 RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
                                 ;   COSMETIC: no recording carries it)
 RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint

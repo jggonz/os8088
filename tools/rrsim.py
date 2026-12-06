@@ -86,12 +86,13 @@ shifted first):
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
     roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
 A player turn rotates, in order: the enemy position (rot3 on its integer
-words, fractions untouched), the enemy X, Y, Z, each LIVE bolt 0..3 (its
-position the same way, then its velocity by rot2). E, the enemy's velocity,
-is NOT turned (phase 0 works it out afresh). The backdrops are not in the
-block at all (RR_SIMVER 4): they are cosmetic, FLT's to place from the
-area's table and the player's orientation, which it keeps outside the block
-(AREAS below, REGULUS-SPEC 12.6).
+words, fractions untouched) and its X, Y, Z when it is present, each LIVE
+bolt 0..3 (its position the same way, then its velocity by rot2), the local
+object's position (as the enemy's) when there is one, and W, the
+orientation (RR_SIMVER 8: in the block). E, the enemy's velocity, is NOT
+turned (phase 0 works it out afresh). The backdrops are not in the block
+(RR_SIMVER 4): they are cosmetic, FLT's to place from the area's table and
+W (AREAS below, REGULUS-SPEC 12.6).
 
 The enemy's work is spread over the cycle (RR_SIMVER 3), so no tick carries
 all of its multiplies: phase 0 turns its pitch, works out E and fires;
@@ -99,7 +100,11 @@ phase 1 turns its yaw and takes its view of the player, T; phase 2 decides
 (steering by T) and runs the timers and the re-orthonormalisation.
 
 The tick, in order (tick() is the authority, and its comments number these):
-  0  result != 0: tick += 1, nothing else (a finished fight is frozen)
+  0  result != 0: tick += 1, nothing else (a finished fight is frozen) - but
+     in a SYSTEM flight (SF_SYS) a result other than RES_LOST DISSOLVES the
+     encounter instead: despawn(), result = 0, tick += 1, nothing else
+  0b a pending SPAWN in the NAV block (byte 0 of its spawn record is 1):
+     take_spawn() sets the enemy up from it and clears the byte (RR_SIMVER 8)
   1  events = events2 = 0; input &= 0x0FFF
   2  player turn: tacc, the round robin (above)
   4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max
@@ -133,9 +138,51 @@ The tick, in order (tick() is the authority, and its comments number these):
      cooldowns, efcool and bump_cool -3 (to 0), hit_age +3 (to 255), delays
      -3 (to 0), shields + rech when the delay is 0 and (cyc & 3) == 0,
      energy + rech
-  13 phase 2 with (cyc & 15) < 11: re-orthonormalisation stage cyc & 15
+  13 phase 2 with (cyc & 15) < 11: re-orthonormalisation stage cyc & 15 -
+     of W when cyc & 16, else of the enemy's X, Y, Z (RR_SIMVER 8: each set
+     every 96 ticks, sharing rtmp: a run of eleven stages never mixes them)
   14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
      tick += 1; ph, cyc advance
+Steps 5, 6, 7, 9 (the enemy's part), 9b, 11a, the hit tests of 11 against
+the enemy, the enemy's half of 12 and the enemy's reortho run only while
+the enemy is PRESENT (flags SF_ENEMY): with no enemy a tick flies - turns,
+thrust, the local object, the slots' motion, the player's timers, W - and
+nothing else (NO-ENEMY FLIGHT, RR_SIMVER 8, REGULUS-SPEC 17.7).
+
+RR_SIMVER 8 (REGULUS-SPEC 17.7: Phase 2's state joins the block):
+  W        the player's ORIENTATION, the world's x, y and z axes in the
+           player's frame (WX, WY, WZ, s2.14), in the block: identity at a
+           setup, turned by every player turn exactly as the enemy's X, Y, Z
+           (rot3 on the pair the turn names, each of the three vectors) and
+           re-squared by the tick's stage 13 (above). It was FLT's cosmetic
+           scratch, re-squared by a FRAME count; where the nose points now
+           decides a jump, so it is simulation (a frame count differs between
+           machines).
+  SF_ENEMY flags bit 1: an enemy is present. SF_SYS, bit 2: a SYSTEM flight
+           (a result dissolves the encounter, step 0).
+  THE LOCAL OBJECT (lkind != 0): a station-like object of the area (rrnav
+           CL_LOCAL), lkind its POI kind, lmodel its model, L its position
+           (p24, hu, the player's frame, as P), lbump its bump radius (hu),
+           lrange rlen(L) this tick. A player turn turns L as it turns P
+           (rot_pos); step 8 moves it by the player's speed alone (L.z -=
+           pspeed: it is still in the world); step 9 measures it: lrange =
+           rlen(L ints); at or past FENCE it is GONE (lkind = 0: NAV knows
+           where it is, the encounter does not); under lbump the ship BUMPS
+           it - L pushed out along the line (L[c] += (L int[c] SAR 2) << 8,
+           or L.z int += 64 under 8 hu), pspeed = 0, and once an episode
+           (bump_cool 0) EV_BUMP, the player's shield -BUMP_DMG (not below
+           0), bump_cool = BUMP_COOL. bump_cool counts down on phase 2 with
+           or without an enemy.
+  THE SPAWN. An encounter's enemy is set up by ONE routine, spawn_enemy(),
+           from a SPAWN RECORD in the NAV block (rrnav NAV_BLOCK 'spawn': db 1
+           pending, db ship, db AI profile, db faction, 3 x dw its place in
+           hu, the player's frame): NAV writes one at an interception and the
+           tick takes it (step 0b); a Skirmish's setup (new_state) writes its
+           own, from SETUP's choices and draw 0, and takes it at once - the
+           same path. Ship and profile index the presets (3 or more: 0).
+  THE CHECKPOINT CRC covers the simulation block and then the NAV block
+           (REGULUS-SPEC 17.7): checksum() = crc16(pack(st) + st.nav). A
+           recording's start state is the 512 bytes the two lie in (pack_start).
 
 Weapons. A ship has two mounts: w[0] the PRIMARY (Space, IN_FIRE1) and
 w[1] the ALT (Ctrl or X, IN_FIRE2). A mount whose preset `ammo` is 0 draws
@@ -215,7 +262,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 7           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 8           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -226,6 +273,10 @@ RR_SIMVER = 7           # 2: four bolts, backdrops not turned, one bolt loop
                         # 7: the alt mount, ammunition, missiles and flares
                         #    in the bolt slots, the beam's targeting area,
                         #    the enemy's beam fired in its cone (it can miss)
+                        # 8: W, the enemy-present flag and the local object
+                        #    in the block; the spawn from the NAV block; the
+                        #    checkpoint over both blocks; W's reortho beside
+                        #    the enemy's (Phase 2, REGULUS-SPEC 17.7)
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -444,7 +495,8 @@ BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
         ('dmg', 'u8'),
         ('aux', 'u16')]         # a missile: its steer's scale q (msl_aim)
 STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
-         ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose)
+         ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose); SF_ENEMY
+                                # an enemy present; SF_SYS a system flight
          ('events', 'u16'), ('events2', 'u16'),
          ('range', 'u16'), ('far_timer', 'u16'),
          ('bump_cool', 'u8'),
@@ -472,6 +524,15 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('mslot', 'u8'),       # ...the one steering this cycle, 0FFh none
          ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
          ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
+         # RR_SIMVER 8: the player's orientation and the local object
+         ('WX', 's16', 3),      # the world's x axis in the player's frame
+         ('WY', 's16', 3),      # ...its y
+         ('WZ', 's16', 3),      # ...its z (s2.14)
+         ('lkind', 'u8'),       # the local object's POI kind, 0 none
+         ('lmodel', 'u8'),      # ...its model (RRMDL_*, or a prop's id)
+         ('L', 'p24', 3),       # ...its position, hu, the player's frame
+         ('lbump', 'u16'),      # ...its bump radius, hu
+         ('lrange', 'u16'),     # ...rlen(L), this tick
          ('bolt', BOLT, MAX_BOLTS),
          ('pstat', STAT, 1), ('estat', STAT, 1),
          ('prof', PROFILE, 1)]
@@ -481,7 +542,9 @@ FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h'}
 
 
 class Rec:
-    """A record of named fields (a group in the layout)."""
+    """A record of named fields (a group in the layout). The simulation's
+    state (spec STATE) also carries `nav`, the NAV block's bytes (rrnav
+    NAV_BLOCK, REGULUS-SPEC 17.7): RRST_NAV of STATE on the guest."""
 
     def __init__(self, spec):
         for name, kind, *n in spec:
@@ -491,9 +554,13 @@ class Rec:
                 setattr(self, name, v if cnt > 1 else v[0])
             else:
                 setattr(self, name, [0] * cnt if cnt > 1 else 0)
+        if spec is STATE:
+            self.nav = bytearray(nvb()['SIZE'])
 
     def copy(self):
-        return unpack_into(Rec(STATE), STATE, pack(self))
+        r = unpack_into(Rec(STATE), STATE, pack(self))
+        r.nav = bytearray(self.nav)
+        return r
 
 
 def _size(spec):
@@ -521,6 +588,16 @@ def _walk(spec, base=0, prefix=''):
 
 STATE_SIZE = _size(STATE)
 STAT_SIZE = _size(STAT)
+
+
+def offs_of(name):
+    """The block's offset of a top-level field (FS_<name> to the assembler)."""
+    off = 0
+    for nm, kind, *n in STATE:
+        if nm == name:
+            return off
+        off += (_size(kind) if isinstance(kind, list) else SIZES[kind]) * (n[0] if n else 1)
+    raise KeyError(name)
 
 
 def _items(rec, spec):
@@ -587,7 +664,43 @@ def crc16(data, crc=0xFFFF):
 
 
 def checksum(st):
-    return crc16(pack(st))
+    """The checkpoint CRC (RR_SIMVER 8, REGULUS-SPEC 17.7): the simulation
+    block and then the NAV block, one run of bytes."""
+    return crc16(pack(st) + bytes(st.nav))
+
+
+# --- the NAV block, as this file needs it (tools/rrnav.py is its layout:
+# NAV_BLOCK, written once; imported late, as rrnav imports this file)
+RRST_NAV = 384          # STATE: the NAV block's offset (rrabi.inc)
+START_SIZE = 512        # a recording's start state: STATE[0 .. 512)
+_NVB = None
+
+
+def nvb():
+    """-> {FIELD: offset, ..., 'SIZE': bytes}: rrnav's NAV_BLOCK."""
+    global _NVB
+    if _NVB is None:
+        import rrnav
+        lay, total = rrnav.nav_block_layout()
+        _NVB = {name.upper(): at for name, at, _ in lay}
+        _NVB['SIZE'] = total
+    return _NVB
+
+
+def pack_start(st):
+    """The start state: the 512 bytes the two blocks lie in, the gaps 0."""
+    b = pack(st)
+    out = bytearray(START_SIZE)
+    out[:len(b)] = b
+    out[RRST_NAV:RRST_NAV + len(st.nav)] = st.nav
+    return bytes(out)
+
+
+def unpack_start(data):
+    """pack_start's inverse -> a Rec(STATE) with its nav."""
+    st = unpack_into(Rec(STATE), STATE, data[:STATE_SIZE])
+    st.nav = bytearray(data[RRST_NAV:RRST_NAV + nvb()['SIZE']])
+    return st
 
 
 # ---------------------------------------------------------------------------
@@ -626,6 +739,18 @@ WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # a slot's flags (BOLT.flags)
 FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
 FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
+
+# the block's flags (RR_SIMVER 8; bit 0 is DBG's AI freeze)
+SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
+# the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
+# KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK) - first numbers.
+# The size curve's ceiling is R_BUMP (150 m): nearer, a mesh grows no more,
+# so a station is solid out to it
+LOCAL_BUMP = {4: 300, 5: 300, 6: 300, 7: 80, 8: 160}
+K_STATION = 4
+MDL_STATION = 3         # RRMDL_STATION
+ARRIVE_HU = 6000        # rrnav ARRIVE_HU: a local object 3 km ahead on arrival
+LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 
 RES_NONE, RES_WON, RES_LOST, RES_E_ESCAPED, RES_P_ESCAPED = range(5)
 RES_NAMES = ['fighting', 'player won', 'player destroyed', 'enemy escaped',
@@ -762,29 +887,110 @@ def unit14(v):
     return [int(round(c * 16384 / n)) for c in v]
 
 
-def new_state(player='fighter', enemy='gunship', seed=1):
-    """A Skirmish start: the enemy 2 km ahead, offset by one draw,
-    flying toward the player."""
+def _new_player(player, seed):
+    """The block's start, whatever the encounter: the player's ship, the
+    seed, W the identity, no enemy and no local object."""
     st = Rec(STATE)
     st.seed = seed & 0xFFFF
     set_stat(st.pstat, SHIPS[player])
-    set_stat(st.estat, ENEMY_SHIPS[enemy])
-    set_prof(st.prof, PROFILES[ENEMY_SHIPS[enemy]['profile']])
-    ps, es = st.pstat, st.estat
+    ps = st.pstat
     st.pspeed = ps.speed_max >> 1
     st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
-    st.eshield, st.ehull, st.eenergy = es.shield_max, es.hull_max, es.energy_max
     st.pammo = [ps.w[0].ammo, ps.w[1].ammo]   # rounds; flares
+    st.pflare = ps.flares
+    st.WX, st.WY, st.WZ = [16384, 0, 0], [0, 16384, 0], [0, 0, 16384]
+    return st
+
+
+def spawn_enemy(st, ship, profile, pos):
+    """THE SPAWN (RR_SIMVER 8): an enemy of preset `ship` flown by AI
+    `profile` at `pos` (hu, ints, the player's frame), flying along -z at
+    its cruise, every one of its fields set afresh; flags |= SF_ENEMY. The
+    one way an enemy comes to be: a Skirmish's setup and an interception
+    both reach it through the spawn record (take_spawn)."""
+    set_stat(st.estat, ENEMY_SHIPS[SHIP_NAMES[ship]])
+    set_prof(st.prof, PROFILES[profile])
+    es = st.estat
+    st.eshield, st.ehull, st.eenergy = es.shield_max, es.hull_max, es.energy_max
     st.eammo = [es.w[0].ammo, es.w[1].ammo]
-    st.pflare, st.eflare = ps.flares, es.flares
-    d = draw(st)                              # draw 0: the lateral offset
-    st.P = [((d - 128) * 12) << 8, (((d & 15) - 8) * 40) << 8, 4000 << 8]
+    st.eflare = es.flares
+    st.ecool = [0, 0]
+    st.edelay = st.elock = st.efcool = st.ai_timer = 0
+    st.tpitch = st.tyaw = st.side = 0
+    st.P = [pos[0] << 8, pos[1] << 8, pos[2] << 8]
     st.X, st.Y, st.Z = [-16384, 0, 0], [0, 16384, 0], [0, 0, -16384]
     st.espeed = st.ewant = es.speed_max - (es.speed_max >> 2)
     st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
+    st.T = [0, 0, 0]
     st.ai = AI_APPROACH
     st.hit_age = 255
-    st.range = rlen(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8)
+    st.far_timer = 0
+    st.range = rlen(pos[0], pos[1], pos[2])
+    st.flags |= SF_ENEMY
+    C(mem=60, alu=40, mul=3)
+
+
+def spawn_record(st, ship, profile, pos, faction=0):
+    """Write a pending spawn into the NAV block (what NAV does at an
+    interception, and a Skirmish's setup with SETUP's choices)."""
+    o = nvb()['SPAWN']
+    st.nav[o:o + 10] = struct.pack('<BBBBhhh', 1, ship, profile, faction, *pos)
+
+
+def take_spawn(st):
+    """Step 0b: a pending spawn record (its first byte 1) -> spawn_enemy;
+    the byte cleared. A ship or a profile of 3 or more is read as 0."""
+    o = nvb()['SPAWN']
+    C(mem=1, alu=2)
+    if st.nav[o] != 1:
+        return False
+    _, ship, prof, _fac, x, y, z = struct.unpack_from('<BBBBhhh', st.nav, o)
+    st.nav[o] = 0
+    spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
+                prof if prof < len(PROFILES) else 0, (x, y, z))
+    return True
+
+
+def despawn(st):
+    """The encounter is over (a SYSTEM flight, step 0): no enemy, and none
+    of its slots - a player missile that chased it flies straight on."""
+    st.flags &= ~SF_ENEMY & 0xFF
+    st.plock = st.elock = 0
+    st.far_timer = st.range = 0
+    for b in st.bolt:
+        if b.flags & FK_ENEMY:
+            b.life = 0
+    C(mem=16, alu=20)
+
+
+def new_state(player='fighter', enemy='gunship', seed=1):
+    """A Skirmish start: the enemy 2 km ahead, offset by one draw,
+    flying toward the player - written as a spawn record and taken (the
+    path an interception's enemy takes, RR_SIMVER 8)."""
+    st = _new_player(player, seed)
+    d = draw(st)                              # draw 0: the lateral offset
+    pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
+    en = SHIP_NAMES.index(enemy)
+    spawn_record(st, en, ENEMY_SHIPS[enemy]['profile'], pos)
+    take_spawn(st)
+    return st
+
+
+def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
+               dist=ARRIVE_HU, nav=None):
+    """A SYSTEM flight's start (RR_SIMVER 8): no enemy, the local object of
+    POI kind `kind` (0: none - open space) dead ahead at `dist` hu, flags
+    SF_SYS. `nav`: the NAV block as NAV left it (FLT does not touch it
+    here); zeros by default."""
+    st = _new_player(player, seed)
+    st.flags = SF_SYS
+    if nav is not None:
+        st.nav[:] = nav
+    if kind:
+        st.lkind, st.lmodel = kind, model
+        st.lbump = LOCAL_BUMP.get(kind, 0)
+        st.L = [0, 0, dist << 8]
+        st.lrange = rlen(0, 0, dist)
     return st
 
 
@@ -871,18 +1077,30 @@ TURN_HOOK = None        # cosmetic: the orientation FLT keeps (Orient, AREAS)
 
 
 def player_turn(st, a, d, k):
+    """One player turn of the pair (i, j): the enemy (its position, X, Y, Z)
+    when it is present, each live slot, the local object when there is
+    one, and W (RR_SIMVER 8: in the block; FLT turned its cosmetic copy
+    the same way since RR_SIMVER 4, outside the model's bill)."""
     i, j = PAIRS[(a, d)]
     if TURN_HOOK:
         TURN_HOOK(i, j, k)
-    rot_pos(st.P, i, j, k)
-    rot_vec16(st.X, i, j, k)
-    rot_vec16(st.Y, i, j, k)
-    rot_vec16(st.Z, i, j, k)
+    C(mem=1, alu=2)
+    if st.flags & SF_ENEMY:
+        rot_pos(st.P, i, j, k)
+        rot_vec16(st.X, i, j, k)
+        rot_vec16(st.Y, i, j, k)
+        rot_vec16(st.Z, i, j, k)
     for b in st.bolt:
         C(mem=1, alu=2)
         if b.life:
             rot_bolt(b.pos, i, j, k)
             rot_vel(b.vel, i, j, k)
+    C(mem=1, alu=2)
+    if st.lkind:
+        rot_pos(st.L, i, j, k)
+    rot_vec16(st.WX, i, j, k)
+    rot_vec16(st.WY, i, j, k)
+    rot_vec16(st.WZ, i, j, k)
 
 
 TURN_LOG = None         # host-only: a list the ticks append (a, d, k) to
@@ -1400,13 +1618,15 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
 RO_STAGES = 11           # reortho's stages (RR_SIMVER 7: five of six multiplies)
 
 
-def reortho(st, stage):
-    """Stage cyc & 15, 0..10, on phase-2 ticks: one stage every 3 ticks,
-    the whole set every 48 ticks, no stage over three multiplies (RR_SIMVER
-    7: five stages of six before, nine before RR_SIMVER 3). A dot product or
-    a norm is carried to the next stage in rtmp - X, Y and Z have turned
-    since, which a correction does not mind."""
-    X, Y = st.X, st.Y
+def reortho(st, stage, w=False):
+    """Stage cyc & 15, 0..10, on phase-2 ticks: one stage every 3 ticks, no
+    stage over three multiplies (RR_SIMVER 7: five stages of six before,
+    nine before RR_SIMVER 3). A dot product or a norm is carried to the
+    next stage in rtmp - X, Y and Z have turned since, which a correction
+    does not mind. RR_SIMVER 8: w names the set - the enemy's X, Y, Z, or
+    W (WX, WY, WZ) - the two in turn, sixteen cycles each, so each whole
+    set every 96 ticks (48 before) and rtmp shared."""
+    X, Y, Z = (st.WX, st.WY, st.WZ) if w else (st.X, st.Y, st.Z)
     if stage in (0, 2):                 # e = a.b >> 14
         a, b = (X, Y) if stage == 0 else (Y, X)
         st.rtmp = s16((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) >> 14)
@@ -1430,7 +1650,7 @@ def reortho(st, stage):
     elif stage in (8, 9, 10):           # Z = X x Y, a component a stage
         c = stage - 8
         i, j = (c + 1) % 3, (c + 2) % 3
-        st.Z[c] = s16((X[i] * Y[j] - X[j] * Y[i]) >> 14)
+        Z[c] = s16((X[i] * Y[j] - X[j] * Y[i]) >> 14)
         C(mul=2, mem=5, alu=6, shi=2, shb=2)
 
 
@@ -1438,14 +1658,21 @@ def tick(st, inp):
     """One 36.41 Hz tick. Mutates st; returns the event word."""
     C(mem=2, alu=3)
     if st.result:
+        # 0 a finished fight is frozen; a SYSTEM flight's encounter that
+        # ended any way but the player's death DISSOLVES (RR_SIMVER 8)
+        if st.flags & SF_SYS and st.result != RES_LOST:
+            despawn(st)
+            st.result = RES_NONE
         st.tick = (st.tick + 1) & 0xFFFF
         return 0
+    take_spawn(st)                      # 0b a pending spawn (RR_SIMVER 8)
     inp &= IN_MASK
     t = st.tick
     ph = st.ph
     duty_bit = 1 << (st.cyc & 7)
     ps, es = st.pstat, st.estat
     ev = ev2 = 0
+    enemy = st.flags & SF_ENEMY
 
     # 2 player turning: one turn at most, to a held axis (RR_SIMVER 6)
     turn_rule(st, inp)
@@ -1460,7 +1687,9 @@ def tick(st, inp):
     # 5 phase 2: the enemy decides; 6 phases 0, 1: it turns, own frame;
     # then phase 1 takes its view of the player and phase 0 fires
     C(alu=8, mem=3)
-    if ph == 2:
+    if not enemy:
+        pass                            # (no enemy: 5, 6 and 7 are its)
+    elif ph == 2:
         if not st.flags & 1:
             ev |= decide(st)
             ev2 |= enemy_seek(st) | enemy_flare(st)
@@ -1491,21 +1720,54 @@ def tick(st, inp):
 
     # 7 enemy speed
     C(alu=6, mem=3)
-    if st.espeed < st.ewant:
+    if not enemy:
+        pass
+    elif st.espeed < st.ewant:
         st.espeed = min(st.ewant, st.espeed + es.accel)
     elif st.espeed > st.ewant:
         st.espeed = max(st.ewant, st.espeed - es.accel)
 
-    # 8 motion
-    edisp = st.E
-    for c in range(3):
-        st.P[c] = s24(st.P[c] + edisp[c], 'P')
-    st.P[2] = s24(st.P[2] - st.pspeed, 'P')
-    C(mem=14, alu=8)        # (RR_SIMVER 7: three multiplies were billed
+    # 8 motion: the enemy, then the local object (it is still: the
+    # player's speed alone moves it)
+    if enemy:
+        for c in range(3):
+            st.P[c] = s24(st.P[c] + st.E[c], 'P')
+        st.P[2] = s24(st.P[2] - st.pspeed, 'P')
+        C(mem=14, alu=8)    # (RR_SIMVER 7: three multiplies were billed
                             # here since E moved to phase 0 - FLT has none)
+    C(mem=1, alu=2)
+    if st.lkind:
+        st.L[2] = s24(st.L[2] - st.pspeed, 'L')
+        C(mem=4, alu=2)
 
-    # 9 range and the envelope
+    # 9 range and the envelope (the enemy's), then the local object's
     pxi, pyi, pzi = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    r = 0
+    if enemy:
+        r, e = enemy_envelope(st, pxi, pyi, pzi)
+        ev |= e
+    C(mem=1, alu=2)
+    if st.lkind:
+        ev |= local_envelope(st)
+
+    # 9b phase 2: the player's seeker, the lock for the alt missile
+    C(alu=2, mem=1)
+    if ph == 2 and enemy:
+        ev2 |= player_seek(st, ps.w[1], pxi, pyi, pzi)
+
+    # 10 player weapons: the primary, the alt, a flare
+    ev, ev2 = player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi)
+
+    # 11a, 11: the slots
+    ev, ev2 = slots(st, t, ph, ev, ev2, enemy)
+    return tick_end(st, t, ph, ev, ev2, enemy)
+
+
+def enemy_envelope(st, pxi, pyi, pzi):
+    """Step 9, the enemy's half: the range, the bump, the fence. -> (range,
+    event bits)."""
+    ps, es = st.pstat, st.estat
+    ev = 0
     r = rlen(pxi, pyi, pzi)
     st.range = r
     C(mem=4, alu=22)
@@ -1537,13 +1799,41 @@ def tick(st, inp):
         else:
             st.result = RES_P_ESCAPED
             ev |= EV_LOST
+    return r, ev
 
-    # 9b phase 2: the player's seeker, the lock for the alt missile
+
+def local_envelope(st):
+    """Step 9, the local object's half (RR_SIMVER 8): its range; gone at
+    the fence; a bump under lbump. -> event bits."""
+    ev = 0
+    lx, ly, lz = st.L[0] >> 8, st.L[1] >> 8, st.L[2] >> 8
+    lr = rlen(lx, ly, lz)
+    C(mem=5, alu=4)
+    if lr >= FENCE:
+        st.lkind = 0
+        st.lrange = 0
+        return 0
+    st.lrange = lr
     C(alu=2, mem=1)
-    if ph == 2:
-        ev2 |= player_seek(st, ps.w[1], pxi, pyi, pzi)
+    if lr < st.lbump:
+        if lr < 8:
+            st.L[2] = s24(st.L[2] + (64 << 8))
+        else:
+            for c in range(3):
+                st.L[c] = s24(st.L[c] + ((st.L[c] >> 8) >> 2 << 8))
+        st.pspeed = 0
+        if st.bump_cool == 0:
+            ev |= EV_BUMP
+            st.pshield = max(0, st.pshield - BUMP_DMG)
+            st.bump_cool = BUMP_COOL
+        C(mem=14, alu=16)
+    return ev
 
-    # 10 player weapons: the primary, the alt, a flare
+
+def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
+    """Step 10: the primary, the alt, a flare. A beam with no enemy fires
+    at nothing (no hit test)."""
+    ps, es = st.pstat, st.estat
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         C(alu=6, mem=4)
@@ -1561,8 +1851,8 @@ def tick(st, inp):
                 st.pammo[n] -= 1
             ev |= EV_P_BEAM
             C(mem=4, alu=4)
-            if r < w.range * 128 and beam_hits(rlen(pxi, pyi, 0), pzi, r,
-                                                es.hit_radius, w.area):
+            if enemy and r < w.range * 128 and beam_hits(
+                    rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
                 ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r))
         elif w.kind == WK_BOLT:
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
@@ -1595,12 +1885,21 @@ def tick(st, inp):
                 st.pflare -= 1
                 st.pfcool = FLARE_COOL
                 ev2 |= EV2_P_FLARE | decoy(st, 0, n)
+    return ev, ev2
 
+
+def slots(st, t, ph, ev, ev2, enemy):
+    """Steps 11a and 11: a missile's steer (the enemy's part: none without
+    it) and the slots' motion and hits."""
+    ps, es = st.pstat, st.estat
+    edisp = st.E
     # 11a ONE missile's steer a cycle, in two halves: on phase 0 the first
     # live missile at or after slot mnext (round robin) takes its aim, on
     # phase 1 that slot (mslot) turns
     C(mem=1, alu=2)
-    if ph == 0:
+    if not enemy:
+        pass
+    elif ph == 0:
         st.mslot = 0xFF
         n = st.mnext
         # (FLT first ORs the four flags: no slot that ever held a missile,
@@ -1653,6 +1952,9 @@ def tick(st, inp):
                 ev2 |= EV2_FIZZLE
             continue
         fuse = MSL_FUSE if b.flags & FK_MSL else BOLT_FUSE
+        C(alu=1)
+        if not enemy:
+            continue                    # (and none of its slots is live)
         if b.flags & FK_ENEMY:      # the enemy's -> the player, the origin
             if b.flags & FK_MSL:
                 C(mem=3, alu=12)
@@ -1673,7 +1975,12 @@ def tick(st, inp):
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_E
+    return ev, ev2
 
+
+def tick_end(st, t, ph, ev, ev2, enemy):
+    """Steps 12 to 14."""
+    ps, es = st.pstat, st.estat
     # 12 timers and recharge. The player's cooldowns count every tick;
     # everything else on phase 2 only, by 3 (RR_SIMVER 3: the enemy's
     # cooldowns, hit_age and bump_cool counted every tick before - its
@@ -1686,32 +1993,38 @@ def tick(st, inp):
         st.pfcool -= 1
     C(mem=6, alu=6)
     if ph == 2:
-        for n in range(2):
-            st.ecool[n] = max(0, st.ecool[n] - 3)
-        st.efcool = max(0, st.efcool - 3)
-        st.hit_age = min(255, st.hit_age + 3)
         st.bump_cool = max(0, st.bump_cool - 3)
         if st.pdelay:
             st.pdelay = max(0, st.pdelay - 3)
         elif (st.cyc & 3) == 0:
             st.pshield = min(ps.shield_max, st.pshield + ps.shield_rech)
-        if st.edelay:
-            st.edelay = max(0, st.edelay - 3)
-        elif (st.cyc & 3) == 0:
-            st.eshield = min(es.shield_max, st.eshield + es.shield_rech)
         st.penergy = min(ps.energy_max, st.penergy + ps.energy_rech)
-        st.eenergy = min(es.energy_max, st.eenergy + es.energy_rech)
-        C(mem=28, alu=32)
+        C(mem=12, alu=14)
+        if enemy:
+            for n in range(2):
+                st.ecool[n] = max(0, st.ecool[n] - 3)
+            st.efcool = max(0, st.efcool - 3)
+            st.hit_age = min(255, st.hit_age + 3)
+            if st.edelay:
+                st.edelay = max(0, st.edelay - 3)
+            elif (st.cyc & 3) == 0:
+                st.eshield = min(es.shield_max, st.eshield + es.shield_rech)
+            st.eenergy = min(es.energy_max, st.eenergy + es.energy_rech)
+            C(mem=16, alu=18)
 
-    # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11
-    C(alu=4, mem=1)
+    # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11, W's
+    # when cyc & 16, else the enemy's (RR_SIMVER 8)
+    C(alu=6, mem=1)
     if ph == 2 and (st.cyc & 15) < RO_STAGES:
-        reortho(st, st.cyc & 15)
+        if st.cyc & 16:
+            reortho(st, st.cyc & 15, True)
+        elif enemy:
+            reortho(st, st.cyc & 15)
 
     # 14 results
     C(alu=6, mem=3)
     if st.result == RES_NONE:
-        if st.ehull == 0:
+        if enemy and st.ehull == 0:
             st.result = RES_WON
             ev |= EV_E_DEAD
         elif st.phull == 0:
@@ -1814,40 +2127,69 @@ def bot_input(st, skill=1):
 
 
 # ---------------------------------------------------------------------------
-# recordings (.RRC, REGULUS-PLAN 6.2)
+# recordings (.RRC FORMAT 2, REGULUS-SPEC 17.14; RR_SIMVER 8)
 # ---------------------------------------------------------------------------
 # head, 32 bytes, little-endian:
-#   +0  'RRC1'      +4 format u8 = 1     +5 reserved u8 = 0
+#   +0  'RRC1'      +4 format u8 = 2     +5 reserved u8 = 0
 #   +6  RR_SIMVER u16                     +8 seed u16
-#   +10 scenario u16 (player ship << 8 | enemy ship)
-#   +12 start-state length u16            +14 start-state CRC-16 u16
-#   +16 tick count u32                    +20 final state CRC-16 u16
-#   +22 stream length u32 (bytes)         +26 reserved, zero (6 bytes)
-# then the start state, then the stream:
+#   +10 scenario u16 (player ship << 8 | enemy ship; enemy 0FFh: a SYSTEM
+#       flight, begun with no enemy)
+#   +12 start-state length u16 (512)      +14 start-state CRC-16 u16
+#   +16 tick count u32                    +20 final checkpoint CRC u16
+#   +22 stream length u32 (bytes)
+#   +26 the system record's length u16 (0: none, a Skirmish)
+#   +28 its CRC-16 u16                    +30 reserved, zero (2 bytes)
+# then the START STATE (STATE[0 .. 512): the simulation block at 0, the NAV
+# block at RRST_NAV, the rest 0), then the system record when its length is
+# not 0, then the stream, one run across every mode:
 #   hold u8 (1..255), input word u16      apply the input for hold ticks
-#   0x00, CRC u16                         a checkpoint: CRC of the state
-#                                         after the tick count reaches the
-#                                         next multiple of 256
+#   0x00, CRC u16                         THE CHECKPOINT: checksum() (both
+#                                         blocks) once the tick count reaches
+#                                         a multiple of 256 - the first hold-0
+#                                         record there
+#   0x00, id u8, length u8, length bytes  AN EVENT: any other hold-0 record
+#                                         (one at a tick that is no multiple of
+#                                         256, or after that tick's
+#                                         checkpoint). Phase 2 writes none
 # A record never straddles a 256-tick boundary; the checkpoint follows the
 # record that reaches it. The stream ends after `tick count` ticks.
 
 RRC_MAGIC = b'RRC1'
-RRC_FMT = 1
+RRC_FMT = 2
 CHECK_EVERY = 256
+RRC_HEAD = '<4sBBHHHHHIHIHH2s'
 
 
-def record(start, inputs, scenario=0):
+EVT_SPAWN = 1           # an EVENT: 10 bytes, a spawn record, into the NAV
+                        # block before the next tick (what NAV's tick will
+                        # write at an interception, Wave N5; a host that
+                        # injects one - the tests - records it so)
+
+
+def apply_event(st, eid, data):
+    if eid == EVT_SPAWN and len(data) == 10:
+        o = nvb()['SPAWN']
+        st.nav[o:o + 10] = data
+
+
+def record(start, inputs, scenario=0, sysrec=b'', events=None):
+    """`events`: {tick index: [(id, bytes)]}, each applied before that
+    tick's input and written as an EVENT record there."""
     st = start.copy()
-    start_bytes = pack(start)
+    start_bytes = pack_start(start)
     out = bytearray()
+    events = events or {}
     i = 0
     n = len(inputs)
     while i < n:
+        for eid, data in events.get(i, ()):
+            out += struct.pack('<BBB', 0, eid, len(data)) + bytes(data)
+            apply_event(st, eid, data)
         inp = inputs[i]
         room = CHECK_EVERY - (i % CHECK_EVERY)
         hold = 1
         while (hold < 255 and hold < room and i + hold < n
-               and inputs[i + hold] == inp):
+               and inputs[i + hold] == inp and i + hold not in events):
             hold += 1
         out += struct.pack('<BH', hold, inp)
         for _ in range(hold):
@@ -1855,41 +2197,58 @@ def record(start, inputs, scenario=0):
         i += hold
         if i % CHECK_EVERY == 0:
             out += struct.pack('<BH', 0, checksum(st))
-    head = struct.pack('<4sBBHHHHHIHI6s', RRC_MAGIC, RRC_FMT, 0, RR_SIMVER,
+    head = struct.pack(RRC_HEAD, RRC_MAGIC, RRC_FMT, 0, RR_SIMVER,
                        start.seed, scenario, len(start_bytes),
                        crc16(start_bytes), n, checksum(st), len(out),
-                       bytes(6))
+                       len(sysrec), crc16(sysrec) if sysrec else 0, bytes(2))
     assert len(head) == 32
-    return head + start_bytes + bytes(out), st
+    return head + start_bytes + bytes(sysrec) + bytes(out), st
 
 
 def parse_rrc(data):
     (magic, fmt, _r, simver, seed, scen, slen, scrc, nticks, fcrc,
-     strlen, _pad) = struct.unpack_from('<4sBBHHHHHIHI6s', data, 0)
+     strlen, ylen, ycrc, _pad) = struct.unpack_from(RRC_HEAD, data, 0)
     if magic != RRC_MAGIC or fmt != RRC_FMT:
-        raise ValueError('not an RRC1 recording')
+        raise ValueError('not a format %d recording (%r, format %d)'
+                         % (RRC_FMT, magic, fmt))
     sb = data[32:32 + slen]
-    stream = data[32 + slen:32 + slen + strlen]
+    sy = data[32 + slen:32 + slen + ylen]
+    at = 32 + slen + ylen
+    stream = data[at:at + strlen]
     return dict(simver=simver, seed=seed, scenario=scen, start=sb,
-                start_crc=scrc, ticks=nticks, final=fcrc, stream=stream)
+                start_crc=scrc, ticks=nticks, final=fcrc, stream=stream,
+                sysrec=sy, sys_crc=ycrc, head=32 + slen + ylen)
 
 
-def play(data, trace=None):
-    """Replays; returns (ok, message, final state)."""
+def play(data, trace=None, events=None):
+    """Replays; returns (ok, message, final state). `events`: a list the
+    stream's EVENT records are appended to, as (tick, id, bytes)."""
     h = parse_rrc(data)
     if h['simver'] != RR_SIMVER:
         return False, 'recorded by simulation version %d, this is %d' % (
             h['simver'], RR_SIMVER), None
-    if crc16(h['start']) != h['start_crc'] or len(h['start']) != STATE_SIZE:
+    if crc16(h['start']) != h['start_crc'] or len(h['start']) != START_SIZE:
         return False, 'start state damaged', None
-    st = unpack_into(Rec(STATE), STATE, h['start'])
+    if h['sysrec'] and crc16(h['sysrec']) != h['sys_crc']:
+        return False, 'system record damaged', None
+    st = unpack_start(h['start'])
     s = h['stream']
     pos = done = 0
     checks = 0
+    due = False                         # a checkpoint is owed here
     while done < h['ticks'] or (pos < len(s) and s[pos] == 0):
         hold, val = struct.unpack_from('<BH', s, pos)
         pos += 3
         if hold == 0:
+            if not due:                 # an EVENT: id, length, its bytes
+                n = val >> 8
+                ed = bytes(s[pos:pos + n])
+                if events is not None:
+                    events.append((done, val & 0xFF, ed))
+                apply_event(st, val & 0xFF, ed)
+                pos += n
+                continue
+            due = False
             got = checksum(st)
             if got != val:
                 return False, ('DIVERGED in ticks %d..%d: checkpoint %04X, '
@@ -1902,6 +2261,7 @@ def play(data, trace=None):
             done += 1
             if trace:
                 trace(st, val)
+        due = done % CHECK_EVERY == 0
     got = checksum(st)
     if got != h['final']:
         return False, ('DIVERGED after the last checkpoint (ticks %d..%d): '
@@ -2079,6 +2439,69 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
     return st, stats
 
 
+def cruise_input(st):
+    """The no-enemy bot (harness only): steer at the local object, full
+    speed - it flies into it and bumps."""
+    ps = st.pstat
+    if not st.lkind:
+        return 0
+    ax, ay, az = st.L[0] >> 8, st.L[1] >> 8, st.L[2] >> 8
+    inp = 0
+    tol = az >> 5 if az > 0 else 0
+    if az <= 0:
+        inp |= IN_YAW_R if ax >= 0 else IN_YAW_L
+    else:
+        if ax > tol:
+            inp |= IN_YAW_R
+        elif ax < -tol:
+            inp |= IN_YAW_L
+        if ay > tol:
+            inp |= IN_PITCH_UP
+        elif ay < -tol:
+            inp |= IN_PITCH_DN
+    if st.pspeed < ps.speed_max - ps.accel:
+        inp |= IN_THR_UP
+    if st.tick % 97 < 3:
+        inp |= IN_FIRE1             # (a beam at nothing: no target, no hit)
+    return inp
+
+
+SYS_SPAWN_T = 640       # system_fight: the interception's tick
+
+
+def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
+    """A SYSTEM flight (RR_SIMVER 8): no enemy - the bot flies at the
+    station and bumps it - then at tick spawn_t a SPAWN event (an enemy of
+    `enemy`, its AI profile, where rrnav.intercept_spawn puts a draw of the
+    seed), the fight the bot flies, the encounter dissolving at its end,
+    and no-enemy flight again to `ticks`. -> (state, the inputs)."""
+    import rrnav
+    st = new_system(player, seed)
+    start = st.copy()
+    en = SHIP_NAMES.index(enemy)
+    r3 = (seed * 149 + 71) & 255
+    rec = struct.pack('<BBBBhhh', 1, en, ENEMY_SHIPS[enemy]['profile'], 0,
+                      *rrnav.intercept_spawn(r3))
+    events = {spawn_t: [(EVT_SPAWN, rec)]}
+    bot = Bot(1)
+    inputs = []
+    for i in range(ticks):
+        if st.result == RES_LOST:
+            break
+        for eid, data in events.get(i, ()):
+            apply_event(st, eid, data)
+        inp = bot(st) if st.flags & SF_ENEMY else cruise_input(st)
+        tick(st, inp)
+        inputs.append(inp)
+    if out:
+        data, fin = record(start, inputs, SHIP_NAMES.index(player) << 8 | 0xFF,
+                           events=events)
+        assert checksum(fin) == checksum(st)
+        with open(out, 'wb') as f:
+            f.write(data)
+    return st, inputs
+
+
 def ascii_line(st):
     r = st.range
     col = min(60, r * 60 // R_BREAK)
@@ -2125,13 +2548,13 @@ def summary(st, stats, player, enemy, seed):
 # checks
 # ---------------------------------------------------------------------------
 
-def basis_err(st):
+def basis_err(st, w=False):
     worst = 0.0
-    vs = [st.X, st.Y, st.Z]
+    vs = [st.WX, st.WY, st.WZ] if w else [st.X, st.Y, st.Z]
     for v in vs:
         L = math.sqrt(sum(c * c for c in v)) / 16384
         worst = max(worst, abs(L - 1))
-    X, Y, Z = ([c / 16384 for c in v] for v in (st.X, st.Y, st.Z))
+    X, Y, Z = ([c / 16384 for c in v] for v in vs)
     ortho = max(abs(sum(a * b for a, b in zip(X, Y))),
                 abs(sum(a * b for a, b in zip(Y, Z))),
                 abs(sum(a * b for a, b in zip(X, Z))))
@@ -2150,7 +2573,7 @@ def drift(ticks=100000, quiet=False):
         st.P = [300 << 8, -1200 << 8, 2500 << 8]
         st.tpitch, st.tyaw = 1, -1
         inp = IN_PITCH_UP | IN_YAW_R | IN_ROLL_L
-        worst = ortho = 0.0
+        worst = ortho = wworst = wortho = 0.0
         r0 = math.sqrt(sum((c / 256) ** 2 for c in st.P))
         rdev = 0.0
         for n in range(ticks):
@@ -2158,13 +2581,16 @@ def drift(ticks=100000, quiet=False):
             if (n & 63) == 40:
                 w, o = basis_err(st)
                 worst, ortho = max(worst, w), max(ortho, o)
+                w, o = basis_err(st, True)
+                wworst, wortho = max(wworst, w), max(wortho, o)
                 rr = math.sqrt(sum((c / 256) ** 2 for c in st.P))
                 rdev = max(rdev, abs(rr - r0) / r0)
-        res.append((pl, worst, ortho, rdev))
+        res.append((pl, worst, ortho, rdev, wworst, wortho))
         if not quiet:
             print('%-8s %d ticks: worst |len-1| %.4f%%, worst |dot| %.5f, '
-                  'enemy range drift %.3f%%' % (pl, ticks, worst * 100,
-                                                ortho, rdev * 100))
+                  'enemy range drift %.3f%%; W: |len-1| %.4f%%, |dot| %.5f'
+                  % (pl, ticks, worst * 100, ortho, rdev * 100, wworst * 100,
+                     wortho))
     STRICT = False
     return res
 
@@ -2238,7 +2664,7 @@ def ops_report(quiet=False):
     worst = 0
     for label, kinds in OPS_SLOTS.items():
         st = new_state('fighter', 'gunship', 5)
-        st.flags = 0
+        st.flags &= ~SF_FROZEN & 0xFF
         st.P = [400 << 8, 300 << 8, 3000 << 8]
         st.pstat.turn_rate = 255
         st.estat.turn_duty = 0xFF
@@ -2282,6 +2708,22 @@ def ops_report(quiet=False):
             w2 = max(w2, OPS.cycles())
             tot += OPS.cycles()
         lines.append('  %-20s mean %6d, worst %6d' % (label, tot // 240, w2))
+    # RR_SIMVER 8: NO-ENEMY FLIGHT, the station 2.5 km ahead (12.8)
+    for label, inp2, nb in (('no enemy, no input', 0, 0),
+                            ('no enemy, turning', inp & 0x3F, 0),
+                            ('no enemy, worst', inp, 4)):
+        st2 = new_system('fighter', 5)
+        st2.pstat.turn_rate = 255
+        st2.L = [0, 0, 5000 << 8]
+        w2 = tot = 0
+        for n in range(240):
+            if nb:
+                _ops_slots(st2, (0, 0, 0, 0))
+            OPS.reset()
+            tick(st2, inp2)
+            w2 = max(w2, OPS.cycles())
+            tot += OPS.cycles()
+        lines.append('  %-20s mean %6d, worst %6d' % (label, tot // 240, w2))
     OPS = None
     if not quiet:
         print('\n'.join(lines))
@@ -2297,7 +2739,8 @@ def selfcheck():
             ok = False
             print('FAIL:', msg)
     check(crc16(b'123456789') == 0x29B1, 'CRC-16/CCITT-FALSE check value')
-    check(STATE_SIZE < 512, 'state block %d bytes' % STATE_SIZE)
+    check(STATE_SIZE <= RRST_NAV, 'state block %d bytes, under the NAV '
+          'block at %d' % (STATE_SIZE, RRST_NAV))
     # layout round trip
     st = new_state('raider', 'fighter', 99)
     for _ in range(500):
@@ -2343,7 +2786,7 @@ def selfcheck():
             # by replaying the altered stream against original CRCs
             h = parse_rrc(data)
             h2 = parse_rrc(data2)
-            mixed = data2[:32 + STATE_SIZE] + h2['stream']
+            mixed = data2[:h2['head']] + h2['stream']
             # rewrite checkpoints in mixed from the original
             orig_cks = [h['stream'][i + 1:i + 3] for i in range(0, len(h['stream']), 3)
                         if h['stream'][i] == 0]
@@ -2353,13 +2796,37 @@ def selfcheck():
                 if s[i] == 0 and k < len(orig_cks):
                     s[i + 1:i + 3] = orig_cks[k]
                     k += 1
-            mixed = data2[:32 + STATE_SIZE] + bytes(s)
+            mixed = data2[:h2['head']] + bytes(s)
             good2, msg2, _ = play(mixed)
             check(not good2 and '512..767' in msg2,
                   'divergence window reported: %s' % msg2)
+    # RR_SIMVER 8: a system flight - no enemy, the station bumped, a spawn
+    # by EVENT, the fight, the encounter dissolved - records and replays,
+    # and a skirmish's setup is the spawn path's
+    st, ins = system_fight('raider', 'fighter', 3, 2600)
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        fn = os.path.join(tmp, 's.rrc')
+        system_fight('raider', 'fighter', 3, 2600, out=fn)
+        evs = []
+        good, msg, fin = play(open(fn, 'rb').read(), events=evs)
+    check(good and len(evs) == 1 and evs[0][0] == SYS_SPAWN_T,
+          'system flight replay: %s, events %r' % (msg, evs))
+    a = new_state('gunship', 'raider', 9)
+    b = _new_player('gunship', 9)
+    d = draw(b)
+    spawn_enemy(b, 2, ENEMY_SHIPS['raider']['profile'],
+                ((d - 128) * 12, ((d & 15) - 8) * 40, 4000))
+    check(pack(a) == pack(b), 'a skirmish is the spawn path')
+    st = new_system('fighter', 1)
+    for _ in range(300):
+        e = tick(st, IN_THR_UP | IN_FIRE1 | IN_FLARE)
+    check(not st.flags & SF_ENEMY and st.result == 0 and st.L[2] >> 8 < 3000,
+          'no-enemy flight flies: L.z %d' % (st.L[2] >> 8))
     d = drift(20000, quiet=True)
-    for pl, w_, o, rd in d:
-        check(w_ < 0.01 and o < 0.01, 'drift %s %.4f %.4f' % (pl, w_, o))
+    for pl, w_, o, rd, ww, wo in d:
+        check(w_ < 0.01 and o < 0.01 and ww < 0.01 and wo < 0.01,
+              'drift %s %.4f %.4f; W %.4f %.4f' % (pl, w_, o, ww, wo))
     extremes(quiet=True)
     wc = ops_report(quiet=True)
     print('worst-case tick estimate: %d cycles' % wc)
@@ -2373,13 +2840,11 @@ def selfcheck():
 # reads them and they are not in it (RR_SIMVER 4) - but FLT's FRAME places
 # them by the rules below, exactly, so a host can check the packet it wrote.
 #
-# FLT keeps the player's ORIENTATION outside the block: W[0..2], the world's
-# x, y and z axes in the player's frame (s2.14, the sim's frame: y UP),
-# identity at a fight's setup and turned by every player turn exactly as the
-# enemy's X, Y, Z are (rot3 on the pair the tick turns). Every fourth FRAME
-# runs one re-orthonormalisation stage of reortho() on it: the FRAME count
-# is bumped, and when count & 3 is 0, stage (count >> 2) & 15 (11..15:
-# none; its carry, rtmp, kept beside W) - the whole set every 64 frames.
+# The player's ORIENTATION W[0..2], the world's x, y and z axes in the
+# player's frame (s2.14, the sim's frame: y UP), is IN THE BLOCK since
+# RR_SIMVER 8 (WX, WY, WZ: identity at a setup, turned by every player turn
+# exactly as the enemy's X, Y, Z are, re-squared by the tick's stage 13).
+# Up to RR_SIMVER 7 it was FLT's scratch, re-squared every fourth FRAME.
 #
 # An area holds up to four ITEMS, each on an AXIS of the world (0 +x, 1 -x,
 # 2 +y, 3 -y, 4 +z, 5 -z), optionally tilted toward a second axis by a
@@ -2473,8 +2938,9 @@ def area_dir(W, axis, tilt, shift):
 
 
 class Orient:
-    """FLT's cosmetic orientation: W, turned by every player turn (set
-    TURN_HOOK = o.turn before the ticks) and one reortho stage a FRAME."""
+    """An orientation W for a host that turns one by hand (rrexact's views,
+    rrnav's pictures). The game's own is the block's WX, WY, WZ (RR_SIMVER
+    8): turned by the tick and re-squared by it."""
 
     def __init__(self):
         self.W = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]]
@@ -2484,17 +2950,6 @@ class Orient:
     def turn(self, i, j, k):
         for v in self.W:
             v[i], v[j] = rot3(v[i], v[j], k)
-
-    def frame(self):
-        self.nf = (self.nf + 1) & 0xFFFF
-        if self.nf & 3 == 0 and (self.nf >> 2) & 15 < RO_STAGES:
-            r = Rec([('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
-                     ('rtmp', 's16')])
-            r.X, r.Y, r.Z = [list(v) for v in self.W]
-            r.rtmp = self.rtmp
-            reortho(r, (self.nf >> 2) & 15)
-            self.W = [list(r.X), list(r.Y), list(r.Z)]
-            self.rtmp = r.rtmp
 
 
 def _neb_blobs(it, d, W):
@@ -2551,6 +3006,98 @@ def area_packet(area, W):
         bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
         bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
     return bd, None
+
+
+def area_pick_z(area, W):
+    """The greatest d.z of area_packet's pick (its own rule), or None when
+    nothing is published."""
+    if not 0 <= area < len(AREAS):
+        area = FA_DEFAULT
+    best = None
+    for it in AREAS[area][2]:
+        d = area_dir(W, it['axis'], it['tilt'], it['shift'])
+        if best is None or d[2] > best:
+            best = d[2]
+    return best if best is not None and best >= FA_ZMIN else None
+
+
+FL_LOD0, FL_LOD1 = 2000, 8000   # a mesh's level by range (FLT's): near, mid
+ARB_NONE, ARB_BD, ARB_LOCAL = 0, 1, 2
+
+
+def frame_objects(st, area, fs):
+    """THE OBJECT LIST and the backdrop FRAME publishes (RR_SIMVER 8,
+    REGULUS-SPEC 12.4, 17.4) -> dict(objs, backdrop): objs a list of 0..2
+    object dicts (rrrender's form, the model an id) and the backdrop as
+    area_packet gives it or None. COSMETIC; fs (FrameState) carries the
+    arbiter's choice between frames (mutated).
+
+    Object 0 is the enemy while it is present and not dead or gone (as
+    before). The LOCAL OBJECT (lkind != 0) is object 1 - with no enemy
+    object, object 0 holds its place (model 0FFh, centre z 0: R3D culls it,
+    SND locks on nothing) - its model lmodel, centre (L.x, -L.y, L.z) (ints),
+    basis W as an area station's, range lrange (it sets the size curve's
+    scale; with an enemy present no nearer than R_FIGHT: the fight band's
+    size at most) and level by that range. It is a candidate always with no
+    enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
+    takes object 1 from an area's station item, which is then not drawn.
+    THE ARBITER, an enemy present and both the local object and the area's
+    pick (area_packet) candidates: lz = (L.z << 14) IDIV max(lrange, 1),
+    its cosine off the nose; the one drawn last frame is kept while it is
+    in view (the local object: lz >= FA_ZMIN; the backdrop: published at
+    all), else the one nearer the nose (lz > the pick's d.z: the local
+    object), and the other is not drawn (a glare point is Wave N3's). lz is
+    +-16384 when |L.z| >= max(lrange, 1) (rlen may be under it)."""
+    W = [st.WX, st.WY, st.WZ]
+    en = st.flags & SF_ENEMY
+    objs = []
+    if en and st.result not in (RES_WON, RES_E_ESCAPED):
+        X, Y, Z = st.X, st.Y, st.Z
+        r = st.range
+        objs.append({"model": st.estat.model,
+                     "level": 0 if r < FL_LOD0 else 1 if r < FL_LOD1 else 2,
+                     "centre": [st.P[0] >> 8, w16(-(st.P[1] >> 8)), st.P[2] >> 8],
+                     "basis": [[X[0], w16(-X[1]), X[2]], [w16(-Y[0]), Y[1], w16(-Y[2])],
+                               [Z[0], w16(-Z[1]), Z[2]]],
+                     "range": r})
+    bd, stn = area_packet(area, W)
+    loc = bool(st.lkind) and (not en or st.lrange < LOCAL_DRAW_HU)
+    if loc and en and (bd or stn):
+        lr, lzi = max(st.lrange, 1), st.L[2] >> 8
+        if lzi >= lr:                   # (rlen can be under |L.z|: the
+            lz = 16384                  # cosine is clamped, and no IDIV
+        elif -lzi >= lr:                # can overflow whatever L and
+            lz = -16384                 # lrange hold)
+        else:
+            lz = _tdiv(lzi << 14, lr)
+        if fs.arb == ARB_LOCAL and lz >= FA_ZMIN:
+            pass
+        elif fs.arb == ARB_BD:
+            loc = False
+        else:
+            loc = lz > area_pick_z(area, W)
+        fs.arb = ARB_LOCAL if loc else ARB_BD
+        if loc:
+            bd = stn = None
+    else:
+        fs.arb = ARB_NONE
+    if loc:
+        rng = max(st.lrange, R_FIGHT) if en else st.lrange
+        basis = []
+        for n, sg in ((0, 1), (1, -1), (2, 1)):
+            x, y, z = W[n]
+            basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
+        if not objs:
+            objs.append({"model": 0xFF, "centre": [None, None, 0]})
+        objs.append({"model": st.lmodel,
+                     "level": 0 if rng < FL_LOD0 else 1 if rng < FL_LOD1 else 2,
+                     "centre": [st.L[0] >> 8, w16(-(st.L[1] >> 8)), st.L[2] >> 8],
+                     "basis": basis, "range": rng})
+    elif stn:
+        if not objs:
+            objs.append({"model": 0xFF, "centre": [None, None, 0]})
+        objs.append(dict(stn, model=MDL_STATION))
+    return dict(objs=objs, backdrop=bd)
 
 
 def area_emit():
@@ -2773,6 +3320,7 @@ class FrameState:
 
     def __init__(self):
         self.eflash = self.pflash = 0
+        self.arb = ARB_NONE             # frame_objects' arbiter (RR_SIMVER 8)
         self.aip, self.psh, self.esh = AI_APPROACH, 1, 1
         self.commn = 0
         self.comm = 0
@@ -2834,7 +3382,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
              'E_JUMP': fev & EV_E_JUMP, 'MSL_IN': fev2 & EV2_E_MSL,
              'E_FLEE': st.ai == AI_FLEE and fs.aip != AI_FLEE,
              'P_SHDOWN': st.pshield == 0 and fs.psh,
-             'E_SHDOWN': st.eshield == 0 and fs.esh,
+             'E_SHDOWN': bool(st.flags & SF_ENEMY) and st.eshield == 0 and fs.esh,
              'P_HURT': fev & EV_P_HULL or fev2 & EV2_MSL_P,
              'E_HURT': fev & EV_E_HULL or fev2 & EV2_MSL_E,
              'DECOY': fev2 & EV2_DECOY}
@@ -2863,9 +3411,16 @@ def emit(outdir):
     includes it): every offset of the state block, the constants, ATAB and
     the presets packed exactly as pack() lays them. Generated at build time
     into build/rrgen/ and never committed, so the layout is written once."""
+    assert STATE_SIZE <= RRST_NAV, 'the block %d bytes: the NAV block is at %d' % (
+        STATE_SIZE, RRST_NAV)
+    assert RRST_NAV + nvb()['SIZE'] <= START_SIZE
     L = ['; GENERATED by tools/rrsim.py emit - do not edit, do not commit',
          'FSIM_VER equ %d' % RR_SIMVER,
          'FSIM_SIZE equ %d' % STATE_SIZE,
+         'FSIM_START equ %d' % START_SIZE,
+         'FSIM_NAV equ %d' % RRST_NAV,
+         'FSIM_NVB equ %d' % nvb()['SIZE'],
+         'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):
@@ -2881,13 +3436,14 @@ def emit(outdir):
     offsets('FSP_', PROFILE)
     offsets('FSB_', BOLT)
     for k, v in sorted(globals().items()):
-        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_'))
+        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))
     for k in ('BOLT_FUSE', 'BOLT_SPARE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
-              'FLARE_R', 'DECOY_CH', 'RO_STAGES'):
+              'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
+              'R_FIGHT', 'K_STATION', 'MDL_STATION'):
         L.append('F%s equ %d' % (k, globals()[k]))
 
     def blob(label, spec, fill):
@@ -2902,6 +3458,9 @@ def emit(outdir):
             assert w['kind'] != WK_MSL or (w['ammo'] and w['speed'] < 128
                                            and not w['life'] & 1), w
     L.append('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
+    nk = max(LOCAL_BUMP) + 1
+    L.append('FS_NLKIND equ %d' % nk)
+    L.append('fs_lbump: dw %s' % ', '.join(str(LOCAL_BUMP.get(k, 0)) for k in range(nk)))
     assert len(ATAB) == 252 and max(ATAB) < 256
     for i, nm in enumerate(SHIP_NAMES):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))
@@ -2911,6 +3470,7 @@ def emit(outdir):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))
+    L.append('FS_NPROF equ %d' % len(PROFILES))
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, 'rrsim.inc')
     with open(path + '.tmp', 'w') as f:
@@ -2937,12 +3497,10 @@ def _abi():
 def from_ring(seg):
     """FLT's input ring (REGULUS-SPEC 12, RRST_REC) out of a dump of the
     STATE segment -> (player, enemy, seed, inputs, full, start). The ring
-    holds one SEGMENT of a fight (REGULUS-SPEC 15.4): from the fight's start,
-    whose state is new_state(SHIP_NAMES[player], SHIP_NAMES[enemy], seed),
-    or - RRSRF_MID, after the ring filled - from the 256th tick RRSR_T0,
-    whose state FLT copied to RRST_RSTART; `start` is None for the first
-    kind and that block (a Rec) for the second. Then the inputs, one a
-    tick."""
+    holds one SEGMENT of a flight (REGULUS-SPEC 15.4): from its setup or -
+    RRSRF_MID, after the ring filled - from the 256th tick RRSR_T0; either
+    way FLT copied the start state (both blocks: 512 bytes) to RRST_RSTART,
+    and `start` is it (a Rec with its nav). Then the inputs, one a tick."""
     K = _abi()
     r = K['RRST_REC']
     n, flags, pl, en, seed, ticks = struct.unpack_from('<HBBBxHH', seg, r)
@@ -2953,19 +3511,15 @@ def from_ring(seg):
         ins += [inp] * hold
         p += 3
     assert len(ins) == ticks, (len(ins), ticks)
-    start = None
-    if flags & K['RRSRF_MID']:
-        rs = K['RRST_RSTART']
-        start = unpack_into(Rec(STATE), STATE, seg[rs:rs + STATE_SIZE])
+    rs = K['RRST_RSTART']
+    start = unpack_start(seg[rs:rs + START_SIZE])
     return pl, en, seed, ins, bool(flags & K['RRSRF_FULL']), start
 
 
 def ring_to_rrc(seg, out=None):
     """A guest flight's ring -> an .RRC recording and the final state."""
     pl, en, seed, ins, full, st0 = from_ring(seg)
-    if st0 is None:
-        st0 = new_state(SHIP_NAMES[pl], SHIP_NAMES[en], seed)
-    data, fin = record(st0, ins, pl << 8 | en)
+    data, fin = record(st0, ins, pl << 8 | (en if st0.flags & SF_ENEMY else 0xFF))
     if out:
         with open(out, 'wb') as f:
             f.write(data)
@@ -3021,6 +3575,13 @@ def main():
     f.add_argument('--png')
     f.add_argument('--ascii', type=int, default=0, metavar='N',
                    help='print a line every N ticks')
+    sy = sub.add_parser('system', help='a SYSTEM flight: no enemy, the '
+                        'station, a spawned fight (RR_SIMVER 8)')
+    sy.add_argument('--player', default='fighter', choices=SHIP_NAMES)
+    sy.add_argument('--enemy', default='gunship', choices=SHIP_NAMES)
+    sy.add_argument('--seed', type=int, default=5)
+    sy.add_argument('--ticks', type=int, default=5000)
+    sy.add_argument('--out')
     p = sub.add_parser('play')
     p.add_argument('file')
     sw = sub.add_parser('sweep')
@@ -3047,6 +3608,15 @@ def main():
         print('  final state CRC %04X' % checksum(st))
         if a.out:
             print('  wrote', a.out, os.path.getsize(a.out), 'bytes')
+    elif a.cmd == 'system':
+        st, ins = system_fight(a.player, a.enemy, a.seed, a.ticks, out=a.out)
+        print('%s in a system, %s spawned at tick %d: %d ticks, %s, enemy %s, '
+              'local object %d at %d hu; final CRC %04X' % (
+                  a.player, a.enemy, SYS_SPAWN_T, len(ins), RES_NAMES[st.result],
+                  'present' if st.flags & SF_ENEMY else 'none', st.lkind,
+                  st.lrange, checksum(st)))
+        if a.out:
+            print('  wrote', a.out, os.path.getsize(a.out), 'bytes')
     elif a.cmd == 'play':
         with open(a.file, 'rb') as fh:
             good, msg, st = play(fh.read())
@@ -3060,12 +3630,13 @@ def main():
         with open(a.dump, 'rb') as fh:
             seg = fh.read()
         data, fin, (pl, en, seed, n, full) = ring_to_rrc(seg, a.out)
+        same = (pack(fin) == seg[:STATE_SIZE]
+                and bytes(fin.nav) == seg[RRST_NAV:RRST_NAV + len(fin.nav)])
         print('%s v %s, seed %d: %d ticks%s; replayed: %s, CRC %04X; the '
-              'guest block %s' % (SHIP_NAMES[pl], SHIP_NAMES[en], seed, n,
-                                   ' (the ring FILLED)' if full else '',
-                                   RES_NAMES[fin.result], checksum(fin),
-                                   'AGREES' if pack(fin) == seg[:STATE_SIZE]
-                                   else 'DIFFERS'))
+              'guest blocks %s' % (SHIP_NAMES[pl], SHIP_NAMES[en % 3], seed, n,
+                                    ' (the ring FILLED)' if full else '',
+                                    RES_NAMES[fin.result], checksum(fin),
+                                    'AGREE' if same else 'DIFFER'))
     elif a.cmd == 'emit':
         emit(a.dir)
     elif a.cmd == 'layout':

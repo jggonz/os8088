@@ -25,7 +25,17 @@
 ;           marks (missiles, flares), the flash, the RRSX block's ammunition,
 ;           lock, events and COMMs for the cockpit
 ;   INIT    the scenario of RRST_SCEN (fighter v fighter, seed 1 when it is
-;           not set), set up exactly as rrsim's new_state()
+;           not set), set up exactly as rrsim's new_state() - or, RRSNF_SYS,
+;           new_system(): no enemy, the station ahead (RR_SIMVER 8). Under
+;           RRDF_RESUME (a RETURN DOOR, REGULUS-SPEC 7.4) nothing: the
+;           flight in STATE goes on where the bracket left it
+;
+; RR_SIMVER 8 (REGULUS-SPEC 12.8): W in the block, turned by the tick and
+; re-squared by it; NO-ENEMY FLIGHT (FSF_ENEMY clear: every enemy stage
+; skipped); the LOCAL OBJECT (FS_lkind, FS_L: turned, moved, measured,
+; bumped, and FRAME's object 1 with the arbiter); the enemy set up only by
+; fl_tspawn, from the NAV block's spawn record; the checkpoint over both
+; blocks
 ;
 ; Register plan inside the tick: DS = STATE (the block at offset 0, FLT's
 ; scratch at RRST_PRIV), ES = this module (ATAB, the presets, the CRC table).
@@ -58,9 +68,10 @@
 
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 
-%if FSIM_SIZE > RRST_SIMMAX
- %error "rrsim's state block outgrew RRST_SIMMAX"
+%if FSIM_SIZE > RRST_NAV || FSIM_NAV != RRST_NAV || FSIM_NAV + FSIM_NVB > RRST_SIMMAX || FSIM_START != RRST_SIMMAX
+ %error "rrsim's state block outgrew RRST_NAV, or the NAV block its room"
 %endif
+FL_CKLEN    equ FSIM_SIZE + FSIM_NVB    ; the checkpoint's bytes: both blocks
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 FL_VER      equ 0x0100 | FSIM_VER   ; high byte ours, low byte RR_SIMVER
@@ -92,6 +103,8 @@ FL_ZN       equ 16                  ; ...to the plane z = 16, coming at you
 FL_INKFL    equ 8 * 8 + 7           ; a flare: sun, shade 7
 FL_MKLINES  equ 0                   ; 1: missiles and flares ALSO as lines,
                                     ; until R3D draws RRSC_MARK (then 0)
+FL_ARBBD    equ 1                   ; rrsim ARB_BD, ARB_LOCAL: which of the
+FL_ARBLOC   equ 2                   ; two the arbiter drew last
 
 ; --- scratch: STATE from RRST_PRIV (DS-relative inside the tick) -------------
 %assign SCN RRST_PRIV
@@ -127,7 +140,9 @@ SCV SC_fy, 2
 SCV SC_ckpos, 2                     ; the checkpoint: the next byte of the
 SCV SC_ckcrc, 2                     ; copy, 0FFFFh when none is running;
 SCV SC_cktick, 2                    ; the CRC so far; the tick it is of;
-SCV SC_ckbuf, FSIM_SIZE + 1         ; the copy of the block
+SCV SC_ckbuf, RRST_SIMMAX           ; the copy of the two blocks (the
+                                    ; sim's, then the NAV block's), or a
+                                    ; recording's start state, parked
 SCV SC_nl, 2                        ; FRAME: lines written
 SCV SC_x0, 2
 SCV SC_y0, 2
@@ -141,11 +156,10 @@ SCV SC_droll, 2                     ; right wing down +
 SCV SC_fev, 2                       ; every tick's events, ORed
 SCV SC_tx, 2                        ; FRAME: a beam's far end, view pixels
 SCV SC_ty, 2
-; COSMETIC: the AREA's backdrops (REGULUS-SPEC 12.6, rrsim AREAS)
-SCV SC_W, 18                        ; the world's x, y, z axes in the player's
-                                    ; frame (s2.14, y up): turned with the
-                                    ; enemy's X, Y, Z by every player turn
-SCV SC_wfr, 2                       ; FRAMEs since setup: the reortho stage
+; COSMETIC: the AREA's backdrops (REGULUS-SPEC 12.6, rrsim AREAS). The
+; orientation they are placed by is the BLOCK's W (RR_SIMVER 8: WX, WY, WZ,
+; turned and re-squared by the tick); FRAME reads it as SC_W
+SC_W equ FS_WX
 SCV SC_area, FA_SIZE                ; the fight's area, copied at setup
 SCV SC_neb, FA_NBLOB * 5            ; ...and the nebula template
 SCV SC_dv, 6                        ; an item's direction (fl_avec)
@@ -154,7 +168,6 @@ SCV SC_bz, 2                        ; ...its z
 SCV SC_bi, 2                        ; ...its item
 SCV SC_lt, 4                        ; the light axis as an item's triple
 SCV SC_uv, 36                       ; a nebula's U and V SAR 4, 5, 6
-SCV SC_wrt, 2                       ; ...and W's reortho carry (FS_rtmp's)
 ; COSMETIC (RR_SIMVER 7, rrsim frame_publish): what FRAME remembers
 SCV SC_fev2, 2                      ; every tick's EV2_*, ORed
 SCV SC_ex, 2                        ; FRAME: the enemy on the view
@@ -173,6 +186,8 @@ SCV SC_psh, 1                       ; ...the player's shields up (1)
 SCV SC_esh, 1                       ; ...the enemy's
 SCV SC_comm, 1                      ; the last COMM, and its serial
 SCV SC_commn, 1
+SCV SC_arb, 1                       ; the arbiter's last choice (rrsim
+                                    ; frame_objects: ARB_*)
 %if SCN > RR_STATE_KB * 1024
  %error "FLT's scratch runs past STATE"
 %endif
@@ -212,6 +227,11 @@ fl_init:
     inc di
     cmp di, 256
     jb .t
+    mov es, [rr_ctx + RRC_SDS]      ; A RETURN DOOR (REGULUS-SPEC 7.4): the
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_RESUME ; flight goes on - the
+    jnz fl_ok                       ; blocks, the ring, the checkpoint and the
+                                    ; scratch in STATE are as the bracket left
+                                    ; them; only our image was copied afresh
     mov es, [rr_ctx + RRC_STATE]
     xor ax, ax
     mov [es:RRST_FIGHTS], ax
@@ -260,13 +280,15 @@ fl_optap:
     mov [..@fl_ondu], al
     ret
 
-; fl_setup - rrsim new_state(player AL, enemy AH, seed DX). DS = this module,
-; ES = STATE. Also resets the recorder ring and the restart count.
+; fl_setup - rrsim new_state(player AL, enemy AH, seed DX), or with
+; RRSNF_SYS in the scenario new_system(player AL, seed DX): a SYSTEM flight,
+; no enemy, the local object ARRIVE_HU ahead (RR_SIMVER 8). DS = this
+; module, ES = STATE. Also resets the recorder ring and the restart count.
 fl_setup:
     mov [fl_sp], ax
     mov [fl_sseed], dx
     cld
-    xor di, di
+    xor di, di                      ; rrsim _new_player: the block zeroed...
     mov cx, FSIM_SIZE / 2
     xor ax, ax
     rep stosw
@@ -283,22 +305,6 @@ fl_setup:
     mov di, FS_pstat
     mov cx, FSS_SIZE
     rep movsb
-    mov al, [fl_sp + 1]
-    mov ah, FSS_SIZE
-    mul ah
-    add ax, fs_eship0
-    mov si, ax
-    mov di, FS_estat
-    mov cx, FSS_SIZE
-    rep movsb
-    mov al, [es:FS_estat + FSS_profile]
-    mov ah, FSP_SIZE
-    mul ah
-    add ax, fs_prof0
-    mov si, ax
-    mov di, FS_prof
-    mov cx, FSP_SIZE
-    rep movsb
     mov ax, [es:FS_pstat + FSS_speed_max]
     sar ax, 1
     mov [es:FS_pspeed], ax
@@ -308,22 +314,36 @@ fl_setup:
     mov [es:FS_phull], ax
     mov ax, [es:FS_pstat + FSS_energy_max]
     mov [es:FS_penergy], ax
-    mov ax, [es:FS_estat + FSS_shield_max]
-    mov [es:FS_eshield], ax
-    mov ax, [es:FS_estat + FSS_hull_max]
-    mov [es:FS_ehull], ax
-    mov ax, [es:FS_estat + FSS_energy_max]
-    mov [es:FS_eenergy], ax
     mov al, [es:FS_pstat + FSS_w + FSW_ammo]    ; rounds by mount; flares
     mov ah, [es:FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
     mov [es:FS_pammo], ax
-    mov al, [es:FS_estat + FSS_w + FSW_ammo]
-    mov ah, [es:FS_estat + FSS_w + FSW_SIZE + FSW_ammo]
-    mov [es:FS_eammo], ax
     mov al, [es:FS_pstat + FSS_flares]
     mov [es:FS_pflare], al
-    mov al, [es:FS_estat + FSS_flares]
-    mov [es:FS_eflare], al
+    mov ax, 16384                   ; ...W the identity (in the block since
+    mov [es:FS_WX], ax              ; RR_SIMVER 8)
+    mov [es:FS_WY + 2], ax
+    mov [es:FS_WZ + 4], ax
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SYS
+    jz .sk
+    mov byte [es:FS_flags], FSF_SYS ; rrsim new_system: the NAV block is
+    mov word [es:FS_lkind], FK_STATION | FMDL_STATION << 8  ; NAV's, untouched;
+    mov ax, [fs_lbump + 2 * FK_STATION] ; the station (and its model)
+    mov [es:FS_lbump], ax           ; ARRIVE_HU dead ahead
+    mov word [es:FS_L + 7], FARRIVE_HU
+    xor ax, ax
+    xor bx, bx
+    mov cx, FARRIVE_HU
+    call fl_rlen
+    mov [es:FS_lrange], ax
+    jmp short .ar0
+.sk:                                ; a Skirmish: the NAV block zeroed, then
+    mov di, FSIM_NAV                ; the enemy through the SPAWN PATH - a
+    xor ax, ax                      ; spawn record of SETUP's choices and
+    mov cx, FSIM_NVB / 2            ; draw 0, taken at once (as the tick
+    rep stosw                       ; takes NAV's at an interception)
+%if FSIM_NVB & 1
+    stosb
+%endif
     mov ax, 25173                   ; draw 0: the lateral offset
     mul word [es:FS_seed]
     add ax, 13849
@@ -334,43 +354,36 @@ fl_setup:
     sub ax, 128
     mov cx, 12
     imul cx
-    mov [es:FS_P + 1], ax           ; ((d - 128) * 12) << 8
+    mov [es:FSIM_NAV + FSIM_SPAWN + 4], ax  ; x = (d - 128) * 12
     mov ax, bx
     and ax, 15
     sub ax, 8
     mov cx, 40
     imul cx
-    mov [es:FS_P + 4], ax           ; (((d & 15) - 8) * 40) << 8
-    mov word [es:FS_P + 7], 4000
-    mov word [es:FS_X], -16384
-    mov word [es:FS_Y + 2], 16384
-    mov word [es:FS_Z + 4], -16384
-    mov ax, [es:FS_estat + FSS_speed_max]
-    mov bx, ax
-    sar bx, 1
-    sar bx, 1
-    sub ax, bx
-    mov [es:FS_espeed], ax
-    mov [es:FS_ewant], ax
-    neg ax                          ; E = mul14(espeed, Z), Z = (0, 0, -1)
-    mov [es:FS_E + 4], ax
-    mov byte [es:FS_hit_age], 255
-    mov ax, [es:FS_P + 1]
-    mov bx, [es:FS_P + 4]
-    mov cx, [es:FS_P + 7]
-    call fl_rlen
-    mov [es:FS_range], ax
+    mov [es:FSIM_NAV + FSIM_SPAWN + 6], ax  ; y = ((d & 15) - 8) * 40
+    mov word [es:FSIM_NAV + FSIM_SPAWN + 8], 4000
+    mov al, [fl_sp + 1]
+    mov ah, FSS_SIZE                ; the enemy preset's AI profile
+    mul ah
+    mov si, ax
+    mov ah, [fs_eship0 + FSS_profile + si]
+    mov al, 1                       ; db 1 pending, db ship, db profile
+    mov [es:FSIM_NAV + FSIM_SPAWN], al
+    mov al, [fl_sp + 1]
+    mov [es:FSIM_NAV + FSIM_SPAWN + 1], ax
+    push ds
+    push es
+    push ds
+    push es
+    pop ds                          ; (fl_spawn: DS = STATE, ES = ours)
+    pop es
+    call fl_tspawn
+    pop es
+    pop ds
+.ar0:
     ; the area (COSMETIC, outside the block: REGULUS-SPEC 12.6): the
-    ; orientation from identity, the scenario's area and the nebula template
-    ; copied into the scratch FRAME reads
-    mov di, SC_W
-    xor ax, ax
-    mov cx, 9
-    rep stosw
-    mov word [es:SC_W], 16384
-    mov word [es:SC_W + 8], 16384
-    mov word [es:SC_W + 16], 16384
-    mov [es:SC_wfr], ax
+    ; scenario's area and the nebula template copied into the scratch
+    ; FRAME reads
     mov al, FA_DEFAULT
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
     jz .ar
@@ -401,8 +414,8 @@ fl_setup:
     mov [es:SC_droll], ax
     mov [es:SC_fev], ax
     mov [es:SC_fev2], ax
-    mov [es:SC_wrt], ax
     mov [es:SC_eflash], ax          ; (and SC_pflash)
+    mov [es:SC_arb], al
     mov [es:SC_comm], ax            ; (and SC_commn)
     mov byte [es:SC_aip], FAI_APPROACH
     mov word [es:SC_psh], 0101h     ; (and SC_esh): shields up
@@ -415,13 +428,13 @@ fl_setup:
     mov [es:RRST_REC + RRSR_PLAYER], ax
     mov ax, [fl_sseed]
     mov [es:RRST_REC + RRSR_SEED], ax
-fl_snap:                            ; the segment's START STATE: the block as
-    push ds                         ; it is now (REGULUS-SPEC 12.3, 15.4).
-    push es                         ; ES = STATE
+fl_snap:                            ; the segment's START STATE: the blocks as
+    push ds                         ; they are now (REGULUS-SPEC 12.3, 15.4,
+    push es                         ; 17.14: STATE[0 .. 512)). ES = STATE
     pop ds
     xor si, si
     mov di, RRST_RSTART
-    mov cx, (FSIM_SIZE + 1) / 2
+    mov cx, FSIM_START / 2
     cld
     rep movsw
     pop ds
@@ -439,6 +452,8 @@ fl_tick:
     jnz .scen                       ; the mode module asked for a new fight
     cmp byte [FS_result], 0
     je .go
+    call fl_dissolves               ; a SYSTEM flight's: the tick dissolves it
+    jnc .go
     dec byte [RRST_RESTART]
     jnz .go
     mov ax, [RRST_REC + RRSR_PLAYER] ; the fight is over: the next one, same
@@ -459,7 +474,7 @@ fl_tick:
     pop es
     mov si, RRST_RSTART
     mov di, SC_ckbuf
-    mov cx, (FSIM_SIZE + 1) / 2
+    mov cx, FSIM_START / 2
     cld
     rep movsw
     pop es
@@ -477,13 +492,13 @@ fl_tick:
     push ds
     push es
     pop ds
-    mov si, SC_ckbuf                ; the recording's start: the block...
+    mov si, SC_ckbuf                ; the recording's start: the blocks...
     xor di, di
-    mov cx, (FSIM_SIZE + 1) / 2
+    mov cx, FSIM_START / 2
     rep movsw
     mov si, SC_ckbuf                ; ...and the segment's start state
     mov di, RRST_RSTART
-    mov cx, (FSIM_SIZE + 1) / 2
+    mov cx, FSIM_START / 2
     rep movsw
     mov ax, [FS_tick]
     mov [RRST_REC + RRSR_T0], ax
@@ -497,6 +512,8 @@ fl_tick:
     call fl_sim
     cmp byte [FS_result], 0
     je .ck
+    call fl_dissolves
+    jnc .ck
     cmp byte [RRST_RESTART], 0
     jne .ck
     mov byte [RRST_RESTART], FL_RESTART
@@ -504,12 +521,16 @@ fl_tick:
     test byte [FS_tick], 255        ; block is copied now and its CRC worked
     jnz .cc                         ; out FL_CKCHUNK bytes a tick after, so
     push es                         ; no tick carries all 30,000 cycles of
-    push ds                         ; it; RRST_CK* change when it is done
-    pop es
-    xor si, si
+    push ds                         ; it; RRST_CK* change when it is done.
+    pop es                          ; RR_SIMVER 8: the sim's block and then
+    xor si, si                      ; the NAV block, one run (17.7)
     mov di, SC_ckbuf
     mov cx, (FSIM_SIZE + 1) / 2
     cld
+    rep movsw
+    mov si, FSIM_NAV
+    mov di, SC_ckbuf + FSIM_SIZE
+    mov cx, (FSIM_NVB + 1) / 2
     rep movsw
     pop es
     mov word [SC_ckpos], 0
@@ -519,9 +540,9 @@ fl_tick:
     jmp short .x
 .cc:
     mov si, [SC_ckpos]
-    cmp si, FSIM_SIZE
+    cmp si, FL_CKLEN
     jae .x                          ; none running (0FFFFh) or finished
-    mov cx, FSIM_SIZE
+    mov cx, FL_CKLEN
     sub cx, si
     cmp cx, FL_CKCHUNK
     jbe .cn
@@ -533,7 +554,7 @@ fl_tick:
     mov [SC_ckcrc], dx
     sub si, SC_ckbuf
     mov [SC_ckpos], si
-    cmp si, FSIM_SIZE
+    cmp si, FL_CKLEN
     jb .x
     mov [RRST_CKCRC], dx
     mov ax, [SC_cktick]
@@ -555,6 +576,21 @@ fl_tick:
 .x:
     jmp fl_ok
 
+; fl_dissolves - CF = 0 when the fight's result will be DISSOLVED by the next
+; tick (a SYSTEM flight, any result but the player's death: rrsim tick() step
+; 0), so no restart is counted; CF = 1 when it stands (a Skirmish's, or
+; RES_LOST). Keeps everything but the flags.
+fl_dissolves:
+    test byte [FS_flags], FSF_SYS
+    jz .st
+    cmp byte [FS_result], FRES_LOST
+    je .st
+    clc
+    ret
+.st:
+    stc
+    ret
+
 ; fl_rec - DX = the tick's input word into the ring: (hold, input) records
 fl_rec:
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
@@ -566,7 +602,7 @@ fl_rec:
     pop es                          ; checkpoints still fall every 256 ticks
     xor si, si                      ; (overall plan 6.2: the last segment is
     mov di, RRST_RSTART             ; what a save keeps)
-    mov cx, (FSIM_SIZE + 1) / 2
+    mov cx, FSIM_START / 2
     cld
     rep movsw
     pop es
@@ -782,10 +818,17 @@ fl_kset:
 ; then each live bolt's position words and velocity. CL, BP, DI from fl_kset.
 %macro FL_TURN 2
 fl_turn_%1%2:
+    test byte [FS_flags], FSF_ENEMY ; (RR_SIMVER 8: the enemy when present)
+    jz %%ne
     FL_ROTM [FS_P + 1 + 3 * %1], [FS_P + 1 + 3 * %2]
     FL_ROTM [FS_X + 2 * %1], [FS_X + 2 * %2]
     FL_ROTM [FS_Y + 2 * %1], [FS_Y + 2 * %2]
     FL_ROTM [FS_Z + 2 * %1], [FS_Z + 2 * %2]
+%%ne:
+    cmp byte [FS_lkind], 0          ; the local object, as the enemy's place
+    je %%nl
+    FL_ROTM [FS_L + 1 + 3 * %1], [FS_L + 1 + 3 * %2]
+%%nl:
     mov bx, FS_bolt
 %%b:
     cmp byte [bx + FSB_life], 0
@@ -796,11 +839,11 @@ fl_turn_%1%2:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb %%b
-    mov bx, SC_W                    ; COSMETIC, outside the block: the world's
-%%w:                                ; axes, for the area's backdrops (12.6)
+    mov bx, FS_WX                   ; W, the world's axes (RR_SIMVER 8: in
+%%w:                                ; the block)
     FL_ROTM [bx + 2 * %1], [bx + 2 * %2]
     add bx, 6
-    cmp bx, SC_W + 18
+    cmp bx, FS_WX + 18
     jb %%w
     ret
 %endmacro
@@ -836,11 +879,22 @@ fl_eturn_%1%2:
 ; the tick - rrsim tick(), AX = the input word. DS = STATE, ES = ours.
 ; =============================================================================
 fl_sim:
-    cmp byte [FS_result], 0         ; 0: a finished fight is frozen
-    je .live
+    cmp byte [FS_result], 0         ; 0: a finished fight is frozen - or, in
+    je .live                        ; a SYSTEM flight and not the player's
+    call fl_dissolves               ; death, DISSOLVED (RR_SIMVER 8)
+    jc .frz
+    call fl_despawn
+    mov byte [FS_result], FRES_NONE
+.frz:
     inc word [FS_tick]
     ret
 .live:
+    cmp byte [FSIM_NAV + FSIM_SPAWN], 1 ; 0b a pending spawn (RR_SIMVER 8)
+    jne .l1
+    push ax
+    call fl_tspawn
+    pop ax
+.l1:
     and ax, FIN_MASK                ; 1
     mov [SC_inp], ax
     mov word [SC_ev], 0
@@ -954,6 +1008,10 @@ fl_sim:
     mov [FS_pspeed], ax
     ; --- 5 phase 2: the enemy decides; 6 phases 0, 1: it turns ----------
 .s5:
+    test byte [FS_flags], FSF_ENEMY ; (no enemy: 5, 6, 7 and its half of
+    jnz .s5e                        ; 8 and 9 are its)
+    jmp .lm
+.s5e:
     mov al, [FS_ph]
     cmp al, 2
     jne .et
@@ -1048,7 +1106,23 @@ fl_sim:
     cwd
     sub [FS_P + 6], ax
     sbb [FS_P + 8], dl
+    call .lm                        ; the local object's motion, then the
+    jmp short .s9                   ; enemy's envelope
+.lm:                                ; 8: the local object, still in the world
+    cmp byte [FS_lkind], 0
+    je .lmx
+    mov ax, [FS_pspeed]
+    cwd
+    sub [FS_L + 6], ax
+    sbb [FS_L + 8], dl
+.lmx:
+    test byte [FS_flags], FSF_ENEMY ; (reached by the no-enemy jump: on to
+    jnz .lmr                        ; the local object's envelope)
+    jmp .lo
+.lmr:
+    ret
     ; --- 9 the range and the envelope ----------------------------------
+.s9:
     mov ax, [FS_P + 1]
     mov [SC_px], ax
     mov bx, [FS_P + 4]
@@ -1112,18 +1186,64 @@ fl_sim:
     mov word [FS_far_timer], 0
 .ft:
     cmp word [FS_far_timer], FBREAK_TICKS
-    jb .s10
+    jb .lo
     cmp byte [FS_ai], FAI_FLEE
     jne .lost
     mov byte [FS_result], FRES_E_ESCAPED
     or word [SC_ev], FEV_E_JUMP
-    jmp short .s10
+    jmp short .lo
 .lost:
     mov byte [FS_result], FRES_P_ESCAPED
     or word [SC_ev], FEV_LOST
+    ; --- 9, the local object's half (RR_SIMVER 8): its range; gone at the
+    ; fence; a bump under its radius (pushed out, the ship stopped)
+.lo:
+    cmp byte [FS_lkind], 0
+    je .s10
+    mov ax, [FS_L + 1]
+    mov bx, [FS_L + 4]
+    mov cx, [FS_L + 7]
+    call fl_rlen
+    cmp ax, FFENCE
+    jb .lr
+    mov byte [FS_lkind], 0          ; past the fence: gone
+    mov word [FS_lrange], 0
+    jmp short .s10
+.lr:
+    mov [FS_lrange], ax
+    cmp ax, [FS_lbump]
+    jae .s10
+    cmp ax, 8
+    jae .lp
+    add word [FS_L + 7], 64         ; on top of it: out along z
+    jmp short .lb
+.lp:
+    mov si, FS_L + 1                ; pushed out along the line
+    mov cx, 3
+.lpu:
+    mov ax, [si]
+    sar ax, 1
+    sar ax, 1
+    add [si], ax
+    add si, 3
+    loop .lpu
+.lb:
+    mov word [FS_pspeed], 0         ; the ship stopped
+    cmp byte [FS_bump_cool], 0
+    jne .s10
+    or word [SC_ev], FEV_BUMP       ; once an episode: the event, a bite
+    mov ax, [FS_pshield]
+    sub ax, FBUMP_DMG
+    jae .lb1
+    xor ax, ax
+.lb1:
+    mov [FS_pshield], ax
+    mov byte [FS_bump_cool], FBUMP_COOL
     ; --- 9b the player's seeker; 10 the weapons and a flare --------------
 .s10:
-    cmp byte [FS_ph], 2             ; 9b on phase 2
+    test byte [FS_flags], FSF_ENEMY ; 9b on phase 2, with an enemy
+    jz .pf
+    cmp byte [FS_ph], 2
     jne .pf
     call fl_pseek
 .pf:
@@ -1132,7 +1252,10 @@ fl_sim:
     call fl_pfire
     ; --- 11a a missile's steer; 11 the slots: move, then hit -----------
 .s11:
+    test byte [FS_flags], FSF_ENEMY ; 11a: the enemy's part (a missile
+    jz .s11b                        ; steers at it or flees it)
     call fl_msteer
+.s11b:
     call fl_bolts
     ; --- 12 the timers and recharge ------------------------------------
 %macro FL_DEC0 1                    ; a byte counter down to 0
@@ -1156,16 +1279,7 @@ fl_sim:
 %%k:
     mov [%1], al
 %endmacro
-    FL_SUB3 FS_ecool
-    FL_SUB3 FS_ecool + 1
-    FL_SUB3 FS_efcool
     FL_SUB3 FS_bump_cool
-    mov al, [FS_hit_age]
-    add al, 3
-    jnc .hk
-    mov al, 255
-.hk:
-    mov [FS_hit_age], al
     mov dl, [FS_cyc]
     and dl, 3                       ; shields gain when (cyc & 3) == 0
 %macro FL_RECH 3                    ; delay, shield, stat block
@@ -1192,7 +1306,6 @@ fl_sim:
 %%x:
 %endmacro
     FL_RECH FS_pdelay, FS_pshield, FS_pstat
-    FL_RECH FS_edelay, FS_eshield, FS_estat
     mov ax, [FS_penergy]
     mov cl, [FS_pstat + FSS_energy_rech]
     xor ch, ch
@@ -1202,6 +1315,20 @@ fl_sim:
     mov ax, [FS_pstat + FSS_energy_max]
 .pe:
     mov [FS_penergy], ax
+    test byte [FS_flags], FSF_ENEMY ; the enemy's half
+    jz .s13
+    FL_SUB3 FS_ecool
+    FL_SUB3 FS_ecool + 1
+    FL_SUB3 FS_efcool
+    mov al, [FS_hit_age]
+    add al, 3
+    jnc .hk
+    mov al, 255
+.hk:
+    mov [FS_hit_age], al
+    FL_RECH FS_edelay, FS_eshield, FS_estat
+    mov cl, [FS_estat + FSS_energy_rech]
+    xor ch, ch
     mov ax, [FS_eenergy]
     mov cl, [FS_estat + FSS_energy_rech]
     add ax, cx
@@ -1210,9 +1337,17 @@ fl_sim:
     mov ax, [FS_estat + FSS_energy_max]
 .ee:
     mov [FS_eenergy], ax
-    ; --- 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11
+    ; --- 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11;
+    ; W's when cyc & 16, else the enemy's (RR_SIMVER 8)
 .s13:
     mov al, [FS_cyc]
+    mov dx, FS_WX
+    test al, 16
+    jnz .rw
+    mov dx, FS_X
+    test byte [FS_flags], FSF_ENEMY
+    jz .s14
+.rw:
     and al, 15
     cmp al, FRO_STAGES
     jae .s14
@@ -1222,6 +1357,8 @@ fl_sim:
     mov ax, [SC_ev]
     cmp byte [FS_result], FRES_NONE
     jne .al
+    test byte [FS_flags], FSF_ENEMY
+    jz .lh
     cmp word [FS_ehull], 0
     jne .lh
     mov byte [FS_result], FRES_WON
@@ -1747,6 +1884,8 @@ fl_pfire:
     sub [FS_penergy], cx
     call .rnd
     or word [SC_ev], FEV_P_BEAM
+    test byte [FS_flags], FSF_ENEMY ; (no enemy: at nothing)
+    jz .x
     mov ah, [si + FSW_range]        ; r < range * 128
     xor al, al
     shr ax, 1
@@ -1867,6 +2006,10 @@ fl_bolts:
     jnz .n
     jmp .dec
 .tg:
+    test byte [FS_flags], FSF_ENEMY ; no enemy: nothing to hit (and none of
+    jnz .tg1                        ; its slots is live)
+    jmp .n
+.tg1:
     mov ah, al
     and ah, FFK_ENEMY | FFK_MSL     ; an enemy missile chasing you: NEAR
     cmp ah, FFK_ENEMY | FFK_MSL
@@ -2104,14 +2247,17 @@ fl_bhit:
     ret
 
 ; =============================================================================
-; fl_reortho - rrsim reortho(), stage AL = cyc & 15 (0..10): no stage over
-; three multiplies; a dot product or a norm carried in FS_rtmp
+; fl_reortho - rrsim reortho(), stage AL = cyc & 15 (0..10), on the set at DX:
+; FS_X (the enemy's X, Y, Z) or FS_WX (W: RR_SIMVER 8) - three contiguous
+; vectors. No stage over three multiplies; a dot product or a norm carried
+; in FS_rtmp
 ; =============================================================================
 fl_reortho:
     cmp al, 8
     jae .z
-    mov si, FS_X
-    mov di, FS_Y
+    mov si, dx                      ; X
+    mov di, dx
+    add di, 6                       ; Y
     test al, 2                      ; 2, 3, 6, 7: Y's turn
     jz .ab
     xchg si, di
@@ -2167,19 +2313,22 @@ fl_reortho:
     sub ax, 6
 .j:
     mov di, ax                      ; DI = 2 ((c + 2) % 3)
-    mov ax, [FS_X + si]             ; Z[c] = (X[i] Y[j] - X[j] Y[i]) >> 14
-    imul word [FS_Y + di]
+    add si, dx                      ; (both on the set's base)
+    add di, dx
+    add bx, dx
+    mov ax, [si]                    ; Z[c] = (X[i] Y[j] - X[j] Y[i]) >> 14
+    imul word [di + 6]
     mov cx, ax
     mov bp, dx
-    mov ax, [FS_X + di]
-    imul word [FS_Y + si]
+    mov ax, [di]
+    imul word [si + 6]
     sub cx, ax
     sbb bp, dx
     shl cx, 1
     rcl bp, 1
     shl cx, 1
     rcl bp, 1
-    mov [FS_Z + bx], bp
+    mov [bx + 12], bp
     ret
 
 ; fl_norm - rrsim reortho() stages 4..7: SI -> X or Y. 4, 6: rtmp = f =
@@ -2218,6 +2367,135 @@ fl_norm:
     inc si
     inc si
     loop .m
+    ret
+
+; =============================================================================
+; fl_tspawn - rrsim take_spawn() and spawn_enemy() (RR_SIMVER 8): the NAV
+; block's pending spawn record (db 1, db ship, db AI profile, db faction, 3 x
+; dw its place in hu) -> the enemy, every field of it afresh; the record's
+; first byte cleared. A ship or a profile out of the presets is 0. DS =
+; STATE, ES = ours. Clobbers everything but DS, ES.
+; =============================================================================
+fl_tspawn:
+    mov byte [FSIM_NAV + FSIM_SPAWN], 0
+    cld
+    mov al, [FSIM_NAV + FSIM_SPAWN + 1]
+    cmp al, FS_NSHIP
+    jb .s
+    xor al, al
+.s:
+    mov ah, FSS_SIZE
+    mul ah
+    add ax, fs_eship0
+    mov si, ax
+    mov bl, [FSIM_NAV + FSIM_SPAWN + 2]
+    push ds
+    push es
+    push ds
+    push es
+    pop ds                          ; DS = ours, ES = STATE: the presets in
+    pop es
+    mov di, FS_estat
+    mov cx, FSS_SIZE
+    rep movsb
+    mov al, bl
+    cmp al, FS_NPROF
+    jb .p
+    xor al, al
+.p:
+    mov ah, FSP_SIZE
+    mul ah
+    add ax, fs_prof0
+    mov si, ax
+    mov di, FS_prof
+    mov cx, FSP_SIZE
+    rep movsb
+    pop es
+    pop ds
+    mov ax, [FS_estat + FSS_shield_max]
+    mov [FS_eshield], ax
+    mov ax, [FS_estat + FSS_hull_max]
+    mov [FS_ehull], ax
+    mov ax, [FS_estat + FSS_energy_max]
+    mov [FS_eenergy], ax
+    mov al, [FS_estat + FSS_w + FSW_ammo]
+    mov ah, [FS_estat + FSS_w + FSW_SIZE + FSW_ammo]
+    mov [FS_eammo], ax
+    mov al, [FS_estat + FSS_flares]
+    mov [FS_eflare], al
+    xor ax, ax
+    mov [FS_ecool], ax
+    mov [FS_edelay], al
+    mov [FS_elock], al
+    mov [FS_efcool], al
+    mov [FS_ai_timer], al
+    mov [FS_tpitch], al
+    mov [FS_tyaw], al
+    mov [FS_side], al
+    mov [FS_ai], al                 ; FAI_APPROACH
+    mov [FS_far_timer], ax
+    mov di, FS_P                    ; P = place << 8: the fractions 0
+    mov si, FSIM_NAV + FSIM_SPAWN + 4
+    mov cx, 3
+.pp:
+    mov byte [di], 0
+    mov ax, [si]
+    mov [di + 1], ax
+    add di, 3
+    inc si
+    inc si
+    loop .pp
+    mov di, FS_X                    ; X, Y, Z = -x, y, -z: along -z, at us
+    mov cx, 9
+    xor ax, ax
+.zx:
+    mov [di], ax
+    inc di
+    inc di
+    loop .zx
+    mov word [FS_X], -16384
+    mov word [FS_Y + 2], 16384
+    mov word [FS_Z + 4], -16384
+    mov [FS_T], ax
+    mov [FS_T + 2], ax
+    mov [FS_T + 4], ax
+    mov [FS_E], ax
+    mov [FS_E + 2], ax
+    mov ax, [FS_estat + FSS_speed_max]
+    mov bx, ax
+    sar bx, 1
+    sar bx, 1
+    sub ax, bx                      ; its cruise
+    mov [FS_espeed], ax
+    mov [FS_ewant], ax
+    neg ax                          ; E = mul14(espeed, Z), Z = (0, 0, -1)
+    mov [FS_E + 4], ax
+    mov byte [FS_hit_age], 255
+    mov ax, [FS_P + 1]
+    mov bx, [FS_P + 4]
+    mov cx, [FS_P + 7]
+    call fl_rlen
+    mov [FS_range], ax
+    or byte [FS_flags], FSF_ENEMY
+    ret
+
+; fl_despawn - rrsim despawn(): no enemy and none of its slots. DS = STATE
+fl_despawn:
+    and byte [FS_flags], ~FSF_ENEMY & 0xFF
+    xor ax, ax
+    mov [FS_plock], al
+    mov [FS_elock], al
+    mov [FS_far_timer], ax
+    mov [FS_range], ax
+    mov bx, FS_bolt
+.b:
+    test byte [bx + FSB_flags], FFK_ENEMY
+    jz .n
+    mov [bx + FSB_life], al
+.n:
+    add bx, FSB_SIZE
+    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .b
     ret
 
 ; =============================================================================
@@ -3071,8 +3349,10 @@ fl_frame:
     xor ax, ax
     xchg ax, [SC_droll]
     mov [es:RRSC_ROLL], ax
-    ; --- object 0: the enemy, unless it is dead or gone ------------------
+    ; --- object 0: the enemy, unless it is absent, dead or gone ---------
     mov byte [es:RRSC_NOBJ], 0
+    test byte [FS_flags], FSF_ENEMY
+    jz .lines
     mov al, [FS_result]
     cmp al, FRES_WON
     je .lines
@@ -3371,6 +3651,10 @@ fl_frame:
     mov [es:RRSI + RRSI_RESULT], ax         ; (and RRSI_MODEL)
     mov al, [FS_ai]
     mov ah, RRSIF_LIVE
+    test byte [FS_flags], FSF_ENEMY ; no enemy (RR_SIMVER 8): NO TARGET -
+    jnz .tg                         ; RRSIF_NOTGT, and every enemy field
+    mov ah, RRSIF_LIVE | RRSIF_NOTGT ; below 0 (the model 0FFh)
+.tg:
     mov [es:RRSI + RRSI_AI], al
     mov [es:RRSI + RRSI_FLAGS], ah
     FL_I RRSI_SPEED, FS_pspeed
@@ -3391,42 +3675,52 @@ fl_frame:
     FL_I RRSI_POS + 4, FS_P + 7
     FL_I RRSI_FAR, FS_far_timer
     FL_I RRSI_EVENTS, FS_events
+    test byte [FS_flags], FSF_ENEMY
+    jnz .tx
+    mov byte [es:RRSI + RRSI_MODEL], 0FFh
+    mov byte [es:RRSI + RRSI_AI], 0
+    xor ax, ax
+    mov di, RRSI + RRSI_ESHIELD     ; ESHIELD, EHULL (and their maxima),
+    mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
+    cld
+    rep stosw
+.tx:
     jmp fl_ok
 
 ; =============================================================================
 ; fl_area - THE AREA'S BACKDROP (REGULUS-SPEC 12.6; rrsim.py area_packet is
-; the rule, word for word). COSMETIC: the orientation SC_W is outside the
-; block. One reortho stage of it (the enemy's routine, on W swapped into the
-; enemy's X, Y, Z for the call), then the item furthest toward the nose:
-; RRSC_BD for a sun, a planet or a nebula, an object after the enemy for a
-; station. An item is (kind, axis, tilt, shift, radius, ink, aux) and its
-; direction is a column of W, tilted by a shifted second: no multiply.
-; DS = STATE, ES = SCENE; clobbers everything but DS, ES.
+; the rule, word for word) and THE LOCAL OBJECT (RR_SIMVER 8, 17.4; rrsim.py
+; frame_objects). COSMETIC. The orientation is the block's W (SC_W =
+; FS_WX), turned and re-squared by the tick. The area's pick is the item
+; furthest toward the nose: RRSC_BD for a sun, a planet or a nebula, an
+; object after the enemy for a station. An item is (kind, axis, tilt, shift,
+; radius, ink, aux) and its direction is a column of W, tilted by a shifted
+; second: no multiply. The local object, a candidate (always with no enemy;
+; inside FLOCAL_DRAW_HU with one), is object 1 and takes that place from an
+; area station; with an enemy present and both candidates, the ARBITER
+; draws one of the two (frame_objects). DS = STATE, ES = SCENE; clobbers
+; everything but DS, ES.
 ; =============================================================================
 %if FA_SUN != RRBD_SUN || FA_PLANET != RRBD_PLANET || FA_NEBULA != RRBD_NEBULA
  %error "rrsim's FA_ kinds are RRSC_BD's RRBD_ kinds"
 %endif
 fl_area:
-    inc word [SC_wfr]               ; a stage every fourth frame: stage
-    mov ax, [SC_wfr]                ; (count >> 2) & 7, 5..7 none
-    test al, 3
-    jnz .pk
-    shr al, 1
-    shr al, 1
-    and al, 15
-    cmp al, FRO_STAGES
+    xor bx, bx                      ; BL = 1: the local object a candidate
+    cmp byte [FS_lkind], 0
+    je .pk
+    test byte [FS_flags], FSF_ENEMY
+    jz .lc
+    cmp word [FS_lrange], FLOCAL_DRAW_HU
     jae .pk
-    push ax
-    call fl_wswap
-    pop ax
-    call fl_reortho
-    call fl_wswap
+.lc:
+    inc bx
 .pk:
+    push bx
+    mov word [SC_bz], 8000h
     mov cl, [SC_area]
     xor ch, ch
-    jcxz .x0
+    jcxz .np
     mov si, SC_area + 2
-    mov word [SC_bz], 8000h
 .i:
     push cx
     push si
@@ -3447,15 +3741,84 @@ fl_area:
 .n:
     add si, FA_ITEMSZ
     loop .i
+.np:
+    pop bx
+    xor bh, bh                      ; BH = 1: the area's pick is published
     cmp word [SC_bz], FA_ZMIN
-    jge .pub
-.x0:
+    jl .ar
+    inc bh
+.ar:                                ; THE ARBITER: an enemy, both candidates
+    or bl, bl
+    jz .na
+    or bh, bh
+    jz .na
+    test byte [FS_flags], FSF_ENEMY
+    jz .na
+    mov cx, [FS_lrange]             ; lz = (L.z << 14) IDIV max(lrange, 1),
+    or cx, cx                       ; +-16384 when |L.z| >= it (rlen can be
+    jnz .dv                         ; under |L.z|: no IDIV overflows, whatever
+    inc cx                          ; L and lrange hold)
+.dv:
+    mov ax, [FS_L + 7]
+    mov dx, 16384
+    cmp ax, cx
+    jge .lzc
+    neg dx
+    mov si, ax                      ; (BX holds the two candidates)
+    neg si
+    cmp si, cx
+    jge .lzc
+    mov dx, ax
+    sar dx, 1
+    sar dx, 1
+    push cx
+    mov cl, 14
+    shl ax, cl
+    pop cx
+    idiv cx
+    jmp short .lzd
+.lzc:
+    mov ax, dx
+.lzd:
+    cmp byte [SC_arb], FL_ARBLOC    ; the local object drawn last: kept
+    jne .a1                         ; while it is in view
+    cmp ax, FA_ZMIN
+    jge .al
+    jmp short .ab
+.a1:
+    cmp byte [SC_arb], FL_ARBBD     ; the backdrop: kept while published
+    je .ab
+    cmp ax, [SC_bz]                 ; else the one nearer the nose
+    jg .al
+.ab:
+    mov byte [SC_arb], FL_ARBBD
+    xor bl, bl
+    jmp short .pb
+.al:
+    mov byte [SC_arb], FL_ARBLOC
+    xor bh, bh
+    jmp short .pb
+.na:
+    mov byte [SC_arb], 0
+.pb:
+    or bl, bl
+    jz .pp
+    push bx
+    call fl_alocal
+    pop bx
+.pp:
+    or bh, bh
+    jnz .pub
     ret
 .pub:
     mov si, [SC_bi]
     mov al, [si]
     cmp al, FA_STATION
-    je fl_astation
+    jne .pn
+    or bl, bl                       ; an area station: not with a local
+    jz fl_astation                  ; object drawn in its place
+    ret
+.pn:
     cmp al, FA_NEBULA
     je fl_anebula
     mov ah, 1                       ; a sun or a planet: one blob
@@ -3489,6 +3852,47 @@ fl_area:
     mov [es:RRSC_BD + RRSB_NIGHTX], ax
 .x:
     ret
+
+; fl_alocal - THE LOCAL OBJECT as object 1 (rrsim frame_objects): its model,
+; centre (L.x, -L.y, L.z), W as an area station's basis, its range - with an
+; enemy present no nearer than FR_FIGHT (the fight band's size at most) -
+; and the level by that range. With no enemy object, object 0 holds the
+; place (model 0FFh, z 0).
+fl_alocal:
+    cmp byte [es:RRSC_NOBJ], 0
+    jne .o
+    mov byte [es:RRSC_OBJ + RRSO_MODEL], 0FFh
+    mov word [es:RRSC_OBJ + RRSO_CENTRE + 4], 0
+.o:
+    mov byte [es:RRSC_NOBJ], 2
+    mov di, RRSC_OBJ + RRSO_SIZE
+    mov al, [FS_lmodel]
+    mov [es:di + RRSO_MODEL], al
+    mov ax, [FS_lrange]
+    test byte [FS_flags], FSF_ENEMY
+    jz .r
+    cmp ax, FR_FIGHT
+    jae .r
+    mov ax, FR_FIGHT
+.r:
+    mov [es:di + RRSO_RANGE], ax
+    mov cl, 0
+    cmp ax, FL_LOD0
+    jb .lv
+    inc cx
+    cmp ax, FL_LOD1
+    jb .lv
+    inc cx
+.lv:
+    mov [es:di + RRSO_LEVEL], cl
+    mov ax, [FS_L + 1]
+    mov [es:di + RRSO_CENTRE], ax
+    mov ax, [FS_L + 4]
+    neg ax
+    mov [es:di + RRSO_CENTRE + 2], ax
+    mov ax, [FS_L + 7]
+    mov [es:di + RRSO_CENTRE + 4], ax
+    jmp fl_wbasis
 
 ; fl_anebula - SI -> the item: a blob a template row, d + us (U SAR ush) +
 ; vs (V SAR vsh), U and V the next two of W after the item's axis. U and V
@@ -3606,6 +4010,7 @@ fl_astation:
     mov [es:di + RRSO_CENTRE + 2], ax
     mov ax, [SC_db + 4]
     mov [es:di + RRSO_CENTRE + 4], ax
+fl_wbasis:                          ; ES:DI -> an object: its basis is W
     mov si, SC_W                    ; W0 (x, -y, z), -(W1 x -y z), W2 (x, -y, z)
     add di, RRSO_BASIS
     mov cx, 3
@@ -3957,7 +4362,9 @@ fl_extras:
     cmp byte [SC_psh], 0
     jne .cm
 .c6:
-    inc ax                          ; E_SHDOWN
+    inc ax                          ; E_SHDOWN (an enemy present: 8)
+    test byte [FS_flags], FSF_ENEMY
+    jz .c7
     cmp word [FS_eshield], 0
     jne .c7
     cmp byte [SC_esh], 0
@@ -4063,25 +4470,6 @@ fl_s7:
     jge .b
     mov ax, -127
 .b:
-    ret
-
-; fl_wswap - SC_W <-> the enemy's X, Y, Z (fl_reortho's operands)
-fl_wswap:
-    mov si, SC_W
-    mov di, FS_X
-    mov cx, 9
-.s:
-    mov ax, [si]
-    xchg ax, [di]
-    mov [si], ax
-    inc si
-    inc si
-    inc di
-    inc di
-    loop .s
-    mov ax, [SC_wrt]                ; ...and the reortho's carry
-    xchg ax, [FS_rtmp]
-    mov [SC_wrt], ax
     ret
 
 ; fl_gun - the player's bolts leave the origin along the view axis, which
