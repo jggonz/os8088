@@ -1297,7 +1297,8 @@ jui_s_box:
     push ax
     mov al, [di+1]
     call .pos
-    pop dx
+.tl:                            ; (the raw view's tail too: X's position
+    pop dx                      ; pushed, Y's in AL - size pass vsp1 r3)
     mov ah, dl
     ret
 .pos:                           ; AL = -127..127 -> AL = 1 + travel * (p+127)/254
@@ -1309,11 +1310,12 @@ jui_s_box:
     inc ax
     ret
 .raw:
-    xor bx, bx                  ; stick A's port axes: X1, Y1 - or X2, Y2
-    test byte [joy_blob+JOYB_FLAGS], JOYF_SWAP
-    jz .rs
-    mov bx, 4
-.rs:
+    mov bl, [joy_blob+JOYB_FLAGS] ; stick A's port axes: X1, Y1 - or, under
+    and bx, JOYF_SWAP           ; Swap, X2, Y2: BX = 0 or 4, the word offset
+    shl bx, 1                   ; (the `and` clears BH; vsp1 r3, -3 against
+%if JOYF_SWAP != 2              ; a test and a branch)
+  %error "jui_s_box's raw view makes JOYF_SWAP (bit 1) the offset 4 by one shift"
+%endif
     mov ax, [joy_raw+bx]
     cmp ax, JOY_NONE
     je .none
@@ -1323,11 +1325,7 @@ jui_s_box:
     cmp ax, JOY_NONE
     je .none2
     call .rpos
-    pop dx
-    mov ah, dl
-    ret
-.none2:
-    pop ax
+    jmp short .tl
 .rpos:                          ; AX = raw -> AL = 1 + travel * min(raw,2047)/2048
     cmp ax, 2047
     jbe .rf
@@ -1340,6 +1338,13 @@ jui_s_box:
     pop cx
     inc ax
     ret
+.none2:                         ; X answered and Y did not: X's position
+    pop ax                      ; off the stack and INTO .none, so the box
+                                ; says "not answering" as it does when X does
+                                ; not. It sat above .rpos and fell into it,
+                                ; which scaled X's position as a raw count:
+                                ; a dot at the box's left edge (d-other's
+                                ; defect, fixed in size pass vsp1 round 3)
 .none:
     mov ax, 0xFFFF
     ret

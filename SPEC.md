@@ -269311,7 +269311,9 @@ or stops answering, or the dead zone or a reset moved its square.
 `Calibrate...` (greyed while no axis of the type answers - a fact, §47)
 replaces the page with the calibration layout: a banner (white on blue) saying
 the step, the stick A box showing the RAW position of the port axes behind
-stick A (2,048 counts full scale), a table with one row per port axis the
+stick A (2,048 counts full scale; as not answering - "Not connected", no
+crosshair - unless BOTH of those axes answer: an X with no Y once put the dot
+at the box's left edge), a table with one row per port axis the
 type uses - `X1` `Y1` `X2` `Y2`: the raw count now, the least and the most
 seen since the calibration began - the progress row (`1 Upper left`,
 `2 Lower right`, `3 Centre`: ticked once done, highlighted while current,
