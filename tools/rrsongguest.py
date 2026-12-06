@@ -442,7 +442,7 @@ def main(argv=None):
         if a.what in ("cost", "all"):
             s.refresh()
             cost(src, s, ["none"] + [x for x in songs
-                                     if x in ("title", "combat", "system", "jump", "station")],
+                                     if x in ("title", "combat", "system", "jump", "lane", "station")],
                  a.secs or 20.0)
     print("rrsongguest: %s" % ("OK" if not FAILS else "%d FAILURES" % len(FAILS)))
     return 1 if FAILS else 0

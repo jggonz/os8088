@@ -110,3 +110,54 @@ sfx alarm   prio=5 group=2 patch=klaxon
 sfx lock    prio=3 group=2 patch=klaxon
   fm:  1397/2@8 !1760/2@8 !2093/4@8
   spk: 1500/2 2000/2 2500/2
+
+# --- NAV's tones (REGULUS-SPEC 14.3, "NAV's cues"; the nav plan's S14) -------
+# A KEY'S ANSWER, never a tick's: each is started once by a key's outcome and
+# is over inside 300 ms. All in group 2 (the effect channel a system flight
+# leaves idle) so one replaces another, and all in E minor - the system's
+# song and the arrive sting's key - except the jam, which is meant to grate.
+# A refusal is priority 5: over the guns and the hits (a key the pilot just
+# pressed is answered in a fight), under the explosion and the enemy's jump.
+# beep: the nav computer's voice - a near-sine carrier with a little second
+# harmonic, held while keyed, released fast (rr=8: no tail into the next)
+patch beep   fb=1 con=0 m:mult=2,tl=34,ar=15,dr=2,sl=2,rr=8,egt=1 c:mult=1,tl=4,ar=15,dr=2,sl=3,rr=8,egt=1
+# the four refusals (17.6), and the other three's one (NAV OFFLINE, NO
+# REPLY, NOT BUILT: the old 220 Hz tone, now SND's and arbitrated)
+sfx refuse  prio=5 group=2 patch=beep
+  fm:  220/8
+  spk: 220/8
+# NO DESTINATION: a falling fourth, E5 to B4 - "nowhere"
+sfx nodest  prio=5 group=2 patch=beep
+  fm:  659/4 !494/6
+  spk: 659/4 0/1 494/5
+# ALREADY THERE: the same fourth RISING, B4 to E5 - "here"
+sfx there   prio=5 group=2 patch=beep
+  fm:  494/3 !659/6@8
+  spk: 494/3 0/1 659/5
+# DRIVE CHARGING: two high pips, B5 - "not yet"
+sfx charge  prio=5 group=2 patch=beep
+  fm:  988/2@6 0/2 !988/3
+  spk: 988/2 0/2 988/3
+# DRIVE JAMMED: a grinding semitone, F3 against E3, on the klaxon - the one
+# sound here outside the key. 2-tick steps: the chatter rule (14.3) holds
+# back a ONE-tick step, which would flatten the alternation to one pitch
+sfx jammed  prio=5 group=2 patch=klaxon
+  fm:  175/2@6 165/2 175/2 165/3
+  spk: 147/2 110/2 147/2 110/3
+# the SELECTION moved (Tab, or the nose onto another POI with the overlay
+# on): a soft high tick, the lowest priority there is - anything replaces it
+# and it replaces nothing. SND rate-limits it (SN_SELGAP): a sweep across a
+# cluster is one tick per quarter second at most, the last selection's
+sfx select  prio=1 group=2 patch=beep
+  fm:  1319/2@16
+  spk: 1319/2
+# the SPOOL: the drive winding up - E3 B3 E4 B4 E5, glided on the held key
+# of `drive`, the jump song's own bass (its release is short: the enemy's
+# whoosh would ring on for 1.7 s); and given up (J again, or jammed - a
+# refusal then replaces it), the same arpeggio down
+sfx spool   prio=4 group=2 patch=drive
+  fm:  165/2@8 247/2 330/2 494/2 659/3
+  spk: 165/2 247/2 330/2 494/2 659/3
+sfx spooldn prio=4 group=2 patch=drive
+  fm:  659/2@8 494/2 330/2 247/2 165/3
+  spk: 659/2 494/2 330/2 247/2 165/3
