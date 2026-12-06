@@ -289,4 +289,12 @@
 #             25/30's ROM road (SPEC.md 9.9.10) is kern_big's alone
 #             (%ifndef KERN_MEGA), and the raise cache's bands cost kern_mega
 #             no more than kern_big. The overhead fell; os88megaseg's reading
-3382
+# 2026-12-06: +10, to 3,392, size pass vsp1 round 3 (docs/plans/completed/
+#             vsp1/r3-bk.md): NOT a byte of new kern_mega code - kern_big
+#             and kern_emu shrink 14 under an unchanged kern_mega, vid_bk's
+#             VESA screen-blank arm (SR01's Screen Off) leaving their .text
+#             for VESA.DRV's VX_BK. kern_mega keeps the arm in line (its
+#             real-mode bracket points the hook at vx_null). No claim,
+#             window, rung or reservation steps; approved by the owner
+#             2026-12-06. The base already read 3,378, 4 under the old figure
+3392

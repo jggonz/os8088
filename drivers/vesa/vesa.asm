@@ -840,6 +840,11 @@ F_CX    equ -10
 F_DX    equ -12
 F_SI    equ -14
 F_DI    equ -16
+%ifdef PKG_MEGA
+VX_JTN      equ VX_BK           ; kern_mega keeps vid_bk's arm in line and
+%else                           ; never sends VX_BK (vxabi.inc), so its
+VX_JTN      equ VX_NSEL         ; image's table stops before that row
+%endif
 
 vx_prim:
     push bp
@@ -872,7 +877,7 @@ vx_prim:
     mov [bp+2], bx              ; pops the hooked body's own return
 .on:
     and al, VX_SELM
-    cmp al, VX_NSEL
+    cmp al, VX_JTN
     jae .refuse
     cbw                         ; (VX_SELM: AH = 0)
     add ax, ax
@@ -916,8 +921,37 @@ vx_jt:
     dw vxp_fontrun              ; VX_FONTRUN
     dw vxp_blitd                ; VX_BLITD
     dw vxp_blitp                ; VX_BLITP
-%if ($ - vx_jt) / 2 != VX_NSEL
+%ifndef PKG_MEGA
+    dw vxp_bk                   ; VX_BK: kern_big's and kern_emu's alone
+%endif
+%if ($ - vx_jt) / 2 != VX_JTN
   %error "vx_jt has drifted from vxabi.inc's selectors"
+%endif
+
+; -----------------------------------------------------------------------------
+; VX_BK - vid_bk's packed-display arm (SPEC.md 120.12.4): SR01's SCREEN OFF,
+;         bit 5, which gates the video signal in every mode a VGA-class card
+;         has - Color Plane Enable reaches the 4bpp path alone, and a 15/16bpp
+;         pixel bypasses the AC entirely. AL = 0 dark, nonzero lit; the other
+;         bits kept. The kernel pushed the flags and cleared IF before the
+;         hook, so index and data go out under one cli, as ext_seqblank's (the
+;         arrow's planar paths write 3C4h too); vx_prim gives every register
+;         back. Kernel-resident until size pass vsp1 round 3
+; -----------------------------------------------------------------------------
+%ifndef PKG_MEGA
+vxp_bk:
+    cmp al, 1
+    sbb ah, ah
+    and ah, 0x20                ; AH = 20h dark / 0 lit
+    mov dx, 0x3C4
+    mov al, 1
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xDF
+    or al, ah
+    out dx, al
+    ret
 %endif
 
 ; =============================================================================

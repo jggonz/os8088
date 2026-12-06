@@ -11,7 +11,7 @@
 ; Drivers-page line and not a wrong pixel.
 ; =============================================================================
 
-VX_ABI_VER  equ 7               ; bump on ANY change to the contract below
+VX_ABI_VER  equ 8               ; bump on ANY change to the contract below
                                 ; (2: the S2 block pointers and selectors;
                                 ;  3: the VE class at attach, PICK and NEXT;
                                 ;  4: VX_BLITD, the package's depth blit;
@@ -24,7 +24,11 @@ VX_ABI_VER  equ 7               ; bump on ANY change to the contract below
                                 ;     and the detach clears VXA_VBE8 too;
                                 ;     VXB_KIND and VXB_CFGVE, which the
                                 ;     driver never read, out of the block -
-                                ;     size pass vsp1 round 2)
+                                ;     size pass vsp1 round 2;
+                                ;  8: VX_BK, vid_bk's packed-display arm, on
+                                ;     kern_big and kern_emu - a version-7
+                                ;     image would refuse it and leave the
+                                ;     display lit - size pass vsp1 round 3)
 
 ; --- the widest primary VESA.DRV will choose (SPEC.md 120.2.2) ---------------
 ; Here and not in the driver, because the KERNEL is sized for it: the menu
@@ -234,4 +238,12 @@ VX_BLITP    equ 17              ; gfx_blitp (SPEC.md 120.11.2), past its guards
                                 ; stride; the planes drawn as packed pixels.
                                 ; ADDITIVE: VX_ABI_VER stays (a stale driver
                                 ; refuses a selector past its table)
-VX_NSEL     equ 18
+VX_BK       equ 18              ; vid_bk's .seq (SPEC.md 120.12.4), flags
+                                ; pushed and IF = 0: AL = 0 dark, nonzero lit
+                                ; - SR01's Screen Off. kern_big and kern_emu
+                                ; alone: kern_mega keeps the arm in line (its
+                                ; real-mode bracket points the hook at
+                                ; vx_null, and EXTD.DRV darks a VESA display
+                                ; 1 from inside one), so its image's table
+                                ; stops before this row. NOT additive: VX_ABI_VER 8
+VX_NSEL     equ 19

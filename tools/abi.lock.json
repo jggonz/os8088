@@ -12,8 +12,8 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "13682866f817f5d7086b5888c14a485191d687a0c94859a5d89ad15ffb011791",
-  "version": 7
+  "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
+  "version": 8
  },
  "XM_ABI_VER": {
   "fingerprint": "114f77439b31382fb16b939b64cda26da58be28cebac546af3f9223102db339b",
@@ -2876,6 +2876,13 @@
    "guard": "VX_ABI_VER",
    "reason": "VX_ABI_VER 7 (size pass vsp1 round 2): VXV_FSX's SET writes FSXM_VBE8's FSI row into the caller's block at DX:DI and the ASK answers CF alone, so the kernel's fsx_vbe, fsx_mtab row 9 and fsx_mode's fixup go; the detach clears the new VID_A_VBE8 (VXA_VBE8) with VID_A_VESA; VXB_KIND and VXB_CFGVE, which the driver never read, leave vx_blk. A version-6 VESA.DRV cannot run beside this kernel: bump, and the attach refuses the mismatch.",
    "to": 7
+  },
+  {
+   "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
+   "from": 7,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_ABI_VER 7 -> 8: VX_BK (selector 18), vid_bk's packed-display arm - SR01's Screen Off - leaves kern_big's and kern_emu's resident .text for VESA.DRV (vxp_bk). A version-7 image has no row for it and would refuse it, leaving a VESA display lit when the saver, a single-display arrangement or an fsx bracket darks it, so the attach must refuse the stale image. kern_mega keeps the arm in line and never sends VX_BK; its image's table stops before the row. Size pass vsp1 round 3.",
+   "to": 8
   }
  ]
 }
