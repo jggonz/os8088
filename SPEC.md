@@ -136672,6 +136672,55 @@ box-drawing and shade rows, 0xB0..0xDF, are 221 of those bytes and are drawn
 by arithmetic in `tools/cp437font.py` already, so building them at launch is
 the one large disk win left, and it belongs to a shared-include lane.
 
+### 70.14 Serial connections (`apps/telnet/teser.inc`)
+
+Telnet also connects directly over a standard PC serial port (`COM1` at `3F8h`
+or `COM2` at `2F8h`) through the desktop serial lease (`OSAPI_SERIAL`, §115),
+with no network driver loaded. Both kernels carry `SERIAL.DRV`, so a machine
+without `ETHER.DRV` or `NET.DRV` can still talk to a modem, a serial console,
+a null-modem peer or a dial-up BBS, with the full 80×25 ANSI-BBS renderer
+(§70.8–§70.9), text-mode full screen (`^]` / `Alt+Enter`, §70.6) and Zmodem
+receive (§70.11).
+
+**Address syntax and menu.** Entering `COM1` or `COM2` (case-insensitive) in
+the host box, optionally followed by `:BAUD`, opens that port instead of
+calling `NETV_OPEN`. A string whose fifth byte is neither NUL nor `:` (such as
+`com1.example.com`) is a normal TCP hostname. The **Serial** menu carries four
+items: **Connect COM1** and **Connect COM2** (greyed while a session is open
+or connecting; clicking populates the host box with `COMn:<baud>` and
+connects), **Baud: `<rate>`** (cycles the default baud rate), and **Local
+Echo** / **Local Echo (on)** (off by default). The supported rates are the
+nine standard rates whose 8250 divisor `115200 / baud` fits `OSAPI_SERIAL`'s
+8-bit `BH`: `600`, `1200`, `2400`, `4800`, `9600` (default, divisor 12),
+`19200`, `38400`, `57600` and `115200`, always 8N1. Any other `:BAUD` suffix
+fails immediately with `Unsupported baud`.
+
+**Lease lifetime and task split.** `OSAPI_SERIAL` Open (`AL=0`, loading
+`SERIAL.DRV` via `mod_need`) and Close (`AL=1`, dropping `SERIAL.DRV`) run on
+the UI task outside the gfx lock via `W_ONWAKE` (`te_wake`), keeping floppy
+reads off the lock and guaranteeing the worker never races a teardown.
+`te_toggle` sets `[te_ser] = 1` and `[te_ser_req] = SR_OPEN` and posts
+`OSAPI_WM_WAKE`. `ts_wake` pins the package region (`OSAPI_MEM_MOVABLE`,
+`DX = DS`, `AX = 0`), requests the user-named port with `BL | 0x80` (§115.1.1,
+falling back to bare `BL` if an older `SERIAL.DRV` answers `AX = 4`), and
+transitions `[te_state]` to `TS_UP` (status `COMn <baud> 8N1`) or `TS_ERR`
+(mapping `AX = 1..9` to a specific reason and restoring region movement).
+While `[te_state] == TS_UP`, the worker pumps TX and RX using the block verbs
+`AL=4` / `AL=5` (§115.1.2, falling back per byte to `AL=3` / `AL=2` on an
+older module answering `AX=5`), yielding instead of sleeping 1 tick while serial
+RX is active so high-baud bursts do not overflow the 256-byte ring. Closing sets `[te_want] = 1`; the worker
+transitions to `TS_DOWN`, sets `[te_ser_req] = SR_CLOSE` and wakes the UI
+task, which releases the lease and re-declares the region movable. Window
+destruction and reboot rely on §115.2's kernel-side `ser_release_inst`.
+
+**Raw 8-bit wire semantics.** On a serial session (`[te_ser] != 0`), RFC 854
+Telnet option processing is bypassed completely: incoming `0xFF` bytes pass
+verbatim to the ANSI-BBS parser or Zmodem receiver, outgoing `0xFF` is not
+doubled, and Enter sends a bare `CR` (`0x0D`). When **Local Echo** is on,
+keystrokes queued by `te_tx` are also copied into a 32-byte echo ring that
+the worker drains into `te_pbyte` (expanding `CR` to `CR LF`), keeping the
+worker as the sole writer of `con_scr`. `tests/telser.py` is the gate.
+
 ## 71. The browser fetches (`apps/browser/brnet.inc`)
 
 docs/plans/completed/NET-STACK-PLAN.md stage D. The rendering half of the browser needed **no
