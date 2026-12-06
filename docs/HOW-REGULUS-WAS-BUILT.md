@@ -1326,7 +1326,12 @@ on VGA, NETEL's sparse map and ALDOR's fourteen-POI one.
 **What it cost:** NAV 60.6%, SCR 71.9%, SHL 65.3%. Skirmish frames ran
 no new code (`rrbench.py offcost`). `GENVER` is still 1, and stage 1
 bumped neither `RR_ABI` (20 when it began, 21 after the entry below)
-nor `RR_SIMVER` (12). kern_mega was checked by reading the code, not by
+nor `RR_SIMVER` (12). One sim fix rode along as its own commit: the grace that skips
+two decision points was set at EVERY drop-out, so every jump after the
+first lost its first two chances of an interception (4 in 44 measured,
+about 13 designed). Now only an interception or an abort earns it
+(`RR_SIMVER` 14, the recordings regenerated); KESTREL then intercepts 12
+jumps in 60 and generated systems 60 in 400. kern_mega was checked by reading the code, not by
 running it (REGULUS-SPEC 18.14).
 
 ## 2026-12-06 - NAV's tones, and a piece for the wormspace lane (`RR_ABI` 21)

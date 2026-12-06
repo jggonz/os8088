@@ -100,6 +100,9 @@ def plan(seed=SEED, sy=SY):
     # D: recharge, Tab to SHOALS, J, the interception and the fight
     for _ in range(60):
         step(0, "D")
+    if not nv().flags & N.NVF_OVERLAY:  # (out of subspace the overlay is
+        step(IN_N, "D")                 # off, RR_SIMVER 12: N before Tab)
+        step(0, "D")
     if not tab_to("SHOALS", "D"):
         why.append("no SHOALS by Tab")
     step(IN_J, "D")

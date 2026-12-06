@@ -1738,7 +1738,8 @@ nv_depart:
 nv_t_jump:
     test byte [NP_ROSE], NVKY_JUMP
     jz .st
-    jmp nv_dropout              ; ABORT: a drop-out where it is
+    mov byte [NV + NVB_GRACE], NV_SEG_GRACE ; ABORT: a drop-out where it is,
+    jmp nv_dropout              ; and a grace after it (RR_SIMVER 14)
 .st:
     inc word [NV + NVB_JT]      ; jump_step: t += 1, P along the ease
     call nv_jpos
@@ -1757,6 +1758,7 @@ nv_t_jump:
     call nv_poi
     mov al, [si + 5]
     call nv_class
+    mov byte [NV + NVB_GRACE], 0    ; an ARRIVAL earns no grace (RR_SIMVER 14)
     jz nv_dropout
     mov [FS_lkind], al          ; a CL_LOCAL destination: the local object
     mov bl, al                  ; ARRIVE_HU dead ahead (local_object)
@@ -1890,13 +1892,14 @@ nv_t_jump:
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
     mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
+    mov byte [NV + NVB_GRACE], NV_SEG_GRACE ; a fight is never followed at
+    ; once by another (RR_SIMVER 14: not after an arrival);
     ; fall through: the drop-out (here stays 0FFh: open space)
 nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; an abort): the overlay
     mov byte [NV + NVB_MODE], NM_DROP   ; OFF (RR_SIMVER 12, 17.6)
     mov word [NV + NVB_TIMER], NV_JT_DROP
-    mov byte [NV + NVB_CHARGE], NV_CHARGE_T
-    mov byte [NV + NVB_GRACE], NV_SEG_GRACE
+    mov byte [NV + NVB_CHARGE], NV_CHARGE_T   ; (the grace: the caller's)
     mov byte [es:nv_req], RRMO_SYSTEM
     jmp nv_t_sel
 

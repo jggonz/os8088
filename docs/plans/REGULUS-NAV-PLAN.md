@@ -653,8 +653,10 @@ system 6, GORSE's surroundings 28, the lane to the gate 48, the belt 90.
   below the zone's danger.
 - Then **one draw** picks the table's row by weight (faction, ship type,
   AI profile; one ship), and **one draw** places it.
-- After any drop-out, the next two decision points are skipped
-  (`SEG_GRACE`), so a fight is never followed at once by another.
+- After an interception or an abort, the next two decision points are
+  skipped (`SEG_GRACE`), so a fight is never followed at once by another.
+  An arrival skips none (`RR_SIMVER` 14; it skipped them too until then,
+  which cut the interception rate to about a third).
 
 It is deterministic and replays *(checked: the same seed gives the same
 decisions, draws and result)*, and the odds it produces are the zones' own
