@@ -305,8 +305,20 @@ def main():
                 mm.read(dosmap.lin(mm, ps, _dm["dos_pln"]) + 12, 2), "little")
             return buf, ln
 
-        os88marty.until(m, lambda mm: _pathbox(mm)[1] == len(_pathbox(mm)[0]),
-                        "the entry proc to fill the path box", limit=60.0)
+        # NON-EMPTY AND MEASURED. "LN_LEN == len(buffer)" alone is TRUE
+        # before the entry proc has written either - 0 == len(b"") - so a
+        # sample taken that early passed the wait and reported the empty
+        # buffer as the defect (a whole-tier soak, 2026-12-06). A timeout
+        # still falls through to the two checks below, which say what was
+        # there.
+        def _filled(mm):
+            buf, ln = _pathbox(mm)
+            return bool(buf) and ln == len(buf)
+        try:
+            os88marty.until(m, _filled, "the entry proc to fill the path box",
+                            limit=60.0)
+        except os88marty.MartyError:
+            pass
         _buf, _len = _pathbox(m)
         if not _buf.upper().endswith(b"DOSARGS.COM"):
             fail("an association launch left [dos_path] = %r, and the entry "
