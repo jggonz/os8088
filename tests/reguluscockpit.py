@@ -323,9 +323,15 @@ def one(tag, machine, adapter, vidlst, most):
         passes = to_flight(m, p, tag, vidlst, most)
         p.wait_ticks(20)
         faces = [lay.wells_dark(card, pg) for pg in range(npg)]
-        check(all(n > 20 for n in faces), "%s: the portraits ON: the wells "
-              "differ from the dark panel in %s pixels by page - no face drawn (the CONTROL for F3's "
-              "dark wells)" % (tag, faces))
+        most = sum(w * h for _, _, w, h in lay.wells) // 10
+        print("reguluscockpit: %s: the portraits ON: %s pixels by page off "
+              "the dark panel (a face is more than %d)" % (tag, faces, most),
+              flush=True)
+        check(all(n > most for n in faces), "%s: the portraits ON: the wells "
+              "differ from the dark panel in %s pixels by page - no face drawn "
+              "(a tenth of the wells, %d, is the floor: the cockpit with NO "
+              "portrait drawn differs in 84 on the CGA, its bezel's art) - the "
+              "CONTROL for F3's dark wells" % (tag, faces, most))
         # F1, F2, F3
         a, b_, o = fkey(p, "F1", K["RRO_ILACE"], "F1")
         fl = scene_byte(m, p, K["RRSC_FLAGS"])
