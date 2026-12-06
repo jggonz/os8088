@@ -9102,6 +9102,14 @@ $(BUILD)/DFFLAG.COM: tests/dostrap/dfflag.asm | $(BUILD)
 $(BUILD)/dosdf360.img: $(BUILD)/DFFLAG.COM tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/DFFLAG.COM
 
+# ...and MAXALLOC's (SPEC.md 96.8.4): an .EXE whose header asks for 40h
+# paragraphs past its image gets that block, and AH=48h the rest.
+$(BUILD)/MAXAL.EXE: tests/dostrap/maxal.asm | $(BUILD)
+	$(NASM) -f bin -w+error -o $@ tests/dostrap/maxal.asm
+
+$(BUILD)/dosmaxal360.img: $(BUILD)/MAXAL.EXE tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/MAXAL.EXE
+
 # ...and the line editor's (SPEC.md 96.7.4): AH=0Ah reads `abz BS c Enter` as
 # `abc`, and an arrow key read with AH=08h is a 0 and then its scan. The row
 # types the keys, so the disk holds nothing but the probe.
@@ -9346,6 +9354,7 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
         $(BUILD)/dospsp360.img $(BUILD)/dosfcbio360.img \
         $(BUILD)/dosdf360.img \
         $(BUILD)/doslinein360.img \
+        $(BUILD)/dosmaxal360.img \
         $(BUILD)/dosshrink360.img $(BUILD)/doslong360.img \
         $(BUILD)/dosrange360.img $(BUILD)/irqgrab360.img
 

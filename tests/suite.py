@@ -9148,6 +9148,16 @@ SOAK = [
         "and S2 read BAD.",
         needs=("marty",), serial=True,
         wants=("build/doslinein360.img",)),
+    Row("dosmaxal", "soak", py("tests/dosmaxal.py"), 10.0,
+        "AN .EXE'S BLOCK IS WHAT ITS HEADER ASKS FOR (SPEC.md 96.8.4). IBM "
+        "DOS 3.30's SORT.EXE declares MINALLOC = MAXALLOC = 1 and asks "
+        "AH=48h for 64KB; DOS gave every .EXE the whole arena, so SORT said "
+        "`Insufficient memory` with 467KB free. tests/dostrap/maxal.asm is "
+        "that header by hand: 48h for 64KB, and PSP:0002 under 1000h "
+        "paragraphs. IBM DOS 3.30 prints two OK lines; with dos_exe_fit "
+        "left 0 both read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/dosmaxal360.img",)),
     Row("dosfcbio", "soak", py("tests/dosfcbio.py"), 10.0,
         "WORDPERFECT 4.1's DOS CALLS (SPEC.md 96.56). It left with exit code "
         "0 and nothing printed: AH=33h fell to the invalid-function arm, "

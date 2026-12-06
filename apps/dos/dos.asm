@@ -2374,6 +2374,8 @@ dos_mzmap:                          ; dos_exe_setup's: a cell, the header
     db MZ_LFARLC
     dw dos_exe_minal
     db MZ_MINALLOC
+    dw dos_exe_maxal
+    db MZ_MAXALLOC
 DOS_MZMAP_N equ ($ - dos_mzmap) / 3
 
 ; -----------------------------------------------------------------------------
@@ -2512,6 +2514,31 @@ dos_exe_setup:
     add [dos_exe_cs], ax            ; segment; IP and SP are absolute
     add [dos_exe_ss], ax
     mov byte [dos_isexe], 1
+
+    ; --- THE BLOCK IS WHAT THE HEADER ASKS FOR (SPEC.md 96.8.4) ------------
+    ; PSP + image + the larger of MINALLOC and MAXALLOC, when that is less
+    ; than the block: the rest stays FREE, for the program's own AH=48h.
+    ; dos_psp_make spends it, once the program's MCB exists on every path.
+    ; 0/0 is "load high" and keeps everything.
+    xor bx, bx
+    mov ax, [dos_exe_maxal]
+    mov cx, [dos_exe_minal]
+    mov dx, ax
+    or dx, cx
+    jz .fitset
+    cmp ax, cx
+    jae .fitmax
+    xchg ax, cx
+.fitmax:
+    add ax, [dos_exe_ipara]
+    jc .fitset
+    add ax, 16
+    jc .fitset
+    cmp ax, [dos_ldpara]
+    jae .fitset
+    xchg ax, bx
+.fitset:
+    mov [dos_exe_fit], bx
 
     pop es
     pop ds
@@ -3722,7 +3749,7 @@ dos_psp_make:
     ; The program ran for two minutes before reaching that routine, and what
     ; the field saw was a freeze at the menu.
     cmp byte [dos_isexe], 0
-    jne .nostk
+    jne .exefit
     mov ax, [dos_ldpara]            ; a .COM gets SP at the top of its own
     cmp ax, 0x1000                  ; 64KB when the block holds one, and the
     jb .small                       ; top of the block when it does not
@@ -3739,6 +3766,20 @@ dos_psp_make:
     dec bx
     mov [dos_prgsp], bx             ; the offset half of that PSP:0000 return
     mov word [es:bx], 0
+    jmp short .nostk
+.exefit:
+    ; --- ...and an .EXE's block is cut to what its header asked for --------
+    ; (SPEC.md 96.8.4): dos_exe_setup sized it, and the program's MCB exists
+    ; by now on all three paths. PSP:0002 follows the cut.
+    mov bx, [dos_exe_fit]
+    or bx, bx
+    jz .nostk
+    call dos_mcb_resize             ; ES = the PSP = the block
+    jc .nostk
+    mov [dos_ldpara], bx
+    mov ax, es
+    add ax, bx
+    mov [es:0x02], ax
 .nostk:
     pop es
     pop di
@@ -17957,6 +17998,8 @@ dos_fh_fill:
     DBSS DOS_B_XNREL, 2
     DBSS DOS_B_XRLOC, 2
     DBSS DOS_B_XMINA, 2
+    DBSS DOS_B_XMAXA, 2             ; ...MAXALLOC, and the block it sizes,
+    DBSS DOS_B_XFIT,  2             ; 0 = all of it (SPEC.md 96.8.4)
     DBSS DOS_B_XIPAR, 2
     DBSS DOS_B_XCS,   2
     DBSS DOS_B_XIP,   2
@@ -19027,6 +19070,8 @@ dos_exe_hpara equ DOS_CBASE + DOS_B_XHPAR ; word: header paragraphs
 dos_exe_nrel equ DOS_CBASE + DOS_B_XNREL  ; word: relocation entries
 dos_exe_rloc equ DOS_CBASE + DOS_B_XRLOC  ; word: ...where the table is
 dos_exe_minal equ DOS_CBASE + DOS_B_XMINA ; word: paragraphs it must have
+dos_exe_maxal equ DOS_CBASE + DOS_B_XMAXA ; word: ...and the most it asks for
+dos_exe_fit   equ DOS_CBASE + DOS_B_XFIT  ; word: its block, 0 = everything
 dos_exe_ipara equ DOS_CBASE + DOS_B_XIPAR ; word: the image's paragraphs
 dos_exe_cs  equ DOS_CBASE + DOS_B_XCS     ; word: the entry state, all
 dos_exe_ip  equ DOS_CBASE + DOS_B_XIP     ; word: four out of the header

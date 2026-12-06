@@ -193667,9 +193667,10 @@ the arena and refuses with `Not enough memory` rather than loading a program
 that cannot start; the relocation table; and the four entry words, with `CS`
 and `SS` relocated and `IP` and `SP` taken as they are.
 
-**What is not**: `e_maxalloc` — the block is the whole arena, which is what
-`FFFFh` asks for and is more than any smaller value asks for; and `e_ovno`,
-because overlays arrive with `AH=4B03h` and there is no `AH=4Bh` yet.
+**What is not**: `e_ovno`, because overlays arrive with `AH=4B03h`. And
+`e_maxalloc` was not, on the argument that the whole arena *is more than any
+smaller value asks for* - which is true and is the defect: a program that asks
+for LESS is asking DOS to leave the rest free, and §96.8.4 is what that cost.
 
 `AX` on entry is **0**, which is DOS's "both FCB drive letters are valid" —
 the honest answer when the command tail is empty, which it always is until a
@@ -193835,6 +193836,34 @@ bytes into an image of zeros, then `CNEXT.COM` - and `tests/dosexenext.py` is
 the row: before the fix the `.COM` prints `XFIRST ran` and ends with the
 `.EXE`'s code 88 (measured in the bracket, leg 1; leg 2 runs the pair again in the
 window, whose launch is the same `dos_run`).
+
+#### 96.8.4 `e_maxalloc` is honoured, because a small one is a request to leave memory FREE
+
+IBM DOS 3.30's `SORT.EXE` declares `MINALLOC` = `MAXALLOC` = 1 and, as its
+first act, asks `AH=48h` for 64 KB. Under DOS the block it was loaded into is
+PSP + image + 1 paragraph, so the 64 KB comes out of the free memory above it.
+Here the block was the whole arena, `48h` found nothing free, answered error 8
+with `BX = 0`, and SORT printed `SORT: Insufficient memory` with 467 KB in the
+window. DOS compatibility run 2 found it.
+
+So `dos_exe_setup` now sizes the block DOS's way: PSP + image + the larger of
+`e_minalloc` and `e_maxalloc` (`dos_exe_fit`), when that is LESS than the
+block it was given, and 0 - all of it - otherwise, which is every `FFFFh`
+program unchanged. `0`/`0` is "load high" and keeps everything too. The cut is
+made at the foot of `dos_psp_make`, because that is the one point every launch
+path - DOS.O88's, `kern_dos`'s, and an `AH=4Bh` child's - reaches after the
+program's MCB exists: `dos_mcb_resize` splits a free block off the top, and
+`PSP:0002` and `[dos_ldpara]` follow it. A program that wants its memory back
+grows into that free neighbour with `AH=4Ah`, which §96.9.2's join already
+serves.
+
+`tests/dostrap/maxal.asm` (row `dosmaxal`) is SORT's header by hand. IBM DOS
+3.30 answers its `PSP:0002` as **6Eh** paragraphs above the PSP and this DOS
+as **5Bh**: IBM sizes the image from the 512-byte PAGE count (1Eh paragraphs
+for a 176-byte image) and this from the exact length (Bh), so IBM's block is
+the larger by the last page's slack. Nothing a program can do depends on the
+difference except a larger free remainder here; the row checks the cut, not
+the figure.
 
 ### 96.9 The MCB chain is a real allocator, not a stub
 
