@@ -2108,7 +2108,7 @@ sch_isr:
     mov ah, [gfx_color]         ; a fire that turns out to be spurious must not
     push ax                     ; leave the mutex open behind it and MAKE the
     mov byte [gfx_lock_flag], 0 ; freeze it was watching for. Forced open
-    mov word [wm_clip_n], 0     ; because the primitives assume the caller
+    and word [wm_clip_n], 0     ; because the primitives assume the caller
     mov byte [gfx_dis], 0       ; holds it, and a live clip would truncate us
     mov byte [gfx_color], CBLACK
     mov cx, 8

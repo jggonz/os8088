@@ -7257,8 +7257,8 @@ fm_dgxor:
     add cx, 95                  ; a 96 x FM_ROW_H ghost: wide enough to read
     lea dx, [bx+FM_ROW_H-1]     ; as "a row", narrow enough not to swamp a
                                 ; 320px window
-    mov bp, vga_xor_rect_vram   ; cw_mem_disp's `call bp`, so its one-site
-    call KERNEL_SEG:cw_mem_disp ; shim went: kernel size pass 21, -1). It
+    mov bp, vga_xor_rect_vram   ; cw_mem_disp's `call bp`, through the
+    call ct_cw_mem_disp         ; .cold door (vsp1 r2-big, -2). It
     jmp kretc_bp                ; clips, so the screen edges are free
 
 ; -----------------------------------------------------------------------------
@@ -8374,8 +8374,8 @@ fm_more_mark:
     and si, 7                   ; bytes into the doubled table (SI is free:
     add si, fm_chevtab          ; its fold test is spent, and the ladder
     mov [gfx_pat], si           ; gives it back)
-    mov bp, gfx_fill_pat        ; cw_mem_disp's `call bp`: the one-site shim
-    call KERNEL_SEG:cw_mem_disp ; went (kernel size pass 21, -1)
+    mov bp, gfx_fill_pat        ; cw_mem_disp's `call bp`, through the
+    call ct_cw_mem_disp         ; .cold door (vsp1 r2-big, -2)
 .out:
     jmp kretc_bp
 
@@ -9479,15 +9479,15 @@ fm_draw_status:
 ;
 ; Every two-line prompt - replace, format, disk swap, clone - drew line one in
 ; the row area and then restaged, in the same five instructions. fm_stat_row
-; never writes DI (it walks fm_hdrbuf with BX), and this reloads it anyway.
+; never writes DI (it walks fm_hdrbuf with BX), so DI is loaded first.
 ; -----------------------------------------------------------------------------
 fm_staty2:
     mov dx, [fm_cy]
     add dx, [fm_staty]
     sub dx, FM_STAT2_DY
-    call fm_stat_row
-    mov di, fm_hdrbuf
-    ret
+    mov di, fm_hdrbuf           ; ...first: fm_stat_row reads no DI and keeps
+                                ; it (kentc_di), so this FALLS INTO it, its one
+                                ; caller (vsp1 r2-big, -4)
 
 ; -----------------------------------------------------------------------------
 ; fm_stat_row is the same line drawn UP IN THE ROW AREA - line one of a

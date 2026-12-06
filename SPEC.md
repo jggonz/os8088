@@ -16909,7 +16909,7 @@ a second — and it now also raises the window under the pointer on the way in.
 first version got it wrong in a way that could never have worked. It is a
 shift *state*, not a keystroke: int 09h swallows it to toggle `KB_FLAG`, and
 int 16h never reports a key for it, so testing for scancode 46h waits for a
-byte that never arrives. `kbm_shf` reads bit 4 of **`0040:0017`** instead.
+byte that never arrives. The keyboard pointer reads bit 4 of **`0040:0017`** instead.
 The upside of being wrong there is that a level needs no state of its own, and
 on a keyboard with the lamp the machine says which mode it is in.
 
@@ -17131,7 +17131,7 @@ differing framebuffer bytes** of 128,000 across four captures. Cost:
 
 **The first version of the peek shipped a wrong segment and the trace is why
 it took minutes rather than a day.** It loaded `ES = 0` before testing
-`[es:0x17]` — the vector-install idiom four lines above, not `kbm_shf`'s —
+`[es:0x17]` — the vector-install idiom four lines above, not `KBM_SCAN`'s —
 so it read linear `0x17`, the middle of the IVT, which has bits in `0x30` set:
 the NumLock/ScrollLock gate therefore refused *every* press and the key stayed
 exactly as dead as before, with the port read working perfectly. **A gate that
@@ -17529,8 +17529,8 @@ round). Split on WHO runs each part:
 
 | half | what | where | why there |
 |---|---|---|---|
-| resident | `kbm_isr`/`kbm_i15` and `KBM_SCAN`, `kbm_shf`, `mou_clamp`, `kbm_pollm`/`kbm_poll`/`kbm_poll0`, `mou_evfill`, the state (`kbm_p5`, `kbm_step`/`kbm_lastk`, `kbm_last`, `kbm_btick`, `kbm_slast`, `kbm_eat`, `kbm_in`, `kbm_ev`, `kbm_old9`, `kbd_*`) | `.text` | IRQ1's handler is every machine's (it wakes the UI task and guards the BIOS buffer, §9.8); the modal polls eat the keys a menu, drag or grow would leave wedged on every machine; `kbm_ev` must be DS:SI for `mou_evfill`; and a kern_mega code half above 1MB cannot be written |
-| pointer | `kbm_tab`, `kbm_key`, `kbm_btn`, `kbm_rclick`, `kbm_move`, `kbm_p5spend`, `kbm_ui`, `kbm_post`, and `kbmi_shf` (its own copy of `kbm_shf`) | `.boot3m`, adopted into a `MEM_K_MOD` claim (§2.8.8) | reached only in task context, from `ui_task` and `kbm_poll0` - never from an ISR |
+| resident | `kbm_isr`/`kbm_i15` and `KBM_SCAN` (whose keypad-5 test reads `KB_FLAG` itself - kern_mega through `kbm_shf`), `mou_clamp`, `kbm_pollm`/`kbm_poll`/`kbm_poll0`, `mou_evfill`, the state (`kbm_p5`, `kbm_step`/`kbm_lastk`, `kbm_last`, `kbm_btick`, `kbm_slast`, `kbm_eat`, `kbm_in`, `kbm_ev`, `kbm_old9`, `kbd_*`) | `.text` | IRQ1's handler is every machine's (it wakes the UI task and guards the BIOS buffer, §9.8); the modal polls eat the keys a menu, drag or grow would leave wedged on every machine; `kbm_ev` must be DS:SI for `mou_evfill`; and a kern_mega code half above 1MB cannot be written |
+| pointer | `kbm_tab`, `kbm_key`, `kbm_btn`, `kbm_rclick`, `kbm_move`, `kbm_p5spend`, `kbm_ui`, `kbm_post`, and `kbmi_shf` (its own `KB_FLAG` reader) | `.boot3m`, adopted into a `MEM_K_MOD` claim (§2.8.8) | reached only in task context, from `ui_task` and `kbm_poll0` - never from an ISR |
 
 The pointer half is reached through three far slots, `KBFP` (`KBM_E_KEY`,
 `KBM_E_P5`, `KBM_E_UI`); `kbm_key` answers **CF = 0 for "mine"**, so an empty
@@ -136779,7 +136779,7 @@ say.
 for pointer movement and Ins, Del and Space for the buttons, whenever
 `[mou_ptr]` is 0 — *"these are the keys this takes, and an application does not
 see them"*. **ScrollLock is the escape hatch and it is the only one**
-(`kbm_shf`, bit 4 of `0040:0017`): with it on, the arrows are the
+(bit 4 of `0040:0017`, read where it is tested): with it on, the arrows are the
 application's again. A board is unusable without them, so the About panel says
 so and docs/plans/completed/TELNET-PLAN.md records that a per-window opt-out was judged and is
 not in this work.
