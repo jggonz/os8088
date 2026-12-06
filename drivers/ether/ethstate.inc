@@ -57,6 +57,8 @@ eth_base:   dw 0                ; the card's I/O base, 0 = none
 eth_up:     db 0                ; ne_init has run
 eth_word:   db 0                ; 1 = a 16-bit card (NE2000): the 16KB map
 eth_dbl:    db 0                ; 1 = its PROM read doubled - a 16-bit BUS card
+                                ; (ne_probe stores the pair as ONE word: keep
+                                ; it straight after eth_word)
 eth_wide:   db 0                ; 1 = ...on a 286 or better: WORD transfers
                                 ; (ne8_init decides, ne2000.inc's movers obey)
 eth_mac:    times 6 db 0

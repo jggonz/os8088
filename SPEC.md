@@ -141821,6 +141821,17 @@ DCR `49h`, and `ne_dma_read` / `ne_dma_write` move `in ax, dx` /
 drivers do; DI or SI is wound back by the odd byte, so callers see the
 count they asked for.
 
+**The PROM is always read byte-wide, and `ne_probe` says so itself**: it
+clears `[eth_wide]` before the read, because a hibernate's WAKE (§72.5.3)
+re-probes through `ne8_wake` with the picture's `[eth_wide]` still 1, after
+`ne_t_setup` has put DCR back to bytes. Word cycles there read the doubled
+PROM as a different station address, the wake refused as "another card",
+and the kernel read a fresh ETHER.DRV that sat through a DISCOVER instead
+of the lease bypass - `b4ether` and `b4lease` caught it (2026-12-06). The
+clear is paid for inside the full slot: the doubling flag is now kept in
+BL and stored with `[eth_dbl]` as one word, `[eth_word]`'s neighbour, one
+byte fewer than before.
+
 **Cost**: the 8390 backend grew 119 bytes and with it the slot every card
 holds (§72.25: 1,728 to 1,843), which took the file past a 512-byte step:
 `DRVM_IMG_ETH` 36 to 37 and the `DRVC_NET` ceilings 40 to 41 KB (an ABI

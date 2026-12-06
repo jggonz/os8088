@@ -487,6 +487,14 @@ ne_probe:
     jmp .none
 .cr:
 
+    mov byte [eth_wide], 0              ; ...read BYTE-wide, as ne_t_setup just
+                                        ; set the card: a WAKE re-probes with
+                                        ; the picture's [eth_wide] still 1, and
+                                        ; word cycles here read a doubled PROM
+                                        ; as another MAC, so the wake refused
+                                        ; and a fresh driver sat through DHCP
+                                        ; (SPEC.md 72.5.3). ne8_init decides
+                                        ; it again after
     mov ax, 32                          ; the PROM: 32 bytes at card address 0
     xor bx, bx
     mov di, eth_rxb             ; (the receive frame as SCRATCH: nothing is
@@ -495,20 +503,24 @@ ne_probe:
                                 ; the address out of it)
     call ne_dma_read
 
-    mov byte [eth_word], 1              ; ...16-bit until a pair disagrees
+    mov bl, 1                           ; ...16-bit until a pair disagrees
     mov si, eth_rxb
     mov cx, 16
 .pair:
     mov al, [si]
     cmp al, [si+1]
     je  .same
-    mov byte [eth_word], 0
+    mov bl, 0
 .same:
     add si, 2
     loop .pair
-    mov al, [eth_word]                  ; DOUBLED IS A BUS FACT and the map
-    mov [eth_dbl], al                   ; below may change [eth_word] without
-                                        ; it: ne8_init's word-mode question
+    mov bh, bl                          ; DOUBLED IS A BUS FACT and the map
+    mov [eth_word], bx                  ; below may change [eth_word] without
+                                        ; it: ne8_init's word-mode question.
+                                        ; ONE store for both: [eth_dbl] is
+                                        ; the byte after [eth_word]
+                                        ; (ethstate.inc), and the two paid
+                                        ; for the [eth_wide] clear above
 
     mov si, eth_rxb                     ; the address, doubled or not
     mov di, eth_mac
