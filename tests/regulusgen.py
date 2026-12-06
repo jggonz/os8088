@@ -151,18 +151,25 @@ def home(seed):
     return next(i for i, q in enumerate(sy["pois"]) if not N.is_body(q)), sy
 
 
-def gen_cycles(m, p, nav_seg, go, label="rg_gen"):
-    """Breakpoints at rg_gen (or `label`: rg_newrun) and at its return in
-    nv_reinit (NAV's slot, `nav_seg`), `go()` run; every generation until NAV
-    ticks in AREA -> [cycles, ...]"""
+def gen_cycles(m, p, nav_seg, go, label="rg_gen", order=None):
+    """Breakpoints at rg_gen (or `label`: rg_newrun, rg_cont) and at its
+    return in nv_reinit (NAV's slot, `nav_seg`), `go()` run; every generation
+    until NAV ticks in AREA -> [cycles, ...]. With `order` (a list), a third
+    at the spine's rr_video - the mode set and VID's cockpit - and `order`
+    gets "gen" and "video" in the order they were reached (18.17: the
+    generation first, the page still up)"""
     at = label_off("build/rrnav.lst", label)
     ret = [o for o in lst_offs("build/rrnav.lst", r"call %s\b" % label)][-1] + 3   # (nv_reinit's:
                                         # the first is SELFTEST's door)
     out = []
     if os.environ.get("RGDEBUG"):
         print("regulusgen: bps at %04X:%04X and :%04X" % (nav_seg, at, ret), flush=True)
-    m.breakpoints([{"type": "execseg", "seg": nav_seg, "off": at},
-                   {"type": "execseg", "seg": nav_seg, "off": ret}])
+    bps = [{"type": "execseg", "seg": nav_seg, "off": at},
+           {"type": "execseg", "seg": nav_seg, "off": ret}]
+    if order is not None:
+        vseg, voff = p.block()["spine"], _maps()[0]["rr_video"]
+        bps.append({"type": "execseg", "seg": vseg, "off": voff})
+    m.breakpoints(bps)
     try:
         go()
         t0 = None
@@ -172,6 +179,14 @@ def gen_cycles(m, p, nav_seg, go, label="rg_gen"):
             except M.MartyError:
                 break
             cy = int(m.status()["cycles"])
+            if order is not None:
+                r = m.regs()
+                if (r["cs"], r["ip"]) == (vseg, voff):
+                    order.append("video")
+                    m.run()
+                    continue
+                if t0 is None:
+                    order.append("gen")
             if t0 is None:
                 t0 = cy
             else:
@@ -849,7 +864,11 @@ def run_one(tag, machine):
         sd1 = struct.unpack("<H", shl_read(m, p, rs_shl, 2))[0]
         check(sd1 == RSEED, "%s: typed C 0 D E on NEW RUN: the seed is %04X" % (tag, sd1))
         RF.shot(m, tag, "r1-newrun-typed")
-        cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"), "rg_newrun")
+        order = []
+        cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"), "rg_newrun", order)
+        check(order[:2] == ["gen", "video"], "%s: a second NEW RUN (NAV resident): %r - "
+              "want the galaxy made BEFORE the cockpit's mode set (18.17: M2 emptied, NAV's "
+              "INIT makes it, the page and GENERATING... on the glass)" % (tag, order))
         if fly_run(m, p, tag, RSEED, cyc) is None:
             return
         to_title(p)
@@ -1495,7 +1514,11 @@ def save_one(tag, machine, fence=False):
               and rc["run"][G.run_at("run_kills"):] == b0[G.run_at("run_kills"):G.run_at(G.RUN_SAVED)],
               "%s: Esc in a lane: the record (why %d) is not the run as it left node %d"
               % (tag, wy, to))
-        NK.key(p, "KeyC", "C: CONTINUE after the lane's Esc")
+        order = []                      # (NAV resident: the TICK made it
+        gen_cycles(m, p, p.block()["slots"]["M2"][0],  # before the fix)
+                   lambda: m.key("KeyC"), "rg_cont", order)
+        check(order[:2] == ["gen", "video"], "%s: CONTINUE with NAV resident: %r - want "
+              "the galaxy made BEFORE the cockpit's mode set (18.22)" % (tag, order))
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
         p.wait_ticks(4)

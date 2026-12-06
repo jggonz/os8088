@@ -1789,8 +1789,7 @@ sh_newrun:
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
-    mov al, RRMO_SYSTEM
-    jmp sh_mode_go
+    jmp sh_rungo
 
 ; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.22) -------------------------------
 ; sh_live - ES = the spine's segment: CF=0 when its RUN RECORD holds a LIVE
@@ -1969,10 +1968,22 @@ sh_cont:
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
-    mov al, RRMO_SYSTEM
-    jmp sh_mode_go
+    jmp sh_rungo
 .x:
     ret
+
+; sh_rungo - NEW RUN's and CONTINUE's way into the flight (18.17, 18.22):
+; slot M2 EMPTIED first, then SYSTEM asked for - so the mode change LOADS
+; NAV and its INIT makes the galaxy and the node's system (nv_reinit) BEFORE
+; the cockpit's first draw (rr_setmode: the loads, then rr_video), with the
+; page and its GENERATING... still on the glass. A NAV left in M2 by an
+; earlier flight would make them in its first TICK instead, over an empty
+; cockpit. Both requests are queued, in order (rr_requests)
+sh_rungo:
+    mov al, RRQ_UNLOAD | RRS_M2
+    RR_SVC RRSV_MODREQ
+    mov al, RRMO_SYSTEM
+    jmp sh_mode_go
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end

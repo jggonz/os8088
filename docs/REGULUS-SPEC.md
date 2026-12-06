@@ -8545,7 +8545,9 @@ byte what it was, and **GENVER stays 1** (no seed's record moved).
    reset.
 
 **The cost lands at the same place as SYS's**: once, between the page's
-Enter and the flight's first frame, inside the bracket. The prediction
+Enter and the flight's first frame, inside the bracket - in NAV's INIT,
+which runs before the cockpit's first draw because NEW RUN empties slot M2
+first (`sh_rungo`, 18.18; `RR_ABI` 31). The prediction
 was the galaxy's 0.19 s mean and 0.54 s worst plus a system (18.16's
 71-205 ms); 18.18 has what MartyPC measured - about seven times that.
 
@@ -8584,8 +8586,26 @@ counter at NAV's `rg_newrun` and its return in `nv_reinit`, a 4.77 MHz
 8088): galaxy **C0DEh** (28 nodes, two attempts, home CYKOS) takes
 **6,448,334 cycles, 1.35 s**, the same to a few cycles on CGA, Hercules
 and VGA, once - the TICK after INIT finds the run made (`rg_runok`). The
-pause lands where 18.17 put it: between the NEW RUN page's Enter and the
-flight's first frame, inside the bracket, the page still on the glass.
+pause lands between the NEW RUN page's Enter and the flight's first frame,
+inside the bracket, **with the page and its `GENERATING...` still on the
+glass** - which, as G4 and G5 built it, was true only of a window's FIRST
+run. NAV made the run in its INIT when the mode change LOADED it (the
+spine's `rr_setmode`: the slots' loads, each INITed, then `rr_video`'s mode
+set and VID's cockpit); a NAV still in slot M2 from an earlier flight (the
+title's rows leave M2 as it is) was not loaded again, so the run was made in
+its first TICK (`RRSNF_NEW` pending, `nv_reinit`), after `rr_video` - 0.8
+to 2.2 s of an EMPTY cockpit (18.19's finding). **G7's follow-ups
+(`RR_ABI` 31)**: SHL's `sh_rungo`, NEW RUN's and CONTINUE's way in, queues
+`RRSV_MODREQ` with `RRQ_UNLOAD | RRS_M2` before it asks for `SYSTEM`; the
+requests run in order between frames, so the mode change always LOADS NAV
+(a copy out of the module cache, no disk) and its INIT makes the galaxy and
+the node's system before the cockpit is drawn. Nothing the simulation does
+moved: INIT made the first run of a window this way already and the TICK
+after it finds it made, so **`RR_SIMVER` does not move** and no recording
+changed. `regulus-run-new` (a second NEW RUN, NAV resident) and
+`regulus-run-save` (CONTINUE with NAV resident) hold the order: a
+breakpoint at NAV's `rg_newrun` / `rg_cont` is reached BEFORE one at the
+spine's `rr_video`.
 
 That is **about seven times the plan's prediction** (0.19 s mean for the
 galaxy, from `rrgal.py`'s cost model): the model priced the decisions, not
@@ -8754,13 +8774,13 @@ by `gate_node`. Outside a run, 18.9's defaults (`THE DARK`, 5 s) stand.
 **`GENERATING...`** (amends 18.17's flow, step 2): the NEW RUN page's Enter
 writes `GENERATING...` over the page's hint line (SHL draws both pages
 where there are two; padded to the hint's 31 cells, so it is one opaque
-pass) before it asks for `SYSTEM`. **As built it covers the mode change,
-not the generation**: a breakpoint at NAV's `rg_newrun` on CGA, Hercules and
-VGA finds the flight's COCKPIT already on the glass, empty - VID draws it
-before NAV's INIT runs - so 18.18's "the page still on the glass" does not
-hold, and the generation's 0.9 to 1.35 s shows an empty cockpit. Showing
-the line through the generation is a change of order in the spine's mode
-change (NAV's INIT before VID's cockpit), left to the owner.
+pass) before it asks for `SYSTEM`. **As G5 built it the line covered the
+mode change, not the generation** whenever NAV was still in slot M2 (a
+second run in one window): the run was made in NAV's first TICK, after
+VID's cockpit, and the 0.9 to 1.35 s showed an empty cockpit. **Fixed in
+G7's follow-ups (`RR_ABI` 31)**: NEW RUN empties slot M2 before it asks
+for `SYSTEM`, so NAV is loaded and its INIT makes the run before the
+cockpit is drawn - the page and this line stay up through it (18.18).
 
 **Numbers.** `RR_ABI` **27** (the link's `RRSL_LANE`, `RRSL_SIZE` 12, slot
 M3 28 KB). `RR_SIMVER` **17** (the block's `lane` byte, 0FFh in the start
@@ -9260,7 +9280,9 @@ the keys there) is not taken in G7: fly out of them first.
 **CONTINUE** (C with a live run): `RRRQ_CONT` puts the saved part in
 STATE; the fact line says `GENERATING...`; SHL sets `RRST_SCEN` as NEW
 RUN does with the saved seed - `RRSNF_SET | NEW | SYS | RUN` - **plus
-`RRSNF_CONT` (40h)**, and asks for `SYSTEM`. NAV (`nv_reinit`; `rg_cont`
+`RRSNF_CONT` (40h)**, and asks for `SYSTEM` as NEW RUN does (`sh_rungo`:
+slot M2 emptied first, so NAV's INIT makes the galaxy with the title and
+its `GENERATING...` still on the glass, 18.18). NAV (`nv_reinit`; `rg_cont`
 in `rrgalg.inc`) on `RRSNF_RUN` with `RRSNF_CONT`:
 
 1. `run_gal`'s node count 0 (the cache unmade): the galaxy of `run_gseed`
