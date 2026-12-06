@@ -97,16 +97,13 @@ sv_do_cfg:
     mov [sc_modes], al
     mov ax, [es:si + SS_P_SECS] ; AL = the seconds, AH = the minutes - the two
     push ax                     ; fields, adjacent in the block
-    mov si, sc_f0               ; the two line blocks: buffer, capacity, and
-    mov di, sc_t0               ; the caret at the end of what is in them
+    mov di, sc_t0               ; the two 3-digit numeric buffers
     call sc_fld
     pop ax
     mov al, ah
-    mov si, sc_f1
     mov di, sc_t1
     call sc_fld
-    mov byte [sc_f0 + LN_FOCUS], 1  ; the first field has it, so a user who
-                                    ; opens this and types is typing seconds
+    mov byte [sc_foc], 0        ; the first field has focus on open
 
     mov bx, [sv_win]
     or bx, bx
@@ -154,52 +151,92 @@ sc_fld:
     loop .pop
     mov byte [di], 0
     pop di
-
-    mov [si + LN_BUF], di
-    mov word [si + LN_MAX], SC_TLEN
-    mov word [si + LN_VIEW], 0
-    mov byte [si + LN_FOCUS], 0
-    jmp os88line_set            ; DI = the string; the caret lands at the end
+    ret
 
 ; -----------------------------------------------------------------------------
-; sc_layout - the two field rects, in SCREEN coordinates
-; in:  [sv_win] is live
+; sc_layout - content origin in SCREEN coordinates
 ; out: DI = content left, BP = content top
-;
-; **RECOMPUTED AT EVERY PAINT, CLICK AND KEY**, because a window moves: a rect
-; banked once is a control that is drawn in one place and clickable in another
-; the moment the user drags it (SPEC.md 22's fm_hit discipline).
 ; -----------------------------------------------------------------------------
 sc_layout:
     push ax
     push bx
-    push cx
     push dx
-    push si
     mov bx, [sv_win]
     call OSAPI_WM_CONTENT       ; AX = content left, DX = content top
     mov di, ax
     mov bp, dx
-    mov si, sc_f0
-    add dx, SC_N0Y
-    call sc_frect
-    mov si, sc_f1
-    add dx, SC_NPIT             ; sc_frect keeps DX
-    call sc_frect
-    jmp os88_r_si
-
-; sc_frect - one field's rect: SI = the block, DI = content left, DX = its top
-sc_frect:
-    push ax
-    lea ax, [di + SC_FX1]
-    mov [si + LN_X1], ax
-    add ax, SC_FX2 - SC_FX1
-    mov [si + LN_X2], ax
-    mov [si + LN_Y1], dx
-    mov ax, dx
-    add ax, SC_NHT - 1
-    mov [si + LN_Y2], ax
+    pop dx
+    pop bx
     pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; sc_fdraw - draw 3-digit numeric field AL (0 or 1), DI = left, BP = top
+; clobbers: AX, BX, CX, DX, SI
+; -----------------------------------------------------------------------------
+sc_fdraw:
+    push ax                     ; save field index (0 or 1)
+    mov bx, bp
+    add bx, SC_N0Y
+    mov si, sc_t0
+    or al, al
+    jz .f0
+    add bx, SC_NPIT
+    mov si, sc_t1
+.f0:
+    lea ax, [di + SC_FX1]
+    lea cx, [di + SC_FX2]
+    lea dx, [bx + SC_NHT - 1]
+    push ax
+    push bx
+    push cx
+    push dx
+    mov al, CWHITE              ; white interior
+    call OSAPI_SET_COLOR
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    push ax
+    push bx
+    push cx
+    push dx
+    inc ax
+    inc bx
+    dec cx
+    dec dx
+    call OSAPI_GFX_FILL
+    mov al, CBLACK              ; 1px black border
+    call OSAPI_SET_COLOR
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    call OSAPI_GFX_FRAME
+
+    add ax, 10                  ; 8-aligned text pen (SPEC.md 6.1)
+    and ax, 0FFF8h
+    mov cx, ax
+    lea dx, [bx + 3]
+    call sc_txt                 ; opaque white-ground digits
+
+    pop ax                      ; field index
+    cmp al, [sc_foc]
+    jne .out
+    ; Caret bar at (x_pen + len * 8, y1 + 2 .. y1 + SC_NHT - 3)
+.len:
+    cmp byte [si], 0
+    je .car
+    inc si
+    add cx, 8
+    jmp short .len
+.car:
+    mov ax, cx
+    lea dx, [bx + SC_NHT - 3]
+    inc bx
+    inc bx
+    call OSAPI_GFX_FILL         ; 1px black vertical caret (CBLACK still set)
+.out:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -223,28 +260,30 @@ sc_paint:
     add dx, SC_N0Y + 3          ; field on one row
     mov si, sc_s_every
     mov bx, sc_s_secs
-    mov ax, sc_f0
+    xor ax, ax
     call .num
     add dx, SC_NPIT
     mov si, sc_s_after
     mov bx, sc_s_mins
-    mov ax, sc_f1
+    mov ax, 1
     call .num
 
-    call sc_btns                ; --- and the two buttons
+    call sc_btns                ; --- and the three buttons
 
     jmp os88_r_bp
 
-.num:                           ; SI = the label, BX = the unit, AX = the field,
-    mov cx, di                  ; DX = the row's text top
+.num:                           ; SI = the label, BX = the unit, AL = field idx,
+    push dx                     ; DX = the row's text top
+    mov cx, di
     add cx, SC_GX
     call sc_txt
     mov si, bx
     mov cx, di
     add cx, SC_UX
     call sc_txt
-    xchg ax, si
-    jmp os88line_draw
+    call sc_fdraw
+    pop dx
+    ret
 
 ; --- sc_txt - SI = the string at (CX, DX), black ----------------------------
 sc_txt:
@@ -397,18 +436,30 @@ sc_click:
     call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
     call sc_layout
 
-    mov si, sc_f0               ; --- a field?
-    call os88line_click
-    mov al, 0
-    jnc .focus
-    mov si, sc_f1
-    call os88line_click
+    ; --- a numeric field?
+    mov ax, cx
+    sub ax, di
+    cmp ax, SC_FX1
+    jl .chk
+    cmp ax, SC_FX2
+    jg .chk
+    mov ax, dx
+    sub ax, bp
+    sub ax, SC_N0Y
+    jl .chk
+    cmp ax, SC_NHT
+    jl .foc0
+    sub ax, SC_NPIT
+    jl .chk
+    cmp ax, SC_NHT
+    jge .chk
     mov al, 1
-    jc .chk
+    jmp short .focus
+.foc0:
+    xor al, al
 .focus:
-    mov cl, al
-    call sc_focus               ; ...which redraws the two fields, the whole
-    jmp short .out              ; of the change
+    call sc_focus               ; ...which redraws the two fields
+    jmp short .out
 
 .chk:                           ; --- a check box?
     mov ax, cx
@@ -463,13 +514,11 @@ sc_click:
 ; this routine's tail and had no other caller)
 ; -----------------------------------------------------------------------------
 sc_focus:
-    mov [sc_f1 + LN_FOCUS], cl
-    xor cl, 1
-    mov [sc_f0 + LN_FOCUS], cl
-    mov si, sc_f0
-    call os88line_draw
-    mov si, sc_f1
-    jmp os88line_draw
+    mov [sc_foc], al
+    xor ax, ax
+    call sc_fdraw
+    mov al, 1
+    jmp sc_fdraw
 
 ; -----------------------------------------------------------------------------
 ; sc_setdown - AL = the button drawn PRESSED (0 = neither)
@@ -554,18 +603,42 @@ sc_key:
     je .esc
     cmp al, 9
     je .tab
-    mov si, sc_f0               ; the field that has the focus
-    cmp byte [sc_f1 + LN_FOCUS], 0
-    je .key
-    mov si, sc_f1
-.key:
-    call os88line_key
-    jc .out                     ; not the field's: nothing here wants it
-    call os88line_draw          ; ...and only the field it changed is redrawn
+    mov si, sc_t0               ; the focused numeric buffer
+    mov dl, [sc_foc]
+    or dl, dl
+    jz .gotb
+    mov si, sc_t1
+.gotb:
+    xor bx, bx                  ; BX = current string length (0..3)
+.fln:
+    cmp byte [si + bx], 0
+    je .fedit
+    inc bx
+    jmp short .fln
+.fedit:
+    cmp al, 8                   ; Backspace
+    jne .fdig
+    or bx, bx
+    jz .out
+    dec bx
+    mov byte [si + bx], 0
+    jmp short .fredraw
+.fdig:
+    cmp al, '0'
+    jb .out
+    cmp al, '9'
+    ja .out
+    cmp bx, SC_TLEN - 1
+    jae .out
+    mov [si + bx], al
+    mov byte [si + bx + 1], 0
+.fredraw:
+    mov al, dl
+    call sc_fdraw
     jmp short .out
 .tab:
-    mov cl, [sc_f1 + LN_FOCUS]  ; ...to the other one
-    xor cl, 1
+    mov al, [sc_foc]            ; ...to the other one
+    xor al, 1
     call sc_focus
     jmp short .out
 .ret:
@@ -781,7 +854,6 @@ sc_testing: db 0                ; a Test is running: the session's end owes a
 sc_down:    db 0                ; which button is drawn pressed
 sc_r:       dw 0, 0, 0, 0       ; ONE button's rect at a time - os88ui_krect's
                                 ; argument, one window over
-sc_t0:      times SC_TLEN db 0  ; the two fields' text...
+sc_foc:     db 0                ; focused numeric field (0 or 1)
+sc_t0:      times SC_TLEN db 0  ; the two fields' text
 sc_t1:      times SC_TLEN db 0
-sc_f0:      times OS88LINE_SZ db 0  ; ...and their line blocks
-sc_f1:      times OS88LINE_SZ db 0

@@ -4787,7 +4787,7 @@ $(BUILD)/saver.bin: drivers/saver/saver.asm drivers/saver/svcube.inc \
                     drivers/saver/svfish.inc drivers/saver/svcoffee.inc \
                     drivers/saver/svcfg.inc \
                     apps/wire/wiresin.inc drivers/os88drv.inc apps/os88api.inc \
-                    apps/os88ui.inc apps/os88line.inc apps/os88gfx.inc \
+                    apps/os88ui.inc apps/os88gfx.inc \
                     | $(BUILD)
 	$(NASM) -f bin -w+error $(SAVDEF) -I drivers/ -I apps/ -I drivers/saver/ \
 		-I apps/wire/ -o $@ drivers/saver/saver.asm
@@ -4795,6 +4795,19 @@ $(BUILD)/saver.bin: drivers/saver/saver.asm drivers/saver/svcube.inc \
 
 $(BUILD)/saver.drv: $(BUILD)/saver.bin tools/os88drv.py $(PKGZSTAMP)
 	$(OS88DRV) $(BUILD)/saver.bin -o $@
+
+# Flying Coffee's optional 16-colour VGA sprite sheet (SPEC.md 79.5.12).
+# Transparent 'CZ' LZ4 container expanded on read by OSAPI_FILE_READ; rides
+# every 720KB, 1.2MB, 1.44MB, mega, emu and live system disk, and util360.img
+# at 360KB (like UTILWALL360, keeping os8088-360.img and setup-360.img paired;
+# SAVER.DRV falls back cleanly to its built-in 1bpp sprites when absent).
+COFFEEVGA     := $(BUILD)/coffee.vga
+COFFEEVGAARG  := SYSTEM:$(COFFEEVGA)
+
+$(COFFEEVGA): drivers/saver/mkcoffeevga.py tools/os88cz.py tools/os88lz.py $(PKGZSTAMP) | $(BUILD)
+	python3 drivers/saver/mkcoffeevga.py -o $@.raw
+	python3 tools/os88cz.py pack $@.raw -o $@ $(if $(filter lzb,$(PKGZ)),--lzb,$(if $(filter store,$(PKGZ)),--store,--lz4))
+	@rm -f $@.raw
 
 # THMPAL.DRV - the Customize... window for Color's eight presets (SPEC.md
 # 76.14). An overlay for SAVER.DRV's own two reasons: it is mostly DATA (ten
@@ -5522,10 +5535,10 @@ $(SETUPISO): $(SETUPUSB) $(SYSDOCRAW) tools/os88iso.py
 $(MEGASETUPISO): $(MEGASETUPUSB) $(SYSDOCRAW) tools/os88iso.py
 	python3 tools/os88iso.py -o $@ --boot-image $(MEGASETUPUSB) --file README.TXT=$(SYSDOCRAW)
 
-$(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+$(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) $(COFFEEVGA) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(COFFEEVGAARG) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 720KB 3.5" DD disk (SPEC.md 19). It is the geometry the machines
@@ -5537,10 +5550,10 @@ $(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIM
 #
 # Same boot sector as the 360KB disk (see boot360.bin above): 9 spt, 2 heads,
 # 80 cylinders instead of 40, and the boot sector never counts cylinders.
-$(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+$(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) $(COFFEEVGA) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 720 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(COFFEEVGAARG) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 1.2MB 5.25" HD disk (SPEC.md 19). The geometry of the machine the 720KB
@@ -5564,10 +5577,10 @@ $(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS)
 # Its OWN boot sector, unlike the pair above it: 15 spt is a different track
 # shape, and boot/boot.asm's whole knowledge of a disk is SPT and HEADS. See
 # build/boot120.bin's rule for why that is three sectors and not four.
-$(IMG120) $(SETUPIMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+$(IMG120) $(SETUPIMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) $(COFFEEVGA) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(COFFEEVGAARG) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ETHERTEST - the system disk with a SYSTEM.CFG that already asks for the
@@ -16811,12 +16824,12 @@ $(BUILD)/emu.img: KMODDIR := $(EMUDIR)
 # gate's own SYSTEM.CFG with bit 5 set, which is the absolute mouse's bit and
 # not its row number (drv_cfgbit), and it is reused verbatim rather than copied.
 $(BUILD)/emu.img: $(EMUDRIVERS) $(SYSAPPS) $(SYSWIMP) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT) $(EMUINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) \
-                  $(FACES) $(FACELIC) $(BUILD)/vmmcfg/system.cfg $(SYSWALL) \
+                  $(FACES) $(FACELIC) $(BUILD)/vmmcfg/system.cfg $(SYSWALL) $(COFFEEVGA) \
                   tools/os88disk.py
 	@$(MAKE) BUILD=$(EMUDIR) KERN_EMU=1 $(EMUDIR)/boot.bin $(EMUDIR)/boothd.sys $(EMUDIR)/coldhma.sys
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(EMUDIR)/boot.bin --kernel $(EMUDIR)/$(KERNNAME) \
-		$(EMUDRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG) $(EMUINST) $(COREAPPSARGS) $(SYSDOC) \
+		$(EMUDRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(COFFEEVGAARG) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG) $(EMUINST) $(COREAPPSARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(BUILD)/vmmcfg/system.cfg \
 		$(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
@@ -17382,12 +17395,12 @@ $(MEGASETUPIMG): $(BUILD)/mega.img
 # -DKD_MEGA, into $(MEGADIR)/kdos/, so the shipped $(SYSROOT) stays
 # byte-identical and a copy carried to the other kernel refuses in a sentence.
 $(BUILD)/mega.img $(MEGASETUPIMG): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
-                   $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
+                   $(FACES) $(FACELIC) $(SYSWALL) $(COFFEEVGA) tools/os88disk.py $(MEGASRC)
 	@$(if $(SETUPARG),:,$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot.bin $(MEGADIR)/boothd.sys $(MEGADIR)/kdos/DOS.O88)
 	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(MEGADIR)/boot.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(COFFEEVGAARG) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ...and the 1.2MB 5.25" HD twin (kern_mega's
@@ -17402,12 +17415,12 @@ $(MEGASETUP120): $(BUILD)/mega120.img
 # reading a file the other is still writing reads it as 0 bytes)
 $(BUILD)/mega120.img: | $(BUILD)/mega.img
 $(BUILD)/mega120.img $(MEGASETUP120): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
-                   $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
+                   $(FACES) $(FACELIC) $(SYSWALL) $(COFFEEVGA) tools/os88disk.py $(MEGASRC)
 	@$(if $(SETUPARG),:,$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot120.bin $(MEGADIR)/boothd.sys $(MEGADIR)/kdos/DOS.O88)
 	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(MEGADIR)/boot120.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(COFFEEVGAARG) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # MEGACDTEST - kern_mega's CD-ROM machine disks (SPEC.md 119.7):
@@ -19300,10 +19313,11 @@ UTIL_DOS := $(APPS_DOS) $(APPS_DOSCZ)
 # the owner's D17 of 2026-11-30): on the 360KB system disk its 16 clusters are
 # what DESKWALL.WAL and SYSTEM.CFG need to be saved at all. The 720KB, 1.2MB
 # and 1.44MB system disks keep it at their root.
-UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS) $(UTILWALL360) $(SYSDOC)
+UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS) $(UTILWALL360) $(COFFEEVGA) $(SYSDOC)
 UTILARGS360 := $(UTIL_PKGS) $(UTIL_FSCK) $(SYSDOC) \
                $(addprefix SYSTEM/DOS:,$(UTIL_DOS)) \
                $(addprefix WALLPAPR:,$(UTILWALL360)) \
+               $(COFFEEVGAARG) \
                $(MEDIAFOLDER) $(APPDATAFOLDER)
 
 $(UTILIMG360): $(UTIL360) tools/os88disk.py
@@ -19944,7 +19958,7 @@ LIVEISO := $(BUILD)/os8088.iso
 # so a seventh design lands here the day it lands there.
 LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
                $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS) \
-               $(SYSWALLARGS)
+               $(SYSWALLARGS) $(COFFEEVGAARG)
 # THE FOUR PACKAGES THAT RIDE NO FLOPPY, AND THE DOCUMENTS MEDIA/ LACKED.
 # RECORDER (SPEC.md 35.1), HELLO (27.0), PACMAN (89) and SCRIBE (95) are built
 # by `all` and shipped nowhere, and every one of those decisions is an argument
@@ -20001,7 +20015,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # because the XMASTREE block that defines XMPACKS comes later in this file).
 XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
                $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88
-LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(BUILD)/printwrk.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \

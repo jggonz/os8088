@@ -1109,9 +1109,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "53f8dad74",
-  "strings": "1e58188dfea789a8",
-  "why": "Added Flying Coffee fifth mode to SAVER.DRV manual and capture"
+  "stamped": "2acce44da",
+  "strings": "f78a3f5162dc626e",
+  "why": "Added optional 16-colour planar SYSTEM/COFFEE.VGA sprite sheet for Flying Coffee"
  },
  "SCRIBE_O88": {
   "sources": [

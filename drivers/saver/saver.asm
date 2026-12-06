@@ -311,8 +311,6 @@ sv_do_busy:
 ; -----------------------------------------------------------------------------
 sv_do_start:
     mov [sv_pub], si
-    call OSAPI_GFX_UNLOCK       ; the READ's hold ends HERE, over a desktop
-    call OSAPI_GFX_LOCK         ; that is still on the glass - see the header
     call OSAPI_VIDEO            ; AX = w, BX = h, DH = bits per pixel
     mov [sv_w], ax
     mov [sv_h], bx
@@ -322,22 +320,37 @@ sv_do_start:
     mov cl, 4
 .col:
     mov [sv_monoff], cl
-    xor si, si                  ; SPEC.md 79.5.10: Hercules right-edge strip
+    xor di, di                  ; SPEC.md 79.5.10: Hercules right-edge strip
 %ifndef NOHEDGE
     or cl, cl                   ; 1bpp AND 720 across (no other adapter in §39)
     jz .nohedge
     cmp ax, 720
     jne .nohedge
-    mov si, 720 - SV_HEDGE
+    mov di, 720 - SV_HEDGE
 .nohedge:
 %endif
-    mov [sv_hlim], si
+    mov [sv_hlim], di
     cmp ax, SV_MINW             ; a screen nothing can be drawn on. No adapter
     jb .no                      ; SPEC.md 39 knows is anywhere near it - the
     cmp bx, SV_MINH             ; smallest is CGA's 640x200 - and it is two
     jb .no                      ; compares that stop every `sub cx, margin`
                                 ; below from going NEGATIVE and arriving at
                                 ; sv_rndn as a bound of 65,000
+    or cl, cl                   ; SPEC.md 79.5.12: optional 16-colour VGA art
+    jnz .novga                  ; read under the kernel's hold before unlock
+    test byte [es:si + SS_P_MODES], SS_M_COFFEE
+    jz .novga
+    xor ax, ax                  ; probe 4-plane OSAPI_GFX_BLITP (VGA/EGA only)
+    xor bx, bx
+    mov cx, 8
+    mov dx, 1
+    mov di, 8000h
+    call OSAPI_GFX_BLITP
+    jc .novga
+    call sv_cf_vload
+.novga:
+    call OSAPI_GFX_UNLOCK       ; the READ's hold ends HERE, over a desktop
+    call OSAPI_GFX_LOCK         ; that is still on the glass - see the header
 
     mov si, sv_sintab + 129     ; THE SINE TABLE'S OTHER THREE QUARTERS, out of
     mov di, sv_sintab + 255     ; the first (see sv_sintab): t[128-i] = t[i]
@@ -373,6 +386,7 @@ sv_do_start:
 ; -----------------------------------------------------------------------------
 sv_do_stop:
     mov byte [sv_mode], SV_NONE
+    call sv_cf_vfree
     mov al, 0                   ; A TEST ENDED, so the kernel is owed the post
     xchg al, [sc_testing]       ; the Test button deliberately did not raise
     or al, al                   ; (SPEC.md 79.7): it re-derives [ss_idle] from
@@ -801,11 +815,6 @@ sv_ry:      db 0
 %define OS88UI_NOBHIT           ; hit-tests its own rects: no os88ui_bhit
 %define OS88UI_NOGRADIO       ; check boxes only: no radio ring/dot (SPEC.md 13.15.3)
 %include "os88ui.inc"           ; the standard button, glyph and press latch
-%define OS88LINE_NOEDIT         ; nothing here calls os88line_edit (SPEC.md 83.1.2)
-%define OS88LINE_NORESYNC       ; ...nor os88line_resync: every field is filled
-                                ; through os88line_set (sc_seed), so none is
-                                ; ever written behind its back (os88line.inc)
-%include "os88line.inc"         ; ...and the one-line field the two numbers use
 
 %include "svcfg.inc"            ; ...and the settings window (SPEC.md 79.7)
 
@@ -915,6 +924,7 @@ sv_h:       dw 0
 sv_monoff:  db 0                ; 0 or 4: sv_inks' column (SPEC.md 39.4)
 sv_bink:    db 0                ; pen ink for sv_bnd_put
 sv_hlim:    dw 0                ; SPEC.md 79.5.10: one past last column, or 0
+sv_cf_vseg: dw 0                ; SPEC.md 79.5.12: SYSTEM\COFFEE.VGA claim, or 0
 sv_mode:    db SV_NONE
 sv_ival:    db SV_FTICK         ; ticks between frames, the mode's to raise
 sv_due:     dw 0                ; ...and the next one's deadline

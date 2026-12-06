@@ -151671,7 +151671,7 @@ Four rules bind every mode, and the first is the feature:
 | **Starfield** | 2 calls a star, 28 stars, **the new one drawn before the old is taken off** | 1 |
 | **Geometric shapes** | 1 `OSAPI_GFX_LSTEPV` a figure: every live edge grows a few pixels in one arrival (§79.5.4) | 1 |
 | **Sea life** | 12: **one `OSAPI_GFX_BLIT1` a swimmer** (§79.5.8), four bubbles at two | 1 |
-| **Flying coffee machines** | 6: **one `OSAPI_GFX_BLIT1` a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
+| **Flying coffee machines** | 6: **one `OSAPI_GFX_BLITP` (16-colour VGA/EGA) or `OSAPI_GFX_BLIT1` (1bpp) a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
 
 The cube is WIREFRAME's maths unchanged (§78.2) — two byte-sized rotations
 with each term's two products summed at 16 bits before the shift, an
@@ -152679,43 +152679,59 @@ worth one ~756 µs arrival when it is wrong. The `%if` beside it IS a bound: the
 shapes mode's own need is exact, and an edit that sized the buffer for the
 stars alone would silently cost that mode an arrival an edge.
 
-#### 79.5.12 Flying coffee machines (`svcoffee.inc`)
+#### 79.5.12 Flying coffee machines (`svcoffee.inc` and `SYSTEM/COFFEE.VGA`)
 
 Mode 5 (`SV_COFFEE = 4`, `SS_M_COFFEE = 16`, `SS_M_ALL = 31`, `SS_NMODE = 5`,
 labelled *Flying Coffee* in the settings window) adds an After Dark *Flying
 Toasters*-style diagonal flight mode: **four winged drip coffee machines**
-(`32×20`, three sculpted feathered wing-flap frames cycled `0 → 1 → 2 → 1`
-with a ±2 px wing-beat bob) gliding from top-right to bottom-left alongside
-**two steaming coffee mugs** (`16×16`, two alternating curling steam frames).
+gliding from top-right to bottom-left with three sculpted feathered wing-flap
+frames cycled `0 → 1 → 2 → 1` and a ±2 px wing-beat bob alongside **two
+steaming coffee mugs** with two alternating curling steam frames.
 
 - **Screen coverage.** Flyers start staggered across the screen at init and
   respawn proportionally along both the top edge and the right edge, so every
   corner of the display receives diagonal traffic (`dx = -2`, `dy = +1` when
   `sv_h < 300`, `dy = +2` otherwise).
-- **Opaque union band.** Like sea life (§79.5.8), every flyer is composed into
-  a byte-aligned 1bpp union band (`SV_CBNST = 8` bytes × up to 24 rows = 192
-  bytes) and put down in a single `OSAPI_GFX_BLIT1` arrival via shared
-  `sv_bnd_put` (which also applies §79.5.10's Hercules right-edge strip,
-  `[sv_hlim]`, now initialized once in `sv_do_start`). Because every flyer
-  always moves down-left (`dx = -2`, `dy` in `0..3`), the union x origin is
-  always the new x and the y origin is always the old y. Bitmaps are stored
-  column-major so common body columns repeat verbatim for LZ4 and the
-  left-to-right column shift loop runs with a 16-bit `shr ax, cl` and no
-  carry register, keeping all six flyers comfortably inside one 54.9 ms tick
-  on a 4.77 MHz 8088.
-- **Colour and 1bpp pens.** `sv_inks` gives the mode gleaming white (`CWHITE`)
-  and cool chrome (`CLCYAN`) coffee machines with warm cream/yellow (`CYELLOW`)
-  steaming mugs on colour adapters, and solid `CWHITE` on 1bpp so 1 px steam
-  wisps and carafe contours never break up under a 50% dither.
-- **Zero resident kernel cost and unchanged heap claim.** `SS_M_ALL` changes
-  from 15 to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
-  `SV_COFFEE_STATE` (240 bytes) fits inside the existing `sv_union` with
-  >1.8 KB to spare. `sv_pick` counts eligible modes and never repeats the
-  running mode when another is ticked.
-- **Settings window.** `svcfg.inc` fits all five check boxes inside the
-  existing CGA-safe `320×150` frame (`y = 24..173`, above CGA's dock at 176)
-  by tightening `SC_ROWH` 16 → 14 and `SC_NPIT` 22 → 18 while keeping `SC_BY`
-  at 112.
+- **Optional 16-colour VGA/EGA sprite sheet (`SYSTEM/COFFEE.VGA`).** Built
+  deterministically from `drivers/saver/mkcoffeevga.py` and compressed with
+  `tools/os88cz.py` (~0.9 KB `'CZ'` LZ4, 2 sectors), `SYSTEM/COFFEE.VGA` holds
+  three `44×32` shaded chrome coffee makers (brushed silver/grey housing, cyan
+  glass carafe with brewed coffee, glowing red power LED, and feathered angel
+  wings) plus four `20×20` steaming diner mugs (glossy red and cobalt/gold
+  colourways, two steam frames each), stored as four column-major bitplanes
+  (`CFP` v1 header, 3,280 bytes unpacked). At session start (`sv_do_start`),
+  while the kernel still holds the gfx lock from loading `SAVER.DRV` (so the
+  menu-bar progress widget disarms cleanly on the subsequent unlock before the
+  clear), if the display is colour (`sv_monoff == 0`), `SS_M_COFFEE` is ticked,
+  and an `OSAPI_GFX_BLITP` probe (`DI = 8000h`) succeeds, `sv_cf_vload` claims
+  a 5 KB buffer (`OSAPI_MEM_P`, 320 paragraphs, `[sv_cf_vseg]`) and loads
+  `SYSTEM/COFFEE.VGA` via `OSAPI_FILE_READ` (transparent `'CZ'` expansion),
+  restoring the caller's folder afterwards. Each flyer composes all four planes
+  into a byte-aligned union band at `[sv_cf_vseg]:0E00h` (`8 × 36 × 4 = 1,152`
+  bytes) using shared `sv_cf_col` (skipping zero plane bytes), clips the rect
+  to `[0, sv_w) × [0, sv_h)`, and emits ONE `OSAPI_GFX_BLITP` (`rep movsb` per
+  plane per row — ~4× faster than `OSAPI_GFX_BLIT4` on a 4.77 MHz XT VGA).
+  `sv_cf_vfree` releases `[sv_cf_vseg]` in `sv_do_stop`. `SYSTEM/COFFEE.VGA`
+  ships on every 720 KB, 1.2 MB, 1.44 MB, mega, emu, and live system disk, and
+  rides `util360.img` at 360 KB alongside the extra wallpapers so
+  `os8088-360.img` and `setup-360.img` stay identical.
+- **1bpp CGA/Hercules and missing-file fallback.** When `OSAPI_GFX_BLITP`
+  refuses (1bpp CGA, Hercules, or non-planar VESA) or `SYSTEM/COFFEE.VGA` is
+  absent, `[sv_cf_vseg]` remains 0 (no heap claimed) and `svcoffee.inc` draws
+  its built-in column-major 1bpp sprites (`32×20` machines and `16×16` mugs)
+  through the same `sv_cf_col` shifter into a 192-byte union band and ONE
+  `OSAPI_GFX_BLIT1` via shared `sv_bnd_put` (honouring Hercules' right-edge
+  strip `[sv_hlim]`, §79.5.10). `sv_inks` selects white (`CWHITE`), cyan
+  (`CLCYAN`), and yellow (`CYELLOW`) on colour fallback and solid `CWHITE` on
+  1bpp so 1 px steam wisps and carafe contours never break up under a 50%
+  dither.
+- **Zero resident kernel cost and settings window.** `SS_M_ALL` changes from 15
+  to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
+  `SV_COFFEE_STATE` (240 bytes) fits inside `sv_union`. `sv_pick` counts
+  eligible modes and never repeats the running mode when another is ticked.
+  `svcfg.inc` fits all five check boxes inside the CGA-safe `320×150` frame
+  (`SC_ROWH = 14`, `SC_NPIT = 18`, `SC_BY = 112`) and uses a compact 3-digit
+  numeric field editor so `SAVER.DRV` stays within 13 sectors on `setup-360.img`.
 
 
 ### 79.6 Waking, the cursor, and the repaint
