@@ -955,8 +955,9 @@ vid_ktext:
     mov ax, 0FFFFh
     cmp byte [vid_tgt], 0
     jne .rg
-    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL    ; no enemy: the local
-    jnz .rg                         ; object's range (RR_ABI 19, 13.3)
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL | RRSIF_FIELD ; no enemy:
+    jnz .rg                         ; the local object's range (RR_ABI 19),
+                                    ; else a field's (RR_ABI 21; 13.5.1)
     mov [bx + RPC_KB], ax           ; (no target: forget the raw range)
     jmp .key
 .rg:
@@ -980,7 +981,14 @@ vid_ktext:
     xor ah, ah
     cmp byte [vid_tgt], 0
     jne .key
-    mov al, 0FFh
+    mov al, 0FFh                    ; no target: '-------', or the contact's
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL | RRSIF_FIELD  ; name
+    jz .key                         ; (13.5.1, RR_ABI 21): 'DEBRIS', a
+    mov al, 0FDh                    ; constant; a local object's from the
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_FIELD    ; block (RRSI_LNAME),
+    jnz .key                        ; FORMATTED each look - vid_text draws
+    mov al, 0FEh                    ; only the cells that changed - as no
+    mov word [bx + RPC_KA], 0FFFFh  ; key of a word says which name it is
     jmp .key
 .n2:
     cmp al, TS_MSG
@@ -1093,6 +1101,13 @@ vid_format:
 .f1:
     cmp cl, TS_NAME
     jne .f2
+    mov cx, 8
+    mov si, vid_iv + RRSI_LNAME     ; 0FEh: the local object's name (8)
+    cmp al, 0FEh
+    je .c8
+    mov si, vid_s_debris            ; 0FDh: a debris field
+    cmp al, 0FDh
+    je .c7
     mov si, vid_s_none
     cmp al, RRMDL_COUNT
     jae .c7
@@ -1100,8 +1115,9 @@ vid_format:
     mul ah
     add ax, vid_names
     mov si, ax
-.c7:
-    mov cx, 7
+.c7:                                ; (TS_RANGE's '-------' comes here too,
+    mov cx, 7                       ; CX not set: a count of its own)
+.c8:
     rep movsb
     ret
 .f2:
@@ -1140,7 +1156,7 @@ vid_format:
     cmp ax, 999                     ; the frame rate: "nn.n"
     jbe .dd
     mov ax, 999
-    jmp short .dd
+    jmp .dd
 .rd:                                ; THE READOUT (13.5): blank with no producer
     cmp ax, 0FFFFh
     je .rx
@@ -1941,6 +1957,7 @@ vid_c10:    dw 10
 vid_c20:    dw 20
 vid_c200:   dw 200
 vid_s_none: db '-------'
+vid_s_debris: db 'DEBRIS '         ; (7 cells, as vid_s_none: 13.5.1)
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
 %if ($ - vid_names) != RRMDL_COUNT * 7
  %error "vid_names: one 7-cell name per RRMDL_*"

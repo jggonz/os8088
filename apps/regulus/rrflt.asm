@@ -3961,13 +3961,31 @@ fl_frame:
     mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
     cld
     rep stosw
-    cmp byte [FS_lkind], 0          ; THE CONTACT with no enemy (RR_ABI 19,
-    je .tx                          ; 13.3): the area's LOCAL OBJECT, in the
-    or byte [es:RRSI + RRSI_FLAGS], RRSIF_LOCAL ; enemy's units - VID's RNG
-    FL_I RRSI_RANGE, FS_lrange      ; and the scanner's dot read it as they
-    FL_I RRSI_POS, FS_L + 1         ; read the enemy's
-    FL_I RRSI_POS + 2, FS_L + 4
-    FL_I RRSI_POS + 4, FS_L + 7
+    ; THE CONTACT with no enemy (13.5.1): the area's LOCAL OBJECT (RR_ABI
+    ; 19), else a debris FIELD, thing 0 (RR_ABI 21), in the enemy's units -
+    ; VID's RNG and the scanner's dot read it as they read the enemy's. One
+    ; copy off SI: both records keep their range 11 bytes after the place
+%if FS_lrange - FS_L != FST_trange - FST_T
+ %error "the local object's and a thing's range: one offset from the place"
+%endif
+    mov si, FS_L
+    mov al, RRSIF_LOCAL
+    cmp byte [FS_lkind], 0
+    jne .lo
+    mov si, FS_thing + FST_T
+    mov al, RRSIF_FIELD
+    cmp byte [FS_thing + FST_tkind], FTK_FIELD
+    jne .tx
+.lo:
+    or [es:RRSI + RRSI_FLAGS], al
+    mov ax, [si + FS_lrange - FS_L]
+    mov [es:RRSI + RRSI_RANGE], ax
+    mov ax, [si + 1]
+    mov [es:RRSI + RRSI_POS], ax
+    mov ax, [si + 4]
+    mov [es:RRSI + RRSI_POS + 2], ax
+    mov ax, [si + 7]
+    mov [es:RRSI + RRSI_POS + 4], ax
 .tx:
     jmp fl_ok
 

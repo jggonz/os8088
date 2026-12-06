@@ -2016,16 +2016,20 @@ nv_vend:
     mov es, [NP_OWN]
     ret
 
-; nv_scanpos - WITH NO ENEMY AND NO LOCAL OBJECT the scanner's dot is the
-; selection (17.6, N6; 13.3's contact rule): its direction in the player's
-; frame into the instrument block's POS, the RANGE 16384 (VID scales POS by
-; it). A local object is FLT's to publish (RRSIF_LOCAL, RR_ABI 19). DS =
-; STATE, ES = ours
+; nv_scanpos - WITH NO ENEMY, NO LOCAL OBJECT AND NO FIELD the scanner's
+; dot is the selection (17.6, N6; 13.5.1's contact rule): its direction in
+; the player's frame into the instrument block's POS, the RANGE 16384 (VID
+; scales POS by it). A local object and a debris field are FLT's to publish
+; (RRSIF_LOCAL, RR_ABI 19; RRSIF_FIELD, RR_ABI 21) - and with a local object
+; NAV writes its NAME for the TGT well (RRSI_LNAME, RR_ABI 21). DS = STATE,
+; ES = ours
 nv_scanpos:
     test byte [NV + NVB_FLAGS], NVF_CONTACT
     jnz .x
     cmp byte [FS_lkind], 0
-    jne .x
+    jne .ln
+    cmp byte [FS_thing + FST_tkind], FTK_FIELD
+    je .x
     mov bl, [NV + NVB_SEL]
     cmp byte [NV + NVB_MODE], NM_SPOOL
     jb .s
@@ -2070,6 +2074,25 @@ nv_scanpos:
 .x:
     mov es, [NP_OWN]
     ret
+.ln:                            ; the local object's NAME for the TGT well
+    mov al, [NV + NVB_HERE]     ; (RRSI_LNAME, 13.5.1: the enemy's words,
+    cmp al, 0FFh                ; zero with no enemy), its NULs as spaces
+    je .x
+    call nv_snad
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov di, RRSI + RRSI_LNAME
+    mov cx, 8
+    cld
+.lc:
+    lodsb
+    or al, al
+    jnz .lw
+    mov al, ' '
+.lw:
+    stosb
+    loop .lc
+    jmp short .x
 
 ; nv_fgeom - R3D's projection for this adapter (rrgeom.inc by RRG_FMT) and
 ; the view into NP_FX16.. NP_VH. ES = ours
@@ -3372,6 +3395,27 @@ nv_ntext:
 ; nv_sname - AL = a POI: its name (the record's, 8 cells, its trailing NULs
 ; and spaces not) at DS:DI
 nv_sname:
+    call nv_snad
+    mov cx, 8
+.l:
+    mov al, [si]
+    or al, al
+    jz .x
+    mov [di], al
+    inc si
+    inc di
+    loop .l
+.x:
+    cmp byte [di - 1], ' '
+    jne .y
+    dec di
+    jmp short .x
+.y:
+    ret
+
+; nv_snad - AL = a POI: SI -> its name's 8 cells in the record (DS = STATE).
+; Clobbers AX, BX, CL
+nv_snad:
     mov bl, [SY + 3]            ; names: after the POIs, zones and tables
     mov bh, 16
     mov al, al
@@ -3393,21 +3437,6 @@ nv_sname:
     shl ax, cl
     add si, ax
     add si, SYP
-    mov cx, 8
-.l:
-    mov al, [si]
-    or al, al
-    jz .x
-    mov [di], al
-    inc si
-    inc di
-    loop .l
-.x:
-    cmp byte [di - 1], ' '
-    jne .y
-    dec di
-    jmp short .x
-.y:
     ret
 
 ; nv_snth - AL = n: SI -> the n'th of a list of NUL-ended strings (ES)

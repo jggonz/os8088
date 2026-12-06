@@ -3511,7 +3511,17 @@ still to come:
 The wave's pictures include `mock-renderer-pass-{cga,herc}.png`, all three
 drawn with `rrrender`'s own primitives.
 
-#### 12.10.8 The field on the radar (PROPOSED, not built: VID's)
+#### 12.10.8 The field on the radar (BUILT 2026-12-06, `RR_ABI` 21 - as 13.5.1's contact rule's third source, not as proposed here)
+
+**As built** (13.5.1, *THE FIELD*): the PRODUCER chooses, as for the
+local object - FLT's instrument publish writes thing 0's range and place
+into `RRSI_RANGE` / `RRSI_POS` with `RRSIF_FIELD` when there is no enemy
+and no local object, NAV's `nv_scanpos` defers to it, and VID's change is
+the flag in one immediate. Decided by bytes and cycles against the
+proposal below: FLT +16 bytes and NAV +7, VIDH and VP 0 bytes; the
+proposal's VIDH -7 to +5 bytes and +14 of bss, but +~260 cycles on EVERY
+frame of every mode (the wider compare-and-copy runs in a Skirmish too),
+where the producer's branch costs a Skirmish nothing. Kept for the record:
 
 The cockpit's scope (`vid_kscan`, 13.3) plots ONE contact: the enemy from
 `RRSI_POS` and `RRSI_RANGE`, or NAV's selection when there is no enemy
@@ -4022,6 +4032,72 @@ block - not done here, FLT being another wave's.
   `station_legs`: at HIGHDOCK RANGE = `FS_lrange`, RNG lit, counting down
   under thrust; `fight_music`: in an interception the contact is the
   enemy's, after the kill the local object's iff the area has one).
+- **THE FIELD, the rule's third source** (12.10.8 as built, `RR_ABI` 21,
+  2026-12-06). With no enemy and no local object, a DEBRIS FIELD - RRSA's
+  thing 0 when its kind is `TK_FIELD` - is the contact: FLT's same
+  no-enemy branch publishes `RRSIF_NOTGT | RRSIF_FIELD` (8), RANGE its
+  `trange` (hu, the phase-0 range the tick keeps) and POS its `T`, in the
+  enemy's units. The order is now **enemy > local object > field > NAV's
+  selection (direction only)**. "Within scanner range" is every live thing:
+  a field past `FENCE` (29,000 hu, 14.5 km) is dropped by the tick, so a
+  live field is always in range, and the scope needs none of its own (it
+  takes a direction; RNG reads to 65 km). Thing 0 is the one looked at:
+  things are PACKED (12.10.1), so thing 0 is a field whenever any is, and
+  a second field is the older one's neighbour - the wreck you just made is
+  thing 0 only until a second kill, after which the scope shows the first
+  (the next refinement, if it matters: the nearer of the two, a compare).
+  **The producer chooses; VID tests a flag**: `vid_ktext` draws `TS_RANGE`
+  under `RRSIF_LOCAL | RRSIF_FIELD` - the same instruction with a wider
+  immediate (0 bytes, 0 cycles) - and the scanner already plots any POS
+  with a RANGE under `RRSIF_NOTGT`. **NAV defers as it does to a station**:
+  `nv_scanpos` leaves the block alone when `FS_lkind` is set OR thing 0 is
+  a field (one compare and a branch, +7 bytes of NAV: NAV's FRAME runs
+  after FLT's in `SYSTEM`'s row, so without it the selection's direction
+  would overwrite the field's). The local object's copy and the field's
+  are ONE copy off a source register: `FS_L` and `FST_T` both have their
+  range 11 bytes on (`FS_lrange`, `FST_trange`, an `%error` if either
+  moves), so FLT's branch grew by **+16 bytes**, not by a second list of
+  copies (+43). **Cycles**: a Skirmish with an enemy alive never reaches
+  the branch (the enemy arm jumps over it: `offcost` 0); a SYSTEM frame
+  with neither an enemy, a station nor a field, two compares where it was
+  one (~+25 cycles); with a field, the four copies (~+120). **The dot's
+  style** stays the enemy's (a solid dot ahead, a ring behind): a hollow
+  or slow-blinking field glyph is two more 8-byte sprites a panel in VIDH's
+  art and its selection, and VIDH is at 88.9% of its slot - not free, so
+  not built (12.10.8's *Not in this step*, unchanged). RNG says which it
+  is: a field's range counts DOWN as you fly in and stops at 0 inside it.
+- **THE TGT WELL NAMES THE CONTACT** (the owner, 2026-12-06, asked whether
+  the well should show the station's name when RNG shows a station: *"yes
+  that would be good"*; `RR_ABI` 21). Where an enemy's class goes
+  (`TS_NAME`, now **8 cells**: a planet's or a station's name is up to 8,
+  18.6, where a ship's class is 7), under `RRSIF_LOCAL` the LOCAL OBJECT'S
+  NAME - `HIGHDOCK` - and under `RRSIF_FIELD` `DEBRIS`. The portrait well
+  stays dark and the bars empty: a station is not a target. **The source**
+  is the block VID already copies: `RRSI_LNAME` (= `RRSI_ESHIELD`, 8 bytes:
+  the enemy's shield and hull words, which FLT zeroes whenever there is no
+  enemy) holds the name, space-padded, written by NAV in `nv_scanpos`'s
+  local-object arm off the system record (`nv_snad`: the record's name
+  cells for `NVB_HERE`, the POI the local object is - the routine
+  `nv_sname` already used, split so both share it), so a GENERATED
+  system's names work as KESTREL's do, and VID learns no record layout.
+  `DEBRIS` is VID's own 7-cell constant. **VID's key**: a model's or
+  `DEBRIS`'s name is a constant, so its key is a byte as before (0FDh for
+  `DEBRIS`); a local object's is not, so under `RRSIF_LOCAL` the field is
+  FORMATTED each time the round robin looks at it (the key forced stale)
+  and `vid_text` draws only the cells whose character changed - nothing,
+  while the name stands. **Costs**: a Skirmish, nothing (the target arm
+  takes the field's key before the new tests; NAV is not loaded); a
+  SYSTEM frame with a station NAV's eight-byte copy (~250 cycles) and,
+  one pass in five or six, the name's format and compare (~700); with a
+  field one more test. **Bytes**: NAV +49 (with the field's +7), VIDH,
+  VIDC and VP +51 each (with 0 for the field), FLT +16. (The two bytes
+  over a `dec cx` are `vid_format`'s `.c7` keeping `mov cx, 7`: TS_RANGE's
+  `-------` arrives there with CX unset, and the first build's `dec cx`
+  ran `rep movsb` across the segment on a jump's first frame.) Both pages agree
+  (the name is drawn by the leader and replayed by the follower, 13.3).
+  Checked by `reguluscockpit`'s contact leg on CGA, a lone Hercules and
+  mode 0Dh: VID's own caches, every page, read `HIGHDOCK` at the start and
+  `DEBRIS` beside a field at MERIDIAN.
 
 VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 (+151 bytes for the four; the owner's line for this wave was 89%). VIDC
