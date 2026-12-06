@@ -311,6 +311,19 @@ def recalc_flags(data):
     return _first_sheet(out)
 
 
+def open_apps(m, mo):
+    """Open APPS in the front Disk window, BY NAME (dispcp.open_named).
+
+    It was a pinned double-click at APPS_FOLDER, (140, 67), which is where
+    the first row sat in the Disk window CGA used to open. SPEC.md 11.95 now
+    opens that window zoomed to the whole band, the click missed the row,
+    and sheetfmt then looked for SHIN.SLK in a root holding only APPS."""
+    S = lambda n: m.sym(n)
+    ds = dispcp.win_list(m, S)[-1]
+    wx, wy, _, _ = dispcp.win_rect(m, S, ds)
+    dispcp.open_named(m, mo, S, M.settle, wx, wy, name="APPS")
+
+
 def open_shin(m, mo, name="SHIN.SLK"):
     """Open the fixture BY NAME in the front Disk window.
 
@@ -698,8 +711,7 @@ def main():
         mo = Mouse(marty=m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*APPS_FOLDER)
-        M.settle(m)
+        open_apps(m, mo)
         open_shin(m, mo)                # the ASSOCIATION opens it
         M.settle(m, limit=180)
 

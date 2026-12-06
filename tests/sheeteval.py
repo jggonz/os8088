@@ -256,7 +256,7 @@ def main():
         mo = Mouse(marty=m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*SF.APPS_FOLDER)
+        SF.open_apps(m, mo)
         M.settle(m)
         SF.open_shin(m, mo)
         M.settle(m, limit=180)

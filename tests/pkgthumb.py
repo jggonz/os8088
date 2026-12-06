@@ -283,7 +283,10 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     M.settle(m)
     px = rows(m)
 
-    barband = (bar[0] - 2, bar[2], bar[1] + 2, bar[3])
+    # ...CLAMPED TO THE SCREEN: SPEC.md 11.95 opens the window zoomed to
+    # CGA's whole band, so its bar ends one pixel inside the right edge
+    # (627..638 of 640) and +2 is a column the framebuffer has not got.
+    barband = (bar[0] - 2, bar[2], min(bar[1] + 2, len(px[0]) - 1), bar[3])
     # A STRIP IMMEDIATELY LEFT OF THIS BAR, and both of its bounds are there
     # to keep case C honest rather than to make it pass:
     #
