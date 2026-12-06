@@ -459,6 +459,26 @@ def raise_covered(m, mo, S, slot):
     u.raise_window(slot)
 
 
+def unzoom(m, mo, S, slot, card=None, span=None):
+    """Take window `slot` out of SPEC.md 11.95's STANDARD state if it is in it.
+
+    On a 200-line CGA display a resizable window OPENS zoomed to the whole
+    desktop band, so a row that then drags, grows or parks it is handling a
+    window as wide as the display and the arithmetic it was written for (a
+    reference position clear of a seam, room to grow) is gone. A title-bar
+    double-click restores the smaller rectangle, which is what the guide
+    tells a CGA user to do; os88ui confirms the record shrank. A window that
+    does not span its display's width is left exactly as it is. `span` is
+    that width: [vid_w] by default, and a row on an EXTENDED desktop passes
+    its own display's, [vid_w] there being the whole virtual width."""
+    u = _ui(m, mo, card, S)
+    if u is None:
+        return
+    w = [o for o in u.windows() if o.i == slot][0]
+    if w.x == 0 and w.w >= (span or os88geom.word(m, "vid_w", S)):
+        u.unzoom(w)
+
+
 def open_drive(m, mo, S, settle, letter="B", card=None, paint=False):
     """Double-click drive `letter`'s desktop zone; answer the click point.
 

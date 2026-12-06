@@ -173,6 +173,10 @@ def leg(image, apps, machine, tree, say):
         if not w:
             sys.exit("dispseam: no Disk window")
         slot = w[-1]
+        # CGA opens it ZOOMED over display 0's whole band (SPEC.md 11.95) -
+        # 640x178, which has no position "wholly on display 0" short of the
+        # seam. Restore it to its own rectangle first.
+        dispcp.unzoom(m, mo, S, slot, card=0, span=disp[0][3])
         cap = title_of(m, S, slot)
 
         def rect():

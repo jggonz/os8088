@@ -118,6 +118,14 @@ class KeyboardPage:
     def open(self):
         self.ui.menu_pick("Apple", "Control Panel")
         cp = self.ui.wait_window("Control Panel")
+        # THE RECORD IS NOT THE PAGE. wm_open publishes the window before
+        # the panel has loaded CTRL.DRV and painted its list, so a click
+        # aimed at a row can land while the UI task is still opening and be
+        # dropped - mega-kbdlayouttext-vga sat its whole 20 guest seconds
+        # waiting for a cp_sel that click never set. Wait for the kernel's
+        # own idle state, not a host delay.
+        self.ui._ui_done("the Control Panel to finish opening")
+        cp = self.ui.wait_window("Control Panel")
         hide = self.byte("cp_hide")
         record = self.eq["CP_IKEY"]
         require(not (hide & (1 << record)), "Keyboard page is hidden")
