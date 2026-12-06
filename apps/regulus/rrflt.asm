@@ -114,7 +114,11 @@ FL_ARBLOC   equ 2                   ; two the arbiter drew last
 %endmacro
 SCV SC_inp, 2                       ; the tick's input word, masked
 SCV SC_ev, 2                        ; the tick's events
-SCV SC_dbit, 2                      ; 1 << (cyc & 7)
+SCV SC_dbit, 1                      ; 1 << (cyc & 7)
+SCV SC_full, 1                      ; the tick's slot memo (rrsim SLOTS_FULL,
+                                    ; a cost rule): bit 0 no free slot, bit
+                                    ; 1 none a missile or flare may take -
+                                    ; cleared with SC_dbit, one word store
 SCV SC_px, 2                        ; the enemy's position, integer words
 SCV SC_py, 2
 SCV SC_pz, 2
@@ -295,6 +299,11 @@ fl_setup:
 %if FSIM_SIZE & 1
     stosb
 %endif
+    mov [es:SC_zero], ax            ; the origin fl_zero points a spawn at:
+    mov [es:SC_zero + 2], ax        ; nothing else writes it, so it is
+    mov [es:SC_zero + 4], ax        ; zeroed here, once a setup
+    mov [es:SC_zero + 6], ax
+    mov [es:SC_zero + 8], al
     mov ax, [fl_sseed]
     mov [es:FS_seed], ax
     mov al, [fl_sp]
@@ -901,9 +910,9 @@ fl_sim:
     mov word [SC_ev2], 0
     mov cl, [FS_cyc]
     and cl, 7
-    mov dl, 1
+    mov dx, 1
     shl dl, cl
-    mov [SC_dbit], dl
+    mov [SC_dbit], dx               ; (and SC_full, the slot memo, 0)
     ; --- 2 the player turns (RR_SIMVER 6): at most one turn, to a HELD
     ; axis, round robin from tnext; half steps owed by turn_rate (tacc) ---
     mov dh, al                      ; DH: the six turn bits, kept
@@ -1529,6 +1538,8 @@ fl_beam:
 ; (an s24 x 3, in STATE), [SC_vel] its velocity, SI -> the weapon.
 ; CF = 1: no free bolt. Keeps SI; clobbers AX, BX, DI.
 fl_spawn:
+    test byte [SC_full], 1          ; (the memo: no free slot this tick)
+    jnz .no
     mov bx, FS_bolt
 .f:
     cmp byte [bx + FSB_life], 0
@@ -1536,6 +1547,8 @@ fl_spawn:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .f
+    or byte [SC_full], 1
+.no:
     stc
     ret
 .got:
@@ -1585,39 +1598,45 @@ fl_place:
 ; first of equals). -> BX -> the slot and AH its index, CF = 1: none (nothing
 ; launched). Keeps SI, DI, DX.
 fl_spawnx:
+    test byte [SC_full], 2          ; (the memo: no slot to take this tick)
+    jz .go
+    stc
+    ret
+.go:
     push di
-    mov bx, FS_bolt
-.f:
-    cmp byte [bx + FSB_life], 0
-    je .got
-    add bx, FSB_SIZE
-    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
-    jb .f
-    push ax
     push cx
-    xor bx, bx                      ; full: the bolt with the least life
-    mov cx, 256
-    mov di, FS_bolt
+    xor bx, bx                      ; ONE pass: the first free slot, else
+    mov ch, 255                     ; the bolt with the least life seen (CH,
+    mov di, FS_bolt                 ; BX: none yet)
 .s:
+    mov cl, [di + FSB_life]
+    or cl, cl
+    jz .fr
     test byte [di + FSB_flags], FFK_MSL | FFK_FLARE
     jnz .sn
-    mov al, [di + FSB_life]
-    xor ah, ah
-    cmp ax, cx
+    or bx, bx                       ; (the first bolt: whatever its life,
+    jz .sb                          ; under 256)
+    cmp cl, ch
     jae .sn
-    mov cx, ax
+.sb:
+    mov ch, cl
     mov bx, di
 .sn:
     add di, FSB_SIZE
     cmp di, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .s
-    pop cx
-    pop ax
+    or byte [SC_full], 1            ; none free
     or bx, bx
-    jnz .got
+    jnz .gp
+    or byte [SC_full], 2            ; ...and no bolt to take
+    pop cx
     pop di
     stc
     ret
+.fr:
+    mov bx, di
+.gp:
+    pop cx
 .got:
     mov [bx + FSB_flags], al
     call fl_place
@@ -1807,14 +1826,10 @@ fl_eflare:
 .x:
     ret
 
-; fl_zero - SC_spos -> the origin (SC_zero, nine zero bytes); SC_vel 0
+; fl_zero - SC_spos -> the origin (SC_zero, nine zero bytes, zeroed by
+; fl_setup and written by nothing); SC_vel 0
 fl_zero:
     xor ax, ax
-    mov [SC_zero], ax
-    mov [SC_zero + 2], ax
-    mov [SC_zero + 4], ax
-    mov [SC_zero + 6], ax
-    mov [SC_zero + 8], al
     mov [SC_vel], ax
     mov [SC_vel + 2], ax
     mov [SC_vel + 4], ax
@@ -1849,6 +1864,8 @@ fl_pfire:
 .f1:
     cmp byte [FS_pfcool], 0
     jne .x
+    test byte [SC_full], 2          ; (the memo: no slot, nothing dropped)
+    jnz .x
     call fl_zero
     mov al, FFK_FLARE
     mov dx, FFLARE_LIFE
@@ -1912,11 +1929,11 @@ fl_pfire:
 .rx:
     ret
 .bolt:
-    push ax
-    call fl_zero
-    pop ax
     cmp al, FWK_BOLT
     jne .msl
+    test byte [SC_full], 1          ; (the memo: no free slot, no bolt)
+    jnz .x
+    call fl_zero
     mov ah, [si + FSW_speed]
     xor al, al
     add ax, [FS_pspeed]
@@ -1940,6 +1957,9 @@ fl_pfire:
     or word [SC_ev2], FEV2_NOLOCK
     ret
 .ml:
+    test byte [SC_full], 2          ; (the memo: no slot, no missile)
+    jnz .x
+    call fl_zero
     mov ah, [si + FSW_speed]        ; along the nose: (speed << 8) + pspeed
     xor al, al
     add ax, [FS_pspeed]
@@ -3006,13 +3026,17 @@ fl_efire:
 .rx:
     ret
 .bolt:
-    mov bx, FS_bolt                 ; no free bolt: rrsim's spawn_bolt fails
-.fs:                                ; after the aim, which changes nothing,
-    cmp byte [bx + FSB_life], 0     ; so it is not worked out
+    test byte [SC_full], 1          ; no free bolt: rrsim's spawn_bolt fails
+    jnz .nfx                        ; after the aim, which changes nothing,
+    mov bx, FS_bolt                 ; so it is not worked out (the memo:
+.fs:                                ; rrsim free_bolt)
+    cmp byte [bx + FSB_life], 0
     je .fr
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .fs
+    or byte [SC_full], 1
+.nfx:
     jmp .nx
 .fr:
     push di

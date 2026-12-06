@@ -1176,11 +1176,28 @@ def beam_damage(w, r):
     return max(w.dmg >> 1, w.dmg - (r >> 10))
 
 
+# THE TICK'S SLOT MEMO (a cost rule, not a simulation rule: it changes no
+# bit). Between a tick's first spawn (step 5) and its last (step 10)
+# nothing FREES a slot - a spawn fills one, a decoy changes a flag; slots
+# die in step 11 only - so a search that found none stays true until the
+# tick ends: bit 0 no free slot, bit 1 no slot a missile or a flare may
+# take either (no free one and no bolt). A held key that fails on four
+# live slots then costs a test, not a search, from its second try on.
+# tick() clears it; FLT keeps it in its scratch (SC_full), outside the
+# block.
+SLOTS_FULL = 0
+
+
 def free_bolt(st):
+    global SLOTS_FULL
+    C(mem=1, alu=2)
+    if SLOTS_FULL & 1:
+        return -1
     for n, b in enumerate(st.bolt):
         C(mem=1, alu=2)
         if b.life == 0:
             return n
+    SLOTS_FULL |= 1
     return -1
 
 
@@ -1205,14 +1222,23 @@ def spawn_special(st, flags, pos, vel, life, dmg):
     """A missile or a flare (RR_SIMVER 7): the first free slot, else the
     BOLT slot with the least life (the first of equals) - a missile's or a
     flare's is never taken. -> the slot, or -1 (nothing launched)."""
-    n = free_bolt(st)
-    if n < 0:
-        best = 256
-        for i, b in enumerate(st.bolt):
-            C(mem=2, alu=4)
-            if not b.flags & (FK_MSL | FK_FLARE) and b.life < best:
-                n, best = i, b.life
+    global SLOTS_FULL
+    C(mem=1, alu=2)
+    if SLOTS_FULL & 2:              # (the memo: none, this tick)
+        return -1
+    # ONE pass: the first free slot, else the bolt with the least life seen
+    n, best = -1, 256
+    for i, b in enumerate(st.bolt):
+        C(mem=2, alu=4)
+        if b.life == 0:
+            n = i
+            break
+        if not b.flags & (FK_MSL | FK_FLARE) and b.life < best:
+            n, best = i, b.life
+    else:
+        SLOTS_FULL |= 1
         if n < 0:
+            SLOTS_FULL |= 2
             return -1
     b = st.bolt[n]
     b.pos = list(pos)
@@ -1440,6 +1466,10 @@ def enemy_try_fire(st, T):
             return 0, EV2_E_MSL
         if not in_cone(T[0], T[1], T[2], pr.fire_tol):
             continue
+        # (no free slot: spawn_bolt would fail after the aim, which changes
+        # nothing, so the aim is not worked out - FLT's order)
+        if w.kind == WK_BOLT and free_bolt(st) < 0:
+            continue
         if w.kind == WK_BOLT:
             # the mount is a turret: the bolt flies at the lead point, at
             # the mount's speed, whatever the enemy's own speed. The flight
@@ -1666,6 +1696,9 @@ def tick(st, inp):
         st.tick = (st.tick + 1) & 0xFFFF
         return 0
     take_spawn(st)                      # 0b a pending spawn (RR_SIMVER 8)
+    global SLOTS_FULL
+    SLOTS_FULL = 0                      # (the slot memo: a cost rule;
+                                        # FLT clears it with SC_dbit)
     inp &= IN_MASK
     t = st.tick
     ph = st.ph
@@ -2649,47 +2682,68 @@ def _ops_slots(st, kinds):
         b.dmg = 10
 
 
+def _ops_run(player, enemy, kinds, inp, ticks=240):
+    """One worst-case run: -> {phase: [(cycles, snap, tick)]}."""
+    st = new_state(player, enemy, 5)
+    st.flags &= ~SF_FROZEN & 0xFF
+    st.P = [400 << 8, 300 << 8, 3000 << 8]
+    st.pstat.turn_rate = 255
+    st.estat.turn_duty = 0xFF
+    per = {}
+    for n in range(ticks):
+        st.tpitch, st.tyaw = 1, 1
+        _ops_slots(st, kinds)
+        ph = st.ph
+        OPS.reset()
+        tick(st, inp)
+        st.result = 0
+        per.setdefault(ph, []).append((OPS.cycles(), OPS.snap(), n))
+    return per
+
+
 def ops_report(quiet=False):
     """Worst case: all three axes turning, four slots live (four bolts,
-    four missiles, or two of each: the worst of the three is quoted), the
-    enemy turning and deciding, both mounts and the flare key held. Prints
-    per-tick cycles by phase and the worst."""
+    four missiles, or two of each), the enemy turning and deciding, both
+    mounts and the flare key held - for EVERY pair of ships (the player's
+    shift turn_k and mounts, the enemy's turrets and seekers decide it), so
+    the worst quoted is the worst there is, and named: the pair, the slots,
+    the phase and the tick. Prints per-tick cycles by phase for that pair
+    and slot mix, the worst of each pair, and the components."""
     global OPS
     OPS = Ops()
     inp = (IN_PITCH_UP | IN_YAW_R | IN_ROLL_L | IN_FIRE1 | IN_FIRE2
            | IN_FLARE)
     lines = ['worst case: one player axis turning every tick (all three held),'
              ' the enemy turning and deciding, 4 live slots, both mounts and'
-             ' the flare key held']
-    worst = 0
-    for label, kinds in OPS_SLOTS.items():
-        st = new_state('fighter', 'gunship', 5)
-        st.flags &= ~SF_FROZEN & 0xFF
-        st.P = [400 << 8, 300 << 8, 3000 << 8]
-        st.pstat.turn_rate = 255
-        st.estat.turn_duty = 0xFF
-        per = {}
-        w = 0
-        for n in range(240):
-            st.tpitch, st.tyaw = 1, 1
-            _ops_slots(st, kinds)
-            ph = st.ph
-            OPS.reset()
-            tick(st, inp)
-            cyc = OPS.cycles()
-            st.result = 0
-            per.setdefault(ph, []).append((cyc, OPS.snap()))
-            w = max(w, cyc)
-        worst = max(worst, w)
-        lines.append('%s:' % label)
-        for ph in sorted(per):
-            cs = [c for c, _ in per[ph]]
-            mx = max(per[ph])
-            lines.append('  phase %d: mean %6d, max %6d cycles  (mem %d alu %d '
-                         'shift-bits %d shifts %d imul %d)' % (
-                             ph, sum(cs) // len(cs), mx[0], *mx[1]))
-    lines.append('worst tick %d cycles (an estimate: MartyPC measures; the '
-                 'budget is 13,000, REGULUS-SPEC 12.5)' % worst)
+             ' the flare key held; every pair of ships']
+    worst, wname, wper = 0, None, None
+    pairs = []
+    for pl in SHIP_NAMES:
+        for en in SHIP_NAMES:
+            pw = (0,)
+            for label, kinds in OPS_SLOTS.items():
+                per = _ops_run(pl, en, kinds, inp)
+                for ph, rs in per.items():
+                    for c, sn, n in rs:
+                        if c > pw[0]:
+                            pw = (c, label, ph, n)
+                        if c > worst:
+                            worst, wname, wper = c, (pl, en, label, ph, n), per
+            pairs.append((pl, en) + pw)
+    pl, en, label, wph, wn = wname
+    lines.append('the worst pair: %s v %s, %s:' % (pl, en, label))
+    for ph in sorted(wper):
+        cs = [c for c, _, _ in wper[ph]]
+        mx = max(wper[ph])
+        lines.append('  phase %d: mean %6d, max %6d cycles  (mem %d alu %d '
+                     'shift-bits %d shifts %d imul %d)' % (
+                         ph, sum(cs) // len(cs), mx[0], *mx[1]))
+    lines.append('each pair\'s worst:')
+    for p_, e_, c, lb, ph, n in pairs:
+        lines.append('  %-8s v %-8s %6d  (%s, phase %d)' % (p_, e_, c, lb, ph))
+    lines.append('worst tick %d cycles: %s v %s, %s, phase %d (tick %d of the '
+                 'run) - an estimate: MartyPC measures (REGULUS-SPEC 12.5)'
+                 % (worst, pl, en, label, wph, wn))
     # the components, for the report
     for label, inp2, nb in (('no input, no bolts', 0, 0),
                             ('no input, 4 bolts', 0, 4),
