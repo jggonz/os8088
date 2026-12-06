@@ -578,17 +578,31 @@ nv_cupd:
     cmp byte [nv_rep + NVR_MODE], RRMO_SYSTEM
     jne .x
     call .over
-    jc .x
+    jc .dw
     cmp bl, [nv_pdis]
-    je .x
+    je .dw
     cmp ax, NV_COS_PICK
-    jl .x
+    jl .dw
+    cmp bl, [nv_pdws]           ; THE DWELL (N6): the crosshair on it for
+    je .d1                      ; NVP_DWELL ticks - a nose sweeping past
+    mov [nv_pdws], bl           ; POIs opens no form (its open is a frame of
+    mov ax, [nv_now]            ; a million cycles and more)
+    mov [nv_pdw0], ax
+    ret
+.d1:
+    mov ax, [nv_now]
+    sub ax, [nv_pdw0]
+    cmp ax, NVP_DWELL
+    jb .x
     mov bh, bl
     mov dl, bl
     mov bl, RRT_TK_POI
     mov ah, RRPS_POI
     call nv_popen
 .x:
+    ret
+.dw:
+    mov byte [nv_pdws], 0FFh
     ret
 ; .over - CF=0: the overlay in effect and a selection: BL = it, AX = its
 ; cosine off the nose (the block's zs)

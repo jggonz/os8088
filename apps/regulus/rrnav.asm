@@ -156,6 +156,7 @@ nv_init:
     mov [es:RRSP + RRSP_STING], al
     mov byte [nv_lhere], 0FEh   ; (where the flight starts: a hail too)
     mov byte [nv_pdis], 0FFh
+    mov byte [nv_pdws], 0FFh
     mov byte [nv_lmode], 0FFh
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
@@ -4107,5 +4108,7 @@ nv_strk     equ nv_gly + 512        ; dw NV_STREAK_T for this adapter
 nv_cgak     equ nv_strk + 2         ; dw nv_cgat's colours (nv_ik, nv_pp)
 nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_vback    equ nv_mrect + 8        ; db 1: a viewfinder just closed
-NV_BSS      equ nv_vback + 2 - rr_image_end
+nv_pdws     equ nv_vback + 1        ; db the POI the crosshair dwells on
+nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
+NV_BSS      equ nv_pdw0 + 2 - rr_image_end
     RR_MODULE_END NV_BSS

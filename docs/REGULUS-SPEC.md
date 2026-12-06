@@ -5469,3 +5469,116 @@ navigation: VID's `vid_derive` +52 to +58 cycles a frame (the
 `sh_notet` -4 (its own serial's compare). A Skirmish frame is 300,000
 cycles and more; those 60 are VID's to keep or to move behind its JNE.
 
+### 17.20 Measured (Wave N6, 2026-12-06)
+
+MartyPC (`os8088_5150_cga_gla`, `os8088_5150_herc_gla`, `os8088_xt_vga`
+mode 0Dh), the 360KB disks, BY KEYS from the title (SETUP's area row to
+KESTREL, Enter), the game on its own clock, cycles at breakpoints round
+NAV's verbs and at every frame's end. Thousands of cycles.
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| the viewfinder's OPEN (its second frame: the view drawn whole; NAV's FRAME) | 1,220 - 1,470 | 2,290 - 2,550 | 2,070 - 2,350 |
+| ...a station turning in it, a frame (no tick runs) | 244 mean: **19.6 frames a second** | 330: **14.5** | 244: **19.6** |
+| ...a planet in it (drawn once), a frame | 128 - 132 | - | - |
+| its CLOSE (the frame back in SYSTEM: R3D's whole view; with RRMF_CKPT on PANEL's row, no mode set) | 2,000 (3,050 with the mode set) | 4,300 - 7,500 with the mode set | 3,550 - 6,400 with the mode set |
+| the console form's OPEN, a fight (save, draw) | 903 | 1,800 | 1,790 |
+| ...its close (put back) | ~150 | ~600 | ~600 |
+| ...a frame with it up (NAV's FRAME) | 13 - 17 | 13 - 17 | 13 - 17 |
+| the dock screen's open | 1,220 | 2,290 | 2,110 |
+| the map's draw | 2,010 | 3,310 | 2,610 |
+
+(The Hercules and VGA closes were measured before `RRMF_CKPT` was put on
+`PANEL`'s row; the CGA's after, 2.0 million against 3.05.) The prototype
+estimated 150-480 thousand to open and 80-230 to close; the open is three
+to six times that - the text is built glyph by glyph into a mask and put a
+row at a time, mode 0Dh a plane at a time - and is a pause of 0.25 to 0.5 s
+on a 4.77 MHz machine at a moment the simulation stands still anyway. The
+puts copy (`rep movsb`) wherever a plane or a page is ink on black. Turning
+station: the prototype's 21/15/22 frames a second, N3's 20.8/15.7/21.9 -
+**19.6/14.5/19.6**.
+
+**The POI console form waits for the crosshair** (`NVP_DWELL`, 27 ticks):
+`rrbench.py nav` (`tools/rrnavbench.py`'s script) found its open - a
+million cycles and more - in the worst tenth of "overlay on, turning" (732
+to 1,363 thousand) as the nose swept past POIs; with the dwell that phase
+is 243 / 233 / 220 at worst against the base's 250 / 239 / 261.
+
+**`rrbench.py navbase`** (this tree against the stored c1cc50646 base,
+mean / worst tenth, the difference): A overlay turning +17/+3 (CGA),
++16/+20 (Hercules), +17/+10 (VGA) - NAV's frame grew by the hails' and the
+console's look and the scanner's dot (which now MOVES with the selection:
+VID redraws the scanner); the jump with the disc, dots, +38 to +58 mean -
+the renderer's per-adapter `NV_STREAK_T` (600/840/950), streaks for longer;
+the fight's first frames -83 to -114 (not studied: the script's spawned
+fight begins with the TGT well dark - `RRA_BLANKP` - and its other cockpit
+work moved; a measurement, not an explanation). The other
+phases inside the noise. The guest's blocks equal the reference every frame
+of all three runs.
+
+**Equal to the reference** (the fuzz harness of 17.19, NAV under unicorn
+beside `nav_tick` and `nav_packet` with FLT from `rrsim`): the final tick
+(the offer with the overlay off, no departure re-base, the right-handed
+`rebase`, `jump_dir`, `drop_pin` and `pin_d`, the local object along the
+line, the drop-out's disc - `nav_packet`'s `tables` in a drop-out) on 3
+seeds x 4,000 ticks, every tick and every frame's packet equal (3
+arrivals, an interception, 26 aborts among them); the steps before it on 12
+more seeds (4 arrivals, 3 docks, 3 interceptions).
+`rrnav.py --selfcheck`'s 12 groups pass. The panel's, the map's and the
+dock's frames touch no block: a viewfinder opened and closed leaves both
+blocks as they were (no tick runs in `PANEL`); the map's J is the one
+change, and it is a selection, not in a recording (17.12.1).
+
+**The destination on the glass across a jump** (`rrnav`'s rules, which
+the guest equals: its projected place and radius every tick, BEFORE
+3ccaaea5d and AFTER, CGA and Hercules; `jumplog2.py` in the wave's
+scratch): before, at the departure the destination moved by the nudge
+(THE VEIL: 890 pixels, off-screen to the centre), the nose snapped onto
+the line by up to the turn's step, the disc VANISHED for the 18 ticks of
+the drop-out and a destination that was no `here` (an abort, an
+interception) was placed afresh; and **mid-jump the whole sky hopped 100 to
+220 pixels** (MERIDIAN from HIGHDOCK: 128 -> 22 px on CGA), the re-square of
+a left-handed `W` (17.8). After: **0.0 pixels at the departure, 0.4 - 0.8
+at the drop-out (its true direction recomputed at P), 0.0 at the area,
+and the largest step between two ticks of a jump 0.9 pixels**; the larger
+steps that remain are the spool's own turn (the autopilot, a smooth
+rotation) while the destination is off the view.
+
+**A Skirmish's off-cost** (`rrbench.py offcost`, this tree against
+3ccaaea5d, frames 20-23 of the planet scene, instruction by instruction):
+VID `vid_hud` +60 (the `RRSI_CONS` compare, in a pass that saw the block
+move), `vid_derive` +54 (the `RRSIF_NOTGT` compare for the dark well),
+`vid_kbar` +40 on CGA (the reverse's sign, a bar that changed), SHL's
+`sh_keys` +46 (the Esc check - since moved to Esc's own path, 0), and a
+VID line the listing does not resolve, +20 to +44: about 150 to 200 cycles
+of a 300,000-cycle frame, every one of them the cockpit's new items, none
+NAV's (a Skirmish never loads it).
+
+**Bytes** (`rrbudget.py`): NAV 18,841 of image + 1,950 of bss, **84.6% of
+slot M2** - over the 75% the plan asks of a module (90% fails the build):
+the screens are 8.9KB of it (the text engine and the two forms 5.3KB, the
+map 2.0KB, the dock 0.4KB, the layouts, the small font and the labels
+1.0KB). The panel's text is not in it (the TEXT part, 2,997 bytes in
+MODELS). The module cache's row 1 is 40KB (was 32): NAV no longer fitted
+beside a lone Hercules' or a VGA's R3D; the launch claim 306KB of the 440KB
+ceiling, the tightest machine 17.5KB of cache spare. VIDH 88.9%, VIDC 70.1%,
+VP 79.9%, SHL 59.8% (`sh_sbuf` + 512 for F9's system record), SND 61.6%,
+the spine 71.4%. **Owed**: NAV's screens into a module of their own - X2
+grown to about 12KB, or a third mode slot - before N7 adds to NAV.
+
+**By keys, the screenshots** (the wave's scratch `n6/look/run1/`): the
+station's hail raised at the start (`HIGHDOCK C:ANSWER`, the TGT well
+dark), C, the teletype, the choices, `REQUEST DOCKING` -> the dock screen,
+Esc; N, the nose on CINDER and its console form; Tab to REFINERY, S: the
+station turning; MERIDIAN: the phase-lit planet; M: the map, Down twice to
+GORSE, J: the spool and the jump from the map, the arrival; a spawned
+gunship: `KRAG C:ANSWER`, the fight's console form for 8 s, the console
+put back - on all three adapters.
+
+**Not run**: kern_mega; 86Box; an EGA; a Skirmish S (NAV is not loaded in
+a Skirmish: the fight's console form is a SYSTEM fight's); the pirate's
+hail answered in the viewfinder on the glass after this round's changes
+(it was, CGA, before the drop-out pin); paging (every KESTREL entry is one
+page); a recording made with F9 in a SYSTEM flight replayed by
+`rrnav.play_system` (the writer is built; no run saved one); the dock's
+launch (not built).

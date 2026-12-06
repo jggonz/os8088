@@ -38,6 +38,8 @@ NVP_HDELAY  equ 73              ; a station's hail: 2 s after the arrival
 NVP_PDELAY  equ 36              ; a pirate's: 1 s after the interception
 NVP_HLIFE   equ 546             ; ...and stands 15 s unanswered
 NVP_TTN     equ 3               ; a hail's teletype: characters a frame
+NVP_DWELL   equ 27              ; a POI's console form: the crosshair on it
+                                ; 0.75 s first
 NVP_FW      equ 0               ; a line's FLOW: fields
 %define LY(x) (x)
 
