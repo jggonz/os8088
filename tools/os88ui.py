@@ -264,6 +264,15 @@ class UI:
         self.sym = sym if sym is not None else m.sym
 
     # --- primitives ---------------------------------------------------------
+    # os88marty's idle test and wait, as METHODS so that an adapter over
+    # another emulator (tests/hma286.py's BoxUI: 86Box, no MartyPC status or
+    # cycle counter) answers them on its own clock, as it does `_wait`
+    def _ui_idle(self, lock=True):
+        return os88marty.ui_idle(self.m, lock)
+
+    def _ui_done(self, what, **kw):
+        return os88marty.ui_done(self.m, what, **kw)
+
     def _S(self, name):
         return self.sym(name)
 
@@ -336,7 +345,7 @@ class UI:
             self.settle()                   # state wait (wirefleetlink.py).
             return self                     # Otherwise ui_done reads any
                                             # machine with read() (rdxms.py)
-        os88marty.ui_done(self.m, "the desktop to finish drawing")
+        self._ui_done("the desktop to finish drawing")
         if frames:
             os88marty.guest_sleep(self.m, frames)
         return self
@@ -367,7 +376,7 @@ class UI:
                           "seconds - nothing stored it, so nothing read it"
                           % (name, cap))
         if done:
-            os88marty.ui_done(self.m, "the UI to finish with %s" % name,
+            self._ui_done("the UI to finish with %s" % name,
                               limit=limit)
         return self
 
@@ -384,7 +393,7 @@ class UI:
         os88marty.text_taken(self.m, text,
                              what="the guest to take %r" % text[:20])
         if done:
-            os88marty.ui_done(self.m, "the UI to finish with %r" % text[:20],
+            self._ui_done("the UI to finish with %r" % text[:20],
                               limit=limit)
         return self
 
@@ -678,7 +687,7 @@ class UI:
                 # has finished with the first, and is sent only if the window
                 # is still there with the machine idle.
                 try:
-                    os88marty.ui_done(self.m, "the close of %r to be dealt "
+                    self._ui_done("the close of %r to be dealt "
                                       "with" % w.title, limit=limit)
                 except MartyError:
                     pass
@@ -1517,10 +1526,10 @@ class UI:
                     return True
                 spent = (self.m.status()["cycles"] - c0) / os88marty.GUEST_HZ
                 if spent >= T_STEP:
-                    if os88marty.ui_idle(self.m, False):
+                    if self._ui_idle(lock=False):
                         return False
-                    os88marty.ui_done(self.m, "the UI task to take the "
-                                      "arrow key", cap=T_NAV, lock=False)
+                    self._ui_done("the UI task to take the arrow key",
+                                  cap=T_NAV, lock=False)
                     return (self.scroll(win), sel()) != was
                 time.sleep(POLL)
 
@@ -1686,7 +1695,7 @@ class UI:
         # whole guest seconds - 2.7 at 1,000 entries - so the quiesce above
         # ended inside it and this reported the FIRST pass's 32. fmv_load is
         # ui_task's, so ui_task asleep is the mount over.
-        os88marty.ui_done(self.m, "the mount %r to finish" % name)
+        self._ui_done("the mount %r to finish" % name)
         self._say("open %s -> %d entries" % (name, len(self.listing(win))))
         return self._refresh(win)
 
