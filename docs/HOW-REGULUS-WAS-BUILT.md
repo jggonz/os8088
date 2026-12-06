@@ -953,10 +953,97 @@ work, where the next sighting's dump should go.
 title (no cockpit under it), SETUP, a Skirmish, a SYSTEM flight, the map,
 and Esc back to a whole desktop.
 
+## 2026-12-06 - Sized for growth: slot M3 and NAV's screens moved (`RR_ABI` 17)
+
+The entry above refused to move NAV's screens. The owner answered the same
+day: *"For space: take a look at the plan, I specifically asked for a
+design so we were not constantly skipping features and scrimping for
+space. Are the renderers really all at 64k? Are they sharing data they
+shouldn't?"* So the budgets were reworked rather than squeezed again.
+
+**The sizes** (REGULUS-SPEC 2):
+
+- slot W2 32 -> 44KB and slot V 16 -> 20KB, so no renderer and no video
+  module is over the 75% warning line any more;
+- a new slot **M3** (20KB), the ninth, added at the end so no other slot's
+  number moved;
+- the cache rows 64 + 48KB, sized so that every machine keeps at least
+  24KB spare (the gate's warning moved from 16 to 24KB).
+
+The launch claim went from 306KB to **358KB**, against the 440KB ceiling.
+
+**The move** (REGULUS-SPEC 17.21). The screens - the keys, the panel, the
+hails, the map and the dock screen - are now module **SCR** in slot M3.
+What the earlier entry found still held: the screens are not a leaf, and
+they run inside SYSTEM's own frame. The design answers each point:
+
+- *Twelve ways in*: SCR's FRAME is a stage of its own in every row with
+  NAV, run just before NAV's, so none of those entries is a call any more.
+- *About 160 shared symbols*: NAV's equates went into `rrnavq.inc` and the
+  arithmetic both draw with into `rrnavm.inc`, shared as source. What
+  really crosses the line at run time is ten bytes, the LINK in SCENE: the
+  hail held, the map's J and choice, a viewfinder just closed, and the
+  viewfinder's planet.
+- *The key queue's second reader* moved to slot M3 (`RRMF_KEYM3`).
+- *The room*: M3 is a slot of its own, not X2.
+
+The debug block grew a slot word and a slot byte, so every field after
+`RRDB_SLOTID` moved. That, and the new slot, is why `RR_ABI` went from 16
+to 17. `RR_SIMVER` did not move.
+
+| module | before | after |
+|---|---|---|
+| NAV (M2, 24KB) | 85.9% | **43.7%** (56.2% with 3KB kept for the system generator) |
+| SCR (M3, 20KB) | - | 66.7% |
+| VIDH (V, now 20KB) | 89.0% | 71.2% |
+| VP | 80.1% | 64.0% |
+| R3DK (W2, now 44KB) | 87.0% | 63.3% |
+| R3DH | 84.5% | 61.5% |
+| R3DP | 84.2% | 61.3% |
+| R3DC | 79.2% | 57.6% |
+
+Every module is now under 75%. The tightest machine (a Hercules beside a
+colour card) holds 86,864 bytes in the cache and keeps 27,824 spare.
+
+**The owner's two questions, answered from the build:**
+
+- *Are the renderers at 64KB?* No. The largest module, image and bss, is
+  R3DK at 28,498 bytes. A segment is 65,536. The largest thing near 64KB
+  is cache row 0, at 64,400 of 65,536, and a row is filled first-fit, so
+  that is by design.
+- *Is anything held twice?*
+  - The renderer's tables and models live in each R3D build's own image,
+    and a machine loads one R3D build, so they are held once. TABLES holds
+    the cockpit ART (6,303 bytes), not R3D's tables.
+  - MODELS (16KB) holds the panel TEXT (2,997 bytes at 0) and, from 5,120
+    up, the console form's save-under, up to 11KB. It is in use, not
+    3KB of 16.
+  - The kernel's 8x8 glyphs (512 bytes) are copied into the bss of each
+    module that draws text: the video module, SHL, SCR and DBG. With all
+    four loaded that is four copies, 2KB, where one would do: 1.5KB more
+    than needed.
+  - The split itself made one copy: `rrnav.py`'s tables (2,085 bytes), the
+    shared arithmetic (845) and R3D's geometry table (54) are in both NAV
+    and SCR, about 2.9KB twice in the cache.
+  - Slot X1 is 16KB for a DBG of 4,135 bytes, and slot X2 (8KB) has no
+    occupant because REC is not built. These are the 20KB to look at
+    first if the claim must come down; they were not taken back silently.
+
+**Tested**: the fast tier; `rrbudget`; the fourteen Regulus rows (one,
+`regulusmods`, needed SCR in its module list). Red-tested:
+`regulusnavkeys` goes red with the map's J taken out of the link. **Not
+covered**: no row checks a hail on NAV's message line, before or after the
+move - breaking the link's hail word left every row green.
+
+**Not done**: S scan in a Skirmish. A Skirmish could now load SCR into M3
+on demand, but what the panel says about a Skirmish's target, and how its
+object view is drawn, are not specified.
+
 ## Where it stands now (2026-12-06)
 
-The merged tree is green. The fast tier passes, and `rrbudget` passes
-with warnings only. `checkdocs` passes. The fourteen Regulus rows passed
+The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
+passes, and `rrbudget` passes with no warning: every module is under 75%
+and every machine keeps over 24KB of cache spare. `checkdocs` passes. The fourteen Regulus rows passed
 in two of three runs; the one failure was a renderer intermittent (see
 the entry above). That entry also gives the causes of the earlier
 failures.
@@ -966,8 +1053,8 @@ Still owed from the spec's lists (17.16, 17.20):
 - NAV's own tones beyond the refusal's;
 - the dock's launch;
 - a choice's outcome that changes the run;
-- NAV's screens moved out of slot M2, which is blocked
-  (REGULUS-SPEC 17.20.1).
+- S scan in a Skirmish (SCR can now be loaded into slot M3 for it; the
+  panel's text for a Skirmish target is not specified).
 
 ## The owner's newest decision: no authored second system (nav plan 18.4)
 
@@ -1035,8 +1122,8 @@ flicker and pacing - has not been run.
 As the plans and the newest decision put it, in order:
 
 1. Explain the two renderer exactness intermittents (2026-12-06 entry).
-2. NAV's screens into a module of their own. This is a design first
-   (REGULUS-SPEC 17.20.1), best taken with the generator.
+2. S scan in a Skirmish, now that the screens are a module of their own
+   (REGULUS-SPEC 17.21).
 3. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
    (nav plan 18.4), then props (nav plan Wave N7, less its second system).
 4. Wave N8: the navigation scenes measured on the three machines, the

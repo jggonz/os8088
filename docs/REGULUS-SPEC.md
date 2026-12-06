@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 17 (slot M3, 17.21).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -49,40 +49,68 @@ slot X1: section 16), which is loaded only when it is asked for, and
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): eight slots, five shared segments and the module cache's
+(SPEC.md 20.12): nine slots, five shared segments and the module cache's
 two rows, every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
-launch the game asks the kernel for no memory. Rows, in order:
+launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 
 | row | what | KB | constant |
 |---|---|---|---|
-| 0 | slot **V** - `VID` | 16 | `RRS_V` |
+| 0 | slot **V** - `VID` (and its alternates VP, VIDC) | 20 (16 until `RR_ABI` 17) | `RRS_V` |
 | 1 | slot **W1** - world simulation (`FLT`) | 28 | `RRS_W1` |
-| 2 | slot **W2** - world renderer (`R3D`) | 32 | `RRS_W2` |
+| 2 | slot **W2** - world renderer (`R3D`, four builds) | 44 (32 until `RR_ABI` 17) | `RRS_W2` |
 | 3 | slot **M1** - mode module (`SHL`; later `GAL`, `STN`, ...) | 24 | `RRS_M1` |
 | 4 | slot **S** - `SND` | 12 | `RRS_S` |
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
-| 6 | slot **X2** - `REC` | 8 | `RRS_X2` |
+| 6 | slot **X2** - `REC` (not built: the slot is idle, see below) | 8 | `RRS_X2` |
 | 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 24 | `RRS_M2` |
-| 8 | STATE | 8 | `RRSEG_STATE` |
-| 9 | SCENE | 2 | `RRSEG_SCENE` |
-| 10 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 11 | TABLES | 8 | `RRSEG_TABLES` |
-| 12 | MODELS | 16 | `RRSEG_MODELS` |
-| 13 | the MODULE CACHE, row 0 (section 7.4) | 56 | `RR_CACHE0_KB` |
-| 14 | the module cache, row 1 | 40 (32 until Wave N6) | `RR_CACHE1_KB` |
-| 15..26 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC | - | - |
-| 27 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
-| 28 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
+| 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21; `RR_ABI` 17) | 20 | `RRS_M3` |
+| 9 | STATE | 8 | `RRSEG_STATE` |
+| 10 | SCENE | 2 | `RRSEG_SCENE` |
+| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 12 | TABLES | 8 | `RRSEG_TABLES` |
+| 13 | MODELS | 16 | `RRSEG_MODELS` |
+| 14 | the MODULE CACHE, row 0 (section 7.4) | 64 | `RR_CACHE0_KB` |
+| 15 | the module cache, row 1 | 48 | `RR_CACHE1_KB` |
+| 16..28 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC, SCR | - | - |
+| 29 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
+| 30 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
 
-Slot M2 is the last slot (number 7) so that no other slot's number moved
-when it arrived; the shared segments follow the slots in the part table.
+Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
+slot's number moved when each arrived; the shared segments follow the slots
+in the part table.
 
-The launch claim is **306KB** plus the spine: 210KB of slots and shared
-segments and the 96KB module cache (298KB and 88KB until Wave N6, whose
-NAV - 18.8KB of image with its screens - could not be brought into a 32KB
-second row beside a lone Hercules' or a VGA's R3D: the row is 40KB). `RR_ABI` 9's was 242KB; Phase 2 added
-slot M2 (24KB) and the cache's second row (32KB).
+The launch claim is **358KB** plus the spine: 246KB of slots and shared
+segments and the 112KB module cache. **`RR_ABI` 17 sized it for growth
+rather than for the day** (the owner, 2026-12-06: *"I specifically asked
+for a design so we were not constantly skipping features and scrimping for
+space"*): W2 32 -> 44KB and V 16 -> 20KB, so no renderer or video module is
+over the 75% line; slot M3 (20KB) for NAV's screens, so NAV proper is under
+60% of M2 with 3KB kept for the system generator; and the cache rows sized
+so that EVERY machine keeps at least 24KB spare beside all it loads
+(`rrbudget.py`'s `CACHE_SPARE_KB`). Before it the claim was 306KB (210 + 96,
+`RR_ABI` 11 to 16), 298KB until Wave N6, and 242KB at `RR_ABI` 9.
+
+What a slot holds at `RR_ABI` 17 (image + bss, `make regulus`'s table):
+
+| slot | KB | occupant(s), image + bss | worst share |
+|---|---|---|---|
+| V | 20 | VID 14,574; VP 13,116; VIDC 11,483 | 71.2% |
+| W1 | 28 | FLT 16,030 | 55.9% |
+| W2 | 44 | R3DH 27,696; R3DP 27,600; R3DK 28,498; R3DC 25,967 | 63.3% |
+| M1 | 24 | SHL 15,817 | 64.4% |
+| S | 12 | SND 7,619 | 62.0% |
+| X1 | 16 | DBG 4,135 | 25.2% |
+| X2 | 8 | (nothing: REC is not built) | - |
+| M2 | 24 | NAV 10,741 (+ 3KB reserved for the system generator: 56.2%) | 43.7% |
+| M3 | 20 | SCR 13,654 | 66.7% |
+
+No module is near a segment's 64KB: the largest image + bss is R3DK's
+28,498 bytes, and the largest a cache row holds is 64,400 of its 65,536.
+X1 (DBG at a quarter of 16KB) and X2 (8KB with no occupant) are the two
+idle allocations, 20KB between them; they are kept for REC and a fuller
+DBG rather than taken back silently, and are the first place to look if
+the claim must come down.
 
 **The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
 the owner named as the one to assume: 640KB, kern_big, with SOUND.DRV (no
@@ -97,8 +125,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
 | **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
-| the launch claim 298, the spine's region 8.5 | 306.5 |
-| **headroom under the ceiling** | **133.5** |
+| the launch claim 358 (`RR_ABI` 17; 298 when measured), the spine's region 8.5 | 366.5 |
+| **headroom under the ceiling** | **73.5** |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -112,7 +140,7 @@ PRESSURE to nothing - which is why the ceiling keeps 32KB back for it
 rather than counting on it. The margin is for what that boot did not have: a
 mounted hard-disk volume's FAT window, a Sound Blaster's buffers. The same
 arena on MartyPC's 640KB machines with no driver: 544 to 546KB, and the
-door's `RRI_FREE` after the launch claim 238.0KB (CGA, VGA) and 240.5KB
+door's `RRI_FREE` after that day's 298KB launch claim 238.0KB (CGA, VGA) and 240.5KB
 (Hercules). NOT run: the game launched on the QEMU machine itself (the
 figure is the heap map's, less the claim); a real hard-disk volume mounted.
 
@@ -310,7 +338,7 @@ calls neither, so the nesting is one deep.
 | 12 | `RRSV_FMREL` | - | every channel off, the chip given back |
 | 13 | `RRSV_OPLW` | DS:SI = CX `{register, value}` pairs | ONE `SNDV_OPLW`; AX = pairs written, CF=1 AX = `SNDE_*` |
 | 14 | `RRSV_SNDWAKE` | BL = an `RRSEG_*` (0FFh none), DI = an offset | slot S's wake word (section 14.2) |
-| 15 | `RRSV_KEY` | - | AX = the caller's next key of the key queue (int 16h's AX), 0 none: slot M2 has a place of its own in the queue and every other caller M1's, told by the caller's DS (section 6.2) |
+| 15 | `RRSV_KEY` | - | AX = the caller's next key of the key queue (int 16h's AX), 0 none: slot M3 (M2 until `RR_ABI` 17) has a place of its own in the queue and every other caller M1's, told by the caller's DS (section 6.2) |
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
 | 18 | `RRSV_PAGE` | AL = a display page, `\| RRP_NOW` (80h) for no wait | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); with `RRP_NOW` (`FSXP_NOW`, SPEC.md 53.10.1) selected and returned at once - a Hercules shows it then, a CRTC at the next retrace, which `RRSV_LATCH` waits for. CF=1 refused (sections 8.3, 8.4) |
@@ -597,17 +625,19 @@ stages SND's `SERVICE` runs when a rate period is owed (section 14.2).
 occupied, the spine DRAINS the BIOS key ring every frame into a queue of 8
 (the rest dropped), Esc included - what a key does is a mode module's.
 Otherwise the ring carries the spine's one key: **Esc** leaves. The queue
-has TWO READERS, the mode slots: `RRSV_KEY` gives its caller the next key
-it has not had, slot M2 from a place of its own (the caller is told by its
-DS) and everyone else from M1's. The OWNER is M1, or M2 in a mode with
-`RRMF_KEYM2` (the map, a docked screen, the panel): each frame the keys the
-owner has read are taken off the queue; the other slot sees what is there
-when its own stage runs, so it reads to the queue's end each frame, and its
-stage is before the owner's in the row (`M2.FRAME` before `M1.FRAME` in
-`SYSTEM` and `JUMP`). At a mode change a key EITHER slot has read counts as
-read by both - the new owner must not take the Esc that left the old
-owner's screen. So in a system SHL keeps Esc, F9 and the F keys exactly as
-in a fight, and NAV takes M, S and C from the same queue.
+has TWO READERS: `RRSV_KEY` gives its caller the next key it has not had,
+slot M3 (NAV's screens, 17.21) from a place of its own (the caller is told
+by its DS) and everyone else from M1's. (Slot M2's until `RR_ABI` 17, when
+the keys went with the screens.) The OWNER is M1, or M3 in a mode with
+`RRMF_KEYM3` (`RRMF_KEYM2` until `RR_ABI` 17: the map, a docked screen,
+the panel): each frame the keys the owner has read are taken off the
+queue; the other slot sees what is there when its own stage runs, so it
+reads to the queue's end each frame, and its stage is before the owner's
+in the row (`M3.FRAME` before `M1.FRAME` in `SYSTEM` and `JUMP`). At a
+mode change a key EITHER slot has read counts as read by both - the new
+owner must not take the Esc that left the old owner's screen. So in a
+system SHL keeps Esc, F9 and the F keys exactly as in a fight, and the
+screens take M, S and C from the same queue.
 
 **F10** is the spine's in EVERY mode and is never queued: it loads DBG into
 slot X1, or unloads it and sets the video mode afresh (`rr_video`), so VID's
@@ -1166,8 +1196,13 @@ launch in words.
    rule of its own and is left out of the pattern rule.)
 4. A mode row that names it, or a request that loads it. A new SLOT is a
    row of the carve, `RRS_*` and its size in `rrabi.inc`, `rr_slotkb`, a
-   word of the debug block, and the slot's name in `tools/rrbudget.py`,
-   `tools/rrprobe.py`, DBG's `dg_slotn` and `t_regulus_budget`.
+   word of the debug block (and a byte of `RRDB_SLOTID`: every field after
+   them moves, so the debug block's `RRDB_*` from `RRDB_SLOTID` on are
+   renumbered and `RR_ABI` bumps), the occupant macros' width (`RR_ALL`,
+   `RR_ALLN`), and the slot's name in `tools/rrbudget.py`,
+   `tools/rrprobe.py`, DBG's `dg_slotn` and `dg_vch`, and
+   `t_regulus_budget` (its `SLOTS` and `CLASS_VERBS`). Slot M3 (17.21) is
+   the worked example.
 5. A cache row's size if `tools/rrbudget.py` says the cache no longer holds
    what one machine loads (section 7.4).
 
@@ -1177,9 +1212,9 @@ Nothing else changes, because modules never call each other.
 
 **The modules this machine loads are held EXPANDED in the launch claim and
 no load inside the bracket reads the disk, on any kernel** (6.3). The
-cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 56KB and 40KB,
-`RR_CACHE0_KB` and `RR_CACHE1_KB`, 96KB (row 1 was 32KB until Wave N6) -
-and a DIRECTORY over them. Their
+cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 64KB and 48KB,
+`RR_CACHE0_KB` and `RR_CACHE1_KB`, 112KB (56 + 40 from Wave N6 to
+`RR_ABI` 16, and 56 + 32 before it) - and a DIRECTORY over them. Their
 words are in `rr_segd` after the shared segments and in `rr_rlist`, so a
 real-mode bracket on kern_mega reaches each at its paragraph; they are not
 shared segments and no module sees them.
@@ -1200,7 +1235,7 @@ was last stored or loaded. `RRDB_CTOP` is each row's paragraphs in use.
 | class | modules | rule |
 |---|---|---|
 | `RRMC_PIN` | what every bracket of this machine runs: its slot V and W2 alternates, FLT, SND, SHL | cached at the door, never evicted |
-| `RRMC_KEEP` | mode and tool modules: NAV, DBG; later GAL, STN, OUT, MIS | cached at the door while it fits beside the rest; evicted **least recently LOADED first** |
+| `RRMC_KEEP` | mode and tool modules: NAV, SCR, DBG; later GAL, STN, OUT, MIS | cached at the door while it fits beside the rest; evicted **least recently LOADED first** |
 
 **The fill** (`rr_cfill`, at every door, before the mode's loads; the slots
 are all empty at a door): every directory row that is this machine's
@@ -1264,11 +1299,24 @@ a PIN module is not held after the fill, when a KEEP module could not be
 brought in by a miss with every other KEEP image evicted, or when a row is
 over 64KB; it prints a FORECAST when a KEEP module does not fit beside the
 rest (the day a miss can happen), and a WARNING when the tightest machine
-has under 16KB to spare. `t_regulus_budget` is its second reader, with a
+has under 24KB to spare (`CACHE_SPARE_KB`; 16KB until `RR_ABI` 17). `t_regulus_budget` is its second reader, with a
 model of its own.
 
-**What each machine holds** (`RR_ABI` 11: Wave 7's cockpit merged, NAV a
-313-byte stub), of 90,112:
+**What each machine holds** (`RR_ABI` 17: every module the machine loads,
+NAV and SCR included, held at the door), of 114,688 (64 + 48KB):
+
+| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
+|---|---|---|---|---|---|---|
+| a lone Hercules (8.4) | VIDH | R3DK | 64,304 | 22,464 | 27,920 | 26,688 |
+| a Hercules beside a colour card | VIDH | R3DH | 64,400 | 22,464 | 27,824 | 26,688 |
+| CGA | VIDC | R3DC | 64,288 | 19,584 | 30,816 | 29,568 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 63,888 | 22,464 | 28,336 | 26,688 |
+
+A third row stays a constant and a part row away, as the size of a future
+module asks; no row is over its 64KB. The history below is kept for the
+measurements taken against it.
+
+At `RR_ABI` 11 (Wave 7's cockpit merged, NAV a 313-byte stub), of 90,112:
 
 | machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
 |---|---|---|---|---|---|---|
@@ -1595,18 +1643,22 @@ window with no symbol map.
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | 8 x dw: a slot's data segment, 0 when empty |
-| 44 `RRDB_SLOTID` | 8 x db: its occupant's id |
-| 52 `RRDB_FSXM` | db the mode, FFh outside the bracket |
-| 53 `RRDB_CROSS`, 54 `RRDB_NTICK` | db: crossings and ticks of the last frame |
-| 55 `RRDB_NMOD` | db rows of the module directory and of the cache directory |
-| 56 `RRMB_CMD`, 57 `RRMB_SEQ`, 58 `RRMB_ARG0`, 60 `RRMB_ARG1`, 62 `RRMB_RES0`, 64 `RRMB_RES1` | the mailbox |
-| 66 `RRDB_TRACE` | dw |
-| 68 `RRDB_INFO`, 70 `RRDB_CDIR` | dw each: the offset in this segment of the INFO record (5.2) and of the cache directory (7.4) |
-| 72 `RRDB_CTOP` | 2 x dw: paragraphs in use of each cache row |
-| 76 `RRDB_MDIR` | dw the module directory's offset (7.1) |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
+| 46 `RRDB_SLOTID` | 9 x db: its occupant's id |
+| 55 `RRDB_FSXM` | db the mode, FFh outside the bracket |
+| 56 `RRDB_CROSS`, 57 `RRDB_NTICK` | db: crossings and ticks of the last frame |
+| 58 `RRDB_NMOD` | db rows of the module directory and of the cache directory |
+| 60 `RRMB_CMD`, 61 `RRMB_SEQ`, 62 `RRMB_ARG0`, 64 `RRMB_ARG1`, 66 `RRMB_RES0`, 68 `RRMB_RES1` | the mailbox |
+| 70 `RRDB_TRACE` | dw |
+| 72 `RRDB_INFO`, 74 `RRDB_CDIR` | dw each: the offset in this segment of the INFO record (5.2) and of the cache directory (7.4) |
+| 76 `RRDB_CTOP` | `RR_NCROW` (2) x dw: paragraphs in use of each cache row |
+| 80 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
-**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 176,
+(`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
+slot; `rrabi.inc` fails the assembly when the arrays overlap the fields
+after them. Host tools read the offsets from `rrabi.inc`, never a number.)
+
+**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 178,
 a dw right after the block): the rate periods the hook has counted that the
 sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
@@ -4095,16 +4147,17 @@ spine mode requests.
 | 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `combat`; its result: `victory` / `death` |
 | 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` | `title` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` | `combat` |
-| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first; an enemy present: `combat` (14.3) |
-| 6 | `JUMP` | `M2.TICK` | `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
-| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `system`, not restarted (`combat` mid-fight) |
-| 8 | `DOCK` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `station` |
-| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` | `system`, not restarted (`combat` mid-fight) |
+| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first; an enemy present: `combat` (14.3) |
+| 6 | `JUMP` | `M2.TICK` | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
+| 7 | `MAP` | - | `M3.FRAME` | `SPKMUS`, `KEYS`, `KEYM3` | `system`, not restarted (`combat` mid-fight) |
+| 8 | `DOCK` | - | `M3.FRAME` | `SPKMUS`, `KEYS`, `KEYM3` | `station` |
+| 9 | `PANEL` | - | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM3` | `system`, not restarted (`combat` mid-fight) |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
-leave slots X1, X2 and M2 as they are: a Skirmish never names NAV, so it
-never loads it and never runs a stage of it. Rows 5-9 (a system's) name
-the same five and NAV in slot M2. Every row names every module a flight
+leave slots X1, X2, M2 and M3 as they are: a Skirmish never names NAV or
+its screens, so it never loads them and never runs a stage of them. Rows
+5-9 (a system's) name the same five, NAV in slot M2 and its screens (SCR,
+17.21) in slot M3. Every row names every module a flight
 needs, so a mode change inside a bracket is at most a copy out of the
 cache.
 
@@ -4112,14 +4165,16 @@ cache.
 `JUMP`): SHL's FRAME is a stage, so F9 saves, F1..F8 change an option and
 say so in the NOTE, and Esc is SHL's; F10 is the spine's in every mode.
 Run in `SYSTEM` and `JUMP` on the three machines (17.17). `MAP`, `DOCK` and
-`PANEL` tick nothing and have no SHL stage: their keys are NAV's
-(`RRMF_KEYM2`), Esc included, and a flight saved on leaving them is the
+`PANEL` tick nothing and have no SHL stage: their keys are the screens'
+(`RRMF_KEYM3`), Esc included, and a flight saved on leaving them is the
 same flight.
 
 **`SYSTEM`'s order.** NAV ticks BEFORE FLT: its spool's autopilot
 substitutes the input word (`RRSV_SETINP`) FLT then flies by. `M2.FRAME` is
 after `W1.FRAME` - FLT writes the packet, NAV adds its markers and its flag
-(17.9) - and before `M1.FRAME` (the key queue: 6.2). In `JUMP` NAV writes
+(17.9) - and `M3.FRAME` is just before it (the screens' keys and hails go
+into the link NAV's frame reads, 17.21) and before `M1.FRAME` (the key
+queue: 6.2). In `JUMP` NAV writes
 the whole packet. `JUMP` has no `VSET`: it is entered from `SYSTEM` and the
 cockpit stands. `PANEL` is the row for a panel that takes the VIEW (17.12):
 its owner writes the packet - an object in a sub-window, or nothing - and
@@ -5398,6 +5453,14 @@ ran, db `RRDF_RESUME` as INIT saw it, db the overlay flag, db last tick's
 bits, db the mode at its last FRAME. N4's NAV keeps these (its "last
 tick's bits" is the block's `keys`); its own bss follows them.
 
+**Since `RR_ABI` 17 the screens are not NAV's** (17.21): NAV keeps the
+tick, the packet and its markers, the message line and the backdrops
+(10,674 bytes of image and 67 of bss, 43.7% of M2); the keys, the panel,
+the hails, the map and the dock screen are SCR's, in slot M3. SCR keeps a
+report block of the same layout at its own image's end (its FRAMEs, its
+keys, the last key, INIT, `RRDF_RESUME`, the mode), and NAV's keys and
+last-key words stay 0.
+
 ### 17.12 The panel: scans and communications
 
 A PANEL shows more than the 20-cell message line can: a scan, a long
@@ -5606,7 +5669,8 @@ put back. The choice is XORed onto the plot - a bracket and a dotted line
 from you - so Up and Down redraw two list lines, the info and the
 bracket. **J engages from the map**: the choice becomes the block's
 selection and the first tick back in `SYSTEM` gets a J in its input word
-(`nv_mjump`, `RRSV_SETINP`: FLT records it). The choice becomes the
+(the link's `RRSL_MJUMP` and `RRSL_MCHO`, 17.21, read by NAV's tick;
+`RRSV_SETINP`: FLT records it). The choice becomes the
 selection IN that tick, not in the map's frame, and as an EVENT
 (`EVT_SELECT`, 17.14) written into FLT's ring ahead of the J'd word, so a
 map-engaged flight replays (2026-12-06; `tests/regulusnavkeys.py` saves
@@ -6150,34 +6214,83 @@ Since then (2026-12-06): F9 in a SYSTEM flight writes the system record
 and `rrnav.play_system` replays it (`regulusnavkeys`, CGA leg, 17.14); a
 map jump's choice is a recorded EVENT (17.14, `RR_SIMVER` 11).
 
-#### 17.20.1 NAV's screens: why the move is not made yet (2026-12-06)
+#### 17.20.1 NAV's screens: first measured for the move (2026-12-06)
 
-The screens were measured for the move and the move was **not made**,
-because they are not a leaf NAV calls into:
+The screens were measured for a move out of NAV, found not to be a leaf
+NAV calls into, and the move was first refused under the slot sizes of the
+day: they run inside SYSTEM's own frame (the console form and the hails),
+NAV's core called twelve of their entry points, about 160 NAV symbols were
+named across the line, the key queue's second reader was NAV's, and slot
+X2 (8KB) could not hold their 8.2KB with their bss, beside a cache whose
+tightest machine had 15,264 bytes spare. NAV then stood at 85.9% of M2.
+The owner's direction the same day (17.21's head) changed the sizes, and
+17.21 is the move as made.
 
-- **They run inside SYSTEM, not only in their own modes.** The console
-  form and the hails are drawn and keyed in SYSTEM's own tick and frame
-  (17.12.1), so a module holding them would have to be resident for every
-  SYSTEM row, beside NAV, not swapped in for MAP, DOCK and PANEL alone.
-- **Twelve ways in.** NAV's core calls the console update, the hail
-  update, the SYSTEM keys, the page geometry, the answer and fight-answer
-  forms, and the three screens' frame and key routines. Modules never call
-  each other (2), so each would become a spine stage or a verb.
-- **About 160 NAV symbols named the other way**: some 60 bss cells shared
-  both ways (the map's choice and its jump request, the form, the hails'
-  timers ...) and the arithmetic and text helpers the screens draw with,
-  which would be duplicated as shared source.
-- **The key queue's second reader** is NAV's, wired to slot M2's DS.
-- **The room**: the screens are about 8.2KB of NAV's image; slot X2 is
-  8KB, so a home for them is X2 at about 12KB or a third mode slot, and
-  the tightest machine's cache spare is already 15,264 bytes, under the
-  16KB `make regulus` warns at.
+### 17.21 SCR: NAV's screens in slot M3 (`RR_ABI` 17)
 
-So the move is a design of its own - which entries become stages, which
-cells move to a shared block - and is best taken with SYSTEM GENERATION
-(nav plan 18.4), which changes what NAV reads anyway. NAV stands at 85.9%
-of M2. A Skirmish's S scan waits on it: a Skirmish never loads NAV, and
-the viewfinder is NAV's.
+**Why.** The owner, 2026-12-06: *"I specifically asked for a design so we
+were not constantly skipping features and scrimping for space."* NAV at
+85.9% of its slot left no room for the system generator (18), and a
+Skirmish's S scan (17.12) waited on the viewfinder being somewhere a
+Skirmish could load. So the screens got a slot of their own, NAV stays
+in M2 with room to grow, and section 2's sizes were reworked for growth.
+
+**The module.** `apps/regulus/rrscr.asm`, id `RRM_SCR` 18, slot **M3**
+(the ninth, number 8, added at the end so no other slot's number moved),
+class `RRMC_KEEP`, 20KB. Six verbs: INIT, EXIT, INFO, SELFTEST,
+`RRV_M_TICK` (nothing: no row ticks it) and `RRV_M_FRAME`. 11,773 bytes
+of image and 1,881 of bss: 66.7% of the slot. It is NAV's Wave N6 code
+moved whole - `rrnavp.inc`, `rrnavp2.inc`, `rrnavp3.inc` are included by
+SCR now, not by NAV - with:
+
+| SCR's | what |
+|---|---|
+| INIT | `RRSV_TRACE` 'SC'; the 8x8 glyphs (`RRSV_GLYPHS`); the panel (`RRSI_CONS`, `RRSP_SERIAL`, `RRSP_STING`) and the LINK cleared |
+| EXIT | the panel put away (`RRSI_CONS`, `RRSP_SERIAL` 0) |
+| FRAME | the page geometry; the keys (its own place in the queue, 6.2: SYSTEM's, the map's, the dock screen's, the panel's); then by the mode - `MAP` the map, `DOCK` the dock screen, `PANEL` the viewfinder, `SYSTEM` and `JUMP` the hails and the console form; last, the hail it holds into the link |
+
+**What NAV keeps**: INIT's pack read and block, the tick, the packet and
+the markers, the note and the message line, the backdrops, and in `PANEL`
+the viewfinder's planet's DIRECTION (`nv_vpserve`, below), because the
+packet is NAV's.
+
+**Shared as SOURCE, never as a call** (section 3): `rrnavq.inc` NAV's
+equates (the block, the record, the scratch, the report block), `rrnavm.inc`
+the arithmetic both draw with (`nv_poi`, `nv_class`, `nv_isqrt`, `nv_sq3`,
+`nv_dot`, `nv_cos`, `nv_stop`, `nv_jpos`, `nv_zone` and its three shapes,
+`nv_sdec`), `rrnav.inc` (`tools/rrnav.py`'s tables: the generated data is
+in both images). NAV's core includes `rrtexteq.inc`, the TEXT part's
+labels without its bytes (grep'd out of `rrtext.inc` by the Makefile, as
+`rrsimeq.inc` is out of the simulation's).
+
+**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 10 bytes, outside every
+CRC: cosmetic or consumed the next tick):
+
+| offset | what | written by | read by |
+|---|---|---|---|
+| 0 `RRSL_HK` | dw the hail held: kind, entry (0: none) | SCR's FRAME, every frame | NAV's note (the message line's `<NAME> C:ANSWER`; a pirate hail's check) |
+| 2 `RRSL_HSAID` | db the hail has been answered | SCR's FRAME | NAV's note |
+| 3 `RRSL_MJUMP` | db the map's J, for the next SYSTEM tick | SCR (the map) | NAV's tick (cleared there) |
+| 4 `RRSL_MCHO` | db the map's choice (a POI) | SCR (the map) | NAV's tick: the selection, and `EVT_SELECT` (17.14) |
+| 5 `RRSL_VBACK` | db a viewfinder just closed: NAV's next SYSTEM frame redraws the backdrop | SCR (`nv_vclose`) | NAV's frame (cleared there) |
+| 6 `RRSL_VPOI` | db the viewfinder's planet (0FFh: none asked) | SCR (`nv_vplanet`) | NAV's `PANEL` frame, which takes it (0FFh back) |
+| 8 `RRSL_VTAN` | dw its tangent, for the direction | SCR | NAV's `PANEL` frame |
+
+**The stage order** (15.1): in every row with both, `M3.FRAME` runs just
+before `M2.FRAME`, so a hail SCR raises reaches NAV's message line the same
+frame, and a viewfinder's planet asked for in `PANEL` is in NAV's packet
+the same frame. `MAP` and `DOCK` run SCR alone. The key queue's second
+reader is M3's (`RRMF_KEYM3`, 6.2).
+
+**The cache**: SCR is `RRMC_KEEP` and every machine holds it beside NAV
+at the door (7.4's table), so entering a system is no miss.
+
+**A Skirmish's S scan** (17.12): a Skirmish's rows still name neither NAV
+nor SCR. A scan in a Skirmish would load SCR on demand into M3 (it holds no
+NAV state it cannot do without: the viewfinder's planet needs NAV's packet,
+a Skirmish's target does not), but the panel's text and the Skirmish's
+object view are not specified, so it is not built: it is the first user of
+this slot after the move.
 
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 
