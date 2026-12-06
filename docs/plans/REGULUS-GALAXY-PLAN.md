@@ -937,3 +937,25 @@ left it zero); the panel templates are entries of SPEC 17.12's shape with
 substitution codes, under five new field keys (3.6's labels were free
 text); the two places rrgal's proofs departed from rrnav's (3.8) are
 decided (SPEC 18.8.2: rrnav's checks move, rrgal's are the same ones).
+
+### 13.3 Decided by the owner (2026-12-06, later): death, the save key, scans
+
+These replace what sections 6, 11.1, 13.1 (Q5) and REGULUS-SPEC 18.12 say
+where they differ; the wave that builds the run (G4, G7) applies them.
+
+- **Death does not delete the save: it UPDATES it.** "Death ends the
+  current galaxy run. It shouldn't delete a save, just update it. They earn
+  currency to spend in a meta store that can let them get further easier
+  next run, when we get to that phase." So the save file holds a META part
+  (currency earned, later unlocks) that death writes, and a RUN part that
+  death ends (marked over, not removed). The meta store itself is Phase 6;
+  Phase 3 reserves the META bytes and writes the currency. The row
+  `regulus-gal-run` asserts "death ends the run and the save still loads
+  with the currency credited", not "death deletes the save".
+- **F9 stays the recording save while the game is being developed** ("F9 is
+  save replay. Though that is for debugging so maybe the final state can be
+  that?"). The save-now action therefore gets another key until release
+  (to be chosen in G4 from the keys REGULUS-SPEC 17.5 leaves free, and
+  shown on the galaxy map's key line); at release F9 may become save-now
+  and the recording save move to a debug key. Not decided further.
+- **Visited systems keep their scan** (confirmed).
