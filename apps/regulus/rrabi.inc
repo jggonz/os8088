@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 6           ; the spine refuses a module built with another
+RR_ABI          equ 7           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -29,7 +29,9 @@ RR_ABI          equ 6           ; the spine refuses a module built with another
                                 ; the sound's clock - every period to SERVICE,
                                 ; RRV_S_HUSH, RRSV_SNDPOLL, the sound-due word; 6:
                                 ; the options - the record at RR_OPT_OFF,
-                                ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE)
+                                ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE; 7: the
+                                ; combat extras - RRSC_FLASH, the marks, the
+                                ; RRSX block, RRIN_FLARE)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -156,8 +158,28 @@ RRSC_PITCH      equ RRSC_MOVE + 4   ;   nose right, nose up, right wing down
 RRSC_ROLL       equ RRSC_MOVE + 6   ;   (R3D clamps each to +-2048)
 RRSC_DSEED      equ RRSC_MOVE + 8   ; dw the dust's cosmetic generator, R3D's
                                 ; to keep; 0 = scatter the field afresh
-RRSC_SIZE       equ RRSC_MOVE + 10
-%if RRSC_SIZE > RR_SCENE_KB * 1024
+RRSC_SIZE       equ RRSC_MOVE + 10  ; (what R3D copies: the rest is after it)
+; THE PACKET'S EXTENSION (REGULUS-SPEC 11.1, RR_ABI 7), after RRSC_SIZE so
+; nothing above moves: what FLT publishes for the renderer's flash and the
+; missiles and flares. R3D reads it when it draws them (none does yet).
+RRSC_FLASH      equ RRSC_SIZE       ; db x RRSC_MAXOBJ: frames left to draw the
+                                    ; object in its FLASH ink (a hit on it);
+                                    ; 0 = as lit. An ink swap, never a redraw
+RRSC_NMARK      equ RRSC_FLASH + RRSC_MAXOBJ    ; db marks, 0..RRSC_MAXMARK
+RRSC_MARK       equ RRSC_NMARK + 2  ; RRSC_MAXMARK x RRSM_SIZE: a missile or a
+RRSC_MAXMARK    equ 4               ; flare, as a few pixels
+RRSM_X0         equ 0               ;   dw x, y: its head, view pixels
+RRSM_Y0         equ 2
+RRSM_X1         equ 4               ;   dw x, y: a missile's tail (two ticks
+RRSM_Y1         equ 6               ;   back); a flare's point again
+RRSM_KIND       equ 8               ;   db RRMK_*
+RRSM_INK        equ 9               ;   db an ink (material * 8 + shade)
+RRSM_SIZE       equ 10
+RRMK_MSL        equ 1               ; a missile
+RRMK_FLARE      equ 2               ; a flare
+RRMK_ENEMY      equ 80h             ; ...the enemy's (else the player's)
+RRSC_XEND       equ RRSC_MARK + RRSC_MAXMARK * RRSM_SIZE
+%if RRSC_XEND > RR_SCENE_KB * 1024
  %error "rrabi: the SCENE packet outgrew its segment"
 %endif
 RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
@@ -207,7 +229,44 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
-%if RRSC_SIZE > RRSI || RRSI + RRSI_SIZE + RRSI_NOTESZ > RR_SCENE_KB * 1024
+; THE COMBAT EXTRAS (REGULUS-SPEC 13.1.1, RR_ABI 7), after the NOTE: FLT's
+; FRAME writes them, raw, for what the cockpit will show - the ammunition, the
+; lock, the flash of a hit on the player, and a COMM for the portraits and
+; the taunts. Nothing reads them yet.
+RRSX            equ RRSI + RRSI_SIZE + RRSI_NOTESZ  ; the block's offset in SCENE
+RRSX_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
+RRSX_LOCK       equ 1           ; db the player's missile lock: 0 none, 1
+                                ;    locking, 2 locked (fire)
+RRSX_PAMMO      equ 2           ; db x 2: the player's rounds by mount (0 the
+                                ;    primary, 1 the alt); 0FFh: on energy
+RRSX_PFLARE     equ 4           ; db the player's flares
+RRSX_EFLARE     equ 5           ; db the enemy's flares
+RRSX_EAMMO      equ 6           ; db x 2: the enemy's rounds, as RRSX_PAMMO
+RRSX_FEV        equ 8           ; dw rrsim EV_* of every tick since the last
+RRSX_FEV2       equ 10          ; dw ...and EV2_*: packet, ORed (a one-tick
+                                ;    event is never missed between frames)
+RRSX_COMM       equ 12          ; db the last COMM (RRCM_*), 0 none yet
+RRSX_COMMN      equ 13          ; db its serial: bumped with every new COMM
+RRSX_PFLASH     equ 14          ; db frames left to flash the cockpit: the
+                                ;    player was hit (shield or hull)
+RRSX_WARN       equ 15          ; db RRSXW_*
+RRSX_PLOCK      equ 16          ; db the lock's count, 0..RRSX_LOCKT
+RRSX_LOCKT      equ 17          ; db rrsim LOCK_T: the count that locks
+RRSX_SIZE       equ 18
+RRSXW_MSL       equ 1           ; an enemy missile is chasing you
+RRSXW_LOCK      equ 2           ; the enemy's seeker has locked on you
+; COMMs, in the order FRAME prefers them (the first since the last packet):
+RRCM_DEATH      equ 1           ; the player's ship destroyed
+RRCM_KILL       equ 2           ; the enemy destroyed
+RRCM_E_JUMP     equ 3           ; the enemy jumped out
+RRCM_MSL_IN     equ 4           ; the enemy launched a missile at you
+RRCM_E_FLEE     equ 5           ; the enemy broke off (FLEE)
+RRCM_P_SHDOWN   equ 6           ; your shields went down
+RRCM_E_SHDOWN   equ 7           ; its shields went down
+RRCM_P_HURT     equ 8           ; you took a hull hit or a missile
+RRCM_E_HURT     equ 9           ; it did
+RRCM_DECOY      equ 10          ; a flare took a missile
+%if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
 %endif
 
@@ -560,7 +619,7 @@ RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's
 RRMB_NONE       equ 0xFFFF      ; RES0: nobody answers that command
 
 ; --- the input word: TICK's AX (REGULUS-SPEC 12.1; tools/rrsim.py IN_*) -----
-; The spine samples the held keys once a tick into these bits. Bits 11-15
+; The spine samples the held keys once a tick into these bits. Bits 12-15
 ; are reserved and the simulation ignores them.
 RRIN_PITCH_UP   equ 0x0001      ; Down arrow (nose up, the stick pulled back)
 RRIN_PITCH_DN   equ 0x0002      ; Up arrow
@@ -570,9 +629,10 @@ RRIN_ROLL_L     equ 0x0010      ; Q
 RRIN_ROLL_R     equ 0x0020      ; E
 RRIN_THR_UP     equ 0x0040      ; A
 RRIN_THR_DN     equ 0x0080      ; Z
-RRIN_FIRE1      equ 0x0100      ; Space: mount 0
-RRIN_FIRE2      equ 0x0200      ; Ctrl or X: mount 1
+RRIN_FIRE1      equ 0x0100      ; Space: the PRIMARY (mount 0)
+RRIN_FIRE2      equ 0x0200      ; Ctrl or X: the ALT (mount 1; a missile)
 RRIN_NEXT       equ 0x0400      ; Tab: next target
+RRIN_FLARE      equ 0x0800      ; F: drop a flare
 
 ; --- STATE: the simulation's block and its neighbours (REGULUS-SPEC 12) ------
 ; FLT owns every byte; a host reads them at these offsets (the segment is

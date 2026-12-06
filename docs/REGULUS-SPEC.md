@@ -1070,7 +1070,17 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 | 412 `RRSC_YAW`, 414 `RRSC_PITCH`, 416 `RRSC_ROLL` | dw turned since then, 1/65536 turn: nose right, nose up, right wing down (R3D clamps each to +-2048) |
 | 418 `RRSC_DSEED` | dw the dust's cosmetic generator, R3D's to keep; 0 = scatter the field afresh |
 
-`RRSC_SIZE` is 420 of SCENE's 2KB. The models R3D carries are `RRMDL_FIGHTER`
+`RRSC_SIZE` is 420 of SCENE's 2KB: what R3D copies. **The extension**
+(`RR_ABI` 7) follows it, so nothing above moves; FLT writes it (12.4) and
+no renderer reads it yet:
+
+| offset | field |
+|---|---|
+| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw |
+| 422 `RRSC_NMARK` | db marks, 0..4 |
+| 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
+
+`RRSC_XEND` is 464. The models R3D carries are `RRMDL_FIGHTER`
 0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
 
 ### 11.2 Who writes it
@@ -1293,10 +1303,12 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 2, 3 | `YAW_L`, `YAW_R` | Left, Right arrows |
 | 4, 5 | `ROLL_L`, `ROLL_R` | Q, E |
 | 6, 7 | `THR_UP`, `THR_DN` | A, Z |
-| 8, 9 | `FIRE1`, `FIRE2` | Space; Ctrl or X |
+| 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl or X: the ALT mount (12.7) |
 | 10 | `NEXT` | Tab (no effect with one enemy) |
+| 11 | `FLARE` | F: drop a flare (12.7) |
 
-Bits 11-15 are reserved; the simulation masks them off.
+Bits 12-15 are reserved; the simulation masks them off. A recording's input
+word is the whole u16, so the .RRC carries the flare key as it is.
 
 ### 12.2 The tick is `tools/rrsim.py`
 
@@ -1305,8 +1317,12 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
-`RR_SIMVER` 6: the player's turn of 12.5.1 - one turn a tick at most, to
-a HELD axis, round robin, in half steps owed by the ship's `turn_rate`. (5:
+`RR_SIMVER` 7: the ALT mount, ammunition, missiles and flares in the bolt
+slots, the beam's targeting area and the enemy's beam fired in its cone
+(12.7); one missile's steer a cycle, in two halves; reortho in eleven stages
+of at most three multiplies (12.5.2). (6: the player's turn of 12.5.1 - one
+turn a tick at most, to a HELD axis, round robin, in half steps owed by the
+ship's `turn_rate`. 5:
 4 and the size curve's third tuning, merged. 4: the rules of 12.5 - 3: the
 enemy's work spread over the three phases of a cycle, a bolt moving on
 every other tick, and turns that are three shears on 16 bits - and the
@@ -1319,7 +1335,7 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (252 bytes at `RR_SIMVER` 6; room for 512) |
+| 0 `RRST_SIM` | rrsim's state block (287 bytes at `RR_SIMVER` 7; room for 512) |
 | 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
@@ -1364,8 +1380,15 @@ the crosshair (two, at the view's centre, ink hull 7); each live bolt inside
 the view from its head to where it was two ticks before; and the beams fired
 since the last packet (the tick ORs its events into `SC_fev`) - the
 player's as two lines from the lower edge at a quarter and three quarters of
-the view to the enemy (to the crosshair when it is out of the view), the
-enemy's as one from itself to the lower edge's centre. A line is drawn in its
+the view to the enemy when the beam LOCKED (`EV_P_BEAM_HIT`) and the enemy
+is on the view, else to the crosshair: the true aim line is the nose, whose
+far end is the view's centre, so a miss converges beside the ship and is
+seen to miss; the enemy's (when it is on the view) from itself to the lower
+edge's centre when it hit, else along its own nose `Z`: 4,096 hu, or to the
+plane z = 16 when it comes at the viewer, projected (saturated at eight
+focal lengths) and clipped to the view - it passes the cockpit by
+(`rrsim.frame_ebeam`, `fl_ebeam`). Up to `RR_SIMVER` 6 every beam ended on
+the enemy or on the cockpit's centre, hit or miss. A line is drawn in its
 ink's DOT colour, and red's on CGA is colour 2, the wings' magenta, so shots
 take inks whose dot is white on CGA and lit on Hercules: `beam` shade 0 for
 the player's (cyan on a 16-colour card), `glow` shade 0 for the enemy's
@@ -1374,6 +1397,18 @@ projects onto the crosshair, so FRAME draws them from a gun mount (24 hu to
 a side by slot, 16 below the eye; cosmetic), and a tail still behind the
 glass runs down the ray from the crosshair through the head to the lower
 edge - a converging tracer.
+
+**`RR_SIMVER` 7: the rest of the packet** (`rrsim.py frame_publish` is the
+rule, word for word, and `FrameState` what FLT keeps between FRAMEs): a
+missile is drawn as a bolt is (its line) and is also a MARK; a flare is a
+mark at its point and, standing in until R3D draws marks, a three-pixel bar
+in `sun` shade 7 (`FL_MKLINES` 1 in `rrflt.asm`: the renderer's agent sets
+it 0 when R3D draws `RRSC_MARK`). `RRSC_FLASH` (11.1): object 0 flashes
+`FL_FLASHN` frames after a hit on it (`EV_E_SHIELD` or `EV_E_HULL` since
+the last packet), counting down a frame. The cockpit's extras are the RRSX
+block (13.1.1). Measured exact against the rule on MartyPC, CGA and
+Hercules, bot-driven fights of every kind in lockstep: the block, the lines,
+the marks, the flash and RRSX equal after every FRAME.
 
 ### 12.5 What a tick costs, and the rules that buy it
 
@@ -1412,7 +1447,7 @@ that fights keep their character and a passive player still loses:
   works out its velocity `E` for the cycle and fires; phase 1 turns its yaw
   and takes its view of the player, `T`, into the block; phase 2 decides,
   steering by `T`, and runs the timers and the re-orthonormalisation (now
-  five stages of at most six multiplies). `E` is not turned by a player turn
+  five stages of at most six multiplies; eleven of three since `RR_SIMVER` 7, 12.5.2). `E` is not turned by a player turn
   in between.
 - **The enemy steers and aims its cone at the player itself**, not at a
   lead point in its own frame (four multiplies a decision); its turrets
@@ -1499,6 +1534,56 @@ which turned every tick before too: +0.7k a frame). About 1% of a frame at
 the mean, under 2% in the worst tenth. `rrsim.py ops`' worst-case tick
 estimate: 12,928 -> 13,288.
 
+### 12.5.2 `RR_SIMVER` 7's cost
+
+What Wave 7 adds to a tick: the ALT mount's and the flare key's tests, the
+second event word, the player's seeker (a cone test on phase 2), the
+missile's steer (one a cycle: an aim of a DIV on phase 0, a turn of three
+multiplies on phase 1), a slot's kind tests, and on phase 2 the enemy's
+seeker and flare. To pay for it, the rules moved:
+
+- **reortho in eleven stages of at most three multiplies** (12.2; five of six
+  before), carrying a dot product or a norm in `rtmp`; the whole set every
+  16 cycles still. The world's orientation `SC_W` (12.6) follows: a stage
+  every fourth FRAME, (count >> 2) & 15 < 11, its carry beside it (`SC_wrt`).
+- **the steer in two halves** on phases 0 and 1, never on phase 2 (where
+  the enemy decides, seeks and flares), one missile a cycle;
+- **the player's seeker on phase 2 by 3**, the enemy's beside it;
+- `rrsim.py ops` no longer bills three multiplies to step 8's motion: they
+  moved to phase 0's `E` in `RR_SIMVER` 3 and the model kept both (-540 a
+  tick, a model correction, not a saving on the guest).
+
+`rrsim.py ops`, the worst case (all three axes turning, both mounts and the
+flare key held, the enemy turning and deciding, four live slots):
+
+| four live slots | `RR_SIMVER` 6 | 7 |
+|---|---|---|
+| four bolts (the old worst case) | 13,288 (phase 0) | **12,932** (phase 0) |
+| two bolts, two missiles | - | 14,492 (phase 2: an enemy flare, its decoy draws and a bolt replaced, beside the seekers) |
+| four missiles | - | 14,492 (phase 1: a steer's turn beside the view) |
+
+So the old worst case is back under the 13,000 budget, and a tick with
+missiles in the air and a flare dropped is some 11% over it. The ticks
+that carry missiles are few (two to four rounds a side a fight).
+
+MartyPC, the 6.5 bench on CGA, the EMPTY area, two ticks a frame, 237
+frames (thousands of cycles; the bench's input holds the ALT key on half
+the frames, which fires the fighter's missiles now and fired its bolt
+before):
+
+| | `RR_SIMVER` 6 | 7 |
+|---|---|---|
+| 2 sim ticks, mean / worst tenth | 19.1 / 19.7 | 20.0 / 21.2 |
+| W1.FRAME | 7.7 / 10.0 | 9.3 / 13.0 |
+| a frame | 321.3 / 381.3 | 321.2 / 384.7 |
+
+The cost is the missiles': over the first 80 frames, while the three the
+fighter launches are in the air, the two ticks cost 2.9k to 4.4k more and
+FRAME 1.2k to 5.8k more (a missile is a line AND a mark); after them the two
+ticks cost 0.3k to 1.4k LESS than `RR_SIMVER` 6's (the reortho split, no
+bolt in the air). Before the terminal rule (12.7) the bench's missiles
+orbited its pinned target for 280 ticks and the two ticks cost 22.4k.
+
 ### 12.6 Areas and their backdrops
 
 An AREA (COMBAT-PLAN 4.11) holds up to four backdrops at fixed directions on
@@ -1514,7 +1599,7 @@ writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
   turns the enemy's X, Y and Z (`FL_TURN`'s last loop: three `rot3`s).
   Every fourth FRAME runs one stage of the enemy's re-orthonormalisation on
   it (`fl_reortho`, W swapped into X, Y, Z for the call): the whole set
-  every 32 frames.
+  every 64 frames (`RR_SIMVER` 7: eleven stages, the carry `SC_wrt`; 32 before).
 - **An item** is a kind (sun, planet, nebula, station), an AXIS of the
   world (+x, -x, +y, -y, +z, -z) optionally tilted toward a second axis by a
   shift, a radius (tangent 4.12) and inks. Its direction is a column of W
@@ -1545,6 +1630,105 @@ writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
 What FRAME's part costs, measured (6.5): W1.FRAME rose from 7,700 cycles a
 frame (EMPTY) to some 10,800 (a sun or planet), 11,700 (a station) and
 17,300 (a nebula).
+
+### 12.7 Weapons, ammunition, missiles and flares (`RR_SIMVER` 7)
+
+The owner's Wave 7 (COMBAT-PLAN 10): a beam that misses is SEEN to miss, a
+primary and an ALT weapon on every ship, a tracking missile, flares.
+`tools/rrsim.py`'s header is the rule word for word; this is its summary.
+
+**Mounts.** A ship's `w[0]` is its PRIMARY (Space, `IN_FIRE1`), `w[1]` its
+ALT (Ctrl or X, `IN_FIRE2`). A mount whose preset `ammo` is 0 draws on the
+ship's ENERGY (the one pool, `energy` a shot); one whose `ammo` is not 0
+starts a fight with that many ROUNDS (`pammo[n]`, `eammo[n]`, in the block)
+and spends one a shot, refusing at 0 (`EV2_DRY`). A missile sits on the alt
+mount only (`rrsim.py emit` asserts it).
+
+**The beam's TARGETING AREA.** A beam LOCKS - and a lock is a hit - when the
+target's centre is within its apparent radius PLUS the weapon's `area` of
+the aim axis, in normalised view units (u = x / z x 1024; the view's
+half-height is 512): `d x 1024 <= (((A(r) x hit_radius) SAR 5) + area) x z`.
+The area JOINS the ship's own size (an upgrade that widens it is one byte of
+the weapon record); 0 is the old rule, the crosshair on the ship's disc. A
+lock is drawn to the ship, a miss along the true aim line (12.4). The
+player's beam fires on its key whatever it aims at; the ENEMY's now fires
+when the player is inside its profile's cone (`fire_tol`, the bolt's) and
+hits only inside its lock, so it too misses (up to `RR_SIMVER` 6 it fired
+only on a hit).
+
+**The LOCK.** The player's seeker, on phase 2, counts `plock` up by 3 to
+`LOCK_T` (18: six cycles, half a second) while the enemy - as step 9 saw it
+- is inside the alt missile's cone (`max(|x|, |y|) < z SAR lead`, `lead` 3:
+about 7 degrees), inside its `range` and while a round is left; anywhere
+else `plock` is 0 (`EV2_LOCK` on the tick it locks). On phase 2 because a
+test every tick cost a third of a cone test a tick for nothing a player can
+feel (12.5.2). Chosen over "instant inside the
+targeting area" because a lock that takes holding is a skill and a thing a
+cockpit can show (RRSX's lock and count), and it costs one cone test a tick.
+The enemy's `elock` is the same test on T, on phase 2, counting by 3
+(`EV2_ELOCK`).
+
+**The MISSILE.** The alt key with the lock: a missile at the origin flying
+the nose at `(speed << 8) + pspeed`, a round spent, `plock` 0 (no lock:
+`EV2_NOLOCK`, nothing spent). The enemy's: in a FIRING state on phase 0,
+mount 0 not having fired, `elock` = `LOCK_T`, then ONE DRAW below the
+profile's `msl_ch` (sparing: 24, 40, 16 of 256 a decision), flying at the
+player itself (the turret's aim without a lead). In flight it moves as a
+bolt and steers: ONE missile a cycle, in two halves - on phase 0 the first
+live missile at or after `mnext` (a round robin) takes its AIM, `aux` = q =
+`(speed << 14) DIV rlen(D)` for D its target less its position; on phase 1
+that slot TURNS: `vel[c] += clamp((D[c] x q) SAR 6 - vel[c], +-((speed <<
+8) SAR MSL_TURN))` - pure pursuit, its turn limited per axis (one missile
+in the air steers every 3 ticks, two every 6) - and TERMINAL, unlimited
+(`+-(speed << 8)`, a full re-aim) once `q >= MSL_QTERM` (1,024: the target
+within `speed x 16` hu), so a missile that overshoots a slow target turns
+back onto it rather than orbiting it at its turning circle (it did, on the
+6.5 bench's pinned target, until this rule). Its target is the opponent,
+or a flare (below). Its hit is a bolt's test with `MSL_FUSE` (24 hu) for
+the bolt's 16, `dmg` to shields then hull (`EV2_MSL_E`, `EV2_MSL_P`); its
+life out, `EV2_FIZZLE`. An enemy missile chasing the player within
+`MSL_NEAR` on every axis after its move: `EV2_NEAR`.
+
+**FLARES.** F with a flare left and `pfcool` 0: a flare at the origin with
+velocity 0 - it stays where it was dropped in the world, so the ship flies
+on from it - life `FLARE_LIFE`, `pfcool` = `FLARE_COOL`. The enemy drops one
+on phase 2 (after its seeker, unless frozen) when it has one, `efcool` is 0
+and a player missile chasing it is within `FLARE_R` of it on every axis. A
+dropped flare DECOYS: every live missile chasing the dropper, slot 0..3 in
+order, takes ONE DRAW; under `DECOY_CH` it chases the flare from then on (its
+flags' bits 3-5), spends itself on it within `FLARE_FUSE` (`EV2_FIZZLE`) or,
+the flare gone, flies straight.
+
+**The slots.** Missiles and flares live in the four bolt slots (`flags`:
+bit 0 the owner, bit 1 a missile, bit 2 a flare, bit 3 decoyed, bits 4-5
+the flare's slot; `aux` the steer's q), so a player turn costs what four
+live bolts always did. A missile or a flare with no free slot takes the
+BOLT slot with the least life (the first of equals; never a missile's or a
+flare's); with none it is not launched and nothing is spent.
+
+**The second event word** `events2` (`EV2_*`): `P_MSL`, `E_MSL`,
+`P_FLARE`, `E_FLARE`, `MSL_E`, `MSL_P`, `DECOY`, `FIZZLE`, `LOCK`, `ELOCK`,
+`NEAR`, `NOLOCK`, `DRY` - in the block, and ORed between FRAMEs into RRSX.
+
+**The numbers** - ONE table, `rrsim.py`'s weapons table, first numbers and
+not a balance pass:
+
+| | player | enemy |
+|---|---|---|
+| beam `area` | 16 (two CGA pixels) | 24 |
+| missile: dmg, cool, range, speed, life, cone, rounds | 40, 36 ticks, 4,096 hu, 24 hu/tick, 200 ticks, `lead` 3, 3 (the gunship 4) | 32, 120 ticks, 4,096 hu, 22 hu/tick, 200 ticks, `lead` 3, 2 |
+| who carries one | fighter, gunship (the gunship's beam is gone) | fighter, gunship |
+| the raider's alt | its bolt gun, on energy | the same |
+| flares | fighter 3, gunship 4, raider 5 | 2, 3, 3 |
+| `msl_ch` (/256 a decision, locked) | - | fighter 24, gunship 40, raider 16 |
+| `LOCK_T` 18, `MSL_TURN` 2, `MSL_QTERM` 1,024, `MSL_FUSE` 24, `MSL_NEAR` 1,536, `FLARE_LIFE` 72, `FLARE_COOL` 18, `FLARE_FUSE` 32, `FLARE_R` 1,280, `DECOY_CH` 160 | | |
+
+What it did to the fights (`rrsim.py sweep`, 8 seeds, the bot now using the
+alt mount and flares): every pairing ends as it did (the passive player
+still loses every fight; the raider still escapes the fighter and the
+raider), the fighter's fights run longer (its bolt became three missiles:
+fighter v fighter 40 s -> 67 s, v gunship 33 s -> 80 s), the raider's are as
+they were.
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -1583,6 +1767,35 @@ message line shows, in this priority: the result (TARGET DESTROYED, SHIP
 DESTROYED, TARGET JUMPED OUT, CONTACT BROKEN), HULL CRITICAL (hull under a
 quarter), SHIELDS DOWN, ENERGY LOW (under an eighth), TARGET SHIELDS DOWN,
 TARGET RUNNING (AI FLEE), CONTACT FADING (`RRSI_FAR` > 0), or nothing.
+
+### 13.1.1 The combat extras (`RRSX_*`, at `RRSX` = 574 of SCENE, `RR_ABI` 7)
+
+After the NOTE, so VID's copy of the block and the note is unchanged: FLT's
+FRAME writes it, RAW, for what the cockpit will show - the ammunition
+readout, the lock, the player's hit flash, the portraits and the taunts
+(the drawing is the cockpit agent's; nothing reads it yet).
+
+| offset | field |
+|---|---|
+| 0 `RRSX_FLAGS` | db `RRSIF_LIVE` |
+| 1 `RRSX_LOCK` | db the player's missile lock: 0 none, 1 locking, 2 locked |
+| 2 `RRSX_PAMMO` | db x 2: the player's rounds by mount (0 the primary, 1 the alt); 0FFh: the mount draws on energy |
+| 4 `RRSX_PFLARE`, 5 `RRSX_EFLARE` | db the player's flares, the enemy's |
+| 6 `RRSX_EAMMO` | db x 2: the enemy's rounds, as `RRSX_PAMMO` |
+| 8 `RRSX_FEV`, 10 `RRSX_FEV2` | dw rrsim `EV_*` and `EV2_*` of every tick since the last packet, ORed - a one-tick event (a launch, a lock, a decoy) is never lost between frames |
+| 12 `RRSX_COMM`, 13 `RRSX_COMMN` | db the last COMM (`RRCM_*`), db its serial, bumped with every new one |
+| 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's |
+| 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
+| 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
+
+`RRSX_SIZE` is 18. **A COMM** is a taunt's trigger, not its text: FRAME
+publishes the first of these that happened since the last packet, in this
+order - `RRCM_DEATH` 1 (your ship destroyed), `KILL` 2 (the enemy), `E_JUMP`
+3 (it jumped out), `MSL_IN` 4 (it launched a missile at you), `E_FLEE` 5
+(it broke off), `P_SHDOWN` 6 (your shields went down), `E_SHDOWN` 7 (its),
+`P_HURT` 8 (you took a hull hit or a missile), `E_HURT` 9 (it did),
+`DECOY` 10 (a flare took a missile). Who says what, and how often, is the
+taunt's agent's.
 
 ### 13.2 The art: source, conversion, asset
 
@@ -2007,7 +2220,8 @@ rrsim's presets (`rrsim.inc`'s `fs_pship*`, `fs_eship*`): speed
 (`speed_max`, of 3,800), turn (`turn_rate` x 3 >> (`turn_k` + 1), of 26: the scale the duty's bits
 << (5 - `turn_k`) had before 12.5.1, the same bar for every preset),
 shield and hull (of 280), guns (the two mounts' `dmg` x 256 / `cool`, of
-360).
+360; an energy mount's only - `RR_SIMVER` 7's missile, a mount with rounds,
+is not counted).
 
 ### 15.3 The attract demo
 

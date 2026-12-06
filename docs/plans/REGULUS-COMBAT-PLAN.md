@@ -716,25 +716,34 @@ Asked for after the first flights, before combat is left for the traversal
 layer. NOT the balance pass - that comes after more features (the gunship is
 mostly unusable by the player today, and that is known).
 
-- [ ] **A beam that misses is SEEN to miss.** Today a beam is drawn to the
+- [x] **A beam that misses is SEEN to miss.** Today a beam is drawn to the
   centre of the enemy whether it hit or not. A beam has a TARGETING AREA
   (a per-weapon number: a later beam upgrade widens it); inside it the beam
   locks to the ship and hits, outside it the beam is drawn where it was
-  actually aimed and passes the ship by.
+  actually aimed and passes the ship by. *Done (`RR_SIMVER` 7, REGULUS-SPEC
+  12.4, 12.7): the player's and the enemy's; drawn by today's lines.*
 - [ ] **A hit FLASHES the enemy**, at next to no cost: an ink swap for a
-  frame or two, never a second draw of the ship.
-- [ ] **Primary and ALT weapon on every ship.** Either may draw on the
+  frame or two, never a second draw of the ship. *Simulation half done:
+  FLT publishes `RRSC_FLASH` (REGULUS-SPEC 11.1); the player's hit is the
+  cockpit's (`RRSX_PFLASH`, 13.1.1). The renderer's ink swap is to come.*
+- [x] **Primary and ALT weapon on every ship.** Either may draw on the
   ship's energy (one pool) or on ammunition. The first alt weapon is a
   TRACKING MISSILE: very limited ammunition, locks on and follows the
-  ship, drawn simply (not necessarily polygons).
-- [ ] **FLARES**: an ammunition type; a flare distracts a missile. Both
-  sides can carry missiles and flares.
+  ship, drawn simply (not necessarily polygons). *Done in the simulation
+  (12.7); a missile is drawn as a bolt's line until R3D draws the marks
+  (`RRSC_MARK`, 11.1).*
+- [x] **FLARES**: an ammunition type; a flare distracts a missile. Both
+  sides can carry missiles and flares. *Done in the simulation (12.7, F);
+  a flare is a three-pixel bar until R3D draws the marks.*
 - [ ] **Ammunition on the cockpit** in little room: a SMALL FONT and/or a
   terse corner readout ("M 2  F 5"), because full-size text is huge on CGA.
+  *The values are published (`RRSX`, 13.1.1); the drawing is to come.*
 - [ ] **PORTRAITS**: the OWN and TGT bars get shorter and a portrait sits
   above each - the player's and the enemy's. They animate a couple of times
   a second: a glance, a grimace on a hit, a mouth opening when they speak.
-- [ ] **TAUNTS and communications** on the cockpit's message line.
+  *Their triggers are published: `RRSX_FEV`/`FEV2` and the COMMs.*
+- [ ] **TAUNTS and communications** on the cockpit's message line. *The
+  COMM codes are published (`RRCM_*`, 13.1.1); no text yet.*
 
 Order: the simulation side first (aim and miss, hit events, missiles,
 flares, ammunition - `tools/rrsim.py` then `rrflt.asm`), then what is drawn

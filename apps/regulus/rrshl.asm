@@ -672,11 +672,13 @@ sh_v_turn:                          ; turn_rate x 3 >> (turn_k + 1): a
 sh_t_turn:
     mov ax, 26
     ret
-sh_v_guns:                          ; damage a tick, x 256: both mounts
-    mov bx, si
-    xor di, di
+sh_v_guns:                          ; damage a tick, x 256: both mounts, the
+    mov bx, si                      ; energy weapons (a mount with rounds,
+    xor di, di                      ; the missile, is not a gun)
     xor bp, bp
 .w:
+    cmp byte [bx + di + FSS_w + FSW_ammo], 0
+    jne .n
     mov cl, [bx + di + FSS_w + FSW_cool]
     or cl, cl
     jz .n

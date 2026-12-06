@@ -15,7 +15,8 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
   3. the HOST takes the simulation (RRMB_HOST 1), sets a scenario in STATE
      (RRST_SCEN: fighter v gunship, seed 7, RRSNF_SET | RRSNF_NEW), and steps
      it with RRMB_STEP through a fixed script of input words (turns on every
-     axis, thrust both ways, both guns) for 300 ticks. After EVERY step the
+     axis, thrust both ways, both mounts, flares; the enemy's missiles, a
+     decoy and a hit, REGULUS-SPEC 12.7) for 300 ticks. After EVERY step the
      guest's simulation block (STATE[0:FSIM_SIZE]) is compared byte for byte
      with tools/rrsim.py's `pack()` of the same ticks, and at the end FLT's
      own checkpoint (RRST_CKTICK, RRST_CKCRC, RRST_CKN) must say tick 256 and
@@ -56,11 +57,16 @@ FSXM = {n: int(v) for n, v in re.findall(      # SPEC.md 53.4, read not copied
     re.M)}
 SCEN = ("fighter", "gunship", 7)
 I = rrsim
-# (input word, ticks): every axis both ways, thrust, both mounts, idle
-SCRIPT = ((0, 9), (I.IN_THR_UP, 40), (I.IN_YAW_R | I.IN_PITCH_UP, 37),
+# (input word, ticks): every axis both ways, thrust, both mounts, flares,
+# idle. RR_SIMVER 7: in these 300 ticks the gunship locks and launches both
+# its missiles, a flare decoys one (the draw), it fizzles on the flare, the
+# other hits; the alt key without a lock and the flare key with none left
+# are refused (EV2_NOLOCK, EV2_DRY) - `rrsim.py` says so, tick by tick
+SCRIPT = ((I.IN_FIRE2, 24), (I.IN_THR_UP | I.IN_FLARE, 25),
+          (I.IN_YAW_R | I.IN_PITCH_UP, 37),
           (I.IN_FIRE1, 24), (I.IN_ROLL_L | I.IN_THR_DN, 30),
           (I.IN_YAW_L | I.IN_PITCH_DN | I.IN_FIRE2, 45),
-          (I.IN_ROLL_R | I.IN_FIRE1 | I.IN_FIRE2, 51), (0, 64))
+          (I.IN_ROLL_R | I.IN_FIRE1 | I.IN_FIRE2 | I.IN_FLARE, 51), (0, 64))
 NTICKS = sum(n for _, n in SCRIPT)
 FAILS = []
 
