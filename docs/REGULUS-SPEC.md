@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 22 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3; 22: the field as the contact, `RRSIF_FIELD` and `RRSI_LNAME`, 13.5.1).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 23 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3; 22: the field as the contact, `RRSIF_FIELD` and `RRSI_LNAME`, 13.5.1; 23: the PROPS, 11.6).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -69,19 +69,21 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 10 | SCENE | 2 | `RRSEG_SCENE` |
 | 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
 | 12 | TABLES | 8 | `RRSEG_TABLES` |
-| 13 | MODELS | 16 | `RRSEG_MODELS` |
+| 13 | MODELS | 28 (16 until `RR_ABI` 23: 12KB more for the PROPS, 11.6) | `RRSEG_MODELS` |
 | 14 | the MODULE CACHE, row 0 (section 7.4) | 64 | `RR_CACHE0_KB` |
 | 15 | the module cache, row 1 | 48 | `RR_CACHE1_KB` |
 | 16..28 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC, SCR | - | - |
 | 29 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
 | 30 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
+| 31 | the PROPS (11.6, Wave N7, `RR_ABI` 23), the same kind: read into MODELS at `RRP_OFF` (16KB) at the door | - | - |
 
 Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
 slot's number moved when each arrived; the shared segments follow the slots
 in the part table.
 
-The launch claim is **358KB** plus the spine: 246KB of slots and shared
-segments and the 112KB module cache. **`RR_ABI` 17 sized it for growth
+The launch claim is **370KB** plus the spine: 258KB of slots and shared
+segments and the 112KB module cache (358KB and 246 until `RR_ABI` 23, when
+MODELS grew by the PROPS' 12KB, 11.6). **`RR_ABI` 17 sized it for growth
 rather than for the day** (the owner, 2026-12-06: *"I specifically asked
 for a design so we were not constantly skipping features and scrimping for
 space"*): W2 32 -> 44KB and V 16 -> 20KB, so no renderer or video module is
@@ -133,8 +135,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
 | **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
-| the launch claim 358 (`RR_ABI` 17; 298 when measured), the spine's region 8.5 | 366.5 |
-| **headroom under the ceiling** | **73.5** |
+| the launch claim 370 (`RR_ABI` 23; 298 when measured), the spine's region 8.5 | 378.5 |
+| **headroom under the ceiling** | **61.5** |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -1226,6 +1228,15 @@ the part's length plus 1,536 bytes. It reads whole sectors (SPEC.md
 18.4.4.2), so it is for kern_big and kern_mega; kern_small is refused at
 launch in words.
 
+**A part read into the MIDDLE of a shared segment** (the PROPS, 11.6:
+MODELS at `RRP_OFF`, `RR_ABI` 23) goes through a DERIVED segment, never a
+sum: `rr_artld` asks `OSAPI_SEG` `SEG_SUB` for MODELS + `RRP_OFF / 16`
+paragraphs, `RRP_KB * 64` long (a selector on kern_mega, the plain sum
+elsewhere - SPEC.md 50.6.11), and hands that to `op_into` as ES with DX =
+`RRP_KB * 1024`, the part and the loader's 1,536 bytes of room. The TEXT
+below it is read first, into MODELS' own offset 0; neither can reach the
+other's bytes (`rrbudget.py --props` holds the offsets).
+
 ### 7.3 Adding a module
 
 1. `apps/regulus/rr<name>.asm`, with `RR_MODULE`; an id in `rrabi.inc` if
@@ -2116,8 +2127,9 @@ on all four paths (`MACHINE ADAPTER fx` runs them alone).
 In R3D's own image, generated at build time into `build/rrgen/` by
 `tools/rrtables.py --emit` and `tools/rrmodel.py build --emit` and never
 committed; TABLES holds the ART (13.5) and MODELS the panel TEXT and the
-console form's save-under (17.12, Wave N6) - the props of N7 need another
-home or a share of it. R3D is their only reader, and
+console form's save-under (17.12, Wave N6), and from `RRP_OFF` (16KB) the
+PROPS (11.6, Wave N7): the props are NOT R3D's own models - R3D copies
+one at a time into its guest slot. R3D is the only reader of its own, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once a load.
 
@@ -2179,7 +2191,9 @@ page). Over 2's 75% line on every build, under the gate's 90%: the next
 grower here is the split's second step - the sub-window and the phase
 could leave R3D for the panel's own module, but they draw with R3D's cores
 and its history, so moving them copies the cores; the props' guest slot
-(N7) is the one that should not land in R3D as it stands.)
+(N7) is the one that should not land in R3D as it stands. It landed in
+Wave N7 AFTER `RR_ABI` 17 grew W2 to 44KB: about 210 bytes of image and
+1,052 of bss a build, every build under 70% of the slot, 11.6.)
 
 (The markers' edges and the streaks' piece, 17.9.2, as they stand: R3D
 19,688 + 7,210 = 82.1%, R3DC 19,276 + 5,898 = 76.8%, R3DP 20,132 + 6,754 =
@@ -2220,6 +2234,91 @@ transform. The by-x tables are the
 format's view (448 entries on Hercules, 256 on the others), and a pixel's
 own bits live in the odd bytes of the kept-bits table (`r3_pix`), so the
 dust and the walks read no table of their own.
+
+### 11.6 The PROPS and R3D's guest slot (Wave N7, `RR_ABI` 23)
+
+A system's props - the belt's rocks, the lanegate, the beacon, the second
+station's refinery, the ships - are fourteen models (ids 16 to 29,
+`rrmodel.PROP_IDS`; R3D's own are 0 to 3), compiled from
+`apps/regulus/models/props/*.rrm` by the same compiler and proofs as R3D's
+own (`tools/rrmodel.py`) and shipped as ONE part:
+
+**The PROPS part** (`rrmodel.py props`, `build/rrgen/rrprops.bin`; row 31
+of the spine's part table, `OP_ASSET, OP_LAZY | OP_COMP | OP_SELF`): an
+8-byte header (`'RRP', 1`, dw the part's size `RRP_SIZE`, db the count
+`RRP_COUNT`, db the first id `RRP_ID0`) and a DIRECTORY of `RRPD_SIZE` (8)
+bytes a prop, by id from `RRP_ID0`: dw the blob's offset in the part
+(`RRPD_OFF`), dw its length (`RRPD_LEN`), db its class (`RRPD_CLASS`:
+`RRPC_STATION`, `_GATE`, `_ROCK`, `_SHIP`, `_SMALL` - the `# prop:` line of
+its source), db its lattice radius (`RRPD_RADIUS`), dw its bump
+(`RRPD_BUMP`, rrsim's `MODEL_BUMP`, 12.11) - then the blobs, each exactly
+`rrmodel.model_bytes`. Today 8,162 bytes (5,535 packed; 14 props, the
+largest the lanegate's 717). It is read at the door into MODELS at
+`RRP_OFF` (16,384), in `RRP_KB` (12) KB with the loader's 1,536 of room
+(7.2), so MODELS is 28KB (2). `rrbudget.py --props` checks the mark, the
+first id, the fit, the largest blob against the guest slot and that the
+part ends MODELS. `t_regulus_model` reads it a second way.
+
+**The guest slot** (all four builds, 11.5): `r3_guest`, `RRP_GUEST`
+(1,024) bytes of R3D's bss, and a fifth row of `r3_hfp` and `r3_mdl`.
+`r3_xform` meets a model id past `RRMDL_COUNT` and calls `r3_gload`: the
+id already in the slot (`r3_gid`) costs a compare; otherwise its
+directory row is read out of MODELS (the mark checked, the id inside the
+directory, the length within the slot - else the object is CULLED: no such
+prop is drawn, and an id the directory refuses - the empty object's 0FFh -
+leaves the slot as it was), the blob COPIED into `r3_guest`, checked as a
+model (`'RM'`, 1, 3 levels, each level inside the blob) and CONVERTED in
+place exactly as INIT converts R3D's own (`r3_convlevel`, three levels).
+From there it draws by every path a model takes - levels, the size curve,
+`RRSOL_BIG`, the sub-window. `r3_gloads` counts loads for a host.
+
+**Once an id, on the first frame that names it**: a system's local object
+is one prop at a time, so the slot loads at an ARRIVAL (or a viewfinder's
+turntable, 17.21, which names a prop) and is held while that prop stays.
+Measured (MartyPC, `tools/rrbench.py nav` with `RRNAVPLAN=props`,
+2026-12-06): the load lands on the first frame R3D DRAWS the prop - the
+frame after the arrival's (whose packet first names it) - and costs that
+ONE frame 60 to 75k cycles: R3D's xform stage 85-111k on it against 25-37k
+on the next (the copy, under 1KB, is the small part; three
+`r3_convlevel`s are the rest). That frame came to 321-437k on the three
+machines (CGA 322, 421 at the gate; Hercules 306-437; VGA 297-393) against
+257-368k the frame after: ONE frame over the 318k budget on CGA and VGA at
+every POI, and over Hercules' 398k at the gate. It is a dropped frame at an
+arrival, not a rate. (Lever, not taken: convert at the arrival frame,
+which draws no local object and costs 150-270k - it needs the id before
+the packet names it.) The image cost is about 210 bytes of each build and
+1,052 of bss.
+
+The scenes themselves, the whole frame, mean / worst tenth, thousands of
+cycles (`navreport`; the built-in station at dock scale, `nav`'s C, for
+scale: CGA 369/391, Hercules 431/467, VGA 361/425):
+
+| scene | CGA (318) | Hercules (398) | VGA (318) |
+|---|---|---|---|
+| belt (rock1): arrived, turning | 223/289 | 223/299 | 217/295 |
+| belt: 450 hu ahead, turning | 294/348 | 311/390 | 283/347 |
+| gate: arrived, turning | 313/388 | 337/406 | 292/372 |
+| gate: flown THROUGH (89 frames) | 248/344 | 281/404 | 226/313 |
+| beacon: arrived, turning | 225/299 | 215/288 | 216/293 |
+| beacon: 450 hu ahead, turning | 274/293 | 259/303 | 259/295 |
+| REFINERY: arrived, turning | 237/303 | 239/288 | 232/318 |
+| REFINERY: 450 hu ahead, turning | 315/343 | 352/385 | 303/364 |
+
+Every mean is under its budget; the worst tenths of the near and the
+gate's scenes are over on CGA and VGA, as the built-in station's dock
+scale is (and by less). The gate filling the view is the dearest: its
+frame is the most rows of any prop (lattice radius 21, the largest but the
+lancer).
+
+**Proved like R3D's own**: `rrrender.py`'s selfcheck renders and box-proves
+every prop at every level, and its DX16 bound holds for props grown with
+`BIG_G` except ship-class (the lancer, radius 22, would exceed it on
+Hercules: a ship-class prop is never drawn grown). `rrexact.py props` draws
+29 scenes - every prop, the gate's levels and its way through, a large
+station-class prop, a prop beside a ship, held, an id past the directory,
+the empty object before a prop, the viewfinder - on all four cores, R3D's
+load count checked per scene (`regulusexact`); `regulusprops` flies to
+KESTREL's props and replays the flight's own packets.
 
 ## 12. The simulation (FLT) and STATE
 
@@ -3610,6 +3709,40 @@ bytes of VIDH that are not there: they would come from moving the scanner's
 arithmetic (`vid_kscan`'s `imul`/`idiv` pair and `vid_clamp`) into FLT,
 which would publish the dot's scope position in RRSA instead of the
 position (two bytes a thing, an `RR_ABI` change).
+
+### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
+
+**A local object's bump is its MODEL's where the model is a prop**
+(`rrsim.MODEL_BUMP`, `local_bump(kind, model)`): `prop_bump(radius)` =
+300 x the lattice radius / 17, rounded to 10 hu (every model meets the
+size curve's ceiling at 150 m; the built-in station, radius 17, at 300),
+so what you see is what you bump. A model not in the table - R3D's own -
+keeps its KIND's (`LOCAL_BUMP`). NAV sets it at the arrival: rrnav emits
+`nv_mbump` (a word a prop id from `NV_MBUMP0`) beside `nv_lbump`, and
+`nv_t_jump`'s arrival reads the model's row for a prop, the kind's
+otherwise. `t_regulus_model` holds the table to the compiled radii.
+
+**The LANEGATE is a RING**: its bump is `LB_RING` (8000h) | its bounding
+radius (370 hu). Inside that sphere `ring_bump` (FLT's `fl_ring`, nine
+IMULs, run only there) takes the player's place in the gate's own frame,
+d[n] = (W[n] . L) >> 14 - x the way through (the model's x, which is the
+world's x: the gate lies in the system plane), y and z the frame's plane:
+
+| where | |d0| | max(|d1|, |d2|) | result |
+|---|---|---|---|
+| beyond the slab | >= `RING_D` (70) | - | no bump |
+| in the aperture | < 70 | < `RING_IN` (160) | no bump, `EV2_GATE` (4000h) |
+| on the frame | < 70 | < `RING_OUT` (250) | a bump, as any |
+| past the frame | < 70 | >= 250 | no bump |
+
+`EV2_GATE` is raised on every tick in the aperture and ORed into the
+packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
+accounting is Phase 3's). The gate's FACING from a lane is not set: it
+lies along the world's x, so an arrival mostly sees it face on.
+`regulusprops` flies through it on the guest, in lockstep with rrsim.
+
+The four `.rrc` recordings were regenerated (`RR_SIMVER` 12 -> 13 and
+KESTREL's REFINERY now model 24).
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -5084,7 +5217,7 @@ A point of interest:
 +5   db kind        17.1
 +6   dw radius      su: a body's radius; 0 for a local kind
 +8   db ink         a body: material * 8 + shade; a local kind: its MODEL id
-                    (0..15 R3D's own, 16.. a prop: plan 9.5)
+                    (0..15 R3D's own, 16..29 a prop: 11.6)
 +9   db aux         a planet's night ink, a nebula's template, a model's variant
 +10  db faction     0 none
 +11  db zone        the zone it lies in (derived by the compiler; 0FFh none)
@@ -5732,9 +5865,10 @@ background ship, its direction in blob 0 and its model id in
 `RRSB_NIGHTINK`. A renderer draws nothing for a kind it does not know.
 
 **Not R3D's in Wave N3**: the guest model slot for props (the plan's 9.5:
-model ids 16 and up copied from MODELS) - this section assigns it to no
-wave of the renderer, and the props pipeline is N7's; a marker's TAG (the
-small font is VID's, and no text is drawn in the view).
+model ids 16 and up copied from MODELS) - built in Wave N7, 11.6: a packet
+object's model 16..29 is a prop, drawn by every path above once R3D has
+copied it into its guest slot; and a marker's TAG (the small font is
+VID's, and no text is drawn in the view).
 
 #### 17.9.1 Measured (Wave N3)
 
@@ -6574,7 +6708,7 @@ area; the system record's 512 bytes and 16 POIs.
 - **N4 (NAV, SHL), with N5's interception** - DONE (17.19): `nav_tick` as
   ONE reference function (its docstring the order), the guest equal to it;
   the local object written at an arrival from the POI (a prop's model id
-  drawn as the station until N7's props: `MDL_MAX`); SETUP's SYSTEM choice;
+  drawn as the station until N7's props, 11.6: `MDL_MAX`, 29 since); SETUP's SYSTEM choice;
   `rrnav.py emit` (and the packed systems) in `make regulus`; the zones,
   the decision points, the spawn, the long spool and its reset, the resumed
   jump. `rrring.inc` is NOT made and not needed: FLT ticks and records in
@@ -6596,6 +6730,13 @@ area; the system record's 512 bytes and 16 POIs.
   changes the run (and its event); the map's selection in a recording (an
   event); NAV over 75% of its slot - the screens (8.9KB) should move to a
   module of their own (X2 grown, or a split) before N7 adds to NAV.
+- **N7, the props** - BUILT (11.6, 12.11; `RR_ABI` 23, `RR_SIMVER` 13):
+  the PROPS part read into MODELS at the door, R3D's guest slot in all
+  four builds, the props' own bumps and the lanegate's ring, KESTREL's
+  belt, gate, beacon and REFINERY drawn as their props; `regulusprops`.
+  NOT done: a generated system's STATION variants (18.7, GENVER); the
+  gate's facing from a lane and its crossing's accounting (Phase 3); a
+  wreck POI in KESTREL (none is authored); K5's "insert the Regulus disk".
 - **DBG**: its stage table times five FRAME stages one by one and `SYSTEM`
   has six: the sixth is added to the fifth's figure.
 
@@ -7473,11 +7614,15 @@ The name generator costs about 150 bytes of code and 200 of tables.
 **A local POI's model is `KIND_MODEL[kind][variant]`.** The variant is a
 draw for a beacon and a wreck (18.4.1 step 8), and 0 otherwise.
 
-Today `MDL_MAX` is 3 (17.11), so a model id of 16 or more draws as the
-station. The props' ids are reserved now. When the props exist, the
-table's numbers change, the code does not, and GENVER moves (18.3).
+`MDL_MAX` is 29 (17.11; 3 until Wave N7), so every id below draws as
+its prop (11.6), its bump its own (12.11). The table itself did not move
+in N7 and GENVER did not: a generated STATION is still R3D's station (3),
+and its variants among 22..25 are the next generator's step (GENVER
+then moves, 18.3). The authored KESTREL names its own: BELT -> rock1,
+GATE -> lanegate, BEACON -> beacon, and the second station, REFINERY, the
+refinery (24) - HIGHDOCK keeps R3D's station.
 
-| kind | today (every variant) | reserved: the ids in docs/plans/REGULUS-PROPS.md |
+| kind | generated (every variant) | the prop ids (docs/plans/REGULUS-PROPS.md) |
 |---|---|---|
 | STATION | 3 (R3D's station) | 22 hub, 23 spindle, 24 refinery, 25 bastion |
 | BELT | 16 | 16 rock1, 19 rock2, 20 rock3 |

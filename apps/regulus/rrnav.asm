@@ -1768,8 +1768,17 @@ nv_t_jump:
     mov al, FMDL_STATION
 .md:
     mov [FS_lmodel], al
+    sub al, NV_MBUMP0           ; a PROP: its MODEL's bump, the drawn size
+    jb .kb                      ; (rrsim.local_bump, RR_SIMVER 13)
+    cbw
+    xchg ax, bx
+    shl bx, 1
+    mov ax, [es:nv_mbump + bx]
+    jmp short .bp
+.kb:
     shl bx, 1
     mov ax, [es:nv_lbump + bx]
+.bp:
     mov [FS_lbump], ax
     xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
     mov [FS_L], ax              ; frame (N6: where the jump showed it - the

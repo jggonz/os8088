@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 22          ; the spine refuses a module built with another
+RR_ABI          equ 23          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -81,6 +81,11 @@ RR_ABI          equ 22          ; the spine refuses a module built with another
                                 ; 22: RRSIF_FIELD - with no enemy and no
                                 ; local object, a debris field is the
                                 ; contact (13.5.1); NAV defers to it
+                                ; 23: the PROPS (Wave
+                                ; N7) - MODELS 28KB with the PROPS part at
+                                ; RRP_OFF, the part table's row RR_ROW_PROPS,
+                                ; R3D's guest slot, model ids 16 up drawn
+                                ; (REGULUS-SPEC 11.6)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -164,7 +169,7 @@ RR_NSEG         equ 5
 RR_STATE_KB     equ 8           ; INTERIOR RESERVED: defined with the
 RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
-RR_MODELS_KB    equ 16          ; nothing may assume a byte of them. (SCENE
+RR_MODELS_KB    equ 28          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -453,6 +458,37 @@ RRMDL_GUNSHIP   equ 1
 RRMDL_RAIDER    equ 2
 RRMDL_STATION   equ 3
 RRMDL_COUNT     equ 4
+
+; THE PROPS (REGULUS-SPEC 11.6, Wave N7, RR_ABI 21): model ids RRP_FIRST up,
+; every apps/regulus/models/props/*.rrm compiled by tools/rrmodel.py props
+; into ONE part with a directory, read by the spine AT THE DOOR into MODELS
+; at RRP_OFF (above the TEXT and the console form's save-under, 17.12; MODELS
+; grew 16 -> 28KB for it). R3D copies the blob a packet names into its GUEST
+; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
+RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
+RRP_OFF         equ 16384       ; MODELS: the part's first byte
+RRP_KB          equ 12          ; ...its room to MODELS' end, the loader's
+                                ; RR_LOAD_ROOM included
+%if RRP_OFF + RRP_KB * 1024 != RR_MODELS_KB * 1024
+ %error "the PROPS' room is MODELS' from RRP_OFF to its end"
+%endif
+RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
+RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
+RRP_COUNT       equ 6           ; db props in the directory
+RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)
+RRP_DIR         equ 8           ; RRP_COUNT rows of RRPD_SIZE, by id:
+RRPD_OFF        equ 0           ;   dw the blob, from the part's first byte
+RRPD_LEN        equ 2           ;   dw its bytes (<= RRP_GUEST)
+RRPD_CLASS      equ 4           ;   db RRPC_*
+RRPD_RADIUS     equ 5           ;   db its lattice radius
+RRPD_BUMP       equ 6           ;   dw the simulation's bump (rrsim.MODEL_BUMP,
+                                ;   a copy: the tick reads NAV's own table)
+RRPD_SIZE       equ 8
+RRPC_STATION    equ 0           ; the classes (docs/plans/REGULUS-PROPS.md)
+RRPC_GATE       equ 1
+RRPC_ROCK       equ 2
+RRPC_SHIP       equ 3
+RRPC_SMALL      equ 4
 
 ; --- SCENE's INSTRUMENT block (REGULUS-SPEC 13.1) ----------------------------
 ; The simulation's FRAME copies its values here every frame, raw: VID turns

@@ -4166,8 +4166,8 @@ SOAK = [
         "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
         "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
         "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
-        "card) - every one of rrexact's own pinned scenes (151 today, NAV's "
-        "46 included: the row pins none of its own, so it follows the tool) "
+        "card) - every one of rrexact's own pinned scenes (NAV's "
+        "46 and the props' 29 among them: the row pins none of its own, so it follows the tool) "
         "drawn exactly as rrrender.py draws it, the dirty lists and the "
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
@@ -4182,6 +4182,18 @@ SOAK = [
         "no part read; the RETURN DOOR reading ONE part with the flight on "
         "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
         "later door reading nothing",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
+        "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "
+        "KESTREL's four prop POIs (SHOALS, LANEGATE, BEACON, REFINERY) by "
+        "Tab and J in lockstep with rrnav, the guest's blocks equal every "
+        "frame; each POI's packet names its model (the row's own table: "
+        "rock1, lanegate, beacon, refinery), R3D's guest slot holds its id "
+        "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
+        "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind); and "
+        "twelve of the flight's own packets replayed by rrexact's `file` "
+        "mode, drawn exactly as rrrender draws them, the glass too",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,

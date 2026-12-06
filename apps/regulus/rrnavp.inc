@@ -23,7 +23,7 @@
 
 NVP_SAVE    equ 6144            ; MODELS: the console form's save-under (and,
                                 ; the viewfinder's, its message slot's)
-NVP_SAVEMAX equ RR_MODELS_KB * 1024 - NVP_SAVE
+NVP_SAVEMAX equ RRP_OFF - NVP_SAVE   ; (up to the PROPS, RR_ABI 23)
 NVP_MW      equ 64              ; the line mask: bytes a row...
 NVP_MH      equ 12              ; ...rows
 NVC_BG      equ 0               ; colour roles: nv_colh, nv_colc, nv_colp

@@ -515,8 +515,13 @@ def navrun(machine, tag, seed=None, script="nav"):
     os.chdir(root)
     import os88marty as M, os88ui, rrprobe, rrsim as S, rrnav as NV, rrnavbench as NB
     K = rrprobe.K
-    seed = NB.SEED if seed is None else seed
-    plan, (ok, why) = (NB.scenes if script == "scenes" else NB.plan)(seed)
+    props = os.environ.get("RRNAVPLAN") == "props"     # the props' scenes (11.6)
+    if props:
+        seed = NB.PROPS_SEED if seed is None else seed
+        plan, (ok, why) = NB.plan_props(seed)
+    else:
+        seed = NB.SEED if seed is None else seed
+        plan, (ok, why) = (NB.scenes if script == "scenes" else NB.plan)(seed)
     assert ok, why
     ref = NV.new_flight(NB.SY, NB.PLAYER, seed)
     nvsz = NV.nav_block_layout()[1]
@@ -576,6 +581,11 @@ def navrun(machine, tag, seed=None, script="nav"):
                 assert s_ == "latch", s_
         m.breakpoints(bps)
         mb = m.lin(spine, K["RR_DBG_OFF"])
+        gloads = None                           # R3D's guest loads (11.6), off its listing
+        for l_ in open(r3lst).read().split("\n"):
+            if "inc word [r3_gloads]" in l_:
+                mm_ = re.search(r"\[([0-9A-F]{2})([0-9A-F]{2})\]", l_)
+                gloads = int(mm_.group(2) + mm_.group(1), 16)
         frames, cur, stage, t0, sub, st0 = [], None, None, None, None, None
         f, done, nbad = 0, False, 0
         while True:
@@ -624,6 +634,8 @@ def navrun(machine, tag, seed=None, script="nav"):
                         cur["streak"] = bool(nx[K["RRSNX_FLAGS"]] & K["RRSNXF_STREAK"]) if cur["navx"] else False
                         cur["halves"] = [nx[K["RRSNX_MARK"] + j * K["RRSNM_SIZE"] + K["RRSNM_HALF"]]
                                          for j in range(min(cur["nmark"], 8))]
+                    if cur is not None and gloads is not None:
+                        cur["gl"] = struct.unpack("<H", bytes(m.read(m.lin(w2, gloads), 2)))[0]
                     g_ = blocks() == S.pack(ref) + bytes(ref.nav)
                     if not g_:
                         nbad += 1
@@ -651,7 +663,10 @@ def navrun(machine, tag, seed=None, script="nav"):
                     m.write(stl, S.pack(ref))   # blocks made the reference's whole
                     m.write(stl + K["RRST_NAV"], bytes(ref.nav))
                 elif fr_["poke"]:               # C: the local object, guest and reference
-                    pos = fr_["poke"][1]
+                    pos = fr_["poke"][-1]
+                    if fr_["poke"][0] == "W":   # (the props' gate run: W too)
+                        ref.WX, ref.WY, ref.WZ = [list(v_) for v_ in fr_["poke"][1]]
+                        m.write(stl + S.offs_of("WX"), struct.pack("<9h", *(ref.WX + ref.WY + ref.WZ)))
                     ref.L = [c_ << 8 for c_ in pos]
                     ref.lrange = S.rlen(*pos)
                     m.write(stl + S.offs_of("L"), struct.pack("<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2],
@@ -761,6 +776,13 @@ NAVPH = [("A", "A  overlay on, turning past MERIDIAN"), ("C", "C  the station at
 NAVST = [("tick", "FLT"), ("ntick", "NAVt"), ("nframe", "NAVf"), ("frame", "W1.F"), ("draw", "R3D"),
          ("r3.erase", "erase"), ("r3.raster", "bdrop"), ("r3.mesh", "mesh"), ("r3.lines", "lines"),
          ("r3.list", "list"), ("present", "V.P"), ("hud", "hud"), ("sound", "snd"), ("work", "FRAME")]
+
+
+PROPPH = [(t + "." + w, "%-9s %s" % (t, d)) for t in ("belt", "gate", "beacon", "refinery")
+          for w, d in (("event", "the arrival frame"), ("arrive", "arrived, turning"),
+                       ("near", "450 hu, turning"), ("through", "flown through"))]
+NAVPH = NAVPH + [p_ for p_ in PROPPH if not p_[0].endswith(("gate.near", "through")) or
+                 p_[0] == "gate.through"]
 
 
 def navphase(f_):
