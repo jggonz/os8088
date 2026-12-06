@@ -374,6 +374,10 @@ CONE10, CONE_DEG = cone10()
 NUDGE_MARGIN = 3        # 1/1024 turn (1.05 degrees) past the rule
 NUDGE_PASSES = 6
 AREA_ITEMS = 4
+# The area build's whole cost, summed over the drop-out's steps (17.11): one
+# bound for KESTREL and for every generated system (REGULUS-SPEC 18.8.2 (a)).
+# No tick pays it: the worst single step is under 10k cycles.
+AREA_CYC_MAX = 160000
 
 
 def need10(a, b):
@@ -2730,7 +2734,7 @@ def selfcheck():
     # 3. the nudge: the rule proved on every area, the pinned body unmoved
     st = nudge_report(sy, quiet=True)
     assert st['fails'] == 0, st
-    assert st['cyc_max'] < 120000
+    assert st['cyc_max'] < AREA_CYC_MAX, (st['cyc_max'], AREA_CYC_MAX)
     n += 1
     # 4. only one area item can be in the view: turn all the way round at
     #    every POI, on the widest view, rolled, and count the picks in view
@@ -2799,7 +2803,7 @@ def selfcheck():
                         d0 = sum((B[c] - lastP[c]) ** 2 for c in range(3))
                         d1 = sum((B[c] - P[c]) ** 2 for c in range(3))
                         if ahead > 0 and d0 > 400:
-                            assert d1 <= d0 + 2 * math.sqrt(d0) + 4, (a, b_, t, p['name'])
+                            assert d1 <= d0 + 2 * math.sqrt(3) * math.sqrt(d0) + 4, (a, b_, t, p['name'])  # 18.8.2 (b)
                     lastP = P
             assert max(abs(P[c] - Ps[c]) for c in range(3)) <= 1, (P, Ps)
             p = sy['pois'][b_]

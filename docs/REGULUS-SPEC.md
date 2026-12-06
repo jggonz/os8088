@@ -6765,8 +6765,9 @@ of a total that no tick ever sees.
 `AREA_CYC_MAX` = 160,000.**
 
 - rrgal now asserts it.
-- The NAV owner changes rrnav group 3's `st['cyc_max'] < 120000` to the
-  same constant. KESTREL takes 84k and passes.
+- rrnav group 3 asserts `st['cyc_max'] < AREA_CYC_MAX`, the named
+  constant in `tools/rrnav.py` (done 2026-12-06). KESTREL takes 84k and
+  passes.
 
 **What the step model found, for G1.** A build takes `ceil(n / 2) + 1 +`
 the passes, in steps; KESTREL's worst is 17. The build passes `JT_DROP`
@@ -6808,9 +6809,9 @@ of any jump.
 
 **Decided: the reference check moves.**
 
-- The NAV owner changes rrnav's group 6 test to `d1 <= d0 + 2 *
-  math.sqrt(3) * math.sqrt(d0) + 4`. KESTREL passes, because the bound
-  is looser.
+- rrnav's group 6 test is `d1 <= d0 + 2 * math.sqrt(3) *
+  math.sqrt(d0) + 4` (done 2026-12-06). KESTREL passes, because the
+  bound is looser.
 - rrgal already uses that bound.
 - The alternative, constraining the generator so that no body is abeam
   of any jump, cannot be written as a cheap rule. It would also forbid
