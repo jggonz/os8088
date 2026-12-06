@@ -56,6 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import os88marty as M                                       # noqa: E402
+import os88build                                            # noqa: E402
 import os88sym                                              # noqa: E402
 import os88ui                                               # noqa: E402
 import rrnav                                               # noqa: E402
@@ -215,7 +216,7 @@ def scene(m, p):
     or inside one, half written. The host holds the clock: the state does
     not move between frames."""
     if not hasattr(scene, "fend"):
-        L = open(os.path.join(ROOT, "build", "regulus.lst")).read().split("\n")
+        L = open(os88build.at("build/regulus.lst")).read().split("\n")
         k = next(n for n, ln in enumerate(L)
                  if "call rr_mailbox" in ln and "between frames" in ln)
         while not re.match(r"\s*\d+ ([0-9A-F]{8}) 30C0", L[k]):
@@ -296,14 +297,25 @@ def frame_check(m, p, ref, fs, area, tag, what):
     return ok, nobj, fs.arb
 
 
-def steps(m, p, ref, script, tag, what, events=None):
+def steps(m, p, ref, script, tag, what, events=None, fs=None, area=None):
     """Step a script in guest and reference; compare after each step. A
     SYSTEM flight's tick is NAV's and then FLT's (rrnav.spine_step: NAV
-    ticks first in the row and may hand FLT another word, Wave N4)."""
+    ticks first in the row and may hand FLT another word, Wave N4).
+
+    THE ARBITER'S MEMORY (fs): the guest renders at least one whole FRAME
+    after every RRMB_STEP before its loop reaches the mailbox again
+    (regulus.asm's frame loop: FRAME, then rr_mailbox), and FLT's arbiter
+    keeps its choice FRAME TO FRAME (SC_arb). So the host's FrameState is
+    advanced once after every step too, or the reference skips the frames
+    in between and its hysteresis starts from another choice than the
+    guest's (more frames at one state change nothing: the rule is
+    idempotent on a fixed state)."""
     for inp, cnt in script:
         mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
         log = []
         rrnav.spine_step(ref, rrnav.KESTREL, inp, cnt, log)
+        if fs is not None:
+            rrsim.frame_objects(ref, area, fs)
         if events is not None:
             events.extend(fev for _, fev in log)
         _, st = state_block(m, p)
@@ -316,14 +328,18 @@ def steps(m, p, ref, script, tag, what, events=None):
     return True
 
 
+def _lbytes(ref, pos):
+    return struct.pack("<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2],
+                       ref.lbump, I.rlen(*pos))
+
+
 def loc(m, seg, ref, pos):
     """Put the local object at pos (hu ints) in guest and reference - L, its
     bump radius and its range, one write, so FRAME never sees an L its
     range does not describe."""
     ref.L = [c << 8 for c in pos]
     ref.lrange = I.rlen(*pos)
-    _poke(m, seg, I.offs_of("L"), struct.pack(
-        "<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2], ref.lbump, ref.lrange))
+    _poke(m, seg, I.offs_of("L"), _lbytes(ref, pos))
 
 
 def system(m, p, tag):
@@ -348,15 +364,15 @@ def system(m, p, tag):
         return
     # the station pulled close, in both: the script flies into it
     loc(m, seg, ref, (0, 0, LZ))
+    fs = I.FrameState()
     evs = []
-    if not steps(m, p, ref, SYS1, tag, "no-enemy flight", evs):
+    if not steps(m, p, ref, SYS1, tag, "no-enemy flight", evs, fs, area):
         return
     check(any(e & I.EV_BUMP for e in evs), "%s: the script never bumped the "
           "station (lrange %d) - the bump went untested" % (tag, ref.lrange))
     check(not ref.flags & I.SF_ENEMY and ref.lkind, "%s: no enemy and a "
           "station after the no-enemy script (flags %02X, lkind %d)"
           % (tag, ref.flags, ref.lkind))
-    fs = I.FrameState()
     ok, nobj, _ = frame_check(m, p, ref, fs, area, tag, "no-enemy flight")
     shot(m, tag, "1-noenemy")
     if ok:
@@ -392,7 +408,7 @@ def system(m, p, tag):
     _poke(m, seg, o, SPAWN)
     ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + 10] = SPAWN
     evs = []
-    if not steps(m, p, ref, SYS2, tag, "the spawned fight", evs):
+    if not steps(m, p, ref, SYS2, tag, "the spawned fight", evs, fs, area):
         return
     check(ref.flags & I.SF_ENEMY and ref.estat.model == 1,
           "%s: the spawn record set no gunship up (flags %02X)"
@@ -408,17 +424,28 @@ def system(m, p, tag):
     # off, the ship still - that pitching down takes from the station
     # drawn (LOCAL), to the backdrop (BD), to neither in view (NONE)
     loc(m, seg, ref, (0, 0, 27000))
-    if not steps(m, p, ref, ((0, 1),), tag, "the station out of range"):
+    if not steps(m, p, ref, ((0, 1),), tag, "the station out of range",
+                 None, fs, area):
         return
     frame_check(m, p, ref, fs, area, tag, "the station out of range")
-    _poke(m, seg, I.offs_of("WX"), struct.pack("<9h", *ARB_W))
-    _poke(m, seg, I.offs_of("pspeed"), struct.pack("<h", 0))
+    # the pose, W, the speed and L in ONE paused write (a frame between
+    # separate writes would see half a pose), then a whole frame of it in
+    # the guest (scene() waits for one) and in the reference: the frames
+    # the guest renders on the pose before the first step are not left to
+    # the host's timing (the arbiter keeps its choice frame to frame)
     ref.WX, ref.WY, ref.WZ = list(ARB_W[0:3]), list(ARB_W[3:6]), list(ARB_W[6:9])
     ref.pspeed = 0
-    loc(m, seg, ref, ARB_L)
+    ref.L = [c << 8 for c in ARB_L]
+    ref.lrange = I.rlen(*ARB_L)
+    _pokes(m, seg, ((I.offs_of("WX"), struct.pack("<9h", *ARB_W)),
+                    (I.offs_of("pspeed"), struct.pack("<h", 0)),
+                    (I.offs_of("L"), _lbytes(ref, ARB_L))))
+    scene(m, p)
+    rrsim.frame_objects(ref, area, fs)
     seen = []
     for _ in range(16):
-        if not steps(m, p, ref, ((I.IN_PITCH_DN, 8),), tag, "the arbiter"):
+        if not steps(m, p, ref, ((I.IN_PITCH_DN, 8),), tag, "the arbiter",
+                     None, fs, area):
             return
         ok, nobj, arb = frame_check(m, p, ref, fs, area, tag,
                                     "the arbiter at tick %d" % ref.tick)
@@ -436,9 +463,15 @@ def system(m, p, tag):
 
 
 def _poke(m, seg, off, data):
+    _pokes(m, seg, ((off, data),))
+
+
+def _pokes(m, seg, writes):
+    """Several writes in ONE pause: no frame sees some and not others."""
     m.pause()
     try:
-        m.write((seg << 4) + off, data)
+        for off, data in writes:
+            m.write((seg << 4) + off, data)
     finally:
         m.run()
 
