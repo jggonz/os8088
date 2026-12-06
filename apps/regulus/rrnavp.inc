@@ -303,11 +303,17 @@ nv_put:
 
 ; the rows (CX bytes of DS:SI to ES:DI; nv_put's): a fill, a copy, a mask
 ; (ink and paper on Hercules), the CGA's nibbles through nv_cgat
-nv_rfill:
-    xor al, al
+nv_rfill:                       ; (words: half the 8088's string steps, the
+    xor ax, ax                  ; bytes written in the same order - N8)
+    shr cx, 1
+    rep stosw
+    adc cx, cx
     rep stosb
     ret
 nv_rcopy:
+    shr cx, 1
+    rep movsw
+    adc cx, cx
     rep movsb
     ret
 nv_rmask:
@@ -367,6 +373,10 @@ nv_vcopy:
     mov dx, [si + LY_VW]
     mov ax, 0105h               ; write mode 1 (mode 0Dh)
     call .wm
+    mov al, [nv_fmt]            ; AL nonzero: mode 0Dh
+    sub al, RRF_PLANAR16
+    cmp al, 1
+    sbb al, al
     cld
 .r:
     RR_SNDPOLL
@@ -375,9 +385,15 @@ nv_vcopy:
     mov cx, dx
     push ds
     mov ds, [nv_pg0]
-    rep movsb
-    pop ds
-    pop di
+    or al, al
+    jnz .lb
+    shr cx, 1                   ; (Hercules: words, half the string steps)
+    rep movsw
+    adc cx, cx
+.lb:
+    rep movsb                   ; (write mode 1: a byte at a time - a word
+    pop ds                      ; move would write its first byte through
+    pop di                      ; the latches its second byte's read loaded)
     add di, 2000h
     dec bx
     jns .nb

@@ -448,30 +448,34 @@ vid_pblit:
     add ax, dx
     mov [vp_pbd], ax
     mov es, [vid_aseg]
+    push bp
     xor bx, bx
 .pl:
     push bx
     call vp_plane
-    pop bx
-    mov di, [vp_pbd]
-    mov cx, [vp_pbc]
+    mov di, [vp_pbd]            ; (a row's bytes, its step and the rows in
+    mov dl, [vp_pbc]            ; registers: a row is a REP and three
+    xor dh, dh                  ; instructions - N8, REGULUS-SPEC 17.9.4)
+    mov bx, VP_STRIDE
+    sub bx, dx
+    mov al, [vp_pbc + 1]
+    xor ah, ah
+    mov bp, ax
     mov ax, [rr_ctx + RRC_TABLES]
     push ds
     mov ds, ax
 .r:
-    push cx
-    push di
-    xor ch, ch
+    mov cx, dx
     rep movsb
-    pop di
-    pop cx
-    add di, VP_STRIDE
-    dec ch
+    add di, bx
+    dec bp
     jnz .r
     pop ds
+    pop bx
     inc bx
     cmp bx, 4
     jb .pl
+    pop bp
     jmp vp_gcrest
 
 ; vid_stext - vid_text in the SMALL FONT (13.4): SI -> the new characters,
@@ -686,21 +690,26 @@ vp_bars:
     mov dx, GC_PORT
     mov ax, 0F01h                   ; set/reset on every plane
     out dx, ax
-.row:
-    mov ax, [vid_r]
-    call vid_lineoff
-    add ax, [vp_b0]
-    mov di, ax
+    mov ax, [vid_r]                 ; the first row's byte, then a stride a
+    call vid_lineoff                ; row (no MUL a row: N8, REGULUS-SPEC
+    add ax, [vp_b0]                 ; 17.9.4), the row and the rows left in
+    mov di, ax                      ; registers
+    mov dx, GC_PORT
+    push bp
     mov bx, [vid_r]
+    mov bp, [vid_h2]
+.row:
+    push bx
     and bx, 3
     add bx, [vid_pp]
     mov ah, [bx]                    ; this row's colour
+    pop bx
     xor al, al
-    mov dx, GC_PORT
     out dx, ax
     mov ah, [vid_lm]
     mov al, 8
     out dx, ax                      ; the bit mask: the first byte
+    push di
     mov al, [es:di]                 ; (the latches)
     mov [es:di], al
     mov cx, [vid_nb]
@@ -718,9 +727,14 @@ vp_bars:
     mov al, [es:di]
     mov [es:di], al
 .nx:
-    inc word [vid_r]
-    dec word [vid_h2]
+    pop di
+    add di, VP_STRIDE
+    inc bx
+    dec bp
     jnz .row
+    mov [vid_r], bx                 ; (as the walk left them)
+    mov [vid_h2], bp
+    pop bp
     jmp vp_gcrest
 
 ; vid_combo - AL = a colour combination: its fg and bg roles as, per plane,
