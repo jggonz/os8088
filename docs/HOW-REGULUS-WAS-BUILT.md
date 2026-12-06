@@ -1621,6 +1621,77 @@ arrival, the save, CONTINUE, death, REGULUS. A run's gates still say
 `GATE NOT YET AVAILABLE`, and Esc from a run goes to SETUP as any flight's
 does.
 
+## 2026-12-06 - Wave N8, first part: three waste items and a bench that lost a verb
+
+17.9.3's seven scenes left three numbers that looked wrong before any
+design lever: a viewfinder that took 2.8 million cycles to open on
+Hercules, NAV's frame at 27 to 79k against 8 to 17k predicted, and VGA's
+HUD at three to five times Hercules'. This pass looked at each one
+(REGULUS-SPEC 17.9.4). It pulled no lever and changed no rule: the
+guest's blocks equal the reference's every frame.
+
+**The bench first.** The sound verb runs inside other verbs: the sound is
+polled from inside R3D's draw and from inside SCR's whole-screen draw.
+The bench kept one open stage, so that inner verb closed the outer one.
+R3D vanished from the columns in half of E's frames. The same thing hid
+the viewfinder's cost: its breakpoints were armed late, and SCR's stage
+was closed by the first sound poll. The clock is now a stack. Each verb
+is matched to its own return by the stack pointer, and a stage counts
+only its own cycles.
+
+**The viewfinder.** With the clock fixed, the opening frame is SCR's,
+on every card: 1.5 to 2.5 million cycles to put the whole view down. It
+is about 1,500 rectangle puts. Each one did three things on every row:
+
+- decided again what kind of row it was;
+- worked out the row's address with a multiply;
+- kept a dozen words of state in memory.
+
+Then it did the whole thing again for the second page. Now a put chooses
+its row routine once and walks the card's banks by addition, in
+registers. The second page is a copy of the first: in words on
+Hercules, and in VGA's write mode 1, where one byte read and written
+moves all four planes. One thing measured against the plan: the first
+version copied only on VGA. On Hercules, drawing the page twice was
+assumed cheaper than copying card to card, and the run said otherwise.
+The opening frame went from 2.78M to 1.60M on Hercules, 1.69M to 1.38M
+on CGA and 2.62M to 1.51M on VGA. The cards were dumped after the
+opening and compared byte for byte, before and after, outside the
+turning model: they are equal except the range readout's last digit,
+which is the distance at a moment that moves with the frame's cost.
+
+**NAV's frame.** Two square roots a frame, on inputs that only change
+in a jump. NAV now remembers the last two vectors it made unit length,
+and their answers. The square root itself was a 16-round bit loop of
+about 4,600 cycles; it is now Newton's method from above, at most six
+divides. It was checked against Python's `isqrt` over every square's
+neighbours, the 32-bit edges and 300,000 random numbers. NAV's frame
+with the overlay off went from 27-31k to 14-18k. Its tick in a jump went
+from 23k to 17k. What is left is the marks and the frame's own
+transforms, which is work, not waste.
+
+**VGA's HUD.** Text went on the card one plane at a time: four passes of
+eight rows for every glyph. It now goes on with one write a row. The
+ink is in set/reset and the paper in the latches, loaded from a byte
+past the last page, and the glyph's row is the bit mask. The portrait
+blit and the bars lost their per-row multiplies too. VGA's HUD in a
+fight went from 56k to 16k at the worst tenth, level with Hercules'.
+
+**Bytes.** About 460 bytes of code and 46 of bss across three modules.
+The tightest machine keeps 18,832 bytes of cache spare.
+
+**Not taken, and why.** The frame S is pressed in costs 591k on
+Hercules. The cause is R3D's first frame of the REFINERY prop: its
+guest-slot conversion is ~325k there, far more than the 60-75k measured
+at an arrival. Moving it earlier needs the model's id before any packet
+names it, which is an ABI step and the props work's to take. The
+viewfinder's opening is still over a million cycles: drawing less than
+the whole view at once would be a design change, not a fix.
+
+**Tested.** The seven-scene bench on all three machines, before
+(`adda96210`) and after; the card dumps above; the Regulus soak rows
+that reach SCR, NAV and VP.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
@@ -1708,8 +1779,8 @@ As the plans and the newest decision put it, in order:
 2. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
    (nav plan 18.4). The props are built (Wave N7, above); the generator's
    STATION variants among them are its step.
-3. Wave N8: the navigation scenes measured on the three machines, the
-   levers decided, kern_mega's session, then the final pass once.
+3. Wave N8: the waste items are taken (above); the levers decided,
+   kern_mega's session, then the final pass once.
 4. Phase 3: the galaxy's lane map and the run from start to death.
 
 ## Pictures (placeholders)

@@ -213,83 +213,85 @@ def scenes(seed=SEED, sy=SY):
             step(w, stage, poke(k) if poke else None)
 
     step(0, "A")
-    step(IN_N, "A")
-    step(0, "A")
-    for _ in range(230):
-        step(S.IN_YAW_R, "A")
-    step(0, "D", ("L", DOCK_L))
-    swing("D", 60)
-    for _ in range(6):
-        step(0, "B")
-    if not tab_to("GORSE", "B"):
-        why.append("no GORSE by Tab")
-    step(IN_J, "B")
-    arrived = False
-    for _ in range(400):
-        ev = step(0, "B")
-        if any(e[0] == "intercept" for e in ev):
-            why.append("B intercepted")
-            break
-        if any(e[0] == "arrive" for e in ev):
-            arrived = True
-            break
-    if not arrived:
-        why.append("B: no arrival")
-    for _ in range(60):
-        if nv().mode == N.NM_AREA:
-            break
-        step(0, "B")
-    # C: GORSE arrives on its NIGHT side from HIGHDOCK (a dark disc, little
-    # to draw), so on to MERIDIAN - a lit half, a phase - by a second jump
-    # (after an arrival its first two decisions are graced: no fight), the
-    # nose put on the planet (the autopilot's bits), then the swing
-    swing("B.arrived", 20, half=5)
-    for _ in range(60):
-        step(0, "C.go")
-    mer = N.poi_index(sy, "MERIDIAN")   # (behind us: Tab would not reach it -
-    step(0, "C.go", lambda s_: setattr(N.NavView(s_.nav), "sel", mer))  # the map's
-    step(IN_J, "C.go")                  # choice, written as the map writes it)
-    arrived = False
-    for _ in range(400):
-        ev = step(0, "C.go")
-        if any(e[0] == "intercept" for e in ev):
-            why.append("C intercepted")
-            break
-        if any(e[0] == "arrive" for e in ev):
-            arrived = True
-            break
-    if not arrived:
-        why.append("C: no arrival")
-    for _ in range(60):
-        if nv().mode == N.NM_AREA:
-            break
-        step(0, "C.go")
-    g = sy['pois'][N.poi_index(sy, "MERIDIAN")]
-    d = N.unit14([N.ppos(g)[c] - nv().P[c] for c in range(3)])
-    for _ in range(200):
-        bits, on = N.ap_bits([st.WX, st.WY, st.WZ], d, st.pstat.turn_k)
-        if on:
-            break
-        step(bits, "C.face")
-    else:
-        why.append("C: the nose never reached MERIDIAN")
-    swing("C", 60, half=5)
-    # E: the spawn record, then the pose held in front of the planet
-    step(0, "E", lambda s_: S.spawn_record(s_, 1, 0, (0, 0, 1300)))
-    if not st.flags & S.SF_ENEMY:
-        why.append("E: the spawn not taken")
-    swing("E", 80, extra=lambda k: FIRE | (S.IN_FIRE2 if k & 4 else 0),
-          poke=_pose_poke, half=5)
-    # F: the kill, the field near with the planet behind it
-    killed = False
-    for k in range(120):
-        step(FIRE, "F.kill", _kill_poke if st.flags & S.SF_ENEMY else None)
-        if not st.flags & S.SF_ENEMY and st.thing[0].tkind == S.TK_FIELD:
-            killed = True
-            break
-    if not killed:
-        why.append("F: no kill")
-    swing("F", 80, half=5)
+    if os.environ.get("RRSCENES") != "G":     # (RRSCENES=G: straight to G's
+        # preparation from HIGHDOCK - a profile of the viewfinder, not the table)
+        step(IN_N, "A")
+        step(0, "A")
+        for _ in range(230):
+            step(S.IN_YAW_R, "A")
+        step(0, "D", ("L", DOCK_L))
+        swing("D", 60)
+        for _ in range(6):
+            step(0, "B")
+        if not tab_to("GORSE", "B"):
+            why.append("no GORSE by Tab")
+        step(IN_J, "B")
+        arrived = False
+        for _ in range(400):
+            ev = step(0, "B")
+            if any(e[0] == "intercept" for e in ev):
+                why.append("B intercepted")
+                break
+            if any(e[0] == "arrive" for e in ev):
+                arrived = True
+                break
+        if not arrived:
+            why.append("B: no arrival")
+        for _ in range(60):
+            if nv().mode == N.NM_AREA:
+                break
+            step(0, "B")
+        # C: GORSE arrives on its NIGHT side from HIGHDOCK (a dark disc, little
+        # to draw), so on to MERIDIAN - a lit half, a phase - by a second jump
+        # (after an arrival its first two decisions are graced: no fight), the
+        # nose put on the planet (the autopilot's bits), then the swing
+        swing("B.arrived", 20, half=5)
+        for _ in range(60):
+            step(0, "C.go")
+        mer = N.poi_index(sy, "MERIDIAN")   # (behind us: Tab would not reach it -
+        step(0, "C.go", lambda s_: setattr(N.NavView(s_.nav), "sel", mer))  # the map's
+        step(IN_J, "C.go")                  # choice, written as the map writes it)
+        arrived = False
+        for _ in range(400):
+            ev = step(0, "C.go")
+            if any(e[0] == "intercept" for e in ev):
+                why.append("C intercepted")
+                break
+            if any(e[0] == "arrive" for e in ev):
+                arrived = True
+                break
+        if not arrived:
+            why.append("C: no arrival")
+        for _ in range(60):
+            if nv().mode == N.NM_AREA:
+                break
+            step(0, "C.go")
+        g = sy['pois'][N.poi_index(sy, "MERIDIAN")]
+        d = N.unit14([N.ppos(g)[c] - nv().P[c] for c in range(3)])
+        for _ in range(200):
+            bits, on = N.ap_bits([st.WX, st.WY, st.WZ], d, st.pstat.turn_k)
+            if on:
+                break
+            step(bits, "C.face")
+        else:
+            why.append("C: the nose never reached MERIDIAN")
+        swing("C", 60, half=5)
+        # E: the spawn record, then the pose held in front of the planet
+        step(0, "E", lambda s_: S.spawn_record(s_, 1, 0, (0, 0, 1300)))
+        if not st.flags & S.SF_ENEMY:
+            why.append("E: the spawn not taken")
+        swing("E", 80, extra=lambda k: FIRE | (S.IN_FIRE2 if k & 4 else 0),
+              poke=_pose_poke, half=5)
+        # F: the kill, the field near with the planet behind it
+        killed = False
+        for k in range(120):
+            step(FIRE, "F.kill", _kill_poke if st.flags & S.SF_ENEMY else None)
+            if not st.flags & S.SF_ENEMY and st.thing[0].tkind == S.TK_FIELD:
+                killed = True
+                break
+        if not killed:
+            why.append("F: no kill")
+        swing("F", 80, half=5)
     # G's preparation: the overlay on, Tab to REFINERY (a station)
     if not nv().flags & N.NVF_OVERLAY:
         step(IN_N, "G.prep")

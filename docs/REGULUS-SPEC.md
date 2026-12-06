@@ -6226,6 +6226,183 @@ Hercules even the first two levers leave ~460k. Holding the body small in
 contact is a design decision (the planet visibly shrinks when a fight
 starts) and is the owner's.
 
+#### 17.9.4 Measured (2026-12-06, N8's waste items): the seven scenes again
+
+17.9.3's table stands as it was taken; this is a second one, on a later
+tree. It is the merge of `adda96210` (the grace fix, `RR_SIMVER` 15, and
+the props pipeline, `RR_ABI` 23) with N8's four waste items, commit
+`9058d488d`, kept in `tools/rrbench.scenebase-9058d488d.json`. No
+simulation rule, `RR_SIMVER`, `RR_ABI` or design lever moved. The
+"before" figures below are NOT 17.9.3's: the grace fix changes the RNG
+stream from frame 633 on, and since the props, G's viewfinder turns the
+REFINERY prop rather than the built-in station. So the before is
+`adda96210` itself, built with `rrbench.py snapref` and run through the
+same script and the same bench. The guest's blocks equal the reference's
+every frame, in both runs, on all three machines.
+
+**The bench (item 4, and what finding item 1 needed).**
+
+- `rrbench.py`'s verb clock is a STACK now (`Stages`). The SND verb runs
+  INSIDE other verbs: `RR_SNDPOLL` polls it inside R3D's draw and inside
+  SCR's whole-screen draw. A nested verb used to close the outer one, which
+  dropped R3D from the stage columns in about half of E's frames. Each verb
+  is now matched to its own `rr_mret` by the stack pointer. A stage's
+  figure is exclusive of the verbs nested inside it, and so are R3D's
+  sub-stages. In E, all 81 frames now carry their draw (44 of them with a
+  nested sound verb).
+- The viewfinder is timed from the key on. Its breakpoints are armed
+  before S goes down, which is what hid item 1's cause: the old bench
+  armed them late and the nested sound verb closed SCR's stage. G's phases
+  are now:
+  - `G.key`: the frame S is pressed in, which draws the first model packet;
+  - `G.open`: the first two frames in `PANEL`; the first of them is SCR's
+    whole-view draw;
+  - `G`: the turning.
+- Three switches, for diagnosis only:
+  - `RRSCENES=G` goes straight to G;
+  - `TRACEG=k` traces the k-th frame after the key, and `TRACESEQ=1`
+    writes the call sequence beside a trace;
+  - `VFDUMP=k` with `VFKIND=h|c|v` dumps the card after the k-th frame.
+  The dumps are how the picture was proved unchanged. Base and new are
+  byte-equal outside the turning model on all three cards, both pages,
+  except the range readout's last digit. That digit is the distance at
+  the dump's moment, and the moment moves with the frame's cost.
+
+**Item 1: the viewfinder's opening** (SCR, `nv_vdraw` on the second frame).
+
+- **Cause.** The whole view goes on the card about 1,500 times as a
+  rectangle `nv_put`. Every put chose its row kind per ROW: a fill, a copy,
+  a mask, the CGA's nibbles or the planes, each by a format test. It also
+  found each row's card offset with a MUL (`nv_crow`, `nv_rnext`) and kept
+  a dozen words of row state in memory. Every put was then made again for
+  page 1, on both two-page cards.
+- **Fix.** The row kind is chosen once a put (`nv_prow`). The rows are
+  walked through the banks by addition, with source, offset, bank and
+  count in registers (`nv_pwrap`).
+- **Fix.** The view is drawn on page 0 alone (`nv_p1x`), then copied to
+  page 1 a row at a time (`nv_vcopy`). Hercules copies in words. Mode 0Dh
+  copies in write mode 1: a byte read and written moves all four planes
+  through the latches, and stays a byte at a time because a word would
+  write its first byte through latches its second read had loaded. Traced
+  on Hercules before the copy went to words, it cost ~400k against ~530k
+  for drawing page 1 again.
+- **Fix.** The band's three black fills (a gap, the picture's box, a gap)
+  are one fill.
+- **Fix.** The fills and the 1bpp copies run in words.
+- **Fix.** A glyph's mask rows are stepped by a register. There is no MUL a
+  glyph now: the line's first row, 0 to 2, is added in.
+
+**Item 2: NAV's FRAME** (and its TICK).
+
+- **Cause.** Two exact square roots every frame:
+  - `nv_bdw`'s two `nv_unit` calls, the light at a planet and the eye line
+    from P or the jump's Ps. Their inputs stand while P does.
+  - `nv_isqrt` was a 16-round bit loop, ~4.6k cycles a call. The jump's
+    sky (`nv_sky`) and the tick call it more than once a frame.
+- **Fix.** `nv_unit` remembers its last two vectors and their answers
+  (`nv_um`, 28 bytes of NAV's bss): a pure function, met again, is copied.
+- **Fix.** `nv_isqrt` is Newton from above. x0 is 2^ceil(bits/2), then
+  x = (x + n/x) / 2 while x falls. That gives floor(sqrt n) exactly in at
+  most six DIVs, ~1.2k cycles. It was checked against every square's
+  neighbours, the 32-bit edges and 300,000 random n; n's high word 0FFFEh
+  and up is answered directly, so no DIV can overflow.
+- **What remains is real work.** The marks' projection is the overlay's
+  ~20k in a jump, and alternate frames are a lever, untouched. Then the
+  frame's direction transforms: `nv_wcol`, three IMULs a component, ~6k.
+  Then `nv_bdw`'s own ~2.6k.
+
+**Item 3: VGA's HUD** (`rrvp.asm`).
+
+- **Cause.** Text was drawn a plane at a time, 4 passes x 8 rows a glyph,
+  ~3k cycles a cell. The portraits' blit (`vid_pblit`) kept a row's state
+  in memory. The bars and gauges (`vp_bars`) found every row's offset with
+  a MUL.
+- **Fix.** Text writes all four planes with ONE write a row. Set/reset
+  holds the ink; the latches hold the paper, loaded from an off-screen
+  byte past the last page (`vp_scr`); the row's bits go in the bit mask.
+  That is exactly `(glyph AND tx) XOR tb` per plane. `vp_latch` sets this
+  up once a run of cells and `vp_unlatch` puts the controller at rest.
+- **Fix.** The portrait's rows are a REP and three instructions, with the
+  row state in registers.
+- **Fix.** The bars step a stride a row.
+
+**Before and after, the same script, thousands of cycles: mean / worst
+tenth** (`adda96210` -> `9058d488d`):
+
+| item | scene, stage | Hercules | CGA | VGA |
+|---|---|---|---|---|
+| 1 | G.open: SCR (the opening frame is the worst) | 1,272 / 2,538 -> 686 / 1,366 | 734 / 1,461 -> 581 / 1,155 | 1,196 / 2,385 -> 657 / 1,308 |
+| 1 | G.open: the frame | 1,530 / 2,778 -> 934 / 1,604 | 954 / 1,693 -> 798 / 1,382 | 1,412 / 2,617 -> 854 / 1,510 |
+| 2 | NAV.F, overlay off: C / E / F (Hercules; CGA and VGA alike) | 30.9 / 27.3 / 27.2 -> 17.9 / 14.5 / 14.6 | 30.9 / 27.4 / 27.5 -> 18.0 / 14.4 / 14.7 | 31.1 / 27.4 / 27.6 -> 17.9 / 14.4 / 14.6 |
+| 2 | NAV.F, B streaks / B disc (worst tenth) | 58.7 / 75.0 -> 43.0 / 55.4 | 59.4 / 73.6 -> 45.0 / 51.8 | 57.8 / 73.6 -> 42.8 / 54.1 |
+| 2 | NAV.T in the jump (mean) | 23.1 -> 16.6 | 23.3 -> 16.5 | 23.3 -> 16.6 |
+| 2 | NAV.F, overlay on: A (mean / worst tenth) | 38.9 / 58.4 -> 35.3 / 44.8 | 39.0 / 58.3 -> 35.4 / 45.0 | 39.0 / 58.4 -> 35.6 / 45.9 |
+| 3 | HUD, E | 13.3 / 27.5 (unchanged) | 13.0 / 15.8 (unchanged) | 22.2 / 55.6 -> 15.5 / 16.4 |
+| 3 | HUD, B disc / C / F (worst tenth) | | | 71.1 / 32.5 / 46.8 -> 1.8 / 18.8 / 35.4 |
+
+The bytes these cost, as module images plus bss against `adda96210`'s:
+
+- **Item 1 (SCR):** +198 image (the walk and the copy +151, the row
+  routines split out, `nv_vdraw` -35) and +11 bss.
+- **Item 2 (NAV):** +144 image (`nv_unit`'s memo +137, `nv_isqrt` +7; SCR
+  carries the same +7) and +30 bss.
+- **Item 3 (VP):** +119 image (`vp_latch` and `vp_unlatch` +72) and +5 bss.
+
+The tightest machine's cache spare goes from 19,184 to 18,832 bytes, still
+under `rrbudget`'s 24KB warning line, as it was before this pass.
+
+**The seven scenes, `9058d488d`** (thousands of cycles: mean / worst 10% /
+worst frame, frames a second; **bold** = the worst tenth past the budget,
+397k Hercules, 318k CGA and VGA):
+
+| scene | Hercules (lone, two pages) | CGA | VGA (mode 0Dh) |
+|---|---|---|---|
+| A overlay, turning among the markers | 254 / **481** / 501, 18.8 | 263 / **440** / 474, 18.2 | 240 / **401** / 459, 19.9 |
+| B the jump: streaks | 250 / 382 / 443, 19.1 | 260 / **326** / 389, 18.4 | 238 / **327** / 352, 20.1 |
+| B the jump: the growing disc | 380 / **414** / 414, 12.6 | 326 / **352** / 352, 14.6 | 290 / 307 / 307, 16.5 |
+| C arrived at MERIDIAN, a phase | 421 / **438** / 455, 11.3 | 359 / **371** / 392, 13.3 | 302 / **348** / 371, 15.8 |
+| D the dock approach, the large station | 435 / **457** / 463, 11.0 | 377 / **395** / 400, 12.7 | 366 / **406** / 429, 13.0 |
+| E a fight in SYSTEM before a planet | 714 / **774** / 792, 6.7 | 597 / **649** / 670, 8.0 | 514 / **560** / 591, 9.3 |
+| F the field near, the planet behind | 470 / **616** / 830, 10.2 | 411 / **535** / 700, 11.6 | 346 / **468** / 613, 13.8 |
+| G the frame S opens the viewfinder in | **591**, 8.1 | **440**, 10.8 | **365**, 13.1 |
+| G the viewfinder, first two frames | 934 / **1,604**, 5.1 | 798 / **1,382**, 6.0 | 854 / **1,510**, 5.6 |
+| G the viewfinder, a prop turning | 272 / 292 / 295, 17.5 | 221 / 234 / 237, 21.6 | 211 / 267 / 283, 22.6 |
+
+25 cells are over, against 27 at `adda96210`. Two left the list: B's
+streaks on Hercules and B's disc on VGA.
+
+**Still over, and by how much** (the worst tenth against the budget):
+
+- **A:** Hercules +84k, CGA +122k, VGA +83k.
+- **B streaks:** CGA +8k, VGA +9k.
+- **B disc:** Hercules +17k, CGA +34k.
+- **C:** Hercules +41k, CGA +53k, VGA +30k.
+- **D:** Hercules +60k, CGA +77k, VGA +88k.
+- **E:** Hercules +377k, CGA +331k, VGA +242k.
+- **F:** Hercules +219k, CGA +217k, VGA +150k.
+- **G's first two frames, at their worst frame:** Hercules +1,207k, CGA
+  +1,064k, VGA +1,192k. This is still a frame of more than a million
+  cycles. What is left in it on Hercules (per routine, traced before the
+  last step, the word moves, took ~80k more out):
+  - the page copy, ~400k;
+  - page 0's puts, ~530k;
+  - the glyph masks (`nv_gput`, `nv_mclr`), ~280k;
+  - R3D's ~220k.
+
+  More would want a view that is not drawn whole when it opens. That is a
+  design question, not waste.
+- **The frame S is pressed in:** Hercules +194k, CGA +122k, VGA +47k.
+  This frame is not SCR's. It is R3D's first frame of the REFINERY prop:
+  - xform is 360k on Hercules, 248k on CGA and 201k on VGA, against 32k
+    on the frames after;
+  - so the prop's guest-slot conversion (`r3_gload`, 11.6) costs ~325k,
+    ~215k and ~170k here, far above the 60-75k measured at an arrival.
+
+  Moving the conversion earlier needs the model id before any packet
+  names it. That means a field in the packet or NAV's record, so an
+  `RR_ABI` step and the reference's packet builder (`rrrender`/`rrsim`)
+  with it. This pass did not take it.
+
 ### 17.10 Interactions
 
 A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a

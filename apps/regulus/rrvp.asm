@@ -136,6 +136,10 @@ vp_setup:
     mov [G(RRG_VSEG1)], ax
     mov al, [vid_fsi + FSI_PAGES]
     mov [G(RRG_PAGES)], al
+    xor ah, ah                      ; vp_latch's byte: past the last page
+    mov dx, VP_PAGEB                ; the card has (8 x 8,000 on a VGA, 2 x
+    mul dx                          ; on an EGA: under its 64KB or 16KB a
+    mov [vp_scr], ax                ; plane)
 %ifdef RR_EGATEST                   ; (a measurement's build: a VGA run as an
     mov byte [vp_kind], VID_EGA     ; EGA - bit mask writes, the palette
 %endif                              ; registers - REGULUS-SPEC 8.3, D6)
@@ -444,30 +448,34 @@ vid_pblit:
     add ax, dx
     mov [vp_pbd], ax
     mov es, [vid_aseg]
+    push bp
     xor bx, bx
 .pl:
     push bx
     call vp_plane
-    pop bx
-    mov di, [vp_pbd]
-    mov cx, [vp_pbc]
+    mov di, [vp_pbd]            ; (a row's bytes, its step and the rows in
+    mov dl, [vp_pbc]            ; registers: a row is a REP and three
+    xor dh, dh                  ; instructions - N8, REGULUS-SPEC 17.9.4)
+    mov bx, VP_STRIDE
+    sub bx, dx
+    mov al, [vp_pbc + 1]
+    xor ah, ah
+    mov bp, ax
     mov ax, [rr_ctx + RRC_TABLES]
     push ds
     mov ds, ax
 .r:
-    push cx
-    push di
-    xor ch, ch
+    mov cx, dx
     rep movsb
-    pop di
-    pop cx
-    add di, VP_STRIDE
-    dec ch
+    add di, bx
+    dec bp
     jnz .r
     pop ds
+    pop bx
     inc bx
     cmp bx, 4
     jb .pl
+    pop bp
     jmp vp_gcrest
 
 ; vid_stext - vid_text in the SMALL FONT (13.4): SI -> the new characters,
@@ -477,6 +485,7 @@ vid_pblit:
 vid_stext:
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
+    mov byte [vp_lat], 0
     mov es, [vid_dseg]
 .c:
     mov al, [si]                    ; a pair (the second a blank past the end)
@@ -538,27 +547,18 @@ vid_stext:
     inc di
     inc di
     loop .b
-    xor bx, bx
-.pl:
-    push bx
-    call vp_plane
-    pop bx
-    mov ah, [vp_tx + bx]
-    mov dl, [vp_tb + bx]
-    mov di, [vp_sdi]
+    call vp_latch                   ; (vid_text's way: all four planes at
+    mov di, [vp_sdi]                ; once, a write a row)
     mov si, vp_srow
     mov cx, 6
 .r:
     lodsb
-    and al, ah
-    xor al, dl
+    mov ah, al
+    mov al, 8
+    out dx, ax
     mov [es:di], al
     add di, VP_STRIDE
     loop .r
-    inc bx
-    cmp bx, 4
-    jb .pl
-    call vp_gcrest
     pop di
     pop bx
     pop si
@@ -569,8 +569,54 @@ vid_stext:
     inc di
     sub cx, 2
     jg .c
+    call vp_unlatch
     cmp byte [vid_tch], 1           ; CF = something changed
     cmc
+    ret
+
+; vp_latch - a run of glyph cells in one colour combination, ALL FOUR PLANES
+; A WRITE (N8, REGULUS-SPEC 17.9.4): set/reset on every plane with the ink
+; (vid_combo's fg), the latches the paper (its bg) - loaded from an
+; OFF-SCREEN byte past the last page (vp_scr: FSI_PAGES pages of VP_PAGEB,
+; written in the paper with set/reset and read back), so a row is the bit
+; mask's OUT and one write: ink where the glyph's bits are, paper elsewhere,
+; exactly vid_combo's (glyph AND tx) XOR tb per plane. Once a run (vp_lat);
+; vp_unlatch puts the controller at rest. -> DX = GC_PORT. Clobbers AX
+vp_latch:
+    mov dx, GC_PORT
+    cmp byte [vp_lat], 0
+    jne .x
+    mov byte [vp_lat], 1
+    push bx
+    push ds
+    mov ah, [vp_fgbg + 1]           ; the paper...
+    xor al, al
+    out dx, ax
+    mov ax, 0F01h                   ; (every plane: set/reset)
+    out dx, ax
+    mov ax, 0FF08h
+    out dx, ax
+    mov bx, [vp_scr]
+    mov ds, [vid_seg0]
+    mov [bx], al                    ; ...into the off-screen byte, whole...
+    mov al, [bx]                    ; ...and into the latches
+    pop ds
+    pop bx
+    mov ah, [vp_fgbg]               ; the ink
+    xor al, al
+    out dx, ax
+.x:
+    ret
+
+; vp_unlatch - after a run: the controller at rest, if vp_latch moved it
+vp_unlatch:
+    cmp byte [vp_lat], 0
+    je .x
+    mov byte [vp_lat], 0
+    push dx
+    call vp_gcrest
+    pop dx
+.x:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -644,21 +690,26 @@ vp_bars:
     mov dx, GC_PORT
     mov ax, 0F01h                   ; set/reset on every plane
     out dx, ax
-.row:
-    mov ax, [vid_r]
-    call vid_lineoff
-    add ax, [vp_b0]
-    mov di, ax
+    mov ax, [vid_r]                 ; the first row's byte, then a stride a
+    call vid_lineoff                ; row (no MUL a row: N8, REGULUS-SPEC
+    add ax, [vp_b0]                 ; 17.9.4), the row and the rows left in
+    mov di, ax                      ; registers
+    mov dx, GC_PORT
+    push bp
     mov bx, [vid_r]
+    mov bp, [vid_h2]
+.row:
+    push bx
     and bx, 3
     add bx, [vid_pp]
     mov ah, [bx]                    ; this row's colour
+    pop bx
     xor al, al
-    mov dx, GC_PORT
     out dx, ax
     mov ah, [vid_lm]
     mov al, 8
     out dx, ax                      ; the bit mask: the first byte
+    push di
     mov al, [es:di]                 ; (the latches)
     mov [es:di], al
     mov cx, [vid_nb]
@@ -676,9 +727,14 @@ vp_bars:
     mov al, [es:di]
     mov [es:di], al
 .nx:
-    inc word [vid_r]
-    dec word [vid_h2]
+    pop di
+    add di, VP_STRIDE
+    inc bx
+    dec bp
     jnz .row
+    mov [vid_r], bx                 ; (as the walk left them)
+    mov [vid_h2], bp
+    pop bp
     jmp vp_gcrest
 
 ; vid_combo - AL = a colour combination: its fg and bg roles as, per plane,
@@ -692,6 +748,7 @@ vid_combo:
     shl ax, 1
     add si, ax
     mov ax, [si]                    ; AL = fg, AH = bg
+    mov [vp_fgbg], ax               ; (vp_latch's set/reset colours)
     mov dx, ax
     xor bx, bx
 .p:
@@ -718,6 +775,7 @@ vid_combo:
 vid_text:
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
+    mov byte [vp_lat], 0
     mov es, [vid_dseg]
 .c:
     lodsb
@@ -747,6 +805,24 @@ vid_text:
     shl ax, cl
     add ax, vid_glyph
     mov si, ax                      ; SI -> the glyph
+    cmp byte [vp_tsh], 0
+    jne .sp
+    call vp_latch                   ; ALL FOUR PLANES AT ONCE (N8): the
+    mov cx, 8                       ; set/reset's ink where the glyph's bits
+.r:                                 ; are, the latches' paper elsewhere - a
+    lodsb                           ; write a row, not four, and no plane
+    mov ah, al                      ; switched (REGULUS-SPEC 17.9.4)
+    mov al, 8
+    out dx, ax
+    mov [es:di], al
+    add di, VP_STRIDE
+    loop .r
+    pop di
+    pop bx
+    pop si
+    pop cx
+    jmp short .same
+.sp:
     xor bx, bx
 .pl:
     push bx
@@ -757,15 +833,7 @@ vid_text:
     push si
     push di
     mov cx, 8
-    cmp byte [vp_tsh], 0
-    jne .sh
-.r:
-    lodsb
-    and al, ah
-    xor al, dl
-    mov [es:di], al
-    add di, VP_STRIDE
-    loop .r
+    jmp short .sh
 .pn:
     pop di
     pop si
@@ -784,6 +852,7 @@ vid_text:
     jz .end
     jmp .c
 .end:
+    call vp_unlatch
     cmp byte [vid_tch], 1           ; CF = something changed
     cmc
     ret
@@ -1022,6 +1091,9 @@ VVAR vp_pbd, 2
 VVAR vp_sdi, 2                  ; vid_stext's byte, its left glyph, its rows
 VVAR vp_sga, 2
 VVAR vp_srow, 6
+VVAR vp_fgbg, 2                 ; vid_combo's fg, bg (vp_latch)
+VVAR vp_scr, 2                  ; the off-screen byte past the last page
+VVAR vp_lat, 1                  ; vp_latch has set the controller this run
 %include "rrvidbss.inc"         ; the urgent count, the portraits and comms
 VVAR vid_scan, 1600             ; the scanner's background, four planes
                                 ; (rrpanel.py SCAN_SAVE_P16)

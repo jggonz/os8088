@@ -196,6 +196,58 @@ def lstmap(lst):
     return d
 
 
+class Stages:
+    """The verbs' clock: a STACK of open verbs, so a verb called INSIDE
+    another (SND's poll inside R3D's draw or inside SCR's whole-screen
+    draw, RR_SNDPOLL) neither closes the outer one nor is counted twice.
+    Each verb is matched to its own return by the stack pointer (rr_mcall's
+    far call: at the verb's entry SP is 4 below where its RETF leaves it at
+    rr_mret), so an rr_mret of a verb nobody timed closes nothing. A stage's
+    figure is EXCLUSIVE - its own cycles, the nested verb's taken out - and
+    so are R3D's sub-stages (REGULUS-SPEC 17.9.4)."""
+
+    def __init__(self, m):
+        self.m, self.st = m, []         # [stage, t0, sp at its rr_mret]
+        self.sub = self.st0 = None
+
+    def _pause(self, cur, cy):
+        if self.st and cur is not None:
+            s = self.st[-1]
+            cur[s[0]] = cur.get(s[0], 0) + cy - s[1]
+            if s[0] == "draw" and self.sub:
+                cur["r3." + self.sub] = cur.get("r3." + self.sub, 0) + cy - self.st0
+
+    def enter(self, cur, stage, cy):
+        self._pause(cur, cy)
+        self.st.append([stage, cy, (self.m.regs()["sp"] + 4) & 0xFFFF])
+        if stage == "draw":
+            self.sub, self.st0 = "xform", cy
+
+    def substage(self, cur, nm, cy):
+        if cur is not None and self.sub and self.st and self.st[-1][0] == "draw":
+            cur["r3." + self.sub] = cur.get("r3." + self.sub, 0) + cy - self.st0
+        self.sub, self.st0 = nm, cy
+
+    def ret(self, cur, cy):
+        """-> the stage closed, or None (a verb nobody timed)."""
+        if not self.st or self.m.regs()["sp"] != self.st[-1][2]:
+            return None
+        self._pause(cur, cy)
+        s = self.st.pop()
+        if cur is not None:
+            cur["n." + s[0]] = cur.get("n." + s[0], 0) + 1
+        if s[0] == "draw":
+            self.sub = None
+        if self.st:                     # the outer verb resumes
+            self.st[-1][1] = cy
+            if self.st[-1][0] == "draw" and self.sub:
+                self.st0 = cy
+        return s[0]
+
+    def top(self):
+        return self.st[-1][0] if self.st else None
+
+
 def trace_frame(m, mods, stop, out):
     """Single-step from here to `stop` (seg, off), every instruction's cycles
     to its (module, routine, source line): the per-instruction profile of a
@@ -206,25 +258,33 @@ def trace_frame(m, mods, stop, out):
     rg = m.regs()
     prev = int(m.status()["cycles"])
     n = 0
-    while True:
-        cs, ip = rg["cs"], rg["ip"]
+    seq = [] if os.environ.get("TRACESEQ") else None    # (TRACESEQ=1: every
+    while True:                                         # instruction in order,
+        cs, ip = rg["cs"], rg["ip"]                     # for a call tree)
+        if seq is not None:
+            seq.append((cs, ip, rg["sp"]))
         m.step(1)
         rg = m.regs()
         c = int(m.status()["cycles"])
+        if seq is not None:
+            seq[-1] += (c - prev,)
         if cs in maps:
             nm, mp = maps[cs]
             lab, txt = mp.get(ip, ("?", "?"))
             key = "%s|%s|%s" % (nm, lab, txt)
         else:
-            key = "other||"
+            key = "other|%04X|" % cs
         e = by.setdefault(key, [0, 0])
         e[0] += c - prev
         e[1] += 1
         prev = c
         n += 1
-        if (rg["cs"], rg["ip"]) == stop or n > 400000:
+        if (rg["cs"], rg["ip"]) == stop or n > int(os.environ.get("TRACEMAX", "400000")):
             break
     json.dump(by, open(out, "w"))
+    if seq is not None:
+        json.dump({"mods": {str(k): v for k, v in mods.items()}, "seq": seq},
+                  open(out[:-5] + ".seq.json", "w"))
     print("trace: %d instructions, %d cycles -> %s" % (n, sum(v[0] for v in by.values()), out), flush=True)
 
 
@@ -317,7 +377,7 @@ def run(machine, tag, area, nfr=240):
         m.breakpoints(bps)
         mb = m.lin(spine, K["RR_DBG_OFF"])
         stl = m.lin(state, 0)
-        frames, cur, stage, t0, sub, st0 = [], None, None, None, None, None
+        frames, cur, SG = [], None, Stages(m)
         f, done, nbad, nshot, mirror, pend = 0, False, 0, 0, None, None
         while True:
             m.run()
@@ -333,27 +393,18 @@ def run(machine, tag, area, nfr=240):
                     cur["t_in"] = cy
                 continue
             if nm.startswith("v:"):
-                stage, t0 = nm[2:], cy
-                if stage == "present" and pend is not None and pend < f:
+                SG.enter(cur, nm[2:], cy)
+                if nm == "v:present" and pend is not None and pend < f:
                     wd, ht, data = m.fbuf(0)
                     M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, pend), wd, ht, data)
                     pend = None
-                    t0 = int(m.status()["cycles"])
-                if stage == "draw":
-                    sub, st0 = "xform", cy
+                    SG.st[-1][1] = int(m.status()["cycles"])
                 continue
             if nm.startswith("s:"):
-                if cur is not None and sub:
-                    cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-                sub, st0 = nm[2:], cy
+                SG.substage(cur, nm[2:], cy)
                 continue
             if nm == "rr_mret":
-                if cur is not None and stage:
-                    cur[stage] = cur.get(stage, 0) + cy - t0
-                    cur["n." + stage] = cur.get("n." + stage, 0) + 1
-                    if stage == "draw" and sub:
-                        cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-                stage = sub = None
+                SG.ret(cur, cy)
                 continue
             if nm == "rr_mailbox":
                 if done:
@@ -586,7 +637,7 @@ def navrun(machine, tag, seed=None, script="nav"):
             if "inc word [r3_gloads]" in l_:
                 mm_ = re.search(r"\[([0-9A-F]{2})([0-9A-F]{2})\]", l_)
                 gloads = int(mm_.group(2) + mm_.group(1), 16)
-        frames, cur, stage, t0, sub, st0 = [], None, None, None, None, None
+        frames, cur, SG = [], None, Stages(m)
         f, done, nbad = 0, False, 0
         while True:
             m.run()
@@ -602,21 +653,13 @@ def navrun(machine, tag, seed=None, script="nav"):
                     cur["t_in"] = cy
                 continue
             if nm.startswith("v:"):
-                stage, t0 = nm[2:], cy
-                if stage == "draw":
-                    sub, st0 = "xform", cy
+                SG.enter(cur, nm[2:], cy)
                 continue
             if nm.startswith("s:"):
-                if cur is not None and sub:
-                    cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-                sub, st0 = nm[2:], cy
+                SG.substage(cur, nm[2:], cy)
                 continue
             if nm == "rr_mret":
-                if cur is not None and stage:
-                    cur[stage] = cur.get(stage, 0) + cy - t0
-                    if stage == "draw" and sub:
-                        cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-                stage = sub = None
+                SG.ret(cur, cy)
                 continue
             if nm == "rr_mailbox":
                 if done:
@@ -676,15 +719,7 @@ def navrun(machine, tag, seed=None, script="nav"):
                 m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
                 f += 1
                 if str(f - 1) in os.environ.get("TRACE", "").split(","):
-                    mods = {spine: ("spine", "build/regulus.lst")}
-                    vl = "build/rrvp.lst" if machine == "os8088_xt_vga" else "build/rrvid.lst"
-                    if machine == "os8088_5150_cga_gla" and os.path.exists("build/rrvidc.lst"):
-                        vl = "build/rrvidc.lst"
-                    for slot, nm_, lst in (("V", "VID", vl), ("W1", "FLT", "build/rrflt.lst"),
-                                           ("W2", "R3D", r3lst), ("S", "SND", "build/rrsnd.lst"),
-                                           ("M1", "SHL", "build/rrshl.lst"), ("M2", "NAV", "build/rrnav.lst")):
-                        if b["slots"][slot][0] and os.path.exists(lst):
-                            mods[b["slots"][slot][0]] = (nm_, lst)
+                    mods = tracemods(machine, b, spine, r3lst)
                     m.breakpoints([])
                     trace_frame(m, mods, (spine, lstoff("build/regulus.lst", "rr_mailbox")),
                                 "%s/%s.trace%d.json" % (out, tag, f - 1))
@@ -700,67 +735,121 @@ def navrun(machine, tag, seed=None, script="nav"):
                 continue
         m.breakpoints([])
         if script == "scenes":
-            frames += viewfinder(m, p, K, bps, names, scene, int(os.environ.get("GFRAMES", "90")))
+            frames += viewfinder(m, p, K, bps, names, scene, int(os.environ.get("GFRAMES", "90")),
+                                 (tracemods(machine, b, spine, r3lst), spine, out, tag))
         json.dump(frames, open("%s/%s.json" % (out, tag), "w"))
         print("%s: %d frames; the guest's blocks %s" % (tag, len(frames),
               "EQUAL the reference's every frame" if nbad == 0 else "DIFFER in %d frames" % nbad), flush=True)
         m.run()
 
 
-def viewfinder(m, p, K, bps, names, scene, n):
+def tracemods(machine, b, spine, r3lst):
+    """{segment: (module, listing)} of the bracket's occupants, for trace_frame."""
+    mods = {spine: ("spine", "build/regulus.lst")}
+    vl = "build/rrvp.lst" if machine == "os8088_xt_vga" else "build/rrvid.lst"
+    if machine == "os8088_5150_cga_gla" and os.path.exists("build/rrvidc.lst"):
+        vl = "build/rrvidc.lst"
+    for slot, nm_, lst in (("V", "VID", vl), ("W1", "FLT", "build/rrflt.lst"),
+                           ("W2", "R3D", r3lst), ("S", "SND", "build/rrsnd.lst"),
+                           ("M1", "SHL", "build/rrshl.lst"), ("M2", "NAV", "build/rrnav.lst"),
+                           ("M3", "SCR", "build/rrscr.lst")):
+        if b["slots"][slot][0] and os.path.exists(lst):
+            mods[b["slots"][slot][0]] = (nm_, lst)
+    return mods
+
+
+def viewfinder(m, p, K, bps, names, scene, n, tr=None):
     """THE SCENES' G, run FREE (mode PANEL has no tick, so nothing is
     stepped): the host's stepping released, S - the selection's DEEP SCAN,
     REFINERY's station model turning in the VIEWFINDER (17.21) - and n
     frames, each the cycles between two of the spine's mailbox polls (the
     whole loop: a frame's `work` here INCLUDES any wait, so it is the
-    period the glass sees), the verbs timed as navrun times them. The
-    first two PANEL frames (the window's set-up, the whole view drawn
-    once) are G.open; then G. Esc closes it. -> frames"""
+    period the glass sees), the verbs timed as navrun times them.
+
+    The breakpoints are armed BEFORE S goes down, so the opening is timed
+    whatever the host's latency (until 17.9.4 they were armed once the mode
+    read PANEL, and the window's set-up fell before or inside the first
+    timed frame by chance - the 2.84M of 17.9.3 was that). Every frame
+    from the key on is kept, with its mode at the start and the end
+    (`m0`, `m1`): the frame the mode changes in is "G.key"; the first two
+    that START in PANEL (the window's set-up, then the whole view drawn
+    once) are G.open; then G. TRACEG=k,... traces the k-th frame after the
+    key (0 = the first) instruction by instruction. Esc closes it. -> frames"""
     m.run()
     p.command(K["RRMB_HOST"], 0)
-    m.key("KeyS", down=True, up=False)
-    try:
-        p.wait(lambda b: b["mode"] == K["RRMO_PANEL"], "the viewfinder", guest=20)
-    finally:
-        m.key("KeyS", down=False, up=True)
     m.breakpoints(bps)
-    out, cur, stage, t0, sub, st0, npanel = [], None, None, None, None, None, 0
-    while len(out) < n:
-        m.run()
-        if not m.wait_stop(120, poll=0.001):
-            raise SystemExit("no stop")
-        st = m.status()
-        nm = names.get(((st["cs"] << 4) + st["ip"]) & 0xFFFFF)
-        cy = int(st["cycles"])
-        if nm is None or nm in ("rr_input", "rr_requests"):
-            continue
-        if nm.startswith("v:"):
-            stage, t0 = nm[2:], cy
-            if stage == "draw":
-                sub, st0 = "xform", cy
-            continue
-        if nm.startswith("s:"):
-            if cur is not None and sub:
-                cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-            sub, st0 = nm[2:], cy
-            continue
-        if nm == "rr_mret":
-            if cur is not None and stage:
-                cur[stage] = cur.get(stage, 0) + cy - t0
-                if stage == "draw" and sub:
-                    cur["r3." + sub] = cur.get("r3." + sub, 0) + cy - st0
-            stage = sub = None
-            continue
-        if nm == "rr_mailbox":
+    m.key("KeyS", down=True, up=False)
+    held, ntr = True, [int(x) for x in os.environ.get("TRACEG", "").split(",") if x]
+    out, cur, SG, npanel, k, redo, lastmb = [], None, Stages(m), 0, 0, False, None
+    try:
+        while len(out) < n:
+            if not redo:
+                m.run()
+                if not m.wait_stop(120, poll=0.001):
+                    raise SystemExit("no stop")
+            redo = False
+            st = m.status()
+            nm = names.get(((st["cs"] << 4) + st["ip"]) & 0xFFFFF)
+            cy = int(st["cycles"])
+            if nm is None or nm in ("rr_input", "rr_requests"):
+                continue
+            if nm.startswith("v:"):
+                SG.enter(cur, nm[2:], cy)
+                continue
+            if nm.startswith("s:"):
+                SG.substage(cur, nm[2:], cy)
+                continue
+            if nm == "rr_mret":
+                SG.ret(cur, cy)
+                continue
+            if nm != "rr_mailbox" or cy == lastmb:
+                continue                # (a trace stops ON the poll: the run
+            lastmb = cy                 # after it stops there again)
+            mo = p.block()["mode"]
+            pm = mo == K["RRMO_PANEL"]
             if cur is not None:
                 cur["work"] = cy - cur["t_mb"]
-                out.append(cur)
-            pm = p.block()["mode"] == K["RRMO_PANEL"]
-            npanel += pm
-            cur = {"t_mb": cy, "t_in": None, "phase": "G" if npanel > 2 else "G.open",
-                   "f": 10000 + len(out)}
-            if not pm:
+                cur["m1"] = mo
+                if cur["m0"] == K["RRMO_PANEL"]:
+                    out.append(cur)
+                elif pm:
+                    cur["phase"] = "G.key"
+                    out.append(cur)
+                elif k > 60:
+                    raise SystemExit("S opened no viewfinder")
+            if tr and str(k) == os.environ.get("VFDUMP", ""):
+                od, tag = tr[2], tr[3]          # (VFDUMP=k: the card's memory at
+                with open("%s/%s.vram%d.bin" % (od, tag, k), "wb") as f_:   # the k-th
+                    kind = os.environ.get("VFKIND", "")   # poll after the key, both
+                    if kind == "v":                       # pages; VFKIND h, c, v)
+                        for pl in m.planes(0, 65536):
+                            f_.write(pl)
+                    elif kind == "c":
+                        f_.write(bytes(m.read(0xB8000, 0x4000)))
+                    else:
+                        f_.write(bytes(m.read(0xB0000, 0x10000)))
+            if held and pm:
+                m.key("KeyS", down=False, up=True)
+                held = False
+            if pm:
+                npanel += 1
+            elif npanel:
                 raise SystemExit("the viewfinder closed by itself")
+            cur = {"t_mb": cy, "t_in": None, "m0": mo, "k": k,
+                   "phase": "G" if npanel > 2 else "G.open", "f": 10000 + k}
+            if tr and k in ntr:
+                mods, spine, od, tag = tr
+                m.breakpoints([])
+                trace_frame(m, mods, (spine, lstoff("build/regulus.lst", "rr_mailbox")),
+                            "%s/%s.traceG%d.json" % (od, tag, k))
+                m.breakpoints(bps)
+                SG = Stages(m)          # (the trace ran the frame: its verbs untimed)
+                cur["traced"] = 1
+                redo = True             # (stopped at the next frame's poll)
+            k += 1
+    finally:
+        if held:
+            m.key("KeyS", down=False, up=True)
     m.breakpoints([])
     m.run()
     m.key("Escape")
@@ -820,6 +909,7 @@ SCENES = [("A", "A  overlay on, turning among the markers"),
           ("D", "D  the dock approach, the large station"),
           ("E", "E  a fight in SYSTEM, NAV and SCR loaded"),
           ("F", "F  the field near, MERIDIAN behind"),
+          ("G.key", "G  the frame S opens it in"),
           ("G.open", "G  the viewfinder's first two frames"),
           ("G", "G  the viewfinder, a station turning")]
 SCST = NAVST[:-1] + [("sframe", "SCR"), ("work", "FRAME")]
