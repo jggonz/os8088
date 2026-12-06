@@ -3393,9 +3393,8 @@ def area_packet(area, W):
     k = it['kind']
     if k == FA_STATION:
         basis = []
-        Wl = local_rows(st)     # (RR_SIMVER 19: turned by its facing)
         for n, sg in ((0, 1), (1, -1), (2, 1)):
-            x, y, z = Wl[n]
+            x, y, z = W[n]
             basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
         return None, {"model": "station", "level": it['ink'], "centre": vd,
                       "basis": basis, "range": it['radius']}
@@ -3442,7 +3441,8 @@ def frame_objects(st, area, fs):
     before). The LOCAL OBJECT (lkind != 0) is object 1 - with no enemy
     object, object 0 holds its place (model 0FFh, centre z 0: R3D culls it,
     SND locks on nothing) - its model lmodel, centre (L.x, -L.y, L.z) (ints),
-    basis W as an area station's, range lrange (it sets the size curve's
+    basis W - turned by the local object's facing, local_rows (RR_SIMVER
+    19) - as an area station's, range lrange (it sets the size curve's
     scale; with an enemy present no nearer than R_FIGHT: the fight band's
     size at most) and level by that range. It is a candidate always with no
     enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
@@ -3497,8 +3497,9 @@ def frame_objects(st, area, fs):
     if loc:
         rng = max(st.lrange, R_FIGHT) if en else st.lrange
         basis = []
+        Wl = local_rows(st)     # (RR_SIMVER 19: turned by its facing)
         for n, sg in ((0, 1), (1, -1), (2, 1)):
-            x, y, z = W[n]
+            x, y, z = Wl[n]
             basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
         if not objs:
             objs.append({"model": 0xFF, "centre": [None, None, 0]})
