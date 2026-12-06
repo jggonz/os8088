@@ -1334,6 +1334,21 @@ def dust_shift(move, layk):
     return a - 1, 0
 
 
+def dust_retire(sh):
+    """Flying BACKWARD, a layer's retire threshold of 65536 a packet: twice
+    its pull x >> a (+ x >> a >> 1 when b), 2^(17 - a) (x 1.5 when b),
+    saturated at 0FFFFh - so the field stays as even as forward flight keeps
+    it (a particle born uniformly and pushed out at rate k leaves an even
+    field; pulled in at k, it must die at 2k for the same)."""
+    a, b = sh
+    if a <= 1:
+        return 0xFFFF
+    t = 0x8000 >> (a - 2)
+    if b:
+        t += t >> 1
+    return min(t, 0xFFFF)
+
+
 def advance(scene, adapter):
     """The packet R3D draws, after its dust step (a new dict; scene is not
     changed). No dust (or none asked for): the scene as it is."""
@@ -1389,8 +1404,22 @@ def advance(scene, adapter):
         x -= sx
         y += sy
         px, py = (x >> 6) + w // 2, (y >> 6) + h // 2
-        if px < 0 or px >= w or py < 0 or py >= h or \
-                (move < 0 and -DUST_CEN < x < DUST_CEN and -DUST_CEN < y < DUST_CEN):
+        if move < 0 and 0 <= px < w and 0 <= py < h:
+            # BACKWARD (REGULUS-SPEC 11.5.1): forward's mirror - a particle is
+            # RETIRED at a rate of twice its layer's pull, 2^(17-a)(1 + b/2)
+            # of 65536 a packet (the generator stepped for every one), or in
+            # the centre's box, and comes back at one of the view's EDGES
+            seed = dust_rng(seed)
+            if seed < dust_retire(SH[L]) or \
+                    (-DUST_CEN < x < DUST_CEN and -DUST_CEN < y < DUST_CEN):
+                r1, r2, x, y, L = spawn()
+                if r2 & 0x80:               # top or bottom: y in from the edge
+                    y = H32 - 1 - (r1 & 63) if r2 & 0x40 else -H32 + (r1 & 63)
+                else:                       # left or right: x
+                    x = W32 - 1 - (r2 & 63) if r2 & 0x40 else -W32 + (r2 & 63)
+            out.append([x, y, L])
+            continue
+        if px < 0 or px >= w or py < 0 or py >= h:
             r1, r2, nx, ny, L = spawn()
             # a TURN brought it out: it comes back on the side the turn is
             # bringing new sky from; anything else respawns anywhere

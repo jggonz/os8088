@@ -251,6 +251,17 @@ def poses():
                                 {"pitch": -500, "roll": 700}, {"move": -80}, {"yaw": -2600, "move": 10},
                                 {"roll": -1500, "pitch": 900}, {}]):
             out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only in (None, "prims", "dust"):     # BACKWARD (REGULUS-SPEC 11.1): the
+        sc = R.ship_scene("fighter", 2000, P[0], 0)     # dust retired at its
+        sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0  # layer's rate or in the
+        out.append(("dust rev scatter", sc))            # centre, back at an edge
+        for k, mo in enumerate([{"move": -80}] * 4 + [{"move": -255}] * 4 + [{"move": -20}] * 2 +
+                               [{"move": -60, "yaw": 900}, {"move": -60, "pitch": -700},
+                                {"move": -100, "roll": 1500}, {"move": -6}, {}, {"move": 40},
+                                {"move": -40}, {"move": -255, "yaw": -2600}]):
+            out.append(("dust rev %d %s" % (k, mo), dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only == "dust":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("dust rev")]
     if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
         out += nav_scenes()
     if only in (None, "fd"):        # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7)

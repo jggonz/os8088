@@ -1792,6 +1792,32 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   SHIFTS, not a multiply a particle (`rrrender.dust_shift`: x SAR a, plus
   that SAR 1, by layer, from the top three bits of |move| * LAYK - within
   20% of x * move * LAYK / 65536).
+- **Flying BACKWARD the dust is forward's mirror** (2026-12-06; the owner:
+  *"when backing up, the dust clusters in the center far away, instead of
+  disappearing and spawning new dust from the sides"*). Forward, a particle
+  is born anywhere and pushed out at its layer's rate k, which keeps the
+  field EVEN; backward it was pulled in at k and reborn anywhere, so it
+  piled up at the centre (31% of the particles inside a tenth of the
+  half-view backing up at `move` -60 on CGA, against 1.7% flying forward,
+  `rrrender.advance` on the host). Now, while `move` < 0, a particle in
+  the view steps the generator once and is RETIRED when the result is under
+  its layer's `dust_retire` threshold - `2^(17 - a)` (x 1.5 when b) of
+  65536, twice its pull, the rate that keeps an inward flow even - or when
+  it reaches the centre's box (`DUST_CEN`, as before); it comes back at an
+  EDGE: `r2` bit 7 picks top/bottom (y in from the edge by `r1 & 63`) or
+  left/right (x by `r2 & 63`), bit 6 the far side - half on each pair, the
+  flux an even field has through a rectangle's sides. 0.2-1.0% inside a
+  tenth then, and no packet retires more than a few: a speed taken through
+  0 and back pops nothing at once. Forward and stopped run no byte of it
+  (the patched jump over `.conv`; the thresholds are made with the shift
+  table, and only backward); the dust step is 17.9k forward and 14.4k
+  stopped before and after on all three adapters, and backward 17.5k ->
+  22.0k (mean; worst 25.5k), the generator stepped inline a particle (~150
+  cycles) and the edge respawns. The dust's generator is R3D's cosmetic
+  `RRSC_DSEED`, never the simulation's: `RR_SIMVER` and the recordings do
+  not move. `rrexact dust`: nineteen backward scenes (scattered, then
+  packets at -80, -255, -20, with a yaw, a pitch, a roll, through 0 and
+  back, and a turn carrying particles out) ALL OK on all four paths. The bad scene (6.5's fight, areas EMPTY and PLANET, 120 frames) is unchanged: CGA 326k / 379k mean before and after, Hercules 366k / 427k, VGA 296k / 340k. +173 bytes of image in each R3D build (the backward test and the edge respawn, the thresholds' loop), +16 of bss (`r3_dret`).
 - Every drawn item has an ANALYTIC dirty box, known before its first span:
   a mesh the bounding box of ALL its projected vertices widened by
   `rrrender.BOX_MARGIN` (3) pixels (`rrrender.mesh_box`); a disc its centre

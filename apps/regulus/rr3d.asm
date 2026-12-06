@@ -2426,6 +2426,31 @@ r3_dstep:
     inc di
     dec dx
     jnz .fl
+    cmp byte [.fa1], 29h            ; BACKWARD: each layer's RETIRE threshold
+    jne .mvk                        ; of 65536 (rrrender.dust_retire): 2^(17 -
+    mov si, r3_dsh                  ; a), x 1.5 when b; a <= 1: 0FFFFh (made
+    mov di, r3_dret                 ; with the table, so never forward)
+    mov dx, 8
+.tl:
+    lodsw
+    mov cx, ax
+    mov ax, 0FFFFh
+    cmp cl, 1
+    jbe .ft
+    sub cl, 2
+    mov ax, 8000h
+    shr ax, cl
+    or ch, ch
+    jz .ft
+    mov cx, ax
+    shr cx, 1
+    add ax, cx
+.ft:
+    mov [di], ax
+    inc di
+    inc di
+    dec dx
+    jnz .tl
 .mvk:
     mov ax, [r3_sc + RRSC_YAW]      ; sx = (clamp(yaw) * KX) >> 12 (0: 0)
     or ax, ax
@@ -2558,6 +2583,25 @@ r3_dstep:
 .cv:
     jmp short .keep                 ; PATCHED: two NOPs when flying backward
 .conv:                              ; (entered through the patched NOPs)
+    push ax                         ; BACKWARD (rrrender.advance): retired at
+    mov ax, [r3_seed]               ; its layer's rate - the generator stepped
+    mov bl, ah                      ; for every particle (r3_rng's xorshift,
+    shr bl, 1                       ; inline: s ^= s << 7 - bit 8 through CF -
+    mov bh, al                      ; s ^= s >> 9, s ^= s << 8) - or in the
+    mov bl, 0                       ; centre's box, and back at an EDGE (.rv)
+    rcr bx, 1
+    xor ax, bx
+    mov bl, ah
+    shr bl, 1
+    xor al, bl
+    xor ah, al
+    mov [r3_seed], ax
+    mov bl, [es:di + 4]
+    xor bh, bh
+    shl bx, 1
+    cmp ax, [r3_dret + bx]
+    pop ax
+    jb .rv
     cmp bp, -RR_DUST_CEN            ; converging into the centre
     jle .keep
     cmp bp, RR_DUST_CEN
@@ -2565,7 +2609,7 @@ r3_dstep:
     cmp cx, -RR_DUST_CEN
     jle .keep
     cmp cx, RR_DUST_CEN
-    jl .out
+    jl .rv
 .keep:
     mov [es:di], bp
     mov [es:di + 2], cx
@@ -2623,6 +2667,35 @@ r3_dstep:
     ret
 .os:
     call r3_spawn                   ; (no turn: no side to come back on)
+    jmp .put
+.rv:                                ; BACKWARD, retired: back at an EDGE -
+    call r3_spawn                   ; r2 bit 7 top or bottom (y in from the
+    mov cx, [r3_r2]                 ; edge by r1 & 63), else left or right (x
+    test cl, 80h                    ; by r2 & 63); bit 6 the far side
+    jnz .rh
+    and cx, 63
+    test byte [r3_r2], 40h
+    jnz .rr
+    mov ax, cx
+    sub ax, [r3_w32]
+    jmp .put
+.rr:
+    mov ax, [r3_w32]
+    dec ax
+    sub ax, cx
+    jmp .put
+.rh:
+    mov cx, [r3_r1]
+    and cx, 63
+    test byte [r3_r2], 40h
+    jnz .rb
+    mov dx, cx
+    sub dx, [r3_h32]
+    jmp .put
+.rb:
+    mov dx, [r3_h32]
+    dec dx
+    sub dx, cx
     jmp .put
 .out:                               ; AX = px biased, DX = py biased (signed)
 .oj:
@@ -5915,6 +5988,7 @@ R3VAR r3_py, 2
 R3VAR r3_r1, 2
 R3VAR r3_r2, 2
 R3VAR r3_dsh, 16                    ; each layer's push: db a, db b
+R3VAR r3_dret, 16                   ; ...backward, its retire threshold (dw)
 R3VAR r3_bx0, 2                     ; the backdrop
 R3VAR r3_by0, 2
 R3VAR r3_bx1, 2

@@ -855,6 +855,23 @@ scenes ALL OK on the four paths, the guest's record against `rrsim` every
 bench frame, and a real kill by keys on each adapter, then E held through a
 full turn beside the field, shot every 22.5 degrees.
 
+**And the dust learned to back up.** The owner, the same day: *"when
+backing up, the dust clusters in the center far away, instead of
+disappearing and spawning new dust from the sides."* Forward flight keeps
+the dust even because a particle is born anywhere and pushed out; backing
+up pulled it in and reborn it anywhere, so it piled up in the middle - a
+third of the particles inside a tenth of the view. The fix is forward's
+mirror, and it only runs backward: each particle steps the dust's own
+generator and is retired at twice its layer's pull (the rate that keeps an
+inward flow even) or in the centre's box, and comes back at one of the
+view's edges. A tenth of the view now holds 0.2-1% of them; going through
+0 pops nothing at once. Forward and stopped cost exactly what they did;
+backing up costs 22.0k a frame for the dust step instead of 17.5k (forward
+is 17.9k). The generator is R3D's cosmetic one, so no recording moved.
+Checked: nineteen backward `rrexact` scenes on the four paths, the bench
+at full forward, stopped and full reverse on each adapter, and strips of a
+real Skirmish backed out of by Z, before and after.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the
