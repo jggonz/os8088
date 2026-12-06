@@ -188,6 +188,12 @@ r3_init:
     cmp byte [r3_conv], 0
     jne r3_ok
     mov byte [r3_conv], 1
+    mov ax, [..@r3_fka]             ; the ink sites as assembled: r3_drawfx
+    mov [r3_fsv], ax                ; puts them back after a flashing object
+    mov ax, [..@r3_fka + 2]
+    mov [r3_fsv + 2], ax
+    mov ax, [..@r3_fkb]
+    mov [r3_fsv + 4], ax
     mov byte [r3_gen], 0
     mov di, r3_hfp
     xor bx, bx
@@ -591,6 +597,8 @@ r3_draw:
     mov es, [rr_ctx + RRC_COMPOSE]  ; drawn already: nothing changed
     mov word [es:RRD_NRECT], 0
     jmp r3_ok
+..@r3_xin:                          ; (the extension's door, out of line)
+    jmp r3_xtra
 .go:
     ; the packet into r3_sc (its own offsets): the head, the objects, the
     ; backdrop and the counts; the lines it uses; the motion. The dust stays
@@ -631,7 +639,11 @@ r3_draw:
     mov es, [rr_ctx + RRC_SCENE]
     mov ax, [r3_sc + RRSC_SEQ]
     mov [es:RRSC_DRAWN], ax
-    push ds                         ; no slot drawn yet
+    mov ax, [es:RRSC_FLASH]         ; THE EXTENSION'S DOOR (11.1): a hit flash
+    or ax, [es:RRSC_NMARK]          ; or a mark - ONE test a frame (5.4); the
+    jnz ..@r3_xin                   ; rest is patched in by r3_xtra and out by
+..@r3_xret:                         ; r3_lndrawx, and a frame with neither
+    push ds                         ; runs nothing of it. No slot drawn yet
     pop es
     mov di, r3_cur
     mov cx, R3_NSLOT * 2            ; (R3_HSZ / 2 while interlace-aware:
@@ -704,12 +716,14 @@ r3_t_mesh:                          ; (the cycle counter's split: the meshes)
     push bx
     shl bx, 1
     mov bx, [r3_ord + bx]
-    call r3_drawobj
+    call r3_drawobj                 ; (r3_drawfx in a flash frame: r3_xtra)
+..@r3_mcall:
     pop bx
     inc bx
     jmp short .d
 r3_t_lines:                         ; --- the lines -----------------------------
-    call r3_lndraw
+    call r3_lndraw                  ; (r3_lndrawx in a frame with extras: the
+..@r3_lcall:                        ; marks, and both calls put back)
 r3_t_list:                          ; --- the dirty list ----------------------
 %if R3_PG
     call r3_pend                    ; (a page: no list, rr3dp.inc)
@@ -1295,8 +1309,11 @@ r3_drawobj:
     mov al, 63
 .s1:
     mov bl, al
+..@r3_fka:                          ; (a FLASH, r3_drawfx: mov ah, 7 / NOPs...
     mov ah, [rr_shade + bx]
+..@r3_fkb:                          ; ...and mov al, 0: FLASH_INK, hull 7)
     mov al, [si]                    ; ink = mat * 8 + shade
+..@r3_fkc:
     mov cl, 3
     shl al, cl
     add al, ah
@@ -3429,6 +3446,255 @@ r3_lndraw:
 .x:
     ret
 
+; =============================================================================
+; THE EXTENSION (REGULUS-SPEC 11.1, 11.3): a hit FLASH and the MARKS. Nothing
+; here runs in a frame whose packet has neither: r3_draw's one test (the
+; door) jumps to r3_xtra, which copies them and patches two CALLs - the mesh
+; loop's to r3_drawfx (a flash), the lines' to r3_lndrawx - and r3_lndrawx,
+; which every frame reaches after the meshes, puts both back. A mark's
+; piece is a line's (after the lines', r3_nln), so last frame's are erased
+; and listed with the lines' on every page and in every frame, with no test.
+; =============================================================================
+%if (..@r3_fkb - ..@r3_fka) != 4 || (..@r3_fkc - ..@r3_fkb) != 2
+ %error "r3_drawfx patches a 4-byte mov ah, [rr_shade + bx] and a 2-byte mov al, [si]"
+%endif
+r3_xtra:                            ; ES = SCENE
+    mov ax, [es:RRSC_FLASH]
+    mov [r3_fl], ax
+    mov al, [es:RRSC_NMARK]
+    cmp al, RRSC_MAXMARK
+    jbe .m
+    mov al, RRSC_MAXMARK
+.m:
+    mov [r3_nmk], al
+    mov ah, RRSM_SIZE
+    mul ah
+    mov cx, ax
+    mov si, RRSC_MARK
+    mov di, r3_mk
+    push ds                         ; DS = SCENE, ES = ours for the copy
+    push es
+    pop ds
+    pop es
+    rep movsb
+    push ds
+    push es
+    pop ds
+    pop es
+    cmp word [r3_fl], 0
+    je .nf
+    mov word [..@r3_mcall - 2], r3_drawfx - ..@r3_mcall
+.nf:
+    mov word [..@r3_lcall - 2], r3_lndrawx - ..@r3_lcall
+    jmp ..@r3_xret
+
+; r3_drawfx - r3_drawobj for an object that may FLASH: BX = its record; its
+; packet index is its place in r3_obj. A flashing one is drawn with the ink
+; sites patched (every visible face FLASH_INK, rrrender.draw_mesh) and put back
+r3_drawfx:
+    mov al, [r3_fl]
+    cmp bx, r3_obj
+    je .i
+    mov al, [r3_fl + 1]
+.i:
+    or al, al
+    jnz .f
+    jmp r3_drawobj
+.f:
+    mov word [..@r3_fka], 07B4h     ; mov ah, 7 (FLASH_INK's shade)
+    mov word [..@r3_fka + 2], 9090h
+    mov word [..@r3_fkb], 00B0h     ; mov al, 0 (its material, hull)
+    call r3_drawobj
+    mov ax, [r3_fsv]
+    mov [..@r3_fka], ax
+    mov ax, [r3_fsv + 2]
+    mov [..@r3_fka + 2], ax
+    mov ax, [r3_fsv + 4]
+    mov [..@r3_fkb], ax
+    ret
+
+; r3_lndrawx - the lines, then the marks; both CALLs put back
+r3_lndrawx:
+    mov word [..@r3_mcall - 2], r3_drawobj - ..@r3_mcall
+    mov word [..@r3_lcall - 2], r3_lndraw - ..@r3_lcall
+    call r3_lndraw
+    cmp byte [r3_nmk], 0
+    jne r3_mkdraw
+    ret
+
+; r3_mkdraw - the marks (rrrender.draw_mark, mark_box): each a few spans of
+; its ink's DOT colour (R3_LSPAN, a line's row, clamped to the view) and a
+; missile's two tail dots; its piece - its pixels' box - the line slot after
+; the lines' (r3_nln, counted on), one piece
+r3_mkdraw:
+    mov es, [r3_dseg]
+    mov byte [r3_mkj], 0
+.m:
+    mov al, [r3_mkj]
+    mov ah, RRSM_SIZE
+    mul ah
+    add ax, r3_mk
+    mov si, ax
+    mov [r3_mkp], si
+    mov bl, [si + RRSM_INK]         ; the ink's dot colour, as a line's
+    xor bh, bh
+    mov al, [r3_dsol + bx]
+    mov ah, al
+    mov [r3_lpat], ax
+    mov [r3_lpat + 2], ax
+    mov ax, 7FFFh                   ; the box: none yet
+    mov [r3_mbx0], ax
+    mov [r3_mby0], ax
+    mov ax, 8000h
+    mov [r3_mbx1], ax
+    mov [r3_mby1], ax
+    mov di, r3_mkfl0                ; the shape
+    mov al, [si + RRSM_KIND]
+    test al, RRMK_FLARE
+    jz .ms
+    mov ax, [r3_sc + RRSC_SEQ]      ; a flare twinkles: ((seq >> 1) + j) & 1
+    shr ax, 1
+    add al, [r3_mkj]
+    test al, 1
+    jz .sh
+    mov di, r3_mkfl1
+    jmp short .sh
+.ms:
+    mov di, r3_mkmsl
+    test al, RRMK_ENEMY
+    jz .sh
+    mov di, r3_mkemsl
+.sh:
+    mov cl, [di]                    ; its spans: db n, then (dy, dx0, dx1)
+    inc di
+.sp:
+    push cx
+    mov si, [r3_mkp]
+    mov al, [di]                    ; the row
+    cbw
+    add ax, [si + RRSM_Y0]
+    mov dx, ax
+    mov al, [di + 1]
+    cbw
+    add ax, [si + RRSM_X0]
+    mov bx, ax
+    mov al, [di + 2]
+    cbw
+    add ax, [si + RRSM_X0]
+    mov cx, ax
+    mov ax, bx
+    add di, 3
+    push di
+    call r3_mkspan
+    pop di
+    pop cx
+    dec cl
+    jnz .sp
+    mov si, [r3_mkp]
+    test byte [si + RRSM_KIND], RRMK_FLARE
+    jnz .box
+    mov ax, [si + RRSM_X1]          ; a missile's tail: the delta clamped to
+    sub ax, [si + RRSM_X0]          ; +-R3_MKTAIL each way, dots at head +
+    call r3_mkclamp                 ; (d SAR 1) and head + d
+    mov [r3_mtdx], ax
+    mov ax, [si + RRSM_Y1]
+    sub ax, [si + RRSM_Y0]
+    call r3_mkclamp
+    mov [r3_mtdy], ax
+    sar ax, 1
+    add ax, [si + RRSM_Y0]
+    mov dx, ax
+    mov ax, [r3_mtdx]
+    sar ax, 1
+    add ax, [si + RRSM_X0]
+    mov cx, ax
+    inc cx
+    call r3_mkspan
+    mov si, [r3_mkp]
+    mov dx, [r3_mtdy]
+    add dx, [si + RRSM_Y0]
+    mov ax, [r3_mtdx]
+    add ax, [si + RRSM_X0]
+    mov cx, ax
+    inc cx
+    call r3_mkspan
+.box:
+    mov bl, [r3_nln]                ; its piece: the next line slot's one box
+    xor bh, bh
+    mov si, [r3_lnc]
+    mov byte [si + bx], 1
+    mov al, R3_LMAXP * 4
+    mul bl
+    mov di, [r3_lpc]
+    add di, ax
+    xor ax, ax
+    mov [di], ax
+    mov [di + 2], ax
+    mov ax, [r3_mbx0]
+    mov bx, [r3_mby0]
+    mov cx, [r3_mbx1]
+    mov dx, [r3_mby1]
+    call r3_pxbox
+    inc byte [r3_nln]
+    inc byte [r3_mkj]
+    mov al, [r3_mkj]
+    cmp al, [r3_nmk]
+    jae .x
+    jmp .m
+.x:
+%if R3_P16
+    cmp byte [r3_vga], 0            ; (an EGA's bit mask: every bit again,
+    jne .v                          ; as r3_linep leaves it)
+    mov dx, GC_PORT
+    mov ax, 0FF08h
+    out dx, ax
+.v:
+%endif
+    ret
+
+; r3_mkspan - a mark's span: DX = the row, [AX, CX) the pixels, in the
+; colour at r3_lpat; its box grown (unclamped: r3_pxbox clamps it)
+r3_mkspan:
+    cmp ax, [r3_mbx0]
+    jge .1
+    mov [r3_mbx0], ax
+.1:
+    cmp cx, [r3_mbx1]
+    jle .2
+    mov [r3_mbx1], cx
+.2:
+    cmp dx, [r3_mby0]
+    jge .3
+    mov [r3_mby0], dx
+.3:
+    inc dx
+    cmp dx, [r3_mby1]
+    jle .4
+    mov [r3_mby1], dx
+.4:
+    dec dx
+    mov si, r3_lpat
+    jmp R3_LSPAN
+
+; r3_mkclamp - AX into -R3_MKTAIL .. R3_MKTAIL
+r3_mkclamp:
+    cmp ax, R3_MKTAIL
+    jle .a
+    mov ax, R3_MKTAIL
+.a:
+    cmp ax, -R3_MKTAIL
+    jge .b
+    mov ax, -R3_MKTAIL
+.b:
+    ret
+
+R3_MKTAIL   equ 4                   ; rrrender MARK_TAIL
+; the shapes (rrrender MARK_SHAPES): db spans, then (dy, dx0, dx1) a span
+r3_mkmsl:   db 2, 0, 0, 2, 1, 0, 2                              ; yours: 2x2
+r3_mkemsl:  db 2, 0, -1, 2, 1, 0, 1                             ; the enemy's
+r3_mkfl0:   db 3, -1, 0, 1, 0, -1, 2, 1, 0, 1                   ; a flare '+'
+r3_mkfl1:   db 5, -1, -1, 0, -1, 1, 2, 0, 0, 1, 1, -1, 0, 1, 1, 2   ; ...'x'
+
 ; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
 ; Keeps every register but AX.
 r3_lkof:
@@ -5158,10 +5424,23 @@ R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * RRSC_MAXDUST ; the dust drawn (r3_dstep's records),
 R3VAR r3_dkB, R3_DKSZ * RRSC_MAXDUST ; this frame's and last (swapped)
 R3VAR r3_dkc, 2
-R3VAR r3_lpA, R3_LMAXP * 4 * RRSC_MAXLINE ; the lines' pieces, this frame's and
-R3VAR r3_lpB, R3_LMAXP * 4 * RRSC_MAXLINE ; last (swapped): 8 boxes a line
-R3VAR r3_lnA, RRSC_MAXLINE          ; ...and how many each line has
-R3VAR r3_lnB, RRSC_MAXLINE
+R3_NLE      equ RRSC_MAXLINE + RRSC_MAXMARK ; line slots: the lines, then the marks
+R3VAR r3_lpA, R3_LMAXP * 4 * R3_NLE ; the lines' pieces, this frame's and
+R3VAR r3_lpB, R3_LMAXP * 4 * R3_NLE ; last (swapped): 8 boxes a line
+R3VAR r3_lnA, R3_NLE                ; ...and how many each line has
+R3VAR r3_lnB, R3_NLE
+R3VAR r3_fl, 2                      ; THE EXTENSION (r3_xtra): RRSC_FLASH,
+R3VAR r3_nmk, 1                     ; the marks and their count,
+R3VAR r3_mk, RRSC_MAXMARK * RRSM_SIZE
+R3VAR r3_fsv, 6                     ; the ink sites as assembled (r3_drawfx)
+R3VAR r3_mkj, 1                     ; r3_mkdraw: the mark, its record,
+R3VAR r3_mkp, 2
+R3VAR r3_mbx0, 2                    ; ...its box (view pixels, exclusive),
+R3VAR r3_mby0, 2
+R3VAR r3_mbx1, 2
+R3VAR r3_mby1, 2
+R3VAR r3_mtdx, 2                    ; ...and its tail's delta
+R3VAR r3_mtdy, 2
 R3VAR r3_lpc, 2
 R3VAR r3_lpp, 2
 R3VAR r3_lnc, 2
@@ -5215,7 +5494,7 @@ R3VAR r3_kdkp, 2
 R3VAR r3_klpp, 2
 R3VAR r3_klnp, 2
 R3VAR r3_dkC, R3_DKSZ * RRSC_MAXDUST ; the third buffers a second page needs
-R3VAR r3_lpC, R3_LMAXP * 4 * RRSC_MAXLINE
-R3VAR r3_lnC, RRSC_MAXLINE
+R3VAR r3_lpC, R3_LMAXP * 4 * R3_NLE
+R3VAR r3_lnC, R3_NLE
 %endif
     RR_MODULE_END R3_BSSN

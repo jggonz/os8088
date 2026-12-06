@@ -418,8 +418,9 @@ RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
 RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
 RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
-RRD_MAXLRECT    equ 128         ; lines' pieces, AFTER the pixels (R3D refuses a
-                                ; view whose pixels reach it)
+RRD_MAXLRECT    equ 136         ; lines' and marks' pieces (8 x 8 + 4 a frame, two
+                                ; frames), AFTER the pixels (R3D refuses a view
+                                ; whose pixels reach it)
 %if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RR_COMP_PIX || RRD_HSEG <= RRD_NLRECT
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
 %endif
