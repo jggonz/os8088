@@ -461,8 +461,6 @@ def write_ids_header(app_dir):
         lines.append(f"#define PW_IC_{name:<7s} {4 + i}")
     lines += [
         "",
-        "#define PW_PR_BASE   40   /* 9 project chooser thumbs (40..48 color, 49..57 mono) */",
-        "#define PW_PR_MBASE  49",
         "#define PW_BD_BASE   58   /* 16 border tiles (58..73 color, 74..89 mono) */",
         "#define PW_BD_MBASE  74",
         "#define PW_TX_BASE   96   /* BX_TXID = 96 */",
@@ -470,6 +468,15 @@ def write_ids_header(app_dir):
         "/* Part 5 (PWTHUMB.BIN via bx_setart2) art IDs */",
         "#define PW_TH_BASE   256  /* 64 color thumbs (256..319) */",
         "#define PW_TH_MBASE  320  /* 64 mono thumbs (320..383) */",
+        "",
+        "/* Part 6 (PWCHOOS.BIN via bx_setart2 while Project Chooser is open) */",
+        "#define PW_CH_LG_BASE 256 /* 9 VGA large color cards (112x62) */",
+        "#define PW_CH_MD_BASE 265 /* 9 EGA medium color cards (84x44) */",
+        "#define PW_CH_MM_BASE 274 /* 9 Hercules medium mono cards (84x44) */",
+        "#define PW_CH_LG_W    112",
+        "#define PW_CH_LG_H    62",
+        "#define PW_CH_MD_W    84",
+        "#define PW_CH_MD_H    44",
         "",
         "#define PW_CLIP_COUNT 64",
         "#define PW_CAT_COUNT  8",
@@ -497,11 +504,6 @@ def build_all(build_dir, app_dir):
         c = tools[name]
         core[4 + i] = pack_sprite_4bpp(c)
         core[22 + i] = pack_sprite_4bpp(c.to_mono_4bpp())
-
-    pthumbs = pwc.draw_proj_thumbs()
-    for i, c in enumerate(pthumbs):
-        core[40 + i] = pack_sprite_4bpp(c)
-        core[49 + i] = pack_sprite_4bpp(c.to_mono_4bpp())
 
     btiles = pwc.draw_border_tiles()
     for i, c in enumerate(btiles):
@@ -536,12 +538,24 @@ def build_all(build_dir, app_dir):
     thumb_bin = pack_ba_table(thumbs, b"BA")
     open(os.path.join(build_dir, "PWTHUMB.BIN"), "wb").write(thumb_bin)
 
-    # 5. Generated headers & package includes
+    # 5. PWCHOOS.BIN (lazy part 6: 9 VGA 112x62 color + 9 EGA 84x44 color + 9 Herc 84x44 mono)
+    choos = []
+    for c in pwc.draw_proj_thumbs(112, 62):
+        choos.append(pack_sprite_4bpp(c))
+    for c in pwc.draw_proj_thumbs(84, 44):
+        choos.append(pack_sprite_4bpp(c))
+    for c in pwc.draw_proj_thumbs(84, 44, solid_text=True):
+        choos.append(pack_sprite_4bpp(c.to_mono_4bpp()))
+    choos_bin = pack_ba_table(choos, b"BA")
+    open(os.path.join(build_dir, "PWCHOOS.BIN"), "wb").write(choos_bin)
+
+    # 6. Generated headers & package includes
     write_pkg_includes(app_dir)
     write_ids_header(app_dir)
 
     print(f"os88pwart: PWCORE={len(core_bin)} PWFONT={len(font_bin)} "
-          f"PWCLIP1={len(clip1_bin)} PWCLIP2={len(clip2_bin)} PWTHUMB={len(thumb_bin)} bytes")
+          f"PWCLIP1={len(clip1_bin)} PWCLIP2={len(clip2_bin)} "
+          f"PWTHUMB={len(thumb_bin)} PWCHOOS={len(choos_bin)} bytes")
 
 
 def render_preview(out_dir):
@@ -608,7 +622,7 @@ def main():
         # Validate binary headers & sizes
         for fn, magic in [("PWCORE.BIN", b"BA"), ("PWFONT.BIN", b"PF"),
                           ("PWCLIP1.BIN", b"PC"), ("PWCLIP2.BIN", b"PC"),
-                          ("PWTHUMB.BIN", b"BA")]:
+                          ("PWTHUMB.BIN", b"BA"), ("PWCHOOS.BIN", b"BA")]:
             p = os.path.join(a.build_dir, fn)
             d = open(p, "rb").read()
             assert d[:2] == magic, f"{fn} bad magic {d[:2]!r}"

@@ -100,6 +100,26 @@ static unsigned pw_ensure_thumb(void)
     return pw_thumb_seg;
 }
 
+static unsigned pw_ensure_choos(void)
+{
+    if (pw_choos_seg == 0) {
+        if (os88_part_fetch(PW_PART_CHOOS) == 0) {
+            pw_choos_seg = os88_part_seg(PW_PART_CHOOS);
+            os88_part_movable(PW_PART_CHOOS);
+        }
+    }
+    return pw_choos_seg;
+}
+
+static void pw_drop_choos(void)
+{
+    if (pw_choos_seg != 0) {
+        os88_part_drop(PW_PART_CHOOS);
+        pw_choos_seg = 0;
+        bx_setart2(pw_thumb_seg);
+    }
+}
+
 static void pw_set_status(const char *s)
 {
     os88_strcpy(pw_ed.status_msg, s, 48);
@@ -147,6 +167,8 @@ void os88_onmove(unsigned was, unsigned now)
         pw_thumb_seg = os88_part_seg(PW_PART_THUMB);
         bx_setart2(pw_thumb_seg);
     }
+    if (pw_choos_seg)
+        pw_choos_seg = os88_part_seg(PW_PART_CHOOS);
 }
 
 void pw_alertdone(int btn)
@@ -272,6 +294,11 @@ void os88_paint(void *win)
     os88_wm_display(win, &vid);
 
     ovl_compute_layout(sz.w, sz.h, vid.kind, vid.bpp);
+    if (pw_ed.view == PW_VIEW_CHOOSER) {
+        if (pw_lay.prof != PW_PROF_CGA) pw_ensure_choos();
+    } else if (pw_choos_seg != 0) {
+        pw_drop_choos();
+    }
     /* Align band width to multiple of 8 (bx_new contract) */
     bw = sz.w & ~7;
     if (bw < 8) return;

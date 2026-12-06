@@ -120,18 +120,19 @@ drive **B:** (or open `PRINTWRK/` on the live USB/CD volume):
 
 | Component | Uncompressed | Compressed (LZ4) | Load Mode |
 |---|---:|---:|---|
-| Resident code + data (`printwrk.trim.bin`) | 41,282 B | 29,314 B | Eager (DS/CS segment) |
-| Resident BSS (`pw_doc`, undo ring, `pw_scratch`) | 13,139 B | — | Zeroed in DS segment |
-| **Total resident DS+CS claim** | **54,421 B** | — | **10,603 B below 65,024 B cap** |
-| Part 0: `PWCORE.BIN` (UI fonts, 18 icons, 9 thumbs, 16 borders, strings) | 24,645 B | 7,915 B | Eager asset part |
-| Part 1: `PRINTWRK.OVL` (56 overlay C functions) | 48,173 B | 22,412 B | Overlay segment (`CC_OVL_PART`) |
+| Resident code + data (`printwrk.trim.bin`) | 41,444 B | 29,418 B | Eager (DS/CS segment) |
+| Resident BSS (`pw_doc`, undo ring, `pw_scratch`) | 13,141 B | — | Zeroed in DS segment |
+| **Total resident DS+CS claim** | **54,585 B** | — | **10,439 B below 65,024 B cap** |
+| Part 0: `PWCORE.BIN` (UI fonts, 18 icons, 16 borders, strings) | 14,529 B | 6,571 B | Eager asset part |
+| Part 1: `PRINTWRK.OVL` (56 overlay C functions) | 48,392 B | 22,542 B | Overlay segment (`CC_OVL_PART`) |
 | Part 2: `PWFONT.BIN` (8 SIL OFL 1.1 display font families) | 16,147 B | 12,179 B | Lazy LRU part |
 | Part 3: `PWCLIP1.BIN` (32 clipart items, color + explicit 1bpp mono) | 32,516 B | 9,531 B | Lazy LRU part |
 | Part 4: `PWCLIP2.BIN` (32 clipart items, color + explicit 1bpp mono) | 32,516 B | 8,272 B | Lazy LRU part |
 | Part 5: `PWTHUMB.BIN` (64 color + 64 mono 24×20 thumbnails) | 31,236 B | 8,428 B | Lazy LRU part |
-| **Total `PRINTWRK.O88` package on disk** | — | **98,092 B** | **248 KB free on 360 KB floppy** |
+| Part 6: `PWCHOOS.BIN` (9 VGA 112×62 + 9 EGA/Herc 84×44 chooser cards) | 64,624 B | 7,604 B | Lazy (dropped on Chooser exit) |
+| **Total `PRINTWRK.O88` package on disk** | — | **104,580 B** | **241 KB free on 360 KB floppy** |
 
-- **C stack discipline (`SPEC.md §73`)**: 131 compiled C functions, **max stack
+- **C stack discipline (`SPEC.md §73`)**: 133 compiled C functions, **max stack
   frame = 50 bytes** (ceiling: 96 bytes), `stkapps` stack-balance gate passed
   with 0 unbalanced paths.
 - **Print band memory**: Bounded single **4 KB temporary claim** (`OSAPI_MEM_CLAIM`)
@@ -167,7 +168,7 @@ visually inspected:
 |---|---|
 | **VGA 640×480×4bpp** | [vga_chooser.png](shots/vga_chooser.png), [vga_birthday.png](shots/vga_birthday.png), [vga_preview.png](shots/vga_preview.png), [vga_help.png](shots/vga_help.png), [vga_print.png](shots/vga_print.png), [vga_after_print.png](shots/vga_after_print.png) |
 | **EGA 640×350×4bpp** | [ega_chooser.png](shots/ega_chooser.png), [ega_birthday.png](shots/ega_birthday.png), [ega_preview.png](shots/ega_preview.png), [ega_after_print.png](shots/ega_after_print.png) |
-| **Hercules 720×348×1bpp** | [herc_birthday.png](shots/herc_birthday.png), [herc_preview.png](shots/herc_preview.png) |
+| **Hercules 720×348×1bpp** | [herc_chooser.png](shots/herc_chooser.png), [herc_birthday.png](shots/herc_birthday.png), [herc_preview.png](shots/herc_preview.png) |
 | **CGA 640×200×1bpp** | [cga_chooser.png](shots/cga_chooser.png), [cga_banner.png](shots/cga_banner.png), [cga_art.png](shots/cga_art.png) |
 | **256 KB IBM 5150 XT (CGA)** | [xt256k_editor.png](shots/xt256k_editor.png) |
 | **Live 8088 Guest ESC/P Output** | [guest_escp_decoded.png](shots/guest_escp_decoded.png) — 50,284-byte `PRINT.PRN` written to FAT12 floppy B: by the 8088 guest, flushed to host, extracted from cluster chain 108, and independently decoded (`resets=2`, `ESC 3 24`, `max_w=507`, **28,766 ink bits** — exact bit-for-bit match with host C99 oracle). |

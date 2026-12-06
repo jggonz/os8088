@@ -11818,9 +11818,9 @@ $(BUILD)/breadxt-check360.img: $(BUILD)/breadxt.o88 $(BREADXTFILES) $(BUILD)/bbn
 .PHONY: breadxtcheckdisk
 
 # --- PrintWorks XT, desktop publishing for os8088 (docs/PRINTWORKS-SPEC.md) ---
-$(eval $(call CC_PACKAGE,printwrk,printwrk,PRINTWRK.OVL,$(BUILD)/PWCORE.BIN,part,$(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN))
+$(eval $(call CC_PACKAGE,printwrk,printwrk,PRINTWRK.OVL,$(BUILD)/PWCORE.BIN,part,$(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN))
 PRINTWRKSRC := $(wildcard apps/printwrk/*.c apps/printwrk/*.h)
-PWARTPARTS  := $(BUILD)/PWCORE.BIN $(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN
+PWARTPARTS  := $(BUILD)/PWCORE.BIN $(BUILD)/PWFONT.BIN $(BUILD)/PWCLIP1.BIN $(BUILD)/PWCLIP2.BIN $(BUILD)/PWTHUMB.BIN $(BUILD)/PWCHOOS.BIN
 $(PWARTPARTS) apps/printwrk/pw_art_ids.h apps/printwrk/icon.inc apps/printwrk/assoc.inc apps/printwrk/glyph.inc: \
         tools/os88pwart.py tools/pw_clipart.py \
         $(wildcard apps/win16/fonts/*.txt) $(wildcard apps/pagedesk/fonts/*.t88) \

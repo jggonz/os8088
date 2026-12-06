@@ -146,6 +146,7 @@
 #define PW_PART_CLIP1    3
 #define PW_PART_CLIP2    4
 #define PW_PART_THUMB    5
+#define PW_PART_CHOOS    6
 
 /* ---- Data structures (never copied by value!) --------------------------- */
 
@@ -390,6 +391,7 @@ static unsigned pw_font_seg;    /* Part 2 PWFONT.BIN */
 static unsigned pw_clip1_seg;   /* Part 3 PWCLIP1.BIN */
 static unsigned pw_clip2_seg;   /* Part 4 PWCLIP2.BIN */
 static unsigned pw_thumb_seg;   /* Part 5 PWTHUMB.BIN */
+static unsigned pw_choos_seg;   /* Part 6 PWCHOOS.BIN (only while Chooser open) */
 
 /* Static fallback band (used if heap claim refused on 256 KB machine) */
 static unsigned char pw_band_fallback[1024];

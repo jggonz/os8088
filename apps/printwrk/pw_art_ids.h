@@ -29,8 +29,6 @@
 #define PW_IC_ZOOM    20
 #define PW_IC_LOGO    21
 
-#define PW_PR_BASE   40   /* 9 project chooser thumbs (40..48 color, 49..57 mono) */
-#define PW_PR_MBASE  49
 #define PW_BD_BASE   58   /* 16 border tiles (58..73 color, 74..89 mono) */
 #define PW_BD_MBASE  74
 #define PW_TX_BASE   96   /* BX_TXID = 96 */
@@ -38,6 +36,15 @@
 /* Part 5 (PWTHUMB.BIN via bx_setart2) art IDs */
 #define PW_TH_BASE   256  /* 64 color thumbs (256..319) */
 #define PW_TH_MBASE  320  /* 64 mono thumbs (320..383) */
+
+/* Part 6 (PWCHOOS.BIN via bx_setart2 while Project Chooser is open) */
+#define PW_CH_LG_BASE 256 /* 9 VGA large color cards (112x62) */
+#define PW_CH_MD_BASE 265 /* 9 EGA medium color cards (84x44) */
+#define PW_CH_MM_BASE 274 /* 9 Hercules medium mono cards (84x44) */
+#define PW_CH_LG_W    112
+#define PW_CH_LG_H    62
+#define PW_CH_MD_W    84
+#define PW_CH_MD_H    44
 
 #define PW_CLIP_COUNT 64
 #define PW_CAT_COUNT  8

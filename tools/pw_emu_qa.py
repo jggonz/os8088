@@ -101,6 +101,7 @@ def run_herc(out_dir, boot_img, apps_img):
         ui.open_drive("B")
         w = ui.open("PRINTWRK.O88")
         ui.still()
+        save_shot(ui, os.path.join(out_dir, "herc_chooser.png"), use_vram=True)
         ui.press("Enter", limit=30.0)
         ui.still()
         save_shot(ui, os.path.join(out_dir, "herc_birthday.png"), use_vram=True)

@@ -24,30 +24,51 @@ static void ovl_dlg_box(int ox, int oy, int w, int h, const char *title)
 /* ---- 1. Project Chooser (PWX-01, matches display-mode-concepts.png!) ---- */
 static void ovl_paint_chooser(int ox, int oy)
 {
-    int f, cw, ch, gx, gy, i, by;
+    int f, cw, ch, gx, gy, i, by, dw_req, dh_req, use_lg, sw, sh;
+    unsigned cseg;
     f = pw_ui_font();
-    ovl_dlg_box(ox, oy, 496, (pw_lay.prof == PW_PROF_CGA) ? 156 : 316, "New Project");
+    if (pw_lay.prof == PW_PROF_CGA) {
+        dw_req = 496; dh_req = 156;
+    } else if (pw_lay.win_h >= 400) {
+        /* VGA 640x480: generous 3x3 grid sized around 112x62 artwork */
+        dw_req = 532; dh_req = 344;
+    } else {
+        /* EGA 640x350 & Hercules 720x348: balanced 3x3 grid around 84x44 artwork */
+        dw_req = 484; dh_req = 284;
+    }
+    ovl_dlg_box(ox, oy, dw_req, dh_req, "New Project");
     gx = dlg_x + 12;
     gy = dlg_y + 22;
     cw = (dlg_w - 24) / 3;
     ch = (dlg_h - 54) / 3;
     if (ch < 26) ch = 26;
 
+    use_lg = (ch >= 82 && pw_lay.bpp >= 4);
+    sw = use_lg ? PW_CH_LG_W : PW_CH_MD_W;
+    sh = use_lg ? PW_CH_LG_H : PW_CH_MD_H;
+    cseg = (ch >= 46) ? pw_choos_seg : 0;
+    if (cseg) bx_setart2(cseg);
+
     for (i = 0; i < PW_PROJ_COUNT; i++) {
-        int c, r, x, y, sel, tid;
+        int c, r, x, y, sel, tid, sy;
         c = i % 3; r = i / 3;
         x = gx + c * cw; y = gy + r * ch;
         sel = (pw_ed.ch_proj == i);
         gk_box(x + 2, y + 2, cw - 4, ch - 4, sel ? GK_SUNKEN2 : GK_RAISED,
                sel ? ((pw_lay.bpp >= 4) ? 1 : 0) : gk_role(GK_R_FACE));
-        if (ch >= 46) {
-            tid = (pw_lay.bpp < 4 ? PW_PR_MBASE : PW_PR_BASE) + i;
-            bx_spr(x + (cw - 40) / 2, y + 6, tid);
+        if (ch >= 46 && cseg) {
+            if (use_lg) tid = PW_CH_LG_BASE + i;
+            else tid = (pw_lay.bpp < 4 ? PW_CH_MM_BASE : PW_CH_MD_BASE) + i;
+            sy = y + 3 + (ch - 21 - sh) / 2;
+            if (sy < y + 4) sy = y + 4;
+            bx_spr(x + (cw - sw) / 2, sy, tid);
             gk_textbox(x + 4, y + ch - 18, cw - 8, 14, pw_proj_names[i], sel ? 15 : 0, f, GK_CENTRE);
         } else {
             gk_textbox(x + 4, y + 4, cw - 8, ch - 8, pw_proj_names[i], sel ? 15 : 0, f, GK_CENTRE);
         }
     }
+
+    if (cseg) bx_setart2(pw_thumb_seg);
 
     by = dlg_y + dlg_h - 26;
     bx_text(dlg_x + 12, by + 5, "Paper:", 0, f);

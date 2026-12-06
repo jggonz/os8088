@@ -1143,96 +1143,311 @@ def draw_tool_icons():
 
 
 # =============================================================================
-# 9 PROJECT CHOOSER THUMBNAILS (40x28)
+# 9 PROJECT CHOOSER THUMBNAILS (high-res 112x62 for VGA & 84x44 for EGA/Herc)
 # =============================================================================
 
-def draw_proj_thumbs():
+_MINI_FONT = {
+    'A': ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    'B': ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+    'C': ("01110", "10001", "10000", "10000", "10000", "10001", "01110"),
+    'D': ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+    'E': ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    'F': ("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
+    'G': ("01110", "10001", "10000", "10111", "10001", "10001", "01111"),
+    'H': ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+    'I': ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
+    'J': ("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
+    'K': ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+    'L': ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    'M': ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+    'N': ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
+    'O': ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    'P': ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+    'R': ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    'S': ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    'T': ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    'U': ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    'V': ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
+    'W': ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
+    'Y': ("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
+    '!': ("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
+    'a': ("00000", "00000", "01110", "00001", "01111", "10001", "01111"),
+    'c': ("00000", "00000", "01110", "10000", "10000", "10001", "01110"),
+    'e': ("00000", "00000", "01110", "10001", "11111", "10000", "01110"),
+    'f': ("00110", "01001", "01000", "11100", "01000", "01000", "01000"),
+    'i': ("00100", "00000", "01100", "00100", "00100", "00100", "01110"),
+    'r': ("00000", "00000", "10110", "11001", "10000", "10000", "10000"),
+    't': ("01000", "01000", "11110", "01000", "01000", "01001", "00110"),
+    ' ': ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
+}
+
+
+def _mini_text(c, cx, y0, text, col, bold=False, sx=1, sy=1):
+    """Draw centered pixel-crisp miniature text on Canvas c."""
+    adv = 5 * sx + (1 if sx == 1 else 2)
+    tw = len(text) * adv - (1 if sx == 1 else 2)
+    x = int(round(cx - tw / 2))
+    for ch in text:
+        g = _MINI_FONT.get(ch, _MINI_FONT[' '])
+        for ry, row in enumerate(g):
+            for rx, bit in enumerate(row):
+                if bit == '1':
+                    for dy in range(sy):
+                        for dx in range(sx):
+                            c.set(x + rx * sx + dx, y0 + ry * sy + dy, col)
+                            if bold:
+                                c.set(x + rx * sx + dx + 1, y0 + ry * sy + dy, col)
+        x += adv
+
+
+def _draw_flower(c, fx, fy, r_pet, stem_len):
+    """Reusable crisp retro 6-petal flower with stem and two green leaves."""
+    # Stem
+    c.line(fx, fy + r_pet, fx, fy + r_pet + stem_len, G)
+    c.line(fx + 1, fy + r_pet, fx + 1, fy + r_pet + stem_len, G)
+    # Left & right leaves
+    ly = fy + r_pet + int(stem_len * 0.55)
+    c.ellipse(fx - r_pet * 1.15, ly, r_pet * 1.0, r_pet * 0.55, fill=LG, edge=G)
+    c.ellipse(fx + r_pet * 1.15, ly - 1, r_pet * 1.0, r_pet * 0.55, fill=LG, edge=G)
+    # Petals
+    for k in range(6):
+        a = k * math.pi / 3.0
+        px = fx + math.cos(a) * (r_pet * 1.05)
+        py = fy + math.sin(a) * (r_pet * 1.05)
+        c.ellipse(px, py, r_pet * 0.72, r_pet * 0.72, fill=LR, edge=K)
+    # Yellow center
+    c.ellipse(fx, fy, r_pet * 0.62, r_pet * 0.62, fill=Y, edge=K)
+
+
+def draw_proj_thumbs(w=112, h=62, solid_text=False):
+    """Draw the 9 detailed project-chooser cards sized for (w, h)."""
     out = []
-    # 0: Greeting Card (folded card with flower)
-    c = Canvas(40, 28)
-    c.poly([(10, 4), (28, 2), (28, 24), (10, 26)], fill=W, edge=K)
-    c.poly([(28, 2), (34, 6), (34, 26), (28, 24)], fill=L, edge=K)
-    c.line(19, 14, 19, 22, G)
-    c.ellipse(19, 11, 3.5, 3.5, fill=LR, edge=K)
-    c.ellipse(19, 11, 1.2, 1.2, fill=Y)
+    large = (w >= 100)
+    sx = w / 112.0
+    sy = h / 62.0
+    t_blue = K if solid_text else B
+    t_red  = K if solid_text else R
+
+    def X(v): return int(round(v * sx))
+    def P(v): return int(round(v * sy))
+
+    # 0: Greeting Cards — 3D standing folded card with vibrant red flower
+    c = Canvas(w, h)
+    # Drop shadow
+    c.poly([(X(24), P(56)), (X(92), P(56)), (X(96), P(59)), (X(28), P(59))], fill=D)
+    # Back standing flap (folded right side)
+    c.poly([(X(72), P(5)), (X(91), P(13)), (X(94), P(55)), (X(74), P(57))], fill=L, edge=K)
+    # Front standing panel (angled slightly like reference)
+    c.poly([(X(23), P(9)), (X(72), P(5)), (X(74), P(57)), (X(20), P(56))], fill=W, edge=K)
+    # Inner faint frame accent
+    c.line(X(26), P(13), X(69), P(10), L)
+    # Big centered flower
+    _draw_flower(c, X(48), P(26), 6.2 * sy, P(21))
     out.append(c)
 
-    # 1: Banner (long tractor-feed strip with WELCOME)
-    c = Canvas(40, 28)
-    c.rect(2, 7, 37, 21, fill=W, edge=K)
-    c.line(4, 9, 35, 9, LR); c.line(4, 19, 35, 19, LR)
-    c.poly(star_pts(7, 14, 2.5, 1), fill=Y, edge=K)
-    c.poly(star_pts(32, 14, 2.5, 1), fill=Y, edge=K)
-    c.rect(12, 12, 27, 16, fill=B)
+    # 1: Banners — wide scrolled banner with red wavy trim, gold stars & WELCOME!
+    c = Canvas(w, h)
+    x1, y1, x2, y2 = X(4), P(10), X(107), P(52)
+    # Shadow
+    c.rect(x1 + 2, y1 + 3, x2 + 2, y2 + 2, fill=D)
+    # Paper strip
+    c.rect(x1, y1, x2, y2, fill=W, edge=K)
+    # Red top & bottom decorative scallop/wave lines
+    for px in range(x1 + 3, x2 - 2):
+        dy = int(round(math.sin((px - x1) * 0.45) * 1.4))
+        c.set(px, y1 + P(5) + dy, LR)
+        c.set(px, y1 + P(6) + dy, LR)
+        c.set(px, y2 - P(5) + dy, LR)
+        c.set(px, y2 - P(6) + dy, LR)
+    # Left & right 5-point gold stars
+    c.poly(star_pts(X(15), P(31), 7.0 * sy, 3.0 * sy), fill=Y, edge=K)
+    c.poly(star_pts(X(96), P(31), 7.0 * sy, 3.0 * sy), fill=Y, edge=K)
+    # Crisp blue WELCOME! lettering
+    if large:
+        _mini_text(c, X(56), P(24), "WELCOME!", t_blue, bold=False, sx=1, sy=2)
+    else:
+        _mini_text(c, X(56), P(25), "WELCOME!", t_blue, bold=False, sx=1, sy=1)
     out.append(c)
 
-    # 2: Sign (Yard Sale sign on post)
-    c = Canvas(40, 28)
-    c.rect(6, 2, 33, 21, fill=W, edge=O)
-    c.rect(8, 4, 31, 19, fill=W, edge=K)
-    c.rect(11, 6, 28, 10, fill=R)
-    c.rect(13, 13, 26, 16, fill=R)
-    c.rect(18, 21, 21, 26, fill=O, edge=K)
-    c.rect(5, 24, 34, 27, fill=LG)
+    # 2: Signs — Wooden framed YARD SALE sign on twin posts in green grass
+    c = Canvas(w, h)
+    # Grass mound at bottom
+    c.ellipse(X(56), P(58), X(46), P(7), fill=LG, edge=G)
+    for gx in range(X(14), X(98), 4):
+        c.line(gx, P(57), gx + 1, P(51), G)
+    # Twin wooden posts
+    c.rect(X(28), P(44), X(35), P(56), fill=O, edge=K)
+    c.rect(X(76), P(44), X(83), P(56), fill=O, edge=K)
+    # Outer wooden frame + white sign board
+    c.rect(X(16), P(4), X(95), P(46), fill=O, edge=K)
+    c.rect(X(20), P(8), X(91), P(42), fill=W, edge=K)
+    # Bold red YARD / SALE text
+    if large:
+        _mini_text(c, X(56), P(12), "YARD", t_red, bold=True, sx=2, sy=2)
+        _mini_text(c, X(56), P(28), "SALE", t_red, bold=True, sx=2, sy=2)
+    else:
+        _mini_text(c, X(56), P(12), "YARD", t_red, bold=True, sx=1, sy=1)
+        _mini_text(c, X(56), P(26), "SALE", t_red, bold=True, sx=1, sy=1)
     out.append(c)
 
-    # 3: Calendar (grid with red day)
-    c = Canvas(40, 28)
-    c.rect(6, 3, 33, 25, fill=W, edge=K)
-    c.rect(6, 3, 33, 9, fill=B, edge=K)
-    for x in range(10, 33, 4):
-        c.line(x, 10, x, 24, K)
-    for y in range(13, 25, 4):
-        c.line(7, y, 32, y, K)
-    c.rect(22, 17, 26, 21, fill=LR, edge=K)
+    # 3: Calendars — Spiral-bound wall calendar with JANUARY header & red day
+    c = Canvas(w, h)
+    bx1, by1, bx2, by2 = X(18), P(9), X(93), P(57)
+    c.rect(bx1 + 2, by1 + 2, bx2 + 2, by2 + 2, fill=D)
+    c.rect(bx1, by1, bx2, by2, fill=W, edge=K)
+    # Spiral wire rings along top
+    for rx in range(bx1 + X(8), bx2 - X(5), max(6, X(10))):
+        c.ellipse(rx, by1 - 1, max(2, X(3)), max(3, P(4)), fill=L, edge=K)
+        c.ellipse(rx, by1 - 1, max(1, X(1)), max(1, P(2)), fill=T)
+    # Header bar + JANUARY text
+    hdr_y2 = by1 + P(14)
+    c.rect(bx1, by1, bx2, hdr_y2, fill=W, edge=K)
+    _mini_text(c, X(56), by1 + P(4), "JANUARY", t_blue, bold=large, sx=1, sy=1)
+    # 7 columns x 4 rows grid
+    gx1, gy1, gx2, gy2 = bx1 + X(5), hdr_y2 + P(3), bx2 - X(5), by2 - P(4)
+    c.rect(gx1, gy1, gx2, gy2, fill=W, edge=K)
+    cols, rows = 7, 4
+    cw_g = (gx2 - gx1) / float(cols)
+    ch_g = (gy2 - gy1) / float(rows)
+    for k in range(1, cols):
+        lx = int(round(gx1 + k * cw_g))
+        c.line(lx, gy1, lx, gy2, K)
+    for k in range(1, rows):
+        ly = int(round(gy1 + k * ch_g))
+        c.line(gx1, ly, gx2, ly, K)
+    # Highlight one day in bright red
+    hx1 = int(round(gx1 + 4 * cw_g)) + 1
+    hy1 = int(round(gy1 + 2 * ch_g)) + 1
+    hx2 = int(round(gx1 + 5 * cw_g)) - 1
+    hy2 = int(round(gy1 + 3 * ch_g)) - 1
+    c.rect(hx1, hy1, hx2, hy2, fill=W, edge=LR)
+    if large:
+        c.rect(hx1 + 1, hy1 + 1, hx2 - 1, hy2 - 1, fill=LR)
     out.append(c)
 
-    # 4: Labels (rounded label sheet)
-    c = Canvas(40, 28)
-    c.rect(5, 5, 34, 23, fill=W, edge=K)
-    c.rect(7, 7, 32, 21, fill=W, edge=Y)
-    c.ellipse(12, 13, 2.5, 2.5, fill=LR, edge=K)
-    c.line(18, 10, 30, 10, LB)
-    c.line(18, 14, 28, 14, LB)
-    c.line(18, 18, 26, 18, LB)
+    # 4: Labels — Beveled-corner white label with yellow trim, flower & blue lines
+    c = Canvas(w, h)
+    lx1, ly1, lx2, ly2 = X(8), P(10), X(103), P(52)
+    cut = max(4, X(7))
+    pts = [
+        (lx1 + cut, ly1), (lx2 - cut, ly1), (lx2, ly1 + cut), (lx2, ly2 - cut),
+        (lx2 - cut, ly2), (lx1 + cut, ly2), (lx1, ly2 - cut), (lx1, ly1 + cut),
+    ]
+    c.poly([(px + 2, py + 2) for (px, py) in pts], fill=D)
+    c.poly(pts, fill=W, edge=K)
+    # Inner golden trim
+    ic = max(3, cut - 2)
+    ix1, iy1, ix2, iy2 = lx1 + 3, ly1 + 3, lx2 - 3, ly2 - 3
+    ipts = [
+        (ix1 + ic, iy1), (ix2 - ic, iy1), (ix2, iy1 + ic), (ix2, iy2 - ic),
+        (ix2 - ic, iy2), (ix1 + ic, iy2), (ix1, iy2 - ic), (ix1, iy1 + ic),
+    ]
+    c.poly(ipts, fill=W, edge=Y)
+    # Flower on left
+    _draw_flower(c, X(28), P(26), 5.0 * sy, P(14))
+    # 3 crisp blue address lines on right
+    for ly_off, w_line in ((P(21), X(44)), (P(30), X(40)), (P(39), X(32))):
+        c.rect(X(50), ly_off, X(50) + w_line, ly_off + (1 if large else 0), fill=B)
     out.append(c)
 
-    # 5: Letterhead (stationery sheet)
-    c = Canvas(40, 28)
-    c.rect(9, 2, 30, 26, fill=W, edge=K)
-    c.ellipse(13, 6, 2, 2, fill=LR, edge=K)
-    c.line(17, 6, 28, 6, B)
-    c.line(11, 10, 28, 10, B)
-    for y in (13, 16, 19, 22):
-        c.line(12, y, 27, y, LB)
+    # 5: Letterhead — Portrait stationery sheet with flower crest & letter lines
+    c = Canvas(w, h)
+    sx1, sy1, sx2, sy2 = X(24), P(4), X(87), P(58)
+    c.rect(sx1 + 2, sy1 + 2, sx2 + 2, sy2 + 2, fill=D)
+    c.rect(sx1, sy1, sx2, sy2, fill=W, edge=K)
+    # Miniature flower crest top-left
+    _draw_flower(c, X(36), P(13), 3.6 * sy, P(8))
+    # Header name + rule
+    c.rect(X(47), P(12), X(80), P(14), fill=B)
+    c.rect(X(47), P(17), X(74), P(18), fill=LB)
+    c.line(sx1 + X(5), P(25), sx2 - X(5), P(25), B)
+    # Body paragraph lines
+    for ry_off, rx_end in ((P(31), X(80)), (P(37), X(78)), (P(43), X(80)), (P(49), X(68))):
+        c.rect(sx1 + X(7), ry_off, rx_end, ry_off + (1 if large else 0), fill=LB)
     out.append(c)
 
-    # 6: Envelope (addressed envelope with stamp)
-    c = Canvas(40, 28)
-    c.rect(4, 5, 35, 23, fill=W, edge=K)
-    c.rect(28, 7, 33, 12, fill=LR, edge=K)
-    c.line(7, 8, 15, 8, B); c.line(7, 10, 13, 10, B)
-    c.line(15, 14, 28, 14, B); c.line(15, 17, 26, 17, B); c.line(15, 20, 24, 20, B)
+    # 6: Envelopes — Wide airmail envelope with red/blue border, stamp & address
+    c = Canvas(w, h)
+    ex1, ey1, ex2, ey2 = X(6), P(10), X(105), P(54)
+    c.rect(ex1 + 2, ey1 + 2, ex2 + 2, ey2 + 2, fill=D)
+    c.rect(ex1, ey1, ex2, ey2, fill=W, edge=K)
+    # Airmail red/blue border dashes along top & bottom edges
+    step = max(6, X(9))
+    for idx, px in enumerate(range(ex1 + 3, ex2 - step, step)):
+        col = LR if (idx & 1) == 0 else B
+        c.rect(px, ey1 + 1, min(ex2 - 2, px + step // 2), ey1 + 3, fill=col)
+        c.rect(px, ey2 - 3, min(ex2 - 2, px + step // 2), ey2 - 1, fill=col)
+    # Postage stamp top-right
+    c.rect(X(84), P(16), X(99), P(29), fill=LR, edge=K)
+    c.rect(X(87), P(19), X(96), P(26), fill=W)
+    c.rect(X(89), P(21), X(94), P(24), fill=B)
+    # Return address top-left
+    c.line(X(13), P(19), X(34), P(19), B)
+    c.line(X(13), P(23), X(29), P(23), LB)
+    # Recipient address center
+    for ay, aw in ((P(33), X(36)), (P(39), X(40)), (P(45), X(30))):
+        c.rect(X(38), ay, X(38) + aw, ay + (1 if large else 0), fill=B)
     out.append(c)
 
-    # 7: Certificate (ornate blue border + gold seal)
-    c = Canvas(40, 28)
-    c.rect(4, 3, 35, 25, fill=W, edge=B)
-    c.rect(6, 5, 33, 23, fill=W, edge=LB)
-    c.line(11, 9, 28, 9, B)
-    c.line(9, 13, 22, 13, D)
-    c.line(9, 16, 20, 16, D)
-    c.ellipse(27, 18, 3.5, 3.5, fill=Y, edge=K)
-    c.rect(26, 21, 28, 25, fill=B)
+    # 7: Certificates — Ornate blue border, Certificate title & gold seal + ribbons
+    c = Canvas(w, h)
+    cx1, cy1, cx2, cy2 = X(6), P(6), X(105), P(56)
+    c.rect(cx1 + 2, cy1 + 2, cx2 + 2, cy2 + 2, fill=D)
+    c.rect(cx1, cy1, cx2, cy2, fill=W, edge=B)
+    # Ornate wavy inner blue border
+    ix1, iy1, ix2, iy2 = cx1 + 4, cy1 + 4, cx2 - 4, cy2 - 4
+    c.rect(ix1, iy1, ix2, iy2, fill=W, edge=LB)
+    for px in range(ix1 + 2, ix2 - 1, 4):
+        c.set(px, iy1 - 1, B); c.set(px + 2, iy1 + 1, B)
+        c.set(px, iy2 + 1, B); c.set(px + 2, iy2 - 1, B)
+    for py in range(iy1 + 2, iy2 - 1, 4):
+        c.set(ix1 - 1, py, B); c.set(ix1 + 1, py + 2, B)
+        c.set(ix2 + 1, py, B); c.set(ix2 - 1, py + 2, B)
+    # "Certificate" heading
+    _mini_text(c, X(56), P(14), "Certificate", t_blue, bold=large, sx=1, sy=1)
+    # Decorative body lines
+    c.line(X(22), P(28), X(68), P(28), D)
+    c.line(X(26), P(35), X(64), P(35), LB)
+    c.line(X(22), P(44), X(52), P(44), D)
+    # Gold Award Seal + twin red ribbons
+    sx_c, sy_c = X(82), P(38)
+    c.poly([(sx_c - X(5), sy_c + P(5)), (sx_c - X(9), sy_c + P(15)),
+            (sx_c - X(3), sy_c + P(12)), (sx_c - X(1), sy_c + P(6))], fill=LR, edge=K)
+    c.poly([(sx_c + X(5), sy_c + P(5)), (sx_c + X(9), sy_c + P(15)),
+            (sx_c + X(3), sy_c + P(12)), (sx_c + X(1), sy_c + P(6))], fill=LR, edge=K)
+    c.ellipse(sx_c, sy_c, 9.0 * sy, 9.0 * sy, fill=Y, edge=K)
+    c.ellipse(sx_c, sy_c, 5.5 * sy, 5.5 * sy, fill=Y, edge=O)
     out.append(c)
 
-    # 8: Flyer (Bake Sale with cupcake)
-    c = Canvas(40, 28)
-    c.rect(9, 2, 30, 26, fill=W, edge=K)
-    c.rect(12, 4, 27, 7, fill=R)
-    c.rect(14, 9, 25, 11, fill=R)
-    c.ellipse(19.5, 17, 4.5, 3, fill=LR, edge=K)
-    c.rect(16, 19, 23, 24, fill=O, edge=K)
+    # 8: Flyers — Portrait BAKE SALE flyer with pink frosted cupcake & yellow rays
+    c = Canvas(w, h)
+    fx1, fy1, fx2, fy2 = X(24), P(3), X(87), P(58)
+    c.rect(fx1 + 2, fy1 + 2, fx2 + 2, fy2 + 2, fill=D)
+    c.rect(fx1, fy1, fx2, fy2, fill=W, edge=K)
+    # Bold red BAKE / SALE headline
+    if large:
+        _mini_text(c, X(56), P(7), "BAKE", t_red, bold=True, sx=1, sy=1)
+        _mini_text(c, X(56), P(16), "SALE", t_red, bold=True, sx=1, sy=1)
+    else:
+        _mini_text(c, X(56), P(6), "BAKE", t_red, bold=False, sx=1, sy=1)
+        _mini_text(c, X(56), P(15), "SALE", t_red, bold=False, sx=1, sy=1)
+    # Sunburst rays around cupcake
+    ccx, ccy = X(56), P(40)
+    for k in range(8):
+        a = k * math.pi / 4.0
+        c.line(ccx + math.cos(a) * X(14), ccy + math.sin(a) * P(10),
+               ccx + math.cos(a) * X(21), ccy + math.sin(a) * P(14), Y)
+    # Cupcake wrapper (trapezoid)
+    c.poly([(X(44), P(42)), (X(68), P(42)), (X(64), P(54)), (X(48), P(54))], fill=O, edge=K)
+    for wx in (X(51), X(56), X(61)):
+        c.line(wx, P(43), wx, P(53), Y)
+    # Pink frosting swirl + cherry
+    c.ellipse(X(56), P(39), X(14), P(6), fill=LR, edge=K)
+    c.ellipse(X(56), P(35), X(9), P(4.5), fill=LR, edge=K)
+    c.ellipse(X(56), P(30), X(3), P(2.8), fill=R, edge=K)
+    # Sprinkles
+    for spx, spy, spc in ((X(50), P(39), Y), (X(55), P(38), LC), (X(61), P(39), Y), (X(58), P(35), W)):
+        c.set(spx, spy, spc)
     out.append(c)
 
     return out
