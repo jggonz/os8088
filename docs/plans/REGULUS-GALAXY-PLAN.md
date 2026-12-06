@@ -938,7 +938,7 @@ substitution codes, under five new field keys (3.6's labels were free
 text); the two places rrgal's proofs departed from rrnav's (3.8) are
 decided (SPEC 18.8.2: rrnav's checks move, rrgal's are the same ones).
 
-### 13.3 Decided by the owner (2026-12-06, later): death, the save key, scans
+### 13.4 Decided by the owner (2026-12-06, later): death, the save key, scans
 
 These replace what sections 6, 11.1, 13.1 (Q5) and REGULUS-SPEC 18.12 say
 where they differ; the wave that builds the run (G4, G7) applies them.
