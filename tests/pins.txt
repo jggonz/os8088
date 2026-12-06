@@ -572,6 +572,17 @@ X apps/realdmg/rwbank.inc rw_xsel        # kern_mega's arm: the cartridge IN PLA
                                          # unpinned one, rebasing its windows, and
                                          # OSAPI_MEM_MOVABLE refuses a selector
                                          # above 1MB, so there is nothing to declare
+X apps/doom/doom.asm @dm_entry           # NOT A CLAIM: OSAPI_MEM_HUGE with AX = 0,
+                                         # HUGE_NOBRIDGE - queries the largest
+                                         # contiguous pool run above 1MB before
+                                         # sizing DOOM's 32-bit flat arena (SPEC.md 141)
+X apps/doom/doom.asm dm_arena_sel        # kern_mega-only (SPEC.md 141): DOOM's 3-8MB
+                                         # 32-bit flat arena is an OSAPI_MEM_HUGE
+                                         # HUGE_NOBRIDGE block in the extended POOL
+                                         # above 1MB. Pool compaction packs and
+                                         # rebases both its 64KB windows and its
+                                         # SEG_FLAT32 LDT pair; OSAPI_MEM_MOVABLE
+                                         # refuses selectors above 1MB
 X apps/realdmg/rwaot.inc rw_aseg+bx      # a precompiled cartridge's CODE IMAGES,
                                          # each a CS the worker runs in: its frame
                                          # holds one at every pre-emption, which
