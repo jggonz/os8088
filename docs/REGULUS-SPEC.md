@@ -112,6 +112,14 @@ idle allocations, 20KB between them; they are kept for REC and a fuller
 DBG rather than taken back silently, and are the first place to look if
 the claim must come down.
 
+**Owed: two things held twice** (found 2026-12-06, measured from the
+build; proposals, NOT built):
+
+| what | where it is | held | proposal | cost / saving |
+|---|---|---|---|---|
+| the kernel's 8x8 glyphs, `RR_GLYPH_BYTES` (512) | the bss of the video module (VID, VP or VIDC), SHL, SCR and DBG, each copied by `RRSV_GLYPHS` at INIT | up to 4 copies, 2,048 bytes in slots where 512 would do | one copy, taken once at the door into the spare tail of a shared segment (TABLES has 8,192 - the ART's 6,303 = 1,889 bytes after the ART is read), named by a context word | saves 1,536 bytes of slot bss when all four are loaded; costs each text loop an ES (or DS swap) for the glyph read - a segment override is 2 cycles and a byte a glyph row, and every module's text routine changes |
+| `rrnav.py`'s tables (`rrnav.inc`, 2,085 bytes), the shared arithmetic (`rrnavm.inc`, 845) and R3D's geometry table (`rrgeom.inc`, 54) | both NAV's and SCR's images (17.21 shares them as SOURCE) | twice in the module cache and twice in the slots: about 2,984 bytes each way | the tables as a part (`OP_ASSET`) read at the door into a shared segment both reach through a context word, as the TEXT is into MODELS; the arithmetic stays duplicated (code is cheaper copied than called across a module boundary: section 3, rule 5) | saves about 2,085 bytes of cache and of SCR's slot; costs an override on every table read in NAV's tick (`nv_cosq`, `nv_atan`, `nv_ease` are DS-relative now) and a part row |
+
 **The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
 the owner named as the one to assume: 640KB, kern_big, with SOUND.DRV (no
 Sound Blaster buffers), the hard-disk driver, ETHER.DRV (no active buffers)
