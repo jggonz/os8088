@@ -8230,6 +8230,7 @@ $(BUILD)/browser.bin: apps/browser/browser.asm apps/browser/brnet.inc \
 # the two cannot drift (SPEC.md 20.11) - the same reason tests/socktest has it.
 $(BUILD)/telnet.bin: apps/telnet/telnet.asm apps/telnet/tetxt.inc \
                      apps/telnet/teansi.inc apps/telnet/tezm.inc \
+                     apps/telnet/teser.inc \
                      apps/os88m83.inc apps/os88dec.inc \
                      apps/os88con.inc apps/os88cp437.inc \
                      apps/os88api.inc \

@@ -1273,9 +1273,9 @@
   "sources": [
    "apps/telnet"
   ],
-  "stamped": "9deeee7d",
-  "strings": "9180c0b4b6d6e72f",
-  "why": "the host box has the keyboard when the window opens"
+  "stamped": "2e2267148",
+  "strings": "db62976f86bc2ba3",
+  "why": "Added COM1/COM2 serial port connections, Serial menu, baud rates, Local Echo, and serial error messages (SPEC.md 70.14)"
  },
  "TEXPAD_O88": {
   "sources": [
