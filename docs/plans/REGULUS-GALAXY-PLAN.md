@@ -58,30 +58,42 @@ it is verified. None is ticked: nothing is built.
 
 ### 1.1 Stage 1: a system from a seed (waves G0 to G3)
 
-- [ ] **G-S1 One authored system is still there.** SETUP's area row still
+- [x] **G-S1 One authored system is still there.** SETUP's area row still
   offers KESTREL, and KESTREL flies exactly as it does today, byte for
   byte: its record has GENVER 0. *Verify:* `rrgal --selfcheck` group 1
-  *(checked)*; the existing `regulus-nav-*` rows unchanged.
-- [ ] **G-S2 "SYSTEM <seed>".** SETUP's area row gains a third value,
+  *(checked)*; the existing `regulus-nav-*` rows unchanged. *(Done, G1-G3:
+  `t_regulus_genmod`'s KESTREL arm copies the pack's record with
+  `RRSNF_GEN` clear, KESTREL's authored panels still come off the index,
+  and the regulus rows passed in G3's final pass.)*
+- [x] **G-S2 "SYSTEM <seed>".** SETUP's area row gains a third value,
   SYSTEM, that shows a four-digit hex seed. Left and right step through
   the area values. Typing 0-9 or A-F on the row edits the seed, and R
   rolls a new one off the tick counter. Enter flies that system: you start
   at its home station, the same as at HIGHDOCK. *Verify:* one boot per
-  adapter (`regulus-gen-setup`). (The row's keys are SPEC 18.10.)
-- [ ] **G-S3 The same seed is the same system.** Seed 1234 gives TERUS on
+  adapter (`regulus-gen-setup`). (The row's keys are SPEC 18.10.) *(Done,
+  G2: the row's third value is `SYS 1234`; CGA, Hercules and VGA by keys.)*
+- [x] **G-S3 The same seed is the same system.** Seed 1234 gives TERUS on
   every machine, every time, and so does its system map (ELPAX before the
   owner's name tuning, section 13). *Verify:* the guest's `RRST_SYS`
-  equals `rrgal.py emit 0x1234`'s bytes (`regulus-gen-exact`).
-- [ ] **G-S4 A generated system flies like KESTREL.** It has an overlay,
+  equals `rrgal.py emit 0x1234`'s bytes (`regulus-gen-exact`). *(Done, G1:
+  2,051 records under unicorn, 1234h and F2F4h on three adapters.)*
+- [x] **G-S4 A generated system flies like KESTREL.** It has an overlay,
   Tab, jumps, arrivals, interceptions, a map, scans and docking stubs. Its
   panels describe its own POIs by name. *Verify:* rrnav's proofs on 200
   seeds *(checked)*; one boot per adapter, flying from the home station to
-  the gate.
+  the gate. *(Done, G3, `regulus-gen-replay` on CGA and VGA: hail, dock,
+  Tab round every POI, scans equal to `rrgal.py panel`, the map's J and
+  the arrival, a fight and its music; Hercules flew SETUP's legs only.
+  The look boots flew to a POI on all three adapters for three seeds.)*
 - [ ] **G-S5 A recording of a generated system replays anywhere.** F9's
   `.RRC` carries the record. `rrsim play` and the guest's DEMO replay it
   without a generator, and the host also checks it against GENVER's
   generator. *Verify:* group 3's deep proofs *(checked)*;
-  `regulus-gen-replay`.
+  `regulus-gen-replay`. *(Done on the HOST, G3: F9's `.RRC` from the guest
+  replays through `rrnav.play_system` with its record regenerated and
+  checked; `tests/regulus/gen-1234-s11.rrc` in `t_regulus_sim`. NOT done:
+  the guest's DEMO replaying a generated recording - SHL's attract demo is
+  still KESTREL's; no row plays a generated one in the guest.)*
 
 ### 1.2 Stage 2: the galaxy and the run (waves G4 to G8)
 
@@ -828,9 +840,9 @@ wave at a time.
 | wave | delivers | stories | verification | can start | agent |
 |---|---|---|---|---|---|
 | **G0 contracts** - DONE (SPEC 18) | SPEC 18 (one new section; its "amends" lines carry the changes to 12.3, 15, 17.2, 17.12, 17.14 for the implementing waves): the head's GENVER, tier, faction and ruleset bytes; `RRSNF_GEN` and `sysseed`; `TK_TPL`; `EVT_SYSREC`; `rrgal.py` normative for `rrgen`, with `emit` and `panel`; `t_regulus_gal` | - | `rrgal --selfcheck`; `checkdocs` | **now** (documents and host only) | Fable: contracts |
-| **G1 the generator in NAV** | `rrgen.inc` = `rrgal.attempt`/`check`; NAV INIT generates on `RRSNF_GEN` | G-S3, G-S4 | guest `RRST_SYS` = `rrgal system` over 64 seeds by mailbox (`RRMB_MODE` 5); one boot | after the NAV split **[split]** | Opus |
-| **G2 SETUP's SYSTEM <seed>** | SHL's area row third value, the hex seed editor, R to roll | G-S2 | one boot per adapter, by keys | with G1 (SHL is a separate file) | Opus |
-| **G3 generated panels and recordings** | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
+| **G1 the generator in NAV** - DONE (SPEC 18.3, 18.16) | `rrgen.inc` = `rrgal.attempt`/`check`; NAV INIT generates on `RRSNF_GEN` | G-S3, G-S4 | guest `RRST_SYS` = `rrgal system` over 64 seeds by mailbox (`RRMB_MODE` 5); one boot | after the NAV split **[split]** | Opus |
+| **G2 SETUP's SYSTEM <seed>** - DONE (SPEC 18.10) | SHL's area row third value, the hex seed editor, R to roll | G-S2 | one boot per adapter, by keys | with G1 (SHL is a separate file) | Opus |
+| **G3 generated panels and recordings** - DONE (SPEC 18.9, 18.11) | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
 | *(stage 1 playable: owner look)* | | G-S1 to G-S5 | | | |
 | **G4 the run block and galaxy** | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node | G-S6, G-S15 | guest galaxy cache = `galaxy_bytes` over 16 seeds | after G1 | Opus |
 | **G5 the galaxy map** | the screens module's map, G, the gate's choosing form, `EVT_LANE` | G-S7, G-S8, G-S9 | one boot per adapter; a choice replayed | after G4 and the split | Opus |
@@ -841,6 +853,15 @@ wave at a time.
 **Can start now, in parallel**: G0. G3's text-part half (`rrtext.py`'s
 `TK_TPL`). The `lane` music piece. N7's props. **Waiting**: G1 on the
 NAV split, and everything after it on G1.
+
+*As built (2026-12-06):* G1-G3 landed together on one branch, the split
+having landed first. Each wave verified on the host; the rows
+(`regulus-gen-exact`, `-setup`, `-replay`) were run once as the regulus
+soak union after G3, as was the look on three adapters. The generation
+measured 341k-980k cycles (71-205 ms) at the door, about 2.2x
+`rrgal`'s model and paid once; `JT_DROP` needed no lever; the hail of a
+generated station is a template too (SPEC 18.9's as-built notes). SPEC
+18.16 has the figures. Stage 1 is ready for the owner's look.
 
 **Agent class**: Opus for the assembly waves, as NAV's were. Fable for G0
 and the decisions in G8.
