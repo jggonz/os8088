@@ -75,6 +75,20 @@ def main(argv):
     want = "cut" if a.expect_cut else "kept"
     with os88marty.launch(a.image, apps=a.apps, machine=a.machine) as m:
         mo = os88mouse.Mouse(marty=m)
+        # THE QUESTION NEEDS A DOCK. CGA's fresh settings auto-hide it
+        # (SPEC.md 30.6) and give the band back - 179 rows, so the 183-row
+        # frame no longer reaches anything a press could fall through to.
+        # A visible bottom Dock is still a setting a CGA user can choose, and
+        # it is the one this row is about: turn auto-hide off on the Control
+        # Panel's Dock page, as dockpos's CGA leg does, then measure.
+        if m.read(S("dock_cfg"), 1)[0] & 4:             # DOCK_F_AUTO
+            import dockpos
+            dispcp.open_panel(m, mo, S, settle, page=dispcp.CP_IDOCK)
+            os88marty.ui_done(m)
+            dockpos.click_row(m, mo, dockpos.CPK_AY)    # visible bottom
+            os88marty.until(m, lambda _: not m.read(S("dock_cfg"), 1)[0] & 4,
+                            "the Dock to stop hiding", guest=10.0)
+            dispcp.close_panel(m, mo, S, settle)
         dock_y0 = int.from_bytes(m.read(S("vid_dock_y0"), 2), "little")
         vid_h = int.from_bytes(m.read(S("vid_ph"), 2), "little")
         say("CGA: %d rows, dock at %d, desktop band %d"

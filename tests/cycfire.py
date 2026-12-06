@@ -98,6 +98,9 @@ def main():
         dispcp.open_drive(m, mo, S, os88marty.settle, "B")
         wx, wy, _, _ = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])
         dispcp.open_named(m, mo, S, os88marty.settle, wx, wy, "GAMES")
+        # SPEC.md 11.95: CGA opens the Disk window zoomed over the whole
+        # band, and the negative below needs a press on BARE desktop
+        dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1])
         wx, wy, _, _ = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])
         entry = dispcp.row_of(m, S, "CYCLONE.O88")
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy, entry)

@@ -64,10 +64,16 @@ def disk_win(m):
     return None, None
 
 
+VW = 640                        # [vid_w], read once the machine is up
+
+
 def brect(w, which):
     """fm_brect's answer, computed the way fm_btab says. ABSOLUTE, inclusive."""
-    cx, cy = w[0] + 1, w[1] + TITLE_H
-    cw = w[2] - 2
+    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
+    # has neither side border (11.95.2/.3): content from W_X, W_W wide
+    span = w[0] == 0 and w[2] >= VW
+    cx, cy = (w[0] if span else w[0] + 1), w[1] + TITLE_H
+    cw = w[2] if span else w[2] - 2
     rgt = cx + cw - 1
     need, back = FM_BTAB[which]
     if cw < need:
@@ -111,6 +117,7 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
     M.kernel_up(m)          # the boot gate on STATE
     M.no_saver(m)
     mo = Mouse(marty=m)
+    VW = int.from_bytes(m.read(m.sym("vid_w"), 2), "little")
     mono = m.video()["type"] in ("cga", "mda", "herc")
     print(f"== {MACHINE} : Disk window header buttons (SPEC.md 22.18) ==")
 

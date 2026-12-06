@@ -299,7 +299,10 @@ def run(img, machine, kind, want):
     # does - which is assertion 2's own caveat, one line longer now.
     if not 4 <= len(bands) <= 9:
         fail.append("%d distinct status bands, expected 4..9" % len(bands))
-    if screen.field < 0.9 or screen.rule > 0.05 or screen.dock < 0.9:
+    # the dock strip, or CGA's auto-hidden one (SPEC.md 30.6): one black row
+    # with the desktop above it - os88marty's desktop_up asks the same
+    if screen.field < 0.9 or screen.rule > 0.05 or not (
+            screen.dock >= 0.9 or screen.hidden_cga_dock):
         fail.append("the desktop did not come up: %s" % screen)
     return fail
 

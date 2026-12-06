@@ -206,9 +206,12 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
         sys.exit("no window")
 
     # the bar, computed the way fm_sbset does
-    cx, cy = w[0] + 1, w[1] + TITLE_H
+    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
+    # has neither side border (11.95.2/.3): content from W_X and W_W wide
+    span = w[0] == 0 and w[2] >= vw
+    cx, cy = (w[0] if span else w[0] + 1), w[1] + TITLE_H
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-    x2 = cx + (w[2] - 2) - 1
+    x2 = cx + (w[2] if span else w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
     print(f"  bar {x1},{y1} .. {x2},{y2}")
 
@@ -228,9 +231,12 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
     dispcp.open_named(m, mo, m.sym, M.settle, w[0], w[1], "APPS")
     M.settle(m)
     w = disk_win(m)
-    cx, cy = w[0] + 1, w[1] + TITLE_H
+    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
+    # has neither side border (11.95.2/.3): content from W_X and W_W wide
+    span = w[0] == 0 and w[2] >= vw
+    cx, cy = (w[0] if span else w[0] + 1), w[1] + TITLE_H
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-    x2 = cx + (w[2] - 2) - 1
+    x2 = cx + (w[2] if span else w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
     fit = int.from_bytes(m.read(m.sym("fm_fit"), 2), "little")
     tot = int.from_bytes(m.read(m.sym("fm_total"), 2), "little")
