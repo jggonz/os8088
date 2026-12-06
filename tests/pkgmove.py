@@ -234,17 +234,19 @@ def main():
         first = walk(m, mo, a.first) if a.first else None
         if first is not None and a.tuck:   # a window as big as PiXEL's covers
             fw = [o for o in os88geom.windows(m, S) if o.i == first][0]
-            mo.click(*os88geom.tile_xy(m, fw, S))   # the drive's zone: it is
+            tx, ty = os88geom.tile_xy(m, fw, S)     # the drive's zone: it is
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # CGA hides the Dock
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: not any(    # minimized to its tile
                 o.i == first and o.visible for o in os88geom.windows(m, S)),
                 "the first window tucked away", limit=20)
         win = walk(m, mo, a.open)
         if first is not None:            # its claims under ours become a hole
+            # Fronted through os88ui, which opens CGA's AUTO-HIDDEN Dock
+            # (SPEC.md 30.6) before it clicks a tile and confirms the raise
+            # from wm_zord: a bare tile click there lands on the desktop.
+            dispcp.raise_covered(m, mo, S, first)
             fw = [o for o in os88geom.windows(m, S) if o.i == first][0]
-            mo.click(*os88geom.tile_xy(m, fw, S))
-            os88marty.until(m, lambda _: os88geom.top(m, S)
-                            == os88geom.winptr(m, first, S),
-                            "the first window fronted", limit=20)
             mo.click(fw.x + 8, fw.y + 9)
             os88marty.until(m, lambda _: not any(
                 o.i == first and o.visible for o in os88geom.windows(m, S)),

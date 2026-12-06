@@ -566,11 +566,8 @@ class UI:
         if top is not None and top.i == w.i:
             return w
         pt, how = self._raise_point(w)
-        if (how == "dock tile" and geom.ARM == "big"
-                and self._byte("dock_side") == 0 and self._word("dock_thk") == 1):
-            self.mo.to(pt[0], self._word("vid_ph") - 1)
-            self._wait(lambda: self._byte("dock_up"), "the bottom Dock to open",
-                       limit)
+        if how == "dock tile":
+            self.dock_reveal(pt[0], limit=limit)
         self.mo.click(pt[0], pt[1], settle=0)
         self._wait(lambda: (lambda f: f is not None and f.i == w.i)(self.front()),
                    "window %r to come to the front (clicked its %s at %r)"
@@ -579,6 +576,18 @@ class UI:
                    % (getattr(self.front(), "title", None),
                       [self._title_of(i) for i in geom.zorder(self.m, self.sym)]))
         return self._refresh(w)
+
+    def dock_reveal(self, x, limit=T_RAISE):
+        """Open an AUTO-HIDDEN bottom Dock (SPEC.md 30.6, CGA's default since
+        11.95) so that its tiles can be clicked: rest the pointer on the
+        bottom edge at `x` and wait for `dock_up`. A Dock that is not hidden
+        - one more than a line thick, on a side, or a kernel without the
+        auto-hide - needs nothing and this returns at once."""
+        if (geom.ARM == "big" and self._byte("dock_side") == 0
+                and self._word("dock_thk") == 1):
+            self.mo.to(x, self._word("vid_ph") - 1)
+            self._wait(lambda: self._byte("dock_up"), "the bottom Dock to open",
+                       limit)
 
     def _title_of(self, slot):
         for o in self.windows():
