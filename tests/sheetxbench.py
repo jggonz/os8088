@@ -197,6 +197,11 @@ def main():
         wx, wy, _, _ = dispcp.win_rect(m, S, ds)
         dispcp.open_named(m, mo, S, os88marty.settle, wx, wy, name=NAME)
         os88marty.settle(m, limit=240)
+        # SPEC.md 11.95: CGA opens SHEET zoomed to the band. The bar offsets
+        # below and the figures' ceilings were taken on the window SHEET
+        # used to open; restore it (sheetfmt.unzoom_sheet's reason)
+        dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1])
+        os88marty.settle(m)
         seg, sw = cmemmove.pkg_seg(m, S, "Sheet")
         x0, y0 = sw.x, sw.y
         print("SHEET at (%d,%d) %dx%d" % (sw.x, sw.y, sw.w, sw.h))
