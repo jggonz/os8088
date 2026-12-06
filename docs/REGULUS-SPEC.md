@@ -8831,9 +8831,11 @@ through lanes on the host and `rrgal.run_lanes` records one.
 choosing form writes it in a FRAME (a test host may poke it); NAV's next
 TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
 then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
-and `RUNF_ALIVE`), in mode `NM_AREA` and for a node of the galaxy (under
-`run_gal`); anywhere else - in a lane, in a drop-out, out of a run - it is
-dropped and nothing is recorded (there is no abort: the owner). Taken,
+and `RUNF_ALIVE`), in mode `NM_AREA` and for a NEIGHBOUR of the node the
+player is in (one of `run_node`'s four cache bytes; so never `run_node`
+itself and never a node off the galaxy - 18.22.3); anywhere else - in a
+lane, in a drop-out, out of a run, a non-neighbour - it is dropped and
+nothing is recorded (there is no abort: the owner). Taken,
 NAV's `nv_lreq`:
 
 1. writes the NAV block's **`lane`** (18.19's byte: the node) and
@@ -9206,3 +9208,25 @@ On the speaker the row sets `RRSNCF_SPKMUS` first, as `fight_music` does,
 so the mode's music sounds and its song is there to read. Red: SND's
 `RRMO_LANE` row made `SONG_JUMP` fails the lane's read; the `LANE` ->
 `SYSTEM` sting row taken out fails the arrival's.
+
+#### 18.22.3 NAV refuses a lane to a non-neighbour or to here
+
+G5's choosing form only ever writes a gate's own node, but `nv_lpre`
+took any node of the galaxy (`node < run_gal`): a test host's poke, or a
+stale link, flew a lane between two nodes no lane joins, or from a node
+to itself (`llen` 1, the shortest transit). Now the choice is acted on
+only for one of `run_node`'s four neighbour bytes in the galaxy cache
+(18.20's GN record, bytes 4..7, 0FFh none) - which also excludes
+`run_node` itself (a node is never its own neighbour, `rrgal.galaxy`) and
+every node off the galaxy (a neighbour byte is a node or 0FFh, and 0FFh
+is no choice's node: the link holds node + 1, at most 255). Refused, it
+is dropped as any other: the link 0, nothing recorded, no cue (no key
+asked for it). The reference is `rrgal.Run.lane`, which answers False
+for either. No ABI or SIMVER moves: a recording made by a guest that took
+such a choice still replays (its EVT_LANE is applied as recorded).
+
+**Test:** `regulus-lane-exact` pokes, before its first lane on every
+adapter, the current node and a node that is not a neighbour; each tick
+compares the blocks with `rrgal.Run`, which refused both, and the link
+must be 0 after it. Red arm: the neighbour compare (`cmp al, [si + 4]`)
+made `cmp al, al` takes the poke and parts the blocks at that tick.

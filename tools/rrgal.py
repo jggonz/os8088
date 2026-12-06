@@ -1428,13 +1428,16 @@ class Run(object):
         self.lanes = []
 
     def lane(self, node):
-        """THE DOOR, as NAV's tick takes it: in AREA only -> True if taken.
+        """THE DOOR, as NAV's tick takes it: in AREA only, to a neighbour of
+        the node the player is in (18.22.3) -> True if taken.
         The request (EVT_LANE) is an event before the next tick; the
         destination's record (EVT_SYSREC) one before the ARRIVAL's tick -
         where the guest's NAV puts both in FLT's ring (18.20)."""
         nv = N.NavView(self.st.nav)
         if nv.mode != N.NM_AREA:
             return False
+        if node not in self.g['nodes'][self.node]['nb']:     # (18.22.3: a
+            return False                # neighbour only - never here itself)
         ln = lane_len(self.g, self.node, node)
         self.rec = system_bytes(generate(node_context(self.g, node)))
         self.event([(S.EVT_LANE, bytes([node, ln]))])
