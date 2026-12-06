@@ -1056,6 +1056,7 @@ nv_vpara:
 
 ; nv_vdraw - the whole view (the first PANEL frame): every row of it once
 nv_vdraw:
+    mov byte [nv_p1x], 1        ; (page 0 alone, then nv_vcopy: N8)
     mov byte [nv_ppap], NVC_BG
     call nv_fstart              ; the paragraph's place and the pages
     mov byte [nv_fstop], 1
@@ -1089,25 +1090,11 @@ nv_vdraw:
     mov dx, [si + LY_SY]
     sub dx, bx
     call nv_fill
-    mov si, [nv_ly]             ; the band: a gap, the picture, a gap, the
-    mov ax, [si + LY_VX]        ; fields, a gap
-    mov bx, [si + LY_SY]
-    mov cx, [si + LY_SX]
-    sub cx, ax
-    mov dx, [si + LY_SH]
-    call nv_fill
-    mov si, [nv_ly]             ; the picture's box, black (R3D draws a
-    mov ax, [si + LY_SX]        ; model, a planet in it from here)
-    mov bx, [si + LY_SY]
-    mov cx, [si + LY_SW]
-    mov dx, [si + LY_SH]
-    call nv_fill
-    mov si, [nv_ly]
-    mov ax, [si + LY_SX]
-    add ax, [si + LY_SW]
-    mov bx, [si + LY_SY]
-    mov cx, [si + LY_FX]
-    sub cx, ax
+    mov si, [nv_ly]             ; the band: a gap, the picture's box (R3D
+    mov ax, [si + LY_VX]        ; draws a model, a planet in it from here)
+    mov bx, [si + LY_SY]        ; and a gap - all three black, so ONE fill
+    mov cx, [si + LY_FX]        ; (N8: a row's overhead once, not three
+    sub cx, ax                  ; times) - then the fields and a gap
     mov dx, [si + LY_SH]
     call nv_fill
     mov si, [nv_ly]
@@ -1154,6 +1141,7 @@ nv_vdraw:
     add dx, [si + LY_VH]
     sub dx, bx
     call nv_fill
+    call nv_vcopy               ; the view onto page 1 (N8)
     cmp byte [nv_ppic], 3       ; a PORTRAIT: the pilot's, doubled
     jne .hint
     mov al, 0                   ; (the neutral face)

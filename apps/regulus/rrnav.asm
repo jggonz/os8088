@@ -231,8 +231,64 @@ nv_wcol:
     jmp nv_sar14
 
 ; nv_unit - SI -> 3 dw, made a unit vector s2.14 in place (unit14). CF=1:
-; zero (left as it is). Clobbers AX BX CX DX DI
+; zero (left as it is). Clobbers AX BX CX DX DI.
+; REMEMBERED (N8, REGULUS-SPEC 17.9.4): the last two vectors made and what
+; they made (nv_um, ours) - a pure function, so a vector met again is its
+; answer copied, exactly. A frame's backdrop asks two every frame whose
+; inputs stand for as long as P does - the light at a planet (the records)
+; and the eye line from P or the jump's Ps - and each was an isqrt (16
+; rounds), three IMULs and three DIVs, ~6k cycles on the 8088
 nv_unit:
+    push es
+    mov es, [NP_OWN]
+    mov ax, [si]
+    mov bx, [si + 2]
+    mov cx, [si + 4]
+    mov di, nv_um
+.f:
+    test byte [es:di + NVUM_OK], 1
+    jz .fn
+    cmp ax, [es:di]
+    jne .fn
+    cmp bx, [es:di + 2]
+    jne .fn
+    cmp cx, [es:di + 4]
+    jne .fn
+    mov ax, [es:di + 6]         ; met before: its unit vector
+    mov [si], ax
+    mov ax, [es:di + 8]
+    mov [si + 2], ax
+    mov ax, [es:di + 10]
+    mov [si + 4], ax
+    pop es
+    clc
+    ret
+.fn:
+    add di, NVUM_SIZE
+    cmp di, nv_um + 2 * NVUM_SIZE
+    jb .f
+    mov di, [es:nv_umnx]        ; not met: made, and kept in the older place
+    xor word [es:nv_umnx], NVUM_SIZE
+    add di, nv_um
+    mov [es:di], ax
+    mov [es:di + 2], bx
+    mov [es:di + 4], cx
+    mov byte [es:di + NVUM_OK], 0
+    push di
+    call .make
+    pop di
+    jc .z
+    mov ax, [si]
+    mov [es:di + 6], ax
+    mov ax, [si + 2]
+    mov [es:di + 8], ax
+    mov ax, [si + 4]
+    mov [es:di + 10], ax
+    mov byte [es:di + NVUM_OK], 1
+.z:
+    pop es
+    ret
+.make:
     push si
     call nv_sq3
     call nv_isqrt               ; (SI and DI are its scratch)
@@ -3554,5 +3610,9 @@ nv_mskip    equ nv_now + 2          ; db a POI nv_marks passes over
 nv_fz       equ nv_mskip + 2        ; 16 dw: the frame's cosines
 nv_strk     equ nv_fz + 32          ; dw NV_STREAK_T for this adapter
 nv_vtan     equ nv_strk + 2         ; dw the viewfinder planet's tangent
-NV_BSS      equ nv_vtan + 2 - rr_image_end
+NVUM_OK     equ 12                  ; nv_unit's memory (N8): an entry is the
+NVUM_SIZE   equ 14                  ; vector in, its unit vector, a valid byte
+nv_um       equ nv_vtan + 2         ; 2 entries
+nv_umnx     equ nv_um + 2 * NVUM_SIZE   ; dw the next to replace (0, NVUM_SIZE)
+NV_BSS      equ nv_umnx + 2 - rr_image_end
     RR_MODULE_END NV_BSS

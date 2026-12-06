@@ -376,5 +376,11 @@ nv_xngt     equ nv_xnpl + 1         ; db gates
 nv_xbnd     equ nv_xngt + 1         ; db the band
 nv_xw       equ nv_xbnd + 1         ; dw the word lists' row (MODELS)
 nv_xv       equ nv_xw + 2           ; 3 dw: x, y, 0
-SC_BSS      equ nv_xv + 6 - rr_image_end
+nv_prow     equ nv_xv + 6           ; NV_PUT'S ROW (N8): dw the row routine
+nv_pcx      equ nv_prow + 2         ; dw its card bytes
+nv_pdi0     equ nv_pcx + 2          ; dw the first row's card offset
+nv_pdi      equ nv_pdi0 + 2         ; dw this row's
+nv_pwrap    equ nv_pdi + 2          ; dw a row past the last bank (nv_rnext)
+nv_p1x      equ nv_pwrap + 2        ; db 1: page 1 is nv_vcopy's (nv_vdraw)
+SC_BSS      equ nv_p1x + 1 - rr_image_end
     RR_MODULE_END SC_BSS

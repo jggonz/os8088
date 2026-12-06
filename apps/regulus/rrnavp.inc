@@ -145,6 +145,12 @@ nv_pgeo:
     mov [nv_bsh], al
     mov ax, [G(RRG_SSTRIDE)]
     mov [nv_stride], ax
+    mov dx, [nv_bmask]          ; a row past the last bank: the first bank,
+    inc dx                      ; a stride on (nv_put's walk: from the
+    mov cl, 13                  ; bank after the last)
+    shl dx, cl
+    sub ax, dx
+    mov [nv_pwrap], ax
     mov ax, [G(RRG_VSEG)]
     mov [nv_pg0], ax
     mov ax, [G(RRG_VSEG1)]
@@ -181,7 +187,13 @@ nv_pcol:
 
 ; nv_put - the mask at nv_psrc (nv_psst bytes a row; 0: one row for all)
 ; onto every page: nv_pw bytes at byte nv_px of nv_ph rows from nv_py, in
-; roles nv_pink on nv_ppap. Opaque: every pixel of the rectangle written
+; roles nv_pink on nv_ppap. Opaque: every pixel of the rectangle written.
+; What every row does is chosen ONCE (nv_prow: a fill, a copy, a mask, the
+; CGA's nibbles, the planes) and the rows' card offsets are walked through
+; the banks by addition (nv_pwrap), so a row costs its bytes and a few
+; words - not a MUL and the format's tests a row (N8: a viewfinder's whole
+; view was ~1,500 rows of them on Hercules, REGULUS-SPEC 17.9.4). With
+; nv_p1x set the second page is left for nv_vcopy
 nv_put:
     mov al, [nv_pink]
     call nv_pcol
@@ -216,8 +228,42 @@ nv_put:
     cmp bx, 16
     jb .n
 .p:
+    mov cx, [nv_pw]             ; THE ROW: its kind and its card bytes
+    mov bx, nv_rfill
+    cmp word [nv_psrc], nv_zero ; A FILL (black, every format's 0, the map
+    jne .t                      ; mask at rest): the bytes, stored
+    cmp byte [nv_cpb], 1
+    je .k
+    shl cx, 1
+    jmp short .k
+.t:
+    mov al, [nv_fmt]
+    mov bx, nv_rcga
+    cmp al, RRF_2BPP
+    je .k
+    mov bx, nv_pplan
+    cmp al, RRF_1BPP
+    jne .k
+    mov bx, nv_rcopy            ; ink on black: the mask itself
+    cmp byte [nv_pp], 0
+    je .k
+    mov bx, nv_rmask
+.k:
+    mov [nv_prow], bx
+    mov [nv_pcx], cx
+    mov ax, [nv_py]             ; the first row's card offset
+    call nv_crow
+    mov ax, [nv_px]
+    cmp byte [nv_cpb], 1
+    je .a
+    shl ax, 1
+.a:
+    add di, ax
+    mov [nv_pdi0], di
     mov ax, [nv_pg0]
     call .page
+    cmp byte [nv_p1x], 0        ; (the view being drawn: page 1 copied after)
+    jne .x
     mov ax, [nv_pg1]
     or ax, ax
     jz .x
@@ -226,62 +272,60 @@ nv_put:
     ret
 .page:
     mov es, ax
+    mov si, [nv_psrc]           ; the row's source, card offset and bank:
+    mov di, [nv_pdi0]           ; in REGISTERS (a word of memory is ~25
+    mov bp, [nv_ph]             ; cycles on the 8088, and a row had a dozen)
     mov ax, [nv_py]
-    mov [nv_r], ax
-    mov ax, [nv_psrc]
-    mov [nv_s], ax
-    mov ax, [nv_ph]
-    mov [nv_rows], ax
+    and ax, [nv_bmask]
+    mov bx, [nv_bmask]
+    sub bx, ax                  ; BX = the banks after this row's in its line
+    cld
 .row:
     RR_SNDPOLL
-    mov ax, [nv_r]
-    call nv_crow
-    mov ax, [nv_px]
-    cmp byte [nv_cpb], 1
-    je .a
-    shl ax, 1
-.a:
-    add di, ax
-    mov si, [nv_s]
-    mov cx, [nv_pw]
-    cld
-    cmp si, nv_zero             ; A FILL (black, every format's 0, the map
-    jne .t                      ; mask at rest): the bytes, stored
-    cmp byte [nv_cpb], 1
-    je .z
-    shl cx, 1
-.z:
+    push si
+    push di
+    push bx
+    mov cx, [nv_pcx]
+    call [nv_prow]
+    pop bx
+    pop di
+    pop si
+    add si, [nv_psst]
+    add di, 2000h               ; the next bank...
+    dec bx
+    jns .nb
+    add di, [nv_pwrap]          ; ...or the first bank a stride on
+    mov bx, [nv_bmask]
+.nb:
+    dec bp
+    jnz .row
+    ret
+
+; the rows (CX bytes of DS:SI to ES:DI; nv_put's): a fill, a copy, a mask
+; (ink and paper on Hercules), the CGA's nibbles through nv_cgat
+nv_rfill:
     xor al, al
     rep stosb
-    jmp short .nr
-.t:
-    mov al, [nv_fmt]
-    cmp al, RRF_1BPP
-    je .h
-    cmp al, RRF_2BPP
-    je .cg
-    call nv_pplan
-    jmp short .nr
-.h:
+    ret
+nv_rcopy:
+    rep movsb
+    ret
+nv_rmask:
     mov ah, [nv_ik]
     xor ah, [nv_pp]
     mov dl, [nv_pp]
-    or dl, dl                   ; (ink on black: the mask itself)
-    jnz .hl
-    rep movsb
-    jmp short .nr
-.hl:
+.l:
     lodsb
     and al, ah
     xor al, dl
     stosb
-    loop .hl
-    jmp short .nr
-.cg:
+    loop .l
+    ret
+nv_rcga:
     mov dx, cx
     mov bx, nv_cgat
     mov cl, 4
-.cl:
+.l:
     lodsb
     mov ah, al
     shr al, cl
@@ -292,13 +336,68 @@ nv_put:
     xlat
     stosb
     dec dx
-    jnz .cl
-.nr:
-    inc word [nv_r]
-    mov ax, [nv_psst]
-    add [nv_s], ax
-    dec word [nv_rows]
-    jnz .row
+    jnz .l
+    ret
+
+; nv_vcopy - THE VIEW onto page 1 from page 0 (nv_vdraw drew page 0 alone,
+; nv_p1x): its rectangle - the title, the band, the fields, the paragraph,
+; the picture's black box - copied a row at a time, the rows walked through
+; the banks as nv_put walks them. Mode 0Dh copies in write mode 1, the four
+; planes through the latches: a byte read and written for four planes'
+; bytes made again. Cheaper than drawing page 1 a second time on both
+; (N8, REGULUS-SPEC 17.9.4); the CGA has no page 1
+nv_vcopy:
+    mov byte [nv_p1x], 0
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .x
+    mov es, ax
+    mov si, [nv_ly]
+    mov bp, [si + LY_VH]
+    mov ax, [si + LY_VY]
+    push si
+    push ax
+    call nv_crow
+    pop ax
+    pop si
+    add di, [si + LY_VX]
+    and ax, [nv_bmask]
+    mov bx, [nv_bmask]
+    sub bx, ax                  ; BX = the banks after the row's in its line
+    mov dx, [si + LY_VW]
+    mov ax, 0105h               ; write mode 1 (mode 0Dh)
+    call .wm
+    cld
+.r:
+    RR_SNDPOLL
+    push di
+    mov si, di
+    mov cx, dx
+    push ds
+    mov ds, [nv_pg0]
+    rep movsb
+    pop ds
+    pop di
+    add di, 2000h
+    dec bx
+    jns .nb
+    add di, [nv_pwrap]
+    mov bx, [nv_bmask]
+.nb:
+    dec bp
+    jnz .r
+    mov ax, 0005h               ; write mode 0 again
+    call .wm
+.x:
+    ret
+.wm:
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .wx
+    push dx
+    mov dx, 3CEh                ; (the EGA's registers are write-only)
+    out dx, ax
+    pop dx
+.wx:
     ret
 
 ; nv_pplan - mode 0Dh: CX bytes of DS:SI to ES:DI, a plane at a time through
@@ -405,10 +504,15 @@ nv_gput:
 .g:
     xor ah, ah
     mov bx, ax
-    mov ax, [nv_lr0]
-    mul word [nv_lw]
-    add ax, nv_lmask
-    mov di, ax
+    mov dx, [nv_lw]             ; (the row step in a register, and nv_lr0 -
+    mov di, nv_lmask            ; 0..2 - rows of it added: no MUL a glyph,
+    mov ax, [nv_lr0]            ; N8)
+.r0:
+    dec ax
+    js .r0x
+    add di, dx
+    jmp short .r0
+.r0x:
     cmp byte [nv_lfont], 0
     jne .sm
     add di, cx
@@ -420,7 +524,7 @@ nv_gput:
 .r8:
     lodsb
     mov [di], al
-    add di, [nv_lw]
+    add di, dx
     loop .r8
     jmp short .x
 .sm:
@@ -431,7 +535,7 @@ nv_gput:
     shl si, 1
     add si, bx
     add si, nv_sfont
-    mov dx, 3
+    mov ch, 3
     popf
     mov cl, 4
     jc .od
@@ -440,11 +544,11 @@ nv_gput:
     mov ah, al
     and al, 0F0h
     or [di], al
-    add di, [nv_lw]
+    add di, dx
     shl ah, cl
     or [di], ah
-    add di, [nv_lw]
-    dec dx
+    add di, dx
+    dec ch
     jnz .ev
     jmp short .x
 .od:
@@ -452,11 +556,11 @@ nv_gput:
     mov ah, al
     shr al, cl
     or [di], al
-    add di, [nv_lw]
+    add di, dx
     and ah, 0Fh
     or [di], ah
-    add di, [nv_lw]
-    dec dx
+    add di, dx
+    dec ch
     jnz .od
 .x:
     pop dx
