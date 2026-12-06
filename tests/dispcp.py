@@ -280,6 +280,26 @@ def close_panel(m, mo, S, settle, card=None):
                 "SYSTEM.CFG to be written ([cp_wdirty] still set)", 30.0)
 
 
+def dock_show(m, mo, S, settle):
+    """Turn the Dock's auto-hide OFF (SPEC.md 30.6) through the Control
+    Panel's Dock page, if it is on, and write SYSTEM.CFG as a user's close
+    does. CGA's fresh settings hide the Dock and give the band back; a row
+    whose question is the Dock's (a frame reaching it, a layout that must
+    stay above it) poses it with the visible bottom Dock a CGA user can
+    still choose. The row's toggle is dockpos.CPK_AY, the same click
+    dockpos's CGA leg makes. Answers True when it changed anything."""
+    if not m.read(S("dock_cfg"), 1)[0] & 4:             # DOCK_F_AUTO
+        return False
+    import dockpos
+    open_panel(m, mo, S, settle, page=CP_IDOCK)
+    os88marty.ui_done(m)
+    dockpos.click_row(m, mo, dockpos.CPK_AY)            # visible bottom
+    os88marty.until(m, lambda _: not m.read(S("dock_cfg"), 1)[0] & 4,
+                    "the Dock to stop hiding", guest=10.0)
+    close_panel(m, mo, S, settle)
+    return True
+
+
 def _rowh():
     """ctrl.inc's CPV_ROWH for THIS build (16, or 12 under VID_EXT)."""
     try:

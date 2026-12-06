@@ -81,14 +81,7 @@ def main(argv):
         # A visible bottom Dock is still a setting a CGA user can choose, and
         # it is the one this row is about: turn auto-hide off on the Control
         # Panel's Dock page, as dockpos's CGA leg does, then measure.
-        if m.read(S("dock_cfg"), 1)[0] & 4:             # DOCK_F_AUTO
-            import dockpos
-            dispcp.open_panel(m, mo, S, settle, page=dispcp.CP_IDOCK)
-            os88marty.ui_done(m)
-            dockpos.click_row(m, mo, dockpos.CPK_AY)    # visible bottom
-            os88marty.until(m, lambda _: not m.read(S("dock_cfg"), 1)[0] & 4,
-                            "the Dock to stop hiding", guest=10.0)
-            dispcp.close_panel(m, mo, S, settle)
+        dispcp.dock_show(m, mo, S, settle)
         dock_y0 = int.from_bytes(m.read(S("vid_dock_y0"), 2), "little")
         vid_h = int.from_bytes(m.read(S("vid_ph"), 2), "little")
         say("CGA: %d rows, dock at %d, desktop band %d"
