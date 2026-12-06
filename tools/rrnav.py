@@ -2053,7 +2053,19 @@ def nav_init(sy, at=None):
     return nv.b
 
 
-def local_object(st, p, W=None, P0=None, Ps=None):
+def local_facing(p, gen):
+    """A local object's FACING (RR_SIMVER 19, REGULUS-SPEC 18.22): a GATE of
+    a generated record (head byte 9 not 0) faces along its bearing from the
+    sun at the origin - (lfc, lfs) = unit14((x, y, 0))'s x and y, so the
+    ring's way through (the model's x) lies along the lane it leads down;
+    anything else, and KESTREL's authored gate, (0, 0): the world's axes."""
+    if not gen or p['kind'] != K_GATE:
+        return 0, 0
+    u = unit14([p['x'], p['y'], 0])
+    return (0, 0) if u is None else (u[0], u[1])
+
+
+def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
     kind, its model, its bump radius and range, ARRIVE_HU along the jump's
     LINE in the player's frame ((v * ARRIVE_HU) >> 14 a component, v =
@@ -2064,6 +2076,7 @@ def local_object(st, p, W=None, P0=None, Ps=None):
     st.lkind = p['kind']
     st.lmodel = p['model'] if p['model'] <= MDL_MAX else S_.MDL_STATION
     st.lbump = S_.local_bump(p['kind'], st.lmodel)       # (RR_SIMVER 13)
+    st.lfc, st.lfs = local_facing(p, gen)                # (RR_SIMVER 19)
     st.L = [0, 0, ARRIVE_HU << 8]
     dl = unit14([Ps[c] - P0[c] for c in range(3)]) if W is not None else None
     if dl is not None:
@@ -2078,6 +2091,7 @@ def depart(st):
     st.lkind = st.lmodel = 0
     st.L = [0, 0, 0]
     st.lbump = st.lrange = 0
+    st.lfc = st.lfs = 0
 
 
 class NavEv:
@@ -2287,7 +2301,7 @@ def nav_tick(st, sy, inp):
                 d = nv.dest
                 nv.here = d
                 if not is_body(pois[d]):
-                    local_object(st, pois[d], W, nv.P0, nv.Ps)
+                    local_object(st, pois[d], W, nv.P0, nv.Ps, gen=bool(sy.get('genver')))
                 drop = e
             elif e is not None:
                 _, zi, row, r3 = e
@@ -2382,7 +2396,7 @@ def lane_arrive(st, sy, nv):
     W = rebase([st.WX, st.WY, st.WZ], d)
     st.WX, st.WY, st.WZ = W
     nv.here = gate
-    local_object(st, pois[gate])
+    local_object(st, pois[gate], gen=bool(sy.get('genver')))
     st.L = [0, 0, (-ARRIVE_HU) << 8]
     nv.dest = sy['light']
     nv.lane, nv.llen = 0xFF, 0

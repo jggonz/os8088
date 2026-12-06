@@ -340,6 +340,7 @@ nv_larrive:
     mov ax, [es:nv_lbump + bx]
 .bp:
     mov [FS_lbump], ax
+    call nv_lface                   ; its facing (RR_SIMVER 19)
     xor ax, ax                      ; ...BEHIND: (0, 0, -ARRIVE_HU)
     mov [FS_L], ax
     mov [FS_L + 2], ax

@@ -24,7 +24,11 @@ Then, per POI:
     RING: LB_RING | its radius).
 And the gate: some frame's RRSX_FEV2 carried EV2_GATE (in the aperture),
 no frame's RRSX_FEV carried EV_BUMP, and L went from 900 ahead to 600
-behind - flown THROUGH.
+behind - flown THROUGH. Then the gate TURNED (RR_SIMVER 19, REGULUS-SPEC
+18.22.1): its facing written (a generated gate's at that bearing), W turned
+to it, L 900 ahead and 140 off the axis - inside the turned aperture only -
+and through again: EV2_GATE, no bump, and the packet's basis for it the
+turned axes (rrsim.local_rows), every frame.
 
 THE FRAMES: two of each POI's packets (the first two that draw the prop)
 and four of the passage are replayed through tools/rrexact.py's `file`
@@ -155,15 +159,19 @@ def fly():
                         fev2=struct.unpack_from("<H", sc, x + K["RRSX_FEV2"])[0],
                         gid=m.read(m.lin(w2, gid_off), 1)[0],
                         gl=struct.unpack("<H", bytes(m.read(m.lin(w2, gl_off), 2)))[0],
-                        lmodel=ref.lmodel, lbump=ref.lbump, lz=ref.L[2] >> 8))
+                        lmodel=ref.lmodel, lbump=ref.lbump, lz=ref.L[2] >> 8,
+                        rows=[list(v) for v in S.local_rows(ref)]))
                 if f >= len(plan):
                     break
                 fr_ = plan[f]
                 if fr_["poke"]:                 # the gate's run: W and L, both sides
                     pos = fr_["poke"][-1]
-                    if fr_["poke"][0] == "W":
-                        ref.WX, ref.WY, ref.WZ = [list(v) for v in fr_["poke"][1]]
+                    if fr_["poke"][0] in ("W", "F"):
+                        ref.WX, ref.WY, ref.WZ = [list(v) for v in fr_["poke"][-2]]
                         m.write(stl + S.offs_of("WX"), struct.pack("<9h", *(ref.WX + ref.WY + ref.WZ)))
+                    if fr_["poke"][0] == "F":       # the gate's FACING (RR_SIMVER 19)
+                        ref.lfc, ref.lfs = fr_["poke"][1]
+                        m.write(stl + S.offs_of("lfc"), struct.pack("<hh", ref.lfc, ref.lfs))
                     ref.L = [c << 8 for c in pos]
                     ref.lrange = S.rlen(*pos)
                     m.write(stl + S.offs_of("L"), struct.pack("<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2],
@@ -214,6 +222,34 @@ def judge(out):
             pick += near[::max(1, len(near) // 4)][:4]
             print("regulusprops: the gate: %d frames of the passage, EV2_GATE on %d, no bump; L.z %d .. %d"
                   % (len(T), sum(1 for r in T if r["fev2"] & S.EV2_GATE), T[0]["lz"], T[-1]["lz"]), flush=True)
+            # THE TURNED GATE (RR_SIMVER 19, REGULUS-SPEC 18.22): its facing
+            # poked, flown through OFF its axis (inside the turned aperture
+            # only: the unturned test bumps there) - and the packet's basis
+            # for it is its axes turned (rrsim.local_rows), not W
+            T2 = [r for r in F if r["stage"] == "gate.turned"]
+            check(any(r["fev2"] & S.EV2_GATE for r in T2), "the TURNED gate: no EV2_GATE - its "
+                  "ring's test does not follow its facing")
+            check(T2 and T2[0]["lz"] > 600 and T2[-1]["lz"] < -600, "the TURNED gate: not flown "
+                  "through (L.z %s .. %s)" % (T2 and T2[0]["lz"], T2 and T2[-1]["lz"]))
+            nb = 0
+            for r in T2:
+                o = [o for o in R.unpack_scene(r["pk"])[0]["objects"] if o and o["model"] == name]
+                if not o:
+                    continue
+                Wl = r["rows"]
+                want = [[S._w16(sg * Wl[n][0]), S._w16(-sg * Wl[n][1]), S._w16(sg * Wl[n][2])]
+                        for n, sg in ((0, 1), (1, -1), (2, 1))]
+                got = [list(v) for v in o[0]["basis"]]
+                nb += 1
+                if not check(got == want, "the TURNED gate, frame %d: the packet's basis %r, not "
+                             "its turned axes' %r" % (r["f"], got, want)):
+                    break
+            check(nb > 4, "the TURNED gate: drawn in only %d frames" % nb)
+            near2 = [r for r in T2 if 0 < r["lz"] < 500]
+            pick += near2[::max(1, len(near2) // 3)][:3]
+            print("regulusprops: the TURNED gate (facing %d, %d): %d frames, EV2_GATE on %d, no bump, "
+                  "the basis turned on %d drawn frames" % (NB.GATE_F + (len(T2), sum(
+                      1 for r in T2 if r["fev2"] & S.EV2_GATE), nb)), flush=True)
         for j, r in enumerate(pick):
             sc = R.unpack_scene(r["pk"])[0]
             sc.pop("seq", None)

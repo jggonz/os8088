@@ -321,6 +321,18 @@ PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and
 NEAR_L = (40, -20, 450)
 GATE_L = (0, 0, 900)
 GATE_W = ([0, 0, 16384], [0, 16384, 0], [-16384, 0, 0])   # world x on the nose
+# RR_SIMVER 19 (REGULUS-SPEC 18.22): the gate again, TURNED - a host's write
+# of its facing (lfc, lfs) as a generated gate's at KESTREL's gate's own
+# bearing (NAV writes 0 for an authored record), W turned so the turned way
+# through is the nose, and through: the ring's test and the frame's basis
+# follow the facing (lfc, lfs, 0) = unit14 of the gate's place
+GATE_F = tuple(N.unit14([14800, -11200, 0])[:2])
+GATE_LT = (0, 140, 900)  # off the axis: inside the TURNED aperture only
+
+
+def gate_w(c, s):
+    """GATE_W turned by a facing: the nose (c, s, 0), up (-s, c, 0), right -z."""
+    return ([0, -s, c], [0, c, s], [-16384, 0, 0])
 
 
 def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
@@ -342,6 +354,9 @@ def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
         if poke:
             if poke[0] == "W":
                 st.WX, st.WY, st.WZ = [list(v) for v in poke[1]]
+            if poke[0] == "F":
+                st.lfc, st.lfs = poke[1]
+                st.WX, st.WY, st.WZ = [list(v) for v in poke[2]]
             pos = poke[-1]
             st.L = [c << 8 for c in pos]
             st.lrange = S.rlen(*pos)
@@ -410,6 +425,21 @@ def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
                 why.append("the gate: not through (L.z %d)" % seg[-1]["lz"])
             for _ in range(10):              # (slow down: the next jump)
                 step(S.IN_THR_DN, tag + ".through")
+            c, s_ = GATE_F               # the TURNED gate (RR_SIMVER 19)
+            step(0, tag + ".turned", ("F", GATE_F, gate_w(c, s_), GATE_LT))
+            for _ in range(160):
+                step(S.IN_THR_UP, tag + ".turned")
+                if out[-1]["lz"] < -600:
+                    break
+            seg = [f for f in out if f["stage"] == "gate.turned"]
+            if not any(f["gate"] for f in seg):
+                why.append("the turned gate: no EV2_GATE")
+            if any(f["bump"] for f in seg):
+                why.append("the turned gate: a bump flying through")
+            if seg[-1]["lz"] >= -600:
+                why.append("the turned gate: not through (L.z %d)" % seg[-1]["lz"])
+            for _ in range(10):
+                step(S.IN_THR_DN, tag + ".turned")
         elif near:
             step(0, tag + ".near", ("L", NEAR_L))
             for k in range(30):

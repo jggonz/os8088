@@ -3741,8 +3741,10 @@ world's x: the gate lies in the system plane), y and z the frame's plane:
 
 `EV2_GATE` is raised on every tick in the aperture and ORed into the
 packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
-accounting is Phase 3's). The gate's FACING from a lane is not set: it
-lies along the world's x, so an arrival mostly sees it face on.
+accounting is Phase 3's). The gate's FACING: KESTREL's (authored) lies
+along the world's x; **a generated gate faces along its bearing**
+(`RR_SIMVER` 19, 18.22) - the block's `lfc`, `lfs` turn the model's axes
+about the system's z before `ring_bump` and the frame's basis read them.
 `regulusprops` flies through it on the guest, in lockstep with rrsim.
 
 The four `.rrc` recordings were regenerated (`RR_SIMVER` 12 -> 13 and
@@ -9122,3 +9124,61 @@ flips: the hidden page alternates" (one hidden page seen in a Skirmish's
 flight under Bochs, where NAV is not loaded) and passed when re-run alone -
 an intermittent of the sample, not the lane's. No row runs a lane on
 kern_mega yet.
+
+### 18.22 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
+
+Written as built (2026-12-06), on top of G6 (657594009). Five owed items;
+the first, generated systems drawing the props, is 18.7 (GENVER 2).
+
+#### 18.22.1 A gate at its lane's bearing, facing along it (G-S7)
+
+**Placement** was right and is now checked. `node_context` gives each
+lane's map bearing (`atan2_10(dx, -dy)`: the map's y is down, the system's
+up, and SCR's system map draws +y up), `attempt` places the gate at
+`polar(orbit, bearing + span(0, 8) - 4)`, fanned `GATE_SEP` apart where two
+lanes are closer. `rrgal.gate_placement` / `check_placement` hold every
+node of a galaxy to it: one gate a lane, named for the neighbour the lane
+leads to, its place within `GATE_AIM` (8/1024 of a turn: the jitter and
+`polar`'s rounding) of the bearing it was placed at, and moved off its
+lane's own bearing only beside another lane. Over 64 galaxies (5,152
+gates) the place is off by -7..+7, and 8 gates were fanned.
+`--selfcheck` runs it (group 1c); `t_regulus_gal` mirrors the bearings as
+its red arm. Looked at on VGA in galaxy 2A17h at NOMAR: >ARDEKOS east,
+>VATIS north on both maps.
+
+**Facing** was not: the ring's way through was the world's x for every
+gate, so a gate at bearing 74 degrees (NOMAR's >VATIS) was flown through
+nearly edge on from its lane. Now (`RR_SIMVER` 19):
+
+- **the block grows two words at its end, `lfc`, `lfs`** (s2.14; the sim
+  block 360 -> 364 bytes, still under the NAV block at 384): the local
+  object's model x axis is `(lfc, lfs, 0)` in the world; (0, 0) is none.
+- **NAV writes them with `lkind`** (`rrnav.local_facing`, NAV's
+  `nv_lface`, at a jump's arrival and a lane's): a GATE of a GENERATED
+  record (head byte 9 not 0) gets `unit14((x, y, 0))` of its place - its
+  bearing from the sun, which is its lane's; anything else, and KESTREL's
+  authored gate, (0, 0). `depart` clears them.
+- **FLT turns the axes** (`rrsim.local_rows`, FLT's `fl_lrows`): x' = (c
+  WX + s WY) >> 14, y' = (c WY - s WX) >> 14 a component (floor), z' = WZ;
+  `ring_bump` (`fl_ring`) and the local object's basis in the frame
+  (`fl_alocal`) read x', y', z' instead of W. Twelve IMULs, only with a
+  facing.
+
+A lane's arrival (18.20) puts the player at the gate with the nose on the
+sun: with the facing, that is along the ring's axis, so the player leaves
+the ring it came through.
+
+**Tests.** `regulusprops` flies KESTREL's gate a second time TURNED (a
+host's write of the facing KESTREL's gate's own bearing would give, W
+turned to it, L 900 ahead and 140 OFF the axis - inside the turned aperture
+only), every frame's blocks against the reference, `EV2_GATE`, no bump,
+through, and the packet's basis the turned axes'; red: the reference's
+`local_rows` unturned bumps on that path. `regulus-gal-map` reads NAV's
+`lfc`, `lfs` at the run's first gate against `local_facing` and flies
+through its ring by the same off-axis poke. `regulus-lane-exact` holds
+NAV's facing at every lane arrival (the sim block is compared whole).
+Looked at on VGA: at >VATIS, the nose along the facing sees the ring face
+on, the nose along the world's x sees it at 74 degrees.
+
+**Numbers:** `RR_SIMVER` **19**; every `tests/regulus/*.rrc` regenerated.
+

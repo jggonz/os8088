@@ -1031,6 +1031,65 @@ def node_context(g, i):
     return context(nd['sseed'], tier=nd['tier'], faction=nd['faction'], name=nd['name'], gates=gates)
 
 
+def fanned(gates):
+    """18.4.1 step 10's fan, as `attempt` applies it: [(bearing, name)] sorted
+    and spread GATE_SEP apart -> {name: the bearing the gate is placed at}."""
+    gl = sorted(gates)
+    for k in range(1, len(gl)):
+        if gl[k][0] - gl[k - 1][0] < GATE_SEP:
+            gl[k] = (gl[k - 1][0] + GATE_SEP, gl[k][1])
+    if len(gl) > 1 and (gl[0][0] + 1024 - gl[-1][0]) < GATE_SEP:
+        gl[0] = ((gl[-1][0] + GATE_SEP) & 1023, gl[0][1])
+    return {n: b & 1023 for b, n in gl}
+
+
+GATE_AIM = 8            # 1/1024 turn: a gate's place off the bearing it is
+#                         placed at - its jitter (+-4) and polar's rounding
+
+
+def gate_placement(g, i, sy=None):
+    """G-S7: node i's gates in its generated system against the galaxy map.
+    -> [(gate name, far node, lane bearing, placed bearing, the gate's
+    bearing from the sun, off)] - each gate named for the neighbour its lane
+    leads to, placed at that lane's map bearing (or fanned), `off` its place
+    off that bearing (|off| <= GATE_AIM, `check_placement`)."""
+    ctx = node_context(g, i)
+    sy = sy or generate(ctx)
+    place = fanned(ctx['gates'])
+    out = []
+    nd = g['nodes'][i]
+    for p in sy['pois']:
+        if p['kind'] != N.K_GATE:
+            continue
+        j = gate_node(g, i, p['name'])
+        o = g['nodes'][j]
+        b = atan2_10(o['x'] - nd['x'], nd['y'] - o['y'])
+        a = atan2_10(p['x'], p['y'])
+        out.append((p['name'], j, b, place[p['name']], a, ((a - place[p['name']] + 512) & 1023) - 512))
+    return out
+
+
+def check_placement(g):
+    """'' or why G-S7 fails for some node of galaxy g: a gate per lane, each
+    named for its far node and placed within GATE_AIM of its lane's bearing
+    (fanned only where two lanes are under GATE_SEP apart)."""
+    for i, nd in enumerate(g['nodes']):
+        pl = gate_placement(g, i)
+        if sorted(r[1] for r in pl) != sorted(nd['nb']):
+            return 'node %d: gates lead to %r, lanes to %r' % (i, [r[1] for r in pl], nd['nb'])
+        for name, j, b, at, a, off in pl:
+            if abs(off) > GATE_AIM:
+                return 'node %d %s: placed %d off its bearing %d' % (i, name, off, at)
+            if at != b:                 # fanned: only beside another lane
+                near = [k for k in nd['nb'] if k != j and abs(((b - atan2_10(
+                    g['nodes'][k]['x'] - nd['x'], nd['y'] - g['nodes'][k]['y']) + 512) & 1023) - 512)
+                    < GATE_SEP]
+                if not near:
+                    return 'node %d %s: moved from its bearing %d to %d, no lane near it' % (
+                        i, name, b, at)
+    return ''
+
+
 def galaxy_bytes(g):
     """The galaxy cache in the RUN block: 8 bytes a node (x, y, tier|sector,
     faction, 4 neighbours, 0xFF none) and the names, 8 each."""
@@ -2156,6 +2215,12 @@ def selfcheck(nseeds=200, ngal=64):
     assert any(m > bm or w > bw for (m, w), (bm, bw) in
                zip([_P.stats('rock1', ad)[:2] for ad in ('cga', 'herc', 'planar16')], base)), \
         'rock1 is the ceiling\'s red arm: over the station somewhere'
+    n += 1
+    # 1c. G-S7: every node's gates of a few galaxies at their lanes'
+    #     bearings, named for where they lead
+    for gs in range(max(2, ngal // 8)):
+        why = check_placement(galaxy(gs * 977 + 5))
+        assert not why, 'G-S7: ' + why
     n += 1
     # 2. determinism: a seed gives the same bytes twice, through a parse,
     #    and from a fresh stream; neighbouring seeds differ

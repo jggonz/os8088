@@ -1041,18 +1041,25 @@ def map_one(tag, machine):
         check(md == SYSM and NK.nav_now(m, p).lane == 0xFF and scr_link(m, p) == 0,
               "%s: Esc on the choosing form: mode %d, lane %d (want SYSTEM, none)"
               % (tag, md, NK.nav_now(m, p).lane))
-        # THE RING: W turned so the gate's way through is the nose, L 900 hu
-        # ahead on it (regulusprops' poke), A held: the aperture's EV2_GATE
-        # opens the choosing form
+        # THE RING: the gate FACES ALONG ITS BEARING (RR_SIMVER 19, 18.22):
+        # NAV's lfc, lfs are rrnav.local_facing's; W turned so that facing's
+        # way through is the nose, L 900 hu ahead and 140 OFF the axis
+        # (inside the turned aperture only - the unturned test bumps there:
+        # regulusprops' turned pass), A held: the aperture's EV2_GATE opens
+        # the choosing form
         import rrnavbench as NB
+        st, nv, d, raw = NK.whole(m, p)
+        fw = N.local_facing(sy["pois"][gi], True)
+        check((st.lfc, st.lfs) == fw and fw != (0, 0),
+              "%s: at the gate %s NAV's facing (lfc, lfs) is (%d, %d), not its bearing's %r "
+              "(18.22)" % (tag, sy["pois"][gi]["name"], st.lfc, st.lfs, fw))
+        GW, GL = NB.gate_w(*fw), NB.GATE_LT
         m.pause()
         try:
             sa = p.block()["segs"]["STATE"] << 4
-            m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(NB.GATE_W[0] + NB.GATE_W[1]
-                                                               + NB.GATE_W[2])))
-            m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, NB.GATE_L[0], 0,
-                                                     NB.GATE_L[1], 0, NB.GATE_L[2]))
-            m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*NB.GATE_L)))
+            m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(GW[0] + GW[1] + GW[2])))
+            m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, GL[0], 0, GL[1], 0, GL[2]))
+            m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
         finally:
             m.run()
         m.key("KeyA", down=True, up=False)

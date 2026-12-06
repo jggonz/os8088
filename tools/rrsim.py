@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 18          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 19          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -320,6 +320,10 @@ RR_SIMVER = 18          # 2: four bolts, backdrops not turned, one bolt loop
                         #    EVT_SYSREC 4
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
+                        # 19: the local object's FACING (lfc, lfs: a
+                        #    generated gate faces along its bearing),
+                        #    ring_bump and the frame's basis turned by it
+                        #    (REGULUS-SPEC 12.11, 18.22)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -597,7 +601,13 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          # RR_SIMVER 10: the AREA THINGS (REGULUS-SPEC 12.10), PACKED - the
          # live ones are things 0 .. n-1, so thing 0's tkind says whether
          # there are any
-         ('thing', THING, TH_N)]
+         ('thing', THING, TH_N),
+         # RR_SIMVER 19: the LOCAL OBJECT'S FACING about the system's z
+         # axis, s2.14 - the model's x axis is (lfc, lfs, 0) in the world;
+         # (0, 0): none, the model's axes the world's. NAV writes it with
+         # lkind (rrnav.local_object): a GENERATED record's gate faces along
+         # its bearing from the sun (REGULUS-SPEC 18.22); anything else 0.
+         ('lfc', 's16'), ('lfs', 's16')]
 
 SIZES = {'u8': 1, 's8': 1, 'u16': 2, 's16': 2, 'p24': 3}
 FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h'}
@@ -2013,6 +2023,20 @@ def local_envelope(st):
     return ev, ev2
 
 
+def local_rows(st):
+    """The local object's model axes in the player's frame (RR_SIMVER 19):
+    W itself with no facing; else x' = (c WX + s WY) >> 14 and y' = (c WY -
+    s WX) >> 14 a component (floor), z' = WZ - the model turned about the
+    world's z by its facing (lfc, lfs)."""
+    W = (st.WX, st.WY, st.WZ)
+    c, s = st.lfc, st.lfs
+    if c == 0 and s == 0:
+        return W
+    C(mul=12, mem=12, alu=16)
+    return ([(c * W[0][k] + s * W[1][k]) >> 14 for k in range(3)],
+            [(c * W[1][k] - s * W[0][k]) >> 14 for k in range(3)], W[2])
+
+
 def ring_bump(st, lx, ly, lz):
     """A RING's test (RR_SIMVER 13): the player's place in the ring's own
     frame, d[n] = (W[n] . L ints) >> 14 (floor; W[n] the model's n axis in
@@ -2022,7 +2046,7 @@ def ring_bump(st, lx, ly, lz):
     on the frame (the larger under RING_OUT) a bump; beyond it none.
     Outside the depth, none. -> (bump, ev2 bits). Nine IMULs, run only
     inside the ring's sphere."""
-    W = (st.WX, st.WY, st.WZ)
+    W = local_rows(st)          # (RR_SIMVER 19: the ring's facing)
     d = [(W[n][0] * lx + W[n][1] * ly + W[n][2] * lz) >> 14 for n in range(3)]
     C(mul=9, mem=12, alu=20)
     if abs(d[0]) >= RING_D:
@@ -3369,8 +3393,9 @@ def area_packet(area, W):
     k = it['kind']
     if k == FA_STATION:
         basis = []
+        Wl = local_rows(st)     # (RR_SIMVER 19: turned by its facing)
         for n, sg in ((0, 1), (1, -1), (2, 1)):
-            x, y, z = W[n]
+            x, y, z = Wl[n]
             basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
         return None, {"model": "station", "level": it['ink'], "centre": vd,
                       "basis": basis, "range": it['radius']}

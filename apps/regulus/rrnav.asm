@@ -1832,6 +1832,49 @@ nv_depart:
     cld
     rep stosb
     pop es
+    xor ax, ax                  ; ...and its facing (RR_SIMVER 19)
+    mov [FS_lfc], ax
+    mov [FS_lfs], ax
+    ret
+
+; nv_lface - SI -> the local object's POI: FS_lfc, FS_lfs = its FACING
+; (rrnav.local_facing, RR_SIMVER 19, REGULUS-SPEC 18.22): a GATE of a
+; GENERATED record (head byte 9 not 0) faces along unit14((x, y, 0)), its
+; bearing from the sun, so the ring's way through lies along its lane;
+; anything else (0, 0). Keeps every register.
+nv_lface:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    push si
+    xor ax, ax
+    mov [FS_lfc], ax
+    mov [FS_lfs], ax
+    cmp byte [si + 5], NVK_GATE
+    jne .x
+    cmp byte [SY + 9], 0
+    je .x
+    mov ax, [si]
+    mov [NP_U], ax
+    mov ax, [si + 2]
+    mov [NP_U + 2], ax
+    mov word [NP_U + 4], 0
+    mov si, NP_U
+    call nv_unit
+    jc .x
+    mov ax, [NP_U]
+    mov [FS_lfc], ax
+    mov ax, [NP_U + 2]
+    mov [FS_lfs], ax
+.x:
+    pop si
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; --- JUMP -----------------------------------------------------------------
@@ -1880,6 +1923,7 @@ nv_t_jump:
     mov ax, [es:nv_lbump + bx]
 .bp:
     mov [FS_lbump], ax
+    call nv_lface               ; (SI -> the POI still: RR_SIMVER 19)
     xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
     mov [FS_L], ax              ; frame (N6: where the jump showed it - the
     mov [FS_L + 2], ax          ; nose is within a step of the line); no
