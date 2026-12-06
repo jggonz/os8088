@@ -1,0 +1,121 @@
+# Regulus Run - SCAN and COMMS long text: the PROTOTYPE set
+# (docs/plans/REGULUS-NAV-PLAN.md, "Scan and communication panels:
+# prototype"). Read by tools/rrscanproto.py only; nothing in the game reads
+# it yet. ONE text source serves every panel form: the drawer word-wraps a
+# value or a paragraph to whatever box it is given (the console panel, the
+# viewfinder panel, either font), so nothing here is wrapped by hand.
+#
+# LIMITS (checked by `rrscanproto.py --selfcheck`): upper case and the
+# glyphs VID copies, ASCII 32..95 (REGULUS-SPEC 13.4); a field value at most
+# 40 characters; a `desc` or `say` paragraph at most 240.
+#
+# FORMAT: a block opens with `scan NAME` (a point of interest, by its
+# rrnav.py name), `ship NAME` (a ship class, by its rrsim.py preset) or
+# `comm NAME` (a long communication). Then `KEY  VALUE` lines; `desc` and
+# `say` may repeat and are joined with one space. The keys a block shows,
+# in this order (a missing one is not shown):
+#   scan:  kind faction range danger services desc
+#   ship:  class faction pilot hull shield weapons speed threat desc
+#   comm:  pilot from say
+
+scan HIGHDOCK
+kind      STATION
+faction   MERIDIAN
+range     12.4 KM
+danger    LOW
+services  REPAIR, FUEL, MISSILES, MARKET, BAR
+desc      MERIDIAN'S ORBITAL PORT AND THE ONLY YARD IN KESTREL. PATROLS
+desc      LAUNCH FROM HER RING EVERY WATCH, SO RAIDERS GIVE HER A WIDE
+desc      BERTH. DOCKING FEES ARE STEEP.
+
+scan REFINERY
+kind      STATION
+faction   GORSE CO
+range     31.0 KM
+danger    MODERATE
+services  FUEL, ORE MARKET
+desc      A GAS REFINERY HUNG OVER GORSE ON THREE CABLES. THE COMPANY
+desc      PAYS WELL FOR ESCORTS AND ASKS NO QUESTIONS.
+
+scan ASH
+kind      PLANET
+faction   NONE
+range     4,120 KM
+danger    LOW
+services  NONE - SCAN ONLY
+desc      A SMALL RED WORLD, AIRLESS AND TIDE-LOCKED TO KESTREL. OLD
+desc      SURVEY BEACONS STILL CALL FROM ITS NIGHT SIDE.
+
+scan MERIDIAN
+kind      PLANET
+faction   MERIDIAN
+range     18,900 KM
+danger    LOW
+services  LAND: PORT CITY, SHIPYARD
+desc      THE CAPITAL WORLD: GREY OCEANS UNDER A STEEL CLOUD DECK. ONE
+desc      CITY, ONE PORT, AND A NAVY THAT THINKS IT OWNS THE SYSTEM.
+
+scan BEACON 7
+kind      BEACON
+faction   LANE GUARD
+range     260 KM
+danger    MODERATE
+services  NAV FIX
+desc      AN AUTOMATED NAV BEACON. ITS LOG SHOWS THREE JUMPS PULLED SHORT
+desc      NEAR HERE IN THE LAST WATCH.
+
+ship GUNSHIP
+class     GUNSHIP, HEAVY
+faction   PIRATES
+pilot     KRAG
+hull      260
+shield    260
+weapons   BOLT GUN, 2 MISSILES, 3 FLARES
+speed     175 M/S
+threat    HIGH
+desc      A SLOW, TOUGH BRICK THAT STANDS OFF AND CIRCLES. ITS BOLTS LEAD
+desc      YOU: KEEP TURNING AND MAKE IT CHASE.
+
+ship FIGHTER
+class     FIGHTER, LIGHT
+faction   LANE GUARD
+pilot     UNKNOWN
+hull      160
+shield    200
+weapons   BEAM, 2 MISSILES, 2 FLARES
+speed     270 M/S
+threat    MODERATE
+desc      FAST AND TWITCHY; IT OUT-TURNS YOU. BREAK ITS PASSES WITH A
+desc      FLARE AND MEET IT HEAD ON.
+
+ship RAIDER
+class     RAIDER, LIGHT
+faction   PIRATES
+pilot     UNKNOWN
+hull      130
+shield    150
+weapons   BEAM, BOLT GUN, 3 FLARES
+speed     310 M/S
+threat    MODERATE
+desc      THE FASTEST HULL IN THE LANES AND THE THINNEST. IT RUNS WHEN
+desc      IT IS HURT.
+
+comm KRAG_HAIL
+pilot     KRAG
+from      KRAG, ASH REAVERS
+say       THIS IS KRAG OF THE ASH REAVERS. YOU ARE IN MY LANE NOW, PILOT.
+say       DUMP YOUR CARGO POD AND THROTTLE DOWN, AND YOU FLY HOME IN ONE
+say       PIECE. RUN, AND I TAKE IT OFF YOUR WRECK.
+
+comm HIGHDOCK_HAIL
+pilot     VANCE
+from      HIGHDOCK CONTROL
+say       HIGHDOCK CONTROL TO INBOUND FIGHTER. YOU ARE CLEARED TO RING
+say       THREE. MATCH OUR SPIN, KEEP UNDER FIFTY, AND DO NOT ARM ANYTHING
+say       INSIDE TEN KILOMETRES.
+
+comm KRAG_FLEE
+pilot     KRAG
+from      KRAG, ASH REAVERS
+say       ALL RIGHT, ALL RIGHT! YOU WIN THIS ONE. BUT THE REAVERS HAVE
+say       LONG MEMORIES, PILOT, AND THE LANES ARE NARROW.

@@ -1210,3 +1210,199 @@ a rule in one table, so a "try it" is cheap after Wave N4.
    fills the view.
 10. **Should the background-ship backdrop (section 14, item 6) come
     now?** Recommended: no; it becomes a prop when something needs it.
+
+---
+
+## 17. Scan and communication panels: prototype
+
+*A host-side prototype (2026-12-06): pictures and estimated numbers for a
+decision, no module code. `tools/rrscanproto.py` draws the mock-ups over the
+cockpit captures, `apps/regulus/art/scantext.txt` is the text. Every cost
+below is an ESTIMATE built from REGULUS-SPEC 6.4, 6.5, 8.3 and 13.3's measured
+unit costs and from rrrender's span and polygon counts; nothing was run on
+MartyPC.*
+
+The 20-cell message line (5.4) names a selection. A scan (name, kind,
+faction, range, danger, services, a description), a long hail and, later,
+mission text need more room. The prototype compares three places to put it.
+
+| | the panel takes | while it is open |
+|---|---|---|
+| **A, console** | the LOWER CONSOLE: speed, energy, scanner, target block | the 3D view keeps running; the message line, the side posts and the portraits stay live |
+| **B, viewfinder** | the 3D VIEW | no scene is drawn. A sub-window holds a **rotating model** (R3D with a geometry record of its own, 8.1) or a **large portrait**, beside the text; the console below stays |
+| **C, hybrid** | B out of combat; in combat a **compact console form** that takes the console's left and right blocks and keeps the **scanner** | as A and B |
+
+The four screens on each candidate are a scan of HIGHDOCK, a scan of the
+gunship, KRAG's hail (a long comm) and a scan of ASH (in B a phase-lit disc).
+Each screen is drawn on the three adapters in the cockpit's 8x8 glyphs and in
+a prototype SMALL font. That font belongs to this tool only; Wave 7's
+real small font is another agent's work. On 320x200 the prototype uses
+4x5 capitals in a 5x7 cell; on Hercules, 5x7 capitals in a 6x9 cell.
+
+**A Hercules 8x8 glyph is already small.** A Hercules pixel is 1.55 times
+as tall as it is wide, so the 8x8 glyph covers 8/720 x 8/464 of the
+screen. That is smaller than the 320x200 small font (5/320 x 7/267). On
+Hercules the 8x8 glyph does the small font's job, and the 5x7 font is only
+for dense tables.
+
+### 17.1 Capacity: characters a line x lines, per box
+
+| candidate | Hercules 8x8 | Hercules 5x7 | CGA / VGA 8x8 | CGA / VGA small |
+|---|---|---|---|---|
+| A console | 34x6 + 52x6 = **516** | 44x7 + 72x7 = 812 | 39x3 = **117** | 62x4 = **248** |
+| B scan (fields + description) | 31x12 + 54x6 = **696** | 42x13 + 72x7 = 1,050 | 18x8 + 31x4 = **268** | 29x10 + 49x5 = **535** |
+| B comm (name plate + text) | 13x2 + 41x19 = **805** | 17x2 + 55x21 = 1,189 | 7x2 + 24x12 = 302 | 11x2 + 38x16 = **630** |
+| C compact (in combat) | 34x7 + 34x7 = **476** | - | 13x4 + 13x4 = 104 | 20x5 + 21x5 = **205** |
+
+Each A and B panel also has a title bar: the name, and `S:CLOSE` or a page
+number. A scan entry is 140-230 characters and a long comm is 135-200, with
+spaces. On CGA and VGA, **A in 8x8 needs two pages for every scan**: it
+overflows by 60-139 characters. A in the small font fits the gunship, comm
+and planet, and overflows HIGHDOCK by 23. B in 8x8 overflows both
+3D-object scans by 88-97 characters. B in the small font, and everything on
+Hercules, fits every screen on one page. The compact in-combat form shows
+only the facts that matter in a fight: class, pilot, hull, shield, threat
+and weapons. The description waits for B.
+
+### 17.2 Cost (estimates, thousands of cycles)
+
+| | Hercules | CGA | VGA |
+|---|---|---|---|
+| **A open** (drawn once, every page) | 320-390 (8x8) | 100-120 | 380-400 (8x8), 180-215 (small) |
+| A per frame | 0; a mouth or eye overlay copy 1.5 a page at 2-4 Hz | same | same |
+| **A close** (console art put back, every instrument redrawn) | 222 | 98 | 214 |
+| **B open** | 340-480 | 150-205 | 290-325 (small), 515-655 (8x8) |
+| **B frame**, rotating object (spine, sound, idle HUD and R3D in the sub-window) | station 238, gunship 242 (worst 255) | 203 / 211 (worst 219) | 173 / 181 (worst 188) |
+| the same as frames a second, the simulation paused | 20 | 23 | 27 |
+| B frame, comm (portrait overlays) or planet (static) | 16-18 | 16-18 | 16-18 |
+| **B close** (the view cleared on every page; R3D's histories reset) | 226 | 79 | 84 |
+| C compact open / close | 260-280 / 190 | 70-90 / 87 | 130-165 / 169 |
+
+How the estimates are built:
+
+- **Text.** An 8x8 cell costs about 1,030 cycles on CGA (13.3: the message
+  field). Mode 0Dh is drawn a plane at a time, at about 2,000 a cell; a
+  Hercules cell is about 650. Blank cells are fills. The small font ORs each
+  glyph into a RAM line buffer (about 300 cycles), and each line is then
+  copied to the card at 13 cycles a byte, or about 30 a byte on mode 0Dh.
+- **Pages.** Mode 0Dh and a lone Hercules flip pages (8.3, 8.4). Anything
+  static is drawn on BOTH pages, so their open and close costs are double
+  CGA's.
+- **The rotating object.** It costs 18,800 to set up, about 20,000 for the
+  transform, 5,000 a polygon, 450-476 a drawn row and 20-41 a middle byte
+  (8.3 D6). The erase and CGA's copy of the box come on top. The rows and
+  polygons were counted by rrrender over 16 poses of a turn. The object is
+  drawn at the size ceiling with a focal zoom that fills about 90% of the
+  sub-window: 96x72 on CGA and VGA, 176x120 on Hercules. An object frame
+  costs **less than a normal flight frame** (6.5's bad scene is 316-468k),
+  so the size limit is the layout, not the budget. A pose change every frame
+  turns the model once in 16 frames, under a second. A turn in 4-8 seconds
+  looks better and costs the same.
+- **The phase-lit planet.** It is two spans a row: lit, then night, with the
+  terminator offset w cos(phase) a row. That costs about 87k on CGA and VGA
+  and 122k on Hercules, once at the open. Sweeping the terminator (the GIF)
+  redraws the disc each frame, and that is affordable too. This is the
+  second cut of question 9, done per row.
+- **Close.** A's close is VID's mode-set path for the console rows. DBG
+  already works this way (SPEC 16): while it is up, VID's HUD draws nothing
+  and leaves the console to its owner. B's close clears the whole view on
+  every page and resets R3D's per-page histories, because the panel's pixels
+  are in no dirty list. The next frame then draws the scene whole.
+- **Text storage.** A key byte per field, zero-terminated values and a
+  zero-terminated paragraph: 140-230 bytes an entry. 16 POI descriptions, 8
+  ship classes and 30 long comms make **about 9.1 KB raw on the disk**
+  before PKGZ. A system's POI text (about 3 KB) rides with its system record,
+  in the slot of the module that owns the panel, never in VID. Only the open
+  entry is needed, and it is drawn from where it lies.
+- **A teletype** costs nothing to speak of: 3 characters a frame is about 3k
+  cycles on CGA and 6k a page on VGA. At 15 fps that is 45 characters a
+  second, so a 200-character hail plays out in 4-5 s while the mouth
+  alternates TALKA and TALKB. It suits COMMS: it reads as a voice and paces
+  the portrait. A SCAN should appear at once (it is a readout), or at most a
+  line at a time as a "sweep". On flipping adapters each character goes on
+  both pages, on consecutive frames.
+
+### 17.3 Recommendation: C
+
+- **Out of combat, B.** The view is the only place with room for one-page
+  scans on CGA and VGA, for a large portrait, and for the model turning
+  beside its data. No scene is drawn, and the object frame costs less than a
+  flight frame (17.2). **While B is open the simulation is PAUSED**, as for
+  the map (question 3) and the dock screen (6.6), where no tick runs. Nothing
+  can intercept you while you read, a recording has no ticks to record, and
+  the side posts and console show their last values frozen. The model and
+  the portrait animate on the frame clock.
+- **In combat, never B.** A scan or a comm cannot blind the player. "In
+  combat" is the test that refuses the NAV overlay (5.6): an enemy in
+  contact. In combat, S scans the target into the **compact form**. That
+  form takes the console's left and right blocks and keeps the scanner, the
+  message line, the side posts' shield and hull bars and the portraits. It
+  closes on its own at the next threat event: a hit, a lock, a missile
+  warning, or after 8 s. The plain A form, which hides the scanner, has no
+  use left once C exists.
+- **An unsolicited hail never takes the screen.** It arrives as the 20-cell
+  line `HAIL: KRAG  C:ANSWER`, with the TGT portrait talking. **C** opens it
+  in B out of combat, or in the compact form in combat. The pirate's
+  pre-fight demand (7.3: dropped out about 10 km off) is out of contact, so
+  it opens in B; the fight starts when you close it.
+- **Keys.** These are mode-module keys like M, not input-word bits, because
+  the panel changes no simulation state:
+  - **S** scans the selection (5.3), or the target when there is one.
+  - **C** answers the last hail.
+  - S, C or Esc closes the panel. Esc closes the panel first and only then
+    leaves flight, as with a dialog.
+  - Down, Up, PgDn and PgUp page the text in B. The simulation is paused, so
+    the arrows are free.
+- **The message line stays the selection's one-liner.** Wave N's
+  `HIGHDOCK  STATION 12K !` line from 5.4 is unchanged; the panel is its long
+  form. In B the line shows `S:CLOSE  PGDN:MORE`.
+- **One text source.** Each entry is stored once, unwrapped: fields by key
+  plus one paragraph (`scantext.txt`). The drawer wraps it to the box it is
+  given: B's field column and description, or the compact form's two blocks,
+  in either font. The compact form chooses only which fields to show and
+  uses three-letter labels on 320x200.
+- **Fonts.** On CGA and VGA, use the small font in every panel; 8x8 only
+  for titles. On Hercules, use 8x8 everywhere: it is physically the smaller
+  font.
+
+### 17.4 What B and C need beyond the prototype
+
+- **R3D:** draw into a second geometry record (the sub-window) with its own
+  focal lengths and its own page history. The sub-window uses the same cores
+  and needs no new primitive. The planet needs the two-span phase disc
+  (question 9).
+- **A panel owner** to draw the panel and own the console while it is up:
+  NAV in M2, or a small mode-module screen like DBG. VID needs a "console
+  owned" flag (DBG's `RRDF_DBG` rule) and a verb that redraws the console
+  rows and their instrument caches at the close. That verb costs VID bytes,
+  and VID is near full (9.2).
+- **Art: large portraits.** Real large portraits need purpose-drawn art at
+  **48x56 (CGA and VGA) and 96x88 (Hercules)**, with eyes and mouth overlays
+  at that size. The mock-ups double the 24x28 and 48x44 faces, which looks
+  blocky. Per pilot that is about 0.7 KB (CGA), 1.6 KB (mode 0Dh) and 1.1 KB
+  (Hercules) for the base, plus about 50% for overlays. Draw them only for
+  characters who talk at length: station officers, mission givers and named
+  pirates.
+- **Text:** the real small font (Wave 7), `scantext.txt` grown to the whole
+  system, and the hail and comm text for missions later.
+
+### 17.5 Regenerate
+
+```
+python3 tools/rrscanproto.py --selfcheck
+python3 tools/rrscanproto.py --report
+python3 tools/rrscanproto.py --out DIR [--shot vga=PNG --shot cga=PNG --shot herc=PNG]
+```
+
+`--out` needs PIL and the cockpit captures (by default the Wave 7 portrait
+mock-ups, `mock-*-1x.png`). It writes:
+
+- per adapter, each variant at 1x and zoomed;
+- `sheet-<adapter>.png`: rows are the four screens, columns A 8x8, A small,
+  B 8x8, B small and C;
+- `anim-<adapter>-B-{station,ship,planet}.gif` and
+  `anim-<adapter>-{A,B}-comm.gif` (the teletype with the talking portrait);
+- `strip-<adapter>-*.png`: four poses a quarter-turn apart.
+
+The pictures from this round are in
+`/tmp/claude-0/s/957589517167/scratchpad/scanproto/`.
