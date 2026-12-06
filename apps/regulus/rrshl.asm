@@ -2071,7 +2071,7 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
-    dw 141, 10, 189                 ; (four lines of 30 cells: 40 px margins)
+    dw 140, 9, 189                  ; (five lines of 30 cells: 40 px margins)
 sh_lherc:                           ; 720x348: rows 226..347
     dw 242, 0304h, 286, 304
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
@@ -2121,14 +2121,19 @@ sh_otab:    db RRO_ILACE, S_F1
             dw sh_s_o2, 0, sh_s_offon
             db RRO_MUSIC, 0
             dw sh_s_o3, 0, sh_s_offon
+            db RRO_NOFACE, S_F1 + 2     ; F3: 0 = ON (an old file's byte)
+            dw sh_s_o4, sh_s_n4, sh_s_onoff
 SH_NOPT     equ ($ - sh_otab) / SH_OSZ
 sh_s_o0:    db 'BACKDROP INTERLACE '
 sh_s_o1:    db 'STAR DUST          '
 sh_s_o2:    db 'SOUND              '
 sh_s_o3:    db 'MUSIC              '
+sh_s_o4:    db 'PORTRAITS, COMMS   '
 sh_s_n0:    db 'INTERLACE ', 0
 sh_s_n1:    db 'STAR DUST ', 0
+sh_s_n4:    db 'PORTRAITS ', 0
 sh_s_offon: db 'OFFON '
+sh_s_onoff: db 'ON OFF'
 sh_s_dust:  db '16 12 '
 sh_s_opts:  db 'OPTIONS', 0
 sh_s_ohint: db 'ARROWS CHANGE  ESC BACK', 0

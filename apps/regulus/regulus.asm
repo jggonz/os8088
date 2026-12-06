@@ -736,6 +736,7 @@ rr_optgo:
     ret
 rr_optv:    db RRS_W1, RRV_W1_OPTS      ; FLT: the packet's flag, the dust
             db RRS_S, RRV_S_OPTS        ; SND: sound, music
+            db RRS_V, RRV_V_OPTS        ; VID, VP: the portraits and comms
             db 0FFh, 0FFh
 
 ; rr_dbgtog - F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1

@@ -1015,18 +1015,16 @@ vid_combo:
     mov si, [vid_ph]
     mov si, [si + RPH_CMB]
     xor ah, ah
-    cmp byte [vid_bpp], 1
-    jne .c
+%ifdef VIDB_HERC                    ; (a build is one format's, 13)
     add si, ax
     mov al, [si]
     mov [vid_hx], al
-    pop si
-    ret
-.c:
+%else
     mov cl, 4
     shl ax, cl
     add si, ax
     mov [vid_ct], si
+%endif
     pop si
     ret
 
@@ -1083,8 +1081,7 @@ vid_text:
     add ax, vid_glyph
     mov si, ax                      ; SI -> the glyph
     mov cx, 8
-    cmp byte [vid_bpp], 1
-    jne .cga
+%ifdef VIDB_HERC
     mov ah, [vid_hx]
 .h:                                 ; Hercules: a byte a row
     lodsb
@@ -1092,8 +1089,7 @@ vid_text:
     mov [es:di], al
     VNEXT
     loop .h
-    jmp short .done
-.cga:
+%else
     mov bx, [vid_ct]                ; CGA: two, through the nibble table
 .cg:
     lodsb
@@ -1110,6 +1106,7 @@ vid_text:
     mov [es:di + 1], al
     VNEXT
     loop .cg
+%endif
 .done:
     pop di
     pop bx
@@ -1118,10 +1115,9 @@ vid_text:
 .same:
     inc bx
     inc di
-    cmp byte [vid_bpp], 1
-    je .n
+%ifndef VIDB_HERC
     inc di
-.n:
+%endif
     dec cx
     jz .end
     jmp .c
