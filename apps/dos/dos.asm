@@ -575,6 +575,7 @@ DOS_TR33_N  equ 32                  ; INT 33h functions counted (SPEC.md
 DOS_ARGSZ   equ 128
 DOS_ARGMAX  equ 127                 ; ...what LN_MAX gets: 126 characters + NUL
 DOS_PBUF    equ 80                  ; the program's own path for the environment
+DOS_INMAX   equ 128                 ; stdin's cooked line, counting its CR (96.7.4.1)
 
 ; --- THE WINDOW'S SETTLED SHAPE (SPEC.md 96.32) -----------------------------
 ; **80 COLUMNS DECIDES THE WINDOW AND NOT THE OTHER WAY ROUND.** A cell is 8px
@@ -3568,6 +3569,8 @@ dos_psp_make:
     xor ax, ax                      ; set is a field a program may read, and
     cld
     rep stosw                       ; zero is the answer DOS leaves in most
+    mov [dos_inpos], ax             ; ...and no half-read console line or
+    mov [dos_kpend], al             ; extended key outlives its program
     xor di, di                      ; ...and DI is the PSP's base for the
                                     ; stores below: `[es:di+n]` is a byte
                                     ; shorter than `[es:n]` for every one
@@ -4356,10 +4359,62 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     jc .fherr0
     jmp .fhok
 .fhrdev:
-    cmp bx, DOS_FH0                 ; a DEVICE handle: stdin has no line editor
-    jae .fhbad1                      ; here, so it is at end of file, which is
-.fhrdeof:                           ; what a program reading it will act on
+    or bx, bx                       ; STDIN reads a LINE (SPEC.md 96.7.4.1)
+    jz .rdstdin
+    cmp bx, DOS_FH0                 ; a DEVICE handle: stdout and stderr
+    jae .fhbad1                      ; read nothing, so they are at end of
+.fhrdeof:                           ; file
     xor ax, ax
+    jmp .fhok
+.rdstdin:
+    ; CON IN COOKED MODE: a read of any size takes a whole edited line into
+    ; DOS's buffer, ends it CR LF, and hands it out CX bytes at a time; the
+    ; next line is read only when this one is spent. It answered end of file,
+    ; so gets(), scanf() and Turbo Pascal's Readln all saw EOF at once.
+    jcxz .fhrdeof
+    mov al, [dos_inpos]
+    cmp al, [dos_inlen]
+    jb .rsgot
+    mov si, dos_inbuf
+    mov byte [si], DOS_INMAX        ; DOS's own 128, counting the CR
+    mov di, ds
+    call .rdline
+    mov al, 10                      ; a handle read echoes the LF as well
+    call dos_tty
+    xor bx, bx
+    mov bl, [si+1]                  ; the count, CR not counted
+    cmp byte [si+2], 0x1A           ; ^Z FIRST is end of file, as DOS's is
+    jne .rsline
+    or bl, bl
+    jz .rsline
+    xor ax, ax
+    jmp .fhok
+.rsline:
+    mov byte [si+3+bx], 10          ; ...and the LF after the CR
+    inc bx
+    inc bx
+    mov [dos_inlen], bl
+    xor ax, ax
+    mov [dos_inpos], al
+.rsgot:                             ; AL = where the line stands
+    xor ah, ah
+    xor bx, bx
+    mov bl, [dos_inlen]
+    sub bx, ax                      ; what is left of it
+    cmp bx, cx
+    jbe .rsn
+    mov bx, cx
+.rsn:
+    add [dos_inpos], bl
+    mov si, dos_inbuf + 2
+    add si, ax
+    mov di, dx
+    mov es, [bp]                    ; the PROGRAM's DS
+    push cx
+    mov cx, bx
+    rep movsb
+    pop cx
+    xchg ax, bx                     ; AX = delivered
     jmp .fhok
 
 .fwrite:
@@ -6062,15 +6117,21 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     ; got CF and an unchanged count, and Zork I answered "I beg your pardon?"
     ; to a line nobody had typed, forever. BS rubs one out, Esc the whole line,
     ; a full line rings; DOS's F1-F5 template keys are not served.
+    mov si, dx                      ; SI and DI are the gate's (SPEC.md
+    mov di, [bp]                    ; 96.7.1); DI = the PROGRAM's DS
+    call .rdline
+    jmp .ok
+; .rdline - DI:SI = an AH=0Ah buffer: edit a line into it. AH=3Fh on stdin
+; is the same editor over DOS's own buffer (SPEC.md 96.7.4.1)
+.rdline:
     push bx
-    mov si, dx                      ; SI is the gate's (SPEC.md 96.7.1)
     xor bx, bx                      ; BX = typed so far: dos_tty keeps it
-    mov es, [bp]                    ; the PROGRAM's DS, off the frame
+    mov es, di
     cmp byte [es:si], bl
     je .bi_out                      ; a zero-size buffer reads nothing
 .bi_key:
     call dos_getkey
-    mov es, [bp]                    ; a ROM teletype may not keep ES
+    mov es, di                      ; a ROM teletype may not keep ES
     cmp al, 13
     je .bi_cr
     cmp al, 8
@@ -6110,7 +6171,7 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
 .bi_out:
     mov [es:si+1], bl
     pop bx
-    jmp .ok
+    ret
 .bi_rub:                            ; one character back: BS, blank, BS
     dec bx
     mov al, 8
@@ -18196,6 +18257,11 @@ dos_fh_fill:
     HBSS DOS_B_CMDN,    2           ; ...and how much of dsh_line is typed
     DBSS DOS_B_KPEND,   1           ; an extended key's scan, owed to the next
                                     ; character read (SPEC.md 96.7.4)
+    DBSS DOS_B_INPOS,   1           ; stdin's cooked line: where it stands...
+    DBSS DOS_B_INLEN,   1           ; ...and how long, CR LF in (96.7.4.1);
+                                    ; ONE WORD, zeroed as one by dos_psp_make
+    DBSS DOS_B_INBUF,   DOS_INMAX + 3 ; ...and the line: size, count, the
+                                    ; characters, CR, LF
 
 %ifdef DOS_MEGA                     ; both hosts of one build, so not rule 1's
     DBSS DOS_B_HSLOT,   2           ; the HMA host's slot maker (dos_hvec), or
@@ -18534,6 +18600,9 @@ dos_err     equ DOS_CBASE + DOS_B_ERR     ; byte: DER_*, when DST_ERR
 dos_exit    equ DOS_CBASE + DOS_B_EXIT    ; byte: the program's exit code
 dos_badfn   equ DOS_CBASE + DOS_B_BADFN   ; byte: the AH we lack
 dos_kpend   equ DOS_CBASE + DOS_B_KPEND   ; byte: an extended key's scan
+dos_inpos   equ DOS_CBASE + DOS_B_INPOS   ; byte: stdin's line, read to here
+dos_inlen   equ DOS_CBASE + DOS_B_INLEN   ; byte: ...of this many bytes
+dos_inbuf   equ DOS_CBASE + DOS_B_INBUF   ; DOS_INMAX+3: ...and the line
 dos_dir equ dos_hbss + DOS_B_DIR     ; word: its folder's cluster
 dos_vol     equ DOS_CBASE + DOS_B_VOL     ; byte: ...and its volume
 dos_name    equ DOS_CBASE + DOS_B_NAME    ; 16:   its NUL 8.3 name

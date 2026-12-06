@@ -190315,6 +190315,28 @@ owed scan in `dos_kpend`, one core byte, and every character read (`01h`,
 `06h`, `07h`, `08h`, `0Ah`) takes it before asking the ROM; `0Bh` reports it
 as waiting, and `0Ch`'s flush clears it. Ctrl-Break's `0000h` owes nothing.
 
+##### 96.7.4.1 ...and stdin reads a LINE, not end of file
+
+`AH=3Fh` on handle 0 answered **0 bytes, end of file**, at once: stdin had no
+line editor, so a device read had nothing to give. That is every console
+program written in a high-level language - `gets()` and `scanf()` in Turbo C
+and Microsoft C, `Readln` in Turbo Pascal without the CRT unit, compiled
+BASIC's `INPUT` - reading EOF before the user had pressed a key. Most of them
+end; some loop on it.
+
+DOS reads `CON` in **cooked mode**, and so does this now. A read of ANY size
+takes a whole edited line - `.rdline`, the same editor as `AH=0Ah` - into
+DOS's own buffer (`dos_inbuf`, 128 bytes counting the CR, as DOS's), echoes
+the CR and then the LF, and stores the line with **CR LF** at its end. The
+read is then served out of that line, `CX` bytes at a time, and the NEXT line
+is read only when this one is spent: a C runtime that reads one byte at a time
+gets the line a byte at a time, and one that reads 128 gets it whole. `^Z`
+typed first is end of file, as it is under DOS. `CX = 0` reads nothing.
+
+`dos_psp_make` zeroes the line's two counters and the owed scan, so neither
+outlives the program that left them. The cost is 133 bytes of the core's bss
+- the buffer, the two counters - and its code.
+
 #### 96.12.1.1 `AH=4Eh`'s CX is a MASK, and ignoring it answers the wrong question
 
 `AH=4Eh` takes an attribute mask in `CX`, and os8088 DOS ignored it. That is not

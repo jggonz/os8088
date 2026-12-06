@@ -7,8 +7,11 @@ slot as `.bad`, so the buffer's count byte stayed as it was and Zork answered
 scroll. And an arrow key read with `AH=08h` answered 0 and then BLOCKED for a
 new key, because the scan the ROM gave with the 0 was thrown away.
 
-`tests/dostrap/linein.asm` is typed `a b z BS c Enter`, then Up, then `x`.
-IBM DOS 3.30 prints the three OK lines below, measured. With `.bufin` back to
+And `AH=3Fh` on handle 0 answered end of file at once, so `gets()`,
+`scanf()` and Turbo Pascal's `Readln` saw EOF before a key was pressed.
+
+`tests/dostrap/linein.asm` is typed `a b z BS c Enter`, then Up, then `x`,
+then `hello Enter`. IBM DOS 3.30 prints the five OK lines, measured. With `.bufin` back to
 `.bad` in the table, LN reads `00` with no text; with `dos_trykey` not keeping
 the scan, the third read takes the `x` and EX and NX both read BAD.
 """
@@ -23,8 +26,8 @@ import os88ui                                                  # noqa: E402
 SYS = "build/os8088-360.img"
 GATE = "build/doslinein360.img"
 
-WANT = ["LN", "EX", "NX"]
-ROW = re.compile(r"\b(LN|EX|NX)=([0-9A-F]+)[^\n]*? (OK|BAD)")
+WANT = ["LN", "EX", "NX", "S1", "S2"]
+ROW = re.compile(r"\b(LN|EX|NX|S1|S2)=([0-9A-F]+)[^\n]*? (OK|BAD)")
 
 
 def fail(msg):
@@ -62,6 +65,8 @@ def main():
         m.key("ArrowUp")
         wait("EX=")
         m.key("KeyX")
+        wait("STDIN?")
+        m.type_text("hello\n")
         wait("LINEIN READY")
         print("doslinein: the bracket's text screen:")
         for r in rows:
@@ -79,6 +84,10 @@ def main():
         "EX": "an arrow key did not read as 0, then AH=0Bh FF, then its scan "
               "48h - the extended key's second half was lost",
         "NX": "the key after the arrow did not arrive as itself",
+        "S1": "AH=3Fh on handle 0 did not read a line and hand back 3 bytes "
+              "of it - stdin is CON in cooked mode (SPEC.md 96.7.4.1)",
+        "S2": "the second stdin read did not get the rest of the SAME line, "
+              "CR LF included",
     }
     for name, val, verdict in got:
         if verdict != "OK":

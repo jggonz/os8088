@@ -9140,9 +9140,12 @@ SOAK = [
         "was `.bad`: the count stayed 0 and Zork answered `I beg your "
         "pardon?` to an empty line forever. And AH=08h on an arrow key "
         "answered 0 and then blocked for a NEW key, the scan dropped. "
-        "tests/dostrap/linein.asm is typed `abz BS c Enter`, Up, `x`; IBM "
-        "DOS 3.30 prints three OK lines. With `.bufin` back to `.bad` LN "
-        "reads 00; without the owed scan EX and NX read BAD.",
+        "And AH=3Fh on stdin answered EOF at once, so gets()/scanf()/"
+        "Readln saw end of file (96.7.4.1). tests/dostrap/linein.asm is "
+        "typed `abz BS c Enter`, Up, `x`, `hello Enter`; IBM DOS 3.30 "
+        "prints five OK lines. With `.bufin` back to `.bad` LN reads 00; "
+        "without the owed scan the third read blocks; with stdin at EOF S1 "
+        "and S2 read BAD.",
         needs=("marty",), serial=True,
         wants=("build/doslinein360.img",)),
     Row("dosfcbio", "soak", py("tests/dosfcbio.py"), 10.0,

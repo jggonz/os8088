@@ -63,7 +63,7 @@ CORE_ORG    equ 0x0080
 ; CORE alone spends, both hosts read, and whose slack is one number in one
 ; place. Measured at the wave, with the assertion in `apps/dos/doscore.asm`.
 %ifndef DOS_MEGA
-CORE_MAX    equ 16736            ; +512 for SPEC.md 96.7.2's stack swap and
+CORE_MAX    equ 16848            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; 96.12.5's name truncation, which are 214
                                 ; bytes between them against 89 of slack. The
                                 ; two are the Playroom's whole report: a gate
@@ -188,8 +188,13 @@ CORE_MAX    equ 16736            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; empty), and an extended key's scan owed
                                 ; to the next read (dos_trykey): 157 bytes
                                 ; against 5 of slack, 16,728 used
+                                ; +112 for SPEC.md 96.7.4.1: stdin read
+                                ; in cooked mode (AH=3Fh handle 0 was end
+                                ; of file at once), the editor shared with
+                                ; 0Ah as .rdline: 114 bytes against 8 of
+                                ; slack, 16,842 used
 %else                           ; **kern_mega's core is 67 bytes longer**:
-CORE_MAX    equ 17392            ; SPEC.md 96.15.4's extended-to-extended
+CORE_MAX    equ 17504            ; SPEC.md 96.15.4's extended-to-extended
 %endif                          ; move (dos_xms_move's `.bothx`), 15,409 used.
                                 ; +80, kept a multiple of 16, and paid ONLY by
                                 ; kern_mega's DOS.O88 - both of its hosts
@@ -235,6 +240,8 @@ CORE_MAX    equ 17392            ; SPEC.md 96.15.4's extended-to-extended
                                 ; +160 for SPEC.md 96.7.4's AH=0Ah and
                                 ; owed extended-key scan, as on kern_big's
                                 ; arm: 17,378 used
+                                ; +112 for 96.7.4.1's cooked stdin, as
+                                ; on kern_big's arm: 17,492 used
 ; ...and the core's bss sits directly above its code, at the same offset in
 ; every host, which is what SPEC.md 96.44.2 requires of every `DBSS` cell.
 ; --- THE CORE'S BLOCK IS A BUDGET, NOT A SUM (SPEC.md 96.44.2) --------------
@@ -245,20 +252,24 @@ CORE_MAX    equ 17392            ; SPEC.md 96.15.4's extended-to-extended
 ; core cell is spent out of.
 %ifndef CORE_BSS_SIZE               ; `-DCORE_BSS_SIZE=n` is how the budget is
  %ifndef DOS_MEGA                   ; probed: bisect on it and the assertion
-CORE_BSS_SIZE equ 3819              ; below names the exact figure. +6 for
+CORE_BSS_SIZE equ 3952              ; below names the exact figure. +6 for
                                     ; dos_vcb, a byte a volume, less the
                                     ; launch-only word it replaced (SPEC.md
                                     ; 96.11.11); +301 for DOS_NFH 8 -> 15,
                                     ; seven handle records (SPEC.md 96.11.12);
                                     ; +1 for dos_kpend, an extended key's
                                     ; owed scan (SPEC.md 96.7.4)
+                                    ; +133 for stdin's cooked line, its
+                                    ; 131-byte buffer and two counters
+                                    ; (SPEC.md 96.7.4.1)
  %else                              ; kern_mega's +2 is `dos_hslot`, the HMA
-CORE_BSS_SIZE equ 3823              ; host's slot maker (KERN-MEGA-DOS-PLAN
+CORE_BSS_SIZE equ 3956              ; host's slot maker (KERN-MEGA-DOS-PLAN
                                     ; 10.5 defect 4), and +2 again for
                                     ; DHK_XUNP, the child's EXEPACK hook
                                     ; (SPEC.md 96.40.9.1) - DHK_NENT 7 -> 8
                                     ; grows dos_hkv on kern_mega alone;
-                                    ; +1 dos_kpend, as on kern_big's arm
+                                    ; +1 dos_kpend and +133 stdin's line
+                                    ; (96.7.4.1), as on kern_big's arm
  %endif
 %endif
                                     ;
