@@ -41,6 +41,9 @@ The scene (a Python dict; JSON for the CLI)
       "marks": [[x0, y0, x1, y1, kind, ink], ...],    # RRSC_MARK, at most 4:
                                 # missiles and flares as a few pixels (marks)
       "seq": s,                 # RRSC_SEQ: a flare's twinkle reads it
+      "fields": [[cx, cy, rx, ry, seed, n, tick, ink0, ink1], ...],  # RRSC_FIELD,
+                                # at most 2 (RRSF_FIELD): DEBRIS FIELDS, each n
+                                # pieces off R3D's own generator (field_pieces)
     }
 A packet's dust is STATE: R3D draws advance(scene), the scene with its dust
 stepped (and writes the new dust and seed back into the packet).
@@ -59,7 +62,8 @@ Output (Frame)
             ends: the backdrop's and the objects' (dirty_list, at most 6) -
             an INTERLACED box (x0, r0, x1, r1, 1): rows r0, r0 + 2 .. r1 - 1;
             `ldirty` the lines' pieces (line_dirty, at most 128); plus `dots`:
-            [(row, xbyte)], this frame's dust then last frame's
+            [(row, xbyte)], this frame's dust and debris pieces (at most
+            DK_MAX), then last frame's
 """
 import argparse
 import json
@@ -882,6 +886,91 @@ def draw_mark(fr, mk, j, seq):
 
 
 # =====================================================================
+# THE DEBRIS FIELD (REGULUS-SPEC 12.10.7; RRSC_FIELD under RRSF_FIELD). The
+# producer projects a field ONCE - its centre, its radii in pixels - and the
+# renderer makes its pieces from a FIXED TABLE of 32 points, FIELD_PTS - no
+# generator and no multiply a piece. A point is (ex, ey): ex = kx | sx << 7
+# | odd << 6 | phase << 5 (odd: its index t is; phase: (t + 1) & 2), ey =
+# (16 + ky) | sy << 7, kx and ky (0..15) a bin of a radius in 16 by its
+# centre, inside the unit disc ((2k + 1)^2 summed <= 1024), area-uniform (a
+# golden-angle spiral) and in bit-reversed order, so any run of them spreads
+# over the disc. A field's SEED picks the run and its mirror: points st, st
+# + 1, ... (st = (seed & 7) * 2, at most FIELD_MAXN of them, so the run ends
+# inside the table); ex ^= (seed >> 8) & 80h (x's sign), ey ^= (seed >> 1) &
+# 80h (y's), the inks swapped by seed bit 14. Its RADII make two tables of 16
+# a frame, TX[k] = ((2k + 1) rx) >> 5 (and TY by ry: sums, no MUL), so a
+# piece is x = cx -+ TX[kx], y = cy -+ TY[ky]. Even points are DOTS in ink0;
+# odd ones SHARDS in ink1, a run of TUMBLE[((tick >> 2) + 2 phase) & 3]
+# pixels from it (the field's shards in two phases),
+# cut at its byte's end (so every piece is one byte). A piece off the view is
+# not drawn (its point still taken). Each piece is ONE BYTE of the dust's
+# kind (`dots`): erased, listed and kept by page by the dust's code, R3D's
+# records after the dust's, at most DK_MAX a frame between them - a field
+# takes at most as many points as there are records left at its start; the
+# pieces are drawn LAST, so a ship or a planet never hides debris in front.
+# =====================================================================
+FIELD_MAX = 2          # rrabi RRSC_MAXFIELD
+FIELD_MAXN = 16        # rrabi RRSFD_MAXN
+DK_MAX = 40            # rrabi RRD_MAXDUST // 2: the byte records of a frame
+FIELD_TUMBLE = [3, 2, 1, 2]
+FIELD_PTS = [(0x01, 0x10), (0x66, 0x19), (0x26, 0x14), (0x42, 0x1D), (0x85, 0x92), (0xE4, 0x9B),
+             (0xA6, 0x97), (0xC0, 0x9E), (0x01, 0x94), (0x6A, 0x95), (0x25, 0x96), (0x4D, 0x91),
+             (0x83, 0x15), (0xEC, 0x13), (0xA8, 0x16), (0xCF, 0x90), (0x83, 0x11), (0xEB, 0x92),
+             (0xA8, 0x10), (0xCB, 0x97), (0x06, 0x91), (0x6B, 0x15), (0x2A, 0x10), (0x4A, 0x1A),
+             (0x01, 0x14), (0xE4, 0x1B), (0x20, 0x19), (0xC9, 0x1B), (0x81, 0x97), (0x66, 0x9B),
+             (0x21, 0x9A), (0x4B, 0x99)]       # = rr3d.asm r3_fpts (the selfcheck reads it)
+
+
+def field_scale(r):
+    """A radius's 16 offsets: ((2k + 1) r) >> 5 - R3D's sums, r 8.8 from r * 8 by r * 16."""
+    return [((2 * k + 1) * (r & 255)) >> 5 for k in range(16)]
+
+
+def field_pieces(fd, g, cap=FIELD_MAXN):
+    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1] -> its
+    pieces on the view, in order: [(x0, x1, y, ink)] - pixels [x0, x1) of
+    row y, inside one card byte - from at most cap points."""
+    cx, cy, rx, ry, seed, n, tick, i0, i1 = fd[:9]
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    tx, ty = field_scale(rx), field_scale(ry)
+    fx, fy = (seed >> 8) & 0x80, (seed >> 1) & 0x80
+    if seed & 0x4000:
+        i0, i1 = i1, i0
+    st, t4 = (seed & 7) * 2, tick >> 2
+    out = []
+    for j in range(min(n, FIELD_MAXN, cap)):
+        t = st + j
+        ex, ey = FIELD_PTS[t]
+        ex ^= fx
+        ey ^= fy
+        dx, dy = tx[ex & 15], ty[ey & 15]
+        x = cx - dx if ex & 0x80 else cx + dx
+        y = cy - dy if ey & 0x80 else cy + dy
+        if not (0 <= x < g["w"] and 0 <= y < g["h"]):
+            continue
+        if ex & 0x40:
+            n_ = FIELD_TUMBLE[(t4 + ((ex >> 4) & 2)) & 3]
+            out.append((x, min(x + n_, (x // ppb + 1) * ppb), y, i1))
+        else:
+            out.append((x, x + 1, y, i0))
+    return out
+
+
+def draw_fields(fr, fields, g):
+    """The fields' pieces after everything else, each pixel in its ink's DOT
+    colour, each piece one entry of `dots` - a field taking at most as many
+    points as the frame's records (the dust's first) leave under DK_MAX."""
+    for fd in fields[:FIELD_MAX]:
+        cap = DK_MAX - len(fr.dots)
+        if cap <= 0:
+            return
+        for x0, x1, y, ink_ in field_pieces(fd, g, cap):
+            for x in range(x0, x1):
+                fr.dot(x, y, ink_, record=False)
+            fr.dots.append((y, x0 // fr.ppb))
+
+
+# =====================================================================
 # THE NAV EXTENSION (REGULUS-SPEC 17.9: a packet with RRSF_NAVX, the scene
 # dict's "navx"): MARKERS round points of interest, the dust as STREAKS, a
 # SUB-WINDOW; and two fields it unlocks - a planet's PHASE (draw_planet) and
@@ -1383,6 +1472,9 @@ def _render(scene, g, prev):
         draw_marker(fr, mk, g)
         mp += marker_pieces(mk, g)
     lpieces += _slots(mp)
+    # 6. (12.10.7) the debris fields LAST, over everything (R3D's tail):
+    # bytes of the dust's kind, listed after its dots, erased as they are
+    draw_fields(fr, scene.get("fields") or [], g)
     fr.slots = slots
     fr.lpieces = lpieces
     # the box is interlaced - erased and copied on its even rows - but a
@@ -1508,6 +1600,9 @@ def pack_scene(scene, flags=1, seq=0):
         flags |= K["RRSF_ILACE"]
     if scene.get("navx") is not None:       # the NAV extension: pack_navx's
         flags |= K["RRSF_NAVX"]             # bytes go at RRSNX (17.9)
+    fields = (scene.get("fields") or [])[:K["RRSC_MAXFIELD"]]
+    if fields:                              # the debris fields (12.10.7)
+        flags |= K["RRSF_FIELD"]
     b[K["RRSC_FLAGS"]] = flags
     b[K["RRSC_NOBJ"]] = len(objs)
     struct.pack_into("<H", b, K["RRSC_SEQ"], seq & 0xFFFF)
@@ -1556,6 +1651,9 @@ def pack_scene(scene, flags=1, seq=0):
     b[K["RRSC_NMARK"]] = len(marks)
     for j, (x0, y0, x1, y1, kind, ink_) in enumerate(marks):
         struct.pack_into("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"], x0, y0, x1, y1, kind, ink_)
+    b[K["RRSC_NFIELD"]] = len(fields)
+    for j, fd in enumerate(fields):
+        struct.pack_into("<2hBBHBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"], *fd[:9])
     return bytes(b)
 
 
@@ -1642,6 +1740,9 @@ def unpack_scene(b):
         sc["flash"] = [b[K["RRSC_FLASH"]], b[K["RRSC_FLASH"] + 1]]
         sc["marks"] = [list(struct.unpack_from("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
                        for j in range(min(b[K["RRSC_NMARK"]], K["RRSC_MAXMARK"]))]
+        if b[K["RRSC_FLAGS"]] & K["RRSF_FIELD"]:
+            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+                            for j in range(min(b[K["RRSC_NFIELD"]], K["RRSC_MAXFIELD"]))]
     return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
             struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
 
@@ -2009,8 +2110,40 @@ def selfcheck():
         sc = dict(sc, navx={"markers": [[5, 6, 4, 1, 80, 3], [-5, 9, 6, 2, 81, 0]], "streak": True, "sub": sub})
         pk = pack_scene(sc) + bytes(K_["RRSNX"] - K_["RRSC_XEND"]) + pack_navx(sc)
         assert unpack_scene(pk)[0]["navx"] == {"markers": sc["navx"]["markers"], "streak": True, "sub": sub}
+    # 9. THE DEBRIS FIELD (12.10.7): the points are inside the disc, none
+    # alike, and are R3D's own table; every piece is one byte inside the
+    # field's radii; the records stop at DK_MAX; the packet round trips
+    assert len(set(FIELD_PTS)) == 32
+    for a, b_ in FIELD_PTS:
+        assert (2 * (a & 15) + 1) ** 2 + (2 * (b_ & 15) + 1) ** 2 <= 1024 and a & 0x10 == 0 \
+            and b_ & 0x70 == 0x10
+    for t, (a, b_) in enumerate(FIELD_PTS):
+        assert bool(a & 0x40) == bool(t & 1) and bool(a & 0x20) == bool((t + 1) & 2)
+    asm = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus",
+                            "rr3d.asm")).read()
+    tb = asm[asm.index("r3_fpts:"):]
+    tb = tb[:tb.index("\n\n")]
+    vals = [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
+            if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
+    assert vals == [c for p_ in FIELD_PTS for c in p_], "rr3d.asm r3_fpts is not FIELD_PTS"
+    nf = 0
+    for ad in T.ADAPTERS:
+        g = T.ADAPTERS[ad]
+        ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+        for fd in ([128, 64, 60, 50, 0x1234, 32, 77, 4 * 8 + 4, 2 * 8 + 7],
+                   [3, 120, 127, 127, 0, 32, 255, 1, 2], [g["w"] - 2, 5, 9, 7, 99, 7, 3, 9, 9]):
+            for x0, x1, y, _ in field_pieces(fd, g):
+                assert 0 <= x0 < x1 <= g["w"] and (x1 - 1) // ppb == x0 // ppb, (ad, fd)
+                assert abs(x0 - fd[0]) <= fd[2] + 1 and abs(y - fd[1]) <= fd[3] + 1, (ad, fd)
+                nf += 1
+            sc = {"objects": [], "light": DEFAULT_LIGHT, "fields": [fd, fd],
+                  "dust": [[k * 64, k * 32, k & 7] for k in range(16)], "dseed": 7}
+            fr = render(advance(sc, g), g)
+            assert len(fr.dustdots) <= DK_MAX
+            assert unpack_scene(pack_scene(sc))[0]["fields"] == [fd, fd]
     print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
-          "%d line/disc boxes, %d NAV extension cases, %.1fs)" % (n, nb, nc, nl, nn, time.time() - t0))
+          "%d line/disc boxes, %d NAV extension cases, %d field pieces, %.1fs)" % (
+              n, nb, nc, nl, nn, nf, time.time() - t0))
 
 
 def main():
