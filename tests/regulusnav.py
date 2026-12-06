@@ -159,6 +159,11 @@ class Session(object):
         self.poke(S.offs_of("WX"), struct.pack("<9h", *W[0], *W[1], *W[2]))
 
     def tab_to(self, i):
+        if not self.nv().flags & N.NVF_OVERLAY:     # out of subspace the
+            self.step(IN_NAV, 1, "N")               # overlay is off (17.6,
+            self.step(0, 2, "N up")                 # RR_SIMVER 12): Tab
+            if not self.nv().flags & N.NVF_OVERLAY:  # needs it
+                raise Fail("N did not switch the overlay back on")
         for _ in range(len(SY["pois"]) + 1):
             if self.nv().sel == i:
                 return
