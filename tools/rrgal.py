@@ -1003,7 +1003,7 @@ RUN_LAYOUT = [
     ('run_visited', 4, 'a bit a node (32 nodes at most)'),
     ('run_gal', 4, "the galaxy's head (G4): db nodes, home, Regulus, attempts - regenerated "
                    "(was a known-nodes mask: the fog derives the scanned set, 18.12)"),
-    ('run_ship', 16, 'the ship carried between systems: hull, shield, missiles, flares, cargo'),
+    ('run_ship', 16, 'the SHIP RECORD (18.22, ship_record): set, class, hull, shield, energy, rounds by mount, flares'),
     ('run_loot', 64, 'salvage and cargo slots (Phase 4 fills)'),
     ('run_hooks', 32, 'reserved: factions, missions, meta (Phases 4-6)'),
     ('run_nodes', 8 * 32, 'the galaxy cache: 8 bytes a node'),
@@ -1057,7 +1057,7 @@ def new_run(gseed):
 # =====================================================================
 
 RS_MAGIC = b'RRUN'
-RS_VER = 1
+RS_VER = 2                      # (1 until RR_ABI 31: run_ship defined)
 RS_SIZE = 172                   # one sector; the record behind RR_RUN_OFF's two bytes
 RS_LIVE, RS_KILLED, RS_WON = 1, 2, 3
 RW_OK, RW_NONE, RW_BAD, RW_ERR = 0, 1, 2, 3     # the spine's `why`
@@ -1182,6 +1182,65 @@ def continue_run(rec):
     b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
     b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
     return g, bytes(b), system_bytes(generate(node_context(g, b[run_at('run_node')])))
+
+
+# THE SHIP RECORD (run_ship, 18.22; RRSH_* in rrabi.inc): what CONTINUE
+# gives back of the ship. SHL writes it from FLT's block at every save;
+# FLT applies it when it sets a CONTINUE's flight up. Position, heading and
+# speed are not in it (you start at the station).
+SHIP_FIELDS = (('phull', '<H', 2), ('pshield', '<H', 4), ('penergy', '<H', 6))
+SHIP_AMMO, SHIP_FLARES = 8, 10
+
+
+def ship_record(sim, cls):
+    """SHL's sh_ship at every RRSV_RUN: `sim` FLT's block (STATE's first
+    bytes, rrsim's layout) and the flight's class (RRSN_PLAYER) -> run_ship's
+    16 bytes: db 1, db class, dw hull, shield, energy, db the two mounts'
+    rounds, db flares, five zeros."""
+    b = bytearray(16)
+    b[0], b[1] = 1, cls & 0xFF
+    for name, fmt, at in SHIP_FIELDS:
+        o = S.offs_of(name)
+        b[at:at + 2] = sim[o:o + 2]
+    o = S.offs_of('pammo')
+    b[SHIP_AMMO:SHIP_AMMO + 2] = sim[o:o + 2]
+    b[SHIP_FLARES] = sim[S.offs_of('pflare')]
+    return bytes(b)
+
+
+def ship_class(blk, setup_cls):
+    """CONTINUE's class (SHL's sh_cont): the record's when it is SET and a
+    class there is (rrsim SHIP_NAMES), else SETUP's YOU row."""
+    sh = blk[run_at('run_ship'):run_at('run_ship') + 16]
+    if sh[0] == 1 and sh[1] < len(S.SHIP_NAMES):
+        return sh[1]
+    return setup_cls
+
+
+def ship_apply(sim, blk, cls):
+    """FLT's fl_shipin, in fl_setup on a flight whose scenario is a
+    CONTINUE (RRSNF_SYS | RUN | CONT): `sim` the FRESH ship's block of class
+    `cls`, `blk` the RUN block -> the block with the record applied. Only a
+    SET record of this class applies; every value is the LEAST of the
+    saved and the fresh ship's (the fresh is the class's maximum: the file
+    is hostile, 18.22's fence keeps bytes, not meaning), the hull at least
+    1."""
+    sh = blk[run_at('run_ship'):run_at('run_ship') + 16]
+    out = bytearray(sim)
+    if sh[0] != 1 or sh[1] != cls:
+        return bytes(out)
+    for name, fmt, at in SHIP_FIELDS:
+        o = S.offs_of(name)
+        v = min(struct.unpack_from('<H', sh, at)[0], struct.unpack_from('<H', out, o)[0])
+        if name == 'phull' and v == 0:
+            v = 1
+        struct.pack_into('<H', out, o, v)
+    o = S.offs_of('pammo')
+    for k in range(2):
+        out[o + k] = min(sh[SHIP_AMMO + k], out[o + k])
+    o = S.offs_of('pflare')
+    out[o] = min(sh[SHIP_FLARES], out[o])
+    return bytes(out)
 
 
 def result_lines(blk, last):

@@ -361,6 +361,7 @@ fl_setup:
     mov [es:FS_pammo], ax
     mov al, [es:FS_pstat + FSS_flares]
     mov [es:FS_pflare], al
+    call fl_shipin                  ; a CONTINUE: the saved ship (18.22)
     mov ax, 16384                   ; ...W the identity (in the block since
     mov [es:FS_WX], ax              ; RR_SIMVER 8)
     mov [es:FS_WY + 2], ax
@@ -487,6 +488,57 @@ fl_snap:                            ; the segment's START STATE: the blocks as
     cld
     rep movsw
     pop ds
+    ret
+
+; fl_shipin - fl_setup's fresh ship (ES = STATE) and a CONTINUE's scenario
+; (RRSNF_SYS | RUN | CONT): the RUN block's SHIP RECORD applied (18.22;
+; rrgal.ship_apply) - only a SET record of this flight's class, each value
+; the least of the saved and the fresh ship's (the fresh is the class's
+; maximum: the file is hostile), the hull at least 1. Clobbers AX
+fl_shipin:
+    mov al, [es:RRST_SCEN + RRSN_FLAGS]
+    not al
+    test al, RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
+    jnz .x
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
+    jne .x
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    cmp al, [fl_sp]
+    jne .x
+    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_HULL]
+    or ax, ax
+    jnz .h
+    inc ax
+.h:
+    cmp ax, [es:FS_phull]
+    jae .s
+    mov [es:FS_phull], ax
+.s:
+    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_SHIELD]
+    cmp ax, [es:FS_pshield]
+    jae .e
+    mov [es:FS_pshield], ax
+.e:
+    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_ENERGY]
+    cmp ax, [es:FS_penergy]
+    jae .a
+    mov [es:FS_penergy], ax
+.a:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO]
+    cmp al, [es:FS_pammo]
+    jae .a1
+    mov [es:FS_pammo], al
+.a1:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO + 1]
+    cmp al, [es:FS_pammo + 1]
+    jae .f
+    mov [es:FS_pammo + 1], al
+.f:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES]
+    cmp al, [es:FS_pflare]
+    jae .x
+    mov [es:FS_pflare], al
+.x:
     ret
 
 ; =============================================================================

@@ -1937,7 +1937,7 @@ rr_rfence:
     jne .no
     cmp word [RRR + RRRS_MAGIC + 2], 'UN'
     jne .no
-    cmp byte [RRR + RRRS_VER], 1
+    cmp byte [RRR + RRRS_VER], RRRS_V
     jne .no
     cmp word [RRR + RRRS_BYTES], RRRS_SIZE
     jne .no
@@ -2034,7 +2034,7 @@ rr_sv_run:
     pop ds
     mov word [RRR + RRRS_MAGIC], 'RR'
     mov word [RRR + RRRS_MAGIC + 2], 'UN'
-    mov word [RRR + RRRS_VER], 1 | (RRS_LIVE << 8)
+    mov word [RRR + RRRS_VER], RRRS_V | (RRS_LIVE << 8)
     mov word [RRR + RRRS_BYTES], RRRS_SIZE
     mov al, [RRR + RRRS_RUN + RRRN_FLAGS]
     test al, RRRNF_ALIVE        ; ALIVE: LIVE; REGULUS: WON; else KILLED

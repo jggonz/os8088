@@ -1020,6 +1020,7 @@ sh_runtk:
     je .x
     dec byte [sh_rsq]
     jnz .x
+    call sh_ship                    ; the ship as it is, into the block
     mov al, RRRQ_SAVE
     RR_SVC RRSV_RUN
     call sh_rsmsg
@@ -1198,6 +1199,7 @@ sh_rrun:
     rep movsw
     pop ds
     mov es, [rr_ctx + RRC_STATE]
+    call sh_ship                    ; the ship as it ended, into the block
     call sh_award                   ; (CX = systems, for the summary)
     mov [sh_rsys], cx
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_ALIVE
@@ -1279,6 +1281,25 @@ sh_rrun:
     mov ax, [bx + L_RSM]
     mov [sh_rmy], ax
     jmp sh_rmline
+
+; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
+; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
+; shield, energy, the mounts' rounds, flares. Clobbers AX
+sh_ship:
+    mov ah, [es:RRST_SCEN + RRSN_PLAYER]
+    mov al, 1
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_SET], ax
+    mov ax, [es:FS_phull]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], ax
+    mov ax, [es:FS_pshield]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_SHIELD], ax
+    mov ax, [es:FS_penergy]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_ENERGY], ax
+    mov ax, [es:FS_pammo]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO], ax
+    mov al, [es:FS_pflare]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
+    ret
 
 ; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
 ; RRMT_SYS a system visited, _JUMP a lane, _KILL a kill, _WIN REGULUS;
@@ -1937,6 +1958,13 @@ sh_cont:
     mov ax, [bx + L_RF]
     call sh_ctext
     call sh_scen0
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS] ; the saved ship's class
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1 ; (rrgal.ship_class:
+    jne .c0                         ; a SET record's class under the count,
+    cmp al, FS_NSHIP                ; else SETUP's YOU row; FLT applies the
+    jae .c0                         ; rest, fl_shipin)
+    mov [es:RRST_SCEN + RRSN_PLAYER], al
+.c0:
     pop ax
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN | RRSNF_CONT

@@ -8473,7 +8473,7 @@ places, and nothing else moves. In `rrabi.inc` the block's fields are
 | 14, 16 | 2, 2 | `run_kills`, `run_jumps` | 0 |
 | 18 | 4 | `run_visited`, a bit a node | home's bit |
 | **22** | 4 | **`run_gal`** (was `run_resv`, the former KNOWN mask): db the nodes, db home, db REGULUS, db the galaxy's attempts | written; regenerated, never trusted from a save |
-| 26 | 16 | `run_ship` | 0 (G6's copy at an arrival) |
+| 26 | 16 | `run_ship` | 0; the SHIP RECORD, written by every save (18.22, `RR_ABI` 31) |
 | 42, 106 | 64, 32 | `run_loot`, `run_hooks` | 0 |
 | 138 | 256 | `run_nodes`: `galaxy_bytes`' 8-byte node records, node 0 first; zeros past the last node | written |
 | 394 | 256 | `run_names`: the names, 8 bytes each, NUL-padded; zeros past the last | written |
@@ -9146,7 +9146,7 @@ shipped: no legacy reader):
 | at | bytes | field |
 |---|---|---|
 | 0 | 4 | `'RRUN'` |
-| 4 | 1 | `RRRS_VER`: 1 |
+| 4 | 1 | `RRRS_VER`: **2** (`RRRS_V`; 1 until `RR_ABI` 31 defined `run_ship`: a version-1 file is refused, no legacy reader) |
 | 5 | 1 | `RRRS_STATE`: **1 `RS_LIVE`** (a run to continue), **2 `RS_KILLED`**, **3 `RS_WON`** (it reached REGULUS). 0 is never written |
 | 6 | 2 | `RRRS_BYTES`: 172 |
 | 8 | 8 | `RRRS_NAME`: the node the run is at, NUL-padded (the title's line, so the title needs no galaxy) |
@@ -9190,7 +9190,7 @@ record is zero, its META zero.
 **THE FENCE** (`rr_rfence`; `rrgal.load_save`). The file is read off a
 disk, so it is hostile (SPEC.md 19). It is read ONCE, in the entry proc
 (beside `rr_oload`), into the record, and refused - `why` 2, the record
-zeroed - unless ALL of: exactly 172 bytes read; the magic; version 1;
+zeroed - unless ALL of: exactly 172 bytes read; the magic; version 2;
 `RRRS_BYTES` 172; a state 1, 2 or 3; the checksum; the RUN part's
 `'RN'`, GALVER 1 and GENVER 1 (ours: a file of another generator is
 foreign, not upgraded); `run_node` under 32; `run_from` under 32 or
@@ -9270,18 +9270,51 @@ in `rrgalg.inc`) on `RRSNF_RUN` with `RRSNF_CONT`:
    INIT finds it there (the cache made and `RRST_SYS` that node's head:
    18.17 step 4's rule, so the way in makes it once);
 3. the block build, as for any system: **you start at that system's
-   station** (its first local POI), with FLT's fresh ship.
+   station** (its first local POI), with the SAVED SHIP (below).
+
+**The SHIP RECORD** (`run_ship`, the RUN block's 16 bytes at 26, `RRSH_*`;
+`rrgal.ship_record`, `ship_class`, `ship_apply`; `RR_ABI` 31, G7's
+follow-ups):
+
+| at | bytes | field |
+|---|---|---|
+| 0 | 1 | `RRSH_SET`: 1 written by a save; 0 none (a fresh ship) |
+| 1 | 1 | `RRSH_CLASS`: the flight's `RRSN_PLAYER` (0 fighter, 1 gunship, 2 raider) |
+| 2, 4, 6 | 2, 2, 2 | `RRSH_HULL`, `RRSH_SHIELD`, `RRSH_ENERGY`: FLT's `phull`, `pshield`, `penergy` |
+| 8 | 2 | `RRSH_AMMO`: FLT's `pammo`, the two mounts' rounds |
+| 10 | 1 | `RRSH_FLARES`: FLT's `pflare` |
+| 11 | 5 | zero |
+
+- **Kept current where the save reads it**: SHL's `sh_ship` copies FLT's
+  block into it before EVERY `RRSV_RUN` - F10's and Esc's SAVE
+  (`sh_runtk`) and RESULT's END or SAVE (`sh_rrun`). Nothing else writes
+  it; a block between saves may hold an older ship, and nothing reads it
+  then.
+- **Across a lane** the ship is FLT's block, which the lane does not touch
+  (NAV ticks FLT with its own word; the arrival replaces the SYSTEM record
+  and NAV's block, 18.20): it arrives as it left. `regulus-run-save` wears
+  the ship before a lane and finds it unchanged at the far end. So there is
+  nothing to apply at an arrival, and nothing is.
+- **Applied at CONTINUE**: SHL's `sh_cont` sets `RRSN_PLAYER` to the
+  record's class (`ship_class`: when SET and under the class count, else
+  SETUP's YOU row), and FLT's `fl_setup`, whose scenario has `RRSNF_SYS |
+  RUN | CONT`, applies the rest to the fresh ship (`fl_shipin`,
+  `ship_apply`): only a SET record of the flight's class, each value the
+  LEAST of the saved and the fresh ship's - the fresh is the class's
+  maximum, and the file is hostile: the fence keeps bytes, not meaning -
+  the hull at least 1. It is applied before the segment's start state is
+  taken, so a recording of a CONTINUE'd flight starts from the saved ship
+  and replays (the start state is the whole block).
 
 **What CONTINUE restores, and what it does not.** Restored: the galaxy
 (regenerated), the node you were in and the one you came from, the
 visited systems (so they keep their scan, 18.12), lanes crossed, kills,
-the clock, the flags, and `run_ship`, `run_loot` and `run_hooks` as bytes
+the clock, the flags, **the ship - its class, hull, shield, energy, rounds
+and flares** (the record above), and `run_loot` and `run_hooks` as bytes
 (nothing reads them yet). Not restored: the place in the system, speed
 and heading, a fight in progress (you start at the station with no
-enemy), FLT's hull, shield, missiles and flares (a fresh ship: `run_ship`
-is G6's copy at an arrival and nothing applies it yet), the ship's CLASS
-(SETUP's YOU row at the time of CONTINUE), the recording's ring, and
-NAV's block (the overlay, a jump in progress, a LANE in flight).
+enemy), the recording's ring, and NAV's block (the overlay, a jump in
+progress, a LANE in flight).
 
 **A save and a lane (merged with G6).** G6 changes the saved part only
 at the ARRIVAL - `run_from`, `run_node`, `run_jumps` and the visited bit,

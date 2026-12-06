@@ -1040,7 +1040,8 @@ RRRW_BAD        equ 2           ;   a file the fence refused
 RRRW_ERR        equ 3           ;   the read failed
 RRRS_REC        equ 2           ; the file's bytes, from the record's start
 RRRS_MAGIC      equ 0           ; 'RRUN' (offsets from RRRS_REC)
-RRRS_VER        equ 4           ; db 1
+RRRS_VER        equ 4           ; db RRRS_V
+RRRS_V          equ 2           ;   (1 until RR_ABI 31: run_ship defined, 18.22)
 RRRS_STATE      equ 5           ; db RS_*
 RRS_LIVE        equ 1           ;   a run to continue
 RRS_KILLED      equ 2           ;   it ended in a death
@@ -1224,7 +1225,16 @@ RRRN_KILLS      equ 14          ; dw
 RRRN_JUMPS      equ 16          ; dw lanes crossed
 RRRN_VISITED    equ 18          ; dd a bit a node
 RRRN_GAL        equ 22          ; db nodes, db home, db REGULUS, db attempts
-RRRN_SHIP       equ 26          ; 16: the ship carried between systems
+RRRN_SHIP       equ 26          ; 16: the SHIP RECORD (18.22, rrgal ship_record):
+RRSH_SET        equ 0           ;   db 1: written by a save (SHL, from FLT's
+                                ;   block); 0: none - a fresh ship
+RRSH_CLASS      equ 1           ;   db the class, RRSN_PLAYER's (0 fighter, 1
+                                ;   gunship, 2 raider)
+RRSH_HULL       equ 2           ;   dw hull,
+RRSH_SHIELD     equ 4           ;   dw shield,
+RRSH_ENERGY     equ 6           ;   dw energy,
+RRSH_AMMO       equ 8           ;   db db rounds by mount,
+RRSH_FLARES     equ 10          ;   db flares; 11..15 zero
 RRRN_LOOT       equ 42          ; 64
 RRRN_HOOKS      equ 106         ; 32
 RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,

@@ -1312,6 +1312,25 @@ def fly_lane(m, p, tag, g, frm, f10=False):
     return to if ok else None
 
 
+SHIP_POKE = dict(phull=77, pammo=(0, 1), pflare=1)      # a worn fighter (18.22)
+
+
+def state_read(m, p, off, n):
+    return bytes(m.read((p.block()["segs"]["STATE"] << 4) + off, n))
+
+
+def ship_now(m, p):
+    """(class, hull, the mounts' rounds, flares) of FLT's block"""
+    sim = state_read(m, p, 0, S.STATE_SIZE)
+    cls = state_read(m, p, K["RRST_SCEN"] + K["RRSN_PLAYER"], 1)[0]
+    o = S.offs_of
+    return (cls, struct.unpack_from("<H", sim, o("phull"))[0],
+            tuple(sim[o("pammo"):o("pammo") + 2]), sim[o("pflare")])
+
+
+SHIP_WANT = (0, SHIP_POKE["phull"], SHIP_POKE["pammo"], SHIP_POKE["pflare"])
+
+
 def save_one(tag, machine, fence=False):
     SP, SH = _maps()
     nf = len(FAILS)
@@ -1341,9 +1360,17 @@ def save_one(tag, machine, fence=False):
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
         g = G.galaxy(0x2A17)
+        # the SHIP (18.22): worn before the lane, so the lane must carry it
+        # and the save and CONTINUE give it back
+        o = S.offs_of
+        state_poke(m, p, o("phull"), struct.pack("<H", SHIP_POKE["phull"]))
+        state_poke(m, p, o("pammo"), bytes(SHIP_POKE["pammo"]))
+        state_poke(m, p, o("pflare"), bytes([SHIP_POKE["pflare"]]))
         to = fly_lane(m, p, tag, g, g["home"], f10=True)
         if to is None:
             return
+        check(ship_now(m, p) == SHIP_WANT, "%s: the ship after the lane %r (want %r: a lane "
+              "carries FLT's ship)" % (tag, ship_now(m, p), SHIP_WANT))
         state_poke(m, p, K["RRST_RUN"] + G.run_at("run_kills"), struct.pack("<H", 2))
         p.wait_ticks(200)                # (the arrival's COMMS lines gone: on
                                          # Hercules they cover the note)
@@ -1365,6 +1392,11 @@ def save_one(tag, machine, fence=False):
         check(why == G.RW_OK and rec == want, "%s: F10: the record (why %d) is not "
               "rrgal.save_bytes of the block (first difference at %s)" % (
                   tag, why, next((i for i in range(len(want)) if rec[i] != want[i]), None)))
+        sh = rec[G.RS_RUN + G.run_at("run_ship"):G.RS_RUN + G.run_at("run_ship") + 16]
+        check(sh[0] == 1 and (sh[1], struct.unpack_from("<H", sh, 2)[0], tuple(sh[8:10]),
+                              sh[10]) == SHIP_WANT,
+              "%s: F10: the record's SHIP %s (want SET, %r: rrgal.ship_record)"
+              % (tag, sh.hex(), SHIP_WANT))
         # 3. Esc: SAVING RUN, the save, the title - CONTINUE live
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("Escape"), "Esc's write")
@@ -1407,7 +1439,14 @@ def save_one(tag, machine, fence=False):
               "file" % (tag, why, "equal to" if rec2 == rec else "NOT"))
         if wy == G.RW_OK:
             fact_is(m, p, SH, tag, G.title_fact(G.RW_OK, rc), "opened again")
-        # 6. CONTINUE: the same galaxy, node and station
+        # 6. CONTINUE: the same galaxy, node, station and SHIP - SETUP's YOU
+        # row made a GUNSHIP first, so the class must come from the record
+        m.pause()
+        try:
+            seg, _mid = p.block()["slots"]["M1"]
+            m.write((seg << 4) + SH["sh_pl"], b"\x01")
+        finally:
+            m.run()
         NK.key(p, "KeyC", "C: CONTINUE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
@@ -1431,6 +1470,16 @@ def save_one(tag, machine, fence=False):
                   "station %d, AREA)" % (tag, nv.here, nv.mode, st.lkind, node, hi))
             check(node == to and node != g["home"],
                   "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
+            fresh = S.pack(S.new_system(S.SHIP_NAMES[0]))
+            app = G.ship_apply(fresh, wb, G.ship_class(wb, 1))
+            got = raw[:S.STATE_SIZE]
+            pst = S.offs_of("pstat")
+            ok = all(got[S.offs_of(f):S.offs_of(f) + n] == app[S.offs_of(f):S.offs_of(f) + n]
+                     for f, n in (("phull", 2), ("pammo", 2), ("pflare", 1)))
+            check(ok and ship_now(m, p) == SHIP_WANT and got[pst:pst + S.STAT_SIZE]
+                  == app[pst:pst + S.STAT_SIZE],
+                  "%s: CONTINUE: the ship %r (want %r, a FIGHTER's stats - rrgal.ship_apply - "
+                  "though SETUP's YOU row is a gunship)" % (tag, ship_now(m, p), SHIP_WANT))
         RF.shot(m, tag, "s3-continued")
         # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
         # crossed until the arrival, 18.22), the title; C back to that node

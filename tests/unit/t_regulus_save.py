@@ -18,14 +18,21 @@ routines can be entered NEAR:
     `save_bytes`/`run_end`, CONT's block against `continue_block`;
   * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
     REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines -
-    against `result_lines`, the clock's cap included;
+    against `result_lines`, the clock's cap included; `sh_ship` - the SHIP
+    RECORD every save writes - against `ship_record` on random FLT blocks;
+  * FLT (rrflt.bin): `fl_shipin` - a CONTINUE's ship applied in fl_setup -
+    against `ship_apply` on every class's fresh block and records good and
+    hostile (another class, not SET, hull 0, values over the class's), with
+    and without the CONTINUE's scenario flags;
   * NAV (rrnav.bin): SELFTEST with DH 3, CONTINUE (`rg_cont`) on the block
     CONT leaves, against `rrgal.continue_run` - the block [0, run_lane) and
     the node's RRST_SYS - over galaxy seeds and nodes, a node past the
     galaxy's count (held to home), and a SECOND call with the cache made,
     which must not regenerate the galaxy (instructions a fraction);
-  * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record, and
-    `sh_award` with RRMT_SYS 11 must differ from meta_award - the row can fail.
+  * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
+    `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_ship`
+    writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
+    must differ from ship_apply - the row can fail.
 
     python3 tests/unit/t_regulus_save.py [--seeds N]
 """
@@ -44,6 +51,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, done                             # noqa: E402
 import os88sym                                              # noqa: E402
 import rrgal as G                                           # noqa: E402
+import rrsim as RS                                          # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16             # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP,  # noqa: E402
@@ -173,7 +181,7 @@ def spine(img, S, blks):
     # refusals by field, each with the sum made good again (so the FIELD is
     # what refuses, not the sum)
     f = good[0]
-    fields = (("magic", 0, b"RRUM"), ("version", 4, b"\x02"), ("state 0", 5, b"\x00"),
+    fields = (("magic", 0, b"RRUM"), ("version 1", 4, b"\x01"), ("state 0", 5, b"\x00"),
               ("state 4", 5, b"\x04"), ("size", 6, b"\xAC\x01"),
               ("block magic", 32, b"RM"), ("GALVER", 34, b"\x02"), ("GENVER", 35, b"\x09"),
               ("node 32", 32 + G.run_at("run_node"), b"\x20"),
@@ -278,6 +286,58 @@ def shl(img, S, blks):
     return bad, len(cases)
 
 
+def shl_ship(img, S, n=64):
+    """sh_ship: random FLT blocks and classes -> run_ship, against ship_record"""
+    sh = Near(img)
+    r = random.Random(31)
+    bad = []
+    for k in range(n):
+        sim = bytes(r.getrandbits(8) for _ in range(RS.STATE_SIZE))
+        cls = r.randrange(4)
+        sh.wr(STATE, 0, sim)
+        sh.wr(STATE, K["RRST_SCEN"] + K["RRSN_PLAYER"], bytes([cls]))
+        sh.wr(STATE, RUN, bytes(SAVED))
+        sh.call(S["sh_ship"])
+        got = sh.rd(STATE, RUN + G.run_at("run_ship"), 16)
+        if got != G.ship_record(sim, cls):
+            bad.append("sh_ship %s, ship_record %s" % (got.hex(), G.ship_record(sim, cls).hex()))
+    return bad, n
+
+
+# --- FLT ---------------------------------------------------------------------
+def flt_ship(img, S):
+    """fl_shipin on each class's fresh SYSTEM block, a record good or hostile,
+    the scenario a CONTINUE's or not -> against ship_apply"""
+    fl = Near(img)
+    r = random.Random(7)
+    full = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
+    bad, n = [], 0
+    for cls in range(len(RS.SHIP_NAMES)):
+        fresh = RS.pack(RS.new_system(RS.SHIP_NAMES[cls]))
+        for k in range(40):
+            rec = bytearray(16)
+            rec[0] = 1 if k % 7 else r.choice([0, 2])
+            rec[1] = cls if k % 5 else r.randrange(4)
+            struct.pack_into("<HHH", rec, 2, *[r.choice([0, 1, r.randrange(600), 65535])
+                                               for _ in range(3)])
+            rec[8], rec[9], rec[10] = r.randrange(6), r.randrange(6), r.randrange(8)
+            for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"]):
+                blk = bytearray(SAVED)
+                blk[G.run_at("run_ship"):G.run_at("run_ship") + 16] = rec
+                fl.wr(STATE, 0, fresh)
+                fl.wr(STATE, RUN, blk)
+                fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([flags]))
+                fl.wr(MOD, S["fl_sp"], bytes([cls, 0]))
+                fl.call(S["fl_shipin"])
+                got = fl.rd(STATE, 0, len(fresh))
+                want = G.ship_apply(fresh, blk, cls) if flags == full else fresh
+                n += 1
+                if got != want:
+                    j = next(i for i in range(len(fresh)) if got[i] != want[i])
+                    bad.append("class %d record %s flags %02X: byte %d" % (cls, rec.hex(), flags, j))
+    return bad, n
+
+
 # --- NAV ---------------------------------------------------------------------
 def nav_cont(img, seeds):
     nav = T.Nav(img)
@@ -324,9 +384,11 @@ def main():
     spimg = open(os.path.join(t.dir, "regulus.bin"), "rb").read()
     shimg = open(os.path.join(t.dir, "rrshl.bin"), "rb").read()
     nvimg = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
+    flimg = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
     gen = os.path.join(t.dir, "rrgen")
     SS = mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound"], spimg)
     SH = mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", gen], shimg)
+    SF = mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus", gen], flimg)
     seeds = [0x2A17, 0xC0DE, 0, 0xFFFF] + [(k * 2654435761 >> 9) & 0xFFFF
                                            for k in range(max(0, nseeds - 4))]
     blks = blocks(seeds)
@@ -341,6 +403,13 @@ def main():
     bad, n = shl(shimg, SH, blks)
     check(not bad, "SHL's sh_award and sh_rlines equal meta_award and result_lines on %d "
           "blocks (the award's saturation and the clock's cap among them)" % n,
+          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = shl_ship(shimg, SH)
+    check(not bad, "SHL's sh_ship (the SHIP RECORD a save writes) equals ship_record on %d "
+          "random FLT blocks and classes" % n, "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = flt_ship(flimg, SF)
+    check(not bad, "FLT's fl_shipin (CONTINUE's ship) equals ship_apply on %d cases: every "
+          "class, records good and hostile, the scenario a CONTINUE's or not" % n,
           "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, ins = nav_cont(nvimg, seeds)
     check(not bad, "NAV's CONTINUE (rg_cont) equals rrgal.continue_run on %d seeds x 4 nodes "
@@ -362,6 +431,17 @@ def main():
     rb, _ = shl(bytes(red), SH, blks[:1])
     check(bool(rb), "RED ARM: sh_award with RRMT_SYS + 1 differs from meta_award",
           "the award did not notice its rule change - the row cannot fail")
+    j = shimg.index(b"\xB0\x01", SH["sh_ship"])                # mov al, 1 (SET)
+    red = bytearray(shimg)
+    red[j + 1] = 2
+    rb, _ = shl_ship(bytes(red), SH, 4)
+    check(bool(rb), "RED ARM: sh_ship writing SET 2 differs from ship_record",
+          "the ship record did not notice - the row cannot fail")
+    red = bytearray(flimg)
+    red[SF["fl_shipin"]] = 0xC3                             # ret
+    rb, _ = flt_ship(bytes(red), SF)
+    check(bool(rb), "RED ARM: fl_shipin made a `ret` differs from ship_apply",
+          "CONTINUE's ship did not notice - the row cannot fail")
     print("  %.1f s" % (time.time() - t0))
     done("t_regulus_save")
 
