@@ -1045,7 +1045,7 @@ soak union and `test-full` run once, after N8.
 | **N4 the overlay and the jump** | NAV: keys, the sweep and selection, the spool and its autopilot, the jump, arrival and abort, the sky and the nudge, its FRAME; SHL's SYSTEM row | S1, S3-S7, S12, S14 | host: `rrnav` equals the guest's NAV block over a stepped session; one boot on each adapter: N, aim, J, arrive | `rrnav.asm` is a new file and can be written against N0 **now**, driven by pinned state under DBG; it runs for real after N1, N2, N3 | Opus, with the Fable agent of N0 reviewing the nudge and the selection against `rrnav.py` |
 | **N5 interception** | zones, decision points, the spawn, the long spool and its reset, the resumed jump | S10, S11 | host: the odds table of 7.2 from the guest's own draws over a stepped run; one boot: a jump across the belt until it is intercepted | after N4 | Opus |
 | **N6 the map, the dock, the cockpit** (DONE: SPEC 17.12, 17.12.1, 13.5.1, 17.20 - with the panel of section 17 and the owner's first-look items; owed: NAV's tones, the dock's launch, a run-changing choice's event, NAV's screens out of its slot) | NAV's map and interaction screens; the interaction table; VID's NAV line, scanner and range; SND's four effects | S8, S9, S13, S15 | one boot on each adapter; F9 in SYSTEM and in a jump, replayed by `rrsim.py play` | NAV's screens after N4; the VID and SND parts after Wave 7's cockpit work and VID's split | Opus |
-| **N7 content** | the props pipeline (`PROPS`, MODELS, the guest slot's consumers): a gate, an asteroid, a beacon, a wreck, two more stations; a second system; `SYSTEMS.RRD` and the door's read; K5's "insert the Regulus disk" | - | `rrmodel` builds and proves every prop; one boot to each POI kind | models and the second system **now** (data, host tools); the door's read after N1 | Opus; artwork as source |
+| **N7 content** | the props pipeline (`PROPS`, MODELS, the guest slot's consumers): a gate, an asteroid, a beacon, a wreck, two more stations; ~~a second system~~ (replaced by SYSTEM GENERATION, 18.4); `SYSTEMS.RRD` and the door's read; K5's "insert the Regulus disk" | - | `rrmodel` builds and proves every prop; one boot to each POI kind | models and the second system **now** (data, host tools); the door's read after N1 | Opus; artwork as source |
 | **N8 performance and the pass** | scenes A to D in `rrbench.py`, measured on the three machines; the levers of 10.3 decided; kern_mega's session (9.7); the final pass | S16, and every story's last box | the measurements; the soak union and `test-full`, once | last | Opus for the harness, Fable for the lever decisions |
 
 **In parallel with combat Wave 7 and the renderer work, starting now**: N0
@@ -1495,3 +1495,22 @@ constant; REGULUS-SPEC 17.16 maps each decision to its constant.
 | 9.4: "steps 1 to 3 are built in the phase that first needs them" | built in N1 and run, on kern_big and kern_mega, with a test build that forces them |
 | 5.1: the marker list "in SCENE" | at `RRSNX`, behind `RRSF_NAVX`; a marker is 8 bytes with an ink and a tag (SPEC 17.9) |
 | 11: K5 in Wave N7 | in N1 |
+
+### 18.4 Decided by the owner (2026-12-06, later): no authored second system
+
+"Navigation will not make a second system directly, but rather, we'll
+implement the random system generation work before we move to galaxy. This
+will cover all future systems, without needing to store them one by one. We
+can use what is currently available for the initial system generation work,
+and then add more rules about system generation once we get to
+story/mission/game progression."
+
+So: Wave N7's second system is dropped. In its place a SYSTEM GENERATOR
+produces the same record NAV reads (section 3.3, SPEC 17.2), from a seed,
+using only what exists today (the POI kinds, zones, encounter tables, models
+and panel text forms already built), held to the proofs KESTREL passes. It
+is built BEFORE the galaxy (Phase 3's lane map and run loop), and its rules
+grow later with story, missions and progression. KESTREL stays as the
+authored sample and the reference for the proofs. The plan for it is
+[REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md) (being written), whose
+first waves are the generator.
