@@ -453,6 +453,12 @@ user gives a different workflow. `apps/wirefleet/` and its SPEC.md section
   item, the greying predicate and the thunks; everything else goes in the
   module. Moving code to `.cold` or the boot overlay relieves `KERN_CODE_MAX`
   but not `KERN_BUDGET` — a module relieves both.
+  **Disk operations are never a module on kern_big or kern_mega** (the
+  owner, refused in every size pass that proposed it): the user must not
+  have to put a disk in so that they can do disk operations on a machine
+  expected to use more than one disk. `FILECP.DRV` and `FDLG.DRV` are
+  kern_small's exception alone, so that the 128KB machine can do
+  something at all. Do not re-propose it.
   **"Freed when it is done" is a rule, not a hope**: every `mod_tab` row is
   dropped somewhere, or `tests/moddrop.txt` says why it is held until
   restart - `DESK.DRV` held 5KB pinned after the last Sticky App closed,

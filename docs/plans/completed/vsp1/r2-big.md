@@ -117,6 +117,11 @@ is a prompt painter). Stack: items 2 and 8 are shallower (no call frame);
 
 ## WANTS THE OWNER
 
+* **REFUSED BY THE OWNER, and not new** (2026-12-06: *"its been declined
+  many times. The user can't have to put in a disk, in order to do disk
+  operations, on any system where we expect them to be using more than one
+  disk"* - kern_small's exception alone; CLAUDE.md's module rule now says
+  so). As it was written:
 * **`FILECP.DRV` and `FDLG.DRV` on kern_big too** (kern_small's shape,
   SPEC.md 22.3.0, 38.0): kern_big carries the file copy (`fcp_*`, ~1,653
   `.cold` + ~153 `.bss`) and the chooser (`fdlg_*`, ~973 `.cold`, 38
