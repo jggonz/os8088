@@ -177,6 +177,16 @@ def main():
         base = box.sel_base(seg) if bb["flags"] & 8 else seg * 16
         return box.read(base, K["RRST_NAV"] + S.nvb()["SIZE"])
 
+    def panel():
+        """SCENE's panel record's serial (17.12: 0, no panel)"""
+        bb = blk()
+        if not bb or not box.in_fsx():
+            return None
+        seg = int.from_bytes(box.read(bb["addr"] + K["RRDB_SEGS"]
+                                      + 2 * K["RRSEG_SCENE"], 2), "little")
+        base = box.sel_base(seg) if bb["flags"] & 8 else seg * 16
+        return box.read(base + K["RRSP"] + K["RRSP_SERIAL"], 1)[0]
+
     def navb():
         raw = stateb()
         return None if raw is None else N.NavView(bytearray(
@@ -434,6 +444,21 @@ def main():
         want(not f, "9. no fault (%s)" % (f,))
 
         # --- 10. Esc out ---------------------------------------------------
+        # at MERIDIAN with the overlay on and the planet on the nose NAV has
+        # the POI's CONSOLE form open (17.12, Wave N6): Esc puts THAT away
+        # first, and the flight goes on - the next Esc is SHL's
+        pan = panel()
+        want(pan, "10. the POI's console form is open at MERIDIAN (RRSP "
+             "serial %s)" % pan)
+        if pan:
+            box.key("Escape")
+            box.until(lambda: not panel() or box.faults(), "the form put "
+                      "away", 60)
+            gsleep(1)
+            b = show("Esc: the form")
+            want(b and b.get("mode") == K["RRMO_SYSTEM"] and not panel(),
+                 "10. Esc puts the console form away, still in SYSTEM "
+                 "(mode %s, serial %s)" % (b and b.get("mode"), panel()))
         for want_mode, what in ((1, "setup"), (0, "title")):
             box.key("Escape")
             box.until(lambda: (blk() or {}).get("mode") == want_mode or

@@ -177,20 +177,26 @@ def frame(h, ref, g, stats):
     stb = h.state()
     h.call(K["RRV_M_FRAME"], 0, 0)
     sc = h.scene()
+    # the frame's direction table (the tick's cosmetic round robin of true
+    # skies, read off the guest): a jump's packet needs it, and since N6 so
+    # does a SYSTEM frame in a DROP-OUT (the pinned body's disc as the jump
+    # drew it, rrnav.nav_packet)
+    tabs = []
+    for i in range(len(SY["pois"])):
+        if stb[NPR + 336 + i]:
+            d0, d1, d2, _, t = struct.unpack_from("<hhhHH", stb,
+                                                  NPR + 80 + 10 * i)
+            tabs.append(([d0, d1, d2], t))
+        else:
+            tabs.append(None)
     if h.mode == K["RRMO_JUMP"]:
-        tabs = []
-        for i in range(len(SY["pois"])):
-            if stb[NPR + 336 + i]:
-                d0, d1, d2, _, t = struct.unpack_from("<hhhHH", stb,
-                                                      NPR + 80 + 10 * i)
-                tabs.append(([d0, d1, d2], t))
-            else:
-                tabs.append(None)
         exp = N.nav_packet(ref, SY, g, "jump", tabs)
         stats["jump frames"] += 1
     else:
-        exp = N.nav_packet(ref, SY, g, "system")
+        exp = N.nav_packet(ref, SY, g, "system", tabs)
         stats["system frames"] += 1
+        if N.NavView(ref.nav).mode == N.NM_DROP:
+            stats["drop frames"] = stats.get("drop frames", 0) + 1
     bad = []
     if exp["bd"] is not None:
         stats["backdrops"] += 1
@@ -215,6 +221,25 @@ def frame(h, ref, g, stats):
         if h.mode == K["RRMO_JUMP"] and sc[X + 1] != exp["streak"]:
             bad.append("streak %d, rrnav %d" % (sc[X + 1], exp["streak"]))
     return bad
+
+
+def intercept_seed(st0):
+    """A generator seed under which a J now is intercepted (the reference
+    decides; tests/regulusnav.py's find_seed), or None."""
+    for sd in range(1, 1000):
+        st = S.unpack_start(S.pack_start(st0))
+        st.seed = sd
+        N.spine_step(st, SY, 0x2000, 1)
+        for k in range(800):
+            N.spine_step(st, SY, 0, 1)
+            nv = N.NavView(st.nav)
+            if nv.mode == N.NM_AREA and k > 8:
+                return None                     # J refused: no seed helps
+            if nv.mode == N.NM_DROP:
+                if nv.here == 0xFF:
+                    return sd
+                break
+    return None
 
 
 class Part(Exception):
@@ -303,6 +328,31 @@ def session(img, adapter, seed, ticks, stats):
                 step(0, 8)
                 n += 8
             step(0, 40)
+        # an INTERCEPTION, forced by the seed as tests/regulusnav.py forces
+        # one: since N6 (the destination pinned, no snap at departure) the
+        # fuzz above and two jumps rarely cross a zone that draws one, and a
+        # session that never saw one compared less than it says
+        step(0, N.CHARGE_T)
+        if not nv().flags & N.NVF_OVERLAY:      # (the selection is the
+            step(0x1000, 1)                     # overlay's: N)
+            step(0, 1)
+        for _ in range(len(SY["pois"]) + 1):
+            if nv().sel == 6:                   # SHOALS, across the belt
+                break
+            step(0x0400, 1)
+            step(0, 1)
+        sd = intercept_seed(ref)
+        if sd is not None:
+            ref.seed = sd
+            gst = get_sim(h)
+            gst.seed = sd
+            put_sim(h, gst)
+        step(0x2000, 1)
+        n = 0
+        while n < 1600 and not (nv().mode == N.NM_AREA and n > 8):
+            step(0, 8)
+            n += 8
+        step(0, 40)
     except Part as e:
         return e.args
     return None
