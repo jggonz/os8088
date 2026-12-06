@@ -7127,6 +7127,15 @@ mou_p2cmdr  db 0                ; ...and the RAW one, bit 4 alone cleared: what
                                 ; Below the guarded span on purpose - 9.4.4's
                                 ; block is an ABI sysbench reads
 %ifdef KERN_BIG                 ; ...and this one really is the code's, so it
+mou_p2old   dw 0, 0             ; goes with it: int 74h's old vector, restored
+mou_p2m1    db 0                ; ...as is the master 8259's mask as
+                                ; mou_p2_init found it, so .quit can put IRQ1
+                                ; back without disturbing the cascade bit the
+                                ; success path clears in the same byte.
+                                ; INPUTCHK reads it at mou_p2 + 12 on a disk
+                                ; in the field (apps/inputchk/kbd.inc's
+                                ; KBO_P2M1, tests/unit/t_inputchk.py), so
+                                ; nothing goes between it and mou_p2cmdr
 %ifndef KERN_MEGA
 mou_p2bio   db 0                ; the 8086 PS/2's mouse, through its ROM -
                                 ; and [mou_p2bah] FOLLOWS IT: MOUDIAG reads
@@ -7136,13 +7145,10 @@ mou_p2bio   db 0                ; the 8086 PS/2's mouse, through its ROM -
                                 ; pointing device in the equipment word,
                                 ; 81h-83h the C205/C207/C200 call that
                                 ; failed...
-mou_p2bah   db 0                ; ...and the AH it failed with
+mou_p2bah   db 0                ; ...and the AH it failed with. Below
+                                ; mou_p2m1, never above it (see there)
 %endif
-mou_p2old   dw 0, 0             ; goes with it: int 74h's old vector, restored
-mou_p2m1    db 0                ; ...as is the master 8259's mask as
-%endif                          ; mou_p2_init found it, so .quit can put IRQ1
-                                ; back without disturbing the cascade bit the
-                                ; success path clears in the same byte
+%endif
                                 ; (mouse_unhook restores the vector)
 
 
