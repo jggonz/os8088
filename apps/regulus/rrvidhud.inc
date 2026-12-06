@@ -618,6 +618,7 @@ vid_derive:
 .xm:
     mov [vid_msg], al
     mov [vid_tgt], ah
+    call vid_contact                ; (TARGET and RANGE first, 13.3)
     mov al, [vid_iv + RRSI_FLAGS]   ; no enemy present: the target's well
     and al, RRSIF_NOTGT             ; dark (N6)
     cmp al, [vid_ptg]
@@ -635,6 +636,43 @@ vid_ptgt:
     call vid_ptsel
     jmp vid_pall
 .x:
+    ret
+; vid_contact - AH = vid_tgt: THE CONTACT moved (who TARGET and RANGE name -
+; a lane's start, an arrival's gate, an enemy come or gone): the round
+; robin's next look is the TARGET field (TS_NAME), RANGE after it (the
+; layouts list them so: rrpanel.py asserts it) - two passes, not up to N / 3
+; a page (13.3). On this page's caches
+vid_contact:
+    mov al, [vid_iv + RRSI_FLAGS]
+    and al, RRSIF_NOTGT | RRSIF_LOCAL | RRSIF_FIELD
+    or al, ah
+    cmp al, [vid_ckey]
+    je vid_aimnm.x
+    mov [vid_ckey], al
+vid_aimnm:
+    mov si, [vid_ib]
+    mov bx, [vid_icb]
+    xor ax, ax
+.l:
+    cmp byte [si + RPI_SRC], TS_NAME
+    jne .n
+    mov cl, [si + RPI_TYPE]         ; (a bar's source is a block offset)
+    cmp cl, IT_TEXT
+    je .y
+    cmp cl, IT_STEXT
+    je .y
+.n:
+    add si, RPI_SIZE
+    add bx, RP_CACHE
+    inc ax
+    cmp al, [vid_ni]
+    jb .l
+.x:
+    ret
+.y:
+    mov [vid_rr], al
+    mov [vid_isp], si
+    mov [vid_icp], bx
     ret
 ; vid_ptsel - [vid_ptg]: side 1's asset into vid_ast
 vid_ptsel:

@@ -3998,6 +3998,22 @@ Otherwise:
    key, and only a changed display key redraws - and **the first redraw
    ends the pass**. At most one instrument a frame, every one looked at
    within N / 3 frames.
+3. **THE CONTACT moved** (G7's follow-ups): every deriving pass keys who
+   TARGET and RANGE name - `vid_tgt` with `RRSI_FLAGS`' NOTGT, LOCAL and
+   FIELD (`vid_ckey`) - and when it moves (a lane's start, an arrival's
+   gate, an enemy come or gone) `vid_contact` aims the round robin at
+   TARGET, RANGE after it (`rrpanel.py` asserts the layouts list them so),
+   so the next two redraws are those two. Until then a lane's start kept
+   the system's last target named, and its range, until the round robin
+   came round: the reviewer's "old target name" - **4 frames on VGA**, the
+   page shown lagging the one drawn, by `regulus-lane`'s count of VID's
+   caches; now **1 frame on CGA, Hercules and VGA** (every page's cache
+   right at the end of the lane's first frame). Cost: 73 bytes in each of
+   VIDH, VIDC and VP (`vid_contact` and `vid_aimnm` 70, the call 3) and a
+   byte of bss. The "range 0.00 on the first GO frame" was not seen on any
+   adapter, by the link or by the choosing form's GO out of the dock: the
+   lane's first frame's block has NOTGT and no LOCAL, so RANGE's key is
+   `-------`, never 0.00.
 
 A redraw writes each pixel once: a bar only the pixels between its old and
 new length (masked end bytes), a field only the cells whose character

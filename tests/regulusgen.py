@@ -722,6 +722,37 @@ def f9_replay(m, p, tag, nn, want_rec, nv_now):
     return evs
 
 
+LANE_HUD = {1: 1, 2: 2}         # frames, by pages, to TARGET and RANGE right
+                                # on every page (vid_contact, 13.3): 1 on all
+                                # three with it; VGA took 4 without it
+
+
+def lane_hud(m, p, tag, machine):
+    """A lane's START on the glass (G7's follow-ups): from its first frame,
+    VID's caches - each page's - say TARGET ------- and RANGE ------- within
+    LANE_HUD frames (the round robin aimed at them when the contact moved),
+    not N / 3 passes a page later with the system's last target named"""
+    import reguluscockpit as RC
+    _, ad, vlst, npg = next(c for c in RC.CONTACT if c[1] == machine)[1:]
+    ck = RC.Cockpit(m, p, ad, vlst, npg)
+    n, pages = None, []
+    for _ in range(40):
+        st, fl, rg, pages = ck.read(1)
+        if n is None:
+            if p.block()["mode"] != K["RRMO_LANE"]:
+                continue
+            n = 0
+        n += 1
+        if all(pg["name"].startswith("-------") and pg["rng"].startswith("-------"[:6])
+               for pg in pages):
+            break
+    check(n is not None and n <= LANE_HUD[npg],
+          "%s: a lane's start: TARGET and RANGE on every page after %s frames (want <= %d: "
+          "%r)" % (tag, n, LANE_HUD[npg], [(pg["name"], pg["rng"]) for pg in pages]))
+    print("regulusgen: %s: a lane's start: TARGET and RANGE right on %d page(s) after %d "
+          "frame(s)" % (tag, npg, n or -1), flush=True)
+
+
 def lane_one(tag, machine):
     gseed = 0x2A17
     shots = os.environ.get("LANESHOTS")
@@ -751,6 +782,8 @@ def lane_one(tag, machine):
             ln = G.lane_len(g, node, to)
             scene = p.block()["segs"]["SCENE"]
             m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
+            if k == 0:
+                lane_hud(m, p, tag, machine)
             p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
             RF.shot(m, tag, "l%d-lane" % (k + 1))
             nfr = 0

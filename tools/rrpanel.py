@@ -709,6 +709,10 @@ def build(adapter):
     c.tgrid = 8 if adapter == "p16" else 4      # an instrument's text grid
     inst, labels = LAYOUTS[A["layout"]](c)
     inst = blocks_last(inst)
+    k = [n for n, i in enumerate(inst) if i["type"] in (IT_TEXT, IT_STEXT)
+         and i["src"] == TS_NAME]
+    assert len(k) == 1 and inst[k[0] + 1]["src"] == TS_RANGE, \
+        "VID's vid_aimnm wants RANGE right after TARGET (REGULUS-SPEC 13.3)"
     vx, vy, vw, vh = A["view"]
     for y in range(vy, vy + vh):              # the view is the renderer's
         for x in range(vx, vx + vw):

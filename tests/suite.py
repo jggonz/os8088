@@ -4109,8 +4109,11 @@ SOAK = [
         "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
         "record and its NAV where the guest's is (the second and third a "
         "LOST segment's fresh start). LANESHOTS=dir keeps the tunnel's "
-        "frames. Red: the poke's node + 2 in place of + 1 fails it (the "
-        "record and the gate)",
+        "frames. The first lane's START: VID's caches on every page say "
+        "TARGET and RANGE ------- by the end of the lane's first frame "
+        "(vid_contact, 13.3). Red: the poke's node + 2 in place of + 1 "
+        "fails it (the record and the gate); vid_contact's call a NOP "
+        "fails the start on VGA (4 frames)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
