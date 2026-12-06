@@ -53,7 +53,7 @@ SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 ADAPTERS = (("cga", "os8088_5150_cga_gla", "CGA"),
             ("herc", "os8088_5150_herc_gla", "lone Hercules"))
 RRMODS = ("rrvid", "rr3dh", "rrdbg", "rrflt", "rrsnd", "rrshl", "rrvp",
-          "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc")
+          "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc", "rrscr")
 FAILS = []
 
 

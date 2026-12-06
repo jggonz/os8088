@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk rrnav rrvidc
+RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk rrnav rrvidc rrscr
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
 # (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),
@@ -23731,7 +23731,7 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets
-$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc
 $(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
@@ -23771,7 +23771,12 @@ RRTEXT := $(RRGEN)/rrtext.bin
 $(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py apps/regulus/art/scantext.txt | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN)
-$(BUILD)/rrnav.bin: $(RRGEN)/rrtext.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc
+$(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
+	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
+# NAV's SCREENS (REGULUS-SPEC 17.21): a module of their own in slot M3 - the
+# panel's two forms, the hails, the map and the dock screen - sharing NAV's
+# equates, tables and arithmetic as SOURCE (rrnavq.inc, rrnav.inc, rrnavm.inc)
+$(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT)) --part-compress $(PKGZBFMT)

@@ -51,7 +51,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 RED, WARN = 90.0, 75.0
-SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2")
+SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3")
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # What the game may claim (REGULUS-SPEC 2): MEASURED on the machine the owner
 # named - 640KB, kern_big, SOUND.DRV (no Sound Blaster buffers), HDD.DRV,
@@ -64,8 +64,10 @@ SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # build.
 CEILING_KB = 440
 # Room one machine's cache should keep for the modules still to come: a
-# warning under it (the per-adapter video split, portraits, NAV's growth).
-CACHE_SPARE_KB = 16
+# warning under it (the per-adapter video split, portraits, NAV's growth,
+# the system generator). 24KB since RR_ABI 17 (the owner, 2026-12-06: the
+# rows are sized so that every machine keeps it).
+CACHE_SPARE_KB = 24
 # THE MACHINES: the alternates the door picks TOGETHER (regulus.asm rr_fly;
 # REGULUS-SPEC 7.4's table), by RRM_* name. The cache is simulated for these
 # and not for every product of the slots' alternates, which would pair what

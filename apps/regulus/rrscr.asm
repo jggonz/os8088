@@ -1,0 +1,342 @@
+; =============================================================================
+; os8088 - apps/regulus/rrscr.asm - REGULUS RUN's SCREENS module (slot M3)
+;
+; NAV's SCREENS (docs/REGULUS-SPEC.md 17.12, 17.21): the PANEL in both its
+; forms (the console form over the lower console, the viewfinder in mode
+; PANEL), the HAILS, the system MAP and the DOCK screen - Wave N6's code,
+; which was rrnav.asm's until RR_ABI 17 gave it a slot of its own so that
+; NAV proper keeps room to grow (the system generator, nav plan 18.4).
+;
+;   INIT    the glyphs, the panel and the link cleared
+;   FRAME   every row that has NAV has the screens, and their FRAME runs
+;           BEFORE NAV's: the keys that are not simulation (the queue's
+;           second reader, RRSV_KEY), then by the mode - SYSTEM and JUMP:
+;           the hails and the console form; MAP, DOCK, PANEL: the screen.
+;           Last, the hail it holds into the link for NAV's message line
+;
+; NAV and its screens never call each other (REGULUS-SPEC 3): they share
+; what they know of STATE as SOURCE (rrnavq.inc's equates, rrnav.py's tables
+; in rrnav.inc, the arithmetic in rrnavm.inc) and speak through the LINK in
+; SCENE (rrabi.inc RRSL_*): the hail for NAV's message line, the map's J and
+; its choice for NAV's next tick, a viewfinder just closed for NAV's next
+; SYSTEM frame, a viewfinder's planet for NAV's PANEL frame.
+;
+; DS = this module throughout (its bss, its tables, the glyphs), ES the card
+; or a shared segment as each routine says; the arithmetic runs with DS =
+; STATE and ES = ours, as rrnavm.inc's head says. The five rules (REGULUS-
+; SPEC 3): no kernel call, no call to another module, nothing through CS, no
+; banked segment.
+; =============================================================================
+    cpu 8086
+%include "rrabi.inc"
+%include "rrsimeq.inc"
+%include "rrnavq.inc"
+
+SC_VER      equ 0x0100          ; INFO's answer: RR_ABI 17's split
+
+    RR_MODULE RRM_SCR, RRS_M3
+        RR_VERB sc_init         ; 0 INIT
+        RR_VERB sc_exit         ; 1 EXIT
+        RR_VERB sc_info         ; 2 INFO
+        RR_VERB sc_test         ; 3 SELFTEST (nothing to test: CF = 0)
+        RR_VERB sc_test         ; 4 RRV_M_TICK (no row ticks the screens)
+        RR_VERB sc_frame        ; 5 RRV_M_FRAME
+    RR_VERBS_END
+
+sc_info:
+    mov ax, SC_VER
+    clc
+    retf
+sc_test:
+    clc
+    retf
+sc_exit:                        ; (no panel stands past the bracket)
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    mov [es:RRSI + RRSI_CONS], al
+    mov [es:RRSP + RRSP_SERIAL], al
+    clc
+    retf
+
+; =============================================================================
+; INIT
+; =============================================================================
+sc_init:
+    mov bx, 'SC'
+    RR_SVC RRSV_TRACE
+    push ds                     ; the 8x8 glyphs for the screens (N6)
+    pop es
+    mov di, nv_gly
+    RR_SVC RRSV_GLYPHS
+    mov es, [rr_ctx + RRC_SCENE]
+    xor ax, ax
+    mov [es:RRSI + RRSI_CONS], al
+    mov [es:RRSP + RRSP_SERIAL], al
+    mov [es:RRSP + RRSP_STING], al
+    mov di, RRSL                ; THE LINK: nothing held, nothing asked
+    mov cx, RRSL_SIZE / 2
+    cld
+    rep stosw
+    mov byte [es:RRSL + RRSL_VPOI], 0FFh
+    mov byte [nv_lhere], 0FEh   ; (where the flight starts: a hail too)
+    mov byte [nv_pdis], 0FFh
+    mov byte [nv_pdws], 0FFh
+    mov byte [nv_lmode], 0FFh
+    mov es, [rr_ctx + RRC_SDS]
+    mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
+    and al, RRDF_RESUME
+    mov [nv_rep + NVR_RESUME], al
+    mov byte [nv_rep + NVR_INIT], 1
+    clc
+    retf
+
+; =============================================================================
+; FRAME - the keys that are not simulation (17.5), then the mode's screen:
+; SYSTEM and JUMP the hails and the console form, MAP the map, DOCK the
+; dock screen, PANEL the viewfinder. COSMETIC: nothing here is in a block
+; =============================================================================
+sc_frame:
+    inc word [nv_rep + NVR_FRAMES]
+    mov [nv_now], dx            ; the tick counter (the notes' clock)
+    mov es, [rr_ctx + RRC_SDS]
+    mov bl, [es:RR_DBG_OFF + RRDB_MODE]
+    mov [nv_rep + NVR_MODE], bl
+    call nv_pgeo
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSP + RRSP_HOLD], 0
+    mov bl, [nv_rep + NVR_MODE] ; a mode entered: its screen afresh
+    cmp bl, [nv_lmode]
+    je .k0
+    mov [nv_lmode], bl
+    xor al, al
+    mov [nv_mst], al
+    mov [nv_dst], al
+    mov [nv_darm], al
+.k0:
+    mov byte [nv_kany], 0
+.k:
+    RR_SVC RRSV_KEY             ; the keys that are not simulation (17.5)
+    or ax, ax
+    jz .kx
+    mov byte [nv_kany], 1
+    inc word [nv_rep + NVR_KEYS]
+    mov [nv_rep + NVR_LAST], ax
+    mov bl, [nv_rep + NVR_MODE]
+    cmp bl, RRMO_SYSTEM
+    jne .k1
+    call nv_ksys
+    jmp short .k
+.k1:
+    cmp bl, RRMO_MAP
+    jne .k2
+    call nv_kmap
+    jmp short .k
+.k2:
+    cmp bl, RRMO_DOCK
+    jne .k3
+    call nv_kdock
+    jmp short .k
+.k3:
+    cmp bl, RRMO_PANEL
+    jne .k
+    call nv_kpanel
+    jmp short .k
+.kx:
+    cmp byte [nv_kany], 0       ; (a frame with no key arms a screen's keys)
+    jne .ka
+    mov byte [nv_darm], 1
+.ka:
+    cmp byte [G(RRG_MODE)], RRG_NOMODE
+    je .x
+    mov bl, [nv_rep + NVR_MODE]
+    cmp bl, RRMO_MAP
+    jne .f1
+    call nv_fmap
+    jmp short .x
+.f1:
+    cmp bl, RRMO_DOCK
+    jne .f2
+    call nv_fdock
+    jmp short .x
+.f2:
+    cmp bl, RRMO_PANEL
+    jne .f3
+    call nv_fpanel
+    jmp short .x
+.f3:
+    cmp bl, RRMO_SYSTEM
+    je .go
+    cmp bl, RRMO_JUMP
+    jne .x
+.go:
+    call nv_hupd                ; the hails, the console form (N6)
+    call nv_cupd
+.x:
+    mov es, [rr_ctx + RRC_SCENE]    ; THE LINK: the hail held, for NAV's
+    mov ax, [nv_hk]             ; message line this same frame (<NAME>
+    mov [es:RRSL + RRSL_HK], ax ; C:ANSWER once it is raised)
+    mov al, [nv_hsaid]
+    mov [es:RRSL + RRSL_HSAID], al
+    clc
+    retf
+
+; --- the arithmetic NAV and the screens share (rrnavm.inc's head) -----------
+%include "rrnavm.inc"
+
+; --- data: rrnav.py's tables and the pack, the TEXT part's labels, R3D's
+; geometry; then the screens themselves -------------------------------------
+%include "rrnav.inc"
+%include "rrgeom.inc"
+%include "rrtext.inc"
+%include "rrnavp.inc"
+%include "rrnavp2.inc"
+%include "rrnavp3.inc"
+
+; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
+; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss
+nv_rep      equ rr_image_end
+nv_now      equ nv_rep + NVR_SIZE   ; dw the frame's tick counter
+nv_lmode    equ nv_now + 2          ; db the mode at the last FRAME
+nv_kany     equ nv_lmode + 1        ; db a key this frame
+; THE SCREENS' bss (N6: rrnavp*.inc)
+nv_fmt      equ nv_kany + 1
+nv_cpb      equ nv_fmt + 1
+nv_bsh      equ nv_cpb + 1
+nv_pink     equ nv_bsh + 1
+nv_ppap     equ nv_pink + 1
+nv_ik       equ nv_ppap + 1
+nv_pp       equ nv_ik + 1
+nv_lfont    equ nv_pp + 1
+nv_link1    equ nv_lfont + 1
+nv_link2    equ nv_link1 + 1
+nv_lpap     equ nv_link2 + 1
+nv_lskip    equ nv_lpap + 1
+nv_fstg     equ nv_lskip + 1
+nv_fpara    equ nv_fstg + 1
+nv_fany     equ nv_fpara + 1
+nv_fdraw    equ nv_fany + 1
+nv_fstop    equ nv_fdraw + 1
+nv_fopt     equ nv_fstop + 1
+nv_tdm      equ nv_fopt + 1
+nv_pnpg     equ nv_tdm + 1
+nv_ppage    equ nv_pnpg + 1
+nv_pchoice  equ nv_ppage + 1
+nv_pnopt    equ nv_pchoice + 1
+nv_pform    equ nv_pnopt + 1
+nv_psit     equ nv_pform + 1
+nv_ppoi     equ nv_psit + 1
+nv_pkind    equ nv_ppoi + 1
+nv_pkid     equ nv_pkind + 1
+nv_pser     equ nv_pkid + 1
+nv_vst      equ nv_pser + 1
+nv_fbase    equ nv_vst + 1
+nv_cdir     equ nv_fbase + 1
+nv_pgen     equ nv_cdir + 1
+nv_pdis     equ nv_pgen + 1
+nv_lhere    equ nv_pdis + 1
+nv_lcon     equ nv_lhere + 1
+nv_hsaid    equ nv_lcon + 1
+nv_tfr      equ nv_hsaid + 1
+nv_ffr      equ nv_tfr + 1
+nv_dsc      equ nv_ffr + 1
+nv_dnb      equ nv_dsc + 1
+nv_dnr      equ nv_dnb + 1
+nv_dnp      equ nv_dnr + 1
+nv_dpb      equ nv_dnp + 1
+nv_drr      equ nv_dpb + 1
+nv_dst      equ nv_drr + 1
+nv_darm     equ nv_dst + 1
+nv_mst      equ nv_darm + 1
+nv_mcho     equ nv_mst + 1
+nv_mold     equ nv_mcho + 1
+nv_mrw      equ nv_mold + 1
+nv_mpt      equ nv_mrw + 1
+nv_mil      equ nv_mpt + 1
+nv_pc       equ nv_mil + 1
+nv_pxor     equ nv_pc + 1
+nv_pad      equ nv_pxor + 1
+nv_bmask    equ nv_pad + 1
+nv_stride   equ nv_bmask + 2
+nv_pg0      equ nv_stride + 2
+nv_pg1      equ nv_pg0 + 2
+nv_ly       equ nv_pg1 + 2
+nv_cols     equ nv_ly + 2
+nv_px       equ nv_cols + 2
+nv_py       equ nv_px + 2
+nv_pw       equ nv_py + 2
+nv_ph       equ nv_pw + 2
+nv_psrc     equ nv_ph + 2
+nv_psst     equ nv_psrc + 2
+nv_r        equ nv_psst + 2
+nv_s        equ nv_r + 2
+nv_rows     equ nv_s + 2
+nv_lw       equ nv_rows + 2
+nv_lr0      equ nv_lw + 2
+nv_lpt      equ nv_lr0 + 2
+nv_lsplit   equ nv_lpt + 2
+nv_fsi      equ nv_lsplit + 2
+nv_fval     equ nv_fsi + 2
+nv_fcw      equ nv_fval + 2
+nv_flab     equ nv_fcw + 2
+nv_ttl      equ nv_flab + 2
+nv_tlo      equ nv_ttl + 2
+nv_fskip    equ nv_tlo + 2
+nv_bx       equ nv_fskip + 2
+nv_by       equ nv_bx + 2
+nv_bw       equ nv_by + 2
+nv_bn       equ nv_bw + 2
+nv_ppic     equ nv_bn + 2
+nv_lvn      equ nv_ppic + 2
+nv_sv       equ nv_lvn + 2
+nv_cseg     equ nv_sv + 2
+nv_cbk      equ nv_cseg + 2
+nv_cofs     equ nv_cbk + 2
+nv_crem     equ nv_cofs + 2
+nv_pt0      equ nv_crem + 2
+nv_hk       equ nv_pt0 + 2
+nv_hdue     equ nv_hk + 2
+nv_qsi      equ nv_hdue + 2
+nv_mt       equ nv_qsi + 2
+nv_mc       equ nv_mt + 2
+nv_ms       equ nv_mc + 2
+nv_fa       equ nv_ms + 2
+nv_fcx      equ nv_fa + 2
+nv_fcy      equ nv_fcx + 2
+nv_dcx      equ nv_fcy + 2
+nv_dy       equ nv_dcx + 2
+nv_dsrc     equ nv_dy + 2
+nv_dyy      equ nv_dsrc + 2
+nv_dlen     equ nv_dyy + 2
+nv_ml0      equ nv_dlen + 2
+nv_mcy      equ nv_ml0 + 2
+nv_mz       equ nv_mcy + 2
+nv_mrisk    equ nv_mz + 2
+nv_mjt      equ nv_mrisk + 2
+nv_mrng     equ nv_mjt + 2
+nv_mq       equ nv_mrng + 2
+nv_qx       equ nv_mq + 2
+nv_qy       equ nv_qx + 2
+nv_qx2      equ nv_qy + 2
+nv_cx0      equ nv_qx2 + 2
+nv_cy0      equ nv_cx0 + 2
+nv_cr       equ nv_cy0 + 2
+nv_lx0      equ nv_cr + 2
+nv_ly0      equ nv_lx0 + 2
+nv_ldx      equ nv_ly0 + 2
+nv_ldy      equ nv_ldx + 2
+nv_cgat     equ nv_ldy + 2
+nv_tb       equ nv_cgat + 16
+nv_nbuf     equ nv_tb + 34
+nv_dbuf     equ nv_nbuf + 10
+nv_lvb      equ nv_dbuf + 32
+nv_mblk     equ nv_lvb + 64
+nv_zero     equ nv_mblk + 128
+nv_lmask    equ nv_zero + 90
+nv_gly      equ nv_lmask + 768
+nv_ppid     equ nv_ppic + 1
+nv_cgak     equ nv_gly + 512         ; dw nv_cgat's colours (nv_ik, nv_pp)
+nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
+nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
+nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
+SC_BSS      equ nv_pdw0 + 2 - rr_image_end
+    RR_MODULE_END SC_BSS

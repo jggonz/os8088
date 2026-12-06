@@ -2,7 +2,8 @@
 ; os8088 - apps/regulus/rrnavp.inc - NAV's SCREENS (Wave N6): the PANEL of
 ; REGULUS-SPEC 17.12 in both its forms, the system MAP and the DOCK screen.
 ;
-; %included by rrnav.asm. NAV OWNS THE PANEL: the CONSOLE form is drawn here
+; %included by rrscr.asm, NAV's SCREENS module (slot M3, REGULUS-SPEC
+; 17.21: until RR_ABI 17 they were rrnav.asm's). THE SCREENS OWN THE PANEL: the CONSOLE form is drawn here
 ; over the lower console's two blocks (their pixels saved first, in MODELS
 ; above the panel text, and put back at the close), while VID leaves the
 ; instruments in them alone (RRSI_CONS); the VIEWFINDER form takes the 3D
@@ -104,8 +105,6 @@ nv_s_comm:  db 'COMM ', 0
 nv_s_hint:  db 'S:CLOSE  PGDN:MORE', 0
 nv_s_hint2: db 'UP/DN  ENTER:CHOOSE', 0
 nv_s_hint3: db 'ENTER OR ESC: LEAVE', 0
-nv_s_answ:  db ' C:ANSWER', 0
-nv_s_krag:  db 'KRAG', 0
 nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
 nv_s_mfoot: db 'ARROWS:SELECT  J:ENGAGE  M:BACK', 0
@@ -137,16 +136,6 @@ nv_pgeo:
 .c:
     mov [nv_cols], si
     mov [nv_cpb], bl
-    mov ax, NV_STREAK_T_HERC    ; the jump's streaks' end, by adapter
-    cmp bl, 2
-    jne .k1
-    mov ax, NV_STREAK_T_CGA
-.k1:
-    cmp si, nv_colp
-    jne .k2
-    mov ax, NV_STREAK_T_P16
-.k2:
-    mov [nv_strk], ax
     mov al, [G(RRG_BANKS)]
     xor ah, ah
     dec ax

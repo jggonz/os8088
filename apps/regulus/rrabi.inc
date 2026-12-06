@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 16          ; the spine refuses a module built with another
+RR_ABI          equ 17          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -59,7 +59,12 @@ RR_ABI          equ 16          ; the spine refuses a module built with another
                                 ; RRA_LARGE, the TEXT part in MODELS, the cache's
                                 ; row 1 40KB; 16: the DEBRIS FIELD drawn by the
                                 ; renderer - RRSF_FIELD, the RRSC_FIELD records
-                                ; after the marks (REGULUS-SPEC 12.10.7)
+                                ; after the marks (REGULUS-SPEC 12.10.7); 17:
+                                ; slot M3 and NAV's SCREENS a module of their
+                                ; own (RRM_SCR), the slot table re-tuned (V 20,
+                                ; W2 44), the cache's rows 64 + 56, the debug
+                                ; block's ninth slot, RRMF_KEYM3, the NAV LINK
+                                ; record in SCENE (RRSL, REGULUS-SPEC 17.21)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -92,6 +97,9 @@ RRM_R3DH        equ 16          ; slot W2  ...and its 1bpp build onto the HIDDEN
 RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA):
                                 ;          the door loads it IN PLACE OF RRM_VID
                                 ;          where R3DC draws (REGULUS-SPEC 13)
+RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
+                                ;          the hails, the map and the dock
+                                ;          screen (REGULUS-SPEC 17.21)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -106,16 +114,20 @@ RRS_X1          equ 5
 RRS_X2          equ 6
 RRS_M2          equ 7           ; the SECOND mode slot: a mode module that runs
                                 ; BESIDE the world and M1 (NAV; later MIS)
-RR_NSLOT        equ 8
+RRS_M3          equ 8           ; the THIRD: NAV's screens (SCR), beside NAV
+RR_NSLOT        equ 9
 
-RRS_V_KB        equ 16
+; the sizes are BUDGETS, tuned here (overall plan 4.3): re-tuned at RR_ABI 17
+; so that every module is under the 75% the gate warns at (REGULUS-SPEC 2)
+RRS_V_KB        equ 20
 RRS_W1_KB       equ 28
-RRS_W2_KB       equ 32
+RRS_W2_KB       equ 44
 RRS_M1_KB       equ 24
 RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
 RRS_M2_KB       equ 24
+RRS_M3_KB       equ 20
 RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
@@ -173,9 +185,12 @@ RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 ; disk. A row is one segment: <= 64. An image lies whole in one row.
 ; tools/rrbudget.py places one machine's modules as the door does and fails
 ; the build when its PIN set and its largest KEEP module do not fit.
+; Sized (RR_ABI 17, the owner's 2026-12-06 direction) so that EVERY machine
+; keeps at least rrbudget's CACHE_SPARE_KB (24) spare beside all it loads:
+; the tightest, Hercules + colour, holds 86,864 and keeps 27,824.
 RR_NCROW        equ 2
-RR_CACHE0_KB    equ 56
-RR_CACHE1_KB    equ 40
+RR_CACHE0_KB    equ 64
+RR_CACHE1_KB    equ 48
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
                                 ; first, never evicted
@@ -364,6 +379,26 @@ RRPF_CONSOLE    equ 1           ; in the cockpit's lower console; the view,
 RRPF_VIEW       equ 2           ; the VIEWFINDER: takes the 3D view, the
                                 ; simulation stands still (mode RRMO_PANEL)
 RRSPF_CHOICE    equ 1           ; the entry ends in options: an answer is owed
+; THE NAV LINK (REGULUS-SPEC 17.21): what NAV (slot M2) and its SCREENS (slot
+; M3) say to each other, two modules that never call each other. In SCENE
+; after the panel record. The screens' FRAME runs before NAV's in every row
+; that has both, so a cell written there is read by NAV the same frame
+RRSL            equ 1536        ; its offset in SCENE
+RRSL_HK         equ 0           ; dw the hail the screens hold: db its kind
+                                ;   (RRT_TK_*, 0 none), db its entry
+RRSL_HSAID      equ 2           ; db 1: it is RAISED - NAV's message line says
+                                ;   <NAME> C:ANSWER
+RRSL_MJUMP      equ 3           ; db 1: the map's J - NAV's next TICK takes
+RRSL_MCHO       equ 4           ;   db the choice as the selection, an EVENT
+RRSL_VBACK      equ 5           ; db 1: a viewfinder just closed - NAV's next
+                                ;   SYSTEM frame ends R3D's window (nv_vend)
+RRSL_VPOI       equ 6           ; db a PLANET for the viewfinder: NAV's PANEL
+                                ;   frame writes its backdrop (0FFh none)...
+RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
+RRSL_SIZE       equ 10
+%if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
+ %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
+%endif
 %if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_KB * 1024
  %error "rrabi: the NAV extension or the panel record leaves SCENE"
 %endif
@@ -709,9 +744,9 @@ RRSV_SNDWAKE    equ 14          ; BL = an RRSEG_* (0FFh none), DI = an offset:
 RRSV_KEY        equ 15          ; -> AX = the next key the frames took from the
                                 ;   BIOS ring (int 16h's AX), 0 = none. Each MODE
                                 ;   SLOT has its own place in the queue (the
-                                ;   caller is told by its DS): M1 and M2 each see
+                                ;   caller is told by its DS): M1 and M3 each see
                                 ;   every key once. The queue is the mode's OWNER
-                                ;   slot's to empty (M1; M2 under RRMF_KEYM2): the
+                                ;   slot's to empty (M1; M3 under RRMF_KEYM3): the
                                 ;   other reads what is there in its own stage of
                                 ;   the frame. Only in a mode with RRMF_KEYS
 RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
@@ -824,20 +859,23 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 44          ; RR_NSLOT x db: its occupant's RRM_*
-RRDB_FSXM       equ 52          ; db the FSXM_* mode, RRG_NOMODE outside
-RRDB_CROSS      equ 53          ; db boundary crossings, the last whole frame
-RRDB_NTICK      equ 54          ; db ticks the last frame caught up
-RRDB_NMOD       equ 55          ; db rows of the module directory (and of RRDB_CDIR)
-RRDB_MB         equ 56          ; the mailbox, RRMB_*
-RRDB_TRACE      equ 66          ; dw RRSV_TRACE's last word
-RRDB_INFO       equ 68          ; dw the INFO record's offset in this segment
+RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_*
+RRDB_FSXM       equ 55          ; db the FSXM_* mode, RRG_NOMODE outside
+RRDB_CROSS      equ 56          ; db boundary crossings, the last whole frame
+RRDB_NTICK      equ 57          ; db ticks the last frame caught up
+RRDB_NMOD       equ 58          ; db rows of the module directory (and of RRDB_CDIR)
+RRDB_MB         equ 60          ; the mailbox, RRMB_*
+RRDB_TRACE      equ 70          ; dw RRSV_TRACE's last word
+RRDB_INFO       equ 72          ; dw the INFO record's offset in this segment
                                 ;    (RRI_*: what RRSV_INFO answers a module)
-RRDB_CDIR       equ 70          ; dw the cache directory's (RRCD_*)
-RRDB_CTOP       equ 72          ; RR_NCROW x dw: paragraphs used of each cache row
-RRDB_MDIR       equ 76          ; dw the module directory's offset: RRDB_NMOD rows
+RRDB_CDIR       equ 74          ; dw the cache directory's (RRCD_*)
+RRDB_CTOP       equ 76          ; RR_NCROW x dw: paragraphs used of each cache row
+RRDB_MDIR       equ 80          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
-RRDB_SIZE       equ 80
+RRDB_SIZE       equ 82
+%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR != RRDB_CTOP + 2 * RR_NCROW
+ %error "rrabi: the debug block's slot and cache arrays overlap their neighbours"
+%endif
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
                                 ; rate periods the sound service point has not
                                 ; taken (REGULUS-SPEC 9, 14.2). Modules READ it
@@ -1015,7 +1053,8 @@ RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules
 RRMF_VSET       equ 4           ; entered inside the bracket: the video mode
                                 ; is set afresh and VID draws its cockpit
-RRMF_KEYM2      equ 8           ; the key queue's owner is slot M2, not M1
+RRMF_KEYM3      equ 8           ; the key queue's owner is slot M3 (NAV's
+                                ; screens), not M1 - REGULUS-SPEC 17.21
 RRMF_CKPT       equ 16          ; its frame keeps VID's cockpit as a VSET mode
                                 ; drew it: a VSET mode entered from it sets no
                                 ; video mode (JUMP -> SYSTEM, Wave N4)

@@ -622,8 +622,10 @@ dg_row6:
     xor bx, bx
 .l:
     push bx
-    cmp bl, RRS_X2                  ; (REC is not built, and eight slots do
-    je .sk                          ; not fit the row's 40 cells)
+    cmp bl, RRS_X1                  ; (X1 is DBG itself, REC is not built
+    je .sk                          ; for X2, and nine slots do not fit the
+    cmp bl, RRS_X2                  ; row's 40 cells)
+    je .sk
     shl bx, 1
     mov ax, [dg_slotn + bx]
     stosb
@@ -981,8 +983,8 @@ dg_m7:      db 'JUMP', 0
 dg_m8:      db 'MAP', 0
 dg_m9:      db 'DOCK', 0
 dg_m10:     db 'PANEL', 0
-dg_slotn:   db 'V.W1W2M1S.X1X2M2??'   ; by RRS_*: two characters ('.' = one)
-dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', '????'
+dg_slotn:   db 'V.W1W2M1S.X1X2M2M3??'   ; by RRS_*: two characters ('.' = one)
+dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', 'TF??', 'TF??', '????'
                                     ; by slot, verbs 4..7: V's PRESENT, HUD,
                                     ; PICK, SETUP; W1's and M1's TICK and
                                     ; FRAME; W2's DRAW; S's SERVICE; the taps

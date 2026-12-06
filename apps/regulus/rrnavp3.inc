@@ -1,6 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrnavp3.inc - NAV's SCREENS, part three (Wave N6):
-; the DOCK screen (17.10's placeholder) and the system MAP (M). DS = this
+; the DOCK screen (17.10's placeholder) and the system MAP (M), in
+; rrscr.asm (slot M3, 17.21). DS = this
 ; module throughout
 ; =============================================================================
 
@@ -486,9 +487,8 @@ nv_minfo:
     push ds
     mov ax, ds
     mov ds, [rr_ctx + RRC_STATE]
-    mov es, ax
-    mov [NP_OWN], ax
-    call nv_mcalc
+    mov es, ax                  ; (ES = ours for the arithmetic's tables,
+    call nv_mcalc               ; rrnavm.inc: NAV's NP_OWN is NAV's)
     pop ds
     mov [nv_mrisk], dx
     mov [nv_mjt], cx
@@ -892,9 +892,10 @@ nv_kmap:
     call nv_mover
     jmp nv_gcoff
 .jump:
-    mov byte [nv_mjump], 1      ; ENGAGE: the first tick back makes nv_mcho
-                                ; the selection, as an EVENT, and gets a J
-                                ; (nv_tick; 17.14)
+    mov es, [rr_ctx + RRC_SCENE]    ; ENGAGE: the first tick back makes the
+    mov al, [nv_mcho]           ; choice the selection, as an EVENT, and
+    mov [es:RRSL + RRSL_MCHO], al   ; gets a J (NAV's nv_tick, the link:
+    mov byte [es:RRSL + RRSL_MJUMP], 1  ; 17.14, 17.21)
 .back:
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ

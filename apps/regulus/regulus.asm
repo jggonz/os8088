@@ -66,7 +66,7 @@ RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
 RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
 RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
-RR_ROW_ART      equ RR_ROW_MOD + 12         ; ...and the ART (13.5)
+RR_ROW_ART      equ RR_ROW_MOD + 13         ; ...and the ART (13.5)
 RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT, the last (17.12)
 RR_TEXT_MAX     equ 5120                    ; MODELS' bytes the TEXT may use (with
                                             ; the loader's room: rrtext.py's MAXSIZE)
@@ -698,13 +698,13 @@ rr_input:
 .kd:
     mov [rr_inp], dx
     ; THE KEY QUEUE (REGULUS-SPEC 6.2): what its OWNER slot has read goes -
-    ; M1's, or M2's in a mode with RRMF_KEYM2 - and the other mode slot's
+    ; M1's, or M3's in a mode with RRMF_KEYM3 - and the other mode slot's
     ; place moves down with it
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh
     mov al, [rr_modeflg + bx]
     xor bx, bx
-    test al, RRMF_KEYM2
+    test al, RRMF_KEYM3
     jz .own
     inc bx
 .own:
@@ -2105,9 +2105,9 @@ rr_dwrite:
 .x:
     ret
 rr_sv_key:                      ; the caller's next key of the queue, 0 none:
-    xor bx, bx                  ; slot M2 has a place of its own in it, every
+    xor bx, bx                  ; slot M3 has a place of its own in it, every
     mov ax, [bp - 2]            ; other caller M1's (REGULUS-SPEC 6.2). The
-    cmp ax, [rr_segd + RRS_M2 * 2] ; caller is told by its DS
+    cmp ax, [rr_segd + RRS_M3 * 2] ; caller is told by its DS
     jne .m1
     inc bx
 .m1:
@@ -2343,7 +2343,7 @@ rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
-    db RRS_M2_KB
+    db RRS_M2_KB, RRS_M3_KB
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
@@ -2351,8 +2351,8 @@ rr_ccap:    dw RR_CACHE0_KB * 64, RR_CACHE1_KB * 64 ; the cache rows, paragraphs
 %if ($ - rr_ccap) != RR_NCROW * 2 || RR_CACHE0_KB > 64 || RR_CACHE1_KB > 64
  %error "rr_ccap: a size per cache row, and a row is one segment"
 %endif
-rr_kslot:   db RRS_M1 * 2 + 1, RRS_M2 * 2 + 1   ; the key queue's owner: rr_slnv's
-                                                ; offset of its id, M1 then M2
+rr_kslot:   db RRS_M1 * 2 + 1, RRS_M3 * 2 + 1   ; the key queue's owner: rr_slnv's
+                                                ; offset of its id, M1 then M3
 
 ; rr_mfind - AL = a module id -> SI = its directory row; CF=1 none. Keeps
 ; every other register
@@ -2423,6 +2423,7 @@ rr_mdir:
     db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_PIN | RRMC_ALT
     db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_KEEP
     db RRM_VIDC, RRS_V,  RR_ROW_MOD + 11, RRMC_PIN | RRMC_ALT
+    db RRM_SCR,  RRS_M3, RR_ROW_MOD + 12, RRMC_KEEP
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE   ; (rr_cdir: an entry a row)
     db 0
 
@@ -2481,20 +2482,20 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_KEYS | RRMF_VSET    ; the demo
     db RRMF_KEYS | RRMF_VSET    ; system
     db RRMF_KEYS | RRMF_CKPT    ; jump (entered from SYSTEM: the cockpit stands)
-    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; the map
-    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; docked
-    db RRMF_KEYS | RRMF_KEYM2 | RRMF_CKPT ; the panel (the cockpit stands:
-                                ; NAV puts its message slot back, R3D's
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM3 ; the map
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM3 ; docked
+    db RRMF_KEYS | RRMF_KEYM3 | RRMF_CKPT ; the panel (the cockpit stands:
+                                ; SCR puts its message slot back, R3D's
                                 ; window ends with a packet's w 0 - N6)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0 ; flight needs, in
-%endmacro                       ; every row - and never NAV (slot M2 as it is)
-%macro RR_ALLN 0                ; ...and of a SYSTEM's: the same and NAV
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV
-%endmacro
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0 ; flight needs,
+%endmacro                       ; in every row - never NAV (M2, M3 as they are)
+%macro RR_ALLN 0                ; ...and of a SYSTEM's: the same, NAV and its
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV, RRM_SCR
+%endmacro                       ; screens (REGULUS-SPEC 17.21)
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
 rr_msetup:                      ; ship to turn and draws its own screen
     RR_ALL
@@ -2538,6 +2539,7 @@ rr_msystem:                     ; flying in a system: NAV ticks FIRST (its
     db RRS_W1, RRV_W1_TICK
     db 0FFh
     db RRS_W1, RRV_W1_FRAME     ; FLT's packet...
+    db RRS_M3, RRV_M_FRAME      ; the screens: the keys, the hails, the form
     db RRS_M2, RRV_M_FRAME      ; ...and NAV's markers into it
     db RRS_W2, RRV_W2_DRAW
     db RRS_V, RRV_V_HUD
@@ -2551,23 +2553,25 @@ rr_mjump:                       ; a jump: NAV writes the whole packet. FLT
     db 0FFh                     ; request lands between FRAMES, so who ticks
                                 ; must not depend on the row (REGULUS-SPEC
                                 ; 17.7, Wave N4)
+    db RRS_M3, RRV_M_FRAME      ; (the screens before NAV: 17.21)
     db RRS_M2, RRV_M_FRAME
     db RRS_W2, RRV_W2_DRAW
     db RRS_V, RRV_V_HUD
     db RRS_V, RRV_V_PRESENT
     db RRS_M1, RRV_M_FRAME
     db 0FFh
-rr_mmap:                        ; the map and an interaction's screen: NAV
-rr_mdock:                       ; draws the card itself; nothing ticks, and
-    RR_ALLN                     ; the keys are NAV's (RRMF_KEYM2)
+rr_mmap:                        ; the map and an interaction's screen: the
+rr_mdock:                       ; screens draw the card themselves; nothing
+    RR_ALLN                     ; ticks, and the keys are theirs (RRMF_KEYM3)
     db 0FFh
-    db RRS_M2, RRV_M_FRAME
+    db RRS_M3, RRV_M_FRAME
     db 0FFh
 rr_mpanel:                      ; THE PANEL (REGULUS-SPEC 17.12): a text
     RR_ALLN                     ; facility whose placement is not decided.
     db 0FFh                     ; This row hosts the kind that takes the VIEW:
-    db RRS_M2, RRV_M_FRAME      ; its owner writes the packet (a sub-window
-    db RRS_W2, RRV_W2_DRAW      ; object, or nothing), nothing ticks, no HUD
+    db RRS_M3, RRV_M_FRAME      ; its owner writes the packet (a sub-window
+    db RRS_M2, RRV_M_FRAME      ; object, or nothing - a planet's backdrop
+    db RRS_W2, RRV_W2_DRAW      ; NAV's, RRSL_VPOI), nothing ticks, no HUD
     db RRS_V, RRV_V_PRESENT
     db 0FFh
 
@@ -2599,27 +2603,29 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 5  slot X1
       OS88_PART OP_SEG, OP_ZERO, RRS_X2_KB          ; 6  slot X2
       OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 7  slot M2
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 8  STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 9  SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 10 COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 11 TABLES
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 12 MODELS
-      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE0_KB     ; 13 the module cache, row 0
-      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE1_KB     ; 14 ...and row 1
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rr3dh.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrdbg.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrflt.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrsnd.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rrshl.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrvp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dc.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rr3dp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rr3dk.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rrnav.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rrvidc.bin
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 27 the ART (rr_artld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 28 the TEXT (rr_artld)
+      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 8  slot M3
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 9  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 10 SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 11 COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 12 TABLES
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 13 MODELS
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE0_KB     ; 14 the module cache, row 0
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE1_KB     ; 15 ...and row 1
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvid.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rr3dh.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrdbg.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrflt.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rrsnd.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrshl.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrvp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rr3dc.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rr3dp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rr3dk.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rrnav.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 27 build/rrvidc.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 28 build/rrscr.bin
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 29 the ART (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 30 the TEXT (rr_artld)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -2653,7 +2659,7 @@ RRVAR rr_ts0, 2                 ; ...and the clock's low word as one began
 RRVAR rr_inp, 2                 ; the tick's input word
 RRVAR rr_omode, 1               ; the mode rr_setmode left
 RRVAR rr_kn, 1                  ; keys queued for the mode modules (RRSV_KEY)
-RRVAR rr_kc, 2                  ; ...how many of them slot M1 has read, and M2
+RRVAR rr_kc, 2                  ; ...how many of them slot M1 has read, and M3
 RRVAR rr_kfl, 2                 ; this frame: db the mode's RRMF_*, db rr_slnv's
                                 ; offset of the queue's owner's id
 RRVAR rr_kq, RR_NKEY * 2 + RR_NKEY * 2  ; (and the tail rr_input's move reads)

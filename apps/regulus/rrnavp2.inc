@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrnavp2.inc - NAV's SCREENS, part two (Wave N6): the
 ; entry, the console form, the viewfinder, the hails, the keys, the dock
-; screen and the map. %included by rrnav.asm after rrnavp.inc; DS = this
+; screen and the map. %included by rrscr.asm after rrnavp.inc; DS = this
 ; module throughout (rrnavp.inc's head says why)
 ; =============================================================================
 
@@ -946,10 +946,10 @@ nv_vclose:
     mov byte [nv_cdir], 1
     call nv_mxfer
 .n:
-    mov byte [nv_vback], 1
     mov byte [nv_vst], 0
     mov byte [nv_pform], 0
     mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_VBACK], 1  ; (NAV's word: the link, 17.21)
     mov byte [es:RRSP + RRSP_SERIAL], 0
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
@@ -1312,7 +1312,9 @@ nv_cosf:
 
 ; nv_vplanet - a PLANET (or the sun) in the window: the backdrop NAV's
 ; SYSTEM frame would make of it (its ink, its night, its PHASE from where
-; you are - nv_bdw), set dead ahead in the window at a tangent that fills it
+; you are), set dead ahead in the window at a tangent that fills it. NAV
+; makes it (nv_vpserve), in its own FRAME after this one: asked in the link
+; (RRSL_VPOI, RRSL_VTAN - 17.21)
 nv_vplanet:
     call nv_vsub
     mov si, [nv_ly]             ; t = (rows / 2 - 4) x 4096 / FY
@@ -1323,30 +1325,10 @@ nv_vplanet:
     mul cx
     div word [G(RRG_FY)]
     mov [nv_mt], ax
-    mov bl, [nv_ppoi]
-    push ds
-    mov cx, ds
-    mov ds, [rr_ctx + RRC_STATE]
-    mov [NP_OWN], cx
-    push bx
-    call nv_dirs0
-    pop bx
-    jc .x
-    xor bh, bh
-    call nv_dptr                ; NP_D = its direction as displayed
-    mov di, NP_D
-    call nv_cp3
-    mov es, [NP_OWN]
-    mov ax, [es:nv_mt]
-    mov es, [es:rr_ctx + RRC_SCENE]
-    mov di, 6                   ; the light as displayed
-    call nv_bdw
-    xor ax, ax                  ; dead ahead in the window
-    mov [es:RRSC_BD + RRSB_BLOB + RRSD_DIR], ax
-    mov [es:RRSC_BD + RRSB_BLOB + RRSD_DIR + 2], ax
-    mov word [es:RRSC_BD + RRSB_BLOB + RRSD_DIR + 4], 16384
-.x:
-    pop ds
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_VTAN], ax
+    mov al, [nv_ppoi]
+    mov [es:RRSL + RRSL_VPOI], al
     ret
 
 ; nv_ppick - the PICTURE of the entry just read (nv_ppic, as the entry says
