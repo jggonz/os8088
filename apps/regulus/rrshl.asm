@@ -1438,15 +1438,15 @@ sh_save:
     mov [sh_sbuf + 16], ax
     xor ax, ax
     mov [sh_sbuf + 18], ax
-    mov [sh_sbuf + 26], ax
+    mov [sh_sbuf + 24], ax          ; (the stream's length is a DWORD at 22)
     mov [sh_sbuf + 28], ax
     mov [sh_sbuf + 30], ax
-    mov cx, [sh_ylen]               ; the system record: its length, CRC
-    mov [sh_sbuf + 24], cx
-    jcxz .ny2
-    mov si, sh_sbuf + 32 + FSIM_START
-    call sh_crc
-    mov [sh_sbuf + 26], dx
+    mov cx, [sh_ylen]               ; the system record: its length, CRC -
+    mov [sh_sbuf + 26], cx          ; the head's spare bytes 26 and 28
+    jcxz .ny2                       ; (rrsim RRC_HEAD; they were written at
+    mov si, sh_sbuf + 32 + FSIM_START   ; 24 and 26 until 2026-12-06, which
+    call sh_crc                     ; no file showed: none had a record)
+    mov [sh_sbuf + 28], dx
 .ny2:
     mov ax, [sh_send]
     sub ax, sh_sbuf + 32 + FSIM_START
