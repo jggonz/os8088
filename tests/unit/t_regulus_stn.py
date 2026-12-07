@@ -8,7 +8,7 @@ Host only, no MartyPC. The module is laid at a paragraph with a STATE of its
 own holding H4's staging of the RUN block v3 (rrabi.inc RRST_RUN3: the ship
 record, the credits, the hold) and the head's seed, jumps and kills; the
 geometry record is a 320 x 200 CGA's (the 'lo' form) or a lone Hercules's
-('herc'). The drawing is a `ret` (st_blit, st_put, st_rcopy): every text
+('herc'). The drawing is a `ret` (st_blit, st_hrow, st_rcopy): every text
 row reaches STN's ROW CACHES before it is put (st_tput writes the cache and
 then the run), so the row reads the caches - the card's text, by
 construction - and the cells' own text through st_cell's canvas words is
@@ -66,7 +66,7 @@ K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
-STUBS = ("st_blit", "st_put", "st_rcopy")
+STUBS = ("st_blit", "st_hrow", "st_rcopy")
 KEYS = {"up": 0x4800, "down": 0x5000, "left": 0x4B00, "right": 0x4D00,
         "esc": 0x011B, "enter": 0x1C0D, "tab": 0x0F09, "e": 0x1265, "y": 0x1579, "n": 0x316E}
 R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
@@ -100,8 +100,8 @@ class Lst(object):
             if re.search(r"\s%s:" % re.escape(after), ln):
                 start = True
             if start and re.search(pat, ln):
-                m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)", ln)
-                return int(m.group(1), 16), bytes.fromhex(m.group(2))
+                m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]()]+)", ln)
+                return int(m.group(1), 16), bytes.fromhex(re.sub(r"[\[\]()]", "", m.group(2)))
         raise SystemExit("t_regulus_stn: no %r after %s" % (pat, after))
 
 

@@ -609,21 +609,24 @@ vid_hud:
     clc
     retf
 
-; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form owns the
-; lower console's blocks (REGULUS-SPEC 17.12) the round robin counts the
-; last RP_NBLOCK instruments - the blocks' - out, and starts again on every
-; page; NAV puts the blocks' pixels back as they were before it gives them
-; back, so the caches stay true
+; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form - the
+; COMPACT SCAN - owns the lower console's right block (REGULUS-SPEC 17.12)
+; the round robin counts the last RP_NBLOCK instruments - the block's - out,
+; and the urgent pass its last RP_NUNDER (WARN and LOCK lie under it too),
+; and starts again on every page; NAV puts the block's pixels back as they
+; were before it gives it back, so the caches stay true - and the urgent
+; ones are looked at again at once (a lock that came meanwhile)
 vid_cons:
     mov [vid_cown], al
+    mov byte [vid_upend], 7
     mov si, [vid_ph]
     mov al, [si + RPH_NINST]
     mov ah, [si + RPH_NURG]
     cmp byte [vid_cown], 0
     je .s
     sub al, RP_NBLOCK
-    dec ah                          ; (the ROUTING, the last urgent one, lies
-.s:                                 ; under the form too: it waits for it)
+    sub ah, RP_NUNDER
+.s:
     mov [vid_nurg], ah
     mov [vid_ni], al
     xor al, al
@@ -823,16 +826,17 @@ vid_dfl:                            ; (vid_follow's door: no derive there)
     cmp byte [vid_cown], 0
     je .o
 .o2:
-    mov byte [vid_dfm], 1           ; (...and the ROUTING, the last urgent
-.o:                                 ; one, lies under it too: 13.3)
+    mov byte [vid_dfm], 1           ; (...and WARN and LOCK, the last urgent
+.o:                                 ; ones, lie under it too: 13.3)
 .l:
     cmp byte [vid_dfm], 0
     je .k1
-    cmp byte [si + RPI_SRC], TS_ROUTE
-    jne .k1
     cmp byte [si + RPI_TYPE], IT_TEXT
     jb .k1
-    jmp short .kn
+    cmp byte [si + RPI_SRC], TS_WARN
+    je .kn
+    cmp byte [si + RPI_SRC], TS_LOCK
+    je .kn
 .k1:
     push cx
     push si
@@ -2291,6 +2295,25 @@ vid_follow:
     mov al, [vid_fdo]
     cmp al, 0FFh
     je .x
+    push es                         ; THE COMPACT SCAN put up since the
+    mov es, [rr_ctx + RRC_SCENE]    ; leader's pass (NAV's frame, between
+    cmp byte [es:RRSI + RRSI_CONS], 0   ; the two): an instrument under it
+    pop es                          ; is not replayed over it - the
+    je .r                           ; Hercules' PWR over a scan (2026-12-07)
+    mov si, [vid_ph]
+    mov ah, [si + RPH_NURG]
+    cmp al, ah
+    jae .b                          ; (an urgent one: WARN and LOCK are the
+    sub ah, RP_NUNDER               ; last RP_NUNDER)
+    cmp al, ah
+    jae .x
+    jmp short .r
+.b:
+    mov ah, [si + RPH_NINST]
+    sub ah, RP_NBLOCK
+    cmp al, ah
+    jae .x
+.r:
     mov ah, RPI_SIZE
     mul ah
     add ax, [vid_ib]

@@ -3599,6 +3599,51 @@ works it out from the drive as the spool did. Driven on MartyPC on all
 three adapters: `JMP` filled over the spool, `CHG` over the recharge.
 `DRW` and `HOT` are a contract for the weapons wave.
 
+## The cockpits, part 2: the scans (2026-12-07)
+
+**The report.** The owner, on Hercules: the power routing (SHIELD BALANCE
+WEAPON) drew over the scan after coming back from the full scan, the
+return redrew the whole screen, and the compact scan was still not in the
+right panel alone, as he had decided in the design rounds.
+
+**What MartyPC showed.** Driving it on the emulated 5150 with a lone
+Hercules, frame by frame after the S that closes the full scan: the
+screen went BLACK six frames in, the cockpit came back a band at a time and
+the instruments last - a mode set. The cause was one line in each of two
+places: the S key closed the viewfinder, and the same frame's viewfinder
+routine, finding nothing open, closed it again. Two SYSTEM requests; the
+second, SYSTEM after SYSTEM, is what a mode set is for. It happened on every
+adapter on every return, and it had hidden a second fault: without it, the
+CGA's view kept the viewfinder's text (one page: the renderer copies only
+what it draws), so the close now blacks the view there, as the station
+screens already did. The routing over the scan was VID's follower page -
+on a mode with two pages each instrument is drawn on the second page one
+frame after the first, from the same reading - replaying the routing onto
+the page NAV had just put the form up on.
+
+**What was built.** The compact scan takes the right block alone, its box
+read off the art's own bevel (so it moved with part 1's panels, which NAV's
+boxes had not), and SPD, NRG and PWR stay live. A ship's compact scan shows
+hull, shield, weapons, speed and threat. The S rule is the owner's: a
+compact scan that came up by itself takes S to the full scan; in a fight
+the first S brings up the compact scan and the second the full one. The
+compact scan stands under the full scan and is there, untouched, when it
+closes - so the return redraws the view and nothing else.
+
+**Measured** (MartyPC, the 40 frames after the closing S): on CGA from 27
+frames changing and a whole-screen flash to 11 frames inside the view and
+the message slot; on VGA from 30 frames and 364,000 changed pixels to 7
+frames and 25,000; on Hercules from 24 frames of whole-screen transients to
+9 frames in the view. The checks were broken on purpose (the double request
+put back) and went red on CGA and Hercules.
+
+**Not done.** The mock-ups' combat Form B (a four-line form that leaves the
+readout row live) - a fight's form still closes at the next threat, as
+before. A pre-existing glitch seen while testing: with a station local and
+an enemy in contact at once, the strip's SYSTEM - PLACE field reads
+`KESKESKESK` on every adapter (`RRSI_LNAME` shares its bytes with the
+enemy's shield).
+
 ## The front screen's speed follow-ups, and the plate cut by a page (2026-12-07)
 
 **What was asked.** The two levers Layout A's entry left written down: a
@@ -3692,6 +3737,55 @@ all, and Shift+F10 there does nothing.
 first-person missions included, on one 360KB disk. The launch claim and
 the spine 314 -> 275KB of the 454KB ceiling. Door times on MartyPC are in
 REGULUS-SPEC 7.5.
+
+## The inventory's speed pass: the hull like the renderer, the text in one pass (2026-12-07)
+
+The inventory was still opening in 0.6 - 1.4 s. The previous pass had left
+the per-row work in a general run writer; this one gave each kind of
+drawing a writer shaped for it, and checked every step against the old
+build's pixels before measuring anything. That check was new: a unicorn
+harness runs STN's real drawing - not the stubs the unit row uses - for
+every class on CGA, a lone Hercules and a mode 0Dh modelled down to the
+latches, and compares the card. It caught two bugs of its own making on
+the way, and one old one: a cell's count took the high byte of its
+number from the last glyph row drawn, which a real font's blank eighth row
+had always hidden.
+
+**The hull** now walks its edges as the renderer does - a list kept in x
+order, one sweep a row that opens a span at the first polygon entered and
+closes it at the last left - and fills the row with a writer that knows
+only black, the hull and the one column a row it must read. The hull's
+rows fell 214 -> 124 ms on CGA for the WREN. They are still not the 37 ms
+the renderer's price promised: four to eight edges a row, each a 32-bit
+step and a sift, cost more than the fill does.
+
+**The text** was the open's largest part. A cell is a whole card column,
+so it needs no mask and no read: each glyph row goes through the table
+once into a canvas of rows, and each row goes to the card in one block
+move. On 1bpp and CGA a run can now change colour mid-line, so a panel
+line is one put, not two. Then the smaller puts followed the same idea - a
+fill is a value a row, a frame's line a pixel a row, a cell its text rows
+and two fills - and SHIP's outline came from spans instead of bit rows.
+
+**The page copy** went altogether: STN draws on the page on the glass,
+nothing flips while it is up, and the flight redraws both pages when it
+closes, so copying every open, Tab and key to the hidden page bought
+nothing (on Hercules about a sixth of an open).
+
+**The Hercules "76 pixels"** that the page check allowed turned out to be
+the check's own: MartyPC's Hercules picture starts 16 pixels into the card
+line, so the region read at the card's x ran past the panel's gutter into
+the grid area, where an ATLAS's hull - unlike a WREN's - reaches the left
+edge and is drawn after the moment sampled. Read where the picture has
+the panel, the check is exact.
+
+Measured on MartyPC (WREN / ATLAS, ms): opens CGA 620/943 -> 375/652,
+Hercules 1,051/1,413 -> 514/796, VGA 711/1,066 -> 368/650; Tab to SHIP
+422 -> 284, 887 -> 366, 561 -> 231 and to PARTS 322 -> 180, 817 -> 324,
+462 -> 155 - both now under the figures from before the tabs. The WREN
+opens are within a quarter of the 0.3 / 0.5 / 0.3 s budgets, not inside
+them; REGULUS-SPEC 19.14.3 has the table, where the rest goes, and the
+bytes (STN +1.6 KB, its slot and the cache row +2 KB each).
 
 ## Arms, wave A0: one table before any new gun (2026-12-07)
 

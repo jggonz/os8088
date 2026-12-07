@@ -1874,6 +1874,13 @@ def emit(outdir):
         lines.append('NV_MSGX_%-11s equ %d  ; the message slot: x / 8 (rrship.msg_slot)'
                      % (form, (mx + vx) // 8))
         lines.append('NV_MSGY_%-11s equ %d  ; ...its row' % (form, my + vy))
+        # THE COMPACT SCAN's box (17.12): the right block, rrpanel's own
+        # bevel (form_bytes) - one source, so a panel that moves takes the
+        # form with it (it was a constant here, at the blocks' old places)
+        bx, by, bw, bh = P.form_bytes(form.lower())
+        for k, v in zip('XYWH', (bx, by, bw, bh)):
+            lines.append('NV_CR%s_%-12s equ %d  ; the compact scan: x / 8, y, bytes, rows '
+                         '(rrpanel.form_bytes)' % (k, form, v))
     path = os.path.join(outdir, 'rrnav.inc')
     with open(path, 'w') as f:
         f.write('\n'.join(lines) + '\n')
