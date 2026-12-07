@@ -183,7 +183,9 @@ RR_SIMVER 8 (REGULUS-SPEC 17.7: Phase 2's state joins the block):
   THE SPAWN. An encounter's enemy is set up by ONE routine, spawn_enemy(),
            from a SPAWN RECORD in the NAV block (rrnav NAV_BLOCK 'spawn': db 1
            pending, db ship, db AI profile, db faction, 3 x dw its place in
-           hu, the player's frame): NAV writes one at an interception and the
+           hu, the player's frame, and RR_SIMVER 24's db PILOT - who flies
+           it, its portrait and its lines: spawn_enemy keeps it in `epilot`,
+           despawn clears it): NAV writes one at an interception and the
            tick takes it (step 0b); a Skirmish's setup (new_state) writes its
            own, from SETUP's choices and draw 0, and takes it at once - the
            same path. Ship and profile index the presets (3 or more: 0).
@@ -269,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 23          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 24          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -344,6 +346,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    faction byte carries the tier in bits 5-7,
                         #    enemy_tier), EVT_ROUTE and EVT_PSTAT written by
                         #    FLT - a 22 recording is refused, not misread
+                        # 24: THE PILOT (REGULUS-SPEC 12.8.1, 13.5.2): the
+                        #    spawn record 11 bytes (byte 10 the enemy's
+                        #    PILOT id, EVT_SPAWN's too), the block's `epilot`
+                        #    after lfs (set by the spawn, 0 by despawn); the
+                        #    start state's layout moved (NAV's zs, lane and
+                        #    llen a byte on), no tick rule changed
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -651,7 +659,12 @@ def _mk_state(stat, spare):
              # (0, 0): none, the model's axes the world's. NAV writes it with
              # lkind (rrnav.local_object): a GENERATED record's gate faces along
              # its bearing from the sun (REGULUS-SPEC 18.23); anything else 0.
-             ('lfc', 's16'), ('lfs', 's16')]
+             ('lfc', 's16'), ('lfs', 's16'),
+             # RR_SIMVER 24: THE ENEMY'S PILOT (REGULUS-SPEC 12.8.1): the
+             # spawn record's byte 10, kept while the enemy is present (0
+             # with none: despawn). Cosmetic - no tick reads it - but in the
+             # block, so a segment begun mid-fight knows who flies the enemy
+             ('epilot', 'u8')]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -1191,7 +1204,20 @@ def _new_player(player, seed):
     return st
 
 
-def spawn_enemy(st, ship, profile, pos, tier=0):
+# THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2; RR_SIMVER 24): who flies a ship -
+# a portrait and a set of lines, looked up BY ID in the ART's pilot table. 0
+# is NOBODY: no enemy, the TGT well dark. The run's generator picks an
+# interceptor's pilot from its faction and tier (rrnav.pilot_for); a
+# Skirmish flies PILOT_SKIRMISH. Today one enemy pilot exists, KRAG; an id
+# past the ART's table reads as its first entry (VID's lookup), never as
+# nobody.
+PILOT_NONE = 0
+PILOT_KRAG = 1
+PILOT_SKIRMISH = PILOT_KRAG
+PILOT_NAMES = {PILOT_KRAG: 'KRAG'}
+
+
+def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH):
     """THE SPAWN (RR_SIMVER 8): an enemy of preset `ship` flown by AI
     `profile` at `pos` (hu, ints, the player's frame), flying along -z at
     its cruise, every one of its fields set afresh; flags |= SF_ENEMY. The
@@ -1219,18 +1245,25 @@ def spawn_enemy(st, ship, profile, pos, tier=0):
     st.hit_age = 255
     st.far_timer = 0
     st.range = rlen(pos[0], pos[1], pos[2])
+    st.epilot = pilot & 0xFF            # (RR_SIMVER 24) who flies it
     st.flags |= SF_ENEMY
     C(mem=60, alu=40, mul=3)
 
 
-def spawn_record(st, ship, profile, pos, faction=0, tier=0):
+SPAWN_FMT = '<BBBBhhhB'          # (RR_SIMVER 24: 11 bytes, the pilot last)
+SPAWN_N = struct.calcsize(SPAWN_FMT)
+
+
+def spawn_record(st, ship, profile, pos, faction=0, tier=0, pilot=PILOT_SKIRMISH):
     """Write a pending spawn into the NAV block (what NAV does at an
     interception, and a Skirmish's setup with SETUP's choices). RR_SIMVER
-    23: the node's danger TIER rides in the faction byte's top bits."""
+    23: the node's danger TIER rides in the faction byte's top bits; 24: the
+    PILOT is byte 10."""
     o = nvb()['SPAWN']
     assert 0 <= faction <= SPAWN_FMASK and 0 <= tier <= TIER_MAX
-    st.nav[o:o + 10] = struct.pack('<BBBBhhh', 1, ship, profile,
-                                   faction | tier << SPAWN_TSH, *pos)
+    assert 0 < pilot < 256
+    st.nav[o:o + SPAWN_N] = struct.pack(SPAWN_FMT, 1, ship, profile,
+                                        faction | tier << SPAWN_TSH, *pos, pilot)
 
 
 def take_spawn(st):
@@ -1240,10 +1273,11 @@ def take_spawn(st):
     C(mem=1, alu=2)
     if st.nav[o] != 1:
         return False
-    _, ship, prof, fac, x, y, z = struct.unpack_from('<BBBBhhh', st.nav, o)
+    _, ship, prof, fac, x, y, z, pilot = struct.unpack_from(SPAWN_FMT, st.nav, o)
     st.nav[o] = 0
     spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
-                prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH)
+                prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
+                pilot)
     return True
 
 
@@ -1251,12 +1285,31 @@ def despawn(st):
     """The encounter is over (a SYSTEM flight, step 0): no enemy, and none
     of its slots - a player missile that chased it flies straight on."""
     st.flags &= ~SF_ENEMY & 0xFF
+    st.epilot = PILOT_NONE              # (RR_SIMVER 24) nobody in the TGT well
     st.plock = st.elock = 0
     st.far_timer = st.range = 0
     for b in st.bolt:
         if b.flags & FK_ENEMY:
             b.life = 0
     C(mem=16, alu=20)
+
+
+# THE FLIGHT KINDS (REGULUS-SPEC 12.8.1): a flight is set up as what it is,
+# by the scenario (RRST_SCEN's flags) - FLT's fl_setup is these three:
+#   EMPTY     no scenario asked (RRSNF_SET clear: the door's INIT) - the
+#             player's ship and nothing else: no enemy, no local object, no
+#             fight begun (new_empty)
+#   SKIRMISH  SET without SYS: the enemy of RRSN_ENEMY spawned at the setup,
+#             flown by PILOT_SKIRMISH (new_state) - a fight begun
+#   SYSTEM    SET | SYS (a run's with RUN, CONTINUE's with CONT, a generated
+#             system's with GEN): no enemy until an interception's spawn
+#             record, the local object ahead (new_system)
+# (and LOAD, a recording's start, is the block the recording holds). Only a
+# SPAWN - a Skirmish's at its setup or restart, an interception's - begins a
+# fight: the guest's RRST_FIGHTS counts spawns, RRST_SETUPS setups.
+def new_empty(player='fighter', seed=1):
+    """The EMPTY flight: nothing asked yet (FLT's INIT with no scenario)."""
+    return _new_player(player, seed)
 
 
 def new_state(player='fighter', enemy='gunship', seed=1):
@@ -2692,7 +2745,7 @@ CHECK_EVERY = 256
 RRC_HEAD = '<4sBBHHHHHIHIHH2s'
 
 
-EVT_SPAWN = 1           # an EVENT: 10 bytes, a spawn record, into the NAV
+EVT_SPAWN = 1           # an EVENT: 11 bytes (RR_SIMVER 24; 10 before), a spawn record, into the NAV
                         # block before the next tick (what NAV's tick will
                         # write at an interception, Wave N5; a host that
                         # injects one - the tests - records it so)
@@ -2797,9 +2850,9 @@ def apply_event(st, eid, data):
         thing_drop(st, data[0])
     elif eid in EVENT_HOOKS:
         EVENT_HOOKS[eid](st, data)
-    elif eid == EVT_SPAWN and len(data) == 10:
+    elif eid == EVT_SPAWN and len(data) == SPAWN_N:
         o = nvb()['SPAWN']
-        st.nav[o:o + 10] = data
+        st.nav[o:o + SPAWN_N] = data
     elif eid == EVT_SELECT and len(data) == 1:
         st.nav[nvb()['SEL']] = data[0]
     elif eid == EVT_LANE and len(data) == 2:
@@ -3119,8 +3172,8 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
     start = st.copy()
     en = SHIP_NAMES.index(enemy)
     r3 = (seed * 149 + 71) & 255
-    rec = struct.pack('<BBBBhhh', 1, en, ENEMY_SHIPS[enemy]['profile'], 0,
-                      *rrnav.intercept_spawn(r3))
+    rec = struct.pack(SPAWN_FMT, 1, en, ENEMY_SHIPS[enemy]['profile'], 0,
+                      *rrnav.intercept_spawn(r3), rrnav.pilot_for(0, 0))
     events = {spawn_t: [(EVT_SPAWN, rec)]}
     bot = Bot(1)
     inputs = []
@@ -4637,7 +4690,8 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
               pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T,
               route=st.proute if LAYOUT == 22 else 0,   # RRSX_ROUTE (TS_ROUTE, 19.2)
-              parm=stat_armour(st.pstat), earm=stat_armour(st.estat))  # RRSX_PARM, _EARM
+              parm=stat_armour(st.pstat), earm=stat_armour(st.estat),  # RRSX_PARM, _EARM
+              tpilot=st.epilot)         # RRSX_TPILOT (RR_ABI 43, 13.5.2): 0 nobody
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
               things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,
@@ -4666,6 +4720,8 @@ def emit(outdir):
          'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,
          'FROUTE_N equ %d' % ROUTE_N, 'FARMOUR_MAX equ %d' % ARMOUR_MAX,
          'FSPAWN_TSH equ %d' % SPAWN_TSH, 'FTIER_MAX equ %d' % TIER_MAX,
+         'FSPAWN_N equ %d' % SPAWN_N, 'FSPAWN_PILOT equ %d' % (SPAWN_N - 1),
+         'FPILOT_SKIRMISH equ %d' % PILOT_SKIRMISH,
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):
@@ -4838,8 +4894,11 @@ def ring_events(seg):
 def ring_to_rrc(seg, out=None):
     """A guest flight's ring -> an .RRC recording and the final state."""
     pl, en, seed, ins, full, st0 = from_ring(seg)
-    data, fin = record(st0, ins, pl << 8 | (en if st0.flags & SF_ENEMY else 0xFF),
-                       events=ring_events(seg))
+    # the head's enemy byte is the ring's (RRSR_ENEMY): a Skirmish's enemy
+    # ship, 0FFh a flight of no Skirmish - FLT writes it so at the setup
+    # (REGULUS-SPEC 12.8.1); it was SETUP's enemy row, patched here and in
+    # SHL's F9 by whether the start state held an enemy
+    data, fin = record(st0, ins, pl << 8 | en, events=ring_events(seg))
     if out:
         with open(out, 'wb') as f:
             f.write(data)

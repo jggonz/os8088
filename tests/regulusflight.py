@@ -113,8 +113,9 @@ SYS1 = ((I.IN_THR_UP, 60), (I.IN_THR_DN | I.IN_YAW_R | I.IN_PITCH_UP, 30),
         (I.IN_THR_UP | I.IN_FIRE1 | I.IN_FLARE, 40),
         (I.IN_ROLL_L | I.IN_YAW_L, 45))
 STIER = 3                       # (RR_SIMVER 23: the spawn at a danger tier)
-SPAWN = struct.pack("<BBBBhhh", 1, 1, I.ENEMY_SHIPS["gunship"]["profile"],
-                    STIER << I.SPAWN_TSH, *rrnav.intercept_spawn(0x5A))
+SPAWN = struct.pack(I.SPAWN_FMT, 1, 1, I.ENEMY_SHIPS["gunship"]["profile"],
+                    STIER << I.SPAWN_TSH, *rrnav.intercept_spawn(0x5A),
+                    rrnav.pilot_for(0, STIER))
 SYS2 = ((I.IN_FIRE1 | I.IN_YAW_R, 40), (I.IN_THR_DN | I.IN_FIRE2, 40),
         (I.IN_PITCH_DN, 50), (0, 60))
 NVB = I.nvb()
@@ -426,7 +427,7 @@ def system(m, p, tag):
     # A SPAWNED FIGHT: the record into the NAV block, taken by the next tick
     o = K["RRST_NAV"] + NVB["SPAWN"]
     _poke(m, seg, o, SPAWN)
-    ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + 10] = SPAWN
+    ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + I.SPAWN_N] = SPAWN
     evs = []
     if not steps(m, p, ref, SYS2, tag, "the spawned fight", evs, fs, area):
         return

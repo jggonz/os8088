@@ -38,14 +38,14 @@ nv_lpre:
     jne .x
     test byte [RN + RRRN_FLAGS], 1  ; (RUNF_ALIVE)
     jz .x
-    mov ax, [RRST_FIGHTS]           ; a FRESH segment since the last tick:
+    mov ax, [RRST_SETUPS]           ; a FRESH segment since the last tick:
     mov dx, [RRST_REC + RRSR_T0]    ; begun out of a lane, its head record is
-    cmp ax, [RN_LANE + RRLN_FIGHTS] ; RRST_SYS's
-    jne .sg
+    cmp ax, [RN_LANE + RRLN_SETUPS] ; RRST_SYS's (a setup's - RR_ABI 43: a
+    jne .sg                         ; spawn is no fresh segment)
     cmp dx, [RN_LANE + RRLN_T0]
     je .d
 .sg:
-    mov [RN_LANE + RRLN_FIGHTS], ax
+    mov [RN_LANE + RRLN_SETUPS], ax
     mov [RN_LANE + RRLN_T0], dx
     cmp byte [NV + NVB_MODE], NM_LANE
     je .d

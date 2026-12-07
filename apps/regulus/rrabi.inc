@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 41          ; the spine refuses a module built with another
+RR_ABI          equ 43          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -139,6 +139,15 @@ RR_ABI          equ 41          ; the spine refuses a module built with another
                                 ; RRSW_*), the save directory at RR_RUN_OFF
                                 ; (RRSAV_*), RRRQ_SEL/DEL/NEW/ABANDON,
                                 ; RRO_SLOT and RRO_DEBUG
+                                ; (41: the cockpit build - RRSX_PARM, EARM,
+                                ; RRSX_SIZE 22; 42: the front screen)
+                                ; 43: THE FLIGHT KIND AND THE PILOT
+                                ; (REGULUS-SPEC 12.8.1, 13.5.2) - RRSX_TPILOT
+                                ; (RRSX's spare byte 21: the target's pilot,
+                                ; 0 none), RRST_FIGHTS counts SPAWNS and
+                                ; RRST_SETUPS setups, RRLN_SETUPS, the spawn
+                                ; record's pilot (FS_epilot, FSIM_* generated:
+                                ; RR_SIMVER 24), RRPL_*
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -701,7 +710,17 @@ RRSX_PARM       equ 19          ; db the player's ARMOUR rating (RR_ABI 41,
                                 ;    13.1.1): the cockpit's ARM gauge - FLT's
                                 ;    FS_pstat armour, display data
 RRSX_EARM       equ 20          ; db the target's (FS_estat: the tier's)
-RRSX_SIZE       equ 22          ; (21: a spare byte, the block kept even)
+RRSX_TPILOT     equ 21          ; db THE TARGET'S PILOT (RR_ABI 43, REGULUS-SPEC
+                                ;    13.5.2): RRPL_* - who is in the TGT well,
+                                ;    0 NOBODY (no enemy). Positive, so a block
+                                ;    nobody wrote (zeros) shows nobody
+RRSX_SIZE       equ 22
+; THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2): a portrait and a line set, BY ID.
+; rrsim PILOT_* is the reference; the ART's pilot table is indexed by id - 1
+; (today one enemy pilot; an id past the table reads as its first entry)
+RRPL_NONE       equ 0           ; nobody: the TGT well's blank portrait
+RRPL_KRAG       equ 1           ; every enemy's today: a Skirmish's, and
+                                ;   rrnav.pilot_for's for every faction/tier
 RRSXW_MSL       equ 1           ; an enemy missile is chasing you
 RRSXW_LOCK      equ 2           ; the enemy's seeker has locked on you
 ; COMMs, in the order FRAME prefers them (the first since the last packet):
@@ -1363,8 +1382,14 @@ RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
 RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
-RRST_FIGHTS     equ 526         ; dw fights begun since INIT
+RRST_FIGHTS     equ 526         ; dw fights begun since INIT: SPAWNS - a
+                                ;   Skirmish's setup or restart, an
+                                ;   interception's (RR_ABI 43, 12.8.1); no
+                                ;   other setup is a fight
 RRST_RESTART    equ 528         ; db ticks until a finished fight restarts
+RRST_SETUPS     equ 530         ; dw flights SET UP since INIT (fl_setup, any
+                                ;   kind: RR_ABI 43) - NAV's segment epoch
+                                ;   (RRLN_SETUPS); RRST_FIGHTS was it before
 RRST_REC        equ 544         ; the input ring, RRSR_*: a fight's inputs
 RRSR_N          equ 0           ;   dw records used
 RRSR_FLAGS      equ 2           ;   db RRSRF_FULL: the ring ran out
@@ -1453,7 +1478,8 @@ RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   in), 0: RRST_SYS (18.20)
 RRLN_GEN        equ 1           ;   db the destination's generation: 0 idle,
                                 ;   1 under way, 2 made
-RRLN_FIGHTS     equ 2           ;   dw RRST_FIGHTS and RRSR_T0 as NAV last saw
+RRLN_SETUPS     equ 2           ;   dw RRST_SETUPS (RRST_FIGHTS before RR_ABI
+                                ;   43: it counted setups) and RRSR_T0 as NAV last saw
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)

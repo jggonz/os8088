@@ -720,6 +720,22 @@ def jump_step(j, sy, draw):
     return ('intercept', zi, row, r3)
 
 
+# THE PILOT OF AN INTERCEPTOR (REGULUS-SPEC 12.8.1, 17.8; RR_SIMVER 24): the
+# run's generator picks who flies it from its FACTION (the enemy table row's
+# faction byte) and the node's danger TIER, without a draw - the pick is
+# what the table says, so adding pilots changes no recording's ticks, only
+# the spawn record's byte 10. Today the table is one row: every faction and
+# tier is KRAG. A later wave makes it PILOT_TABLE[faction][tier band].
+PILOT_TABLE = {}                # faction -> pilot id; absent: PILOT_DEFAULT
+PILOT_DEFAULT = S.PILOT_KRAG
+
+
+def pilot_for(faction, tier):
+    """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
+    assert 0 <= tier <= S.TIER_MAX
+    return PILOT_TABLE.get(faction & S.SPAWN_FMASK, PILOT_DEFAULT)
+
+
 def intercept_spawn(r3):
     """Where the interceptor appears, the player's frame, hu: 10 km out,
     inside 20 degrees of the nose (one draw: two nibbles)."""
@@ -1730,7 +1746,8 @@ NAV_BLOCK = [
     ('tbest', 'B', 1),      # Wave N4: the POI nearest the nose when Tab
     #                         latched the selection (NVF_TAB); FFh none
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
-    ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
+    ('spawn', '11s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu,
+    #                         db pilot (RR_SIMVER 24: rrsim SPAWN_FMT)
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
     ('lane', 'B', 1),       # G5/G6 (REGULUS-SPEC 18.19, 18.25): the node of the
     #                         gate flown through (EVT_LANE), FFh none - the lane's
@@ -1836,6 +1853,9 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
+    assert not PILOT_TABLE, 'pilot_for grew a table: NAV\'s nv_icpt writes one id'
+    lines.append('NV_PILOT0           equ %d        ; pilot_for: every faction and tier'
+                 % PILOT_DEFAULT)
     for i, k in enumerate(KIND_NAMES[1:], 1):
         lines.append('NVK_%-15s equ %d' % (k.replace(' ', '_'), i))
     lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))
@@ -2314,8 +2334,9 @@ def nav_tick(st, sy, inp):
                 _, zi, row, r3 = e
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
+                tier = min(S.TIER_MAX, sy.get('tier', 0))
                 S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1],
-                               min(S.TIER_MAX, sy.get('tier', 0)))
+                               tier, pilot_for(row[1], tier))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:

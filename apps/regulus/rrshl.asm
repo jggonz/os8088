@@ -2504,12 +2504,8 @@ sh_save:
     mov ax, [es:RRST_REC + RRSR_SEED]
     mov [sh_sbuf + 8], ax
     mov ah, [es:RRST_REC + RRSR_PLAYER]
-    mov al, [es:RRST_REC + RRSR_ENEMY]
-    cmp word [sh_ylen], 0           ; a SYSTEM flight's: no enemy (17.14)
-    je .hd
-    mov al, 0FFh
-.hd:
-    mov [sh_sbuf + 10], ax
+    mov al, [es:RRST_REC + RRSR_ENEMY]  ; (0FFh for no Skirmish: FLT's setup
+    mov [sh_sbuf + 10], ax          ; writes it so, 12.8.1 - 17.14's head)
     mov word [sh_sbuf + 12], FSIM_START
     mov si, sh_sbuf + 32
     mov cx, FSIM_START
