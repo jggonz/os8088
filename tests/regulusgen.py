@@ -2003,6 +2003,14 @@ def save_one(tag, machine, fence=False):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
+        try:                            # (NEW RUN's own save first, and its
+            M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "NEW RUN's save",
+                    guest=8.0)          # note's hold gone - 19.7.1: so the map's
+            M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0,  # RUN SAVED
+                    "NEW RUN's note to go", guest=8.0)  # is its own, not that one)
+        except M.MartyError:
+            pass
+        meta = R.load_slot(rrec(p)[1], 1)[1]["meta"] if rrec(p)[0] == R.SW_OK else meta
         map_f10(m, p, tag, meta)
         dock_f10(m, p, tag, meta)
         path = fly_to(m, p, tag, g, g["regulus"])

@@ -652,8 +652,8 @@ def main():
                  "11. 10b's Esc wrote REGULUS.SAV after the bracket: slot 2 by rrship's "
                  "fence %s, state %s, node %s, the others %s (want OK, LIVE, %d, all "
                  "EMPTY; %s)" % (why, rec and rec["state"],
-                                 rec and rec["run"][G.run_at("run_node")], LANE["to"],
-                                 others, r.stderr.strip()))
+                                 rec and rec["run"][G.run_at("run_node")], others,
+                                 LANE["to"], r.stderr.strip()))
             cf = os.path.join(out, "regulus.cfg")
             r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.CFG",
                                 cf], env=env, capture_output=True, text=True)

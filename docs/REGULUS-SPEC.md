@@ -11720,7 +11720,7 @@ first). A slot change resets the choice to the first.
 
 **NEW RUN's save.** The slot needs the RUN block NAV makes at the run's
 door, so the slot is written in the run's FIRST SYSTEM FRAMES: SHL's
-`sh_rnew` (set by the seed page's Enter) becomes the save F10 makes
+`sh_rnq` (set by the seed page's Enter, armed again at every flying mode's entry until it is made: a map opened in the first frames does not lose it) becomes the save F10 makes
 (`SAVING RUN`, two frames, `RUN SAVED`) as `RRRQ_NEW` with the slot's META
 (a new pilot's on an empty or damaged slot: WREN and the one background
 unlocked) with the tutorial marked and the class and background

@@ -1288,10 +1288,13 @@ sh_flight:
     mov byte [sh_rsq], 0
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
-    cmp byte [sh_rnew], 0           ; NEW RUN's slot written (19.7, H-S10):
-    je .nn                          ; its first SYSTEM frames, once NAV has
-    mov byte [sh_rnew], 0           ; made the block - the save F10 makes,
-    mov byte [sh_rnq], 1            ; as RRRQ_NEW with the new pilot's META
+    cmp byte [sh_rnq], 0            ; NEW RUN's slot written (19.7, H-S10):
+    je .nn                          ; its first flying frames, once NAV has
+                                    ; made the block - the save F10 makes,
+                                    ; as RRRQ_NEW with the new pilot's META;
+                                    ; armed again at every flying mode's
+                                    ; entry until it is made (a map opened
+                                    ; in the first frames does not lose it)
     mov byte [sh_rsx], 0
     mov byte [sh_rsq], SH_RSWAIT + 1
     mov si, sh_s_rsave
@@ -1661,6 +1664,7 @@ sh_f_rrhead:
 ; handed to the spine's RRSV_RUN END with the block - and the file written;
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
 sh_rrun:
+    mov byte [sh_rnq], 0            ; (END writes the slot whatever it held)
     call sh_mload                   ; META as the slot holds it
     mov es, [rr_ctx + RRC_STATE]
     call sh_ship                    ; the ship as it ended, into the block
@@ -2115,7 +2119,7 @@ sh_newrun:
     mov byte [sh_cfg], 0            ; is (18.19)            ; with the galaxy's seed (NAV: 18.17)
     call sh_scen0
     mov byte [es:RRST_SCEN + RRSN_PLAYER], 0    ; the starter: the only class
-    mov byte [sh_rnew], 1           ; a new pilot flies (19.1; H5's ship select
+    mov byte [sh_rnq], 1            ; a new pilot flies (19.1; H5's ship select
     mov ax, [sh_rseed]              ; chooses), and the slot's save owed
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
@@ -2172,6 +2176,7 @@ sh_dec:
 ; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
+    mov byte [sh_rnq], 0
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
     jc .x
@@ -3378,8 +3383,7 @@ SV sh_tnm, 8                        ; ...its run's node
 SV sh_tm, 44                        ; ...the hint row's words
 SV sh_box, SH_BOXN * SH_BOXW        ; ...the box's lines
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
-SV sh_rnew, 1                       ; NEW RUN: the slot's save owed...
-SV sh_rnq, 1                        ; ...and taken by the next run save
+SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
 SV sh_rl2, 44
     RR_MODULE_END SB
