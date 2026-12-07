@@ -5351,6 +5351,18 @@ fl_extras:
                                     ; of FLT's yet (its gauge weapon's, the
                                     ; weapons wave); NAV's FRAME puts the
                                     ; drive's over it (13.3.1)
+    xor bx, bx                      ; THE FUEL INSTRUMENTS (RR_ABI 50,
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_SET   ; 13.3.2): the class the
+    jz .fj                          ; cockpit is composed for (rr_ckpose's:
+    mov bl, [RRST_SCEN + RRSN_PLAYER]   ; none set the first, past the
+    cmp bl, FS_NPSHIP               ; classes CORSAIR) - FULL tanks of its
+    jb .fj                          ; planned capacity (rrship JTANK) until
+    mov bl, 2
+.fj:
+    mov al, [cs:fl_jcap + bx]       ; the fuel wave F1, whose NAV FRAME puts
+    mov ah, al                      ; the real ones over them
+    mov [es:RRSX + RRSX_JFUEL], ax  ; (and RRSX_JCAP)
+    mov word [es:RRSX + RRSX_SFUEL], 255    ; (and RRSX_FUELF: no LOW state)
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl
@@ -5381,6 +5393,8 @@ fl_extras:
     jb .a
     mov [es:RRSA + RRSA_N], cl
     ret
+
+fl_jcap:    db FS_PJCAP             ; a class's jump tank in lanes (rrship)
 
 ; fl_s5 - AX -> AX = AX SAR 5, to +-127 (a planet's night: the high word
 ; of its sums, rrsim.night_vec). Clobbers CL

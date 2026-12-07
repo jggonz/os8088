@@ -95,6 +95,10 @@ TS_ROUTE = 7           # the POWER ROUTING (REGULUS-SPEC 19.2): SHD BAL WPN off
 TS_GAUGE = 11          # THE SHARED GAUGE's label (13.3.1, RR_ABI 45): JMP DRW HOT CHG
 TS_CRED, TS_SYS, TS_CARGO = 8, 9, 10   # the status strip (13.2): the run's
                        # credits, "SYSTEM - PLACE", the hold's load
+TS_JUMP = 12           # THE FUEL INSTRUMENTS (13.3.2, RR_ABI 50): the JUMP
+                       # tank's pips - RRSX_JCAP cells, the first RRSX_JFUEL
+                       # filled (RP_PIPF), the rest empty outlines (RP_PIPE)
+RP_PIPF, RP_PIPE = 0x7B, 0x7C   # a pip's cell codes (past 'z': no letter's)
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
 # follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
 # and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the
@@ -103,14 +107,16 @@ TS_CRED, TS_SYS, TS_CARGO = 8, 9, 10   # the status strip (13.2): the run's
 # SHARED GAUGE's bar (RR_ABI 45) is RRSX_GVAL against 255, read by VID's bar
 # straight out of RRSX as the armour's are (no derived word): its source
 # number RP_DV + 12 names it
-RRSX_SIZE = 24
+RRSX_SIZE = 36         # (28 with the fuel cells, 36 with RRSX_LNAME: RR_ABI 50)
 RP_DV = 40 + 22 + RRSX_SIZE
 ARMOUR_MAX = 192        # rrsim ARMOUR_MAX: the gauge's full scale
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
-       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8, "gauge": RP_DV + 12}
+       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8, "gauge": RP_DV + 12,
+       "subspace": RP_DV + 16}     # (RR_ABI 50: RRSX_SFUEL against 255, as the gauge)
+JPIPS = 12             # the JUMP field's cells: the most pips the cockpit draws
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
-           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3}
+           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3, TS_JUMP: JPIPS}
 TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
 
 
@@ -146,20 +152,31 @@ SFONT = {
     "\\": "#.. #.. .#. ..# ..#", "]": ".## ..# ..# ..# .##", "^": ".#. #.# ... ... ...",
     "_": "... ... ... ... ###",
 }
+# the PIPS (13.3.2): two glyphs past the font's 64, for the cell codes
+# RP_PIPF and RP_PIPE (vid_sglyph maps them to entries 64 and 65)
+SFONT_PIPS = ("... ### ### ### ...", "... ### #.# ### ...")
+# ...and Hercules' 8x8 pair (VIDH's own: the kernel's glyphs stop at 95)
+PIPS8 = ((0, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0),
+         (0, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x7E, 0))
 
 
 def sfont_rows(ch):
     """A character's six rows as 4-bit nibbles (bit 3 the cell's left pixel)."""
-    o = ord(ch.upper())
-    g = SFONT.get(chr(o) if 32 <= o < 96 else "?")
+    o = ord(ch) & 0x7F
+    if o in (RP_PIPF, RP_PIPE):
+        g = SFONT_PIPS[o - RP_PIPF]
+    else:
+        o = ord(chr(o).upper())
+        g = SFONT.get(chr(o) if 32 <= o < 96 else "?")
     rows = [sum(8 >> k for k, c in enumerate(r) if c == "#") for r in g.split()]
     return rows + [0]
 
 
 def sfont_bytes():
-    """rp_sfont: 64 glyphs x 3 bytes - rows 0/1, 2/3, 4/5 as high/low nibbles."""
+    """rp_sfont: 66 glyphs x 3 bytes - rows 0/1, 2/3, 4/5 as high/low nibbles:
+    32..95, then the two pips (RP_PIPF, RP_PIPE)."""
     out = bytearray()
-    for o in range(32, 96):
+    for o in list(range(32, 96)) + [RP_PIPF, RP_PIPE]:
         r = sfont_rows(chr(o))
         out += bytes(((r[0] << 4) | r[1], (r[2] << 4) | r[3], (r[4] << 4) | r[5]))
     return bytes(out)
@@ -548,6 +565,16 @@ SYS_W = 20      # "NAME8 - NAME8": 19 characters at most, 20 cells
 STRIP_LO = ((40, "CR", 48, 8), (120, None, 120, SYS_W), (216, "CGO", 232, 7))
 STRIP_H = ((152, "CR", 176, 7), (280, None, 280, SYS_W), (488, "CGO", 520, 7))
 FPS_AT = {"lo": (296, 1), "herc": (680, 4)}
+# THE FUEL INSTRUMENTS (13.3.2, RR_ABI 50; the owner's placement C, 2026-12-07):
+# either side of the message line, on its rows - JMP and the jump tank's pips
+# on the left, SUB and the subspace bar on the right. Per form: the left well
+# (x0, x1; the right one is its mirror about the screen's middle), the rows,
+# the JMP label's x and the pips' (JPIPS cells), the SUB label's x and the
+# bar's x and length. The wells are the SHIP's (fuel_lo, fuel_herc): its
+# shape, its trim; the instruments and the labels' places are the form's
+FUEL = {"lo": dict(wl=(4, 73), rows=(141, 151), jlab=8, jx=24, slab=250, sx=266, slen=46),
+        "herc": dict(wl=(120, 263), rows=(244, 257), jlab=128, jx=160, slab=464, sx=496,
+                     slen=96)}
 
 
 def herc_layout(c):
@@ -609,8 +636,16 @@ def herc_layout(c):
     c.bevel(mx - 8, cy0, 176, 14, "well", "shade", "hilite", sunken=False)
     c.frame(mx - 7, cy0 + 1, 174, 12, "shade")
     inst.append(dict(type=IT_TEXT, src=TS_MSG, x=mx, y=cy0 + 3, combo="norm"))
+    # THE FUEL INSTRUMENTS (13.3.2): the wells are the ship's (fuel_herc)
+    f = FUEL["herc"]
+    assert f["rows"] == (cy0, cy0 + 13), "the fuel wells are the message well's rows"
+    labels.append((f["jlab"], cy0 + 3, "norm", "JMP"))
+    inst.append(dict(type=IT_TEXT, src=TS_JUMP, x=f["jx"], y=cy0 + 3, combo="norm"))
+    labels.append((f["slab"], cy0 + 3, "norm", "SUB"))
+    inst.append(dict(type=IT_HBAR, src=SRC["subspace"], x=f["sx"], y=cy0 + 4, len=f["slen"],
+                     h=6, fill="solid", track="track"))
     # the left block: speed, energy, the power routing
-    lx, ly = 24 + ins, cy0 + 26
+    lx, ly = 24 + ins, cy0 + 28     # (cy0 + 26 until the fuel wells: RR_ABI 50)
     c.bevel(lx - 12, ly - 14, 248, 72, SLOT_P, "hilite", "shade")
     ly0 = ly - 6
     for k, (nm, src, fill) in enumerate((("SPD", "speed", "solid"), ("NRG", "energy", "half"))):
@@ -642,7 +677,7 @@ def herc_layout(c):
     c.rect(scx - 1, scy - 1, 3, 3, "tick")
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
     # the right block: the target, the readout
-    tx, ty = 464 - ins, cy0 + 12
+    tx, ty = 464 - ins, cy0 + 18    # (cy0 + 12 until the fuel wells: RR_ABI 50)
     c.formbox = (tx - 12, ty - 4, 248, 86)      # THE COMPACT SCAN's box (form_box)
     c.bevel(*c.formbox, SLOT_P, "hilite", "shade")
     c.bevel(tx - 4, ty + 2, 232, 16, "well", "hilite", "shade", sunken=True)
@@ -713,6 +748,86 @@ def herc_wells(c, ship):
         else:
             for xx in (x - 10, x + w + 7):
                 c.rect(xx, 6, 2, 2, "rivet")
+
+
+def fuel_herc(c, ship):
+    """THE FUEL WELLS on Hercules (13.3.2), in the shape of the ship's bow
+    wells (herc_wells), with its trim in the console band beside them (rows
+    242-257, out to the screen's edge). The labels are the layout's."""
+    W = c.w
+    r0, r1 = FUEL["herc"]["rows"]
+    shp = {"wren": "patch", "kite": "chev", "mastiff": "bolt", "pilgrim": "cut", "atlas": "plain",
+           "lantern": "plain", "corsair": "plain", "magpie": None}[ship]
+    (l0, l1), _ = fuel_wells("herc", W)
+    with c.guard():                    # the band out to the edge, both sides
+        n0 = len(c.ops)
+        if ship == "atlas":
+            for x in range(0, l0 - 12, 16):
+                c.rect(x, r0 + 2, 8, 10, "a3H")
+        elif ship == "lantern":
+            c.hline(0, l0 - 10, r0 + 7, "l3R")
+            for x in range(0, l0 - 10, 8):
+                c.vline(x, r0 + (5 if x % 32 else 3), r0 + (9 if x % 32 else 11), "l3R")
+        elif ship == "kite":
+            for x in range(4, l0 - 16, 12):
+                c.line(x, r0 + 2, x + 5, r0 + 7, "k3E")
+                c.line(x + 5, r0 + 7, x, r0 + 12, "k3E")
+        elif ship == "pilgrim":
+            c.rect(16, r0 + 2, 30, 10, "p3S")
+            c.rect(60, r0 + 2, 14, 10, "p3S")
+        elif ship == "mastiff":
+            c.rect(0, r0 - 1, l0 - 2, r1 - r0 + 3, "m3A")
+            c.hline(0, l0 - 3, r0 - 1, "seamM")
+            for x in range(6, l0 - 24, 20):
+                c.rect(x, r0 + 4, 5, 5, "boltW")
+                c.rect(x + 2, r0 + 7, 3, 2, "seamK")
+        elif ship == "wren":
+            c.rect(40, r0 + 3, 18, 8, "w3R")
+            for x in (12, 76, 100):
+                c.rect(x, r0 + 5 + (x % 3), 3, 2, "rivet")
+        elif ship == "magpie":
+            c.rect(20, r0 + 1, 36, 12, "g3A")
+            c.frame(20, r0 + 1, 36, 12, "seamK")
+            c.rect(66, r0 + 2, 30, 10, "g3C")
+            c.frame(66, r0 + 2, 30, 10, "seamK")
+        else:                          # CORSAIR: a row of rivets
+            for x in range(8, l0 - 12, 24):
+                c.rect(x, r0 + 6, 3, 2, "rivet")
+        c.mirror(n0)
+    for k, (x0, x1) in enumerate(fuel_wells("herc", W)):
+        w, h = x1 - x0 + 1, r1 - r0 + 1
+        shape = shp or ("cut", "bolt")[k]
+        if shape == "chev":
+            c._begin()
+            for y in range(r0, r1 + 1):
+                d = 6 - (y - r0) // 2
+                for xx in range(x0 - d, x1 + d + 1):
+                    c._set(xx, y, MAT["well"])
+            c._end()
+            c.line(x0 - 12, r0, x0 - 5, r1, "k3E")
+            c.line(x1 + 12, r0, x1 + 5, r1, "k3E")
+            continue
+        c.bevel(x0, r0, w, h, "well", "shade", "hilite", sunken=False)
+        c.frame(x0 + 1, r0 + 1, w - 2, h - 2, "shade")
+        if shape == "cut":
+            for xx, yy in ((x0, r0), (x0 + 1, r0), (x0, r0 + 1), (x1, r0), (x1 - 1, r0),
+                           (x1, r0 + 1), (x0, r1), (x0 + 1, r1), (x0, r1 - 1), (x1, r1),
+                           (x1 - 1, r1), (x1, r1 - 1)):
+                c.copypx(xx, yy, xx - 2 if xx < x0 + 4 else xx + 2, yy)
+        elif shape == "bolt":
+            c.frame(x0 - 2, r0 - 1, w + 4, h + 2, "seamK")
+            for xx in (x0 - 10, x1 + 6):
+                c.rect(xx, r0 + 4, 5, 5, "boltW")
+                c.rect(xx + 2, r0 + 7, 3, 2, "seamK")
+        elif shape == "patch":
+            for xx in (x0 - 8, x1 + 2):
+                c.rect(xx, r0, 7, h, "patch")
+                c.frame(xx, r0, 7, h, "seamK")
+                c.put(xx + 3, r0 + 2, "rivet")
+                c.put(xx + 3, r1 - 2, "rivet")
+        else:
+            for xx in (x0 - 5, x1 + 4):
+                c.rect(xx, r0 + 6, 2, 2, "rivet")
 
 
 def ship_herc(c, ship):
@@ -848,6 +963,7 @@ def ship_herc(c, ship):
             c.rect(446, 3, 36, 10, "g3C")
             c.frame(446, 3, 36, 10, "seamK")
     herc_wells(c, ship)
+    fuel_herc(c, ship)
 
 
 def lo_layout(c):
@@ -899,6 +1015,14 @@ def lo_layout(c):
     c.rect(mx - 4, sy + 4, 168, 11, "well")
     c.frame(mx - 4, sy + 4, 168, 11, "shade")
     inst.append(dict(type=IT_TEXT, src=TS_MSG, x=mx, y=sy + 5, combo="white"))
+    # THE FUEL INSTRUMENTS (13.3.2): on the message well's rows; the wells
+    # and the labels are the ship's art (fuel_lo)
+    f = FUEL["lo"]
+    assert f["rows"] == (sy + 4, sy + 14), "the fuel wells are the message well's rows"
+    assert f["wl"][1] < mx - 4 and W - 1 - f["wl"][1] > mx + 163
+    inst.append(dict(type=IT_STEXT, src=TS_JUMP, x=f["jx"], y=sy + 7, combo="white"))
+    inst.append(dict(type=IT_HBAR, src=SRC["subspace"], x=f["sx"], y=sy + 7, len=f["slen"],
+                     h=5, fill="white", track="track"))
     # the left block, 8 px in: speed, energy, the power routing
     ly = sy + 20
     c.bevel(ins, ly - 3, 112, 41, SLOT_P, "hilite", "shade")
@@ -1022,28 +1146,91 @@ def strip_lo(c, ship):
             c.text(x, 1, lab, "seamC", small=True)
 
 
+def fuel_wells(form, W):
+    """The two fuel wells' (x0, x1): the left, then its mirror."""
+    x0, x1 = FUEL[form]["wl"]
+    return ((x0, x1), (W - 1 - x1, W - 1 - x0))
+
+
+def fuel_lo(c, ship):
+    """THE FUEL WELLS on 320x200 (13.3.2), in the ship's own shape - the same
+    vocabulary as its status strip's wells (strip_lo) - with their labels,
+    stencilled in the small font. Drawn after the ship's guarded trim, so
+    the wells cut it."""
+    W = c.w
+    f = FUEL["lo"]
+    r0, r1 = f["rows"]
+    for side, (x0, x1) in enumerate(fuel_wells("lo", W)):
+        out = x0 if side == 0 else x1          # the well's OUTER end
+        if ship == "kite":                     # a wedge: wide at the top
+            c._begin()
+            for y in range(r0, r1 + 1):
+                d = 2 - (y - r0) // 3
+                for xx in range(x0 - d, x1 + d + 1):
+                    c._set(xx, y, MAT["well"])
+            c._end()
+            c.line(x0 - 2, r0, x0 + 1, r1, "k3E")
+            c.line(x1 + 2, r0, x1 - 1, r1, "k3E")
+            continue
+        c.rect(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "well")
+        if ship == "pilgrim":                  # cut corners, a stencil frame
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "p3S")
+            for xx, yy, n_ in ((x0, r0, x0 - 1), (x1, r0, x1 + 1), (x0, r1, x0 - 1),
+                               (x1, r1, x1 + 1)):
+                c.copypx(xx, yy, n_, yy)
+        elif ship == "mastiff":                # bolted into the armour
+            c.frame(x0 - 1, r0 - 1, x1 - x0 + 3, r1 - r0 + 3, "seamK")
+            bx = out - 4 if side == 0 else out + 2
+            for yy in (r0 + 1, r1 - 3):
+                c.rect(bx, yy, 3, 3, "boltW")
+                c.put(bx + 2, yy + 2, "seamK")
+        elif ship == "wren":                   # welded on: a patch plate
+            px = out - 3 if side == 0 else out + 1
+            c.rect(px, r0, 3, r1 - r0 + 1, "patch")
+            c.put(px + 1, r0 + 1, "rivet")
+            c.put(px + 1, r1 - 1, "rivet")
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "seamK")
+        elif ship == "lantern":                # a cyan lens rim
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "l3R")
+        elif ship == "atlas":                  # a hazard collar at the outer end
+            hx = out - 3 if side == 0 else out + 1
+            for yy in range(r0, r1 + 1, 4):
+                c.rect(hx, yy, 3, min(2, r1 - yy + 1), "a3H")
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "shade")
+        elif ship == "magpie":                 # salvaged: one well of each panel
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, ("g3A", "g3C")[side])
+        else:                                  # CORSAIR: the standard issue
+            c.frame(x0, r0, x1 - x0 + 1, r1 - r0 + 1, "shade")
+            rx = out - 3 if side == 0 else out + 2
+            c.put(rx, r0 + 2, "rivet")
+            c.put(rx, r1 - 2, "rivet")
+    c.text(f["jlab"], r0 + 3, "JMP", "seamC", small=True)
+    c.text(f["slab"], r0 + 3, "SUB", "seamC", small=True)
+
+
 def ship_lo(c, ship):
     """Ship SHAPES in the free places of the fixed layout: the shoulders
-    beside the message line, the 8-px insets, the foot. Guarded."""
+    round the fuel wells beside the message line (rows 140 and 152-153, and
+    the ends), the 8-px insets, the foot. Guarded; then the fuel wells
+    (fuel_lo) and the status strip (strip_lo) in the ship's shapes."""
     W = c.w
+    (l0, l1), (q0, q1) = fuel_wells("lo", W)
+    r0, r1 = FUEL["lo"]["rows"]
     with c.guard():
-        if ship == "wren":
-            c.rect(4, 140, 44, 12, "patch")
-            c.frame(4, 140, 44, 12, "seamK")
-            for x, y in ((7, 142), (44, 142), (7, 149), (30, 149), (19, 142)):
-                c.put(x, y, "rivet")
-            c.line(250, 142, 274, 148, "seamK")
-            c.line(274, 148, 288, 144, "seamK")
-            c.line(288, 144, 300, 150, "seamK")
+        if ship == "wren":                     # rust and a crack
+            c.rect(30, r1 + 1, 14, 2, "w3R")
+            c.rect(258, r0 - 1, 9, 1, "w3R")
+            c.line(q0 + 4, r1 + 2, q0 + 28, r1 + 1, "seamK")
+            c.line(q0 + 28, r1 + 1, q0 + 42, r1 + 2, "seamK")
             c.rect(120, 195, 12, 4, "w3R")
             c.rect(262, 195, 20, 3, "w3R")
             c.rect(2, 160, 4, 10, "w3R")
-        elif ship == "kite":
+        elif ship == "kite":                   # its wing, under each wedge
             for s in (0, 1):
                 X = (lambda x: x) if s == 0 else (lambda x: W - 1 - x)
-                c.poly([(X(0), 140), (X(66), 140), (X(18), 152), (X(0), 152)], "k3P")
-                c.line(X(66), 140, X(18), 152, "k3E")
-                c.line(X(50), 140, X(6), 151, "k3E")
+                c.poly([(X(0), r1 + 1), (X(l1 + 2), r1 + 1), (X(l1 - 10), r1 + 3), (X(0), r1 + 3)],
+                       "k3P")
+                c.line(X(l1 + 2), r1 + 1, X(l1 - 10), r1 + 2, "k3E")
             for k in range(5):
                 x = 20 + 12 * k
                 c.line(x, 195, x + 3, 197, "k3E")
@@ -1051,63 +1238,49 @@ def ship_lo(c, ship):
                 x2 = W - 1 - x
                 c.line(x2, 195, x2 - 3, 197, "k3E")
                 c.line(x2 - 3, 197, x2, 198, "k3E")
-        elif ship == "mastiff":
-            for x0 in (0, W - 72):
-                c.rect(x0, 141, 72, 11, "m3A")
-                c.frame(x0, 141, 72, 11, "seamK")
-                for x in range(x0 + 4, x0 + 72, 12):
-                    c.rect(x, 144, 3, 3, "boltW")
-                    c.put(x + 2, 146, "seamK")
-            c.hline(0, W - 1, 140, "seamM")
+        elif ship == "mastiff":                # the armour band the wells bolt into
+            for x0 in (0, q0 - 2):
+                c.rect(x0, r0 - 1, l1 + 3, r1 - r0 + 4, "m3A")
+            c.hline(0, W - 1, r0 - 1, "seamM")
             for x0 in (2, W - 6):
                 for y in range(158, 194, 9):
                     c.rect(x0, y, 3, 3, "boltW")
             c.rect(0, 195, W, 4, "m3A")
             for x in range(4, W, 16):
                 c.rect(x, 195, 3, 3, "boltW")
-        elif ship == "pilgrim":
-            c.text(8, 143, "PG-07", "p3S")
-            c.text(252, 143, "CARGO", "p3S")
+        elif ship == "pilgrim":                # stencil stripes under the wells
+            for x0, x1 in ((l0, l1), (q0, q1)):
+                for x in range(x0, x1 - 1, 6):
+                    c.line(x, r1 + 1, x + 2, r1 + 2, "p3S")
             for x in range(0, W, 6):
                 c.line(x, 195, x + 3, 198, "p3S")
             for x0 in (1, W - 7):
                 for y in range(156, 192, 6):
                     c.rect(x0, y, 6, 3, "p3S")
-        elif ship == "atlas":
-            for x0, x1 in ((0, 75), (244, W)):
+        elif ship == "atlas":                  # hazard bands under the wells
+            for x0, x1 in ((0, l1 + 2), (q0 - 2, W)):
                 for x in range(x0, x1, 8):
-                    c.rect(x, 146, 4, 6, "a3H")
-                c.hline(x0, x1 - 1, 145, "seamK")
+                    c.rect(x, r1 + 1, 4, 2, "a3H")
             for x in range(0, W, 8):
                 c.rect(x, 195, 4, 4, "a3H")
             for x0 in (0, W - 8):
                 for y in range(154, 195, 8):
                     c.rect(x0, y, 8, 4, "a3H")
-        elif ship == "lantern":
-            for cx in (22, 52, W - 23, W - 53):
-                c.ellipse(cx, 146, 9, 5, "seamK")
-                c.ellipse(cx, 146, 9, 5, "l3R", ring=True)
-                c.ellipse(cx, 146, 4, 2, "l3L", ring=True)
-                c.put(cx, 146, "seamW")
+        elif ship == "lantern":                # a rib comb under the lenses
+            for x0, x1 in ((l0, l1), (q0, q1)):
+                for x in range(x0, x1 + 1, 4):
+                    c.vline(x, r1 + 1, r1 + (2 if x % 16 == x0 % 16 else 1), "l3R")
             for x in range(0, W, 4):
                 c.vline(x, 196 if x % 16 else 195, 198, "l3R")
-        elif ship == "magpie":
-            c.line(W - 1, 141, 286, 141, "seamW")
-            c.vline(286, 141, 146, "seamW")
-            c.line(286, 146, 280, 151, "seamW")
-            c.line(286, 146, 292, 151, "seamW")
-            c.line(280, 151, 283, 152, "seamW")
-            c.line(292, 151, 289, 152, "seamW")
-            c.rect(4, 141, 20, 11, "g3A")
-            c.frame(4, 141, 20, 11, "seamK")
-            c.rect(26, 143, 14, 9, "g3C")
-            c.frame(26, 143, 14, 9, "seamK")
-            c.put(6, 143, "rivet")
-            c.put(21, 149, "rivet")
-            c.put(28, 145, "rivet")
+        elif ship == "magpie":                 # mismatched plates, a grapple
+            c.rect(0, r0 - 1, l1 + 3, r1 - r0 + 4, "g3A")
+            c.rect(q0 - 2, r0 - 1, W - q0 + 2, r1 - r0 + 4, "g3C")
+            c.line(q1 - 8, r1 + 2, q0 + 6, r1 + 2, "seamW")
+            c.line(q0 + 6, r1 + 2, q0 + 2, r1 + 1, "seamW")
             c.rect(0, 195, 40, 4, "g3A")
             c.rect(140, 196, 40, 3, "g3C")
             c.rect(260, 195, 30, 4, "g3B")
+    fuel_lo(c, ship)
     strip_lo(c, ship)
 
 
@@ -1147,6 +1320,8 @@ def blocks_last(inst, box):
     return out
 
 
+RP_MAXINST = 26        # VID's instrument caches (vid_ic: RP_CACHE bytes each);
+                       # 26 with the fuel instruments (RR_ABI 50)
 def form_box(fam):
     """THE COMPACT SCAN's box (REGULUS-SPEC 17.12): the right block's bevel,
     the same on every ship and adapter of the layout (one LAYOUT, art per
@@ -2112,7 +2287,10 @@ def emit(outdir):
          "RP_DV equ %d" % RP_DV, "RP_ARMMAX equ %d" % ARMOUR_MAX,
          "%define RP_HCAP " + ", ".join(str(bin(c["mask"]).count("1")) for c in _ship_classes()),
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
-         "TS_CARGO equ %d" % TS_CARGO, "RP_MAXINST equ 24", "RP_TEXTMAX equ 22"]
+         "TS_CARGO equ %d" % TS_CARGO, "TS_JUMP equ %d" % TS_JUMP,
+         "RP_PIPF equ 0x%02X" % RP_PIPF, "RP_PIPE equ 0x%02X" % RP_PIPE,
+         "%define RP_PIPG8 " + ", ".join(str(b) for g in PIPS8 for b in g),
+         "RP_MAXINST equ %d" % RP_MAXINST, "RP_TEXTMAX equ 22"]
     sizes = {}
     ck = {}
     for fam in ("lo", "herc"):
@@ -2155,7 +2333,7 @@ def emit(outdir):
         pa = PORTRAIT_AT[A["layout"]]
         L.append("    dw %d, %d, %d, %d, %d, %s" % (NURGENT, pa[0][0], pa[0][1], pa[1][0], pa[1][1],
                                                  "0" if adapter == "herc" else "rp_sfont"))
-        assert len(inst) <= 24
+        assert len(inst) <= RP_MAXINST
         L.append("%s_inst:" % pfx)
         for i in inst:
             t = i["type"]
@@ -2304,12 +2482,19 @@ SCAN_SAVE = 1408     # rrvid's vid_scan: the scanner's saved background
 SCAN_SAVE_P16 = 1600  # rrvp's: four planes of it
 ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0, 1),
             ehull=(0, 1), hit=(0, 1), armour=(0, 1), earmour=(0, 1), gauge=(0, 255),
-            text=" " * 24, dot=None)
+            subspace=(0, 255), text=" " * 24, dot=None)
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
               msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
               hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD",
-              armour=(150, 192), earmour=(96, 192), gauge=(160, 255), glab="JMP")
+              armour=(150, 192), earmour=(96, 192), gauge=(160, 255), glab="JMP",
+              subspace=(160, 255), jump=(3, 6))
+
+
+def pips(held, cap):
+    """The JUMP field's characters (rrvidhud vid_format's TS_JUMP)."""
+    cap = min(cap, JPIPS)
+    return "".join(chr(RP_PIPF if k < held else RP_PIPE) for k in range(cap))
 
 
 def instrument_values(adapter, inst, s, rows, glyphs):
@@ -2337,7 +2522,8 @@ def instrument_values(adapter, inst, s, rows, glyphs):
         return (b >> sh) & ((1 << bpp) - 1)
 
     names = {4: "speed", 8: "energy", 12: "shield", 16: "hull", 20: "eshield", 24: "ehull",
-             RP_DV: "hit", RP_DV + 4: "armour", RP_DV + 8: "earmour", RP_DV + 12: "gauge"}
+             RP_DV: "hit", RP_DV + 4: "armour", RP_DV + 8: "earmour", RP_DV + 12: "gauge",
+             RP_DV + 16: "subspace"}
     for i in inst:
         t = i["type"]
         if t == IT_HBAR:
@@ -2367,7 +2553,9 @@ def instrument_values(adapter, inst, s, rows, glyphs):
             text = s.get("text") or {TS_RANGE: rng,
                     TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"],
                     TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"],
-                    TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   ")}[i["src"]]
+                    TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   "),
+                    TS_JUMP: pips(*s.get("jump", (0, 0))), TS_CRED: "CR 120", TS_SYS: "SOL - HIGHDOCK",
+                    TS_CARGO: "0/6"}.get(i["src"], "")
             text = text[:textlen(ADAPTERS[adapter]["layout"], i["src"])].ljust(textlen(ADAPTERS[adapter]["layout"], i["src"]))
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])
@@ -2392,7 +2580,8 @@ def draw_text(adapter, rows, x, y, text, combo, glyphs):
     cmb = dict(COMBOS[adapter])[combo]
     for k, ch in enumerate(text):
         o = ord(ch.upper())
-        g = glyphs.get(o if 32 <= o < 96 else 63, [0] * 8)
+        g = (PIPS8[o - RP_PIPF] if o in (RP_PIPF, RP_PIPE)
+             else glyphs.get(o if 32 <= o < 96 else 63, [0] * 8))
         for r in range(8):
             bits = g[r]
             if adapter == "herc":
