@@ -12300,7 +12300,54 @@ other seven only in their version byte.
 **Measured** (MartyPC, `rrbench run` with `RRBENEMY` the row and
 `RRBRANGE` the sweep's centre - 650 hu near, 3,000 mid, 10,000 far - area
 0, 48 frames, the model swaying round the crosshair and turning,
-2026-12-07): the table is being taken (this commit's follow-up).
+2026-12-07; 43 frames a run after the first four, which carry the guest
+slot's load; 99 runs). R3D's **`r3.mesh`** stage - the one object's faces
+and rows, thousands of cycles a frame, mean / worst tenth:
+
+| model | CGA near | CGA mid | CGA far | Herc near | Herc mid | Herc far | VGA near | VGA mid | VGA far |
+|---|---|---|---|---|---|---|---|---|---|
+| fighter | 116 / 136 | 77 / 85 | 35 / 45 | 158 / 191 | 102 / 112 | 44 / 57 | 115 / 134 | 75 / 83 | 35 / 45 |
+| gunship | 134 / 145 | 88 / 95 | 48 / 51 | 195 / 211 | 121 / 128 | 61 / 65 | 132 / 139 | 85 / 93 | 47 / 50 |
+| raider | 100 / 115 | 64 / 74 | 40 / 46 | 132 / 153 | 78 / 90 | 50 / 56 | 98 / 112 | 62 / 72 | 39 / 45 |
+| cutter | 100 / 113 | 55 / 67 | 43 / 49 | 133 / 154 | 71 / 88 | 55 / 62 | 99 / 110 | 54 / 66 | 43 / 50 |
+| picket | 97 / 107 | 78 / 82 | 32 / 38 | 128 / 137 | 99 / 102 | 39 / 44 | 97 / 104 | 77 / 81 | 31 / 38 |
+| frigate | 126 / 138 | 73 / 78 | 32 / 37 | 172 / 189 | 98 / 103 | 41 / 45 | 125 / 134 | 72 / 77 | 32 / 36 |
+| wren | 114 / 122 | 69 / 72 | 43 / 54 | 148 / 160 | 86 / 89 | 51 / 64 | 113 / 120 | 67 / 70 | 42 / 51 |
+| pilgrim | 112 / 128 | 71 / 78 | 46 / 56 | 151 / 172 | 91 / 102 | 56 / 68 | 110 / 126 | 70 / 76 | 45 / 54 |
+| atlas | 124 / 132 | 90 / 94 | 48 / 51 | 170 / 182 | 116 / 122 | 59 / 62 | 122 / 128 | 86 / 91 | 47 / 50 |
+| lantern | 98 / 111 | 64 / 80 | 41 / 49 | 125 / 141 | 80 / 101 | 50 / 60 | 97 / 108 | 63 / 80 | 40 / 48 |
+| magpie | 123 / 132 | 79 / 85 | 45 / 50 | 168 / 180 | 106 / 114 | 56 / 60 | 123 / 129 | 77 / 84 | 45 / 49 |
+
+`r3.xform` (the transform, `r3_turn` included) is 21-35k for every model
+at every range on every adapter - 2-3k more near than far, nothing by
+hull. The whole frame (`work`: the tick, FRAME, R3D, VID, SND; the bad
+scene's beams and bolts in it), mean / worst tenth:
+
+| model | CGA near | CGA mid | CGA far | Herc near | Herc mid | Herc far | VGA near | VGA mid | VGA far |
+|---|---|---|---|---|---|---|---|---|---|
+| fighter | 302 / 347 | 254 / 311 | 184 / 228 | 326 / 375 | 261 / 308 | 177 / 212 | 268 / 311 | 223 / 265 | 160 / 189 |
+| gunship | 330 / 377 | 270 / 327 | 198 / 244 | 370 / 410 | 281 / 319 | 196 / 233 | 288 / 325 | 237 / 280 | 173 / 198 |
+| raider | 281 / 332 | 239 / 301 | 187 / 236 | 294 / 335 | 231 / 274 | 181 / 223 | 251 / 290 | 210 / 245 | 165 / 193 |
+| cutter | 287 / 341 | 228 / 283 | 191 / 240 | 301 / 350 | 226 / 265 | 187 / 226 | 252 / 281 | 202 / 237 | 170 / 217 |
+| picket | 279 / 326 | 255 / 312 | 179 / 225 | 290 / 328 | 255 / 298 | 170 / 202 | 251 / 282 | 226 / 265 | 153 / 175 |
+| frigate | 317 / 365 | 252 / 299 | 181 / 224 | 342 / 384 | 259 / 304 | 172 / 203 | 280 / 320 | 224 / 272 | 158 / 192 |
+| wren | 294 / 335 | 242 / 294 | 189 / 239 | 313 / 354 | 241 / 285 | 186 / 222 | 265 / 309 | 214 / 248 | 166 / 202 |
+| pilgrim | 297 / 346 | 247 / 302 | 194 / 239 | 318 / 356 | 246 / 290 | 188 / 221 | 264 / 296 | 218 / 258 | 169 / 200 |
+| atlas | 315 / 359 | 269 / 319 | 198 / 241 | 340 / 376 | 277 / 322 | 193 / 225 | 280 / 326 | 238 / 279 | 177 / 210 |
+| lantern | 281 / 330 | 243 / 295 | 187 / 234 | 288 / 331 | 237 / 270 | 181 / 215 | 250 / 291 | 214 / 247 | 163 / 195 |
+| magpie | 316 / 366 | 257 / 307 | 193 / 239 | 341 / 379 | 264 / 300 | 188 / 226 | 278 / 315 | 227 / 271 | 172 / 202 |
+
+**Against the budget** - the dearest hull flying before, the gunship, at
+the same level: every new hull's mesh mean and worst tenth are at or
+under it on every adapter, but the ATLAS at mid range (CGA 90 / 94
+against 88 / 95, VGA 86 / 91 against 85 / 93: its mean 1-2k over, its
+worst tenth under), and every new hull's whole frame is at or under the
+gunship's (the ATLAS mid on VGA 238 against 237 mean, 279 against 280
+worst). No hull was cut. The FRIGATE near is the dearest new one (126k on
+CGA, 172k on Hercules: the gunship 134k, 195k). Of the eight, only the
+LANTERN mid's worst tenth (80k CGA) stands out from its mean (64k): the
+dish face-on. (The near frame's whole is over the 318k CGA budget for
+every model, the gunship too: the bad scene's beams and bolts, 6.5.)
 
 ### 19.10 The pod
 

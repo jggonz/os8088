@@ -3212,6 +3212,57 @@ reads both off the guest and holds them equal - it had compared each to
 rrship alone, and rrship had the same split. The foot's E:EJECT went from
 the SHIP and PARTS tabs, which have nothing to eject.
 
+## 2026-12-07 - The new hulls fly (`RR_ABI` 47, `RR_SIMVER` 26)
+
+**The story.** The art pass had left eight finished hulls in
+`models/ships/` that nothing could draw. Now they are PROPS 30-37: the
+five classes that had been borrowing R3D's fighter, gunship and raider
+carry their own hulls (seen on SETUP; a player's hull is never drawn in
+its own cockpit), and three enemy-only hulls - the pirates' CUTTER, the
+lane guard's automated PICKET and its patrol FRIGATE - fly as enemies. The
+owner's "more enemy ships ... increasing as they go through the galaxy"
+is answered with no new random draw: an encounter row still says
+fighter or gunship, and the spawn PROMOTES it by its faction and the
+node's danger tier (pirate fighter -> CUTTER from tier 2, lane guard
+fighter -> PICKET from 2, lane guard gunship -> FRIGATE from 3). The tier
+rule then scales the promoted ship like any other.
+
+**Decisions made on the way (observed, not intended):**
+
+- **All eight resident.** 4,836 bytes of blobs; the part grew to 13,062
+  and its room from 12 to 15KB. A per-system load of only the hulls a
+  system can spawn would have saved about 3KB at the price of a part read
+  in a door that has none - not worth it at 147KB of headroom.
+- **The scan text was the surprise.** Three enemy entries took the text
+  past its 4,608 bytes; the topic window it borders is not built yet, so
+  the text's window became 7KB and the PROPS moved up 1KB. MODELS 33 ->
+  37KB in all.
+- **One guest slot still suffices** because only an interception spawns
+  a promoted ship, in open space with no local object.
+- **The kill's debris and loot read the profile byte, not the model**:
+  for the three old ships the two are equal, so nothing flown before
+  moved, and a prop hull needs no row of its own in those tables.
+- **The civil rows exist but nothing spawns them**: the plan has no
+  trader yet, so WREN to MAGPIE are enemy-table rows 6-10 with a trader's
+  beam and the fleeing profile, there for the first table that wants
+  traffic.
+
+**Measured** (MartyPC, `rrbench run`, the model swaying round the
+crosshair at 325 m, 1.5 km and 5 km, 99 runs): every new hull's mesh
+stage is at or under the gunship's at the same level on CGA, Hercules and
+VGA, but the ATLAS's mid level, 1-2k over in the mean and under in the
+worst tenth; the whole frame is at or under the gunship's everywhere. The
+dearest new hull is the FRIGATE near (126k CGA, 172k Hercules). No hull
+was cut. The tables are REGULUS-SPEC 19.9.1. Image bytes: FLT +442, SHL
++419 (both carry the eleven presets), VID +66 each build, R3D +0; the
+launch claim 303 -> 307KB.
+
+**Tested:** the host references and their unit rows; every recording
+regenerated (three bodies changed: the classes' model byte);
+`regulusflight` flies each new enemy and a new leg has FLT itself take a
+pending spawn of each promotion, with red arms. **Not tested here:**
+kern_mega's flight with a prop enemy, a real 5150.
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use
