@@ -2956,6 +2956,26 @@ CHEAPER all the same - fewer dust bytes are drawn, erased and copied - but
 on a lone Hercules the frame is 6.8k (1.8%) dearer. Where that goes next:
 a per-band union for the dust (a row's boxes, not all of them), ~3k.
 
+**The per-band union, built and measured, not kept (2026-12-07).** While
+aware, `r3_dstep`'s union start became a CALL to a band builder (the four
+boxes' union for each band of rows, `rrrender.dust_bands` first) and the
+union's first JB a JMP to a band test ahead of `r3_inliva` - flight
+untouched by construction (two more `r3_iltab` words). It worked as
+designed: on the lone Hercules' title 10 of the 16 particles a frame were
+turned away by their band (the guest's breakpoints; rrrender's dust over 60
+frames predicted 570 of 896, and showed 4 bands turning away as many as 8
+or 16). It bought nothing: R3D's dust stage was 20,834 cycles a frame before
+and **22,565** with 16-row bands, **21,410** with four (CGA 20,850 ->
+23,185 -> 23,129), for +158 bytes in R3DH. `r3_inliva` already tests a
+box's rows first, so a particle the band turns away cost it only ~130
+cycles; the band test is ~90 on every particle, and the table ~800 a frame
+to make. The +4k is the call into the test at all: the ship alone turns
+most particles away in the inline union's four compares (~30 cycles), and
+nothing that indexes by row does that for less. The code was taken out;
+what would reach the ship-alone figure is a per-ROW span table (416 bytes
+of bss on the Hercules' 208 rows - R3DH is 871 bytes from its slot's edge),
+or no dust in the title's view at all.
+
 **Rows.** `rrexact.py MACHINE ADAPTER keep` (the KEEP RULE's scenes: the
 title frame after frame, the ship into the planet's box and out, a line
 across it, the record changed, the flag off and on, another class; the
@@ -6734,10 +6754,22 @@ never touches the plate's or the planet's (CGA: ship bytes 20..45 x rows
 67..141, planet 149..208, plate rows 0..64), so no erase reaches them.
 
 A page's rows INSIDE the view are art R3D never erases and COMPOSE never
-holds, so: they wait one frame after a mode set (a page mode's R3D blacks
-both views at its next draw, `r3_pclear` - `sh_vredo`), and the next page
-to open blacks them (`sh_pgone`: OPTIONS, SETUP and NEW RUN after the
-title).
+holds, so: they wait, at EVERY opening of the title, until R3D has drawn
+every page with the title's own packet - the frame that published it and
+the next (`sh_vredo`, counted to 4) - and the next page to open blacks
+them (`sh_pgone`: OPTIONS, SETUP and NEW RUN after the title). Why every
+opening and two frames (the owner's report, 2026-12-07: *"after letting a
+demo run, there was a flashing line beside WREN in the upper stats box"*):
+whatever a page last held there is erased at that page's next draw. The
+mode set back from the demo draws one frame of the DEMO's packet into the
+title's view (its dust, its crosshair, a station's boxes), and OPTIONS'
+frames draw dust where the plate goes; with the plate drawn one frame after
+a mode set (and at once from OPTIONS), that erase cut lines out of it on
+one page - SPD's P, HUL's U, HLD's dashes - for good, the two pages
+alternating. A page drawn with the title's packet holds nothing inside
+the plate (its dust keeps out, `RRSF_DUSTX`; the ship and the planet never
+reach it, `rrtitle.py --check`), so once both have been the plate is safe.
+Back from QUICK SKIRMISH and from a run the title opens the same way.
 
 #### 15.9.2 What the pages gained (rrshlpg.inc, general)
 
@@ -6838,6 +6870,86 @@ its slot 24 -> 28 KB. R3D **+521 / +521 / +509 / +525** image (R3DH,
 R3DC, R3DP, R3DK) and **+73** bss each; slot W2 41 -> 42 KB. The launch
 claim 287 -> 292 KB (303 -> 308 with the spine) of the ceiling 454.
 
+The lever above was then built and measured: 15.9.7. The open is now
+**417 / 584 / 623 ms** - not the ~300 predicted.
+
+#### 15.9.7 A run of several colours (`sh_mrun`, 2026-12-07)
+
+`sh_line` hands `sh_run` a stretch of changed cells of MORE THAN ONE
+attribute with BL = `SHA_SKIP`, each cell's own attribute beside its
+character (`sh_la`): `sh_mrun`. A cell may join when `sh_mok` takes it -
+the line at 1 across, not `SHA_RAMP` (its ink is the glyph row's), not a
+TILE (`sh_tile`'s own format) - up to `[sh_mrmx]` cells (by card, set in
+`sh_pmap`: CGA 32, 1bpp 64, mode 0Dh in colour 16 - `sh_mo`'s row of
+`SH_MOS` 64 bytes). A cell at a time, its eight glyph rows go STRAIGHT into
+card bytes through its own colours (`sh_mcol`, made again only when the
+attribute changes from the last cell's): CGA through its nibble table,
+1bpp (AND X) XOR P, mode 0Dh a byte for each plane (X and P a plane, 0 or
+FFh); greyed cells by the checkerboard as they are read. Then each glyph
+row is written once a scanline - `sh_wput`, or on mode 0Dh `sh_wp4`: a
+page's four planes one after another, one OUT and one write each. A short
+TALL row builds only the glyph rows it shows. The pixels are `sh_run0`'s,
+cell for cell. `sh_mo` (512 bytes) is the old `sh_goff`, `sh_mrow`,
+`sh_crow`, `sh_bcA` and `sh_bcB`, which are never in use at once.
+
+**A run of ONE attribute stays `sh_run0`'s**, by measurement: with every
+stretch through `sh_mrun` the title opened in 386 ms on CGA but OPTIONS'
+long lines cost 291 ms (272) and its keys 3-7% more, and mode 0Dh's keys
+80 ms (44): a cell of `sh_mrun` costs ~190 cycles more than one of
+`sh_run0` (its glyph found and its colours checked a cell, not a run),
+which a run's fixed cost repays only when the run is short and its colour
+changes. Nor do short runs of one attribute go to it (tried below 8 cells:
+no gain on CGA, VGA's foot bar 93 ms against 77).
+
+**Measured** (`tools/rrshlbench.py MACHINE`, `RRSHLSTEPS=title` and the new
+`RRSHLSTEPS=pages` - the other pages reached from the front screen as it
+is now; base 83d845b12; ms of SHL's FRAME, cells; the glass's worst
+transient pixels outside the view):
+
+| step | CGA | Hercules | VGA |
+|---|---|---|---|
+| TITLE opens (Esc from OPTIONS) | 519.7 -> **417.1** | 726.2 -> **584.3** | 690.0 -> **623.1** |
+| TITLE: Down / Up | 44.8 / 44.3 -> 44.4 / 44.9 | 44.8 / 45.3 -> 45.0 / 46.3 | 44.0 / 43.7 -> 44.2 / 43.4 |
+| TITLE: a slot key (1 -> 2, 2 -> 1) | 26.5 / 26.9 -> 26.6 / 26.6 | 29.7 / 30.4 -> 30.6 / 29.9 | 28.0 / 28.2 -> 28.2 / 28.5 |
+| TITLE: D / the hint back | 57.4 / 61.3 -> 57.5 / 58.1 | 59.5 / 61.2 -> 58.0 / 58.2 | 76.6 / 82.2 -> 76.9 / 81.2 |
+| OPTIONS opens | 271.9 -> 273.4 | 427.5 -> 426.0 | 255.3 -> 255.8 |
+| OPTIONS: Down / a value | 43.8 / 16.1 -> 43.9 / 16.4 | 37.5 / 16.1 -> 36.6 / 16.3 | 35.4 / 16.5 -> 35.0 / 19.1 |
+| NEW RUN opens / a digit | 180.9 / 9.2 -> 181.2 / 9.3 | 338.4 / 8.8 -> 338.5 / 8.8 | 181.8 / 8.7 -> 181.9 / 8.8 |
+| SETUP opens / Down / a ship | 296.7 / 66.1 / 45.3 -> 288.4 / 66.0 / 44.9 | 471.2 / 67.5 / 47.5 -> 464.6 / 68.5 / 47.6 | 284.1 / 55.0 / 37.3 -> 275.1 / 55.1 / 36.7 |
+| RESULT opens | 193.8 -> 195.5 | 359.0 -> 359.1 | 188.2 -> 187.5 |
+| transient px, TITLE opens | 0 -> 0 | 0 -> 0 | 0-128 -> 222-226 |
+
+The title's open is 20% faster on CGA and on a Hercules, 10% on VGA; every
+key and every other page as before (within the bench's few-tenths-of-a-ms
+scatter; OPTIONS' VGA value 16.5 -> 19.1 is one sample, its Left back
+18.9 -> 16.5). The title opens in two frames now (the plate waits, 15.9.1).
+The ~300 ms predicted was not reached because the run's fixed cost was not
+what dominated: the CGA open, traced instruction by instruction (1.65M
+cycles in the frame that drew all but the plate), is `sh_mrun` 19%, the
+scanline writes `sh_wput0` 15%, the black round the view `sh_fill` 13% and
+`sh_wnext` 7%, `sh_run0` 12% (the title's RAMP row, the choices, the card's
+edges), `sh_cgatab` 4%, the rest the rows' building and comparing. What is
+left is spread: a scanline's write costs ~600 cycles of which ~300 are
+its walk, the sound's poll and the page test, and the fill's per-scanline
+calls the same - the next lever, ~150k on CGA, is a fill and a walk with
+those hoisted out of the scanline.
+
+**VGA's transient pixels** were not removed. The 128 seen at 15.9.5 are a
+matter of where the raster is: four base runs measured 0, 24, 40, 72 and
+128 on the same open, and a key that draws through the unchanged
+`sh_run0` measured 0 and once 156. With `sh_mrun` the open measures 222-226
+(three runs): a scanline of up to 16 cells is between colours while its
+four planes are written. Writing a page's four planes one after another
+(not plane 0 on both pages, then plane 1...) halved the window on the
+displayed page; making a coloured scanline atomic needs the latches or
+set/reset, a read and an OUT a byte - not cheap.
+
+**Bytes**: SHL 17,496 -> **18,254** image (+758: `sh_mrun` and `sh_wp4`,
+`sh_mcol`, `sh_mok`, the stretch's choice in `sh_line`, the plate's wait)
+and 10,636 -> **10,651** bss (+15; `sh_mo` reuses 512 bytes that were
+there); its slot M1 **28 -> 29 KB** (rrbudget, derived; 787 bytes spare).
+R3D unchanged. `RR_ABI` unchanged.
+
 #### 15.9.6 Rows
 
 `regulus-title` (`tests/regulustitle.py`, new): the page against
@@ -6855,6 +6967,16 @@ older rows changed with it: `regulus-save-exact` holds `sh_tbox` to
 class; `regulus-slots`' box check likewise; `regulusnavkeys`' D and its
 next key draw the foot bar's 30 changed cells (15 and 39 before: the bar is
 centred and always 40 wide).
+
+**The title reached again (15.9.1, 2026-12-07)**: after the hint back, O
+then Esc (back from OPTIONS) and the attract demo left to start then Esc
+(back from the demo), both compared like every other state, both pages -
+21 states now. Red before the plate's wait, on VGA: 17 failures - OPTIONS'
+dust cut 4 pixels out of the plate on both pages, the demo's frame 28 on
+one, and the cut stayed through every later state (each key redraws only
+what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
+was checked once on VGA and the lone Hercules, the plate box exact on both
+pages; it is not in the row (a fight is minutes on three machines).
 
 ## 16. The debugger (DBG, slot X1)
 
