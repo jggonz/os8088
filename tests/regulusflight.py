@@ -145,11 +145,13 @@ def claims(m):
 
 
 def state_block(m, p):
-    """(debug block, STATE[0:1024]) in one paused, compactor-idle snapshot."""
+    """(debug block, STATE[0:2048]) in one paused, compactor-idle snapshot:
+    the blocks, the scenario and the checkpoint (RRST_SCEN 1024 since
+    RR_ABI 46)."""
     def rd(mm):
         d = p.block()
         seg = d["segs"]["STATE"]
-        return d, bytes(mm.read(seg << 4, 1024)) if seg else b""
+        return d, bytes(mm.read(seg << 4, 2048)) if seg else b""
     return M.heap_read(m, rd, "the Regulus STATE segment")
 
 
