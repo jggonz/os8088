@@ -4302,7 +4302,7 @@ SOAK = [
         "rrface's own rectangles",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulussong", "soak", py("tests/regulussong.py"), 60.0,
+    Row("regulussong", "soak", py("tests/regulussong.py"), 90.0,
         "REGULUS-SPEC 14.4-14.6: `rrsong.check` over every song (key, whole "
         "beats, no stuck note, the loop on a bar line) with no finding and "
         "every song rrsnd.inc numbers analysed - a note moved out of its key "
@@ -4315,7 +4315,13 @@ SOAK = [
         "then BY KEYS on a 5150 CGA (speaker) and a Hercules with an AdLib: "
         "NO DESTINATION, DRIVE CHARGING, ALREADY THERE and DRIVE JAMMED each "
         "its own effect, the selection's tick, the spool, its giving up and "
-        "the departure",
+        "the departure; THE CLOCK (14.2): rrsong.idle - every piece and "
+        "sting-then-song ten minutes on both backends from three clocks, "
+        "playing on, no key held, the same from every clock (red arm: the "
+        "old signed-operand compare) - and rrsongguest's `clock` on each "
+        "backend: `system` across SND's clock's turn at 8000h equal to Player "
+        "with the old compare required to differ, then a door and the title "
+        "from its top",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

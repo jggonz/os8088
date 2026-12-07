@@ -5120,7 +5120,14 @@ end handing over to no song. Then the modes: `SYSTEM` plays `system`,
 `JUMP` `jump`, `JUMP` -> `SYSTEM` `arrive` and then `system`, `MAP`,
 `PANEL` and `SYSTEM` again go on with `system` where it stood (its order
 list did not go back to the top), `DOCK` `station`, and a fight's result
-`victory` and `death`. Then THE COST: DBG loaded, each song alone at SETUP
+`victory` and `death`. **That `modes` pass is the 2026-12-06 tree's, and it
+FAILS today** (re-run 2026-12-07, the AdLib Hercules 5150): `JUMP`, `DOCK`,
+`FLIGHT` and both results still pass, but the mailbox's `SYSTEM` rows read
+`title` or `combat` where it wants `system` and `arrive`, and `MAP` and
+`SYSTEM` restart the song - its expectations predate a mailbox `SYSTEM`
+that brings an interception (`combat`, 14.3's fight rule) and the doors of
+7.4, and nobody has reconciled it; it is a measurement, not a row. Then
+THE COST: DBG loaded, each song alone at SETUP
 for 20 guest seconds (~15 frames a second); the service point's share of
 the machine by DBG's PIT-timed totals (DBG's own time in the whole):
 

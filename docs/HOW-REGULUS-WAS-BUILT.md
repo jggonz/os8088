@@ -1146,7 +1146,14 @@ Tested: the guest leg on the AdLib (Hercules 5150) and the speaker (CGA
 5150), equal after the fix; with `SN_DIFF`'s `or` taken out, the AdLib leg
 went red (21 services differed, and the old-compare Player matched the
 guest exactly); the host idle run and its red arm. WAV renders of `system`
-across 8000h, before and after, were made for the owner. Not tested: the
+across 8000h, before and after, were made for the owner. The final pass
+(`regulussong`, `regulus-lane`, `regulusmods`, `t_regulus_*`) passed except
+one leg of `regulussong`, the AdLib key walk, which once found `hail`
+playing at the jump's departure. The clock was nowhere near 8000h there, and
+`SN_DIFF` decides exactly as the old code did away from that turn. A re-run
+of that leg passed, so it is intermittent and not this fix: NAV raised a
+hail during the spool. `rrsongguest.py modes` FAILS as it did before this
+work (REGULUS-SPEC 14.6). Not tested: the
 owner's machine itself, and a whole 15-minute bracket played through
 without setting the clock.
 
