@@ -168,6 +168,22 @@ def _pose_poke(f):
     return poke
 
 
+def _pod_poke(st):
+    """H's poke: the area's pod (rrsim.pod_born, group 1), 150 m ahead and
+    a little to the right, the ship stopped so it stays in view."""
+    n = S.pod_born(st, 1)
+    st.thing[n].T = [40 << 8, 0, 300 << 8]
+    st.thing[n].trange = S.rlen(40, 0, 300)
+    st.pspeed = 0
+
+
+def _pod_clear(st):
+    for n in range(S.TH_N):
+        if st.thing[n].tkind == S.TK_POD:
+            S.thing_drop(st, n)
+            break
+
+
 def _kill_poke(st):
     st.eshield, st.ehull = 0, 1
 
@@ -221,6 +237,10 @@ def scenes(seed=SEED, sy=SY):
             step(S.IN_YAW_R, "A")
         step(0, "D", ("L", DOCK_L))
         swing("D", 60)
+        if os.environ.get("RRPOD"):     # H (RR_ABI 73, 19.10.2): D's swing with
+            step(0, "H", _pod_poke)     # a CARGO POD 150 m ahead beside the
+            swing("H", 60)              # station - its cost is H less D
+            step(0, "H.end", _pod_clear)
         for _ in range(6):
             step(0, "B")
         if not tab_to("GORSE", "B"):

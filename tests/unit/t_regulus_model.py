@@ -170,11 +170,13 @@ def main():
               "the reference's own invariants:\n" + r.stdout + r.stderr[-3000:])
 
     names = sorted(f[:-4] for f in os.listdir(MODEL_DIR) if f.endswith(".rrm"))
-    check(len(names) >= 4, "%d shipped models" % len(names))
+    names = sorted(names + ["pod"])     # (RR_ABI 73: R3D's own copy of the PROP)
+    check(len(names) >= 5, "%d shipped models" % len(names))
     models = {}
     for n in names:
         try:
-            models[n] = rrmodel.compile_file(os.path.join(MODEL_DIR, n + ".rrm"))
+            models[n] = rrmodel.compile_file(rrmodel.prop_path(n) if n == "pod"
+                                             else os.path.join(MODEL_DIR, n + ".rrm"))
         except rrmodel.ModelError as e:
             check(False, "%s.rrm compiles: %s" % (n, e))
     nlev = 0
@@ -211,7 +213,7 @@ def main():
     rrmdl = {}
     for line in open(ABI_INC, encoding="utf-8"):
         mm = re.match(r"^RRMDL_([A-Z]+)\s+equ\s+(\d+)", line)
-        if mm and mm.group(1) != "COUNT":
+        if mm and mm.group(1) not in ("COUNT", "OWN"):
             rrmdl[mm.group(1).lower()] = int(mm.group(2))
     order = [k for k, _ in sorted(rrmdl.items(), key=lambda kv: kv[1])]
     eq(sorted(order), names, "RRMDL_* names exactly the shipped .rrm files")

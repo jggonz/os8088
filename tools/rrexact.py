@@ -85,6 +85,13 @@ def poses():
         two2["objects"].append(R.ship_scene("fighter", 600, P[1], 0, (-60, 20))["objects"][0])
         out.append(("two2", two2))
         out.append(("headon", R.ship_scene("fighter", 300, P[3], 0, (0, 0))))
+        # THE CARGO POD (RR_ABI 73, R3D's own RRMDL_POD 4): near, mid and far,
+        # and beside the station as a pod is drawn in an area (object 0)
+        for k, (r, lv) in enumerate(((140, 0), (900, 0), (3000, 1), (7000, 2))):
+            out.append(("pod%d" % k, R.ship_scene(4, r, P[k % len(P)], lv, (20 * k, -10 * k))))
+        pod2 = R.ship_scene(4, 260, P[1], 0, (-40, 10))
+        pod2["objects"].append(R.ship_scene("station", 2600, P[4], 0, (300, -80))["objects"][0])
+        out.append(("pod+station", pod2))
     if only in (None, "prims", "fx"):
         w, h = g["w"], g["h"]
         cx, cy = w // 2, h // 2
@@ -663,8 +670,8 @@ def props_scenes():
     w, h = g["w"], g["h"]
     out = []
     for k, (i, name) in enumerate(sorted(RM.PROP_IDS.items())):
-        sc = R.ship_scene(name, 300 + 150 * (k % 3), P[k % len(P)], 0, ((k % 5) * 20 - 40, (k % 3) * 10 - 10))
-        sc["GL"] = 1
+        sc = R.ship_scene(i, 300 + 150 * (k % 3), P[k % len(P)], 0, ((k % 5) * 20 - 40, (k % 3) * 10 - 10))
+        sc["GL"] = 1                # (by ID: "pod" by name is R3D's own 4, RR_ABI 73)
         out.append(("PR %d %s" % (i, name), sc))
     for lv, rng in ((0, 1500), (1, 4000), (2, 12000)):
         out.append(("PR lanegate L%d" % lv, dict(R.ship_scene("lanegate", rng, P[1], lv), GL=int(lv == 0))))

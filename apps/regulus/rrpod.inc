@@ -18,7 +18,6 @@
 ; inside 2 km - the CARGO POD entry in the console form, its CARGO lines
 ; (one a stack, 4 ORE  8T) made here as the form's LIVE fields.
 ; =============================================================================
-%define RL_LABELS
 %include "rrloadt.inc"
 
 SCP_LOOT    equ RRST_RUN + RRRN_LOOT
@@ -103,9 +102,10 @@ nv_ptake:
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jnz .x
     mov ax, [es:FS_pspeed]
-    cwd
-    xor ax, dx
-    sub ax, dx
+    or ax, ax                   ; |speed|
+    jns .sp
+    neg ax
+.sp:
     cmp ax, NV_DOCK_SPEED
     jae .x
     mov [nv_podl], dl

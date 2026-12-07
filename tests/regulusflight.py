@@ -446,6 +446,8 @@ def system(m, p, tag):
     print("regulusflight: %s: the return door: %d ticks ran on the clock "
           "between, the flight continued (tick %d)" % (tag, ran, ref.tick),
           flush=True)
+    if not pods(m, p, tag, seg, d["segs"]["SCENE"], ref, fs, area):
+        return
     # A SPAWNED FIGHT: the record into the NAV block, taken by the next tick
     o = K["RRST_NAV"] + NVB["SPAWN"]
     _poke(m, seg, o, SPAWN)
@@ -507,6 +509,70 @@ def system(m, p, tag):
     print("regulusflight: %s: the arbiter, packet for packet: %s" % (
         tag, "".join("-BL"[a] for a in seen)), flush=True)
     mailbox(p, K["RRMB_HOST"], 0)
+
+
+def pods(m, p, tag, seg, sseg, ref, fs, area):
+    """THE PODS (H6, RR_ABI 73, REGULUS-SPEC 19.10), the link FLT takes at
+    the END of a step's first tick, so the reference applies each after one
+    tick: RRSL_POD (STN's eject: a group) makes the area's pod (rrsim
+    pod_born) - drawn as object 0 beside the station (frame_objects) - and
+    the same group again makes NOTHING (one pod an area); RRSL_PSTAT 2 with
+    a run's ship record and a laden hold in the RUN block re-derives the
+    block in FLT (rd_derive, rrship.rederive); RRSL_PICK takes the pod
+    (thing_drop). Each step's blocks equal rrsim's. RED: the reference with
+    a pod an EVT_POD parts at the second request."""
+    import rrship
+    cls = rrship.CLASS_NAMES.index(SYSF[0])
+    _, run, _ = rrship.new_run(cls, 0, 0x2A17)
+    b = bytearray(run)
+    hb = rrship.run3_at("run_hold")
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(rrship.CELLS)]
+    h, _ = rrship.hold_put(h, rrship.CLASSES[cls]["mask"], 0, rrship.I_MACHINES, 5)
+    b[hb:hb + 2 * rrship.CELLS] = rrship.hold_bytes(h)
+    run = bytes(b)
+    ok = True
+    for what, link, ev in (("an eject's pod", "RRSL_POD", (I.EVT_POD, bytes([3]))),
+                           ("the same pod asked again", "RRSL_POD", (I.EVT_POD, bytes([3]))),
+                           ("the re-derive", "RRSL_PSTAT", (I.EVT_PSTAT, rrship.rederive(run))),
+                           ("the pick-up", "RRSL_PICK", (I.EVT_PICK, bytes([0])))):
+        if link == "RRSL_PSTAT":
+            _poke(m, seg, K["RRST_RUN"], run[:rrship.RUN_SAVED])
+            val = 2
+        else:
+            val = 3 if link == "RRSL_POD" else 1
+        _poke(m, sseg, K["RRSL"] + K[link], bytes([val]))
+        mailbox(p, K["RRMB_STEP"], 0, 1, guest=60.0)
+        rrnav.spine_step(ref, rrnav.KESTREL, 0, 1)
+        I.apply_event(ref, *ev)
+        rrsim.frame_objects(ref, area, fs)
+        if not steps(m, p, ref, ((0, 2),), tag, what, None, fs, area):
+            return False
+        npod = sum(1 for t in ref.thing if t.tkind == I.TK_POD)
+        if what == "an eject's pod":
+            fo, nobj, _ = frame_check(m, p, ref, fs, area, tag, "the pod in view")
+            ok = check(npod == 1 and fo, "%s: the pod: %d pods, FRAME's object 0 %s"
+                       % (tag, npod, "the pod" if fo else "NOT the pod")) and ok
+            shot(m, tag, "1b-pod")
+            red = ref.copy()
+            I.POD_RULE = False
+            try:
+                I.apply_event(red, I.EVT_POD, bytes([3]))
+            finally:
+                I.POD_RULE = True
+            check(I.pack(red) != I.pack(ref), "%s: red arm: a pod an EVT_POD "
+                  "changes nothing at the second request" % tag)
+        elif what == "the same pod asked again":
+            ok = check(npod == 1, "%s: one pod an area: %d pods" % (tag, npod)) and ok
+        elif what == "the re-derive":
+            ok = check(ref.pstat.speed_max < rrship.stat_of(rrship.derive_ship(
+                rrship.ship_unpack(run[rrship.run3_at("run_ship"):][:rrship.SHIP_SIZE]))).speed_max,
+                "%s: the laden re-derive is not slower" % tag) and ok
+        else:
+            ok = check(npod == 0, "%s: the pick-up left %d pods" % (tag, npod)) and ok
+    if ok:
+        print("regulusflight: %s: THE PODS: born, one an area, the re-derive, taken - "
+              "the blocks equal rrsim's, the pod drawn as object 0" % tag, flush=True)
+    return ok
 
 
 # THE EIGHT CLASSES (3c): (class, enemy, seed, the enemy's tier[, its

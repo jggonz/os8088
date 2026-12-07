@@ -589,10 +589,12 @@ nv_cdraw:
     mov cx, [nv_lw]
     call nv_cells
     dec cx
-    mov si, nv_s_cfoot
+    mov si, nv_s_cfsk           ; (a Skirmish's, a pod's: S closes it)
+    cmp byte [nv_pkind], RRT_TK_POD
+    je .f
     cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
-    jne .f
-    mov si, nv_s_cfsk           ; (a Skirmish's: S closes it)
+    je .f
+    mov si, nv_s_cfoot
 .f:
     push ds
     pop es
@@ -640,6 +642,8 @@ nv_ptitle:
     cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
     je .t
     mov si, nv_s_scan
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's: a SCAN)
+    je .t
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .t
     mov si, nv_s_comm
@@ -993,6 +997,8 @@ nv_kcomm:
     jne .o
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .o
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan is no hail)
+    je .o
     jmp nv_cclose
 .o:
     cmp byte [nv_hsaid], 0

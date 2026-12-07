@@ -4401,6 +4401,51 @@ same row is green on CGA, Hercules and VGA with the fix.
 **Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
 the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
 
+## Pods in the world (`RR_ABI` 73, `RR_SIMVER` 33, 2026-12-07)
+
+**The story.** "Towing - 'tow it into the cargo hold'. (We need a scan pod
+too)." Since H4 an eject wrote a loot record and asked for a pod nobody
+made. Now the pod is a thing in the area: you see it, you scan it with S,
+and you fly into it slowly to take it into the hold. A kill whose debris
+rolled cargo drops one too.
+
+**Decisions.**
+
+- *R3D's own model, not the guest slot's.* The props' `pod.rrm` already
+  existed, but R3D converts one prop at a time, and a pod is ejected next
+  to stations that are props - two props in view would reload the slot
+  every frame. So the pod is compiled into R3D (model 4, 559 bytes in each
+  of four builds) and the prop of the same name stays in the catalogue.
+- *Object 0.* The scene has two object places: the enemy's and the local
+  object's. With no enemy the first is free, so the pod takes it. A pod is
+  not drawn while an enemy is alive (the fight wins the place); SND's lock
+  tone now ignores object 0 with no enemy, or a pod would have locked.
+- *One pod an area, taken whole stack by whole stack.* The SPEC said both
+  "when all of it fits" and "a partial take leaves the rest". The pick-up
+  takes each stack only whole and leaves the rest - `HOLD FULL`, and the
+  pod stays until you make room.
+- *A kill's pod needs no loot record.* Its contents are a pure function of
+  the field's seed (`kill_cargo`), and it goes only into an EMPTY thing so
+  it never displaces an eject's pod. No new draw: the recordings that kill
+  a cargo-carrying enemy changed only because a pod now appears.
+- *The re-derive is the dock's.* The pick-up changes the hold in flight, so
+  SCR asks FLT for `RRSL_PSTAT` 2 and FLT runs the docking wave's
+  `rd_derive` before applying the block. (A shared load-only include was
+  written first and dropped the hour the dock landed.)
+
+**Found by the row.** `regulus-pod` failed on its first run with the pod
+untaken and the note `HOLD FULL`: `CWD` for an absolute speed clobbered the
+register that named the pod, so SCR latched pod 0 ("none") and tried
+again a frame later, finding the stack already taken. The hold was right
+and the note wrong - only the emulator row showed it.
+
+**Measured.** With a pod 150 m ahead beside a station at dock scale, CGA's
+frame is 134k cycles heavier (28 ms), nearly all of it the pod's faces at
+near range (SPEC 19.10.2). FLT +316 bytes, SCR +1,339, R3D +561 a build.
+
+**Not done.** No pod comes back when you return to an area (Phase 5's dead
+drops keep the records); salvage (GLEANER, MAGPIE) will reuse the pick-up.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
