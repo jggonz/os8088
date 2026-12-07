@@ -233,6 +233,19 @@ C apps/paint/paint.asm pt_gseg           # the GIF/BMP read staging, inside one
                                          # target, [pt_gbase] derived off it
 C apps/paint/paint.asm pt_lzwseg         # the GIF codec's tables, claimed for the
                                          # length of one file and freed after it
+C apps/printwrk/pw_print.c ovl_print_run:pseg  # PrintWorks' 4KB print band, claimed
+                                         # and freed inside one ovl_print_run (one
+                                         # Print/Export command); every sheet is
+                                         # rasterised into it and written out
+                                         # before the call returns (PRINTWORKS-SPEC)
+C apps/printwrk/pw_pwx.c ovl_import_image:src_seg  # the 16KB raw graphic of one
+                                         # Import Graphic command: the
+                                         # OSAPI_FILE_READ target, decoded and
+                                         # freed inside one ovl_import_image
+C apps/printwrk/pw_pwx.c ovl_import_image:dst_seg  # the 8KB decoded 4bpp image of
+                                         # the same command, copied into the
+                                         # movable pw_imp_seg and freed before
+                                         # ovl_import_image returns
 C apps/chart/chart.asm ct_stgseg         # the read's staging, inside one callback,
                                          # a file read's target throughout
 C apps/texpad/tpexport.inc tp_expseg     # the export, grown as the file is
