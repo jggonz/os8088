@@ -6,8 +6,12 @@ keys").
 
 For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
 
-  1. Enter at the window: the door; the title (RRDB_MODE TITLE);
-  2. Enter: SETUP; Enter: a Skirmish, M3 empty; S: SCR into M3 on demand
+  1. Enter at the window: the door; the title (RRDB_MODE TITLE); O, the
+     OPTIONS page: Down, Right, Right, Up each draw no more glyph cells
+     than the rows or the value that changed (SHL's counter, 15.8), and an
+     idle page none; Esc (page_redraw);
+  2. Enter: SETUP; Down and Up: two rows and whose bars, 45 cells each
+     (setup_redraw); Enter: a Skirmish, M3 empty; S: SCR into M3 on demand
      and the gunship's class in the console form (SCAN_FIGHT); S: down;
      Esc: SETUP (skirmish_scan, RR_ABI 19);
      Down, Down to the AREA row; Right until the choice is
@@ -668,6 +672,65 @@ def station_legs(m, p, tag):
           % (tag, rng, rng2), flush=True)
 
 
+def cells(m, p):
+    """SHL's glyph-cell counter (sh_ncell, REGULUS-SPEC 15.8: it only
+    grows), read paused."""
+    if not hasattr(cells, "off"):
+        L = open(os88build.at("build/rrshl.lst")).read().split("\n")
+        k = next(n for n, ln in enumerate(L) if re.search(r"\ssh_ncell:", ln))
+        cells.off = int(re.match(r"\s*\d+ ([0-9A-F]{8})", L[k]).group(1), 16)
+
+    def rd(mm):
+        seg = p.block()["slots"]["M1"][0]
+        return struct.unpack("<H", bytes(mm.read((seg << 4) + cells.off, 2)))[0]
+    return M.heap_read(m, rd, "SHL's cell counter")
+
+
+def page_redraw(m, p, tag):
+    """THE PAGES' REDRAW RULE (REGULUS-SPEC 15.8): on the title's OPTIONS
+    page an arrow redraws the two rows whose colours changed and nothing
+    else - two rows of SH_OROW glyphs - and a value redraws that value's
+    changed characters; on SETUP Down redraws its two menu rows and the
+    whose-line's changed characters. Counted by SHL's own counter of glyph
+    cells drawn, before and after each key; the page left as it was."""
+    orow = 29                           # "F1 BACKDROP INTERLACE  < ON  >"
+    key(p, "KeyO", "the OPTIONS page")
+    p.wait_ticks(8)
+    steps = (("ArrowDown", 2 * orow, "Down: the two option rows"),
+             ("ArrowRight", 1, "Right: STAR DUST 16 -> 12, one cell"),
+             ("ArrowRight", 1, "Right: 12 -> 16 again"),
+             ("ArrowUp", 2 * orow, "Up: the two rows again"))
+    for k, want, what in steps:
+        c0 = cells(m, p)
+        key(p, k, what)
+        p.wait_ticks(6)
+        n = (cells(m, p) - c0) & 0xFFFF
+        check(n == want, "%s: OPTIONS %s drew %d glyph cells (want %d: no "
+              "more than what changed - 15.8)" % (tag, what, n, want))
+    c0 = cells(m, p)
+    p.wait_ticks(20)
+    n = (cells(m, p) - c0) & 0xFFFF
+    check(n == 0, "%s: OPTIONS with no key drew %d cells in 20 ticks" % (tag, n))
+    key(p, "Escape", "OPTIONS -> the title")
+    p.wait_ticks(8)
+    print("regulusnavkeys: %s: OPTIONS - an arrow redraws its two rows (%d "
+          "cells), a value its one cell, an idle page nothing" % (tag, 2 * orow),
+          flush=True)
+
+
+def setup_redraw(m, p, tag):
+    """SETUP's Down from YOU to ENEMY (REGULUS-SPEC 15.8): the two menu rows
+    (18 glyphs each) and the whose-line's nine changed characters (YOUR
+    SHIP -> THE ENEMY); Up back the same."""
+    for k, what in (("ArrowDown", "Down"), ("ArrowUp", "Up")):
+        c0 = cells(m, p)
+        key(p, k, "SETUP " + what)
+        p.wait_ticks(6)
+        n = (cells(m, p) - c0) & 0xFFFF
+        check(n == 2 * 18 + 9, "%s: SETUP %s drew %d glyph cells (want 45: "
+              "its two rows and whose bars they are - 15.8)" % (tag, what, n))
+
+
 def skirmish_scan(m, p, tag):
     """A SKIRMISH'S S (REGULUS-SPEC 17.21, RR_ABI 19): SETUP's Enter with
     the default area is a Skirmish, whose rows name no NAV and no SCR - M3
@@ -780,8 +843,11 @@ def one(tag, machine):
             M.heap_read(m, lambda mm: mm.write(                 # its song is
                 snd_ctl(mm, p) + K["RRSNC_FLAGS"],             # there to read:
                 bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")         # station_legs)
+        page_redraw(m, p, tag)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        p.wait_ticks(8)
+        setup_redraw(m, p, tag)
         skirmish_scan(m, p, tag)
         key(p, "ArrowDown", "the ENEMY row")
         key(p, "ArrowDown", "the AREA row")
