@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 40          ; the spine refuses a module built with another
+RR_ABI          equ 42          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -139,6 +139,11 @@ RR_ABI          equ 40          ; the spine refuses a module built with another
                                 ; RRSW_*), the save directory at RR_RUN_OFF
                                 ; (RRSAV_*), RRRQ_SEL/DEL/NEW/ABANDON,
                                 ; RRO_SLOT and RRO_DEBUG
+                                ; (41: the cockpit's ART rows, another branch)
+                                ; 42: THE TITLE'S VIEW (REGULUS-SPEC 11.3.5,
+                                ; 15.9) - RRSF_BDKEEP (a backdrop kept, not
+                                ; drawn again) and RRSF_DUSTX with RRSC_DUSTX
+                                ; (the dust's exclusion box)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -400,7 +405,11 @@ RRSFD_ROLL      equ 13              ;   db the view's ROLL, 0..255 a turn: where
                                     ;   the world's up is on the view (RR_ABI 19)
 RRSFD_SIZE      equ 14
 RRSFD_MAXN      equ 16
-RRSC_XEND       equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE
+RRSC_DUSTX      equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE ; 4 x dw: x0, y0,
+                                    ; x1, y1 (view pixels, exclusive ends): the
+                                    ; dust keeps out of it, read under
+                                    ; RRSF_DUSTX alone (RR_ABI 42, 11.3.5)
+RRSC_XEND       equ RRSC_DUSTX + 8
 %if RRSC_XEND > RR_SCENE_KB * 1024
  %error "rrabi: the SCENE packet outgrew its segment"
 %endif
@@ -558,6 +567,15 @@ RRSF_FACET      equ 16          ; the backdrop's OPTED-IN kinds (a nebula's
                                 ; blobs: R3D's r3_fckind, rrrender
                                 ; FACET_KINDS) drawn with fewer sides
                                 ; (rrtables DISC_NRY_FACET; REGULUS-SPEC 5.3)
+RRSF_BDKEEP     equ 32          ; (RR_ABI 42, REGULUS-SPEC 11.3.5) the
+                                ; backdrop KEPT on a page that holds it
+                                ; unchanged: not erased, drawn or listed
+                                ; (rrrender.keep_rule). A packet without it
+                                ; costs R3D nothing (the compare it always
+                                ; made fails); with it, the frame is
+                                ; interlace-aware (r3_ilframe)
+RRSF_DUSTX      equ 64          ; (RR_ABI 42) the dust keeps out of the box
+                                ; at RRSC_DUSTX: a producer's art in the view
 RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
                                 ; (REGULUS-SPEC 11.3.1); its box erased and
                                 ; listed so (RRDR_ILACE) but a sun's (its flare)
