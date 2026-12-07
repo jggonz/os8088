@@ -24,7 +24,7 @@ holds the guest to that:
      loaded into X1 and out again; the HOLD: THE RETURN DOOR, ONE part read
      (STN into M4, resident from then on); an INVENTORY session (the cursor
      moved, I closes) and a STATION session (RRSL_HOLD 2, the menu's cursor
-     moved, Esc leaves), each STN load answered from its slot (no read);
+     moved, Esc leaves), neither reading a part;
      after them STN's image in M4 is its BUILT image byte for byte (the
      spine's ds_cell and context block aside): STN writes nothing into
      itself, so INIT on the image EXIT left is INIT on a pristine one, the
@@ -332,7 +332,7 @@ def one(tag, machine, label):
               "the return door)" % (tag, r, c["misses"], c["doors"], reads0,
                                     c["reads"]))
         resident(tag, "after the first HOLD", c, mine, True)
-        reads1, res1 = c["reads"], c["resident"]
+        reads1 = c["reads"]
         p.wait_ticks(5)                         # AN INVENTORY SESSION
         for k in ("ArrowRight", "ArrowDown", "ArrowLeft"):
             NK.key(p, k, "the hold's cursor")
@@ -353,11 +353,10 @@ def one(tag, machine, label):
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(5)
         c = p.cache()
-        check(r == 0 and c["reads"] == reads1 and c["misses"] == 1
-              and c["resident"] > res1,
-              "%s: the STATION from STN's slot: RRMB_MODE answered %04X, "
-              "parts read %d -> %d, misses %d, resident loads %d -> %d"
-              % (tag, r, reads1, c["reads"], c["misses"], res1, c["resident"]))
+        check(r == 0 and c["reads"] == reads1 and c["misses"] == 1,
+              "%s: the STATION from STN's slot (still loaded there: SYSTEM "
+              "leaves M4 as it is): RRMB_MODE answered %04X, parts read %d -> "
+              "%d, misses %d" % (tag, r, reads1, c["reads"], c["misses"]))
         stn_built(tag, "after a station session", m, p, bins)
         p.wait_ticks(60)
         st0, nv0, _, _ = NK.whole(m, p)
