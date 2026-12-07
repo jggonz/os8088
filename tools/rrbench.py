@@ -604,7 +604,8 @@ def navrun(machine, tag, seed=None, script="nav"):
         m.key("Enter")
         b = p.wait(lambda b: b["bracket"] and b["ticks"] > 4, "the bracket", guest=90)
         spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
-        for o_, v_ in ((K["RRO_ILACE"], 0), (K["RRO_DUST"], 0)):
+        for o_, v_ in ((K["RRO_ILACE"], int(os.environ.get("RRNAVIL", "0"))),
+                       (K["RRO_DUST"], int(os.environ.get("RRNAVDUST", "0")))):
             assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)
         m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
