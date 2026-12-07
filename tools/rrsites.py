@@ -104,7 +104,8 @@ def sites(lst, binf):
             add(img[p + 10 * k] | img[p + 10 * k + 1] << 8, True)
     elif lab.get("r3_lctab") is not None:
         p = lab["r3_lctab"]             # (COMPOSE's cores: dw the entry, ...:
-        for k in range(2):              # four bytes)
+        nk = (lab["r3_lctabe"] - p) // 4 if lab.get("r3_lctabe") else 2
+        for k in range(nk):             # four bytes, to r3_lctabe)
             a = img[p + 4 * k] | img[p + 4 * k + 1] << 8
             add(a, True)
             add(a + 2, True)
