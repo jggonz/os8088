@@ -18,10 +18,11 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
       slot M2 from the cache (no part read), at HIGHDOCK; N held: the
       overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
       ARRIVAL - mode SYSTEM, NAV here MERIDIAN, no enemy;
-   9. A FORCED MISS: M2 emptied, NAV evicted, SYSTEM asked for - THE RETURN
-      DOOR: out of the bracket and back in, REAL mode again, ONE part read,
-      NAV in M2, and the flight CONTINUED (the sim tick past the one before,
-      still at MERIDIAN);
+   9. A FORCED MISS: M4 emptied, STN evicted (NAV is resident since RR_ABI
+      49: STN is the cache's one KEEP module), the HOLD asked for - THE
+      RETURN DOOR: out of the bracket and back in, REAL mode again, ONE part
+      read, STN in M4; I back to SYSTEM, and the flight CONTINUED (the sim
+      tick past the one before, still at MERIDIAN);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
       10b. in it, A LANE: NEW RUN 2A17, a gate's choice poked, the mode
       LANE, the arrival with the destination's record, Esc to the title;
@@ -506,18 +507,19 @@ def main():
         shot("08d-arrived")
         tick0 = st and st.tick
 
-        # --- 9. a MISS: the return door ----------------------------------
-        mbox(K["RRMB_UNLOAD"], M2)
-        r = mbox(K["RRMB_EVICT"], NAV)
+        # --- 9. a MISS: the return door (STN: RR_ABI 49) ----------------
+        M4, STN = K["RRS_M4"], K["RRM_STN"]
+        mbox(K["RRMB_UNLOAD"], M4)
+        r = mbox(K["RRMB_EVICT"], STN)
         b = show("evicted")
         want(r[0] == 0 and b and b["cevict"] == 1 and
-             not [c for c in b["cdir"] if c.startswith("NAV")],
-             "9. RRMB_EVICT NAV: out of the cache")
+             not [c for c in b["cdir"] if c.startswith("STN")],
+             "9. RRMB_EVICT STN: out of the cache")
         doors = b and b["doors"]
         cread = b and b["cread"]
         a_ = dbase()
         box.dbg(["setpmem 0x%x 2 0x%x" % (a_ + K["RRMB_ARG0"],
-                                          K["RRMO_SYSTEM"]),
+                                          K["RRMO_HOLD"]),
                  "setpmem 0x%x 1 0x%x" % (a_ + K["RRMB_CMD"],
                                           K["RRMB_MODE"])])
         box.until(lambda: (lambda b: b and b.get("doors", 0) > doors and
@@ -525,11 +527,11 @@ def main():
                   or box.faults(), "the return door", 180)
         gsleep(1)
         b = show("returned")
-        want(b and b["mode"] == K["RRMO_SYSTEM"] and b["slotid"][M2] == NAV
+        want(b and b["mode"] == K["RRMO_HOLD"] and b["slotid"][M4] == STN
              and b["cmiss"] == 1 and b["cread"] == cread + 1 and
              b["err"] == 0 and box.in_fsx(),
              "9. the RETURN DOOR: left the bracket, read ONE part, came "
-             "back into SYSTEM with NAV (misses %s, parts read %s -> %s, "
+             "back into the HOLD with STN (misses %s, parts read %s -> %s, "
              "doors %s -> %s)" % (b and b["cmiss"], cread, b and b["cread"],
                                   doors, b and b["doors"]))
         want(b and bool(b.get("flags", 0) & 8) == args.pm,

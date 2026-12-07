@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """regulusmods - Regulus Run's MODULE CACHE in the guest against the build
-gate's model of it, and the RETURN DOOR with a flight going on, on the
-emulated 5150 with CGA and with a lone Hercules (docs/REGULUS-SPEC.md 7.4,
-6, 17.17; the nav plan's `regulus-nav-mods`).
+gate's model of it, the RETURN DOOR with a flight going on, and the
+RESIDENT modules and the renderer DELTAS, on the emulated 5150 with CGA and
+with a lone Hercules and on the XT's VGA (docs/REGULUS-SPEC.md 7.4, 7.5, 6,
+17.17; the nav plan's `regulus-nav-mods`).
 
 tools/rrbudget.py is the gate `make regulus` runs, and it gates the build on
 a MODEL of the door's fill (its Cache: first fit over the rows in the
@@ -10,6 +11,12 @@ directory's order, KEEP images evicted least recently loaded first, a row
 closed up over an eviction); tests/unit/t_regulus_budget.py holds that
 model to its rules on the host. This row holds the GUEST to the model:
 
+  0. THE LOADS AS READ (RR_ABI 49, 7.5): at the first door every part the
+     spine reads into a slot (a breakpoint where rr_cread has the image at
+     ES:0, CX bytes - after a DELTA's runs are added) is the BUILT module
+     byte for byte: this machine's VID and R3D builds - on these three
+     machines DELTAS against VIDH and R3DH (`rr3dh`), the base - FLT, SND,
+     SHL, DBG, NAV, SCR, STN;
   1. the first door: one door, no miss, no eviction, and the cache
      directory (RRDB_CDIR) holds EXACTLY what rrbudget.Cache.fill gives for
      this machine's KEEP and FRESH modules (rrbudget.cached, MACHINES),
@@ -18,18 +25,19 @@ model to its rules on the host. This row holds the GUEST to the model:
      in the cache (RR_ABI 34: each lives in its slot; R3D's build too since
      RR_ABI 36) and each is in its slot; and every PIN slot's IMAGE, as INIT left it, is snapshotted at
      the bracket's entry (a breakpoint on rr_main);
-  2. SYSTEM (NAV from the cache: a copy, no part read, no miss); the game
-     on its OWN clock for a while - the sim tick T and NAV's place read at
-     a frame's end;
-  3. a FORCED MISS: slot M2 emptied and NAV evicted (RRMB_EVICT: the
-     eviction counted, NAV no longer held - and the directory again the
-     model's, NAV taken out and its row CLOSED UP); RRMB_EVICT of a PIN
-     module (FLT) REFUSED with RRE_NOMOD;
-  4. SYSTEM again: RRE_AGAIN, THE RETURN DOOR - one miss, a second door,
-     ONE part read, NAV back in M2 and the directory the model's after its
-     store; RRDF_RESUME clear in the bracket, RRDB_ERR 0; and the flight
-     CONTINUED: the sim tick past T (a fresh setup is tick 1), NAV's place
-     and the station still where they were;
+  2. SYSTEM (NAV and SCR RESIDENT in M2 and M3 since RR_ABI 49: no copy,
+     no part read, no miss), DBG loaded into X1 and out again, the HOLD
+     (STN from the cache: a copy) and back; the game on its OWN clock for a
+     while - the sim tick T and NAV's place read at a frame's end;
+  3. a FORCED MISS: slot M4 emptied and STN evicted (RRMB_EVICT: the
+     eviction counted, STN no longer held - and the directory again the
+     model's, STN taken out); RRMB_EVICT of a PIN module (FLT, and NAV
+     since RR_ABI 49) REFUSED with RRE_NOMOD;
+  4. the HOLD again: RRE_AGAIN, THE RETURN DOOR - one miss, a second door,
+     ONE part read, STN back in M4 and the directory the model's after its
+     store; RRDF_RESUME clear in the bracket, RRDB_ERR 0; and back in SYSTEM
+     the flight CONTINUED: the sim tick past T (a fresh setup is tick 1),
+     NAV's place and the station still where they were;
   5. Esc out of the bracket and Enter again: a door that reads NO part,
      misses nothing, answers every PIN module from its slot (RRI_CRES) -
      and whose PIN images after INIT are byte for byte the first door's
@@ -38,7 +46,13 @@ model to its rules on the host. This row holds the GUEST to the model:
      module be resident (REGULUS-SPEC 7.4) - R3D's build's image among them
      (RR_ABI 36), on CGA, a lone Hercules and VGA: the flight drew with
      it, and its EXIT (r3_exit, tools/rrsites.py's table) put back every
-     site it patched. Red: r3_exit's walk skipped fails R3D's image.
+     site it patched. Red: r3_exit's walk skipped fails R3D's image;
+  6. (between 4 and 5) after the return door - a flight, every EXIT, a
+     door, INIT again - and DBG loaded again: NAV's, SCR's and DBG's images
+     in their slots are their BUILT images byte for byte (the spine's
+     ds_cell and context block aside) - none writes its own image, so INIT
+     on the one EXIT left is INIT on a pristine one, the PIN rule (RR_ABI
+     49) - and nothing was read for DBG.
 """
 import os
 import struct
@@ -63,8 +77,8 @@ SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 ADAPTERS = (("cga", "os8088_5150_cga_gla", "CGA"),
             ("herc", "os8088_5150_herc_gla", "lone Hercules"),
             ("vga", "os8088_xt_vga", "VGA, EGA"))
-RRMODS = ("rrvid", "rr3dh", "rrdbg", "rrflt", "rrsnd", "rrshl", "rrvp",
-          "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc", "rrscr", "rrstn")
+RRMODS = ("rrvid", "rrvidc", "rrvp", "rr3dh", "rr3dc", "rr3dp", "rr3dk",
+          "rrflt", "rrsnd", "rrshl", "rrdbg", "rrnav", "rrscr", "rrstn")
 FAILS = []
 
 
@@ -166,6 +180,72 @@ def rrbench_lstoff(lst, label):
     return rrbench.lstoff(lst, label)
 
 
+def local_off(lst, proc, label):
+    """The offset of `proc`'s local `label` (".st") in the spine's listing."""
+    import re
+    Ls = open(lst, errors="replace").read().split("\n")
+    i = [n for n, ln in enumerate(Ls) if re.search(r"(^|\s)%s:" % proc, ln)][0]
+    for j in range(i + 1, len(Ls)):
+        if re.search(r"(^|\s)%s:" % re.escape(label), Ls[j]):
+            for l2 in Ls[j:]:
+                mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", l2)
+                if mm:
+                    return int(mm.group(1), 16)
+    raise KeyError(proc + label)
+
+
+def built():
+    """{module id: its built image} off build/rr*.bin."""
+    out = {}
+    for n in RRMODS:
+        b = open(os88build.at("build/%s.bin" % n), "rb").read()
+        if b[:4] == b"RRM1":
+            out[b[K["RRH_ID"]]] = b
+    return out
+
+
+def first_door(m, p, press, tag):
+    """`press`, and every part rr_cread reads into a slot captured where
+    its image is whole (rr_cread's .st: ES:0, CX bytes - a DELTA's runs
+    added), then on to the bracket's entry (rr_main) -> (the loads as
+    read {id: bytes}, the PIN images there)."""
+    lst = os88build.at("build/regulus.lst")
+    seg = M.pkg_seg(m, p.win)
+    st = local_off(lst, "rr_cread", ".st")
+    entry = rrbench_lstoff(lst, "rr_main")
+    m.breakpoints([{"type": "execseg", "seg": seg, "off": st},
+                   {"type": "execseg", "seg": seg, "off": entry}])
+    press()
+    loads = {}
+    try:
+        while True:
+            w = m.wait_stop(limit=180.0)
+            if not check(w == "breakpoint", "%s: the door never reached "
+                         "rr_main (%r)" % (tag, w)):
+                return loads, {}
+            r = m.regs()
+            if r["ip"] == entry:
+                return loads, pin_images(m, p, p.cache())
+            img = bytes(m.readseg(r["es"], 0, r["cx"]))
+            loads[img[K["RRH_ID"]] if len(img) > 8 else 0] = img
+            m.run()
+    finally:
+        m.breakpoints([])
+        m.run()
+
+
+def same_as_built(tag, what, got, want):
+    """`got` an image in a slot, `want` the built one: equal but for the
+    spine's ds_cell and context block -> the offsets that differ."""
+    if len(got) != len(want):
+        return ["length %d, built %d" % (len(got), len(want))]
+    ctx = struct.unpack_from("<H", want, K["RRH_CTX"])[0]
+    d = ["%04X" % i for i in range(len(want)) if got[i] != want[i]
+         and not K["RRH_DS"] <= i < K["RRH_DS"] + 2
+         and not ctx <= i < ctx + K["RRC_SIZE"]]
+    return d[:12] + (["..."] if len(d) > 12 else [])
+
+
 def differ(a, b):
     """{slot: [offsets]} where two PIN images differ, the spine's own words
     (ds_cell, the context block) aside."""
@@ -194,7 +274,28 @@ def one(tag, machine, label):
         ui.still()
         w = ui.open("REGULUS.O88")
         p = rrprobe.Probe(m, w)
-        img0 = at_entry(m, p, lambda: m.key("Enter"))
+        bins = built()
+        loads, img0 = first_door(m, p, lambda: m.key("Enter"), tag)
+        want = {K[n] for n in dict(rrbudget.MACHINES)[label]} | {
+            K[n] for n in ("RRM_FLT", "RRM_SND", "RRM_SHL", "RRM_DBG",
+                           "RRM_NAV", "RRM_SCR", "RRM_STN")}
+        check(set(loads) == want, "%s: the first door read %s, not %s"
+              % (tag, sorted(rrprobe.MODS.get(i, i) for i in loads),
+                 sorted(rrprobe.MODS.get(i, i) for i in want)))
+        for mid, img in sorted(loads.items()):
+            bad = img != bins.get(mid)
+            check(not bad, "%s: %s as read into its slot is not its built "
+                  "image (%d bytes, built %d; first difference at %s) - a "
+                  "DELTA that does not rebuild it (REGULUS-SPEC 7.5)"
+                  % (tag, rrprobe.MODS.get(mid, mid), len(img),
+                     len(bins.get(mid, b"")),
+                     next(("%04X" % i for i in range(min(len(img), len(
+                         bins.get(mid, b"")))) if img[i] != bins[mid][i]),
+                          "the end")))
+        deltas = [e["id"] for e in p.cache()["dir"] if e["id"] in loads]
+        print("regulusmods: %s: the first door read %d parts, each its built "
+              "module byte for byte: %s" % (tag, len(loads), ", ".join(
+                  rrprobe.MODS.get(i, str(i)) for i in deltas)), flush=True)
         d = p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         c = p.cache()
         check(c["doors"] == 1 and c["misses"] == 0 and c["evicts"] == 0,
@@ -211,7 +312,7 @@ def one(tag, machine, label):
         model = Model(label, c, imgs)
         same(tag, "after the first door", c, model, imgs)
         reads0 = c["reads"]
-        # 2 SYSTEM, from the cache, on the game's own clock
+        # 2 SYSTEM, NAV and SCR resident, on the game's own clock
         p.wait_ticks(5)
         NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
@@ -225,40 +326,60 @@ def one(tag, machine, label):
                    == K["RRM_NAV"], "SYSTEM with NAV in M2", 40.0)
         c = p.cache()
         check(c["reads"] == reads0 and c["misses"] == 0,
-              "%s: SYSTEM from the cache: parts read %d -> %d, misses %d"
-              % (tag, reads0, c["reads"], c["misses"]))
+              "%s: SYSTEM with NAV and SCR resident: parts read %d -> %d, "
+              "misses %d" % (tag, reads0, c["reads"], c["misses"]))
+        r = p.command("load", K["RRM_DBG"])     # DBG used, then out (F10's)
+        p.wait_ticks(10)
+        r2 = p.command("unload", K["RRS_X1"])
+        check(r[0] == 0 and r2[0] == 0, "%s: DBG loaded (%04X) and unloaded "
+              "(%04X)" % (tag, r[0], r2[0]))
+        p.command("mode", K["RRMO_HOLD"])       # STN from the cache: a copy
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"]
+               and d["slots"]["M4"][1] == K["RRM_STN"], "STN in M4", 30.0)
+        p.wait_ticks(5)
+        NK.key(p, "KeyI", "I closes the hold")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        c = p.cache()
+        check(c["reads"] == reads0 and c["misses"] == 0, "%s: DBG and the "
+              "HOLD from their slot and the cache: parts read %d -> %d, "
+              "misses %d" % (tag, reads0, c["reads"], c["misses"]))
         p.wait_ticks(60)
         st0, nv0, _, _ = NK.whole(m, p)
         # 3 the forced miss
-        r = p.command("unload", K["RRS_M2"])
-        r = p.command("evict", K["RRM_NAV"])
+        r = p.command("unload", K["RRS_M4"])
+        r = p.command("evict", K["RRM_STN"])
         c = p.cache()
-        nav = [e for e in c["dir"] if e["id"] == K["RRM_NAV"]][0]
-        check(r[0] == 0 and c["evicts"] == 1 and not nav["held"],
-              "%s: RRMB_EVICT NAV answered %04X; evictions %d, NAV held %d"
-              % (tag, r[0], c["evicts"], nav["held"]))
+        stn = [e for e in c["dir"] if e["id"] == K["RRM_STN"]][0]
+        check(r[0] == 0 and c["evicts"] == 1 and not stn["held"],
+              "%s: RRMB_EVICT STN answered %04X; evictions %d, STN held %d"
+              % (tag, r[0], c["evicts"], stn["held"]))
         for row in model.cache.rows:            # the model: out, closed up
-            row[:] = [e for e in row if e[0] != K["RRM_NAV"]]
-        same(tag, "NAV evicted", c, model, imgs)
-        r = p.command("evict", K["RRM_FLT"])
-        check(r[0] == K["RRE_NOMOD"], "%s: RRMB_EVICT of FLT (PIN) answered "
-              "%04X, not RRE_NOMOD" % (tag, r[0]))
+            row[:] = [e for e in row if e[0] != K["RRM_STN"]]
+        same(tag, "STN evicted", c, model, imgs)
+        for n in ("RRM_FLT", "RRM_NAV"):
+            r = p.command("evict", K[n])
+            check(r[0] == K["RRE_NOMOD"], "%s: RRMB_EVICT of %s (PIN) "
+                  "answered %04X, not RRE_NOMOD" % (tag, n[4:], r[0]))
         # 4 the return door
-        r = p.mode("SYSTEM", guest=60.0)
-        d = p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["bracket"]
-                   and d["slots"]["M2"][1] == K["RRM_NAV"], "back in SYSTEM", 60.0)
+        r = p.mode("HOLD", guest=60.0)
+        d = p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["bracket"]
+                   and d["slots"]["M4"][1] == K["RRM_STN"], "in the HOLD",
+                   60.0)
         c = p.cache()
         check(r == K["RRE_AGAIN"] and c["misses"] == 1 and c["doors"] == 2
               and c["reads"] == reads0 + 1,
               "%s: the return door: RRMB_MODE answered %04X; misses %d, doors %d, "
               "parts read %d -> %d (want RRE_AGAIN, 1, 2, ONE part)"
               % (tag, r, c["misses"], c["doors"], reads0, c["reads"]))
-        nk = [x for x in model.mine if x[0] == K["RRM_NAV"]][0]
+        nk = [x for x in model.mine if x[0] == K["RRM_STN"]][0]
         model.cache.store(nk[0], nk[1], nk[2], True)
-        same(tag, "NAV stored again by the miss", c, model, imgs)
+        same(tag, "STN stored again by the miss", c, model, imgs)
         check(not d["resume"] and d["err"] == 0, "%s: in the bracket after "
               "the return door: RRDF_RESUME %d, RRDB_ERR %d"
               % (tag, d["resume"], d["err"]))
+        p.wait_ticks(5)
+        NK.key(p, "KeyI", "I closes the hold")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(4)
         st1, nv1, _, _ = NK.whole(m, p)
         check(st1.tick > st0.tick and nv1.here == nv0.here and st1.lkind == st0.lkind
@@ -266,6 +387,25 @@ def one(tag, machine, label):
               "%s: the flight did not CONTINUE through the return door: tick %d "
               "-> %d, here %d -> %d, the local object %d -> %d"
               % (tag, st0.tick, st1.tick, nv0.here, nv1.here, st0.lkind, st1.lkind))
+        # 6 NAV, SCR and DBG after a flight, an EXIT and a door: BUILT images
+        p.command("load", K["RRM_DBG"])
+        d = p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1",
+                   20.0)
+        c2 = p.cache()
+        check(c2["reads"] == c["reads"] and c2["misses"] == c["misses"],
+              "%s: DBG again after a door: parts read %d -> %d, misses "
+              "%d -> %d (resident)" % (tag, c["reads"], c2["reads"],
+                                       c["misses"], c2["misses"]))
+        for s, n in (("M2", "RRM_NAV"), ("M3", "RRM_SCR"), ("X1", "RRM_DBG")):
+            seg, mid = d["slots"][s]
+            b = bins[K[n]]
+            got = bytes(m.readseg(seg, 0, len(b))) if mid == K[n] else b""
+            bad = same_as_built(tag, n, got, b)
+            check(mid == K[n] and not bad, "%s: %s in %s after a flight, an "
+                  "EXIT and a door is not its built image: %s (REGULUS-SPEC "
+                  "7.4: a PIN module's INIT must take the image its EXIT left)"
+                  % (tag, n[4:], s, bad))
+        p.command("unload", K["RRS_X1"])
         # 5 out, and a door that reads nothing
         NK.key(p, "Escape", "SYSTEM -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
@@ -299,7 +439,8 @@ def one(tag, machine, label):
               "after an eviction and after the miss, and holds no PIN module; "
               "the return door read one part and the flight went on (tick %d "
               "-> %d); a later door read nothing and its %d PIN images were "
-              "the first door's\n%s" % (tag, st0.tick, st1.tick, len(img1),
+              "the first door's; NAV, SCR and DBG used and their images the "
+              "built ones\n%s" % (tag, st0.tick, st1.tick, len(img1),
                                         p.cache_text(c)), flush=True)
         NK.key(p, "Escape", "out")
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)

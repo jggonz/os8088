@@ -3973,10 +3973,23 @@ SOAK = [
         "and each part IS the gated binary; the carve's rows are the slot "
         "and cache-row KB this row DERIVES from the modules (RR_ABI 34) and "
         "the segment KB rrabi.inc says; the module cache (7.4): classes "
-        "(PIN resident, R3D FRESH, KEEP), a PIN slot its own, every "
+        "(PIN resident - NAV, SCR, DBG too since RR_ABI 49 - STN KEEP; a "
+        "DELTA row rebuilt from its base, 7.5), a PIN slot its own, every "
         "machine's cached set fits the rows by this row's own model, and the "
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
         "claim over the ceiling. Red arms in the row",
+        needs=("nasm",)),
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 4.0,
+        "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
+        "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
+        "delta part, unpacked out of REGULUS.O88 and applied to its base's "
+        "part by this row's own applier (the guest's walk: an odd byte, "
+        "then words, mod 256), IS the built module byte for byte; every "
+        "delta row an alternate whose slot's first row is whole and BEFORE "
+        "slot M1's occupant (the base's scratch); the slots hold the reads; "
+        "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
+        "order and a run past the base refused here and by `rrdelta.py "
+        "--check`, a doctored delta and a late delta refused by rrbudget",
         needs=("nasm",)),
     Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
