@@ -1817,6 +1817,165 @@ def eject_request(run, i, node):
     return bytes(b), g, None
 
 
+# ---------------------------------------------------------------------------
+# THE PODS IN THE WORLD (Wave H6, REGULUS-SPEC 19.10; RR_ABI 73, RR_SIMVER 33)
+# ---------------------------------------------------------------------------
+# A pod is an area thing (rrsim TK_POD). An EJECT's pod carries its loot
+# GROUP in tloot (1..15: the records LIVE | POD with that group); a KILL's
+# pod (rrsim.kill_pod: a field born with TF_CARGO) carries LOOT_KILL and the
+# field's tseed, and what it holds is kill_cargo(tseed) - no loot record, no
+# draw: a pure function of the block.
+LOOT_KILL = 0x80
+KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
+POD_SCAN_HU = 4000      # S scans the nearest pod inside 2 km (19.10)
+PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
+
+
+def kill_cargo(tseed):
+    """A kill's pod's cargo: (item, count) by its tseed - KILL_ITEMS[tseed &
+    7], 1 + ((tseed >> 3) & 3) units (a stack at most)."""
+    it = KILL_ITEMS[tseed & 7]
+    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
+
+
+def pod_stacks(run, tloot, tseed):
+    """What a pod holds: [(loot record index or None, item, count)] - a
+    kill's one stack; an eject's the LIVE records of its group in index
+    order."""
+    if tloot == LOOT_KILL:
+        return [(None,) + kill_cargo(tseed)]
+    lo = run3_at('run_loot')
+    out = []
+    for k in range(LOOT_N):
+        r = run[lo + 4 * k:lo + 4 * k + 4]
+        if r[3] & LF_LIVE and r[3] & LF_POD and r[3] >> LF_GSH == tloot and r[1]:
+            out.append((k, r[1], r[2]))
+    return out
+
+
+def pod_take(run, tloot, tseed):
+    """THE PICK-UP (SPEC 19.10, H-S20; SCR's, outside the tick): the pod's
+    stacks into the hold by hold_put, ONE STACK AT A TIME and only WHOLE - a
+    stack that does not fit stays (a partial take leaves the rest in the
+    pod). A record taken is freed (all four bytes 0). -> (the new saved
+    part, PK_TAKEN (all of it: the pod is gone, RRSL_PICK) | PK_PART (some:
+    HOLD FULL, the pod stays) | PK_FULL (none: HOLD FULL, nothing
+    changes), [(item, count) taken])."""
+    b = bytearray(run)
+    sh = run3_at('run_ship')
+    cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
+    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    lo = run3_at('run_loot')
+    stacks = pod_stacks(run, tloot, tseed)
+    took = []
+    for k, it, n in stacks:
+        h2, left = hold_put(h, mask, hdmg, it, n)
+        if left:
+            continue
+        h = h2
+        took.append((it, n))
+        if k is not None:
+            b[lo + 4 * k:lo + 4 * k + 4] = bytes(4)
+    if not took:
+        return bytes(run), PK_FULL, []
+    for i in range(CELLS):
+        b[hb + 2 * i], b[hb + 2 * i + 1] = h[i]
+    return bytes(b), (PK_TAKEN if len(took) == len(stacks) else PK_PART), took
+
+
+def pod_due(thing, speed, contact):
+    """Whether SCR takes this pod now: a TK_POD whose TF_IN is set (the
+    player inside its trad), under the docking speed, out of contact."""
+    import rrnav as N_
+    return thing.tkind == S.TK_POD and bool(thing.tflags & S.TF_IN) and \
+        abs(speed) < N_.DOCK_SPEED and not contact
+
+
+def here_sweep(run, groups):
+    """HERE follows the pod (19.10): every LIVE | POD | HERE record whose
+    group has no pod thing standing (`groups`, the tloots of the area's
+    TK_POD things) loses HERE - the area was left or the pod was lost; the
+    record outlives it (the dead drops). -> the new saved part."""
+    b = bytearray(run)
+    lo = run3_at('run_loot')
+    for k in range(LOOT_N):
+        f = b[lo + 4 * k + 3]
+        if f & (LF_LIVE | LF_POD | LF_HERE) == LF_LIVE | LF_POD | LF_HERE and f >> LF_GSH not in groups:
+            b[lo + 4 * k + 3] = f & ~LF_HERE & 0xFF
+    return bytes(b)
+
+
+def pod_lines(run, tloot, tseed, arm=None):
+    """S on a pod (19.10): the scan's CARGO fields, a line a stack:
+    '4 ORE  8T' - the count, the label, the stack's mass in tonnes."""
+    return ['%d %s  %dT' % (n, item(it, arm)['label'], n * item(it, arm)['mass'])
+            for _, it, n in pod_stacks(run, tloot, tseed)]
+
+
+def rederive(run):
+    """THE FLIGHT'S RE-DERIVE (RR_ABI 73; FLT's fl_derive on RRSL_PSTAT 2,
+    after a pick-up or a breach): the docking wave's derive_ship (rd_derive)
+    of the RUN block's ship record and its hold's cargo. -> the 48-byte
+    block."""
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
+    hb = run3_at('run_hold')
+    h = [(run[hb + 2 * i], run[hb + 2 * i + 1]) for i in range(CELLS)]
+    return derive_ship(sh, hold_mass(h, armoury_of(run)))
+
+
+POD_SEQ = [S.IN_THR_DN] * 45 + [0] + [S.IN_THR_DN] * 12     # back into the pod
+
+
+def pod_flight(cls_name, seed, ticks=400, out=None):
+    """THE POD RECORDING (H6, tests/regulus/pod-CLASS-sN.rrc): a run's ship
+    in a system with no enemy, ORE 10 added to the background's hold (its
+    load an EVT_PSTAT), ORE EJECTED at tick 10 (EVT_POD, the group; EVT_PSTAT)
+    and FOOD at 14 into the SAME pod (EVT_POD again: one pod an area), then
+    backed into the pod (POD_SEQ) and PICKED UP the tick after SCR's rule
+    first holds (pod_due, pod_take: EVT_PICK, EVT_PSTAT). -> (data, the
+    final state, the run, the pick's tick)."""
+    cls = CLASS_NAMES.index(cls_name.upper())
+    _, run, _ = new_run(cls, 0, 0x2A17)
+    b = bytearray(run)
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    h, _ = hold_put(h, CLASSES[cls]['mask'], 0, I_ORE, 10)
+    b[hb:hb + 2 * CELLS] = hold_bytes(h)
+    run = bytes(b)
+    st = S.new_system(cls_name.upper(), seed)
+    start = st.copy()
+    events = {2: [(S.EVT_PSTAT, rederive(run))]}
+    for t, it in ((10, I_ORE), (14, I_FOOD)):
+        cell = next(i for i in range(CELLS) if run[hb + 2 * i] == it)
+        run, g, why = eject_request(run, cell, 0)
+        assert why is None
+        events[t] = [(S.EVT_POD, bytes([g])), (S.EVT_PSTAT, rederive(run))]
+    inputs = (POD_SEQ + [0] * ticks)[:ticks]
+    picked = None
+    for i in range(ticks):
+        for eid, data in events.get(i, ()):
+            S.apply_event(st, eid, data)
+        S.tick(st, inputs[i])
+        if picked is None:
+            for n, th in enumerate(st.thing):
+                if pod_due(th, st.pspeed, False):
+                    run2, how, _ = pod_take(run, th.tloot, th.tseed)
+                    assert how == PK_TAKEN, how
+                    run = run2
+                    picked = i + 1
+                    events[picked] = [(S.EVT_PICK, bytes([n])), (S.EVT_PSTAT, rederive(run))]
+                    break
+    assert picked is not None, 'the pod was never reached'
+    data, fin = S.record(start, inputs, S.player_index(cls_name.upper()) << 8 | 0xFF, events=events)
+    assert S.checksum(fin) == S.checksum(st)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, run, picked
+
+
 INV_KEYS = {'up': 0x4800, 'down': 0x5000, 'left': 0x4B00, 'right': 0x4D00}
 
 
@@ -2940,6 +3099,7 @@ def emit_fence(outdir):
         with open(out, 'w') as f:
             f.write(txt)
     emit_arms(outdir)
+    emit_load(outdir)
     emit_dtab(outdir)
 
 
@@ -2987,6 +3147,29 @@ def arms_bytes():
             cf += bytes([0, 0, 0, 0]) if f is None else bytes([f[0], f[1][0], f[1][1], f[2] or 0])
         cf += bytes(c['util']) + bytes(c['mounts']) + bytes([c['uslots'] | c['large'] << 7])
     return bytes(rec), bytes(wr), bytes(ur), bytes(cf)
+
+
+def emit_load(outdir):
+    """rrloadt.inc (RR_ABI 73, never committed): THE PODS' tables for SCR
+    (apps/regulus/rrpod.inc, REGULUS-SPEC 19.10): an item's mass, stack and
+    label by id, a class's hold mask, a kill pod's items (kill_cargo) and
+    the ids an ARMOURY instance's bare item is found by."""
+    L = ['; rrloadt.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 19.10). DO NOT EDIT.',
+         'RL_NITEM equ %d' % ITEM_N, 'RL_IARM equ %d' % I_ARMOURY, 'RL_ARMN equ %d' % ARMOURY_N,
+         'RL_ARMPART equ %d' % ARM_PART, 'RL_NW equ %d' % W_N, 'RL_NPART equ %d' % PART_N,
+         'RL_NCLASS equ %d' % CLASS_N, 'RL_LOOTKILL equ %d' % LOOT_KILL,
+         'RL_PODSCAN equ %d' % POD_SCAN_HU, 'RL_IW0 equ %d' % STN_IW0,
+         'RL_IP0 equ %d' % (part_item(1) - 1),
+         'rl_imass: db %s' % ', '.join(str(0 if it is None else it['mass']) for it in ITEMS),
+         'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
+         'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
+         'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
+         'rl_ilab: db %s' % ', '.join(', '.join(str(c) for c in ('   ' if it is None else it['label']).encode())
+                                     for it in ITEMS)]
+    assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)
+    os.makedirs(outdir, exist_ok=True)
+    with open(os.path.join(outdir, 'rrloadt.inc'), 'w') as f:
+        f.write('\n'.join(L) + '\n')
 
 
 def dtab_bytes():

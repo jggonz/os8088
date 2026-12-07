@@ -4579,6 +4579,18 @@ SOAK = [
         "write leaves the arrival's step at 1",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-pod", "soak", py("tests/reguluspod.py"), 300.0,
+        "REGULUS-SPEC 19.10 (Wave H6, RR_ABI 73): the CARGO POD by keys on the "
+        "5150's CGA, its lone Hercules and the XT's VGA - a NEW RUN left docked, "
+        "I E Y I: the eject's loot record and the AREA'S POD born at FLT's next "
+        "tick (TK_POD, RRMDL_POD); the pod put ahead: FRAME's object 0 the pod, "
+        "the shot; S: the console form's CARGO POD scan with its CARGO line "
+        "(rrship.pod_lines); eased in under the docking speed: SCR's pick-up - "
+        "CARGO TAKEN, the hold and loot records rrship.pod_take's, the thing "
+        "gone; RED: a second pod with the hold filled says HOLD FULL and the pod "
+        "and its record stay; then the BREACH (19.5)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,
         "REGULUS-SPEC 19.14 (Wave H4): STN's routines in the ASSEMBLED "
         "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "

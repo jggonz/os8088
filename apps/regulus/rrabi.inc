@@ -242,6 +242,11 @@ RR_ABI          equ 76          ; the spine refuses a module built with another
                                 ; record's utilities), the launch (RRSL_LAUNCH,
                                 ; EVT_LAUNCH, EVT_REFIT 12: RR_SIMVER 32), the
                                 ; dock opening STATION, the run's DOCK byte
+                                ; (71 another wave's); 73: THE PODS (H6,
+                                ; 19.10): RRMDL_POD (R3D's own, RRMDL_OWN 5),
+                                ; the link's RRSL_PICK taken and RRSL_POD
+                                ; made a pod by FLT, RRSL_PSTAT 2 (FLT's
+                                ; re-derive), RR_SIMVER 33
                                 ; 76: THE ARRIVAL'S PAGES (REGULUS-SPEC 19.13.1):
                                 ; STATE's RRST_PGREQ (SCR's H), STN's pages
                                 ; in the HOLD and STATION rows (RRSL_HOLD 3, 4)
@@ -621,6 +626,10 @@ RRSL_ROUTE      equ 14          ; db P presses not yet taken (RR_ABI 38,
                                 ;   advanced by their count mod 3, an
                                 ;   EVT_ROUTE in its ring - and writes 0
 RRSL_PSTAT      equ 15          ; db 1: a new stat block for the player is
+                                ;   (2, RR_ABI 73: FLT makes it first - the
+                                ;   class's stock block loaded by the hold,
+                                ;   rrship.rederive - after SCR's pick-up or
+                                ;   breach; then as 1)
                                 ;   at STATE's RRST_DSTAT (a derivation's:
                                 ;   eject, pick-up, breach, repair, a part;
                                 ;   a test host pokes one). FLT's next TICK
@@ -647,7 +656,9 @@ RRSL_POD        equ 18          ; db an EJECT's request (19.10): the POD's
                                 ;   tick takes it (H6): the area's pod thing
                                 ;   for that group, made if there is none
                                 ;   (ONE POD AN AREA, several stacks), EVT_POD
-RRSL_PICK       equ 19          ; db (H6: a pick-up's thing + 1; reserved)
+RRSL_PICK       equ 19          ; db a PICK-UP (H6, 19.10): the pod thing + 1 -
+                                ;   SCR writes it; FLT's tick takes it (rrsim
+                                ;   thing_drop, EVT_PICK) and writes 0
 RRSL_SVC        equ 20          ; db the services the station STN opens on
                                 ;   does NOT offer (RRSS_*; 0: every one) -
                                 ;   whoever opens STATION writes it (a later
@@ -721,6 +732,12 @@ RRMDL_GUNSHIP   equ 1
 RRMDL_RAIDER    equ 2
 RRMDL_STATION   equ 3
 RRMDL_COUNT     equ 4
+RRMDL_POD       equ 4           ; (RR_ABI 73) the CARGO POD, R3D's own: drawn
+                                ;   beside the local object's prop, so never
+                                ;   the guest slot's (REGULUS-SPEC 19.10).
+                                ;   RRMDL_COUNT stays the hulls' and the
+                                ;   station's (VID's names)
+RRMDL_OWN       equ 5           ; R3D's own models, the guest's index after
 
 ; THE PROPS (REGULUS-SPEC 11.6, Wave N7, RR_ABI 21): model ids RRP_FIRST up,
 ; every apps/regulus/models/props/*.rrm compiled by tools/rrmodel.py props

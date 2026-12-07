@@ -722,6 +722,8 @@ sn_events:
     jz .lk
     cmp byte [es:RRSC_NOBJ], 0
     je .lk
+    cmp byte [es:RRSI + RRSI_MODEL], 0FFh   ; (no enemy: object 0 may be a
+    je .lk                          ; POD, RR_ABI 73 - nothing to lock on)
     mov cx, [es:RRSC_OBJ + RRSO_CENTRE + 4]
     or cx, cx
     jle .lk

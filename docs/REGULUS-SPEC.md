@@ -5058,6 +5058,11 @@ generator - so the simulation's stream carries exactly two draws a kill
 however rich the loot tables grow, and a loot table can change without
 `RR_SIMVER` moving.
 
+*`RR_SIMVER` 33 (Wave H6, 19.10.1): a field born with `TF_CARGO` also
+leaves a CARGO POD (`TK_POD`, `tloot` `LOOT_KILL`, the field's seed and
+place) in the first EMPTY thing, no draw; and FRAME draws a pod as object 0
+while no enemy or hull holds it.*
+
 #### 12.10.3 What FRAME draws now (cosmetic, from what FLT can publish)
 
 Every piece is a function of the block (the thing's `T`, `tage`, `tseed`,
@@ -5141,6 +5146,10 @@ screen a panel (17.12's `PF_VIEW`, pausing): the loot record, take or
 leave, the hold's room. Taking writes the RUN block and clears `TF_SALV`
 through an EVENT (17.14), as a dock's outcome does. No tick runs on the
 screen.
+
+*Superseded for the pod (19.10, Wave H6, `RR_ABI` 73): there is no tow - a
+pod is taken INTO the hold - and a kill's pod is born with its field, not at
+a salvage; the loot record is 19.10's four bytes, not the eight below.*
 
 **TOWABLE CARGO** is its own thing: at the first salvage of a field with
 `TF_CARGO`, the RUN block's pod record is made and a `TK_POD` thing spawned
@@ -14094,7 +14103,10 @@ tick and records each in its ring as a hold-0 record: EVT_ROUTE as (0, 5
 hold 0, so `fl_rec` never extends them. A ring without the room goes FULL
 (nothing recorded until a fresh segment, whose start state has the
 choice). SHL's F9 writes (0, 6, 46, the block); `rrsim.ring_events` reads
-the ring the same way. Events 7-9 stay H4/H6/H7's.
+the ring the same way. Events 7-9 stay H4/H6/H7's. *H6 (`RR_ABI` 73):
+8 and 9 are built - FLT's link takes `RRSL_PICK` and `RRSL_POD` and records
+each as (0, 9 | thing << 8) and (0, 8 | group << 8); `EVT_POD`'s byte is the
+loot GROUP (19.10.1), not a record's index.*
 
 **The launch** (`rrnav.launch`): the ship at the station's POI, the
 station `LAUNCH_HU` (1 km) dead behind, the nose along the line from the
@@ -14302,6 +14314,84 @@ into the cargo hold"** (the owner): there is no towed-behind pod.
 **Scan** (SCR): **S** with no POI selected and a pod inside 2 km shows the
 pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
 
+#### 19.10.1 As built (Wave H6, `RR_ABI` 73, `RR_SIMVER` 33)
+
+The reference is `rrsim.pod_born`, `rrsim.kill_pod` and `frame_objects`
+(the tick and FRAME) and `rrship.pod_take`, `here_sweep`, `pod_lines`,
+`kill_cargo` and `rederive` (outside the tick); `tests/regulus/pod-wren-s3.rrc`
+is `rrship.pod_flight`'s recording of an eject, a second eject into the
+same pod and the pick-up.
+
+- **The thing.** A pod is `TK_POD` with `tmodel` `MDL_POD` (4), trad
+  `POD_RAD`. An EJECT's pod carries its GROUP in `tloot` (1..15); `EVT_POD`
+  takes the group and `pod_born` makes nothing when a `TK_POD` of that
+  group stands - one pod an area. A KILL's pod: a field born with
+  `TF_CARGO` (12.10.2's roll) leaves a pod at the field's centre in the first
+  EMPTY thing only (an eject's pod is never displaced; with none empty there
+  is no pod), `tloot` `LOOT_KILL` (80h), the field's `tseed`, `tsrc`, `T` and
+  `trange` - no draw. What it holds is `rrship.kill_cargo(tseed)`: an item of
+  `KILL_ITEMS[tseed & 7]` (ORE, FOOD, MEDICINE, MACHINES, LUXURIES, SCRAP),
+  `1 + ((tseed >> 3) & 3)` units - no loot record, and gone with the pod.
+  Pods move, age, are fenced and are cleared by a jump as every thing is
+  (12.10).
+- **Drawn.** With no enemy object and no hull shown, FRAME publishes the
+  first `TK_POD` inside `POD_DRAW` (8,000 hu, 4 km) as OBJECT 0: its `T`, its
+  level by `trange` (`FL_LOD0`, `FL_LOD1`), the basis `W` (an area station's:
+  a pod does not turn), the model `RRMDL_POD`. The pod is **R3D's own model
+  4** (the prop `pod.rrm`, 559 bytes, compiled into every R3D build;
+  `RRMDL_OWN` 5, the guest's index after it), so it never contends with a
+  prop station for the one guest slot (11.6). SND's target lock ignores
+  object 0 while no enemy is present (`RRSI_MODEL` 0FFh). While an enemy is
+  alive object 0 is the enemy's and the pod is not drawn.
+- **The link.** FLT's tick takes `RRSL_PICK` (a thing + 1: `thing_drop`,
+  `EVT_PICK`) and then `RRSL_POD` (a group: `pod_born`, `EVT_POD`) at the end
+  of a tick, before `RRSL_PSTAT`. `RRSL_PSTAT` 2 makes the block FIRST - the
+  docking wave's `rd_derive` (`rrderive.inc`: the ship record and the hold's
+  cargo) into `RRST_DSTAT` (`fl_derive`) - and then applies it as 1 does.
+- **SCR, every SYSTEM frame of a run** (`rrpod.inc`), and only while the link
+  holds no request FLT has not taken (`RRSL_POD`, `RRSL_PICK`, `RRSL_PSTAT`
+  all 0): HERE follows the pod (`here_sweep`: a `LIVE | POD | HERE` record
+  whose group has no `TK_POD` thing standing loses HERE - the area left, the
+  pod fenced or lost; the record stays LIVE for the dead drops), then the
+  PICK-UP: the first `TK_POD` with `TF_IN`, `|pspeed|` under `DOCK_SPEED`,
+  out of contact - its stacks into the hold, ONE STACK AT A TIME and only
+  WHOLE (`hold_put` into the usable cells: the class's mask less the
+  breached), each taken record freed (four bytes 0); some taken:
+  `RRSL_PSTAT` 2; all taken: `RRSL_PICK` and the note `CARGO TAKEN`; any
+  left: `HOLD FULL` and the pod stays. One answer a pod a visit: a latch
+  re-arms when the ship is inside no pod. The notes are NAV's refusals 11
+  `CARGO TAKEN` and 12 `HOLD FULL` (`rrnav.RF_TEXT`; no tone).
+- **S** with no POI selected: the nearest pod inside `POD_SCAN_HU` (4,000 hu,
+  2 km) in the CONSOLE form - the TEXT part's built-in entry (`TK_POD`, 0)
+  `CARGO POD` with its paragraph, its LIVE `CARGO` fields one a stack
+  (`4 FOD  4T`: count, label, tonnes); S puts it away; it closes after the
+  console form's time or when the pod is gone.
+- **Saved.** A pod is a thing of the block and is not saved; its loot
+  records are the RUN block's (`run_loot`, saved). No pod is put back on a
+  return (Q7: Phase 5).
+- **What it costs**: 19.10.2.
+
+#### 19.10.2 What the pods cost (measured, MartyPC, 2026-12-07)
+
+**The frame** (`rrbench.py scenes c` with `RRPOD=1`, the 5150's CGA, 61
+frames a stage, mean / worst 10%): stage D (the station at dock scale,
+swinging) against stage H (the same swing with a pod 150 m ahead,
+`rrnavbench._pod_poke`): R3D's transform 40.3k -> 63.0k, its mesh 128.0k ->
+226.5k, the whole frame's work 366k / 376k -> 501k / 508k cycles - **+134k
+cycles a frame (28 ms at 4.77 MHz) with a pod 150 m ahead**, nearly all of
+it the pod's faces filled at near range (the pod at the dock's own scale is
+a large object); FLT's FRAME +1.2k (the pod's branch). Further off a pod is
+a few pixels. Not measured: Hercules and VGA.
+
+**Bytes** (against `dcd0031b5`): FLT +316 (`fl_plink`, `fl_podborn`,
+`fl_derive`'s call of `rd_derive`, the kill's pod, FRAME's pod branch); SCR
++1,339 (`rrpod.inc` 1,202 of it: 275 of tables - item masses, stacks and
+labels, the class masks, the kill pod's items - and 927 of code; the scan's
+and the form's 137); R3D +561 in each of its four builds (the pod model
+559 and its row); SND +8; NAV +34 (the three notes' text); the TEXT part
++77 (the CARGO POD entry, the CARGO label). STN 0. The disk: 185 -> 188 of
+354 clusters on the 360KB (with the dock's).
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,
@@ -14434,7 +14524,7 @@ landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 | Left, Right | the front screen, a live slot | CONTINUE / ABANDON RUN | - |
 | P | `FLIGHT`, `SYSTEM`, `JUMP`, `LANE` | routing BAL -> SHD -> WPN (typed; `EVT_ROUTE`) | in no `rr_keys` entry, no typed key anywhere |
 | I | `SYSTEM`, a run, out of contact | the inventory | free; in contact or a Skirmish it says why not |
-| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 11) | free |
+| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14) | free |
 | T | the station's menu | the pilot's backstory talk again (19.13.1) | free |
 | arrows, Enter, E, Y | `HOLD` | cursor, mark, eject, confirm | E is ROLL and Enter bit 14 (held), but `HOLD` ticks nothing (17.5's rule); a screen entered by a held key does not leave by its repeat |
 | Tab | `HOLD`, `STATION` | the next tab (19.14) | Tab is NAV's in flight; these rows tick nothing |
@@ -14601,7 +14691,7 @@ hold); **H in SYSTEM** (SCR's `nv_khelp`, `rrscri.inc`): in a run and out
 of contact (in contact `NOT IN CONTACT`, but anywhere in debug mode),
 STATE's **`RRST_PGREQ`** 1 and mode HOLD - in STATE, not the link, because
 a mode whose module is not in its slot is a door and SCENE does not outlive
-one; outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 11): a Skirmish's STN
+one; outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
 would be loaded at a door, and the cockpit is lost under a HOLD entered
 that way (the composer shares M4: 7.4) - the same is true of the mailbox's
 HOLD in a Skirmish, which no key reaches.

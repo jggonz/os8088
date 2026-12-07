@@ -242,6 +242,11 @@ nv_live:
     push ds
     pop es
     mov di, nv_lvb
+    cmp byte [nv_pkind], RRT_TK_POD ; a POD's CARGO lines (rrpod.inc)
+    jne .np
+    call nv_plive
+    jmp short .x
+.np:
     cmp byte [nv_pkind], RRT_TK_POI
     jne .sh
     mov bl, [nv_ppoi]
@@ -584,10 +589,12 @@ nv_cdraw:
     mov cx, [nv_lw]
     call nv_cells
     dec cx
-    mov si, nv_s_cfoot
+    mov si, nv_s_cfsk           ; (a Skirmish's, a pod's: S closes it)
+    cmp byte [nv_pkind], RRT_TK_POD
+    je .f
     cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
-    jne .f
-    mov si, nv_s_cfsk           ; (a Skirmish's: S closes it)
+    je .f
+    mov si, nv_s_cfoot
 .f:
     push ds
     pop es
@@ -635,6 +642,8 @@ nv_ptitle:
     cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
     je .t
     mov si, nv_s_scan
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's: a SCAN)
+    je .t
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .t
     mov si, nv_s_comm
@@ -667,6 +676,21 @@ nv_cupd:
     cmp al, RRMO_SYSTEM
     jne .cl
 .fl:
+    cmp byte [nv_pkind], RRT_TK_POD ; A POD's scan: its time, or the pod
+    jne .fl1                    ; gone (taken, fenced, a jump)
+    mov ax, [nv_now]
+    sub ax, [nv_pt0]
+    cmp ax, NVP_CTIME
+    jae .cl
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_podi]
+    mov ah, FST_SIZE
+    mul ah
+    mov si, ax
+    cmp byte [es:FS_thing + si + FST_tkind], FTK_POD
+    jne .cl
+    ret
+.fl1:
     cmp byte [nv_psit], RRPS_POI
     jne .fight
     call .over
@@ -895,6 +919,8 @@ nv_refuse2:
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan: S puts it away)
+    je .c
     cmp byte [nv_psit], RRPS_POI    ; (a POI's compact scan: S is its FULL
     je .o                           ; scan - the compact stands under it)
     cmp byte [nv_psit], RRPS_SCAN_FIGHT
@@ -921,9 +947,13 @@ nv_kscan:
     jmp short .op
 .deep:
     mov bh, [es:NV + NVB_SEL]
-    mov al, NVRF_NODEST
     cmp bh, 0FFh
-    je nv_refuse2
+    jne .dp
+    call nv_podnear             ; no selection: a POD inside 2 km (19.10)
+    jnc .op
+    mov al, NVRF_NODEST
+    jmp nv_refuse2
+.dp:
     mov bl, RRT_TK_POI
     mov dl, bh
     mov ah, RRPS_SCAN_DEEP
@@ -969,6 +999,8 @@ nv_kcomm:
     jne .o
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .o
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan is no hail)
+    je .o
     jmp nv_cclose
 .o:
     cmp byte [nv_hsaid], 0

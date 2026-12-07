@@ -776,6 +776,7 @@ fl_tick:
 fl_link:
     call fl_reload
     call fl_ulink
+    call fl_plink
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     xor cx, cx
@@ -805,6 +806,10 @@ fl_link:
 .ps:
     or ch, ch
     jz .ret0
+    cmp ch, 2                       ; 2: THE FLIGHT'S RE-DERIVE (RR_ABI 73):
+    jne .ps1                        ; the block made here from the RUN block
+    call fl_derive                  ; (a pick-up's, a breach's), then as 1
+.ps1:
     push es                         ; rrsim apply_stat: the block, then hull,
     push ds                         ; shield, energy and the rounds of an ammo
     pop es                          ; mount clamped to its new maxima
@@ -857,6 +862,128 @@ fl_link:
     jbe .m
     mov [bx], ax
 .m:
+    ret
+
+; fl_plink - THE PODS (RR_ABI 73, REGULUS-SPEC 19.10): the link's RRSL_PICK
+; (SCR's pick-up: a thing + 1) - rrsim thing_drop, EVT_PICK (0, 9 | n << 8)
+; - then RRSL_POD (STN's eject: a loot GROUP) - rrsim pod_born, the area's
+; ONE pod for the group, EVT_POD (0, 8 | group << 8). DS = STATE, ES =
+; ours. Clobbers AX BX CX DX SI DI
+fl_plink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor ax, ax
+    xchg al, [es:RRSL + RRSL_PICK]
+    xchg ah, [es:RRSL + RRSL_POD]
+    pop es
+    or ax, ax
+    jnz .go
+    ret
+.go:
+    push ax
+    dec al                          ; (none: 0FFh)
+    cmp al, FTH_N
+    jae .pod
+    mov dh, al
+    mov ah, FST_SIZE
+    mul ah
+    add ax, FS_thing
+    mov si, ax
+    cmp byte [si + FST_tkind], FTK_POD
+    jne .pod
+    call fl_tdrop
+    mov bl, 1
+    call fl_evroom
+    jc .pod
+    mov dl, FEVT_PICK
+    call fl_evput
+.pod:
+    pop ax
+    or ah, ah
+    jz .x
+    mov dh, ah
+    call fl_podborn
+    mov bl, 1
+    call fl_evroom
+    jc .x
+    mov dl, FEVT_POD
+    call fl_evput
+.x:
+    ret
+
+; fl_podborn - rrsim pod_born(DH = the group): nothing when a TK_POD thing
+; of that group stands (ONE POD AN AREA); else a TK_POD POD_BACK behind the
+; ship in the first empty thing, else over the oldest (fl_field's rule).
+; Keeps DX; clobbers AX BX CX SI DI
+fl_podborn:
+    mov si, FS_thing
+.s:
+    cmp byte [si + FST_tkind], FTK_POD
+    jne .s1
+    cmp [si + FST_tloot], dh
+    je .x
+.s1:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .s
+    mov si, FS_thing
+.f:
+    cmp byte [si + FST_tkind], 0
+    je .got
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .f
+    mov si, FS_thing                ; full: the oldest, the first of equals
+    mov di, si
+.o:
+    add di, FST_SIZE
+    cmp di, FS_thing + FTH_N * FST_SIZE
+    jae .got
+    mov al, [di + FST_tage]
+    cmp al, [si + FST_tage]
+    jbe .o
+    mov si, di
+    jmp short .o
+.got:
+    push es
+    push ds
+    pop es
+    mov di, si
+    mov cx, FST_SIZE / 2
+    xor ax, ax
+    cld
+    rep stosw
+    pop es
+    mov byte [si + FST_tkind], FTK_POD
+    mov word [si + FST_T + 6], -(FPOD_BACK << 8) & 0FFFFh    ; T.z = -POD_BACK
+    mov byte [si + FST_T + 8], 0FFh                         ; << 8, s24
+    mov byte [si + FST_trad], FPOD_RAD
+    mov [si + FST_tloot], dh
+    mov byte [si + FST_tmodel], FMDL_POD
+    mov word [si + FST_trange], FPOD_TRANGE
+.x:
+    ret
+
+; fl_derive - THE FLIGHT'S RE-DERIVE (RR_ABI 73, after SCR's pick-up or a
+; breach: RRSL_PSTAT 2): the docking wave's whole derivation, rd_derive
+; (rrderive.inc: the ship record and the hold - only cargo weighs), into
+; STATE's RRST_DSTAT, for the link's apply as STN's hands it. DS = STATE,
+; ES = ours. Clobbers AX BX DX SI DI; keeps CX
+fl_derive:
+    push cx
+    push bp
+    push ds
+    push es
+    pop ds                          ; (rd_derive: DS = FLT, ES = STATE)
+    pop es
+    mov di, RRST_DSTAT
+    call rd_derive
+    push es
+    push ds
+    pop es
+    pop ds
+    pop bp
+    pop cx
     ret
 
 ; fl_ulink - THE UTILITY KEYS (RR_SIMVER 31, REGULUS-SPEC 12.7.13): the
@@ -2269,6 +2396,31 @@ fl_field:
     mov [si + FST_trange], ax
     mov byte [si + FST_tmodel], 0FFh
     or word [SC_ev2], FEV2_FIELD
+    test byte [si + FST_tflags], FTF_CARGO
+    jz .x
+    mov di, FS_thing                ; rrsim kill_pod (RR_SIMVER 33): A KILL'S
+.k:                                 ; POD at the field's centre, into the
+    cmp byte [di + FST_tkind], 0    ; first EMPTY thing only: the field's
+    je .kp                          ; bytes, then its own kind, trad, tloot
+    add di, FST_SIZE                ; and model (its flags and age: 0)
+    cmp di, FS_thing + FTH_N * FST_SIZE
+    jb .k
+    jmp short .x
+.kp:
+    push es
+    push ds
+    pop es
+    mov cx, FST_SIZE
+    cld
+    rep movsb
+    pop es
+    sub di, FST_SIZE
+    mov byte [di + FST_tkind], FTK_POD
+    mov byte [di + FST_tflags], 0
+    mov byte [di + FST_trad], FPOD_RAD
+    mov byte [di + FST_tloot], FLOOT_KILL
+    mov byte [di + FST_tmodel], FMDL_POD
+.x:
     pop ax
     ret
 
@@ -5013,18 +5165,38 @@ fl_frame:
     lea bx, [si + FST_T]
     mov al, [si + FST_tsrc]
     mov dx, [si + FST_trange]
+    mov di, FS_X
     jmp short .o0
 .en:
     test byte [FS_flags], FSF_ENEMY
-    jz .lines
+    jz .pod
     mov al, [FS_result]
     cmp al, FRES_WON
-    je .lines
+    je .pod
     cmp al, FRES_E_ESCAPED
-    je .lines
+    je .pod
     mov bx, FS_P
     mov al, [FS_estat + FSS_model]
     mov dx, [FS_range]
+    mov di, FS_X
+    jmp short .o0
+.pod:                               ; THE POD (RR_SIMVER 33, 19.10): no enemy
+    mov si, FS_thing                ; object and no hull shown - the first
+.pd:                                ; TK_POD thing inside POD_DRAW, its place,
+    cmp byte [si + FST_tkind], FTK_POD  ; its model, the basis W (as an area
+    jne .pn                         ; station's: a pod does not turn)
+    mov dx, [si + FST_trange]
+    cmp dx, FPOD_DRAW
+    jb .pg
+.pn:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .pd
+    jmp .lines
+.pg:
+    lea bx, [si + FST_T]
+    mov al, [si + FST_tmodel]
+    mov di, FS_WX
 .o0:
     mov byte [es:RRSC_NOBJ], 1
     mov [es:RRSC_OBJ + RRSO_MODEL], al
@@ -5049,22 +5221,25 @@ fl_frame:
     mov [es:RRSC_OBJ + RRSO_CENTRE + 2], ax
     mov ax, [bx + 7]
     mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
-%macro FL_B 3                       ; view basis word %1 = %3 * state word %2
-    mov ax, [%2]
+%macro FL_B 3                       ; view basis word %1 = %3 * state word
+    mov ax, [di + %2]               ; DI + %2 (DI: X, or W for a pod)
  %if %3 < 0
     neg ax
  %endif
     mov [es:RRSC_OBJ + RRSO_BASIS + (%1) * 2], ax
 %endmacro
-    FL_B 0, FS_X, 1
-    FL_B 1, FS_X + 2, -1
-    FL_B 2, FS_X + 4, 1
-    FL_B 3, FS_Y, -1
-    FL_B 4, FS_Y + 2, 1
-    FL_B 5, FS_Y + 4, -1
-    FL_B 6, FS_Z, 1
-    FL_B 7, FS_Z + 2, -1
-    FL_B 8, FS_Z + 4, 1
+    FL_B 0, 0, 1
+    FL_B 1, 2, -1
+    FL_B 2, 4, 1
+    FL_B 3, 6, -1
+    FL_B 4, 8, 1
+    FL_B 5, 10, -1
+    FL_B 6, 12, 1
+    FL_B 7, 14, -1
+    FL_B 8, 16, 1
+%if FS_Y != FS_X + 6 || FS_Z != FS_X + 12 || FS_WY != FS_WX + 6 || FS_WZ != FS_WX + 12
+ %error "FRAME's basis: X, Y, Z and W's rows one after another"
+%endif
 .lines:
     call fl_area                    ; the area's backdrop (or its station)
     ; --- the lines (rrsim frame_publish): the crosshair, then the live

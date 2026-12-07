@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 32          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 33          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -402,6 +402,15 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    refit sets the block's hull, shield, energy,
                         #    racks and flares from the ship record; putil
                         #    from the record's utilities; no tick rule changed
+                        # 33: THE PODS (H6, REGULUS-SPEC 19.10): a kill whose
+                        #    field rolled TF_CARGO leaves a CARGO POD at the
+                        #    field's centre in the first EMPTY thing (tloot
+                        #    LOOT_KILL, the field's tseed: no draw); EVT_POD
+                        #    takes a GROUP and makes the area's pod only when
+                        #    no pod of that group stands (one pod an area); a
+                        #    pod's tmodel is MDL_POD; with no enemy and no
+                        #    hull shown, FRAME draws the nearest pod inside
+                        #    POD_DRAW as object 0 (cosmetic)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1027,6 +1036,7 @@ def local_bump(kind, model):
     return MODEL_BUMP.get(model, LOCAL_BUMP.get(kind, 0))
 K_STATION = 4
 MDL_STATION = 3         # RRMDL_STATION
+MDL_POD = 4             # RRMDL_POD (RR_ABI 73): R3D's own, the cargo pod
 ARRIVE_HU = 6000        # rrnav ARRIVE_HU: a local object 3 km ahead on arrival
 LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 
@@ -2761,6 +2771,8 @@ def field_born(st):
     th.trange = st.range
     th.tmodel = 0xFF
     C(mem=24, alu=24)
+    if th.tflags & TF_CARGO:
+        kill_pod(st, th)
     return EV2_FIELD
 
 
@@ -3469,13 +3481,22 @@ EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
 POD_RAD = 4             # its trad (x16 hu: TF_IN inside 64 hu, 32 m)
+LOOT_KILL = 0x80        # a kill's pod's tloot (an eject's is its GROUP 1..15)
+POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
+POD_RULE = True         # (red arms' switch: no kill pod, a pod an eject)
 
 
-def pod_born(st, loot):
-    """EVT_POD (19.10): a TK_POD area thing POD_BACK behind the player -
-    into the first empty thing, else over the OLDEST (field_born's rule):
-    T = (0, 0, -POD_BACK), tsrc 0, trad POD_RAD, tage 0, tseed 0, tloot the
-    loot record, tmodel 0FFh, trange rlen(T). No draw."""
+def pod_born(st, group):
+    """EVT_POD (19.10, RR_SIMVER 33): THE AREA'S POD for loot GROUP `group`
+    (1..15: STN's eject, rrship.eject_request) - ONE POD AN AREA: when a
+    TK_POD thing with tloot == group stands, nothing changes. Else a TK_POD
+    thing POD_BACK behind the player, into the first empty thing, else over
+    the OLDEST (field_born's rule): T = (0, 0, -POD_BACK), tsrc 0, trad
+    POD_RAD, tage 0, tseed 0, tloot the group, tmodel MDL_POD, trange
+    rlen(T). No draw. -> the thing's index."""
+    for n in range(TH_N):
+        if st.thing[n].tkind == TK_POD and st.thing[n].tloot == group & 0xFF and POD_RULE:
+            return n
     n = 0
     while n < TH_N and st.thing[n].tkind:
         n += 1
@@ -3488,11 +3509,39 @@ def pod_born(st, loot):
     th.tkind = TK_POD
     th.T = [0, 0, (-POD_BACK) << 8]
     th.trad = POD_RAD
-    th.tloot = loot & 0xFF
-    th.tmodel = 0xFF
+    th.tloot = group & 0xFF
+    th.tmodel = MDL_POD
     th.trange = rlen(0, 0, POD_BACK)
     st.thing[n] = th
     return n
+
+
+def kill_pod(st, field):
+    """A KILL'S POD (RR_SIMVER 33): a field born with TF_CARGO leaves a cargo
+    pod at its centre - into the first EMPTY thing only (a standing pod, an
+    eject's, is never displaced; with none empty there is no pod): T, tage,
+    tseed and trange the field's, tsrc its tsrc, trad POD_RAD, tloot
+    LOOT_KILL (what it holds is rrship.kill_cargo(tseed), outside the tick),
+    tmodel MDL_POD. No draw."""
+    if not POD_RULE:
+        return
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        n += 1
+    C(mem=2, alu=4)
+    if n == TH_N:
+        return
+    th = Rec(THING)
+    th.tkind = TK_POD
+    th.tsrc = field.tsrc
+    th.tseed = field.tseed
+    th.T = list(field.T)
+    th.trad = POD_RAD
+    th.tloot = LOOT_KILL
+    th.trange = field.trange
+    th.tmodel = MDL_POD
+    st.thing[n] = th
+    C(mem=20, alu=4)
 
 
 def reload(st, rsv):
@@ -4457,6 +4506,30 @@ def layout_selfcheck(n=1200):
         data2, fin2 = record(fin, [0] * 10, events={0: [(EVT_PICK, bytes([0]))]})
         if fin2.thing[0].tkind:
             bad.append('EVT_PICK left the pod')
+        # THE PODS (RR_SIMVER 33, 19.10): ONE POD AN AREA - a second EVT_POD
+        # of the group makes nothing, another group's a second pod; a kill's
+        # pod only into an EMPTY thing; FRAME draws the pod as object 0
+        p = new_system('fighter', 3)
+        if (pod_born(p, 2), pod_born(p, 2)) != (0, 0) or p.thing[1].tkind:
+            bad.append('EVT_POD: one pod a group')
+        if pod_born(p, 5) != 1 or p.thing[1].tloot != 5 or p.thing[0].tmodel != MDL_POD:
+            bad.append('EVT_POD: another group, another pod')
+        fo = frame_objects(p, 0, FrameState())
+        if not fo['objs'] or fo['objs'][0]['model'] != MDL_POD or fo['objs'][0]['centre'][2] != -POD_BACK:
+            bad.append('FRAME: the pod is not object 0')
+        q = new_system('fighter', 3)
+        fld = Rec(THING)
+        fld.tkind, fld.tflags, fld.tseed, fld.T, fld.trange = TK_FIELD, TF_CARGO, 0x1234, [256, 512, 4096 << 8], 4100
+        q.thing[0] = fld
+        kill_pod(q, fld)
+        if (q.thing[1].tkind, q.thing[1].tloot, q.thing[1].tseed, q.thing[1].T) != \
+                (TK_POD, LOOT_KILL, 0x1234, [256, 512, 4096 << 8]):
+            bad.append('the kill pod')
+        q.thing[1] = Rec(THING)
+        q.thing[1].tkind = TK_POD
+        kill_pod(q, fld)
+        if q.thing[1].tloot == LOOT_KILL:
+            bad.append('the kill pod displaced a standing pod')
         # RED ARM: a fight with WEAPONS routing from tick 5 parts from the
         # same inputs at BALANCED (the routing reaches the tick)
         f0 = new_state('fighter', 'gunship', 5)
@@ -4750,6 +4823,23 @@ def frame_objects(st, area, fs):
                      "basis": [[X[0], w16(-X[1]), X[2]], [w16(-Y[0]), Y[1], w16(-Y[2])],
                                [Z[0], w16(-Z[1]), Z[2]]],
                      "range": r})
+    else:
+        # THE POD (RR_SIMVER 33, 19.10): with no enemy object and no hull
+        # shown, the first TK_POD thing inside POD_DRAW is object 0 - its
+        # place, its level by trange, the basis W (an area station's: a pod
+        # does not turn), model MDL_POD
+        for th in st.thing:
+            if th.tkind == TK_POD and th.trange < POD_DRAW:
+                r = th.trange
+                basis = []
+                for n, sg in ((0, 1), (1, -1), (2, 1)):
+                    x, y, z = W[n]
+                    basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
+                objs.append({"model": th.tmodel,
+                             "level": 0 if r < FL_LOD0 else 1 if r < FL_LOD1 else 2,
+                             "centre": [th.T[0] >> 8, w16(-(th.T[1] >> 8)), th.T[2] >> 8],
+                             "basis": basis, "range": r})
+                break
     bd, stn = area_packet(area, W)
     loc = bool(st.lkind) and (not en or st.lrange < LOCAL_DRAW_HU)
     if loc and en and (bd or stn):
@@ -5574,8 +5664,10 @@ def emit(outdir):
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
-              'EVT_UTIL', 'UT_ON'):
+              'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
+              'LOOT_KILL', 'POD_DRAW', 'MDL_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))
+    L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds
         if k.startswith('UK_'):
             L.append('F%s equ %d' % (k, globals()[k]))
@@ -5750,7 +5842,7 @@ def ring_events(seg):
             out.setdefault(i, []).append((EVT_RELOAD, bytes([w >> 8, w2 & 0xFF, w2 >> 8])))
         elif eid & 0x80:
             out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
-        elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL):
+        elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL, EVT_POD, EVT_PICK):
             out.setdefault(i, []).append((eid, bytes([w >> 8])))
     return out
 
