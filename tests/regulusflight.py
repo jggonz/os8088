@@ -420,17 +420,34 @@ def system(m, p, tag):
               flush=True)
     # THE RETURN DOOR mid-flight: M4 out of its slot and STN out of the
     # cache (RR_ABI 49: NAV is resident; STN is the one KEEP module)
+    # (RR_ABI 70: STN is RESIDENT in M4 only when something read it there -
+    # a RUN's entry, rr_ckstn, or its own load; the cockpit composer shares
+    # the slot and DISPLACES it, rr_ckld, which a host-set SYSTEM flight on
+    # CGA and Hercules has just read. RRMB_EVICT answers 0 when STN was
+    # resident and RRE_NOMOD when it was not (REGULUS-SPEC 9): either way the
+    # slot holds no STN after it, and that is the miss the door needs)
     doors = p.cache()["doors"]
+    held = p.cache()["sres"]["M4"] == K["RRM_STN"]
     mailbox(p, K["RRMB_UNLOAD"], K["RRS_M4"])
     r0, _ = mailbox(p, K["RRMB_EVICT"], K["RRM_STN"])
-    check(r0 == 0, "%s: RRMB_EVICT STN answered %04X" % (tag, r0))
+    check(r0 == (0 if held else K["RRE_NOMOD"]) and p.cache()["sres"]["M4"] != K["RRM_STN"],
+          "%s: RRMB_EVICT STN answered %04X with STN %sresident in M4 (want %04X), "
+          "M4 then holds %d" % (tag, r0, "" if held else "NOT ",
+                                0 if held else K["RRE_NOMOD"], p.cache()["sres"]["M4"]))
     r = p.mode("HOLD")
     check(r == K["RRE_AGAIN"] and p.cache()["doors"] > doors,
           "%s: the HOLD with STN evicted did not go by the return door (RES0 "
           "%04X)" % (tag, r))
-    r = p.mode("SYSTEM")                    # back to the flight: NAV and
-    check(r == 0, "%s: RRMB_MODE SYSTEM from the HOLD answered %04X"  # SCR
-          % (tag, r))                        # resident, no door
+    # I closes the hold as the player's does - once STN's screen is ARMED: a
+    # key read in the frame that opened it, or before a frame with no key,
+    # is dropped (st_frame's st_arm: a screen opened by a key does not take
+    # that key's repeats), and RRMB_MODE's answer comes before STN's first
+    # frame. (I did close it in this scenario on all three adapters at
+    # dcd0031b5 once the evict was asked rightly: what an earlier pass saw as
+    # "I did not close the hold" was this race or the door's failure before it)
+    f0 = p.block()["frames"]
+    p.wait(lambda d: d["frames"] >= f0 + 3, "the hold's first frames", 10.0)
+    key(p, "KeyI", K["RRMO_SYSTEM"], "I: the hold closed, back in SYSTEM")
     mailbox(p, K["RRMB_HOST"], 1)
     _, st = state_block(m, p)
     gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]
