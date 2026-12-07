@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 32          ; the spine refuses a module built with another
+RR_ABI          equ 35          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -104,9 +104,14 @@ RR_ABI          equ 32          ; the spine refuses a module built with another
                                 ; 16 KB (REGULUS-SPEC 2), the run's
                                 ; ship record (RRSH_*, REGULUS.RUN v2), the
                                 ; link's RRSL_SAVE and RRSL_NHOLD (18.22);
-                                ; 32: RRSOL_PERSP - a
-                                ; model in true perspective, the lanegate's
-                                ; ring flown through (REGULUS-SPEC 11.3.3)
+                                ; (32, 33 other waves'); 34: THE LAYOUT
+                                ; DERIVED (REGULUS-SPEC 2) - the slots' KB
+                                ; out of this file into the spine's
+                                ; generated rrlayout.inc, RR_SPINE_MAX gone,
+                                ; STATE 10 KB and RRST_PRIV 2400h; 35:
+                                ; RRSOL_PERSP - a model in true perspective,
+                                ; the lanegate's ring flown through
+                                ; (REGULUS-SPEC 11.3.3)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -145,8 +150,11 @@ RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
-; table, rows 0..RR_NSLOT-1 in this order). Its size is the module's BUDGET:
-; tools/rrbudget.py fails the build when image + bss passes 90% of it.
+; table, rows 0..RR_NSLOT-1 in this order). Its SIZE IS DERIVED, not kept
+; (RR_ABI 34, REGULUS-SPEC 2): tools/rrbudget.py --emit writes RRS_*_KB into
+; build/rrgen/rrlayout.inc from the modules' own headers - its largest
+; occupant's image + bss (or image + RR_LOAD_ROOM) rounded up to a KB - and
+; only the spine includes it. No module may depend on its slot's size.
 RRS_V           equ 0
 RRS_W1          equ 1
 RRS_W2          equ 2
@@ -159,23 +167,10 @@ RRS_M2          equ 7           ; the SECOND mode slot: a mode module that runs
 RRS_M3          equ 8           ; the THIRD: NAV's screens (SCR), beside NAV
 RR_NSLOT        equ 9
 
-; the sizes are BUDGETS, tuned here (overall plan 4.3): re-tuned at RR_ABI 17
-; so that every module is under the 75% the gate warns at (REGULUS-SPEC 2)
-RRS_V_KB        equ 20
-RRS_W1_KB       equ 28
-RRS_W2_KB       equ 44
-RRS_M1_KB       equ 32          ; (24 until RR_ABI 31: the run's save, 18.22)
-RRS_S_KB        equ 12
-RRS_X1_KB       equ 16
-RRS_X2_KB       equ 8
-RRS_M2_KB       equ 32          ; (24 until RR_ABI 28: the lane, 18.20)
-RRS_M3_KB       equ 28          ; (20 until RR_ABI 27: the galaxy map, 18.19)
-RR_SPINE_MAX    equ 16384       ; the spine: image + bss, a hard %error (12KB
-                                ; until RR_ABI 31: the run record, 18.22)
-
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
-; a module's IMAGE may be at most its slot less this much. rrbudget.py checks.
+; a slot holds its module's IMAGE and this much more at least (rrbudget's
+; `need`, the larger of this and the bss).
 RR_LOAD_ROOM    equ 1536
 
 ; --- shared data segments: no code, layouts below ----------------------------
@@ -188,7 +183,7 @@ RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
 RRSEG_MODELS    equ 4           ; meshes
 RR_NSEG         equ 5
 
-RR_STATE_KB     equ 8           ; INTERIOR RESERVED: defined with the
+RR_STATE_KB     equ 10          ; INTERIOR RESERVED: defined with the
 RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
 RR_MODELS_KB    equ 28          ; nothing may assume a byte of them. (SCENE
@@ -223,22 +218,24 @@ RRFA_OV         equ 22          ;   overlays: db x byte, db row, db bytes, db
 RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 
 ; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW OP_ZERO rows after the shared
-; segments, a DIRECTORY over them (RRCD_*): the modules this machine loads
-; held EXPANDED, filled at the door, so no load inside the bracket reads the
-; disk. A row is one segment: <= 64. An image lies whole in one row.
-; tools/rrbudget.py places one machine's modules as the door does and fails
-; the build when its PIN set and its largest KEEP module do not fit.
-; Sized (RR_ABI 17, the owner's 2026-12-06 direction) so that EVERY machine
-; keeps at least rrbudget's CACHE_SPARE_KB (24) spare beside all it loads:
-; the tightest, Hercules + colour, held 86,864 then and kept 27,824. Row 1
-; grew 48 -> 64 at RR_ABI 31 (REGULUS-SPEC 2, 7.4): NAV's lane and galaxy and
-; SCR's map had taken the spare to 8,880, and the rule was restored.
+; segments, a DIRECTORY over them (RRCD_*): the KEEP modules held EXPANDED,
+; filled at the door, so no load inside the bracket reads the disk. A row is
+; one segment: <= 64. An image lies whole in one row. The rows' KB are
+; DERIVED (RR_ABI 34): rrbudget.py --emit packs every KEEP module, first fit
+; in the directory's order, and writes RR_CACHE0_KB, RR_CACHE1_KB into the
+; spine's rrlayout.inc. The PIN modules are not here: they stay in their
+; slots (RRMC_PIN)
 RR_NCROW        equ 2
-RR_CACHE0_KB    equ 64
-RR_CACHE1_KB    equ 64
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
-RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
-                                ; first, never evicted
+RRMC_PIN        equ 0           ; every bracket of this machine runs it:
+                                ; RESIDENT in its slot from the first door to
+                                ; the window's close, NEVER cached (RR_ABI 34:
+                                ; its INIT must take the image its EXIT left)
+RRMC_FRESH      equ 2           ; a PIN module whose INIT needs a PRISTINE
+                                ; image (R3D: it converts its models in place
+                                ; and saves patch sites as assembled): CACHED,
+                                ; never evicted, copied at every load - the
+                                ; class every PIN module had until RR_ABI 34
 RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
                                 ; evicted least recently LOADED first
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
@@ -458,8 +455,10 @@ RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
                                 ;   SCR's INIT keeps it (the load it asked for)
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
 RRSL_LANE       equ 10          ; db a GATE's choice (RR_ABI 27, 18.19): the
-                                ;   node + 1 (0 none) - SCR's choosing form
-                                ;   writes it (a test host may too), NAV's
+                                ;   node + 1 (0 none) - SCR writes it when
+                                ;   the ship is in a run's gate's ring (the
+                                ;   gate's own node, 18.25; a test host may
+                                ;   too), NAV's
                                 ;   next TICK takes it in a run's AREA and
                                 ;   writes 0: the block's lane and llen, an
                                 ;   EVT_LANE, and that tick the lane (G6)
@@ -475,6 +474,8 @@ RRSL_NHOLD      equ 12          ; db 1: a run's save note holds the message
                                 ;   writes none of its untimed lines (a hail,
                                 ;   an offer, the selection) while it is set
 RRSL_SIZE       equ 14
+RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
+                                ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif
@@ -844,10 +845,9 @@ RRSV_TRACE      equ 6           ; BX = a word, left in the debug block
 RRSV_PANIC      equ 7           ; AL = an RRE_* (or the module's own, 0x80+):
                                 ;   recorded, and the game leaves the bracket
 RRSV_QUIT       equ 8           ; leave the bracket after this frame
-RRSV_GLYPHS     equ 9           ; ES:DI = RR_GLYPH_BYTES: the kernel's 8x8
-                                ;   glyphs for RR_GLYPH_FIRST..RR_GLYPH_LAST,
-                                ;   copied. CF=1 = none. Ask OUTSIDE a
-                                ;   foreign mode (INIT, at the door)
+RRSV_GLYPHS     equ 9           ; RETIRED (RR_ABI 34): answers CF=1. The
+                                ;   glyphs are in TABLES at RR_GLYPH_OFF,
+                                ;   taken once at the door (REGULUS-SPEC 13.4)
 RRSV_SNDINFO    equ 10          ; -> AL = RRSNI_*, AH = the chip (SND_OPL2 /
                                 ;   SND_OPL3) when RRSNI_FM. No kernel call: the
                                 ;   spine asked at the door (REGULUS-SPEC 14.1)
@@ -891,7 +891,9 @@ RRI_CMISS       equ 18          ; dw loads it could not, inside a bracket: each
                                 ;   a RETURN DOOR (REGULUS-SPEC 7.4)
 RRI_CEVICT      equ 20          ; dw images evicted to make room
 RRI_DOORS       equ 22          ; dw brackets entered since launch
-RRI_SIZE        equ 24
+RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
+                                ;   copy, no read (REGULUS-SPEC 7.4, RR_ABI 34)
+RRI_SIZE        equ 26
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a
@@ -948,6 +950,39 @@ RRSNI_SPKMUS     equ 8           ;   the mode in force lets the SPEAKER play
 RR_GLYPH_FIRST  equ 32
 RR_GLYPH_LAST   equ 95          ; upper case, digits, punctuation
 RR_GLYPH_BYTES  equ 512
+; THE GLYPHS ARE HELD ONCE (REGULUS-SPEC 13.4, RR_ABI 34): the spine copies
+; OSAPI_FONT_GLYPHS' table for RR_GLYPH_FIRST..LAST into TABLES' last 512
+; bytes at every door, after the ART (whose read needs that room while it
+; runs; zeros when the kernel has none: blank text). Until RR_ABI 34 VID,
+; SHL, SCR and DBG each copied them into their own bss, four copies
+RR_GLYPH_OFF    equ RR_TABLES_KB * 1024 - RR_GLYPH_BYTES
+; RR_GLYPH8 buf - a module's near proc rr_glyph8: AX = a glyph's offset
+; (index x 8) -> SI = `buf`, its eight rows copied out of TABLES into the
+; module's own 8-byte `buf`, for a loop whose DS and ES are both taken (DS
+; its tables, ES the card). Keeps every other register.
+%macro RR_GLYPH8 1
+rr_glyph8:
+    push cx
+    push di
+    push es
+    push ds
+    push ds
+    pop es
+    mov di, %1
+    mov si, ax
+    add si, RR_GLYPH_OFF
+    mov ds, [rr_ctx + RRC_TABLES]
+    mov cx, RR_GLYPH8_W
+    cld
+    rep movsw
+    pop ds
+    pop es
+    pop di
+    pop cx
+    mov si, %1
+    ret
+%endmacro
+RR_GLYPH8_W     equ 4
 RRQ_UNLOAD      equ 0x80
 
 ; --- SND's control block (REGULUS-SPEC 14.4): RRSNC_SIZE bytes right after
@@ -1228,7 +1263,10 @@ RRNP_MAX        equ 512         ; POI's displayed direction, ...): outside
                                 ; every CRC, rebuilt after any load
 RRST_RUN        equ RRST_NPRIV + RRNP_MAX   ; reserved for the RUN block
                                 ; (Phase 3), up to RRST_PRIV
-RRST_PRIV       equ 0x1C00      ; FLT's private scratch, to the segment's end
+RRST_PRIV       equ 0x2400      ; FLT's private scratch, to the segment's end
+                                ; (0x1C00 until RR_ABI 34, when STATE grew 8 ->
+                                ; 10 KB: the RUN block had 38 bytes left, and
+                                ; has 2,086 now - REGULUS-SPEC 2)
 ; THE RUN BLOCK (REGULUS-SPEC 18.17; tools/rrgal.py RUN_LAYOUT, which
 ; t_regulus_genmod holds these to): offsets from RRST_RUN. NAV writes it at
 ; NEW RUN; what it writes ends at RRRN_LANE, the rest is scratch

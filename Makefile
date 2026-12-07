@@ -23676,10 +23676,13 @@ wireballtest: wireballdisk $(IMG)
 # the lazy rows of regulus.asm's part table (and its rr_mdir): a new module is
 # a name here, a row and a directory line there.
 #
-# tools/rrbudget.py IS THE WALL THIS ARCHITECTURE EXISTS TO AVOID (overall
-# plan 4.6): it prints every module's image + bss against its slot on every
-# build and FAILS at 90%, at a spine over 12KB, at an ABI that differs from
-# the spine's, and at a module that calls the kernel.
+# tools/rrbudget.py DERIVES THE LAYOUT (REGULUS-SPEC 2, RR_ABI 34): --emit
+# writes $(RRGEN)/rrlayout.inc - every slot its largest occupant's need,
+# rounded up to a KB - from the modules' headers, the spine assembles with it
+# (no module does: a slot's size is no ABI), and the gate then prints the
+# whole map every build, WATCHES any one segment's worth past 40KB, and FAILS
+# only at a real limit (a 64KB segment, the ceiling), an ABI that differs
+# from the spine's, a stale layout and a module that calls the kernel.
 #
 # ON DEMAND: not in `all`, on no shipped disk. The game lives on a disk of its
 # own, in the four geometries (overall plan 13).
@@ -23706,7 +23709,9 @@ RRGEN := $(BUILD)/rrgen
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc | $(BUILD)
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
+	python3 tools/rrbudget.py --emit $@ $(RRMODBINS)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<

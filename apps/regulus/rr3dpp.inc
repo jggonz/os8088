@@ -1,5 +1,5 @@
 ; =============================================================================
-; rr3dpp.inc - R3D's TRUE PERSPECTIVE (RRSOL_PERSP, RR_ABI 32; REGULUS-SPEC
+; rr3dpp.inc - R3D's TRUE PERSPECTIVE (RRSOL_PERSP, RR_ABI 35; REGULUS-SPEC
 ; 11.3.3): a model the eye flies INTO - the lanegate's ring - placed and
 ; projected vertex by vertex, clipped by a near plane and the view's sides,
 ; so its frame passes round the view and behind. tools/rrrender.py is the
@@ -275,57 +275,39 @@ r3_pside:
     rcl bl, 1
     ret
 
-; r3_ptan - AX = c, BX = T, CX = z (> 0) -> AX = IDIV(c << 12, z) clamped
-; to +-T (rrrender persp_proj: a quotient past T is never divided, so none
-; overflows). Clobbers BX, DX.
-r3_ptan:
-    push si
-    cwd
-    mov si, dx                      ; SI = c's sign, 0 or -1
-    xor ax, dx
-    sub ax, dx
-    xchg ax, bx                     ; BX = |c|, AX = T
-    push ax
-    mul cx
-    mov [r3_q], ax
-    mov [r3_q + 2], dx              ; T z
-    mov ax, 4096
-    mul bx                          ; |c| << 12
-    pop bx                          ; BX = T
-    cmp dx, [r3_q + 2]
-    ja .t
-    jb .d
-    cmp ax, [r3_q]
-    ja .t
-.d:
-    div cx                          ; (the quotient is at most T)
-    mov bx, ax
-.t:
+; r3_pclamp - AX = IDIV(DX:AX, z) clamped to +-BX (rrrender persp_proj:
+; no quotient leaves a word, selfcheck). Clobbers DX.
+r3_pclamp:
+    idiv word [si + 4]
+    cmp ax, bx
+    jle .l
     mov ax, bx
-    xor ax, si
-    sub ax, si
-    pop si
+.l:
+    neg bx
+    cmp ax, bx
+    jge .h
+    mov ax, bx
+.h:
     ret
 
-; r3_pproj - SI -> a place (x, y, z; z >= R3_PZN), DI -> a vertex: V_X16 =
-; vx16 + w8 + 8 and V_ROW = ((vy16 + 8) SAR 4) + h/2, vx16 = (tx fx16) >> 12
-; (rrrender persp_proj). Clobbers AX, BX, CX, DX.
+; r3_pproj - SI -> a place (x, y, z), DI -> a vertex: V_X16 = vx16 + w8 +
+; 8 and V_ROW = ((vy16 + 8) SAR 4) + h/2, vx16 = IDIV(x fx16, z) clamped
+; to +-(w8 + 16), vy16 likewise (rrrender persp_proj). Clobbers AX, BX,
+; CL, DX.
 r3_pproj:
     mov ax, [si]
-    mov bx, [r3_TX]
-    mov cx, [si + 4]
-    call r3_ptan
     imul word [r3_fx16]
-    call r3_sar12
+    mov bx, [r3_w8]
+    add bx, 16
+    call r3_pclamp
     add ax, [r3_w8]
     add ax, 8
     mov [di + V_X16], ax
     mov ax, [si + 2]
-    mov bx, [r3_TY]
-    mov cx, [si + 4]
-    call r3_ptan
     imul word [r3_fy16]
-    call r3_sar12
+    mov bx, [r3_h8]
+    add bx, 16
+    call r3_pclamp
     add ax, 8
     mov cl, 4
     sar ax, cl
@@ -446,25 +428,34 @@ r3_pcut:
 
 ; r3_ppoly - a face of the PERSP object (rrrender persp_poly), as r3_poly
 ; takes one: CX corners, SI -> their vertex offsets (x V_SIZE). Its corners'
-; projections when none is out, else its places clipped by the five planes
-; in turn (Sutherland-Hodgman) and projected; then every edge cut in n =
+; projections when none is out; nothing when all fail one plane; else its
+; places clipped in turn by the planes a corner fails (Sutherland-Hodgman)
+; and projected; then every edge cut in n =
 ; (|dx16| >> R3_PSPLIT) + 1 pieces (edge_slope's operands) into r3_pvb, and
 ; r3_poly draws that. ES (the target) is kept: no string op here.
 r3_ppoly:
     mov [r3_pn], cx
     push si
     push cx
+    mov dx, 001Fh                   ; DH = the corners' masks ORed, DL ANDed
 .o:
     lodsb
     shr al, 1
     shr al, 1
     mov bl, al
     xor bh, bh
-    cmp byte [r3_pmk + bx], 0
-    jne .clip
+    mov al, [r3_pmk + bx]
+    or dh, al
+    and dl, al
     loop .o
     pop cx
     pop si
+    or dh, dh
+    jz .in
+    or dl, dl                       ; every corner past one plane: nothing
+    jz .clip
+    ret
+.in:
     mov di, r3_pcC                  ; none out: the projections
     mov bx, [r3_vb]
 .u:
@@ -481,8 +472,7 @@ r3_ppoly:
     loop .u
     jmp .split
 .clip:
-    pop cx
-    pop si
+    mov [r3_pfo], dh                ; (the planes to cut by: bit 4 the next)
     mov di, r3_pcA                  ; the places
 .a:
     lodsb
@@ -503,6 +493,10 @@ r3_ppoly:
     mov di, r3_pcB
     xor bl, bl                      ; BL = the plane
 .k:
+    test byte [r3_pfo], 10h         ; only a plane some corner fails can
+    jnz .kc                         ; cut it (rrrender persp_poly)
+    jmp .kn
+.kc:
     mov ax, [r3_pn]                 ; corner 0 again after the last, so
     mov cx, 6                       ; every corner's next is the one after
     mul cx                          ; it (in and its value)
@@ -568,6 +562,8 @@ r3_ppoly:
     mov [r3_pn], dx
     cmp dx, 3
     jb .x
+.kn:
+    shl byte [r3_pfo], 1
     inc bl
     cmp bl, 5
     jb .k

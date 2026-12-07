@@ -184,7 +184,8 @@ def nav_host():
         total = sum(pats[o][0] for o in order)
         head = sum(pats[o][0] for o in order[:song.loop])
         check(3 * rrsong.TICK_HZ <= head <= 8 * rrsong.TICK_HZ,
-              "the lane piece rises for %.1f s before its loop (a lane is 3 to 8 s)"
+              "the lane piece rises for %.1f s before its loop (a lane is 6 to 9 s since "
+              "REGULUS-SPEC 18.25.2: the longer ones hear its loop)"
               % (head / rrsong.TICK_HZ))
         pl = rrsong.Player(src)
         pl.play("lane")

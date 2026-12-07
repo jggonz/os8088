@@ -192,7 +192,10 @@ What that buys:
 us.** The game's own ceiling is **448KB** (a budget), which leaves room for
 the sound and joystick drivers.
 
-Slot classes (sizes are budgets, tuned in one table in the spine):
+Slot classes (sizes are budgets, tuned in one table in the spine - **as
+planned; since `RR_ABI` 34 no slot is a budget: each is DERIVED from its
+largest occupant at every build, the cache holds only the KEEP modules and
+R3D, and REGULUS-SPEC 2 is the current map. The KB below are the plan's**):
 
 | slot | occupants (one at a time) | budget |
 |---|---|---|

@@ -1350,8 +1350,7 @@ vid_text:
     xor ah, ah
     mov cl, 3
     shl ax, cl
-    add ax, vid_glyph
-    mov si, ax                      ; SI -> the glyph
+    call rr_glyph8                  ; SI -> the glyph (TABLES': 13.4)
     mov cx, 8
 %ifdef VIDB_HERC
     mov ah, [vid_hx]
@@ -1766,6 +1765,7 @@ vid_fpresent:
 ; came back to the desktop showing the game's last frame, one exit in two).
 ; Refused (no bracket, no mode, one page): nothing to put back
 vid_fexit:
+    call vid_rest                   ; (the image as assembled: 7.4)
     mov al, [vid_pnow]              ; (page 0; no wait where a flip takes none)
     RR_SVC RRSV_PAGE
     xor ax, ax                      ; (CF = 0)
@@ -2347,11 +2347,14 @@ vid_anim:
     mov al, [es:RRSX + RRSX_COMM]
     call vid_comm
 .nc:
-    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START
-    mov ax, [es:RRST_FIGHTS]
-    cmp ax, [vid_cfn]
-    je .nf
-    mov [vid_cfn], ax
+    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START - only with an
+    mov ax, [es:RRST_FIGHTS]        ; enemy there (18.25.3: a SYSTEM flight's
+    cmp ax, [vid_cfn]               ; setup counts as a fight begun, a tick
+    je .nf                          ; after the mode set's vid_cinit, and
+    mov [vid_cfn], ax               ; spoke a taunt at an empty system)
+    mov es, [rr_ctx + RRC_SCENE]
+    test byte [es:RRSI + RRSI_FLAGS], RRSIF_NOTGT
+    jnz .nf
     xor al, al
     call vid_comm
 .nf:
@@ -2702,6 +2705,20 @@ vid_redo:
     call vid_derive
     pop dx
     mov byte [vid_clean], 0
+    ret
+; vid_rest - EXIT: every site this module patches in its own code, back as
+; assembled. The video module is RESIDENT (REGULUS-SPEC 7.4, RR_ABI 34): its
+; next INIT takes the image this EXIT leaves, and INIT saves the message
+; line's doors (vid_artld) from it - a door left patched would be saved as
+; the door. The hit lamp's JNE and the first pass's CALL are put back too.
+    RR_GLYPH8 vid_glyph             ; (rr_glyph8: one glyph out of TABLES)
+vid_rest:
+    cmp byte [vid_cspk], 0
+    je .d
+    call vid_dunpatch
+.d:
+    mov byte [..@vid_hj], 75h
+    mov word [..@vid_cdv + 1], vid_derive - (..@vid_cdv + 3)
     ret
 vid_dunpatch:
     mov ax, [vid_dpsv]

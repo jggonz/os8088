@@ -309,9 +309,10 @@ def lane_scenes():
     """REGULUS-SPEC 18.20 (Wave G6): THE TUNNEL - the marker packets
     rrgal.lane_packet makes (rrnav.asm nv_flane writes the same), with the
     lane's dust (LANE_NDUST, RRSC_MOVE LANE_MOVE): a lane of map length 19
-    (120 ticks) frame by frame through its start, its middle and its last
-    quarter (the bend straightening, the glare on the nose), and ticks of a
-    long one (127: 291 ticks); then out of the lane, the markers gone."""
+    (224 ticks, 18.25) frame by frame through its start, its middle, the
+    MOUTH (no square born after the 14th: the last ones flying past) and its
+    last quarter (the bend straightening, the glare on the nose), and ticks
+    of a long one (127: 328 ticks); then out of the lane, the markers gone."""
     import rrgal as G_
     out = []
     sc0 = {"objects": [], "light": L, "dust": [[0, 0, 0]] * G_.LANE_NDUST, "dseed": 0}
@@ -319,10 +320,11 @@ def lane_scenes():
         return dict(copy.deepcopy(sc0), navx={"markers": G_.lane_packet(jt, jn, g)},
                     motion={"move": G_.LANE_MOVE}, CONT=cont)
     jn = G_.lane_ticks(19)
-    for k, jt in enumerate(list(range(0, 12, 2)) + [30, 31, 32, 60, 61, 88, 90, 100, 110, 116, 118, 119]):
+    for k, jt in enumerate(list(range(0, 12, 2)) + [60, 61, 62, 112, 113, 120, 150, 170, 190,
+                                                       200, 208, 214, 218, 222, 223]):
         out.append(("LN %d/%d" % (jt, jn), lane(jt, jn, k > 0)))
     jn = G_.lane_ticks(127)
-    for jt in (5, 6, 7, 140, 141, 250, 280, 290):
+    for jt in (5, 6, 7, 200, 201, 260, 300, 316, 327):
         out.append(("LN %d/%d" % (jt, jn), lane(jt, jn, True)))
     out.append(("LN gone", dict(copy.deepcopy(sc0), navx={}, motion={"move": 40}, CONT=True)))
     return out
@@ -583,7 +585,7 @@ def props_scenes():
     sc["objects"].insert(0, None)                               # FLT's empty object 0
     out.append(("PR empty object first", dict(sc, GL=0)))       # (model 0FFh) before a
     out.append(("PR empty object held", dict(copy.deepcopy(sc), GL=0)))     # prop, held
-    # RRSOL_PERSP (REGULUS-SPEC 11.3.3, RR_ABI 32): the lanegate's ring FLOWN
+    # RRSOL_PERSP (REGULUS-SPEC 11.3.3, RR_ABI 35): the lanegate's ring FLOWN
     # THROUGH in true perspective - three passages (off axis, rolled, on
     # axis) frame after frame from 3 km to behind the eye: clipped by the
     # near plane and the view's sides, the whole view its box; beside a

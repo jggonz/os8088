@@ -4386,7 +4386,7 @@ fl_area:
 ; and the level by that range. With no enemy object, object 0 holds the
 ; place (model 0FFh, z 0). A RING (FLB_RING, the lanegate) nearer than
 ; FRING_PERSP is flown THROUGH: RRSOL_PERSP in its level, and its true range
-; whatever the fight (RR_ABI 32, REGULUS-SPEC 11.3.3).
+; whatever the fight (RR_ABI 35, REGULUS-SPEC 11.3.3).
 fl_alocal:
     cmp byte [es:RRSC_NOBJ], 0
     jne .o

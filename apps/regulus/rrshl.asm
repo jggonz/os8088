@@ -91,15 +91,7 @@ sh_ok:
 ; INIT (at the door): the glyphs, the defaults, the first free FLIGHTnn
 ; =============================================================================
 sh_init:
-    push ds
-    pop es
-    mov di, sh_gly
-    RR_SVC RRSV_GLYPHS
-    mov al, 0
-    jc .ng
-    inc ax
-.ng:
-    mov [sh_glf], al
+    mov byte [sh_glf], 1            ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [sh_mode], 0FFh
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8        ; a fighter against a gunship...
@@ -2838,8 +2830,11 @@ sh_text:
     shl ax, cl
     add ax, [sh_r]
     push bx
+    push ds
     mov bx, ax
-    mov dl, [sh_gly + bx]           ; DL = the glyph's row
+    mov ds, [rr_ctx + RRC_TABLES]
+    mov dl, [bx + RR_GLYPH_OFF]     ; DL = the glyph's row (TABLES': 13.4)
+    pop ds
     pop bx
     cmp byte [sh_glf], 0
     jne .gd
@@ -3293,7 +3288,7 @@ SV sh_nbuf, 24
 SV sh_ba, SH_BUFN                   ; the row buffers: ink...
 SV sh_bb, SH_BUFN                   ; ...the second ink
 SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
-SV sh_gly, RR_GLYPH_BYTES
+
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16

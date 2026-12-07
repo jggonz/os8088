@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 19          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 21          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -324,6 +324,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    generated gate faces along its bearing),
                         #    ring_bump and the frame's basis turned by it
                         #    (REGULUS-SPEC 12.11, 18.23)
+                        # (20: 18.24's - the planet's phase, the ring's
+                        #    near clamp - built beside 21)
+                        # 21: THE LANE 6 to 9 s (REGULUS-SPEC 18.25.2):
+                        #    NAV's transit 218 + (len - 16) 110 / 48 ticks,
+                        #    218..328 (109..291 under 19), so a lane's
+                        #    arrival falls on another tick
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -804,8 +810,8 @@ EV2_NEAR = 0x0400         # an enemy missile chasing you is within MSL_NEAR
 EV2_NOLOCK = 0x0800       # the alt key on a missile with no lock: nothing
 EV2_DRY = 0x1000          # a key on a mount or flares with nothing left
 EV2_FIELD = 0x2000        # a debris field was born (a kill: RR_SIMVER 10)
-EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): the
-                          # hook a lane transit (Phase 3) will take; no state
+EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): no
+                          # state; in a run SCR takes it into the gate's lane (18.25)
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
@@ -2495,8 +2501,8 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
 
 
 EVT_LANE = 3            # an EVENT: 2 bytes, db node, db map length - a
-                        # GATE's choice (REGULUS-SPEC 18.19: G5's choosing
-                        # form, G6's lane), the NAV block's lane and llen
+                        # GATE's lane (REGULUS-SPEC 18.19, 18.25: the gate
+                        # flown through, G6's lane), the NAV block's lane and llen
                         # before the next tick, which starts the lane (NAV's
                         # tick takes the link's RRSL_LANE and records it)
 
@@ -3473,7 +3479,7 @@ def frame_objects(st, area, fs):
     scale; with an enemy present no nearer than R_FIGHT: the fight band's
     size at most - except a RING's, LB_RING, nearer than RING_PERSP: that
     is drawn in true perspective, "persp", RRSOL_PERSP, at lrange always:
-    RR_ABI 32) and level by that range. It is a candidate always with no
+    RR_ABI 35) and level by that range. It is a candidate always with no
     enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
     takes object 1 from an area's station item, which is then not drawn.
     THE ARBITER, an enemy present and both the local object and the area's
@@ -3524,7 +3530,7 @@ def frame_objects(st, area, fs):
     else:
         fs.arb = ARB_NONE
     if loc:
-        # A RING (LB_RING: the lanegate, RR_ABI 32, REGULUS-SPEC 11.3.3) is
+        # A RING (LB_RING: the lanegate, RR_ABI 35, REGULUS-SPEC 11.3.3) is
         # flown THROUGH: drawn in true perspective (RRSOL_PERSP) at its true
         # range whatever the fight, so its frame passes round the view
         ring = bool(st.lbump & LB_RING) and st.lrange < RING_PERSP

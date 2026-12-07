@@ -957,7 +957,7 @@ for the range. Three rules met at the gate:
   band's.
 
 **The fix.** The ring is drawn in true perspective
-(`RRSOL_PERSP`, `RR_ABI` 32; REGULUS-SPEC 11.3.3).
+(`RRSOL_PERSP`, `RR_ABI` 35; REGULUS-SPEC 11.3.3).
 - Every vertex is placed and projected on its own, in 1/64 lattice units.
 - Faces are clipped by a near plane and by the four sides of the view.
 - Edges are cut short enough for the rasteriser's slope words.
@@ -1011,14 +1011,86 @@ behind with no push-back and no pop. The frame strips and GIFs were made
 for the owner and are not in the tree.
 
 **Cost.**
-- Each R3D image is 1,779 bytes larger, plus 557 bytes of bss. FLT is
+- Each R3D image is 1,769 bytes larger, plus 558 bytes of bss. FLT is
   17 bytes larger and NAV 7.
-- That pushes the module cache's spare under its 24 KB reserve on the
-  tightest machine (22,576 bytes). `rrbudget` warns about it, and the
-  owner decides.
+- After the memory rework (`RR_ABI` 34) landed, the derived layout took
+  this with no edit. The cache's rows re-derived from 40 + 20 KB to
+  26 + 36 KB, 2 KB more of the launch claim.
 - Frame cost: rrbench scenes C and D, which have no ring, stayed within
   3k cycles a frame on all three machines.
-- The cost of a ring frame itself has not been benched.
+- A gate frame is another matter. On CGA, 300 to 1000 hu ahead, it costs
+  0.72 to 0.98 million cycles, where the frozen ring cost 0.31 million.
+  That is about 5 frames a second on a real XT for the second or two of
+  the passage.
+- A CS:IP profile puts most of that in drawing, erasing and copying a
+  ring that now fills the view. About a quarter is the arithmetic.
+- Two rule changes, made in the reference and the guest together, took
+  10 to 25% off: a face is clipped only by the planes one of its corners
+  fails, and the projection is one IMUL and one IDIV an axis.
+
+**A regression it exposed.** Before the merge, `regulus-gal-map` failed
+on every adapter, and with FLT's flag off it passed. The row holds Enter
+down across the switch to the gate's choosing form. The likely reason,
+not proven, is that a dearer gate frame moves where that switch lands. On
+the merged tree it passes on all three adapters. If that is the reason,
+the race in the row is still there.
+## 2026-12-07 - The memory rework (RR_ABI 34)
+
+The launch claim had reached 410KB, 20.5KB under the ceiling, and most of
+it was reserve: every slot kept 30-40% idle against its 75% line, and the
+module cache held a second, pristine copy of every module the machine
+loads, two thirds of it the five modules already sitting in their slots.
+The owner's direction: *take what it needs, only, and when we need more,
+grow it* - keep segments split up as the game develops, and warn early
+enough to plan a split, rather than hold space nobody uses. Five items,
+one commit each (REGULUS-SPEC 2, 7.4, 13.4).
+
+**The slots size themselves.** `rrbudget.py --emit` reads the modules'
+headers and writes the slot table the spine assembles with: each slot is
+its largest occupant rounded up to a KB. Only the spine sees it, so a module
+that grows changes no ABI. The gate now fails only at a real limit (a 64KB
+segment, the ceiling) and prints a WATCH line past 40KB. Slots went from
+220KB to 138KB.
+
+**No second copy.** Making the PIN modules resident in their slots across
+doors needed one rule: INIT on the image its last EXIT left must equal INIT
+on a pristine one. A breakpoint at `rr_main` showed which modules broke it.
+FLT and SHL passed as they stood. SND kept its control block in its image,
+so its INIT now rewrites it. VID left three self-patched sites behind, so
+its EXIT now puts them back. R3D converts its models in place and saves its
+ink sites into bss, so it stays cached (class FRESH). That is R3D's work to
+do another day. The cache now holds R3D and the KEEP modules in 40 + 20KB,
+down from 128KB, and its size is derived too. Doors got no slower: a CGA
+later door went from 1.68 s to 1.43 s, because no module is copied any more.
+
+**COMPOSE per machine** was weighed and not built. The carve is granted
+before the window exists, and the adapter is known only at a door. A
+door-time claim would free 15KB on VGA and a lone Hercules and nothing under
+the ceiling.
+
+**The glyphs, once.** The kernel's 8x8 glyphs now live in TABLES' last
+512 bytes, filled at the door, instead of in four modules' bss. That saved
+2KB of claim. rrnav's tables stay in both NAV and SCR, because a shared
+copy would put a segment override into NAV's tick.
+
+**The read-ahead.** The owner asked whether the game's reads even use the
+kernel's read-ahead. They do: the door's fill took 33 `int 13h` calls with
+no read-ahead and 19 with three or more chunks, 16.1 s against 11.1 s on
+the CGA 5150. The knee is 4 chunks, so the door now commands 4 and gives
+the kernel AUTO back on the way out. The ceiling keeps 18KB for it instead
+of 32: 440 -> 454KB.
+
+**Where it landed:** a 260KB claim plus a 10KB spine against a 454KB
+ceiling, which is 184KB of headroom. At the door on MartyPC's 640KB
+machines, 274.5KB of heap is free where there was 125.
+
+Tested: `t_regulus_budget`, with its new red arms (a module past 64KB, a
+stale slot table, a KEEP module in a PIN slot, outgrown cache rows, a WATCH
+that warns without failing); `regulusmods` on CGA and a lone Hercules, with
+the PIN image check and no PIN module in the cache, each broken on purpose
+and seen red; door times and the int 13h table, once, on MartyPC's 5150; a
+look at the HUD on CGA and VGA. Not run: the game on the QEMU machine the
+ceiling's free heap was measured on.
 
 ## Where it stands now (2026-12-06) - NOT yet verified
 
@@ -2208,6 +2280,63 @@ checks the ship record, the fence and the APPDATA message, each with a
 red arm. The rows were broken on purpose for the hold (NAV's test made
 a nop, then SHL's take made a nop) and for the lane start. G-S12, the
 memorial, is still open.
+
+## 2026-12-07 - The owner's three: a gate goes where it goes, a longer lane, no taunt
+
+After G7 the owner asked for three things (REGULUS-SPEC
+18.25). Each was built as one commit.
+
+**A gate leads to its own system (18.25.1).** The owner's words: *"Since
+we have multiple lanegates per system, lets have flying through one go
+only to the system it goes to. The galaxy map, then, becomes for
+planning."* Every gate already belonged to one lane, so the choosing form
+had become a second way to say what the gate already said. Now SCR writes
+the gate's own node into the link the moment the ship is inside the ring.
+NAV takes it as before, and `EVT_LANE` is still recorded. Enter at the
+gate shows a page: *THIS GATE LEADS TO VATIS, A 6 S LANE. FLY THROUGH ITS
+RING TO ENTER IT.* The galaxy map now only looks. Deleting the choosing
+form returned 192 bytes, and the new ring and page code spent 158, so SCR
+is 34 bytes smaller. A host check now proves over 64 galaxies what the
+design took for granted: each system's gates lead to different
+neighbours, and the far system has exactly one gate leading back. The
+MartyPC row flies through a ring, checks that the ship arrives with that
+system's gate behind it, flies straight on without re-entering it, then
+turns round and goes home. On the first adapter it also flies all three
+gates of VATIS out and back.
+
+**A longer lane that ends at its mouth (18.25.2).** The first request
+was "double the length". The owner then said *"16 is probably too long.
+Lets say 6-9 seconds"*, so 6 to 9 s was built and measured. 6 to 16 s
+never was. The second half of the request was the interesting one: *"stop
+spawning new squares (so they 'fly out' at the end)"*. A tunnel square
+already had a stable identity, `s + (jt >> 4)`, so the rule is one
+comparison: none whose identity reaches `jn >> 4` is drawn. In the video
+of a whole transit, the last violet and white squares pass the ship and
+the screen opens onto the stars before the arrival. The measurement showed
+a side effect nobody had asked for. The first frame after the tunnel used
+to erase a full tunnel, and on CGA it cost 338k cycles, over the 318k
+budget. With the mouth it is 277k, and the arrival frame went from 286k
+to 131k. The generation coroutine was not changed. It now finishes its
+slowest system in 114 ticks of a lane that is at least 218.
+
+**No taunt at a system's door (18.25.3).** *"Upon entering a system, a
+Taunt is shown before anything else."* Reading VID's comms cells tick by
+tick on MartyPC found the cause in a minute. FLT counts every flight it
+sets up as "a fight begun", the empty SYSTEM flight of a NEW RUN
+included, and VID speaks a fight's START whenever that count moves. VID
+now speaks START only when an enemy is there, which costs 12 bytes per
+VID. The rows that cross a system's door (NEW RUN, CONTINUE, an
+in-system jump, a lane's arrival) now watch the comms line for 48 ticks.
+With the old VID they went red at NEW RUN and at CONTINUE. Lane and jump
+arrivals were already quiet, because there the count moved before VID's
+mode set read it.
+
+**Tested.** `regulus-gal-mapx`, `t_regulus_gal`, `regulus-lane-exact`,
+`t_regulus_sim` and the `lanecheck` proof on the host. On MartyPC, by
+keys on CGA, Hercules and VGA: `regulus-gal-map`, `regulus-run-save` and
+`regulus-lane` (with the frames kept for the videos), `rrexact`'s tunnel
+on CGA, and `rrbench lane` on all three. The numbers are `RR_SIMVER` 21,
+with no ABI, generator or save version move.
 
 ## Where it stands now (2026-12-06)
 

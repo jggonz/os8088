@@ -3964,17 +3964,19 @@ SOAK = [
     # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
     Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 3.5,
         "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
-        "off a private-tree build - rrbudget passes and still REFUSES a "
-        "doctored module over 90% / with another ABI; every module header "
-        "and verb table well-formed for its slot class, no slot over 90%, "
-        "the spine under 12KB with its debug block; rr_mdir (read out of the "
-        "assembled spine) agrees with each stitched part's header, and each "
-        "part IS the gated binary; the carve's rows are the slot, segment "
-        "and cache-row KB rrabi.inc says; the module cache (7.4): classes, "
-        "alternates, every machine's PIN set fits the rows by this row's own "
-        "model, and the gate refuses rows too small, a KEEP module that "
-        "cannot be brought in and a claim over the ceiling. Red arms in "
-        "the row",
+        "off a private-tree build - rrbudget passes, REFUSES a doctored "
+        "module past a 64KB segment / with another ABI / grown past the "
+        "slot table the spine was assembled with, and only WATCHES (rc 0) "
+        "one past 40KB; every module header and verb table well-formed for "
+        "its slot class, the spine with its debug block; rr_mdir (read out "
+        "of the assembled spine) agrees with each stitched part's header, "
+        "and each part IS the gated binary; the carve's rows are the slot "
+        "and cache-row KB this row DERIVES from the modules (RR_ABI 34) and "
+        "the segment KB rrabi.inc says; the module cache (7.4): classes "
+        "(PIN resident, R3D FRESH, KEEP), a PIN slot its own, every "
+        "machine's cached set fits the rows by this row's own model, and the "
+        "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
+        "claim over the ceiling. Red arms in the row",
         needs=("nasm",)),
     Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
@@ -4086,20 +4088,22 @@ SOAK = [
         "sh_award with RRMT_SYS + 1",
         needs=("nasm", "unicorn")),
     Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 9.0,
-        "REGULUS-SPEC 18.20 (Wave G6): the LANE in the ASSEMBLED rrnav.bin "
+        "REGULUS-SPEC 18.20 (Wave G6), 18.25.2: the LANE in the ASSEMBLED rrnav.bin "
         "(rrlane.inc) under unicorn's 8086 against rrnav.nav_tick and "
         "rrgal.Run, on Hercules, CGA and the planar card: a run of galaxy "
         "2A17, three lanes by a gate's choice in the link (the third back the "
         "way it came, a choice poked mid-lane taken and ignored) - every tick "
         "the word, the mode row and both blocks byte for byte, every lane "
-        "frame the tunnel's packet equal rrgal.lane_packet, each arrival's "
+        "frame the tunnel's packet equal rrgal.lane_packet (6 to 9 s, the "
+        "MOUTH: no square born past jn >> 4), each arrival's "
         "RRST_SYS the node's record (made in SLICES over the lane) and the "
         "RUN block moved, FLT's ring EVT_LANE, EVT_SYSREC and FULL | LOST; "
         "then the coroutine over every node of eight galaxies (223 systems) "
         "inside three quarters of the shortest lane. Red arms: rg_lbend "
-        "doctored parts a FRAME, the shortest transit (mov cx, 109) a TICK",
+        "doctored parts a FRAME, the shortest transit (mov cx, NV_LANE_T0 "
+        "218) a TICK, the mouth's jb made a jmp a FRAME",
         needs=("nasm", "unicorn")),
-    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 80.0,
+    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 130.0,
         "REGULUS-SPEC 18.20 (Wave G6), on MartyPC by keys on CGA, Hercules "
         "and VGA: NEW RUN 2A17, then three lanes by a gate's choice (RRSL_LANE "
         "poked, as G5's choosing form writes it): the mode row LANE, the "
@@ -4109,7 +4113,8 @@ SOAK = [
         "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
         "record and its NAV where the guest's is (the second and third a "
         "LOST segment's fresh start). The song (18.23.2): SND's RRSNC_SONG "
-        "`lane` in each lane, the `arrive` sting then `system` at its end, "
+        "`lane` in each lane and still 24 ticks before its end (6 to 9 s, "
+        "18.25.2), the `arrive` sting then `system` at its end, "
         "and after the third lane regulusnavkeys' fight: `combat` while the "
         "enemy is present. The first lane's START: VID's caches on every "
         "page say TARGET and RANGE ------- by the end of the lane's first "
@@ -4121,17 +4126,20 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
-        "REGULUS-SPEC 18.19 (Wave G5): SCR's GALAXY MAP (rrgmap.inc) in the "
-        "ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered near "
-        "with the drawing stubbed and nv_gtext's lines read: over 12 galaxies "
-        "and five run states each, nv_gopen looking and choosing at every gate "
-        "(top line with the SEED, the three info lines, the foot, the start) "
-        "and nv_gstep for every key from every node equal rrgal's gmap_top, "
-        "node_info, gmap_foot, gmap_start and gmap_step (12,196 cases); the "
-        "expander's gates in a run carry the far node and the lane's seconds "
-        "and the defaults out of one; EVT_LANE replays on the host. Red arms: "
-        "the arrow score's doubled across and lane_secs' divisor doctored must "
-        "diverge",
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1: SCR's GALAXY MAP (rrgmap.inc) "
+        "in the ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered "
+        "near with the drawing stubbed and nv_gtext's lines read: over 12 "
+        "galaxies and five run states each, nv_gopen (top line with the SEED, "
+        "the three info lines, the foot, the start) and nv_gstep for every key "
+        "from every node equal rrgal's gmap_top, node_info, gmap_foot, "
+        "gmap_start and gmap_step; A GATE LEADS TO ITS OWN SYSTEM: at every POI "
+        "of every node's system of 8 galaxies, in a run and out, nv_gring with "
+        "EV2_GATE writes the link's RRSL_LANE = gate_node + 1 once a passage "
+        "and nothing elsewhere, and the offer's DOCK page (nv_fdock) is "
+        "gate_dock_text; the expander's gates in a run carry the far node and "
+        "the lane's seconds and the defaults out of one; EVT_LANE replays on "
+        "the host. Red arms: the arrow score's doubled across, lane_secs' "
+        "divisor and nv_gring's `inc ax` doctored must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
@@ -4145,7 +4153,7 @@ SOAK = [
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 140.0,
+    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
         "REGULUS-SPEC 18.22 (Wave G7), by KEYS on CGA, Hercules and VGA: a "
         "fresh disk's title says NO SAVED RUN, CONTINUE greyed and C refused; "
         "NEW RUN 2A17, one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
@@ -4154,7 +4162,9 @@ SOAK = [
         "the title (the fact: the far node, JUMPS 1); "
         "REGULUS.RUN off B: (flushed) is the record; the window closed and "
         "opened again reads it back; C CONTINUEs at the lane's far end: the "
-        "block, RRST_SYS and NAV's station equal rrgal.continue_run; Esc "
+        "block, RRST_SYS and NAV's station equal rrgal.continue_run, and for "
+        "48 ticks no portrait speaks with no enemy there (18.25.3: red with "
+        "VID speaking START on a SYSTEM flight's setup); Esc "
         "inside a second lane saves the node it left and C continues there; "
         "the hull 0: RESULT KILLED, "
         "the record save_bytes(run_end), RESULT's lines result_lines', the "
@@ -4176,22 +4186,26 @@ SOAK = [
         "map's F10",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 55.0,
-        "REGULUS-SPEC 18.19 (Wave G5), by KEYS on CGA, Hercules and VGA: NEW "
-        "RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the selection "
-        "here), eight arrows and Tab each equal rrgal.gmap_step, M the system "
-        "map and G back, G to flight; the system map's J to the LANEGATE (the "
-        "home's dangers poked to 0: no interception), Z held, L poked 225 m "
-        "ahead: the offer's Enter opens the CHOOSING form at gmap_start (the "
-        "gate's far node), arrows among the lanes, Esc stays (no lane); W and "
-        "L poked onto the ring's way through and A held: the aperture opens it "
-        "again; Enter GOes - the block's lane the node, a ring record (0, "
-        "80h | llen, node) - G6's EVT_LANE - the link taken, NAV in NM_LANE and "
-        "the mode row LANE; the arrival: the RUN block's node, from, JUMPS 1 "
-        "and both visited bits, and G's map opens on the new node with the "
-        "old one visited (Wave G6); SETUP's SYS 1234: G is NO GALAXY CHART; "
-        "every slot empty after. Red: GO's node + 2 in place of + 1 fails it "
-        "(the lane)",
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 81.0,
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
+        "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
+        "selection here), eight arrows and Tab each equal rrgal.gmap_step, "
+        "Enter on it starts nothing, M the system map and G back; the system "
+        "map's J to the home's gate to VATIS (dangers poked to 0: no "
+        "interception), the offer's Enter shows the gate's page "
+        "(rrgal.gate_dock_text) and Esc starts no lane; W and L poked onto the "
+        "ring's way through and A held: A GATE LEADS TO ITS OWN SYSTEM - the "
+        "block's lane VATIS, a ring record (0, 80h | llen, node) - EVT_LANE - "
+        "the link taken, NAV in NM_LANE; the arrival at VATIS's gate for the "
+        "lane come by, behind (the RUN block's node, from, JUMPS and both "
+        "visited bits); straight on 80 ticks starts no lane; G's map on the "
+        "new node; turned round and through, home again; on the first adapter "
+        "every gate of VATIS (three lanes) out and back; SETUP's SYS 1234: G "
+        "is NO GALAXY CHART; every slot empty after; NO TAUNT AT A SYSTEM'S "
+        "DOOR (18.25.3): at NEW RUN's start, the in-system jump's arrival and "
+        "every lane's, 48 ticks with no portrait speaking and no enemy there. "
+        "Red: nv_gring's `inc ax` a nop fails it (no lane through the ring); "
+        "VID speaking START on a SYSTEM flight's setup fails it at NEW RUN",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
@@ -4318,7 +4332,10 @@ SOAK = [
         "PIN module's eviction refused; SYSTEM by keys from the cache with "
         "no part read; the RETURN DOOR reading ONE part with the flight on "
         "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
-        "later door reading nothing",
+        "later door reading nothing; NO PIN module in the cache and each "
+        "PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
+        "(a breakpoint on rr_main) at the later door byte for byte the first "
+        "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
@@ -4330,7 +4347,7 @@ SOAK = [
         "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
         "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind) and "
         "drawn so: RRSOL_PERSP on every gate frame under RING_PERSP, at its "
-        "true range, never LARGE (RR_ABI 32, 11.3.3); and "
+        "true range, never LARGE (RR_ABI 35, 11.3.3); and "
         "twenty of the flight's own packets replayed by rrexact's `file` "
         "mode, drawn exactly as rrrender draws them, the glass too",
         needs=("marty", "nasm"),

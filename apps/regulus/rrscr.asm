@@ -71,11 +71,7 @@ sc_exit:                        ; (no panel stands past the bracket)
 sc_init:
     mov bx, 'SC'
     RR_SVC RRSV_TRACE
-    push ds                     ; the 8x8 glyphs for the screens (N6)
-    pop es
-    mov di, nv_gly
-    RR_SVC RRSV_GLYPHS
-    mov es, [rr_ctx + RRC_SCENE]
+    mov es, [rr_ctx + RRC_SCENE] ; (the 8x8 glyphs: TABLES', 13.4)
     xor ax, ax
     mov [es:RRSI + RRSI_CONS], al
     mov [es:RRSP + RRSP_SERIAL], al
@@ -92,9 +88,7 @@ sc_init:
     mov byte [nv_pdws], 0FFh
     mov byte [nv_lmode], 0FFh
     mov byte [nv_gal], 0        ; (the system map; no ring passage asked)
-    mov byte [nv_gcho], 0
     mov byte [nv_gringl], 0
-    mov byte [nv_gpend], 0
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
     and al, RRDF_RESUME
@@ -212,8 +206,8 @@ sc_frame:
     cmp bl, RRMO_JUMP
     jne .x
 .go:
-    cmp bl, RRMO_SYSTEM         ; a run's gate's RING: the choosing form
-    jne .g1                     ; (G5, 18.19)
+    cmp bl, RRMO_SYSTEM         ; a run's gate's RING: its lane (18.25)
+    jne .g1
     call nv_gring
 .g1:
     call nv_hupd                ; the hails, the console form (N6)
@@ -380,9 +374,9 @@ nv_lvb      equ nv_dbuf + 32
 nv_mblk     equ nv_lvb + 64
 nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
-nv_gly      equ nv_lmask + 768
 nv_ppid     equ nv_ppic + 1
-nv_cgak     equ nv_gly + 512         ; dw nv_cgat's colours (nv_ik, nv_pp)
+nv_cgak     equ nv_lmask + 768       ; dw nv_cgat's colours (nv_ik, nv_pp)
+                                    ; (the glyphs were here: TABLES', 13.4)
 nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
 nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
@@ -409,16 +403,14 @@ nv_pwrap    equ nv_pdi + 2          ; dw a row past the last bank (nv_rnext)
 nv_p1x      equ nv_pwrap + 2        ; db 1: page 1 is nv_vcopy's (nv_vdraw)
 ; THE GALAXY MAP (G5, rrgmap.inc; REGULUS-SPEC 18.19)
 nv_gal      equ nv_p1x + 1          ; db 1: mode MAP shows the galaxy
-nv_gcho     equ nv_gal + 1          ; db 1: the choosing form (mode DOCK)
-nv_gsel     equ nv_gcho + 1         ; db the selection, a node
+nv_gsel     equ nv_gal + 1          ; db the selection, a node
 nv_gat      equ nv_gsel + 1         ; db here (run_node)
 nv_greg     equ nv_gat + 1          ; db REGULUS
 nv_ghome    equ nv_greg + 1         ; db home
 nv_gn       equ nv_ghome + 1        ; db the nodes
 nv_gk       equ nv_gn + 1           ; db the map's scale: a shift (Hercules 1)
 nv_gringl   equ nv_gk + 1           ; db the ring's latch: this passage asked
-nv_gpend    equ nv_gringl + 1       ; db GO's node + 1, for the link next frame
-nv_gmask    equ nv_gpend + 1       ; db a lane's dots (nv_gseg)
+nv_gmask    equ nv_gringl + 1      ; db a lane's dots (nv_gseg)
 nv_gi       equ nv_gmask + 1        ; db, db, db: loops' nodes
 nv_gj       equ nv_gi + 1
 nv_gb       equ nv_gj + 1

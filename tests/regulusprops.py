@@ -29,7 +29,7 @@ behind - flown THROUGH. Then the gate TURNED (RR_SIMVER 19, REGULUS-SPEC
 to it, L 900 ahead and 140 off the axis - inside the turned aperture only -
 and through again: EV2_GATE, no bump, and the packet's basis for it the
 turned axes (rrsim.local_rows), every frame. Both passages draw the ring
-in TRUE PERSPECTIVE (RR_ABI 32, REGULUS-SPEC 11.3.3): every one of the
+in TRUE PERSPECTIVE (RR_ABI 35, REGULUS-SPEC 11.3.3): every one of the
 gate's frames, the arrival's too, carries RRSOL_PERSP exactly while lrange
 is under rrsim.RING_PERSP, its
 range the true lrange (no fight clamp, no frozen size), never RRSOL_BIG.
@@ -195,7 +195,7 @@ def fly():
 
 
 def persp(name, T, what):
-    """RRSOL_PERSP (RR_ABI 32, REGULUS-SPEC 11.3.3): every drawn frame of a
+    """RRSOL_PERSP (RR_ABI 35, REGULUS-SPEC 11.3.3): every drawn frame of a
     passage - the ring in true perspective exactly while lrange <
     RING_PERSP, at its true range, never LARGE; the passage reaches both."""
     n = [0, 0]

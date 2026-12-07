@@ -141,6 +141,9 @@ it is verified. None is ticked: nothing is built.
   PUBLISHES the choice (the NAV block's `lane`, an `EVT_LANE` in the ring,
   replayed by `rrsim`) and says LANE NOT YET OPEN - the lane itself, the
   "goes", is G6's (G-S10).*
+  *SUPERSEDED (2026-12-07, the owner; SPEC 18.25.1): there is no choosing
+  form - a gate leads only to its own neighbour (G-S16), and the map is for
+  planning.*
 - [x] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
   bending tunnel of squares that stay inside one another (section 6, W1
   bent less: `W1c`). The lane's music plays. There are no controls and no
@@ -152,6 +155,7 @@ it is verified. None is ticked: nothing is built.
   exactly as `rrrender` (`rrexact ... lane`); a choice in a lane is
   ignored. The `lane` song is in SND's table and the arrival's sting ends
   it.*
+  *Amended (2026-12-07, the owner; SPEC 18.25.2): 6 to 9 s (G-S17).*
   *Owed after G6 (SPEC 18.23.2): `regulus-lane` reads SND's playing
   song at every lane - `lane` in it, the `arrive` sting then `system` at
   its end - and fights in the system the last lane made, `combat` while
@@ -218,6 +222,42 @@ it is verified. None is ticked: nothing is built.
   RESULT screen is still G7's, so the box stays open.* *G7: RESULT's first
   line is `GALAXY 2A17  SYSTEMS 2  JUMPS 3`, and the title's fact under
   CONTINUE `GALAXY 2A17  AT NOMAR  JUMPS 3` (`regulus-run-save`).*
+
+- [x] **G-S16 A gate goes where it goes** (the owner, 2026-12-07:
+  "flying through one go only to the system it goes to. The galaxy map,
+  then, becomes for planning"). Flying through a gate's ring enters the
+  lane to that gate's neighbour at once; Enter at the gate says where it
+  leads and that you fly through it; the map starts no jump. You arrive at
+  the far system's gate for the lane you came by, behind you: straight on
+  leaves it, turning round and flying back through it takes you home.
+  *SPEC 18.25.1: SCR's `nv_gring` writes the gate's node into the link
+  (NAV's lane as before, `EVT_LANE` recorded); the dock page is
+  `gate_dock_text`; the choosing form deleted (SCR -34 bytes). Every
+  gate's ring and page under unicorn over 8 galaxies (`regulus-gal-mapx`),
+  `check_gate_lanes` over 64 galaxies (`t_regulus_gal`), and by keys on
+  CGA, Hercules and VGA (`regulus-gal-map`): through a ring, straight on,
+  turned round home - and on the first adapter every gate of VATIS (three
+  lanes) out and back.*
+- [x] **G-S17 A longer lane that ends at its mouth** (the owner,
+  2026-12-07: "double the length they are inside it - and then, when they
+  are going to exit, stop spawning new squares", then "Lets say 6-9
+  seconds"). A transit of 6 to 9 s by lane length, the last squares
+  passing the ship so it flies out of the tunnel's mouth.
+  *SPEC 18.25.2: `lane_ticks` 218..328 (`RR_SIMVER` 21), the mouth in
+  `nv_flane` (+22 bytes) equal to `rrgal.lane_packet`
+  (`regulus-lane-exact`, red both ways), rrexact's tunnel re-pinned, the
+  recordings regenerated; the tunnel frames measured on all three
+  adapters, the first frame after the tunnel 338k -> 277k on CGA; the
+  `lane` song to each lane's end (`regulus-lane`).*
+- [x] **G-S18 No taunt at a system's door** (the owner, 2026-12-07: "Upon
+  entering a system, a Taunt is shown before anything else"). Entering a
+  system with no enemy - NEW RUN, CONTINUE, a lane's arrival, an
+  in-system jump - shows the station's hail or nothing on the comms line.
+  *SPEC 18.25.3: FLT counts a SYSTEM flight's setup as a fight begun and
+  VID spoke START on the count; VID now speaks START only with an enemy
+  there (+12 bytes a VID). Checked at all four entries on CGA, Hercules
+  and VGA (`regulus-gal-map`, `regulus-run-save`); red at NEW RUN and
+  CONTINUE with VID as it was.*
 
 ---
 
@@ -857,12 +897,13 @@ flight is replayable on its own, which is what the tests need.
 | SHL | 60.1% | + the RUN row, META and Regulus stubs: about 1KB |
 | STATE | RUN reserved | RUN 1,178 bytes, inside its reservation |
 | TEXT part | 2,997 of 4,608 | + templates 1,396 = 4,393 |
-| launch claim | 306KB of 440KB | unchanged unless the split adds a slot **[split]** |
+| launch claim | 306KB of 440KB | unchanged unless the split adds a slot **[split]** (as built: 410KB at `RR_ABI` 31; 260KB of a 454KB ceiling at `RR_ABI` 34, the slots and cache derived - REGULUS-SPEC 2) |
 | REGULUS.O88 | 124,310 bytes, 125 of 354 clusters on 360KB | + about 5KB of code and data: about 130 clusters |
 | new files | - | `REGULUS.RUN` in `SYSTEM/APPDATA` (3 sectors) |
 
 **The cache.** The tightest machine has 15,392 bytes spare, which already
-WARNs (under 16KB). Phase 3 adds no cached module of its own **[split]**:
+WARNs (under 16KB). (Since `RR_ABI` 34 there is no spare line: the cache
+holds the KEEP modules and R3D only, sized by the build - REGULUS-SPEC 7.4.) Phase 3 adds no cached module of its own **[split]**:
 the generator rides in NAV, and the map in NAV's screens module.
 
 **kern_mega.** Generation, the galaxy and the lane are pure computation

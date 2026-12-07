@@ -12,9 +12,12 @@ model to its rules on the host. This row holds the GUEST to the model:
 
   1. the first door: one door, no miss, no eviction, and the cache
      directory (RRDB_CDIR) holds EXACTLY what rrbudget.Cache.fill gives for
-     this machine's alternates (rrbudget.MACHINES), module by module - held
-     or not, its row, its paragraph in the row - with every image length
-     the built module's header's;
+     this machine's KEEP and FRESH modules (rrbudget.cached, MACHINES),
+     module by module - held or not, its row, its paragraph in the row -
+     with every image length the built module's header's; NO PIN MODULE is
+     in the cache (RR_ABI 34: each lives in its slot) and each is in its
+     slot; and every PIN slot's IMAGE, as INIT left it, is snapshotted at
+     the bracket's entry (a breakpoint on rr_main);
   2. SYSTEM (NAV from the cache: a copy, no part read, no miss); the game
      on its OWN clock for a while - the sim tick T and NAV's place read at
      a frame's end;
@@ -27,8 +30,12 @@ model to its rules on the host. This row holds the GUEST to the model:
      store; RRDF_RESUME clear in the bracket, RRDB_ERR 0; and the flight
      CONTINUED: the sim tick past T (a fresh setup is tick 1), NAV's place
      and the station still where they were;
-  5. Esc out of the bracket and Enter again: a door that reads NO part and
-     misses nothing.
+  5. Esc out of the bracket and Enter again: a door that reads NO part,
+     misses nothing, answers every PIN module from its slot (RRI_CRES) -
+     and whose PIN images after INIT are byte for byte the first door's
+     (bar the spine's own ds_cell and context block): INIT on the image a
+     used EXIT left is INIT on a pristine one, the rule that lets a PIN
+     module be resident (REGULUS-SPEC 7.4).
 """
 import os
 import struct
@@ -81,7 +88,8 @@ class Model(object):
         pair = dict(rrbudget.MACHINES)[label]
         pick = {K[n] for n in pair}
         self.mine = [(e["id"], (imgs[e["id"]] + 15) // 16, e["keep"])
-                     for e in c["dir"] if not e["alt"] or e["id"] in pick]
+                     for e in c["dir"] if (e["keep"] or e["fresh"])
+                     and (not e["alt"] or e["id"] in pick)]
         self.cache = rrbudget.Cache(c["caps"])
         self.cache.fill(self.mine)
 
@@ -114,6 +122,65 @@ def named(d):
     return {rrprobe.MODS.get(k, k): v for k, v in sorted(d.items())}
 
 
+PINSLOTS = ("V", "W1", "W2", "M1", "S")
+
+
+def pin_images(m, p, c):
+    """{slot: (id, image bytes)} of every slot holding a PIN module."""
+    pin = {e["id"] for e in c["dir"] if e["pin"]}
+    d = p.block()
+    out = {}
+    for s in PINSLOTS:
+        seg, mid = d["slots"][s]
+        if seg and mid in pin:
+            image = struct.unpack_from("<H", bytes(m.readseg(seg, K["RRH_IMAGE"],
+                                                             2)))[0]
+            out[s] = (mid, bytes(m.readseg(seg, 0, image)))
+    return out
+
+
+def at_entry(m, p, press):
+    """`press`, then stop at the bracket's entry (rr_main: every INIT of
+    the door done, no frame run) -> the PIN images there."""
+    off = rrbench_lstoff(os88build.at("build/regulus.lst"), "rr_main")
+    m.breakpoints([{"type": "execseg", "seg": M.pkg_seg(m, p.win),
+                    "off": off}])
+    press()
+    st = m.wait_stop(limit=180.0)
+    try:
+        if not check(st == "breakpoint", "the door never reached rr_main "
+                     "(%r)" % st):
+            return {}
+        return pin_images(m, p, p.cache())
+    finally:
+        m.breakpoints([])
+        m.run()
+
+
+def rrbench_lstoff(lst, label):
+    import rrbench
+    return rrbench.lstoff(lst, label)
+
+
+def differ(a, b):
+    """{slot: [offsets]} where two PIN images differ, the spine's own words
+    (ds_cell, the context block) aside."""
+    out = {}
+    for s, (mid, ia) in a.items():
+        if s not in b or b[s][0] != mid or len(b[s][1]) != len(ia):
+            out[s] = ["another module"]
+            continue
+        ib = b[s][1]
+        ctx = struct.unpack_from("<H", ia, K["RRH_CTX"])[0]
+        d = [i for i in range(len(ia)) if ia[i] != ib[i]
+             and not K["RRH_DS"] <= i < K["RRH_DS"] + 2
+             and not ctx <= i < ctx + K["RRC_SIZE"]]
+        if d:
+            out[s] = ["%04X" % i for i in d[:12]] + (["..."] if len(d) > 12
+                                                     else [])
+    return out
+
+
 def one(tag, machine, label):
     imgs = images()
     with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
@@ -123,12 +190,19 @@ def one(tag, machine, label):
         ui.still()
         w = ui.open("REGULUS.O88")
         p = rrprobe.Probe(m, w)
-        ui.press("Enter", done=False)
+        img0 = at_entry(m, p, lambda: m.key("Enter"))
         d = p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         c = p.cache()
         check(c["doors"] == 1 and c["misses"] == 0 and c["evicts"] == 0,
               "%s: the first door: doors %d, misses %d, evictions %d"
               % (tag, c["doors"], c["misses"], c["evicts"]))
+        pin = [e for e in c["dir"] if e["pin"]]
+        check(pin and not [e for e in pin if e["held"]],
+              "%s: a PIN module in the cache: %s (REGULUS-SPEC 7.4: it lives "
+              "in its slot)" % (tag, [rrprobe.MODS.get(e["id"]) for e in pin
+                                      if e["held"]]))
+        check(len(img0) == 4, "%s: the PIN slots at the bracket's entry: %s "
+              "(V, W1, M1, S: R3D is FRESH)" % (tag, sorted(img0)))
         model = Model(label, c, imgs)
         same(tag, "after the first door", c, model, imgs)
         reads0 = c["reads"]
@@ -197,20 +271,30 @@ def one(tag, machine, label):
                 "the kernel to close the FSX bracket", guest=20.0)
         ui.still()
         c0 = p.cache()
-        ui.press("Enter", done=False)
+        img1 = at_entry(m, p, lambda: m.key("Enter"))
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the next door", 40.0)
         c = p.cache()
         check(c["doors"] == c0["doors"] + 1 and c["reads"] == c0["reads"]
-              and c["misses"] == c0["misses"],
-              "%s: a door with everything cached: doors %d -> %d, parts read "
-              "%d -> %d, misses %d -> %d (want one more door, nothing read)"
-              % (tag, c0["doors"], c["doors"], c0["reads"], c["reads"],
-                 c0["misses"], c["misses"]))
+              and c["misses"] == c0["misses"]
+              and c["resident"] == c0["resident"] + len(img0),
+              "%s: a door with everything where it lives: doors %d -> %d, "
+              "parts read %d -> %d, misses %d -> %d, resident loads %d -> %d "
+              "(want one more door, nothing read, %d PIN modules from their "
+              "slots)" % (tag, c0["doors"], c["doors"], c0["reads"],
+                          c["reads"], c0["misses"], c["misses"],
+                          c0["resident"], c["resident"], len(img0)))
+        bad = differ(img0, img1)
+        check(img1 and not bad, "%s: a PIN module's INIT on the image its "
+              "EXIT left is not its INIT on a pristine one - the images at "
+              "the bracket's entry differ (first door, later door): %s"
+              % (tag, {rrprobe.MODS.get(img0[s][0], s): v
+                       for s, v in bad.items()}))
         print("regulusmods: %s: the cache is rrbudget's model at the door, "
-              "after an eviction and after the miss; the return door read one "
-              "part and the flight went on (tick %d -> %d); a later door read "
-              "nothing\n%s" % (tag, st0.tick, st1.tick, p.cache_text(c)),
-              flush=True)
+              "after an eviction and after the miss, and holds no PIN module; "
+              "the return door read one part and the flight went on (tick %d "
+              "-> %d); a later door read nothing and its %d PIN images were "
+              "the first door's\n%s" % (tag, st0.tick, st1.tick, len(img1),
+                                        p.cache_text(c)), flush=True)
         NK.key(p, "Escape", "out")
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
 

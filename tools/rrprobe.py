@@ -72,6 +72,23 @@ def _equs():
 
 
 K = _equs()
+
+
+def layout():
+    """The DERIVED layout the spine was assembled with (REGULUS-SPEC 2.1,
+    7.4): build/rrgen/rrlayout.inc's RRS_*_KB and RR_CACHE*_KB, read from
+    the run's own tree."""
+    try:
+        import os88build
+        path = os88build.at("build/rrgen/rrlayout.inc")
+    except ImportError:
+        path = os.path.join(ROOT, "build", "rrgen", "rrlayout.inc")
+    out = {}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"^(\w+)\s+equ\s+(\d+)", line)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
 MODS = {v: n[4:] for n, v in K.items() if n.startswith("RRM_")}
 ERRS = {v: n[4:] for n, v in K.items() if n.startswith("RRE_")}
 SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3")
@@ -193,25 +210,28 @@ class Probe(object):
             cls = md[4 * i + 3]
             ents.append({"id": md[4 * i], "slot": md[4 * i + 1],
                          "keep": bool(cls & K["RRMC_KEEP"]),
+                         "fresh": bool(cls & K["RRMC_FRESH"]),
+                         "pin": not cls & (K["RRMC_KEEP"] | K["RRMC_FRESH"]),
                          "alt": bool(cls & K["RRMC_ALT"]),
                          "held": para != 0xFFFF, "para": para, "len": ln,
                          "row": row, "stamp": stamp})
         return {"ctop": d["ctop"],
-                "caps": [K["RR_CACHE%d_KB" % r] * 64
+                "caps": [layout()["RR_CACHE%d_KB" % r] * 64
                          for r in range(K["RR_NCROW"])],
                 "para": u(K["RRI_CPARA"]), "reads": u(K["RRI_CREAD"]),
                 "loads": u(K["RRI_CLOAD"]), "misses": u(K["RRI_CMISS"]),
                 "evicts": u(K["RRI_CEVICT"]), "doors": u(K["RRI_DOORS"]),
+                "resident": u(K["RRI_CRES"]),
                 "free_kb": u(K["RRI_FREE"]) / 64.0,
                 "large_kb": u(K["RRI_LARGE"]) / 64.0,
                 "dir": ents}
 
     def cache_text(self, c=None):
         c = c or self.cache()
-        out = ["  cache: doors %d  parts read %d  loads %d  misses %d  "
-               "evictions %d  held %d bytes"
-               % (c["doors"], c["reads"], c["loads"], c["misses"],
-                  c["evicts"], c["para"] * 16)]
+        out = ["  cache: doors %d  parts read %d  loads %d  resident loads %d  "
+               "misses %d  evictions %d  held %d bytes"
+               % (c["doors"], c["reads"], c["loads"], c["resident"],
+                  c["misses"], c["evicts"], c["para"] * 16)]
         for r, (top, cap) in enumerate(zip(c["ctop"], c["caps"])):
             held = sorted((e for e in c["dir"] if e["held"] and e["row"] == r),
                           key=lambda e: e["para"])
@@ -221,9 +241,9 @@ class Probe(object):
                                               "(K)" if e["keep"] else "",
                                               e["para"] * 16, e["len"],
                                               e["stamp"]) for e in held)))
-        out.append("  not held: %s" % (", ".join(
-            MODS.get(e["id"], "?") + ("(K)" if e["keep"] else "")
-            for e in c["dir"] if not e["held"]) or "-"))
+        out.append("  not held: %s (PIN modules live in their slots)" % (
+            ", ".join(MODS.get(e["id"], "?") + ("(K)" if e["keep"] else "")
+                      for e in c["dir"] if not e["held"]) or "-"))
         return "\n".join(out)
 
     def mode(self, row, guest=40.0):

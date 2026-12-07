@@ -463,16 +463,20 @@ def persp_cut(P, Q, a, b):
     return [P[c] + (((Q[c] - P[c]) * t) >> 14) for c in range(3)]
 
 
-def persp_proj(V, g, TX, TY):
-    """A view-space point (1/64 lattice, z >= PERSP_ZN) -> a polygon vertex
-    (vx16, x256, row) by project_centre's rule: tx = IDIV(x << 12, z)
-    clamped to +-TX (a cut point can lie a unit outside its plane -
-    persp_cut's t is 14 bits - and near the near plane a unit is pixels; a
-    vertex inside every plane is never moved), vx16 = (tx fx16) >> 12; ty
-    likewise by TY; row = ((vy16 + 8) >> 4) + h/2 (a mesh vertex's)."""
-    tx = min(max(T.idiv_trunc(V[0] << 12, V[2]), -TX), TX)
-    ty = min(max(T.idiv_trunc(V[1] << 12, V[2]), -TY), TY)
-    vx, vy = (tx * g["fx16"]) >> 12, (ty * g["fy16"]) >> 12
+def persp_proj(V, g):
+    """A view-space point (1/64 lattice, z near PERSP_ZN or more) -> a
+    polygon vertex (vx16, x256, row): vx16 = IDIV(x fx16, z) - ONE IMUL and
+    one IDIV an axis - clamped to +-(w8 + 16), the side plane's own extent
+    (a cut point can lie a unit outside its plane - persp_cut's t is 14
+    bits - and near the near plane a unit is pixels; a vertex inside every
+    plane is never moved, and no quotient leaves a word: |x fx16| <= (w8 +
+    16) z inside, and a unit out adds fx16 / z, asserted); vy16 likewise by
+    fy16 and h8 + 16; row = ((vy16 + 8) >> 4) + h/2 (a mesh vertex's)."""
+    xl, yl = g["w"] * 8 + 16, g["h"] * 8 + 16
+    qx = T.idiv_trunc(V[0] * g["fx16"], V[2])
+    qy = T.idiv_trunc(V[1] * g["fy16"], V[2])
+    assert -32768 <= qx < 32768 and -32768 <= qy < 32768 and V[2] > 0, (V, qx, qy)
+    vx, vy = min(max(qx, -xl), xl), min(max(qy, -yl), yl)
     return (vx, (vx << 4) + (g["w"] << 7), ((vy + 8) >> 4) + (g["h"] >> 1))
 
 
@@ -529,7 +533,7 @@ def persp_transform(obj, L, g):
         V.append(P)
         out.append(m)
         andm, orm = andm & m, orm | m
-        sv.append(persp_proj(P, g, TX, TY) if not m else None)
+        sv.append(persp_proj(P, g) if not m else None)
     if andm:
         return None
     zt = [((B[i][0] * cl[0] + B[i][1] * cl[1] + B[i][2] * cl[2]) >> 14) >> 4 for i in range(3)]
@@ -547,14 +551,22 @@ def persp_transform(obj, L, g):
 
 def persp_poly(t, f):
     """A face of a PERSP model as polygon() takes it: its projections when
-    no corner is out, else its corners in view space clipped by the five
-    planes in turn (Sutherland-Hodgman, persp_cut) and projected; then its
-    edges split (persp_split). [] when under three corners are left."""
+    no corner is out; [] when every corner fails one plane; else its
+    corners in view space clipped in turn by the planes some corner fails
+    (Sutherland-Hodgman, persp_cut) and projected; then its edges split
+    (persp_split). [] when under three corners are left."""
     pp, g = t["persp"], t["g"]
-    if not any(pp["out"][i] for i in f["idx"]):
+    orm, andm = 0, 31
+    for i in f["idx"]:
+        orm, andm = orm | pp["out"][i], andm & pp["out"][i]
+    if not orm:
         return persp_split([t["sv"][i] for i in f["idx"]], g)
+    if andm:                        # every corner past one plane: none of it
+        return []
     poly = [pp["V"][i] for i in f["idx"]]
     for k in range(5):
+        if not orm >> k & 1:        # (only the planes a corner fails: the
+            continue                # rest cannot cut it - the cost, 11.3.3)
         fs = [persp_f(P, k, pp["TX"], pp["TY"]) for P in poly]
         nxt = []
         for i, P in enumerate(poly):
@@ -566,7 +578,7 @@ def persp_poly(t, f):
         poly = nxt
         if len(poly) < 3:
             return []
-    return persp_split([persp_proj(P, g, pp["TX"], pp["TY"]) for P in poly], g)
+    return persp_split([persp_proj(P, g) for P in poly], g)
 
 
 def draw_mesh(fr, t, flash=False):

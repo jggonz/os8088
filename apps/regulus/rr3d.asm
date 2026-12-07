@@ -896,7 +896,7 @@ r3_xform:
     mov ah, 0
     cmp al, 3
     jb .lvk
-    sub al, RRSOL_PERSP             ; RRSOL_PERSP | the level (RR_ABI 32)
+    sub al, RRSOL_PERSP             ; RRSOL_PERSP | the level (RR_ABI 35)
     cmp al, 3
     jae .cull
     inc ah
@@ -6373,6 +6373,7 @@ R3VAR r3_pf, (R3_PMAXC + 1) * 4     ; value, its projections and their
                                     ; edges cut (r3_ppoly)
 R3VAR r3_pcC, R3_PMAXC * 4
 R3VAR r3_pvb, R3_PMAXP * V_SIZE
+R3VAR r3_pfo, 1                     ; ...a face's planes to cut by,
 R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
