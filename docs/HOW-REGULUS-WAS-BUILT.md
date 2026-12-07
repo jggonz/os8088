@@ -3599,6 +3599,100 @@ works it out from the drive as the spool did. Driven on MartyPC on all
 three adapters: `JMP` filled over the spool, `CHG` over the recharge.
 `DRW` and `HOT` are a contract for the weapons wave.
 
+## The front screen's speed follow-ups, and the plate cut by a page (2026-12-07)
+
+**What was asked.** The two levers Layout A's entry left written down: a
+run of glyphs of SEVERAL colours, to bring the title's open (519 / 726 /
+691 ms) back towards 300 ms; and a per-band union for the dust, for the
+6.8k a lone Hercules' idle title costs over the ship alone. Then, in the
+middle, the owner's bug report: *"After letting a demo run, there was a
+flashing line beside 'Wren' in the upper stats box."*
+
+**The plate (SPEC 15.9.1).** Reproduced on MartyPC by reading both VGA
+pages at SHL's frame entry, title -> demo -> title: one page had lines cut
+out of the plate - SPD's P, HUL's U, HLD's dashes. The first frame after
+the mode set back from the demo is drawn with the DEMO's packet into the
+title's view, and whatever a page last held is erased at its next draw:
+one frame after the plate was drawn on it. OPTIONS' dust did the same,
+four pixels on both pages. The plate now waits on every opening of the
+title until R3D has drawn every page with the title's own packet; the row
+checks the title back from OPTIONS and from the demo, and was red (17
+failures on VGA) before. Nothing was being cleared every frame: the fix is
+an ordering, not a clear.
+
+**The run of several colours (SPEC 15.9.7).** Built twice. The first
+version gathered each cell's glyph rows into a buffer and converted them
+row by row - CGA's open went to 425 ms, OPTIONS got 17% SLOWER, because a
+stretch of one colour paid a cell's gathering for nothing. The second
+converts a cell's rows straight into card bytes through its colours, and
+runs of ONE attribute stay on the old putter: CGA 417, Hercules 584, VGA
+623 ms, every key and every other page as before. The prediction of ~300
+ms was wrong about what the open costs: traced instruction by instruction,
+the run's fixed cost was a small part; the scanline writes, the black
+round the view and the walk are as large, and spread.
+
+**The dust's band union (SPEC 11.3.5).** Built - reference first in
+rrrender, then a patched CALL and JMP in R3D so flight never ran it - and
+it worked as designed (10 of 16 particles a frame turned away on the
+Hercules' title), and bought nothing: `r3_inliva` already tests rows first,
+so what it saved per particle the band test and the table spent. Taken out,
+with the numbers in the SPEC; R3D's bytes are as they were.
+
+**Measured, and not.** MartyPC throughout: rrshlbench before and after on
+CGA, a lone Hercules and VGA (the title's keys and, new, every other page
+from the front screen), rrtitlebench for the dust. The VGA open's transient
+pixels went from 0-128 to ~222 (a 16-cell scanline between its planes);
+not removed. The EGA, a real 5150 and a real VGA were not used.
+
+## One renderer on the disk, the rest as what differs (`RR_ABI` 49, 2026-12-07)
+
+**The question** was the owner's: *"Could the different renderers share
+most of their code once, and only need to load the differences? They could
+still end up in one 'slot' in ram for performance."* The disk and RAM study
+had measured that four R3D builds were 40% of `REGULUS.O88`, and that a
+byte diff of two builds found little in common - not because the code
+differs, but because nearly every shared routine names an address that
+moved. The assembler already knew the answer: its listing says which
+source line emitted which bytes. Lining the two listings up line by line
+(same source text, same length) finds 26,000 of R3DC's 27,765 bytes in
+R3D. Store those as "the same as R3D's, plus this small step" and the
+step is mostly zero, which LZ4 packs to almost nothing.
+
+**What was built.** `tools/rrdelta.py` writes a build as a delta (the
+image in its own order, the aligned bytes as differences, a list of runs,
+the base's id) and refuses to write one that does not rebuild the module
+byte for byte. The spine reads the delta into the module's slot as it
+reads any module, reads the base into slot M1 (empty at the first door),
+and adds the base's bytes in one pass - 113 bytes of code. The slot ends up
+holding exactly what nasm assembled, so nothing at draw time knows. The
+base is R3D's Hercules-beside-a-colour-card build: the cheapest base by
+the measurement (39,985 packed bytes for the four, against 40,986-45,765
+for the others), and the owner's 5150 is the machine that pays nothing.
+VID's two other builds went the same way, and then SCR against NAV - NAV
+is already sitting in its own slot when SCR is read, so that one costs no
+extra read at all.
+
+**The cache that held everything twice.** The same study found the module
+cache never saved memory: sized to hold every mode module on every
+machine, it was a 38KB second copy of NAV, SCR and the debugger. NAV and
+SCR now live in their own slots like the renderer does. The rule that
+allows it - INIT must give on a used image what it gives on a fresh one -
+was checked the direct way: after a flight, every EXIT and a door, their
+images are compared with the built files byte for byte.
+
+**The debugger left the release.** The owner decided mid-work that DBG
+is a developer's tool: *"it doesn't have to fit on the release disk (you
+can test debug builds off a 720k disk), or in ram."* `make regulusdebug`
+builds a package with it into its own tree; the shipped one has no DBG at
+all, and Shift+F10 there does nothing.
+
+**Measured** (host, one tree each side, origin's work merged):
+`REGULUS.O88` 223,788 -> 163,228 bytes - **222 -> 163 of the 360KB disk's
+354 clusters**, 59 back toward the owner's goal of the whole game,
+first-person missions included, on one 360KB disk. The launch claim and
+the spine 314 -> 275KB of the 454KB ceiling. Door times on MartyPC are in
+REGULUS-SPEC 7.5.
+
 ## Arms, wave A0: one table before any new gun (2026-12-07)
 
 **The user story.** The owner picked eighteen weapons and seventeen

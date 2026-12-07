@@ -2667,7 +2667,7 @@ candidate), Q5 (upgrades belong; slots swap for a fee), Q-F1 and Q-F2
 
 ---
 
-## 13. Built: wave A0 (2026-12-07, `RR_SIMVER` 25, `RR_ABI` 46)
+## 13. Built: wave A0 (2026-12-07, `RR_SIMVER` 25, `RR_ABI` 53)
 
 The contract is SPEC 12.7.1-12.7.8 (with 12.3, 19.6 and 19.7 amended);
 where it and this plan differ, the SPEC is right. **Ticked = built and

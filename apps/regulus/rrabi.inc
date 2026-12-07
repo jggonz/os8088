@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 46          ; the spine refuses a module built with another
+RR_ABI          equ 53          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -159,7 +159,17 @@ RR_ABI          equ 46          ; the spine refuses a module built with another
                                 ; the weapons plan 12.5) - RRSX_GAUGE and
                                 ; RRSX_GVAL (RRSX_SIZE 24: RRSA 594 -> 596),
                                 ; RRGA_*; the composer's RRCK_POLL
-                                ; 46: ARMS A0 (REGULUS-SPEC 12.7, 19.6;
+                                ; (46-48 other waves'); 49: THE RENDERER
+                                ; DELTAS AND THE RESIDENT TOOLS (REGULUS-SPEC
+                                ; 7.4, 7.5) - RRMC_DELTA (a build read as a
+                                ; listing-aligned delta against its slot's
+                                ; first row, the base, decoded in slot M1),
+                                ; the directory and part table reordered
+                                ; (every slot's alternates first), NAV and SCR
+                                ; RRMC_PIN, RR_NCROW 1, DBG only in a debug
+                                ; package (make RRDEBUG=1)
+                                ; (50-52 other waves')
+                                ; 53: ARMS A0 (REGULUS-SPEC 12.7, 19.6;
                                 ; REGULUS-WEAPONS-PLAN 9.4) - STATE re-laid:
                                 ; RRST_SIMMAX 1024, RRST_NAV 768, RRNV_MAX
                                 ; 256, everything from RRST_SCEN on moved,
@@ -168,7 +178,8 @@ RR_ABI          equ 46          ; the spine refuses a module built with another
                                 ; 12, FSS_SIZE 48); the SHIP RECORD v4 (40
                                 ; bytes: utilities, upgrades, reserves, fuel)
                                 ; and the RUN block's ARMOURY, the saved part
-                                ; 260; REGULUS.SAV v4
+                                ; 260; REGULUS.SAV v4 (built as 46,
+                                ; renumbered at the merge onto 49)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -245,7 +256,7 @@ RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
 RRSEG_MODELS    equ 4           ; meshes
 RR_NSEG         equ 5
 
-                                ; STATE's KB is DERIVED (RR_ABI 46, REGULUS-
+                                ; STATE's KB is DERIVED (RR_ABI 53, REGULUS-
                                 ; SPEC 2.1): tools/rrbudget.py --emit writes
                                 ; RR_STATE_KB into the spine's rrlayout.inc -
                                 ; FLT's scratch end rounded up to a KB. No
@@ -288,10 +299,11 @@ RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 ; filled at the door, so no load inside the bracket reads the disk. A row is
 ; one segment: <= 64. An image lies whole in one row. The rows' KB are
 ; DERIVED (RR_ABI 34): rrbudget.py --emit packs every KEEP module, first fit
-; in the directory's order, and writes RR_CACHE0_KB, RR_CACHE1_KB into the
+; in the directory's order, and writes RR_CACHE0_KB (one a row) into the
 ; spine's rrlayout.inc. The PIN modules are not here: they stay in their
 ; slots (RRMC_PIN)
-RR_NCROW        equ 2
+RR_NCROW        equ 1               ; (2 until RR_ABI 49: NAV, SCR and DBG
+                                    ; are PIN now and STN alone is cached)
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; RESIDENT in its slot from the first door to
@@ -307,6 +319,12 @@ RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
                                 ; evicted least recently LOADED first
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
                                 ; loads ONE of them, the door's pick (rr_alt)
+RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
+                                ; DELTA against its slot's FIRST directory row,
+                                ; the BASE build (tools/rrdelta.py; REGULUS-SPEC
+                                ; 7.5): the base read into slot M1, this part
+                                ; into its slot, the runs added - the slot then
+                                ; holds the build byte for byte
 ; THE CACHE DIRECTORY (RRDB_CDIR in the spine's segment): an entry a module
 ; directory row, in rr_mdir's order, RRDB_NMOD of them
 RRCD_PARA       equ 0           ; dw its paragraph in its row; 0FFFFh not held
@@ -1235,10 +1253,11 @@ RRDB_INFO       equ 74          ; dw the INFO record's offset in this segment
                                 ;    (RRI_*: what RRSV_INFO answers a module)
 RRDB_CDIR       equ 76          ; dw the cache directory's (RRCD_*)
 RRDB_CTOP       equ 78          ; RR_NCROW x dw: paragraphs used of each cache row
+                                ;    (room for two: one spare since RR_ABI 49)
 RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
 RRDB_SIZE       equ 84
-%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR != RRDB_CTOP + 2 * RR_NCROW
+%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_CTOP + 2 * RR_NCROW
  %error "rrabi: the debug block's slot and cache arrays overlap their neighbours"
 %endif
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
@@ -1294,7 +1313,7 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 4           ;   (4: RR_ABI 46, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
+RRRS_V          equ 4           ;   (4: RR_ABI 53, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
@@ -1411,7 +1430,7 @@ RRIN_ACT        equ 0x4000      ; Enter: the interaction on offer (dock, land)
 ; emit` writes for the assembler: it is never written out twice.
 RRST_SIM        equ 0           ; rrsim's state block, FSIM_SIZE bytes
 RRST_SIMMAX     equ 1024        ; ...room reserved for it: the block's 768 and
-                                ; the NAV block's 256 (RR_ABI 46: 384 + 128)
+                                ; the NAV block's 256 (RR_ABI 53: 384 + 128)
 RRST_SCEN       equ 1024        ; the scenario INIT sets up (RRSN_*)
 RRSN_PLAYER     equ 0           ;   db the player's CLASS (RR_ABI 38: rrship's
                                 ;   0 WREN 1 KITE 2 CORSAIR 3 MASTIFF 4 PILGRIM
@@ -1508,7 +1527,7 @@ RRRN_VISITED    equ 18          ; dd a bit a node
 RRRN_GAL        equ 22          ; db nodes, db home, db REGULUS, db attempts
 RRRNF_DEBUG     equ 8           ;   begun in debug mode (19.7: a locked class)
 RRRN_SHIP       equ 26          ; 40: the SHIP RECORD v4 (19.6, rrship.SHIP4;
-                                ; RR_ABI 46 - the FITTED SHIP, REGULUS-SPEC
+                                ; RR_ABI 53 - the FITTED SHIP, REGULUS-SPEC
                                 ; 12.7.4): offsets 0..23 as v3
 RRSH_SET        equ 0           ;   db 1: written by a save (SHL, from FLT's
                                 ;   block); 0: none - a fresh ship
@@ -1570,7 +1589,7 @@ RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
 RRRN_SIZE       equ 1860
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
-                                ; STATE's (RR_ABI 46: DERIVED - the RUN block
+                                ; STATE's (RR_ABI 53: DERIVED - the RUN block
                                 ; grows and FLT's scratch and STATE follow,
                                 ; REGULUS-SPEC 2.1; 0x2400 at RR_ABI 34-45)
 %if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
@@ -1603,7 +1622,7 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (260, RR_ABI 46)
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (260, RR_ABI 53)
 %if RRR3_SAVED != 260 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif

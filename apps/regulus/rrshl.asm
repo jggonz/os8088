@@ -337,6 +337,7 @@ sh_title:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
+    mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
     mov [sh_tgen], al
@@ -348,11 +349,15 @@ sh_title:
     mov ax, [sh_now]
     mov [sh_idle], ax
 .on:
-    cmp byte [sh_vredo], 0          ; (15.9) the plate, inside the view, the
-    je .k                           ; frame after a mode set's: R3D has
-    inc byte [sh_vredo]             ; blacked its view by then
-    cmp byte [sh_vredo], 3
-    jb .k
+    cmp byte [sh_vredo], 0          ; (15.9.1) THE PLATE, inside the view, is
+    je .k                           ; drawn once R3D has drawn EVERY page with
+    inc byte [sh_vredo]             ; this page's packet (its dust kept out of
+    cmp byte [sh_vredo], 4          ; the plate): the frames this one published
+    jb .k                           ; and the next. A page's last frame before
+                                    ; it - another mode's packet, OPTIONS' dust,
+                                    ; the one a mode set draws (8.3) - is
+                                    ; erased at the page's next draw, and would
+                                    ; cut the plate drawn before it
     mov byte [sh_vredo], 0
     call sh_pdraw
 .k:
@@ -2069,7 +2074,7 @@ sh_ship:
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
     je .set
     push bx
-    mov al, ah                      ; THE FIRST SAVE of a run (RR_ABI 46,
+    mov al, ah                      ; THE FIRST SAVE of a run (RR_ABI 53,
     xor ah, ah                      ; 19.6): its RESERVES are the class's
     shl ax, 1                       ; stock fit's (rrship.stock_reserves;
     shl ax, 1                       ; the mounts and utilities stay 0, the
@@ -3630,7 +3635,7 @@ sh_f01:     db 01h
 sh_f80:     db 80h
 sh_zero:    times SH_BUFN db 0
     RRSHP_NAMES                     ; the classes' names, 8 cells (rrshipf.inc)
-    RRSHP_RSV                       ; ...and their stock reserves (RR_ABI 46)
+    RRSHP_RSV                       ; ...and their stock reserves (RR_ABI 53)
     RRTITLE_DATA                    ; GENERATED (rrtitle.py, 15.9): the title's
                                     ; colour maps, ramps, glyphs, tiles, the
                                     ; classes' bars, roles and models, its planet
@@ -3781,11 +3786,21 @@ SV sh_rn, 2                         ; ...its glyphs...
 SV sh_rmb, 2                        ; ...its mask bytes a scanline...
 SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
-SV sh_goff, SH_LMAX * 2             ; ...its glyphs' offsets in TABLES
-SV sh_mrow, 128                     ; a scanline's mask bytes...
-SV sh_crow, 128                     ; ...and its card bytes (CGA's, two inks')
-SV sh_bcA, 64                       ; a bar's scanlines in both phases
-SV sh_bcB, 64
+SV sh_mlat, 1                       ; A RUN OF SEVERAL COLOURS (15.9.7): the
+SV sh_mcur, 8                       ; last attribute and its colours...
+SV sh_mnr, 1                        ; ...the glyph rows it shows...
+SV sh_mrmx, 1                       ; ...its most cells (by card: sh_pmap)...
+SV sh_mdi, 2                        ; ...the cell's first byte in sh_mo...
+SV sh_mn, 2                         ; ...the cells left
+SV sh_mo, 8 * SH_MOS                ; ...its card bytes, a glyph row each SH_MOS;
+sh_goff     equ sh_mo               ; shared, never at once: a run's glyphs'
+sh_mrow     equ sh_mo + 128         ; offsets in TABLES, a scanline's mask
+sh_crow     equ sh_mo + 256         ; bytes and card bytes (CGA's, two inks'),
+sh_bcA      equ sh_mo + 384         ; a bar's scanlines in both phases
+sh_bcB      equ sh_mo + 448
+%if 8 * SH_MOS < 512 || SH_LMAX * 2 > 128
+ %error "sh_mo holds sh_goff, sh_mrow, sh_crow, sh_bcA and sh_bcB"
+%endif
 SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
 SV sh_rjm, 2
 SV sh_rki, 2

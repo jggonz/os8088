@@ -76,7 +76,7 @@ def rect_mask(cols, rows, c0=0, r0=0):
 
 
 # ---------------------------------------------------------------------------
-# THE ARMS (REGULUS-SPEC 12.7.3-12.7.7, RR_SIMVER 25 / RR_ABI 46; REGULUS-
+# THE ARMS (REGULUS-SPEC 12.7.3-12.7.7, RR_SIMVER 25 / RR_ABI 53; REGULUS-
 # WEAPONS-PLAN sections 9-12, the owner's picks). ONE TABLE of weapons, one
 # of upgrades, one of utilities: a class's stock fit, an enemy's mounts, a
 # hold item and the guest's tables (rrarms.inc) are all read out of these.
@@ -451,7 +451,7 @@ INTENT = [                      # the ship-select line (placeholder words, the S
 PS_GUN, PS_ALT, PS_PLANT, PS_DRIVE, PS_ARMOUR, PS_SHIELD = range(6)
 PART_SLOTS = 6
 PS_NAMES = ('GUN', 'ALT', 'PLANT', 'DRIVE', 'ARMOUR', 'SHIELD')
-# RR_ABI 46: the GUN and ALT slots hold a WEAPON id (WEAPONS; 0 the class's
+# RR_ABI 53: the GUN and ALT slots hold a WEAPON id (WEAPONS; 0 the class's
 # stock fit, W_EMPTY none) - the PULSE LS and HV BOLT parts are gone; the
 # other four hold a PART id (0 stock). The two UTILITY slots are the ship
 # record's own (RRSH_UTIL), not part slots.
@@ -476,7 +476,7 @@ ITF_MISSION = 0x01      # mission cargo: eject asks twice and CANCELS the missio
 ITF_KEEP = 0x02         # the background's own: eject asks twice
 ITF_CONTRA = 0x04       # reserved (Phase 4b: a scan finds it)
 ITF_PART = 0x08         # a ship PART (its `part` id)
-ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 46)
+ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 53)
 ITF_UTIL = 0x20         # a UTILITY (its `part` byte the UTILITIES id)
 ITEM_SIZE = 20
 GLYPH_PART = 9          # the part's icon: weapons and utilities share it
@@ -551,7 +551,7 @@ ENEMIES = ['fighter', 'gunship', 'raider']      # rrsim.ENEMY_SHIPS' rows, in
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
-# THE ENEMIES' MOUNTS (RR_ABI 46, plan 3.3): a WEAPONS row each, with the
+# THE ENEMIES' MOUNTS (RR_ABI 53, plan 3.3): a WEAPONS row each, with the
 # enemy's TUNING over it (REGULUS-COMBAT-PLAN 6.2: the AI aims in coarse
 # steps every third tick, so its weapons hit harder and cycle faster) and
 # its rack. rrsim.ENEMY_SHIPS' records are these, byte for byte (selfcheck);
@@ -866,7 +866,7 @@ def repair(credits, hull, hull_max, ship):
 # ---------------------------------------------------------------------------
 
 # THE SHIP RECORD v4, THE FITTED SHIP (run_ship, 40 bytes; REGULUS-SPEC
-# 12.7.4, 19.6; RR_ABI 46). Offsets 0..23 are v3's (`ammo` is the RACKS);
+# 12.7.4, 19.6; RR_ABI 53). Offsets 0..23 are v3's (`ammo` is the RACKS);
 # the rest is new: the UTILITY slots, the eight UPGRADE bytes, the two
 # RESERVES and the two fuel tanks (F1's: 0 until that wave)
 SHIP_FMT = '<BBHHHBBBB6sBBI2s8sHHBB'   # set, class, hull, shield, energy, racks x2,
@@ -924,12 +924,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 4                      # 4: RR_ABI 46 - the ship record v4, the ARMOURY
+SL_VER = 4                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 260                 # the RUN block's saved part (228 before RR_ABI 46)
+RUN_SAVED = 260                 # the RUN block's saved part (228 before RR_ABI 53)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED')
 # THE TWO END STATES TO COME (plan 12.2; wave F1 writes STRANDED, F2
@@ -1038,7 +1038,7 @@ def run_ok(run, meta, state):
     if sh['route'] >= S.ROUTE_N or sh['brk'] > len(BREACH_AT):
         return False
     for slot, pid in enumerate(sh['parts']):
-        if slot in (PS_GUN, PS_ALT):        # (RR_ABI 46: a weapon, mount_ok)
+        if slot in (PS_GUN, PS_ALT):        # (RR_ABI 53: a weapon, mount_ok)
             if pid not in (0, W_EMPTY) and not mount_ok(sh['cls'], slot, pid):
                 return False
         elif pid and (pid >= PART_N or PARTS[pid]['slot'] != slot):
@@ -1810,7 +1810,7 @@ def emit_fence(outdir):
          'rrshp_fmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
          'rrshp_fpslot: db %s' % ', '.join(str(0xFF if p is None else p['slot']) for p in PARTS),
          'rrshp_fstack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
-         # (RR_ABI 46) a row a WEAPON and a UTILITY: the (class, mount or
+         # (RR_ABI 53) a row a WEAPON and a UTILITY: the (class, mount or
          # slot) pairs it may sit in, bit class x 2 + k (mount_ok, util_ok)
          'rrshp_fwfit: dw %s' % ', '.join(str(fit_mask(i, mount_ok)) for i in range(W_N)),
          'rrshp_fufit: dw %s' % ', '.join(str(fit_mask(i, util_ok)) for i in range(U_N)),
@@ -1819,7 +1819,7 @@ def emit_fence(outdir):
          '%macro RRSHP_NAMES 0',
          'rrshp_cname: db %s' % ', '.join("'%-8s'" % nm[:8] for nm in CLASS_NAMES),
          '%endmacro',
-         # (RR_ABI 46) SHL's first save: the stock fit's RESERVES by class
+         # (RR_ABI 53) SHL's first save: the stock fit's RESERVES by class
          '%macro RRSHP_RSV 0',
          'rrshp_rsv: dw %s' % ', '.join(str(v) for k in range(CLASS_N) for v in stock_reserves(k)),
          '%endmacro']
@@ -1880,7 +1880,7 @@ def arms_bytes():
 
 
 def emit_arms(outdir):
-    """rrarms.inc (RR_ABI 46, never committed): THE ARMS for the guest, out
+    """rrarms.inc (RR_ABI 53, never committed): THE ARMS for the guest, out
     of the one table - the ids, the enums, and the four tables arms_bytes
     makes. The PARTS and shop waves (A4) include it; t_regulus_ship holds
     its bytes to rrship's."""
@@ -1989,13 +1989,13 @@ def selfcheck():
               'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'flares', 'drive'):
         check(getattr(s, k) == f[k], 'CORSAIR %s %d, today\'s fighter %d' % (k, getattr(s, k), f[k]))
     # ...and its mounts are FLINT + RATE 1 + RANGE 1 and LURCHER x3 (plan
-    # 9.3, RR_ABI 46): today's fighter's numbers but FLINT's energy (9, was
+    # 9.3, RR_ABI 53): today's fighter's numbers but FLINT's energy (9, was
     # 8) and area (14, was 16) - the re-fit, on purpose
     check([(w.dmg, w.cool, w.energy, w.range, w.ammo, w.area) for w in s.w] ==
           [(2, 12, 9, 22, 0, 14), (40, 36, 0, 32, 3, S.LOCK_T)], 'CORSAIR\'s mounts')
     check([(w['dmg'], w['cool'], w['range'], w['ammo']) for w in f['w']] ==
           [(w.dmg, w.cool, w.range, w.ammo) for w in s.w], 'CORSAIR\'s mounts are not today\'s fighter\'s')
-    # 2a. THE ARMS (REGULUS-SPEC 12.7, RR_ABI 46). The three that existed are
+    # 2a. THE ARMS (REGULUS-SPEC 12.7, RR_ABI 53). The three that existed are
     # ROWS of the table, byte for byte the records that flew before them:
     # FLINT the WREN's beam, SAKER the MASTIFF's bolt (its fuse BOLT_FUSE),
     # LURCHER the missile (its lock LOCK_T, its turn MSL_TURN)
@@ -2216,7 +2216,7 @@ def selfcheck():
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
     check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 260 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 236 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 260 (RR_ABI 46)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 260 (RR_ABI 53)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves

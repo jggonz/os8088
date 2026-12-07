@@ -94,9 +94,13 @@ def mapped(src, inc, want):
         out = os.path.join(d, "w.bin")
         with open(w, "w") as f:
             f.write("[map symbols %s]\n%%include \"%s\"\n" % (mp, os.path.abspath(src)))
-        cmd = ["nasm", "-f", "bin", "-w+error"] + ["-I" + i + "/" for i in inc] + ["-o", out, w]
-        subprocess.run(cmd, check=True, cwd=ROOT)
-        got = open(out, "rb").read()
+        for knob in ([], ["-DRR_DEBUG"]):  # (the spine of a debug package,
+            cmd = (["nasm", "-f", "bin", "-w+error"] + knob   # make RRDEBUG=1)
+                   + ["-I" + i + "/" for i in inc] + ["-o", out, w])
+            subprocess.run(cmd, check=True, cwd=ROOT)
+            got = open(out, "rb").read()
+            if got == want:
+                break
         off, _sect, _equ = os88sym._parse_map(mp)
     if got != want:
         raise SystemExit("t_regulus_save: %s assembled here differs from the tree's" % src)
@@ -177,7 +181,7 @@ def slot_recs():
     sh = R.SL_RUN + R.run3_at('run_ship')
     b[sh + 11] = 2                                  # routing WEAPONS
     b[sh + 12:sh + 18] = bytes([R.W_FLINT, R.W_SAKER, 1, 2, 3, 4])  # two weapons, every part
-    b[sh + 24:sh + 26] = bytes([R.U_THISTLE, R.U_MANTLE])   # (RR_ABI 46) its utilities
+    b[sh + 24:sh + 26] = bytes([R.U_THISTLE, R.U_MANTLE])   # (RR_ABI 53) its utilities
     b[sh + 26:sh + 38] = bytes([0x11, 0x82, 0x91, 0, 0x12, 0x21, 0x13, 0x22, 0x10, 0x02, 0, 0])
     b[sh + 18] = 2                                  # two breaches...
     struct.pack_into('<I', b, sh + 20, 0x00000400)  # ...cell 10
@@ -249,7 +253,7 @@ def spine(img, S):
         ("ship not SET", lambda b: (unlock(b), b.__setitem__(sh, 0))),
         ("a part in the wrong slot", lambda b: (unlock(b), b.__setitem__(sh + 12, 3))),
         ("an unknown part", lambda b: (unlock(b), b.__setitem__(sh + 14, R.PART_N))),
-        # (RR_ABI 46) the fitted record: weapons on mounts, utilities in slots
+        # (RR_ABI 53) the fitted record: weapons on mounts, utilities in slots
         ("a missile on the GUN mount", lambda b: (unlock(b), b.__setitem__(sh + 12, R.W_LURCHER))),
         ("an M weapon on the KITE's L mount", lambda b: (unlock(b), b.__setitem__(sh + 12, R.W_SAKER))),
         ("a weapon past the table", lambda b: (unlock(b), b.__setitem__(sh + 13, R.W_N))),
@@ -287,7 +291,7 @@ def spine(img, S):
     struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
     if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"]:
         bad.append("an unlocked KITE refused")
-    m[sh + 12:sh + 14] = bytes([R.W_FLINT, R.W_EMPTY])  # (RR_ABI 46: an
+    m[sh + 12:sh + 14] = bytes([R.W_FLINT, R.W_EMPTY])  # (RR_ABI 53: an
     m[sh + 24:sh + 26] = bytes([R.U_MANTLE, R.U_EMPTY])  # explicit fit passes too)
     struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
     if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"] or R.load_slot(bytes(m), n)[0] != R.SW_OK:

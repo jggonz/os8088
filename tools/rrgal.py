@@ -1144,7 +1144,7 @@ RUN_LAYOUT = [
 # (RUN_V = 3, with rrabi.inc's RRRN_* and the slot file); until then RUN_V 2
 # is today's block and every function here reads it.
 RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
-    ('run_ship', 40, 'the SHIP RECORD v4 (rrship.SHIP4, RR_ABI 46): set, class, hull, shield, energy, '
+    ('run_ship', 40, 'the SHIP RECORD v4 (rrship.SHIP4, RR_ABI 53): set, class, hull, shield, energy, '
                      'racks, flares, routing, six parts, breaches, jump fuel, the breached cells, two '
                      'utilities, eight upgrades, two reserves, subspace fuel'),
     ('run_credits', 4, 'the run\'s bank, credits (lost with the run)'),
@@ -1154,14 +1154,14 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_perks', 4, 'reserved: four perk ids (Phase 6), 0'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_hooks', 32, 'reserved: factions, missions (Phases 4b-5)'),
-    ('run_armoury', 24, 'the ARMOURY (RR_ABI 46, REGULUS-SPEC 12.7.5): 8 x (db weapon or part id, '
+    ('run_armoury', 24, 'the ARMOURY (RR_ABI 53, REGULUS-SPEC 12.7.5): 8 x (db weapon or part id, '
                         'db db its upgrades) - an upgraded instance in the hold, items 240..247'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
 RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
                                 # 2: the G7 block, kept for the selfcheck's history
-RUN_MAX = 0x10000 - 6464 - 2048  # RR_ABI 46: STATE is DERIVED (REGULUS-SPEC 2.1) - the block may
+RUN_MAX = 0x10000 - 6464 - 2048  # RR_ABI 53: STATE is DERIVED (REGULUS-SPEC 2.1) - the block may
                                 # grow to STATE's 64KB less RRST_RUN and FLT's scratch (9216 - 5440
                                 # until RR_ABI 45, when RRST_PRIV was fixed)
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
@@ -2762,7 +2762,7 @@ def selfcheck(nseeds=200, ngal=64):
     assert len(galaxy_bytes(galaxy(GAL_SEEDS[0]))) <= 16 * 32
     assert (run_at('run_gal', 2), run_at('run_nodes', 2), run_at('run_names', 2), run_at(RUN_KEPT, 2),
             run_at('run_stage', 2), run_at('run_work', 2)) == (22, 138, 394, 650, 666, 1178)
-    # ...and v3's (REGULUS-SPEC 19.6; RR_ABI 46: the ship record v4's 40
+    # ...and v3's (REGULUS-SPEC 19.6; RR_ABI 53: the ship record v4's 40
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
     # part 260, the whole 1,860 under RUN_MAX
     assert run_layout(3)[1] == 1860 <= RUN_MAX

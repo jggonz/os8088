@@ -232,7 +232,7 @@ SCV SC_fd, 2                        ; and it; D = trange + c.z (rrsim fd_roll)
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
 ; (FLT's scratch end is where STATE ends: tools/rrbudget.py derives STATE's
-; KB from these SCV lines, RR_ABI 46, REGULUS-SPEC 2.1 - no line to keep)
+; KB from these SCV lines, RR_ABI 53, REGULUS-SPEC 2.1 - no line to keep)
 
 fl_info:
     mov ax, FL_VER

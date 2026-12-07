@@ -17,7 +17,7 @@ Host only, no build:
     alike in both layouts; its red arms part them);
   * RED ARM of this row: a derivation that forgets the load factor is seen
     (a loaded ATLAS would fly at full speed), so the row can fail;
-  * THE ARMS' GUEST TABLE (RR_ABI 46, REGULUS-SPEC 12.7.7): rrarms.inc as
+  * THE ARMS' GUEST TABLE (RR_ABI 53, REGULUS-SPEC 12.7.7): rrarms.inc as
     `rrship.py emit-fence` writes it, assembled by nasm, is arms_bytes()
     byte for byte - the engine record of every weapon is rrsim's WEAPON22
     packing of its row - and a row changed in the table moves the bytes
