@@ -288,6 +288,10 @@ Nothing here is ticked.
   *H4's first half: E and its questions, the cell emptied, the loot record
   and `RRSL_POD` (the REQUEST), and the lighter block through `RRSL_PSTAT`
   are built; the pod is H6's.*
+  *The owner, 2026-12-07: "If they eject multiple things in one area, just
+  put them in the existing pod" - ONE POD AN AREA of up to 4 stacks (a
+  group of loot records, SPEC 19.10), a fifth eject refused; E takes the
+  cursor's stack ("this is probably fine"). Built in STN; the pod is H6's.*
 - [ ] **H-S20 Pick a pod up INTO the hold.** Flying into a pod (inside its
   radius, under the docking speed) takes its cargo into the hold by
   `hold_put` when it fits (`EVT_PICK`), else `HOLD FULL`. **S** on a pod

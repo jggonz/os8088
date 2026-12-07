@@ -3124,9 +3124,10 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
                                 ; SCR puts its message slot back, R3D's
                                 ; window ends with a packet's w 0 - N6)
     db RRMF_KEYS | RRMF_CKPT    ; the lane (entered from SYSTEM, as a jump)
-    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM4 ; the hold (no CKPT yet: leaving
-    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM4 ; sets the mode, as the dock's
-                                ; does - the view whole again; REGULUS-SPEC 19.14)
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM4 | RRMF_CKPT ; the hold and the
+    db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM4 | RRMF_CKPT ; station: the cockpit
+                                ; stands, and R3D makes its view whole again
+                                ; on the way out (RRSLH_VIEW; REGULUS-SPEC 19.13)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif

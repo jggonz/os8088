@@ -196,6 +196,29 @@ class Stn(object):
         m.run()
         return out
 
+    def close_cycles(self, press):
+        """Guest cycles from st_close to the end of the first whole SYSTEM
+        frame after it: the leaving's mode set (or not) and the view drawn
+        again (two frame-loop ends past the mode's change)."""
+        m, seg = self.m, self.seg()
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": self.lst.label("st_close")}])
+        press()
+        M.until(m, lambda mm: mm.stopped(), "st_close", guest=20.0)
+        c0 = int(m.status()["cycles"])
+        m.breakpoints([{"type": "execseg", "seg": self.p.block()["spine"], "off": NK.fend()}])
+        seen = 0
+        while True:
+            m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+            if self.p.block()["mode"] == K["RRMO_SYSTEM"]:
+                seen += 1
+                if seen == 2:
+                    break
+        c1 = int(m.status()["cycles"])
+        m.breakpoints([])
+        m.run()
+        return c1 - c0
+
     def cycles_of(self, entry, ret, press):
         """Guest cycles from `entry` to `ret` in STN's segment, `press`
         starting it."""
@@ -227,6 +250,9 @@ def mode_raw(m, p, row):
     """RRMB_MODE written straight into the mailbox on a paused guest (the
     caller's breakpoint already armed, so nothing runs past it), then on."""
     m.pause()
+    sc = p.block()["segs"]["SCENE"] << 4          # what STN opens: the link's
+    m.write(sc + K["RRSL"] + K["RRSL_HOLD"],      # RRSL_HOLD, as SCR's I and a
+            bytes([1 if row == K["RRMO_HOLD"] else 2]))   # dock write it
     base = (p.block()["spine"] << 4) + K["RR_DBG_OFF"]
     m.write(base + K["RRMB_ARG0"], struct.pack("<HH", row, 0))
     m.write(base + K["RRMB_CMD"], bytes([K["RRMB_MODE"]]))
@@ -297,7 +323,7 @@ def one(tag, machine, form, lst):
                "STN in M4", 20.0)
         p.wait_ticks(10)
         shot(m, tag, "0-empty-run")
-        p.command("mode", K["RRMO_SYSTEM"])
+        NK.key(p, "KeyI", "I closes (st_close: the foot strip put back)")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(30)
         for name, (cls, h, hdmg, credits, hull) in holds():
@@ -314,7 +340,7 @@ def one(tag, machine, form, lst):
                 pr = st.profile(offs, lambda: mode_raw(m, p, K["RRMO_HOLD"]))
                 print("regulushold: %s %s open by part: %s" % (tag, name, list(zip(["geo+run"] + parts, pr))))
                 p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
-                p.command("mode", K["RRMO_SYSTEM"])
+                NK.key(p, "KeyI", "I closes")
                 p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
                 p.wait_ticks(10)
             cyc = st.cycles_of(open_e, open_r,
@@ -380,16 +406,18 @@ def one(tag, machine, form, lst):
             stb = p.block()["segs"]["STATE"] << 4
             got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
             node = m.read(stb + K["RRST_RUN"] + 6, 1)[0]
-            exp3, pod = RS.eject_request(r3, ci, node)
+            exp3, pod, _why = RS.eject_request(r3, ci, node)
             sc = p.block()["segs"]["SCENE"] << 4
             gpod = m.read(sc + K["RRSL"] + K["RRSL_POD"], 1)[0]
             check(got3[64:128] == exp3[64:128] and got3[132:196] == exp3[132:196] and gpod == pod,
                   "%s %s: the eject's request: hold %s, loot %s, RRSL_POD %d (rrship %d)"
                   % (tag, name, got3[64:128] == exp3[64:128], got3[132:196] == exp3[132:196],
                      gpod, pod))
-            NK.key(p, "KeyI", "I closes")
+            cyc = st.close_cycles(lambda: m.key("KeyI"))
+            COSTS.append((tag, name, "close (I)", cyc))
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after I", 20.0)
             p.wait_ticks(20)
+            shot(m, tag, "%s-3b-closed" % name)
             # 4 STATION
             poke(m, p, r3, gseed, jumps, kills)
             cyc = st.cycles_of(open_e, open_r,

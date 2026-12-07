@@ -3162,6 +3162,29 @@ move's zero transient pixels, the eject's request, REPAIR and SELL, red
 with a cursor move that forgets its detail line). **Not tested**: a real
 run's hold (none exists until H1), EGA, kern_mega.
 
+## 2026-12-07 - STN's follow-up: the cheap close, one pod an area, the open's speed
+
+**The owner's answers** to the first half's questions, built the same day.
+*"Yes, go ahead with the optimizations"*: the CLOSE no longer sets the video
+mode - STN marks the link (`RRSLH_VIEW`) and R3D, at its next NAV packet,
+makes its view afresh as a viewfinder's end makes it; on a one-page card STN
+blacks the view first, and it puts back the cockpit's foot strip it borrowed.
+The close fell from 472 to 213 ms on CGA, 1,030 to 316 on Hercules and 846 to
+215 on VGA. The OPEN came down less: 764 -> 671 ms on CGA for the WREN,
+1,148 -> 944 for the ATLAS, little on Hercules and VGA - still two to four
+times the budget. A first attempt (the frames inside the hull's rows, built
+by bits a row) made it *slower*: the per-row bit work cost more than the
+puts it saved, until a band's template was made once and copied. Two of the
+three steps named last time were weighed and dropped with the arithmetic:
+an aligned cell pitch does not fit ATLAS in the 320-pixel view, and a
+lattice row's cells carry more inks than a two-colour put can.
+*"If they eject multiple things in one area, just put them in the existing
+pod"*: a pod is now a group of loot records, four stacks at most, and a
+fifth eject is refused with a plain note (SPEC 19.10, for H6).
+*"we can drop the total displays here"*: CGO and CREDITS stay until the
+cockpit's top strip exists, behind `ST_TOTALS`; with it off the rows show
+HULL, FIX and DRV.
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use

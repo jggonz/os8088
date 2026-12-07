@@ -73,8 +73,8 @@ R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
 
 
 class Lst(object):
-    def __init__(self):
-        self.L = open(os88build.at("build/rrstn.lst")).read().split("\n")
+    def __init__(self, path=None):
+        self.L = open(path or os88build.at("build/rrstn.lst")).read().split("\n")
 
     def label(self, name):
         for k, ln in enumerate(self.L):
@@ -222,6 +222,9 @@ def line_attrs(ln):
     return bytes(out)
 
 
+TOTALS = [True]     # the panel's CGO and CREDITS rows (ST_TOTALS)
+
+
 def cmp_panel(s, want, what):
     bad = []
     for k, ln in enumerate(want):
@@ -247,6 +250,9 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     b[26:58] = RS.ship_pack(sh)
     struct.pack_into("<I", b, 58, credits)
     b[64:128] = RS.hold_bytes(hold)
+    struct.pack_into("<H", b, 4, 0x2A17)     # THE HEAD (the block is one since
+    b[6] = 3                                 # H1: RRST_RUN3 is RRST_RUN): the
+    struct.pack_into("<HH", b, 14, 7, 4)     # seed, node, kills, jumps
     return b
 
 
@@ -293,6 +299,7 @@ def simeq():
 
 
 FSQ = simeq()
+REFUSED = [0]       # ejects refused (a full pod) over the run
 LIVE = {}           # the live block's armour and routing, as last poked
 
 
@@ -334,7 +341,7 @@ def inventory(s, c, form):
     check(sorted(s.cells) == [i for i in range(RS.CELLS) if m >> i & 1],
           "%s: the open drew cells %r, the mask's %r" % (tag, sorted(s.cells),
                                                        [i for i in range(RS.CELLS) if m >> i & 1]))
-    ok = cmp_panel(s, RS.inv_panel(v, form), "%s: the panel" % tag)
+    ok = cmp_panel(s, RS.inv_panel(v, form, TOTALS[0]), "%s: the panel" % tag)
     t, _ = RS.inv_title(v, 0, form)
     ok &= check(s.title() == t, "%s: the title %r, rrship %r" % (tag, s.title(), t))
     mask = RS.CLASSES[k]['mask']
@@ -357,7 +364,7 @@ def inventory(s, c, form):
                 bad.append("%s from %d: %d %r, rrship %d %r" % (d, i, got, s.detail(), want,
                                                               RS.inv_detail(v, want, form)))
     ok &= check(not bad, "%s: the cursor: %s" % (tag, "; ".join(bad[:3])))
-    # every stack ejected, one after the other
+    # every stack ejected, one after the other: ONE POD AN AREA
     node = 3
     run = bytes(r3)
     for i in range(RS.CELLS):
@@ -366,6 +373,7 @@ def inventory(s, c, form):
             continue
         s.setb("st_cur", i)
         vv = view(run)
+        s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], b"\0")
         s.key("e")
         ok &= check(s.detail() == RS.inv_eject_ask(vv, i, False, form),
                     "%s: E on %d asks %r, rrship %r" % (tag, i, s.detail(), RS.inv_eject_ask(vv, i, False, form)))
@@ -374,11 +382,23 @@ def inventory(s, c, form):
             ok &= check(s.detail() == RS.inv_eject_ask(vv, i, True, form),
                         "%s: the second question on %d %r" % (tag, i, s.detail()))
             s.key("y")
-        run, pod = RS.eject_request(run, i, node)
+        run, pod, why = RS.eject_request(run, i, node)
         got = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
         gpod = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], 1)[0]
         ok &= check(got[64:128] == run[64:128] and got[132:196] == run[132:196] and gpod == pod,
-                    "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d)" % (tag, i, gpod, pod))
+                    "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d %s)" % (tag, i, gpod, pod, why))
+        if why:
+            # REFUSED (one pod an area, POD_STACKS stacks): the reason, then
+            # the area left - H6 clears HERE - so the next eject starts a pod
+            ok &= check(s.detail() == RS.inv_refused(why, form),
+                        "%s: eject %d refused: %r, rrship %r" % (tag, i, s.detail(), RS.inv_refused(why, form)))
+            b = bytearray(run)
+            for q in range(RS.LOOT_N):
+                b[132 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
+            run = bytes(b)
+            s.poke(K["RRST_RUN3"], run)
+            REFUSED[0] += 1
+            continue
         # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
         # cargo) - exact with stock parts, the parts' effects the join's (H5)
         if not any(parts):
@@ -389,7 +409,7 @@ def inventory(s, c, form):
         ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form),
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)
-        ok &= cmp_panel(s, RS.inv_panel(vv, form), "%s: the panel after ejecting %d" % (tag, i))
+        ok &= cmp_panel(s, RS.inv_panel(vv, form, TOTALS[0]), "%s: the panel after ejecting %d" % (tag, i))
     # N takes a question back
     s.poke(K["RRST_RUN3"], r3)
     v = view(r3)
@@ -513,15 +533,35 @@ def main():
             n += 1
         for c in cs[1::4]:
             tabs(s, c, form)
-    print("t_regulus_stn: %d cases x 2 forms, %d classes" % (len(cs), len(RS.CLASSES)))
+    print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused" % (len(cs), len(RS.CLASSES), REFUSED[0]))
+    check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
+    # ST_TOTALS 0: the build the cockpit's top strip wave makes (HULL, FIX
+    # and DRV where CGO and CREDITS were) - assembled here, its own listing
+    import subprocess
+    import tempfile
+    d = tempfile.mkdtemp(prefix="t_regulus_stn")
+    gen = os.path.dirname(os88build.at("build/rrgen/rrstn.inc"))
+    subprocess.check_call(["nasm", "-f", "bin", "-w+error", "-DST_TOTALS=0", "-I", "apps/",
+                           "-I", "apps/regulus/", "-I", gen + "/", "-l", os.path.join(d, "s.lst"),
+                           "-o", os.path.join(d, "s.bin"), SRC], cwd=ROOT)
+    img0 = open(os.path.join(d, "s.bin"), "rb").read()
+    lst0 = Lst(os.path.join(d, "s.lst"))
+    TOTALS[0] = False
+    for form in ("lo", "herc"):
+        s0 = Stn(img0, lst0, form)
+        for c in cs[::3]:
+            inventory(s0, c, form)
+    TOTALS[0] = True
+    import shutil
+    shutil.rmtree(d)
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
     red(img, lst, "a section's price", r"sub word \[st_rcr\], STN_RCELL", "st_rdo",
         lambda b: b[:-1] + bytes([b[-1] + 1]),
         lambda s: [station(s, c, "lo") for c in cs if c[2]])
-    red(img, lst, "a pod's loot flags", r"RRLF_LIVE \| RRLF_POD", "st_eject",
-        lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
+    red(img, lst, "a pod's loot flags", r"or al, ST_PODF", "st_eject",
+        lambda b: b[:-1] + bytes([3]), lambda s: [inventory(s, c, "lo") for c in heavy])
     done("t_regulus_stn")
 
 

@@ -62,6 +62,11 @@ r3_nvdoor:
     xor ax, ax
     xor dx, dx
 .s:
+    test byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW ; STN's screens took the view
+    jz .s1                          ; (19.13): afresh, as a sub-window's end
+    and byte [es:RRSL + RRSL_HOLD], ~RRSLH_VIEW & 0FFh
+    jmp short .c
+.s1:
     cmp ax, [r3_sub]
     jne .c
     cmp dx, [r3_sub + 2]
