@@ -644,13 +644,37 @@ def nr_pages(m, p, what):
         NK.key(p, "Enter", "NEW RUN: past %s" % step)
 
 
-def fly_run(m, p, tag, gseed, cyc):
+def undock(m, p, tag):
+    """NEW RUN starts DOCKED (RR_ABI 72): once its save is written, the
+    STATION screen - Esc LEAVEs (the launch, the save on the way out); back
+    in SYSTEM with that save's note gone"""
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+    except M.MartyError:
+        pass
+    if not check(p.block()["mode"] == K["RRMO_STATION"], "%s: NEW RUN: mode %d after its "
+                 "save (want STATION: a run starts docked)" % (tag, p.block()["mode"])):
+        return
+    p.wait_ticks(4)
+    NK.key(p, "Escape", "LEAVE the home station")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+    try:
+        M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "LEAVE's save", guest=8.0)
+        M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0, "the note to go", guest=8.0)
+    except M.MartyError:
+        pass
+
+
+def fly_run(m, p, tag, gseed, cyc, docked=False):
     """After NEW RUN's Enter on `gseed`: the run's start against
-    rrgal.new_run -> NAV's slot segment, or None when there is no flight."""
-    d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
+    rrgal.new_run -> NAV's slot segment, or None when there is no flight.
+    The run starts DOCKED (RR_ABI 72): unless `docked`, its STATION is left
+    (undock) before the answer."""
+    d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"], K["RRMO_STATION"])
                and d["bracket"], "the run to start", 40.0)
-    if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: NEW RUN's Enter on %04X gave "
-                 "mode %d, not SYSTEM" % (tag, gseed, d["mode"])):
+    if not check(d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_STATION"]), "%s: NEW RUN's Enter "
+                 "on %04X gave mode %d, not SYSTEM (or, its save made, STATION: RR_ABI 72)"
+                 % (tag, gseed, d["mode"])):
         return None
     p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
     p.wait_ticks(4)
@@ -665,6 +689,11 @@ def fly_run(m, p, tag, gseed, cyc):
         check(blk[sh + 1] == 0,         # the starter class)
               "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
         blk[sh:sh + R.SHIP_SIZE] = wb[sh:sh + R.SHIP_SIZE]
+        fd = G.run_at("run_flags") + 1  # (and DOCKED at home's first station,
+        check(blk[fd] == R.first_station(raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]) + 1,  # RR_ABI
+              "%s: NEW RUN's save: the run's DOCK %d (want the first station + 1)"  # 66)
+              % (tag, blk[fd]))
+        blk[fd] = wb[fd]
         _g, nb, _r = R.new_run(0, 0, gseed, R.meta_new())  # (and the pilot's
         for f, n in (("run_bg", 1), ("run_credits", 4), ("run_intro", 1),   # fields:
                      ("run_hold", 2 * R.CELLS)):                            # 15.10)
@@ -706,6 +735,8 @@ def fly_run(m, p, tag, gseed, cyc):
                  ", ".join("%.1f" % (c * 1000.0 / HZ) for c in cyc)), flush=True)
     print("regulusgen: %s: NEW RUN %04X: the block and %s's record byte for byte, "
           "node %d" % (tag, gseed, g["nodes"][g["home"]]["name"], node), flush=True)
+    if not docked:
+        undock(m, p, tag)
     return p.block()["slots"]["M2"][0]
 
 
@@ -1954,6 +1985,22 @@ def map_f10(m, p, tag, meta):
     L = "build/rrscr.lst"
     hk, hsaid = bss_off(L, r"mov \[nv_hk\], bx"), bss_off(L, r"mov byte \[nv_hsaid\], 1")
     hdue, now = bss_off(L, r"mov \[nv_hdue\], ax"), bss_off(L, r"mov \[nv_now\], dx")
+    # (RR_ABI 72: the run starts DOCKED and its LEAVE launches from the station
+    # it arrived at - HERE does not change, so SCR holds no arrival's hail.
+    # The hold is about a save note over A hail: SCR's last HERE forgotten,
+    # its next frame takes the station's hail as an arrival's)
+    m.pause()
+    try:
+        m.write((p.block()["slots"]["M3"][0] << 4)
+                + bss_off(L, r"mov \[nv_lhere\], al"), b"\xFE")
+    finally:
+        m.run()
+    try:
+        M.until(m, lambda mm: struct.unpack("<H", bytes(mm.read(
+            (p.block()["slots"]["M3"][0] << 4) + hk, 2)))[0] != 0,
+            "the station's hail", guest=10.0)
+    except M.MartyError:
+        pass
     NK.key(p, "KeyM", "M: the map")
     p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 10.0)
     p.wait_ticks(3)
@@ -2010,25 +2057,27 @@ def map_f10(m, p, tag, meta):
 
 
 def dock_f10(m, p, tag, meta):
-    """F10 in the DOCK (18.22, RR_ABI 31): the hail answered (C), REQUEST
-    DOCKING (Enter), then F10 - SYSTEM, RUN SAVED, the record save_bytes"""
+    """The DOCK in a run (RR_ABI 72, 17.10; was 18.22's F10 in the placeholder
+    dock): the hail answered (C), REQUEST DOCKING (Enter) - the STATION
+    screen; Esc LEAVEs - SYSTEM, RUN SAVED (the save on the way out), the
+    record save_bytes"""
     NK.key(p, "KeyC", "C: answer the hail")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
     p.wait_ticks(20)
     for _ in range(3):
         NK.key(p, "Enter", "Enter: REQUEST DOCKING")
         try:
-            p.wait(lambda d: d["mode"] == K["RRMO_DOCK"], "DOCK", 6.0)
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION", 6.0)
             break
         except M.MartyError:
             pass
-    if not check(p.block()["mode"] == K["RRMO_DOCK"], "%s: REQUEST DOCKING gave mode %d, "
-                 "not DOCK" % (tag, p.block()["mode"])):
+    if not check(p.block()["mode"] == K["RRMO_STATION"], "%s: REQUEST DOCKING gave mode "
+                 "%d, not STATION" % (tag, p.block()["mode"])):
         return
     p.wait_ticks(10)
     before = rrec(p)[1]
-    NK.key(p, "F10", "F10 in the dock")
-    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the dock's F10", 10.0)
+    NK.key(p, "Escape", "LEAVE the station")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 10.0)
     try:
         M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
     except M.MartyError:
@@ -2036,10 +2085,10 @@ def dock_f10(m, p, tag, meta):
     why, rec = rrec(p)
     want = save_want(at_clock(run_block(m, p), rec), meta)
     check(b"RUN SAVED" in note(m, p) and why == R.SW_OK and rec == want and rec != before,
-          "%s: F10 in the dock: the note %r, the record (why %d) %s save_bytes, %s" % (
+          "%s: LEAVE at the station: the note %r, the record (why %d) %s save_bytes, %s" % (
               tag, note(m, p), why, "equal to" if rec == want else "NOT",
               "written" if rec != before else "NOT WRITTEN AGAIN"))
-    RF.shot(m, tag, "s5c-dock-f10")
+    RF.shot(m, tag, "s5c-dock-leave")
 
 
 SHIP_POKE = dict(phull=77, pammo=(0, 1), pflare=1)      # a worn fighter (18.22)
@@ -2213,14 +2262,14 @@ def save_one(tag, machine, fence=False):
                   "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
             cls = G.ship_class(wb, S.player_class("CORSAIR"))   # (a CLASS: 23)
             fresh = S.pack(S.new_system(cls))
-            app = G.ship_apply(fresh, wb, cls)
-            got = raw[:S.STATE_SIZE]
+            app = G.ship_apply(G.ship_derive(fresh, wb, cls), wb, cls)  # (RR_ABI 72:
+            got = raw[:S.STATE_SIZE]                    # the derived ship, its load)
             pst = S.offs_of("pstat")
             ok = all(got[S.offs_of(f):S.offs_of(f) + n] == app[S.offs_of(f):S.offs_of(f) + n]
                      for f, n in (("phull", 2), ("pammo", 2), ("pflare", 1)))
             check(ok and ship_now(m, p) == SHIP_WANT and got[pst:pst + S.STAT_SIZE]
                   == app[pst:pst + S.STAT_SIZE],
-                  "%s: CONTINUE: the ship %r (want %r, a FIGHTER's stats - rrgal.ship_apply - "
+                  "%s: CONTINUE: the ship %r (want %r, the derived ship - rrgal.ship_derive, ship_apply - "
                   "though SETUP's YOU row is a gunship)" % (tag, ship_now(m, p), SHIP_WANT))
         RF.shot(m, tag, "s3-continued")
         comms_quiet(m, p, tag, "CONTINUE")
@@ -2387,7 +2436,7 @@ def slot_key(m, p, SH, tag, n):
     box_is(m, p, SH, tag, "slot %d selected" % n)
 
 
-def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None):
+def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
     """NEW RUN in the selected (empty) slot by keys: Enter on the first choice,
     Enter on the seed page; the run's flight, NEW RUN's save made (the note
     RUN SAVED) -> True"""
@@ -2402,7 +2451,7 @@ def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None):
         cost(tag, timed_as[1], r)
     else:
         NK.key(p, "Enter", "NEW RUN %04X -> fly" % gseed)
-    if fly_run(m, p, tag, gseed, None) is None:
+    if fly_run(m, p, tag, gseed, None, docked) is None:
         return False
     try:
         M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)

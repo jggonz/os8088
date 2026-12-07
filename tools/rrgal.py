@@ -1120,7 +1120,7 @@ RUN_LAYOUT = [
     ('run_gseed', 2, 'the galaxy seed'),
     ('run_node', 1, 'the node the player is in'),
     ('run_from', 1, 'the node the player came from (0xFF: home start)'),
-    ('run_flags', 2, 'RUNF_*: alive, at Regulus, autosave owed'),
+    ('run_flags', 2, 'RUNF_*: alive, at Regulus, autosave owed; the HIGH BYTE the station POI + 1 the run is DOCKED at (RR_ABI 72)'),
     ('run_clock', 4, 'ticks flown this run, 32 bits'),
     ('run_kills', 2, 'kills this run'),
     ('run_jumps', 2, 'lanes crossed'),
@@ -1316,6 +1316,32 @@ def ship_class(blk, setup_cls):
     if sh[0] == 1 and sh[1] < rrship.CLASS_N:
         return sh[1]
     return setup_cls
+
+
+def ship_derive(sim, blk, cls):
+    """FLT's fl_shipin's first half (RR_ABI 72, REGULUS-SPEC 12.7.13): on a
+    CONTINUE's flight whose record is SET and of this class, the FRESH
+    block's stat becomes the DERIVED SHIP (rrship.derive_ship: the record's
+    weapons, upgrades, parts and the hold's cargo) and the fresh values are
+    its maxima - speed half its speed_max, shield, hull, energy, the racks
+    and the flares full - as fl_setup makes them from a preset. ship_apply
+    then takes the record's values. Anything else: `sim` unchanged."""
+    import rrship
+    sh = blk[run_at('run_ship'):run_at('run_ship') + 2]
+    if sh[0] != 1 or sh[1] != cls:
+        return bytes(sim)
+    st = S.unpack_into(S.Rec(S.STATE), S.STATE, bytes(sim)[:S.STATE_SIZE])
+    b = rrship.derive_ship(rrship.run_ship(blk), rrship.run_cargo(blk))
+    S.unpack_into(st.pstat, S.STAT, b)
+    ps = st.pstat
+    st.pspeed = ps.speed_max >> 1
+    st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
+    st.pammo = [ps.w[0].ammo, ps.w[1].ammo]
+    st.pflare = ps.flares
+    st.putil = rrship.ship_putil(rrship.run_ship(blk))
+    out = bytearray(sim)
+    out[:S.STATE_SIZE] = S.pack(st)
+    return bytes(out)
 
 
 def ship_apply(sim, blk, cls):

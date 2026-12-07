@@ -190,6 +190,10 @@ st_open:
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
     call st_slots               ; (the slots: PARTS', OUTFIT's)
+    cmp byte [st_scr], 0
+    je .ns
+    call st_dock                ; DOCKED: the record brought up to the flight
+.ns:
     xor ax, ax
     mov [st_pg], al
     mov [st_fcur], al
@@ -224,6 +228,10 @@ st_open:
 ; one page R3D composes and copies only what it draws, so the view is put
 ; black here first (st_vclear)
 st_close:
+    cmp byte [st_scr], 0
+    je .c0
+    call st_leave
+.c0:
     mov byte [st_gone], 1
     mov byte [st_lmode], 0FFh   ; (the next entry is a screen afresh)
     cmp word [st_pg1], 0
@@ -250,6 +258,173 @@ st_close:
     or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
+    ret
+
+; st_dock - the STATION screen opened (REGULUS-SPEC 17.10, 19.18.6; RR_ABI
+; 66): in a run whose SET ship record is this flight's class, THE RECORD
+; BROUGHT UP TO THE FLIGHT - hull, shield, energy, the racks, the flares and
+; the routing out of FLT's block, as a save's sh_ship writes them
+; (rrgal.ship_record) - so every service is priced and bought on the ship as
+; it docked, never on the last save's; and the run's DOCK byte: the station
+; (st_spoi + 1). Clobbers AX SI ES
+st_dock:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
+    jne .d
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    cmp al, [es:RRST_SCEN + RRSN_PLAYER]
+    jne .d
+    mov si, RRST_RUN + RRRN_SHIP
+    mov ax, [es:FS_phull]
+    mov [es:si + RRSH_HULL], ax
+    mov ax, [es:FS_pshield]
+    mov [es:si + RRSH_SHIELD], ax
+    mov ax, [es:FS_penergy]
+    mov [es:si + RRSH_ENERGY], ax
+    mov ax, [es:FS_pammo]
+    mov [es:si + RRSH_AMMO], ax
+    mov al, [es:FS_pflare]
+    mov [es:si + RRSH_FLARES], al
+    mov al, [es:FS_proute]
+    mov [es:si + RRSH_ROUTE], al
+    call rd_reprieve            ; (a REPRIEVE spent in flight stays spent)
+.d:
+    mov al, [st_spoi]
+    inc al                      ; (0FFh, no station: 0)
+    mov [es:RRST_RUN + RRRN_DOCK], al
+.x:
+    ret
+
+; st_leave - LEAVE the station (REGULUS-SPEC 17.10, 19.18.6; RR_ABI 72). The
+; ship record is ahead of the flight (RRSL_REFIT 1): THE DERIVED SHIP and the
+; record's values go onto FLT's block NOW, each value the least of the
+; record's and the new maximum, the hull at least 1 (rrship.launch_refit),
+; and into FLT's ring as EVT_PSTAT and EVT_REFIT - so the next save's
+; sh_ship copies back what STN wrote, and a replay meets it before the next
+; tick. Then the LAUNCH asked of NAV's next tick (RRSL_LAUNCH: the station's
+; POI + 1) and, in a run, the run's DOCK byte cleared and the save on the
+; way out (RRSL_SAVE: SHL's first SYSTEM frame). Clobbers AX BX CX DX SI DI
+st_leave:
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_REFIT]
+    or al, al
+    jz .ln
+    call st_pstat               ; (AL = the record's putil)
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_PSTAT], 0
+    push ds
+    mov dl, al
+    mov ax, [rr_ctx + RRC_STATE]
+    mov ds, ax                  ; DS = ES = STATE
+    mov es, ax
+    mov si, RRST_DSTAT
+    mov di, FS_pstat
+    mov cx, FSS_SIZE / 2
+    cld
+    rep movsw
+    mov si, RRST_RUN + RRRN_SHIP
+    mov ax, [si + RRSH_HULL]
+    mov bx, FSS_hull_max
+    call .min
+    or ax, ax
+    jnz .h
+    inc ax
+.h:
+    mov [FS_phull], ax
+    mov ax, [si + RRSH_SHIELD]
+    mov bx, FSS_shield_max
+    call .min
+    mov [FS_pshield], ax
+    mov ax, [si + RRSH_ENERGY]
+    mov bx, FSS_energy_max
+    call .min
+    mov [FS_penergy], ax
+    mov al, [si + RRSH_AMMO]
+    mov bx, FSS_w + FSW_ammo
+    call .minb
+    mov [FS_pammo], al
+    mov al, [si + RRSH_AMMO + 1]
+    mov bx, FSS_w + FSW_SIZE + FSW_ammo
+    call .minb
+    mov [FS_pammo + 1], al
+    mov al, [si + RRSH_FLARES]
+    mov bx, FSS_flares
+    call .minb
+    mov [FS_pflare], al
+    mov [FS_putil], dl          ; the record's utilities flown, their
+    mov word [FS_utim], 0       ; cooldowns cleared (RR_SIMVER 32)
+    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL   ; THE RING: (0, 6) and the
+    jnz .rx                     ; block, (0, 10) and the values - all, or
+    mov bx, [RRST_REC + RRSR_N] ; the ring FULL (fl_evroom's rule)
+    mov ax, RRSR_MAX
+    sub ax, bx
+    cmp ax, 2 + FSS_SIZE / 2 + 5
+    jae .rr
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
+    jmp short .rx
+.rr:
+    mov di, bx
+    shl di, 1
+    add di, bx
+    add di, RRST_REC + RRSR_DATA
+    mov ax, FEVT_PSTAT
+    call .put
+    mov si, FS_pstat
+    mov cx, FSS_SIZE / 2
+.pb:
+    lodsw
+    call .put
+    loop .pb
+    mov ax, FEVT_REFIT
+    call .put
+    mov ax, [FS_phull]          ; hull, shield, energy
+    call .put
+    mov ax, [FS_pshield]
+    call .put
+    mov ax, [FS_penergy]
+    call .put
+    mov ax, [FS_pammo]
+    call .put
+    mov al, [FS_pflare]
+    mov ah, [FS_putil]
+    call .put
+.rx:
+    pop ds
+.ln:
+    mov al, [st_spoi]           ; THE LAUNCH: from the station STN opened on
+    cmp al, STN_NNOPOI
+    je .nl
+    inc ax
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_LAUNCH], al
+.nl:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov byte [es:RRST_RUN + RRRN_DOCK], 0
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SAVE], 1
+.x:
+    ret
+.min:                           ; AX = min(AX, the block's word at BX)
+    cmp ax, [FS_pstat + bx]
+    jbe .m
+    mov ax, [FS_pstat + bx]
+.m:
+    ret
+.minb:                          ; AL = min(AL, the block's byte at BX)
+    cmp al, [FS_pstat + bx]
+    jbe .m
+    mov al, [FS_pstat + bx]
+    ret
+.put:                           ; a ring record (0, AX) at DI
+    mov byte [di], 0
+    mov [di + 1], ax
+    add di, 3
+    inc word [RRST_REC + RRSR_N]
     ret
 
 ; st_fxfer - THE FOOT STRIP (SCR's message slot, 20 cells x 8 rows, outside
@@ -1037,10 +1212,8 @@ st_fit:
     mul ah
     mov si, ax
     add si, stn_parts
-    mov al, [si + STNP_MASS]
-    xor ah, ah
-    add [st_fmass], ax
-    mov al, [si + STNP_PLANT]
+    mov al, [si + STNP_PLANT]       ; (ONLY CARGO WEIGHS, RR_ABI 72: a
+                                    ; part's mass is not the hull's)
     add [st_fplant], ax
     mov al, [si + STNP_ARMOUR]
     add [st_farm], ax
@@ -4957,47 +5130,19 @@ st_sval:
     stc
     ret
 
-; st_pstat - THE LOAD for the simulation (REGULUS-SPEC 19.3, the link's
-; RRSL_PSTAT, Wave H2's door): the class's stock block (rrship.derive) with
-; speed_max, rev_max and turn_rate loaded by the hold's cargo, at STATE's
-; RRST_DSTAT, and RRSL_PSTAT 1 - FLT's next tick takes it (EVT_PSTAT). The
-; fitted parts' effects other than their mass are the join's (rrderive.inc,
-; Wave H5): this is derive(class, stock, cargo) exactly
+; st_pstat - THE DERIVED SHIP for the simulation (REGULUS-SPEC 12.7.13,
+; 19.3; the link's RRSL_PSTAT, Wave H2's door): rrship.derive_ship - the
+; record's weapons, upgrades and parts and the hold's load (rrderive.inc) -
+; at STATE's RRST_DSTAT, and RRSL_PSTAT 1: FLT's next tick takes it
+; (EVT_PSTAT). Clobbers AX BX CX DX SI DI ES
 st_pstat:
-    call st_fit
-    mov al, [st_ci]
-    mov ah, STN_STATSZ
-    mul ah
-    add ax, stn_stats
-    mov si, ax
+    push bp
     mov es, [rr_ctx + RRC_STATE]
     mov di, RRST_DSTAT
-    mov cx, STN_STATSZ
-    cld
-    rep movsb
-    mov bx, FSS_speed_max
-    call .ld
-    mov bx, FSS_rev_max
-    call .ld
-    mov al, [es:RRST_DSTAT + FSS_turn_rate]
-    xor ah, ah
-    mul word [st_ff]
-    mov al, ah
-    mov ah, dl
-    cmp ax, STN_TURNMIN
-    jae .t
-    mov ax, STN_TURNMIN
-.t:
-    mov [es:RRST_DSTAT + FSS_turn_rate], al
+    call rd_derive
+    pop bp
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 1
-    ret
-.ld:                            ; the word at BX: x f >> 8
-    mov ax, [es:RRST_DSTAT + bx]
-    mul word [st_ff]
-    mov al, ah
-    mov ah, dl
-    mov [es:RRST_DSTAT + bx], ax
     ret
 
 ; st_sell - SELL the cursor's stack: the bank, the cell; their fields redrawn
@@ -8436,8 +8581,14 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
                                 ; SHL's sh_pnames'), 7 a class
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
-%define RRARMS_NOREC             ; (no engine record is read here)
 %include "rrarms.inc"
+; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): the stock blocks are stn_stats,
+; the upgrade stats stn_upfit
+%define RD_STOCK stn_stats
+%define RD_WREC rrw_rec
+%define RD_UPFIT stn_upfit
+%include "rrdtab.inc"
+%include "rrderive.inc"
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif

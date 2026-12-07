@@ -1668,12 +1668,14 @@ sh_flight:
 .nn:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
-    xor al, al                      ; F10 on a map or in the dock (SCR's,
-    xchg al, [es:RRSL + RRSL_SAVE]  ; the link: 18.22): SAVE NOW, here
-    or al, al
-    jz .on
-    mov word [sh_key], S_F10 << 8
 .on:
+    mov es, [rr_ctx + RRC_SCENE]    ; F10 on a map or in the dock (SCR's),
+    xor al, al                      ; LEAVE at a station (STN's, RR_ABI 72;
+    xchg al, [es:RRSL + RRSL_SAVE]  ; its rows keep the cockpit, so this is
+    or al, al                       ; no first frame): SAVE NOW, here (the
+    jz .on2                         ; link: 18.22)
+    mov word [sh_key], S_F10 << 8
+.on2:
     mov ax, [sh_key]
     or ax, ax                       ; no key (most frames): one test, and no
     jz .k2                          ; option's key is looked for (5.4)
@@ -1769,6 +1771,16 @@ sh_flight:
     jnz .x                          ; FLT has not set the fight up yet
     call sh_runtk                   ; a run's counters, REGULUS, the save
     jc .x                           ; (a mode asked for)
+    cmp byte [sh_dkq], 0            ; A RUN'S START DOCKED (RR_ABI 72): NEW
+    je .r0                          ; RUN, once its save is written; CONTINUE
+    mov al, [sh_rnq]                ; of a run saved docked - SH_DKWAIT
+    or al, [sh_rsq]                 ; flying frames after the save, so the
+    jnz .r0                         ; cockpit's fields are drawn once (the
+    dec byte [sh_dkq]               ; view was held until the save, 19.7)
+    jnz .r0
+    call sh_dockgo
+    jnc .x
+.r0:
     cmp byte [sh_svq], 0
     je .r
     mov al, 1                       ; (a pending checkpoint may be waited for)
@@ -1876,6 +1888,7 @@ sh_runtk:
     cmp byte [sh_rnq], 0
     je .sg
     mov byte [sh_rnq], 0            ; NEW RUN's: the slot's META (a new
+    call sh_dock1                   ; (saved DOCKED at home's first station)
     call sh_mload                   ; pilot's on an empty slot) with the
     call sh_nrun3                   ; (the run's pilot, bank, cargo: H5)
     or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; tutorial marked, the class
@@ -1901,6 +1914,60 @@ sh_runtk:
     ret
 .x:
     clc
+    ret
+
+SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
+
+; sh_dock1 - NEW RUN starts DOCKED (REGULUS-SPEC 18.22, H-S26; RR_ABI 72): the
+; RUN block's DOCK byte the system record's first STATION + 1 (0: none).
+; Clobbers AX CX SI ES
+sh_dock1:
+    mov es, [rr_ctx + RRC_STATE]
+    mov cl, [es:RRST_SYS + 3]
+    xor ax, ax
+    mov si, RRST_SYS + 16 + 5
+.f:
+    cmp al, cl
+    jae .n
+    inc ax
+    cmp byte [es:si], FK_STATION
+    je .s
+    add si, 16
+    jmp short .f
+.n:
+    xor ax, ax
+.s:
+    mov [es:RRST_RUN + RRRN_DOCK], al
+    ret
+
+; sh_dockgo - the run's DOCK byte (a station's POI + 1) -> the STATION
+; screen on it: the link's RRSL_STN and RRSL_HOLD 2, mode STATION. CF=1
+; (nothing asked) when the byte names no station of the system record (the
+; file is hostile) or no run is flying. Clobbers AX BX CL ES
+sh_dockgo:
+    call sh_inrun
+    jc .x
+    mov al, [es:RRST_RUN + RRRN_DOCK]
+    or al, al
+    jz .no
+    cmp al, [es:RRST_SYS + 3]
+    ja .no
+    mov bl, al
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    cmp byte [es:RRST_SYS + bx + 5], FK_STATION     ; (POI + 1: 16 + 16 POI)
+    jne .no
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_STN], al
+    mov byte [es:RRSL + RRSL_HOLD], 2
+    mov al, RRMO_STATION
+    RR_SVC RRSV_MODEREQ
+    clc
+    ret
+.no:
+    stc
+.x:
     ret
 
 ; sh_nrun3 - NEW RUN's save, before its META is marked (rrship.new_run, 15.10):
@@ -2151,7 +2218,10 @@ sh_ship:
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV], ax
     mov ax, [rrshp_rsv + bx + 2]
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV + 2], ax
-    shr bx, 1
+    shr bx, 1                       ; ...and its TANKS full (RR_ABI 72:
+    mov ax, [rrshp_tank + bx]       ; rrship.ship_fresh)
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_SFUEL], ah
     shr bx, 1
     mov ah, bl
     pop bx
@@ -2169,7 +2239,7 @@ sh_ship:
     mov al, [es:FS_pflare]
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
-    ret
+    jmp rd_reprieve                 ; (a REPRIEVE spent: its slot EMPTY)
 
 ; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
 ; RRMT_SYS a system visited, _JUMP a lane, _KILL a kill, _WIN REGULUS;
@@ -2711,6 +2781,7 @@ sh_ngo:
     call sh_nlocked                 ; (CF: locked - taken in debug mode)
     sbb al, al
     mov [sh_nlk], al
+    mov byte [sh_dkq], SH_DKWAIT    ; (and then docked)
     mov byte [sh_rnq], 1            ; the slot's save owed - made in the
     push es                         ; system's FIRST frame, the view held
     mov es, [rr_ctx + RRC_SDS]      ; under LOADING... till then (19.7)
@@ -3082,6 +3153,7 @@ sh_dec:
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
     mov byte [sh_rnq], 0
+    mov byte [sh_dkq], SH_DKWAIT    ; (docked when it was saved docked)
     call sh_vfree
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
@@ -3309,7 +3381,9 @@ sh_save:
     test al, 80h                    ; EVT_LANE (18.20): (80h | length) |
     jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
     cmp al, FEVT_PSTAT              ; EVT_PSTAT (RR_ABI 38): FLT's (0, 6) and
-    je .pst                         ; 22 records of two bytes
+    je .pst                         ; 24 records of two bytes
+    cmp al, FEVT_REFIT              ; EVT_REFIT (RR_ABI 72): STN's (0, 10) and
+    je .rft                         ; 5 records of two bytes
     cmp al, FEVT_RELOAD             ; EVT_RELOAD (RR_SIMVER 30): (0, 11 | a)
     je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
@@ -3332,17 +3406,25 @@ sh_save:
     inc si
     movsw
     pop ds
-    jmp short .rec
-.pst:                               ; -> (0, 6, 44, the block)
+    jmp .rec
+.rft:                               ; -> (0, 10, 10, the values)
+    mov ah, FEVT_REFIT
+    mov cx, 5
+    jmp short .pw0
+.pst:                               ; -> (0, 6, 48, the block)
+    mov ah, FEVT_PSTAT
+    mov cx, FSS_SIZE / 2
+.pw0:
     xor al, al
-    stosb
-    mov al, FEVT_PSTAT
-    stosb
-    mov al, FSS_SIZE
+    stosw
+    mov al, cl
+    shl al, 1
     stosb
     mov si, [sh_rp]
-    add word [sh_rp], FSS_SIZE / 2 * 3
-    mov cx, FSS_SIZE / 2
+    mov ax, cx
+    add ax, cx
+    add ax, cx
+    add [sh_rp], ax
     push ds
     mov ds, [rr_ctx + RRC_STATE]
 .pw:
@@ -3934,6 +4016,9 @@ sh_bar:
     ret
 
 %include "rrshlpg.inc"
+%define RD_REPONLY                  ; (rrderive.inc's rd_reprieve alone, and
+%include "rrdtab.inc"               ; the derivation's tables it reads)
+%include "rrderive.inc"
 
 ; =============================================================================
 ; data
@@ -4423,6 +4508,7 @@ SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
                                     ; wait (1, 2: frames; 0 drawn)
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
 SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
+SV sh_dkq, 1                        ; a run's start DOCKED owed (RR_ABI 72)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
 SV sh_rl2, 44
     RR_MODULE_END SB

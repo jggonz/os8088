@@ -24,7 +24,8 @@ out of TABLES):
 Then (CGA only) Enter through to the seed, debug mode on (RRO_DEBUG poked):
 the seed page's keys line, C 0 D E typed, and Enter: the run starts as WREN,
 and its first save writes rrship.new_run's pilot, credits (500), arrival
-step and cargo into slot 1.
+step and cargo into slot 1 - its tanks full and DOCKED at the home system's
+first station (RR_ABI 72), then the STATION screen.
 
 Red (by hand): the pilot row's portrait a cell to the left; a locked class
 taken without debug mode (step 3's Enter moves on); sh_nrun3 not called
@@ -171,12 +172,22 @@ def run_leg(m, p, SH, fnt, cmp):
         return
     _g, blk, _ = S.new_run(0, 0, 0xC0DE, S.meta_new())
     run = r["run"]
-    for f in ("run_bg", "run_credits", "run_intro", "run_hold"):
-        a, n = S.run3_at(f), {"run_bg": 1, "run_credits": 4, "run_intro": 1, "run_hold": 2 * S.CELLS}[f]
+    for f in ("run_bg", "run_credits", "run_intro", "run_hold", "run_dock"):
+        a, n = (S.run3_at("run_flags") + 1 if f == "run_dock" else S.run3_at(f),
+                {"run_bg": 1, "run_credits": 4, "run_intro": 1, "run_hold": 2 * S.CELLS, "run_dock": 1}[f])
         check(run[a:a + n] == blk[a:a + n], "the run's first save: %s %s (rrship.new_run %s)"
               % (f, run[a:a + n][:8].hex(), blk[a:a + n][:8].hex()))
     sh = S.ship_unpack(run[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
     check(sh["cls"] == 0, "the run flies WREN (%d)" % sh["cls"])
+    check((sh["jfuel"], sh["sfuel"]) == (S.JTANK[0], S.STANK[0]),
+          "the run's first save: the tanks %d, %d (want full: %d, %d - RR_ABI 72)"
+          % (sh["jfuel"], sh["sfuel"], S.JTANK[0], S.STANK[0]))
+    try:                                # NEW RUN starts DOCKED (RR_ABI 72)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "docked", 20.0)
+    except M.MartyError:
+        pass
+    check(p.block()["mode"] == K["RRMO_STATION"], "NEW RUN after its save: mode %d (want "
+          "STATION: a run starts docked)" % p.block()["mode"])
 
 
 def main(argv):
