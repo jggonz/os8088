@@ -60,6 +60,11 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      The MASTIFF's enemy carries a PIERCE (19.2.1, 0 on every weapon
      today) so FLT's armour step less it is compared too (a fifth red arm).
      The SYSTEM leg's spawned gunship comes at tier 3 (FLT's fl_tier).
+     THE NEW HULLS (RR_SIMVER 26, REGULUS-SPEC 19.9): the PILGRIM fights a
+     CUTTER, the ATLAS a FRIGATE and the MAGPIE a PICKET, each named by the
+     record; the CORSAIR's record names a PIRATE FIGHTER at tier 3 and FLT
+     PROMOTES it to a CUTTER (fs_eup, no draw) - its red arm is the
+     reference without the promotion, and the leg checks the class flown.
 
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
@@ -495,13 +500,19 @@ def system(m, p, tag):
     mailbox(p, K["RRMB_HOST"], 0)
 
 
-# THE EIGHT CLASSES (3c): (class, enemy, seed, the enemy's tier), and the
+# THE EIGHT CLASSES (3c): (class, enemy, seed, the enemy's tier[, its
+# faction: RR_SIMVER 26's promotion]), and the
 # script: (input, ticks, the link's poke before the step - None, ("route",
 # presses) or ("cargo", tonnes)); the poke is taken at the END of the step's
 # first tick (fl_link), so the reference applies it after one tick
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 1, 25, 5), (5, 1, 26, 7), (6, 1, 28, 1), (7, 1, 29, 2))
+           (4, 3, 27, 5), (5, 5, 26, 7), (6, 1, 28, 1), (7, 4, 31, 2))
+# THE PROMOTION (3c, RR_SIMVER 26): (class, the record's ship, faction,
+# tier, the class FLT must spawn) - every ENEMY_UP row at its threshold, one
+# a tier under it and one of a faction with no row
+PROMOTE = ((2, 0, 3, 3, "cutter"), (0, 0, 4, 2, "picket"), (3, 1, 4, 3, "frigate"),
+           (1, 1, 4, 2, "gunship"), (4, 0, 1, 7, "fighter"))
 CSCRIPT = ((I.IN_FIRE1 | I.IN_FIRE2, 40, None),
            (I.IN_FIRE1 | I.IN_FIRE2, 40, ("route", 1)),
            (I.IN_PITCH_UP | I.IN_FIRE2 | I.IN_FIRE1, 30, ("cargo", 160)),
@@ -509,12 +520,13 @@ CSCRIPT = ((I.IN_FIRE1 | I.IN_FIRE2, 40, None),
            (I.IN_YAW_L | I.IN_FIRE1, 50, None))
 
 
-def cls_start(k, en, seed, tier):
+def cls_start(k, en, seed, tier, fac=0):
     """A class's fight start: rrsim.new_state, the enemy spawned again at
-    `tier` (take_spawn: the tier rule), both shields low."""
+    `tier` (take_spawn: the tier rule; a faction's promotion), both shields
+    low."""
     st = I.new_state(k, I.SHIP_NAMES[en], seed)
     I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
-                   (0, 0, 1800), 0, tier)
+                   (0, 0, 1800), fac, tier)
     I.take_spawn(st)
     st.pshield, st.eshield = 12, 4
     if k == 3:                      # PIERCE (19.2.1): today's weapons have
@@ -557,9 +569,12 @@ def classes(m, p, tag):
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg, sseg = d["segs"]["STATE"], d["segs"]["SCENE"]
-    for k, en, seed, tier in CLASSES:
-        what = "%s: %s v %s (tier %d)" % (tag, rrship.CLASS_NAMES[k], I.SHIP_NAMES[en], tier)
-        st0 = cls_start(k, en, seed, tier)
+    for row in CLASSES:
+        k, en, seed, tier = row[:4]
+        fac = row[4] if len(row) > 4 else 0
+        what = "%s: %s v %s (tier %d, faction %d)" % (tag, rrship.CLASS_NAMES[k],
+                                                      I.SHIP_NAMES[en], tier, fac)
+        st0 = cls_start(k, en, seed, tier, fac)
         scen = bytes([k, en]) + struct.pack("<H", seed) + \
             bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
         _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
@@ -616,6 +631,61 @@ def classes(m, p, tag):
               "ring replays with its events" % (what, fin.tick - st0.tick,
                                                 I.ROUTE_NAMES[fin.proute],
                                                 fin.pstat.armour, fin.estat.armour),
+              flush=True)
+    mailbox(p, K["RRMB_HOST"], 0)
+
+
+def promotions(m, p, tag):
+    """3c's promotion (RR_SIMVER 26): a start with the spawn record PENDING
+    (a row's ship, a faction, a tier), loaded, and the guest's own first tick
+    takes it (fl_tspawn, fs_eup) - the blocks equal rrsim's after 1 and 40
+    ticks, and the enemy flies the class ENEMY_UP names. Red arm: the
+    reference without the table spawns another block."""
+    import rrship
+    mailbox(p, K["RRMB_HOST"], 1)
+    if p.block()["mode"] != K["RRMO_FLIGHT"]:
+        p.mode("FLIGHT")
+    d, _ = state_block(m, p)
+    seg = d["segs"]["STATE"]
+    for k, en, fac, tier, want_nm in PROMOTE:
+        what = "%s: promotion: %s, a %s row of faction %d at tier %d" % (
+            tag, rrship.CLASS_NAMES[k], I.SHIP_NAMES[en], fac, tier)
+        st0 = I.new_state(k, I.SHIP_NAMES[en], 31 + k)
+        I.spawn_record(st0, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
+                       (300, -200, 2600), fac, tier)
+        scen = bytes([k, en]) + struct.pack("<H", 31 + k) + \
+            bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
+        _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
+        mailbox(p, K["RRMB_STEP"], 0, 1)        # the LOAD tick: no tick
+        ref = st0.copy()
+        ok = True
+        for inp, cnt in ((0, 1), (I.IN_FIRE1 | I.IN_YAW_L, 39)):
+            for _ in range(cnt):
+                I.tick(ref, inp)
+            mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
+            _, st = state_block(m, p)
+            w = I.pack(ref) + bytes(ref.nav)
+            if not check(blocks(st) == w, "%s: after %d ticks the blocks differ "
+                         "from rrsim's at %s" % (what, cnt, _diff(blocks(st), w))):
+                ok = False
+                break
+        if not ok:
+            continue
+        check(ref.estat.model == I.ENEMY_SHIPS[want_nm]["model"] and ref.flags & I.SF_ENEMY,
+              "%s: the reference spawned model %d, not the %s" % (what, ref.estat.model, want_nm))
+        if want_nm != I.SHIP_NAMES[en]:
+            keep = I.ENEMY_UP           # RED ARM: no table, another ship
+            I.ENEMY_UP = {}
+            try:
+                red = st0.copy()
+                I.tick(red, 0)
+            finally:
+                I.ENEMY_UP = keep
+            one = st0.copy()
+            I.tick(one, 0)
+            check(I.pack(red) != I.pack(one), "%s: red arm: the reference "
+                  "without ENEMY_UP spawns the same block" % what)
+        print("regulusflight: %s: the guest spawned the %s, 40 ticks equal" % (what, want_nm),
               flush=True)
     mailbox(p, K["RRMB_HOST"], 0)
 
@@ -684,6 +754,7 @@ def one(tag, machine, fsxm):
                    "FLT in slot W1", 10.0)
         fight(m, p, tag)
         classes(m, p, tag)
+        promotions(m, p, tag)
         system(m, p, tag)
         # the control for the desktop compare below: the fight's screen is
         # NOT the desktop, so an fbuf that stopped following the card fails

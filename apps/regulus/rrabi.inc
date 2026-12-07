@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 57          ; the spine refuses a module built with another
+RR_ABI          equ 62          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -187,11 +187,31 @@ RR_ABI          equ 57          ; the spine refuses a module built with another
                                 ; name, out of the enemy's words); RRDF_VHOLD
                                 ; (NEW RUN's first save under LOADING, 13.2.1)
                                 ; (built as 50, renumbered at the merge onto 53)
-                                ; (55, 56 other waves'); 57: THE STATIONS
+                                ; (55-57 other waves')
+                                ; 58: THE SHIP HULLS (built as 47, renumbered at
+                                ; the merge onto 54) (REGULUS-SPEC 11.6.1,
+                                ; 19.9): prop ids 30-37 in the PROPS part,
+                                ; RRP_KB 15, RRP_OFF 17408 (the TEXT 7KB:
+                                ; RR_TEXT_MAX, NVP_SAVE 7168) and
+                                ; RR_MODELS_KB 37, RRP_SHIP0, the enemy
+                                ; table's new rows (RR_SIMVER 26)
+                                ; 59: THE TEXT TOPICS AND THE NEW RUN PAGES
+                                ; (built as 55 and 56, merged onto 58):
+                                ; 55: THE TEXT TOPICS
+                                ; (REGULUS-SPEC 19.11, Wave H3) - RRI_TOPIC
+                                ; and RRI_TREAD (RRI_SIZE 28), the mode
+                                ; rows' topic byte (RRTP_*), four TOPIC parts
+                                ; after the composers (RR_ROW_TOPIC);
+                                ; 56: THE NEW RUN PAGES (REGULUS-SPEC 15.10,
+                                ; Wave H5) - RRSV_TOPIC (RRSV_COUNT 26),
+                                ; THE TOPIC STORE (RRI_TOK, RRI_TCOPY, RRI_TSSEG:
+                                ; RRI_SIZE 32; the part table's last row)
+                                ; (60, 61 other waves'); 62: THE STATIONS
                                 ; (REGULUS-SPEC 19.18) - the link's RRSL_STN
                                 ; (the station's POI + 1) and RRSL_REFIT (the
                                 ; ship record changed while docked), RRSL_SIZE
                                 ; 23; RRSS_JFUEL, RRSS_OUTFIT, RRSS_MARKET
+                                ; (built as 57, renumbered at the merge onto 59)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -275,7 +295,7 @@ RR_NSEG         equ 5
                                 ; module may depend on it.
 RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 33          ; agents that own those modules. (SCENE is
+RR_MODELS_KB    equ 37          ; agents that own those modules. (SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -682,8 +702,11 @@ RRMDL_COUNT     equ 4
 ; grew 16 -> 28KB for it). R3D copies the blob a packet names into its GUEST
 ; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
 RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
-RRP_OFF         equ 16384       ; MODELS: the part's first byte
-RRP_KB          equ 12          ; ...its room to MODELS' end, the loader's
+RRP_SHIP0       equ 30          ; (RR_ABI 58) the SHIP HULLS' first id
+RRP_NSHIP       equ 8           ; ...wren pilgrim atlas lantern magpie cutter
+                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1)
+RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
+RRP_KB          equ 15          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
@@ -1132,7 +1155,13 @@ RRI_CEVICT      equ 20          ; dw images evicted to make room
 RRI_DOORS       equ 22          ; dw brackets entered since launch
 RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
                                 ;   copy, no read (REGULUS-SPEC 7.4, RR_ABI 34)
-RRI_SIZE        equ 26
+RRI_TOPIC       equ 26          ; db the TOPIC the window holds (RRK_*, 0
+                                ;   none: REGULUS-SPEC 19.11, RR_ABI 55)
+RRI_TREAD       equ 27          ; db topic parts read since launch (wraps)
+RRI_TOK         equ 28          ; db THE TOPIC STORE's: a bit a topic it holds
+RRI_TCOPY       equ 29          ; db copies out of it into the window (wraps)
+RRI_TSSEG       equ 30          ; dw its segment (a host reads the store there)
+RRI_SIZE        equ 32
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a
@@ -1168,7 +1197,13 @@ RRSV_RUN        equ 24          ; AL = an RRRQ_*, on the SELECTED slot
                                 ;   CF=1 none); SEL: DL = the slot 1..9
                                 ;   selected, nothing written; DEL: the slot
                                 ;   zeroed and written
-RRSV_COUNT      equ 25
+RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
+                                ;   it; CF=1 not - and with DL a LANDING byte
+                                ;   (not 0) inside the bracket, THE RETURN DOOR
+                                ;   is asked, which reads it (REGULUS-SPEC
+                                ;   19.11.2, RR_ABI 56). AL = 0: AX = the
+                                ;   landing kept, cleared (the caller's INIT)
+RRSV_COUNT      equ 26
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -1707,6 +1742,14 @@ RRMO_LANE       equ 10          ; a LANE between systems (18.20): NAV ticks
 RRMO_HOLD       equ 11          ; the INVENTORY in the view (STN, 19.13): no tick
 RRMO_STATION    equ 12          ; the STATION screen in the view (STN): no tick
 RR_NMODE        equ 13
+; a mode row's TOPIC byte (rr_modetop; REGULUS-SPEC 19.11, 19.13): the low
+; nibble a topic (RRK_*, 0 none) read into MODELS' topic window when the
+; row is set and the window holds another - at a door, or by the return
+; door from inside the bracket (a MISS)...
+RRTP_ID         equ 0Fh
+RRTP_SOFT       equ 40h         ; ...read at a door only: no return door for it
+RRTP_CLOB       equ 80h         ; the row's frames may write the window (SCR's
+                                ; save-under, NVP_SAVE): it holds no topic after
 ; the mode flags (the spine's rr_modeflg, a byte a row)
 RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules

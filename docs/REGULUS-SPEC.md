@@ -556,6 +556,9 @@ the debug block's `RRDB_INFO`):
 | 18 `RRI_CMISS` | dw loads it could not, inside a bracket: each a return door (7.4) |
 | 20 `RRI_CEVICT` | dw images evicted to make room |
 | 22 `RRI_DOORS` | dw brackets entered since launch |
+| 24 `RRI_CRES` | dw loads a resident PIN image answered (7.4) |
+| 26 `RRI_TOPIC` | db the TOPIC the window holds, 0 none (19.11, `RR_ABI` 55) |
+| 27 `RRI_TREAD` | db topic parts read since launch (wraps) |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -3315,6 +3318,51 @@ station-class prop, a prop beside a ship, held, an id past the directory,
 the empty object before a prop, the viewfinder - on all four cores, R3D's
 load count checked per scene (`regulusexact`); `regulusprops` flies to
 KESTREL's props and replays the flight's own packets.
+
+### 11.6.1 The ship hulls (`RR_ABI` 58, `RR_SIMVER` 26, 2026-12-07)
+
+The eight hulls of [REGULUS-SHIPS-ART](plans/REGULUS-SHIPS-ART.md)
+(`apps/regulus/models/ships/`) are PROPS: ids **30 to 37**, after the
+fourteen of 11.6, in `rrmodel.PROP_IDS` - `wren` 30, `pilgrim` 31, `atlas`
+32, `lantern` 33, `magpie` 34 (the player classes' own hulls), `cutter`
+35, `picket` 36, `frigate` 37 (enemy-only). `rrmodel.SHIP_FIRST` (30) is
+where the files move from `models/props/` to `models/ships/`
+(`rrmodel.prop_path`); their directory class is `RRPC_SHIP` (never grown,
+11.6), their bump `prop_bump` of the radius (`rrsim.MODEL_BUMP`, which no
+local object reads: no POI names a ship, NAV's `MDL_MAX` stays 29).
+`rrabi.inc`'s `RRP_SHIP0` 30 and `RRP_NSHIP` 8 name them for VID.
+
+**Memory: all eight resident, one part.** The PROPS part is 13,062 bytes
+(8,162 + 4,836 of blobs + 64 of directory; 8,374 packed), so its room
+`RRP_KB` 12 -> **15** (13,062 + the loader's 1,536 in 15,360: 762 spare).
+The scan text grew too (three enemy entries, 4,455 -> 5,144 bytes, past
+its 4,608), so the text's 6KB became 7KB: `RR_TEXT_MAX` and `NVP_SAVE`
+6,144 -> **7,168** (the console form's save-under keeps its 10,240 above
+it), `RRP_OFF` 16,384 -> **17,408**, `rrtext.MAXSIZE` 5,632. **MODELS 33
+-> 37KB, +4KB of the launch claim** (285KB of the 454 ceiling on the
+merged layout of `RR_ABI` 58: the PROPS 13,062 bytes in their 15,360, the
+cockpit's art buffer's 5KB after them). The
+cheaper scheme - only the models a system's spawn set can use, loaded at
+system entry - was weighed and NOT built: the eight are 4,836 bytes, the
+loader's room has to be there for the part anyway, and a per-system load
+would put a part read in a door that has none today for a saving of
+about 3KB. R3D is unchanged: one guest slot (11.6), a ship hull costs a
+copy and a conversion the first frame that names it (60-75k cycles, as a
+prop's).
+
+**One guest slot is enough** because a ship-hull enemy is only spawned
+by an INTERCEPTION, which is in open space with no local object (18.25),
+and a Skirmish has no prop (its area's station is R3D's own); a ship hull
+as a POI's local object is refused by NAV (`MDL_MAX`). The day a prop
+ENEMY meets a prop LOCAL OBJECT (a guard at a station), the second slot of
+19.9 is owed first.
+
+**Drawn as a target** (VID, the three builds): `vid_names` holds a
+7-cell name for each (12 names, 84 bytes; a model past them '-------'),
+and the scan text has CUTTER, PICKET and FRIGATE (`rrtext.SHIPS` by
+model id). A civil hull has no scan entry: S on one answers NO REPLY.
+
+**What each costs in flight** is 19.9.1's table.
 
 ## 12. The simulation (FLT) and STATE
 
@@ -7495,6 +7543,74 @@ one, and the cut stayed through every later state (each key redraws only
 what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
+
+### 15.10 NEW RUN's pages (as built, Wave H5, `RR_ABI` 56)
+
+*Supersedes the seed page of 18.17 and REGULUS-SHIPS-PLAN H-S6 to H-S11's
+page list; 19.7.1's NEW RUN's save is amended below.* Enter on the title's
+NEW RUN opens **one row-table page, `sh_pg_nr`, of five STEPS** (so a step
+changes only the cells that differ, 15.8): **THE EXCHANGE** (the Crown
+Exchange, a stub: the coin and the slot's CROWNS, its two lines), **YOUR
+SHIP** (the eight classes in CLASS order by Left and Right; a class the
+slot's META has not unlocked shows `LOCKED 300 CROWNS` - the price
+`rrship.CLASSES`' `unlock`, `rrshp_unlock` - and its Enter says `THE
+EXCHANGE UNLOCKS IT` on the foot bar), **YOUR PILOT** (the pilots,
+`rrship.BACKGROUNDS`, and one more card that waits for art: NO PILOT's
+frame, `NO PILOT YET`, whose Enter says `NO PILOT HERE YET`), **PERKS** (a
+stub: `PERK SLOTS 0`) and **THE GALAXY** (the seed). Enter goes on, **Esc
+steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
+last class if unlocked (else WREN) and its last pilot.
+
+**The page** is Layout A's (15.9): the step's heading where the title is
+(at its scale, a crown each side, every heading padded to 12 so the row
+keeps its length), FOUR CARD ROWS where the licence card is - each the
+portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
+frame for the empty card, blank elsewhere), a blank, then the line: row 0
+the step's HEADER (the coin and CROWNS; the class's name and its role, or
+LOCKED and the price; the pilot's name and his line; `GALAXY 2A17`), rows
+1-3 the entry's first three lines - the FOOT BAR (the step's keys, a
+message, or `GENERATING...`) and the PLATE in the view, the chosen class's
+name and bars, the class turning behind it. The words are the SHIPS topic's
+(19.11), copied at each step out of MODELS' window (`sh_nrprep`, through
+`RRSV_TOPIC`, a copy out of the store) in the card's form: narrow 34 on
+320-wide cards, wide 57 on Hercules - 6 + 1 + 57 cells is SHL's line buffer
+(`SH_LMAX` 64; at 58 the 65th glyph overwrote the first cell's attribute,
+which the row's Hercules check found). `rrtext.py` holds every SHIPS entry
+to the page: title, two blanks and sub inside the narrow width, at most
+three narrow lines. `tools/rrtitle.py`'s `newrun_rows` is the model.
+
+**The seed** is ROLLED off the tick counter as the pages open (SETUP's R
+rule, `sh_hexkey`); in **DEBUG mode** (`RRO_DEBUG`, read as the pages open)
+it is not rolled - SHL's last seed stays - and 0-F type it on THE GALAXY
+(its keys line `0-F SEED  ENTER LAUNCH  ESC BACK`), and a locked class may
+be taken. Not built of H-S11: the title's `DEBUG` corner and Shift+F10
+turning it on.
+
+**Enter on THE GALAXY** starts the run as before (`GENERATING...`, the
+view held under LOADING, `RRSNF_RUN`) flying the chosen class
+(`RRSN_PLAYER`). **NEW RUN's save** (19.7.1, the system's first frame) now
+writes, before the slot's META is marked (`sh_nrun3`, `rrship.new_run`):
+`run_bg` the pilot, `run_credits` the pilot's (500, `rrshp_bgcr`),
+`run_intro` 1 (the tutorial due) or 2 once META has shown it, the pilot's
+cargo in the class's hold (`rrshp_bghold`: `hold_put`'s cells, FOOD 4 and
+EFFECTS 1 for VANCE), and `RRRNF_DEBUG` when a locked class was taken in
+debug mode - *moved from 19.6*: the flag marks a run that NEEDS the pass,
+not every run begun in debug mode, so the fence's rule is what it guards.
+META's `last_class` and `last_bg` follow, as before. The licence card names
+the one pilot there is; with a second pilot's art it reads `last_bg`.
+
+**Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
+slot): the page opened from the title **405 ms CGA, 602 ms Hercules, 605
+ms VGA** (one frame drawing; the plan's budget 0.6 s); a step or a choice
+**115-165 ms CGA, 132-207 Hercules, 123-243 VGA**; Esc to the title 428 /
+598 / 640 ms. Transient pixels outside the view: **0 on CGA and Hercules**
+at every step; on VGA (mode 0Dh, plane by plane) 124 at the open, 0-76 at a
+step, 178 back to the title - the title's own open's kind (15.9.5).
+
+**Rows**: `regulus-newrun` (every step on three adapters pixel for pixel,
+the refusals, the run and its first save), and the NEW RUN paths of
+`regulusgen.py`'s rows and `regulusmega` re-pathed: `nr_pages` turns debug
+mode on (the seed stays 2A17) and Enters through the four steps.
 
 ## 16. The debugger (DBG, slot X1)
 
@@ -12794,20 +12910,21 @@ energy 380, a weak beam W(2, 16, 9, 18, area 12) and bolt W(8, 40, 22, 30,
 3 flares, drive 120, 60 t, 12 cells, 400 CROWNS. Their holds are the art's proved masks (LANTERN 2 x 2, `00000303h`;
 MAGPIE 4 x 3, `000F0F0Fh`); their hulls are finished
 (`models/ships/lantern.rrm`, `magpie.rrm`), not yet wired.
-**Placeholder models until the hulls are wired (H5):** WREN and MAGPIE
-show R3D's FIGHTER (0), PILGRIM and ATLAS the GUNSHIP (1), LANTERN the
-RAIDER (2) - on the title and SETUP only (`rrship.MDL_PLACEHOLDER`; the
-block's `model` byte carries it, so no 0FFh reaches R3D). No class colour
+**The hulls are wired (`RR_SIMVER` 26, `RR_ABI` 58, 11.6.1):** WREN,
+PILGRIM, ATLAS, LANTERN and MAGPIE carry their own hulls' PROPS ids 30-34
+(`rrship.MDL_HULL`; the block's `model` byte), drawn on SETUP from R3D's
+guest slot. (From H2 until then they showed a PLACEHOLDER of R3D's own:
+WREN and MAGPIE the FIGHTER, PILGRIM and ATLAS the GUNSHIP, LANTERN the
+RAIDER.) No class colour
 is baked anywhere (colours will be per faction). A class row holds its preset stat fields
 (19.2's names), its two mounts (`rrsim.W`), `dmg_bonus` (/256), `mass`
 (t), its hold `mask` (19.4) and its `unlock` cost in CROWNS. The table is
 REGULUS-SHIPS-PLAN 3.2's; `rrship.py table` prints it derived.
 
 **Models.** CORSAIR, MASTIFF and KITE fly R3D's own fighter, gunship and
-raider. WREN, PILGRIM and ATLAS have their own hulls
-(`apps/regulus/models/ships/`, REGULUS-SHIPS-ART 1), not yet wired: their
-`model` is 0FFh (`rrship.MDL_UNWIRED`) until the wave that gives them
-prop ids (H5). **A player's own model is never drawn in the cockpit
+raider. WREN, PILGRIM, ATLAS, LANTERN and MAGPIE fly their own hulls
+(`apps/regulus/models/ships/`, REGULUS-SHIPS-ART 1), PROPS ids 30-34
+since `RR_SIMVER` 26 (11.6.1). **A player's own model is never drawn in the cockpit
 view**: the view is first person, and the player's hull appears only on
 the title, on ship select (R3D's guest slot, one object, one load a class
 change) and as the inventory's OUTLINE (polygons, 19.14 - no R3D). So in
@@ -13367,8 +13484,9 @@ beside a prop station or gate (a guard, traffic) is the case that needs
 the slot lifted first. Lifting it costs a **second guest slot** (about 1KB
 of R3D bss and 150 bytes of code in each of its four builds: recommended)
 or moving the hulls into R3D's own models (about 560 bytes each in all
-four builds, past 39KB for R3DK). This phase spawns only today's three,
-which are R3D's own.
+four builds, past 39KB for R3DK). *As built (`RR_SIMVER` 26):* the slot
+is still one - the three new enemies are spawned only by interceptions,
+in open space (11.6.1).
 
 **The PILOT** (`RR_SIMVER` 24, 12.8.1, 13.5.2): beside the row's ship,
 profile and faction and the node's tier, the spawn record carries who flies
@@ -13376,6 +13494,115 @@ it - `rrnav.pilot_for(faction, tier)`, a table by faction banded by tier
 (one row today: KRAG), chosen without a draw. The pilot is a property of the
 spawned enemy, not of its class or profile: two gunships may have two
 pilots, and adding a pilot changes no tick.
+
+### 19.9.1 The new enemies, the promotion, the civil rows (`RR_SIMVER` 26)
+
+**The table** (`rrsim.SHIP_NAMES`, the spawn record's ship byte; FLT's
+`fs_eship0..10`, SHL's copy for its bars): rows 0-2 today's fighter,
+gunship, raider; **3 CUTTER, 4 PICKET, 5 FRIGATE**, the enemies on the
+art's three enemy hulls (`rrsim.ENEMY_N` 6: SETUP's ENEMY row offers the
+six, `FS_NENEMY`); then **6-10 the CIVIL rows** - `wren`, `pilgrim`,
+`atlas`, `lantern`, `magpie` on the player classes' hulls (`rrsim._civil`:
+a trader's beam, the raider's AI profile, which flees below half hull).
+No table spawns a civil row yet (REGULUS-SHIPS-PLAN has no trader NPC); a
+spawn record CAN name one, and a Skirmish's FLT flies it if poked. KITE,
+CORSAIR and MASTIFF's hulls are rows 2, 0 and 1. Tier 0 numbers (the tier
+rule scales them like every row):
+
+| row | hull | speed | accel | turn (duty) | shield | hull | armour | mounts | flares | hit r | AI profile |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 fighter | R3D 0 | 3100 | 48 | `EE` 128 | 200 | 160 | 0 | beam 5 / missile x2 | 2 | 20 | 0 |
+| 1 gunship | R3D 1 | 2000 | 24 | `B6` 107 | 260 | 260 | 0 | bolt 19 / missile x2 | 3 | 30 | 1 |
+| 2 raider | R3D 2 | 3600 | 60 | `B6` 107 | 150 | 130 | 0 | beam 5 / bolt 16 | 3 | 18 | 2 |
+| **3 cutter** | 35 | 3400 | 56 | `EE` 128 | 180 | 170 | 16 | beam 6 / missile x2 | 3 | 20 | 0 |
+| **4 picket** | 36 | 3800 | 64 | `FF` 171 | 240 | 110 | 24 | beam 4 / bolt 14 | 1 | 16 | 0 |
+| **5 frigate** | 37 | 1800 | 20 | `92` 64 | 340 | 340 | 40 | bolt 22 / missile x3 | 4 | 32 | 1 |
+
+The mounts are rows of the one weapon table, tuned: `rrship.ENEMY_FITS`
+rows 3-10 (FLINT, SAKER and LURCHER with the enemy's tuning over them, as
+the first three rows are), from which FLT's and SHL's presets are built;
+`rrsim.EWEAPON` is the host's copy, held equal by rrship's selfcheck. At tier 7
+a frigate is hull and shield 637, armour 96 and a 31-point bolt.
+
+**The promotion** (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
+and `fs_eup`): an encounter row still names fighter, gunship or raider;
+when the spawn is TAKEN, the record's faction and tier promote it - no
+draw, so an interception's three draws and every recording below the
+thresholds are what they were:
+
+| faction | row | from tier | becomes |
+|---|---|---|---|
+| PIRATES (3) | fighter | 2 | CUTTER |
+| LANE GUARD (4) | fighter | 2 | PICKET |
+| LANE GUARD (4) | gunship | 3 | FRIGATE |
+
+KESTREL (tier 0) and SETUP's SYS (tier 1) spawn exactly what they did; a
+Skirmish's record has faction 0. FLT's table is `FUP_NFAC` (5) x 3 rows
+of (db from tier, db class), 30 bytes, and the code 38 bytes. The AI
+PROFILE stays the encounter row's.
+
+**The kill's field and loot** (12.10) are read by the dead ship's
+**profile** byte (`FSS_profile`), not its model: rows 0-2's model and
+profile are equal, so nothing flown before moves, and a hull of the PROPS
+reads its own kind's.
+
+**What changed in recordings:** `RR_SIMVER` 26 rewrote every
+`tests/regulus/*.rrc` header; the bodies of `wren-fighter-s6`,
+`lantern-raider-s8` and `magpie-gunship-s5` changed (the player's block
+carries its class's new `model` byte, so every checkpoint does), the
+other seven only in their version byte.
+
+**Measured** (MartyPC, `rrbench run` with `RRBENEMY` the row and
+`RRBRANGE` the sweep's centre - 650 hu near, 3,000 mid, 10,000 far - area
+0, 48 frames, the model swaying round the crosshair and turning,
+2026-12-07; 43 frames a run after the first four, which carry the guest
+slot's load; 99 runs). R3D's **`r3.mesh`** stage - the one object's faces
+and rows, thousands of cycles a frame, mean / worst tenth:
+
+| model | CGA near | CGA mid | CGA far | Herc near | Herc mid | Herc far | VGA near | VGA mid | VGA far |
+|---|---|---|---|---|---|---|---|---|---|
+| fighter | 116 / 136 | 77 / 85 | 35 / 45 | 158 / 191 | 102 / 112 | 44 / 57 | 115 / 134 | 75 / 83 | 35 / 45 |
+| gunship | 134 / 145 | 88 / 95 | 48 / 51 | 195 / 211 | 121 / 128 | 61 / 65 | 132 / 139 | 85 / 93 | 47 / 50 |
+| raider | 100 / 115 | 64 / 74 | 40 / 46 | 132 / 153 | 78 / 90 | 50 / 56 | 98 / 112 | 62 / 72 | 39 / 45 |
+| cutter | 100 / 113 | 55 / 67 | 43 / 49 | 133 / 154 | 71 / 88 | 55 / 62 | 99 / 110 | 54 / 66 | 43 / 50 |
+| picket | 97 / 107 | 78 / 82 | 32 / 38 | 128 / 137 | 99 / 102 | 39 / 44 | 97 / 104 | 77 / 81 | 31 / 38 |
+| frigate | 126 / 138 | 73 / 78 | 32 / 37 | 172 / 189 | 98 / 103 | 41 / 45 | 125 / 134 | 72 / 77 | 32 / 36 |
+| wren | 114 / 122 | 69 / 72 | 43 / 54 | 148 / 160 | 86 / 89 | 51 / 64 | 113 / 120 | 67 / 70 | 42 / 51 |
+| pilgrim | 112 / 128 | 71 / 78 | 46 / 56 | 151 / 172 | 91 / 102 | 56 / 68 | 110 / 126 | 70 / 76 | 45 / 54 |
+| atlas | 124 / 132 | 90 / 94 | 48 / 51 | 170 / 182 | 116 / 122 | 59 / 62 | 122 / 128 | 86 / 91 | 47 / 50 |
+| lantern | 98 / 111 | 64 / 80 | 41 / 49 | 125 / 141 | 80 / 101 | 50 / 60 | 97 / 108 | 63 / 80 | 40 / 48 |
+| magpie | 123 / 132 | 79 / 85 | 45 / 50 | 168 / 180 | 106 / 114 | 56 / 60 | 123 / 129 | 77 / 84 | 45 / 49 |
+
+`r3.xform` (the transform, `r3_turn` included) is 21-35k for every model
+at every range on every adapter - 2-3k more near than far, nothing by
+hull. The whole frame (`work`: the tick, FRAME, R3D, VID, SND; the bad
+scene's beams and bolts in it), mean / worst tenth:
+
+| model | CGA near | CGA mid | CGA far | Herc near | Herc mid | Herc far | VGA near | VGA mid | VGA far |
+|---|---|---|---|---|---|---|---|---|---|
+| fighter | 302 / 347 | 254 / 311 | 184 / 228 | 326 / 375 | 261 / 308 | 177 / 212 | 268 / 311 | 223 / 265 | 160 / 189 |
+| gunship | 330 / 377 | 270 / 327 | 198 / 244 | 370 / 410 | 281 / 319 | 196 / 233 | 288 / 325 | 237 / 280 | 173 / 198 |
+| raider | 281 / 332 | 239 / 301 | 187 / 236 | 294 / 335 | 231 / 274 | 181 / 223 | 251 / 290 | 210 / 245 | 165 / 193 |
+| cutter | 287 / 341 | 228 / 283 | 191 / 240 | 301 / 350 | 226 / 265 | 187 / 226 | 252 / 281 | 202 / 237 | 170 / 217 |
+| picket | 279 / 326 | 255 / 312 | 179 / 225 | 290 / 328 | 255 / 298 | 170 / 202 | 251 / 282 | 226 / 265 | 153 / 175 |
+| frigate | 317 / 365 | 252 / 299 | 181 / 224 | 342 / 384 | 259 / 304 | 172 / 203 | 280 / 320 | 224 / 272 | 158 / 192 |
+| wren | 294 / 335 | 242 / 294 | 189 / 239 | 313 / 354 | 241 / 285 | 186 / 222 | 265 / 309 | 214 / 248 | 166 / 202 |
+| pilgrim | 297 / 346 | 247 / 302 | 194 / 239 | 318 / 356 | 246 / 290 | 188 / 221 | 264 / 296 | 218 / 258 | 169 / 200 |
+| atlas | 315 / 359 | 269 / 319 | 198 / 241 | 340 / 376 | 277 / 322 | 193 / 225 | 280 / 326 | 238 / 279 | 177 / 210 |
+| lantern | 281 / 330 | 243 / 295 | 187 / 234 | 288 / 331 | 237 / 270 | 181 / 215 | 250 / 291 | 214 / 247 | 163 / 195 |
+| magpie | 316 / 366 | 257 / 307 | 193 / 239 | 341 / 379 | 264 / 300 | 188 / 226 | 278 / 315 | 227 / 271 | 172 / 202 |
+
+**Against the budget** - the dearest hull flying before, the gunship, at
+the same level: every new hull's mesh mean and worst tenth are at or
+under it on every adapter, but the ATLAS at mid range (CGA 90 / 94
+against 88 / 95, VGA 86 / 91 against 85 / 93: its mean 1-2k over, its
+worst tenth under), and every new hull's whole frame is at or under the
+gunship's (the ATLAS mid on VGA 238 against 237 mean, 279 against 280
+worst). No hull was cut. The FRIGATE near is the dearest new one (126k on
+CGA, 172k on Hercules: the gunship 134k, 195k). Of the eight, only the
+LANTERN mid's worst tenth (80k CGA) stands out from its mean (64k): the
+dish face-on. (The near frame's whole is over the 318k CGA budget for
+every model, the gunship too: the bad scene's beams and bolts, 6.5.)
 
 ### 19.10 The pod
 
@@ -13440,6 +13667,106 @@ pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
   K5's prompt, as a module's.
 - Costs: **0 bytes of MODELS**, about 120 bytes of the spine, one part read
   at a door whose topic changed.
+
+#### 19.11.1 As built (Wave H3, `RR_ABI` 55)
+
+**The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
+into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
+**1 TUTOR** (the five tutorial pages, kind `PAGE`), **2 STORY** (the
+backstory conversation, kind `TALK`, id = background << 4 | step),
+**3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
+`PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
+by menu row). *Moved from the contract:* the background's (pilot's) card is
+in SHIPS, not STORY - every word the NEW RUN pages draw is in the one topic
+their row names, so the flow is one read; STORY holds only the conversation
+at the station. The format is the docstring's: `'RRK', 1`, dw size, db
+entries, db the id, db the NARROW and WIDE widths (each topic's file names
+its two: the 40-cell box and Hercules' wider one), an index of (kind, id,
+offset), then entries of pic, picid, title, sub, and paragraphs **wrapped
+on the host**: the text once, then a line-length list for each width (a
+line is the next n characters; the one space after it is the break). So a
+guest page draws lines and never wraps; `rrtext.unpack_topic` is the
+reference reader (the guest's walk) and `topic_page` an entry's lines.
+**Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
+keys read out of the spine's own `rr_keys` (a key moved there moves the
+words), the typed ones out of `TYPED` until the keyboard rework.
+**Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
+702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
+`TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
+(+4,451 packed: the four parts on their paragraphs and the spine's +250),
+**164 -> 168 of the 360KB disk's 354 clusters**.
+
+**The rows' topic byte** (`rr_modetop`, a byte by `RRMO_*`; `RRTP_*` in
+`rrabi.inc`): the low nibble a topic (0 none); **`RRTP_SOFT`** (40h) the
+row reads it at a door only - inside the bracket it goes without, no
+return door; **`RRTP_CLOB`** (80h) the row's frames may write the window
+(SCR's save-under, `NVP_SAVE`), so setting it leaves the window holding
+none. As built: TITLE `SHIPS | SOFT` (the first door, and every later
+door, reads it; the NEW RUN pages of H5 have their words with no read of
+their own unless a flight has used the window since), FLIGHT, SYSTEM,
+JUMP, MAP, DOCK, PANEL and LANE `CLOB`, every other row 0. HOLD and
+STATION name none yet: STN draws no topic text until H4/H7, and naming
+STATION there would make the first HOLD after any scan a return door for
+nothing.
+
+**The spine** (`rr_tpset` at the end of every `rr_setmode`, `rr_tpld`): a
+row naming a topic the window does not hold (`RRI_TOPIC`) reads it at a
+door - the part with `op_into` into `OSAPI_SEG`'s `SEG_SUB` of MODELS at
+`RRK_WIN` (6,144), room `RRK_ROOM` 10,240, after `rr_hush`; checked
+`'RRK'`, 1, its id and its own size - and inside the bracket either goes
+without (SOFT) or asks THE RETURN DOOR (counted in `RRI_CMISS`, `rr_redo`,
+`rr_quit`), which reads it as a module's miss does. **A read that fails
+fails nothing** (*moved from the contract*, which said K5): `RRI_TOPIC` 0,
+the page goes without its words as the panels go without the TEXT part,
+and `rr_tfail` keeps this door's bracket from coming back for the same
+topic (no door loop with the disk out). `RRI_TREAD` counts the reads.
+**What a miss costs** is a return door - 2.8-4.1 s measured (7.4) - not
+the contract's 0.4 s: the window is shared, so a topic read inside the
+bracket is a bracket left and entered again. The design keeps misses off
+the common paths (SOFT rows; one topic per screen family); a cache of the
+topics in RAM (about 5.4KB, the four unpacked) would make every topic a
+copy instead, at the owner's word (REGULUS-SHIPS-PLAN 7, Q14).
+
+Rows: `t_regulus_text` (the host reference, its red arms) and
+`regulus-topic` (19.11.2's store and the window on the CGA 5150).
+
+#### 19.11.2 The TOPIC STORE (Wave H5's first step, `RR_ABI` 56)
+
+*Supersedes 19.11.1's misses* - the manager's decision of 2026-12-07,
+PROVISIONAL until the owner answers REGULUS-SHIPS-PLAN Q14: **the topics
+are held in RAM**, so a topic change inside the game is a memory copy,
+never a return door. The store is the part table's LAST row, an `OP_ZERO`
+scratch row of `RR_TOPICS_KB`, DERIVED by `tools/rrbudget.py` from
+`rrtext.py`'s `RRK_STORE` (every topic part on its paragraph, at
+`RRK_T<id>_OFF`; no fixed cap) and counted in the launch claim; rrbudget
+WARNS (a `WATCH` line) when the topics pass **12KB**, so the choice is
+revisited before mission and story text grows it. Its segment is
+`rr_tsseg` (a word of `rr_rlist`, so a real-mode bracket reaches it at
+its paragraph; `RRI_TSSEG` for a host).
+
+- **Filled at a door** (`rr_tsfill`, after `rr_artld`): every topic the
+  store lacks (`RRI_TOK`, a bit a topic) is read through the window by
+  `rr_tpld` and copied in - the first door reads all four (+4 reads), a
+  later door none. The door read stays the way the words get there.
+- **A mode set** (`rr_tpset`) or `RRSV_TOPIC` wanting a topic the window
+  does not hold copies it out of the store (`rr_tpcopy`, `rep movsw`,
+  `RRI_TCOPY` counted) - inside any bracket, on any kernel. Only a topic
+  the store could not read (the disk out at the door) is still a miss:
+  a SOFT row goes without, any other row asks the return door once
+  (`rr_tfail`).
+- **HOLD and STATION name STATION now** (a 550-byte copy at the open).
+- Measured: `RR_TOPICS_KB` 5 (4,336 bytes), the launch claim 263 -> 268KB
+  and with the spine 285 of the 454 ceiling (headroom 169KB);
+  `regulus-topic` holds the store byte for byte at the first door (four
+  reads, `RRI_TOK` 0Fh), the window none after a FLIGHT, SHIPS by a copy
+  on the title inside the bracket (no read, no miss, no door), and no read
+  at a later door.
+
+**`RRSV_TOPIC`** (25, `RR_ABI` 56): AL = a topic - CF=0 the window holds
+it (a copy out of the store first if need be); CF=1 not, and with DL a
+non-zero LANDING byte inside the bracket the return door is asked (it
+reads the topic, `rr_twant`) and DL kept for the caller; AL = 0 returns the
+landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 
 ### 19.12 Keys (amends 17.5)
 
@@ -14054,7 +14381,7 @@ write window on 512-, 1,024-, 2,048- and 4,096-byte clusters - plus `rrsim
 --selfcheck` in layout 22 (the whole of it). The guest rows are
 REGULUS-SHIPS-PLAN 6.2's, for the waves that build the guest.
 
-### 19.18 Stations in general: the record, the services, OUTFIT, the market (`RR_ABI` 57)
+### 19.18 Stations in general: the record, the services, OUTFIT, the market (`RR_ABI` 62)
 
 The owner: *"Stations will offer varying sets of services; and you
 shouldn't have these options when not at a station, so only on a
@@ -14071,7 +14398,7 @@ by STN at every open (`st_srec`; `rrship.sys_station`, `station_rec`) -
 nothing new is stored, no generator module is called and no `GENVER`
 moves. The inputs: the record's seed (bytes 10-11) and danger tier (byte
 13, at most 7); the station's POI - **the link's `RRSL_STN`** (byte 21,
-`RR_ABI` 57: the POI + 1, written by whoever opens STATION; 0 the record's
+`RR_ABI` 62: the POI + 1, written by whoever opens STATION; 0 the record's
 first `K_STATION`), its model (POI byte 8) and faction (byte 10), its name
 (the record's name table); and HOME - the run's node is its home node
 (`RRRN_GAL` + 1) and this is the record's first station. A POI that is not

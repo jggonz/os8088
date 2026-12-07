@@ -1,0 +1,101 @@
+# Regulus Run - the SHIPS topic (REGULUS-SPEC 19.11, 15.10): the words of
+# the NEW RUN pages (SHL, Wave H5) - the Crown Exchange's stub, the eight
+# classes, the pilots, the perks' stub and the galaxy seed. tools/rrtext.py
+# packs it into a TOPIC part the spine reads at a door into MODELS' topic
+# window.
+#
+# FORMAT (every topic file): `topic NAME`, `width NARROW WIDE` (the two
+# line lengths rrtext.py wraps every paragraph to), then entries: `entry
+# KIND ID`, `title`, `sub` (one line), `text` lines joined with one space
+# into a paragraph, `para` (the next paragraph; `para` twice is a blank
+# line), `pic face SIDE` (a portrait), `option LABEL -> OUTCOME`. {KEY} is a
+# key's name from rrtext.py's keys(). Upper case, ASCII 32..95.
+#
+# THE PAGES' LIMITS (rrtext.py checks them): a page shows an entry's TITLE
+# and SUB on one line (title, two blanks, sub: at most the narrow width -
+# 34 cells beside the portrait's column on a 320-wide card, 57 on Hercules:
+# SHL's line buffer, SH_LMAX 64, holds the portrait's 6, a blank and 57)
+# and its first THREE narrow lines; so a description is about 100
+# characters. FIRST DRAFT (2026-12-07): plain words for the owner to rewrite.
+
+topic SHIPS
+width 34 57
+
+entry STORE 0
+title THE CROWN EXCHANGE
+sub NOTHING FOR SALE YET
+text EVERY RUN PAYS CROWNS. SOON THE EXCHANGE SELLS
+text SHIPS AND PERKS THAT STAY WITH THE SLOT.
+
+entry CLASS 0
+title WREN
+sub STARTER - WORSE ON PURPOSE
+text A TIRED COURIER: THIN ARMOUR, A WEAK PLANT AND TWO MISSILES. IT
+text FIGHTS BADLY AND CARRIES LITTLE.
+
+entry CLASS 1
+title KITE
+sub RAIDER - FAST, FRAGILE
+text THE FASTEST HULL AND THE QUICKEST JUMP. IT TURNS ON A CROWN BUT
+text BREAKS LIKE PAPER. DODGE AND RUN.
+
+entry CLASS 2
+title CORSAIR
+sub FIGHTER - ALL ROUND
+text STRONG SHIELDS, A STEADY BEAM AND THREE MISSILES. TAKE IT WHEN YOU
+text DO NOT KNOW WHAT IS WAITING.
+
+entry CLASS 3
+title MASTIFF
+sub GUNSHIP - HITS HARD
+text HEAVY BOLTS, FOUR MISSILES, A QUARTER MORE DAMAGE, THICK
+text ARMOUR. SLOW TO TURN AND JUMP.
+
+entry CLASS 4
+title PILGRIM
+sub CARGO RUNNER
+text SIXTEEN CELLS OF HOLD, DECENT ARMOUR AND SHIELDS. IT CAN STILL
+text DOGFIGHT, JUST NOT WELL.
+
+entry CLASS 5
+title ATLAS
+sub FREIGHTER - BIG HOLD
+text 28 CELLS OF HOLD, THE HEAVIEST ARMOUR. SLOW, AND SLOWER
+text STILL WHEN FULL. NO DOGFIGHTER.
+
+entry CLASS 6
+title LANTERN
+sub SCOUT - SEES AHEAD
+text FAST, QUICK TO JUMP, THE WEAKEST GUNS. ITS SENSORS WILL READ
+text A LANE'S DANGER BEFORE THE JUMP.
+
+entry CLASS 7
+title MAGPIE
+sub SALVAGER
+text A MIDDLING FIGHTER WITH A MEDIUM HOLD. ITS GEAR TAKES HALF AGAIN
+text AS MUCH SCRAP OUT OF A WRECK.
+
+entry PILOT 0
+title VANCE
+sub DRIFTER - OWED
+pic face 0
+text HIS COMPANY FOLDED AND LEFT HIM A BORROWED SHIP, 500 CREDITS
+text AND A RUMOUR ABOUT REGULUS.
+
+entry PILOT 1
+title NO PILOT YET
+sub MORE ARRIVE LATER
+text NO OTHER PILOT HAS SIGNED ON. NEW PILOTS JOIN THE ROSTER WITH
+text THEIR PORTRAITS AND STORIES.
+
+entry PERKS 0
+title PERKS
+sub PERK SLOTS 0
+text THIS PILOT HAS NO PERK SLOTS. THE CROWN EXCHANGE SELLS PERKS AND
+text THE SLOTS TO CARRY THEM.
+
+entry SEED 0
+title GALAXY
+sub YOUR ROUTE TO REGULUS
+text THE SAME NUMBER GROWS THE SAME STARS. HOME IS AT THE MAP'S LEFT
+text EDGE, REGULUS AT ITS RIGHT.

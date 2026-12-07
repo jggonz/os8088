@@ -1323,9 +1323,15 @@ vid_format:
     mov si, vid_s_debris            ; 0FDh: a debris field
     cmp al, 0FDh
     je .c7
-    mov si, vid_s_none
     cmp al, RRMDL_COUNT
+    jb .nm7
+    mov si, vid_s_none              ; (RR_ABI 58) a ship hull of the PROPS
+    sub al, RRP_SHIP0 - RRMDL_COUNT ; (RRP_SHIP0 up) after R3D's own four;
+    cmp al, RRMDL_COUNT             ; any other id '-------'
+    jb .c7
+    cmp al, RRMDL_COUNT + RRP_NSHIP
     jae .c7
+.nm7:
     mov ah, 7
     mul ah
     add ax, vid_names
@@ -2537,8 +2543,10 @@ vid_c200:   dw 200
 vid_s_none: db '-------'
 vid_s_debris: db 'DEBRIS '         ; (7 cells, as vid_s_none: 13.5.1)
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
-%if ($ - vid_names) != RRMDL_COUNT * 7
- %error "vid_names: one 7-cell name per RRMDL_*"
+            db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE '
+            db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 58)
+%if ($ - vid_names) != (RRMDL_COUNT + RRP_NSHIP) * 7
+ %error "vid_names: one 7-cell name per RRMDL_* and per ship hull"
 %endif
 vid_msgs:   dw vid_m0, vid_m1, vid_m2, vid_m3, vid_m4, vid_m5, vid_m6, vid_m7
             dw vid_m8, vid_m9, vid_m10

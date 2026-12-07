@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 25          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 26          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -364,6 +364,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    tick for tick as under 24; the classes fly the
                         #    plan's fits (the MASTIFF's rack 3, the KITE's,
                         #    PILGRIM's, LANTERN's LURCHERs, the ATLAS's WARDEN)
+                        # 26: THE NEW HULLS (REGULUS-SPEC 19.9): the enemy
+                        #    table grows - CUTTER, PICKET, FRIGATE and the
+                        #    civil hulls (models 30-37) - an interceptor's
+                        #    CLASS from its row, faction and tier (ENEMY_UP,
+                        #    no draw), and a kill's field and loot by the
+                        #    dead ship's PROFILE byte, not its model
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -947,7 +953,10 @@ LOCAL_BUMP = {4: 300, 5: 300, 6: 300, 7: 80, 8: 160}
 LB_RING = 0x8000
 MODEL_BUMP = {16: 230, 17: LB_RING | 370, 18: 260, 19: 260, 20: 230, 21: 300,
               22: 260, 23: 320, 24: 280, 25: 340, 26: 280, 27: 390, 28: 320,
-              29: 140}
+              29: 140,
+              # the ship hulls (rrmodel SHIP_FIRST up, REGULUS-SPEC 11.6.1):
+              # wren, pilgrim, atlas, lantern, magpie, cutter, picket, frigate
+              30: 260, 31: 350, 32: 350, 33: 300, 34: 320, 35: 350, 36: 280, 37: 370}
 MODEL_BUMP0 = 16        # the first prop id (rrmodel.PROP_FIRST)
 # the lanegate's frame in hu (its lattice x 300/17: aperture +-9, rim +-14,
 # depth +-4 about the way through, its model x axis - lanegate.rrm)
@@ -1169,7 +1178,81 @@ ENEMY_SHIPS = {
                    w=[W(WK_BEAM, 5, 9, 8, 20, area=EBEAM_AREA),
                       W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5, area=BOLT_FUSE)]),
 }
-SHIP_NAMES = ['fighter', 'gunship', 'raider']
+# THE NEW HULLS (RR_SIMVER 26, REGULUS-SPEC 19.9): rows 3-5 are enemy-only
+# classes flown on their own hulls (prop ids, rrmodel.PROP_IDS 35-37, drawn
+# from R3D's guest slot: an interceptor is alone in open space, 11.6.1).
+# Their tier-0 numbers sit beside the three they replace in ENEMY_UP; the
+# tier rule (enemy_tier) scales them like every other row. FIRST NUMBERS.
+# Their mounts are rows of the ONE weapon table, tuned: rrship.ENEMY_FITS
+# rows 3-10 are the source (the guest's fs_eship blobs are built from them,
+# emit) and these records the host's copies of them, held equal by rrship's
+# selfcheck as the first three rows' are - each the tuning of a row above
+# with a field or three moved (RR_SIMVER 26 on A0's table, RR_SIMVER 25).
+_EF, _EG, _ER = (ENEMY_SHIPS[n]['w'] for n in ('fighter', 'gunship', 'raider'))
+EWEAPON = {
+    'beam': dict(_EF[0], dmg=6),                                # FLINT: cutter's
+    'pbeam': dict(_ER[0], dmg=4, cool=7, energy=6),             # FLINT: picket's
+    'bolt': dict(_ER[1], dmg=14, cool=30, energy=22),           # SAKER: picket's
+    'hbolt': dict(_EG[0], dmg=22, cool=20),                     # SAKER: frigate's
+    'msl': EMISSILE,                                            # LURCHER, rack 2
+    'msl3': dict(EMISSILE, ammo=3),                             # LURCHER, rack 3
+    'tbeam': dict(_ER[0], dmg=2, cool=14, energy=9),            # FLINT: a trader's
+}
+ENEMY_SHIPS.update({
+    # pirate CUTTER: the fighter's successor - quicker, harder, armoured
+    'cutter': dict(ENEMY_SHIPS['fighter'], speed_max=3400, rev_max=850, accel=56,
+                   shield_max=180, hull_max=170, armour=16, plant=6,
+                   hit_radius=20, model=35, profile=0, flares=3,
+                   w=[EWEAPON['beam'], EWEAPON['msl']]),
+    # lane guard PICKET: an automated interceptor - the quickest turn of any
+    # (every cycle), a thick shield on a light hull, no missiles
+    'picket': dict(ENEMY_SHIPS['raider'], speed_max=3800, rev_max=900, accel=64,
+                   turn_duty=0xFF, turn_rate=171, shield_max=240, hull_max=110,
+                   armour=24, hit_radius=16, model=36, profile=0, flares=1,
+                   w=[EWEAPON['pbeam'], EWEAPON['bolt']]),
+    # lane guard FRIGATE: the gunship's successor - slower, the heaviest
+    # hull and armour flying, a heavier bolt, three missiles
+    'frigate': dict(ENEMY_SHIPS['gunship'], speed_max=1800, rev_max=500, accel=20,
+                    turn_duty=0x92, turn_rate=64, shield_max=340, hull_max=340,
+                    armour=40, plant=8, hit_radius=32, model=37, profile=1, flares=4,
+                    w=[EWEAPON['hbolt'], EWEAPON['msl3']]),
+})
+
+
+def _civil(model, speed, accel, duty, shield, hull, armour, hit, flares, alt):
+    """A CIVIL hull's row (traffic the plan names - traders, haulers - not
+    yet spawned by any table): the raider's AI profile (it flees below half
+    hull), a trader's beam and an alt mount."""
+    return dict(ENEMY_SHIPS['raider'], speed_max=speed, rev_max=speed >> 2, accel=accel,
+                turn_duty=duty, turn_rate=bin(duty).count('1') * 64 // 3,
+                shield_max=shield, hull_max=hull, armour=armour, hit_radius=hit,
+                model=model, profile=2, flares=flares, w=[EWEAPON['tbeam'], alt])
+
+
+# rows 6-10: the player classes' own hulls as civil traffic, so a spawn
+# record CAN name them (REGULUS-SHIPS-PLAN has no trader NPCs yet: nothing
+# spawns these today). KITE, CORSAIR and MASTIFF are rows 2, 0 and 1.
+ENEMY_SHIPS.update({
+    'wren': _civil(30, 2700, 36, 0xAA, 110, 150, 26, 20, 2, EWEAPON['msl']),
+    'pilgrim': _civil(31, 2600, 32, 0x92, 180, 180, 51, 26, 4, EWEAPON['bolt']),
+    'atlas': _civil(32, 1800, 18, 0x92, 200, 300, 90, 34, 8, EWEAPON['bolt']),
+    'lantern': _civil(33, 3800, 60, 0xEE, 100, 90, 13, 18, 8, EWEAPON['bolt']),
+    'magpie': _civil(34, 2900, 40, 0xAA, 140, 160, 38, 24, 3, EWEAPON['msl']),
+})
+SHIP_NAMES = ['fighter', 'gunship', 'raider', 'cutter', 'picket', 'frigate',
+              'wren', 'pilgrim', 'atlas', 'lantern', 'magpie']
+HOST_SHIPS = SHIP_NAMES[:3]     # SHIPS' three host presets (a player's)
+ENEMY_N = 6             # rows 0..5 are enemies (SETUP's ENEMY row); the rest civil
+
+# THE CLASS OF AN INTERCEPTOR (RR_SIMVER 26): an encounter row names one of
+# the first three; at the spawn its FACTION and the node's TIER (the record's
+# byte 3) promote it - no draw, so a tier below every threshold (KESTREL's 0,
+# SETUP's SYS 1) spawns exactly what it did. (faction, row ship) -> (from
+# tier, class). The enemy's AI profile stays the row's.
+ENEMY_UP = {(3, 0): (2, 'cutter'),          # PIRATES' fighter
+            (4, 0): (2, 'picket'),          # LANE GUARD's fighter
+            (4, 1): (3, 'frigate')}         # LANE GUARD's gunship
+UP_NFAC = 5             # factions 0..4 (rrnav.FACTIONS): FLT's table's rows
 
 PROFILES = [
     # fighter: makes passes, breaks short, rarely circles, never flees
@@ -1315,6 +1398,16 @@ def spawn_record(st, ship, profile, pos, faction=0, tier=0, pilot=PILOT_SKIRMISH
                                         faction | tier << SPAWN_TSH, *pos, pilot)
 
 
+def enemy_class(ship, fac):
+    """(RR_SIMVER 26) a spawn record's ship and faction byte -> the class
+    spawned: ENEMY_UP's promotion of rows 0..2 by faction and tier."""
+    C(mem=2, alu=6)
+    up = ENEMY_UP.get((fac & SPAWN_FMASK, ship))
+    if up and fac >> SPAWN_TSH >= up[0]:
+        return SHIP_NAMES.index(up[1])
+    return ship
+
+
 def take_spawn(st):
     """Step 0b: a pending spawn record (its first byte 1) -> spawn_enemy;
     the byte cleared. A ship or a profile of 3 or more is read as 0."""
@@ -1324,6 +1417,7 @@ def take_spawn(st):
         return False
     _, ship, prof, fac, x, y, z, pilot = struct.unpack_from(SPAWN_FMT, st.nav, o)
     st.nav[o] = 0
+    ship = enemy_class(ship, fac)
     spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
                 prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
                 pilot)
@@ -2443,8 +2537,8 @@ def field_born(st):
             if st.thing[i].tage > st.thing[n].tage:
                 n = i
     th = st.thing[n]
-    md = st.estat.model
-    md = md if md < len(FIELD_RAD) else 0
+    md = st.estat.profile               # (RR_SIMVER 26: by the PROFILE
+    md = md if md < len(FIELD_RAD) else 0   # byte - the model was, 0..2)
     th.tkind = TK_FIELD
     th.tflags = (TF_SALV if draw(st) < SALV_CH[md] else 0) | \
         (TF_CARGO if draw(st) < CARGO_CH[md] else 0)
@@ -3309,7 +3403,7 @@ def drift(ticks=100000, quiet=False):
     global STRICT
     STRICT = True
     res = []
-    for pl in SHIP_NAMES:
+    for pl in HOST_SHIPS:
         st = new_state(pl, 'fighter', 3)
         st.flags |= 1
         st.pspeed = st.espeed = st.ewant = 0
@@ -3343,8 +3437,8 @@ def extremes(quiet=False):
     global STRICT
     STRICT = True
     n = 0
-    for pl in SHIP_NAMES:
-        for en in SHIP_NAMES:
+    for pl in HOST_SHIPS:
+        for en in SHIP_NAMES[:ENEMY_N]:
             for (x, y, z) in ((0, 0, 27900), (0, 0, -27900), (27900, 0, 0),
                               (16000, 16000, 16000), (-19000, 19000, -19000),
                               (0, 0, 300), (12, -5, 3)):
@@ -3359,8 +3453,8 @@ def extremes(quiet=False):
                         tick(st, inp)
                         n += 1
     # long seeded fights under STRICT
-    for pl in SHIP_NAMES:
-        for en in SHIP_NAMES:
+    for pl in HOST_SHIPS:
+        for en in SHIP_NAMES[:ENEMY_N]:
             for seed in range(1, 6):
                 st = new_state(pl, en, seed)
                 for _ in range(8000):
@@ -3428,8 +3522,8 @@ def ops_report(quiet=False):
              ' the flare key held; every pair of ships']
     worst, wname, wper = 0, None, None
     pairs = []
-    for pl in SHIP_NAMES:
-        for en in SHIP_NAMES:
+    for pl in HOST_SHIPS:
+        for en in SHIP_NAMES[:ENEMY_N]:
             pw = (0,)
             for label, kinds in OPS_SLOTS.items():
                 per = _ops_run(pl, en, kinds, inp)
@@ -3693,8 +3787,8 @@ def layout_selfcheck(n=1200):
     them. (4) RED ARMS: a plant of 6 for today's fighter, and armour 128 on
     it (a beam's 2 points lose 1), each part the two layouts - the comparison can see a change."""
     bad = []
-    for pl in SHIP_NAMES:
-        for en in SHIP_NAMES:
+    for pl in HOST_SHIPS:
+        for en in HOST_SHIPS:
             a = _fly(21, pl, en, 5, n)
             b = _fly(22, pl, en, 5, n)
             if a != b:
@@ -4806,7 +4900,7 @@ def emit(outdir):
     # RR_SIMVER 10: the field's tables (by the dead ship's model) and the
     # explosion's (FLT copies fx_dir and fd_shard into its scratch: FRAME
     # reads STATE, not the module)
-    assert len(FIELD_RAD) == len(SALV_CH) == len(CARGO_CH) == len(SHIP_NAMES)
+    assert len(FIELD_RAD) == len(SALV_CH) == len(CARGO_CH) == len(PROFILES)
     assert TH_N == 2 and len(FX_DIR) == 16 and len(FD_SHARD) == 8
     L.append('fs_frad: db %s' % ', '.join(str(v) for v in FIELD_RAD))
     L.append('fs_salv: db %s' % ', '.join(str(v) for v in SALV_CH))
@@ -4858,7 +4952,7 @@ def emit(outdir):
         L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jcap_lanes(k))   # RRSX_JCAP
                                                  for k in range(rrship.CLASS_N)))   # (13.3.2)
     else:
-        players = [SHIPS[nm] for nm in SHIP_NAMES]
+        players = [SHIPS[nm] for nm in HOST_SHIPS]
     for i, d in enumerate(players):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d))
     assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
@@ -4872,6 +4966,17 @@ def emit(outdir):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
+    L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
+    # RR_SIMVER 26: ENEMY_UP as FLT reads it - (faction x 3 + row ship) x
+    # (db from tier, db class), from tier 0FFh never
+    up = []
+    for f in range(UP_NFAC):
+        for e in range(3):
+            u = ENEMY_UP.get((f, e))
+            up += [u[0], SHIP_NAMES.index(u[1])] if u else [255, e]
+    assert all(f < UP_NFAC for f, _ in ENEMY_UP)
+    L.append('FUP_NFAC equ %d' % UP_NFAC)
+    L.append('fs_eup: db %s' % ', '.join(str(v) for v in up))
     L.append('FS_NPSHIP equ %d' % len(players))         # the PLAYER's (classes)
     L.append('FS_NPROF equ %d' % len(PROFILES))
     os.makedirs(outdir, exist_ok=True)
@@ -4974,8 +5079,8 @@ def layout():
 def sweep(seeds, ticks, skill):
     print('%-8s %-8s  won lost eesc pesc  mean-s  min-s  max-s  fight%% stretch%% bump/min  '
           'AI A/At/B/C/E/F %%' % ('player', 'enemy'))
-    for pl in SHIP_NAMES:
-        for en in SHIP_NAMES:
+    for pl in HOST_SHIPS:
+        for en in SHIP_NAMES[:ENEMY_N]:
             res = [0] * 5
             dur = []
             bands = [0, 0, 0, 0]
