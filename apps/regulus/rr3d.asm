@@ -2474,9 +2474,23 @@ r3_fillbox:
     xor ch, ch
     mov bp, cx                      ; BP = rows
     xor ax, ax
+%if R3_P16                         ; PLANAR: the odd byte decided once a box,
+    shr bx, 1                       ; not once a row (BX = words)
+    jnc .row
+.ro:
+    mov cx, bx
+    rep stosw
+    stosb
+    add di, dx
+    dec bp
+    jnz .ro
+    jmp short .rx
+%endif
 .row:
     mov cx, bx
-%if R3_PG
+%if R3_P16
+    rep stosw
+%elif R3_PG
     shr cx, 1
     rep stosw
     adc cx, cx                      ; (REP STOSW keeps SHR's carry)
@@ -2492,6 +2506,7 @@ r3_fillbox:
 %endif
     dec bp
     jnz .row
+.rx:
     pop cx
     pop bx
 .x:
