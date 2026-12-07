@@ -1,0 +1,59 @@
+# lantern.rrm - SKETCH of the LANTERN, a future sensor-scout class ("an
+# avoidance Kite"; REGULUS-SHIPS-ART). Not finished, not budgeted for a
+# fight, wired to nothing: a reference render only.
+# ship: sketch LANTERN | sensor scout: a big glass sensor dish on the nose of a slim hull, red tail fins
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+model lantern
+
+level near
+hull dish
+v d1 0 6 11
+vm d2 5 3 11
+vm d3 5 -3 11
+v d4 0 -6 11
+f glass d1 d2.l d3.l d4 d3.r d2.r
+f steel d1 d2.r d3.r d4 d3.l d2.l
+
+hull body
+vm fu 2 2 9
+vm fd 2 -2 9
+vm ru 3 2 -13
+vm rd 3 -2 -13
+auto hull
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+
+hull fin.r
+v f1.r 3 0 -6
+use ru.r rd.r
+v f4.r 10 5 -14
+auto red
+hullm fin.l
+
+level mid
+hull dish
+v d1 0 6 11
+vm d2 5 3 11
+vm d3 5 -3 11
+v d4 0 -6 11
+f glass d1 d2.l d3.l d4 d3.r d2.r
+f steel d1 d2.r d3.r d4 d3.l d2.l
+
+hull body
+vm fu 2 2 9
+vm fd 2 -2 9
+vm ru 3 2 -13
+vm rd 3 -2 -13
+auto hull
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+
+level far
+hull body
+vm fu 5 5 11
+vm fd 5 -5 11
+vm ru 3 2 -13
+vm rd 3 -2 -13
+auto hull
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
