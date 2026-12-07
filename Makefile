@@ -23740,7 +23740,7 @@ RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<

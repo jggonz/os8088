@@ -7,21 +7,20 @@
 On the CGA 5150 (the read is the adapter's no business): boot, open REGULUS,
 Enter.
 
-  1. THE FIRST DOOR enters the TITLE, whose row names SHIPS soft: the INFO
-     record says the window holds topic 3 (RRI_TOPIC) after ONE topic read
-     (RRI_TREAD), and MODELS' window [RRK_WIN, +size) equals
-     tools/rrtext.py's pack of the SHIPS topic byte for byte;
+  1. THE FIRST DOOR reads every topic into THE TOPIC STORE (19.11.2: four
+     reads, RRI_TOK 0Fh), each byte for byte rrtext.py's pack at its
+     RRK_T<n>_OFF, and enters the TITLE, whose row names SHIPS: the window
+     (RRI_TOPIC 3) is the SHIPS pack, a COPY out of the store;
   2. a Skirmish's FLIGHT (Down, Enter, Enter) is a CLOB row (SCR's
      save-under may write the window): the window holds none;
-  3. Esc, Esc to the TITLE inside the same bracket: a SOFT row reads
-     nothing there - still none, no miss counted, no door entered;
-  4. Esc out of the window and Enter again (a LATER door): the door reads
-     SHIPS again - topic 3, two reads, the window the pack again.
+  3. Esc, Esc to the TITLE inside the same bracket: SHIPS again by a copy -
+     no read, no miss counted, no door entered;
+  4. Esc out of the window and Enter again (a LATER door): nothing read
+     (the store holds all four), the window SHIPS.
 
 Red (by hand): rr_tpset's CLOB arm skipped leaves topic 3 after the flight
-(2 fails); RRTP_SOFT taken off the title's row makes 3 a miss - a return
-door (the door count moves, 3 fails); the topic parts in another order
-(rrtext.py TOPIC_ORDER reversed) puts TUTOR in the window (1 fails).
+(2 fails); rr_tpset's store copy skipped leaves the soft title with none
+(3 fails).
 """
 import os
 import struct
@@ -52,6 +51,8 @@ def info(p):
     d = p.block()
     inf = p.spine_read(d["info"], K["RRI_SIZE"])
     return dict(topic=inf[K["RRI_TOPIC"]], tread=inf[K["RRI_TREAD"]],
+                tok=inf[K["RRI_TOK"]], tcopy=inf[K["RRI_TCOPY"]],
+                tsseg=struct.unpack_from("<H", inf, K["RRI_TSSEG"])[0],
                 miss=struct.unpack_from("<H", inf, K["RRI_CMISS"])[0],
                 doors=struct.unpack_from("<H", inf, K["RRI_DOORS"])[0])
 
@@ -61,6 +62,11 @@ def window(p, n):
         seg = p.block()["segs"]["MODELS"]
         return bytes(mm.read((seg << 4) + X.TOPIC_WIN, n))
     return M.heap_read(p.m, rd, "the topic window")
+
+
+def store(p, seg, n):
+    """THE TOPIC STORE's first n bytes (RRI_TSSEG)"""
+    return M.heap_read(p.m, lambda mm: bytes(mm.read(seg << 4, n)), "the topic store")
 
 
 def key(p, k, ticks=8):
@@ -80,8 +86,15 @@ def main():
         p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_TITLE"], "TITLE", 60.0)
         p.wait_ticks(4)
         i = info(p)
-        check(i["topic"] == X.TOPICS["SHIPS"][0] and i["tread"] == 1,
-              "the first door read SHIPS: topic %d, %d read(s)" % (i["topic"], i["tread"]))
+        check(i["topic"] == X.TOPICS["SHIPS"][0] and i["tread"] == 4 and i["tok"] == 15,
+              "the first door read the four topics into the store (TOK %02X, %d reads) and "
+              "the window holds SHIPS (%d)" % (i["tok"], i["tread"], i["topic"]))
+        offs = X.store_offsets()
+        st = store(p, i["tsseg"], offs["_end"])
+        for name in X.TOPIC_ORDER:
+            b = X.topic_bytes(name)
+            o = offs[X.TOPICS[name][0]]
+            check(st[o:o + len(b)] == b, "the store's %s at %d is rrtext.py's pack" % (name, o))
         check(window(p, len(want)) == want,
               "MODELS' window is rrtext.py's SHIPS pack (%d bytes)" % len(want))
         key(p, "ArrowDown")
@@ -98,11 +111,13 @@ def main():
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"] and d["bracket"], "TITLE again", 20.0)
         p.wait_ticks(8)
         i3 = info(p)
-        check(i3["topic"] == 0 and i3["tread"] == 1 and i3["miss"] == i["miss"]
-              and i3["doors"] == i["doors"],
-              "the TITLE inside the bracket (SOFT): nothing read, no miss, no door "
-              "(topic %d, reads %d, misses %d -> %d, doors %d -> %d)"
-              % (i3["topic"], i3["tread"], i["miss"], i3["miss"], i["doors"], i3["doors"]))
+        check(i3["topic"] == X.TOPICS["SHIPS"][0] and i3["tread"] == 4
+              and i3["tcopy"] != i["tcopy"] and i3["miss"] == i["miss"] and i3["doors"] == i["doors"],
+              "the TITLE inside the bracket: SHIPS by a copy, nothing read, no miss, no door "
+              "(topic %d, reads %d, copies %d -> %d, misses %d -> %d, doors %d -> %d)"
+              % (i3["topic"], i3["tread"], i["tcopy"], i3["tcopy"], i["miss"], i3["miss"],
+                 i["doors"], i3["doors"]))
+        check(window(p, len(want)) == want, "...the window the SHIPS pack again")
         M.keystroke(m, "Escape")             # out of the bracket...
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
         ui.press("Enter", done=False)        # ...and a later door
@@ -110,8 +125,9 @@ def main():
                and info(p)["doors"] > i3["doors"], "the later door's TITLE", 60.0)
         p.wait_ticks(4)
         i4 = info(p)
-        check(i4["topic"] == X.TOPICS["SHIPS"][0] and i4["tread"] == 2,
-              "the later door read SHIPS again: topic %d, %d reads" % (i4["topic"], i4["tread"]))
+        check(i4["topic"] == X.TOPICS["SHIPS"][0] and i4["tread"] == 4,
+              "the later door read nothing (the store holds all four): topic %d, %d reads"
+              % (i4["topic"], i4["tread"]))
         check(window(p, len(want)) == want, "...the window the pack again")
         M.keystroke(m, "Escape")
     print("regulustopic: %s" % ("OK" if not FAILS else "%d FAILED" % len(FAILS)))

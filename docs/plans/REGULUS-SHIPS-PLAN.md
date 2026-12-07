@@ -949,7 +949,10 @@ Raised during the side tracks (2026-12-07), still open:
   reserve of 16?
 - **Q13 An interim nose gun**: WARDEN as the nose gun until wave A2
   builds the guns (WEAPONS-PLAN 12.8)?
-- **Q14 Topics in RAM?** (Wave H3, SPEC 19.11.1) A topic read inside the
+- **Q14 Topics in RAM?** *PROVISIONALLY DECIDED by the manager
+  (2026-12-07), open for the owner: yes - THE TOPIC STORE, SPEC 19.11.2,
+  5KB derived by rrbudget with a WATCH past 12KB; HOLD and STATION name
+  STATION.* (Wave H3, SPEC 19.11.1) A topic read inside the
   bracket is a RETURN DOOR (2.8-4.1 s measured), not the 0.4 s this plan
   predicted in 4.2: the window is shared with SCR's save-under, so any
   scan in a run clears it. As built, misses are kept off the common paths

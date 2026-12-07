@@ -193,7 +193,9 @@ RR_ABI          equ 56          ; the spine refuses a module built with another
                                 ; rows' topic byte (RRTP_*), four TOPIC parts
                                 ; after the composers (RR_ROW_TOPIC);
                                 ; 56: THE NEW RUN PAGES (REGULUS-SPEC 15.10,
-                                ; Wave H5) - RRSV_TOPIC (RRSV_COUNT 26)
+                                ; Wave H5) - RRSV_TOPIC (RRSV_COUNT 26),
+                                ; THE TOPIC STORE (RRI_TOK, RRI_TCOPY, RRI_TSSEG:
+                                ; RRI_SIZE 32; the part table's last row)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1121,7 +1123,10 @@ RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
 RRI_TOPIC       equ 26          ; db the TOPIC the window holds (RRK_*, 0
                                 ;   none: REGULUS-SPEC 19.11, RR_ABI 55)
 RRI_TREAD       equ 27          ; db topic parts read since launch (wraps)
-RRI_SIZE        equ 28
+RRI_TOK         equ 28          ; db THE TOPIC STORE's: a bit a topic it holds
+RRI_TCOPY       equ 29          ; db copies out of it into the window (wraps)
+RRI_TSSEG       equ 30          ; dw its segment (a host reads the store there)
+RRI_SIZE        equ 32
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a

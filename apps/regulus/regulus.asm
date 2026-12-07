@@ -90,6 +90,7 @@ RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS (11.6)
 RR_ROW_CKL      equ RR_ROW_PROPS + 1        ; ...the cockpit composers: the
 RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
 RR_ROW_TOPIC    equ RR_ROW_CKH + 1          ; ...then the TOPICS, by id (19.11)
+RR_ROW_TSTORE   equ RR_ROW_TOPIC + RRK_N    ; ...and THE TOPIC STORE, scratch
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
@@ -308,6 +309,7 @@ rr_fly:
     call rr_cfill               ; THE MODULE CACHE: the door's only reads,
     jc .bad                     ; with the ART's (13.5), which fails nothing
     call rr_artld
+    call rr_tsfill              ; THE TOPIC STORE (19.11.2), when it lacks one
     call rr_ckld                ; the cockpit composer (13.2.1), when wanted
     call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
@@ -1112,6 +1114,12 @@ rr_segs:
     inc bx
     cmp bx, RR_NWORD * 2
     jb .l
+    mov al, RR_ROW_TSTORE       ; (and THE TOPIC STORE's, the last row)
+    call op_seg
+    or ax, ax
+    jz .bad
+    mov [rr_tsseg], ax
+    mov [rr_info + RRI_TSSEG], ax
     clc
     ret
 .bad:
@@ -1261,6 +1269,8 @@ rr_tpset:
     jz .x                       ; (no topic: the window as it is)
     cmp al, [rr_info + RRI_TOPIC]
     je .x                       ; held
+    call rr_tpcopy              ; THE STORE (19.11.2): a copy, any kernel
+    jnc .x
     test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
     jnz .in
     call rr_tpld                ; at a door: read
@@ -1317,11 +1327,97 @@ rr_tpld:
     mov [rr_info + RRI_TOPIC], al
     inc byte [rr_info + RRI_TREAD]
     mov byte [rr_tfail], 0
+    mov bl, al                  ; ...and KEPT in the store (19.11.2)
+    xor bh, bh
+    mov ah, 1
+    dec bx
+    mov cl, bl
+    shl ah, cl
+    or [rr_info + RRI_TOK], ah
+    shl bx, 1
+    mov di, [rr_tsoff + bx]
+    mov cx, [es:4]
+    inc cx
+    shr cx, 1
+    xor si, si
+    push ds
+    push es
+    mov ax, [rr_tsseg]
+    push es
+    pop ds
+    mov es, ax
+    cld
+    rep movsw
+    pop es
+    pop ds
 .x:
     ret
 .no:
     mov word [es:0], 0
     ret
+
+; rr_tpcopy - AL = a topic (RRK_*): out of THE TOPIC STORE into the window,
+; when the store holds it (RRI_TOK) - a copy, legal inside any bracket on
+; any kernel: both segments are words of rr_rlist. CF=1: not stored.
+; Keeps AL; clobbers BX CX SI DI
+rr_tpcopy:
+    mov bl, al
+    xor bh, bh
+    dec bx
+    mov cl, bl
+    mov ch, 1
+    shl ch, cl
+    test [rr_info + RRI_TOK], ch
+    stc
+    jz .x
+    shl bx, 1
+    mov si, [rr_tsoff + bx]
+    push ds
+    push es
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ds, [rr_tsseg]
+    mov cx, [si + 4]
+    inc cx
+    shr cx, 1
+    mov di, RRK_WIN
+    cld
+    rep movsw
+    pop es
+    pop ds
+    mov [rr_info + RRI_TOPIC], al
+    inc byte [rr_info + RRI_TCOPY]
+    clc
+.x:
+    ret
+
+; rr_tsfill - at the door: every topic the store does not hold read into
+; it (through the window), so no mode change inside a bracket needs the
+; disk for its words (the manager's decision of 2026-12-07, REGULUS-SHIPS-
+; PLAN Q14, provisional). Clobbers everything but DS
+rr_tsfill:
+    mov al, 1
+.l:
+    mov bl, al
+    dec bl
+    mov cl, bl
+    mov ah, 1
+    shl ah, cl
+    test [rr_info + RRI_TOK], ah
+    jnz .n
+    push ax
+    call rr_tpld
+    pop ax
+.n:
+    inc al
+    cmp al, RRK_N
+    jbe .l
+    ret
+rr_tsoff:                       ; each topic's place in the store (rrtext.py)
+%assign rr_i 1
+%rep RRK_N
+    dw RRK_T %+ rr_i %+ _OFF
+ %assign rr_i rr_i + 1
+%endrep
 
 ; rr_mload - AL = a module id: its image COPIED out of the module cache into
 ; its slot (REGULUS-SPEC 7.1, 7.4), checked, bound, INITed. The slot's
@@ -3608,6 +3704,8 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
 .t:
     cmp al, [rr_info + RRI_TOPIC]
     je .x                       ; (CF = 0: held)
+    call rr_tpcopy              ; (the store's: a copy)
+    jnc .x
     mov dx, [bp - 10]           ; (the caller's DX)
     or dl, dl
     jz .no
@@ -3852,8 +3950,8 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
     db RRTP_CLOB                ; docked
     db RRTP_CLOB                ; the panel
     db RRTP_CLOB                ; the lane
-    db 0                        ; the hold (STATION once STN reads it: H4/H7)
-    db 0                        ; the station (likewise)
+    db RRK_STATION              ; the hold (a copy out of the store, 19.11.2)
+    db RRK_STATION              ; the station
 %if ($ - rr_modetop) != RR_NMODE
  %error "rr_modetop: a byte per RRMO_*"
 %endif
@@ -3962,14 +4060,15 @@ rr_rlist:
     dw rr_segc + rr_i * 2
  %assign rr_i rr_i + 1
 %endrep
+    dw rr_tsseg                 ; THE TOPIC STORE (19.11.2)
     dw 0
 rr_rlist_bank:
-    times RR_NWORD + RR_NSLOT dw 0
+    times RR_NWORD + RR_NSLOT + 1 dw 0
 
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_TOPIC + RRK_N
+    OS88_PARTS_BEGIN RR_ROW_TSTORE + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -4014,6 +4113,8 @@ rr_rlist_bank:
 %if RRK_N != 4
  %error "a part row a topic (rrtext.py TOPICS)"
 %endif
+      OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
+                                                    ; rrbudget: rrtopic.inc's RRK_STORE)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -4108,6 +4209,7 @@ RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
 RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
+RRVAR rr_tsseg, 2               ; THE TOPIC STORE's segment (19.11.2)
 RRVAR rr_twant, 1               ; a topic RRSV_TOPIC sent the door for...
 RRVAR rr_tland, 1               ; ...and its caller's landing byte
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the

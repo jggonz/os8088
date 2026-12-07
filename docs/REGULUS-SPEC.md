@@ -13504,10 +13504,45 @@ topics in RAM (about 5.4KB, the four unpacked) would make every topic a
 copy instead, at the owner's word (REGULUS-SHIPS-PLAN 7, Q14).
 
 Rows: `t_regulus_text` (the host reference, its red arms) and
-`regulus-topic` (the window on the CGA 5150: SHIPS byte for byte at the
-first door, none after a FLIGHT, nothing read on the title inside the
-bracket, SHIPS again at a later door; red by hand: the CLOB arm skipped
-fails three checks).
+`regulus-topic` (19.11.2's store and the window on the CGA 5150).
+
+#### 19.11.2 The TOPIC STORE (Wave H5's first step, `RR_ABI` 56)
+
+*Supersedes 19.11.1's misses* - the manager's decision of 2026-12-07,
+PROVISIONAL until the owner answers REGULUS-SHIPS-PLAN Q14: **the topics
+are held in RAM**, so a topic change inside the game is a memory copy,
+never a return door. The store is the part table's LAST row, an `OP_ZERO`
+scratch row of `RR_TOPICS_KB`, DERIVED by `tools/rrbudget.py` from
+`rrtext.py`'s `RRK_STORE` (every topic part on its paragraph, at
+`RRK_T<id>_OFF`; no fixed cap) and counted in the launch claim; rrbudget
+WARNS (a `WATCH` line) when the topics pass **12KB**, so the choice is
+revisited before mission and story text grows it. Its segment is
+`rr_tsseg` (a word of `rr_rlist`, so a real-mode bracket reaches it at
+its paragraph; `RRI_TSSEG` for a host).
+
+- **Filled at a door** (`rr_tsfill`, after `rr_artld`): every topic the
+  store lacks (`RRI_TOK`, a bit a topic) is read through the window by
+  `rr_tpld` and copied in - the first door reads all four (+4 reads), a
+  later door none. The door read stays the way the words get there.
+- **A mode set** (`rr_tpset`) or `RRSV_TOPIC` wanting a topic the window
+  does not hold copies it out of the store (`rr_tpcopy`, `rep movsw`,
+  `RRI_TCOPY` counted) - inside any bracket, on any kernel. Only a topic
+  the store could not read (the disk out at the door) is still a miss:
+  a SOFT row goes without, any other row asks the return door once
+  (`rr_tfail`).
+- **HOLD and STATION name STATION now** (a 550-byte copy at the open).
+- Measured: `RR_TOPICS_KB` 5 (4,336 bytes), the launch claim 263 -> 268KB
+  and with the spine 285 of the 454 ceiling (headroom 169KB);
+  `regulus-topic` holds the store byte for byte at the first door (four
+  reads, `RRI_TOK` 0Fh), the window none after a FLIGHT, SHIPS by a copy
+  on the title inside the bracket (no read, no miss, no door), and no read
+  at a later door.
+
+**`RRSV_TOPIC`** (25, `RR_ABI` 56): AL = a topic - CF=0 the window holds
+it (a copy out of the store first if need be); CF=1 not, and with DL a
+non-zero LANDING byte inside the bracket the return door is asked (it
+reads the topic, `rr_twant`) and DL kept for the caller; AL = 0 returns the
+landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 
 ### 19.12 Keys (amends 17.5)
 
