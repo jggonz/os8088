@@ -154159,7 +154159,11 @@ steaming coffee mugs** with two alternating curling steam frames.
   and an `OSAPI_GFX_BLITP` probe (`DI = 8000h`) succeeds, `sv_cf_vload` claims
   a 5 KB buffer (`OSAPI_MEM_P`, 320 paragraphs, `[sv_cf_vseg]`) and loads
   `SYSTEM/COFFEE.VGA` via `OSAPI_FILE_READ` (transparent `'CZ'` expansion),
-  restoring the caller's folder afterwards. Each flyer composes all four planes
+  restoring the caller's folder afterwards. Once the file has been read and
+  checked, the claim is declared movable (`OSAPI_MEM_MOVABLE`, §66.2), because
+  it lives for the whole session. `sv_cf_reloc` updates `[sv_cf_vseg]`, the
+  one word that names it; each frame re-reads that word and claims nothing
+  while holding the segment. Each flyer composes all four planes
   into a byte-aligned union band at `[sv_cf_vseg]:0E00h` (`8 × 36 × 4 = 1,152`
   bytes) using shared `sv_cf_col` (skipping zero plane bytes), clips the rect
   to `[0, sv_w) × [0, sv_h)`, and emits ONE `OSAPI_GFX_BLITP` (`rep movsb` per

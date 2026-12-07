@@ -187,15 +187,6 @@ C drivers/sound/volume.inc volume_save   # the VOLUME popup's save-under, held
 C drivers/xmem/xmem.asm @xm_hma          # the HMA image's read buffer, claimed and
                                          # freed inside the one xm_hma call
 
-N drivers/saver/svcoffee.inc sv_cf_vseg   # SAVER.DRV's Flying Coffee art (main's #455,
-                                         # SPEC.md 79.5.12): SYSTEM/COFFEE.VGA read
-                                         # into a 5KB claim when the mode starts and
-                                         # held for the whole saver session. It is
-                                         # read through [sv_cf_vseg] once a frame, so
-                                         # a relocation proc rewriting that one word
-                                         # would let it declare. A finding, recorded
-                                         # at the merge of main
-
 # --- shared SDK includes -------------------------------------------------------
 
 C apps/os88ui.inc bp+OS88UI_DR_SEG       # a dropdown list's save-under, held while
@@ -252,6 +243,19 @@ C apps/paint/paint.asm pt_gseg           # the GIF/BMP read staging, inside one
                                          # target, [pt_gbase] derived off it
 C apps/paint/paint.asm pt_lzwseg         # the GIF codec's tables, claimed for the
                                          # length of one file and freed after it
+C apps/printwrk/pw_print.c ovl_print_run:pseg  # PrintWorks' 4KB print band, claimed
+                                         # and freed inside one ovl_print_run (one
+                                         # Print/Export command); every sheet is
+                                         # rasterised into it and written out
+                                         # before the call returns (PRINTWORKS-SPEC)
+C apps/printwrk/pw_pwx.c ovl_import_image:src_seg  # the 16KB raw graphic of one
+                                         # Import Graphic command: the
+                                         # OSAPI_FILE_READ target, decoded and
+                                         # freed inside one ovl_import_image
+C apps/printwrk/pw_pwx.c ovl_import_image:dst_seg  # the 8KB decoded 4bpp image of
+                                         # the same command, copied into the
+                                         # movable pw_imp_seg and freed before
+                                         # ovl_import_image returns
 C apps/chart/chart.asm ct_stgseg         # the read's staging, inside one callback,
                                          # a file read's target throughout
 C apps/texpad/tpexport.inc tp_expseg     # the export, grown as the file is
@@ -644,16 +648,6 @@ X apps/waverack/wrrec.inc wc_useg+bx   # a take's staging units, which the
                                          # while the UI writes the full ones: a
                                          # move needs the worker parked; held for
                                          # one take
-
-C apps/printwrk/pw_print.c ovl_print_run:pseg  # PrintWorks' print band (main's
-                                         # #454): claimed and freed inside one Print
-                                         # command, on every way out of ovl_print_run
-C apps/printwrk/pw_pwx.c ovl_import_image:src_seg  # the picture import's file
-                                         # buffer, read, decoded and freed inside
-                                         # one Import command
-C apps/printwrk/pw_pwx.c ovl_import_image:dst_seg  # the import's decode target,
-                                         # copied into pw_imp_seg and freed inside
-                                         # the same Import command
 
 # --- packages: bucket N - pinned with no valid reason yet (the backlog) --------
 

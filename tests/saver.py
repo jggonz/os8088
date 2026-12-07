@@ -42,6 +42,7 @@ import sys, os, time, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import os88marty                                            # noqa: E402
+import os88geom                                             # noqa: E402
 
 MBAR_H = 20
 MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
@@ -142,11 +143,31 @@ def wait(m, addr, want, limit=20.0):
         return False
 
 
+SV_CV_PARA = 320                 # svcoffee.inc: the 5KB claim COFFEE.VGA lands in
+
+
+def coffee_claims(m, owner):
+    """(seg, MC_RLOC) of each live claim of the coffee art's size - owned by
+    the saver's image segment `owner`, or by anybody when None."""
+    raw = m.read(m.sym("mem_tab"), os88geom.MEM_MAX * os88geom.MC_SIZE)
+    out = []
+    for i in range(os88geom.MEM_MAX):
+        b = i * os88geom.MC_SIZE
+        seg, para, own, rloc = (int.from_bytes(raw[b + k:b + k + 2], "little")
+                                for k in (0, 2, 4, 8))
+        if seg and para == SV_CV_PARA and (owner is None or own == owner):
+            out.append((seg, rloc))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--machine", default="os8088_5150_cga_gla")
     ap.add_argument("--image", default="build/os8088-360.img")
     ap.add_argument("--apps", default="build/apps360.img")
+    ap.add_argument("--coffee-art", action="store_true",
+                    help="the disk carries SYSTEM/COFFEE.VGA: the coffee mode "
+                         "must hold its art in a MOVABLE claim (SPEC.md 79.5.12)")
     a = ap.parse_args()
 
     global PLANAR
@@ -206,6 +227,14 @@ def main():
             print("  %-10s image=%04X  lit=%-5d bar=%-4d %s"
                   % (name, image, total, bar, "" if ok else "<-- WRONG"))
             bad += not ok
+            if a.coffee_art and name == "coffee":
+                art = coffee_claims(m, image)
+                ok = len(art) == 1 and art[0][1] != 0
+                print("  %-10s art claim(s) %s %s"
+                      % ("", ["%04X rloc=%04X" % c for c in art] or "none",
+                         "" if ok else "<-- WRONG: want one, with a "
+                         "relocation proc (OSAPI_MEM_MOVABLE)"))
+                bad += not ok
 
             m.write(m.sym("ss_idle"), IDLE_NEVER)
             m.key("Space")
@@ -229,6 +258,11 @@ def main():
             print("  %-10s woke: lit=%-5d bar=%-4d image=%04X %s"
                   % ("", back, backbar, image, "" if ok else "<-- WRONG"))
             bad += not ok
+            if a.coffee_art and name == "coffee":
+                left = coffee_claims(m, None)
+                print("  %-10s art freed: %s %s" % ("", not left,
+                                                    "" if not left else "<-- WRONG"))
+                bad += bool(left)
 
         # --- the three fallbacks (SPEC.md 79.1) -----------------------------
         for name, setup in (

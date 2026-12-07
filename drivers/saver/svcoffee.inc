@@ -129,6 +129,9 @@ sv_cf_vload:
     cmp word [es:2], 0x0150     ; 'P', 1
     jne .freefail
     mov [sv_cf_vseg], bx
+    mov dx, bx                  ; ...AND IT MAY MOVE from here (SPEC.md 66.2):
+    mov ax, sv_cf_reloc         ; filled, so no read is walking it, and held
+    call OSAPI_MEM_MOVABLE      ; for the whole session. A refusal only pins it
     jmp short .restore
 .freefail:
     mov dx, bx
@@ -141,6 +144,19 @@ sv_cf_vload:
     pop dx                      ; caller cwd
     call OSAPI_FILE_GOTO_Q
     pop es
+    ret
+
+; -----------------------------------------------------------------------------
+; sv_cf_reloc - the art moved (SPEC.md 66.2). BX = where it was, DX = where it
+; is; every register preserved. [sv_cf_vseg] is the one word naming it: each
+; frame (sv_coffee_step) re-reads it into ES/DS and claims nothing while it holds
+; it, and the compactor runs only on the UI task inside a claim (66.3.1)
+; -----------------------------------------------------------------------------
+sv_cf_reloc:
+    cmp bx, [sv_cf_vseg]
+    jne .out
+    mov [sv_cf_vseg], dx
+.out:
     ret
 
 ; -----------------------------------------------------------------------------

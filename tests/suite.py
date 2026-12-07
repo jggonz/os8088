@@ -5739,6 +5739,18 @@ SOAK = [
         "--machine flag was a trap - vram() answered a VGA with an empty "
         "Hercules aperture and the boot gate read '0 lit'",
         needs=("marty",), serial=True),
+    Row("savervgaart", "soak", py("tests/saver.py", "--machine",
+                                  "os8088_xt_vga", "--image",
+                                  "build/os8088-720.img", "--apps",
+                                  "build/apps720.img", "--coffee-art"), 25.0,
+        "savervga on the 720KB disk, which carries SYSTEM/COFFEE.VGA (the "
+        "360KB one does not, so savervga only ever runs the coffee mode's "
+        "1bpp fallback): the 16-colour art lands in ONE 5KB claim that is "
+        "MOVABLE (SPEC.md 79.5.12, 66.2) - it is held for the whole session, "
+        "so a pinned one is a wall in the heap (tests/pins.txt) - and is "
+        "freed by the wake",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-720.img", "build/apps720.img")),
     Row("fishfit", "soak", py("tests/fishfit.py"), 10.0,
         "does the most expensive sea the generator can roll still fit ONE "
         "TICK? (SPEC.md 79.5.8). Sea life is the one saver mode that ever "
