@@ -15,8 +15,8 @@ model to its rules on the host. This row holds the GUEST to the model:
      this machine's KEEP and FRESH modules (rrbudget.cached, MACHINES),
      module by module - held or not, its row, its paragraph in the row -
      with every image length the built module's header's; NO PIN MODULE is
-     in the cache (RR_ABI 34: each lives in its slot) and each is in its
-     slot; and every PIN slot's IMAGE, as INIT left it, is snapshotted at
+     in the cache (RR_ABI 34: each lives in its slot; R3D's build too since
+     RR_ABI 36) and each is in its slot; and every PIN slot's IMAGE, as INIT left it, is snapshotted at
      the bracket's entry (a breakpoint on rr_main);
   2. SYSTEM (NAV from the cache: a copy, no part read, no miss); the game
      on its OWN clock for a while - the sim tick T and NAV's place read at
@@ -35,7 +35,10 @@ model to its rules on the host. This row holds the GUEST to the model:
      and whose PIN images after INIT are byte for byte the first door's
      (bar the spine's own ds_cell and context block): INIT on the image a
      used EXIT left is INIT on a pristine one, the rule that lets a PIN
-     module be resident (REGULUS-SPEC 7.4).
+     module be resident (REGULUS-SPEC 7.4) - R3D's build's image among them
+     (RR_ABI 36), on CGA, a lone Hercules and VGA: the flight drew with
+     it, and its EXIT (r3_exit, tools/rrsites.py's table) put back every
+     site it patched. Red: r3_exit's walk skipped fails R3D's image.
 """
 import os
 import struct
@@ -58,7 +61,8 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 ADAPTERS = (("cga", "os8088_5150_cga_gla", "CGA"),
-            ("herc", "os8088_5150_herc_gla", "lone Hercules"))
+            ("herc", "os8088_5150_herc_gla", "lone Hercules"),
+            ("vga", "os8088_xt_vga", "VGA, EGA"))
 RRMODS = ("rrvid", "rr3dh", "rrdbg", "rrflt", "rrsnd", "rrshl", "rrvp",
           "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc", "rrscr")
 FAILS = []
@@ -201,8 +205,9 @@ def one(tag, machine, label):
               "%s: a PIN module in the cache: %s (REGULUS-SPEC 7.4: it lives "
               "in its slot)" % (tag, [rrprobe.MODS.get(e["id"]) for e in pin
                                       if e["held"]]))
-        check(len(img0) == 4, "%s: the PIN slots at the bracket's entry: %s "
-              "(V, W1, M1, S: R3D is FRESH)" % (tag, sorted(img0)))
+        check(len(img0) == 5, "%s: the PIN slots at the bracket's entry: %s "
+              "(V, W1, W2, M1, S: R3D is resident since RR_ABI 36)"
+              % (tag, sorted(img0)))
         model = Model(label, c, imgs)
         same(tag, "after the first door", c, model, imgs)
         reads0 = c["reads"]

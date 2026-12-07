@@ -605,6 +605,19 @@ def props_scenes():
             out.append(("PR persp %s %d" % (nm, z),
                         {"objects": [ring((cx, cy, z), ang)], "light": L, "GL": gl}))
             gl = 0
+    # A SEQUENCE (REGULUS-SPEC 11.3.3.1): a passage frame after frame at a
+    # game's step - each page's erase is its own frame two back, and the box
+    # is the faces' - then the ring out of the view to the left, back in,
+    # out below, back, and the frames just past it
+    for z in range(1300, -140, -45):
+        out.append(("PR persp seq %d" % z, {"objects": [ring((20, 75, z), (66, 3, 6))],
+                                            "light": L, "GL": 0}))
+    for k, (cx, cy, z) in enumerate(((-90, 30, 260), (-900, 30, 250), (-2600, 30, 240),
+                                     (-700, 30, 230), (-60, 30, 220), (0, 1500, 210),
+                                     (0, 90, 200), (10, 60, 140), (10, 60, 60),
+                                     (10, 60, -20), (10, 60, -90))):
+        out.append(("PR persp out-in %d" % k, {"objects": [ring((cx, cy, z), (64, -4, 11))],
+                                               "light": L, "GL": 0}))
     sc = R.ship_scene("fighter", 900, P[3], 0, (80, -20))
     sc["objects"].append(ring((60, -40, 200), (70, 5, 9)))
     out.append(("PR persp and a ship", dict(sc, GL=0)))
@@ -843,6 +856,13 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     if prev is not None and not PAGED:
         print("   (scene %d on the glass)%s" % (i, glass(prev, f0, psub) if not pnoglass
                                                else "  glass not compared (a sub-window changed)"), flush=True)
+    if os.environ.get("RREXACT_DUMP"):  # (R3D's slot as the scenes left it:
+        seg = p.block()["slots"]["W2"][0]   # every site it patched in its own
+        m.pause()                           # image, REGULUS-SPEC 7.4)
+        try:
+            open(os.environ["RREXACT_DUMP"], "wb").write(bytes(m.read(seg << 4, 0xA000)))
+        finally:
+            m.run()
     wdt, h, data = m.fbuf()
     os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
     if PAGED:                       # BOTH pages drawn and pinned, not one

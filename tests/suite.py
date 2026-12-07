@@ -4335,8 +4335,8 @@ SOAK = [
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmods", "soak", py("tests/regulusmods.py"), 20.0,
-        "REGULUS-SPEC 7.4, 6, 17.17, CGA and a lone Hercules: the guest's "
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 70.0,
+        "REGULUS-SPEC 7.4, 6, 17.17, CGA, a lone Hercules and VGA: the guest's "
         "module cache directory EXACTLY rrbudget.Cache's model of the "
         "door's fill (each module held or not, its row, its paragraph, its "
         "image length the built header's) at the first door, after "
@@ -4347,7 +4347,9 @@ SOAK = [
         "later door reading nothing; NO PIN module in the cache and each "
         "PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
         "(a breakpoint on rr_main) at the later door byte for byte the first "
-        "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34)",
+        "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34) - "
+        "R3D's build among them since RR_ABI 36 (r3_exit, tools/rrsites.py's "
+        "table); red with r3_exit's walk skipped (R3DC's image differs)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
