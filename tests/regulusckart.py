@@ -216,7 +216,8 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
         vt = lst_var(vidlst, "vid_ukey")
         fend = frame_end()
         sc = p.block()["segs"]["SCENE"]
-        m.key("KeyP", up=False)
+        # the press as SHL hands it to FLT: one in the link (RRSL_ROUTE) - the
+        # row is about VID's answer, not the keyboard's
         frames = None
         r0 = None
         m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend}])
@@ -225,8 +226,8 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
                 if m.stopped():
                     m.run()
                 M.until(m, lambda mm: mm.stopped(), "the frame's end", guest=20.0)
-                if f == 6:
-                    m.key("KeyP", down=False)
+                if f == 1:
+                    m.write((sc << 4) + K["RRSL"] + K["RRSL_ROUTE"], b"\x01")
                 route = m.read((sc << 4) + K["RRSX"] + K["RRSX_ROUTE"], 1)[0]
                 if r0 is None:
                     r0 = route
