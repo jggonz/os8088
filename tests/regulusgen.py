@@ -831,6 +831,19 @@ def lane_one(tag, machine):
                         m.advance(frames=2)
                 finally:
                     m.run()
+            if not nfr:                     # THE LANE'S SONG TO ITS END (6 to 9 s,
+                box = {}                    # 18.25.2): `lane` still, 24 ticks out
+
+                def late(mm):
+                    box["nv"] = NK.nav_now(mm, p)
+                    return box["nv"].mode != N.NM_LANE or box["nv"].jt + 24 >= box["nv"].jn
+                M.until(m, late, "the lane's last second", guest=12.0, poll=0.05)
+                nv = box["nv"]
+                got = NK.song_now(m, p)
+                check(nv.mode == N.NM_LANE and got == sn["lane"],
+                      "%s: lane %d: at tick %d of %d SND plays %s, NAV mode %d (want `lane` "
+                      "to the lane's end, 18.25.2)" % (tag, k + 1, nv.jt, nv.jn, snm(got),
+                                                        nv.mode))
             got = song_is(sn["arrive"], "the arrival's sting", guest=12.0)
             d = p.block()
             check(got == sn["arrive"] and d["mode"] == K["RRMO_SYSTEM"],

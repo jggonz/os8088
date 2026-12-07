@@ -289,23 +289,23 @@ nv_glen:
     jmp nv_isqrt
 
 ; nv_gsecs - AX = a lane's length -> AX = its transit, s (rrgal.lane_secs:
-; 3 + (L - 16) 5 / 48, 3 to 8)
+; 6 + (L - 16) 3 / 48, 6 to 9 - 18.25; 3 to 8 until then)
 nv_gsecs:
     cmp ax, 16
-    jb .s3
+    jb .s6
     sub ax, 16
-    mov cx, 5
+    mov cx, 3
     mul cx
     mov cx, 48
     div cx
-    add ax, 3
-    cmp ax, 8
+    add ax, 6
+    cmp ax, 9
     jbe .x
-    mov ax, 8
+    mov ax, 9
 .x:
     ret
-.s3:
-    mov ax, 3
+.s6:
+    mov ax, 6
     ret
 
 ; --- building a line in nv_gtb: DI the cursor, DS = ES = ours --------------

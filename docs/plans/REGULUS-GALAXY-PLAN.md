@@ -155,6 +155,7 @@ it is verified. None is ticked: nothing is built.
   exactly as `rrrender` (`rrexact ... lane`); a choice in a lane is
   ignored. The `lane` song is in SND's table and the arrival's sting ends
   it.*
+  *Amended (2026-12-07, the owner; SPEC 18.25.2): 6 to 9 s (G-S17).*
   *Owed after G6 (SPEC 18.23.2): `regulus-lane` reads SND's playing
   song at every lane - `lane` in it, the `arrive` sting then `system` at
   its end - and fights in the system the last lane made, `combat` while
@@ -237,6 +238,17 @@ it is verified. None is ticked: nothing is built.
   CGA, Hercules and VGA (`regulus-gal-map`): through a ring, straight on,
   turned round home - and on the first adapter every gate of VATIS (three
   lanes) out and back.*
+- [x] **G-S17 A longer lane that ends at its mouth** (the owner,
+  2026-12-07: "double the length they are inside it - and then, when they
+  are going to exit, stop spawning new squares", then "Lets say 6-9
+  seconds"). A transit of 6 to 9 s by lane length, the last squares
+  passing the ship so it flies out of the tunnel's mouth.
+  *SPEC 18.25.2: `lane_ticks` 218..328 (`RR_SIMVER` 21), the mouth in
+  `nv_flane` (+22 bytes) equal to `rrgal.lane_packet`
+  (`regulus-lane-exact`, red both ways), rrexact's tunnel re-pinned, the
+  recordings regenerated; the tunnel frames measured on all three
+  adapters, the first frame after the tunnel 338k -> 277k on CGA; the
+  `lane` song to each lane's end (`regulus-lane`).*
 - [x] **G-S18 No taunt at a system's door** (the owner, 2026-12-07: "Upon
   entering a system, a Taunt is shown before anything else"). Entering a
   system with no enemy - NEW RUN, CONTINUE, a lane's arrival, an

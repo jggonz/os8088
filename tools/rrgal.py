@@ -845,14 +845,21 @@ G_SECTORS = 4
 SECTOR_FACTIONS = (1, 2, 4, 3)          # placeholders: MERIDIAN, GORSE CO, LANE GUARD, PIRATES
 
 
+LANE_T0, LANE_T1 = 218, 328     # a lane's transit, ticks: 6 s and 9 s (36.41 a
+#                                 second) - 3 s and 8 s until 18.25 (the owner:
+#                                 longer inside, "6-9 seconds")
+
+
 def lane_secs(length):
-    """A lane's transit time from its map length: 3 s at 16 units, 8 s at 64."""
-    return max(3, min(8, 3 + (length - 16) * 5 // 48))
+    """A lane's transit time from its map length: 6 s at 16 units, 9 s at 64
+    (18.25; 3 to 8 s until then)."""
+    return max(6, min(9, 6 + (length - 16) * 3 // 48))
 
 
 def lane_ticks(length):
-    """...as ticks (36.41 a second): 2 MULs."""
-    return max(109, min(291, 109 + ((length - 16) * 182) // 48))
+    """...as ticks (36.41 a second), linear in the length between 16 and 64
+    map units: 218 to 328 (18.25; 109 to 291 until then). 2 MULs."""
+    return max(LANE_T0, min(LANE_T1, LANE_T0 + ((length - 16) * (LANE_T1 - LANE_T0)) // 48))
 
 
 def _cross(a, b, c, d):
@@ -1559,8 +1566,12 @@ def lane_packet(jt, jn, g):
     square travels 1/16 of its slot a tick; its ink by (s + (jt >> 4)) & 1,
     so a square keeps its ink as it comes; the bend's direction turns
     LANE_TURN / 2 of 1/256 turn a tick and straightens over the last
-    quarter (env), so the glare ends on the nose. rrnav.asm nv_flane equals
-    it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
+    quarter (env), so the glare ends on the nose. THE MOUTH (18.25): a
+    square's identity is s + (jt >> 4) (one is born at the far end every 16
+    ticks), and none past (jn >> 4) - 1 is drawn - the last ones born pass
+    the ship by the lane's end, so the ship flies out of the tunnel's mouth
+    rather than squares ahead vanishing at the arrival. rrnav.asm nv_flane
+    equals it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
     w, h = g['w'], g['h']
     hmax = h // 2 - 2
     ax, ay = lane_bend(g)
@@ -1570,7 +1581,10 @@ def lane_packet(jt, jn, g):
     bx = (((lane_cos((a * 4 - 256) & 1023) * ax) >> 14) * env) >> 8    # sin
     by = (((lane_cos(a * 4) * ay) >> 14) * env) >> 8
     out = []
+    last = jn >> 4                      # (the mouth: no square born after)
     for s in range(LANE_SQ):
+        if s + (jt >> 4) >= last:
+            continue
         u = ((s + 1) << 8) - ph
         half = (LANE_FAR_HALF << 8) * LANE_SQ // u
         if half > hmax or half < 2:

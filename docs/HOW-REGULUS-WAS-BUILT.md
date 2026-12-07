@@ -2078,6 +2078,63 @@ red arm. The rows were broken on purpose for the hold (NAV's test made
 a nop, then SHL's take made a nop) and for the lane start. G-S12, the
 memorial, is still open.
 
+## 2026-12-07 - The owner's three: a gate goes where it goes, a longer lane, no taunt
+
+After G7 the owner asked for three things (REGULUS-SPEC
+18.25). Each was built as one commit.
+
+**A gate leads to its own system (18.25.1).** The owner's words: *"Since
+we have multiple lanegates per system, lets have flying through one go
+only to the system it goes to. The galaxy map, then, becomes for
+planning."* Every gate already belonged to one lane, so the choosing form
+had become a second way to say what the gate already said. Now SCR writes
+the gate's own node into the link the moment the ship is inside the ring.
+NAV takes it as before, and `EVT_LANE` is still recorded. Enter at the
+gate shows a page: *THIS GATE LEADS TO VATIS, A 6 S LANE. FLY THROUGH ITS
+RING TO ENTER IT.* The galaxy map now only looks. Deleting the choosing
+form returned 192 bytes, and the new ring and page code spent 158, so SCR
+is 34 bytes smaller. A host check now proves over 64 galaxies what the
+design took for granted: each system's gates lead to different
+neighbours, and the far system has exactly one gate leading back. The
+MartyPC row flies through a ring, checks that the ship arrives with that
+system's gate behind it, flies straight on without re-entering it, then
+turns round and goes home. On the first adapter it also flies all three
+gates of VATIS out and back.
+
+**A longer lane that ends at its mouth (18.25.2).** The first request
+was "double the length". The owner then said *"16 is probably too long.
+Lets say 6-9 seconds"*, so 6 to 9 s was built and measured. 6 to 16 s
+never was. The second half of the request was the interesting one: *"stop
+spawning new squares (so they 'fly out' at the end)"*. A tunnel square
+already had a stable identity, `s + (jt >> 4)`, so the rule is one
+comparison: none whose identity reaches `jn >> 4` is drawn. In the video
+of a whole transit, the last violet and white squares pass the ship and
+the screen opens onto the stars before the arrival. The measurement showed
+a side effect nobody had asked for. The first frame after the tunnel used
+to erase a full tunnel, and on CGA it cost 338k cycles, over the 318k
+budget. With the mouth it is 277k, and the arrival frame went from 286k
+to 131k. The generation coroutine was not changed. It now finishes its
+slowest system in 114 ticks of a lane that is at least 218.
+
+**No taunt at a system's door (18.25.3).** *"Upon entering a system, a
+Taunt is shown before anything else."* Reading VID's comms cells tick by
+tick on MartyPC found the cause in a minute. FLT counts every flight it
+sets up as "a fight begun", the empty SYSTEM flight of a NEW RUN
+included, and VID speaks a fight's START whenever that count moves. VID
+now speaks START only when an enemy is there, which costs 12 bytes per
+VID. The rows that cross a system's door (NEW RUN, CONTINUE, an
+in-system jump, a lane's arrival) now watch the comms line for 48 ticks.
+With the old VID they went red at NEW RUN and at CONTINUE. Lane and jump
+arrivals were already quiet, because there the count moved before VID's
+mode set read it.
+
+**Tested.** `regulus-gal-mapx`, `t_regulus_gal`, `regulus-lane-exact`,
+`t_regulus_sim` and the `lanecheck` proof on the host. On MartyPC, by
+keys on CGA, Hercules and VGA: `regulus-gal-map`, `regulus-run-save` and
+`regulus-lane` (with the frames kept for the videos), `rrexact`'s tunnel
+on CGA, and `rrbench lane` on all three. The numbers are `RR_SIMVER` 21,
+with no ABI, generator or save version move.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

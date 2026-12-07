@@ -4536,8 +4536,8 @@ voices (drive, lead, sync, pad, noise), so `arrive` takes it over with no
 patch written and in key, as it takes `jump`: four bars climbing - the
 bass E G A B, the lead G4 to G5, the arpeggio rising - then a fifth bar,
 the B7 dominant in eighths, that LOOPS (`order la1 la2 la3 la4 | la5`).
-The head is 7.0 s and a loop 1.8 s, so a lane run of 3 to 8 s is cut
-inside the climb or on the dominant, and the dominant is what `arrive`'s
+The head is 7.0 s and a loop 1.8 s, so a lane run of 6 to 9 s (18.25.2;
+3 to 8 s until then) is cut inside the climb or on the dominant, and the dominant is what `arrive`'s
 E resolves. Cut anywhere, it is the jump's end's mechanism and nothing
 else (above).
 
@@ -4870,7 +4870,7 @@ same tool; `rrsongguest.py` now measures `lane` too). `lane` at SETUP for
 frame** (31.0 pairs, 4.5 batches a second), on the speaker (host-allowed)
 0.73%, 2,352 a frame - `jump`'s class, as its 24.4 nominal pairs a second
 against `jump`'s 23.2 said, and like every song but `system` over the 1%
-budget on the chip, for a lane's 3 to 8 seconds; parity EQUAL on both
+budget on the chip, for a lane's 6 to 9 seconds (18.25.2); parity EQUAL on both
 backends over 20 s (91 services). The idle service point, re-measured
 with the tones' code in: **0.195%, 638 a frame (FM; 0.199%, 631 on a
 second run) and 0.188%, 594 (speaker)**, against 0.18%/591 and
@@ -8968,8 +8968,8 @@ is 0FFh again from the arrival.
 
 - **AREA** with `llen` (a request): ENTER THE LANE, before N, J and the
   offer: `depart` (the encounter and the local object left), mode
-  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (3 s at 16 map units, 8 s
-  at 64: 109..291 ticks), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
+  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (6 s at 16 map units, 9 s
+  at 64: 218..328 ticks since 18.25.2; 3 to 8 s, 109..291, until then), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
   `OVERLAY`, `CONTACT`, `OFFER`, `LONG`, `TAB` cleared, no area item
   (`nitem` 0), `grace` 0; the row **`LANE`**. Nothing else this tick.
 - **LANE**: no key does anything (the owner: no abort in a lane). `jt`
@@ -9083,6 +9083,9 @@ exactly `rrgal.lane_packet(jt, jn, g)`:
   ((by * far) >> 8))`; style SQUARE, ink `LANE_INK` (violet 6) when `(s +
   (jt >> 4)) & 1` is 0, else `LANE_INK2` (beam 2), so a square keeps its
   ink as it comes; tag 0;
+- THE MOUTH (18.25.2): square `s` is left out when `s + (jt >> 4)` >=
+  `jn >> 4` - none is born after the (`jn >> 4`)th, so the last ones pass
+  the ship by the lane's end and it flies out of the tunnel's mouth;
 - last, the GLARE at `(w // 2 + bx, h // 2 + by)`, half 1, `INK_GLARE`.
 
 At most 8 markers (7 and the glare), the packet's limit, written straight
@@ -9869,6 +9872,89 @@ then turned round through `>NOMAR`'s ring: the lane home, arriving at
 `>VATIS` behind. On the first adapter, every gate of VATIS out and back:
 `>ARDEKOS` to ARDEKOS and back, `>RIDUS` to RIDUS and back - VATIS's
 three gates to its three distinct neighbours. Red: the `nop` above.
+
+#### 18.25.2 A longer lane, and its mouth
+
+*"Lets double the length they are inside it"*, then *"16 is probably too
+long. Lets say 6-9 seconds"*: a lane's transit is **6 s at 16 map units
+and 9 s at 64**, linear in the length between and clamped outside -
+`rrgal.lane_ticks(L)` = `max(218, min(328, 218 + ((L - 16) * 110) // 48))`
+ticks (`LANE_T0`, `LANE_T1`; 36.41 a second), and `lane_secs(L)` = `max(6,
+min(9, 6 + (L - 16) * 3 // 48))` for the gate's scan and page. Until now
+109..291 ticks, 3 to 8 s. NAV's `nv_lreq` computes `jn` with the same
+formula (`NV_LANE_T0`, `NV_LANE_T1`), SCR's `nv_gsecs` the seconds;
+`rrnav.lane_ticks` is the reference's copy. The shortest lane on galaxy
+2A17 (length 19, its home's first neighbour) is now 224 ticks, the longest
+on the map (127) 328.
+
+**The mouth** (*"when they are going to exit, stop spawning new squares
+(so they 'fly out' at the end)"*): a tunnel square's identity is `s + (jt
+>> 4)` - one is born at the far end every 16 ticks and keeps that number
+as it comes - and NAV's `nv_flane` (and `rrgal.lane_packet`) draws none
+whose identity is `jn >> 4` or more. The last ones born come on as before
+and pass the ship by the lane's end, so the ship flies out of the
+tunnel's mouth into the arrival instead of a full tunnel ahead vanishing.
+The bend rule is unchanged (the envelope still straightens over the last
+quarter, the glare ending on the nose), and so is the nesting proof
+(`rrgal.py lanecheck`: every frame of the shortest and longest lane on
+every adapter NESTED).
+
+**The generation** is still the coroutine of 18.20, spread over the early
+ticks: `NV_GSLICE` 2 of `rg_yield`'s calls a tick in the lane's first
+half, `NV_GSLICE2` 8 after it. The first half is now 109 ticks at least,
+so the slices run longer at the small size: over every node of eight
+galaxies (223 systems) the median system is made in 48 lane ticks (as
+before) and the slowest in **114** (galaxy 006A node 18) - 3.1 s, inside
+three quarters of the shortest lane (163); the test's cap on a system's
+ticks, 108 while the shortest lane was 109, is `LANE_T0` now.
+
+**The song**: `lane` rises 7.0 s and then loops its 1.8 s dominant (14.6),
+so a 6 s lane cuts it in the climb and a 9 s lane on the dominant, and
+`arrive` resolves either (as before). `regulus-lane` now also reads SND
+24 ticks before each lane's end: still `lane`.
+
+**Numbers.** `RR_SIMVER` **21** (20 is 18.24's): a lane's arrival falls on
+another tick, so a run recorded under 19 replays differently; the six
+`tests/regulus/*.rrc` recordings regenerated (`lane-2a17-s1.rrc` 2,316 ->
+2,322 bytes; the other five the same lengths with the version byte). No
+`RR_ABI` move (no cell, offset or contract changed), no `GENVER` move (the
+generator is untouched), no save version (`REGULUS.RUN`'s bytes are the
+same: a run is saved between lanes).
+
+**Bytes** (symbol spans against b671e69a9): NAV's `nv_flane` 464 -> **486
+(+22)**, the mouth's test; `rrnav.bin` 19,905 -> 19,927. `nv_lreq`'s and
+`nv_gsecs`' constants changed in place (0 bytes).
+
+**Measured** (`tools/rrbench.py lane` on MartyPC, the 2A17 run's first
+lane - length 19, 224 ticks, the SHORTEST, 6.2 s; k cycles mean / worst
+tenth / worst frame, against `rrbench.scenebase-3e374dc25.json`; budget
+318k CGA and VGA, 398k Hercules):
+
+| | Hercules | CGA | VGA |
+|---|---|---|---|
+| L the tunnel, the system made | 193/231/237 (was 193/232/242) | 246/283/296 (246/292/306) | 176/198/200 (175/202/205) |
+| L the tunnel, made (80 frames, was 29) | 157/198/205 (174/200/201) | 200/261/277 (225/266/270) | 142/187/221 (156/170/172) |
+| L the arrival frame | 158 (213) | 131 (286) | 123 (203) |
+| L the drop-out at the gate | 158/252/252 (163/283/283) | 176/277/277 (181/**338**/338) | 164/236/236 (168/252/252) |
+| L arrived | 142/157/159 (137/149/156) | 151/160/162 (147/156/157) | 140/157/164 (137/156/164) |
+
+No cell over the budget at the worst tenth. The FIRST FRAME AFTER THE
+TUNNEL - the drop-out's worst, 338k on CGA (over 318k) - is **277k**: the
+mouth leaves the last tunnel frames nearly empty, so the arrival's frame
+erases little (CGA's arrival frame 286k -> 131k). The guest's blocks
+equal `rrnav`'s every frame on all three. Videos of a whole transit per
+adapter were taken from `LANESHOTS` (`regulus-lane`).
+
+**Tests.** `regulus-lane-exact` (`t_regulus_lanemod`, unicorn): three lanes
+on three adapters tick for tick and frame for frame with `rrnav`/`rrgal`,
+223 systems' coroutine against rrgal's record; red arms: the shortest
+transit's `mov cx, NV_LANE_T0` doctored a tick short parts a TICK, and the
+mouth's `jb` over the `jmp` made a `jmp` (squares born past the mouth)
+parts a FRAME. `regulusexact`'s `lane` scenes re-pinned (31 tunnel packets:
+the length-19 lane through its start, middle, the mouth and its last
+quarter; the 127 one at 5..327) - EXACT on CGA. `t_regulus_sim` replays the
+regenerated recordings; `regulus-gal-mapx`'s `lane_secs` red arm still
+diverges.
 
 #### 18.25.3 No taunt at a system's door
 

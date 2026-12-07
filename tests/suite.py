@@ -4086,20 +4086,22 @@ SOAK = [
         "sh_award with RRMT_SYS + 1",
         needs=("nasm", "unicorn")),
     Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 9.0,
-        "REGULUS-SPEC 18.20 (Wave G6): the LANE in the ASSEMBLED rrnav.bin "
+        "REGULUS-SPEC 18.20 (Wave G6), 18.25.2: the LANE in the ASSEMBLED rrnav.bin "
         "(rrlane.inc) under unicorn's 8086 against rrnav.nav_tick and "
         "rrgal.Run, on Hercules, CGA and the planar card: a run of galaxy "
         "2A17, three lanes by a gate's choice in the link (the third back the "
         "way it came, a choice poked mid-lane taken and ignored) - every tick "
         "the word, the mode row and both blocks byte for byte, every lane "
-        "frame the tunnel's packet equal rrgal.lane_packet, each arrival's "
+        "frame the tunnel's packet equal rrgal.lane_packet (6 to 9 s, the "
+        "MOUTH: no square born past jn >> 4), each arrival's "
         "RRST_SYS the node's record (made in SLICES over the lane) and the "
         "RUN block moved, FLT's ring EVT_LANE, EVT_SYSREC and FULL | LOST; "
         "then the coroutine over every node of eight galaxies (223 systems) "
         "inside three quarters of the shortest lane. Red arms: rg_lbend "
-        "doctored parts a FRAME, the shortest transit (mov cx, 109) a TICK",
+        "doctored parts a FRAME, the shortest transit (mov cx, NV_LANE_T0 "
+        "218) a TICK, the mouth's jb made a jmp a FRAME",
         needs=("nasm", "unicorn")),
-    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 80.0,
+    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 130.0,
         "REGULUS-SPEC 18.20 (Wave G6), on MartyPC by keys on CGA, Hercules "
         "and VGA: NEW RUN 2A17, then three lanes by a gate's choice (RRSL_LANE "
         "poked, as G5's choosing form writes it): the mode row LANE, the "
@@ -4109,7 +4111,8 @@ SOAK = [
         "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
         "record and its NAV where the guest's is (the second and third a "
         "LOST segment's fresh start). The song (18.23.2): SND's RRSNC_SONG "
-        "`lane` in each lane, the `arrive` sting then `system` at its end, "
+        "`lane` in each lane and still 24 ticks before its end (6 to 9 s, "
+        "18.25.2), the `arrive` sting then `system` at its end, "
         "and after the third lane regulusnavkeys' fight: `combat` while the "
         "enemy is present. The first lane's START: VID's caches on every "
         "page say TARGET and RANGE ------- by the end of the lane's first "

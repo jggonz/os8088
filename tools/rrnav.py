@@ -2370,9 +2370,9 @@ def nav_tick(st, sy, inp):
 
 
 def lane_ticks(length):
-    """A lane's transit in ticks from its map length (rrgal.lane_ticks): 3 s
-    at 16 units, 8 s at 64."""
-    return max(109, min(291, 109 + ((length - 16) * 182) // 48))
+    """A lane's transit in ticks from its map length (rrgal.lane_ticks): 6 s
+    at 16 units, 9 s at 64 (218 to 328; 3 to 8 s until 18.25)."""
+    return max(218, min(328, 218 + ((length - 16) * 110) // 48))
 
 
 def lane_arrive(st, sy, nv):

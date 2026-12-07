@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 19          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 21          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -324,6 +324,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    generated gate faces along its bearing),
                         #    ring_bump and the frame's basis turned by it
                         #    (REGULUS-SPEC 12.11, 18.23)
+                        # (20: 18.24's - the planet's phase, the ring's
+                        #    near clamp - built beside 21)
+                        # 21: THE LANE 6 to 9 s (REGULUS-SPEC 18.25.2):
+                        #    NAV's transit 218 + (len - 16) 110 / 48 ticks,
+                        #    218..328 (109..291 under 19), so a lane's
+                        #    arrival falls on another tick
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
