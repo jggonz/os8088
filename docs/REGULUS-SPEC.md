@@ -3110,7 +3110,7 @@ across its first ticks has bit 14 in them and replays the same (run:
 
 ### 12.2 The tick is `tools/rrsim.py`
 
-*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* `RR_SIMVER` 22 - the stat block 22 (`plant`, `armour`, `drive`), the power rule and its routing (`proute`), armour on the hull after the shields, events 5-9 (19.2, 19.8). The reference keeps today's bytes (`rrsim.LAYOUT` 21) until H2 switches FLT (19.16).
+*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* `RR_SIMVER` 22 - the stat block 22 (`plant`, `armour`, `drive`), the power rule and its routing (`proute`), armour on the hull after the shields, events 5-9 (19.2, 19.8). The reference kept today's bytes (`rrsim.LAYOUT` 21) until H2 switched FLT (19.16): the guest is at `RR_SIMVER` 23 since.
 
 FLT's `TICK` is `rrsim.tick()` step for step, and leaves STATE's simulation
 block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
@@ -11326,6 +11326,13 @@ and NEW RUN), `tools/rrsim.py` at `RR_SIMVER` 22 (the stat block, power,
 armour, events 5-9), `tools/rrnav.py` (the drive, the launch) and
 `tools/rrgal.py` (the RUN block v3). The GUEST is unchanged: 19.16 says
 how the references keep its bytes until Waves H1, H2 and H4 switch them.**
+**AS BUILT (Wave H2, 2026-12-07): the guest flies 19.2's stat block, power,
+routing, armour, the drive and the tier rule at `RR_SIMVER` 23 and
+`RR_ABI` 38, equal to the reference tick for tick (`regulusflight`,
+`regulusframe`, `regulus-route`); the classes are EIGHT (the owner: "no
+reason not to have all we plan to in"), and the weapon record carries a
+reserved PIERCE (19.2.1).** Each subsection's *As built (H2)* line says
+what differs from the contract written in H0.
 Every number here not marked measured is PROPOSED for balance, and each
 lives in one place in `rrship.py` or `rrsim.py`. The ship art (hulls,
 outlines, masks) is [REGULUS-SHIPS-ART](plans/REGULUS-SHIPS-ART.md) and
@@ -11338,7 +11345,28 @@ Six flyable classes, in CLASS order (`rrship.CLASSES`, `CLASS_NAMES`):
 1, **CORSAIR** 2, **MASTIFF** 3, **PILGRIM** 4, **ATLAS** 5. Ids 6 and 7
 are reserved for **LANTERN** (the sensor scout) and **MAGPIE** (the
 salvager, which salvages more), named and not built; META's `unlocked`
-byte (19.7) has their bits. A class row holds its preset stat fields
+byte (19.7) has their bits.
+
+*As built (H2):* LANTERN 6 and MAGPIE 7 are BUILT as classes (the owner,
+2026-12-07): `CLASS_N` 8, META's `unlocked` byte full. Two class fields the
+simulation never reads: **`sensor`** (LANTERN 2: a lane's danger seen
+before the jump, and a scan two lanes out on the galaxy map - consumed by
+the map's later wave; 0 every other class) and **`salvage`** (/256 added to
+a salvage's yield; MAGPIE 128, +50% - consumed when salvage into SCRAP is
+built). Proposed stats (REGULUS-SHIPS-PLAN 3.2): LANTERN 3800/900, accel
+60, turn 3/144 (73 deg/s), shield 100, hull 90, armour 13 (5%), plant 5,
+energy 380, a weak beam W(2, 16, 9, 18, area 12) and bolt W(8, 40, 22, 30,
+36, 110, 5), 8 flares, drive 70 (1.9 s), 30 t, 4 cells, 450 CROWNS; MAGPIE
+2900/750, accel 40, turn 4/150 (38 deg/s), shield 140, hull 160, armour 38
+(15%), plant 5, energy 420, beam W(2, 12, 8, 20, area 14) and 2 missiles,
+3 flares, drive 120, 60 t, 12 cells, 400 CROWNS. Their holds are the art's proved masks (LANTERN 2 x 2, `00000303h`;
+MAGPIE 4 x 3, `000F0F0Fh`); their hulls are finished
+(`models/ships/lantern.rrm`, `magpie.rrm`), not yet wired.
+**Placeholder models until the hulls are wired (H5):** WREN and MAGPIE
+show R3D's FIGHTER (0), PILGRIM and ATLAS the GUNSHIP (1), LANTERN the
+RAIDER (2) - on the title and SETUP only (`rrship.MDL_PLACEHOLDER`; the
+block's `model` byte carries it, so no 0FFh reaches R3D). No class colour
+is baked anywhere (colours will be per faction). A class row holds its preset stat fields
 (19.2's names), its two mounts (`rrsim.W`), `dmg_bonus` (/256), `mass`
 (t), its hold `mask` (19.4) and its `unlock` cost in CROWNS. The table is
 REGULUS-SHIPS-PLAN 3.2's; `rrship.py table` prints it derived.
@@ -11406,6 +11434,33 @@ player's `pstat`): `JT_SPOOL` = (`drive` >> 2) + 9, `ESCAPE_SPOOL` =
 `drive`, `CHARGE_T` = `drive` (36, 109, 109 at `DRIVE_STD` 109, today's
 constants). The jam (`JAM_T`) and the lanes are unchanged.
 
+*As built (H2):* the block is **46 bytes** - each mount's record gains the
+PIERCE byte (19.2.1), so `w` is 2 x 11 at 18, and `bump` 40, `model` 41,
+`profile` 42, `turn_rate` 43, `flares` 44, `drive` 45; the simulation block
+is **370** (`pstat` 217, `estat` 263, `thing` 326, `lfc` 366). FLT works the
+split out every phase-2 tick (one 8-bit MUL); the enemy's BALANCED split is
+`plant >> 1`, no MUL. The routing changes by the link (`RRSL_ROUTE`, P's
+presses) at the END of a tick, after its checkpoint copy, so it is applied
+before the next tick, NAV's included - as `rrsim.record` applies an event.
+
+#### 19.2.1 PIERCE (reserved, `RR_SIMVER` 23)
+
+The owner (2026-12-07): *"We can have weapons that negate/pierce some
+amount of armor to balance it out, also; ballistics that have their own
+ammo count, for example."* So the weapon record (`rrsim.WEAPON22`) gains
+**`pierce`** (db, /256, at its offset 10): the share of the target's
+armour a hit IGNORES - `armour_cut(rem, max(0, armour - pierce))`. **0 on
+every weapon today**, which is today's rule exactly. A beam's hit takes
+its own weapon's pierce; a SLOT carries no mount, so a missile takes its
+owner's first missile mount's and a bolt its first bolt mount's
+(`rrsim.slot_pierce`; no ship has two bolt mounts). **Ballistic weapons**
+- a future `WK_*` kind with rounds of its own, the missile's `ammo` the
+precedent - are the first expected users; they may carry their own pierce
+in the slot then. Host checks: `layout_selfcheck` (pierce 0 neutral, 32 of
+64 cuts half, 90 on an enemy bolt parts a fight); guest: `regulusflight`
+3c gives the MASTIFF's enemy a pierce of 64 and compares every tick, with
+a red arm.
+
 ### 19.3 The derivation and the parts
 
 **`rrship.derive(class, parts, cargo) -> STAT22`** is the ONE way a
@@ -11436,6 +11491,12 @@ names its slot and its effect - a mount (`w`), `plant +n`, `armour +n`,
 part sits in the hold. Swapping parts is the station's **PARTS** screen (a
 tab, 19.14), read-only in this phase and live in Phase 4b; buying is 4b's
 MARKET. Six starter parts are in the table (proposed).
+
+*As built (H2):* `derive` makes the 46-byte block. On the guest the
+derivation is not built yet (H4/H5's `rrderive.inc`): FLT's presets
+`fs_pship0..7` are `rrship.derive_fields(k)` emitted by `rrsim.py emit`, and
+a cargo-laden block reaches FLT only by the link (`RRSL_PSTAT`, the block
+at `RRST_DSTAT`, 19.8) - proved with a poked mass in `regulusflight` 3c.
 
 ### 19.4 The hold and the items
 
@@ -11633,6 +11694,16 @@ hook. In LAYOUT 21 (19.16) `apply_event` refuses 5-9. Opening the
 inventory, the station, the tutorial or the story ticks and records
 nothing.
 
+*As built (H2):* FLT takes `RRSL_ROUTE` (P's presses: the routing
+advanced by their count mod 3) and `RRSL_PSTAT` (the block at
+`RRST_DSTAT`, STATE `RRST_RUN` + 1,780, the v3 position) at the END of a
+tick and records each in its ring as a hold-0 record: EVT_ROUTE as (0, 5
+| route << 8); EVT_PSTAT as (0, 6) and then 23 records of (0, two bytes) -
+hold 0, so `fl_rec` never extends them. A ring without the room goes FULL
+(nothing recorded until a fresh segment, whose start state has the
+choice). SHL's F9 writes (0, 6, 46, the block); `rrsim.ring_events` reads
+the ring the same way. Events 7-9 stay H4/H6/H7's.
+
 **The launch** (`rrnav.launch`): the ship at the station's POI, the
 station `LAUNCH_HU` (1 km) dead behind, the nose along the line from the
 system's light through the station, at half `speed_max`, `NM_AREA`, the
@@ -11651,7 +11722,12 @@ authored `cutter`, `picket` and `frigate`, and the props `corvette`,
 enemies by rule.
 
 **The tier rule** (`rrship.enemy_stat(e, tier)`, tier the node's danger
-tier 0..7, rrgal's `TIERS`), applied ONCE when the enemy is spawned:
+tier 0..7, rrgal's `TIERS`), applied ONCE when the enemy is spawned
+(*as built, H2:* the spawn record's FACTION byte carries it in bits 5-7,
+`faction | tier << 5`, `rrsim.SPAWN_TSH`; NAV writes the system record's
+byte 13 - 0 for KESTREL, the node's tier for a generated system, 1 for
+SETUP's SYS - and FLT's `fl_tier` scales `estat`; the rule itself is
+`rrsim.enemy_tier`, which `rrship.enemy_stat` calls):
 `hull_max` and `shield_max` `v + ((v x tier) >> 3)`; each mount's `dmg`
 `d + ((d x tier) >> 4)` (at most 255); `armour + 8 x tier` (at most
 `ARMOUR_MAX`). Tier 0 is the table unchanged. One rule rather than
@@ -11758,7 +11834,17 @@ G, and now P, I, H - all listed for the keyboard rework.
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
   1 HOLD, 2 STATION, 3 TUTOR, 4 STORY), `RRSL_POD` (18), `RRSL_PICK` (19):
-  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4).
+  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *As built (H2):* all six
+  offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
+  `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
+  The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,
+  `RRSA` at 594): `TS_ROUTE` (`rrpanel.py`), three cells `BAL`/`SHD`/`WPN` -
+  on 320x200 beside the frame rate under the energy gauge, on Hercules
+  under the energy gauge with a `PWR` label; both in the left block the
+  console form covers (`RP_NBLOCK` 7). It is a round-robin instrument
+  (13.3): measured 1-10 frames to redraw on CGA, 1-55 on VGA, 25-81 card
+  frames on Hercules after a press; the NOTE (`POWER TO SHIELDS`, ...)
+  says it at once.
 
 ### 19.14 The view screens: inventory, station, tabs
 
@@ -11838,8 +11924,28 @@ defaults are TODAY'S BYTES:
   bytes) is refused rather than misread. **H1** sets `rrgal.RUN_V` 3 with
   the spine's slot file and `rrabi.inc`'s `RRRN_*`/`RRRS_*` (and H4/H5 write
   the new fields). Until then no row can see 19's bytes, by design.
+- **As built (H2, `RR_SIMVER` 23):** `rrsim.LAYOUT` is 22 by default (21
+  stays for `layout_selfcheck` and `RR_LAYOUT=21`). The player is a CLASS
+  (`rrsim.player_class`: index or name; `RRSN_PLAYER` 0..7); SHIPS' three
+  host presets stay, by name, for the selfcheck and the recordings named
+  after them (`fighter-gunship-s7.rrc`, the attract demo, flies today's
+  fighter preset in 23's bytes). Every `tests/regulus/*.rrc` was
+  regenerated, and four class recordings added (`mastiff-gunship-s4`,
+  `wren-fighter-s6`, `lantern-raider-s8`, `magpie-gunship-s5`). The host's
+  default player (`rrnav.new_flight`, `rrgal.Run`) is CORSAIR, SETUP's
+  default; `rrgal.ship_class` bounds by `rrship.CLASS_N`.
+  **The tick's cost** (the 6.5 bench, CGA, area 6, two ticks a frame,
+  CORSAIR now where the fighter was): 22,727 -> 23,219 cycles mean (+246 a
+  tick), 25,162 -> 26,456 worst tenth; the model's worst tick 16,108.
 
 ### 19.17 Tests
+
+*As built (H2):* `regulusflight` 3c (the eight classes against tiered
+enemies, routing and a cargo mass mid-fight, the ring replayed, five red
+arms), `regulusframe` (classes, RRSX_ROUTE compared every frame after a
+press), **`regulus-route`** (`tests/regulusroute.py`: P by keys on CGA,
+lone Hercules and VGA, the field on six consecutive frames, F9 replayed
+with its EVT_ROUTE events).
 
 `t_regulus_ship` (`tests/unit/t_regulus_ship.py`, soak): `rrship.py
 --selfcheck` - the classes and their stock derivation (CORSAIR equal to

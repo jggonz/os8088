@@ -80,17 +80,12 @@ CLASSES = [
     ("MASTIFF", "gunship", (3, 2), 6,  "heavy guns, heavy armour, slow"),
     ("PILGRIM", "pilgrim", (6, 3), 16, "cargo runner: medium hold, can fight"),
     ("ATLAS",   "atlas",   (7, 4), 28, "freighter: large hold, heavy, slow"),
-]
-# the two classes the owner put in this phase (REGULUS-SHIPS-PLAN 8:
-# "no reason not to have all we plan to in"), finished hulls with masks
-# proved, whose ids rrship reserves (FUTURE_CLASSES, ids 6 and 7). When
-# rrship gives them stats, move these two rows into CLASSES (rrship's
-# selfcheck then compares eight):
-LATER = [
+    # the two the owner put in this phase (REGULUS-SHIPS-PLAN 8: "no reason
+    # not to have all we plan to in") - classes 6 and 7 since Wave H2
     ("LANTERN", "lantern", (2, 2), 4,  "sensor scout: weak guns, long scan, light, quick"),
     ("MAGPIE",  "magpie",  (4, 3), 12, "salvager: middling fighter, medium hold, scoop"),
 ]
-ALL_CLASSES = CLASSES + LATER
+ALL_CLASSES = CLASSES             # (LATER, the two above until H2, is gone)
 ENEMIES = ["cutter", "picket", "frigate"]          # enemy-only hulls
 NEW = ["wren", "pilgrim", "atlas", "lantern", "magpie"] + ENEMIES   # this art's own hulls
 EXISTING = ["fighter", "gunship", "raider", "corvette", "freighter", "lancer"]

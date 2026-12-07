@@ -96,9 +96,26 @@ def _msl(ammo):
 MDL_UNWIRED = 0xFF      # WREN, PILGRIM, ATLAS: their hulls are authored
                         # (apps/regulus/models/ships/, REGULUS-SHIPS-ART 1)
                         # and get prop ids when a wave wires them (H5)
+# AS BUILT (Wave H2): until then the three fly a PLACEHOLDER of R3D's own -
+# the model is drawn only on the title and SETUP (a player's hull never is in
+# the cockpit, REGULUS-SPEC 19.1), and an id R3D has not got would draw
+# nothing there. WREN shows the FIGHTER, PILGRIM and ATLAS the GUNSHIP.
+MDL_PLACEHOLDER = {'WREN': S.SHIPS['fighter']['model'], 'PILGRIM': S.SHIPS['gunship']['model'],
+                   'ATLAS': S.SHIPS['gunship']['model'], 'LANTERN': S.SHIPS['raider']['model'],
+                   'MAGPIE': S.SHIPS['fighter']['model']}
+# LANTERN and MAGPIE (the owner, 2026-12-07: "no reason not to have all we
+# plan to in"): finished hulls (models/ships/lantern.rrm, magpie.rrm, the
+# art pass of 9a7917691), their holds the art's proved masks (2 x 2, 4 x 3)
+# - not yet wired as models (H5), so a placeholder above
+SENSOR_STD = 0          # `sensor`: the scout's reach - 0 today's map; 1 a
+                        # lane's danger seen before the jump, 2 also scans two
+                        # lanes out on the galaxy map. CONSUMED by the map's
+                        # wave (not built: REGULUS-SHIPS-PLAN 3.6)
+SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
+                        # +50%). CONSUMED when salvage into SCRAP is built
 
 CLASSES = [
-    dict(name='WREN', role='STARTER', model=MDL_UNWIRED,
+    dict(name='WREN', role='STARTER', model=MDL_PLACEHOLDER['WREN'],
          speed_max=2700, rev_max=700, accel=36, turn_k=4, turn_rate=140,
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
@@ -122,24 +139,45 @@ CLASSES = [
          energy_max=600, hit_radius=30, bump=80,
          w=[_bolt(18, 24, 20, 40, 32, 150, 5), _msl(4)], dmg_bonus=64, flares=4,
          drive=145, mass=90, mask=0x00000707, unlock=600),
-    dict(name='PILGRIM', role='RUNNER', model=MDL_UNWIRED,
+    dict(name='PILGRIM', role='RUNNER', model=MDL_PLACEHOLDER['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          w=[_beam(2, 14, 9, 20, 14), _bolt(12, 36, 24, 36, 36, 120, 5)], dmg_bonus=0,
          flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
-    dict(name='ATLAS', role='HAULER', model=MDL_UNWIRED,
+    dict(name='ATLAS', role='HAULER', model=MDL_PLACEHOLDER['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
          w=[_beam(2, 16, 10, 18, 12), _bolt(12, 44, 24, 32, 30, 140, 5)], dmg_bonus=0,
          flares=8, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
+    # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
+    # jump, the weakest guns there are, a small hold; its sensors (a lane's
+    # danger before the jump, two lanes out on the map) are the map's later
+    dict(name='LANTERN', role='SCOUT', model=MDL_PLACEHOLDER['LANTERN'],
+         speed_max=3800, rev_max=900, accel=60, turn_k=3, turn_rate=144,
+         shield_max=100, shield_delay=90, hull_max=90, armour=13, plant=5,
+         energy_max=380, hit_radius=18, bump=72,
+         w=[_beam(2, 16, 9, 18, 12), _bolt(8, 40, 22, 30, 36, 110, 5)], dmg_bonus=0,
+         flares=8, drive=70, mass=30, mask=0x00000303, unlock=450, sensor=2),
+    # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
+    # hold, the best salvage yield (when salvage is built)
+    dict(name='MAGPIE', role='SALVAGER', model=MDL_PLACEHOLDER['MAGPIE'],
+         speed_max=2900, rev_max=750, accel=40, turn_k=4, turn_rate=150,
+         shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
+         energy_max=420, hit_radius=24, bump=80,
+         w=[_beam(2, 12, 8, 20, 14), _msl(2)], dmg_bonus=0,
+         flares=3, drive=120, mass=60, mask=0x000F0F0F, unlock=400, salvage=128),
 ]
+for _c in CLASSES:
+    _c.setdefault('sensor', SENSOR_STD)
+    _c.setdefault('salvage', SALVAGE_STD)
 CLASS_NAMES = [c['name'] for c in CLASSES]
-CLASS_N = len(CLASSES)          # 6 flyable in this phase
-FUTURE_CLASSES = ['LANTERN', 'MAGPIE']  # ids 6 and 7 reserved (REGULUS-SHIPS-PLAN 3.6)
+CLASS_N = len(CLASSES)          # 8 flyable (Wave H2: LANTERN and MAGPIE in)
+FUTURE_CLASSES = []             # (ids 6 and 7 were reserved for those two)
+ART_CLASSES = CLASS_N           # (rrshipart fits every class's hold)
 CLASS_MAX = 8                   # META's `unlocked` is a byte, a bit a class
-WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS = range(6)
+WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
 INTENT = [                      # the ship-select line (placeholder words, the SHIPS topic)
     'THE ONLY SHIP WORSE THAN THE OTHERS. WIN IN THIS AND YOU CAN WIN IN ANYTHING.',
     'DODGE AND RUN MORE THAN FIGHT. THE FASTEST HULL AND DRIVE THERE ARE.',
@@ -147,6 +185,8 @@ INTENT = [                      # the ship-select line (placeholder words, the S
     'HEAVY GUNS, HEAVY ARMOUR, A SLOW TURN. IT HITS HARDER THAN ANYTHING.',
     'A MEDIUM HOLD THAT CAN STILL DOGFIGHT, IF NOT AS WELL AS A FIGHTER.',
     'A LARGE HOLD AND HEAVY ARMOUR. SLOW. IT DOES NOT WANT TO DOGFIGHT.',
+    'SEES TROUBLE COMING AND IS GONE BEFORE IT ARRIVES. WEAK GUNS.',
+    'A MIDDLING FIGHTER WITH A MEDIUM HOLD THAT GETS MORE OUT OF A WRECK.',
 ]
 
 # ---------------------------------------------------------------------------
@@ -235,14 +275,8 @@ def enemy_stat(e, tier):
     + 8 x tier (at most ARMOUR_MAX). Tier 0 is the table as it is. -> a dict
     rrsim.set_stat takes."""
     assert 0 <= tier <= TIER_MAX
-    d = dict(S.ENEMY_SHIPS[ENEMIES[e]])
-    d['w'] = [dict(w) for w in d['w']]
-    for k in ('hull_max', 'shield_max'):
-        d[k] = d[k] + ((d[k] * tier) >> 3)
-    for w in d['w']:
-        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * tier) >> 4))
-    d['armour'] = min(S.ARMOUR_MAX, d.get('armour', 0) + 8 * tier)
-    return d
+    return S.enemy_tier(S.ENEMY_SHIPS[ENEMIES[e]], tier)     # (the tick's own rule,
+                        # applied at the spawn: rrsim.take_spawn, FLT's fl_tspawn)
 
 # ---------------------------------------------------------------------------
 # THE DERIVATION (REGULUS-SPEC 19.3)
@@ -292,6 +326,18 @@ def derive(cls, parts=(0,) * PART_SLOTS, cargo=0):
     the parts, then the damage bonus on each mount (dmg + ((dmg x bonus) >>
     8), at most 255), armour to ARMOUR_MAX, then the load factor on
     speed_max, rev_max and turn_rate (turn_rate at least TURN_MIN)."""
+    d = derive_fields(cls, parts, cargo)
+    r = S.Rec(S.STAT22)
+    S.set_stat(r, d)
+    buf = bytearray()
+    S._pack_into(buf, r, S.STAT22)
+    assert len(buf) == S._size(S.STAT22)   # 46 since RR_SIMVER 23 (pierce)
+    return bytes(buf)
+
+
+def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0):
+    """derive()'s result as the dict rrsim.set_stat takes (what a Skirmish's
+    YOU row flies: rrsim.player_stat, FLT's fs_pship0..5)."""
     d, mass = fitted(cls, parts)
     b = CLASSES[cls]['dmg_bonus']
     for w in d['w']:
@@ -302,12 +348,7 @@ def derive(cls, parts=(0,) * PART_SLOTS, cargo=0):
     for k in ('speed_max', 'rev_max'):
         d[k] = (d[k] * f) >> 8
     d['turn_rate'] = max(TURN_MIN, (d['turn_rate'] * f) >> 8)
-    r = S.Rec(S.STAT22)
-    S.set_stat(r, d)
-    buf = bytearray()
-    S._pack_into(buf, r, S.STAT22)
-    assert len(buf) == 44
-    return bytes(buf)
+    return d
 
 
 def stat_of(b):
@@ -795,6 +836,8 @@ def emit(outdir):
         L.append('rrshp_stat%d: db %s' % (k, ', '.join(str(x) for x in derive(k))))
     L.append('rrshp_mass: db %s' % ', '.join(str(c['mass']) for c in CLASSES))
     L.append('rrshp_bonus: db %s' % ', '.join(str(c['dmg_bonus']) for c in CLASSES))
+    L.append('rrshp_sensor: db %s' % ', '.join(str(c['sensor']) for c in CLASSES))
+    L.append('rrshp_salvage: db %s' % ', '.join(str(c['salvage']) for c in CLASSES))
     L.append('rrshp_mask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES))
     for i in range(ITEM_N):
         L.append('rrshp_item%d: db %s' % (i, ', '.join(str(x) for x in item_bytes(i))))
@@ -816,14 +859,14 @@ def selfcheck():
     G = _G()
     # 1. the classes: masks inside the lattice, cells, sane stats; the
     #    stock derivation with no cargo is the class (no load), 44 bytes
-    shapes = [6, 3, 4, 6, 16, 28]
+    shapes = [6, 3, 4, 6, 16, 28, 4, 12]
     for k, c in enumerate(CLASSES):
         check(c['mask'] >> CELLS == 0, '%s: mask past the lattice' % c['name'])
         check(bin(c['mask']).count('1') == shapes[k], '%s: %d cells' % (c['name'], bin(c['mask']).count('1')))
         check(0 < c['mass'] <= 255 and 0 < c['drive'] <= 255 and c['armour'] <= S.ARMOUR_MAX,
               '%s: a byte out of range' % c['name'])
         s = stat_of(derive(k))
-        check(len(derive(k)) == 44 and s.speed_max == c['speed_max'] and s.turn_rate == c['turn_rate']
+        check(len(derive(k)) == S._size(S.STAT22) and s.speed_max == c['speed_max'] and s.turn_rate == c['turn_rate']
               and s.plant == c['plant'] and s.armour == c['armour'] and s.drive == c['drive'],
               '%s: the stock derivation is not the class' % c['name'])
     # ATLAS is the most the CGA/EGA/VGA viewscreen holds legibly inside the
@@ -840,8 +883,8 @@ def selfcheck():
     # the masks and grid areas are the art's (tools/rrshipart.py, which
     # proves each mask's cells inside its hull's outline on every adapter)
     import rrshipart as A
-    check([c[0] for c in A.CLASSES] == CLASS_NAMES, 'rrshipart\'s classes')
-    check([A.mask_dd(A.pick_mask(c)[0]) for c in A.CLASSES] == [c['mask'] for c in CLASSES],
+    check([c[0] for c in A.CLASSES] == CLASS_NAMES[:ART_CLASSES], 'rrshipart\'s classes')
+    check([A.mask_dd(A.pick_mask(c)[0]) for c in A.CLASSES] == [c['mask'] for c in CLASSES[:ART_CLASSES]],
           'the masks are not rrshipart.pick_mask\'s')
     check((A.AREA['cga']['w'], A.AREA['cga']['h']) == VIEW_GRID['lo'] and
           (A.AREA['herc']['w'], A.AREA['herc']['h']) == VIEW_GRID['herc'] and A.MIN_PITCH == (CELL_W, CELL_H),

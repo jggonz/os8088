@@ -89,15 +89,17 @@ MAT = {n: i for i, (n, *_) in enumerate(MATERIALS)}
 # =====================================================================
 IT_HBAR, IT_VBAR, IT_TEXT, IT_SCAN, IT_STEXT = 1, 2, 3, 4, 5
 TS_RANGE, TS_NAME, TS_MSG, TS_FPS, TS_AMMO, TS_LOCK, TS_WARN = 0, 1, 2, 3, 4, 5, 6
+TS_ROUTE = 7           # the POWER ROUTING (REGULUS-SPEC 19.2, Wave H2): BAL,
+                       # SHD or WPN off RRSX_ROUTE - beside the energy gauge
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
 # follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
 # and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the
 # HIT lamp (RRSX_PFLASH not 0), dw 1, its maximum
-RP_DV = 40 + 22 + 18
+RP_DV = 40 + 22 + 20          # (RRSX_SIZE 20 since RR_ABI 37: RRSX_ROUTE)
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
        "hit": RP_DV}
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
-           TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4}
+           TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 3}
 # THE SMALL FONT (REGULUS-SPEC 13.4): the readout's face on 320x200 (CGA and
 # mode 0Dh), where the 8x8 glyphs are huge - a 3x5 glyph in a 4x6 cell, 32..95
 # (lower case as upper). A cell is a CGA byte, half a mode 0Dh byte; Hercules
@@ -379,6 +381,11 @@ def herc_layout(c):
             c.vline(lx + 32 + t, y + 13, y + 15, "rivet")
         inst.append(dict(type=IT_HBAR, src=SRC[src], x=lx + 32, y=y + 2, len=192, h=8,
                          fill=fill, track="track"))
+    # THE POWER ROUTING (Wave H2, REGULUS-SPEC 19.2): under the energy gauge
+    # it feeds, in the block's last free rows - three cells, BAL SHD WPN
+    labels.append((lx, ly + 2 * 28 - 9, "norm", "PWR"))
+    c.bevel(lx + 30, ly + 2 * 28 - 11, 32, 12, "well", "hilite", "shade", sunken=True)
+    inst.append(dict(type=IT_TEXT, src=TS_ROUTE, x=lx + 32, y=ly + 2 * 28 - 9, combo="norm"))
     # the scanner: a bezel, the scope, rings and a cross
     scx, scy = vx + vw // 2, cy0 + 62
     ry = 36
@@ -482,6 +489,10 @@ def lo_layout(c):
     fx = 36 if c.tgrid == 4 else 40
     c.rect(fx - 5, ly + 24, 40, 10, "well")
     inst.append(dict(type=IT_TEXT, src=TS_FPS, x=fx, y=ly + 25, combo="cyan"))
+    # THE POWER ROUTING (Wave H2, REGULUS-SPEC 19.2): beside the frame rate,
+    # under the energy gauge it feeds - the FPS row's free end, three cells
+    c.rect(76, ly + 24, 32, 10, "well")
+    inst.append(dict(type=IT_TEXT, src=TS_ROUTE, x=80, y=ly + 25, combo="white"))
     # the scanner
     scx, scy = vx + vw // 2, ly + 18
     ry = 18
@@ -524,7 +535,8 @@ def in_block(i):
     bars, the frame rate, the target's name and range, the rounds."""
     if i["type"] == IT_HBAR:
         return i["src"] in (SRC["speed"], SRC["energy"])
-    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_FPS, TS_NAME, TS_RANGE, TS_AMMO)
+    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_FPS, TS_NAME, TS_RANGE, TS_AMMO,
+                                                         TS_ROUTE)
 
 
 def blocks_last(inst):
@@ -538,7 +550,7 @@ def blocks_last(inst):
     return out
 
 
-RP_NBLOCK = 6
+RP_NBLOCK = 7          # (7 since Wave H2: TS_ROUTE in the left block)
 # the portraits' places (tools/rrface.py ADP's "at": the assets are shifted to
 # these screens' byte phases), own then the target's
 PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
@@ -795,6 +807,7 @@ def emit(outdir):
          "TS_RANGE equ %d" % TS_RANGE, "TS_NAME equ %d" % TS_NAME,
          "TS_MSG equ %d" % TS_MSG, "TS_FPS equ %d" % TS_FPS,
          "TS_AMMO equ %d" % TS_AMMO, "TS_LOCK equ %d" % TS_LOCK, "TS_WARN equ %d" % TS_WARN,
+         "TS_ROUTE equ %d" % TS_ROUTE,
          "RP_DV equ %d" % RP_DV,
          "RP_MAXINST equ 16", "RP_TEXTMAX equ 22"]
     sizes = {}
@@ -985,7 +998,7 @@ ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0,
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
               msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
-              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!")
+              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD")
 
 
 def instrument_values(adapter, inst, s, rows, glyphs):
@@ -1042,7 +1055,8 @@ def instrument_values(adapter, inst, s, rows, glyphs):
                    else "%2d.%dKM" % divmod(r // 200, 10))
             text = s.get("text") or {TS_RANGE: rng,
                     TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"],
-                    TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"]}[i["src"]]
+                    TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"],
+                    TS_ROUTE: s.get("route", "BAL")}[i["src"]]
             text = text[:TEXTLEN[i["src"]]].ljust(TEXTLEN[i["src"]])
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])

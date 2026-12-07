@@ -2977,6 +2977,53 @@ span. It is green down to a margin of 1 and red at 0. On MartyPC:
 Videos of the passage before and after on each card were made from the
 bench's shots. They are in the session's scratch, not the tree.
 
+## 2026-12-07 - Wave H2: the ships in the simulation (`RR_SIMVER` 23, `RR_ABI` 38)
+
+**The story.** The owner's six classes - and, mid-wave, eight ("You can
+also add the other two ships to this pass, please; no reason not to have
+all we plan to in") - fly on the guest now: armour, the power plant with
+its three-way routing on P, the jump drive by class, the enemy scaled by
+the galaxy's danger tier, and a cargo mass that slows top speed and turn.
+H0 had written every rule into the host references behind a layout switch;
+H2 flipped it in one commit with FLT, NAV, VID, three small SHL edits and
+the recordings.
+
+**Decisions made on the way (observed, not intended):**
+
+- **The player is a class.** `RRSN_PLAYER` 0..7 indexes FLT's presets,
+  which `rrsim.py emit` now takes from `rrship.derive_fields`; the host's
+  three old presets stay by NAME for the layout selfcheck and the
+  recordings named after them. SETUP's default is CORSAIR, today's fighter
+  with 10% armour.
+- **A choice is applied at the END of a tick.** P's press and a new stat
+  block reach FLT through the link; FLT takes them after the tick's
+  checkpoint copy, so NAV's next tick (which reads the drive) already sees
+  them - exactly where `rrsim.record` puts an event. The 46-byte EVT_PSTAT
+  rides the ring as 23 hold-0 records, which `fl_rec` can never extend.
+- **The tier rides in the spawn record's faction byte** (bits 5-7), so the
+  record stayed 10 bytes and EVT_SPAWN did not move.
+- **PIERCE is reserved, not designed.** The owner asked for weapons that
+  pierce armour (ballistics with their own rounds); the weapon record grew a
+  byte (the stat block 44 -> 46), 0 everywhere, with the rule and its guest
+  code built and compared so the first such weapon is a table entry.
+- **Placeholders, not 0FFh.** WREN, PILGRIM, ATLAS, LANTERN and MAGPIE show
+  R3D's own fighter, gunship or raider on the title and SETUP until their
+  hulls are wired: a missing model id would draw nothing there.
+
+**Measured.** The guest equals the reference every step for all eight
+classes against tiered enemies, with the routing changed twice and a 160 t
+cargo poked mid-fight, on CGA and Hercules (`regulusflight` 3c); the
+guest's own ring, turned into a recording, replays with its events. The
+tick (the 6.5 bench, CGA): 22,727 -> 23,219 cycles mean for two ticks,
+worst tenth 25,162 -> 26,456. The HUD's routing field redraws 1-10 frames
+after a press on CGA but up to 81 card frames on Hercules - it is one
+instrument in VID's round robin, and the NOTE is the instant answer.
+Image bytes: FLT +721, SHL +472 (two-thirds of it the eight presets SHL
+carries for its bars), NAV +22, VIDH +89, VIDC +56, VP +56.
+
+**Not tested here:** kern_mega (H9's pass), a real 5150; the ship status
+panel, the save and CONTINUE's routing (H1, H4, H5).
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use

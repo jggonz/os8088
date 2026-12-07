@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 37          ; the spine refuses a module built with another
+RR_ABI          equ 38          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -116,7 +116,13 @@ RR_ABI          equ 37          ; the spine refuses a module built with another
                                 ; back every site it patches (r3_sites), INIT
                                 ; converting the models once an image (7.4);
                                 ; 37: RRO_FACET and RRSF_FACET - the nebula's
-                                ; blobs with fewer sides, an option (5.3)
+                                ; blobs with fewer sides, an option (5.3);
+                                ; 38: SHIPS (Wave H2, REGULUS-SPEC 19): the
+                                ; stat block 22 (44 bytes: plant, armour,
+                                ; drive) and the block's proute (FSS_*, FS_*
+                                ; generated), RRSN_PLAYER a CLASS (0..5),
+                                ; the link's RRSL_ROUTE..RRSL_PICK (SIZE 20),
+                                ; RRSX_ROUTE (RRSX_SIZE 20), RRST_DSTAT
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -479,7 +485,24 @@ RRSL_NHOLD      equ 12          ; db 1: a run's save note holds the message
                                 ;   another note of SHL's replaces it; NAV
                                 ;   writes none of its untimed lines (a hail,
                                 ;   an offer, the selection) while it is set
-RRSL_SIZE       equ 14
+RRSL_ROUTE      equ 14          ; db P presses not yet taken (RR_ABI 38,
+                                ;   REGULUS-SPEC 19.8, 19.12): SHL adds one a
+                                ;   P in a flying mode; FLT's next TICK takes
+                                ;   them all - the routing (BAL -> SHD -> WPN)
+                                ;   advanced by their count mod 3, an
+                                ;   EVT_ROUTE in its ring - and writes 0
+RRSL_PSTAT      equ 15          ; db 1: a new stat block for the player is
+                                ;   at STATE's RRST_DSTAT (a derivation's:
+                                ;   eject, pick-up, breach, repair, a part;
+                                ;   a test host pokes one). FLT's next TICK
+                                ;   takes it (rrsim apply_stat: the block,
+                                ;   hull, shield, energy, rounds clamped), an
+                                ;   EVT_PSTAT in its ring, and writes 0
+RRSL_LAUNCH     equ 16          ; db (H7: RRSL_LAUNCH, EVT_LAUNCH; reserved)
+RRSL_HOLD       equ 17          ; db (H4: what STN opens; reserved)
+RRSL_POD        equ 18          ; db (H6: an eject's loot record + 1; reserved)
+RRSL_PICK       equ 19          ; db (H6: a pick-up's thing + 1; reserved)
+RRSL_SIZE       equ 20
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -625,7 +648,10 @@ RRSX_PFLASH     equ 14          ; db frames left to flash the cockpit: the
 RRSX_WARN       equ 15          ; db RRSXW_*
 RRSX_PLOCK      equ 16          ; db the lock's count, 0..RRSX_LOCKT
 RRSX_LOCKT      equ 17          ; db rrsim LOCK_T: the count that locks
-RRSX_SIZE       equ 18
+RRSX_ROUTE      equ 18          ; db the player's power ROUTING (RR_ABI 38,
+                                ;    REGULUS-SPEC 19.2): 0 BAL, 1 SHD, 2 WPN -
+                                ;    the cockpit's TS_ROUTE field
+RRSX_SIZE       equ 20          ; (19: a spare byte, the block kept even)
 RRSXW_MSL       equ 1           ; an enemy missile is chasing you
 RRSXW_LOCK      equ 2           ; the enemy's seeker has locked on you
 ; COMMs, in the order FRAME prefers them (the first since the last packet):
@@ -644,7 +670,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (592)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (594)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:
@@ -1209,8 +1235,11 @@ RRIN_ACT        equ 0x4000      ; Enter: the interaction on offer (dock, land)
 RRST_SIM        equ 0           ; rrsim's state block, FSIM_SIZE bytes
 RRST_SIMMAX     equ 512         ; ...room reserved for it
 RRST_SCEN       equ 512         ; the scenario INIT sets up (RRSN_*)
-RRSN_PLAYER     equ 0           ;   db the player's ship: 0 fighter, 1 gunship,
-RRSN_ENEMY      equ 1           ;   db   2 raider (rrsim SHIP_NAMES); the enemy's
+RRSN_PLAYER     equ 0           ;   db the player's CLASS (RR_ABI 38: rrship's
+                                ;   0 WREN 1 KITE 2 CORSAIR 3 MASTIFF 4 PILGRIM
+                                ;   5 ATLAS, FLT's fs_pship0..5, FS_NPSHIP);
+RRSN_ENEMY      equ 1           ;   db the enemy's: 0 fighter, 1 gunship,
+                                ;   2 raider (rrsim SHIP_NAMES)
 RRSN_SEED       equ 2           ;   dw the seed
 RRSN_FLAGS      equ 4           ;   db RRSNF_SET: use it. Clear (a zeroed
 RRSNF_SET       equ 1           ;      STATE): fighter v fighter, seed 1,
@@ -1328,7 +1357,12 @@ RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
 RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
 RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
 RRRN_SIZE       equ 1690
-%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
+RRST_DSTAT      equ RRST_RUN + 1780 ; 46: a DERIVED stat block (RR_ABI 38,
+                                ; REGULUS-SPEC 19.3, 19.6): what the link's
+                                ; RRSL_PSTAT hands FLT. Unsaved scratch, where
+                                ; the RUN block v3 puts it (H1), past today's
+                                ; v2 block's end
+%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_DSTAT || RRST_DSTAT + 46 > RRST_PRIV
  %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
 %endif
 %if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024

@@ -1233,7 +1233,9 @@ nv_tick:
     jne .h1
     test byte [NV + NVB_FLAGS], NVF_LONG
     jz .h1
-    mov word [NV + NVB_TIMER], NV_ESCAPE_SPOOL
+    mov al, [FS_pstat + FSS_drive]  ; THE DRIVE (RR_SIMVER 22, 19.2): the
+    xor ah, ah                      ; escape spool is the stat block's
+    mov [NV + NVB_TIMER], ax
 .h1:
     ; 5 contact
     and byte [NV + NVB_FLAGS], ~NVF_CONTACT & 0FFh
@@ -1690,11 +1692,18 @@ nv_engage:
     mov word [NV + NVB_JT], 0
     mov byte [NV + NVB_MODE], NM_SPOOL
     and byte [NV + NVB_FLAGS], ~NVF_LONG & 0FFh
-    mov word [NV + NVB_TIMER], NV_JT_SPOOL
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jz .x
+    mov al, [FS_pstat + FSS_drive]  ; THE DRIVE (RR_SIMVER 22, 19.2,
+    xor ah, ah                      ; rrsim drive_timers): the spool
+    test byte [NV + NVB_FLAGS], NVF_CONTACT ; (drive >> 2) + 9, in contact
+    jnz .esc                        ; the escape spool, drive
+    shr ax, 1
+    shr ax, 1
+    add ax, 9
+    jmp short .tm
+.esc:
     or byte [NV + NVB_FLAGS], NVF_LONG
-    mov word [NV + NVB_TIMER], NV_ESCAPE_SPOOL
+.tm:
+    mov [NV + NVB_TIMER], ax
 .x:
     ret
 
@@ -2019,7 +2028,14 @@ nv_t_jump:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
     mov [NV + NVB_SPAWN + 2], al
-    mov al, [si + 1]
+    mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
+    cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
+    jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
+    mov al, FTIER_MAX           ; bits; FLT's fl_tspawn scales the enemy
+.tr:
+    mov cl, FSPAWN_TSH
+    shl al, cl
+    or al, [si + 1]
     mov [NV + NVB_SPAWN + 3], al
     mov al, [NP_W2]             ; x = (((r3 >> 4) & 15) - 8) * 800
     mov cl, 4
@@ -2060,7 +2076,8 @@ nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; an abort): the overlay
     mov byte [NV + NVB_MODE], NM_DROP   ; OFF (RR_SIMVER 12, 17.6)
     mov word [NV + NVB_TIMER], NV_JT_DROP
-    mov byte [NV + NVB_CHARGE], NV_CHARGE_T   ; (the grace: the caller's)
+    mov al, [FS_pstat + FSS_drive]  ; the recharge: the DRIVE's (19.2)
+    mov [NV + NVB_CHARGE], al       ; (the grace: the caller's)
     mov byte [es:nv_req], RRMO_SYSTEM
     jmp nv_t_sel
 

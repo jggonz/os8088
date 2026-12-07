@@ -1,8 +1,10 @@
 # REGULUS RUN - ships, the hold, credits and the save slots (Phase 4a)
 
 **Status (2026-12-07): REVISED with the owner's answers of 2026-12-07 (section
-8). Wave H0 (contracts and host references) is being built; nothing on the
-guest is.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
+8). Wave H0 (contracts and host references) is built; Wave H2 (the ships in
+the guest's simulation, `RR_SIMVER` 23, `RR_ABI` 38) is built - EIGHT
+classes now, LANTERN and MAGPIE in (the owner), and a reserved armour
+PIERCE in the weapon record.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
 H0 moves the reference to `RR_SIMVER` 22 (section 6). The whole-game plan is
 [REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The contract
 is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`; **this phase's
@@ -197,24 +199,39 @@ Nothing here is ticked.
 
 ### 2.3 The six ships
 
-- [ ] **H-S12 Six classes fly differently.** Section 3's table is
+- [x] **H-S12 Six classes fly differently.** Section 3's table is
   `rrship.CLASSES`, derived into STAT blocks and emitted into `rrship.inc`.
   Quick Skirmish's YOU row cycles all six, locked ones too ("lets them try
   it out first"), against the enemy table. *Verify:* `rrship --selfcheck`,
   `rrsim --selfcheck`; `regulusexact`/`regulusflight` per class.
+  **Built (H2):** EIGHT classes (LANTERN, MAGPIE added, the owner); SETUP's
+  YOU row cycles all eight (default CORSAIR); FLT's presets are
+  `rrship.derive_fields`; `regulusflight` 3c flies each against a tiered
+  enemy equal to the reference every step. The enemy TIER rule is built
+  (the spawn record's faction byte, bits 5-7).
 - [ ] **H-S13 Armour.** Hull damage, after the shields have taken what they
   can, is reduced: `rem -= (rem x armour) >> 8`, at least 1. The ship
   status panel shows it as a percentage. *Verify:* `rrsim` lockstep with
-  FLT over hits on every class.
+  FLT over hits on every class. **The rule is built (H2)**: `regulusflight`
+  3c hits both hulls of every class equal to the reference, with a red arm
+  without armour; PIERCE reserved (SPEC 19.2.1). Open: the panel's
+  percentage (H4).
 - [ ] **H-S14 Power plant and routing.** The plant feeds shield recharge
   and weapon energy; **P** cycles BALANCED -> SHIELDS -> WEAPONS. The NOTE
   says `POWER TO SHIELDS` etc., and a three-cell HUD field shows `BAL`,
   `SHD` or `WPN`. RECORDED (`EVT_ROUTE`), saved in the ship record.
   *Verify:* `regulus-route` (new): F9 after three P presses replayed.
-- [ ] **H-S15 The jump drive by class.** The spool, the escape spool and
+  **Built (H2):** P in every flying mode (SHL, ranked with an F key), the
+  link's `RRSL_ROUTE`, FLT's EVT_ROUTE, the NOTE, the cockpit's `TS_ROUTE`
+  field on three adapters; `regulus-route` (four presses, F9 replayed).
+  Open: "saved in the ship record" and CONTINUE's restore (H1/H5's v3
+  record).
+- [x] **H-S15 The jump drive by class.** The spool, the escape spool and
   the drop-out recharge follow the class's `drive`: the KITE escapes in
   1.5 s, the MASTIFF and ATLAS in 4.0 s. *Verify:* `rrnav --selfcheck`;
   `regulus-nav-*` unchanged for CORSAIR, whose drive is today's 109.
+  **Built (H2):** NAV reads `pstat.drive` at the hit, the engage, the
+  drop-out and the lane's end; the recordings regenerated.
 - [ ] **H-S16 Cargo slows the ship** - top speed and turn rate (the
   owner). The derivation scales `speed_max`, `rev_max` and `turn_rate` by
   the load factor; the status panel shows `SPD 78%  TRN 78%`. *Verify:*
@@ -307,6 +324,14 @@ Nothing here is ticked.
 | **MASTIFF** - gunship | `gunship` (R3D's own, 1) | "Heavy hard hitting weapons (boost to all dmg output). Slow, turns slow. Heavy armor. Low cargo." |
 | **PILGRIM** - cargo runner | `pilgrim` (new hull, REGULUS-SHIPS-ART) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
 | **ATLAS** - freighter | `atlas` (new hull, REGULUS-SHIPS-ART) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
+| **LANTERN** - sensor scout (H2) | `lantern` (new hull, unwired; the RAIDER meanwhile) | "sounds like an avoidance Kite, but could work" |
+| **MAGPIE** - salvager (H2) | `magpie` (new hull, unwired; the FIGHTER meanwhile) | "Magpie salvages more." |
+
+**Added in Wave H2** (the owner: "You can also add the other two ships to
+this pass, please; no reason not to have all we plan to in"): LANTERN and
+MAGPIE are classes 6 and 7, proposed below in the same style; WREN and
+MAGPIE show R3D's fighter, PILGRIM and ATLAS its gunship, LANTERN its
+raider until their hulls are wired (H5).
 
 ### 3.2 The stat table (FINAL for H0, every number proposed for balance)
 
@@ -345,6 +370,33 @@ of the 8 x 4 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
   inside the 8 x 4 format on CGA, EGA and VGA (3.7); 32 does not fit there.
 - **The award**, as measured today, is roughly 40-120 CROWNS for a short
   run, so an unlock is three to ten runs: a guess, set by Phase 6.
+
+**LANTERN and MAGPIE (Wave H2, proposed for balance, `rrship.CLASSES`):**
+
+| | LANTERN | MAGPIE |
+|---|---|---|
+| speed_max / rev_max | 3800 / 900 | 2900 / 750 |
+| accel | 60 | 40 |
+| turn_k, turn_rate (deg/s) | 3, 144 (73.3) | 4, 150 (38.2) |
+| shield_max / delay | 100 / 90 | 140 / 120 |
+| hull_max | 90 | 160 |
+| armour (/256) | 13 (5%) | 38 (15%) |
+| plant / energy_max | 5 / 380 | 5 / 420 |
+| hit_radius / bump | 18 / 72 | 24 / 80 |
+| gun | beam W(2, 16, 9, 18, area 12) - the weakest | beam W(2, 12, 8, 20, area 14) |
+| alt | bolt W(8, 40, 22, 30, 36, 110, 5) | missile, 2 rounds |
+| flares | 8 | 3 |
+| drive (escape, s) | 70 (1.9) | 120 (3.3) |
+| mass (t) | 30 | 60 |
+| hold cells (mask) | 4 (`00000303h`, the art's) | 12 (`000F0F0Fh`, the art's) |
+| `sensor` (a map stat) | **2**: a lane's danger before the jump, scans two lanes out - consumed by the map's later wave | 0 |
+| `salvage` (/256 more yield) | 0 | **128 (+50%)** - consumed when salvage into SCRAP is built |
+| unlock, CROWNS | 450 | 400 |
+
+**PIERCE** (the owner: weapons "that negate/pierce some amount of armor",
+"ballistics that have their own ammo count"): every weapon record carries
+a `pierce` (/256 of the target's armour a hit ignores), 0 on every weapon
+today - reserved, SPEC 19.2.1.
 
 ### 3.3 The new stats, defined (SPEC 19.2 is the contract)
 
@@ -447,7 +499,11 @@ varying stats, increasing as they go through the galaxy."* So:
 ### 3.6 Two classes for later: LANTERN and MAGPIE
 
 Named now, built after this phase; the class table reserves ids 6 and 7, and
-META's `unlocked` byte has their bits.
+META's `unlocked` byte has their bits. **Superseded in Wave H2** (the owner:
+"no reason not to have all we plan to in"): both are classes 6 and 7 now,
+their stats in 3.2; what is still later is what CONSUMES their two new
+stats - LANTERN's `sensor` (the map) and MAGPIE's `salvage` (salvage) - and
+their hulls and fitted holds (the art pass).
 
 - **LANTERN, the sensor scout**: the owner, "sounds like an avoidance Kite,
   but could work". Scans further on the galaxy map, sees an interception's
@@ -668,7 +724,7 @@ screen after them draws words), the station is built with the hold
 |---|---|---|---|---|
 | **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
 | **H1 the slots** | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
-| **H2 six ships in the simulation** | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
+| **H2 six ships in the simulation** (BUILT 2026-12-07: eight classes, `RR_SIMVER` 23, `RR_ABI` 38) | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
 | **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
 | **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
 | **H5 the new-run flow** | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
