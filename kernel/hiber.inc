@@ -4945,7 +4945,8 @@ hbm_vxchk:
     cmp ax, 0x004F
     jne hbm_vxoff
     xor bx, di
-    and bh, 0x3F                ; bits 14/15: the LFB and no-clear flags
+    and bx, 0x3FFF              ; bits 0-13, the mode; 14/15: the LFB and
+                                ; no-clear flags
     jnz hbm_vxoff
 %endif
 .ret:

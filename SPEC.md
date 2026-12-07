@@ -29722,7 +29722,12 @@ EXTD.DRV's `EXT_MENU` (CF = 1 in), which shifts the rect wholly onto the
 display holding the anchor - x into `[VX, VX + CW - width]`, y into
 `[max(VY, MBAR_H), VY + CH - height]`, the primary for a point in the dead
 zone (§39.2.1) - so a menu never straddles a seam and its save-under is one
-display's. The same entry with CF = 0 in draws `menu_item_xor`'s highlight,
+display's. **That display's depth sizes the claim**: `menu_drop` multiplies
+the per-plane bytes by `vid_disp_planes` of the rect's top-left (1, 4 or
+`[vx_bpp]`), as §11.96's raise cache does with `WM_SU_PW`, not by the
+current context's `[vid_planes_w]` - which after a `gfx_unlock` is the
+primary's, so a popup on a VGA or 16bpp display 1 beside a Hercules would
+claim a 1bpp buffer and `gfx_save` would write past it. The same entry with CF = 0 in draws `menu_item_xor`'s highlight,
 which is VRAM-direct (`vga_xor_fill_vram`, below every display hook), through
 `gfx_disp_run` - GFXDISP's second arm by hand - so it lands on the display
 the menu is on. One display answers `mod_gone`'s CF = 1 and the old bodies

@@ -166,7 +166,9 @@ el2_probe:
 .ours:
     mov byte [el2_cntrl], E2C_THIN
     mov byte [eth_el2], 1
-    mov byte [eth_word], 0      ; 8KB, mapped as an NE1000's
+    mov word [eth_word], 0      ; 8KB, mapped as an NE1000's - and eth_dbl
+                                ; with it: a failed NE probe at this base read
+                                ; the undecoded data port as a doubled PROM
     clc
 .out:
     pop si

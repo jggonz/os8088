@@ -1964,7 +1964,15 @@ menu_drop:
     sub bx, [menu_y1]
     inc bx                      ; BX = rows
     mul bx                      ; AX = bytes for one plane
-%ifdef GFX_VGA
+%ifdef KERN_BIG
+    push ax                     ; ...times the depth of the display the rect
+    mov ax, [menu_x1]           ; is ON, which EXT_MENU's clamp may have made
+    mov bx, [menu_y1]           ; display 1 (SPEC.md 12.4): gfx_save writes at
+    call vid_disp_planes        ; THAT depth, and the current context's
+    pop ax                      ; [vid_planes_w] may be the primary's - a 1bpp
+    mul cx                      ; claim under a VGA or 16bpp save, the heap
+                                ; overrun wm_su_flay's WM_SU_PW answers
+%elifdef GFX_VGA
     mul word [vid_planes_w]     ; ...times the planes this adapter HAS: 4 on
                                 ; VGA, 1 on Hercules and CGA (SPEC.md 39.2).
                                 ; The _w twin, because vid_planes itself is a
