@@ -35,6 +35,7 @@
 %include "rrlayout.inc"         ; RRS_*_KB: the DERIVED slot table (rrbudget.py
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
+%include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
@@ -62,13 +63,14 @@ rr_opt:                         ; THE OPTIONS RECORD (rrabi.inc RRO_*,
 %if (rr_opt - $$) != RR_OPT_OFF || ($ - rr_opt) != RRO_SIZE
  %error "the options record is RRO_SIZE bytes at RR_OPT_OFF"
 %endif
-rr_rrec:                        ; THE RUN RECORD (REGULUS-SPEC 18.22): db
-    db RRRW_NONE, 0             ; why, db 0, then REGULUS.RUN's bytes - read
-    times RRRS_SIZE db 0        ; at the entry proc, written by RRSV_RUN
-%if (rr_rrec - $$) != RR_RUN_OFF || ($ - rr_rrec) != RRRS_REC + RRRS_SIZE || RRRS_SIZE != 172
- %error "the run record is RRRS_REC + RRRS_SIZE (172) bytes at RR_RUN_OFF"
+rr_sdir:                        ; THE SAVE DIRECTORY (REGULUS-SPEC 19.7):
+    db RRRW_NONE, 0             ; the file's why, then where its image is
+    dw rr_sav                   ; (rr_sav: REGULUS.SAV whole, in the bss)
+    times RRSS_N db RRSW_EMPTY  ; ...and each slot's RRSW_*
+    db 0
+%if (rr_sdir - $$) != RR_RUN_OFF || ($ - rr_sdir) != RRSAV_SIZE
+ %error "the save directory is RRSAV_SIZE bytes at RR_RUN_OFF"
 %endif
-RRR         equ rr_rrec + RRRS_REC   ; the file's bytes
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
@@ -112,7 +114,7 @@ rr_entry:
     mov si, rr_menus
     call OSAPI_MENU_SET
     call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
-    call rr_rload               ; the run's save, once (18.22)
+    call rr_rload               ; the save slots, once (19.7)
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
     mov bx, [rr_win]
     clc
@@ -1914,7 +1916,14 @@ rr_oload:
     mov cx, RRO_NOPT
 .c:
     lodsb
-    cmp al, 1
+    cmp di, rr_opt + RRO_SLOT   ; the slot less one, 0..8 (19.7)...
+    jne .one
+    cmp al, RRSS_N - 1
+    jbe .s
+    xor al, al
+    jmp short .s
+.one:
+    cmp al, 1                   ; ...the rest 0 or 1
     jbe .s
     mov al, 1
 .s:
@@ -1945,19 +1954,25 @@ rr_osave:
     ret
 
 ; -----------------------------------------------------------------------------
-; THE RUN'S SAVE (REGULUS-SPEC 18.22): SYSTEM\APPDATA\REGULUS.RUN, one copy
-; in memory - the RUN RECORD at RR_RUN_OFF, db why, db 0, the file's bytes.
-; Read ONCE in the entry proc and FENCED (the file is hostile: SPEC.md 19);
-; written by RRSV_RUN inside the bracket - a bracket is the UI task - or,
-; in a real-mode bracket on kern_mega, after it (rr_rflush). What a run's
-; numbers MEAN (the award) is SHL's: RRRQ_END hands the spine its META.
+; THE SAVE SLOTS (REGULUS-SPEC 19.7, Wave H1): SYSTEM\APPDATA\REGULUS.SAV,
+; nine 512-byte slot records, held WHOLE in our bss (rr_sav; the directory at
+; RR_RUN_OFF says where, and what the fence made of each). Read ONCE in the
+; entry proc and each record FENCED alone (the file is hostile: SPEC.md 19;
+; tools/rrship.py load_slot is the reference): a refused record is zeroed
+; here, "SLOT DAMAGED", and its neighbours load. RRSV_RUN works on the
+; SELECTED slot (RRO_SLOT) and writes the cluster(s) holding it out of the
+; image (od_write_at: OSAPI_FILE_WRITE_AT, rrship.write_window) inside the
+; bracket - a bracket is the UI task - or, in a real-mode bracket on
+; kern_mega, the whole file after it (rr_rflush). What a run's numbers MEAN
+; (the award) is SHL's: END, NEW and ABANDON hand the spine the slot's META.
+; REGULUS.RUN (18.22's one record) is never read: nothing is shipped.
 ; -----------------------------------------------------------------------------
 rr_rload:                       ; UI task, DS = ours
     push ds
     pop es
     mov si, rr_rfile
-    mov bx, RRR
-    mov cx, RRRS_SIZE
+    mov bx, rr_sav
+    mov cx, RRSS_FILE
     xor dx, dx
     call od_read                ; DX:AX = bytes; CF=1 AX = FERR_*
     mov bl, RRRW_NONE
@@ -1973,72 +1988,242 @@ rr_rload:                       ; UI task, DS = ours
     mov bl, RRRW_BAD
     or dx, dx
     jnz .no
-    cmp ax, RRRS_SIZE
+    cmp ax, RRSS_FILE           ; another length: no record can be located
     jne .no
-    call rr_rfence
-    jc .no
-    mov byte [rr_rrec], RRRW_OK
+    mov byte [rr_sdir + RRSAV_WHY], RRRW_OK
+    mov cl, 1
+.f:
+    call rr_sfence              ; each slot alone
+    inc cx
+    cmp cl, RRSS_N
+    jbe .f
     ret
 .no:
-    mov [rr_rrec], bl            ; why, and the record zero: never trusted
+    mov [rr_sdir + RRSAV_WHY], bl    ; nine slots, the image zero: never trusted
     push ds
     pop es
-    mov di, RRR
+    mov di, rr_sav
+    mov cx, RRSS_FILE / 2
+    xor ax, ax
+    rep stosw
+    mov al, RRSW_EMPTY
+    cmp bl, RRRW_NONE
+    je .e
+    mov al, RRSW_BAD
+.e:
+    mov di, rr_sdir + RRSAV_SW
+    mov cx, RRSS_N
+    rep stosb
+    ret
+
+; rr_sptr - CL = a slot (1..9) -> SI -> its record, BX = the slot less one.
+; Clobbers AX
+rr_sptr:
+    mov bl, cl
+    dec bx
+    xor bh, bh
+    mov ah, bl                  ; x 512
+    xor al, al
+    shl ax, 1
+    add ax, rr_sav
+    xchg si, ax
+    ret
+
+; rr_sfence - CL = a slot: its record fenced, its RRSW_* in the directory,
+; a refused record zeroed. Keeps CX; clobbers AX BX DX SI DI ES
+rr_sfence:
+    call rr_sptr
+    mov di, si
+    push cx
+    mov cx, RRRS_SIZE / 2
+    xor ax, ax
+    push ds
+    pop es
+    repe scasw
+    pop cx
+    mov al, RRSW_EMPTY          ; all zero: no pilot
+    je .set
+    mov dl, cl
+    call rr_scheck
+    mov al, RRSW_OK
+    jnc .set
+    mov di, si
+    push cx
     mov cx, RRRS_SIZE / 2
     xor ax, ax
     rep stosw
+    pop cx
+    mov al, RRSW_BAD
+.set:
+    mov [rr_sdir + RRSAV_SW + bx], al
     ret
 
-; rr_rfence - the record's bytes (RRR, DS = ours): CF=0 when they are a run
-; record of ours (18.22's list, rrgal.load_save). Clobbers AX CX DX SI
-rr_rfence:
-    cmp word [RRR + RRRS_MAGIC], 'RR'
+; rr_scheck - SI -> a slot record, DL = its slot: CF=0 when the fence keeps
+; it (rrship.load_slot and run_ok, rule for rule; the tables are rrship's,
+; generated: rrshipf.inc). Keeps BX SI; clobbers AX CX DX DI
+rr_scheck:
+    push bx
+    cmp word [si + RRRS_MAGIC], 'RR'
     jne .no
-    cmp word [RRR + RRRS_MAGIC + 2], 'UN'
+    cmp word [si + RRRS_MAGIC + 2], 'SL'
     jne .no
-    cmp byte [RRR + RRRS_VER], RRRS_V
+    cmp byte [si + RRRS_VER], RRRS_V
     jne .no
-    cmp word [RRR + RRRS_BYTES], RRRS_SIZE
+    cmp [si + RRRS_SLOT], dl    ; its place in the file
     jne .no
-    mov al, [RRR + RRRS_STATE]
+    cmp word [si + RRRS_BYTES], RRRS_SIZE
+    jne .no
+    mov al, [si + RRRS_STATE]
     dec ax
-    cmp al, RRS_WON - 1
-    ja .no                      ; (a state 1..3)
-    call rr_rsum
-    cmp ax, [RRR + RRRS_SUM]
+    cmp al, RRS_ABANDONED - 1
+    ja .no                      ; (a state 1..5)
+    call rr_ssum
+    cmp ax, [si + RRRS_SUM]
     jne .no
-    cmp word [RRR + RRRS_RUN + RRRN_MAGIC], 'RN'
-    jne .no
-    cmp word [RRR + RRRS_RUN + RRRN_VER], RG_GALVER_S | (RG_GENVER_S << 8)
-                                ; (rrgal.py's GALVER, GENVER: rrgalv.inc,
-                                ; generated - a bump cannot leave it; 18.22)
-    jne .no
-    cmp byte [RRR + RRRS_RUN + RRRN_NODE], 32
+    test byte [si + RRRS_META + RRMS_UNLOCKED], 1
+    jz .no                      ; (WREN, always)
+    cmp byte [si + RRRS_META + RRMS_LCLASS], RRSHP_CLASSMAX
     jae .no
-    mov al, [RRR + RRRS_RUN + RRRN_FROM]
+    cmp byte [si + RRRS_META + RRMS_LBG], 16
+    jae .no
+    lea di, [si + RRRS_RUN]
+    cmp byte [si + RRRS_STATE], RRS_FRESH
+    jne .run
+    mov cx, RRRN_NODES / 2      ; FRESH: no run, its part all zero
+.fz:
+    cmp word [di], 0
+    jne .no
+    inc di
+    inc di
+    loop .fz
+    jmp .ok
+.run:
+    cmp word [di + RRRN_MAGIC], 'RN'
+    jne .no
+    cmp word [di + RRRN_VER], RG_GALVER_S | (RG_GENVER_S << 8)
+                                ; (rrgal.py's GALVER, GENVER: rrgalv.inc)
+    jne .no
+    cmp byte [di + RRRN_NODE], 32
+    jae .no
+    mov al, [di + RRRN_FROM]
     cmp al, 0FFh
-    je .f
+    je .fr
     cmp al, 32
     jae .no
-.f:
-    mov al, [RRR + RRRS_RUN + RRRN_FLAGS]
+.fr:
+    mov al, [di + RRRN_FLAGS]
     and al, RRRNF_ALIVE         ; ALIVE exactly when LIVE
-    cmp byte [RRR + RRRS_STATE], RRS_LIVE
-    je .l
+    cmp byte [si + RRRS_STATE], RRS_LIVE
+    je .lv
     xor al, RRRNF_ALIVE
-.l:
+.lv:
     cmp al, RRRNF_ALIVE
     jne .no
+    cmp byte [di + RRRN_SHIP + RRSH_SET], 1  ; THE SHIP: written, a class
+    jne .no
+    mov cl, [di + RRRN_SHIP + RRSH_CLASS]
+    cmp cl, RRSHP_CLASSES
+    jae .no
+    test byte [di + RRRN_FLAGS], RRRNF_DEBUG
+    jnz .ul                     ; (debug mode flies a locked class)
+    mov ax, [si + RRRS_META + RRMS_UNLOCKED]
+    shr ax, cl
+    test al, 1
+    jz .no
+.ul:
+    cmp byte [di + RRRN_SHIP + RRSH_ROUTE], RRSHP_ROUTES
+    jae .no
+    cmp byte [di + RRRN_SHIP + RRSH_BRK], RRSHP_BRKS
+    ja .no
+    xor bx, bx                  ; each part in its own slot
+.p:
+    mov al, [di + RRRN_SHIP + RRSH_PARTS + bx]
+    or al, al
+    jz .pn
+    cmp al, RRSHP_PARTS
+    jae .no
+    mov ah, bl
+    mov bl, al
+    mov al, [rrshp_fpslot + bx]
+    mov bl, ah
+    cmp al, ah
+    jne .no
+.pn:
+    inc bx
+    cmp bl, RRSHP_SLOTS
+    jb .p
+    mov bl, cl                  ; the breached cells inside the mask, and
+    shl bx, 1                   ; the cells usable: the mask less them
+    shl bx, 1
+    mov ax, [di + RRRN_SHIP + RRSH_HDMG]
+    mov dx, [di + RRRN_SHIP + RRSH_HDMG + 2]
+    mov cx, ax
+    and cx, [rrshp_fmask + bx]
+    cmp cx, ax
+    jne .no
+    mov cx, dx
+    and cx, [rrshp_fmask + bx + 2]
+    cmp cx, dx
+    jne .no
+    not ax
+    not dx
+    and ax, [rrshp_fmask + bx]
+    and dx, [rrshp_fmask + bx + 2]
+    mov [rr_fu], ax
+    mov [rr_fu + 2], dx
+    mov ax, [di + RRRN_CREDITS + 2]     ; credits at most 9,999,999
+    cmp ax, RRSHP_CRMAX >> 16
+    ja .no
+    jb .cr
+    cmp word [di + RRRN_CREDITS], RRSHP_CRMAX & 0FFFFh
+    ja .no
+.cr:
+    cmp byte [di + RRRN_BG], RRSHP_BGS
+    jae .no
+    cmp byte [di + RRRN_INTRO], RRSHP_INTROMAX
+    ja .no
+    mov [rr_hsi], si            ; THE HOLD: every cell an item known, its
+    lea si, [di + RRRN_HOLD]    ; count 1..its stack, in a usable cell; an
+    mov cx, 32                  ; empty cell's count 0
+    xor bh, bh
+.h:
+    lodsw                       ; AL the item, AH the count
+    shr word [rr_fu + 2], 1
+    rcr word [rr_fu], 1
+    sbb dl, dl                  ; DL = 0FFh: this cell is usable
+    or al, al
+    jnz .it
+    or ah, ah
+    jnz .nos
+    jmp short .hn
+.it:
+    or dl, dl
+    jz .nos
+    cmp al, RRSHP_ITEMS
+    jae .nos
+    or ah, ah
+    jz .nos
+    mov bl, al
+    cmp ah, [rrshp_fstack + bx]
+    ja .nos
+.hn:
+    loop .h
+    mov si, [rr_hsi]
+.ok:
+    pop bx
     clc
     ret
+.nos:
+    mov si, [rr_hsi]
 .no:
+    pop bx
     stc
     ret
 
-; rr_rsum - AX = RRRS_SUM of the record: s = rol(s, 1) + w over the words
-; before it. Clobbers CX DX SI
-rr_rsum:
-    mov si, RRR
+; rr_ssum - SI -> a slot record: AX = RRRS_SUM over its 255 words before it,
+; s = rol(s, 1) + w from 0 (18.22's rule). Keeps SI; clobbers CX DX
+rr_ssum:
+    push si
     mov cx, RRRS_SUM / 2
     xor dx, dx
 .l:
@@ -2047,67 +2232,156 @@ rr_rsum:
     add dx, ax
     loop .l
     xchg ax, dx
+    pop si
     ret
 
-; RRSV_RUN (18.22) - AL = RRRQ_SAVE, RRRQ_END (the caller's ES:DI -> the
-; record's new META, 16 bytes) or RRRQ_CONT
+; RRSV_RUN (19.7) - AL = an RRRQ_*, on the SELECTED slot (RRO_SLOT): SAVE,
+; END / NEW / ABANDON (the caller's ES:DI -> the slot's META, 64 bytes), CONT,
+; SEL (the caller's DL = a slot, 1..9), DEL
 rr_sv_run:
-    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    mov cl, [rr_opt + RRO_SLOT]
+    inc cx                      ; CL = the slot, 1..9 (rr_oload's clamp)
+    mov [rr_sslot], cl
+    cmp al, RRRQ_SEL
+    je .sel
+    cmp al, RRRQ_DEL
+    je .del
     cmp al, RRRQ_CONT
     je .cont
+    cmp al, RRRQ_ABANDON
     ja .bad
+    mov [rr_sop], al
+    call rr_sptr                ; SI -> the record, BX = the slot less one
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
     cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
     jne .bad                    ; (not a run's block: nothing to save)
-    cmp al, RRRQ_END
-    jne .pack
     push ds
     pop es
-    mov di, RRR + RRRS_META     ; END: the META SHL worked out
+    cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_OK
+    je .k
+    mov di, si                  ; no record the fence kept: from zero, and
+    mov cx, RRRS_SIZE / 2       ; (a SAVE's) META a new pilot's
+    xor ax, ax
+    rep stosw
+    inc ax
+    mov [si + RRRS_META + RRMS_UNLOCKED], ax
+    mov [si + RRRS_META + RRMS_BGUNL], ax
+.k:
+    cmp byte [rr_sop], RRRQ_SAVE
+    je .pack
+    lea di, [si + RRRS_META]    ; END, NEW, ABANDON: the META SHL worked out
+    push si
     mov si, [bp - 6]            ; (the caller's DI and ES)
-    mov cx, 8
+    mov cx, RRMS_SIZE / 2
     push ds
     mov ds, [bp - 4]
     rep movsw
     pop ds
-    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
-.pack:                          ; the block's saved part, its node's name
+    pop si
+.pack:                          ; the block's saved part...
+    mov ax, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    lea di, [si + RRRS_RUN]
+    push si
     push ds
-    push es
-    push ds
-    push es
-    pop ds                      ; DS = STATE, ES = ours
-    pop es
+    mov ds, ax                  ; DS = STATE, ES = ours
     mov si, RRST_RUN
-    mov di, RRR + RRRS_RUN
     mov cx, RRRN_NODES / 2
     rep movsw
+    pop ds
+    pop si
+    cmp byte [rr_sop], RRRQ_ABANDON
+    je .hd                      ; (ABANDON keeps the record's node name)
+    lea di, [si + RRRS_NAME]    ; ...and its node's name
+    push si
+    push ds
+    mov ds, ax
     mov bl, [RRST_RUN + RRRN_NODE]
     and bx, 31
-    mov cl, 3
-    shl bx, cl
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
     lea si, [RRST_RUN + RRRN_NAMES + bx]
-    mov di, RRR + RRRS_NAME
     movsw
     movsw
     movsw
     movsw
-    pop es
     pop ds
-    mov word [RRR + RRRS_MAGIC], 'RR'
-    mov word [RRR + RRRS_MAGIC + 2], 'UN'
-    mov word [RRR + RRRS_VER], RRRS_V | (RRS_LIVE << 8)
-    mov word [RRR + RRRS_BYTES], RRRS_SIZE
-    mov al, [RRR + RRRS_RUN + RRRN_FLAGS]
-    test al, RRRNF_ALIVE        ; ALIVE: LIVE; REGULUS: WON; else KILLED
+    pop si
+.hd:
+    mov word [si + RRRS_MAGIC], 'RR'
+    mov word [si + RRRS_MAGIC + 2], 'SL'
+    mov ah, [rr_sslot]
+    mov al, RRRS_V
+    mov [si + RRRS_VER], ax     ; (the version, then the slot)
+    mov byte [si + RRRS_FLAGS], 0
+    mov word [si + RRRS_BYTES], RRRS_SIZE
+    mov al, RRS_ABANDONED
+    cmp byte [rr_sop], RRRQ_ABANDON
+    je .st
+    mov ah, [si + RRRS_RUN + RRRN_FLAGS]
+    mov al, RRS_LIVE            ; ALIVE: LIVE; REGULUS: WON; else KILLED
+    test ah, RRRNF_ALIVE
     jnz .st
-    mov byte [RRR + RRRS_STATE], RRS_KILLED
-    test al, RRRNF_REGULUS
-    jz .st
-    mov byte [RRR + RRRS_STATE], RRS_WON
+    mov al, RRS_WON
+    test ah, RRRNF_REGULUS
+    jnz .st
+    mov al, RRS_KILLED
 .st:
-    mov byte [rr_rrec], RRRW_OK
-    call rr_rsum
-    mov [RRR + RRRS_SUM], ax
+    mov [si + RRRS_STATE], al
+    call rr_ssum
+    mov [si + RRRS_SUM], ax
+    mov al, RRSW_OK
+.mark:
+    mov bl, [rr_sslot]
+    xor bh, bh
+    mov [rr_sdir + RRSAV_SW - 1 + bx], al
+    jmp short rr_swrite
+.del:                           ; DEL: the slot zeroed (its META with it)
+    call rr_sptr
+    push ds
+    pop es
+    mov di, si
+    mov cx, RRRS_SIZE / 2
+    xor ax, ax
+    rep stosw
+    mov al, RRSW_EMPTY
+    jmp short .mark
+.sel:                           ; SEL: the caller's DL, remembered with the
+    mov al, [bp - 10]           ; options (written when they are, 5.3)
+    dec ax
+    cmp al, RRSS_N - 1
+    ja .bad
+    mov [rr_opt + RRO_SLOT], al
+    mov word [rr_opt + RRO_DIRTY], 1
+    xor ax, ax
+    ret
+.cont:                          ; a LIVE slot's run into STATE, its galaxy
+    call rr_sptr                ; unmade (run_gal 0: NAV regenerates it)
+    cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_OK
+    jne .bad
+    cmp byte [si + RRRS_STATE], RRS_LIVE
+    jne .bad
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    add si, RRRS_RUN
+    mov di, RRST_RUN
+    mov cx, RRRN_NODES / 2
+    rep movsw
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_GAL], ax
+    mov [es:RRST_RUN + RRRN_GAL + 2], ax
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    clc
+    ret
+.bad:
+    mov ax, FERR_NAME
+    stc
+    ret
+
+; rr_swrite - the selected slot (rr_sslot) to REGULUS.SAV: the cluster(s)
+; that hold it, in place (od_write_at; the session's first write is the whole
+; file), or kept for the bracket's exit on kern_mega's real-mode bracket.
+; CF=0 AX 0 or RRSV_DEFER, CF=1 AX = FERR_*
+rr_swrite:
     cmp byte [rr_dpm], 0        ; a real-mode bracket on kern_mega has no
     je .now                     ; file write: kept for the exit (rr_rflush)
     test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
@@ -2120,43 +2394,27 @@ rr_sv_run:
     ret
 .now:
     call rr_hush                ; a disk transfer: the voices off first (14.2)
-    jmp short rr_rwrite
-.cont:                          ; a LIVE record's run into STATE, its galaxy
-    cmp byte [rr_rrec], RRRW_OK  ; unmade (run_gal 0: NAV regenerates it)
-    jne .bad
-    cmp byte [RRR + RRRS_STATE], RRS_LIVE
-    jne .bad
-    mov si, RRR + RRRS_RUN
-    mov di, RRST_RUN
-    mov cx, RRRN_NODES / 2
-    rep movsw
-    xor ax, ax
-    mov [es:RRST_RUN + RRRN_GAL], ax
-    mov [es:RRST_RUN + RRRN_GAL + 2], ax
-    mov ax, [RRR + RRRS_RUN + RRRN_GSEED]
-    clc
-    ret
-.bad:
-    mov ax, FERR_NAME
-    stc
-    ret
-
-; rr_rwrite - the record to REGULUS.RUN (od_write: a full write the first
-; time a session, one sector in place after). CF=0 AX 0, CF=1 AX = FERR_*
-rr_rwrite:
+    mov ah, [rr_sslot]
+    dec ah
+    xor al, al
+    shl ax, 1                   ; the slot's offset in the file
+rr_rwrite:                      ; AX = a slot's offset: REGULUS.SAV written
     push ds
     pop es
     mov si, rr_rfile
-    mov bx, RRR
-    mov cx, RRRS_SIZE
+    mov bx, rr_sav
+    mov cx, RRSS_FILE
     mov di, rr_rip
-    jmp od_write
+    jmp od_write_at
 
-; rr_rflush - after the bracket: the save a real-mode bracket kept
+; rr_rflush - after the bracket: the saves a real-mode bracket kept, the
+; WHOLE file (a bracket may have touched several slots: a delete, a new run)
 rr_rflush:
     cmp byte [rr_rdue], 0
     je .x
     mov byte [rr_rdue], 0
+    mov byte [rr_rip], 0        ; (a stale stamp: od_write_at's full arm)
+    xor ax, ax
     call rr_rwrite
     mov si, rr_t_rsav
     jnc .say
@@ -2681,16 +2939,18 @@ TOASTSTR rr_t_fsx, 'No full screen here'
 TOASTSTR rr_t_dsav, 'Flight saved'
 TOASTSTR rr_t_dbad, 'Flight not saved'
 TOASTSTR rr_t_disk, 'Insert the Regulus disk'
-TOASTSTR rr_t_rsav, 'Run saved'
-TOASTSTR rr_t_rbad, 'Run not saved'
+TOASTSTR rr_t_rsav, 'Game saved'
+TOASTSTR rr_t_rbad, 'Game not saved'
 TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
 rr_omagic:  db 'RRO', 1
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
-rr_rfile:   db 'REGULUS.RUN', 0 ; the run's save (rr_rload, RRSV_RUN: 18.22)
+rr_rfile:   db 'REGULUS.SAV', 0 ; the save slots (rr_rload, RRSV_RUN: 19.7)
 rr_rip:     db 0                ; ...its in-place stamp
 rr_rdue:    db 0                ; ...a save a real-mode bracket kept
+    RRSHP_FENCE                 ; the slot fence's tables (rrshipf.inc)
+%define OD_WRITE_AT             ; od_write_at: a slot's cluster(s) in place
 %include "os88data.inc"
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
@@ -3075,6 +3335,11 @@ RRVAR rr_fsi, FSI_SIZE
 RRVAR rr_fname, 13
 RRVAR rr_kmap, KEYMAP_BYTES     ; OSAPI_KEY_MAP's answer, a tick at a time
 RRVAR rr_obuf, RR_OFSZ          ; the options file, read or about to be written
+RRVAR rr_sop, 1                 ; RRSV_RUN: the request...
+RRVAR rr_sslot, 1               ; ...on this slot (1..9)
+RRVAR rr_fu, 4                  ; the fence: the cells usable...
+RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
+RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > 65536

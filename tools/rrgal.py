@@ -1156,7 +1156,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 44, 'RRST_DSTAT: the derived stat block (rrship.derive), unsaved scratch'),
 ]
-RUN_V = 2                       # 2: today's block (the guest's); 3: RUN_LAYOUT_V3
+RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
+                                # 2: the G7 block, kept for the selfcheck's history
 RUN_MAX = 9216 - 5440            # RRST_PRIV - RRST_RUN (RR_ABI 34: 7168 before)
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
 RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest is scratch
@@ -1208,33 +1209,22 @@ def new_run(gseed):
 
 
 # =====================================================================
-# THE SAVE (REGULUS-SPEC 18.22, Wave G7): SYSTEM\APPDATA\REGULUS.RUN
+# THE SAVE: SYSTEM\APPDATA\REGULUS.SAV, nine slots (REGULUS-SPEC 19.7,
+# Wave H1). The FILE is tools/rrship.py's (slot_bytes, load_save, run_end,
+# write_window); REGULUS.RUN (18.22's one record) is read by no one since
+# H1 - nothing is shipped, so no reader is kept. What stays here is the RUN
+# block's half: the award, CONTINUE, the ship record, RESULT's lines.
 # =====================================================================
 
-RS_MAGIC = b'RRUN'
-RS_VER = 2                      # (1 until RR_ABI 31: run_ship defined)
-RS_SIZE = 172                   # one sector; the record behind RR_RUN_OFF's two bytes
-RS_LIVE, RS_KILLED, RS_WON = 1, 2, 3
-RW_OK, RW_NONE, RW_BAD, RW_ERR = 0, 1, 2, 3     # the spine's `why`
-RS_NAME, RS_META, RS_RUN, RS_SUM = 8, 16, 32, 170
-META_FIELDS = ('merit', 'runs', 'deaths', 'wins', 'best_sys', 'best_jumps', 'last', 'resv')
-META_SYS = 10                   # merit a system visited (the home system counts)
+META_SYS = 10                   # CROWNS a system visited (the home system counts)
 META_JUMP = 5                   # ...a lane crossed
 META_KILL = 3                   # ...a kill
 META_WIN = 100                  # ...reaching REGULUS
-
-
-def run_sum(b):
-    """RRRS_SUM: s = rol(s, 1) + w over the 85 words before it, from 0."""
-    s = 0
-    for k in range(0, RS_SUM, 2):
-        s = ((s << 1) | (s >> 15)) & 0xFFFF
-        s = (s + b[k] + (b[k + 1] << 8)) & 0xFFFF
-    return s
+RS_LIVE = 1                     # a record's state LIVE (rrship.SS_LIVE)
 
 
 def meta_award(blk):
-    """The merit a run's end pays (18.22): its block's visited systems,
+    """The CROWNS a run's end pays (18.22): its block's visited systems,
     lanes and kills, and REGULUS."""
     flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
     kills, jumps, vis = struct.unpack_from('<HHI', blk, run_at('run_kills'))
@@ -1244,85 +1234,10 @@ def meta_award(blk):
     return min(a, 0xFFFF)
 
 
-def run_end(blk, meta, won):
-    """RRRQ_END: the block (138 bytes or more) and META (a dict) after the
-    run ends - only when ALIVE: ALIVE cleared, REGULUS set if won, the award
-    paid. -> (blk, meta)"""
-    b = bytearray(blk)
-    meta = dict(meta)
-    flags, = struct.unpack_from('<H', b, run_at('run_flags'))
-    if flags & RUNF_ALIVE:
-        flags = (flags & ~RUNF_ALIVE) | (RUNF_REGULUS if won else 0)
-        struct.pack_into('<H', b, run_at('run_flags'), flags)
-        a = meta_award(b)
-        vis, = struct.unpack_from('<I', b, run_at('run_visited'))
-        jumps, = struct.unpack_from('<H', b, run_at('run_jumps'))
-        meta['merit'] = min(meta['merit'] + a, 0xFFFF)
-        meta['runs'] = min(meta['runs'] + 1, 0xFFFF)
-        meta['wins' if won else 'deaths'] = min(meta['wins' if won else 'deaths'] + 1, 0xFFFF)
-        meta['best_sys'] = max(meta['best_sys'], bin(vis).count('1'))
-        meta['best_jumps'] = max(meta['best_jumps'], jumps)
-        meta['last'] = a
-    return bytes(b), meta
-
-
-def meta_zero():
-    return {k: 0 for k in META_FIELDS}
-
-
-def save_bytes(blk, meta, name=None):
-    """RRRQ_SAVE: the file's 172 bytes from the RUN block (its first
-    run_nodes bytes are kept; `name` the node's, else read from run_names
-    when the block carries the cache) and META."""
-    n = run_at(RUN_SAVED)
-    flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
-    state = RS_LIVE if flags & RUNF_ALIVE else RS_WON if flags & RUNF_REGULUS else RS_KILLED
-    if name is None:
-        at = run_at('run_names') + 8 * blk[run_at('run_node')]
-        name = bytes(blk[at:at + 8])
-    b = bytearray(RS_SIZE)
-    struct.pack_into('<4sBBH', b, 0, RS_MAGIC, RS_VER, state, RS_SIZE)
-    b[RS_NAME:RS_NAME + 8] = bytes(name)[:8].ljust(8, b'\0')
-    struct.pack_into('<8H', b, RS_META, *[meta[k] for k in META_FIELDS])
-    b[RS_RUN:RS_RUN + n] = blk[:n]
-    struct.pack_into('<H', b, RS_SUM, run_sum(b))
-    return bytes(b)
-
-
-def load_save(data):
-    """The FENCE (18.22): a file's bytes (None: no file) -> (why, record or
-    None). The record: state, name, meta (a dict), run (138 bytes)."""
-    if data is None:
-        return RW_NONE, None
-    b = bytes(data)
-    n = run_at(RUN_SAVED)
-    if len(b) != RS_SIZE or b[:4] != RS_MAGIC:
-        return RW_BAD, None
-    ver, state, size = struct.unpack_from('<BBH', b, 4)
-    if ver != RS_VER or size != RS_SIZE or state not in (RS_LIVE, RS_KILLED, RS_WON):
-        return RW_BAD, None
-    if struct.unpack_from('<H', b, RS_SUM)[0] != run_sum(b):
-        return RW_BAD, None
-    run = b[RS_RUN:RS_RUN + n]
-    flags, = struct.unpack_from('<H', run, run_at('run_flags'))
-    node, frm = run[run_at('run_node')], run[run_at('run_from')]
-    if (run[:2] != b'RN' or run[2] != GALVER or run[3] != GENVER or node >= 32
-            or not (frm < 32 or frm == 0xFF) or bool(flags & RUNF_ALIVE) != (state == RS_LIVE)):
-        return RW_BAD, None
-    meta = dict(zip(META_FIELDS, struct.unpack_from('<8H', b, RS_META)))
-    return RW_OK, dict(state=state, name=b[RS_NAME:RS_NAME + 8], meta=meta, run=run)
-
-
-# THE SAVE v3 (REGULUS-SPEC 19.7, Phase 4a): SYSTEM\APPDATA\REGULUS.SAV, nine
-# 512-byte slot records, each fenced alone - tools/rrship.py's. These are
-# the spine's two verbs over it, for the waves that switch the guest (H1:
-# RUN_V 3 with the slot file). REGULUS.RUN (save_bytes, load_save above) is
-# today's and is read by no one once H1 lands: nothing is shipped.
-
 def save_slot(data, n, blk, meta):
-    """RRRQ_SAVE (and END) on slot n: the file's bytes with slot n written
-    from a v3 RUN block (its state from run_flags, its name the node's) and
-    the slot's META. `data` the file as it was (None: none yet)."""
+    """RRRQ_SAVE (and END, NEW) on slot n: the file's bytes with slot n
+    written from a v3 RUN block (its state from run_flags, its name the
+    node's) and the slot's META. `data` the file as it was (None: none yet)."""
     import rrship as R
     flags, = struct.unpack_from('<H', blk, run_at('run_flags', 3))
     state = (R.SS_LIVE if flags & RUNF_ALIVE else R.SS_WON if flags & RUNF_REGULUS else R.SS_KILLED)
@@ -1431,24 +1346,7 @@ def result_lines(blk, last):
     q, r = divmod(clock, 3641)
     sec = q * 100 + r * 100 // 3641
     return ('GALAXY %04X  SYSTEMS %d  JUMPS %d' % (seed, bin(vis).count('1'), jumps),
-            'KILLS %d  TIME %d:%02d  MERIT +%d' % (kills, sec // 60, sec % 60, last))
-
-
-def title_fact(why, rec):
-    """The title's fact line under the RUN row (18.22)."""
-    if why == RW_NONE:
-        return 'NO SAVED RUN'
-    if why == RW_BAD:
-        return 'SAVED RUN REFUSED'
-    if why == RW_ERR:
-        return 'SAVED RUN NOT READ'
-    if rec['state'] == RS_KILLED:
-        return 'LAST RUN: KILLED'
-    if rec['state'] == RS_WON:
-        return 'LAST RUN: REGULUS REACHED'
-    seed, = struct.unpack_from('<H', rec['run'], run_at('run_gseed'))
-    jumps, = struct.unpack_from('<H', rec['run'], run_at('run_jumps'))
-    return 'GALAXY %04X  AT %s  JUMPS %d' % (seed, rec['name'].rstrip(b'\0').decode('latin-1'), jumps)
+            'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last))
 
 
 # =====================================================================
@@ -2860,25 +2758,30 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_perks', 'run_loot', 'run_hooks', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 58, 62, 63, 64, 128, 132, 196, 228, 740, 1780]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == 650 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 740 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
-    # 9. the save (18.22): a run saved loads back; every refusal the fence
-    #    names refuses; death pays once; CONTINUE regenerates the same run
-    s = save_bytes(blk, meta_zero())
-    assert len(s) == RS_SIZE and load_save(s)[0] == RW_OK and s[5] == RS_LIVE
-    w, r = load_save(s)
-    assert continue_block(r)[:22] == blk[:22] and continue_run(r)[1] == blk and continue_run(r)[2] == rec
-    assert load_save(None)[0] == RW_NONE
-    for k in range(RS_SIZE):        # any one byte changed: refused (the sum)
-        bad = bytearray(s)
+    # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
+    #    back; any one byte changed refuses that slot alone; death pays once;
+    #    CONTINUE regenerates the same run
+    import rrship as R
+    meta = R.meta_new()
+    f = save_slot(None, 3, blk[:R.RUN_SAVED3] + bytes(len(blk) - R.RUN_SAVED3), meta)
+    f = bytearray(f)
+    sh0 = run_at('run_ship')
+    f[2 * R.SL_SIZE + R.SL_RUN + sh0:2 * R.SL_SIZE + R.SL_RUN + sh0 + R.SHIP3_SIZE] = R.ship_pack(R.ship_fresh(0))
+    struct.pack_into('<H', f, 2 * R.SL_SIZE + R.SL_SUM, R.rol_sum(f[2 * R.SL_SIZE:], R.SL_SUM))
+    sl = load_slots(bytes(f))
+    assert [w for w, _ in sl] == [R.SW_EMPTY] * 2 + [R.SW_OK] + [R.SW_EMPTY] * 6, sl
+    r = sl[2][1]
+    assert r['state'] == RS_LIVE and continue_block(r)[:22] == blk[:22]
+    assert continue_run(r)[2] == rec
+    for k in range(2 * R.SL_SIZE, 3 * R.SL_SIZE, 37):
+        bad = bytearray(f)
         bad[k] ^= 0x10
-        assert load_save(bytes(bad))[0] == RW_BAD, k
-    assert load_save(s[:-1])[0] == RW_BAD and load_save(s + b'\0')[0] == RW_BAD
-    b2, m2 = run_end(blk, meta_zero(), False)
-    b3, m3 = run_end(b2, m2, False)
-    assert m2 == m3 and m2['deaths'] == 1 and m2['merit'] == META_SYS and b3 == b2
-    s2 = save_bytes(b2, m2)
-    assert s2[5] == RS_KILLED and load_save(s2)[0] == RW_OK and continue_block(load_save(s2)[1]) is None
+        assert [w for w, _ in load_slots(bytes(bad))] == [R.SW_EMPTY] * 2 + [R.SW_BAD] + [R.SW_EMPTY] * 6, k
+    e = R.run_end(r, R.SS_KILLED)
+    w2, r2 = R.load_slot(e, 3)
+    assert w2 == R.SW_OK and r2['meta']['deaths'] == 1 and continue_block(r2) is None
     n += 1
     print('rrgal selfcheck: %d groups passed in %.0f s (%d generated systems proved by rrnav, %d of them '
           'deep: odds and nav_tick replay; worst area %d cycles, at most %d POIs in view, %d twins; '
@@ -3127,18 +3030,6 @@ def main():
             print('R%04X  %s' % (k, ' '.join('%02X' % c for c in blk[k:k + 16])))
         for k in range(0, len(rec), 16):
             print('S%04X  %s' % (k, ' '.join('%02X' % c for c in rec[k:k + 16])))
-    elif a.cmd == 'save':
-        # A REGULUS.RUN read the way the spine reads it (18.22): the fence's
-        # answer, the record, META, and the title's fact line
-        data = open(a.arg, 'rb').read() if os.path.exists(a.arg) else None
-        why, rec = load_save(data)
-        print('why %d (%s); %s' % (why, ('ok', 'no file', 'REFUSED', 'not read')[why],
-                                   title_fact(why, rec)))
-        if rec:
-            print('state %d, name %s, meta %s' % (rec['state'], rec['name'].rstrip(b'\0').decode('latin-1'),
-                                                  ' '.join('%s=%d' % kv for kv in rec['meta'].items())))
-            for k in range(0, len(rec['run']), 16):
-                print('R%04X  %s' % (k, ' '.join('%02X' % c for c in rec['run'][k:k + 16])))
     elif a.cmd == 'lanecheck':
         # THE TUNNEL NESTED (18.20): every tick of the shortest and longest
         # lanes on every adapter
