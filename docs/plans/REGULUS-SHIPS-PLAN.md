@@ -760,7 +760,7 @@ screen after them draws words), the station is built with the hold
 | **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
 | **H1 the slots** (BUILT, `RR_ABI` 40) | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
 | **H2 six ships in the simulation** (BUILT 2026-12-07: eight classes, `RR_SIMVER` 23, `RR_ABI` 38) | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
-| **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
+| **H3 text topics** (BUILT 2026-12-07, `RR_ABI` 55: SPEC 19.11.1) | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte; first-draft words for the eight ships, five tutorial pages, VANCE's backstory talk, the station's stubs; +4,451 bytes packed (164 -> 168 clusters) | - | after H0 (spine edits after H1's) | H1, H2 |
 | **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
 | **H5 the new-run flow** | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
 | **H6 pods** | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
@@ -843,6 +843,15 @@ Still open:
 - **Q6 A player livery** (an art question from the hull pass): KITE and
   CORSAIR wear the pirates' colours; recommend steel and glass for every
   flyable hull once the player meets pirates flying the same models.
+- **Q8 Topics in RAM?** (Wave H3, SPEC 19.11.1) A topic read inside the
+  bracket is a RETURN DOOR (2.8-4.1 s measured), not the 0.4 s this plan
+  predicted in 4.2: the window is shared with SCR's save-under, so any
+  scan in a run clears it. As built, misses are kept off the common paths
+  (the title reads SHIPS at every door; HOLD and STATION name no topic
+  yet). Holding the four topics in the module cache (about 5.4KB of the
+  launch claim, unpacked) would make every topic a copy at any mode change.
+  Recommend: decide when STN's screens (H4/H7) and the arrival (H7) start
+  reading topics - that is when misses would become common.
 - **Q7 A pod's life.** Recommend a pod stays in its area until it is picked
   up or the ship leaves the area; its loot record survives the departure
   (for dead drops), so Phase 5 can put it back on a return.

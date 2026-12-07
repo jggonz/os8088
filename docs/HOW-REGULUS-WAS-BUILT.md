@@ -3787,6 +3787,44 @@ opens are within a quarter of the 0.3 / 0.5 / 0.3 s budgets, not inside
 them; REGULUS-SPEC 19.14.3 has the table, where the rest goes, and the
 bytes (STN +1.6 KB, its slot and the cache row +2 KB each).
 
+## Text by topic: words read when a screen needs them (Wave H3, 2026-12-07)
+
+**The story.** The owner wanted "a good amount more text" - ship
+descriptions, tutorial pages behind H, a backstory conversation at the
+first station - and wanted it cheap: loaded when needed, never resident.
+The plan's answer (REGULUS-SHIPS-PLAN 4.2) was a TOPIC part per subject,
+read at a door into a window of MODELS the console form's save-under
+already owns, since the two are never on screen together.
+
+**What was built.** `tools/rrtext.py` learned topics: four text files under
+`apps/regulus/art/topics/`, packed into four parts (5,427 bytes, 4,255
+packed). The new thing is that the host WRAPS them: each paragraph is
+stored once with a list of line lengths for a 40-cell box and another for
+Hercules' wider one, so a guest page walks lines and never measures a word.
+Key names are not typed into the words: `{THRUST}` becomes `A AND Z` by
+reading the spine's own `rr_keys`, so the keyboard rework the owner has
+promised will move the tutorial with it. The spine gained a topic byte per
+mode row and about 250 bytes that read a topic at a door (`rr_tpld`).
+
+**A discovery, and a decision deferred.** The plan priced a topic change at
+"one part read, about 0.4 s". Inside the bracket nothing is read on any
+kernel (kern_mega's real-mode bracket refuses), so a topic needed mid-game
+is a RETURN DOOR - measured elsewhere at 2.8-4.1 s. And since every scan
+writes the shared window, almost any run clears it. So the rows got two
+flags: SOFT (read at a door, go without inside) and CLOB (this row's frames
+may write the window). The title reads SHIPS softly at every door; the
+flight rows clear it; nothing yet makes a miss common. Whether to spend
+about 5.4KB of RAM holding the topics in the module cache - turning every
+miss into a copy - is put to the owner as Q8, to decide when STN's screens
+start reading words.
+
+**Tested.** `t_regulus_text` (the reference: packing, both wraps, the key
+table against the spine, three red arms) and `regulus-topic` on the CGA
+5150: the window equal to the pack byte for byte at the first door, empty
+after a flight, untouched on the title inside the bracket, read again at a
+later door. Its red arm (the CLOB line removed) failed three checks. The
+disk: 164 -> 168 of 354 clusters.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

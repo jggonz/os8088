@@ -36,6 +36,7 @@
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
+%include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
@@ -88,6 +89,7 @@ RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
 RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS (11.6)
 RR_ROW_CKL      equ RR_ROW_PROPS + 1        ; ...the cockpit composers: the
 RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
+RR_ROW_TOPIC    equ RR_ROW_CKH + 1          ; ...then the TOPICS, by id (19.11)
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
@@ -302,6 +304,7 @@ rr_fly:
     ; bracket that wanted a module the cache does not hold comes back to
     ; here for it (rr_redo), STATE and SCENE as they stood
 .door:
+    mov byte [rr_tfail], 0      ; (a topic this door cannot read: no loop)
     call rr_cfill               ; THE MODULE CACHE: the door's only reads,
     jc .bad                     ; with the ART's (13.5), which fails nothing
     call rr_artld
@@ -1147,6 +1150,7 @@ rr_setmode:
     jnc .l
     ret                         ; (RRE_AGAIN: the return door sets it again)
 .ok:
+    call rr_tpset               ; the row's TOPIC (19.11), when it names one
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh                  ; a mode that draws its own screen whole (VID's
     test byte [rr_modeflg + bx], RRMF_VSET  ; cockpit) after one that drew
@@ -1171,6 +1175,102 @@ rr_setmode:
     mov al, RRE_NOMOD
     mov [rr_dbg + RRDB_ERR], al
     stc
+    ret
+
+; THE TOPICS (REGULUS-SPEC 19.11, Wave H3). A mode row's topic byte
+; (rr_modetop) names the TOPIC part its screens read their words from; the
+; spine reads it into MODELS' TOPIC WINDOW [RRK_WIN, 16,384) - the console
+; form's save-under's region - when the row is set and the window holds
+; another (RRI_TOPIC). At a door the part is read there; inside the bracket
+; nothing is read on any kernel (6.3): a row that must have it (no
+; RRTP_SOFT) leaves by THE RETURN DOOR, which reads it, as a module's miss
+; does; a SOFT row goes without until a door. A row whose frames may write
+; the window (RRTP_CLOB: SCR's save-under) leaves it holding none. A read
+; that fails fails nothing: RRI_TOPIC 0, the screen goes without its words,
+; and this door's bracket does not come back for it (rr_tfail).
+; rr_tpset - the mode row in force (RRDB_MODE): its topic. Keeps everything
+rr_tpset:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh
+    mov al, [rr_modetop + bx]
+    test al, RRTP_CLOB
+    jz .t
+    mov byte [rr_info + RRI_TOPIC], 0
+    jmp short .x
+.t:
+    mov ah, al
+    and al, RRTP_ID
+    jz .x                       ; (no topic: the window as it is)
+    cmp al, [rr_info + RRI_TOPIC]
+    je .x                       ; held
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jnz .in
+    call rr_tpld                ; at a door: read
+    jmp short .x
+.in:
+    test ah, RRTP_SOFT
+    jnz .x
+    cmp al, [rr_tfail]
+    je .x                       ; (this door could not read it)
+    inc word [rr_info + RRI_CMISS] ; THE RETURN DOOR, after this frame
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
+.x:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rr_tpld - AL = a topic (RRK_*): its part read into the window, checked
+; ('RRK', 1, its id, its own size). Clobbers everything but DS
+rr_tpld:
+    mov [rr_tfail], al          ; (until it is read)
+    mov byte [rr_info + RRI_TOPIC], 0
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ax, RRK_WIN / 16
+    mov cx, RRK_ROOM / 16
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = MODELS + RRK_WIN, not a sum (6.3)
+    jc .x
+    mov es, dx
+    mov al, [rr_tfail]
+    add al, RR_ROW_TOPIC - 1
+    call op_row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    mov dx, RRK_ROOM
+    call op_into                ; CX = its bytes, at ES:0
+    jc .no
+    mov al, [rr_tfail]
+    cmp cx, [es:4]
+    jne .no
+    cmp word [es:0], 'RR'
+    jne .no
+    cmp word [es:2], 'K' | (1 << 8)
+    jne .no
+    cmp [es:7], al
+    jne .no
+    mov [rr_info + RRI_TOPIC], al
+    inc byte [rr_info + RRI_TREAD]
+    mov byte [rr_tfail], 0
+.x:
+    ret
+.no:
+    mov word [es:0], 0
     ret
 
 ; rr_mload - AL = a module id: its image COPIED out of the module cache into
@@ -3606,6 +3706,24 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif
+rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
+    db RRK_SHIPS | RRTP_SOFT    ; title: the NEW RUN pages' words (H5), read
+                                ; at the door that enters it, never missed
+    db 0                        ; setup
+    db RRTP_CLOB                ; flight (S's scan: SCR's save-under)
+    db 0                        ; result
+    db 0                        ; the demo
+    db RRTP_CLOB                ; system
+    db RRTP_CLOB                ; jump
+    db RRTP_CLOB                ; the map
+    db RRTP_CLOB                ; docked
+    db RRTP_CLOB                ; the panel
+    db RRTP_CLOB                ; the lane
+    db 0                        ; the hold (STATION once STN reads it: H4/H7)
+    db 0                        ; the station (likewise)
+%if ($ - rr_modetop) != RR_NMODE
+ %error "rr_modetop: a byte per RRMO_*"
+%endif
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
     db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
 %endmacro                       ; needs, in every row - never NAV (M2, M3, M4
@@ -3718,7 +3836,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_CKH + 1
+    OS88_PARTS_BEGIN RR_ROW_TOPIC + RRK_N
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -3756,6 +3874,13 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the PROPS (rr_artld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 1 TUTOR (rr_tpld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 2 STORY
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 3 SHIPS
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 4 STATION
+%if RRK_N != 4
+ %error "a part row a topic (rrtext.py TOPICS)"
+%endif
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -3849,6 +3974,7 @@ RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
+RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2

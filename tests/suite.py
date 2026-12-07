@@ -4012,6 +4012,14 @@ SOAK = [
         "every third single-bit flip refused slot by slot; rrsim.py's "
         "selfcheck whole in LAYOUT 22 (today's ships fly alike in both "
         "layouts); red arm: a derivation without the load factor is seen"),
+    Row("t_regulus_text", "soak", py("tests/unit/t_regulus_text.py"), 2.0,
+        "REGULUS-SPEC 19.11 (Wave H3): the TEXT TOPICS' host reference - "
+        "rrtext.py's selfcheck (four topics packed, read back by the guest's "
+        "walk, both wrap widths inside their widths, every class, page and "
+        "background present), the key names out of the spine's rr_keys, the "
+        "build's topic parts equal to the reference; red arms: a corrupted "
+        "length list refused, a key moved in rr_keys moves the words, a wrap "
+        "past its width seen"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
@@ -4274,6 +4282,16 @@ SOAK = [
         "CONTINUE. Red (H1, by hand): SHL's RRRQ_SEL not sent (the slot not "
         "selected) fails the box and every later step; the spine's rr_sfence "
         "not keeping CX hangs the second launch's load",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-topic", "soak", py("tests/regulustopic.py"), 60.0,
+        "REGULUS-SPEC 19.11 (Wave H3), the TOPIC WINDOW on the CGA 5150: the "
+        "first door reads SHIPS for the title's soft row (RRI_TOPIC 3, one "
+        "read) and MODELS' window is rrtext.py's pack byte for byte; a "
+        "Skirmish FLIGHT (a CLOB row) leaves it holding none; the TITLE again "
+        "inside the bracket reads nothing, counts no miss and enters no door; "
+        "a later door reads SHIPS again (two reads, the pack). Red (by hand): "
+        "the CLOB arm skipped, RRTP_SOFT off the title, the parts reordered",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-title", "soak", py("tests/regulustitle.py"), 222.0,

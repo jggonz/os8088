@@ -553,6 +553,9 @@ the debug block's `RRDB_INFO`):
 | 18 `RRI_CMISS` | dw loads it could not, inside a bracket: each a return door (7.4) |
 | 20 `RRI_CEVICT` | dw images evicted to make room |
 | 22 `RRI_DOORS` | dw brackets entered since launch |
+| 24 `RRI_CRES` | dw loads a resident PIN image answered (7.4) |
+| 26 `RRI_TOPIC` | db the TOPIC the window holds, 0 none (19.11, `RR_ABI` 55) |
+| 27 `RRI_TREAD` | db topic parts read since launch (wraps) |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -13031,6 +13034,71 @@ pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
   K5's prompt, as a module's.
 - Costs: **0 bytes of MODELS**, about 120 bytes of the spine, one part read
   at a door whose topic changed.
+
+#### 19.11.1 As built (Wave H3, `RR_ABI` 55)
+
+**The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
+into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
+**1 TUTOR** (the five tutorial pages, kind `PAGE`), **2 STORY** (the
+backstory conversation, kind `TALK`, id = background << 4 | step),
+**3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
+`PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
+by menu row). *Moved from the contract:* the background's (pilot's) card is
+in SHIPS, not STORY - every word the NEW RUN pages draw is in the one topic
+their row names, so the flow is one read; STORY holds only the conversation
+at the station. The format is the docstring's: `'RRK', 1`, dw size, db
+entries, db the id, db the NARROW and WIDE widths (each topic's file names
+its two: the 40-cell box and Hercules' wider one), an index of (kind, id,
+offset), then entries of pic, picid, title, sub, and paragraphs **wrapped
+on the host**: the text once, then a line-length list for each width (a
+line is the next n characters; the one space after it is the break). So a
+guest page draws lines and never wraps; `rrtext.unpack_topic` is the
+reference reader (the guest's walk) and `topic_page` an entry's lines.
+**Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
+keys read out of the spine's own `rr_keys` (a key moved there moves the
+words), the typed ones out of `TYPED` until the keyboard rework.
+**Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
+702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
+`TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
+(+4,451 packed: the four parts on their paragraphs and the spine's +250),
+**164 -> 168 of the 360KB disk's 354 clusters**.
+
+**The rows' topic byte** (`rr_modetop`, a byte by `RRMO_*`; `RRTP_*` in
+`rrabi.inc`): the low nibble a topic (0 none); **`RRTP_SOFT`** (40h) the
+row reads it at a door only - inside the bracket it goes without, no
+return door; **`RRTP_CLOB`** (80h) the row's frames may write the window
+(SCR's save-under, `NVP_SAVE`), so setting it leaves the window holding
+none. As built: TITLE `SHIPS | SOFT` (the first door, and every later
+door, reads it; the NEW RUN pages of H5 have their words with no read of
+their own unless a flight has used the window since), FLIGHT, SYSTEM,
+JUMP, MAP, DOCK, PANEL and LANE `CLOB`, every other row 0. HOLD and
+STATION name none yet: STN draws no topic text until H4/H7, and naming
+STATION there would make the first HOLD after any scan a return door for
+nothing.
+
+**The spine** (`rr_tpset` at the end of every `rr_setmode`, `rr_tpld`): a
+row naming a topic the window does not hold (`RRI_TOPIC`) reads it at a
+door - the part with `op_into` into `OSAPI_SEG`'s `SEG_SUB` of MODELS at
+`RRK_WIN` (6,144), room `RRK_ROOM` 10,240, after `rr_hush`; checked
+`'RRK'`, 1, its id and its own size - and inside the bracket either goes
+without (SOFT) or asks THE RETURN DOOR (counted in `RRI_CMISS`, `rr_redo`,
+`rr_quit`), which reads it as a module's miss does. **A read that fails
+fails nothing** (*moved from the contract*, which said K5): `RRI_TOPIC` 0,
+the page goes without its words as the panels go without the TEXT part,
+and `rr_tfail` keeps this door's bracket from coming back for the same
+topic (no door loop with the disk out). `RRI_TREAD` counts the reads.
+**What a miss costs** is a return door - 2.8-4.1 s measured (7.4) - not
+the contract's 0.4 s: the window is shared, so a topic read inside the
+bracket is a bracket left and entered again. The design keeps misses off
+the common paths (SOFT rows; one topic per screen family); a cache of the
+topics in RAM (about 5.4KB, the four unpacked) would make every topic a
+copy instead, at the owner's word (REGULUS-SHIPS-PLAN 7, Q8).
+
+Rows: `t_regulus_text` (the host reference, its red arms) and
+`regulus-topic` (the window on the CGA 5150: SHIPS byte for byte at the
+first door, none after a FLIGHT, nothing read on the title inside the
+bracket, SHIPS again at a later door; red by hand: the CLOB arm skipped
+fails three checks).
 
 ### 19.12 Keys (amends 17.5)
 
