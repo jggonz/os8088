@@ -590,6 +590,7 @@ def draw_mesh(fr, t, flash=False):
     1/4 lattice - and is drawn as persp_poly makes it."""
     L, sv, zt, lo = t["L"], t["sv"], t["zt"], t["lo"]
     per = "persp" in t
+    pb = None
     bits = 0
     for k, p in enumerate(L["planes"]):
         if p[0] * zt[0] + p[1] * zt[1] + p[2] * zt[2] < 0:
@@ -607,12 +608,26 @@ def draw_mesh(fr, t, flash=False):
             sn = f["sn"]
             shade = T.shade_of(sn[0] * lo[0] + sn[1] * lo[1] + sn[2] * lo[2])
             pts = persp_poly(t, f) if per else [sv[i] for i in f["idx"]]
+            if pts and per:
+                xs = [(p[1] + 128) >> 8 for p in pts]
+                rs = [p[2] for p in pts]
+                pb = pb or [min(xs), min(rs), max(xs), max(rs)]
+                pb = [min(pb[0], min(xs)), min(pb[1], min(rs)), max(pb[2], max(xs)),
+                      max(pb[3], max(rs))]
             if pts:
                 n0 = len(fr.raw) if fr.raw is not None else 0
                 polygon(fr, pts, FLASH_INK if flash else T.ink(f["mat"], shade))
                 if per and fr.raw is not None and persp_noclamp(pts, fr.g):
                     assert all(x0 >= x1 or (x0 >= 0 and x1 <= fr.w)
                                for _, x0, x1 in fr.raw[n0:]), "persp_noclamp"
+    if per and t["persp"]["clip"]:
+        # A CLIPPED PERSP object's box (REGULUS-SPEC 11.3.3.1): what its
+        # drawn faces cover - their corners' px and rows, mesh_box's margin -
+        # not the whole view. Made after the faces, so the erase and the
+        # list are no bigger than the ring; the dust before them still
+        # skips the whole view (persp_transform's box, _render's `live`)
+        t["box"] = None if pb is None else px_box(t["g"], pb[0] - BOX_MARGIN, pb[1],
+                                                  pb[2] + BOX_MARGIN, pb[3])
 
 
 def persp_noclamp(pts, g):
@@ -1821,6 +1836,7 @@ def _render(scene, g, prev):
         t = mesh_transform(o, g)            # buffers are one model's)
         if t:
             slots[1 + i] = t["box"] if "persp" in t else mesh_box(t, g)
+            t["slot"] = 1 + i
             t["flash"] = bool(flash[i])
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
@@ -1856,6 +1872,8 @@ def _render(scene, g, prev):
         draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None)
     for _, t in objs:
         draw_mesh(fr, t, t["flash"])
+        if "persp" in t and t["persp"]["clip"]:
+            slots[t["slot"]] = t["box"]     # (the faces' box: draw_mesh)
     # 3. lines
     for ln in lines:
         x0, y0, x1, y1, m, s = ln

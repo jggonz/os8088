@@ -6387,6 +6387,7 @@ R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
 R3VAR r3_pcv, 2 * 24                ; ...4 (cn . v0) by face (r3_pcvfill),
 R3VAR r3_pcvp, 2                    ; the next face's, and the level and
 R3VAR r3_pcvk, 3                    ; prop they were made for
+R3VAR r3_pbox, 8                    ; ...its drawn faces' px and rows (r3_pface)
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last

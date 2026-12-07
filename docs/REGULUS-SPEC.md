@@ -2417,6 +2417,37 @@ Hercules 600 / 1,231k -> 581 / 1,184k, VGA 437 / 825k -> 424 / 798k - some
 4%. `rrexact` props (its 25 `PR persp` scenes) exact on all four cores and
 the glass.
 
+- **The box** (the second round): a CLIPPED PERSP object's box - the
+  erase's and the list's - is what its DRAWN faces cover: their corners'
+  px and rows (`r3_pface`, the corners each face hands the rasteriser),
+  `BOX_MARGIN` wider, clamped (`r3_pboxset`, after the faces; none when no
+  face is drawn), where it was the whole view whenever one vertex was out.
+  `rrrender.draw_mesh` sets `t["box"]` so and `_render` puts it in the slot
+  after the faces; the dust, plotted before them, still skips the
+  transform's box (the whole view), so not a pixel moves - only what is
+  erased and, on COMPOSE, listed. An unclipped one keeps its vertices'
+  box. The debris field's pieces and the dust are erased by their own
+  records, as before. `rrexact props` gained a SEQUENCE - 33 frames of a
+  passage 45 hu apart (so each page erases its own frame two back) and
+  eleven of the ring leaving the view to the side, coming back, leaving
+  below, and the frames just past it: exact on all four cores; with the
+  box's right margin cut by six pixels it went red (CGA 42 scenes, the
+  Hercules page 2). +260 bytes an image (R3DP +285: the box there, no core), +8 of bss. Measured
+  (mean / worst tenth): CGA 516 / 964k -> 487 / 966k, Hercules 581 /
+  1,184k -> 559 / 1,190k, VGA 424 / 798k -> 423 / 811k: the means fall
+  where the ring does not fill the view (the approach, the frames past
+  it: CGA's copy 89k -> 65k, Hercules' erase 96k -> 70k); the worst
+  frames are those where it does, and the box is the view there. The
+  bookkeeping is ~10k a frame where nothing is saved (VGA, `r3_pface` in
+  frame 577's trace: 1.2%).
+- **Erasing only old-minus-new was weighed and NOT built**: knowing the new
+  frame's cover before the erase means a span pass of its own (some 80
+  cycles a face-row, 40-70k a frame) or spans recorded a frame late; an
+  erase by recorded spans costs ~100 cycles a span over 540-880 spans
+  where the whole view's erase is 69k (CGA) to 172k (Hercules, the card's
+  writes); per-row extents are the whole width when the ring fills the
+  view. At best a few percent, at worst a loss.
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by

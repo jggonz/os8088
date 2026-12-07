@@ -636,9 +636,7 @@ r3_ppoly:
     pop cx
     add si, 4
     loop .sp
-%if R3_P16 == 0
-    call r3_pcore
-%endif
+    call r3_pface
     mov ax, di
     sub ax, r3_pvb
     shr ax, 1
@@ -770,7 +768,14 @@ r3_pdraw:
     mov word [..@r3_ford + 1], r3_pord - (..@r3_ford + 3)
     mov word [..@r3_pcl - 2], r3_ppoly - ..@r3_pcl
     call r3_pcvfill
+    mov word [r3_pbox], 7FFFh       ; (no face yet: r3_pface)
+    mov word [r3_pbox + 2], 7FFFh
+    mov word [r3_pbox + 4], 8000h
+    mov word [r3_pbox + 6], 8000h
+    push bx
     call r3_drawob0
+    pop bx
+    call r3_pboxset
     mov ax, [r3_psv]
     mov [..@r3_fvis], ax
     mov al, [r3_psv + 2]
@@ -840,37 +845,82 @@ r3_pcvfill:
 .x:
     ret
 
+; r3_pface - a face of the PERSP object, its corners (r3_pcC) made: its
+; px and rows join the object's box (r3_pbox, the faces' - REGULUS-SPEC
+; 11.3.3.1); and in 1bpp and 2bpp its CORE - an object with a corner out is
+; drawn by the clamping core, but a face whose every corner is R3_NCM
+; pixels inside the view's sides cannot leave them (rrrender persp_noclamp,
+; mesh_noclamp's rule a face at a time; the selfcheck asserts it), so the
+; free core draws it, the same spans some 40 cycles a row fewer, its
+; patterns made the face's ink if they are not (r3_drawobj's .face). Keeps
+; DI; clobbers AX, BX, CX, DX, SI
+r3_pface:
+    push di
+    push bp
+    mov bx, r3_pcC
+    mov cx, [r3_pn]
+    mov ax, 7FFFh                   ; AX, DX = the least and most V_X16,
+    mov dx, 8000h                   ; BP, DI the least and most row
+    mov bp, ax
+    mov di, dx
+.c:
+    mov si, [bx]
+    cmp si, ax
+    jge .c1
+    mov ax, si
+.c1:
+    cmp si, dx
+    jle .c2
+    mov dx, si
+.c2:
+    mov si, [bx + 2]
+    cmp si, bp
+    jge .c3
+    mov bp, si
+.c3:
+    cmp si, di
+    jle .c4
+    mov di, si
+.c4:
+    add bx, 4
+    loop .c
+    mov cl, 4                       ; px = V_X16 SAR 4
+    sar ax, cl
+    sar dx, cl
+    cmp byte [r3_por], 0            ; (an unclipped object's box is its
+    je .b4                          ; vertices': r3_xform)
+    cmp ax, [r3_pbox]
+    jge .b1
+    mov [r3_pbox], ax
+.b1:
+    cmp dx, [r3_pbox + 4]
+    jle .b2
+    mov [r3_pbox + 4], dx
+.b2:
+    cmp bp, [r3_pbox + 2]
+    jge .b3
+    mov [r3_pbox + 2], bp
+.b3:
+    cmp di, [r3_pbox + 6]
+    jle .b4
+    mov [r3_pbox + 6], di
+.b4:
+    pop bp
+    pop di
 %if R3_P16 == 0
-; r3_pcore - the face's CORE (1bpp, 2bpp): an object with a corner out is
-; drawn by the clamping core, but a face whose every corner (r3_pcC) is
-; R3_NCM pixels inside the view's sides cannot leave them (rrrender
-; persp_noclamp, mesh_noclamp's rule a face at a time; the selfcheck asserts
-; it), so the free core draws it - the same spans, some 40 cycles a row
-; fewer - its patterns made the face's ink if they are not (r3_drawobj's
-; .face). Keeps DI; clobbers AX, BX, CX, DX, SI
-r3_pcore:
     mov bx, [r3_pob]
     cmp byte [bx + O_NC], 0         ; (the object's core is free already)
     jne .x
-    mov dx, [r3_w]
-    sub dx, R3_NCM - 1
-    mov cl, 4
-    shl dx, cl                      ; DX = (W - 3) 16: px <= W - 4 below it
-    mov bx, r3_pcC
-    mov cx, [r3_pn]
-    mov al, 1                       ; AL = the core: free...
-.c:
-    mov si, [bx]                    ; (V_X16 = 16 px + its 1/16)
-    cmp si, R3_NCM * 16
+    cmp ax, R3_NCM
     jl .cl
-    cmp si, dx
-    jl .cn
+    mov bx, [r3_w]
+    sub bx, R3_NCM
+    cmp dx, bx
+    jg .cl
+    mov al, 1                       ; free...
+    jmp short .cs
 .cl:
     xor al, al                      ; ...unless a corner is near a side
-    jmp short .cs
-.cn:
-    add bx, 4
-    loop .c
 .cs:
     cmp al, [r3_core]
     je .x
@@ -898,5 +948,72 @@ r3_pcore:
     call [R3_PATV + bx]
     pop di
 .x:
-    ret
 %endif
+    ret
+
+; r3_pboxset - after the PERSP object's faces (BX -> its record): a CLIPPED
+; one's box is its drawn faces' (r3_pbox; rrrender draw_mesh), R3_MARGIN
+; pixels wider and clamped as r3_xform's, into O_BOX and its slot - none
+; when no face was drawn. An unclipped one keeps its vertices' box
+r3_pboxset:
+    cmp byte [r3_por], 0
+    je .x
+    push bx
+    mov si, bx
+    mov di, r3_cur + 4              ; its slot: 1 + its index in the packet
+    cmp si, r3_obj
+    je .s
+    add di, 4
+.s:
+    xor ax, ax
+    mov [si + O_HB], al
+    mov [di], ax                    ; (none, unless...)
+    mov [di + 2], ax
+    mov ax, [r3_pbox]
+    cmp ax, 7FFFh
+    je .n
+    sub ax, R3_MARGIN
+    jge .k1
+    xor ax, ax
+.k1:
+    mov dx, [r3_pbox + 4]
+    add dx, R3_MARGIN
+    cmp dx, [r3_w]
+    jle .k2
+    mov dx, [r3_w]
+.k2:
+    cmp ax, dx
+    jge .n
+    mov cl, [r3_sh]
+    shr ax, cl
+    mov [si + O_BOX], al
+    mov al, 1
+    shl al, cl
+    dec al
+    xor ah, ah
+    add dx, ax
+    shr dx, cl
+    mov [si + O_BOX + 2], dl
+    mov ax, [r3_pbox + 2]
+    or ax, ax
+    jge .k3
+    xor ax, ax
+.k3:
+    mov dx, [r3_pbox + 6]
+    cmp dx, [r3_h]
+    jle .k4
+    mov dx, [r3_h]
+.k4:
+    cmp ax, dx
+    jge .n
+    mov [si + O_BOX + 1], al
+    mov [si + O_BOX + 3], dl
+    mov byte [si + O_HB], 1
+    mov ax, [si + O_BOX]
+    mov [di], ax
+    mov ax, [si + O_BOX + 2]
+    mov [di + 2], ax
+.n:
+    pop bx
+.x:
+    ret
