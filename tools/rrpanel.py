@@ -1881,6 +1881,42 @@ def ck_draw(blob, px, mres):
 FAMILY = {"lo": ("cga", "p16"), "herc": ("herc",)}
 
 
+def cull_view(ops, view):
+    """THE VIEW IS NEVER DRAWN (the composer's occlusion culling): R3D owns
+    it and the canvas starts black there, so a rectangle over it becomes the
+    up to four outside it, a drawing call loses its pixels in it, and the
+    view's own clearing goes. Mirror ops keep pointing at their group."""
+    vx, vy, vw, vh = view
+    out, at = [], {}
+    for n, op in enumerate(ops):
+        at[n] = len(out)
+        if op[0] == "mirror":
+            out.append(("mirror", at[op[1]]))
+            continue
+        if op[0] == "rect":
+            _, x, y, w, h, m = op
+            if m == MAT["void"] and (x, y, w, h) == (vx, vy, vw, vh):
+                continue
+            if x + w <= vx or x >= vx + vw or y + h <= vy or y >= vy + vh:
+                out.append(op)
+                continue
+            y0, y1 = max(y, vy), min(y + h, vy + vh)
+            if y < vy:
+                out.append(("rect", x, y, w, vy - y, m))
+            if x < vx:
+                out.append(("rect", x, y0, vx - x, y1 - y0, m))
+            if x + w > vx + vw:
+                out.append(("rect", vx + vw, y0, x + w - vx - vw, y1 - y0, m))
+            if y + h > vy + vh:
+                out.append(("rect", x, vy + vh, w, y + h - vy - vh, m))
+            continue
+        pts = [(px, py) for px, py in op[2]
+               if not (vx <= px < vx + vw and vy <= py < vy + vh)]
+        if pts:
+            out.append(("pix", op[1], pts))
+    return out
+
+
 def ck_family(fam):
     """THE RUN-ENTRY PART's data for one layout family: the layout's ops
     (one list for the CGA and mode 0Dh alike), each ship's ops and slots,
@@ -1891,6 +1927,8 @@ def ck_family(fam):
     for ship in SHIPS:
         for a in adapters:
             built[(a, ship)] = build(a, ship)
+            c = built[(a, ship)][0]
+            c.ops = cull_view(c.ops, c.view)
     # the layout's ops are the first ones every ship records alike
     c0 = built[(adapters[0], SHIPS[0])][0]
     lay_n = None
