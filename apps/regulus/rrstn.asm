@@ -205,7 +205,6 @@ st_open:
     mov ax, 0FFFFh
     cld
     rep stosw
-    call st_copyall.z           ; (nothing dirty yet)
     xor al, al                  ; THE FOOT STRIP's pixels saved, to put back
     call st_fxfer               ; at the close (the cockpit's own: CKPT)
     call st_rules
@@ -1292,7 +1291,6 @@ st_tblt:
     mov [st_bw], ax
     mov ax, [st_th]
     mov [st_bh], ax
-    call st_dirty
     inc word [st_rep + 4]
     RR_SNDPOLL
     mov cl, 3
@@ -3369,17 +3367,11 @@ st_outl:
 .x:
     ret
 
-; st_orow - the outline's next row (st_gy0, then on) as bits into DI's
-; [st_obw] bytes (none past its rows)
+; st_orow - the outline's next row (st_gy0, then on) as SPANS into DI's list
+; (dw its bytes, then dw from, to: the canvas's x, merged where they touch;
+; none past its rows)
 st_orow:
-    push ds
-    pop es
-    cld
-    push di
-    mov cx, [st_obw]
-    xor al, al
-    rep stosb
-    pop di
+    mov word [di], 0
     mov ax, [st_gy0]
     cmp ax, [st_oh]
     jae .x
@@ -3387,19 +3379,30 @@ st_orow:
     call st_hint
     pop di
     inc word [st_gy0]
+    mov bx, [st_ly]
+    mov dx, [st_ooff]
+    sub dx, [bx + LT_AX]        ; DX = the view x to the canvas's
     xor si, si
 .i:
     cmp si, [st_hn]
     jae .x
-    mov bx, [st_ly]
     mov ax, [st_hl + si]
     mov cx, [st_hl + si + 2]
-    sub ax, [bx + LT_AX]
-    sub cx, [bx + LT_AX]
-    add ax, [st_ooff]
-    add cx, [st_ooff]
-    call st_obits
+    add ax, dx
+    add cx, dx
     add si, 4
+    mov bx, [di]
+    or bx, bx
+    jz .n
+    cmp ax, [di + bx]           ; (touching the last: one span)
+    jg .n
+    mov [di + bx], cx
+    jmp short .i
+.n:
+    add bx, 4
+    mov [di + bx - 2], ax
+    mov [di + bx], cx
+    mov [di], bx
     jmp short .i
 .x:
     ret
@@ -3448,39 +3451,92 @@ st_obits:
 .x:
     ret
 
-; st_oedge - the row's EDGE into DI: B AND NOT (above AND below AND left
-; AND right AND B), a byte at a time, the bits beyond a row 0
+; st_oedge - the row's EDGE into DI's canvas row: of each span of the row
+; (st_opb) the pixels but those whose four neighbours are all hull - the
+; span shrunk by one either side, and inside a span of the row above and of
+; the row below (st_opa, st_opc) - by spans, not bits (19.14.3). Keeps DI
 st_oedge:
-    mov si, [st_opb]
-    mov ax, [st_opa]
-    sub ax, si
-    mov [st_oda], ax
-    mov ax, [st_opc]
-    sub ax, si
-    mov [st_odc], ax
+    push di
+    push ds
+    pop es
+    cld
     mov cx, [st_obw]
-.k:
-    mov al, [si]
-    mov dl, al
-    mov ah, [si - 1]
-    shr ah, 1
-    rcr dl, 1
-    mov dh, al
-    mov ah, [si + 1]
-    shl ah, 1
-    rcl dh, 1
-    and dl, dh
-    and dl, al
-    mov bx, [st_oda]
-    and dl, [si + bx]
-    mov bx, [st_odc]
-    and dl, [si + bx]
-    not dl
-    and dl, al
-    mov [di], dl
-    inc si
-    inc di
-    loop .k
+    xor al, al
+    rep stosb
+    pop di
+    mov si, [st_opb]
+    mov word [st_ob], 2
+.s:
+    mov bx, [st_ob]
+    cmp bx, [si]
+    ja .x
+    add word [st_ob], 4
+    mov ax, [si + bx]           ; the span [AX, CX)
+    mov cx, [si + bx + 2]
+    mov [st_ocur], ax
+    mov [st_oend], cx
+    inc ax                      ; its inside: [AX + 1, CX - 1)
+    dec cx
+    mov [st_od0], ax
+    mov [st_od1], cx
+    mov word [st_oa], 2
+.a:                             ; each span above...
+    mov bx, [st_oa]
+    push si
+    mov si, [st_opa]
+    cmp bx, [si]
+    ja .an0
+    add word [st_oa], 4
+    mov ax, [si + bx]
+    mov [st_oaf], ax
+    mov ax, [si + bx + 2]
+    mov [st_oat], ax
+    pop si
+    mov word [st_oc], 2
+.c:                             ; ...with each below: the inside's piece
+    mov bx, [st_oc]
+    push si
+    mov si, [st_opc]
+    cmp bx, [si]
+    ja .cn
+    add word [st_oc], 4
+    mov ax, [si + bx]
+    mov cx, [si + bx + 2]
+    cmp ax, [st_oaf]
+    jge .c1
+    mov ax, [st_oaf]
+.c1:
+    cmp cx, [st_oat]
+    jle .c2
+    mov cx, [st_oat]
+.c2:
+    cmp ax, [st_od0]
+    jge .c3
+    mov ax, [st_od0]
+.c3:
+    cmp cx, [st_od1]
+    jle .c4
+    mov cx, [st_od1]
+.c4:
+    pop si
+    cmp cx, ax                  ; a piece of the inside: the edge to it set,
+    jle .c                      ; the edge goes on past it
+    push cx
+    mov cx, ax
+    mov ax, [st_ocur]
+    call st_obits
+    pop word [st_ocur]
+    jmp short .c
+.cn:
+    pop si
+    jmp short .a
+.an0:
+    pop si
+    mov ax, [st_ocur]           ; the rest of the span is edge
+    mov cx, [st_oend]
+    call st_obits
+    jmp .s
+.x:
     ret
 
 st_shp: dw st_p0, st_p1, st_p2, st_p3, st_p4, st_p5, st_p6, st_p7
@@ -3656,12 +3712,9 @@ st_grid:
     inc ax
     mov bx, ax
     pop ax
-    mov cx, ax
-    inc cx
     mov dx, [st_ph]
     dec dx
-    mov byte [st_role], R_FRM
-    call st_span
+    call st_vln
     pop dx
     pop cx
     mov si, [st_cls]
@@ -3684,6 +3737,105 @@ st_grid:
     inc al
     cmp al, 32
     jb .c
+    ret
+
+; st_vln - a FRAME'S VERTICAL LINE: view x AX, rows BX .. BX + DX - 1, in
+; R_FRM's ink - a pixel a row read, masked and written, the row stepped (no
+; put a row: 19.14.3)
+st_vln:
+    mov [st_bx], ax
+    mov [st_by], bx
+    mov word [st_bw], 1
+    mov [st_bh], dx
+    push dx
+    mov cx, ax
+    and cx, 7
+    mov dl, 80h
+    shr dl, cl                  ; DL = the pixel's bit
+    mov cl, 3
+    shr ax, cl
+    add ax, [st_vxc]
+    mov si, [st_cols]
+    mov dh, [si + R_FRM]        ; DH = the ink
+    mov si, ax
+    mov ax, bx
+    add ax, [st_vy]
+    mov bp, [st_bmask]
+    and bp, ax
+    xor bp, [st_bmask]          ; BP = the banks after this row's in its line
+    push dx
+    call st_crow
+    pop dx
+    pop cx                      ; CX = the rows
+    mov es, [st_pg0]
+    mov al, [st_fmt]
+    cmp al, RRF_2BPP
+    je .c
+    add di, si
+    cmp al, RRF_1BPP
+    je .h
+    mov si, dx                  ; MODE 0Dh: the ink by set/reset, the bit mask
+    mov dx, 3CEh                ; the pixel
+    mov ax, si
+    mov al, 0
+    out dx, ax
+    mov ax, 0F01h
+    out dx, ax
+    mov ax, si
+    mov ah, al
+    mov al, 8
+    out dx, ax
+.rv:
+    mov al, [es:di]             ; (the latches)
+    mov [es:di], al
+    call .nx
+    loop .rv
+    mov ax, 0FF08h
+    out dx, ax
+    mov ax, 0001h
+    out dx, ax
+    ret
+.h:
+    and dh, dl                  ; 1BPP: DL the pixel, DH its value
+    not dl
+.rh:
+    mov al, [es:di]
+    and al, dl
+    or al, dh
+    mov [es:di], al
+    call .nx
+    loop .rh
+    ret
+.c:
+    shl si, 1                   ; CGA: the pixel's two card bytes, words
+    add di, si
+    mov bl, dl
+    xor bh, bh
+    mov al, [st_e16l + bx]
+    mov ah, [st_e16h + bx]
+    mov bl, al                  ; (BX = the mask word)
+    mov bh, ah
+    mov al, 55h
+    mul dh
+    mov ah, al
+    and ax, bx
+    mov dx, ax                  ; DX = the value
+    not bx
+.rc:
+    mov ax, [es:di]
+    and ax, bx
+    or ax, dx
+    mov [es:di], ax
+    call .nx
+    loop .rc
+    ret
+.nx:
+    add di, 2000h
+    dec bp
+    jns .n1
+    add di, [st_pwrap]
+    mov bp, [st_bmask]
+.n1:
     ret
 
 ; st_span - AX = view x, CX = its end (excluded), BX = view y, DX = rows: a
@@ -4159,16 +4311,7 @@ st_hset:
     mov ah, al
     mov al, 1
     mov [st_hgc], ax
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    mov [st_bx], ax
-    mov ax, [si + LT_RW]
-    mov [st_bw], ax
-    mov ax, [si + LT_AY]
-    mov [st_by], ax
-    mov ax, [si + LT_AH]
-    mov [st_bh], ax
-    jmp st_dirty
+    ret
 .v:                             ; AL = a pattern byte -> [SI] its value, on
     cmp byte [st_fmt], RRF_2BPP ; (the ink DL; the paper 0)
     jne .v1
@@ -4464,9 +4607,11 @@ st_cell:
     rep stosb
     mov byte [st_ink], R_VAL
     mov byte [st_pap], R_BG
+    mov word [st_cln], 0        ; (the canvas's text rows: none yet)
     mov al, [st_ccell]
     call st_cellat
     jnc .nb
+    mov word [st_cln], 0FFh     ; (a breach: the canvas whole)
     mov byte [st_ink], R_DMG    ; A BREACH: the hatch, DMG on black
     mov di, st_cv
     mov dx, [st_bh]
@@ -4503,6 +4648,7 @@ st_cell:
     add si, 10                  ; the label
     call .t1
     mov al, [st_t3 + 1]         ; the count, right-aligned in three
+    xor ah, ah
     call st_d16
     mov di, st_vb
     mov ax, '  '
@@ -4542,7 +4688,62 @@ st_cell:
     mov ax, [st_cvx]
     mov [st_bx], ax
     mov word [st_bsrc], st_cv
+    mov ax, [st_cln]            ; IN BANDS (19.14.3): the paper solid above
+    cmp ax, 0FFh                ; and below the text's rows (st_bsol), the
+    je .pw                      ; canvas only for those
+    mov dx, [st_bh]
+    mov cx, [st_t4]
+    add ax, cx
+    cmp ax, dx
+    jbe .p1
+    mov ax, dx
+.p1:
+    push dx                     ; (the cell's rows, its first row, the text's
+    push word [st_by]           ; end)
+    push ax
+    push cx
+    mov [st_bh], cx
+    call .sol
+    pop cx
+    pop ax
+    push ax
+    sub ax, cx
+    mov [st_bh], ax
+    mov ax, [st_bss]
+    mul cx
+    add ax, st_cv
+    mov [st_bsrc], ax
+    call st_blit
+    pop ax
+    pop dx
+    push dx
+    add dx, ax
+    mov [st_by], dx
+    pop dx
+    pop cx
+    push dx
+    sub cx, ax
+    mov [st_bh], cx
+    call .sol
+    pop word [st_by]
+    ret
+.pw:
     jmp st_blit
+.sol:                           ; [st_bh] rows from [st_by] in the paper
+    mov dx, [st_by]             ; (then [st_by] past them)
+    add dx, [st_bh]
+    push dx
+    push word [st_bss]
+    push word [st_ink]
+    mov al, [st_pap]
+    mov [st_ink], al
+    mov word [st_bss], 0
+    mov word [st_bsrc], st_pful
+    call st_blit
+    pop word [st_ink]
+    pop word [st_bss]
+    pop word [st_by]
+    ret
 .t1:                            ; SI: three characters on the first line
     mov ax, [st_bh]
     sub ax, 17
@@ -4551,8 +4752,15 @@ st_cell:
     xor ax, ax
 .t1a:
     mov [st_t4], ax
+    cmp word [st_cln], 0FFh
+    je .t
+    mov word [st_cln], 8
     jmp short .t
 .t2:                            ; ...on the second
+    cmp word [st_cln], 0FFh
+    je .t2a
+    mov word [st_cln], 17
+.t2a:
     mov ax, [st_t4]
     add ax, 9
 .t:
@@ -4749,7 +4957,6 @@ st_blit:
     ret
 .go:
     inc word [st_rep + 4]
-    call st_dirty
     mov bx, [st_cols]
     mov al, [st_ink]
     xlat
@@ -4820,6 +5027,13 @@ st_blit:
     mov bp, [st_bh]
     cld
     RR_SNDPOLL                  ; (once a put: a put is a few ms at most)
+    cmp word [st_bss], 0        ; A SOLID SOURCE (a fill, the hull's pattern):
+    jne .al                     ; a value a row, st_bsol
+    jmp st_bsol
+.al:
+    cmp word [st_lm], 0FFFFh    ; WHOLE COLUMNS (the ends a byte's edge):
+    jne .row                    ; no masks, st_balg
+    jmp st_balg
 .row:
     push si
     push di
@@ -4846,6 +5060,281 @@ st_blit:
 .nb:
     dec bp
     jnz .row
+    ret
+
+; st_bsol - st_blit's put of a SOLID source (its two pattern rows, [st_bss]
+; 0: one byte value a row by the screen row's parity): each row's value made
+; once, the end columns read, masked and written, the ones between stored
+; whole (REP STOS) - no per-byte conversion (19.14.3). Entered from st_blit
+; with SI the pattern, DI the card, BX the banks left, BP the rows
+st_bsol:
+    mov al, [si]                ; the two rows' source bytes: AL this row's
+    mov ah, [si + 64]
+    test byte [st_sy], 1
+    jz .p
+    xchg al, ah
+.p:
+    mov cl, [st_fmt]
+    cmp cl, RRF_PLANAR16
+    je .v
+    mov dl, [st_ik]
+    xor dl, [st_pp]
+    mov dh, [st_pp]
+    cmp cl, RRF_2BPP
+    je .c
+    and al, dl                  ; 1BPP: (byte AND (ink XOR paper)) XOR paper
+    xor al, dh
+    and ah, dl
+    xor ah, dh
+.r1:
+    push di
+    mov cx, [st_nc]
+    mov dl, [st_lm]
+    call .m1
+    dec cx
+    jz .x1
+    dec cx
+    rep stosb
+    mov dl, [st_rm]
+    call .m1
+.x1:
+    pop di
+    call .nx
+    xchg al, ah
+    dec bp
+    jnz .r1
+    ret
+.m1:                            ; the column at DI through mask DL
+    mov dh, [es:di]
+    xor dh, al
+    and dh, dl
+    xor [es:di], dh
+    inc di
+    ret
+.nx:                            ; DI a row on: a bank on, a line on
+    add di, 2000h
+    dec bx
+    jns .n1
+    add di, [st_pwrap]
+    mov bx, [st_bmask]
+.n1:
+    ret
+.c:                             ; CGA: the two rows' values as card words
+    mov cl, dl
+    mov ch, dl                  ; CX = ink XOR paper, DX = paper (words)
+    mov dl, dh
+    push bx
+    mov bl, ah
+    xor bh, bh
+    mov ah, [st_e16h + bx]
+    mov al, [st_e16l + bx]
+    and ax, cx
+    xor ax, dx
+    mov [st_bsv], ax             ; (the other row's)
+    pop bx
+    push bx
+    mov bl, [si]
+    test byte [st_sy], 1
+    jz .c0
+    mov bl, [si + 64]
+.c0:
+    xor bh, bh
+    mov al, [st_e16l + bx]
+    mov ah, [st_e16h + bx]
+    and ax, cx
+    xor ax, dx
+    mov bl, [st_lm]             ; the end columns' masks as card words
+    mov cl, [st_e16l + bx]
+    mov ch, [st_e16h + bx]
+    mov [st_bml], cx
+    mov bl, [st_rm]
+    mov cl, [st_e16l + bx]
+    mov ch, [st_e16h + bx]
+    mov [st_bmr], cx
+    pop bx
+.r2:
+    push di
+    mov cx, [st_nc]
+    mov si, [st_bml]
+    call .m2
+    dec cx
+    jz .x2
+    dec cx
+    rep stosw
+    mov si, [st_bmr]
+    call .m2
+.x2:
+    pop di
+    call .nx
+    xchg ax, [st_bsv]
+    dec bp
+    jnz .r2
+    ret
+.m2:                            ; the column at DI through mask SI (words)
+    mov dx, [es:di]
+    xor dx, ax
+    and dx, si
+    xor [es:di], dx
+    inc di
+    inc di
+    ret
+.v:                             ; MODE 0Dh: the ink by set/reset (a solid
+    and al, ah                  ; source only: anything else st_r4's)
+    inc al
+    jz .v0
+    jmp st_blit.row
+.v0:
+    mov dx, 3CEh
+    mov ah, [st_ik]
+    xor al, al
+    out dx, ax
+    mov ax, 0F01h
+    out dx, ax
+.rv:
+    push di
+    mov cx, [st_nc]
+    mov ah, [st_lm]
+    call .mv
+    dec cx
+    jz .xv
+    dec cx
+    mov ax, 0FF08h
+    out dx, ax
+    rep stosb
+    mov ah, [st_rm]
+    call .mv
+.xv:
+    pop di
+    call .nx
+    dec bp
+    jnz .rv
+    mov ax, 0FF08h              ; the controller at rest
+    out dx, ax
+    mov ax, 0001h
+    out dx, ax
+    ret
+.mv:                            ; the column at DI through mask AH
+    mov al, 8
+    out dx, ax
+    mov al, [es:di]             ; (the latches)
+    stosb
+    ret
+
+; st_balg - st_blit's put of a source in WHOLE card columns (its first x and
+; its end a byte's edge: SHIP's outline, a cell's text on a byte): each
+; byte through the format's AND/XOR (CGA's table), stored - no mask, no
+; read; 1bpp's ink on black, and mode 0Dh's where the ink has a plane the
+; paper has not and not the reverse, the source as it is (REP MOVSB, the
+; colours by set/reset). Entered from st_blit as st_bsol is
+st_balg:
+    mov dl, [st_ik]
+    mov dh, [st_pp]
+    mov cl, [st_fmt]
+    cmp cl, RRF_2BPP
+    je .c
+    cmp cl, RRF_1BPP
+    je .h
+    mov al, dh                  ; MODE 0Dh: the paper's own planes (B) none
+    not al                      ; (else st_r4's way)
+    and al, dl
+    mov ah, dl
+    not ah
+    and ah, dh
+    and ah, 0Fh
+    jz .v
+    jmp st_blit.row
+.v:
+    push dx
+    mov cl, dl                  ; CL = the planes ink and paper share
+    xor cl, dh
+    not cl
+    and cl, 0Fh
+    mov ch, al                  ; CH = the ink's own
+    mov ah, dl
+    mov dx, 3CEh
+    xor al, al
+    out dx, ax                  ; set/reset: the ink, on the shared planes
+    mov ah, cl
+    mov al, 1
+    out dx, ax
+    pop dx
+    xor dx, dx                  ; DL the AND, DH the XOR: the source as it
+    or ch, ch                   ; is (FFh, 0), or its inverse where the ink
+    mov dl, 0FFh                ; has no plane of its own
+    jnz .h1
+    mov dh, 0FFh
+    jmp short .h1
+.h:
+    xor dl, dh                  ; 1BPP: AND ink XOR paper, XOR paper
+.h1:
+    cmp dx, 00FFh
+    je .mv
+.rh:
+    push si
+    push di
+    mov cx, [st_nc]
+.bh:
+    lodsb
+    and al, dl
+    xor al, dh
+    stosb
+    loop .bh
+    pop di
+    pop si
+    add si, [st_bss]
+    call st_bsol.nx
+    dec bp
+    jnz .rh
+    jmp short .x
+.mv:
+    push si                     ; (the source as it is)
+    push di
+    mov cx, [st_nc]
+    rep movsb
+    pop di
+    pop si
+    add si, [st_bss]
+    call st_bsol.nx
+    dec bp
+    jnz .mv
+.x:
+    cmp byte [st_fmt], RRF_PLANAR16
+    jne .x1
+    mov dx, 3CEh                ; (the controller at rest)
+    mov ax, 0001h
+    out dx, ax
+.x1:
+    ret
+.c:
+    xor dl, dh                  ; CGA: DX = ink XOR paper, CX = paper (words)
+    mov cl, dh
+    mov ch, dh
+    mov dh, dl
+.rc:
+    push si
+    push di
+    push bp
+    mov bp, [st_nc]
+    push bx
+    xor bh, bh
+.bc:
+    lodsb
+    mov bl, al
+    mov al, [st_e16l + bx]
+    mov ah, [st_e16h + bx]
+    and ax, dx
+    xor ax, cx
+    stosw
+    dec bp
+    jnz .bc
+    pop bx
+    pop bp
+    pop di
+    pop si
+    add si, [st_bss]
+    call st_bsol.nx
+    dec bp
+    jnz .rc
     ret
 
 ; the rows (DS:SI the source, ES:DI the card, [st_nc] columns, the edges'
@@ -4978,63 +5467,13 @@ st_r4:                          ; mode 0Dh: SET/RESET, the paper through
     out dx, ax
     ret
 
-; st_dirty - a put's rectangle (view: x [st_bx], rows [st_by], [st_bw] x
-; [st_bh]) into the DIRTY one, what page 1 has not had. Keeps every register
-st_dirty:
-    push ax
-    mov ax, [st_by]
-    cmp ax, [st_dy0]
-    jae .a
-    mov [st_dy0], ax
-.a:
-    add ax, [st_bh]
-    cmp ax, [st_dy1]
-    jbe .b
-    mov [st_dy1], ax
-.b:
-    mov ax, [st_bx]
-    cmp ax, [st_dx0]
-    jae .c
-    mov [st_dx0], ax
-.c:
-    add ax, [st_bw]
-    cmp ax, [st_dx1]
-    jbe .d
-    mov [st_dx1], ax
-.d:
-    pop ax
-    ret
-
-; st_copyall - THE DIRTY RECTANGLE, page 0 onto page 1 (nothing on a card
-; with one page): a cursor's two cells and its line, not the whole view
-; (nv_vcopy's argument, REGULUS-SPEC 17.9.4: a copy is a tenth of a draw)
+; st_copyall - NOTHING: STN draws on the page ON THE GLASS and nothing flips
+; while its rows run (rr_mhold: STN's FRAME alone), and R3D makes both
+; pages' views afresh at the close (RRSLH_VIEW), so the hidden page needs
+; none of it (19.14.3: the copy was a sixth of a Hercules open). The close
+; copies the foot strip it put back (st_close)
 st_copyd:
 st_copyall:
-    mov ax, [st_dy0]
-    mov bp, [st_dy1]
-    sub bp, ax
-    jbe .z
-    cmp word [st_pg1], 0
-    je .z
-    add ax, [st_vy]
-    mov cx, [st_dx0]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [st_dx1]
-    add dx, 7
-    shr dx, 1
-    shr dx, 1
-    shr dx, 1
-    sub dx, cx
-    add cx, [st_vxc]
-    call st_rcopy
-.z:
-    mov word [st_dy0], 0FFFFh   ; nothing dirty
-    mov word [st_dx0], 0FFFFh
-    xor ax, ax
-    mov [st_dy1], ax
-    mov [st_dx1], ax
     ret
 
 ; st_rcopy - screen rows AX.. (BP of them), columns CX.. (DX of them): page 0
@@ -5279,7 +5718,10 @@ st_hval     equ st_hgc + 2      ;   value by parity (2 words)
 st_hk       equ st_hval + 2
 st_hv       equ st_hk + 2
 st_tvc      equ st_hv + 4       ; dw mode 0Dh's text run: its ink, its paper
-st_hl       equ st_tvc + 2      ; 16 x 4: the hull's spans (st_hint)
+st_bsv      equ st_tvc + 2      ; dw x 3 st_bsol's (CGA): the other row's
+st_bml      equ st_bsv + 2      ;   value, the end columns' masks
+st_bmr      equ st_bml + 2
+st_hl       equ st_bmr + 2      ; 16 x 4: the hull's spans (st_hint)
 st_nb       equ st_hl + 64      ; 12: a number's digits
 st_vb       equ st_nb + 12      ; 16: a value made
 st_db       equ st_vb + 16      ; 64: the detail line made
@@ -5315,15 +5757,21 @@ st_aen      equ st_ene + 2      ;   offsets (ST_NEDGE), a record moved
 st_ael      equ st_aen + 2
 st_etmp     equ st_ael + 2 * ST_NEDGE
 st_hbk      equ st_etmp + ST_ESZ ; dw the row's banks left in its line
-st_obuf     equ st_hbk + 2      ; 3 x ST_OBSZ: their bits, a 0 byte either side
+st_obuf     equ st_hbk + 2      ; 3 x ST_OBSZ: their spans (st_orow)
 ST_OBSZ     equ 44
-st_dy0      equ st_obuf + 3 * ST_OBSZ ; dw x 4: THE DIRTY RECTANGLE, view rows
-st_dy1      equ st_dy0 + 2      ;   [dy0, dy1), x [dx0, dx1)
-st_dx0      equ st_dy1 + 2
-st_dx1      equ st_dx0 + 2
-st_tla      equ st_dx1 + 2      ; db the attribute st_tatt made, its grey
+st_tla      equ st_obuf + 3 * ST_OBSZ ; db the attribute st_tatt made, its grey
 st_tgr      equ st_tla + 1      ;   (the checker)
-st_ohd      equ st_tgr + 1      ; dd the breaches before a REPAIR
+st_cln      equ st_tgr + 1      ; dw st_cell's canvas rows of text (0FFh all)
+st_ob       equ st_cln + 2      ; dw x 6 st_oedge's: the spans' places in
+st_oa       equ st_ob + 2       ;   the row's, above's and below's lists, the
+st_oc       equ st_oa + 2       ;   edge so far, the span's end, its inside
+st_ocur     equ st_oc + 2
+st_oend     equ st_ocur + 2
+st_od0      equ st_oend + 2
+st_od1      equ st_od0 + 2
+st_oaf      equ st_od1 + 2      ; dw x 2: the span above's
+st_oat      equ st_oaf + 2
+st_ohd      equ st_oat + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
 st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
 st_fsv      equ st_nmb + 8      ; 640: the foot strip's pixels (st_fxfer)
