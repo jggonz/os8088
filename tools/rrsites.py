@@ -104,10 +104,21 @@ def sites(lst, binf):
             add(img[p + 10 * k] | img[p + 10 * k + 1] << 8, True)
     elif lab.get("r3_lctab") is not None:
         p = lab["r3_lctab"]             # (COMPOSE's cores: dw the entry, ...:
-        for k in range(2):              # four bytes)
+        nk = (lab["r3_lctabe"] - p) // 4 if lab.get("r3_lctabe") else 2
+        for k in range(nk):             # four bytes, to r3_lctabe)
             a = img[p + 4 * k] | img[p + 4 * k + 1] << 8
             add(a, True)
             add(a + 2, True)
+    if lab.get("r3_kp0") is not None:   # (COMPOSE's cores' slope and end
+        p = lab["r3_kp0"]               # sites, R3SLOPE's and R3SEGEND's
+        while img[p] == 0xC7:           # stores addressed per core: r3_kp0..,
+            for j in range(10):         # ten MOV WORD [site], imm and a RET a
+                                        # core - eight bytes, two words)
+                assert img[p] == 0xC7 and img[p + 1] == 0x06, hex(p)
+                add(img[p + 4] | img[p + 5] << 8, j >= 8)
+                p += 6
+            assert img[p] == 0xC3, hex(p)
+            p += 1
     if lab.get("r3_ppat") is not None:
         p, e = lab["r3_ppat"], min(v for v in lab.values() if v is not None and v > lab["r3_ppat"])
         while p < e:
