@@ -1471,7 +1471,8 @@ since `RR_ABI` 36** (it was FRESH, a pristine copy in the cache, 23-24KB):
   pass's listing read for every `MOV` whose destination is a direct address
   inside the image and for the three tables R3D patches through, the
   second pass assembling the table in at a fixed capacity (`R3_NSITE`, 168;
-  158, 158, 150 and 121 sites in R3DH, R3DC, R3DK, R3DP) so the layout
+  158, 158, 150 and 121 sites in R3DH, R3DC, R3DK, R3DP - 137 in R3DP since
+  its cores' slopes are patched, 11.3.3.2) so the layout
   does not move, and `--check` holding the second pass to the first. A new
   patched site therefore needs nothing but its `MOV`; one reached through
   a NEW table needs a line in `rrsites.py`.
@@ -2392,7 +2393,8 @@ word-for-word copy on all four builds. Units are 1/64 lattice, so a ring
   rasteriser as any face does (`r3_ppoly` -> `r3_poly`, through a vertex
   buffer of its own).
 - **Its box** is the vertices' (`mesh_box`, `mesh_noclamp`) when none is
-  out; with one out it is the WHOLE view and the clamping core draws it.
+  out; with one out it is the WHOLE view. Every PERSP face is drawn by the
+  CLAMP-FREE core, on every build (the by-x tables' margins, 11.3.3.2).
 - **One PERSP object a frame** (`rrrender._render`; R3D's state for it is
   module-wide, not the object record's): a second after one drawn is not
   drawn.
@@ -2471,8 +2473,8 @@ as much. What was built is waste taken out, the pixels unchanged:
   sum is 2^23 or more, and its `>> 14` two shifts left instead of a shift by
   CL 14. (Each unclipped vertex was already projected once a frame, into
   `O_VB`.)
-- **The clamp-free core a face at a time** (1bpp and 2bpp; planar has one
-  core): an object with a vertex out is drawn by the clamping core, but a
+- **The clamp-free core a face at a time** (1bpp and 2bpp; SUPERSEDED by
+  11.3.3.2's margins, which put every PERSP face on the clamp-free core): an object with a vertex out is drawn by the clamping core, but a
   face whose every corner is `NOCLAMP_MARGIN` pixels inside the view's sides
   cannot leave them (`rrrender.persp_noclamp`, which `draw_mesh` asserts
   under the selfcheck's raw spans), so `r3_pcore` switches the core, and its
@@ -2514,6 +2516,177 @@ the glass.
   where the whole view's erase is 69k (CGA) to 172k (Hercules, the card's
   writes); per-row extents are the whole width when the ring fills the
   view. At best a few percent, at worst a loss.
+
+#### 11.3.3.2 The face-row and the clip (2026-12-07)
+
+The owner: *"Any optimization is good. 1 doesn't break anything? Then do
+it. And look into the clipping."* A gate frame was traced again before
+anything was built: the cores and their set-up, line by line, on frame 577
+of `RRNAVPLAN=props rrbench nav` (`TRACE=577 TRACESEQ=1`), and the
+perspective arithmetic by routine. Tools in the session's scratch, not the
+tree: per category of the row, per routine of the clip, calls and cycles.
+
+**Where a face-row goes** (frame 577, cycles a row; 540 rows on CGA and
+VGA, 882 on Hercules; the cores, then `r3_poly`, `r3p_seg`,
+`r3p_segend` and the two edges' set-up):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| x clamp (the clipping core) | 60 | 59 | 94 |
+| empty test, index, the three table reads | 127 | 126 | 124 |
+| classify (two bytes, one, more) | 40 | 39 | 30 |
+| the first byte's read/modify/write | 54 | 68 | 51 |
+| the middle (its set-up, the REP's bytes) | 102 | 113 | 45 + |
+| the last byte | 52 | 58 | 69 |
+| the two edges' steps | 57 | 56 | **111** |
+| the row's advance and end | 50 | 66 | 52 |
+| face and edge set-up | 107 | 74 | 98 |
+| **a face-row** | **657** | **669** | **685** |
+
+The bytes written are the small part, as 11.3.3.1 found; the rest is
+not slack either. A free row is some 86 bytes of code and 7 transfers on
+an 8088 whose queue is empty after every jump: an `add dh, imm8` costs
+12.5 cycles where the book says 4. The best re-encoding found by hand
+(byte tables indexed by the edges, the row base in BP, the count's `dec`
+folded into the table) saves three bytes and one transfer, some 15 cycles
+a row, and moves every register the segments, the edges and the
+interlace stubs share: NOT built. REP STOSW middles (5 bytes a row on
+average: 18 cycles saved against ~35 of odd-count handling) and four
+phases a core (a jump every four rows, twice the patched slopes a face)
+were weighed and NOT built: neither pays at these spans.
+
+**Built: the row (A).**
+
+- **The margins.** The by-x tables carry `R3_XM` (4) entries past each
+  side of the view, the clamp made in the tables: an x0 left of the view
+  is 0's (byte 0, every bit taken), an x1 at or left of 0 keeps every bit
+  of byte 0, an x0 at or right of w keeps every bit of the last byte, an
+  x1 right of w is w's. A PERSP face's corners are clamped a pixel past
+  the sides (`persp_proj`) and an edge walks under 1.5 px past a corner
+  (`mesh_box`), so every PERSP span lies within 4 px of the sides
+  (`rrrender.PERSP_XM`, asserted on every raw span by `draw_mesh` and by
+  `--selfcheck` 4c: green down to 1, red at 0) and EVERY PERSP face is
+  drawn by the clamp-free core - on R3DP too, whose free core no PERSP face
+  used. A row that clamps to nothing (wholly in the margin) is ONE byte of
+  the view's own row - byte 0 or the last - written back as it was: the
+  one-byte path ORs the two kept masks to 0FFh, and on R3DP the bit mask
+  is then 0, so the latches go back unchanged (a VGA's write mode 3 and an
+  EGA's `out`). No byte outside the view's rows and columns is touched on
+  any core (the rows are `r3p_seg`'s, unchanged), and COMPOSE, the
+  Hercules pages and the planar page are each memory a byte written as it
+  was cannot disturb. `r3_pface`'s per-face core switch (11.3.3.1) is gone.
+- **R3DP's slopes patched.** The planar cores stepped the edges from
+  `r3_le`/`r3_re` in memory; `r3_lnext`/`r3_rnext` now patch the slopes
+  into the card's and the object's core (`R3PSLOPE`, as `R3SLOPE` does on
+  1bpp and 2bpp): 16 self-patched sites, put back at EXIT from `rrsites`'
+  table like every other (137 sites in R3DP; `R3_NSITE` stays 168). The
+  free planar cores index the tables by SI and BP straight.
+
+**Where a clipped face goes** (frame 577, CGA; Hercules and VGA within 2%:
+it is arithmetic): 8 faces reach `r3_ppoly`, all clipped, about 68 rows
+each - large faces, not slivers. The PERSP arithmetic is 274k, 34.2k a
+face: `r3_ppoly`'s own moves 77k (9.6k a face: word copies at ~22 cycles,
+no hotspot), `r3_pcut` 54k (24 cuts at 2.25k: three IMULs 0.4k, the MUL
+and DIV 0.28k, the normalisation a bit at a time 0.6k), `r3_pfv` 33k (68
+calls at 480), `r3_pxf` 33k (once an object), `r3_pproj` 19k (28 at 670)
+with `r3_pclamp` 15k, `r3_pvis` 15k (16 faces at 910), `r3_pface` 13k,
+`r3_pside` 9k.
+
+**Built: the clip (B).** Waste taken out:
+
+- **A vertex's plane values once a frame**: `r3_pside` keeps the four
+  side planes' 32-bit values as `r3_pxf` makes the masks (`r3_pfV`, 16
+  bytes a vertex), and a clipped corner is 8 bytes naming its model vertex
+  (its offset, or 8000h for a cut point; `r3_pV` holds the mask in its
+  fourth word). A model corner's value is READ and the duplicate of corner
+  0 copied; only a cut point's is computed (`r3_pfv` 68 -> 22 calls).
+- **A model corner's projection copied** from `O_VB`: a corner left after
+  the cuts is inside every plane, and `r3_pxf` projected it already
+  (`r3_pproj` 28 -> 20).
+- **An edge shared by two faces is cut once** (`r3_pcutc`): between two
+  model vertices it is cut FROM THE ONE WITH THE LOWER INDEX and the cut
+  kept for the frame (`r3_pck`/`r3_pcd`, 24 entries, keyed by the two
+  offsets and the plane; `r3_pdraw` empties it), its projection made once
+  too. **The reference changed with it** (`rrrender.persp_poly`): each
+  face cut the edge in its own direction, and `persp_cut`'s rounding put
+  the two cuts up to a unit or two apart - near the near plane a unit is
+  pixels. Against the old rule, on 884 host passage frames (rrexact's 74
+  PERSP passage scenes and four passages at 5 units a frame): 36 differ on
+  CGA (1,761 pixels in all, the worst frame 956), 59 on Hercules (822,
+  worst 120), 37 on VGA (2,363, worst 1,452). The worst is one face's top
+  edge where its corner meets the near plane. Frame to frame the NEW rule
+  is the smoother: through that frame the pixels changed from the frame
+  before are 760 against 1,716 (CGA), and at the next such frame 237
+  against 279 - the old rule's frame was the outlier, a one-frame step of
+  that edge. No seam: the two faces now meet at one point by construction.
+- **The normalisation in one step**: after the byte steps the sum is
+  under 2^23, and n = 1 + bitlen(its high byte) (`r3_nsh`); both 32-bit
+  values are shifted n with CL (~200 cycles) where they were shifted a bit
+  at a time (~90 cycles a bit, 6.8 bits a cut).
+- **No split when none is needed**: when the corners' `V_X16` span is
+  under 2^`R3_PSPLIT` every edge is one piece, and `r3_poly` reads the
+  corners where they are (`r3_pcC`) - no copy into `r3_pvb`; the split's
+  `>> 11` is a byte move.
+- **`r3_pvis` reads cn as words** kept beside 4 (cn . v0) (`r3_pcvfill`,
+  once a model).
+
+Weighed and NOT built: merging the plane-value and the keep/cut passes
+(~150 cycles a corner-pass, ~1% of the frame); caching the cuts between a
+cut point and a model vertex (14 of the 24 cuts in frame 577: the second
+face cuts a different cut point); `r3_pxf`'s transform (16 vertices at
+~2k: tables, 2 IMULs a vertex, the zt's nine) - real work.
+
+#### 11.3.3.3 Measured (2026-12-07)
+
+Traced (frame 577, thousands of cycles; before = `630049168`, after =
+this tree):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| a face-row (cores + set-up) | 657 -> 607 | 669 -> 617 | 685 -> 571 |
+| the PERSP arithmetic | 274 -> 237 | 280 -> 244 | 271 -> 237 |
+| ...a clipped face | 34.2 -> 29.7 | 35.0 -> 30.5 | 33.9 -> 29.7 |
+| the frame | 1,033 -> 969 | 1,226 -> 1,144 | 852 -> 806 |
+
+The clip came down 13%, under a quarter: what is left of it is the cuts'
+products, the projections' IMUL and IDIV and moves at the 8088's price.
+
+Whole frames, the same script (`RRNAVPLAN=props rrbench nav`, frame 577
+traced and left out of every run), thousands of cycles: mean / worst tenth
+/ worst frame; A = the row's commits alone:
+
+| scene | | CGA (318) | Hercules (398) | VGA (318) |
+|---|---|---|---|---|
+| gate, flown through (87 frames) | before | 476 / 946 / 1,010 | 544 / 1,151 / 1,220 | 414 / 789 / 830 |
+| | A | 470 / 924 / 976 | 536 / 1,122 / 1,175 | 397 / 736 / 767 |
+| | after | 462 / 891 / 933 | 531 / 1,086 / 1,141 | 387 / 702 / 727 |
+| refinery, 450 hu, turning (31) | before | 800 / 939 / 942 | 863 / 1,102 / 1,122 | 643 / 772 / 783 |
+| | A | 781 / 910 / 913 | 837 / 1,052 / 1,067 | 606 / 710 / 717 |
+| | after | 752 / 876 / 878 | 816 / 1,023 / 1,039 | 579 / 696 / 736 |
+
+The passage on the guest's own time: 8.67 -> 8.42 s (CGA), 9.91 -> 9.67 s
+(Hercules), 7.54 -> 7.05 s (VGA) of drawing for its 87 frames.
+
+**The refinery at 450 hu** (17.9.5) is PERSP too - it is a RING prop - and
+took the same: -6% mean on CGA and Hercules, -10% on VGA.
+
+Bytes (symbol spans, R3DC; R3D, R3DH alike):
+- A: `r3_setgeom` +67 (the margins), `r3_xform` +6, `r3_pface` -97 (the
+  switch gone): -24 of code; bss +48 (the three tables' 4 entries on each
+  side, 8 bytes a side). R3DP: `r3_lnext`/`r3_rnext` +55 each (R3PSLOPE), the cores
+  -15, +168 of code in all.
+- B: `r3_pcutc` 212, `r3_ppoly` +187, `r3_nsh` 128, `r3_pcut` +24,
+  `r3_pside` +14, `r3_pcvfill` +13, `r3_pdraw` +6, `r3_pvis` -12, `r3_pxf`
+  -5: +567; bss +973 (`r3_pcd` 384, `r3_pfV` 320, `r3_pcv` +144,
+  `r3_pck` 48, the corners' 8-byte buffers +60, the rest 17).
+- The images: R3DC 25,199 -> 25,742 (+543), R3DP 25,845 -> 26,580
+  (+735); bss 7,851 -> 8,872, 8,755 -> 9,776. W2 35 -> 37 KB; the launch
+  claim 243 -> 245 KB of the 454 ceiling.
+
+Exactness: `rrexact props` (its 98 scenes: the 33-frame gate sequence
+and the eleven out and in) exact on all four cores after each step;
+`regulusexact` in the final pass. Red on purpose: the margins' left
+entries kept as 0C0h instead of 0 - 20 scenes BAD on CGA, the glass too.
 
 ### 11.3.4 A model seen along its eye line (2026-12-07)
 
@@ -7092,6 +7265,65 @@ streaks on Hercules and B's disc on VGA.
   names it. That means a field in the packet or NAV's record, so an
   `RR_ABI` step and the reference's packet builder (`rrrender`/`rrsim`)
   with it. This pass did not take it.
+
+#### 17.9.5 Measured (2026-12-07, the face-row and the clip): the scenes again, the gate and the refinery
+
+A third table, on the tree after 11.3.3.2 (the row and the clip), against
+`630049168` built with `rrbench.py snapref` and run through the same
+scripts (`rrbench scenes`, and `RRNAVPLAN=props rrbench nav` for the props'
+two rows, frame 577 traced and left out of both). The guest's blocks equal
+the reference's every frame in every run. Thousands of cycles: mean /
+worst tenth / worst frame; before -> after; **bold** = the worst tenth over
+the budget (397k Hercules, 318k CGA and VGA).
+
+| scene | Hercules (lone, two pages) | CGA | VGA (mode 0Dh) |
+|---|---|---|---|
+| A overlay, turning among the markers | 258 / **488** / 511 -> 258 / **488** / 512 | 267 / **451** / 486 -> 267 / **450** / 484 | 245 / **413** / 443 -> 245 / **417** / 472 |
+| B the jump: streaks | 253 / 380 / 425 -> 253 / 376 / 414 | 262 / **333** / 397 -> 263 / **332** / 397 | 241 / **329** / 364 -> 241 / **326** / 368 |
+| B the jump: the growing disc | 380 / **414** / 414 -> 378 / **407** / 407 | 325 / **355** / 355 -> 325 / **350** / 350 | 295 / **331** / 331 -> 290 / **324** / 324 |
+| C arrived at MERIDIAN, a phase | 421 / **439** / 450 -> 420 / **439** / 456 | 355 / **370** / 400 -> 355 / **369** / 399 | 298 / **340** / 366 -> 293 / **323** / 353 |
+| D the dock approach, the large station | 428 / **445** / 447 -> 428 / **442** / 443 | 382 / **396** / 400 -> 381 / **396** / 401 | 365 / **401** / 416 -> 356 / **398** / 431 |
+| E a fight in SYSTEM before a planet | 720 / **764** / 776 -> 720 / **777** / 816 | 598 / **656** / 680 -> 599 / **657** / 687 | 517 / **570** / 608 -> 506 / **546** / 580 |
+| F the field near, the planet behind | 472 / **630** / 834 -> 471 / **629** / 861 | 409 / **532** / 689 -> 410 / **534** / 696 | 347 / **468** / 646 -> 344 / **463** / 626 |
+| G the frame S opens the viewfinder in | **595** -> **582** | **431** -> **442** | **362** -> **380** |
+| G the viewfinder, first two frames | 944 / **1,624** -> 942 / **1,621** | 816 / **1,402** -> 796 / **1,376** | 857 / **1,500** -> 863 / **1,537** |
+| G the viewfinder, a prop turning | 273 / 292 / 295 -> 273 / 293 / 295 | 220 / 235 / 239 -> 222 / 235 / 237 | 213 / 273 / 278 -> 212 / 271 / 278 |
+| the gate, flown through (props) | 544 / **1,151** / 1,220 -> 531 / **1,086** / 1,141 | 476 / **946** / 1,010 -> 462 / **891** / 933 | 414 / **789** / 830 -> 387 / **702** / 727 |
+| the refinery, 450 hu, turning (props) | 863 / **1,102** / 1,122 -> 816 / **1,023** / 1,039 | 800 / **939** / 942 -> 752 / **876** / 878 | 643 / **772** / 783 -> 579 / **696** / 736 |
+
+No scene without a PERSP object drew more than before: R3D's own stages
+are equal or lower frame for frame. Where a worst tenth or a worst frame
+rose (E and F on Hercules, A and G on VGA) it is the HUD's or SND's frame
+moving by a frame - E's dearest Hercules frame, 815k after and 756k
+before, is the same R3D draw (653k, 649k) with the HUD's refresh (10k
+before, 73k after) landing in it. VGA's C, D and E fell 3-24k at the worst
+tenth: the planar cores' patched slopes, which every mesh takes.
+
+**The refinery at 450 hu** (new in this table: the props' "refinery, 450
+hu, turning", 31 frames, the second station's ring-shaped prop - a RING, so
+FLT draws it PERSP like the lanegate, 11.3.3). Its frame on CGA, traced
+(frame 1266, 942k before -> 876k after):
+
+| stage | before | after |
+|---|---|---|
+| R3D's raster cores (433 face-rows, 567 -> 514 cycles a row) | 242k | 222k |
+| R3D's PERSP arithmetic (6 clipped faces, 36.8k -> 30.8k each) | 221k | 185k |
+| R3D's erase (`r3_fillbox`: its box is most of the view) | 65k | 65k |
+| R3D's face and edge set-up, the rest of R3D (dust, xform, list) | 120k | 115k |
+| VID's copy of COMPOSE to the card | 211k | 211k |
+| FLT, the spine, NAV, SCR, SND, SHL, other | 83k | 78k |
+
+So it is the gate's frame again: a clipped PERSP prop close enough to
+fill most of the view, its cores, its clip, a whole-view erase and copy.
+Over the budget by 558k (CGA), 626k (Hercules) and 378k (VGA) at the worst
+tenth after this pass; the arithmetic and the row took 6-10% of it.
+
+**Still over** (the worst tenth against the budget, after): A Hercules
++91k, CGA +132k, VGA +99k; B streaks CGA +14k, VGA +8k; B disc Hercules
++10k, CGA +32k, VGA +6k; C Hercules +42k, CGA +51k, VGA +5k; D Hercules
++45k, CGA +78k, VGA +80k; E Hercules +380k, CGA +339k, VGA +228k; F
+Hercules +232k, CGA +216k, VGA +145k; the gate Hercules +689k, CGA +573k,
+VGA +384k; the refinery as above.
 
 ### 17.10 Interactions
 

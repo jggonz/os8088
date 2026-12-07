@@ -2708,6 +2708,92 @@ G-S12 and G8 are open.
 regulus` and `make regulusdisk` to read the memory table and the disk's
 clusters off the build. Nothing was run on an emulator.
 
+## 2026-12-07 - A face-row made cheaper, and the gate's clipping
+
+**Measured first.** The previous entry ended with "the cores cost ~600
+cycles a face-row". This time the row was traced line by line, on the
+gate's worst traced frame and on the dock approach, on CGA, a lone
+Hercules and VGA. A face-row cost 657, 669 and 685 cycles. The bytes
+written were the small part: about 55 cycles of REP STOSB a row. The rest
+was the machinery round them, and that machinery was already close to
+the 8088's floor. A free row is some 86 bytes of code, and the prefetch
+queue is empty after every jump, so an `add dh, imm8` costs 12.5 cycles
+where the book says 4. The best hand re-encoding saved about 15 cycles a
+row. So the first report said: under 20% of a gate frame can come out of
+the row. The owner: *"Any optimization is good. 1 doesn't break anything?
+Then do it. And look into the clipping."*
+
+**The row.** Two things, both pixel-exact (REGULUS-SPEC 11.3.3.2):
+
+- **The tables clamp.** The by-x tables gained four entries past each side
+  of the view. A ring's corners are clamped a pixel past the sides, and
+  an edge walks under 1.5 px past a corner, so every gate face now takes
+  the core with no clamp, on all four builds. A row wholly in the margin
+  writes one byte of the view back unchanged. On VGA that is a bit mask of
+  0, so the latches go back as they were.
+- **VGA's cores step by immediates.** The planar cores read the edges'
+  slopes from memory, 111 cycles a row for the steps against 57 on the
+  other cores. They are patched now, as the CGA and Hercules cores were:
+  16 more self-patched sites, put back at EXIT like the rest.
+
+Not built, measured or estimated against the trace: REP STOSW middles (5
+bytes a row on average, so the odd-count handling costs more than it
+saves), four phases a core, and the re-encoded core.
+
+**The clipping.** Eight faces were clipped in that frame, about 68 rows
+each: large faces, not slivers. Each cost 34k cycles. No single routine
+dominated. The cuts were 2.25k each, the plane tests 480 a call, and the
+polygon's own copies about 22 cycles a word. What came out:
+
+- each vertex's plane values made once, not once a face;
+- a model corner's projection copied, not computed again;
+- the normalisation of a cut in one step, not a bit at a time;
+- no edge splitting when no edge is wide enough to need it;
+- an edge shared by two faces cut once.
+
+The last one changed the REFERENCE. Each face had cut the shared edge in
+its own direction, and the two cuts could differ by rounding; near the
+near plane a unit of rounding is pixels. Now the edge is cut from its
+lower vertex. On 884 host passage frames, 36 to 59 differ from before,
+the worst by 956 pixels on CGA. Frame to frame the new rule is the
+smoother: through the worst frame 760 pixels change from the frame before
+where 1,716 did. The old frame was the odd one out.
+
+The clipping came down 13%, from 274k to 237k cycles in that frame. That
+is under a quarter, and what is left is the cuts' products and the
+projections' divides.
+
+**What it bought** (the gate passage, mean / worst tenth, thousands of
+cycles):
+
+| | before | after |
+|---|---|---|
+| CGA | 476 / 946 | 462 / 891 |
+| Hercules | 544 / 1,151 | 531 / 1,086 |
+| VGA | 414 / 789 | 387 / 702 |
+
+The passage takes 8.67 -> 8.42 s of guest time on CGA, 9.91 -> 9.67 on
+Hercules and 7.54 -> 7.05 on VGA. The refinery at 450 hu is a ring too,
+and as costly as the gate (800 / 939k on CGA). It gained 6% on CGA and
+Hercules and 10% on VGA. It now has a row of its own in the scene table
+(REGULUS-SPEC 17.9.5). The seven scenes did not move, except VGA's,
+which gained a little from its cores' immediates. Bytes: about 540 of
+image a build and 1KB of bss, so slot W2 grew from 35 to 37KB and the
+launch claim from 243 to 245KB of its 454.
+
+**Tested.** `rrrender --selfcheck`, with the margin asserted on every raw
+span. It is green down to a margin of 1 and red at 0. On MartyPC:
+
+- `rrexact props` exact on all four cores after every step, the gate
+  sequence among them;
+- red with one margin entry broken (20 scenes BAD on CGA);
+- `regulusmods` red on VGA with one slope site written where `rrsites`
+  cannot see it;
+- the scoped soak of every Regulus row.
+
+Videos of the passage before and after on each card were made from the
+bench's shots. They are in the session's scratch, not the tree.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

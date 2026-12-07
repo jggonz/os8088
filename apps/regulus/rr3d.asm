@@ -6443,7 +6443,7 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 ; on the second pass. A fixed capacity, so both passes lay the image out
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
-R3_NSITE    equ 184                 ; (158 at RR_ABI 36, 174 with R3DP's slopes)
+R3_NSITE    equ 168                 ; (158, 158, 150 and 137 sites in R3DH, R3DC, R3DK, R3DP: ten spare)
 r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
