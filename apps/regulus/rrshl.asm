@@ -1708,6 +1708,23 @@ sh_rrun:
 %endif
 sh_ship:
     mov ah, [es:RRST_SCEN + RRSN_PLAYER]
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
+    je .set
+    push bx
+    mov al, ah                      ; THE FIRST SAVE of a run (RR_ABI 46,
+    xor ah, ah                      ; 19.6): its RESERVES are the class's
+    shl ax, 1                       ; stock fit's (rrship.stock_reserves;
+    shl ax, 1                       ; the mounts and utilities stay 0, the
+    xchg bx, ax                     ; stock)
+    mov ax, [rrshp_rsv + bx]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV], ax
+    mov ax, [rrshp_rsv + bx + 2]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV + 2], ax
+    shr bx, 1
+    shr bx, 1
+    mov ah, bl
+    pop bx
+.set:
     mov al, 1
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_SET], ax
     mov ax, [es:FS_phull]
@@ -3228,6 +3245,7 @@ sh_f01:     db 01h
 sh_f80:     db 80h
 sh_zero:    times SH_BUFN db 0
     RRSHP_NAMES                     ; the classes' names, 8 cells (rrshipf.inc)
+    RRSHP_RSV                       ; ...and their stock reserves (RR_ABI 46)
 sh_sint:                            ; sin, s2.14, a quarter turn in 64ths
     dw 0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756
     dw 5139, 5520, 5897, 6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434

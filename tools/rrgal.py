@@ -1144,8 +1144,9 @@ RUN_LAYOUT = [
 # (RUN_V = 3, with rrabi.inc's RRRN_* and the slot file); until then RUN_V 2
 # is today's block and every function here reads it.
 RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
-    ('run_ship', 32, 'the SHIP RECORD v3 (rrship.ship_record): set, class, hull, shield, energy, '
-                     'rounds, flares, routing, six parts, breaches, the breached cells'),
+    ('run_ship', 40, 'the SHIP RECORD v4 (rrship.SHIP4, RR_ABI 46): set, class, hull, shield, energy, '
+                     'racks, flares, routing, six parts, breaches, jump fuel, the breached cells, two '
+                     'utilities, eight upgrades, two reserves, subspace fuel'),
     ('run_credits', 4, 'the run\'s bank, credits (lost with the run)'),
     ('run_bg', 1, 'the background (rrship.BACKGROUNDS)'),
     ('run_intro', 1, 'the arrival: 0 done, 1 the tutorial due, 2 the story due'),
@@ -1153,12 +1154,16 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_perks', 4, 'reserved: four perk ids (Phase 6), 0'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_hooks', 32, 'reserved: factions, missions (Phases 4b-5)'),
+    ('run_armoury', 24, 'the ARMOURY (RR_ABI 46, REGULUS-SPEC 12.7.5): 8 x (db weapon or part id, '
+                        'db db its upgrades) - an upgraded instance in the hold, items 240..247'),
 ] + RUN_LAYOUT[15:] + [
-    ('run_dstat', 46, 'RRST_DSTAT: the derived stat block (46 since RR_SIMVER 23) (rrship.derive), unsaved scratch'),
+    ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
 RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
                                 # 2: the G7 block, kept for the selfcheck's history
-RUN_MAX = 9216 - 5440            # RRST_PRIV - RRST_RUN (RR_ABI 34: 7168 before)
+RUN_MAX = 0x10000 - 6464 - 2048  # RR_ABI 46: STATE is DERIVED (REGULUS-SPEC 2.1) - the block may
+                                # grow to STATE's 64KB less RRST_RUN and FLT's scratch (9216 - 5440
+                                # until RR_ABI 45, when RRST_PRIV was fixed)
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
 RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest is scratch
 RUNF_ALIVE = 1                  # run_flags: the run is on
@@ -2757,24 +2762,26 @@ def selfcheck(nseeds=200, ngal=64):
     assert len(galaxy_bytes(galaxy(GAL_SEEDS[0]))) <= 16 * 32
     assert (run_at('run_gal', 2), run_at('run_nodes', 2), run_at('run_names', 2), run_at(RUN_KEPT, 2),
             run_at('run_stage', 2), run_at('run_work', 2)) == (22, 138, 394, 650, 666, 1178)
-    # ...and v3's (REGULUS-SPEC 19.6): the head's 26 bytes where they were,
-    # the saved part 228, the whole 1,824 under RUN_MAX
-    assert run_layout(3)[1] == 1826 <= RUN_MAX
+    # ...and v3's (REGULUS-SPEC 19.6; RR_ABI 46: the ship record v4's 40
+    # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
+    # part 260, the whole 1,860 under RUN_MAX
+    assert run_layout(3)[1] == 1860 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
-                                   'run_perks', 'run_loot', 'run_hooks', 'run_nodes', 'run_lane',
-                                   'run_dstat')] == [22, 26, 58, 62, 63, 64, 128, 132, 196, 228, 740, 1780]
+                                   'run_perks', 'run_loot', 'run_hooks', 'run_armoury', 'run_nodes',
+                                   'run_lane', 'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 236,
+                                                                 260, 772, 1812]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 740 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 772 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;
     #    CONTINUE regenerates the same run
     import rrship as R
     meta = R.meta_new()
-    f = save_slot(None, 3, blk[:R.RUN_SAVED3] + bytes(len(blk) - R.RUN_SAVED3), meta)
+    f = save_slot(None, 3, blk[:R.RUN_SAVED] + bytes(len(blk) - R.RUN_SAVED), meta)
     f = bytearray(f)
     sh0 = run_at('run_ship')
-    f[2 * R.SL_SIZE + R.SL_RUN + sh0:2 * R.SL_SIZE + R.SL_RUN + sh0 + R.SHIP3_SIZE] = R.ship_pack(R.ship_fresh(0))
+    f[2 * R.SL_SIZE + R.SL_RUN + sh0:2 * R.SL_SIZE + R.SL_RUN + sh0 + R.SHIP_SIZE] = R.ship_pack(R.ship_fresh(0))
     struct.pack_into('<H', f, 2 * R.SL_SIZE + R.SL_SUM, R.rol_sum(f[2 * R.SL_SIZE:], R.SL_SUM))
     sl = load_slots(bytes(f))
     assert [w for w, _ in sl] == [R.SW_EMPTY] * 2 + [R.SW_OK] + [R.SW_EMPTY] * 6, sl

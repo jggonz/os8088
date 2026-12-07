@@ -240,6 +240,11 @@ def emit(path, paths, k, cockpits=()):
     for r, kb in enumerate(rows):
         lines.append("RR_CACHE%d_KB equ %d ; the most any machine's KEEP and "
                      "FRESH modules fill, first fit (7.4)" % (r, kb))
+    skb, why = state_kb(k, os.path.dirname(path))
+    if skb is None:
+        raise SystemExit("rrbudget: " + why)
+    lines.append("RR_STATE_KB equ %d ; STATE: FLT's scratch end, after the RUN "
+                 "block, rounded up to a KB (2.1)" % skb)
     txt = "\n".join(lines) + "\n"
     old = open(path, encoding="utf-8").read() if os.path.exists(path) else None
     if old != txt:
@@ -324,13 +329,16 @@ def mdir(b, k):
     return [tuple(b[at + 4 * i:at + 4 * i + 4]) for i in range(n)]
 
 
-def flt_scratch(k):
+def flt_scratch(k, gen=None):
     """Where FLT's private scratch in STATE ends (rrflt.asm's SCV lines,
-    from RRST_PRIV), or None if the source is not as this reads it."""
+    from RRST_PRIV, with rrsim.inc's names: `gen` is the build's rrgen
+    directory), or None if the source is not as this reads it."""
     try:
         src = open(FLT_ASM, encoding="utf-8").read()
     except OSError:
         return None
+    if gen and os.path.exists(os.path.join(gen, "rrsim.inc")):
+        k = equs(os.path.join(gen, "rrsim.inc"), dict(k))
     n = k["RRST_PRIV"]
     for m in re.finditer(r"^SCV\s+\w+\s*,\s*([^;\n]+)", src, re.M):
         try:
@@ -340,10 +348,24 @@ def flt_scratch(k):
     return n
 
 
-def seg_use(k, art, props):
+def state_kb(k, gen):
+    """STATE's KB, DERIVED (RR_ABI 46, REGULUS-SPEC 2.1; the owner: "take
+    what it needs, only, and when we need more, grow it"): the last byte
+    anything is placed at - FLT's scratch end, which follows the RUN block
+    (rrabi.inc's RRST_PRIV) - rounded up to the next KB. -> (KB, None) or
+    (None, why): a source this cannot read is a FAILED build, never a guess."""
+    fl = flt_scratch(k, gen)
+    if fl is None:
+        return None, ("STATE's size cannot be derived: rrflt.asm's SCV lines "
+                      "do not evaluate with rrabi.inc and %s's rrsim.inc"
+                      % (gen or "no rrgen directory"))
+    return max(1, (max(fl, k["RRST_RUN"] + k["RRRN_SIZE"]) + 1023) // 1024), None
+
+
+def seg_use(k, art, props, gen=None):
     """{shared segment: (bytes used, what is in it)} - each segment's last
     byte anything is placed at (REGULUS-SPEC 2's shared-segment lines)."""
-    fl = flt_scratch(k)
+    fl = flt_scratch(k, gen)
     run = k["RRST_RUN"] + k["RRRN_SIZE"]
     st = "the run block ends at %d, %d before FLT's scratch at %d" % (
         run, k["RRST_PRIV"] - run, k["RRST_PRIV"])
@@ -526,6 +548,10 @@ def main():
     lay = layout(a.modules, k, a.cockpit)
     for s in SLOT_NAMES:
         k["RRS_%s_KB" % s] = lay[s][0]
+    gen = os.path.join(os.path.dirname(a.spine) if a.spine else os.path.join(ROOT, "build"),
+                       "rrgen")         # (no spine: the tree's own build)
+    skb, why = state_kb(k, gen)
+    k["RR_STATE_KB"] = skb or 0
     crows, _where = cache_layout(a.modules, k, src_mdir(k))
     for r, kb in enumerate(crows):
         k["RR_CACHE%d_KB" % r] = kb
@@ -550,6 +576,12 @@ def main():
                 bad.append("the spine's assembled module directory is not "
                            "its source's rr_mdir - --emit sized the cache "
                            "from a table the spine does not hold")
+            if skb is None:
+                bad.append(why)
+            elif cv[len(SLOT_NAMES)] != skb:
+                bad.append("the spine was assembled with STATE %d KB and FLT's "
+                           "scratch needs %d - a stale rrlayout.inc "
+                           "(REGULUS-SPEC 2.1)" % (cv[len(SLOT_NAMES)], skb))
             if got != want:
                 bad.append("the spine was assembled with slots of %s KB and "
                            "these modules need %s - a stale rrlayout.inc "
@@ -589,7 +621,7 @@ def main():
                  " WATCH" if w else ""))
     art = len(open(a.art, "rb").read()) if a.art else None
     pr = open(a.props, "rb").read() if a.props else None
-    use = seg_use(k, art, len(pr) if pr else None)
+    use = seg_use(k, art, len(pr) if pr else None, gen)
     for s in SEG_NAMES:
         cap = k["RR_%s_KB" % s] * 1024
         used, what = use[s]

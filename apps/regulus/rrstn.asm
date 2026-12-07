@@ -1389,6 +1389,9 @@ st_f5:
     mov word [st_val], st_vb
     ret
 st_kind:                        ; AL = a mount's kind (rrsim WK_*)
+    mov bx, st_s0               ; (RR_ABI 46: an EMPTY mount, the ATLAS's
+    or al, al                   ; stock alt - nothing)
+    jz .k
     mov bx, st_s_beam
     cmp al, 1
     je .k

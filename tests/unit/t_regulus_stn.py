@@ -241,15 +241,15 @@ def cmp_panel(s, want, what):
 
 
 def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
-    b = bytearray(RS.RUN_SAVED3)
+    b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
     sh.update(hull=hull, hdmg=hdmg, route=route,
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
-    b[26:58] = RS.ship_pack(sh)
-    struct.pack_into("<I", b, 58, credits)
-    b[64:128] = RS.hold_bytes(hold)
+    b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
+    struct.pack_into("<I", b, 66, credits)
+    b[72:136] = RS.hold_bytes(hold)
     struct.pack_into("<H", b, 4, 0x2A17)     # THE HEAD (the block is one since
     b[6] = 3                                 # H1: RRST_RUN3 is RRST_RUN): the
     struct.pack_into("<HH", b, 14, 7, 4)     # seed, node, kills, jumps
@@ -321,7 +321,7 @@ def setup(s, r3, gseed=0x2A17, jumps=4, kills=7, node=3):
     s.mu.mem_write((SCENE << 4) + K["RRSL"], bytes(K["RRSL_SIZE"]))
     # THE LIVE BLOCK's armour and routing (FLT's pstat, proute): not the
     # ship record's, so the row sees which one the panel reads
-    sh = RS.ship_unpack(bytes(r3[26:58]))
+    sh = RS.ship_unpack(bytes(r3[26:26 + RS.SHIP_SIZE]))
     LIVE['armour'] = (RS.fit_view(sh['cls'], sh['parts'])[0]['armour'] * 3 + 7) % 193
     LIVE['route'] = (sh['route'] + 1) % 3
     s.poke(FSQ["FS_pstat"] + FSQ["FSS_armour"], [LIVE['armour']])
@@ -368,7 +368,7 @@ def inventory(s, c, form):
     node = 3
     run = bytes(r3)
     for i in range(RS.CELLS):
-        it = RS.hold_of(run[64:128])[i][0]
+        it = RS.hold_of(run[72:136])[i][0]
         if not it or not RS.usable(mask, hd, i):
             continue
         s.setb("st_cur", i)
@@ -383,9 +383,9 @@ def inventory(s, c, form):
                         "%s: the second question on %d %r" % (tag, i, s.detail()))
             s.key("y")
         run, pod, why = RS.eject_request(run, i, node)
-        got = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
+        got = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gpod = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], 1)[0]
-        ok &= check(got[64:128] == run[64:128] and got[132:196] == run[132:196] and gpod == pod,
+        ok &= check(got[72:136] == run[72:136] and got[140:204] == run[140:204] and gpod == pod,
                     "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d %s)" % (tag, i, gpod, pod, why))
         if why:
             # REFUSED (one pod an area, POD_STACKS stacks): the reason, then
@@ -394,7 +394,7 @@ def inventory(s, c, form):
                         "%s: eject %d refused: %r, rrship %r" % (tag, i, s.detail(), RS.inv_refused(why, form)))
             b = bytearray(run)
             for q in range(RS.LOOT_N):
-                b[132 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
+                b[140 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
             run = bytes(b)
             s.poke(K["RRST_RUN3"], run)
             REFUSED[0] += 1
@@ -402,7 +402,7 @@ def inventory(s, c, form):
         # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
         # cargo) - exact with stock parts, the parts' effects the join's (H5)
         if not any(parts):
-            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[64:128])))
+            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[72:136])))
             ok &= check(s.state(K["RRST_DSTAT"], len(want)) == want and
                         s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"], 1)[0] == 1,
                         "%s: eject %d: the derived block for FLT, RRSL_PSTAT" % (tag, i))
@@ -418,7 +418,7 @@ def inventory(s, c, form):
         s.setb("st_cur", st[0])
         s.key("e")
         s.key("n")
-        ok &= check(s.state(K["RRST_RUN3"] + 64, 64) == bytes(r3[64:128])
+        ok &= check(s.state(K["RRST_RUN3"] + 72, 64) == bytes(r3[72:136])
                     and s.detail() == RS.inv_detail(v, st[0], form),
                     "%s: E then N kept the hold %r" % (tag, s.detail()))
     return ok
@@ -488,12 +488,12 @@ def station(s, c, form):
     crr, hl, sh = RS.repair(v['credits'], v['ship']['hull'], hmax, v['ship'])
     if not RS.repair_cost(v['ship']['hull'], hmax, v['ship']['hdmg']):
         crr, hl, sh = v['credits'], v['ship']['hull'], v['ship']
-    g = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
-    gs = RS.ship_unpack(g[26:58])
-    ok &= check((struct.unpack_from("<I", g, 58)[0], gs['hull'], gs['hdmg'], gs['brk'])
+    g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+    gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+    ok &= check((struct.unpack_from("<I", g, 66)[0], gs['hull'], gs['hdmg'], gs['brk'])
                 == (crr, hl, sh['hdmg'], sh['brk']),
                 "%s: REPAIR: credits, hull, sections, breaches %r, rrship %r"
-                % (tag, (struct.unpack_from("<I", g, 58)[0], gs['hull'], gs['hdmg'], gs['brk']),
+                % (tag, (struct.unpack_from("<I", g, 66)[0], gs['hull'], gs['hdmg'], gs['brk']),
                    (crr, hl, sh['hdmg'], sh['brk'])))
     ok &= check(sorted(s.cells) == [i for i in range(RS.CELLS) if hd0 >> i & 1 and not sh['hdmg'] >> i & 1],
                 "%s: REPAIR redrew cells %r, the mended %r" % (tag, sorted(s.cells),
@@ -512,9 +512,9 @@ def station(s, c, form):
                     "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(), RS.stn_detail(v, RS.M_SELL, i, form)))
         s.key("enter")
         crs, hh, sold = RS.sell(v['credits'], v['hold'], i)
-        g = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
-        ok &= check(struct.unpack_from("<I", g, 58)[0] == crs and RS.hold_of(g[64:128]) == hh,
-                    "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 58)[0], crs))
+        g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+        ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
+                    "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
         v = view(bytes(g))
     s.setb("st_foc", 0)
     s.setb("st_sel", RS.M_LEAVE)

@@ -112,15 +112,15 @@ class Lst(object):
 
 def run3(cls, hold, credits, hull=None, hdmg=0, route=0, parts=(0,) * 6):
     """The v3 saved part's bytes (RRST_RUN3) for a ship of class `cls`."""
-    b = bytearray(RS.RUN_SAVED3)
+    b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
     if hull is not None:
         sh['hull'] = hull
     sh['hdmg'], sh['route'] = hdmg, route
     sh['brk'] = RS.breach_due(sh['hull'], RS.CLASSES[cls]['hull_max'])
-    b[26:58] = RS.ship_pack(sh)
-    struct.pack_into('<I', b, 58, credits)
-    b[64:128] = RS.hold_bytes(hold)
+    b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
+    struct.pack_into('<I', b, 66, credits)
+    b[72:136] = RS.hold_bytes(hold)
     return bytes(b)
 
 
@@ -404,14 +404,14 @@ def one(tag, machine, form, lst):
             NK.key(p, "KeyY", "Y")
             settle(p)
             stb = p.block()["segs"]["STATE"] << 4
-            got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
+            got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
             node = m.read(stb + K["RRST_RUN"] + 6, 1)[0]
             exp3, pod, _why = RS.eject_request(r3, ci, node)
             sc = p.block()["segs"]["SCENE"] << 4
             gpod = m.read(sc + K["RRSL"] + K["RRSL_POD"], 1)[0]
-            check(got3[64:128] == exp3[64:128] and got3[132:196] == exp3[132:196] and gpod == pod,
+            check(got3[72:136] == exp3[72:136] and got3[140:204] == exp3[140:204] and gpod == pod,
                   "%s %s: the eject's request: hold %s, loot %s, RRSL_POD %d (rrship %d)"
-                  % (tag, name, got3[64:128] == exp3[64:128], got3[132:196] == exp3[132:196],
+                  % (tag, name, got3[72:136] == exp3[72:136], got3[140:204] == exp3[140:204],
                      gpod, pod))
             cyc = st.close_cycles(lambda: m.key("KeyI"))
             COSTS.append((tag, name, "close (I)", cyc))
@@ -447,9 +447,9 @@ def one(tag, machine, form, lst):
             cr, hl, sh2 = RS.repair(v['credits'], v['ship']['hull'], RS.CLASSES[cls]['hull_max'],
                                     v['ship'])
             stb = p.block()["segs"]["STATE"] << 4
-            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
-            gs = RS.ship_unpack(g[26:58])
-            gcr = struct.unpack_from('<I', g, 58)[0]
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+            gcr = struct.unpack_from('<I', g, 66)[0]
             check(gcr == cr and gs['hull'] == hl and gs['hdmg'] == sh2['hdmg'] and gs['brk'] == sh2['brk'],
                   "%s %s: REPAIR: credits %d hull %d hdmg %X brk %d; rrship %d %d %X %d"
                   % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
@@ -466,9 +466,9 @@ def one(tag, machine, form, lst):
             NK.key(p, "Enter", "sell it")
             settle(p)
             cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
-            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
-            check(struct.unpack_from('<I', g, 58)[0] == cr2 and (not ok or g[64 + 2 * c0] == 0),
-                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 58)[0], cr2))
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
+                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0], cr2))
             NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
