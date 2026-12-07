@@ -3260,7 +3260,12 @@ launch claim 303 -> 307KB.
 **Tested:** the host references and their unit rows; every recording
 regenerated (three bodies changed: the classes' model byte);
 `regulusflight` flies each new enemy and a new leg has FLT itself take a
-pending spawn of each promotion, with red arms. **Not tested here:**
+pending spawn of each promotion, with red arms. The scoped soak
+(`regulus*`, `t_regulus*`, 33 rows): 31 passed at once; `regulusflight`
+failed where the leg chose LANTERN against the PICKET (the script never
+reached the picket's hull - the guest still equal tick for tick), fixed by
+giving the PICKET to MAGPIE, and `regulusckart` failed once on CGA's FPS
+restore and passed on the re-run, with `regulusflight`. **Not tested here:**
 kern_mega's flight with a prop enemy, a real 5150.
 
 ## The speed pass (2026-12-07)
