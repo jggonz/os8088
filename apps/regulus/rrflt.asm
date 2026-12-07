@@ -5294,8 +5294,11 @@ fl_extras:
     mov ah, FLOCK_T
     mov [es:RRSX + RRSX_PLOCK], ax  ; (and RRSX_LOCKT)
     mov al, [FS_proute]             ; the power routing (RR_ABI 38): VID's
-    mov ah, [FS_epilot]             ; TS_ROUTE; and THE TARGET'S PILOT (RR_ABI
-    mov [es:RRSX + RRSX_ROUTE], ax  ; 43, RRSX_TPILOT): 0 with no enemy
+    mov ah, [FS_pstat + FSS_armour] ; TS_ROUTE; the ARMOUR ratings (RR_ABI
+    mov [es:RRSX + RRSX_ROUTE], ax  ; 41: the cockpit's ARM gauges, display
+    mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM), and THE
+    mov ah, [FS_epilot]             ; TARGET'S PILOT (RR_ABI 43, RRSX_TPILOT):
+    mov [es:RRSX + RRSX_EARM], ax   ; 0 with no enemy
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl

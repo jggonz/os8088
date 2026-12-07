@@ -4690,6 +4690,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
               pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T,
               route=st.proute if LAYOUT == 22 else 0,   # RRSX_ROUTE (TS_ROUTE, 19.2)
+              parm=stat_armour(st.pstat), earm=stat_armour(st.estat),  # RRSX_PARM, _EARM
               tpilot=st.epilot)         # RRSX_TPILOT (RR_ABI 43, 13.5.2): 0 nobody
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
