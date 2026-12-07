@@ -248,6 +248,19 @@ def shot(m, tag, name):
         M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
 
 
+def live(m, p):
+    """The flight's own stat block's armour and routing (FLT's pstat,
+    proute: what the panel shows in flight, Wave H2)."""
+    q = {}
+    for ln in open(os88build.at("build/rrgen/rrsimeq.inc")):
+        mm = re.match(r"^(\w+) equ (\d+)", ln)
+        if mm:
+            q[mm.group(1)] = int(mm.group(2))
+    st = p.block()["segs"]["STATE"] << 4
+    return dict(armour=m.read(st + q["FS_pstat"] + q["FSS_armour"], 1)[0],
+                route=m.read(st + q["FS_proute"], 1)[0])
+
+
 def settle(p, n=6):
     p.wait_ticks(n)
 
@@ -290,6 +303,7 @@ def one(tag, machine, form, lst):
             gseed, jumps, kills = 0x2A17, 4, 7
             poke(m, p, r3, gseed, jumps, kills)
             v = view_of(r3, gseed, jumps, kills)
+            v.update(live(m, p))
             # 1 HOLD
             if os.environ.get("STNPROF"):
                 parts = ["st_title", "st_panel", "st_right", "st_detail", "st_foot", "st_copyall"]

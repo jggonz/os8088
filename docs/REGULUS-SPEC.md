@@ -71,21 +71,22 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 6 | slot **X2** - `REC` (not built: 1KB, `OP_ZERO`'s least) | derived | `RRS_X2` |
 | 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
 | 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 9 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 10 | SCENE | 2 | `RRSEG_SCENE` |
-| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 12 | TABLES | 8 | `RRSEG_TABLES` |
-| 13 | MODELS | 28 | `RRSEG_MODELS` |
-| 14 | the MODULE CACHE, row 0 (section 7.4) | derived | `RR_CACHE0_KB` |
-| 15 | the module cache, row 1 | derived | `RR_CACHE1_KB` |
-| 16..28 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC, SCR | - | - |
-| 29 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
-| 30 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
-| 31 | the PROPS (11.6, Wave N7, `RR_ABI` 23), the same kind: read into MODELS at `RRP_OFF` (16KB) at the door | - | - |
+| 9 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| 11 | SCENE | 2 | `RRSEG_SCENE` |
+| 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 13 | TABLES | 8 | `RRSEG_TABLES` |
+| 14 | MODELS | 28 | `RRSEG_MODELS` |
+| 15 | the MODULE CACHE, row 0 (section 7.4) | derived | `RR_CACHE0_KB` |
+| 16 | the module cache, row 1 | derived | `RR_CACHE1_KB` |
+| 17..30 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH, NAV, VIDC, SCR, STN | - | - |
+| 31 | the ART (13.5), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into TABLES at the door | - | - |
+| 32 | the panel TEXT (17.12, Wave N6), the same kind: read into MODELS at the door | - | - |
+| 33 | the PROPS (11.6, Wave N7, `RR_ABI` 23), the same kind: read into MODELS at `RRP_OFF` (16KB) at the door | - | - |
 
-Slots M2 and M3 are the last slots (numbers 7 and 8) so that no other
-slot's number moved when each arrived; the shared segments follow the slots
-in the part table.
+Slots M2, M3 and M4 are the last slots (numbers 7, 8 and 9) so that no
+other slot's number moved when each arrived; the shared segments follow the
+slots in the part table (and moved a row each time: no module names a row).
 
 ### 2.1 The layout is DERIVED, not kept (`RR_ABI` 34)
 
@@ -11846,6 +11847,43 @@ G, and now P, I, H - all listed for the keyboard rework.
   frames on Hercules after a press; the NOTE (`POWER TO SHIELDS`, ...)
   says it at once.
 
+*As built (H4's first half, `RR_ABI` **39**, 2026-12-07):* slot M4 (`RRS_M4`
+9, `RR_NSLOT` 10: the carve's row 9, every shared segment's row one on, the
+debug block's `RRDB_*` from `RRDB_SLOTID` renumbered, `RRDB_SIZE` 84) holds
+**STN** (`apps/regulus/rrstn.asm`), `RRMC_KEEP`. Rows **11 `HOLD`** and **12
+`STATION`** are built (13 `PAGES` is H7's): both `rr_mhold`, the flight's
+modules and STN, one FRAME stage (`M4.FRAME`), flags `SPKMUS | KEYS |
+KEYM4` - **not `CKPT` yet**: with `CKPT` the mode that follows (SYSTEM) sets
+no video mode, and R3D repaints its view only after a geometry change or a
+sub-window's end (11.3, 17.9), so the inventory's pixels would stay; without
+it, leaving is a mode set, as the dock screen's leaving is (the plan's
+section 5 row, "as MAP's leaving"). The cheap exit - R3D told to repaint
+the view whole, no mode set - is the join's (H4's second half). SND plays
+`system` in HOLD and `station` in STATION; SHL and DBG name both rows.
+**The key queue has a third place**: `rr_kc` is three counts (M1, M3, M4),
+the owner by `RRMF_KEYM3` / `RRMF_KEYM4`, every other place moved down by
+what the owner took, and a mode change makes all three the largest.
+**The link**: STN writes `RRSL_POD` (an eject's request), SCR's I writes
+`RRSL_HOLD` 1, and STN hands FLT the LOAD through H2's door - the derived
+block at `RRST_DSTAT` and `RRSL_PSTAT` 1 after every eject and sale
+(`rrship.derive(class, stock, cargo)`: the class's stock block, its
+`speed_max`, `rev_max` and `turn_rate` loaded; a fitted part's other
+effects are the join's `rrderive.inc`). **I** is SCR's (`rrscri.inc`, one
+line in `nv_ksys`): in a run and out of contact mode HOLD; in contact `NOT
+IN CONTACT`, outside a run `NO HOLD` (NAV's refusals `RF_CONTACT` 10,
+`RF_NOHOLD` 9, `rrnav.py`; no tone: past `RRCUE_N`).
+
+**H4's staging of the RUN block v3** (`rrabi.inc`, until Wave H1): the v2
+block has no v3 ship record, credits or hold, so STN reads those at their
+v3 offsets (`RRR3_*`, `RRS3_*`) from **`RRST_RUN3`** = `RRST_DSTAT` + 46, a
+228-byte image of the v3 saved part that a test pokes (zero at launch: I in
+a run's flight today opens on a WREN with an empty hold and no credits);
+the head (seed, node, kills, jumps) it reads at `RRST_RUN`. ARMOUR and the
+routing it reads from FLT's LIVE block (`FS_pstat`'s armour, `FS_proute`),
+the class's name from rrsim's generated `FS_PNAMES` (SHL's `sh_pnames`'
+table). **The join** (H1): `RRST_RUN3` becomes `RRST_RUN` and the `RRR3_*`
+the `RRRN_*` of the same values - no STN code changes.
+
 ### 19.14 The view screens: inventory, station, tabs
 
 **Geometry** (the owner chose layout A inside the viewscreen: "it lets us
@@ -11883,6 +11921,90 @@ STN, not resident.
 0.2 s CGA, 0.25 VGA, 0.4 Hercules (budgets 0.3 / 0.3 / 0.5 s); a cursor
 move two cells and the detail line, about 32 ms, no flash; closing it is
 the next frame's view.
+
+**As built (H4's first half, 2026-12-07; `rrstn.asm`, `rrship.py`'s
+`inv_*`/`stn_*`, NORMATIVE for the words).** The layout, view pixels, 'lo'
+(320 x 200) / Hercules: the title row 0 (32 / 56 cells: ` HOLD  SHIP
+PARTS` or ` STATION` left, `<CLASS> n/m` right - the cells holding
+something of the usable ones); the panel cells 0-7 / 0-13, text rows 1-15
+/ 1-25; the right part x 64 / 112, 192 / 336 wide, rows 8-119 / 8-199, the
+grid area 185 x 104 at (68, 12) / 320 x 160 at (120, 24); the detail line
+at row 120 / 200 from x 64 / 112, 24 / 42 cells, a cell in; the keys in
+SCR's message slot (20 cells). **The panel in flight** (`inv_panel`): the
+class, its role, `ARM n%`, `PWR SBW` (the live letter inverted), `GUN` and
+`ALT` (the mount's kind, a missile's rounds), `SPD`/`TRN` (warning ink under
+100%), `CGO nT`, `CREDITS` and the bank, `RUN` (the seed), `JUMPS`, `KILLS` -
+a label left in the label ink, the value right-aligned. **The station's
+menu is the owner's approved concept's** (`stn_panel`): `BUY`, `SELL`,
+`REPAIR`, `REARM`, `OUTFIT`, `MISSIONS`, `LEAVE` - SELL, REPAIR and LEAVE
+live, the other four GREYED (a checker of the text on CGA and Hercules,
+grey on mode 0Dh) with a fact on the detail line (`NO MARKET HERE YET`, `NO
+MUNITIONS YET`, `NO OUTFITTER YET`, `NO MISSIONS YET`); under it `CR` and
+the bank, `NEW` and the bank after the choice under the cursor (REPAIR's,
+or a SELL of the cursor's stack), `HULL`, `BREACH`. REPAIR is `rrship.repair`
+(hull first at 2 a point, then sections at 40); SELL a stack at its base
+value (`rrship.sell`; mission cargo and KEEP items `NOT FOR SALE`). **A
+cell** is its item's 3-letter label over its count (the mission ink for
+mission cargo), `-` empty, a breach a checker hatch with `DMG`; the cursor's
+cell inverted on the hot paper. No icons: no icon font exists yet. **The
+tabs** (Tab): HOLD the grid; SHIP the fitted ship's numbers
+(`ship_page`); PARTS the six part slots read-only (`parts_page`). **E**
+asks `EJECT n LBL? Y/N`, a second question for mission cargo (`CANCELS ITS
+MISSION! Y/N`) or the pilot's effects; Y empties the cell, writes the first
+loot record that is not LIVE (node, item, count, LIVE | POD) and
+`RRSL_POD` = it + 1 (`eject_request`; the pod in the world is H6's). I or
+Esc close; in the station Enter takes the entry, Esc leaves (SELL: Esc back
+to the menu).
+
+**The drawing** is STN's own: neither SHL's row putter (`rrshlpg.inc`,
+15.8, which reads SHL's layout and bss) nor SCR's (`nv_put`, which reads
+NAV's layouts and flow) assembles outside its module. It takes their idea:
+a text row is a CACHE of what the card shows and a redraw puts only the
+cells that changed, as runs of one attribute (`st_tput`); one put
+(`st_blit`) is opaque, every pixel of its rectangle once, from a 1-bit
+source at any pixel x, the format's row routine chosen once (1bpp: AND/XOR;
+CGA: a nibble's mask by table, AND/XOR; mode 0Dh: SET/RESET through two
+disjoint bit masks, the paper's and the ink's, all four planes a write).
+The grid area is put a ROW at a time (`st_mblit`: the hull's bits in its
+pattern - 25% dots on Hercules, a checker on CGA, flat navy on mode 0Dh -
+on black, the cells' rectangles left unwritten), rows alike put as one; the
+hull's polygons are walked as EDGES by addition (`st_edges`); the frames'
+lines and the cells' interiors are puts of their own. Everything is drawn
+on page 0 and the DIRTY RECTANGLE copied to page 1 (a cursor move copies
+its two cells and its line). **At the join** STN adopts nothing of SHL's
+code (it is not shared); a shared row-table putter would replace `st_tput`
+and `st_run1`, and the page bookkeeping (`st_copyall`) stays.
+
+**The outlines as built**: `rrship.py stn` writes `rrstn.inc` from
+`rrshipart.py`'s layouts (`stn_layout`: its own `prove_mask`, `pixel_outline`
+and `grid`, the class's mask, x and gx halved on Hercules) - **586 bytes**
+for the eight classes' two forms; with them the item table, the parts, a
+record a class and its stock stat block (368 bytes): 1,645 bytes of data in
+STN's image, read with it, never resident.
+
+**Costs as measured** (MartyPC, 4.77 MHz guest cycles, `tests/regulushold.py`,
+WREN 6 cells / ATLAS 28; the open is `st_open`, a cursor move `st_key` on
+an arrow, sound service included):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| inventory open, WREN | 3.64M, 764 ms | 6.26M, 1,312 ms | 4.13M, 865 ms |
+| inventory open, ATLAS | 5.48M, 1,148 ms | 8.05M, 1,686 ms | 5.60M, 1,173 ms |
+| station open, WREN / ATLAS | 746 / 1,128 ms | 1,296 / 1,671 ms | 843 / 1,149 ms |
+| a cursor move, WREN / ATLAS | 48 / 33 ms | 89 / 39 ms | 67 / 34 ms |
+
+A cursor move draws with ZERO transient pixels (MartyPC's flicker,
+settled) on all three. **The opens are three to four times the plan's
+prediction and over its budgets** (0.3 / 0.5 / 0.3 s); the cursor moves are
+inside "tens of milliseconds". Where an open goes (a sampled profile, CGA,
+ATLAS): the CGA row routine about 30% (the cells' interiors and the frames'
+columns cut bytes at both ends), the hull's rows (the polygon walk, the row
+buffers' bits, the masked rows) about 30%, the puts' per-row bookkeeping
+about 12%, the text the rest. What would buy it back, measured against
+nothing yet: the frames' vertical lines in the hull's rows on CGA and
+Hercules (their ink is the hull's there: one put a row instead of a put a
+line), byte-aligned cell interiors (a pitch rounded to the card's byte), and
+the cells drawn as one put a lattice row.
 
 ### 19.15 Currency and names
 

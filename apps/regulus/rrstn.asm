@@ -37,6 +37,7 @@
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
+%include "rrsimeq.inc"          ; (FSS_*, and FS_PNAMES: the classes' names)
 
 ST_VER      equ 0x0100
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -518,6 +519,25 @@ st_run:
     jb .c
     xor al, al                  ; (a class no table knows: the first's view)
 .c:
+    mov [st_ci], al
+    push ax                     ; ITS NAME (FS_PNAMES, 7 a class, padded):
+    mov ah, 7                   ; st_nmb, trimmed
+    mul ah
+    add ax, st_pnames
+    mov si, ax
+    mov di, st_nmb
+    mov cx, 7
+.n:
+    lodsb
+    mov [di], al
+    inc di
+    cmp al, ' '
+    je .n1
+    mov bx, di                  ; (past the last letter)
+.n1:
+    loop .n
+    mov byte [bx], 0
+    pop ax
     mov ah, STNC_SIZE
     mul ah
     add ax, stn_classes
@@ -1081,9 +1101,7 @@ st_compose:
 st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_f4, st_f5, st_f6, st_f7
         dw st_f8, st_f9, st_f10, st_f11, st_f12, st_f13, st_f14
 st_f0:
-    mov ax, [st_cls]
-    add ax, STNC_NAME
-    mov [st_val], ax
+    mov word [st_val], st_nmb
     mov byte [st_lalg], 1
     ret
 st_f1:
@@ -1093,8 +1111,9 @@ st_f1:
     ret
 st_f2:
     mov word [st_lab], st_s_arm
-    call st_fit
-    mov ax, [st_farm]           ; armour x 100 / 256
+    mov es, [rr_ctx + RRC_STATE] ; THE STAT BLOCK's armour (FLT's, the live
+    mov al, [es:FS_pstat + FSS_armour] ; one: H2), x 100 / 256
+    xor ah, ah
     mov cx, 100
     mul cx
     mov al, ah
@@ -1103,8 +1122,8 @@ st_f2:
 st_f3:
     mov word [st_lab], st_s_pwr
     mov word [st_val], st_s_sbw
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [es:SHIP + RRS3_ROUTE]
+    mov es, [rr_ctx + RRC_STATE] ; the block's routing (FLT's: P in flight)
+    mov al, [es:FS_proute]
     mov ah, 1                   ; BAL: B, SHD: S, WPN: W
     cmp al, 1
     jne .w
@@ -1617,6 +1636,49 @@ st_sval:
     stc
     ret
 
+; st_pstat - THE LOAD for the simulation (REGULUS-SPEC 19.3, the link's
+; RRSL_PSTAT, Wave H2's door): the class's stock block (rrship.derive) with
+; speed_max, rev_max and turn_rate loaded by the hold's cargo, at STATE's
+; RRST_DSTAT, and RRSL_PSTAT 1 - FLT's next tick takes it (EVT_PSTAT). The
+; fitted parts' effects other than their mass are the join's (rrderive.inc,
+; Wave H5): this is derive(class, stock, cargo) exactly
+st_pstat:
+    call st_fit
+    mov al, [st_ci]
+    mov ah, STN_STATSZ
+    mul ah
+    add ax, stn_stats
+    mov si, ax
+    mov es, [rr_ctx + RRC_STATE]
+    mov di, RRST_DSTAT
+    mov cx, STN_STATSZ
+    cld
+    rep movsb
+    mov bx, FSS_speed_max
+    call .ld
+    mov bx, FSS_rev_max
+    call .ld
+    mov al, [es:RRST_DSTAT + FSS_turn_rate]
+    xor ah, ah
+    mul word [st_ff]
+    mov al, ah
+    mov ah, dl
+    cmp ax, STN_TURNMIN
+    jae .t
+    mov ax, STN_TURNMIN
+.t:
+    mov [es:RRST_DSTAT + FSS_turn_rate], al
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_PSTAT], 1
+    ret
+.ld:                            ; the word at BX: x f >> 8
+    mov ax, [es:RRST_DSTAT + bx]
+    mul word [st_ff]
+    mov al, ah
+    mov ah, dl
+    mov [es:RRST_DSTAT + bx], ax
+    ret
+
 ; st_sell - SELL the cursor's stack: the bank, the cell; their fields redrawn
 st_sell:
     call st_sval
@@ -1628,6 +1690,7 @@ st_sell:
     xor bh, bh
     shl bx, 1
     mov word [es:RRST_RUN3 + RRR3_HOLD + bx], 0
+    call st_pstat
     mov al, [st_cur]
     call st_cell
     call st_title
@@ -1675,6 +1738,7 @@ st_eject:
 .p:
     mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_POD], cl
+    call st_pstat
     mov byte [st_ask], 3        ; (the detail line: EJECTED n LBL)
     mov al, [st_cur]
     call st_cell
@@ -1727,8 +1791,7 @@ st_title:
     call st_vhold               ; '<CLASS> used/usable ' at the right
     mov bx, [st_ly]
     mov cx, [bx + LT_TN]
-    mov si, [st_cls]
-    add si, STNC_NAME
+    mov si, st_nmb
     push cx
     call st_slen
     mov dx, cx
@@ -1740,8 +1803,7 @@ st_title:
     inc dx
     mov di, cx
     sub di, dx
-    mov si, [st_cls]
-    add si, STNC_NAME
+    mov si, st_nmb
     mov al, AT_TTL
     call st_tat
     inc di
@@ -2132,7 +2194,7 @@ st_p4:
     call st_dnumw
     call st_dsp
     mov es, [rr_ctx + RRC_STATE]
-    mov al, [es:SHIP + RRS3_ROUTE]
+    mov al, [es:FS_proute]
     cmp al, 3
     jb .r
     xor al, al
@@ -3800,8 +3862,16 @@ st_s_pflr:  db 'FLARES  ', 0
 st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 
+st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
+                                ; SHL's sh_pnames'), 7 a class
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
+%if (stn_items - st_pnames) != 7 * STN_NCLASS
+ %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
+%endif
+%if FSS_SIZE != STN_STATSZ
+ %error "rrstn: the stat block rrship derives is FLT's (FSS_SIZE)"
+%endif
 %if STNP_KIND != STNP_SIZE - 11 || STNC_GUN + 1 != STNC_ALT
  %error "rrstn: the part's kind and the class's mounts are where st_fit reads them"
 %endif
@@ -3926,7 +3996,9 @@ st_dy1      equ st_dy0 + 2      ;   [dy0, dy1), x [dx0, dx1)
 st_dx0      equ st_dy1 + 2
 st_dx1      equ st_dx0 + 2
 st_ohd      equ st_dx1 + 2      ; dd the breaches before a REPAIR
-st_pts      equ st_ohd + 4      ; THE OUTLINE'S POINTS: dw polygons; each dw
+st_ci       equ st_ohd + 4      ; db the class's index
+st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
+st_pts      equ st_nmb + 8      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons
 st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then

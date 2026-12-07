@@ -3024,6 +3024,75 @@ carries for its bars), NAV +22, VIDH +89, VIDC +56, VP +56.
 **Not tested here:** kern_mega (H9's pass), a real 5150; the ship status
 panel, the save and CONTINUE's routing (H1, H4, H5).
 
+## 2026-12-07 - Wave H4's first half: the hold and the station in the viewscreen (`RR_ABI` 39)
+
+**The story.** The owner chose the concept's layout A *inside* the
+cockpit's viewscreen ("it lets us redraw less to get in/out of the
+screen"), and this half of H4 built it as a module of its own: STN, in a
+new slot M4, loaded from the cache when the HOLD or STATION mode asks for
+it and nowhere else. I in a run's flight opens the inventory - the ship
+status panel in the left quarter, the class's hull outline from above with
+its hold cells over it in the right three quarters, a detail line under it,
+the keys in the cockpit's foot strip - and the station form puts a menu in
+the same quarter: BUY, SELL, REPAIR, REARM, OUTFIT, MISSIONS, LEAVE, with
+SELL and REPAIR live and the rest greyed with a plain fact. It is not yet
+joined to the game: the RUN block is still v2 until Wave H1, so STN reads
+the v3 ship record, credits and hold from a staging area a test pokes, and
+the modes are entered through the debug mailbox.
+
+**Decisions.**
+
+- *A slot, not a corner of SCR.* SCR is at 17.8KB of its slot and is the
+  system flight's; STN is named only by its own two rows, so a Skirmish and
+  a run that never presses I load nothing more. The cost is the slot (14KB)
+  and the cache's copy (10.5KB): the launch claim 249 -> 280KB of 454.
+- *The words are the host's.* Every line the screens show - the panel,
+  the title, the detail line, the questions, the station's menu and its
+  NEW balance - is a function in `rrship.py` (`inv_panel`, `stn_panel`,
+  ...), and the guest is held to them under unicorn for all eight classes,
+  both screen forms, five holds each, every arrow from every cell, every
+  eject, every sale.
+- *The drawing is STN's own.* SHL's new row-table putter reads SHL's
+  layout and bss, SCR's `nv_put` NAV's: neither assembles outside its
+  module. STN took the idea - a text row is a cache of what the card shows
+  and a redraw puts only the cells that changed - and wrote a put that
+  takes a 1-bit source at any pixel x, so a cell's label sits where the
+  art's lattice puts it.
+- *The menu is the concept's.* The SPEC's draft menu (HOLD, PARTS,
+  MARKET, PILOT, LAUNCH) gave way to the menu the owner approved in the
+  concept shots; SPEC 19.14 records it as built.
+- *Leaving is a mode set, for now.* With the cockpit-keeping flag the
+  flight's renderer would never learn that its view was drawn over; the
+  dock screen leaves the same way. The cheap exit is the join's.
+
+**Discoveries.**
+
+- The first open on the 5150's CGA cost **2.0 s**, not the plan's 0.2:
+  a CGA colour table rebuilt for every put, the hull's polygons
+  intersected with a multiply and a divide for every edge of every row,
+  and a 128-byte pattern refilled whenever the colour changed. Fixed one
+  at a time against a sampled profile (MartyPC stepped 10,000 cycles at a
+  time, the instruction pointer binned by label): the colours as an
+  AND/XOR of a nibble's mask, the grid area one masked put a ROW, the
+  polygons walked as edges by addition, the lattice's intervals made once
+  a band of rows, mode 0Dh's pixels through SET/RESET in two disjoint bit
+  masks, and page 1 given only the dirty rectangle. CGA came to 0.76 s
+  (WREN) and 1.15 s (ATLAS), VGA to 0.86 and 1.17, Hercules 1.3 and 1.7.
+  **Still over the budgets**; a cursor move is 33-89 ms with no transient
+  pixel.
+- Two bugs that only the pictures showed: a polygon count stored with a
+  stale high byte (ATLAS's hull ran off into the bss) and a REPAIR that
+  redrew cells outside the class's mask on Hercules (the redraw's loop kept
+  its bitmap in two scratch words the cell routine also used). The host
+  row now checks that every cell drawn is the mask's.
+
+**Tested.** `regulus-hold-exact` (unicorn, every class the tables hold,
+6,070 checks, three red arms) and `regulus-hold` (MartyPC, CGA, a lone
+Hercules and VGA: the texts the card shows equal the reference, a cursor
+move's zero transient pixels, the eject's request, REPAIR and SELL, red
+with a cursor move that forgets its detail line). **Not tested**: a real
+run's hold (none exists until H1), EGA, kern_mega.
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use

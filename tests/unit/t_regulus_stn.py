@@ -28,7 +28,9 @@ credits:
     the detail line inv_detail's;
   * E, Y (and the second Y for mission cargo and the pilot's own effects)
     on every stack: the hold, the loot records and RRSL_POD are
-    rrship.eject_request's; the panel's CGO/SPD/TRN follow;
+    rrship.eject_request's; the panel's CGO/SPD/TRN follow; and THE LOAD
+    for the simulation (Wave H2's door): RRST_DSTAT is rrship.derive(class,
+    stock, cargo) and RRSL_PSTAT 1;
   * the STATION form: the menu (stn_panel: the four greyed entries grey,
     the selection inverted), each entry's detail line (stn_detail) and NEW
     (stn_new); REPAIR's credits, hull, sections and breach count are
@@ -281,12 +283,27 @@ def cases(rnd):
     return out
 
 
+def simeq():
+    out = {}
+    for ln in open(os88build.at("build/rrgen/rrsimeq.inc")):
+        m = re.match(r"^(\w+) equ (\d+)", ln)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+FSQ = simeq()
+LIVE = {}           # the live block's armour and routing, as last poked
+
+
 def view(r3, gseed=0x2A17, jumps=4, kills=7):
     b = bytearray(r3)
     struct.pack_into("<H", b, 4, gseed)
     struct.pack_into("<H", b, 14, kills)
     struct.pack_into("<H", b, 16, jumps)
-    return RS.run_view(bytes(b))
+    v = RS.run_view(bytes(b))
+    v.update(LIVE)
+    return v
 
 
 def setup(s, r3, gseed=0x2A17, jumps=4, kills=7, node=3):
@@ -295,6 +312,13 @@ def setup(s, r3, gseed=0x2A17, jumps=4, kills=7, node=3):
     s.poke(K["RRST_RUN"] + 6, bytes([node]))
     s.poke(K["RRST_RUN"] + 14, struct.pack("<HH", kills, jumps))
     s.mu.mem_write((SCENE << 4) + K["RRSL"], bytes(K["RRSL_SIZE"]))
+    # THE LIVE BLOCK's armour and routing (FLT's pstat, proute): not the
+    # ship record's, so the row sees which one the panel reads
+    sh = RS.ship_unpack(bytes(r3[26:58]))
+    LIVE['armour'] = (RS.fit_view(sh['cls'], sh['parts'])[0]['armour'] * 3 + 7) % 193
+    LIVE['route'] = (sh['route'] + 1) % 3
+    s.poke(FSQ["FS_pstat"] + FSQ["FSS_armour"], [LIVE['armour']])
+    s.poke(FSQ["FS_proute"], [LIVE['route']])
 
 
 def inventory(s, c, form):
@@ -355,6 +379,13 @@ def inventory(s, c, form):
         gpod = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], 1)[0]
         ok &= check(got[64:128] == run[64:128] and got[132:196] == run[132:196] and gpod == pod,
                     "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d)" % (tag, i, gpod, pod))
+        # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
+        # cargo) - exact with stock parts, the parts' effects the join's (H5)
+        if not any(parts):
+            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[64:128])))
+            ok &= check(s.state(K["RRST_DSTAT"], len(want)) == want and
+                        s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"], 1)[0] == 1,
+                        "%s: eject %d: the derived block for FLT, RRSL_PSTAT" % (tag, i))
         ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form),
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)

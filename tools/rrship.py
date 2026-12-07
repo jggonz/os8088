@@ -898,7 +898,9 @@ def run_view(run):
 
 def inv_panel(v, form='lo'):
     """THE SHIP STATUS PANEL (H-S18), the left quarter in flight: a line a
-    text row, PANEL_LINES of them (the rest blank)."""
+    text row, PANEL_LINES of them (the rest blank). ARMOUR and the routing
+    are the LIVE stat block's (v['armour'], v['route']: FLT's pstat and
+    proute) when the view carries them, else the ship's derivation."""
     w = VIEW_TEXT[form]['panel']
     sh, k = v['ship'], v['cls']
     c = CLASSES[k]
@@ -913,8 +915,8 @@ def inv_panel(v, form='lo'):
     pwr = w - 3
     L = [_line('', c['name'], 'L', w),
          _line(c['role'], '', 'L', w),
-         _line('ARM', '%d%%' % armour_pct(d['armour']), w=w),
-         _line('PWR', 'SBW', w=w, inv=pwr + {0: 1, 1: 0, 2: 2}[sh['route']]),
+         _line('ARM', '%d%%' % armour_pct(v.get('armour', d['armour'])), w=w),
+         _line('PWR', 'SBW', w=w, inv=pwr + {0: 1, 1: 0, 2: 2}[v.get('route', sh['route'])]),
          _line('GUN', KIND_WORD[gun['kind']], w=w),
          _line('ALT', altw, w=w),
          _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
@@ -1060,7 +1062,7 @@ def ship_page(v, form='lo'):
          'SHIELD  %d/%d' % (sh['shield'], d['shield_max']),
          'ENERGY  %d/%d' % (sh['energy'], d['energy_max']),
          'ARMOUR  %d%%' % armour_pct(d['armour']),
-         'PLANT   %d %s' % (d['plant'], S.ROUTE_NAMES[sh['route']]),
+         'PLANT   %d %s' % (d['plant'], S.ROUTE_NAMES[v.get('route', sh['route'])]),
          'DRIVE   %d.%dS' % (dr // 10, dr % 10),
          'MASS    %dT' % (mass + cargo),
          'FLARES  %d' % sh['flares']]
@@ -1152,7 +1154,7 @@ def stn_new(v, sel, cell=None):
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines
-STNC = [('name', '8s'), ('role', '8s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
+STNC = [('role', '9s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
         ('speed', 'H'), ('turn', 'B'), ('hull', 'H'), ('shield', 'H'), ('energy', 'H'),
         ('armour', 'B'), ('plant', 'B'), ('drive', 'B'), ('mass', 'B'), ('gun', 'B'),
         ('alt', 'B'), ('out0', 'H'), ('out1', 'H')]
@@ -1218,9 +1220,8 @@ def emit_stn(outdir):
     L.append('stn_classes:')
     for k, c in enumerate(CLASSES):
         lat = A.CLASSES[k][2]
-        assert len(c['name']) <= 7 and len(c['role']) <= 7, c['name']   # NUL-ended in 8
-        L.append('    db ' + ', '.join(str(x) for x in c['name'].encode().ljust(8, b'\0')))
-        L.append('    db ' + ', '.join(str(x) for x in c['role'].encode().ljust(8, b'\0')))
+        assert len(c['role']) <= 8, c['role']   # NUL-ended in 9 (the name: FS_PNAMES)
+        L.append('    db ' + ', '.join(str(x) for x in c['role'].encode().ljust(9, b'\0')))
         L.append('    dd 0x%08X' % c['mask'])
         L.append('    db %d, %d' % lat)
         L.append('    dw %d' % c['speed_max'])
@@ -1229,6 +1230,11 @@ def emit_stn(outdir):
         L.append('    db %d, %d, %d, %d, %d, %d' % (c['armour'], c['plant'], c['drive'], c['mass'],
                                                   c['w'][0]['kind'], c['w'][1]['kind']))
         L.append('    dw stn_out%d_0, stn_out%d_1' % (k, k))
+    L.append('stn_stats:          ; derive(class): the stock block STN loads (19.3)')
+    for k in range(CLASS_N):
+        b = derive(k)
+        L.append('    db %s' % ', '.join(str(x) for x in b))
+    L.append('STN_STATSZ equ %d' % len(derive(0)))
     total = 0
     for k in range(CLASS_N):
         for fi, (form, _) in enumerate(OUT_FORMS):

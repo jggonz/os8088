@@ -259,6 +259,12 @@ Nothing here is ticked.
   or outside a run, I says `NOT IN CONTACT` / `NO HOLD`. *Verify:*
   `regulus-hold` (new) on three adapters; the cells equal
   `rrship.hold_view` (`regulus-hold-exact`).
+  *H4's first half (2026-12-07): BUILT in STN against a poked RUN block -
+  the screen, the panel, the cursor, I and Esc, I's refusals; `regulus-hold`
+  and `regulus-hold-exact` hold it. Not yet: Enter's marking (E takes the
+  cursor's stack), the items' glyphs (no icon font), a real run's hold (the
+  join, after H1), the cheap exit (`CKPT`, SPEC 19.13). The open costs
+  0.76-1.7 s, over the budgets (SPEC 19.14's table).*
 - [ ] **H-S19 Eject leaves a pod.** **E** ejects the marked cells (or the
   cursor's) after `EJECT 3 CELLS?  Y/N`; a mission item asks again and
   CANCELS its mission. The cells empty, the mass falls (`EVT_PSTAT`), and a
@@ -266,6 +272,9 @@ Nothing here is ticked.
   pod per eject, a small area thing, not the area's one big item. "Not so
   much for dump to run, but if they dump on accident, and we can use this
   for dead drop missions." *Verify:* `rrsim play` of F9 after an eject.
+  *H4's first half: E and its questions, the cell emptied, the loot record
+  and `RRSL_POD` (the REQUEST), and the lighter block through `RRSL_PSTAT`
+  are built; the pod is H6's.*
 - [ ] **H-S20 Pick a pod up INTO the hold.** Flying into a pod (inside its
   radius, under the docking speed) takes its cargo into the hold by
   `hold_put` when it fits (`EVT_PICK`), else `HOLD FULL`. **S** on a pod
@@ -276,16 +285,25 @@ Nothing here is ticked.
   NOTE says `HULL BREACH - 4 ORE LOST`; the inventory draws the cell as a
   hatch (`DMG`). "You should protect your hull." *Verify:* `rrship.breach`
   host proofs; `regulus-hold`.
+  *H4's first half: the inventory draws a breached cell (`DMG`, a hatch)
+  and REPAIR mends it; the breach's APPLICATION (SCR, outside the tick) is
+  the join's.*
 - [ ] **H-S22 The station screen.** Docked at a STATION, the same view with
   a menu in the left quarter: `HOLD`, `REPAIR`, `PARTS`, `MARKET`,
   `MISSIONS`, `PILOT`, `LAUNCH`. REPAIR mends the hull and breached sections
   for credits (`rrship.repair_cost`; shields recharge free). PARTS, MARKET
   and MISSIONS show a stub line. LAUNCH (or Esc) leaves. *Verify:*
   `regulus-hold` docked.
-- [ ] **H-S23 Tabs.** The view's title row is a tab strip (`HOLD  SHIP
+  *H4's first half: built with the approved concept's menu (`BUY`, `SELL`,
+  `REPAIR`, `REARM`, `OUTFIT`, `MISSIONS`, `LEAVE`): REPAIR and SELL live
+  with the bank before and after, the other four greyed with a fact, LEAVE
+  back to SYSTEM; entered by the mailbox until NAV's dock opens it.*
+- [x] **H-S23 Tabs.** The view's title row is a tab strip (`HOLD  SHIP
   PARTS`, Tab cycles) where a screen needs more than one page ("can do
   different screens in tabs if needed"); the PARTS tab is reserved and shows
-  the fitted parts read-only in this phase.
+  the fitted parts read-only in this phase. *Built (H4's first half): HOLD
+  the grid, SHIP the fitted ship's numbers, PARTS the six slots read-only
+  (`rrship.ship_page`, `parts_page`; `regulus-hold-exact`).*
 
 ### 2.5 Arriving: the tutorial, the backstory, the dock
 
