@@ -3212,6 +3212,25 @@ reads both off the guest and holds them equal - it had compared each to
 rrship alone, and rrship had the same split. The foot's E:EJECT went from
 the SHIP and PARTS tabs, which have nothing to eject.
 
+**The tabs, built to the owner's "recommended set".** One frame - a
+gutter rule, a rule over the detail line, tabs as blocks on the strip's
+rule, a name plate - and one panel that a Tab never redraws. The rules
+are drawn once and never written over: the text rows that carry one put
+seven pixel rows instead of eight, and the hold's runs start three
+columns clear of the gutter. SHIP is the schematic (the class's outline
+at half size as lines only, bars for shield and energy), PARTS the list
+with a cursor and a pane, both showing only what the sim has today. Three
+owner reports came in during the work and were folded in: the foot strip
+sat a pixel row below the cockpit's message slot (its place now comes
+from rrpanel's layout, the one source); an open drew on whichever page
+page 0 happened to be (now the page on the glass, read from the flight's
+own hidden-page word); and repair, rearm and refuel are a station's
+services only, with a per-station mask as the contract. The owner's
+question about the fill got a measured answer: switching the fill off
+saves nothing - the price is the per-row edge walk and run bookkeeping,
+about 12,000 cycles a row where R3D spends about 500 (REGULUS-SPEC
+19.14.1).
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use

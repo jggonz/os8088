@@ -77,6 +77,13 @@ class Lst(object):
         self.L = open(path or os88build.at("build/rrstn.lst")).read().split("\n")
 
     def label(self, name):
+        if not hasattr(self, "_lab"):       # (a scan of the listing each call
+            self._lab = {}                  # was most of the row's time)
+        if name not in self._lab:
+            self._lab[name] = self._label(name)
+        return self._lab[name]
+
+    def _label(self, name):
         for k, ln in enumerate(self.L):
             if re.search(r"\s%s:" % re.escape(name), ln):
                 for j in range(k, k + 8):
@@ -588,7 +595,7 @@ def main():
         # THE FOOT STRIP is the cockpit's message slot to the pixel (rrpanel's
         # TS_MSG text, every adapter of the form and every ship's cockpit):
         # a strip a row low left the cockpit's top row showing under STN
-        tab = s.E["st_lyh" if form == "herc" else "st_lylo"]
+        tab = lst.label("st_lyh" if form == "herc" else "st_lylo")
         mx, my = struct.unpack("<HH", s.mu.mem_read((MOD << 4) + tab + 24, 4))
         check((mx, my) == RS.msg_slot(form), "%s: STN's foot strip at %r, the cockpit's message slot at %r"
               % (form, (mx, my), RS.msg_slot(form)))
