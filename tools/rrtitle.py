@@ -513,9 +513,8 @@ def page_rows(ad, n, why, rec, fwhy=0, tsel=0, tsub=0, msg=None, gen=False):
 # column, a blank, the line) and the foot bar, the plate as the title's.
 # tests/regulusnewrun.py holds the guest's glass to newrun_rows.
 # =====================================================================
-NR_HEADS = [" " * ((12 - len(h)) // 2) + h + " " * (12 - len(h) - (12 - len(h)) // 2)
-            for h in ("THE EXCHANGE", "YOUR SHIP", "YOUR PILOT", "PERKS", "THE GALAXY")]
-# (every heading 12 cells: the row keeps its length from step to step)
+NR_HEADS = ["THE EXCHANGE", "YOUR SHIP", "YOUR PILOT", "PERKS", "THE GALAXY"]
+# (centred: a shorter heading blacks the ends of the longer one before it)
 NR_FOOTS = ["|ENTER| ON  |ESC| BACK", "|< >| SHIP  |ENTER| TAKE  |ESC| BACK",
             "|< >| PILOT  |ENTER| TAKE  |ESC| BACK", "|ENTER| ON  |ESC| BACK",
             "|ENTER| LAUNCH  |ESC| BACK"]
