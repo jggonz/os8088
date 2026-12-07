@@ -80,6 +80,8 @@ nv_fdock:
     mov bl, [es:NV + NVB_HERE]
     cmp bl, 0FFh
     je .x
+    call nv_dstn                ; a run's STATION: STN's screen (RR_ABI 66)
+    jnc .x
     mov [nv_ppoi], bl
     call nv_poiname
     mov es, [rr_ctx + RRC_SCENE] ; THE ENTRY, made here: the title,
@@ -172,6 +174,34 @@ nv_fdock:
 .cp:
     call nv_scat
     inc di
+    ret
+
+; nv_dstn - BL = here (BH 0), ES = STATE: DOCKED AT A STATION in a run
+; (REGULUS-SPEC 17.10, H7; RR_ABI 66) - not the placeholder: the link's
+; RRSL_STN its POI + 1 and RRSL_HOLD 2, mode STATION asked for (STN's
+; screen in the view, the game paused; its LEAVE launches). CF=0 so; CF=1
+; anything else (a gate, a run's other kinds, outside a run: the
+; placeholder). Keeps BX
+nv_dstn:
+    xor bh, bh
+    push bx
+    call nv_grun
+    pop bx
+    jc .x
+    mov cl, 4
+    mov si, bx
+    shl si, cl
+    cmp byte [es:SYP + si + 5], NVK_STATION
+    stc
+    jne .x
+    mov es, [rr_ctx + RRC_SCENE]
+    lea ax, [bx + 1]
+    mov [es:RRSL + RRSL_STN], al
+    mov byte [es:RRSL + RRSL_HOLD], 2
+    mov al, RRMO_STATION
+    RR_SVC RRSV_MODEREQ
+    clc
+.x:
     ret
 
 ; nv_kdock - AX = a key on the dock screen

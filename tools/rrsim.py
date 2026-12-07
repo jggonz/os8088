@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 28          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 29          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -379,6 +379,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    ARC (WARDEN, SCEPTRE) fires only on a target
                         #    inside its arc and range, and hits; BURST
                         #    (FOWLER) hits a target inside its cone (in_arc)
+                        # 29: THE DOCK (REGULUS-SPEC 19.18.6, 12.7.11):
+                        #    EVT_REFIT (10) - a launch after a refit sets the
+                        #    block's hull, shield, energy, racks and flares
+                        #    from the ship record; no tick rule changed
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -3045,6 +3049,12 @@ EVT_POD = 8             # 1 byte: a loot record's index - a cargo POD born
                         # behind the ship (pod_born, 19.10)
 EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
                         # the hold (thing_drop), 19.10
+EVT_REFIT = 10          # 10 bytes (RR_SIMVER 29, REGULUS-SPEC 19.18.6): the
+                        # SHIP RECORD's values at a LAUNCH after STN changed
+                        # it (RRSL_REFIT) - dw hull, shield, energy, db the
+                        # two racks, the flares, 0 - set as they are (STN's
+                        # LEAVE clamps them: rrship.refit_data), after the
+                        # EVT_PSTAT of the derived block
 EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
@@ -3101,6 +3111,9 @@ def apply_event(st, eid, data):
         st.proute = data[0]
     elif eid == EVT_PSTAT and len(data) == STAT_SIZE:
         apply_stat(st, data)
+    elif eid == EVT_REFIT and len(data) == 10:
+        st.phull, st.pshield, st.penergy, a0, a1, st.pflare, _z = struct.unpack('<HHHBBBB', bytes(data))
+        st.pammo = [a0, a1]
     elif eid == EVT_POD and len(data) == 1:
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
@@ -5062,6 +5075,7 @@ def emit(outdir):
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
          'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,
+         'FEVT_LAUNCH equ %d' % EVT_LAUNCH, 'FEVT_REFIT equ %d' % EVT_REFIT,
          'FROUTE_N equ %d' % ROUTE_N, 'FARMOUR_MAX equ %d' % ARMOUR_MAX,
          'FSPAWN_TSH equ %d' % SPAWN_TSH, 'FTIER_MAX equ %d' % TIER_MAX,
          'FSPAWN_N equ %d' % SPAWN_N, 'FSPAWN_PILOT equ %d' % (SPAWN_N - 1),

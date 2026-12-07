@@ -379,20 +379,7 @@ fl_setup:
     mov di, FS_pstat
     mov cx, FSS_SIZE
     rep movsb
-    mov ax, [es:FS_pstat + FSS_speed_max]
-    sar ax, 1
-    mov [es:FS_pspeed], ax
-    mov ax, [es:FS_pstat + FSS_shield_max]
-    mov [es:FS_pshield], ax
-    mov ax, [es:FS_pstat + FSS_hull_max]
-    mov [es:FS_phull], ax
-    mov ax, [es:FS_pstat + FSS_energy_max]
-    mov [es:FS_penergy], ax
-    mov al, [es:FS_pstat + FSS_w + FSW_ammo]    ; rounds by mount; flares
-    mov ah, [es:FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
-    mov [es:FS_pammo], ax
-    mov al, [es:FS_pstat + FSS_flares]
-    mov [es:FS_pflare], al
+    call fl_pstart
     call fl_shipin                  ; a CONTINUE: the saved ship (18.22)
     mov ax, 16384                   ; ...W the identity (in the block since
     mov [es:FS_WX], ax              ; RR_SIMVER 8)
@@ -540,11 +527,33 @@ fl_snap:                            ; the segment's START STATE: the blocks as
     pop ds
     ret
 
+; fl_pstart - the player's start values from the stat block: half its top
+; speed, the shield, hull and energy full, the racks and the flares (ES =
+; STATE). Clobbers AX
+fl_pstart:
+    mov ax, [es:FS_pstat + FSS_speed_max]
+    sar ax, 1
+    mov [es:FS_pspeed], ax
+    mov ax, [es:FS_pstat + FSS_shield_max]
+    mov [es:FS_pshield], ax
+    mov ax, [es:FS_pstat + FSS_hull_max]
+    mov [es:FS_phull], ax
+    mov ax, [es:FS_pstat + FSS_energy_max]
+    mov [es:FS_penergy], ax
+    mov al, [es:FS_pstat + FSS_w + FSW_ammo]    ; rounds by mount; flares
+    mov ah, [es:FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
+    mov [es:FS_pammo], ax
+    mov al, [es:FS_pstat + FSS_flares]
+    mov [es:FS_pflare], al
+    ret
+
 ; fl_shipin - fl_setup's fresh ship (ES = STATE) and a CONTINUE's scenario
 ; (RRSNF_SYS | RUN | CONT): the RUN block's SHIP RECORD applied (18.22;
-; rrgal.ship_apply) - only a SET record of this flight's class, each value
-; the least of the saved and the fresh ship's (the fresh is the class's
-; maximum: the file is hostile), the hull at least 1. Clobbers AX
+; rrgal.ship_derive, then ship_apply) - only a SET record of this flight's
+; class: THE DERIVED SHIP first (rrderive.inc: its weapons, upgrades,
+; parts and the hold's load - RR_ABI 66) with its start values, then each
+; value the least of the saved and the derived ship's (the file is
+; hostile), the hull at least 1. Clobbers AX BX CX DX SI DI
 fl_shipin:
     mov al, [es:RRST_SCEN + RRSN_FLAGS]
     not al
@@ -555,6 +564,11 @@ fl_shipin:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
     cmp al, [fl_sp]
     jne .x
+    push bp
+    mov di, FS_pstat
+    call rd_derive
+    pop bp
+    call fl_pstart
     mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_HULL]
     or ax, ax
     jnz .h
@@ -6402,6 +6416,15 @@ fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of th
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------
+; THE DERIVED SHIP (rrderive.inc, RR_ABI 66): a CONTINUE's block out of the
+; ship record - the presets are the stock blocks, the engine records alone
+; out of rrarms.inc
+%define RD_STOCK fs_pship0
+%define RD_WREC rrw_rec
+%define RRARMS_RECONLY
+%include "rrarms.inc"
+%include "rrdtab.inc"
+%include "rrderive.inc"
 fl_crct     equ rr_image_end + 0    ; 256 words: the CRC table
 fl_sp       equ rr_image_end + 512  ; db player, db enemy (fl_setup)
 fl_sseed    equ rr_image_end + 514

@@ -4245,7 +4245,8 @@ SOAK = [
         "box LAST RUN: KILLED and NEW RUN the first choice; NEW RUN: F10 on the system "
         "MAP (RR_ABI 31) goes to SYSTEM and saves there, the note HOLDING the "
         "line (RRSL_NHOLD) under a hail raised beneath it and the hail's line "
-        "back after; the hail answered, DOCK, F10 saves again from there; "
+        "back after; the hail answered, DOCK opens the STATION screen and its "
+        "LEAVE saves again (RR_ABI 66: NEW RUN starts docked and is left first); "
         "then REGULUS by REAL lanes (eight, home 3 to node 28 by a gate's "
         "choice in the link, as regulus-lane gives it; the hull kept up "
         "between them): the block's node REGULUS, from the last lane's start, "
@@ -4483,6 +4484,18 @@ SOAK = [
         "cockpit's TS_ROUTE field the same on six consecutive frames (both "
         "pages) and different for each routing; F9's FLIGHT00.RRC replays in "
         "rrsim with EVT_ROUTE 1, 2, 0, 1",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-dock", "soak", py("tests/regulusdock.py"), 80.0,
+        "REGULUS-SPEC 17.10, 18.22, 19.18.6, 12.7.11 (RR_ABI 66): the DOCK and "
+        "the LAUNCH on the 5150's CGA, its lone Hercules and the XT's VGA - NEW "
+        "RUN starts docked (the run's DOCK byte, mode STATION), LEAVE launches "
+        "(the station dead behind, NM_AREA) and saves; THE REFIT LOSS: the hull "
+        "worn, REPAIR, LEAVE, F10 - the saved and the flown hull are the repaired "
+        "one (red before the fix: the save copied FLT's stale block back); "
+        "docking by the hail opens STATION on that station with the record "
+        "brought up to the flight; BUY, LEAVE: FLT's block is "
+        "rrship.derive_ship's; CONTINUE: the derived ship again",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

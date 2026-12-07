@@ -125,7 +125,10 @@ class Near(object):
         regs.update(r)
         for k, v in regs.items():
             mu.reg_write(REG[k], v)
-        mu.emu_start((MOD << 4) + at, (MOD << 4) + RET, count=5000000)
+        try:
+            mu.emu_start((MOD << 4) + at, (MOD << 4) + RET, count=5000000)
+        except UcError:
+            raise SystemExit("fault at %04X:%04X" % (mu.reg_read(UC_X86_REG_CS), mu.reg_read(UC_X86_REG_IP)))
         return mu.reg_read(UC_X86_REG_AX), mu.reg_read(UC_X86_REG_FLAGS) & 1
 
     def rd(self, seg, off, n):
@@ -707,16 +710,37 @@ def flt_ship(img, S):
                                                for _ in range(3)])
             rec[8], rec[9], rec[10] = r.randrange(6), r.randrange(6), r.randrange(8)
             rec[11] = r.randrange(4)             # the routing (H1), 3 not one
+            rec += bytes(R.SHIP_SIZE - 16)
+            hold, arm = bytes(2 * R.CELLS), bytes(3 * R.ARMOURY_N)
+            if k % 3:                            # THE DERIVED SHIP (RR_ABI 66): a
+                for n in (0, 1):                 # fit, upgrades good and hostile,
+                    ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, n, w)]
+                    rec[12 + n] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
+                    for j in (0, 1):
+                        rec[R.SH_UPG + 2 * n + j] = r.choice(
+                            [0, r.randrange(256), R.up(r.randrange(1, 13), r.randrange(1, 4))])
+                for slot in range(2, 6):         # parts, the SHIELD's and PLANT's
+                    rec[12 + slot] = r.choice([0, 0, r.randrange(8)])  # upgrades,
+                for j in range(4, 8):            # the hold's cargo and instances
+                    rec[R.SH_UPG + j] = r.choice([0, r.randrange(256), R.up(r.randrange(1, 3), r.randrange(1, 4))])
+                hold = bytes(b for _ in range(R.CELLS) for b in r.choice(
+                    [(0, 0), (0, 0), (r.randrange(1, R.ITEM_N), r.randrange(1, 11)),
+                     (R.I_ARMOURY + r.randrange(R.ARMOURY_N), 1), (r.randrange(256), r.randrange(256))]))
+                arm = bytes(r.choice([0, r.randrange(1, R.W_N), 0x80 + r.randrange(R.PART_N), r.randrange(256)])
+                            if j % 3 == 0 else r.randrange(256) for j in range(3 * R.ARMOURY_N))
             for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"]):
                 blk = bytearray(SAVED)
-                blk[G.run_at("run_ship"):G.run_at("run_ship") + 16] = rec
+                blk[G.run_at("run_ship"):G.run_at("run_ship") + R.SHIP_SIZE] = rec
+                blk[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS] = hold
+                blk[R.run3_at("run_armoury"):R.run3_at("run_armoury") + 3 * R.ARMOURY_N] = arm
                 fl.wr(STATE, 0, fresh)
                 fl.wr(STATE, RUN, blk)
                 fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([flags]))
                 fl.wr(MOD, S["fl_sp"], bytes([cls, 0]))
                 fl.call(S["fl_shipin"])
                 got = fl.rd(STATE, 0, len(fresh))
-                want = G.ship_apply(fresh, blk, cls) if flags == full else fresh
+                want = (G.ship_apply(G.ship_derive(fresh, blk, cls), blk, cls) if flags == full
+                        else fresh)
                 n += 1
                 if got != want:
                     j = next(i for i in range(len(fresh)) if got[i] != want[i])
@@ -817,8 +841,9 @@ def main():
           "for FERR_NOENT (the folder is built, never made: SPEC.md 19.9)",
           "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, n = flt_ship(flimg, SF)
-    check(not bad, "FLT's fl_shipin (CONTINUE's ship) equals ship_apply on %d cases: every "
-          "class, records good and hostile, the scenario a CONTINUE's or not" % n,
+    check(not bad, "FLT's fl_shipin (CONTINUE's ship: the DERIVED SHIP, rd_derive, then the "
+          "record) equals ship_derive + ship_apply on %d cases: every class, fits, upgrades, "
+          "parts and holds good and hostile, the scenario a CONTINUE's or not" % n,
           "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, ins = nav_cont(nvimg, seeds)
     check(not bad, "NAV's CONTINUE (rg_cont) equals rrgal.continue_run on %d seeds x 4 nodes "
@@ -885,6 +910,12 @@ def main():
     rb, _ = flt_ship(bytes(red), SF)
     check(bool(rb), "RED ARM: fl_shipin made a `ret` differs from ship_apply",
           "CONTINUE's ship did not notice - the row cannot fail")
+    for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load")):
+        red = bytearray(flimg)                              # THE DERIVED SHIP's
+        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 66)
+        rb, _ = flt_ship(bytes(red), SF)
+        check(bool(rb), "RED ARM: %s made a `ret` (%s ignored) differs from ship_derive" % (lab, why),
+              "the derivation did not notice - the row cannot fail")
     print("  %.1f s" % (time.time() - t0))
     done("t_regulus_save")
 

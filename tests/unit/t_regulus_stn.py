@@ -57,6 +57,7 @@ from harness import check, done                             # noqa: E402
 import os88build                                            # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrship as RS                                         # noqa: E402
+import rrsim as S                                          # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_CODE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # noqa: E402
                                UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP,
@@ -464,10 +465,10 @@ def inventory(s, c, form):
             s.poke(K["RRST_RUN3"], run)
             REFUSED[0] += 1
             continue
-        # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
-        # cargo) - exact with stock parts, the parts' effects the join's (H5)
-        if not any(parts):
-            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[72:136])))
+        # THE DERIVED SHIP handed to FLT (RRSL_PSTAT, RRST_DSTAT, RR_ABI 66):
+        # derive_ship - the record's fit, upgrades and parts, the hold's cargo
+        if True:
+            want = RS.derive_ship(RS.run_ship(run), RS.run_cargo(run))
             ok &= check(s.state(K["RRST_DSTAT"], len(want)) == want and
                         s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"], 1)[0] == 1,
                         "%s: eject %d: the derived block for FLT, RRSL_PSTAT" % (tag, i))
@@ -887,6 +888,55 @@ def market(s, c, form, rnd):
     return ok & check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the market" % tag)
 
 
+LEAVES = [0]
+
+
+def leave(s, form, rnd):
+    """THE LEAVE (REGULUS-SPEC 19.18.6; RR_ABI 66): after OUTFIT's takes the
+    record is ahead of the flight; st_leave with RRSL_REFIT 1 puts the
+    DERIVED SHIP and the record's values on FLT's block - equal to
+    rrship.launch_refit on the same block - and their two events into the
+    ring as (0, 6) + 24 records and (0, 10) + 5 records after what it held;
+    RRSL_REFIT 0, RRSL_PSTAT 0, RRSL_LAUNCH the station + 1. With REFIT 0
+    the block is untouched. Called with STN's state as outfit() left it."""
+    run = s.state(K["RRST_RUN"], RS.RUN_SAVED)
+    blk0 = bytearray(rnd.randrange(256) for _ in range(S.STATE_SIZE))
+    st = S.unpack_into(S.Rec(S.STATE), S.STATE, bytes(blk0))
+    st.pstat = RS.stat_of(RS.derive(RS.run_ship(run)['cls']))
+    blk0 = bytearray(S.pack(st))
+    s.poke(0, blk0)
+    nrec = rnd.randrange(40)
+    s.poke(K["RRST_REC"], struct.pack("<HB", nrec, 0))
+    s.setb("st_spoi", 2)
+    refit = LEAVES[0] % 4 != 3
+    s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], bytes([refit]))
+    s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_LAUNCH"], b"\0")
+    s.near("st_leave")
+    LEAVES[0] += 1
+    want = st.copy()
+    ev = RS.launch_refit(want, run) if refit else []
+    got = s.state(0, S.STATE_SIZE)
+    ok = check(got == S.pack(want), "%s leave %d (refit %d): FLT's block differs from "
+               "launch_refit at byte %s" % (form, LEAVES[0], refit,
+                                           next((i for i in range(len(got)) if got[i] != S.pack(want)[i]), None)))
+    ring = s.state(K["RRST_REC"] + K["RRSR_DATA"] + 3 * nrec, 3 * 32)
+    wr = b""
+    for eid, d in ev:
+        wr += bytes([0, eid, 0])
+        d = bytes(d) + b"\0" * (len(d) & 1)
+        for j in range(0, len(d), 2):
+            wr += bytes([0]) + d[j:j + 2]
+    n = struct.unpack("<H", s.state(K["RRST_REC"], 2))[0]
+    link = bytes(s.mu.mem_read((SCENE << 4) + K["RRSL"], K["RRSL_SIZE"]))
+    ok &= check(ring[:len(wr)] == wr and n == nrec + len(wr) // 3,
+                "%s leave %d: the ring's events %s, want %s" % (form, LEAVES[0], ring[:len(wr)].hex(), wr.hex()))
+    ok &= check(link[K["RRSL_REFIT"]] == 0 and (link[K["RRSL_PSTAT"]] == 0 or not refit)
+                and link[K["RRSL_LAUNCH"]] == 3,
+                "%s leave %d: the link's REFIT %d PSTAT %d LAUNCH %d (want 0, 0, 3)"
+                % (form, LEAVES[0], link[K["RRSL_REFIT"]], link[K["RRSL_PSTAT"]], link[K["RRSL_LAUNCH"]]))
+    return ok
+
+
 def red(img, lst, name, pat, after, new, fn):
     """A doctored image must DIFFER from rrship somewhere."""
     off, b = lst.line(pat, after)
@@ -933,11 +983,12 @@ def main():
         orng = random.Random(0x0F17 + len(form))
         for c in cs:
             outfit(s, c, form, orng)
+            leave(s, form, orng)
             market(s, c, form, orng)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused, %d station records"
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
-    print("t_regulus_stn: %d OUTFIT rows taken, %d market buys" % (OUTFITS[0], BOUGHT[0]))
+    print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves" % (OUTFITS[0], BOUGHT[0], LEAVES[0]))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
@@ -955,6 +1006,14 @@ def main():
         lambda s: [outfit(s, c, "lo", random.Random(3)) for c in cs[2::5]])
     red(img, lst, "a pod's loot flags", r"or al, ST_PODF", "st_eject",
         lambda b: b[:-1] + bytes([3]), lambda s: [inventory(s, c, "lo") for c in heavy])
+
+    def lv(s):                          # (an outfitted record, then the leave)
+        r = random.Random(5)
+        for c in cs[:6]:
+            outfit(s, c, "lo", r)
+            leave(s, "lo", r)
+    red(img, lst, "the leave's hull", r"mov \[FS_phull\], ax", "st_leave",
+        lambda b: b"\x90" * len(b), lv)
     done("t_regulus_stn")
 
 

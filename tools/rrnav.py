@@ -2875,6 +2875,7 @@ def emit_tick():
           ('NVRF_CONTACT', RF_CONTACT),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
+          ('NV_LAUNCH_HUN', (-LAUNCH_HU) & 0xFFFF), ('NV_LRANGEL', S.rlen(0, 0, LAUNCH_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
           ('NV_INKMARK', INK_MARK), ('NV_INKSEL', INK_SEL), ('NV_INKGLARE', INK_GLARE),
           ('NV_INKNIGHT', T.ink(T.MAT['night'], 1)), ('NV_L_HERE', L_HERE),
