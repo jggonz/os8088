@@ -268,9 +268,15 @@ vx_decode:
     add al, vxc_y8tab - vxc_x8tab
     xlat
     mov dh, al
+    test cl, VXC_D15            ; 15bpp (SPEC.md 120.28.3)
+    jnz .d15
     and cl, VXC_D16             ; 0 or 16...
     shr cl, 1
     add cl, 8                   ; ...8 or 16, and CF = 0
+    ret
+.d15:
+    mov cl, 15
+    clc
     ret
 .auto:
     xor dx, dx
@@ -297,8 +303,13 @@ vx_encode:
     or cl, al
     cmp byte [si+VM_BPP], 8
     je .no                      ; CF = 0 off the equal compare...
+    cmp byte [si+VM_BPP], 15
+    je .e15
     or cl, VXC_D16              ; ...and off the `or`
 .no:
+    ret
+.e15:
+    or cl, VXC_D15              ; CF = 0 off the `or`
     ret
 .idx:                           ; AX = X or Y against the four X/8 or Y/8 at
     shr ax, 1                   ; BX -> AL = its index, CF = 1 none. X/8 and
@@ -337,7 +348,17 @@ vx_find:
     test cl, VXC_SET
     jz .none
     mov dl, cl
-    and dl, VXC_SET | VXC_D16 | VXC_YMASK | VXC_XMASK
+    and dl, VXC_SET | VXC_DMASK | VXC_YMASK | VXC_XMASK
+    call .scan
+    jnc .ret
+    ; Backward-compat fallback (SPEC.md 120.28.3): a saved 16bpp class on a
+    ; 15bpp-only card matches the 15bpp twin at the same geometry.
+    test dl, VXC_D16
+    jz .none
+    test dl, VXC_D15
+    jnz .none
+    xor dl, VXC_DMASK           ; flip D16 -> D15
+.scan:
     xor dh, dh                  ; DH = the deepest match's bpp (0 = none)
     push bp
     xor bp, bp                  ; BP = that record
@@ -362,6 +383,7 @@ vx_find:
     mov si, bp
     pop bp
     cmp si, 1                   ; CF = 1 exactly when none matched (SI = 0)
+.ret:
     ret
 .none:
     stc
@@ -524,7 +546,9 @@ vx_pm:
     or dx, dx
     jz .ok                      ; the question: yes
     mov [vx_kseg], es           ; the kernel, as its data selector...
-    mov [vx_wsel], dx           ; ...window A as one, and the bank: the
+    mov [vx_wsel], dx           ; ...window A as one
+    cmp byte [vx_native], 0     ; native SVGA already banks directly via [vx_bkw]
+    jne .ok                     ; (SPEC.md 120.28): skip dispi & vx_bkchk
     push ax                     ; dispi register takes 4F05h's DX as it is,
                                 ; in the granularity the BIOS reported (Bochs
                                 ; 2.7's is 32KB, vx_wsh 1)
@@ -725,6 +749,7 @@ vx_info:
     mov cl, [vx_nmodes]
     mov ax, [vx_vver]
     mov dx, [vx_vmem]
+    mov di, [vx_chipname]       ; (SPEC.md 120.28: NUL chip name when AX = 0)
     pop bx
     clc
     ret
@@ -747,9 +772,16 @@ vx_info:
 ;      size pass vsp1 round 2: the row was the kernel's, and its fixup)
 ; -----------------------------------------------------------------------------
 vx_fsx:
+    cmp byte [vx_native], 0     ; FSXM_VBE8 tells packages to call 4F05h
+    jne .nat_no                 ; (SPEC.md 120.28.2): refuse without VBE
     push bx
     push cx                     ; (CH is fsx_mode's id across the call)
     push es
+    jmp short .go
+.nat_no:
+    stc
+    ret
+.go:
     mov ah, cl                  ; AH = the argument (CL)
     mov ch, [vx_nmodes]         ; (0 = the image never initialised: no record)
     mov si, vx_modes
@@ -972,6 +1004,8 @@ vx_setwin:
     push ds
     VXOURS ds, ax               ; (DS may be VRAM: CS is read-only on kern_mega)
     mov [vx_win], dx
+    cmp byte [vx_native], 0     ; native SVGA (SPEC.md 120.28): direct port I/O
+    jne .gdc                    ; on both kern_big and kern_mega (no 4F05h!)
 %ifdef PKG_MEGA
     cmp byte [vx_dispi], 0
     jne .port
@@ -1004,39 +1038,20 @@ vx_setwin:
     mov ax, bx
     out dx, ax
     jmp short .done
-.gdc:                           ; a chip whose register vx_bkchk proved
-    call word [vx_bkw]          ; (120.20): its writer; clobbers AX, BX, DX
-    jmp short .done
 %endif
+.gdc:                           ; native SVGA (120.28) or proved chip (120.20)
+    call word [vx_bkw]          ; writer: DX = bank; clobbers AX, BX, DX
+    jmp short .done
+
+%include "vesa/svgabank.inc"
 
 %ifdef PKG_MEGA
 
 ; -----------------------------------------------------------------------------
-; The per-chip window writers and readers (SPEC.md 120.20), reached through
-; [vx_bkw] and [vx_bkr] once vx_bkchk has proved them. Writer: in DX = the
-; window (4F05h's units); clobbers AX, BX, DX; every index register put back.
-; Reader: out AX = the register(s) as they stand; clobbers BX, DX.
+; The per-chip window readers and Mach64 writer (SPEC.md 120.20), reached
+; through [vx_bkw]/[vx_bkr] once vx_bkchk has proved them on a VBE 1.2+ card.
+; (Writers for all 9 SVGA families live in vesa/svgabank.inc above.)
 ; -----------------------------------------------------------------------------
-vx_clw:                         ; Cirrus: graphics controller register 09h
-    push cx
-    mov cl, [vx_bsh]
-    or cl, cl
-    jns .l
-    neg cl
-    shr dx, cl
-    jmp short .o
-.l: shl dx, cl
-.o: mov bl, dl
-    pop cx
-    mov dx, VX_GDC_IX
-    in al, dx                   ; the index the interrupted code had set
-    push ax
-    mov ah, bl
-    mov al, VX_GR_OFS0
-    out dx, ax                  ; index, then data
-    pop ax
-    out dx, al                  ; ...and its index back
-    ret
 vx_clr:
     mov dx, VX_GDC_IX
     in al, dx
@@ -1053,12 +1068,6 @@ vx_clr:
     xor ah, ah
     ret
 
-vx_tvw:                         ; Trident, GR0F bit 2 set: the page port, 3D8h
-    mov al, dl                  ; (3B8h on a monochrome-addressed card), raw
-    mov dx, [vx_crtp]
-    add dx, 4
-    out dx, al
-    ret
 vx_tvr:
     mov dx, [vx_crtp]
     add dx, 4
@@ -1066,29 +1075,6 @@ vx_tvr:
     xor ah, ah
     ret
 
-vx_tsw:                         ; Trident, bit 2 clear: SR0Eh in the new mode,
-    mov bl, dl                  ; its low nibble the page with bit 1 inverted
-    mov dx, VX_SR_IX
-    in al, dx
-    push ax
-    mov al, VX_SR_VER
-    out dx, al
-    inc dx
-    in al, dx                   ; a read of 0Bh selects the new definitions
-    dec dx
-    mov al, VX_SR_PAGE
-    out dx, al
-    inc dx
-    in al, dx
-    and al, 0xF0
-    and bl, 0x0F
-    or al, bl
-    xor al, 2
-    out dx, al
-    dec dx
-    pop ax
-    out dx, al
-    ret
 vx_tsr:
     mov dx, VX_SR_IX
     in al, dx
@@ -1110,40 +1096,6 @@ vx_tsr:
     xor ah, ah
     ret
 
-vx_s3w:                         ; S3: CRTC 35h's low nibble and CRTC 51h's bits
-    mov bx, dx                  ; 3..2 (the window's bits 5..4), each read,
-    mov dx, [vx_crtp]           ; masked and written so the rest stays. The
-    in al, dx                   ; unlock goes first every time: the BIOS's own
-    push ax                     ; 4F05h locks the registers again behind it
-    mov ax, 0x4838
-    out dx, ax
-    mov ax, 0xA539
-    out dx, ax
-    mov al, VX_S3_BANK
-    out dx, al
-    inc dx
-    in al, dx
-    and al, 0xF0
-    mov ah, bl
-    and ah, 0x0F
-    or al, ah
-    out dx, al
-    dec dx
-    mov al, VX_S3_BANKH
-    out dx, al
-    inc dx
-    in al, dx
-    and al, 0xF3
-    mov ah, bl
-    shr ah, 1
-    shr ah, 1
-    and ah, 0x0C
-    or al, ah
-    out dx, al
-    dec dx
-    pop ax
-    out dx, al
-    ret
 vx_s3r:
     mov dx, [vx_crtp]
     in al, dx
@@ -1167,25 +1119,6 @@ vx_s3r:
     mov ax, bx                  ; BL (CRTC 35h) in AL, BH (51h) in AH
     ret
 
-vx_etw:                         ; Tseng ET4000/W32: 3CDh = the write bank in its
-    mov bx, dx                  ; low nibble and the read bank in its high one
-    mov al, bl                  ; (the split pair: BOTH, equal), 3CBh bits 0 and
-    and al, 0x0F                ; 4 the same two banks' bit 4 - read-modify-write
-    mov ah, 0x11                ; so the register's other bits stay
-    mul ah                      ; AL = the nibble in both halves
-    mov dx, 0x03CD
-    out dx, al
-    mov al, bl
-    and al, 0x10
-    jz .z
-    mov al, 0x11
-.z: mov ah, al
-    mov dl, 0xCB
-    in al, dx
-    and al, 0xEE
-    or al, ah
-    out dx, al
-    ret
 vx_etr:                         ; AL = 3CDh, AH = 3CBh's bits 0 and 4
     mov dx, 0x03CB
     in al, dx
@@ -1300,8 +1233,12 @@ vx_chtab:                       ; by [vx_chip] - 1: prepare, write, read
 ;      chip's extension registers unlocked
 ; -----------------------------------------------------------------------------
 vx_bkchk:
+    cmp byte [vx_native], 0     ; native SVGA already banks directly via [vx_bkw]
+    jne .ret
     cmp byte [vx_chip], 0
     je .ret
+    cmp byte [vx_chip], 5       ; vx_chtab covers VBE direct-bank IDs 1..5
+    ja .ret
     cmp byte [vx_dispi], 1
     je .ret                     ; a dispi VBE (Bochs/QEMU) is banked already
     cmp word [vx_wsel], VX_WSEG
@@ -2463,6 +2400,11 @@ vx_curdraw:
 ;              us; the caller owes the repaint
 ; -----------------------------------------------------------------------------
 vxp_setmode:
+    cmp byte [vx_native], 0
+    je .vbe
+    call vx_svga_setmode
+    jmp short vx_dac16v
+.vbe:
     mov ax, VBE_SET
     mov bx, [vx_tab+VXS_MODE]
     call vx_int10
@@ -2471,7 +2413,7 @@ vxp_setmode:
 %ifdef PKG_MEGA
     mov byte [vx_moded], 1
     call vx_bkchk               ; the new mode's GR0B (120.20): protected mode
-                                ; only, and only on an identified Cirrus
+                                ; only, and only on an identified chip
 %endif
                                 ; ...and fall into VXV_DAC16's body
 
@@ -3228,15 +3170,18 @@ vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
 vx_split    db 0                ; 1: a split-window card (120.11.1): every
                                 ; switch sets window A, then window B
+vx_native   db 0                ; 1: native non-VBE SVGA chip (SPEC.md 120.28)
+vx_chip     db 0                ; VX_CH_* (1..10, vx_ident)
+vx_sub      db 0                ; sub-chip ID within family
+vx_bsh      db 0                ; Cirrus GR09 shift for a window (signed)
+vx_bkw      dw 0                ; bank writer proc (native or proved VBE)
+vx_crtp     dw 0x03D4           ; CRTC index port: 3D4h or 3B4h
+vx_atiport  dw 0x01CE           ; ATI extended index port (default 1CEh)
+vx_chipname dw 0                ; offset of NUL chip name (VXV_INFO AX=0)
 %ifdef PKG_MEGA
 vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
-                                ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
-vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus,
-                                ; 2 Trident, 3 S3, 4 Tseng ET4000/W32, 5 Mach64
-vx_bsh      db 0                ; the Cirrus's GR09 shift for a window (signed)
-vx_bkw      dw 0                ; the proven chip's window writer and reader
-vx_bkr      dw 0                ; (vx_bkchk, from vx_chtab)
-vx_crtp     dw 0                ; the CRTC's index port: 3D4h, or 3B4h
+                                ; proved chip register (vx_bkchk, 120.20); 0: 4F05h
+vx_bkr      dw 0                ; the proven chip's window reader (vx_chtab)
 vx_bkt      dw 0                ; vx_bkone's window
 vx_moded    db 0                ; 1 once vxp_setmode has entered a VBE mode
 %endif
@@ -3262,14 +3207,15 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
-VX_STK      equ 898             ; on both arms: the attach code alone is under
-                                ; it, 4F00h's buffer below the bounce (size pass
-                                ; vsp1 - kern_mega's arm was 898 + 230)
+VX_STK      equ 3680            ; attach-only code (VBE probe + all 9 SVGA
+                                ; families in svgaprob.inc), zeroed after attach
+                                ; to become the int 10h stack (SPEC.md 120.28)
 vx_once:
+vx_vbe10    db 0                ; 1: VBE 1.0/1.1 answered 4F00h (vx_list live)
 ; -----------------------------------------------------------------------------
-; vx_attach - DRVV_ATTACH: is there a VBE, and which of its modes is ours?
+; vx_attach - DRVV_ATTACH: VBE 1.2+ first, else native SVGA (SPEC.md 120.28)
 ; out: CF = 0 and SI = vx_tab (the VXS_* answer, in this segment); CF = 1 and
-;      AL = DRVE_HW when there is no VBE 1.2+, or no mode this image accepts
+;      AL = DRVE_HW when there is no VBE 1.2+ and no supported SVGA chip
 ; clobbers: everything but the segment registers it does not own
 ;
 ; Nothing is hooked and no mode is set - the kernel switches after it has
@@ -3290,28 +3236,18 @@ vx_attach:
     mov ax, VBE_INFO
     call vx_int10               ; on our own stack (vx_int10)
     cmp ax, VBE_OK
-    jne .nohw
+    jne .svga_fb
     mov si, vx_vbe              ; (no register but AX is trusted across it)
     cmp word [si+VI_SIG], 'VE'
-    jne .nohw
+    jne .svga_fb
     cmp word [si+VI_SIG+2], 'SA'
-    jne .nohw
-    cmp word [si+VI_VER], 0x0102
-    jb .nohw                    ; 1.0 and 1.1: no direct-colour fields, no
-                                ; reliable window attributes (SPEC.md 120.2.1)
+    jne .svga_fb
     mov ax, [si+VI_VER]         ; the card's facts for VXV_INFO outlive the
     mov [vx_vver], ax           ; zeroed buffer
     mov ax, [si+VI_MEM]
     mov [vx_vmem], ax
-    cld                         ; (vx_ident's scan, and the copy below)
-%ifdef PKG_MEGA
-%ifndef VXNOBANK
-    call vx_ident               ; which chip, if one whose bank register is
-                                ; known (120.20); only protected mode uses it
-%endif
-%endif
-
-    ; --- copy the mode list OUT before any 4F01h can overwrite it ------------
+    cld
+    ; --- copy the mode list OUT before any 4F01h or SVGA probe overwrites it -
     ; (a 1.x BIOS may point it inside the very buffer just filled)
     push ds
     lds si, [si+VI_MODES]       ; DS:SI = the BIOS's list
@@ -3327,6 +3263,17 @@ vx_attach:
     stosw                       ; (the copy has VX_LISTMAX+1 words for this)
 .lend:
     pop ds
+    cmp word [vx_vver], 0x0102
+    jae .vbe12
+    mov byte [vx_vbe10], 1      ; VBE 1.0/1.1: keep vx_list for S3, fall back
+    jmp short .svga_fb
+.vbe12:
+%ifdef PKG_MEGA
+%ifndef VXNOBANK
+    call vx_ident               ; which chip, if one whose bank register is
+                                ; known (120.20); only protected mode uses it
+%endif
+%endif
 
     ; --- ask about each, and keep the ones this image can draw ---------------
     mov si, vx_list             ; ([vx_nmodes] is 0: vx_entry's guard)
@@ -3351,6 +3298,10 @@ vx_attach:
 .chosen:
     cmp byte [vx_nmodes], 0
     jne vx_attok                ; out of the region, which it zeroes
+.svga_fb:
+    call vx_svga_attach         ; native SVGA fallback (SPEC.md 120.28)
+    cmp byte [vx_nmodes], 0
+    jne vx_attok
 .nohw:
     pop bx
     pop es
@@ -3458,185 +3409,7 @@ vx_offer:
     or [vx_split], bl           ; (BL: the pair, above)
     ret
 
-%ifdef PKG_MEGA
-%ifndef VXNOBANK
-; -----------------------------------------------------------------------------
-; vx_ident - which chip is this? (SPEC.md 120.20) By the chip's own ID, in real
-;            mode, before any mode is set, the families in this order and the
-;            first to answer wins. Leaves [vx_chip]: 1 = Cirrus Logic
-;            GD542x/543x (SR6 takes 12h, CRTC 27h's ID in 88h..BCh); 2 =
-;            Trident TVGA 9000/8900CL-D, TGUI (SR0Bh reads 23h, 33h, 93h, D3h
-;            or E3h); 3 = S3 86C801/805/928 (CRTC 30h, behind the 38h/39h
-;            unlock, reads 90h..AFh); 4 = Tseng ET4000/W32 (3CDh takes every
-;            value written and 3CBh's bits 0 and 4 do); 5 = ATI Mach64GX
-;            (CONFIG_CHIP_ID, port 6EECh, reads D7h). Every register and
-;            index it touched is put back as found
-; clobbers: DI (vx_attach loads it after)
-; -----------------------------------------------------------------------------
-vx_ident:
-    push ax
-    push bx
-    push cx
-    push dx
-    mov dx, VX_SR_IX
-    in al, dx
-    mov ch, al                  ; CH = SR's index
-    mov al, 6
-    out dx, al
-    inc dx
-    in al, dx
-    mov cl, al                  ; CL = SR6 as found
-    mov al, 0x12
-    out dx, al
-    in al, dx
-    cmp al, 0x12                ; a Cirrus keeps the unlock; no other VGA does
-    jne .notcl
-    mov dx, 0x03CC
-    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
-    mov dx, 0x03D4
-    test al, 1
-    jnz .crt
-    mov dl, 0xB4
-.crt:
-    in al, dx
-    mov bh, al                  ; BH = the CRTC index as found
-    mov al, VX_CRT_ID
-    out dx, al
-    inc dx
-    in al, dx
-    mov bl, al                  ; BL = the ID byte
-    dec dx
-    mov al, bh
-    out dx, al
-    and bl, 0xFC
-    sub bl, 0x88
-    cmp bl, 0xBC - 0x88 + 1     ; GD5420 (88h) .. GD5446 (B8h) and the gaps
-    jae .notcl
-    mov byte [vx_chip], 1
-.notcl:
-    mov dx, VX_SR_IX + 1
-    mov al, cl
-    out dx, al                  ; SR6 back (0Fh locks again)
-    dec dx
-    mov al, ch
-    out dx, al
-    cmp byte [vx_chip], 0
-    jne .out
-    mov al, VX_SR_VER           ; Trident: a write to 0Bh selects the old
-    out dx, al                  ; definitions, a read gives the ID (and the new)
-    inc dx
-    xor al, al
-    out dx, al
-    in al, dx
-    mov bl, al
-    dec dx
-    mov al, ch
-    out dx, al
-    mov al, bl                  ; the five Trident IDs (ES = ours: attach's)
-    mov di, vx_tvids
-    mov cx, 5
-    repne scasb
-    mov al, 2
-    je .tv
-    mov dx, 0x03CC              ; S3: unlock, read CRTC 30h, put 38h/39h back
-    in al, dx
-    mov dx, 0x03D4
-    test al, 1
-    jnz .s3
-    mov dl, 0xB4
-.s3:
-    in al, dx
-    mov ch, al                  ; CH = the CRTC index as found
-    mov al, 0x38
-    out dx, al
-    inc dx
-    in al, dx
-    mov cl, al                  ; CL = CRTC 38h as found
-    dec dx
-    mov al, 0x39
-    out dx, al
-    inc dx
-    in al, dx
-    mov bh, al                  ; BH = CRTC 39h as found
-    dec dx
-    mov ax, 0x4838
-    out dx, ax
-    mov ax, 0xA539
-    out dx, ax
-    mov al, 0x30
-    out dx, al
-    inc dx
-    in al, dx
-    mov bl, al                  ; BL = the chip ID
-    dec dx
-    mov al, 0x39
-    mov ah, bh
-    out dx, ax
-    mov al, 0x38
-    mov ah, cl
-    out dx, ax
-    mov al, ch
-    out dx, al
-    mov al, 3
-    cmp bl, 0x90
-    jb .more
-    cmp bl, 0xB0
-    jae .more
-.tv:
-    mov [vx_chip], al
-    jmp short .out
-.more:                          ; Tseng ET4000/W32: the segment select registers
-    mov dx, 0x03CD              ; are plain read/write bytes (3CDh, and 3CBh's
-    in al, dx                   ; bits 0 and 4), which no other VGA here has
-    mov bl, al                  ; BL = 3CDh as found
-    mov dl, 0xCB
-    in al, dx
-    mov bh, al                  ; BH = 3CBh as found
-    xor cx, cx                  ; CH accumulates every difference
-    mov al, 0x11
-    out dx, al
-    in al, dx
-    and al, 0x11
-    xor al, 0x11
-    or ch, al
-    mov al, 0
-    out dx, al
-    in al, dx
-    and al, 0x11
-    or ch, al
-    mov al, bh
-    out dx, al                  ; 3CBh back
-    mov dl, 0xCD
-    mov al, 0x55
-    out dx, al
-    in al, dx
-    xor al, 0x55
-    or ch, al
-    mov al, 0xAA
-    out dx, al
-    in al, dx
-    xor al, 0xAA
-    or ch, al
-    mov al, bl
-    out dx, al                  ; 3CDh back
-    mov al, 4
-    or ch, ch
-    jz .tv
-    mov dx, 0x6EEC              ; ATI Mach64: CONFIG_CHIP_ID's low byte, D7h on
-    in al, dx                   ; the GX (I/O select 1Bh at the 2ECh base)
-    cmp al, 0xD7
-    jne .out
-    mov al, 5
-    jmp short .tv
-.out:
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-vx_tvids    db 0x23, 0x33, 0x93, 0xD3, 0xE3
-%endif
-%endif
+%include "vesa/svgaprob.inc"
 
 vx_once_end:
 

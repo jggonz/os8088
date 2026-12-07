@@ -46,8 +46,7 @@ CPV_LEFT    equ CPW_W_PAGE + 29 ; db a test's seconds left, 0 = no test
 CPV_SKIND   equ CPW_W_PAGE + 30 ; db what ran before it: the kind...
 CPV_SCLS    equ CPW_W_PAGE + 31 ; db ...the VESA class...
 CPV_SARR    equ CPW_W_PAGE + 32 ; db ...the arrangement (0/1/2)
-CPV_CLS     equ CPW_W_PAGE + 33 ; 16 db: each record's class, bit 5 = 16 bits
-                                ;    a pixel; 0 = the record is no row
+CPV_CLS     equ CPW_W_PAGE + 33 ; 16 db: each record's class (VXC_*); 0 = no row
 CPV_ROWS    equ CPW_W_PAGE + 49 ; 17 db: the rows - a record, FFh = Auto
 %if CPV_ROWS + 17 > CPW_W_PAGE + CPW_W_PAGEN
   %error "cpw_vid: the page's state outgrew CPW_W_PAGE"
@@ -149,13 +148,32 @@ cpv_rbox:
     mov si, cpv_s_nolist
     cmp byte [es:CPV_NREC], 0
     je .c
-    mov si, cpv_s_vbe           ; ' VBE M.m, <mem> video memory'
-    call cpw_strcat
     push di
     mov cl, 0FFh
-    call cpv_info               ; AX = the version, DX = 64KB units
+    call cpv_info               ; AX = version (0 native), DX = 64KB, DI = name
+    mov si, di
     pop di
     push dx
+%ifdef VID_EXT
+    or ax, ax
+    jnz .vbe
+    push ds                     ; native SVGA (SPEC.md 120.28): chip name
+    mov ds, [vesa_row + DRVR_SEG]
+.sv:
+    mov al, [ds:si]
+    inc si
+    stosb
+    or al, al
+    jnz .sv
+    dec di
+    pop ds
+    jmp short .vcom
+.vbe:
+%endif
+    push ax
+    mov si, cpv_s_vbe           ; 'VBE M.m, <mem> video memory'
+    call cpw_strcat
+    pop ax
     push ax
     mov al, ah
     cbw                         ; (VBE's major and minor are small numbers:
@@ -165,6 +183,7 @@ cpv_rbox:
     pop ax
     cbw
     call cpw_utoa
+.vcom:
     mov si, cpv_s_comma
     call cpw_strcat
     pop ax
@@ -733,7 +752,6 @@ cpv_sclass:
     cmp bl, 0FFh
     je .ve
     mov cl, [es:bx + CPV_CLS]
-    and cl, 0xDF                ; (bit 5 is this page's, not the class's)
 .ve:
     cmp cl, [drv_cfg + CFG_VE]
 .r:
@@ -806,7 +824,7 @@ cpv_build:
     cmp byte [vid_kind], VID_VESA
     jne .k
     mov [es:CPV_RUN], ch
-.k:                             ; --- each record's class, bit 5 its 16 bits
+.k:                             ; --- each record's class (VXC_D15/D16 distinct)
     cmp bl, [es:CPV_NREC]
     jae .tabs
     mov cl, bl
@@ -814,23 +832,12 @@ cpv_build:
     jc .kz                      ; (a record that does not answer: no class,
     test cl, VXC_SET            ; so it is never a row)
     jz .kz
-    cmp ch, 16
-    jne .ks
-    or cl, 0x20
-.ks:
-    xor si, si                  ; the record that holds its class so far
+    xor si, si                  ; first record of each class wins
 .c:
     cmp si, bx
-    jae .put                    ; none: this one
-    mov al, [es:si + CPV_CLS]
-    xor al, cl
-    test al, 0xDF
-    jnz .cn                     ; another class (or no row)
+    jae .put
     cmp cl, [es:si + CPV_CLS]
-    jbe .kz                     ; as deep, and first: not this one
-    mov [es:si + CPV_CLS], bh   ; deeper: this one, and that one no row
-    jmp short .put
-.cn:
+    je .kz
     inc si
     jmp short .c
 .kz:
@@ -857,6 +864,7 @@ cpv_build:
                                 ; ...and their labels into cpv_tlab: All,
     mov bx, cpv_tlab            ; then 256, 32,768 and 65,536 in that order
     call .lab
+    mov si, cpv_s_t8            ; (cpv_s_tall is cpd_s_all, not beside t8)
     mov al, 1
 .td:
     mov cx, bx
@@ -930,9 +938,15 @@ cpv_dbit:
     or ah, ah
     jz .r
     mov cl, 4
-    shr ah, cl                  ; 1000 0 b5 b4: 8 (8 bits), 9 (15), 11 (16)
+    shr ah, cl                  ; bits 5:4: 0 (8bpp)->1, 1 (16bpp)->4, 2 (15bpp)->2
     and ah, 3
+    jnz .hi
     inc ah
+    ret
+.hi:
+    cmp ah, 1
+    jne .r
+    mov ah, 4
 .r:
     ret
 
@@ -1880,7 +1894,6 @@ cpv_rtext:
     or al, al
     jz .r
     mov ah, [es:bx + CPV_CLS]
-    and ah, 0xDF
     cmp ah, al
     jne .r
     mov si, cpv_s_mstart

@@ -788,9 +788,10 @@ class Vbe:
 def name(cl):
     if not cl:
         return "Auto"
+    bpp = 15 if cl & 0x20 else (16 if cl & 0x10 else 8)
     return "%dx%dx%d" % ((640, 720, 800, 1024)[cl & 3],
                          (400, 480, 600, 768)[(cl >> 2) & 3],
-                         16 if cl & 0x10 else 8)
+                         bpp)
 
 
 def attach(image, syms, want=0):
@@ -831,23 +832,26 @@ def leg_cycle(image, syms):
         names = [name(c) for c in seq]
         print("        walk: Auto -> " + " -> ".join(names))
         want = ["800x600x8", "640x480x8", "1024x768x8", "640x480x16",
-                "800x600x16", "1024x768x16", "Auto"]
+                "800x600x16", "640x480x15", "800x600x15", "1024x768x16", "Auto"]
         check(names == want, "attach %d: the Display page's cycle offers "
               "every class ONCE, in the card's order, and comes back to Auto "
-              "(SPEC.md 120.6)" % k)
+              "(SPEC.md 120.6, 120.28)" % k)
         # every class the walk names picks the record the walk meant
         for cl in seq[:-1]:
             card.put("vx_want", bytes([cl]))
             card.call("vx_select")
             o = card.w("vx_cur") - syms["vx_modes"]
             got = (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
-                   min(16, card.b("vx_modes", o + 8) + 1) // 8 * 8)
+                   card.b("vx_modes", o + 8))
             check("%dx%dx%d" % got == name(cl), "attach %d: class %s selects "
                   "%dx%dx%d" % ((k, name(cl)) + got))
-    # the class SYSTEM.CFG remembers survives a fresh attach
+    # the class SYSTEM.CFG remembers survives a fresh attach (16bpp and 15bpp)
     card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x10)
     check(cur == (800, 600, 16), "an attach asking 800x600x16 gets the 16bpp "
           "twin, not 113h's 15 (got %r)" % (cur,))
+    card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x20)
+    check(cur == (800, 600, 15), "an attach asking 800x600x15 gets the 15bpp "
+          "twin (got %r)" % (cur,))
 
 
 def main():

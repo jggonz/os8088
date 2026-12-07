@@ -12,7 +12,7 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
+  "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",
   "version": 8
  },
  "XM_ABI_VER": {
@@ -2911,6 +2911,13 @@
    "guard": "DRV_VER",
    "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
    "to": 14
+  },
+  {
+   "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",
+   "from": 8,
+   "guard": "VX_ABI_VER",
+   "reason": "SPEC.md 120.28: additive VXC_D15 class bit (bit 5) and VXV_INFO(0FFh) AX=0/DI=name for native SVGA without VBE",
+   "to": 8
   }
  ]
 }

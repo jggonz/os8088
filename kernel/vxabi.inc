@@ -71,16 +71,19 @@ VXV_PM      equ 0x43            ; kern_mega's alone (KERN-MEGA-PLAN 14.115):
                                 ; that predates it refuses the question and
                                 ; kern_mega keeps its VGA desktop
 VXV_INFO    equ 0x44            ; the wide Display page's read (SPEC.md
-                                ; 120.10): CL = 0FFh asks the CARD - out AX =
-                                ; the VBE version word, DX = video memory in
+                                ; 120.10, 120.28): CL = 0FFh asks the CARD -
+                                ; out AX = the VBE version word (0 = native
+                                ; SVGA, no VBE 1.2+), DX = video memory in
                                 ; 64KB units, CL = the offered count, CH = the
                                 ; running record's index, SI = the index Auto
-                                ; would pick; CL = i < count asks RECORD i -
-                                ; out AX = X, DX = Y, CL = its class byte (VXC_,
-                                ; the VE byte exactly), CH = its depth (8, 15
-                                ; or 16), SI = the KB its framebuffer needs,
-                                ; DI = the VBE mode number; CL >= count and not
-                                ; 0FFh: CF = 1. SI and DI are CLOBBERED.
+                                ; would pick, DI = (when AX = 0) offset of NUL
+                                ; chip name in VESA.DRV's segment; CL = i <
+                                ; count asks RECORD i - out AX = X, DX = Y,
+                                ; CL = its class byte (VXC_, the VE byte
+                                ; exactly), CH = its depth (8, 15 or 16),
+                                ; SI = the KB its framebuffer needs, DI = the
+                                ; VBE or native mode number; CL >= count and
+                                ; not 0FFh: CF = 1. SI and DI are CLOBBERED.
                                 ; ADDITIVE like VXV_PM, so VX_ABI_VER stays
 VXV_DAC16   equ 0x45            ; Force Color's live half (SPEC.md 120.15): at
                                 ; 8bpp load DAC 0..15 with the desktop's
@@ -112,7 +115,9 @@ VXC_SET     equ 0x80
 VXC_XMASK   equ 0x03            ; 0 = 640, 1 = 720, 2 = 800, 3 = 1024
 VXC_YSHIFT  equ 2               ; 0 = 400, 1 = 480, 2 = 600, 3 = 768
 VXC_YMASK   equ 0x0C
-VXC_D16     equ 0x10            ; set = 16 (or 15) bits a pixel, clear = 8
+VXC_D16     equ 0x10            ; set = 16 bits a pixel (fallback to 15 if no 16)
+VXC_D15     equ 0x20            ; set = 15 bits a pixel (SPEC.md 120.28.3)
+VXC_DMASK   equ 0x30            ; 00 = 8bpp, 10h = 16bpp, 20h = 15bpp
 
 ; ...and the four of each, as X/8 and Y/8, emitted by whoever decodes a class
 ; (the driver, and CTRL.DRV's Display page for its label) - one source

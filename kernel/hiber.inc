@@ -4932,9 +4932,11 @@ hbm_vxchk:
     cmp byte [vid_kind], VID_VESA   ; for the card to refuse
     jne .ret
 .ask:
-    mov cl, 0xFF                ; the card: CH = the running record's index
+    mov cl, 0xFF                ; the card: AX = VBE ver (0 native), CH = running
     call .info
     jc hbm_vxoff
+    or ax, ax                   ; native SVGA (SPEC.md 120.28): no 4F03h
+    jz .nat
     mov cl, ch                  ; ...and that record: DI = its VBE number
     call .info
     jc hbm_vxoff
@@ -4948,6 +4950,14 @@ hbm_vxchk:
     and bx, 0x3FFF              ; bits 0-13, the mode; 14/15: the LFB and
                                 ; no-clear flags
     jnz hbm_vxoff
+    ret
+.nat:
+    push bp
+    mov ah, 0x0F                ; current BIOS video mode -> AL
+    int 0x10
+    pop bp
+    cmp al, 0x03                ; BIOS text mode = mode lost across hibernate
+    je hbm_vxoff
 %endif
 .ret:
     ret

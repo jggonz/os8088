@@ -247701,6 +247701,79 @@ and DX = CS, `CP_VX_FSX`, then `VID_A_VESA` - no trampoline, no `VXV_PM`,
 and the image stays low (`drv_hi` returns at once with `[mega_on]` = 0).
 `CTRL.DRV`'s bytes only; kern_big's arm assembles to the same bytes.
 
+### 120.28 SVGA chips without a VBE BIOS (`drivers/vesa/vesa.asm`, `kernel/cpw_vid.inc`, `kernel/ctrl.inc`)
+
+**Premise.** Many ISA, VLB and MCA SVGA cards from 1988–1994 carry no VBE in
+their BIOS ROM (or only VBE 1.0/1.1, which §120.2.1 refuses). They still offer
+packed-pixel 8bpp and 15/16bpp modes at 640x400, 640x480, 800x600 and 1024x768
+through native BIOS mode calls and direct hardware bank-select registers. When
+`VESA.DRV`'s `DRVV_ATTACH` finds no VBE 1.2+ (or zero accepted VBE 1.2+ modes),
+it falls back to hardware identification across nine SVGA families and drives
+them through the same `VID_VESA` renderer and `vx_modes[]` table on `kern_big`,
+`kern_emu` and `kern_mega`.
+
+#### 120.28.1 Supported chip families and bank registers
+
+`vx_ident` probes non-destructively in real mode during attach (restoring every
+touched register when a probe declines) and assigns `[vx_chip]` (keeping
+§120.20's IDs 1–5 unchanged for `megabank.py`) plus `[vx_sub]`:
+
+| `vx_chip` | Family (ISA / VLB / MCA) | Detection | Native mode set | Bank register(s) (both R+W set to 64KB page) |
+|---|---|---|---|---|
+| 1 | Cirrus Logic GD54xx (`GD5402`–`GD5480`) | `SR06 = 12h`, `CR27` in `88h..BCh`; VRAM `SR0F & 98h` | `AH=00h` (`5Fh`/`5Ch`/`60h`, HiColor `66h`/`64h`/`67h`/`65h`/`74h`) | `GR09` (4KB or 16KB by `GR0B` bit 5; `GR0B` bit 0 cleared) |
+| 2 | Trident TVGA / TGUI (`8900B/C/CL/D`, `9000B`, `9400CXi`, `9440AGi`, `9660`/`9680`) | `SR0B` read ID (`03h/04h/23h/33h/93h/D3h/E3h`) + `SR0E` bit-1 inversion; VRAM `CR1F & 7` | `AH=00h` (`5Ch`/`5Dh`/`5Eh`/`62h`, HiColor `74h..79h`) | `GR0F` bit 2 set (`id >= 33h`): `3D8h`/`3B8h` (single bank `GR0F.0 = 0`); else New-Mode `SR0E` low nibble `XOR 2` |
+| 3 | S3 `86C911`–`Vision968` (`911`, `924`, `801`, `805`, `928`, `Vision864/964/868/968`) | `CR38 = 48h`, `CR39 = A5h`, `CR30` (`81h/82h/90h..B0h/C0h..C1h/D0h/E1h`); VRAM `CR36` | `AX=4F02h` (from VBE 1.0/1.1 mode list, incl. Orchid `205h`/`301h`) | `911/924`: `CR35` bits 3..0 (`CR31.0 = 1`); `801/805/928`: `CR35` + `CR51` bits 3..2; `Vision864+`: `CR6A` (8-bit) |
+| 4 | Tseng `ET3000` / `ET4000AX` / `ET4000W32` (`i`/`p`, ISA/VLB/MCA) | KEY (`3BFh=03h`, `3D8h=A0h`), `3CDh` R/W; `217Ah=ECh`+`3CBh` -> W32, `CR33` low nibble -> ET4000AX, else ET3000; VRAM `CR37`/`CR32` | 8bpp `AH=00h` (`2Fh`/`2Eh`/`30h`/`38h`); HiColor `AX=10F0h BL=mode` (+ `10F2h BL=02h` for 16bpp) | ET3000: `3CDh = 40h \| (b<<3) \| b`; ET4000AX: `3CDh = (b<<4) \| b`; W32: `3CDh` + `3CBh` bits 0,4 |
+| 5 | ATI Mach64GX (VBE direct bank on `kern_mega`, §120.20) | `6EECh == D7h` | VBE `4F02h` | `56ECh/56EEh` + `5AECh/5AEEh` |
+| 6 | Paradise / Western Digital (`PVGA1A`, `WD90C11`, `WD90C30`, `WD90C31`) | `GDC[0Fh] = 05h` unlock + `GDC[09h]` R/W; `CR31..37` `'WD90C11'/'30'/'31'`; VRAM `GDC[0Bh] & C0h` | `AH=00h` (`5Eh`/`5Fh`/`5Ch`/`60h`, HiColor `61h`/`62h`/`63h` + SC11487 `3C6h=C0h` for 16bpp) | `GDC[0Fh] = 05h`, `GDC[09h] = GDC[0Ah] = b << 4` (4KB units; `GDC[0Bh].3 = 0`) |
+| 7 | Oak `OTI-037C` / `OTI-067` / `OTI-077` | `3DEh` index/ID bits 7..5 (`2`/`4` = 067, `5` = 077) + `3DEh:11h` R/W; VRAM `3DEh:0Dh` | `AH=00h` (`53h`/`54h`/`59h`; OTI-077 HiColor `5Bh`/`5Ch` + SC11487 `3C6h = 80h/C0h`); `OTI[0Eh].7` cleared | `3DEh:11h = (b << 4) \| b` (high nibble write, low nibble read) |
+| 8 | ATI `18800` / `VGA Edge` / `28800` / `Mach8` / `Mach32` (ISA/VLB/MCA) | ROM `"761295520"` at `C000:0031` or `C000:0035` (Mach32 MCA), ext port `[C000:0010]` (fallback `1CEh`), rev char `[C000:0043]` (`1`/`2`=18800, `4`/`5`=28800/Mach8, `a`/`b`=Mach32) | `AH=00h` (`61h`/`62h`/`63h`/`64h`, HiColor `72h`/`73h`), each mode gated by ATI BIOS query `INT 10h AH=12h AL=mode BX=5506h BP=FFFFh` (`BP != FFFFh`) | `1CEh:BEh.3 = 0`; 18800: `B2h = (b<<5)\|(b<<1)`; 28800/Mach8: `B2h` 4-bit R+W; Mach32: `B2h` + `AEh` bits 3..0 |
+| 9 | Video 7 / Headland `HT2xx` (`GC205`, `HT208`/1024i, `HT209`/VRAM II/Radius MCA, `HT216`, `HT216-32` VLB) | `AX=6F00h` (`BX='V7'`), `SR06 = EAh`, `SR8F:SR8E` ID (`<7152h` = 1024i, `7152h` = VRAM II/Radius, `>=77xxh` = HT216); VRAM `AX=6F07h` (`AH & 7Fh` in 256KB units) | `AX=6F05h BX=mode` (`66h`/`67h`; `HT209+` adds `69h`/`6Ah`, HiColor `70h`) | Universal Mode 0 (`SR06 = EAh`): `SR F9h` bit 0, `3C2h` bit 5, `SR F6h` bits 3..0 (`((b>>2)&3)*5`, bits 7..4 kept, bit 6 set) |
+| 10 | Realtek `RTG3105` / `RTG3106` | `3D6h`/`3D7h` low nibble R/W + `CR1A` (`40h`/`80h`) + `GR0C.2`; VRAM `CR1E & 3` | `AH=00h` (`25h`/`26h`/`27h`/`28h`) | `[vx_crtp]+2` (`3D6h`/`3B6h`) = read bank, `+3` (`3D7h`/`3B7h`) = write bank |
+
+Cards with no 8bpp SVGA modes in ROM (`OTI-037C` 256KB, `GD5401` 256KB) and
+plain IBM VGA/EGA/CGA/Hercules/MCGA leave `[vx_nmodes]` = 0 and refuse attach
+with `DRVE_HW`. (Emulator note: 86Box's `vid_ati18800.c` omits
+`svga.packed_chain4 = 1`, which stripes 8bpp modes on `ati18800`/`ati18800w`
+in 86Box while `ati28800`/`mach8`/`mach32` set it; real 18800 silicon uses
+packed Chain-4 via `1CEh:B0h`.)
+
+#### 120.28.2 Banking, `kern_mega`, `FSXM_VBE8` and Hibernate
+
+- **Banking.** When `[vx_native]` is 1, `vx_setwin` calls `[vx_bkw]` directly in
+  both real mode (`kern_big`/`kern_emu`) and protected mode (`kern_mega`), with
+  no `int 10h` bank calls. Every writer saves and restores any VGA index port it
+  touches so the mouse ISR cannot corrupt an interrupted primitive. On
+  `kern_mega`, `VXV_PM` skips the `dispi`/`vx_bkchk` probes when `[vx_native]`
+  is 1 because `[vx_bkw]` is already active.
+- **`VXV_FSX` (`FSXM_VBE8`).** Refused (`CF = 1`) when `[vx_native]` is 1,
+  because `FSXM_VBE8`'s contract (§120.16) tells packages to call `int 10h
+  AX=4F05h`, which does not exist without VBE.
+- **Hibernate (`hbm_vxchk`, §120.13).** `VXV_INFO` (`CL = 0FFh`) answers
+  `AX = 0` when `[vx_native]` is 1 (and `DI` = offset of the NUL-terminated
+  chip name in `VESA.DRV`'s segment, additive). On wake, `hbm_vxchk` skips
+  `4F03h` when `AX = 0` and verifies via `int 10h AH=0Fh` that the card left
+  text mode (`AL != 3`).
+
+#### 120.28.3 Resolution and colour-depth selection in the Control Panel
+
+- **15bpp class bit (`VXC_D15 = 0x20`).** `kernel/vxabi.inc`'s class byte adds
+  bit 5 (`VXC_D15`) beside bit 4 (`VXC_D16`), giving three distinct colour-depth
+  codes: `00` = 8bpp (256 colours), `10h` = 16bpp (65,536 colours; falls back to
+  15bpp when a card offers only 15bpp at that resolution), `20h` = 15bpp (32,768
+  colours). Every offered `(resolution, depth)` record is now directly
+  selectable and rememberable in `SYSTEM.CFG`'s `CFG_VE` byte without 16bpp
+  hiding 15bpp.
+- **Wide Control Panel (`kernel/cpw_vid.inc`).** The Modes table lists every
+  8bpp, 15bpp and 16bpp mode offered by the VBE or native SVGA card, with filter
+  tabs (`All`, `256`, `32,768`, `65,536`), Apply, Test... (Keep/Revert) and
+  Use mode at startup. In the Running mode box, when `VXV_INFO(0FFh)` answers
+  `AX = 0`, the driver's NUL chip name (`[vesa_row+DRVR_SEG]:DI`) is shown in
+  place of `VBE M.m` (e.g. `Tseng ET4000, 1 MB video memory`).
+- **Compact Control Panel (`kernel/ctrl.inc`).** Clicking the selected `Vesa`
+  row cycles every offered `(resolution, depth)` (`VXV_NEXT`) and `cp_vid_vxlabel`
+  renders `x8`, `x15` or `x16` accurately; `Set Primary` applies the mode live.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device

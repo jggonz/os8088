@@ -5715,6 +5715,9 @@ cp_vid_vxlabel:
     mov ax, [vid_vxrow + 14]     ; the live cw...
     mov bx, [vid_vxrow + 16]     ; ...ch...
     mov cx, [vx_bpp]            ; ...and depth
+    test byte [vx_class], VXC_D15
+    jz .put
+    dec cx                      ; 15bpp (published as 16)
     jmp short .put
 .class:
     mov bl, cl                  ; the class byte, decoded as the driver does
@@ -5733,10 +5736,17 @@ cp_vid_vxlabel:
     shl bx, 1
     shl bx, 1
     shl bx, 1                   ; BX = the height
+    mov ch, 8
+    test cl, VXC_D15
+    jz .c16
+    mov ch, 15
+.c16:
     test cl, VXC_D16
-    mov cx, 8
-    jz .put
-    mov cx, 16
+    jz .cdone
+    mov ch, 16
+.cdone:
+    mov cl, ch
+    xor ch, ch
 .put:
     call .decx                  ; W
     mov ax, bx
