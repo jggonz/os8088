@@ -3605,6 +3605,56 @@ dos_psp_make:
                                     ; fields, in the same order as before)
     mov word [es:di+0x00], 0x20CD   ; INT 20h, so a .COM that plain `ret`s
                                     ; lands here and terminates
+
+    ; --- an .EXE's block is cut to what its header asked for FIRST --------
+    ; (SPEC.md 96.8.4): dos_exe_setup sized it, and the program's MCB exists
+    ; by now on all three paths. PSP:0002 and the CP/M size at PSP:0006 both
+    ; follow the cut, so it is made before either is written: cut after
+    ; them, 0006h still said the whole block and a program sizing itself
+    ; from it wrote into the remainder the cut had freed. A .COM's stack
+    ; word is put down here too, under the same one test: it is above
+    ; PSP:00FF, so no field below can land on it.
+    cmp byte [dos_isexe], 0
+    je .comsp
+    mov bx, [dos_exe_fit]
+    or bx, bx
+    jz .uncut
+    call dos_mcb_resize             ; ES = the PSP = the block
+    jc .uncut
+    mov [dos_ldpara], bx
+    jmp short .uncut
+
+    ; --- the stack, AND ONLY A .COM HAS ONE HERE (SPEC.md 96.3.1) ------------
+    ; An .EXE brings its own SS:SP out of its header and DOS does not touch
+    ; it. This ran for both kinds, and for an .EXE `PSP:FFFC` is not a stack
+    ; top - it is **64KB into the program's own image**, so every .EXE bigger
+    ; than that had two bytes of itself zeroed at load.
+    ;
+    ; Test Drive III is 137,845 bytes and the word landed in the middle of a
+    ; routine: `mov [0B85Eh], bh` became `mov [0005Eh], bh`, which is two
+    ; bytes shorter, so every instruction boundary after it moved - and three
+    ; instructions later the 8086 met `C0`, an UNDOCUMENTED alias for `RET
+    ; imm16`, which popped a byte pair as an address and added 2274h to SP.
+    ; The program ran for two minutes before reaching that routine, and what
+    ; the field saw was a freeze at the menu.
+.comsp:
+    mov ax, [dos_ldpara]            ; a .COM gets SP at the top of its own
+    cmp ax, 0x1000                  ; 64KB when the block holds one, and the
+    jb .small                       ; top of the block when it does not
+    mov bx, 0xFFFE
+    jmp short .sp
+.small:
+    mov cl, 4
+    shl ax, cl
+    xchg ax, bx                     ; (AX is dead from here: one byte)
+    dec bx
+    dec bx
+.sp:
+    dec bx                          ; ...and the 0 word DOS pushes, which is
+    dec bx
+    mov [dos_prgsp], bx             ; the offset half of that PSP:0000 return
+    mov word [es:bx], 0
+.uncut:
     mov ax, es                      ; = [dos_ldpsp], a byte shorter
     add ax, [dos_ldpara]
     mov [es:0x02], ax               ; the paragraph past the block - mechanism 1
@@ -3734,53 +3784,6 @@ dos_psp_make:
     mov di, 0x6C                    ; tail parses to drive 0 and eleven
     call dos_fcb_arg                ; blanks, not to zero (96.21.6). An EXEC's
                                     ; child takes its block's instead
-
-    ; --- the stack, AND ONLY A .COM HAS ONE HERE (SPEC.md 96.3.1) ------------
-    ; An .EXE brings its own SS:SP out of its header and DOS does not touch
-    ; it. This ran for both kinds, and for an .EXE `PSP:FFFC` is not a stack
-    ; top - it is **64KB into the program's own image**, so every .EXE bigger
-    ; than that had two bytes of itself zeroed at load.
-    ;
-    ; Test Drive III is 137,845 bytes and the word landed in the middle of a
-    ; routine: `mov [0B85Eh], bh` became `mov [0005Eh], bh`, which is two
-    ; bytes shorter, so every instruction boundary after it moved - and three
-    ; instructions later the 8086 met `C0`, an UNDOCUMENTED alias for `RET
-    ; imm16`, which popped a byte pair as an address and added 2274h to SP.
-    ; The program ran for two minutes before reaching that routine, and what
-    ; the field saw was a freeze at the menu.
-    cmp byte [dos_isexe], 0
-    jne .exefit
-    mov ax, [dos_ldpara]            ; a .COM gets SP at the top of its own
-    cmp ax, 0x1000                  ; 64KB when the block holds one, and the
-    jb .small                       ; top of the block when it does not
-    mov bx, 0xFFFE
-    jmp short .sp
-.small:
-    mov cl, 4
-    shl ax, cl
-    xchg ax, bx                     ; (AX is dead from here: one byte)
-    dec bx
-    dec bx
-.sp:
-    dec bx                          ; ...and the 0 word DOS pushes, which is
-    dec bx
-    mov [dos_prgsp], bx             ; the offset half of that PSP:0000 return
-    mov word [es:bx], 0
-    jmp short .nostk
-.exefit:
-    ; --- ...and an .EXE's block is cut to what its header asked for --------
-    ; (SPEC.md 96.8.4): dos_exe_setup sized it, and the program's MCB exists
-    ; by now on all three paths. PSP:0002 follows the cut.
-    mov bx, [dos_exe_fit]
-    or bx, bx
-    jz .nostk
-    call dos_mcb_resize             ; ES = the PSP = the block
-    jc .nostk
-    mov [dos_ldpara], bx
-    mov ax, es
-    add ax, bx
-    mov [es:0x02], ax
-.nostk:
     pop es
     pop di
     jmp dos_popa_4                  ; the shared epilogue (96.54.8)
@@ -4467,6 +4470,10 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     jc .fherr0
     jmp .fhok
 .fhrdev:
+    mov bx, [bp-10]                 ; the PROGRAM's handle: a CLOSED slot
+                                    ; comes back as its index, and handle
+                                    ; 5's is 0 - which is not stdin. A
+                                    ; closed one is refused with 6, as DOS's
     or bx, bx                       ; STDIN reads a LINE (SPEC.md 96.7.4.1)
     jz .rdstdin
     cmp bx, DOS_FH0                 ; a DEVICE handle: stdout and stderr
@@ -6046,20 +6053,33 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     ; answers 80C0h, handle 4 is PRN and answers A0C0h - bit 13 is the
     ; printer's "output until busy" - and only 0, 1 and 2 are the console's
     ; 80D3h. A C runtime classifies all five at start-up, so telling it the
-    ; printer is a console is a wrong answer it keeps.
-    mov dx, 0x80D3
-    cmp bx, 3
-    jb .ioc_done                    ; 0, 1, 2: the console
-    mov dx, 0x80C0
-    je .ioc_done                    ; 3: AUX
-    mov dx, 0xA0C0                  ; 4: PRN
-    jmp short .ioc_done
+    ; printer is a console is a wrong answer it keeps. Each is the DEVICE
+    ; .dupsrc makes its copy (BH = 0 off the compare), so the two share a
+    ; table and a dup answers what its original does.
+    push bx                         ; (.ioc_fok's two pops)
+    push si
+    mov bl, [.dstab + bx]
+.ioc_dev:
+    ; A DEVICE answers its device's word (SPEC.md 96.11.13): a dup of handle
+    ; 1 is CON and must say so, or a runtime's isatty() is false for it.
+    ; BX = the DOS_DEV_* code, and the program's BX is on the stack.
+    shl bx, 1
+    mov dx, [.ioc_devw + bx]
+    jmp short .ioc_fok
+.ioc_devw:                          ; by DOS_DEV_* code
+    dw 0x80D3                       ; CON, as handles 0-2
+    dw 0x8084                       ; NUL: bit 2, the null device
+    dw 0xA0C0                       ; PRN, as handle 4
+    dw 0x80C0                       ; AUX, as handle 3
 .ioc_file:
     push bx                         ; dos_fh_slot spends BX and SI, and both
     push si                         ; are the program's here - and SI STAYS
     call dos_fh_slot                ; alive across the reads below, which is
     jc .ioc_fbad                    ; what the two fixes here both needed
-    mov dl, [si+FH_VOL]             ; **THE HANDLE'S OWN DRIVE, NOT DOS'S**
+    mov bl, [si+FH_VOL]             ; (BH = 0: BX is the slot's index)
+    test byte [si+FH_FLAGS], FHF_DEV ; a DEVICE has no drive, and FH_VOL is
+    jnz .ioc_dev                     ; its code (SPEC.md 96.11.7)
+    mov dl, bl                      ; **THE HANDLE'S OWN DRIVE, NOT DOS'S**
     and dl, 0x3F                    ; (SPEC.md 96.7.1.2). Bits 0-5 are the drive
     xor dh, dh                      ; the FILE is on and [dos_vol] is where the
                                     ; PROGRAM is standing; they are the same
@@ -6257,8 +6277,11 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     call dos_tty
     jmp short .bi_key
 .bi_ext:
-    call dos_getkey                 ; an extended key's scan: not ours
-    jmp short .bi_key
+    mov [dos_kpend], bh             ; an extended key's scan: not ours, and
+    jmp short .bi_key               ; DROPPED rather than read - Ctrl-Break's
+                                    ; 0000 owes none, and a read would wait
+                                    ; for the NEXT key and eat it. (BH is 0:
+                                    ; BX counts what fits a 255-byte line)
 .bi_bell:
     mov al, 7
     call dos_tty

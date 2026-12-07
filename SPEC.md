@@ -191310,8 +191310,11 @@ console and the ROM teletype both see them), **BS** rubs one out with BS,
 blank, BS, **Esc** rubs out the whole line, a full line rings `07h` and takes
 nothing, and **CR** is stored, echoed WITHOUT a line feed - DOS's own echo, and
 what a program that prints its own LF expects - and ends the call with the
-count at `[DX+1]`. An extended key is read and dropped. DOS's F1-F5 template
-keys are not served; neither is Ctrl-C inside the line. `AH=0Ch` with
+count at `[DX+1]`. An extended key is dropped: the line editor clears the owed
+scan in `dos_kpend` rather than reading it, because Ctrl-Break's `0000h` also
+arrives as `AL = 0` and owes none - a read there waited for the NEXT key and
+threw it away. DOS's F1-F5 template keys are not served; neither is Ctrl-C
+inside the line. `AH=0Ch` with
 `AL = 0Ah` flushes and then is this call, as DOS's is.
 
 **`dos_getkey` dropped half of every extended key.** The ROM answers an arrow
@@ -192360,7 +192363,10 @@ verbs print almost nothing, so quietly dropping `> FILE` would be
 indistinguishable from honouring it right up until somebody read the file and
 found it missing — §96.22's shape exactly, an answer of the wrong *kind*
 rather than a refusal. `> NUL`, which is what shelling-out code actually
-writes, sets a quiet flag and costs nothing.
+writes, sets a quiet flag and costs nothing. **An input redirection `<`
+refuses whatever its target**, `NUL` included: stdin is the cooked line editor
+(§96.7.4.1) and nothing records a redirection for it, so an accepted
+`PROG < NUL` ran the program reading the keyboard instead of end of file.
 
 **Whether a destination is a folder is asked of the DISK, not of the string.**
 `copy *.* C:\PRINCE` means *into* `PRINCE` if `PRINCE` is a directory and
@@ -194859,12 +194865,17 @@ So `dos_exe_setup` now sizes the block DOS's way: PSP + image + the larger of
 `e_minalloc` and `e_maxalloc` (`dos_exe_fit`), when that is LESS than the
 block it was given, and 0 - all of it - otherwise, which is every `FFFFh`
 program unchanged. `0`/`0` is "load high" and keeps everything too. The cut is
-made at the foot of `dos_psp_make`, because that is the one point every launch
+made in `dos_psp_make`, because that is the one point every launch
 path - DOS.O88's, `kern_dos`'s, and an `AH=4Bh` child's - reaches after the
 program's MCB exists: `dos_mcb_resize` splits a free block off the top, and
-`PSP:0002` and `[dos_ldpara]` follow it. A program that wants its memory back
-grows into that free neighbour with `AH=4Ah`, which §96.9.2's join already
-serves.
+`[dos_ldpara]` follows it. **It is made before any memory field is written**,
+so `PSP:0002` and the CP/M size at `PSP:0006` (and the `CALL 5` segment at
+`PSP:0008` derived from it, §96.21.4) all describe the cut block. Made at the
+routine's foot, after them, `0006h` still said the whole block (up to
+`FEF0h`) while `0002h` said the cut, and a program sizing itself from `0006h`
+wrote into the remainder its own `AH=48h` or a child was then handed. A
+program that wants its memory back grows into that free neighbour with
+`AH=4Ah`, which §96.9.2's join already serves.
 
 `tests/dostrap/maxal.asm` (row `dosmaxal`) is SORT's header by hand. IBM DOS
 3.30 answers its `PSP:0002` as **6Eh** paragraphs above the PSP and this DOS
@@ -196098,7 +196109,13 @@ pair it meets first goes through one of the two paths above.
 **A standard handle (0 to 4) duplicates as the DEVICE it is** - a §96.11.7
 device record: 0, 1 and 2 are `CON`, 3 is `AUX`, 4 is `PRN`. So a C runtime's
 `dup(1)` writes to the screen. Such a copy reads as `CON` opened by name does,
-end of file, not stdin's cooked line (§96.7.4.1).
+end of file, not stdin's cooked line (§96.7.4.1). **`AH=44h AL=00h` on any
+device record answers its device's word**, not a drive: `CON` `80D3h`, `NUL`
+`8084h`, `PRN` `A0C0h`, `AUX` `80C0h` - one table indexed by the `DOS_DEV_*`
+code, which the five standard handles reach through the same `.dstab` the
+copy is made from, so a copy and its original cannot answer differently
+(§96.22.1). Answered from `FH_VOL`'s drive bits, `dup(1)` said `0040h`, a file
+on drive 0, and a runtime's `isatty()` on the copy was false.
 
 **`46h`'s destination must be a FILE handle**, 5 or above: `CX` = 0..4 is
 refused with 6. Those five are the console and the ROM here (§96.11), not
