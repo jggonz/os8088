@@ -3302,6 +3302,9 @@ in_focusmark equ in_art_seg + 2
 in_face_end equ in_focusmark + 1
 in_tbuf      equ in_face_end                    ; setup-type.inc's heading band
 in_type_end  equ in_tbuf + INT_STRIDE * INT_ROWS
+%if INT_STRIDE * INT_ROWS < 512                 ; drivers.inc's VBE probe
+  %error "int 10h AX=4F00h's 512 bytes exceed in_tbuf"
+%endif
 ; --- ...and what used to be zeroes in the IMAGE: the same bytes, loaded as
 ; nothing (SPEC.md 20.4's bss), every launch starting them at 0 as before
 in_items    equ in_type_end                     ; 5 words, RD_ITEMS (the
