@@ -298,7 +298,8 @@ def main():
         check(False, "the PROPS part: " + pr, "REGULUS-SPEC 11.6")
     eq(len(rows), len(rrmodel.PROP_IDS), "the PROPS part: every prop read back")
     check(len(part) + K["RR_LOAD_ROOM"] <= K["RRP_KB"] * 1024
-          and K["RRP_OFF"] + K["RRP_KB"] * 1024 == K["RR_MODELS_KB"] * 1024,
+          and K["RRP_OFF"] + K["RRP_KB"] * 1024 + K["RR_ARTB_KB"] * 1024
+          == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)
           "the PROPS part (%d bytes) fits MODELS above RRP_OFF with the "
           "loader's room" % len(part))
     built_p = open(os.path.join(t.dir, "rrgen", "rrprops.bin"), "rb").read()

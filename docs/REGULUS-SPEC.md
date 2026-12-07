@@ -4561,6 +4561,12 @@ KESTREL's REFINERY now model 24).
 
 ## 13. The cockpit and its instruments (VID)
 
+*Amended by the cockpits' part 1 (`RR_ABI` 41, 13.2.1): the art is the picked
+ship's, composed at run entry into MODELS' art buffer; the layout is the
+owner's approved mock-ups'; ARMOUR is a third gauge; the routing is one
+URGENT field of three words; the status strip carries credits, the system
+and the place, and cargo; FPS is on demand (F12 / F7).*
+
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a three-cell text instrument `TS_ROUTE` (`BAL`, `SHD`, `WPN`) from a byte FLT's FRAME publishes, placed by `tools/rrpanel.py` beside the energy gauge (19.2, 19.12); H2.
 
 The 3D view is a rectangle of the screen (8.1); the rest is the cockpit: a
@@ -4677,10 +4683,128 @@ skipped:
 | UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
 | ROW | `FF` r | at a row's start: the whole row is the row r up |
 
-The assets ride INSIDE the module's image (VIDH: Hercules' 3,347 bytes,
-VIDC: the CGA's 1,064; VP: mode 0Dh's four planes, 2,764), so a real-mode
-bracket on kern_mega needs no file read to draw them (6.3). The PORTRAITS do
-not: they are data, the ART in TABLES (13.5).
+The assets rode INSIDE the module's image until the cockpits' part 1 (VIDH:
+Hercules' 3,347 bytes, VIDC: the CGA's 1,064; VP: mode 0Dh's four planes,
+2,764). Since then the stream is the picked SHIP's, composed at run entry
+into MODELS' art buffer (13.2.1), and VID's images carry no art. The
+PORTRAITS are data too, the ART in TABLES (13.5).
+
+#### 13.2.1 The ships' cockpits, composed at run entry (part 1, `RR_ABI` 41)
+
+The owner (2026-12-07): *"start the cockpit build with the recommended
+scheme"* - one LAYOUT for all eight ships (WREN, KITE, CORSAIR, MASTIFF,
+PILGRIM, ATLAS, LANTERN, MAGPIE: rrship's class order), each ship its own
+ART only: its panel faces and canopy metal (`P.<ship>`, `F.<ship>`, its
+canopy dither on every adapter: factions colour NPC ships, never the
+cockpit) and its shapes in the free places (`ship_lo`, `strip_lo`,
+`ship_herc`, the bow wells' shapes). The approved layout (the mock-ups'
+revision 2, "combined3"): the strip's white top line gone and its text
+centred (rows 1-5) on CGA and VGA; Hercules' bevelled bow wells (credits,
+SYSTEM - PLACE, cargo); the message line's text a row up and the lower
+panels two rows down; the lower panels 8 px in (16 on Hercules); OWN's
+gauges down 4 and the HIT lamp three rows under a gap; TGT's gauges one
+CGA byte right (OWN mirrored); ARMOUR a third gauge in each well (S A H);
+the routing one field of three words; FPS off the panel.
+
+**THE 8x8 TILE RULE.** A material's pixel at (x, y) is its pixel at
+(x & 7, y & 7) on every adapter (`rrpanel._pv` is handed nothing else):
+the Hercules' 8x4 patterns, the CGA's Bayer levels, mode 0Dh's roles, and
+each ship's SEAM textures over its surfaces (`_tex`: WREN's drips, MASTIFF's
+plates and MAGPIE's patchwork redrawn on the 8x8 grid, revision 5). A
+material IS eight rows of card bytes (`tile`: Hercules 8, the CGA 16, mode
+0Dh 32, plane by plane).
+
+**THE OPS.** `rrpanel.Canvas` records every outermost drawing call as it
+draws (a guard - ship art lands on surfaces only - clips the record too);
+`compile_ops` turns each into the composer's ops, whichever is fewer bytes:
+
+| op | bytes | draws |
+|---|---|---|
+| 00 END | | |
+| 01 RECT | dw x, y, w, h, db m | a rectangle |
+| 05 RECTS | db m, dw x, y, db w-1, h-1 | one of 256 at most |
+| 02 SPANS | db m, dw y0, db n, dw x0, x1, (n-1) x db dx0, dx1 | a run a row, its ends moved by signed bytes |
+| 03 RUNS | db m, dw y, db k, k x (dw x0, db len-1) | k runs on a row |
+| 04 PATH | db m, dw x, y, db n, nibbles | a pixel, then n steps to a neighbour, two a byte |
+| 07 TRAP | db m, dw y0, db n, dd x0, x1, dx0, dx1 | n rows whose ends are 16.16 lines (a polygon's edges) |
+| 06 REPEAT | db k, dx, dy | the op before, k more times, a step on each |
+| 08 MIRROR | dw back | the ops from `back` bytes before, again, every span mirrored (x -> w - 1 - x): the Hercules' side glass and struts are one side's ops |
+
+`m` is the part's material number (254 / 255 the ship's panel and frame
+slots). THE CHECK, every build: for every ship and adapter, the ops drawn
+as the guest draws them (`ck_draw`) are the Canvas's picture - so nothing
+in the art is outside a material's tile - and each stream decodes to its
+card; `--emit` prints each ship's RESIDENT bytes (its stream) per adapter.
+
+**THE PARTS.** `apps/regulus/rrckp.asm`, assembled twice - `rrckl.bin` (the
+CGA and mode 0Dh: one layout list) and `rrckh.bin` (Hercules) - is the
+part table's rows 34 and 35: a header ('RR', 'L'/'H', 1, its size, the
+entry), the code (the raster and the encoder, about 1.9KB), the eight ships'
+tiles, layout and ops (`build/rrgen/rrckl.inc`, `rrckh.inc`). NOT a module:
+at the door (`rr_ckld`, after the ART) the spine reads this machine's into
+SLOT M4 - STN's, empty in every mode that shows the cockpit - when the art
+buffer is not this format's or the bracket asked (`rr_ckreq`), STN unloaded
+first if it is there (a mode that wants it loads it again). The slot is
+sized for it (`rrbudget.layout`: the composers are M4's occupants too).
+
+**COMPOSING.** At a mode set that shows the cockpit (`RRMF_VSET`), between
+the kernel's mode set and VID's SETUP, `rr_ckpose` compares MODELS' art
+buffer key (80h | the format << 3 | the ship) with the ship flown
+(`RRSN_PLAYER`: a run's `RRSH_CLASS`, Quick Skirmish's YOU row, the attract
+demo's recording); a different one has the composer (far-called through
+slot M4's own code segment, the pointer on the stack: CS is never read)
+draw the ship - on the card (Hercules) or in a RAM canvas a plane at a time
+(the CGA and mode 0Dh: COMPOSE's frame, idle before a mode's first frame,
+left black) - and encode it into the buffer, the key written last. VID's
+SETUP then expands it as at any mode set. No composer in slot M4 (STN came
+and went: a ship bought at a station) - the RETURN DOOR reads it. The
+encoder is `rrpanel.encode` decision for decision: UP and ROW look at the
+twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
+for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
+the row r up) is new in VID's and VP's decoders.
+
+**THE BUFFER** is MODELS from `RR_ARTB_OFF` (past the PROPS' room, 28,672),
+`RR_ARTB_KB` 5: one ship's stream, this format's. MODELS grew 28 -> 33KB;
+no module owns it, so no load zeroes it and a return door keeps the
+cockpit. Caching all eight later is a data change: the buffer's size and
+the key's lookup, not the scheme.
+
+**The instruments** (13.3): ARMOUR (`SRC` `RP_DV+4` / `+8`: `RRSX_PARM`,
+`RRSX_EARM` against `ARMOUR_MAX` 192, fixed - a degrading armour would move
+it as hull does; the target's empty with no target); `TS_ROUTE` all three
+words with the routed one INVERSE (bit 7 of a cell, 13.4), URGENT (the
+fourth, `NURGENT` 4: `vid_ukey` compares `RRSX_ROUTE` too, so a press is
+drawn in the next pass) - and while the console form covers the left block
+the urgent pass counts it out (`vid_cons`), so the form is never drawn
+over; it is drawn when the form gives the block back; `TS_CRED` (the run's
+credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
+` - ` and the local object's under `RRSIF_LOCAL`, centred in 20 cells),
+`TS_CARGO` (the hold's cells used / the class's cells); `TS_FPS` at the top
+right while `RRDF_FPS` (F12, or F7 on the 83-key keyboard: the spine, off
+the key map's press) - the metal under its cells saved before its first
+draw and put back when it goes off (`vid_fpsio`, every page).
+
+**Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
+XT's VGA, all 4.77 MHz; disk and bytes from the build):
+
+| | CGA | VGA (mode 0Dh) | Hercules |
+|---|---|---|---|
+| resident art, worst ship / average (`rrpanel --emit`) | 2,115 / 1,645 | 4,192 / 2,880 | 4,565 / 3,843 |
+| the same before (one cockpit, in VID's image) | 1,064 | 2,764 | 3,347 |
+| the composer part, packed on disk (lz4) | 5.7 KB (with VGA) | | 7.6 KB |
+| run entry: the composer, CORSAIR / PILGRIM | 1.92 / 2.81 s | 5.73 s / - | 4.61 / 5.86 s |
+| the predicted run entry (the mock-ups' revision 5) | 0.4 s | 0.7 s | 1.3-1.5 s |
+
+The run entry is 4-5x the prediction: the raster's span loop (a row of a
+rectangle is ~40 instructions of setup before its stores, and the layout
+paints the console whole before the panels cover it) and the encoder's UP
+search are the time; a rectangle's own row loop and occlusion culling on
+the host are the next steps (not done). Slot V 15 -> 12KB (VIDH 10,673 ->
+7,526 bytes of image, VIDC 8,058 -> 7,192, VP 9,995 -> 7,429; bss +518 /
++262 / +518: eight more instruments' caches), MODELS +5KB: the launch claim
++2KB (281 -> 283KB with the merged spine). All 24 streams byte for byte
+the host's under Unicorn (`tools/rrckemu.py`) and on MartyPC
+(`regulusckart`).
 
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
@@ -12160,11 +12284,15 @@ cells that changed, as runs of one attribute (`st_tput`); one put
 source at any pixel x, the format's row routine chosen once (1bpp: AND/XOR;
 CGA: a nibble's mask by table, AND/XOR; mode 0Dh: SET/RESET through two
 disjoint bit masks, the paper's and the ink's, all four planes a write).
-The grid area is put a ROW at a time (`st_mblit`: the hull's bits in its
-pattern - 25% dots on Hercules, a checker on CGA, flat navy on mode 0Dh -
-on black, the cells' rectangles left unwritten), rows alike put as one; the
-hull's polygons are walked as EDGES by addition (`st_edges`); the frames'
-lines and the cells' interiors are puts of their own. Everything is drawn
+The grid area is put a ROW at a time as RUNS straight from intervals
+(`st_hrow`: the hull's pattern - 25% dots on Hercules, a checker on CGA,
+flat navy on mode 0Dh - on black, the cells' rectangles left unwritten; a
+lattice band's runs made once, `st_band`; the row's hull intervals merged
+and split into them; each run's end columns read, modified and written by
+mask, the columns between stored whole - `st_put`); the hull's polygons
+are walked as EDGES by addition (`st_edges`); the frames' lines (in the
+rows on CGA and Hercules, where their ink is the hull's) and the cells'
+interiors are puts of their own. Everything is drawn
 on page 0 and the DIRTY RECTANGLE copied to page 1 (a cursor move copies
 its two cells and its line). **At the join** STN adopts nothing of SHL's
 code (it is not shared); a shared row-table putter would replace `st_tput`
@@ -12181,40 +12309,59 @@ STN's image, read with it, never resident.
 WREN 6 cells / ATLAS 28; the open is `st_open`, a cursor move `st_key` on
 an arrow, the close `st_close` to the end of the first whole SYSTEM frame,
 sound service included). First build -> after the speed pass of
-2026-12-07:
+2026-12-07 -> with the hull's rows as runs (the same day, `meas` of the
+same scenario; the station open was not re-taken):
 
 | | CGA | Hercules | VGA |
 |---|---|---|---|
-| inventory open, WREN | 764 -> **671** ms | 1,312 -> **1,268** | 865 -> **871** |
-| inventory open, ATLAS | 1,148 -> **944** | 1,686 -> **1,534** | 1,173 -> **1,179** |
+| inventory open, WREN | 764 -> 671 -> **628** ms | 1,312 -> 1,268 -> **1,087** | 865 -> 871 -> **723** |
+| inventory open, ATLAS | 1,148 -> 944 -> **942** | 1,686 -> 1,534 -> **1,475** | 1,173 -> 1,179 -> **1,079** |
 | station open, WREN / ATLAS | 746 / 1,128 -> **648 / 918** | 1,296 / 1,671 -> **1,254 / 1,516** | 843 / 1,149 -> **846 / 1,156** |
-| a cursor move, WREN / ATLAS | 48 / 33 -> **44 / 29** | 89 / 39 -> 89 / 40 | 67 / 34 -> 68 / 35 |
-| the close, WREN | 472 -> **213** | 1,030 -> **316** | 846 -> **215** |
+| a cursor move, WREN / ATLAS | 48 / 33 -> **43 / 28** | 89 / 39 -> 89 / 39 | 67 / 34 -> 71 / 34 |
+| the close, WREN | 472 -> **208** | 1,030 -> **310** | 846 -> **214** |
 
 The speed pass: CGA's source byte to its two card bytes through a word table
-(`st_e16`); the masked rows storing black and the hull's pattern whole; on
-CGA and Hercules the frames' lines and columns bits of the hull's row put
-(their ink is the hull's there), no put of their own; a lattice band's
-template made once (`st_tmpl`); the polygons' intervals ORed unmerged; a
-run of spaces a solid put. **Byte-aligned cell pitches were weighed and not
-taken**: a legible cell needs 24 pixels of interior inside a one-pixel
-frame, so an aligned pitch is 32 and ATLAS's seven columns would need 225
-of the 185 pixels the 320-pixel view has. **One put a lattice row** for the
-cells was not taken either: a row's cells carry up to five inks (an item,
+(`st_e16`); on CGA and Hercules the frames' lines and columns in the hull's
+rows (their ink is the hull's there), no put of their own; a run of spaces
+a solid put; then the hull's rows as RUNS (`st_band`, `st_hrow`, `st_put`:
+no bit buffers, no row template, no pending rows - 19 bytes more image than
+the bit-buffer rows it replaced, 158 fewer of bss). **One put a lattice row**
+for the cells was not taken: a row's cells carry up to five inks (an item,
 mission cargo, the cursor's, a breach's, an empty cell's), and a 1-bit put
 is two colours.
+
+**What each part of an open costs** (an ablation, 2026-12-07, before the
+runs: each part's drawing skipped, the rest kept; ms, WREN / ATLAS):
+
+| part | CGA | Hercules | VGA |
+|---|---|---|---|
+| the hull's rows (edges, bands, puts) | 358 / 428 | 667 / 702 | 454 / 536 |
+| the text rows | 192 / 192 | 378 / 376 | 253 / 254 |
+| the cells | 80 / 280 | 126 / 350 | 97 / 322 |
+| nothing drawn | 37 - 46 | 37 - 46 | 37 - 46 |
+
+**Byte-aligned cells were measured, not taken** (the owner's question,
+2026-12-07). WREN's hold IS the aligned layout already - a 32-pixel pitch
+whose frames start on a byte on all three adapters (64 on Hercules) - and
+its cells cost 13 / 21 / 16 ms each against ATLAS's unaligned 25-pixel
+ones at 10 / 12.5 / 11.5: a cell's cost follows its pixels, not its
+alignment. An aligned ATLAS (five columns at 32: 5 x 4 = 20 cells, or
+5 x 5 = 25 at a 20-pixel row pitch, which needs a fifth lattice row) saves
+at most what its fewer cells cost, about 40 - 110 ms of an ATLAS open,
+under a tenth; and it cuts ATLAS's lead over a PANNIER'd MAGPIE (16) and
+PILGRIM (16, or 15) from 1.75x to 1.25x (20) or 1.56x (25). The holds stay
+as they are. **The text straight from tables** was bounded the same way: a
+free canvas (no glyph composed at all) saves 35 / 83 / 39 ms of a WREN
+open, so it was not built.
 
 A cursor move draws with ZERO transient pixels (MartyPC's flicker,
 settled) on all three. **The opens are still two to four times the budgets**
 (0.3 / 0.5 / 0.3 s); the cursor moves are inside "tens of milliseconds".
-Where an open goes now (a sampled profile, Hercules, WREN): the masked hull
-rows about 25% (42 bytes a row, 160 rows, no two alike under a slanted
-hull), the band template's copy and the row's bits about 15%, the edge walk
-about 5%, the cells' and the text's puts about 40%. What would buy the rest:
-the hull's rows written as RUNS straight from their intervals (REP STOSW of
-the paper and the pattern, the end bytes composed, no bit buffers - about a
-third of today's row cost, predicted), and an aligned text path that puts
-a glyph row straight from TABLES through the format's table, no canvas.
+Nothing left in STN's drawing is large enough alone to close that: the
+hull's rows (the edge walk and the runs, every row recomputed at every
+open) and the text are each a third, the cells the rest. What would: the
+hold drawn once and KEPT (a page of its own, which a card with one page
+has not got), or a cheaper picture (the outline's edges only, no fill).
 
 **The panel's totals** (the owner, 2026-12-07: credits and the cargo load
 will be in the cockpit's top strip always): behind one assembly-time switch,

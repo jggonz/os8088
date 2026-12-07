@@ -23706,11 +23706,12 @@ R3DEF_k := -DR3_CARD
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
 # what they emit. The model order is RRMDL_* in rrabi.inc.
 RRGEN := $(BUILD)/rrgen
+RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(RRGEN)/rrlayout.inc: $(RRMODBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
-	python3 tools/rrbudget.py --emit $@ $(RRMODBINS)
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRCKBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
+	python3 tools/rrbudget.py --emit $@ $(addprefix --cockpit ,$(RRCKBINS)) $(RRMODBINS)
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
@@ -23736,8 +23737,18 @@ $(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regul
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
 $(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc $(RRGEN)/rrsimeq.inc
-$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py | $(BUILD)
+$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py tools/rrship.py apps/excitebike/art/font.txt | $(BUILD)
 	python3 tools/rrpanel.py --emit $(RRGEN)
+$(RRGEN)/rrckl.inc $(RRGEN)/rrckh.inc: $(RRGEN)/rrpanel.inc
+# THE COCKPIT COMPOSERS (REGULUS-SPEC 13.2.1): every ship's cockpit as ops,
+# and the raster and encoder that make the picked one VID's art stream at
+# run entry - a part each layout family, read into COMPOSE at the door
+# (rr_ckld), never a module. tools/rrckemu.py runs them under Unicorn and
+# holds every stream to rrpanel.py's own
+$(BUILD)/rrckl.bin: apps/regulus/rrckp.asm $(RRGEN)/rrckl.inc apps/regulus/rrabi.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrckl.lst -o $@ $<
+$(BUILD)/rrckh.bin: apps/regulus/rrckp.asm $(RRGEN)/rrckh.inc apps/regulus/rrabi.inc | $(BUILD)
+	$(NASM) -f bin -w+error -DCK_HERC -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrckh.lst -o $@ $<
 # FLT's view of the reference simulator: the state block's offsets, the
 # constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
 $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
@@ -23827,9 +23838,9 @@ $(RRGEN)/rrstn.inc: tools/rrship.py tools/rrshipart.py tools/rrsim.py $(wildcard
 # its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
 # A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS)) --part-compress $(RRPARTZ)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<
