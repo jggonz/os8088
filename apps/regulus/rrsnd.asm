@@ -506,8 +506,10 @@ sn_poll0:
     cmp byte [sn_msong + bx], SONG_SYSTEM
     jne .k
     mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY
-    jz .k
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
+    jnz .k                          ; A FLIGHT ASKED FOR AND NOT SET UP YET
+    test byte [es:FS_flags], FSF_ENEMY  ; (12.8.1): the block is the last
+    jz .k                           ; flight's, whose enemy is nobody's now
     or al, SN_FIGHT
 .k:
     cmp al, [sn_key]

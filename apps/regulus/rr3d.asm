@@ -1010,7 +1010,8 @@ r3_draw:
     mov [r3_ord + 2], ax
     mov [r3_ord], bx
 .bd:
-    call r3_bdprep                  ; the backdrop's box: slot 0
+    call r3_bdprep                  ; the backdrop's box: slot 0 (r3_bdprepk
+..@r3_ilp_k    equ $ - 2               ; while aware: a KEPT record's, cached)
     call r3_lnprep                  ; the lines
 r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
     call r3_dstep                   ; (r3_nvdust in a NAVX frame)
@@ -2925,7 +2926,13 @@ r3_ilframe:
 .nf:
     mov [r3_ilc], ah
     mov al, [es:RRSC_FLAGS]         ; aware while the packet asks (a sun's disc
-    and al, RRSF_ILACE | RRSF_FACET ; is interlaced too; the FACET option is
+    mov byte [r3_dxb + 3], 0        ; THE DUST'S EXCLUSION BOX (11.3.5, RR_ABI
+    test al, RRSF_DUSTX             ; 42): none, or the packet's in card bytes
+    jz .nx
+    call r3_dxset
+.nx:
+    and al, RRSF_ILACE | RRSF_FACET | RRSF_BDKEEP | RRSF_DUSTX  ; is
+                                    ; interlaced too; the FACET option is
                                     ; applied by the aware raster, r3_bddrawil,
                                     ; 5.3) or a history holds an
     or al, [r3_prv + R3_IL]         ; interlaced box (EACH PAGE's, where a
@@ -2945,6 +2952,9 @@ r3_ilframe:
 ; state after r3_setgeom, which has no history). Clobbers AX, SI, DI
 r3_ilset:
     mov [r3_ilon], bl
+    mov byte [r3_bdrc], 0FFh        ; (no page holds a backdrop to KEEP: a
+    mov byte [r3_bdrc + R3_KREC], 0FFh  ; plain frame may have drawn another;
+    mov byte [r3_bdcr], 0FFh        ; nor a box made for one: a mode set)
     mov si, r3_iltab
 .p:
     mov di, [si]
@@ -2971,6 +2981,10 @@ r3_iltab:
     R3ILC ..@r3_ilp_e, r3_fillbox, r3_fillbd    ; the erase
     R3ILC ..@r3_ilp_i, r3_inprv, r3_inprvil
     R3ILC ..@r3_ilp_b, r3_bddraw, r3_bddrawil   ; the raster
+    R3ILC ..@r3_ilp_k, r3_bdprep, r3_bdprepk    ; the backdrop's box (11.3.5)
+    R3ILP ..@r3_ilp_u0 - 2, r3_cur, r3_dxb      ; the dust's live boxes: the
+    R3ILP ..@r3_ilp_u1 - 2, 3, 4                ; EXCLUSION box too (11.3.5)
+    R3ILC ..@r3_ilp_v, r3_inlive, r3_inliva
 %if R3_PG                           ; (a page: r3_hswap's trade, and no list)
     R3ILP ..@r3_ilp_h, R3_NSLOT * 2, R3_HSZ / 2
 %else
@@ -2986,11 +3000,15 @@ r3_iltab:
 ; r3_fillbd - the erase's r3_fillbox for the backdrop's slot: its even rows
 ; alone when it was drawn interlaced
 r3_fillbd:
+    call r3_kdecide                 ; (KEEP: not erased, 11.3.5)
+    jc .x
     cmp byte [r3_prv + R3_IL], 0
     je .w
     jmp r3_fillil
 .w:
     jmp r3_fillbox
+.x:
+    ret
 ; r3_inprvil - r3_inprv when an INTERLACED backdrop box blacked only its even
 ; rows: a piece inside it is not blacked with it
 r3_inprvil:
@@ -3007,6 +3025,9 @@ r3_inprvil:
 r3_bddrawil:
     mov al, [r3_ilc]                ; (slot 0's flag: r3_draw has cleared it)
     mov [r3_cur + R3_IL], al
+    cmp byte [r3_bkp], 0            ; KEPT (11.3.5): the page holds it
+    jne .r
+    call r3_krec                    ; (the record a later frame may keep)
     test byte [r3_sc + RRSC_FLAGS], RRSF_FACET  ; THE FACET OPTION (5.3): a
     jz .il                          ; kind that opts in (r3_fckind) is drawn
     mov bl, [r3_bdk]                ; with DISC_NRY_FACET's limits in
@@ -3043,6 +3064,200 @@ r3_fckind:  db 0, 0, 0, 1           ; none, sun, planet, nebula
 %if RRBD_NONE != 0 || RRBD_SUN != 1 || RRBD_PLANET != 2 || RRBD_NEBULA != 3
  %error "r3_fckind: the RRBD_* kinds moved"
 %endif
+
+; =============================================================================
+; THE KEEP RULE (REGULUS-SPEC 11.3.5, RR_ABI 42; rrrender.keep_rule): with
+; RRSF_BDKEEP a sun or a planet its page already holds is neither erased,
+; drawn nor listed. Interlace-aware frames alone come here (the flag makes a
+; frame aware, r3_ilframe), so a frame without it runs none of this.
+; r3_kdecide - in the erase, before slot 0's: [r3_bkp] = 1 and CF = 1 when
+; this frame keeps it. The page's record: r3_kpage. Clobbers AX, CX, DI
+; =============================================================================
+R3_KREC     equ 18                  ; rrrender KEEP_REC: the record's bytes
+r3_kdecide:
+    mov byte [r3_bkp], 0
+    mov al, [r3_sc + RRSC_FLAGS]
+    and al, RRSF_BDKEEP | RRSF_ILACE | RRSF_NAVX | RRSF_FIELD
+    cmp al, RRSF_BDKEEP
+    jne .no
+    mov al, [r3_bdk]                ; one disc: a sun or a planet
+    dec ax
+    cmp al, RRBD_PLANET - 1
+    ja .no
+    cmp byte [r3_cur + 3], 0        ; its box, the page's last one
+    je .no
+    mov ax, [r3_cur]
+    cmp ax, [r3_prv]
+    jne .no
+    mov ax, [r3_cur + 2]
+    cmp ax, [r3_prv + 2]
+    jne .no
+    mov al, [r3_nln]                ; no line or mark, now or then
+    or al, [r3_pnln]
+    jnz .no
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSC_NMARK]
+    pop es
+    or al, al
+    jnz .no
+    push si
+    push bx
+    mov si, r3_cur                  ; no object's box touches it, now or then
+    mov bx, r3_cur + 4
+    call .t
+    mov bx, r3_cur + 8
+    call .t
+    mov bx, r3_prv + 4
+    call .t
+    mov bx, r3_prv + 8
+    call .t
+    call r3_kpage                   ; and the record is the page's
+    push es
+    push ds
+    pop es
+    mov si, r3_sc + RRSC_BD
+    mov cx, R3_KREC / 2
+    repe cmpsw
+    pop es
+    pop bx
+    pop si
+    jne .no
+    mov byte [r3_bkp], 1
+    stc
+    ret
+.tn:
+    pop ax                          ; (.t's return: touched)
+    pop bx
+    pop si
+.no:
+    clc
+    ret
+.t:                                 ; BX -> a box: touches SI's? (r3_pair's)
+    cmp byte [bx + 3], 0
+    je .tx
+    mov al, [si]
+    cmp al, [bx + 2]
+    ja .tx
+    mov al, [bx]
+    cmp al, [si + 2]
+    ja .tx
+    mov al, [si + 1]
+    cmp al, [bx + 3]
+    ja .tx
+    mov al, [bx + 1]
+    cmp al, [si + 3]
+    jbe .tn
+.tx:
+    ret
+; r3_kpage - DI -> this page's kept record (r3_bdrc; a page mode's page 1:
+; the second). Clobbers nothing else
+r3_kpage:
+    mov di, r3_bdrc
+%if R3_PG
+    push ax
+    mov ax, [r3_dseg]
+    cmp ax, [G(RRG_VSEG1)]
+    pop ax
+    jne .x
+    add di, R3_KREC
+.x:
+%endif
+    ret
+; r3_krec - a backdrop DRAWN: with the flag (and eligible: r3_kdecide's
+; first tests) its record is the page's to keep, else the page has none.
+; Clobbers AX, CX, SI, DI
+r3_krec:
+    call r3_kpage
+    mov al, [r3_sc + RRSC_FLAGS]
+    and al, RRSF_BDKEEP | RRSF_ILACE | RRSF_NAVX | RRSF_FIELD
+    cmp al, RRSF_BDKEEP
+    jne .no
+    mov al, [r3_bdk]
+    dec ax
+    cmp al, RRBD_PLANET - 1
+    ja .no
+    push es
+    push ds
+    pop es
+    mov si, r3_sc + RRSC_BD
+    mov cx, R3_KREC / 2
+    rep movsw
+    pop es
+    ret
+.no:
+    mov byte [di], 0FFh             ; (no kind is 0FFh)
+    ret
+; r3_bdprepk - r3_bdprep while aware: a backdrop the keep rule may keep has
+; the same disc and box as the last such record made (they are its record's
+; and the geometry's alone), so they are copied back rather than projected
+; again (r3_bdcr: the record, then r3_bdk and r3_bdn, its disc, its box)
+r3_bdprepk:
+    mov al, [r3_sc + RRSC_FLAGS]
+    and al, RRSF_BDKEEP | RRSF_ILACE | RRSF_NAVX | RRSF_FIELD
+    cmp al, RRSF_BDKEEP
+    jne .p
+    mov al, [r3_sc + RRSC_BD + RRSB_KIND]
+    dec ax
+    cmp al, RRBD_PLANET - 1
+    ja .p
+    push ds
+    pop es
+    mov si, r3_sc + RRSC_BD
+    mov di, r3_bdcr
+    mov cx, R3_KREC / 2
+    repe cmpsw
+    je .hit
+    call r3_bdprep                  ; (made, and kept for the next frame)
+    push ds
+    pop es
+    mov si, r3_sc + RRSC_BD
+    mov di, r3_bdcr
+    mov cx, R3_KREC / 2
+    rep movsw
+    mov si, r3_bdk
+    movsw
+    mov si, r3_bg
+    movsw
+    movsw
+    movsw
+    movsw
+    mov si, r3_cur
+    movsw
+    movsw
+    ret
+.p:
+    jmp r3_bdprep
+.hit:
+    mov si, r3_bdcr + R3_KREC
+    mov di, r3_bdk
+    movsw
+    mov di, r3_bg
+    movsw
+    movsw
+    movsw
+    movsw
+    mov di, r3_cur
+    movsw
+    movsw
+    ret
+
+; r3_dxset - ES = SCENE: the EXCLUSION box (RRSC_DUSTX, view pixels) into
+; r3_dxb as card bytes (r3_pxbox). Clobbers BX, DI
+r3_dxset:
+    push ax
+    push cx
+    push dx
+    mov ax, [es:RRSC_DUSTX]
+    mov bx, [es:RRSC_DUSTX + 2]
+    mov cx, [es:RRSC_DUSTX + 4]
+    mov dx, [es:RRSC_DUSTX + 6]
+    mov di, r3_dxb
+    call r3_pxbox
+    pop dx
+    pop cx
+    pop ax
+    ret
 
 ; r3_pxbox - rrrender.px_box: AX = x0, BX = row0, CX = x1, DX = row1 (view
 ; pixels, exclusive ends), clamped to the view, into DI -> a slot as card
@@ -3123,8 +3338,10 @@ r3_dstep:
     ; the live boxes' union, in bytes and rows (none: an empty one)
     mov bx, 00FFh                   ; BL = x0, BH = x1
     mov dx, 00FFh                   ; DL = row0, DH = row1
-    mov si, r3_cur
+    mov si, r3_cur                  ; (r3_dxb and 4 while interlace-aware:
+..@r3_ilp_u0:                       ; the dust's EXCLUSION box first, 11.3.5)
     mov cx, 3
+..@r3_ilp_u1:
 .u:
     cmp byte [si + 3], 0
     je .un
@@ -3403,7 +3620,8 @@ r3_dstep:
     cmp dh, strict byte 0
 .i_ur1:
     jae .draw
-    call r3_inlive                  ; ...then inside one of them?
+    call r3_inlive                  ; ...then inside one of them? (r3_inliva
+..@r3_ilp_v    equ $ - 2               ; while aware)
     jc .next
 .draw:
     mov bl, dh
@@ -3611,6 +3829,54 @@ r3_inlive:
 .in:
     pop cx
     pop si
+    stc
+    ret
+
+; r3_inliva - r3_inlive while interlace-aware (11.3.5): the dust's EXCLUSION
+; box (r3_dxb) too, and each box's ROWS first - a title's boxes (the plate,
+; the ship, the planet's limb) lie in rows of their own, so a particle's row
+; turns most of them away at once. An empty box (row1 0) never holds a row.
+; Straight through, the four boxes at their fixed places. Keeps every register.
+r3_inliva:
+    cmp dh, [r3_dxb + 1]
+    jb .n0
+    cmp dh, [r3_dxb + 3]
+    jae .n0
+    cmp al, [r3_dxb]
+    jb .n0
+    cmp al, [r3_dxb + 2]
+    jb .in
+.n0:
+    cmp dh, [r3_cur + 0 + 1]
+    jb .n1
+    cmp dh, [r3_cur + 0 + 3]
+    jae .n1
+    cmp al, [r3_cur + 0]
+    jb .n1
+    cmp al, [r3_cur + 0 + 2]
+    jb .in
+.n1:
+    cmp dh, [r3_cur + 4 + 1]
+    jb .n2
+    cmp dh, [r3_cur + 4 + 3]
+    jae .n2
+    cmp al, [r3_cur + 4]
+    jb .n2
+    cmp al, [r3_cur + 4 + 2]
+    jb .in
+.n2:
+    cmp dh, [r3_cur + 8 + 1]
+    jb .n3
+    cmp dh, [r3_cur + 8 + 3]
+    jae .n3
+    cmp al, [r3_cur + 8]
+    jb .n3
+    cmp al, [r3_cur + 8 + 2]
+    jb .in
+.n3:
+    clc
+    ret
+.in:
     stc
     ret
 
@@ -6578,6 +6844,8 @@ r3_pairil:
     mov ah, [r3_prv + R3_IL]
     mov [r3_pfa], ax
     mov byte [r3_nil], 0
+    cmp byte [r3_bkp], 0            ; KEPT (11.3.5): listed by neither frame
+    jne r3_pairx.x
 ; r3_pairx - r3_pair with the flags. Keeps SI, BX.
 r3_pairx:
     cmp byte [si + 3], 0
@@ -6892,7 +7160,7 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %if R3_P16
 R3_NSITE    equ 168                 ; (143 sites in R3DP: 25 spare)
 %else
-R3_NSITE    equ 208                 ; (203, 203 and 191 sites in R3DH, R3DC, R3DK: five spare)
+R3_NSITE    equ 212                 ; (207, 207 and 195 sites in R3DH, R3DC, R3DK: five spare)
 %endif
 r3_sites:
 %ifdef R3_SITES
@@ -7053,10 +7321,16 @@ R3VAR r3_lpat, 4
 R3VAR r3_le, E_SIZE
 R3VAR r3_re, E_SIZE
 R3VAR r3_ord, 2 * RRSC_MAXOBJ
+R3VAR r3_dxb, 4                     ; the dust's EXCLUSION box (11.3.5): JUST
+                                    ; BEFORE r3_cur, read as a fourth live box
 R3VAR r3_cur, R3_HSZ                ; this frame's boxes, by slot (row1 0: none),
 R3VAR r3_prv, R3_HSZ                ; and last frame's; each the backdrop's flag
 R3VAR r3_fst, 2                     ; r3_fillbox's row step (a stride; two)
 R3VAR r3_putl, 1                    ; r3_put: ...likewise
+R3VAR r3_bkp, 1                     ; KEEP (11.3.5): this frame keeps slot 0
+R3VAR r3_bdrc, 2 * R3_KREC          ; ...the record each page holds (0FFh: none)
+R3VAR r3_bdcr, R3_KREC + 2 + 8 + 4  ; ...the last such record made: its kind and
+                                    ; blobs, its disc, its box (r3_bdprepk)
 R3VAR r3_pfa, 1                     ; r3_pair: this frame's box interlaced...
 R3VAR r3_pfb, 1                     ; ...last frame's
 R3VAR r3_ubox, 4                    ; r3_pair: the union (r3_fillil: the box)

@@ -726,15 +726,18 @@ def page_redraw(m, p, tag):
 def title_redraw(m, p, tag):
     """THE FRONT SCREEN'S REDRAW (REGULUS-SPEC 15.8, 19.7.1; Wave H1), on a
     fresh disk: Down and Up redraw the two choices' fields (18 cells each,
-    their colours swapped), a slot key the box's one changed digit, D on an
-    empty slot the hint row as SLOT 2 IS EMPTY (15 cells), the next key the
-    hint again (39), and an idle title nothing - the rows that changed and
+    their colours swapped), a slot key the card's one changed digit (two
+    empty slots: the same frame, the same WREN on the plate, 15.9), D on an
+    empty slot the foot bar as SLOT 2 IS EMPTY - the 30 of its 40 cells
+    that differ from the hint, the bar centred (15.9) - the next key the
+    hint again (30), and an idle title nothing - the rows that changed and
     nothing else, by SHL's own counter."""
     steps = (("ArrowDown", 36, "Down: the two choices"),
              ("ArrowUp", 36, "Up: the two choices again"),
              ("Digit2", 1, "2: SLOT 1 -> SLOT 2, one cell"),
-             ("KeyD", 15, "D on an empty slot: SLOT 2 IS EMPTY"),
-             ("KeyX", 39, "X: the hint back"),
+             ("KeyD", 30, "D on an empty slot: SLOT 2 IS EMPTY, the foot bar's cells "
+              "that changed"),
+             ("KeyX", 30, "X: the hint back"),
              ("Digit1", 1, "1: slot 1 again"))
     for k, want, what in steps:
         c0 = cells(m, p)

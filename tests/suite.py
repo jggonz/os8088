@@ -4179,7 +4179,18 @@ SOAK = [
         "out; Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return); every slot empty after. Red: SHL's "
-        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
+        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
+        "REGULUS-SPEC 12.8.1, 13.5.2 (RR_ABI 43): from NEW RUN's mode set "
+        "frame by frame - stops before and after each frame's ticks - nobody "
+        "in the TGT well (vid_ptg 0, the blank portrait, CGA and Hercules "
+        "card memory on every page, VGA's glass), RRSX_TPILOT 0, NOTGT, no "
+        "COMM line; an interceptor's spawn record: its pilot, class and "
+        "START line on ONE cockpit frame (at most one after the packet's: "
+        "a two-page follower) and none the frame before, and killed, the "
+        "well dark and the fields gone on one frame. Red: VID's mode set "
+        "reading the unwritten block's NOTGT (KRAG at the mode set), and "
+        "FLT counting setups as fights (a START at an empty system, none at "
+        "the interception)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
@@ -4239,6 +4250,21 @@ SOAK = [
         "CONTINUE. Red (H1, by hand): SHL's RRRQ_SEL not sent (the slot not "
         "selected) fails the box and every later step; the spine's rr_sfence "
         "not keeping CX hangs the second launch's load",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-title", "soak", py("tests/regulustitle.py"), 100.0,
+        "REGULUS-SPEC 15.9 (the front screen, Layout A): the TITLE PAGE "
+        "pixel for pixel against tools/rrtitle.py's render_page on CGA, a lone "
+        "Hercules (both pages), the XT's VGA (mode 0Dh in colour, both pages) "
+        "and a Hercules beside a colour card - every pixel outside the view's "
+        "interior (the frame, the title's ramp and crowns, the licence card, "
+        "the choices, the foot bar) and the plate inside it, in the guest's "
+        "own glyphs: a fresh disk, D on an empty slot and the hint back, then "
+        "nine records put into the spine's image (a LIVE run of each of the "
+        "eight classes, a KILLED one), each slot's key, the D question, N, "
+        "Right (ABANDON RUN) and Down. Red (by hand, 15.9.6): the map's EGA "
+        "row taken on a VGA, the tall rows' last glyph row not repeated, the "
+        "plate a cell to the left - each fails its adapter's pages",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,

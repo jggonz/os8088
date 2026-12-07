@@ -3438,6 +3438,129 @@ page call, so the spine selects page 0 once before it writes page 1.
 **F7 is the FPS key.** F12 does not exist on the IBM 83-key keyboard, and
 the owner confirmed F7 works on theirs; the F12 binding is gone.
 
+## A flight is what it is: the face that should not have been there (2026-12-07)
+
+**The report.** *"Started a new run, and an enemy pilot picture popped up
+then disappeared. We started out with 'skirmish only' so I think we built
+around 'skirmish' - but really, we should clean this up. There are going to
+be multiple enemy pilot arts, and modes are not 'skirmish but then
+overwrite with this other thing'."*
+
+**What was actually happening** (MartyPC, frame by frame, stops before and
+after each frame's ticks, on CGA, Hercules and VGA). The owner's guess was
+right in spirit and wrong in the one detail that mattered: FLT never set a
+run's flight up as a fight - `fl_setup` with `RRSNF_SYS` spawns nothing.
+What was a Skirmish was everything AROUND the setup:
+
+1. **The door set up a fight nobody asked for.** FLT's INIT with no
+   scenario flew "fighter v fighter, seed 1" - so at the title STATE held an
+   enemy (`SF_ENEMY`) and `RRST_FIGHTS` was already 1.
+2. **"No enemy" was the flagged exception.** The instrument block's
+   `RRSIF_NOTGT` says NO target, so a block nobody had written - all zeros -
+   reads "an enemy is there".
+3. **The cockpit is drawn before the flight exists.** A flight is set up by
+   FLT's next TICK after the request; the mode set (VID's `vid_pinit`) runs
+   first, and it chose the TGT well's portrait from that unwritten block.
+   KRAG went into the well at the mode set and the first frame's HUD took
+   him out: on the 5150's CGA the face was on the glass through the 0.3 s
+   mode set and one frame (four ticks). Since NEW RUN existed (G4, the day
+   before) and for SETUP's SYS flights since N6.
+4. The same root showed up in three more places nobody had reported: the
+   **music** keyed `SYSTEM | FIGHT` (combat) for the first service of a run
+   (the stale STATE's enemy); a run begun after a Quick Skirmish **spoke a
+   START line** (`COMBAT MODE ENGAGED`) at an empty system - FLT's setup
+   resets the COMM serial and VID read 0 as a START, past the guard 18.25.3
+   had put in; and every setup counted as a "fight begun", which is why that
+   guard existed at all, while an INTERCEPTION - a real fight - counted as
+   none and never spoke its START.
+
+**What changed.** A flight is set up as what it is (SPEC 12.8.1): EMPTY
+with no scenario, SKIRMISH, SYSTEM - only a SPAWN begins a fight, and
+`RRST_FIGHTS` counts spawns (`RRST_SETUPS` counts setups, NAV's segment
+epoch). The instrument block now says WHO is in the TGT well
+(`RRSX_TPILOT`, 0 nobody - positive, so zeros show nobody), and the mode set
+shows nobody while a flight is asked for and not set up. VID's 18.25.3
+guard is gone (dead: the counter cannot move without an enemy); SHL's and
+`ring_to_rrc`'s patch of the recording head's enemy byte are gone (FLT
+writes 0FFh for anything that is no Skirmish).
+
+**Pilots as data.** The enemy's PILOT is now a property of the spawned
+enemy: byte 10 of the spawn record, `epilot` in the block (RR_SIMVER 24),
+picked by the run's generator from faction and tier (`rrnav.pilot_for`:
+one row today, KRAG) and looked up by id for the portrait and the lines.
+The art itself stays on the cockpit route; this wave built only the id and
+the lookup, with today's portraits as the first entries.
+
+**Measured** (the first frames of NEW RUN 2A17, `/tmp`-scratch strips, not
+in the tree): before - TGT well 438 (CGA) / 781 (Hercules) pixels off the
+blank at the mode set, the music key 85h (combat) at the mode set on all
+three; after - 0 pixels and key 05h from the first stop. An injected
+interceptor: pilot, class and START on one cockpit frame (frame 0 or 1
+after the packet's, a Hercules follower frame), the well dark and the
+fields gone on one frame at its death.
+
+**Tested**: `regulus-run-new` on all three adapters, red with each half of
+the old order put back; the lockstep rows and the soak scope at the end
+(see the hand-back). **Not tested**: CONTINUE's and the arrivals' first
+frames on a real 5150 - MartyPC only.
+
+## The front screen, Layout A (2026-12-07)
+
+**What the owner asked for.** Out of the mock-ups' second round: R2
+"LICENCE" with his changes - the title centred between the view and the
+block under it, a crown each side, the planet's limb behind the turning
+ship, the ship's stats in the view's upper corner - and colour on VGA
+(*"keep it a bit more visually interesting"*). He agreed the two small
+renderer rules that make the planet free: *"Layout A looks good, with the
+renderer change."* The demo stays the cockpit's; playing it in the view
+is recorded as an option (SPEC 15.9.4).
+
+**What was built.** The slot box became a pilot's licence card with
+VANCE's portrait, the coloured foot bar, the cyan frame, the ramped title
+with its crowns, the class's name plate and six bars in the view, the
+planet's limb at its foot (SPEC 15.9). Under it, SHL's page mechanism grew
+the general parts the next pages will use: a colour map per card, mode 0Dh
+written in colour through plane groups, a glyph-row ramp, SHL's own glyphs
+and native-format tiles, tall rows, bar rows. R3D grew the KEEP rule and
+the dust's exclusion box, reference first (SPEC 11.3.5).
+
+**Decisions on the way.**
+- *The plate's labels in the 8x8 font*, not the mock-up's 4x6: three
+  letters and four bar cells fit the 72 pixels left of the ship's box, and
+  no small font had to come to SHL.
+- *Bars of four cells of two segments*, a cell coloured by its place on the
+  ramp - one ink a cell, so the bars are glyphs and need no second putter.
+- *TURN* is `rrship.bars`' degrees a second (from `turn_k` and
+  `turn_rate`), as the brief corrected the mock-up.
+- *The EGA gets its own map*: violet1 and steel1 are dark grey there, so
+  the bar is violet2 (light magenta) with black words and white keys.
+- *Hercules' card rows are eleven scanlines tall* so the 48 x 44 portrait
+  is whole; the text sits in their top eight.
+- *The licence's text has its own reference* (`rrtitle.licence_lines`):
+  `rrship.py` was the inventory agent's file.
+
+**Discoveries.** The keep rule's first cost measure showed R3D DEARER with
+the planet kept than without a planet at all - the planet's projection ran
+every frame to find a box that never moves; the record's disc and box are
+now copied back when the record is the one seen before. A page mode's R3D
+blacks both views at its first draw after a mode set, which wiped the
+plate the title had just drawn: rows inside the view now wait a frame. And
+the plate outlived the title on OPTIONS and SETUP (R3D never erases it), so
+a page's in-view rows go when the next page opens. rrexact found an old
+disagreement too: one respawned dust particle after a hard yaw on the
+Hercules' view, with neither new flag (filed under Owed).
+
+**Measured** (SPEC 15.9.5, 11.3.5). Exact: the page pixel for pixel on four
+card set-ups, R3D's keep scenes and every older group. Not as hoped: the
+title's open is 2.2-3.2 times what it was (519 / 726 / 691 ms), because
+most of its 270-310 cells are runs of one; and on a lone Hercules the idle
+title costs 6.8k cycles a frame more than the ship alone (CGA and VGA are
+cheaper than before). Both levers are written down.
+
+**Pictures** (session scratch, not in the repository): `title-built/
+built-<adapter>-<state>.png` beside the mock-ups' `r2-<adapter>-A-*.png`,
+and `ega-*.png` (the VGA's bytes through an EGA's palette).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

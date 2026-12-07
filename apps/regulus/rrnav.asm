@@ -175,7 +175,7 @@ nv_reinit:
     push ds
     pop es
     xor ax, ax
-    mov cx, NVB_SIZE / 2
+    mov cx, (NVB_SIZE + 1) / 2  ; (an odd block: its RRNV_MAX room's next byte too)
     rep stosw
     pop es
     mov word [NP_TAG], 0
@@ -1830,6 +1830,7 @@ nv_depart:
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
+    mov [FS_epilot], al         ; (RR_SIMVER 24) nobody in the TGT well
     mov [FS_far_timer], ax
     mov [FS_range], ax
     mov bx, FS_bolt
@@ -2068,6 +2069,8 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
+    mov byte [NV + NVB_SPAWN + FSPAWN_PILOT], NV_PILOT0 ; WHO FLIES IT (RR_SIMVER
+    ; 24, 17.8): rrnav.pilot_for(faction, tier) - one pilot for every row today
     mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE ; a fight is never followed at
     ; once by another (RR_SIMVER 14: not after an arrival);

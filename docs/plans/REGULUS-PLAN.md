@@ -209,6 +209,17 @@ owner reviews next; it is NOT a plan and orders nothing.
 
 ### Presentation and features
 
+- **The demo inside the title's view** (SPEC 15.9.4): the owner, *"Demo in
+  the view leaves the player not needing to press a key just to get back
+  to the menu; record it as an option for later, we may do it or not."*
+  Not built: the demo is the cockpit's, as before.
+- **The front screen's open costs 519 / 726 / 691 ms** (CGA / Hercules /
+  VGA) against 235 / 377 / 214 before Layout A: most of its 268-310 cells
+  are runs of one or two; the lever is a run of several attributes built
+  and written once a scanline (SPEC 15.9.5, ~400 bytes, predicted ~300 ms).
+  And on a lone Hercules the idle title is 6.8k cycles a frame dearer than
+  the ship alone (the dust's four boxes; SPEC 11.3.5's per-band union).
+
 - **The attract demo plays a recorded Skirmish fight**, not a system or a
   generated system: G-S5's guest half (galaxy plan G-S5; SPEC 15.3).
 - **The memorial**: META's award is a `MERIT +n` line on RESULT; the stub
@@ -239,6 +250,13 @@ owner reviews next; it is NOT a plan and orders nothing.
   7), not built; DBG has two mailbox commands of its own (SPEC 16.3).
 
 ### Housekeeping
+
+- **R3D and rrrender disagree on one respawned dust particle** after a
+  YAW of -1800 or -2600 on the Hercules' 448 x 208 view from one dust state,
+  with no new flag (found by `rrexact ... keep`, 2026-12-07; the packets
+  are reproducible: SPEC 11.3.5). Not investigated.
+- **`rrship.box_lines`** no longer describes the guest's card (SPEC 15.9.1:
+  `rrtitle.licence_lines` does); remove it at the merge.
 
 - **`rrsongguest.py modes` FAILS**: its expectations predate a mailbox
   `SYSTEM` that brings an interception and the doors of 7.4; nobody has
@@ -1285,3 +1303,7 @@ and are written down here for the first time.
 | Future first-person combat lifted from Wire Arena, as its own module with its own memory set | *(relayed)* | this table | not planned yet |
 | A normal station is probably a menu in the viewscreen | *(relayed)* | this table | not planned yet; today's dock is a placeholder screen (SPEC 17.10) |
 | The gunship's two side faces kept (the model economy declined) | - | diary (the frame-rate fight) | SPEC 6.5 |
+| An interception's START line reuses the Skirmish lines; lines will belong to the enemy PILOT | "They can reuse skirmish lines (skirmish is just a fight); these lines will eventually belong to the enemy pilot, though (one or two pilots per faction, a handful of lines per pilot, and ~6 factions)." | SPEC 12.8.1, 13.5.2 | START reused today; pilot tables per faction not built |
+| START means COMBAT ENGAGED, not "an area spawned": some pilots will hail and demand payment first | "we plan to have some pilots negotiate - hail you, and demand payment to let you go. So the start line is 'combat engaged' not 'area spawned'." | this table | not planned yet |
+| The player's portrait is the pilot/backstory picked at RUN setup (per run, not per slot) | "during run setup, that you can pick from pilots/backstories. That will become the portrait. Per run, not per save slot, though; so when you don't have an active run, its the last one's pick, or the default for a brand new slot." | ships plan H5 | not built: VANCE for everyone today |
+| FPS is on F7 | "F7 does work. Thats fine for now." (F12 is not on the 83-key keyboard) | SPEC 13 | built |
