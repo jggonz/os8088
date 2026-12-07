@@ -28,7 +28,7 @@ rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
   * Before the first lane, a choice of the current node and of a node
     that is no neighbour: refused by rrgal.Run.lane and by NAV (18.23.3).
   * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
-    shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK;
+    shortest transit (218 ticks: `mov cx, NV_LANE_T0`) doctored must part a TICK;
     NAV's neighbour compare made `cmp al, al` must part a TICK.
 
     python3 tests/unit/t_regulus_lanemod.py
@@ -256,7 +256,7 @@ def session(img, adapter, stats, gap=GAP):
 
 def spread(img, gseeds):
     """THE COROUTINE over every node of `gseeds`' galaxies: NAV in NM_LANE
-    (jn 109, the shortest lane; stopped before its arrival), the node in
+    (jn 218, the shortest lane; stopped before its arrival), the node in
     lane byte, TICKs until RRLN_GEN is 2 ->
     ([what differs], [(slices, worst tick's instructions, total, gseed,
     node)]). RRST_SYS must then be the node's system, byte for byte."""
@@ -270,13 +270,13 @@ def spread(img, gseeds):
         for i in range(len(g["nodes"])):
             st = h.state()
             st[nvo + nb["MODE"]] = N.NM_LANE
-            struct.pack_into("<HH", st, nvo + nb["JT"], 0, 109)
+            struct.pack_into("<HH", st, nvo + nb["JT"], 0, G.LANE_T0)
             st[nvo + nb["LANE"]] = i
             st[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] = 0
             st[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
             h.set_state(st)
             ticks = []
-            while h.state()[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] != 2 and len(ticks) < 108:
+            while h.state()[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] != 2 and len(ticks) < G.LANE_T0:
                 h.n = 0
                 h.call(K["RRV_M_TICK"], 0)
                 ticks.append(h.n)
@@ -350,9 +350,9 @@ def main():
     check(not bad, "the coroutine: every node of %d galaxies (%d systems) made in slices over "
           "lane ticks equals rrgal's record" % (len(gs), len(sp)), "; ".join(bad[:4]))
     worst = max(sp, key=lambda e: e[1])
-    check(sp[-1][0] <= 109 * 3 // 4,
+    check(sp[-1][0] <= G.LANE_T0 * 3 // 4,
           "the slowest system is made in %d lane ticks (galaxy %04X node %d), inside three "
-          "quarters of the shortest lane (109)" % (sp[-1][0], sp[-1][3], sp[-1][4]),
+          "quarters of the shortest lane (%d)" % (sp[-1][0], sp[-1][3], sp[-1][4], G.LANE_T0),
           "NV_GSLICE / NV_GSLICE2 are too small")
     print("t_regulus_lanemod: the spread over %d systems: slices median %d, most %d; the worst "
           "tick %d instructions (galaxy %04X node %d); a whole system %d..%d instructions"
@@ -369,12 +369,12 @@ def main():
               "if not, the frames compare nothing")
         if r:
             print("t_regulus_lanemod: red arm (bend): tick %d: %s" % (r[0], r[1][:90]))
-    pat = bytes([0xB9, 109, 0])                 # mov cx, 109
+    pat = bytes([0xB9, G.LANE_T0, 0])           # mov cx, NV_LANE_T0
     at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
-    if check(len(at) == 1, "the lane's shortest transit (mov cx, 109) is in rrnav.bin once",
+    if check(len(at) == 1, "the lane's shortest transit (mov cx, %d) is in rrnav.bin once" % G.LANE_T0,
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
-        red[at[0] + 1] = 108
+        red[at[0] + 1] = G.LANE_T0 - 1
         r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
         check(r is not None and "FRAME" not in r[1], "RED ARM: a lane a tick short parts a TICK",
               "if not, the ticks compare nothing")
@@ -392,6 +392,18 @@ def main():
               "if not, the refusal is checked by nothing")
         if r:
             print("t_regulus_lanemod: red arm (refusal): tick %d: %s" % (r[0], r[1][:90]))
+    pat = bytes([0xD3, 0xEA, 0x39, 0xD0, 0x72])  # shr dx, cl; cmp ax, dx; jae .nx
+    at = [i for i in range(len(img) - 5) if img[i:i + 5] == pat]
+    if check(len(at) == 1, "nv_flane's MOUTH (cmp ax, dx; jae .nx) is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 4] = 0xEB                   # jb over the jmp -> always over it
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FRAME" in r[1],
+              "RED ARM: squares born past the mouth (18.25.2) part a FRAME",
+              "if not, the mouth is checked by nothing")
+        if r:
+            print("t_regulus_lanemod: red arm (mouth): tick %d: %s" % (r[0], r[1][:90]))
     print("t_regulus_lanemod: %.0f s" % (time.time() - t0))
     done("t_regulus_lanemod")
 

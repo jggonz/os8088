@@ -2347,11 +2347,14 @@ vid_anim:
     mov al, [es:RRSX + RRSX_COMM]
     call vid_comm
 .nc:
-    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START
-    mov ax, [es:RRST_FIGHTS]
-    cmp ax, [vid_cfn]
-    je .nf
-    mov [vid_cfn], ax
+    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START - only with an
+    mov ax, [es:RRST_FIGHTS]        ; enemy there (18.25.3: a SYSTEM flight's
+    cmp ax, [vid_cfn]               ; setup counts as a fight begun, a tick
+    je .nf                          ; after the mode set's vid_cinit, and
+    mov [vid_cfn], ax               ; spoke a taunt at an empty system)
+    mov es, [rr_ctx + RRC_SCENE]
+    test byte [es:RRSI + RRSI_FLAGS], RRSIF_NOTGT
+    jnz .nf
     xor al, al
     call vid_comm
 .nf:

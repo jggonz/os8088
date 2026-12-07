@@ -1732,8 +1732,8 @@ NAV_BLOCK = [
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
     ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
-    ('lane', 'B', 1),       # G5/G6 (REGULUS-SPEC 18.19): the node a gate's choosing
-    #                         form chose (EVT_LANE), FFh none - the lane's
+    ('lane', 'B', 1),       # G5/G6 (REGULUS-SPEC 18.19, 18.25): the node of the
+    #                         gate flown through (EVT_LANE), FFh none - the lane's
     #                         destination until the arrival
     ('llen', 'B', 1),       # G6: its map length - with lane, a REQUEST in AREA
     #                         (the tick starts the lane); 0 none
@@ -2370,9 +2370,9 @@ def nav_tick(st, sy, inp):
 
 
 def lane_ticks(length):
-    """A lane's transit in ticks from its map length (rrgal.lane_ticks): 3 s
-    at 16 units, 8 s at 64."""
-    return max(109, min(291, 109 + ((length - 16) * 182) // 48))
+    """A lane's transit in ticks from its map length (rrgal.lane_ticks): 6 s
+    at 16 units, 9 s at 64 (218 to 328; 3 to 8 s until 18.25)."""
+    return max(218, min(328, 218 + ((length - 16) * 110) // 48))
 
 
 def lane_arrive(st, sy, nv):

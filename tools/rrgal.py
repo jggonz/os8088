@@ -845,14 +845,21 @@ G_SECTORS = 4
 SECTOR_FACTIONS = (1, 2, 4, 3)          # placeholders: MERIDIAN, GORSE CO, LANE GUARD, PIRATES
 
 
+LANE_T0, LANE_T1 = 218, 328     # a lane's transit, ticks: 6 s and 9 s (36.41 a
+#                                 second) - 3 s and 8 s until 18.25 (the owner:
+#                                 longer inside, "6-9 seconds")
+
+
 def lane_secs(length):
-    """A lane's transit time from its map length: 3 s at 16 units, 8 s at 64."""
-    return max(3, min(8, 3 + (length - 16) * 5 // 48))
+    """A lane's transit time from its map length: 6 s at 16 units, 9 s at 64
+    (18.25; 3 to 8 s until then)."""
+    return max(6, min(9, 6 + (length - 16) * 3 // 48))
 
 
 def lane_ticks(length):
-    """...as ticks (36.41 a second): 2 MULs."""
-    return max(109, min(291, 109 + ((length - 16) * 182) // 48))
+    """...as ticks (36.41 a second), linear in the length between 16 and 64
+    map units: 218 to 328 (18.25; 109 to 291 until then). 2 MULs."""
+    return max(LANE_T0, min(LANE_T1, LANE_T0 + ((length - 16) * (LANE_T1 - LANE_T0)) // 48))
 
 
 def _cross(a, b, c, d):
@@ -1559,8 +1566,12 @@ def lane_packet(jt, jn, g):
     square travels 1/16 of its slot a tick; its ink by (s + (jt >> 4)) & 1,
     so a square keeps its ink as it comes; the bend's direction turns
     LANE_TURN / 2 of 1/256 turn a tick and straightens over the last
-    quarter (env), so the glare ends on the nose. rrnav.asm nv_flane equals
-    it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
+    quarter (env), so the glare ends on the nose. THE MOUTH (18.25): a
+    square's identity is s + (jt >> 4) (one is born at the far end every 16
+    ticks), and none past (jn >> 4) - 1 is drawn - the last ones born pass
+    the ship by the lane's end, so the ship flies out of the tunnel's mouth
+    rather than squares ahead vanishing at the arrival. rrnav.asm nv_flane
+    equals it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
     w, h = g['w'], g['h']
     hmax = h // 2 - 2
     ax, ay = lane_bend(g)
@@ -1570,7 +1581,10 @@ def lane_packet(jt, jn, g):
     bx = (((lane_cos((a * 4 - 256) & 1023) * ax) >> 14) * env) >> 8    # sin
     by = (((lane_cos(a * 4) * ay) >> 14) * env) >> 8
     out = []
+    last = jn >> 4                      # (the mouth: no square born after)
     for s in range(LANE_SQ):
+        if s + (jt >> 4) >= last:
+            continue
         u = ((s + 1) << 8) - ph
         half = (LANE_FAR_HALF << 8) * LANE_SQ // u
         if half > hmax or half < 2:
@@ -1813,17 +1827,22 @@ def gmap_top(g, at, jumps):
     return 'GALAXY %04X  %s  JUMPS %d' % (g['seed'] & 0xFFFF, g['nodes'][at]['name'], jumps)
 
 
-def gmap_foot(choosing):
-    return 'ARROWS PICK  ENTER GO  ESC STAY' if choosing else 'ARROWS LOOK  M SYSTEM  G BACK'
+GMAP_FOOT = 'ARROWS LOOK  M SYSTEM  G BACK'
 
 
-def gmap_step(g, at, sel, key, choosing):
+def gmap_foot():
+    """The map's foot. (Until the gates led to their own systems, 18.25, a
+    gate's CHOOSING form had 'ARROWS PICK  ENTER GO  ESC STAY'.)"""
+    return GMAP_FOOT
+
+
+def gmap_step(g, at, sel, key):
     """An arrow or Tab on the map -> the new selection. The candidates are
-    at's neighbours (choosing) or every node (looking), in their order. Tab:
-    the one after sel, wrapping. An arrow: the candidate ahead of sel that
-    way (along > 0) with the least along + 2 |across|, the earlier on a tie;
+    every node, in index order (the map is for planning: 18.25). Tab: the
+    one after sel, wrapping. An arrow: the candidate ahead of sel that way
+    (along > 0) with the least along + 2 |across|, the earlier on a tie;
     none: sel stays."""
-    cand = list(g['nodes'][at]['nb']) if choosing else list(range(len(g['nodes'])))
+    cand = list(range(len(g['nodes'])))
     if key == 'tab':
         return cand[(cand.index(sel) + 1) % len(cand)] if sel in cand else cand[0]
     s = g['nodes'][sel]
@@ -1852,16 +1871,46 @@ def gate_node(g, at, gate_name):
     return None
 
 
-def gmap_start(g, at, choosing, gate_name=None):
-    """Where the map's selection starts: looking, here; choosing, the node the
-    gate here leads to, else the first neighbour."""
-    if not choosing:
-        return at
-    j = gate_node(g, at, gate_name or '')
-    return g['nodes'][at]['nb'][0] if j is None else j
+def gmap_start(g, at):
+    """Where the map's selection starts: here."""
+    return at
 
 
-def galaxy_map(g, ad, visited, at, sel, choosing=True):
+def gate_dock_text(g, at, gate_name):
+    """THE DOCK OFFER at a run's gate (18.25): the entry's text - where the
+    gate goes, the lane's transit, and that you FLY THROUGH it (the ring is
+    the way in; the galaxy map no longer starts a jump). None: no run's
+    gate (17.10's placeholder text stands)."""
+    j = gate_node(g, at, gate_name)
+    if j is None:
+        return None
+    return 'THIS GATE LEADS TO %s, A %d S LANE. FLY THROUGH ITS RING TO ENTER IT.' % (
+        g['nodes'][j]['name'], lane_secs(lane_len(g, at, j)))
+
+
+def check_gate_lanes(g, systems=None):
+    """'' or why item A of 18.25 fails for some node of galaxy g: each gate
+    of a node's system leads to a DISTINCT neighbour (gate_node), the gates
+    cover every lane, and the system at the far end has the gate a lane
+    ARRIVES at - named for this node, leading back here (rrnav.lane_arrive
+    finds it by that name), so the way back is through it."""
+    sys_ = systems if systems is not None else {}
+    for i, nd in enumerate(g['nodes']):
+        if i not in sys_:
+            sys_[i] = generate(node_context(g, i))
+    for i, nd in enumerate(g['nodes']):
+        to = [gate_node(g, i, p['name']) for p in sys_[i]['pois'] if p['kind'] == N.K_GATE]
+        if None in to or len(set(to)) != len(to) or sorted(to) != sorted(nd['nb']):
+            return 'node %d: its gates lead to %r, its lanes to %r' % (i, to, nd['nb'])
+        for j in to:
+            want = ('>' + nd['name'])[:8]
+            back = [p for p in sys_[j]['pois'] if p['kind'] == N.K_GATE and p['name'] == want]
+            if len(back) != 1 or gate_node(g, j, want) != i:
+                return 'node %d -> %d: the far system has %d gates named %s' % (i, j, len(back), want)
+    return ''
+
+
+def galaxy_map(g, ad, visited, at, sel):
     """THE GALAXY MAP (G): every node and lane; the scan of what is in
     reach (FOG_SCAN_LANES), visited systems and REGULUS named; where you
     are, the selection, the info lines. Screen pixels, scaled for the PNG.
@@ -1943,7 +1992,7 @@ def galaxy_map(g, ad, visited, at, sel, choosing=True):
         if named:
             txt(x + 4 * k, y - 2 * k, nd['name'], col['text'] if i in (at, sel) else col['sub'])
     info = node_info(g, visited, at, sel)
-    info.append('ARROWS PICK  ENTER GO  ESC STAY' if choosing else 'ARROWS LOOK  M SYSTEM  G BACK')
+    info.append(GMAP_FOOT)
     if herc:
         lx = ox + 256 * 2 + 12
         y = oy
@@ -2063,8 +2112,8 @@ def pics(out, only=('systems', 'galaxy', 'lane'), lanes=('W1', 'W1b', 'W1c', 'W2
         for ad in ('cga', 'herc', 'planar16'):
             cv, cnt = galaxy_map(gx, ad, visited, at, sel)
             save(cv, 'galaxy_%04x_%s.png' % (gs, ad))
-            # the looking form (G anywhere), the selection on an unscanned node
-            cv, cnt = galaxy_map(gx, ad, visited, at, far, choosing=False)
+            # the selection on an unscanned node
+            cv, cnt = galaxy_map(gx, ad, visited, at, far)
             save(cv, 'galaxy_%04x_%s_look.png' % (gs, ad))
         # and the whole graph, every node scanned (the designer's view)
         cv, _ = galaxy_map(gx, 'planar16', set(range(len(gx['nodes']))), at, sel)
@@ -2443,8 +2492,11 @@ def selfcheck(nseeds=200, ngal=64):
     n += 1
     # 1c. G-S7: every node's gates of a few galaxies at their lanes'
     #     bearings, named for where they lead
+    #     and each leads to its own neighbour, the far system holding the
+    #     gate back (18.25: a gate leads to the system it goes to)
     for gs in range(max(2, ngal // 8)):
-        why = check_placement(galaxy(gs * 977 + 5))
+        gx = galaxy(gs * 977 + 5)
+        why = check_placement(gx) or check_gate_lanes(gx)
         assert not why, 'G-S7: ' + why
     n += 1
     # 2. determinism: a seed gives the same bytes twice, through a parse,

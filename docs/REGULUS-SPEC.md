@@ -4624,8 +4624,8 @@ voices (drive, lead, sync, pad, noise), so `arrive` takes it over with no
 patch written and in key, as it takes `jump`: four bars climbing - the
 bass E G A B, the lead G4 to G5, the arpeggio rising - then a fifth bar,
 the B7 dominant in eighths, that LOOPS (`order la1 la2 la3 la4 | la5`).
-The head is 7.0 s and a loop 1.8 s, so a lane run of 3 to 8 s is cut
-inside the climb or on the dominant, and the dominant is what `arrive`'s
+The head is 7.0 s and a loop 1.8 s, so a lane run of 6 to 9 s (18.25.2;
+3 to 8 s until then) is cut inside the climb or on the dominant, and the dominant is what `arrive`'s
 E resolves. Cut anywhere, it is the jump's end's mechanism and nothing
 else (above).
 
@@ -4958,7 +4958,7 @@ same tool; `rrsongguest.py` now measures `lane` too). `lane` at SETUP for
 frame** (31.0 pairs, 4.5 batches a second), on the speaker (host-allowed)
 0.73%, 2,352 a frame - `jump`'s class, as its 24.4 nominal pairs a second
 against `jump`'s 23.2 said, and like every song but `system` over the 1%
-budget on the chip, for a lane's 3 to 8 seconds; parity EQUAL on both
+budget on the chip, for a lane's 6 to 9 seconds (18.25.2); parity EQUAL on both
 backends over 20 s (91 services). The idle service point, re-measured
 with the tones' code in: **0.195%, 638 a frame (FM; 0.199%, 631 on a
 second run) and 0.188%, 594 (speaker)**, against 0.18%/591 and
@@ -8800,6 +8800,14 @@ the 75% warning. The module cache's spare on the tightest machine is
 
 ### 18.19 The galaxy map, the gate's choosing form, `EVT_LANE` (G5)
 
+**Superseded in part by 18.25.1 (2026-12-07): a gate leads to its own
+system.** The CHOOSING form below - mode `DOCK` at a run's gate, GO, the
+arrows among the lanes, `nv_gcho`, `nv_gpend` - is gone; the ring's
+aperture enters the gate's own lane at once, the offer's Enter shows the
+gate's page, and the map is the looking form only, for planning. What is
+said here of the looking form, the fog, the screen, `EVT_LANE`, the link's
+`RRSL_LANE` and the gate's scan stands.
+
 Written before the code (2026-12-06), as 18.12 left "the galaxy map's
 layout and draw path" to the stage 2 waves, and corrected AS BUILT (GO's
 frame of delay, the tests, the `GENERATING...` finding, Measured below). `rrgal.py` stays the
@@ -8877,7 +8885,7 @@ viewfinder's N8 pattern); a step's few changes are drawn on both.
 `> UNSCANNED  N LANES AWAY` / `NO SCAN: NOT ON A LANE FROM HERE`; REGULUS
 is always named. Hops are breadth-first over `run_nodes` (`rrgal.hops`).
 
-**The choosing form.** At a gate in a run - HERE's action `IA_GATE` - the
+**The choosing form** (*gone: 18.25.1*). At a gate in a run - HERE's action `IA_GATE` - the
 gate's two ways in both end in mode `DOCK` with that gate HERE:
 
 1. **the offer**: Enter at the gate (17.10: inside 300 m, under the
@@ -9006,7 +9014,9 @@ through lanes on the host and `rrgal.run_lanes` records one.
 
 **A GATE'S CHOICE, TAKEN** (the one way in): the link byte **`RRSL_LANE`**
 (SCENE `RRSL` + 10, 18.19) = the destination NODE + 1 (0: none). G5's
-choosing form writes it in a FRAME (a test host may poke it); NAV's next
+choosing form wrote it in a FRAME - since 18.25.1 SCR's `nv_gring` does, as
+the ship enters a run's gate's ring, for that gate's own node (a test host
+may poke it); NAV's next
 TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
 then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
 and `RUNF_ALIVE`), in mode `NM_AREA` and for a NEIGHBOUR of the node the
@@ -9046,8 +9056,8 @@ is 0FFh again from the arrival.
 
 - **AREA** with `llen` (a request): ENTER THE LANE, before N, J and the
   offer: `depart` (the encounter and the local object left), mode
-  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (3 s at 16 map units, 8 s
-  at 64: 109..291 ticks), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
+  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (6 s at 16 map units, 9 s
+  at 64: 218..328 ticks since 18.25.2; 3 to 8 s, 109..291, until then), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
   `OVERLAY`, `CONTACT`, `OFFER`, `LONG`, `TAB` cleared, no area item
   (`nitem` 0), `grace` 0; the row **`LANE`**. Nothing else this tick.
 - **LANE**: no key does anything (the owner: no abort in a lane). `jt`
@@ -9161,6 +9171,9 @@ exactly `rrgal.lane_packet(jt, jn, g)`:
   ((by * far) >> 8))`; style SQUARE, ink `LANE_INK` (violet 6) when `(s +
   (jt >> 4)) & 1` is 0, else `LANE_INK2` (beam 2), so a square keeps its
   ink as it comes; tag 0;
+- THE MOUTH (18.25.2): square `s` is left out when `s + (jt >> 4)` >=
+  `jn >> 4` - none is born after the (`jn >> 4`)th, so the last ones pass
+  the ship by the lane's end and it flies out of the tunnel's mouth;
 - last, the GLARE at `(w // 2 + bx, h // 2 + by)`, half 1, `INK_GLARE`.
 
 At most 8 markers (7 and the glare), the packet's limit, written straight
@@ -9847,3 +9860,225 @@ frames - an even step is exactly the alias. Red: VP built with
 `RR_FLIPTEST` 3 (one page after three flips) fails the check (one page
 over twelve samples, odd steps among them); the lane's poke made a
 non-neighbour never flies (NAV refuses it, 18.23.3), and the row fails.
+
+### 18.25 The owner's three changes after G7: a gate goes where it goes, a longer lane, no taunt at the door
+
+Written before the code and corrected as built (2026-12-07). The owner's
+words: *"Since we have multiple lanegates per system, lets have flying
+through one go only to the system it goes to. The galaxy map, then,
+becomes for planning, scanning (when we get to that), not for actually
+making the jumps."* - *"For the lane gate animation, lets double the length
+they are inside it - and then, when they are going to exit, stop spawning
+new squares (so they 'fly out' at the end, instead of there being a ton
+more squares in front that just disappear)"*, then *"16 is probably too
+long. Lets say 6-9 seconds"* - and a bug: *"Upon entering a system, a
+Taunt is shown before anything else."* (18.24 is left to the fix built
+beside this one: the planet's phase in the backdrop and the gate ring's
+near clamp, `RR_ABI` 32, `RR_SIMVER` 20.)
+
+#### 18.25.1 A gate leads to its own system (supersedes 18.19's choosing form)
+
+Every gate of a run's system already belonged to ONE lane: placed at that
+lane's bearing, facing along it (18.23.1), named `'>'` and the far node's
+name, its scan's DEST and SECS that lane's (18.19). Now it is also the
+only way down that lane:
+
+- **The RING** (12.11's aperture, the packet's `EV2_GATE`): SCR's
+  `nv_gring`, in a run's `SYSTEM` frame with HERE a gate, writes the
+  link's **`RRSL_LANE`** = the gate's node + 1 (`rrgal.gate_node`: the
+  neighbour of `run_node` whose name follows the `'>'`), once a passage
+  (the latch `nv_gringl`, cleared by a frame without `EV2_GATE`). NAV's
+  next TICK takes it exactly as 18.20 says - the block's `lane` and `llen`,
+  `EVT_LANE` in FLT's ring (so a recording carries the lane taken), and
+  that tick the lane. There is no form, no choice and no mode change
+  before the lane: the ship is in the lane a tick after it is in the ring.
+  NAV's rules stand (18.20, 18.23.3): only in `NM_AREA`, only to a
+  neighbour; so a passage during a drop-out is nothing. In contact the
+  lane is taken too - flying through a gate is a way out of a fight
+  (a decision taken for the owner: no rule refused it before, and the
+  form could be reached from the ring in contact).
+- **The OFFER** (17.10: Enter at the gate, inside 300 m, under the docking
+  speed) still opens mode `DOCK`, but its page is the gate's: the
+  placeholder entry (name, KIND, FACTION) whose text, in a run, is
+  `rrgal.gate_dock_text` - `THIS GATE LEADS TO VATIS, A 6 S LANE. FLY
+  THROUGH ITS RING TO ENTER IT.` - and Enter or Esc leave it. Outside a
+  run it is 17.10's `GATE TRANSIT NOT YET OPEN`, as before. The gate's
+  SCAN (S) is unchanged.
+- **The GALAXY MAP** (G, 18.19) keeps its looking form whole - every node,
+  the fog, the arrows and Tab over every node, the three info lines, M
+  and G - for planning (and scanning, when that comes). Nothing on it
+  starts a jump: Enter does nothing there. The CHOOSING form is gone:
+  `nv_gcho`, `nv_gpend`, GO, the foot `ARROWS PICK  ENTER GO  ESC STAY`,
+  the neighbours-only candidates of `nv_gstep`, the start at the gate's
+  node, and in the reference `gmap_step`'s and `gmap_foot`'s `choosing`
+  and `gmap_start`'s gate (`gmap_start(g, at)` is `at`).
+- **The arrival** is 18.20's, unchanged: the ship comes out at the far
+  system's gate named for the system it left - the gate FOR THE LANE IT
+  CAME BY - with that gate 3 km BEHIND (L = (0, 0, -`ARRIVE_HU`)) and the
+  nose on the sun, which with 18.23.1's facing is along the ring's axis,
+  away from it. Flying straight on does not re-enter it; turning round
+  and flying back through its ring is the lane back to where you came
+  from.
+- **Outside a run** (KESTREL, SETUP's `SYS`, a Skirmish) nothing moved: a
+  ring passage asks for nothing (`nv_ggate` fails), and `regulusprops`
+  flies KESTREL's lanegate through as before.
+
+**The reference.** `rrgal.gate_dock_text(g, at, gate)` (the page's text),
+`check_gate_lanes(g)` - every node's gates lead to DISTINCT neighbours,
+every lane has its gate, and the far system holds exactly one gate named
+for this node, leading back (the gate a lane arrives at) - run by
+`--selfcheck`'s group 1c beside `check_placement`, and by `t_regulus_gal`
+over 64 galaxies (1,8xx nodes; red: a home with a lane and no gate).
+
+**Numbers.** No `RR_ABI` move: the link's `RRSL_LANE` keeps its place and
+meaning (a node + 1 that NAV's tick takes); SCR is the only module that
+changed. `RR_SIMVER` does not move for this item (no tick rule changed:
+the lane is entered by the link, as before).
+
+**Bytes** (symbol spans, `rrscr.lst` against b671e69a9): SCR's image
+16,088 -> **16,054 (-34)** and its bss 2 bytes less (`nv_gcho`,
+`nv_gpend`). Returned: `nv_gopen` -49, `nv_gstep` -38, `nv_kgal` -31,
+`nv_gring` -17, `nv_kdock` -10, `sc_init` -10, `nv_fmap` -5 and the
+choosing foot's 32-byte string - 192 bytes; spent: `nv_dgate` 52 (the
+gate's node, its name and its lane's seconds), `nv_fdock` +38 (the page's
+text) and its three strings 68 - 158.
+
+**Tests.** `regulus-gal-mapx` (`t_regulus_galmap`, unicorn): over 8
+galaxies, every POI of every node's system in a run and out of one -
+`nv_gring` with `EV2_GATE` writes `gate_node` + 1 once and 0 elsewhere,
+the latch clears without it - and `nv_fdock`'s page at every gate equals
+`gate_dock_text` (out of a run 17.10's); the map's opening and every key
+from every node equal the looking reference. Red: `nv_gring`'s `inc ax`
+made a `nop` (the node, not the node + 1). `regulus-gal-map` (MartyPC, by
+keys): the map's steps and Enter on it starting nothing; the system map's
+J to the home's gate to VATIS (a node of three lanes), the offer's Enter:
+the gate's page, Esc: no lane; through its RING (W and L poked onto the
+turned axis, A held): the lane to VATIS at once (`lane`, `llen`, the
+ring's `EVT_LANE`, the link taken); the arrival at `>NOMAR`, BEHIND; A
+held 80 ticks straight on: still SYSTEM, AREA, no lane; G opens on VATIS;
+then turned round through `>NOMAR`'s ring: the lane home, arriving at
+`>VATIS` behind. On the first adapter, every gate of VATIS out and back:
+`>ARDEKOS` to ARDEKOS and back, `>RIDUS` to RIDUS and back - VATIS's
+three gates to its three distinct neighbours. Red: the `nop` above.
+
+#### 18.25.2 A longer lane, and its mouth
+
+*"Lets double the length they are inside it"*, then *"16 is probably too
+long. Lets say 6-9 seconds"*: a lane's transit is **6 s at 16 map units
+and 9 s at 64**, linear in the length between and clamped outside -
+`rrgal.lane_ticks(L)` = `max(218, min(328, 218 + ((L - 16) * 110) // 48))`
+ticks (`LANE_T0`, `LANE_T1`; 36.41 a second), and `lane_secs(L)` = `max(6,
+min(9, 6 + (L - 16) * 3 // 48))` for the gate's scan and page. Until now
+109..291 ticks, 3 to 8 s. NAV's `nv_lreq` computes `jn` with the same
+formula (`NV_LANE_T0`, `NV_LANE_T1`), SCR's `nv_gsecs` the seconds;
+`rrnav.lane_ticks` is the reference's copy. The shortest lane on galaxy
+2A17 (length 19, its home's first neighbour) is now 224 ticks, the longest
+on the map (127) 328.
+
+**The mouth** (*"when they are going to exit, stop spawning new squares
+(so they 'fly out' at the end)"*): a tunnel square's identity is `s + (jt
+>> 4)` - one is born at the far end every 16 ticks and keeps that number
+as it comes - and NAV's `nv_flane` (and `rrgal.lane_packet`) draws none
+whose identity is `jn >> 4` or more. The last ones born come on as before
+and pass the ship by the lane's end, so the ship flies out of the
+tunnel's mouth into the arrival instead of a full tunnel ahead vanishing.
+The bend rule is unchanged (the envelope still straightens over the last
+quarter, the glare ending on the nose), and so is the nesting proof
+(`rrgal.py lanecheck`: every frame of the shortest and longest lane on
+every adapter NESTED).
+
+**The generation** is still the coroutine of 18.20, spread over the early
+ticks: `NV_GSLICE` 2 of `rg_yield`'s calls a tick in the lane's first
+half, `NV_GSLICE2` 8 after it. The first half is now 109 ticks at least,
+so the slices run longer at the small size: over every node of eight
+galaxies (223 systems) the median system is made in 48 lane ticks (as
+before) and the slowest in **114** (galaxy 006A node 18) - 3.1 s, inside
+three quarters of the shortest lane (163); the test's cap on a system's
+ticks, 108 while the shortest lane was 109, is `LANE_T0` now.
+
+**The song**: `lane` rises 7.0 s and then loops its 1.8 s dominant (14.6),
+so a 6 s lane cuts it in the climb and a 9 s lane on the dominant, and
+`arrive` resolves either (as before). `regulus-lane` now also reads SND
+24 ticks before each lane's end: still `lane`.
+
+**Numbers.** `RR_SIMVER` **21** (20 is 18.24's): a lane's arrival falls on
+another tick, so a run recorded under 19 replays differently; the six
+`tests/regulus/*.rrc` recordings regenerated (`lane-2a17-s1.rrc` 2,316 ->
+2,322 bytes; the other five the same lengths with the version byte). No
+`RR_ABI` move (no cell, offset or contract changed), no `GENVER` move (the
+generator is untouched), no save version (`REGULUS.RUN`'s bytes are the
+same: a run is saved between lanes).
+
+**Bytes** (symbol spans against b671e69a9): NAV's `nv_flane` 464 -> **486
+(+22)**, the mouth's test; `rrnav.bin` 19,905 -> 19,927. `nv_lreq`'s and
+`nv_gsecs`' constants changed in place (0 bytes).
+
+**Measured** (`tools/rrbench.py lane` on MartyPC, the 2A17 run's first
+lane - length 19, 224 ticks, the SHORTEST, 6.2 s; k cycles mean / worst
+tenth / worst frame, against `rrbench.scenebase-3e374dc25.json`; budget
+318k CGA and VGA, 398k Hercules):
+
+| | Hercules | CGA | VGA |
+|---|---|---|---|
+| L the tunnel, the system made | 193/231/237 (was 193/232/242) | 246/283/296 (246/292/306) | 176/198/200 (175/202/205) |
+| L the tunnel, made (80 frames, was 29) | 157/198/205 (174/200/201) | 200/261/277 (225/266/270) | 142/187/221 (156/170/172) |
+| L the arrival frame | 158 (213) | 131 (286) | 123 (203) |
+| L the drop-out at the gate | 158/252/252 (163/283/283) | 176/277/277 (181/**338**/338) | 164/236/236 (168/252/252) |
+| L arrived | 142/157/159 (137/149/156) | 151/160/162 (147/156/157) | 140/157/164 (137/156/164) |
+
+No cell over the budget at the worst tenth. The FIRST FRAME AFTER THE
+TUNNEL - the drop-out's worst, 338k on CGA (over 318k) - is **277k**: the
+mouth leaves the last tunnel frames nearly empty, so the arrival's frame
+erases little (CGA's arrival frame 286k -> 131k). The guest's blocks
+equal `rrnav`'s every frame on all three. Videos of a whole transit per
+adapter were taken from `LANESHOTS` (`regulus-lane`).
+
+**Tests.** `regulus-lane-exact` (`t_regulus_lanemod`, unicorn): three lanes
+on three adapters tick for tick and frame for frame with `rrnav`/`rrgal`,
+223 systems' coroutine against rrgal's record; red arms: the shortest
+transit's `mov cx, NV_LANE_T0` doctored a tick short parts a TICK, and the
+mouth's `jb` over the `jmp` made a `jmp` (squares born past the mouth)
+parts a FRAME. `regulusexact`'s `lane` scenes re-pinned (31 tunnel packets:
+the length-19 lane through its start, middle, the mouth and its last
+quarter; the 127 one at 5..327) - EXACT on CGA. `t_regulus_sim` replays the
+regenerated recordings; `regulus-gal-mapx`'s `lane_secs` red arm still
+diverges.
+
+#### 18.25.3 No taunt at a system's door
+
+*"Upon entering a system, a Taunt is shown before anything else."* **The
+cause** (seen on MartyPC at NEW RUN: the pilot's `HERE WE GO.` on CGA,
+`CUT ENGINES, GRUB.` on VGA, a tick after the mode set): FLT's
+`fl_setup` counts EVERY flight it sets up in `RRST_FIGHTS` (12.6's "fights
+begun since INIT") - a run's SYSTEM flight too, which has no enemy - and
+VID's comms (13.5) speak a fight's START (code 0) whenever `RRST_FIGHTS`
+moves. `vid_cinit` reads the counter at the cockpit's mode set; FLT's
+`RRSNF_NEW` tick sets the flight up a tick later; VID's next look sees the
+counter moved and speaks START, for 2.5 s, with nobody to say it to. Seen
+at NEW RUN's start (CGA, VGA) and at CONTINUE's (Hercules); at a lane's
+arrival and an in-system jump's the counter had moved before VID's mode
+set read it, so those entries were quiet already (and the check below
+holds them so).
+
+**The rule.** A fight's START is spoken only with an enemy THERE: VID's
+`vid_anim`, on `RRST_FIGHTS` moved, takes the new count and speaks START
+only when the INSTRUMENT block's `RRSI_FLAGS` has no `RRSIF_NOTGT` (13.1:
+FLT writes it every frame from `FSF_ENEMY`). A Skirmish's START is as
+before (`NICE SHIP. MINE NOW.` on CGA, frame 23); a SYSTEM flight's setup
+says nothing, and the message line at a system's door is the note's - NAV's
+or the station's hail - or empty. `RRST_FIGHTS` itself is unchanged
+(recordings, the save and the META count it as before): no `RR_ABI`, no
+`RR_SIMVER`, no save version.
+
+**Bytes**: `vid_anim` 179 -> **191 (+12)** in each VID (`rrvidc` 7,952 ->
+7,964, `rrvid` 10,531 -> 10,543, `rrvp` 9,811 -> 9,823), the two-instruction
+test of the scene's flags; nothing returned.
+
+**Tests.** `regulusgen.comms_quiet`: from an entry, 48 ticks of VID's
+`vid_cspk` read each tick - no portrait speaks while no enemy is there (a
+line with an interceptor there is the fight's own and passes). Called at
+NEW RUN's start, the in-system jump's arrival and every lane's arrival in
+`regulus-gal-map`, and at CONTINUE in `regulus-run-save` - each on CGA,
+Hercules and VGA. Red: with VID as it was, `regulus-gal-map` fails at NEW
+RUN's start (VGA: `CUT ENGINES, GRUB.`) and `regulus-run-save` at CONTINUE
+(Hercules: `NICE SHIP. MINE NOW.`).

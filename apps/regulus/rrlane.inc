@@ -28,11 +28,14 @@ NV_FIXB     equ GW + 266            ; NVB_SIZE: the block as the tick began
 NV_GSLICE   equ 2                   ; rg_yield calls a slice in the lane's first
                                     ; half (18.21: made by about its 60th tick)
 NV_GSLICE2  equ 8                   ; ...and in its second (a sure finish)
+NV_LANE_T0  equ 218                 ; a lane's transit, ticks: 6 s at 16 map
+NV_LANE_T1  equ 328                 ; units, 9 s at 64 (rrgal.lane_ticks, 18.25)
 
 ; nv_lpre - at a run's tick start (before step 1): the black box's segment
-; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, G5's choosing form writes
-; it): taken - the link zeroed - whatever is done with it, flown in a run's
-; AREA to a neighbour of run_node (nv_lreq: the block's lane and llen,
+; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, SCR's nv_gring writes it as
+; the ship enters a run's gate's ring - that gate's node, 18.25): taken -
+; the link zeroed - whatever is done with it, flown in a run's AREA to a
+; neighbour of run_node (nv_lreq: the block's lane and llen,
 ; EVT_LANE; this tick starts the lane). DS = STATE, ES = ours. Clobbers all but BP
 nv_lpre:
     push es
@@ -195,18 +198,18 @@ nv_t_lane0:
     mov byte [NV + NVB_MODE], NM_LANE
     xor ax, ax
     mov [NV + NVB_JT], ax
-    mov al, [NV + NVB_LLEN]         ; jn = lane_ticks(llen): 109 + ((len -
-    sub ax, 16                      ; 16) 182) // 48, in 109..291
-    mov cx, 109
+    mov al, [NV + NVB_LLEN]         ; jn = lane_ticks(llen): 218 + ((len -
+    sub ax, 16                      ; 16) 110) // 48, in 218..328: 6 to 9 s
+    mov cx, NV_LANE_T0              ; (18.25; 3 to 8 s until then)
     jbe .n
-    mov dx, 182
+    mov dx, NV_LANE_T1 - NV_LANE_T0
     mul dx
     mov bx, 48
     div bx
     add cx, ax
-    cmp cx, 291
+    cmp cx, NV_LANE_T1
     jbe .n
-    mov cx, 291
+    mov cx, NV_LANE_T1
 .n:
     mov [NV + NVB_JN], cx
     mov al, 0FFh
@@ -624,6 +627,14 @@ nv_flane:
     mov di, RRSNX + RRSNX_MARK
     xor si, si                      ; s, nearest first
 .sq:
+    mov ax, [NV + NVB_JT]           ; THE MOUTH (18.25): no square born after
+    mov cl, 4                       ; the (jn >> 4)th - s + (jt >> 4) under
+    shr ax, cl                      ; jn >> 4, so the last ones pass the ship
+    add ax, si                      ; by the lane's end
+    mov dx, [NV + NVB_JN]
+    shr dx, cl
+    cmp ax, dx
+    jae .nx
     mov ax, si                      ; u = ((s + 1) << 8) - ((jt 16) & 255)
     inc ax
     mov ah, al
