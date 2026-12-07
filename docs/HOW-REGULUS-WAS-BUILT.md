@@ -3185,6 +3185,23 @@ fifth eject is refused with a plain note (SPEC 19.10, for H6).
 cockpit's top strip exists, behind `ST_TOTALS`; with it off the rows show
 HULL, FIX and DRV.
 
+**Then the aligned-cells question, measured rather than argued.** The owner
+was willing to shrink the big holds if a byte-aligned pitch paid, so the
+open was taken apart first: an ablation build skipping each part's drawing
+in turn said the hull's rows are about half of a WREN open, the text about
+a third and the cells the rest (ATLAS's 28 cells 280 - 350 ms). The finding
+that settled it: WREN's hold already IS the aligned layout - a 32-pixel
+pitch with its frames on a byte on all three adapters - and its cells cost
+MORE each than ATLAS's unaligned smaller ones. A cell costs its pixels;
+alignment buys nothing measurable, and fewer ATLAS cells would save under a
+tenth of its open while cutting its lead over the 16-cell holds from 1.75x
+to 1.25x. The holds stayed. Of the other two ideas, the hull's rows as RUNS
+straight from their intervals was built (no bit buffers, no template copy):
+WREN 671 -> 628 ms on CGA, 1,268 -> 1,087 on Hercules, 871 -> 723 on VGA,
+ATLAS level on CGA and 5 - 8% off on the others, the picture identical to
+the pixel. The text without a canvas was bounded first - a canvas that
+cost nothing saved 35 - 83 ms - and not built.
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use
