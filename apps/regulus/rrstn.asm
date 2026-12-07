@@ -289,6 +289,7 @@ st_dock:
     mov [es:si + RRSH_FLARES], al
     mov al, [es:FS_proute]
     mov [es:si + RRSH_ROUTE], al
+    call rd_reprieve            ; (a REPRIEVE spent in flight stays spent)
 .d:
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
@@ -296,7 +297,7 @@ st_dock:
 .x:
     ret
 
-; st_leave - LEAVE the station (REGULUS-SPEC 17.10, 19.18.6; RR_ABI 68). The
+; st_leave - LEAVE the station (REGULUS-SPEC 17.10, 19.18.6; RR_ABI 72). The
 ; ship record is ahead of the flight (RRSL_REFIT 1): THE DERIVED SHIP and the
 ; record's values go onto FLT's block NOW, each value the least of the
 ; record's and the new maximum, the hull at least 1 (rrship.launch_refit),
@@ -311,10 +312,11 @@ st_leave:
     xchg al, [es:RRSL + RRSL_REFIT]
     or al, al
     jz .ln
-    call st_pstat
+    call st_pstat               ; (AL = the record's putil)
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 0
     push ds
+    mov dl, al
     mov ax, [rr_ctx + RRC_STATE]
     mov ds, ax                  ; DS = ES = STATE
     mov es, ax
@@ -352,6 +354,8 @@ st_leave:
     mov bx, FSS_flares
     call .minb
     mov [FS_pflare], al
+    mov [FS_putil], dl          ; the record's utilities flown, their
+    mov word [FS_utim], 0       ; cooldowns cleared (RR_SIMVER 32)
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL   ; THE RING: (0, 6) and the
     jnz .rx                     ; block, (0, 10) and the values - all, or
     mov bx, [RRST_REC + RRSR_N] ; the ring FULL (fl_evroom's rule)
@@ -385,7 +389,7 @@ st_leave:
     mov ax, [FS_pammo]
     call .put
     mov al, [FS_pflare]
-    xor ah, ah
+    mov ah, [FS_putil]
     call .put
 .rx:
     pop ds
@@ -1208,7 +1212,7 @@ st_fit:
     mul ah
     mov si, ax
     add si, stn_parts
-    mov al, [si + STNP_PLANT]       ; (ONLY CARGO WEIGHS, RR_ABI 68: a
+    mov al, [si + STNP_PLANT]       ; (ONLY CARGO WEIGHS, RR_ABI 72: a
                                     ; part's mass is not the hull's)
     add [st_fplant], ax
     mov al, [si + STNP_ARMOUR]
@@ -5126,7 +5130,7 @@ st_sval:
     stc
     ret
 
-; st_pstat - THE DERIVED SHIP for the simulation (REGULUS-SPEC 12.7.12,
+; st_pstat - THE DERIVED SHIP for the simulation (REGULUS-SPEC 12.7.13,
 ; 19.3; the link's RRSL_PSTAT, Wave H2's door): rrship.derive_ship - the
 ; record's weapons, upgrades and parts and the hold's load (rrderive.inc) -
 ; at STATE's RRST_DSTAT, and RRSL_PSTAT 1: FLT's next tick takes it
@@ -8578,7 +8582,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
 %include "rrarms.inc"
-; THE DERIVED SHIP (rrderive.inc, RR_ABI 68): the stock blocks are stn_stats,
+; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): the stock blocks are stn_stats,
 ; the upgrade stats stn_upfit
 %define RD_STOCK stn_stats
 %define RD_WREC rrw_rec

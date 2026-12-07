@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """regulusdock - Regulus Run's DOCK, LAUNCH and the DERIVED SHIP (REGULUS-SPEC
-17.10, 18.22, 19.18.6, 12.7.12; RR_ABI 68) on the emulated 5150 with CGA, a
+17.10, 18.22, 19.18.6, 12.7.13; RR_ABI 72) on the emulated 5150 with CGA, a
 lone Hercules and an XT's VGA, a real run from NEW RUN:
 
   0. NEW RUN starts DOCKED: its save written (the record's DOCK byte the home
@@ -9,7 +9,7 @@ lone Hercules and an XT's VGA, a real run from NEW RUN:
      object LAUNCH_HU dead behind, half the top speed, NAV's HERE the
      station) and the save on the way out; the hull worn (FLT's block), the
      STATION opened through the debug mailbox, REPAIR, LEAVE, F10: the SAVED
-     record's hull and FLT's block are the REPAIRED hull (before RR_ABI 68
+     record's hull and FLT's block are the REPAIRED hull (before RR_ABI 72
      the save copied FLT's stale block back over the repair);
   2. DOCKING by the hail (C, REQUEST DOCKING): mode STATION on that station
      (the link's RRSL_STN), the record brought up to the flight (the worn

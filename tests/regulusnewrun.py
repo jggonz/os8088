@@ -25,7 +25,7 @@ Then (CGA only) Enter through to the seed, debug mode on (RRO_DEBUG poked):
 the seed page's keys line, C 0 D E typed, and Enter: the run starts as WREN,
 and its first save writes rrship.new_run's pilot, credits (500), arrival
 step and cargo into slot 1 - its tanks full and DOCKED at the home system's
-first station (RR_ABI 68), then the STATION screen.
+first station (RR_ABI 72), then the STATION screen.
 
 Red (by hand): the pilot row's portrait a cell to the left; a locked class
 taken without debug mode (step 3's Enter moves on); sh_nrun3 not called
@@ -180,9 +180,9 @@ def run_leg(m, p, SH, fnt, cmp):
     sh = S.ship_unpack(run[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
     check(sh["cls"] == 0, "the run flies WREN (%d)" % sh["cls"])
     check((sh["jfuel"], sh["sfuel"]) == (S.JTANK[0], S.STANK[0]),
-          "the run's first save: the tanks %d, %d (want full: %d, %d - RR_ABI 68)"
+          "the run's first save: the tanks %d, %d (want full: %d, %d - RR_ABI 72)"
           % (sh["jfuel"], sh["sfuel"], S.JTANK[0], S.STANK[0]))
-    try:                                # NEW RUN starts DOCKED (RR_ABI 68)
+    try:                                # NEW RUN starts DOCKED (RR_ABI 72)
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "docked", 20.0)
     except M.MartyError:
         pass

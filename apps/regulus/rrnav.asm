@@ -1201,7 +1201,7 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
-    push es                     ; THE LAUNCH (RR_ABI 68, rrnav.launch): STN's
+    push es                     ; THE LAUNCH (RR_ABI 72, rrnav.launch): STN's
     mov es, [es:rr_ctx + RRC_SCENE] ; LEAVE asked for it (the link's
     xor bx, bx                  ; RRSL_LAUNCH, the station's POI + 1) -
     xchg bl, [es:RRSL + RRSL_LAUNCH]    ; BEFORE this tick, an EVENT in
@@ -1620,6 +1620,8 @@ nv_t_area:
     mov al, NVRF_JAMMED
     cmp byte [NV + NVB_JAM], 0
     jne .rf
+    call nv_jammer                  ; (RR_SIMVER 31) your own PORTCULLIS ON
+    jc .rf
     test byte [NV + NVB_FLAGS], NVF_CONTACT
     jz .a3
     cmp word [FS_range], NV_ESCAPE_HU
@@ -1689,7 +1691,7 @@ nv_t_area:
     jmp nv_t_sel
 
 ; nv_launch - BL = a station's POI (BH 0): LAUNCH from its dock (rrnav.launch,
-; REGULUS-SPEC 17.10, 19.8; RR_ABI 68) - recorded (EVT_LAUNCH), then P its
+; REGULUS-SPEC 17.10, 19.8; RR_ABI 72) - recorded (EVT_LAUNCH), then P its
 ; place, the nose turned along the line from the light through it (rebase),
 ; the station the local object LAUNCH_HU dead behind, half the top speed,
 ; NM_AREA with the station HERE, nothing selected, the drive charged. DS =
@@ -1825,14 +1827,44 @@ nv_engage:
 .x:
     ret
 
+; nv_jammer - rrsim jammer_on (RR_SIMVER 31, REGULUS-SPEC 12.7.13): CF = 1
+; when a utility slot holds PORTCULLIS and its `utim` bit 7 (ON) is set.
+; DS = STATE. Keeps everything but the flags
+nv_jammer:
+    push ax
+    mov al, [FS_putil]
+    mov ah, al
+    and al, 0Fh
+    cmp al, FUK_PORTCULLIS
+    jne .s1
+    test byte [FS_utim], FUT_ON
+    jnz .y
+.s1:
+    and ah, 0F0h
+    cmp ah, FUK_PORTCULLIS << 4
+    jne .n
+    test byte [FS_utim + 1], FUT_ON
+    jnz .y
+.n:
+    pop ax
+    clc
+    ret
+.y:
+    pop ax
+    stc
+    ret
+
 ; --- SPOOL ----------------------------------------------------------------
 nv_t_spool:
     test byte [NP_ROSE], NVKY_JUMP
     jnz .off                    ; J again: the spool given up
+    call nv_jammer              ; (RR_SIMVER 31) your own jammer: stopped
+    jc .jm
     test byte [NV + NVB_FLAGS], NVF_CONTACT
     jz .go
     cmp word [FS_range], NV_ESCAPE_HU
     jae .go
+.jm:
     mov byte [NP_RF], NVRF_JAMMED
 .off:
     mov byte [NV + NVB_MODE], NM_AREA

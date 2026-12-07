@@ -16,11 +16,11 @@ As a library, over a Marty you already hold (tools/os88ui.py's `ui.m`):
     r = p.command("ping", 41)           # mailbox: write, wait for RRMB_SEQ
     p.command("load", rrprobe.K["RRM_DBG"]); p.command("unload", 5)
     p.command("fuzz", 0x1234, 2000)     # DBG's (REGULUS-SPEC 16.3)
-    c = p.cache()                       # the module cache: rows, directory,
-    print(p.cache_text(c))              #   loads, misses, evictions, doors
-    p.command("evict", rrprobe.K["RRM_NAV"])    # a KEEP image out: a miss next
+    c = p.cache()                       # the modules: directory, residency,
+    print(p.cache_text(c))              #   reads, misses, evictions, doors
+    p.command("evict", rrprobe.K["RRM_STN"])    # a KEEP image forgotten: a miss
     p.mode("SYSTEM")                    # a mode row - through the RETURN
-                                        #   DOOR when its module is not cached
+                                        #   DOOR when its module is not resident
 
 From a shell, against a free instance (`os88marty.py launch` prints its addr;
 an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
@@ -30,9 +30,9 @@ an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
     python3 tools/rrprobe.py 127.0.0.1:9001 ping 41
     python3 tools/rrprobe.py 127.0.0.1:9001 load 6       # DBG, as F10 does
     python3 tools/rrprobe.py 127.0.0.1:9001 unload 5
-    python3 tools/rrprobe.py 127.0.0.1:9001 cache        # the module cache
+    python3 tools/rrprobe.py 127.0.0.1:9001 cache        # the modules' residency
     python3 tools/rrprobe.py 127.0.0.1:9001 mode 5       # SYSTEM (RRMO_*)
-    python3 tools/rrprobe.py 127.0.0.1:9001 evict 8      # NAV out of the cache
+    python3 tools/rrprobe.py 127.0.0.1:9001 evict 10     # STN's image forgotten
     python3 tools/rrprobe.py 127.0.0.1:9001 quit
 
 The mailbox answers only INSIDE the bracket (the frame loop runs it), and
@@ -75,9 +75,8 @@ K = _equs()
 
 
 def layout():
-    """The DERIVED layout the spine was assembled with (REGULUS-SPEC 2.1,
-    7.4): build/rrgen/rrlayout.inc's RRS_*_KB and RR_CACHE*_KB, read from
-    the run's own tree."""
+    """The DERIVED layout the spine was assembled with (REGULUS-SPEC 2.1):
+    build/rrgen/rrlayout.inc's RRS_*_KB, read from the run's own tree."""
     try:
         import os88build
         path = os88build.at("build/rrgen/rrlayout.inc")
@@ -196,10 +195,8 @@ class Probe(object):
             "res0": u16(K["RRMB_RES0"]), "res1": u16(K["RRMB_RES1"]),
             "trace": u16(K["RRDB_TRACE"]),
             "nmod": b[K["RRDB_NMOD"]],
-            "info": u16(K["RRDB_INFO"]), "cdir": u16(K["RRDB_CDIR"]),
+            "info": u16(K["RRDB_INFO"]), "sres": u16(K["RRDB_SRES"]),
             "mdir": u16(K["RRDB_MDIR"]),
-            "ctop": [u16(K["RRDB_CTOP"] + 2 * r)
-                     for r in range(K["RR_NCROW"])],
         }
         return d
 
@@ -211,32 +208,27 @@ class Probe(object):
             return bytes(self.m.read(base + off, n))
         return bytes(os88marty.pkg_read(self.m, self.win, off, n))
 
-    # --- the module cache (REGULUS-SPEC 7.4) ---------------------------------
+    # --- the resident modules (REGULUS-SPEC 7.4) ------------------------------
     def cache(self, d=None):
-        """The cache as the spine holds it: the rows' tops, the directory
-        and the INFO record's counters."""
+        """The modules as the spine holds them (the name is the module
+        cache's, gone since RR_ABI 70): the directory - each row's class and
+        whether its slot holds its image RESIDENT (rr_sres, "held") - and
+        the INFO record's counters."""
         d = d or self.block()
         inf = self.spine_read(d["info"], K["RRI_SIZE"])
         u = lambda o: struct.unpack_from("<H", inf, o)[0]   # noqa: E731
-        raw = self.spine_read(d["cdir"], d["nmod"] * K["RRCD_SIZE"])
+        sres = self.spine_read(d["sres"], len(SLOTS))
         md = self.spine_read(d["mdir"], d["nmod"] * 4)
         ents = []
         for i in range(d["nmod"]):
-            para, ln, row, mid, stamp = struct.unpack_from(
-                "<HHBBH", raw, i * K["RRCD_SIZE"])
-            cls = md[4 * i + 3]
-            ents.append({"id": md[4 * i], "slot": md[4 * i + 1],
+            mid, slot, cls = md[4 * i], md[4 * i + 1], md[4 * i + 3]
+            ents.append({"id": mid, "slot": slot,
                          "keep": bool(cls & K["RRMC_KEEP"]),
-                         "fresh": bool(cls & K["RRMC_FRESH"]),
-                         "pin": not cls & (K["RRMC_KEEP"] | K["RRMC_FRESH"]),
+                         "pin": not cls & K["RRMC_KEEP"],
                          "alt": bool(cls & K["RRMC_ALT"]),
-                         "held": para != 0xFFFF, "para": para, "len": ln,
-                         "row": row, "stamp": stamp})
-        return {"ctop": d["ctop"],
-                "caps": [layout()["RR_CACHE%d_KB" % r] * 64
-                         for r in range(K["RR_NCROW"])],
-                "para": u(K["RRI_CPARA"]), "reads": u(K["RRI_CREAD"]),
-                "loads": u(K["RRI_CLOAD"]), "misses": u(K["RRI_CMISS"]),
+                         "held": slot < len(SLOTS) and sres[slot] == mid})
+        return {"sres": {SLOTS[i]: sres[i] for i in range(len(SLOTS))},
+                "reads": u(K["RRI_CREAD"]), "misses": u(K["RRI_CMISS"]),
                 "evicts": u(K["RRI_CEVICT"]), "doors": u(K["RRI_DOORS"]),
                 "resident": u(K["RRI_CRES"]),
                 "free_kb": u(K["RRI_FREE"]) / 64.0,
@@ -245,28 +237,19 @@ class Probe(object):
 
     def cache_text(self, c=None):
         c = c or self.cache()
-        out = ["  cache: doors %d  parts read %d  loads %d  resident loads %d  "
-               "misses %d  evictions %d  held %d bytes"
-               % (c["doors"], c["reads"], c["loads"], c["resident"],
-                  c["misses"], c["evicts"], c["para"] * 16)]
-        for r, (top, cap) in enumerate(zip(c["ctop"], c["caps"])):
-            held = sorted((e for e in c["dir"] if e["held"] and e["row"] == r),
-                          key=lambda e: e["para"])
-            out.append("  row %d: %5d of %5d bytes  %s"
-                       % (r, top * 16, cap * 16, "  ".join(
-                           "%s%s@%d+%d#%d" % (MODS.get(e["id"], "?"),
-                                              "(K)" if e["keep"] else "",
-                                              e["para"] * 16, e["len"],
-                                              e["stamp"]) for e in held)))
-        out.append("  not held: %s (PIN modules live in their slots)" % (
-            ", ".join(MODS.get(e["id"], "?") + ("(K)" if e["keep"] else "")
-                      for e in c["dir"] if not e["held"]) or "-"))
+        out = ["  modules: doors %d  parts read %d  resident loads %d  "
+               "misses %d  evictions %d"
+               % (c["doors"], c["reads"], c["resident"], c["misses"],
+                  c["evicts"])]
+        out.append("  resident: %s" % "  ".join(
+            "%s %s" % (s, MODS.get(i, "?") if i else "-")
+            for s, i in c["sres"].items()))
         return "\n".join(out)
 
     def mode(self, row, guest=40.0):
         """RRMB_MODE and wait until the game IS in that mode inside a
         bracket - through the return door (the bracket left and entered
-        again) when the mode's module was not in the cache. -> the RES0 the
+        again) when the mode's module was not resident. -> the RES0 the
         mailbox gave (RRE_AGAIN: it went by the door)."""
         if isinstance(row, str):
             row = K["RRMO_" + row]

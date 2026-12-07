@@ -2278,8 +2278,8 @@ def nav_tick(st, sy, inp):
             sel = opt(nv.sel)
             if sel is None:
                 ev.refuse = RF_NODEST
-            elif nv.jam or (contact and st.range < ESCAPE_HU):
-                ev.refuse = RF_JAMMED
+            elif nv.jam or (contact and st.range < ESCAPE_HU) or S.jammer_on(st):
+                ev.refuse = RF_JAMMED       # (RR_SIMVER 31: your own PORTCULLIS too)
             elif nv.charge:
                 ev.refuse = RF_CHARGING
             elif sel == opt(nv.here):
@@ -2318,7 +2318,7 @@ def nav_tick(st, sy, inp):
         if rose & K_JUMP:
             nv.mode = NM_AREA
             nv.flags = nv.flags & ~NVF_LONG
-        elif contact and st.range < ESCAPE_HU:
+        elif (contact and st.range < ESCAPE_HU) or S.jammer_on(st):
             nv.mode = NM_AREA
             nv.flags = nv.flags & ~NVF_LONG
             ev.refuse = RF_JAMMED

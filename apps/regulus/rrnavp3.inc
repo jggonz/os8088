@@ -80,7 +80,7 @@ nv_fdock:
     mov bl, [es:NV + NVB_HERE]
     cmp bl, 0FFh
     je .x
-    call nv_dstn                ; a run's STATION: STN's screen (RR_ABI 68)
+    call nv_dstn                ; a run's STATION: STN's screen (RR_ABI 72)
     jnc .x
     mov [nv_ppoi], bl
     call nv_poiname
@@ -177,7 +177,7 @@ nv_fdock:
     ret
 
 ; nv_dstn - BL = here (BH 0), ES = STATE: DOCKED AT A STATION in a run
-; (REGULUS-SPEC 17.10, H7; RR_ABI 68) - not the placeholder: the link's
+; (REGULUS-SPEC 17.10, H7; RR_ABI 72) - not the placeholder: the link's
 ; RRSL_STN its POI + 1 and RRSL_HOLD 2, mode STATION asked for (STN's
 ; screen in the view, the game paused; its LEAVE launches). CF=0 so; CF=1
 ; anything else (a gate, a run's other kinds, outside a run: the

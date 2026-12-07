@@ -603,11 +603,21 @@ def shl_ship(img, S, n=64):
         cls = r.randrange(4)
         sh.wr(STATE, 0, sim)
         sh.wr(STATE, K["RRST_SCEN"] + K["RRSN_PLAYER"], bytes([cls]))
-        sh.wr(STATE, RUN, bytes(SAVED))
+        blk = bytearray(SAVED)          # (RR_ABI 72: a SET record's utilities -
+        us = [r.choice([0, R.U_REPRIEVE, R.U_EMPTY, r.randrange(1, R.U_N)]) for _ in range(2)]
+        if k % 2:                       # REPRIEVE spent where putil's nibble is 0)
+            blk[G.run_at("run_ship")] = 1
+            blk[G.run_at("run_ship") + R.SH_UTIL:G.run_at("run_ship") + R.SH_UTIL + 2] = bytes(us)
+        sh.wr(STATE, RUN, bytes(blk))
         sh.call(S["sh_ship"])
         got = sh.rd(STATE, RUN + G.run_at("run_ship"), 16)
         if got != G.ship_record(sim, cls):
             bad.append("sh_ship %s, ship_record %s" % (got.hex(), G.ship_record(sim, cls).hex()))
+        rec = R.ship_unpack(sh.rd(STATE, RUN + G.run_at("run_ship"), R.SHIP_SIZE))
+        want = R.reprieve_spent(dict(rec, util=us if k % 2 else [0, 0]), sim[RS.offs_of("putil")])
+        if rec["util"] != want:
+            bad.append("sh_ship: the utilities %r after putil %02X, reprieve_spent %r"
+                       % (rec["util"], sim[RS.offs_of("putil")], want))
     return bad, n
 
 
@@ -712,7 +722,7 @@ def flt_ship(img, S):
             rec[11] = r.randrange(4)             # the routing (H1), 3 not one
             rec += bytes(R.SHIP_SIZE - 16)
             hold, arm = bytes(2 * R.CELLS), bytes(3 * R.ARMOURY_N)
-            if k % 3:                            # THE DERIVED SHIP (RR_ABI 68): a
+            if k % 3:                            # THE DERIVED SHIP (RR_ABI 72): a
                 for n in (0, 1):                 # fit, upgrades good and hostile,
                     ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, n, w)]
                     rec[12 + n] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
@@ -721,6 +731,8 @@ def flt_ship(img, S):
                             [0, r.randrange(256), R.up(r.randrange(1, 13), r.randrange(1, 4))])
                 for slot in range(2, 6):         # parts, the SHIELD's and PLANT's
                     rec[12 + slot] = r.choice([0, 0, r.randrange(8)])  # upgrades,
+                for j in (0, 1):                 # (and the utilities: RR_ABI 72)
+                    rec[R.SH_UTIL + j] = r.choice([0, 0, R.U_EMPTY, r.randrange(1, R.U_N), r.randrange(256)])
                 for j in range(4, 8):            # the hold's cargo and instances
                     rec[R.SH_UPG + j] = r.choice([0, r.randrange(256), R.up(r.randrange(1, 3), r.randrange(1, 4))])
                 hold = bytes(b for _ in range(R.CELLS) for b in r.choice(
@@ -912,7 +924,7 @@ def main():
           "CONTINUE's ship did not notice - the row cannot fail")
     for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load")):
         red = bytearray(flimg)                              # THE DERIVED SHIP's
-        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 68)
+        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 72)
         rb, _ = flt_ship(bytes(red), SF)
         check(bool(rb), "RED ARM: %s made a `ret` (%s ignored) differs from ship_derive" % (lab, why),
               "the derivation did not notice - the row cannot fail")

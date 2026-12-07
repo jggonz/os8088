@@ -1,6 +1,6 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrderive.inc - THE DERIVED SHIP (REGULUS-SPEC 12.7.12;
-; RR_ABI 68): the stat block FLT flies, made from the RUN block's SHIP RECORD
+; os8088 - apps/regulus/rrderive.inc - THE DERIVED SHIP (REGULUS-SPEC 12.7.13;
+; RR_ABI 72): the stat block FLT flies, made from the RUN block's SHIP RECORD
 ; and its hold - rrship.derive_ship, NORMATIVE (t_regulus_save holds FLT's
 ; copy to it, t_regulus_stn STN's). One source, assembled into both modules
 ; that need it: FLT at a CONTINUE's setup (fl_shipin), STN at the dock's
@@ -15,8 +15,54 @@
 ; =============================================================================
 RDSH        equ RRST_RUN + RRRN_SHIP
 
+; rd_reprieve - ES = STATE, DS = the module (rd_cutil): REPRIEVE SPENT
+; (rrship.reprieve_spent; UF_ONCE) - a ship record's utility slot whose
+; utility (0: the class's stock) is REPRIEVE while FLT's `putil` has that
+; slot's kind cleared becomes U_EMPTY, so a save or the dock never gives it
+; back. SHL's sh_ship and STN's st_dock call it. Keeps every register
+%ifndef RD_NOREP                ; (FLT has no use for it)
+rd_reprieve:
+    push ax
+    push bx
+    push si
+    mov bl, [es:RDSH + RRSH_CLASS]
+    cmp bl, RD_NCLASS
+    jae .x
+    xor bh, bh
+    shl bx, 1
+    mov si, bx
+    xor bx, bx
+    mov ah, [es:FS_putil]
+.l:
+    mov al, [es:RDSH + RRSH_UTIL + bx]
+    or al, al
+    jnz .r
+    mov al, [rd_cutil + si + bx]
+.r:
+    cmp al, RD_UREPRIEVE
+    jne .n
+    test ah, 0Fh
+    jnz .n
+    mov byte [es:RDSH + RRSH_UTIL + bx], 0FFh
+.n:
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    inc bx
+    cmp bx, 2
+    jb .l
+.x:
+    pop si
+    pop bx
+    pop ax
+    ret
+%endif
+%ifndef RD_REPONLY
+
 ; rd_derive - ES = STATE, DI -> FSS_SIZE bytes in STATE, DS = the module:
-; the derived block there. Clobbers AX BX CX DX SI BP
+; the derived block there, and AL = the record's `putil` (rrship.ship_putil).
+; Clobbers AX BX CX DX SI BP
 rd_derive:
     cld
     mov al, [es:RDSH + RRSH_CLASS]
@@ -176,6 +222,58 @@ rd_derive:
     inc bx
     cmp bx, RRSH_UPG + 8
     jb .up
+    xor bx, bx                  ; 4b THE UTILITIES (A3u): the record's two,
+    xor cx, cx                  ; resolved (rd_uid) - their stat terms, and
+.ut:                            ; CL their tick kinds, the block's `putil`
+    call rd_uid
+    mov si, ax
+    and si, 0FFh
+    mov ch, [rd_utick + si]
+    or bx, bx
+    jz .u0
+    shl ch, 1
+    shl ch, 1
+    shl ch, 1
+    shl ch, 1
+.u0:
+    or cl, ch
+    cmp al, RD_UHAUBERK         ; HAUBERK: hull_max + 40, to 0FFFFh
+    jne .u1
+    add word [es:di + FSS_hull_max], RD_THULL
+    jnc .u4
+    mov word [es:di + FSS_hull_max], 0FFFFh
+    jmp short .u4
+.u1:
+    cmp al, RD_UQUIVER          ; QUIVER: flares + 4, to 255
+    jne .u2
+    add byte [es:di + FSS_flares], RD_TFLARES
+    jnc .u4
+    mov byte [es:di + FSS_flares], 255
+    jmp short .u4
+.u2:
+    cmp al, RD_USQUIRE          ; SQUIRE: a BEAM mount's area + 12, to 255
+    jne .u4
+    push di
+    add di, FSS_w
+    mov si, 2
+.u3:
+    mov al, [es:di + FSW_kind]
+    and al, 3
+    cmp al, 1
+    jne .u5
+    add byte [es:di + FSW_area], RD_TAREA
+    jnc .u5
+    mov byte [es:di + FSW_area], 255
+.u5:
+    add di, FSW_SIZE
+    dec si
+    jnz .u3
+    pop di
+.u4:
+    inc bx
+    cmp bx, 2
+    jb .ut
+    push cx                     ; [bp - 2]: putil
     cmp byte [es:di + FSS_armour], RD_ARMMAX    ; 5 armour at most ARMOUR_MAX
     jbe .ar
     mov byte [es:di + FSS_armour], RD_ARMMAX
@@ -250,8 +348,30 @@ rd_derive:
     mov ax, RD_TURNMIN
 .t:
     mov [es:di + FSS_turn_rate], al
+    pop cx
     pop di
     pop ax
+    mov al, cl                  ; AL = the record's `putil`
+    ret
+
+; rd_uid - BX = a utility slot (0, 1), [bp + 2] the class: AL = the utility
+; it flies (0 the class's stock resolved, U_EMPTY or an id past the table
+; none: rrship.util_ids). Keeps BX
+rd_uid:
+    mov al, [es:RDSH + RRSH_UTIL + bx]
+    or al, al
+    jnz .r
+    push si
+    mov si, [bp + 2]
+    shl si, 1
+    mov al, [rd_cutil + si + bx]
+    pop si
+    ret
+.r:
+    cmp al, RD_NU
+    jb .x
+    xor al, al
+.x:
     ret
 
 ; rd_ld - AX x CX >> 8 (a loaded value). Clobbers DX
@@ -452,3 +572,4 @@ rd_wup:
 .o2:
     mov [es:di + FSW_lead], al
     ret
+%endif

@@ -465,7 +465,7 @@ def inventory(s, c, form):
             s.poke(K["RRST_RUN3"], run)
             REFUSED[0] += 1
             continue
-        # THE DERIVED SHIP handed to FLT (RRSL_PSTAT, RRST_DSTAT, RR_ABI 68):
+        # THE DERIVED SHIP handed to FLT (RRSL_PSTAT, RRST_DSTAT, RR_ABI 72):
         # derive_ship - the record's fit, upgrades and parts, the hold's cargo
         if True:
             want = RS.derive_ship(RS.run_ship(run), RS.run_cargo(run))
@@ -892,7 +892,7 @@ LEAVES = [0]
 
 
 def leave(s, form, rnd):
-    """THE LEAVE (REGULUS-SPEC 19.18.6; RR_ABI 68): after OUTFIT's takes the
+    """THE LEAVE (REGULUS-SPEC 19.18.6; RR_ABI 72): after OUTFIT's takes the
     record is ahead of the flight; st_leave with RRSL_REFIT 1 puts the
     DERIVED SHIP and the record's values on FLT's block - equal to
     rrship.launch_refit on the same block - and their two events into the

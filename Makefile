@@ -23805,7 +23805,7 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
 RRDEMO := tests/regulus/fighter-gunship-s7.rrc
-$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc
 # the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
 # the crowns' and the portrait's tiles in each card's format, the colour
 # maps, the classes' stat bars and models, the title's planet
