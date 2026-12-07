@@ -847,14 +847,11 @@ r3_pcvfill:
 
 ; r3_pface - a face of the PERSP object, its corners (r3_pcC) made: its
 ; px and rows join the object's box (r3_pbox, the faces' - REGULUS-SPEC
-; 11.3.3.1); and in 1bpp and 2bpp its CORE - an object with a corner out is
-; drawn by the clamping core, but a face whose every corner is R3_NCM
-; pixels inside the view's sides cannot leave them (rrrender persp_noclamp,
-; mesh_noclamp's rule a face at a time; the selfcheck asserts it), so the
-; free core draws it, the same spans some 40 cycles a row fewer, its
-; patterns made the face's ink if they are not (r3_drawobj's .face). Keeps
-; DI; clobbers AX, BX, CX, DX, SI
+; 11.3.3.1). (Every PERSP face is drawn by the clamp-free core: the by-x
+; tables' margins, 11.3.3.2.) Keeps DI; clobbers AX, BX, CX, DX, SI
 r3_pface:
+    cmp byte [r3_por], 0            ; (an unclipped object's box is its
+    je .x                           ; vertices': r3_xform)
     push di
     push bp
     mov bx, r3_pcC
@@ -887,8 +884,6 @@ r3_pface:
     mov cl, 4                       ; px = V_X16 SAR 4
     sar ax, cl
     sar dx, cl
-    cmp byte [r3_por], 0            ; (an unclipped object's box is its
-    je .b4                          ; vertices': r3_xform)
     cmp ax, [r3_pbox]
     jge .b1
     mov [r3_pbox], ax
@@ -907,48 +902,7 @@ r3_pface:
 .b4:
     pop bp
     pop di
-%if R3_P16 == 0
-    mov bx, [r3_pob]
-    cmp byte [bx + O_NC], 0         ; (the object's core is free already)
-    jne .x
-    cmp ax, R3_NCM
-    jl .cl
-    mov bx, [r3_w]
-    sub bx, R3_NCM
-    cmp dx, bx
-    jg .cl
-    mov al, 1                       ; free...
-    jmp short .cs
-.cl:
-    xor al, al                      ; ...unless a corner is near a side
-.cs:
-    cmp al, [r3_core]
-    je .x
-    mov [r3_core], al
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, R3_CVT
-    mov [r3_cvtp], bx
-    shl al, 1
-    mov bl, al                      ; BX = 2 core
-    xor bh, bh
-    mov si, [r3_fkp]
-    mov al, [si - 1]                ; the face's ink (r3_drawobj's .face
-    cmp al, [r3_pink + bx]          ; read it there)
-    je .x
-    mov [r3_pink + bx], al
-    xor ah, ah
-    shl ax, 1
-    shl ax, 1
-    add ax, [r3_inks]
-    xchg ax, si
-    push di
-    call [R3_PATV + bx]
-    pop di
 .x:
-%endif
     ret
 
 ; r3_pboxset - after the PERSP object's faces (BX -> its record): a CLIPPED

@@ -129,6 +129,7 @@ R3_MARGIN   equ 3                   ; rrrender BOX_MARGIN
 R3_MAXV     equ 20                  ; vertices a level may have (rrmodel BUDGET)
 R3_MAXE     equ 32                  ; edges a level may have (rrmodel MAX_EDGES)
 R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
+R3_XM       equ 4                   ; rrrender PERSP_XM: the by-x tables' margins
 R3_PK       equ 1129                ; rrrender PERSP_K (RRSOL_PERSP, 11.3.3)
 R3_PZN      equ 16                  ; rrrender PERSP_ZN: the near plane
 R3_PSPLIT   equ 11                  ; rrrender PERSP_SPLIT
@@ -680,6 +681,34 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     inc bx
     cmp bx, [r3_w]
     jb .lx
+    ; THE MARGINS (11.3.3.2): R3_XM entries past each side, the clamp made
+    ; in the tables - an x0 left of the view is 0's (its first byte, every
+    ; bit taken), an x1 at or left of 0 keeps every bit of byte 0, an x0 at
+    ; or right of w keeps every bit of the last byte, an x1 right of w is
+    ; w's. A row that clamps to nothing is then ONE byte of the view's own
+    ; row written back as it was (the core's one-byte path: kept = FF)
+    mov bx, -2
+    mov cx, R3_XM
+.ml:
+    mov word [r3_lb + bx], 0
+    mov byte [r3_lm + bx], 0
+    mov word [r3_rt + bx], 0FF00h
+    dec bx
+    dec bx
+    loop .ml
+    mov word [r3_rt], 0FF00h
+    mov bx, [r3_w]
+    shl bx, 1
+    mov ax, [r3_lb + bx - 2]
+    mov dx, [r3_rt + bx]
+    mov cx, R3_XM
+.mh:
+    mov [r3_lb + bx], ax
+    mov byte [r3_lm + bx], 0FFh
+    mov [r3_rt + bx + 2], dx
+    inc bx
+    inc bx
+    loop .mh
     call r3_dpatch
     mov word [r3_pink], 0FFFFh      ; no ink patched yet
     mov word [r3_pink + 2], 0FFFFh
@@ -1240,14 +1269,20 @@ r3_xform:
 .ok:
     mov byte [si + O_OK], 1
     ; every vertex R3_NCM pixels inside the view's sides: no span can leave
-    ; it (rrrender selfcheck 4b), so the core without the x clamps draws it
+    ; it (rrrender selfcheck 4b), so the core without the x clamps draws it;
+    ; and a PERSP object always (11.3.3.2): its every span lies within
+    ; R3_XM pixels of the view's sides (rrrender PERSP_XM, selfcheck 4c),
+    ; and the by-x tables carry R3_XM clamped entries past each side
     mov byte [si + O_NC], 0
+    cmp byte [si + O_PP], 0
+    jne .nc1
     cmp word [r3_pxmin], R3_NCM
     jl .nc
     mov ax, [r3_w]
     sub ax, R3_NCM
     cmp [r3_pxmax], ax
     jg .nc
+.nc1:
     mov byte [si + O_NC], 1
 .nc:
     mov bl, [r3_nd]
@@ -1939,6 +1974,29 @@ r3p_segend:
 ; core and only the object's core patched that is four stores an edge
 ; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
 ; rows above the view (r3p_seg's .st) and the planar cores.
+%macro R3PSLOPE 1                   ; the planar cores' (one row): the card's
+    cmp byte [r3_vga], 0            ; and the object's core alone (11.3.3.2)
+    je %%e
+    cmp byte [r3_core], 0
+    jne %%vf
+    mov [r3p_vclip.%1f - 1], dl
+    mov [r3p_vclip.%1i - 2], ax
+    jmp short %%x
+%%vf:
+    mov [r3p_vfree.%1f - 1], dl
+    mov [r3p_vfree.%1i - 2], ax
+    jmp short %%x
+%%e:
+    cmp byte [r3_core], 0
+    jne %%ef
+    mov [r3p_eclip.%1f - 1], dl
+    mov [r3p_eclip.%1i - 2], ax
+    jmp short %%x
+%%ef:
+    mov [r3p_efree.%1f - 1], dl
+    mov [r3p_efree.%1i - 2], ax
+%%x:
+%endmacro
 %macro R3SLOPE 1                    ; %1 = l or r
     cmp byte [r3_core], 0
     jne %%f
@@ -2001,6 +2059,8 @@ r3_lnext:
     mov [r3_le + E_DI], ax
 %if R3_P16 == 0
     R3SLOPE l                       ; ...and into the core's immediates
+%else
+    R3PSLOPE l
 %endif
     pop dx
     mov ax, [di + V_X16]
@@ -2059,6 +2119,8 @@ r3_rnext:                           ; (DL is free until it is set)
     mov [r3_re + E_DI], ax
 %if R3_P16 == 0
     R3SLOPE r
+%else
+    R3PSLOPE r
 %endif
     pop dx
     mov ax, [di + V_X16]
@@ -6377,7 +6439,7 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 ; on the second pass. A fixed capacity, so both passes lay the image out
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
-R3_NSITE    equ 168                 ; (158 at RR_ABI 36: ten spare)
+R3_NSITE    equ 184                 ; (158 at RR_ABI 36, 174 with R3DP's slopes)
 r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
@@ -6651,10 +6713,13 @@ R3VAR r3_ley, 2
 R3VAR r3_dkp, 2
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte
 R3VAR r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
-R3VAR r3_lb, 2 * R3_WMAX            ; by x0: the first byte
-R3VAR r3_lm, 2 * R3_WMAX            ; by x0: its bits kept (even bytes), and
+R3VAR r3_lbm, 2 * R3_XM             ; (each by-x table R3_XM entries wider
+R3VAR r3_lb, 2 * (R3_WMAX + R3_XM)  ; each side: the margins, 11.3.3.2)
+R3VAR r3_lmm, 2 * R3_XM             ; by x0: the first byte; by x0: its bits
+R3VAR r3_lm, 2 * (R3_WMAX + R3_XM)  ; kept (even bytes), and
 r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
-R3VAR r3_rt, 2 * (R3_WMAX + 1)      ; by x1: the last byte, its bits
+R3VAR r3_rtm, 2 * R3_XM
+R3VAR r3_rt, 2 * (R3_WMAX + 1 + R3_XM)  ; by x1: the last byte, its bits
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
 R3VAR r3_nvx, RRSNX_SIZE            ; THE NAV EXTENSION (rr3dnav.inc): its copy,
 R3VAR r3_big, RRSC_MAXOBJ           ; each object's RRSOL_BIG | growth bits,

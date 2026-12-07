@@ -478,6 +478,13 @@ PERSP_MAXC = 4          # a PERSP model's face's corners at most: clipped,
                         # PERSP_MAXC + 5 (R3D's r3_pcA/r3_pcB, R3_PMAXC)
 PERSP_MAXP = 48         # a face's points after persp_split (r3_pvb, R3_PMAXP)
 PERSP_SPLIT = 11        # an edge's |dx16| >> 11, + 1: the pieces it is cut in
+PERSP_XM = 4            # pixels: every span of a PERSP face lies within this
+                        # of the view's sides (its corners are clamped a pixel
+                        # past them, persp_proj, and an edge walks under 1.5 px
+                        # past a corner, mesh_box), so R3D draws every PERSP
+                        # face with the clamp-free core and its by-x tables
+                        # carry PERSP_XM clamped entries past each side (R3_XM,
+                        # REGULUS-SPEC 11.3.3.2); draw_mesh asserts it
 
 
 def persp_k(r):
@@ -679,9 +686,9 @@ def draw_mesh(fr, t, flash=False):
             if pts:
                 n0 = len(fr.raw) if fr.raw is not None else 0
                 polygon(fr, pts, FLASH_INK if flash else T.ink(f["mat"], shade))
-                if per and fr.raw is not None and persp_noclamp(pts, fr.g):
-                    assert all(x0 >= x1 or (x0 >= 0 and x1 <= fr.w)
-                               for _, x0, x1 in fr.raw[n0:]), "persp_noclamp"
+                if per and fr.raw is not None:      # R3D's margins (PERSP_XM)
+                    assert all(x0 >= x1 or (x0 >= -PERSP_XM and x1 <= fr.w + PERSP_XM)
+                               for _, x0, x1 in fr.raw[n0:]), "PERSP_XM"
     if per and t["persp"]["clip"]:
         # A CLIPPED PERSP object's box (REGULUS-SPEC 11.3.3.1): what its
         # drawn faces cover - their corners' px and rows, mesh_box's margin -
@@ -690,17 +697,6 @@ def draw_mesh(fr, t, flash=False):
         # skips the whole view (persp_transform's box, _render's `live`)
         t["box"] = None if pb is None else px_box(t["g"], pb[0] - BOX_MARGIN, pb[1],
                                                   pb[2] + BOX_MARGIN, pb[3])
-
-
-def persp_noclamp(pts, g):
-    """A PERSP face R3D draws with the clamp-free core (r3_pcore, 1bpp and
-    2bpp; REGULUS-SPEC 11.3.3): every corner's px NOCLAMP_MARGIN inside the
-    view's sides - mesh_noclamp's rule a face at a time, the corners those
-    persp_poly hands polygon() (the edges' pieces lie between them).
-    draw_mesh asserts under the selfcheck's raw list that no span of such a
-    face leaves [0, w): the core is a cost, never a picture."""
-    xs = [(p[1] + 128) >> 8 for p in pts]
-    return min(xs) >= NOCLAMP_MARGIN and max(xs) <= g["w"] - NOCLAMP_MARGIN
 
 
 def edge_slope(dx16, dy):
@@ -2471,7 +2467,7 @@ def selfcheck():
                         fr.raw = []
                         draw_mesh(fr, t)
                         for row, x0, x1 in fr.raw:
-                            lo_, hi_ = (0, g["w"]) if t["noclamp"] else (-g["w"], 2 * g["w"])
+                            lo_, hi_ = (0, g["w"]) if t["noclamp"] else (-PERSP_XM, g["w"] + PERSP_XM)
                             assert -2 <= row < g["h"] + 2 and (x0 >= x1 or (
                                 x0 >= lo_ and x1 <= hi_)), (nm, ad, ang, cx, cy, z, row, x0, x1)
                         bx = t["box"]

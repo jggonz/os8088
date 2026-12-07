@@ -480,10 +480,14 @@ r3p_patch:
     add di, bx
     R3PBODY %3
 .s:
-    add dh, [r3_le + E_DF]
-    adc si, [r3_le + E_DI]
-    add dl, [r3_re + E_DF]
-    adc bp, [r3_re + E_DI]
+    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext,
+.lf:                                ; R3PSLOPE: 11.3.3.2)
+    adc si, strict word 0
+.li:
+    add dl, strict byte 0           ; ...and the right's (r3_rnext)
+.rf:
+    adc bp, strict word 0
+.ri:
 .sb:
     add bx, byte 0                  ; STRIDE (the card's)
     cmp bx, [r3_bend]
