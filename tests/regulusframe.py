@@ -24,7 +24,9 @@ The fights: per adapter, gunship v raider (seed 3) and fighter v gunship
 (seed 7), each a FRESH FLT (loaded after the scenario is set, so its
 scratch is a fresh FrameState), to the end of the fight or FRAMES frames:
 the first NPRELUDE frames turn away firing the primary (beams that miss),
-the rest are rrsim's Bot(1).
+the rest are rrsim's Bot(1). RR_SIMVER 28 adds the ATLAS v fighter (seed 11:
+WARDEN's ARC and its tracer DOTS) and a CORSAIR fitted with FOWLER v the
+raider (seed 13: the BURST's spray), and the fights must show both.
 Together they must have shown a player beam that missed AND one that hit,
 the player's lock reaching LOCK_T and a player missile launched after it,
 an enemy missile, an enemy missile DECOYED by a flare, a hit flash, and
@@ -64,7 +66,10 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("MASTIFF", "raider", 3, None, 1), ("CORSAIR", "gunship", 7, WEAKEN, 6))
+FIGHTS = (("MASTIFF", "raider", 3, None, 1),
+          ("ATLAS", "fighter", 11, None, 0),        # (RR_SIMVER 28: WARDEN's
+          ("corsair.fwl", "raider", 13, None, 0),   # dots; FOWLER's burst,
+          ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -
@@ -174,7 +179,10 @@ def compare(sc, out, bd=None, seen=None):
 
 
 def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
-    """One fight in lockstep; -> frames compared (or None on a difference)."""
+    """One fight in lockstep; -> frames compared (or None on a difference).
+    A FITTED player (rrsim.player_fit, RR_SIMVER 28) flies its class's
+    scenario with the fit's stat block and racks poked into both blocks
+    before the first step."""
     b = p.block()
     spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
     p.command("mode", K["RRMO_FLIGHT"])
@@ -191,7 +199,8 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
         return None                            # a fresh FrameState
     g = geometry(m, p)
     mb = (spine << 4) + K["RR_DBG_OFF"]
-    ref = S.new_state(pl, en, seed)
+    fit = pl if S.player_fit(pl) else None
+    ref = S.new_state(S.player_fit(pl)[0].upper() if fit else pl, en, seed)
     fs = S.FrameState()
     bot = S.Bot(1)
     fev = fev2 = 0
@@ -228,11 +237,15 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
                     check(False, "%s: frame %d (tick %d, fev %04X fev2 %04X): %s"
                           % (what, f, ref.tick, fev, fev2, "; ".join(errs)))
                     return None
-                note(seen, ref, fev, fev2, out)
+                note(seen, ref, fev, fev2, out, fs)
                 if ref.result:
                     post = (post or 0) + 1
                     if weak is None or post > POST:
                         break
+            if fit and f == 0:          # the fit, in both blocks alike
+                S.set_stat(ref.pstat, S.player_stat(fit))
+                ref.pammo = [ref.pstat.w[0].ammo, ref.pstat.w[1].ammo]
+                m.write(state << 4, S.pack(ref))
             if weak is not None and f == weak:  # the kill made near: both
                 ref.ehull, ref.eshield = 1, 0   # blocks alike
                 m.write(state << 4, S.pack(ref))
@@ -264,7 +277,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
     return f
 
 
-def note(seen, ref, fev, fev2, out):
+def note(seen, ref, fev, fev2, out, fs):
     """What this frame showed, for the coverage check."""
     sx = out["sx"]
 
@@ -295,12 +308,16 @@ def note(seen, ref, fev, fev2, out):
         add("a debris field")
     if sx["route"]:
         add("a routing")
+    if any(d[0] != 0xFF for d in fs.dots):
+        add("gun dots")             # (RR_SIMVER 28: a GUN's tracers)
+    if fs.burst != 0xFF:
+        add("a burst")
 
 
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
-        "a debris field", "a routing")
+        "a debris field", "a routing", "gun dots", "a burst")
 
 
 def one(tag, machine):

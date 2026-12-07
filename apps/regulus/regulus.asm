@@ -2953,7 +2953,44 @@ rr_scheck:
     or dl, dl
     jz .nos
     cmp al, RRSHP_ITEMS
+    jb .bare
+    cmp al, RRSHP_IARM          ; AN UPGRADED INSTANCE (REGULUS-SPEC
+    jb .nos                     ; 19.18.5): one, its ARMOURY entry naming
+    cmp al, RRSHP_IARM + RRSHP_ARMN ; a weapon a mount takes, or a part
     jae .nos
+    cmp ah, 1
+    jne .nos
+    push si
+    sub al, RRSHP_IARM
+    mov bl, 3
+    mul bl
+    mov si, ax
+    add si, di
+    mov al, [si + RRRN_ARMOURY]
+    xor ah, ah
+    test al, RRSHP_ARMPART
+    jz .aw
+    and al, 7Fh
+    jz .anos
+    cmp al, RRSHP_PARTS
+    jb .aok
+    jmp short .anos
+.aw:
+    cmp al, RRSHP_NWPN
+    jae .anos
+    shl ax, 1
+    mov si, ax
+    cmp word [rrshp_fwfit + si], 0
+    jne .aok
+.anos:
+    pop si
+    xor bh, bh
+    jmp short .nos
+.aok:
+    pop si
+    xor bh, bh
+    jmp short .hn
+.bare:
     or ah, ah
     jz .nos
     mov bl, al

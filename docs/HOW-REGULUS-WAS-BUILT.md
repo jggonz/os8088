@@ -4034,6 +4034,110 @@ stock mount as red arms) and `regulusexact`. Looked at on CGA, VGA and
 Hercules: LONGSHANKS's two lines, SERPENTINE's bolt, ROOK's mark.
 **Not tested**: a fitted weapon chosen on the guest (A4).
 
+## Stations in general: shops and services (`RR_ABI` 62)
+
+**What was asked.** The owner's words: stations offer varying sets of
+services, and only at a station; a normal station is a menu in the
+viewscreen; upgrades are bought and belong, utilities and weapons take a
+slot and are swapped from the hold for a smallish fee; armour does not
+wear, hull costs credits; ammunition is a rack and a reserve for about
+four fights; two fuels bought at stations, jump fuel stocked by tier; a
+simple market; every open number in ONE table for the owner to tune.
+
+**Decisions.** *A station is computed, not stored*: its record (services,
+jump fuel, the price level, a market's stock) is a pure function of the
+system record's seed and tier and the station's POI, made again by STN at
+every open - so no generator module, no GENVER, no new saved bytes, and
+the sim lane writes one byte (`RRSL_STN`) when the dock exists. *One
+table*: `rrship.STN_NUM` holds every price, odds and percentage, and the
+guest's are generated from it. *Greying is always a fact*: the station's,
+nothing to do, or the bank's. *A swap is one in, one out*: the old weapon
+goes into the cell the new one left, so a swap never meets a full hold,
+and an upgraded weapon taken off becomes an ARMOURY instance (the A0
+contract), which the spine's fence now admits. *The ship record is ahead
+of the flight while docked*: FLT's live block is what a save copies back,
+so STN sets `RRSL_REFIT` and the launch (H7) owns applying the record
+before the next save. *Upgrading a stock mount makes it its weapon* - the
+stock fit's upgrades kept, its own rack from then on (an owner question).
+
+**Discoveries.** Two old assumptions broke on the fitted record: STN's
+`st_fit` still treated the mounts' bytes as PART ids (a SAKER fitted read
+as a QUICK DRV), and nothing applied the SHIELD's and PLANT's upgrades to
+the screens' numbers - both found by the first fitted cases in
+`t_regulus_stn`. The 8086's 16-bit `MUL` clobbering DX lost an instance's
+second upgrade in its value until the unit test priced a swapped-off
+SAKER.
+
+**Bytes.** STN's image 16,021 -> 23,899 (bss 6,175 -> 6,473): the station
+record and services ~1.7KB, OUTFIT and the slots ~3.2KB, the market ~0.9KB,
+the arms' rows (`rrarms.inc` without its engine records) 0.9KB, strings
+and tables the rest. Slot M4 22 -> 30KB and the cache row 16 -> 24KB
+(rrbudget), headroom 146KB; about 6KB more on the disk (lz4).
+
+**Tested.** `t_regulus_stn` (host, unicorn): the station record over
+generated systems; every entry's panel, line and purchase; OUTFIT's every
+page, cursor and some 800 takes; the market's buys at every tier; red arms
+on a section's price, the jump fuel's odds, the fit's fee and the price
+variation. `regulus-hold` on MartyPC (CGA, Hercules, VGA; WREN and ATLAS):
+the screens against rrship and the keys' costs.
+
+## Arms, wave A2: the guns, and dots instead of lines (2026-12-07)
+
+**The user story.** The owner's gatling should be "cheap dots", not long
+bolts; the shotgun "can just burst and be done"; and the ATLAS - a hauler
+that "doesn't want to dogfight" - should have a gun that aims itself.
+
+**Decisions and what they rest on.**
+
+- **A gun is a beam on rounds, so the tick barely changed.** THRESHER
+  already worked as a beam with 240 rounds; what was new was two FX on a
+  beam - the ARC and the BURST - and how a gun is DRAWN.
+- **The ARC fires only when it can hit.** The plan says WARDEN "fires on
+  its key whenever the target is inside its ARC". Read literally that is a
+  turret that holds its fire: no round is spent, no cool starts, while the
+  target is behind you - so a 240-round rack is not emptied into nothing.
+  SCEPTRE is the same rule on energy, all round. (This is a reading, not a
+  plan figure: it is listed for the owner.)
+- **The BURST is a cone tested once.** FOWLER fires on its key like any
+  gun and hits whatever is inside +-26 degrees and 1 km at that instant -
+  WARDEN's arc code with a narrower setting, as the plan proposed.
+- **Dots are lines two pixels long.** The plan priced the dots as R3D
+  marks and worried about raising the four mark slots to eight. A 2-pixel
+  LINE costs R3D exactly what a mark does - one piece, two pixels - and the
+  line list already exists, so the dots needed no renderer change, no
+  packet field and no new bss in four R3D builds. Four of them, as the
+  owner's "four unless a look pass says otherwise".
+- **Dots age by ticks, not frames.** The first version aged them per
+  FRAME; looking at the glass showed nothing, because a host-stepped game
+  runs several frames between two steps and the dots were gone before the
+  screenshot. On a fast machine the same would have happened in play. The
+  age is now the block's tick less the last packet's, so a frame with no
+  tick moves nothing.
+- **Which mount fired?** The events say only "a beam fired". Rather than
+  spend the last free event bit, FRAME asks each gun mount whether its
+  cool is within the ticks since the last packet - a cosmetic rule the host
+  reference computes the same way.
+
+**Measured** (MartyPC, CGA, the planet scene, 178 frames): a THRESHER as
+dots against the same THRESHER drawn as A1's beam lines: FRAME +5.4k cycles
+a frame, R3D's lines -6.7k, the whole frame about 30k LOWER on the mean - the
+two long lines a shot were the expensive part. FOWLER's spray: +2.3k in
+FRAME, the frame unchanged within noise. FLT +675 bytes (the dots are most
+of it - the plan guessed 80).
+
+**Host**: the ATLAS with its self-aimed WARDEN wins the tier-0 fighter in
+38 s and runs out of rounds against anything bigger, as the plan's hook
+predicted (36 s): THISTLE (A3u) is the rest of its answer.
+
+**Tested**: the host references' selfchecks, the regulus unit rows with
+five new fitted recordings and red arms that take the ARC and BURST rules
+out; `regulusflight`'s 3d leg grown by five ships (THRESHER, FOWLER, the
+ATLAS's WARDEN, SCEPTRE, STARLING), `regulusframe` with two new fights
+(the ATLAS's dots, FOWLER's burst - the row fails unless both are seen),
+and `regulusexact`, once each at the end. Looked at on CGA, VGA and
+Hercules. **Not tested**: an enemy with a gun (none has one before A5);
+STARLING's pair (A3).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

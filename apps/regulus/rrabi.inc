@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 60          ; the spine refuses a module built with another
+RR_ABI          equ 65          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -208,6 +208,16 @@ RR_ABI          equ 60          ; the spine refuses a module built with another
                                 ; RRI_SIZE 32; the part table's last row)
                                 ; 60: ARMS A1 (REGULUS-SPEC 12.7.9): the hit's
                                 ; SPLIT applied (RR_SIMVER 27: FLT's damage)
+                                ; (61 another wave's); 62: THE STATIONS
+                                ; (REGULUS-SPEC 19.18) - the link's RRSL_STN
+                                ; (the station's POI + 1) and RRSL_REFIT (the
+                                ; ship record changed while docked), RRSL_SIZE
+                                ; 23; RRSS_JFUEL, RRSS_OUTFIT, RRSS_MARKET
+                                ; (built as 57, renumbered at the merge onto 59)
+                                ; 65: ARMS A2 (built as 61; 63, 64 other waves') (REGULUS-SPEC 12.7.10): the
+                                ; ARC and the BURST (RR_SIMVER 28), the guns'
+                                ; tracer dots in FRAME's lines (no packet
+                                ; field moved)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -625,10 +635,26 @@ RRSL_SVC        equ 20          ; db the services the station STN opens on
                                 ;   whoever opens STATION writes it (a later
                                 ;   wave's station record); repair, rearm and
                                 ;   refuel are a station's only, never flight's
-RRSS_REPAIR     equ 1
-RRSS_REARM      equ 2
-RRSS_REFUEL     equ 4
-RRSL_SIZE       equ 21
+RRSS_REPAIR     equ 1           ;   (RR_ABI 57: STN ORs these into its own
+RRSS_REARM      equ 2           ;   STATION RECORD's, 19.18 - the record says
+RRSS_REFUEL     equ 4           ;   what a station offers, the link takes
+RRSS_JFUEL      equ 8           ;   more away: a test, a later TANKER's
+RRSS_OUTFIT     equ 16          ;   REFUEL row. JFUEL: no JUMP fuel stocked
+RRSS_MARKET     equ 32          ;   (subspace still sold); MARKET: BUY, SELL)
+RRSL_STN        equ 21          ; db the STATION STN opens on (RR_ABI 62,
+                                ;   REGULUS-SPEC 19.18): its POI in the system
+                                ;   record (RRST_SYS) + 1; 0 the record's first
+                                ;   station. Whoever opens STATION writes it
+                                ;   (the dock, H7); STN makes the station's
+                                ;   record from it (services, stock, prices)
+RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
+                                ;   docked (REPAIR, REARM, REFUEL, a fit, an
+                                ;   upgrade) - FLT's block is behind it, so
+                                ;   the launch (H7) applies the record (a
+                                ;   fresh setup's fl_shipin) BEFORE the next
+                                ;   save's sh_ship copies the block back, and
+                                ;   writes 0 (REGULUS-SPEC 19.18.6)
+RRSL_SIZE       equ 23
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024

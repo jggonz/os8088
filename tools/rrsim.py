@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 27          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 28          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -375,6 +375,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    parts scaled by its record's two nibbles, a
                         #    slot's its MOUNT's (slot_split); split 0 the
                         #    rule as it was
+                        # 28: ARMS A2 (REGULUS-SPEC 12.7.10): a beam's FX -
+                        #    ARC (WARDEN, SCEPTRE) fires only on a target
+                        #    inside its arc and range, and hits; BURST
+                        #    (FOWLER) hits a target inside its cone (in_arc)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -934,6 +938,12 @@ WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 WK_MASK = 0x03
 WK_FXSH, WK_FXMASK = 2, 0x1C
 WK_GUN = 0x20
+# a beam's FX read by the tick (RR_SIMVER 28, REGULUS-SPEC 12.7.10; rrship.FX_*):
+# ARC - self-aimed, it fires only while the target is inside its arc and
+# range and then hits; BURST - fired on the key, it hits a target inside its
+# cone and range. `lead` is the arc: 0 the front hemisphere, 255 all round,
+# n a cone |x|, |y| < z >> (n - 1)
+WK_FX_ARC, WK_FX_BURST = 3, 5
 # a slot's flags (BOLT.flags)
 FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
 FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
@@ -1908,6 +1918,17 @@ def aimq(speed, r):
     return 0xFFFF if (speed >> 2) >= r else (speed << 14) // r
 
 
+def in_arc(x, y, z, a):
+    """An ARC's test (RR_SIMVER 28): a 0 the front hemisphere (z > 0), 255
+    all round, else in_cone's with the shift a - 1."""
+    C(alu=3)
+    if a == 255:
+        return True
+    if a == 0:
+        return z > 0
+    return in_cone(x, y, z, a - 1)
+
+
 def in_cone(x, y, z, sh):
     """The seeker's (and a fire) cone: z > 0, max(|x|, |y|) < z SAR sh."""
     C(alu=12, shb=sh, shi=1)
@@ -2642,14 +2663,25 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
             ev2 |= EV2_DRY
             continue
         if wk(w) == WK_BEAM:
+            fx = (w.kind & WK_FXMASK) >> WK_FXSH
+            if fx == WK_FX_ARC:         # (RR_SIMVER 28) self-aimed: it
+                C(alu=4)                # fires only on a target it can hit
+                if not (enemy and r < w.range * 128 and in_arc(pxi, pyi, pzi, w.lead)):
+                    continue
             st.pcool[n] = w.cool
             st.penergy -= w.energy
             if w.ammo:
                 st.pammo[n] -= 1
             ev |= EV_P_BEAM
             C(mem=4, alu=4)
-            if enemy and r < w.range * 128 and beam_hits(
-                    rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
+            if fx == WK_FX_ARC:
+                hit = True
+            elif fx == WK_FX_BURST:     # (RR_SIMVER 28) the cone at once
+                hit = enemy and r < w.range * 128 and in_arc(pxi, pyi, pzi, w.lead)
+            else:
+                hit = enemy and r < w.range * 128 and beam_hits(
+                    rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area)
+            if hit:
                 ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r),
                                              getattr(w, 'pierce', 0),
                                              getattr(w, 'split', 0))
@@ -2913,7 +2945,11 @@ def bot_input(st, skill=1):
     # missile chasing us is within 1,200 hu and the last flare is cold
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
-        if wk(w) == WK_BEAM and pz > 0 and r < w.range * 128:
+        fx = (w.kind & WK_FXMASK) >> WK_FXSH
+        if wk(w) == WK_BEAM and fx in (WK_FX_ARC, WK_FX_BURST):
+            if r < w.range * 128 and in_arc(px, py, pz, w.lead):
+                inp |= bit              # (RR_SIMVER 28: an arc or a burst's
+        elif wk(w) == WK_BEAM and pz > 0 and r < w.range * 128:     # cone)
             rapp = ((atab(r) * es.hit_radius) >> 5) + w.area
             if rlen(px, py, 0) * 1024 <= 2 * rapp * pz:
                 inp |= bit
@@ -4422,6 +4458,21 @@ def area_check():
 FL_XH = 8                       # the crosshair's half length, pixels
 FL_GUNX, FL_GUNY = 24, 16       # a drawn player shot's gun mount, hu
 FL_FLASHN = 2                   # frames a hit flashes
+# THE GUNS' DOTS (RR_SIMVER 28, REGULUS-SPEC 12.7.10): a GUN draws no beam
+# lines - each shot is a TRACER DOT (a 2-pixel line) that walks from a gun
+# mount (the beam's lower corners, the side alternating shot by shot) to the
+# target (the enemy when the shot hit and it is on the view, else the
+# crosshair), a quarter of the way every two TICKS, gone after FL_DOTT ticks:
+# FL_DOTN live at most, a slot each. A BURST (FOWLER) is a SPRAY: FL_SPRAY's
+# five dots about a point walking from the lower edge's centre toward the
+# target, FL_BURSTT ticks, then gone. Ages are in ticks (the block's tick less
+# the last packet's, at most 255), so a FRAME with no tick moves nothing. A
+# mount FIRED since the last packet when the events say a beam fired and its
+# cool is within those ticks of its record's (cosmetic: FLT's FRAME the same)
+FL_DOTN = 4
+FL_DOTT = 8
+FL_SPRAY = [(0, 0), (-4, -2), (4, -2), (-3, 2), (3, 2)]
+FL_BURSTT = 4
 FL_BEAMFAR = 4096               # hu: how far a missed enemy beam is drawn
 FL_ZN = 16                      # ...or to the plane z = 16, coming at you
 INK_X, INK_PB, INK_EB, INK_FL = 0 * 8 + 7, 10 * 8 + 0, 4 * 8 + 0, 8 * 8 + 7
@@ -4844,6 +4895,60 @@ class FrameState:
         self.aip, self.psh, self.esh = AI_APPROACH, 1, 1
         self.commn = 0
         self.comm = 0
+        self.dots = [[0xFF, 0] for _ in range(FL_DOTN)]     # (RR_SIMVER 28) age
+        self.dnext = 0                  # (0FFh none), bit 0 side, bit 1 a hit
+        self.dside = 0
+        self.burst = 0xFF               # a burst's age, and whether it hit
+        self.bhit = 0
+        self.dtick = 0                  # the tick of the last packet
+
+
+def frame_dots(st, fev, fs, g, add):
+    """THE GUNS' DOTS (RR_SIMVER 28): age the live dots and the burst, take
+    the shots fired since the last packet, draw them (add: the lines)."""
+    vw, vh = g[0], g[1]
+    dt = min(255, (st.tick - fs.dtick) & 0xFFFF)
+    fs.dtick = st.tick
+    for d in fs.dots:
+        if d[0] != 0xFF:
+            d[0] = 0xFF if d[0] + dt >= FL_DOTT else d[0] + dt
+    if fs.burst != 0xFF:
+        fs.burst = 0xFF if fs.burst + dt >= FL_BURSTT else fs.burst + dt
+    hit = 2 if fev & EV_P_BEAM_HIT else 0
+    if fev & EV_P_BEAM:
+        for n, w in enumerate(st.pstat.w):
+            if (wk(w) != WK_BEAM or not w.kind & WK_GUN
+                    or st.pcool[n] + dt < w.cool):
+                continue
+            if (w.kind & WK_FXMASK) >> WK_FXSH == WK_FX_BURST:
+                fs.burst, fs.bhit = 0, hit
+            else:
+                fs.dots[fs.dnext] = [0, fs.dside | hit]
+                fs.dnext = (fs.dnext + 1) & (FL_DOTN - 1)
+                fs.dside ^= 1
+    if fs.burst == 0xFF and all(d[0] == 0xFF for d in fs.dots):
+        return
+    e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g) \
+        if st.flags & SF_ENEMY else None
+
+    def target(h):
+        return e if h and e else (vw >> 1, vh >> 1)
+    for a, f in fs.dots:
+        if a == 0xFF:
+            continue
+        mx = vw >> 2 if not f & 1 else vw - (vw >> 2)
+        tx, ty = target(f & 2)
+        k = (a >> 1) + 1
+        x = mx + (w16((tx - mx) * k) >> 2)
+        y = vh - 1 + (w16((ty - vh + 1) * k) >> 2)
+        add([x, y, x + 1, y], INK_PB)
+    if fs.burst != 0xFF:
+        b = (fs.burst >> 1) + 1
+        tx, ty = target(fs.bhit)
+        x = (vw >> 1) + (w16((tx - (vw >> 1)) * b) >> 2)
+        y = vh - 1 + (w16((ty - vh + 1) * b) >> 2)
+        for dx, dy in FL_SPRAY:
+            add([x + dx * b, y + dy * b, x + dx * b + 1, y + dy * b], INK_PB)
 
 
 def frame_publish(st, fev, fev2, fs, g, mklines=False):
@@ -4884,7 +4989,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
             add(ln, ink)
         if fev & (EV_P_BEAM | EV_E_BEAM):
             e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g)
-            if fev & EV_P_BEAM:
+            if fev & EV_P_BEAM and any(wk(w) == WK_BEAM and not w.kind & WK_GUN for w in ps.w):
                 t = list(e) if e and fev & EV_P_BEAM_HIT else [x0, y0]
                 add([vw >> 2, vh - 1] + t, INK_PB)
                 add([vw - (vw >> 2), vh - 1] + t, INK_PB)
@@ -4894,6 +4999,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
                 else:
                     t = list(frame_ebeam(st, e, g))
                 add(list(e) + t, INK_EB)
+        frame_dots(st, fev, fs, g, add)
     # RR_SIMVER 10: the explosions, the fields and the player's death burst
     pdie = frame_things(st, fs, fev, g, add, marks, fields) if vw else False
     # the flashes (the hull of a ship just killed: white; the player's
