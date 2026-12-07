@@ -901,7 +901,9 @@ rr_dbgtog:
 %ifdef RR_DEBUG
     cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
     jne rr_dbgoff
-    mov al, RRM_DBG
+    mov byte [rr_opt + RRO_DEBUG], 1 ; DEBUG MODE on for the session (H-S11:
+    mov al, RRM_DBG             ; not marked dirty - REGULUS.CFG keeps it
+                                ; only if another option is saved)
     jmp rr_mload
 %else
     clc                         ; (a release package has no DBG: the key is

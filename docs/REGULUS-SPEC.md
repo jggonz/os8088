@@ -8187,8 +8187,10 @@ steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
 last class if unlocked (else WREN) and its last pilot.
 
 **The page** is Layout A's (15.9): the step's heading where the title is
-(at its scale, a crown each side, every heading padded to 12 so the row
-keeps its length), FOUR CARD ROWS where the licence card is - each the
+(at its scale, a crown each side; centred, so a shorter heading blacks
+the ends the longer one before it left - `sh_line`'s `.ends`, measured
+clean on both of a lone Hercules' pages, so the 12-cell padding H5 put on
+every heading is gone, Wave H7), FOUR CARD ROWS where the licence card is - each the
 portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
 frame for the empty card, blank elsewhere), a blank, then the line: row 0
 the step's HEADER (the coin and CROWNS; the class's name and its role, or
@@ -14432,7 +14434,8 @@ and the form's 137); R3D +561 in each of its four builds (the pod model
 
 **The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
 into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
-**1 TUTOR** (the five tutorial pages, kind `PAGE`), **2 STORY** (the
+**1 TUTOR** (the tutorial pages, kind `PAGE`: five, six since H7's
+`STATIONS`; `{TALK}` is T), **2 STORY** (the
 backstory conversation, kind `TALK`, id = background << 4 | step),
 **3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
 `PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
@@ -14539,7 +14542,8 @@ landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 | Left, Right | the front screen, a live slot | CONTINUE / ABANDON RUN | - |
 | P | `FLIGHT`, `SYSTEM`, `JUMP`, `LANE` | routing BAL -> SHD -> WPN (typed; `EVT_ROUTE`) | in no `rr_keys` entry, no typed key anywhere |
 | I | `SYSTEM`, a run, out of contact | the inventory | free; in contact or a Skirmish it says why not |
-| H | `SYSTEM` out of contact (anywhere in debug mode) | the tutorial pages | free |
+| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14) | free |
+| T | the station's menu | the pilot's backstory talk again (19.13.1) | free |
 | arrows, Enter, E, Y | `HOLD` | cursor, mark, eject, confirm | E is ROLL and Enter bit 14 (held), but `HOLD` ticks nothing (17.5's rule); a screen entered by a held key does not leave by its repeat |
 | Tab | `HOLD`, `STATION` | the next tab (19.14) | Tab is NAV's in flight; these rows tick nothing |
 | I, Esc | `HOLD` | back | - |
@@ -14638,6 +14642,94 @@ routing it reads from FLT's LIVE block (`FS_pstat`'s armour, `FS_proute`),
 the class's name from rrsim's generated `FS_PNAMES` (SHL's `sh_pnames`'
 table). **The join** (H1): `RRST_RUN3` becomes `RRST_RUN` and the `RRR3_*`
 the `RRRN_*` of the same values - no STN code changes.
+
+#### 19.13.1 THE ARRIVAL'S PAGES: the tutorial and the backstory talk (as built, Wave H7's screen half, `RR_ABI` 76)
+
+*Amends the row 13 `PAGES` of the table above, which is not built:* the
+pages are a **third screen of STN's two rows** (`st_scr` 2, `ST_PAGES`;
+`apps/regulus/rrstnpg.inc`) - HOLD from the flight and the hold, STATION
+at the station - so they pause as those rows do and cost the spine
+nothing (no mode row, no song change, no door). **Where they live, by
+bytes**: STN already holds the view's text-run path (19.14.3), the foot
+strip's save and the cheap close, and SHL's slot M1 had 34 bytes idle
+beside R3D's base; STN +2,125 bytes of image (25,820 -> 27,945) and +55 of
+bss, slot M4 32 -> 34KB (rrbudget, derived), the package 188 -> 189 of the
+360KB disk's 354 clusters with the sixth tutorial page; SCR +84, SHL +14.
+A module of their own would have duplicated that path.
+
+**The two kinds** (`st_pgk`): the TUTORIAL - the TUTOR topic's `PAGE`
+entries, six now (H-S24's five and `STATIONS`), and the BACKSTORY TALK -
+the STORY topic's `TALK` entries of the run's pilot (`run_bg` << 4 | step).
+The words come out of the topic store through `RRSV_TOPIC` (19.11.2: a
+copy into the window, never a door), wrapped on the host.
+
+**A page** fills the whole view, a text row each 8 pixel rows (16 on the
+320-wide cards, 26 on Hercules: the detail line's row + 1; 32 and 56
+cells): row 0 a blank and the entry's title (`AT_LAB`), row 1 blank, then
+the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
+narrow or wide form, a blank row between paragraphs, after the last a blank
+and `> ` with the first option's label (`AT_TTL`). The talk's rows 2 ..
+2 + the box's rows are THE BAND - the speaker's box (4 x 4 cells; Hercules
+8 x 6) at the player's side (left) for an entry whose pic is a portrait,
+else at the right - and one blank row under it. The keys are the cockpit's
+foot strip's (`ENTER:NEXT ESC:BACK`, the last page `ENTER:DONE ESC:BACK`,
+the talk `ENTER:ON  ESC:SKIP`). `tools/rrship.py`'s **`page_rows`** is the
+model, row for row (NORMATIVE).
+
+**Drawn once, then what changed** (15.8's rule): an opening puts every row
+whole, blanks as paper (`st_tput` with no cache, a run per row), so each
+pixel of the view is written once; a page step puts each row over the
+cells it held or holds now, the larger (`st_plen`, a byte a row: its length
+on the card). The band is drawn when the speaker's side changes: paper
+round the box (two runs a row), the box black round its contents in four
+spans (`st_pring`) and then the contents once - **a portrait** is the
+ART's (13.5) own-side asset for this card, its base and frame 0's eyes and
+mouth put in the card's own format (`st_fbl`, plane by plane on mode 0Dh;
+centred on a byte), **the dockmaster** (no art yet) a 1-pixel frame and a
+`?` cell, which takes art later as a portrait entry (`pic face`).
+
+**Keys**: Enter the next page (past the last: done), Right and Left page,
+Esc done (the talk: SKIP), H done (the tutorial). **Done** goes back where
+the pages were opened: the flight (`st_close`, as I's close), the hold, or
+the station screen (`st_open`: drawn afresh).
+
+**The arrival** (H-S24, H-S25): a STATION screen opening in a run reads the
+RUN block's **`run_intro`** (`st_intro`): 1 opens the TUTORIAL first, 2 the
+TALK, 0 the screen. Done with the tutorial writes 2 and opens the talk;
+done with the talk writes 0 and opens the station screen - saved with the
+run at LEAVE, so the talk is once a run and the tutorial once a slot (NEW
+RUN writes 1 only while META's `RRMF_TUTOR` is clear, 19.7.1, and sets it).
+**What the docked start must call: nothing.** NEW RUN's docked start (the
+mode STATION with `RRSL_HOLD` 2, `RR_ABI` 72) is the entry point: STN's
+`st_oprep` (the run, the record, `st_dock`) runs first, then `st_intro`
+decides; a CONTINUE that resumes docked with `run_intro` still owed shows
+what is owed. **Elsewhere**: T on the station's menu opens the talk and H
+the tutorial (back to the station); H in the hold the tutorial (back to the
+hold); **H in SYSTEM** (SCR's `nv_khelp`, `rrscri.inc`): in a run and out
+of contact (in contact `NOT IN CONTACT`, but anywhere in debug mode),
+STATE's **`RRST_PGREQ`** 1 and mode HOLD - in STATE, not the link, because
+a mode whose module is not in its slot is a door and SCENE does not outlive
+one; outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
+would be loaded at a door, and the cockpit is lost under a HOLD entered
+that way (the composer shares M4: 7.4) - the same is true of the mailbox's
+HOLD in a Skirmish, which no key reaches.
+
+**STN's page on the glass** is chosen once an opening (`st_gkeep`): the
+pages and the screen they go back to are drawn on one page of a two-page
+card - choosing again at each `st_geo` put a lone Hercules' talk on the
+page not shown.
+
+**Measured** (`regulus-arrival`, MartyPC, a NEW RUN's first station, WREN;
+breakpoints round `st_key` and round `st_pgo` in `st_frame`): a PAGE STEP
+(Enter, the tutorial's page 0 to 1) **141.7 ms CGA, 114.4 Hercules, 110.5
+VGA** (676,384 / 545,818 / 527,344 cycles); **H in flight to the tutorial
+drawn 203.5 / 362.6 / 181.3 ms** (971,444 / 1,730,523 / 865,361), against
+the inventory's open of 375 / 514 / 368 ms (19.14.3). The way back to the
+flight is I's close (`st_close`, 213 / 316 / 215 ms: 19.13); back to the
+station is the station's open.
+
+Rows: `regulus-arrival` (new); `regulusgen.intro_past` steps a NEW RUN's
+rows past the arrival's pages (`undock`, `regulus-dock`).
 
 ### 19.14 The view screens: inventory, station, tabs
 

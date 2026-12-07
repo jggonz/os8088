@@ -1496,6 +1496,59 @@ VIEW_TEXT = {'lo': dict(panel=8, title=32, detail=24),
              'herc': dict(panel=14, title=56, detail=42)}
 PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
                         # rows under the title: 128 / 8 - 1, 208 / 8 - 1)
+# THE PAGES (REGULUS-SPEC 19.13.1; Wave H7: rrstnpg.inc, NORMATIVE for the
+# rows): the TUTORIAL (TUTOR, its PAGE entries) and the BACKSTORY talk (STORY,
+# TALK id = background << 4 | step) in the whole view - row 0 ' ' and the
+# title, row 1 blank; the talk's BAND (rows 2 .. 2 + PAGE_BOX[form][1]) holds
+# the speaker's box and a blank under it; then the paragraphs' lines at the
+# indent (1, Hercules 2) in the form's width (rrtext's narrow / wide), a blank
+# between paragraphs, after the last a blank and '> ' + the first option.
+PAGE_ROWS = {'lo': 16, 'herc': 26}      # the view's text rows (the detail row + 1)
+PAGE_BOX = {'lo': (4, 4), 'herc': (8, 6)}   # the speaker's box: cells, rows
+PAGE_FOOT = {'help': 'ENTER:NEXT ESC:BACK', 'last': 'ENTER:DONE ESC:BACK',
+             'talk': 'ENTER:ON  ESC:SKIP'}
+INTRO_KEYS = {1: 'help', 2: 'talk'}     # the RUN block's run_intro: what a
+                                        # station's arrival opens first
+
+
+def page_rows(kind, n, bg=0, form='lo'):
+    """-> (rows, nn, box): the page's text rows as the card shows them (each
+    a string, trailing blanks dropped: STN's st_plen is its length), the
+    group's pages, and the box (None, or (side, portrait?) - side 0 the
+    left, the player's; a portrait when the entry's pic is a face, else the
+    framed placeholder at the right)"""
+    import rrtext as T
+    name = 'TUTOR' if kind == 'help' else 'STORY'
+    t = T.unpack_topic(T.topic_bytes(name))
+    ids = sorted(i for (k, i) in t['entries'] if k == 1 and
+                 (kind == 'help' or i >> 4 == bg))
+    want = n if kind == 'help' else bg << 4 | n
+    e = t['entries'].get((1, want))
+    wide = form == 'herc'
+    ind = 2 if wide else 1
+    cells = VIEW_TEXT[form]['title']
+    rows = [''] * PAGE_ROWS[form]
+    box = None
+    if e is None:
+        return rows, len(ids), box
+    rows[0] = (' ' + e['title'])[:cells]
+    body = 2
+    if kind == 'talk':
+        box = (e['picid'] & 1, True) if e['pic'] == T.PIC_FACE else (1, False)
+        body = 2 + PAGE_BOX[form][1] + 1
+    lines = []
+    for k, p in enumerate(e['paras']):
+        if k:
+            lines.append('')
+        lines += [(' ' * ind + ln) if ln else '' for ln in p[2 if wide else 1]]
+    if e['opts']:
+        lines += ['', (' ' * ind + '> ' + e['opts'][0][0])[:cells - 1]]
+    for k, ln in enumerate(lines):
+        if body + k < len(rows):
+            rows[body + k] = ln
+    return rows, len(ids), box
+
+
 KIND_WORD = {S.WK_NONE: '', S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}  # by ENGINE
                         # kind (a GUN reads BEAM until the PARTS wave names weapons, A4)
 TABS = ('HOLD', 'SHIP', 'PARTS')        # H-S23: the title row's tab strip
