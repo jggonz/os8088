@@ -473,6 +473,49 @@ def one(tag, machine, form, lst):
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
             p.wait_ticks(20)
+        page_check(m, p, st, lst, tag)
+
+
+def page_check(m, p, st, lst, tag):
+    """THE PAGE STN DRAWS IS THE ONE ON THE GLASS, every open (REGULUS-SPEC
+    19.14.1): I pressed again at once after each close (the reopen lands in
+    the flight's restore, its last flip perhaps not latched - the owner's
+    report), the class alternating so that what each open draws differs
+    from what the page last showed. A frame after the panel is put
+    (st_right's entry) the GLASS's panel must already be the open's final
+    one: drawn on a page out of sight and copied at the end, it would still
+    show the last open's class or the flight."""
+    herc = tag.startswith("herc")
+    x0, y0, pw = (136, 16, 112) if herc else (32, 8, 64)
+    sw, sh_ = (720, 350) if herc else (320, 200)
+    seg = st.seg()
+    hs = holds()
+
+    def panel(buf, w1, h1):
+        fx, fy = w1 / sw, h1 / sh_
+        return [buf[(int(y * fy) * w1 + int(x * fx)) * 3:(int(y * fy) * w1 + int(x * fx)) * 3 + 3]
+                for y in range(y0 + 8, y0 + 64) for x in range(x0, x0 + pw)]
+    for rep in range(4):
+        name, (cls, h, hdmg, credits, hull) = hs[rep % len(hs)]
+        poke(m, p, run3(cls, h, credits, hull=hull, hdmg=hdmg, route=1), 0x2A17, 4, 7)
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_right")}])
+        mode_raw(m, p, K["RRMO_HOLD"])
+        M.until(m, lambda mm: mm.stopped(), "st_right", guest=20.0)
+        m.breakpoints([])
+        m.advance(cycles=120000)            # (a frame and more: the glass's)
+        w1, h1, mid = m.fbuf(0)
+        m.run()
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+        p.wait_ticks(4)
+        m.pause()
+        _, _, end = m.fbuf(0)
+        m.run()
+        a, b = panel(mid, w1, h1), panel(end, w1, h1)
+        bad = sum(1 for u, v in zip(a, b) if u != v)
+        check(bad < 200, "%s: open %d (%s) drew out of sight: %d of the panel's pixels on the glass "
+              "a frame after it was put were not yet its own" % (tag, rep + 1, name, bad))
+        m.key("KeyI")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
 
 
 def main():

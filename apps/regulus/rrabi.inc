@@ -152,7 +152,9 @@ RR_ABI          equ 45          ; the spine refuses a module built with another
                                 ; RRST_SETUPS setups, RRLN_SETUPS, the spawn
                                 ; record's pilot (FS_epilot, FSIM_* generated:
                                 ; RR_SIMVER 24), RRPL_*
-                                ; 44: (another wave's)
+                                ; 44: a STATION's services - RRSL_SVC
+                                ; (RRSL_SIZE 21) and RRSS_* (REGULUS-SPEC
+                                ; 19.13)
                                 ; 45: THE SHARED GAUGE (REGULUS-SPEC 13.3.1,
                                 ; the weapons plan 12.5) - RRSX_GAUGE and
                                 ; RRSX_GVAL (RRSX_SIZE 24: RRSA 594 -> 596),
@@ -558,7 +560,15 @@ RRSL_POD        equ 18          ; db an EJECT's request (19.10): the POD's
                                 ;   for that group, made if there is none
                                 ;   (ONE POD AN AREA, several stacks), EVT_POD
 RRSL_PICK       equ 19          ; db (H6: a pick-up's thing + 1; reserved)
-RRSL_SIZE       equ 20
+RRSL_SVC        equ 20          ; db the services the station STN opens on
+                                ;   does NOT offer (RRSS_*; 0: every one) -
+                                ;   whoever opens STATION writes it (a later
+                                ;   wave's station record); repair, rearm and
+                                ;   refuel are a station's only, never flight's
+RRSS_REPAIR     equ 1
+RRSS_REARM      equ 2
+RRSS_REFUEL     equ 4
+RRSL_SIZE       equ 21
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024

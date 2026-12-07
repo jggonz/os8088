@@ -12678,7 +12678,13 @@ G, and now P, I, H - all listed for the keyboard rework.
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
   1 HOLD, 2 STATION, 3 TUTOR, 4 STORY), `RRSL_POD` (18), `RRSL_PICK` (19):
-  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *As built (H2):* all six
+  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *Then `RRSL_SVC` (20, `RR_ABI`
+  44, `RRSL_SIZE` 21): the services the station STN opens on does NOT
+  offer, a bit each - `RRSS_REPAIR` 1, `RRSS_REARM` 2, `RRSS_REFUEL` 4; 0
+  is every one, today's. The owner: repair, rearm and refuel are a
+  STATION's only, never flight's, and stations will offer varying sets; a
+  station record of a later wave writes it, STN greys the entry with the
+  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *As built (H2):* all six
   offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
   `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
   The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,
@@ -12911,6 +12917,120 @@ live block's (one of three fixed states, as the cockpit's own field shows
 it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
 on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
 there), the station's own two lines in the station.
+
+#### 19.14.1 The tabs as built (the owner's "recommended set", 2026-12-07)
+
+**The frame** (all three tabs and the station): a 1-pixel GUTTER rule in
+the column between the panel and the right part (view x 66, 114 on
+Hercules), a rule over the detail line (its row 7, from the gutter to the
+right edge) and the tab strip's rule (the title's row 7, the front tab a
+block in the title's ink sitting on it), all put once by `st_rules` at the
+open and never again. **No pixel is written twice for them**: the rows that
+carry a rule put their glyphs' rows 0-6 only (`st_th` 7: the title, a
+page's last row, PARTS' last slot), the grid's spans and runs start three
+columns right of the panel (`st_band`'s first run is not the row's) and
+end a row above the detail line, and a page clears only the five columns
+between the gutter and its text. The body's text starts a cell in: a page
+is `rrship.body_w` cells (23 on the 320-pixel screens, 41 on Hercules).
+
+**ONE panel** for HOLD, SHIP and PARTS - a Tab never redraws it
+(`rrship.inv_panel`): the NAME PLATE (the class, inverted), the role, ARM
+(the fitted ship's), PWR (the live routing's letter inverted), HULL, FIX,
+DRV, SPD and TRN (warning ink when the cargo costs), GUN, ALT (with a
+missile's rounds) and FLR. The credits and the cargo are the cockpit
+strip's; RUN, JUMPS and KILLS are SHIP's detail line. **The cargo load is
+back on the HOLD tab** (the strip's CGO is expected to become fuel): the
+title's right reads `used/usable nT` on HOLD and at a station.
+
+**SHIP (design B, the schematic)**: GUN and ALT rows (the part, or STOCK;
+the mount's kind at the right, a missile's rounds); the class's outline at
+HALF size as LINES only (`st_outl`: the HOLD's polygons through the same
+edge walk, each row's bits a hull pixel with a 4-neighbour outside the
+hull, put a canvas of rows at a time - every pixel once); SHD and NRG as
+bars (the value's ink filled, the hull's ink empty; `rrship.ship_bars`);
+PLANT, the routing and DRV; ARMOUR and FLR; the detail line `RUN n J n K
+n`. No call-outs with leaders yet: the mounts' rows are text above the
+picture, and utility slots, upgrades and the fuels add rows there and
+under the bars when their waves land (nothing is invented today).
+
+**PARTS (design A, the list and its pane)**: a row a part slot (GUN, ALT,
+PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`; utilities will be rows of
+their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
+I:CLOSE`); a hairline under the slots; the PANE for the cursor's slot -
+the part (or STOCK, a mount's kind at the right), then MASS and each of
+PLANT, ARMOUR, SHIELD, DRIVE it changes, or `NO PART FITTED`. The detail
+line says `FITTED AT A STATION`. A page's rows go through a CACHE
+(`st_cpg`), so a cursor move puts only the cells that change.
+
+**The station's services** are the station's (19.13 `RRSL_SVC`): REPAIR
+greys with `NO REPAIRS HERE` where the mask says so and its Enter does
+nothing; repair, rearm and refuel are never offered in flight.
+
+**The foot strip IS the cockpit's message slot**: its place is
+`rrship.msg_slot` - rrpanel's `TS_MSG` text, every adapter of the form and
+every ship's cockpit asserted equal - emitted into `rrstn.inc`
+(`STN_MSGX0/Y0`, `X1/Y1`); STN has no constant of its own for it. (The
+cockpit wave moved the slot a row up on the 320-pixel screens: STN's own
+constant left the cockpit's top pixel row showing under the keys.)
+`t_regulus_stn` holds STN's layout tables to `msg_slot`. NAV's and SCR's
+message slot (`LY_MX`, `LY_MY` in `rrnavp.inc`'s layouts) had the same
+fault - a constant of its own, row 143 on 320x200 against the cockpit's 142
+- and is now `NV_MSGX_LO` / `NV_MSGY_LO` (`_HERC`), emitted into `rrnav.inc`
+by `rrnav.py emit` from the same `msg_slot`, which asserts it on an 8-pixel
+byte.
+
+**The page STN draws is the one ON THE GLASS**, every open, on every
+adapter: an open or a Tab costs more than a quarter second everywhere
+(below), so its progress is better seen than hidden. With two pages
+(Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
+(`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
+(`st_copyall`); CGA has one page. Until now it always drew page 0, which
+the flight's flip parity left shown one open in two (Hercules: the owner's
+report; mode 0Dh: never shown). `regulushold` opens and closes four times
+at once, the class alternating, and holds the glass's panel a frame after
+`st_right`'s entry to the open's own.
+
+**Costs as measured** (MartyPC, ms, the same scenario before -> after
+this wave, WREN / ATLAS; "before" is the build at `8c632b61b`):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 633 / 946 -> 662 / 978 | 1,089 / 1,479 -> 1,131 / 1,521 | 726 / 1,084 -> 756 / 1,118 |
+| a HOLD cursor move | 44 / 28 -> 44 / 29 | 89 / 39 -> 89 / 39 | 67 / 34 -> 68 / 34 |
+| Tab to SHIP | 301 / 311 -> 423 / 445 | 780 / 787 -> 895 / 921 | 444 / 453 -> 561 / 584 |
+| Tab to PARTS | 254 / 258 -> 323 / 324 | 716 / 717 -> 817 / 818 | 381 / 381 -> 460 / 461 |
+| a PARTS cursor move | - -> 48 / 48 | - -> 114 / 112 | - -> 62 / 62 |
+| Tab back to HOLD | 449 / 763 -> 458 / 773 | 749 / 1,137 -> 761 / 1,150 | 497 / 856 -> 506 / 867 |
+| the close | 210 / 212 -> 211 / 212 | 313 / 314 -> 317 / 314 | 219 / 211 -> 218 / 221 |
+
+A Tab is TEXT: a page's rows of glyphs (`st_tput`) at about 0.9 ms a cell
+on CGA, 2 on Hercules, are most of it; SHIP adds its outline and bars.
+
+**Why one filled hull costs 0.3-0.7 s here and a ship in flight ~15 times
+a second** (the owner's question, measured): the hold's hull is 104 rows
+(160 on Hercules) and 9,470 pixels for the WREN (18,466 the ATLAS; 29,682
+and 47,338 on Hercules) - several times a ship in flight - but the pixels
+are not the cost. **With the fill switched off** (`ST_NOFILL`: every hull
+run put black, the walk unchanged) the opens are 663 / 978, 1,138 / 1,523
+and 772 / 1,142 ms - the same as filled. A sampled profile of the WREN's
+open on CGA prices a hull row at about 12,000 cycles: the EDGE WALK about
+3,400 (`st_hint` visits every edge of every polygon, 30-48, at every row;
+R3D steps only an active edge's), the RUN bookkeeping about 4,300 (the
+row's intervals merged and split round the lattice's cells and frame
+columns, 8-20 runs a row), the card writes about 2,800, the row's address
+about 900. R3D's raster cores are 514 cycles a face-row into COMPOSE (the
+refinery table above), and VID copies the view to the card once (211k a
+frame on CGA): the WREN's 104 rows at R3D's price and a copy of the grid
+area would be about 53k + 124k cycles, **about 37 ms** against today's
+~270. **STN cannot simply call R3D's filler**: R3D is a module reached
+through its verbs, with no service that fills a polygon for another, and
+it writes COMPOSE, which VID copies over the whole view - over STN's text
+and cells - at a present. The price is reachable by STN's own code: an
+active edge list (a row steps 2-6 edges, not all) and the row's runs
+without the lattice split (the cells' rectangles drawn after, which is the
+one double draw the design forbids today). Neither was built in this wave;
+the outline-only HOLD was not either, since dropping the fill saves
+nothing measurable.
 
 ### 19.15 Currency and names
 
