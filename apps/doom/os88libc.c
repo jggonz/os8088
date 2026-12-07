@@ -376,12 +376,6 @@ long atol(const char *s) { return strtol(s, NULL, 10); }
 int abs(int n)           { return n < 0 ? -n : n; }
 long labs(long n)        { return n < 0 ? -n : n; }
 
-double atof(const char *s)
-{
-    (void)s;
-    return 0.0;
-}
-
 static void qsort_swap(uint8_t *a, uint8_t *b, size_t sz)
 {
     while (sz--) { uint8_t t = *a; *a++ = *b; *b++ = t; }
@@ -506,8 +500,13 @@ int vsnprintf(char *buf, size_t size, const char *fmt, va_list ap)
             for (int i = n - 1; i >= 0; i--) fmt_emit(buf, size, &pos, tmp[i]);
             if (left) for (int i = total; i < width; i++) fmt_emit(buf, size, &pos, ' ');
         } else if (spec == 'f' || spec == 'g') {
-            (void)va_arg(ap, double);
-            fmt_emit(buf, size, &pos, '0');
+            /* %f (and %g, printed as %f): os88float.c's integer formatter */
+            char fb[48];
+            int n = os88_fmt_double(fb, va_arg(ap, double), prec);
+            int total = n;
+            if (!left) for (int i = total; i < width; i++) fmt_emit(buf, size, &pos, ' ');
+            for (int i = 0; i < n; i++) fmt_emit(buf, size, &pos, fb[i]);
+            if (left) for (int i = total; i < width; i++) fmt_emit(buf, size, &pos, ' ');
         }
     }
     if (buf && size > 0) buf[pos < size ? pos : size - 1] = '\0';
@@ -903,12 +902,4 @@ int64_t __moddi3(int64_t n, int64_t d)
     return n < 0 ? -(int64_t)r : (int64_t)r;
 }
 
-/* Soft-float stubs (DOOM only uses float in -timedemo FPS print and config) */
-uint32_t __floatsisf(int32_t a) { (void)a; return 0; }
-uint32_t __mulsf3(uint32_t a, uint32_t b) { (void)a; (void)b; return 0; }
-uint32_t __divsf3(uint32_t a, uint32_t b) { (void)a; (void)b; return 0; }
-uint64_t __extendsfdf2(uint32_t a) { (void)a; return 0; }
-uint32_t __truncdfsf2(uint64_t a) { (void)a; return 0; }
-double fabs(double x) { (void)x; return 0.0; }
-double floor(double x) { (void)x; return 0.0; }
-double ceil(double x) { (void)x; return 0.0; }
+/* float/double helpers, atof, fabs/floor/ceil: apps/doom/os88float.c */

@@ -354,6 +354,7 @@ static uint32_t run_cmd(uint32_t cmd)
         g_want_quit    = 0;
 
         os88_libc_init(g_info.bss_end, g_info.stack_bottom);
+        os88_float_init(g_info.has_x87);    /* before M_LoadDefaults' atof */
 
         /* Choose DOOM zone heap size (in MiB), leaving ~1 MiB for malloc/buffers */
         uint32_t avail = (g_info.stack_bottom > g_info.bss_end)
