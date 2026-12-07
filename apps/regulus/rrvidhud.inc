@@ -875,6 +875,15 @@ vid_kbar:
     mov al, [si + RPI_SRC]
     xor ah, ah
     mov di, ax
+    cmp di, VIV_DV + 12             ; THE SHARED GAUGE (RR_ABI 45, 13.3.1):
+    jb .na                          ; RRSX_GVAL against 255, empty with no
+    mov dx, 255                     ; source
+    xor ax, ax
+    cmp [vid_iv + VIV_X + RRSX_GAUGE], al
+    je .p
+    mov al, [vid_iv + VIV_X + RRSX_GVAL]
+    jmp short .p
+.na:
     cmp di, VIV_DV + 4              ; THE ARMOUR GAUGES (RR_ABI 41): a rating
     jb .w                           ; byte of RRSX against ARMOUR_MAX - fixed
     mov dx, RP_ARMMAX               ; for now; an armour that degrades would
@@ -1179,6 +1188,12 @@ vid_ktext:
     jne .n4
     jmp vid_kfps
 .n4:
+    cmp al, TS_GAUGE                ; THE SHARED GAUGE's label (13.3.1): its
+    jne .n4s                        ; source, the key
+    mov al, [vid_iv + VIV_X + RRSX_GAUGE]
+    xor ah, ah
+    jmp .key
+.n4s:
     cmp al, TS_CRED                 ; THE STATUS STRIP (13.2): credits, the
     jb .n4r                         ; system and the place, cargo
     mov cl, al
@@ -1338,6 +1353,19 @@ vid_format:
     rep movsb
     ret
 .f3:
+    cmp cl, TS_GAUGE                ; the gauge's label: JMP DRW HOT HOT CHG
+    jne .f3s                        ; (RRGA_*), blank with none
+    dec ax
+    cmp ax, RRGA_CHG
+    jae .rx
+    mov ah, 3
+    mul ah
+    add ax, vid_s_gauge
+    mov si, ax
+    movsw
+    movsb
+    ret
+.f3s:
     cmp cl, TS_CRED
     jb .f4
     jmp vid_fstrip
@@ -2448,6 +2476,7 @@ vid_m8:     db 'TARGET SHIELDS DOWN', 0
 vid_m9:     db 'TARGET RUNNING', 0
 vid_m10:    db 'CONTACT FADING', 0
 vid_s_lock: db 'LOCK'
+vid_s_gauge: db 'JMPDRWHOTHOTCHG'  ; RRGA_JMP .. RRGA_CHG (13.3.1)
 vid_s_wmsl: db 'MSL!'
 vid_s_wlck: db 'LKD!'
 %ifdef VIDB_HERC                    ; THE ROUTING's cells (TS_ROUTE), and

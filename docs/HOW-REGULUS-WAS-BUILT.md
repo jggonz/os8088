@@ -3561,6 +3561,25 @@ cheaper than before). Both levers are written down.
 built-<adapter>-<state>.png` beside the mock-ups' `r2-<adapter>-A-*.png`,
 and `ega-*.png` (the VGA's bytes through an EGA's palette).
 
+## The outline that the pilots ate, and the shared gauge (2026-12-07)
+
+**The bleed.** The owner saw "something bleeding into the viewscreen's
+white outline bar" on VGA. MartyPC's XT VGA showed it at once, zoomed: the
+white line at x 31 and 288 was missing for exactly the portraits' 28 rows.
+A portrait is 24 pixels half a byte in, so its blit's four whole bytes a
+row cover four pixels either side; when the panels moved 8 px in, the
+view's outline fell inside them. The blit now merges its edge bytes. CGA
+and Hercules portraits start on byte boundaries and never bled; all eight
+ships checked on all three.
+
+**The shared gauge** (the weapons plan 12.5, `RR_ABI` 45): a label and a
+0..255 bar, on the readout row on the CGA and VGA and in the empty well
+under the readout on Hercules. NAV puts the jump spool (`JMP`) and the
+drive's recharge (`CHG`) on it; the spool's length is not stored, so NAV
+works it out from the drive as the spool did. Driven on MartyPC on all
+three adapters: `JMP` filled over the spool, `CHG` over the recharge.
+`DRW` and `HOT` are a contract for the weapons wave.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

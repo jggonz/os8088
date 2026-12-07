@@ -4793,8 +4793,10 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's. Two frames is a flash's length, not a lamp's: VID holds its HIT lamp lit `VID_THIT` ticks longer (13.3) |
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
+| 18 .. 21 | `RRSX_ROUTE`, `RRSX_PARM`, `RRSX_EARM`, `RRSX_TPILOT` (19.2, 13.2.1, 13.5.2) |
+| 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
 
-`RRSX_SIZE` is 18, and VID's copy of the block (13.3) takes it: the
+`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596), and VID's copy of the block (13.3) takes it: the
 readout, the HIT lamp, the warning and the lock read it there, the faces and
 the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
@@ -4999,6 +5001,19 @@ the host are the next steps (not done). Slot V 15 -> 12KB (VIDH 10,673 ->
 the host's under Unicorn (`tools/rrckemu.py`) and on MartyPC
 (`regulusckart`).
 
+**The portraits' edges on mode 0Dh** (the owner, 2026-12-07: *"something
+bleeding into the viewscreen's white outline bar; the pilots maybe?"*). A
+LO portrait is 24 pixels at x 4 and 292: half a byte in at 8 pixels a byte,
+so its four bytes a row (0..31, 288..319) take in the well's metal beside it
+and, since the panels moved 8 px in, the view's white outline at x 31 and
+288. VP's `vid_pblit` wrote all four whole, and the outline was black for
+the portraits' 28 rows on both sides. It now merges the first and last
+byte of a row under a mask from the portraits' phase (the plane's byte read
+back: the read map is the plane's), and `rrpanel.py` asserts the two
+portraits share it. On the CGA (4 pixels a byte, x 4 a byte boundary) and
+Hercules (x 48 and 624) a portrait is whole bytes and nothing bled; checked
+on all eight ships on each.
+
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
 24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 63 rows where they
@@ -5147,6 +5162,40 @@ mode set only), so `OWN`, `SPD` and the rest sit inside their panels as on
 CGA. Measured with
 the frame (6.4): **11,400 cycles a frame** on average over the recorded
 fight, against VID's 7,400 on CGA - the second page's redraws.
+
+### 13.3.1 The shared gauge (`RR_ABI` 45)
+
+The weapons plan's 12.5: ONE gauge in the cockpit showing one source at a
+time - a three-letter LABEL and a BAR of 0..255. On the CGA and mode 0Dh it
+is on the readout row between `LOCK` and the warning (the label in the small
+font at x 248, the bar 16 x 4 at x 262); on Hercules in the 232 x 12 well
+under the readout (the label at x 456, the bar 176 x 6 at x 488). Two
+instruments (`TS_GAUGE`, `IT_STEXT` / `IT_TEXT`, and an `IT_HBAR` of source
+`RP_DV` + 12), so each is drawn only when it changes, by the round robin;
+both are BLOCK instruments (`RP_NBLOCK` 7), counted out while the console
+form covers the blocks.
+
+| `RRSX_GAUGE` | label | source | who writes it | priority |
+|---|---|---|---|---|
+| 0 `RRGA_NONE` | blank, the bar empty | - | FLT's FRAME, every frame | - |
+| 1 `RRGA_JMP` | `JMP` | the drive SPOOLING: (ticks in all - ticks left) x 255 / ticks in all | NAV's FRAME | 1 |
+| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4) | FLT's FRAME (the weapons wave) | 2 |
+| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 locked (to flash: not built) | FLT's FRAME (the weapons wave) | 2 |
+| 5 `RRGA_CHG` | `CHG` | the drive RECHARGING after a jump: (drive - `NVB_CHARGE`) x 255 / drive | NAV's FRAME | 3 |
+
+FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - 0
+today, its gauge weapon's in the weapons wave. In a SYSTEM's rows NAV's
+FRAME runs after it (W1, M3, then M2) and `nv_gauge` puts the drive's over
+it: the spool always, the recharge unless the word holds 2..4. In a JUMP
+FLT's FRAME does not run and NAV's writes the word alone. The spool's
+length is not stored, so `nv_gauge` works it out again as `nv_engage` did:
+`(drive >> 2) + 9` ticks, or the escape spool's `drive` (`NVF_LONG`); a hit
+that restarts the escape spool restarts the bar. VID reads the value
+against 255 straight out of RRSX (`vid_kbar`, as the armour gauges), empty
+with no source. Measured on MartyPC (a NEW RUN, Tab and J held, the CGA,
+the VGA and a lone Hercules): `JMP` rose 12..37 -> 255 over the spool,
+the gauge was empty through the jump, and `CHG` rose 0 -> 241 over the
+recharge after the arrival, then went blank.
 
 ### 13.4 The glyphs
 
