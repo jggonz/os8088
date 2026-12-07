@@ -4241,7 +4241,7 @@ SOAK = [
         "not keeping CX hangs the second launch's load",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-title", "soak", py("tests/regulustitle.py"), 600.0,
+    Row("regulus-title", "soak", py("tests/regulustitle.py"), 100.0,
         "REGULUS-SPEC 15.9 (the front screen, Layout A): the TITLE PAGE "
         "pixel for pixel against tools/rrtitle.py's render_page on CGA, a lone "
         "Hercules (both pages), the XT's VGA (mode 0Dh in colour, both pages) "
