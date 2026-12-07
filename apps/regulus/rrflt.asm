@@ -4450,59 +4450,34 @@ fl_alocal:
 fl_anebula:
     mov byte [es:RRSC_BD + RRSB_KIND], RRBD_NEBULA
     mov byte [es:RRSC_BD + RRSB_NBLOB], FA_NBLOB
-    mov al, [si + 1]
-    shr al, 1
+    mov bl, [si + 1]
+    shr bl, 1
+    xor bh, bh                      ; BX = the item's axis a
+    push bx
+    mov bl, [cs:fl_nuv + bx]        ; U = W[(a + 1) % 3]
     mov di, SC_uv
-    mov cx, 2
-.uv:                                ; U = W[(a + 1) % 3], then V
-    inc ax
-    cmp al, 3
-    jb .u
-    sub al, 3
-.u:
-    push ax
-    push cx
-    mov bl, 6
-    mul bl
-    mov bx, ax
-    mov cx, 3
-.c:
-    mov ax, [SC_W + bx]
-    push cx
-    mov cl, 4
-    sar ax, cl
-    pop cx
-    mov [di], ax                    ; >> 4
-    sar ax, 1
-    mov [di + 6], ax                ; >> 5
-    sar ax, 1
-    mov [di + 12], ax               ; >> 6
-    inc bx
-    inc bx
-    inc di
-    inc di
-    loop .c
-    add di, 12
-    pop cx
-    pop ax
-    loop .uv
+    call .vec
+    pop bx
+    mov bl, [cs:fl_nuv + 3 + bx]    ; V = W[(a + 2) % 3]
+    mov di, SC_uv + 18
+    call .vec
     mov si, SC_neb
     mov di, RRSC_BD + RRSB_BLOB
     mov cx, FA_NBLOB
 .b:
     push cx
-    mov ax, [SC_db]
+    mov ax, [SC_db]                 ; d + the two terms, in AX, CX, DX
+    mov cx, [SC_db + 2]
+    mov dx, [SC_db + 4]
+    mov bl, [si]
+    xor bp, bp                      ; U's shifts at SC_uv
+    call fl_nterm
+    mov bl, [si + 1]
+    mov bp, 18                      ; V's
+    call fl_nterm
     mov [SC_dv], ax
-    mov ax, [SC_db + 2]
-    mov [SC_dv + 2], ax
-    mov ax, [SC_db + 4]
-    mov [SC_dv + 4], ax
-    mov al, [si]
-    xor bx, bx                      ; U's shifts at SC_uv
-    call fl_nterm
-    mov al, [si + 1]
-    mov bx, 18                      ; V's
-    call fl_nterm
+    mov [SC_dv + 2], cx
+    mov [SC_dv + 4], dx
     mov bx, SC_dv
     mov dx, [si + 2]
     mov al, [si + 4]
@@ -4512,31 +4487,45 @@ fl_anebula:
     pop cx
     loop .b
     ret
+.vec:                               ; BX = 6 i: W[i] SAR 4, 5, 6 at DI, +6, +12
+    mov cl, 4
+%assign fl_k 0
+%rep 3
+    mov ax, [SC_W + bx + fl_k]
+    sar ax, cl
+    mov [di + fl_k], ax             ; >> 4
+    sar ax, 1
+    mov [di + 6 + fl_k], ax         ; >> 5
+    sar ax, 1
+    mov [di + 12 + fl_k], ax        ; >> 6
+ %assign fl_k fl_k + 2
+%endrep
+    ret
+fl_nuv:     db 6, 12, 0, 12, 0, 6   ; 6 ((a + 1) % 3), then 6 ((a + 2) % 3)
 
-; fl_nterm - AL = a template shift (0: none, else 4..6, bit 7: subtract),
-; BX = the vector's place in SC_uv (0 U, 18 V): SC_dv -+= the vector SAR it
+; fl_nterm - BL = a template shift (0: none, else 4..6, bit 7: subtract),
+; BP = the vector's place in SC_uv (0 U, 18 V): AX, CX, DX -+= the vector
+; SAR it. Clobbers BX.
 fl_nterm:
-    mov dl, al
-    and al, 7Fh
+    xor bh, bh
+    shl bl, 1                       ; CF = subtract, BL = 2 x the shift
     jz .x
-    sub al, 4
-    mov cl, 6
-    mul cl
-    add bx, ax
-    mov ax, [SC_uv + bx]
-    mov cx, [SC_uv + bx + 2]
-    mov bx, [SC_uv + bx + 4]
-    test dl, 80h
-    jz .a
-    neg ax
-    neg cx
-    neg bx
-.a:
-    add [SC_dv], ax
-    add [SC_dv + 2], cx
-    add [SC_dv + 4], bx
+    mov bl, [cs:fl_n6 + bx]         ; (the flags kept: MOV)
+    jc .s
+    add bx, bp
+    add ax, [SC_uv + bx]
+    add cx, [SC_uv + 2 + bx]
+    add dx, [SC_uv + 4 + bx]
 .x:
     ret
+.s:
+    add bx, bp
+    sub ax, [SC_uv + bx]
+    sub cx, [SC_uv + 2 + bx]
+    sub dx, [SC_uv + 4 + bx]
+    ret
+fl_n6       equ $ - 8               ; by 2 x the shift (4, 5, 6): its row
+    db 0, 0, 6, 0, 12
 
 ; fl_astation - SI -> the item: an object after the enemy (none: object 0
 ; is nothing - a model R3D culls, z 0 so SND locks on nothing)
