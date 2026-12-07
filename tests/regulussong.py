@@ -374,6 +374,7 @@ def cue_guest(tag, machine):
         def key(name, what):
             M.key_taken(m, name, ui=False, tail=0.1, what=what)
 
+        key("ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key("Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key("ArrowDown", "the ENEMY row")

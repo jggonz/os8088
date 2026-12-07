@@ -2032,30 +2032,28 @@ rr_sptr:
 ; rr_sfence - CL = a slot: its record fenced, its RRSW_* in the directory,
 ; a refused record zeroed. Keeps CX; clobbers AX BX DX SI DI ES
 rr_sfence:
-    call rr_sptr
-    mov di, si
     push cx
+    call rr_sptr
+    mov dl, cl
+    mov di, si
     mov cx, RRRS_SIZE / 2
     xor ax, ax
     push ds
     pop es
     repe scasw
-    pop cx
     mov al, RRSW_EMPTY          ; all zero: no pilot
     je .set
-    mov dl, cl
     call rr_scheck
     mov al, RRSW_OK
     jnc .set
     mov di, si
-    push cx
     mov cx, RRRS_SIZE / 2
     xor ax, ax
     rep stosw
-    pop cx
     mov al, RRSW_BAD
 .set:
     mov [rr_sdir + RRSAV_SW + bx], al
+    pop cx
     ret
 
 ; rr_scheck - SI -> a slot record, DL = its slot: CF=0 when the fence keeps
@@ -2279,6 +2277,10 @@ rr_sv_run:
     pop ds
     pop si
 .pack:                          ; the block's saved part...
+    mov ax, [si + RRRS_RUN + RRRN_GAL]
+    mov [rr_fu], ax             ; (the record's galaxy head: ABANDON keeps it,
+    mov ax, [si + RRRS_RUN + RRRN_GAL + 2]  ; CONT having zeroed STATE's)
+    mov [rr_fu + 2], ax
     mov ax, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
     lea di, [si + RRRS_RUN]
     push si
@@ -2290,7 +2292,14 @@ rr_sv_run:
     pop ds
     pop si
     cmp byte [rr_sop], RRRQ_ABANDON
-    je .hd                      ; (ABANDON keeps the record's node name)
+    jne .nm                     ; ABANDON keeps the record's node name and
+    mov ax, [rr_fu]             ; galaxy head: rrship.run_end, the record's
+    mov [si + RRRS_RUN + RRRN_GAL], ax  ; run with ALIVE cleared
+    mov ax, [rr_fu + 2]
+    mov [si + RRRS_RUN + RRRN_GAL + 2], ax
+    jmp short .hd
+.nm:
+    mov ax, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
     lea di, [si + RRRS_NAME]    ; ...and its node's name
     push si
     push ds

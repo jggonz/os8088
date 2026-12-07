@@ -111,6 +111,7 @@ sh_init:
     mov byte [sh_nser], 0
     mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
     mov word [sh_nrun], 0
+    mov word [sh_tsel], 0           ; (the front screen's first choice)
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf

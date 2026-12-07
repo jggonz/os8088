@@ -1,25 +1,38 @@
 #!/usr/bin/env python3
-"""t_regulus_save - Regulus Run's RUN SAVE as ASSEMBLED equals the reference,
-`tools/rrgal.py`'s save half, byte for byte, on an 8086 emulated by unicorn
-(REGULUS-SPEC 18.22 in docs/, the row `regulus-save-exact`).
+"""t_regulus_save - Regulus Run's SAVE SLOTS as ASSEMBLED equal the references,
+`tools/rrship.py`'s slot file and `tools/rrgal.py`'s RUN block, byte for byte,
+on an 8086 emulated by unicorn (REGULUS-SPEC 18.22 and 19.7 in docs/, the row
+`regulus-save-exact`; Wave H1 widened it to the nine slots).
 
 Host only, no MartyPC. Three modules of a private tree, each assembled again
 here with a `[map]` (the image must equal the tree's, byte for byte) so its
 routines can be entered NEAR:
 
-  * THE SPINE (regulus.bin): `rr_rfence` and `rr_rsum` on the file's bytes
-    against `rrgal.load_save` and `run_sum` - a good record of each state,
-    then EVERY single-byte flip of it (all 172 x 8 bits: the fence must refuse
-    each one load_save refuses, and pass each one it passes), and the
-    refusals by field (magic, version, size, state, sum, the block's head,
-    node, from, ALIVE against the state); `rr_sv_run` with RRRQ_SAVE, END
-    and CONT, run as a REAL-MODE BRACKET on kern_mega runs it (rr_dpm and
-    RRDF_BRACKET: the write deferred, so no file call) - the record against
-    `save_bytes`/`run_end`, CONT's block against `continue_block`;
+  * THE SPINE (regulus.bin): the slot FENCE `rr_sfence` (`rr_scheck`,
+    `rr_ssum`) on each of the nine positions against `rrship.load_slot` -
+    good records of every state (LIVE of every class, locked ones in debug
+    mode, FRESH, KILLED, WON, ABANDONED; holds, parts, breached cells and
+    credits), EVERY single-bit flip of three of them (the fence must refuse
+    each one load_slot refuses and pass each one it passes; a refused
+    record zeroed, its RRSW_BAD in the directory), and the meaning fence's
+    refusals with the sum made good (a locked class, a cell outside the
+    mask, a count past the stack, routing 3, a part in the wrong slot,
+    credits, the background, the slot's position, version 2 - an OLD
+    record - and the GALVER/GENVER of another generator); `rr_rload`'s
+    answers for no file, a short one, a long one and a read error;
+    `rr_sv_run` SEL, SAVE, END, NEW, ABANDON, CONT and DEL on a selected
+    slot, run as a REAL-MODE BRACKET on kern_mega runs them (rr_dpm and
+    RRDF_BRACKET: the write deferred, so no file call) - the image against
+    `rrship.slot_bytes`/`run_end`/`delete_slot`, the neighbours untouched,
+    CONT's block against `continue_block`; and `rrship.write_window` - the
+    span od_write_at writes - against the include's own arithmetic, run;
   * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
-    REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines -
-    against `result_lines`, the clock's cap included; `sh_ship` - the SHIP
-    RECORD every save writes - against `ship_record` on random FLT blocks;
+    REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines,
+    CROWNS +n - against `result_lines`, the clock's cap included; `sh_ship` -
+    the SHIP RECORD every save writes - against `ship_record` on random FLT
+    blocks; `sh_tbox` - the front screen's SLOT box - against
+    `rrship.box_lines` for every slot state; `sh_pay` against `run_end`'s
+    META;
   * FLT (rrflt.bin): `fl_shipin` - a CONTINUE's ship applied in fl_setup -
     against `ship_apply` on every class's fresh block and records good and
     hostile (another class, not SET, hull 0, values over the class's), with
@@ -51,6 +64,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, done                             # noqa: E402
 import os88sym                                              # noqa: E402
 import rrgal as G                                           # noqa: E402
+import rrship as R                                          # noqa: E402
 import rrsim as RS                                          # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16             # noqa: E402
@@ -63,7 +77,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP,  # noqa: E402
 K = T.K
 MOD, STATE, STK, CALLER = 0x1000, 0x3000, 0x7000, 0x8000
 RUN, SYS = K["RRST_RUN"], K["RRST_SYS"]
-RRR = K["RR_RUN_OFF"] + K["RRRS_REC"]
+SDIR = K["RR_RUN_OFF"]
 KEPT = G.run_at(G.RUN_KEPT)
 SAVED = G.run_at(G.RUN_SAVED)
 RET = 0xFFF0
@@ -142,113 +156,376 @@ def blocks(seeds):
 
 
 # --- THE SPINE ---------------------------------------------------------------
-def spine_fence(sp, S, data):
-    """-> (CF=0, the guest's rr_rsum) for `data` as the record's bytes"""
-    sp.wr(MOD, RRR, data)
-    _, cf_sum = sp.call(S["rr_rsum"])
-    s = sp.mu.reg_read(UC_X86_REG_AX)
-    _, cf = sp.call(S["rr_rfence"])
-    return not cf, s
+def slot_recs():
+    """Good slot records, one or more a state, in their slot n: -> [(n, rec)]"""
+    out = []
+    meta = dict(R.meta_new(), pts=1234, runs=7, deaths=5, wins=1, best_sys=9,
+                best_jumps=12, last=40)
+    for k in range(R.CLASS_N):
+        n = k % R.SLOTS + 1
+        rec, blk = R.new_slot(n, k, 0, 0x2A17 + 97 * k, meta, debug=k != 0)
+        out.append((n, rec))
+    n, rec = out[0]
+    w, r = R.load_slot(rec, n)
+    for how in (R.SS_KILLED, R.SS_WON, R.SS_ABANDONED):
+        out.append((n, R.run_end(r, how)))
+    out.append((4, R.slot_bytes(4, R.SS_FRESH, meta)))
+    # a LIVE ATLAS (debug) with a hold, parts, breaches and credits
+    rec, blk = R.new_slot(9, R.CLASS_NAMES.index('ATLAS'), 0, 0xC0DE, meta, debug=True)
+    b = bytearray(rec)
+    sh = R.SL_RUN + R.run3_at('run_ship')
+    b[sh + 11] = 2                                  # routing WEAPONS
+    b[sh + 12:sh + 18] = bytes([1, 2, 3, 4, 5, 6])  # every slot's part
+    b[sh + 18] = 2                                  # two breaches...
+    struct.pack_into('<I', b, sh + 20, 0x00000400)  # ...cell 10
+    struct.pack_into('<I', b, R.SL_RUN + R.run3_at('run_credits'), R.CR_MAX)
+    h = R.SL_RUN + R.run3_at('run_hold')
+    for c, (it, cnt) in ((3, (2, 10)), (11, (5, 5)), (30, (9, 1))):
+        b[h + 2 * c:h + 2 * c + 2] = bytes([it, cnt])
+    struct.pack_into('<H', b, R.SL_SUM, R.rol_sum(b, R.SL_SUM))
+    out.append((9, bytes(b)))
+    return out
 
 
-def spine(img, S, blks):
+def img_of(sp):
+    return struct.unpack("<H", sp.rd(MOD, SDIR + K["RRSAV_IMG"], 2))[0]
+
+
+def spine_fence(sp, S, n, rec):
+    """the record at slot n of the image, rr_sfence on it -> (the guest's
+    RRSW_*, the record as the fence left it)"""
+    img = img_of(sp)
+    sp.wr(MOD, img + (n - 1) * 512, rec)
+    sp.call(S["rr_sfence"], cx=n)
+    return sp.rd(MOD, SDIR + K["RRSAV_SW"] + n - 1, 1)[0], sp.rd(MOD, img + (n - 1) * 512, 512)
+
+
+def spine(img, S):
     sp = Near(img)
     bad = []
-    meta = dict(G.meta_zero(), merit=1234, runs=7, deaths=5, wins=1, best_sys=9,
-                best_jumps=12, last=40)
-    good = []
-    for g, b in blks:
-        for won in (None, False, True):
-            blk, m = (b, meta) if won is None else G.run_end(b, meta, won)
-            good.append(G.save_bytes(blk, m))
-    for f in good:
-        ok, s = spine_fence(sp, S, f)
-        if not ok or s != G.run_sum(f):
-            bad.append("a good record (state %d) refused, or rr_rsum %04X rrgal %04X"
-                       % (f[5], s, G.run_sum(f)))
-    # every single-bit flip of the first two records
+    good = slot_recs()
+    for n, rec in good:
+        want = R.load_slot(rec, n)[0]
+        got, after = spine_fence(sp, S, n, rec)
+        if want != R.SW_OK or got != K["RRSW_OK"] or after != rec:
+            bad.append("a good record (slot %d, state %d) refused (rrship %d, guest %d)"
+                       % (n, rec[6], want, got))
+    if not bad:                         # (an all-zero record: EMPTY)
+        got, _ = spine_fence(sp, S, 3, bytes(512))
+        if got != K["RRSW_EMPTY"]:
+            bad.append("an all-zero record is not EMPTY (%d)" % got)
     flips = 0
-    for f in good[:3]:
-        for k in range(len(f)):
-            for bit in range(8):
-                m = bytearray(f)
-                m[k] ^= 1 << bit
-                want = G.load_save(bytes(m))[0] == G.RW_OK
-                got, _ = spine_fence(sp, S, m)
-                flips += 1
-                if got != want:
-                    bad.append("byte %d bit %d: guest %s rrgal %s" % (k, bit, got, want))
-    # refusals by field, each with the sum made good again (so the FIELD is
-    # what refuses, not the sum)
-    f = good[0]
-    fields = (("magic", 0, b"RRUM"), ("version 1", 4, b"\x01"), ("state 0", 5, b"\x00"),
-              ("state 4", 5, b"\x04"), ("size", 6, b"\xAC\x01"),
-              ("block magic", 32, b"RM"), ("GALVER", 34, b"\x02"), ("GENVER", 35, b"\x09"),
-              ("GENVER 1 (a save from before 18.7's props)", 35, b"\x01"),
-              ("node 32", 32 + G.run_at("run_node"), b"\x20"),
-              ("from 40", 32 + G.run_at("run_from"), b"\x28"),
-              ("LIVE not ALIVE", 32 + G.run_at("run_flags"), b"\x00"),
-              ("KILLED and ALIVE", 5, b"\x02"))
-    for name, at, v in fields:
-        m = bytearray(f)
-        m[at:at + len(v)] = v
-        struct.pack_into("<H", m, G.RS_SUM, G.run_sum(m))
-        got, _ = spine_fence(sp, S, m)
-        if got or G.load_save(bytes(m))[0] != G.RW_BAD:
-            bad.append("%s: not refused (guest %s, rrgal %s)" % (name, got,
-                                                                  G.load_save(bytes(m))[0]))
-    return bad, flips, len(good)
+    for n, rec in (good[0], good[-1], good[-3]):
+        for bit in range(512 * 8):
+            m = bytearray(rec)
+            m[bit // 8] ^= 1 << (bit & 7)
+            want = R.load_slot(bytes(m), n)[0]
+            got, after = spine_fence(sp, S, n, bytes(m))
+            flips += 1
+            if got != want or (got == K["RRSW_BAD"] and any(after)):
+                bad.append("slot %d byte %d bit %d: guest %d rrship %d" % (n, bit // 8, bit & 7,
+                                                                          got, want))
+    # the meaning fence, the sum made good: each refused (and rrship refuses)
+    n, rec = 2, R.new_slot(2, 1, 0, 0x1234, debug=False)[0]   # a locked KITE...
+    SR = R.SL_RUN
+
+    def unlock(b):
+        struct.pack_into("<H", b, R.SL_META + R.META_UNLOCKED, 3)
+    sh, hd = SR + R.run3_at("run_ship"), SR + R.run3_at("run_hold")
+    fields = (
+        ("a locked class, no debug", lambda b: None),
+        ("version 2 (an old record)", lambda b: (unlock(b), b.__setitem__(4, 2))),
+        ("the slot not its position", lambda b: (unlock(b), b.__setitem__(5, 3))),
+        ("state 6", lambda b: (unlock(b), b.__setitem__(6, 6))),
+        ("size", lambda b: (unlock(b), struct.pack_into("<H", b, 8, 511))),
+        ("routing 3", lambda b: (unlock(b), b.__setitem__(sh + 11, 3))),
+        ("brk 3", lambda b: (unlock(b), b.__setitem__(sh + 18, 3))),
+        ("class 6..", lambda b: (unlock(b), b.__setitem__(sh + 1, R.CLASS_N))),
+        ("a class past the table, in debug mode", lambda b: (
+            b.__setitem__(SR + 8, b[SR + 8] | R.RUNF_DEBUG), b.__setitem__(sh + 1, R.CLASS_N))),
+        ("ship not SET", lambda b: (unlock(b), b.__setitem__(sh, 0))),
+        ("a part in the wrong slot", lambda b: (unlock(b), b.__setitem__(sh + 12, 3))),
+        ("an unknown part", lambda b: (unlock(b), b.__setitem__(sh + 13, R.PART_N))),
+        ("a breach outside the mask", lambda b: (unlock(b), struct.pack_into("<I", b, sh + 20, 4))),
+        ("an item outside the mask", lambda b: (unlock(b), b.__setitem__(hd + 4, 2),
+                                                b.__setitem__(hd + 5, 1))),
+        ("a count past the stack", lambda b: (unlock(b), b.__setitem__(hd + 1, 11))),
+        ("item 0 with a count", lambda b: (unlock(b), b.__setitem__(hd + 17, 2))),
+        ("an unknown item", lambda b: (unlock(b), b.__setitem__(hd + 16, R.ITEM_N),
+                                       b.__setitem__(hd + 17, 1))),
+        ("credits past CR_MAX", lambda b: (unlock(b), struct.pack_into("<I", b, SR + R.run3_at(
+            "run_credits"), R.CR_MAX + 1))),
+        ("background 1", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_bg"), 1))),
+        ("intro 3", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_intro"), 3))),
+        ("ALIVE but KILLED", lambda b: (unlock(b), b.__setitem__(6, R.SS_KILLED))),
+        ("GENVER 1 (another generator)", lambda b: (unlock(b), b.__setitem__(SR + 3, 1))),
+        ("node 32", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_node"), 32))),
+        ("WREN not unlocked", lambda b: struct.pack_into("<H", b, R.SL_META + R.META_UNLOCKED, 2)),
+        ("last class 16", lambda b: (unlock(b), b.__setitem__(R.SL_META + 17, 16))),
+        ("FRESH with a run", lambda b: (unlock(b), b.__setitem__(6, R.SS_FRESH))))
+    for name, fn in fields:
+        m = bytearray(rec)
+        fn(m)
+        struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
+        got, _ = spine_fence(sp, S, n, bytes(m))
+        want = R.load_slot(bytes(m), n)[0]
+        if got != K["RRSW_BAD"] or want != R.SW_BAD:
+            bad.append("%s: not refused (guest %d, rrship %d)" % (name, got, want))
+    m = bytearray(rec)                  # ...and passes once unlocked (the arms'
+    unlock(m)                           # control)
+    struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
+    if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"]:
+        bad.append("an unlocked KITE refused")
+    return bad, flips, len(good) + len(fields)
 
 
-def spine_svc(img, S, blks):
-    """rr_sv_run SAVE / END / CONT, deferred as in a real-mode bracket"""
+def spine_svc(img, S):
+    """rr_sv_run on selected slots, deferred as in a real-mode bracket: the
+    image after each request against rrship"""
     sp = Near(img)
     sp.wr(MOD, S["rr_segd"] + 2 * (K["RR_NSLOT"] + K["RRSEG_STATE"]), struct.pack("<H", STATE))
     sp.wr(MOD, S["rr_dpm"], b"\x01")
     sp.wr(MOD, S["rr_dbg"] + K["RRDB_FLAGS"], bytes([K["RRDF_BRACKET"]]))
+    img_at = img_of(sp)
     bad = []
-    meta = dict(G.meta_zero(), merit=50, runs=2, deaths=2, best_sys=3, best_jumps=4, last=25)
-    for g, b in blks:
-        sp.wr(STATE, RUN, b)
-        sp.wr(MOD, RRR + G.RS_META, struct.pack("<8H", *[meta[k] for k in G.META_FIELDS]))
+    data = bytes(R.SAVE_SIZE)
+    sp.wr(MOD, img_at, data)
+    sp.wr(MOD, SDIR + K["RRSAV_SW"], bytes([K["RRSW_EMPTY"]] * 9))
+    bp = 0xE000
+
+    def req(op, slot=0, meta=None):
+        if meta is not None:
+            sp.wr(CALLER, 0x100, R.meta_pack(meta))
+        sp.wr(STK, bp - 6, struct.pack("<H", 0x100))        # the caller's DI
+        sp.wr(STK, bp - 4, struct.pack("<H", CALLER))       # ...and ES
+        sp.wr(STK, bp - 10, struct.pack("<H", slot))        # ...and DX
         sp.wr(MOD, S["rr_rdue"], b"\x00")
-        ax, cf = sp.call(S["rr_sv_run"], ax=K["RRRQ_SAVE"])
-        rec = sp.rd(MOD, RRR, G.RS_SIZE)
-        want = G.save_bytes(b, meta)
-        if cf or ax != 0xFFFF or rec != want or sp.rd(MOD, S["rr_rdue"], 1) != b"\x01":
-            k = next((i for i in range(G.RS_SIZE) if rec[i] != want[i]), -1)
-            bad.append("SAVE seed %04X: CF %d AX %04X byte %d" % (
-                struct.unpack_from("<H", b, 4)[0], cf, ax, k))
+        return sp.call(S["rr_sv_run"], ax=K[op], bp=bp)
+
+    def image():
+        return sp.rd(MOD, img_at, R.SAVE_SIZE)
+
+    def sw():
+        return list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
+
+    for k, (n, cls) in enumerate(((3, 0), (5, 0), (9, 0), (1, 0))):
+        ax, cf = req("RRRQ_SEL", n)
+        if cf or sp.rd(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], 1)[0] != n - 1:
+            bad.append("SEL %d: not selected" % n)
             continue
-        # END: the caller's ES:DI -> META as SHL works it out (run_end's)
-        blk2, m2 = G.run_end(b, meta, len(g["nodes"]) & 1)
-        sp.wr(STATE, RUN, blk2)
-        sp.wr(CALLER, 0x100, struct.pack("<8H", *[m2[k] for k in G.META_FIELDS]))
-        bp = 0xE000
-        sp.wr(STK, bp - 6, struct.pack("<H", 0x100))           # the caller's DI
-        sp.wr(STK, bp - 4, struct.pack("<H", CALLER))          # ...and ES
-        ax, cf = sp.call(S["rr_sv_run"], ax=K["RRRQ_END"], bp=bp)
-        rec = sp.rd(MOD, RRR, G.RS_SIZE)
-        want = G.save_bytes(blk2, m2)
-        if cf or rec != want:
-            bad.append("END: the record is not save_bytes(run_end(...))")
-        # CONT refuses an ended run; a LIVE one goes into STATE, run_gal 0
-        ax, cf = sp.call(S["rr_sv_run"], ax=K["RRRQ_CONT"])
-        if not cf:
-            bad.append("CONT on an ended run was not refused")
-        live = G.save_bytes(b, meta)
-        sp.wr(MOD, RRR, live)
-        sp.wr(MOD, S["rr_rrec"], bytes([G.RW_OK]))
-        sp.wr(STATE, RUN, bytes(SAVED))
-        ax, cf = sp.call(S["rr_sv_run"], ax=K["RRRQ_CONT"])
-        why, r = G.load_save(live)
-        if cf or ax != struct.unpack_from("<H", b, 4)[0] or \
-                sp.rd(STATE, RUN, SAVED) != G.continue_block(r):
-            bad.append("CONT: the block is not continue_block's")
-        sp.wr(MOD, S["rr_rrec"], bytes([G.RW_BAD]))
-        ax, cf = sp.call(S["rr_sv_run"], ax=K["RRRQ_CONT"])
-        if not cf:
-            bad.append("CONT with no record (why BAD) was not refused")
+        meta = R.meta_new()
+        meta.update(mflags=R.MF_TUTOR, last_class=cls, last_bg=0)
+        _, blk, _ = R.new_run(cls, 0, 0x2A17 + k)
+        sp.wr(STATE, RUN, blk)
+        ax, cf = req("RRRQ_NEW", meta=meta)
+        want = R.put_slot(data, n, R.slot_bytes(n, R.SS_LIVE, meta, blk, R.node_name(blk)))
+        if cf or ax != 0xFFFF or image() != want or sp.rd(MOD, S["rr_rdue"], 1) != b"\x01":
+            j = next((i for i in range(R.SAVE_SIZE) if image()[i] != want[i]), -1)
+            bad.append("NEW in slot %d: CF %d AX %04X, the image differs at %d" % (n, cf, ax, j))
+            continue
+        data = want
+        # SAVE: the block moved on (a node, a lane, the clock); META kept
+        b2 = bytearray(blk)
+        struct.pack_into("<IHH", b2, G.run_at("run_clock"), 999 + k, 3, 2)
+        sp.wr(STATE, RUN, bytes(b2))
+        ax, cf = req("RRRQ_SAVE")
+        want = G.save_slot(data, n, bytes(b2), meta)
+        if cf or image() != want:
+            bad.append("SAVE in slot %d: the image is not rrgal.save_slot's" % n)
+        data = want
+    if sw() != [0, 1, 0, 1, 0, 1, 1, 1, 0]:
+        bad.append("the directory after four NEW: %r" % sw())
+    # CONT on slot 5: its run into STATE, run_gal zero
+    req("RRRQ_SEL", 5)
+    sp.wr(STATE, RUN, bytes(G.run_at("run_nodes")))
+    ax, cf = req("RRRQ_CONT")
+    w, r = R.load_slot(data[4 * 512:5 * 512], 5)
+    if r is None:
+        return bad + ["slot 5 is not a LIVE record after NEW and SAVE"]
+    if cf or w != R.SW_OK or sp.rd(STATE, RUN, G.run_at("run_nodes")) != G.continue_block(r) \
+            or ax != struct.unpack_from("<H", r["run"], 4)[0]:
+        bad.append("CONT on slot 5: the block is not continue_block's")
+    # END (a death) on slot 5: the META SHL works out (run_end's)
+    want_rec = R.run_end(r, R.SS_KILLED)
+    wr = R.load_slot(want_rec, 5)[1]
+    sp.wr(STATE, RUN, wr["run"])
+    sp.wr(STATE, RUN + G.run_at("run_names") + 8 * wr["run"][G.run_at("run_node")],
+          wr["name"])                   # (the node's name in the cache, as NAV makes it)
+    ax, cf = req("RRRQ_END", meta=wr["meta"])
+    got = image()[4 * 512:5 * 512]
+    if cf or got != want_rec:
+        bad.append("END on slot 5: the record is not rrship.run_end's (KILLED)")
+    data = image()
+    # ABANDON on slot 3: CONT, ALIVE cleared, run_end's META; the name kept
+    req("RRRQ_SEL", 3)
+    ax, cf = req("RRRQ_CONT")
+    w, r = R.load_slot(data[2 * 512:3 * 512], 3)
+    if r is None:
+        return bad + ["slot 3 is not a LIVE record after NEW and SAVE"]
+    want_rec = R.run_end(r, R.SS_ABANDONED)
+    wr = R.load_slot(want_rec, 3)[1]
+    sp.wr(STATE, RUN, wr["run"])
+    sp.wr(STATE, RUN + G.run_at("run_gal"), bytes(4))  # (as CONT leaves it: NAV remakes)
+    ax, cf = req("RRRQ_ABANDON", meta=wr["meta"])
+    if cf or image()[2 * 512:3 * 512] != want_rec or image()[:2 * 512] != data[:2 * 512] \
+            or image()[3 * 512:] != data[3 * 512:]:
+        bad.append("ABANDON on slot 3: not rrship.run_end's ABANDONED, or a neighbour moved")
+    data = image()
+    # DEL on slot 9: zeroed, EMPTY; CONT on it refused; SAVE needs a run's block
+    req("RRRQ_SEL", 9)
+    ax, cf = req("RRRQ_DEL")
+    if cf or image() != R.delete_slot(data, 9) or sw()[8] != 1:
+        bad.append("DEL on slot 9: the image is not rrship.delete_slot's")
+    ax, cf = req("RRRQ_CONT")
+    if not cf:
+        bad.append("CONT on an empty slot was not refused")
+    ax, cf = req("RRRQ_SEL", 10)
+    if not cf:
+        bad.append("SEL 10 was not refused")
+    ax, cf = req("RRRQ_SEL", 0)
+    if not cf:
+        bad.append("SEL 0 was not refused")
+    req("RRRQ_SEL", 1)
+    sp.wr(STATE, RUN, b"XX")
+    ax, cf = req("RRRQ_SAVE")
+    if not cf:
+        bad.append("SAVE of a block that is not a run's was not refused")
+    return bad
+
+
+def spine_load(img, S):
+    """rr_rload AS ASSEMBLED, od_read's kernel call (int 81h FILE_READ) answered
+    here and od_enter / od_back stubbed: no file (nine EMPTY), a file of
+    4,608 bytes with good, empty and doctored slots (each fenced ALONE, a
+    refused one zeroed), a short file and a long one (FERR_BIG: nine BAD), a
+    read error (ERR: nine BAD) -> the directory and the image against
+    rrship.load_save"""
+    from unicorn import UC_HOOK_INTR
+    FERR_NOENT, FERR_IO, FERR_BIG = 4, 2, 10
+    good = dict(slot_recs())                        # (one record a slot n)
+    data = bytearray(R.SAVE_SIZE)
+    for n, rec in good.items():
+        data[(n - 1) * 512:n * 512] = rec
+    bad1 = bytearray(data)
+    bad1[(9 - 1) * 512 + 300] ^= 4                  # slot 9 doctored
+    cases = [(None, "none"), (bytes(data), "good"), (bytes(bad1), "slot 9 doctored"),
+             (bytes(data[:4096]), "short"), (bytes(data) + b"\0", "long"), ("ERR", "error")]
+    bad = []
+    for file, what in cases:
+        sp = Near(img)
+
+        def intr(mu, intno, _u, file=file):
+            ip = mu.reg_read(UC_X86_REG_IP)
+            cs = mu.reg_read(UC_X86_REG_CS)
+            code = mu.mem_read((cs << 4) + ip, 1)[0]
+            fl = mu.reg_read(UC_X86_REG_FLAGS) & ~1
+            if code == 0x57:
+                es, bx = mu.reg_read(UC_X86_REG_ES), mu.reg_read(UC_X86_REG_BX)
+                cap = mu.reg_read(UC_X86_REG_CX) | mu.reg_read(UC_X86_REG_DX) << 16
+                if file is None or file == "ERR":
+                    mu.reg_write(UC_X86_REG_AX, FERR_NOENT if file is None else FERR_IO)
+                    fl |= 1
+                elif len(file) > cap:
+                    mu.reg_write(UC_X86_REG_AX, FERR_BIG)
+                    fl |= 1
+                else:
+                    mu.mem_write((es << 4) + bx, file)
+                    mu.reg_write(UC_X86_REG_AX, len(file))
+                    mu.reg_write(UC_X86_REG_DX, 0)
+            mu.reg_write(UC_X86_REG_IP, ip + 1)
+            mu.reg_write(UC_X86_REG_FLAGS, fl)
+        sp.mu.hook_add(UC_HOOK_INTR, intr)
+        sp.wr(MOD, S["od_enter"], b"\xF8\xC3")
+        sp.wr(MOD, S["od_back"], b"\xC3")
+        sp.wr(MOD, S["od_fresh"], b"\x01")             # (walked: a NOENT is true)
+        im = img_of(sp)
+        sp.wr(MOD, im, bytes([0x55]) * R.SAVE_SIZE)     # (stale bytes: overwritten)
+        sp.call(S["rr_rload"])
+        fwhy = sp.rd(MOD, SDIR + K["RRSAV_WHY"], 1)[0]
+        sw = list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
+        got = sp.rd(MOD, im, R.SAVE_SIZE)
+        if file is None:
+            want_f, want_sw, want_img = 1, [R.SW_EMPTY] * 9, bytes(R.SAVE_SIZE)
+        elif file == "ERR" or len(file) != R.SAVE_SIZE:
+            want_f = 3 if file == "ERR" else 2
+            want_sw, want_img = [R.SW_BAD] * 9, bytes(R.SAVE_SIZE)
+        else:
+            ref = R.load_save(file)
+            want_f, want_sw = 0, [w for w, _ in ref]
+            want_img = b"".join(file[k * 512:(k + 1) * 512] if ref[k][0] != R.SW_BAD
+                                else bytes(512) for k in range(9))
+        if (fwhy, sw, got) != (want_f, want_sw, want_img):
+            bad.append("%s: the file's why %d, slots %r (want %d, %r)%s" % (
+                what, fwhy, sw, want_f, want_sw, "" if got == want_img else ", the image"))
+    return bad
+
+
+def window_guest(img, S):
+    """od_write_at (apps/os88data.inc) AS ASSEMBLED, its kernel calls (int 81h,
+    the rare doors) answered here and od_enter / od_back stubbed: the
+    session's first write is the WHOLE file (OSAPI_FILE_WRITE) and asks the
+    cluster (OSAPI_VOL_STAT); every later one is ONE OSAPI_FILE_WRITE_AT
+    whose offset and count are rrship.write_window's, out of the image at
+    that offset, on 512-, 1,024-, 2,048- and 4,096-byte clusters; a stale
+    stamp, or a WRITE_AT refused, writes the whole file again"""
+    from unicorn import UC_HOOK_INTR
+    bad = []
+    for cl in (512, 1024, 2048, 4096):
+        sp = Near(img)
+        calls = []
+        refuse = [False]
+
+        def intr(mu, intno, _u):
+            ip, cs = mu.reg_read(UC_X86_REG_IP), mu.reg_read(UC_X86_REG_CS)
+            fl = mu.reg_read(UC_X86_REG_FLAGS)      # (unicorn: nothing pushed,
+            code = mu.mem_read((cs << 4) + ip, 1)[0]
+            r = [mu.reg_read(x) for x in (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
+                                          UC_X86_REG_DX, UC_X86_REG_ES)]
+            cf = 0
+            if code == 0x24:                                # VOL_STAT
+                mu.reg_write(UC_X86_REG_AX, cl // 512)
+            elif code == 0x5E and refuse[0]:
+                cf = 1
+                mu.reg_write(UC_X86_REG_AX, K["FERR_NOENT"] if "FERR_NOENT" in K else 4)
+            else:
+                mu.reg_write(UC_X86_REG_AX, 0)
+            calls.append((code,) + tuple(r))
+            mu.reg_write(UC_X86_REG_IP, ip + 1)     # IP at the door's code byte)
+            mu.reg_write(UC_X86_REG_FLAGS, (fl & ~1) | cf)
+        sp.mu.hook_add(UC_HOOK_INTR, intr)
+        sp.wr(MOD, S["od_enter"], b"\xF8\xC3")              # clc, ret: standing there
+        sp.wr(MOD, S["od_back"], b"\xC3")
+        sp.wr(MOD, S["od_gen"], b"\x05")
+        sp.wr(MOD, S["od_fresh"], b"\x01")
+        stamp = S["rr_rip"]
+        sp.wr(MOD, stamp, b"\x00")
+        im = img_of(sp)
+
+        def write(n):
+            del calls[:]
+            sp.call(S["od_write_at"], ax=(n - 1) * 512, bx=im, cx=R.SAVE_SIZE, si=S["rr_rfile"],
+                    di=stamp, es=MOD, dx=0x1234)
+            return list(calls)
+        c = write(4)                                        # the first: whole
+        if [x[0] for x in c] != [0x56, 0x24] or c[0][2] != im or c[0][3] != R.SAVE_SIZE:
+            bad.append("cluster %d: the first write %r (want FILE_WRITE of the whole file, "
+                       "then VOL_STAT)" % (cl, c))
+            continue
+        for n in range(1, 10):
+            c = write(n)
+            off, cnt = R.write_window(n, cl)
+            if len(c) != 1 or c[0][0] != 0x5E or (c[0][1], c[0][3], c[0][4]) != (off, cnt, 0) \
+                    or c[0][2] != im + off or c[0][5] != MOD:
+                bad.append("cluster %d slot %d: %r against rrship.write_window (%d, %d)"
+                           % (cl, n, c, off, cnt))
+        sp.wr(MOD, stamp, b"\x04")                          # a stale stamp
+        if [x[0] for x in write(2)] != [0x56, 0x24]:
+            bad.append("cluster %d: a stale stamp did not write the whole file" % cl)
+        refuse[0] = True                                    # WRITE_AT refused
+        c = write(7)
+        if [x[0] for x in c] != [0x5E, 0x56, 0x24] or c[1][2] != im or c[1][3] != R.SAVE_SIZE:
+            bad.append("cluster %d: a refused WRITE_AT did not fall back to the whole "
+                       "file: %r" % (cl, c))
     return bad
 
 
@@ -261,7 +538,9 @@ def shl(img, S, blks):
     cases = []
     for g, b in blks:
         cases.append(b)
-        cases.append(G.run_end(b, G.meta_zero(), True)[0])
+        e = bytearray(b)                                   # (ended at REGULUS)
+        e[G.run_at("run_flags")] = (e[G.run_at("run_flags")] & ~G.RUNF_ALIVE) | G.RUNF_REGULUS
+        cases.append(bytes(e))
     big = bytearray(cases[0])                              # saturation
     struct.pack_into("<HHI", big, G.run_at("run_kills"), 0xFFFF, 0xFFFF, 0xFFFFFFFF)
     cases.append(bytes(big))
@@ -302,6 +581,64 @@ def shl_ship(img, S, n=64):
         got = sh.rd(STATE, RUN + G.run_at("run_ship"), 16)
         if got != G.ship_record(sim, cls):
             bad.append("sh_ship %s, ship_record %s" % (got.hex(), G.ship_record(sim, cls).hex()))
+    return bad, n
+
+
+def shl_box(img, S):
+    """sh_tbox: the SLOT box out of the spine's directory and image, for each
+    state, against rrship.box_lines (and sh_tlive against run_choices)"""
+    sh = Near(img)
+    ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+    SDS = 0x5000
+    sh.wr(MOD, ctx + K["RRC_SDS"], struct.pack("<H", SDS))
+    IMG = 0x4000
+    sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_IMG"], struct.pack("<H", IMG))
+    bad = []
+    cases = [(n, R.load_slot(rec, n)[0], rec) for n, rec in slot_recs()]
+    cases += [(6, R.SW_EMPTY, bytes(512)), (7, R.SW_BAD, bytes(512))]
+    for n, why, rec in cases:
+        for fwhy in ((0, 3) if why == R.SW_BAD else (0,)):
+            sh.wr(SDS, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([n - 1]))
+            sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_WHY"], bytes([fwhy]))
+            sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_SW"] + n - 1, bytes([why]))
+            sh.wr(SDS, IMG + (n - 1) * 512, rec)
+            sh.call(S["sh_tbox"])
+            got = sh.rd(MOD, S["sh_box"], 80)
+            got = [got[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
+            w, r = R.load_slot(rec, n) if why != R.SW_BAD else (R.SW_BAD, None)
+            want = R.box_lines(n, w, r, fwhy)
+            live = sh.rd(MOD, S["sh_tlive"], 1)[0]
+            wlive = R.run_choices(w, r)[0] == "CONTINUE"
+            if got != want or bool(live) != wlive:
+                bad.append("slot %d: %r / %r (live %d)" % (n, got, want, live))
+    return bad, len(cases)
+
+
+def shl_pay(img, S):
+    """sh_pay (and sh_award) against rrship.run_end's META on runs that end
+    every way"""
+    sh = Near(img)
+    bad = []
+    n = 0
+    for k, (sl, rec) in enumerate(slot_recs()):
+        w, r = R.load_slot(rec, sl)
+        if r["state"] != R.SS_LIVE:
+            continue
+        for how, ctr in ((R.SS_KILLED, "RRMS_DEATHS"), (R.SS_WON, "RRMS_WINS"),
+                         (R.SS_ABANDONED, "RRMS_ABANDONS")):
+            b = bytearray(r["run"])
+            struct.pack_into("<HHI", b, G.run_at("run_kills"), 3 + k, 2 * k, 0x13 | k << 6)
+            r2 = dict(r, run=bytes(b))
+            want = R.load_slot(R.run_end(r2, how), sl)[1]
+            sh.wr(STATE, RUN, want["run"])
+            sh.wr(MOD, S["sh_meta"], R.meta_pack(r["meta"]))
+            ax, _ = sh.call(S["sh_award"])
+            cx = sh.mu.reg_read(UC_X86_REG_CX)
+            sh.call(S["sh_pay"], ax=ax, cx=cx, bx=K[ctr])
+            got = R.meta_unpack(sh.rd(MOD, S["sh_meta"], 64))
+            n += 1
+            if got != want["meta"]:
+                bad.append("%s: %r against %r" % (ctr, got, want["meta"]))
     return bad, n
 
 
@@ -370,7 +707,8 @@ def nav_cont(img, seeds):
             blk = bytearray(b)
             blk[G.run_at("run_node")] = node
             blk[G.run_at("run_flags")] |= G.RUNF_ALIVE
-            rec = G.load_save(G.save_bytes(bytes(blk), G.meta_zero(), name=b"X"))[1]
+            blk[G.run_at("run_ship")] = 1           # (a ship record, WREN's)
+            rec = R.load_slot(R.slot_bytes(1, R.SS_LIVE, R.meta_new(), bytes(blk), b"X"), 1)[1]
             if rec is None:
                 bad.append("seed %04X node %d: the reference refused its own record" % (s, node))
                 continue
@@ -412,14 +750,24 @@ def main():
     seeds = [0x2A17, 0xC0DE, 0, 0xFFFF] + [(k * 2654435761 >> 9) & 0xFFFF
                                            for k in range(max(0, nseeds - 4))]
     blks = blocks(seeds)
-    bad, flips, ngood = spine(spimg, SS, blks)
-    check(not bad, "the spine's fence (rr_rfence, rr_rsum) equals rrgal.load_save on %d good "
-          "records, %d single-bit flips and 12 field refusals" % (ngood, flips),
-          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
-    bad = spine_svc(spimg, SS, blks)
-    check(not bad, "rr_sv_run SAVE, END and CONT (deferred, a real-mode bracket's) equal "
-          "save_bytes, save_bytes(run_end) and continue_block on %d runs" % len(blks),
-          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, flips, ngood = spine(spimg, SS)
+    check(not bad, "the spine's slot fence (rr_sfence, rr_scheck, rr_ssum) equals "
+          "rrship.load_slot on %d records and refusals and %d single-bit flips, a refused "
+          "record zeroed alone" % (ngood, flips),
+          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    bad = spine_svc(spimg, SS)
+    check(not bad, "rr_sv_run SEL, NEW, SAVE, CONT, END, ABANDON and DEL on selected slots "
+          "(deferred, a real-mode bracket's) equal rrship's image, the neighbours untouched",
+          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    bad = spine_load(spimg, SS)
+    check(not bad, "rr_rload as assembled: no file, a good one, a doctored slot (refused "
+          "ALONE, zeroed), a short and a long file, a read error - the directory and the "
+          "image equal rrship.load_save's", "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    bad = window_guest(spimg, SS)
+    check(not bad, "od_write_at as assembled: the session's first write the whole file, "
+          "then ONE OSAPI_FILE_WRITE_AT a slot whose span is rrship.write_window's on 512- "
+          "to 4,096-byte clusters; a stale stamp or a refusal writes the whole file",
+          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
     bad, n = shl(shimg, SH, blks)
     check(not bad, "SHL's sh_award and sh_rlines equal meta_award and result_lines on %d "
           "blocks (the award's saturation and the clock's cap among them)" % n,
@@ -427,6 +775,13 @@ def main():
     bad, n = shl_ship(shimg, SH)
     check(not bad, "SHL's sh_ship (the SHIP RECORD a save writes) equals ship_record on %d "
           "random FLT blocks and classes" % n, "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = shl_box(shimg, SH)
+    check(not bad, "SHL's sh_tbox (the front screen's SLOT box) equals rrship.box_lines on "
+          "%d slots of every state, and its live run equals run_choices" % n,
+          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    bad, n = shl_pay(shimg, SH)
+    check(not bad, "SHL's sh_award and sh_pay equal rrship.run_end's META on %d runs ended "
+          "KILLED, WON and ABANDONED" % n, "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
     bad, n = shl_rsmsg(shimg, SH)
     check(not bad, "SHL's sh_rsmsg: RUN SAVED, RUN SAVE FAILED Enn, and NO SYSTEM\\APPDATA "
           "for FERR_NOENT (the folder is built, never made: SPEC.md 19.9)",
@@ -443,12 +798,37 @@ def main():
         print("  CONTINUE: %d instructions mean, %d worst (the galaxy and the node's system)"
               % (sum(ins) // len(ins), max(ins)))
     # RED ARMS
-    i = spimg.index(b"\xD1\xC2", SS["rr_rsum"])             # rol dx, 1
+    i = spimg.index(b"\xD1\xC2", SS["rr_ssum"])             # rol dx, 1
     red = bytearray(spimg)
     red[i + 1] = 0xCA                                       # ror dx, 1
-    rb, _, _ = spine(bytes(red), SS, blks[:1])
-    check(bool(rb), "RED ARM: rr_rsum with ROR for ROL refuses the reference's records",
+    rb, _, _ = spine(bytes(red), SS)
+    check(bool(rb), "RED ARM: rr_ssum with ROR for ROL refuses the reference's records",
           "the fence did not notice its sum change - the row cannot fail")
+    i = spimg.index(bytes([0x80, 0xF9, R.CLASS_N]), SS["rr_scheck"])  # cmp cl, CLASSES
+    red = bytearray(spimg)
+    red[i + 2] += 1
+    rb, _, _ = spine(bytes(red), SS)
+    check(bool(rb), "RED ARM: rr_scheck's class limit one more passes a class past the table",
+          "the fence's class limit is not tested - the row cannot fail")
+    i = spimg.index(b"\x88\x0E", SS["rr_sv_run"])           # mov [rr_sslot], cl
+    red = bytearray(spimg)
+    red[i] = 0x90
+    red[i + 1:i + 4] = b"\x90\x90\x90"
+    rb = spine_svc(bytes(red), SS)
+    check(bool(rb), "RED ARM: rr_sv_run not remembering its slot writes the wrong record",
+          "the slot's selection is not tested - the row cannot fail")
+    i = spimg.index(b"\x59\xC3", SS["rr_sfence"])            # pop cx, ret: CX kept
+    red = bytearray(spimg)
+    red[i] = 0x90
+    rb = spine_load(bytes(red), SS)
+    check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
+          "load", "the load's walk over the nine slots is not tested - the row cannot fail")
+    i = spimg.index(b"\x81\xC5\x00\x02", SS["od_write_at"])  # add bp, 512 (the end)
+    red = bytearray(spimg)
+    red[i + 3] = 0x00                                      # add bp, 0
+    rb = window_guest(bytes(red), SS)
+    check(bool(rb), "RED ARM: od_write_at's end not past the record differs from write_window",
+          "the window is not tested - the row cannot fail")
     j = shimg.index(b"\xB8" + struct.pack("<H", K["RRMT_SYS"]), SH["sh_award"])
     red = bytearray(shimg)
     red[j + 1] += 1

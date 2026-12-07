@@ -75,6 +75,7 @@ import regulusnavkeys as NK                                 # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
 import rrprobe                                              # noqa: E402
+import rrship as R                                          # noqa: E402
 import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
@@ -287,6 +288,7 @@ def one(tag, machine):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
@@ -429,6 +431,7 @@ def use(tag, machine, seed=0x1234):
         if m.read(a + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:
             M.heap_read(m, lambda mm: mm.write(NK.snd_ctl(mm, p) + K["RRSNC_FLAGS"],
                                                bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
@@ -642,6 +645,11 @@ def fly_run(m, p, tag, gseed, cyc):
     blk = bytearray(raw[run:run + len(wb)])
     c = G.run_at("run_clock")           # (the run's clock runs from the first
     blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.22)
+    sh = G.run_at("run_ship")           # (the ship record: NEW RUN's save writes
+    if blk[sh] == 1:                    # it in the run's first frames, 19.7 - SET,
+        check(blk[sh + 1] == 0,         # the starter class)
+              "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
+        blk[sh:sh + R.SHIP3_SIZE] = wb[sh:sh + R.SHIP3_SIZE]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -783,7 +791,7 @@ def lane_one(tag, machine):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, gseed, None) is None:
@@ -925,7 +933,7 @@ def run_one(tag, machine):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         sd0 = struct.unpack("<H", shl_read(m, p, rs_shl, 2))[0]
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
@@ -959,7 +967,8 @@ def run_one(tag, machine):
         p.wait_ticks(2)
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        NK.key(p, "Digit2", "SLOT 2 (slot 1 holds the run just saved: CONTINUE)")
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         for k in RTYPED:
             NK.key(p, k, "a hex digit")
         p.wait_ticks(2)
@@ -1243,7 +1252,7 @@ def map_one(tag, machine, full=False):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
@@ -1391,6 +1400,7 @@ def map_one(tag, machine, full=False):
                   flush=True)
         # OUTSIDE A RUN: SETUP's SYS 1234, G refused with NO GALAXY CHART
         to_title(p)
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
@@ -1444,10 +1454,50 @@ def _maps():
     return sp, sh
 
 
-def rrec(p):
-    """-> (why, the file's 172 bytes) out of the spine's RUN RECORD"""
-    b = p.spine_read(K["RR_RUN_OFF"], K["RRRS_REC"] + K["RRRS_SIZE"])
-    return b[0], b[K["RRRS_REC"]:]
+def sav(p):
+    """-> (the FILE's why, the nine slots' RRSW_*, the 4,608-byte image) out of
+    the spine's save directory (REGULUS-SPEC 19.7)"""
+    d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
+    at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
+    return (d[K["RRSAV_WHY"]], list(d[K["RRSAV_SW"]:K["RRSAV_SW"] + R.SLOTS]),
+            p.spine_read(at, R.SAVE_SIZE))
+
+
+def selected(p):
+    return p.spine_read(K["RR_OPT_OFF"] + K["RRO_SLOT"], 1)[0] + 1
+
+
+def rrec(p, n=None):
+    """-> (the slot's RRSW_*, its 512 bytes): the SELECTED slot's by default"""
+    n = selected(p) if n is None else n
+    _fw, sw, img = sav(p)
+    return sw[n - 1], img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
+
+
+def new_meta(cls=0):
+    """META as NEW RUN writes a new pilot's (rrship.new_slot)"""
+    m = R.meta_new()
+    m.update(mflags=R.MF_TUTOR, last_class=cls, last_bg=0)
+    return m
+
+
+def save_want(blk, meta, n=1):
+    """RRRQ_SAVE's record of slot n from a v3 block (the cache made)"""
+    flags = struct.unpack_from("<H", blk, G.run_at("run_flags"))[0]
+    st = (R.SS_LIVE if flags & G.RUNF_ALIVE else R.SS_WON if flags & G.RUNF_REGULUS
+          else R.SS_KILLED)
+    return R.slot_bytes(n, st, meta, blk, R.node_name(blk))
+
+
+def ended(blk, meta, how, n=1):
+    """A death's or REGULUS's record: the block as it was ALIVE, ended by
+    rrship.run_end -> (the record, its META)"""
+    alive = bytearray(blk)
+    struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
+    r = dict(slot=n, state=R.SS_LIVE, name=R.node_name(blk), meta=meta,
+             run=bytes(alive[:R.RUN_SAVED3]))
+    rec = R.run_end(r, how)
+    return rec, R.load_slot(rec, n)[1]["meta"]
 
 
 def shl_str(m, p, off, n=48):
@@ -1463,14 +1513,29 @@ def at_clock(blk, rec):
     """`blk` with the record's run_clock: the clock runs on after a save"""
     b = bytearray(blk)
     c = G.run_at("run_clock")
-    b[c:c + 4] = rec[G.RS_RUN + c:G.RS_RUN + c + 4]
+    b[c:c + 4] = rec[R.SL_RUN + c:R.SL_RUN + c + 4]
     return bytes(b)
 
 
-def fact_is(m, p, SH, tag, want, what):
-    got = shl_str(m, p, SH["sh_fbuf"]).strip()
-    return check(got == want, "%s: %s: the title's fact %r, rrgal.title_fact %r"
-                 % (tag, what, got, want))
+def box_is(m, p, SH, tag, what):
+    """The front screen's SLOT box (SHL's sh_box) against rrship.box_lines of
+    the selected slot as the spine holds it"""
+    n = selected(p)
+    fw, sw, img = sav(p)
+    rec = img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
+    w, r = R.load_slot(rec, n) if sw[n - 1] != R.SW_BAD else (R.SW_BAD, None)
+    want = R.box_lines(n, w, r, fw)
+    raw = shl_read(m, p, SH["sh_box"], 80)
+    got = [raw[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
+    return check(got == want and sw[n - 1] == w, "%s: %s: the SLOT box %r, rrship.box_lines "
+                 "%r (the spine's why %d, rrship's %d)" % (tag, what, got, want, sw[n - 1], w))
+
+
+def title_new(m, p, SH, tag, what):
+    """the first choice is NEW RUN (no live run in the slot: H-S4)"""
+    live = shl_read(m, p, SH["sh_tlive"], 1)[0]
+    return check(live == 0, "%s: %s: the slot's first choice is CONTINUE (want NEW RUN)"
+                 % (tag, what))
 
 
 def timed(m, seg, at, back, go, what):
@@ -1531,13 +1596,6 @@ def door(ui, m, w):
     p.wait_ticks(9)
     p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
     return p
-
-
-def title_c_refused(m, p, tag, what):
-    NK.key(p, "KeyC", "C on a greyed CONTINUE")
-    p.wait_ticks(6)
-    check(p.block()["mode"] == K["RRMO_TITLE"], "%s: %s: C on the title went to mode %d "
-          "(CONTINUE is greyed: want the title)" % (tag, what, p.block()["mode"]))
 
 
 def lane_go(m, p, to):
@@ -1629,8 +1687,8 @@ def map_f10(m, p, tag, meta):
     except M.MartyError:
         pass
     why, rec = rrec(p)
-    want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
-    check(b"RUN SAVED" in note(m, p) and why == G.RW_OK and rec == want,
+    want = save_want(at_clock(run_block(m, p), rec), meta)
+    check(b"RUN SAVED" in note(m, p) and why == R.SW_OK and rec == want,
           "%s: F10 on the map: the note %r, the record (why %d) %s save_bytes" % (
               tag, note(m, p), why, "equal to" if rec == want else "NOT"))
     check(link(m, p, "RRSL_SAVE") == 0 and link(m, p, "RRSL_NHOLD") == 1,
@@ -1699,8 +1757,8 @@ def dock_f10(m, p, tag, meta):
     except M.MartyError:
         pass
     why, rec = rrec(p)
-    want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
-    check(b"RUN SAVED" in note(m, p) and why == G.RW_OK and rec == want and rec != before,
+    want = save_want(at_clock(run_block(m, p), rec), meta)
+    check(b"RUN SAVED" in note(m, p) and why == R.SW_OK and rec == want and rec != before,
           "%s: F10 in the dock: the note %r, the record (why %d) %s save_bytes, %s" % (
               tag, note(m, p), why, "equal to" if rec == want else "NOT",
               "written" if rec != before else "NOT WRITTEN AGAIN"))
@@ -1732,7 +1790,7 @@ def save_one(tag, machine, fence=False):
     lst = "build/regulus.lst"
     svc_back = after_call(lst, r"call \[rr_svtab \+ bx\]")
     load_back = after_call(lst, r"call rr_rload\b")
-    meta = G.meta_zero()
+    meta = new_meta()
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -1740,18 +1798,24 @@ def save_one(tag, machine, fence=False):
         ui.still()
         w = ui.open("REGULUS.O88")
         p = door(ui, m, w)
-        # 1. NO SAVED RUN: CONTINUE greyed, C refused
-        why, _ = rrec(p)
-        check(why == G.RW_NONE, "%s: a fresh disk: the record's why %d (want NONE)" % (tag, why))
-        fact_is(m, p, SH, tag, G.title_fact(G.RW_NONE, None), "a fresh disk")
+        # 1. NO SAVE: slot 1 EMPTY, its first choice NEW RUN
+        fw, sw, _ = sav(p)
+        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS,
+              "%s: a fresh disk: the file's why %d, the slots %r (want NONE, nine EMPTY)"
+              % (tag, fw, sw))
+        box_is(m, p, SH, tag, "a fresh disk")
         RF.shot(m, tag, "s0-title-nosave")
-        title_c_refused(m, p, tag, "no saved run")
-        # 2. NEW RUN 2A17; one LANE flown (G6: node, from, jumps and visited
-        # move at the arrival) - F10 inside it refused - and 2 kills poked;
-        # then F10
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        title_new(m, p, SH, tag, "no save")
+        # 2. NEW RUN 2A17 - the slot written LIVE at the run's first frames
+        # (the session's first write: the whole file) - one LANE flown (G6:
+        # node, from, jumps and visited move at the arrival) - F10 inside it
+        # refused - and 2 kills poked; then F10
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
-        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        spine = p.block()["spine"]
+        r = timed(m, spine, SP["rr_rwrite"], svc_back,
+                  lambda: m.key("Enter"), "NEW RUN's write")
+        cost(tag, "NEW RUN's save (the session's first: the whole file)", r)
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
         g = G.galaxy(0x2A17)
@@ -1772,7 +1836,7 @@ def save_one(tag, machine, fence=False):
         spine = p.block()["spine"]
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("F10"), "F10's write")
-        cost(tag, "F10's save (the session's first: a full write)", r)
+        cost(tag, "F10's save (a later one: the cluster in place)", r)
         try:
             M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=6.0)
         except M.MartyError:
@@ -1783,11 +1847,11 @@ def save_one(tag, machine, fence=False):
         p.wait(lambda d: d["frames"] >= f0 + 2, "two frames", 6.0)
         RF.shot(m, tag, "s1-saved")
         why, rec = rrec(p)
-        want = G.save_bytes(at_clock(run_block(m, p), rec), meta)
-        check(why == G.RW_OK and rec == want, "%s: F10: the record (why %d) is not "
-              "rrgal.save_bytes of the block (first difference at %s)" % (
+        want = save_want(at_clock(run_block(m, p), rec), meta)
+        check(why == R.SW_OK and rec == want, "%s: F10: the record (why %d) is not "
+              "rrship.slot_bytes of the block (first difference at %s)" % (
                   tag, why, next((i for i in range(len(want)) if rec[i] != want[i]), None)))
-        sh = rec[G.RS_RUN + G.run_at("run_ship"):G.RS_RUN + G.run_at("run_ship") + 16]
+        sh = rec[R.SL_RUN + G.run_at("run_ship"):R.SL_RUN + G.run_at("run_ship") + 16]
         check(sh[0] == 1 and (sh[1], struct.unpack_from("<H", sh, 2)[0], tuple(sh[8:10]),
                               sh[10]) == SHIP_WANT,
               "%s: F10: the record's SHIP %s (want SET, %r: rrgal.ship_record)"
@@ -1795,15 +1859,14 @@ def save_one(tag, machine, fence=False):
         # 3. Esc: SAVING RUN, the save, the title - CONTINUE live
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("Escape"), "Esc's write")
-        cost(tag, "Esc's save (in place: one sector)", r)
+        cost(tag, "Esc's save (in place: the cluster)", r)
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         p.wait_ticks(3)
         why, rec = rrec(p)
-        wy, rc = G.load_save(rec)
-        check(why == G.RW_OK and wy == G.RW_OK and rc["state"] == G.RS_LIVE,
-              "%s: Esc: the record why %d, rrgal reads it %d (want a LIVE run)" % (tag, why, wy))
-        if wy == G.RW_OK:
-            fact_is(m, p, SH, tag, G.title_fact(G.RW_OK, rc), "after Esc")
+        wy, rc = R.load_slot(rec, 1)
+        check(why == R.SW_OK and wy == R.SW_OK and rc["state"] == R.SS_LIVE,
+              "%s: Esc: the slot why %d, rrship reads it %d (want a LIVE run)" % (tag, why, wy))
+        box_is(m, p, SH, tag, "after Esc")
         RF.shot(m, tag, "s2-title-live")
         # 4. out of the bracket: the file on B: is the record
         NK.key(p, "Escape", "out")
@@ -1815,9 +1878,13 @@ def save_one(tag, machine, fence=False):
             m.pause()
             m.flush(1, back)
             m.run()
-            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.RUN")
-            check(disk == rec, "%s: SYSTEM\\APPDATA\\REGULUS.RUN on B: (%s bytes) is not the "
-                  "record" % (tag, None if disk is None else len(disk)))
+            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV")
+            img = sav(p)[2]
+            check(disk == img and disk[:R.SL_SIZE] == rec, "%s: SYSTEM\\APPDATA\\REGULUS.SAV "
+                  "on B: (%s bytes) is not the spine's image" % (
+                      tag, None if disk is None else len(disk)))
+            check(fat_cat(back, "SYSTEM/APPDATA/REGULUS.RUN") is None,
+                  "%s: a REGULUS.RUN was written (19.7: nothing reads or writes it)" % tag)
             if fence and disk is not None:
                 doctored(tag, machine, back, disk)
         # 5. the window closed and opened again: the LOAD, timed
@@ -1830,10 +1897,9 @@ def save_one(tag, machine, fence=False):
         w = ui.wait_window(rrprobe.TITLE)
         p = door(ui, m, w)
         why, rec2 = rrec(p)
-        check(why == G.RW_OK and rec2 == rec, "%s: opened again: the record why %d, %s the "
+        check(why == R.SW_OK and rec2 == rec, "%s: opened again: the slot why %d, %s the "
               "file" % (tag, why, "equal to" if rec2 == rec else "NOT"))
-        if wy == G.RW_OK:
-            fact_is(m, p, SH, tag, G.title_fact(G.RW_OK, rc), "opened again")
+        box_is(m, p, SH, tag, "opened again")
         # 6. CONTINUE: the same galaxy, node, station and SHIP - SETUP's YOU
         # row made a GUNSHIP first, so the class must come from the record
         m.pause()
@@ -1842,15 +1908,15 @@ def save_one(tag, machine, fence=False):
             m.write((seg << 4) + SH["sh_pl"], b"\x01")
         finally:
             m.run()
-        NK.key(p, "KeyC", "C: CONTINUE")
+        NK.key(p, "Enter", "CONTINUE (a live slot's first choice)")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
         p.wait_ticks(4)
         st, nv, d, raw = NK.whole(m, p)
-        if wy == G.RW_OK:
+        if wy == R.SW_OK:
             gg, wb, wr = G.continue_run(rc)
             blk = raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)]
-            blk = at_clock(blk, G.save_bytes(wb, meta))
+            blk = at_clock(blk, save_want(wb, meta))
             k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
             check(k is None, "%s: CONTINUE: the block differs from rrgal.continue_run at %s"
                   % (tag, k))
@@ -1885,24 +1951,24 @@ def save_one(tag, machine, fence=False):
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE from the lane", 20.0)
         p.wait_ticks(3)
         why, rec = rrec(p)
-        wy, rc = G.load_save(rec)
-        check(wy == G.RW_OK and rc["run"][G.run_at("run_node")] == to
+        wy, rc = R.load_slot(rec, 1)
+        check(wy == R.SW_OK and rc["run"][G.run_at("run_node")] == to
               and rc["run"][:G.run_at("run_clock")] == b0[:G.run_at("run_clock")]
               and rc["run"][G.run_at("run_kills"):] == b0[G.run_at("run_kills"):G.run_at(G.RUN_SAVED)],
               "%s: Esc in a lane: the record (why %d) is not the run as it left node %d"
               % (tag, wy, to))
         order = []                      # (NAV resident: the TICK made it
         gen_cycles(m, p, p.block()["slots"]["M2"][0],  # before the fix)
-                   lambda: m.key("KeyC"), "rg_cont", order)
+                   lambda: m.key("Enter"), "rg_cont", order)
         check(order[:2] == ["gen", "video"], "%s: CONTINUE with NAV resident: %r - want "
               "the galaxy made BEFORE the cockpit's mode set (18.22)" % (tag, order))
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
         p.wait_ticks(4)
         st, nv, d, raw = NK.whole(m, p)
-        if wy == G.RW_OK:
+        if wy == R.SW_OK:
             gg, wb, wr = G.continue_run(rc)
-            blk = at_clock(raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)], G.save_bytes(wb, meta))
+            blk = at_clock(raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)], save_want(wb, meta))
             sy = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
             check(blk == wb and sy[:len(wr)] == wr and wb[G.run_at("run_node")] == to,
                   "%s: CONTINUE after a lane's Esc: the block or RRST_SYS is not "
@@ -1913,15 +1979,12 @@ def save_one(tag, machine, fence=False):
         p.wait_ticks(4)
         why, rec = rrec(p)
         dead = run_block(m, p)
-        alive = bytearray(dead)
-        struct.pack_into("<H", alive, G.run_at("run_flags"),
-                         struct.unpack_from("<H", dead, G.run_at("run_flags"))[0] | G.RUNF_ALIVE)
-        eb, meta = G.run_end(bytes(alive), meta, False)
-        check(eb == dead, "%s: death: the block is not run_end's" % tag)
-        want = G.save_bytes(dead, meta)
-        check(why == G.RW_OK and rec == want and rec[5] == G.RS_KILLED,
-              "%s: death: the record (why %d, state %d) is not save_bytes(run_end) - META "
-              "%r" % (tag, why, rec[5], meta))
+        want, meta = ended(dead, meta, R.SS_KILLED)
+        check(dead[:R.RUN_SAVED3] == want[R.SL_RUN:R.SL_RUN + R.RUN_SAVED3],
+              "%s: death: the block is not run_end's" % tag)
+        check(why == R.SW_OK and rec == want and rec[6] == R.SS_KILLED,
+              "%s: death: the record (why %d, state %d) is not rrship.run_end's - META "
+              "%r" % (tag, why, rec[6], meta))
         l1, l2 = shl_str(m, p, SH["sh_rl1"]), shl_str(m, p, SH["sh_rl2"])
         w1, w2 = G.result_lines(dead, meta["last"])
         check((l1, l2) == (w1, w2), "%s: RESULT's lines %r / %r, rrgal %r / %r"
@@ -1930,11 +1993,11 @@ def save_one(tag, machine, fence=False):
         NK.key(p, "Enter", "RESULT -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         p.wait_ticks(3)
-        fact_is(m, p, SH, tag, "LAST RUN: KILLED", "after the death")
+        box_is(m, p, SH, tag, "after the death (LAST RUN: KILLED)")
         RF.shot(m, tag, "s5-title-killed")
-        title_c_refused(m, p, tag, "after the death")
+        title_new(m, p, SH, tag, "after the death")
         # 8. REGULUS: the stub's end, WON
-        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
@@ -1948,9 +2011,7 @@ def save_one(tag, machine, fence=False):
         p.wait_ticks(4)
         why, rec = rrec(p)
         won = run_block(m, p)
-        alive = bytearray(won)
-        struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
-        _, meta = G.run_end(bytes(alive), meta, True)
+        want, meta = ended(won, meta, R.SS_WON)
         check(won[G.run_at("run_node")] == g["regulus"]
               and won[G.run_at("run_from")] == path[-2]
               and struct.unpack_from("<H", won, G.run_at("run_jumps"))[0] == len(path) - 1,
@@ -1958,29 +2019,30 @@ def save_one(tag, machine, fence=False):
                   tag, len(path) - 1, path, won[G.run_at("run_node")],
                   won[G.run_at("run_from")],
                   struct.unpack_from("<H", won, G.run_at("run_jumps"))[0]))
-        check(why == G.RW_OK and rec == G.save_bytes(won, meta) and rec[5] == G.RS_WON
+        check(why == R.SW_OK and rec == want and rec[6] == R.SS_WON
               and meta["runs"] == 2 and meta["deaths"] == 1 and meta["wins"] == 1,
-              "%s: REGULUS: the record (state %d) is not save_bytes(run_end(won)) - META %r"
-              % (tag, rec[5], meta))
+              "%s: REGULUS: the record (state %d) is not rrship.run_end's (WON) - META %r"
+              % (tag, rec[6], meta))
         RF.shot(m, tag, "s6-result-regulus")
         NK.key(p, "Enter", "RESULT -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         p.wait_ticks(3)
-        fact_is(m, p, SH, tag, "LAST RUN: REGULUS REACHED", "after REGULUS")
-        title_c_refused(m, p, tag, "after REGULUS")
+        box_is(m, p, SH, tag, "after REGULUS (LAST RUN: REGULUS)")
+        title_new(m, p, SH, tag, "after REGULUS")
         NK.key(p, "Escape", "out")
         d = p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
         check(all(not mid for _, mid in d["slots"].values()),
               "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
     if len(FAILS) == nf:
-        print("regulusgen: %s: the run save - NONE greyed, F10 and Esc equal save_bytes and "
-              "the file, the load, CONTINUE equal continue_run, KILLED's and REGULUS's "
-              "records and META" % tag, flush=True)
+        print("regulusgen: %s: the run save in slot 1 - EMPTY, NEW RUN's, F10's and Esc's "
+              "records equal rrship's and the file, the load, CONTINUE equal continue_run, "
+              "KILLED's and REGULUS's records and META" % tag, flush=True)
 
 
 def doctored(tag, machine, img, good):
-    """THE FENCE on the guest: REGULUS.RUN with one META byte changed (the sum
-    not made good) on a SCRATCH copy of B: -> no run, CONTINUE greyed"""
+    """THE FENCE on the guest: REGULUS.SAV with one META byte of slot 1
+    changed (the sum not made good) on a SCRATCH copy of B: -> slot 1 SLOT
+    DAMAGED, zero in memory, NEW RUN its first choice"""
     from os88fat import Fat12
     import shutil
     import tempfile
@@ -1993,11 +2055,11 @@ def doctored(tag, machine, img, good):
         if not check(at > 0 and data.count(good) == 1, "%s: the fence: the file's bytes are "
                      "not once on the scratch image" % tag):
             return
-        v.img[at + G.RS_META] ^= 0x40
+        v.img[at + R.SL_META] ^= 0x40
         v.save()
         _, SH = _maps()
-        check(G.load_save(bytes(v.img[at:at + G.RS_SIZE]))[0] == G.RW_BAD,
-              "%s: the fence: rrgal does not refuse the doctored file" % tag)
+        check(R.load_save(bytes(v.img[at:at + R.SAVE_SIZE]))[0][0] == R.SW_BAD,
+              "%s: the fence: rrship does not refuse the doctored slot" % tag)
         with os88ui.boot(RF.SYSIMG, apps=bad, machine=machine, quick=True,
                          verbose=False) as ui:
             m = ui.m
@@ -2005,12 +2067,277 @@ def doctored(tag, machine, img, good):
             ui.still()
             w = ui.open("REGULUS.O88")
             p = door(ui, m, w)
-            why, rec = rrec(p)
-            check(why == G.RW_BAD and not any(rec), "%s: the fence: a doctored file gave why "
+            why, rec = rrec(p, 1)
+            check(why == R.SW_BAD and not any(rec), "%s: the fence: a doctored slot gave why "
                   "%d (want BAD, the record zero)" % (tag, why))
-            fact_is(m, p, SH, tag, "SAVED RUN REFUSED", "a doctored file")
+            box_is(m, p, SH, tag, "a doctored slot (SLOT DAMAGED)")
             RF.shot(m, tag, "s7-title-refused")
-            title_c_refused(m, p, tag, "a doctored file")
+            title_new(m, p, SH, tag, "a doctored slot")
+            NK.key(p, "Escape", "out")
+            p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+
+
+# =============================================================================
+# THE SAVE SLOTS (the row `regulus-slots`, REGULUS-SPEC 19.7, Wave H1): the
+# front screen by keys - nine slots, NEW RUN in one, another independent of
+# it, the selection kept across sessions, CONTINUE, ABANDON paid as a death,
+# a delete after its confirmation, a doctored slot refused alone
+# =============================================================================
+
+def slot_key(m, p, SH, tag, n):
+    """`n` typed on the title: the slot SELECTED with no disk call (the nine
+    records are the spine's, in memory) and its box drawn"""
+    m.disk(reset=True)
+    NK.key(p, "Digit%d" % n, "SLOT %d" % n)
+    p.wait_ticks(3)
+    dk = m.disk()
+    check(selected(p) == n, "%s: %d on the title selected slot %d" % (tag, n, selected(p)))
+    check(not dk.get("reads") and not dk.get("writes"),
+          "%s: selecting slot %d touched the disk: %r (19.7: no disk read per key)"
+          % (tag, n, {k: v for k, v in dk.items() if not isinstance(v, (list, dict))}))
+    box_is(m, p, SH, tag, "slot %d selected" % n)
+
+
+def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None):
+    """NEW RUN in the selected (empty) slot by keys: Enter on the first choice,
+    Enter on the seed page; the run's flight, NEW RUN's save made (the note
+    RUN SAVED) -> True"""
+    title_new(m, p, SH, tag, "before NEW RUN")
+    NK.key(p, "Enter", "NEW RUN (the first choice)")
+    p.wait_ticks(2)
+    if timed_as is not None:
+        lst = "build/regulus.lst"
+        r = timed(m, p.block()["spine"], timed_as[0]["rr_rwrite"],
+                  after_call(lst, r"call \[rr_svtab \+ bx\]"),
+                  lambda: m.key("Enter"), "NEW RUN's write")
+        cost(tag, timed_as[1], r)
+    else:
+        NK.key(p, "Enter", "NEW RUN %04X -> fly" % gseed)
+    if fly_run(m, p, tag, gseed, None) is None:
+        return False
+    try:
+        M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
+    except M.MartyError:
+        pass
+    return check(b"RUN SAVED" in note(m, p), "%s: NEW RUN's save: the note %r (want RUN "
+                 "SAVED)" % (tag, note(m, p)))
+
+
+def hint_is(m, p, SH, tag, want, what):
+    got = shl_str(m, p, SH["sh_tm"], 44) if shl_read(m, p, SH["sh_tmsg"], 1)[0] else ""
+    return check(got == want, "%s: %s: the hint row %r (want %r)" % (tag, what, got, want))
+
+
+def slots_one(tag, machine, fence=False):
+    SP, SH = _maps()
+    nf = len(FAILS)
+    lst = "build/regulus.lst"
+    svc_back = after_call(lst, r"call \[rr_svtab \+ bx\]")
+    load_back = after_call(lst, r"call rr_rload\b")
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = door(ui, m, w)
+        # 1. a fresh disk: nine EMPTY slots, slot 1 selected
+        fw, sw, img = sav(p)
+        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS and not any(img)
+              and selected(p) == 1, "%s: a fresh disk: the file %d, the slots %r, slot %d "
+              "(want NONE, nine EMPTY, slot 1)" % (tag, fw, sw, selected(p)))
+        box_is(m, p, SH, tag, "a fresh disk")
+        RF.shot(m, tag, "h1-0-fresh")
+        # 2. D on an empty slot: SLOT 3 IS EMPTY; 3: slot 3, no disk
+        slot_key(m, p, SH, tag, 3)
+        NK.key(p, "KeyD", "D on an empty slot")
+        p.wait_ticks(3)
+        hint_is(m, p, SH, tag, "SLOT 3 IS EMPTY", "D on an empty slot")
+        RF.shot(m, tag, "h1-1-empty3")
+        # 3. NEW RUN in slot 3 (the session's first write: the whole file);
+        # the save F10 makes, in place; Esc's, to the title: slot 3 LIVE
+        if not new_run_here(m, p, SH, tag, timed_as=(SP, "NEW RUN's save in slot 3 (the "
+                                                    "session's first: the whole file)")):
+            return
+        meta = new_meta()
+        p.wait_ticks(150)
+        r = timed(m, p.block()["spine"], SP["rr_rwrite"], svc_back,
+                  lambda: m.key("F10"), "F10's write")
+        cost(tag, "F10's save in slot 3 (a later one: its cluster in place)", r)
+        p.wait_ticks(20)
+        why, rec = rrec(p, 3)
+        want = save_want(at_clock(run_block(m, p), rec), meta, 3)
+        check(why == R.SW_OK and rec == want, "%s: slot 3 after F10 is not rrship.slot_bytes "
+              "of the block (why %d)" % (tag, why))
+        to_title(p)
+        p.wait_ticks(3)
+        why, rec3 = rrec(p, 3)
+        fw, sw, img = sav(p)
+        check(why == R.SW_OK and R.load_slot(rec3, 3)[1]["state"] == R.SS_LIVE
+              and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2]
+              and not any(img[:2 * 512] + img[3 * 512:]),
+              "%s: Esc: slot 3 LIVE and the other eight EMPTY (the slots %r)" % (tag, sw))
+        box_is(m, p, SH, tag, "slot 3 LIVE")
+        RF.shot(m, tag, "h1-2-live3")
+        # 4. slot 5: NEW RUN there too - slot 3's bytes untouched
+        slot_key(m, p, SH, tag, 5)
+        RF.shot(m, tag, "h1-3-empty5")
+        if not new_run_here(m, p, SH, tag, gseed=0x2A17):
+            return
+        p.wait_ticks(60)
+        to_title(p)
+        p.wait_ticks(3)
+        check(rrec(p, 3) == (R.SW_OK, rec3) and rrec(p, 5)[0] == R.SW_OK
+              and R.load_slot(rrec(p, 5)[1], 5)[0] == R.SW_OK,
+              "%s: slot 5's run: slot 3 %s, slot 5 %s (want slot 3 untouched, slot 5 a run)"
+              % (tag, "untouched" if rrec(p, 3) == (R.SW_OK, rec3) else "CHANGED",
+                 rrec(p, 5)[0]))
+        # 5. quit and launch again: the file is the image, the LOAD timed,
+        # slot 5 still selected (REGULUS.CFG's RRO_SLOT), both slots LIVE
+        img = sav(p)[2]
+        spine = p.block()["spine"]
+        NK.key(p, "Escape", "out")
+        p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        ui.still()                      # (REGULUS.CFG is written after the bracket)
+        import tempfile
+        from arcimport import fat_cat
+        with tempfile.TemporaryDirectory() as td:
+            back = os.path.join(td, "b.img")
+            m.pause()
+            m.flush(1, back)
+            m.run()
+            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV")
+            cfg = fat_cat(back, "SYSTEM/APPDATA/REGULUS.CFG")
+            check(disk == img, "%s: REGULUS.SAV on B: (%s bytes) is not the spine's image"
+                  % (tag, None if disk is None else len(disk)))
+            check(cfg is not None and cfg[4 + K["RRO_SLOT"]] == 4,
+                  "%s: REGULUS.CFG's RRO_SLOT %r (want 4: slot 5)" % (tag, cfg and cfg[4:]))
+            if fence and disk is not None:
+                slots_doctored(tag, machine, back, disk)
+        ui.close(w)
+        ui.still()
+        r = timed(m, spine, SP["rr_rload"], load_back,
+                  lambda: ui.open("REGULUS.O88", expect=None), "the load")
+        cost(tag, "the load of REGULUS.SAV (the window opened)", r)
+        w = ui.wait_window(rrprobe.TITLE)
+        p = door(ui, m, w)
+        fw, sw, img2 = sav(p)
+        check(fw == K["RRRW_OK"] and img2 == img and selected(p) == 5
+              and [k for k in range(9) if sw[k] == R.SW_OK] == [2, 4],
+              "%s: launched again: the file %d, slots OK %r, slot %d selected (want the "
+              "image, slots 3 and 5, slot 5)" % (tag, fw, [k + 1 for k in range(9)
+                                                         if sw[k] == R.SW_OK], selected(p)))
+        box_is(m, p, SH, tag, "launched again, slot 5")
+        # 6. slot 3: CONTINUE, the run of slot 3 (not 5's)
+        slot_key(m, p, SH, tag, 3)
+        NK.key(p, "Enter", "CONTINUE (a live slot's first choice)")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
+               "CONTINUE's flight", 40.0)
+        p.wait_ticks(4)
+        st, nv, d, raw = NK.whole(m, p)
+        rc = R.load_slot(rec3, 3)[1]
+        gg, wb, wr = G.continue_run(rc)
+        blk = at_clock(raw[K["RRST_RUN"]:K["RRST_RUN"] + len(wb)], rec3)
+        k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
+        check(k is None, "%s: CONTINUE slot 3: the block differs from continue_run at %s"
+              % (tag, k))
+        RF.shot(m, tag, "h1-4-continued3")
+        to_title(p)
+        p.wait_ticks(3)
+        # 7. ABANDON RUN: Right, Enter - the question - Y: ABANDONED, paid
+        # as a death (CROWNS), NEW RUN the first choice again
+        before = rrec(p, 3)[1]
+        NK.key(p, "ArrowRight", "ABANDON RUN")
+        p.wait_ticks(2)
+        RF.shot(m, tag, "h1-5-abandon-choice")
+        NK.key(p, "Enter", "ABANDON RUN: the question")
+        p.wait_ticks(3)
+        nm = R.load_slot(before, 3)[1]["name"].rstrip(b"\0").decode("latin-1")
+        hint_is(m, p, SH, tag, "ABANDON THE RUN AT %s?  Y/N" % nm, "ABANDON's question")
+        RF.shot(m, tag, "h1-6-abandon-q")
+        NK.key(p, "KeyY", "Y: abandoned")
+        p.wait_ticks(10)
+        why, rec = rrec(p, 3)
+        want = R.run_end(R.load_slot(before, 3)[1], R.SS_ABANDONED)
+        mm = R.load_slot(want, 3)[1]["meta"]
+        check(why == R.SW_OK and rec == want and mm["abandons"] == 1 and mm["pts"] > 0,
+              "%s: ABANDON: slot 3 (why %d) is not rrship.run_end's ABANDONED" % (tag, why))
+        hint_is(m, p, SH, tag, "RUN ABANDONED  CROWNS +%d" % mm["last"], "ABANDON's answer")
+        box_is(m, p, SH, tag, "after ABANDON (LAST RUN: ABANDONED, CROWNS)")
+        title_new(m, p, SH, tag, "after ABANDON")
+        RF.shot(m, tag, "h1-7-abandoned")
+        check(rrec(p, 5)[0] == R.SW_OK and R.load_slot(rrec(p, 5)[1], 5)[1]["state"]
+              == R.SS_LIVE, "%s: ABANDON in slot 3 moved slot 5" % tag)
+        # 8. D: the question, a key that is not Y keeps; D, Y deletes
+        NK.key(p, "KeyD", "D: delete?")
+        p.wait_ticks(3)
+        hint_is(m, p, SH, tag, "DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS", "D's question")
+        RF.shot(m, tag, "h1-8-delete-q")
+        NK.key(p, "KeyK", "K: kept")
+        p.wait_ticks(3)
+        check(rrec(p, 3) == (R.SW_OK, rec), "%s: a key not Y deleted slot 3" % tag)
+        NK.key(p, "KeyD", "D again")
+        p.wait_ticks(3)
+        r = timed(m, p.block()["spine"], SP["rr_rwrite"], svc_back,
+                  lambda: m.key("KeyY"), "the delete's write")
+        cost(tag, "D, Y: slot 3 deleted (its cluster in place)", r)
+        p.wait_ticks(4)
+        why, rec = rrec(p, 3)
+        check(why == R.SW_EMPTY and not any(rec), "%s: D, Y: slot 3 why %d (want EMPTY, "
+              "zero)" % (tag, why))
+        hint_is(m, p, SH, tag, "SLOT 3 DELETED", "the delete's answer")
+        box_is(m, p, SH, tag, "slot 3 deleted (EMPTY)")
+        RF.shot(m, tag, "h1-9-deleted")
+        check(rrec(p, 5)[0] == R.SW_OK, "%s: the delete of slot 3 moved slot 5" % tag)
+        NK.key(p, "Escape", "out")
+        p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+    if len(FAILS) == nf:
+        print("regulusgen: %s: the save slots - nine EMPTY, NEW RUN in slots 3 and 5 "
+              "independent, the file and the selection kept across a launch, CONTINUE, "
+              "ABANDON paid, D and Y" % tag, flush=True)
+
+
+def slots_doctored(tag, machine, img, good):
+    """THE FENCE, a slot alone: REGULUS.SAV (slots 3 and 5 LIVE) with one
+    byte of slot 5's RUN part changed, the sum not made good, on a SCRATCH
+    copy of B: -> slot 5 SLOT DAMAGED (selected: the box says so), slot 3
+    loads and CONTINUEs"""
+    from os88fat import Fat12
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        bad = os.path.join(td, "bad.img")
+        shutil.copy(img, bad)
+        v = Fat12(bad)
+        data = bytes(v.img)
+        at = data.find(good)
+        if not check(at > 0 and data.count(good) == 1, "%s: the fence: the file's bytes are "
+                     "not once on the scratch image" % tag):
+            return
+        v.img[at + 4 * R.SL_SIZE + R.SL_RUN + G.run_at("run_kills")] ^= 0x01
+        v.save()
+        _, SH = _maps()
+        ref = [w for w, _ in R.load_save(bytes(v.img[at:at + R.SAVE_SIZE]))]
+        check(ref[4] == R.SW_BAD and ref[2] == R.SW_OK,
+              "%s: the fence: rrship reads the doctored file %r" % (tag, ref))
+        with os88ui.boot(RF.SYSIMG, apps=bad, machine=machine, quick=True,
+                         verbose=False) as ui:
+            m = ui.m
+            ui.open_drive("B")
+            ui.still()
+            w = ui.open("REGULUS.O88")
+            p = door(ui, m, w)
+            fw, sw, im = sav(p)
+            check(fw == K["RRRW_OK"] and sw == ref and not any(im[4 * 512:5 * 512])
+                  and im[2 * 512:3 * 512] == good[2 * 512:3 * 512],
+                  "%s: the fence: slots %r (rrship %r; slot 5 zeroed, slot 3 kept)"
+                  % (tag, sw, ref))
+            box_is(m, p, SH, tag, "a doctored slot 5 (SLOT DAMAGED)")
+            title_new(m, p, SH, tag, "a doctored slot")
+            RF.shot(m, tag, "h1-10-damaged5")
+            slot_key(m, p, SH, tag, 3)
+            check(shl_read(m, p, SH["sh_tlive"], 1)[0] == 1,
+                  "%s: slot 3 beside a doctored slot 5 does not offer CONTINUE" % tag)
             NK.key(p, "Escape", "out")
             p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
 
@@ -2049,6 +2376,20 @@ def main():
             print("regulusgen: %d FAILED" % len(FAILS))
             sys.exit(1)
         print("regulusgen: save ok (%s)" % ", ".join(only))
+        return
+    if args and args[0] == "slots":     # the row regulus-slots (19.7, H1)
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    slots_one(tag, machine, fence=(tag == only[0]
+                                                   and not os.environ.get("RRNOFENCE")))
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: slots ok (%s)" % ", ".join(only))
         return
     if args and args[0] == "lane":      # the row regulus-lane
         only = args[1:] or [t for t, _ in MACHINES]

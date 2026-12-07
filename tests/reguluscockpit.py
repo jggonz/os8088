@@ -225,6 +225,7 @@ def launch(ui, m):
 def to_flight(m, p, tag, vidlst, most):
     """SETUP by key, then Enter stepped frame by frame: -> HUD passes in
     FLIGHT until vid_fill is 0."""
+    key(p, "ArrowDown")                 # QUICK SKIRMISH (19.7.1: the front screen's second choice)
     key(p, "Enter", K["RRMO_SETUP"])
     fend = frame_end()
     vf = lst_var(vidlst, "vid_fill")
@@ -542,6 +543,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
         ui.open_drive("B")
         ui.still()
         p = launch(ui, m)
+        key(p, "ArrowDown")             # QUICK SKIRMISH (19.7.1: the front screen's second choice)
         key(p, "Enter", K["RRMO_SETUP"])
         key(p, "ArrowDown")
         key(p, "ArrowDown")

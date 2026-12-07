@@ -10,7 +10,7 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      and the screen, press Enter in the window: the door takes the bracket,
      and the debug block (tools/rrprobe.py) says TITLE, the adapter's FSX
      mode (FSXM_HERC / FSXM_CGA320) and the guest tick counter moving;
-  2. Enter, Enter: SETUP, then FLIGHT - every wait on RRDB_MODE and the
+  2. Down, Enter, Enter: QUICK SKIRMISH's SETUP, then FLIGHT - every wait on RRDB_MODE and the
      guest's own RRDB_TICKS, never the host's clock;
   3. the HOST takes the simulation (RRMB_HOST 1), sets a scenario in STATE
      (RRST_SCEN: fighter v gunship, seed 7, RRSNF_SET | RRSNF_NEW), and steps
@@ -506,6 +506,7 @@ def one(tag, machine, fsxm):
               % (tag, d["fsxm"], fsxm, FSXM[fsxm]))
         check(d["err"] == 0, "%s: RRDB_ERR %d at the title" % (tag, d["err"]))
         p.wait_ticks(9)
+        M.key_taken(p.m, "ArrowDown", ui=False, what="QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", K["RRMO_SETUP"], "TITLE -> SETUP")
         key(p, "Enter", K["RRMO_FLIGHT"], "SETUP -> FLIGHT")
         d = p.wait(lambda d: d["slots"]["W1"][1] == K["RRM_FLT"],

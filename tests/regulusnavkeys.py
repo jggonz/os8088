@@ -9,8 +9,10 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
   1. Enter at the window: the door; the title (RRDB_MODE TITLE); O, the
      OPTIONS page: Down, Right, Right, Up each draw no more glyph cells
      than the rows or the value that changed (SHL's counter, 15.8), and an
-     idle page none; Esc (page_redraw);
-  2. Enter: SETUP; Down and Up: two rows and whose bars, 45 cells each
+     idle page none; Esc (page_redraw); the TITLE's own: Down, Up, a slot
+     key, D on an empty slot and the next key draw only what changed
+     (title_redraw, Wave H1);
+  2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows and whose bars, 45 cells each
      (setup_redraw); Enter: a Skirmish, M3 empty; S: SCR into M3 on demand
      and the gunship's class in the console form (SCAN_FIGHT); S: down;
      Esc: SETUP (skirmish_scan, RR_ABI 19);
@@ -721,6 +723,35 @@ def page_redraw(m, p, tag):
           flush=True)
 
 
+def title_redraw(m, p, tag):
+    """THE FRONT SCREEN'S REDRAW (REGULUS-SPEC 15.8, 19.7.1; Wave H1), on a
+    fresh disk: Down and Up redraw the two choices' fields (18 cells each,
+    their colours swapped), a slot key the box's one changed digit, D on an
+    empty slot the hint row as SLOT 2 IS EMPTY (15 cells), the next key the
+    hint again (39), and an idle title nothing - the rows that changed and
+    nothing else, by SHL's own counter."""
+    steps = (("ArrowDown", 36, "Down: the two choices"),
+             ("ArrowUp", 36, "Up: the two choices again"),
+             ("Digit2", 1, "2: SLOT 1 -> SLOT 2, one cell"),
+             ("KeyD", 15, "D on an empty slot: SLOT 2 IS EMPTY"),
+             ("KeyX", 39, "X: the hint back"),
+             ("Digit1", 1, "1: slot 1 again"))
+    for k, want, what in steps:
+        c0 = cells(m, p)
+        key(p, k, what)
+        p.wait_ticks(6)
+        n = (cells(m, p) - c0) & 0xFFFF
+        check(n == want, "%s: the TITLE's %s drew %d glyph cells (want %d: no "
+              "more than what changed - 15.8)" % (tag, what, n, want))
+    c0 = cells(m, p)
+    p.wait_ticks(20)
+    n = (cells(m, p) - c0) & 0xFFFF
+    check(n == 0, "%s: the TITLE with no key drew %d cells in 20 ticks" % (tag, n))
+    print("regulusnavkeys: %s: the TITLE - a choice redraws its two fields (36 "
+          "cells), a slot its digit, the hint row its message, an idle title "
+          "nothing" % tag, flush=True)
+
+
 def setup_redraw(m, p, tag):
     """SETUP's Down from YOU to ENEMY (REGULUS-SPEC 15.8): the two menu rows
     (18 glyphs each) and the whose-line's nine changed characters (YOUR
@@ -847,6 +878,8 @@ def one(tag, machine):
                 snd_ctl(mm, p) + K["RRSNC_FLAGS"],             # there to read:
                 bytes([K["RRSNCF_SPKMUS"]])), "SPKMUS")         # station_legs)
         page_redraw(m, p, tag)
+        title_redraw(m, p, tag)
+        key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         p.wait_ticks(8)
