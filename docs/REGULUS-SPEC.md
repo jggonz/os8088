@@ -6690,7 +6690,7 @@ into the licence card (below).
 | the licence card's top, one scanline (`SH_TALL` + 1) | y 157, cells 1..20 | y 272, cells 24..46 |
 | the card's four rows and the choices beside rows 0, 1 | y 158 + 8 n, cells 1..38 | y 273 + 11 n, TALL rows of 11 |
 | the card's foot, one scanline | y 190 | y 317 |
-| the FOOT BAR (`SHK_BAR`: its band its paper) | y 191..198, 40 cells, the screen's width | y 320..327, 64 cells, the bar the screen's width |
+| the FOOT BAR (`SHK_BAR`: its band its paper) | y 192..199, 40 cells, the screen's width - one blank row under the card (the owner: "1px breathing room") | y 320..327, 64 cells, the bar the screen's width |
 | the PLATE's name, black on cyan (inverse) | view y 1, 9 cells at the view's left | view y 4 |
 | the plate's six bars, a row each | view y 10 + 8 n | view y 14 + 8 n |
 

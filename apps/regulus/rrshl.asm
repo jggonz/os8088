@@ -3404,7 +3404,7 @@ L_FN        equ 78                  ; the FOOT BAR's cells (its band its paper)
 L_TPC       equ 80                  ; the portrait's cells
 L_TWC       equ 82                  ; the card's cells, side to side
 sh_lcga:                            ; 320x200: below the view, rows 138..199
-    dw 139, 0202h, 177, 191
+    dw 139, 0202h, 177, 192
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
@@ -3414,7 +3414,8 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,
     dw 9, 18, 8, 4, 40, 3, 20       ; the title 139..154 - two blank rows
                                     ; either side - the plate at the view's
-                                    ; top left, the foot bar 191..198)
+                                    ; top left, a blank row, the foot bar
+                                    ; 192..199)
 sh_lherc:                           ; 720x348: rows 226..347
     dw 237, 0304h, 300, 320
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4

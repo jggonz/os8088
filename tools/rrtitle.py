@@ -220,7 +220,7 @@ CROWN_COL = {"p16": dict(Y="yellow", O="orange", B="orange", P="white", G="cyan"
 # the portrait's 44 rows unbroken), the foot bar
 LAYOUT = {
     "lo": dict(W=320, cells=40, view=(32, 8, 256, 128), ty=139, tsc=(2, 2), cx=1, cbt=157,
-               c0=158, cp=8, ch=8, cbb=190, fy=191, pcells=3, prow0=2, ny=9, by0=18, bp=8,
+               c0=158, cp=8, ch=8, cbb=190, fy=192, pcells=3, prow0=2, ny=9, by0=18, bp=8,
                px=4, foot=40),
     "herc": dict(W=720, cells=90, view=(136, 16, 448, 208), ty=237, tsc=(4, 3), cx=24, cbt=272,
                  c0=273, cp=11, ch=11, cbb=317, fy=320, pcells=6, prow0=0, ny=20, by0=30, bp=8,
