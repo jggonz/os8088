@@ -3695,8 +3695,31 @@ r3_planet:
     add ax, cx
     mov dl, [r3_sc + RRSC_BD + RRSB_NIGHTINK]
 ; r3_phalf - AX = the arc's first vertex (any integer: taken mod N), DL = the
-; ink: the arc's N/2 + 1 vertices and the centre, one polygon
+; ink: the arc's N/2 + 1 vertices and the centre, one polygon. A half is the
+; FIRST thing drawn in the backdrop's box (r3_planet, r3_phx), so where that
+; box was erased whole (no interlace this frame or last) and no STREAK can
+; have entered it (the dust plotted as dots: r3_dplot skips the live boxes),
+; a half in an ink whose pattern is all black writes black over black - not
+; drawn (a NAV night half, the common case). 1bpp and 2bpp only: the planar
+; build's halves are PLANAR's
 r3_phalf:
+%if R3_P16 == 0
+    cmp word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
+    jne .ink
+    mov bl, [r3_ilc]
+    or bl, [r3_prv + R3_IL]
+    jnz .ink
+    mov bl, dl
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    add bx, [r3_inks]
+    mov cx, [bx]
+    or cx, [bx + 2]
+    jnz .ink
+    ret
+.ink:
+%endif
     mov cl, [r3_dn]
     xor ch, ch
 .m:
