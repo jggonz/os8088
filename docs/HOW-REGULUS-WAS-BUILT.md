@@ -2843,6 +2843,54 @@ span. It is green down to a margin of 1 and red at 0. On MartyPC:
 Videos of the passage before and after on each card were made from the
 bench's shots. They are in the session's scratch, not the tree.
 
+## The speed pass (2026-12-07)
+
+**The ask.** The owner: *"Do a speed optimization pass on regulus run. Use
+agents. Dig deep... The look is not set in stone, you can propose (with
+screenshots) look changes. Agents should not run soaks."*
+
+**How it was run.** Five agents, each in its own worktree with one
+subject: PIXELS (what gets written at all), PLANAR (R3DP and the VGA/EGA
+present), RASTER (the 1bpp/2bpp mesh cores), GEOMETRY (transform, dust,
+the models' vertices, the nebula's simulation) and LOOK (changes to the
+picture, proposed with screenshots and not merged without the owner).
+Each measured with `rrbench.py` against a frozen base (`base0`) and
+proved exactness with pinned-dust builds and `rrexact`'s comparison of
+card memory; none ran a suite row. The coordinator merged them in turn,
+and pulled in the owner's own optimisations mid-pass (`fbef85dcd`), which
+two agents rebased onto.
+
+**What worked.** The biggest single win was not a faster core but a
+skipped one: LOOK noticed the planet's night half is ink zero on every
+format, PIXELS and PLANAR made `r3_phalf` skip it when the box was erased
+whole - scene C fell 421 -> 317k on Hercules. Byte tables indexed by the
+edge registers, a shorter row step and white-ink cores took the mesh from
+202 to 185k on Hercules. GEOMETRY found ~6k a frame in small unrolls and
+in mirror vertex pairs.
+
+**A regression and its cure.** RASTER's first white cores slowed the
+open-gate scene (589 -> 625k) by building tables per column. The owner
+asked whether a general win had hurt a special case - it had - and then
+for the per-edge cost to come down and the clipping to be fixed; the
+clamp core without stack traffic and a cheap ink dispatch brought the
+gate flythrough to 527 / 1065k (from 545 / 1113k). The 40KB W2 WATCH
+line was crossed (41,523); the owner: the warning is a gauge, not a cap.
+
+**The look.** Four proposals: interlace by default (declined, it is
+already F1), fewer disc sides (taken, but only as an opt-in for the
+nebula: F4 FAST NEBULA - it facets planets badly), ships at 7/8 (declined:
+the ships are the game), interlaced meshes (declined: see-through).
+
+**Measured** (bad scene, every frame exact, mean / worst 10%): Hercules
+none 370 / 434 -> 346 / 404k, planet 420 / 549 -> 381 / 476k; CGA 329 / 390
+-> 310 / 365k, 375 / 481 -> 344 / 427k; VGA 297 / 342 -> 274 / 326k,
+337 / 426 -> 301 / 368k. VGA with no backdrop and Hercules with none are
+now under target; the rest are closer. REGULUS-SPEC 6.5 has every table.
+
+**Tested.** The scoped soak (`regulus*`, `t_regulus*`) 27/27 on the final
+tree. **Not tested**: `test-full`, the whole soak, real hardware, and
+kern_mega beyond `regulusmega`.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
