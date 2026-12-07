@@ -1548,7 +1548,14 @@ rr_ckpose:
     jz .f
     mov ah, RRF_PLANAR16
 .f:
-    mov bx, [rr_fsi + FSI_SEG]  ; BX = the card (page 0)
+    mov bx, [rr_fsi + FSI_SEG]  ; BX = the card (page 0): Hercules's
+    xor dx, dx
+    cmp ah, RRF_1BPP
+    je .cv
+    mov bx, [rr_segd + (RR_ROW_SEG + RRSEG_COMPOSE) * 2]
+    mov dx, RR_COMP_PIX         ; the CGA's, mode 0Dh's: a RAM canvas in
+.cv:                            ; COMPOSE's frame, idle before a mode's
+                                ; first frame (rrckp.asm, 13.2.1)
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)
     mov di, RR_ARTB_OFF + 2

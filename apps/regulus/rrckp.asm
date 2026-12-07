@@ -103,6 +103,7 @@ ck_main:
     jc .bad
     mov [ck_oend], cx
     mov [ck_card], bx
+    mov [ck_base], dx
     mov byte [ck_ovf], 0
     xor bx, bx
     mov bl, al
@@ -132,11 +133,17 @@ ck_main:
     mov di, ck_f
     mov cx, CKF_SIZE
     rep movsb
+    cmp word [ck_base], 0                   ; A CANVAS IN RAM (DX not 0: the CGA
+    je .rt0                                 ; and mode 0Dh draw into COMPOSE's
+    mov word [ck_f + CKF_BMASK], 0          ; idle frame, a plane at a time,
+    mov byte [ck_f + CKF_BSH], 0            ; its rows one after another - no
+.rt0:                                       ; card's wait states, no plane switch)
     xor ax, ax                              ; the row table: every row's first
-    mov di, ck_rowt                         ; byte on the card
+    mov di, ck_rowt                         ; byte on the canvas
 .rt:
     push ax
     call ck_lineoff
+    add ax, [ck_base]
     stosw
     pop ax
     inc ax
@@ -145,6 +152,11 @@ ck_main:
     mov byte [ck_plane], 0
 .plane:
     mov byte [ck_mlast], 0FFh               ; (the plane's tiles: look again)
+    cmp word [ck_base], 0
+    je .card
+    call ck_clear                           ; the RAM canvas black, as a mode
+    jmp short .one                          ; set leaves the card
+.card:
     cmp byte [ck_f + CKF_PLANES], 1
     je .one
     mov dx, 3C4h                            ; mode 0Dh: write and read this
@@ -179,6 +191,11 @@ ck_main:
     mov al, [ck_plane]
     cmp al, [ck_f + CKF_PLANES]
     jb .plane
+    cmp word [ck_base], 0
+    je .cd
+    call ck_clear                           ; (COMPOSE's frame left black)
+    jmp short .done
+.cd:
     cmp byte [ck_f + CKF_PLANES], 1
     je .done
     mov dx, 3C4h                            ; every plane written again,
@@ -654,6 +671,20 @@ ck_spanx:
     stc
     ret
 
+; ck_clear - the RAM canvas, a plane's rows, to zeros
+ck_clear:
+    push es
+    mov es, [ck_card]
+    mov di, [ck_base]
+    mov ax, [ck_f + CKF_STR]
+    mul word [ck_f + CKF_H]
+    mov cx, ax
+    shr cx, 1
+    xor ax, ax
+    rep stosw
+    pop es
+    ret
+
 ; ck_lineoff - AX = a row -> AX = its first byte on the card. Keeps SI DI
 ck_lineoff:
     push cx
@@ -699,21 +730,20 @@ ck_enc:
     ja .r1
     mov byte [ck_rin], 1
 .r1:
-    ; ROW / ROWS: the first r of 1..32 whose row is this one
-    mov cx, ax                              ; (rows above: at most 32)
-    cmp cx, 32
-    jbe .rn
-    mov cx, 32
-.rn:
-    or cx, cx
-    jnz .rw0
-    jmp .norow
-.rw0:
-    mov word [ck_r], 0
+    ; ROW / ROWS: the first r of the list (ck_rset) whose row is this one
+    mov si, ck_rset
 .rw:
-    inc word [ck_r]
-    sub bx, 2
-    push cx
+    lodsb
+    or al, al
+    jz .nr0
+    xor ah, ah
+    mov [ck_r], ax
+    cmp ax, [ck_y]
+    ja .nr0                                 ; (no row that far up)
+    shl ax, 1
+    mov bx, [ck_rp]
+    sub bx, ax
+    push si
     mov si, [bx]
     mov di, dx
     mov cx, [ck_f + CKF_STR]
@@ -722,10 +752,11 @@ ck_enc:
     pop ds
     repe cmpsb
     pop ds
-    pop cx
-    je .same
-    loop .rw
-    jmp short .norow
+    pop si
+    jne .rw
+    jmp short .same
+.nr0:
+    jmp .norow
 .same:
     mov word [ck_k], 1                      ; how many rows on are each the
 .rk:                                        ; row r up
@@ -830,37 +861,42 @@ ck_enc:
     mov ax, bx
 .l1:
     mov [ck_lim], ax
-    ; UP: of the rows above (at most 32), the longest match (63 at most),
-    ; the nearest of equals; a row whose first byte differs is passed over
-    ; by one compare
+    ; UP: of the list's rows above, the longest match (63 at most), the
+    ; nearest of equals; a row whose first byte differs is passed over by
+    ; one compare
     mov word [ck_bu], 0
-    mov cx, [ck_y]
-    cmp cx, 32
-    jbe .u0
-    mov cx, 32
-.u0:
-    jcxz .ud
     mov dx, [ck_row]
-    add dx, [ck_x]                          ; DX -> this byte
-    mov bx, [ck_rp]
-    mov di, dx
-    mov al, [es:di]                         ; AL = it
-    mov word [ck_r], 0
+    mov di, [ck_x]
+    add dx, di                              ; DX -> this byte, DI = x
+    mov bx, dx
+    mov ah, [es:bx]                         ; AH = it
+    mov si, ck_rset
 .ur:
-    inc word [ck_r]
-    sub bx, 2
-    mov si, [bx]
-    add si, [ck_x]
-    cmp al, [es:si]
-    jne .un
+    lodsb
+    or al, al
+    jz .ud
+    xor ch, ch
+    mov cl, al
+    cmp cx, [ck_y]
+    ja .ud                                  ; (the list is in order)
+    mov bx, cx
+    shl bx, 1
+    neg bx
+    add bx, [ck_rp]
+    mov bx, [bx]                            ; BX = row y - r
+    cmp ah, [es:bx + di]
+    jne .ur
+    push si                                 ; the first byte matches: the run
+    push di
     push cx
+    lea si, [bx + di]
     mov di, dx
     mov cx, [ck_lim]
     cmp cx, 63
     jbe .uc
     mov cx, 63
 .uc:
-    push cx
+    mov bx, cx
     push ds
     push es
     pop ds
@@ -869,16 +905,15 @@ ck_enc:
     je .ue
     inc cx                                  ; (the mismatch ended it)
 .ue:
-    pop di
-    sub di, cx                              ; DI = k
+    sub bx, cx                              ; BX = k
     pop cx
-    cmp di, [ck_bu]
-    jbe .un
-    mov [ck_bu], di
-    mov si, [ck_r]
-    mov [ck_br], si
-.un:
-    loop .ur
+    pop di
+    pop si
+    cmp bx, [ck_bu]
+    jbe .ur
+    mov [ck_bu], bx
+    mov [ck_br], cx
+    jmp short .ur
 .ud:
     ; FILL: the run of this byte, at most 64
     mov di, [ck_row]
@@ -1000,6 +1035,8 @@ ck_emit:
 %else
  %include "rrckl.inc"
 %endif
+ck_rset:    db CK_RSET, 0                   ; the rows up UP and ROW look at
+                                            ; (rrpanel.py RSET), in order
 ck_ship_fmt equ ck_fmtsel
 ck_end:
 
@@ -1049,6 +1086,7 @@ ck_sb       resw 1
 ck_sn       resw 1
 ck_sm       resw 1
 ck_tptr     resw 1
+ck_base     resw 1
 ck_mlast    resb 1
             resb 1
 ck_rowt     resw 348

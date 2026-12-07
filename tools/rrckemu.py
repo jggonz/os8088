@@ -19,7 +19,7 @@ import struct
 import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INSN, UC_HOOK_CODE
-from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DI,
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_DI,
                                UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
                                UC_X86_REG_CS, UC_X86_REG_IP, UC_X86_REG_FLAGS, UC_X86_INS_OUT)
 
@@ -70,7 +70,12 @@ def compose(part, adapter, ship, cap=8192):
         cyc[0] += 1
     hook = uc.hook_add(UC_HOOK_CODE, on_code)
     uc.reg_write(UC_X86_REG_AX, (fmt << 8) | RP.SHIPS.index(ship))
-    uc.reg_write(UC_X86_REG_BX, card)
+    if adapter == "herc":
+        uc.reg_write(UC_X86_REG_BX, card)
+        uc.reg_write(UC_X86_REG_DX, 0)
+    else:                       # the CGA's and mode 0Dh's RAM canvas (COMPOSE)
+        uc.reg_write(UC_X86_REG_BX, 0x5000)
+        uc.reg_write(UC_X86_REG_DX, 256)
     uc.reg_write(UC_X86_REG_CX, cap)
     uc.reg_write(UC_X86_REG_DI, 0)
     uc.reg_write(UC_X86_REG_ES, BUF_SEG)
