@@ -1926,8 +1926,13 @@ def item_price(st, it, value=None):
     return max(1, v * (st['level'] + var) // 100)
 
 
-def sell_price(st, it, value=None):
-    """What a station pays for an item (a unit): its own price x sell / 100."""
+def sell_price(st, it, value=None, arm=None):
+    """What a station pays for an item (a unit): its own price x sell / 100
+    - an UPGRADED INSTANCE's priced as its bare item, at its value (the bare
+    one's and half its upgrades', item())."""
+    if it >= I_ARMOURY:
+        x = item(it, arm)
+        it, value = x.get('base', 0), x['value']
     return item_price(st, it, value) * STN_NUM['sell'] // 100
 
 
@@ -1943,7 +1948,7 @@ def sell(credits, h, i, st=None, arm=None):
         return credits, list(h), False
     h = list(h)
     h[i] = (0, 0)
-    u = x['value'] if st is None else sell_price(st, it)
+    u = x['value'] if st is None else sell_price(st, it, None, arm)
     return min(CR_MAX, credits + n * u), h, True
 
 
@@ -2021,7 +2026,9 @@ def stn_entry(v, st, k, cell=None):
     if k in (M_BUY, M_SELL) and svc & SVC_MARKET:
         return False, 'NO MARKET HERE', None
     if k == M_BUY:
-        return False, 'NO MARKET HERE YET', None
+        if not st['stock']:
+            return False, 'NOTHING FOR SALE', None
+        return True, 'ENTER: SEE THE MARKET', None
     if k == M_SELL:
         if cell is None:
             return True, 'ENTER: CHOOSE A STACK', None
@@ -2034,8 +2041,8 @@ def stn_entry(v, st, k, cell=None):
         x = item(it, v.get('arm'))
         if x['flags'] & (ITF_MISSION | ITF_KEEP):
             return True, 'NOT FOR SALE', None
-        return (True, 'SELL %d %s %dCR' % (n, x['name'], n * x['value']),
-                sell(cr, v['hold'], cell, None, v.get('arm'))[0])
+        return (True, 'SELL %d %s %dCR' % (n, x['name'], n * sell_price(st, it, None, v.get('arm'))),
+                sell(cr, v['hold'], cell, st, v.get('arm'))[0])
     if k == M_REPAIR:
         if svc & SVC_REPAIR:
             return False, 'NO REPAIRS HERE', None
@@ -2124,7 +2131,7 @@ def stn_take(v, st, sel, cell=None):
         v.update(credits=cr, ship=sh)
     elif sel == M_SELL and cell is not None:
         it = v['hold'][cell][0]
-        cr, h, ok = sell(v['credits'], v['hold'], cell, None, v.get('arm'))
+        cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'))
         if ok:
             v.update(credits=cr, hold=h)
             if it >= I_ARMOURY:
@@ -2409,6 +2416,57 @@ def outfit_foot(v, st, cur=0, fcur=None):
         t = OUT_FOOT[1 if outfit_sel(v, st, slot_list(v, True)[cur], fcur)[0] == O_UP else 2]
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
+
+
+# ---------------------------------------------------------------------------
+# THE MARKET (REGULUS-SPEC 19.18.7): BUY a unit at a time from the station's
+# stock at its price (item_price), into the hold by hold_put; SELL a stack
+# from the hold at what the station pays (sell_price). No supply or demand:
+# a price table by item (its value), the station's level and its own
+# variation (the record's seed).
+# ---------------------------------------------------------------------------
+
+
+def market_entry(v, st, k):
+    """The market's k-th row (st['stock'][k]) -> (live, the line, NEW)."""
+    it = st['stock'][k]
+    pr = item_price(st, it)
+    if v['credits'] < pr:
+        return False, 'NEED %dCR' % pr, None
+    _, left = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)
+    if left:
+        return False, 'HOLD FULL', None
+    return True, 'BUY 1 %s %dCR' % (ITEMS[it]['name'], pr), v['credits'] - pr
+
+
+def market_take(v, st, k):
+    """Enter on a live row: one unit bought into the hold."""
+    if not market_entry(v, st, k)[0]:
+        return v
+    it = st['stock'][k]
+    h, _ = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)
+    return dict(v, hold=h, credits=v['credits'] - item_price(st, it))
+
+
+def market_page(v, st, form='lo', cur=0):
+    """BUY's page: FOR SALE and CR, then a row an item of the stock - its
+    name and its price here - the cursor's marked '>' and its name
+    inverted. -> [(text, inv)]."""
+    w = body_w(form)
+    out = [(_lr('FOR SALE', 'CR', w), None)]
+    for k, it in enumerate(st['stock']):
+        t = _lr(' %s' % ITEMS[it]['name'], '%d' % item_price(st, it), w)
+        out.append((('>' + t[1:]) if k == cur else t, (1, 11) if k == cur else None))
+    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    return [(t[:w].ljust(w), inv) for t, inv in out]
+
+
+def market_detail(v, st, form='lo', cur=0):
+    w = VIEW_TEXT[form]['detail']
+    return (' ' + market_entry(v, st, cur)[1])[:w].ljust(w)
+
+
+MKT_FOOT = 'ENTER:BUY ESC:MENU'
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines

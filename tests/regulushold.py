@@ -467,14 +467,21 @@ def one(tag, machine, form, lst):
                   % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
             v2 = RS.run_view(g)
             v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            def mkey(code, what):       # a key's cost (st_key's entry to its return)
+                COSTS.append((tag, name, what, st.cycles_of(key_e, key_r, lambda: m.key(code))))
+                settle(p)
+
             for k_, key_ in ((RS.M_REARM, "REARM"), (RS.M_REFUEL, "REFUEL")):
-                NK.key(p, "ArrowDown", key_)       # REARM, REFUEL: the panel, the
-                settle(p)                          # price, Enter's purchases
+                mkey("ArrowDown", "station menu cursor")   # REARM, REFUEL: the panel,
+                                                           # the price, Enter's purchases
                 want = [t for t, *_ in RS.stn_panel(v2, stn, k_, form)]
                 check(st.panel() == want and st.detail() == RS.stn_detail(v2, stn, k_, None, form),
                       "%s %s: %s's panel and line: %r %r" % (tag, name, key_, st.panel()[8:15], st.detail()))
-                NK.key(p, "Enter", key_)
-                settle(p)
+                if RS.stn_entry(v2, stn, k_)[0]:
+                    mkey("Enter", "%s (a purchase)" % key_)
+                else:
+                    NK.key(p, "Enter", key_)
+                    settle(p)
                 w2 = RS.stn_take(v2, stn, k_)
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
@@ -499,11 +506,80 @@ def one(tag, machine, form, lst):
                 shot(m, tag, "%s-5-station-sell" % name)
                 NK.key(p, "Enter", "sell it")
                 settle(p)
-                cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
+                cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'))
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
                       "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0],
                                                              cr2))
+                NK.key(p, "Escape", "the menu")
+            # OUTFIT AND BUY (19.18.5, 19.18.7): the pages, a cursor, a take
+            W = RS.body_w(form)
+
+            def rows():
+                raw = st.bss("st_cpg", 2 * W * RS.BODY_ROWS[form])
+                return [raw[2 * W * r:2 * W * r + W].decode("latin-1") for r in range(RS.BODY_ROWS[form])]
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            v2 = RS.run_view(g)
+            v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            for _ in range(4):
+                NK.key(p, "ArrowDown", "to OUTFIT")
+            settle(p)
+            if RS.stn_entry(v2, stn, RS.M_OUTFIT)[0]:
+                mkey("Enter", "OUTFIT open")
+                want = [t for t, _ in RS.outfit_page(v2, stn, form, 0, None)]
+                check(rows() == want, "%s %s: OUTFIT's page %r, rrship %r" % (tag, name, rows(), want))
+                shot(m, tag, "%s-6-station-outfit" % name)
+                mkey("ArrowDown", "OUTFIT slot move")
+                want = [t for t, _ in RS.outfit_page(v2, stn, form, 1, None)]
+                check(rows() == want, "%s %s: OUTFIT's ALT %r, rrship %r" % (tag, name, rows(), want))
+                NK.key(p, "ArrowUp", "GUN")
+                settle(p)
+                sl = RS.SL_GUN
+                nsel = sum(1 for r_ in RS.outfit_rows(v2, stn, sl) if r_[0] in (RS.O_UP, RS.O_FIT))
+                if nsel:
+                    mkey("Enter", "OUTFIT form")
+                    fc = 0
+                    if nsel > 1:
+                        mkey("ArrowDown", "OUTFIT form cursor")
+                        fc = 1
+                    want = [t for t, _ in RS.outfit_page(v2, stn, form, 0, fc)]
+                    check(rows() == want and st.detail() == RS.outfit_detail(v2, stn, form, 0, fc),
+                          "%s %s: OUTFIT's form %r %r" % (tag, name, rows(), st.detail()))
+                    shot(m, tag, "%s-7-station-outfit-form" % name)
+                    row = RS.outfit_sel(v2, stn, sl, fc)
+                    if RS.outfit_entry(v2, stn, sl, row)[0]:
+                        mkey("Enter", "OUTFIT take (a purchase)")
+                        w2 = RS.outfit_take(v2, stn, sl, row)
+                        gv = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
+                        check((gv['credits'], gv['ship']['parts'], gv['ship']['upg'], gv['hold'])
+                              == (w2['credits'], w2['ship']['parts'], w2['ship']['upg'], w2['hold']),
+                              "%s %s: OUTFIT's take: %r, rrship %r" % (tag, name, gv['ship']['upg'],
+                                                                     w2['ship']['upg']))
+                        shot(m, tag, "%s-8-station-outfit-taken" % name)
+                    NK.key(p, "Escape", "OUTFIT's slots")
+                NK.key(p, "Escape", "the menu")
+                settle(p)
+            for _ in range(5):
+                NK.key(p, "ArrowUp", "to BUY")
+            settle(p)
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            v2 = RS.run_view(g)
+            v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            if RS.stn_entry(v2, stn, RS.M_BUY)[0]:
+                mkey("Enter", "market open")
+                want = [t for t, _ in RS.market_page(v2, stn, form, 0)]
+                check(rows() == want, "%s %s: the market %r, rrship %r" % (tag, name, rows(), want))
+                shot(m, tag, "%s-9-station-market" % name)
+                cur = 0
+                if len(stn['stock']) > 1:
+                    mkey("ArrowDown", "market cursor")
+                    cur = 1
+                if RS.market_entry(v2, stn, cur)[0]:
+                    mkey("Enter", "a buy (a purchase)")
+                w2 = RS.market_take(v2, stn, cur)
+                gv = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
+                check((gv['credits'], gv['hold']) == (w2['credits'], w2['hold']),
+                      "%s %s: a buy: %r, rrship %r" % (tag, name, gv['credits'], w2['credits']))
                 NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)

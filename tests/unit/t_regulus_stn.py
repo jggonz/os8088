@@ -666,7 +666,7 @@ def station(s, c, form, svc=0, rnd=None):
                                                          RS.stn_detail(v, st, sel, None, form)))
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
     # block is rrship.stn_take's, the link's RRSL_REFIT set by a purchase
-    for sel in (RS.M_BUY, RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM, RS.M_REFUEL):
+    for sel in (RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM, RS.M_REFUEL):
         s.setb("st_sel", sel)
         s.setb("st_foc", 0)
         s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
@@ -709,7 +709,7 @@ def station(s, c, form, svc=0, rnd=None):
                         "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(),
                                                                 RS.stn_detail(v, st, RS.M_SELL, i, form)))
             s.key("enter")
-            crs, hh, sold = RS.sell(v['credits'], v['hold'], i)
+            crs, hh, sold = RS.sell(v['credits'], v['hold'], i, st, v.get('arm'))
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
                         "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
@@ -823,6 +823,68 @@ def outfit(s, c, form, rnd):
 
 
 OUTFITS = [0]
+BOUGHT = [0]
+
+
+def market(s, c, form, rnd):
+    """THE MARKET (19.18.7) at stations of every tier: BUY's page (the
+    stock, its prices), each row's line, foot and NEW equal rrship's
+    market_page, market_detail, market_entry; units bought until the bank
+    or the hold says no - the bank and the hold rrship.market_take's."""
+    k, h, hd, cr, hull, route, parts = c
+    r3 = run3(k, list(h), rnd.choice((cr, 150, 3000, 50000)), hull, hd, route, parts)
+    setup(s, r3)
+    sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+    st = dock(s, sysb, rnd.choice(sts) + 1, 3, 3, 0)
+    v = view(r3)
+    tag = "%s %s MARKET %r" % (form, RS.CLASS_NAMES[k], st['name'])
+    s.open(K["RRMO_STATION"])
+    s.setb("st_sel", RS.M_BUY)
+    live = RS.stn_entry(v, st, RS.M_BUY)[0]
+    s.key("enter")
+    if not live:
+        return check(s.b("st_foc", 1)[0] == 0, "%s: a greyed BUY opened the market" % tag)
+    W = RS.body_w(form)
+    sel_a = attr(R["BG"], R["HOT"])
+    ok = True
+
+    def page(cur, what):
+        for r, (t, inv) in enumerate(RS.market_page(v, st, form, cur)):
+            gt, ga = s.row("st_cpg", W, r)
+            if gt != t:
+                return check(False, "%s %s: row %d %r, rrship %r" % (tag, what, r, gt, t))
+            want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
+            if [a == sel_a for a in ga] != want:
+                return check(False, "%s %s: row %d's cursor" % (tag, what, r))
+        good = check(s.detail() == RS.market_detail(v, st, form, cur), "%s %s: the line %r, rrship %r"
+                     % (tag, what, s.detail(), RS.market_detail(v, st, form, cur)))
+        good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
+        new = RS.market_entry(v, st, cur)[2]
+        pn = s.panel(11)[0].strip()
+        good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
+        return good
+
+    cur = 0
+    ok &= page(0, "open")
+    for _ in range(12):
+        f = rnd.randrange(len(st['stock']))
+        while cur < f:
+            s.key("down")
+            cur += 1
+        while cur > f:
+            s.key("up")
+            cur -= 1
+        s.key("enter")
+        v = RS.market_take(v, st, cur)
+        g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+        gv = RS.run_view(bytes(g))
+        ok &= check((gv['credits'], gv['hold']) == (v['credits'], v['hold']),
+                    "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold']),
+                                                           (v['credits'], v['hold'])))
+        BOUGHT[0] += 1
+        ok &= page(cur, "after a buy of row %d" % cur)
+    s.key("esc")
+    return ok & check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the market" % tag)
 
 
 def red(img, lst, name, pat, after, new, fn):
@@ -871,10 +933,11 @@ def main():
         orng = random.Random(0x0F17 + len(form))
         for c in cs:
             outfit(s, c, form, orng)
+            market(s, c, form, orng)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused, %d station records"
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
-    print("t_regulus_stn: %d OUTFIT rows taken" % OUTFITS[0])
+    print("t_regulus_stn: %d OUTFIT rows taken, %d market buys" % (OUTFITS[0], BOUGHT[0]))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
@@ -884,6 +947,9 @@ def main():
         lambda s: [station(s, c, "lo", rnd=random.Random(7)) for c in cs if c[2]])
     red(img, lst, "the jump fuel's odds", r"cmp al, \[stn_jstock \+ si\]", "st_srec",
         lambda b: b[:-2] + bytes([b[-2], (b[-1] + 1) & 0xFF]), lambda s: records(s, random.Random(9)))
+    red(img, lst, "a station's price variation", r"mov ah, STN_NVARY \* 2 \+ 1", "st_iprice",
+        lambda b: b[:-1] + bytes([b[-1] + 2]),
+        lambda s: [market(s, c, "lo", random.Random(5)) for c in cs[::4]])
     red(img, lst, "the fit's fee", r"mov cx, STN_NSWPCT", "st_fentry",
         lambda b: b[:-2] + bytes([b[-2] + 1, b[-1]]),
         lambda s: [outfit(s, c, "lo", random.Random(3)) for c in cs[2::5]])

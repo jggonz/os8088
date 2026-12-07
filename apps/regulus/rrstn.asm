@@ -660,6 +660,10 @@ st_first:
 
 ; the station's keys: the menu, or (SELL) the cells
 st_kstn:
+    cmp byte [st_foc], FOC_MKT
+    jne .k1
+    jmp st_kmkt
+.k1:
     cmp byte [st_foc], FOC_SLOT
     jb .k0
     jmp st_kout
@@ -730,6 +734,14 @@ st_kstn:
     call st_cell
     jmp short .redo
 .e1:
+    cmp al, M_BUY               ; BUY: the market's page and its cursor
+    jne .e5
+    mov byte [st_pg], PG_MARKET
+    mov byte [st_foc], FOC_MKT
+    mov byte [st_mcur], 0
+    call st_right
+    jmp st_orows
+.e5:
     cmp al, M_OUTFIT            ; OUTFIT: its page, the slots' focus
     jne .e2
     mov byte [st_pg], PG_OUTFIT
@@ -2064,6 +2076,11 @@ st_pop:
 ; service's, a SELL of the cursor's stack); CF=1 none (rrship.stn_entry)
 st_new:
     mov al, [st_sel]
+    cmp byte [st_foc], FOC_MKT  ; BUY's: its row's
+    jne .o
+    call st_mentry
+    jmp short .n
+.o:
     cmp al, M_OUTFIT            ; OUTFIT's form: its row's
     jne .s
     cmp byte [st_foc], FOC_FORM
@@ -2482,9 +2499,14 @@ st_ent:
     mov si, st_s_nomkt
     test byte [st_svc], RRSS_MARKET
     jnz .why
-    mov si, st_s_nomkty
-    cmp al, M_BUY
+    mov si, st_s_nosale         ; BUY: the market's page, if it sells
+    cmp al, M_BUY               ; anything
+    jne .sl
+    cmp byte [st_stkn], 0
     je .why
+    mov si, st_s_dmkt
+    jmp .live
+.sl:
     mov si, st_s_dchoose
     jmp .live
 .rep:
@@ -4423,6 +4445,276 @@ st_kout:
     ret
 
 ; =============================================================================
+; THE MARKET (REGULUS-SPEC 19.18.7; rrship.item_price, sell_price,
+; market_entry, market_take, market_page - NORMATIVE): BUY a unit from the
+; station's stock at its price into the hold; SELL at what the station pays
+; =============================================================================
+PG_MARKET   equ 4
+FOC_MKT     equ 5
+
+; st_iprice - BL = an item (its variation's), AX = a value -> AX = what
+; this station asks: max(1, value x (level + its variation) / 100)
+st_iprice:
+    push cx
+    push dx
+    push ax
+    mov al, bl
+    xor ah, ah
+    mov dx, 40503
+    mul dx
+    xor ax, [st_sseed]
+    mov dx, 25173
+    mul dx
+    add ax, 13849
+    mov al, ah                  ; d, the draw: -vary..+vary is d x 25 >> 8
+    mov ah, STN_NVARY * 2 + 1   ; less vary
+    mul ah
+    mov al, ah
+    xor ah, ah
+    sub ax, STN_NVARY
+    add ax, [st_lvl]
+    mov cx, ax
+    pop ax
+    mul cx
+    mov cx, 100
+    div cx
+    or ax, ax
+    jnz .x
+    inc ax
+.x:
+    pop dx
+    pop cx
+    ret
+
+; st_sunit - BL = an item in the hold -> AX = what this station pays for a
+; unit: its price x sell / 100 (an instance's as its bare item's, at its
+; value). Keeps BX
+st_sunit:
+    push bx
+    call st_item
+    mov ax, [si + 18]
+    cmp bl, STN_NIARM
+    jb .p
+    mov bl, [st_ibase]
+.p:
+    call st_iprice
+    push dx
+    mov dx, STN_NSELL
+    mul dx
+    mov bx, 100
+    div bx
+    pop dx
+    pop bx
+    ret
+
+; st_hfind - AL = an item -> CF=1 the hold takes no unit of it; else BX =
+; the cell's word offset (rrship.hold_put of one: a stack of it with room,
+; else the first usable empty cell)
+st_hfind:
+    mov [st_t1], al
+    mov bl, al
+    call st_item
+    mov ah, [si + 14]           ; (its stack)
+    mov [st_t2], ah
+    xor cx, cx
+.a:
+    call .use
+    jc .an
+    cmp al, [st_t1]
+    jne .an
+    cmp ah, [st_t2]
+    jb .hit
+.an:
+    inc cx
+    cmp cx, 32
+    jb .a
+    xor cx, cx
+.b:
+    call .use
+    jc .bn
+    or al, al
+    jz .hit
+.bn:
+    inc cx
+    cmp cx, 32
+    jb .b
+    stc
+    ret
+.hit:
+    mov bx, cx
+    shl bx, 1
+    clc
+    ret
+.use:                           ; cell CX: CF=1 not usable; AX its (item, n)
+    mov al, cl
+    call st_inmask
+    cmc
+    jc .ux
+    mov al, cl
+    jmp st_cellat
+.ux:
+    ret
+
+; st_mentry - the market's row [st_mcur] (rrship.market_entry) -> [st_eok],
+; its line in st_fwb, NEW
+st_mentry:
+    xor ax, ax
+    mov [st_eok], al
+    mov [st_enf], al
+    mov [st_enw], al
+    mov word [st_ewhy], st_fwb
+    mov byte [st_db], 0
+    mov bl, [st_mcur]
+    xor bh, bh
+    mov bl, [st_stk + bx]
+    mov [st_fitem], bl
+    call st_item
+    mov ax, [si + 18]
+    call st_iprice
+    mov [st_ffee], ax
+    mov cx, ax
+    call st_canpay
+    jnc .r
+    mov si, st_s_need
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp short .t
+.r:
+    mov al, [st_fitem]
+    call st_hfind
+    mov si, st_s_hfull
+    jc .t
+    mov si, st_s_buy1
+    call st_dcat
+    mov bl, [st_fitem]
+    call st_item
+    mov cx, 10
+    call st_dcatn
+    call st_dsp
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    call st_dcat
+    mov byte [st_eok], 1
+    mov byte [st_enw], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    sub ax, [st_ffee]
+    sbb dx, 0
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    jmp short .w
+.t:
+    call st_dcat
+.w:
+    mov si, st_db
+    mov di, st_fwb
+.c:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .c
+    ret
+
+; st_mline - BUY's row [st_t3] (rrship.market_page): FOR SALE and CR, then
+; an item and its price, the cursor's marked
+st_mline:
+    mov ax, [st_t3]
+    or ax, ax
+    jnz .r
+    mov si, st_s_forsale
+    call st_dcat
+    call st_lput
+    mov si, st_s_cr2
+    call st_rput
+    jmp short .x
+.r:
+    dec ax
+    cmp al, [st_stkn]
+    jae .x
+    mov [st_fri], al
+    mov bl, al
+    xor bh, bh
+    mov bl, [st_stk + bx]
+    push bx
+    call st_dsp
+    call st_item
+    mov cx, 10
+    call st_dcatn
+    call st_lput
+    call st_dclr
+    pop bx
+    call st_item
+    mov ax, [si + 18]
+    call st_iprice
+    call st_dnumw
+    mov si, st_db
+    call st_rput
+    mov al, [st_fri]
+    cmp al, [st_mcur]
+    jne .x
+    mov byte [st_tb], '>'
+    mov bx, 10
+.cu:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jnz .cu
+.x:
+    xor al, al
+    ret
+
+; st_kmkt - BUY's keys: Up, Down; Enter buys a unit; Esc to the menu
+st_kmkt:
+    cmp al, 27
+    jne .e
+    mov byte [st_foc], 0
+    jmp st_orows
+.e:
+    cmp al, 0Dh
+    jne .a
+    call st_mentry
+    cmp byte [st_eok], 0
+    je .x
+    mov al, [st_fitem]          ; BOUGHT: the bank, a unit into the hold
+    call st_hfind
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [st_fitem]
+    mov [es:RRST_RUN + RRRN_HOLD + bx], al
+    inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    mov ax, [st_enew]
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov ax, [st_enew + 2]
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    call st_pstat
+    call st_title
+    call st_panel
+    jmp st_orows
+.a:
+    call st_arrow
+    mov ah, [st_mcur]
+    cmp al, 'u'
+    je .u
+    cmp al, 'd'
+    jne .x
+    inc ah
+    cmp ah, [st_stkn]
+    jae .x
+    jmp short .m
+.u:
+    or ah, ah
+    jz .x
+    dec ah
+.m:
+    mov [st_mcur], ah
+    jmp st_orows
+.x:
+    ret
+
+; =============================================================================
 ; REPAIR AND SELL (rrship.repair, rrship.sell)
 ; =============================================================================
 
@@ -4614,9 +4906,10 @@ st_sval:
     call st_item
     test byte [si + 15], ITF_MISSION | ITF_KEEP
     jnz .no
-    mov al, ah
-    xor ah, ah
-    mul word [si + 18]
+    mov cl, ah                  ; the stack at what THIS station pays a unit
+    call st_sunit               ; (rrship.sell_price)
+    xor ch, ch
+    mul cx
     mov es, [rr_ctx + RRC_STATE]
     add ax, [es:RRST_RUN3 + RRR3_CREDITS]
     adc dx, [es:RRST_RUN3 + RRR3_CREDITS + 2]
@@ -5025,8 +5318,15 @@ st_detail:
     call st_dcat
     jmp .put
 .stn:
-    mov al, [st_sel]            ; SELL on a cell: its line; OUTFIT's; else
-    cmp al, M_OUTFIT            ; the entry's (st_ent: a fact, or a price)
+    mov al, [st_sel]            ; SELL on a cell: its line; BUY's, OUTFIT's;
+    cmp byte [st_foc], FOC_MKT  ; else the entry's (st_ent: a fact, or a
+    jne .so                     ; price)
+    call st_mentry
+    mov word [st_db], ' '
+    mov si, st_fwb
+    jmp .why
+.so:
+    cmp al, M_OUTFIT
     jne .s0
     cmp byte [st_foc], FOC_SLOT
     jb .s0
@@ -5146,7 +5446,7 @@ st_dsell:
     call st_dsp
     call st_dname
     call st_dsp
-    call st_dval
+    call st_dsval
     mov si, st_s_cr2
     jmp st_dcat
 
@@ -5156,6 +5456,13 @@ st_dname:
     call st_item
     mov cx, 10
     jmp st_dcatn
+st_dsval:                       ; ...SELL's: what this station pays for it
+    mov bl, [st_t3]
+    call st_sunit
+    mov cl, [st_t3 + 1]
+    xor ch, ch
+    mul cx
+    jmp st_dnum32
 st_dval:
     mov bl, [st_t3]
     call st_item
@@ -5225,7 +5532,11 @@ st_foot:
     mov si, st_s_fsell
     cmp byte [st_foc], FOC_SLOT
     jb .f
+    mov si, st_s_fmkt
+    cmp byte [st_foc], FOC_MKT
+    je .f
     mov si, st_s_fpick
+    cmp byte [st_foc], FOC_SLOT
     je .f
     call st_fsel
     mov si, st_s_fbuy
@@ -5288,9 +5599,13 @@ st_right:
     inc word [st_t3]
     jmp short .l
 .x:
+    cmp byte [st_pg], PG_MARKET
+    je .m
     cmp byte [st_pg], PG_SHIP
     jne st_prule
     jmp st_outl
+.m:
+    ret
 
 
 st_nbr:                         ; -> AX = the right part's text rows
@@ -5320,6 +5635,8 @@ st_prow:
     je .r7
     cmp byte [st_pg], PG_PARTS
     jb .h
+    cmp byte [st_pg], PG_OUTFIT
+    ja .h
     mov al, [st_nsl]
     dec ax
     cmp al, [st_t3]
@@ -5504,8 +5821,12 @@ st_pgline:
     jmp st_ppline
 .o:
     cmp byte [st_pg], PG_OUTFIT
-    jne .ship
+    jne .mk
     jmp st_opline
+.mk:
+    cmp byte [st_pg], PG_MARKET
+    jne .ship
+    jmp st_mline
 .ship:
     call st_fit
     call st_nbr
@@ -8052,7 +8373,12 @@ st_s_fpick: db 'ENTER:PICK ESC:MENU', 0
 st_s_fbuy:  db 'ENTER:BUY ESC:BACK', 0
 st_s_ffit:  db 'ENTER:FIT ESC:BACK', 0
 st_s_dout:  db 'ENTER: FIT AND UPGRADE', 0
-st_s_nomkty: db 'NO MARKET HERE YET', 0
+st_s_nosale: db 'NOTHING FOR SALE', 0
+st_s_dmkt:  db 'ENTER: SEE THE MARKET', 0
+st_s_forsale: db 'FOR SALE', 0
+st_s_buy1:  db 'BUY 1 ', 0
+st_s_hfull: db 'HOLD FULL', 0
+st_s_fmkt:  db 'ENTER:BUY ESC:MENU', 0
 st_s_noarm: db 'NO MUNITIONS HERE', 0
 st_s_nofuel: db 'NO FUEL HERE', 0
 st_s_noout: db 'NO OUTFITTER HERE', 0
@@ -8303,7 +8629,8 @@ st_irec     equ st_iups + 2
 st_fwb      equ st_irec + STN_ITEMSZ ; 32: a form row's line (st_fentry)
 st_fr       equ st_fwb + 32     ; ST_FRMAX x 2: the form's rows
 st_fen      equ st_fr + ST_FRMAX * 2 ; dw the fitted ship's energy (st_fit)
-st_fsv      equ st_fen + 2      ; 640: the foot strip's pixels (st_fxfer)
+st_mcur     equ st_fen + 2      ; db BUY's cursor (a row of the stock)
+st_fsv      equ st_mcur + 2     ; 640: the foot strip's pixels (st_fxfer)
 st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons

@@ -14575,3 +14575,29 @@ for the lane that builds the dock's LAUNCH (H7) and F1:
 - **The SAVE** stays where it is (the existing save points, and the dock's
   leaving when H7 builds it); STN writes no disk (a transfer is ~400 ms an
   `int 13h` call).
+
+#### 19.18.7 The market: BUY and SELL
+
+No supply or demand (the owner's "keep the model small"): an item's price
+at a station is its VALUE (the item table's, 19.4) at the station's level
+and its own variation (19.18.1, `item_price`), and what the station pays
+is `sell`% of that (`sell_price`; an UPGRADED INSTANCE priced as its bare
+item at its value - the bare one's and half its upgrades'). Selling the
+same goods at another station is the trade there is.
+
+**BUY** (live where the station has a market and stocks something; `NO
+MARKET HERE`, `NOTHING FOR SALE` greyed) puts the MARKET's page on the
+right (`market_page`): `FOR SALE` and `CR`, then a row an item of the
+station's stock - the goods, a weapon or two, a utility or two (19.18.1) -
+its name and its price here, the cursor's marked. Enter buys ONE unit
+(`market_take`) into the hold by `hold_put` (a stack of it with room,
+else the first usable empty cell); refused with the fact `NEED 312CR` or
+`HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
+`ENTER:BUY ESC:MENU`; Esc back to the menu. A weapon or utility bought is
+an item in the hold, fitted by OUTFIT for its fee. A buy hands FLT the
+hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
+
+**SELL** (19.14's, now at the station's price): the hold's grid, a stack
+at a time, `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
+SALE`; an instance sold frees its ARMOURY entry. In flight the detail
+line's value is the item's own (no station there).
