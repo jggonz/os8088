@@ -61,7 +61,7 @@ SHIPS = {"FIGHTER": 0, "GUNSHIP": 1, "RAIDER": 2,     # RRMDL_*, and (RR_ABI
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
-MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 47) less the loader's room (rr_artld;
+MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 54) less the loader's room (rr_artld;
                         # regulus.asm RR_TEXT_MAX); the console form's
                         # save-under lies above it (rrnavp.inc NVP_SAVE), and
                         # NAV's expansion buffer (18.9) in the loader's room's

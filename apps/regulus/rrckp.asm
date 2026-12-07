@@ -40,6 +40,12 @@ ck_hdr:
     db 'RR', CK_LETTER, 1                   ; rr_assld's mark
     dw ck_end                               ; RRA_SIZE: the part's bytes
     dw ck_main                              ; CK_ENTRY's offset (RRCK_ENTRY)
+ck_pdue:    dw 0, 0                         ; RRCK_POLL: the spine's sound-due
+ck_psvc:    dw 0, 0                         ; word (segment 0: none) and RRSV's
+                                            ; entry, written before every call
+%if (ck_pdue - ck_hdr) != RRCK_POLL
+ %error "the poll's words are at RRCK_POLL"
+%endif
 
 ; per format: dw w, h, stride, banks-1 (mask), db bank shift, x shift, bpp,
 ; tile bytes, tile row bytes, planes, view x0b, x1b (bytes), dw view y0, y1,
@@ -310,8 +316,10 @@ ck_rep:
     ret
 
 ; ck_one - SI -> one op (RECT, SPANS, RUNS, PATH, RECTS, TRAP), drawn with
-; (ck_ox, ck_oy) added -> SI past it
+; (ck_ox, ck_oy) added -> SI past it. The sound is polled first: no op is
+; longer than a few rate periods
 ck_one:
+    call ck_poll
     lodsb
     cmp al, 1
     je ck_rect
@@ -453,6 +461,30 @@ ck_rows:                                    ; CX rows of [ck_x0, ck_x1] in AL
     pop cx
     loop .r
     pop si
+    ret
+
+; ck_poll - THE SOUND SERVICE POINT from the composer's loops (REGULUS-SPEC
+; 14.2, the spine's RR_SNDPOLL): RRSV_SNDPOLL when the spine's sound-due word
+; says a rate period is owed, else two compares; nothing at all with no
+; spine (tools/rrckemu.py: the words are 0). Keeps every register, the flags
+; lost
+ck_poll:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
+    cmp word [ck_pdue + 2], 0
+    je .x
+    push es
+    push bx
+    les bx, [ck_pdue]
+    cmp word [es:bx], 0
+    pop bx
+    pop es
+    je .x
+    push ax
+    push word [ck_pdue + 2]                 ; (the spine's DS, for its RETF 2)
+    mov ah, RRSV_SNDPOLL
+    call far [ck_psvc]
+    pop ax
+.x:
     ret
 
 ; ck_mtile - SI -> [ck_m]'s tile (this plane's), the ship's slots resolved
@@ -879,6 +911,7 @@ ck_enc:
     mov es, [ck_card]
     mov word [ck_y], 0
 .row:
+    call ck_poll                            ; (a row: the sound keeps time)
     mov ax, [ck_y]
     cmp ax, [ck_f + CKF_H]
     jb .r0

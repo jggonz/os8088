@@ -609,21 +609,24 @@ vid_hud:
     clc
     retf
 
-; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form owns the
-; lower console's blocks (REGULUS-SPEC 17.12) the round robin counts the
-; last RP_NBLOCK instruments - the blocks' - out, and starts again on every
-; page; NAV puts the blocks' pixels back as they were before it gives them
-; back, so the caches stay true
+; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form - the
+; COMPACT SCAN - owns the lower console's right block (REGULUS-SPEC 17.12)
+; the round robin counts the last RP_NBLOCK instruments - the block's - out,
+; and the urgent pass its last RP_NUNDER (WARN and LOCK lie under it too),
+; and starts again on every page; NAV puts the block's pixels back as they
+; were before it gives it back, so the caches stay true - and the urgent
+; ones are looked at again at once (a lock that came meanwhile)
 vid_cons:
     mov [vid_cown], al
+    mov byte [vid_upend], 7
     mov si, [vid_ph]
     mov al, [si + RPH_NINST]
     mov ah, [si + RPH_NURG]
     cmp byte [vid_cown], 0
     je .s
     sub al, RP_NBLOCK
-    dec ah                          ; (the ROUTING, the last urgent one, lies
-.s:                                 ; under the form too: it waits for it)
+    sub ah, RP_NUNDER
+.s:
     mov [vid_nurg], ah
     mov [vid_ni], al
     xor al, al
@@ -823,16 +826,17 @@ vid_dfl:                            ; (vid_follow's door: no derive there)
     cmp byte [vid_cown], 0
     je .o
 .o2:
-    mov byte [vid_dfm], 1           ; (...and the ROUTING, the last urgent
-.o:                                 ; one, lies under it too: 13.3)
+    mov byte [vid_dfm], 1           ; (...and WARN and LOCK, the last urgent
+.o:                                 ; ones, lie under it too: 13.3)
 .l:
     cmp byte [vid_dfm], 0
     je .k1
-    cmp byte [si + RPI_SRC], TS_ROUTE
-    jne .k1
     cmp byte [si + RPI_TYPE], IT_TEXT
     jb .k1
-    jmp short .kn
+    cmp byte [si + RPI_SRC], TS_WARN
+    je .kn
+    cmp byte [si + RPI_SRC], TS_LOCK
+    je .kn
 .k1:
     push cx
     push si
@@ -875,6 +879,15 @@ vid_kbar:
     mov al, [si + RPI_SRC]
     xor ah, ah
     mov di, ax
+    cmp di, VIV_DV + 12             ; THE SHARED GAUGE (RR_ABI 45, 13.3.1):
+    jb .na                          ; RRSX_GVAL against 255, empty with no
+    mov dx, 255                     ; source
+    xor ax, ax
+    cmp [vid_iv + VIV_X + RRSX_GAUGE], al
+    je .p
+    mov al, [vid_iv + VIV_X + RRSX_GVAL]
+    jmp short .p
+.na:
     cmp di, VIV_DV + 4              ; THE ARMOUR GAUGES (RR_ABI 41): a rating
     jb .w                           ; byte of RRSX against ARMOUR_MAX - fixed
     mov dx, RP_ARMMAX               ; for now; an armour that degrades would
@@ -1179,6 +1192,12 @@ vid_ktext:
     jne .n4
     jmp vid_kfps
 .n4:
+    cmp al, TS_GAUGE                ; THE SHARED GAUGE's label (13.3.1): its
+    jne .n4s                        ; source, the key
+    mov al, [vid_iv + VIV_X + RRSX_GAUGE]
+    xor ah, ah
+    jmp .key
+.n4s:
     cmp al, TS_CRED                 ; THE STATUS STRIP (13.2): credits, the
     jb .n4r                         ; system and the place, cargo
     mov cl, al
@@ -1297,7 +1316,7 @@ vid_format:
     je .c7
     cmp al, RRMDL_COUNT
     jb .nm7
-    mov si, vid_s_none              ; (RR_ABI 47) a ship hull of the PROPS
+    mov si, vid_s_none              ; (RR_ABI 54) a ship hull of the PROPS
     sub al, RRP_SHIP0 - RRMDL_COUNT ; (RRP_SHIP0 up) after R3D's own four;
     cmp al, RRMDL_COUNT             ; any other id '-------'
     jb .c7
@@ -1344,6 +1363,19 @@ vid_format:
     rep movsb
     ret
 .f3:
+    cmp cl, TS_GAUGE                ; the gauge's label: JMP DRW HOT HOT CHG
+    jne .f3s                        ; (RRGA_*), blank with none
+    dec ax
+    cmp ax, RRGA_CHG
+    jae .rx
+    mov ah, 3
+    mul ah
+    add ax, vid_s_gauge
+    mov si, ax
+    movsw
+    movsb
+    ret
+.f3s:
     cmp cl, TS_CRED
     jb .f4
     jmp vid_fstrip
@@ -1649,7 +1681,7 @@ vid_dec32:
     pop si
     ret
 
-; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F12, RRDF_FPS in the spine's
+; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F7, RRDF_FPS in the spine's
 ; debug block: 13.2): "nn.n" while on; turned off, the metal under its cells
 ; put back from the save taken before the first draw (vid_fpsio), on every
 ; page (each page's cache: RPC_D 1 = this page shows it)
@@ -2269,6 +2301,25 @@ vid_follow:
     mov al, [vid_fdo]
     cmp al, 0FFh
     je .x
+    push es                         ; THE COMPACT SCAN put up since the
+    mov es, [rr_ctx + RRC_SCENE]    ; leader's pass (NAV's frame, between
+    cmp byte [es:RRSI + RRSI_CONS], 0   ; the two): an instrument under it
+    pop es                          ; is not replayed over it - the
+    je .r                           ; Hercules' PWR over a scan (2026-12-07)
+    mov si, [vid_ph]
+    mov ah, [si + RPH_NURG]
+    cmp al, ah
+    jae .b                          ; (an urgent one: WARN and LOCK are the
+    sub ah, RP_NUNDER               ; last RP_NUNDER)
+    cmp al, ah
+    jae .x
+    jmp short .r
+.b:
+    mov ah, [si + RPH_NINST]
+    sub ah, RP_NBLOCK
+    cmp al, ah
+    jae .x
+.r:
     mov ah, RPI_SIZE
     mul ah
     add ax, [vid_ib]
@@ -2438,7 +2489,7 @@ vid_s_none: db '-------'
 vid_s_debris: db 'DEBRIS '         ; (7 cells, as vid_s_none: 13.5.1)
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
             db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE '
-            db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 47)
+            db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 54)
 %if ($ - vid_names) != (RRMDL_COUNT + RRP_NSHIP) * 7
  %error "vid_names: one 7-cell name per RRMDL_* and per ship hull"
 %endif
@@ -2456,6 +2507,7 @@ vid_m8:     db 'TARGET SHIELDS DOWN', 0
 vid_m9:     db 'TARGET RUNNING', 0
 vid_m10:    db 'CONTACT FADING', 0
 vid_s_lock: db 'LOCK'
+vid_s_gauge: db 'JMPDRWHOTHOTCHG'  ; RRGA_JMP .. RRGA_CHG (13.3.1)
 vid_s_wmsl: db 'MSL!'
 vid_s_wlck: db 'LKD!'
 %ifdef VIDB_HERC                    ; THE ROUTING's cells (TS_ROUTE), and

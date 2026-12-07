@@ -477,6 +477,7 @@ rg_galaxy:
     mov [RG_SEED], ax
     mov byte [G_TRY], 0
 .att:
+    RG_SNDPOLL                  ; (an attempt: the sound keeps time, 14.2)
     inc byte [G_TRY]
     call g_att
     call g_chk
@@ -598,6 +599,7 @@ g_att:
     mov al, [G_N]
     mov [G_K], al
 .pr:
+    RG_SNDPOLL                  ; (a node of the tree: the sound keeps time)
     mov ax, 0FFFFh              ; u = the least best not in the tree
     mov dx, ax
     xor bx, bx
@@ -676,6 +678,7 @@ g_att:
     mov byte [G_NC], 0
     mov byte [G_I], 0
 .c1:
+    RG_SNDPOLL                  ; (a row of pairs: the sound keeps time)
     mov al, [G_I]
     inc ax
     mov [G_J], al
@@ -760,6 +763,7 @@ g_att:
 .tr:                            ; each tried: free gates, the odds, no
     mov byte [G_M], 0           ; crossing, no node passed
 .t1:
+    RG_SNDPOLL                  ; (a candidate: the sound keeps time)
     mov bl, [G_M]
     cmp bl, [G_NC]
     jae .t9

@@ -55,6 +55,35 @@ STEPS = [
     ("TITLE again (Esc)", [], "Escape"),
     ("RESULT opens", [], "mode:RESULT"),
 ]
+if os.environ.get("RRSHLSTEPS") == "title":     # (15.9: the front screen's
+    STEPS = [                                   # keys; the glass pass ends
+        ("OPTIONS opens", [], "KeyO"),          # on the title)
+        ("TITLE opens (Esc)", [], "Escape"),
+        ("TITLE: Down", [], "ArrowDown"),
+        ("TITLE: Up", [], "ArrowUp"),
+        ("TITLE: 2 (a slot)", [], "Digit2"),
+        ("TITLE: D (an empty slot)", [], "KeyD"),
+        ("TITLE: X (the hint back)", [], "KeyX"),
+        ("TITLE: 1 (a slot)", [], "Digit1"),
+    ]
+elif os.environ.get("RRSHLSTEPS") == "pages":  # (15.9.7: the other pages,
+    STEPS = [                                   # reached from the front
+        ("OPTIONS opens", [], "KeyO"),          # screen as it is now)
+        ("OPTIONS: Down", [], "ArrowDown"),
+        ("OPTIONS: Right (a value)", [], "ArrowRight"),
+        ("OPTIONS: Left (back)", [], "ArrowLeft"),
+        ("OPTIONS: Up", [], "ArrowUp"),
+        ("TITLE opens (Esc)", [], "Escape"),
+        ("NEW RUN opens (Enter)", [], "Enter"),
+        ("NEW RUN: a digit", [], "Digit5"),
+        ("TITLE (Esc)", [], "Escape"),
+        ("SETUP opens (QUICK SKIRMISH)", ["ArrowDown"], "Enter"),
+        ("SETUP: Down", [], "ArrowDown"),
+        ("SETUP: Right (a ship)", [], "ArrowRight"),
+        ("SETUP: Left (back)", [], "ArrowLeft"),
+        ("SETUP: Up", [], "ArrowUp"),
+        ("RESULT opens", [], "mode:RESULT"),
+    ]
 NFR = 6
 
 

@@ -231,9 +231,8 @@ SCV SC_fd, 2                        ; and it; D = trange + c.z (rrsim fd_roll)
 %if FTH_N != RRSA_MAX
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
-%if SCN > RR_STATE_KB * 1024
- %error "FLT's scratch runs past STATE"
-%endif
+; (FLT's scratch end is where STATE ends: tools/rrbudget.py derives STATE's
+; KB from these SCV lines, RR_ABI 53, REGULUS-SPEC 2.1 - no line to keep)
 
 fl_info:
     mov ax, FL_VER
@@ -2029,21 +2028,13 @@ fl_armour:
     ret
 
 ; fl_spierce - rrsim slot_pierce: BX -> a slot, SI -> its owner's stat
-; block -> SC_pierce: a missile its owner's first MISSILE mount's pierce, a
-; bolt the first BOLT mount's (19.2.1). Clobbers AX
+; block -> SC_pierce: its MOUNT's pierce (RR_SIMVER 25: the slot's flags
+; bit 6, FFK_MOUNT1; 23's took the first mount of its kind). Clobbers AH
 fl_spierce:
-    mov al, FWK_BOLT
-    test byte [bx + FSB_flags], FFK_MSL
-    jz .k
-    mov al, FWK_MSL
-.k:
     mov ah, [si + FSS_w + FSW_pierce]
-    cmp al, [si + FSS_w + FSW_kind]
-    je .p
+    test byte [bx + FSB_flags], FFK_MOUNT1
+    jz .p
     mov ah, [si + FSS_w + FSW_SIZE + FSW_pierce]
-    cmp al, [si + FSS_w + FSW_SIZE + FSW_kind]
-    je .p
-    xor ah, ah
 .p:
     mov [SC_pierce], ah
     ret
@@ -2414,7 +2405,9 @@ fl_cone:
 ; missile, by 3, on the enemy as step 9 saw it (SC_px, SC_py, SC_pz, SC_r)
 fl_pseek:
     mov si, FS_pstat + FSS_w + FSW_SIZE
-    cmp byte [si + FSW_kind], FWK_MSL
+    mov al, [si + FSW_kind]
+    and al, FWK_MASK
+    cmp al, FWK_MSL
     jne .no
     cmp byte [FS_pammo + 1], 0
     je .no
@@ -2423,17 +2416,19 @@ fl_pseek:
     shr ax, 1
     cmp [SC_r], ax
     jae .no
-    mov al, [si + FSW_lead]
+    mov al, [si + FSW_lead]         ; (RR_SIMVER 25: the cone is the low
+    and al, 15                      ; nibble, the turn the high)
     mov si, SC_px
     call fl_cone
     jnc .no
-    mov al, [FS_plock]
-    cmp al, FLOCK_T
+    mov al, [FS_plock]              ; to the missile's own LOCK (its `area`)
+    mov ah, [FS_pstat + FSS_w + FSW_SIZE + FSW_area]
+    cmp al, ah
     jae .x
     add al, 3
-    cmp al, FLOCK_T
+    cmp al, ah
     jb .s
-    mov al, FLOCK_T
+    mov al, ah
     or word [SC_ev2], FEV2_LOCK
 .s:
     mov [FS_plock], al
@@ -2446,7 +2441,9 @@ fl_pseek:
 ; fl_eseek - rrsim enemy_seek(): phase 2, the enemy's lock on the player (T)
 fl_eseek:
     mov si, FS_estat + FSS_w + FSW_SIZE
-    cmp byte [si + FSW_kind], FWK_MSL
+    mov al, [si + FSW_kind]
+    and al, FWK_MASK
+    cmp al, FWK_MSL
     jne .no
     cmp byte [FS_eammo + 1], 0
     je .no
@@ -2456,16 +2453,18 @@ fl_eseek:
     cmp [FS_range], ax
     jae .no
     mov al, [si + FSW_lead]
+    and al, 15
     mov si, FS_T
     call fl_cone
     jnc .no
     mov al, [FS_elock]
-    cmp al, FLOCK_T
+    mov ah, [FS_estat + FSS_w + FSW_SIZE + FSW_area]
+    cmp al, ah
     jae .x
     add al, 3
-    cmp al, FLOCK_T
+    cmp al, ah
     jb .s
-    mov al, FLOCK_T
+    mov al, ah
     or word [SC_ev2], FEV2_ELOCK
 .s:
     mov [FS_elock], al
@@ -2592,6 +2591,7 @@ fl_pfire:
 .x:
     ret
 .ok:
+    and al, FWK_MASK                ; (RR_SIMVER 25: the engine's kind)
     cmp al, FWK_BEAM
     jne .bolt
     mov al, [si + FSW_cool]
@@ -2638,7 +2638,10 @@ fl_pfire:
     xor al, al
     add ax, [FS_pspeed]
     mov [SC_vel + 4], ax
-    xor al, al                      ; the player's
+    mov ax, di                      ; the player's, its MOUNT in bit 6
+    sub al, FS_pcool & 0FFh         ; (FFK_MOUNT1, RR_SIMVER 25)
+    ror al, 1
+    ror al, 1
     push di
     call fl_spawn
     pop di
@@ -2652,7 +2655,8 @@ fl_pfire:
     or word [SC_ev], FEV_P_BOLT
     ret
 .msl:
-    cmp byte [FS_plock], FLOCK_T    ; a missile needs the lock
+    mov al, [FS_plock]              ; a missile needs the lock (its own)
+    cmp al, [si + FSW_area]
     jae .ml
     or word [SC_ev2], FEV2_NOLOCK
     ret
@@ -2664,7 +2668,7 @@ fl_pfire:
     xor al, al
     add ax, [FS_pspeed]
     mov [SC_vel + 4], ax
-    mov al, FFK_MSL
+    mov al, FFK_MSL | FFK_MOUNT1
     mov dl, [si + FSW_life]
     mov dh, [si + FSW_dmg]
     call fl_spawnx
@@ -2839,10 +2843,24 @@ fl_bolts:
 .x:
     ret
 .fuse:                              ; AL = the target's hit radius: a
-    test byte [bx + FSB_flags], FFK_MSL ; missile's fuse is MSL_FUSE, not
-    jz .fx                          ; fl_bhit's BOLT_FUSE
-    add al, FMSL_FUSE - FBOLT_FUSE
-.fx:
+    test byte [bx + FSB_flags], FFK_MSL ; missile's fuse is MSL_FUSE, a
+    jz .fb                          ; bolt's its MOUNT's `area` (RR_SIMVER
+    add al, FMSL_FUSE - FBOLT_FUSE  ; 25), each less fl_bhit's BOLT_FUSE
+    ret
+.fb:
+    push si
+    mov si, FS_pstat + FSS_w + FSW_area
+    test byte [bx + FSB_flags], FFK_ENEMY
+    jz .fo
+    mov si, FS_estat + FSS_w + FSW_area
+.fo:
+    test byte [bx + FSB_flags], FFK_MOUNT1
+    jz .fm
+    add si, FSW_SIZE
+.fm:
+    add al, [si]
+    sub al, FBOLT_FUSE
+    pop si
     ret
 .dec:                               ; a missile chasing a flare: the flare
     mov cl, FFK_FSHIFT
@@ -3700,6 +3718,7 @@ fl_efire:
     cmp byte [di + FS_eammo - FS_ecool], 0
     je .nx
 .am:
+    and dl, FWK_MASK                ; (RR_SIMVER 25: the engine's kind)
     cmp dl, FWK_MSL
     je .msl
     push si                         ; a bolt or a beam: the player in the
@@ -3708,7 +3727,9 @@ fl_efire:
     call fl_cone
     pop si
     jnc .nx
-    cmp byte [si + FSW_kind], FWK_BOLT
+    mov al, [si + FSW_kind]         ; (masked: RR_SIMVER 25)
+    and al, FWK_MASK
+    cmp al, FWK_BOLT
     je .bolt
     jmp .beam
 .nx:
@@ -3718,8 +3739,9 @@ fl_efire:
     jb .l
     xor ax, ax
     ret
-.msl:                               ; the lock, then ONE DRAW under msl_ch
-    cmp byte [FS_elock], FLOCK_T
+.msl:                               ; the lock (its own), then ONE DRAW
+    mov al, [FS_elock]              ; under msl_ch
+    cmp al, [si + FSW_area]
     jb .nx
     call fl_draw
     cmp al, [FS_prof + FSP_msl_ch]
@@ -3737,7 +3759,7 @@ fl_efire:
     call fl_rlen
     call fl_aimv
     mov word [SC_spos], FS_P
-    mov al, FFK_ENEMY | FFK_MSL
+    mov al, FFK_ENEMY | FFK_MSL | FFK_MOUNT1
     mov dl, [si + FSW_life]
     mov dh, [si + FSW_dmg]
     call fl_spawnx
@@ -3794,7 +3816,11 @@ fl_efire:
     call fl_rlen
     call fl_aimv
     mov word [SC_spos], FS_P
-    mov al, FFK_ENEMY
+    mov ax, di                      ; the enemy's, its MOUNT in bit 6
+    sub al, FS_ecool & 0FFh         ; (FFK_MOUNT1, RR_SIMVER 25)
+    ror al, 1
+    ror al, 1
+    or al, FFK_ENEMY
     call fl_spawn
     pop di
     jc .nx
@@ -3953,6 +3979,19 @@ fl_slots:
  %assign FLN FLN + 1
 %endrep
 
+; fl_lockt - rrsim lock_t(): SI -> an alt mount -> AH = the count its seeker
+; locks at - a missile's own (its `area`, RR_SIMVER 25), else LOCK_T.
+; Keeps the rest
+fl_lockt:
+    mov ah, [si + FSW_kind]
+    and ah, FWK_MASK
+    cmp ah, FWK_MSL
+    mov ah, FLOCK_T
+    jne .x
+    mov ah, [si + FSW_area]
+.x:
+    ret
+
 ; fl_mwpn - BX -> a missile -> SI -> its owner's alt mount (its speed)
 fl_mwpn:
     mov si, FS_pstat + FSS_w + FSW_SIZE
@@ -4043,7 +4082,11 @@ fl_mturn:
     xor al, al
     cmp bp, FMSL_QTERM
     jae .tm                         ; terminal: a full re-aim
-    mov cl, FMSL_TURN
+    mov cl, [si + FSW_lead]         ; the missile's own TURN (RR_SIMVER 25:
+    shr cl, 1                       ; its lead's high nibble)
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
     shr ax, cl
 .tm:
     mov di, ax                      ; a: the most an axis moves
@@ -5258,11 +5301,13 @@ fl_extras:
     mov [SC_esh], al
     ; RRSX
     mov byte [es:RRSX + RRSX_FLAGS], RRSIF_LIVE
+    mov si, FS_pstat + FSS_w + FSW_SIZE
+    call fl_lockt                   ; AH = the alt's own lock (rrsim lock_t)
     mov al, [FS_plock]              ; the lock: 0, 1 locking, 2 locked
     or al, al
     jz .lk
+    cmp al, ah
     mov al, 1
-    cmp byte [FS_plock], FLOCK_T
     jb .lk
     inc ax
 .lk:
@@ -5303,20 +5348,27 @@ fl_extras:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .w
-    cmp byte [FS_elock], FLOCK_T
+    mov si, FS_estat + FSS_w + FSW_SIZE
+    call fl_lockt
+    cmp [FS_elock], ah
     jb .wl
     or al, RRSXW_LOCK
 .wl:
     mov [es:RRSX + RRSX_WARN], al
+    mov si, FS_pstat + FSS_w + FSW_SIZE
+    call fl_lockt
     mov al, [FS_plock]
-    mov ah, FLOCK_T
-    mov [es:RRSX + RRSX_PLOCK], ax  ; (and RRSX_LOCKT)
+    mov [es:RRSX + RRSX_PLOCK], ax  ; (and RRSX_LOCKT: the alt's own)
     mov al, [FS_proute]             ; the power routing (RR_ABI 38): VID's
     mov ah, [FS_pstat + FSS_armour] ; TS_ROUTE; the ARMOUR ratings (RR_ABI
     mov [es:RRSX + RRSX_ROUTE], ax  ; 41: the cockpit's ARM gauges, display
     mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM), and THE
     mov ah, [FS_epilot]             ; TARGET'S PILOT (RR_ABI 43, RRSX_TPILOT):
     mov [es:RRSX + RRSX_EARM], ax   ; 0 with no enemy
+    mov word [es:RRSX + RRSX_GAUGE], 0  ; THE SHARED GAUGE (RR_ABI 45): none
+                                    ; of FLT's yet (its gauge weapon's, the
+                                    ; weapons wave); NAV's FRAME puts the
+                                    ; drive's over it (13.3.1)
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl

@@ -3212,7 +3212,26 @@ reads both off the guest and holds them equal - it had compared each to
 rrship alone, and rrship had the same split. The foot's E:EJECT went from
 the SHIP and PARTS tabs, which have nothing to eject.
 
-## 2026-12-07 - The new hulls fly (`RR_ABI` 47, `RR_SIMVER` 26)
+**The tabs, built to the owner's "recommended set".** One frame - a
+gutter rule, a rule over the detail line, tabs as blocks on the strip's
+rule, a name plate - and one panel that a Tab never redraws. The rules
+are drawn once and never written over: the text rows that carry one put
+seven pixel rows instead of eight, and the hold's runs start three
+columns clear of the gutter. SHIP is the schematic (the class's outline
+at half size as lines only, bars for shield and energy), PARTS the list
+with a cursor and a pane, both showing only what the sim has today. Three
+owner reports came in during the work and were folded in: the foot strip
+sat a pixel row below the cockpit's message slot (its place now comes
+from rrpanel's layout, the one source); an open drew on whichever page
+page 0 happened to be (now the page on the glass, read from the flight's
+own hidden-page word); and repair, rearm and refuel are a station's
+services only, with a per-station mask as the contract. The owner's
+question about the fill got a measured answer: switching the fill off
+saves nothing - the price is the per-row edge walk and run bookkeeping,
+about 12,000 cycles a row where R3D spends about 500 (REGULUS-SPEC
+19.14.1).
+
+## 2026-12-07 - The new hulls fly (`RR_ABI` 54, `RR_SIMVER` 26)
 
 **The story.** The art pass had left eight finished hulls in
 `models/ships/` that nothing could draw. Now they are PROPS 30-37: the
@@ -3461,6 +3480,39 @@ and the overdraw of the console under the panels).
 built-<adapter>-<ship>.png`, the eight ships on each adapter as MartyPC
 showed them, beside the mock-ups' `*-r2-ship-<ship>.png`.
 
+## Run entry: LOADING..., and the music kept going (2026-12-07)
+
+**The report.** The owner, on real-speed emulation: run entry froze the
+music on a note and showed nothing for 1.3-5 s while the cockpit art was
+composed. *"We can afford to load here, but we need to tell the user what
+we are doing, and not freeze the music. 'Loading ...' is fine."*
+
+**What it was.** Nothing serviced the sound while the composer ran: its
+far call is the spine's, and none of its loops polled. Measured on MartyPC
+(PILGRIM, the title to 40 ticks of flight): the longest gap between sound
+services was the composer's whole run, 2.0 s on the CGA, 5.1 s on the VGA
+and 4.3 s on Hercules. A NEW RUN had a second one, NAV generating the
+galaxy at its INIT: 1.0 s.
+
+**What was built.** The spine writes a poll vector into the composer's
+header (`RRCK_POLL`) and the composer calls it before every op and every
+encoded row; NAV's generators poll once an attempt, a node, a candidate.
+Gaps now: 70-78 ms inside the composer, under 200 ms anywhere in run entry,
+133 ms in a NEW RUN's generation. `LOADING...` sits in the middle of the
+view while the composer works. A module read off the disk now keys the
+voices off first, as a file transfer always did.
+
+**A discovery.** The first Hercules version put the message on page 0 and
+the composer never returned: the Hercules encoder reads the card it drew,
+the view included, and a SKIP in the view assumes zeros - at the message's
+first byte it emitted a zero-length skip for ever, writing past its buffer.
+On Hercules the message goes on page 1 instead. And the first write to
+page 1 landed on page 0: the kernel turns page 1's decode on only in its
+page call, so the spine selects page 0 once before it writes page 1.
+
+**F7 is the FPS key.** F12 does not exist on the IBM 83-key keyboard, and
+the owner confirmed F7 works on theirs; the F12 binding is gone.
+
 ## A flight is what it is: the face that should not have been there (2026-12-07)
 
 **The report.** *"Started a new run, and an enemy pilot picture popped up
@@ -3526,6 +3578,332 @@ fields gone on one frame at its death.
 the old order put back; the lockstep rows and the soak scope at the end
 (see the hand-back). **Not tested**: CONTINUE's and the arrivals' first
 frames on a real 5150 - MartyPC only.
+
+## The front screen, Layout A (2026-12-07)
+
+**What the owner asked for.** Out of the mock-ups' second round: R2
+"LICENCE" with his changes - the title centred between the view and the
+block under it, a crown each side, the planet's limb behind the turning
+ship, the ship's stats in the view's upper corner - and colour on VGA
+(*"keep it a bit more visually interesting"*). He agreed the two small
+renderer rules that make the planet free: *"Layout A looks good, with the
+renderer change."* The demo stays the cockpit's; playing it in the view
+is recorded as an option (SPEC 15.9.4).
+
+**What was built.** The slot box became a pilot's licence card with
+VANCE's portrait, the coloured foot bar, the cyan frame, the ramped title
+with its crowns, the class's name plate and six bars in the view, the
+planet's limb at its foot (SPEC 15.9). Under it, SHL's page mechanism grew
+the general parts the next pages will use: a colour map per card, mode 0Dh
+written in colour through plane groups, a glyph-row ramp, SHL's own glyphs
+and native-format tiles, tall rows, bar rows. R3D grew the KEEP rule and
+the dust's exclusion box, reference first (SPEC 11.3.5).
+
+**Decisions on the way.**
+- *The plate's labels in the 8x8 font*, not the mock-up's 4x6: three
+  letters and four bar cells fit the 72 pixels left of the ship's box, and
+  no small font had to come to SHL.
+- *Bars of four cells of two segments*, a cell coloured by its place on the
+  ramp - one ink a cell, so the bars are glyphs and need no second putter.
+- *TURN* is `rrship.bars`' degrees a second (from `turn_k` and
+  `turn_rate`), as the brief corrected the mock-up.
+- *The EGA gets its own map*: violet1 and steel1 are dark grey there, so
+  the bar is violet2 (light magenta) with black words and white keys.
+- *Hercules' card rows are eleven scanlines tall* so the 48 x 44 portrait
+  is whole; the text sits in their top eight.
+- *The licence's text has its own reference* (`rrtitle.licence_lines`):
+  `rrship.py` was the inventory agent's file.
+
+**Discoveries.** The keep rule's first cost measure showed R3D DEARER with
+the planet kept than without a planet at all - the planet's projection ran
+every frame to find a box that never moves; the record's disc and box are
+now copied back when the record is the one seen before. A page mode's R3D
+blacks both views at its first draw after a mode set, which wiped the
+plate the title had just drawn: rows inside the view now wait a frame. And
+the plate outlived the title on OPTIONS and SETUP (R3D never erases it), so
+a page's in-view rows go when the next page opens. rrexact found an old
+disagreement too: one respawned dust particle after a hard yaw on the
+Hercules' view, with neither new flag (filed under Owed).
+
+**Measured** (SPEC 15.9.5, 11.3.5). Exact: the page pixel for pixel on four
+card set-ups, R3D's keep scenes and every older group. Not as hoped: the
+title's open is 2.2-3.2 times what it was (519 / 726 / 691 ms), because
+most of its 270-310 cells are runs of one; and on a lone Hercules the idle
+title costs 6.8k cycles a frame more than the ship alone (CGA and VGA are
+cheaper than before). Both levers are written down.
+
+**Pictures** (session scratch, not in the repository): `title-built/
+built-<adapter>-<state>.png` beside the mock-ups' `r2-<adapter>-A-*.png`,
+and `ega-*.png` (the VGA's bytes through an EGA's palette).
+
+## The outline that the pilots ate, and the shared gauge (2026-12-07)
+
+**The bleed.** The owner saw "something bleeding into the viewscreen's
+white outline bar" on VGA. MartyPC's XT VGA showed it at once, zoomed: the
+white line at x 31 and 288 was missing for exactly the portraits' 28 rows.
+A portrait is 24 pixels half a byte in, so its blit's four whole bytes a
+row cover four pixels either side; when the panels moved 8 px in, the
+view's outline fell inside them. The blit now merges its edge bytes. CGA
+and Hercules portraits start on byte boundaries and never bled; all eight
+ships checked on all three.
+
+**The shared gauge** (the weapons plan 12.5, `RR_ABI` 45): a label and a
+0..255 bar, on the readout row on the CGA and VGA and in the empty well
+under the readout on Hercules. NAV puts the jump spool (`JMP`) and the
+drive's recharge (`CHG`) on it; the spool's length is not stored, so NAV
+works it out from the drive as the spool did. Driven on MartyPC on all
+three adapters: `JMP` filled over the spool, `CHG` over the recharge.
+`DRW` and `HOT` are a contract for the weapons wave.
+
+## The cockpits, part 2: the scans (2026-12-07)
+
+**The report.** The owner, on Hercules: the power routing (SHIELD BALANCE
+WEAPON) drew over the scan after coming back from the full scan, the
+return redrew the whole screen, and the compact scan was still not in the
+right panel alone, as he had decided in the design rounds.
+
+**What MartyPC showed.** Driving it on the emulated 5150 with a lone
+Hercules, frame by frame after the S that closes the full scan: the
+screen went BLACK six frames in, the cockpit came back a band at a time and
+the instruments last - a mode set. The cause was one line in each of two
+places: the S key closed the viewfinder, and the same frame's viewfinder
+routine, finding nothing open, closed it again. Two SYSTEM requests; the
+second, SYSTEM after SYSTEM, is what a mode set is for. It happened on every
+adapter on every return, and it had hidden a second fault: without it, the
+CGA's view kept the viewfinder's text (one page: the renderer copies only
+what it draws), so the close now blacks the view there, as the station
+screens already did. The routing over the scan was VID's follower page -
+on a mode with two pages each instrument is drawn on the second page one
+frame after the first, from the same reading - replaying the routing onto
+the page NAV had just put the form up on.
+
+**What was built.** The compact scan takes the right block alone, its box
+read off the art's own bevel (so it moved with part 1's panels, which NAV's
+boxes had not), and SPD, NRG and PWR stay live. A ship's compact scan shows
+hull, shield, weapons, speed and threat. The S rule is the owner's: a
+compact scan that came up by itself takes S to the full scan; in a fight
+the first S brings up the compact scan and the second the full one. The
+compact scan stands under the full scan and is there, untouched, when it
+closes - so the return redraws the view and nothing else.
+
+**Measured** (MartyPC, the 40 frames after the closing S): on CGA from 27
+frames changing and a whole-screen flash to 11 frames inside the view and
+the message slot; on VGA from 30 frames and 364,000 changed pixels to 7
+frames and 25,000; on Hercules from 24 frames of whole-screen transients to
+9 frames in the view. The checks were broken on purpose (the double request
+put back) and went red on CGA and Hercules.
+
+**Not done.** The mock-ups' combat Form B (a four-line form that leaves the
+readout row live) - a fight's form still closes at the next threat, as
+before. A pre-existing glitch seen while testing: with a station local and
+an enemy in contact at once, the strip's SYSTEM - PLACE field reads
+`KESKESKESK` on every adapter (`RRSI_LNAME` shares its bytes with the
+enemy's shield).
+
+## The front screen's speed follow-ups, and the plate cut by a page (2026-12-07)
+
+**What was asked.** The two levers Layout A's entry left written down: a
+run of glyphs of SEVERAL colours, to bring the title's open (519 / 726 /
+691 ms) back towards 300 ms; and a per-band union for the dust, for the
+6.8k a lone Hercules' idle title costs over the ship alone. Then, in the
+middle, the owner's bug report: *"After letting a demo run, there was a
+flashing line beside 'Wren' in the upper stats box."*
+
+**The plate (SPEC 15.9.1).** Reproduced on MartyPC by reading both VGA
+pages at SHL's frame entry, title -> demo -> title: one page had lines cut
+out of the plate - SPD's P, HUL's U, HLD's dashes. The first frame after
+the mode set back from the demo is drawn with the DEMO's packet into the
+title's view, and whatever a page last held is erased at its next draw:
+one frame after the plate was drawn on it. OPTIONS' dust did the same,
+four pixels on both pages. The plate now waits on every opening of the
+title until R3D has drawn every page with the title's own packet; the row
+checks the title back from OPTIONS and from the demo, and was red (17
+failures on VGA) before. Nothing was being cleared every frame: the fix is
+an ordering, not a clear.
+
+**The run of several colours (SPEC 15.9.7).** Built twice. The first
+version gathered each cell's glyph rows into a buffer and converted them
+row by row - CGA's open went to 425 ms, OPTIONS got 17% SLOWER, because a
+stretch of one colour paid a cell's gathering for nothing. The second
+converts a cell's rows straight into card bytes through its colours, and
+runs of ONE attribute stay on the old putter: CGA 417, Hercules 584, VGA
+623 ms, every key and every other page as before. The prediction of ~300
+ms was wrong about what the open costs: traced instruction by instruction,
+the run's fixed cost was a small part; the scanline writes, the black
+round the view and the walk are as large, and spread.
+
+**The dust's band union (SPEC 11.3.5).** Built - reference first in
+rrrender, then a patched CALL and JMP in R3D so flight never ran it - and
+it worked as designed (10 of 16 particles a frame turned away on the
+Hercules' title), and bought nothing: `r3_inliva` already tests rows first,
+so what it saved per particle the band test and the table spent. Taken out,
+with the numbers in the SPEC; R3D's bytes are as they were.
+
+**Measured, and not.** MartyPC throughout: rrshlbench before and after on
+CGA, a lone Hercules and VGA (the title's keys and, new, every other page
+from the front screen), rrtitlebench for the dust. The VGA open's transient
+pixels went from 0-128 to ~222 (a 16-cell scanline between its planes);
+not removed. The EGA, a real 5150 and a real VGA were not used.
+
+## One renderer on the disk, the rest as what differs (`RR_ABI` 49, 2026-12-07)
+
+**The question** was the owner's: *"Could the different renderers share
+most of their code once, and only need to load the differences? They could
+still end up in one 'slot' in ram for performance."* The disk and RAM study
+had measured that four R3D builds were 40% of `REGULUS.O88`, and that a
+byte diff of two builds found little in common - not because the code
+differs, but because nearly every shared routine names an address that
+moved. The assembler already knew the answer: its listing says which
+source line emitted which bytes. Lining the two listings up line by line
+(same source text, same length) finds 26,000 of R3DC's 27,765 bytes in
+R3D. Store those as "the same as R3D's, plus this small step" and the
+step is mostly zero, which LZ4 packs to almost nothing.
+
+**What was built.** `tools/rrdelta.py` writes a build as a delta (the
+image in its own order, the aligned bytes as differences, a list of runs,
+the base's id) and refuses to write one that does not rebuild the module
+byte for byte. The spine reads the delta into the module's slot as it
+reads any module, reads the base into slot M1 (empty at the first door),
+and adds the base's bytes in one pass - 113 bytes of code. The slot ends up
+holding exactly what nasm assembled, so nothing at draw time knows. The
+base is R3D's Hercules-beside-a-colour-card build: the cheapest base by
+the measurement (39,985 packed bytes for the four, against 40,986-45,765
+for the others), and the owner's 5150 is the machine that pays nothing.
+VID's two other builds went the same way, and then SCR against NAV - NAV
+is already sitting in its own slot when SCR is read, so that one costs no
+extra read at all.
+
+**The cache that held everything twice.** The same study found the module
+cache never saved memory: sized to hold every mode module on every
+machine, it was a 38KB second copy of NAV, SCR and the debugger. NAV and
+SCR now live in their own slots like the renderer does. The rule that
+allows it - INIT must give on a used image what it gives on a fresh one -
+was checked the direct way: after a flight, every EXIT and a door, their
+images are compared with the built files byte for byte.
+
+**The debugger left the release.** The owner decided mid-work that DBG
+is a developer's tool: *"it doesn't have to fit on the release disk (you
+can test debug builds off a 720k disk), or in ram."* `make regulusdebug`
+builds a package with it into its own tree; the shipped one has no DBG at
+all, and Shift+F10 there does nothing.
+
+**Measured** (host, one tree each side, origin's work merged):
+`REGULUS.O88` 223,788 -> 163,228 bytes - **222 -> 163 of the 360KB disk's
+354 clusters**, 59 back toward the owner's goal of the whole game,
+first-person missions included, on one 360KB disk. The launch claim and
+the spine 314 -> 275KB of the 454KB ceiling. Door times on MartyPC are in
+REGULUS-SPEC 7.5.
+
+## The inventory's speed pass: the hull like the renderer, the text in one pass (2026-12-07)
+
+The inventory was still opening in 0.6 - 1.4 s. The previous pass had left
+the per-row work in a general run writer; this one gave each kind of
+drawing a writer shaped for it, and checked every step against the old
+build's pixels before measuring anything. That check was new: a unicorn
+harness runs STN's real drawing - not the stubs the unit row uses - for
+every class on CGA, a lone Hercules and a mode 0Dh modelled down to the
+latches, and compares the card. It caught two bugs of its own making on
+the way, and one old one: a cell's count took the high byte of its
+number from the last glyph row drawn, which a real font's blank eighth row
+had always hidden.
+
+**The hull** now walks its edges as the renderer does - a list kept in x
+order, one sweep a row that opens a span at the first polygon entered and
+closes it at the last left - and fills the row with a writer that knows
+only black, the hull and the one column a row it must read. The hull's
+rows fell 214 -> 124 ms on CGA for the WREN. They are still not the 37 ms
+the renderer's price promised: four to eight edges a row, each a 32-bit
+step and a sift, cost more than the fill does.
+
+**The text** was the open's largest part. A cell is a whole card column,
+so it needs no mask and no read: each glyph row goes through the table
+once into a canvas of rows, and each row goes to the card in one block
+move. On 1bpp and CGA a run can now change colour mid-line, so a panel
+line is one put, not two. Then the smaller puts followed the same idea - a
+fill is a value a row, a frame's line a pixel a row, a cell its text rows
+and two fills - and SHIP's outline came from spans instead of bit rows.
+
+**The page copy** went altogether: STN draws on the page on the glass,
+nothing flips while it is up, and the flight redraws both pages when it
+closes, so copying every open, Tab and key to the hidden page bought
+nothing (on Hercules about a sixth of an open).
+
+**The Hercules "76 pixels"** that the page check allowed turned out to be
+the check's own: MartyPC's Hercules picture starts 16 pixels into the card
+line, so the region read at the card's x ran past the panel's gutter into
+the grid area, where an ATLAS's hull - unlike a WREN's - reaches the left
+edge and is drawn after the moment sampled. Read where the picture has
+the panel, the check is exact.
+
+Measured on MartyPC (WREN / ATLAS, ms): opens CGA 620/943 -> 375/652,
+Hercules 1,051/1,413 -> 514/796, VGA 711/1,066 -> 368/650; Tab to SHIP
+422 -> 284, 887 -> 366, 561 -> 231 and to PARTS 322 -> 180, 817 -> 324,
+462 -> 155 - both now under the figures from before the tabs. The WREN
+opens are within a quarter of the 0.3 / 0.5 / 0.3 s budgets, not inside
+them; REGULUS-SPEC 19.14.3 has the table, where the rest goes, and the
+bytes (STN +1.6 KB, its slot and the cache row +2 KB each).
+
+## Arms, wave A0: one table before any new gun (2026-12-07)
+
+**The user story.** The owner picked eighteen weapons and seventeen
+utilities over three rounds (REGULUS-WEAPONS-PLAN 9-12) and asked for the
+foundation first: a place in the simulation for what they need, one table
+every weapon is a row of, a ship record that says what is fitted - and no
+new gun firing yet.
+
+**Decisions and what they rest on.**
+
+- **STATE grows itself.** The plan proposed a fixed 12KB STATE with FLT's
+  scratch at 11,264. The owner's memory rule ("take what it needs, only,
+  and when we need more, grow it") pointed the other way, so STATE's size
+  joined the slots as a DERIVED number: `rrbudget --emit` reads FLT's
+  scratch lines and writes `RR_STATE_KB`, and `RRST_PRIV` follows the RUN
+  block's end. Today that is 10KB with 9,745 bytes used - the re-layout's
+  +1,024 bytes of start state fitted inside the 2KB the last growth left.
+  Writing it down found a hole in the plan's arithmetic: FLT's checkpoint
+  buffer is `RRST_SIMMAX` long (it also parks a recording's start state),
+  so the bigger start state costs FLT's scratch 512 bytes too.
+- **The free fields became the table's.** A bolt's fuse, a missile's lock
+  and its turn were constants in FLT (`BOLT_FUSE`, `LOCK_T`, `MSL_TURN`);
+  the plan's 1.2 had already named record fields nothing read. A0 made the
+  fire paths read them, and gave every bolt and missile slot the MOUNT that
+  fired it (a flag bit that was free), so a slot's pierce and fuse are its
+  own weapon's rather than "the first mount of its kind".
+- **Today's three are rows, byte for byte.** FLINT is the WREN's beam,
+  SAKER the MASTIFF's bolt, LURCHER the missile; the enemies' weapons are
+  the same rows with their tuning over them. The proof is the recordings:
+  every recording whose ships kept their weapons was regenerated and its
+  stream of inputs is the SAME, tick for tick - the bot, which reacts to
+  everything, flew identically - while MASTIFF (rack 3 for 4), LANTERN and
+  MAGPIE (FLINT for their own beams) changed, on purpose.
+- **Zero means stock.** The ship record v4 names weapons and utilities by
+  id, but a fresh run's record is zeros on the guest until its first save,
+  so 0 in a mount means "the class's stock fit, with its stock upgrades",
+  and `0FFh` means empty. The PARTS wave writes explicit ids when a player
+  changes anything. The only new guest writer is SHL's first save, which
+  fills the reserves.
+- **The guest's table is generated.** `rrarms.inc` comes out of the same
+  Python table as the host's numbers, and a unit row assembles it with nasm
+  and compares the bytes - with a red arm that changes one row.
+
+**Measured.** Bytes (the build's own lines): FLT's image 17,362 -> 17,475
+(+113), its scratch in STATE 897 -> 1,409 (+512); SHL 14,006 -> 14,101 and
+its bss +520 (the F9 buffer holds the bigger start state); STN 11,934 ->
+12,563 (+629: 32 more item rows); the spine 10,288 -> 10,470 (+182: the
+fence's fit masks and rule); the launch claim 287 -> 289KB. The block 371 ->
+375 bytes, the stat block 46 -> 48, the save's run part 228 -> 260 (the file
+still 4,608), every recording +512.
+
+**Tested**: the host references' selfchecks and the regulus unit rows
+(the save fence's new red arms run on the spine's own code under
+emulation); ONE scoped pass at the end, `soak -k 'regulus*' -k
+'t_regulus*'` on MartyPC, 33 rows: 32 green at once, `regulusflight` red on
+its own read of STATE (it took 1,024 bytes and the checkpoint words now sit
+at 1,032), green with that read widened - the guest's FLT lockstep against
+`rrsim` on every class, the frame's lock lamp, the save and hold rows all
+pass on the new layout. **Not tested**: a weapon id, an upgrade or a
+utility in a record on the guest - nothing writes one before the PARTS
+wave.
 
 ## Pictures (placeholders)
 

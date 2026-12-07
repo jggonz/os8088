@@ -8,7 +8,7 @@ Host only, no MartyPC. The module is laid at a paragraph with a STATE of its
 own holding H4's staging of the RUN block v3 (rrabi.inc RRST_RUN3: the ship
 record, the credits, the hold) and the head's seed, jumps and kills; the
 geometry record is a 320 x 200 CGA's (the 'lo' form) or a lone Hercules's
-('herc'). The drawing is a `ret` (st_blit, st_put, st_rcopy): every text
+('herc'). The drawing is a `ret` (st_blit, st_hrow, st_rcopy): every text
 row reaches STN's ROW CACHES before it is put (st_tput writes the cache and
 then the run), so the row reads the caches - the card's text, by
 construction - and the cells' own text through st_cell's canvas words is
@@ -66,7 +66,7 @@ K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
-STUBS = ("st_blit", "st_put", "st_rcopy")
+STUBS = ("st_blit", "st_hrow", "st_rcopy")
 KEYS = {"up": 0x4800, "down": 0x5000, "left": 0x4B00, "right": 0x4D00,
         "esc": 0x011B, "enter": 0x1C0D, "tab": 0x0F09, "e": 0x1265, "y": 0x1579, "n": 0x316E}
 R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
@@ -77,6 +77,13 @@ class Lst(object):
         self.L = open(path or os88build.at("build/rrstn.lst")).read().split("\n")
 
     def label(self, name):
+        if not hasattr(self, "_lab"):       # (a scan of the listing each call
+            self._lab = {}                  # was most of the row's time)
+        if name not in self._lab:
+            self._lab[name] = self._label(name)
+        return self._lab[name]
+
+    def _label(self, name):
         for k, ln in enumerate(self.L):
             if re.search(r"\s%s:" % re.escape(name), ln):
                 for j in range(k, k + 8):
@@ -93,8 +100,8 @@ class Lst(object):
             if re.search(r"\s%s:" % re.escape(after), ln):
                 start = True
             if start and re.search(pat, ln):
-                m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)", ln)
-                return int(m.group(1), 16), bytes.fromhex(m.group(2))
+                m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]()]+)", ln)
+                return int(m.group(1), 16), bytes.fromhex(re.sub(r"[\[\]()]", "", m.group(2)))
         raise SystemExit("t_regulus_stn: no %r after %s" % (pat, after))
 
 
@@ -211,6 +218,8 @@ def line_attrs(ln):
     """rrship's panel line -> the attributes STN gives its cells."""
     t, split, inv, warn, grey = ln
     w = len(t)
+    if inv == -3:                   # the NAME PLATE: the line in the title's
+        return bytes([attr(R["BG"], R["LAB"], grey)] * w)   # block
     if inv == -2:
         return bytes([attr(R["BG"], R["HOT"], grey)] * w)
     out = []
@@ -241,15 +250,15 @@ def cmp_panel(s, want, what):
 
 
 def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
-    b = bytearray(RS.RUN_SAVED3)
+    b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
     sh.update(hull=hull, hdmg=hdmg, route=route,
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
-    b[26:58] = RS.ship_pack(sh)
-    struct.pack_into("<I", b, 58, credits)
-    b[64:128] = RS.hold_bytes(hold)
+    b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
+    struct.pack_into("<I", b, 66, credits)
+    b[72:136] = RS.hold_bytes(hold)
     struct.pack_into("<H", b, 4, 0x2A17)     # THE HEAD (the block is one since
     b[6] = 3                                 # H1: RRST_RUN3 is RRST_RUN): the
     struct.pack_into("<HH", b, 14, 7, 4)     # seed, node, kills, jumps
@@ -321,7 +330,7 @@ def setup(s, r3, gseed=0x2A17, jumps=4, kills=7, node=3):
     s.mu.mem_write((SCENE << 4) + K["RRSL"], bytes(K["RRSL_SIZE"]))
     # THE LIVE BLOCK's armour and routing (FLT's pstat, proute): not the
     # ship record's, so the row sees which one the panel reads
-    sh = RS.ship_unpack(bytes(r3[26:58]))
+    sh = RS.ship_unpack(bytes(r3[26:26 + RS.SHIP_SIZE]))
     LIVE['armour'] = (RS.fit_view(sh['cls'], sh['parts'])[0]['armour'] * 3 + 7) % 193
     LIVE['route'] = (sh['route'] + 1) % 3
     s.poke(FSQ["FS_pstat"] + FSQ["FSS_armour"], [LIVE['armour']])
@@ -368,7 +377,7 @@ def inventory(s, c, form):
     node = 3
     run = bytes(r3)
     for i in range(RS.CELLS):
-        it = RS.hold_of(run[64:128])[i][0]
+        it = RS.hold_of(run[72:136])[i][0]
         if not it or not RS.usable(mask, hd, i):
             continue
         s.setb("st_cur", i)
@@ -383,9 +392,9 @@ def inventory(s, c, form):
                         "%s: the second question on %d %r" % (tag, i, s.detail()))
             s.key("y")
         run, pod, why = RS.eject_request(run, i, node)
-        got = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
+        got = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gpod = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], 1)[0]
-        ok &= check(got[64:128] == run[64:128] and got[132:196] == run[132:196] and gpod == pod,
+        ok &= check(got[72:136] == run[72:136] and got[140:204] == run[140:204] and gpod == pod,
                     "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d %s)" % (tag, i, gpod, pod, why))
         if why:
             # REFUSED (one pod an area, POD_STACKS stacks): the reason, then
@@ -394,7 +403,7 @@ def inventory(s, c, form):
                         "%s: eject %d refused: %r, rrship %r" % (tag, i, s.detail(), RS.inv_refused(why, form)))
             b = bytearray(run)
             for q in range(RS.LOOT_N):
-                b[132 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
+                b[140 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
             run = bytes(b)
             s.poke(K["RRST_RUN3"], run)
             REFUSED[0] += 1
@@ -402,7 +411,7 @@ def inventory(s, c, form):
         # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
         # cargo) - exact with stock parts, the parts' effects the join's (H5)
         if not any(parts):
-            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[64:128])))
+            want = RS.derive(k, (0,) * 6, RS.hold_mass(RS.hold_of(run[72:136])))
             ok &= check(s.state(K["RRST_DSTAT"], len(want)) == want and
                         s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"], 1)[0] == 1,
                         "%s: eject %d: the derived block for FLT, RRSL_PSTAT" % (tag, i))
@@ -418,7 +427,7 @@ def inventory(s, c, form):
         s.setb("st_cur", st[0])
         s.key("e")
         s.key("n")
-        ok &= check(s.state(K["RRST_RUN3"] + 64, 64) == bytes(r3[64:128])
+        ok &= check(s.state(K["RRST_RUN3"] + 72, 64) == bytes(r3[72:136])
                     and s.detail() == RS.inv_detail(v, st[0], form),
                     "%s: E then N kept the hold %r" % (tag, s.detail()))
     return ok
@@ -431,7 +440,7 @@ def tabs(s, c, form):
     v = view(r3)
     s.open(K["RRMO_HOLD"])
     ok = True
-    W = RS.VIEW_TEXT[form]["detail"]
+    W = RS.body_w(form)
     # ONE ARMOUR: the panel's ARM and the SHIP tab's ARMOUR are the same
     # figure, read off the GUEST both (the live block poked apart from the
     # fitted ship's by setup: a panel reading FLT's block said 10% on an
@@ -443,30 +452,60 @@ def tabs(s, c, form):
         s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
         s.near("st_pgline")
         rows.append(s.b("st_tb", W).decode("latin-1"))
-    sarm = [t.split()[-1] for t in rows if t.startswith("ARMOUR")]
+    sarm = [t.split()[1] for t in rows if t.startswith("ARMOUR")]
     s.setb("st_tab", 0)
     for tab in (1, 2, 0):           # THE FOOT's key line, tab by tab: E:EJECT
         s.key("tab")                # on the HOLD tab only
         ok &= check(s.foot() == RS.foot(tab=tab), "%s %s: tab %d's foot %r, rrship %r"
                     % (form, RS.CLASS_NAMES[k], tab, s.foot(), RS.foot(tab=tab)))
+        if tab:                     # THE DETAIL LINE: the run on SHIP, PARTS'
+            want = (RS.ship_detail if tab == 1 else RS.parts_detail)(v, form)   # fact
+            ok &= check(s.detail() == want, "%s %s: tab %d's detail %r, rrship %r"
+                        % (form, RS.CLASS_NAMES[k], tab, s.detail(), want))
+        t, _ = RS.inv_title(v, tab, form)
+        ok &= check(s.title() == t, "%s %s: tab %d's title %r, rrship %r"
+                    % (form, RS.CLASS_NAMES[k], tab, s.title(), t))
     ok &= check(sarm == [arm], "%s %s: the panel's ARM %r, the SHIP tab's ARMOUR %r"
                 % (form, RS.CLASS_NAMES[k], arm, sarm))
-    for tab, ref in ((1, RS.ship_page), (2, RS.parts_page)):
+    bars = {r: (f, px) for r, f, px in RS.ship_bars(v, form)}
+    sh = v['ship']
+    d = RS.fit_view(k, sh['parts'])[0]
+    want_b = {RS.BODY_ROWS[form] - 4: (sh['shield'], d['shield_max']),
+              RS.BODY_ROWS[form] - 3: (sh['energy'], d['energy_max'])}
+    for tab, cur in [(1, 0)] + [(2, c_) for c_ in range(RS.PSLOTS)]:
         s.setb("st_tab", tab)
-        want = ref(v, form)
+        s.setb("st_pcur", cur)
+        want = RS.ship_page(v, form) if tab == 1 else RS.parts_page(v, form, cur)
         for r, wt in enumerate(want):
             s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
             s.near("st_pgline")
             got = s.b("st_tb", W).decode("latin-1")
-            ok &= check(got == wt, "%s %s: tab %d row %d %r, rrship %r"
-                        % (form, RS.CLASS_NAMES[k], tab, r, got, wt))
+            ok &= check(got == wt, "%s %s: tab %d (slot %d) row %d %r, rrship %r"
+                        % (form, RS.CLASS_NAMES[k], tab, cur, r, got, wt))
+            if tab == 1 and r in want_b:    # a BAR: its value and full
+                vb = struct.unpack("<HH", s.b("st_bv", 4))
+                ok &= check(vb == want_b[r], "%s %s: SHIP's bar %d %r, rrship %r"
+                            % (form, RS.CLASS_NAMES[k], r, vb, want_b[r]))
+            if tab == 2 and r < RS.PSLOTS:  # the cursor: its slot's label
+                ta = s.b("st_ta", 7)
+                sel = attr(R["BG"], R["HOT"])
+                ok &= check((r == cur) == all(a_ == sel for a_ in ta),
+                            "%s %s: PARTS' row %d with the cursor on %d: %r"
+                            % (form, RS.CLASS_NAMES[k], r, cur, ta))
+    s.setb("st_tab", 2)                 # the arrows move PARTS' cursor, and
+    s.setb("st_pcur", 0)                # stop at the ends
+    for key, want_c in (("down", 1), ("down", 2), ("up", 1), ("up", 0), ("up", 0)):
+        s.key(key)
+        ok &= check(s.b("st_pcur", 1)[0] == want_c, "%s: PARTS' cursor after %s: %d, want %d"
+                    % (form, key, s.b("st_pcur", 1)[0], want_c))
     return ok
 
 
-def station(s, c, form):
+def station(s, c, form, svc=0):
     k, h, hd, cr, hull, route, parts = c
     r3 = run3(k, h, cr, hull, hd, route, parts)
     setup(s, r3)
+    s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], bytes([svc]))
     v = view(r3)
     tag = "%s %s station" % (form, RS.CLASS_NAMES[k])
     s.open(K["RRMO_STATION"])
@@ -476,9 +515,16 @@ def station(s, c, form):
         s.setb("st_foc", 0)
         s.near("st_panel")
         s.near("st_detail")
-        ok &= cmp_panel(s, RS.stn_panel(v, sel, RS.stn_new(v, sel), form), "%s: entry %d" % (tag, sel))
-        ok &= check(s.detail() == RS.stn_detail(v, sel, None, form),
-                    "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(), RS.stn_detail(v, sel, None, form)))
+        ok &= cmp_panel(s, RS.stn_panel(v, sel, RS.stn_new(v, sel, svc=svc), form, svc), "%s: entry %d" % (tag, sel))
+        ok &= check(s.detail() == RS.stn_detail(v, sel, None, form, svc),
+                    "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(), RS.stn_detail(v, sel, None, form, svc)))
+    if svc & RS.SVC_REPAIR:             # NO REPAIRS HERE: Enter does nothing
+        s.setb("st_sel", RS.M_REPAIR)
+        before = bytes(s.mu.mem_read((STATE << 4) + K["RRST_RUN3"], 64))
+        s.key("enter")
+        ok &= check(bytes(s.mu.mem_read((STATE << 4) + K["RRST_RUN3"], 64)) == before,
+                    "%s: a station without repairs repaired" % tag)
+        return ok
     # REPAIR
     s.setb("st_sel", RS.M_REPAIR)
     s.cells = []
@@ -488,12 +534,12 @@ def station(s, c, form):
     crr, hl, sh = RS.repair(v['credits'], v['ship']['hull'], hmax, v['ship'])
     if not RS.repair_cost(v['ship']['hull'], hmax, v['ship']['hdmg']):
         crr, hl, sh = v['credits'], v['ship']['hull'], v['ship']
-    g = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
-    gs = RS.ship_unpack(g[26:58])
-    ok &= check((struct.unpack_from("<I", g, 58)[0], gs['hull'], gs['hdmg'], gs['brk'])
+    g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+    gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+    ok &= check((struct.unpack_from("<I", g, 66)[0], gs['hull'], gs['hdmg'], gs['brk'])
                 == (crr, hl, sh['hdmg'], sh['brk']),
                 "%s: REPAIR: credits, hull, sections, breaches %r, rrship %r"
-                % (tag, (struct.unpack_from("<I", g, 58)[0], gs['hull'], gs['hdmg'], gs['brk']),
+                % (tag, (struct.unpack_from("<I", g, 66)[0], gs['hull'], gs['hdmg'], gs['brk']),
                    (crr, hl, sh['hdmg'], sh['brk'])))
     ok &= check(sorted(s.cells) == [i for i in range(RS.CELLS) if hd0 >> i & 1 and not sh['hdmg'] >> i & 1],
                 "%s: REPAIR redrew cells %r, the mended %r" % (tag, sorted(s.cells),
@@ -512,9 +558,9 @@ def station(s, c, form):
                     "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(), RS.stn_detail(v, RS.M_SELL, i, form)))
         s.key("enter")
         crs, hh, sold = RS.sell(v['credits'], v['hold'], i)
-        g = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
-        ok &= check(struct.unpack_from("<I", g, 58)[0] == crs and RS.hold_of(g[64:128]) == hh,
-                    "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 58)[0], crs))
+        g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+        ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
+                    "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
         v = view(bytes(g))
     s.setb("st_foc", 0)
     s.setb("st_sel", RS.M_LEAVE)
@@ -546,9 +592,18 @@ def main():
     n = 0
     for form in ("lo", "herc"):
         s = Stn(img, lst, form)
+        # THE FOOT STRIP is the cockpit's message slot to the pixel (rrpanel's
+        # TS_MSG text, every adapter of the form and every ship's cockpit):
+        # a strip a row low left the cockpit's top row showing under STN
+        tab = lst.label("st_lyh" if form == "herc" else "st_lylo")
+        mx, my = struct.unpack("<HH", s.mu.mem_read((MOD << 4) + tab + 24, 4))
+        check((mx, my) == RS.msg_slot(form), "%s: STN's foot strip at %r, the cockpit's message slot at %r"
+              % (form, (mx, my), RS.msg_slot(form)))
         for c in cs:
             inventory(s, c, form)
             station(s, c, form)
+        for c in cs[::5]:
+            station(s, c, form, RS.SVC_REPAIR)
             n += 1
         for c in cs:
             tabs(s, c, form)

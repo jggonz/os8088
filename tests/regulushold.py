@@ -112,15 +112,15 @@ class Lst(object):
 
 def run3(cls, hold, credits, hull=None, hdmg=0, route=0, parts=(0,) * 6):
     """The v3 saved part's bytes (RRST_RUN3) for a ship of class `cls`."""
-    b = bytearray(RS.RUN_SAVED3)
+    b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
     if hull is not None:
         sh['hull'] = hull
     sh['hdmg'], sh['route'] = hdmg, route
     sh['brk'] = RS.breach_due(sh['hull'], RS.CLASSES[cls]['hull_max'])
-    b[26:58] = RS.ship_pack(sh)
-    struct.pack_into('<I', b, 58, credits)
-    b[64:128] = RS.hold_bytes(hold)
+    b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
+    struct.pack_into('<I', b, 66, credits)
+    b[72:136] = RS.hold_bytes(hold)
     return bytes(b)
 
 
@@ -404,14 +404,14 @@ def one(tag, machine, form, lst):
             NK.key(p, "KeyY", "Y")
             settle(p)
             stb = p.block()["segs"]["STATE"] << 4
-            got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
+            got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
             node = m.read(stb + K["RRST_RUN"] + 6, 1)[0]
             exp3, pod, _why = RS.eject_request(r3, ci, node)
             sc = p.block()["segs"]["SCENE"] << 4
             gpod = m.read(sc + K["RRSL"] + K["RRSL_POD"], 1)[0]
-            check(got3[64:128] == exp3[64:128] and got3[132:196] == exp3[132:196] and gpod == pod,
+            check(got3[72:136] == exp3[72:136] and got3[140:204] == exp3[140:204] and gpod == pod,
                   "%s %s: the eject's request: hold %s, loot %s, RRSL_POD %d (rrship %d)"
-                  % (tag, name, got3[64:128] == exp3[64:128], got3[132:196] == exp3[132:196],
+                  % (tag, name, got3[72:136] == exp3[72:136], got3[140:204] == exp3[140:204],
                      gpod, pod))
             cyc = st.close_cycles(lambda: m.key("KeyI"))
             COSTS.append((tag, name, "close (I)", cyc))
@@ -447,9 +447,9 @@ def one(tag, machine, form, lst):
             cr, hl, sh2 = RS.repair(v['credits'], v['ship']['hull'], RS.CLASSES[cls]['hull_max'],
                                     v['ship'])
             stb = p.block()["segs"]["STATE"] << 4
-            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
-            gs = RS.ship_unpack(g[26:58])
-            gcr = struct.unpack_from('<I', g, 58)[0]
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+            gcr = struct.unpack_from('<I', g, 66)[0]
             check(gcr == cr and gs['hull'] == hl and gs['hdmg'] == sh2['hdmg'] and gs['brk'] == sh2['brk'],
                   "%s %s: REPAIR: credits %d hull %d hdmg %X brk %d; rrship %d %d %X %d"
                   % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
@@ -466,13 +466,61 @@ def one(tag, machine, form, lst):
             NK.key(p, "Enter", "sell it")
             settle(p)
             cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
-            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
-            check(struct.unpack_from('<I', g, 58)[0] == cr2 and (not ok or g[64 + 2 * c0] == 0),
-                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 58)[0], cr2))
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+            check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
+                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0], cr2))
             NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
             p.wait_ticks(20)
+        page_check(m, p, st, lst, tag)
+
+
+def page_check(m, p, st, lst, tag):
+    """THE PAGE STN DRAWS IS THE ONE ON THE GLASS, every open (REGULUS-SPEC
+    19.14.1): I pressed again at once after each close (the reopen lands in
+    the flight's restore, its last flip perhaps not latched - the owner's
+    report), the class alternating so that what each open draws differs
+    from what the page last showed. A frame after the panel is put
+    (st_right's entry) the GLASS's panel must already be the open's final
+    one: drawn on a page out of sight and copied at the end, it would still
+    show the last open's class or the flight."""
+    herc = tag.startswith("herc")
+    # (MartyPC's Hercules picture starts 16 pixels into the card's line: the
+    # view's x 136 is the picture's 120. Read at 136 the region ran 16
+    # pixels past the panel's gutter into the grid area, whose hull - an
+    # ATLAS's reaches the area's left edge, a WREN's does not - is drawn
+    # after st_right: the "76 pixels" the row once allowed for)
+    x0, y0, pw = (120, 16, 112) if herc else (32, 8, 64)
+    sw, sh_ = (720, 350) if herc else (320, 200)
+    seg = st.seg()
+    hs = holds()
+
+    def panel(buf, w1, h1):
+        fx, fy = w1 / sw, h1 / sh_
+        return [buf[(int(y * fy) * w1 + int(x * fx)) * 3:(int(y * fy) * w1 + int(x * fx)) * 3 + 3]
+                for y in range(y0 + 8, y0 + 64) for x in range(x0, x0 + pw)]
+    for rep in range(4):
+        name, (cls, h, hdmg, credits, hull) = hs[rep % len(hs)]
+        poke(m, p, run3(cls, h, credits, hull=hull, hdmg=hdmg, route=1), 0x2A17, 4, 7)
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_right")}])
+        mode_raw(m, p, K["RRMO_HOLD"])
+        M.until(m, lambda mm: mm.stopped(), "st_right", guest=20.0)
+        m.breakpoints([])
+        m.advance(cycles=120000)            # (a frame and more: the glass's)
+        w1, h1, mid = m.fbuf(0)
+        m.run()
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+        p.wait_ticks(4)
+        m.pause()
+        _, _, end = m.fbuf(0)
+        m.run()
+        a, b = panel(mid, w1, h1), panel(end, w1, h1)
+        bad = sum(1 for u, v in zip(a, b) if u != v)
+        check(bad == 0, "%s: open %d (%s) drew out of sight: %d of the panel's pixels on the glass "
+              "a frame after it was put were not yet its own" % (tag, rep + 1, name, bad))
+        m.key("KeyI")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
 
 
 def main():

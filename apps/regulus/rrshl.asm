@@ -47,6 +47,7 @@
 %define FSIM_NOAREAS                ; (the areas' names, not FLT's table)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
+%include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -75,8 +76,9 @@ SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
                                     ; width whatever it says)
 S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
 S_F8        equ 42h
-SH_BOXN     equ 4                   ; the slot box: lines...
-SH_BOXW     equ 20                  ; ...of cells (rrship.BOX_W 19 and a margin)
+SH_BOXN     equ 4                   ; the slot box (the LICENCE CARD, 15.9): lines...
+SH_BOXT     equ 15                  ; ...of text cells (rrtitle.LIC_W)
+SH_BOXB     equ 16                  ; ...in a buffer of these (one spare)
 SH_CHW      equ 14                  ; a choice's value, cells
 SH_NOPTR    equ 6                   ; the options (sh_otab's rows, checked there)
 ; sh_save's answers (AX)
@@ -112,6 +114,8 @@ sh_init:
     mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
     mov word [sh_nrun], 0
     mov word [sh_tsel], 0           ; (the front screen's first choice)
+    mov byte [sh_vredo], 0
+    mov word [sh_pend], sh_cache    ; (no page on the card yet)
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -188,6 +192,7 @@ sh_frame:
     je .g
     call sh_geom                    ; a mode set: the screen is new
     mov byte [sh_ent], 0
+    mov byte [sh_vredo], 1          ; (and R3D blacks the view: 15.9)
 .g:
     mov bl, [sh_mode]
     cmp bl, RR_NMODE
@@ -292,7 +297,7 @@ sh_geom:
     neg ax
     add ax, [G(RRG_SSTRIDE)]
     mov [sh_wwrap], ax              ; (from past the last bank to the first)
-    mov word [sh_cgak], 0FFFFh      ; (CGA's nibble table: none made yet)
+    mov word [sh_cgam], 0           ; (CGA's nibble tables: none made yet)
     mov al, [G(RRG_BANKS)]
     shr al, 1                       ; 1, 2, 4 banks -> 0, 1, 2
     mov [sh_bsh], al
@@ -332,6 +337,7 @@ sh_title:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
+    mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
     mov [sh_tgen], al
@@ -343,6 +349,18 @@ sh_title:
     mov ax, [sh_now]
     mov [sh_idle], ax
 .on:
+    cmp byte [sh_vredo], 0          ; (15.9.1) THE PLATE, inside the view, is
+    je .k                           ; drawn once R3D has drawn EVERY page with
+    inc byte [sh_vredo]             ; this page's packet (its dust kept out of
+    cmp byte [sh_vredo], 4          ; the plate): the frames this one published
+    jb .k                           ; and the next. A page's last frame before
+                                    ; it - another mode's packet, OPTIONS' dust,
+                                    ; the one a mode set draws (8.3) - is
+                                    ; erased at the page's next draw, and would
+                                    ; cut the plate drawn before it
+    mov byte [sh_vredo], 0
+    call sh_pdraw
+.k:
     mov ax, [sh_key]
     or ax, ax
     jz .nk
@@ -358,15 +376,35 @@ sh_title:
     jb .sc
     call sh_demo_go
 .sc:
-    mov ax, [sh_now]                ; the ship on show: a new one every 512
-    mov cl, 9                       ; ticks, of the three
-    shr ax, cl
-    xor dx, dx
-    mov bx, 3
-    div bx
-    mov al, dl
-    jmp sh_scene
+    mov bl, [sh_tcls]               ; the selected slot's ship (15.9), over
+    xor bh, bh                      ; the planet, the plate kept clear
+    mov al, [sh_cmdl + bx]
+    call sh_scene
+    jmp sh_tview
 .x:
+    ret
+
+; sh_tview - the title's VIEW (15.9, Layout A): ES = SCENE, sh_scene's packet.
+; A PLANET's limb along its foot, KEPT by R3D once each page holds it
+; (RRSF_BDKEEP, 11.3.5), and the dust kept out of the plate's box
+; (RRSF_DUSTX) - both by the layout, out of rrtitle.py
+sh_tview:
+    or byte [es:RRSC_FLAGS], RRSF_BDKEEP | RRSF_DUSTX
+    mov si, sh_tbdlo
+    mov bx, sh_tdxlo
+    cmp word [G(RRG_SH)], 300
+    jb .l
+    mov si, sh_tbdherc
+    mov bx, sh_tdxherc
+.l:
+    cld
+    mov di, RRSC_BD
+    mov cx, SHT_KREC / 2
+    rep movsw
+    mov si, bx
+    mov di, RRSC_DUSTX
+    mov cx, 4
+    rep movsw
     ret
 
 ; sh_tkey - AX = a key on the title. CF=1 when it leaves the screen
@@ -536,21 +574,28 @@ sh_tsw:
     mov al, [es:RR_RUN_OFF + RRSAV_SW + bx]
     ret
 
-; sh_tbox - the SLOT box's four lines (rrship.box_lines) into sh_box, 20
-; cells each, out of the selected slot's record; sh_tlive, sh_tslot, sh_tnm
+; sh_tbox - the LICENCE CARD's four lines (15.9, rrtitle.licence_lines) into
+; sh_box, SH_BOXT cells each and their colour slots in sh_boxa, out of the
+; selected slot's record; sh_tlive, sh_tslot, sh_tnm, sh_tpil (a pilot: the
+; portrait) and sh_tcls (the ship in the view and on the plate)
 sh_tbox:
     push ds
     pop es
-    mov di, sh_box                  ; blanks first
-    mov cx, SH_BOXN * SH_BOXW
+    mov di, sh_box                  ; blanks first, colour slot 0
+    mov cx, SH_BOXN * SH_BOXB
     mov al, ' '
+    rep stosb
+    mov cx, SH_BOXN * SH_BOXB
+    xor al, al
     rep stosb
     call sh_tsw                     ; AL = RRSW_*, BX = the slot less one
     mov dl, al
     mov al, bl
     add al, '1'
     mov [sh_tslot], al
-    mov byte [sh_tlive], 0
+    xor ax, ax
+    mov [sh_tlive], al
+    mov [sh_tpil], ax               ; (and sh_tcls: WREN)
     mov ah, bl                      ; the record: the image + (slot - 1) x 512
     xor al, al
     shl ax, 1
@@ -568,64 +613,130 @@ sh_tbox:
     pop ds
     push ds
     pop es
-    mov di, sh_box + 1              ; line 0: SLOT 3
+    mov di, sh_box                  ; line 0: SLOT 3 (and the pilot's name)
     mov si, sh_s_slot
-    call sh_cpy
+    mov al, TS_LAB
+    call sh_bstr
     mov al, [sh_tslot]
+    mov byte [di + SH_BOXN * SH_BOXB], TS_LAB
     stosb
-    mov di, sh_box + SH_BOXW + 1    ; line 1: the state
-    mov si, sh_s_bnread
+    mov si, sh_s_bnread             ; line 1: what the slot holds
     cmp dl, RRSW_BAD
     jne .b1
     cmp dh, RRRW_ERR
-    je .cp
+    je .l1
     mov si, sh_s_bdmg
-    jmp .cp
+    jmp short .l1
 .b1:
     mov si, sh_s_bempty
     cmp dl, RRSW_EMPTY
-    je .cp
+    jne .pil
+    mov di, sh_box + SH_BOXB        ; EMPTY / NO PILOT (greyed)
+    mov al, TS_VAL
+    call sh_bstr
+    mov di, sh_box + 2 * SH_BOXB
+    mov si, sh_s_bnopil
+    mov al, TS_LAB | SHA_DIM
+    jmp sh_bstr
+.l1:
+    mov di, sh_box + SH_BOXB
+    mov al, TS_VAL
+    jmp sh_bstr
+.pil:                               ; A PILOT: the name, the class, the coin
+    mov byte [sh_tpil], 1
+    mov byte [es:di], ' '
+    inc di
+    mov si, sh_pilot
+    mov al, TS_NAME
+    call sh_bstr
+    mov al, [sh_trc + RRRS_META + RRMS_LCLASS]
+    mov ah, [sh_trc + RRRS_STATE]
+    cmp ah, RRS_LIVE
+    jne .cls
+    mov al, [sh_trc + RRRS_RUN + RRRN_SHIP + RRSH_CLASS]
+.cls:
+    cmp al, SHT_NCLASS
+    jb .c1
+    xor al, al
+.c1:
+    mov [sh_tcls], al
+    mov di, sh_box + SH_BOXB        ; line 1: NEW PILOT, or WREN STARTER
+    mov si, sh_s_bnew
+    cmp ah, RRS_FRESH
+    jne .cl
+    mov al, TS_VAL
+    call sh_bstr
+    jmp short .l2
+.cl:
+    mov bl, 8                       ; the class's name and its role
+    mul bl
+    push ax
+    add ax, rrshp_cname
+    xchg si, ax
+    mov al, TS_VAL
+    call sh_bnm8
+    mov byte [es:di], ' '
+    inc di
+    pop si
+    add si, sh_croles
+    mov al, TS_LAB
+    call sh_bnm8
+    jmp short .l2
+.l2:
+    mov di, sh_box + 2 * SH_BOXB    ; line 2
     mov al, [sh_trc + RRRS_STATE]
     cmp al, RRS_LIVE
     je .live
-    mov si, sh_s_bnew
     cmp al, RRS_FRESH
-    je .ok
-    mov si, sh_s_blast              ; LAST RUN: KILLED / REGULUS / ABANDONED
-    call sh_cpy
-    mov al, [sh_trc + RRRS_STATE]
-    mov si, sh_s_killed
-    cmp al, RRS_KILLED
-    je .ok
-    mov si, sh_s_regul
-    cmp al, RRS_WON
-    je .ok
-    mov si, sh_s_babnd
-.ok:
-    call sh_cpy
-    mov di, sh_box + 2 * SH_BOXW + 1    ; line 2: SHIPS 1/8 (the classes
-    mov si, sh_s_ships              ; unlocked of RRSHP_CLASSES)
-    call sh_cpy
+    jne .end
+    mov si, sh_s_ships              ; FRESH: SHIPS 1/8 (the classes unlocked
+    mov al, TS_LAB                  ; of RRSHP_CLASSES)
+    call sh_bstr
+    push di
     mov ax, [sh_trc + RRRS_META + RRMS_UNLOCKED]
-    xor bx, bx
+    xor dx, dx
     mov cx, RRSHP_CLASSES
 .u:
     shr ax, 1
-    adc bx, 0
+    adc dx, 0
     loop .u
-    xchg ax, bx
+    xchg ax, dx
     call sh_dec
     mov al, '/'
     stosb
     mov ax, RRSHP_CLASSES
     call sh_dec
+    pop bx
+    mov al, TS_VAL
+    call sh_battr
     jmp short .cr
-.live:
+.end:                               ; KILLED, WON, ABANDONED: RUN: KILLED
+    mov si, sh_s_brun2
+    push ax
+    mov al, TS_LAB
+    call sh_bstr
+    pop ax
+    mov si, sh_s_killed
+    cmp al, RRS_KILLED
+    je .e1
+    mov si, sh_s_regul
+    cmp al, RRS_WON
+    je .e1
+    mov si, sh_s_babnd
+.e1:
+    mov al, TS_VAL
+    call sh_bstr
+    jmp short .cr
+.live:                              ; LIVE: AT NOMAR  J4
     mov byte [sh_tlive], 1
-    mov si, sh_s_brun               ; RUN AT NOMAR
-    call sh_cpy
+    mov si, sh_s_bat
+    mov al, TS_LAB
+    call sh_bstr
     mov si, sh_trc + RRRS_NAME
+    mov bx, di
     call sh_nm8
+    mov al, TS_NODE
+    call sh_battr
     push di
     mov si, sh_trc + RRRS_NAME      ; (the name, for ABANDON's question)
     mov di, sh_tnm
@@ -634,34 +745,70 @@ sh_tbox:
     movsw
     movsw
     pop di
-    mov di, sh_box + 2 * SH_BOXW + 1    ; line 2: JUMPS 3  WREN
-    mov si, sh_s_bjumps
-    call sh_cpy
-    mov ax, [sh_trc + RRRS_RUN + RRRN_JUMPS]
-    call sh_dec
     mov al, ' '
     stosb
+    mov ax, di                      ; two blanks while they fit
+    sub ax, sh_box + 2 * SH_BOXB
+    cmp ax, 10
+    ja .j
+    mov al, ' '
     stosb
-    mov al, [sh_trc + RRRS_RUN + RRRN_SHIP + RRSH_CLASS]
-    mov ah, 8
-    mul ah
-    add ax, rrshp_cname
-    xchg si, ax
+.j:
+    mov al, 'J'
+    mov byte [di + SH_BOXN * SH_BOXB], TS_LAB
+    stosb
+    push di
+    mov ax, [sh_trc + RRRS_RUN + RRRN_JUMPS]
+    cmp ax, 999
+    jbe .j1
+    mov ax, 999
+.j1:
+    call sh_dec
+    pop bx
+    mov al, TS_VAL
+    call sh_battr
+.cr:
+    mov di, sh_box + 3 * SH_BOXB    ; line 3: the coin and the CROWNS
+    mov al, TG_COIN
+    mov byte [di + SH_BOXN * SH_BOXB], TS_COIN | SHA_OWN
+    stosb
+    inc di
+    push di
+    mov ax, [sh_trc + RRRS_META + RRMS_PTS]
+    call sh_dec
+    pop bx
+    mov al, TS_VAL
+    jmp sh_battr
+
+; sh_bstr - DS:SI NUL-ended to the card's line at ES:DI, colour slot AL.
+; sh_battr - the slots from BX to DI, AL. sh_bnm8 - 8 cells at DS:SI up to a
+; blank or a NUL, slot AL. Keep AL
+sh_bstr:
+    mov bx, di
+    push ax
+    call sh_cpy
+    pop ax
+sh_battr:
+    cmp bx, di
+    jae .x
+    mov [bx + SH_BOXN * SH_BOXB], al
+    inc bx
+    jmp short sh_battr
+.x:
+    ret
+sh_bnm8:
+    mov bx, di
     mov cx, 8
-.cn:
+    push ax
+.l:
     lodsb
     cmp al, ' '
-    je .cr
+    jbe .x
     stosb
-    loop .cn
-.cr:
-    mov di, sh_box + 3 * SH_BOXW + 1    ; line 3: CROWNS 140
-    mov si, sh_s_crown
-    call sh_cpy
-    mov ax, [sh_trc + RRRS_META + RRMS_PTS]
-    jmp sh_dec
-.cp:
-    jmp sh_cpy                      ; (neither writes a NUL)
+    loop .l
+.x:
+    pop ax
+    jmp short sh_battr
 
 ; sh_nm8 - DS:SI -> 8 bytes NUL-padded: copied to ES:DI up to the NUL
 sh_nm8:
@@ -675,30 +822,60 @@ sh_nm8:
 .x:
     ret
 
-; sh_f_slot - a title row (rrshlpg.inc): the box's line SHR_I (20 cells), then
-; beside lines 0 and 1 the two choices (18 cells: "< CONTINUE       >"), the
-; selected one in SHA_SEL, its arrows when Left and Right do something
+; sh_f_slot - a card row (rrshlpg.inc; 15.9): the card's left side, the
+; portrait's cells (the pilot's TILES, or NO PILOT's frame), the box's line
+; SHR_I (SH_BOXT cells in their colour slots), the right side - then beside
+; lines 0 and 1 the two choices (18 cells: "< CONTINUE       >"), the
+; selected one in TS_SEL, its arrows when Left and Right do something
 sh_f_slot:
     mov bl, [bx + SHR_I]
     xor bh, bh
     push bx
-    mov al, SH_BOXW
+    mov al, TS_EDGE | SHA_OWN       ; the left side
+    mov ah, TG_LE
+    call sh_lput1
+    pop bx
+    push bx
+    mov si, [sh_lay]
+    mov cx, [si + L_TPC]            ; the portrait: CX cells
+    xor dx, dx                      ; DX = the cell
+.p:
+    cmp byte [sh_tpil], 0
+    je .q
+    mov al, cl                      ; a pilot: tile 81h + row x cells + cell
+    mul bl
+    add al, dl
+    add al, TT_PORT
+    mov ah, al
+    mov al, SHA_OWN
+    jmp short .pw
+.q:                                 ; none: a frame, a ? in its middle
+    call sh_nopil                   ; (AH the glyph, AL the slot)
+.pw:
+    call sh_lput1
+    inc dx
+    cmp dx, cx
+    jb .p
+    pop bx
+    push bx
+    mov al, SH_BOXB                 ; the line's text
     mul bl
     add ax, sh_box
     xchg si, ax
-    mov al, C_TEXT
-    or bl, bl
-    jnz .a
-    mov al, C_HI                    ; (SLOT 3 in cyan)
-.a:
-    mov cx, SH_BOXW
-    call sh_lstrn
+    mov cx, SH_BOXT
+.t:
+    mov ah, [si]
+    mov al, [si + SH_BOXN * SH_BOXB]
+    call sh_lput1
+    inc si
+    loop .t
+    mov al, TS_EDGE | SHA_OWN       ; the right side
+    mov ah, TG_RE
+    call sh_lput1
     pop bx
-    cmp bl, 1
-    jbe .ch
-    mov al, C_TEXT
-    mov cx, SH_CHW + 4
-    jmp sh_lsp
+    cmp bl, 1                       ; (lines 2 and 3 end with the card: the
+    jbe .ch                         ; band blacks the rest)
+    ret
 .ch:
     mov si, sh_s_qskirm             ; line 1: QUICK SKIRMISH
     or bl, bl
@@ -711,11 +888,11 @@ sh_f_slot:
     je .v
     mov si, sh_s_abrun
 .v:
-    mov al, C_TEXT
+    mov al, TS_VAL
     mov dx, sh_s_2sp                ; (no arrows)
     cmp bl, [sh_tsel]
     jne .w
-    mov al, SHA_SEL
+    mov al, TS_SEL
     or bl, bl
     jnz .w
     cmp byte [sh_tlive], 0
@@ -737,21 +914,207 @@ sh_f_slot:
     mov cx, 2
     jmp sh_lstrn
 
-; sh_f_thint - the title's last row: the hint, or the confirmation asked or a
-; message (sh_tm), or GENERATING... once CONTINUE is taken
+; sh_lput1 - one glyph AH in slot AL at DI. Keeps every register but DI
+sh_lput1:
+    mov [di + SH_LMAX], al
+    mov [di], ah
+    inc di
+    ret
+
+; sh_nopil - NO PILOT's frame: BL = the card's row (0..3), DX = the cell of
+; CX -> AH = its glyph, AL = its slot (a ? in the middle)
+sh_nopil:
+    push bx
+    push si
+    xor si, si                      ; SI = the column: 0 left, 1 inside, 2 right
+    or dx, dx
+    jz .c
+    inc si
+    mov ax, cx
+    dec ax
+    cmp dx, ax
+    jb .c
+    inc si
+.c:
+    mov al, 3                       ; the row: 0 top, 1 inside, 2 bottom
+    or bl, bl
+    jz .r
+    mov al, 6
+    cmp bl, 3
+    je .r
+    mov al, 3
+    cmp si, 1                       ; inside: blank, or the ? at row 1
+    jne .r
+    mov ax, ' ' << 8                ; (slot 0)
+    cmp bl, 1
+    jne .x
+    mov ax, cx
+    shr ax, 1
+    cmp dx, ax
+    mov ax, ' ' << 8
+    jne .x
+    mov ax, '?' << 8 | TS_LAB
+    jmp short .x
+.r:
+    cmp bl, 0
+    jne .r1
+    xor al, al
+.r1:
+    xor ah, ah
+    add ax, si
+    xchg ax, si
+    mov ah, [sh_nopg + si]
+    mov al, TS_LAB | SHA_OWN
+.x:
+    pop si
+    pop bx
+    ret
+sh_nopg:    db TG_PTL, TG_PT, TG_PTR, TG_PL, 0, TG_PR, TG_PBL, TG_PB, TG_PBR
+
+; sh_f_cbord - the card's top (SHR_I 0) or foot (1), a scanline: its two
+; corners and its edge between (L_TWC cells)
+sh_f_cbord:
+    mov al, TS_EDGE | SHA_OWN
+    mov ah, TG_CL
+    call sh_lput1
+    mov si, [sh_lay]
+    mov cx, [si + L_TWC]
+    dec cx
+    dec cx
+    mov ah, TG_HL
+.l:
+    call sh_lput1
+    loop .l
+    mov ah, TG_CR
+    jmp sh_lput1
+
+; sh_f_ttl - the title (15.9): a CROWN at each side, a cell clear of REGULUS
+; RUN, its ink by glyph row (SHA_RAMP)
+sh_f_ttl:
+    mov ax, TT_CROWN << 8 | SHA_OWN
+    call sh_lput1
+    mov ax, ' ' << 8
+    call sh_lput1
+    mov si, sh_s_title
+    mov al, TS_VAL | SHA_RAMP
+    call sh_lstr
+    mov ax, ' ' << 8
+    call sh_lput1
+    mov ax, TT_CROWN << 8 | SHA_OWN
+    jmp sh_lput1
+
+; sh_f_thint - the FOOT BAR (15.9): the hint - its keys TS_FKEY, the rest
+; TS_FWORD, '|' between - or the confirmation asked or a message (sh_tm), or
+; GENERATING... once CONTINUE is taken; centred in L_FN cells, its band the
+; bar's paper (SHK_BAR)
 sh_f_thint:
-    mov si, sh_s_fgen
+    mov si, sh_s_tgen
     cmp byte [sh_tgen], 0
-    jne .lo
+    jne .go
     mov si, sh_s_esc
     cmp byte [sh_tmsg], 0
-    je .lo
+    je .go
     mov si, sh_tm
-    mov al, C_HI
-    jmp sh_lstr
-.lo:
-    mov al, C_ALT
-    jmp sh_lstr
+.go:
+    push si
+    xor cx, cx                      ; its cells: every character but '|'
+.n:
+    lodsb
+    or al, al
+    jz .nd
+    cmp al, '|'
+    je .n
+    inc cx
+    jmp short .n
+.nd:
+    mov si, [sh_lay]
+    mov dx, [si + L_FN]
+    sub dx, cx
+    push dx
+    shr dx, 1
+    mov cx, dx
+    mov al, TS_FWORD
+    call sh_lsp                     ; the left pad...
+    pop cx
+    sub cx, dx
+    pop si
+    push cx
+    mov bl, TS_FWORD
+.c:
+    lodsb                           ; ...the words, a '|' the other slot...
+    or al, al
+    jz .e
+    cmp al, '|'
+    jne .s
+    xor bl, TS_FWORD ^ TS_FKEY
+    jmp short .c
+.s:
+    mov [di + SH_LMAX], bl
+    mov [di], al
+    inc di
+    jmp short .c
+.e:
+    pop cx                          ; ...the right pad
+    mov al, TS_FWORD
+    jmp sh_lsp
+
+; sh_f_pname - the plate's name (15.9): the class's, black on cyan, 9 cells
+sh_f_pname:
+    mov ax, ' ' << 8 | TS_SEL
+    call sh_lput1
+    mov al, [sh_tcls]
+    mov ah, 8
+    mul ah
+    add ax, rrshp_cname
+    xchg si, ax
+    mov al, TS_SEL
+    mov cx, 8
+    jmp sh_lstrn
+
+; sh_f_pbar - a plate's bar row SHR_I (15.9): its label, a blank, its bar -
+; four cells of two segments, the class's value 0..8 (rrship.bars), a cell
+; lit in its ramp's slot (TS_BAR0..3), unlit dashes in TS_BAROFF
+sh_f_pbar:
+    mov bl, [bx + SHR_I]
+    xor bh, bh
+    push bx
+    mov al, 3
+    mul bl
+    add ax, sh_slabs
+    xchg si, ax
+    mov al, TS_LAB
+    mov cx, 3
+    call sh_lstrn
+    mov ax, ' ' << 8
+    call sh_lput1
+    pop bx
+    mov al, [sh_tcls]
+    mov ah, SHT_NBAR
+    mul ah
+    add bx, ax
+    mov cl, [sh_cbars + bx]         ; CL = the value
+    xor dx, dx                      ; DX = the cell
+.c:
+    mov al, cl
+    sub al, dl
+    sub al, dl                      ; lit segments here: value - 2 x cell
+    jle .u
+    cmp al, 2
+    mov ax, TG_BB << 8
+    jae .lit
+    mov ah, TG_BU
+.lit:
+    mov al, TS_BAR0 | SHA_OWN
+    add al, dl
+    jmp short .w
+.u:
+    mov ax, TG_UU << 8 | TS_BAROFF | SHA_OWN
+.w:
+    call sh_lput1
+    inc dx
+    cmp dx, 4
+    jb .c
+    ret
 
 ; sh_abandon - ABANDON RUN (19.7, H-S4): the live slot's run into STATE
 ; (RRSV_RUN's CONT), ended there - ALIVE cleared - and paid AS A DEATH,
@@ -1708,6 +2071,23 @@ sh_rrun:
 %endif
 sh_ship:
     mov ah, [es:RRST_SCEN + RRSN_PLAYER]
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
+    je .set
+    push bx
+    mov al, ah                      ; THE FIRST SAVE of a run (RR_ABI 53,
+    xor ah, ah                      ; 19.6): its RESERVES are the class's
+    shl ax, 1                       ; stock fit's (rrship.stock_reserves;
+    shl ax, 1                       ; the mounts and utilities stay 0, the
+    xchg bx, ax                     ; stock)
+    mov ax, [rrshp_rsv + bx]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV], ax
+    mov ax, [rrshp_rsv + bx + 2]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_RSV + 2], ax
+    shr bx, 1
+    shr bx, 1
+    mov ah, bl
+    pop bx
+.set:
     mov al, 1
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_SET], ax
     mov ax, [es:FS_phull]
@@ -3033,36 +3413,63 @@ L_RSM       equ 52                  ; its message line
 L_RSH       equ 54                  ; and its hint
 L_T0        equ 56                  ; the title's slot rows (19.7.1)...
 L_TP        equ 58                  ; ...db their pitch
+L_TCX       equ 60                  ; the LICENCE CARD's first cell (15.9)...
+L_TBT       equ 62                  ; ...its top's scanline...
+L_TBB       equ 64                  ; ...and its foot's
+L_TB1       equ 66                  ; a scanline's scale (SH_TALL + 1)
+L_TTS       equ 68                  ; the card rows' scale (Hercules': TALL 11)
+L_PNY       equ 70                  ; the PLATE's name row...
+L_PB0       equ 72                  ; ...its first bar row...
+L_PBP       equ 74                  ; ...db their pitch
+L_PX        equ 76                  ; ...its first cell
+L_FN        equ 78                  ; the FOOT BAR's cells (its band its paper)
+L_TPC       equ 80                  ; the portrait's cells
+L_TWC       equ 82                  ; the card's cells, side to side
 sh_lcga:                            ; 320x200: below the view, rows 138..199
-    dw 140, 0202h, 177, 191
+    dw 139, 0202h, 177, 192
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
     dw 139, 8, 192                  ; (six lines of 30 cells: 40 px margins)
     dw 158, 167, 162, 171, 180, 190
     dw 158, 8                       ; (four rows 158..189, the hint 191)
+    dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,
+    dw 9, 18, 8, 4, 40, 3, 20       ; the title 139..154 - two blank rows
+                                    ; either side - the plate at the view's
+                                    ; top left, a blank row, the foot bar
+                                    ; 192..199)
 sh_lherc:                           ; 720x348: rows 226..347
-    dw 236, 0304h, 300, 318
+    dw 237, 0304h, 300, 320
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
     dw 240, 0304h, 282, 298, 318
     dw 254
     dw 236, 15, 332
     dw 274, 286, 278, 290, 302, 318
-    dw 274, 11                      ; (four rows 274..315, the hint 318)
+    dw 273, 11                      ; (four TALL rows 273..316, the foot 320)
+    dw 24, 272, 317, (SH_TALL + 1) << 8 | 1, (SH_TALL + 11) << 8 | 1
+    dw 20, 30, 8, 17, 64, 6, 23
 
 ; THE PAGES (rrshlpg.inc, REGULUS-SPEC 15.8): dw the selection's byte, then
 ; a row each - y, pitch, its multiple, kind, attribute, scale, first cell,
 ; item, text - and SH_NO. A row is a line of the screen nothing else shares
 ; (no two rows' scanlines overlap: the opening's black goes round each)
-sh_pg_title:                        ; THE FRONT SCREEN (19.7.1)
-    SHPAGE sh_nosel
-    SHROW L_TY,  SH_NO, 0, 0,      C_TEXT, L_THS, SH_NO, 0, sh_s_title
+sh_pg_title:                        ; THE FRONT SCREEN (19.7.1, 15.9: Layout A)
+    SHPAGE sh_nosel, SHPF_MAP       ; (its attributes colour SLOTS: rrtitle.py)
+    SHROW L_TY,  SH_NO, 0, SHK_FN, 0, L_THS, SH_NO, 0, sh_f_ttl
+    SHROW L_TBT, SH_NO, 0, SHK_FN, 0, L_TB1, L_TCX, 0, sh_f_cbord
 %assign shi 0
 %rep SH_BOXN
-    SHROW L_T0,  L_TP, shi, SHK_FN, C_TEXT, SH_NO, SH_NO, shi, sh_f_slot
+    SHROW L_T0,  L_TP, shi, SHK_FN, 0, L_TTS, L_TCX, shi, sh_f_slot
  %assign shi shi + 1
 %endrep
-    SHROW L_HY,  SH_NO, 0, SHK_FN, C_ALT,  SH_NO, SH_NO, 0, sh_f_thint
+    SHROW L_TBB, SH_NO, 0, SHK_FN, 0, L_TB1, L_TCX, 1, sh_f_cbord
+    SHROW L_HY,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_thint
+    SHROW L_PNY, SH_NO, 0, SHK_FN, 0, SH_NO, L_PX, 0, sh_f_pname  ; (the plate,
+%assign shi 0                       ; in the view: R3D's dust keeps out)
+%rep SHT_NBAR
+    SHROW L_PB0, L_PBP, shi, SHK_FN, 0, SH_NO, L_PX, shi, sh_f_pbar
+ %assign shi shi + 1
+%endrep
     SHEND
 sh_pg_opts:                         ; (a row an option: sh_otab's order)
     SHPAGE sh_orow
@@ -3108,7 +3515,7 @@ sh_pg_rrun:                         ; a run's (18.22)
     SHEND
 
 sh_s_title: db 'REGULUS RUN', 0
-sh_s_esc:   db '1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT', 0
+sh_s_esc:   db '|1-9| SLOT  |D| DELETE  |O| OPTIONS  |ESC| QUIT', 0 ; ('|': keys)
 sh_s_newr:  db 'NEW RUN       '     ; the choices (SH_CHW each)
 sh_s_contn: db 'CONTINUE      '
 sh_s_abrun: db 'ABANDON RUN   '
@@ -3121,16 +3528,16 @@ sh_s_bnew:  db 'NEW PILOT', 0
 sh_s_blast: db 'LAST RUN: ', 0
 sh_s_babnd: db 'ABANDONED', 0
 sh_s_ships: db 'SHIPS ', 0
-sh_s_brun:  db 'RUN AT ', 0
-sh_s_bjumps: db 'JUMPS ', 0
-sh_s_crown: db 'CROWNS ', 0
+sh_s_brun2: db 'RUN: ', 0           ; the card (15.9, rrtitle.licence_lines)
+sh_s_bat:   db 'AT ', 0
+sh_s_bnopil: db 'NO PILOT', 0
 sh_s_isempt: db 'SLOT # IS EMPTY', 0 ; the hint row's ('#' the slot)
 sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  ANY KEY KEEPS', 0
 sh_s_deled: db 'SLOT # DELETED', 0
 sh_s_aband: db 'RUN ABANDONED  CROWNS +', 0
 sh_s_abq:   db 'ABANDON THE RUN AT ', 0
 sh_s_abq2:  db '?  Y/N', 0
-sh_s_fgen:  db '            GENERATING...           ', 0 ; (SH_FACTN)
+sh_s_tgen:  db 'GENERATING...', 0  ; (the foot bar centres it)
 sh_s_jumps: db '  JUMPS ', 0
 sh_s_sys2:  db '  SYSTEMS ', 0
 sh_s_kills: db 'KILLS ', 0
@@ -3231,6 +3638,10 @@ sh_f01:     db 01h
 sh_f80:     db 80h
 sh_zero:    times SH_BUFN db 0
     RRSHP_NAMES                     ; the classes' names, 8 cells (rrshipf.inc)
+    RRSHP_RSV                       ; ...and their stock reserves (RR_ABI 53)
+    RRTITLE_DATA                    ; GENERATED (rrtitle.py, 15.9): the title's
+                                    ; colour maps, ramps, glyphs, tiles, the
+                                    ; classes' bars, roles and models, its planet
 sh_sint:                            ; sin, s2.14, a quarter turn in 64ths
     dw 0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756
     dw 5139, 5520, 5897, 6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434
@@ -3347,12 +3758,29 @@ SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
 SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
 SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
 SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour
+SV sh_pmapd, 1                      ; (15.9) the page's colour map: 0 none,
+                                    ; 1 CGA or Hercules, 2 mode 0Dh's planes
+SV sh_pgon, 1                       ; ...a run's plane groups in use
+SV sh_cmap, 2                       ; ...the map, the ramp, the tiles
+SV sh_rpt, 2
+SV sh_tpt, 2
+SV sh_pg, 4                         ; ...the groups: glyph, complement, lit, dark
+SV sh_rpap, 1                       ; ...a run's paper (a role on mode 0Dh)
+SV sh_rseg, 2                       ; ...its glyphs' segment (TABLES, or SHL's)
+SV sh_fbyte, 1                      ; sh_fill's byte...
+SV sh_fpl, 1                        ; ...or mode 0Dh's paper planes
+SV sh_oy, 2                         ; sh_runown: the scanline, the cell...
+SV sh_ox, 2
+SV sh_oat, 1                        ; ...the attribute
+SV sh_trows, 2                      ; sh_tile's scanlines left
 SV sh_wdi, 2                        ; THE WALK: the card offset...
 SV sh_wbk, 2                        ; ...banks left in its line
 SV sh_bmask, 2                      ; a row's bank bits (banks - 1)
 SV sh_wwrap, 2                      ; stride - banks x 2000h
 SV sh_cgak, 2                       ; CGA: the nibble table's ink, paper...
-SV sh_cgat, 16                      ; ...and the table
+SV sh_cgap, 2                       ; ...the table in use...
+SV sh_cgam, 2                       ; ...the tables made (a bit each, 15.9)...
+SV sh_cgats, 256                    ; ...and the sixteen
 SV sh_rx, 2                         ; A RUN: 1bpp's X and P...
 SV sh_rand, 2                       ; ...a glyph row's AND, XOR...
 SV sh_rand2, 2                      ; ...each twice (a word)
@@ -3361,11 +3789,21 @@ SV sh_rn, 2                         ; ...its glyphs...
 SV sh_rmb, 2                        ; ...its mask bytes a scanline...
 SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
-SV sh_goff, SH_LMAX * 2             ; ...its glyphs' offsets in TABLES
-SV sh_mrow, 128                     ; a scanline's mask bytes...
-SV sh_crow, 128                     ; ...and its card bytes (CGA's, two inks')
-SV sh_bcA, 64                       ; a bar's scanlines in both phases
-SV sh_bcB, 64
+SV sh_mlat, 1                       ; A RUN OF SEVERAL COLOURS (15.9.7): the
+SV sh_mcur, 8                       ; last attribute and its colours...
+SV sh_mnr, 1                        ; ...the glyph rows it shows...
+SV sh_mrmx, 1                       ; ...its most cells (by card: sh_pmap)...
+SV sh_mdi, 2                        ; ...the cell's first byte in sh_mo...
+SV sh_mn, 2                         ; ...the cells left
+SV sh_mo, 8 * SH_MOS                ; ...its card bytes, a glyph row each SH_MOS;
+sh_goff     equ sh_mo               ; shared, never at once: a run's glyphs'
+sh_mrow     equ sh_mo + 128         ; offsets in TABLES, a scanline's mask
+sh_crow     equ sh_mo + 256         ; bytes and card bytes (CGA's, two inks'),
+sh_bcA      equ sh_mo + 384         ; a bar's scanlines in both phases
+sh_bcB      equ sh_mo + 448
+%if 8 * SH_MOS < 512 || SH_LMAX * 2 > 128
+ %error "sh_mo holds sh_goff, sh_mrow, sh_crow, sh_bcA and sh_bcB"
+%endif
 SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
 SV sh_rjm, 2
 SV sh_rki, 2
@@ -3381,7 +3819,13 @@ SV sh_tlive, 1                      ; ...the slot holds a live run
 SV sh_tslot, 1                      ; ...its digit
 SV sh_tnm, 8                        ; ...its run's node
 SV sh_tm, 44                        ; ...the hint row's words
-SV sh_box, SH_BOXN * SH_BOXW        ; ...the box's lines
+SV sh_box, SH_BOXN * SH_BOXB        ; ...the card's lines...
+sh_boxa     equ sh_box + SH_BOXN * SH_BOXB
+SV sh_boxa_, SH_BOXN * SH_BOXB      ; ...and their colour slots (15.9)
+SV sh_tpil, 1                       ; ...a pilot on the card (the portrait)
+SV sh_tcls, 1                       ; ...its class (sh_tpil + 1: the view's ship)
+SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
+                                    ; wait (1, 2: frames; 0 drawn)
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
 SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)

@@ -12,6 +12,10 @@
         12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
         over a ship and a planet, with marks, markers and streaks, in a
         sub-window, drifting frame to frame, the records full, gone), or
+        keep (REGULUS-SPEC 11.3.5's KEEP RULE and the dust's EXCLUSION
+        box alone, RR_ABI 42: the title's planet kept frame after frame, a
+        ship crossing its box and leaving, a line, the record changed, the
+        flag off and on; the dust against the exclusion box, in flight), or
         lane (REGULUS-SPEC 18.20's TUNNEL alone, Wave G6: the packets NAV
         writes in a lane, rrgal.lane_packet - its squares coming, the bend
         turning and straightening, the glare - with the lane's dust, frame
@@ -318,6 +322,13 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
+    if only in (None, "keep"):      # THE KEEP RULE (REGULUS-SPEC 11.3.5)
+        kps = keep_scenes()
+        if only is None:            # (after NAV's sub-window the glass is the panel's)
+            kps = [(n, dict(s, NOGLASS=True)) for n, s in kps]
+        out += kps
+    if only == "keep":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("KP")]
     if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.20, G6)
         lns = lane_scenes()
         if only is None:
@@ -328,6 +339,71 @@ def poses():
     if only == "file":              # RRSCENES: [[name, scene], ...] - another
         out += [(n, s) for n, s in json.load(open(os.environ["RRSCENES"]))]   # tool's
     return out                      # (tests/regulusprops.py: a flight's own packets)
+
+
+def keep_scenes():
+    """REGULUS-SPEC 11.3.5 (RR_ABI 42): THE KEEP RULE - SHL's title packet
+    (rrtitle.title_scene: the ship turning, the planet's limb, RRSF_BDKEEP,
+    the plate's RRSF_DUSTX) frame after frame, the dust drifting: the planet
+    drawn on each page once and then kept; the ship moved down into the
+    planet's box (drawn again while either frame of the page touches it) and
+    back; a line (its pieces may cross it: drawn); the record changed (the
+    night side: drawn); the flag off (drawn, nothing to keep) and on again
+    (drawn once more, then kept). Then THE EXCLUSION BOX alone in flight:
+    the dust scattered and flown through with a box over a quarter of the
+    view, moved, and gone. Each step twice where a page mode's two pages
+    must both see it."""
+    import rrtitle as TT
+    ad = "herc" if adapter in ("herc", "hercpage") else ("vga" if P16 else "cga")
+    out = []
+
+    def t(k, **kw):
+        sc = TT.title_scene(kw.pop("cls", 0), 2 * k, ad)
+        sc.update(kw)
+        return sc
+    sc = t(0)
+    sc["dust"] = [[0, 0, 0]] * 16; sc["dseed"] = 0
+    out.append(("KP title", sc))
+    for k in range(1, 5):
+        out.append(("KP title %d" % k, dict(t(k), CONT=True)))
+    for k in range(5, 8):                   # the ship into the planet's box...
+        sc = t(k)
+        sc["objects"][0]["centre"] = (0, 120, TT.SH_DIST)
+        out.append(("KP ship down %d" % k, dict(sc, CONT=True)))
+    for k in range(8, 12):                  # ...and out again
+        out.append(("KP ship up %d" % k, dict(t(k), CONT=True)))
+    w, h = g["w"], g["h"]
+    for k in range(12, 14):                 # a line across it
+        out.append(("KP line %d" % k, dict(t(k, lines=[[2, h - 3, w - 3, h // 2, "beam", 0]]), CONT=True)))
+    for k in range(14, 18):
+        out.append(("KP after line %d" % k, dict(t(k), CONT=True)))
+    for k in range(18, 22):                 # the record changed
+        sc = t(k)
+        sc["backdrop"]["night"] = [60, 70]
+        out.append(("KP night %d" % k, dict(sc, CONT=True)))
+    for k in range(22, 24):                 # the flag off: drawn as ever
+        sc = t(k)
+        sc.pop("bdkeep")
+        out.append(("KP flag off %d" % k, dict(sc, CONT=True)))
+    for k in range(24, 28):
+        out.append(("KP flag on %d" % k, dict(t(k), CONT=True)))
+    for k in range(28, 30):                 # another class, the same planet
+        out.append(("KP class %d" % k, dict(t(k, cls=3), CONT=True)))
+    sc = R.ship_scene("fighter", 2000, R.SHEET_POSES[0], 0)
+    sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0
+    sc["dustx"] = [0, 0, w // 2, h // 2]
+    out.append(("KP dustx scatter", sc))
+    for k, mo in enumerate([{"move": 40}, {"move": 40}, {"move": 120, "yaw": 300},
+                            {"pitch": -500, "roll": 700}, {"move": -80}]):
+        out.append(("KP dustx %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    sc = dict(copy.deepcopy(sc), dustx=[w // 3, h // 4, w - 5, h - 9])
+    for k, mo in enumerate([{"move": 40}, {"pitch": -500, "move": 10}]):   # (no yaw:
+        # a yaw here meets a dust respawn R3D and rrrender disagree on, on the
+        # Hercules' geometry, with neither flag - found by this group, filed)
+        out.append(("KP dustx moved %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    sc.pop("dustx")
+    out.append(("KP dustx gone", dict(sc, motion={"move": 40}, CONT=True)))
+    return out
 
 
 def lane_scenes():
@@ -725,10 +801,13 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     os88marty.keystroke(m, "Enter")
     p = rrprobe.Probe(m)
     d = p.wait(lambda d: d["bracket"] and d["frames"] > 3, "flying", guest=60)
+    p.command(rrprobe.CMDS["mode"], K["RRMO_SETUP"])         # (off the title: its
+    p.wait_ticks(4)                 # plate, inside the view, goes - 15.9)
     p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_W1"])   # FLT off: the host owns SCENE
     p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_M1"])   # ...and SHL's packets off
     scn, comp = d["segs"]["SCENE"], d["segs"]["COMPOSE"]
     prev = None
+    bypage = {}                     # (a page mode: each page's last frame)
     state = None
     pnoglass = False
     psub = None
@@ -794,7 +873,12 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         if skipobj:                     # an id R3D must not draw: the
             sc = dict(sc, objects=[None] * len(sc["objects"]))  # reference draws none
         sa = R.advance(sc, g)
-        fr = R.render(sa, g, prev)
+        if PAGED:                       # the page's own last frame: the KEEP
+            hseg_ = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
+            fr = R.render(sa, g, bypage.get(hseg_))     # rule reads it (11.3.5)
+            bypage[hseg_] = fr
+        else:
+            fr = R.render(sa, g, prev)
         if P16:
             hseg = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
             assert dl[K["RRD_DREW"]] == 1, "R3D did not mark the page drawn"

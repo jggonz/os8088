@@ -66,6 +66,7 @@ import os88sym                                              # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrship as R                                          # noqa: E402
 import rrsim as RS                                          # noqa: E402
+import rrtitle as TT                                        # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16             # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP,  # noqa: E402
@@ -93,9 +94,13 @@ def mapped(src, inc, want):
         out = os.path.join(d, "w.bin")
         with open(w, "w") as f:
             f.write("[map symbols %s]\n%%include \"%s\"\n" % (mp, os.path.abspath(src)))
-        cmd = ["nasm", "-f", "bin", "-w+error"] + ["-I" + i + "/" for i in inc] + ["-o", out, w]
-        subprocess.run(cmd, check=True, cwd=ROOT)
-        got = open(out, "rb").read()
+        for knob in ([], ["-DRR_DEBUG"]):  # (the spine of a debug package,
+            cmd = (["nasm", "-f", "bin", "-w+error"] + knob   # make RRDEBUG=1)
+                   + ["-I" + i + "/" for i in inc] + ["-o", out, w])
+            subprocess.run(cmd, check=True, cwd=ROOT)
+            got = open(out, "rb").read()
+            if got == want:
+                break
         off, _sect, _equ = os88sym._parse_map(mp)
     if got != want:
         raise SystemExit("t_regulus_save: %s assembled here differs from the tree's" % src)
@@ -175,7 +180,9 @@ def slot_recs():
     b = bytearray(rec)
     sh = R.SL_RUN + R.run3_at('run_ship')
     b[sh + 11] = 2                                  # routing WEAPONS
-    b[sh + 12:sh + 18] = bytes([1, 2, 3, 4, 5, 6])  # every slot's part
+    b[sh + 12:sh + 18] = bytes([R.W_FLINT, R.W_SAKER, 1, 2, 3, 4])  # two weapons, every part
+    b[sh + 24:sh + 26] = bytes([R.U_THISTLE, R.U_MANTLE])   # (RR_ABI 53) its utilities
+    b[sh + 26:sh + 38] = bytes([0x11, 0x82, 0x91, 0, 0x12, 0x21, 0x13, 0x22, 0x10, 0x02, 0, 0])
     b[sh + 18] = 2                                  # two breaches...
     struct.pack_into('<I', b, sh + 20, 0x00000400)  # ...cell 10
     struct.pack_into('<I', b, R.SL_RUN + R.run3_at('run_credits'), R.CR_MAX)
@@ -234,7 +241,7 @@ def spine(img, S):
     sh, hd = SR + R.run3_at("run_ship"), SR + R.run3_at("run_hold")
     fields = (
         ("a locked class, no debug", lambda b: None),
-        ("version 2 (an old record)", lambda b: (unlock(b), b.__setitem__(4, 2))),
+        ("version 3 (an old record)", lambda b: (unlock(b), b.__setitem__(4, 3))),
         ("the slot not its position", lambda b: (unlock(b), b.__setitem__(5, 3))),
         ("state 6", lambda b: (unlock(b), b.__setitem__(6, 6))),
         ("size", lambda b: (unlock(b), struct.pack_into("<H", b, 8, 511))),
@@ -245,7 +252,15 @@ def spine(img, S):
             b.__setitem__(SR + 8, b[SR + 8] | R.RUNF_DEBUG), b.__setitem__(sh + 1, R.CLASS_N))),
         ("ship not SET", lambda b: (unlock(b), b.__setitem__(sh, 0))),
         ("a part in the wrong slot", lambda b: (unlock(b), b.__setitem__(sh + 12, 3))),
-        ("an unknown part", lambda b: (unlock(b), b.__setitem__(sh + 13, R.PART_N))),
+        ("an unknown part", lambda b: (unlock(b), b.__setitem__(sh + 14, R.PART_N))),
+        # (RR_ABI 53) the fitted record: weapons on mounts, utilities in slots
+        ("a missile on the GUN mount", lambda b: (unlock(b), b.__setitem__(sh + 12, R.W_LURCHER))),
+        ("an M weapon on the KITE's L mount", lambda b: (unlock(b), b.__setitem__(sh + 12, R.W_SAKER))),
+        ("a weapon past the table", lambda b: (unlock(b), b.__setitem__(sh + 13, R.W_N))),
+        ("THISTLE (an AUTO) on a mount", lambda b: (unlock(b), b.__setitem__(sh + 12, R.W_THISTLE))),
+        ("THISTLE on a KITE", lambda b: (unlock(b), b.__setitem__(sh + 24, R.U_THISTLE))),
+        ("a KITE's second utility slot", lambda b: (unlock(b), b.__setitem__(sh + 25, R.U_MANTLE))),
+        ("a utility past the table", lambda b: (unlock(b), b.__setitem__(sh + 24, R.U_N))),
         ("a breach outside the mask", lambda b: (unlock(b), struct.pack_into("<I", b, sh + 20, 4))),
         ("an item outside the mask", lambda b: (unlock(b), b.__setitem__(hd + 4, 2),
                                                 b.__setitem__(hd + 5, 1))),
@@ -276,6 +291,11 @@ def spine(img, S):
     struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
     if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"]:
         bad.append("an unlocked KITE refused")
+    m[sh + 12:sh + 14] = bytes([R.W_FLINT, R.W_EMPTY])  # (RR_ABI 53: an
+    m[sh + 24:sh + 26] = bytes([R.U_MANTLE, R.U_EMPTY])  # explicit fit passes too)
+    struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
+    if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"] or R.load_slot(bytes(m), n)[0] != R.SW_OK:
+        bad.append("a KITE with FLINT, an empty alt, a MANTLE and an empty slot refused")
     return bad, flips, len(good) + len(fields)
 
 
@@ -440,7 +460,11 @@ def spine_load(img, S):
         sp.wr(MOD, S["od_fresh"], b"\x01")             # (walked: a NOENT is true)
         im = img_of(sp)
         sp.wr(MOD, im, bytes([0x55]) * R.SAVE_SIZE)     # (stale bytes: overwritten)
-        sp.call(S["rr_rload"])
+        try:
+            sp.call(S["rr_rload"])
+        except Exception as e:                  # (a red arm's broken stack may
+            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code)
+            continue
         fwhy = sp.rd(MOD, SDIR + K["RRSAV_WHY"], 1)[0]
         sw = list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
         got = sp.rd(MOD, im, R.SAVE_SIZE)
@@ -603,14 +627,18 @@ def shl_box(img, S):
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_SW"] + n - 1, bytes([why]))
             sh.wr(SDS, IMG + (n - 1) * 512, rec)
             sh.call(S["sh_tbox"])
-            got = sh.rd(MOD, S["sh_box"], 80)
-            got = [got[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
+            raw = sh.rd(MOD, S["sh_box"], 128)     # (15.9: the LICENCE CARD -
             w, r = R.load_slot(rec, n) if why != R.SW_BAD else (R.SW_BAD, None)
-            want = R.box_lines(n, w, r, fwhy)
+            lines, pilot, cls, wl, _nd = TT.licence_lines(n, w, r, fwhy)    # rrtitle's)
+            got = [[(raw[k * 16 + j], raw[64 + k * 16 + j]) for j in range(TT.LIC_W)]
+                   for k in range(4)]
+            want = [[(c if isinstance(c, int) else ord(c), a) for c, a in ln] for ln in lines]
             live = sh.rd(MOD, S["sh_tlive"], 1)[0]
+            pil, gcls = sh.rd(MOD, S["sh_tpil"], 2)
             wlive = R.run_choices(w, r)[0] == "CONTINUE"
-            if got != want or bool(live) != wlive:
-                bad.append("slot %d: %r / %r (live %d)" % (n, got, want, live))
+            if got != want or bool(live) != wlive or wl != wlive or bool(pil) != pilot or gcls != cls:
+                bad.append("slot %d: %r / %r (live %d, pilot %d, class %d)"
+                           % (n, got, want, live, pil, gcls))
     return bad, len(cases)
 
 
@@ -777,8 +805,9 @@ def main():
     check(not bad, "SHL's sh_ship (the SHIP RECORD a save writes) equals ship_record on %d "
           "random FLT blocks and classes" % n, "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, n = shl_box(shimg, SH)
-    check(not bad, "SHL's sh_tbox (the front screen's SLOT box) equals rrship.box_lines on "
-          "%d slots of every state, and its live run equals run_choices" % n,
+    check(not bad, "SHL's sh_tbox (the front screen's LICENCE CARD) equals rrtitle.licence_lines "
+          "- every cell and its colour slot, the pilot and the class - on %d slots of every "
+          "state, and its live run equals run_choices" % n,
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
     bad, n = shl_pay(shimg, SH)
     check(not bad, "SHL's sh_award and sh_pay equal rrship.run_end's META on %d runs ended "

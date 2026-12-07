@@ -25,7 +25,9 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      Tab a new one) until it is MERIDIAN - the planet no zone covers from
      HIGHDOCK (rrnav.risk_pct 0), so the arrival is certain whatever seed
      the real clock gave the generator; its console form up, M and M back:
-     the form as it was on every frame, both pages (form_round_map);
+     the form as it was on every frame, both pages (form_round_map); S:
+     the FULL scan over the compact one, S: back - the compact scan
+     standing, no mode set, the console as it was (scan_return);
   5. J (held): NAV spools (NM_SPOOL), the spine goes to mode JUMP, and with
      no key held the ship ARRIVES: the spine back in SYSTEM, NAV in
      NM_AREA, here = MERIDIAN, the first area item MERIDIAN pinned within
@@ -544,6 +546,68 @@ def form_round_map(m, p, tag):
           "drawn over the form" % (tag, len(bad), bad, len(before)))
 
 
+def geom_gen(m, p):
+    """The adapter geometry's GENERATION (RRG_GEN, bumped at every mode set:
+    the whole cockpit drawn again) - SCR's context's copy, slot M3."""
+    def rd(mm):
+        seg = p.block()["slots"]["M3"][0]
+        ctx = struct.unpack("<H", bytes(mm.read((seg << 4) + K["RRH_CTX"], 2)))[0]
+        return mm.read((seg << 4) + ctx + K["RRC_GEOM"] + K["RRG_GEN"], 1)[0]
+    return M.heap_read(m, rd, "the geometry's generation")
+
+
+def panel(m, p):
+    """(RRSI_CONS, RRSP_SIT, RRSP_FORM, the mode) now."""
+    seg = p.block()["segs"]["SCENE"]
+    return (m.read((seg << 4) + K["RRSI"] + K["RRSI_CONS"], 1)[0],
+            m.read((seg << 4) + K["RRSP"] + K["RRSP_SIT"], 1)[0],
+            m.read((seg << 4) + K["RRSP"] + K["RRSP_FORM"], 1)[0], p.block()["mode"])
+
+
+def scan_return(m, p, tag):
+    """THE S RULE and THE FULL SCAN'S RETURN (REGULUS-SPEC 17.12; the owner,
+    2026-12-07: "returning from the full scan ... is redrawing the whole
+    screen - not just the viewfinder and mini-scan"): MERIDIAN's COMPACT scan
+    up by itself (the overlay, the crosshair on it), the FIRST S opens the
+    FULL scan (mode PANEL) with the compact one standing (RRSI_CONS 1); S
+    closes it: SYSTEM again, the compact scan the panel again (POI,
+    CONSOLE), NO MODE SET (the geometry's generation as it was - the return
+    redraws the view, not the cockpit: a second SYSTEM request made it a
+    mode set) and the lower console on every frame end, both pages, as it
+    stood before S."""
+    M.until(m, lambda mm: panel(mm, p)[0] == 1, "MERIDIAN's compact scan", guest=10.0)
+    p.wait_ticks(10)
+    before = set(lowers(m, p, 4))
+    g0 = geom_gen(m, p)
+    key(p, "KeyS", "S: the full scan, the compact one up")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
+    p.wait_ticks(6)
+    c = panel(m, p)
+    check(c[0] == 1, "%s: S on the compact scan opened the full one and took the "
+          "compact one down (RRSI_CONS %d): it stands under the full scan" % (tag, c[0]))
+    key(p, "KeyS", "S: the full scan down")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the full scan", 20.0)
+    f0 = p.block()["frames"]
+    p.wait(lambda d: d["frames"] >= f0 + 4, "four frames", 20.0)
+    after = lowers(m, p, 6)
+    g1 = geom_gen(m, p)
+    c = panel(m, p)
+    bad = [k for k, a in enumerate(after) if a not in before]
+    RF.shot(m, tag, "k2s-full-scan-back")
+    check(g1 == g0, "%s: the full scan's return was a MODE SET (generation %d -> %d): "
+          "the whole cockpit drawn again, not the view alone" % (tag, g0, g1))
+    check(c[:3] == (1, K["RRPS_POI"], K["RRPF_CONSOLE"]) and c[3] == K["RRMO_SYSTEM"],
+          "%s: after the full scan the panel is (cons %d, situation %d, form %d, mode "
+          "%d): want the compact scan back as it stood (1, POI, CONSOLE, SYSTEM)" % ((tag,) + c))
+    check(len(before) <= 2 and not bad, "%s: after the full scan %d of 6 frame ends "
+          "show a lower console the compact scan did not have before S (frames %r) - "
+          "something redrawn over it, or the console drawn again" % (tag, len(bad), bad))
+    if g1 == g0 and not bad:
+        print("regulusnavkeys: %s: S on MERIDIAN's compact scan - the full scan over it, "
+              "S back: the compact scan stands, no mode set, the console untouched"
+              % tag, flush=True)
+
+
 def contact(m, p):
     """At a frame's end: (the sim state, the instrument block's flags, its
     RANGE, the RNG readout's pixels on the glass)."""
@@ -726,15 +790,18 @@ def page_redraw(m, p, tag):
 def title_redraw(m, p, tag):
     """THE FRONT SCREEN'S REDRAW (REGULUS-SPEC 15.8, 19.7.1; Wave H1), on a
     fresh disk: Down and Up redraw the two choices' fields (18 cells each,
-    their colours swapped), a slot key the box's one changed digit, D on an
-    empty slot the hint row as SLOT 2 IS EMPTY (15 cells), the next key the
-    hint again (39), and an idle title nothing - the rows that changed and
+    their colours swapped), a slot key the card's one changed digit (two
+    empty slots: the same frame, the same WREN on the plate, 15.9), D on an
+    empty slot the foot bar as SLOT 2 IS EMPTY - the 30 of its 40 cells
+    that differ from the hint, the bar centred (15.9) - the next key the
+    hint again (30), and an idle title nothing - the rows that changed and
     nothing else, by SHL's own counter."""
     steps = (("ArrowDown", 36, "Down: the two choices"),
              ("ArrowUp", 36, "Up: the two choices again"),
              ("Digit2", 1, "2: SLOT 1 -> SLOT 2, one cell"),
-             ("KeyD", 15, "D on an empty slot: SLOT 2 IS EMPTY"),
-             ("KeyX", 39, "X: the hint back"),
+             ("KeyD", 30, "D on an empty slot: SLOT 2 IS EMPTY, the foot bar's cells "
+              "that changed"),
+             ("KeyX", 30, "X: the hint back"),
              ("Digit1", 1, "1: slot 1 again"))
     for k, want, what in steps:
         c0 = cells(m, p)
@@ -795,6 +862,26 @@ def skirmish_scan(m, p, tag):
                 raise
 
 
+TRIES = 6       # a scan closed by a threat is tried again, this many times
+
+
+def frames3(m, p, scene):
+    """Three whole frames on from now, counted at the frame loop's end (the
+    breakpoint whole() uses): (RRSI_CONS, RRSX up to the lock) as the third
+    frame left them"""
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
+    try:
+        for _ in range(3):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "a frame's end", guest=20.0)
+        return (scene(K["RRSI"] + K["RRSI_CONS"], 1)[0],
+                scene(K["RRSX"], K["RRSX_PLOCK"] + 1))
+    finally:
+        m.breakpoints([])
+        m.run()
+
+
 def scan_up(m, p, tag, scene, m3):
     """skirmish_scan's S, S: True when both did what they should"""
     for k in range(3):          # (a threat landing in the form's first
@@ -813,16 +900,22 @@ def scan_up(m, p, tag, scene, m3):
         return False
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    for k in range(3):                  # THE NEXT THREAT closes it (17.12):
-        f0 = p.block()["frames"]        # an enemy's first lock or missile
-        p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
-        if scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1:
-            break                       # can land in these frames - then
-        x = scene(K["RRSX"], K["RRSX_PLOCK"] + 1)  # it was a threat, and
-        if not check(k < 2 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
-                                or x[K["RRSX_PLOCK"]]),     # S scans again
+    # THE NEXT THREAT closes it (17.12): an enemy's lock, missile or hit can
+    # land in these frames - then it was a threat, and S scans again. The
+    # three frames are counted at the frame loop's END by a breakpoint, not
+    # polled: a poll on the host's clock let anything from 3 to a dozen
+    # frames pass under load, and the longer window let a threat in far more
+    # often - "closed within 3 frames, three times" was that, a fight's
+    # threats, on a loaded box (the form closed by a threat every time)
+    for k in range(TRIES):
+        cons, x = frames3(m, p, scene)
+        if cons == 1:
+            break
+        if not check(k < TRIES - 1 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
+                                        or x[K["RRSX_PLOCK"]]),
                      "%s: a Skirmish's scan closed within 3 frames, %s"
-                     % (tag, "three times" if k == 2 else "with no threat "
+                     % (tag, "%d times, by a threat each time" % TRIES
+                        if k == TRIES - 1 else "with no threat "
                         "standing (flash %d, warn %d, lock %d)"
                         % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
                            x[K["RRSX_PLOCK"]]))):
@@ -949,6 +1042,7 @@ def one(tag, machine):
             return
         RF.shot(m, tag, "k2-selected")
         form_round_map(m, p, tag)
+        scan_return(m, p, tag)
         # J: the spool, the jump, the arrival
         nv = hold(m, p, "KeyJ", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP),
                   "J to start the spool")

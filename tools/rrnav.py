@@ -1768,7 +1768,7 @@ def nav_block_layout():
     return out, at
 
 
-RRNV_MAX = 128
+RRNV_MAX = 256          # (128 until RR_SIMVER 25, REGULUS-WEAPONS-PLAN 9.4)
 assert nav_block_layout()[1] <= RRNV_MAX, nav_block_layout()[1]
 
 # --- THE INTERACTION TABLE (REGULUS-SPEC 17.10), indexed by a POI's action
@@ -1860,6 +1860,27 @@ def emit(outdir):
         lines.append('NVK_%-15s equ %d' % (k.replace(' ', '_'), i))
     lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))
     lines += emit_tick()
+    # THE MESSAGE SLOT (REGULUS-SPEC 17.12, 19.13): where NAV's and SCR's
+    # notes go is the cockpit's own message line, from the one source STN's
+    # foot strip uses (rrship.msg_slot: rrpanel's TS_MSG, every ship and
+    # adapter agreeing) - it was a constant of its own in rrnavp.inc, a row
+    # below the cockpit's on 320x200, so the cockpit's line showed under it
+    import rrpanel as P
+    import rrship
+    for form, ad in (('LO', 'cga'), ('HERC', 'herc')):
+        mx, my = rrship.msg_slot(form.lower())
+        vx, vy = P.ADAPTERS[ad]['view'][:2]
+        assert (mx + vx) % 8 == 0, ('the message slot is on an 8-pixel byte', form, mx + vx)
+        lines.append('NV_MSGX_%-11s equ %d  ; the message slot: x / 8 (rrship.msg_slot)'
+                     % (form, (mx + vx) // 8))
+        lines.append('NV_MSGY_%-11s equ %d  ; ...its row' % (form, my + vy))
+        # THE COMPACT SCAN's box (17.12): the right block, rrpanel's own
+        # bevel (form_bytes) - one source, so a panel that moves takes the
+        # form with it (it was a constant here, at the blocks' old places)
+        bx, by, bw, bh = P.form_bytes(form.lower())
+        for k, v in zip('XYWH', (bx, by, bw, bh)):
+            lines.append('NV_CR%s_%-12s equ %d  ; the compact scan: x / 8, y, bytes, rows '
+                         '(rrpanel.form_bytes)' % (k, form, v))
     path = os.path.join(outdir, 'rrnav.inc')
     with open(path, 'w') as f:
         f.write('\n'.join(lines) + '\n')

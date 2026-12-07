@@ -649,7 +649,7 @@ def fly_run(m, p, tag, gseed, cyc):
     if blk[sh] == 1:                    # it in the run's first frames, 19.7 - SET,
         check(blk[sh + 1] == 0,         # the starter class)
               "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
-        blk[sh:sh + R.SHIP3_SIZE] = wb[sh:sh + R.SHIP3_SIZE]
+        blk[sh:sh + R.SHIP_SIZE] = wb[sh:sh + R.SHIP_SIZE]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -957,16 +957,24 @@ def run_one(tag, machine):
         check(p.block()["slots"]["X1"][1] == 0, "%s: plain F10 loaded %r into X1 (it "
               "is the run's save, 18.22)" % (tag, p.block()["slots"]["X1"]))
         shift_f10(m, p, "Shift+F10: the debugger in")
-        try:
-            p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
-        except M.MartyError as e:
-            check(False, "%s: Shift+F10: %s" % (tag, e))
-        RF.shot(m, tag, "r3-dbg")
-        shift_f10(m, p, "Shift+F10: the debugger out")
-        try:
-            p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
-        except M.MartyError as e:
-            check(False, "%s: Shift+F10 again: %s" % (tag, e))
+        if not DEBUG:                   # THE RELEASE PACKAGE HAS NO DBG (the
+            p.wait_ticks(6)             # owner, 2026-12-07; REGULUS-SPEC 16):
+            b = p.block()               # the key is nothing - no load, no error
+            check(b["slots"]["X1"][1] == 0 and b["err"] == 0 and b["bracket"],
+                  "%s: Shift+F10 in the release package: X1 %r, RRDB_ERR %d "
+                  "(want nothing loaded, no error)" % (tag, b["slots"]["X1"],
+                                                      b["err"]))
+        else:
+            try:
+                p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
+            except M.MartyError as e:
+                check(False, "%s: Shift+F10: %s" % (tag, e))
+            RF.shot(m, tag, "r3-dbg")
+            shift_f10(m, p, "Shift+F10: the debugger out")
+            try:
+                p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
+            except M.MartyError as e:
+                check(False, "%s: Shift+F10 again: %s" % (tag, e))
         to_title(p)
         p.wait_ticks(2)
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
@@ -1737,7 +1745,7 @@ def ended(blk, meta, how, n=1):
     alive = bytearray(blk)
     struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
     r = dict(slot=n, state=R.SS_LIVE, name=R.node_name(blk), meta=meta,
-             run=bytes(alive[:R.RUN_SAVED3]))
+             run=bytes(alive[:R.RUN_SAVED]))
     rec = R.run_end(r, how)
     return rec, R.load_slot(rec, n)[1]["meta"]
 
@@ -1760,17 +1768,21 @@ def at_clock(blk, rec):
 
 
 def box_is(m, p, SH, tag, what):
-    """The front screen's SLOT box (SHL's sh_box) against rrship.box_lines of
-    the selected slot as the spine holds it"""
+    """The front screen's LICENCE CARD (SHL's sh_box and its colour slots,
+    REGULUS-SPEC 15.9) against rrtitle.licence_lines of the selected slot as
+    the spine holds it"""
+    import rrtitle as TT
     n = selected(p)
     fw, sw, img = sav(p)
     rec = img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
     w, r = R.load_slot(rec, n) if sw[n - 1] != R.SW_BAD else (R.SW_BAD, None)
-    want = R.box_lines(n, w, r, fw)
-    raw = shl_read(m, p, SH["sh_box"], 80)
-    got = [raw[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
-    return check(got == want and sw[n - 1] == w, "%s: %s: the SLOT box %r, rrship.box_lines "
-                 "%r (the spine's why %d, rrship's %d)" % (tag, what, got, want, sw[n - 1], w))
+    lines = TT.licence_lines(n, w, r, fw)[0]
+    want = [[(c if isinstance(c, int) else ord(c), a) for c, a in ln] for ln in lines]
+    raw = shl_read(m, p, SH["sh_box"], 128)
+    got = [[(raw[k * 16 + j], raw[64 + k * 16 + j]) for j in range(TT.LIC_W)] for k in range(4)]
+    txt = lambda L: ["".join(chr(c) if c >= 32 else "@" for c, _a in ln).rstrip() for ln in L]  # noqa: E731
+    return check(got == want and sw[n - 1] == w, "%s: %s: the LICENCE CARD %r, rrtitle "
+                 "%r (the spine's why %d, rrship's %d)" % (tag, what, txt(got), txt(want), sw[n - 1], w))
 
 
 def title_new(m, p, SH, tag, what):
@@ -2226,7 +2238,7 @@ def save_one(tag, machine, fence=False):
         why, rec = rrec(p)
         dead = run_block(m, p)
         want, meta = ended(dead, meta, R.SS_KILLED)
-        check(dead[:R.RUN_SAVED3] == want[R.SL_RUN:R.SL_RUN + R.RUN_SAVED3],
+        check(dead[:R.RUN_SAVED] == want[R.SL_RUN:R.SL_RUN + R.RUN_SAVED],
               "%s: death: the block is not run_end's" % tag)
         check(why == R.SW_OK and rec == want and rec[6] == R.SS_KILLED,
               "%s: death: the record (why %d, state %d) is not rrship.run_end's - META "
@@ -2601,10 +2613,18 @@ def scr_link(m, p):
     return m.read((seg << 4) + K["RRSL"] + K["RRSL_LANE"], 1)[0]
 
 
+DEBUG = False
+
+
 def main():
+    global DEBUG
+    args = sys.argv[1:]
+    if "--debug" in args:               # THE DEBUG PACKAGE (make RRDEBUG=1,
+        args.remove("--debug")          # REGULUS-SPEC 16): Shift+F10 loads DBG
+        DEBUG = True
+        rrprobe.debug_package()
     need(RF.SYSIMG)
     need(RF.GAMEIMG)
-    args = sys.argv[1:]
     if args and args[0] == "run":       # the row regulus-run-new
         only = args[1:] or [t for t, _ in MACHINES]
         for tag, machine in MACHINES:

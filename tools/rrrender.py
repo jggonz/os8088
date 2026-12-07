@@ -146,6 +146,9 @@ class Frame:
                                  # flag): a span on an odd view row is not drawn
         self.ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[self.fmt]   # pixels a card byte
         self._box = None
+        self.bdrec = None        # KEEP (11.3.5): the backdrop record this
+                                 # frame's page holds, drawn or kept; None:
+                                 # nothing a later frame may keep
 
     # -- box tracking (one box per drawn item) --
     def begin(self):
@@ -1857,6 +1860,56 @@ def line_dirty(cur, prev):
     return out
 
 
+# =====================================================================
+# THE KEEP RULE and the dust's EXCLUSION box (REGULUS-SPEC 11.3.5, RR_ABI 42).
+# A packet with RRSF_BDKEEP asks that a backdrop that has not changed is not
+# erased, re-rastered or listed again: its page still holds it. It is KEPT
+# when all of these hold, else drawn as ever:
+#   - it is a SUN or a PLANET (one disc), not interlaced, in a packet with
+#     no NAV extension and no debris fields;
+#   - its record (kind, night, phase and its one blob: KEEP_REC bytes) is the
+#     one this PAGE's last frame drew or kept with the flag (Frame.bdrec);
+#   - its box is that frame's slot-0 box, byte for byte;
+#   - neither frame has a line or a mark (their pieces may cross it), and no
+#     object's box of either frame touches it.
+# A frame without the flag leaves nothing to keep (bdrec None).
+# RRSF_DUSTX: the dust keeps out of RRSC_DUSTX's box (view pixels) as out of
+# a live box: art a producer put inside the view (the title's plate).
+# =====================================================================
+KEEP_REC = 18          # RRSB_BLOB + one RRSD_SIZE blob: what draws a sun or planet
+
+
+def keep_rec(scene):
+    """The bytes of the packet's backdrop a KEPT backdrop must match."""
+    K = abi_equs()
+    b = pack_scene({"backdrop": scene["backdrop"]})
+    return bytes(b[K["RRSC_BD"]:K["RRSC_BD"] + KEEP_REC])
+
+
+def keep_rule(scene, slots, lines, marks, lace, prev):
+    """-> (keep, rec): rec the record a later frame may keep (None: none)."""
+    bd = scene.get("backdrop")
+    if not (scene.get("bdkeep") and bd and bd["kind"] in ("sun", "planet") and not lace
+            and scene.get("navx") is None and not scene.get("fields")):
+        return False, None
+    rec = keep_rec(scene)
+    if prev is None or prev.bdrec != rec or slots[0] is None or prev.slots[0] != slots[0]:
+        return False, rec
+    if lines or marks or prev.lpieces:
+        return False, rec
+    if any(b and _touch(slots[0], b) for b in list(slots[1:]) + list(prev.slots[1:])):
+        return False, rec
+    return True, rec
+
+
+def kept_copy(fr, prev, box):
+    """A kept backdrop's pixels: its page's, as `prev` left them in its box."""
+    k = 4 if fr.fmt == "planar16" else 1           # buf bytes a card byte
+    for r in range(box[1], box[3]):
+        a, z = r * fr.stride + box[0] * k, r * fr.stride + box[2] * k
+        fr.buf[a:z] = prev.buf[a:z]
+
+
 def render(scene, adapter, prev=None):
     """Scene -> Frame, the scene AS GIVEN (R3D draws advance(scene)). `prev`:
     the previous Frame on the same page, whose boxes and dust R3D erased
@@ -1934,6 +1987,11 @@ def _render(scene, g, prev):
     #    like the dust (the backdrop and the meshes over it), no dot at all
     p = fr.ppb
     live = [b for b in slots[:3] if b]
+    if scene.get("dustx"):                  # (11.3.5) the EXCLUSION box: the
+        xb = px_box(g, *scene["dustx"])     # dust keeps out of it as out of a
+        if xb:                              # live box (a shell's art in the view)
+            live.append(xb)
+    keep, rec = keep_rule(scene, slots, lines, marks, lace, prev)
     streaks = []
     if nx.get("streak"):
         if scene.get("dust_old"):
@@ -1950,9 +2008,13 @@ def _render(scene, g, prev):
             if any(b[0] * p <= x < b[2] * p and b[1] <= y < b[3] for b in live):
                 continue
             fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
-    # 2. backdrop, then meshes far to near
-    if bd:
+    # 2. backdrop, then meshes far to near; a KEPT backdrop (11.3.5) is not
+    # erased, drawn nor listed: its page still holds it, as `prev` has it
+    if keep:
+        kept_copy(fr, prev, slots[0])
+    elif bd:
         draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None, bool(scene.get("facet")))
+    fr.bdrec = rec
     for _, t in objs:
         draw_mesh(fr, t, t["flash"])
         if "persp" in t and t["persp"]["clip"]:
@@ -1984,8 +2046,11 @@ def _render(scene, g, prev):
     # the box is interlaced - erased and copied on its even rows - but a
     # sun's, whose flare runs through every row
     fr.bdlace = lace and bd["kind"] != "sun"
-    fr.dirty = dirty_list(slots, prev.slots if prev else None, fr.bdlace,
-                          prev.bdlace if prev else False)
+    if keep:                                # (slot 0 listed by neither frame)
+        fr.dirty = dirty_list([None] + slots[1:], [None] + prev.slots[1:], False, False)
+    else:
+        fr.dirty = dirty_list(slots, prev.slots if prev else None, fr.bdlace,
+                              prev.bdlace if prev else False)
     fr.ldirty = [p for p in line_dirty(lpieces, prev.lpieces if prev else None)
                  if not any(_inside(p, r) for r in fr.dirty if len(r) == 4)]
     fr.dustdots = list(fr.dots)
@@ -2109,6 +2174,11 @@ def pack_scene(scene, flags=1, seq=0):
     fields = (scene.get("fields") or [])[:K["RRSC_MAXFIELD"]]
     if fields:                              # the debris fields (12.10.7)
         flags |= K["RRSF_FIELD"]
+    if scene.get("bdkeep"):                 # the backdrop KEPT (11.3.5)
+        flags |= K["RRSF_BDKEEP"]
+    if scene.get("dustx"):                  # the dust's EXCLUSION box (11.3.5)
+        flags |= K["RRSF_DUSTX"]
+        struct.pack_into("<4h", b, K["RRSC_DUSTX"], *scene["dustx"])
     b[K["RRSC_FLAGS"]] = flags
     b[K["RRSC_NOBJ"]] = len(objs)
     struct.pack_into("<H", b, K["RRSC_SEQ"], seq & 0xFFFF)

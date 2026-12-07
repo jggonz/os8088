@@ -29,9 +29,11 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      BUMP: pushed out, the ship stopped - asserted to happen), turns and
      fires at nothing, the blocks compared after every step and FRAME's
      packet against rrsim.frame_objects (object 0 a held place, object 1
-     the station, RRSIF_NOTGT). THE RETURN DOOR: slot M2 unloaded and NAV
-     evicted, SYSTEM asked for - RRE_AGAIN, the bracket left and entered
-     again with RRDF_RESUME, and the flight CONTINUED: the guest's blocks
+     the station, RRSIF_NOTGT). THE RETURN DOOR: slot M4 unloaded and STN
+     evicted (NAV is resident since RR_ABI 49: the cache's one KEEP module
+     is STN), the HOLD asked for - RRE_AGAIN, the bracket left and entered
+     again with RRDF_RESUME - and SYSTEM asked for again; the flight CONTINUED:
+     the guest's blocks
      equal the reference advanced by the ticks the clock ran meanwhile (no
      keys: input 0), never a fresh setup. A SPAWNED FIGHT: a spawn record
      poked into the NAV block (a gunship 10 km out), the fight stepped and
@@ -150,11 +152,13 @@ def claims(m):
 
 
 def state_block(m, p):
-    """(debug block, STATE[0:1024]) in one paused, compactor-idle snapshot."""
+    """(debug block, STATE[0:2048]) in one paused, compactor-idle snapshot:
+    the blocks, the scenario and the checkpoint (RRST_SCEN 1024 since
+    RR_ABI 53)."""
     def rd(mm):
         d = p.block()
         seg = d["segs"]["STATE"]
-        return d, bytes(mm.read(seg << 4, 1024)) if seg else b""
+        return d, bytes(mm.read(seg << 4, 2048)) if seg else b""
     return M.heap_read(m, rd, "the Regulus STATE segment")
 
 
@@ -405,15 +409,19 @@ def system(m, p, tag):
         print("regulusflight: %s: SYSTEM, no enemy: %d ticks equal, the "
               "station bumped, %d objects, no target" % (tag, ref.tick, nobj),
               flush=True)
-    # THE RETURN DOOR mid-flight: M2 out of its slot and the cache
+    # THE RETURN DOOR mid-flight: M4 out of its slot and STN out of the
+    # cache (RR_ABI 49: NAV is resident; STN is the one KEEP module)
     doors = p.cache()["doors"]
-    mailbox(p, K["RRMB_UNLOAD"], 7)
-    r0, _ = mailbox(p, K["RRMB_EVICT"], K["RRM_NAV"])
-    check(r0 == 0, "%s: RRMB_EVICT NAV answered %04X" % (tag, r0))
-    r = p.mode("SYSTEM")
+    mailbox(p, K["RRMB_UNLOAD"], K["RRS_M4"])
+    r0, _ = mailbox(p, K["RRMB_EVICT"], K["RRM_STN"])
+    check(r0 == 0, "%s: RRMB_EVICT STN answered %04X" % (tag, r0))
+    r = p.mode("HOLD")
     check(r == K["RRE_AGAIN"] and p.cache()["doors"] > doors,
-          "%s: SYSTEM with NAV evicted did not go by the return door (RES0 "
+          "%s: the HOLD with STN evicted did not go by the return door (RES0 "
           "%04X)" % (tag, r))
+    r = p.mode("SYSTEM")                    # back to the flight: NAV and
+    check(r == 0, "%s: RRMB_MODE SYSTEM from the HOLD answered %04X"  # SCR
+          % (tag, r))                        # resident, no door
     mailbox(p, K["RRMB_HOST"], 1)
     _, st = state_block(m, p)
     gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]

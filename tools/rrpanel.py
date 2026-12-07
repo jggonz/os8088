@@ -92,21 +92,25 @@ TS_RANGE, TS_NAME, TS_MSG, TS_FPS, TS_AMMO, TS_LOCK, TS_WARN = 0, 1, 2, 3, 4, 5,
 TS_ROUTE = 7           # the POWER ROUTING (REGULUS-SPEC 19.2): SHD BAL WPN off
                        # RRSX_ROUTE, the active one INVERSE (a cell with bit 7
                        # set draws inverted: 13.4) - URGENT (13.3)
+TS_GAUGE = 11          # THE SHARED GAUGE's label (13.3.1, RR_ABI 45): JMP DRW HOT CHG
 TS_CRED, TS_SYS, TS_CARGO = 8, 9, 10   # the status strip (13.2): the run's
                        # credits, "SYSTEM - PLACE", the hold's load
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
 # follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
 # and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the
 # HIT lamp (RRSX_PFLASH not 0), dw 1; dw the player's ARMOUR, dw its maximum;
-# dw the target's, dw its maximum (RRSX_PARM, RRSX_EARM: RR_ABI 41)
-RRSX_SIZE = 22
+# dw the target's, dw its maximum (RRSX_PARM, RRSX_EARM: RR_ABI 41). The
+# SHARED GAUGE's bar (RR_ABI 45) is RRSX_GVAL against 255, read by VID's bar
+# straight out of RRSX as the armour's are (no derived word): its source
+# number RP_DV + 12 names it
+RRSX_SIZE = 24
 RP_DV = 40 + 22 + RRSX_SIZE
 ARMOUR_MAX = 192        # rrsim ARMOUR_MAX: the gauge's full scale
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
-       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8}
+       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8, "gauge": RP_DV + 12}
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
-           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7}
+           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3}
 TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
 
 
@@ -639,7 +643,8 @@ def herc_layout(c):
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
     # the right block: the target, the readout
     tx, ty = 464 - ins, cy0 + 12
-    c.bevel(tx - 12, ty - 4, 248, 86, SLOT_P, "hilite", "shade")
+    c.formbox = (tx - 12, ty - 4, 248, 86)      # THE COMPACT SCAN's box (form_box)
+    c.bevel(*c.formbox, SLOT_P, "hilite", "shade")
     c.bevel(tx - 4, ty + 2, 232, 16, "well", "hilite", "shade", sunken=True)
     labels.append((tx + 8, ty + 6, "norm", "TARGET"))
     inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + 8 + 9 * 8, y=ty + 6, combo="norm"))
@@ -651,6 +656,10 @@ def herc_layout(c):
     inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 72, y=ty + 51, combo="norm"))
     inst.insert(1, dict(type=IT_TEXT, src=TS_WARN, x=tx + 176, y=ty + 51, combo="norm"))
     c.bevel(tx - 4, ty + 64, 232, 12, "well", "hilite", "shade", sunken=True)
+    # THE SHARED GAUGE (13.3.1, RR_ABI 45): its label, then its bar
+    inst.append(dict(type=IT_TEXT, src=TS_GAUGE, x=tx + 8, y=ty + 66, combo="norm"))
+    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=tx + 40, y=ty + 67, len=176, h=6,
+                     fill="solid", track="track"))
     # the freed outer strips
     for x0 in (0, W - ins):
         c.rect(x0, ly - 14, ins, 72, "console")
@@ -917,7 +926,8 @@ def lo_layout(c):
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
     # the right block, 8 px in: the target, the readout
     tx = 208 - ins
-    c.bevel(tx - 4, ly - 3, 116, 41, SLOT_P, "hilite", "shade")
+    c.formbox = (tx - 4, ly - 3, 116, 41)       # THE COMPACT SCAN's box (form_box)
+    c.bevel(*c.formbox, SLOT_P, "hilite", "shade")
     c.rect(tx, ly, 108, 10, "well")
     to = c.tgrid
     inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + to, y=ly + 1, combo="mag"))
@@ -928,6 +938,10 @@ def lo_layout(c):
     inst.append(dict(type=IT_STEXT, src=TS_AMMO, x=216 - ins, y=ly + 27, combo="white"))
     inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=240 - ins, y=ly + 27, combo="cyan"))
     inst.insert(1, dict(type=IT_STEXT, src=TS_WARN, x=288 - ins, y=ly + 27, combo="mag"))
+    # THE SHARED GAUGE (13.3.1, RR_ABI 45): between LOCK and the warning
+    inst.append(dict(type=IT_STEXT, src=TS_GAUGE, x=256 - ins, y=ly + 27, combo="cyan"))
+    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=270 - ins, y=ly + 28, len=16, h=4,
+                     fill="white", track="track"))
     # the freed outer strips: the console, with a bolted edge
     for x0 in (0, W - ins):
         c.rect(x0, ly - 3, ins, 41, "console")
@@ -1101,32 +1115,68 @@ LAYOUTS = {"herc": herc_layout, "lo": lo_layout}
 SHIPART = {"herc": ship_herc, "lo": ship_lo}
 
 
-def in_block(i):
-    """An instrument in the lower console's LEFT or RIGHT block - what the
-    panel's CONSOLE form covers (REGULUS-SPEC 17.12, N6): the speed and energy
-    bars, the target's name and range, the rounds. (The routing is URGENT,
-    and the console form counts it out of the urgent pass instead: 13.3.)"""
-    if i["type"] == IT_HBAR:
-        return i["src"] in (SRC["speed"], SRC["energy"])
-    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_NAME, TS_RANGE, TS_AMMO)
+def in_block(i, box):
+    """An instrument under THE COMPACT SCAN - the panel's CONSOLE form, which
+    takes the lower console's RIGHT block alone (the owner: "nav/non-
+    viewfinder scans only take the right panel"; REGULUS-SPEC 17.12): its
+    first pixel inside the block's box (form_box). The target's name and
+    range, the readout row (the rounds, LOCK, the warning, the shared gauge)
+    - whatever the art puts there, so a field added to the block is counted
+    out with it. The left block (SPD, NRG, PWR) stays live under no form."""
+    x, y, w, h = box
+    return x <= i["x"] < x + w and y <= i["y"] < y + h
 
 
-def blocks_last(inst):
-    """The block instruments LAST (after the urgent ones, which stay first):
-    VID's round robin then skips them by counting RP_NBLOCK fewer while the
-    console form is up (RRSI_CONS). The urgent WARN and LOCK lie in the right
-    block too: any change of theirs closes the console form (NAV)."""
+def blocks_last(inst, box):
+    """The URGENT ones first (HIT, ROUTE, then the two the form covers, WARN
+    and LOCK, last of them), then the rest, the block's instruments LAST:
+    VID's round robin skips the block by counting RP_NBLOCK fewer while the
+    compact scan is up (RRSI_CONS), and its urgent pass RP_NUNDER fewer. A
+    change of WARN or LOCK - a lock, a missile - closes a fight's form
+    (NAV), so they are never drawn over it."""
     u, rest = inst[:NURGENT], inst[NURGENT:]
-    assert u[-1]["src"] == TS_ROUTE and u[-1]["type"] in (IT_TEXT, IT_STEXT), \
-        "the ROUTING is the last urgent one: the console form counts it out"
-    out = u + [i for i in rest if not in_block(i)] + [i for i in rest if in_block(i)]
-    assert sum(in_block(i) for i in rest) == RP_NBLOCK
+    assert all(i["type"] == IT_HBAR or i["src"] in (TS_ROUTE, TS_WARN, TS_LOCK) for i in u)
+    u = sorted(u, key=lambda i: in_block(i, box))           # (stable: HIT, ROUTE)
+    assert [in_block(i, box) for i in u] == [False] * (NURGENT - RP_NUNDER) + [True] * RP_NUNDER, \
+        "the urgent ones under the compact scan are the last RP_NUNDER"
+    assert sorted(i["src"] for i in u[-RP_NUNDER:]) == sorted((TS_WARN, TS_LOCK)), \
+        "VID's vid_dfill counts WARN and LOCK out by their sources"
+    out = u + [i for i in rest if not in_block(i, box)] + [i for i in rest if in_block(i, box)]
+    assert sum(in_block(i, box) for i in rest) == RP_NBLOCK, \
+        ("RP_NBLOCK: the instruments in the right block", sum(in_block(i, box) for i in rest))
     return out
 
 
-RP_NBLOCK = 5          # (5 since the cockpit's part 1: the routing urgent, FPS on top)
+def form_box(fam):
+    """THE COMPACT SCAN's box (REGULUS-SPEC 17.12): the right block's bevel,
+    the same on every ship and adapter of the layout (one LAYOUT, art per
+    ship: 13.2.1) -> (x, y, w, h) in pixels. NAV draws in 8-pixel bytes:
+    form_bytes."""
+    at = set()
+    for a in FAMILY[fam]:
+        for s_ in SHIPS:
+            c, _, _ = build(a, s_)
+            at.add(c.formbox)
+    assert len(at) == 1, (fam, at)
+    return at.pop()
+
+
+def form_bytes(fam):
+    """form_box in NAV's terms: (the first 8-pixel byte, the first row, bytes,
+    rows) - every byte the bevel touches, so the save under it is whole."""
+    x, y, w, h = form_box(fam)
+    return x // 8, y, (x + w - 1) // 8 - x // 8 + 1, h
+
+
+RP_NBLOCK = 5          # (7 while the form took both blocks: SPD and NRG are
+                       # the left block's, live under the compact scan now)
+RP_NUNDER = 2          # WARN and LOCK: the urgent ones the form covers
 PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
-NURGENT = 4            # HIT, WARN, LOCK, ROUTE: looked at every pass (13.3)
+# VP's vid_pblit masks a portrait's first and last bytes from the FIRST
+# portrait's phase (mode 0Dh: 8 pixels a byte) and takes its width for a
+# whole number of bytes: the two must share the phase
+assert PORTRAIT_AT["lo"][0][0] & 7 == PORTRAIT_AT["lo"][1][0] & 7, "portraits' phase (rrvp vid_pblit)"
+NURGENT = 4            # HIT, ROUTE, WARN, LOCK: looked at every pass (13.3)
 
 
 # =====================================================================
@@ -1403,7 +1453,7 @@ def build(adapter, ship="corsair"):
     c.ship = ship
     inst, labels = LAYOUTS[fam](c)
     SHIPART[fam](c, ship)
-    inst = blocks_last(inst)
+    inst = blocks_last(inst, c.formbox)
     k = [n for n, i in enumerate(inst) if i["type"] in (IT_TEXT, IT_STEXT)
          and i["src"] == TS_NAME]
     assert len(k) == 1 and inst[k[0] + 1]["src"] == TS_RANGE, \
@@ -2042,7 +2092,7 @@ def emit(outdir):
     os.makedirs(outdir, exist_ok=True)
     L = ["; GENERATED by tools/rrpanel.py --emit - do not edit, do not commit",
          "; the cockpit art and instrument layout per adapter (REGULUS-SPEC 13)",
-         "RP_NBLOCK equ %d" % RP_NBLOCK,
+         "RP_NBLOCK equ %d" % RP_NBLOCK, "RP_NUNDER equ %d" % RP_NUNDER,
          "RPH_ART equ 0", "RPH_INST equ 2", "RPH_LAB equ 4", "RPH_PAT equ 6",
          "RPH_CMB equ 8", "RPH_DOT equ 10", "RPH_SBX equ 12", "RPH_SBY equ 14",
          "RPH_SBW equ 16", "RPH_SBH equ 18", "RPH_NINST equ 20", "RPH_PPS equ 21",
@@ -2058,7 +2108,7 @@ def emit(outdir):
          "TS_RANGE equ %d" % TS_RANGE, "TS_NAME equ %d" % TS_NAME,
          "TS_MSG equ %d" % TS_MSG, "TS_FPS equ %d" % TS_FPS,
          "TS_AMMO equ %d" % TS_AMMO, "TS_LOCK equ %d" % TS_LOCK, "TS_WARN equ %d" % TS_WARN,
-         "TS_ROUTE equ %d" % TS_ROUTE,
+         "TS_ROUTE equ %d" % TS_ROUTE, "TS_GAUGE equ %d" % TS_GAUGE,
          "RP_DV equ %d" % RP_DV, "RP_ARMMAX equ %d" % ARMOUR_MAX,
          "%define RP_HCAP " + ", ".join(str(bin(c["mask"]).count("1")) for c in _ship_classes()),
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
@@ -2253,11 +2303,13 @@ DAC_RGB = [tuple(v * 255 // 63 for v in rgb) for rgb in RT.DAC]
 SCAN_SAVE = 1408     # rrvid's vid_scan: the scanner's saved background
 SCAN_SAVE_P16 = 1600  # rrvp's: four planes of it
 ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0, 1),
-            ehull=(0, 1), hit=(0, 1), text=" " * 24, dot=None)
+            ehull=(0, 1), hit=(0, 1), armour=(0, 1), earmour=(0, 1), gauge=(0, 255),
+            text=" " * 24, dot=None)
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
               msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
-              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD")
+              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD",
+              armour=(150, 192), earmour=(96, 192), gauge=(160, 255), glab="JMP")
 
 
 def instrument_values(adapter, inst, s, rows, glyphs):
@@ -2285,7 +2337,7 @@ def instrument_values(adapter, inst, s, rows, glyphs):
         return (b >> sh) & ((1 << bpp) - 1)
 
     names = {4: "speed", 8: "energy", 12: "shield", 16: "hull", 20: "eshield", 24: "ehull",
-             RP_DV: "hit"}
+             RP_DV: "hit", RP_DV + 4: "armour", RP_DV + 8: "earmour", RP_DV + 12: "gauge"}
     for i in inst:
         t = i["type"]
         if t == IT_HBAR:
@@ -2315,7 +2367,7 @@ def instrument_values(adapter, inst, s, rows, glyphs):
             text = s.get("text") or {TS_RANGE: rng,
                     TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"],
                     TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"],
-                    TS_ROUTE: s.get("route", "BAL")}[i["src"]]
+                    TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   ")}[i["src"]]
             text = text[:textlen(ADAPTERS[adapter]["layout"], i["src"])].ljust(textlen(ADAPTERS[adapter]["layout"], i["src"]))
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])

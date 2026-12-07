@@ -23688,9 +23688,39 @@ wireballtest: wireballdisk $(IMG)
 # own, in the four geometries (overall plan 13).
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
-.PHONY: regulus regulusdisk
-RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp rr3dk rrnav rrvidc rrscr rrstn
+#> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
+#> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
+.PHONY: regulus regulusdisk regulusdebug
+# THE DEBUGGER IS NOT A RELEASE FEATURE (the owner, 2026-12-07): the shipped
+# package carries no DBG part and no DBG row (Shift+F10 is nothing there);
+# RRDEBUG=1 builds one that does - into a tree of its own (`regulusdebug`),
+# whose extra RAM comes out of the ceiling's margin. Stamp-tracked, so the
+# spine and the package follow the knob.
+RRDEBUG ?=
+RRDBGSTAMP := $(BUILD)/.rrdebug$(if $(RRDEBUG),-1)
+$(RRDBGSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrdebug $(BUILD)/.rrdebug-1
+	@touch $@
+regulusdebug:
+	$(MAKE) BUILD=$(BUILD)/rrdebug RRDEBUG=1 $(BUILD)/rrdebug/regulus360.img $(BUILD)/rrdebug/regulus720.img
+RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn $(if $(RRDEBUG),rrdbg)
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
+# THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a module that shares most of its
+# source with another ships as tools/rrdelta.py's delta against it - the two
+# listings aligned line by line, the round trip proved byte for byte or the
+# build fails: R3D's and VID's builds that are not their slot's BASE (rr3dh,
+# rrvid) against it, SCR against NAV (17.21). A new build of R3D or VID is
+# one more name here, on its base's line (and its rr_mdir row RRMC_DELTA).
+# $(RRPARTMODS) is what is stitched, in $(RRMODS)' order.
+RRDELTA := rrvidc rrvp rr3dc rr3dp rr3dk rrscr
+RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
+RRPARTMODS := $(foreach m,$(RRMODS),$(BUILD)/$(m).$(if $(filter $(m),$(RRDELTA)),rrd,bin))
+$(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
+	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
+$(BUILD)/rrvidc.rrd $(BUILD)/rrvp.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rrvid.bin tools/rrdelta.py
+	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
+$(BUILD)/rrscr.rrd: $(BUILD)/rrscr.bin $(BUILD)/rrnav.bin tools/rrdelta.py
+	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
 # R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
 # (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),
 # rr3dk 1bpp straight into the hidden Hercules page (a lone Hercules,
@@ -23710,10 +23740,10 @@ RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRCKBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
-	python3 tools/rrbudget.py --emit $@ $(addprefix --cockpit ,$(RRCKBINS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
+	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRDBGSTAMP) | $(BUILD)
+	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 # TWO PASSES (REGULUS-SPEC 7.4: R3D is resident, and its EXIT puts every site
@@ -23760,7 +23790,7 @@ $(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc 
 $(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrtables.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrgal.py --emit $(RRGEN)
-$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
+$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
 $(RRGEN)/rrsim.inc: tools/rrsim.py tools/rrship.py | $(BUILD)
@@ -23775,7 +23805,13 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
 RRDEMO := tests/regulus/fighter-gunship-s7.rrc
-$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc
+# the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
+# the crowns' and the portrait's tiles in each card's format, the colour
+# maps, the classes' stat bars and models, the title's planet
+$(RRGEN)/rrtitle.inc: tools/rrtitle.py tools/rrship.py tools/rrface.py tools/rrtables.py tools/rrrender.py apps/regulus/art/pilots/*.face apps/regulus/rrabi.inc | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtitle.py --emit $(RRGEN)
 # the save slots' fence and box (REGULUS-SPEC 19.7, Wave H1): what the spine's
 # fence and SHL's slot box need of tools/rrship.py's tables, derived
 $(RRGEN)/rrshipf.inc: tools/rrship.py tools/rrsim.py | $(BUILD)
@@ -23823,7 +23859,7 @@ $(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc 
 # slot M4, its tables (the items, the parts, the classes and their outlines)
 # generated by rrship.py from rrshipart.py's art - never committed
 $(BUILD)/rrstn.bin: $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc
-$(RRGEN)/rrstn.inc: tools/rrship.py tools/rrshipart.py tools/rrsim.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
+$(RRGEN)/rrstn.inc: tools/rrship.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrship.py stn $(RRGEN)
 # ITS PARTS ARE LZ4, its 8KB image LZB (REGULUS-SPEC 7, 2026-12-06): the
@@ -23832,9 +23868,9 @@ $(RRGEN)/rrstn.inc: tools/rrship.py tools/rrshipart.py tools/rrsim.py $(wildcard
 # its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
 # A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) tools/rrbudget.py tools/rrdelta.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<
