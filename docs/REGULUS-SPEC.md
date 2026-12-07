@@ -4792,7 +4792,8 @@ XT's VGA, all 4.77 MHz; disk and bytes from the build):
 | resident art, worst ship / average (`rrpanel --emit`) | 2,115 / 1,645 | 4,192 / 2,880 | 4,565 / 3,843 |
 | the same before (one cockpit, in VID's image) | 1,064 | 2,764 | 3,347 |
 | the composer part, packed on disk (lz4) | 5.7 KB (with VGA) | | 7.6 KB |
-| run entry: the composer, CORSAIR / PILGRIM | 1.92 / 2.81 s | 5.73 s / - | 4.61 / 5.86 s |
+| run entry: the composer, CORSAIR / PILGRIM (part 1) | 1.92 / 2.81 s | 5.73 s / - | 4.61 / 5.86 s |
+| ...after the follow-up (a rectangle's row loop, one-pixel paths, the UP candidates once a row, the view culled on the host) | 1.34 / 1.99 s | 3.82 / 5.08 s | 3.48 / 4.25 s |
 | the predicted run entry (the mock-ups' revision 5) | 0.4 s | 0.7 s | 1.3-1.5 s |
 
 The run entry is 4-5x the prediction: the raster's span loop (a row of a
