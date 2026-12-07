@@ -4241,6 +4241,21 @@ SOAK = [
         "not keeping CX hangs the second launch's load",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-title", "soak", py("tests/regulustitle.py"), 600.0,
+        "REGULUS-SPEC 15.9 (the front screen, Layout A): the TITLE PAGE "
+        "pixel for pixel against tools/rrtitle.py's render_page on CGA, a lone "
+        "Hercules (both pages), the XT's VGA (mode 0Dh in colour, both pages) "
+        "and a Hercules beside a colour card - every pixel outside the view's "
+        "interior (the frame, the title's ramp and crowns, the licence card, "
+        "the choices, the foot bar) and the plate inside it, in the guest's "
+        "own glyphs: a fresh disk, D on an empty slot and the hint back, then "
+        "nine records put into the spine's image (a LIVE run of each of the "
+        "eight classes, a KILLED one), each slot's key, the D question, N, "
+        "Right (ABANDON RUN) and Down. Red (by hand, 15.9.6): the map's EGA "
+        "row taken on a VGA, the tall rows' last glyph row not repeated, the "
+        "plate a cell to the left - each fails its adapter's pages",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
         "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
