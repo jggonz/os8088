@@ -14053,3 +14053,128 @@ a part in the wrong slot, ...), ABANDON paid as a death, the box, and the
 write window on 512-, 1,024-, 2,048- and 4,096-byte clusters - plus `rrsim
 --selfcheck` in layout 22 (the whole of it). The guest rows are
 REGULUS-SHIPS-PLAN 6.2's, for the waves that build the guest.
+
+### 19.18 Stations in general: the record, the services, OUTFIT, the market (`RR_ABI` 57)
+
+The owner: *"Stations will offer varying sets of services; and you
+shouldn't have these options when not at a station, so only on a
+station's screen."* A normal station is a menu in the viewscreen, the
+menu in the left quarter (layout A). Everything here is STN's (slot M4),
+reached by the STATION row (19.13); `rrship.py` is NORMATIVE for every
+rule and number below, and `t_regulus_stn` holds STN to it.
+
+#### 19.18.1 The station record
+
+A station is the same every visit: its record is a pure function of the
+SYSTEM RECORD (17.2; STATE's `RRST_SYS`) and the station's POI, made again
+by STN at every open (`st_srec`; `rrship.sys_station`, `station_rec`) -
+nothing new is stored, no generator module is called and no `GENVER`
+moves. The inputs: the record's seed (bytes 10-11) and danger tier (byte
+13, at most 7); the station's POI - **the link's `RRSL_STN`** (byte 21,
+`RR_ABI` 57: the POI + 1, written by whoever opens STATION; 0 the record's
+first `K_STATION`), its model (POI byte 8) and faction (byte 10), its name
+(the record's name table); and HOME - the run's node is its home node
+(`RRRN_GAL` + 1) and this is the record's first station. A POI that is not
+a station, or a record with none, makes the record of POI `0FFh` named
+`STATION` (a test's, the mailbox's).
+
+The draws, in order, from `rrgal.mix(seed, poi)` and NAV's LCG (`seed x
+25173 + 13849`, a draw its high byte), every one taken whatever it
+decides: REPAIR, REARM, OUTFIT and MARKET each OFFERED when the draw is
+under its odds; JUMP FUEL stocked under the tier's odds (WEAPONS-PLAN
+12.2's 88 / 69 / 50 / 31%), always at a REFINERY (`M_REFINERY`), never at
+a pirate's (faction 3); then the five goods (ORE, FOOD, MEDICINE,
+MACHINES, LUXURIES) each in the market's stock under its odds; then two
+draws for the weapons and two for the utilities - a row of the tier's SHOP
+(`shop_weapons`: not `WF_LOOT` or `WF_RARE`, not an AUTO, its shop tier at
+most the station's; `shop_utils`: not `UF_LOOT` or `UF_LATER`) by `d x n >>
+8`, and a second distinct one at tier 2 and up (weapons) or 3 and up
+(utilities). The home's first station offers everything and stocks jump
+fuel. Every station sells SUBSPACE fuel.
+
+The record's services are the bits of what it does NOT offer (`RRSS_*`, the
+link's `RRSL_SVC` widened): `REPAIR` 1, `REARM` 2, `REFUEL` 4 (only ever
+the link's: a test's, a later TANKER's), `JFUEL` 8 (no jump fuel), `OUTFIT`
+16, `MARKET` 32. **STN ORs the link's `RRSL_SVC` into the record's** (so a
+TANKER, plan 12.2's F2, opens STATION with every bit but REFUEL's).
+
+**The price LEVEL** is the tier's (`STN_NUM['level']`: 100% at tier 0 to
+130% at tier 7). A service's unit is `max(1, base x level / 100)`; an
+item's price at a station is its value x (the level + its own variation,
+one LCG step of `seed ^ item x 40503`, -12..+12%) / 100, at least 1; the
+station pays `sell`% (75) of its own price for an item.
+
+#### 19.18.2 THE ONE TABLE: every number the owner tunes
+
+`rrship.STN_NUM` (the guest's are `rrstn.inc`'s `STN_N*`, generated):
+
+| what | value | from |
+|---|---|---|
+| a hull point / a breached section | 2 / 40 CR at the level | SHIPS-PLAN Q4 |
+| a flare (REARM) | 30 CR | proposed |
+| a round | its weapon's `rnd` (LURCHER 60, THRESHER 1, ...) | 12.7.3 |
+| jump / subspace fuel, a unit | 5 / 2 CR | WEAPONS-PLAN 12.2 |
+| jump fuel stocked, by tier 0-7 | draw under 224, 224, 176, 176, 128, 128, 80, 80 | 12.2 (Q-F3) |
+| REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
+| the price level, tier 0-7 | 100, 104, 108, 112, 116, 120, 125, 130% | proposed |
+| an item's variation at one station | +-12% | proposed |
+| what a station pays | 75% of its own price | proposed |
+| a good in a market's stock | draw under 176 (69%) | proposed |
+| a fit or a swap | 10% of the value, at least 25 CR | 12.3 (Q-S1) |
+| an upgrade's grade g | 200 x (2g - 1) CR at the level (so grade g in all is 200 g^2, 12.7.5's value) | 12.3, plan 4.4 |
+| the two tanks | `JTANK`, `STANK` (WREN 30/40 ... ATLAS 80/80) | 12.2 |
+
+#### 19.18.3 The menu and the panel
+
+`BUY`, `SELL`, `REPAIR`, `REARM`, `REFUEL`, `OUTFIT`, `MISSIONS`, `LEAVE`
+(`rrship.STN_MENU`), then `CR` and the bank, `NEW` and the bank after the
+choice under the cursor (blank: none), `HULL`, `JMP` and `SUB` (the
+tanks) - fifteen lines, the 320-pixel panel's every row (`stn_panel`).
+The title row is the station's NAME at the left and the hold's load at
+the right (`stn_title`). Each entry is LIVE or GREYED with a FACT on the
+detail line (`stn_entry`; CLAUDE.md, SPEC.md 47: grey a fact, never a
+guess) - the station's (`NO MARKET HERE`, `NO REPAIRS HERE`, `NO
+MUNITIONS HERE`, `NO FUEL HERE`, `NO OUTFITTER HERE`, `NO JUMP FUEL
+HERE`), nothing to do (`NOTHING TO REPAIR`, `RACKS FULL`, `TANKS FULL`) or
+the bank's (`NO CREDITS`: not one unit); a live service's line is its whole
+price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
+80CR`). Enter on a greyed entry does nothing.
+
+#### 19.18.4 REPAIR, REARM, REFUEL
+
+Each buys, in its order, as many units as the bank buys (`rrship.afford`,
+`_buy`), so a short bank buys part of it: **REPAIR** hull points, then the
+breached sections in index order (19.5, at the station's units); **REARM**
+(`rearm_list`) the GUN mount's rack, its reserve, the ALT's rack and
+reserve, then the flares to the class's count - a rack's full is its
+fit's (a stock fit's own rack, plan 10.3), a reserve's is `reserve()` of
+it (`racks` plus the MAGAZINE grades), a mount on energy or empty buys
+nothing, a round costs its weapon's `rnd`; **REFUEL** (`refuel_list`) the
+JUMP tank where the station stocks it, then the SUBSPACE tank, to the
+class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
+`RRSH_RSV`, `RRSH_FLARES`, `RRSH_JFUEL`, `RRSH_SFUEL`) and the credits, and
+set the link's **`RRSL_REFIT`** (byte 22).
+
+#### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (the sim lane's)
+
+STN writes the RUN block's ship record; FLT's live block (`FS_phull`,
+`FS_pammo`, `FS_pflare`, ...) is what the SAVE copies back (`sh_ship`,
+19.6) and what a fight flies. So a repair, a rearm, a refuel or a fit made
+docked is LOST if the next save copies FLT's block first. The contract,
+for the lane that builds the dock's LAUNCH (H7) and F1:
+
+- **`RRSL_REFIT` 1** means STN changed the ship record while docked. The
+  LAUNCH applies the record to FLT's block - a fresh setup's `fl_shipin`
+  (each value the least of the record's and the fresh ship's, which is the
+  record's for anything STN wrote, since STN fills no further than the
+  fit's full) - BEFORE the next `sh_ship`, and writes 0.
+- **The fitted weapons and utilities** (OUTFIT, 19.18.7) reach the flight
+  the same way: `rrderive.inc` (H5) derives the block from the record's
+  mounts and upgrades at the setup; until it exists FLT flies the class's
+  stock block (a gap, named in REGULUS-PLAN's *Open work*).
+- **The fuels** (`RRSH_JFUEL`, `RRSH_SFUEL`): F1 copies them into the NAV
+  block at the launch and spends them; until F1 the cockpit shows full
+  tanks (13.3.2) and nothing spends them.
+- **The SAVE** stays where it is (the existing save points, and the dock's
+  leaving when H7 builds it); STN writes no disk (a transfer is ~400 ms an
+  `int 13h` call).

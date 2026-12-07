@@ -70,8 +70,10 @@ class Lst(object):
     """rrstn.lst: a label's offset, a bss name's."""
     def __init__(self):
         self.L = open(os88build.at("build/rrstn.lst")).read().split("\n")
-        src = open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
-        self.src = src
+        src = ""
+        for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
+            src += open(os88build.at(gen)).read() + "\n"     # generated constants)
+        self.src = src + open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
 
     def label(self, name):
         for k, ln in enumerate(self.L):
@@ -425,28 +427,38 @@ def one(tag, machine, form, lst):
             p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION", 20.0)
             settle(p)
             COSTS.append((tag, name, "station open", cyc))
+            # THE STATION'S RECORD (19.18): the game's own system record and
+            # the link's RRSL_STN and RRSL_SVC, made again by rrship
+            stb = p.block()["segs"]["STATE"] << 4
+            sc = p.block()["segs"]["SCENE"] << 4
+            sysb = bytes(m.read(stb + K["RRST_SYS"], 512))
+            run = bytes(m.read(stb + K["RRST_RUN"], 32))
+            spoi = m.read(sc + K["RRSL"] + K["RRSL_STN"], 1)[0]
+            lsvc = m.read(sc + K["RRSL"] + K["RRSL_SVC"], 1)[0]
+            stn = RS.with_link(RS.sys_station(sysb, spoi, run[6], run[K["RRRN_GAL"] + 1]), lsvc)
             sel = RS.M_SELL
-            want = [t for t, *_ in RS.stn_panel(v, sel, RS.stn_new(v, sel), form)]
+            want = [t for t, *_ in RS.stn_panel(v, stn, sel, form)]
             check(st.panel() == want, "%s %s: the station's menu %r, rrship %r"
                   % (tag, name, st.panel(), want))
-            check(st.detail() == RS.stn_detail(v, sel, None, form),
+            check(st.title() == RS.stn_title(v, stn, form), "%s %s: the station's title %r, rrship %r"
+                  % (tag, name, st.title(), RS.stn_title(v, stn, form)))
+            check(st.detail() == RS.stn_detail(v, stn, sel, None, form),
                   "%s %s: SELL's line %r" % (tag, name, st.detail()))
             NK.key(p, "ArrowUp", "BUY")
             settle(p)
-            check(st.detail() == RS.stn_detail(v, RS.M_BUY, None, form),
+            check(st.detail() == RS.stn_detail(v, stn, RS.M_BUY, None, form),
                   "%s %s: BUY's reason %r" % (tag, name, st.detail()))
             NK.key(p, "ArrowDown", "SELL")
             NK.key(p, "ArrowDown", "REPAIR")
             settle(p)
-            want = [t for t, *_ in RS.stn_panel(v, RS.M_REPAIR, RS.stn_new(v, RS.M_REPAIR), form)]
-            check(st.panel() == want and st.detail() == RS.stn_detail(v, RS.M_REPAIR, None, form),
+            want = [t for t, *_ in RS.stn_panel(v, stn, RS.M_REPAIR, form)]
+            check(st.panel() == want and st.detail() == RS.stn_detail(v, stn, RS.M_REPAIR, None, form),
                   "%s %s: REPAIR's price and NEW: %r %r" % (tag, name, st.panel()[8:12], st.detail()))
             shot(m, tag, "%s-4-station-repair" % name)
             NK.key(p, "Enter", "REPAIR")
             settle(p)
-            cr, hl, sh2 = RS.repair(v['credits'], v['ship']['hull'], RS.CLASSES[cls]['hull_max'],
-                                    v['ship'])
-            stb = p.block()["segs"]["STATE"] << 4
+            w2 = RS.stn_take(v, stn, RS.M_REPAIR)
+            cr, hl, sh2 = w2['credits'], w2['ship']['hull'], w2['ship']
             g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
             gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
             gcr = struct.unpack_from('<I', g, 66)[0]
@@ -455,21 +467,44 @@ def one(tag, machine, form, lst):
                   % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
             v2 = RS.run_view(g)
             v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
-            NK.key(p, "ArrowUp", "SELL")
+            for k_, key_ in ((RS.M_REARM, "REARM"), (RS.M_REFUEL, "REFUEL")):
+                NK.key(p, "ArrowDown", key_)       # REARM, REFUEL: the panel, the
+                settle(p)                          # price, Enter's purchases
+                want = [t for t, *_ in RS.stn_panel(v2, stn, k_, form)]
+                check(st.panel() == want and st.detail() == RS.stn_detail(v2, stn, k_, None, form),
+                      "%s %s: %s's panel and line: %r %r" % (tag, name, key_, st.panel()[8:15], st.detail()))
+                NK.key(p, "Enter", key_)
+                settle(p)
+                w2 = RS.stn_take(v2, stn, k_)
+                g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+                gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+                gv = (struct.unpack_from('<I', g, 66)[0], gs['ammo'], gs['rsv'], gs['flares'], gs['jfuel'],
+                      gs['sfuel'])
+                ws = w2['ship']
+                wv = (w2['credits'], ws['ammo'], ws['rsv'], ws['flares'], ws['jfuel'], ws['sfuel'])
+                check(gv == wv, "%s %s: %s: %r, rrship %r" % (tag, name, key_, gv, wv))
+                shot(m, tag, "%s-4-station-%s" % (name, key_.lower()))
+                v2 = RS.run_view(g)
+                v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            for _ in range(3):
+                NK.key(p, "ArrowUp", "back to SELL")
+            sell_live = RS.stn_entry(v2, stn, RS.M_SELL)[0]
             NK.key(p, "Enter", "SELL: the cells")
             settle(p)
-            c0 = RS.inv_first(mask)
-            check(st.detail() == RS.stn_detail(v2, RS.M_SELL, c0, form),
-                  "%s %s: SELL on a stack %r, rrship %r" % (tag, name, st.detail(),
-                                                            RS.stn_detail(v2, RS.M_SELL, c0, form)))
-            shot(m, tag, "%s-5-station-sell" % name)
-            NK.key(p, "Enter", "sell it")
-            settle(p)
-            cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
-            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
-            check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
-                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0], cr2))
-            NK.key(p, "Escape", "the menu")
+            if sell_live:
+                c0 = RS.inv_first(mask)
+                check(st.detail() == RS.stn_detail(v2, stn, RS.M_SELL, c0, form),
+                      "%s %s: SELL on a stack %r, rrship %r" % (tag, name, st.detail(),
+                                                                RS.stn_detail(v2, stn, RS.M_SELL, c0, form)))
+                shot(m, tag, "%s-5-station-sell" % name)
+                NK.key(p, "Enter", "sell it")
+                settle(p)
+                cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
+                g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+                check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
+                      "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0],
+                                                             cr2))
+                NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
             p.wait_ticks(20)

@@ -439,6 +439,8 @@ WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
 LANE_FUEL = 10          # jump fuel a lane costs
 JTANK = (30, 30, 40, 40, 60, 80, 50, 50)    # the jump tank (`jtank`)
 STANK = (40, 30, 40, 40, 60, 80, 60, 50)    # the subspace tank (`stank`)
+for _k, _c in enumerate(CLASSES):    # (the class's own fields too: REFUEL's, 19.18)
+    _c['jtank'], _c['stank'] = JTANK[_k], STANK[_k]
 JTANK_CROWN = 10        # the CROWNS upgrade: one lane a level (12.4)...
 JTANK_LEVELS = 4        # ...four levels
 
@@ -858,22 +860,24 @@ def breach_apply(h, mask, ship, hull, hull_max, gseed, jumps):
     return h, ship, losses
 
 
-def repair_cost(hull, hull_max, hdmg):
-    return (hull_max - hull) * REPAIR_HULL_CR + bin(hdmg).count('1') * REPAIR_CELL_CR
+def repair_cost(hull, hull_max, hdmg, hull_cr=REPAIR_HULL_CR, cell_cr=REPAIR_CELL_CR):
+    """The whole repair's price: a hull point's and a section's units (a
+    station's: price(), 19.18; the flight's FIX line: the base)."""
+    return (hull_max - hull) * hull_cr + bin(hdmg).count('1') * cell_cr
 
 
-def repair(credits, hull, hull_max, ship):
+def repair(credits, hull, hull_max, ship, hull_cr=REPAIR_HULL_CR, cell_cr=REPAIR_CELL_CR):
     """REPAIR at a station: hull points first, as many as the credits buy;
     then sections, index order, once the hull is whole. The breach count
     re-arms to what the new hull is below. -> (credits, hull, ship)."""
     ship = dict(ship)
-    k = min(hull_max - hull, credits // REPAIR_HULL_CR)
-    credits -= k * REPAIR_HULL_CR
+    k = min(hull_max - hull, credits // hull_cr)
+    credits -= k * hull_cr
     hull += k
     if hull == hull_max:
         for i in range(CELLS):
-            if ship['hdmg'] >> i & 1 and credits >= REPAIR_CELL_CR:
-                credits -= REPAIR_CELL_CR
+            if ship['hdmg'] >> i & 1 and credits >= cell_cr:
+                credits -= cell_cr
                 ship['hdmg'] &= ~(1 << i)
     ship['brk'] = min(ship['brk'], breach_due(hull, hull_max))
     return credits, hull, ship
@@ -1249,13 +1253,11 @@ KIND_WORD = {S.WK_NONE: '', S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL
                         # kind (a GUN reads BEAM until the PARTS wave names weapons, A4)
 TABS = ('HOLD', 'SHIP', 'PARTS')        # H-S23: the title row's tab strip
 TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
-STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'OUTFIT', 'MISSIONS', 'LEAVE')
-M_BUY, M_SELL, M_REPAIR, M_REARM, M_OUTFIT, M_MISSIONS, M_LEAVE = range(7)
-STN_LIVE = (M_SELL, M_REPAIR, M_LEAVE)  # built in 4a; the rest GREYED with
-STN_WHY = {M_BUY: 'NO MARKET HERE YET',  # a plain fact (grey a fact, never
-           M_REARM: 'NO MUNITIONS YET',  # a guess: CLAUDE.md, SPEC.md 47)
-           M_OUTFIT: 'NO OUTFITTER YET',
-           M_MISSIONS: 'NO MISSIONS YET'}
+# THE STATION MENU (REGULUS-SPEC 19.18): the approved concept's entries and
+# REFUEL (WEAPONS-PLAN 12.2) - each live or GREYED with a FACT (CLAUDE.md,
+# SPEC.md 47: grey a fact, never a guess): stn_entry
+STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'REFUEL', 'OUTFIT', 'MISSIONS', 'LEAVE')
+M_BUY, M_SELL, M_REPAIR, M_REARM, M_REFUEL, M_OUTFIT, M_MISSIONS, M_LEAVE = range(8)
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
 INV_FOOT = 'E:EJECT TAB I:CLOSE'
 SELL_FOOT = 'ENTER:SELL ESC:MENU'
@@ -1600,94 +1602,369 @@ def parts_detail(v, form='lo'):
     return ' FITTED AT A STATION'.ljust(w)
 
 
-def sell(credits, h, i):
-    """SELL at a station (H-S22, this phase): the cell's stack at its base
-    value, credits saturating at CR_MAX; mission cargo and KEEP items are
-    not for sale. -> (credits, hold, sold)."""
+# ---------------------------------------------------------------------------
+# THE STATIONS (REGULUS-SPEC 19.18): a STATION RECORD made from the system
+# record and the station's POI - the services it offers, its jump-fuel stock,
+# its price level and its market - and the services' rules. EVERY NUMBER IS
+# IN ONE TABLE, STN_NUM: first passes from the plans, the owner's to tune.
+# ---------------------------------------------------------------------------
+
+STN_NUM = dict(
+    repair_hull=REPAIR_HULL_CR,     # CR a hull point (SHIPS-PLAN Q4), at the level
+    repair_cell=REPAIR_CELL_CR,     # CR a breached section (Q4), at the level
+    flare=30,                       # CR a flare (proposed: REARM fills them)
+    jfuel=5, sfuel=2,               # CR a unit of jump / subspace fuel (WEAPONS-PLAN 12.2)
+    # a station stocks JUMP fuel if its draw is under this, by danger tier
+    # (12.2's table: 88%, 69%, 50%, 31%); the home system's first station,
+    # a REFINERY always; a pirate's (faction `pirate`) never. Subspace fuel
+    # every station sells (12.2)
+    jstock=(224, 224, 176, 176, 128, 128, 80, 80),
+    # a service OFFERED if its draw is under this (/256): proposed, so that
+    # most stations repair and trade, fewer rearm, fewer still outfit
+    odds_repair=240, odds_rearm=208, odds_outfit=160, odds_market=224,
+    level=(100, 104, 108, 112, 116, 120, 125, 130),     # % the prices, by danger tier
+    vary=12,                        # +- % an item's price at one station (its own draw)
+    sell=75,                        # % of its own price a station pays for an item
+    goods=176,                      # a good is in a market's stock if its draw is under
+    swap_pct=SWAP_PCT, swap_min=SWAP_MIN,   # a fit or a swap: 10% of the value, 25 CR at least (12.3)
+    upg=UP_VALUE,                   # grade g of an upgrade costs upg x (2g - 1) at the level
+    pirate=3,                       # the faction whose stations stock no jump fuel (rrnav.FACTIONS)
+)
+# the services a station does NOT offer, a bit each (the link's RRSL_SVC and
+# the record's: RRSS_*). REFUEL off is only ever the link's (a test, a later
+# TANKER's); JFUEL is the jump fuel not stocked (subspace still sold)
+SVC_REPAIR, SVC_REARM, SVC_REFUEL, SVC_JFUEL, SVC_OUTFIT, SVC_MARKET = 1, 2, 4, 8, 16, 32
+STN_GOODS = (I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES)   # a market's goods
+STOCK_N = len(STN_GOODS) + 4    # a market's rows at most: the goods, two weapons, two utilities
+NO_POI = 0xFF                   # a station record with no POI (no station in the record)
+STN_IW0, STN_IU0 = 12, 29       # weapon w's ITEM is STN_IW0 + w, utility u's STN_IU0 + u
+
+
+def _lcg(sd):
+    sd = (sd * 25173 + 13849) & 0xFFFF
+    return sd, sd >> 8
+
+
+def shop_weapons(tier):
+    """The weapons a station of this tier can sell: not loot, not rare, not
+    an AUTO, its shop tier at most the station's (12.7.3's `tier`)."""
+    return [i for i in range(1, W_N) if WEAPONS[i]['form'] != WT_AUTO
+            and not WEAPONS[i]['flags'] & (WF_LOOT | WF_RARE) and WEAPONS[i]['tier'] <= tier]
+
+
+def shop_utils(tier):
+    return [i for i in range(1, U_N) if not UTILITIES[i]['flags'] & (UF_LOOT | UF_LATER)
+            and UTILITIES[i]['tier'] <= tier]
+
+
+def _pick2(sd, pool, two):
+    """Two distinct rows of `pool` by two draws (the second only used when
+    `two`): one MUL each, no DIV."""
+    sd, d0 = _lcg(sd)
+    sd, d1 = _lcg(sd)
+    n = len(pool)
+    if not n:
+        return sd, []
+    k = (d0 * n) >> 8
+    out = [pool[k]]
+    if two and n > 1:
+        k2 = k + 1 + ((d1 * (n - 1)) >> 8)
+        out.append(pool[k2 - n if k2 >= n else k2])
+    return sd, out
+
+
+def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION'):
+    """THE STATION RECORD (19.18), a pure function of the system's seed, the
+    station's POI index, the danger tier, its model and faction, and whether
+    it is the home system's first station - so a station is the same every
+    visit and the guest makes it again (STN's st_srec) from the same bytes.
+    The draws, in order, from rrgal.mix(seed, poi): REPAIR, REARM, OUTFIT,
+    MARKET, JUMP FUEL, the five goods, two for the weapons, two for the
+    utilities - every draw taken whatever it decides."""
+    import rrgal as G_
+    N_ = STN_NUM
+    tier = min(tier, TIER_MAX)
+    sd = G_.mix(seed & 0xFFFF, poi)
+    stseed = sd
+    svc = 0
+    for bit, odds in ((SVC_REPAIR, 'odds_repair'), (SVC_REARM, 'odds_rearm'),
+                      (SVC_OUTFIT, 'odds_outfit'), (SVC_MARKET, 'odds_market')):
+        sd, d = _lcg(sd)
+        svc |= 0 if d < N_[odds] else bit
+    sd, d = _lcg(sd)
+    jump = (d < N_['jstock'][tier] or model == G_.M_REFINERY) and faction != N_['pirate']
+    if home:
+        svc, jump = 0, True             # the home's first station: everything
+    svc |= 0 if jump else SVC_JFUEL
+    stock = []
+    for it in STN_GOODS:
+        sd, d = _lcg(sd)
+        if d < N_['goods']:
+            stock.append(it)
+    sd, ws = _pick2(sd, shop_weapons(tier), tier >= 2)
+    sd, us = _pick2(sd, shop_utils(tier), tier >= 3)
+    stock += [weapon_item(w) for w in ws] + [util_item(u) for u in us]
+    if svc & SVC_MARKET:
+        stock = []
+    return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
+                name=name)
+
+
+def sys_station(sysb, spoi, node, home):
+    """The station STN opens on, from the SYSTEM RECORD's bytes (rrnav
+    system_bytes; the guest's RRST_SYS) and the link's RRSL_STN (the
+    station's POI + 1; 0: the record's first station): -> station_rec. No
+    station there (or the link's POI not one): the record of NO_POI."""
+    import rrnav as N
+    npoi, nzone, nenc = sysb[3], sysb[4], sysb[5]
+    seed = struct.unpack_from('<H', sysb, 10)[0]
+    tier = sysb[13]
+    st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
+    p = (spoi - 1) if spoi else (st_[0] if st_ else None)
+    if p is None or p not in st_:
+        return station_rec(seed, NO_POI, tier)
+    q = 16 + 16 * p
+    nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
+    name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
+    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name)
+
+
+def with_link(st, svc):
+    """The record as STN uses it: the link's RRSL_SVC (services a test or a
+    later TANKER takes away) ORed into the record's."""
+    return dict(st, svc=st['svc'] | svc)
+
+
+def price(st, base):
+    """A service's unit at the station's level: max(1, base x level / 100)."""
+    return max(1, base * st['level'] // 100)
+
+
+def item_price(st, it, value=None):
+    """What a station asks for an item (a unit): its value x (the level + the
+    item's own variation at this station) / 100, at least 1. The variation
+    is one LCG step of seed ^ item x 40503: -vary..+vary."""
+    v = ITEMS[it]['value'] if value is None else value
+    _, d = _lcg((st['seed'] ^ (it * 40503)) & 0xFFFF)
+    var = ((d * (2 * STN_NUM['vary'] + 1)) >> 8) - STN_NUM['vary']
+    return max(1, v * (st['level'] + var) // 100)
+
+
+def sell_price(st, it, value=None):
+    """What a station pays for an item (a unit): its own price x sell / 100."""
+    return item_price(st, it, value) * STN_NUM['sell'] // 100
+
+
+def sell(credits, h, i, st=None):
+    """SELL a stack: the cell's stack at a station's sell_price (st None:
+    its base value), credits saturating at CR_MAX; mission cargo and KEEP
+    items are not for sale. -> (credits, hold, sold)."""
     it, n = h[i]
     if not it or ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP):
         return credits, list(h), False
     h = list(h)
     h[i] = (0, 0)
-    return min(CR_MAX, credits + n * ITEMS[it]['value']), h, True
+    u = ITEMS[it]['value'] if st is None else sell_price(st, it)
+    return min(CR_MAX, credits + n * u), h, True
 
 
-SVC_REPAIR, SVC_REARM, SVC_REFUEL = 1, 2, 4   # RRSL_SVC: a bit SET, NOT offered
+def afford(credits, need, unit):
+    """As many of `need` units at `unit` as the credits buy: -> n."""
+    return min(need, credits // unit)
 
 
-def stn_panel(v, sel, new=None, form='lo', svc=0):
-    """THE STATION MENU (H-S22) in the left quarter: the seven entries (the
-    greyed ones a fact), the selection inverted, then the bank before and
-    after the choice under the cursor (`new`, None: blank), the hull and
-    the breached sections."""
+def rearm_list(v):
+    """REARM's purchases in their order (19.18): the GUN mount's rack, its
+    reserve, the ALT's rack and reserve, the flares - (field, need, base
+    unit) each. A mount on energy (no rack) or empty has none; a rack's
+    full is its fit's (a stock fit's own rack, plan 10.3), a reserve's
+    reserve() of it (the MAGAZINE grades counted)."""
+    sh, k = v['ship'], v['cls']
+    out = []
+    for n in (PS_GUN, PS_ALT):
+        f = mount_fit(k, n, sh['parts'][n], sh['upg'][2 * n:2 * n + 2])
+        if f is None:
+            continue
+        wid, ups, rack = f
+        full = WEAPONS[wid]['rack'] if rack is None else rack
+        if not full:
+            continue
+        rnd = WEAPONS[wid]['rnd']
+        out.append(('rack%d' % n, max(0, full - sh['ammo'][n]), rnd))
+        out.append(('rsv%d' % n, max(0, reserve(wid, ups, full) - sh['rsv'][n]), rnd))
+    out.append(('flares', max(0, CLASSES[k]['flares'] - sh['flares']), STN_NUM['flare']))
+    return out
+
+
+def _buy(v, st, lst):
+    """Each of a list's purchases in order, as many as the credits buy at
+    the station's unit -> (credits, ship)."""
+    cr = v['credits']
+    sh = dict(v['ship'], ammo=list(v['ship']['ammo']), rsv=list(v['ship']['rsv']))
+    for f, need, base in lst:
+        u = price(st, base)
+        n = afford(cr, need, u)
+        cr -= n * u
+        if f.startswith('rack'):
+            sh['ammo'][int(f[-1])] += n
+        elif f.startswith('rsv'):
+            sh['rsv'][int(f[-1])] += n
+        else:
+            sh[f] += n
+    return cr, sh
+
+
+def refuel_list(v, st):
+    """REFUEL's purchases (19.18): the JUMP tank (where the station stocks
+    it), then the SUBSPACE tank - (field, need, base unit). The tanks are
+    the class's jtank and stank (WEAPONS-PLAN 12.2), the record's jfuel and
+    sfuel what is in them (F1 spends them)."""
+    sh, c = v['ship'], CLASSES[v['cls']]
+    out = []
+    if not st['svc'] & SVC_JFUEL:
+        out.append(('jfuel', max(0, c['jtank'] - sh['jfuel']), STN_NUM['jfuel']))
+    out.append(('sfuel', max(0, c['stank'] - sh['sfuel']), STN_NUM['sfuel']))
+    return out
+
+
+def _cost(lst, st):
+    """(the whole list's price, the cheapest unit still needed or None)."""
+    need = [(n, price(st, b)) for _, n, b in lst if n]
+    return sum(n * u for n, u in need), min((u for _, u in need), default=None)
+
+
+def stn_entry(v, st, k, cell=None):
+    """A menu entry at THIS station (19.18) -> (live, the detail line's text,
+    NEW: the bank after it, or None). Greyed is a FACT: the station's (NO
+    REPAIRS HERE), nothing to do (NOTHING TO REPAIR), or the bank's (NO
+    CREDITS: not one unit)."""
+    sh, cr, svc = v['ship'], v['credits'], st['svc']
+    if k in (M_BUY, M_SELL) and svc & SVC_MARKET:
+        return False, 'NO MARKET HERE', None
+    if k == M_BUY:
+        return False, 'NO MARKET HERE YET', None
+    if k == M_SELL:
+        if cell is None:
+            return True, 'ENTER: CHOOSE A STACK', None
+        it, n = v['hold'][cell]
+        kind = inv_cell(v, cell)[2]
+        if kind == 'dmg':
+            return True, 'BREACHED: REPAIR IT', None
+        if kind == 'empty':
+            return True, 'EMPTY', None
+        if ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP):
+            return True, 'NOT FOR SALE', None
+        return (True, 'SELL %d %s %dCR' % (n, ITEMS[it]['name'], n * ITEMS[it]['value']),
+                sell(cr, v['hold'], cell)[0])
+    if k == M_REPAIR:
+        if svc & SVC_REPAIR:
+            return False, 'NO REPAIRS HERE', None
+        hmax = CLASSES[v['cls']]['hull_max']
+        hu, cu = price(st, STN_NUM['repair_hull']), price(st, STN_NUM['repair_cell'])
+        c = repair_cost(sh['hull'], hmax, sh['hdmg'], hu, cu)
+        if not c:
+            return False, 'NOTHING TO REPAIR', None
+        if cr < (hu if sh['hull'] < hmax else cu):
+            return False, 'NO CREDITS', None
+        return True, 'REPAIR ALL %dCR' % c, repair(cr, sh['hull'], hmax, sh, hu, cu)[0]
+    if k == M_REARM:
+        if svc & SVC_REARM:
+            return False, 'NO MUNITIONS HERE', None
+        c, cheap = _cost(rearm_list(v), st)
+        if not c:
+            return False, 'RACKS FULL', None
+        if cr < cheap:
+            return False, 'NO CREDITS', None
+        return True, 'REARM ALL %dCR' % c, _buy(v, st, rearm_list(v))[0]
+    if k == M_REFUEL:
+        if svc & SVC_REFUEL:
+            return False, 'NO FUEL HERE', None
+        c, cheap = _cost(refuel_list(v, st), st)
+        if not c:
+            if svc & SVC_JFUEL and sh['jfuel'] < CLASSES[v['cls']]['jtank']:
+                return False, 'NO JUMP FUEL HERE', None
+            return False, 'TANKS FULL', None
+        if cr < cheap:
+            return False, 'NO CREDITS', None
+        return (True, ('SUB ONLY %dCR' if svc & SVC_JFUEL else 'REFUEL ALL %dCR') % c,
+                _buy(v, st, refuel_list(v, st))[0])
+    if k == M_OUTFIT:
+        if svc & SVC_OUTFIT:
+            return False, 'NO OUTFITTER HERE', None
+        return False, 'NO OUTFITTER YET', None
+    if k == M_MISSIONS:
+        return False, 'NO MISSIONS YET', None
+    return True, 'ENTER: LEAVE THE DOCK', None
+
+
+def stn_panel(v, st, sel, form='lo', cell=None):
+    """THE STATION MENU (H-S22, 19.18) in the left quarter: the eight
+    entries (a greyed one's fact on the detail line), the selection
+    inverted, CR and the bank, NEW and the bank after the choice under the
+    cursor (blank: none), HULL, and the two tanks (JMP, SUB)."""
     w = VIEW_TEXT[form]['panel']
     sh = v['ship']
     L = []
     for k, name in enumerate(STN_MENU):
         L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1,
-                       grey=k not in STN_LIVE or (k == M_REPAIR and svc & SVC_REPAIR)))
-    L += [_line('', '', 'L', w),
-          _line('CR', '', 'L', w), _line('', '%d' % v['credits'], w=w),
+                       grey=not stn_entry(v, st, k)[0]))
+    new = stn_entry(v, st, sel, cell)[2]
+    L += [_line('CR', '', 'L', w), _line('', '%d' % v['credits'], w=w),
           _line('NEW', '', 'L', w), _line('', '' if new is None else '%d' % new, w=w),
-          _line('', '', 'L', w),
           _line('HULL', '%d' % sh['hull'], w=w),
-          _line('BREACH', '%d' % bin(sh['hdmg']).count('1'), w=w)]
+          _line('JMP', '%d' % sh['jfuel'], w=w),
+          _line('SUB', '%d' % sh['sfuel'], w=w)]
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
-def stn_detail(v, sel, cell=None, form='lo', svc=0):
-    """The detail line at a station: the choice under the cursor - a greyed
-    one's reason, REPAIR's price, SELL's (cell None: the menu's own line)."""
+def stn_detail(v, st, sel, cell=None, form='lo'):
+    """The detail line at a station: the entry under the cursor's line
+    (stn_entry: a greyed one's fact, a service's whole price, SELL's)."""
     w = VIEW_TEXT[form]['detail']
-    sh = v['ship']
-    hmax = CLASSES[v['cls']]['hull_max']
-    if sel in STN_WHY:
-        t = STN_WHY[sel]
-    elif sel == M_REPAIR and svc & SVC_REPAIR:
-        t = 'NO REPAIRS HERE'
-    elif sel == M_REPAIR:
-        c = repair_cost(sh['hull'], hmax, sh['hdmg'])
-        t = 'NOTHING TO REPAIR' if not c else 'REPAIR ALL %dCR' % c
-    elif sel == M_LEAVE:
-        t = 'ENTER: LEAVE THE DOCK'
-    elif cell is None:
-        t = 'ENTER: CHOOSE A STACK'
-    else:
-        it, n = v['hold'][cell]
-        kind = inv_cell(v, cell)[2]
-        if kind == 'dmg':
-            t = 'BREACHED: REPAIR IT'
-        elif kind == 'empty':
-            t = 'EMPTY'
-        elif ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP):
-            t = 'NOT FOR SALE'
-        else:
-            t = 'SELL %d %s %dCR' % (n, ITEMS[it]['name'], n * ITEMS[it]['value'])
-    return (' ' + t)[:w].ljust(w)
+    return (' ' + stn_entry(v, st, sel, cell)[1])[:w].ljust(w)
 
 
-def stn_new(v, sel, cell=None, svc=0):
-    """NEW, the bank after the choice under the cursor: REPAIR's, SELL's on
-    a stack it would sell; else None (blank)."""
-    sh = v['ship']
-    if sel == M_REPAIR and svc & SVC_REPAIR:
-        return None
+def stn_take(v, st, sel, cell=None):
+    """Enter on an entry: -> the run view after it. REPAIR, REARM, REFUEL
+    buy what the credits buy; SELL sells the cell's stack; a greyed entry
+    changes nothing."""
+    v = dict(v, ship=dict(v['ship']))
+    if not stn_entry(v, st, sel, cell)[0]:
+        return v
     if sel == M_REPAIR:
         hmax = CLASSES[v['cls']]['hull_max']
-        if not repair_cost(sh['hull'], hmax, sh['hdmg']):
-            return None
-        return repair(v['credits'], sh['hull'], hmax, sh)[0]
-    if sel == M_SELL and cell is not None:
-        cr, _, ok = sell(v['credits'], v['hold'], cell)
-        return cr if ok else None
-    return None
+        cr, hull, sh = repair(v['credits'], v['ship']['hull'], hmax, dict(v['ship']),
+                              price(st, STN_NUM['repair_hull']), price(st, STN_NUM['repair_cell']))
+        v.update(credits=cr, ship=dict(sh, hull=hull))
+    elif sel == M_REARM:
+        cr, sh = _buy(v, st, rearm_list(v))
+        v.update(credits=cr, ship=sh)
+    elif sel == M_REFUEL:
+        cr, sh = _buy(v, st, refuel_list(v, st))
+        v.update(credits=cr, ship=sh)
+    elif sel == M_SELL and cell is not None:
+        cr, h, ok = sell(v['credits'], v['hold'], cell)
+        if ok:
+            v.update(credits=cr, hold=h)
+    return v
+
+
+def stn_title(v, st, form='lo'):
+    """The station's title row: its NAME at the left, the hold's load right."""
+    w = VIEW_TEXT[form]['title']
+    c = CLASSES[v['cls']]
+    used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
+    left = ' ' + st['name']
+    right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold']))
+    return left + right.rjust(w - len(left))
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines
 STNC = [('role', '9s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
         ('speed', 'H'), ('turn', 'B'), ('hull', 'H'), ('shield', 'H'), ('energy', 'H'),
         ('armour', 'B'), ('plant', 'B'), ('drive', 'B'), ('mass', 'B'), ('gun', 'B'),
-        ('alt', 'B'), ('out0', 'H'), ('out1', 'H')]
+        ('alt', 'B'), ('out0', 'H'), ('out1', 'H'), ('jtank', 'B'), ('stank', 'B'),
+        ('flares', 'B')]
 STNC_FMT = '<' + ''.join(f for _, f in STNC)
 STNC_SIZE = struct.calcsize(STNC_FMT)
 STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
@@ -1778,6 +2055,7 @@ def emit_stn(outdir):
         L.append('    db %d, %d, %d, %d, %d, %d' % (c['armour'], c['plant'], c['drive'], c['mass'],
                                                   S.wk(c['w'][0]), S.wk(c['w'][1])))
         L.append('    dw stn_out%d_0, stn_out%d_1' % (k, k))
+        L.append('    db %d, %d, %d' % (c['jtank'], c['stank'], c['flares']))
     L.append('stn_stats:          ; derive(class): the stock block STN loads (19.3)')
     for k in range(CLASS_N):
         b = derive(k)
@@ -1796,6 +2074,25 @@ def emit_stn(outdir):
             total += len(b)
             L.append('stn_out%d_%d: db %s' % (k, fi, ', '.join(str(x) for x in b)))
     L.append('STN_OUTBYTES equ %d' % total)
+    # THE STATIONS (19.18): STN_NUM, the services' bits, the items' ids
+    import rrgal as G_
+    import rrnav as N_
+    assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)
+    assert all(util_item(u) == STN_IU0 + u for u in range(1, U_N))
+    assert len(STN_GOODS) == 5 and max(STN_NUM['level']) * 65535 // 100 < 1 << 20
+    for nm, val in (('RHULL', STN_NUM['repair_hull']), ('RCELL', STN_NUM['repair_cell']),
+                    ('FLARE', STN_NUM['flare']), ('JF', STN_NUM['jfuel']), ('SF', STN_NUM['sfuel']),
+                    ('ODREP', STN_NUM['odds_repair']), ('ODARM', STN_NUM['odds_rearm']),
+                    ('ODOUT', STN_NUM['odds_outfit']), ('ODMKT', STN_NUM['odds_market']),
+                    ('VARY', STN_NUM['vary']), ('SELL', STN_NUM['sell']), ('GOODS', STN_NUM['goods']),
+                    ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
+                    ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
+                    ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX)):
+        L.append('STN_N%s equ %d' % (nm, val))
+    L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
+    L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
+    L.append('stn_goods: db %s' % ', '.join(str(x) for x in STN_GOODS))
+    L.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
     for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
         L.append('STN_MSGX%d equ %d' % (k, x))
         L.append('STN_MSGY%d equ %d' % (k, y))
@@ -1923,9 +2220,13 @@ def emit_arms(outdir):
         L.append('RRUR_%s equ %d' % (nm.upper(), off))
         off += struct.calcsize('<' + f)
     for lab, b in (('rrw_rec', rec), ('rrw_row', wr), ('rru_row', ur), ('rrc_fit', cf)):
+        if lab == 'rrw_rec':            # (a module that reads no engine record
+            L.append('%ifndef RRARMS_NOREC')    # leaves it out: STN, 19.18)
         L.append('%s:' % lab)
         for k in range(0, len(b), 16):
             L.append('    db %s' % ', '.join(str(x) for x in b[k:k + 16]))
+        if lab == 'rrw_rec':
+            L.append('%endif')
     txt = '\n'.join(L) + '\n'
     out = os.path.join(outdir, 'rrarms.inc')
     if not os.path.exists(out) or open(out).read() != txt:
@@ -2248,6 +2549,49 @@ def selfcheck():
     check(stat_of(derive(MASTIFF, [W_THRESHER, 0, 0, 0, 0, 0])).w[0].ammo == 240
           and stat_of(derive(MASTIFF, [W_EMPTY, 0, 0, 0, 0, 0])).w[0].kind == S.WK_NONE,
           'a fitted mount and an empty one')
+    # 13. THE STATIONS (19.18): a record is a pure function of its inputs;
+    # the home's first station offers everything and stocks jump fuel; a
+    # REFINERY always stocks it, a pirate's never; a market sells only what
+    # its tier's shop holds; every unit at least 1; REARM and REFUEL fill to
+    # the full and no further, and spend only what the bank holds
+    import rrgal as G_
+    for sd in range(0, 0x10000, 4099):
+        for t in range(TIER_MAX + 1):
+            a = station_rec(sd, 3, t)
+            check(a == station_rec(sd, 3, t), 'a station record is not a function')
+            check(station_rec(sd, 3, t, home=True)['svc'] == 0, 'the home station lacks a service')
+            check(not station_rec(sd, 3, t, model=G_.M_REFINERY)['svc'] & SVC_JFUEL,
+                  'a refinery without jump fuel')
+            check(station_rec(sd, 3, t, faction=STN_NUM['pirate'])['svc'] & SVC_JFUEL,
+                  "a pirate's station with jump fuel")
+            for it in a['stock']:
+                x = ITEMS[it]
+                ok_ = (it in STN_GOODS or x['flags'] & ITF_WEAPON and x['part'] in shop_weapons(t)
+                       or x['flags'] & ITF_UTIL and x['part'] in shop_utils(t))
+                check(ok_, 'a station sells %s at tier %d' % (x['name'], t))
+                check(sell_price(a, it) < item_price(a, it) or item_price(a, it) == 1,
+                      'a station buys %s dearer than it sells' % x['name'])
+            check(len(a['stock']) == len(set(a['stock'])) <= STOCK_N, 'a market lists a row twice')
+    import random as _r
+    rnd = _r.Random(1957)
+    for _ in range(300):
+        k = rnd.randrange(CLASS_N)
+        sh = ship_fresh(k)
+        c = CLASSES[k]
+        sh.update(flares=rnd.randint(0, c['flares']), jfuel=rnd.randint(0, c['jtank']),
+                  sfuel=rnd.randint(0, c['stank']), ammo=[rnd.randint(0, a_) for a_ in sh['ammo']],
+                  rsv=[rnd.randint(0, r_) for r_ in sh['rsv']], hull=rnd.randint(1, c['hull_max']))
+        v = dict(ship=sh, cls=k, hold=hold_empty(), credits=rnd.choice((0, 7, 300, 99999)))
+        st = station_rec(rnd.randrange(0x10000), 1, rnd.randrange(8))
+        for sel in (M_REARM, M_REFUEL, M_REPAIR):
+            w = stn_take(v, st, sel)
+            check(0 <= w['credits'] <= v['credits'], '%s spent what the bank had not' % STN_MENU[sel])
+        w = stn_take(dict(v, credits=CR_MAX), st, M_REARM)['ship']
+        check(not _cost(rearm_list(dict(v, ship=w)), st)[0] or st['svc'] & SVC_REARM,
+              'REARM left a rack short with the bank full')
+        w = stn_take(dict(v, credits=CR_MAX), st, M_REFUEL)['ship']
+        check(st['svc'] & SVC_REFUEL or (w['sfuel'] == c['stank'] and
+              (w['jfuel'] == c['jtank'] or st['svc'] & SVC_JFUEL)), 'REFUEL left a tank short')
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '

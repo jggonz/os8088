@@ -187,10 +187,8 @@ st_open:
     mov byte [st_half], 0
     mov word [st_th], 8
     mov byte [st_pcur], 0
-    mov es, [rr_ctx + RRC_SCENE] ; the station's services (RRSL_SVC: a bit
-    mov al, [es:RRSL + RRSL_SVC] ; SET, not offered - 0, every one)
-    mov [st_svc], al
     call st_run
+    call st_srec                ; THE STATION RECORD (19.18), or the flight's
     xor ax, ax
     mov [st_tab], al
     mov [st_ask], al
@@ -707,7 +705,7 @@ st_kstn:
 .d:
     cmp al, 'd'
     jne .x
-    cmp ah, 6
+    cmp ah, ST_MLAST
     jae .x
     inc ah
 .mv:
@@ -723,22 +721,31 @@ st_kstn:
     call st_foot
     jmp st_copyall
 .ent:
+    mov al, [st_sel]            ; (greyed: its fact is the detail line, and
+    call st_ent                 ; Enter does nothing)
+    cmp byte [st_eok], 0
+    je .x
     mov al, [st_sel]
-    cmp al, 1                   ; SELL: the cells
+    cmp al, M_SELL              ; SELL: the cells
     jne .e2
     mov byte [st_foc], 1
     mov al, [st_cur]
     call st_cell
     jmp short .redo
 .e2:
-    cmp al, 2
-    jne .e6
-    test byte [st_svc], RRSS_REPAIR
-    jnz .x
+    cmp al, M_REPAIR
+    jne .e3
     jmp st_repair
-.e6:
-    cmp al, 6
-    jne .x                      ; (greyed: its reason is the detail line)
+.e3:
+    cmp al, M_REARM
+    je .e4
+    cmp al, M_REFUEL
+    jne .e7
+.e4:
+    jmp st_service
+.e7:
+    cmp al, M_LEAVE
+    jne .x
 .leave:
     jmp st_close
 .x:
@@ -1854,33 +1861,26 @@ st_count:
     ret
 
 ; the station's lines (rrship.stn_panel): the menu, CR and the bank, NEW and
-; the bank after the choice, HULL, BREACH
-st_sl:  dw st_m, st_m, st_m, st_m, st_m, st_m, st_m, st_nop
-        dw st_s8, st_f10, st_s10, st_s11, st_nop, st_s13, st_s14
-st_m:                           ; AL = the entry
-    mov bl, al
+; the bank after the choice, HULL, the two tanks
+st_sl:  dw st_m, st_m, st_m, st_m, st_m, st_m, st_m, st_m
+        dw st_s8, st_f10, st_s10, st_s11, st_s13, st_s14, st_s15
+st_m:                           ; AL = the entry: greyed when it is not live
+    mov bl, al                  ; (st_ent: a fact)
     xor bh, bh
     shl bx, 1
-    mov ax, [st_mnames + bx]
-    mov [st_lab], ax
+    mov dx, [st_mnames + bx]
+    mov [st_lab], dx
+    push ax
+    call st_ent
+    pop ax
     mov ah, AT_LAB
     xor dl, dl
-    shr bx, 1
-    cmp bl, 1                   ; the greyed four: a fact (STN_WHY)
-    je .l
-    cmp bl, 2
-    jne .m6
-    test byte [st_svc], RRSS_REPAIR
-    jz .l
-    jmp short .gr
-.m6:
-    cmp bl, 6
-    je .l
-.gr:
+    cmp byte [st_eok], 0
+    jne .l
     mov ah, R_GREY | (R_BG << 4)
     mov dl, A_GREY
 .l:
-    cmp bl, [st_sel]
+    cmp al, [st_sel]
     jne .s
     mov ah, AT_SEL              ; (the selection: the whole line, st_compose)
 .s:
@@ -1900,15 +1900,19 @@ st_s11:                         ; NEW: the bank after the choice, or blank
     jmp st_vnum
 st_s13:
     mov word [st_lab], st_s_hull
-    mov bx, SHIP + RRS3_HULL
+    mov bx, SHIP + RRSH_HULL
     jmp st_vst
-st_s14:
-    mov word [st_lab], st_s_brk
+st_s14:                         ; JMP n, SUB n: the tanks (RRSH_JFUEL, SFUEL)
+    mov word [st_lab], st_s_jmp
+    mov bx, SHIP + RRSH_JFUEL
+    jmp short st_vbyte
+st_s15:
+    mov word [st_lab], st_s_sub
+    mov bx, SHIP + RRSH_SFUEL
+st_vbyte:                       ; BX = a byte of STATE: the value
     mov es, [rr_ctx + RRC_STATE]
-    mov ax, [es:SHIP + RRS3_HDMG]
-    mov dx, [es:SHIP + RRS3_HDMG + 2]
-    call st_pop
-    jmp st_d16v
+    mov al, [es:bx]
+    xor ah, ah
 st_d16v:
     xor dx, dx
     jmp st_vnum
@@ -1928,37 +1932,822 @@ st_pop:
     mov ax, cx
     ret
 
-; st_new -> CF=0 DX:AX = the bank after the choice under the cursor (REPAIR's,
-; a SELL of the cursor's stack); CF=1 none (rrship.stn_new)
+; st_new -> CF=0 DX:AX = the bank after the choice under the cursor (a
+; service's, a SELL of the cursor's stack); CF=1 none (rrship.stn_entry)
 st_new:
     mov al, [st_sel]
-    cmp al, 2
-    jne .s
-    test byte [st_svc], RRSS_REPAIR
-    jnz .no
-    call st_rcost
-    or ax, ax
-    jz .no
-    call st_rdo                 ; (a dry run: nothing written)
-    clc
-    ret
-.s:
-    cmp al, 1
-    jne .no
+    cmp al, M_SELL
+    jne .e
     cmp byte [st_foc], 0
+    je .e
+    jmp st_sval
+.e:
+    call st_ent
+    cmp byte [st_enw], 0
     je .no
-    call st_sval
-    jc .no
+    mov ax, [st_enew]
+    mov dx, [st_enew + 2]
+    clc
     ret
 .no:
     stc
     ret
 
 ; =============================================================================
+; THE STATION (REGULUS-SPEC 19.18): its RECORD made from the system record,
+; its menu's entries, and the services REARM and REFUEL (rrship.station_rec,
+; sys_station, stn_entry, rearm_list, refuel_list - NORMATIVE)
+; =============================================================================
+M_BUY       equ 0               ; the menu (rrship.STN_MENU)
+M_SELL      equ 1
+M_REPAIR    equ 2
+M_REARM     equ 3
+M_REFUEL    equ 4
+M_OUTFIT    equ 5
+M_MISSIONS  equ 6
+M_LEAVE     equ 7
+ST_MLAST    equ M_LEAVE
+ST_PLSZ     equ 8               ; a purchase: dw need, dw unit, dw its field
+ST_PLN      equ 5               ;   (STATE), db its width; five at most
+
+; st_srec - THE STATION RECORD (rrship.sys_station, station_rec): from
+; STATE's system record (RRST_SYS) and the link's RRSL_STN (the station's
+; POI + 1; 0 the record's first station) - the services NOT offered (the
+; record's, the link's RRSL_SVC ORed in: st_svc), the price level and the
+; services' units, the market's stock, the name. In flight: the level 100,
+; so the units are the base prices (the panel's FIX)
+st_srec:
+    mov word [st_lvl], 100
+    cmp byte [st_scr], 0
+    jne .stn
+    jmp .units
+.stn:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:RRST_SYS + 13]  ; THE DANGER TIER (the record's byte 13)
+    cmp al, STN_NTIERMAX
+    jbe .t
+    mov al, STN_NTIERMAX
+.t:
+    mov [st_tier], al
+    mov cl, [es:RRST_SYS + 3]   ; the record's POIs: the first station (DL)
+    mov dl, 0FFh
+    xor bx, bx
+    mov si, RRST_SYS + 16
+.f:
+    cmp bl, cl
+    jae .fx
+    cmp byte [es:si + 5], STN_NKSTATION
+    jne .fn
+    cmp dl, 0FFh
+    jne .fn
+    mov dl, bl
+.fn:
+    add si, 16
+    inc bx
+    jmp short .f
+.fx:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSL + RRSL_STN]
+    mov ah, [es:RRSL + RRSL_SVC]
+    pop es
+    mov [st_lsvc], ah
+    mov dh, dl                  ; DH = the station: the link's, or the first
+    or al, al
+    jz .p
+    dec ax
+    mov dh, al
+    cmp al, cl
+    jae .none
+    mov bl, al
+    xor bh, bh
+    call st_poi
+    cmp byte [es:bx + 5], STN_NKSTATION
+    jne .none
+.p:
+    cmp dh, 0FFh
+    je .none
+    mov [st_spoi], dh           ; A STATION: its model, faction, home, name
+    mov bl, dh
+    xor bh, bh
+    call st_poi
+    mov al, [es:bx + 8]
+    mov [st_smod], al
+    mov al, [es:bx + 10]
+    mov [st_sfac], al
+    xor al, al                  ; HOME: the run's home node, its first station
+    cmp dh, dl
+    jne .h
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    cmp ah, [es:RRST_RUN + RRRN_GAL + 1]
+    jne .h
+    inc ax
+.h:
+    mov [st_shome], al
+    mov al, [es:RRST_SYS + 3]   ; ITS NAME: the names after the POIs, the
+    xor ah, ah                  ; zones and the encounter tables
+    mov cx, 16
+    mul cx
+    mov si, ax
+    mov al, [es:RRST_SYS + 4]
+    mov cl, 8
+    mul cl
+    add si, ax
+    mov al, [es:RRST_SYS + 5]
+    mov cl, 16
+    mul cl
+    add si, ax
+    mov al, [st_spoi]
+    mov cl, 8
+    mul cl
+    add si, ax
+    add si, RRST_SYS + 16
+    mov byte [st_sname], ' '
+    mov di, st_sname + 1
+    mov cx, 8
+.n:
+    mov al, [es:si]
+    inc si
+    mov [di], al
+    inc di
+    loop .n
+    mov byte [di], 0
+    jmp short .seed
+.none:
+    mov byte [st_spoi], STN_NNOPOI
+    xor ax, ax
+    mov [st_smod], al
+    mov [st_sfac], al
+    mov [st_shome], al
+    push ds
+    pop es
+    mov si, st_s_stn
+    mov di, st_sname
+    mov cx, 9
+    cld
+    rep movsb
+    mov es, [rr_ctx + RRC_STATE]
+.seed:
+    mov al, [st_spoi]           ; rrgal.mix(seed, poi): seed ^ poi x 40503,
+    xor ah, ah                  ; three LCG steps
+    mov dx, 40503
+    mul dx
+    xor ax, [es:RRST_SYS + 10]
+    mov [st_sd], ax
+    call st_lcg
+    call st_lcg
+    call st_lcg
+    mov ax, [st_sd]
+    mov [st_sseed], ax
+    xor bl, bl                  ; THE SERVICES, a draw each: offered under
+    call st_lcg                 ; its odds, else its bit
+    cmp al, STN_NODREP
+    jb .s1
+    or bl, RRSS_REPAIR
+.s1:
+    call st_lcg
+    cmp al, STN_NODARM
+    jb .s2
+    or bl, RRSS_REARM
+.s2:
+    call st_lcg
+    cmp al, STN_NODOUT
+    jb .s3
+    or bl, RRSS_OUTFIT
+.s3:
+    call st_lcg
+    cmp al, STN_NODMKT
+    jb .s4
+    or bl, RRSS_MARKET
+.s4:
+    call st_lcg                 ; JUMP FUEL: under the tier's odds, or a
+    mov bh, 1                   ; refinery; never a pirate's
+    mov si, [st_tier]
+    and si, 0FFh
+    cmp al, [stn_jstock + si]
+    jb .j1
+    cmp byte [st_smod], STN_NMREFINERY
+    je .j1
+    xor bh, bh
+.j1:
+    cmp byte [st_sfac], STN_NPIRATE
+    jne .j2
+    xor bh, bh
+.j2:
+    cmp byte [st_shome], 0      ; the home's first station: everything
+    je .j3
+    xor bl, bl
+    mov bh, 1
+.j3:
+    or bh, bh
+    jnz .j4
+    or bl, RRSS_JFUEL
+.j4:
+    mov [st_rsvc], bl
+    mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the goods, a draw each
+    xor si, si
+.g:
+    push si
+    call st_lcg
+    pop si
+    cmp al, STN_NGOODS
+    jae .g1
+    mov al, [stn_goods + si]
+    call st_stkadd
+.g1:
+    inc si
+    cmp si, 5
+    jb .g
+    mov byte [st_pool], 0         ; two weapons (the second at tier 2 and up),
+    mov cl, 2                   ; two utilities (the second at 3 and up)
+    call st_pick2
+    mov byte [st_pool], 1
+    mov cl, 3
+    call st_pick2
+    test byte [st_rsvc], RRSS_MARKET
+    jz .m
+    mov byte [st_stkn], 0
+.m:
+    mov al, [st_rsvc]
+    or [st_lsvc], al
+    mov al, [st_tier]
+    xor ah, ah
+    mov si, ax
+    mov al, [stn_level + si]
+    mov [st_lvl], ax
+.units:                         ; the services' units at the level (price)
+    mov al, [st_lsvc]
+    mov [st_svc], al
+    mov ax, STN_NRHULL
+    call st_price
+    mov [st_uhull], ax
+    mov ax, STN_NRCELL
+    call st_price
+    mov [st_ucell], ax
+    mov ax, STN_NFLARE
+    call st_price
+    mov [st_uflare], ax
+    mov ax, STN_NJF
+    call st_price
+    mov [st_ujf], ax
+    mov ax, STN_NSF
+    call st_price
+    mov [st_usf], ax
+    ret
+
+; st_poi - BX = a POI of the system record -> BX its offset in STATE
+st_poi:
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, RRST_SYS + 16
+    ret
+
+; st_lcg - the LCG (rrnav.lcg) on [st_sd] -> AL = the draw, its high byte.
+; Clobbers AX DX
+st_lcg:
+    mov ax, [st_sd]
+    mov dx, 25173
+    mul dx
+    add ax, 13849
+    mov [st_sd], ax
+    mov al, ah
+    ret
+
+; st_price - AX = a base price -> AX = max(1, base x level / 100) (rrship
+; price). Clobbers DX
+st_price:
+    mul word [st_lvl]
+    push cx
+    mov cx, 100
+    div cx
+    pop cx
+    or ax, ax
+    jnz .x
+    inc ax
+.x:
+    ret
+
+; st_stkadd - AL = an item onto the market's stock
+st_stkadd:
+    mov bl, [st_stkn]
+    xor bh, bh
+    mov [st_stk + bx], al
+    inc byte [st_stkn]
+    ret
+
+; st_pick2 - two draws; the [st_pool] pool's (0 the weapons, 1 the utilities)
+; row of the first, and a second distinct one where the tier is CL or more
+; (rrship._pick2), onto the stock as items
+st_pick2:
+    mov [st_d2], cl
+    call st_lcg
+    mov [st_d0], al
+    call st_lcg
+    mov [st_d1], al
+    mov al, 0FFh                ; N, the pool's rows
+    call st_nth
+    or al, al
+    jz .x
+    mov [st_t0], al
+    mov ah, [st_d0]             ; k = d0 x n >> 8
+    mul ah
+    mov al, ah
+    mov [st_t1], al
+    call st_nth
+    call .add
+    mov al, [st_tier]
+    cmp al, [st_d2]
+    jb .x
+    mov al, [st_t0]
+    cmp al, 1
+    jbe .x
+    dec ax                      ; k2 = k + 1 + (d1 x (n - 1) >> 8), mod n
+    mul byte [st_d1]
+    mov al, ah
+    add al, [st_t1]
+    inc ax
+    cmp al, [st_t0]
+    jb .k
+    sub al, [st_t0]
+.k:
+    call st_nth
+.add:
+    add al, STN_NIW0
+    cmp byte [st_pool], 0
+    je .a
+    add al, STN_NIU0 - STN_NIW0
+.a:
+    jmp st_stkadd
+.x:
+    ret
+
+; st_nth - AL = k: the pool's k-th row (its id); AL = 0FFh: the rows
+; counted -> AL (rrship.shop_weapons, shop_utils: not loot, not rare or
+; later, not an AUTO, a shop tier at most the station's)
+st_nth:
+    mov ch, al
+    mov cl, 0
+    mov bx, 1
+.l:
+    cmp byte [st_pool], 0
+    jne .u
+    cmp bx, RRW_N
+    jae .e
+    mov al, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row
+    cmp byte [si + RRWR_FORM], RRWT_AUTO
+    je .n
+    test byte [si + RRWR_FLAGS], RRWF_LOOT | RRWF_RARE
+    jnz .n
+    mov al, [si + RRWR_TIER]
+    jmp short .t
+.u:
+    cmp bx, RRU_N
+    jae .e
+    mov al, RRU_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rru_row
+    test byte [si + RRUR_FLAGS], RRUF_LOOT | RRUF_LATER
+    jnz .n
+    mov al, [si + RRUR_TIER]
+.t:
+    cmp al, [st_tier]
+    ja .n
+    cmp cl, ch
+    je .hit
+    inc cl
+.n:
+    inc bx
+    jmp short .l
+.hit:
+    mov al, bl
+    ret
+.e:
+    mov al, cl
+    ret
+
+; st_ent - AL = a menu entry at THIS station (rrship.stn_entry): [st_eok]
+; 1 live (0 GREYED: a fact), [st_ewhy] the detail line's text, [st_enf] 1
+; with [st_enum] and CR after it, [st_enw] 1 with [st_enew] the bank after
+; it (NEW). REARM's and REFUEL's purchases are left in st_pl
+st_ent:
+    xor ah, ah
+    mov [st_eok], ah
+    mov [st_enf], ah
+    mov [st_enw], ah
+    cmp al, M_SELL
+    ja .rep
+    mov si, st_s_nomkt
+    test byte [st_svc], RRSS_MARKET
+    jnz .why
+    mov si, st_s_nomkty
+    cmp al, M_BUY
+    je .why
+    mov si, st_s_dchoose
+    jmp .live
+.rep:
+    cmp al, M_REPAIR
+    jne .arm
+    mov si, st_s_norep
+    test byte [st_svc], RRSS_REPAIR
+    jnz .why
+    call st_rcost
+    mov si, st_s_dnone
+    or ax, ax
+    jz .why
+    mov [st_enum], ax
+    mov word [st_enum + 2], 0
+    mov cx, [st_ucell]          ; one unit: a hull point's, or a section's
+    mov si, [st_cls]            ; with the hull whole
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [si + STNC_HULL]
+    cmp [es:SHIP + RRSH_HULL], ax
+    jae .r1
+    mov cx, [st_uhull]
+.r1:
+    mov si, st_s_nocr
+    call st_canpay
+    jc .why
+    call st_rdo
+    mov si, st_s_drep
+    jmp short .newn
+.arm:
+    cmp al, M_REARM
+    jne .fuel
+    mov si, st_s_noarm
+    test byte [st_svc], RRSS_REARM
+    jnz .why
+    call st_rlist
+    mov si, st_s_rfull
+    mov di, st_s_darm
+    jmp short .list
+.fuel:
+    cmp al, M_REFUEL
+    jne .out
+    mov si, st_s_nofuel
+    test byte [st_svc], RRSS_REFUEL
+    jnz .why
+    call st_flist
+    mov si, st_s_tfull          ; nothing to buy: TANKS FULL, or the jump
+    test byte [st_svc], RRSS_JFUEL ; tank short where none is stocked
+    jz .f1
+    mov es, [rr_ctx + RRC_STATE]
+    mov bx, [st_cls]
+    mov al, [es:SHIP + RRSH_JFUEL]
+    cmp al, [bx + STNC_JTANK]
+    jae .f1
+    mov si, st_s_nojf
+.f1:
+    mov di, st_s_dfuel
+    test byte [st_svc], RRSS_JFUEL
+    jz .list
+    mov di, st_s_dsub
+.list:
+    cmp byte [st_pln], 0        ; nothing to buy: SI's fact
+    je .why
+    push di
+    call st_lcost
+    pop si
+    push si
+    mov si, st_s_nocr
+    call st_canpay
+    pop si
+    jc .nocr
+    push si
+    xor al, al
+    call st_buy
+    pop si
+.newn:
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    mov byte [st_enw], 1
+    mov byte [st_enf], 1
+    jmp short .live
+.nocr:
+    mov si, st_s_nocr
+    jmp short .why
+.out:
+    mov si, st_s_noout
+    cmp al, M_OUTFIT
+    jne .msn
+    test byte [st_svc], RRSS_OUTFIT
+    jnz .why
+    mov si, st_s_nooy
+    jmp short .why
+.msn:
+    mov si, st_s_nomsn
+    cmp al, M_MISSIONS
+    je .why
+    mov si, st_s_dleave
+.live:
+    mov byte [st_eok], 1
+.why:
+    mov [st_ewhy], si
+    ret
+
+; st_canpay - CX = a unit -> CF=1 the bank is short of it
+st_canpay:
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jne .ok
+    cmp [es:RRST_RUN + RRRN_CREDITS], cx
+    pop es
+    ret
+.ok:
+    pop es
+    clc
+    ret
+
+; st_plput - a purchase onto st_pl: BX its need (> 0, or nothing), CX its
+; unit, DI its field in STATE, AL its width (1, 2)
+st_plput:
+    or bx, bx
+    jz .x
+    push si
+    mov si, [st_pln]
+    and si, 0FFh
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    mov [st_pl + si], bx
+    mov [st_pl + si + 2], cx
+    mov [st_pl + si + 4], di
+    mov [st_pl + si + 6], al
+    inc byte [st_pln]
+    pop si
+.x:
+    ret
+
+; st_rlist - REARM's purchases (rrship.rearm_list): each mount's rack and
+; reserve - its fit's full (a stock fit's own rack), a reserve's racks and
+; MAGAZINE grades - at its round's price, then the flares
+st_rlist:
+    mov byte [st_pln], 0
+    xor al, al
+    call .mount
+    mov al, 1
+    call .mount
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, [st_cls]
+    mov bl, [si + STNC_FLARES]
+    sub bl, [es:SHIP + RRSH_FLARES]
+    jbe .x
+    xor bh, bh
+    mov cx, [st_uflare]
+    mov di, SHIP + RRSH_FLARES
+    mov al, 1
+    call st_plput
+.x:
+    ret
+.mount:
+    mov [st_t2], al
+    call st_mfit
+    jc .x
+    or ah, ah                   ; (on energy: nothing to buy)
+    jz .x
+    mov [st_t1], ah             ; the rack's full
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row
+    mov al, [si + RRWR_RND]
+    xor ah, ah
+    call st_price
+    mov cx, ax                  ; CX = a round's price
+    mov al, [si + RRWR_RACKS]
+    mov [st_t0], al
+    mov es, [rr_ctx + RRC_STATE]
+    mov bx, [st_t2]
+    and bx, 1
+    mov di, bx
+    add di, SHIP + RRSH_AMMO
+    mov al, [st_t1]
+    sub al, [es:di]
+    jbe .r
+    mov bl, al
+    xor bh, bh
+    mov al, 1
+    call st_plput
+.r:
+    cmp byte [st_t0], 0         ; THE RESERVE: rack x (racks + MAGAZINE)
+    je .x
+    mov al, [st_t0]
+    mov bx, st_mups
+    call .mag
+    inc bx
+    call .mag
+    mul byte [st_t1]
+    mov bx, [st_t2]
+    and bx, 1
+    shl bx, 1
+    lea di, [bx + SHIP + RRSH_RSV]
+    sub ax, [es:di]
+    jbe .x
+    mov bx, ax
+    mov al, 2
+    jmp st_plput
+.mag:                           ; AL += [BX]'s grade if it is a MAGAZINE
+    mov ah, [bx]
+    push cx
+    mov cl, 4
+    shr ah, cl
+    pop cx
+    cmp ah, RRUP_MAGAZINE
+    jne .m
+    mov ah, [bx]
+    and ah, 3
+    add al, ah
+.m:
+    ret
+
+; st_flist - REFUEL's purchases (rrship.refuel_list): the jump tank where
+; it is stocked, then the subspace tank
+st_flist:
+    mov byte [st_pln], 0
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, [st_cls]
+    test byte [st_svc], RRSS_JFUEL
+    jnz .s
+    mov bl, [si + STNC_JTANK]
+    sub bl, [es:SHIP + RRSH_JFUEL]
+    jbe .s
+    xor bh, bh
+    mov cx, [st_ujf]
+    mov di, SHIP + RRSH_JFUEL
+    mov al, 1
+    call st_plput
+.s:
+    mov bl, [si + STNC_STANK]
+    sub bl, [es:SHIP + RRSH_SFUEL]
+    jbe .x
+    xor bh, bh
+    mov cx, [st_usf]
+    mov di, SHIP + RRSH_SFUEL
+    mov al, 1
+    jmp st_plput
+.x:
+    ret
+
+; st_mfit - AL = a mount (0 GUN, 1 ALT) -> CF=1 none fitted; else AL = the
+; weapon, AH = its rack's full, st_mups its two upgrades (rrship.mount_fit:
+; 0 the class's STOCK fit, its own upgrades and rack - a stock rack of 0 is
+; the weapon's)
+st_mfit:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, al
+    xor bh, bh
+    mov al, [es:SHIP + RRSH_PARTS + bx]
+    cmp al, RRW_EMPTY
+    je .no
+    or al, al
+    jnz .own
+    push bx
+    mov al, [st_ci]
+    mov ah, RRC_FITSZ
+    mul ah
+    add ax, rrc_fit
+    mov si, ax
+    pop bx
+    shl bx, 1
+    shl bx, 1
+    mov al, [si + bx]
+    or al, al
+    jz .no
+    mov dx, [si + bx + 1]
+    mov [st_mups], dx
+    mov ah, [si + bx + 3]
+    or ah, ah
+    jnz .x
+    jmp short .wr
+.own:
+    cmp al, RRW_N
+    jae .no
+    shl bx, 1
+    mov dx, [es:SHIP + RRSH_UPG + bx]
+    mov [st_mups], dx
+.wr:
+    mov bl, al
+    xor bh, bh
+    mov ah, [stn_wrack + bx]
+.x:
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; st_lcost - st_pl's whole price -> [st_enum] (dd), CX = its cheapest unit
+st_lcost:
+    xor ax, ax
+    mov [st_enum], ax
+    mov [st_enum + 2], ax
+    mov cx, 0FFFFh
+    xor si, si
+.l:
+    mov ax, si
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    cmp al, [st_pln]
+    jae .x
+    mov ax, [st_pl + si + 2]
+    cmp ax, cx
+    jae .c
+    mov cx, ax
+.c:
+    mul word [st_pl + si]
+    add [st_enum], ax
+    adc [st_enum + 2], dx
+    add si, ST_PLSZ
+    jmp short .l
+.x:
+    ret
+
+; st_buy - st_pl bought in order, each as many as the bank buys (rrship
+; _buy) -> DX:AX the bank after; AL = 1 on entry: the fields written
+st_buy:
+    mov [st_t0], al
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov [st_rcr], ax
+    mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
+    mov [st_rcr + 2], ax
+    xor si, si
+.l:
+    mov ax, si
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    cmp al, [st_pln]
+    jae .x
+    mov bx, [st_pl + si]
+    mov cx, [st_pl + si + 2]
+    call st_afford
+    cmp byte [st_t0], 0
+    je .n
+    mov di, [st_pl + si + 4]
+    cmp byte [st_pl + si + 6], 1
+    jne .w
+    add [es:di], bl
+    jmp short .n
+.w:
+    add [es:di], bx
+.n:
+    add si, ST_PLSZ
+    jmp short .l
+.x:
+    mov ax, [st_rcr]
+    mov dx, [st_rcr + 2]
+    ret
+
+; st_afford - BX = a need, CX = its unit, [st_rcr] the bank: BX = as many
+; as it buys (rrship.afford), the bank less them. Clobbers AX DX
+st_afford:
+    mov ax, [st_rcr]
+    mov dx, [st_rcr + 2]
+    cmp dx, cx
+    jae .all
+    div cx
+    cmp ax, bx
+    jae .all
+    mov bx, ax
+.all:
+    mov ax, bx
+    mul cx
+    sub [st_rcr], ax
+    sbb [st_rcr + 2], dx
+    ret
+
+; st_service - Enter on a live REARM or REFUEL: the purchases made, the
+; bank written, the link's RRSL_REFIT (the record is ahead of the flight's
+; block), the panel and the detail line redrawn
+st_service:
+    mov al, [st_sel]
+    call st_ent
+    mov al, 1
+    call st_buy
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], dx
+st_refit:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_panel
+    call st_detail
+    jmp st_copyall
+
+; =============================================================================
 ; REPAIR AND SELL (rrship.repair, rrship.sell)
 ; =============================================================================
 
-; st_rcost -> AX = the full repair's price: 2 a hull point, 40 a section
+; st_rcost -> AX = the full repair's price: a hull point's unit and a
+; section's (st_uhull, st_ucell: the station's level; the base in flight)
 st_rcost:
     mov es, [rr_ctx + RRC_STATE]
     mov si, [st_cls]
@@ -1967,14 +2756,12 @@ st_rcost:
     jnc .h
     xor ax, ax
 .h:
-    mov cx, STN_RHULL
-    mul cx
+    mul word [st_uhull]
     push ax
     mov ax, [es:SHIP + RRS3_HDMG]
     mov dx, [es:SHIP + RRS3_HDMG + 2]
     call st_pop
-    mov cx, STN_RCELL
-    mul cx
+    mul word [st_ucell]
     pop cx
     add ax, cx
     ret
@@ -1994,18 +2781,12 @@ st_rdo:
     jnc .k0
     xor cx, cx
 .k0:
-    shr dx, 1                   ; credits / 2, as a word at most
-    rcr ax, 1
-    or dx, dx
-    jnz .k
-    cmp ax, cx
-    jae .k
-    mov cx, ax
-.k:
-    mov ax, cx                  ; the bank less 2 a point
-    shl ax, 1
-    sub [st_rcr], ax
-    sbb word [st_rcr + 2], 0
+    push bx                     ; as many as the bank buys at a point's
+    mov bx, cx                  ; unit (st_afford), the bank less them
+    mov cx, [st_uhull]
+    call st_afford
+    mov cx, bx
+    pop bx
     mov ax, [es:SHIP + RRS3_HULL]
     add ax, cx
     mov [st_rhull], ax
@@ -2034,12 +2815,13 @@ st_rdo:
     pop bx
     test ax, dx
     jz .cn
+    mov ax, [st_ucell]
     cmp word [st_rcr + 2], 0
     jne .c2
-    cmp word [st_rcr], STN_RCELL
+    cmp [st_rcr], ax
     jb .cn
 .c2:
-    sub word [st_rcr], STN_RCELL
+    sub [st_rcr], ax
     sbb word [st_rcr + 2], 0
     not dx
     cmp cl, 16
@@ -2131,9 +2913,7 @@ st_repair:
     cmp cx, 32
     jb .c
     call st_title
-    call st_panel
-    call st_detail
-    jmp st_copyall
+    jmp st_refit
 .x:
     ret
 
@@ -2374,7 +3154,7 @@ st_title:
     mov si, st_s_tabs
     cmp byte [st_scr], 0
     je .t
-    mov si, st_s_stn
+    mov si, st_sname            ; (the station's NAME, 19.18)
 .t:
     xor di, di
     mov al, AT_LAB
@@ -2549,41 +3329,23 @@ st_detail:
     call st_dcat
     jmp .put
 .stn:
-    mov al, [st_sel]
-    cmp al, 1
+    mov al, [st_sel]            ; SELL on a cell: its line; else the entry's
+    cmp al, M_SELL              ; (st_ent: a fact, or a service's price)
     jne .s2
     cmp byte [st_foc], 0
-    je .s1
+    je .s2
     call st_dsell
     jmp short .put
-.s1:
-    mov si, st_s_dchoose
-    jmp short .why
 .s2:
-    cmp al, 2
-    jne .s6
-    mov si, st_s_norep          ; (a station without repairs: the fact)
-    test byte [st_svc], RRSS_REPAIR
-    jnz .why
-    call st_rcost
-    mov si, st_s_dnone
-    or ax, ax
-    jz .why
-    push ax
-    mov si, st_s_drep
-    call st_dcat
-    pop ax
-    call st_dnumw
-    mov si, st_s_cr2
-    jmp short .why
-.s6:
-    mov si, st_s_dleave
-    cmp al, 6
+    call st_ent
+    mov si, [st_ewhy]
+    cmp byte [st_enf], 0
     je .why
-    mov bl, al                  ; a greyed entry: its reason
-    xor bh, bh
-    shl bx, 1
-    mov si, [st_whys + bx]
+    call st_dcat
+    mov ax, [st_enum]
+    mov dx, [st_enum + 2]
+    call st_dnum32
+    mov si, st_s_cr2
 .why:
     call st_dcat
 .put:
@@ -5554,7 +6316,6 @@ st_s_kills: db 'KILLS', 0
 st_s_cr:    db 'CR', 0
 st_s_new:   db 'NEW', 0
 st_s_hull:  db 'HULL', 0
-st_s_brk:   db 'BREACH', 0
 st_s_tabs:  db ' HOLD  SHIP  PARTS', 0
 st_s_stn:   db ' STATION', 0
 st_tabat:   db 1, 5, 7, 11, 13, 18
@@ -5584,19 +6345,31 @@ st_s_ftab:  db 'TAB I:CLOSE', 0
 st_s_fpar:  db 'ARROWS TAB I:CLOSE', 0
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
 st_s_fsell: db 'ENTER:SELL ESC:MENU', 0
-st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m4, st_m5, st_m6
+st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m7, st_m4, st_m5, st_m6
 st_m0:      db 'BUY', 0
 st_m1:      db 'SELL', 0
 st_m2:      db 'REPAIR', 0
 st_m3:      db 'REARM', 0
+st_m7:      db 'REFUEL', 0
 st_m4:      db 'OUTFIT', 0
 st_m5:      db 'MISSIONS', 0
 st_m6:      db 'LEAVE', 0
-st_whys:    dw st_w0, 0, 0, st_w3, st_w4, st_w5
-st_w0:      db 'NO MARKET HERE YET', 0
-st_w3:      db 'NO MUNITIONS YET', 0
-st_w4:      db 'NO OUTFITTER YET', 0
-st_w5:      db 'NO MISSIONS YET', 0
+st_s_nomkt: db 'NO MARKET HERE', 0
+st_s_nomkty: db 'NO MARKET HERE YET', 0
+st_s_noarm: db 'NO MUNITIONS HERE', 0
+st_s_nofuel: db 'NO FUEL HERE', 0
+st_s_noout: db 'NO OUTFITTER HERE', 0
+st_s_nooy:  db 'NO OUTFITTER YET', 0
+st_s_nomsn: db 'NO MISSIONS YET', 0
+st_s_nocr:  db 'NO CREDITS', 0
+st_s_rfull: db 'RACKS FULL', 0
+st_s_tfull: db 'TANKS FULL', 0
+st_s_nojf:  db 'NO JUMP FUEL HERE', 0
+st_s_darm:  db 'REARM ALL ', 0
+st_s_dfuel: db 'REFUEL ALL ', 0
+st_s_dsub:  db 'SUB ONLY ', 0
+st_s_jmp:   db 'JMP', 0
+st_s_sub:   db 'SUB', 0
 st_s_phull: db 'HULL    ', 0
 st_s_pshd:  db 'SHIELD  ', 0
 st_s_pnrg:  db 'ENERGY  ', 0
@@ -5612,6 +6385,8 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
                                 ; SHL's sh_pnames'), 7 a class
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
+%define RRARMS_NOREC             ; (no engine record is read here)
+%include "rrarms.inc"
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif
@@ -5777,7 +6552,38 @@ st_oat      equ st_oaf + 2
 st_ohd      equ st_oat + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
 st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
-st_fsv      equ st_nmb + 8      ; 640: the foot strip's pixels (st_fxfer)
+st_lvl      equ st_nmb + 8      ; dw THE STATION (19.18, st_srec): the price
+st_tier     equ st_lvl + 2      ;   level, the tier, its POI, model, faction,
+st_spoi     equ st_tier + 1     ;   home, the link's and the record's services
+st_smod     equ st_spoi + 1     ;   not offered, the LCG, the record's seed,
+st_sfac     equ st_smod + 1     ;   draws, the pool (0 weapons, 1 utilities)
+st_shome    equ st_sfac + 1
+st_lsvc     equ st_shome + 1
+st_rsvc     equ st_lsvc + 1
+st_sd       equ st_rsvc + 1
+st_sseed    equ st_sd + 2
+st_d0       equ st_sseed + 2
+st_d1       equ st_d0 + 1
+st_d2       equ st_d1 + 1
+st_pool       equ st_d2 + 1
+st_stkn     equ st_pool + 1       ; db the market's stock: rows, then items
+st_stk      equ st_stkn + 1
+st_sname    equ st_stk + STN_NSTOCKN ; 10: ' ' and the name, NUL-ended
+st_uhull    equ st_sname + 10   ; dw x 5 the services' units at the level
+st_ucell    equ st_uhull + 2
+st_uflare   equ st_ucell + 2
+st_ujf      equ st_uflare + 2
+st_usf      equ st_ujf + 2
+st_eok      equ st_usf + 2      ; db x 3, dw, dd x 2: st_ent's answer
+st_enf      equ st_eok + 1
+st_enw      equ st_enf + 1
+st_ewhy     equ st_enw + 1
+st_enum     equ st_ewhy + 2
+st_enew     equ st_enum + 4
+st_pln      equ st_enew + 4     ; db the purchases (st_pl), then them
+st_pl       equ st_pln + 2
+st_mups     equ st_pl + ST_PLN * ST_PLSZ ; dw a mount's two upgrades (st_mfit)
+st_fsv      equ st_mups + 2     ; 640: the foot strip's pixels (st_fxfer)
 st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons
