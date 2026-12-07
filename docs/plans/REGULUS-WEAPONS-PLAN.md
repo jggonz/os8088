@@ -2,9 +2,11 @@
 
 **Status (2026-12-07): PROPOSED, for the owner to pick from. Nothing here is
 built and no contract is written.** Sections 1-7 are the WEAPONS (a menu of
-28, unpicked); **section 8 is the UTILITY SLOT and its menu of 24**, added
-at the owner's request the same day. The file keeps its name so links to it
-hold. Written against `RR_SIMVER` 23 and
+28); **section 8 is the UTILITY SLOT and its menu of 24**, added at the
+owner's request the same day; **section 9 is the owner's PICK of sixteen
+weapons** and what it changes (the classes re-fitted, the gatling's dots,
+STATE re-laid, two more non-missiles). Where 9 and an earlier section
+differ, 9 is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
 amend is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`: 12.7 (the
@@ -54,8 +56,9 @@ half-height 512), armour and pierce /256.
 
 ## The menu (tick what you want)
 
-`[x]` is the **recommended dozen** (twelve new weapons beside the three that
-exist: fifteen in all). Kind: BEAM is hitscan on energy; GUN is hitscan on
+**`[x]` is now the OWNER'S PICK** (sixteen, section 9.1). The marks first
+offered here - the recommended dozen - are recorded in 9.1; nothing below
+depends on an entry left unticked. Kind: BEAM is hitscan on energy; GUN is hitscan on
 ROUNDS (a ballistic with its own ammunition count); BOLT is a projectile in
 the four slots; MISSILE sits on the alt mount and locks; UTILITY is the
 rest. Engine cost: **data** = numbers in the existing record; **ammo** =
@@ -75,25 +78,25 @@ the start (which), **buy** = stations, **loot** = only from wrecks,
 | [ ] | 7 | **TITHE** | draining beam | BEAM | energy war | mech: drain | loot |
 | [x] | 8 | **THRESHER** | rotary cannon / gatling (owner's example) | GUN | hull, burst | ammo | buy |
 | [ ] | 9 | **MINION** | light autocannon | GUN | armour, cheap | ammo | buy |
-| [ ] | 10 | **FOWLER** | scattergun | GUN | close, wide | ammo | buy |
+| [x] | 10 | **FOWLER** | scattergun | GUN | close, wide | ammo | buy |
 | [x] | 11 | **WARDEN** | arc gun (self-aiming) | GUN | ATLAS answer A | ammo + mech: arc | fit: ATLAS; buy |
-| [x] | 12 | **CULVERIN** | heavy slug thrower | BOLT | armour, heavy | ammo + split | loot |
-| [ ] | 13 | **SERPENTINE** | plasma bolt | BOLT | shield strip | data (+ split) | buy |
+| [ ] | 12 | **CULVERIN** | heavy slug thrower | BOLT | armour, heavy | ammo + split | loot |
+| [x] | 13 | **SERPENTINE** | plasma bolt | BOLT | shield strip | data (+ split) | buy |
 | [ ] | 14 | **BOMBARD** | proximity shell | BOLT | ATLAS answer B | ammo + fuse | buy |
-| [x] | 15 | **WISP** | marker dart | BOLT | sets up a kill | mech: mark | fit: LANTERN; buy |
-| [ ] | 16 | **STARLING** | swarm rack (two at once) | MISSILE | swarm | mech: pair | buy |
+| [ ] | 15 | **WISP** | marker dart | BOLT | sets up a kill | mech: mark | fit: LANTERN; buy |
+| [x] | 16 | **STARLING** | swarm rack (two at once) | MISSILE | swarm | mech: pair | buy |
 | [x] | 17 | **ROOK** | heavy torpedo | MISSILE | armour, big targets | data (+ lock/turn) | loot |
 | [x] | 18 | **PALL** | EMP missile | MISSILE | shield strip | mech: EMP | loot |
 | [ ] | 19 | **BODKIN** | armour-piercing missile | MISSILE | armour | data (+ split) | buy |
 | [ ] | 20 | **QUARREL** | dumb-fire rocket pod | MISSILE | quick, no lock | data (+ lock/turn) | buy |
-| [x] | 21 | **CALTROP** | dropped mine | UTILITY | run and punish | mech: drop | fit: KITE; buy |
+| [ ] | 21 | **CALTROP** | dropped mine | UTILITY | run and punish | mech: drop | fit: KITE; buy |
 | [x] | 22 | **THISTLE** | flak / point defence | UTILITY | anti-missile | mech: point defence | fit: PILGRIM, ATLAS; buy |
 | [ ] | 23 | **TALON** | tow beam | UTILITY | ATLAS answer C | mech: tow | loot |
 | [ ] | 24 | **TUSK** | ram prow | UTILITY | heavy hulls | mech: ram | loot |
-| [x] | 25 | **BASILISK** | the petrifying lance | BEAM | rare | mech: stun | RARE (chain 1) |
+| [ ] | 25 | **BASILISK** | the petrifying lance | BEAM | rare | mech: stun | RARE (chain 1) |
 | [x] | 26 | **CORONA** | the crown discharge | BEAM | rare, all round | mech: nova | RARE (chain 2) |
-| [ ] | 27 | **SCEPTRE** | the all-round turret beam | BEAM | rare, ATLAS's best | mech: arc | RARE (alternative) |
-| [ ] | 28 | **LODESTONE** | the true-seeking missile | MISSILE | rare | mech: true | RARE (alternative) |
+| [x] | 27 | **SCEPTRE** | the all-round turret beam | BEAM | rare, ATLAS's best | mech: arc | RARE (alternative) |
+| [x] | 28 | **LODESTONE** | the true-seeking missile | MISSILE | rare | mech: true | RARE (alternative) |
 
 **Utilities (section 8).** If the owner accepts the utility slot, THISTLE,
 TALON and TUSK move to the UTILITY menu (8.4: they deal little or no
@@ -175,7 +178,11 @@ a ship carries two bolt weapons).
 
 ### 1.3 What needs new mechanics, and what each costs
 
-**The block has 14 bytes left.** The simulation block is 370 bytes and may
+*(A constraint the owner lifted: "We can rework our memory. I don't think a
+state block is ungrowable?" - section 9.4 re-lays STATE, so the next
+paragraph's 14 bytes no longer decide anything; the enum and the one byte
+stay because they are the right shape anyway.)* **The block has 14 bytes
+left.** The simulation block is 370 bytes and may
 grow to 384, where the NAV block starts (SPEC 12.3, `rrsim.py emit` refuses
 more). Every byte added to the WEAPON record costs FOUR there (two mounts,
 two ships). So the plan adds **one byte to the record** and puts every new
@@ -893,6 +900,8 @@ recordings keep flying every weapon.
 
 ## 7. Open questions for the owner, each with a recommendation
 
+*After the owner's pick, section 9.9 says which of these are answered.*
+
 - **Q1 Which weapons?** Tick the menu. Recommend the twelve marked `[x]`
   (with the three that exist: fifteen), which cover every role of the
   balance rows.
@@ -965,7 +974,7 @@ tick; **key** = a key, a link field, an event, a HUD lamp and a timer
 | [x] | U16 | **FETCH** | decoy projector | AUTO | your flares take every missile chasing you and last twice as long | tick | fit: LANTERN; buy |
 | [ ] | U17 | **CENSER** | lock smoke | AUTO | an enemy seeker takes three times as long to lock on you | tick | buy |
 | [ ] | U18 | **QUIVER** | flare rack | PASSIVE | +4 flares | derive | buy |
-| [x] | U19 | **THISTLE** | flak / point defence (from the weapons menu) | AUTO | shoots down a missile inside 1 km by itself | tick | fit: PILGRIM, ATLAS; buy |
+| [x] | U19 | **THISTLE** | flak / point defence (from the weapons menu; the owner's pick) | AUTO | shoots down a missile inside 1 km, and 1 damage to a ship inside 800 hu; LARGE hulls only (9.2) | tick | fit: PILGRIM, ATLAS; buy |
 | [ ] | U20 | **TALON** | tow beam (from the weapons menu) | ACTIVE | holds a ship near you to your speed for 3 s | key + tick | loot |
 | [ ] | U21 | **TUSK** | ram prow (from the weapons menu) | PASSIVE | a bump deals 30, and costs you half | tick | loot |
 | [ ] | U22 | **SQUIRE** | aim assist | PASSIVE | every hitscan weapon's targeting area +12 | derive | buy |
@@ -1057,7 +1066,8 @@ change, round-robin (13.3).
 two slots' TICK kinds, a nibble each - the 13 tick kinds of the menu fit in
 15) and `utim` (db x 2: a slot's timer - the cooldown, a drone's count, or
 bit 7 = ON for a toggle). **With the weapons' dozen (379, 1.3) that is 382
-of 384; with every weapon mechanic (380), 383. The NAV block does NOT have
+of 384; with every weapon mechanic (380), 383 *(superseded by 9.4: STATE is
+re-laid in A0, and the totals for the owner's pick are 9.4's)*. The NAV block does NOT have
 to move.** It would for ENEMY active utilities (+3 more: an enemy kind and
 two timers); this plan gives enemies PASSIVE utilities only, which are
 terms in their row's stat (8.7) and cost no block byte. A derive-only
@@ -1158,7 +1168,9 @@ BASKETS, SLUNG WHERE THE` / `HULL HAS ROOM. NOT EVERY HULL HAS.`
 | TALON (tow) | **a UTILITY, ACTIVE** (U20) | no damage; a hit holds the target's speed to yours for 3 s; 40 energy, 6 s cooldown; later it pulls pods |
 | TUSK (ram prow) | **a UTILITY, PASSIVE** (U21) | it is not fired: a bump deals 30 (once per `BUMP_COOL`) and halves your own bump loss |
 
-**The weapons' dozen re-checked**: THISTLE leaves it and **BOMBARD**
+*(Superseded by the owner's pick, section 9: THISTLE is a UTILITY for the
+LARGE hulls; BOMBARD, CALTROP, WISP, TALON and TUSK were not taken; the
+stock fits are 9.3's.)* **The weapons' dozen re-checked**: THISTLE leaves it and **BOMBARD**
 (ATLAS answer B, an H weapon) comes in - VIGIL, THRESHER, LONGSHANKS,
 WARDEN, CULVERIN, BOMBARD, WISP, ROOK, PALL, CALTROP, and the rares
 BASILISK and CORONA. The weapon role table's "answer to MISSILES" row is
@@ -1362,3 +1374,401 @@ one of the two moves to a topic (Q7).
   COURSER (the input word's last bit), all on the keyboard rework's list.
 - **Q-U8 THISTLE, TALON and TUSK** move from the weapons menu to this one,
   and BOMBARD takes THISTLE's place in the weapons' dozen. Recommend yes.
+
+---
+
+## 9. Decided by the owner (2026-12-07), and what it changes
+
+### 9.0 The owner's words
+
+The PICK, by the menu's row numbers:
+
+> 1/2/3/4/6/8/10/11/13/16/17/18/22/26/27/28 I think. That is 16, but close
+> enough.
+
+> I like some of the other ideas, but don't want to overload on complexity
+> (stuns) and too specialized of weapons.
+
+> For the gatling types; it doesn't have to be long bolts, it can be cheap
+> 'dots'.
+
+> And the shotgun doesn't need to travel; it can just burst and be done, if
+> that makes it much more viable.
+
+> For flak; that should autofire. And should do some small damage to nearby
+> ships as well, but only be mountable on larger hulls. Aka, its the defense
+> against raiders for the large hulls, and should be on them by default.
+
+> There are a lot of missiles in this list - we may want to pick, or design,
+> 2ish more non-missiles to balance. If we can keep each weapon type cheap,
+> then having more gives the game much more depth.
+
+On the gatling's dots and the four slots:
+
+> This one makes sense with long beams, but with dots, maybe we can allow 8
+> - if the draw cost is most of the cost.
+
+On memory:
+
+> We can rework our memory. I don't think a state block is ungrowable?
+
+| decided | where it lands |
+|---|---|
+| the sixteen weapons below | 9.1; the menu's `[x]` |
+| no stuns, nothing narrowly specialised | BASILISK not taken; no stun in the roster; the rares are CORONA, SCEPTRE, LODESTONE (9.1) |
+| the gatling as cheap DOTS | THRESHER (and every gun) is hitscan with TRACER dots, no slot (9.5) |
+| the shotgun bursts and is done | FOWLER: an instant cone test at fire, a two-frame burst of dots (9.2) |
+| flak AUTOFIRES, does small damage to nearby ships, LARGE hulls only, fitted by default | THISTLE is a UTILITY for the PILGRIM and the ATLAS (9.2, 9.3) |
+| two or so more non-missiles, cheap | five candidates, two recommended (9.6) |
+| the state block can grow | STATE is re-laid as A0's first step (9.4); no design below is sized to 14 bytes |
+
+### 9.1 The pick, checked against the menu
+
+Every number maps to the weapon the coordinator named; none differs:
+
+| # | weapon | kind | | # | weapon | kind |
+|---|---|---|---|---|---|---|
+| 1 | FLINT | beam | | 13 | SERPENTINE | bolt |
+| 2 | SAKER | bolt | | 16 | STARLING | missile |
+| 3 | LURCHER | missile | | 17 | ROOK | missile |
+| 4 | VIGIL | beam | | 18 | PALL | missile |
+| 6 | LONGSHANKS | beam | | 22 | THISTLE | utility (9.2) |
+| 8 | THRESHER | gun | | 26 | CORONA | beam, rare |
+| 10 | FOWLER | gun | | 27 | SCEPTRE | beam, rare |
+| 11 | WARDEN | gun | | 28 | LODESTONE | missile, rare |
+
+**Not taken** (kept in sections 2 and 8 as offered; nothing depends on
+them): SHEAF (5), TITHE (7), MINION (9), CULVERIN (12), BOMBARD (14), WISP
+(15), BODKIN (19), QUARREL (20), CALTROP (21), TALON (23), TUSK (24),
+BASILISK (25). The recommended dozen first offered was 1-4, 6, 8, 11, 12,
+15, 17, 18, 21, 22, 25, 26: the owner kept ten of those, added FOWLER,
+SERPENTINE, STARLING, SCEPTRE and LODESTONE, and left CULVERIN, WISP,
+CALTROP and BASILISK.
+
+**The rares.** Three were picked: CORONA, SCEPTRE, LODESTONE. The request
+asked for "one or two" from mission chains. **Recommended: CORONA and
+LODESTONE stay RARE (their chains, 2.6), and SCEPTRE becomes LOOT** - a
+rare drop (1 in 32) from tier 5 and up. SCEPTRE is WARDEN's arc turned all
+the way round on energy; finding one deep in a run is the ATLAS's reward
+for surviving that far, and a third chain for one more arc is a lot of
+mission for it (Q-W2).
+
+### 9.2 The owner's cheaper forms
+
+**THRESHER - hitscan with tracer DOTS.** Each shot is a hit test at the
+moment of firing (the beam's: one `rlen` and a compare, ~400 model cycles),
+with no object in the slots. FRAME draws the stream as **dots**: up to four
+2-pixel marks on the line from the gun mount to the crosshair (or to the
+target, on a hit), spaced by the shots' ages - worked out in SCREEN space
+from the two ends FRAME already projects for a beam, so no further divide.
+**Every GUN draws this way**: THRESHER, WARDEN and FOWLER's burst. 9.5
+prices it against bolts and against a pool of eight simulated dots.
+
+**FOWLER - an instant burst.** No projectile: on the key, the gun spends a
+round and tests the target against a CONE at once - WARDEN's ARC with a
+narrower setting (`lead` 2: `|x|, |y| < z >> 1`, about +-26 degrees),
+inside range 8 (1 km): a hit is 10 (split -2/+2). FRAME draws five dots in
+a spray at the muzzle for two frames (its own marks, gone on the third).
+Costs: the ARC test (~60 cycles, the same code as WARDEN's), nothing after;
+no new mechanic - FOWLER is a GUN with an arc (`fx` ARC). Numbers: 10 / 24
+/ 0 / 8, ammo 40.
+
+**THISTLE - flak, a UTILITY on the LARGE hulls.** It is not fired: it is
+AUTO, so it belongs in the utility slot (section 8), not a weapon mount -
+which also leaves the large hulls both weapon mounts. On phase 0 (whose
+worst tick, 14,220 model, is below phase 1's 16,108), with its cooldown 0
+and 6 energy: **(a)** an enemy missile chasing you within 1,000 hu on every
+axis takes one draw under 208/256 and dies; **(b)** an enemy ship within
+800 hu takes **1** damage (shields, then hull); one burst does both, then
+cool 18 ticks: about 2 damage a second to a ship that closes in. **Large
+hulls only**: a class bit; proposed **PILGRIM and ATLAS** (the two with a
+hold of 16 or more and a mass of 70 t or more), fitted on both by default.
+Not the MASTIFF - it is a gunship already (+25%), and flak made it kill in
+44 s instead of 73 (9.3) - and not the MAGPIE (a middling fighter). Cost:
+~120-350 cycles on a burst tick (the range is already worked out each tick;
+four slots scanned; a draw; `damage`), ~100 bytes of FLT. Drawing: nothing
+new - the enemy's hit flash exists, and a missile killed is a mark that
+goes out.
+
+**No stun, nothing narrowly specialised**: of the mechanics section 1.3
+offered, STUN, MARK, DROP, DRAIN, TOW, RAM and the bolt FUSE are no longer
+needed by any picked weapon.
+
+### 9.3 The classes re-fitted, and the findings re-checked (host)
+
+WISP (LANTERN's) and CALTROP (KITE's) were not taken. From the picked set
+and the utilities:
+
+| class | primary | alt | utilities (8.1) |
+|---|---|---|---|
+| WREN | FLINT | LURCHER x2 | (1) empty |
+| KITE | FLINT + RATE 1 | LURCHER x2 | (1) COURSER |
+| CORSAIR | FLINT + RATE 1 + RANGE 1 | LURCHER x3 | (1) empty |
+| MASTIFF | SAKER | LURCHER x3 | (1) empty |
+| PILGRIM | FLINT | LURCHER x2 | (2) **THISTLE**, empty |
+| ATLAS | **WARDEN** | (H) empty: a looted ROOK's mount | (2) **THISTLE**, empty |
+| LANTERN | FLINT | LURCHER x2 | (2) FETCH, COURSER |
+| MAGPIE | FLINT | LURCHER x2 | (2) GLEANER, empty |
+
+Host, eight seeds, the host bot, wins of 8 and mean length (WARDEN and
+THISTLE are hooks between ticks with the rules of 9.2; the rest are stock
+derivations):
+
+| ship | v fighter t0 / t4 | v gunship t0 / t4 | v raider t0 / t4 |
+|---|---|---|---|
+| CORSAIR stock (the yardstick, 5.3) | 8, 77 s / 8, 118 s | 8, 90 s / 8, 140 s | escapes |
+| ATLAS today | 0 / 0 | 0 / 0 | 0 (1 and 6 lost) |
+| ATLAS WARDEN alone | 8, 36 s / **0** (rounds out) | **0** / 0 | escapes |
+| **ATLAS WARDEN + THISTLE (1 dmg, 800 hu)** | **8, 34 s / 8, 144 s** | **7, 89 s** / 0 (rounds out) | 3 wins, 5 escape / escapes |
+| ATLAS WARDEN + THISTLE at 2 dmg | 8, 32 s / 8, 66 s | 8, 43 s / 7, 135 s | 4 / 0 |
+| ATLAS today + THISTLE at 4 dmg, 1,000 hu | 8, 49 s / 8, 73 s | 8, 53 s / 8, 78 s | escapes |
+| PILGRIM today (beam + bolt) | 8, 70 s / 8, 98 s | 8, 42 s / 8, 60 s | escapes |
+| PILGRIM FLINT + LURCHER x2 | 8, 97 s / 7, 156 s | 8, 99 s / 8, 148 s | escapes |
+| **PILGRIM FLINT + LURCHER x2 + THISTLE (1)** | **8, 67 s / 8, 103 s** | **8, 77 s / 8, 113 s** | escapes |
+| PILGRIM ... + THISTLE at 2 | 8, 54 s / 8, 83 s | 8, 62 s / 8, 91 s | escapes |
+| MASTIFF stock | 8, 82 s / 7, 133 s | 8, 59 s / 8, 86 s | escapes |
+| MASTIFF + THISTLE (1) | 8, 44 s / 8, 70 s | 8, 43 s / 8, 66 s | escapes |
+| KITE stock (beam + bolt) | 12, 31 s (5.2) | 12, 37 s | 4 of 12 |
+| **KITE FLINT+1 + LURCHER x2** | **8, 63 s / 8, 95 s** | **8, 78 s / 8, 119 s** | escapes |
+| LANTERN stock (beam + bolt) | 12, 47 s (5.2) | 12, 50 s | escapes |
+| **LANTERN FLINT + LURCHER x2** | **8, 67 s / 8, 102 s** | **8, 94 s / 8, 144 s** | escapes |
+
+What it says:
+
+- **ATLAS needs WARDEN AND THISTLE.** WARDEN alone wins the fighter at tier
+  0 and runs out of rounds against anything bigger; with the flak it wins
+  the fighter at both tiers and the tier-0 gunship 7 of 8. The tier-4
+  gunship still outlasts 200 rounds: the MAGAZINE mod and a station's
+  rounds are its answer, as designed.
+- **Flak's damage must be SMALL.** At 4 a burst (1,000 hu) it won the ATLAS
+  every fight with no gun of its own; at 2 the PILGRIM kills faster than the
+  CORSAIR. **1 a burst in 800 hu** keeps the PILGRIM level with the CORSAIR
+  (67 / 77 s against 77 / 90) - a cargo runner that can defend itself but
+  not hunt. If that is still too much, cool 24 instead of 18 (predicted:
+  about 85 s).
+- **PILGRIM and LANTERN no longer out-kill the CORSAIR** (97-99 s, 67-94
+  s), and **the KITE no longer kills fastest** (63-78 s, level with the
+  CORSAIR): their bolts were the cause, and LURCHER x2 is finite.
+- **The raider still escapes** every stock fit: the answers are bought -
+  LONGSHANKS (8 of 8 at tier 0, 5.3) and PORTCULLIS with the cornered rule
+  (8 of 8 at tiers 0 and 4, 8.6).
+
+### 9.4 STATE re-laid (A0's first step) and what the block needs
+
+**The 14 bytes were a gap, not a wall**: the simulation block (370 bytes)
+ends where the NAV block happens to start (`RRST_NAV` 384), both inside the
+512-byte start state (`RRST_SIMMAX`), in STATE, a 10,240-byte shared
+segment. Nothing is shipped, so the layout moves with an `RR_SIMVER` and
+`RR_ABI` bump and regenerated recordings.
+
+**What the owner's pick and the utilities need in the simulation block**,
+each at the size that is RIGHT:
+
+| what | bytes |
+|---|---|
+| the block today (`RR_SIMVER` 23) | 370 |
+| SPLIT in the four weapon records (two mounts, two ships) | +4 |
+| HEAT, both ships (VIGIL is an enemy weapon by tier too) | +2 |
+| the player's utilities: `putil`, `utim` x 2 (8.2) | +3 |
+| the enemy's ONE active utility (kind and a timer) - affordable now | +2 |
+| ARC, PAIR, EMP, TRUE, NOVA, lock and turn, tracer dots | 0 (in the record's free fields and `fx`; tracers live in FLT's scratch) |
+| **total for the pick** | **381** |
+| (if chosen) a pool of 8 SIMULATED dots at the bolt's own 20-byte record (9.5) | +160 -> 541 |
+
+**The re-layout (proposed):**
+
+| region | today | after |
+|---|---|---|
+| the simulation block's reservation | 0 .. 383 (384) | 0 .. 767 (**768**: the pick's 381, or 541 with a dot pool, and the rest headroom) |
+| the NAV block | 384 .. 511 (`RRNV_MAX` 128) | 768 .. 1,023 (**256**: room to grow) |
+| the start state (`RRST_SIMMAX`) | 512 | **1,024** |
+| `RRST_SCEN` .. `RRST_RESTART`, the ring (`RRST_REC`) | 512 .. 3,647 | +512 |
+| the ring's start state `RRST_RSTART` | 3,648, 512 bytes | +512, 1,024 bytes |
+| `RRST_RCK`, `RRST_SYS`, `RRST_NPRIV`, `RRST_RUN`, `RRST_DSTAT` | from 4,160 | **+1,024** |
+| the RUN block v3's end | 7,264 | 8,288 |
+| `RRST_PRIV` (FLT's scratch) | 9,216 | **11,264** |
+| STATE | 10,240 | **12,288** |
+
+STATE could stay 10KB (the RUN block would end 928 bytes under FLT's
+scratch), but missions and factions are coming to the RUN block (SHIPS-PLAN
+9): **recommended 12KB**, +2KB of the launch claim (274.5KB free at the door,
+SPEC 2.2). The **40KB watch** on any one segment (SPEC 2) is nowhere near:
+STATE is the largest shared segment and would be 12KB.
+
+**What scales with the block's size:**
+
+- **The checkpoint**, every 256 ticks (12.3): FLT copies the two blocks and
+  works the CRC out 16 bytes a tick. **Copy the USED bytes** (`FSIM_SIZE`
+  and NAV's used size), not the reservation: 381 + 128 = 509 bytes, as
+  today; 669 with a dot pool - about 255 or 335 words of `rep movsw`, ~6k
+  or ~8k cycles once in 256 ticks (predicted at ~25 cycles a word; it is
+  already the tick that holds the natural fight's worst, 23.5k, 12.5.3).
+  The CRC's cost a tick does not change; it runs 32 or 42 ticks instead of
+  31, inside the 256.
+- **A recording**: the start state's length (the head's +12) becomes 1,024,
+  so every `.RRC` grows 512 bytes; all are regenerated. A ring segment's
+  start copies 1KB once.
+- **SHL's `sh_sbuf`** (F9's start-state buffer, `RRST_SIMMAX`): +512 bytes
+  of bss.
+- **The save** does not move: a slot holds the RUN block's saved part
+  (19.7), not the simulation block.
+- **Every module and tool** reads `RRST_*` from `rrabi.inc` and
+  `tools/rrsim.py`'s emit; the guard at `rrabi.inc`'s
+  `RRST_NAV + RRNV_MAX > RRST_SIMMAX` stays, with the new values.
+
+### 9.5 The gatling's dots: four slots, a pool of eight, or tracers
+
+**What one bolt in flight costs today** (model cycles, `rrsim.py ops`,
+SPEC 12.5; the guest about 1.3 times the model, 12.5.3):
+
+| | model | guest (predicted) |
+|---|---|---|
+| (a) the tick, flying straight: four live bolts add 1,504 to a no-input tick (6,202 -> 7,706) | ~375 a bolt a tick: the move (every other tick, two ticks' worth: three 24-bit adds, the life) ~150, the hit test's first reject (one axis past 128 hu) ~100, the loop and its flags ~125; the four-sample test near the target ~600 when it runs | ~480 |
+| (a) the tick, the player turning | +~575 a bolt a turning tick: position and velocity turned (12.5.3: putting the slots in the world frame would have saved 2,300 a turning tick for four) | ~1,220 in all |
+| (b) the frame: a bolt's LINE | two points projected by FRAME (two divides each, ~600) and one line piece in R3D (a piece's box ~550, ~55-70 cycles a pixel, SPEC 6.5 (f); a bolt's line is ~10-40 pixels) | ~1.7-3.5k |
+| (b) the frame: a 2-pixel DOT | one point projected (~300) and a mark piece (~550 + 2 pixels ~130) | ~1k |
+| (c) state | `BOLT` is 20 bytes (position 3 x 24-bit, velocity 3 x 16, life, flags, damage, the missile's steer word) | four slots: 80 |
+| (d) replay | a slot is in the block: in the checkpoint CRC and the start state; no event | - |
+
+**So the draw is NOT most of the cost.** A simulated dot's tick is about
+half its cost flying straight and about three quarters of it while the
+player turns, which a gatling's user is doing.
+
+**The three options, memory no longer deciding** (THRESHER firing every 4
+ticks, at 2.4 ticks a displayed frame):
+
+| | four slots (today) | a pool of 8 simulated dots | hitscan with tracer dots |
+|---|---|---|---|
+| what it is | THRESHER as bolts in the four slots | eight more objects, each a bolt drawn as a dot (the bolt's own 20-byte record, so ONE path moves, turns and tests both; a cut-down record saves bytes, not cycles) | each shot a hit test at fire; 4 dots drawn along the aim, cosmetic |
+| the tick a frame (guest, predicted) | - | 8 live: ~9k flying straight, ~23k turning | ~250 (one `rlen` a shot) |
+| the worst tick | - | **+~10k** (model 16.1k -> ~26k, guest ~30k+) | unchanged (a beam's test is already in it) |
+| the draw a frame | - | ~8k (8 dots), and R3D's 4 mark slots raised to 12 (~0.5-0.8KB of bss in each of four builds) | ~4k (4 dots, screen-space, inside today's 4 marks: a missile or flare takes precedence) or ~7k for 8 with the mark slots raised |
+| total a frame | - | **~17-31k: 5-10% of the 318k budget**, in fight scenes already 228-380k over at their worst tenth (17.9.5) | **~4-7k: 1-2%** |
+| block bytes | 0 | +160 | 0 (16 bytes of FLT's scratch: the shots' ages a mount) |
+| replay | - | in the CRC and the start state | nothing recorded: the dots come from the fire events FRAME already reads |
+| the feel | a gatling cannot be bolts: four slots and a bolt's ~100-tick life allow one shot every 25 ticks, and it starves missiles and flares | true travel time, lead to judge, a stream that bends behind you as you turn | instant hits; a stream fixed to your nose that converges on the aim, dots ageing outward; no lead |
+
+**Recommended: hitscan with tracer dots** - the gatling's look (a stream of
+dots, ageing) at a sixth of the pool's cost or less, the four slots kept for
+SAKER, SERPENTINE, the missiles and the flares. If instant hits feel wrong
+in flight, a cheap middle: **delayed hits** - the hit test at fire, its
+damage applied `range / speed` ticks later from a 4-entry queue (12 bytes
+of block, ~40 cycles a tick), so the target is hit when the dots arrive;
+still no lead and no objects (Q-W4).
+
+### 9.6 Two more non-missiles (the owner: "2ish")
+
+Five of the sixteen are missiles (LURCHER, STARLING, ROOK, PALL,
+LODESTONE). Five cheap non-missile candidates, none a stun or a narrow
+specialist; each uses only what the pick already pays for (rounds, the
+burst, the arc, heat) or the data the record has:
+
+| take | candidate | kind | feel | numbers (proposed) | engine |
+|---|---|---|---|---|---|
+| [x] | **CULVERIN** (12, not taken: promoted) | bolt, rounds | one big, slow-cycling, armour-opening slug | 60 / 90 / 6 / 40, speed 60, 20 rounds, pierce 96, split -2/+3; H | data + split (paid) |
+| [ ] | **MINION** (9, not taken: promoted) | gun, rounds | a light, cheap, plate-chewing gun for small hulls | 4 / 12 / 0 / 24, area 14, 120 rounds, pierce 64, split -2/+3; L | data; tracer dots |
+| [ ] | **CRESSET** (new) - *brazier beam* | beam, heat | a close-range hose that has to break off to cool: a brawler's beam | 3 / 6 / 4 / 8 (1 km), area 40, heat +12 a shot, split +2/0; M: 18 DPS firing, ~9 held | data + heat (VIGIL's) |
+| [x] | **CARRONADE** (new) - *flank gun* | gun, burst | FOWLER's burst fired to either SIDE: a broadside as you pass, for hulls that cannot turn to aim | 14 / 36 / 0 / 10, 30 rounds, the arc FLANKS (`|x| > z`), split -2/+2; H | data + an arc value (WARDEN's ARC, FOWLER's burst) |
+| [ ] | **ARBALEST** (new) - *draw-and-loose lance* | beam | hold to draw (up to 2 s), release to loose: a timed, aimed hit with no lock | 6 + draw / 3 (at most 30), 1 energy a drawing tick, range 32; M | heat's byte as the draw, and a release edge (~40 B) |
+
+Shop lines: CRESSET `AN IRON BASKET OF FIRE ON A POLE.` / `HOLD IT CLOSE.
+LET IT REST.`; CARRONADE `A SHORT GUN ON EACH FLANK.` / `PASS THEM CLOSE
+AND LET IT SPEAK.`; ARBALEST `DRAW, AIM, LOOSE. THE LONGER THE` / `DRAW,
+THE HARDER THE BLOW.`
+
+**Recommended: CULVERIN and CARRONADE.** CULVERIN fills the one role the
+pick left thin - BEATING ARMOUR without a missile (only ROOK and THRESHER's
+pierce 32 do it) - and CARRONADE gives the large hulls a second gun that
+does not need the nose, at no engine cost beyond an arc value.
+
+**The roster by kind** (the pick, then with the two recommended):
+
+| kind | the pick | + CULVERIN, CARRONADE |
+|---|---|---|
+| beams | FLINT, VIGIL, LONGSHANKS; rare CORONA, SCEPTRE (loot, 9.1) | the same |
+| guns (hitscan, rounds, dots) | THRESHER, FOWLER, WARDEN | + CARRONADE |
+| bolts (slots) | SAKER, SERPENTINE | + CULVERIN |
+| missiles | LURCHER, STARLING, ROOK, PALL; rare LODESTONE | the same |
+| utility | THISTLE (large hulls) | the same |
+| **non-missile weapons : missiles** | **10 : 5** | **12 : 5** |
+
+**By role** (the balance rows of the menu's top):
+
+| role | the pick | gap |
+|---|---|---|
+| strips shields | VIGIL, SERPENTINE, PALL | - |
+| beats armour | ROOK, THRESHER (pierce 32) | thin without a missile: **CULVERIN** |
+| ammunition | THRESHER, FOWLER, WARDEN | - |
+| answers missiles | THISTLE (large hulls), FETCH and flares (utilities), CORONA | - |
+| the ATLAS | WARDEN + THISTLE (9.3), SCEPTRE, CORONA | **CARRONADE** adds a second gun |
+| running ships | COURSER, FETCH (utilities) | - |
+| catches the raider | LONGSHANKS; PORTCULLIS (utility) | - |
+| rares | CORONA, LODESTONE (chains); SCEPTRE (loot) | - |
+
+### 9.7 What the pick costs in the engine
+
+| weapon | form | mechanic | tick (model, predicted) | drawn as |
+|---|---|---|---|---|
+| FLINT, LONGSHANKS | beam | data | ~400 a shot | two lines (today's) |
+| VIGIL | beam | HEAT | +~25 a tick a side | ONE line while held (1.4) |
+| SAKER | bolt | data | a slot (~375 a tick, +~575 turning) | a line |
+| SERPENTINE | bolt | data + SPLIT | a slot | a line |
+| THRESHER | gun | data (+ SPLIT), tracer | ~400 a shot | 4 dots |
+| WARDEN | gun | ARC (hemisphere) | ~60 a shot | 4 dots |
+| FOWLER | gun | ARC (cone), burst | ~60 a shot | 5 dots, 2 frames |
+| LURCHER | missile | data | a slot and the steer (today's) | a mark |
+| STARLING | missile | PAIR, lock/turn | two slots | two marks |
+| ROOK | missile | lock/turn, SPLIT | a slot | a mark |
+| PALL | missile | EMP, SPLIT | +~40 a hit | a mark |
+| LODESTONE | missile | TRUE (no decoy draw); a round regained each jump (SCR) | -~120 (a draw skipped) | a mark |
+| CORONA | beam | NOVA | +~80 a shot | the death burst's lines, 4 frames |
+| SCEPTRE | beam | ARC (all round) | ~60 a shot | two lines |
+| THISTLE | utility, AUTO | flak (9.2) | ~120-350 a burst, phase 0 | nothing new (the hit flash) |
+
+**FLT**: SPLIT ~60 bytes, HEAT ~50, ARC with its three settings ~60, PAIR
+~30, EMP ~30, TRUE ~10, NOVA ~60, lock and turn ~30, the slot's mount bit
+~20, THISTLE ~100: **about 0.45KB**; FRAME's tracer and burst dots ~80;
+the AI's half (6.4) ~0.1KB. **The worst tick**: unchanged but for a SPLIT
+hit landing on it (+~400) and a THISTLE burst on phase 0 (+~350, under
+phase 1's worst). **The worst frame**: VIGIL held draws one line where a
+FLINT drew two every few frames; the guns' dots ~4k a frame while firing.
+
+### 9.8 The waves, revised
+
+| wave | delivers |
+|---|---|
+| **A0** | **first, the STATE re-layout (9.4)**: `RRST_SIMMAX` 1,024, the NAV block moved, STATE 12KB, `RRST_PRIV` 11,264, recordings regenerated, `RR_SIMVER` 24 and `RR_ABI` bumped; then the contract for the pick and the utilities (SPEC 12.7, 19), `rrsim.py`, `rrship.py` |
+| **A1** | data weapons, SPLIT, the slot's mount bit: FLINT (the class beams as FLINT + stock mods), SAKER, LURCHER, LONGSHANKS, SERPENTINE (+ CULVERIN if taken) |
+| **A2** | the guns and the arc: THRESHER, WARDEN, FOWLER's burst (+ CARRONADE), SCEPTRE's all-round arc; FRAME's tracer and burst dots; per-missile lock and turn (ROOK, STARLING); the ATLAS re-swept with WARDEN in `rrsim` |
+| **A3** | HEAT (VIGIL), PAIR (STARLING), EMP (PALL), TRUE (LODESTONE), NOVA (CORONA); the class fits of 9.3 |
+| **A3u** | the utilities' tick and key rules (8.7), THISTLE's flak with the large-hull bit |
+| **A4** | the PARTS screen live: weapons, mods, utilities; `rrderive.inc`; ship record v4 |
+| **A5** | enemies by tier (one active utility each, now affordable), drops; SCEPTRE as a tier-5 drop |
+| **A6** | the two chains' rewards, CORONA and LODESTONE, given by a debug key until Phase 5's missions |
+
+**Before shops**: A0 to A4.
+
+### 9.9 Open questions, after the pick
+
+Answered and closed: section 7's Q1 (which weapons), Q2 (the rares), Q6
+(the ATLAS's arc: the front hemisphere, with THISTLE - 9.3). Still open
+from section 7: Q3 (MASTIFF's bonus), Q4 (rounds at stations only), Q5
+(mods swappable), Q7 (names on a scan - now sixteen names, about 130 bytes,
+plus the utilities' NOTE lines: recommend the scan's text move to a topic),
+Q8 (the rest of the cut-off list). Section 8.8's utility questions stand.
+New:
+
+- **Q-W1 Two more non-missiles.** Recommend CULVERIN and CARRONADE (9.6).
+- **Q-W2 Three rares.** Recommend CORONA and LODESTONE from chains,
+  SCEPTRE a rare tier-5 drop.
+- **Q-W3 Which hulls are LARGE** (THISTLE's mount)? Recommend PILGRIM and
+  ATLAS, not the MASTIFF (flak made it far stronger, 9.3) nor the MAGPIE.
+- **Q-W4 The gatling's dots.** Recommend hitscan with 4 tracer dots; 8 if
+  R3D's mark slots are raised (~0.5-0.8KB of bss a build); delayed hits if
+  instant ones feel wrong. Not a pool of simulated dots: 5-10% of a frame
+  in the scenes already over budget.
+- **Q-W5 Flak's numbers.** Recommend 1 damage a burst inside 800 hu, cool
+  18, 6 energy; cool 24 if the PILGRIM still fights too well in the owner's
+  hands.
+- **Q-W6 STATE at 12KB.** Recommend 12KB (room for missions and factions in
+  the RUN block); 10KB would do for this phase alone.
