@@ -71,28 +71,51 @@ nv_engaged:
 ; nv_popen - AH = the situation (RRPS_*), BL, BH = the entry's kind and id,
 ; DL = its POI (the live fields' and the picture's; 0FFh none): the FORM the
 ; situation table says (rrnav.SITUATIONS: nv_sit; a viewfinder while
-; engaged is the console form), the panel record written (17.12), the form
-; opened. CF=1: no entry (nothing changed)
+; engaged is the console form - unless a fight's second S asked for the
+; full scan, nv_pfull), the panel record written (17.12), the form opened. A
+; COMPACT SCAN standing when a viewfinder opens STANDS (nv_chold): its
+; pixels stay on the card and VID keeps out, and the viewfinder's close puts
+; it back as it was (nv_hrest) - the return redraws the view, nothing else.
+; CF=1: no entry (nothing changed)
 nv_popen:
+    push ax
+    mov ax, [nv_psit]           ; (what stands: nv_hold, nv_hback)
+    mov [nv_hold], ax
+    mov ax, [nv_psit + 2]
+    mov [nv_hold + 2], ax
+    pop ax
     mov [nv_psit], ah
     mov [nv_ppoi], dl
     mov [nv_pkind], bl
     mov [nv_pkid], bh
     call nv_tfind
     jnc .ok
-    ret
+    mov byte [nv_pfull], 0
+    jmp nv_hback                ; (CF stays 1)
 .ok:
     push si
-    call nv_cclose              ; (a console form up: down first)
     mov bl, [nv_psit]
     xor bh, bh
     mov al, [nv_sit + bx - 1]
     cmp al, RRPF_VIEW
-    jne .fm
+    jne .fc
+    cmp byte [nv_pfull], 0      ; (the full scan asked for: a viewfinder)
+    jne .fv
     call nv_engaged
-    jnc .fm
     mov al, RRPF_CONSOLE
+    jc .fc
+    mov al, RRPF_VIEW
+.fv:
+    cmp byte [nv_pform], RRPF_CONSOLE
+    jne .fc
+    mov byte [nv_chold], 1      ; THE COMPACT SCAN stands under the full one
+    jmp short .fm
+.fc:
+    push ax
+    call nv_cclose              ; (a console form up: down first)
+    pop ax
 .fm:
+    mov byte [nv_pfull], 0
     mov [nv_pform], al
     call nv_live                ; the LIVE fields -> nv_lvb, nv_lvn
     pop si
@@ -169,6 +192,46 @@ nv_popen:
     mov al, RRMO_PANEL          ; the VIEWFINDER: the mode PANEL (no tick)
     RR_SVC RRSV_MODEREQ
     clc
+    ret
+
+; nv_hback - the panel's situation, POI, kind and id back to what stood
+; before nv_popen (nv_hold). Flags kept
+nv_hback:
+    mov ax, [nv_hold]
+    mov [nv_psit], ax
+    mov ax, [nv_hold + 2]
+    mov [nv_psit + 2], ax
+    ret
+
+; nv_hrest - a viewfinder down: a COMPACT SCAN held under it (nv_chold) is
+; the panel again, as it stood - its situation and the record's; its pixels
+; never left the card and RRSI_CONS never went to 0. A mode set since (a
+; generation of its own) took it: then VID has the block again
+nv_hrest:
+    cmp byte [nv_chold], 0
+    je .x
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [G(RRG_GEN)]
+    cmp al, [nv_pgen]
+    jne nv_hdrop2
+    mov byte [nv_chold], 0
+    call nv_hback
+    mov byte [nv_pform], RRPF_CONSOLE
+    mov ax, [nv_now]            ; (a fight's 8 s again, from here)
+    mov [nv_pt0], ax
+    call nv_threat
+    mov [nv_pthr], al
+    mov al, [nv_pser]
+    mov [es:RRSP + RRSP_SERIAL], al
+    mov byte [es:RRSP + RRSP_FORM], RRPF_CONSOLE
+    mov al, [nv_psit]
+    mov [es:RRSP + RRSP_SIT], al
+.x:
+    ret
+; nv_hdrop2 - no compact scan held any more (ES = SCENE): the block VID's
+nv_hdrop2:
+    mov byte [nv_chold], 0
+    mov byte [es:RRSI + RRSI_CONS], 0
     ret
 
 ; nv_live - the LIVE fields of the entry about to open into nv_lvb (key,
@@ -290,9 +353,11 @@ nv_rngz:
     ret
 
 ; =============================================================================
-; THE CONSOLE FORM (17.12): over the lower console's two blocks, their pixels
-; saved in MODELS first and put back at the close; RRSI_CONS keeps VID's
-; instruments out of them meanwhile
+; THE CONSOLE FORM, THE COMPACT SCAN (17.12): over the lower console's RIGHT
+; block alone (the owner: "nav/non-viewfinder scans only take the right
+; panel"), its pixels saved in MODELS first and put back at the close;
+; RRSI_CONS keeps VID's instruments out of it meanwhile. SPD, NRG and the
+; routing - the left block - stay live
 ; =============================================================================
 
 ; nv_copen - the form up: saved, drawn, VID told
@@ -372,9 +437,6 @@ nv_cxfer:
     ret
 .pg:
     mov [nv_cseg], ax
-    mov si, [nv_ly]
-    add si, LY_CL
-    call .box
     mov si, [nv_ly]
     add si, LY_CR
 .box:
@@ -460,7 +522,7 @@ nv_mxfer:
     mov [nv_mrect + 2], ax
     mov word [nv_mrect + 4], 20
     mov word [nv_mrect + 6], 8
-    mov word [nv_sv], NVP_SAVE
+    mov word [nv_sv], NVP_MSAVE
     mov ax, [nv_pg0]
     call .pg
     mov ax, [nv_pg1]
@@ -474,16 +536,17 @@ nv_mxfer:
     mov si, nv_mrect
     jmp nv_cxfer.box
 
-; nv_cdraw - the form's text: its title over the left block, then the flow
-; - the fields, then the paragraph - through the left block's lines and the
-; right block's, to what fits; every row of both blocks written once
+; nv_cdraw - THE COMPACT SCAN: its title bar over the right block, the flow
+; - the fields (a ship's: what a fight wants, nv_fsel), then the paragraph -
+; through its lines, to what fits, and the FOOT, what the next S does (the
+; owner's S rule, 17.12); every row of the block written once
 nv_cdraw:
     call nv_ptitle
     mov byte [nv_pnpg], 1
     mov si, [nv_ly]
-    mov ax, [si + LY_CL]
-    mov bx, [si + LY_CL + 2]
-    mov cx, [si + LY_CL + 4]
+    mov ax, [si + LY_CR]
+    mov bx, [si + LY_CR + 2]
+    mov cx, [si + LY_CR + 4]
     mov dx, [si + LY_TH]
     call nv_title
     call nv_fstart
@@ -491,21 +554,52 @@ nv_cdraw:
     mov word [nv_ttl], 0FFFFh
     mov word [nv_fskip], 0
     mov byte [nv_pchoice], 0
-    mov si, [nv_ly]
-    mov ax, [si + LY_TH]
-    add si, LY_CL
-    call nv_cblk
-    mov si, [nv_ly]
+    xor ax, ax                  ; A SHIP's compact scan: its hull, shield,
+    cmp byte [nv_pkind], RRT_TK_SHIP    ; weapons, speed and threat (the
+    jne .s                      ; owner: "scan ... weapons, hull, shields")
+    mov ax, NVP_FSHIP
+.s:
+    mov [nv_fsel], ax
+    mov si, [nv_ly]             ; (the block less its foot line: nv_mrect)
+    mov di, nv_mrect
+    push ds
+    pop es
     add si, LY_CR
-    push si
-    mov ax, [si]
-    mov bx, [si + 2]
-    mov cx, [si + 4]
+    cld
+    movsw
+    movsw
+    movsw
+    lodsw
+    mov si, [nv_ly]
+    sub ax, [si + LY_PT]
+    stosw
+    mov ax, [si + LY_TH]
+    mov si, nv_mrect
+    call nv_cblk
+    mov word [nv_fsel], 0
+    mov si, [nv_ly]             ; THE FOOT: the block's last line, in the
+    mov cx, [si + LY_CR + 4]    ; labels' colour
+    call nv_lset
+    mov byte [nv_link2], NVC_LAB
+    mov cx, [nv_lw]
+    call nv_cells
+    dec cx
+    mov si, nv_s_cfoot
+    cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
+    jne .f
+    mov si, nv_s_cfsk           ; (a Skirmish's: S closes it)
+.f:
+    push ds
+    pop es
     mov dx, 1
-    mov byte [nv_ppap], NVC_BG
-    call nv_fill
-    pop si
-    mov ax, 1
+    call nv_gstr
+    mov si, [nv_ly]
+    mov ax, [si + LY_CR]
+    mov bx, [si + LY_CR + 2]
+    add bx, [si + LY_CR + 6]
+    sub bx, [si + LY_PT]
+    jmp nv_tline
+
 ; nv_cblk - SI -> a block (x, y, w, h), AX = its rows already drawn: its
 ; lines from there, then the rows over at its foot, blank
 nv_cblk:
@@ -799,8 +893,17 @@ nv_refuse2:
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
-    cmp byte [nv_psit], RRPS_POI    ; (a POI's console form: S is its DEEP
-    je .o                           ; scan - the form goes as that opens)
+    cmp byte [nv_psit], RRPS_POI    ; (a POI's compact scan: S is its FULL
+    je .o                           ; scan - the compact stands under it)
+    cmp byte [nv_psit], RRPS_SCAN_FIGHT
+    jne .c
+    mov byte [nv_pfull], 1      ; THE SECOND S in a fight (the owner's S
+    mov bh, [nv_pkid]           ; rule): the enemy's FULL scan, the compact
+    mov bl, RRT_TK_SHIP         ; one standing under it
+    mov dl, 0FFh
+    mov ah, RRPS_SCAN_DEEP
+    jmp short .op
+.c:
     mov al, [nv_ppoi]
     mov [nv_pdis], al
     jmp nv_cclose
@@ -998,6 +1101,7 @@ nv_kpanel:
     jne .o2
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSP + RRSP_SERIAL], 0
+    call nv_hdrop2              ; (the dock's mode set takes a compact scan)
     mov al, RRMO_DOCK           ; (the form stands until the dock screen's
                                 ; first frame: this frame's panel is drawn)
     RR_SVC RRSV_MODEREQ
@@ -1014,7 +1118,11 @@ nv_kpanel:
 ; panel's row keeps the cockpit): the message slot put back, and the first
 ; SYSTEM packet ends R3D's window (nv_vback), which redraws the view whole
 nv_vclose:
-    cmp byte [nv_vst], 2
+    mov es, [rr_ctx + RRC_SCENE]
+    cmp byte [es:RRSL + RRSL_VBACK], 0  ; (asked already this frame - the
+    jne nv_kpanel.x             ; keys' S, then the frame's own: a second
+    cmp byte [nv_vst], 2        ; SYSTEM request was a MODE SET, SYSTEM after
+                                ; SYSTEM - the whole cockpit drawn again)
     jb .n
     mov al, [G(RRG_GEN)]
     cmp al, [nv_pgen]
@@ -1022,11 +1130,21 @@ nv_vclose:
     mov byte [nv_cdir], 1
     call nv_mxfer
 .n:
+    cmp word [nv_pg1], 0        ; ONE PAGE (the CGA): R3D composes and copies
+    jne .v                      ; only what it draws, so the view is put
+    mov si, [nv_ly]             ; black here first - STN's st_close's rule;
+    mov ax, [si + LY_VX]        ; a paged card's two views R3D makes black
+    mov bx, [si + LY_VY]        ; and whole itself (r3_nvdoor). Until the
+    mov cx, [si + LY_VW]        ; double request below was found this was a
+    mov dx, [si + LY_VH]        ; mode set's, every adapter's whole screen
+    call nv_fill
+.v:
     mov byte [nv_vst], 0
     mov byte [nv_pform], 0
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_VBACK], 1  ; (NAV's word: the link, 17.21)
     mov byte [es:RRSP + RRSP_SERIAL], 0
+    call nv_hrest               ; (a compact scan held under it: back)
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
     ret
