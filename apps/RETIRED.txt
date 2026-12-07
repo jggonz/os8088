@@ -82,3 +82,10 @@ local      lemmings    # SPEC.md 116. DEVELOPERS ONLY, by the owner's decision
                        # stories (fetched the same way) do ride the live media.
                        # `make lemmings` / `make lemmingsdisk` build it standalone,
                        # `make xt-lemmings` / `make 386-lemmings` boot it in 86Box.
+local      doom        # SPEC.md 141. 32-bit protected-mode DOOM for kern_mega on
+                       # 386+: requires the upstream GPLv2 doomgeneric C source
+                       # (fetched by tools/setup-doom.sh into build/doom-src/ to
+                       # compile DOOM32.BIN) and a user-supplied IWAD (e.g.
+                       # DOOM1.WAD, DOOM.WAD, DOOM2.WAD, FREEDOOM.WAD), neither of
+                       # which is committed or redistributed on standard images.
+                       # `make doom` / `make doomhdd` build it standalone.

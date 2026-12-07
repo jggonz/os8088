@@ -24232,6 +24232,18 @@ SOAK = [
         needs=("qemu",), serial=True,
         wants=("build/telnetsys.img", "build/telnetdata.img"),
         locks=("port:8094",)),
+    Row("telser", "soak", py("tests/telser.py"), 30.0,
+        "SPEC.md 70.14: TELNET over a real COM2 serial port via OSAPI_SERIAL / "
+        "SERIAL.DRV with no network driver loaded. Ten end-to-end assertions in "
+        "QEMU (COM1 = serial mouse, COM2 = Unix-socket peer): unsupported baud "
+        "refusal, COM1 mouse-port refusal, Serial menu items and Connect COM2, "
+        "raw 8-bit bidirectional I/O (ANSI colour + literal 0xFF bypassing RFC "
+        "854 IAC, Enter as bare CR, extended arrow key), Local Echo toggle, "
+        "Full Screen text VRAM over serial, Close releasing the SERIAL.DRV "
+        "lease (ser_row == FFFFh), reconnect at com2:2400 (divisor 48), and "
+        "com1.example.com still routing to TCP",
+        needs=("qemu",),
+        wants=("build/os8088.img", "build/apps.img")),
     Row("mixercga", "soak", py("tests/mixer.py", "--adapter", "cga"), 60.0,
         "SPEC.md 34.15: CGA volume gestures, exact save-under restore and cleanup, "
         "master-only popup and absent hardware, separate apps-disk Mixer and About",

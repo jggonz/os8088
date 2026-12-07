@@ -997,6 +997,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "PRINTWRK_O88": {
+  "sources": [
+   "apps/printwrk"
+  ],
+  "stamped": "4094e47f9",
+  "strings": "fa3d933f75166e73",
+  "why": "Documented scalable vector clipart, SVG import and multi-strike HD fonts"
+ },
  "PXSTEIN_O88": {
   "sources": [
    "apps/pixelstein"
@@ -1101,9 +1109,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "e4576a70",
-  "strings": "98fcc452bb00e1f8",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "2acce44da",
+  "strings": "f78a3f5162dc626e",
+  "why": "Added optional 16-colour planar SYSTEM/COFFEE.VGA sprite sheet for Flying Coffee"
  },
  "SCRIBE_O88": {
   "sources": [
@@ -1273,9 +1281,9 @@
   "sources": [
    "apps/telnet"
   ],
-  "stamped": "9deeee7d",
-  "strings": "9180c0b4b6d6e72f",
-  "why": "the host box has the keyboard when the window opens"
+  "stamped": "2e2267148",
+  "strings": "db62976f86bc2ba3",
+  "why": "Added COM1/COM2 serial port connections, Serial menu, baud rates, Local Echo, and serial error messages (SPEC.md 70.14)"
  },
  "TEXPAD_O88": {
   "sources": [

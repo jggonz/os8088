@@ -1438,7 +1438,9 @@ OS88UI_BTN_BODY os88ui_btn
     ret
 %endmacro
 %ifndef OS88UI_KBTNIMG
+ %ifndef OS88UI_NOBHIT
 OS88UI_BHIT_BODY os88ui_bhit
+ %endif
 %endif
 
 ; --- OS88UI_NOGLYPH - the button WITHOUT the check-box/radio glyph ----------

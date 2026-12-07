@@ -1,10 +1,10 @@
 # Telnet
 
-Telnet is a terminal for logging in to other computers over the network: a
-bulletin board system (BBS), a MUD, or a Unix machine. It shows the other
-computer's screen as 80 columns by 25 rows of text in sixteen colours, draws
-the menus and pictures that boards make out of ANSI characters, and can
-receive files from a board by Zmodem.
+Telnet is a terminal for logging in to other computers over the network or over
+a serial port: a bulletin board system (BBS), a MUD, a modem, a null-modem
+peer, or a Unix machine. It shows the other computer's screen as 80 columns by
+25 rows of text in sixteen colours, draws the menus and pictures that boards
+make out of ANSI characters, and can receive files from a board by Zmodem.
 
 ![Telnet with an address typed into the host box, ready to connect.](shot:telnet-window){full}
 
@@ -12,7 +12,7 @@ receive files from a board by Zmodem.
 
 Telnet is **TELNET.O88** in the `APPS` folder. Double-click it to open it.
 
-Telnet needs a network connection. Load the **Ethernet** driver ([[ETHER.DRV]]) for an
+For network connections, load the **Ethernet** driver ([[ETHER.DRV]]) for an
 NE1000 or NE2000 network card: open the **Control Panel**, choose the
 **Drivers** page and tick **Ethernet**. The machine gets its address by
 itself from your router, or you can set one by hand on the Control Panel's
@@ -20,15 +20,22 @@ Ethernet page with **Set Up**. The Browser's manual, [[BROWSER.O88]], explains t
 steps in full. A DOS PC joined to this machine by the **Parallel link** ([[NET.DRV]]) can carry the
 connection instead, if that PC is on a network.
 
+For serial connections on `COM1` or `COM2`, no network driver is needed.
+Telnet loads `SERIAL.DRV` on demand from the system disk when you open a port
+and releases it when you hang up. A port used by a serial mouse cannot be
+opened.
+
 ## Connecting
 
 The box at the top of the window has the keyboard when Telnet opens: type
 the name or address of the computer to reach. Add a colon and a port number if it is not the usual
-Telnet port, 23: for example `bbs.example.com:2323`. Press `Return` or click
-**Connect**.
+Telnet port, 23: for example `bbs.example.com:2323`. To connect over a serial
+port instead, type `COM1` or `COM2`, optionally with a baud rate such as
+`COM2:9600` or `COM2:2400` (`600` to `115200`, 8N1), or pick a port from the
+**Serial** menu. Press `Return` or click **Connect**.
 
 The line at the bottom of the window says how it is going: **Looking up**,
-**Connecting**, then **Connected**. Once you are connected, everything you
+**Connecting**, then **Connected** (or `COM2 9600 8N1` on a serial link). Once you are connected, everything you
 type goes to the other computer, and the button says **Close**. Click it, or
 choose **Session > Connect / Close**, to hang up. When the other computer
 ends the session the line says **Disconnected**, and **Connect** starts a new
@@ -45,6 +52,11 @@ When a connection cannot be made, the bottom line gives the reason:
 | Refused | The computer answered, but nothing is listening on that port |
 | Host closed | The other computer ended the session |
 | Link lost | The network went away during the session |
+| Mouse is on port | That COM port belongs to the serial mouse |
+| Port not present | No UART was found at that COM port |
+| Serial port busy | Another program holds the serial lease |
+| Unsupported baud | The `:BAUD` rate is not one of `600`..`115200` |
+| Need SERIAL.DRV | Insert the system disk so `SERIAL.DRV` can load |
 
 ## The screen
 
@@ -120,6 +132,19 @@ background colours, so the item reads **iCE Colours (Mono)** and is greyed.
 
 **Telnet > About Telnet** shows who made it; any key or click puts the
 terminal back. **Telnet > Close** closes the window and ends the session.
+
+## The Serial menu
+
+| Item | What it does |
+|---|---|
+| Connect COM1 | Fill in `COM1:<baud>` and open COM1 (greyed while connected) |
+| Connect COM2 | Fill in `COM2:<baud>` and open COM2 (greyed while connected) |
+| Baud: 9600 | Cycle the default baud rate (`600` through `115200`, 8N1) |
+| Local Echo | Echo typed characters onto the screen locally |
+
+Serial connections pass raw 8-bit bytes without Telnet option negotiation, send
+`Return` as a bare CR, and support both Full Screen (`Ctrl-]`) and Zmodem
+receive.
 
 ## Good to know
 

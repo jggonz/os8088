@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "2076409ae955f0b51f1b479a7de03a38336e0c7f02002793e29c43224333f22d",
+  "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "810d5932bc25c85c6f68f0685e5b83cc729e8704b7aa4569ce0ef4fcc27321c4",
+  "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2883,6 +2883,34 @@
    "guard": "VX_ABI_VER",
    "reason": "VX_ABI_VER 7 -> 8: VX_BK (selector 18), vid_bk's packed-display arm - SR01's Screen Off - leaves kern_big's and kern_emu's resident .text for VESA.DRV (vxp_bk). A version-7 image has no row for it and would refuse it, leaving a VESA display lit when the saver, a single-display arrangement or an fsx bracket darks it, so the attach must refuse the stale image. kern_mega keeps the arm in line and never sends VX_BK; its image's table stops before the row. Size pass vsp1 round 3.",
    "to": 8
+  },
+  {
+   "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Add SEG_FLAT32 and SEG_CALL32 verbs to OSAPI_SEG for kern_mega 386+ 32-bit flat execution (SPEC.md 50.6.11, 141.2)",
+   "to": 13
+  },
+  {
+   "fingerprint": "878d7cee30f7cba5c8d7b685f44a196f0c700c0344be05c4d24683717f1e2f30",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Add SEG_FLAT32 and SEG_CALL32 verbs to OSAPI_SEG for kern_mega 386+ 32-bit flat execution (SPEC.md 50.6.11, 141.2)",
+   "to": 14
+  },
+  {
+   "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
+   "to": 14
   }
  ]
 }

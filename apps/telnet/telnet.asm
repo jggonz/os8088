@@ -221,6 +221,7 @@ te_entry:
                                             ; offset 0 - the package's own
                                             ; header - and the first keystroke
                                             ; writes into it
+    mov byte [te_baud_idx], TS_BAUD_DEF ; 9600 baud (SPEC.md 70.14)
     call te_reset                   ; SPEC.md 70.9.4's LOGICAL state, and
                                     ; [con_attr] is derived from it and never
                                     ; set by hand - which is the whole reason
@@ -232,6 +233,7 @@ te_entry:
                                     ; the cursor drawn until `?25l`
     call con_font                    ; the 256 CP437 glyphs, ROM where there is
     call con_clear                   ; one and the shipped table where not
+    call ts_label                    ; Serial menu strings ready before MENU_SET
     mov bx, [te_win]                ; ...BX is the window: WM_CREATE left it
     mov si, te_menus                ; (no frame round SI: .out pops the
                                     ; caller's, and nothing between reads it)
@@ -287,7 +289,7 @@ te_layout:
     mov [con_mono], dh
     call te_ice_label               ; ...and the Session item follows the
     call tz_label                   ; adapter, and Receive File follows the
-                                    ; SESSION (SPEC.md 47 - grey a fact)
+    call ts_label                   ; SESSION (SPEC.md 47 - grey a fact)
                                     ; adapter: a window dragged onto a mono
                                     ; display greys it (SPEC.md 70.8.9)
     mov bx, si
@@ -507,6 +509,7 @@ te_status:
     push si
     push di
     call tz_label
+    call ts_label
     mov si, [tz_why]                ; **A REASON BEATS A COUNT.** A file refused
     or si, si                       ; for its cluster size (SPEC.md 70.11.3) is
     jnz .have                       ; a fact the user has to read, and the batch
@@ -519,6 +522,18 @@ te_status:
     jmp short .have
 .st:
     mov bl, [te_state]
+    cmp byte [te_ser], 0
+    je .st_tbl
+    cmp bl, TS_UP
+    jne .st_seropen
+    mov si, te_serstat              ; COMn <baud> 8N1 (SPEC.md 70.14)
+    jmp short .have
+.st_seropen:
+    cmp bl, TS_OPEN
+    jne .st_tbl
+    mov si, te_s_wait               ; "Connecting" rather than "Looking up"
+    jmp short .have
+.st_tbl:
     xor bh, bh
     shl bx, 1
     mov si, [te_names + bx]
@@ -808,19 +823,26 @@ te_tx:
     push di
     or al, al
     jz .ext
+    call ts_echo_put                ; optional Local Echo (SPEC.md 70.14)
     cmp al, 13
     je .enter
+    cmp byte [te_ser], 0
+    jne .raw                        ; serial: raw 8-bit, never double 0xFF
     cmp al, IAC
     je .iac                         ; **AN OUTGOING 0xFF IS DOUBLED**, which is
                                     ; IAC IAC and is the same rule as the
                                     ; incoming half (SPEC.md 70.10.1)
+.raw:
     call te_txraw
     jmp short .out
 .enter:                             ; **CR LF, which is RFC 854's requirement
     mov si, te_k_crlf               ; for an NVT** - or a bare CR when we have
-    mov cx, 2                       ; agreed to TRANSMIT-BINARY, which is what
+    mov cx, 2                       ; agreed to TRANSMIT-BINARY, or on serial
+    cmp byte [te_ser], 0
+    jne .enter_cr
     test byte [te_obin], 1          ; BINARY means. The old code sent CR
     jz .send                        ; unconditionally under the comment "the LF
+.enter_cr:
     mov cx, 1                       ; is the host's business", which every host
     jmp short .send                 ; tolerates and the RFC does not say
 .iac:
@@ -1031,6 +1053,29 @@ te_toggle:
     cmp al, TS_WAIT - TS_OPEN       ; (AH is the frame's, popped at .out)
     jbe .out                        ; ...on its way: a second click is not a
                                     ; second connection
+    cmp byte [te_ser_open], 0
+    jne .relser
+    cmp byte [te_ser_req], SR_CLOSE
+    jne .parse
+.relser:
+    call ts_close_now               ; finish any pending serial teardown first
+.parse:
+    call ts_parse                   ; COM1 / COM2 [:BAUD] ? (SPEC.md 70.14)
+    jc .tcp
+    or ax, ax
+    jnz .badbaud
+    mov byte [te_ser], 1
+    jmp short .start
+.badbaud:
+    mov byte [te_ser], 0
+    mov byte [te_want], 0
+    mov word [te_msg], ts_s_baud
+    mov byte [te_state], TS_ERR
+    mov byte [te_dirty], 1
+    jmp short .out
+.tcp:
+    mov byte [te_ser], 0
+.start:
     mov byte [te_state], TS_OPEN    ; TS_IDLE, TS_DOWN and TS_ERR all connect
     mov byte [te_line + LN_FOCUS], 0 ; ...and the keys go to the SESSION, as
                                     ; Return already gave them: a click on
@@ -1045,6 +1090,13 @@ te_toggle:
                                     ; rather than a tick later in te_show. The
                                     ; click handler holds the lock, which is
                                     ; rule 7's condition
+    cmp byte [te_ser], 0
+    je .out
+    mov byte [te_ser_req], SR_OPEN  ; UI task opens SERIAL.DRV in W_ONWAKE
+    push bx
+    mov bx, [te_win]
+    call OSAPI_WM_WAKE
+    pop bx
     jmp short .out
 .down:
     mov byte [te_want], 1           ; ...ASKED, not done: closing is a wire
@@ -1113,6 +1165,11 @@ te_worker:
     mov bx, [te_win]
     call OSAPI_TASK_ALIVE           ; the death door: may never return
     call te_step
+    cmp byte [te_ser_act], 0        ; active serial burst: yield, don't sleep
+    je .sleep                       ; 55 ms (keeps 256-byte RX ring drained at
+    call OSAPI_TASK_YIELD           ; 38400-115200 baud; idle sleeps 1 tick)
+    jmp .loop
+.sleep:
     mov ax, 1
     call OSAPI_TASK_SLEEP
     jmp .loop
@@ -1130,6 +1187,12 @@ te_step:
                                     ; door is the one driver entry point handed
                                     ; the CALLER's segment (SPEC.md 20.11)
     mov byte [te_dirty], 0
+    mov byte [te_ser_act], 0
+    cmp byte [te_ser_req], SR_CLOSE ; backstop if a close wake was dropped
+    jne .disp
+    mov bx, [te_win]
+    call OSAPI_WM_WAKE
+.disp:
     mov al, [te_state]
     cmp al, TS_OPEN
     je .open
@@ -1141,6 +1204,14 @@ te_step:
 
 ; --- OPEN: who is there, then start a connection ----------------------------
 .open:
+    cmp byte [te_ser], 0
+    je .netopen
+    cmp byte [te_ser_req], SR_OPEN  ; UI task owns SERIAL.DRV Open (70.14)
+    jne .done
+    mov bx, [te_win]
+    call OSAPI_WM_WAKE
+    jmp .done
+.netopen:
     call net_find                   ; WHICH DRIVER: the card's class or the
     jc .nodrv                       ; cable's, and not the RAM disk sharing the
                                     ; second (apps/os88sock.inc, SPEC.md
@@ -1186,6 +1257,7 @@ te_step:
     call te_close
     jmp .done
 .send:
+    call ts_echo_drain              ; local-echo keystrokes onto con_scr
     ; --- the held reply, at the TOP of the pass: **THE HELD REPLY FIRST,
     ; before anything else is enqueued** (SPEC.md 70.10.3). (It was
     ; te_retry, with this one caller; the pass keeps every register itself.)
@@ -1223,6 +1295,13 @@ te_step:
     mov ax, [te_rxi]
     cmp ax, [te_rxn]
     jb .drain                       ; last pass could not finish the buffer
+    cmp byte [te_ser], 0
+    je .netrx
+    call ts_rx
+    jcxz .done                      ; empty UART is never a hangup
+    mov byte [te_ser_act], 1        ; drain bursts without a 55 ms sleep gap
+    jmp short .gotrx
+.netrx:
     mov al, [te_hnd]
     mov di, te_rx
     mov cx, TE_RX
@@ -1232,6 +1311,7 @@ te_step:
     jc .busyq
     or cx, cx
     jz .empty
+.gotrx:
     mov [te_rxn], cx
     mov word [te_rxi], 0
 .drain:
@@ -1382,6 +1462,10 @@ te_qstat:
 
 ; --- te_close / te_drop - end the session, asked for or not ------------------
 te_close:
+    cmp byte [te_ser], 0
+    je .net
+    jmp ts_req_close
+.net:
     push ax
     push bx
     mov al, [te_hnd]
@@ -1418,6 +1502,11 @@ te_flushtx:
     mov cx, TE_TX                   ; the queue wrapped: send to the end of the
 .run:                               ; buffer now and the rest next turn, which
     sub cx, bx                      ; is one round trip and no copy
+    cmp byte [te_ser], 0
+    je .nettx
+    call ts_flushtx
+    jmp short .out
+.nettx:
     mov al, [te_hnd]
     push bx
     mov bh, NET_CLASS
@@ -1494,6 +1583,8 @@ te_feed:
 ; =============================================================================
 te_byte:
     push bx
+    cmp byte [te_ser], 0
+    jne .text                       ; serial: raw 8-bit, bypass RFC 854 IAC
     mov bl, [te_ph]
     or bl, bl
     jnz .proto
@@ -1850,7 +1941,7 @@ te_abdismiss:
     ret
 
 te_abtext:  db 'Telnet for os8088 - an ANSI-BBS terminal', 0
-            db 'RFC 854 over the socket API, 80x25, colour', 0
+            db 'RFC 854 / COM1-2 serial, 80x25, colour', 0
             db 'Zmodem receive, CRC-16, to the Save dialog', 0
             db 0                    ; a blank line is a line with no glyphs
             db 'A board needs the arrow keys, and with no', 0
@@ -1924,6 +2015,7 @@ te_split:                           ; ...and DX, which the `mul` spends:
 ; No Close: SPEC.md 12.7 puts one in the app-NAME cell for every application.
     OS88_MENUSET te_menus, te_name_s, te_oncmd
         OS88_MENU te_m_sess, te_i_sess, 5
+        OS88_MENU te_m_ser,  te_i_ser,  4
     OS88_MENUSET_END te_menus
 
 te_oncmd:
@@ -1931,6 +2023,8 @@ te_oncmd:
     push bx
     push si
     mov si, [te_win]
+    cmp ah, 1
+    je .ser
     cmp al, 3                       ; **AL IS THE ITEM AND AH IS THE MENU.**
     je .fs                          ; This tested AH once, and there is exactly
     cmp al, 4                       ; one menu here - so it was always 0 and
@@ -1939,6 +2033,10 @@ te_oncmd:
     xor bh, bh                      ; the same place (SPEC.md 71.8)
     shl bx, 1
     call [te_cmds + bx]             ; ...each keeps every register, SI too
+    call te_paint
+    jmp short .out
+.ser:
+    call ts_menu
     call te_paint
     jmp short .out
 .fs:
@@ -2033,8 +2131,13 @@ te_tpl:
                                                     ; app name's string
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS te_cls, WF_SIZABLE, PAINT, te_paint, ONKEY, te_onkey, \
-               ONCLICK, os88ui_btnclick, ABOUT, te_about, ONWAKE, tz_wake, \
+               ONCLICK, os88ui_btnclick, ABOUT, te_about, ONWAKE, te_wake, \
                ONMOUSEUP, te_onup, ONDRAG, te_ondrag
+
+; --- te_wake - W_ONWAKE: serial lease Open/Close, then Zmodem commits --------
+te_wake:
+    call ts_wake
+    jmp tz_wake
 
 %include "os88alt.inc"          ; SPEC.md 11.2.1.1's edge, for the bracket
 %define OS88UI_NOGLYPH          ; no check box or radio drawn here (SPEC.md 13.8.9)
@@ -2064,6 +2167,7 @@ te_tpl:
 %include "tezm.inc"             ; THE ZMODEM RECEIVER (SPEC.md 70.11), whose
                                 ; other end is tools/os88bbs.py's sender and
                                 ; whose gate is tests/telzm.py
+%include "teser.inc"            ; SERIAL CONNECTIONS (SPEC.md 70.14)
 
     OS88_BSS TE_BSS
     OS88_IMAGE_END
@@ -2315,10 +2419,12 @@ tz_fsz      equ tz_made + 1           ; dword: the size the sender declared
 tz_cb       equ tz_fsz + 4            ; 2: a subpacket's two CRC bytes
 tz_hb       equ tz_cb + 2             ; 8: a header - type, four, and its CRC
 TZ_CTL      equ (tz_hb + 8) - tz_st   ; ...and tz_begin zeroes the LOT
+te_ecr      equ tz_hb + 8             ; byte: local-echo ring read index
+te_ecw      equ te_ecr + 1            ; byte: local-echo ring write index
 
-TE_PSTATE   equ (tz_hb + 8) - te_pst  ; ...as te_reset does, one `rep stosb`
+TE_PSTATE   equ (te_ecw + 1) - te_pst ; ...as te_reset does, one `rep stosb`
 
-te_fsi      equ tz_hb + 8             ; FSI_SIZE: what OSAPI_FSX_MODE filled.
+te_fsi      equ te_ecw + 1            ; FSI_SIZE: what OSAPI_FSX_MODE filled.
                                       ; **IT USED TO BE te_rxn + 2, WHICH IS
                                       ; te_sx** - so a bracket's FSI_SEG and the
                                       ; cursor `ESC 7` saves were the same word.
@@ -2376,7 +2482,22 @@ tz_sseg     equ tz_info + TZ_INFOSZ   ; word: **THE STAGING AREA'S SEGMENT**, 0 
                                       ; te_reset's run for tz_diag's reason: a
                                       ; reconnect that zeroed it would LEAK the
                                       ; claim (tz_sfree is what gives it back)
-TE_BSS      equ (tz_sseg - os88_image_end) + 2
+; --- serial connection state (SPEC.md 70.14), outside te_reset's run ---------
+te_ser      equ tz_sseg + 2           ; byte: 1 = serial session, 0 = TCP
+te_ser_open equ te_ser + 1            ; byte: 1 = SERIAL.DRV lease held (pinned)
+te_ser_req  equ te_ser_open + 1       ; byte: SR_* UI-task handshake
+te_ser_port equ te_ser_req + 1        ; byte: 1 = COM1, 2 = COM2
+te_ser_div  equ te_ser_port + 1       ; byte: 8250 divisor (115200 / baud)
+te_ser_bidx equ te_ser_div + 1        ; byte: active session baud index
+te_ser_old  equ te_ser_bidx + 1       ; byte: 1 = older SERIAL.DRV (no blk verbs)
+te_ser_act  equ te_ser_old + 1        ; byte: 1 = serial RX active this pass
+te_baud_idx equ te_ser_act + 1        ; byte: Serial menu default baud (0..8)
+te_echo     equ te_baud_idx + 1       ; byte: 1 = Local Echo enabled
+te_ecb      equ te_echo + 1           ; TS_ECSZ (32): local-echo ring
+te_serstat  equ te_ecb + TS_ECSZ      ; 16: "COMn <baud> 8N1" status string
+te_it_baud  equ te_serstat + 16       ; 16: "Baud: <rate>" Serial menu label
+te_sbuf     equ te_it_baud + 16       ; SER_BUFFER_SIZE (517): SERIAL.DRV rings
+TE_BSS      equ (te_sbuf - os88_image_end) + SER_BUFFER_SIZE
 
 ; --- and the one place a bss ORDER is load-bearing (teansi.inc's te_pclear) --
 ; That routine clears te_pn and te_psink with a single WORD store, so a reorder

@@ -108684,6 +108684,8 @@ verb:
 | `SEG_HND` 12 | SI = a selector based in a claim or a pool block, AX = a paragraph offset into it, CX = bytes (0 = 64KB), DX = a HANDLE descriptor to re-aim, or 0 for a new one; SI = 0 frees DX | DX = a handle descriptor based there, its reach CX clipped at that block's end (§124.31.3) |
 | `SEG_TYPE` 13 | DX = a WINDOW of the caller's (made by `SEG_WIN`, `SEG_WINL` or `SEG_AT`) or a HANDLE descriptor (`SEG_HND`) based in a block of the caller's own, CX = 0 data / 1 code / 2 code NOT PRESENT; **CX = 3: DX:SI = the caller's `#NP` handler** (0 in DX takes it back) | the descriptor's type set in place, F2h (data, DPL 3) / 9Eh (code, conforming, DPL 0) / 1Ah since KERN-MEGA-PLAN 14.144 (92h / 9Ah / 1Ah before it); base, limit and selector kept (§124.31.6). CF = 1, AX = 4 for anything that is not the caller's own window or handle descriptor (a SUB, a pair, a tile, another's window or handle descriptor, a DX that is no allocator LDT entry). CX = 3 needs only a caller that is somebody (CF = 1, AX = 4 otherwise) |
 | `SEG_LOW` 14 | DX = the caller's OWN DS (its region), AX = a relocation proc of its (`OSAPI_MEM_MOVABLE`'s AX) or 0 | the region, when kern_mega put it above 1MB (`OS88_HIGH`), MOVED into a conventional claim at the arena's top owned by its slot - as a region loaded low is - with every selector KEPT: the bytes copied and every LDT descriptor based inside the old block rebased by the drop, as a pool move rebases them (a window excepted), in one step with interrupts off and `[sch_lock]` held; the claim's mem_sel row made the region's pair, MC_RLOC = AX (movable with a proc, pinned with 0), and the pool block freed (KERN-MEGA-PLAN 14.178). DS and CS read the new base as the cell returns; a caller reloads ES itself. Conventional already: CF = 0 and nothing done. CF = 1, AX = 1 no conventional room, AX = 3 DX is not the caller's own region - nothing moved either way. For a real-mode bracket's package (SPEC.md 53.2.3), asked BEFORE it sizes its extended memory |
+| `SEG_FLAT32` 15 | DX = the first selector of a contiguous, non-bridged `OSAPI_MEM_HUGE` pool block above 1MB owned by the caller, AX = size in KB (0 = whole block; multiple of 4KB, <= block's KB) | **386+ on kern_mega only** (§141.2): allocates an LDT code/data pair (`code32` = DX, `data32` = DX + 8) with `G=1, D/B=1, P=1, DPL=0` over the block's linear base and `(KB / 4) - 1` page limit; out CF = 0, DX = `code32`, AX = granted KB. Tied to the pool block: `mx_desc` rebases both selectors on compaction and `mx_dfree` frees both when the block is freed or the instance exits. CF = 1: AX = 1 not protected mode, 2 CPU below 386, 3 DX not a contiguous pool block of the caller's (or bridged / bad size), 4 no free LDT pair |
+| `SEG_CALL32` 16 | SI = offset in caller's DS of a `MEGA32_CTX` (30-byte) call record (`cs32`, `host_cb`, `entry_eip`, `stack_esp`, `arg0`, `ret_val`, `fault_vec`, `fault_eip`, `idt32_off`) | **386+ on kern_mega only** (§141.2): calls `cs32:entry_eip` in 32-bit flat protected mode with `DS = ES = FS = GS = SS = cs32 + 8`, `ESP = stack_esp`, `EAX = arg0` (also pushed at `[esp+4]` for cdecl), and a 32-bit IDT + stub table built at `ds32:idt32_off` (4KB scratch). While 32-bit code executes, `[sch_lock]` is held and every hardware IRQ (`20h-27h`, `70h-77h`) is caught by a 32-bit interrupt gate (`0x8E`), saves full 32-bit registers and `SS:ESP`, switches to `mega_idtr` and the caller's 16-bit stack, invokes kern_mega's existing 16-bit ISR unmodified, and returns via `iretd`. CPU exceptions `00h-0Fh` restore the 16-bit kernel state cleanly and return CF = 1 with `fault_vec = 0x100 | vec` and `fault_eip`. A 32-bit call to `idt32_off + 0x900` (`os88_hostcall(fn, a1, a2, a3)`) synchronously switches back to 16-bit mode (`mega_idtr`, `[sch_lock]` decremented, `IF = 1`), far-calls the caller's `host_cb` (with `DS = caller DS`, `ES = KERNEL_SEG`, `SI` = 16-byte arg/ret buffer in `MEGA_SEL_MXT` copied to/from caller's stack/regs), and on return recomputes `idtr32` from `mega_selbase(cs32) + idt32_off` (compaction-safe) before resuming 32-bit execution. Zero conventional bytes: all code lives in `.mega` and state in `MEGA_SEL_MXT` |
 
 **Every real-mode kernel answers what the caller's own arithmetic was** -
 `DX x 16`, `DX`, `DX`, `DX + AX` (`SEG_SUB` and `SEG_SUBC` alike), `DX` for
@@ -137926,6 +137928,55 @@ box-drawing and shade rows, 0xB0..0xDF, are 221 of those bytes and are drawn
 by arithmetic in `tools/cp437font.py` already, so building them at launch is
 the one large disk win left, and it belongs to a shared-include lane.
 
+### 70.14 Serial connections (`apps/telnet/teser.inc`)
+
+Telnet also connects directly over a standard PC serial port (`COM1` at `3F8h`
+or `COM2` at `2F8h`) through the desktop serial lease (`OSAPI_SERIAL`, §115),
+with no network driver loaded. Both kernels carry `SERIAL.DRV`, so a machine
+without `ETHER.DRV` or `NET.DRV` can still talk to a modem, a serial console,
+a null-modem peer or a dial-up BBS, with the full 80×25 ANSI-BBS renderer
+(§70.8–§70.9), text-mode full screen (`^]` / `Alt+Enter`, §70.6) and Zmodem
+receive (§70.11).
+
+**Address syntax and menu.** Entering `COM1` or `COM2` (case-insensitive) in
+the host box, optionally followed by `:BAUD`, opens that port instead of
+calling `NETV_OPEN`. A string whose fifth byte is neither NUL nor `:` (such as
+`com1.example.com`) is a normal TCP hostname. The **Serial** menu carries four
+items: **Connect COM1** and **Connect COM2** (greyed while a session is open
+or connecting; clicking populates the host box with `COMn:<baud>` and
+connects), **Baud: `<rate>`** (cycles the default baud rate), and **Local
+Echo** / **Local Echo (on)** (off by default). The supported rates are the
+nine standard rates whose 8250 divisor `115200 / baud` fits `OSAPI_SERIAL`'s
+8-bit `BH`: `600`, `1200`, `2400`, `4800`, `9600` (default, divisor 12),
+`19200`, `38400`, `57600` and `115200`, always 8N1. Any other `:BAUD` suffix
+fails immediately with `Unsupported baud`.
+
+**Lease lifetime and task split.** `OSAPI_SERIAL` Open (`AL=0`, loading
+`SERIAL.DRV` via `mod_need`) and Close (`AL=1`, dropping `SERIAL.DRV`) run on
+the UI task outside the gfx lock via `W_ONWAKE` (`te_wake`), keeping floppy
+reads off the lock and guaranteeing the worker never races a teardown.
+`te_toggle` sets `[te_ser] = 1` and `[te_ser_req] = SR_OPEN` and posts
+`OSAPI_WM_WAKE`. `ts_wake` pins the package region (`OSAPI_MEM_MOVABLE`,
+`DX = DS`, `AX = 0`), requests the user-named port with `BL | 0x80` (§115.1.1,
+falling back to bare `BL` if an older `SERIAL.DRV` answers `AX = 4`), and
+transitions `[te_state]` to `TS_UP` (status `COMn <baud> 8N1`) or `TS_ERR`
+(mapping `AX = 1..9` to a specific reason and restoring region movement).
+While `[te_state] == TS_UP`, the worker pumps TX and RX using the block verbs
+`AL=4` / `AL=5` (§115.1.2, falling back per byte to `AL=3` / `AL=2` on an
+older module answering `AX=5`), yielding instead of sleeping 1 tick while serial
+RX is active so high-baud bursts do not overflow the 256-byte ring. Closing sets `[te_want] = 1`; the worker
+transitions to `TS_DOWN`, sets `[te_ser_req] = SR_CLOSE` and wakes the UI
+task, which releases the lease and re-declares the region movable. Window
+destruction and reboot rely on §115.2's kernel-side `ser_release_inst`.
+
+**Raw 8-bit wire semantics.** On a serial session (`[te_ser] != 0`), RFC 854
+Telnet option processing is bypassed completely: incoming `0xFF` bytes pass
+verbatim to the ANSI-BBS parser or Zmodem receiver, outgoing `0xFF` is not
+doubled, and Enter sends a bare `CR` (`0x0D`). When **Local Echo** is on,
+keystrokes queued by `te_tx` are also copied into a 32-byte echo ring that
+the worker drains into `te_pbyte` (expanding `CR` to `CR LF`), keeping the
+worker as the sole writer of `con_scr`. `tests/telser.py` is the gate.
+
 ## 71. The browser fetches (`apps/browser/brnet.inc`)
 
 docs/plans/completed/NET-STACK-PLAN.md stage D. The rendering half of the browser needed **no
@@ -152986,7 +153037,7 @@ the overlay as one block - its `Test` writes `SS_P_IDLE`, +4:
 
 | | |
 |---|---|
-| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8. **Zero is legal and means "just blank it"** |
+| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16 (`SS_M_ALL` = 31, `SS_NMODE` = 5). **Zero is legal and means "just blank it"** |
 | `ss_secs` | seconds one mode runs before another is picked |
 | `ss_mins` | minutes of idle before any of it starts. **Zero disables the whole feature**, animation and blanker alike |
 | `ss_post` | the settings window changed something and the UI task owes it work (§79.7) |
@@ -153064,6 +153115,7 @@ Four rules bind every mode, and the first is the feature:
 | **Starfield** | 2 calls a star, 28 stars, **the new one drawn before the old is taken off** | 1 |
 | **Geometric shapes** | 1 `OSAPI_GFX_LSTEPV` a figure: every live edge grows a few pixels in one arrival (§79.5.4) | 1 |
 | **Sea life** | 12: **one `OSAPI_GFX_BLIT1` a swimmer** (§79.5.8), four bubbles at two | 1 |
+| **Flying coffee machines** | 6: **one `OSAPI_GFX_BLITP` (16-colour VGA/EGA) or `OSAPI_GFX_BLIT1` (1bpp) a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
 
 The cube is WIREFRAME's maths unchanged (§78.2) — two byte-sized rotations
 with each term's two products summed at 16 bits before the shift, an
@@ -154071,6 +154123,60 @@ worth one ~756 µs arrival when it is wrong. The `%if` beside it IS a bound: the
 shapes mode's own need is exact, and an edit that sized the buffer for the
 stars alone would silently cost that mode an arrival an edge.
 
+#### 79.5.12 Flying coffee machines (`svcoffee.inc` and `SYSTEM/COFFEE.VGA`)
+
+Mode 5 (`SV_COFFEE = 4`, `SS_M_COFFEE = 16`, `SS_M_ALL = 31`, `SS_NMODE = 5`,
+labelled *Flying Coffee* in the settings window) adds an After Dark *Flying
+Toasters*-style diagonal flight mode: **four winged drip coffee machines**
+gliding from top-right to bottom-left with three sculpted feathered wing-flap
+frames cycled `0 → 1 → 2 → 1` and a ±2 px wing-beat bob alongside **two
+steaming coffee mugs** with two alternating curling steam frames.
+
+- **Screen coverage.** Flyers start staggered across the screen at init and
+  respawn proportionally along both the top edge and the right edge, so every
+  corner of the display receives diagonal traffic (`dx = -2`, `dy = +1` when
+  `sv_h < 300`, `dy = +2` otherwise).
+- **Optional 16-colour VGA/EGA sprite sheet (`SYSTEM/COFFEE.VGA`).** Built
+  deterministically from `drivers/saver/mkcoffeevga.py` and compressed with
+  `tools/os88cz.py` (~0.9 KB `'CZ'` LZ4, 2 sectors), `SYSTEM/COFFEE.VGA` holds
+  three `44×32` shaded chrome coffee makers (brushed silver/grey housing, cyan
+  glass carafe with brewed coffee, glowing red power LED, and feathered angel
+  wings) plus four `20×20` steaming diner mugs (glossy red and cobalt/gold
+  colourways, two steam frames each), stored as four column-major bitplanes
+  (`CFP` v1 header, 3,280 bytes unpacked). At session start (`sv_do_start`),
+  while the kernel still holds the gfx lock from loading `SAVER.DRV` (so the
+  menu-bar progress widget disarms cleanly on the subsequent unlock before the
+  clear), if the display is colour (`sv_monoff == 0`), `SS_M_COFFEE` is ticked,
+  and an `OSAPI_GFX_BLITP` probe (`DI = 8000h`) succeeds, `sv_cf_vload` claims
+  a 5 KB buffer (`OSAPI_MEM_P`, 320 paragraphs, `[sv_cf_vseg]`) and loads
+  `SYSTEM/COFFEE.VGA` via `OSAPI_FILE_READ` (transparent `'CZ'` expansion),
+  restoring the caller's folder afterwards. Each flyer composes all four planes
+  into a byte-aligned union band at `[sv_cf_vseg]:0E00h` (`8 × 36 × 4 = 1,152`
+  bytes) using shared `sv_cf_col` (skipping zero plane bytes), clips the rect
+  to `[0, sv_w) × [0, sv_h)`, and emits ONE `OSAPI_GFX_BLITP` (`rep movsb` per
+  plane per row — ~4× faster than `OSAPI_GFX_BLIT4` on a 4.77 MHz XT VGA).
+  `sv_cf_vfree` releases `[sv_cf_vseg]` in `sv_do_stop`. `SYSTEM/COFFEE.VGA`
+  ships on every 720 KB, 1.2 MB, 1.44 MB, mega, emu, and live system disk, and
+  rides `util360.img` at 360 KB alongside the extra wallpapers so
+  `os8088-360.img` and `setup-360.img` stay identical.
+- **1bpp CGA/Hercules and missing-file fallback.** When `OSAPI_GFX_BLITP`
+  refuses (1bpp CGA, Hercules, or non-planar VESA) or `SYSTEM/COFFEE.VGA` is
+  absent, `[sv_cf_vseg]` remains 0 (no heap claimed) and `svcoffee.inc` draws
+  its built-in column-major 1bpp sprites (`32×20` machines and `16×16` mugs)
+  through the same `sv_cf_col` shifter into a 192-byte union band and ONE
+  `OSAPI_GFX_BLIT1` via shared `sv_bnd_put` (honouring Hercules' right-edge
+  strip `[sv_hlim]`, §79.5.10). `sv_inks` selects white (`CWHITE`), cyan
+  (`CLCYAN`), and yellow (`CYELLOW`) on colour fallback and solid `CWHITE` on
+  1bpp so 1 px steam wisps and carafe contours never break up under a 50%
+  dither.
+- **Zero resident kernel cost and settings window.** `SS_M_ALL` changes from 15
+  to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
+  `SV_COFFEE_STATE` (240 bytes) fits inside `sv_union`. `sv_pick` counts
+  eligible modes and never repeats the running mode when another is ticked.
+  `svcfg.inc` fits all five check boxes inside the CGA-safe `320×150` frame
+  (`SC_ROWH = 14`, `SC_NPIT = 18`, `SC_BY = 112`) and uses a compact 3-digit
+  numeric field editor so `SAVER.DRV` stays within 13 sectors on `setup-360.img`.
+
 
 ### 79.6 Waking, the cursor, and the repaint
 
@@ -154149,7 +154255,7 @@ already owed (§79.6), so nothing has to be put back.
 
 The Control Panel's **Theme page** (§76.4) gains a `Screen Saver` button in
 the pane's bottom-right corner, at pane-relative (112,110). Pressing it loads
-`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: four check
+`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: five check
 boxes, a *Change every … seconds* field, a *Start after … minutes (0 = off)*
 field, and **Test**, Ok and Cancel.
 
@@ -271479,3 +271585,79 @@ docs/XMASTREE-SPEC.md; its story list is docs/plans/XMASTREE-PLAN.md. It
 reuses the C package runtime (§73), band core (§130.6), game kit and its
 music player (§133), and native fullscreen latch (§11.2). No new resident
 kernel memory or API slot is allocated.
+
+## 141. DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`)
+
+Native port of id Software's DOOM engine (`doomgeneric` / `linuxdoom-1.10`,
+GPLv2) running as 32-bit flat protected-mode i386 code under `kern_mega` on
+386+ machines, playable both inside a standard os8088 desktop window and in
+fullscreen VGA Mode 13h (320×200×256) with runtime switching between the two.
+
+### 141.1 Build model and external source policy
+
+- **Nothing from upstream DOOM or any WAD is vendored in git.** Like
+  `tools/setup-cc.sh` (§73) and `tools/setup-watcom.sh` (§124),
+  `tools/setup-doom.sh` fetches a pinned upstream `doomgeneric` commit into
+  `build/doom-src/` and (when building the test disk) Shareware `DOOM1.WAD`
+  v1.9 into `build/doom-wad/`, verified by SHA-256. `make clean` spares both.
+- **On-demand targets only.** Plain `make` and `make mega` require neither
+  `clang` nor fetched DOOM sources; `make doom` builds `build/megak/apps/doom.o88`
+  and `build/doom32.bin`, and `make doomhdd` assembles a bootable FAT16 test
+  hard-disk image (`build/doomhdd.img`) carrying `DOOM.O88`, `DOOM32.BIN`, and
+  `DOOM1.WAD` for QEMU / Bochs / 86Box.
+- **32-bit i386 compilation and linking.** `clang -target i386-none-elf -m32 -march=i386 -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector` compiles the DOOM engine and `apps/doom/dg_os88.c` into ELF32-i386 object files, and `tools/elf32flat.py` links them with zero external linker dependency into a flat binary (`DOOM32.BIN`) loaded at offset `0x00001000` of the 32-bit flat segment (`0x00000000..0x00000FFF` is reserved for `SEG_CALL32`'s 32-bit IDT and IRQ/hostcall stubs).
+
+### 141.2 Kernel ABI: `SEG_FLAT32` and `SEG_CALL32` (§50.6.11)
+
+`OSAPI_SEG` (`0x022C`) adds two `kern_mega`-only verbs (`BL = 15` and `BL = 16`)
+implemented entirely in `section .mega` with state in `MEGA_SEL_MXT` (above
+1 MB): **0 bytes** in `kern_big`, **0 bytes** in `kern_small`, and **0
+conventional resident bytes** in `kern_mega`.
+
+- Both verbs refuse (`CF = 1`) on every real-mode kernel and on `kern_mega`
+  below `CPU_386` (286 machines).
+- `MEGA32_CTX` (30 bytes, caller's DS:SI):
+  - `+0x00` `dw cs32`: 32-bit code selector from `SEG_FLAT32` (`ds32 = cs32 + 8`)
+  - `+0x02` `dw host_cb`: near offset in caller's 16-bit CS (0 = none) for synchronous 32→16 host callbacks
+  - `+0x04` `dd entry_eip`: 32-bit entry point in `cs32`
+  - `+0x08` `dd stack_esp`: 32-bit initial stack pointer in `ds32` (dword-aligned)
+  - `+0x0C` `dd arg0`: 32-bit argument in `EAX` and `[esp+4]`
+  - `+0x10` `dd ret_val`: out — 32-bit `EAX` returned by `entry_eip`
+  - `+0x14` `dw fault_vec`: out — 0 on normal return, else `0x100 | vector` (`0..15`)
+  - `+0x16` `dd fault_eip`: out — faulting 32-bit `EIP` when `fault_vec != 0`
+  - `+0x1A` `dd idt32_off`: 32-bit offset in `ds32` of a 4 KB scratch region (`+0x000..+0x7FF` 256-entry 32-bit IDT, `+0x800..+0x8FF` IRQ/exception/return stubs, `+0x900..+0x97F` `os88_hostcall` entry)
+- **Host callback protocol (`idt32_off + 0x900`)**: 32-bit cdecl function
+  `uint32_t os88_hostcall(uint32_t fn, uint32_t a1, uint32_t a2, uint32_t a3)`.
+  `SEG_CALL32` switches back to 16-bit `mega_idtr`, releases `[sch_lock]`,
+  enables `IF`, and far-calls `caller_cs:host_cb` with `DS = caller_ds`,
+  `ES = MEGA_SEL_MXT`, `SI = mega_c32_hcargs` (four dwords: `fn, a1, a2, a3`).
+  `host_cb` returns its 32-bit result in `DX:AX` via `retf`. Before resuming
+  32-bit execution, `SEG_CALL32` recomputes `idtr32` from
+  `mega_selbase(cs32) + idt32_off` so any pool compaction triggered during the
+  host callback is transparent.
+
+### 141.3 Package layout, arena, and refusal paths
+
+- `apps/doom/doom.asm` assembles `DOOM.O88` (`OS88_HIGH | OS88_HIGHMEM | OS88_F_ICON`, `PKG_MEGA` arm). On non-mega kernels or below `CPU_386`, `doom_entry` toasts `"Needs kern_mega + 386+"` and returns `CF = 1` (§20.18, §47).
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 6,144 KB (minimum 2,560 KB). If the pool lacks 2,560 KB contiguous, `doom_entry` toasts `"Need 2.5MB extended RAM"` and refuses cleanly.
+- `DOOM32.BIN` is read from the launch folder (or `\DOOM\`) into the flat arena at offset `0x1000` using the huge claim's 64 KB window selectors, followed by zeroed BSS, a 64 KB stack at the top of the arena, and DOOM's zone heap (`Z_Init`) occupying the remaining contiguous megabytes.
+- IWAD discovery: opens the argument file (`OSAPI_ARG_FILE`) if launched on a `.WAD`, else searches the launch folder and `\DOOM\` / `C:\` for `DOOM1.WAD`, `DOOM.WAD`, `DOOM2.WAD`, `FREEDOOM1.WAD`, `FREEDOOM2.WAD`. Lumps are read on demand through the host callback using `OSAPI_FILE_READ_SEQ` / `OSAPI_FILE_READ_AT`.
+
+### 141.4 Windowed and Fullscreen display modes
+
+- **Windowed mode** (default at launch, 320×200 content rect):
+  - **VESA 8bpp** (`VID_VESA`, `DH == 8`): loads DOOM's active 256-color palette into DAC entries `16..255` via `OSAPI_GFX_BLITD` (`CX = 0`), remapping pixels in 32-bit code to `16..255` so desktop indices `0..15` stay untouched, and blits the 320×200 framebuffer in one `OSAPI_GFX_BLITD` call.
+  - **VGA / EGA 4bpp** (`DH == 4`): maps DOOM's active PLAYPAL to os8088's 16-color palette using a 4×4 Bayer ordered dither LUT computed in 32-bit code whenever PLAYPAL changes, packing 320×200 pixels into 32,000 bytes (two pixels per byte, high nibble leftmost) in a dedicated 64 KB window of the arena and blitting in one `OSAPI_GFX_BLIT4` call per frame.
+  - **1bpp adapters** (`DH == 1`, Hercules / CGA): Bayer-dithered luminance into an 8,000-byte 1bpp band blitted via `OSAPI_GFX_BLIT1`.
+  - Windowed execution runs on a worker task (`OSAPI_TASK_SPAWN`) that steps DOOM via `SEG_CALL32`, notifies the UI task (`OSAPI_WM_WAKE`) when a new frame is ready, and yields (`OSAPI_TASK_YIELD`) so the desktop, menus, dragging, and other apps stay responsive.
+- **Fullscreen mode** (`OSAPI_FSX_RUN` bracket with `FSXM_VGA13`, 320×200×256):
+  - Entered via `Alt+Enter` (`KEY_ALTENTER`, §11.2.1.1) or `Game > Full Screen` when `fsxw_pick` finds a display supporting `FSXM_VGA13` (greyed when no display supports `FSXM_VGA13`, §47).
+  - Inside the bracket, VGA DAC registers (`0x3C8`/`0x3C9`) receive DOOM's full 256-color PLAYPAL directly (6-bit VGA DAC values), and each frame copies 64,000 bytes straight into `FSI_SEG:0` (`A000:0000`) via 32-bit `rep movsd`.
+  - Exited cleanly back to the desktop window via `Alt+Enter` (`os88alt_edge` on `OSAPI_KEY_MAP`) or `F10` / quitting DOOM, without restarting the engine or losing game state.
+
+### 141.5 Input and menu bar
+
+- **Keyboard**: full scancode polling via `OSAPI_KEY_MAP` (`KEYMAP_BYTES`) in both windowed (while frontmost) and fullscreen modes, translating XT set-1 scancodes into DOOM `KEY_*` press/release events (arrows/WASD, Ctrl fire, Space use, Shift run, `,`/`.` strafe, `1`-`7` weapons, Tab automap, Esc menu, Enter, Y/N, `F1`-`F10`, `+`/`-` screen size, Pause).
+- **Mouse**: relative motion and buttons via `OSAPI_MOUSE_REL` + `OSAPI_MOUSE` inside fullscreen mode (and when captured in windowed mode) fed as `ev_mouse` events.
+- **Menu bar**: `Game` (`Full Screen / Windowed` `Alt+Enter`, `Open WAD...`, `Pause`, `Quit`) and `Help` (`Controls`, `About DOOM...`).
+
