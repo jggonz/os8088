@@ -1312,33 +1312,27 @@ r3_rix:
 ; r3_xlo - lo[i] = (L . B[i]) >> 20 into the object's O_LO (rrrender
 ; mesh_transform's; a PERSP one's too). Clobbers AX, BX, CX, DX, SI, DI.
 r3_xlo:
-    mov word [r3_ax], 0
-.lo:
     mov si, [r3_po]
-    mov bx, [r3_ax]
-    add si, bx
-    shl bx, 1
-    add si, bx
+    mov di, [r3_pob]
+%assign r3_k 0
+%rep 3                              ; (the three axes unrolled)
     mov ax, [r3_sc + RRSC_LIGHT]
-    imul word [si + RRSO_BASIS]
+    imul word [si + RRSO_BASIS + r3_k]
     mov bx, ax
     mov cx, dx
     mov ax, [r3_sc + RRSC_LIGHT + 2]
-    imul word [si + RRSO_BASIS + 2]
+    imul word [si + RRSO_BASIS + r3_k + 2]
     add bx, ax
     adc cx, dx
     mov ax, [r3_sc + RRSC_LIGHT + 4]
-    imul word [si + RRSO_BASIS + 4]
+    imul word [si + RRSO_BASIS + r3_k + 4]
     add ax, bx
     adc dx, cx
     mov cl, 4
     sar dx, cl
-    mov di, [r3_pob]
-    add di, [r3_ax]
-    mov [di + O_LO], dx
-    add word [r3_ax], 2
-    cmp word [r3_ax], 6
-    jb .lo
+    mov [di + O_LO + r3_k / 3], dx
+ %assign r3_k r3_k + 6
+%endrep
     ret
 
 ; r3_turn - THE EYE LINE (REGULUS-SPEC 11.3.4; rrrender.mesh_turn, rule for
