@@ -54,7 +54,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
-SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3")
+SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
                                 # shared segment, a cache row, the spine

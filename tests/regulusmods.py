@@ -64,7 +64,7 @@ ADAPTERS = (("cga", "os8088_5150_cga_gla", "CGA"),
             ("herc", "os8088_5150_herc_gla", "lone Hercules"),
             ("vga", "os8088_xt_vga", "VGA, EGA"))
 RRMODS = ("rrvid", "rr3dh", "rrdbg", "rrflt", "rrsnd", "rrshl", "rrvp",
-          "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc", "rrscr")
+          "rr3dc", "rr3dp", "rr3dk", "rrnav", "rrvidc", "rrscr", "rrstn")
 FAILS = []
 
 

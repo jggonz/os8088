@@ -4415,6 +4415,41 @@ SOAK = [
         "table); red with r3_exit's walk skipped (R3DC's image differs)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
+        "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
+        "and STATION screens in the viewscreen by keys on CGA, a lone "
+        "Hercules and VGA, from a SYSTEM flight with H4's staging of the RUN "
+        "block v3 poked (RRST_RUN3) and the modes entered by the mailbox, "
+        "for WREN and ATLAS: the panel, title and detail line as the card "
+        "shows them (STN's row caches) equal rrship.inv_panel, inv_title, "
+        "inv_detail; a cursor move's detail line, and ZERO transient pixels "
+        "while it draws (flicker, settled); E, Y: the hold, the loot record "
+        "and RRSL_POD rrship.eject_request's; I closes; the station's menu "
+        "(stn_panel), BUY's greyed reason, REPAIR's price, NEW and its "
+        "result (rrship.repair), SELL (rrship.sell), Esc leaves. Prints the "
+        "open's and a cursor move's cycles. Red: st_move without its "
+        "st_detail fails the cursor's detail line",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 35.0,
+        "REGULUS-SPEC 19.14 (Wave H4): STN's routines in the ASSEMBLED "
+        "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "
+        "read: for every class the generated tables hold, both screen forms "
+        "and five holds each (empty, the background's, two random mixes "
+        "with breaches, mission cargo and parts, a full one), the panel "
+        "(text and attributes: the label/value split, PWR's live letter "
+        "inverted from FLT's routing, SPD/TRN in warning ink, ARM from the "
+        "live block), the title, the cells drawn (the mask's, no other), "
+        "every arrow from every cell (inv_step, inv_detail), every eject "
+        "(eject_request: the hold, the loot, RRSL_POD, the second question) "
+        "and the LOAD handed to FLT (RRST_DSTAT = rrship.derive(class, "
+        "stock, cargo), RRSL_PSTAT), the station's seven entries (stn_panel, "
+        "stn_detail, stn_new), REPAIR (rrship.repair, the mended cells "
+        "redrawn and no other), SELL of every cell (rrship.sell), LEAVE's "
+        "mode request, the SHIP and PARTS tabs (ship_page, parts_page). Red "
+        "arms: LOAD_SH doctored, a section's price doctored, a pod's loot "
+        "flags doctored - each must differ",
+        needs=("nasm",)),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
         "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "
         "KESTREL's four prop POIs (SHOALS, LANEGATE, BEACON, REFINERY) by "

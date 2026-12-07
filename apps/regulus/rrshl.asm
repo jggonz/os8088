@@ -202,6 +202,7 @@ sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
             dw sh_flight, sh_flight ; SYSTEM, JUMP: a flight's keys and notes
             dw sh_none, sh_none, sh_none ; MAP, DOCK, PANEL: NAV's (no stage)
             dw sh_flight        ; LANE (18.20): a jump's
+            dw sh_none, sh_none ; HOLD, STATION (19.13): STN's (no stage)
 %if ($ - sh_modes) != RR_NMODE * 2
  %error "sh_modes: a screen per RRMO_*"
 %endif

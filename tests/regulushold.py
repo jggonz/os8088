@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+"""regulushold - Regulus Run's STN (REGULUS-SPEC 19.13, 19.14; Wave H4's first
+half): the INVENTORY and the STATION screen in the cockpit's viewscreen, by
+keys, on the emulated 5150 with CGA, a lone Hercules and an XT's VGA.
+
+STN is not yet joined to the game's flow (Wave H4's second half): the RUN
+block is v2 until Wave H1, so the row POKES H4's staging of the v3 fields
+(rrabi.inc RRST_RUN3: the ship record, the credits, the hold) and the head's
+seed, jumps and kills, from a SYSTEM flight (SETUP's area, the cockpit
+drawn), and enters the screens through the debug mailbox (RRMB_MODE HOLD,
+STATION) - the way a later wave's dock and SCR's I will. For WREN (6 cells)
+and ATLAS (28):
+
+  1. HOLD: the screen drawn once - its cost in guest cycles (st_open, a
+     breakpoint either side) - and every panel line, the title and the detail
+     line as the card shows them (STN's row caches, read out of its bss)
+     equal rrship.inv_panel, inv_title, inv_detail; the grid's cells drawn;
+  2. Right: the cursor moves (rrship.inv_step) - its cost (st_key) - and the
+     detail line follows; ZERO transient pixels on the glass while it draws
+     (MartyPC's flicker, settled);
+  3. E then Y on a stack: the cell empties, a loot record holds it and the
+     link's RRSL_POD names it (rrship.eject_request); mission cargo asks a
+     second time; I closes: mode SYSTEM;
+  4. STATION: the menu (rrship.stn_panel), REPAIR's price and the bank after
+     (stn_detail, stn_new), Enter: the bank, the hull and the sections as
+     rrship.repair says; SELL, a stack: the bank as rrship.sell says; BUY's
+     greyed reason; Esc leaves.
+
+STNSHOTS=dir keeps the screens. The costs are printed: cycles and ms at
+4.77 MHz.
+
+    python3 tests/regulushold.py [--only cga|herc|vga]
+"""
+import os
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88build                                            # noqa: E402
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrship as RS                                         # noqa: E402
+import rrsim as S                                           # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
+ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
+            ("herc", "os8088_5150_herc_gla", "herc"),
+            ("vga", "os8088_xt_vga", "lo"))
+HZ = 4772727
+FAILS = []
+COSTS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulushold: FAIL", msg)
+    return cond
+
+
+class Lst(object):
+    """rrstn.lst: a label's offset, a bss name's."""
+    def __init__(self):
+        self.L = open(os88build.at("build/rrstn.lst")).read().split("\n")
+        src = open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
+        self.src = src
+
+    def label(self, name):
+        for k, ln in enumerate(self.L):
+            if re.search(r"\s%s:" % re.escape(name), ln):
+                for j in range(k, k + 8):
+                    m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
+                    if m:
+                        return int(m.group(1), 16)
+        raise SystemExit("regulushold: no label %s" % name)
+
+    def after_call(self, name, inproc):
+        """The offset right after `call <name>` inside proc `inproc`."""
+        start = None
+        for k, ln in enumerate(self.L):
+            if re.search(r"\s%s:" % re.escape(inproc), ln):
+                start = k
+            if start is not None and re.search(r"call %s\s*$" % re.escape(name), ln):
+                m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)", ln)
+                return int(m.group(1), 16) + len(m.group(2)) // 2
+        raise SystemExit("regulushold: no call %s in %s" % (name, inproc))
+
+    def bss(self, name):
+        """A bss name's offset: the source's equ chain from rr_image_end
+        (the built image's length, its header's RRH_IMAGE)."""
+        if not hasattr(self, "_eq"):
+            img = open(os88build.at("build/rrstn.bin"), "rb").read()
+            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
+            for ln in self.src.split("\n"):      # (the code's constants too)
+                mm = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
+                if mm:
+                    try:
+                        env[mm.group(1)] = int(eval(mm.group(2), {"__builtins__": {}}, env))
+                    except (NameError, SyntaxError):
+                        pass
+            self._eq = env
+        return self._eq[name]
+
+
+def run3(cls, hold, credits, hull=None, hdmg=0, route=0, parts=(0,) * 6):
+    """The v3 saved part's bytes (RRST_RUN3) for a ship of class `cls`."""
+    b = bytearray(RS.RUN_SAVED3)
+    sh = RS.ship_fresh(cls, list(parts))
+    if hull is not None:
+        sh['hull'] = hull
+    sh['hdmg'], sh['route'] = hdmg, route
+    sh['brk'] = RS.breach_due(sh['hull'], RS.CLASSES[cls]['hull_max'])
+    b[26:58] = RS.ship_pack(sh)
+    struct.pack_into('<I', b, 58, credits)
+    b[64:128] = RS.hold_bytes(hold)
+    return bytes(b)
+
+
+def view_of(r3, gseed, jumps, kills):
+    b = bytearray(r3)
+    struct.pack_into('<HHH', b, 4, gseed, 0, 0)
+    struct.pack_into('<H', b, 14, kills)
+    struct.pack_into('<H', b, 16, jumps)
+    return RS.run_view(bytes(b))
+
+
+def holds():
+    """WREN and ATLAS with mixed holds, a breach, mission cargo."""
+    h = RS.hold_empty()
+    m = RS.CLASSES[RS.WREN]['mask']
+    for it, n in ((RS.I_ORE, 14), (RS.I_FOOD, 4), (RS.I_CRATE, 1), (RS.I_MEDICINE, 3)):
+        h, _ = RS.hold_put(h, m, 1 << 8, it, n)
+    wren = (RS.WREN, h, 1 << 8, 12480, 60)
+    h = RS.hold_empty()
+    m = RS.CLASSES[RS.ATLAS]['mask']
+    for it, n in ((RS.I_ORE, 40), (RS.I_FOOD, 25), (RS.I_MACHINES, 7), (RS.I_CRATE, 1),
+                  (RS.I_LUXURIES, 5), (RS.I_SCRAP, 18)):
+        h, _ = RS.hold_put(h, m, 1 << 13, it, n)
+    atlas = (RS.ATLAS, h, 1 << 13, 905, 140)
+    return (("WREN", wren), ("ATLAS", atlas))
+
+
+class Stn(object):
+    def __init__(self, m, p, lst, form):
+        self.m, self.p, self.lst, self.form = m, p, lst, form
+        self.W = RS.VIEW_TEXT[form]
+
+    def seg(self):
+        return self.p.block()["slots"]["M4"][0]
+
+    def bss(self, name, n):
+        return bytes(self.m.read((self.seg() << 4) + self.lst.bss(name), n))
+
+    def panel(self):
+        """The panel's lines as the card shows them (st_cpan)."""
+        w = self.W['panel']
+        raw = self.bss("st_cpan", 2 * w * RS.PANEL_LINES[self.form])
+        return [raw[2 * w * k:2 * w * k + w].decode("latin-1")
+                for k in range(RS.PANEL_LINES[self.form])]
+
+    def attrs(self, k):
+        w = self.W['panel']
+        return self.bss("st_cpan", 2 * w * (k + 1))[2 * w * k + w:2 * w * (k + 1)]
+
+    def detail(self):
+        return self.bss("st_cdet", self.W['detail']).decode("latin-1")
+
+    def title(self):
+        return self.bss("st_ctit", self.W['title']).decode("latin-1")
+
+    def profile(self, offs, press):
+        """Guest cycles between successive offsets of STN's (a breakpoint
+        each, in order) - the open's parts (STNPROF=1)."""
+        m, seg = self.m, self.seg()
+        out = []
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": offs[0]}])
+        press()
+        M.until(m, lambda mm: mm.stopped(), "STN", guest=20.0)
+        c = int(m.status()["cycles"])
+        for o in offs[1:]:
+            m.breakpoints([{"type": "execseg", "seg": seg, "off": o}])
+            m.run()
+            M.until(m, lambda mm: mm.stopped(), "STN", guest=20.0)
+            c1 = int(m.status()["cycles"])
+            out.append(c1 - c)
+            c = c1
+        m.breakpoints([])
+        m.run()
+        return out
+
+    def cycles_of(self, entry, ret, press):
+        """Guest cycles from `entry` to `ret` in STN's segment, `press`
+        starting it."""
+        m, seg = self.m, self.seg()
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": entry}])
+        press()
+        M.until(m, lambda mm: mm.stopped(), "STN's entry", guest=20.0)
+        c0 = int(m.status()["cycles"])
+        r0 = m.regs()
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": ret}])
+        m.run()
+        try:
+            M.until(m, lambda mm: mm.stopped(), "STN's return", guest=20.0)
+        except M.MartyError:
+            m.pause()
+            for n in ("st_t1", "st_t2", "st_pp0", "st_gy0", "st_hn", "st_cqn", "st_pqn", "st_pts"):
+                print(n, bytes(m.read((seg << 4) + self.lst.bss(n), 16)).hex(" "))
+            print(m.regs())
+            raise SystemExit("regulushold: no return to %04X:%04X from %04X:%04X (now at "
+                             "%04X:%04X)" % (seg, ret, r0["cs"], r0["ip"], m.regs()["cs"],
+                                             m.regs()["ip"]))
+        c1 = int(m.status()["cycles"])
+        m.breakpoints([])
+        m.run()
+        return c1 - c0
+
+
+def mode_raw(m, p, row):
+    """RRMB_MODE written straight into the mailbox on a paused guest (the
+    caller's breakpoint already armed, so nothing runs past it), then on."""
+    m.pause()
+    base = (p.block()["spine"] << 4) + K["RR_DBG_OFF"]
+    m.write(base + K["RRMB_ARG0"], struct.pack("<HH", row, 0))
+    m.write(base + K["RRMB_CMD"], bytes([K["RRMB_MODE"]]))
+    m.run()
+
+
+def poke(m, p, r3, gseed, jumps, kills):
+    st = p.block()["segs"]["STATE"] << 4
+    m.write(st + K["RRST_RUN3"] + 26, r3[26:])  # (RRST_RUN3 is RRST_RUN since H1:
+                                                # the head - 'RN', the flags - kept)
+    m.write(st + K["RRST_RUN"] + 4, struct.pack("<H", gseed))
+    m.write(st + K["RRST_RUN"] + 14, struct.pack("<HH", kills, jumps))
+
+
+def shot(m, tag, name):
+    d = os.environ.get("STNSHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def live(m, p):
+    """The flight's own stat block's armour and routing (FLT's pstat,
+    proute: what the panel shows in flight, Wave H2)."""
+    q = {}
+    for ln in open(os88build.at("build/rrgen/rrsimeq.inc")):
+        mm = re.match(r"^(\w+) equ (\d+)", ln)
+        if mm:
+            q[mm.group(1)] = int(mm.group(2))
+    st = p.block()["segs"]["STATE"] << 4
+    return dict(armour=m.read(st + q["FS_pstat"] + q["FSS_armour"], 1)[0],
+                route=m.read(st + q["FS_proute"], 1)[0])
+
+
+def settle(p, n=6):
+    p.wait_ticks(n)
+
+
+def one(tag, machine, form, lst):
+    with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        m.key("Enter")
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 60.0)
+        p.wait_ticks(5)
+        NK.key(p, "Enter", "TITLE -> SETUP")
+        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        NK.key(p, "ArrowDown", "the ENEMY row")
+        NK.key(p, "ArrowDown", "the AREA row")
+        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
+            NK.key(p, "ArrowRight", "the area choice")
+        NK.key(p, "Enter", "SETUP -> SYSTEM")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 40.0)
+        p.wait_ticks(30)
+        st = Stn(m, p, lst, form)
+        open_e, open_r = lst.label("st_open"), lst.after_call("st_open", "st_frame")
+        key_e, key_r = lst.label("st_key"), lst.after_call("st_key", "st_frame")
+        # STN into M4 once (from the cache), so its segment is known to the
+        # breakpoints; SYSTEM's row leaves M4 as it is
+        p.command("mode", K["RRMO_HOLD"])
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "STN in M4", 20.0)
+        p.wait_ticks(10)
+        shot(m, tag, "0-empty-run")
+        p.command("mode", K["RRMO_SYSTEM"])
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        p.wait_ticks(30)
+        for name, (cls, h, hdmg, credits, hull) in holds():
+            r3 = run3(cls, h, credits, hull=hull, hdmg=hdmg, route=1)
+            gseed, jumps, kills = 0x2A17, 4, 7
+            poke(m, p, r3, gseed, jumps, kills)
+            v = view_of(r3, gseed, jumps, kills)
+            v.update(live(m, p))
+            # 1 HOLD
+            if os.environ.get("STNPROF"):
+                parts = ["st_title", "st_panel", "st_right", "st_detail", "st_foot", "st_copyall"]
+                offs = [lst.label("st_open")] + [lst.after_call(n, "st_open") for n in parts[:-1]]
+                offs.append(open_r)
+                pr = st.profile(offs, lambda: mode_raw(m, p, K["RRMO_HOLD"]))
+                print("regulushold: %s %s open by part: %s" % (tag, name, list(zip(["geo+run"] + parts, pr))))
+                p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+                p.command("mode", K["RRMO_SYSTEM"])
+                p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+                p.wait_ticks(10)
+            cyc = st.cycles_of(open_e, open_r,
+                               lambda: mode_raw(m, p, K["RRMO_HOLD"]))
+            p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+            settle(p)
+            COSTS.append((tag, name, "inventory open", cyc))
+            want = [t for t, *_ in RS.inv_panel(v, form)]
+            got = st.panel()
+            check(got == want, "%s %s: the panel %r, rrship %r" % (tag, name, got, want))
+            t, _ = RS.inv_title(v, 0, form)
+            check(st.title() == t, "%s %s: the title %r, rrship %r" % (tag, name, st.title(), t))
+            mask = RS.CLASSES[cls]['mask']
+            cur = RS.inv_first(mask)
+            check(st.detail() == RS.inv_detail(v, cur, form), "%s %s: the detail %r, rrship %r"
+                  % (tag, name, st.detail(), RS.inv_detail(v, cur, form)))
+            shot(m, tag, "%s-1-inventory" % name)
+            # 2 a cursor move: its cost, the detail, no transient pixel
+            cyc = st.cycles_of(key_e, key_r, lambda: m.key("ArrowRight"))
+            COSTS.append((tag, name, "cursor move", cyc))
+            cur = RS.inv_step(mask, cur, 'right')
+            settle(p)
+            check(st.detail() == RS.inv_detail(v, cur, form), "%s %s: after Right the detail "
+                  "%r, rrship %r" % (tag, name, st.detail(), RS.inv_detail(v, cur, form)))
+            m.pause()
+            m.key("ArrowDown")
+            fl = m.flicker(frames=40)
+            m.run()
+            cur = RS.inv_step(mask, cur, 'down')
+            check(fl["settled"] and fl["worst_transient"] == 0,
+                  "%s %s: a cursor move's flicker: settled %s, worst transient %d px"
+                  % (tag, name, fl["settled"], fl["worst_transient"]))
+            settle(p)
+            shot(m, tag, "%s-2-cursor" % name)
+            # 3 eject the cursor's stack (find a plain one: walk to cell 0's)
+            ci = [i for i in range(32) if mask >> i & 1 and h[i][0] and
+                  not RS.eject_needs_second(h[i][0])][0]
+            for _ in range(4):
+                NK.key(p, "ArrowUp", "up")
+                NK.key(p, "ArrowLeft", "left")
+            cur = RS.inv_first(mask)
+            while cur != ci:
+                nxt = RS.inv_step(mask, cur, 'right')
+                key = "ArrowRight"
+                if nxt == cur:
+                    nxt = RS.inv_step(mask, cur, 'down')
+                    key = "ArrowDown"
+                    while RS.inv_step(mask, nxt, 'left') != nxt:
+                        nxt = RS.inv_step(mask, nxt, 'left')
+                    NK.key(p, key, "down")
+                    for _ in range(8):
+                        NK.key(p, "ArrowLeft", "left")
+                else:
+                    NK.key(p, key, "right")
+                cur = nxt
+            NK.key(p, "KeyE", "E")
+            settle(p)
+            check(st.detail() == RS.inv_eject_ask(v, ci, False, form),
+                  "%s %s: E asked %r" % (tag, name, st.detail()))
+            shot(m, tag, "%s-3-eject-ask" % name)
+            NK.key(p, "KeyY", "Y")
+            settle(p)
+            stb = p.block()["segs"]["STATE"] << 4
+            got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
+            node = m.read(stb + K["RRST_RUN"] + 6, 1)[0]
+            exp3, pod = RS.eject_request(r3, ci, node)
+            sc = p.block()["segs"]["SCENE"] << 4
+            gpod = m.read(sc + K["RRSL"] + K["RRSL_POD"], 1)[0]
+            check(got3[64:128] == exp3[64:128] and got3[132:196] == exp3[132:196] and gpod == pod,
+                  "%s %s: the eject's request: hold %s, loot %s, RRSL_POD %d (rrship %d)"
+                  % (tag, name, got3[64:128] == exp3[64:128], got3[132:196] == exp3[132:196],
+                     gpod, pod))
+            NK.key(p, "KeyI", "I closes")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after I", 20.0)
+            p.wait_ticks(20)
+            # 4 STATION
+            poke(m, p, r3, gseed, jumps, kills)
+            cyc = st.cycles_of(open_e, open_r,
+                               lambda: mode_raw(m, p, K["RRMO_STATION"]))
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION", 20.0)
+            settle(p)
+            COSTS.append((tag, name, "station open", cyc))
+            sel = RS.M_SELL
+            want = [t for t, *_ in RS.stn_panel(v, sel, RS.stn_new(v, sel), form)]
+            check(st.panel() == want, "%s %s: the station's menu %r, rrship %r"
+                  % (tag, name, st.panel(), want))
+            check(st.detail() == RS.stn_detail(v, sel, None, form),
+                  "%s %s: SELL's line %r" % (tag, name, st.detail()))
+            NK.key(p, "ArrowUp", "BUY")
+            settle(p)
+            check(st.detail() == RS.stn_detail(v, RS.M_BUY, None, form),
+                  "%s %s: BUY's reason %r" % (tag, name, st.detail()))
+            NK.key(p, "ArrowDown", "SELL")
+            NK.key(p, "ArrowDown", "REPAIR")
+            settle(p)
+            want = [t for t, *_ in RS.stn_panel(v, RS.M_REPAIR, RS.stn_new(v, RS.M_REPAIR), form)]
+            check(st.panel() == want and st.detail() == RS.stn_detail(v, RS.M_REPAIR, None, form),
+                  "%s %s: REPAIR's price and NEW: %r %r" % (tag, name, st.panel()[8:12], st.detail()))
+            shot(m, tag, "%s-4-station-repair" % name)
+            NK.key(p, "Enter", "REPAIR")
+            settle(p)
+            cr, hl, sh2 = RS.repair(v['credits'], v['ship']['hull'], RS.CLASSES[cls]['hull_max'],
+                                    v['ship'])
+            stb = p.block()["segs"]["STATE"] << 4
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
+            gs = RS.ship_unpack(g[26:58])
+            gcr = struct.unpack_from('<I', g, 58)[0]
+            check(gcr == cr and gs['hull'] == hl and gs['hdmg'] == sh2['hdmg'] and gs['brk'] == sh2['brk'],
+                  "%s %s: REPAIR: credits %d hull %d hdmg %X brk %d; rrship %d %d %X %d"
+                  % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
+            v2 = RS.run_view(g)
+            v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            NK.key(p, "ArrowUp", "SELL")
+            NK.key(p, "Enter", "SELL: the cells")
+            settle(p)
+            c0 = RS.inv_first(mask)
+            check(st.detail() == RS.stn_detail(v2, RS.M_SELL, c0, form),
+                  "%s %s: SELL on a stack %r, rrship %r" % (tag, name, st.detail(),
+                                                            RS.stn_detail(v2, RS.M_SELL, c0, form)))
+            shot(m, tag, "%s-5-station-sell" % name)
+            NK.key(p, "Enter", "sell it")
+            settle(p)
+            cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0)
+            g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
+            check(struct.unpack_from('<I', g, 58)[0] == cr2 and (not ok or g[64 + 2 * c0] == 0),
+                  "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 58)[0], cr2))
+            NK.key(p, "Escape", "the menu")
+            NK.key(p, "Escape", "LEAVE")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+            p.wait_ticks(20)
+
+
+def main():
+    need(SYSIMG)
+    need(GAMEIMG)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    lst = Lst()
+    for tag, machine, form in ADAPTERS:
+        if only and tag != only:
+            continue
+        one(tag, machine, form, lst)
+    for tag, name, what, cyc in COSTS:
+        print("regulushold: %-4s %-5s %-15s %9d cycles  %7.1f ms" % (tag, name, what, cyc,
+                                                                      cyc * 1000.0 / HZ))
+    if FAILS:
+        print("regulushold: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulushold: OK")
+
+
+if __name__ == "__main__":
+    main()
