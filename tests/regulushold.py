@@ -3,9 +3,9 @@
 half): the INVENTORY and the STATION screen in the cockpit's viewscreen, by
 keys, on the emulated 5150 with CGA, a lone Hercules and an XT's VGA.
 
-STN is not yet joined to the game's flow (Wave H4's second half): the RUN
-block is v2 until Wave H1, so the row POKES H4's staging of the v3 fields
-(rrabi.inc RRST_RUN3: the ship record, the credits, the hold) and the head's
+STN is not yet joined to the game's whole flow (Wave H4's second half): the
+row POKES the RUN block v3's fields (rrabi.inc RRST_RUN3, which is RRST_RUN
+since Wave H1: the ship record, the credits, the hold) and the head's
 seed, jumps and kills, from a SYSTEM flight (SETUP's area, the cockpit
 drawn), and enters the screens through the debug mailbox (RRMB_MODE HOLD,
 STATION) - the way a later wave's dock and SCR's I will. For WREN (6 cells)
