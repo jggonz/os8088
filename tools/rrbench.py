@@ -258,6 +258,16 @@ class Stages:
         return self.st[-1][0] if self.st else None
 
 
+def memshot(m, machine, base):
+    """MEMSHOT=1 beside SHOTS: the card's memory as the program left it (both
+    Hercules pages, the CGA's 16KB) - a timing-free check of what was drawn,
+    where the glass depends on where the raster was when it was sampled."""
+    if not os.environ.get("MEMSHOT") or machine == "os8088_xt_vga":
+        return
+    a, n = (0xB0000, 0x10000) if machine == "os8088_5150_herc_gla" else (0xB8000, 0x4000)
+    open(base + ".vram", "wb").write(bytes(m.read(a, n)))
+
+
 def trace_frame(m, mods, stop, out):
     """Single-step from here to `stop` (seg, off), every instruction's cycles
     to its (module, routine, source line): the per-instruction profile of a
@@ -407,6 +417,7 @@ def run(machine, tag, area, nfr=240):
                 if nm == "v:present" and pend is not None and pend < f:
                     wd, ht, data = m.fbuf(0)
                     M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, pend), wd, ht, data)
+                    memshot(m, machine, "%s/%s-f%03d" % (os.environ.get("SHOTDIR", out), tag, pend))
                     pend = None
                     SG.st[-1][1] = int(m.status()["cycles"])
                 continue
@@ -715,6 +726,7 @@ def navrun(machine, tag, seed=None, script="nav"):
                         wd, ht, data = m.fbuf(0)
                         M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, f - 1),
                                         wd, ht, data)
+                        memshot(m, machine, "%s/%s-f%03d" % (os.environ.get("SHOTDIR", out), tag, f - 1))
                 if cur is None:
                     cur = {"t_in": None}
                 if f >= len(plan):
