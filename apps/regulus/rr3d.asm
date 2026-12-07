@@ -1967,6 +1967,40 @@ r3_kink:
 .g:
     mov si, bx
     mov [r3_core], ah
+    cmp ah, [r3_kpc]                ; the edges' stores already this core's?
+    je .k
+    mov [r3_kpc], ah
+    mov bl, ah                      ; BX = 20 core: its ten addresses
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov [r3_kt], bx
+    shl bx, 1
+    shl bx, 1
+    add bx, [r3_kt]
+    push ax
+    mov ax, [r3_kadr + bx]
+    mov [r3_slf0 - 2], ax
+    mov ax, [r3_kadr + bx + 2]
+    mov [r3_slf1 - 2], ax
+    mov ax, [r3_kadr + bx + 4]
+    mov [r3_sli0 - 2], ax
+    mov ax, [r3_kadr + bx + 6]
+    mov [r3_sli1 - 2], ax
+    mov ax, [r3_kadr + bx + 8]
+    mov [r3_srf0 - 2], ax
+    mov ax, [r3_kadr + bx + 10]
+    mov [r3_srf1 - 2], ax
+    mov ax, [r3_kadr + bx + 12]
+    mov [r3_sri0 - 2], ax
+    mov ax, [r3_kadr + bx + 14]
+    mov [r3_sri1 - 2], ax
+    mov ax, [r3_kadr + bx + 16]
+    mov [r3_sbe0 - 2], ax
+    mov ax, [r3_kadr + bx + 18]
+    mov [r3_sbe1 - 2], ax
+    pop ax
+.k:
     mov bl, ah
     xor bh, bh
     shl bx, 1
@@ -1984,6 +2018,22 @@ r3_kink:
     call [R3_PATV + bx]
 .x:
     ret
+r3_kpc:     db 0                    ; the core the edges' stores address (as
+                                    ; assembled: r3c_clip's; r3_exit puts it back)
+%macro R3KADR 1                     ; a core's ten sites: R3SLOPE l, r, R3SEGEND
+    dw %1.lf0 - 1, %1.lf1 - 1, %1.li0 - 1, %1.li1 - 1
+    dw %1.rf0 - 1, %1.rf1 - 1, %1.ri0 - 1, %1.ri1 - 1
+ %if R3_HC
+    dw %1.be0 - 2, %1.be1 - 2
+ %else
+    dw %1.lb0 - 2, %1.lb1 - 2
+ %endif
+%endmacro
+r3_kadr:                            ; by r3_core: clip, free, WHITE clip, free
+    R3KADR r3c_clip
+    R3KADR r3c_free
+    R3KADR r3c_cw
+    R3KADR r3c_fw
 %endif
 
 ; =============================================================================
@@ -2090,24 +2140,17 @@ r3p_seg:                            ; AX = y
 %if R3_P16
     mov [r3_bend], di
 %else
-    mov cl, [r3_core]               ; (the face's core's two phases: the
-    test cl, 2                      ; card's CMP immediate, COMPOSE's row LEA
-    jnz .bw                         ; displacement)
-    test cl, 1
-    jnz .bf
-    R3SEGEND r3c_clip
-    jmp short .bd
-.bf:
-    R3SEGEND r3c_free
-    jmp short .bd
-.bw:
-    test cl, 1
-    jnz .bfw
-    R3SEGEND r3c_cw
-    jmp short .bd
-.bfw:
-    R3SEGEND r3c_fw
-.bd:
+ %if R3_HC                          ; (the face's core's two phases: the
+    mov [r3c_clip.be0 - 2], di      ; card's CMP immediate, COMPOSE's row
+r3_sbe0:                            ; LEA displacement - addresses patched
+    mov [r3c_clip.be1 - 2], di      ; by r3_kink, as R3SLOPE's are)
+r3_sbe1:
+ %else
+    mov [r3c_clip.lb0 - 2], di
+r3_sbe0:
+    mov [r3c_clip.lb1 - 2], di
+r3_sbe1:
+ %endif
 %endif
 %if R3_P16
     mov bx, ax
@@ -2205,25 +2248,15 @@ r3p_segend:
     mov [%1.%2i0 - 1], al
     mov [%1.%2i1 - 1], al
 %endmacro
-%macro R3SLOPE 1                    ; %1 = l or r: into r3_core's core
-    mov bl, [r3_core]               ; (BX is free here in both chains)
-    test bl, 2
-    jnz %%w
-    test bl, 1
-    jnz %%f
-    R3SLOPE1 r3c_clip, %1
-    jmp short %%x
-%%f:
-    R3SLOPE1 r3c_free, %1
-    jmp short %%x
-%%w:
-    test bl, 1
-    jnz %%fw
-    R3SLOPE1 r3c_cw, %1
-    jmp short %%x
-%%fw:
-    R3SLOPE1 r3c_fw, %1
-%%x:
+%macro R3SLOPE 1                    ; %1 = l or r: into r3_core's core -
+    mov [r3c_clip.%1f0 - 1], dl     ; four plain stores, their ADDRESSES
+r3_s%1f0:                           ; patched for the core by r3_kink when
+    mov [r3c_clip.%1f1 - 1], dl     ; the core changes (r3_kadr), so an
+r3_s%1f1:                           ; edge pays no dispatch
+    mov [r3c_clip.%1i0 - 1], al
+r3_s%1i0:
+    mov [r3c_clip.%1i1 - 1], al
+r3_s%1i1:
 %endmacro
 r3_lnext:
 %if R3_P16 == 0
@@ -6751,6 +6784,7 @@ R3VAR r3_oi, 1
 R3VAR r3_bpp, 1
 R3VAR r3_pm, 1
 R3VAR r3_core, 1
+R3VAR r3_kt, 2
 R3VAR r3_cext, 1
 R3VAR r3_oix, 1
 R3VAR r3_lsol, 1
