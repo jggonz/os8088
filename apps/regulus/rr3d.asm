@@ -2424,11 +2424,15 @@ r3_rnext:                           ; (DL is free until it is set)
 .w2%1:
  %if %3
     mov cl, ah                      ; two bytes: CL = the first's bits drawn,
-    mov ch, [r3_rmN + bx]           ; CH = the second's - one word
+  %if %2 == 0                       ; CH = the second's - one word (the
+    mov ch, [r3_rmN + bx]           ; clamping core's CH holds it already)
+  %endif
     or [es:di], cx
  %else
     mov cl, ah                      ; two bytes: CL = the first's bits kept,
-    mov ch, [r3_rmB + bx]           ; CH = the second's - one word
+  %if %2 == 0                       ; CH = the second's - one word
+    mov ch, [r3_rmB + bx]
+  %endif
     mov ax, [es:di]
 .xw%1:
     xor ax, strict word 0
@@ -2441,9 +2445,17 @@ r3_rnext:                           ; (DL is free until it is set)
     jmp short .q%1
 .o%1:
  %if %3
-    and ah, [r3_rmN + bx]           ; one byte: draw what both ends draw
+  %if %2
+    and ah, ch                      ; one byte: draw what both ends draw
+  %else
+    and ah, [r3_rmN + bx]
+  %endif
  %else
-    or ah, [r3_rmB + bx]            ; one byte: keep what either end keeps
+  %if %2
+    or ah, ch                       ; one byte: keep what either end keeps
+  %else
+    or ah, [r3_rmB + bx]
+  %endif
  %endif
     jmp short .t%1
  %if %2
@@ -2470,20 +2482,32 @@ r3_rnext:                           ; (DL is free until it is set)
 .ar%1:
     cmp ax, cx
     jge .s%1
-    push si                         ; the clamped x0 and x1 index the tables
-    push bx                         ; as the edges do in the free core, the
-    xchg ax, si                     ; edges kept on the stack until the row
-    mov bx, cx                      ; is drawn
-    xor ch, ch
- %else
+    mov di, cx                      ; the clamped x0 and x1 index the tables
+    mov cl, [r3_rbB + di]           ; through DI, the edges left as they are:
+  %if %3                            ; CL = the last byte less one, CH its
+    mov ch, [r3_rmN + di]           ; bits drawn (WHITE) or kept, to the
+  %else                             ; row's end; AH the first's, AL the
+    mov ch, [r3_rmB + di]           ; first byte and DI it as a word
+  %endif                            ; (r3_lb, by x0 x 2)
+    xchg ax, di
+  %if %3
+    mov ah, [r3_lmN + di]
+  %else
+    mov ah, [r3_lmB + di]
+  %endif
+    mov al, [r3_lbB + di]
+    shl di, 1
+    mov di, [r3_lb + di]
+    sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
+ %else                              ; SF one
     cmp si, bx                      ; (no clamp: the edges index the tables)
     jge .s%1
- %endif
     mov al, [r3_lbB + si]           ; AL = the first byte
     mov cl, [r3_rbB + bx]           ; CL = the last byte less one (CH = 0)
     sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
     cbw                             ; SF one (CBW, XCHG, LEA and MOV keep
     xchg ax, di                     ; the flags)
+ %endif
  %if R3_HC
     lea di, [bp + di]               ; DI = the first byte (BP = the row's)
  %else
@@ -2491,18 +2515,28 @@ r3_rnext:                           ; (DL is free until it is set)
 .lb%1:                              ; offset less the segment's end, the end
  %endif                             ; PATCHED here (r3p_seg)
  %if %3                             ; WHITE (every pattern byte FFh): an end
-    mov ah, [r3_lmN + si]           ; byte ORs its DRAWN bits, one RMW
+  %if %2 == 0                       ; byte ORs its DRAWN bits, one RMW
+    mov ah, [r3_lmN + si]
+  %endif
     jz .w2%1
     js .o%1
     or [es:di], ah
     inc di
+  %if %2
+    mov ah, ch                      ; AH = the last byte's bits drawn, CH = 0
+    mov ch, 0
+  %endif
     mov al, 0FFh
     rep stosb                       ; (leaves CX = 0)
+  %if %2 == 0
     mov ah, [r3_rmN + bx]           ; AH = the last byte's bits drawn
+  %endif
 .t%1:
     or [es:di], ah
  %else
+  %if %2 == 0
     mov ah, [r3_lmB + si]           ; AH = the first byte's bits kept
+  %endif
     jz .w2%1                        ; (two bytes: a word)
     js .o%1                         ; (one byte)
     mov al, [es:di]
@@ -2512,10 +2546,16 @@ r3_rnext:                           ; (DL is free until it is set)
 .xb%1:
     xor al, 0
     stosb
+  %if %2
+    mov ah, ch                      ; AH = the last byte's bits kept, CH = 0
+    mov ch, 0                       ; for the middle
+  %endif
 .xc%1:
     mov al, 0
     rep stosb                       ; (leaves CX = 0)
+  %if %2 == 0
     mov ah, [r3_rmB + bx]           ; AH = the last byte's bits kept
+  %endif
 .t%1:
     mov al, [es:di]
 .xd%1:
@@ -2526,10 +2566,6 @@ r3_rnext:                           ; (DL is free until it is set)
     stosb
  %endif
 .q%1:
- %if %2
-    pop bx
-    pop si
- %endif
 .s%1:
     add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext):
 .lf%1:                              ; its whole pixels a SIGNED BYTE (the slope's
