@@ -580,6 +580,8 @@ nv_flane:
     mov cl, 4                       ; the (jn >> 4)th - s + (jt >> 4) under
     shr ax, cl                      ; jn >> 4, so the last ones pass the ship
     add ax, si                      ; by the lane's end
+    cmp ax, RG_LANE_SQ - 1          ; THE ENTRANCE (18.25.5): none before
+    jb .nx                          ; the far one of the lane's first tick
     mov dx, [NV + NVB_JN]
     shr dx, cl
     cmp ax, dx

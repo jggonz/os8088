@@ -309,7 +309,8 @@ def lane_scenes():
     """REGULUS-SPEC 18.20 (Wave G6): THE TUNNEL - the marker packets
     rrgal.lane_packet makes (rrnav.asm nv_flane writes the same), with the
     lane's dust (LANE_NDUST, RRSC_MOVE LANE_MOVE): a lane of map length 19
-    (224 ticks, 18.25) frame by frame through its start, its middle, the
+    (224 ticks, 18.25) frame by frame through its start (the ENTRANCE, 18.25.5:
+    one square at the far end, the next at jt 16 and 32), its middle, the
     MOUTH (no square born after the 14th: the last ones flying past) and its
     last quarter (the bend straightening, the glare on the nose), and ticks
     of a long one (127: 328 ticks); then out of the lane, the markers gone."""
@@ -320,7 +321,7 @@ def lane_scenes():
         return dict(copy.deepcopy(sc0), navx={"markers": G_.lane_packet(jt, jn, g)},
                     motion={"move": G_.LANE_MOVE}, CONT=cont)
     jn = G_.lane_ticks(19)
-    for k, jt in enumerate(list(range(0, 12, 2)) + [60, 61, 62, 112, 113, 120, 150, 170, 190,
+    for k, jt in enumerate(list(range(0, 12, 2)) + [16, 32, 60, 61, 62, 112, 113, 120, 150, 170, 190,
                                                        200, 208, 214, 218, 222, 223]):
         out.append(("LN %d/%d" % (jt, jn), lane(jt, jn, k > 0)))
     jn = G_.lane_ticks(127)

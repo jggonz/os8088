@@ -9178,6 +9178,9 @@ exactly `rrgal.lane_packet(jt, jn, g)`:
 - THE MOUTH (18.25.2): square `s` is left out when `s + (jt >> 4)` >=
   `jn >> 4` - none is born after the (`jn >> 4`)th, so the last ones pass
   the ship by the lane's end and it flies out of the tunnel's mouth;
+- THE ENTRANCE (18.25.5): ... and when `s + (jt >> 4)` < `LANE_SQ - 1`
+  - none before the farthest of the lane's first tick, so the tunnel
+  begins as one square at the far end and comes toward and past the ship;
 - last, the GLARE at `(w // 2 + bx, h // 2 + by)`, half 1, `INK_GLARE`.
 
 At most 8 markers (7 and the glare), the packet's limit, written straight
@@ -10142,3 +10145,53 @@ arm); FLT as assembled (unicorn) cuts at `fl_tick`'s end and not in
 `fl_rec`, red with the `call fl_fresh` a NOP. `regulus-lane`'s replay now
 names the cause instead of raising, and `regulus-gal-map`'s ring check
 reads the ring across a cut (a fresh segment between its two reads).
+
+#### 18.25.5 The tunnel's entrance
+
+*"After they fly through the gate, make the squares start appearing far
+away at first, then fly through. Aka, a clean 'entrance' and 'exit', with
+the goal of a seamless full experience."* The mouth's mirror (18.25.2):
+`rrgal.lane_packet` and NAV's `nv_flane` draw no square whose identity
+`s + (jt >> 4)` is under **`LANE_SQ - 1`** (6) - the farthest square of
+the lane's first tick. So the lane's first frame holds that one square at
+the far end and the glare; the next is born at the far end at tick 16,
+the next at 32, each coming toward and past the ship; the tunnel is full
+(seven squares) only while both ends are out of sight, and empties at the
+mouth as before. Identities 6 to `(jn >> 4) - 1` are drawn: seven on the
+shortest lane (218 ticks: 6..12, full for one 16-tick slot at its middle),
+fourteen on the longest (328: 6..19). The bend, the glare, the nesting
+proof (`lanecheck`: removing squares keeps the rest nested) and the
+generation's slices are unchanged; drawing only, no `RR_SIMVER`.
+
+**Bytes**: `nv_flane` 486 -> **494 (+8)**: `cmp ax, LANE_SQ - 1` and its
+branch.
+
+**Measured** (`rrbench lane`, the 224-tick lane; k cycles mean / worst
+tenth / worst frame; 18.25.2's in brackets): the tunnel while the system
+is made - its first 31 frames, where the entrance is - Hercules
+115/153/158 (193/231/237), CGA 129/174/186 (246/283/296), VGA 119/156/162
+(176/198/200); the tunnel after it Hercules 147/188/203 (157/198/205), CGA
+187/249/266 (200/261/277), VGA 139/199/229 (142/187/221); the arrival and
+the drop-out as before. The lane's first frame: 121k, 186k, 111k.
+
+**Tests**: `regulus-lane-exact`: every lane frame of three lanes on three
+adapters equals `lane_packet` under unicorn; red arm: the entrance's
+branch made to draw (`jnb` over the `jmp` made `jmp`) parts a FRAME.
+`rrexact`'s lane scenes add jt 16 and 32 (the first two squares born) - 33
+tunnel packets, EXACT on CGA.
+
+**One gate, no enemy** (asked, not built): the simulation already keeps an
+enemy and a gate (or a station) out of one area in a run. An enemy is made
+in a run only by an INTERCEPTION, inside a jump (`nav_tick`'s `NM_JUMP`:
+`spawn_record`), and a jump has already left the local object behind
+(`depart`: `lkind` 0, `here` 0FFh) - so the fight is in open space. Every
+way out of that area to a gate or station is a jump or a lane, and both
+begin with `depart`, which despawns the enemy (`rrsim.despawn`); a jump in
+contact is refused inside `ESCAPE_HU` and otherwise takes the long spool,
+then departs. A lane is entered only from `NM_AREA` at a gate (the ring is
+the gate's local object), which no enemy reaches. So "a gate flown through
+with an enemy present" is unreachable in the shipped game. The exceptions
+are HOSTS: `EVT_SPAWN` is written only by a test host (17.14: `rrsim.py
+system`'s recordings fight beside the station; `reguluscockpit` pins a
+gunship), and a Skirmish's `RRSN_AREA` station is a backdrop scenario with
+no gates.

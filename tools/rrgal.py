@@ -1570,7 +1570,10 @@ def lane_packet(jt, jn, g):
     square's identity is s + (jt >> 4) (one is born at the far end every 16
     ticks), and none past (jn >> 4) - 1 is drawn - the last ones born pass
     the ship by the lane's end, so the ship flies out of the tunnel's mouth
-    rather than squares ahead vanishing at the arrival. rrnav.asm nv_flane
+    rather than squares ahead vanishing at the arrival. THE ENTRANCE
+    (18.25.5), its mirror: none before the (LANE_SQ - 1)th, the farthest
+    of the lane's first tick - the tunnel begins as one square at the far
+    end and comes toward and past the ship. rrnav.asm nv_flane
     equals it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
     w, h = g['w'], g['h']
     hmax = h // 2 - 2
@@ -1583,8 +1586,8 @@ def lane_packet(jt, jn, g):
     out = []
     last = jn >> 4                      # (the mouth: no square born after)
     for s in range(LANE_SQ):
-        if s + (jt >> 4) >= last:
-            continue
+        if s + (jt >> 4) >= last or s + (jt >> 4) < LANE_SQ - 1:
+            continue                    # (the ENTRANCE: none before the far one)
         u = ((s + 1) << 8) - ph
         half = (LANE_FAR_HALF << 8) * LANE_SQ // u
         if half > hmax or half < 2:

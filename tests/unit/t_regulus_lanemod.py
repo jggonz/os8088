@@ -472,6 +472,18 @@ def main():
               "if not, the refusal is checked by nothing")
         if r:
             print("t_regulus_lanemod: red arm (refusal): tick %d: %s" % (r[0], r[1][:90]))
+    pat = bytes([0x83, 0xF8, G.LANE_SQ - 1, 0x73, 0x03, 0xE9])  # cmp ax, 6; jb .nx (jnb +3; jmp)
+    at = [i for i in range(len(img) - 6) if img[i:i + 6] == pat]
+    if check(len(at) == 1, "nv_flane's ENTRANCE (cmp ax, LANE_SQ - 1; jb) is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 3] = 0xEB                   # always over the jmp: drawn
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FRAME" in r[1],
+              "RED ARM: squares before the entrance (18.25.5) drawn part a FRAME",
+              "if not, the entrance is checked by nothing")
+        if r:
+            print("t_regulus_lanemod: red arm (entrance): tick %d: %s" % (r[0], r[1][:90]))
     pat = bytes([0xD3, 0xEA, 0x39, 0xD0, 0x72])  # shr dx, cl; cmp ax, dx; jae .nx
     at = [i for i in range(len(img) - 5) if img[i:i + 5] == pat]
     if check(len(at) == 1, "nv_flane's MOUTH (cmp ax, dx; jae .nx) is in rrnav.bin once",

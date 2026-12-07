@@ -249,6 +249,13 @@ it is verified. None is ticked: nothing is built.
   recordings regenerated; the tunnel frames measured on all three
   adapters, the first frame after the tunnel 338k -> 277k on CGA; the
   `lane` song to each lane's end (`regulus-lane`).*
+- [x] **G-S19 The tunnel's entrance** (the owner, 2026-12-07: "make the
+  squares start appearing far away at first, then fly through. Aka, a
+  clean 'entrance' and 'exit'"). The lane begins with one square at the
+  far end; the tunnel comes toward and past the ship and ends at its mouth.
+  *SPEC 18.25.5: `nv_flane` +8 bytes equal to `lane_packet`
+  (`regulus-lane-exact`, red), rrexact re-pinned; the first tunnel frames
+  cheaper on all three adapters; an end-to-end video per adapter.*
 - [x] **G-S18 No taunt at a system's door** (the owner, 2026-12-07: "Upon
   entering a system, a Taunt is shown before anything else"). Entering a
   system with no enemy - NEW RUN, CONTINUE, a lane's arrival, an
