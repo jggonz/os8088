@@ -806,15 +806,15 @@ vid_text:
     cmp byte [vp_tsh], 0
     jne .sp
     call vp_latch                   ; ALL FOUR PLANES AT ONCE (N8): the
-    mov cx, 8                       ; set/reset's ink where the glyph's bits
-.r:                                 ; are, the latches' paper elsewhere - a
+%assign vp_k 0                      ; set/reset's ink where the glyph's bits
+%rep 8                              ; are, the latches' paper elsewhere - a
     lodsb                           ; write a row, not four, and no plane
-    mov ah, al                      ; switched (REGULUS-SPEC 17.9.4)
-    mov al, 8
-    out dx, ax
-    mov [es:di], al
-    add di, VP_STRIDE
-    loop .r
+    mov ah, al                      ; switched (REGULUS-SPEC 17.9.4); the
+    mov al, 8                       ; eight rows unrolled, each its own
+    out dx, ax                      ; displacement down the cell
+    mov [es:di + vp_k], al
+ %assign vp_k vp_k + VP_STRIDE
+%endrep
     pop di
     pop bx
     pop si
