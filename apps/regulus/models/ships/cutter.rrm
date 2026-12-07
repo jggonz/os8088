@@ -1,0 +1,62 @@
+# cutter.rrm - the CUTTER: a pirate enemy (REGULUS-SHIPS-PLAN 3.5; REGULUS-SHIPS-ART).
+# ship: enemy CUTTER | pirate cutter: a low dark dart under a tall red shark fin
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a SHARK FIN: the only hull taller than it is wide from behind -
+# a low, dark, diamond-section dart with one tall red blade standing on
+# its back and two short swept-back steel blades low at the stern. Pirate
+# colours (the Dart's and Pincer's: dark and red). Never a player class.
+model cutter
+
+level near
+hull body
+v nose 0 0 15
+vm s 5 0 -6
+v t 0 4 -12
+v b 0 -3 -12
+auto steel
+paintm dark nose s.r b
+paintm glow s.r t b
+
+hull fin
+v f1 0 3 -1
+v f2 0 13 -12
+v f3 0 5 -11
+f red f1 f3 f2
+f red f1 f2 f3
+
+hull blade.r
+v r1.r 5 0 -6
+v r2.r 4 1 -12
+v r3.r 4 -1 -12
+v r4.r 13 -2 -14
+auto steel
+paint dark r1.r r3.r r4.r
+paint glow r2.r r3.r r4.r
+hullm blade.l
+
+level mid
+hull body
+v nose 0 0 15
+vm s 5 0 -6
+v t 0 4 -12
+v b 0 -3 -12
+auto steel
+paintm dark nose s.r b
+paintm glow s.r t b
+
+hull fin
+v f1 0 3 -1
+v f2 0 13 -12
+v f3 0 5 -11
+f red f1 f3 f2
+f red f1 f2 f3
+
+level far
+hull body
+v nose 0 0 15
+vm s 8 -1 -10
+v t 0 12 -13
+v b 0 -2 -12
+auto red
+paintm dark nose s.r b
+paintm glow s.r t b

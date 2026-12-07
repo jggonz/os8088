@@ -1,0 +1,162 @@
+# Regulus Run ship art: the flyable hulls, the enemy hulls and the hold outlines
+
+Status: **models authored and proved; NOTHING WIRED** (2026-12-07, wave
+H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S25). The
+`.rrm` sources are in `apps/regulus/models/ships/` (and `ships/sketch/`
+for the two classes only sketched). No model id, no PROPS row, no part,
+no table names them yet: the wiring is another wave's. They are outside
+`models/` (which `t_regulus_model` holds equal to `RRMDL_*`) and outside
+`models/props/` (which `rrmodel.py props` packs whole), so the build and
+its gates do not see them. `rrmodel.py --selfcheck` compiles and proves
+them with the shipped models and props; `rrshipart.py --selfcheck` holds
+them to the flyable ships' budgets and the station's ceiling, and proves
+the hold masks inside the outlines.
+
+The class names are the owner's (2026-12-07): WREN, KITE, CORSAIR,
+MASTIFF, PILGRIM and ATLAS. REGULUS-SHIPS-PLAN 3.1 still calls three of
+them HALBERD, DROVER and CARAVEL.
+
+## 1. The hulls
+
+Counts are hulls/faces/vertices/edges per level. **Cost** is the props'
+rule (REGULUS-PROPS 1: `19k + faces drawn x 5k + rows x 430`), at 1 km
+over the 48 poses, in thousands of cycles, mean/worst. The ceiling is the
+built-in station's worst pose at the dock: about 160k on CGA (229k on
+Hercules, 173k on VGA; REGULUS-SPEC 17.9.4-17.9.5). The budget is the
+existing flyable ships': at most 18 near faces (the corvette's) and 30
+edges (rrmodel's hard limits are 24/12/6 faces, 20 vertices, 32 edges).
+
+| model | role | near | mid | far | radius | bytes | CGA | Herc | VGA | worst / ceiling (CGA) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **wren** | WREN, the starter (new) | 4/18/20/30 | 3/10/14/18 | 1/6/8/12 | 15 | 643 | 92/107 | 114/139 | 92/107 | 67% |
+| **pilgrim** | PILGRIM, cargo runner (new) | 4/18/20/30 | 2/10/12/18 | 1/6/8/12 | 18 | 624 | 97/134 | 123/174 | 97/134 | 83% |
+| **atlas** | ATLAS, freighter (new) | 3/16/20/30 | 2/12/16/24 | 1/6/8/12 | 20 | 627 | 88/109 | 110/138 | 88/109 | 68% |
+| **cutter** | enemy: pirate cutter | 4/16/16/24 | 2/8/8/12 | 1/6/5/9 | 20 | 529 | 90/115 | 112/148 | 90/115 | 72% |
+| **picket** | enemy: drone interceptor | 4/14/18/24 | 4/12/17/21 | 1/4/4/6 | 16 | 605 | 79/93 | 100/121 | 79/93 | 58% |
+| **frigate** | enemy: lane-guard patrol frigate | 4/18/20/30 | 3/10/14/18 | 1/4/4/6 | 21 | 603 | 103/127 | 131/172 | 103/127 | 79% |
+| lantern | SKETCH: sensor scout | 4/16/18/28 | 2/8/14/18 | 1/6/8/12 | 18 | 592 | 88/109 | 111/138 | 88/109 | 68% |
+| magpie | SKETCH: salvager | 3/14/16/24 | 2/10/12/18 | 1/6/8/12 | 16 | 547 | 78/106 | 99/144 | 78/106 | 66% |
+| raider | KITE (R3D's own, unchanged) | 3/16/14/24 | 3/12/12/18 | 1/6/5/9 | 17 | 571 | 91/116 | 114/144 | 91/116 | 73% |
+| fighter | CORSAIR (R3D's own, unchanged) | 3/17/13/26 | 3/12/12/18 | 1/5/5/8 | 19 | 574 | 103/126 | 133/169 | 103/126 | 79% |
+| gunship | MASTIFF (R3D's own, unchanged) | 3/16/20/30 | 3/12/16/22 | 1/6/8/12 | 20 | 636 | 111/149 | 148/218 | 111/149 | 93% |
+| corvette | prop 28 (judged below) | 4/18/20/30 | 2/10/12/18 | 1/5/6/9 | 18 | 604 | 95/134 | 119/173 | 95/134 | 83% |
+| freighter | prop 26 (judged below) | 3/14/20/30 | 2/10/14/21 | 1/6/8/12 | 16 | 572 | 81/101 | 101/128 | 81/101 | 63% |
+
+Every new hull is under the gunship's worst on every adapter and under the
+station's ceiling; every blob fits R3D's 1KB guest slot.
+
+What each is meant to read as (the source's own comment says more):
+
+- **WREN**: a STUB. The smallest flyable hull: a blunt box with a glass
+  front and a glass canopy, one fat engine filling the stern, two short
+  straight wings with bent-down tips. Scrappy: the starboard wing is a red
+  replacement panel, the port one bare grey - the only odd-painted ship.
+- **PILGRIM**: a PICKUP. A fighter's glass nose on a square cargo box with
+  red flanks, two engine pods slung out wide past the stern.
+- **ATLAS**: a BARGE. The widest hull: a full-width slab with red flanks, a
+  bridge tower standing on its stern whose back is the engine, a small
+  glass nose. From above a near-rectangle, which is what a 28-32 cell hold
+  wants.
+- **CUTTER** (pirate): a SHARK FIN. A low dark diamond-section dart under
+  one tall red blade, two short swept steel blades at the stern. The only
+  hull taller than wide from behind.
+- **PICKET** (automated interceptor): a Y. A small steel core with a red
+  sensor eye for a nose, no glass, and three violet vanes radiating up,
+  down-left and down-right: a three-pointed star head-on and from behind.
+- **FRIGATE** (lane guard): a long violet spine the full length of the
+  lattice, a dark bridge tower, broad wings swept out and down at the
+  STERN - widest behind, where the corvette is widest in front.
+
+## 2. Corvette and freighter as flyable classes: replaced
+
+A flyable class is seen from behind and all round at fight ranges (and
+as an enemy, once the classes fly as enemies). Judged off their sheets
+(`turnaround_corvette.png`, `turnaround_freighter.png`):
+
+- **corvette -> not PILGRIM.** It reads as a WARSHIP: violet/guard
+  colours, a red hammerhead prow and two nacelles. From the rear
+  three-quarter it is a grey tube with a yellow end, the hammerhead
+  nearly gone. Nothing in it says cargo. It is a good guard enemy as it
+  is; PILGRIM gets its own hull (`pilgrim.rrm`).
+- **freighter -> not ATLAS.** It does read as a trader, but it is radius
+  16 - smaller on the lattice than the Mastiff (20), since every ship
+  shares one range scale (REGULUS-PROPS 4) - and from behind it is one
+  grey box with an orange end. The largest-cargo class should be the
+  bulkiest ship flying, and its plan view should hold the biggest hold.
+  ATLAS gets its own hull (`atlas.rrm`, radius 20, full lattice width).
+  The prop stays what it was: civil traffic.
+
+## 3. The hold outlines and masks
+
+`tools/rrshipart.py outline` turns each class's near level into its plan
+view (each convex hull's plan is a convex polygon; the outline is their
+union, nose right) and lays the hold over it:
+
+- **The plan's contract** (REGULUS-SHIPS-PLAN 4.3): integer polygons in a
+  64 x 32 lattice, at most 48 segments (the six use 10-13). But a 2:1
+  lattice scaled to the cockpit's grid area stretches a hull by 35% on CGA
+  and 55% on Hercules, because the areas are not 2:1 physically. So the
+  tool also emits, **per adapter, polygons in the grid area's own pixels**
+  with the pixel aspect corrected and clipped to the area, and the 1-bit
+  mask they fill. Recommendation for H0: store per-adapter polygons, or a
+  lattice in physical units, rather than one 64 x 32 lattice.
+- **The grid area** is the concept art's cockpit layout A: 185 x 104 on
+  CGA and VGA, 320 x 160 on Hercules.
+- **A legible cell** is 24 x 18 inside a one-pixel frame (three 8x8 glyphs
+  across; an 8x8 icon over a small-font label: the concept's 7 x 4 cell).
+- **The mask** is the class's cells on the 8 x 4 lattice (bit row x 8 +
+  col) as a sub-lattice from (0, 0). The tool picks the largest pitch and
+  least zoom (the hull scaled up behind its hold and clipped by the area,
+  as the concept's freighter is) where every cell is at least 80% inside
+  the outline on CGA, then proves a layout exists on Hercules and VGA too.
+
+| class | lattice | cells | mask dd | 8 x 4 rows | CGA/VGA layout | Hercules layout |
+|---|---|---|---|---|---|---|
+| WREN | 3 x 2 | 6 | `00000707h` | `###.....` x2 | zoom 1.60, cells 32x29 | zoom 1.60, 64x45 |
+| KITE | 2 x 2 | 3 | `00000103h` | `##......`, `#.......` | 1.60, 32x29 | 1.60, 64x45 |
+| CORSAIR | 2 x 2 | 4 | `00000303h` | `##......` x2 | 1.60, 28x25 | 1.60, 56x39 |
+| MASTIFF | 3 x 2 | 6 | `00000707h` | `###.....` x2 | 1.55, 32x29 | 1.55, 64x45 |
+| PILGRIM | 6 x 3 | 16 | `001F3F1Fh` | `#####...`, `######..`, `#####...` | 1.50, 27x30 | 1.60, 47x47 |
+| ATLAS | 7 x 4 | 28 | `7F7F7F7Fh` | `#######.` x4 | 1.90, 25x20 | 1.50, 36x31 |
+
+**The largest legible lattice per adapter:**
+
+- **CGA and VGA: 7 x 5** (35 cells at 25 x 19, the hull zoomed 2.05). Inside the plan's 8 x
+  4 format that is **7 x 4 = 28**: eight columns of 24-pixel cells need
+  201 pixels and the area is 185. So **ATLAS's 32 does not fit CGA's
+  viewscreen legibly**; its mask is 28 here. Either the status column
+  gives up 16 pixels (two glyph columns), or ATLAS's 29th-32nd cells go to
+  the full-screen inventory only.
+- **Hercules: 12 x 8**; inside the format, **8 x 4 = 32**, cells 31 x 31 (hull zoom
+  1.50). `holds_herc.png` shows ATLAS at 8 x 4.
+
+## 4. The existing three, now they are named classes
+
+- **KITE (raider)**: fits. A crab-like pincer from above is a fine fast
+  ship; its two claws make the hold awkward (three cells in an L). If the
+  KITE should look FAST, the claws could sweep back instead of forward.
+- **CORSAIR (fighter)**: fits; the bow-tie delta reads as the fighter.
+  Its plan view is the narrowest at the hold, so its 4 cells are the
+  smallest (28 x 25 on CGA).
+- **MASTIFF (gunship)**: fits as the heavy. Its worst pose is 93% of the
+  ceiling on CGA and 218k on Hercules, the dearest flyable hull; the mid
+  level's flat plate vanishes edge-on. If anything is trimmed, trim here.
+- **A colour clash**: the KITE and CORSAIR wear pirate colours (red/dark,
+  REGULUS-PROPS 3). Fine while they are also the enemies; once the player
+  flies them among pirates, a player livery (steel and glass, as WREN,
+  PILGRIM and ATLAS wear) would tell friend from foe.
+
+## 5. Regenerate
+
+```
+python3 tools/rrshipart.py --selfcheck          # proofs, budgets, ceiling, masks
+python3 tools/rrshipart.py report               # section 1's table
+python3 tools/rrshipart.py outline              # masks and polygons, per adapter
+python3 tools/rrshipart.py sheets --out DIR     # a turnaround sheet a model
+python3 tools/rrshipart.py lineup --out DIR     # every hull at one scale
+python3 tools/rrshipart.py holds --out DIR [--font F]   # the outlines with masks
+```
+
+`--font` takes any 2KB 8x8 font to label the cells; without one the cells
+are framed only. The pictures of 2026-12-07 were kept in the session's
+scratch, not the tree.

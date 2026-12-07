@@ -1,0 +1,84 @@
+# wren.rrm - the WREN: the starter (REGULUS-SHIPS-PLAN 3.1; REGULUS-SHIPS-ART).
+# ship: player WREN | small, scrappy all-rounder: a stubby box, a fat engine, short bent wings
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a STUB: the smallest flyable hull, a blunt box with a glass
+# front, one fat orange engine filling its stern, and two short straight
+# wings whose tips bend down. Scrappy: the port wing is bare steel, the
+# starboard one a red replacement panel - the only odd-painted ship.
+model wren
+
+level near
+hull body
+vm fu 3 2 9
+vm fd 3 -2 9
+vm ru 5 4 -9
+vm rd 5 -3 -9
+auto hull
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+paint steel fu.r fu.l ru.r ru.l
+
+hull wing.r
+v wf.r 4 0 0
+v wu.r 5 2 -7
+v wd.r 5 -2 -7
+v wt.r 12 -5 -6
+auto red
+paint dark wf.r wd.r wt.r
+paint steel wu.r wd.r wt.r
+
+hull wing.l
+v wf.l -4 0 0
+v wu.l -5 2 -7
+v wd.l -5 -2 -7
+v wt.l -12 -5 -6
+auto hull
+paint dark wf.l wd.l wt.l
+paint steel wu.l wd.l wt.l
+
+hull canopy
+vm cb 2 3 0
+v cr 0 4 -9
+v ca 0 6 -5
+auto hull
+paint glass cb.r cb.l ca
+paint night cb.r cb.l cr
+
+level mid
+hull body
+vm fu 3 2 9
+vm fd 3 -2 9
+vm ru 5 4 -9
+vm rd 5 -3 -9
+auto hull
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+paint steel fu.r fu.l ru.r ru.l
+
+hull wing.r
+v wf.r 4 0 0
+v wd.r 5 -2 -7
+v wt.r 12 -5 -6
+f red wf.r wt.r wd.r
+f dark wf.r wd.r wt.r
+
+hull wing.l
+v wf.l -4 0 0
+v wd.l -5 -2 -7
+v wt.l -12 -5 -6
+f hull wf.l wd.l wt.l
+f dark wf.l wt.l wd.l
+
+level far
+hull body
+vm fu 3 2 9
+vm fd 3 -2 9
+vm ru 12 2 -8
+vm rd 12 -3 -8
+auto hull
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+paint red fu.r fd.r ru.r rd.r
