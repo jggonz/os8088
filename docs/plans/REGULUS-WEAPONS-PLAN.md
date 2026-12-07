@@ -7,7 +7,9 @@ owner's request the same day; **section 9 is the owner's PICK of sixteen
 weapons** and what it changes (the classes re-fitted, the gatling's dots,
 STATE re-laid, two more non-missiles); **section 10 is the owner's answers
 to the open questions** (eighteen weapons, the jammer's choice rule,
-ammunition for four fights, FUEL). Where a later section and an earlier one
+ammunition for four fights, FUEL); **section 11 is the owner's pick of the
+UTILITIES** (seventeen, the shield and plant upgrade path, the base 8 km
+scan). Where a later section and an earlier one
 differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
@@ -941,8 +943,9 @@ recordings keep flying every weapon.
 > cargo bay extender (for ships not completely full in the inv view
 > already). Then have the agent design some more useful items.
 
-As with the weapons this is a MENU: 24 candidates, the recommended eight
-marked `[x]`, and a role table so that any pick of about eight stays
+As with the weapons this is a MENU: 24 candidates. **The `[x]` marks are
+now the OWNER'S PICK (section 11)**; the eight first recommended were MANTLE,
+PORTCULLIS, GLEANER, PANNIER, THISTLE, TINKER, COURSER and FETCH. A role table follows the menu so that any pick stays
 balanced. Every number is **proposed**; the **host** figures in 8.6 were run
 for this section with `rrsim`/`rrship` from a scratch script (the host bot,
 or a passive player where survival is the question), changing no file.
@@ -959,29 +962,29 @@ tick; **key** = a key, a link field, an event, a HUD lamp and a timer
 | take | # | name | type line | mode | one line | engine | source |
 |---|---|---|---|---|---|---|---|
 | [x] | U1 | **MANTLE** | shield booster (owner) | ACTIVE | +40 shield at once for 160 energy, 15 s cooldown | key | buy |
-| [ ] | U2 | **BUCKLER** | shield regulator | PASSIVE | shields start recharging sooner (delay x5/8) | derive | buy |
-| [ ] | U3 | **CISTERN** | capacitor | PASSIVE | energy store +50% | derive | buy |
+| (moved: a shield part upgrade, 11.2) | U2 | **BUCKLER** | shield regulator | PASSIVE | shields start recharging sooner (delay x5/8) | derive | buy |
+| (moved: a plant part upgrade, 11.2) | U3 | **CISTERN** | capacitor | PASSIVE | energy store +50% | derive | buy |
 | [x] | U4 | **PORTCULLIS** | jump jammer (owner) | ACTIVE toggle | while on, no ship inside its reach can jump - nor can you; a runner turns to fight or runs out of reach (10.2) | key + tick | buy, tier 2+ |
 | [ ] | U5 | **SNARE** | drive fouler | AUTO | an enemy's escape takes twice as long to spool | tick | loot |
 | [x] | U6 | **GLEANER** | salvage arm (owner) | PASSIVE | salvage +25% (stacks with MAGPIE's +50%), pods taken in from twice as far | out | fit: MAGPIE; buy |
 | [x] | U7 | **PANNIER** | cargo bay extender (owner) | PASSIVE | +2 hold cells (+4 MAGPIE) where the hull has room | derive | buy |
-| [ ] | U8 | **PRIESTHOLE** | hidden hold cell | PASSIVE | one cell a breach cannot lose and a scan cannot see | out | loot |
-| [ ] | U9 | **WARHORN** | lure beacon | PASSIVE | more interceptions, one more loot draw a kill | out | buy |
-| [ ] | U10 | **HUSH** | signature damper | PASSIVE | fewer interceptions (x3/4) | out | buy |
-| [x] | U11 | **TINKER** | repair drone | AUTO | out of combat, mends 1 hull every 2 s, up to 75% | tick | buy |
-| [ ] | U12 | **HAUBERK** | ablative plating | PASSIVE | +40 hull that a station mends free | derive + out | buy |
-| [ ] | U13 | **GOVERNOR** | plant tuner | PASSIVE | routing goes all the way: SHD all to shields, WPN all to guns | tick | loot |
+| [x] | U8 | **PRIESTHOLE** | hidden hold cell | PASSIVE | one cell a breach cannot lose and a scan cannot see | out | loot |
+| [x] | U9 | **WARHORN** | lure beacon | PASSIVE | more interceptions, one more loot draw a kill | out | buy |
+| [x] | U10 | **HUSH** | signature damper | PASSIVE | fewer interceptions (x3/4) | out | buy |
+| [ ] | U11 | **TINKER** | repair drone | AUTO | out of combat, mends 1 hull every 2 s, up to 75% | tick | buy |
+| [x] | U12 | **HAUBERK** | ablative plating | PASSIVE | +40 hull that a station mends free | derive + out | buy |
+| [x] | U13 | **GOVERNOR** | plant tuner | PASSIVE | routing goes all the way: SHD all to shields, WPN all to guns | tick | loot |
 | [x] | U14 | **COURSER** | afterburner | HELD | x1.5 top speed while held, 3 energy a tick, no firing | key (input bit) + tick | fit: KITE; buy |
 | [ ] | U15 | **SPUR** | drive kicker | ACTIVE | the next escape spool in half the time, for 10% of the hull | key, NAV | buy |
 | [x] | U16 | **FETCH** | decoy projector | AUTO | your flares take every missile chasing you and last twice as long | tick | fit: LANTERN; buy |
 | [ ] | U17 | **CENSER** | lock smoke | AUTO | an enemy seeker takes three times as long to lock on you | tick | buy |
-| [ ] | U18 | **QUIVER** | flare rack | PASSIVE | +4 flares | derive | buy |
+| [x] | U18 | **QUIVER** | flare rack | PASSIVE | +4 flares | derive | buy |
 | [x] | U19 | **THISTLE** | flak / point defence (from the weapons menu; the owner's pick) | AUTO | shoots down a missile inside 1 km, and 1 damage to a ship inside 800 hu; LARGE hulls only (9.2) | tick | fit: PILGRIM, ATLAS; buy |
 | [ ] | U20 | **TALON** | tow beam (from the weapons menu) | ACTIVE | holds a ship near you to your speed for 3 s | key + tick | loot |
-| [ ] | U21 | **TUSK** | ram prow (from the weapons menu) | PASSIVE | a bump deals 30, and costs you half | tick | loot |
-| [ ] | U22 | **SQUIRE** | aim assist | PASSIVE | every hitscan weapon's targeting area +12 | derive | buy |
-| [ ] | U23 | **SPYGLASS** | long scanner | PASSIVE | an enemy's scan shows its weapons, hull and shields, at 8 km | out | buy |
-| [ ] | U24 | **REPRIEVE** | last-chance jump | AUTO, one use | the first time the hull reaches 0, it is 1 and you are out | tick | loot (rare) |
+| [x] | U21 | **TUSK** | ram prow (from the weapons menu) | PASSIVE | a bump deals 30, and costs you half | tick | loot |
+| [x] | U22 | **SQUIRE** | aim assist | PASSIVE | every hitscan weapon's targeting area +12 | derive | buy |
+| (replaced by MASTHEAD, 11.4) | U23 | **SPYGLASS** | long scanner | PASSIVE | an enemy's scan shows its weapons, hull and shields, at 8 km | out | buy |
+| [x] | U24 | **REPRIEVE** | last-chance jump | AUTO, one use | the first time the hull reaches 0, it is 1 and you are out | tick | loot (rare) |
 
 **Picking a set that stays balanced, whichever eight.** One of each row:
 
@@ -992,7 +995,7 @@ tick; **key** = a key, a link field, an event, a HUD lamp and a timer
 | answer MISSILES | THISTLE, FETCH, CENSER, QUIVER | the hulls that cannot dodge |
 | MOVE or leave | COURSER, SPUR, HUSH | the KITE's and LANTERN's avoidance; any hull's way out |
 | EARN | GLEANER, PANNIER, PRIESTHOLE, WARHORN | the run's economy (salvage, cargo, loot) |
-| MEND between fights | TINKER, HAUBERK | hull costs credits (SPEC 19.5); a drone is a choice to pay in a slot instead |
+| MEND between fights | HAUBERK (TINKER not taken, 11.1: hull is mended at a station, for credits) | hull costs credits (SPEC 19.5) |
 | (optional) HIT HARDER | SQUIRE, GOVERNOR, TUSK | fighters that want more from their guns |
 
 **Not offered** (the machine or the design refuses): a cloak (the enemy's
@@ -1326,7 +1329,7 @@ with the PANNIER's cells, CORSAIR 177 -> 153, MASTIFF 192 -> 177, LANTERN
   kinds behind `putil` 0 = none (today's rule).
 - **A3u, beside A3**: the TICK and KEY utilities in FLT - MANTLE,
   PORTCULLIS with the cornered rule (FLT's `decide`) and NAV's jam, THISTLE
-  as AUTO, TINKER, FETCH, COURSER and its input bit, whichever the owner
+  as AUTO, FETCH, COURSER and its input bit (TINKER not taken), whichever the owner
   picked; VID's two lamps. Rows: `regulusflight`, `regulusframe`,
   `regulus-route` (the lamps on three adapters), `regulusnavkeys` (U, V, B).
 - **A4 carries the rest with the weapons' mods**: the PARTS screen fits a
@@ -1359,7 +1362,7 @@ one of the two moves to a topic (Q7).
 ### 8.8 Open questions for the owner (utilities)
 
 *Q-U2, Q-U3 and Q-U7 were answered in section 10 (10.2, 10.5); Q-U1 (which
-utilities) is still open.*
+utilities) in section 11.*
 
 - **Q-U1 Which utilities?** Recommend the eight marked: the owner's four
   (MANTLE, PORTCULLIS, GLEANER, PANNIER), THISTLE, TINKER, COURSER and
@@ -2080,3 +2083,257 @@ SCR + the reload ~60, + fuel's NOTE ~20. STN + REARM/REFUEL ~300.
 - **Q-W8 ARBALEST's pierce by draw** (`draw x 2`, to 128) as the role's
   non-missile armour answer.
 - **Q-W9 The jammer's reach** (3 km) and the runner's 9/8 speed rule.
+
+---
+
+## 11. Decided by the owner (2026-12-07): the utilities
+
+The owner's pick, by section 8's row numbers, in their words:
+
+> Utilities: 1 (2/3 will be shield upgrade options, so a utility would be a
+> boost on top of that; possible, but not for now),
+> 4/6/7/8/9/10/12/13/14/16/18/19 (or this can be a weapon slot, it is dmg),
+> 21 (Also could be a weapon instead, and no damage to you if you have
+> shields up still), 22 (will also be something you can upgrade a limited
+> amount at a station on any weapon that needs it, but this can stack), no
+> 23 - we should be able to scan at 8km anyway, because that is the time you
+> have to choose how to engage before they get close - but we can have a
+> 'galaxy scan +1' instead that stacks with the ship's special ability, 24
+
+### 11.1 The pick, checked against the menu
+
+Every number maps to the row the coordinator named; none differs:
+
+| row | utility | | row | utility |
+|---|---|---|---|---|
+| U1 | MANTLE | | U14 | COURSER |
+| U4 | PORTCULLIS | | U16 | FETCH |
+| U6 | GLEANER | | U18 | QUIVER |
+| U7 | PANNIER | | U19 | THISTLE |
+| U8 | PRIESTHOLE | | U21 | TUSK |
+| U9 | WARHORN | | U22 | SQUIRE |
+| U10 | HUSH | | U24 | REPRIEVE |
+| U12 | HAUBERK | | | |
+| U13 | GOVERNOR | | | |
+
+**Not taken** (kept in section 8 as offered; nothing depends on them):
+SNARE (U5), TINKER (U11), SPUR (U15), CENSER (U17), TALON (U20). TINKER was
+one of the eight first recommended: it is in no class's fit, and the
+hull-repair reasoning is the station's - **hull is mended at a station, for
+credits** (SPEC 19.5); HAUBERK's free-mended layer is the only exception.
+**Moved out of the menu**: BUCKLER (U2) and CISTERN (U3) become entries on
+the shield's and the plant's UPGRADE path (11.2). **Replaced**: SPYGLASS
+(U23) - its scan becomes every ship's (11.3) and MASTHEAD takes its row
+(11.4).
+
+**The final utility roster: seventeen.**
+
+| utility | mode | one line | source |
+|---|---|---|---|
+| MANTLE | ACTIVE (key) | +40 shield at once for 160 energy, 15 s cooldown - a boost on top of the shield's own upgrades | buy |
+| PORTCULLIS | ACTIVE toggle (key) | inside 3 km no runner can jump - nor can you; it turns or outranges (10.2) | buy, tier 2+ |
+| GLEANER | PASSIVE | salvage +25%, added to MAGPIE's +50%; pods from twice as far (with salvage) | fit MAGPIE; buy |
+| PANNIER | PASSIVE | +2 hold cells (+4 MAGPIE) where the hull has room (8.3) | buy |
+| PRIESTHOLE | PASSIVE | one cell a breach cannot lose and a scan cannot see | loot |
+| WARHORN | PASSIVE | more interceptions, one more loot draw a kill | buy |
+| HUSH | PASSIVE | interceptions x3/4 | buy |
+| HAUBERK | PASSIVE | +40 hull that a station mends free | buy |
+| GOVERNOR | PASSIVE | routing all the way: SHD all to shields, WPN all to guns | loot |
+| COURSER | HELD (key) | x1.5 top speed while held, 3 energy a tick, no firing | fit KITE, LANTERN; buy |
+| FETCH | AUTO | your flares take every missile chasing you, last twice as long | fit LANTERN; buy |
+| QUIVER | PASSIVE | +4 flares | buy |
+| THISTLE | AUTO | flak: a missile inside 1 km, 1 damage to a ship inside 800 hu; PILGRIM and ATLAS only (9.2) | fit PILGRIM, ATLAS; buy |
+| TUSK | PASSIVE | a ram prow: a bump deals 30; you take nothing while your shields hold (11.5) | loot |
+| SQUIRE | PASSIVE | every hitscan mount's aim area +12, stacking with the weapon's own FOCUS (11.6) | buy |
+| REPRIEVE | AUTO, one use | the first time the hull reaches 0, it is 1 and you are out | loot (rare) |
+| **MASTHEAD** (new, U23's row) | PASSIVE | +1 lane of galaxy scan reach, stacking with the class's `sensor` - arrives with the map-scan phase (11.4) | buy (once that phase lands) |
+
+**Slots and fits from the taken set** (8.1's counts stand; every default
+is in the pick):
+
+| class | slots | utilities fitted at the start |
+|---|---|---|
+| WREN | 1 | empty |
+| KITE | 1 | COURSER |
+| CORSAIR | 1 | empty |
+| MASTIFF | 1 | empty |
+| PILGRIM | 2 | THISTLE, empty |
+| ATLAS | 2 | THISTLE, empty (TUSK suits its 120 t: a loot find) |
+| LANTERN | 2 | FETCH, COURSER |
+| MAGPIE | 2 | GLEANER, empty (inert until salvage, Q-U6) |
+
+### 11.2 The shield and the plant: an upgrade path of their own
+
+The owner: BUCKLER and CISTERN "will be shield upgrade options, so a
+utility would be a boost on top of that". SPEC 19.3 already gives every ship
+a **SHIELD** part slot (5) and a **PLANT** part slot (2), each 0 (the
+class's stock) or a part id; `rrship.PARTS` has `SHIELD MK2` (+40
+`shield_max`) and `PLANT MK2` (+1 `plant`). The path makes those two parts
+UPGRADABLE as weapons are (section 4), so a ship's shield and power grow
+through the run without a utility slot:
+
+- **A part carries two MOD SLOTS**, as a fitted weapon does (4.1), one
+  byte each (stat, grade 1-3); the mods are items bought at stations and
+  found as loot, gated by tier as weapon mods are (4.4). The ship record
+  gains 4 bytes (two parts x two slots): 38 -> **42**.
+- **The SHIELD part's stats**: CAPACITY (`shield_max + 25 x g`), REGULATOR
+  (BUCKLER: `shield_delay x (8 - g) / 8`: recharge begins sooner). Each
+  stat touches one STAT field; armour stays the ARMOUR part's.
+- **The PLANT part's stats**: OUTPUT (`plant + 1` at grades 2 and 3; a
+  grade 1 is `+0`, so the routing's split moves only by whole units),
+  STORE (CISTERN: `energy_max x (8 + 2g) / 8`).
+- **The derivation** (19.3) folds, in order: the class preset, the part,
+  the part's two mods, then the load. MANTLE then adds its 40 ON TOP, at
+  once, up to that derived `shield_max` - "a boost on top of that".
+- **No tick time**: every term is a STAT field that exists (`shield_max`,
+  `shield_delay`, `plant`, `energy_max`); the PARTS screen (A4) fits them,
+  as it fits a weapon's mods. A "boost on top" in a utility slot (a second
+  MANTLE grade, a stacked regulator) is possible later and not now (the
+  owner).
+
+### 11.3 The scan at 8 km is every ship's
+
+The owner: *"we should be able to scan at 8km anyway, because that is the
+time you have to choose how to engage before they get close"*.
+
+**Today** (SPEC 17.12, 17.21, `rrnav.py`): an interceptor appears **10 km**
+out (`ENEMY_HU` 20,000 hu); S in contact opens `SCAN_FIGHT` in the CONSOLE
+form at ANY range, showing the enemy's CLASS entry (its text) with its HULL
+and SHIELD live - **no weapons**; the deep scan (`SCAN_DEEP`, the
+viewfinder) is for points of interest only. The scanner instrument shows
+the contact's bearing at any range. A missile LOCKS inside its weapon's
+`range` (LURCHER 4,096 hu, 2 km); FLINT reaches 2.5-2.8 km, LONGSHANKS 5 km.
+
+**Proposed: the base scan of an enemy, by range** (every ship; no item):
+
+| range | S shows (the CONSOLE form, `SCAN_FIGHT`) |
+|---|---|
+| beyond 8 km (16,000 hu: from the interception's 10 km to the 14.5 km fence) | `CONTACT`, its class name and its danger tier - enough to decide whether to stay |
+| **inside 8 km** | the full scan: class and pilot, tier, **both weapons by name** and rounds where they have them, its fitted utility (an enemy's passives), **hull and shields as percentages, live**, its cargo when it carries a pod |
+
+The 2 km between the interceptor's arrival and the 8 km line is the
+"choose how to engage" window the owner names (about 4 s at a raider's
+closing speed, longer for a slow one), and the full scan holds from there
+in. The weapon names need a small name table in SCR's image (eighteen
+names and seventeen utilities, about 300 bytes; not the resident TEXT part,
+whose 153 spare bytes cannot hold them) - which closes section 7's Q7. Cost:
+one compare of `range` with 16,000 at S; SCR's console form gains two lines.
+
+### 11.4 MASTHEAD: galaxy scan +1
+
+The owner: *"a 'galaxy scan +1' instead that stacks with the ship's special
+ability"*. **MASTHEAD** - *crow's nest* - PASSIVE: **+1 lane of galaxy scan
+reach**, ADDED to the class's `sensor` (LANTERN 2 -> 3; every other class 0
+-> 1). `sensor` is consumed by the galaxy map's later wave (SHIPS-PLAN 3.6:
+nothing reads it today, and the owner said useful galaxy scanning comes in
+a later phase), so MASTHEAD's effect ARRIVES WITH THAT PHASE; until then it
+is not sold. Shop: `A LOOKOUT HIGHER THAN THE REST.` / `ONE MORE LANE SEEN
+BEFORE YOU GO.` L, 1 t, 700 CR. Derive (a term on `sensor`, a class field,
+not in STAT). Not map scanning designed here: one more lane of whatever the
+map's phase defines a scan to show.
+
+### 11.5 THISTLE and TUSK: weapon or utility?
+
+The owner offered both homes for each.
+
+**THISTLE** ("or this can be a weapon slot, it is dmg"):
+
+| home | the PILGRIM | the ATLAS | host (8 seeds, t0 / t4) |
+|---|---|---|---|
+| a UTILITY (fitted by default) | FLINT, LURCHER x2, THISTLE: both mounts free | WARDEN, the H alt free for a looted ROOK, THISTLE | PILGRIM v fighter 67 / 103 s, gunship 77 / 113 s; ATLAS 9.3's |
+| a WEAPON (the alt mount) | FLINT, THISTLE: no missiles | WARDEN, THISTLE: no heavy mount left | PILGRIM v fighter 74 / 111 s, gunship 77 / 114 s; the ATLAS the same as a utility now, and no ROOK later |
+
+**Recommended: a UTILITY.** It fires itself, so it needs no key and no
+mount; as a utility it leaves the ATLAS its heavy mount (the only place a
+looted ROOK goes) and the PILGRIM its missiles, and the large-hull rule is
+one class bit on the utility slot rather than a third mount size. As a
+weapon the PILGRIM loses little (74 s against 67) but the ATLAS loses its
+growth.
+
+**TUSK** ("Also could be a weapon instead, and no damage to you if you have
+shields up still"). The rule, restated: a bump (SPEC 12.8: inside the two
+bump radii, once a `BUMP_COOL` episode) with a TUSK fitted deals **30** to
+the TARGET (shields, then hull, its armour cut as any hull hit); the
+RAMMER takes today's `BUMP_DMG` 4 **from its shields only** - **nothing to
+its hull while its shields hold**; with its shields down it takes **half**
+of the ram (15) to its hull. Without a TUSK, a bump is today's (4 from each
+side's shields). Numbers proposed; ~25 bytes of FLT, in the bump's own
+branch. **Recommended: a UTILITY** - it is never fired, needs no key, and
+as a weapon it would cost a mount that a heavy hull needs for its gun; a
+utility slot is where a passive belongs. (Not swept: the host bot does not
+steer to ram, so the ram is a player's choice, to be judged in play.)
+
+### 11.6 SQUIRE and the aim upgrade: limited, and stacking
+
+The owner: SQUIRE "will also be something you can upgrade a limited amount
+at a station on any weapon that needs it, but this can stack". So aim help
+exists twice:
+
+- **The FOCUS mod** (4.1: a hitscan weapon's `area + 4g`) is the
+  per-weapon upgrade, bought at stations - **capped at grade 2** on any one
+  weapon (+8), whatever the slots hold.
+- **SQUIRE**, the utility: `area + 12` on every hitscan mount.
+- They **stack**: at most **+20** on a weapon's own area - FLINT 14 -> 34,
+  THRESHER 20 -> 40, VIGIL 10 -> 30, LONGSHANKS 6 -> 26 (in view units, the
+  view's half-height 512: +20 is about 2.5 CGA pixels on each side of the
+  crosshair). Bolts and missiles take none (they are aimed by their flight
+  and seekers).
+
+**Host** (8 seeds): the host bot aims almost exactly, so the area barely
+moves its fights - CORSAIR FLINT v fighter 66 / 102 s at area 14, 66 / 101
+at +8, 65 / 100 at +20; v the raider 48 / 69 s at all three; THRESHER +20
+the same as +0; an enemy fighter with SQUIRE (+12) against the KITE the same
+as without it. **So the host cannot measure what SQUIRE gives a person** -
+that is a play test. The arithmetic: a raider (hit radius 18) at 2 km is a
+disc of a few view units, so +20 makes the lock zone several times wider
+there - the bonus is largest exactly where the KITE and raider are hard to
+hit, far off. Recommended: the cap as above (+20 stacked) for the first
+look; if it makes small ships too easy, SQUIRE +8 (stacked +16).
+
+### 11.7 Keys, HUD and the block for the taken actives
+
+| utility | key | HUD | in the block |
+|---|---|---|---|
+| MANTLE | U or V (its slot; typed, `EVT_UTIL`) | its lamp: ready, cooling (`RRSX_UTIL`); NOTE `MANTLE UP` | its slot's `utim` (the cooldown) |
+| PORTCULLIS | U or V (a toggle) | `JAM` lamp: on, lit while the target is inside the reach, flashing outside it; NOTEs of 10.2 | `utim` bit 7 (on) |
+| COURSER | **B held** (input bit 15, the last) | its lamp lit while it burns | none: the input bit |
+| TUSK, the passives | - | - | none (TUSK's kind in `putil`) |
+
+Tick KINDS among the taken (`putil`'s nibble): MANTLE, PORTCULLIS, COURSER,
+FETCH, THISTLE, TUSK, GOVERNOR, REPRIEVE - eight of fifteen. **The block
+is unchanged: 383** (10.6: `putil` and `utim` x 2 for the player, two
+bytes for an enemy's active). The ship record: 38 + 4 (the shield and
+plant parts' mods, 11.2) = **42 bytes**. The keys stand "for now" (10.5):
+U, V and B are on the key rework's list.
+
+### 11.8 The waves, and what is still open
+
+| wave | delivers (from 10.6, changes in bold) |
+|---|---|
+| A0 | ... and **the shield and plant parts' mod slots, the 8 km scan's rule** in the contract |
+| A3u | the taken AUTO and KEY utilities: MANTLE, PORTCULLIS, COURSER, FETCH, THISTLE, **TUSK's ram rule**, GOVERNOR, REPRIEVE |
+| A4 | the PARTS screen: weapons, **the shield's and plant's mods (11.2)**, the utilities; the passives' derive terms (PANNIER, HAUBERK, QUIVER, **SQUIRE with FOCUS capped at grade 2**); NAV's HUSH and WARHORN; STN's PRIESTHOLE and HAUBERK rules; **SCR's 8 km scan (11.3)** |
+| later | GLEANER with salvage; **MASTHEAD with the galaxy map's scan phase** |
+
+**Before shops**: A0 to A4 and F1, unchanged.
+
+**Still open:**
+
+- **Q-W7 MASTIFF's bonus** 64 -> 48, for the four-fight balance pass.
+- **Q-U4 Mass** of parts, utilities and reserves as cargo; the load's floor.
+- **Q-U5 A third utility slot** as a META unlock.
+- **Q-U6 GLEANER** not sold until salvage lands.
+- **Q5 Mods** swappable, free, at a station (now weapons' and parts').
+- **Q8 The rest of the first, cut-off weapon list.**
+- **Q-F1 Fuel when empty** (a jump to a station still allowed), **Q-F2**
+  one tank for both forms.
+- **Q-W8 ARBALEST's pierce by draw**, **Q-W9 the jammer's reach** and the
+  9/8 rule.
+- **Q-U9 THISTLE and TUSK as utilities** (11.5). Recommend utilities.
+- **Q-U10 The aim cap**: FOCUS to grade 2, SQUIRE +12, +20 stacked
+  (11.6); to be judged in play.
+- **Q-U11 The 8 km scan's two tiers** (11.3): `CONTACT` and the tier
+  beyond 8 km, the full scan inside.
+
+Closed by this round: Q-U1 (which utilities), Q7 (names on a scan: a table
+in SCR, 11.3).
