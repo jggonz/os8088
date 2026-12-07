@@ -1552,16 +1552,19 @@ the spine's rows are not the ones these modules derive; it prints a
 FORECAST when a KEEP module does not fit beside the rest.
 `t_regulus_budget` is its second reader, with a model of its own.
 
-**What each machine holds at `RR_ABI` 34** (`rrbudget`, rows 40 + 20KB):
+**What each machine holds at `RR_ABI` 35** (`rrbudget`, rows 26 + 36KB):
 
 | machine | slot V (resident) | slot W2 (cached) | row 0 | row 1 | spare |
 |---|---|---|---|---|---|
-| a lone Hercules (8.4) | VIDH | R3DK | 40,336 | 19,920 | 1,184 |
-| a Hercules beside a colour card | VIDH | R3DH | 40,432 | 19,920 | 1,088 |
-| CGA | VIDC | R3DC | 39,952 | 19,920 | 1,568 |
-| VGA, EGA (mode 0Dh) | VP | R3DP | 40,704 | 19,920 | 816 |
+| a lone Hercules (8.4) | VIDH | R3DK | 26,032 | 36,096 | 1,360 |
+| a Hercules beside a colour card | VIDH | R3DH | 26,144 | 36,096 | 1,248 |
+| CGA | VIDC | R3DC | 25,664 | 36,096 | 1,728 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 26,400 | 36,096 | 992 |
 
-Row 0: R3D's build, DBG and SCR; row 1: NAV. (At `RR_ABI` 31 the rows were
+Row 0: R3D's build and DBG; row 1: NAV and SCR. 11.3.3's true perspective
+(+1,769 bytes an R3D image) put R3D, DBG and SCR past the 40KB WATCH, so
+the first fit re-derived the rows: 62KB where `RR_ABI` 34's were 40 + 20
+(row 0 R3D, DBG and SCR, 39,952 to 40,704; row 1 NAV, 19,920). (At `RR_ABI` 31 the rows were
 64 + 64KB and held 103,424 to 106,496 bytes, 24KB kept spare.)
 
 **Measured on the 5150** (MartyPC's twins, the 360KB disk, the same system
@@ -2259,6 +2262,126 @@ on all four paths (`MACHINE ADAPTER fx` runs them alone).
   is a mark alone and a flare no longer a three-pixel bar (`rrsim.py
   frame_publish(..., mklines=False)` is the packet FLT writes now).
 
+### 11.3.3 True perspective: the ring flown through (`RRSOL_PERSP`, `RR_ABI` 35)
+
+The owner's (2026-12-07): *the lanegate cannot be flown through cleanly*.
+Every other model is drawn by WEAK perspective - its centre projected, its
+vertices placed round it at the size curve's scale for its range - and
+that rule has three ways to fail a model the eye flies INTO, all three
+seen at the gate: the size curve's ceiling at `R_BUMP` (150 m) froze its
+drawn size, so the ring stopped growing and slid away to the side as if
+pushed back; the centre's test (`Z_MIN`, `project_centre`) dropped the
+WHOLE model the moment its centre passed the eye, with half the frame
+still ahead - the pop; and inside `DOCK_HU` NAV made it LARGE (17.9), and
+with an enemy present FLT clamped its range to `R_FIGHT`. The sim was
+never the obstacle: `ring_bump` (12.11) already lets a ship through the
+aperture without a bump, so `RR_SIMVER` stands.
+
+**`RRSOL_PERSP`** (40h in `RRSO_LEVEL`, WITHOUT `RRSOL_BIG`; read in every
+packet, not under `RRSF_NAVX`) draws an object in TRUE perspective, every
+vertex placed and projected on its own. `tools/rrrender.py` is the rule
+(`persp_transform`, `persp_poly`, `draw_mesh`), R3D's `rr3dpp.inc` its
+word-for-word copy on all four builds. Units are 1/64 lattice, so a ring
+2 km off and one about the eye both fit a word:
+
+- **kk** = max(`PERSP_K`, (S r) >> 13), S the range table's (11.3): the
+  size curve's own hu a lattice unit x 64 at the centre, until that falls
+  under `PERSP_K` = 1129 (300/17 hu a lattice unit, x 64 - the scale at
+  which `prop_bump` makes every model meet the ceiling, 12.11) near 1 km,
+  and `PERSP_K` inside it. So the ring is drawn at its TRUE size as the sim
+  flies through it, and where the rule hands over nothing jumps: kk steps
+  no more than the range table's own steps (`rrrender --selfcheck` 4c).
+- **The centre** cl = IDIV(c << 12, kk) a component; culled when |c| >=
+  4 kk, so |cl| < 16384 and every place below is a word (the selfcheck
+  proves no ring nearer than `RING_PERSP` is culled so).
+- **A vertex's place** V = cl + (sum_i v_i (B[i] SAR 6)) SAR 2, by the
+  multiples tables `r3_mult` makes (x into `r3_mx*`, y `r3_my*`, z
+  `r3_zt*`, which `r3_drawobj` rebuilds after); its OUT mask the planes it
+  fails - the NEAR plane z >= `PERSP_ZN` (16, about 4 hu) and the view's
+  four sides with a pixel's margin, TX z >= |x << 12| and TY z >= |y <<
+  12|, TX = ((w8 + 16) << 12) DIV fx16 (TY likewise) - and the object
+  culled only when ONE plane fails EVERY vertex: while any part of it is
+  ahead and in view, it is drawn.
+- **The eye's line** zt[i] = (B[i] . cl) >> 18, 1/4 lattice, in 32 bits:
+  a face is visible when cn . zt + 4 (cn . v0) < 0 (v0 its first corner -
+  the line to the FACE, not to the centre), and the hull order's plane
+  bits read zt against the model's split planes as they read the view's
+  axis for any other model. That is right only because a PERSP model's
+  split planes pass through its origin: the selfcheck proves every hull of
+  `PERSP_MODELS` (the lanegate) on one side of every plane.
+- **A face** with no corner out is its corners' projections; with every
+  corner past ONE plane it is not drawn; else its places are clipped, in
+  the planes' order, by each plane SOME corner fails - the rest cannot cut
+  it, and skipping them is most of a face's cost - (Sutherland-Hodgman; a
+  cut at t = (|a| << 14) DIV (|a| + |b|), both shifted until the sum is
+  under 32768, each component P + ((Q - P) t) >> 14) and projected.
+- **A projection** is vx16 = IDIV(x fx16, z), ONE IMUL and one IDIV an
+  axis, CLAMPED to +-(w8 + 16), the side plane's own extent: a cut point
+  can lie a unit outside its plane, and near the near plane a unit is
+  pixels; a vertex inside every plane is never moved, and no quotient
+  leaves a word (asserted). vy16 likewise; row = ((vy16 + 8) SAR 4) + h/2.
+  Then every edge is cut in n = (|dx16| >> 11) + 1 pieces, so each is an
+  `edge_slope` operand (|dx16| < 4096), and the polygon goes to the mesh
+  rasteriser as any face does (`r3_ppoly` -> `r3_poly`, through a vertex
+  buffer of its own).
+- **Its box** is the vertices' (`mesh_box`, `mesh_noclamp`) when none is
+  out; with one out it is the WHOLE view and the clamping core draws it.
+- **One PERSP object a frame** (`rrrender._render`; R3D's state for it is
+  module-wide, not the object record's): a second after one drawn is not
+  drawn.
+
+R3D reaches it through three patched sites, so a frame with no PERSP
+object runs none of it: `r3_xform` tests the level byte (one compare) and
+jumps to `r3_pxf`; `r3_drawobj` tests the record's `O_PP` and goes to
+`r3_pdraw`, which patches the face test (`..@r3_fvis` -> `r3_pvis`), the
+hull order (`..@r3_ford` -> `r3_pord`) and the polygon's CALL (`..@r3_pcl`
+-> `r3_ppoly`), draws, and puts all three back. The ordinary path gained
+two CALLs (`r3_rix`, the range's index, and `r3_xlo`, the light's, both
+factored out for the PERSP path to share) and the two compares: rrbench
+scenes C and D, which hold no ring, stayed within +-3k cycles a frame on
+all three adapters (C 421/356/298k, D 437/380/369k, Hercules/CGA/VGA, from
+423/358/301k and 437/380/370k).
+
+**Who sets it**: FLT, for the local object when its `lbump` is a RING
+(`LB_RING`, the lanegate) nearer than `RING_PERSP` (4096 hu; `rrsim
+frame_objects`, `fl_alocal`) - and then at its TRUE range whatever the
+fight (no `R_FIGHT` clamp). Farther, the weak path draws it within a pixel,
+and stays the cheaper one. NAV never makes a ring LARGE (`big_level`,
+`nv_big`).
+
+**Cost** (symbol spans, each raster core alike): `rr3dpp.inc` 1,721 bytes
+(`r3_pxf` 570, `r3_ppoly` 458, `r3_pvis` 152, `r3_pcut` 122, `r3_pdraw`
+86, `r3_pord` 85, `r3_pproj` 57, `r3_pfv` 57, the offset table 48,
+`r3_pside` 40, the rest 46), `r3_rix` 45 and `r3_xlo` 78 moved out of
+`r3_xform` (913 -> 826) and `r3_drawobj`'s door 9: +1,769 bytes an image
+(+1,766 on R3DK), and 558 bytes of bss (the vertices' places and masks, two
+clip buffers, the pieces' 48-point buffer); FLT's `fl_alocal` +17, NAV's
+`nv_big` +7.
+
+**What a gate frame costs** (CGA, MartyPC, `regulusprops`' flight, the
+whole frame between two mailbox stops, PERSP against the same tree with
+FLT's flag off): 300 to 1000 hu ahead 724k to 980k cycles a frame where
+the frozen weak ring cost 310k; inside 300 hu 505k to 687k; behind, 202k
+against 152k. A profile of the dearest band (CS:IP every 1,013 cycles,
+47 frames) puts some 60% in the raster cores, the whole-view erase and
+the page's copy - a ring that FILLS the view costs what a view-filling
+mesh costs - and about a quarter in this section's arithmetic (clip,
+project, the face test). Skipping the planes no corner fails took 10 to
+25% off, the single-IDIV projection 2 to 3% more. Some 5 frames a second
+on a 4.77 MHz XT for the second or two of a passage; measured, not yet
+judged. The derived layout (`RR_ABI` 34, 2) took it with no edit:
+slot W2 34KB, and the cache's rows re-derived from 40 + 20 to 26 + 36KB
+(7.4), 2KB more of the launch claim.
+
+Proved by `rrexact` (its `props` group's 25 `PR persp` scenes - three
+passages from 3 km to behind the eye, beside a ship, a flash, two PERSP
+objects, one beside the view - exact on all four cores, the glass too),
+`rrrender --selfcheck` 4c (884 passages on every adapter: every word, every
+edge operand, every row inside the view's margin, the spans in the box)
+and `regulusprops` (the guest's packet carries `RRSOL_PERSP` on every gate
+frame under `RING_PERSP`, at its true range, never LARGE; six passage
+frames of each gate replayed exact).
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by
@@ -2892,7 +3015,9 @@ writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
 - **FRAME's pick**: the item with the greatest view z; published when that
   z is at least `FA_ZMIN` (10,240, some 51 degrees off the nose), else
   nothing. A sun or a planet is one blob; a planet's night direction is
-  away from the area's light axis (`-L.x`, `L.y`, `SAR 7`); a nebula is its
+  away from the area's light axis L ACROSS THE EYE LINE d, in the disc's
+  own frame (`rrsim.night_vec`, s = `(L . d) >> 14`; *The lit side is the
+  world's*, 17.9 - it was `-L.x`, `L.y`, `SAR 7` until 2026-12-07); a nebula is its
   template's four blobs, each the item's direction plus shifted multiples of
   the two other axes (shifted once a frame); a STATION is an object after
   the enemy (the station model at its level, the world's axes as its basis,
@@ -3089,7 +3214,9 @@ place (model 0FFh, z 0, as for an area station) - its model, centre (L.x,
 -L.y, L.z), `W` as its basis (an area station's), its range `lrange` (it
 sets the size curve's scale; with an enemy present no nearer than
 `R_FIGHT`: the fight band's size at most - not the x1.25 dock scale nor
-`RRSOL_BIG`, which are N3's) and the level by that range. It is a
+`RRSOL_BIG`, which are N3's; a RING nearer than `RING_PERSP` is the
+exception, drawn in true perspective at its true range, `RRSOL_PERSP`,
+11.3.3) and the level by that range. It is a
 candidate always with no enemy, and with one only inside `LOCAL_DRAW_HU`
 (12 km); drawn, it takes object 1 from an area's station item. With no
 enemy it is the one mesh and one sphere backdrop may share the view. THE
@@ -3871,6 +3998,11 @@ world's x: the gate lies in the system plane), y and z the frame's plane:
 | in the aperture | < 70 | < `RING_IN` (160) | no bump, `EV2_GATE` (4000h) |
 | on the frame | < 70 | < `RING_OUT` (250) | a bump, as any |
 | past the frame | < 70 | >= 250 | no bump |
+
+**Flown through, drawn so** (`RR_ABI` 35, 11.3.3): nearer than
+`RING_PERSP` the ring is drawn in TRUE perspective, so its frame passes
+round the view and behind as the ship goes through - no freeze of its
+size, no push-back, no pop.
 
 `EV2_GATE` is raised on every tick in the aperture and ORed into the
 packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
@@ -5936,7 +6068,8 @@ layers leave the view in a frame or two, so only 4 to 12 of the 12 are
 drawn (`rrnav.jump_move` is the prototype's choice, speed x 4).
 
 **A LARGE object** (`RRSO_LEVEL`: `RRSOL_BIG` 80h, its GROWTH g in bits 2-6,
-`RRSOL_GROW`, the level in bits 0-1): its scale S (11.3's range table) is
+`RRSOL_GROW`, the level in bits 0-1; bit 6 WITHOUT `RRSOL_BIG` is
+`RRSOL_PERSP`, 11.3.3): its scale S (11.3's range table) is
 grown, `S += (S >> 5) * g` - x1.25 is g = 8, `BIG_SCALE` - and its
 vertices' x is kept in 1/128 pixel (`hi16(B, Px >> 1)`, the vertex SAR 3 not
 4) so it may pass 127 pixels from its centre, which on Hercules x1.13 did
@@ -6024,6 +6157,43 @@ viewfinder's planet (`nv_vpserve`) is the same `nv_bdw`, so it shows the
 area's phase. Two routes (HIGHDOCK to MERIDIAN, REFINERY to GORSE) have a
 first AREA frame whose pick is another POI: that frame draws no planet, which
 is no phase change.
+
+**The lit side is the world's** (2026-12-07, the owner: parked at a
+planet he yawed it from the right of the view to the left without rolling,
+and its crescent, lit on the RIGHT limb there, was lit along the BOTTOM at
+the left edge). The night was `((-L.x) >> 7, L.y >> 7)` - the light in the
+player's frame with its z DROPPED, which is the light's direction across
+the eye line only for a disc at the CENTRE: off it, a yaw mixes L.z into
+L.x and the terminator swung by up to 77 degrees across the view (`rrnav
+--selfcheck` group 15's red arm). Now (`rrsim.night_vec`, both FLT's area
+planet and NAV's `bd_fields` / `nv_bdw`) it is the light read in the
+DISC'S OWN FRAME - the view turned the shortest way that brings the disc to
+the centre: with E = (vx, -vy, vz) the eye line in the player's frame and
+s = L . E, the turned light is L - E (s + L.z) / (1 + E.z), scaled by
+1 + E.z and halved so every factor is a word:
+
+    g = 8192 + (vz SAR 1),  h = (s SAR 1) + (L.z SAR 1)
+    nx = (vx h - L.x g) >> 21,  ny = (L.y g + vy h) >> 21
+
+four IMULs, 32-bit sums, the high word SAR 5; at the centre (vz 16384)
+exactly the old vector. NAV's E is the TRUE eye line (the phase's, so the
+night holds across an arrival as the phase does: group 14) and s the
+phase's dot; FLT's E is the pick's d and s `(L . d) >> 14`. A yaw alone or
+a pitch alone leaves it EXACTLY where it is (along the view's centre
+lines); off them a yaw-then-pitch is itself a small roll of the sky about
+the eye line (at most 0.6 |yaw x pitch| radians: 8 degrees in the view's
+very corner), and a roll turns it one for one; the PHASE never depended on
+the view. **Group 15** puts the view on each KESTREL planet from four
+places at four rolls and yaws and pitches it through the whole view: one
+phase, the night's angle held to the s.7 vector's own steps plus that
+holonomy, a roll one for one - 7,020 views; the old rule fails it (by
+77 degrees). Cost: NAV three `nv_wcol`s for the eye in view space, the
+light's z and four IMULs (`nv_bdw` 387 -> 488 bytes); FLT three IMULs for
+s and four (`fl_area` 336 -> 435 bytes). Measured (`rrbench scenes`
+against the commit before): scene C's NAV frame stage +0.3k / +0.2k /
+0.0k cycles (Hercules / CGA / VGA, means), the frame unchanged within the
+noise. PUBLISH ONLY: `RR_SIMVER` and `RR_ABI` stand. Pictures:
+the diary's `phase-{cga,herc,planar16}.png`.
 
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
@@ -6132,9 +6302,10 @@ checks the guest's bytes against it - 17.19):
   NAV's) gets the AREA'S PICK - the item furthest ahead, inside `FA_ZMIN`,
   not in a drop-out - as its backdrop (`rrnav.bd_fields`): a sun or a
   planet one blob (its direction in view space, its drawn tangent, its
-  ink); a planet's night offset from the light (`(-L.x) >>
-  7, L.y >> 7`, L the light in the player's frame; (57, 95) under 8 or with
-  none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
+  ink); a planet's night offset from the light ACROSS THE TRUE EYE LINE,
+  in the disc's own frame (`rrnav.night_vec`, *The lit side is the
+  world's* below; L the light in the player's frame; (57, 95) under 8 or
+  with none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
   e) * 127) >> 14)`, clamped to +-127; a nebula its four blobs off `U =
   unit14(e x d)`, `V = d x U` (e the axis d is least along). FLT's light
   and objects stand. With the overlay in effect (on, no contact, AREA or
@@ -6145,6 +6316,8 @@ checks the guest's bytes against it - 17.19):
   (`DOCK_HU` - lrange) / `DOCK_HU` - growing as you close, no pop - gmax 4
   on CGA and Hercules (x1.125) and 8 on the planar card (x1.25), N3's
   measured fit (`rrnav.big_level`); and `RRSF_NAVX` (R3D reads the flag).
+  Never a RING (`LB_RING`, the lanegate): it is flown through, in true
+  perspective (11.3.3), and a LARGE ring froze its size and popped.
 - **`JUMP`'s row**, the whole packet: `RRSF_EXT | RRSF_NAVX` (and
   `RRSF_ILACE` by the option), SEQ + 1, the default light, no object, the
   DESTINATION as the backdrop once it is a disc (its true sky at P, the
@@ -9880,8 +10053,9 @@ new squares (so they 'fly out' at the end, instead of there being a ton
 more squares in front that just disappear)"*, then *"16 is probably too
 long. Lets say 6-9 seconds"* - and a bug: *"Upon entering a system, a
 Taunt is shown before anything else."* (18.24 is left to the fix built
-beside this one: the planet's phase in the backdrop and the gate ring's
-near clamp, `RR_ABI` 32, `RR_SIMVER` 20.)
+beside this one: the planet's lit side in the backdrop, 17.9, and the gate
+ring drawn in true perspective, 11.3.3 - `RR_ABI` 35, `RR_SIMVER`
+unchanged.)
 
 #### 18.25.1 A gate leads to its own system (supersedes 18.19's choosing form)
 

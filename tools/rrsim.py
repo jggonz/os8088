@@ -844,6 +844,10 @@ MODEL_BUMP0 = 16        # the first prop id (rrmodel.PROP_FIRST)
 # the lanegate's frame in hu (its lattice x 300/17: aperture +-9, rim +-14,
 # depth +-4 about the way through, its model x axis - lanegate.rrm)
 RING_IN, RING_OUT, RING_D = 160, 250, 70
+RING_PERSP = 4096       # hu: a RING nearer is drawn in true perspective
+                        # (RRSOL_PERSP, frame_objects; REGULUS-SPEC 11.3.3) -
+                        # farther the weak path draws it within a pixel, and
+                        # rrrender's PERSP words need S > 2048 (selfcheck)
 
 
 def local_bump(kind, model):
@@ -3411,12 +3415,35 @@ def area_packet(area, W):
     if k == FA_PLANET:
         if light is None:
             nx, ny = 57, 95
-        else:
-            L = area_dir(W, light, 0xFF, 0)
-            nx, ny = _w16(-L[0]) >> 7, L[1] >> 7
+        else:                           # the night ACROSS THE EYE LINE, in
+            L = area_dir(W, light, 0xFF, 0)     # the disc's own frame (night_vec):
+            nx, ny = night_vec(L, vd, (L[0] * d[0] + L[1] * d[1] + L[2] * d[2]) >> 14)
         bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
         bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
     return bd, None
+
+
+def night_vec(L, v, s):
+    """A planet's NIGHT on the glass (REGULUS-SPEC 11.3, 17.9; 2026-12-07):
+    L the light (toward it) in the PLAYER'S frame (y up), v the disc's eye
+    line in VIEW space (y down), s = (L . eye) >> 14. The light's part
+    across the eye line read in the disc's OWN frame - the view turned the
+    shortest way that brings the disc to the centre - so a yaw or a pitch
+    alone leaves the lit side where it is (exactly along the view's centre
+    lines) and a roll turns it one for one. It was (-L.x, L.y) >> 7, the
+    light with its z DROPPED, right only at the centre: yawed across the
+    view a planet's lit side swung from one limb to another. With E = (vx,
+    -vy, vz) the eye in the player's frame the turned light is L - E (s +
+    L.z) / (1 + E.z); scaled by 1 + E.z (a direction) and halved so every
+    factor is a word: g = 8192 + (vz SAR 1), h = (s SAR 1) + (L.z SAR 1),
+        nx = (vx h - L.x g) >> 21,   ny = (L.y g + vy h) >> 21
+    (IMULs, 32-bit sums, the high word SAR 5); at the centre (vz 16384)
+    exactly the old ((-L.x) >> 7, L.y >> 7). FLT's area planet (eye: the
+    pick's d, s against it) and NAV's (rrnav.bd_fields: the TRUE eye line,
+    s the phase's) both."""
+    g = 8192 + (v[2] >> 1)
+    h = (s >> 1) + (L[2] >> 1)
+    return (v[0] * h - L[0] * g) >> 21, (L[1] * g + v[1] * h) >> 21
 
 
 def area_pick_z(area, W):
@@ -3450,7 +3477,9 @@ def frame_objects(st, area, fs):
     basis W - turned by the local object's facing, local_rows (RR_SIMVER
     19) - as an area station's, range lrange (it sets the size curve's
     scale; with an enemy present no nearer than R_FIGHT: the fight band's
-    size at most) and level by that range. It is a candidate always with no
+    size at most - except a RING's, LB_RING, nearer than RING_PERSP: that
+    is drawn in true perspective, "persp", RRSOL_PERSP, at lrange always:
+    RR_ABI 35) and level by that range. It is a candidate always with no
     enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
     takes object 1 from an area's station item, which is then not drawn.
     THE ARBITER, an enemy present and both the local object and the area's
@@ -3501,7 +3530,11 @@ def frame_objects(st, area, fs):
     else:
         fs.arb = ARB_NONE
     if loc:
-        rng = max(st.lrange, R_FIGHT) if en else st.lrange
+        # A RING (LB_RING: the lanegate, RR_ABI 35, REGULUS-SPEC 11.3.3) is
+        # flown THROUGH: drawn in true perspective (RRSOL_PERSP) at its true
+        # range whatever the fight, so its frame passes round the view
+        ring = bool(st.lbump & LB_RING) and st.lrange < RING_PERSP
+        rng = max(st.lrange, R_FIGHT) if en and not ring else st.lrange
         basis = []
         Wl = local_rows(st)     # (RR_SIMVER 19: turned by its facing)
         for n, sg in ((0, 1), (1, -1), (2, 1)):
@@ -3513,6 +3546,8 @@ def frame_objects(st, area, fs):
                      "level": 0 if rng < FL_LOD0 else 1 if rng < FL_LOD1 else 2,
                      "centre": [st.L[0] >> 8, w16(-(st.L[1] >> 8)), st.L[2] >> 8],
                      "basis": basis, "range": rng})
+        if ring:
+            objs[-1]["persp"] = True
     elif stn:
         if not objs:
             objs.append({"model": 0xFF, "centre": [None, None, 0]})
@@ -4097,6 +4132,7 @@ def emit(outdir):
     L.append('FRING_IN equ %d' % RING_IN)
     L.append('FRING_OUT equ %d' % RING_OUT)
     L.append('FRING_D equ %d' % RING_D)
+    L.append('FRING_PERSP equ %d' % RING_PERSP)
     assert len(ATAB) == 252 and max(ATAB) < 256
     for i, nm in enumerate(SHIP_NAMES):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))

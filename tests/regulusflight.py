@@ -278,6 +278,8 @@ def frame_check(m, p, ref, fs, area, tag, what):
             continue
         if i == 1 and big:
             o = dict(o, level=o["level"] | big)
+        if o.get("persp"):              # RRSOL_PERSP, the ring (RR_ABI 35)
+            o = dict(o, level=o["level"] | K["RRSOL_PERSP"])
         ok = check(all(got[k] == o[k] for k in ("model", "level", "centre",
                                                 "basis", "range")),
                    "%s: %s: object %d is %r, rrsim %r" % (tag, what, i, got,

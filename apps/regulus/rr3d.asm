@@ -129,6 +129,11 @@ R3_MARGIN   equ 3                   ; rrrender BOX_MARGIN
 R3_MAXV     equ 20                  ; vertices a level may have (rrmodel BUDGET)
 R3_MAXE     equ 32                  ; edges a level may have (rrmodel MAX_EDGES)
 R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
+R3_PK       equ 1129                ; rrrender PERSP_K (RRSOL_PERSP, 11.3.3)
+R3_PZN      equ 16                  ; rrrender PERSP_ZN: the near plane
+R3_PSPLIT   equ 11                  ; rrrender PERSP_SPLIT
+R3_PMAXC    equ 4 + 5               ; rrrender PERSP_MAXC, clipped by five planes
+R3_PMAXP    equ 48                  ; rrrender PERSP_MAXP
 R3_NSLOT    equ 3                   ; rrrender NSLOT: the backdrop, 2 objects
 R3_IL       equ 4 * R3_NSLOT        ; r3_cur/r3_prv + R3_IL: db the BACKDROP's
 R3_HSZ      equ R3_IL + 2           ; box is interlaced (11.3.1), then a pad
@@ -158,6 +163,7 @@ O_BOX       equ 20                  ; 4 db x0 byte, row0, x1 byte, row1 (excl.)
 O_PL        equ 24                  ; dw its planes
 O_HL        equ 26                  ; dw its hull table
 O_NC        equ 28                  ; db 1: no span can leave the view's sides
+O_PP        equ 29                  ; db 1: RRSOL_PERSP, drawn in true perspective
 O_VB        equ 30                  ; R3_MAXV x V_SIZE: the projected vertices
 O_SIZE      equ O_VB + R3_MAXV * V_SIZE
 
@@ -873,6 +879,7 @@ r3_xform:
     mov [r3_pob], di
     mov byte [di + O_OK], 0
     mov byte [di + O_HB], 0
+    mov byte [di + O_PP], 0
     mov al, bl
     mov ah, RRSO_SIZE
     mul ah
@@ -886,8 +893,15 @@ r3_xform:
     jc .cull
 .mok:
     mov al, [si + RRSO_LEVEL]
+    mov ah, 0
+    cmp al, 3
+    jb .lvk
+    sub al, RRSOL_PERSP             ; RRSOL_PERSP | the level (RR_ABI 35)
     cmp al, 3
     jae .cull
+    inc ah
+.lvk:
+    mov [r3_ppf], ah
     xor bh, bh                      ; the level record and its hull words
     xor ah, ah
     mov cx, bx
@@ -909,6 +923,10 @@ r3_xform:
     mov [r3_lv], bx
     mov ax, [si + RRSO_RANGE]
     mov [di + O_RANGE], ax
+    cmp byte [r3_ppf], 0            ; TRUE PERSPECTIVE (11.3.3): r3_pxf
+    je .wk
+    jmp r3_pxf
+.wk:
     ; --- project_centre
     add si, RRSO_CENTRE
     call r3_proj
@@ -916,28 +934,7 @@ r3_xform:
     mov si, [r3_po]
     ; --- S = RANGE[range_index(r)]
     mov ax, [si + RRSO_RANGE]
-    cmp ax, RR_R_BUMP
-    jae .r1
-    mov ax, RR_R_BUMP
-.r1:
-    cmp ax, RR_R_FIGHT
-    jae .r2
-    sub ax, RR_R_BUMP
-    mov cl, RR_FIGHT_SHIFT
-    shr ax, cl
-    jmp short .r3
-.r2:
-    sub ax, RR_R_FIGHT
-    mov cl, RR_STRETCH_SHIFT
-    shr ax, cl
-    cmp ax, RR_N_STRETCH
-    jbe .r4
-    mov ax, RR_N_STRETCH
-.r4:
-    add ax, RR_N_FIGHT
-.r3:
-    shl ax, 1
-    mov bx, ax
+    call r3_rix
 ..@r3_xs:                           ; (CALL r3_sbig for a LARGE object, 17.9)
     mov ax, [rr_range + bx]
 ..@r3_xse:
@@ -1046,34 +1043,7 @@ r3_xform:
     add word [r3_ax], 2
     cmp word [r3_ax], 6
     jb .ax
-    ; --- lo[i] = (L . B[i]) >> 20
-    mov word [r3_ax], 0
-.lo:
-    mov si, [r3_po]
-    mov bx, [r3_ax]
-    add si, bx
-    shl bx, 1
-    add si, bx
-    mov ax, [r3_sc + RRSC_LIGHT]
-    imul word [si + RRSO_BASIS]
-    mov bx, ax
-    mov cx, dx
-    mov ax, [r3_sc + RRSC_LIGHT + 2]
-    imul word [si + RRSO_BASIS + 2]
-    add bx, ax
-    adc cx, dx
-    mov ax, [r3_sc + RRSC_LIGHT + 4]
-    imul word [si + RRSO_BASIS + 4]
-    add ax, bx
-    adc dx, cx
-    mov cl, 4
-    sar dx, cl
-    mov di, [r3_pob]
-    add di, [r3_ax]
-    mov [di + O_LO], dx
-    add word [r3_ax], 2
-    cmp word [r3_ax], 6
-    jb .lo
+    call r3_xlo                     ; lo[i] = (L . B[i]) >> 20
     ; --- the vertices: three table reads a component, in 1/256 px.
     ;   vx' = cx16 + 8w + 8 + (X SAR 4)      (rrrender vx16 + the view's
     ;                                         centre and the pixel rounding)
@@ -1114,6 +1084,7 @@ r3_xform:
     jnz .v
     ; --- the vertices' box: vx' and rows, min and max
     mov [r3_pln], si                ; (the planes follow the vertices)
+.vbb:                               ; (r3_pxf's, [r3_pln] set)
     mov si, [r3_pob]
     add si, O_VB
     mov bx, [r3_lv]
@@ -1150,6 +1121,7 @@ r3_xform:
     mov [r3_pxmax], dx
     mov [r3_rmin], bp
     mov [r3_rmax], di
+.pl:                                ; (r3_pxf's, a clipped one: the view)
     ; --- where the planes and hulls are (rrmodel.py's level layout)
     mov bx, [r3_lv]
     mov si, [r3_pob]
@@ -1268,6 +1240,67 @@ r3_proj:
     stc
     ret
 
+; r3_rix - AX = a range -> BX = 2 range_index(r) (rrtables: R_BUMP the
+; least, the fight band's steps, then the stretch's). Clobbers AX, CL.
+r3_rix:
+    cmp ax, RR_R_BUMP
+    jae .r1
+    mov ax, RR_R_BUMP
+.r1:
+    cmp ax, RR_R_FIGHT
+    jae .r2
+    sub ax, RR_R_BUMP
+    mov cl, RR_FIGHT_SHIFT
+    shr ax, cl
+    jmp short .r3
+.r2:
+    sub ax, RR_R_FIGHT
+    mov cl, RR_STRETCH_SHIFT
+    shr ax, cl
+    cmp ax, RR_N_STRETCH
+    jbe .r4
+    mov ax, RR_N_STRETCH
+.r4:
+    add ax, RR_N_FIGHT
+.r3:
+    shl ax, 1
+    mov bx, ax
+    ret
+
+; r3_xlo - lo[i] = (L . B[i]) >> 20 into the object's O_LO (rrrender
+; mesh_transform's; a PERSP one's too). Clobbers AX, BX, CX, DX, SI, DI.
+r3_xlo:
+    mov word [r3_ax], 0
+.lo:
+    mov si, [r3_po]
+    mov bx, [r3_ax]
+    add si, bx
+    shl bx, 1
+    add si, bx
+    mov ax, [r3_sc + RRSC_LIGHT]
+    imul word [si + RRSO_BASIS]
+    mov bx, ax
+    mov cx, dx
+    mov ax, [r3_sc + RRSC_LIGHT + 2]
+    imul word [si + RRSO_BASIS + 2]
+    add bx, ax
+    adc cx, dx
+    mov ax, [r3_sc + RRSC_LIGHT + 4]
+    imul word [si + RRSO_BASIS + 4]
+    add ax, bx
+    adc dx, cx
+    mov cl, 4
+    sar dx, cl
+    mov di, [r3_pob]
+    add di, [r3_ax]
+    mov [di + O_LO], dx
+    add word [r3_ax], 2
+    cmp word [r3_ax], 6
+    jb .lo
+    ret
+
+%include "rr3dpp.inc"               ; RRSOL_PERSP: r3_pxf, r3_ppoly (11.3.3)
+
 ; r3_mult - the multiples of one step: AX = s, CX = the extent (0..15),
 ; DI -> T[0] of a word table. T[k] = base + k*s and T[-k] = base - k*s
 ; exactly, base = [r3_mbase] (0 but for the first y table; rrrender: nothing
@@ -1353,6 +1386,10 @@ r3_shr6:
 ; front (rrrender.draw_mesh). ES = COMPOSE.
 ; =============================================================================
 r3_drawobj:
+    cmp byte [bx + O_PP], 0         ; a PERSP object: r3_pdraw patches three
+    je r3_drawob0                   ; sites and comes back (11.3.3)
+    jmp r3_pdraw
+r3_drawob0:
     mov [r3_pob], bx
     lea ax, [bx + O_VB]
     mov [r3_vb], ax
@@ -1414,6 +1451,7 @@ r3_drawobj:
     mov di, r3_fink
 .f:
     xor bh, bh
+..@r3_fvis:                         ; (JMP r3_pvis for a PERSP object)
     mov bl, [si + 2]
     mov ax, [r3_zt0 + bx]
     mov bl, [si + 3]
@@ -1422,6 +1460,7 @@ r3_drawobj:
     add ax, [r3_zt2 + bx]
     mov al, 0FFh
     jge .fi
+.fv:                                ; (r3_pvis's, a visible face)
     mov bl, [si + 5]
     mov ax, [r3_lo0 + bx]
     mov bl, [si + 6]
@@ -1458,6 +1497,7 @@ r3_drawobj:
     add si, 8
     loop .f
     ; the hull order: plane k gives bit k = (pn . zt < 0)
+..@r3_ford:                         ; (JMP r3_pord for a PERSP object)
     mov bx, [r3_pob]
     mov si, [bx + O_PL]
     mov di, [bx + O_LV]
@@ -1539,7 +1579,8 @@ r3_drawobj:
     mov cl, [si + 1]
     xor ch, ch
     add si, 8
-    call r3_poly
+    call r3_poly                    ; (r3_ppoly for a PERSP object)
+..@r3_pcl:
     mov si, [r3_fp]
 .next:
     mov al, [si + 1]
@@ -6314,6 +6355,26 @@ R3VAR r3_lo1, 30
 R3VAR r3_lo2, 30
 R3VAR r3_sc, RRSC_SIZE              ; the packet, but its dust
 R3VAR r3_obj, O_SIZE * RRSC_MAXOBJ
+R3VAR r3_ppf, 1                     ; RRSOL_PERSP (rr3dpp.inc): the object's,
+R3VAR r3_kk, 2                      ; ...kk, its centre cl (1/64 lattice),
+R3VAR r3_pcl, 6
+R3VAR r3_TX, 2                      ; ...the side planes' tangents,
+R3VAR r3_TY, 2
+R3VAR r3_q, 4                       ; ...a plane's T z,
+R3VAR r3_pkc, 2                     ; ...a basis component's,
+R3VAR r3_pand, 1                    ; ...the vertices' OUT masks ANDed and
+R3VAR r3_por, 1                     ; ORed, their places and masks,
+R3VAR r3_pV, R3_MAXV * 6
+R3VAR r3_pmk, R3_MAXV
+R3VAR r3_pn, 2                      ; ...a face's corners as it is clipped
+R3VAR r3_pcA, (R3_PMAXC + 1) * 6    ; (two buffers, swapped; corner 0 again
+R3VAR r3_pcB, (R3_PMAXC + 1) * 6    ; after the last) and each one's plane
+R3VAR r3_pf, (R3_PMAXC + 1) * 4     ; value, its projections and their
+                                    ; edges cut (r3_ppoly)
+R3VAR r3_pcC, R3_PMAXC * 4
+R3VAR r3_pvb, R3_PMAXP * V_SIZE
+R3VAR r3_pfo, 1                     ; ...a face's planes to cut by,
+R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last

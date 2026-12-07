@@ -4332,16 +4332,59 @@ fl_area:
     mov bl, [SC_area + 1]
     cmp bl, 0FFh
     je .nt
-    mov [SC_lt], bl                 ; night away from the light axis L:
-    mov byte [SC_lt + 1], 0FFh      ; (-L.x SAR 7, L.y SAR 7), to +-127
-    mov si, SC_lt
-    call fl_avec
+    mov [SC_lt], bl                 ; THE NIGHT (rrsim.night_vec): the light
+    mov byte [SC_lt + 1], 0FFh      ; axis L across the eye line d, in the
+    mov si, SC_lt                   ; disc's own frame - only a roll turns
+    call fl_avec                    ; it: s = (L . d) >> 14,
     mov ax, [SC_dv]
-    neg ax
-    call fl_s7
-    mov dl, al
+    imul word [SC_db]
+    mov bx, ax
+    mov cx, dx
     mov ax, [SC_dv + 2]
-    call fl_s7
+    imul word [SC_db + 2]
+    add bx, ax
+    adc cx, dx
+    mov ax, [SC_dv + 4]
+    imul word [SC_db + 4]
+    add ax, bx
+    adc dx, cx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    sar dx, 1                       ; h = (s SAR 1) + (L.z SAR 1),
+    mov bx, [SC_dv + 4]
+    sar bx, 1
+    add bx, dx
+    mov cx, [SC_db + 4]             ; g = 8192 + (d.z SAR 1)
+    sar cx, 1
+    add cx, 8192
+    mov ax, [SC_dv + 2]             ; ny = (L.y g - d.y h) >> 21
+    imul cx
+    push ax
+    push dx
+    mov ax, [SC_db + 2]
+    imul bx
+    pop di
+    pop si
+    sub si, ax
+    sbb di, dx
+    push di
+    mov ax, [SC_dv]                 ; nx = (d.x h - L.x g) >> 21
+    imul cx
+    push ax
+    push dx
+    mov ax, [SC_db]
+    imul bx
+    pop di
+    pop si
+    sub ax, si
+    sbb dx, di
+    mov ax, dx
+    call fl_s5
+    mov dl, al
+    pop ax
+    call fl_s5
     mov ah, al
     mov al, dl
 .nt:
@@ -4353,7 +4396,9 @@ fl_area:
 ; centre (L.x, -L.y, L.z), W as an area station's basis, its range - with an
 ; enemy present no nearer than FR_FIGHT (the fight band's size at most) -
 ; and the level by that range. With no enemy object, object 0 holds the
-; place (model 0FFh, z 0).
+; place (model 0FFh, z 0). A RING (FLB_RING, the lanegate) nearer than
+; FRING_PERSP is flown THROUGH: RRSOL_PERSP in its level, and its true range
+; whatever the fight (RR_ABI 35, REGULUS-SPEC 11.3.3).
 fl_alocal:
     cmp byte [es:RRSC_NOBJ], 0
     jne .o
@@ -4365,6 +4410,13 @@ fl_alocal:
     mov al, [FS_lmodel]
     mov [es:di + RRSO_MODEL], al
     mov ax, [FS_lrange]
+    mov cx, RRSOL_PERSP << 8        ; CH: the ring's bit, CL the level
+    test byte [FS_lbump + 1], FLB_RING >> 8
+    jz .nr
+    cmp ax, FRING_PERSP             ; (nearer than RING_PERSP)
+    jb .r
+.nr:
+    mov ch, 0
     test byte [FS_flags], FSF_ENEMY
     jz .r
     cmp ax, FR_FIGHT
@@ -4372,7 +4424,6 @@ fl_alocal:
     mov ax, FR_FIGHT
 .r:
     mov [es:di + RRSO_RANGE], ax
-    mov cl, 0
     cmp ax, FL_LOD0
     jb .lv
     inc cx
@@ -4380,6 +4431,7 @@ fl_alocal:
     jb .lv
     inc cx
 .lv:
+    or cl, ch
     mov [es:di + RRSO_LEVEL], cl
     mov ax, [FS_L + 1]
     mov [es:di + RRSO_CENTRE], ax
@@ -4994,9 +5046,10 @@ fl_extras:
     mov [es:RRSA + RRSA_N], cl
     ret
 
-; fl_s7 - AX -> AX = AX SAR 7, to +-127
-fl_s7:
-    mov cl, 7
+; fl_s5 - AX -> AX = AX SAR 5, to +-127 (a planet's night: the high word
+; of its sums, rrsim.night_vec). Clobbers CL
+fl_s5:
+    mov cl, 5
     sar ax, cl
     cmp ax, 127
     jle .a

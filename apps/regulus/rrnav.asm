@@ -2423,9 +2423,13 @@ nv_fsys:
 ; DOCK_HU: object 1 LARGE, grown by g = gmax (DOCK_HU - lrange) / DOCK_HU
 ; (RRSOL_BIG | g << RRSOL_GSH; gmax NV_BIGG_MONO on CGA and Hercules,
 ; NV_BIGG_PLANAR on the planar card: N3's measured fit, 17.9.1). -> CF=1 when
-; it grew one (the packet then needs RRSF_NAVX)
+; it grew one (the packet then needs RRSF_NAVX). Never a RING (FLB_RING, the
+; lanegate): it is flown THROUGH, in true perspective (RRSOL_PERSP, FLT's
+; fl_alocal; REGULUS-SPEC 11.3.3)
 nv_big:
     test byte [FS_flags], FSF_ENEMY
+    jnz .n
+    test byte [FS_lbump + 1], FLB_RING >> 8
     jnz .n
     cmp byte [FS_lkind], 0
     je .n
@@ -2822,22 +2826,75 @@ nv_bdw:
     jc .e1
     mov byte [NP_W3 + 1], 1
 .e1:
-    mov si, NP_V
-    push si
-    mov bx, FS_WX               ; night = ((-L.x) >> 7, L.y >> 7), L the
-    call nv_wcol                ; light in the player's frame
+    mov si, NP_V                ; PHASE = -((dot14(light, eye) 127) >> 14)
+    mov di, NP_D
+    cmp byte [NP_W3 + 1], 0
+    je .pd
+    mov di, NP_R
+.pd:
+    call nv_dot                 ; AX = s (keeps SI DI)
+    push ax
+    mov cx, 127
+    imul cx
+    call nv_sar14
     neg ax
-    mov cl, 7
-    sar ax, cl
-    mov [NP_U], ax
-    pop si
-    push si
+    call nv_c127
+    mov [es:RRSC_BD + RRSB_PHASE], al
+    mov si, di                  ; THE NIGHT (rrnav.night_vec, 17.9): the
+    mov bx, FS_WX               ; light across the eye line, in the disc's
+    call nv_wcol                ; own frame, so only a roll turns it. NP_U
+    mov [NP_U], ax              ; = the eye in view space (y down), its z
+    mov bx, FS_WX + 2           ; made g = 8192 + (vz SAR 1)
+    call nv_wcol
+    neg ax
+    mov [NP_U + 2], ax
+    mov bx, FS_WX + 4
+    call nv_wcol
+    sar ax, 1
+    add ax, 8192
+    mov [NP_U + 4], ax
+    mov si, NP_V                ; L, the light in the player's frame
+    mov bx, FS_WX
+    call nv_wcol
+    push ax                     ; L.x
     mov bx, FS_WX + 2
     call nv_wcol
-    mov cl, 7
-    sar ax, cl
+    push ax                     ; L.y
+    mov bx, FS_WX + 4
+    call nv_wcol
+    sar ax, 1
+    pop bx                      ; L.y
+    pop cx                      ; L.x
+    pop dx                      ; s
+    sar dx, 1
+    add ax, dx
+    mov [NP_V], ax              ; h = (s SAR 1) + (L.z SAR 1)
+    mov [NP_V + 2], cx
+    xchg ax, bx                 ; ny = (L.y g + vy h) >> 21
+    imul word [NP_U + 4]
+    mov cx, ax
+    mov bx, dx
+    mov ax, [NP_U + 2]
+    imul word [NP_V]
+    add ax, cx
+    adc dx, bx
+    mov cl, 5
+    sar dx, cl
+    push dx
+    mov ax, [NP_V + 2]          ; nx = (vx h - L.x g) >> 21
+    imul word [NP_U + 4]
+    mov cx, ax
+    mov bx, dx
+    mov ax, [NP_U]
+    imul word [NP_V]
+    sub ax, cx
+    sbb dx, bx
+    mov cl, 5
+    sar dx, cl
+    pop ax                      ; DX = nx, AX = ny
+    mov [NP_U], dx
     mov [NP_U + 2], ax
-    mov bx, [NP_U]              ; |nx| + |ny| < 8: (57, 95)
+    mov bx, dx                  ; |nx| + |ny| < 8: (57, 95)
     or bx, bx
     jns .a1
     neg bx
@@ -2849,27 +2906,14 @@ nv_bdw:
 .a2:
     add bx, dx
     cmp bx, 8
-    jb .ph
+    jb .nn
     mov ax, [NP_U]
     call nv_c127
     mov [es:RRSC_BD + RRSB_NIGHTX], al
     mov ax, [NP_U + 2]
     call nv_c127
     mov [es:RRSC_BD + RRSB_NIGHTY], al
-.ph:
-    pop si                      ; PHASE = -((dot14(light, eye) 127) >> 14)
-    mov di, NP_D
-    cmp byte [NP_W3 + 1], 0
-    je .pd
-    mov di, NP_R
-.pd:
-    call nv_dot
-    mov cx, 127
-    imul cx
-    call nv_sar14
-    neg ax
-    call nv_c127
-    mov [es:RRSC_BD + RRSB_PHASE], al
+.nn:
     ret
 
 ; nv_c127 - AX clamped to -127..127

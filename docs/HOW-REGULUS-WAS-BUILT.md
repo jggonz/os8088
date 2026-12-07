@@ -889,6 +889,151 @@ the old corners, all four paths; the planet bench at rest and rolling on
 each adapter; and KESTREL by keys, GORSE then ASH (a near-half phase),
 with E held through a full turn before and after on CGA, Hercules and VGA.
 
+## 2026-12-07 - A planet's lit side belongs to the world
+
+**What the owner saw.** Parked at a planet of a generated system ("ENTER:
+LAND ANLON" offered, speed 0), he yawed from side to side without rolling.
+With the planet at the right of the view it was a thin crescent lit on its
+right limb; at the left edge it was lit along its bottom. A planet's lit
+side cannot depend on where it sits in the view.
+
+**Why.** The night vector R3D turns the planet's N-gon to was
+`((-L.x) >> 7, L.y >> 7)`: the light in the ship's frame with its depth
+thrown away. That is the light's direction across the line of sight only
+for a disc at the centre. Off the centre a yaw mixes the light's depth into
+its x, and the terminator swung by as much as 77 degrees across the view.
+FLT's area planets (a Skirmish) had the same rule and the same fault.
+
+**The fix.** The light is now read in the disc's own frame: the view
+turned the shortest way that brings the disc to the centre
+(`rrsim.night_vec`; REGULUS-SPEC 17.9, *The lit side is the world's*).
+It is four multiplies, and at the centre it is the old vector exactly.
+NAV takes the eye line it already uses for the phase, so the night still
+holds across an arrival. A yaw alone or a pitch alone now leaves the lit
+side where it is; a roll turns it one for one. Yawing and then pitching
+is itself a small roll of the sky, and that holonomy (up to 8 degrees in
+the view's corner) is the only movement left.
+
+**Proved.** `rrnav --selfcheck` group 15 views each KESTREL planet from
+four places at four rolls, then yaws and pitches it through the whole view:
+7,020 views, one phase, the lit side held, a roll one for one. The old rule
+is its red arm and fails it at 77 degrees. `t_regulus_navmod` holds NAV's
+guest to the reference; a guest with g mis-scaled went red at tick 1.
+`regulusframe` now flies its two fights in the PLANET and 4 PLNTS areas
+and compares FLT's planet, night included, every frame.
+
+**Cost.** Measured with `rrbench scenes` against the commit before, on all
+three machines: scene C (arrived at MERIDIAN, a phase, swinging) NAV's
+frame stage +0.3k cycles on Hercules, +0.2k on CGA and 0.0k on VGA at the
+mean. The whole frame is unchanged within the run's noise (423k, 358k and
+301k). Scene D, with no planet, did not move. Bytes, by symbol span: NAV's
+`nv_bdw` went from 387 to 488 bytes (+101), and FLT's `fl_area` from 336 to
+435 (+99).
+
+**Pictures** (host-rendered by `rrrender`, which R3D equals byte for
+byte; session scratch, not in the repository): `phase-cga.png`,
+`phase-herc.png` and `phase-planar16.png`. Each shows a crescent at the
+right, the centre, the left, the top and the bottom of the view, and
+rolled 40 degrees at the centre, with the old rule on the left and the new
+one on the right.
+
+## 2026-12-07 - Flying through the lanegate
+
+**What the owner saw.** The lanegate is a ring, and the sim lets a ship
+through its aperture without a bump (12.11). On the glass it could not be
+flown through cleanly. As the ship closed, the ring stopped growing and
+slid off to the side, as if it were being pushed back. Then, with half of
+it still ahead, it vanished all at once.
+
+**Why.** Every model is drawn in weak perspective: the centre is
+projected, and the vertices are placed around it at the size curve's scale
+for the range. Three rules met at the gate:
+- The size curve's ceiling at 150 m froze the ring's drawn size. That was
+  the "can't get closer than x" rule.
+- The test on the centre dropped the whole model as soon as the centre
+  passed the eye. That was the pop.
+- Inside `DOCK_HU`, NAV made the ring LARGE, as it does a station at the
+  dock. With an enemy present, FLT also clamped its range to the fight
+  band's.
+
+**The fix.** The ring is drawn in true perspective
+(`RRSOL_PERSP`, `RR_ABI` 35; REGULUS-SPEC 11.3.3).
+- Every vertex is placed and projected on its own, in 1/64 lattice units.
+- Faces are clipped by a near plane and by the four sides of the view.
+- Edges are cut short enough for the rasteriser's slope words.
+- When anything is clipped, the box is the whole view.
+- Inside about 1 km the ring has its true size (the scale at which every
+  prop's bump meets the ceiling). Beyond that it has the size curve's, and
+  the two agree where they meet, so nothing jumps.
+
+FLT sets the flag for a ring nearer than 4 km, at its true range whatever
+the fight. NAV never grows a ring. The sim needed no change: `RR_SIMVER`
+stays.
+
+R3D reaches the new path through three patched sites. A frame without a
+ring runs none of it beyond two compares and two calls.
+
+**A trap on the way.** The first reference culled the centre only when it
+would not fit a word (|cl| < 32768). Working out the guest's words showed
+that a vertex placed round such a centre could leave 16 bits, and so could
+the face test's sums. Nothing had failed yet: this was found by reasoning,
+not by a run. The centre is now culled at 4 kk, so that |cl| < 16384. The sim stops drawing
+the ring in true perspective past 4 km, where the weak path is within a
+pixel anyway. The selfcheck proves no ring inside that range is ever
+culled for distance.
+
+A second trap: a clipped point's 14-bit cut can lie a unit outside its
+plane. Near the near plane one unit is many pixels, and the first
+selfcheck found a row three pixels above the view. The projection is now
+clamped to the plane's tangent, and that clamp never moves a vertex that
+was inside.
+
+**Proved.**
+- `rrrender --selfcheck` 4c covers 884 passages: three adapters, four
+  attitudes, six paths and thirteen depths. It checks every word, every
+  slope operand, every row inside the view's margin and every span inside
+  its box. It also checks the hand-over and the split planes through the
+  model's origin. Splitting edges too coarsely, or projecting without the
+  clamp, makes it go red.
+- `rrexact`'s 25 `PR persp` scenes are exact on all four raster cores,
+  glass included where there is one page. A near plane moved from 16 to
+  24 makes them go red.
+- `regulusprops` flies the gate and the turned gate in lockstep. In 151
+  frames the packet carries the flag at the true range, and in 9 arrival
+  frames it does not. It replays six passage frames of each gate exactly.
+  A FLT that never sets the flag, or a NAV that grows the ring, makes it
+  go red.
+
+**Seen.** The flight was flown by its input words on CGA, Hercules and
+VGA. In every frame the guest's blocks equal the reference's. The ring
+grows past the edges of the view, its frame sweeps round, and it goes
+behind with no push-back and no pop. The frame strips and GIFs were made
+for the owner and are not in the tree.
+
+**Cost.**
+- Each R3D image is 1,769 bytes larger, plus 558 bytes of bss. FLT is
+  17 bytes larger and NAV 7.
+- After the memory rework (`RR_ABI` 34) landed, the derived layout took
+  this with no edit. The cache's rows re-derived from 40 + 20 KB to
+  26 + 36 KB, 2 KB more of the launch claim.
+- Frame cost: rrbench scenes C and D, which have no ring, stayed within
+  3k cycles a frame on all three machines.
+- A gate frame is another matter. On CGA, 300 to 1000 hu ahead, it costs
+  0.72 to 0.98 million cycles, where the frozen ring cost 0.31 million.
+  That is about 5 frames a second on a real XT for the second or two of
+  the passage.
+- A CS:IP profile puts most of that in drawing, erasing and copying a
+  ring that now fills the view. About a quarter is the arithmetic.
+- Two rule changes, made in the reference and the guest together, took
+  10 to 25% off: a face is clipped only by the planes one of its corners
+  fails, and the projection is one IMUL and one IDIV an axis.
+
+**A regression it exposed.** Before the merge, `regulus-gal-map` failed
+on every adapter, and with FLT's flag off it passed. The row holds Enter
+down across the switch to the gate's choosing form. The likely reason,
+not proven, is that a dearer gate frame moves where that switch lands. On
+the merged tree it passes on all three adapters. If that is the reason,
+the race in the row is still there.
 ## 2026-12-07 - The memory rework (RR_ABI 34)
 
 The launch claim had reached 410KB, 20.5KB under the ceiling, and most of
