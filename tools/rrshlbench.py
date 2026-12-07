@@ -84,6 +84,20 @@ elif os.environ.get("RRSHLSTEPS") == "pages":  # (15.9.7: the other pages,
         ("SETUP: Up", [], "ArrowUp"),
         ("RESULT opens", [], "mode:RESULT"),
     ]
+elif os.environ.get("RRSHLSTEPS") == "newrun":  # (15.10: NEW RUN's pages,
+    STEPS = [                                   # a fresh disk's slot 1)
+        ("NEW RUN opens (THE EXCHANGE)", [], "Enter"),
+        ("-> YOUR SHIP (WREN)", [], "Enter"),
+        ("SHIP: Right (KITE, locked)", [], "ArrowRight"),
+        ("SHIP: Left (WREN)", [], "ArrowLeft"),
+        ("-> YOUR PILOT (VANCE)", [], "Enter"),
+        ("PILOT: Right (the empty card)", [], "ArrowRight"),
+        ("PILOT: Left (VANCE)", [], "ArrowLeft"),
+        ("-> PERKS", [], "Enter"),
+        ("-> THE GALAXY", [], "Enter"),
+        ("Esc: back to PERKS", [], "Escape"),
+        ("Esc: the TITLE (from THE EXCHANGE)", ["Escape", "Escape", "Escape"], "Escape"),
+    ]
 NFR = 6
 
 

@@ -3913,6 +3913,83 @@ at 1,032), green with that read widened - the guest's FLT lockstep against
 pass on the new layout. **Not tested**: a weapon id, an upgrade or a
 utility in a record on the guest - nothing writes one before the PARTS
 wave.
+## Text by topic: words read when a screen needs them (Wave H3, 2026-12-07)
+
+**The story.** The owner wanted "a good amount more text" - ship
+descriptions, tutorial pages behind H, a backstory conversation at the
+first station - and wanted it cheap: loaded when needed, never resident.
+The plan's answer (REGULUS-SHIPS-PLAN 4.2) was a TOPIC part per subject,
+read at a door into a window of MODELS the console form's save-under
+already owns, since the two are never on screen together.
+
+**What was built.** `tools/rrtext.py` learned topics: four text files under
+`apps/regulus/art/topics/`, packed into four parts (5,427 bytes, 4,255
+packed). The new thing is that the host WRAPS them: each paragraph is
+stored once with a list of line lengths for a 40-cell box and another for
+Hercules' wider one, so a guest page walks lines and never measures a word.
+Key names are not typed into the words: `{THRUST}` becomes `A AND Z` by
+reading the spine's own `rr_keys`, so the keyboard rework the owner has
+promised will move the tutorial with it. The spine gained a topic byte per
+mode row and about 250 bytes that read a topic at a door (`rr_tpld`).
+
+**A discovery, and a decision deferred.** The plan priced a topic change at
+"one part read, about 0.4 s". Inside the bracket nothing is read on any
+kernel (kern_mega's real-mode bracket refuses), so a topic needed mid-game
+is a RETURN DOOR - measured elsewhere at 2.8-4.1 s. And since every scan
+writes the shared window, almost any run clears it. So the rows got two
+flags: SOFT (read at a door, go without inside) and CLOB (this row's frames
+may write the window). The title reads SHIPS softly at every door; the
+flight rows clear it; nothing yet makes a miss common. Whether to spend
+about 5.4KB of RAM holding the topics in the module cache - turning every
+miss into a copy - is put to the owner as Q14, to decide when STN's screens
+start reading words.
+
+**Tested.** `t_regulus_text` (the reference: packing, both wraps, the key
+table against the spine, three red arms) and `regulus-topic` on the CGA
+5150: the window equal to the pack byte for byte at the first door, empty
+after a flight, untouched on the title inside the bracket, read again at a
+later door. Its red arm (the CLOB line removed) failed three checks. The
+disk: 164 -> 168 of 354 clusters.
+
+## Words in RAM, and NEW RUN's five pages (Wave H5, 2026-12-07)
+
+**A decision taken on a measurement.** H3's topics were read at a door into
+a window the console's save-under shares, so any scan cleared them and the
+next screen that wanted words had to leave the game and come back - 2.8 to
+4.1 seconds. The manager decided (provisionally, the owner's question kept
+open) to hold the four topics in RAM: a 5KB store rrbudget derives and
+WARNS about past 12KB, filled at the first door, copied into the window at
+any mode change. Then HOLD and STATION could name their topic at no cost.
+
+**The story.** NEW RUN had one page, a seed. The owner's flow is five: the
+Crown Exchange (a stub, for now), the ship ("lets them try it out first",
+with the locked ones shown and priced), the pilot ("that will become the
+portrait"), the perks (a stub) and the seed - "seed entry is debug only".
+Esc steps back one page.
+
+**What was built.** One row-table page with five steps rather than five
+pages: a step changes only the cells that differ, so moving between them
+costs 115-243 ms on the 8088 against the 405-605 ms of opening the page.
+The ship turns in the title's view with its stat plate; the words are the
+SHIPS topic's, wrapped on the host to 34 cells for the 320-wide cards and
+57 for Hercules. The first save of the run now writes what rrship.new_run
+says a run starts with - the pilot, 500 credits, the arrival step and the
+pilot's cargo - where it used to start with nothing.
+
+**Discoveries.** The Hercules width was first 58, which made a card row 65
+glyphs: SHL's line buffer is 64, and the 65th character wrote over the
+first cell's attribute, leaving a few pixels wrong in the portrait's column
+on every Hercules step. The pixel-exact row found it at once; a first
+guess (incremental redraws of tiles) was wrong and was taken out again.
+And a heading that got shorter between steps left its old ends on
+Hercules, so every heading is padded to the same twelve cells.
+
+**Tested.** `regulus-newrun`: every step on CGA, Hercules and VGA against
+the host's model pixel for pixel, the two refusals, debug mode's typed
+seed, the run as WREN and its first save against rrship.new_run.
+`tools/rrshlbench.py`'s new `newrun` steps measured the opens and the
+transient pixels (none on CGA or Hercules). The rows that start a run by
+keys were re-pathed through the pages with debug mode on.
 
 ## Pictures (placeholders)
 

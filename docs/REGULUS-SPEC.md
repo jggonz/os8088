@@ -556,6 +556,9 @@ the debug block's `RRDB_INFO`):
 | 18 `RRI_CMISS` | dw loads it could not, inside a bracket: each a return door (7.4) |
 | 20 `RRI_CEVICT` | dw images evicted to make room |
 | 22 `RRI_DOORS` | dw brackets entered since launch |
+| 24 `RRI_CRES` | dw loads a resident PIN image answered (7.4) |
+| 26 `RRI_TOPIC` | db the TOPIC the window holds, 0 none (19.11, `RR_ABI` 55) |
+| 27 `RRI_TREAD` | db topic parts read since launch (wraps) |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -7618,6 +7621,74 @@ what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
 
+### 15.10 NEW RUN's pages (as built, Wave H5, `RR_ABI` 56)
+
+*Supersedes the seed page of 18.17 and REGULUS-SHIPS-PLAN H-S6 to H-S11's
+page list; 19.7.1's NEW RUN's save is amended below.* Enter on the title's
+NEW RUN opens **one row-table page, `sh_pg_nr`, of five STEPS** (so a step
+changes only the cells that differ, 15.8): **THE EXCHANGE** (the Crown
+Exchange, a stub: the coin and the slot's CROWNS, its two lines), **YOUR
+SHIP** (the eight classes in CLASS order by Left and Right; a class the
+slot's META has not unlocked shows `LOCKED 300 CROWNS` - the price
+`rrship.CLASSES`' `unlock`, `rrshp_unlock` - and its Enter says `THE
+EXCHANGE UNLOCKS IT` on the foot bar), **YOUR PILOT** (the pilots,
+`rrship.BACKGROUNDS`, and one more card that waits for art: NO PILOT's
+frame, `NO PILOT YET`, whose Enter says `NO PILOT HERE YET`), **PERKS** (a
+stub: `PERK SLOTS 0`) and **THE GALAXY** (the seed). Enter goes on, **Esc
+steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
+last class if unlocked (else WREN) and its last pilot.
+
+**The page** is Layout A's (15.9): the step's heading where the title is
+(at its scale, a crown each side, every heading padded to 12 so the row
+keeps its length), FOUR CARD ROWS where the licence card is - each the
+portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
+frame for the empty card, blank elsewhere), a blank, then the line: row 0
+the step's HEADER (the coin and CROWNS; the class's name and its role, or
+LOCKED and the price; the pilot's name and his line; `GALAXY 2A17`), rows
+1-3 the entry's first three lines - the FOOT BAR (the step's keys, a
+message, or `GENERATING...`) and the PLATE in the view, the chosen class's
+name and bars, the class turning behind it. The words are the SHIPS topic's
+(19.11), copied at each step out of MODELS' window (`sh_nrprep`, through
+`RRSV_TOPIC`, a copy out of the store) in the card's form: narrow 34 on
+320-wide cards, wide 57 on Hercules - 6 + 1 + 57 cells is SHL's line buffer
+(`SH_LMAX` 64; at 58 the 65th glyph overwrote the first cell's attribute,
+which the row's Hercules check found). `rrtext.py` holds every SHIPS entry
+to the page: title, two blanks and sub inside the narrow width, at most
+three narrow lines. `tools/rrtitle.py`'s `newrun_rows` is the model.
+
+**The seed** is ROLLED off the tick counter as the pages open (SETUP's R
+rule, `sh_hexkey`); in **DEBUG mode** (`RRO_DEBUG`, read as the pages open)
+it is not rolled - SHL's last seed stays - and 0-F type it on THE GALAXY
+(its keys line `0-F SEED  ENTER LAUNCH  ESC BACK`), and a locked class may
+be taken. Not built of H-S11: the title's `DEBUG` corner and Shift+F10
+turning it on.
+
+**Enter on THE GALAXY** starts the run as before (`GENERATING...`, the
+view held under LOADING, `RRSNF_RUN`) flying the chosen class
+(`RRSN_PLAYER`). **NEW RUN's save** (19.7.1, the system's first frame) now
+writes, before the slot's META is marked (`sh_nrun3`, `rrship.new_run`):
+`run_bg` the pilot, `run_credits` the pilot's (500, `rrshp_bgcr`),
+`run_intro` 1 (the tutorial due) or 2 once META has shown it, the pilot's
+cargo in the class's hold (`rrshp_bghold`: `hold_put`'s cells, FOOD 4 and
+EFFECTS 1 for VANCE), and `RRRNF_DEBUG` when a locked class was taken in
+debug mode - *moved from 19.6*: the flag marks a run that NEEDS the pass,
+not every run begun in debug mode, so the fence's rule is what it guards.
+META's `last_class` and `last_bg` follow, as before. The licence card names
+the one pilot there is; with a second pilot's art it reads `last_bg`.
+
+**Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
+slot): the page opened from the title **405 ms CGA, 602 ms Hercules, 605
+ms VGA** (one frame drawing; the plan's budget 0.6 s); a step or a choice
+**115-165 ms CGA, 132-207 Hercules, 123-243 VGA**; Esc to the title 428 /
+598 / 640 ms. Transient pixels outside the view: **0 on CGA and Hercules**
+at every step; on VGA (mode 0Dh, plane by plane) 124 at the open, 0-76 at a
+step, 178 back to the title - the title's own open's kind (15.9.5).
+
+**Rows**: `regulus-newrun` (every step on three adapters pixel for pixel,
+the refusals, the run and its first save), and the NEW RUN paths of
+`regulusgen.py`'s rows and `regulusmega` re-pathed: `nr_pages` turns debug
+mode on (the seed stays 2A17) and Enters through the four steps.
+
 ## 16. The debugger (DBG, slot X1)
 
 `apps/regulus/rrdbg.asm`. **It is a DEBUG package's, not a release
@@ -13673,6 +13744,106 @@ pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
   K5's prompt, as a module's.
 - Costs: **0 bytes of MODELS**, about 120 bytes of the spine, one part read
   at a door whose topic changed.
+
+#### 19.11.1 As built (Wave H3, `RR_ABI` 55)
+
+**The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
+into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
+**1 TUTOR** (the five tutorial pages, kind `PAGE`), **2 STORY** (the
+backstory conversation, kind `TALK`, id = background << 4 | step),
+**3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
+`PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
+by menu row). *Moved from the contract:* the background's (pilot's) card is
+in SHIPS, not STORY - every word the NEW RUN pages draw is in the one topic
+their row names, so the flow is one read; STORY holds only the conversation
+at the station. The format is the docstring's: `'RRK', 1`, dw size, db
+entries, db the id, db the NARROW and WIDE widths (each topic's file names
+its two: the 40-cell box and Hercules' wider one), an index of (kind, id,
+offset), then entries of pic, picid, title, sub, and paragraphs **wrapped
+on the host**: the text once, then a line-length list for each width (a
+line is the next n characters; the one space after it is the break). So a
+guest page draws lines and never wraps; `rrtext.unpack_topic` is the
+reference reader (the guest's walk) and `topic_page` an entry's lines.
+**Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
+keys read out of the spine's own `rr_keys` (a key moved there moves the
+words), the typed ones out of `TYPED` until the keyboard rework.
+**Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
+702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
+`TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
+(+4,451 packed: the four parts on their paragraphs and the spine's +250),
+**164 -> 168 of the 360KB disk's 354 clusters**.
+
+**The rows' topic byte** (`rr_modetop`, a byte by `RRMO_*`; `RRTP_*` in
+`rrabi.inc`): the low nibble a topic (0 none); **`RRTP_SOFT`** (40h) the
+row reads it at a door only - inside the bracket it goes without, no
+return door; **`RRTP_CLOB`** (80h) the row's frames may write the window
+(SCR's save-under, `NVP_SAVE`), so setting it leaves the window holding
+none. As built: TITLE `SHIPS | SOFT` (the first door, and every later
+door, reads it; the NEW RUN pages of H5 have their words with no read of
+their own unless a flight has used the window since), FLIGHT, SYSTEM,
+JUMP, MAP, DOCK, PANEL and LANE `CLOB`, every other row 0. HOLD and
+STATION name none yet: STN draws no topic text until H4/H7, and naming
+STATION there would make the first HOLD after any scan a return door for
+nothing.
+
+**The spine** (`rr_tpset` at the end of every `rr_setmode`, `rr_tpld`): a
+row naming a topic the window does not hold (`RRI_TOPIC`) reads it at a
+door - the part with `op_into` into `OSAPI_SEG`'s `SEG_SUB` of MODELS at
+`RRK_WIN` (6,144), room `RRK_ROOM` 10,240, after `rr_hush`; checked
+`'RRK'`, 1, its id and its own size - and inside the bracket either goes
+without (SOFT) or asks THE RETURN DOOR (counted in `RRI_CMISS`, `rr_redo`,
+`rr_quit`), which reads it as a module's miss does. **A read that fails
+fails nothing** (*moved from the contract*, which said K5): `RRI_TOPIC` 0,
+the page goes without its words as the panels go without the TEXT part,
+and `rr_tfail` keeps this door's bracket from coming back for the same
+topic (no door loop with the disk out). `RRI_TREAD` counts the reads.
+**What a miss costs** is a return door - 2.8-4.1 s measured (7.4) - not
+the contract's 0.4 s: the window is shared, so a topic read inside the
+bracket is a bracket left and entered again. The design keeps misses off
+the common paths (SOFT rows; one topic per screen family); a cache of the
+topics in RAM (about 5.4KB, the four unpacked) would make every topic a
+copy instead, at the owner's word (REGULUS-SHIPS-PLAN 7, Q14).
+
+Rows: `t_regulus_text` (the host reference, its red arms) and
+`regulus-topic` (19.11.2's store and the window on the CGA 5150).
+
+#### 19.11.2 The TOPIC STORE (Wave H5's first step, `RR_ABI` 56)
+
+*Supersedes 19.11.1's misses* - the manager's decision of 2026-12-07,
+PROVISIONAL until the owner answers REGULUS-SHIPS-PLAN Q14: **the topics
+are held in RAM**, so a topic change inside the game is a memory copy,
+never a return door. The store is the part table's LAST row, an `OP_ZERO`
+scratch row of `RR_TOPICS_KB`, DERIVED by `tools/rrbudget.py` from
+`rrtext.py`'s `RRK_STORE` (every topic part on its paragraph, at
+`RRK_T<id>_OFF`; no fixed cap) and counted in the launch claim; rrbudget
+WARNS (a `WATCH` line) when the topics pass **12KB**, so the choice is
+revisited before mission and story text grows it. Its segment is
+`rr_tsseg` (a word of `rr_rlist`, so a real-mode bracket reaches it at
+its paragraph; `RRI_TSSEG` for a host).
+
+- **Filled at a door** (`rr_tsfill`, after `rr_artld`): every topic the
+  store lacks (`RRI_TOK`, a bit a topic) is read through the window by
+  `rr_tpld` and copied in - the first door reads all four (+4 reads), a
+  later door none. The door read stays the way the words get there.
+- **A mode set** (`rr_tpset`) or `RRSV_TOPIC` wanting a topic the window
+  does not hold copies it out of the store (`rr_tpcopy`, `rep movsw`,
+  `RRI_TCOPY` counted) - inside any bracket, on any kernel. Only a topic
+  the store could not read (the disk out at the door) is still a miss:
+  a SOFT row goes without, any other row asks the return door once
+  (`rr_tfail`).
+- **HOLD and STATION name STATION now** (a 550-byte copy at the open).
+- Measured: `RR_TOPICS_KB` 5 (4,336 bytes), the launch claim 263 -> 268KB
+  and with the spine 285 of the 454 ceiling (headroom 169KB);
+  `regulus-topic` holds the store byte for byte at the first door (four
+  reads, `RRI_TOK` 0Fh), the window none after a FLIGHT, SHIPS by a copy
+  on the title inside the bracket (no read, no miss, no door), and no read
+  at a later door.
+
+**`RRSV_TOPIC`** (25, `RR_ABI` 56): AL = a topic - CF=0 the window holds
+it (a copy out of the store first if need be); CF=1 not, and with DL a
+non-zero LANDING byte inside the bracket the return door is asked (it
+reads the topic, `rr_twant`) and DL kept for the caller; AL = 0 returns the
+landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 
 ### 19.12 Keys (amends 17.5)
 

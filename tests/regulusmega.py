@@ -270,8 +270,12 @@ def main():
         import rrgal as G
         box.key("2")                    # SLOT 2 (19.7): selected, no disk
         gsleep(1)
+        box.dbg(["setpmem 0x%x 1 1" % (dbase() - DBG + K["RR_OPT_OFF"] + K["RRO_DEBUG"])])
         box.key("Return")               # NEW RUN, the empty slot's first choice
-        gsleep(1)
+        gsleep(1)                       # (DEBUG mode: the seed SHL's 2A17, not
+        for _ in range(4):              # rolled; Enter through the EXCHANGE,
+            box.key("Return")           # the SHIP, the PILOT, the PERKS -
+            gsleep(1)                   # REGULUS-SPEC 15.10)
         box.key("Return")
         b = to_mode(K["RRMO_SYSTEM"], "NEW RUN 2A17 -> fly")
         box.until(lambda: (lambda v: v is not None and v.mode == N.NM_AREA)(navb())
