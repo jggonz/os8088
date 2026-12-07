@@ -666,6 +666,86 @@ ENEMY_FITS = [
 assert len(ENEMY_FITS) == len(S.SHIP_NAMES)     # wren pilgrim atlas lantern magpie
 
 
+# THE ENEMIES BY TIER (A5, RR_SIMVER 36; REGULUS-SPEC 19.9.2; plan 3.3, 4.4,
+# 6.4, 10.6): a row's mount REPLACED from a danger tier on - (from tier,
+# mount, (weapon, tuning, rack)), in tier order: every row that applies, the
+# last for a mount winning - then the tier rule (19.9) scales it as any
+# mount. A TABLE, tier x class -> fit, no draw (the owner: spawns will be
+# reworked from what a system generates). The weapons and tiers are plan
+# 3.3's (the fighter FLINT -> VIGIL at 2, the gunship's heavy at 4 and ROOK
+# at 5, the raider's PALL at 3, THRESHER from 6; CULVERIN was not taken, so
+# the gunship's tier-4 bolt is SERPENTINE) and its promoted rows' kin;
+# the TUNING and the racks are INVENTED here, for the owner's play test.
+_ETIER_VGL = (W_VIGIL, dict(area=S.EBEAM_AREA), None)
+_ETIER_THR = (W_THRESHER, dict(area=S.EBEAM_AREA), None)
+_ETIER_STL = (W_STARLING, dict(cool=120), 4)
+ENEMY_TIERS = [
+    ((2, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # fighter
+    ((4, 0, (W_SERPENTINE, dict(cool=24), None)), (5, 1, (W_ROOK, dict(dmg=64), 2))),  # gunship
+    ((3, 1, (W_PALL, None, 1)), (6, 0, _ETIER_THR)),                             # raider
+    ((4, 0, _ETIER_VGL), (6, 1, _ETIER_STL)),                                    # cutter
+    ((4, 0, (W_WARDEN, None, None)),),                                           # picket
+    ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # frigate
+] + [()] * 5                                                                     # civil
+assert len(ENEMY_TIERS) == len(S.SHIP_NAMES)
+# THE ENEMY'S ONE ACTIVE UTILITY (A5; plan 9.4's two bytes, 9.8's "one active
+# utility each"): (from tier, tick kind) - MANTLE on the two heavy hulls,
+# pressed by the AI under a quarter of its shields (rrsim.enemy_util). Which
+# rows carry it is INVENTED (the plan names none)
+ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE)}
+# what the enemy's fire path reads (plan 6.4): a beam's HEAT or ARC (GUN
+# rounds are a beam's), a missile's PAIR or EMP - no DRAW, NOVA, BURST, TRUE
+ENEMY_FX = {S.WK_BEAM: (0, S.WK_FX_HEAT, S.WK_FX_ARC), S.WK_BOLT: (0,),
+            S.WK_MSL: (0, S.WK_MFX_PAIR, S.WK_MFX_EMP)}
+
+
+def enemy_fit(e, tier):
+    """Row e's two mounts at `tier`: [(wid, tuning, rack)] - ENEMY_FITS', each
+    replaced by every ENEMY_TIERS row whose tier it has reached."""
+    fit = list(ENEMY_FITS[e])
+    for t, n, f in ENEMY_TIERS[e]:
+        if tier >= t:
+            fit[n] = f
+    return fit
+
+
+def enemy_trecs(e, tier):
+    """Row e's two engine records at `tier`, BEFORE the tier rule's scaling."""
+    return [weapon_rec(w, over=o, rack=r) for w, o, r in enemy_fit(e, tier)]
+
+
+def enemy_util(e, tier):
+    """Row e's active utility's tick kind at `tier` (0 none)."""
+    t, k = ENEMY_UTIL.get(e, (99, 0))
+    return k if tier >= t else 0
+
+
+for _e in range(len(S.SHIP_NAMES)):
+    for _t in range(8):
+        for _r in enemy_trecs(_e, _t):
+            assert (_r['kind'] >> S.WK_FXSH & 7) in ENEMY_FX[_r['kind'] & S.WK_MASK], (_e, _t, _r)
+    assert all(b[0] >= a[0] for a, b in zip(ENEMY_TIERS[_e], ENEMY_TIERS[_e][1:])), _e
+
+
+def etier_bytes():
+    """FLT's table (fs_etier, emitted into rrsim.inc's companion rrarms.inc
+    under RRARMS_ETIER): every ENEMY_TIERS row - db the class, the tier, the
+    mount, then its engine record (WEAPON22's bytes) - then 0FFh; and
+    fs_eutil, a class's (from tier, kind) - 0FFh, 0 none."""
+    b = bytearray()
+    for e in range(len(S.SHIP_NAMES)):
+        for t, n, (w, o, r) in ENEMY_TIERS[e]:
+            rr = S.Rec(S.WEAPON22)
+            S.set_stat(rr, weapon_rec(w, over=o, rack=r))
+            b += bytes([e, t, n])
+            S._pack_into(b, rr, S.WEAPON22)
+    b.append(0xFF)
+    u = bytearray()
+    for e in range(len(S.SHIP_NAMES)):
+        u += bytes(ENEMY_UTIL.get(e, (0xFF, 0)))
+    return bytes(b), bytes(u)
+
+
 def enemy_rec(e, n):
     """Enemy row e's mount n: its WEAPONS row, tuned, racked."""
     wid, over, rack = ENEMY_FITS[e][n]
@@ -1880,19 +1960,54 @@ POD_SCAN_HU = 4000      # S scans the nearest pod inside 2 km (19.10)
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
-def kill_cargo(tseed):
-    """A kill's pod's cargo: (item, count) by its tseed - KILL_ITEMS[tseed &
-    7], 1 + ((tseed >> 3) & 3) units (a stack at most)."""
+# THE KILL'S WEAPON DROP (A5, RR_SIMVER 36; REGULUS-SPEC 19.10.3; plan 3.3
+# and the owner's #2 of section 10): a kill's pod carries the TIER it died at
+# (tloot LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and
+# what it holds is still a pure function of the pod, worked out outside the
+# tick: d = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d
+# is 31 (1 in 32), else ONE of the dead ship's two weapons (mount tseed's bit
+# 10, enemy_fit at its tier) when d < DROP_CH0 + ((tier + 1) >> 1) (1 in 8 at
+# tier 0, 1 in 4 at 7: plan 3.3's proposal), else the cargo as before. The
+# loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK, PALL, STARLING from the
+# tiers that carry them) enter a run this way.
+DROP_CH0 = 4
+SCEPTRE_TIER = 5
+DROP_RULE = True        # (a red arm's switch)
+_MODEL_ROW = {S.ENEMY_SHIPS[n]['model']: i for i, n in enumerate(S.SHIP_NAMES)}
+
+
+def kill_drop(tsrc, tier, tseed):
+    """The weapon id a kill's pod holds, or 0 (the cargo)."""
+    if not DROP_RULE:
+        return 0
+    d = (tseed >> 5) & 31
+    if tier >= SCEPTRE_TIER and d == 31:
+        return W_SCEPTRE
+    e = _MODEL_ROW.get(tsrc)
+    if e is None or d >= DROP_CH0 + ((tier + 1) >> 1):
+        return 0
+    return enemy_fit(e, tier)[(tseed >> 10) & 1][0]
+
+
+def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
+    """A kill's pod's cargo: its weapon when it drops one (kill_drop: the
+    pod's model `tsrc` and tier, tloot's low bits), else (item, count) by its
+    tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) units (a stack at
+    most)."""
+    if tsrc is not None:
+        w = kill_drop(tsrc, tloot & 7, tseed)
+        if w:
+            return weapon_item(w), 1
     it = KILL_ITEMS[tseed & 7]
     return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
 
 
-def pod_stacks(run, tloot, tseed):
+def pod_stacks(run, tloot, tseed, tsrc=None):
     """What a pod holds: [(loot record index or None, item, count)] - a
     kill's one stack; an eject's the LIVE records of its group in index
     order."""
-    if tloot == LOOT_KILL:
-        return [(None,) + kill_cargo(tseed)]
+    if tloot & LOOT_KILL:               # (A5: LOOT_KILL | the tier)
+        return [(None,) + kill_cargo(tseed, tloot, tsrc)]
     lo = run3_at('run_loot')
     out = []
     for k in range(LOOT_N):
@@ -1902,7 +2017,7 @@ def pod_stacks(run, tloot, tseed):
     return out
 
 
-def pod_take(run, tloot, tseed):
+def pod_take(run, tloot, tseed, tsrc=None):
     """THE PICK-UP (SPEC 19.10, H-S20; SCR's, outside the tick): the pod's
     stacks into the hold by hold_put, ONE STACK AT A TIME and only WHOLE - a
     stack that does not fit stays (a partial take leaves the rest in the
@@ -1917,7 +2032,7 @@ def pod_take(run, tloot, tseed):
     hb = run3_at('run_hold')
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     lo = run3_at('run_loot')
-    stacks = pod_stacks(run, tloot, tseed)
+    stacks = pod_stacks(run, tloot, tseed, tsrc)
     took = []
     for k, it, n in stacks:
         h2, left = hold_put(h, mask, hdmg, it, n)
@@ -1956,11 +2071,11 @@ def here_sweep(run, groups):
     return bytes(b)
 
 
-def pod_lines(run, tloot, tseed, arm=None):
+def pod_lines(run, tloot, tseed, arm=None, tsrc=None):
     """S on a pod (19.10): the scan's CARGO fields, a line a stack:
     '4 ORE  8T' - the count, the label, the stack's mass in tonnes."""
     return ['%d %s  %dT' % (n, item(it, arm)['label'], n * item(it, arm)['mass'])
-            for _, it, n in pod_stacks(run, tloot, tseed)]
+            for _, it, n in pod_stacks(run, tloot, tseed, tsrc)]
 
 
 def rederive(run):
@@ -2083,7 +2198,7 @@ def pod_flight(cls_name, seed, ticks=400, out=None):
         if picked is None:
             for n, th in enumerate(st.thing):
                 if pod_due(th, st.pspeed, False):
-                    run2, how, _ = pod_take(run, th.tloot, th.tseed)
+                    run2, how, _ = pod_take(run, th.tloot, th.tseed, th.tsrc)
                     assert how == PK_TAKEN, how
                     run = run2
                     picked = i + 1
@@ -3313,6 +3428,12 @@ def emit_load(outdir):
          'rl_imass: db %s' % ', '.join(str(0 if it is None else it['mass']) for it in ITEMS),
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
          'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
+         'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
+         'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
+         'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's
+                                       for m in range(max(_MODEL_ROW) + 1)),   # row)
+         'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
+                                       for t in range(8) for n in range(2)),
          'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
          'rl_ilab: db %s' % ', '.join(', '.join(str(c) for c in ('   ' if it is None else it['label']).encode())
                                      for it in ITEMS)]
@@ -3410,6 +3531,13 @@ def emit_arms(outdir):
         if lab == 'rrw_rec':
             L.append('%endif')
             L.append('%ifndef RRARMS_RECONLY')  # (FLT reads the records alone: rd_derive)
+    L.append('%endif')
+    eb, eu = etier_bytes()              # (A5, RR_SIMVER 36) FLT's spawn: the
+    L.append('%ifdef RRARMS_ETIER')     # enemies' mounts and utility by tier
+    for lab, b in (('rr_etier', eb), ('rr_eutil', eu)):
+        L.append('%s:' % lab)
+        for k in range(0, len(b), 15):
+            L.append('    db %s' % ', '.join(str(x) for x in b[k:k + 15]))
     L.append('%endif')
     txt = '\n'.join(L) + '\n'
     out = os.path.join(outdir, 'rrarms.inc')

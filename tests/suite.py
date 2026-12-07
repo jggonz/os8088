@@ -4029,7 +4029,7 @@ SOAK = [
         "this does not); RRMDL_* order = the emitted rrmodels.inc = rrsim's "
         "ships, and the build's rrmodels.inc is what rrmodel emits now",
         needs=("nasm",)),
-    Row("regulusflight", "soak", py("tests/regulusflight.py"), 140.0,
+    Row("regulusflight", "soak", py("tests/regulusflight.py"), 250.0,
         "REGULUS-SPEC 6, 9, 12, 15: Regulus Run on the 5150 with Hercules and "
         "with CGA - the door, TITLE -> SETUP -> FLIGHT by key, the guest's "
         "simulation stepped by the host (RRMB_HOST/RRMB_STEP) through a "
@@ -4080,6 +4080,13 @@ SOAK = [
         "streak flag; departures, arrivals, aborts and interceptions all "
         "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
         needs=("nasm", "unicorn")),
+    Row("t_regulus_drop", "soak", py("tests/unit/t_regulus_drop.py"), 12.0,
+        "REGULUS-SPEC 19.10.3 (A5): SCR's KILL POD DROP - the assembled "
+        "rrscr.bin's nv_kcargo under unicorn's 8086 against rrship.kill_cargo "
+        "for every hull row, tier and a sweep of seeds (the dead ship's "
+        "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
+        "rl_kdrop zeroed must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
         "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "

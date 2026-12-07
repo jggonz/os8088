@@ -48,7 +48,7 @@ from harness import check, eq, done                         # noqa: E402
 import rrsim                                                # noqa: E402
 
 RECS = sorted(glob.glob(os.path.join(ROOT, "tests", "regulus", "*.rrc")))
-NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+)-s(\d+)(-passive)?\.rrc$")
+NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+(?:\.t\d)?)-s(\d+)(-passive)?\.rrc$")
 #   (a player may be FITTED: class.gun[.alt] by WEAPONS labels, `x` the
 #   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
@@ -395,6 +395,67 @@ def main():
         check(any(uarms.get(nm, [])), "red arm: without %s some recording parts from "
               "the reference (%d tried)" % (nm, len(uarms.get(nm, []))),
               "no recording exercises the utility")
+
+    # --- THE ENEMIES' ARMS (RR_SIMVER 36, A5): a recording at a tier, each
+    # rule taken out, must part from the reference -------------------------
+    tiered = [p for p in RECS if NAME.match(os.path.basename(p))
+              and ".t" in NAME.match(os.path.basename(p)).group(2)]
+    check(len(tiered) >= 5, "five recordings against an enemy at a tier (%d)" % len(tiered),
+          "the enemies' arms are flown by no recording")
+    for rule in ("TIER_FITS", "EHEAT_RULE", "EARC_RULE", "EPAIR_RULE", "EUTIL_RULE"):
+        parted = []
+        setattr(rrsim, rule, False)
+        try:
+            for path in tiered:
+                if not play_any(open(path, "rb").read())[0]:
+                    parted.append(os.path.basename(path))
+        finally:
+            setattr(rrsim, rule, True)
+        if rule == "TIER_FITS" and not parted:   # (the fit is the SPAWN's: a
+            for path in tiered:                     # recording's start holds it -
+                mm = NAME.match(os.path.basename(path))     # made again without
+                st0 = rrsim.unpack_start(rrsim.parse_rrc(open(path, "rb").read())["start"])
+                setattr(rrsim, rule, False)
+                try:
+                    flat = rrsim.new_state(mm.group(1).split(".")[0].upper(),
+                                           mm.group(2), int(mm.group(3)))
+                finally:
+                    setattr(rrsim, rule, True)
+                if [w.kind for w in flat.estat.w] != [w.kind for w in st0.estat.w]:
+                    parted.append(os.path.basename(path))
+        if rule == "EHEAT_RULE" and not parted:  # (a heat that never locks
+            keep_t, seen = rrsim.tick, []           # moves no checkpoint: the
+                                                    # rule is the heat byte itself)
+            def _tk(st, inp, _k=keep_t):
+                ev = _k(st, inp)
+                seen.append(max(st.eheat))
+                return ev
+            rrsim.tick = _tk
+            try:
+                for path in tiered:
+                    play_any(open(path, "rb").read())
+            finally:
+                rrsim.tick = keep_t
+            if max(seen or [0]):
+                parted.append("the heat byte (%d at most)" % max(seen))
+        check(parted, "red arm: without %s a tiered recording parts from the reference (%s)"
+              % (rule, ", ".join(parted)), "no recording exercises it")
+    # THE DROP (rrship.kill_drop): a tier-5 gunship's pod by tseed - its
+    # weapons, SCEPTRE at d 31, the cargo past the odds; the rule out: cargo
+    g = rrsim.ENEMY_SHIPS["gunship"]["model"]
+    lk = rrship.LOOT_KILL | 5
+    got = {rrship.kill_cargo(ts, lk, g)[0] for ts in range(0, 2048, 32)}
+    want = {rrship.weapon_item(w) for w in (rrship.W_SERPENTINE, rrship.W_ROOK, rrship.W_SCEPTRE)}
+    check(want <= got, "a tier-5 gunship's pods hold its SERPENTINE, its ROOK and SCEPTRE (%r)"
+          % sorted(got))
+    n = sum(1 for ts in range(2048) if rrship.kill_drop(g, 0, ts))
+    check(n == 2048 * 4 // 32, "tier 0: a weapon in 1 of 8 kill pods (%d of 2048)" % n)
+    rrship.DROP_RULE = False
+    try:
+        check(not any(rrship.kill_drop(g, 7, ts) for ts in range(2048)),
+              "red arm: without the drop no pod holds a weapon")
+    finally:
+        rrship.DROP_RULE = True
 
     # --- THE RACKS' REFILL (RR_SIMVER 30, A3): rrsim.reload and EVT_RELOAD --
     st = rrsim.new_system("corsair", 3)

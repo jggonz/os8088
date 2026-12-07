@@ -599,7 +599,7 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
 # first tick (fl_link), so the reference applies it after one tick
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 27, 5), (5, 5, 26, 7), (6, 1, 28, 1), (7, 4, 31, 2))
+           (4, 3, 27, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
 # THE PROMOTION (3c, RR_SIMVER 26): (class, the record's ship, faction,
 # tier, the class FLT must spawn) - every ENEMY_UP row at its threshold, one
 # a tier under it and one of a faction with no row
@@ -818,7 +818,15 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("pilgrim", 0, 52, 0, 0, 1800, "live", 400),
         ("lantern", 0, 53, 0, 0, 4000, "live", 600),
         ("atlas.x.x.x.tsk", 0, 54, 0, 1, 300, "ram"),
-        ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"))
+        ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"),
+        # A5 (RR_SIMVER 36): the ENEMIES' arms by tier, live - the fighter's
+        # VIGIL (tier 2, its HEAT) and STARLING (5, its PAIR), the picket's
+        # WARDEN (4, the ARC), the gunship's SERPENTINE and MANTLE (4), the
+        # raider's PALL (3, its EMP on you)
+        ("corsair", 0, 60, 2, 0, 1800, "live", 500), ("corsair", 0, 64, 5, 0, 1800, "live", 600),
+        ("corsair", 4, 62, 4, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
+        ("corsair", 2, 65, 3, 0, 1800, "live", 500))
+ERULES = ("EHEAT_RULE", "EARC_RULE", "EPAIR_RULE", "EUTIL_RULE")   # (A5's red arms)
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
 ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),
            (_F12, 90))
@@ -916,6 +924,7 @@ def arms(m, p, tag):
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg = d["segs"]["STATE"]
+    eparted = {}
     for row in ARMS:
         spec, en, seed, tier, mnt = row[:5]
         z = row[5] if len(row) > 5 else 1800
@@ -972,8 +981,16 @@ def arms(m, p, tag):
             sv, _, _ = arm_ref(arm_mode(row, stock), script=script)
             check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
                   "same - the fitted weapon did nothing" % what)
+        if tier and len(row) > 6 and row[6] == "live":   # (A5) the enemy's rules out
+            for rule in ERULES:
+                ev_, _, _ = arm_ref(st0, nofx=(rule, False), script=script)
+                if ev_ != wants:
+                    eparted.setdefault(rule, []).append(what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "
               "hit(s)" % (what, fin.tick - st0.tick, st0.ehull, fin.ehull, mh), flush=True)
+    for rule in ERULES:
+        check(eparted.get(rule), "%s: red arm: without %s no enemy-by-tier leg parts from "
+              "the reference" % (tag, rule))
     mailbox(p, K["RRMB_HOST"], 0)
 
 

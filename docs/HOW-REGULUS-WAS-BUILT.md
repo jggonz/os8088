@@ -4711,6 +4711,43 @@ those two adapters re-run. Looked at on all three: the lamps in their wells,
 **Measured**: THISTLE's lamp and spray +222 cycles a frame in FLT's FRAME
 and +99 in VID's HUD; VIGIL's one line -194 in FRAME.
 
+## Arms, wave A5: the enemies learn the new arms (`RR_SIMVER` 36, `RR_ABI` 81, 2026-12-07)
+
+**What the plan asked for**: deeper systems meeting better-armed ships - the
+enemy rows carrying the new weapons by tier, their fire reading the
+weapons' behaviours, one active utility each now that the block has room,
+and the loot-only weapons entering a run as drops off kills.
+
+**Decisions.** A TABLE, class x tier -> fit, and no new draw: the owner
+said spawns will be reworked from what a system generates, so the tier
+rows replace a mount from a tier on and the tier rule scales the result as
+it always did. The enemy's fire learned only what the table uses (HEAT,
+the ARC, PAIR; EMP and the lock and turn were already symmetric), and
+`rrship` refuses a row that needs more. The drop needed the dead ship's
+tier, which nothing kept: one block byte (`etier`) and the kill pod's
+`tloot` carrying it in its low bits (an eject's groups are 1..15, so bit 7
+still means "a kill"); what a pod holds stays a pure function of the pod, so
+SCR works it out at the pick-up as it did the cargo. The one active is
+MANTLE, the simplest to give an AI - pressed under a quarter shields - on the
+two heavy hulls.
+
+**Discovered.** An enemy VIGIL never got hot: its mounts fire on phase 0 and
+cool on phase 2, so at the player's VIGIL's numbers it heated 2 a shot and
+never locked. Making it fire every phase 0 (cool 3) did heat it - and
+starved its missile mount, since a mount that is always ready fires first:
+it is back at VIGIL's own cool, so an enemy's heat locks only in a long
+stream, an item for the owner's play test. And the heat that
+never locks moves no checkpoint, so the unit's red arm for it watches the
+heat byte; the guest row, which compares every step, parts by itself.
+SCR's drop is held to the reference with no emulator at all: the
+assembled module's routine run under unicorn, every hull and tier.
+
+**Tested**: the unit rows (every recording regenerated, five new at a
+tier, a red arm per rule), the new `t_regulus_drop`, and `regulusflight`
+3d's five enemy-by-tier legs live with their red arms - once.
+**Measured**: a tier-5 fighter's VIGIL and STARLING cost nothing on the
+frame (its locked VIGIL rests); FLT +616 bytes, SCR +328.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

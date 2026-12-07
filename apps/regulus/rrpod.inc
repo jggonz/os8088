@@ -219,8 +219,10 @@ nv_ptake:
     call nv_pmask
     mov word [nv_ptook], 0      ; (and nv_pleft)
     mov al, [es:si + FST_tloot]
-    cmp al, RL_LOOTKILL
-    jne .g
+    test al, RL_LOOTKILL        ; (A5: LOOT_KILL | the tier)
+    jz .g
+    mov bl, al
+    mov bh, [es:si + FST_tsrc]
     mov ax, [es:si + FST_tseed]
     call nv_kcargo              ; A KILL'S POD: one stack
     call nv_hput
@@ -285,9 +287,64 @@ nv_ptake:
 .x:
     ret
 
-; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed -> AL = the item,
-; AH = the count (1 + ((tseed >> 3) & 3), a stack at most). Clobbers BX CX
+; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed, BL its tloot
+; (LOOT_KILL | the tier), BH its tsrc (the hull's model) -> AL = the item, AH
+; = the count. A5's WEAPON DROP first (rrship.kill_drop: d = (tseed >> 5) &
+; 31 - SCEPTRE at tier 5 up when d is 31, else one of the dead row's two
+; weapons at its tier, mount tseed's bit 10, when d < 4 + ((tier + 1) >> 1)),
+; else KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) (a stack at most).
+; Clobbers BX CX
 nv_kcargo:
+    push ax
+    push dx
+    mov dx, ax                  ; DX = tseed
+    mov cl, 5
+    shr ax, cl
+    and al, 31                  ; AL = d
+    mov ah, bl
+    and ah, 7                   ; AH = the tier
+    cmp ah, RL_SCPTIER
+    jb .r
+    cmp al, 31
+    jne .r
+    mov al, RL_SCEPTRE
+    jmp short .w
+.r:
+    mov cl, ah
+    inc cl
+    shr cl, 1
+    add cl, RL_DROPCH0
+    cmp al, cl
+    jae .c
+    cmp bh, RL_NMODEL
+    jae .c
+    mov bl, bh
+    xor bh, bh
+    mov bl, [rl_kmodel + bx]    ; the hull's row
+    cmp bl, 0FFh
+    je .c
+    mov cl, 4                   ; rl_kdrop[row x 16 + tier x 2 + mount]
+    shl bx, cl
+    mov cl, ah
+    shl cl, 1
+    add bl, cl
+    mov al, dh
+    shr al, 1
+    shr al, 1
+    and al, 1
+    add bl, al
+    mov al, [rl_kdrop + bx]
+    or al, al
+    jz .c
+.w:
+    add al, RL_IW0              ; its item: one
+    mov ah, 1
+    pop dx
+    pop cx
+    ret
+.c:
+    pop dx
+    pop ax
     mov bx, ax
     and bx, 7
     mov bl, [rl_kitem + bx]
@@ -474,8 +531,10 @@ nv_plive:
     cmp byte [es:si + FST_tkind], FTK_POD
     jne .x
     mov al, [es:si + FST_tloot]
-    cmp al, RL_LOOTKILL
-    jne .g
+    test al, RL_LOOTKILL        ; (A5: LOOT_KILL | the tier)
+    jz .g
+    mov bl, al
+    mov bh, [es:si + FST_tsrc]
     mov ax, [es:si + FST_tseed]
     call nv_kcargo
     jmp short nv_pline

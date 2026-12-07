@@ -2793,6 +2793,28 @@ FLT 22,127 -> 22,568 (+441), each VID build +256 (VIDH 9,105, VIDC 8,672,
 VP 9,047; slot V 13 -> 14KB, derived), the cockpit composers +12 (LO) and
 +80 (Hercules) of art, the game's disk 192 -> 193 of 354 clusters.
 
+**A5 BUILT** (`RR_SIMVER` 36, `RR_ABI` 81; SPEC 12.7.14, 19.9.2, 19.10.3):
+the block's `eheat` x 2, `eutil`, `eutim`, `etier` (385 bytes); the
+enemies' FIT BY TIER - a table, class x tier, no draw (`rrship.ENEMY_TIERS`:
+3.3's VIGIL at 2, SERPENTINE (for CULVERIN) at 4 and ROOK at 5, PALL at 3,
+THRESHER from 6, the promoted rows' kin, WARDEN on the picket at 4), then the
+tier rule; the enemy's fire reading HEAT (its lock), ARC (a turret's arc for
+the cone) and PAIR (6.4; EMP and lock/turn were already its); ONE ACTIVE
+UTILITY - MANTLE on the gunship from 4 and the frigate from 3, pressed by
+the AI under a quarter shields; THE DROP - a kill's pod `LOOT_KILL | tier`,
+holding one of the dead ship's weapons at 1 in 8 (tier 0) to 1 in 4 (tier
+7), SCEPTRE at tier 5 up 1 in 32, worked out by SCR from the pod (no new
+draw). INVENTED for the play test: every tuning and rack in ENEMY_TIERS,
+which rows carry MANTLE, ROOK's enemy
+damage 64. Not built: an enemy THISTLE or CALTROP (no fit carries them),
+enemy PASSIVE utilities (8.7's BUCKLER, QUIVER), the enemy's guns drawn as
+tracer dots (they draw the enemy's beam line). Measured (MartyPC CGA, `rrbench
+run c` area 6, `RRBENEMY=0 RRBETIER=5`: a tier-5 fighter's VIGIL and
+STARLING, A4's FLT against A5's): the two ticks 25,387 -> 25,102 a frame
+(its VIGIL locks and rests), W1.FRAME 20,610 -> 20,582, the frame 328.4k ->
+329.3k (noise). Bytes: FLT 22,568 -> 23,184 (+616; slot W1 25KB), SCR
+18,963 -> 19,291 (+328: the drop and its 214 bytes of tables).
+
 **A4's STN half and F1's station half BUILT** (SPEC 19.18, `RR_ABI` 62):
 the PARTS rows by weapon and utility name with the upgrades, OUTFIT at a
 station (12.3: upgrades bought and belonging, a weapon or utility fitted

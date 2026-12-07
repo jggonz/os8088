@@ -174,6 +174,7 @@ SCV SC_ppos, 10                     ; (RR_SIMVER 30) a PAIR's second missile's
 SCV SC_burn, 1                      ; (RR_SIMVER 31) COURSER burns this tick
 SCV SC_dch, 1                       ; ...a flare's decoy chance (FETCH)
 SCV SC_jam, 1                       ; ...decide's jammer: 1 inside, 2 it turns
+SCV SC_ecls, 1                      ; the spawn's class (fl_etfit, RR_SIMVER 36)
 ; COSMETIC, outside the block and its CRC: what the ticks since the last
 ; FRAME did, for the dust and the beam lines (REGULUS-SPEC 12.4)
 SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
@@ -2035,6 +2036,12 @@ fl_sim:
     jz .s13
     FL_SUB3 FS_ecool
     FL_SUB3 FS_ecool + 1
+    mov si, FS_eheat                ; (RR_SIMVER 36) the enemy's HEAT cools
+    mov bx, FS_estat + FSS_w        ; on phase 2: -3, LOCKED -1 and cold
+    call fl_ecool                   ; under HEAT_MAX
+    inc si
+    add bx, FSW_SIZE
+    call fl_ecool
     FL_SUB3 FS_efcool
     mov al, [FS_hit_age]
     add al, 3
@@ -2055,6 +2062,9 @@ fl_sim:
     mov ax, [FS_estat + FSS_energy_max]
 .ee:
     mov [FS_eenergy], ax
+    cmp byte [FS_eutil], 0          ; (RR_SIMVER 36) its one active utility
+    je .s13
+    call fl_eutil
     ; --- 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11;
     ; W's when cyc & 16, else the enemy's (RR_SIMVER 8)
 .s13:
@@ -2432,7 +2442,10 @@ fl_field:
     mov byte [di + FST_tkind], FTK_POD
     mov byte [di + FST_tflags], 0
     mov byte [di + FST_trad], FPOD_RAD
-    mov byte [di + FST_tloot], FLOOT_KILL
+    mov al, [FS_etier]              ; (RR_SIMVER 36) LOOT_KILL | the tier
+    and al, 7
+    or al, FLOOT_KILL
+    mov [di + FST_tloot], al
     mov byte [di + FST_tmodel], FMDL_POD
 .x:
     pop ax
@@ -2476,6 +2489,60 @@ fl_spierce:
 ; fl_tier - rrsim enemy_tier on FS_estat, AL = the tier (1..7): hull_max and
 ; shield_max v + ((v x tier) >> 3), each mount's dmg d + ((d x tier) >> 4) to
 ; 255, armour + 8 x tier to ARMOUR_MAX. DS = STATE. Clobbers AX BX CX DX
+; fl_etfit - rrsim spawn_enemy's FIT BY TIER (RR_SIMVER 36, A5;
+; rrship.ENEMY_TIERS, ENEMY_UTIL): the class SC_ecls at the tier FS_etier -
+; its mounts cold, its utility's kind (rr_eutil: from tier, kind), and from
+; tier 1 each rr_etier row of the class whose tier it has reached copied
+; over its mount (the rows in tier order: the last wins). Clobbers AX BX CX
+; SI DI
+fl_etfit:
+    xor ax, ax
+    mov [FS_eheat], ax
+    mov [FS_eutil], ax              ; (and FS_eutim)
+    mov bl, [SC_ecls]
+    xor bh, bh
+    shl bx, 1
+    mov ax, [cs:rr_eutil + bx]      ; AL its from tier (0FFh none), AH the kind
+    cmp [FS_etier], al
+    jb .u
+    mov [FS_eutil], ah
+.u:
+    cmp byte [FS_etier], 0
+    je .x
+    mov si, rr_etier
+.l:
+    mov al, [cs:si]
+    cmp al, 0FFh
+    je .x
+    cmp al, [SC_ecls]
+    jne .n
+    mov al, [cs:si + 1]
+    cmp al, [FS_etier]
+    ja .n
+    mov di, FS_estat + FSS_w
+    cmp byte [cs:si + 2], 0
+    je .m
+    add di, FSW_SIZE
+.m:
+    push si
+    add si, 3
+    mov cx, FSW_SIZE
+.c:
+    mov al, [cs:si]
+    mov [di], al
+    inc si
+    inc di
+    loop .c
+    pop si
+.n:
+    add si, 3 + FSW_SIZE
+    jmp short .l
+.x:
+    ret
+%if FS_eutim != FS_eutil + 1
+ %error "rr_etier's records are FLT's mounts; eutil, eutim a word"
+%endif
+
 fl_tier:
     mov cl, al
     xor ch, ch
@@ -3663,6 +3730,66 @@ fl_jam:
     pop ax
     ret
 
+; fl_ecool - rrsim tick_end's ENEMY heat (RR_SIMVER 36): SI -> its heat
+; byte, BX -> its mount; phase 2 alone - a HEAT beam's -3 (to 0) under
+; HEAT_MAX, LOCKED -1 and cold (0) once it would pass under. Keeps BX SI;
+; clobbers AX
+fl_ecool:
+    mov al, [si]
+    or al, al
+    jz .x
+    mov ah, [bx + FSW_kind]
+    and ah, FWK_MASK | FWK_FXMASK
+    cmp ah, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .x
+    cmp al, FHEAT_MAX
+    jae .l
+    sub al, 3
+    jae .s
+    xor al, al
+    jmp short .s
+.l:
+    je .z
+    dec ax
+    jmp short .s
+.z:
+    xor al, al
+.s:
+    mov [si], al
+.x:
+    ret
+
+; fl_eutil - rrsim enemy_util (RR_SIMVER 36, A5): phase 2, the enemy's one
+; active utility - its timer down; MANTLE, ready, its shields under a
+; quarter and with the energy: the player's terms. Clobbers AX
+fl_eutil:
+    cmp byte [FS_eutim], 0
+    je .r
+    dec byte [FS_eutim]
+    ret
+.r:
+    cmp byte [FS_eutil], FUK_MANTLE
+    jne .x
+    mov ax, [FS_estat + FSS_shield_max]
+    shr ax, 1
+    shr ax, 1
+    cmp [FS_eshield], ax
+    jae .x
+    cmp word [FS_eenergy], FUT_MENERGY
+    jb .x
+    sub word [FS_eenergy], FUT_MENERGY
+    mov ax, [FS_eshield]
+    add ax, FUT_MSHIELD
+    cmp ax, [FS_estat + FSS_shield_max]
+    jbe .s
+    mov ax, [FS_estat + FSS_shield_max]
+.s:
+    mov [FS_eshield], ax
+    mov byte [FS_edelay], 0
+    mov byte [FS_eutim], FUT_MCOOL
+.x:
+    ret
+
 ; fl_cool - rrsim tick_end's heat (RR_SIMVER 30): SI -> a mount's heat byte,
 ; BX -> the mount. A HEAT beam's: -1 a tick under HEAT_MAX; LOCKED, one a
 ; phase-2 tick and cold (0) under it. Keeps BX SI; clobbers AX
@@ -4154,6 +4281,7 @@ fl_tspawn:
     jb .s
     xor al, al
 .s:
+    mov [SC_ecls], al               ; (RR_SIMVER 36: its fit by tier)
     mov ah, FSS_SIZE
     mul ah
     add ax, fs_eship0
@@ -4184,7 +4312,11 @@ fl_tspawn:
     pop ds
     mov al, [FSIM_NAV + FSIM_SPAWN + 3] ; THE TIER RULE (RR_SIMVER 23, 19.9):
     mov cl, FSPAWN_TSH              ; the node's danger tier, the faction
-    shr al, cl                      ; byte's top bits, scales the preset
+    shr al, cl                      ; byte's top bits, scales the preset -
+    mov [FS_etier], al              ; (RR_SIMVER 36) after the row's FIT BY
+    call fl_etfit                   ; TIER, kept, with its utility
+    mov al, [FS_etier]
+    or al, al
     jz .t0
     call fl_tier
 .t0:
@@ -4734,6 +4866,20 @@ fl_efire:
     cmp byte [di + FS_eammo - FS_ecool], 0
     je .nx
 .am:
+    mov al, dl                      ; (RR_SIMVER 36, A5) a HEAT beam LOCKED
+    and al, FWK_MASK | FWK_FXMASK   ; fires nothing until it is cold
+    cmp al, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .am2
+    cmp byte [di + FS_eheat - FS_ecool], FHEAT_MAX
+    jae .nx
+.am2:
+    cmp al, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
+    jne .am3
+    mov al, [si + FSW_lead]         ; (RR_SIMVER 36) an ARC: the turret's
+    call fl_earc                    ; arc in place of the profile's cone,
+    jnc .nx                         ; and it hits
+    jmp .beam
+.am3:
     and dl, FWK_MASK                ; (RR_SIMVER 25: the engine's kind)
     cmp dl, FWK_MSL
     je .msl
@@ -4785,6 +4931,31 @@ fl_efire:
     dec byte [di + FS_eammo - FS_ecool]
     mov byte [FS_elock], 0
     or word [SC_ev2], FEV2_E_MSL
+    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) a PAIR: a second,
+    and al, FWK_FXMASK              ; PAIR_DX to the side, while a round
+    cmp al, FWK_MFX_PAIR << FWK_FXSH    ; and a slot are left (SC_vel kept)
+    jne .mx
+    cmp byte [di + FS_eammo - FS_ecool], 0
+    je .mx
+    mov ax, [FS_P]                  ; at P + (PAIR_DX << 8) on x
+    mov [SC_ppos], ax
+    mov ax, [FS_P + 2]
+    mov [SC_ppos + 2], ax
+    mov ax, [FS_P + 4]
+    mov [SC_ppos + 4], ax
+    mov ax, [FS_P + 6]
+    mov [SC_ppos + 6], ax
+    mov al, [FS_P + 8]
+    mov [SC_ppos + 8], al
+    add word [SC_ppos + 1], FPAIR_DX
+    mov word [SC_spos], SC_ppos
+    mov al, FFK_ENEMY | FFK_MSL | FFK_MOUNT1
+    mov dl, [si + FSW_life]
+    mov dh, [si + FSW_dmg]
+    call fl_spawnx
+    jc .mx
+    dec byte [di + FS_eammo - FS_ecool]
+.mx:
     xor ax, ax
     ret
 .spend:                             ; its cooldown and energy
@@ -4847,6 +5018,24 @@ fl_efire:
 .beam:                              ; it fires; the area says whether it hit
     call .spend
     call .rnd
+    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) HEAT: `lead` a shot,
+    and al, FWK_MASK | FWK_FXMASK   ; LOCKED (255) at HEAT_MAX
+    cmp al, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .bh
+    mov al, [di + FS_eheat - FS_ecool]
+    add al, [si + FSW_lead]
+    jc .bl
+    cmp al, FHEAT_MAX
+    jb .bs
+.bl:
+    mov al, 255
+.bs:
+    mov [di + FS_eheat - FS_ecool], al
+.bh:
+    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) an ARC hits
+    and al, FWK_MASK | FWK_FXMASK
+    cmp al, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
+    je .bhit
     push si
     mov ax, [FS_T]
     mov bx, [FS_T + 2]
@@ -4859,12 +5048,37 @@ fl_efire:
     pop si
     mov ax, FEV_E_BEAM
     jnc .bx
+.bhit:
     mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
     mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
     call fl_dmgp
     or ax, FEV_E_BEAM | FEV_E_BEAM_HIT
 .bx:
+    ret
+
+; fl_earc - rrsim in_arc on the enemy's T (RR_SIMVER 36): AL = the arc (its
+; `lead`: 0 the front hemisphere, 255 all round, n the cone n - 1) -> CF = 1
+; inside. Keeps SI DI BP; clobbers AX BX CX DX
+fl_earc:
+    cmp al, 255
+    je .y
+    or al, al
+    jnz .c
+    cmp word [FS_T + 4], 0
+    jle .n
+.y:
+    stc
+    ret
+.n:
+    clc
+    ret
+.c:
+    dec ax
+    push si
+    mov si, FS_T
+    call fl_cone
+    pop si
     ret
 
 ; fl_aimq - rrsim aimq(): AX = a length, SI -> the weapon -> AX = q =
@@ -7548,8 +7762,12 @@ fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of th
 %define RD_STOCK fs_pship0
 %define RD_WREC rrw_rec
 %define RRARMS_RECONLY
+%define RRARMS_ETIER                ; (RR_SIMVER 36: the enemies by tier)
 %define RD_NOREP
 %include "rrarms.inc"
+%if RRW_RECSZ != FSW_SIZE
+ %error "rr_etier's records are FLT's mounts"
+%endif
 %include "rrdtab.inc"
 %include "rrderive.inc"
 fl_crct     equ rr_image_end + 0    ; 256 words: the CRC table

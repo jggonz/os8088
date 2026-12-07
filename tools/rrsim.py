@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 35          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 36          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -418,6 +418,14 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (NVF_FUEL), refuses NO JUMP FUEL / NO SUB FUEL,
                         #    sets NVF_STRAND; EVT_REFIT 12 bytes - the
                         #    record's tanks too, at a launch after a REFUEL
+                        # 36: THE ENEMIES' ARMS (A5, REGULUS-SPEC 12.7.14):
+                        #    the block's eheat x 2, eutil, eutim, etier (385);
+                        #    a row's mounts by its tier (rrship.ENEMY_TIERS)
+                        #    before the tier rule; the enemy's fire reads
+                        #    HEAT (its lock), ARC (a turret's arc for the
+                        #    cone, it hits) and PAIR; its MANTLE pressed
+                        #    under a quarter shields; a kill pod's tloot
+                        #    LOOT_KILL | the tier (rrship.kill_drop)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -745,7 +753,12 @@ def _mk_state(stat, spare):
              # RR_SIMVER 31 (A3u, REGULUS-SPEC 12.7.12): the player's UTILITY
              # slots - their TICK KINDS (UK_*, slot 0 the low nibble) and a
              # byte each: a cooldown in phase-2 ticks, or a toggle's bit 7 ON
-             ('putil', 'u8'), ('utim', 'u8', 2)]
+             ('putil', 'u8'), ('utim', 'u8', 2),
+             # RR_SIMVER 36 (A5, REGULUS-SPEC 12.7.14): the ENEMY's - a HEAT
+             # byte a mount (as pheat), its one ACTIVE utility's tick kind
+             # and timer (phase-2 ticks), and the danger TIER it was spawned
+             # at (its kill pod's drop, rrship.kill_drop)
+             ('eheat', 'u8', 2), ('eutil', 'u8'), ('eutim', 'u8'), ('etier', 'u8')]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -1500,6 +1513,11 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH):
     one way an enemy comes to be: a Skirmish's setup and an interception
     both reach it through the spawn record (take_spawn)."""
     d = ENEMY_SHIPS[SHIP_NAMES[ship]]
+    if tier and LAYOUT == 22 and TIER_FITS:     # (RR_SIMVER 36, A5) THE FIT BY
+        import rrship                           # TIER: a mount the row's
+        d = dict(d)                             # ENEMY_TIERS replace, before
+        d['w'] = rrship.enemy_trecs(ship, tier)     # the tier rule
+        C(mem=30, alu=20)
     if tier and LAYOUT == 22:           # THE TIER RULE (RR_SIMVER 23, 19.9)
         d = enemy_tier(d, tier)
         C(mem=12, alu=16, mul=6)
@@ -1522,6 +1540,12 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH):
     st.far_timer = 0
     st.range = rlen(pos[0], pos[1], pos[2])
     st.epilot = pilot & 0xFF            # (RR_SIMVER 24) who flies it
+    if LAYOUT == 22:                    # (RR_SIMVER 36, A5) cold mounts, its
+        import rrship                   # utility by tier, the tier kept
+        st.eheat = [0, 0]
+        st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
+        st.eutim = 0
+        st.etier = tier & 7
     st.flags |= SF_ENEMY
     C(mem=60, alu=40, mul=3)
 
@@ -1550,6 +1574,13 @@ def enemy_class(ship, fac):
     if up and fac >> SPAWN_TSH >= up[0]:
         return SHIP_NAMES.index(up[1])
     return ship
+
+
+TIER_FITS = True        # (A5's red arms' switches: t_regulus_sim)
+EUTIL_RULE = True
+EHEAT_RULE = True
+EARC_RULE = True
+EPAIR_RULE = True
 
 
 def take_spawn(st):
@@ -1606,8 +1637,12 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     st = _new_player(player, seed)
     d = draw(st)                              # draw 0: the lateral offset
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
+    tier = 0
+    if '.t' in enemy:                         # (RR_SIMVER 36, A5) 'fighter.t3':
+        enemy, tier = enemy.split('.t')       # the row at a danger tier
+        tier = int(tier)
     en = SHIP_NAMES.index(enemy)
-    spawn_record(st, en, ENEMY_SHIPS[enemy]['profile'], pos)
+    spawn_record(st, en, ENEMY_SHIPS[enemy]['profile'], pos, 0, tier)
     take_spawn(st)
     return st
 
@@ -2212,6 +2247,11 @@ def enemy_try_fire(st, T):
         C(mem=2, alu=3)
         if w.ammo and not st.eammo[n]:
             continue
+        fx = fxof(w) if LAYOUT == 22 else 0
+        if (wk(w) == WK_BEAM and fx == WK_FX_HEAT and EHEAT_RULE
+                and st.eheat[n] >= HEAT_MAX):
+            C(alu=2)                    # (RR_SIMVER 36) LOCKED until cold
+            continue
         if wk(w) == WK_MSL:
             C(mem=1, alu=2)
             if st.elock < w.area or draw(st) >= pr.msl_ch:   # DRAW
@@ -2228,8 +2268,19 @@ def enemy_try_fire(st, T):
             st.eenergy -= w.energy
             st.eammo[n] -= 1
             st.elock = 0
+            C(alu=3)                    # (RR_SIMVER 36) a PAIR: a second,
+            if (fx == WK_MFX_PAIR and EPAIR_RULE and st.eammo[n]   # PAIR_DX
+                    and spawn_special(st, FK_ENEMY | FK_MSL | FK_MOUNT1,  # to the
+                                      [st.P[0] + (PAIR_DX << 8), st.P[1], st.P[2]],  # side
+                                      vel, w.life, w.dmg) >= 0):
+                st.eammo[n] -= 1
             return 0, EV2_E_MSL
-        if not in_cone(T[0], T[1], T[2], pr.fire_tol):
+        arc = wk(w) == WK_BEAM and fx == WK_FX_ARC and EARC_RULE
+        if arc:                         # (RR_SIMVER 36) a turret's ARC in
+            C(alu=3)                    # place of the profile's cone
+            if not in_arc(T[0], T[1], T[2], w.lead):
+                continue
+        elif not in_cone(T[0], T[1], T[2], pr.fire_tol):
             continue
         # (no free slot: spawn_bolt would fail after the aim, which changes
         # nothing, so the aim is not worked out - FLT's order)
@@ -2260,9 +2311,13 @@ def enemy_try_fire(st, T):
         st.eenergy -= w.energy
         if w.ammo:
             st.eammo[n] -= 1
+        if fx == WK_FX_HEAT and EHEAT_RULE:     # (RR_SIMVER 36) `lead` a shot
+            h = st.eheat[n] + w.lead
+            st.eheat[n] = 255 if h >= HEAT_MAX else h
+            C(alu=4, mem=2)
         C(mem=4, alu=4)
-        if beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
-                     w.area):
+        if arc or beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
+                            w.area):
             return (EV_E_BEAM | EV_E_BEAM_HIT
                     | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0),
                              getattr(w, 'split', 0))), 0
@@ -3218,6 +3273,14 @@ def tick_end(st, t, ph, ev, ev2, enemy):
             esh, een = power_split(es)      # the enemy flies BALANCED
             for n in range(2):
                 st.ecool[n] = max(0, st.ecool[n] - 3)
+                h = st.eheat[n] if LAYOUT == 22 else 0
+                C(mem=1, alu=2)         # (RR_SIMVER 36) its HEAT cools on
+                if h and wk(es.w[n]) == WK_BEAM and fxof(es.w[n]) == WK_FX_HEAT:
+                    C(mem=2, alu=6)     # phase 2: -3, LOCKED -1 and cold
+                    if h < HEAT_MAX:    # under HEAT_MAX (its mounts fire on
+                        st.eheat[n] = max(0, h - 3)     # phase 0 alone)
+                    else:
+                        st.eheat[n] = h - 1 if h > HEAT_MAX else 0
             st.efcool = max(0, st.efcool - 3)
             st.hit_age = min(255, st.hit_age + 3)
             if st.edelay:
@@ -3226,6 +3289,8 @@ def tick_end(st, t, ph, ev, ev2, enemy):
                 st.eshield = min(es.shield_max, st.eshield + esh)
             st.eenergy = min(es.energy_max, st.eenergy + een)
             C(mem=16, alu=18)
+            if LAYOUT == 22 and st.eutil and EUTIL_RULE:
+                enemy_util(st)
 
     # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11, W's
     # when cyc & 16, else the enemy's (RR_SIMVER 8)
@@ -3282,6 +3347,25 @@ class Bot:
         if st.tick % self.react == 0:
             self.last = bot_input(st, self.skill)
         return self.last
+
+
+def enemy_util(st):
+    """(RR_SIMVER 36, A5) the ENEMY's one active utility, phase 2: its timer
+    counts down; MANTLE, ready, with its shields under a quarter and the
+    energy, is pressed - the player's terms (uterms): +mshield to its max,
+    the recharge resumed, the cooldown."""
+    C(mem=2, alu=4)
+    if st.eutim:
+        st.eutim -= 1
+        return
+    ut, es = uterms(), st.estat
+    if (st.eutil == UK_MANTLE and st.eshield < es.shield_max >> 2
+            and st.eenergy >= ut['menergy']):
+        C(mem=6, alu=8)
+        st.eenergy -= ut['menergy']
+        st.eshield = min(es.shield_max, st.eshield + ut['mshield'])
+        st.edelay = 0
+        st.eutim = ut['mcool']
 
 
 def bot_utils(st):
@@ -3545,8 +3629,8 @@ def kill_pod(st, field):
     th.tseed = field.tseed
     th.T = list(field.T)
     th.trad = POD_RAD
-    th.tloot = LOOT_KILL
-    th.trange = field.trange
+    th.tloot = LOOT_KILL | (st.etier & 7 if LAYOUT == 22 else 0)  # (RR_SIMVER 36:
+    th.trange = field.trange                                   # the tier, A5)
     th.tmodel = MDL_POD
     st.thing[n] = th
     C(mem=20, alu=4)
@@ -3896,7 +3980,7 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
         draw_trace(trace_png, wt)
     if out:
         data, fin = record(start, inputs,
-                           player_index(player) << 8 | SHIP_NAMES.index(enemy),
+                           player_index(player) << 8 | SHIP_NAMES.index(enemy.split('.t')[0]),
                            events=uev or None)
         assert checksum(fin) == checksum(st)
         with open(out, 'wb') as f:
@@ -4499,7 +4583,8 @@ def layout_selfcheck(n=1200):
             t = new_system('CORSAIR', 2)
             spawn_record(t, 1, 1, (0, 0, 4000), faction=2, tier=tier)
             take_spawn(t)
-            want = enemy_tier(ENEMY_SHIPS['gunship'], tier)
+            import rrship               # (RR_SIMVER 36: its fit by tier first)
+            want = enemy_tier(dict(ENEMY_SHIPS['gunship'], w=rrship.enemy_trecs(1, tier)), tier)
             if (t.estat.hull_max, t.estat.shield_max, t.estat.armour, t.ehull,
                     [w.dmg for w in t.estat.w]) != (want['hull_max'], want['shield_max'],
                                                     want['armour'], want['hull_max'],

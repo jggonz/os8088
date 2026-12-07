@@ -444,7 +444,7 @@ rule yet, ONE big item per area (16.1).
 |---|---|---|---|
 | The market, prices, BUY and SELL beyond today's, parts bought and swapped, factions, station records (services, stocking) | 4b | SHIPS-PLAN 9 | the item table's `value`, SELL, the service mask, the PARTS tab |
 | F2, running out of subspace fuel: drift and ADRIFT, the distress beacon, the TANKER, the pirate's fuel drop, the gas cloud | after shops | WEAPONS-PLAN 12.2, 12.8 | needs H6's pods and F1 |
-| A5 enemies by tier with one active utility each, drops (SCEPTRE at tier 5+); A6 the chains' rare weapons (CORONA, LODESTONE) | after shops; A6 with Phase 5 | WEAPONS-PLAN 10.6 | the enemy fits in A0's table |
+| ~~A5 enemies by tier with one active utility each, drops (SCEPTRE at tier 5+)~~ **BUILT** (`RR_SIMVER` 36, `RR_ABI` 81; SPEC 12.7.14, 19.9.2, 19.10.3: the fit by tier, the enemy's HEAT, ARC and PAIR, MANTLE on the heavy hulls, the kill's weapon drop - the numbers invented, for the play test); A6 the chains' rare weapons (CORONA, LODESTONE) | A6 with Phase 5 | WEAPONS-PLAN 10.6 | the enemy fits in A0's table |
 | Salvage: debris into SCRAP, the MAGPIE salvaging more, GLEANER sold once salvage exists | after H6 | SHIPS-PLAN 8; WEAPONS-PLAN 11.8 | SCRAP in the item table; the debris field's rolls (SPEC 12.10) |
 | DEAD-DROP missions (a pod's loot record kept by node and put back on a return) | 5 | SHIPS-PLAN 9; SPEC 19.10 | the loot record outlives the area |
 | MISSION CARGO (an eject asks twice and cancels its mission) | 5 | SPEC 19.4 | STN's second question is built; the mission record is Phase 5's |

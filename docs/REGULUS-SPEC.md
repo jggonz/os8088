@@ -4749,6 +4749,50 @@ reads). As merged (`RR_ABI` 72): FLT 21,812 (slot W1 23KB), STN 25,820 (M4
 32KB), SHL 21,297 (M1 32KB, 36 bytes idle), NAV 20,592, SCR 16,547; the
 game's disk 187 of 354 clusters.
 
+### 12.7.14 ARMS A5: the enemies' arms by tier (`RR_SIMVER` 36, `RR_ABI` 81)
+
+**The block grows by five bytes** after `utim` (385 of 768): **`eheat`** x 2
+(the enemy's HEAT a mount, as `pheat`), **`eutil`** and **`eutim`** (its ONE
+active utility's tick kind and its timer in phase-2 ticks: plan 9.4's two
+bytes) and **`etier`** (the danger tier it was spawned at, kept for its kill
+pod: 19.10.3). Every recording was regenerated (the start state packs the
+block); six new ones fly a CORSAIR against an enemy at a tier
+(`corsair-fighter.t2-s1`, `corsair-fighter.t5-s1`, `corsair-cutter.t4-s1`, `corsair-picket.t4-s1`,
+`corsair-gunship.t4-s1`, `corsair-raider.t3-s1`: an enemy name's `.tN` is
+its tier, `rrsim.new_state`).
+
+**The fit by tier** (19.9.2): at the spawn (`rrsim.spawn_enemy`, FLT's
+`fl_tspawn` -> `fl_etfit`) a row's mounts are replaced by `rrship.ENEMY_TIERS`
+from their tiers on, THEN the tier rule scales them as before; `eheat` 0,
+`eutil` the row's `ENEMY_UTIL` kind at its tier, `etier` the tier. FLT's
+table is `rr_etier` (166 bytes: db class, tier, mount and the 12-byte record,
+11 rows) and `rr_eutil` (22), emitted into `rrarms.inc` under
+`RRARMS_ETIER`.
+
+**The enemy's fire reads the FX** (plan 6.4; `rrsim.enemy_try_fire`, FLT's
+`fl_efire`), as far as the tier fits need - `rrship.ENEMY_FX` asserts no row
+carries more:
+
+| fx | the enemy's rule |
+|---|---|
+| HEAT (VIGIL) | LOCKED (255, at `HEAT_MAX`) fires nothing; a shot adds `lead`; it cools on PHASE 2 only - its mounts fire on phase 0 alone - by 3 under `HEAT_MAX`, a lock by 1 and cold once under |
+| ARC (WARDEN) | the turret's arc (`in_arc` on T, the record's `lead`) in place of the profile's cone, and it HITS (as the player's ARC) |
+| GUN (THRESHER) | a beam with rounds, as before (drawn as the enemy's beam line) |
+| PAIR (STARLING) | a launch that succeeded launches a second `PAIR_DX` to the side while a round and a slot are left |
+| EMP (PALL) | A3's rule was symmetric already (`rrsim.emp`) |
+| lock and turn (ROOK, STARLING) | read from the record since A0 |
+
+**The enemy's MANTLE** (`rrsim.enemy_util`, FLT's `fl_eutil`; tick_end's
+phase 2, after the recharge): its timer counts down; ready, with its shields
+under a quarter and the energy, it is pressed with the player's terms
+(+40 to its max, the recharge resumed, 182 phase-2 ticks' cooldown).
+
+**Red arms** (`rrsim.TIER_FITS`, `EHEAT_RULE`, `EARC_RULE`, `EPAIR_RULE`,
+`EUTIL_RULE`): `t_regulus_sim` takes each out and some tiered recording
+must part; `regulusflight` 3d's five A5 legs (the enemy live) must part from
+the reference without the HEAT, ARC, PAIR and utility rules, and its
+promotion leg (a fighter at tier 7, a frigate at 3) holds FLT's `fl_etfit`.
+
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 
 Wave N2 (17.7, 17.16); `tools/rrsim.py`'s header is the rule word for word.
@@ -14556,6 +14600,37 @@ LANTERN mid's worst tenth (80k CGA) stands out from its mean (64k): the
 dish face-on. (The near frame's whole is over the 318k CGA budget for
 every model, the gunship too: the bad scene's beams and bolts, 6.5.)
 
+### 19.9.2 The enemies by tier (`RR_SIMVER` 36, ARMS A5)
+
+The weapons plan's 3.3 and 4.4: deeper systems meet better-armed ships. A
+TABLE - class x tier -> fit, no draw (the owner: spawns will be reworked
+later from what a system generates) - `rrship.ENEMY_TIERS`, rows applied in
+tier order (the last for a mount wins), before the tier rule (19.9) scales
+them:
+
+| row | from tier | mount | becomes |
+|---|---|---|---|
+| fighter | 2 | gun | VIGIL (area 24) |
+| fighter | 5 | alt | STARLING (cool 120, rack 4) |
+| gunship | 4 | gun | SERPENTINE (cool 24) |
+| gunship | 5 | alt | ROOK (dmg 64, rack 2) |
+| raider | 3 | alt | PALL (rack 1) |
+| raider | 6 | gun | THRESHER (area 24) |
+| cutter | 4 | gun | VIGIL |
+| cutter | 6 | alt | STARLING |
+| picket | 4 | gun | WARDEN |
+| frigate | 5 | alt | ROOK (dmg 64, rack 3) |
+| frigate | 6 | gun | THRESHER |
+
+**The one active utility** (`rrship.ENEMY_UTIL`): MANTLE on the gunship
+from tier 4 and the frigate from tier 3. The weapons and tiers follow plan
+3.3 (CULVERIN not taken: the gunship's tier-4 bolt is SERPENTINE); the
+TUNING, the racks and which rows carry MANTLE are INVENTED, for the owner's
+play test. Measured on the host (the bot's CORSAIR, seed 1, 6,000 ticks):
+the fighter at tier 2 and 5 lost (57 and 76 s), the raider at 3 and 6
+escaped, the picket at 4 lost; the gunship at 4 and 5 and the frigate at 5,
+pressing MANTLE about eight times, outlasted 6,000 ticks.
+
 ### 19.10 The pod
 
 A **POD** is an area THING (12.10) of kind `TK_POD` (2): small, not the
@@ -14677,6 +14752,30 @@ and the form's 137); R3D +561 in each of its four builds (the pod model
 559 and its row); SND +8; NAV +34 (the three notes' text); the TEXT part
 +77 (the CARGO POD entry, the CARGO label). STN 0. The disk: 185 -> 188 of
 354 clusters on the 360KB (with the dock's).
+
+#### 19.10.3 The kill's weapon drop (`RR_SIMVER` 36, ARMS A5)
+
+The weapons plan's 3.3 and the owner's #2 of its section 10: a kill may
+drop one of its weapons, and SCEPTRE is a rare late drop. A kill's pod now
+carries the tier it died at - `tloot` is `LOOT_KILL | etier` (80h..87h; an
+eject's groups are 1..15, so bit 7 still says "a kill") - beside its hull's
+model in `tsrc`, and what it holds stays a pure function of the pod, worked
+out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
+(tseed >> 5) & 31`,
+
+- SCEPTRE when the tier is 5 or more and `d` is 31 (1 in 32);
+- else ONE of the dead row's two weapons at its tier (`enemy_fit`, the mount
+  `tseed` bit 10) when `d < 4 + ((tier + 1) >> 1)` - 1 in 8 at tier 0, 1 in 4
+  at tier 7 (plan 3.3's proposal);
+- else the cargo as before (`KILL_ITEMS`, 19.10).
+
+A weapon is one item (`weapon_item`, `RL_IW0 + id`) in the hold, fitted at a
+station's OUTFIT like any. These odds are on top of the field's cargo draw
+(only a field that rolled cargo leaves a pod). SCR's tables are `rrloadt.inc`'s
+`rl_kmodel` (a model's row, 38 bytes) and `rl_kdrop` (row x tier x mount,
+176 bytes). `t_regulus_drop` runs the assembled `nv_kcargo` under unicorn
+against `rrship.kill_cargo` for every hull row and tier, with a red arm
+(`rl_kdrop` zeroed); `t_regulus_sim` checks the odds and `DROP_RULE`.
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 

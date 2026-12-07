@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 79          ; the spine refuses a module built with another
+RR_ABI          equ 81          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -266,6 +266,11 @@ RR_ABI          equ 79          ; the spine refuses a module built with another
                                 ; (a utility NOTE, RRUN_*), RRSX_SIZE 38 (RRSA
                                 ; 608 -> 610); VIGIL's one line, THISTLE's
                                 ; spray (FRAME's lines: no field moved)
+                                ; (80 another wave's) 81: ARMS A5 (REGULUS-SPEC
+                                ; 12.7.14, 19.9.2, 19.10.3): the block's eheat,
+                                ; eutil, eutim, etier (RR_SIMVER 36); a kill
+                                ; pod's tloot LOOT_KILL | the tier; SCR's
+                                ; weapon drop (rrloadt's rl_kmodel, rl_kdrop)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

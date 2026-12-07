@@ -9,6 +9,7 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
                                                     # RRBENEMY=row of rrsim.SHIP_NAMES,
                                                     # default 1 the gunship;
                                                     # RRBRANGE=hu, default 650;
+                                                    # RRBETIER=its danger tier (A5);
                                                     # RRBFIT=a fitted player,
                                                     # rrsim.player_fit, e.g. mastiff.srp)
     python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7] [-o il=1,dust=1]
@@ -534,6 +535,17 @@ def run(machine, tag, area, nfr=240):
                     m.write(stl + FS["E"], struct.pack("<3h", 0, 0, 0))
                     fl = m.read(stl + FS["flags"], 1)[0]
                     m.write(stl + FS["flags"], bytes([fl | 1]))
+                et = int(os.environ.get("RRBETIER", "0"))
+                if et and f == 0:       # (A5: the enemy at a danger TIER - its
+                    import rrship       # fit by tier, the tier rule, its utility)
+                    row = int(os.environ.get("RRBENEMY", "1"))
+                    d = dict(S.ENEMY_SHIPS[S.SHIP_NAMES[row]], w=rrship.enemy_trecs(row, et))
+                    eps = S.Rec(S.STAT)
+                    S.set_stat(eps, S.enemy_tier(d, et))
+                    ebuf = bytearray()
+                    S._pack_into(ebuf, eps, S.STAT)
+                    m.write(stl + FS["estat"], bytes(ebuf))
+                    m.write(stl + FS["eutil"], bytes([rrship.enemy_util(row, et), 0]))
                 fit = os.environ.get("RRBFIT")
                 if fit:                 # (the arms waves: a FITTED player,
                     if f == 0:          # rrsim.player_fit - its stat block,
