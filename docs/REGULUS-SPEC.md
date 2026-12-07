@@ -1347,6 +1347,97 @@ reads and `--store` writes; `tools/rrbench.base.json` is left as the
 merged tree's). The navigation and system scenes on the same tree are
 17.9.3.
 
+**The speed pass (2026-12-07)** - five agents in worktrees, one subject
+each (PIXELS: what is written; PLANAR: R3DP's row and the VGA/EGA
+present; RASTER: the 1bpp/2bpp mesh cores; GEOMETRY: transform, dust,
+mirror pairs, the nebula's simulation; LOOK: proposals that change the
+picture), merged onto `claude/space-combat-sim-plan-ghcnlx` with the
+owner's own optimisations up to `fbef85dcd`. No agent ran a suite row; the
+scoped soak after the last merge (`soak -k 'regulus*' -k 't_regulus*'`,
+run `20261207-075413`, tree `59b9d1eed`) was 27/27 ok, `regulusexact` and
+`regulusmega` among them. What went in:
+
+- **Mesh cores (1bpp/2bpp)**: the edge registers index byte tables
+  (`r3_lbB`/`lmB`/`rbB`/`rmB`, `R3_XM` margins either side so the clamp
+  needs no compare); the row step two to six bytes shorter (one-byte slope
+  immediates, a biased end test on COMPOSE); **white-ink cores**
+  (`r3_lmN`/`rmN` OR-mask ends, `r3_kp0..3` switching by ink, the
+  `rr_wht_*`/`rr_whf_*` tables) and a clamp core with no stack traffic,
+  which also cured the one regression the first cut had (the open-gate
+  scene's `r3_setgeom` table build, h 614 -> 518k).
+- **Planar row (R3DP)**: read mode 1 and end bytes on VGA, OR on EGA,
+  take-masks, step immediates patched (`r3_pstv`/`r3_pste`), the erase
+  box's parity once a box; VP's `vid_combo` takes planes only for shifted
+  labels and `vid_text`'s glyph cell is unrolled.
+- **The night half of a planet is not drawn** (1bpp/2bpp and planar,
+  `r3_phalf`): its ink is all zero on every format, so when the box was
+  erased whole and interlace was off this frame and last, the half is
+  skipped. Exact except the crescent, which is still drawn.
+- **Geometry**: `r3_xform`'s axis scaling and `r3_xlo` unrolled; the dust
+  step's roll and conversion out of line behind patched sites; **mirror
+  vertex pairs** (`rrmodel.mirror_pairs`, model header byte 8 = the pair
+  count; the reference renders the renumbered models identically); FLT's
+  nebula terms (`fl_anebula`/`fl_nterm`) cheaper.
+- **Input**: `RRKEY` stores the map byte and bit at assembly time.
+- **FAST NEBULA** (F4, `RRO_FACET`, options byte 5, `RR_ABI` 37, 5.3 and
+  15.7): the owner's choice of LOOK's second proposal, opt-in for the
+  nebula only - a faceted disc (`DISC_NRY_FACET`, fewer sides). Off adds
+  no line. Area 7 on against off: Hercules -9 / -25k, CGA -1 / -8k, VGA
+  -3 / -10k.
+
+The bad scene, options off, every frame EXACT (`rrbench.py all`, tags
+`base0` -> `fin1`), thousands of cycles a frame, mean / worst 10%:
+
+| adapter | none | planet | nebula | target |
+|---|---|---|---|---|
+| Hercules (lone) | 370 / 434 -> **346 / 404** | 420 / 549 -> **381 / 476** | 449 / 618 -> **422 / 584** | 398 |
+| CGA | 329 / 390 -> **310 / 365** | 375 / 481 -> **344 / 427** | 400 / 527 -> **378 / 498** | 318 |
+| VGA (mode 0Dh) | 297 / 342 -> **274 / 326** | 337 / 426 -> **301 / 368** | 363 / 478 -> **337 / 447** | 318 |
+
+Stages (Hercules, no backdrop): mesh 202.2 -> 185.3k, xform 35.2 -> 31.1k,
+dust 22.6 -> 21.4k; mesh on CGA 143.1 -> 130.7k, VGA 143.5 -> 129.2k; the
+planet's backdrop Hercules 36.7 -> 20.3k, CGA 27.3 -> 15.2k, VGA 26.9 ->
+14.7k. The scenes (`rrbench.py scenes`, blocks EQUAL every frame), mean
+frame h / c / v:
+
+| scene | base0 | fin1 |
+|---|---|---|
+| A | 258 / 267 / 245 | 235 / 249 / 225 |
+| B disc | 380 / 325 / 302 | 312 / 281 / 247 |
+| C | 421 / 356 / 296 | 317 / 291 / 228 |
+| D | 428 / 381 / 366 | 400 / 360 / 337 |
+| E | 721 / 600 / 517 | 594 / 517 / 423 |
+| F | 472 / 411 / 347 | 367 / 345 / 277 |
+| G open | 589 / 436 / 377 | 518 / 413 / 369 |
+| G turning | 272 / 222 / 211 | 256 / 207 / 193 |
+
+The props flight (`RRNAVPLAN=props rrbench.py nav`, tags `fin1p-*`), the
+gate flown through, mean / worst: Hercules 523 / 1064k, CGA 457 / 877k,
+VGA 373 / 657k; the refinery at 450 hu 789 / 985k, 728 / 843k, 543 / 636k.
+Against `fbef85dcd` alone (RASTER's own A/B, the white cores and the
+clamp fix): gate Hercules 545 / 1113 -> 527 / 1065k, CGA 472 / 910 ->
+460 / 880k; refinery 817 -> 794k, 752 -> 732k. A `base0` props run on the
+pre-pass snapshot was not taken (that snapshot's tree no longer boots
+under the current bench's boot cache), so the props' base is RASTER's.
+
+**Bytes**: the W2 slot 37 -> 41KB (rr3dk's need 41,523: the budget's
+40KB WATCH line, which the owner keeps as a warning and not a limit);
+R3D 1bpp/2bpp ~+720-780 image and +1.5-2.7KB bss for the white cores and
+tables, `R3_NSITE` 208 (203 sites in R3DH/R3DC, 191 R3DK) and 168 on R3DP
+(143); R3DP -127; rrvp +79; rrflt +42; rrshl +40; the spine +3.
+
+**Proposed and declined** (LOOK, with screenshots, the owner's answers):
+interlace on by default (it is an option already, F1); ships at 7/8 size
+(the ships are the game); meshes interlaced (see-through). **Rejected on
+measurement**: a whole-box backdrop writer (+120k), long-row `rep stosw`
+(+2.7k), a four-phase Hercules unroll and a four-row unroll, an
+address-table dispatch, port-only GC writes. **Left as leads**: CGA's
+present (`vid_rce`, ~36k, card wait states on `rep movsw`: an 8KB shadow
+with `repe cmpsw`, unmeasured); diagonal line pieces (needs `rrrender`
+and R3D to change together, since `rrexact` compares the pieces); R3DP's
+`r3p_seg` set-up (~760 cycles a segment, 25-40 a disc frame). Not run:
+`test-full` (a feature branch), the whole soak tier, real hardware.
+
 ## 7. The module manager
 
 ### 7.1 Loading, the directory and the alternates
