@@ -896,6 +896,17 @@ r3_draw:
     cmp byte [r3_fmt], 0
     je r3_ok
     mov es, [rr_ctx + RRC_SCENE]
+    test byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW ; STN's screens took the view
+    jz .vw                          ; (19.14.3): EVERY packet's door, NAVX or
+    and byte [es:RRSL + RRSL_HOLD], ~RRSLH_VIEW & 0FFh ; not - the geometry
+    call r3_setgeom1                ; afresh (both pages black, no history:
+    cmp byte [r3_fmt], 0            ; r3_pclear) and this packet drawn whole
+    je r3_ok                        ; even if it was drawn before
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ax, [es:RRSC_SEQ]
+    dec ax
+    mov [es:RRSC_DRAWN], ax
+.vw:
     cmp byte [es:RRSC_FLAGS], RRSF_EXT  ; a producer's packet with NO OPTION'S
 ..@r3_ilp_x    equ $ - 1                ; FLAG: the frame there was before the
     je .ext                         ; options (REGULUS-SPEC 5.4). Any other -

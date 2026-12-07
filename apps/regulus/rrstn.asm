@@ -224,7 +224,8 @@ st_open:
 
 ; st_close - back to the flight, with NO MODE SET (the rows are CKPT: the
 ; cockpit stands): the link's RRSLH_VIEW tells R3D to make its view afresh
-; (r3_nvdoor: a paged card's two views black and drawn whole); on a card of
+; (r3_draw, whatever the packet: a paged card's two views black and drawn
+; whole, REGULUS-SPEC 19.14.3); on a card of
 ; one page R3D composes and copies only what it draws, so the view is put
 ; black here first (st_vclear)
 st_close:
