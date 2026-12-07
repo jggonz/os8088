@@ -654,6 +654,73 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
     ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT);
     ; r3_pix[x] (r3_lm's odd bytes) = the pixel's own bits
+%if R3_P16 == 0
+    ; (a byte column's pixels share everything but the phase: the phase's
+    ; masks once, pm + 1 of them, then a copy a pixel - no MUL, no shift)
+    xor di, di
+.lp:
+    mov ax, di                      ; AL = i, the phase
+    mul byte [r3_bpp]
+    mov cl, al
+    mov al, 0FFh
+    shr al, cl
+    mov ah, al
+    not al                          ; (kept: the bits OUTSIDE the span)
+    mov [r3_tlm + di], al
+    mov al, ah                      ; the pixel: FF >> (bpp * i) less
+    mov ah, 0FFh                    ; FF >> (bpp * (i + 1))
+    add cl, [r3_bpp]
+    shr ah, cl
+    xor al, ah
+    mov [r3_tpix + di], al
+    mov ax, di
+    neg al
+    add al, [r3_pm]                 ; pm - i
+    mul byte [r3_bpp]
+    mov cl, al
+    mov ah, 0FFh
+    shl ah, cl
+    not ah
+    mov [r3_trm + di], ah
+    inc di
+    mov al, [r3_pm]
+    xor ah, ah
+    cmp di, ax
+    jbe .lp
+    inc ax
+    xchg ax, cx                     ; CX = pixels a byte
+    xor bx, bx                      ; BX = x
+    xor dx, dx                      ; DX = x >> sh
+    xor di, di                      ; DI = x & pm
+.lx:
+    mov si, bx
+    shl si, 1
+    mov [r3_lb + si], dx
+    mov al, [r3_tlm + di]
+    mov ah, [r3_tpix + di]
+    mov [r3_lm + si], ax            ; (and r3_pix, its odd byte)
+    mov [r3_lmB + bx], al           ; the cores' byte tables: x0 = x's
+    not al                          ; first byte, its kept bits (and drawn:
+    mov [r3_lmN + bx], al           ; lmN, rmN)...
+    mov [r3_lbB + bx], dl
+    mov ah, [r3_trm + di]
+    mov al, dl
+    mov [r3_rt + 2 + si], ax
+    mov [r3_rmB + 1 + bx], ah       ; ...and x1 = x + 1's last byte less one
+    not ah                          ; (its middle's count is then rbB - lbB)
+    mov [r3_rmN + 1 + bx], ah
+    dec al
+    mov [r3_rbB + 1 + bx], al
+    inc di
+    cmp di, cx
+    jb .lxn
+    xor di, di
+    inc dx
+.lxn:
+    inc bx
+    cmp bx, [r3_w]
+    jb .lx
+%else
     xor bx, bx
 .lx:
     mov dx, bx
@@ -702,6 +769,7 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     inc bx
     cmp bx, [r3_w]
     jb .lx
+%endif
     ; THE MARGINS (11.3.3.2): R3_XM entries past each side, the clamp made
     ; in the tables - an x0 left of the view is 0's (its first byte, every
     ; bit taken), an x1 at or left of 0 keeps every bit of byte 0, an x0 at
@@ -6952,6 +7020,9 @@ R3VAR r3_lmNm, R3_XM                ; ...and the WHITE cores' complements:
 R3VAR r3_lmN, R3_WMAX + 1 + R3_XM   ; the bits DRAWN
 R3VAR r3_rmNm, R3_XM
 R3VAR r3_rmN, R3_WMAX + 1 + R3_XM
+R3VAR r3_tlm, 8                     ; (r3_setgeom's: by phase, the bits kept,
+R3VAR r3_tpix, 8                    ; the pixel's own, the last byte's kept)
+R3VAR r3_trm, 8
 %endif
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
 R3VAR r3_nvx, RRSNX_SIZE            ; THE NAV EXTENSION (rr3dnav.inc): its copy,
