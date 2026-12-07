@@ -1708,10 +1708,10 @@ sh_flight:
     mov byte [sh_rsq], SH_RSWAIT + 1
     mov si, sh_s_rsave
     call sh_nhold                   ; (the line held: 18.22)
-    jmp short .k2
+    jmp .k2
 .say:
     call sh_note
-    jmp short .k2
+    jmp .k2
 .k1b:
     cmp ah, S_F9
     jne .kf
@@ -1736,6 +1736,19 @@ sh_flight:
     mov si, ax
     jmp .say
 .kf1:
+    mov dl, al                      ; U and V: THE UTILITY KEYS (RR_ABI 69,
+    and dl, 0DFh                    ; 12.7.12; for now, plan 10.5) - a press
+    mov dh, 1                       ; of slot 0 or 1 for FLT's next tick in
+    cmp dl, 'U'                     ; the link (RRSL_UTIL: it records
+    je .ku                          ; EVT_UTIL)
+    mov dh, 2
+    cmp dl, 'V'
+    jne .kf2
+.ku:
+    mov es, [rr_ctx + RRC_SCENE]
+    or [es:RRSL + RRSL_UTIL], dh
+    jmp .k2
+.kf2:
     cmp byte [sh_mode], RRMO_FLIGHT ; S in a SKIRMISH (RR_ABI 19, 17.21): the
     jne .kg                         ; enemy's scan - SCR into slot M3 (a held
     mov dl, al                      ; module is no request; a miss is a

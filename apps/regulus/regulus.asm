@@ -3727,6 +3727,7 @@ rr_keys:
     RRKEY 0x31, RRIN_NAV                ; N
     RRKEY 0x24, RRIN_JUMP               ; J
     RRKEY 0x1C, RRIN_ACT                ; Enter
+    RRKEY 0x30, RRIN_BURN               ; B: COURSER (RR_ABI 69; for now)
 RR_NHELD    equ ($ - rr_keys) / 4
 
 ; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave

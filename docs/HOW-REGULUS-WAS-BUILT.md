@@ -4274,6 +4274,43 @@ already the carve's least; the station's longer words moved into the
 STATION topic would move bytes from STN's image into the topic store,
 which is RAM too, and add the lookups - a loss, not a saving.
 
+## Arms, wave A3u: what the utility slot does (2026-12-07)
+
+**What the owner asked for**: the utilities they picked made real - the
+shield boost, the jammer that a runner can choose to outrange ("an atlas
+shouldn't be able to force a raider to turn and fight if it doesn't want
+to"), the afterburner, the flare projector, the flak that fires itself on
+the big hulls, the ram that costs nothing while the shields hold, the
+routing governor, the one-time reprieve - and the passives as the numbers
+later waves will read.
+
+**Decisions.** Three block bytes: the two slots' TICK KINDS in one byte and
+a timer each, a toggle's ON in the timer's top bit. Every number stays in
+`rrship`'s one table; the simulation reads it once (`uterms`) and FLT gets
+it as generated equates. A key the player TYPES (U, V) travels as the
+routing's P does - the link, then an event at the end of a tick - so a
+replay sees the press; the one HELD utility (COURSER) takes the input
+word's last bit, B. The runner's choice is a pure function of two speeds,
+so it needs no byte; a turned runner simply never enters its flee while you
+hold it. The jammer jams your own drive by NAV asking the block whether it
+is on.
+
+**Discovered.** The CORSAIR, at 3,100 against the raider's 3,600, holds it
+for 143 s with the jammer against 60 s without - the slow escape the plan
+predicted; the KITE, faster than the raider, makes it turn and kills it.
+The first host bot never burned COURSER (it waited for 4 km): the bot's
+rules are a harness, tuned until each recording exercises its utility, and
+the unit row now fails if no recording does.
+
+**Tested**: the references' selfchecks and the regulus unit rows (ten new
+recordings, a red arm per tick kind); `regulusflight` 3d grown by six legs
+(MANTLE pressed through the link, the jammer, THISTLE, COURSER with FETCH,
+TUSK, GOVERNOR) and `regulusframe` - once each. Looked at on CGA, VGA and
+Hercules (THISTLE's burst, COURSER's burn, a jammed raider turning), the
+blocks equal to the reference on all three. **Not tested on the guest**:
+REPRIEVE (it ends the fight, which the row's result screen would take - the
+host's recording is its test) and the racks' refill in a real run.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

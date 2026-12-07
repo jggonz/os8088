@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 30          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 31          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -391,6 +391,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    enemy missile killed in range; a missile's PAIR
                         #    (STARLING), EMP (PALL) and TRUE (LODESTONE);
                         #    EVT_RELOAD (11) refills the racks
+                        # 31: THE UTILITIES (A3u, REGULUS-SPEC 12.7.12): the
+                        #    block's `putil` (the two slots' tick kinds) and
+                        #    `utim` x 2 (a cooldown, or bit 7 ON); MANTLE and
+                        #    PORTCULLIS by EVT_UTIL (10), COURSER on input
+                        #    bit 15 (IN_BURN), FETCH, THISTLE, TUSK,
+                        #    GOVERNOR, REPRIEVE; the jammer holds a runner
+                        #    inside its reach (it turns or outranges)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -714,7 +721,11 @@ def _mk_state(stat, spare):
              # 0..HEAT_MAX-1, a lock HEAT_MAX..255; ARBALEST: the draw,
              # 0..its full draw). The enemy's are A5's (no enemy row
              # carries a gauge weapon before it)
-             ('pheat', 'u8', 2)]
+             ('pheat', 'u8', 2),
+             # RR_SIMVER 31 (A3u, REGULUS-SPEC 12.7.12): the player's UTILITY
+             # slots - their TICK KINDS (UK_*, slot 0 the low nibble) and a
+             # byte each: a cooldown in phase-2 ticks, or a toggle's bit 7 ON
+             ('putil', 'u8'), ('utim', 'u8', 2)]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -923,7 +934,8 @@ IN_THR_UP, IN_THR_DN = 0x0040, 0x0080
 IN_FIRE1, IN_FIRE2 = 0x0100, 0x0200
 IN_NEXT = 0x0400          # next target: reserved, no effect with one enemy
 IN_FLARE = 0x0800         # F: drop a flare (RR_SIMVER 7)
-IN_MASK = 0x0FFF          # bits 12-15 reserved: the sim ignores them
+IN_BURN = 0x8000          # B held: COURSER burns (RR_SIMVER 31; plan 10.5)
+IN_MASK = 0x8FFF          # bits 12-14 are NAV's: the sim ignores them
 
 EV_P_BEAM, EV_P_BOLT, EV_E_BEAM, EV_E_BOLT = 0x0001, 0x0002, 0x0004, 0x0008
 EV_E_SHIELD, EV_E_HULL, EV_P_SHIELD, EV_P_HULL = 0x0010, 0x0020, 0x0040, 0x0080
@@ -1077,13 +1089,17 @@ ARMOUR_MAX = 192        # 75%: a stat block's armour at most (the derivation cla
 DRIVE_STD = 109         # today's ESCAPE_SPOOL and CHARGE_T; JT_SPOOL 36 = (109 >> 2) + 9
 
 
-def power_split(ps, route=ROUTE_BAL):
+ROUTE_QG = (2, 4, 0)    # ...with a GOVERNOR (RR_SIMVER 31): routing all the way
+
+
+def power_split(ps, route=ROUTE_BAL, gov=False):
     """-> (s, w): shield points every 12 ticks, energy every phase-2 tick.
-    Layout 22: s = (plant x ROUTE_Q[route]) >> 2, w = plant - s. Layout 21
-    carries the BALANCED split as shield_rech and energy_rech (route 0)."""
+    Layout 22: s = (plant x ROUTE_Q[route]) >> 2, w = plant - s (GOVERNOR:
+    ROUTE_QG). Layout 21 carries the BALANCED split as shield_rech and
+    energy_rech (route 0)."""
     if LAYOUT == 21:
         return ps.shield_rech, ps.energy_rech
-    s = (ps.plant * ROUTE_Q[route]) >> 2
+    s = (ps.plant * (ROUTE_QG if gov else ROUTE_Q)[route]) >> 2
     return s, ps.plant - s
 
 
@@ -1351,7 +1367,8 @@ def player_fit(player):
         return None
     import rrship
     name, *mounts = player.split('.')
-    assert 1 <= len(mounts) <= 2, player
+    assert 1 <= len(mounts) <= 4, player
+    mounts = mounts[:2]                 # (3 and 4: the utilities, player_utils)
     parts = [0] * rrship.PART_SLOTS
     k = rrship.CLASS_NAMES.index(name.upper())
     for n, lab in enumerate(mounts):
@@ -1390,13 +1407,39 @@ def player_stat(player):
     assert LAYOUT == 22, 'a CLASS needs layout 22 (plant, armour, drive)'
     import rrship
     f = player_fit(player)
-    return rrship.derive_fields(k, f[1]) if f else rrship.derive_fields(k)
+    u = player_utils(player)
+    return rrship.derive_fields(k, f[1], utils=u) if f else rrship.derive_fields(k, utils=u)
 
 
 def player_index(player):
     """A recording head's player byte: the class, or the host preset's."""
     k = player_class(player)
     return SHIP_NAMES.index(player) if k is None else k
+
+
+def player_utils(player):
+    """The UTILITY ids a player flies (RR_SIMVER 31): a FITTED name's third
+    and fourth labels (rrship.UTILITIES' labels; `x` the class's stock), else
+    the class's stock (its `util`: 0 an empty slot); none for a host preset."""
+    k = player_class(player)
+    if k is None:
+        return [0, 0]
+    import rrship
+    u = list(rrship.CLASSES[k]['util'])
+    labs = player.split('.')[3:] if isinstance(player, str) else []
+    for n, lab in enumerate(labs):
+        if lab != 'x':
+            uid = [i for i, r in enumerate(rrship.UTILITIES) if r and r['label'] == lab.upper()][0]
+            assert rrship.util_ok(k, n, uid), (player, n)
+            u[n] = uid
+    return u
+
+
+def putil_of(utils):
+    """Two utility ids -> the block's `putil`: their TICK kinds, a nibble each."""
+    import rrship
+    t = [rrship.UTILITIES[u]['tick'] if 0 < u < rrship.U_N else 0 for u in utils]
+    return t[0] | t[1] << 4
 
 
 def _new_player(player, seed):
@@ -1410,6 +1453,8 @@ def _new_player(player, seed):
     st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
     st.pammo = [ps.w[0].ammo, ps.w[1].ammo]   # rounds; flares
     st.pflare = ps.flares
+    if LAYOUT == 22:
+        st.putil = putil_of(player_utils(player))
     st.WX, st.WY, st.WZ = [16384, 0, 0], [0, 16384, 0], [0, 0, 16384]
     return st
 
@@ -1947,7 +1992,8 @@ def decoy(st, dropper, fslot):
             C(mem=2, alu=3)
             if TRUE_RULE and fxof((st.estat if dropper == 0 else st.pstat).w[1]) == WK_MFX_TRUE:
                 continue
-            if draw(st) < DECOY_CH:                         # DRAW
+            if draw(st) < (uterms()['decoy'] if dropper == 0 and uslot(st, UK_FETCH) >= 0
+                           else DECOY_CH):                  # DRAW (FETCH: 255)
                 b.flags |= FK_DECOY | (fslot << FK_FSHIFT)
                 ev2 = EV2_DECOY
                 C(mem=2, alu=2)
@@ -2230,10 +2276,18 @@ def decide(st):
     C(alu=10, shi=1, shb=3)
     ai = st.ai
     ev = 0
-    if (ai != AI_FLEE and pr.flee_shift
+    # (RR_SIMVER 31) THE JAMMER: inside PORTCULLIS's reach a runner cannot
+    # spool; one not more than 9/8 of your top speed TURNS and fights (no
+    # flee while held), a faster one runs for the edge, its countdown paused
+    jam = jammer_on(st) and r < uterms()['reach']
+    turns = jam and es.speed_max * 8 <= st.pstat.speed_max * 9
+    C(alu=4, mem=2)
+    if (ai != AI_FLEE and pr.flee_shift and not turns
             and st.ehull < (es.hull_max >> pr.flee_shift)):
         ai = AI_FLEE
         st.ai_timer = pr.jump_t
+    if ai == AI_FLEE and turns:
+        ai = AI_APPROACH
     C(alu=12, mem=4)
     # off the nose by more than 45 degrees: slow down to turn tighter
     wide = lz <= iabs(lx) + iabs(ly)
@@ -2308,7 +2362,9 @@ def decide(st):
         steer(st, -lx, -ly, -lz)
         st.ewant = es.speed_max
         C(alu=6, mem=2)
-        if st.ai_timer:
+        if jam:
+            pass                        # (RR_SIMVER 31: paused, not reset)
+        elif st.ai_timer:
             st.ai_timer -= 1
         else:
             st.result = RES_E_ESCAPED
@@ -2401,6 +2457,7 @@ def tick(st, inp):
     SLOTS_FULL = 0                      # (the slot memo: a cost rule;
                                         # FLT clears it with SC_dbit)
     inp &= IN_MASK
+    burn = courser(st, inp)             # 3 (RR_SIMVER 31) COURSER: B held
     t = st.tick
     ph = st.ph
     duty_bit = 1 << (st.cyc & 7)
@@ -2412,7 +2469,8 @@ def tick(st, inp):
     turn_rule(st, inp)
 
     # 4 thrust
-    thrust_rule(st, inp)
+    if not burn:
+        thrust_rule(st, inp)
 
     # 5 phase 2: the enemy decides; 6 phases 0, 1: it turns, own frame;
     # then phase 1 takes its view of the player and phase 0 fires
@@ -2489,7 +2547,10 @@ def tick(st, inp):
         ev2 |= player_seek(st, ps.w[1], pxi, pyi, pzi)
 
     # 10 player weapons: the primary, the alt, a flare
-    ev, ev2 = player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi)
+    ev, ev2 = player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi, burn)
+    # 10b (RR_SIMVER 31) THISTLE: the flak, phase 0, with an enemy
+    if enemy and ph == 0 and st.putil:
+        ev, ev2 = thistle(st, ev, ev2)
 
     # 11a, 11: the slots
     ev, ev2 = slots(st, t, ph, ev, ev2, enemy)
@@ -2514,8 +2575,16 @@ def enemy_envelope(st, pxi, pyi, pzi):
                 st.P[c] = s24(st.P[c] + ((st.P[c] >> 8) >> 2 << 8))
         if st.bump_cool == 0:       # one event and one bite an episode
             ev |= EV_BUMP
-            st.pshield = max(0, st.pshield - BUMP_DMG)
-            st.eshield = max(0, st.eshield - BUMP_DMG)
+            if uslot(st, UK_TUSK) >= 0:     # (RR_SIMVER 31) a RAM: the ram
+                ut = uterms()               # to the enemy; you, the bite
+                if st.pshield:              # while your shields hold, else
+                    st.pshield = max(0, st.pshield - BUMP_DMG)  # half of it
+                else:                       # on the hull
+                    ev |= damage(st, 0, ut['ram'] >> 1)
+                ev |= damage(st, 1, ut['ram'])
+            else:
+                st.pshield = max(0, st.pshield - BUMP_DMG)
+                st.eshield = max(0, st.eshield - BUMP_DMG)
             st.bump_cool = BUMP_COOL
         C(mem=16, alu=20)
     if r >= FENCE:
@@ -2691,6 +2760,142 @@ def field_born(st):
     return EV2_FIELD
 
 
+# THE UTILITIES' TICK (RR_SIMVER 31, A3u, REGULUS-SPEC 12.7.12). `putil`
+# holds each slot's TICK KIND (rrship.UT_*: the same numbers); the terms are
+# rrship.UTILITIES' (and THISTLE's WEAPONS row), read once: ONE table
+UK_MANTLE, UK_PORTCULLIS, UK_COURSER, UK_FETCH, UK_THISTLE, UK_TUSK, UK_GOVERNOR, \
+    UK_REPRIEVE = range(1, 9)
+UT_ON = 0x80            # a toggle's `utim` bit: ON
+REPRIEVE_RULE = True    # (red arms' switches)
+_UTERMS = None
+
+
+def uterms():
+    """The utilities' numbers, from rrship's table: MANTLE's shield, energy
+    and cooldown (phase-2 ticks), PORTCULLIS's reach and drain, COURSER's
+    speed and energy, FETCH's decoy and life, THISTLE's weapon record,
+    TUSK's ram."""
+    global _UTERMS
+    if _UTERMS is None:
+        import rrship as R
+        t = {u['tick']: u['terms'] for u in R.UTILITIES if u and u['tick']}
+        th = R.WEAPONS[R.W_THISTLE]['rec']
+        _UTERMS = dict(mshield=t[UK_MANTLE]['shield'], menergy=t[UK_MANTLE]['energy'],
+                       mcool=t[UK_MANTLE]['cool'] // 3, reach=t[UK_PORTCULLIS]['reach'],
+                       drain=t[UK_PORTCULLIS]['drain'], cspeed=t[UK_COURSER]['speed'],
+                       cenergy=t[UK_COURSER]['energy'], decoy=t[UK_FETCH]['decoy'],
+                       life=t[UK_FETCH]['life'], ram=t[UK_TUSK]['ram'],
+                       tdmg=th['dmg'], tcool=th['cool'] // 3, tenergy=th['energy'],
+                       trange=th['range'] * 128, tkill=th['lead'], tnear=th['area'] * 16)
+    return _UTERMS
+
+
+def uslot(st, kind):
+    """The utility slot (0, 1) whose tick kind is `kind`, or -1."""
+    C(mem=1, alu=4)
+    if st.putil & 15 == kind:
+        return 0
+    if st.putil >> 4 == kind:
+        return 1
+    return -1
+
+
+def jammer_on(st):
+    """PORTCULLIS fitted and ON (NAV's DRIVE JAMMED reads it too)."""
+    if LAYOUT != 22:
+        return False
+    k = uslot(st, UK_PORTCULLIS)
+    return k >= 0 and bool(st.utim[k] & UT_ON)
+
+
+def util_press(st, k):
+    """EVT_UTIL: slot k's key. MANTLE, ready and with the energy: +shield to
+    shield_max, the recharge resumes (pdelay 0), its cooldown; PORTCULLIS:
+    ON or OFF. Anything else: nothing."""
+    kind = (st.putil >> 4 * k) & 15
+    ut = uterms()
+    if kind == UK_MANTLE:
+        if not st.utim[k] and st.penergy >= ut['menergy']:
+            st.penergy -= ut['menergy']
+            st.pshield = min(st.pstat.shield_max, st.pshield + ut['mshield'])
+            st.pdelay = 0
+            st.utim[k] = ut['mcool']
+    elif kind == UK_PORTCULLIS:
+        st.utim[k] ^= UT_ON
+
+
+def util_phase2(st):
+    """Step 12's utilities, phase 2: a cooldown (MANTLE, THISTLE) counts
+    down; a jammer ON drains `drain` energy, or goes OFF without it."""
+    ut = uterms()
+    for k in range(2):
+        kind = (st.putil >> 4 * k) & 15
+        C(mem=2, alu=6)
+        if kind in (UK_MANTLE, UK_THISTLE):
+            if st.utim[k]:
+                st.utim[k] -= 1
+        elif kind == UK_PORTCULLIS and st.utim[k] & UT_ON:
+            if st.penergy >= ut['drain']:
+                st.penergy -= ut['drain']
+            else:
+                st.utim[k] = 0
+
+
+def courser(st, inp):
+    """Step 3 (RR_SIMVER 31): COURSER fitted and B held with its energy: it
+    BURNS - the energy spent, the speed up by accel to speed_max x 3/2, the
+    thrust latch cleared - and the tick's thrust keys and mounts are not
+    used. Not burning, a speed over speed_max falls by accel to it. ->
+    whether it burned."""
+    if not st.putil or uslot(st, UK_COURSER) < 0:
+        return False
+    ps, ut = st.pstat, uterms()
+    C(mem=4, alu=8)
+    if inp & IN_BURN and st.penergy >= ut['cenergy']:
+        st.penergy -= ut['cenergy']
+        n, d = ut['cspeed']
+        st.pspeed = min(ps.speed_max * n // d, st.pspeed + ps.accel)
+        st.thold = 0
+        return True
+    if st.pspeed > ps.speed_max:
+        st.pspeed = max(ps.speed_max, st.pspeed - ps.accel)
+    return False
+
+
+def thistle(st, ev, ev2):
+    """Step 10b (RR_SIMVER 31): THISTLE, ready (its cooldown 0) and with its
+    energy, BURSTS when an enemy missile chasing you (not decoyed) is inside
+    its reach on every axis or the enemy inside `tnear`: the energy, the
+    cooldown, the first such missile killed on a draw under `tkill`, and the
+    enemy within `tnear` takes `tdmg` (shields, then hull)."""
+    k = uslot(st, UK_THISTLE)
+    if k < 0:
+        return ev, ev2
+    ut = uterms()
+    C(mem=2, alu=4)
+    if st.utim[k] or st.penergy < ut['tenergy']:
+        return ev, ev2
+    m = None
+    for b in st.bolt:
+        C(mem=2, alu=4)
+        if b.life and b.flags & (FK_MSL | FK_ENEMY | FK_DECOY) == FK_MSL | FK_ENEMY:
+            C(mem=3, alu=12)
+            if max(iabs(b.pos[0] >> 8), iabs(b.pos[1] >> 8), iabs(b.pos[2] >> 8)) < ut['trange']:
+                m = b
+                break
+    near = st.range < ut['tnear']
+    if m is None and not near:
+        return ev, ev2
+    st.penergy -= ut['tenergy']
+    st.utim[k] = ut['tcool']
+    if m is not None and draw(st) < ut['tkill']:                # DRAW
+        m.life = 0
+        ev2 |= EV2_FIZZLE
+    if near:
+        ev |= damage(st, 1, ut['tdmg'])
+    return ev, ev2
+
+
 DRAW_RULE = True       # (red arms' switches: t_regulus_sim, regulusflight)
 NOVA_MSL_RULE = True
 
@@ -2712,11 +2917,12 @@ def nova(st, w, r):
     return ev2
 
 
-def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
+def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi, burn=False):
     """Step 10: the primary, the alt, a flare. A beam with no enemy fires
-    at nothing (no hit test)."""
+    at nothing (no hit test). COURSER burning (RR_SIMVER 31): no mount is
+    touched - nothing fires, a draw is held - a flare still drops."""
     ps, es = st.pstat, st.estat
-    for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
+    for n, bit in (() if burn else ((0, IN_FIRE1), (1, IN_FIRE2))):
         w = ps.w[n]
         C(alu=6, mem=4)
         if wk(w) == WK_BEAM and fxof(w) == WK_FX_DRAW and DRAW_RULE:
@@ -2823,7 +3029,9 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
         if not st.pflare:
             ev2 |= EV2_DRY
         elif not st.pfcool:
-            n = spawn_special(st, FK_FLARE, (0, 0, 0), (0, 0, 0), FLARE_LIFE, 0)
+            n = spawn_special(st, FK_FLARE, (0, 0, 0), (0, 0, 0),
+                              FLARE_LIFE * uterms()['life'] if uslot(st, UK_FETCH) >= 0
+                              else FLARE_LIFE, 0)
             if n >= 0:
                 st.pflare -= 1
                 st.pfcool = FLARE_COOL
@@ -2973,13 +3181,16 @@ def tick_end(st, t, ph, ev, ev2, enemy):
     C(mem=6, alu=6)
     if ph == 2:
         st.bump_cool = max(0, st.bump_cool - 3)
-        ssh, sen = power_split(ps, 0 if LAYOUT == 21 else st.proute)
+        ssh, sen = power_split(ps, 0 if LAYOUT == 21 else st.proute,
+                               LAYOUT == 22 and uslot(st, UK_GOVERNOR) >= 0)
         if st.pdelay:
             st.pdelay = max(0, st.pdelay - 3)
         elif (st.cyc & 3) == 0:
             st.pshield = min(ps.shield_max, st.pshield + ssh)
         st.penergy = min(ps.energy_max, st.penergy + sen)
         C(mem=12, alu=14)
+        if LAYOUT == 22 and st.putil:
+            util_phase2(st)
         if enemy:
             esh, een = power_split(es)      # the enemy flies BALANCED
             for n in range(2):
@@ -3010,8 +3221,15 @@ def tick_end(st, t, ph, ev, ev2, enemy):
             ev |= EV_E_DEAD
             ev2 |= field_born(st)       # RR_SIMVER 10: the debris field
         elif st.phull == 0:
-            st.result = RES_LOST
-            ev |= EV_P_DEAD
+            k = uslot(st, UK_REPRIEVE) if REPRIEVE_RULE else -1
+            if k >= 0:                  # (RR_SIMVER 31) REPRIEVE, once: the
+                st.phull = 1            # hull 1, the contact lost, the slot's
+                st.putil &= ~(15 << 4 * k) & 0xFF   # kind spent
+                st.result = RES_P_ESCAPED
+                ev |= EV_LOST
+            else:
+                st.result = RES_LOST
+                ev |= EV_P_DEAD
     if st.phull < (ps.hull_max >> ALARM_SHIFT):
         ev |= EV_ALARM
     st.events = ev
@@ -3041,6 +3259,37 @@ class Bot:
         if st.tick % self.react == 0:
             self.last = bot_input(st, self.skill)
         return self.last
+
+
+def bot_utils(st):
+    """The bot's utility keys (RR_SIMVER 31: events, as a person's typed U
+    and V are): MANTLE when the shields are under a quarter; PORTCULLIS ON
+    while the enemy flees, OFF with no enemy; a GOVERNOR's ship routed to
+    the shields at the start. -> [(EVT_*, bytes)]."""
+    out = []
+    if LAYOUT != 22 or not st.putil:
+        return out
+    ut = uterms()
+    for k in range(2):
+        kind = (st.putil >> 4 * k) & 15
+        if (kind == UK_MANTLE and not st.utim[k] and st.penergy >= ut['menergy']
+                and st.pshield < st.pstat.shield_max >> 2):
+            out.append((EVT_UTIL, bytes([k])))
+        elif kind == UK_PORTCULLIS:
+            on = st.utim[k] & UT_ON
+            if (not on and st.flags & SF_ENEMY and st.ai == AI_FLEE) or (
+                    on and not st.flags & SF_ENEMY):
+                out.append((EVT_UTIL, bytes([k])))
+        elif kind == UK_GOVERNOR and st.tick == 0:
+            out.append((EVT_ROUTE, bytes([ROUTE_SHD])))
+    return out
+
+
+def bot_burn(st):
+    """The bot's B: COURSER held while the enemy is past 1.25 km and the
+    store over a quarter."""
+    return (LAYOUT == 22 and uslot(st, UK_COURSER) >= 0 and st.flags & SF_ENEMY
+            and st.range > 2500 and st.penergy > st.pstat.energy_max >> 2)
 
 
 def bot_input(st, skill=1):
@@ -3199,6 +3448,9 @@ EVT_POD = 8             # 1 byte: a loot record's index - a cargo POD born
                         # behind the ship (pod_born, 19.10)
 EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
                         # the hold (thing_drop), 19.10
+EVT_UTIL = 10           # 1 byte (RR_SIMVER 31, REGULUS-SPEC 12.7.12): a utility
+                        # slot's key (U 0, V 1) pressed - util_press, applied
+                        # at the end of a tick as EVT_ROUTE (FLT's link)
 EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
                         # mounts' racks and the flares, as FLT's link left them
                         # when a SYSTEM flight's encounter ended (reload())
@@ -3279,6 +3531,8 @@ def apply_event(st, eid, data):
         st.proute = data[0]
     elif eid == EVT_PSTAT and len(data) == STAT_SIZE:
         apply_stat(st, data)
+    elif eid == EVT_UTIL and len(data) == 1 and data[0] < 2:
+        util_press(st, data[0])
     elif eid == EVT_RELOAD and len(data) == 3:
         st.pammo = [data[0], data[1]]
         st.pflare = data[2]
@@ -3545,10 +3799,14 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
     inputs = []
     wt = WorldTrace(st) if trace_png else None
     bot = Bot(skill)
+    uev = {}
     for _ in range(ticks):
         if st.result:
             break
-        inp = bot(st)
+        for eid, data in (bot_utils(st) if skill else []):  # (RR_SIMVER 31)
+            apply_event(st, eid, data)
+            uev.setdefault(len(inputs), []).append((eid, data))
+        inp = bot(st) | (IN_BURN if skill and bot_burn(st) else 0)
         TURN_LOG = [] if wt else None
         ev = tick(st, inp)
         inputs.append(inp)
@@ -3562,7 +3820,8 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
         draw_trace(trace_png, wt)
     if out:
         data, fin = record(start, inputs,
-                           player_index(player) << 8 | SHIP_NAMES.index(enemy))
+                           player_index(player) << 8 | SHIP_NAMES.index(enemy),
+                           events=uev or None)
         assert checksum(fin) == checksum(st)
         with open(out, 'wb') as f:
             f.write(data)
@@ -5298,8 +5557,19 @@ def emit(outdir):
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
-              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD'):
+              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
+              'EVT_UTIL', 'UT_ON'):
         L.append('F%s equ %d' % (k, globals()[k]))
+    for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds
+        if k.startswith('UK_'):
+            L.append('F%s equ %d' % (k, globals()[k]))
+    ut = uterms()                       # ...and their numbers (rrship's)
+    for k, v in sorted(ut.items()):
+        if k == 'cspeed':
+            L.append('FUT_CSPN equ %d' % v[0])
+            L.append('FUT_CSPD equ %d' % v[1])
+        else:
+            L.append('FUT_%s equ %d' % (k.upper(), v))
     # RR_SIMVER 10: the field's tables (by the dead ship's model) and the
     # explosion's (FLT copies fx_dir and fd_shard into its scratch: FRAME
     # reads STATE, not the module)
@@ -5358,6 +5628,11 @@ def emit(outdir):
         players = [SHIPS[nm] for nm in HOST_SHIPS]
     for i, d in enumerate(players):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d))
+    if LAYOUT == 22:                    # (RR_SIMVER 31) each class's stock
+        assert [UK_MANTLE, UK_THISTLE, UK_REPRIEVE] == [rrship.UT_MANTLE, rrship.UT_THISTLE,
+                                                       rrship.UT_REPRIEVE]
+        L.append('fs_putil: db %s' % ', '.join(        # utilities' tick kinds
+            str(putil_of(rrship.CLASSES[k]['util'])) for k in range(rrship.CLASS_N)))
     assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
     # THE ENEMY'S PRESETS: their mounts are rrship's ENEMY_FITS - rows of the
     # one weapon table, tuned (RR_SIMVER 25; rrship's selfcheck holds
@@ -5459,7 +5734,7 @@ def ring_events(seg):
             out.setdefault(i, []).append((EVT_RELOAD, bytes([w >> 8, w2 & 0xFF, w2 >> 8])))
         elif eid & 0x80:
             out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
-        elif eid in (EVT_SELECT, EVT_ROUTE):
+        elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL):
             out.setdefault(i, []).append((eid, bytes([w >> 8])))
     return out
 

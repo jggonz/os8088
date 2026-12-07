@@ -127,7 +127,7 @@ NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_r
 SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
              0x12: "E", 0x1E: "A", 0x2C: "Z", 0x39: "SPACE", 0x1D: "CTRL",
              0x2D: "X", 0x0F: "TAB", 0x21: "F", 0x31: "N", 0x24: "J",
-             0x1C: "ENTER"}
+             0x1C: "ENTER", 0x30: "B"}
 HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
