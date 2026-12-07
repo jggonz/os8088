@@ -1760,17 +1760,21 @@ def at_clock(blk, rec):
 
 
 def box_is(m, p, SH, tag, what):
-    """The front screen's SLOT box (SHL's sh_box) against rrship.box_lines of
-    the selected slot as the spine holds it"""
+    """The front screen's LICENCE CARD (SHL's sh_box and its colour slots,
+    REGULUS-SPEC 15.9) against rrtitle.licence_lines of the selected slot as
+    the spine holds it"""
+    import rrtitle as TT
     n = selected(p)
     fw, sw, img = sav(p)
     rec = img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
     w, r = R.load_slot(rec, n) if sw[n - 1] != R.SW_BAD else (R.SW_BAD, None)
-    want = R.box_lines(n, w, r, fw)
-    raw = shl_read(m, p, SH["sh_box"], 80)
-    got = [raw[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
-    return check(got == want and sw[n - 1] == w, "%s: %s: the SLOT box %r, rrship.box_lines "
-                 "%r (the spine's why %d, rrship's %d)" % (tag, what, got, want, sw[n - 1], w))
+    lines = TT.licence_lines(n, w, r, fw)[0]
+    want = [[(c if isinstance(c, int) else ord(c), a) for c, a in ln] for ln in lines]
+    raw = shl_read(m, p, SH["sh_box"], 128)
+    got = [[(raw[k * 16 + j], raw[64 + k * 16 + j]) for j in range(TT.LIC_W)] for k in range(4)]
+    txt = lambda L: ["".join(chr(c) if c >= 32 else "@" for c, _a in ln).rstrip() for ln in L]  # noqa: E731
+    return check(got == want and sw[n - 1] == w, "%s: %s: the LICENCE CARD %r, rrtitle "
+                 "%r (the spine's why %d, rrship's %d)" % (tag, what, txt(got), txt(want), sw[n - 1], w))
 
 
 def title_new(m, p, SH, tag, what):

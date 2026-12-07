@@ -1,0 +1,612 @@
+#!/usr/bin/env python3
+"""rrtitle.py - Regulus Run's FRONT SCREEN, the host's half (docs/REGULUS-SPEC.md
+15.9, 19.7.1): what SHL's title puts in the view and round it, written once.
+
+    python3 tools/rrtitle.py --emit DIR      # build/rrgen/rrtitle.inc: SHL's
+                                             # static art and tables
+    python3 tools/rrtitle.py --check         # the view's places hold (below)
+    python3 tools/rrtitle.py --png DIR       # the page rendered (page()) per
+                                             # adapter and state
+
+THE VIEW (Layout A, the owner's choice): the selected slot's ship turning as
+SHL's sh_scene makes it, a PLANET's limb along the view's bottom edge drawn
+by R3D with RRSF_BDKEEP (11.3.5: drawn once a page, then kept), and the
+class's NAME PLATE with six stat bars in the view's UPPER LEFT, kept clear of
+the dust by RRSF_DUSTX. --check proves, with rrrender's own boxes, that the
+ship's box - every class's model through a whole turn - never touches the
+plate's nor the planet's, so R3D's erase never reaches either.
+
+THE ART is SHL's own, small and static (15.9): 1bpp GLYPHS of SHL's (the
+bars' segments, the coin, the card's edges, the empty portrait's frame)
+drawn by sh_run in an attribute's colours like a font glyph, and TILES in
+each adapter's own format (the crowns, the pilot's portrait) - a tile is one
+cell of a row at the row's scale and height. The portrait is rrface.py's
+OWN_PILOT, `neutral` frame, read through rrface's public functions; nothing
+of the cockpit's ART pipeline is touched.
+"""
+import argparse
+import math
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import rrtables as T          # noqa: E402
+import rrrender as R          # noqa: E402
+import rrship as SHIP         # noqa: E402
+
+# --- sh_scene (rrshl.asm), bit for bit --------------------------------------
+SH_DIST = 270
+SH_TILT_S, SH_TILT_C = 5520, 15426
+SH_NDUST = 16
+LIGHT = (-7318, -12197, -8131)
+SINT = [0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756,
+        5139, 5520, 5897, 6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434,
+        9760, 10080, 10394, 10702, 11003, 11297, 11585, 11866, 12140, 12406, 12665, 12916, 13160,
+        13395, 13623, 13842, 14053, 14256, 14449, 14635, 14811, 14978, 15137, 15286, 15426, 15557,
+        15679, 15791, 15893, 15986, 16069, 16143, 16207, 16261, 16305, 16340, 16364, 16379, 16384]
+GEO = {"cga": "cga", "vga": "planar16", "herc": "herc"}
+
+
+def sh_sin(a):
+    a &= 255
+    b = a & 0x7F
+    if b > 64:
+        b = 128 - b
+    v = SINT[b]
+    return -v if a & 0x80 else v
+
+
+def m14(a, b):
+    return (a * b) >> 14
+
+
+def basis(ang):
+    s, c = sh_sin(ang), sh_sin(ang + 64)
+    return [[c, m14(s, SH_TILT_S), -m14(s, SH_TILT_C)],
+            [0, SH_TILT_C, SH_TILT_S],
+            [s, -m14(c, SH_TILT_S), m14(c, SH_TILT_C)]]
+
+
+# --- the planet and the plate, by layout ------------------------------------
+# (view vector, radius tangent 4.12; the mock-up's Layout A, NOTES Revision 2)
+PLANET = {"lo": dict(dir=(-0.10, 0.80, 1), radius=2560),
+          "herc": dict(dir=(-0.06, 0.485, 1), radius=1280)}
+NIGHT = (70, 60)               # the night side down and right: the limb lit
+PLANET_INK = ("steel", 5)
+NIGHT_INK = ("night", 5)       # a dark steel night side (the mock-up's)
+# the plate: view pixels x0, y0, x1, y1 (exclusive): the name's row and six
+# bar rows, cell aligned (SHL's rows), with a pixel of margin
+PLATE = {"lo": (0, 0, 72, 58), "herc": (0, 0, 120, 64)}
+
+
+def lay(adapter):
+    return "herc" if adapter == "herc" else "lo"
+
+
+def planet_bd(adapter):
+    p = PLANET[lay(adapter)]
+    return {"kind": "planet", "dir": R.unit(p["dir"]), "radius": p["radius"],
+            "mat": PLANET_INK[0], "shade": PLANET_INK[1], "night": list(NIGHT),
+            "nightmat": NIGHT_INK[0], "nightshade": NIGHT_INK[1]}
+
+
+def class_model(cls):
+    return SHIP.CLASSES[cls]["model"]
+
+
+def title_scene(cls, tick, adapter, planet=True, plate=True):
+    """SHL's TITLE packet for the class `cls` at the tick counter `tick`
+    (sh_scene: yaw (tick >> 1) & 255)."""
+    sc = {"objects": [{"model": class_model(cls), "level": 0, "centre": (0, 0, SH_DIST),
+                       "basis": basis((tick >> 1) & 255), "range": SH_DIST}],
+          "light": LIGHT, "motion": {"move": 3}}
+    if planet:
+        sc["backdrop"] = planet_bd(adapter)
+        sc["bdkeep"] = True
+    if plate:
+        sc["dustx"] = list(PLATE[lay(adapter)])
+    return sc
+
+
+def ship_boxes(adapter):
+    """The ship's box (card bytes) for every model a class flies, a whole
+    turn (every yaw step SHL makes): their union, and the planet's box."""
+    g = T.ADAPTERS[GEO[adapter]]
+    u = None
+    for m in sorted({class_model(c) for c in range(SHIP.CLASS_N)}):
+        for ang in range(256):
+            sc = {"objects": [{"model": m, "level": 0, "centre": (0, 0, SH_DIST),
+                               "basis": basis(ang), "range": SH_DIST}], "light": LIGHT}
+            fr = R.render(sc, g)
+            b = fr.slots[1]
+            if b:
+                u = b if u is None else (min(u[0], b[0]), min(u[1], b[1]), max(u[2], b[2]), max(u[3], b[3]))
+    fr = R.render({"objects": [], "light": LIGHT, "backdrop": planet_bd(adapter)}, g)
+    return u, fr.slots[0]
+
+
+def check():
+    bad = 0
+    for ad in ("cga", "vga", "herc"):
+        g = T.ADAPTERS[GEO[ad]]
+        ship, pl = ship_boxes(ad)
+        pb = R.px_box(g, *PLATE[lay(ad)])
+        t1, t2 = R._touch(ship, pl), R._touch(ship, pb)
+        print("%-4s ship %s planet %s plate %s: ship/planet %s, ship/plate %s"
+              % (ad, ship, pl, pb, "TOUCH" if t1 else "clear", "TOUCH" if t2 else "clear"))
+        bad += t1 + t2
+    print("rrtitle: the view's places %s" % ("hold" if not bad else "FAIL"))
+    return bad == 0
+
+
+# =====================================================================
+# THE ART AND THE TABLES (build/rrgen/rrtitle.inc, SHL's)
+# =====================================================================
+ROLE = T.ROLE
+# COLOUR SLOTS: the title page's attributes name a SLOT 0..15 (its low
+# nibble, SHPF_MAP), and each card has a map: CGA (ink, paper) 0..3,
+# Hercules lit or not, mode 0Dh a role a VGA and one an EGA (whose own 16
+# would turn violet1 or steel1 dark grey: REGULUS-SPEC 15.9.3)
+SLOTS = [  # name, CGA ink/paper, Herc ink/paper, VGA ink/paper, EGA ink/paper
+    ("BLANK", (0, 0), (0, 0), ("black", "black"), ("black", "black")),
+    ("LAB", (1, 0), (1, 0), ("grey3", "black"), ("grey3", "black")),
+    ("NAME", (3, 0), (1, 0), ("cyan", "black"), ("cyan", "black")),
+    ("VAL", (3, 0), (1, 0), ("white", "black"), ("white", "black")),
+    ("NODE", (1, 0), (1, 0), ("green2", "black"), ("green2", "black")),
+    ("SEL", (0, 1), (0, 1), ("black", "cyan"), ("black", "cyan")),
+    ("FKEY", (3, 1), (1, 0), ("cyan", "violet1"), ("white", "violet2")),
+    ("FWORD", (0, 1), (0, 1), ("grey3", "violet1"), ("black", "violet2")),
+    ("CYAN", (1, 0), (1, 0), ("cyan", "black"), ("cyan", "black")),
+    ("EDGE", (1, 0), (1, 0), ("steel2", "black"), ("steel2", "black")),
+    ("COIN", (3, 0), (1, 0), ("yellow", "black"), ("yellow", "black")),
+    ("BAR0", (1, 0), (1, 0), ("green2", "black"), ("green2", "black")),
+    ("BAR1", (1, 0), (1, 0), ("yellow", "black"), ("yellow", "black")),
+    ("BAR2", (1, 0), (1, 0), ("orange", "black"), ("orange", "black")),
+    ("BAR3", (1, 0), (1, 0), ("red2", "black"), ("red2", "black")),
+    ("BAROFF", (2, 0), (1, 0), ("grey1", "black"), ("grey1", "black")),
+]
+SLOT = {n: i for i, (n, *_r) in enumerate(SLOTS)}
+# THE TITLE'S RAMP (SHA_RAMP): the ink by glyph row; Hercules greys rows 5-7
+RAMP_CGA = [3, 3, 3, 1, 1, 2, 2, 2]
+RAMP_P16 = ["white", "yellow", "yellow", "orange", "orange", "red2", "red2", "red2"]
+RAMP_HERC = [0, 0, 0, 0, 0, 1, 1, 1]          # 1: the row greyed (55h / AAh)
+
+# SHL'S OWN GLYPHS (SHA_OWN, a character below 80h): 8 rows, bit 7 left
+OWN = [
+    ("BB", [0, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0, 0]),         # a bar cell: both segments lit,
+    ("BU", [0, 0xE0, 0xE0, 0xE0, 0xE0, 0xEE, 0, 0]),         # the left one,
+    ("UU", [0, 0, 0, 0, 0, 0xEE, 0, 0]),                     # neither (a dash each)
+    ("COIN", [0x3C, 0x7E, 0xE7, 0xDF, 0xDF, 0xE7, 0x7E, 0x3C]),  # the CROWNS' coin
+    ("CL", [0x07] + [0x04] * 7),                             # the card's corner, left,
+    ("HL", [0xFF] + [0] * 7),                                # its top and foot,
+    ("CR", [0xE0] + [0x20] * 7),                             # its corner, right,
+    ("LE", [0x04] * 8),                                      # its left side,
+    ("RE", [0x20] * 8),                                      # its right
+    ("PTL", [0x7F] + [0x40] * 7),                            # NO PILOT's frame
+    ("PT", [0xFF] + [0] * 7),
+    ("PTR", [0xFE] + [0x02] * 7),
+    ("PL", [0x40] * 8),
+    ("PR", [0x02] * 8),
+    ("PBL", [0x40] * 6 + [0x7F, 0]),
+    ("PB", [0] * 6 + [0xFF, 0]),
+    ("PBR", [0x02] * 6 + [0xFE, 0]),
+]
+OWNI = {n: i for i, (n, _g) in enumerate(OWN)}
+
+CROWN = [            # 15 x 13: Y gold, O shade, B band, P pearl, G gem, R ruby
+    ".P.....P.....P.",
+    "PYP...PYP...PYP",
+    ".Y.....Y.....Y.",
+    ".YY...YYY...YY.",
+    ".YYY.YYYYY.YYY.",
+    ".YYYYYYYYYYYYY.",
+    ".YYYYYYYYYYYYY.",
+    ".YYYYYYYYYYYYY.",
+    "..OOOOOOOOOOO..",
+    ".BBBBBBBBBBBBB.",
+    ".BBGBBBRBBBGBB.",
+    ".BBBBBBBBBBBBB.",
+    ".OOOOOOOOOOOOO.",
+]
+CROWN_COL = {"p16": dict(Y="yellow", O="orange", B="orange", P="white", G="cyan", R="red2"),
+             "cga": dict(Y=3, O=2, B=2, P=1, G=1, R=3),
+             "herc": dict(Y=1, O=0, B=1, P=1, G=0, R=0)}
+
+# THE LAYOUT (cells and scanlines): the view's frame, the title centred
+# between it and the card (equal gaps, REGULUS-SPEC 15.9.1), the card's
+# border rows one scanline each, its rows (Hercules': TALL, 11 scanlines -
+# the portrait's 44 rows unbroken), the foot bar
+LAYOUT = {
+    "lo": dict(W=320, cells=40, view=(32, 8, 256, 128), ty=139, tsc=(2, 2), cx=1, cbt=157,
+               c0=158, cp=8, ch=8, cbb=190, fy=192, pcells=3, prow0=2, ny=9, by0=18, bp=8,
+               px=4, foot=40),
+    "herc": dict(W=720, cells=90, view=(136, 16, 448, 208), ty=237, tsc=(4, 3), cx=24, cbt=272,
+                 c0=273, cp=11, ch=11, cbb=317, fy=320, pcells=6, prow0=0, ny=20, by0=30, bp=8,
+                 px=17, foot=64),
+}
+STAT_BARS = [("SPD", 0), ("TRN", 1), ("SHD", 2), ("HUL", 3), ("ARM", 4), ("HLD", 7)]
+TT_CROWN, TT_PORT = 0x80, 0x81
+
+
+def ad_lay(ad):
+    return LAYOUT["herc" if ad == "herc" else "lo"]
+
+
+def crown_pixels(ad):
+    """The crown, one title cell: lo 16 x 16, Hercules 32 x 24 (roles,
+    CGA colours or lit)."""
+    key = "p16" if ad == "vga" else ad
+    src = CROWN[1:] if ad == "herc" else CROWN
+    rows_out, sx, w = (24, 2, 32) if ad == "herc" else (16, 1, 16)
+    n = len(src)
+    idx = [min(n - 1, (i * n) // rows_out) for i in range(rows_out)]
+    out = []
+    for i in idx:
+        line = []
+        for ch in src[i]:
+            v = 0 if ch == "." else CROWN_COL[key][ch]
+            if isinstance(v, str):
+                v = ROLE[v]
+            line += [v] * sx
+        line += [0] * (w - len(line))
+        out.append(line)
+    return out
+
+
+def portrait_pixels(ad):
+    """rrface's OWN_PILOT, `neutral` (its public frame_pixels), in the card's
+    portrait cells: lo 24 x 32 (the 28 rows two down), Hercules 48 x 44."""
+    import rrface as F
+    p = [q for q in F.pilots() if q.name == F.OWN_PILOT][0]
+    img = F.frame_pixels(p, {"vga": "p16", "cga": "cga", "herc": "herc"}[ad], "neutral")
+    L = ad_lay(ad)
+    w, h = 8 * L["pcells"], 4 * L["ch"]
+    out = [[0] * w for _ in range(h)]
+    for y, row in enumerate(img):
+        for x, v in enumerate(row):
+            out[y + L["prow0"]][x] = v
+    return out
+
+
+def tile_bytes(px, ad):
+    """A tile's pixels (w x h, w a multiple of 8) in the card's own format,
+    a scanline at a time: CGA 2 bits a pixel; Hercules 1; mode 0Dh four
+    planes, plane 0 first, each w/8 bytes."""
+    out = bytearray()
+    for row in px:
+        if ad == "cga":
+            for x in range(0, len(row), 4):
+                b = 0
+                for k in range(4):
+                    b = b << 2 | (row[x + k] & 3)
+                out.append(b)
+        elif ad == "herc":
+            for x in range(0, len(row), 8):
+                out.append(sum((1 << (7 - k)) for k in range(8) if row[x + k]))
+        else:
+            for pl in range(4):
+                for x in range(0, len(row), 8):
+                    out.append(sum((1 << (7 - k)) for k in range(8) if row[x + k] >> pl & 1))
+    return bytes(out)
+
+
+def tiles(ad):
+    """[pixels] by tile id: 0 the crown, then the portrait's cells row by row."""
+    L = ad_lay(ad)
+    out = [crown_pixels(ad)]
+    pp = portrait_pixels(ad)
+    for r in range(4):
+        for c in range(L["pcells"]):
+            out.append([row[8 * c:8 * c + 8] for row in pp[r * L["ch"]:(r + 1) * L["ch"]]])
+    return out
+
+
+def class_bars(cls):
+    b = SHIP.bars(cls)
+    return [b[k] for _, k in STAT_BARS]
+
+
+def emit(outdir):
+    K = R.abi_equs()
+    L = ['; rrtitle.inc - generated by tools/rrtitle.py --emit (REGULUS-SPEC 15.9). DO NOT EDIT.']
+    for i, (n, *_r) in enumerate(SLOTS):
+        L.append('TS_%s equ %d' % (n, i))
+    for i, (n, _g) in enumerate(OWN):
+        L.append('TG_%s equ %d' % (n, i))
+    L.append('TT_CROWN equ 80h')
+    L.append('TT_PORT equ 81h')
+    L.append('SHT_NCLASS equ %d' % SHIP.CLASS_N)
+    L.append('SHT_NBAR equ %d' % len(STAT_BARS))
+    L.append('SHT_KREC equ %d' % R.KEEP_REC)
+    L.append('%macro RRTITLE_DATA 0     ; (the data: where SHL puts it)')
+
+    def db(label, data, per=16):
+        L.append('%s:' % label if label else '')
+        data = list(data)
+        for k in range(0, len(data), per):
+            L.append('    db ' + ', '.join('%d' % v for v in data[k:k + per]))
+    db('sh_cmcga', [(c[0] | c[1] << 2) for _n, c, _h, _v, _e in SLOTS])
+    db('sh_cmherc', [((3 if h[0] else 0) | (3 if h[1] else 0) << 2) for _n, _c, h, _v, _e in SLOTS])
+    db('sh_cmvga', [(ROLE[v[0]] | ROLE[v[1]] << 4) for _n, _c, _h, v, _e in SLOTS])
+    db('sh_cmega', [(ROLE[e[0]] | ROLE[e[1]] << 4) for _n, _c, _h, _v, e in SLOTS])
+    db('sh_rpcga', RAMP_CGA)
+    db('sh_rpherc', RAMP_HERC)
+    db('sh_rpp16', [ROLE[v] for v in RAMP_P16])
+    db('sh_own', [b for _n, g in OWN for b in g])
+    db('sh_cmdl', [class_model(c) for c in range(SHIP.CLASS_N)])
+    db('sh_cbars', [v for c in range(SHIP.CLASS_N) for v in class_bars(c)])
+    L.append('sh_slabs: db ' + ', '.join("'%s'" % n for n, _k in STAT_BARS))
+    L.append('sh_croles: db ' + ', '.join("'%-8s'" % c['role'][:8] for c in SHIP.CLASSES))
+    import rrface as F
+    L.append("sh_pilot: db '%s', 0" % F.OWN_PILOT)
+    for ad in ("lo", "herc"):
+        b = R.pack_scene({"backdrop": planet_bd("herc" if ad == "herc" else "cga")})
+        db('sh_tbd%s' % ad, b[K["RRSC_BD"]:K["RRSC_BD"] + R.KEEP_REC])
+        L.append('sh_tdx%s: dw %s' % (ad, ', '.join('%d' % v for v in PLATE[ad])))
+    for ad, tag in (("cga", "c"), ("herc", "h"), ("vga", "p")):
+        ts = tiles(ad)
+        L.append('sh_t%s:' % tag)
+        L.append('    dw ' + ', '.join('sh_t%s%d' % (tag, i) for i in range(len(ts))))
+        for i, px in enumerate(ts):
+            db('sh_t%s%d' % (tag, i), tile_bytes(px, ad))
+    L.append('%endmacro')
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, "rrtitle.inc")
+    data = "\n".join(L) + "\n"
+    if not os.path.exists(path) or open(path).read() != data:
+        open(path, "w").write(data)
+    print("rrtitle: %s" % path)
+
+
+# =====================================================================
+# THE PAGE, as SHL draws it (the host's model: tests/regulustitle.py holds
+# the guest's glass to it pixel for pixel round the view and in the plate)
+# =====================================================================
+LIC_W = 15             # the card's text cells (SH_BOXT)
+CHOICE_W = 14          # a choice's value (SH_CHW)
+OWN_PILOT_NAME = None
+
+
+def _pilot():
+    import rrface as F
+    return F.OWN_PILOT
+
+
+def _cname(c):
+    return SHIP.CLASSES[c]["name"][:8]
+
+
+def licence_lines(n, why, rec, fwhy=0):
+    """The LICENCE CARD's four lines (15.9; SHL's sh_tbox): each a list of
+    (character, colour slot | SHA flags) of at most LIC_W cells, and the
+    card's facts: (lines, pilot, cls, live, node). `why` rrship's SW_*,
+    `rec` load_slot's record, `fwhy` the file's (3: the read failed)."""
+    A = lambda t, a: [(ch, a) for ch in t]          # noqa: E731
+    L = [A("SLOT ", SLOT["LAB"]) + [(str(n), SLOT["LAB"])], [], [], []]
+    pilot, cls, live, node = False, 0, False, b""
+    if why == SHIP.SW_BAD:
+        L[1] = A("SAVE NOT READ" if fwhy == 3 else "SLOT DAMAGED", SLOT["VAL"])
+    elif why == SHIP.SW_EMPTY:
+        L[1] = A("EMPTY", SLOT["VAL"])
+        L[2] = A("NO PILOT", SLOT["LAB"] | SHA_DIM)
+    else:
+        pilot = True
+        L[0] += [(" ", 0)] + A(_pilot(), SLOT["NAME"])
+        m, st = rec["meta"], rec["state"]
+        cls = m["last_class"]
+        if st == SHIP.SS_LIVE:
+            sh = SHIP.ship_unpack(rec["run"][SHIP.run3_at("run_ship"):SHIP.run3_at("run_ship") + SHIP.SHIP_SIZE])
+            cls = sh["cls"]
+        if cls >= SHIP.CLASS_N:
+            cls = 0
+        if st == SHIP.SS_FRESH:
+            L[1] = A("NEW PILOT", SLOT["VAL"])
+            nu = bin(m["unlocked"] & ((1 << SHIP.CLASS_N) - 1)).count("1")
+            L[2] = A("SHIPS ", SLOT["LAB"]) + A("%d/%d" % (nu, SHIP.CLASS_N), SLOT["VAL"])
+        else:
+            L[1] = A(_cname(cls).rstrip(), SLOT["VAL"]) + [(" ", 0)] + \
+                A(SHIP.CLASSES[cls]["role"][:8].rstrip(), SLOT["LAB"])
+            if st == SHIP.SS_LIVE:
+                live = True
+                import struct as _st
+                node = rec["name"].split(b"\0")[0][:8]
+                jumps, = _st.unpack_from("<H", rec["run"], SHIP.run3_at("run_jumps"))
+                l2 = A("AT ", SLOT["LAB"]) + A(node.decode("latin-1"), SLOT["NODE"]) + [(" ", 0)]
+                if len(l2) <= 10:
+                    l2 += [(" ", 0)]
+                L[2] = l2 + [("J", SLOT["LAB"])] + A("%d" % min(jumps, 999), SLOT["VAL"])
+            else:
+                L[2] = A("RUN: ", SLOT["LAB"]) + A({SHIP.SS_KILLED: "KILLED", SHIP.SS_WON: "REGULUS",
+                                                     SHIP.SS_ABANDONED: "ABANDONED"}[st], SLOT["VAL"])
+        L[3] = [(OWNI["COIN"], SLOT["COIN"] | SHA_OWN), (" ", 0)] + A("%d" % m["pts"], SLOT["VAL"])
+    out = []
+    for ln in L:
+        ln = (ln + [(" ", 0)] * LIC_W)[:LIC_W]
+        out.append(ln)
+    return out, pilot, cls, live, node
+
+
+SHA_DIM, SHA_RAMP, SHA_OWN = 0x10, 0x20, 0x40
+HINT = "|1-9| SLOT  |D| DELETE  |O| OPTIONS  |ESC| QUIT"
+
+
+def foot_line(ad, msg=None, gen=False):
+    """The FOOT BAR's cells (sh_f_thint): the hint's keys TS_FKEY, or a
+    message, centred in the layout's foot cells."""
+    t = "GENERATING..." if gen else (msg if msg is not None else HINT)
+    n = ad_lay(ad)["foot"]
+    vis = len(t.replace("|", ""))
+    lp = (n - vis) // 2
+    out = [(" ", SLOT["FWORD"])] * lp
+    a = SLOT["FWORD"]
+    for ch in t:
+        if ch == "|":
+            a = SLOT["FKEY"] if a == SLOT["FWORD"] else SLOT["FWORD"]
+            continue
+        out.append((ch, a))
+    return out + [(" ", SLOT["FWORD"])] * (n - vis - lp)
+
+
+def page_rows(ad, n, why, rec, fwhy=0, tsel=0, tsub=0, msg=None, gen=False):
+    """SHL's title page as rows: [(y, first cell, (across, down), cells,
+    band)] - band the attribute whose paper fills the row's band (a bar)."""
+    L = ad_lay(ad)
+    lines, pilot, cls, live, _node = licence_lines(n, why, rec, fwhy)
+    rows = []
+    tsx, tsy = L["tsc"]
+    title = [(TT_CROWN, SHA_OWN), (" ", 0)] + [(ch, SLOT["VAL"] | SHA_RAMP) for ch in "REGULUS RUN"] + \
+        [(" ", 0), (TT_CROWN, SHA_OWN)]
+    rows.append((L["ty"], (L["cells"] - len(title) * tsx) // 2, (tsx, tsy), title, 0))
+    cw = 2 + L["pcells"] + LIC_W
+    edge = SLOT["EDGE"] | SHA_OWN
+    bord = [(OWNI["CL"], edge)] + [(OWNI["HL"], edge)] * (cw - 2) + [(OWNI["CR"], edge)]
+    rows.append((L["cbt"], L["cx"], (1, 0x81), bord, 0))
+    rows.append((L["cbb"], L["cx"], (1, 0x81), bord, 0))
+    pc = L["pcells"]
+    for r in range(4):
+        c = [(OWNI["LE"], edge)]
+        for k in range(pc):
+            if pilot:
+                c.append((TT_PORT + r * pc + k, SHA_OWN))
+            else:
+                col = 0 if k == 0 else (2 if k == pc - 1 else 1)
+                row = 0 if r == 0 else (2 if r == 3 else 1)
+                if col == 1 and row == 1:
+                    c.append(("?", SLOT["LAB"]) if r == 1 and k == pc // 2 else (" ", 0))
+                else:
+                    g = [["PTL", "PT", "PTR"], ["PL", None, "PR"], ["PBL", "PB", "PBR"]][row][col]
+                    c.append((OWNI[g], SLOT["LAB"] | SHA_OWN))
+        c += lines[r] + [(OWNI["RE"], edge)]
+        if r <= 1:
+            if r == 0:
+                v = ("CONTINUE" if tsub == 0 else "ABANDON RUN") if live else "NEW RUN"
+            else:
+                v = "QUICK SKIRMISH"
+            sel = tsel == r
+            at = SLOT["SEL"] if sel else SLOT["VAL"]
+            arr = sel and r == 0 and live
+            c += [(ch, at) for ch in ("< " if arr else "  ") + v.ljust(CHOICE_W) + (" >" if arr else "  ")]
+        down = (0x80 | L["ch"]) if L["ch"] != 8 else 1
+        rows.append((L["c0"] + r * L["cp"], L["cx"], (1, down), c, 0))
+    rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, 1), foot_line(ad, msg, gen), SLOT["FWORD"]))
+    # the plate (in the view)
+    rows.append((L["ny"], L["px"], (1, 1), [(" ", SLOT["SEL"])] + [(ch, SLOT["SEL"]) for ch in
+                                                                 SHIP.CLASSES[cls]["name"][:8].ljust(8)], 0))
+    b = class_bars(cls)
+    for i, (lab, _k) in enumerate(STAT_BARS):
+        c = [(ch, SLOT["LAB"]) for ch in lab] + [(" ", 0)]
+        for k in range(4):
+            lit = b[i] - 2 * k
+            if lit <= 0:
+                c.append((OWNI["UU"], SLOT["BAROFF"] | SHA_OWN))
+            else:
+                c.append((OWNI["BB"] if lit >= 2 else OWNI["BU"], (SLOT["BAR0"] + k) | SHA_OWN))
+        rows.append((L["by0"] + i * L["bp"], L["px"], (1, 1), c, 0))
+    return rows, cls
+
+
+def _cmap(ad, ega=False):
+    """A colour slot -> (ink, paper) as card colours (CGA 0..3, Hercules 0/1,
+    mode 0Dh roles)."""
+    out = []
+    for _n, c, h, v, e in SLOTS:
+        if ad == "cga":
+            out.append(c)
+        elif ad == "herc":
+            out.append(h)
+        else:
+            out.append((ROLE[(e if ega else v)[0]], ROLE[(e if ega else v)[1]]))
+    return out
+
+
+def render_page(ad, rows, font, ega=False):
+    """The title page's pixels where SHL draws them: a dict (x, y) -> colour,
+    every pixel outside the view's interior (black, the frame, the rows) and
+    the plate's cells inside it. `font`: 64 glyphs of 8 bytes, ' '..'_' (the
+    guest's own, TABLES'). Colours: CGA 0..3, Hercules 0/1, mode 0Dh roles."""
+    L = ad_lay(ad)
+    vx, vy, vw, vh = L["view"]
+    W, H = L["W"], (348 if ad == "herc" else 200)
+    cm = _cmap(ad, ega)
+    ramp = {"cga": RAMP_CGA, "herc": RAMP_HERC, "vga": [ROLE[r] for r in RAMP_P16]}[ad]
+    pix = {}
+    for y in range(H):
+        for x in range(W):
+            if not (vx <= x < vx + vw and vy <= y < vy + vh):
+                pix[(x, y)] = 0
+    fink = cm[8][0]
+    for x in range(vx - 1, vx + vw + 1):
+        pix[(x, vy - 1)] = fink
+        pix[(x, vy + vh)] = fink
+    for y in range(vy, vy + vh):
+        pix[(vx - 1, y)] = fink
+        pix[(vx + vw, y)] = fink
+    tl = tiles(ad)
+    lit = (lambda v: 1 if v else 0) if ad == "herc" else (lambda v: v)
+    for (y0, cx, (sx, sd), cells, band) in rows:
+        tall = sd & 0x80
+        h = (sd & 0x7F) if tall else 8 * sd
+        x0 = cx * 8
+        if band:
+            pap = lit(cm[band & 15][1])
+            for y in range(y0, y0 + h):
+                for x in range(W):
+                    pix[(x, y)] = pap
+        for i, (ch, at) in enumerate(cells):
+            gx = x0 + i * 8 * sx
+            if isinstance(ch, int) and ch >= 0x80:
+                tp = tl[ch - 0x80]
+                for yy in range(h):
+                    for xx in range(8 * sx):
+                        pix[(gx + xx, y0 + yy)] = tp[yy][xx]
+                continue
+            if isinstance(ch, int):
+                g = OWN[ch][1]
+            else:
+                o = ord(ch.upper()) - 32
+                g = font[o if 0 <= o < 64 else ord("?") - 32]
+            ink, pap = cm[at & 15]
+            for yy in range(h):
+                gr = min(yy, 7) if tall else yy // sd
+                if tall and yy >= 7 and (sd & 0x7F) <= 7:
+                    continue
+                bits = g[gr]
+                ik = ink
+                grey = bool(at & SHA_DIM)
+                if at & SHA_RAMP:
+                    if ad == "herc":
+                        grey = grey or bool(ramp[gr])
+                    else:
+                        ik = ramp[gr]
+                # the row's bits at the run's scale, then the checkerboard
+                row = []
+                for b in range(8):
+                    row += [(bits >> (7 - b)) & 1] * sx
+                if grey:
+                    pat = 0x55 if gr % 2 == 0 else 0xAA
+                    if ad == "cga" and sx == 1:     # (a CGA byte: 4 pixels; the
+                        pass                         # mask is the 1bpp row's)
+                    row = [v & ((pat >> (7 - (k % 8))) & 1) for k, v in enumerate(row)]
+                for xx, v in enumerate(row):
+                    pix[(gx + xx, y0 + yy)] = lit(ik) if v else lit(pap)
+    return pix
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--emit")
+    ap.add_argument("--png")
+    a = ap.parse_args()
+    ok = True
+    if a.check:
+        ok = check()
+    if a.emit:
+        emit(a.emit)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

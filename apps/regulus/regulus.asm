@@ -722,13 +722,10 @@ rr_input:
     loop .k
 .kd:
     mov [rr_inp], dx
-    mov al, [rr_kmap + (58h >> 3)]  ; F12: FRAMES A SECOND on or off (13.2),
-    and al, 1 << (58h & 7)          ; on the press (the map's edge) - and F7,
-    mov ah, [rr_kmap + (41h >> 3)]  ; the 83-key keyboard's (a 5150's has no
-    and ah, 1 << (41h & 7)          ; F11 or F12)
-    or al, ah
-    xchg al, [rr_f12]
-    cmp al, [rr_f12]
+    mov al, [rr_kmap + (41h >> 3)]  ; F7: FRAMES A SECOND on or off (13.2.1),
+    and al, 1 << (41h & 7)          ; on the press (the map's edge). F7, not
+    xchg al, [rr_f7]                ; F12: an IBM 83-key keyboard has no
+    cmp al, [rr_f7]                 ; F11 or F12
     jae .kf
     xor byte [rr_dbg + RRDB_FLAGS], RRDF_FPS
 .kf:
@@ -1442,6 +1439,13 @@ rr_assld:                       ; ES = its segment, AH its letter, AL its row,
     cmp byte [es:3], 1
     je .x
 .rd:
+    push es
+    push ax
+    push dx
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    pop dx
+    pop ax
+    pop es
     push dx
     call op_row
     mov di, op_name
@@ -1538,6 +1542,12 @@ rr_ckpose:
     cmp byte [es:3], 1
     jne .ask
     mov si, [es:RRCK_ENTRY]
+    mov word [es:RRCK_POLL], RR_SDUE_OFF    ; ITS SOUND POLL: the due word
+    mov ax, [rr_sds]                        ; and the service entry, so its
+    mov [es:RRCK_POLL + 2], ax              ; long loops keep the music
+    mov word [es:RRCK_POLL + 4], rr_svc     ; going (RRSV_SNDPOLL, 14.2)
+    mov ax, [rr_scs]
+    mov [es:RRCK_POLL + 6], ax
     push dx
     mov al, bl                  ; AL = the ship
     mov ah, RRF_1BPP            ; AH = the format
@@ -1556,6 +1566,16 @@ rr_ckpose:
     mov dx, RR_COMP_PIX         ; the CGA's, mode 0Dh's: a RAM canvas in
 .cv:                            ; COMPOSE's frame, idle before a mode's
                                 ; first frame (rrckp.asm, 13.2.1)
+    push ax
+    push bx
+    push dx
+    push si
+    call rr_ckon                ; LOADING... while it works
+    pop si
+    pop dx
+    pop bx
+    pop ax
+    push ax                     ; (AH, the format: the message off after)
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)
     mov di, RR_ARTB_OFF + 2
@@ -1569,6 +1589,14 @@ rr_ckpose:
     pop ds
     pop si
     pop si
+    pushf
+    mov bp, sp
+    mov ah, [bp + 3]            ; (the AX pushed: AH the format)
+    push es
+    call rr_ckoff               ; the message off again
+    pop es
+    popf
+    pop ax
     pop dx
     jc .x
     mov [es:RR_ARTB_OFF], dl    ; the key, last
@@ -1579,6 +1607,188 @@ rr_ckpose:
     mov byte [rr_redo], 1
     mov byte [rr_quit], 1
     ret
+
+; rr_ckon - AH = the format (RRF_*): LOADING... on the glass while the
+; composer works (13.2.1). The CGA and mode 0Dh compose in RAM, so it goes on
+; page 0, which the composer never reads. A Hercules composes ON page 0 and
+; its encoder reads every byte of it (a ROW compares whole rows, the view's
+; too, and a SKIP in the view expects zeros), so there it goes on PAGE 1,
+; shown for the while; where page 1 is not ours (FSXC_PAGE1 clear: a colour
+; card beside it decodes B8000h) there is no message.
+; Clobbers AX BX CX DX SI DI ES
+rr_ckon:
+    mov byte [rr_ckmv], 0
+    cmp ah, RRF_1BPP
+    jne .on
+    test word [rr_caps], FSXC_PAGE1
+    jz .x                       ; (no page 1 of ours: no message)
+    push ax
+    mov al, FSXP_NOW            ; page 0 again: the kernel's page call is what
+    call OSAPI_FSX_PAGE         ; turns page 1's decode on (3BFh), and until
+    pop ax                      ; then a write to B8000h lands on page 0
+    push ax                     ; page 1, hidden, cleared - it holds the last
+    mov ax, [rr_fsi + FSI_SEG]  ; screen it showed - and the message drawn
+    add ah, 08h                 ; on it, then shown (a Hercules shows a page
+    mov es, ax                  ; at once): one pass on the glass
+    xor di, di
+    xor ax, ax
+    mov cx, 4000h
+    cld
+    rep stosw
+    pop ax
+    push ax
+    mov byte [rr_ckmv], 1
+    mov cl, 0FFh
+    call rr_ckmsg
+    mov al, 1 | FSXP_NOW
+    call OSAPI_FSX_PAGE
+    pop ax
+    ret
+.on:
+    mov byte [rr_ckmv], 1
+    mov cl, 0FFh
+    jmp short rr_ckmsg
+.x:
+    ret
+
+; rr_ckoff - AH = the format: rr_ckon's message black again (the view is
+; SKIP in the art, so it would stand until the view is drawn over) and, on a
+; Hercules, page 0 shown again, as the mode set left it for VID's SETUP.
+; Clobbers AX BX CX DX SI DI ES
+rr_ckoff:
+    cmp byte [rr_ckmv], 0
+    je .x
+    push ax
+    xor cl, cl
+    call rr_ckmsg
+    pop ax
+    cmp ah, RRF_1BPP
+    jne .x
+    mov al, FSXP_NOW            ; page 0
+    call OSAPI_FSX_PAGE
+.x:
+    ret
+
+; rr_ckmsg - AH = the format (RRF_*), CL = 0FFh: LOADING... across the
+; middle of the 3D view, white on the black the mode set left, one pass
+; (13.2.1) - on page 0, or page 1 on a Hercules (rr_ckon); CL = 0: the same
+; cells black again. Clobbers AX BX CX DX SI DI ES
+rr_ckmsg:
+    push ds
+    pop es
+    mov di, rr_ckmb             ; the glyphs, a character's eight rows
+    mov si, rr_t_load           ; after another (zeros to take it off)
+    mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
+    mov bh, ah
+.c:
+    lodsb
+    or al, al
+    jz .w
+    mov bl, cl
+    sub al, RR_GLYPH_FIRST
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, RR_GLYPH_OFF
+    push si
+    push ds
+    mov si, ax
+    mov ds, dx
+    mov cx, 8
+.g:
+    lodsb
+    and al, bl
+    stosb
+    loop .g
+    pop ds
+    pop si
+    mov cl, bl
+    jmp short .c
+.w:
+    mov si, rr_ckmh             ; this format's row: db the format, bank
+.f:                             ; mask, rows-a-bank shift, dw y0, stride,
+    cmp [si], bh                ; the first byte
+    je .ff
+    add si, RR_CKMH_SZ
+    jmp short .f
+.ff:
+    mov ax, [rr_fsi + FSI_SEG]
+    cmp bh, RRF_1BPP
+    jne .p0
+    add ah, 08h                 ; (a Hercules: page 1, 8000h on)
+.p0:
+    mov es, ax
+    cmp bh, RRF_PLANAR16
+    jne .r0
+    mov dx, 3C4h                ; mode 0Dh: every plane
+    mov ax, 0F02h
+    out dx, ax
+.r0:
+    xor bp, bp                  ; BP = the glyph row
+.row:
+    mov ax, [si + 3]
+    add ax, bp                  ; AX = the screen row
+    mov bl, al
+    and bl, [si + 1]
+    xor bh, bh
+    mov cl, 13
+    shl bx, cl                  ; its bank
+    mov cl, [si + 2]
+    shr ax, cl
+    mul word [si + 5]
+    add ax, bx
+    add ax, [si + 7]            ; (the first byte)
+    mov di, ax
+    mov bx, rr_ckmb
+    add bx, bp
+    mov cx, RR_CKM_N
+.ch:
+    mov al, [bx]
+    cmp byte [si], RRF_2BPP
+    je .two
+    stosb
+    jmp short .nx
+.two:
+    push cx                     ; the CGA: each pixel two bits, colour 3
+    mov ah, al
+    mov cx, 8
+.e:
+    shl dx, 1
+    shl dx, 1
+    shl ah, 1
+    sbb al, al
+    and al, 3
+    or dl, al
+    loop .e
+    mov al, dh
+    stosb
+    mov al, dl
+    stosb
+    pop cx
+.nx:
+    add bx, 8
+    loop .ch
+    inc bp
+    cmp bp, 8
+    jb .row
+    ret
+RR_CKM_N    equ 10
+rr_t_load:  db 'LOADING...', 0
+%if ($ - rr_t_load) != RR_CKM_N + 1
+ %error "rr_t_load is RR_CKM_N characters"
+%endif
+; per format: db RRF_*, bank mask, rows-a-bank shift, dw y0, stride, first
+; byte - the view's middle (VID's geometry: Hercules (136, 16) 448 x 208,
+; the CGA and mode 0Dh (32, 8) 256 x 128)
+rr_ckmh:
+    db RRF_1BPP, 3, 2
+    dw 16 + 104 - 4, 90, (136 + 224 - RR_CKM_N * 4) / 8
+    db RRF_2BPP, 1, 1
+    dw 8 + 64 - 4, 80, (32 + 128 - RR_CKM_N * 4) / 4
+    db RRF_PLANAR16, 0, 0
+    dw 8 + 64 - 4, 40, (32 + 128 - RR_CKM_N * 4) / 8
+RR_CKMH_SZ  equ ($ - rr_ckmh) / 3
 
 ; rr_cread - SI -> a directory row, AH = RRCR_*: room found for its image
 ; (rr_croom, by the part table's length), its part read with op_into into
@@ -1614,6 +1824,7 @@ rr_cread:
     test byte [rr_crf], RRCR_MUST
     jz .x                       ; (CF = 0: not held, not read)
 .rd:
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
     mov si, [rr_ld_row]
     mov bl, [si + 1]
     call rr_ldcap
@@ -3551,8 +3762,10 @@ RRVAR rr_crp, 2                 ; rr_cread: the paragraphs it wants
 RRVAR rr_crrow, 2               ; ...the cache row found (x 2), 0FFFFh none
 RRVAR rr_crlen, 2               ; ...the part's length, by the table
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
-RRVAR rr_ckreq, 1
-RRVAR rr_f12, 1                 ; F12 held at the last frame (RRDF_FPS)               ; the bracket asked the door for the composer
+RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
+RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
+RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
+RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2

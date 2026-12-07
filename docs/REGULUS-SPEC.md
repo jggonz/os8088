@@ -2124,7 +2124,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 | offset | field |
 |---|---|
-| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16) |
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16); `RRSF_FACET` 16 (5.3); `RRSF_BDKEEP` 32 and `RRSF_DUSTX` 64 (11.3.5, `RR_ABI` 42) |
 | 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
@@ -2150,7 +2150,7 @@ R3D draws it (11.3.2):
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
 | 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 18), db `RRSFD_ROLL` (the view's roll, 0..255 a turn: where the world's up is on the view at the field, in its own frame; the pad byte until `RR_ABI` 19) - 12.10.7 |
 
-`RRSC_XEND` is 494 (490 at `RR_ABI` 16, 464 before; `rrrender.pack_scene` writes
+`RRSC_XEND` is 502 (494 until `RR_ABI` 42 put `RRSC_DUSTX` at 494, 11.3.5; 490 at `RR_ABI` 16, 464 before; `rrrender.pack_scene` writes
 up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D carries are
 `RRMDL_FIGHTER` 0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
 
@@ -2886,6 +2886,92 @@ skips 24% of them, so a fight's ship costs ~2.9k a frame on average and
 3.7k at worst. That is where it stops: 18 byte products are 1.7k before
 anything is moved, so 1.5k is under the floor of an exact turn on an
 8088; under it the choice is a coarser rule, not a faster one.
+
+### 11.3.5 The backdrop KEPT and the dust's EXCLUSION box (`RR_ABI` 42, 2026-12-07)
+
+**Why.** The front screen's planet (15.9) never meets the turning ship's
+box, yet 11.3 erases, re-rasters, lists and (on COMPOSE's modes) copies the
+backdrop's whole box every frame: a limb along the view's foot cost 63-90k
+cycles a frame for pixels that never change. And the title's NAME PLATE is
+art SHL draws inside the view: R3D's dust, which skips only live boxes,
+would punch holes in it. The owner agreed both small rules (*"Layout A looks
+good, with the renderer change"*). Reference first: `tools/rrrender.py`
+(`keep_rule`, `kept_copy`, the live list), then R3D equal to it.
+
+**`RRSF_BDKEEP` (32).** A packet with it asks that a backdrop its page
+already holds is neither erased, drawn nor listed. It is KEPT when ALL of:
+
+- it is a SUN or a PLANET (one disc), not interlaced (`RRSF_ILACE` clear),
+  in a packet with no `RRSF_NAVX` and no `RRSF_FIELD`;
+- its record - `RRSC_BD`'s first 18 bytes (`KEEP_REC`: kind, blobs, night,
+  phase, the blob) - is the one THIS PAGE's last frame drew or kept with
+  the flag (R3D: `r3_bdrc`, one a page; rrrender: `Frame.bdrec`);
+- its box is that frame's slot-0 box, byte for byte;
+- neither frame has a line or a mark (`r3_nln`, `r3_pnln`, `RRSC_NMARK`:
+  their pieces may cross it), and no object's box of either frame touches
+  it (`_touch`, as `r3_pair` tests).
+
+A frame without the flag leaves nothing to keep; a mode set and any change
+of interlace-awareness forget every kept record (`r3_ilset`). Kept, the box
+stays in the page's history (`r3_cur` slot 0 -> `r3_prv`), so the dust
+still keeps out of it and the next frame can keep it again.
+
+**`RRSF_DUSTX` (64), `RRSC_DUSTX`** (4 x dw at 494: x0, y0, x1, y1, view
+pixels, exclusive ends; `RRSC_XEND` 502). The dust keeps out of that box
+(`px_box`'d to card bytes) exactly as out of a live box.
+
+**Neutral in flight, by construction.** Both flags make a frame
+INTERLACE-AWARE (`r3_ilframe`'s mask), and everything of both rules hangs off
+`r3_iltab`'s patches: the erase of slot 0 (`r3_fillbd` -> `r3_kdecide`), the
+raster (`r3_bddrawil`: skipped, or the record kept, `r3_krec`), the list
+(`r3_pairil`), the backdrop's box (`r3_bdprepk`: a record seen before copies
+its disc and box back rather than projecting again - they are the record's
+and the geometry's alone) and the dust's live test (`r3_inliva`: the
+exclusion box too, rows first, straight through). A packet with neither
+flag runs none of it: FLT and NAV never set them. `tools/rrbench.py
+offcost` (the planet scene, area 6, every adapter, instruction by
+instruction, base 951da0474): *"no routine adds 20 cycles a frame with the
+options off"* (Hercules -4, CGA 0, VGA -21 in the routines only one tree
+has). A frame that is already aware for its interlace (a Hercules' flight
+with BACKDROP INTERLACE on) runs `r3_ilframe`'s two new instructions (a
+test and a store, ~25 cycles) and an exclusion box that is none (one more
+box in the union, ~30): not measured as a rise, predicted under 60 cycles.
+
+**Measured** (`tools/rrtitlebench.py`, MartyPC: SHL and FLT unloaded, the
+title's own packets pinned a frame at a time - the same 24-32 yaws and the
+same dust in each variant; R3D's draw and the whole frame, mean):
+
+| | CGA | lone Hercules | VGA |
+|---|---|---|---|
+| the ship alone (the title before 15.9), R3D | 195,103 | 255,702 | 191,885 |
+| ship + planet KEPT + the plate's DUSTX (as built), R3D | 198,595 | 264,471 | 196,537 |
+| ship + planet, no keep (drawn every frame), R3D | 282,381 | 381,917 | 259,023 |
+| as built less the ship alone: R3D / the whole frame | +3.5k / **-1.2k** | +8.8k / **+6.8k** | +4.7k / **-0.7k** |
+
+The keep saves 84k / 117k / 62k cycles a frame against drawing the limb
+every frame. What it does not quite reach is the owner's bar *"the ship
+turning with the limb and plate present must cost what the ship alone
+costs"*: R3D pays the planet's bookkeeping (~2.7k: the record copied into
+`r3_sc`, `r3_kdecide`'s tests) and a dust test against four boxes rather
+than one (~4k: the title's boxes cover the whole view between them, so
+the union pre-test passes every particle). On CGA and VGA the frame is
+CHEAPER all the same - fewer dust bytes are drawn, erased and copied - but
+on a lone Hercules the frame is 6.8k (1.8%) dearer. Where that goes next:
+a per-band union for the dust (a row's boxes, not all of them), ~3k.
+
+**Rows.** `rrexact.py MACHINE ADAPTER keep` (the KEEP RULE's scenes: the
+title frame after frame, the ship into the planet's box and out, a line
+across it, the record changed, the flag off and on, another class; the
+dust against an exclusion box in flight): every scene exact on CGA, both
+Hercules, VGA (both pages); every older group exact on all four (pixels
+and lists). Red on purpose, once each: the touch test skipped (the ship's
+erase cuts the kept limb: 265 bytes wrong from "KP ship down 6"), the
+exclusion box never set (a dust dot in the plate from the first frame).
+**Found on the way, not ours:** a flight with a YAW of -1800 or -2600
+(clamped to -2048) on the Hercules' 448 x 208 view, after one particular
+dust state, has R3D and rrrender disagree on one respawned particle - with
+neither new flag (`rrexact ... file` on the same packets without
+`dustx`); the keep group steers round it and it is filed under Owed.
 
 ### 11.4 Where the tables and models live
 
@@ -4901,7 +4987,7 @@ KESTREL's REFINERY now model 24).
 ship's, composed at run entry into MODELS' art buffer; the layout is the
 owner's approved mock-ups'; ARMOUR is a third gauge; the routing is one
 URGENT field of three words; the status strip carries credits, the system
-and the place, and cargo; FPS is on demand (F12 / F7).*
+and the place, and cargo; FPS is on demand (F7).*
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a three-cell text instrument `TS_ROUTE` (`BAL`, `SHD`, `WPN`) from a byte FLT's FRAME publishes, placed by `tools/rrpanel.py` beside the energy gauge (19.2, 19.12); H2.
 
@@ -4974,8 +5060,10 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's. Two frames is a flash's length, not a lamp's: VID holds its HIT lamp lit `VID_THIT` ticks longer (13.3) |
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
+| 18 .. 21 | `RRSX_ROUTE`, `RRSX_PARM`, `RRSX_EARM`, `RRSX_TPILOT` (19.2, 13.2.1, 13.5.2) |
+| 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
 
-`RRSX_SIZE` is 18, and VID's copy of the block (13.3) takes it: the
+`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596), and VID's copy of the block (13.3) takes it: the
 readout, the HIT lamp, the warning and the lock read it there, the faces and
 the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
@@ -5099,6 +5187,42 @@ twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
 for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
 the row r up) is new in VID's and VP's decoders.
 
+**WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
+we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
+middle of the 3D view before the far call and takes it off after it
+(`rr_ckon`, `rr_ckoff`, `rr_ckmsg`: the 8x8 glyphs out of TABLES, white on
+the mode set's black, one pass). The CGA and mode 0Dh compose in RAM, so the
+message goes on page 0. A Hercules composes ON page 0 and its encoder reads
+all of it (a ROW compares whole rows, and a SKIP in the view expects zeros:
+a message there sent the encoder round one byte for ever), so there page 1
+is cleared and written while hidden and shown for the while - the kernel's
+page call is what turns page 1's decode on, so page 0 is selected once
+first - and page 0 shown again after; with no page 1 of ours (`FSXC_PAGE1`
+clear) there is no message. And the composer keeps the music going: the
+spine writes `RRCK_POLL` into its header before each call (dw the sound-due
+word's offset and segment, dd RRSV's entry) and the composer's `ck_poll` -
+`RR_SNDPOLL`'s shape - runs before every op and every encoded row; with the
+words 0 (`tools/rrckemu.py`) it is a compare. Measured on MartyPC (PILGRIM,
+the title to 40 ticks of flight, the gaps between `rr_sndpt` services):
+
+| | CGA | VGA (mode 0Dh) | Hercules |
+|---|---|---|---|
+| the longest gap, before | 2,005 ms (the composer) | 5,076 ms (the composer) | 4,278 ms (the composer) |
+| the longest gap, after | 116 ms | 188 ms | 195 ms |
+| the longest gap inside the composer, after | 70 ms | 63 ms | 78 ms |
+| the composer's run, before / after | 1.99 / 2.03 s | 5.07 / 5.20 s | 4.25 / 4.33 s |
+
+The longest gaps after are outside the composer (the mode set, the first
+frames). The polls cost the composer 2-3%. A NEW RUN from the title (CGA,
+the same count) had two more: NAV's galaxy and home system, generated at
+its INIT, 1,004 ms with no service, now polled once an attempt, a node of
+the tree, a row of candidate pairs and a candidate tried
+(`RG_SNDPOLL`: rrgen.inc and rrgalg.inc run with DS = STATE, so the macro
+takes the module's DS out of ES) - 133 ms at most since; and the run's
+first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
+14.2), which stands. A module or a part READ from the disk (`rr_cread`,
+`rr_assld`) now keys the voices off first too, as a file transfer did.
+
 **THE BUFFER** is MODELS from `RR_ARTB_OFF` (past the PROPS' room, 28,672),
 `RR_ARTB_KB` 5: one ship's stream, this format's. MODELS grew 28 -> 33KB;
 no module owns it, so no load zeroes it and a return door keeps the
@@ -5116,9 +5240,10 @@ over; it is drawn when the form gives the block back; `TS_CRED` (the run's
 credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 ` - ` and the local object's under `RRSIF_LOCAL`, centred in 20 cells),
 `TS_CARGO` (the hold's cells used / the class's cells); `TS_FPS` at the top
-right while `RRDF_FPS` (F12, or F7 on the 83-key keyboard: the spine, off
-the key map's press) - the metal under its cells saved before its first
-draw and put back when it goes off (`vid_fpsio`, every page).
+right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because
+an IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the
+metal under its cells saved before its first draw and put back when it goes
+off (`vid_fpsio`, every page).
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
 XT's VGA, all 4.77 MHz; disk and bytes from the build):
@@ -5142,6 +5267,19 @@ the host are the next steps (not done). Slot V 15 -> 12KB (VIDH 10,673 ->
 +2KB (281 -> 283KB with the merged spine). All 24 streams byte for byte
 the host's under Unicorn (`tools/rrckemu.py`) and on MartyPC
 (`regulusckart`).
+
+**The portraits' edges on mode 0Dh** (the owner, 2026-12-07: *"something
+bleeding into the viewscreen's white outline bar; the pilots maybe?"*). A
+LO portrait is 24 pixels at x 4 and 292: half a byte in at 8 pixels a byte,
+so its four bytes a row (0..31, 288..319) take in the well's metal beside it
+and, since the panels moved 8 px in, the view's white outline at x 31 and
+288. VP's `vid_pblit` wrote all four whole, and the outline was black for
+the portraits' 28 rows on both sides. It now merges the first and last
+byte of a row under a mask from the portraits' phase (the plane's byte read
+back: the read map is the plane's), and `rrpanel.py` asserts the two
+portraits share it. On the CGA (4 pixels a byte, x 4 a byte boundary) and
+Hercules (x 48 and 624) a portrait is whole bytes and nothing bled; checked
+on all eight ships on each.
 
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
@@ -5291,6 +5429,40 @@ mode set only), so `OWN`, `SPD` and the rest sit inside their panels as on
 CGA. Measured with
 the frame (6.4): **11,400 cycles a frame** on average over the recorded
 fight, against VID's 7,400 on CGA - the second page's redraws.
+
+### 13.3.1 The shared gauge (`RR_ABI` 45)
+
+The weapons plan's 12.5: ONE gauge in the cockpit showing one source at a
+time - a three-letter LABEL and a BAR of 0..255. On the CGA and mode 0Dh it
+is on the readout row between `LOCK` and the warning (the label in the small
+font at x 248, the bar 16 x 4 at x 262); on Hercules in the 232 x 12 well
+under the readout (the label at x 456, the bar 176 x 6 at x 488). Two
+instruments (`TS_GAUGE`, `IT_STEXT` / `IT_TEXT`, and an `IT_HBAR` of source
+`RP_DV` + 12), so each is drawn only when it changes, by the round robin;
+both are BLOCK instruments (`RP_NBLOCK` 7), counted out while the console
+form covers the blocks.
+
+| `RRSX_GAUGE` | label | source | who writes it | priority |
+|---|---|---|---|---|
+| 0 `RRGA_NONE` | blank, the bar empty | - | FLT's FRAME, every frame | - |
+| 1 `RRGA_JMP` | `JMP` | the drive SPOOLING: (ticks in all - ticks left) x 255 / ticks in all | NAV's FRAME | 1 |
+| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4) | FLT's FRAME (the weapons wave) | 2 |
+| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 locked (to flash: not built) | FLT's FRAME (the weapons wave) | 2 |
+| 5 `RRGA_CHG` | `CHG` | the drive RECHARGING after a jump: (drive - `NVB_CHARGE`) x 255 / drive | NAV's FRAME | 3 |
+
+FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - 0
+today, its gauge weapon's in the weapons wave. In a SYSTEM's rows NAV's
+FRAME runs after it (W1, M3, then M2) and `nv_gauge` puts the drive's over
+it: the spool always, the recharge unless the word holds 2..4. In a JUMP
+FLT's FRAME does not run and NAV's writes the word alone. The spool's
+length is not stored, so `nv_gauge` works it out again as `nv_engage` did:
+`(drive >> 2) + 9` ticks, or the escape spool's `drive` (`NVF_LONG`); a hit
+that restarts the escape spool restarts the bar. VID reads the value
+against 255 straight out of RRSX (`vid_kbar`, as the armour gauges), empty
+with no source. Measured on MartyPC (a NEW RUN, Tab and J held, the CGA,
+the VGA and a lone Hercules): `JMP` rose 12..37 -> 255 over the spool,
+the gauge was empty through the jump, and `CHG` rose 0 -> 241 over the
+recharge after the arrival, then went blank.
 
 ### 13.4 The glyphs
 
@@ -5717,8 +5889,10 @@ late a note can be: after every stage of both lists (so every simulation
 tick is followed by a service that reads its events); around the mode set
 (`rr_video`); and wherever a module's loop runs longer than a period, through
 `RR_SNDPOLL` (5.2): SHL's rows (`sh_put1`, `sh_clr1`, so a screen drawn whole
-and the setup's ship change), VID's and VP's cockpit art (a row at a time) and
-R3D's raster (before each visible face). A check that finds nothing owed is a compare.
+and the setup's ship change), VID's and VP's cockpit art (a row at a time),
+R3D's raster (before each visible face), the run-entry cockpit composer
+(`ck_poll`, an op and an encoded row at a time: 13.2.1) and NAV's galaxy and
+system generators (`RG_SNDPOLL`, an attempt, a node, a candidate). A check that finds nothing owed is a compare.
 
 **SND keeps time by periods, not by calls.** Every due - a note's, a
 pattern's, an effect step's - is an absolute count of periods on SND's own
@@ -5737,7 +5911,8 @@ sleep - a sounding effect is
 dropped instead.
 
 **Before a gap nothing can service, the voices are keyed off**: the spine
-calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel (a
+calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel,
+and before it reads a module or a part off the disk (`rr_cread`, `rr_assld`) (a
 disk transfer: F9's save is ~0.8 s on a 5150), so a note is silent through
 the gap rather than stuck. The next service skips the missed time and
 re-keys each music channel whose note still has `SN_REKEY` (4) periods to
@@ -6281,7 +6456,8 @@ in the real-mode table.
 ## 15. The shell (SHL, slot M1), the modes and the black box
 
 `apps/regulus/rrshl.asm`: the title, Skirmish setup, the result, the attract
-demo and the save. It draws nothing inside the 3D view and calls no other
+demo and the save. It draws nothing inside the 3D view but the title's NAME
+PLATE (15.9: R3D's dust keeps out of it, `RRSF_DUSTX`) and calls no other
 module: it hands R3D a SCENE packet, FLT a scenario, VID a note, and the
 spine mode requests.
 
@@ -6386,8 +6562,9 @@ margin either side and between.
 The SCENE in `TITLE` and `SETUP`: `RRSF_EXT`, one object 270 hu
 (`SH_DIST`) ahead, level 0, yaw by the tick counter (a turn in 512 ticks)
 and a fixed tilt of 14/256 turn that shows its back, no backdrop, no lines,
-16 dust drifting forward 3 hu a packet. The title shows the three ships in
-turn (512 ticks each); `SETUP` the selected row's. Its bars come from
+16 dust drifting forward 3 hu a packet. The title shows the selected
+slot's class's ship over a planet's limb, kept (15.9: until then the three
+ships in turn, 512 ticks each, and no backdrop); `SETUP` the selected row's. Its bars come from
 rrsim's presets (`rrsim.inc`'s `fs_pship*`, `fs_eship*`): speed
 (`speed_max`, of 3,800), turn (`turn_rate` x 3 >> (`turn_k` + 1), of 26: the scale the duty's bits
 << (5 - `turn_k`) had before 12.5.1, the same bar for every preset),
@@ -6752,6 +6929,199 @@ Down and Up 45 (two rows of 18 and the nine changed characters of whose
 the bars are). Seen red twice: a page redrawn whole per key (197 cells
 for every key), and a changed row redrawn whole (29 for a value, 61 for
 SETUP's Down).
+
+### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
+
+**Why.** The owner, of the front screen on VGA: *"we can use a color for
+the bottom row and view, like CGA does; keep it a bit more visually
+interesting"*; of the mock-ups' R2 "LICENCE": *"R2, but vertically center
+the Regulus Run text between the view and the text below, and add crowns to
+the sides... I like the planet background... The ship stats could go in the
+upper corner, or fit into the lower right in the view. Once a demo playback
+starts, that is its own thing (no planet/stats in the view)"*; then *"Layout
+A looks good, with the renderer change."* Built on CGA, VGA (and an EGA's
+colours), a lone Hercules and a Hercules beside a colour card. Every key,
+state and question of 19.7.1 works as built in H1; what the box SAYS moved
+into the licence card (below).
+
+#### 15.9.1 The page
+
+`sh_pg_title`, fifteen rows (`SH_NLINE` is now 16), a colour MAP page
+(15.9.2). Laid out by the screen's height (`sh_lcga`, `sh_lherc`; cells of
+8 pixels):
+
+| row | 320 x 200 (CGA, VGA, EGA) | 720 x 348 (Hercules) |
+|---|---|---|
+| the view's frame | 31..288 x 7..136 | 135..584 x 15..224 |
+| REGULUS RUN, 2 x 2 (4 x 3), a CROWN a cell clear each side | y 139..154: **two blank rows above, two below** | y 237..260: 12 above, 11 below |
+| the licence card's top, one scanline (`SH_TALL` + 1) | y 157, cells 1..20 | y 272, cells 24..46 |
+| the card's four rows and the choices beside rows 0, 1 | y 158 + 8 n, cells 1..38 | y 273 + 11 n, TALL rows of 11 |
+| the card's foot, one scanline | y 190 | y 317 |
+| the FOOT BAR (`SHK_BAR`: its band its paper) | y 192..199, 40 cells, the screen's width - one blank row under the card (the owner: "1px breathing room") | y 320..327, 64 cells, the bar the screen's width |
+| the PLATE's name, black on cyan (inverse) | view y 1, 9 cells at the view's left | view y 4 |
+| the plate's six bars, a row each | view y 10 + 8 n | view y 14 + 8 n |
+
+**The licence card** (`sh_f_slot`, `sh_tbox`; `tools/rrtitle.py
+licence_lines` is the reference): its left side, the PORTRAIT's cells (3 x
+4, 24 x 32 px; Hercules 6 x 4, 48 x 44 - `rrface.py`'s OWN_PILOT, VANCE, his
+`neutral` frame, read through rrface's public `frame_pixels`), fifteen cells
+of text in colour slots, its right side. The four lines:
+
+| state | line 0 | line 1 | line 2 | line 3 |
+|---|---|---|---|---|
+| EMPTY | `SLOT 1` | `EMPTY` | `NO PILOT` (greyed) | - |
+| SLOT DAMAGED / SAVE NOT READ | `SLOT 7` | `SLOT DAMAGED` / `SAVE NOT READ` | - | - |
+| FRESH | `SLOT 2 VANCE` | `NEW PILOT` | `SHIPS 1/8` | coin `0` |
+| LIVE | `SLOT 3 VANCE` | `CORSAIR FIGHTER` (the class, its role) | `AT NOMAR  J4` (two blanks while they fit) | coin `35` |
+| KILLED / WON / ABANDONED | `SLOT 9 VANCE` | the last class, its role | `RUN: KILLED` / `RUN: REGULUS` / `RUN: ABANDONED` | coin and CROWNS |
+
+With no pilot the portrait's cells are a frame of SHL's glyphs with a `?`.
+The choices (`< CONTINUE >`, `QUICK SKIRMISH`, ...) are 19.7.1's.
+`rrship.box_lines` (H1's text) is no longer what the guest shows: the rows
+hold SHL to `licence_lines` (it lives in rrtitle.py so the inventory's file
+was not touched; box_lines may go at the merge).
+
+**The foot bar** (`sh_f_thint`): `1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT`
+centred, the keys in their own slot (a `|` toggles in the string), or the
+question or a message (19.7.1's words, unchanged) or `GENERATING...`.
+
+**In the view**: the selected slot's ship (a live run's class, else META's
+last class, else WREN; `sh_cmdl` by class), turning as before (`sh_scene`);
+a PLANET's limb along the view's foot (steel shade 5, a dark steel night
+side down and right: `rrtitle.PLANET`, the mock-up's Layout A) with
+`RRSF_BDKEEP` - drawn once a page, then kept (11.3.5); and the PLATE: the
+class's name and SPD, TRN, SHD, HUL, ARM, HLD, each four cells of two
+segments, `rrship.bars` 0..8 (TURN from `turn_rate` AND `turn_k`: the
+degrees a second, KITE 8, CORSAIR 4, MASTIFF 2 - not `turn_rate` alone,
+which ranked MASTIFF with CORSAIR). `RRSF_DUSTX` keeps the dust out of it.
+`tools/rrtitle.py --check` proves, with rrrender's boxes, that the ship's
+box - the three models the eight classes fly, every one of the 256 yaws -
+never touches the plate's or the planet's (CGA: ship bytes 20..45 x rows
+41..87, planet rows 92..128, plate 0..18 x 0..58; Hercules ship rows
+67..141, planet 149..208, plate rows 0..64), so no erase reaches them.
+
+A page's rows INSIDE the view are art R3D never erases and COMPOSE never
+holds, so: they wait one frame after a mode set (a page mode's R3D blacks
+both views at its next draw, `r3_pclear` - `sh_vredo`), and the next page
+to open blacks them (`sh_pgone`: OPTIONS, SETUP and NEW RUN after the
+title).
+
+#### 15.9.2 What the pages gained (rrshlpg.inc, general)
+
+- **A page's FLAGS** (`SHPAGE sel, flags`): `SHPF_MAP` - its attributes' low
+  nibble is a COLOUR SLOT 0..15 and each card has a map (`sh_cmcga`,
+  `sh_cmherc`, `sh_cmvga`, `sh_cmega`, generated); the frame is slot 8's
+  ink. Pages without it are as they were (white on black on mode 0Dh).
+- **Mode 0Dh in colour** (`sh_acol`, `sh_pgset`, `sh_wpg`): SHL's own small
+  coloured path, not VP's (a module calls no other module, 15.8.3): a run's
+  scanline is the glyph's mask, written in up to four PLANE GROUPS through
+  the sequencer's map mask - the planes the ink alone has (the mask), the
+  paper alone (its complement), both (FFh), neither (00h) - then the
+  sequencer at rest. White on black is still one write a byte. No site of
+  SHL is patched; the controller is left as VP keeps it.
+- **`SHA_RAMP`**: the ink by glyph row out of the map's ramp (the title:
+  white, yellow, orange, red; CGA white, cyan, magenta; a Hercules greys
+  rows 5-7 by the checkerboard).
+- **`SHA_OWN`**: SHL's own GLYPHS (a character under 80h: the bars'
+  segments, the coin, the card's edges, NO PILOT's frame) drawn by
+  `sh_run` like the kernel's, and TILES (80h up: the crowns, the
+  portrait's cells) in each card's own format, a cell at the row's scale
+  and height (`sh_tile`; mode 0Dh plane by plane).
+- **TALL rows** (`SH_TALL` + n in a scale's down byte): a row n scanlines
+  tall at 1 down - a glyph's last row repeated past 8, or its first n rows
+  (the card's one-scanline edges; Hercules' rows of 11, so the portrait's 44
+  rows are unbroken).
+- **`SHK_BAR`**: the row's band - its scanlines either side of its cells -
+  is its paper (`sh_fground`), so a bar spans the screen whatever its line.
+- CGA's nibble tables, all sixteen, made once a mode set and kept
+  (`sh_cgats`): a page in colour changes them run by run.
+
+#### 15.9.3 The colours, by card
+
+| slot | CGA (palette 1) | Hercules | VGA (Regulus-16) | EGA (its own row: violet1 and steel1 would be dark grey 8) |
+|---|---|---|---|---|
+| frame (8) | cyan | lit | cyan | cyan (light cyan) |
+| foot bar's words / keys | black / white on cyan | inverse / plain | grey3 / cyan on violet1 | black / white on violet2 (light magenta) |
+| card labels / values / name / node | cyan / white / white / cyan | lit | grey3 / white / cyan / green2 | the same (grey3 -> light grey, green2 -> light green) |
+| card's edges | cyan | lit | steel2 | steel2 (light grey) |
+| selection, plate name | black on cyan | inverse | black on cyan | black on cyan |
+| coin | white | lit | yellow | yellow |
+| bars lit, by cell / unlit | cyan / magenta dashes | lit | green2, yellow, orange, red2 / grey1 | light green, yellow, light red, light red / dark grey |
+
+`RRGF_VGA` chooses VGA's or the EGA's row (VP sets it on a VGA alone). An EGA
+was not on any emulator here: `title-built/ega-*.png` are the VGA guest's
+own pixel values through the EGA's palette (`EGA_INDEX`), the colours an EGA
+shows for those bytes, with the EGA map's slots.
+
+#### 15.9.4 The demo, and an option for later
+
+The attract demo is as it was (15.3): `RRMO_DEMO` hands the machine to FLT
+and VID draws the full cockpit with DEMO - PRESS A KEY; the title, its
+planet and its plate are simply part of the title page's open when it
+returns. **An option the owner may take later, in his words:** *"Demo in the
+view leaves the player not needing to press a key just to get back to the
+menu; record it as an option for later, we may do it or not."* (FLT's frame
+drawn into SHL's view geometry instead of the cockpit's: the mock-ups'
+`r2-*-A-demo`.)
+
+#### 15.9.5 Measured
+
+MartyPC (`tools/rrshlbench.py MACHINE` with `RRSHLSTEPS=title`: SHL's FRAME
+for the frame that drew; `tools/rrtitlebench.py`: R3D and the frame).
+
+| step | | CGA | Hercules (2 pages) | VGA (2 pages) |
+|---|---|---|---|---|
+| TITLE opens (Esc from OPTIONS) | cells | 268 | 310 | 268 |
+| | ms (was, 15.8.4) | **519** (235) | **726** (377) | **691** (214) |
+| Down / Up (the two choices) | cells, ms | 36, 45 / 44 | 36, 45 / 46 | 36, 43 / 44 |
+| a slot key, empty to empty (1 -> 2) | cells, ms | 1, 26.5 | 1, 30.4 | 1, 28.2 |
+| D on an empty slot / the hint back | cells, ms | 30, 57 / 61 | 30, 58 / 62 | 30, 76 / 82 |
+| transient pixels on a key | | 0 | 0 | 0 |
+| the idle title's frame, as built less the ship alone (11.3.5) | cycles | -1.2k | +6.8k | -0.7k |
+| the planet at the open (drawn once on each page) | predicted 15-27 ms | in R3D's first two frames: 84k / 117k / 62k cycles a frame are what keeping it saves after |
+
+**What the new art adds to the open**: 2.2-3.2 times the old page's time.
+The page is now 268-310 glyph cells (126 before) and most of them are runs
+of one or two cells - each slot of colour, each bar cell, each card edge,
+each tile its own run - and a run's fixed cost (its walk, its colours, its
+eight glyph rows' set-up: ~4.5k cycles) is what dominates, not the pixels.
+VGA pays most: a coloured scanline is up to four plane-group writes. The
+title open on VGA also shows 128 transient pixels (a scanline caught
+between its plane groups; on a key, none). **Not met**, and the lever is
+known: a run of SEVERAL attributes, each glyph row's bytes built for the
+whole stretch with each cell's colours and written once (mode 0Dh: four
+planes a scanline) - the 15.8.3 putter widened, ~400 bytes, predicted to
+bring the open back to ~300 ms. A slot key costs ~27 ms where H1's cost
+one cell's 15: every row of the page is written and compared (fifteen now).
+
+**Bytes** (rrbudget, against 951da0474): SHL **+3,490** image (14,015 ->
+17,505: the art and tables `rrtitle.inc` 1,650 - the tiles 1,230 (crowns,
+portraits: CGA 282, Hercules 410, mode 0Dh 538 with their pointers), SHL's
+glyphs 136, maps and ramps 88, bars/roles/models/labels 144, the planets
+and plate boxes 52 - the page mechanism's colours, own glyphs, tiles, tall
+rows and bars ~840, the title's rows ~1,000) and **+879** bss (9,757 ->
+10,636: the row cache's four more rows 548, CGA's sixteen tables 256);
+its slot 24 -> 28 KB. R3D **+521 / +521 / +509 / +525** image (R3DH,
+R3DC, R3DP, R3DK) and **+73** bss each; slot W2 41 -> 42 KB. The launch
+claim 287 -> 292 KB (303 -> 308 with the spine) of the ceiling 454.
+
+#### 15.9.6 Rows
+
+`regulus-title` (`tests/regulustitle.py`, new): the page against
+`rrtitle.render_page` PIXEL FOR PIXEL - every pixel outside the view's
+interior and the plate's - in the guest's own glyphs (read out of TABLES),
+on CGA, a lone Hercules and VGA (both pages each) and a Hercules beside a
+colour card: a fresh disk, D on an empty slot, the hint back, nine records
+put into the spine's image (a LIVE run of each of the eight classes, a
+KILLED one) slot by slot, the D question, N, Right (ABANDON RUN), Down.
+All exact (17 states, 34 pages on each page mode). Red on purpose: the
+EGA's map taken on a VGA (34 of 34 VGA pages), a TALL row's last glyph row
+not repeated (every Hercules page; CGA's one-scanline edges too). The
+older rows changed with it: `regulus-save-exact` holds `sh_tbox` to
+`licence_lines` cell by cell with each cell's slot, the pilot and the
+class; `regulus-slots`' box check likewise; `regulusnavkeys`' D and its
+next key draw the foot bar's 30 changed cells (15 and 39 before: the bar is
+centred and always 40 wide).
 
 ## 16. The debugger (DBG, slot X1)
 
@@ -12245,6 +12615,12 @@ whole file at the exit.
 
 #### 19.7.1 The front screen (as built, Wave H1, `RR_ABI` 40)
 
+*Amended by 15.9 (Layout A, `RR_ABI` 42):* the slot box is the LICENCE
+CARD (its lines are `rrtitle.licence_lines`, not `rrship.box_lines`), the
+hint row the FOOT BAR (centred, 40 cells; its keys in their own colour),
+the rows' places 15.9.1's; the keys, states, questions and messages below
+are as built here.
+
 SHL's title is a row-table page (15.8, `sh_pg_title`): the title large,
 then FOUR rows of 38 cells, centred - the SLOT BOX's line (20 cells, a
 margin and `rrship.box_lines`' text, `BOX_W` 19) and beside the first two
@@ -12588,7 +12964,13 @@ G, and now P, I, H - all listed for the keyboard rework.
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
   1 HOLD, 2 STATION, 3 TUTOR, 4 STORY), `RRSL_POD` (18), `RRSL_PICK` (19):
-  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *As built (H2):* all six
+  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *Then `RRSL_SVC` (20, `RR_ABI`
+  44, `RRSL_SIZE` 21): the services the station STN opens on does NOT
+  offer, a bit each - `RRSS_REPAIR` 1, `RRSS_REARM` 2, `RRSS_REFUEL` 4; 0
+  is every one, today's. The owner: repair, rearm and refuel are a
+  STATION's only, never flight's, and stations will offer varying sets; a
+  station record of a later wave writes it, STN greys the entry with the
+  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *As built (H2):* all six
   offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
   `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
   The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,
@@ -12821,6 +13203,154 @@ live block's (one of three fixed states, as the cockpit's own field shows
 it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
 on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
 there), the station's own two lines in the station.
+
+#### 19.14.1 The tabs as built (the owner's "recommended set", 2026-12-07)
+
+**The frame** (all three tabs and the station): a 1-pixel GUTTER rule in
+the column between the panel and the right part (view x 66, 114 on
+Hercules), a rule over the detail line (its row 7, from the gutter to the
+right edge) and the tab strip's rule (the title's row 7, the front tab a
+block in the title's ink sitting on it), all put once by `st_rules` at the
+open and never again. **No pixel is written twice for them**: the rows that
+carry a rule put their glyphs' rows 0-6 only (`st_th` 7: the title, a
+page's last row, PARTS' last slot), the grid's spans and runs start three
+columns right of the panel (`st_band`'s first run is not the row's) and
+end a row above the detail line, and a page clears only the five columns
+between the gutter and its text. The body's text starts a cell in: a page
+is `rrship.body_w` cells (23 on the 320-pixel screens, 41 on Hercules).
+
+**ONE panel** for HOLD, SHIP and PARTS - a Tab never redraws it
+(`rrship.inv_panel`): the NAME PLATE (the class, inverted), the role, ARM
+(the fitted ship's), PWR (the live routing's letter inverted), HULL, FIX,
+DRV, SPD and TRN (warning ink when the cargo costs), GUN, ALT (with a
+missile's rounds) and FLR. The credits and the cargo are the cockpit
+strip's; RUN, JUMPS and KILLS are SHIP's detail line. **The cargo load is
+back on the HOLD tab** (the strip's CGO is expected to become fuel): the
+title's right reads `used/usable nT` on HOLD and at a station.
+
+**SHIP (design B, the schematic)**: GUN and ALT rows (the part, or STOCK;
+the mount's kind at the right, a missile's rounds); the class's outline at
+HALF size as LINES only (`st_outl`: the HOLD's polygons through the same
+edge walk, each row's bits a hull pixel with a 4-neighbour outside the
+hull, put a canvas of rows at a time - every pixel once); SHD and NRG as
+bars (the value's ink filled, the hull's ink empty; `rrship.ship_bars`);
+PLANT, the routing and DRV; ARMOUR and FLR; the detail line `RUN n J n K
+n`. No call-outs with leaders yet: the mounts' rows are text above the
+picture, and utility slots, upgrades and the fuels add rows there and
+under the bars when their waves land (nothing is invented today).
+
+**PARTS (design A, the list and its pane)**: a row a part slot (GUN, ALT,
+PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`; utilities will be rows of
+their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
+I:CLOSE`); a hairline under the slots; the PANE for the cursor's slot -
+the part (or STOCK, a mount's kind at the right), then MASS and each of
+PLANT, ARMOUR, SHIELD, DRIVE it changes, or `NO PART FITTED`. The detail
+line says `FITTED AT A STATION`. A page's rows go through a CACHE
+(`st_cpg`), so a cursor move puts only the cells that change.
+
+**The station's services** are the station's (19.13 `RRSL_SVC`): REPAIR
+greys with `NO REPAIRS HERE` where the mask says so and its Enter does
+nothing; repair, rearm and refuel are never offered in flight.
+
+**The foot strip IS the cockpit's message slot**: its place is
+`rrship.msg_slot` - rrpanel's `TS_MSG` text, every adapter of the form and
+every ship's cockpit asserted equal - emitted into `rrstn.inc`
+(`STN_MSGX0/Y0`, `X1/Y1`); STN has no constant of its own for it. (The
+cockpit wave moved the slot a row up on the 320-pixel screens: STN's own
+constant left the cockpit's top pixel row showing under the keys.)
+`t_regulus_stn` holds STN's layout tables to `msg_slot`. NAV's and SCR's
+message slot (`LY_MX`, `LY_MY` in `rrnavp.inc`'s layouts) had the same
+fault - a constant of its own, row 143 on 320x200 against the cockpit's 142
+- and is now `NV_MSGX_LO` / `NV_MSGY_LO` (`_HERC`), emitted into `rrnav.inc`
+by `rrnav.py emit` from the same `msg_slot`, which asserts it on an 8-pixel
+byte.
+
+**The page STN draws is the one ON THE GLASS**, every open, on every
+adapter: an open or a Tab costs more than a quarter second everywhere
+(below), so its progress is better seen than hidden. With two pages
+(Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
+(`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
+(`st_copyall`); CGA has one page. Until now it always drew page 0, which
+the flight's flip parity left shown one open in two (Hercules: the owner's
+report; mode 0Dh: never shown). `regulushold` opens and closes four times
+at once, the class alternating, and holds the glass's panel a frame after
+`st_right`'s entry to the open's own.
+
+**Costs as measured** (MartyPC, ms, the same scenario before -> after
+this wave, WREN / ATLAS; "before" is the build at `8c632b61b`):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 633 / 946 -> 662 / 978 | 1,089 / 1,479 -> 1,131 / 1,521 | 726 / 1,084 -> 756 / 1,118 |
+| a HOLD cursor move | 44 / 28 -> 44 / 29 | 89 / 39 -> 89 / 39 | 67 / 34 -> 68 / 34 |
+| Tab to SHIP | 301 / 311 -> 423 / 445 | 780 / 787 -> 895 / 921 | 444 / 453 -> 561 / 584 |
+| Tab to PARTS | 254 / 258 -> 323 / 324 | 716 / 717 -> 817 / 818 | 381 / 381 -> 460 / 461 |
+| a PARTS cursor move | - -> 48 / 48 | - -> 114 / 112 | - -> 62 / 62 |
+| Tab back to HOLD | 449 / 763 -> 458 / 773 | 749 / 1,137 -> 761 / 1,150 | 497 / 856 -> 506 / 867 |
+| the close | 210 / 212 -> 211 / 212 | 313 / 314 -> 317 / 314 | 219 / 211 -> 218 / 221 |
+
+A Tab is TEXT: a page's rows of glyphs (`st_tput`) at about 0.9 ms a cell
+on CGA, 2 on Hercules, are most of it; SHIP adds its outline and bars.
+
+**Why one filled hull costs 0.3-0.7 s here and a ship in flight ~15 times
+a second** (the owner's question, measured): the hold's hull is 104 rows
+(160 on Hercules) and 9,470 pixels for the WREN (18,466 the ATLAS; 29,682
+and 47,338 on Hercules) - several times a ship in flight - but the pixels
+are not the cost. **With the fill switched off** (`ST_NOFILL`: every hull
+run put black, the walk unchanged) the opens are 663 / 978, 1,138 / 1,523
+and 772 / 1,142 ms - the same as filled. A sampled profile of the WREN's
+open on CGA prices a hull row at about 12,000 cycles: the EDGE WALK about
+3,400 (`st_hint` visits every edge of every polygon, 30-48, at every row;
+R3D steps only an active edge's), the RUN bookkeeping about 4,300 (the
+row's intervals merged and split round the lattice's cells and frame
+columns, 8-20 runs a row), the card writes about 2,800, the row's address
+about 900. R3D's raster cores are 514 cycles a face-row into COMPOSE (the
+refinery table above), and VID copies the view to the card once (211k a
+frame on CGA): the WREN's 104 rows at R3D's price and a copy of the grid
+area would be about 53k + 124k cycles, **about 37 ms** against today's
+~270. **STN cannot simply call R3D's filler**: R3D is a module reached
+through its verbs, with no service that fills a polygon for another, and
+it writes COMPOSE, which VID copies over the whole view - over STN's text
+and cells - at a present. The price is reachable by STN's own code: an
+active edge list (a row steps 2-6 edges, not all) and the row's runs
+without the lattice split (the cells' rectangles drawn after, which is the
+one double draw the design forbids today). Neither was built in this wave;
+the outline-only HOLD was not either, since dropping the fill saves
+nothing measurable.
+
+#### 19.14.2 The hull at the renderer's shape (the owner, 2026-12-07)
+
+The owner's ruling: draw-each-pixel-once is about what reaches the SCREEN,
+and the open's visible draw-in is accepted as its progress ("instead of a
+1s+ pause, we get 'stuff is rendering'"). So the grid area's rows are now
+FILLED WHOLE - the hull's intervals and black, the gutter's columns left -
+with no splitting round the cells; the frames' lines (`st_hfr` the
+horizontal, the vertical as before, on every adapter now) and the cells
+go on top after: the user watches hull, then grid, then cells. The edges
+are SORTED by their first row once (`st_edges`) and a row walks only the
+ACTIVE ones (`st_hint`: those beginning by the row join, those ended
+leave); a row's card address is STEPPED from the last (a bank on, a line
+on), not worked out. The lattice's per-row walk (`st_lat`, `st_band`,
+`st_tmpl`) is gone.
+
+Measured (MartyPC, ms, WREN / ATLAS, the tabs wave -> this):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 662 / 978 -> 620 / 945 | 1,131 / 1,521 -> 1,054 / 1,413 | 756 / 1,118 -> 710 / 1,076 |
+| Tab back to HOLD | 458 / 773 -> 417 / 738 | 761 / 1,150 -> 683 / 1,044 | 506 / 867 -> 460 / 814 |
+
+**Not the ~37 ms a WREN hull the renderer's price predicted.** A sampled
+profile of the WREN's open on CGA puts the hull rows at about 8,500 cycles
+a row (from ~12,000): the run put about 3,500 (`st_pu2` and `st_pum`:
+three runs a row, each with its end words read and masked), the row's
+bookkeeping about 2,900 (`st_hrow`: its intervals sorted and merged, the
+row's value, the band walked) and the active-edge walk about 2,700
+(`st_hint` still clears and scans every polygon's interval a row). What is
+left is per-ROW and per-RUN overhead in STN's general run writer, not the
+fill: R3D's cores are one loop over a span list made for them. The text
+is now the open's largest part (`st_r2`, `st_blit`, `st_run1`: about 290 ms
+of the WREN's 620 on CGA).
 
 ### 19.15 Currency and names
 

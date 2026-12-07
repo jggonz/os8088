@@ -168,6 +168,12 @@ PROPS, every part LZ4-packed), **184 of the 360KB disk's 354 clusters**. No
 data pack (`*.RRD`) ships: KESTREL rides in NAV's image and every other
 system is generated (SPEC 17.13, galaxy plan 3.10).
 
+*Later the same day the file was 221,192 bytes, 220 of 354 clusters; the
+disk and RAM study of that tree - the parts by packed size, the renderers as
+one build plus deltas (-48KB measured), the module cache held twice, and the
+forecast against 360KB and the 454KB ceiling - is
+[docs/reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md).*
+
 ## Owed (2026-12-07)
 
 Everything the five plans, the SPEC and the diary's latest entries leave
@@ -209,6 +215,17 @@ owner reviews next; it is NOT a plan and orders nothing.
 
 ### Presentation and features
 
+- **The demo inside the title's view** (SPEC 15.9.4): the owner, *"Demo in
+  the view leaves the player not needing to press a key just to get back
+  to the menu; record it as an option for later, we may do it or not."*
+  Not built: the demo is the cockpit's, as before.
+- **The front screen's open costs 519 / 726 / 691 ms** (CGA / Hercules /
+  VGA) against 235 / 377 / 214 before Layout A: most of its 268-310 cells
+  are runs of one or two; the lever is a run of several attributes built
+  and written once a scanline (SPEC 15.9.5, ~400 bytes, predicted ~300 ms).
+  And on a lone Hercules the idle title is 6.8k cycles a frame dearer than
+  the ship alone (the dust's four boxes; SPEC 11.3.5's per-band union).
+
 - **The attract demo plays a recorded Skirmish fight**, not a system or a
   generated system: G-S5's guest half (galaxy plan G-S5; SPEC 15.3).
 - **The memorial**: META's award is a `MERIT +n` line on RESULT; the stub
@@ -239,6 +256,13 @@ owner reviews next; it is NOT a plan and orders nothing.
   7), not built; DBG has two mailbox commands of its own (SPEC 16.3).
 
 ### Housekeeping
+
+- **R3D and rrrender disagree on one respawned dust particle** after a
+  YAW of -1800 or -2600 on the Hercules' 448 x 208 view from one dust state,
+  with no new flag (found by `rrexact ... keep`, 2026-12-07; the packets
+  are reproducible: SPEC 11.3.5). Not investigated.
+- **`rrship.box_lines`** no longer describes the guest's card (SPEC 15.9.1:
+  `rrtitle.licence_lines` does); remove it at the merge.
 
 - **`rrsongguest.py modes` FAILS**: its expectations predate a mailbox
   `SYSTEM` that brings an interception and the doors of 7.4; nobody has
@@ -1285,3 +1309,10 @@ and are written down here for the first time.
 | Future first-person combat lifted from Wire Arena, as its own module with its own memory set | *(relayed)* | this table | not planned yet |
 | A normal station is probably a menu in the viewscreen | *(relayed)* | this table | not planned yet; today's dock is a placeholder screen (SPEC 17.10) |
 | The gunship's two side faces kept (the model economy declined) | - | diary (the frame-rate fight) | SPEC 6.5 |
+| An interception's START line reuses the Skirmish lines; lines will belong to the enemy PILOT | "They can reuse skirmish lines (skirmish is just a fight); these lines will eventually belong to the enemy pilot, though (one or two pilots per faction, a handful of lines per pilot, and ~6 factions)." | SPEC 12.8.1, 13.5.2 | START reused today; pilot tables per faction not built |
+| START means COMBAT ENGAGED, not "an area spawned": some pilots will hail and demand payment first | "we plan to have some pilots negotiate - hail you, and demand payment to let you go. So the start line is 'combat engaged' not 'area spawned'." | this table | not planned yet |
+| The player's portrait is the pilot/backstory picked at RUN setup (per run, not per slot) | "during run setup, that you can pick from pilots/backstories. That will become the portrait. Per run, not per save slot, though; so when you don't have an active run, its the last one's pick, or the default for a brand new slot." | ships plan H5 | not built: VANCE for everyone today |
+| FPS is on F7 | "F7 does work. Thats fine for now." (F12 is not on the 83-key keyboard) | SPEC 13 | built |
+| The whole game, first-person missions included, on ONE 360KB disk | "I'd like to fit this on a single 360k disk. Swapping back and forth every time they want to do a mission won't be practical." | docs/reports/REGULUS-DISK-RAM-2026-12-07.md | the renderer and video builds as one base plus deltas: in progress |
+| DBG is not a release feature | "it doesn't have to fit on the release disk (you can test debug builds off a 720k disk), or in ram" | the report's item 6 | a build switch: in progress |
+| "Draw each pixel once" means once to the SCREEN, not to a hidden buffer or page; a visible draw-in on a slow page is accepted as progress | "the 'draw each pixel once' normally means 'to the screen', not 'to a hidden buffer/page' - so if we are doing other things non-speed-optimally to fit this rule, we can refactor those"; "instead of a 1s+ pause, we get 'stuff is rendering'" | SPEC 19.14 | the hold's hull filled whole, cells on top: in progress |

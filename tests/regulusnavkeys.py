@@ -726,15 +726,18 @@ def page_redraw(m, p, tag):
 def title_redraw(m, p, tag):
     """THE FRONT SCREEN'S REDRAW (REGULUS-SPEC 15.8, 19.7.1; Wave H1), on a
     fresh disk: Down and Up redraw the two choices' fields (18 cells each,
-    their colours swapped), a slot key the box's one changed digit, D on an
-    empty slot the hint row as SLOT 2 IS EMPTY (15 cells), the next key the
-    hint again (39), and an idle title nothing - the rows that changed and
+    their colours swapped), a slot key the card's one changed digit (two
+    empty slots: the same frame, the same WREN on the plate, 15.9), D on an
+    empty slot the foot bar as SLOT 2 IS EMPTY - the 30 of its 40 cells
+    that differ from the hint, the bar centred (15.9) - the next key the
+    hint again (30), and an idle title nothing - the rows that changed and
     nothing else, by SHL's own counter."""
     steps = (("ArrowDown", 36, "Down: the two choices"),
              ("ArrowUp", 36, "Up: the two choices again"),
              ("Digit2", 1, "2: SLOT 1 -> SLOT 2, one cell"),
-             ("KeyD", 15, "D on an empty slot: SLOT 2 IS EMPTY"),
-             ("KeyX", 39, "X: the hint back"),
+             ("KeyD", 30, "D on an empty slot: SLOT 2 IS EMPTY, the foot bar's cells "
+              "that changed"),
+             ("KeyX", 30, "X: the hint back"),
              ("Digit1", 1, "1: slot 1 again"))
     for k, want, what in steps:
         c0 = cells(m, p)
@@ -795,6 +798,26 @@ def skirmish_scan(m, p, tag):
                 raise
 
 
+TRIES = 6       # a scan closed by a threat is tried again, this many times
+
+
+def frames3(m, p, scene):
+    """Three whole frames on from now, counted at the frame loop's end (the
+    breakpoint whole() uses): (RRSI_CONS, RRSX up to the lock) as the third
+    frame left them"""
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
+    try:
+        for _ in range(3):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "a frame's end", guest=20.0)
+        return (scene(K["RRSI"] + K["RRSI_CONS"], 1)[0],
+                scene(K["RRSX"], K["RRSX_PLOCK"] + 1))
+    finally:
+        m.breakpoints([])
+        m.run()
+
+
 def scan_up(m, p, tag, scene, m3):
     """skirmish_scan's S, S: True when both did what they should"""
     for k in range(3):          # (a threat landing in the form's first
@@ -813,16 +836,22 @@ def scan_up(m, p, tag, scene, m3):
         return False
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    for k in range(3):                  # THE NEXT THREAT closes it (17.12):
-        f0 = p.block()["frames"]        # an enemy's first lock or missile
-        p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
-        if scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1:
-            break                       # can land in these frames - then
-        x = scene(K["RRSX"], K["RRSX_PLOCK"] + 1)  # it was a threat, and
-        if not check(k < 2 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
-                                or x[K["RRSX_PLOCK"]]),     # S scans again
+    # THE NEXT THREAT closes it (17.12): an enemy's lock, missile or hit can
+    # land in these frames - then it was a threat, and S scans again. The
+    # three frames are counted at the frame loop's END by a breakpoint, not
+    # polled: a poll on the host's clock let anything from 3 to a dozen
+    # frames pass under load, and the longer window let a threat in far more
+    # often - "closed within 3 frames, three times" was that, a fight's
+    # threats, on a loaded box (the form closed by a threat every time)
+    for k in range(TRIES):
+        cons, x = frames3(m, p, scene)
+        if cons == 1:
+            break
+        if not check(k < TRIES - 1 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
+                                        or x[K["RRSX_PLOCK"]]),
                      "%s: a Skirmish's scan closed within 3 frames, %s"
-                     % (tag, "three times" if k == 2 else "with no threat "
+                     % (tag, "%d times, by a threat each time" % TRIES
+                        if k == TRIES - 1 else "with no threat "
                         "standing (flash %d, warn %d, lock %d)"
                         % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
                            x[K["RRSX_PLOCK"]]))):
