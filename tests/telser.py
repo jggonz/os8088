@@ -90,8 +90,10 @@ class SerialPeer:
         self.th = None
 
     def connect(self, timeout=15.0):
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        # QEMU makes this socket as it starts, before the guest runs a tick,
+        # so there is no guest clock to wait on yet
+        deadline = time.time() + timeout  # host: QEMU's own socket file
+        while time.time() < deadline:  # host: the same wait, its test
             if os.path.exists(self.path):
                 try:
                     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -128,13 +130,13 @@ class SerialPeer:
             self.rx.clear()
             return out
 
-    def wait_rx(self, want, timeout=10.0):
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+    def wait_rx(self, m, want, secs=10.0, what=None):
+        """What has arrived once `want` is in it - or once the GUEST has run
+        `secs` without sending it (os88qemu.acted's budget, not the host's)."""
+        def seen():
             with self.lock:
-                if want in self.rx:
-                    return bytes(self.rx)
-            time.sleep(0.05)
+                return want in self.rx
+        os88qemu.acted(m, seen, secs=secs, what=what or "%r on COM2" % want)
         with self.lock:
             return bytes(self.rx)
 
@@ -259,13 +261,13 @@ def main():
             clear_field(30)
             typetext(text)
             os88qemu.acted(m, lambda: rstr(sy["te_hbuf"], 40) == text,
-                           secs=5, what="host box %r" % text, poll=0.1)
+                           secs=5, what="host box %r" % text)
             qmp("sendkey ret")
 
         # 1. Unsupported baud refused cleanly
         set_host_and_connect("COM2:300")
         os88qemu.acted(m, lambda: rb("te_state") == TS_ERR, secs=5,
-                       what="TS_ERR on COM2:300", poll=0.1)
+                       what="TS_ERR on COM2:300")
         msg = rstr(rw("te_msg")) if rw("te_msg") else ""
         check(rb("te_state") == TS_ERR and msg == "Unsupported baud"
               and ser_row() == 0xFFFF,
@@ -275,7 +277,7 @@ def main():
         set_host_and_connect("COM1:9600")
         os88qemu.acted(m, lambda: rb("te_state") == TS_ERR
                        and rb("te_ser_req") == 0, secs=8,
-                       what="TS_ERR on COM1", poll=0.1)
+                       what="TS_ERR on COM1")
         msg = rstr(rw("te_msg")) if rw("te_msg") else ""
         check(rb("te_state") == TS_ERR and msg == "Mouse is on port"
               and ser_row() == 0xFFFF and rb("te_ser_open") == 0,
@@ -303,7 +305,7 @@ def main():
         # 4. Serial > Connect COM2 (item 1 -> y ~ 20 + 1*16 + 8 = 44)
         pick_menu(mo, m, sx, 6, 44)
         os88qemu.acted(m, lambda: rb("te_state") == TS_UP, secs=10,
-                       what="TS_UP via Serial > Connect COM2", poll=0.1)
+                       what="TS_UP via Serial > Connect COM2")
         hbuf = rstr(sy["te_hbuf"], 32)
         stat = rstr(sy["te_serstat"], 16)
         # Check Connect COM1/COM2 menu pointers now point at MENU_DIS (0x01)
@@ -323,7 +325,7 @@ def main():
         payload = b"HELLO SERIAL\r\n\x1b[1;32mGREEN\x1b[0m\xffEND\r\n"
         peer.send(payload)
         os88qemu.acted(m, lambda: b"END" in row_text(scr(), 1),
-                       secs=10, what="serial payload in con_scr", poll=0.1)
+                       secs=10, what="serial payload in con_scr")
         s0 = scr()
         r0 = row_text(s0, 0)
         r1 = row_text(s0, 1)
@@ -338,7 +340,7 @@ def main():
             # Put a nice interactive line on screen for the PR screenshot
             peer.send(b"\x1b[1;36mos8088>\x1b[0m Serial console ready\r\n")
             os88qemu.acted(m, lambda: b"Serial console ready" in row_text(scr(), 2),
-                           secs=5, what="prompt line", poll=0.1)
+                           secs=5, what="prompt line")
             os88qemu.pace(m, 0.4)
             screendump(inst.sock, a.shot)
 
@@ -346,7 +348,7 @@ def main():
         typetext("AT")
         qmp("sendkey ret")
         qmp("sendkey up")
-        got = peer.wait_rx(b"AT\r\x1b[A", timeout=8.0)
+        got = peer.wait_rx(m, b"AT\r\x1b[A", secs=8.0)
         check(got == b"AT\r\x1b[A",
               "5c. guest TX verbatim (bare CR + ANSI Up): got %r" % got)
 
@@ -354,12 +356,12 @@ def main():
         peer.take()
         pick_menu(mo, m, sx, 6, 76)
         os88qemu.acted(m, lambda: rb("te_echo") == 1, secs=5,
-                       what="Local Echo on", poll=0.1)
+                       what="Local Echo on")
         typetext("XY")
         os88qemu.acted(m, lambda: b"XY" in row_text(scr(), 3)
                        or b"XY" in row_text(scr(), 2),
-                       secs=5, what="Local Echo XY in con_scr", poll=0.1)
-        got_xy = peer.wait_rx(b"XY", timeout=5.0)
+                       secs=5, what="Local Echo XY in con_scr")
+        got_xy = peer.wait_rx(m, b"XY", secs=5.0)
         s_ec = scr()
         check(rb("te_echo") == 1 and got_xy == b"XY"
               and (b"XY" in row_text(s_ec, 2) or b"XY" in row_text(s_ec, 3)),
@@ -367,22 +369,22 @@ def main():
         # Toggle Local Echo back off
         pick_menu(mo, m, sx, 6, 76)
         os88qemu.acted(m, lambda: rb("te_echo") == 0, secs=5,
-                       what="Local Echo off", poll=0.1)
+                       what="Local Echo off")
 
         # 7. Full Screen (^]) works over serial
         qmp("sendkey ctrl-bracket_right")
         os88qemu.acted(m, lambda: rb("te_txm") == 1, secs=5,
-                       what="FSX enter", poll=0.1)
+                       what="FSX enter")
         peer.send(b"\r\nFSX_OK")
         os88qemu.acted(m, lambda: b"FSX_OK" in scr()[0::2], secs=8,
-                       what="FSX serial RX", poll=0.1)
+                       what="FSX serial RX")
         tseg = rw("con_tseg")
         vram = m.readseg(tseg, 0, CON_SCRSZ)
         check(rb("te_txm") == 1 and b"FSX_OK" in vram[0::2],
               "7a. Full Screen received serial data into text VRAM (%04X)" % tseg)
         qmp("sendkey ctrl-bracket_right")
         os88qemu.acted(m, lambda: rb("te_txm") == 0, secs=5,
-                       what="FSX leave", poll=0.1)
+                       what="FSX leave")
         check(rb("te_txm") == 0 and rb("te_state") == TS_UP and ser_row() == 2,
               "7b. Returned from Full Screen with COM2 lease intact")
 
@@ -391,7 +393,7 @@ def main():
         mo.click((bx1 + bx2) // 2, (by1 + by2) // 2)
         os88qemu.acted(m, lambda: rb("te_state") == TS_DOWN
                        and rb("te_ser_open") == 0 and ser_row() == 0xFFFF,
-                       secs=8, what="serial lease closed", poll=0.1)
+                       secs=8, what="serial lease closed")
         c1_ptr = u16(m.readseg(pseg, sy["te_i_ser"], 2))
         c1_b0 = m.readseg(pseg, c1_ptr, 1)[0]
         check(rb("te_state") == TS_DOWN and rb("te_ser") == 0
@@ -404,12 +406,12 @@ def main():
         peer.take()
         set_host_and_connect("com2:2400")
         os88qemu.acted(m, lambda: rb("te_state") == TS_UP, secs=10,
-                       what="TS_UP on com2:2400", poll=0.1)
+                       what="TS_UP on com2:2400")
         stat2 = rstr(sy["te_serstat"], 16)
         div2 = rb("te_ser_div")
         peer.send(b"OK2400")
         os88qemu.acted(m, lambda: b"OK2400" in row_text(scr(), 0),
-                       secs=8, what="OK2400 on row 0", poll=0.1)
+                       secs=8, what="OK2400 on row 0")
         check(rb("te_state") == TS_UP and div2 == 48 and stat2 == "COM2 2400 8N1"
               and b"OK2400" in row_text(scr(), 0),
               "9. Reconnected at com2:2400 (div=%d stat=%r)" % (div2, stat2))
@@ -419,12 +421,12 @@ def main():
         mo.click((bx1 + bx2) // 2, (by1 + by2) // 2)
         os88qemu.acted(m, lambda: rb("te_state") == TS_DOWN
                        and ser_row() == 0xFFFF,
-                       secs=8, what="second close", poll=0.1)
+                       secs=8, what="second close")
 
         # 10. Hostname starting with `com1.` still routes to TCP
         set_host_and_connect("com1.example.com")
         os88qemu.acted(m, lambda: rb("te_state") == TS_ERR, secs=8,
-                       what="TS_ERR on TCP com1.example.com", poll=0.1)
+                       what="TS_ERR on TCP com1.example.com")
         msg = rstr(rw("te_msg")) if rw("te_msg") else ""
         check(rb("te_ser") == 0 and msg == "No link driver",
               "10. com1.example.com routed to TCP (%r)" % msg)
