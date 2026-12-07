@@ -715,38 +715,74 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # own lock and turn (its PAIR is A3's)
         ("corsair.thr", 1, 35, 1, 0), ("corsair.fwl", 0, 36, 0, 0, 700),
         ("atlas", 0, 37, 1, 0), ("corsair.scp", 1, 38, 2, 0),
-        ("corsair.x.stl", 0, 39, 0, 1))
+        ("corsair.x.stl", 0, 39, 0, 1),
+        # A3 (RR_SIMVER 30): VIGIL's and CRESSET's HEAT to the lock and the
+        # cooling, ARBALEST's DRAW loosed (DSCRIPT), STARLING's PAIR (above),
+        # PALL's EMP; CORONA's NOVA and LODESTONE's TRUE against a LIVE enemy
+        # (its missiles to kill, its flares to ignore: the script the bot's)
+        ("corsair.vgl", 0, 40, 0, 0), ("corsair.cst", 0, 41, 0, 0, 700),
+        ("corsair.arb", 1, 42, 0, 0, 1800, "draw"),
+        ("corsair.x.pal", 1, 44, 0, 1),
+        ("corsair.cor", 0, 43, 0, 0, 1800, "live", 600),
+        ("corsair.x.lod", 2, 45, 0, 1, 1800, "live", 240))
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
 ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),
            (_F12, 90))
+DSCRIPT = ((_F12, 70), (I.IN_FIRE2, 6), (_F12, 20), (I.IN_FIRE2 | I.IN_PITCH_UP, 6),
+           (_F12, 66), (I.IN_FIRE2, 10), (_F12, 74))
+# (A3's red arms: each fx the fit flies, its rule out - rrsim's switch)
+FX_ARMS = {(I.WK_BEAM, I.WK_FX_ARC): ("WK_FX_ARC", 99), (I.WK_BEAM, I.WK_FX_BURST): ("WK_FX_BURST", 99),
+           (I.WK_BEAM, I.WK_FX_HEAT): ("WK_FX_HEAT", 99), (I.WK_BEAM, I.WK_FX_DRAW): ("DRAW_RULE", False),
+           (I.WK_BEAM, I.WK_FX_NOVA): ("WK_FX_NOVA", 99), (I.WK_MSL, I.WK_MFX_PAIR): ("WK_MFX_PAIR", 99),
+           (I.WK_MSL, I.WK_MFX_EMP): ("EMP_RULE", False), (I.WK_MSL, I.WK_MFX_TRUE): ("TRUE_RULE", False)}
 
 
-def arm_start(spec, en, seed, tier, stock=False, z=1800):
+def arm_script(row, st0):
+    """A leg's input script: ASCRIPT, DSCRIPT (`draw`: the key let go three
+    times), or (`live`) the bot's on the reference, in its 4-tick holds."""
+    mode = row[6] if len(row) > 6 else None
+    if mode == "draw":
+        return DSCRIPT
+    if mode != "live":
+        return ASCRIPT
+    st, bot, out = st0.copy(), I.Bot(1), []
+    for _ in range(row[7]):
+        inp = bot(st)
+        I.tick(st, inp)
+        if out and out[-1][0] == inp:
+            out[-1] = (inp, out[-1][1] + 1)
+        else:
+            out.append((inp, 1))
+    return tuple(out)
+
+
+def arm_start(spec, en, seed, tier, stock=False, z=1800, live=False):
     """An arms leg's start: cls_start's, the player FITTED (or, `stock`, the
-    class's own mounts: a red arm), the enemy's AI frozen."""
+    class's own mounts: a red arm), the enemy's AI frozen (`live`: not)."""
     k = I.player_class(spec)
     f = I.player_fit(spec)
     st = I.new_state(f[0] if stock and f else spec, I.SHIP_NAMES[en], seed)
     I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"], (0, 0, z), 0, tier)
     I.take_spawn(st)
     st.pshield, st.eshield = 12, 4
-    st.flags |= I.SF_FROZEN
+    if not live:
+        st.flags |= I.SF_FROZEN
     return k, st
 
 
-def arm_ref(st, nosplit=False, nofx=None):
-    """The reference through ASCRIPT -> ([the blocks after each step], the
-    end, the player's missile hits). Red arms: `nosplit`, or `nofx` the name
-    of a beam FX rule (rrsim.WK_FX_*) taken out."""
-    keep, kfx = I.damage, nofx and getattr(I, nofx)
+def arm_ref(st, nosplit=False, nofx=None, script=ASCRIPT):
+    """The reference through the script -> ([the blocks after each step],
+    the end, the player's missile hits). Red arms: `nosplit`, or `nofx` an
+    FX rule's (switch, value) - rrsim's - taken out."""
+    keep, kfx = I.damage, nofx and getattr(I, nofx[0])
     if nosplit:
         I.damage = lambda s, who, dmg, pierce=0, split=0: keep(s, who, dmg, pierce)
     if nofx:
-        setattr(I, nofx, 99)
+        setattr(I, nofx[0], nofx[1])
     try:
         st = st.copy()
         out, mh = [], 0
-        for inp, cnt in ASCRIPT:
+        for inp, cnt in script:
             for _ in range(cnt):
                 I.tick(st, inp)
                 mh += bool(st.events2 & I.EV2_MSL_E)
@@ -755,7 +791,7 @@ def arm_ref(st, nosplit=False, nofx=None):
     finally:
         I.damage = keep
         if nofx:
-            setattr(I, nofx, kfx)
+            setattr(I, nofx[0], kfx)
 
 
 def arms(m, p, tag):
@@ -768,8 +804,10 @@ def arms(m, p, tag):
     for row in ARMS:
         spec, en, seed, tier, mnt = row[:5]
         z = row[5] if len(row) > 5 else 1800
+        live = len(row) > 6 and row[6] == "live"
         what = "%s: arms: %s v %s" % (tag, spec, I.SHIP_NAMES[en])
-        k, st0 = arm_start(spec, en, seed, tier, z=z)
+        k, st0 = arm_start(spec, en, seed, tier, z=z, live=live)
+        script = arm_script(row, st0)
         scen = bytes([k, en]) + struct.pack("<H", seed) + \
             bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
         _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
@@ -778,9 +816,9 @@ def arms(m, p, tag):
         if not check(blocks(st) == want(st0), "%s: the loaded start differs at %s"
                      % (what, _diff(blocks(st), want(st0)))):
             continue
-        wants, fin, mh = arm_ref(st0)
+        wants, fin, mh = arm_ref(st0, script=script)
         ok = True
-        for (inp, cnt), w in zip(ASCRIPT, wants):
+        for (inp, cnt), w in zip(script, wants):
             mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
             _, st = state_block(m, p)
             if not check(blocks(st) == w, "%s: after input %04X x %d the blocks "
@@ -795,19 +833,19 @@ def arms(m, p, tag):
         w = st0.pstat.w[mnt]
         if I.wk(w) == I.WK_MSL:
             check(mh > 0, "%s: no missile of the fit's hit - its lock and turn untested" % what)
-        if w.split:
-            wv, _, _ = arm_ref(st0, nosplit=True)
+        if w.split and ((w.dmg * (8 + I._snib(w.split >> 4))) >> 3 != w.dmg or w.split & 15):
+            wv, _, _ = arm_ref(st0, nosplit=True, script=script)
             check(wv[-1] != wants[-1], "%s: red arm: the reference without the SPLIT "
                   "flies the same - the leg lands no split hit" % what)
-        fx = (w.kind & I.WK_FXMASK) >> I.WK_FXSH if I.wk(w) == I.WK_BEAM else 0
-        for nm in ("WK_FX_ARC", "WK_FX_BURST"):
-            if fx == getattr(I, nm):
-                fv, _, _ = arm_ref(st0, nofx=nm)
-                check(fv[-1] != wants[-1], "%s: red arm: the reference without the "
-                      "%s rule flies the same" % (what, nm[6:]))
+        arm = FX_ARMS.get((I.wk(w), I.fxof(w)))
+        for a in ([arm] if arm else []) + ([("NOVA_MSL_RULE", False)] if arm and
+                                           arm[0] == "WK_FX_NOVA" else []):
+            fv, _, _ = arm_ref(st0, nofx=a, script=script)
+            check(fv[-1] != wants[-1], "%s: red arm: the reference without %s "
+                  "flies the same" % (what, a[0]))
         if I.player_fit(spec):
-            _, stock = arm_start(spec, en, seed, tier, stock=True, z=z)
-            sv, _, _ = arm_ref(stock)
+            _, stock = arm_start(spec, en, seed, tier, stock=True, z=z, live=live)
+            sv, _, _ = arm_ref(stock, script=script)
             check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
                   "same - the fitted weapon did nothing" % what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "

@@ -4138,6 +4138,50 @@ and `regulusexact`, once each at the end. Looked at on CGA, VGA and
 Hercules. **Not tested**: an enemy with a gun (none has one before A5);
 STARLING's pair (A3).
 
+## Arms, wave A3: heat, the draw, and six behaviours in two bytes (2026-12-07)
+
+**What the owner asked for**: VIGIL's held beam that has to rest, the
+brawler's CRESSET, ARBALEST - "draw, aim, loose" with its pierce growing to
+a cap - STARLING's pair, PALL's EMP, LODESTONE that no flare fools, CORONA's
+all-round discharge, the four-fight racks and the flares to match, and the
+shared gauge showing the draw and the heat.
+
+**Decisions.** One byte a player mount does both HEAT and DRAW (a ship fits
+one gauge weapon). The LOCK needed a state the heat value alone could not
+give - cooling from the lock passes through the same numbers as heating to
+it - so the lock is the byte's top quarter: 192 or more is locked, the byte
+jumps to 255 and falls ONE a phase-2 tick, and the moment it would pass
+under 192 it is cold. That is exactly the plan's 5.3 s of rest, needs no
+flag, and gives the gauge a value that falls as it cools - and VID blinks
+the `HOT` label off that value's bit 3, so the blink needs no clock either.
+The DRAW's release is just "the key is up and the byte is not 0", which put
+one new rule in FLT's gate: the fire path runs while a heat byte is set even
+with no key down. The racks' refill is the guest's choice made at the end
+of a tick, outside the simulation, and recorded as `EVT_RELOAD` like a
+routing press - so a recording never depends on the ship record it came
+from.
+
+**Discovered.** CRESSET's split (+2 vs shields) does nothing at its three
+damage: `3 x 10 >> 3` is still 3. It is a balance item for the owner. And
+the bot's VIGIL found the lock in 192 ticks and rested exactly 192, as the
+arithmetic said.
+
+**Measured** (MartyPC, CGA, a CORSAIR with VIGIL on the planet scene): the
+ticks +1.4k cycles a frame (the plan priced only the cooling: ~25 a tick),
+the frame 11.8k LOWER on the mean because a locked VIGIL draws no lines
+for 5.3 s in ten. FLT +751 bytes.
+
+**Tested**: the references' selfchecks; the regulus unit rows with six new
+fitted recordings and a red arm per behaviour (each rule taken out of the
+reference, the recording must part); `regulusflight` 3d with six more legs
+(two against a LIVE enemy for CORONA's missile kill and LODESTONE's flares)
+and `regulusframe` with VIGIL's and ARBALEST's fights (the gauge compared
+every frame; it fails unless DRW, HOT and HOT locked are all seen) - once
+each. Looked at on CGA, VGA and Hercules. **Seen and not mine**: on
+Hercules the gauge's label and bar did not follow ARBALEST's draw in a
+host-stepped fight (RRSX held the right value; CGA and VGA drew it) - VID's
+round robin on that adapter, for the cockpit lane.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

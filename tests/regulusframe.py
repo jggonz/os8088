@@ -69,6 +69,9 @@ POST = 40                       # in the guest's block and the reference's
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
           ("ATLAS", "fighter", 11, None, 0),        # (RR_SIMVER 28: WARDEN's
           ("corsair.fwl", "raider", 13, None, 0),   # dots; FOWLER's burst,
+          ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
+          ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
+                                                    # DRAW - the shared gauge)
           ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
@@ -164,15 +167,17 @@ def compare(sc, out, bd=None, seen=None):
         if gfd != wf:
             errs.append("fields %s, rrsim %s" % (gfd, wf))
     x = K["RRSX"]
-    g = struct.unpack_from("<BBBBBBBBHHBBBBBBBBBB", sc, x)
+    g = struct.unpack_from("<BBBBBBBBHHBBBBBBBBBBBB", sc, x)
     sx = out["sx"]
     w = (K["RRSIF_LIVE"], sx["lock"], sx["pammo"][0], sx["pammo"][1],
          sx["pflare"], sx["eflare"], sx["eammo"][0], sx["eammo"][1], sx["fev"],
          sx["fev2"], sx["comm"], sx["commn"], sx["pflash"], sx["warn"],
-         sx["plock"], sx["lockt"], sx["route"], sx["parm"], sx["earm"], sx["tpilot"])
+         sx["plock"], sx["lockt"], sx["route"], sx["parm"], sx["earm"], sx["tpilot"],
+         sx["gauge"], sx["gval"])
     if g != w:
         names = ("flags lock pammo0 pammo1 pflare eflare eammo0 eammo1 fev fev2 "
-                 "comm commn pflash warn plock lockt route parm earm tpilot").split()
+                 "comm commn pflash warn plock lockt route parm earm tpilot "
+                 "gauge gval").split()
         errs.append("RRSX %s" % ", ".join("%s %r/%r" % (n, a, b) for n, a, b
                                           in zip(names, g, w) if a != b))
     return errs
@@ -312,12 +317,16 @@ def note(seen, ref, fev, fev2, out, fs):
         add("gun dots")             # (RR_SIMVER 28: a GUN's tracers)
     if fs.burst != 0xFF:
         add("a burst")
+    if sx["gauge"]:                 # (RR_SIMVER 30: the gauge weapon's)
+        add({S.RRGA_DRW: "gauge DRW", S.RRGA_HOT: "gauge HOT",
+             S.RRGA_HOTL: "gauge HOT locked"}[sx["gauge"]])
 
 
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
-        "a debris field", "a routing", "gun dots", "a burst")
+        "a debris field", "a routing", "gun dots", "a burst",
+        "gauge DRW", "gauge HOT", "gauge HOT locked")
 
 
 def one(tag, machine):

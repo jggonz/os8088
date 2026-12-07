@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 65          ; the spine refuses a module built with another
+RR_ABI          equ 67          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -217,7 +217,12 @@ RR_ABI          equ 65          ; the spine refuses a module built with another
                                 ; 65: ARMS A2 (built as 61; 63, 64 other waves') (REGULUS-SPEC 12.7.10): the
                                 ; ARC and the BURST (RR_SIMVER 28), the guns'
                                 ; tracer dots in FRAME's lines (no packet
-                                ; field moved)
+                                ; field moved); (66 another wave's) 67: ARMS
+                                ; A3 (REGULUS-SPEC 12.7.11): the block's
+                                ; `pheat` (RR_SIMVER 30) - HEAT, DRAW, NOVA,
+                                ; PAIR, EMP, TRUE; FLT's gauge weapon in
+                                ; RRSX_GAUGE (DRW, HOT, HOT locked); the
+                                ; racks' refill (EVT_RELOAD 11, FLT's link)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

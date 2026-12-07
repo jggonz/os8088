@@ -3427,7 +3427,7 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (375 bytes at `RR_SIMVER` 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
+| 0 `RRST_SIM` | rrsim's state block (377 bytes at `RR_SIMVER` 30 - A3's `pheat`; 375 at 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
 | 768 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` **256** bytes, inside the **1,024** the start state holds (`RRST_SIMMAX`). (384 and 128 inside 512 until `RR_ABI` 53: REGULUS-WEAPONS-PLAN 9.4) |
 | 1024 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 1,024 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
 | 1032 `RRST_CKTICK`, 1034 `RRST_CKCRC`, 1036 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the USED bytes of the two blocks at the tick and works the CRC out 16 bytes a tick |
@@ -4385,6 +4385,139 @@ The plan's own hook (9.3: "ATLAS WARDEN alone: 8, 36 s / 0 | 0 / 0 |
 escapes") is reproduced by the built rule: the arc wins the small fight
 fast and the 240-round rack runs out against anything bigger. THISTLE (A3u)
 is the rest of the ATLAS's answer, as 9.3 found.
+
+### 12.7.11 ARMS A3: HEAT, DRAW, NOVA, PAIR, EMP, TRUE, the racks' refill (`RR_SIMVER` 30, `RR_ABI` 67)
+
+**The block grows by `pheat`** (db x 2, appended after `epilot`: 377 bytes
+of the 768): a byte for each of the PLAYER's mounts - a HEAT weapon's heat,
+a DRAW weapon's draw. The enemy's two are A5's (no enemy row carries a gauge
+weapon before enemies by tier); A3u's utility bytes follow these.
+
+**HEAT** (`fx` 1, VIGIL and CRESSET; `rrsim.player_fire`, `tick_end`;
+FLT's `fl_pfire`, `fl_cool`). A shot adds the record's `lead` (VIGIL 8,
+CRESSET 12; COOLANT takes `g` off it) and at `HEAT_MAX` 192 or past it the
+byte is **255: LOCKED** - the mount fires nothing, no event. Every tick an
+unlocked heat falls by 1; a LOCKED one falls by 1 on PHASE 2 only and is
+**cold (0)** the moment it would pass under `HEAT_MAX` - 64 phase-2 ticks,
+192 ticks, 5.3 s - so VIGIL fires 192 ticks (48 shots) to the lock and
+rests 5.3 s, CRESSET the same in 32 shots. The byte is touched only for a
+HEAT beam (a refit leaves a stale byte alone).
+
+**DRAW** (`fx` 2, ARBALEST). HELD, its cool 0 and `energy` (1) in hand, the
+byte grows by 1 a tick to `lead` (64, 1.8 s), each growing tick spending
+`energy`; a full draw holds free. **The tick the key is up with a draw in
+the byte the bolt is LOOSED**: cool set, `EV_P_BEAM`, the byte 0, and the
+beam's hit test (12.7: range, then the lock) with `dmg + draw / 3` (to 255;
+falling off with range as any beam), PIERCE `min(record's pierce, draw x
+2)` (the cap 128 at a full draw) and the record's split. A tap is a weak,
+plain shot. FLT's `fl_sim` enters the fire path while a heat byte is not 0
+even with no key down (the release).
+
+**NOVA** (`fx` 4, CORONA). On its key with at least `energy` (200) and
+cool 0: ALL the energy is spent, the damage `energy / 8` (to 255) to the
+enemy when it is inside `range x 128` (2 km) in ANY direction (no aim, no
+fall-off; the record's pierce and split), and every ENEMY MISSILE whose
+position is inside `range x 128` on each axis is spent (`EV2_FIZZLE`;
+`rrsim.nova`, FLT's `fl_nova`). Drawn, for now, as a beam's two lines (the
+plan's burst of lines is a look for A6, when CORONA is given).
+
+**PAIR** (a missile's `fx` 1, STARLING): a launch that succeeded launches a
+SECOND missile `PAIR_DX` (32 hu) to the right, the same velocity, life and
+damage, while a round is left and a slot can be had (`spawn_special`'s
+rule, its memo included); a round each. Each draws its own decoy chance (12.7).
+
+**EMP** (`fx` 2, PALL): a missile HIT whose owner's alt is EMP sets the
+target's shield DELAY counter to `EMP_DELAY` 255 (after `damage` set it:
+7 s, the recharge stalled) and takes `EMP_DRAIN` 100 of its energy (to 0) -
+symmetric (`rrsim.emp`, FLT's `fl_emp`), though no enemy row carries a PALL
+before A5. Its split +7/-8 is A1's: shields only.
+
+**TRUE** (`fx` 3, LODESTONE): a missile whose owner's alt is TRUE takes NO
+decoy draw when a flare is dropped - no flare decoys it, and the generator
+moves one draw less. LODESTONE's other rule, a round back each jump, is
+NAV's and A6's (given with the chain).
+
+**The racks' refill** (plan 10.3; `rrsim.reload`, FLT's `fl_reload`): at
+the END of a tick (FLT's link, after the checkpoint copy, as `EVT_ROUTE`),
+in a RUN's SYSTEM flight (`RRSNF_RUN`, `SF_SYS`) with no enemy and no
+result, the run's ship record written (`RRSH_SET` 1, its class the one
+flown), each mount whose rack is SHORT of its record's `ammo` takes rounds
+from its RESERVE (`RRSH_RSV`, the record's - decremented there) and the
+ring records **`EVT_RELOAD`** (11, 3 bytes: the two racks, the flares) as
+two records `(0, 11 | rack0 << 8)`, `(0, rack1 | flares << 8)`; SHL's F9
+and `rrsim.ring_events` read it back. Applied as the racks and the flares
+set (`apply_event`). So an encounter's end refills the racks once the
+contact is gone, and a run fights about four times between stations (10.3:
+a reserve of three racks). Flares have no reserve: the event carries them
+unchanged.
+
+**The classes' flares** are plan 10.3's: WREN 4, KITE 6, CORSAIR 4,
+MASTIFF 5, PILGRIM 5, ATLAS 12, LANTERN 8, MAGPIE 4 (the recordings of the
+classes regenerated; FLT's presets follow the table). The class FITS were
+A0's (12.7.3) and are unchanged.
+
+**The gauge's weapon side** (13.3.1): FLT's FRAME writes `RRSX_GAUGE` /
+`RRSX_GVAL` from the first mount whose byte is not 0 - a DRAW `RRGA_DRW`
+(draw x 4, to 255), a HEAT `RRGA_HOT` (the heat) or, locked, `RRGA_HOTL`
+((heat - 192) x 4 + 3: full at the lock, falling as it cools) - else 0
+(`rrsim.frame_gauge`; `regulusframe` compares it). VID blinks the `HOT`
+label while locked: blank while the value's bit 3 is set, a toggle every 6
+ticks.
+
+**The host bot** draws an ARBALEST to the full and looses it on a target
+inside twice its lock zone, fires a NOVA whenever the enemy is in range,
+and fires VIGIL and CRESSET as any beam (the lock refuses them).
+
+**Fitted recordings**: `corsair.vgl-fighter-s1`, `corsair.cst-fighter-s1`
+(HEAT to the lock), `corsair.arb-gunship-s1` (DRAW), `corsair.cor-fighter-s2`
+(NOVA), `corsair.x.pal-gunship-s3` (EMP), `corsair.x.lod-raider-s4` (TRUE
+against the raider's flares), and `corsair.x.stl-fighter-s2` regenerated
+(now in pairs); `t_regulus_sim` takes each rule out of the reference (the
+switches `WK_FX_HEAT`, `DRAW_RULE`, `WK_FX_NOVA`, `WK_MFX_PAIR`,
+`EMP_RULE`, `TRUE_RULE`) and the recording must part from it.
+`regulusflight` 3d adds VIGIL, CRESSET, ARBALEST (a script that lets the
+key go), PALL, and CORONA and LODESTONE against a LIVE enemy (the bot's
+script, so its missiles and flares come) - each with its rule out as a red
+arm, CORONA's missile kill as a second (`NOVA_MSL_RULE`).
+
+**Found on the way**: CRESSET's split +2/0 does nothing at its 3 damage -
+`(3 x 10) >> 3` is 3, and the broken-shield share rounds the same - so it
+is a shield-stripper only with a POWER upgrade or the MASTIFF's bonus (the
+unit's split arm skips a split that cannot move a hit). A balance item for
+the owner's pass.
+
+**What it costs**: see 12.7.11.1.
+
+#### 12.7.11.1 What A3 measured (MartyPC, CGA, 2026-12-07)
+
+**Bytes**: FLT 18,745 -> **19,496 (+751)**: the DRAW and its loosing ~150,
+NOVA ~110 (`fl_nova` and the spend), HEAT's add, lock and `fl_cool` ~100,
+PAIR ~50, EMP ~50, TRUE ~20, the gauge (`fl_gauge`) ~80, the refill
+(`fl_reload`) ~110, the fire path's per-mount head ~40. SHL +37 (F9's
+`EVT_RELOAD`), VID +14 (the blink). The block +2. FLT's scratch +10
+(`SC_ppos`). Slot W1 stays 20KB (`rrbudget` derives it).
+
+`rrbench.py run c`, the planet scene (area 6), 178 frames of two ticks,
+`RRBFIT=corsair.vgl` (VIGIL on the CORSAIR's gun, the enemy pinned in
+view): A2's tree (`snapref`, where VIGIL fires as a plain beam every 4
+ticks) against A3's (heat to the lock, 5.3 s rests):
+
+| cycles a frame, mean / worst 10% | A2 (no heat) | A3 (HEAT) |
+|---|---|---|
+| 2 sim ticks | 26,070 / 27,627 | 27,456 / 29,823 |
+| W1.FRAME | 21,857 / 23,958 | 21,649 / 25,232 |
+| R3D's lines | 21,066 / 23,216 | 17,278 / 26,668 |
+| V.HUD | 13,783 / 14,661 | 13,730 / 18,462 |
+| A FRAME | 391,354 / 452,125 | 379,551 / 459,797 |
+
+**HEAT costs +1,386 cycles a frame in the ticks** (about 690 a tick: the
+fire path entered every tick a heat byte is not 0, `fl_cool` twice, the
+lock's test and the add) - more than the plan's ~25 a tick, which priced the
+cooling alone; it is 0.4% of a frame. The frame came out 11.8k LOWER on the
+mean because a locked VIGIL draws no lines for 5.3 s in every 10; its worst
+tenth is +7.7k (R3D's lines +3.5k and the HUD +3.8k: the gauge's bar and
+label redrawn as the heat moves). DRAW, NOVA, PAIR, EMP and TRUE are events
+(a release, a shot every 5 s, a launch, a hit, a flare): not measured apart.
 
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 
@@ -5858,12 +5991,12 @@ form covers the blocks.
 |---|---|---|---|---|
 | 0 `RRGA_NONE` | blank, the bar empty | - | FLT's FRAME, every frame | - |
 | 1 `RRGA_JMP` | `JMP` | the drive SPOOLING: (ticks in all - ticks left) x 255 / ticks in all | NAV's FRAME | 1 |
-| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4) | FLT's FRAME (the weapons wave) | 2 |
-| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 locked (to flash: not built) | FLT's FRAME (the weapons wave) | 2 |
+| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4, to 255) | FLT's FRAME (A3, `RR_ABI` 67, 12.7.11) | 2 |
+| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 LOCKED, the value (heat - 192) x 4 + 3 falling as it cools, the label BLINKING (VID: blank while the value's bit 3 is set) | FLT's FRAME (A3) | 2 |
 | 5 `RRGA_CHG` | `CHG` | the drive RECHARGING after a jump: (drive - `NVB_CHARGE`) x 255 / drive | NAV's FRAME | 3 |
 
-FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - 0
-today, its gauge weapon's in the weapons wave. In a SYSTEM's rows NAV's
+FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - its
+gauge weapon's since A3 (`rrsim.frame_gauge`), else 0. In a SYSTEM's rows NAV's
 FRAME runs after it (W1, M3, then M2) and `nv_gauge` puts the drive's over
 it: the spool always, the recharge unless the word holds 2..4. In a JUMP
 FLT's FRAME does not run and NAV's writes the word alone. The spool's
