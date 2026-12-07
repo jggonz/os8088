@@ -1,7 +1,10 @@
 # REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
-**Status (2026-12-07): PROPOSED, for the owner to pick from. Nothing here is
-built and no contract is written.** Sections 1-7 are the WEAPONS (a menu of
+**Status (end of 2026-12-07): the owner has PICKED (sections 9-12); wave
+A0 is IN PROGRESS on its own branch, which adds the contract (SPEC 12.7)
+and this plan's section 13 when it lands; of the rest only the shared
+gauge's `JMP` and `CHG` are built (12.5). The order of what is left is
+REGULUS-PLAN's *Open work, in order*.** Sections 1-7 are the WEAPONS (a menu of
 28); **section 8 is the UTILITY SLOT and its menu of 24**, added at the
 owner's request the same day; **section 9 is the owner's PICK of sixteen
 weapons** and what it changes (the classes re-fitted, the gatling's dots,

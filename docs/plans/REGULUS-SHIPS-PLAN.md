@@ -12,15 +12,15 @@ contract is SPEC 19**, written in H0. Where this plan and the SPEC differ, the
 SPEC is right. The model for how a phase plan is written is
 [REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md).
 
-**Where it stands at the end of 2026-12-07 (`f9dd67da7`, `RR_ABI` 49):**
+**Where it stands at the end of 2026-12-07 (`8fcdd5201`, `RR_ABI` 49):**
 H0, H1 and H2 are BUILT; H4's screens are BUILT (the inventory, its tabs,
 the station screen, one pod an area's record) and joined to the real run;
 H3, H5, H6 and H7 are NOT STARTED; the hulls' wiring is IN PROGRESS on its
 own branch. Side tracks grew out of this phase and are rows of section 6:
 the per-ship cockpits, run entry's `LOADING...`, the front screen's Layout
-A, the flight-kind cleanup and the renderer deltas (BUILT); the fuel
-instruments, the scans and the inventory's third speed round (IN
-PROGRESS). Section 6.3 is the status of every story;
+A, the flight-kind cleanup, the renderer deltas, the scans and the
+inventory's third speed round (BUILT); the fuel instruments and the hulls'
+wiring (IN PROGRESS). Section 6.3 is the status of every story;
 [REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Open work, in order* is everything
 left, in order, with the weapons plan's waves beside it.
 
@@ -306,8 +306,10 @@ section 6.3 has every story's status in one table.
   *Status (end of 2026-12-07): PARTLY - BUILT and joined to the real run
   (H1's join), with the cheap close, the tabs and the panel's final rows;
   missing: Enter's marking of several cells, the items' icons (no icon
-  font), and the open's time - 0.62-1.41 s against 0.3 / 0.5 / 0.3 s
-  (SPEC 19.14.2; a third speed round is in progress).*
+  font), SHIP's call-outs, and the open's time - after the third speed
+  round 375 / 514 / 368 ms for the WREN on CGA / Hercules / VGA and about
+  twice the budgets for the ATLAS, against 0.3 / 0.5 / 0.3 s (SPEC
+  19.14.3).*
 - [ ] **H-S19 Eject leaves a pod.** **E** ejects the marked cells (or the
   cursor's) after `EJECT 3 CELLS?  Y/N`; a mission item asks again and
   CANCELS its mission. The cells empty, the mass falls (`EVT_PSTAT`), and a
@@ -820,9 +822,9 @@ request during them (REGULUS-PLAN 16.1 has the words):
 | **The tabs rebuilt** | HOLD, SHIP, PARTS with one frame and one panel, PARTS' cursor, the station's service mask, the cargo load back on HOLD, the hull filled whole, the open on the page on the glass (SPEC 19.14.1, 19.14.2) | BUILT (`RR_ABI` 44 on) | the open's time |
 | **The disk and RAM** | R3D's and VID's other builds and SCR as deltas, NAV and SCR resident, DBG in a debug package only (SPEC 7.5, 16) | BUILT (`RR_ABI` 49): 163 of 354 clusters, 275KB of 454 | - |
 | **The hulls wired** | the five new classes fly their own models; CUTTER, PICKET and FRIGATE as enemies; the civil hull rows | IN PROGRESS | - |
-| **Cockpit fuel** | the two fuels' instruments, placement C, every cockpit's art reworked round them | IN PROGRESS | the tanks themselves are F1 (WEAPONS-PLAN 12.2) |
-| **Cockpit part 2, the scans** | the compact scan in the right panel alone, the S rule, the full scan's return redrawing the view only, Hercules' routing no longer over the scan | IN PROGRESS | combat Form B; the strip's `KESKESKESK` with a station and an enemy at once |
-| **The inventory's speed, round 3** | a row filler of its own, a one-pass text path, the Tab switch, the Hercules reopen, SHIP's call-outs | IN PROGRESS | the open still over budget |
+| **Cockpit fuel** | the two fuels' instruments, placement C, every cockpit's art reworked round them; NEW RUN's first save under `LOADING...`; a fix to the top strip's place name | IN PROGRESS | the tanks themselves are F1 (WEAPONS-PLAN 12.2) |
+| **Cockpit part 2, the scans** | the compact scan in the right block alone, the S rule, the full scan's return redrawing the view and the message slot only, Hercules' routing no longer over the scan (SPEC 17.12.2) | BUILT | combat Form B; the strip's `KESKESKESK` with a station and an enemy at once; questions Q8-Q10 |
+| **The inventory's speed, round 3** | the hull's rows from sorted active edges and a filler of its own, the text in one pass, solid and whole-column puts, no page copy (SPEC 19.14.3) | BUILT (STN +1,622 bytes, the claim +4KB) | the opens still over budget; SHIP's call-outs; question Q11 |
 | **Weapons A0** | STATE re-laid, the weapon and utility table, the fitted ship v4, the save v4 (WEAPONS-PLAN 9.4, 12.8) | IN PROGRESS | A1-A4 and F1 before shops |
 
 **What can run in parallel next (after H0):** H2 (FLT, NAV, VID, VP,
@@ -872,7 +874,7 @@ switch whose default is today's bytes**:
 | `regulus-intro` (new) | the tutorial once a slot, H, the story once a run, docked start, launch replayed |
 | `regulus-save-exact`, `regulus-run-save`, `regulus-run-new`, `regulus-gen-setup`, `regulusexact`, `regulusflight`, `regulusnavkeys`, `t_regulus_sim`, `regulusmega` (exist) | re-pathed for the menu, the slot file, the six classes |
 
-### 6.3 Where each story stands (end of 2026-12-07, `f9dd67da7`)
+### 6.3 Where each story stands (end of 2026-12-07, `8fcdd5201`)
 
 | story | status | what is missing |
 |---|---|---|
@@ -889,7 +891,7 @@ switch whose default is today's bytes**:
 | H-S15 the jump drive by class | BUILT | - |
 | H-S16 cargo slows the ship | PARTLY | `rrderive.inc`; the load at CONTINUE and a run's start |
 | H-S17 credits | PARTLY | the starter credits (H5) |
-| H-S18 the inventory | PARTLY | marking several cells, icons, the open's time |
+| H-S18 the inventory | PARTLY | marking several cells, icons, SHIP's call-outs, the open's time |
 | H-S19 eject leaves a pod | PARTLY | the pod in the world (H6) |
 | H-S20 pick a pod up | NOT STARTED | H6 |
 | H-S21 hull breach | PARTLY | the breach applied in SCR |
@@ -931,6 +933,25 @@ Still open:
 - **Q7 A pod's life.** Recommend a pod stays in its area until it is picked
   up or the ship leaves the area; its loot record survives the departure
   (for dead drops), so Phase 5 can put it back on a return.
+
+Raised during the side tracks (2026-12-07), still open:
+
+- **Q8 The full scan in a fight.** The second S pauses the fight in a full
+  scan (SPEC 17.12.2): should it stay off inside escape range?
+- **Q9 Combat Form B.** Build the four-line form that leaves the readout
+  row live, so that a lock or a missile no longer closes the small scan?
+- **Q10 Closing a small scan.** Is Esc the only way to close a small scan
+  that S opened?
+- **Q11 STN's unrolled text loops.** The third speed round's +1.6KB of
+  STN's image (576 bytes of it the unrolled text loops) for its open's
+  speed (SPEC 19.14.3): keep, or roll some back?
+- **Q12 STARLING's ammunition** (WEAPONS-PLAN 10.3): a rack of 8 and a
+  reserve of 16?
+- **Q13 An interim nose gun**: WARDEN as the nose gun until wave A2
+  builds the guns (WEAPONS-PLAN 12.8)?
+
+Q12 and Q13 are the weapons plan's; they are listed here because that
+plan's question list is being extended on wave A0's branch.
 
 ---
 
@@ -979,6 +1000,21 @@ Then the answers of 2026-12-07, in the owner's words:
 | The dock: "Will need a station dock, yes. I'll let you plan the order from what we know, and what we know is coming up." | the wave order of section 6 |
 | (the ship art pass, merged 2026-12-07) | WREN, PILGRIM, ATLAS on their own hulls; the 8 x 4 lattice with the art's masks and ATLAS at 28 (3.7); outlines per adapter form (SPEC 19.14); three enemy hulls (3.5) |
 | "status column" was not clear | renamed **the ship status panel** (the left quarter of the inventory screen); what it shows is H-S18 |
+
+And during Wave H4 and its follow-ups (2026-12-07). Rows marked
+*(relayed)* were given to a re-sync rather than found in the record's own
+words:
+
+| the owner | what it moved |
+|---|---|
+| "If they eject multiple things in one area, just put them in the existing pod, unless we can afford to draw multiple pods at once"; E takes the cursor's stack: "Yes, this is probably fine" | ONE POD AN AREA, a group of loot records of up to four stacks, a fifth eject refused (SPEC 19.10); built in STN |
+| "Yes, go ahead with the optimizations" | the cheap close: no mode set on leaving the inventory (SPEC 19.13) |
+| "we can drop the total displays here" (once the cockpit's top strip shows them) | the panel's rows became HULL, FIX and DRV; credits and cargo in the strip (SPEC 19.14) |
+| ATLAS keeps its 28-cell hold: aligned cells were measured and did not pay *(relayed)* | the holds unchanged (SPEC 19.14's byte-aligned cells) |
+| "Recommended set looks good" (the tab designs) *(relayed; the record has "recommended set")* | HOLD, SHIP (the schematic) and PARTS (the list), one frame and one panel (SPEC 19.14.1) |
+| Repair, rearm and refuel are a STATION's services only, never flight's; stations offer varying sets; the parts list may be reused at a station *(relayed)* | the service mask `RRSL_SVC` (SPEC 19.13), the greyed entry's fact (19.14.1) |
+| An open slower than about a quarter second draws on the visible page, as its progress *(relayed)*; "draw each pixel once" means to the SCREEN (REGULUS-PLAN 16.1) | STN draws on the page on the glass, the hull's rows filled whole (SPEC 19.14.1, 19.14.2) |
+| CGO in the cockpit's top strip may give way to fuel; the cargo total back on the cargo screen *(relayed)* | the cargo load on HOLD's title (SPEC 19.14.1) |
 
 ---
 
