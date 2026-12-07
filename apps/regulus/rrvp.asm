@@ -729,9 +729,10 @@ vp_bars:
     pop bp
     jmp vp_gcrest
 
-; vid_combo - AL = a colour combination: its fg and bg roles as, per plane,
-; the bits that differ (vp_tx) and the bg's (vp_tb), so a glyph row's plane
-; byte is (glyph AND tx) XOR tb. Keeps SI.
+; vid_combo - AL = a colour combination: its fg and bg roles (vp_fgbg, what
+; vp_latch writes with). Keeps SI. Clobbers AX. The planes a SHIFTED label's
+; cell needs are vp_tplanes', made there: a readout's call - every readout,
+; every frame, changed or not - pays for none
 vid_combo:
     push si
     mov si, [vid_ph]
@@ -741,7 +742,14 @@ vid_combo:
     add si, ax
     mov ax, [si]                    ; AL = fg, AH = bg
     mov [vp_fgbg], ax               ; (vp_latch's set/reset colours)
-    mov dx, ax
+    pop si
+    ret
+
+; vp_tplanes - vp_fgbg as, per plane, the bits that differ (vp_tx) and the
+; bg's (vp_tb), so a glyph row's plane byte is (glyph AND tx) XOR tb (a
+; shifted label's cell, vid_text's .sp). Clobbers AX, BX, DX
+vp_tplanes:
+    mov dx, [vp_fgbg]
     xor bx, bx
 .p:
     mov al, dl
@@ -758,7 +766,6 @@ vid_combo:
     inc bx
     cmp bx, 4
     jb .p
-    pop si
     ret
 
 ; vid_text - SI -> the new characters, BX -> the ones on the card (updated),
@@ -814,6 +821,7 @@ vid_text:
     pop cx
     jmp short .same
 .sp:
+    call vp_tplanes
     xor bx, bx
 .pl:
     push bx
@@ -1011,7 +1019,7 @@ VVAR vp_dbd, 2
 VVAR vp_dbb, 2
 VVAR vp_dbr, 2
 VVAR vp_dcb, 1
-VVAR vp_tx, 4                   ; a combination's planes (vid_combo)
+VVAR vp_tx, 4                   ; a combination's planes (vp_tplanes)
 VVAR vp_tb, 4
 VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
 VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
