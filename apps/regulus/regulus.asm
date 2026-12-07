@@ -475,6 +475,15 @@ rr_main:
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
     mov al, RRT_STAGE           ; after each, and the sound wherever a period
     call rr_run                 ; is owed (rr_run's rr_sndpt)
+    cmp byte [rr_vhmsg], 0      ; NEW RUN's first save written (SHL, last in
+    je .vh                      ; the frame, cleared RRDF_VHOLD): LOADING...
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; off the held view, which
+    jnz .vh                     ; nothing has drawn, before the next frame
+    mov byte [rr_vhmsg], 0      ; draws it (19.7)
+    call rr_ckaf
+    xor cl, cl
+    call rr_ckmsg
+.vh:
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
     RR_TAP RRT_FRAME_END
@@ -520,6 +529,13 @@ rr_run:
     inc si
     inc si
     mov [rr_lp], si
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
+    jz .c                       ; no renderer, no VID (the view held under
+    cmp bl, RRS_V               ; LOADING..., 19.7)
+    je .nt
+    cmp bl, RRS_W2
+    je .nt
+.c:
     mov ax, [rr_inp]
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
@@ -1043,6 +1059,13 @@ rr_video:
     mov al, [rr_geom + RRG_MODE]
     mov [rr_dbg + RRDB_FSXM], al
     call rr_bindall             ; ...-> everyone's
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
+    jz .nh                      ; LOADING... in the view it holds (19.7),
+    mov byte [rr_vhmsg], 1      ; on page 0 after VID's SETUP
+    call rr_ckaf
+    mov cl, 0FFh
+    call rr_ckmsg
+.nh:
     clc
     ret
 .none:
@@ -1638,6 +1661,7 @@ rr_ckon:
     pop ax
     push ax
     mov byte [rr_ckmv], 1
+    mov byte [rr_ckp1], 1       ; (rr_ckmsg: page 1)
     mov cl, 0FFh
     call rr_ckmsg
     mov al, 1 | FSXP_NOW
@@ -1662,10 +1686,25 @@ rr_ckoff:
     xor cl, cl
     call rr_ckmsg
     pop ax
+    mov byte [rr_ckp1], 0
     cmp ah, RRF_1BPP
     jne .x
     mov al, FSXP_NOW            ; page 0
     call OSAPI_FSX_PAGE
+.x:
+    ret
+
+; rr_ckaf - AH = the format (RRF_*) of the video module loaded
+rr_ckaf:
+    call rr_ckfmt
+    mov dx, ax
+    mov ah, RRF_1BPP
+    cmp dh, 'H'
+    je .x
+    mov ah, RRF_2BPP
+    test dl, 1 << 4
+    jz .x
+    mov ah, RRF_PLANAR16
 .x:
     ret
 
@@ -1714,9 +1753,9 @@ rr_ckmsg:
     jmp short .f
 .ff:
     mov ax, [rr_fsi + FSI_SEG]
-    cmp bh, RRF_1BPP
-    jne .p0
-    add ah, 08h                 ; (a Hercules: page 1, 8000h on)
+    cmp byte [rr_ckp1], 0       ; (a Hercules under the composer: page 1,
+    je .p0                      ; 8000h on - rr_ckon)
+    add ah, 08h
 .p0:
     mov es, ax
     cmp bh, RRF_PLANAR16
@@ -3725,6 +3764,8 @@ RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
+RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
+RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2

@@ -1352,6 +1352,13 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
+RRDF_VHOLD      equ 128         ; NEW RUN's FIRST SAVE is owed (RR_ABI 50,
+                                ;   REGULUS-SPEC 19.7): SHL sets it with the
+                                ;   run's request and clears it once the save
+                                ;   is written; while it stands the spine runs
+                                ;   no W2 and no V verb of a frame (the view
+                                ;   held, LOADING... on it), so the write's
+                                ;   pause is LOADING's, before the world shows
 RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the

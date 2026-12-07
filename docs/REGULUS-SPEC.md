@@ -4959,6 +4959,27 @@ first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
 14.2), which stands. A module or a part READ from the disk (`rr_cread`,
 `rr_assld`) now keys the voices off first too, as a file transfer did.
 
+**NEW RUN's first save is LOADING's** (`RR_ABI` 50; the owner: *"For the
+initial 'Run Saved' - can this happen during 'Loading' so it isn't as
+jarring a pause? Right now everything draws, then it just pauses."*). It
+was written in the third flying frame, after the world was on the glass.
+Now SHL sets `RRDF_VHOLD` with the run's request; while it stands the
+spine runs no W2 and no V verb of a frame (`rr_run`) and puts LOADING...
+in the view after VID's SETUP (`rr_video`, page 0 on every adapter, the
+composer's own message having gone); SHL writes the save in the system's
+FIRST frame (`sh_rsq` 1, after FLT's and NAV's FRAME, as the old third
+frame's was: the same content, the same place in the sim's order) and
+clears the bit (`sh_vfree`, also at RESULT, CONTINUE and the title's
+entry, so a run that never flew holds nothing); the spine takes the
+message off the view nothing has drawn yet, and the next frame is the
+world's. RUN SAVED is the message line's once it shows. CONTINUE owes no
+save at its arrival (`sh_rnq` 0), so it is unchanged. Measured on MartyPC
+(NEW RUN, every frame's end against the guest's cycles): LOADING... on the
+glass at the save's entry on all three adapters; the write 1.56 s on a
+lone Hercules; from the first world frame on, the longest gap between
+frames is 165 ms (CGA), 187 ms (VGA) and 264 ms (Hercules) - the first
+world frame's own - where it was the save's ~1.9 s after the world showed.
+
 **THE BUFFER** is MODELS from `RR_ARTB_OFF` (past the PROPS' room, 28,672),
 `RR_ARTB_KB` 5: one ship's stream, this format's. MODELS grew 28 -> 33KB;
 no module owns it, so no load zeroes it and a return door keeps the
