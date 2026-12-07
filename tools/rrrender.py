@@ -315,6 +315,63 @@ def project_centre(c, g):
 # Meshes (COMBAT-PLAN 4.2-4.5)
 # =====================================================================
 
+# A model is seen ALONG ITS EYE LINE (REGULUS-SPEC 11.3.4, 2026-12-07): its
+# axes turned the shortest way that brings it to the view's centre (the
+# frame rrsim.night_vec and fd_roll use) before the weak-perspective
+# projection - which projects along the view's AXIS, so a model yawed or
+# pitched across the view turned with it, in the plane (up to 21 degrees)
+# and in depth (the off-axis angle). The turn is a pair of reflections:
+#     u = (E + z) / |E + z|,  E the eye line, = (p f, (1 + w) f) with p =
+#         (tx, ty) / 4096 (project_centre's quotients), w = sqrt(1 + |p|^2),
+#         f = 1 / sqrt(2 w (w + 1)) - a table by |p| (TURN_F, TURN_G: f and
+#         (1 + w) f, s.8 and s.7, by q = (max + (min >> 2) + (min >> 3)) >> 7
+#         of |tx|, |ty|, 1/32 a bin, the last one past |p| = 2);
+#     B' = B - 2 u (u . B), its z negated
+# in bytes: u s.7, B's high bytes (s.6), d = u . B >> 6 (s.7, clamped),
+# B'[k] = B[k] - 2 u[k] d (s.14), B'z = 2 u.z d - B.z. Six byte multiplies an
+# axis. The LIGHT is not turned and lo is the untouched basis's: a turn
+# keeps every dot product, so the shading is the world's already. Skipped -
+# the basis as it is - when the turn moves no vertex by half a pixel:
+# max(|tx|, |ty|) rx16 < 32768 (|p| r < 1/2 px), so a model at the centre
+# is drawn exactly as before.
+TURN = True            # host-only: False is the red arm (the view's axis)
+TURN_N = 64            # |p| bins of 1/32 (|p| ~ max + 3/8 min): under 2 (63 degrees)
+
+
+def _turn_tabs():
+    F, G = [], []
+    for i in range(TURN_N):
+        q = (i + 0.5) / 32.0
+        w = math.sqrt(1 + q * q)
+        f = 1 / math.sqrt(2 * w * (w + 1))
+        F.append(int(math.floor(f * 256 + 0.5)))
+        G.append(min(127, int(math.floor((1 + w) * f * 128 + 0.5))))
+    return F, G
+
+
+TURN_F, TURN_G = _turn_tabs()
+
+
+def _cl8(v):
+    return max(-128, min(127, v))
+
+
+def mesh_turn(B, tx, ty, rx16):
+    """The basis B turned to the model's eye line (above): -> the turned
+    axes, or B itself when the turn is under half a pixel."""
+    m, n = max(abs(tx), abs(ty)), min(abs(tx), abs(ty))
+    if m * rx16 < 32768:
+        return B
+    i = min((m + (n >> 2) + (n >> 3)) >> 7, TURN_N - 1)
+    u = [_cl8((tx * TURN_F[i]) >> 13), _cl8((ty * TURN_F[i]) >> 13), TURN_G[i]]
+    out = []
+    for v in B:
+        d = u[0] * (v[0] >> 8) + u[1] * (v[1] >> 8) + u[2] * (v[2] >> 8)
+        d = max(-8192, min(8191, d)) >> 6
+        out.append([v[0] - 2 * u[0] * d, v[1] - 2 * u[1] * d, 2 * u[2] * d - v[2]])
+        assert all(-32768 <= k < 32768 for k in out[-1]), (B, tx, ty, out)
+    return out
+
 def mesh_transform(obj, g):
     """-> dict with screen vertices, or None if culled. Exact integer rules."""
     m = model(obj["model"])
@@ -325,6 +382,8 @@ def mesh_transform(obj, g):
     if pc is None:
         return None
     cx16, cy16 = pc
+    tx = T.idiv_trunc(obj["centre"][0] * 4096, obj["centre"][2])   # project_centre's
+    ty = T.idiv_trunc(obj["centre"][1] * 4096, obj["centre"][2])
     S = T.scale_for_range(obj["range"])
     big = bool(obj.get("big"))              # RRSOL_BIG (REGULUS-SPEC 17.9): a
     if big:                                 # LARGE object - its scale grown by
@@ -337,7 +396,8 @@ def mesh_transform(obj, g):
     w8, h8 = g["w"] * 8, g["h"] * 8
     if cx16 + rx16 < -w8 or cx16 - rx16 >= w8 or cy16 + ry16 < -h8 or cy16 - ry16 >= h8:
         return None
-    B = obj["basis"]
+    B0 = obj["basis"]
+    B = mesh_turn(B0, tx, ty, rx16) if TURN else B0     # its eye line (above)
     # one lattice step in 1/256 px (IMUL high word); a vertex sums three
     # exact multiples k*s, which R3D builds by repeated addition
     # (BIG: x a lattice step in 1/128 px, hi16(B, Px >> 1), and SAR 3 below:
@@ -357,7 +417,7 @@ def mesh_transform(obj, g):
         sv.append((vx16, (vx16 << 4) + xo, ((cy16 * 16 + Y + 128) >> 8) + yo))
     zt = [B[i][2] >> 4 for i in range(3)]          # SAR 4
     lt = obj.get("light") or (0, 0, -16384)
-    lo = [(lt[0] * B[i][0] + lt[1] * B[i][1] + lt[2] * B[i][2]) >> 20 for i in range(3)]
+    lo = [(lt[0] * B0[i][0] + lt[1] * B0[i][1] + lt[2] * B0[i][2]) >> 20 for i in range(3)]
     return dict(L=L, sv=sv, zt=zt, lo=lo)
 
 
@@ -2642,6 +2702,8 @@ def selfcheck():
                 if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
     assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_POLAR for c in p_], "rr3d.asm r3_fpts is not FIELD_POLAR"
     assert asm_bytes("r3_fcos:") == [c & 255 for c in FIELD_COS], "rr3d.asm r3_fcos is not FIELD_COS"
+    assert asm_bytes("r3_tnf:") == TURN_F and asm_bytes("r3_tng:") == TURN_G, \
+        "rr3d.asm r3_tnf / r3_tng are not TURN_F / TURN_G"
     for seed in (0, 0x8000, 0x100, 0x8104):  # upright, the polar points are the bins to a
         for j in range(16):                 # pixel or two; a quarter turn is a quarter turn
             fd = [200, 100, 100, 100, seed, 16, 0, 0, 0, 255]
@@ -2679,9 +2741,143 @@ def selfcheck():
             fr = render(advance(sc, g), g)
             assert len(fr.dustdots) <= DK_MAX
             assert unpack_scene(pack_scene(sc))[0]["fields"] == [fd, fd]
+    # a model is seen along its eye line (11.3.4); the view's axis is the
+    # red arm
+    nm, _, _ = models_hold()
+    try:
+        models_hold(red=True)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("models_hold cannot fail: the view's axis passed it")
+    n += nm
     print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
           "%d PERSP passages, %d line/disc boxes, %d NAV extension cases, %d field pieces, "
           "%.1fs)" % (n, nb, nc, np_, nl, nn, nf, time.time() - t0))
+
+
+def models_hold(red=False, quiet=True):
+    """A MODEL IS SEEN ALONG ITS EYE LINE (11.3.4, 2026-12-07): ships pitched
+    and rolled against the world, a station at 150 m (the bump), 1 km and
+    3 km and a gunship at 250 m, 750 m and 2.5 km on the nose, fixed in the
+    world, then the view yawed and pitched by the ship's own axes through
+    the whole view (the model crosses it): its drawn vertices, fitted to
+    the centred drawing by a turn, a scale and a shift, are the centred
+    drawing - turned in the plane by no more than the turn's own holonomy
+    (a yaw then a pitch IS a small roll about the eye line, 0.6 |yaw x
+    pitch|) and TOL degrees, with no depth turn (the fit's residual under
+    RES pixels, rms) - and a ROLL turns it one for one. red: the view's axis
+    (TURN off), which must fail. -> (views, worst turn, worst residual)."""
+    global TURN
+    TOL, RES = 2.5, 2.0                 # the pixels' own (an exact turn: 2.2, 0.94)
+
+    def un(v):
+        n = math.sqrt(sum(k * k for k in v))
+        return [k / n for k in v]
+
+    def rot(a, b, t):
+        cs, sn = math.cos(math.radians(t)), math.sin(math.radians(t))
+        return ([cs * a[k] + sn * b[k] for k in range(3)],
+                [cs * b[k] - sn * a[k] for k in range(3)])
+
+    def dev(a, b):
+        return abs((a - b + 180) % 360 - 180)
+
+    def fit(A, B):                      # B ~ s R(t) A + shift: (t degrees, rms px)
+        ax = sum(a[0] for a in A) / len(A)
+        ay = sum(a[1] for a in A) / len(A)
+        bx = sum(b[0] for b in B) / len(B)
+        by = sum(b[1] for b in B) / len(B)
+        A = [(a[0] - ax, a[1] - ay) for a in A]
+        B = [(b[0] - bx, b[1] - by) for b in B]
+        c = sum(a[0] * b[0] + a[1] * b[1] for a, b in zip(A, B))
+        d = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(A, B))
+        t = math.atan2(d, c)
+        sc = math.hypot(c, d) / max(1e-9, sum(a[0] ** 2 + a[1] ** 2 for a in A))
+        cs, sn = math.cos(t) * sc, math.sin(t) * sc
+        e = sum((cs * a[0] - sn * a[1] - b[0]) ** 2 + (sn * a[0] + cs * a[1] - b[1]) ** 2
+                for a, b in zip(A, B))
+        return math.degrees(t), math.sqrt(e / len(A))
+    keep = TURN
+    TURN = not red
+    try:
+        n, worst, wres = 0, -99.0, 0.0
+        for ad in ("cga", "herc"):
+            g = T.ADAPTERS[ad]
+            hx = math.degrees(math.atan2(g["w"] / 2 - 12, g["fx16"] / 16.0))
+            hy = math.degrees(math.atan2(g["h"] / 2 - 12, g["fy16"] / 16.0))
+            for mdl, rngs in (("station", (300, 2000, 6000)), ("gunship", (500, 1500, 5000))):
+                for fwd in ([0.3, 0.9, 0.4], [-0.5, 0.6, -0.6], [0.1, 0.2, 1.0]):
+                    z = un(fwd)
+                    up = [0.0, 0.0, 1.0] if abs(z[2]) < 0.9 else [1.0, 0.0, 0.0]
+                    x0 = un([z[1] * up[2] - z[2] * up[1], z[2] * up[0] - z[0] * up[2],
+                             z[0] * up[1] - z[1] * up[0]])
+                    y0 = [x0[1] * z[2] - x0[2] * z[1], x0[2] * z[0] - x0[0] * z[2],
+                          x0[0] * z[1] - x0[1] * z[0]]
+                    A0 = un([0.6, 0.3, -0.2])           # the model's axes, in the world
+                    A1 = un([A0[1] * 0.1 - A0[2] * 1.0, A0[2] * 0.7 - A0[0] * 0.1,
+                             A0[0] * 1.0 - A0[1] * 0.7])
+                    A2 = [A0[1] * A1[2] - A0[2] * A1[1], A0[2] * A1[0] - A0[0] * A1[2],
+                          A0[0] * A1[1] - A0[1] * A1[0]]
+                    for rng in rngs:
+                        P = [rng * k for k in z]
+
+                        def draw(roll, yaw, pitch):
+                            x, y = rot(x0, y0, roll)
+                            x, zz = rot(x, z, yaw)
+                            y, zz = rot(y, zz, pitch)
+
+                            def view(v):        # view space: x right, y DOWN, z ahead
+                                return [sum(v[k] * x[k] for k in range(3)),
+                                        -sum(v[k] * y[k] for k in range(3)),
+                                        sum(v[k] * zz[k] for k in range(3))]
+                            obj = {"model": mdl, "level": 0, "range": rng,
+                                   "centre": [int(round(k)) for k in view(P)],
+                                   "basis": [[int(round(16384 * k)) for k in view(a)]
+                                             for a in (A0, A1, A2)]}
+                            t = mesh_transform(obj, g)
+                            if t is None:
+                                return None
+                            return [(v[0] / 16.0, v[2] * g["fx16"] / float(g["fy16"]))
+                                    for v in t["sv"]]     # (square: x's pixels)
+                        d0 = draw(0, 0, 0)
+                        sgn = None
+                        for roll in (0, 35, -70, 150):
+                            dr = draw(roll, 0, 0)
+                            a, _ = fit(d0, dr)
+                            if roll:
+                                if sgn is None:
+                                    sgn = 1 if dev(a, roll) < dev(a, -roll) else -1
+                                if not quiet and dev(a, sgn * roll) > TOL:
+                                    print('  roll', ad, mdl, rng, roll, round(a, 2))
+                                assert not quiet or dev(a, sgn * roll) <= TOL, (
+                                    'a roll did not turn the model one for one', ad, mdl, rng, roll, a)
+                            for yaw in range(-36, 37, 4):
+                                for pitch in range(-24, 25, 4):
+                                    if abs(yaw) > hx or abs(pitch) > hy:
+                                        continue
+                                    dv = draw(roll, yaw, pitch)
+                                    if dv is None:
+                                        continue
+                                    hol = 0.6 * math.degrees(math.radians(abs(yaw)) *
+                                                             math.radians(abs(pitch)))
+                                    a, res = fit(dr, dv)
+                                    e = dev(a, 0) - hol
+                                    worst, wres = max(worst, e), max(wres, res)
+                                    if not quiet and (e > TOL or res > RES):
+                                        print('  past', ad, mdl, rng, fwd, roll, yaw, pitch,
+                                              round(e, 2), round(res, 2))
+                                    if quiet:
+                                        assert e <= TOL and res <= RES, (
+                                            'the model turned with the view', ad, mdl, rng, fwd,
+                                            roll, yaw, pitch, round(e, 2), round(res, 2))
+                                    n += 1
+        if not quiet:
+            print("models_hold: %d views, worst turn %.2f degrees past the holonomy, worst "
+                  "residual %.2f px" % (n, worst, wres))
+        return n, worst, wres
+    finally:
+        TURN = keep
 
 
 def main():

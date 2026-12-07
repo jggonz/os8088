@@ -2506,6 +2506,73 @@ the glass.
   writes); per-row extents are the whole width when the ring fills the
   view. At best a few percent, at worst a loss.
 
+### 11.3.4 A model seen along its eye line (2026-12-07)
+
+The owner: *"I have noticed stations rotating oddly. Ships ... sometimes
+'shift' weirdly."* A mesh is drawn in WEAK perspective (11.3): its centre
+projected, its axes scaled by the size curve and laid on the view as they
+are - which is the model seen along the view's AXIS, not along the line
+from the eye to it. So a model fixed in the world, yawed or pitched across
+the view, turned with the view: in depth by its angle off the axis (up to
+~38 degrees in a corner) and in the plane by up to 17-21 degrees (the
+debris field's and the planet's fault again, 12.10.7, 17.9). Now R3D turns
+the basis the shortest way that brings the model to the view's centre (the
+frame `night_vec` and `fd_roll` use) before it scales it -
+`rrrender.mesh_turn`, `r3_turn`:
+
+    p = (tx, ty) / 4096 (project_centre's quotients), w = sqrt(1 + |p|^2)
+    u = (p f, (1 + w) f), f = 1 / sqrt(2 w (w + 1))   the unit bisector of
+        the eye line and the view's axis: TURN_F (f, s.8) and TURN_G
+        ((1 + w) f, s.7) by q = (m + (n >> 2) + (n >> 3)) >> 7, m and n the
+        larger and smaller of |tx|, |ty| (|p| to 3%, 1/32 a bin, 64 bins);
+        u.x = (tx f) >> 13, u.y likewise, bytes s.7
+    each axis B:  d = u . (B's high bytes) (three byte IMULs, s.13, clamped
+        to -8192..8191) >> 6;  B' = B - 2 u d (x and y), B'z = 2 u.z d - B.z
+
+- two reflections, a rotation; six byte `IMUL`s an axis. B' feeds the
+scaling (`sx`, `sy`) and the faces' view direction (`zt`); the LIGHT is
+not turned and `lo` is the packet's basis: a turn keeps every dot product,
+so the shading is the world's as before. **Skipped** - the basis as it is -
+when `max(|tx|, |ty|) rx16 < 32768`, i.e. no vertex moves half a pixel: a
+model at the centre draws byte for byte as before, and so does every
+`rrexact` pin with its model on the axis (the off-centre ones - left,
+right, top, bottom, mid, far, two, two2 - move by design). The PERSP path
+(11.3.3) projects every vertex truly and is not turned; at the hand-over
+(`RING_PERSP`) the weak drawing is now 1-8 pixels rms from the true one off
+the axis, where it was 3-22 (`handover`, the lanegate at 2 km, 8 to 30
+degrees off the axis).
+
+`rrrender.models_hold` (in `rrrender --selfcheck`): 18,144 views - three
+noses pitched and rolled against the world; a station at 150 m, 1 km and
+3 km and a gunship at 250 m, 750 m and 2.5 km fixed in the world; yaw and
+pitch through the whole CGA and Hercules views at four rolls. The drawn
+vertices, fitted to the centred drawing by a turn, a scale and a shift,
+are turned by no more than 2.4 degrees past the turn's holonomy (`TOL`
+2.5) with a residual of at most 1.9 px rms on a 161-pixel station (`RES`
+2.0; an exact float turn gives 2.2 degrees and 0.9 px - pixels), and a
+roll turns them one for one. The view's axis (the red arm) fails it by
+17 degrees and 28 px. The simulation never projects: hits, the bump and
+the aim cone are 3D and unchanged (`RR_SIMVER` stands); the drawing is now
+nearer the 3D shape the hits use, not further. Packet unchanged: `RR_ABI`
+stands. R3D: +505 bytes (`r3_turn`, its three axes unrolled, and 128
+bytes of tables) and 28 of bss; nothing kept between frames (no INIT
+reset owed), no self-patched site.
+
+**What it costs**, traced (`rrbench offcost`, the bad scene's frames 20-23,
+instruction by instruction, against the tree without it): `r3_turn` is
+**3.75k cycles an object turned** on CGA, Hercules and VGA alike (3,750 /
+3,756 / 3,762; +0.07k in `r3_proj` and `r3_xform` for the hand-over of
+`tx`, `ty` and `rx16`); an object under the half-pixel test pays ~0.4k (the
+test and a 9-word copy). Of the 3.75k, the 18 byte `IMUL`s are 1.8k and the
+two word ones for `u` 0.3k - a general turn of three axes is 18 products
+at the least (nine for `d`, nine for the corrections); the rest is moving
+bytes. Scenes with no model (the jump, the arrival, a planet alone) do not
+move (`rrbench scenes`/`nav`: `r3.mesh` +0 frame by frame). That is over
+the 1.5k asked for. The one lever left that is not precision is a
+quarter-square table (1 KB of R3D: a byte product as two table reads,
+~50 cycles for ~95), which would bring it to ~2.8k; not built - a
+resident R3D's kilobyte is the owner's call.
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by

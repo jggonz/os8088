@@ -1008,6 +1008,62 @@ byte; session scratch, not in the repository): `strip-cga.png`,
 the left, centre, right, top and bottom of the view, with the old roll on
 the top row and the fix on the bottom row.
 
+## 2026-12-07 - Models are seen along their eye line
+
+**What the owner saw.** *"I have noticed stations rotating oddly. Ships I
+have noticed less due to them moving around a lot, but they do sometimes
+'shift' weirdly."* The debris sweep had already found the cause. R3D draws a
+mesh in weak perspective. It projects the centre, then lays the model's
+axes on the view as they are, which is the model seen along the view's
+AXIS. A station fixed in the world therefore turned as the view swung past
+it: in depth by its angle off the axis, and in the plane by up to 21
+degrees. On the CGA guest at dock range the station's cross of panels
+appeared and vanished as the view swung, although nothing about the
+station had moved.
+
+**Where.** The fix could go in the producers (FLT, NAV and the scope, each
+turning the axes it publishes) or once in R3D. It went in R3D, for one
+reason: the light. A turn keeps every dot product, so if R3D turns the
+axes for the projection but shades with the packet's untouched axes, the
+shading stays the world's. Turning the published axes instead would have
+lit every off-centre model as if the sun had moved with it. R3D is also the
+one place every producer passes through, the packet stays as it is (no
+ABI), and the gate's true-perspective path is never reached by it.
+
+**The rule.** The turn is the shortest one that brings the model to the
+centre (the planet's and the field's frame), done as two reflections: `u`
+is the bisector of the eye line and the axis, from a 64-entry table by
+`|p|`, and each axis becomes `B - 2 u (u . B)` with its z negated. That is
+done in bytes, at six byte multiplies an axis. A model whose turn would
+move no vertex by half a pixel is left alone, so every centred model,
+every centred `rrexact` pin and the viewfinder draw byte for byte as before.
+
+**Proved.** `rrrender --selfcheck` runs `models_hold`: 18,144 views of a
+station and a gunship at three ranges each, swung through the whole CGA
+and Hercules views from pitched and rolled attitudes. The drawing stays
+the centred drawing within 2.4 degrees past the turn's own holonomy, and
+1.9 px rms on a 161-pixel station. An exact float turn gets 2.2 degrees and
+0.9 px, so the rest is pixels. The old rule fails the sweep by 17 degrees
+and 28 px. At the lanegate's hand-over to true perspective (2 km) the weak
+drawing is now 1 to 8 px from the true one off the axis, where it was 3 to
+22 px. `regulusexact` holds R3D to the reference on all four paths. Its
+off-centre mesh pins (left, right, top and bottom at two ranges, mid, far,
+two, two2) now draw turned, and its centred ones draw as they always did.
+
+**Cost, honestly.** Traced instruction by instruction, `r3_turn` costs
+3.75k cycles an object on every adapter. The first version cost 4.27k;
+unrolling it and keeping `u` in registers took that to 3.75k. This is over the 1.5k ceiling. Eighteen
+products is the least a general turn of three axes takes (1.8k of byte
+`IMUL`s alone). The next lever is a 1 KB quarter-square table, about 2.8k
+an object, and it waits on the owner because R3D is now resident.
+
+**Pictures** (session scratch, not in the repository): host strips
+`strip-{cga,hercules,vga}-{station300,station2000,gunship750}.png`, with the
+model at the left, centre, right and a corner, the view's axis on top and
+the eye line below; and the guest capture `guest-cga-dock-pairs.png`, the
+dock approach's swing at 160 m on CGA in eleven frames, before on the left
+and after on the right.
+
 ## 2026-12-07 - Flying through the lanegate
 
 **What the owner saw.** The lanegate is a ring, and the sim lets a ship
