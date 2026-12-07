@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 40          ; the spine refuses a module built with another
+RR_ABI          equ 41          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -218,7 +218,7 @@ RR_NSEG         equ 5
 RR_STATE_KB     equ 10          ; INTERIOR RESERVED: defined with the
 RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
-RR_MODELS_KB    equ 28          ; nothing may assume a byte of them. (SCENE
+RR_MODELS_KB    equ 33          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -584,8 +584,20 @@ RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
 RRP_OFF         equ 16384       ; MODELS: the part's first byte
 RRP_KB          equ 12          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
-%if RRP_OFF + RRP_KB * 1024 != RR_MODELS_KB * 1024
- %error "the PROPS' room is MODELS' from RRP_OFF to its end"
+; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
+; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
+; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
+; stream - written by the run-entry composer, read by VID at every mode set,
+; across doors: no module owns it, so no load zeroes it
+RR_ARTB_OFF     equ RRP_OFF + RRP_KB * 1024
+RR_ARTB_KB      equ 5               ; the largest ship's stream (rrpanel.py
+                                    ; asserts it), and its key
+RR_ARTK_ON      equ 80h             ; a key's "holds one" bit
+RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
+                                    ; into slot M4 at the door): its header's
+                                    ; word, the entry's offset
+%if RR_ARTB_OFF + RR_ARTB_KB * 1024 != RR_MODELS_KB * 1024
+ %error "the PROPS' room, then the art buffer, to MODELS' end"
 %endif
 RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
@@ -685,7 +697,11 @@ RRSX_LOCKT      equ 17          ; db rrsim LOCK_T: the count that locks
 RRSX_ROUTE      equ 18          ; db the player's power ROUTING (RR_ABI 38,
                                 ;    REGULUS-SPEC 19.2): 0 BAL, 1 SHD, 2 WPN -
                                 ;    the cockpit's TS_ROUTE field
-RRSX_SIZE       equ 20          ; (19: a spare byte, the block kept even)
+RRSX_PARM       equ 19          ; db the player's ARMOUR rating (RR_ABI 41,
+                                ;    13.1.1): the cockpit's ARM gauge - FLT's
+                                ;    FS_pstat armour, display data
+RRSX_EARM       equ 20          ; db the target's (FS_estat: the tier's)
+RRSX_SIZE       equ 22          ; (21: a spare byte, the block kept even)
 RRSXW_MSL       equ 1           ; an enemy missile is chasing you
 RRSXW_LOCK      equ 2           ; the enemy's seeker has locked on you
 ; COMMs, in the order FRAME prefers them (the first since the last packet):
@@ -1246,6 +1262,8 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
+RRDF_FPS        equ 64          ; F12: VID shows FRAMES A SECOND at the top
+                                ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
                                 ; game left the bracket to fetch a module and is
                                 ; coming back into the same flight. Set while

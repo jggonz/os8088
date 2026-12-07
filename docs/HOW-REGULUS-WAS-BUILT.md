@@ -3324,6 +3324,60 @@ As the plans and the newest decision put it, in order:
    kern_mega's session, then the final pass once.
 4. Phase 3: the galaxy's lane map and the run from start to death.
 
+## The cockpits, part 1: a cockpit for each ship (2026-12-07)
+
+**What the owner asked for.** From the mock-ups' last round: *"start the
+cockpit build with the recommended scheme"* - every ship its own cockpit,
+one layout for all eight (*"if we can make it distinct in mono/cga, then we
+can go with same positions"*), the art stored small on disk and composed
+for the picked ship at run entry - and the layout changes he had approved
+picture by picture: the strip's white line gone and its text centred,
+Hercules' bevelled bow wells, the message line clear of the panels, the
+panels moved in, the HIT lamp under a gap, the target's gauges mirrored,
+ARMOUR a third gauge (*"I do like the three gauge look"*), the routing
+three fixed states shown at once, FPS on a key.
+
+**What was built.** The art stopped being a bitmap in VID. `rrpanel.py`
+draws each layout and each ship as before, but its canvas now RECORDS the
+drawing: every call becomes a few bytes of ops (rectangles, spans, paths,
+trapezoids, repeats, a mirror for the Hercules' two side panes). A part of
+`REGULUS.O88` holds all eight ships' ops and a material table; the door
+reads it into the slot STN uses only at a station, and at the flight's mode
+set a small composer (about 1.9KB of 8086 code) draws the picked ship and
+encodes it into the same stream VID always expanded - now kept in a 5KB
+buffer at the end of MODELS, so it survives every door.
+
+**Decisions on the way.**
+- *Where the composer lives.* COMPOSE's frame was the first home; on the
+  CGA the title screen's turning ship draws into that frame before the
+  flight starts, so the composer was gone by the time it was wanted.
+  Slot M4 is empty in every mode that shows the cockpit - and costs nothing.
+- *Where the stream lives.* VID's bss is zeroed at every load, and the
+  bracket unloads everything at its end, so a cockpit there would be
+  recomposed at every door. MODELS grew 5KB instead; slot V shrank 3KB.
+- *The 8x8 rule* is enforced, not trusted: the build draws every ship's ops
+  the way the guest will and compares the picture pixel for pixel.
+- *Twelve rows up, not 32*, for the encoder's search: 1-5% more resident
+  bytes for a shorter run entry.
+- *F7 as well as F12*: the owner's 5150 keyboard has no F12.
+
+**Discoveries.** The guest composer first produced a cockpit with whole
+panels missing on MartyPC while passing under Unicorn: its bss was not
+zeroed, and slot M4 held what STN had left - Unicorn's memory starts at
+zero. Unicorn (`tools/rrckemu.py`) still earns its place: all 24 streams
+are checked on the host in seconds.
+
+**Measured, and not as predicted.** The disk cost is 13.3KB packed (the
+code included), not the predicted 8.3KB; the resident art is 2.1 / 4.2 /
+4.6KB worst (CGA / VGA / Hercules), as predicted. The run entry is 1.9-2.8 s
+on the CGA, 5.7 s on the VGA and 4.6-5.9 s on Hercules - four to five times
+the prediction. That is the next thing to fix (the raster's per-row setup,
+and the overdraw of the console under the panels).
+
+**Pictures** (session scratch, not in the repository): `cockpit-built/
+built-<adapter>-<ship>.png`, the eight ships on each adapter as MartyPC
+showed them, beside the mock-ups' `*-r2-ship-<ship>.png`.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
