@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 73          ; the spine refuses a module built with another
+RR_ABI          equ 75          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -246,7 +246,12 @@ RR_ABI          equ 73          ; the spine refuses a module built with another
                                 ; 19.10): RRMDL_POD (R3D's own, RRMDL_OWN 5),
                                 ; the link's RRSL_PICK taken and RRSL_POD
                                 ; made a pod by FLT, RRSL_PSTAT 2 (FLT's
-                                ; re-derive), RR_SIMVER 33
+                                ; re-derive), RR_SIMVER 33; (74 another
+                                ; wave's) 75: THE BREACH APPLIED (H-S21,
+                                ; 19.5): SCR loses a hold section at each
+                                ; hull threshold, RRSL_PSTAT 2, the note
+                                ; HULL BREACH (RR_SIMVER unchanged: no tick
+                                ; rule moved)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

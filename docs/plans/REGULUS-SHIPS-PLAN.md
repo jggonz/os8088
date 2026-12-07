@@ -366,6 +366,9 @@ five steps (REGULUS-SPEC 15.10, `regulus-newrun`); H-S11 in part.*
   the join's.*
   *Status (end of 2026-12-07): PARTLY - the hull's fall still loses no
   section: the application in SCR is not built.*
+  *`RR_ABI` 75 (SPEC 19.5.1): BUILT - SCR loses a section at each threshold
+  (`rrship.breach_run`), the note `HULL BREACH` (what was lost is seen on
+  the HOLD tab: the line has 20 cells), FLT re-derives the load.*
 - [ ] **H-S22 The station screen.** Docked at a STATION, the same view with
   a menu in the left quarter: `HOLD`, `REPAIR`, `PARTS`, `MARKET`,
   `MISSIONS`, `PILOT`, `LAUNCH`. REPAIR mends the hull and breached sections
@@ -937,7 +940,7 @@ switch whose default is today's bytes**:
 | H-S18 the inventory | PARTLY | marking several cells, icons, SHIP's call-outs, the open's time |
 | H-S19 eject leaves a pod | BUILT (H6) | - |
 | H-S20 pick a pod up | BUILT (H6) | - |
-| H-S21 hull breach | PARTLY | the breach applied in SCR |
+| H-S21 hull breach | BUILT (`RR_ABI` 75) | - |
 | H-S22 the station screen | PARTLY | BUILT in STN: the station record, REPAIR, REARM, REFUEL, OUTFIT, BUY, SELL (SPEC 19.18), opened by docking (`RR_ABI` 72, SPEC 17.10); missing: MISSIONS (Phase 5) |
 | H-S23 tabs | BUILT (rebuilt to the owner's recommended set, SPEC 19.14.1; the PARTS tab names the slots, SPEC 19.18.5) | - (it stays read-only in flight; a station's OUTFIT is where parts change) |
 | H-S24 tutorial pages and H | NOT STARTED | H7, H3's TUTOR topic |
