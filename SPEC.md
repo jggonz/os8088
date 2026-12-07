@@ -245734,7 +245734,9 @@ DL = 4, DH = 16).
   and writes sixteen-colour results back. Nothing there was changed.
 - **Limits.** A row is at most 960 pixels after the clip (`w16_gbuf`, two
   bytes a pixel): a wider block draws nothing, as the 4bpp path's wider
-  rows would. DIB_PAL_COLORS with 8 bits draws nothing.
+  rows would. DIB_PAL_COLORS with 8 bits draws nothing. `lpBits` is read as
+  one 64 KB segment (no `__AHINCR` walk): a row whose bytes pass offset
+  65,535 is left undrawn, not wrapped into the first tile.
 - **kern_mega.** The arm reads `lpBits` and the header through the same far
   pointers the 4bpp decoder uses (`les si, [w16_dbits]`), stores only into
   WIN16's own DS (`w16_gbuf`, `w16_d565`), and blits from DS: no store

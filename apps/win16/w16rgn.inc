@@ -438,18 +438,33 @@ w16d_row:
     jae .none
     mov ax, [w16_dstride]
     mul bx
+    or dx, dx                       ; lpBits is read as one 64 KB segment:
+    jnz .none                       ;   a row past it is not there (120.26)
     les si, [w16_dbits]
     add si, ax
+    jc .none
     mov ax, [w16_rl]
     sub ax, [w16_dx0]
     add ax, [w16_dsx]               ; AX = the first pixel's, in the row
     add si, ax
+    jc .none
     cmp byte [w16_dbpp], 24
     jne .n8
     add si, ax                      ; (24 bits: three bytes a pixel)
+    jc .none
     add si, ax
+    jc .none
 .n8:
     mov bx, [w16_dvw]               ; BX = the pixels
+    mov ax, bx                      ; the row's last byte must not wrap too
+    cmp byte [w16_dbpp], 24
+    jne .l8
+    add ax, bx
+    add ax, bx
+.l8:
+    dec ax
+    add ax, si
+    jc .none
     mov cl, 3
 .px:
     mov bp, si                      ; 24 bits: the pixel's own three bytes

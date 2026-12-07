@@ -4113,7 +4113,9 @@ rw_blit:
     mov dx, RW_CONT_H
     call rw_dband
     jnc .r
-    jmp short .white                ; refused: dithered from the next frame
+    mov byte [rw_nobp], 1           ; refused: the dither, as BLITP's refusal
+    mov byte [rw_pfmt], 0           ;   (120.27.2)
+    jmp short .white
 .p4:
     cmp byte [rw_pfmt], 4
     jne .colmono
