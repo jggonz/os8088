@@ -3888,8 +3888,6 @@ RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
-RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
-RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2
@@ -3905,6 +3903,8 @@ RRVAR rr_sslot, 1               ; ...on this slot (1..9)
 RRVAR rr_fu, 4                  ; the fence: the cells usable...
 RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
+RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
+RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > 65536

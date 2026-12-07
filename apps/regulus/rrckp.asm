@@ -1238,13 +1238,19 @@ ck_flush:
 ; but flags
 ck_emit:                                    ; (the buffer holds the largest
     push di                                 ; ship's stream: rrvidhud.inc's
-    push es                                 ; %error on RP_ABUF - no test a byte)
-    les di, [ck_optr]
-    stosb
-    mov [ck_optr], di
+    push es                                 ; %error on RP_ABUF. The bound is
+    les di, [ck_optr]                       ; for the card the encoder reads
+    cmp di, [ck_oend]                       ; not being the art - a Hercules
+    jae .o                                  ; page 0 with bytes in the view
+    stosb                                   ; once wrote past the buffer: the
+    mov [ck_optr], di                       ; rest is dropped, ck_ovf set,
+.x:                                         ; CF=1 out and no key)
     pop es
     pop di
     ret
+.o:
+    mov byte [ck_ovf], 1
+    jmp short .x
 
 ; the data: tiles, the ship rows, the ops (rrck?.inc)
 %ifdef CK_HERC
