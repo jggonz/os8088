@@ -1228,6 +1228,39 @@ work (REGULUS-SPEC 14.6). Not tested: the
 owner's machine itself, and a whole 15-minute bracket played through
 without setting the clock.
 
+## 2026-12-07 - The hail over the jump
+
+The intermittent failure behind the clock fix's "not this fix" note was
+seen four times across three agents. In `regulussong`'s AdLib key walk the
+song at the jump's departure was `hail`, not `jump`. It always passed when
+re-run alone.
+
+**It was the game, not the row.** NAV raises a station's hail 2 s after
+the flight starts, by writing a byte SND reads (`RRSP_STING`). SND read
+that byte only at a POLL: at a mode change, or every 31 services. With the
+music asleep up to 8 periods a service, that is seconds. So the hail often
+waited, unread, until the first poll after it, and that poll was often
+the one at the JUMP row change. The poll started the `jump` song and then
+took the waiting hail, which replaced it for 1.8 s. Whether a poll fell
+between the hail and the J decided pass or fail. On MartyPC, a hail poked
+in 0, 4, 18 or 40 periods before the mailbox's JUMP played `hail` every
+time.
+
+**The rule now** (REGULUS-SPEC 14.3, *the departure*): SND looks at the
+byte every service and plays a sting at once. On entering a JUMP or LANE
+row, a sting still sounding ends and the jump's song starts. A NAV sting
+asked for in those rows is dropped, as NAV already drops a pending hail
+at the spool. The other stings, such as `arrive`, `intercept` and the
+fight's results, still play to their end. It cost 40 bytes of SND, with
+no ABI or SIMVER change.
+
+Tested: the host sweep, a hail then the jump at every offset from 0 to 90
+periods, now gives `jump` everywhere, and the red arm gives `hail` at 57
+offsets. `rrsongguest.py departure` gives `jump` at all five offsets on the
+AdLib, and nothing on the CGA speaker; before the fix the AdLib leg was
+`hail` at four of them. `rrsongguest.py modes`' eight failures are not this
+cause: none is a sting at a departure.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

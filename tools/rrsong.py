@@ -732,13 +732,16 @@ class Player:
         out, tones, self.out, self.tones = self.out, self.tones, [], []
         return out, tones
 
-    def service(self, n=1, play=False, fx=(), want=False, sting=None):
+    def service(self, n=1, play=False, fx=(), want=False, sting=None, depart=False):
         """one SERVICE of n periods: (pairs, tone calls, periods it may
         sleep). `play` is a song the service starts (sn_play) - False none,
         None stop; `want` a song wanted (the host's request or a mode's:
         sn_target, which a sting waits out); `sting` a sting started
         (a mode's transition, the fight's result: sn_stplay); `fx` the
-        effects its events start, in the order sn_events starts them"""
+        effects its events start, in the order sn_events starts them;
+        `depart` the row in force is a DEPARTURE's (JUMP, LANE: sn_depart) -
+        a `want` then ends a sting sounding, and a `sting` asked is dropped
+        (REGULUS-SPEC 14.3)"""
         self.now = (self.now + n) & 0xFFFF
         if n > SN_GAP:
             self.drop()
@@ -746,8 +749,10 @@ class Player:
             self.play(play)
         if want is not False:
             self.want = want
+            if depart:
+                self.sting = False
             self.target()
-        if sting:
+        if sting and not depart:
             self.start_sting(sting)
         for name in fx:
             self.start_fx(name)

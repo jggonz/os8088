@@ -351,6 +351,9 @@ sn_service:
     and al, FSF_ENEMY               ; compared each service, so every way out
     cmp al, [sn_lfe]                ; of a state plays the song of the state
     jne .pl                         ; under it at once (14.3's table)
+    mov es, [rr_ctx + RRC_SCENE]    ; ...and a STING NAV asked for: at once,
+    cmp byte [es:RRSP + RRSP_STING], 0  ; not at the next poll - which was
+    jne .pl                         ; seconds on, and could be the jump's
     dec byte [sn_pollt]             ; now and then: what the spine allows
     jns .ev
 .pl:
@@ -463,8 +466,18 @@ sn_poll:
     dec bx
     cmp bx, SN_NRSTG
     jae .x
+    call sn_depart                  ; (none on the way out: dropped)
+    je .x
     mov al, [sn_rsting + bx]
     jmp sn_stplay
+.x:
+    ret
+; sn_depart - ZF=1 when the row in force is a DEPARTURE's (JUMP, LANE): its
+; own song is the departure, and no sting plays over it (14.3)
+sn_depart:
+    cmp byte [sn_mode], RRMO_JUMP
+    je .x
+    cmp byte [sn_mode], RRMO_LANE
 .x:
     ret
 sn_poll0:
@@ -523,6 +536,10 @@ sn_poll0:
     mov ah, [sn_msong + bx]
 .w:
     mov [sn_want], ah
+    call sn_depart                  ; INTO A DEPARTURE a sting sounding - a
+    jne .wd                         ; hail raised before the J - ends: the
+    mov byte [sn_sting], 0          ; jump's song starts now (14.3)
+.wd:
     mov al, dl
     cmp al, 0FFh                    ; a sting: it plays, and the song wanted
     jne sn_stplay                   ; follows it (mus_tick's end)

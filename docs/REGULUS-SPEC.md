@@ -4890,7 +4890,26 @@ one:
 |---|---|---|
 | `arrive` | a mode TRANSITION, `sn_trans`: `JUMP` -> `SYSTEM` (the arrival, or the abort) | `system` (the same five voices: no patch write) |
 | `victory`, `death` | the fight's RESULT, on the tick it appears (`FS_result` = won / destroyed; an escape has none) | the mode's song: in `FLIGHT` that is `title` by then (`RESULT` comes 55 ticks on and the stings are 3.1 and 4.4 s); in `SYSTEM`, `system` |
-| `intercept`, `hail` | NAV (Wave N6): an enemy coming into contact, a hail raised (17.12) - `RRSP_STING` (SCENE, 1 the interception's, 2 the hail's), which `sn_poll` takes after a transition's own sting and zeroes, so the interception's plays over `arrive` (both are `JUMP` -> `SYSTEM`). A poll SND already made a mode change and every `SN_POLLT` calls: no service pays for it. The host's `RRSNC_REQ` plays them too | the mode's song |
+| `intercept`, `hail` | NAV (Wave N6): an enemy coming into contact, a hail raised (17.12) - `RRSP_STING` (SCENE, 1 the interception's, 2 the hail's), which `sn_poll` takes after a transition's own sting and zeroes, so the interception's plays over `arrive` (both are `JUMP` -> `SYSTEM`). Every service compares the byte, a SCENE read and a compare, and polls at once when it is set (until 2026-12-07 it waited for the next poll, seconds: below, *the departure*); in a JUMP or LANE row it is dropped. The host's `RRSNC_REQ` plays them too | the mode's song |
+
+**The departure is the jump's own song** (2026-12-07; `regulussong`'s
+AdLib key walk found `hail` playing where `jump` belonged, four times in
+three agents' runs). A sting asked by NAV (`RRSP_STING`) is read at the
+**next service**, not at the next poll. The poll came only every `SN_POLLT`
+(31) services, seconds apart when the music sleeps, and the first look
+was often the one at the JUMP row change. There the station's hail,
+raised 2 s after the walk's start, replaced the `jump` song just started.
+Into a DEPARTURE's row, JUMP or LANE (`sn_depart`), **a sting already
+sounding ends** and the row's song starts at once. A NAV sting asked for
+in such a row is **dropped**: NAV drops a pending hail at the spool, so the
+hail does not follow you through the jump. So at most a hail rings over
+the 1 s spool. The jump always starts on `jump` (nothing, on the speaker,
+whose JUMP row plays no music). The other stings keep the rule above: they
+play to their end. `Player.service(depart=True)` is the same rule on the
+host. `regulussong` sweeps a hail then the jump at 0 to 90 periods on the
+host, and at 0, 4, 18, 40 and 80 periods on the AdLib guest
+(`rrsongguest.py departure`: a hail poked into SCENE, then the mailbox's
+JUMP). Before the fix the guest played `hail` at 0 to 40.
 
 **The jump's end** is that mechanism and nothing else: `jump` is cut where
 it stands - its phrase and its drive can end on any tick - and the sting
@@ -5151,10 +5170,11 @@ schedule, one service a period, the song's patches at INIT not counted):
 | `death` | D minor | 2 bars, 4.4 s | a slow descent, A7 to Dm | 3.2 | 8.6, 1.6 | 1.4 | 87 |
 
 Songs 3,526 bytes, patches (25) 275, effects (21) 976, the note tables 384:
-5,161 bytes of SND's 8,180-byte image, which with its bss (329) is 69.2%
+5,161 bytes of SND's 8,220-byte image, which with its bss (329) is 69.6%
 of the 12KB slot (`rrbudget`, after NAV's tones and `lane`, from 7,328: +316
 the song, +310 the eight tones and their patch, +188 the code and tables
-that raise them; bss +5; then 8,164 to 8,180 for `SN_DIFF`, 14.2). Every song stays resident: a per-mode load would save ~2KB the
+that raise them; bss +5; then 8,164 to 8,180 for `SN_DIFF`, 14.2, and to
+8,220 for the departure's rule, 14.3). Every song stays resident: a per-mode load would save ~2KB the
 slot does not need and cost a read at a mode change. The speaker's
 arrangement is the `spk` channel, its `spk2` where that rests: every
 melody line kept between A3 and A5 (880 Hz), no arpeggio on the speaker

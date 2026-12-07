@@ -8,6 +8,7 @@ minutes a machine.
     python3 tools/rrsongguest.py cost    [-m MACHINE] [-s ...] [--secs S]
     python3 tools/rrsongguest.py all     [-m MACHINE]          # the three, one boot
     python3 tools/rrsongguest.py clock   [-m MACHINE] [-s system] [--secs S] [--before S]
+    python3 tools/rrsongguest.py departure [-m MACHINE]
 
 PARITY: the game at its SETUP screen (the title would start the attract
 demo after 20 s, a fight with effects), the host's song request (RRSNC_REQ, 14.4)
@@ -31,6 +32,11 @@ DIFFER from the guest over that stretch, or the leg cannot see the defect
 (REGULUS-SPEC 14.2, THE CLOCK). Then THE DOOR: Esc to the title, Esc out of
 the game, Enter in again - the title song from its top, SND's clock from 0,
 its order list moving and its writes coming.
+
+DEPARTURE (`departure`): a HAIL poked into SCENE's RRSP_STING in SYSTEM, the
+mailbox's JUMP 0, 4, 18, 40 and 80 periods later - the jump's song (nothing,
+on the speaker) six periods in and 2 s on, never `hail` (REGULUS-SPEC 14.3,
+the departure).
 
 MODES: the mailbox's mode rows (RRMB_MODE) and RRSNC_SONG after each: SYSTEM
 plays `system`, JUMP `jump`, JUMP -> SYSTEM the `arrive` sting and then
@@ -371,6 +377,50 @@ def door(ui, s, spk):
              % (s.song(), now0, ent, (c1 - c0) & 0xFFFF))
 
 
+# THE DEPARTURE (REGULUS-SPEC 14.3): a NAV sting asked for (RRSP_STING) this
+# many periods before the jump begins - 0: on the same look, so the request
+# is still unread; then while its 1.8 s plays; then after it
+DEPART_AT = (0, 4, 18, 40, 80)
+
+
+def departure(src, s, spk):
+    """a HAIL raised in SYSTEM at each of DEPART_AT before the mode turns to
+    JUMP: the jump's own song must sound 6 periods into the jump, whatever
+    the hail was doing - never `hail` - and then go on playing (on the
+    speaker, whose JUMP row plays no music: nothing)"""
+    m, p = s.m, s.p
+    nums = song_nums()
+    inv = {v: k for k, v in nums.items()}
+    fsph = int(dict(re.findall(r"^(\w+) equ (\S+)", open(os.path.join(
+        ROOT, "build", "rrgen", "rrsimeq.inc")).read(), re.M))["FS_phull"], 0)
+    for before in DEPART_AT:                # its hull kept, so no death sting)
+        p.mode("SYSTEM")
+        s.refresh()
+        p.wait_ticks(int(4 * rrsong.TICK_HZ), guest=30.0)   # (arrive, intercept over)
+        sc = p.block()["segs"]["SCENE"]
+        st = p.block()["segs"]["STATE"]
+        m.pause()                       # (the mailbox's SYSTEM brings an
+        m.write((st << 4) + fsph, struct.pack("<H", 0x7000))    # interception:
+        m.write((sc << 4) + K["RRSP"] + K["RRSP_STING"], bytes([K["RRSTG_HAIL"]]))
+        resume(m)
+        if before:
+            p.wait_ticks(before, guest=20.0)
+        p.mode("JUMP")
+        s.refresh()
+        p.wait_ticks(6, guest=20.0)
+        got = inv.get(s.song(), s.song())
+        p.wait_ticks(int(2 * rrsong.TICK_HZ), guest=30.0)
+        later = inv.get(s.song(), s.song())
+        print("rrsongguest: departure: a hail %2d periods before the jump: %s at its "
+              "start, %s 2 s on" % (before, got, later), flush=True)
+        want = 0xFF if spk else "jump"
+        if got != want or later != want:
+            fail("departure: a hail %d periods before the jump: %s, then %s - want %s"
+                 % (before, got, later, want))
+    p.mode("SETUP")
+    s.refresh()
+
+
 def modes(src, s):
     nums = song_nums()
     inv = {v: k for k, v in nums.items()}
@@ -489,7 +539,8 @@ def cost(src, s, songs, secs):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("parity", "modes", "cost", "all", "clock"))
+    ap.add_argument("what", choices=("parity", "modes", "cost", "all", "clock",
+                                       "departure"))
     ap.add_argument("-m", "--machine", default="os8088_5150_herc_sb_gla")
     ap.add_argument("-s", "--songs", default="")
     ap.add_argument("--secs", type=float, default=0.0)
@@ -516,6 +567,8 @@ def main(argv=None):
             parity(src, s, spk, a.songs.split(",") if a.songs else ["system"],
                    a.secs or 25.0, clock=0x8000 - int(a.before * rrsong.TICK_HZ))
             door(ui, s, spk)
+        if a.what == "departure":
+            departure(src, s, spk)
         if a.what in ("modes", "all") and not spk:
             modes(src, s)
         if a.what in ("cost", "all"):

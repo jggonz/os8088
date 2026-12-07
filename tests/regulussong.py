@@ -50,7 +50,13 @@ register pair for register pair, on an AdLib and on the speaker
     JAMMED) - each read off SND's control block (RRSNC_LAST, cleared before
     each key, RRSNC_NFX, the song) and the NAV block, logged step by step.
 
-`python3 tests/regulussong.py [parity] [clock] [cga] [adlib]` runs the host half and
+  * THE DEPARTURE (14.3): host, a hail then the jump at 0 to 90 periods -
+    `jump` six periods in and 2 s on, every offset (red arm: the jump
+    wanted as any mode change leaves `hail`); guest, rrsongguest's
+    `departure` on the AdLib - a hail poked into SCENE 0, 4, 18, 40 and
+    80 periods before the mailbox's JUMP, `jump` each time.
+
+`python3 tests/regulussong.py [parity] [clock] [departure] [cga] [adlib]` runs the host half and
 the guest legs named (all of them with none).
 
 The guest half IS rrsongguest's parity (a measurement tool, run here as a
@@ -155,6 +161,38 @@ def idle_host():
 
 
 CLOCK = (("os8088_5150_herc_sb_gla", "fm"), ("os8088_5150_cga_gla", "speaker"))
+
+
+def departure_host():
+    """THE DEPARTURE (14.3) on the host: `system` playing, a HAIL taken,
+    then the jump wanted 0 to 90 periods later - six periods into the jump
+    the song is `jump` at every offset, and 2 s on still `jump`. RED ARM:
+    the jump wanted as any other mode change (the sting plays to its end)
+    leaves `hail` at the offsets inside the sting"""
+    src = source()
+
+    def run(off, depart):
+        p = rrsong.Player(src)
+        p.play("system")
+        for _ in range(40):
+            p.service(1)
+        p.service(1, sting="hail")
+        for _ in range(off):
+            p.service(1)
+        p.service(1, want="jump", depart=depart)
+        out = []
+        for t in range(1, 80):
+            p.service(1)
+            if t in (6, 73):
+                out.append(p.song.name if p.song else None)
+        return out
+    bad = [off for off in range(91) if run(off, True) != ["jump", "jump"]]
+    check(not bad, "the departure: a hail then the jump at offsets %r does not play "
+          "jump" % bad)
+    red = [off for off in range(91) if run(off, False)[0] == "hail"]
+    check(len(red) >= 50, "RED ARM: without the departure's rule a hail is heard over "
+          "the jump at only %d offsets" % len(red))
+    return len(red)
 
 
 # --- NAV'S TONES -------------------------------------------------------------
@@ -481,6 +519,32 @@ def clock_guest():
                     print("regulussong: %s: %s" % (kind, ln[len("rrsongguest: "):]), flush=True)
 
 
+def departure_guest():
+    """rrsongguest's `departure` on the AdLib: a hail poked into SCENE at
+    0 to 80 periods before the mailbox's JUMP - `jump` each time"""
+    import rrsongguest as G
+    with tempfile.TemporaryDirectory() as farm:
+        os.symlink(os.path.dirname(os.path.abspath(os88build.at("build/rrsnd.lst"))),
+                   os.path.join(farm, "build"))
+        os.symlink(os.path.join(ROOT, "apps"), os.path.join(farm, "apps"))
+        G.ROOT = farm
+        G.FAILS[:] = []
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                rc = G.main(["departure", "-m", "os8088_5150_herc_sb_gla"])
+        except SystemExit as e:
+            rc = e.code
+        out = buf.getvalue()
+        n = len(re.findall(r"departure: a hail .*: jump at its start, jump 2 s on", out))
+        check(rc == 0 and n == len(G.DEPART_AT),
+              "rrsongguest departure rc %s, %d of %d offsets jump:\n%s"
+              % (rc, n, len(G.DEPART_AT), out[-1500:]))
+        for ln in out.split("\n"):
+            if ln.startswith("rrsongguest: departure"):
+                print("regulussong: %s" % ln[len("rrsongguest: "):], flush=True)
+
+
 def main():
     need(SYSIMG)
     need(GAMEIMG)
@@ -492,6 +556,9 @@ def main():
     print("regulussong: the long idle run, host: %d runs of ten minutes, every "
           "song and sting on both backends from three clocks, no finding; the "
           "red arm refused" % runs, flush=True)
+    nr = departure_host()
+    print("regulussong: the departure, host: a hail then the jump at 0-90 periods "
+          "plays jump each time; the red arm holds hail at %d offsets" % nr, flush=True)
     nav_host()
     print("regulussong: NAV's tones, host: SND's NAV block is rrnav's, the "
           "cues its RF_*, %d tones keyed 300 ms at most, lane loops; the red "
@@ -500,6 +567,8 @@ def main():
         guest()
     if not only or "clock" in only:
         clock_guest()
+    if not only or "departure" in only:
+        departure_guest()
     import os88marty as M
     import os88ui
     import rrprobe
