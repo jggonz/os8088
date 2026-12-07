@@ -53,7 +53,7 @@ typedef struct {
     uint8_t  vid_kind;      /* +12: VID_VGA(0)/HERC(1)/CGA(2)/EGA(3)/VESA(4) */
     uint8_t  vid_bpp;       /* +13: 1, 4, 8, or 16 */
     uint8_t  in_fsx;        /* +14: 1 if currently in FSXM_VGA13 bracket */
-    uint8_t  pad0;          /* +15 */
+    uint8_t  has_x87;       /* +15: 1 if OSAPI_CPU_INFO reported CPU_F_X87 */
     char     wad_name[32];  /* +16: discovered IWAD 8.3 name (NUL-terminated) */
 } os88_sysinfo_t;
 
@@ -89,6 +89,11 @@ typedef struct {
 } os88_present_t;
 
 void os88_libc_init(uint32_t heap_start, uint32_t heap_end);
+
+/* os88float.c (SPEC.md 141.3.1): pick the coprocessor or the integer path
+ * once, before any float operation; and %f's formatter for printf. */
+void os88_float_init(int have_x87);
+int  os88_fmt_double(char *buf, double x, int prec);
 void os88_log(const char *s);
 
 #endif /* OS88DOOM_H */

@@ -326,6 +326,10 @@ def capabilities():
     # named its parent.
     if os.access(os.path.join(ROOT, "build/cc/SmallerC/smlrcc"), os.X_OK):
         caps.add("cc")
+    # CLANG and objdump: the on-demand DOOM32.BIN's compiler (SPEC.md 141.3)
+    # and what reads its objects back. Not `cc` above, which is SmallerC
+    if shutil.which("clang") and shutil.which("objdump"):
+        caps.add("clang")
     # Pillow, for a row that WRITES a picture through it (pxsshots). Probed
     # by import rather than by name, because a missing module reached the
     # row as a traceback and a FAIL instead of a skip.
