@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""regulusfuel - Regulus Run's FUEL (the fuel wave F1; REGULUS-SPEC 13.3.2,
+17.8.1, 18.20.1, 19.18) on the emulated 5150 with CGA, a lone Hercules and
+an XT's VGA, a real run from NEW RUN in galaxy 0003 (whose home's two
+neighbours stock no jump fuel - every station there a pirate's):
+
+  0. NEW RUN 0003 (typed on the seed page, debug mode) starts DOCKED with
+     FULL tanks: the record's RRSH_JFUEL / RRSH_SFUEL the WREN's (30, 40)
+     and NAV's block the same, its capacities, NVF_FUEL, the home node;
+  1. LEAVE: the cockpit's fuel instruments are NAV's (RRSX_JFUEL, JCAP,
+     SFUEL, FUELF = rrnav.fuel_inst): 3 pips of 3, the bar full;
+  2. A SUBSPACE JUMP by the system map's J (the dangers calmed): the tank
+     at the arrival is the full one less rrship.sub_cost of the line;
+  3. NO SUB FUEL: the tank poked to 1, the map's J to a far non-station -
+     refused (mode AREA, the note NO SUB FUEL), the instruments' SLOW;
+  4. THE INTERIM GUARD: the map's J to a STATION with that 1 unit - taken,
+     the station reached, the tank 0 (F2's hook, nv_sdry, said SUB FUEL
+     EMPTY on the way);
+  5. REFUEL: the jump tank poked to 10, the STATION (the mailbox) on that
+     station, REFUEL: the record's subspace tank full and its jump tank full
+     where the station stocks (rrship.station_jstock) - LEAVE puts the
+     record's tanks into NAV's block (EVT_REFIT's twelve bytes);
+  6. NO JUMP FUEL: the jump tank poked to 5 and a gate's choice in the link
+     (RRSL_LANE): no lane, the note NO JUMP FUEL;
+  7. STRANDED: the jump tank poked to 10 (one lane) and the lane to a
+     neighbour with no jump fuel for sale: the lane spent at its entry, and
+     at the arrival NAV's NVF_STRAND - SHL ends the run: RESULT, STRANDED,
+     NO JUMP FUEL AT <node>, the slot written STRANDED (state 6).
+
+RFSHOTS=dir keeps the glass (the gauges falling, the refusals, the map's
+costs, the galaxy map's route fuel, the STRANDED page).
+
+    python3 tests/regulusfuel.py [--only cga|herc|vga]
+
+RED (by hand, run once on CGA while this was written): NAV's lane refusal's
+`jae .go` (after the lane's `sub`) made a `jmp` - step 6 takes the lane (the
+tank wraps to 251), step 7's lane spends nothing and its arrival strands
+nobody: three FAILs. The stranded test's own red arm is t_regulus_lanemod's
+(every station stocking).
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusdock as RD                                    # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulushold as RH                                    # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrship as R                                          # noqa: E402
+import rrsim as S                                           # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+FAILS = []
+GSEED = 0x0003
+NVO = S.nvb()
+
+
+def check(cond, msg):
+    print(("regulusfuel:   ok   " if cond else "regulusfuel: FAIL ") + msg, flush=True)
+    if not cond:
+        FAILS.append(msg)
+    return cond
+
+
+def shot(m, tag, name):
+    RG.RF.shot(m, tag, name)
+
+
+def nv_poke(m, p, field, v):
+    RG.state_poke(m, p, K["RRST_NAV"] + NVO[field], bytes([v]))
+
+
+def fuelx(m, p):
+    """RRSX_JFUEL, JCAP, SFUEL, FUELF as the last frame left them"""
+    return tuple(m.read((p.block()["segs"]["SCENE"] << 4) + K["RRSX"] + K["RRSX_JFUEL"], 4))
+
+
+def map_jump_go(m, p, tag, sy, gi):
+    """The system map's J to POI gi: back in flight, the tick taken (no
+    wait for an arrival) -> the NAV block a few ticks on"""
+    M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    nv = NK.nav_now(m, p)
+    s0 = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    NK.key(p, "KeyM", "M: the system map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(4)
+    for _ in range((gi - s0) % len(sy["pois"])):
+        NK.key(p, "ArrowDown", "Down: toward %d" % gi)
+    p.wait_ticks(4)
+    shot(m, tag, "map-to-%d" % gi)
+    NK.key(p, "KeyJ", "J: engage")
+    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+    p.wait_ticks(3)
+    return NK.nav_now(m, p)
+
+
+def new_run_typed(m, p, SH, tag):
+    RG.title_new(m, p, SH, tag, "before NEW RUN")
+    RG.nr_pages(m, p, "NEW RUN (the first choice)")
+    p.wait_ticks(2)
+    for k in ("Digit0", "Digit0", "Digit0", "Digit3"):
+        NK.key(p, k, "the seed's digit %s" % k)
+    p.wait_ticks(2)
+    NK.key(p, "Enter", "NEW RUN %04X -> fly" % GSEED)
+    return RG.fly_run(m, p, tag, GSEED, None, True) is not None
+
+
+def one(tag, machine):
+    SP, SH = RG._maps()
+    nf = len(FAILS)
+    lst = RH.Lst()
+    sel = lst.bss("st_sel")
+    g = G.galaxy(GSEED)
+    home = g["home"]
+    sy = G.generate(G.node_context(g, home))
+    pois = sy["pois"]
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        # 0. NEW RUN 0003, docked, full tanks
+        if not new_run_typed(m, p, SH, tag):
+            return
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(6)
+        rb = RG.run_block(m, p)
+        sh = R.run_ship(rb)
+        nv = NK.nav_now(m, p)
+        jt, stk = R.jtank_of(R.WREN), R.stank_of(R.WREN)
+        check((sh["jfuel"], sh["sfuel"]) == (jt, stk) and (nv.jfuel, nv.sfuel, nv.jcap, nv.scap)
+              == (jt, stk, jt, stk) and nv.flags & N.NVF_FUEL and nv.hnode == home,
+              "%s: NEW RUN %04X: the record's tanks %d/%d and NAV's %d/%d of %d/%d, flags %02X, "
+              "home %d (want WREN's %d/%d full, NVF_FUEL, %d)"
+              % (tag, GSEED, sh["jfuel"], sh["sfuel"], nv.jfuel, nv.sfuel, nv.jcap, nv.scap,
+                 nv.flags, nv.hnode, jt, stk, home))
+        shot(m, tag, "f0-docked-full")
+        # 1. LEAVE: the instruments are NAV's
+        RD.leave(m, p, tag, "the docked start")
+        p.wait_ticks(20)
+        st, nv, d, raw = NK.whole(m, p)
+        st.nav = bytearray(raw[K["RRST_NAV"]:K["RRST_NAV"] + NVO["SIZE"]])
+        check(fuelx(m, p) == N.fuel_inst(st, sy) == (3, 3, 255, 0),
+              "%s: launched: the fuel instruments %r (rrnav.fuel_inst %r; want 3 of 3 lanes, "
+              "the bar full, no LOW state)" % (tag, fuelx(m, p), N.fuel_inst(st, sy)))
+        shot(m, tag, "f1-launched-full")
+        # 2. a subspace jump spends
+        RG.calm(m, p, sy)
+        here = nv.here
+        P = N.ppos(pois[here])
+        cost = lambda i: R.sub_cost(N.stop_point(sy, P, i)[1])     # noqa: E731
+        cands = [i for i, q in enumerate(pois) if i != here and q["kind"] != N.K_STATION
+                 and not N.is_body(q) and cost(i) <= stk]
+        far = max(cands, key=cost) if cands else None
+        if check(far is not None, "%s: a local non-station POI in reach" % tag):
+            c = cost(far)
+            nv = map_jump_go(m, p, tag, sy, far)
+            M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA
+                    and NK.nav_now(mm, p).here == far, "the jump to %d" % far, guest=60.0)
+            p.wait_ticks(10)
+            nv = NK.nav_now(m, p)
+            check(nv.sfuel == stk - c and nv.jfuel == jt,
+                  "%s: the jump to %s (%d su): the subspace tank %d (want %d - sub_cost %d = %d)"
+                  % (tag, pois[far]["name"], N.stop_point(sy, P, far)[1], nv.sfuel, stk, c,
+                     stk - c))
+            shot(m, tag, "f2-jumped-spent")
+            here, P = far, N.ppos(pois[far])
+        # 3. NO SUB FUEL
+        tgt = max((i for i, q in enumerate(pois) if i != here and q["kind"] != N.K_STATION),
+                  key=lambda i: R.sub_cost(N.stop_point(sy, P, i)[1]))
+        short = R.sub_cost(N.stop_point(sy, P, tgt)[1]) - 1     # (one short: the bar
+        nv_poke(m, p, "SFUEL", short)                           # still long enough to see)
+        NK.key(p, "KeyG", "G: the galaxy map (the route's fuel)")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the galaxy map", 20.0)
+            p.wait_ticks(4)
+            NK.key(p, "ArrowRight", "a node")
+            p.wait_ticks(4)
+            shot(m, tag, "f3-galaxy-map")
+            NK.key(p, "KeyG", "G: back")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        except M.MartyError:
+            check(False, "%s: the galaxy map" % tag)
+        nv = map_jump_go(m, p, tag, sy, tgt)
+        p.wait_ticks(4)
+        try:                            # (RRFU_SLOW is the FRAME's: the next
+            M.until(m, lambda mm: fuelx(mm, p)[3] & 2, "SLOW", guest=2.0)   # one's)
+        except M.MartyError:
+            pass
+        nt = RG.note(m, p)
+        nv = NK.nav_now(m, p)
+        fx = fuelx(m, p)
+        check(nv.mode == N.NM_AREA and nv.here == here and b"NO SUB FUEL" in nt and fx[3] & 2,
+              "%s: J to %s on a tank one short (it costs %d): NAV mode %d here %d, the note %r, "
+              "FUELF %02X (want AREA, refused NO SUB FUEL, RRFU_SLOW)"
+              % (tag, pois[tgt]["name"], R.sub_cost(N.stop_point(sy, P, tgt)[1]), nv.mode,
+                 nv.here, nt, fx[3]))
+        p.wait_ticks(3)
+        shot(m, tag, "f3-no-sub-fuel")
+        # 4. the interim guard: to a station on that one unit
+        stn = next(i for i, q in enumerate(pois) if q["kind"] == N.K_STATION and i != here)
+        nv_poke(m, p, "SFUEL", 1)
+        nv = map_jump_go(m, p, tag, sy, stn)
+        try:
+            M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA
+                    and NK.nav_now(mm, p).here == stn, "the jump to the station", guest=60.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(10)
+        nv = NK.nav_now(m, p)
+        check(nv.here == stn and nv.sfuel == 0,
+              "%s: J to the station %s on a tank of 1: here %d, the tank %d (want %d, 0: the "
+              "interim guard lets it through, dry)" % (tag, pois[stn]["name"], nv.here,
+                                                        nv.sfuel, stn))
+        shot(m, tag, "f4-station-dry")
+        # 5. REFUEL at that station
+        nv_poke(m, p, "JFUEL", 10)
+        p.wait_ticks(2)
+        sc = p.block()["segs"]["SCENE"] << 4
+        m.write(sc + K["RRSL"] + K["RRSL_STN"], bytes([stn + 1]))
+        m.write(sc + K["RRSL"] + K["RRSL_HOLD"], b"\x02")
+        p.command("mode", K["RRMO_STATION"])
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "STATION (the mailbox)", 20.0)
+        p.wait_ticks(6)
+        seg = p.block()["slots"]["M4"][0]
+        while m.read((seg << 4) + sel, 1)[0] < R.M_REFUEL:
+            RD.stn_key(p, "ArrowDown", "to REFUEL")
+        while m.read((seg << 4) + sel, 1)[0] > R.M_REFUEL:
+            RD.stn_key(p, "ArrowUp", "to REFUEL")
+        shot(m, tag, "f5-station-menu")
+        RD.stn_key(p, "Enter", "REFUEL")
+        p.wait_ticks(4)
+        shot(m, tag, "f5-refueled")
+        rb = RG.run_block(m, p)
+        sh = R.run_ship(rb)
+        q = pois[stn]
+        first = next(i for i, x in enumerate(pois) if x["kind"] == N.K_STATION)
+        stocks = R.station_jstock(sy["seed"], stn, sy.get("tier", 0), q["model"], q["faction"],
+                                  stn == first)     # (the home's first: always)
+        check(sh["sfuel"] == stk and sh["jfuel"] == (jt if stocks else 10),
+              "%s: REFUEL at %s (%s): the record's tanks %d/%d (want %d/%d)"
+              % (tag, q["name"], "stocks jump fuel" if stocks else "SUB ONLY", sh["jfuel"],
+                 sh["sfuel"], jt if stocks else 10, stk))
+        RD.leave(m, p, tag, "after REFUEL")
+        p.wait_ticks(4)
+        nv = NK.nav_now(m, p)
+        check((nv.jfuel, nv.sfuel) == (sh["jfuel"], sh["sfuel"]),
+              "%s: LEAVE after REFUEL: NAV's tanks %d/%d (want the record's %d/%d)"
+              % (tag, nv.jfuel, nv.sfuel, sh["jfuel"], sh["sfuel"]))
+        shot(m, tag, "f5-launched-refueled")
+        # 6. NO JUMP FUEL
+        nb = g["nodes"][home]["nb"]
+        to = next((j for j in nb if not R.sys_stocks(G.system_bytes(G.generate(
+            G.node_context(g, j))), False)), nb[0])
+        nv_poke(m, p, "JFUEL", 5)
+        p.wait_ticks(2)
+        sc = p.block()["segs"]["SCENE"] << 4
+        m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([to + 1]))
+        p.wait_ticks(6)
+        nv = NK.nav_now(m, p)
+        nt = RG.note(m, p)
+        check(nv.mode == N.NM_AREA and nv.llen == 0 and nv.jfuel == 5 and b"NO JUMP FUEL" in nt,
+              "%s: a lane on a jump tank of 5: NAV mode %d, llen %d, the tank %d, the note %r "
+              "(want AREA, none, 5, NO JUMP FUEL)" % (tag, nv.mode, nv.llen, nv.jfuel, nt))
+        p.wait_ticks(3)
+        shot(m, tag, "f6-no-jump-fuel")
+        # 7. STRANDED
+        nv_poke(m, p, "JFUEL", 10)
+        p.wait_ticks(2)
+        m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([to + 1]))
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+        except M.MartyError:
+            pass
+        nv = NK.nav_now(m, p)
+        check(nv.mode == N.NM_LANE and nv.jfuel == 0,
+              "%s: the last lane: NAV mode %d, the jump tank %d (want LANE, 0: spent at the "
+              "entry)" % (tag, nv.mode, nv.jfuel))
+        shot(m, tag, "f7-last-lane")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT: STRANDED", 60.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(60)
+        d = p.block()
+        nv = NK.nav_now(m, p)
+        why, rec = RG.rrec(p)
+        name = g["nodes"][to]["name"]
+        stt = rec[K["RRRS_STATE"]]
+        check(d["mode"] == K["RRMO_RESULT"] and nv.flags & N.NVF_STRAND and stt == R.SS_STRANDED,
+              "%s: the arrival at %s with no jump fuel for sale: mode %d, NAV flags %02X, the "
+              "slot's state %d (want RESULT, NVF_STRAND, STRANDED %d)"
+              % (tag, name, d["mode"], nv.flags, stt, R.SS_STRANDED))
+        shot(m, tag, "f8-stranded")
+    if len(FAILS) == nf:
+        print("regulusfuel: %s: full tanks at NEW RUN, NAV's instruments, a jump spent, NO SUB "
+              "FUEL, the station's guard, REFUEL and its launch, NO JUMP FUEL, STRANDED" % tag,
+              flush=True)
+
+
+def main():
+    need(RG.RF.SYSIMG, RG.RF.GAMEIMG)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    for tag, machine in RG.MACHINES:
+        if only and tag != only:
+            continue
+        one(tag, machine)
+    if FAILS:
+        print("regulusfuel: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusfuel: ok")
+
+
+if __name__ == "__main__":
+    main()

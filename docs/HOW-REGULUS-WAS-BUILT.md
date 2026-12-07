@@ -4401,6 +4401,82 @@ same row is green on CGA, Hercules and VGA with the fix.
 **Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
 the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
 
+## Fuel, wave F1: two tanks and a way to lose (`RR_ABI` 77, 2026-12-07)
+
+**The story.** The owner: *"No hold space for fuel (subspace fuel by distance
+or jump fuel by lane jumps). Though we can have tank caps"* - and *"jump
+fuel game over when none available"*: an expected way to lose an early run
+or two, until CROWNS buy a bigger tank. F1 is the half before shops: the
+two tanks, what each trip costs, the refusals, STRANDED, and the gauges
+that had sat full since the cockpit wave.
+
+**Decisions.**
+- The tanks are NAV's simulation state (seven bytes at the end of the NAV
+  block), not the record's: NAV's tick spends them, so the recordings and
+  the CRC must see them. The record stays the truth at rest - the save
+  and the dock copy the block into it, the launch copies it back and
+  records that as two more bytes of `EVT_REFIT` (a second event for two
+  bytes would have cost SHL's F9 a translation case; `EVT_FUEL` is kept
+  for F2's tanker, a purchase in space).
+- Only a RUN's flight counts (`NVF_FUEL`): KESTREL, SETUP's systems and the
+  Skirmish start states did not move a byte, so their recordings replay as
+  before apart from the version.
+- The stocking rule was already STN's (the station record's fifth draw),
+  so STRANDED uses that draw too, as source shared by NAV and SCR
+  (`rrfuel.inc`) - no GENVER move, and the station that sells you jump fuel
+  is the one the map and the scan say does. The home's first station, which
+  always stocks, needed the home node in NAV's block (`hnode`): a replay
+  must decide STRANDED without the RUN block.
+- The interim guard (plan 12.8, Q-F5) is literal: a J past the tank is
+  refused unless the destination is a station; a station jump spends to 0
+  and arrives. The place the tank runs dry is one routine, `nv_sdry`, which
+  F1 uses for a note and F2 will make the roll.
+- LOW states without blinking: a `!` after the pips (one cell, its own bit
+  in the instrument's key) and the SUB bar drawn as a reverse speed is (the
+  sign in the bar's key) - each redraws once on a change and costs nothing
+  while nothing changes. The selection's cost is remembered against the
+  POI and the place, so a parked ship's frame pays a compare.
+
+**Discoveries.** `fu_stock`'s first draft multiplied with DX live - the
+home flag in DL - so every station after the first read as stocked; the
+unicorn lane test parted on its first stranding galaxy, and the fix was a
+`push dx`. The private build tree had not rebuilt NAV for it either: the
+new include was not in the Makefile's prerequisites (now it is, for NAV and
+SCR). The selfcheck's red arm for the lane rule patched `__main__`'s globals
+while `rrgal.Run` ticked the imported module - a red arm that could not go
+red until it patched the module the run uses.
+
+**Measured (host, BOT, NOT A PERSON).** `rrgal.py economy -n 300`: a ship
+with the starter 500 CR, no income, buying both tanks full wherever it
+can, flying the shortest way to REGULUS (or wandering), over galaxies
+1-300:
+
+| class | to REGULUS: lanes mean (p10-p90) | reached / STRANDED / out of credits | wandering: lanes mean (median) |
+|---|---|---|---|
+| WREN | 6.9 (3-9) | 111 / 143 / 46 | 7.3 (8) |
+| KITE | 6.7 (3-8) | 81 / 132 / 87 | 7.0 (8) |
+| CORSAIR | 7.5 (5-9) | 152 / 81 / 67 | 7.9 (8) |
+| PILGRIM | 8.4 (7-10) | 254 / 13 / 33 | 9.7 (10) |
+| ATLAS | 8.7 (7-10) | 284 / 1 / 15 | 11.3 (11) |
+| LANTERN | 8.3 (7-10) | 234 / 34 / 32 | 9.2 (10) |
+| MAGPIE | 8.2 (7-9) | 220 / 34 / 46 | 8.8 (9) |
+
+A WREN is stranded in 48% of galaxies on the way to REGULUS, 31 of 300
+within its first three lanes (a WREN's whole tank); with 0 CR it flies 2.8
+lanes on average. About 350-450 CR of the 500 go on fuel. Fights, loot and
+trade - the income a person has and this bot does not - are the balance
+pass's.
+
+**Bytes** (image, against `dcd0031b5`): NAV +701 (+20 bss), SCR +750, SHL
++158, STN +63, VID +42 on each of the three, the spine +7; the launch claim
+289 -> 292 KB of 454; the 360KB disk 187 -> 188 clusters of 354.
+
+**Tested**: the units (`t_regulus_navmod`, `lanemod`, `galmap`, `sim`, `stn`,
+`nav`, `ship`, `save`, `gal`, `genmod`), the selfchecks, the regenerated
+recordings and `fuel-0003-s1`; the MartyPC row `regulus-fuel` on CGA,
+Hercules and VGA, with `regulus-gal-map` and `regulus-lane` (their flights
+changed: the map's row refills the WREN's tank before each passage).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

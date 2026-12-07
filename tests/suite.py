@@ -4498,6 +4498,19 @@ SOAK = [
         "rrship.derive_ship's; CONTINUE: the derived ship again",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-fuel", "soak", py("tests/regulusfuel.py"), 150.0,
+        "REGULUS-SPEC 13.3.2, 17.8.1, 18.20.1, 19.18 (the fuel wave F1, RR_ABI 77): "
+        "a real run, NEW RUN 0003 typed, on the 5150's CGA, its lone Hercules and "
+        "the XT's VGA - NEW RUN's record and NAV's block with the WREN's FULL tanks "
+        "(NVF_FUEL, the home node), the cockpit's fuel instruments rrnav.fuel_inst's, "
+        "a subspace jump spending rrship.sub_cost, NO SUB FUEL past the tank (and "
+        "RRFU_SLOW), the interim guard taking a dry tank to a station, REFUEL and "
+        "the launch putting the record's tanks into NAV's block, NO JUMP FUEL, and "
+        "the last lane spent at its entry and STRANDED at the arrival: RESULT, the "
+        "slot written STRANDED (6). Red, by hand: the lane refusal's jae made a "
+        "jmp - three FAILs (the lane taken, nothing spent, nobody stranded)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,
         "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
         "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "

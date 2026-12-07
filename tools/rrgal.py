@@ -1749,6 +1749,112 @@ def run_lanes(gseed=0x2A17, nlanes=3, seed=1, gap=150, quiet=False):
     return r
 
 
+def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
+    """THE FUEL ECONOMY of one galaxy, on the host (F1; the owner's first
+    balance question): a ship of class `cls` with `credits` (and cargo it
+    could sell for `cargo_cr`) leaves home and flies toward REGULUS by the
+    shortest way (policy 'regulus'; 'wander': the first unvisited
+    neighbour), every lane LANE_FUEL. In each system it flies arrival gate
+    -> (a station that stocks jump fuel, when the tank is short of full
+    and one does) -> the next lane's gate, each leg's subspace cost
+    rrship.sub_cost of the line (no detours, no fights, no income: a BOT,
+    NOT A PERSON); at a station it buys the jump tank full (at the
+    station's price level) and the subspace tank full, as far as the
+    credits go. A leg past the subspace tank is taken only to a station
+    (the interim guard), else the run is SUB-STUCK. -> dict(lanes, end:
+    'regulus' | 'stranded' | 'broke' | 'substuck', spent, systems)"""
+    import rrship as SH_
+    g = galaxy(gseed)
+    at, prev = g['home'], None
+    jf, sf = SH_.jtank_of(cls), SH_.stank_of(cls)
+    cr = credits + cargo_cr
+    lanes, spent, seen = 0, 0, {at}
+    dist = hops(g, g['regulus'])
+    while True:
+        sy = generate(node_context(g, at))
+        rec = system_bytes(sy)
+        pois = sy['pois']
+        home = at == g['home']
+        if at == g['regulus'] and policy == 'regulus':
+            return dict(lanes=lanes, end='regulus', spent=spent, systems=len(seen))
+        if lanes >= 200:
+            return dict(lanes=lanes, end='200 lanes', spent=spent, systems=len(seen))
+        if jf < SH_.LANE_FUEL and not SH_.sys_stocks(rec, home):
+            return dict(lanes=lanes, end='stranded', spent=spent, systems=len(seen))
+        nb = g['nodes'][at]['nb']
+        if policy == 'regulus':
+            nxt = min(nb, key=lambda j: (dist[j], j))
+        else:
+            nxt = next((j for j in nb if j not in seen), nb[0])
+        gates = {gate_node(g, at, p['name']): i for i, p in enumerate(pois) if p['kind'] == N.K_GATE}
+        if prev is None:
+            start = next(i for i, p in enumerate(pois) if p['kind'] == N.K_STATION)
+        else:
+            start = gates[prev]
+        out = gates[nxt]
+        stocking = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION and
+                    SH_.station_jstock(sy['seed'], i, sy.get('tier', 0), p['model'], p['faction'],
+                                       home and i == next(k for k, q in enumerate(pois)
+                                                          if q['kind'] == N.K_STATION))]
+        stations = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
+
+        def leg(a, b):
+            return SH_.sub_cost(N.stop_point(sy, N.ppos(pois[a]), b)[1])
+        here = start
+        want_j = jf < SH_.jtank_of(cls)
+        stop = None
+        if want_j and stocking:
+            stop = min(stocking, key=lambda i: leg(here, i))
+        elif sf < leg(here, out) and stations:
+            stop = min(stations, key=lambda i: leg(here, i))
+        if stop is not None and stop != here:
+            sf = max(0, sf - leg(here, stop))       # (to a station: always let through)
+            here = stop
+        if here in stations:
+            st = SH_.station_rec(sy['seed'], here, sy.get('tier', 0), pois[here]['model'],
+                                 pois[here]['faction'], home and here == stations[0])
+            if not st['svc'] & SH_.SVC_JFUEL:
+                pj = SH_.price(st, SH_.FUEL['price_j'])
+                buy = min(SH_.jtank_of(cls) - jf, cr // pj)
+                jf += buy
+                cr -= buy * pj
+                spent += buy * pj
+            ps = SH_.price(st, SH_.FUEL['price_s'])
+            buy = min(SH_.stank_of(cls) - sf, cr // ps)
+            sf += buy
+            cr -= buy * ps
+            spent += buy * ps
+        c = leg(here, out)
+        if sf < c:
+            return dict(lanes=lanes, end='substuck', spent=spent, systems=len(seen))
+        sf -= c
+        if jf < SH_.LANE_FUEL:
+            return dict(lanes=lanes, end='broke' if stocking else 'stranded', spent=spent,
+                        systems=len(seen))
+        jf -= SH_.LANE_FUEL
+        lanes += 1
+        prev, at = at, nxt
+        seen.add(at)
+
+
+def economy_table(seeds=300, classes=(0,), credits=500, policy='regulus'):
+    """fuel_economy over galaxies 1..seeds -> rows per class: the lanes
+    flown before fuel decides the run (mean, median, 10th and 90th
+    percentiles), how the runs ended, and the credits spent on fuel."""
+    import rrship as SH_
+    rows = []
+    for k in classes:
+        rs = [fuel_economy(s, k, credits, policy=policy) for s in range(1, seeds + 1)]
+        ls = sorted(r['lanes'] for r in rs)
+        ends = {}
+        for r in rs:
+            ends[r['end']] = ends.get(r['end'], 0) + 1
+        rows.append(dict(cls=SH_.CLASS_NAMES[k], n=len(rs), mean=sum(ls) / len(ls),
+                         median=ls[len(ls) // 2], p10=ls[len(ls) // 10], p90=ls[len(ls) * 9 // 10],
+                         ends=ends, spent=sum(r['spent'] for r in rs) / len(rs)))
+    return rows
+
+
 def run_fuel(gseed=3, seed=1, quiet=True, red=None):
     """THE FUEL RUN (F1, REGULUS-SPEC 17.8.1, 18.20.1) - every rule in one
     recording (tests/regulus/fuel-SEED-sN.rrc): a run that starts with ONE
@@ -3124,6 +3230,12 @@ def main():
         dump_galaxy(gx)
     elif a.cmd == 'stats':
         stats(a.seeds)
+    elif a.cmd == 'economy':        # (F1) the fuel economy: -n galaxies, `arg` the policy
+        import rrship as SH_
+        for r in economy_table(a.n, range(SH_.CLASS_N), policy=a.arg or 'regulus'):
+            print('%-8s %d runs: lanes mean %.1f median %d (p10 %d, p90 %d); ends %s; %.0f CR on fuel'
+                  % (r['cls'], r['n'], r['mean'], r['median'], r['p10'], r['p90'],
+                     ', '.join('%s %d' % kv for kv in sorted(r['ends'].items())), r['spent']))
     elif a.cmd == 'galaxy':
         dump_galaxy(galaxy(int(a.arg, 0)))
     elif a.cmd == 'lane':

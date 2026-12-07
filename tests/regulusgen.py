@@ -1411,11 +1411,26 @@ def calm(m, p, sy):
     state_poke(m, p, K["RRST_SYS"], G.system_bytes(c))
 
 
+def fuel_full(m, sa):
+    """(F1, RR_SIMVER 35) a run's TANKS full (the guest paused, STATE at the
+    linear `sa`): a WREN's hold three lanes and some forty units of
+    subspace, and the rows that are not about fuel fly more - so no lane
+    and no jump of theirs is refused for it (regulusfuel is fuel's row)"""
+    nvo, o = sa + K["RRST_NAV"], S.nvb()
+    if m.read(nvo + o["FLAGS"], 1)[0] & N.NVF_FUEL:
+        m.write(nvo + o["JFUEL"], m.read(nvo + o["JCAP"], 2))   # (jcap, scap: both)
+
+
 def map_jump(m, p, tag, sy, gi):
     """The system map's J to POI gi, flown until NAV is in AREA there"""
     SYSM, MAP = K["RRMO_SYSTEM"], K["RRMO_MAP"]
     M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
             == N.NM_AREA, "the drive to charge", guest=20.0)
+    m.pause()
+    try:
+        fuel_full(m, p.block()["segs"]["STATE"] << 4)
+    finally:
+        m.run()
     nv = NK.nav_now(m, p)
     s0 = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
     NK.key(p, "KeyM", "M: the system map")
@@ -1474,6 +1489,7 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
         m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(GW[0] + GW[1] + GW[2])))
         m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, GL[0], 0, GL[1], 0, GL[2]))
         m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
+        fuel_full(m, sa)
     finally:
         m.run()
     d0, c0 = p.block(), int(m.status().get("cycles", 0))
@@ -1636,7 +1652,9 @@ def map_one(tag, machine, full=False):
         while e[k]:
             k += 1
         page = e[k + 1].decode("latin-1")
-        wtxt = G.gate_dock_text(g, at, sy["pois"][gi]["name"])
+        nv0 = NK.nav_now(m, p)          # (F1: a run's page says the lane's fuel)
+        wtxt = G.gate_dock_text(g, at, sy["pois"][gi]["name"],
+                                nv0.jfuel if nv0.flags & N.NVF_FUEL else None)
         check(p.block()["mode"] == DOCK and page == wtxt,
               "%s: the gate's Enter: mode %d, the page %r (want DOCK, %r)"
               % (tag, p.block()["mode"], page, wtxt))

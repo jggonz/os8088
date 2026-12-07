@@ -6353,7 +6353,8 @@ instrument (the console form leaves the message line's rows alone), so they
 are looked at by the round robin; VID's instrument caches grew to 26
 (`RP_MAXINST`, 64 bytes of bss a page).
 
-**The contract the fuel wave fills in.** Until F1 (the weapons plan 12.2,
+**The contract the fuel wave fills in** (*filled: F1, `RR_ABI` 77 - see
+the end of this section*). Until F1 (the weapons plan 12.2,
 11/12's wave table) nothing spends fuel, so FLT's FRAME writes FULL tanks
 every frame - `RRSX_JFUEL` = `RRSX_JCAP` = the class's planned jump tank in
 lanes (`rrship.JTANK` / `LANE_FUEL`: WREN 3, KITE 3, CORSAIR 4, MASTIFF 4,
@@ -6371,8 +6372,25 @@ the cells are the instrument's units.
 | `RRFU_JLOW` 1 | jump fuel for one lane or none: the next lane is the LAST (12.2's `LAST LANE`) |
 | `RRFU_SLOW` 2 | subspace fuel short of the SELECTED jump |
 
-Blinking (or an ink change) on a LOW state is not built; when it is, the
-bit joins `TS_JUMP`'s key and the bar's, so a change redraws them.
+**Built (F1, `RR_ABI` 77).** In a RUN's flight (the NAV block's
+`NVF_FUEL`, 17.8.1) NAV's FRAME (`nv_fuel`, after `nv_gauge`, in the
+SYSTEM, JUMP and LANE rows) writes the four cells over FLT's full ones,
+exactly `rrnav.fuel_inst`: `RRSX_JFUEL` = `jfuel` / `LANE_FUEL`,
+`RRSX_JCAP` = `jcap` / `LANE_FUEL`, `RRSX_SFUEL` = `sfuel` x 255 / `scap`,
+and `RRSX_FUELF` - `RRFU_JLOW` when `jfuel` < 2 lanes (one lane or none:
+the next lane is the last), `RRFU_SLOW` when, in an AREA, the tank is short
+of the SELECTED jump (a station's too). The selection's cost is
+`nv_fcost`'s, remembered against (the POI, P): `nv_stop` on the block's P0,
+Ps and jn put back, so a frame moves no block byte and a frame whose
+selection and place did not change pays a compare. Out of a run nothing
+moved: FLT's full tanks stand. **The LOW states are drawn**, inside the
+instruments' change rule: `RRFU_JLOW` is bit 7 of `TS_JUMP`'s key and a
+`'!'` in the cell after the last pip (when the field has one: 12 cells,
+a WREN's 3 pips - `rrpanel.pips_cells`); `RRFU_SLOW` draws the SUB bar as a
+REVERSE speed is drawn, in the pattern after the bar's fill (the value's
+sign in the bar's key - `vid_kbar`), so either change redraws its
+instrument once and nothing else. No blink: nothing moves while nothing
+changes.
 
 ### 13.3.3 The fuel instruments' reserved alternative: the console's outer strips
 
@@ -8659,7 +8677,7 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | offset | field | |
 |---|---|---|
 | 0 | db mode | `NM_AREA` 0 (flying in an area), `NM_SPOOL` 1, `NM_JUMP` 2, `NM_DROP` 3 |
-| 1 | db flags | `NVF_OVERLAY` 1, `NVF_CONTACT` 2 (an enemy in contact), `NVF_OFFER` 4 (an interaction on offer), `NVF_LONG` 8 (the long spool), `NVF_START` 16 (the flight's first tick: the nose turned onto here's parent), `NVF_TAB` 32 (Tab's latch, 17.6) |
+| 1 | db flags | `NVF_OVERLAY` 1, `NVF_CONTACT` 2 (an enemy in contact), `NVF_OFFER` 4 (an interaction on offer), `NVF_LONG` 8 (the long spool), `NVF_START` 16 (the flight's first tick: the nose turned onto here's parent), `NVF_TAB` 32 (Tab's latch, 17.6), `NVF_FUEL` 64 (F1: the tanks count - a run's flight), `NVF_STRAND` 128 (F1: the run is STRANDED, 18.20.1) |
 | 2 | db keys | last tick's bits 10, 12-14 (the word's high byte & 74h) |
 | 3, 4, 5 | db sel, here, dest | POIs; 0FFh none (`here`: open space) |
 | 6, 7 | db sweep, grace | the round robin's next POI; decision points still to skip |
@@ -8671,6 +8689,7 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 36 | 4 x 10 | an item: db POI, db kind, dw tangent, 3 x dw its (nudged) direction |
 | 76 | 11 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu, db pilot (`RR_SIMVER` 24, 12.8.1; 10 bytes before) |
 | 87 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed (86 before `RR_SIMVER` 24; `lane`, `llen` follow it, 119 and 120) |
+| 121 | 7 db | (`RR_SIMVER` 35, F1: 17.8.1) `jfuel`, `sfuel` - the two TANKS; `jcap`, `scap` - their capacities; `scost`, `s0` - the jump under way's subspace cost and the tank at its J; `hnode` - the run's home node. The block is 128 bytes |
 
 **What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
 12.8 is the table and the rules):
@@ -8861,6 +8880,70 @@ spool); inside it, or within `JAM_T` of a hit, `DRIVE JAMMED`. Section 12's
 contact-lost rule still ends an encounter on its own. The numbers are
 tunables on purpose: ships and AI will be tuned so that escape is possible
 in some situations and not in others.
+
+### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
+
+The owner's design (the weapons plan 12.2): TWO fuels in two tanks, no hold
+space and no mass ("weight is cargo only"). JUMP fuel is spent by lanes
+(18.20.1); SUBSPACE fuel by the distance flown in subspace inside a
+system. **Every number is `rrship.FUEL`'s, one table, the owner's to tune**:
+`lane` 10, the tanks by class `jtank` (WREN 30, KITE 30, CORSAIR 40, MASTIFF
+40, PILGRIM 60, ATLAS 80, LANTERN 50, MAGPIE 50) and `stank` (40, 30, 40,
+40, 60, 80, 60, 50), `jcrown` 10 a CROWNS level and `jlevels` 4 (the
+capacity is `rrship.jtank_of(class, level)` / `stank_of`; level 0 until
+the meta-store), `sub_sh` 11 and `sub_add` 1 (a jump's cost), `price_j` 5
+and `price_s` 2 CR, the stocking odds `jstock` (224, 224, 176, 176, 128,
+128, 80, 80 by tier).
+
+**The tanks are NAV's state** (17.7: the block's bytes 121-127, in the CRC
+and every start state). In a RUN's flight (`RRSNF_RUN`, the block's 'RN')
+`nv_reinit`'s `nv_tanks` sets `NVF_FUEL`, the capacities by class
+(`nv_ftank`), the home node, and the fuel the SHIP RECORD's (`RRSH_JFUEL`
+19, `RRSH_SFUEL` 38: set and of this class) at most the capacity - else
+FULL: a new run starts docked with full tanks. The record is the truth at
+rest: SHL's `sh_ship` writes the block's tanks into it at every save, STN's
+`st_dock` at the dock (REFUEL buys into the record, 19.18.4), and STN's
+LEAVE puts the record's back into the block (each at most its capacity)
+and records them as `EVT_REFIT`'s two last bytes (19.18.6). Outside a run
+the block's tanks are 0, `NVF_FUEL` is off and nothing in this section
+happens - KESTREL, SETUP's systems and the Skirmish fly as before.
+
+**A jump's cost** is `rrship.sub_cost(run)` = `(run >> 11) + 1` units (at
+most 255), `run` the line's length to its stop point (17.8): about 16
+across a system, 1 to 3 a hop. At J, after 17.8's refusals, NAV writes
+dest, P0, Ps and jn as the engage does, then (`sub_engage`, the guest's
+`nv_engage`): **short of the cost the J is REFUSED, `NO SUB FUEL`**, and the
+spool does not start (dest, P0, Ps and jn stay as written; nothing reads
+them in AREA) - **except TO A STATION**, the interim guard of the weapons
+plan 12.8 (Q-F5): an empty or short tank still reaches a station of the
+system, so a run cannot soft-lock in a system it can buy fuel in. Taken,
+the block's `scost` is the cost and `s0` the tank.
+
+**The spend** (`sub_spend`, `nv_spend`): every jump tick before its
+decision point, the tank is `s0` less `(scost x (f >> 1)) >> 15` (`f` the
+ease's value, as P's), never under 0, and all of the cost at the arrival.
+An abort or an interception leaves the share spent so far. **F2's hook**:
+the tank reaching 0 short of the arrival (or a jump's first tick on an
+empty one) calls `sub_dry` / `nv_sdry` - THE ONE PLACE the subspace roll
+(DRIFT, DISTRESS, the GAS CLOUD: the plan 12.2) will be made. F1's interim
+rule there: only a jump to a station gets that far, and it goes on to the
+station; the note `SUB FUEL EMPTY`, no draw, no state. The event is NAV's
+tick's own (`NavEv.dry`), so a replay meets it at the same tick.
+
+**What the player sees before committing**: the system map's list (17.12.1)
+gives every place's cost in cells 10-11 (`rrnav.map_row_fuel`), the row in
+the warning ink when the tank is short of it and it is no station - a J
+there is refused; the cockpit's SUB bar turns to its reverse pattern while
+the selection is past the tank (`RRFU_SLOW`, 13.3.2). The refusals' notes
+(`rrnav.RF_TEXT`): `NO SUB FUEL` (12), `SUB FUEL EMPTY` (13).
+
+**Tests**: `rrnav.py --selfcheck` group 17 (`fuel_proofs`: the spend along
+the ease and its red arm, the refusal and the guard-off red, the guard to
+a station and its red, out of a run nothing); `t_regulus_navmod`'s fuel
+sessions (the module against the reference, the instruments every frame,
+`SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0003-s1.rrc`
+(`rrgal.run_fuel`, replayed by `t_regulus_sim`, red arms by rule); the
+row `regulus-fuel` (MartyPC, three adapters).
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
@@ -12562,6 +12645,60 @@ the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
 `rrexact.py MACHINE ADAPTER lane` pins 27 tunnel packets on R3D against
 `rrrender`.
 
+### 18.20.1 Jump fuel: the lane's cost, the refusal and STRANDED (the fuel wave F1, `RR_ABI` 77; normative: `rrnav.nav_tick`'s lane, `stranded`, `rrship.sys_stocks`, `rrgal.node_info`, `gate_dock_text`)
+
+**A lane costs `LANE_FUEL` (10) of the jump tank, at its entry**: NAV's tick
+that takes the request (`nv_t_lane0`) - with the tanks counting (17.8.1) -
+subtracts it; **short of it the request is REFUSED, `NO JUMP FUEL`** (the
+block's lane and llen cleared, nothing else that tick: the ring passage
+does nothing). The request was recorded (`EVT_LANE`), so a replay refuses
+at the same tick.
+
+**STRANDED** (the owner: "jump fuel game over when none available"): at a
+lane's ARRIVAL (`nv_strand`, after the record is in place) NAV tests, purely
+- the tanks counting, the jump tank short of a lane, and **no station of the
+system arrived in stocks jump fuel** (`rrship.sys_stocks`: each station's
+`station_jstock` - `rrgal.mix(seed, poi)`, four of the station record's
+draws skipped and the fifth under its tier's `jstock` odds, or a
+REFINERY; never a pirate's - and the home node's first station always;
+the guest's `fu_sys` / `fu_stock`, `apps/regulus/rrfuel.inc`, SOURCE shared
+by NAV and SCR). Credits do not enter it (a stocking station sells to a
+player who can sell cargo there). Stranded, NAV sets `NVF_STRAND`; SHL's
+next SYSTEM frame (`sh_runtk`) ends the run: RESULT with `sh_rend` 3, the
+head `STRANDED`, the first summary line `NO JUMP FUEL AT <node>  JUMPS n`
+(`rrgal.result_lines(stranded=True)`), the run's flags `RRRNF_STRANDED`
+(16), the slot written in state **STRANDED (6)** (`RRS_STRANDED`; the
+spine's fence takes 1..6), paid as a death (`deaths` counted, 18.22's
+award). The front screen's box reads `LAST RUN: STRANDED`.
+
+**What the player sees before committing.** The GALAXY MAP's third info
+line for any node but here ends `  JUMP FUEL c/h` - the route's cost (a
+lane's for each lane of the shortest way, `rrgal.route_fuel`) and the tank
+- in the warning ink when the tank is short of it (`nv_ginfo`). The
+GATE's page (18.25.1) adds `IT TAKES 10 JUMP FUEL OF YOUR n.`, then `THE
+LAST LANE YOUR TANK HOLDS.` when the lane leaves less than a lane, or
+`YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.` (`gate_fuel_text`,
+`nv_dfuel`). A STATION's scan (18.9) has a `FUEL` field, `JUMP + SUB` or
+`SUB ONLY` (substitution 15, word list 6: `rrgal.FUEL_WORDS`; SCR's
+`nv_xfuel`). The cockpit's pips say `!` with one lane or none (13.3.2).
+
+**Not built (F2's, after shops)**: a known destination's stock on the map
+(`NO JUMP FUEL THERE` - a system's stock is known once visited or scanned),
+the subspace roll and its outcomes (DRIFT and ADRIFT, the DISTRESS beacon,
+the TANKER, the PIRATE's fuel drop, the GAS CLOUD), `EVT_FUEL` (the
+tanker's sale: a purchase in space; STN's purchases ride `EVT_REFIT`).
+
+**Tests**: `fuel_proofs` groups d and e (the lane's cost, its refusal and
+red arm, the stranded test over galaxies until a stranding, a stocked
+arrival and a lane's fuel are met; station_jstock equal to station_rec's
+draw over 4,000+ stations); `t_regulus_lanemod`'s fuel sessions (one
+lane's fuel over galaxies, the module against rrgal's Run tick for tick:
+the spend, STRANDED and stocked arrivals, NO JUMP FUEL; red: every
+station stocking parts the stranding galaxy); `t_regulus_galmap`'s fuel
+cases (the map's lines and the gate's page for tanks of 0, 15 and 40, red:
+a reference without the fuel; a station's FUEL line over galaxies);
+`regulus-fuel` (MartyPC).
+
 ### 18.21 Measured (G6)
 
 MartyPC, a 4.77 MHz 8088 (the XT's VGA for VGA), the merged tree; the HUD
@@ -15136,7 +15273,10 @@ nothing, a round costs its weapon's `rnd`; **REFUEL** (`refuel_list`) the
 JUMP tank where the station stocks it, then the SUBSPACE tank, to the
 class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
 `RRSH_RSV`, `RRSH_FLARES`, `RRSH_JFUEL`, `RRSH_SFUEL`) and the credits, and
-set the link's **`RRSL_REFIT`** (byte 22).
+set the link's **`RRSL_REFIT`** (byte 22). (F1, `RR_ABI` 77) The record's
+tanks are the flight's: `st_dock` copies NAV's block's tanks into it at the
+dock, and LEAVE's refit puts the record's back into the block, each at most
+its capacity, recorded as `EVT_REFIT`'s bytes 11 and 12 (17.8.1).
 
 #### 19.18.5 OUTFIT and the PARTS tab: the slots by name (WEAPONS-PLAN 12.3, A4's STN half)
 
@@ -15232,7 +15372,10 @@ the worn hull). The contract, as built:
   db the two racks, the flares, `putil` - the record's utilities flown
   (`rrship.ship_putil`), their two cooldowns `utim` cleared; 0, 12, then 5
   records; SHL's F9 writes it (0, 12, 10, the bytes); `rrsim.apply_event`
-  sets them). Id 10 is A3u's `EVT_UTIL`: the dock's took 12 at the merge. A ring
+  sets them). *`RR_SIMVER` 35 (F1): 12 bytes, 6 records - the last two the
+  NAV block's TANKS as LEAVE left them (the record's, each at most its
+  capacity, with the tanks counting; else the block's as they are), set
+  into the block clamped the same way (17.8.1).* Id 10 is A3u's `EVT_UTIL`: the dock's took 12 at the merge. A ring
   without the room for all of it is FULL (`fl_evroom`'s rule). Then
   `RRSL_REFIT` and `RRSL_PSTAT` 0. `rrship.launch_refit` is the reference;
   `t_regulus_stn` holds `st_leave` to it (the block, the ring, the link)

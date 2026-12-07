@@ -2746,11 +2746,26 @@ tested; unticked = in the contract only, for the wave named.**
   utilities flown (A4's `rrderive.inc`), REPRIEVE emptying the record's slot
   (A4), the passives' readers (STN, NAV, salvage, the map), MASTHEAD (later),
   the enemy's active utility (A5).
+- [x] **F1 (`RR_SIMVER` 35, `RR_ABI` 77; SPEC 13.3.2, 17.8.1, 18.20.1,
+  19.18.4): FUEL** - the two tanks in the NAV block (taken from the ship
+  record at a run's set-up, CONTINUE and launch; given back at every save
+  and dock), every number in `rrship.FUEL`; a lane's `LANE_FUEL` at its
+  entry and `NO JUMP FUEL` short of it; a subspace jump's `(run >> 11) + 1`
+  spent along the ease and `NO SUB FUEL` past the tank, except to a station
+  (the interim guard, Q-F5) - running dry there is `nv_sdry`, F2's one hook;
+  STRANDED at a lane's arrival where no station stocks (slot state 6, paid
+  as a death); the cockpit's pips and bar live with `RRFU_JLOW` (a `!`) and
+  `RRFU_SLOW` (the bar's reverse pattern); the system map's costs per place,
+  the galaxy map's route fuel, the gate page's fuel sentence, a station
+  scan's `FUEL JUMP + SUB` / `SUB ONLY`. The stocking rule is the station
+  record's draw (STN's), shared as `rrfuel.inc` by NAV and SCR - no GENVER
+  move. `EVT_REFIT` carries the tanks (12 bytes); `EVT_FUEL` is left to
+  F2's tanker. Measured on the host: the economy table (the diary, F1).
 - [ ] Still to build:
   the PARTS screen, swaps,
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
-  (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);
-  ADRIFT (F2).
+  (A4); a known destination's jump-fuel stock on the galaxy map (with the
+  map's scan phase); ADRIFT and the rest of the subspace roll (F2).
 
 **A4's STN half and F1's station half BUILT** (SPEC 19.18, `RR_ABI` 62):
 the PARTS rows by weapon and utility name with the upgrades, OUTFIT at a
