@@ -619,16 +619,16 @@ vid_derive:
     mov [vid_msg], al
     mov [vid_tgt], ah
     call vid_contact                ; (TARGET and RANGE first, 13.3)
-    mov al, [vid_iv + RRSI_FLAGS]   ; no enemy present: the target's well
-    and al, RRSIF_NOTGT             ; dark (N6)
-    cmp al, [vid_ptg]
-    jne vid_ptgt
+    mov al, [vid_iv + VIV_X + RRSX_TPILOT]  ; WHO is in the TGT well (RR_ABI
+    cmp al, [vid_ptg]               ; 43, 13.5.2): the target's pilot, or
+    jne vid_ptgt                    ; nobody - the well dark (N6)
     ret
 vid_dcm:                            ; a COMM line (13.5): message 0FEh, vid_ctxt
     mov al, 0FEh
     jmp short vid_derive.x
-; vid_ptgt - RRSIF_NOTGT moved (AL): the target side's portrait is KRAG's, or
-; with no enemy the ART's BLANK PORTRAIT (RRA_BLANKP), both wells drawn again
+; vid_ptgt - the target's pilot changed (AL, RRSX_TPILOT): the target side's
+; portrait is that pilot's, or with nobody the ART's BLANK PORTRAIT
+; (RRA_BLANKP), both wells drawn again
 vid_ptgt:
     mov [vid_ptg], al
     cmp byte [vid_aok], 0
@@ -674,13 +674,15 @@ vid_aimnm:
     mov [vid_isp], si
     mov [vid_icp], bx
     ret
-; vid_ptsel - [vid_ptg]: side 1's asset into vid_ast
+; vid_ptsel - [vid_ptg], a pilot id: side 1's asset into vid_ast - nobody
+; the blank portrait, a pilot the ART's target portrait (today's ART holds
+; one, KRAG's, so every id is it: 13.5.2's lookup is the art route's)
 vid_ptsel:
     mov es, [rr_ctx + RRC_TABLES]
-    mov bx, RRA_DIR + VID_ADP * 4 + 2
-    cmp byte [vid_ptg], 0
-    je .s
     mov bx, RRA_BLANKP + VID_ADP * 2
+    cmp byte [vid_ptg], RRPL_NONE
+    je .s
+    mov bx, RRA_DIR + VID_ADP * 4 + 2
 .s:
     mov ax, [es:bx]
     mov [vid_ast + 2], ax
@@ -1065,7 +1067,8 @@ vid_ktext:
 .n6:
     cmp cl, TS_ROUTE                ; THE POWER ROUTING (RR_ABI 38, 19.2)
     jne .n7
-    mov ax, [vid_iv + VIV_X + RRSX_ROUTE]       ; (and the spare: 0)
+    mov al, [vid_iv + VIV_X + RRSX_ROUTE]       ; (the next byte is the
+    xor ah, ah                                  ; pilot now: RR_ABI 43)
     jmp .key
 .n7:
     xor ah, ah                      ; TS_WARN
@@ -2192,9 +2195,13 @@ vid_pinit:
     mov es, [rr_ctx + RRC_TABLES]
     mov ax, [es:RRA_DIR + VID_ADP * 4]
     mov [vid_ast], ax
-    mov es, [rr_ctx + RRC_SCENE]    ; the target's: KRAG's, or with no enemy
-    mov al, [es:RRSI + RRSI_FLAGS]  ; present the blank one (N6)
-    and al, RRSIF_NOTGT
+    mov es, [rr_ctx + RRC_STATE]    ; THE TARGET'S PILOT (RR_ABI 43, 13.5.2):
+    xor ax, ax                      ; NOBODY while a flight is asked for and not
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD ; set up -
+    jnz .tp                         ; SCENE is the last flight's (12.8.1)
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSX + RRSX_TPILOT]
+.tp:
     mov [vid_ptg], al
     call vid_ptsel
     mov es, [rr_ctx + RRC_SDS]      ; the portraits, or with them OFF the
@@ -2362,17 +2369,16 @@ vid_anim:
     cmp al, [vid_ccn]
     je .nc
     mov [vid_ccn], al
-    mov al, [es:RRSX + RRSX_COMM]
+    mov al, [es:RRSX + RRSX_COMM]   ; (0 is NONE YET - a setup's serial
+    or al, al                       ; reset, never a COMM: it spoke a START
+    jz .nc                          ; at a run after a Skirmish, 12.8.1)
     call vid_comm
 .nc:
-    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START - only with an
-    mov ax, [es:RRST_FIGHTS]        ; enemy there (18.25.3: a SYSTEM flight's
-    cmp ax, [vid_cfn]               ; setup counts as a fight begun, a tick
-    je .nf                          ; after the mode set's vid_cinit, and
-    mov [vid_cfn], ax               ; spoke a taunt at an empty system)
-    mov es, [rr_ctx + RRC_SCENE]
-    test byte [es:RRSI + RRSI_FLAGS], RRSIF_NOTGT
-    jnz .nf
+    mov es, [rr_ctx + RRC_STATE]    ; a new fight: its START. RRST_FIGHTS
+    mov ax, [es:RRST_FIGHTS]        ; counts SPAWNS (RR_ABI 43, 12.8.1), so an
+    cmp ax, [vid_cfn]               ; enemy is there whenever it moves
+    je .nf
+    mov [vid_cfn], ax
     xor al, al
     call vid_comm
 .nf:

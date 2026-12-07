@@ -159,15 +159,15 @@ def compare(sc, out, bd=None, seen=None):
         if gfd != wf:
             errs.append("fields %s, rrsim %s" % (gfd, wf))
     x = K["RRSX"]
-    g = struct.unpack_from("<BBBBBBBBHHBBBBBBB", sc, x)
+    g = struct.unpack_from("<BBBBBBBBHHBBBBBBBB", sc, x)
     sx = out["sx"]
     w = (K["RRSIF_LIVE"], sx["lock"], sx["pammo"][0], sx["pammo"][1],
          sx["pflare"], sx["eflare"], sx["eammo"][0], sx["eammo"][1], sx["fev"],
          sx["fev2"], sx["comm"], sx["commn"], sx["pflash"], sx["warn"],
-         sx["plock"], sx["lockt"], sx["route"])
+         sx["plock"], sx["lockt"], sx["route"], sx["tpilot"])
     if g != w:
         names = ("flags lock pammo0 pammo1 pflare eflare eammo0 eammo1 fev fev2 "
-                 "comm commn pflash warn plock lockt route").split()
+                 "comm commn pflash warn plock lockt route tpilot").split()
         errs.append("RRSX %s" % ", ".join("%s %r/%r" % (n, a, b) for n, a, b
                                           in zip(names, g, w) if a != b))
     return errs

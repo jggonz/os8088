@@ -1091,6 +1091,217 @@ def comms_quiet(m, p, tag, what, ticks=48):
                  "REGULUS-SPEC 18.25.3)" % (tag, what, said))
 
 
+# =============================================================================
+# THE TGT WELL FRAME BY FRAME (REGULUS-SPEC 12.8.1, 13.5.2; RR_ABI 43): a
+# flight is set up as what it is, so from the FIRST frame of an entry - the
+# mode set's own draw included - nobody is in the TGT well until an enemy
+# ARRIVES (an interception's spawn), and then the pilot, the class and the
+# START line come on the same frame and the pilot and the class leave
+# together. It used to be KRAG at a NEW RUN's mode set (the instrument block
+# nobody had written read as "an enemy there", 13.5.2) and a START line at a
+# run begun after a Skirmish (the setup's COMM serial reset read as a COMM).
+# =============================================================================
+TGT_ADP = {"cga": "cga", "herc": "herc", "vga": "p16"}
+VID_ADPN = {"herc": 0, "cga": 1, "vga": 2}
+
+
+def frame_start():
+    """The frame loop's first instruction after the ticks are owed (`call
+    rr_input`): a stop there after a mode change sees the mode set's draw
+    before any tick of the new mode."""
+    L = open(os88build.at("build/regulus.lst")).read().split("\n")
+    k = next(n for n, ln in enumerate(L) if re.search(r"call rr_input\s+; the keys, ONCE", ln))
+    while not re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", L[k]):
+        k += 1
+    return int(re.match(r"\s*\d+ ([0-9A-F]{8})", L[k]).group(1), 16)
+
+
+class Well(object):
+    """The TGT well as the cockpit shows it: VID's own state (who it drew,
+    the asset in the well, the COMM line up) and the card's pixels - every
+    page on CGA and Hercules (card memory against rrface's blank), the glass
+    on VGA (mode 0Dh's planes are behind the card: its rendered frame,
+    which over consecutive frames is each page in turn)."""
+
+    def __init__(self, m, p, tag):
+        import reguluscockpit as RC
+        self.m, self.p, self.tag, self.RC = m, p, tag, RC
+        lst = VIDLST[tag]
+        self.ptg, self.ast = RC.lst_var(lst, "vid_ptg"), RC.lst_var(lst, "vid_ast")
+        self.cspk, self.ccode = RC.lst_var(lst, "vid_cspk"), RC.lst_var(lst, "vid_ccode")
+        self.tgt = RC.lst_var(lst, "vid_tgt")
+        self.lay = RC.Layout(tag) if tag != "vga" else None
+        import rrface as RF_
+        a = RF_.ADP[TGT_ADP[tag]]
+        self.at = a["at"][1]
+        self.size = RF_.SIZE[a["grid"]]
+
+    def read(self):
+        """At a breakpoint -> dict of the well's facts"""
+        m, d = self.m, self.p.block()
+        v = d["slots"]["V"][0] << 4
+        sc = d["segs"]["SCENE"] << 4
+        tb = d["segs"]["TABLES"] << 4
+        st = d["segs"]["STATE"] << 4
+        blankp = struct.unpack("<H", bytes(m.read(tb + K["RRA_BLANKP"] + 2 * VID_ADPN[self.tag], 2)))[0]
+        r = dict(mode=d["mode"], frames=d["frames"],
+                 ptg=m.read(v + self.ptg, 1)[0],
+                 blank=struct.unpack("<H", bytes(m.read(v + self.ast + 2, 2)))[0] == blankp,
+                 cspk=m.read(v + self.cspk, 1)[0], ccode=m.read(v + self.ccode, 1)[0],
+                 vtgt=m.read(v + self.tgt, 1)[0],
+                 tpilot=m.read(sc + K["RRSX"] + K["RRSX_TPILOT"], 1)[0],
+                 siflags=m.read(sc + K["RRSI"] + K["RRSI_FLAGS"], 1)[0],
+                 model=m.read(sc + K["RRSI"] + K["RRSI_MODEL"], 1)[0],
+                 enemy=bool(m.read(st + S.offs_of("flags"), 1)[0] & S.SF_ENEMY),
+                 fights=struct.unpack("<H", bytes(m.read(st + K["RRST_FIGHTS"], 2)))[0])
+        r["dark"] = self.dark()
+        return r
+
+    def dark(self):
+        """-> True when every page's TGT well shows nobody"""
+        if self.lay is not None:
+            card = self.RC.Card(self.m, self.tag)
+            x, y, w, h = self.lay.wells[1]
+            for pg in range(len(card.pages)):
+                px = card.pixels(pg, x, y, w, h)
+                if any(px[r][c] != self.lay.well_px(c, r) for r in range(h) for c in range(w)):
+                    return False
+            return True
+        wd, ht, data = self.m.fbuf(0)       # VGA: the glass, no lit ink in the well
+        sx, sy = wd / 320.0, ht / 200.0
+        (x, y), (w, h) = self.at, self.size
+        for r in range(int(y * sy) + 2, int((y + h) * sy) - 2):
+            for c in range(int(x * sx) + 2, int((x + w) * sx) - 2):
+                o = 3 * (r * wd + c)
+                if max(data[o], data[o + 1], data[o + 2]) >= 0x90:
+                    return False
+        return True
+
+
+def _stops(m, p, offs, n, go=None):
+    """Breakpoints at the spine's `offs`; `go()` run; -> a generator of n
+    stops (the machine held at each: run() between)"""
+    sp = p.block()["spine"]
+    m.breakpoints([{"type": "execseg", "seg": sp, "off": o} for o in offs])
+    try:
+        if go is not None:
+            go()
+        for _ in range(n):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "a frame stop", guest=30.0)
+            yield m.regs()["ip"]
+    finally:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
+
+
+def tgt_quiet(m, p, tag, what, go=None, mode=None, frames=24):
+    """From the first frame (with `go`, the key that enters: every stop from
+    the first one in `mode`, the mode set's draw included) for `frames`
+    frames: nobody in the TGT well on any page, no enemy fields (the block's
+    NOTGT once a frame has written it, VID's vid_tgt 0), no COMM line, no
+    enemy in STATE - until an interception (none comes in these windows:
+    one that did ends the watch, its own frame checked by intercept_*)."""
+    w = Well(m, p, tag)
+    fs, fe = frame_start(), NK.fend()
+    seen, bad, n = 0, [], 0
+    for ip in _stops(m, p, (fs, fe), 4 * frames + 400, go):
+        r = w.read()
+        if mode is not None and r["mode"] != mode and not seen:
+            continue
+        seen += 1
+        if r["enemy"]:
+            print("regulusgen: %s: %s: an interception at frame %d: the watch ends" % (
+                tag, what, r["frames"]), flush=True)
+            break
+        live = r["siflags"] & K["RRSIF_LIVE"]
+        ok = (r["ptg"] == 0 and r["blank"] and r["dark"] and r["cspk"] == 0
+              and r["tpilot"] == 0 and r["vtgt"] == 0
+              and (not live or r["siflags"] & K["RRSIF_NOTGT"]))
+        if not ok:
+            bad.append((r["frames"], "start" if ip == fs else "end", r))
+            if len(bad) > 3:
+                break
+        if ip == fe:
+            n += 1
+            if n >= frames:
+                break
+    check(seen and not bad, "%s: %s: the TGT well from the first frame (%d stops): %s "
+          "(want nobody - VID's vid_ptg 0, the blank portrait on every page, no COMM line, "
+          "RRSX_TPILOT 0, NOTGT - REGULUS-SPEC 12.8.1, 13.5.2)" % (tag, what, seen, bad[:2]))
+    print("regulusgen: %s: %s: %d frames from the first, the TGT well empty and the comms "
+          "quiet" % (tag, what, n), flush=True)
+
+
+def intercept_together(m, p, tag, what):
+    """AN ARRIVAL: a gunship's spawn record (NAV's way in at an interception)
+    written; frame by frame - the first frame whose packet names a pilot
+    has the portrait in the well, the class (RRSI_MODEL, no NOTGT, VID's
+    vid_tgt) and the START line (vid_ccode 0) on it, together; then the
+    enemy pinned and killed by the player's fire, and the frame its pilot
+    leaves is the frame the well goes dark and the fields with it (the
+    SYSTEM flight dissolves the encounter, 12.8)"""
+    w = Well(m, p, tag)
+    fe = NK.fend()
+    stl = p.block()["segs"]["STATE"] << 4
+    o = K["RRST_NAV"] + S.nvb()["SPAWN"]
+    model = S.ENEMY_SHIPS["gunship"]["model"] if "model" in S.ENEMY_SHIPS["gunship"] else None
+
+    def spawn():
+        m.pause()
+        try:
+            m.write(stl + o, struct.pack(S.SPAWN_FMT, 1, 1, 0, 0, 0, 0, 400, S.PILOT_KRAG))
+        finally:
+            m.run()
+    came = None
+    for _ in _stops(m, p, (fe,), 40, spawn):
+        r = w.read()
+        if r["tpilot"]:
+            came = r
+            break
+    if not check(came is not None, "%s: %s: no frame named a pilot after the spawn" % (tag, what)):
+        return
+    check(came["ptg"] == came["tpilot"] == S.PILOT_KRAG and not came["blank"] and not came["dark"]
+          and not came["siflags"] & K["RRSIF_NOTGT"] and came["vtgt"] == 1
+          and (model is None or came["model"] == model)
+          and came["cspk"] and came["ccode"] == 0,
+          "%s: %s: the arrival's frame %d: %r (want TOGETHER - the pilot %d in the well, its "
+          "portrait drawn, the class published (no NOTGT, vid_tgt 1), the START line up)"
+          % (tag, what, came["frames"], came, S.PILOT_KRAG))
+    print("regulusgen: %s: %s: the interceptor arrived on frame %d - pilot %d, model %d and "
+          "the START line on that frame" % (tag, what, came["frames"], came["ptg"],
+                                            came["model"]), flush=True)
+
+    def pin(mm):
+        fl = mm.read(stl + S.offs_of("flags"), 1)[0]
+        mm.write(stl + S.offs_of("flags"), bytes([fl | S.SF_FROZEN]))
+        mm.write(stl + S.offs_of("espeed"), struct.pack("<hh", 0, 0))
+        mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
+        mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
+    M.heap_read(m, pin, "the enemy pinned")
+    went, prev = None, came
+    m.key("Space", down=True, up=False)
+    try:
+        for _ in _stops(m, p, (fe,), 400):
+            r = w.read()
+            if not r["tpilot"]:
+                went = r
+                break
+            prev = r
+    finally:
+        m.key("Space", down=False, up=True)
+    if not check(went is not None, "%s: %s: the pinned interceptor never left" % (tag, what)):
+        return
+    check(went["ptg"] == 0 and went["blank"] and went["dark"] and went["vtgt"] == 0
+          and went["siflags"] & K["RRSIF_NOTGT"] and not went["enemy"],
+          "%s: %s: the frame %d its pilot left: %r (want the well dark and the fields gone "
+          "on that frame, together)" % (tag, what, went["frames"], went))
+    print("regulusgen: %s: %s: it left on frame %d - the well dark and NOTGT on that frame"
+          % (tag, what, went["frames"]), flush=True)
+
+
 GM_ARROWS = (("ArrowRight", "right"), ("ArrowRight", "right"), ("ArrowRight", "right"),
              ("ArrowUp", "up"), ("ArrowDown", "down"), ("ArrowLeft", "left"), ("Tab", "tab"),
              ("ArrowRight", "right"))
