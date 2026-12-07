@@ -673,16 +673,19 @@ def station_legs(m, p, tag):
 
 
 def cells(m, p):
-    """SHL's glyph-cell counter (sh_ncell, REGULUS-SPEC 15.8: it only
-    grows), read paused."""
+    """SHL's glyph-cell counter (sh_ncell in its bss, REGULUS-SPEC 15.8: it
+    only grows; the word at sh_ncnt in its image says where), read paused."""
     if not hasattr(cells, "off"):
         L = open(os88build.at("build/rrshl.lst")).read().split("\n")
-        k = next(n for n, ln in enumerate(L) if re.search(r"\ssh_ncell:", ln))
+        k = next(n for n, ln in enumerate(L) if re.search(r"\ssh_ncnt:", ln))
+        while not re.match(r"\s*\d+ ([0-9A-F]{8}) [\[0-9A-F]", L[k]):
+            k += 1
         cells.off = int(re.match(r"\s*\d+ ([0-9A-F]{8})", L[k]).group(1), 16)
 
     def rd(mm):
         seg = p.block()["slots"]["M1"][0]
-        return struct.unpack("<H", bytes(mm.read((seg << 4) + cells.off, 2)))[0]
+        at = struct.unpack("<H", bytes(mm.read((seg << 4) + cells.off, 2)))[0]
+        return struct.unpack("<H", bytes(mm.read((seg << 4) + at, 2)))[0]
     return M.heap_read(m, rd, "SHL's cell counter")
 
 

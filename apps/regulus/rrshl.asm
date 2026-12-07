@@ -105,6 +105,8 @@ sh_init:
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
+    mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
+    mov word [sh_nrun], 0
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -2953,6 +2955,8 @@ SV sh_oe, 2                         ; ...the old line's last cell + 1
 SV sh_lc, SH_LMAX * 2               ; the line's characters, then attributes
 sh_la       equ sh_lc + SH_LMAX
 SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
+SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
+SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
 SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour
 SV sh_wdi, 2                        ; THE WALK: the card offset...
 SV sh_wbk, 2                        ; ...banks left in its line

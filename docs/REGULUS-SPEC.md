@@ -5822,7 +5822,7 @@ change.
 
 SHL was 6,852 bytes of image and 5,632 of bss when this was written (51% of
 M1; the options page and the F keys of 15.7 took 719 and 16); grown since,
-it is 11,266 and 7,397 at `RR_ABI` 37 and 12,627 and 9,499 with 15.8's
+it is 11,266 and 7,397 at `RR_ABI` 37 and 12,637 and 9,503 with 15.8's
 pages (the row cache 1,632 of the bss), its slot derived (2.1): 22 KB. A shell frame is
 SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
 the screens are drawn when a page opens (the black round the view is
@@ -6096,18 +6096,20 @@ round the view, both pages on the two-page modes: the blink's phase and
 the Hercules raster's edge pixels at the view aside).
 
 **Bytes** (symbol spans): the mechanism (`rrshlpg.inc`, `sh_run` 543 and
-`sh_line` 333 of it) 2,025 bytes of image, the row routines and the six
+`sh_line` 333 of it) 2,023 bytes of image, the row routines and the six
 page tables 836, the stats and bars 396 - against 1,499 of the drawing it
 replaces (`sh_screen`, `sh_text`, `sh_ctext`, `sh_clr`, `sh_put`,
 `sh_rows`, `sh_orows`, `sh_trun`, `sh_rmline`, the old `sh_stats` and
 `sh_bar`), while the pages' own code shrank by 590 (`sh_title` 255 -> 186,
-`sh_result` 217 -> 136, ...). SHL 11,266 + 7,397 bss -> 12,627 + 9,499 (the
-row cache 1,632 of it): +1,361 image, +2,102 bss; slot M1 19 -> 22 KB
+`sh_result` 217 -> 136, ...). SHL 11,266 + 7,397 bss -> 12,637 + 9,503 (the
+row cache 1,632 of it): +1,371 image, +2,106 bss; slot M1 19 -> 22 KB
 (derived, 2.1). `RR_ABI` unchanged: no module interface moved.
 
 **The row**: `regulusnavkeys` (CGA, VGA) reads SHL's counter `sh_ncell`
-(a dw in the image, 15.8; `sh_nrun` beside it counts runs) round each
-key: OPTIONS' Down and Up 58 cells, a value 1, an idle page none; SETUP's
+round each key - a dw in the bss, zeroed at INIT, `sh_nrun` beside it
+counting runs; the word at `sh_ncnt` in the image says where (a counter in
+the image broke `regulusmods`: a resident module's image must be the one
+INIT found, 7.4): OPTIONS' Down and Up 58 cells, a value 1, an idle page none; SETUP's
 Down and Up 45 (two rows of 18 and the nine changed characters of whose
 the bars are). Seen red twice: a page redrawn whole per key (197 cells
 for every key), and a changed row redrawn whole (29 for a value, 61 for

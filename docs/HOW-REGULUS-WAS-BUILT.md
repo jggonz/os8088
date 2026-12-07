@@ -1407,8 +1407,11 @@ moved into the spine for all modules to share: that would be a service, an
 round each key. OPTIONS' Down and Up draw 58 cells, a value 1, and an
 idle page none. SETUP's Down and Up draw 45. The row went red when a page
 was redrawn whole for each key (197 cells for every key), and red again
-when a changed row was redrawn whole (29 for a value). Then the scoped
-soak of the Regulus rows.
+when a changed row was redrawn whole (29 for a value). The scoped soak of
+the Regulus rows then caught one thing: the counter had first been a word
+in SHL's image, and `regulusmods` holds a resident module's image to the
+one its INIT found. The counter moved to the bss, a pointer to it in the
+image, and the soak's 27 rows passed.
 
 ## Where it stands now (2026-12-06) - NOT yet verified
 

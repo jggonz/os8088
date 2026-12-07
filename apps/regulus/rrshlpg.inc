@@ -1061,5 +1061,7 @@ sh_s_lt:    db '< '
 sh_s_gt:    db ' >'
 sh_s_2sp:   db '  '
 sh_nosel:   db SH_NO                ; (a page with no selection)
-sh_ncell:   dw 0                    ; GLYPH CELLS DRAWN, and runs: counters a
-sh_nrun:    dw 0                    ; host reads (15.8; they only grow)
+sh_ncnt:    dw sh_ncell             ; WHERE the counters a host reads are
+                                    ; (15.8: glyph cells drawn, then runs, in
+                                    ; the bss - the image a resident module's
+                                    ; EXIT leaves is the one INIT found, 7.4)
