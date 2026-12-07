@@ -2733,8 +2733,21 @@ tested; unticked = in the contract only, for the wave named.**
   beam draws nothing). Not built: LODESTONE's round back a jump (NAV, A6);
   CORONA's burst of lines (drawn as a beam until A6); the enemy's heat bytes
   (A5).
+- [x] **A3u (`RR_SIMVER` 31, `RR_ABI` 69; SPEC 12.7.12): the utilities'
+  effects in the simulation and FLT** - MANTLE and PORTCULLIS on U / V
+  (`EVT_UTIL` 10), PORTCULLIS's 4 km reach with the runner's choice (turns
+  at 9/8 or under, else outranges with its countdown paused) and your own
+  drive jammed (NAV), COURSER on B (input bit 15), FETCH, THISTLE (stock on
+  the PILGRIM and ATLAS), TUSK's ram, GOVERNOR, REPRIEVE; the block's
+  `putil` and `utim`; HAUBERK, QUIVER and SQUIRE as derive terms (SQUIRE
+  stacking with FOCUS to +20), PANNIER's cells, GLEANER's salvage, WARHORN's
+  and HUSH's odds, PRIESTHOLE and MASTHEAD as `rrship.util_terms` numbers.
+  Not built: the HUD's utility lamps and NOTEs (the cockpit's), the record's
+  utilities flown (A4's `rrderive.inc`), REPRIEVE emptying the record's slot
+  (A4), the passives' readers (STN, NAV, salvage, the map), MASTHEAD (later),
+  the enemy's active utility (A5).
 - [ ] Still to build:
-  the utilities' rules (A3u); the PARTS screen, swaps,
+  the PARTS screen, swaps,
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
   (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);
   ADRIFT (F2).

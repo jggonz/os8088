@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 67          ; the spine refuses a module built with another
+RR_ABI          equ 69          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -222,7 +222,11 @@ RR_ABI          equ 67          ; the spine refuses a module built with another
                                 ; `pheat` (RR_SIMVER 30) - HEAT, DRAW, NOVA,
                                 ; PAIR, EMP, TRUE; FLT's gauge weapon in
                                 ; RRSX_GAUGE (DRW, HOT, HOT locked); the
-                                ; racks' refill (EVT_RELOAD 11, FLT's link)
+                                ; racks' refill (EVT_RELOAD 11, FLT's link);
+                                ; (68 another wave's) 69: A3u (12.7.12): the
+                                ; block's `putil`, `utim` (RR_SIMVER 31), the
+                                ; link's RRSL_UTIL (U, V; RRSL_SIZE 24), the
+                                ; input's bit 15 RRIN_BURN (B: COURSER)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -659,7 +663,10 @@ RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
                                 ;   fresh setup's fl_shipin) BEFORE the next
                                 ;   save's sh_ship copies the block back, and
                                 ;   writes 0 (REGULUS-SPEC 19.18.6)
-RRSL_SIZE       equ 23
+RRSL_UTIL       equ 23          ; db the UTILITY keys pressed (RR_ABI 69, 12.7.12):
+                                ; bit 0 U (slot 0), bit 1 V (slot 1) - SHL sets,
+                                ; FLT's link takes them (EVT_UTIL) and writes 0
+RRSL_SIZE       equ 24
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -1528,6 +1535,7 @@ RRIN_FLARE      equ 0x0800      ; F: drop a flare
 RRIN_NAV        equ 0x1000      ; N: Subspace Navigation on and off
 RRIN_JUMP       equ 0x2000      ; J: engage the drive; in a jump, abort
 RRIN_ACT        equ 0x4000      ; Enter: the interaction on offer (dock, land)
+RRIN_BURN       equ 0x8000      ; B held: COURSER burns (RR_ABI 69, 12.7.12)
 
 ; --- STATE: the simulation's block and its neighbours (REGULUS-SPEC 12) ------
 ; FLT owns every byte; a host reads them at these offsets (the segment is

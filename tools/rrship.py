@@ -740,6 +740,48 @@ def fitted(cls, parts, upg=(0,) * 8):
     return d, mass
 
 
+def util_ids(cls, utils=None):
+    """The two utility ids a ship flies: the record's (0 the class's stock,
+    U_EMPTY none), resolved -> [id or 0, id or 0]."""
+    c = CLASSES[cls]
+    u = list(utils) if utils is not None else [0, 0]
+    return [c['util'][k] if u[k] == 0 else (0 if u[k] == U_EMPTY else u[k]) for k in range(2)]
+
+
+def util_terms(cls, utils=None):
+    """THE PASSIVES THAT ARE ONLY NUMBERS (plan 11.1, A3u): what a later
+    wave reads, worked out here once - the hold's extra CELLS (PANNIER: +2,
+    the MAGPIE +4, none where the hull has no room - plan 8.3's table), the
+    SALVAGE bonus /256 (the class's + GLEANER's 64, to 255: the salvage
+    wave's), NAV's interception ODDS (WARHORN x5/4, HUSH x3/4: a fraction),
+    PRIESTHOLE (a cell breach and scan skip: STN, SCR), the galaxy SENSOR
+    (+ MASTHEAD, the map's later phase). The STAT terms (HAUBERK, QUIVER,
+    SQUIRE) are derive's."""
+    c = CLASSES[cls]
+    us = util_ids(cls, utils)
+    t = dict(cells=0, salvage=c['salvage'], odds=(1, 1), priesthole=False, sensor=c['sensor'])
+    for u in us:
+        if not u:
+            continue
+        r = UTILITIES[u]['terms']
+        if u == U_PANNIER:
+            t['cells'] += PANNIER_CELLS.get(c['name'], 0)
+        elif u == U_GLEANER:
+            t['salvage'] = min(255, t['salvage'] + r['salvage'])
+        elif u in (U_WARHORN, U_HUSH):
+            t['odds'] = (t['odds'][0] * r['odds'][0], t['odds'][1] * r['odds'][1])
+        elif u == U_PRIESTHOLE:
+            t['priesthole'] = True
+        elif u == U_MASTHEAD:
+            t['sensor'] += r['sensor']
+    return t
+
+
+# PANNIER's cells by class (plan 8.3's table, rrshipart's grids): none where
+# the hull's outline has no room at its pitch (WREN, PILGRIM, ATLAS)
+PANNIER_CELLS = {'KITE': 2, 'CORSAIR': 2, 'MASTIFF': 2, 'LANTERN': 2, 'MAGPIE': 4}
+
+
 def derive(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
     """-> the player's 44-byte STAT block (rrsim STAT22) for class `cls`, its
     fitted `parts` (six ids, 0 stock) and `cargo` tonnes in the hold:
@@ -755,10 +797,23 @@ def derive(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
     return bytes(buf)
 
 
-def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
+def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8, utils=None):
     """derive()'s result as the dict rrsim.set_stat takes (what a Skirmish's
-    YOU row flies: rrsim.player_stat, FLT's fs_pship0..5)."""
+    YOU row flies: rrsim.player_stat, FLT's fs_pship0..5). The UTILITIES'
+    stat terms (A3u, plan 11.1, 11.6): HAUBERK hull_max + 40, QUIVER flares
+    + 4, SQUIRE every hitscan mount's area + 12 - after the weapon's own
+    FOCUS (capped at grade 2, weapon_rec), so the two stack to +20."""
     d, mass = fitted(cls, parts, upg)
+    for u in util_ids(cls, utils):
+        r = UTILITIES[u]['terms'] if u else {}
+        if u == U_HAUBERK:
+            d['hull_max'] = min(0xFFFF, d['hull_max'] + r['hull'])
+        elif u == U_QUIVER:
+            d['flares'] = min(255, d['flares'] + r['flares'])
+        elif u == U_SQUIRE:
+            for w in d['w']:
+                if w['kind'] & S.WK_MASK == S.WK_BEAM:
+                    w['area'] = min(255, w['area'] + r['area'])
     b = CLASSES[cls]['dmg_bonus']
     for w in d['w']:
         w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))

@@ -3383,8 +3383,9 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 12 | `NAV` | N: Subspace Navigation on and off (17.6) |
 | 13 | `JUMP` | J: engage the drive; in a jump, abort (17.8) |
 | 14 | `ACT` | Enter: the interaction on offer (17.10) |
+| 15 | `BURN` | B held: COURSER burns (12.7.12, `RR_ABI` 69; for now - the key rework is coming) |
 
-Bit 15 is reserved. FLT's tick masks bits 12-15 off; NAV's tick reads 12-14
+FLT's tick masks bits 12-14 off (`IN_MASK` 8FFFh since `RR_SIMVER` 31); NAV's tick reads 12-14
 and acts on a RISING EDGE (6.2). A recording's input word is the whole u16,
 so the .RRC carries every key as it is: a skirmish recorded with Enter held
 across its first ticks has bit 14 in them and replays the same (run:
@@ -3427,7 +3428,7 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (377 bytes at `RR_SIMVER` 30 - A3's `pheat`; 375 at 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
+| 0 `RRST_SIM` | rrsim's state block (380 bytes at `RR_SIMVER` 31 - A3u's `putil`, `utim`; 377 at 30 - A3's `pheat`; 375 at 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
 | 768 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` **256** bytes, inside the **1,024** the start state holds (`RRST_SIMMAX`). (384 and 128 inside 512 until `RR_ABI` 53: REGULUS-WEAPONS-PLAN 9.4) |
 | 1024 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 1,024 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
 | 1032 `RRST_CKTICK`, 1034 `RRST_CKCRC`, 1036 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the USED bytes of the two blocks at the tick and works the CRC out 16 bytes a tick |
@@ -4518,6 +4519,91 @@ mean because a locked VIGIL draws no lines for 5.3 s in every 10; its worst
 tenth is +7.7k (R3D's lines +3.5k and the HUD +3.8k: the gauge's bar and
 label redrawn as the heat moves). DRAW, NOVA, PAIR, EMP and TRUE are events
 (a release, a shot every 5 s, a launch, a hit, a flare): not measured apart.
+
+### 12.7.12 ARMS A3u: the utilities' effects (`RR_SIMVER` 31, `RR_ABI` 69)
+
+**The block** grows by three bytes after `pheat` (380 of 768): **`putil`**
+(the two utility slots' TICK KINDS, `rrship.UT_*` = `rrsim.UK_*`, slot 0 the
+low nibble) and **`utim`** x 2 (a cooldown in PHASE-2 ticks, or a toggle's
+bit 7 `UT_ON`). A start's `putil` is its utilities' kinds: the class's stock
+(FLT's `fs_putil`, generated; a Skirmish and a run fly the stock until A4's
+`rrderive.inc` flies the record's), or a fitted name's (`rrsim.
+player_utils`: `class.gun.alt.u0.u1`, `x` the stock). The enemy's one
+active utility is A5's. Every number is a row of `rrship.UTILITIES` (and
+THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
+
+| utility | rule (the tick's step) |
+|---|---|
+| MANTLE (U or V) | `EVT_UTIL` (10, 1 byte: the slot), applied at the end of a tick as `EVT_ROUTE`: ready (`utim` 0) and 160 energy - the shield + 40 to its max, `pdelay` 0, `utim` 182 (546 ticks) |
+| PORTCULLIS (U or V, toggle) | `EVT_UTIL` toggles `UT_ON`; ON it drains 2 energy a phase-2 tick (OFF without them). In `decide`, the enemy inside 8,000 hu (4 km) is JAMMED: one whose `speed_max x 8 <= yours x 9` TURNS - it does not enter FLEE, and a fleeing one goes back to APPROACH; a faster one keeps fleeing with its jump countdown PAUSED (not reset) while inside. NAV refuses your own J and stops a spool while it is ON (`DRIVE JAMMED`; `rrnav`, `nv_jammer`) |
+| COURSER (B held: input bit 15, `IN_BURN`) | step 3: with 3 energy it BURNS - the energy spent, the speed + accel up to `speed_max x 3 / 2`, the thrust latch cleared, the thrust keys not read and NO mount touched (nothing fires, a draw is held; a flare still drops); not burning, a speed above `speed_max` falls by accel to it |
+| FETCH (auto) | your flare lives `FLARE_LIFE x 2` and decoys a chasing missile on a draw under 255 (`DECOY_CH` 160); a TRUE missile still takes none |
+| THISTLE (auto; PILGRIM, ATLAS) | step 10b, phase 0, with an enemy: ready and with 6 energy, a BURST when an enemy missile chasing you (not decoyed) is inside 1,024 hu on every axis or the enemy inside 800 hu - the energy, `utim` 6 (18 ticks), the first such missile killed on a draw under 208, and 1 damage to the enemy inside 800 hu |
+| TUSK (passive) | an ENEMY bump (not a local object's): the enemy takes 30 (`damage`: shields, then hull, armour); you take the bump's 4 from your shields while they hold, else 15 on the hull |
+| GOVERNOR (passive) | the routing's split `ROUTE_QG` (2, 4, 0): SHD all to the shields, WPN all to the guns |
+| REPRIEVE (auto, once) | the hull reaching 0: it is 1, the result `RES_P_ESCAPED` (`EV_LOST`) and the slot's kind cleared in `putil`. The ship record's slot going EMPTY is A4's (nothing flies the record's utilities before it) |
+
+**The passives that are only numbers** (`rrship`): HAUBERK `hull_max + 40`,
+QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
+weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
+(`derive_fields(utils=)`); PANNIER's cells (+2, the MAGPIE +4, none on the
+WREN, PILGRIM and ATLAS), GLEANER's salvage (+64 to the class's, to 255),
+WARHORN's x5/4 and HUSH's x3/4 interception odds, PRIESTHOLE and MASTHEAD's
+sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
+STN and NAV, the salvage wave, the map). No tick reads them.
+
+**Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
+the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
+takes at the end of a tick (`fl_ulink`); B is the spine's `rr_keys` row for
+`RRIN_BURN` (rrtext names it). **Not built**: the HUD's lamps (`RRSX_UTIL`,
+`MNT`, `JAM`, plan 8.2) and the NOTEs (`MANTLE UP`, `THEY TURN TO FIGHT`) -
+the cockpit's; today a press shows only in the shield bar and the speed.
+
+**The host bot** presses MANTLE under a quarter of its shields, turns
+PORTCULLIS ON when the enemy flees (OFF with none), holds B past 1.25 km
+with a quarter of its store, and routes a GOVERNOR's ship to SHD at the
+start - as events and input bits in the recording.
+
+**Recordings**: `wren.x.x.mnt-gunship-s1`, `kite.x.x.prt-raider-s2` (the
+raider turns: won), `corsair.x.x.prt-raider-s2` (it outranges: escaped at
+143 s, 60 s without), `kite-raider-s3` (COURSER), `lantern-fighter-s3`
+(FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1`,
+`magpie.x.x.x.gov-fighter-s4`, `wren.x.x.rpv-gunship-s2-passive`,
+`corsair.x.x.sqr-fighter-s1`; the stock classes' recordings regenerated
+(their utilities work now). `t_regulus_sim` checks each start's stat terms
+and kinds and takes each kind's rule out (`UK_*` 99): every kind must part
+SOME recording. `regulusflight` 3d adds MANTLE (U through the link),
+PORTCULLIS, THISTLE, COURSER and FETCH, TUSK and GOVERNOR, each with its
+red arm (REPRIEVE ends the fight, which SHL's result screen takes: the
+host's recording is its test).
+
+#### 12.7.12.1 What A3u measured (MartyPC, CGA, 2026-12-07)
+
+**Bytes**: FLT 19,496 -> **20,304 (+808)**: the keys' link and the press
+(~110), the slot lookup (~35), COURSER (~75), THISTLE (~120), the phase-2
+timers and drain (~65), TUSK (~60), the jammer in `decide` (~85), GOVERNOR,
+FETCH and REPRIEVE (~110), the setup's `putil` (~10). NAV +50
+(`nv_jammer`), SHL +43 (U and V), the spine +4 (B). A3 and A3u together
+add **1,559 bytes to FLT** - under the 4KB at which the plan's 4.7 split
+(a second module for the arms' tick) was to be made, so FLT stays ONE
+module; slot W1 is still 20KB (`rrbudget`). The block +3, FLT's scratch +3.
+
+`rrbench.py run c`, the planet scene, 231 frames, `RRBFIT=pilgrim.x` (the
+PILGRIM's stock fit, the gunship pinned 650 hu off - inside THISTLE's 800,
+so it BURSTS every 18 ticks): A3's tree (THISTLE inert) against A3u's:
+
+| cycles a frame, mean / worst 10% | A3 | A3u (THISTLE) |
+|---|---|---|
+| 2 sim ticks | 25,453 / 26,265 | 26,758 / 27,418 |
+| W1.FRAME | 20,918 / 22,836 | 20,819 / 21,916 |
+| V.HUD | 13,156 / 19,795 | 13,224 / 19,823 |
+| A FRAME | 368,179 / 435,277 | 370,116 / 440,352 |
+
+THISTLE costs **+1.3k cycles a frame** in the ticks against a target inside
+its reach (a burst's `damage` every 18 ticks, the slots scanned each phase
+0) - 0.35% of a frame; the frame's own +1.9k is within the scene's noise.
+The other utilities are a test of `putil` on the ticks they would act
+(~20-40 cycles), and events.
 
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 

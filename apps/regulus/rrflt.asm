@@ -171,6 +171,9 @@ SCV SC_x0, 2
 SCV SC_y0, 2
 SCV SC_zero, 10                     ; the origin: a player bolt's position
 SCV SC_ppos, 10                     ; (RR_SIMVER 30) a PAIR's second missile's
+SCV SC_burn, 1                      ; (RR_SIMVER 31) COURSER burns this tick
+SCV SC_dch, 1                       ; ...a flare's decoy chance (FETCH)
+SCV SC_jam, 1                       ; ...decide's jammer: 1 inside, 2 it turns
 ; COSMETIC, outside the block and its CRC: what the ticks since the last
 ; FRAME did, for the dust and the beam lines (REGULUS-SPEC 12.4)
 SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
@@ -394,6 +397,10 @@ fl_setup:
     mov [es:FS_pammo], ax
     mov al, [es:FS_pstat + FSS_flares]
     mov [es:FS_pflare], al
+    mov bl, [fl_sp]                 ; (RR_SIMVER 31) the class's stock
+    xor bh, bh                      ; utilities' tick kinds
+    mov al, [fs_putil + bx]
+    mov [es:FS_putil], al
     call fl_shipin                  ; a CONTINUE: the saved ship (18.22)
     mov ax, 16384                   ; ...W the identity (in the block since
     mov [es:FS_WX], ax              ; RR_SIMVER 8)
@@ -751,6 +758,7 @@ fl_tick:
 ; Clobbers AX BX CX DX SI DI
 fl_link:
     call fl_reload
+    call fl_ulink
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     xor cx, cx
@@ -832,6 +840,98 @@ fl_link:
     jbe .m
     mov [bx], ax
 .m:
+    ret
+
+; fl_ulink - THE UTILITY KEYS (RR_SIMVER 31, REGULUS-SPEC 12.7.12): the
+; link's RRSL_UTIL (bit 0 U, bit 1 V: SHL's), each a press of that slot
+; (rrsim util_press) recorded as EVT_UTIL, (0, 10 | slot << 8). DS = STATE,
+; ES = ours. Clobbers AX BX CX DX SI
+fl_ulink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_UTIL]
+    pop es
+    xor bx, bx
+.k:
+    shr al, 1
+    jnc .n
+    push ax
+    push bx
+    call fl_upress
+    pop bx
+    push bx
+    mov bl, 1
+    call fl_evroom
+    pop bx
+    jc .r
+    mov dl, FEVT_UTIL
+    mov dh, bl
+    call fl_evput
+.r:
+    pop ax
+.n:
+    inc bx
+    cmp bx, 2
+    jb .k
+    ret
+
+; fl_upress - rrsim util_press: BX = the slot. MANTLE ready, with its energy:
+; the shield + MSHIELD to its max, the recharge resumed, the cooldown;
+; PORTCULLIS: its ON bit toggled. Clobbers AX CL
+fl_upress:
+    mov al, [FS_putil]
+    or bx, bx
+    jz .k
+    mov cl, 4
+    shr al, cl
+.k:
+    and al, 0Fh
+    cmp al, FUK_MANTLE
+    jne .t
+    cmp byte [FS_utim + bx], 0
+    jne .x
+    cmp word [FS_penergy], FUT_MENERGY
+    jb .x
+    sub word [FS_penergy], FUT_MENERGY
+    mov ax, [FS_pshield]
+    add ax, FUT_MSHIELD
+    cmp ax, [FS_pstat + FSS_shield_max]
+    jbe .s
+    mov ax, [FS_pstat + FSS_shield_max]
+.s:
+    mov [FS_pshield], ax
+    mov byte [FS_pdelay], 0
+    mov byte [FS_utim + bx], FUT_MCOOL
+    ret
+.t:
+    cmp al, FUK_PORTCULLIS
+    jne .x
+    xor byte [FS_utim + bx], FUT_ON
+.x:
+    ret
+
+; fl_uslot - rrsim uslot: AL = a tick kind -> CF = 1 and BX = the slot whose
+; kind it is. Clobbers AH BX CL
+fl_uslot:
+    mov ah, [FS_putil]
+    mov bl, ah
+    and bl, 0Fh
+    cmp bl, al
+    je .s0
+    mov cl, 4
+    shr ah, cl
+    cmp ah, al
+    je .s1
+    clc
+    ret
+.s0:
+    xor bx, bx
+    stc
+    ret
+.s1:
+    mov bx, 1
+    stc
     ret
 
 ; fl_reload - THE RACKS' REFILL (RR_SIMVER 30, rrsim reload, REGULUS-SPEC
@@ -1358,6 +1458,14 @@ fl_sim:
     ; past it stops AT 0 and is spent - thold = its key's bit - until a
     ; tick's word has that key up)
 .s4:
+    mov byte [SC_burn], 0           ; (RR_SIMVER 31) COURSER: B held burns,
+    cmp byte [FS_putil], 0          ; and the thrust keys are not read
+    je .s4t
+    call fl_courser
+    jnc .s4t
+    mov byte [SC_burn], 1
+    jmp .s5
+.s4t:
     mov ax, [SC_inp]
     and al, FIN_THR_UP | FIN_THR_DN
     and [FS_thold], al              ; the latch lives while its key is down
@@ -1550,6 +1658,14 @@ fl_sim:
     cmp byte [FS_bump_cool], 0
     jne .fence
     or word [SC_ev], FEV_BUMP
+    cmp byte [FS_putil], 0          ; (RR_SIMVER 31) a TUSK rams
+    je .bnt
+    mov al, FUK_TUSK
+    call fl_uslot
+    jnc .bnt
+    call fl_tusk
+    jmp short .b3
+.bnt:
     mov ax, [FS_pshield]
     sub ax, FBUMP_DMG
     jae .b1
@@ -1562,6 +1678,7 @@ fl_sim:
     xor ax, ax
 .b2:
     mov [FS_eshield], ax
+.b3:
     mov byte [FS_bump_cool], FBUMP_COOL
 .fence:
     mov ax, [SC_r]                  ; the range before any push
@@ -1657,8 +1774,14 @@ fl_sim:
     call fl_pfire
     ; --- 11a a missile's steer; 11 the slots: move, then hit -----------
 .s11:
-    test byte [FS_flags], FSF_ENEMY ; 11a: the enemy's part (a missile
-    jz .s11b                        ; steers at it or flees it)
+    test byte [FS_flags], FSF_ENEMY ; 10b (RR_SIMVER 31) THISTLE: phase 0,
+    jz .s11b                        ; with an enemy; 11a: the enemy's part
+    cmp byte [FS_ph], 0             ; (a missile steers at it or flees it)
+    jne .s11m
+    cmp byte [FS_putil], 0
+    je .s11m
+    call fl_thistle
+.s11m:
     call fl_msteer
 .s11b:
     call fl_bolts
@@ -1697,9 +1820,15 @@ fl_sim:
     ; THE POWER PLANT (RR_SIMVER 22, rrsim power_split, REGULUS-SPEC 19.2):
     ; s = (plant x ROUTE_Q[proute]) >> 2 shield points, w = plant - s energy -
     ; today's two adds with the amounts worked out (one 8-bit MUL, phase 2)
+    mov si, fl_rq                   ; (RR_SIMVER 31: a GOVERNOR's 2, 4, 0)
+    mov al, FUK_GOVERNOR
+    call fl_uslot
+    jnc .gv
+    mov si, fl_rqg
+.gv:
     mov bl, [FS_proute]
     xor bh, bh
-    mov al, [es:fl_rq + bx]         ; q = 2, 3, 1 (BAL, SHD, WPN)
+    mov al, [es:si + bx]            ; q = 2, 3, 1 (BAL, SHD, WPN)
     mov cl, [FS_pstat + FSS_plant]
     mul cl                          ; plant x q
     shr ax, 1
@@ -1740,6 +1869,10 @@ fl_sim:
     mov ax, [FS_pstat + FSS_energy_max]
 .pe:
     mov [FS_penergy], ax
+    cmp byte [FS_putil], 0          ; (RR_SIMVER 31) the utilities' phase 2
+    je .pu2
+    call fl_uph2
+.pu2:
     test byte [FS_flags], FSF_ENEMY ; the enemy's half
     jz .s13
     FL_SUB3 FS_ecool
@@ -1795,6 +1928,22 @@ fl_sim:
 .lh:
     cmp word [FS_phull], 0
     jne .al
+    push ax                         ; (RR_SIMVER 31) REPRIEVE, once: the hull
+    mov al, FUK_REPRIEVE            ; 1, the contact lost, the slot's kind
+    call fl_uslot                   ; spent
+    pop ax
+    jnc .ld
+    mov word [FS_phull], 1
+    mov byte [FS_result], FRES_P_ESCAPED
+    or ax, FEV_LOST
+    mov cl, 0F0h                    ; (slot 0's nibble, or slot 1's)
+    or bx, bx
+    jz .rp
+    mov cl, 0Fh
+.rp:
+    and [FS_putil], cl
+    jmp short .al
+.ld:
     mov byte [FS_result], FRES_LOST
     or ax, FEV_P_DEAD
 .al:
@@ -2512,6 +2661,16 @@ fl_spawnx:
 ; = the flare's slot. Every live missile chasing the dropper, not decoyed,
 ; takes ONE draw; under DECOY_CH it chases the flare. Keeps SI, DI.
 fl_decoy:
+    mov byte [SC_dch], FDECOY_CH    ; (RR_SIMVER 31) the chance: FETCH's for
+    or al, al                       ; the player's flare
+    jnz .c0
+    push ax
+    mov al, FUK_FETCH
+    call fl_uslot
+    pop ax
+    jnc .c0
+    mov byte [SC_dch], FUT_DECOY
+.c0:
     mov dl, al
     mov dh, ah
     mov cl, FFK_FSHIFT
@@ -2538,7 +2697,7 @@ fl_decoy:
     cmp al, FWK_MFX_TRUE << FWK_FXSH
     je .n
     call fl_draw                    ; DRAW
-    cmp al, FDECOY_CH
+    cmp al, [SC_dch]
     jae .n
     or [bx + FSB_flags], dh
     or word [SC_ev2], FEV2_DECOY
@@ -2709,6 +2868,8 @@ fl_zero:
 ; fl_pfire - rrsim tick() step 10: mounts 0, 1 on input bits 8, 9, then a
 ; flare on bit 11
 fl_pfire:
+    cmp byte [SC_burn], 0           ; (RR_SIMVER 31) COURSER burning: no
+    jne .fl                         ; mount is touched
     mov si, FS_pstat + FSS_w
     mov di, FS_pcool
     mov ah, FIN_FIRE1 >> 8
@@ -2730,8 +2891,13 @@ fl_pfire:
     test byte [SC_full], 2          ; (the memo: no slot, nothing dropped)
     jnz .x
     call fl_zero
+    mov dx, FFLARE_LIFE             ; (RR_SIMVER 31) FETCH: x FUT_LIFE
+    mov al, FUK_FETCH
+    call fl_uslot
+    jnc .fl1
+    mov dl, FFLARE_LIFE * FUT_LIFE
+.fl1:
     mov al, FFK_FLARE
-    mov dx, FFLARE_LIFE
     call fl_spawnx
     jc .x
     dec byte [FS_pflare]
@@ -3112,6 +3278,206 @@ fl_emp:
     pop di
     pop si
     pop bx
+    ret
+
+; fl_courser - rrsim courser (RR_SIMVER 31): CF = 1 it BURNED - COURSER
+; fitted, B held, its energy: the energy spent, the speed + accel to
+; speed_max x CSPN / CSPD, the latch cleared. Not burning, a speed over
+; speed_max falls by accel to it. Clobbers AX BX CX DX
+fl_courser:
+    mov al, FUK_COURSER
+    call fl_uslot
+    jnc .n
+    test byte [SC_inp + 1], FIN_BURN >> 8
+    jz .d
+    cmp word [FS_penergy], FUT_CENERGY
+    jb .d
+    sub word [FS_penergy], FUT_CENERGY
+    mov ax, [FS_pstat + FSS_speed_max]
+    mov cx, FUT_CSPN
+    mul cx
+    mov cx, FUT_CSPD
+    div cx
+    mov dx, [FS_pspeed]
+    add dx, [FS_pstat + FSS_accel]
+    cmp dx, ax
+    jle .c
+    mov dx, ax
+.c:
+    mov [FS_pspeed], dx
+    mov byte [FS_thold], 0
+    stc
+    ret
+.d:
+    mov ax, [FS_pstat + FSS_speed_max]
+    mov dx, [FS_pspeed]
+    cmp dx, ax
+    jle .n
+    sub dx, [FS_pstat + FSS_accel]
+    cmp dx, ax
+    jge .e
+    mov dx, ax
+.e:
+    mov [FS_pspeed], dx
+.n:
+    clc
+    ret
+
+; fl_thistle - rrsim thistle (RR_SIMVER 31): ready and with its energy, a
+; BURST at the first enemy missile chasing you (not decoyed) inside TRANGE
+; on every axis, or at the enemy inside TNEAR: the energy, the cooldown, the
+; missile killed on a draw under TKILL, TDMG to the enemy. Clobbers AX BX CX
+; DX SI
+fl_thistle:
+    mov al, FUK_THISTLE
+    call fl_uslot
+    jnc .x
+    cmp byte [FS_utim + bx], 0
+    jne .x
+    cmp word [FS_penergy], FUT_TENERGY
+    jb .x
+    mov si, FS_bolt
+.l:
+    cmp byte [si + FSB_life], 0
+    je .n
+    mov al, [si + FSB_flags]
+    and al, FFK_MSL | FFK_ENEMY | FFK_DECOY
+    cmp al, FFK_MSL | FFK_ENEMY
+    jne .n
+    mov ax, [si + FSB_pos + 1]
+    call .ab
+    jae .n
+    mov ax, [si + FSB_pos + 4]
+    call .ab
+    jae .n
+    mov ax, [si + FSB_pos + 7]
+    call .ab
+    jb .f
+.n:
+    add si, FSB_SIZE
+    cmp si, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .l
+    xor si, si
+    cmp word [SC_r], FUT_TNEAR
+    jae .x
+.f:
+    sub word [FS_penergy], FUT_TENERGY
+    mov byte [FS_utim + bx], FUT_TCOOL
+    or si, si
+    jz .sh
+    call fl_draw                    ; DRAW
+    cmp al, FUT_TKILL
+    jae .sh
+    mov byte [si + FSB_life], 0
+    or word [SC_ev2], FEV2_FIZZLE
+.sh:
+    cmp word [SC_r], FUT_TNEAR
+    jae .x
+    mov word [SC_pierce], 0
+    mov ax, FUT_TDMG
+    call fl_dmge
+    or [SC_ev], ax
+.x:
+    ret
+.ab:                                ; |AX| against TRANGE, unsigned
+    or ax, ax
+    jns .ab1
+    neg ax
+.ab1:
+    cmp ax, FUT_TRANGE
+    ret
+
+; fl_uph2 - rrsim util_phase2 (RR_SIMVER 31): a MANTLE's or THISTLE's
+; cooldown counts down; a PORTCULLIS ON drains DRAIN energy or goes OFF.
+; Clobbers AX BX CL
+fl_uph2:
+    xor bx, bx
+    mov al, [FS_putil]
+    call .k
+    inc bx
+    mov al, [FS_putil]
+    mov cl, 4
+    shr al, cl
+.k:
+    and al, 0Fh
+    cmp al, FUK_MANTLE
+    je .c
+    cmp al, FUK_THISTLE
+    je .c
+    cmp al, FUK_PORTCULLIS
+    jne .x
+    test byte [FS_utim + bx], FUT_ON
+    jz .x
+    cmp word [FS_penergy], FUT_DRAIN
+    jb .o
+    sub word [FS_penergy], FUT_DRAIN
+    ret
+.o:
+    mov byte [FS_utim + bx], 0
+    ret
+.c:
+    cmp byte [FS_utim + bx], 0
+    je .x
+    dec byte [FS_utim + bx]
+.x:
+    ret
+
+; fl_tusk - rrsim's ram (RR_SIMVER 31): you take the bump's bite from your
+; shields while they hold, else half the RAM on the hull; the enemy the RAM.
+; Clobbers AX BX
+fl_tusk:
+    mov word [SC_pierce], 0
+    mov ax, [FS_pshield]
+    or ax, ax
+    jz .h
+    sub ax, FBUMP_DMG
+    jae .s
+    xor ax, ax
+.s:
+    mov [FS_pshield], ax
+    jmp short .e
+.h:
+    mov ax, FUT_RAM >> 1
+    call fl_dmgp
+    or [SC_ev], ax
+.e:
+    mov ax, FUT_RAM
+    call fl_dmge
+    or [SC_ev], ax
+    ret
+
+; fl_jam - decide's jammer (RR_SIMVER 31, rrsim decide): SC_jam 1 when your
+; PORTCULLIS is ON and the enemy inside its REACH, 3 when it also cannot
+; outrun you (its speed_max x 8 <= yours x 9: it turns). Keeps AX
+fl_jam:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov byte [SC_jam], 0
+    mov al, FUK_PORTCULLIS
+    call fl_uslot
+    jnc .x
+    test byte [FS_utim + bx], FUT_ON
+    jz .x
+    cmp word [FS_range], FUT_REACH
+    jae .x
+    mov byte [SC_jam], 1
+    mov ax, [FS_estat + FSS_speed_max]
+    mov cx, 8
+    mul cx
+    mov bx, ax
+    mov ax, [FS_pstat + FSS_speed_max]
+    mov cx, 9
+    mul cx
+    cmp bx, ax
+    ja .x
+    mov byte [SC_jam], 3
+.x:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; fl_cool - rrsim tick_end's heat (RR_SIMVER 30): SI -> a mount's heat byte,
@@ -3795,8 +4161,11 @@ fl_decide:
 .nn:
     mov al, [FS_ai]
     mov [SC_ai], al
+    call fl_jam                     ; (RR_SIMVER 31) THE JAMMER: SC_jam
     cmp al, FAI_FLEE                ; hull low: flee
     je .fl
+    test byte [SC_jam], 2           ; (a runner that TURNS does not flee)
+    jnz .fl
     mov cl, [FS_prof + FSP_flee_shift]
     or cl, cl
     jz .fl
@@ -3808,6 +4177,12 @@ fl_decide:
     mov al, [FS_prof + FSP_jump_t]
     mov [FS_ai_timer], al
 .fl:
+    cmp byte [SC_ai], FAI_FLEE      ; (RR_SIMVER 31) held inside the reach,
+    jne .fl2                        ; it TURNS and fights
+    test byte [SC_jam], 2
+    jz .fl2
+    mov byte [SC_ai], FAI_APPROACH
+.fl2:
     ; wide = lz <= |lx| + |ly|
     mov byte [SC_wide], 1
     mov ax, [SC_lx]
@@ -4119,6 +4494,8 @@ fd_flee:
     call fl_steer
     mov ax, [FS_estat + FSS_speed_max]
     mov [FS_ewant], ax
+    test byte [SC_jam], 1           ; (RR_SIMVER 31) jammed: the countdown
+    jnz fd_end                      ; paused, not reset
     cmp byte [FS_ai_timer], 0
     je .j
     dec byte [FS_ai_timer]
@@ -6755,6 +7132,7 @@ fl_fdfield:
     ret
 fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
 fd_atan:    db FFD_ATAN             ; rrsim FD_ATAN: round(atan(q / 64) 128 / pi)
+fl_rqg:     db 2, 4, 0              ; rrsim ROUTE_QG: a GOVERNOR's (RR_SIMVER 31)
 fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of the
                                     ; plant, BAL SHD WPN (RR_SIMVER 22, 19.2)
 

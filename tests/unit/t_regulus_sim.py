@@ -48,7 +48,7 @@ from harness import check, eq, done                         # noqa: E402
 import rrsim                                                # noqa: E402
 
 RECS = sorted(glob.glob(os.path.join(ROOT, "tests", "regulus", "*.rrc")))
-NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,2})-([a-z]+)-s(\d+)(-passive)?\.rrc$")
+NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+)-s(\d+)(-passive)?\.rrc$")
 #   (a player may be FITTED: class.gun[.alt] by WEAPONS labels, `x` the
 #   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
@@ -221,22 +221,37 @@ def main():
 
     # --- the FITTED recordings: the arms waves' weapons flown -------------
     import rrship
-    fits = [p for p in RECS if NAME.match(os.path.basename(p))
-            and rrsim.player_fit(NAME.match(os.path.basename(p)).group(1))]
+    fits = [p for p in RECS if NAME.match(os.path.basename(p))      # (A3u: a CLASS
+            and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
           "A1's weapons are flown by the bot in none else")
     keep = rrsim.damage
+    uarms = {}
     for path in fits:
         name = os.path.basename(path)
         data = open(path, "rb").read()
-        cls, parts = rrsim.player_fit(NAME.match(name).group(1))
+        nm0 = NAME.match(name).group(1)         # flies its stock utilities)
+        cls, parts = rrsim.player_fit(nm0) or (nm0, (0,) * rrship.PART_SLOTS)
         k = rrsim.player_class(cls)
         st0 = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
-        want = [rrship.fit_rec(rrship.mount_fit(k, n, parts[n])) for n in (0, 1)]
+        pname = NAME.match(name).group(1)
+        uts = rrsim.player_utils(pname)
+        dv = rrship.derive_fields(k, parts, utils=uts)  # (A3u: SQUIRE's area, and the
+        want = [dict(w) for w in dv["w"]]               # passives' terms below)
         got = [{f: getattr(st0.pstat.w[n], f) for f in want[n]} for n in (0, 1)]
-        for n in (0, 1):
-            want[n]["dmg"] = min(255, want[n]["dmg"] + ((want[n]["dmg"] * rrship.CLASSES[k]["dmg_bonus"]) >> 8))
         eq(got, want, "%s: the player's mounts are the fit's records" % name)
+        eq((st0.pstat.hull_max, st0.pstat.flares, st0.putil),
+           (dv["hull_max"], dv["flares"], rrsim.putil_of(uts)),
+           "%s: the utilities' stat terms and tick kinds" % name)
+        # (RR_SIMVER 31, A3u) each utility's tick rule out: the recording parts
+        for kk in {st0.putil & 15, st0.putil >> 4} - {0}:
+            nm = [n for n in dir(rrsim) if n.startswith("UK_") and getattr(rrsim, n) == kk][0]
+            setattr(rrsim, nm, 99)
+            try:
+                okr, msgr, _ = play_any(data)
+            finally:
+                setattr(rrsim, nm, kk)
+            uarms.setdefault(nm, []).append(not okr)
         fxs = {(w["kind"] & rrsim.WK_FXMASK) >> rrsim.WK_FXSH for w in want
                if w["kind"] & rrsim.WK_MASK == rrsim.WK_BEAM}
         for nm in ("WK_FX_ARC", "WK_FX_BURST"):     # (RR_SIMVER 28)
@@ -283,6 +298,14 @@ def main():
                 rrsim.damage = keep
             check(not okr, "%s: red arm: without the SPLIT the reference parts "
                   "from it (%s)" % (name, msgr), "the recording never lands a split hit")
+
+    # (A3u) every utility's rule is exercised by SOME recording (FETCH has
+    # nothing to do against a raider, which carries no missile)
+    for nm in ("UK_MANTLE", "UK_PORTCULLIS", "UK_COURSER", "UK_FETCH", "UK_THISTLE",
+               "UK_TUSK", "UK_GOVERNOR", "UK_REPRIEVE"):
+        check(any(uarms.get(nm, [])), "red arm: without %s some recording parts from "
+              "the reference (%d tried)" % (nm, len(uarms.get(nm, []))),
+              "no recording exercises the utility")
 
     # --- THE RACKS' REFILL (RR_SIMVER 30, A3): rrsim.reload and EVT_RELOAD --
     st = rrsim.new_system("corsair", 3)
