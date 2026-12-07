@@ -64,16 +64,22 @@ SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
 # 24KB, four times what R3D - the largest module - grew from RR_ABI 11 to
 # 34 (25,967 -> 31,482 bytes): years of notice to plan a split.
 WATCH_KB = 40
-# What the game may claim (REGULUS-SPEC 2): MEASURED on the machine the owner
-# named - 640KB, kern_big, SOUND.DRV (no Sound Blaster buffers), HDD.DRV,
-# ETHER.DRV and JOYSTICK.DRV loaded (QEMU, 2026-12-06): an arena of 544KB,
-# 40.5KB of drivers, so 504KB free once the kernel's purgeable caches are
-# shed. The ceiling is that 504 less the read-ahead the game leaves the
-# kernel (READAHEAD_KB) and a margin of 32 for what the measurement did not
-# have (a mounted hard disk volume's FAT window, a Sound Blaster's buffers).
-# The launch claim and the spine over it fail the build.
-FREE_KB, READAHEAD_KB, MARGIN_KB = 504, 32, 32
-CEILING_KB = FREE_KB - READAHEAD_KB - MARGIN_KB
+# What the game may claim (REGULUS-SPEC 2.3): MEASURED on the machine the
+# owner named - 640KB, kern_big, SOUND.DRV (no Sound Blaster buffers),
+# HDD.DRV, ETHER.DRV and JOYSTICK.DRV loaded (QEMU, 2026-12-06): an arena of
+# 544KB, 40.5KB of drivers, so 504KB free once the kernel's purgeable caches
+# are shed. The ceiling is that 504 less the READ-AHEAD THE GAME COMMANDS at
+# its door (regulus.asm's RR_RAHW chunks of 4.5KB through OSAPI_DSK_CACHE:
+# 4, the knee its own reads were measured at, 2026-12-07 - the door's fill
+# 33 int 13h calls at 0 or 1 chunk, 25 at 2, 19 at 3 and at 4 to 7) and a
+# margin of 32 for what the measurement did not have (a mounted hard disk
+# volume's FAT window, a Sound Blaster's buffers). It kept the read-ahead
+# WHOLE (32KB, seven chunks) until RR_ABI 34: 440. The launch claim and the
+# spine over it fail the build; a spine whose RR_RAHW is not the one counted
+# here fails it too.
+FREE_KB, RAH_CHUNKS, MARGIN_KB = 504, 4, 32
+READAHEAD_KB = (RAH_CHUNKS * 9 + 1) // 2        # 4.5KB a chunk, rounded up
+CEILING_KB = FREE_KB - READAHEAD_KB - MARGIN_KB  # 504 - 18 - 32 = 454
 # THE MACHINES: the alternates the door picks TOGETHER (regulus.asm rr_fly;
 # REGULUS-SPEC 7.4's table), by RRM_* name. The cache is simulated for these
 # and not for every product of the slots' alternates, which would pair what
@@ -652,6 +658,10 @@ def main():
           "(%d - read-ahead %d - margin %d): headroom %d KB"
           % (kb + skb + ckb, kb, skb, ckb, spkb, tot, CEILING_KB, FREE_KB,
              READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
+    if "RR_RAHW" in k and k["RR_RAHW"] != RAH_CHUNKS:
+        bad.append("the spine commands %d read-ahead chunks at its door "
+                   "(RR_RAHW) and the ceiling keeps room for %d (RAH_CHUNKS, "
+                   "REGULUS-SPEC 2.3)" % (k["RR_RAHW"], RAH_CHUNKS))
     if tot > CEILING_KB:
         bad.append("the launch claim and the spine are %d KB, over the %d "
                    "KB the game may claim (REGULUS-SPEC 2)" % (tot, CEILING_KB))

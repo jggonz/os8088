@@ -213,10 +213,10 @@ question.
 
 ### 2.3 The ceiling
 
-**The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
-the owner named as the one to assume: 640KB, kern_big, with SOUND.DRV (no
-Sound Blaster buffers), the hard-disk driver, ETHER.DRV (no active buffers)
-and the joystick driver loaded, and some of the kernel's read-ahead kept.
+**The ceiling is 454KB** (440 until `RR_ABI` 34), on a free heap MEASURED
+(2026-12-06) on the machine the owner named as the one to assume: 640KB,
+kern_big, with SOUND.DRV (no Sound Blaster buffers), the hard-disk driver,
+ETHER.DRV (no active buffers) and the joystick driver loaded.
 
 | | KB |
 |---|---|
@@ -225,7 +225,8 @@ and the joystick driver loaded, and some of the kernel's read-ahead kept.
 | **free with the kernel's purgeable caches shed** | **503.5** |
 | the directory read-ahead window (`MEM_P_DIRW`), as that boot took it | 31.5 |
 | free with the read-ahead kept whole | 472.5 |
-| **the ceiling**: 504 less the read-ahead whole (32) and a margin (32) | **440** |
+| the read-ahead the game COMMANDS at its door: `RR_RAHW` = 4 chunks of 4.5KB (below) | 18 |
+| **the ceiling**: 504 less that read-ahead (18) and a margin (32) | **454** (440 = 504 - 32 - 32 while the whole read-ahead was kept) |
 
 How it was taken: QEMU's `pc` (MartyPC has no network card), `-m 1M`, an
 OPL2, an NE2000 at 300h, a blank 32MB IDE disk, a 1.44MB system disk whose
@@ -241,8 +242,41 @@ mounted hard-disk volume's FAT window, a Sound Blaster's buffers. The same
 arena on MartyPC's 640KB machines with no driver: 544 to 546KB.
 
 `tools/rrbudget.py` holds the ceiling (`CEILING_KB`, written as `FREE_KB -
-READAHEAD_KB - MARGIN_KB`) and fails the build when the launch claim and the
-spine pass it. It counts the spine at its own size rounded up to a KB.
+READAHEAD_KB - MARGIN_KB`, `READAHEAD_KB` from its `RAH_CHUNKS`) and fails
+the build when the launch claim and the spine pass it, or when the spine's
+`RR_RAHW` is not the width it keeps room for. It counts the spine at its own
+size rounded up to a KB.
+
+**The read-ahead: does the game's own reading gain from it?** (the owner,
+2026-12-07: *"When we do a read in fullscreen (say to swap out a module)
+would we be using a read method that is sped up by the read ahead cache? If
+not, that is room we can also end up using."*) **Yes - up to four chunks.**
+A part is read whole by `op_into` (`OSAPI_FILE_READ_AT`), and SPEC.md
+18.95.1 sends a request that covers a whole chunk past the cache; but the
+parts are packed back to back and begin and end mid-sector, so each read's
+first and last sectors, the next part's head on the same track, the FAT and
+the directory are exactly the short probes the cache serves. Measured
+(MartyPC's 5150, CGA, the 360KB disk, the FDC's read commands - each an
+`int 13h`, about 400 ms - with the door commanding the width through
+`OSAPI_DSK_CACHE`, a build a width, 2026-12-07):
+
+| chunks at the door | 0 | 1 | 2 | 3 | **4** | 5 | 7 | AUTO |
+|---|---|---|---|---|---|---|---|---|
+| the first door (the fill: 8 module parts, the ART, the TEXT, the PROPS) | 33 reads, 15.8 s | 33, 16.1 s | 25, 13.9 s | 19, 11.1 s | **19, 11.1 s** | 19, 11.2 s | 19, 11.2 s | 18, 10.7 s |
+| a return door (one module part: NAV) | 7, 4.5 s | 7, 4.4 s | 5, 3.7 s | 6, 4.3 s | **5, 3.8 s** | 5, 4.0 s | 5, 3.6 s | 5, 3.9 s |
+| F10: `REGULUS.RUN` saved (4 sectors written) | 5 | 5 | 2 | 2 | **2** | 2 | 2 | 2 |
+| F9: the recording written (5 sectors) | 3 | 3 | 0 | 0 | **0** | 0 | 0 | 1 |
+
+(Every write is the same 4 or 5 sectors at every width; the reads around it
+are the FAT and the directory. The run's LOAD is at launch, before any door
+has commanded anything: 2 reads, 18 sectors, with the package's own.) AUTO
+is one read better at the first door only because it does not RE-SOLVE: a
+commanded width drops the cache and takes it again (18.95.8), losing what
+the package's launch had just read. So the door commands **4** (`RR_RAHW`,
+18KB): the knee, every operation at its best but for that one read, and the
+ceiling keeps 18KB for it rather than the whole 32 - **13.5KB the game may
+now claim**, 14 under the KB-rounded ceiling. At `.out` the door puts the
+width back to `DSK_RAH_AUTO`: the caller owns that (18.95.8).
 
 **At `RR_ABI` 34**, the slots derived (2.1): the launch claim 330KB (slots
 138, shared segments 64, the cache 128); then the PIN modules resident in

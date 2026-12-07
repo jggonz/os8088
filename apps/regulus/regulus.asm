@@ -79,6 +79,9 @@ RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
 RR_ROW_ART      equ RR_ROW_MOD + 13         ; ...and the ART (13.5)
 RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
 RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS, the last (11.6)
+%ifndef RR_RAHW
+RR_RAHW         equ 4                       ; the read-ahead's width at a door,
+%endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
 RR_TEXT_MAX     equ 6144                    ; MODELS' bytes the TEXT may use (with
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
@@ -277,6 +280,11 @@ rr_fly:
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
+    mov al, RR_RAHW             ; THE KERNEL'S READ-AHEAD, COMMANDED (SPEC.md
+    call OSAPI_DSK_CACHE        ; 18.95.8; REGULUS-SPEC 2.3): the width the
+                                ; game's own reads gain from, held for the
+                                ; door and its bracket; DSK_RAH_AUTO again
+                                ; at .out (the caller owns putting it back)
     test byte [rr_dbg + RRDB_FLAGS], RRDF_RESUME ; (a return door that had no
     jnz .door                   ; disk: this Enter goes back into the flight)
     mov byte [rr_emode], RRMO_TITLE
@@ -360,6 +368,8 @@ rr_fly:
     call rr_rflush              ; ...and the run's save it kept (18.22)
     call rr_osave               ; the options, when they changed (5.3)
     call rr_fmoff               ; the chip back, whatever the bracket did
+    mov al, DSK_RAH_AUTO        ; the read-ahead the kernel's to size again
+    call OSAPI_DSK_CACHE
     pop es
     pop bp
     pop di
