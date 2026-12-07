@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""t_regulus_delta - Regulus Run's renderer DELTAS, read off a private-tree
+"""t_regulus_delta - Regulus Run's DELTAS, read off a private-tree
 `make regulus` (docs/REGULUS-SPEC.md 7.5, RR_ABI 49).
 
 Host only. Every R3D and VID build but its slot's BASE ships as
-tools/rrdelta.py's delta against it, and the spine rebuilds the build in its
-slot (rr_dbase, rr_dapply). This row is the SECOND READER of what was
-stitched, with an applier of its own written the way the guest's walks
-(a run's odd first byte alone, then words, each byte mod 256):
+tools/rrdelta.py's delta against it, and SCR as one against NAV; the spine
+rebuilds the module in its slot (rr_dbase, rr_dapply). This row is the
+SECOND READER of what was stitched, with an applier of its own written the
+way the guest's walks (a run's odd first byte alone, then words, each byte
+mod 256):
 
-  * every RRMC_DELTA row of the ASSEMBLED spine's directory is an alternate
-    whose slot's first row - its base - is whole, and comes before the
-    scratch slot's (M1's) own occupant, so no first door reads that twice;
+  * every RRMC_DELTA row of the ASSEMBLED spine's directory names (its
+    part's trailer) a base that is whole: an alternate's, its slot's other
+    build, the delta coming before the scratch slot's (M1's) own occupant
+    so no first door reads that twice; any other's, a PIN module with no
+    alternate earlier in the directory, resident when the delta is read,
+    and no run over that base's header and context block (the spine's);
   * every delta part, unpacked out of REGULUS.O88, applied to its base's
     part, unpacked, is the built module byte for byte (its trailer's L the
     module's length, its runs in order and inside both images) - the image
@@ -45,10 +49,10 @@ SLOTS = TB.SLOTS
 
 def runs_of(part):
     """(L, [(target, base, length)]) by this row's own reading, or None."""
-    if len(part) < 18:
+    if len(part) < 20:
         return None
     L = struct.unpack_from("<H", part, len(part) - 2)[0]
-    n, rem = divmod(len(part) - 2 - L, 6)
+    n, rem = divmod(len(part) - 4 - L, 6)
     if L < 16 or rem or n < 0:
         return None
     return L, [struct.unpack_from("<HHH", part, L + 6 * i) for i in range(n)]
@@ -94,9 +98,16 @@ def main():
     check(len(deltas) >= 5, "the directory has %d DELTA rows (R3DC, R3DP, "
           "R3DH, VIDC, VP at least)" % len(deltas),
           "no delta rows makes every check below vacuous")
-    first = {}
-    for i, (mid, slot, row, cls) in enumerate(dirs):
-        first.setdefault(slot, (i, mid, row, cls))
+    at = {x[0]: i for i, x in enumerate(dirs)}
+    PINC = K["RRMC_KEEP"] | K["RRMC_FRESH"]
+
+    def base_of(row):
+        """the base's (index, id, row, class), named by the part's trailer"""
+        pb = TB.part_bytes(raw, rows[row])
+        bid = struct.unpack_from("<H", pb, len(pb) - 4)[0]
+        if bid not in at:
+            return (None, bid, None, 0)
+        return (at[bid],) + tuple(dirs[at[bid]][i] for i in (0, 2, 3))
     dslot = K["RRS_M1"]
     occ = [i for i, x in enumerate(dirs) if x[1] == dslot]
     cbase = len(SLOTS) + len(TB.SEGS)
@@ -106,14 +117,28 @@ def main():
         if not cls & D:
             continue
         name = bins.get(mid, ("0x%02X" % mid,))[0]
-        bi, bid, brow, bcls = first[slot]
-        check(cls & K["RRMC_ALT"] and not bcls & D and bid != mid,
-              "%s: an alternate whose slot's first row (%s) is a whole build"
-              % (name, bins.get(bid, ("?",))[0]),
-              "REGULUS-SPEC 7.5: the base is the slot's first directory row")
-        check(occ and i < min(occ), "%s comes before slot M1's occupant in "
-              "the directory" % name, "the base is read into M1: a delta after "
-              "SHL would read SHL twice at every first door")
+        bi, bid, brow, bcls = base_of(row)
+        if not check(bi is not None and not bcls & D and bid != mid,
+                     "%s: its base (module %d) is a whole module of the "
+                     "directory" % (name, bid)):
+            continue
+        bslot = dirs[bi][1]
+        if bslot == slot:
+            check(cls & bcls & K["RRMC_ALT"], "%s: a delta against its "
+                  "slot's other build, both alternates" % name)
+            check(occ and i < min(occ), "%s comes before slot M1's occupant "
+                  "in the directory" % name, "the base is read into M1: a "
+                  "delta after SHL would read SHL twice at every first door")
+        else:
+            check(not bcls & (PINC | K["RRMC_ALT"]) and bi < i,
+                  "%s: its base %s is PIN, no alternate, and earlier in the "
+                  "directory (resident when it is read)" % (
+                      name, bins.get(bid, ("?",))[0]))
+            got = runs_of(TB.part_bytes(raw, rows[row]))
+            cend = TB.u16(bins[bid][1], K["RRH_CTX"]) + K["RRC_SIZE"]
+            check(got and all(b >= cend for _t, b, _n in got[1]),
+                  "%s: no run over its resident base's header and context "
+                  "block (below %d: the spine writes them)" % (name, cend))
         part = TB.part_bytes(raw, rows[row])
         base = TB.part_bytes(raw, rows[brow])
         if not check(mid in bins and bid in bins, "%s and its base are built "
@@ -142,7 +167,7 @@ def main():
         tool = os.path.join(ROOT, "tools", "rrdelta.py")
         for mid, slot, row, cls in deltas:
             name = bins[mid][0]
-            bname = bins[first[slot][1]][0]
+            bname = bins[base_of(row)[1]][0]
             out = os.path.join(tmp, name + ".rrd")
             r = subprocess.run([sys.executable, tool,
                                 os.path.join(d, bname + ".bin"),
@@ -157,7 +182,7 @@ def main():
         # --- red arms ------------------------------------------------------
         mid, slot, row, cls = deltas[0]
         name, good = bins[mid][0], TB.part_bytes(raw, rows[row])
-        base = bins[first[slot][1]][1]
+        base = bins[base_of(row)[1]][1]
         L, runs = runs_of(good)
         flip = bytearray(good)
         flip[runs[0][0]] ^= 1
@@ -175,7 +200,7 @@ def main():
             p = os.path.join(tmp, "bad.rrd")
             open(p, "wb").write(bad)
             r = subprocess.run([sys.executable, tool, "--check", p,
-                                os.path.join(d, bins[first[slot][1]][0] + ".bin"),
+                                os.path.join(d, bins[base_of(row)[1]][0] + ".bin"),
                                 os.path.join(d, name + ".bin")],
                                capture_output=True, text=True)
             check(r.returncode != 0, "rrdelta.py --check refuses %s's delta "
@@ -194,6 +219,7 @@ def main():
               "doctored delta (%s)" % bad)
         dparts[name] = good
         late = [x for x in dirs if x != deltas[0]] + [deltas[0]]
+        assert dirs[base_of(deltas[0][2])[0]][1] == deltas[0][1]
         _o, bad = rrbudget.delta_check(kk, late, paths, dparts)
         check(any("twice" in b for b in bad), "rrbudget refuses a delta "
               "after M1's occupant (%s)" % bad)

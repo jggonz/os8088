@@ -89,6 +89,23 @@ def layout():
         if m:
             out[m.group(1)] = int(m.group(2))
     return out
+
+
+def debug_package():
+    """THE DEBUG PACKAGE (REGULUS-SPEC 16; the owner, 2026-12-07: DBG is not a
+    release feature): `make RRDEBUG=1` into a private tree, and every
+    `build/...` the tree has - REGULUS.O88's disks, the spine's and the
+    modules' listings and binaries, rrlayout.inc - answered from it through
+    os88build.at() from now on in this process. Only at(): the kernel, its
+    symbols and the system disk stay the run's (this tree builds no kernel,
+    and Tree.apply() would point the symbol reader at one it does not have).
+    -> the tree's directory."""
+    import os88build
+    t = os88build.tree("RRDEBUG=1", targets=("regulus360.img",))
+    os88build._LOCAL = t.dir
+    return t.dir
+
+
 MODS = {v: n[4:] for n, v in K.items() if n.startswith("RRM_")}
 ERRS = {v: n[4:] for n, v in K.items() if n.startswith("RRE_")}
 SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")

@@ -58,6 +58,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))     # (rrdelta, os88parts)
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
@@ -142,15 +143,10 @@ def deltas_of(dpaths):
     return out
 
 
-def bases(k, mdir_rows):
-    """{base module id: [delta ids]} - a slot's FIRST directory row is the
-    base of its RRMC_DELTA rows (REGULUS-SPEC 7.5)."""
-    first, out = {}, {}
-    for mid, slot, cls in mdir_rows:
-        first.setdefault(slot, mid)
-        if cls & k.get("RRMC_DELTA", 0):
-            out.setdefault(first[slot], []).append(mid)
-    return out
+def bases(dparts):
+    """{base module id} the delta parts name (their trailer, 7.5)."""
+    import rrdelta
+    return {rrdelta.base_id(d) for d in dparts.values()}
 
 
 def layout(paths, k, cockpits=(), dparts=None):
@@ -174,7 +170,7 @@ def layout(paths, k, cockpits=(), dparts=None):
                 n = max(n, len(dparts[h[0]]) + k["RR_LOAD_ROOM"])
             occ[SLOT_NAMES[h[3]]].append((h[0], n))
     if dparts and "RR_DSLOT" in k:
-        for b in bases(k, src_mdir(k)):
+        for b in sorted(bases(dparts)):
             if b in heads:
                 occ[SLOT_NAMES[k["RR_DSLOT"]]].append(
                     ("base " + heads[b][0], heads[b][5] + k["RR_LOAD_ROOM"]))
@@ -467,19 +463,23 @@ class Cache(object):
 
 
 def delta_check(k, dirs, paths, dparts):
-    """-> (lines, failures) for the renderer deltas (REGULUS-SPEC 7.5)."""
-    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    """-> (lines, failures) for the deltas (REGULUS-SPEC 7.5). A delta's base
+    is the module its trailer names: in the delta's own slot (an alternate's
+    base, the slot's whole build), it is read into the scratch slot, so the
+    delta must come before that slot's occupant in the directory (or the door
+    reads it twice); in a slot of its own, it must be a PIN module that is
+    no alternate and comes earlier in the directory - resident when the
+    delta is read."""
     import rrdelta
     out, bad = [], []
     D, ALT = k["RRMC_DELTA"], k["RRMC_ALT"]
+    PINC = k["RRMC_KEEP"] | k["RRMC_FRESH"]
     byid = {}
     for p in paths:
         h = header(p)
         if h:
             byid[h[1]] = (h[0], h[8])
-    first = {}
-    for mid, slot, _row, cls in dirs:
-        first.setdefault(slot, (mid, cls))
+    at = {mid: i for i, (mid, _s, _r, _c) in enumerate(dirs)}
     scr = [i for i, (mid, slot, _r, cls) in enumerate(dirs)
            if slot == k["RR_DSLOT"]]
     named = []
@@ -488,22 +488,35 @@ def delta_check(k, dirs, paths, dparts):
             continue
         name = byid.get(mid, ("0x%02X" % mid,))[0]
         named.append(name)
-        bid, bcls = first[slot]
-        if not cls & ALT or bcls & D or bid == mid:
-            bad.append("%s: an RRMC_DELTA row must be an alternate whose "
-                       "slot's first row, its base, is not a delta" % name)
+        if name not in dparts or mid not in byid:
+            bad.append("%s: an RRMC_DELTA row with no --delta part (or no "
+                       "module)" % name)
             continue
+        bid = rrdelta.base_id(dparts[name])
+        if bid not in at or bid not in byid:
+            bad.append("%s: its delta's base, module %d, is in no row of the "
+                       "directory or was not built" % (name, bid))
+            continue
+        _m, bslot, _r, bcls = dirs[at[bid]]
+        if bcls & D:
+            bad.append("%s: its base %s is a delta itself" % (name,
+                                                            byid[bid][0]))
         if slot == k["RR_DSLOT"]:
             bad.append("%s: a delta in the scratch slot itself" % name)
-        if scr and i > min(scr):
-            bad.append("%s: a delta after slot %s's own occupant in the "
-                       "directory - the door would read that module twice "
-                       "(the base is read into it, REGULUS-SPEC 7.5)"
-                       % (name, SLOT_NAMES[k["RR_DSLOT"]]))
-        if name not in dparts or bid not in byid or mid not in byid:
-            bad.append("%s: an RRMC_DELTA row with no --delta part (or no "
-                       "module for it or its base)" % name)
-            continue
+        if bslot == slot:
+            if not cls & bcls & ALT:
+                bad.append("%s: a delta against another occupant of its "
+                           "slot that is not one of its alternates" % name)
+            if scr and i > min(scr):
+                bad.append("%s: a delta after slot %s's own occupant in the "
+                           "directory - the door would read that module twice "
+                           "(the base is read into it, REGULUS-SPEC 7.5)"
+                           % (name, SLOT_NAMES[k["RR_DSLOT"]]))
+        elif bcls & (PINC | ALT) or at[bid] > i:
+            bad.append("%s: its base %s lives in another slot, so it must be "
+                       "a PIN module with no alternate, earlier in the "
+                       "directory (resident when the delta is read)"
+                       % (name, byid[bid][0]))
         try:
             ok = rrdelta.apply(dparts[name], byid[bid][1]) == byid[mid][1]
         except ValueError as e:
@@ -514,9 +527,12 @@ def delta_check(k, dirs, paths, dparts):
                        % (name, byid[bid][0], name))
         else:
             out.append("rrbudget: delta %-7s against %-7s: %6d bytes of part "
-                       "rebuild its %d byte for byte" % (
+                       "rebuild its %d byte for byte (%s)" % (
                            name, byid[bid][0], len(dparts[name]),
-                           len(byid[mid][1])))
+                           len(byid[mid][1]), "the base read into slot %s"
+                           % SLOT_NAMES[k["RR_DSLOT"]] if bslot == slot
+                           else "the base resident in slot %s"
+                           % SLOT_NAMES[bslot]))
     for name in dparts:
         if name not in named:
             bad.append("--delta %s: no RRMC_DELTA row of the directory "

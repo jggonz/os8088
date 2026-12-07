@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""rrdelta.py - a Regulus Run module build as a DELTA against another build of
-the same source (docs/REGULUS-SPEC.md 7.5, `RR_ABI` 49).
+"""rrdelta.py - a Regulus Run module as a DELTA against another module that
+shares its source (docs/REGULUS-SPEC.md 7.5, `RR_ABI` 49).
 
     python3 tools/rrdelta.py BASE.bin TARGET.bin -o TARGET.rrd
     python3 tools/rrdelta.py --check TARGET.rrd BASE.bin TARGET.bin
     python3 tools/rrdelta.py --measure BASE.bin TARGET.bin [...]
 
 R3D is one source assembled once a format, VID one source once an adapter
-(REGULUS-SPEC 11.5, 13), and most of every build is the same SOURCE LINES as
-the others - but at moved addresses, so a byte diff sees little of it. The
+(REGULUS-SPEC 11.5, 13), SCR shares NAV's tables and arithmetic as source
+(17.21), and most of each is the same SOURCE LINES as its base - but at
+moved addresses, so a byte diff sees little of it. The
 assembler knows the alignment: its listings say, line by line, which source
 text emitted which bytes. This tool lines the two listings up (difflib over
 each emitting line's source text and byte count, the `.lst` beside each
@@ -19,15 +20,20 @@ each emitting line's source text and byte count, the `.lst` beside each
                       0, or one repeated address step - what LZ4 packs); every
                       other byte is the target's own
     [L, L + 6n)       n RUNS, in target order: dw target offset, dw base
-                      offset, dw length - non-overlapping, inside both images
-    [L + 6n, L+6n+2)  dw L
+                      offset, dw length - non-overlapping, inside both images,
+                      and never over the base's header and context block
+                      (what the spine writes in a loaded module: a RESIDENT
+                      base is read where it lives)
+    then              dw the BASE's module id, dw L
 
 That file is a part like any other (os88pkg packs it, LZ4 or LZ4 + E8). The
-spine reads the BASE build's own part into scratch, this part into the
-target's slot exactly as a module is read (op_into: CX = the part's length),
-then walks the runs adding the base's bytes - one pass, 2 bytes a step - and
-the slot holds the target build byte for byte (rr_dapply, regulus.asm). The
-module then loads as any other: nothing at draw time knows.
+spine reads it into the target's slot exactly as a module is read (op_into:
+CX = the part's length), finds the base by the id - RESIDENT in a slot of
+its own (SCR's NAV), or its own part read into scratch, slot M1 (an
+alternate's base: the slot's other build) - then walks the runs adding the
+base's bytes, one pass, 2 bytes a step, and the slot holds the target byte
+for byte (rr_dbase, rr_dapply, regulus.asm). The module then loads as any
+other: nothing at draw time knows.
 
 The build FAILS here unless applying the delta to the base reproduces the
 target exactly (and --check says the same of a file already written), so a
@@ -48,6 +54,20 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 # continuation line has no source and is folded into the line before it)
 LINE = re.compile(r"^\s*(\d+)\s+([0-9A-F]{8})\s+([0-9A-F\[\]()]+)(-?)\s*(<\d+>)?\s?(.*)$")
 RUN = 6
+TRAIL = 4                       # dw the base's id, dw L
+RRH_CTX, RRC_SIZE = 14, None    # (rrabi.inc: the header's context word)
+
+
+def ctx_end(img):
+    """Where a module's header and context block end (the bytes the spine
+    writes at a load): RRH_CTX's word plus RRC_SIZE (rrabi.inc)."""
+    global RRC_SIZE
+    if RRC_SIZE is None:
+        import rrbudget
+        RRC_SIZE = rrbudget.equs()["RRC_SIZE"]
+    if img[:4] != b"RRM1":
+        return 0
+    return struct.unpack_from("<H", img, RRH_CTX)[0] + RRC_SIZE
 
 
 def lines(path):
@@ -70,8 +90,9 @@ def lines(path):
     return [((s, n), a, n) for s, a, n in out if n]
 
 
-def runs_of(base_lst, tgt_lst, blen, tlen):
-    """The aligned runs [(target off, base off, length)], target order."""
+def runs_of(base_lst, tgt_lst, blen, tlen, bfrom=0):
+    """The aligned runs [(target off, base off, length)], target order -
+    none over the base's first `bfrom` bytes."""
     H, X = lines(base_lst), lines(tgt_lst)
     sm = difflib.SequenceMatcher(None, [k for k, _a, _n in H],
                                  [k for k, _a, _n in X], autojunk=False)
@@ -79,7 +100,7 @@ def runs_of(base_lst, tgt_lst, blen, tlen):
     for a, b, size in sm.get_matching_blocks():
         for k in range(size):
             ha, xa, n = H[a + k][1], X[b + k][1], X[b + k][2]
-            if xa + n > tlen or ha + n > blen:
+            if xa + n > tlen or ha + n > blen or ha < bfrom:
                 continue
             if runs and runs[-1][0] + runs[-1][2] == xa \
                     and runs[-1][1] + runs[-1][2] == ha:
@@ -96,15 +117,20 @@ def make(base, tgt, runs):
         for j in range(n):
             d[xa + j] = (tgt[xa + j] - base[ha + j]) & 255
     ctl = b"".join(struct.pack("<HHH", *r) for r in runs)
-    return bytes(d) + ctl + struct.pack("<H", len(tgt))
+    return bytes(d) + ctl + struct.pack("<HH", base[4], len(tgt))
+
+
+def base_id(delta):
+    """The module id the delta is against."""
+    return struct.unpack_from("<H", delta, len(delta) - 4)[0]
 
 
 def parse(delta):
     """-> (L, runs), or raise ValueError: the layout the guest walks."""
-    if len(delta) < 2:
+    if len(delta) < TRAIL:
         raise ValueError("shorter than its trailer")
     L, = struct.unpack_from("<H", delta, len(delta) - 2)
-    body = len(delta) - 2 - L
+    body = len(delta) - TRAIL - L
     if L < 16 or body < 0 or body % RUN:
         raise ValueError("trailer L = %d does not fit a part of %d bytes"
                          % (L, len(delta)))
@@ -122,6 +148,9 @@ def parse(delta):
 def apply(delta, base):
     """The guest's pass, on the host: the target image."""
     L, runs = parse(delta)
+    if len(base) > 4 and base_id(delta) != base[4]:
+        raise ValueError("the delta is against module %d, not %d"
+                         % (base_id(delta), base[4]))
     y = bytearray(delta[:L])
     for xa, ha, n in runs:
         if ha + n > len(base):
@@ -138,7 +167,8 @@ def lst(path):
 
 def build(base_p, tgt_p):
     base, tgt = open(base_p, "rb").read(), open(tgt_p, "rb").read()
-    runs = runs_of(lst(base_p), lst(tgt_p), len(base), len(tgt))
+    runs = runs_of(lst(base_p), lst(tgt_p), len(base), len(tgt),
+                   ctx_end(base))
     d = make(base, tgt, runs)
     if apply(d, base) != tgt:
         raise SystemExit("rrdelta: FAIL %s against %s does not round-trip"

@@ -38,8 +38,8 @@ caught by something that is not the gate:
     machine's KEEP and FRESH modules, first fit in 40KB rows); every
     machine's cached set fits them; every module with alternates is marked
     so and no other is; STN is KEEP, and every other module PIN - resident
-    in a slot of its own (RR_ABI 34; the R3D builds since 36; NAV, SCR and
-    DBG since 49); and the gate REFUSES a KEEP module put in a PIN module's
+    in a slot of its own (RR_ABI 34; the R3D builds since 36; NAV and SCR
+    since 49), DBG in no row (a debug package's alone); and the gate REFUSES a KEEP module put in a PIN module's
     slot, a launch claim past the ceiling (a doctored rrabi.inc) and a spine
     whose cache rows its KEEP modules have outgrown;
   * THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a DELTA row's part is not a
@@ -169,11 +169,11 @@ def slot_kb(heads):
 
 def undelta(part, base):
     """A DELTA part (REGULUS-SPEC 7.5) applied to its base, by this row's
-    own reading: [0, L) the build less the base under each run, then dw
-    target, dw base, dw length a run, then dw L."""
+    own reading: [0, L) the module less the base under each run, then dw
+    target, dw base, dw length a run, then dw the base's id, dw L."""
     L = u16(part, len(part) - 2)
     y = bytearray(part[:L])
-    for i in range((len(part) - 2 - L) // 6):
+    for i in range((len(part) - 4 - L) // 6):
         t, b, n = struct.unpack_from("<HHH", part, L + 6 * i)
         for j in range(n):
             y[t + j] = (y[t + j] + base[b + j]) & 255
@@ -305,14 +305,14 @@ def main():
 
     # --- the carve: rows 0..12 - the slots, the shared segments and the
     # module cache (REGULUS-SPEC 7.4) -----------------------------------------
-    heads, isize, first, image_of = [], {}, {}, {}
+    heads, isize, image_of = [], {}, {}
+    row_of = {mid: row for mid, _slot, row, _cls in dirs}
     for mid, slot, row, cls in dirs:
-        first.setdefault(slot, row)
         if row < len(rows):
             pb = part_bytes(raw, rows[row])
             read = len(pb)
             if cls & K["RRMC_DELTA"]:
-                base = part_bytes(raw, rows[first[slot]])
+                base = part_bytes(raw, rows[row_of[u16(pb, len(pb) - 4)]])
                 pb = undelta(pb, base)
                 heads.append((K["RRS_M1"], len(base), 0, len(base)))
                 DELTA_ARGS.append(os.path.join(d, "%s.rrd" % [
@@ -393,11 +393,14 @@ def main():
               "it shares slot M4 with the cockpit composer; REGULUS-SPEC 7.4")
     for n in ("RRM_VID", "RRM_VP", "RRM_VIDC", "RRM_FLT", "RRM_SND",
               "RRM_SHL", "RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH",
-              "RRM_DBG", "RRM_NAV", "RRM_SCR"):
+              "RRM_NAV", "RRM_SCR"):
         check(not cls_of.get(K[n], PINC) & PINC, "%s is a PIN module" % n,
               "it is RESIDENT in its slot (RR_ABI 34; R3D's builds since 36, "
-              "their EXIT putting back every site they patch; NAV, SCR and "
-              "DBG since 49, none writing its own image): never cached")
+              "their EXIT putting back every site they patch; NAV and "
+              "SCR since 49, neither writing its own image): never cached")
+    check(K["RRM_DBG"] not in cls_of, "the release package has no DBG row",
+          "DBG is not a release feature (the owner, 2026-12-07): only a "
+          "make RRDEBUG=1 package carries it (REGULUS-SPEC 16)")
     for mid, slot, row, cls in dirs:            # a PIN module's slot is its
         if cls & PINC:                          # own and its alternates'
             continue
@@ -442,7 +445,7 @@ def main():
                for r in range(K["RR_NCROW"])})
     imgs = {mid: size[mid] for mid in size}
     nms = {mid: "0x%02X" % mid for mid in size}
-    shared = [(mid, K["RRS_V"] if mid == K["RRM_DBG"] else slot, row, cls)
+    shared = [(mid, K["RRS_V"] if mid == K["RRM_STN"] else slot, row, cls)
               for mid, slot, row, cls in dirs]
     _l, bad = rrbudget.cache_check(kk, shared, imgs, nms)
     check(any("shares slot" in b for b in bad), "rrbudget refuses a KEEP "

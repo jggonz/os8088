@@ -93,7 +93,10 @@ def images():
     """{module id: image bytes} off the built modules' headers."""
     out = {}
     for n in RRMODS:
-        b = open(os88build.at("build/%s.bin" % n), "rb").read(16)
+        pth = os88build.at("build/%s.bin" % n)
+        if not os.path.exists(pth):
+            continue                            # (rrdbg: a debug build's)
+        b = open(pth, "rb").read(16)
         if b[:4] == b"RRM1":
             out[b[K["RRH_ID"]]] = struct.unpack_from("<H", b, K["RRH_IMAGE"])[0]
     return out
@@ -198,7 +201,10 @@ def built():
     """{module id: its built image} off build/rr*.bin."""
     out = {}
     for n in RRMODS:
-        b = open(os88build.at("build/%s.bin" % n), "rb").read()
+        pth = os88build.at("build/%s.bin" % n)
+        if not os.path.exists(pth):
+            continue                            # (rrdbg: a debug build's)
+        b = open(pth, "rb").read()
         if b[:4] == b"RRM1":
             out[b[K["RRH_ID"]]] = b
     return out
@@ -277,8 +283,9 @@ def one(tag, machine, label):
         bins = built()
         loads, img0 = first_door(m, p, lambda: m.key("Enter"), tag)
         want = {K[n] for n in dict(rrbudget.MACHINES)[label]} | {
-            K[n] for n in ("RRM_FLT", "RRM_SND", "RRM_SHL", "RRM_DBG",
-                           "RRM_NAV", "RRM_SCR", "RRM_STN")}
+            K[n] for n in ("RRM_FLT", "RRM_SND", "RRM_SHL", "RRM_NAV",
+                           "RRM_SCR", "RRM_STN") + (("RRM_DBG",) if DEBUG
+                                                    else ())}
         check(set(loads) == want, "%s: the first door read %s, not %s"
               % (tag, sorted(rrprobe.MODS.get(i, i) for i in loads),
                  sorted(rrprobe.MODS.get(i, i) for i in want)))
@@ -328,11 +335,16 @@ def one(tag, machine, label):
         check(c["reads"] == reads0 and c["misses"] == 0,
               "%s: SYSTEM with NAV and SCR resident: parts read %d -> %d, "
               "misses %d" % (tag, reads0, c["reads"], c["misses"]))
-        r = p.command("load", K["RRM_DBG"])     # DBG used, then out (F10's)
-        p.wait_ticks(10)
-        r2 = p.command("unload", K["RRS_X1"])
-        check(r[0] == 0 and r2[0] == 0, "%s: DBG loaded (%04X) and unloaded "
-              "(%04X)" % (tag, r[0], r2[0]))
+        if DEBUG:                               # DBG used, then out (F10's)
+            r = p.command("load", K["RRM_DBG"])
+            p.wait_ticks(10)
+            r2 = p.command("unload", K["RRS_X1"])
+            check(r[0] == 0 and r2[0] == 0, "%s: DBG loaded (%04X) and "
+                  "unloaded (%04X)" % (tag, r[0], r2[0]))
+        else:                                   # a release package: no DBG
+            check(K["RRM_DBG"] not in [e["id"] for e in c["dir"]],
+                  "%s: the release package's directory has a DBG row - it "
+                  "is a debug package's alone (REGULUS-SPEC 16)" % tag)
         p.command("mode", K["RRMO_HOLD"])       # STN from the cache: a copy
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"]
                and d["slots"]["M4"][1] == K["RRM_STN"], "STN in M4", 30.0)
@@ -387,16 +399,21 @@ def one(tag, machine, label):
               "%s: the flight did not CONTINUE through the return door: tick %d "
               "-> %d, here %d -> %d, the local object %d -> %d"
               % (tag, st0.tick, st1.tick, nv0.here, nv1.here, st0.lkind, st1.lkind))
-        # 6 NAV, SCR and DBG after a flight, an EXIT and a door: BUILT images
-        p.command("load", K["RRM_DBG"])
-        d = p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1",
-                   20.0)
+        # 6 NAV, SCR (and a debug package's DBG) after a flight, an EXIT
+        # and a door: their BUILT images
+        res = (("M2", "RRM_NAV"), ("M3", "RRM_SCR"))
+        d = p.block()
+        if DEBUG:
+            res += (("X1", "RRM_DBG"),)
+            p.command("load", K["RRM_DBG"])
+            d = p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"],
+                       "DBG in X1", 20.0)
         c2 = p.cache()
         check(c2["reads"] == c["reads"] and c2["misses"] == c["misses"],
-              "%s: DBG again after a door: parts read %d -> %d, misses "
+              "%s: NAV, SCR (DBG) after a door: parts read %d -> %d, misses "
               "%d -> %d (resident)" % (tag, c["reads"], c2["reads"],
                                        c["misses"], c2["misses"]))
-        for s, n in (("M2", "RRM_NAV"), ("M3", "RRM_SCR"), ("X1", "RRM_DBG")):
+        for s, n in res:
             seg, mid = d["slots"][s]
             b = bins[K[n]]
             got = bytes(m.readseg(seg, 0, len(b))) if mid == K[n] else b""
@@ -446,10 +463,19 @@ def one(tag, machine, label):
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
 
 
+DEBUG = False
+
+
 def main():
+    global DEBUG
+    args = sys.argv[1:]
+    if "--debug" in args:               # THE DEBUG PACKAGE (make RRDEBUG=1,
+        args.remove("--debug")          # REGULUS-SPEC 16): DBG in X1 too
+        DEBUG = True
+        rrprobe.debug_package()
     need(SYSIMG)
     need(GAMEIMG)
-    only = sys.argv[1:] or [a[0] for a in ADAPTERS]
+    only = args or [a[0] for a in ADAPTERS]
     for tag, machine, label in ADAPTERS:
         if tag in only:
             try:
