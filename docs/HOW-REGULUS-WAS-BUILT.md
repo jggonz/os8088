@@ -3787,6 +3787,68 @@ opens are within a quarter of the 0.3 / 0.5 / 0.3 s budgets, not inside
 them; REGULUS-SPEC 19.14.3 has the table, where the rest goes, and the
 bytes (STN +1.6 KB, its slot and the cache row +2 KB each).
 
+## Arms, wave A0: one table before any new gun (2026-12-07)
+
+**The user story.** The owner picked eighteen weapons and seventeen
+utilities over three rounds (REGULUS-WEAPONS-PLAN 9-12) and asked for the
+foundation first: a place in the simulation for what they need, one table
+every weapon is a row of, a ship record that says what is fitted - and no
+new gun firing yet.
+
+**Decisions and what they rest on.**
+
+- **STATE grows itself.** The plan proposed a fixed 12KB STATE with FLT's
+  scratch at 11,264. The owner's memory rule ("take what it needs, only,
+  and when we need more, grow it") pointed the other way, so STATE's size
+  joined the slots as a DERIVED number: `rrbudget --emit` reads FLT's
+  scratch lines and writes `RR_STATE_KB`, and `RRST_PRIV` follows the RUN
+  block's end. Today that is 10KB with 9,745 bytes used - the re-layout's
+  +1,024 bytes of start state fitted inside the 2KB the last growth left.
+  Writing it down found a hole in the plan's arithmetic: FLT's checkpoint
+  buffer is `RRST_SIMMAX` long (it also parks a recording's start state),
+  so the bigger start state costs FLT's scratch 512 bytes too.
+- **The free fields became the table's.** A bolt's fuse, a missile's lock
+  and its turn were constants in FLT (`BOLT_FUSE`, `LOCK_T`, `MSL_TURN`);
+  the plan's 1.2 had already named record fields nothing read. A0 made the
+  fire paths read them, and gave every bolt and missile slot the MOUNT that
+  fired it (a flag bit that was free), so a slot's pierce and fuse are its
+  own weapon's rather than "the first mount of its kind".
+- **Today's three are rows, byte for byte.** FLINT is the WREN's beam,
+  SAKER the MASTIFF's bolt, LURCHER the missile; the enemies' weapons are
+  the same rows with their tuning over them. The proof is the recordings:
+  every recording whose ships kept their weapons was regenerated and its
+  stream of inputs is the SAME, tick for tick - the bot, which reacts to
+  everything, flew identically - while MASTIFF (rack 3 for 4), LANTERN and
+  MAGPIE (FLINT for their own beams) changed, on purpose.
+- **Zero means stock.** The ship record v4 names weapons and utilities by
+  id, but a fresh run's record is zeros on the guest until its first save,
+  so 0 in a mount means "the class's stock fit, with its stock upgrades",
+  and `0FFh` means empty. The PARTS wave writes explicit ids when a player
+  changes anything. The only new guest writer is SHL's first save, which
+  fills the reserves.
+- **The guest's table is generated.** `rrarms.inc` comes out of the same
+  Python table as the host's numbers, and a unit row assembles it with nasm
+  and compares the bytes - with a red arm that changes one row.
+
+**Measured.** Bytes (the build's own lines): FLT's image 17,362 -> 17,475
+(+113), its scratch in STATE 897 -> 1,409 (+512); SHL 14,006 -> 14,101 and
+its bss +520 (the F9 buffer holds the bigger start state); STN 11,934 ->
+12,563 (+629: 32 more item rows); the spine 10,288 -> 10,470 (+182: the
+fence's fit masks and rule); the launch claim 287 -> 289KB. The block 371 ->
+375 bytes, the stat block 46 -> 48, the save's run part 228 -> 260 (the file
+still 4,608), every recording +512.
+
+**Tested**: the host references' selfchecks and the regulus unit rows
+(the save fence's new red arms run on the spine's own code under
+emulation); ONE scoped pass at the end, `soak -k 'regulus*' -k
+'t_regulus*'` on MartyPC, 33 rows: 32 green at once, `regulusflight` red on
+its own read of STATE (it took 1,024 bytes and the checkpoint words now sit
+at 1,032), green with that read widened - the guest's FLT lockstep against
+`rrsim` on every class, the frame's lock lamp, the save and hold rows all
+pass on the new layout. **Not tested**: a weapon id, an upgrade or a
+utility in a record on the guest - nothing writes one before the PARTS
+wave.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

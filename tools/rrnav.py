@@ -1768,7 +1768,7 @@ def nav_block_layout():
     return out, at
 
 
-RRNV_MAX = 128
+RRNV_MAX = 256          # (128 until RR_SIMVER 25, REGULUS-WEAPONS-PLAN 9.4)
 assert nav_block_layout()[1] <= RRNV_MAX, nav_block_layout()[1]
 
 # --- THE INTERACTION TABLE (REGULUS-SPEC 17.10), indexed by a POI's action

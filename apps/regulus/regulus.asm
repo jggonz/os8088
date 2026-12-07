@@ -2611,8 +2611,22 @@ rr_scheck:
     jae .no
     cmp byte [di + RRRN_SHIP + RRSH_BRK], RRSHP_BRKS
     ja .no
-    xor bx, bx                  ; each part in its own slot
-.p:
+    xor bx, bx                  ; THE FITS (RR_ABI 53, rrship.mount_ok and
+.m:                             ; util_ok): mount k's WEAPON and utility
+    mov al, [di + RRRN_SHIP + RRSH_PARTS + bx]  ; slot k's UTILITY - 0 the
+    mov dx, rrshp_fwfit         ; stock, 0FFh empty, else a row whose fit
+    mov ah, RRSHP_NWPN          ; mask has the bit class x 2 + k
+    call .fit
+    jc .no
+    mov al, [di + RRRN_SHIP + RRSH_UTIL + bx]
+    mov dx, rrshp_fufit
+    mov ah, RRSHP_NUTIL
+    call .fit
+    jc .no
+    inc bx
+    cmp bl, 2
+    jb .m
+.p:                             ; each PART in its own slot (2..5)
     mov al, [di + RRRN_SHIP + RRSH_PARTS + bx]
     or al, al
     jz .pn
@@ -2693,6 +2707,33 @@ rr_scheck:
     mov si, [rr_hsi]
 .no:
     pop bx
+    stc
+    ret
+.fit:                           ; AL an id, AH the table's rows, DX the
+    or al, al                   ; table, BL k, CL the class -> CF = 1
+    jz .fok                     ; refused. Clobbers AX DX
+    cmp al, 0FFh
+    je .fok
+    cmp al, ah
+    jae .fno
+    push bx
+    push cx
+    xor ah, ah
+    shl ax, 1
+    add ax, dx
+    shl cl, 1
+    add cl, bl                  ; the bit: class x 2 + k
+    xchg bx, ax
+    mov dx, [bx]
+    shr dx, cl
+    pop cx
+    pop bx
+    test dl, 1
+    jz .fno
+.fok:
+    clc
+    ret
+.fno:
     stc
     ret
 

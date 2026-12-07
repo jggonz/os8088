@@ -16,8 +16,14 @@ Host only, no build:
     it in the stat block 22, plus layout_selfcheck (19.16: today's ships fly
     alike in both layouts; its red arms part them);
   * RED ARM of this row: a derivation that forgets the load factor is seen
-    (a loaded ATLAS would fly at full speed), so the row can fail.
+    (a loaded ATLAS would fly at full speed), so the row can fail;
+  * THE ARMS' GUEST TABLE (RR_ABI 53, REGULUS-SPEC 12.7.7): rrarms.inc as
+    `rrship.py emit-fence` writes it, assembled by nasm, is arms_bytes()
+    byte for byte - the engine record of every weapon is rrsim's WEAPON22
+    packing of its row - and a row changed in the table moves the bytes
+    (its red arm).
 """
+import tempfile
 import os
 import subprocess
 import sys
@@ -41,8 +47,8 @@ def main():
     r = run("rrship.py", "--selfcheck")
     check(r.returncode == 0 and "rrship selfcheck OK" in r.stdout,
           "rrship.py --selfcheck (rc %d)" % r.returncode, r.stdout + r.stderr)
-    r = run("rrsim.py", "--selfcheck", env={"RR_LAYOUT": "22"})     # (46: PIERCE, RR_SIMVER 23)
-    check(r.returncode == 0 and "selfcheck OK" in r.stdout and "stat block 46 bytes" in r.stdout,
+    r = run("rrsim.py", "--selfcheck", env={"RR_LAYOUT": "22"})     # (48: PIERCE 23, SPLIT 25)
+    check(r.returncode == 0 and "selfcheck OK" in r.stdout and "stat block 48 bytes" in r.stdout,
           "rrsim.py --selfcheck in layout 22 (rc %d)" % r.returncode, r.stdout[-2000:] + r.stderr)
     # red arm: the load factor taken away, a loaded ATLAS's top speed is
     # its unladen one - the comparison below sees it
@@ -56,6 +62,26 @@ def main():
     finally:
         R.load_factor = keep
     eq(s2, s0, "red arm: without the load factor the ATLAS flies unladen")
+    with tempfile.TemporaryDirectory() as tmp:
+        def asm():
+            R.emit_fence(tmp)
+            src = os.path.join(tmp, "t.asm")
+            out = os.path.join(tmp, "t.bin")
+            open(src, "w").write('%include "rrarms.inc"\n')
+            r = subprocess.run(["nasm", "-f", "bin", "-I", tmp + "/", "-o", out, src],
+                               capture_output=True, text=True)
+            return r.returncode, (open(out, "rb").read() if r.returncode == 0 else r.stderr)
+        rc, got = asm()
+        want = b"".join(R.arms_bytes())
+        check(rc == 0 and got == want, "rrarms.inc assembles to rrship.arms_bytes() (%d bytes)" % len(want),
+              got if rc else "the guest's table is not the host's")
+        keep = dict(R.WEAPONS[R.W_SAKER]['rec'])
+        R.WEAPONS[R.W_SAKER]['rec']['dmg'] += 1
+        try:
+            rc, got2 = asm()
+        finally:
+            R.WEAPONS[R.W_SAKER]['rec'] = keep
+        check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
     done("t_regulus_ship")
 
 

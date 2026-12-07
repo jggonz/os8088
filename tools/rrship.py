@@ -76,21 +76,268 @@ def rect_mask(cols, rows, c0=0, r0=0):
 
 
 # ---------------------------------------------------------------------------
-# THE CLASSES (REGULUS-SPEC 19.1; REGULUS-SHIPS-PLAN 3.2). EVERY NUMBER IS
-# PROPOSED FOR BALANCE. Weapons are rrsim.W(kind, dmg, cool, energy, range,
-# speed, life, lead, ammo, area).
+# THE ARMS (REGULUS-SPEC 12.7.3-12.7.7, RR_SIMVER 25 / RR_ABI 53; REGULUS-
+# WEAPONS-PLAN sections 9-12, the owner's picks). ONE TABLE of weapons, one
+# of upgrades, one of utilities: a class's stock fit, an enemy's mounts, a
+# hold item and the guest's tables (rrarms.inc) are all read out of these.
+# EVERY NUMBER IS PROPOSED FOR BALANCE (the owner's play test, plan 12.1).
 # ---------------------------------------------------------------------------
 
-def _beam(dmg, cool, energy, rng, area):
-    return S.W(S.WK_BEAM, dmg, cool, energy, rng, area=area)
+# a weapon's FORM (what it is to the player and the shops) - the engine's
+# kind is the record's (WK_*): a GUN is a beam on rounds, an AUTO no mount's
+WT_BEAM, WT_GUN, WT_BOLT, WT_MSL, WT_AUTO = range(5)
+WT_NAMES = ('BEAM', 'GUN', 'BOLT', 'MSL', 'AUTO')
+# MOUNT SIZES (plan 3.1): a weapon fits a mount of its size or larger
+SZ_L, SZ_M, SZ_H = 0, 1, 2
+SZ_NAMES = 'LMH'
+# THE FX ENUM (the record's kind bits 2-4; 0 none - the wave that builds one
+# reads it, nothing before: REGULUS-SPEC 12.7.2). Beams and guns:
+FX_HEAT = 1     # VIGIL, CRESSET: `lead` heat a shot, HEAT_MAX locks (A3)
+FX_DRAW = 2     # ARBALEST: held to draw (`lead` ticks to a full draw), loosed
+                # on the release; dmg + draw / 3, pierce draw x 2 to `pierce`
+FX_ARC = 3      # WARDEN, SCEPTRE: self-aiming, `lead` the arc - 0 the front
+                # hemisphere, 255 all round, n a cone |x|,|y| < z >> (n - 1) (A2)
+FX_NOVA = 4     # CORONA: everything in range, energy / 8, `energy` the least (A6)
+FX_BURST = 5    # FOWLER: FX_ARC's cone tested at once, a burst of dots (A2)
+# ...missiles:
+FX_PAIR = 1     # STARLING: two at a press, each its own decoy draw (A3)
+FX_EMP = 2      # PALL: shields, a stalled recharge, energy taken (A3)
+FX_TRUE = 3     # LODESTONE: no flare decoys it; a round back each jump (A3/A6)
+# a weapon's FLAGS
+WF_GAUGE = 0x01     # a GAUGE weapon (heat or draw: the cockpit's shared gauge,
+                    # RRSX_GAUGE 2-4) - at most one fitted (plan 12.5)
+WF_RARE = 0x02      # a mission chain's reward, never sold (CORONA, LODESTONE)
+WF_LOOT = 0x04      # never in a shop: wrecks only (ROOK, PALL, SCEPTRE)
+WF_LARGE = 0x08     # the large hulls only (THISTLE)
+# where the numbers are a FIRST pass with no plan figure behind them the row
+# says so: CRESSET's and ARBALEST's value and mass, ARBALEST's cool and area
 
 
-def _bolt(dmg, cool, energy, rng, speed, life, lead):
-    return S.W(S.WK_BOLT, dmg, cool, energy, rng, speed, life, lead)
+def _w(name, label, form, size, mass, value, rec, rack=0, racks=0, flags=0, tier=0, rnd=0):
+    """A WEAPONS row: its engine record (rrsim.W), its RACK (rounds a fight:
+    the record's `ammo`), its RESERVE in racks (plan 10.3: a full load is
+    1 + racks fights), and what the shops and the hold need."""
+    rec = dict(rec, ammo=rack)
+    return dict(name=name, label=label, form=form, size=size, mass=mass, value=value, rec=rec,
+                rack=rack, racks=racks, flags=flags, tier=tier, rnd=rnd)
 
 
-def _msl(ammo):
-    return dict(S.MISSILE, ammo=ammo)
+_B, _G, _O, _M = S.WK_BEAM, S.WK_BEAM, S.WK_BOLT, S.WK_MSL
+_TURN = S.MSL_TURN << 4
+WEAPONS = [
+    None,                                                       # 0: none
+    # FLINT - today's beam (WREN's): the class beams are FLINT + stock upgrades
+    _w('FLINT', 'FLN', WT_BEAM, SZ_L, 2, 250, S.W(_B, 2, 14, 9, 20, area=14)),
+    # SAKER - today's bolt (MASTIFF's); `area` its fuse, BOLT_FUSE
+    _w('SAKER', 'SKR', WT_BOLT, SZ_M, 4, 500, S.W(_O, 18, 24, 20, 40, 32, 150, 5, area=S.BOLT_FUSE)),
+    # LURCHER - today's missile; `area` its lock, LOCK_T; a class's rack is its own
+    _w('LURCHER', 'LRC', WT_MSL, SZ_L, 3, 300,
+       S.W(_M, 40, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=60),
+    _w('VIGIL', 'VGL', WT_BEAM, SZ_M, 4, 1400,
+       S.W(_B, 2, 4, 3, 16, lead=8, area=10, split=0x2E, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
+    _w('LONGSHANKS', 'LSH', WT_BEAM, SZ_M, 5, 1600, S.W(_B, 18, 72, 30, 40, area=6, pierce=32), tier=1),
+    _w('THRESHER', 'THR', WT_GUN, SZ_M, 6, 1200,
+       S.W(_G, 2, 4, 0, 20, area=20, pierce=32, split=0xE2, gun=True), rack=240, racks=3, tier=1, rnd=1),
+    _w('FOWLER', 'FWL', WT_GUN, SZ_M, 5, 900,
+       S.W(_G, 10, 24, 0, 8, lead=2, area=64, pierce=16, split=0xE2, fx=FX_BURST, gun=True),
+       rack=40, racks=3, rnd=3),
+    # WARDEN - the ATLAS's: until wave A2 builds the ARC it fires along the
+    # nose with THRESHER's area (its `area`, unread once the arc is)
+    _w('WARDEN', 'WRD', WT_GUN, SZ_M, 7, 1300,
+       S.W(_G, 2, 6, 0, 18, lead=0, area=20, fx=FX_ARC, gun=True), rack=240, racks=4, tier=2, rnd=1),
+    _w('SERPENTINE', 'SRP', WT_BOLT, SZ_M, 5, 1500,
+       S.W(_O, 22, 30, 30, 32, 28, 140, 5, area=S.BOLT_FUSE, split=0x4D)),
+    # STARLING - a rack of 8 missiles is four salvos; its reserve two racks
+    _w('STARLING', 'STL', WT_MSL, SZ_M, 4, 1500,
+       S.W(_M, 14, 54, 0, 24, 30, 120, 1 << 4 | 2, area=9, fx=FX_PAIR), rack=8, racks=2, tier=3, rnd=40),
+    # ROOK and LODESTONE: life 254, not the plan's 255 - a missile's life is
+    # even (it moves two ticks at a time: rrsim.emit asserts it)
+    _w('ROOK', 'ROK', WT_MSL, SZ_H, 8, 2400,
+       S.W(_M, 120, 144, 0, 40, 14, 254, 3 << 4 | 3, area=36, pierce=128, split=0xC4),
+       rack=2, racks=2, flags=WF_LOOT, tier=5, rnd=200),
+    _w('PALL', 'PAL', WT_MSL, SZ_M, 4, 1800,
+       S.W(_M, 30, 72, 0, 32, 26, 200, _TURN | 3, area=S.LOCK_T, split=0x78, fx=FX_EMP),
+       rack=2, racks=3, flags=WF_LOOT, tier=3, rnd=150),
+    _w('CRESSET', 'CST', WT_BEAM, SZ_M, 4, 1300,
+       S.W(_B, 3, 6, 4, 8, lead=12, area=40, split=0x20, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
+    # ARBALEST - `lead` the full draw (64 ticks, 1.8 s), `pierce` its cap 128
+    # (plan 12.5), `energy` a DRAWING tick's
+    _w('ARBALEST', 'ARB', WT_BEAM, SZ_M, 4, 1500,
+       S.W(_B, 6, 18, 1, 32, lead=64, area=10, pierce=128, fx=FX_DRAW), flags=WF_GAUGE, tier=2),
+    # CORONA - `energy` the least it fires on (200); its damage energy / 8
+    _w('CORONA', 'COR', WT_BEAM, SZ_M, 5, 0, S.W(_B, 0, 180, 200, 16, fx=FX_NOVA), flags=WF_RARE),
+    _w('SCEPTRE', 'SCP', WT_BEAM, SZ_M, 4, 2800, S.W(_B, 3, 8, 10, 20, lead=255, fx=FX_ARC),
+       flags=WF_LOOT, tier=5),
+    _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
+       S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
+    # THISTLE - flak, a UTILITY's numbers (no mount takes an AUTO): 1 to a
+    # ship inside `area` x 16 hu (800), a missile inside `range` x 128 (1 km)
+    # killed on a draw under `lead`, cool 18, 6 energy (plan 9.2)
+    _w('THISTLE', 'THS', WT_AUTO, SZ_L, 3, 800, S.W(S.WK_NONE, 1, 18, 6, 8, lead=208, area=50),
+       flags=WF_LARGE),
+]
+W_N = len(WEAPONS)
+(W_FLINT, W_SAKER, W_LURCHER, W_VIGIL, W_LONGSHANKS, W_THRESHER, W_FOWLER, W_WARDEN, W_SERPENTINE,
+ W_STARLING, W_ROOK, W_PALL, W_CRESSET, W_ARBALEST, W_CORONA, W_SCEPTRE, W_LODESTONE,
+ W_THISTLE) = range(1, W_N)
+W_EMPTY = 0xFF          # a mount's id: nothing fitted (0 is the class's stock)
+
+# THE UPGRADES (plan 4.1 as amended by 10.3, 11.2, 11.6, 12.3): a byte,
+# (stat << 4) | grade 1..3; 0 none. They BELONG to the weapon or part they
+# were bought onto, two stats each at most. A weapon's stats:
+(UP_RATE, UP_POWER, UP_SHIELDB, UP_HULLB, UP_EFFIC, UP_MAGAZINE, UP_PIERCE, UP_RANGE,
+ UP_VELOCITY, UP_SEEKER, UP_FOCUS, UP_COOLANT) = range(1, 13)
+UP_NAMES = (None, 'RATE', 'POWER', 'SHIELDBRK', 'HULLBRK', 'EFFICIENCY', 'MAGAZINE', 'PIERCING',
+            'RANGE', 'VELOCITY', 'SEEKER', 'FOCUS', 'COOLANT')
+UP_LABEL = (None, 'RT', 'PW', 'SB', 'HB', 'EF', 'MG', 'PC', 'RG', 'VL', 'SK', 'FC', 'CL')
+# ...and a part's (the SHIELD part's two, the PLANT part's two: 11.2)
+UPS_CAPACITY, UPS_REGULATOR = 1, 2
+UPP_OUTPUT, UPP_STORE = 1, 2
+UPS_NAMES = (None, 'CAPACITY', 'REGULATOR')
+UPP_NAMES = (None, 'OUTPUT', 'STORE')
+UP_GRADE_MAX = 3
+UP_CAP = {UP_FOCUS: 2}  # FOCUS to grade 2 on any one weapon (11.6)
+UP_VALUE = 200          # an upgrade's value: UP_VALUE x grade squared (4.4)
+
+
+def up(stat, grade):
+    assert 1 <= grade <= UP_GRADE_MAX and 0 < stat < 16
+    return stat << 4 | grade
+
+
+def up_fits(wid, stat):
+    """Whether a weapon takes an upgrade stat (plan 4.1's `fits`)."""
+    r = WEAPONS[wid]
+    f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO,
+            UP_SHIELDB: f != WT_AUTO and wid != W_PALL, UP_HULLB: f != WT_AUTO and wid != W_PALL,
+            UP_EFFIC: r['rec']['energy'] > 0 and f != WT_AUTO, UP_MAGAZINE: r['rack'] > 0,
+            UP_PIERCE: f != WT_AUTO, UP_RANGE: f != WT_AUTO,
+            UP_VELOCITY: f in (WT_BOLT, WT_MSL), UP_SEEKER: f == WT_MSL,
+            UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT),
+            UP_COOLANT: f == WT_BEAM and fx == FX_HEAT}[stat]
+
+
+def _nib(v, add):
+    v = v - 16 if v > 7 else v
+    return max(-8, min(7, v + add)) & 15
+
+
+def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
+    """A mount's engine record: the WEAPONS row, an enemy row's tuning
+    (`over`, field: value), the RACK (a class's stock fit names its own,
+    plan 10.3), then the two UPGRADE bytes in order (plan 4.1's rules,
+    integers, floors) - before the class's damage bonus and the caps
+    (derive_fields). -> a dict rrsim.set_stat takes as a mount."""
+    r = WEAPONS[wid]
+    w = dict(r['rec'])
+    w.update(over or {})
+    if rack is not None:
+        w['ammo'] = rack
+    for u in ups:
+        if not u:
+            continue
+        st, g = u >> 4, u & 3
+        assert up_fits(wid, st) and 1 <= g <= UP_CAP.get(st, UP_GRADE_MAX), (wid, u)
+        k = w['kind'] & S.WK_MASK
+        if st == UP_RATE:
+            w['cool'] = max(1, w['cool'] * (8 - g) // 8)
+        elif st == UP_POWER:
+            w['dmg'] = min(255, w['dmg'] * (8 + g) // 8)
+        elif st == UP_SHIELDB:
+            w['split'] = _nib(w['split'] >> 4, 2 * g) << 4 | (w['split'] & 15)
+        elif st == UP_HULLB:
+            w['split'] = (w['split'] & 0xF0) | _nib(w['split'] & 15, 2 * g)
+        elif st == UP_EFFIC:
+            w['energy'] = w['energy'] * (8 - 2 * g) // 8
+        elif st == UP_PIERCE:
+            w['pierce'] = min(255, w['pierce'] + 32 * g)
+        elif st == UP_RANGE:
+            w['range'] = min(255, w['range'] * (8 + g) // 8)
+        elif st == UP_VELOCITY:
+            w['speed'] = min(64 if k == S.WK_BOLT else 127, w['speed'] * (8 + g) // 8)
+        elif st == UP_SEEKER:
+            w['area'] = max(3, w['area'] * (4 - g) // 4)
+            if g == 3 and w['lead'] & 15 > 1:
+                w['lead'] -= 1
+        elif st == UP_FOCUS:
+            w['area'] = min(255, w['area'] + (8 if k == S.WK_BOLT else 4) * g)
+        elif st == UP_COOLANT:
+            w['lead'] = max(1, w['lead'] - g)
+        # (MAGAZINE moves the RESERVE, never the record: reserve())
+    return w
+
+
+def reserve(wid, ups=(0, 0), rack=None):
+    """A fitted weapon's RESERVE (plan 10.3): its rack x (its racks + the
+    MAGAZINE grade) rounds; 0 for a weapon on energy (and LODESTONE's,
+    whose rule is a round back a jump)."""
+    r = WEAPONS[wid]
+    n = r['rack'] if rack is None else rack
+    g = sum(u & 3 for u in ups if u >> 4 == UP_MAGAZINE)
+    return n * (r['racks'] + g) if r['racks'] else 0
+
+
+# THE UTILITIES (REGULUS-SPEC 12.7.6; plan 11.1, the owner's seventeen). A
+# utility is a part in a UTILITY SLOT and an item in the hold; it has no
+# upgrades (its grades are separate items, plan 8.1). Its MODE, and its TICK
+# KIND - the nibble of the block's `putil` that FLT keys a rule on (wave
+# A3u; 0: none, a derive or an out-of-tick term). NOTHING READS ONE YET:
+# wave A3u builds the tick and key kinds, A4 the derive and out terms.
+UM_PASSIVE, UM_AUTO, UM_ACTIVE, UM_TOGGLE, UM_HELD = range(5)
+UM_NAMES = ('PASSIVE', 'AUTO', 'ACTIVE', 'TOGGLE', 'HELD')
+(UT_NONE, UT_MANTLE, UT_PORTCULLIS, UT_COURSER, UT_FETCH, UT_THISTLE, UT_TUSK, UT_GOVERNOR,
+ UT_REPRIEVE) = range(9)
+UF_LARGE = 0x01         # the large hulls only (THISTLE: PILGRIM and ATLAS)
+UF_LATER = 0x02         # not sold until its phase lands (GLEANER: salvage;
+                        # MASTHEAD: the galaxy map's scan) - fitted, it is inert
+UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
+UF_LOOT = 0x08          # never in a shop
+
+
+def _u(name, label, mode, tick, size, mass, value, flags=0, tier=0, weapon=0, **terms):
+    return dict(name=name, label=label, mode=mode, tick=tick, size=size, mass=mass, value=value,
+                flags=flags, tier=tier, weapon=weapon, terms=terms)
+
+
+UTILITIES = [
+    None,                                                       # 0: none
+    _u('MANTLE', 'MNT', UM_ACTIVE, UT_MANTLE, SZ_M, 3, 900, shield=40, energy=160, cool=546),
+    _u('PORTCULLIS', 'PRT', UM_TOGGLE, UT_PORTCULLIS, SZ_M, 6, 1600, tier=2, reach=8000, drain=2),
+    _u('GLEANER', 'GLN', UM_PASSIVE, UT_NONE, SZ_M, 5, 700, flags=UF_LATER, salvage=64),
+    _u('PANNIER', 'PNR', UM_PASSIVE, UT_NONE, SZ_M, 3, 600, cells=2),
+    _u('PRIESTHOLE', 'PRH', UM_PASSIVE, UT_NONE, SZ_L, 1, 600, flags=UF_LOOT),
+    _u('WARHORN', 'WHN', UM_PASSIVE, UT_NONE, SZ_L, 2, 500, odds=(5, 4)),
+    _u('HUSH', 'HSH', UM_PASSIVE, UT_NONE, SZ_L, 2, 800, odds=(3, 4)),
+    _u('HAUBERK', 'HBK', UM_PASSIVE, UT_NONE, SZ_M, 8, 900, hull=40),
+    _u('GOVERNOR', 'GOV', UM_PASSIVE, UT_GOVERNOR, SZ_M, 3, 1200, flags=UF_LOOT),
+    _u('COURSER', 'CRS', UM_HELD, UT_COURSER, SZ_L, 3, 900, speed=(3, 2), energy=3),
+    _u('FETCH', 'FTC', UM_AUTO, UT_FETCH, SZ_L, 2, 1000, decoy=255, life=2),
+    _u('QUIVER', 'QVR', UM_PASSIVE, UT_NONE, SZ_L, 2, 400, flares=4),
+    _u('THISTLE', 'THS', UM_AUTO, UT_THISTLE, SZ_L, 3, 800, flags=UF_LARGE, weapon=W_THISTLE),
+    _u('TUSK', 'TSK', UM_PASSIVE, UT_TUSK, SZ_M, 8, 1100, flags=UF_LOOT, ram=30),
+    _u('SQUIRE', 'SQR', UM_PASSIVE, UT_NONE, SZ_M, 2, 1100, area=12),
+    _u('REPRIEVE', 'RPV', UM_AUTO, UT_REPRIEVE, SZ_M, 3, 2000, flags=UF_ONCE | UF_LOOT),
+    _u('MASTHEAD', 'MST', UM_PASSIVE, UT_NONE, SZ_L, 1, 700, flags=UF_LATER, sensor=1),
+]
+U_N = len(UTILITIES)
+(U_MANTLE, U_PORTCULLIS, U_GLEANER, U_PANNIER, U_PRIESTHOLE, U_WARHORN, U_HUSH, U_HAUBERK,
+ U_GOVERNOR, U_COURSER, U_FETCH, U_QUIVER, U_THISTLE, U_TUSK, U_SQUIRE, U_REPRIEVE,
+ U_MASTHEAD) = range(1, U_N)
+U_EMPTY = 0xFF          # a utility slot's id: nothing fitted (0 the class's stock)
+SWAP_PCT, SWAP_MIN = 10, 25     # a fit or swap at a station: 10% of the value, 25 CR at least (12.3)
+
+
+def _fit(wid, ups=(), rack=None):
+    """A class's stock MOUNT: a weapon, its stock upgrades, its rack."""
+    return (wid, tuple(ups) + (0,) * (2 - len(ups)), rack)
+
+
+def fit_rec(f):
+    """A stock mount's engine record (WK_NONE for an empty one)."""
+    if f is None or f[0] == 0:
+        return S.W(S.WK_NONE, 0, 0, 0, 0)
+    return weapon_rec(f[0], f[1], rack=f[2])
 
 
 MDL_UNWIRED = 0xFF      # WREN, PILGRIM, ATLAS: their hulls are authored
@@ -119,38 +366,39 @@ CLASSES = [
          speed_max=2700, rev_max=700, accel=36, turn_k=4, turn_rate=140,
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
-         w=[_beam(2, 14, 9, 20, 14), _msl(2)], dmg_bonus=0, flares=2,
-         drive=130, mass=40, mask=0x00000707, unlock=0),
+         fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=1, util=[0, 0],
+         dmg_bonus=0, flares=2, drive=130, mass=40, mask=0x00000707, unlock=0),
     dict(name='KITE', role='LIGHT', model=S.SHIPS['raider']['model'],
          speed_max=4200, rev_max=1000, accel=72, turn_k=3, turn_rate=160,
          shield_max=80, shield_delay=80, hull_max=80, armour=13, plant=6,
          energy_max=360, hit_radius=16, bump=70,
-         w=[_beam(2, 10, 8, 20, 16), _bolt(10, 32, 22, 34, 40, 110, 5)], dmg_bonus=0,
-         flares=6, drive=55, mass=25, mask=0x00000103, unlock=300),
+         fit=[_fit(W_FLINT, [up(UP_RATE, 1)]), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=1,
+         util=[U_COURSER, 0], dmg_bonus=0, flares=6, drive=55, mass=25, mask=0x00000103, unlock=300),
     dict(name='CORSAIR', role='FIGHTER', model=S.SHIPS['fighter']['model'],
          speed_max=3100, rev_max=800, accel=48, turn_k=4, turn_rate=171,
          shield_max=150, shield_delay=110, hull_max=120, armour=26, plant=5,
          energy_max=400, hit_radius=20, bump=75,
-         w=[_beam(2, 12, 8, 22, 16), _msl(3)], dmg_bonus=0, flares=3,
+         fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
+         mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=3,
          drive=109, mass=45, mask=0x00000303, unlock=400),
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
          speed_max=2000, rev_max=600, accel=24, turn_k=5, turn_rate=171,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
-         w=[_bolt(18, 24, 20, 40, 32, 150, 5), _msl(4)], dmg_bonus=64, flares=4,
-         drive=145, mass=90, mask=0x00000707, unlock=600),
+         fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
+         dmg_bonus=64, flares=4, drive=145, mass=90, mask=0x00000707, unlock=600),
     dict(name='PILGRIM', role='RUNNER', model=MDL_PLACEHOLDER['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
-         w=[_beam(2, 14, 9, 20, 14), _bolt(12, 36, 24, 36, 36, 120, 5)], dmg_bonus=0,
-         flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
+         fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
     dict(name='ATLAS', role='HAULER', model=MDL_PLACEHOLDER['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
-         w=[_beam(2, 16, 10, 18, 12), _bolt(12, 44, 24, 32, 30, 140, 5)], dmg_bonus=0,
-         flares=8, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
+         fit=[_fit(W_WARDEN), None], mounts=(SZ_M, SZ_H), uslots=2, large=1,
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=8, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
     # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
@@ -158,20 +406,24 @@ CLASSES = [
          speed_max=3800, rev_max=900, accel=60, turn_k=3, turn_rate=144,
          shield_max=100, shield_delay=90, hull_max=90, armour=13, plant=5,
          energy_max=380, hit_radius=18, bump=72,
-         w=[_beam(2, 16, 9, 18, 12), _bolt(8, 40, 22, 30, 36, 110, 5)], dmg_bonus=0,
-         flares=8, drive=70, mass=30, mask=0x00000303, unlock=450, sensor=2),
+         fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=2,
+         util=[U_FETCH, U_COURSER], dmg_bonus=0, flares=8, drive=70, mass=30, mask=0x00000303,
+         unlock=450, sensor=2),
     # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
     # hold, the best salvage yield (when salvage is built)
     dict(name='MAGPIE', role='SALVAGER', model=MDL_PLACEHOLDER['MAGPIE'],
          speed_max=2900, rev_max=750, accel=40, turn_k=4, turn_rate=150,
          shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
          energy_max=420, hit_radius=24, bump=80,
-         w=[_beam(2, 12, 8, 20, 14), _msl(2)], dmg_bonus=0,
-         flares=3, drive=120, mass=60, mask=0x000F0F0F, unlock=400, salvage=128),
+         fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_M), uslots=2,
+         util=[U_GLEANER, 0], dmg_bonus=0, flares=3, drive=120, mass=60, mask=0x000F0F0F,
+         unlock=400, salvage=128),
 ]
 for _c in CLASSES:
     _c.setdefault('sensor', SENSOR_STD)
     _c.setdefault('salvage', SALVAGE_STD)
+    _c.setdefault('large', 0)
+    _c['w'] = [fit_rec(f) for f in _c['fit']]       # the stock mounts' records
 CLASS_NAMES = [c['name'] for c in CLASSES]
 CLASS_N = len(CLASSES)          # 8 flyable (Wave H2: LANTERN and MAGPIE in)
 FUTURE_CLASSES = []             # (ids 6 and 7 were reserved for those two)
@@ -199,10 +451,12 @@ INTENT = [                      # the ship-select line (placeholder words, the S
 PS_GUN, PS_ALT, PS_PLANT, PS_DRIVE, PS_ARMOUR, PS_SHIELD = range(6)
 PART_SLOTS = 6
 PS_NAMES = ('GUN', 'ALT', 'PLANT', 'DRIVE', 'ARMOUR', 'SHIELD')
+# RR_ABI 53: the GUN and ALT slots hold a WEAPON id (WEAPONS; 0 the class's
+# stock fit, W_EMPTY none) - the PULSE LS and HV BOLT parts are gone; the
+# other four hold a PART id (0 stock). The two UTILITY slots are the ship
+# record's own (RRSH_UTIL), not part slots.
 PARTS = [
     None,                                                   # 0: stock
-    dict(name='PULSE LS', slot=PS_GUN, w=_beam(2, 10, 8, 22, 18), mass=2, value=400),
-    dict(name='HV BOLT', slot=PS_ALT, w=_bolt(14, 34, 24, 36, 36, 120, 5), mass=4, value=500),
     dict(name='PLANT MK2', slot=PS_PLANT, plant=1, mass=6, value=600),
     dict(name='QUICK DRV', slot=PS_DRIVE, drive=80, mass=3, value=700),
     dict(name='PLATING', slot=PS_ARMOUR, armour=26, mass=10, value=450),
@@ -222,7 +476,18 @@ ITF_MISSION = 0x01      # mission cargo: eject asks twice and CANCELS the missio
 ITF_KEEP = 0x02         # the background's own: eject asks twice
 ITF_CONTRA = 0x04       # reserved (Phase 4b: a scan finds it)
 ITF_PART = 0x08         # a ship PART (its `part` id)
+ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 53)
+ITF_UTIL = 0x20         # a UTILITY (its `part` byte the UTILITIES id)
 ITEM_SIZE = 20
+GLYPH_PART = 9          # the part's icon: weapons and utilities share it
+                        # until the art has theirs (wave A4)
+# AN UPGRADED INSTANCE (plan 12.3; REGULUS-SPEC 12.7.5): a weapon or part
+# taken off WITH its upgrades sits in the hold as item 240 + n, n an entry
+# of the RUN block's ARMOURY (run_armoury: 8 x (db id, db db upgrades));
+# the entry's id is a WEAPONS id, or 128 + a PARTS id. A bare one is its
+# ITEMS row. Wave A4 writes them; the fence admits none before it
+I_ARMOURY, ARMOURY_N = 240, 8
+ARM_PART = 0x80
 
 ITEMS = [
     None,                                                                       # 0 empty
@@ -234,15 +499,30 @@ ITEMS = [
     dict(name='LUXURIES', label='LUX', mass=1, stack=5, flags=0, glyph=6, value=200),
     dict(name='EFFECTS', label='EFX', mass=1, stack=1, flags=ITF_KEEP, glyph=7, value=0),
     dict(name='CRATE', label='MSN', mass=2, stack=1, flags=ITF_MISSION, glyph=8, value=0),
-] + [dict(name=p['name'], label=lbl, mass=p['mass'], stack=1, flags=ITF_PART, glyph=9,
+] + [dict(name=p['name'], label=lbl, mass=p['mass'], stack=1, flags=ITF_PART, glyph=GLYPH_PART,
           value=p['value'], part=i)
-     for i, (p, lbl) in enumerate(zip(PARTS, (None, 'PLS', 'HVB', 'PL2', 'DRV', 'PLT', 'SH2'))) if p]
+     for i, (p, lbl) in enumerate(zip(PARTS, (None, 'PL2', 'DRV', 'PLT', 'SH2'))) if p
+     ] + [dict(name=r['name'], label=r['label'], mass=r['mass'], stack=1, flags=ITF_WEAPON,
+               glyph=GLYPH_PART, value=r['value'], part=i)
+          for i, r in enumerate(WEAPONS) if r and r['form'] != WT_AUTO
+          ] + [dict(name=u['name'], label=u['label'], mass=u['mass'], stack=1, flags=ITF_UTIL,
+                    glyph=GLYPH_PART, value=u['value'], part=i)
+               for i, u in enumerate(UTILITIES) if u]
 ITEM_N = len(ITEMS)
 I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_EFFECTS, I_CRATE = range(1, 9)
+assert ITEM_N <= I_ARMOURY
 
 
 def part_item(pid):
-    return next(i for i, it in enumerate(ITEMS) if it and it.get('part') == pid)
+    return next(i for i, it in enumerate(ITEMS) if it and it['flags'] & ITF_PART and it['part'] == pid)
+
+
+def weapon_item(wid):
+    return next(i for i, it in enumerate(ITEMS) if it and it['flags'] & ITF_WEAPON and it['part'] == wid)
+
+
+def util_item(uid):
+    return next(i for i, it in enumerate(ITEMS) if it and it['flags'] & ITF_UTIL and it['part'] == uid)
 
 
 def item_bytes(i):
@@ -271,6 +551,27 @@ ENEMIES = ['fighter', 'gunship', 'raider']      # rrsim.ENEMY_SHIPS' rows, in
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
+# THE ENEMIES' MOUNTS (RR_ABI 53, plan 3.3): a WEAPONS row each, with the
+# enemy's TUNING over it (REGULUS-COMBAT-PLAN 6.2: the AI aims in coarse
+# steps every third tick, so its weapons hit harder and cycle faster) and
+# its rack. rrsim.ENEMY_SHIPS' records are these, byte for byte (selfcheck);
+# the guest's fs_eship blobs are generated from them (rrsim.emit)
+_EBEAM = dict(dmg=5, cool=9, energy=8, area=S.EBEAM_AREA)
+_EMSL = dict(dmg=32, cool=120, speed=22)
+ENEMY_FITS = [
+    [(W_FLINT, dict(_EBEAM, range=22), None), (W_LURCHER, _EMSL, 2)],             # fighter
+    [(W_SAKER, dict(dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
+    [(W_FLINT, dict(_EBEAM, range=20), None),
+     (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)],  # raider
+]
+
+
+def enemy_rec(e, n):
+    """Enemy row e's mount n: its WEAPONS row, tuned, racked."""
+    wid, over, rack = ENEMY_FITS[e][n]
+    return weapon_rec(wid, over=over, rack=rack)
+
+
 def enemy_stat(e, tier):
     """An enemy's preset at the node's danger tier: hull and shield v + ((v x
     tier) >> 3), each mount's dmg d + ((d x tier) >> 4) (at most 255), armour
@@ -296,51 +597,103 @@ def load_factor(mass, cargo):
     return max(F_MIN, (mass << 8) // (mass + (cargo >> LOAD_SH)))
 
 
-def fitted(cls, parts):
+def mount_fit(cls, n, wid=0, ups=(0, 0)):
+    """Mount n's fit as a ship record names it (RRSH_PARTS[n], its two
+    RRSH_UPG bytes): 0 the class's stock (its weapon, its stock upgrades and
+    rack: the record's bytes are not read), W_EMPTY none, else that weapon
+    with those upgrades and the weapon's own rack. -> (wid, ups, rack) or
+    None."""
+    if wid == 0:
+        return CLASSES[cls]['fit'][n]
+    if wid == W_EMPTY:
+        return None
+    return (wid, tuple(ups), None)
+
+
+def mount_ok(cls, n, wid):
+    """Whether weapon `wid` may sit on mount n of class `cls` (plan 3.1):
+    its size or a larger mount; a MISSILE on the ALT only; an AUTO on no
+    mount (it is a utility's numbers)."""
+    r = WEAPONS[wid] if 0 < wid < W_N else None
+    return (r is not None and r['form'] != WT_AUTO and r['size'] <= CLASSES[cls]['mounts'][n]
+            and (r['form'] != WT_MSL or n == PS_ALT))
+
+
+def util_ok(cls, k, uid):
+    """Whether utility `uid` may sit in utility slot k of class `cls`: a
+    slot the class has (8.1), THISTLE's large hull (9.2)."""
+    u = UTILITIES[uid] if 0 < uid < U_N else None
+    c = CLASSES[cls]
+    return (u is not None and k < c['uslots'] and (not u['flags'] & UF_LARGE or c['large']))
+
+
+def gauge_ok(cls, fits):
+    """At most ONE gauge weapon fitted (plan 12.5: the shared gauge has one
+    weapon owner)."""
+    return sum(1 for f in fits if f and WEAPONS[f[0]]['flags'] & WF_GAUGE) <= 1
+
+
+def fitted(cls, parts, upg=(0,) * 8):
     """The class with its fitted parts applied, before cargo and the bonus:
-    -> (dict of STAT22 fields and 'w', the total mass)."""
+    -> (dict of STAT22 fields and 'w', the total mass). `parts` is the
+    ship record's six (mounts: weapon ids, mount_fit); `upg` its eight
+    upgrade bytes. (Plan 12.7's "only cargo weighs" - a part's mass no
+    longer the hull's - is wave A4's, with STN's st_fit: not yet.)"""
     c = CLASSES[cls]
     d = {k: c[k] for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max',
                            'shield_delay', 'hull_max', 'energy_max', 'armour', 'plant', 'hit_radius',
                            'bump', 'model', 'flares', 'drive')}
-    d['w'] = [dict(w) for w in c['w']]
+    d['w'] = [fit_rec(mount_fit(cls, n, parts[n], upg[2 * n:2 * n + 2])) for n in (PS_GUN, PS_ALT)]
     d['turn_duty'] = 0
     d['profile'] = 0
     mass = c['mass']
     for slot, pid in enumerate(parts):
-        if not pid:
+        if not pid or slot in (PS_GUN, PS_ALT):
             continue
         p = PARTS[pid]
         assert p['slot'] == slot, (pid, slot)
         mass += p['mass']
-        if 'w' in p:
-            d['w'][0 if slot == PS_GUN else 1] = dict(p['w'])
         for k in ('plant', 'armour', 'shield_max'):
             d[k] += p.get(k, 0)
         if 'drive' in p:
             d['drive'] = p['drive']
+    # the SHIELD part's and the PLANT part's own upgrades (plan 11.2), after
+    # the part: CAPACITY +25 a grade, REGULATOR shield_delay x (8 - g) / 8;
+    # OUTPUT +1 at grades 2 and 3, STORE energy_max x (8 + 2g) / 8
+    for u in upg[4:6]:
+        st, g = u >> 4, u & 3
+        if st == UPS_CAPACITY:
+            d['shield_max'] = min(0xFFFF, d['shield_max'] + 25 * g)
+        elif st == UPS_REGULATOR:
+            d['shield_delay'] = d['shield_delay'] * (8 - g) // 8
+    for u in upg[6:8]:
+        st, g = u >> 4, u & 3
+        if st == UPP_OUTPUT:
+            d['plant'] += 1 if g >= 2 else 0
+        elif st == UPP_STORE:
+            d['energy_max'] = min(0xFFFF, d['energy_max'] * (8 + 2 * g) // 8)
     return d, mass
 
 
-def derive(cls, parts=(0,) * PART_SLOTS, cargo=0):
+def derive(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
     """-> the player's 44-byte STAT block (rrsim STAT22) for class `cls`, its
     fitted `parts` (six ids, 0 stock) and `cargo` tonnes in the hold:
     the parts, then the damage bonus on each mount (dmg + ((dmg x bonus) >>
     8), at most 255), armour to ARMOUR_MAX, then the load factor on
     speed_max, rev_max and turn_rate (turn_rate at least TURN_MIN)."""
-    d = derive_fields(cls, parts, cargo)
+    d = derive_fields(cls, parts, cargo, upg)
     r = S.Rec(S.STAT22)
     S.set_stat(r, d)
     buf = bytearray()
     S._pack_into(buf, r, S.STAT22)
-    assert len(buf) == S._size(S.STAT22)   # 46 since RR_SIMVER 23 (pierce)
+    assert len(buf) == S._size(S.STAT22)   # 48 since RR_SIMVER 25 (pierce, split)
     return bytes(buf)
 
 
-def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0):
+def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
     """derive()'s result as the dict rrsim.set_stat takes (what a Skirmish's
     YOU row flies: rrsim.player_stat, FLT's fs_pship0..5)."""
-    d, mass = fitted(cls, parts)
+    d, mass = fitted(cls, parts, upg)
     b = CLASSES[cls]['dmg_bonus']
     for w in d['w']:
         w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))
@@ -512,28 +865,47 @@ def repair(credits, hull, hull_max, ship):
 # THE SHIP RECORD v3 (run_ship, 32 bytes; REGULUS-SPEC 19.6)
 # ---------------------------------------------------------------------------
 
-SHIP3 = '<BBHHHBBBB6sBBI8s'   # set, class, hull, shield, energy, ammo x2,
-SHIP3_SIZE = 32               # flares, route, parts, brk, resv, hdmg, resv
-assert struct.calcsize(SHIP3) == SHIP3_SIZE
+# THE SHIP RECORD v4, THE FITTED SHIP (run_ship, 40 bytes; REGULUS-SPEC
+# 12.7.4, 19.6; RR_ABI 53). Offsets 0..23 are v3's (`ammo` is the RACKS);
+# the rest is new: the UTILITY slots, the eight UPGRADE bytes, the two
+# RESERVES and the two fuel tanks (F1's: 0 until that wave)
+SHIP_FMT = '<BBHHHBBBB6sBBI2s8sHHBB'   # set, class, hull, shield, energy, racks x2,
+SHIP_SIZE = 40                         # flares, route, parts, brk, jfuel, hdmg,
+assert struct.calcsize(SHIP_FMT) == SHIP_SIZE   # util x2, upg x8, rsv x2, sfuel, 0
+SH_PARTS, SH_UTIL, SH_UPG, SH_RSV = 12, 24, 26, 34
 
 
 def ship_pack(d):
-    return struct.pack(SHIP3, d['set'], d['cls'], d['hull'], d['shield'], d['energy'], d['ammo'][0],
-                       d['ammo'][1], d['flares'], d['route'], bytes(d['parts']), d['brk'], 0,
-                       d['hdmg'], bytes(8))
+    return struct.pack(SHIP_FMT, d['set'], d['cls'], d['hull'], d['shield'], d['energy'], d['ammo'][0],
+                       d['ammo'][1], d['flares'], d['route'], bytes(d['parts']), d['brk'],
+                       d.get('jfuel', 0), d['hdmg'], bytes(d.get('util', (0, 0))),
+                       bytes(d.get('upg', (0,) * 8)), *d.get('rsv', (0, 0)), d.get('sfuel', 0), 0)
 
 
 def ship_unpack(b):
-    (st, cls, hull, sh, en, a0, a1, fl, rt, parts, brk, _r, hdmg, _r2) = struct.unpack(SHIP3, b)
+    (st, cls, hull, sh, en, a0, a1, fl, rt, parts, brk, jf, hdmg, util, upg, r0, r1, sf,
+     _r) = struct.unpack(SHIP_FMT, b)
     return dict(set=st, cls=cls, hull=hull, shield=sh, energy=en, ammo=[a0, a1], flares=fl,
-                route=rt, parts=list(parts), brk=brk, hdmg=hdmg)
+                route=rt, parts=list(parts), brk=brk, hdmg=hdmg, jfuel=jf, util=list(util),
+                upg=list(upg), rsv=[r0, r1], sfuel=sf)
+
+
+def stock_reserves(cls):
+    """A fresh ship's RESERVES by mount (plan 10.3): its stock fit's."""
+    out = []
+    for f in CLASSES[cls]['fit']:
+        out.append(reserve(f[0], f[1], f[2]) if f else 0)
+    return out
 
 
 def ship_fresh(cls, parts=(0,) * PART_SLOTS):
+    """A new run's ship: the class's stock fit (mounts and utilities 0),
+    full, its reserves the stock fit's (SHL writes them at the first save,
+    sh_ship: the guest's fresh record is the zeros of a NEW RUN)."""
     s = stat_of(derive(cls, parts))
     return dict(set=1, cls=cls, hull=s.hull_max, shield=s.shield_max, energy=s.energy_max,
                 ammo=[s.w[0].ammo, s.w[1].ammo], flares=s.flares, route=0, parts=list(parts),
-                brk=0, hdmg=0)
+                brk=0, hdmg=0, jfuel=0, util=[0, 0], upg=[0] * 8, rsv=stock_reserves(cls), sfuel=0)
 
 # ---------------------------------------------------------------------------
 # META per slot (64 bytes) and the slot record (512) - REGULUS-SPEC 19.7
@@ -552,14 +924,17 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 3
+SL_VER = 4                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED3 = 228                # the RUN block's saved part, v3
+RUN_SAVED = 260                 # the RUN block's saved part (228 before RR_ABI 53)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED')
+# THE TWO END STATES TO COME (plan 12.2; wave F1 writes STRANDED, F2
+# ADRIFT): the contract's numbers, refused by the fence until their wave
+SS_STRANDED, SS_ADRIFT = 6, 7
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
@@ -615,7 +990,7 @@ def slot_bytes(n, state, meta, run=None, name=b''):
     b[SL_NAME:SL_NAME + 8] = bytes(name)[:8].ljust(8, b'\0')
     b[SL_META:SL_META + META_SIZE] = meta_pack(meta)
     if run is not None:
-        b[SL_RUN:SL_RUN + RUN_SAVED3] = bytes(run[:RUN_SAVED3])
+        b[SL_RUN:SL_RUN + RUN_SAVED] = bytes(run[:RUN_SAVED])
     struct.pack_into('<H', b, SL_SUM, rol_sum(b, SL_SUM))
     return bytes(b)
 
@@ -638,7 +1013,7 @@ def load_slot(b, n):
     meta = meta_unpack(b[SL_META:SL_META + META_SIZE])
     if not meta['unlocked'] & 1 or meta['last_class'] >= CLASS_MAX or meta['last_bg'] >= 16:
         return SW_BAD, None
-    run = b[SL_RUN:SL_RUN + RUN_SAVED3]
+    run = b[SL_RUN:SL_RUN + RUN_SAVED]
     rec = dict(slot=n, state=state, name=b[SL_NAME:SL_NAME + 8], meta=meta, run=run)
     if state == SS_FRESH:
         return (SW_OK, rec) if not any(run) else (SW_BAD, None)
@@ -655,7 +1030,7 @@ def run_ok(run, meta, state):
     if (run[:2] != b'RN' or run[2] != G.GALVER or run[3] != G.GENVER or node >= 32
             or not (frm < 32 or frm == 0xFF) or bool(flags & RUNF_ALIVE) != (state == SS_LIVE)):
         return False
-    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP3_SIZE])
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
     if sh['set'] != 1 or sh['cls'] >= CLASS_N:
         return False
     if not (meta['unlocked'] >> sh['cls'] & 1 or flags & RUNF_DEBUG):
@@ -663,7 +1038,13 @@ def run_ok(run, meta, state):
     if sh['route'] >= S.ROUTE_N or sh['brk'] > len(BREACH_AT):
         return False
     for slot, pid in enumerate(sh['parts']):
-        if pid and (pid >= PART_N or PARTS[pid]['slot'] != slot):
+        if slot in (PS_GUN, PS_ALT):        # (RR_ABI 53: a weapon, mount_ok)
+            if pid not in (0, W_EMPTY) and not mount_ok(sh['cls'], slot, pid):
+                return False
+        elif pid and (pid >= PART_N or PARTS[pid]['slot'] != slot):
+            return False
+    for k, uid in enumerate(sh['util']):
+        if uid not in (0, U_EMPTY) and not util_ok(sh['cls'], k, uid):
             return False
     mask = CLASSES[sh['cls']]['mask']
     if sh['hdmg'] & ~mask:
@@ -742,7 +1123,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False):
     if debug:
         fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
         struct.pack_into('<H', b, run3_at('run_flags'), fl | RUNF_DEBUG)
-    b[run3_at('run_ship'):run3_at('run_ship') + SHIP3_SIZE] = ship_pack(ship_fresh(cls))
+    b[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE] = ship_pack(ship_fresh(cls))
     bgd = BACKGROUNDS[bg]
     struct.pack_into('<I', b, run3_at('run_credits'), bgd['credits'])
     b[run3_at('run_bg')] = bg
@@ -818,7 +1199,7 @@ def box_lines(n, why, rec, fwhy=0):
     st = rec['state']
     if st == SS_LIVE:
         jumps, = struct.unpack_from('<H', rec['run'], run3_at('run_jumps'))
-        sh = ship_unpack(rec['run'][run3_at('run_ship'):run3_at('run_ship') + SHIP3_SIZE])
+        sh = ship_unpack(rec['run'][run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
         line = 'RUN AT %s' % rec['name'].rstrip(b'\0').decode('latin-1')
         third = 'JUMPS %d  %s' % (jumps, CLASS_NAMES[sh['cls']])
     else:
@@ -847,7 +1228,8 @@ VIEW_TEXT = {'lo': dict(panel=8, title=32, detail=24),
              'herc': dict(panel=14, title=56, detail=42)}
 PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
                         # rows under the title: 128 / 8 - 1, 208 / 8 - 1)
-KIND_WORD = {S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}
+KIND_WORD = {S.WK_NONE: '', S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}  # by ENGINE
+                        # kind (a GUN reads BEAM until the PARTS wave names weapons, A4)
 TABS = ('HOLD', 'SHIP', 'PARTS')        # H-S23: the title row's tab strip
 TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
 STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'OUTFIT', 'MISSIONS', 'LEAVE')
@@ -914,7 +1296,7 @@ def hold_counts(h, mask, hdmg):
 
 def run_view(run):
     """The fields the screens read out of a v3 RUN block's saved part."""
-    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP3_SIZE])
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
     return dict(ship=sh, cls=sh['cls'],
                 hold=hold_of(run[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS]),
                 credits=struct.unpack_from('<I', run, run3_at('run_credits'))[0],
@@ -949,7 +1331,7 @@ def inv_panel(v, form='lo'):
          _line('DRV', drive_secs(d), w=w),
          _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
          _line('TRN', '%d%%' % trn, w=w, warn=trn < 100),
-         _line('GUN', KIND_WORD[gun['kind']], w=w),
+         _line('GUN', KIND_WORD[S.wk(gun)], w=w),
          _line('ALT', alt_word(v), w=w),
          _line('FLR', '%d' % sh['flares'], w=w)]
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
@@ -963,10 +1345,10 @@ def alt_word(v):
     """The ALT mount: its kind, a missile's with its rounds (MSLn, Mnn)."""
     sh = v['ship']
     alt = fit_view(v['cls'], sh['parts'])[0]['w'][1]
-    if alt['kind'] == S.WK_MSL:
+    if S.wk(alt) == S.WK_MSL:
         n = sh['ammo'][1]
         return ('MSL%d' % n) if n < 10 else ('M%d' % n)
-    return KIND_WORD[alt['kind']]
+    return KIND_WORD[S.wk(alt)]
 
 
 def inv_title(v, tab=0, form='lo', station=False):
@@ -1140,7 +1522,7 @@ def ship_page(v, form='lo'):
     sh, k = v['ship'], v['cls']
     d, _ = fit_view(k, sh['parts'])
     nb = BODY_ROWS[form]
-    L = [_lr('GUN ' + part_name(v, PS_GUN), KIND_WORD[d['w'][0]['kind']], w),
+    L = [_lr('GUN ' + part_name(v, PS_GUN), KIND_WORD[S.wk(d['w'][0])], w),
          _lr('ALT ' + part_name(v, PS_ALT), alt_word(v), w)]
     L += [''] * (nb - 6)
     L += [_lr('SHD', '%d/%d' % (sh['shield'], d['shield_max']), w),
@@ -1179,7 +1561,7 @@ def parts_page(v, form='lo', cur=0):
     pid = sh['parts'][cur]
     right = ''
     if cur == PS_GUN:
-        right = KIND_WORD[d['w'][0]['kind']]
+        right = KIND_WORD[S.wk(d['w'][0])]
     elif cur == PS_ALT:
         right = alt_word(v)
     L.append(_lr(part_name(v, cur), right, w))
@@ -1377,7 +1759,7 @@ def emit_stn(outdir):
         L.append('    db %d' % c['turn_rate'])
         L.append('    dw %d, %d, %d' % (c['hull_max'], c['shield_max'], c['energy_max']))
         L.append('    db %d, %d, %d, %d, %d, %d' % (c['armour'], c['plant'], c['drive'], c['mass'],
-                                                  c['w'][0]['kind'], c['w'][1]['kind']))
+                                                  S.wk(c['w'][0]), S.wk(c['w'][1])))
         L.append('    dw stn_out%d_0, stn_out%d_1' % (k, k))
     L.append('stn_stats:          ; derive(class): the stock block STN loads (19.3)')
     for k in range(CLASS_N):
@@ -1428,16 +1810,111 @@ def emit_fence(outdir):
          'rrshp_fmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
          'rrshp_fpslot: db %s' % ', '.join(str(0xFF if p is None else p['slot']) for p in PARTS),
          'rrshp_fstack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
+         # (RR_ABI 53) a row a WEAPON and a UTILITY: the (class, mount or
+         # slot) pairs it may sit in, bit class x 2 + k (mount_ok, util_ok)
+         'rrshp_fwfit: dw %s' % ', '.join(str(fit_mask(i, mount_ok)) for i in range(W_N)),
+         'rrshp_fufit: dw %s' % ', '.join(str(fit_mask(i, util_ok)) for i in range(U_N)),
          '%endmacro',
+         'RRSHP_NWPN equ %d' % W_N, 'RRSHP_NUTIL equ %d' % U_N,
          '%macro RRSHP_NAMES 0',
          'rrshp_cname: db %s' % ', '.join("'%-8s'" % nm[:8] for nm in CLASS_NAMES),
+         '%endmacro',
+         # (RR_ABI 53) SHL's first save: the stock fit's RESERVES by class
+         '%macro RRSHP_RSV 0',
+         'rrshp_rsv: dw %s' % ', '.join(str(v) for k in range(CLASS_N) for v in stock_reserves(k)),
          '%endmacro']
+    assert CLASS_N * 2 <= 16, 'a fit mask is a word: class x 2 + k'
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, 'rrshipf.inc')
     txt = '\n'.join(L) + '\n'
     if not os.path.exists(out) or open(out).read() != txt:
         with open(out, 'w') as f:
             f.write(txt)
+    emit_arms(outdir)
+
+
+def fit_mask(i, ok):
+    """A row's fit mask: bit class x 2 + k set where ok(class, k, i)."""
+    return sum(1 << (k * 2 + n) for k in range(CLASS_N) for n in (0, 1) if i and ok(k, n, i))
+
+
+ARMS_W = [('kind', 'B'), ('form', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
+          ('racks', 'B'), ('mass', 'B'), ('rnd', 'B'), ('value', 'H'), ('label', '3s'),
+          ('name', '10s')]
+ARMS_W_FMT = '<' + ''.join(f for _, f in ARMS_W)
+ARMS_U = [('mode', 'B'), ('tick', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
+          ('weapon', 'B'), ('mass', 'B'), ('value', 'H'), ('label', '3s'), ('name', '10s')]
+ARMS_U_FMT = '<' + ''.join(f for _, f in ARMS_U)
+
+
+def arms_bytes():
+    """The ARMS tables as the guest holds them (rrarms.inc; REGULUS-SPEC
+    12.7.7): -> (records, weapon rows, utility rows, class fits) - the
+    engine record of every weapon (rrsim's WEAPON22 bytes), its row, a
+    utility's row, a class's stock fit (gun id, its two upgrades, rack; the
+    alt's; the two utilities; the mount sizes; the slots | large << 7)."""
+    rec = bytearray()
+    for i in range(W_N):
+        r = S.Rec(S.WEAPON22)
+        if i:
+            S.set_stat(r, WEAPONS[i]['rec'])
+        S._pack_into(rec, r, S.WEAPON22)
+    wr = bytearray()
+    for i in range(W_N):
+        r = WEAPONS[i]
+        wr += (bytes(struct.calcsize(ARMS_W_FMT)) if r is None else struct.pack(
+            ARMS_W_FMT, r['rec']['kind'], r['form'], r['size'], r['flags'], r['tier'], r['racks'],
+            r['mass'], r['rnd'], r['value'], r['label'].encode(), r['name'].encode().ljust(10, b'\0')))
+    ur = bytearray()
+    for i in range(U_N):
+        u = UTILITIES[i]
+        ur += (bytes(struct.calcsize(ARMS_U_FMT)) if u is None else struct.pack(
+            ARMS_U_FMT, u['mode'], u['tick'], u['size'], u['flags'], u['tier'], u['weapon'],
+            u['mass'], u['value'], u['label'].encode(), u['name'].encode().ljust(10, b'\0')))
+    cf = bytearray()
+    for c in CLASSES:
+        for f in c['fit']:
+            cf += bytes([0, 0, 0, 0]) if f is None else bytes([f[0], f[1][0], f[1][1], f[2] or 0])
+        cf += bytes(c['util']) + bytes(c['mounts']) + bytes([c['uslots'] | c['large'] << 7])
+    return bytes(rec), bytes(wr), bytes(ur), bytes(cf)
+
+
+def emit_arms(outdir):
+    """rrarms.inc (RR_ABI 53, never committed): THE ARMS for the guest, out
+    of the one table - the ids, the enums, and the four tables arms_bytes
+    makes. The PARTS and shop waves (A4) include it; t_regulus_ship holds
+    its bytes to rrship's."""
+    rec, wr, ur, cf = arms_bytes()
+    L = ['; rrarms.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.7). DO NOT EDIT.',
+         'RRW_N equ %d' % W_N, 'RRU_N equ %d' % U_N, 'RRW_EMPTY equ %d' % W_EMPTY,
+         'RRU_EMPTY equ %d' % U_EMPTY, 'RRW_RECSZ equ %d' % S._size(S.WEAPON22),
+         'RRW_ROWSZ equ %d' % struct.calcsize(ARMS_W_FMT), 'RRU_ROWSZ equ %d' % struct.calcsize(ARMS_U_FMT),
+         'RRC_FITSZ equ %d' % (len(cf) // CLASS_N), 'RRUP_VALUE equ %d' % UP_VALUE,
+         'RRSWAP_PCT equ %d' % SWAP_PCT, 'RRSWAP_MIN equ %d' % SWAP_MIN,
+         'RRI_ARMOURY equ %d' % I_ARMOURY, 'RRARM_N equ %d' % ARMOURY_N, 'RRARM_PART equ %d' % ARM_PART]
+    for nm, v in sorted(globals().items()):
+        if (nm.startswith(('W_', 'U_', 'UP_', 'UPS_', 'UPP_', 'FX_', 'WT_', 'WF_', 'UF_', 'UM_', 'UT_', 'SZ_'))
+                and isinstance(v, int) and nm not in ('UP_GRADE_MAX', 'U_N', 'W_N', 'U_EMPTY', 'W_EMPTY', 'UP_VALUE')):
+            L.append('RR%s equ %d' % (nm, v))
+    L.append('RRUP_GRADE_MAX equ %d' % UP_GRADE_MAX)
+    off = 0
+    for nm, f in ARMS_W:
+        L.append('RRWR_%s equ %d' % (nm.upper(), off))
+        off += struct.calcsize('<' + f)
+    off = 0
+    for nm, f in ARMS_U:
+        L.append('RRUR_%s equ %d' % (nm.upper(), off))
+        off += struct.calcsize('<' + f)
+    for lab, b in (('rrw_rec', rec), ('rrw_row', wr), ('rru_row', ur), ('rrc_fit', cf)):
+        L.append('%s:' % lab)
+        for k in range(0, len(b), 16):
+            L.append('    db %s' % ', '.join(str(x) for x in b[k:k + 16]))
+    txt = '\n'.join(L) + '\n'
+    out = os.path.join(outdir, 'rrarms.inc')
+    if not os.path.exists(out) or open(out).read() != txt:
+        with open(out, 'w') as f:
+            f.write(txt)
+    return len(rec) + len(wr) + len(ur) + len(cf)
 
 
 def emit(outdir):
@@ -1511,8 +1988,78 @@ def selfcheck():
     for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max', 'shield_delay',
               'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'flares', 'drive'):
         check(getattr(s, k) == f[k], 'CORSAIR %s %d, today\'s fighter %d' % (k, getattr(s, k), f[k]))
-    check([(w.dmg, w.cool, w.energy, w.range, w.ammo) for w in s.w] ==
-          [(w['dmg'], w['cool'], w['energy'], w['range'], w['ammo']) for w in f['w']], 'CORSAIR\'s mounts')
+    # ...and its mounts are FLINT + RATE 1 + RANGE 1 and LURCHER x3 (plan
+    # 9.3, RR_ABI 53): today's fighter's numbers but FLINT's energy (9, was
+    # 8) and area (14, was 16) - the re-fit, on purpose
+    check([(w.dmg, w.cool, w.energy, w.range, w.ammo, w.area) for w in s.w] ==
+          [(2, 12, 9, 22, 0, 14), (40, 36, 0, 32, 3, S.LOCK_T)], 'CORSAIR\'s mounts')
+    check([(w['dmg'], w['cool'], w['range'], w['ammo']) for w in f['w']] ==
+          [(w.dmg, w.cool, w.range, w.ammo) for w in s.w], 'CORSAIR\'s mounts are not today\'s fighter\'s')
+    # 2a. THE ARMS (REGULUS-SPEC 12.7, RR_ABI 53). The three that existed are
+    # ROWS of the table, byte for byte the records that flew before them:
+    # FLINT the WREN's beam, SAKER the MASTIFF's bolt (its fuse BOLT_FUSE),
+    # LURCHER the missile (its lock LOCK_T, its turn MSL_TURN)
+    check(weapon_rec(W_FLINT) == S.W(S.WK_BEAM, 2, 14, 9, 20, area=14), 'FLINT is not the WREN\'s beam')
+    check(weapon_rec(W_SAKER) == S.SHIPS['gunship']['w'][0], 'SAKER is not the gunship\'s bolt')
+    check(weapon_rec(W_LURCHER) == S.MISSILE, 'LURCHER is not the missile')
+    check(W_N - 1 == 18 and U_N - 1 == 17, 'eighteen weapons and seventeen utilities')
+    check(len({r['name'] for r in WEAPONS[1:]}) == 18 and len({r['label'] for r in WEAPONS[1:]}) == 18
+          and len({u['label'] for u in UTILITIES[1:]}) == 17, 'names and labels unique')
+    for i, r in enumerate(WEAPONS[1:], 1):
+        w, f_ = r['rec'], r['form']
+        k = S.wk(w)
+        check(len(r['name']) <= 10 and len(r['label']) == 3 and 0 <= r['size'] <= SZ_H,
+              '%s: name, label, size' % r['name'])
+        check(k == {WT_BEAM: S.WK_BEAM, WT_GUN: S.WK_BEAM, WT_BOLT: S.WK_BOLT, WT_MSL: S.WK_MSL,
+                    WT_AUTO: S.WK_NONE}[f_] and bool(w['kind'] & S.WK_GUN) == (f_ == WT_GUN),
+              '%s: its form is not its engine kind' % r['name'])
+        check(w['ammo'] == r['rack'] and (r['rack'] > 0) == (f_ in (WT_GUN, WT_MSL)),
+              '%s: rounds are a gun\'s and a missile\'s' % r['name'])
+        check(k != S.WK_MSL or (w['area'] and w['lead'] >> 4 and not w['life'] & 1 and w['speed'] < 128),
+              '%s: a missile needs a lock, a turn and an even life' % r['name'])
+        check(k != S.WK_BOLT or (w['area'] and w['speed'] <= 64), '%s: a bolt\'s fuse and speed' % r['name'])
+        check(f_ == WT_AUTO or weapon_item(i), '%s: no item' % r['name'])
+    check(sum(1 for r in WEAPONS[1:] if r['flags'] & WF_GAUGE) == 3, 'the three gauge weapons')
+    # the upgrades: each does what plan 4.1 says, and FOCUS stops at 2
+    fl = WEAPONS[W_FLINT]['rec']
+    check(weapon_rec(W_FLINT, (up(UP_RATE, 1), up(UP_RANGE, 1)))['cool'] == 12
+          and weapon_rec(W_FLINT, (up(UP_RANGE, 1), 0))['range'] == 22
+          and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] * 11 // 8
+          and weapon_rec(W_FLINT, (up(UP_FOCUS, 2), 0))['area'] == 22
+          and weapon_rec(W_THRESHER, (up(UP_PIERCE, 2), 0))['pierce'] == 96
+          and weapon_rec(W_THRESHER, (up(UP_SHIELDB, 1), 0))['split'] == 0x02
+          and weapon_rec(W_LURCHER, (up(UP_SEEKER, 3), 0))['area'] == S.LOCK_T // 4
+          and weapon_rec(W_VIGIL, (up(UP_COOLANT, 2), 0))['lead'] == 6, 'the upgrades\' rules')
+    try:
+        weapon_rec(W_FLINT, (up(UP_FOCUS, 3), 0))
+        check(False, 'red arm: FOCUS 3 was accepted (11.6: grade 2 at most)')
+    except AssertionError:
+        pass
+    check(not up_fits(W_PALL, UP_SHIELDB) and not up_fits(W_FLINT, UP_MAGAZINE)
+          and up_fits(W_THRESHER, UP_MAGAZINE) and not up_fits(W_SAKER, UP_SEEKER), 'what fits what')
+    check(reserve(W_LURCHER, rack=3) == 9 and reserve(W_THRESHER) == 720 and reserve(W_WARDEN) == 960
+          and reserve(W_THRESHER, (up(UP_MAGAZINE, 2), 0)) == 1200 and reserve(W_LODESTONE) == 0
+          and reserve(W_FLINT) == 0, 'the reserves (plan 10.3)')
+    # the class fits (plan 9.3, 10.3, 11.1): sizes, missiles on the ALT,
+    # THISTLE on the large hulls, one gauge weapon
+    for k, c in enumerate(CLASSES):
+        for n, f_ in enumerate(c['fit']):
+            check(f_ is None or mount_ok(k, n, f_[0]), '%s: mount %d does not take its stock' % (c['name'], n))
+        for j, u in enumerate(c['util']):
+            check(u == 0 or util_ok(k, j, u), '%s: utility slot %d' % (c['name'], j))
+        check(gauge_ok(k, c['fit']) and c['uslots'] in (1, 2), '%s: gauge, slots' % c['name'])
+    check(not mount_ok(KITE, PS_GUN, W_LURCHER) and not mount_ok(KITE, PS_ALT, W_ROOK)
+          and not mount_ok(ATLAS, PS_ALT, W_THISTLE) and mount_ok(ATLAS, PS_ALT, W_ROOK)
+          and not util_ok(CORSAIR, 0, U_THISTLE) and not util_ok(CORSAIR, 1, U_MANTLE)
+          and util_ok(PILGRIM, 1, U_MANTLE) and not gauge_ok(CORSAIR, [_fit(W_VIGIL), _fit(W_ARBALEST)]),
+          'the fit rules\' red arms')
+    check([sum(1 for c in CLASSES if c['uslots'] == n) for n in (1, 2)] == [4, 4]
+          and [CLASS_NAMES[k] for k in range(CLASS_N) if CLASSES[k]['large']] == ['PILGRIM', 'ATLAS'],
+          'the utility slots and the large hulls (8.1, 9.2)')
+    # the enemies' mounts are rows of the same table, tuned (ENEMY_FITS)
+    for e, nm in enumerate(ENEMIES):
+        check([enemy_rec(e, n) for n in (0, 1)] == S.ENEMY_SHIPS[nm]['w'],
+              'the enemy %s\'s mounts are not its ENEMY_FITS rows' % nm)
     # 3. the bonus and the load
     m = stat_of(derive(MASTIFF))
     check((m.w[0].dmg, m.w[1].dmg) == (22, 50), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
@@ -1536,7 +2083,7 @@ def selfcheck():
         d1, m1 = fitted(WREN, parts)
         check(m1 == m0 + p['mass'], 'part %s: mass' % p['name'])
         diff = {k for k in d0 if d0[k] != d1[k]}
-        want = {'w'} if 'w' in p else {k for k in ('plant', 'armour', 'shield_max', 'drive') if k in p}
+        want = {k for k in ('plant', 'armour', 'shield_max', 'drive') if k in p}
         check(diff == want, 'part %s changes %r' % (p['name'], diff))
         check(ITEMS[part_item(pid)]['flags'] & ITF_PART, 'part %s is not an item' % p['name'])
     check(all(len(item_bytes(i)) == ITEM_SIZE for i in range(ITEM_N)), 'an item record\'s size')
@@ -1663,11 +2210,27 @@ def selfcheck():
                   'write_window(%d, %d) = %d, %d' % (n, clus, off, cnt))
     check(write_window(2, 1024) == (0, 1024) and write_window(9, 1024) == (4096, 512), 'the 360KB windows')
     # 11. the ship record v3 round trip and today's layout untouched
-    d = ship_fresh(MASTIFF, [0, 2, 3, 0, 5, 0])
+    d = ship_fresh(MASTIFF, [W_THRESHER, W_EMPTY, 1, 0, 3, 0])
+    d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED3 == 228 and G.run_at('run_nodes', 2) == 138,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 228')
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 260 and G.run_at('run_nodes', 2) == 138
+          and G.run_at('run_armoury') == 236 and SL_RUN + RUN_SAVED <= SL_SUM,
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 260 (RR_ABI 53)')
+    # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
+    # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
+    # names the stock (0) - SHL's first save writes the reserves
+    up_ = fitted(CORSAIR, [0] * 6, [0, 0, 0, 0, up(UPS_CAPACITY, 2), up(UPS_REGULATOR, 1),
+                                    up(UPP_OUTPUT, 2), up(UPP_STORE, 1)])[0]
+    base = fitted(CORSAIR, [0] * 6)[0]
+    check(up_['shield_max'] == base['shield_max'] + 50 and up_['shield_delay'] == base['shield_delay'] * 7 // 8
+          and up_['plant'] == base['plant'] + 1 and up_['energy_max'] == base['energy_max'] * 10 // 8,
+          'the shield and plant upgrades (11.2)')
+    check(ship_fresh(MASTIFF)['rsv'] == [0, 9] and ship_fresh(ATLAS)['rsv'] == [960, 0]
+          and ship_fresh(KITE)['util'] == [0, 0], 'a fresh ship\'s reserves')
+    check(stat_of(derive(MASTIFF, [W_THRESHER, 0, 0, 0, 0, 0])).w[0].ammo == 240
+          and stat_of(derive(MASTIFF, [W_EMPTY, 0, 0, 0, 0, 0])).w[0].kind == S.WK_NONE,
+          'a fitted mount and an empty one')
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '

@@ -122,7 +122,10 @@ of time."* So no number in the layout is a budget somebody keeps:
   every build, so the growth is visible.
 - **Shared segments stay hand-sized** (their interiors are contracts, in
   `rrabi.inc`), and get the same line: used, size, idle, and what is in
-  them.
+  them - **but STATE** (`RR_ABI` 53): its interior offsets are contracts,
+  its SIZE is derived like a slot's - FLT's scratch end (which follows the
+  RUN block: `RRST_PRIV` is derived in `rrabi.inc`) rounded up to a KB,
+  written as `RR_STATE_KB` into `rrlayout.inc` (12.3).
 
 **The gate fails only at a REAL limit** (the owner: *"fail at 52KB just
 means it's a 52KB limit instead of a 64KB one"*): a module's need, a shared
@@ -3376,19 +3379,28 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (360 bytes at `RR_SIMVER` 10, 320 at 8; room for 384, up to the NAV block: `rrsim.py emit` refuses more) |
-| 384 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` 128 bytes, inside the 512 the start state holds |
-| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 512 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
-| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the two blocks at the tick and works the CRC out 16 bytes a tick, so the three change 28 ticks later |
-| 526 `RRST_FIGHTS` | fights begun since INIT |
-| 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
-| 544 `RRST_REC` | the input ring: dw records, db flags (`RRSRF_FULL`, `RRSRF_MID`), db player, db enemy, dw the seed `new_state` was given, dw ticks, dw `RRSR_T0` (the sim's tick at the segment's start), dw `RRSR_NCK` (checkpoints in `RRST_RCK`), then up to 1,024 records of (db hold 1..255, dw input word) from the segment's first tick. `rrsim.py ring DUMP` replays a ring from a fight's start |
-| 3648 `RRST_RSTART` | the segment's START STATE: `STATE[0 .. 512)` at `RRSR_T0`, both blocks where they lie (section 15.4, 17.14) |
-| 4160 `RRST_RCK` | 128 x dw: the CRC of the block after 256 n ticks of the segment, n = 1.. |
-| 4416 `RRST_SYS` | THE SYSTEM RECORD (17.2): the current system's, `RRSY_MAX` 512 bytes, constant while in it |
-| 4928 `RRST_NPRIV` | NAV's derived scratch, 512 bytes: outside every CRC, rebuilt after any load (17.7) |
-| 5440 `RRST_RUN` | reserved for the RUN block (Phase 3), up to `RRST_PRIV` |
-| 7168 `RRST_PRIV` | FLT's scratch, to the segment's end |
+| 0 `RRST_SIM` | rrsim's state block (375 bytes at `RR_SIMVER` 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
+| 768 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` **256** bytes, inside the **1,024** the start state holds (`RRST_SIMMAX`). (384 and 128 inside 512 until `RR_ABI` 53: REGULUS-WEAPONS-PLAN 9.4) |
+| 1024 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 1,024 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
+| 1032 `RRST_CKTICK`, 1034 `RRST_CKCRC`, 1036 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the USED bytes of the two blocks at the tick and works the CRC out 16 bytes a tick |
+| 1038 `RRST_FIGHTS`, 1040 `RRST_RESTART`, 1042 `RRST_SETUPS` | fights (spawns) begun since INIT; ticks until a finished fight restarts; setups (12.8.1) |
+| 1056 `RRST_REC` | the input ring: dw records, db flags (`RRSRF_FULL`, `RRSRF_MID`), db player, db enemy, dw the seed `new_state` was given, dw ticks, dw `RRSR_T0` (the sim's tick at the segment's start), dw `RRSR_NCK` (checkpoints in `RRST_RCK`), then up to 1,024 records of (db hold 1..255, dw input word) from the segment's first tick. `rrsim.py ring DUMP` replays a ring from a fight's start |
+| 4160 `RRST_RSTART` | the segment's START STATE: `STATE[0 .. 1024)` at `RRSR_T0`, both blocks where they lie (section 15.4, 17.14) |
+| 5184 `RRST_RCK` | 128 x dw: the CRC of the block after 256 n ticks of the segment, n = 1.. |
+| 5440 `RRST_SYS` | THE SYSTEM RECORD (17.2): the current system's, `RRSY_MAX` 512 bytes, constant while in it |
+| 5952 `RRST_NPRIV` | NAV's derived scratch, 512 bytes: outside every CRC, rebuilt after any load (17.7) |
+| 6464 `RRST_RUN` | the RUN block (18.17, 19.6): 1,860 bytes at `RR_ABI` 53, to 8,324 |
+| 8336 `RRST_PRIV` | FLT's scratch, from the RUN block's end rounded up to 16 (`RR_ABI` 53: **derived**, `(RRST_RUN + RRRN_SIZE + 15) & ~15`), to STATE's end: 1,409 bytes, to 9,745 |
+
+**STATE's size is DERIVED** (`RR_ABI` 53, 2.1): `tools/rrbudget.py --emit`
+writes `RR_STATE_KB` into the spine's `rrlayout.inc` - FLT's scratch end
+(rrflt.asm's `SCV` lines, read with `rrsim.inc`'s names) rounded up to the
+next KB: **10KB** at `RR_ABI` 53 (9,745 used). The RUN block grows (missions,
+factions: Phase 4b-5) and FLT's scratch and STATE follow it, with no number
+kept; the gate fails only a STATE past its 64KB segment, WATCHES one past
+40KB, and refuses a spine assembled with a stale `RR_STATE_KB`. (The plan's
+9.4 proposed a fixed 12KB and `RRST_PRIV` 11,264; the owner's rule - take
+what it needs, grow it when needed - replaced the reservation.)
 
 A host that wants exact ticks sends `RRMB_HOST` 1, pokes `RRST_SCEN`,
 reloads FLT (`RRMB_LOAD` `RRM_FLT`: INIT sets the scenario up) and steps
@@ -3876,6 +3888,261 @@ still loses every fight; the raider still escapes the fighter and the
 raider), the fighter's fights run longer (its bolt became three missiles:
 fighter v fighter 40 s -> 67 s, v gunship 33 s -> 80 s), the raider's are as
 they were.
+
+### 12.7.1 ARMS A0: the contract for eighteen weapons and seventeen utilities (`RR_SIMVER` 25, `RR_ABI` 53)
+
+The owner's picks (REGULUS-WEAPONS-PLAN sections 9-12; the later section
+wins) written down before any of their mechanics is built. **What A0 BUILT**:
+the STATE re-layout (12.3), the weapon record's `split` byte and kind bits
+(12.7.2), the ONE weapon table with the three weapons that existed as its
+rows (12.7.3), the slot's MOUNT bit and the per-weapon fuse, lock, turn and
+pierce read from the record (12.7.2), the class fits of plan 9.3 for the
+weapons that exist (12.7.3), the fitted-ship record v4 and the ARMOURY
+(12.7.4, 19.6), the save v4 (19.7), the utility table (12.7.6), the guest's
+generated table (12.7.7), the fence's fit rules. **What A0 did NOT build**
+(each named with its wave): SPLIT's damage rule (A1), every `fx` (A2, A3,
+A6), the guns' tracer dots (A2), HEAT and DRAW and the gauge's weapon source
+(A3; the gauge field is the cockpit wave's, `RR_ABI` 45), the racks' refill
+from the reserve, `EVT_RELOAD` (A3), every utility's effect (A3u, A4), the
+PARTS screen, swaps, upgrades bought and the ARMOURY's items (A4), fuel
+(F1, F2).
+
+### 12.7.2 The weapon record (`WEAPON22` + `split`, 12 bytes, `FSW_*`)
+
+| at | field | meaning |
+|---|---|---|
+| 0 | `kind` | bits 0-1 the ENGINE kind (`WK_NONE` 0, `WK_BEAM` 1, `WK_BOLT` 2, `WK_MSL` 3); bits 2-4 the **FX** (below); bit 5 **`WK_GUN`** (hitscan on rounds, drawn as tracer dots: A2); bits 6-7 0. Every reader masks `WK_MASK` 3 |
+| 1 | `dmg` | damage a hit |
+| 2 | `cool` | ticks between two |
+| 3 | `energy` | a shot's energy (ARBALEST: a drawing tick's; CORONA: the least it fires on) |
+| 4 | `range` | x 128 hu: no fire, no lock at or past it |
+| 5 | `speed` | a bolt's or a missile's, hu a tick |
+| 6 | `life` | a bolt's or a missile's, ticks (a missile's EVEN: it moves two ticks at a time) |
+| 7 | `lead` | a bolt: the turret's lead shift; a missile: **high nibble its TURN shift** (was `MSL_TURN` 2), **low nibble its seeker cone**; a beam with an fx: the fx's parameter (HEAT a shot, DRAW's full draw in ticks, ARC's arc: 0 the front hemisphere, 255 all round, n a cone `|x|,|y| < z >> (n - 1)`) |
+| 8 | `ammo` | the **RACK**: rounds ready at a fight's start (0: on energy) |
+| 9 | `area` | a beam's targeting area (view units); **a bolt's FUSE** (hu added to the target's radius, was `BOLT_FUSE` 16); **a missile's LOCK** (ticks of the cone to a lock, was `LOCK_T` 18) |
+| 10 | `pierce` | /256 of the target's armour a hit ignores (19.2.1) |
+| 11 | **`split`** | two signed nibbles: high vs SHIELDS, low vs HULL - that part of a hit x (8 + v) / 8. **0 on every record a guest flies until A1 applies it** |
+
+**FX**, by engine kind (0 none): a beam or gun - 1 HEAT (VIGIL, CRESSET),
+2 DRAW (ARBALEST), 3 ARC (WARDEN, SCEPTRE), 4 NOVA (CORONA), 5 BURST
+(FOWLER); a missile - 1 PAIR (STARLING), 2 EMP (PALL), 3 TRUE (LODESTONE).
+An fx is read by the wave that builds it and by nothing before: until A2
+WARDEN, the ATLAS's stock gun, fires along the nose with its `area` 20.
+
+**The slot's MOUNT** (`FK_MOUNT1`, a slot's flags bit 6): set on a bolt or
+a missile fired by mount 1. A slot's PIERCE is its mount's (`slot_pierce`;
+`RR_SIMVER` 23 took the first mount of its kind) and a bolt's FUSE its
+mount's `area`. A missile's LOCK and TURN are its owner's alt mount's (a
+missile sits on the ALT only); `RRSX_LOCKT` is the player's alt's own lock
+(`rrsim.lock_t`: `LOCK_T` for an alt that is not a missile). `MSL_FUSE`
+stays a constant. FLT reads every one of these from the stat block's
+record; the constants `LOCK_T`, `MSL_TURN` and `BOLT_FUSE` survive only as
+the values the table gives today's three.
+
+### 12.7.3 THE WEAPON TABLE (`rrship.WEAPONS`, ids 1..18)
+
+One row a weapon: name (10), label (3), FORM (`WT_BEAM`, `WT_GUN`,
+`WT_BOLT`, `WT_MSL`, `WT_AUTO`), mount SIZE (L 0, M 1, H 2), mass (t, in
+the hold), value (CR), the engine record (12.7.2), its RACK (= the record's
+`ammo`) and its RESERVE in racks, flags (`WF_GAUGE` 1 heat or draw, at most
+one fitted; `WF_RARE` 2 a chain's; `WF_LOOT` 4 wrecks only; `WF_LARGE` 8),
+the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
+9.2, 9.6, 10.3, 12.5) unless the row says otherwise.
+
+| id | weapon | form, size | dmg / cool / energy / range, the rest | rack x (1 + racks) | fx |
+|---|---|---|---|---|---|
+| 1 | FLINT | beam L | 2/14/9/20, area 14 (the WREN's beam, exactly) | - | |
+| 2 | SAKER | bolt M | 18/24/20/40, speed 32, life 150, lead 5, fuse 16 (the MASTIFF's bolt, exactly) | - | |
+| 3 | LURCHER | missile L | 40/36/0/32, speed 24, life 200, turn 2, cone 3, lock 18 (today's missile, exactly) | 3 x 4 (a class's stock rack is its own) | |
+| 4 | VIGIL | beam M | 2/4/3/16, area 10, heat 8, split +2/-2 | - | HEAT |
+| 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32 | - | |
+| 6 | THRESHER | gun M | 2/4/0/20, area 20, pierce 32, split -2/+2 | 240 x 4 | |
+| 7 | FOWLER | gun M | 10/24/0/8, cone lead 2, pierce 16, split -2/+2 | 40 x 4 | BURST |
+| 8 | WARDEN | gun M | 2/6/0/18, the front hemisphere | 240 x 5 | ARC |
+| 9 | SERPENTINE | bolt M | 22/30/30/32, speed 28, life 140, fuse 16, split +4/-3 | - | |
+| 10 | STARLING | missile M | 14/54/0/24, speed 30, life 120, turn 1, cone 2, lock 9 | 8 (four salvos) x 3 | PAIR |
+| 11 | ROOK | missile H | 120/144/0/40, speed 14, life 254, turn 3, cone 3, lock 36, pierce 128, split -4/+4 | 2 x 3 | |
+| 12 | PALL | missile M | 30/72/0/32, speed 26, life 200, lock 18, split +7/-8 | 2 x 4 | EMP |
+| 13 | CRESSET | beam M | 3/6/4/8, area 40, heat 12, split +2/0 | - | HEAT |
+| 14 | ARBALEST | beam M | 6/18/1/32, area 10, full draw 64, pierce cap 128 (cool and area first-pass, no plan figure) | - | DRAW |
+| 15 | CORONA | beam M, rare | -/180/200/16 | - | NOVA |
+| 16 | SCEPTRE | beam M, loot | 3/8/10/20, all round | - | ARC |
+| 17 | LODESTONE | missile M, rare | 50/48/0/40, speed 26, life 254, lock 18 | 3, no reserve (a round back a jump) | TRUE |
+| 18 | THISTLE | auto L | 1 to a ship inside 800 hu (`area` x 16), a missile inside `range` x 128 killed under `lead` 208/256, cool 18, 6 energy | - | (the UTILITY's numbers) |
+
+ROOK's and LODESTONE's life is 254, not the plan's 255 (a missile's life is
+even). STARLING's rack is 8 missiles (four salvos) and its reserve two
+racks: the plan's "rack 4 salvos, reserve 8" read in rounds.
+
+**A mount's record** is `rrship.weapon_rec(id, upgrades, tuning, rack)`:
+the row, an enemy's tuning, the rack, then the two upgrades in order
+(12.7.5), then the class's `dmg_bonus` and the caps (19.3). **The ENEMIES**
+(`ENEMY_FITS`) are rows too: the fighter FLINT (5/9/8/22, area 24) and
+LURCHER (32/120, speed 22, rack 2); the gunship SAKER (19/21) and that
+LURCHER; the raider FLINT (5/9/8/20, area 24) and SAKER (16/32/26/36, speed
+38, life 120). FLT's `fs_eship` blobs are generated from them; `rrsim`'s
+`ENEMY_SHIPS` are held equal to them byte for byte.
+
+**The class fits** (plan 9.3, 10.3, 11.1; the class table's `fit`, `mounts`,
+`uslots`, `large`, `util`):
+
+| class | mounts (GUN, ALT) | GUN | ALT | utility slots: stock |
+|---|---|---|---|---|
+| WREN | M, L | FLINT | LURCHER, rack 2 | 1: empty |
+| KITE | L, L | FLINT + RATE 1 | LURCHER, rack 2 (was a bolt) | 1: COURSER |
+| CORSAIR | M, M | FLINT + RATE 1 + RANGE 1 | LURCHER, rack 3 | 1: empty |
+| MASTIFF | H, M | SAKER | LURCHER, rack 3 (was 4) | 1: empty |
+| PILGRIM | M, L | FLINT | LURCHER, rack 2 (was a bolt) | 2: THISTLE, empty |
+| ATLAS | M, H | WARDEN (a nose gun until A2) | EMPTY (was a bolt) | 2: THISTLE, empty |
+| LANTERN | L, L | FLINT (was its own beam) | LURCHER, rack 2 (was a bolt) | 2: FETCH, COURSER |
+| MAGPIE | M, M | FLINT (was its own beam) | LURCHER, rack 2 | 2: GLEANER, empty |
+
+So the WREN flies exactly as before; the CORSAIR's and KITE's beams differ
+from their tuned beams by FLINT's energy 9 and area 14; the MASTIFF's rack
+is 3; KITE, PILGRIM, LANTERN, MAGPIE, ATLAS fly the plan's fits. The
+utilities do nothing yet (A3u, A4). Flares are unchanged (plan 10.3's flare
+counts are A3's).
+
+**The fit rules** (`rrship.mount_ok`, `util_ok`, `gauge_ok`; the spine's
+fence holds the first two): a weapon sits on a mount of its size or larger;
+a missile on the ALT only; an AUTO on no mount; a utility in a slot the
+class has, THISTLE (`UF_LARGE`) only on a large hull (PILGRIM, ATLAS); at
+most ONE gauge weapon fitted (the PARTS wave refuses a second).
+
+### 12.7.4 The FITTED SHIP: the ship record v4 (40 bytes, `RRSH_*`)
+
+`RRRN_SHIP` (26) in the RUN block, saved. Offsets 0..23 are v3's.
+
+| at | field | |
+|---|---|---|
+| 0 | db `set` | 1 written by a save; 0 a fresh ship |
+| 1 | db `class` | |
+| 2, 4, 6 | dw hull, shield, energy | |
+| 8 | db x 2 **racks** | rounds ready, by mount (v3's `ammo`) |
+| 10, 11 | db flares, db route | |
+| 12 | db x 6 `parts` | **0 GUN, 1 ALT: a WEAPON id** - 0 the class's STOCK fit (its weapon, its stock upgrades and rack: the record's upgrade bytes for that mount are NOT read), `0FFh` EMPTY, else that weapon with its own two upgrade bytes and the weapon's rack; 2 PLANT, 3 DRIVE, 4 ARMOUR, 5 SHIELD: a PART id (0 stock) |
+| 18 | db `brk` | breach thresholds taken |
+| 19 | db **`jfuel`** | JUMP fuel (wave F1; 0 until it lands) |
+| 20 | dd `hdmg` | the breached cells |
+| 24 | db x 2 **`util`** | the UTILITY slots: 0 the class's stock, `0FFh` EMPTY, else a utility id |
+| 26 | db x 8 **`upg`** | UPGRADES (12.7.5), two each: the GUN mount's (26, 27), the ALT's (28, 29), the SHIELD part's (30, 31), the PLANT part's (32, 33) |
+| 34 | dw x 2 **`rsv`** | the RESERVES: rounds by mount |
+| 38 | db **`sfuel`** | SUBSPACE fuel (F1) |
+| 39 | db 0 | |
+
+**What writes it on the guest at A0**: SHL's `sh_ship` as before, and at the
+FIRST save of a run (`set` 0) the stock fit's reserves (`rrshp_rsv`,
+generated): so a fresh ship's record names its stock (0s) and its reserves.
+Nothing writes a weapon id, an upgrade or a utility id yet (A4). The fence
+(19.7.2) checks the mounts and the utilities by the fit rules; it reads no
+upgrade byte and no reserve (A4 fences them where it reads them: a reader
+clamps a reserve to its weapon's).
+
+**What the PARTS rows read** (for the STN screens, A4): the mounts at 12
+and 13 (a `WEAPONS` id; 0 means the class's `fit` entry, `0FFh` EMPTY), the
+mount's upgrades at 26 + 2n, its rack at 8 + n and its reserve at 34 + 2n;
+the four parts at 14..17 with the SHIELD's upgrades at 30, 31 and the
+PLANT's at 32, 33; the utilities at 24, 25. The names, sizes, forms and
+values are `rrarms.inc`'s (12.7.7).
+
+### 12.7.5 Upgrades, items, the ARMOURY and the swap fee (plan 12.3)
+
+**An upgrade** is a byte, `(stat << 4) | grade` (grade 1..3; 0 none), and
+BELONGS to the weapon or part it was bought onto - two stats each, a
+higher grade of a stat it has replacing the lower; never an item once
+installed, never moved. A weapon's stats (`UP_*`): 1 RATE (`cool x (8 - g)
+/ 8`), 2 POWER (`dmg x (8 + g) / 8`), 3 SHIELD-BREAKER (split's high nibble
++ 2g), 4 HULL-BREAKER (low nibble + 2g; neither on PALL), 5 EFFICIENCY
+(`energy x (8 - 2g) / 8`), 6 MAGAZINE (the RESERVE + g racks, never the
+rack), 7 PIERCING (+ 32g), 8 RANGE (`x (8 + g) / 8`), 9 VELOCITY (`speed x
+(8 + g) / 8`, a bolt to 64), 10 SEEKER (lock `x (4 - g) / 4`, the cone one
+step wider at 3), 11 FOCUS (a beam's or gun's area + 4g, a bolt's fuse +
+8g; **grade 2 at most**, plan 11.6), 12 COOLANT (heat a shot - g). The
+SHIELD part's: 1 CAPACITY (`shield_max + 25g`), 2 REGULATOR (`shield_delay x
+(8 - g) / 8`); the PLANT part's: 1 OUTPUT (+1 at grades 2 and 3), 2 STORE
+(`energy_max x (8 + 2g) / 8`). Integers, floors, in the record's order,
+before the class bonus. A part's value is 200 x grade squared CR.
+
+**Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
+`part` byte the weapon id) and every utility one (`ITF_UTIL` 20h); the
+PULSE LS and HV BOLT parts are gone (the GUN and ALT slots hold weapons).
+Item ids: 1..8 goods, 9..12 the four parts, 13..29 the seventeen weapons,
+30..46 the seventeen utilities (`rrship.ITEMS`, ITEM_N 47). **An UPGRADED
+INSTANCE** in the hold is item **240 + n**, n an entry of the RUN block's
+**ARMOURY** (`RRRN_ARMOURY` 236, saved: 8 x (db the weapon's id, or 80h + a
+part's id; db db its two upgrades)); a bare one is its ITEMS row. Wave A4
+writes them; the fence refuses an item past ITEM_N until then. Sold, an
+instance adds half its upgrades' value.
+
+**Fitting and swapping** happen at a station, from the hold: **10% of the
+item's value (an instance's with its upgrades), at least 25 CR**
+(`SWAP_PCT`, `SWAP_MIN`); a looted upgrade KIT installs for 10% of its
+value. A4 builds it.
+
+### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
+
+One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
+`UM_ACTIVE`, `UM_TOGGLE`, `UM_HELD`), TICK KIND (the nibble FLT's `putil`
+will key on: 1 MANTLE, 2 PORTCULLIS, 3 COURSER, 4 FETCH, 5 THISTLE, 6 TUSK,
+7 GOVERNOR, 8 REPRIEVE; 0 a derive or out-of-tick term), size, mass, value,
+flags (`UF_LARGE` 1, `UF_LATER` 2 not sold until its phase - GLEANER,
+MASTHEAD; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
+and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
+546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
+runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
+cells (+4 MAGPIE); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
+hull; GOVERNOR; COURSER x3/2 speed, 3 energy a tick; FETCH decoy 255, life
+x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
+MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
+`putil`/`utim` (8.2) and an enemy's active (+2) are A3u's bytes: the
+re-laid block has the room (12.3).
+
+### 12.7.7 The guest's table (`rrarms.inc`, generated)
+
+`tools/rrship.py emit-fence` writes `build/rrgen/rrarms.inc` beside
+`rrshipf.inc` from the same tables, never committed: the ids and enums
+(`RRW_*`, `RRU_*`, `RRUP_*`, `RRFX_*`, `RRWT_*`, `RRWF_*`, `RRUF_*`,
+`RRUM_*`, `RRUT_*`, `RRSZ_*`), and four tables - `rrw_rec` (the engine
+record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (23 bytes: db
+kind, form, size, flags, tier, racks, mass, a round's price; dw value; 3
+label; 10 name - `RRWR_*`), `rru_row` (22: db mode, tick, size, flags,
+tier, weapon, mass; dw value; 3 label; 10 name - `RRUR_*`), `rrc_fit` (13
+bytes a class: GUN id, its two upgrades, its rack; the ALT's four; two
+utilities; the two mount sizes; db slots | large << 7). No module includes
+it at A0 (the PARTS wave does); `t_regulus_ship` assembles it and holds it
+to `rrship.arms_bytes()`. FLT's presets (`fs_pship`, `fs_eship`) are
+derived from the same rows by `rrsim.py emit`. The spine's fence gets
+`rrshp_fwfit`/`rrshp_fufit` (a word a weapon and a utility: the bit
+`class x 2 + k` where it fits) and SHL `rrshp_rsv` in `rrshipf.inc`.
+
+### 12.7.8 The rest of the contract, for the waves that build it
+
+- **The GAUGE's weapon side** (plan 12.5; the field is `RR_ABI` 45's
+  `RRSX_GAUGE`/`RRSX_GVAL`): the gauge weapon is the one mount whose row has
+  `WF_GAUGE`; FRAME publishes source 2 (`DRW`, `draw x 4`) for a DRAW
+  weapon with the key held and a draw, 3 (`HOT`) or 4 (`HOT` locked,
+  flashing) for a HEAT weapon with heat above 0 (`heat`, 255 at the lock),
+  under the drive's spool (1 `JMP`) and over its recharge (5 `CHG`). The
+  heat or draw is the block's per-mount `pheat` (A3: a byte a mount, both
+  ships, +4).
+- **Ammunition** (plan 10.3): the rack is the record's `ammo` and the
+  block's `pammo`; the reserve the ship record's `rsv`. When an encounter
+  ends, SCR moves rounds from the reserve to the rack (`EVT_RELOAD` 11, 3
+  bytes: the two racks and the flares) - A3.
+- **Fuel** (plan 12.2; F1, F2): the record's `jfuel` (19) and `sfuel` (38),
+  the NAV block's copies (F1 adds them: `RRNV_MAX` 256 has the room), the
+  class's `jtank`/`stank` (F1). The slot states **6 STRANDED** and **7
+  ADRIFT** (`SS_STRANDED`, `SS_ADRIFT`): refused by the fence until F1 and
+  F2 write them.
+- **Keys** (plan 10.5): U and V the utility slots, B held for COURSER (the
+  input word's bit 15), ARBALEST's release edge on its own key - all on the
+  key rework's list.
+- **The 8 km scan** (plan 11.3): beyond 16,000 hu S shows CONTACT, the class
+  and the tier; inside, the weapons by name (`rrw_row`'s), the utility,
+  hull and shields - A4 (SCR).
+- **Weight** (plan 12.7): only cargo weighs; a part's mass leaves the
+  derivation with STN's `st_fit` in A4 (both still add it at A0).
 
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 
@@ -12611,6 +12878,17 @@ credits** - which is what makes armour (19.2) worth flying.
 
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 
+*Amended by 12.7.4 (`RR_ABI` 53, ARMS A0):* the ship record is **v4, 40
+bytes** (the fitted ship: weapon ids on the mounts, two utility slots, eight
+upgrades, two reserves, two fuel bytes - 12.7.4's table; offsets 0..23 as
+below), and the saved part gains **`run_armoury`** (24 bytes at 236, after
+`run_hooks`, 12.7.5): the saved part is **260** bytes - `run_credits` 66,
+`run_bg` 70, `run_intro` 71, `run_hold` 72, `run_perks` 136, `run_loot` 140,
+`run_hooks` 204, `run_armoury` 236, `run_nodes` 260 - and the block
+**1,860** (`run_lane` 772, `run_stage` 788, `run_work` 1,300, `RRST_DSTAT`
+1,812, **48** bytes: the stat block with the weapon records' `split`). The
+table below is v3's.
+
 The saved part `[0, run_nodes)` grows **138 -> 228** bytes; everything
 after it moves up 90; the block is **1,824** bytes (was 1,690), ending at
 STATE 7,264, under `RRST_PRIV` 9,216. The head (0..25) is 18.17's.
@@ -12641,6 +12919,14 @@ SCR (breach, pick-up) and SHL (NEW RUN, the save) only; NAV's tick touches
 none of them.
 
 ### 19.7 The save file v3: nine slots (replaces 18.22's file)
+
+*Amended (`RR_ABI` 53):* the slot record is **version 4** (`SL_VER`,
+`RRRS_V`): its RUN part holds the 260-byte saved part (19.6's amendment) at
+96; version 3 is refused as BAD (nothing is shipped). The fence (19.7.2)
+adds the FIT rules (12.7.3): mount k is 0, `0FFh` or a weapon whose fit mask
+(`rrshp_fwfit`) has the bit class x 2 + k; utility slot k is 0, `0FFh` or a
+utility whose mask (`rrshp_fufit`) has it; the four parts as before. States
+6 STRANDED and 7 ADRIFT (12.7.8) are refused until their waves.
 
 **`SYSTEM\APPDATA\REGULUS.SAV`**, exactly **4,608** bytes: nine slot
 records of 512, slot n at `(n - 1) x 512`, no file head (each record
