@@ -99,6 +99,31 @@ def red_arms():
         G.node_context = real
     check(why, "RED ARM: gates placed at MIRRORED bearings fail check_placement (%s)" % why,
           "a placement check that passes everything proves nothing about G-S7")
+    # 18.25: A GATE LEADS TO ITS OWN SYSTEM - over 64 galaxies every gate of
+    # every node leads to a distinct neighbour, all of them, and the far
+    # system has the gate a lane arrives at, leading back
+    bad, nodes = [], 0
+    for gs in range(64):
+        gx = G.galaxy((gs * 7919 + 3) & 0xFFFF)
+        nodes += len(gx["nodes"])
+        w = G.check_gate_lanes(gx)
+        if w:
+            bad.append("%04X: %s" % (gs * 7919 + 3, w))
+    check(not bad, "18.25: 64 galaxies, %d nodes: each gate leads to its own neighbour, every "
+          "lane has its gate, and the far system the gate back" % nodes, "; ".join(bad[:3]))
+
+    def short(gg, i):           # the home's last lane with no gate
+        c = real(gg, i)
+        if i == gg["home"] and len(c["gates"]) > 1:
+            c["gates"] = c["gates"][:-1]
+        return c
+    G.node_context = short
+    try:
+        why = G.check_gate_lanes(g)
+    finally:
+        G.node_context = real
+    check(why, "RED ARM: a home with a lane and no gate for it fails check_gate_lanes (%s)"
+          % why, "a gate check that passes everything proves nothing about 18.25")
 
 
 if __name__ == "__main__":

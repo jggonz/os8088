@@ -449,8 +449,10 @@ RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
                                 ;   SCR's INIT keeps it (the load it asked for)
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
 RRSL_LANE       equ 10          ; db a GATE's choice (RR_ABI 27, 18.19): the
-                                ;   node + 1 (0 none) - SCR's choosing form
-                                ;   writes it (a test host may too), NAV's
+                                ;   node + 1 (0 none) - SCR writes it when
+                                ;   the ship is in a run's gate's ring (the
+                                ;   gate's own node, 18.25; a test host may
+                                ;   too), NAV's
                                 ;   next TICK takes it in a run's AREA and
                                 ;   writes 0: the block's lane and llen, an
                                 ;   EVT_LANE, and that tick the lane (G6)

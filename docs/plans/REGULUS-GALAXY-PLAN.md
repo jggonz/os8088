@@ -141,6 +141,9 @@ it is verified. None is ticked: nothing is built.
   PUBLISHES the choice (the NAV block's `lane`, an `EVT_LANE` in the ring,
   replayed by `rrsim`) and says LANE NOT YET OPEN - the lane itself, the
   "goes", is G6's (G-S10).*
+  *SUPERSEDED (2026-12-07, the owner; SPEC 18.25.1): there is no choosing
+  form - a gate leads only to its own neighbour (G-S16), and the map is for
+  planning.*
 - [x] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
   bending tunnel of squares that stay inside one another (section 6, W1
   bent less: `W1c`). The lane's music plays. There are no controls and no
@@ -218,6 +221,22 @@ it is verified. None is ticked: nothing is built.
   RESULT screen is still G7's, so the box stays open.* *G7: RESULT's first
   line is `GALAXY 2A17  SYSTEMS 2  JUMPS 3`, and the title's fact under
   CONTINUE `GALAXY 2A17  AT NOMAR  JUMPS 3` (`regulus-run-save`).*
+
+- [x] **G-S16 A gate goes where it goes** (the owner, 2026-12-07:
+  "flying through one go only to the system it goes to. The galaxy map,
+  then, becomes for planning"). Flying through a gate's ring enters the
+  lane to that gate's neighbour at once; Enter at the gate says where it
+  leads and that you fly through it; the map starts no jump. You arrive at
+  the far system's gate for the lane you came by, behind you: straight on
+  leaves it, turning round and flying back through it takes you home.
+  *SPEC 18.25.1: SCR's `nv_gring` writes the gate's node into the link
+  (NAV's lane as before, `EVT_LANE` recorded); the dock page is
+  `gate_dock_text`; the choosing form deleted (SCR -34 bytes). Every
+  gate's ring and page under unicorn over 8 galaxies (`regulus-gal-mapx`),
+  `check_gate_lanes` over 64 galaxies (`t_regulus_gal`), and by keys on
+  CGA, Hercules and VGA (`regulus-gal-map`): through a ring, straight on,
+  turned round home - and on the first adapter every gate of VATIS (three
+  lanes) out and back.*
 
 ---
 

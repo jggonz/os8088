@@ -4121,17 +4121,20 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
-        "REGULUS-SPEC 18.19 (Wave G5): SCR's GALAXY MAP (rrgmap.inc) in the "
-        "ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered near "
-        "with the drawing stubbed and nv_gtext's lines read: over 12 galaxies "
-        "and five run states each, nv_gopen looking and choosing at every gate "
-        "(top line with the SEED, the three info lines, the foot, the start) "
-        "and nv_gstep for every key from every node equal rrgal's gmap_top, "
-        "node_info, gmap_foot, gmap_start and gmap_step (12,196 cases); the "
-        "expander's gates in a run carry the far node and the lane's seconds "
-        "and the defaults out of one; EVT_LANE replays on the host. Red arms: "
-        "the arrow score's doubled across and lane_secs' divisor doctored must "
-        "diverge",
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1: SCR's GALAXY MAP (rrgmap.inc) "
+        "in the ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered "
+        "near with the drawing stubbed and nv_gtext's lines read: over 12 "
+        "galaxies and five run states each, nv_gopen (top line with the SEED, "
+        "the three info lines, the foot, the start) and nv_gstep for every key "
+        "from every node equal rrgal's gmap_top, node_info, gmap_foot, "
+        "gmap_start and gmap_step; A GATE LEADS TO ITS OWN SYSTEM: at every POI "
+        "of every node's system of 8 galaxies, in a run and out, nv_gring with "
+        "EV2_GATE writes the link's RRSL_LANE = gate_node + 1 once a passage "
+        "and nothing elsewhere, and the offer's DOCK page (nv_fdock) is "
+        "gate_dock_text; the expander's gates in a run carry the far node and "
+        "the lane's seconds and the defaults out of one; EVT_LANE replays on "
+        "the host. Red arms: the arrow score's doubled across, lane_secs' "
+        "divisor and nv_gring's `inc ax` doctored must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
@@ -4176,22 +4179,23 @@ SOAK = [
         "map's F10",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 55.0,
-        "REGULUS-SPEC 18.19 (Wave G5), by KEYS on CGA, Hercules and VGA: NEW "
-        "RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the selection "
-        "here), eight arrows and Tab each equal rrgal.gmap_step, M the system "
-        "map and G back, G to flight; the system map's J to the LANEGATE (the "
-        "home's dangers poked to 0: no interception), Z held, L poked 225 m "
-        "ahead: the offer's Enter opens the CHOOSING form at gmap_start (the "
-        "gate's far node), arrows among the lanes, Esc stays (no lane); W and "
-        "L poked onto the ring's way through and A held: the aperture opens it "
-        "again; Enter GOes - the block's lane the node, a ring record (0, "
-        "80h | llen, node) - G6's EVT_LANE - the link taken, NAV in NM_LANE and "
-        "the mode row LANE; the arrival: the RUN block's node, from, JUMPS 1 "
-        "and both visited bits, and G's map opens on the new node with the "
-        "old one visited (Wave G6); SETUP's SYS 1234: G is NO GALAXY CHART; "
-        "every slot empty after. Red: GO's node + 2 in place of + 1 fails it "
-        "(the lane)",
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 66.0,
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
+        "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
+        "selection here), eight arrows and Tab each equal rrgal.gmap_step, "
+        "Enter on it starts nothing, M the system map and G back; the system "
+        "map's J to the home's gate to VATIS (dangers poked to 0: no "
+        "interception), the offer's Enter shows the gate's page "
+        "(rrgal.gate_dock_text) and Esc starts no lane; W and L poked onto the "
+        "ring's way through and A held: A GATE LEADS TO ITS OWN SYSTEM - the "
+        "block's lane VATIS, a ring record (0, 80h | llen, node) - EVT_LANE - "
+        "the link taken, NAV in NM_LANE; the arrival at VATIS's gate for the "
+        "lane come by, behind (the RUN block's node, from, JUMPS and both "
+        "visited bits); straight on 80 ticks starts no lane; G's map on the "
+        "new node; turned round and through, home again; on the first adapter "
+        "every gate of VATIS (three lanes) out and back; SETUP's SYS 1234: G "
+        "is NO GALAXY CHART; every slot empty after. Red: nv_gring's `inc ax` "
+        "a nop fails it (no lane through the ring)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,

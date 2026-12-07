@@ -12,13 +12,19 @@ nv_scopy, nv_gsover) are a `ret` in the row's copy of the image, and
 nv_gtext - the one way a line reaches the glass - is a `ret` whose entry is
 hooked: the row reads the line it was handed out of nv_gtb.
 
-  * nv_gopen, LOOKING and CHOOSING, over many galaxies and run states (a path
-    toward REGULUS, every node's visited bit as `run_state` has it): the top
-    line is `gmap_top` (the run's SEED, G-S15), the three info lines are
+  * nv_gopen over many galaxies and run states (a path toward REGULUS,
+    every node's visited bit as `run_state` has it): the top line is
+    `gmap_top` (the run's SEED, G-S15), the three info lines are
     `node_info`, the foot is `gmap_foot`, the selection starts at
-    `gmap_start` (choosing: the node the gate HERE leads to);
-  * nv_gstep for every key from every node, both forms, equals `gmap_step`;
-    nv_ginfo after the step equals `node_info` for the new selection;
+    `gmap_start` (here: the map is for planning, 18.25);
+  * nv_gstep for every key from every node equals `gmap_step`; nv_ginfo
+    after the step equals `node_info` for the new selection;
+  * A GATE LEADS TO ITS OWN SYSTEM (18.25): at every gate of every node's
+    system, the ship in its RING (the packet's EV2_GATE) makes nv_gring
+    write the link's RRSL_LANE = that gate's node + 1 (`gate_node`), once a
+    passage (the latch), and nothing out of a run or away from a gate; the
+    DOCK offer's page at a run's gate (nv_fdock) has the text
+    `gate_dock_text`, and out of a run 17.10's placeholder text;
   * the EXPANDER's gate in a run (18.19 amends 18.9): every gate POI of every
     node's system, its scan's DEST and SECS are the far node's name and
     `lane_secs(lane_len)` - `rrgal.expand(sy, i, dest, secs)`; with
@@ -26,8 +32,9 @@ hooked: the row reads the line it was handed out of nv_gtb.
   * EVT_LANE on the host: `rrsim.apply_event` sets the block's `lane` and
     `llen` (its two bytes, G6), and a recording carrying one replays it;
   * RED ARMS: a doctored arrow score (`shl cx, 1` gone: along + |across|)
-    DIFFERS from gmap_step, and a doctored lane-to-seconds constant DIFFERS
-    from the expander's reference - the row can fail.
+    DIFFERS from gmap_step, a doctored lane-to-seconds constant DIFFERS
+    from the expander's reference, and nv_gring writing the node, not
+    the node + 1, DIFFERS from gate_node - the row can fail.
 
     python3 tests/unit/t_regulus_galmap.py [--seeds N]
 """
@@ -103,13 +110,15 @@ class Lst(object):
         raise SystemExit("t_regulus_galmap: no [%s]" % name)
 
 
-STUBS = ("nv_fill", "nv_glanes", "nv_glabs", "nv_gnodes", "nv_scopy", "nv_gsover", "nv_gtext")
-CELLS = ("nv_gsel", "nv_gat", "nv_gcho", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat")
+STUBS = ("nv_fill", "nv_glanes", "nv_glabs", "nv_gnodes", "nv_scopy", "nv_gsover", "nv_gtext",
+         "nv_vdraw", "nv_msg")
+CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gringl", "nv_dst")
 
 
 class Map(T.Scr):
     def __init__(self, img, text, lst):
-        self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo")}
+        self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo",
+                                                      "nv_gring", "nv_fdock")}
         self.cell = {n: lst.bss(n) for n in CELLS}
         im = bytearray(img)
         for n in STUBS:
@@ -186,48 +195,105 @@ def mapcheck(scr, seeds, deep=True):
         for path in paths(g):
             at, vis = path[-1], set(path)
             sy = state(scr, g, blk, path)
-            gates = [i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_GATE]
-            for cho in (0, 1):
-                runs = [None] if not cho else gates
-                for gi in runs:
-                    if cho:
-                        scr.poke(NV + NVB["HERE"], [gi])
-                    scr.poke1("nv_gcho", cho)
-                    scr.near("nv_gopen")
-                    got = scr.lines
-                    sel = G.gmap_start(g, at, bool(cho), sy["pois"][gi]["name"] if cho else None)
-                    want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel)
-                            + [G.gmap_foot(bool(cho))])
+            scr.near("nv_gopen")
+            got = scr.lines
+            sel = G.gmap_start(g, at)
+            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel)
+                    + [G.gmap_foot()])
+            n += 1
+            gs = scr.peek("nv_gsel")
+            if got != want or gs != sel:
+                bad.append("seed %04X at %d: sel %d/%d %r != %r" % (seed, at, gs, sel, got, want))
+                return bad, n
+            if not deep:
+                continue
+            for s in range(len(g["nodes"])):
+                for k, key in enumerate(KEYS):
+                    scr.poke1("nv_gsel", s)
+                    a = scr.near("nv_gstep", dx=k << 8)
+                    w = G.gmap_step(g, at, s, key)
                     n += 1
-                    gs = scr.peek("nv_gsel")
-                    if got != want or gs != sel:
-                        bad.append("seed %04X at %d %s: sel %d/%d %r != %r" % (
-                            seed, at, "choosing" if cho else "looking", gs, sel, got, want))
+                    if a != w:
+                        bad.append("seed %04X at %d: from %d %s guest %d rrgal %d" % (
+                            seed, at, s, key, a, w))
                         return bad, n
-                    if not deep and cho:
+                scr.poke1("nv_gsel", s)
+                scr.near("nv_ginfo")
+                w = G.node_info(g, vis, at, s)
+                n += 1
+                if scr.lines != w:
+                    bad.append("seed %04X at %d sel %d: %r != %r" % (seed, at, s, scr.lines, w))
+                    return bad, n
+    return bad, n
+
+
+def scene(scr, off, n):
+    return bytes(scr.mu.mem_read((T.SCENE << 4) + off, n))
+
+
+def spoke(scr, off, b):
+    scr.mu.mem_write((T.SCENE << 4) + off, bytes(b))
+
+
+def ring(scr, seeds):
+    """A GATE LEADS TO ITS OWN SYSTEM (18.25): nv_gring at every gate of
+    every node's system, in a run and out of one; and the dock offer's page
+    (nv_fdock) at it -> (what differs, cases)"""
+    bad, n = [], 0
+    lane = K["RRSL"] + K["RRSL_LANE"]
+    fev2 = K["RRSX"] + K["RRSX_FEV2"]
+    text = K["RRSP"] + K["RRSP_TEXT"]
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for at in range(len(g["nodes"])):
+            for run in (True, False):
+                sy = state(scr, g, blk, [at], run)
+                for i, q in enumerate(sy["pois"]):
+                    gate = q["kind"] == N.K_GATE
+                    if not gate and i % 3:
                         continue
-                    cand = g["nodes"][at]["nb"] if cho else range(len(g["nodes"]))
-                    for s in cand:
-                        for k, key in enumerate(KEYS):
-                            scr.poke1("nv_gsel", s)
-                            a = scr.near("nv_gstep", dx=k << 8)
-                            w = G.gmap_step(g, at, s, key, bool(cho))
-                            n += 1
-                            if a != w:
-                                bad.append("seed %04X at %d %s: from %d %s guest %d rrgal %d" % (
-                                    seed, at, "choosing" if cho else "looking", s, key, a, w))
-                                return bad, n
-                        if not cho:
-                            scr.poke1("nv_gsel", s)
-                            scr.near("nv_ginfo")
-                            w = G.node_info(g, vis, at, s)
-                            n += 1
-                            if scr.lines != w:
-                                bad.append("seed %04X at %d sel %d: %r != %r" % (
-                                    seed, at, s, scr.lines, w))
-                                return bad, n
-                    if not deep:
-                        break
+                    scr.poke(NV + NVB["HERE"], [i])
+                    j = G.gate_node(g, at, q["name"]) if run and gate else None
+                    # out of the ring: the latch clears, nothing asked
+                    spoke(scr, lane, [0])
+                    spoke(scr, fev2, struct.pack("<H", 0))
+                    scr.poke1("nv_gringl", 1)
+                    scr.near("nv_gring")
+                    l0 = scene(scr, lane, 1)[0]
+                    # in it: the gate's node + 1, once a passage
+                    spoke(scr, fev2, struct.pack("<H", rrsim.EV2_GATE))
+                    scr.near("nv_gring")
+                    l1 = scene(scr, lane, 1)[0]
+                    spoke(scr, lane, [0])
+                    scr.near("nv_gring")
+                    l2 = scene(scr, lane, 1)[0]
+                    w = 0 if j is None else j + 1
+                    n += 1
+                    if (l0, l1, l2) != (0, w, 0) or scr.peek("nv_gringl") != 1:
+                        bad.append("seed %04X node %d POI %d (%s) %s: the link %d, %d, %d "
+                                   "(want 0, %d, 0: gate_node %s)" % (
+                                       seed, at, i, q["name"], "run" if run else "no run",
+                                       l0, l1, l2, w, j))
+                        return bad, n
+                    if not gate:
+                        continue
+                    # the dock offer's page: where it leads, fly through it
+                    scr.poke1("nv_dst", 0)
+                    scr.near("nv_fdock")
+                    e = scene(scr, text, 192)
+                    parts = e.split(b"\0")
+                    title = parts[0].decode("latin-1")
+                    k = 1                   # the fields: db id, the text\0 ...
+                    while parts[k]:
+                        k += 1
+                    got = parts[k + 1].decode("latin-1")
+                    want = G.gate_dock_text(g, at, q["name"]) if run else N.IA_TEXT[N.IA_GATE]
+                    n += 1
+                    if title != q["name"].rstrip() or got != want:
+                        bad.append("seed %04X node %d gate %s %s: the dock page %r %r (want "
+                                   "%r)" % (seed, at, q["name"], "run" if run else "no run",
+                                            title, got, want))
+                        return bad, n
     return bad, n
 
 
@@ -284,10 +350,15 @@ def main():
     scr = Map2(img, text, lst)
     scr.call(K["RRV_INIT"])
     bad, n = mapcheck(scr, seeds)
-    check(not bad, "%d galaxies: the map's top line, info lines, foot and start (looking and "
-          "choosing at every gate), and every key from every node, equal rrgal's gmap_top, "
-          "node_info, gmap_foot, gmap_start and gmap_step (%d cases)" % (len(seeds), n),
+    check(not bad, "%d galaxies: the map's top line, info lines, foot and start, and every "
+          "key from every node, equal rrgal's gmap_top, node_info, gmap_foot, gmap_start "
+          "and gmap_step (%d cases)" % (len(seeds), n),
           "REGULUS-SPEC 18.19: " + "; ".join(bad))
+    rb, rn = ring(scr, seeds[:8])
+    check(not rb, "%d galaxies: through every gate's RING the link asks for that gate's own "
+          "node (gate_node), once a passage, and nothing out of a run or off a gate; the dock "
+          "offer's page at a run's gate is gate_dock_text, out of a run 17.10's (%d cases)"
+          % (len(seeds[:8]), rn), "REGULUS-SPEC 18.25: " + "; ".join(rb))
     xb, xn = gates(scr, seeds[:6])
     check(not xb, "the expander's gates in a run: DEST the far node and SECS the lane's "
           "transit, and the defaults out of a run - %d entries equal rrgal.expand" % xn,
@@ -331,7 +402,24 @@ def main():
               "if not, the gate arm compares nothing")
         if rb:
             print("t_regulus_galmap: red arm 2: %s" % rb[0][:160])
-    print("t_regulus_galmap: %d map cases, %d gate entries in %.0f s" % (n, xn, time.time() - t0))
+    # RED ARM 3: nv_gring's `inc ax` gone - the link holds the node, not
+    # the node + 1: a lane to the neighbour before it
+    a = lst.label("nv_gring")
+    seg = img[a:a + 64]
+    k = seg.find(bytes([0x40, 0x8E]))         # inc ax / mov es, ...
+    if check(k >= 0, "nv_gring's `inc ax` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[a + k] = 0x90
+        rs = Map2(bytes(red), text, lst)
+        rs.call(K["RRV_INIT"])
+        rb, _ = ring(rs, seeds[:2])
+        check(rb, "RED ARM: a ring that writes the node, not the node + 1, DIFFERS from gate_node",
+              "if not, the ring arm compares nothing")
+        if rb:
+            print("t_regulus_galmap: red arm 3: %s" % rb[0][:160])
+    print("t_regulus_galmap: %d map cases, %d ring and dock cases, %d gate entries in %.0f s"
+          % (n, rn, xn, time.time() - t0))
     done("t_regulus_galmap")
 
 

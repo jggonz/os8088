@@ -36,10 +36,13 @@ recording replayed on the host; a fight and its music (see use()).
 
     python3 tests/regulusgen.py use [cga] [vga]
 
-`map` is the row `regulus-gal-map` (REGULUS-SPEC 18.19, Wave G5): NEW RUN
-2A17 by keys, G's GALAXY MAP and its steps against rrgal.gmap_step, the
-gate's CHOOSING form by the offer and by the ring, Esc and GO (the block's
-lane, an EVT_LANE in the ring, the note), and G outside a run refused.
+`map` is the row `regulus-gal-map` (REGULUS-SPEC 18.19, Wave G5; 18.25.1):
+NEW RUN 2A17 by keys, G's GALAXY MAP and its steps against rrgal.gmap_step
+(Enter on it starts nothing), the gate's page by the offer
+(rrgal.gate_dock_text), its RING the gate's own lane at once (the block's
+lane, an EVT_LANE in the ring), the arrival at the gate behind, straight
+on staying, turned round home - on the first adapter every gate of VATIS
+out and back - and G outside a run refused.
 
     python3 tests/regulusgen.py map [cga] [herc] [vga]
 
@@ -960,8 +963,8 @@ def run_one(tag, machine):
 
 # =============================================================================
 # THE GALAXY MAP (the row `regulus-gal-map`, REGULUS-SPEC 18.19, Wave G5): G
-# in a run, the arrows, M and G, and a gate's CHOOSING form: Enter publishes
-# the choice (the block's lane, an EVT_LANE in the ring, the note)
+# in a run, the arrows, M and G - and since 18.25.1 a gate's RING, which
+# enters its own lane (the block's lane, an EVT_LANE in the ring)
 # =============================================================================
 
 def scr_read(m, p, off, n):
@@ -975,14 +978,12 @@ def scr_read(m, p, off, n):
 
 def scr_cells():
     L = "build/rrscr.lst"
-    return dict(gal=bss_off(L, r"mov \[nv_gal\], ah"), sel=bss_off(L, r"mov \[nv_gsel\], al"),
-                cho=bss_off(L, r"mov byte \[nv_gcho\], 1"))
+    return dict(gal=bss_off(L, r"mov \[nv_gal\], ah"), sel=bss_off(L, r"mov \[nv_gsel\], al"))
 
 
 def gmap_now(m, p, c):
-    """-> (mode, nv_gal, nv_gcho, nv_gsel)"""
-    return (p.block()["mode"], scr_read(m, p, c["gal"], 1)[0], scr_read(m, p, c["cho"], 1)[0],
-            scr_read(m, p, c["sel"], 1)[0])
+    """-> (mode, nv_gal, nv_gsel)"""
+    return (p.block()["mode"], scr_read(m, p, c["gal"], 1)[0], scr_read(m, p, c["sel"], 1)[0])
 
 
 def gmap_key(m, p, c, name, what, mode):
@@ -1005,17 +1006,134 @@ def note(m, p):
     return bytes(m.read((seg << 4) + K["RRSI"] + K["RRSI_NOTET"], K["RRSI_NOTEN"]))
 
 
+
 GM_ARROWS = (("ArrowRight", "right"), ("ArrowRight", "right"), ("ArrowRight", "right"),
              ("ArrowUp", "up"), ("ArrowDown", "down"), ("ArrowLeft", "left"), ("Tab", "tab"),
              ("ArrowRight", "right"))
 
 
-def map_one(tag, machine):
+def calm(m, p, sy):
+    """RRST_SYS's record with every danger 0, a poke: an interception's draw
+    falls on whatever tick the keys land, and this row is about the gates"""
+    import copy
+    c = copy.deepcopy(sy)
+    c["danger"] = 0
+    for z in c["zones"]:
+        z["danger"] = 0
+    state_poke(m, p, K["RRST_SYS"], G.system_bytes(c))
+
+
+def map_jump(m, p, tag, sy, gi):
+    """The system map's J to POI gi, flown until NAV is in AREA there"""
+    SYSM, MAP = K["RRMO_SYSTEM"], K["RRMO_MAP"]
+    M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    nv = NK.nav_now(m, p)
+    s0 = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    NK.key(p, "KeyM", "M: the system map")
+    p.wait(lambda d: d["mode"] == MAP, "the map", 20.0)
+    p.wait_ticks(4)
+    for _ in range((gi - s0) % len(sy["pois"])):
+        NK.key(p, "ArrowDown", "Down: toward the gate")
+    p.wait_ticks(4)
+    NK.key(p, "KeyJ" if tag == "cga" else "Enter", "engage to the gate")
+    p.wait(lambda d: d["mode"] in (SYSM, K["RRMO_JUMP"]), "back to flight", 20.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
+            "the map's J to spool", guest=10.0)
+    check(NK.nav_now(m, p).dest == gi, "%s: the system map's J: NAV bound for %d, not "
+          "the gate %d" % (tag, NK.nav_now(m, p).dest, gi))
+    box = {}
+
+    def there(mm):
+        box["nv"] = NK.nav_now(mm, p)
+        return box["nv"].mode == N.NM_AREA and box["nv"].here == gi
+    try:
+        M.until(m, there, "the jump to the gate", guest=120.0)
+    except M.MartyError:
+        RF.shot(m, tag, "gx-nojump")
+        raise M.MartyError("the jump to the gate %d: NAV mode %d here %d dest %d flags %02X"
+                           % (gi, box["nv"].mode, box["nv"].here, box["nv"].dest,
+                              box["nv"].flags))
+    p.wait(lambda d: d["mode"] == SYSM, "SYSTEM at the gate", 20.0)
+    p.wait_ticks(10)
+
+
+def through(m, p, tag, g, at, sy, gi, jumps, what):
+    """THROUGH THE RING of the gate gi HERE (18.25: a gate leads to its own
+    system): the facing checked (rrnav.local_facing, 18.23), W turned so the
+    ring's way through is the nose and L 900 hu ahead, 140 OFF its axis
+    (inside the turned aperture only), A held - the lane to the gate's own
+    node with no form: the block's lane and llen, EVT_LANE (0, 80h | llen,
+    node) in the ring, the link taken; the arrival there at the gate for the
+    lane flown (named for `at`), BEHIND (L's z < 0), the RUN block moved.
+    -> (the node arrived at, its system, the arrival gate) or None"""
+    import rrnavbench as NB
+    LANE, SYSM = K["RRMO_LANE"], K["RRMO_SYSTEM"]
+    want = G.gate_node(g, at, sy["pois"][gi]["name"])
+    st, nv, d, raw = NK.whole(m, p)
+    fw = N.local_facing(sy["pois"][gi], True)
+    check(nv.here == gi and (st.lfc, st.lfs) == fw and fw != (0, 0),
+          "%s: %s: at the gate %s NAV here %d, its facing (%d, %d), not its bearing's %r "
+          "(18.23)" % (tag, what, sy["pois"][gi]["name"], nv.here, st.lfc, st.lfs, fw))
+    rec = K["RRST_REC"]
+    n0 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
+    GW, GL = NB.gate_w(*fw), NB.GATE_LT
+    m.pause()
+    try:
+        sa = p.block()["segs"]["STATE"] << 4
+        m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(GW[0] + GW[1] + GW[2])))
+        m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, GL[0], 0, GL[1], 0, GL[2]))
+        m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
+    finally:
+        m.run()
+    m.key("KeyA", down=True, up=False)
+    try:
+        p.wait(lambda d: d["mode"] == LANE, "the lane through the ring", 30.0)
+    finally:
+        m.key("KeyA", down=False, up=True)
+    st, nv, d, raw = NK.whole(m, p)
+    n1 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
+    evs = [bytes(raw[rec + K["RRSR_DATA"] + 3 * i:rec + K["RRSR_DATA"] + 3 * i + 3])
+           for i in range(n0, n1)]
+    ln = G.lane_len(g, at, want)
+    check(nv.lane == want and nv.llen == ln and nv.mode == N.NM_LANE
+          and bytes([0, 0x80 | ln, want]) in evs and scr_link(m, p) == 0,
+          "%s: %s: through %s's ring: NAV mode %d, lane %d llen %d, the ring's new records "
+          "%r, the link %d (want NM_LANE to its own node %d, llen %d, a record (0, 80h | %d, "
+          "%d), the link taken)" % (tag, what, sy["pois"][gi]["name"], nv.mode, nv.lane,
+                                     nv.llen, evs, scr_link(m, p), want, ln, ln, want))
+    RF.shot(m, tag, "g-%s-lane" % what)
+    p.wait(lambda d: d["mode"] == SYSM, "the arrival", 40.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+            guest=20.0)
+    st, nv, d, raw = NK.whole(m, p)
+    run = K["RRST_RUN"]
+    nsy = G.generate(G.node_context(g, want))
+    wr = G.system_bytes(nsy)
+    back = ">" + g["nodes"][at]["name"]
+    here = nsy["pois"][nv.here]["name"] if nv.here != 0xFF else None
+    jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
+    check(raw[K["RRST_SYS"]:K["RRST_SYS"] + len(wr)] == wr and raw[run + K["RRRN_NODE"]] == want
+          and raw[run + K["RRRN_FROM"]] == at and jm == jumps and here == back[:8]
+          and st.L[2] < 0 and nv.lane == 0xFF,
+          "%s: %s: arrived: the record %s, run node %d from %d, jumps %d, here %r, L %r, lane "
+          "%d (want %s's record, node %d from %d, %d jumps, the gate %r BEHIND, lane FFh)"
+          % (tag, what, "equal" if raw[K["RRST_SYS"]:K["RRST_SYS"] + len(wr)] == wr
+             else "DIFFERS", raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], jm, here,
+             st.L, nv.lane, g["nodes"][want]["name"], want, at, jumps, back[:8]))
+    RF.shot(m, tag, "g-%s-arrived" % what)
+    print("regulusgen: %s: %s: through %s's ring, the lane to %s (length %d), arrived at %s "
+          "behind" % (tag, what, sy["pois"][gi]["name"], g["nodes"][want]["name"], ln, here),
+          flush=True)
+    calm(m, p, nsy)
+    return want, nsy, nv.here
+
+
+def map_one(tag, machine, full=False):
     c = scr_cells()
     g = G.galaxy(0x2A17)
     at = g["home"]
     sy = G.generate(G.node_context(g, at))
-    gi = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_GATE)
     MAP, SYSM, DOCK = K["RRMO_MAP"], K["RRMO_SYSTEM"], K["RRMO_DOCK"]
     nf = len(FAILS)
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
@@ -1034,68 +1152,41 @@ def map_one(tag, machine):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
-        # LOOKING: G, the arrows (gmap_step over every node), M, G, Esc
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G: the galaxy map", MAP)
-        check(md == MAP and gal == 1 and cho == 0 and sel == at,
-              "%s: G in a run: mode %d, nv_gal %d, nv_gcho %d, selection %d (want MAP, 1, 0, "
-              "here %d - 18.19)" % (tag, md, gal, cho, sel, at))
+        # THE MAP, for planning: G, the arrows (gmap_step over every node), M,
+        # G, Esc - and nothing on it starts a jump (18.25)
+        md, gal, sel = gmap_key(m, p, c, "KeyG", "G: the galaxy map", MAP)
+        check(md == MAP and gal == 1 and sel == at,
+              "%s: G in a run: mode %d, nv_gal %d, selection %d (want MAP, 1, here %d - 18.19)"
+              % (tag, md, gal, sel, at))
         RF.shot(m, tag, "g1-galaxy")
         want = at
         for k, kn in GM_ARROWS:
-            want = G.gmap_step(g, at, want, kn, False)
-            md, gal, cho, sel = gmap_key(m, p, c, k, kn + " on the map", MAP)
+            want = G.gmap_step(g, at, want, kn)
+            md, gal, sel = gmap_key(m, p, c, k, kn + " on the map", MAP)
             check(sel == want, "%s: %s on the galaxy map: selection %d, gmap_step %d"
                   % (tag, kn, sel, want))
         RF.shot(m, tag, "g2-galaxy-sel")
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyM", "M: the system map", MAP)
+        NK.key(p, "Enter", "Enter on the galaxy map")
+        p.wait_ticks(6)
+        check(p.block()["mode"] == MAP and scr_link(m, p) == 0 and NK.nav_now(m, p).lane == 0xFF,
+              "%s: Enter on the galaxy map: mode %d, the link %d, lane %d (want MAP, nothing "
+              "asked: the map starts no jump, 18.25)" % (tag, p.block()["mode"], scr_link(m, p),
+                                                         NK.nav_now(m, p).lane))
+        md, gal, sel = gmap_key(m, p, c, "KeyM", "M: the system map", MAP)
         check(gal == 0, "%s: M on the galaxy map: nv_gal %d (want the system map)" % (tag, gal))
         RF.shot(m, tag, "g3-system-map")
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G: the galaxy map again", MAP)
+        md, gal, sel = gmap_key(m, p, c, "KeyG", "G: the galaxy map again", MAP)
         check(gal == 1 and sel == at, "%s: G on the system map: nv_gal %d, selection %d"
               % (tag, gal, sel))
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G: back to flight", SYSM)
+        md, gal, sel = gmap_key(m, p, c, "KeyG", "G: back to flight", SYSM)
         check(md == SYSM, "%s: G on the galaxy map: mode %d (want SYSTEM)" % (tag, md))
-        # TO THE GATE: the system map's J, then L poked near (the offer). The
-        # home's dangers are stood down first (RRST_SYS's record with every
-        # danger 0, a poke): an interception's draw falls on whatever tick the
-        # keys land, and this row is about the map, not the fight
-        import copy
-        calm = copy.deepcopy(sy)
-        calm["danger"] = 0
-        for z in calm["zones"]:
-            z["danger"] = 0
-        cb = G.system_bytes(calm)
-        state_poke(m, p, K["RRST_SYS"], cb)
-        M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
-                == N.NM_AREA, "the drive to charge", guest=20.0)
-        nv = NK.nav_now(m, p)
-        s0 = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
-        NK.key(p, "KeyM", "M: the system map")
-        p.wait(lambda d: d["mode"] == MAP, "the map", 20.0)
-        p.wait_ticks(4)
-        for _ in range((gi - s0) % len(sy["pois"])):
-            NK.key(p, "ArrowDown", "Down: toward the gate")
-        p.wait_ticks(4)
-        NK.key(p, "KeyJ" if tag == "cga" else "Enter", "engage to the gate")
-        p.wait(lambda d: d["mode"] in (SYSM, K["RRMO_JUMP"]), "back to flight", 20.0)
-        M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
-                "the map's J to spool", guest=10.0)
-        check(NK.nav_now(m, p).dest == gi, "%s: the system map's J: NAV bound for %d, not "
-              "the gate %d" % (tag, NK.nav_now(m, p).dest, gi))
-        box = {}
-
-        def there(mm):
-            box["nv"] = NK.nav_now(mm, p)
-            return box["nv"].mode == N.NM_AREA and box["nv"].here == gi
-        try:
-            M.until(m, there, "the jump to the gate", guest=120.0)
-        except M.MartyError:
-            RF.shot(m, tag, "gx-nojump")
-            raise M.MartyError("the jump to the gate %d: NAV mode %d here %d dest %d flags %02X"
-                               % (gi, box["nv"].mode, box["nv"].here, box["nv"].dest,
-                                  box["nv"].flags))
-        p.wait(lambda d: d["mode"] == SYSM, "SYSTEM at the gate", 20.0)
-        p.wait_ticks(10)
+        # TO THE GATE TO VATIS (the home's lane toward a node of three lanes):
+        # the system map's J, then L poked near (the offer)
+        calm(m, p, sy)
+        vat = next(j for j in g["nodes"][at]["nb"] if len(g["nodes"][j]["nb"]) >= 3)
+        gi = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_GATE
+                  and G.gate_node(g, at, q["name"]) == vat)
+        map_jump(m, p, tag, sy, gi)
 
         def slow(mm):
             def rd(m2):
@@ -1123,117 +1214,86 @@ def map_one(tag, machine):
             raise M.MartyError("no offer at the gate: NAV flags %02X here %d mode %d, lkind %d "
                                "lrange %d pspeed %d L %r" % (nv.flags, nv.here, nv.mode, st.lkind,
                                                             st.lrange, st.pspeed, st.L))
-        # CHOOSING: the offer's Enter
+        # THE OFFER'S ENTER: the dock page says where the gate goes and that
+        # you fly through it (rrgal.gate_dock_text); Enter leaves, no lane
         m.key("Enter", down=True, up=False)     # HELD: NAV samples the key map
         try:                                    # once a frame (a tap can miss it)
-            p.wait(lambda d: d["mode"] == DOCK, "the choosing form", 6.0)
+            p.wait(lambda d: d["mode"] == DOCK, "the gate's dock page", 6.0)
         finally:
             m.key("Enter", down=False, up=True)
+        p.wait_ticks(6)
+        seg = p.block()["segs"]["SCENE"]
+        e = bytes(m.read((seg << 4) + K["RRSP"] + K["RRSP_TEXT"], 192)).split(b"\0")
+        k = 1
+        while e[k]:
+            k += 1
+        page = e[k + 1].decode("latin-1")
+        wtxt = G.gate_dock_text(g, at, sy["pois"][gi]["name"])
+        check(p.block()["mode"] == DOCK and page == wtxt,
+              "%s: the gate's Enter: mode %d, the page %r (want DOCK, %r)"
+              % (tag, p.block()["mode"], page, wtxt))
+        RF.shot(m, tag, "g4-gate-page")
+        NK.key(p, "Escape", "Esc: leave the page")
+        p.wait(lambda d: d["mode"] == SYSM, "SYSTEM after the page", 10.0)
         p.wait_ticks(4)
-        md, gal, cho, sel = gmap_now(m, p, c)
-        w0 = G.gmap_start(g, at, True, sy["pois"][gi]["name"])
-        check(md == DOCK and cho == 1 and sel == w0,
-              "%s: the gate's Enter: mode %d, nv_gcho %d, selection %d (want DOCK, the "
-              "choosing form, gmap_start %d: the node %s leads to)"
-              % (tag, md, cho, sel, w0, sy["pois"][gi]["name"]))
-        RF.shot(m, tag, "g4-choosing")
-        want = sel
-        for k, kn in GM_ARROWS:
-            want = G.gmap_step(g, at, want, kn, True)
-            md, gal, cho, sel = gmap_key(m, p, c, k, kn + " choosing", DOCK)
-            check(sel == want and want in g["nodes"][at]["nb"], "%s: %s choosing: selection "
-                  "%d, gmap_step %d (a neighbour of %d)" % (tag, kn, sel, want, at))
-        RF.shot(m, tag, "g5-choosing-sel")
-        # ESC STAYS: SYSTEM, no choice published
-        md, gal, cho, sel = gmap_key(m, p, c, "Escape", "Esc: stay", SYSM)
-        p.wait_ticks(4)
-        check(md == SYSM and NK.nav_now(m, p).lane == 0xFF and scr_link(m, p) == 0,
-              "%s: Esc on the choosing form: mode %d, lane %d (want SYSTEM, none)"
-              % (tag, md, NK.nav_now(m, p).lane))
-        # THE RING: the gate FACES ALONG ITS BEARING (RR_SIMVER 19, 18.23):
-        # NAV's lfc, lfs are rrnav.local_facing's; W turned so that facing's
-        # way through is the nose, L 900 hu ahead and 140 OFF the axis
-        # (inside the turned aperture only - the unturned test bumps there:
-        # regulusprops' turned pass), A held: the aperture's EV2_GATE opens
-        # the choosing form
-        import rrnavbench as NB
-        st, nv, d, raw = NK.whole(m, p)
-        fw = N.local_facing(sy["pois"][gi], True)
-        check((st.lfc, st.lfs) == fw and fw != (0, 0),
-              "%s: at the gate %s NAV's facing (lfc, lfs) is (%d, %d), not its bearing's %r "
-              "(18.23)" % (tag, sy["pois"][gi]["name"], st.lfc, st.lfs, fw))
-        GW, GL = NB.gate_w(*fw), NB.GATE_LT
-        m.pause()
-        try:
-            sa = p.block()["segs"]["STATE"] << 4
-            m.write(sa + S.offs_of("WX"), struct.pack("<9h", *(GW[0] + GW[1] + GW[2])))
-            m.write(sa + S.offs_of("L"), struct.pack("<BhBhBh", 0, GL[0], 0, GL[1], 0, GL[2]))
-            m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
-        finally:
-            m.run()
+        check(NK.nav_now(m, p).lane == 0xFF and scr_link(m, p) == 0,
+              "%s: Esc on the gate's page: lane %d, the link %d (want none: the ring is the "
+              "way in)" % (tag, NK.nav_now(m, p).lane, scr_link(m, p)))
+        # THROUGH THE RING: the lane to VATIS at once, no form
+        jumps = 1
+        to, vsy, vgate = through(m, p, tag, g, at, sy, gi, jumps, "home-ring")
+        # STRAIGHT ON from the arrival gate does not re-enter it
         m.key("KeyA", down=True, up=False)
         try:
-            p.wait(lambda d: d["mode"] == DOCK, "the ring's choosing form", 30.0)
+            p.wait_ticks(80)
         finally:
             m.key("KeyA", down=False, up=True)
-        p.wait_ticks(4)
-        md, gal, cho, sel = gmap_now(m, p, c)
-        check(md == DOCK and cho == 1 and sel == w0,
-              "%s: through the ring: mode %d, nv_gcho %d, selection %d (want DOCK, the "
-              "choosing form, %d)" % (tag, md, cho, sel, w0))
-        RF.shot(m, tag, "g5b-ring")
-        want = sel
-        for k, kn in GM_ARROWS[:1]:
-            want = G.gmap_step(g, at, want, kn, True)
-            md, gal, cho, sel = gmap_key(m, p, c, k, kn + " choosing", DOCK)
-            check(sel == want, "%s: %s after the ring: selection %d, gmap_step %d"
-                  % (tag, kn, sel, want))
-        n0 = struct.unpack_from("<H", NK.whole(m, p)[3], K["RRST_REC"] + K["RRSR_N"])[0]
-        NK.key(p, "Enter", "Enter: GO")
-        # GO FLIES THE LANE (G6, 18.20): the link taken by NAV's next tick,
-        # the block's lane and llen, EVT_LANE (0, 80h | llen, node) in the
-        # ring, the mode row LANE; then the arrival at the chosen node
-        LANE = K["RRMO_LANE"]
-        p.wait(lambda d: d["mode"] == LANE, "the lane after GO", 10.0)
         st, nv, d, raw = NK.whole(m, p)
-        rec = K["RRST_REC"]
-        n1 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
-        evs = [bytes(raw[rec + K["RRSR_DATA"] + 3 * i:rec + K["RRSR_DATA"] + 3 * i + 3])
-               for i in range(n0, n1)]
-        link = scr_link(m, p)
-        ln = G.lane_len(g, at, want)
-        check(nv.lane == want and nv.llen == ln and nv.mode == N.NM_LANE
-              and bytes([0, 0x80 | ln, want]) in evs and link == 0,
-              "%s: GO on %d: NAV mode %d, the block's lane %d llen %d, the ring's new records "
-              "%r, the link %d (want NM_LANE, lane %d, llen %d, a record (0, 80h | %d, %d), "
-              "the link taken)" % (tag, want, nv.mode, nv.lane, nv.llen, evs, link, want, ln,
-                                   ln, want))
-        RF.shot(m, tag, "g6-go-lane")
-        p.wait(lambda d: d["mode"] == SYSM, "the arrival", 40.0)
-        M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
-                guest=20.0)
-        st, nv, d, raw = NK.whole(m, p)
-        run = K["RRST_RUN"]
-        jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
-        vis = struct.unpack_from("<L", raw, run + K["RRRN_VISITED"])[0]
-        check(raw[run + K["RRRN_NODE"]] == want and raw[run + K["RRRN_FROM"]] == at
-              and jm == 1 and vis >> want & 1 and vis >> at & 1 and nv.lane == 0xFF,
-              "%s: arrived at %d: the RUN block's node %d from %d, jumps %d, visited %08X, "
-              "lane %d (want node %d from %d, 1 jump, both visited, lane FFh)"
-              % (tag, want, raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], jm, vis,
-                 nv.lane, want, at))
+        check(d["mode"] == SYSM and nv.mode == N.NM_AREA and nv.lane == 0xFF
+              and raw[K["RRST_RUN"] + K["RRRN_NODE"]] == to and st.L[2] < 0,
+              "%s: straight on from the arrival gate: mode %d, NAV %d, lane %d, node %d, L %r "
+              "(want SYSTEM, AREA, no lane, still %d, the gate still behind)"
+              % (tag, d["mode"], nv.mode, nv.lane, raw[K["RRST_RUN"] + K["RRRN_NODE"]], st.L, to))
         # THE MAP AFTER: G opens on the new node (here), the old one visited
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G after the lane", MAP)
-        check(md == MAP and gal == 1 and sel == want,
+        md, gal, sel = gmap_key(m, p, c, "KeyG", "G after the lane", MAP)
+        check(md == MAP and gal == 1 and sel == to,
               "%s: G after the lane: mode %d, nv_gal %d, selection %d (want MAP, the new "
-              "here %d)" % (tag, md, gal, sel, want))
+              "here %d)" % (tag, md, gal, sel, to))
         RF.shot(m, tag, "g7-map-after")
-        md, gal, cho, sel = gmap_key(m, p, c, "KeyG", "G: back to flight", SYSM)
+        md, gal, sel = gmap_key(m, p, c, "KeyG", "G: back to flight", SYSM)
+        # TURNED ROUND, back through the gate the lane arrived at: home
+        jumps += 1
+        through(m, p, tag, g, to, vsy, vgate, jumps, "back-home")
+        if full:
+            # EVERY GATE OF A NODE OF THREE LANES leads to its own, distinct
+            # neighbour, and each far gate back: home's ring to VATIS again,
+            # then each of VATIS's other gates, out and back
+            hsy = sy
+            hg = NK.nav_now(m, p).here
+            jumps += 1
+            to, vsy, vg = through(m, p, tag, g, at, hsy, hg, jumps, "to-%d" % vat)
+            seen = {at}
+            for j in g["nodes"][vat]["nb"]:
+                if j == at:
+                    continue
+                gj = next(i for i, q in enumerate(vsy["pois"]) if q["kind"] == N.K_GATE
+                          and G.gate_node(g, vat, q["name"]) == j)
+                map_jump(m, p, tag, vsy, gj)
+                jumps += 1
+                far, fsy, fg = through(m, p, tag, g, vat, vsy, gj, jumps, "%d-to-%d" % (vat, j))
+                seen.add(far)
+                jumps += 1
+                through(m, p, tag, g, j, fsy, fg, jumps, "%d-back-to-%d" % (j, vat))
+            check(seen == set(g["nodes"][vat]["nb"]),
+                  "%s: VATIS's gates led to %r, its lanes go to %r" % (
+                      tag, sorted(seen), g["nodes"][vat]["nb"]))
         if len(FAILS) == nf:
-            print("regulusgen: %s: the galaxy map by G (%d steps equal gmap_step), the gate %s's "
-                  "choosing form at %d, GO on %d: the lane (EVT_LANE, length %d), the arrival, "
-                  "the RUN block, the map's here" % (
-                      tag, len(GM_ARROWS), sy["pois"][gi]["name"], w0, want, ln), flush=True)
+            print("regulusgen: %s: the galaxy map by G (%d steps equal gmap_step, Enter starts "
+                  "nothing), the gate %s's page, its ring the lane to %s, straight on stays, "
+                  "turned round home%s" % (
+                      tag, len(GM_ARROWS), sy["pois"][gi]["name"], g["nodes"][vat]["name"],
+                      "; every gate of %s out and back" % g["nodes"][vat]["name"] if full else ""),
+                  flush=True)
         # OUTSIDE A RUN: SETUP's SYS 1234, G refused with NO GALAXY CHART
         to_title(p)
         NK.key(p, "Enter", "TITLE -> SETUP")
@@ -1909,10 +1969,11 @@ def main():
         return
     if args and args[0] == "map":       # the row regulus-gal-map
         only = args[1:] or [t for t, _ in MACHINES]
-        for tag, machine in MACHINES:
-            if tag in only:
+        full = [t for t, _ in MACHINES if t in only][:1]    # (every gate of a
+        for tag, machine in MACHINES:                         # node of three
+            if tag in only:                                   # lanes: the first)
                 try:
-                    map_one(tag, machine)
+                    map_one(tag, machine, full=tag in full)
                 except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
                     check(False, "%s: %s" % (tag, e))
         if FAILS:

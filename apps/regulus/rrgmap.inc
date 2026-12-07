@@ -1,11 +1,12 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrgmap.inc - THE GALAXY MAP (Wave G5, REGULUS-SPEC
-; 18.19): G in a run's SYSTEM (the LOOKING form, mode MAP with nv_gal 1) and
-; a gate's CHOOSING form (mode DOCK at a gate of a run: the offer's Enter or
-; the ring's aperture). Every node and lane of the RUN block's galaxy, the
+; 18.19): G in a run's SYSTEM (mode MAP with nv_gal 1), for PLANNING: it
+; starts no jump (18.25 - a gate leads to its own system, and the ring is
+; the way in: nv_gring). Every node and lane of the RUN block's galaxy, the
 ; fog's scans (18.12), where you are, the selection and its info lines -
-; rrgal.py's node_info, gmap_top, gmap_foot, gmap_step, gate_node and
-; gmap_start, which this equals (t_regulus_galmap).
+; rrgal.py's node_info, gmap_top, gmap_foot, gmap_step and gmap_start, which
+; this equals (t_regulus_galmap); a run's gate's dock text (nv_dgate) is
+; rrgal.gate_dock_text.
 ;
 ; %included by rrscr.asm after the system map, whose primitives it uses
 ; (nv_pset, nv_tline, nv_lset, the fonts). DS = this module throughout; the
@@ -37,7 +38,6 @@ nv_s_greg:  db 'REGULUS', 0
 nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: NOT ON A LANE FROM HERE', 0
-nv_s_gfch:  db 'ARROWS PICK  ENTER GO  ESC STAY', 0
 nv_s_gflk:  db 'ARROWS LOOK  M SYSTEM  G BACK', 0
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
             db -2,-2, 2,-2, -2,2, 2,2, -1,-1, 1,-1, -1,1, 1,1, 80h
@@ -871,7 +871,7 @@ nv_gnth:
 .x:
     ret
 
-; nv_gopen - THE MAP, whole (nv_gcho: the choosing form). The layout, the
+; nv_gopen - THE MAP, whole. The layout, the
 ; hops from here, where the selection starts (rrgal.gmap_start); page 0
 ; drawn alone and copied to page 1; the selection
 nv_gopen:
@@ -914,20 +914,7 @@ nv_gopen:
     mov al, [nv_gat]            ; the hops from here (the fog, the info)
     mov di, nv_gdat
     call nv_ghops
-    mov al, [nv_gat]            ; THE START: looking, here; choosing, the
-    cmp byte [nv_gcho], 0       ; node the gate here leads to, else the
-    je .s                       ; first lane's
-    mov es, [rr_ctx + RRC_STATE]
-    mov bl, [es:NV + NVB_HERE]
-    call nv_poiname
-    mov si, nv_nbuf
-    call nv_gmatch
-    cmp al, 0FFh
-    jne .s
-    mov al, [nv_gat]
-    call nv_grec
-    mov al, [es:bx + 4]
-.s:
+    mov al, [nv_gat]            ; THE START: here
     mov [nv_gsel], al
     mov byte [nv_p1x], 1        ; PAGE 0 ALONE, then copied (N8's pattern)
     xor ax, ax
@@ -947,10 +934,6 @@ nv_gopen:
     pop es
     mov di, nv_gtb
     mov si, nv_s_gflk
-    cmp byte [nv_gcho], 0
-    je .f
-    mov si, nv_s_gfch
-.f:
     call nv_scat
     mov al, 3
     call nv_gline
@@ -960,36 +943,16 @@ nv_gopen:
     jmp nv_gsover
 
 ; nv_gstep - DH = a key (0 Right, 1 Left, 2 Down, 3 Up, 4 Tab) -> AL = the
-; new selection (rrgal.gmap_step): the candidates are here's lanes' far
-; ends (choosing) or every node (looking)
+; new selection (rrgal.gmap_step): the candidates are every node
 nv_gstep:
     mov es, [rr_ctx + RRC_STATE]
     xor cx, cx                  ; THE CANDIDATES -> nv_gq, CX of them
-    cmp byte [nv_gcho], 0
-    jne .cn
 .ca:
     mov bx, cx
     mov [nv_gq + bx], cl
     inc cx
     cmp cl, [nv_gn]
     jb .ca
-    jmp short .c9
-.cn:
-    mov al, [nv_gat]
-    call nv_grec
-    mov si, 4
-.cn1:
-    mov al, [es:bx + si]
-    cmp al, 0FFh
-    je .cn2
-    mov di, cx
-    mov [nv_gq + di], al
-    inc cx
-.cn2:
-    inc si
-    cmp si, 8
-    jb .cn1
-.c9:
     mov al, [nv_gsel]
     cmp dh, 4
     jne .ar
@@ -1063,19 +1026,8 @@ nv_gstep:
     mov al, [nv_gb]
     ret
 
-; nv_kgal - AX = a key on the galaxy map (looking: mode MAP; choosing:
-; mode DOCK, once a frame went by with no key - a held Enter is no GO)
+; nv_kgal - AX = a key on the galaxy map (mode MAP)
 nv_kgal:
-    cmp byte [nv_gcho], 0
-    je .look
-    cmp byte [nv_darm], 0
-    je .x
-    cmp al, 27
-    je .stay
-    cmp al, 0Dh
-    je .go
-    jmp short .mv
-.look:
     cmp al, 27
     je .stay
     mov bl, al
@@ -1115,27 +1067,19 @@ nv_kgal:
     mov [nv_gsel], al
     call nv_gsover
     jmp nv_ginfo
-.go:
-    mov al, [nv_gsel]           ; GO (18.19): the node + 1, held until the
-    inc ax                      ; first SYSTEM frame puts it in the link
-    mov [nv_gpend], al          ; (nv_gring) - after SHL's clear of the line
 .stay:
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
 .x:
     ret
 
-; nv_gring - a SYSTEM frame: GO's held choice into the link; the ship in a
-; run's gate's APERTURE (the packet's EV2_GATE, 12.11) asks for the choosing
-; form, once a passage
+; nv_gring - a SYSTEM frame: the ship in a run's gate's APERTURE (the
+; packet's EV2_GATE, 12.11) ENTERS THE LANE that gate leads down (18.25: a
+; gate leads to its own system) - the far node + 1 into the link's
+; RRSL_LANE, which NAV's next tick takes (the block's lane and llen,
+; EVT_LANE, the lane), once a passage
 nv_gring:
     mov es, [rr_ctx + RRC_SCENE]
-    xor al, al                  ; GO's choice, a frame on: the link's
-    xchg al, [nv_gpend]         ; RRSL_LANE, which NAV's next tick takes
-    or al, al                   ; (the block's lane, EVT_LANE, the note: a
-    jz .r                       ; tick after the mode's first frame, whose
-    mov [es:RRSL + RRSL_LANE], al   ; SHL empties the message line)
-.r:
     test word [es:RRSX + RRSX_FEV2], FEV2_GATE
     jnz .in
     mov byte [nv_gringl], 0
@@ -1143,11 +1087,40 @@ nv_gring:
 .in:
     cmp byte [nv_gringl], 0
     jne .x
+    mov byte [nv_gringl], 1
+    call nv_dgate
+    jc .x
+    inc ax
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_LANE], al
+.x:
+    ret
+
+; nv_dgate - CF=0: a run's flight, HERE a gate of it, and AL = the node it
+; leads to (rrgal.gate_node), nv_nbuf that node's name, nv_xsec its lane's
+; transit in seconds (rrgal.lane_secs). ES = STATE
+nv_dgate:
     call nv_ggate
     jc .x
-    mov byte [nv_gringl], 1
-    mov al, RRMO_DOCK
-    RR_SVC RRSV_MODEREQ
+    mov al, [es:GM_RUN + RRRN_NODE]
+    mov [nv_gat], al
+    mov bl, [es:NV + NVB_HERE]
+    call nv_poiname
+    mov si, nv_nbuf
+    call nv_gmatch
+    cmp al, 0FFh
+    je .no
+    push ax
+    mov ah, [nv_gat]
+    call nv_glen
+    call nv_gsecs
+    mov [nv_xsec], ax
+    pop ax
+    call nv_gname               ; (keeps AX)
+    clc
+    ret
+.no:
+    stc
 .x:
     ret
 

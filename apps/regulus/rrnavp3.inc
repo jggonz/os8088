@@ -52,6 +52,10 @@ nv_poiname:
     pop bx
     ret
 
+nv_s_dg1:   db 'THIS GATE LEADS TO ', 0
+nv_s_dg2:   db ', A ', 0
+nv_s_dg3:   db ' S LANE. FLY THROUGH ITS RING TO ENTER IT.', 0
+
 ; nv_scat - DS:SI (NUL-ended) appended at ES:DI, its NUL too; DI on the NUL
 nv_scat:
     lodsb
@@ -64,17 +68,13 @@ nv_scat:
 ; nv_fdock - mode DOCK's frame (17.10): the placeholder screen once - the
 ; POI here's name, kind and faction and the interaction's own text, drawn
 ; as the viewfinder draws an entry - then Enter or Esc leave, once a frame
-; has gone by with no key (a held Enter's repeat is no leave)
+; has gone by with no key (a held Enter's repeat is no leave). A RUN's GATE
+; (18.25): the text says where it leads and that you fly through its ring
+; (rrgal.gate_dock_text) - the ring is the way into the lane
 nv_fdock:
     cmp byte [nv_dst], 0
     jne .x
     mov byte [nv_dst], 1
-    mov byte [nv_gcho], 0       ; A RUN's GATE: the galaxy map, choosing
-    call nv_ggate               ; (G5, 18.19)
-    jc .pl
-    mov byte [nv_gcho], 1
-    jmp nv_gopen
-.pl:
     mov byte [nv_pform], 0
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [es:NV + NVB_HERE]
@@ -112,13 +112,39 @@ nv_fdock:
     call .nth
     mov byte [es:di], 0         ; (the fields' end)
     inc di
+    push es
+    push di
+    call nv_dgate               ; a run's gate: where it leads
+    pop di
+    pop es
     pop ax
+    jc .ia
+    mov si, nv_s_dg1            ; THIS GATE LEADS TO <NODE>, A <N> S LANE.
+    call nv_scat                ; FLY THROUGH ITS RING TO ENTER IT.
+    mov si, nv_nbuf
+    call nv_scat
+    mov si, nv_s_dg2
+    call nv_scat
+    push di
+    mov di, nv_xd
+    mov ax, [nv_xsec]
+    call nv_sdec
+    mov byte [di], 0
+    pop di
+    mov si, nv_xd
+    call nv_scat
+    mov si, nv_s_dg3
+    call nv_scat
+    inc di
+    jmp short .opt
+.ia:
     mov ah, 6                   ; the interaction's prompt -> its text
     mul ah
     mov bx, ax
     mov al, [nv_ia + bx + 3]
     mov si, nv_iatext
     call .nth
+.opt:
     xor ax, ax                  ; (no options)
     stosb
     mov byte [nv_pkind], 0
@@ -150,8 +176,6 @@ nv_fdock:
 
 ; nv_kdock - AX = a key on the dock screen
 nv_kdock:
-    cmp byte [nv_gcho], 0       ; (the choosing form's keys, G5)
-    jne nv_kgal
     cmp byte [nv_darm], 0
     je .x
     cmp al, 27
@@ -678,9 +702,8 @@ nv_fmap:
     cmp byte [nv_mst], 0
     jne .x
     mov byte [nv_mst], 1
-    cmp byte [nv_gal], 0        ; THE GALAXY's map, the looking form (G5)
+    cmp byte [nv_gal], 0        ; THE GALAXY's map (G5)
     je .sy
-    mov byte [nv_gcho], 0
     jmp nv_gopen
 .sy:
     mov es, [rr_ctx + RRC_STATE]

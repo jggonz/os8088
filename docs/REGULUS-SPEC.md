@@ -8712,6 +8712,14 @@ the 75% warning. The module cache's spare on the tightest machine is
 
 ### 18.19 The galaxy map, the gate's choosing form, `EVT_LANE` (G5)
 
+**Superseded in part by 18.25.1 (2026-12-07): a gate leads to its own
+system.** The CHOOSING form below - mode `DOCK` at a run's gate, GO, the
+arrows among the lanes, `nv_gcho`, `nv_gpend` - is gone; the ring's
+aperture enters the gate's own lane at once, the offer's Enter shows the
+gate's page, and the map is the looking form only, for planning. What is
+said here of the looking form, the fog, the screen, `EVT_LANE`, the link's
+`RRSL_LANE` and the gate's scan stands.
+
 Written before the code (2026-12-06), as 18.12 left "the galaxy map's
 layout and draw path" to the stage 2 waves, and corrected AS BUILT (GO's
 frame of delay, the tests, the `GENERATING...` finding, Measured below). `rrgal.py` stays the
@@ -8789,7 +8797,7 @@ viewfinder's N8 pattern); a step's few changes are drawn on both.
 `> UNSCANNED  N LANES AWAY` / `NO SCAN: NOT ON A LANE FROM HERE`; REGULUS
 is always named. Hops are breadth-first over `run_nodes` (`rrgal.hops`).
 
-**The choosing form.** At a gate in a run - HERE's action `IA_GATE` - the
+**The choosing form** (*gone: 18.25.1*). At a gate in a run - HERE's action `IA_GATE` - the
 gate's two ways in both end in mode `DOCK` with that gate HERE:
 
 1. **the offer**: Enter at the gate (17.10: inside 300 m, under the
@@ -8918,7 +8926,9 @@ through lanes on the host and `rrgal.run_lanes` records one.
 
 **A GATE'S CHOICE, TAKEN** (the one way in): the link byte **`RRSL_LANE`**
 (SCENE `RRSL` + 10, 18.19) = the destination NODE + 1 (0: none). G5's
-choosing form writes it in a FRAME (a test host may poke it); NAV's next
+choosing form wrote it in a FRAME - since 18.25.1 SCR's `nv_gring` does, as
+the ship enters a run's gate's ring, for that gate's own node (a test host
+may poke it); NAV's next
 TICK takes it - `nv_lpre`, at the tick's start, writes 0 back whatever it
 then does. It is acted on only in a RUN (the RUN block's `run_magic` 'RN'
 and `RUNF_ALIVE`), in mode `NM_AREA` and for a NEIGHBOUR of the node the
@@ -9759,3 +9769,103 @@ frames - an even step is exactly the alias. Red: VP built with
 `RR_FLIPTEST` 3 (one page after three flips) fails the check (one page
 over twelve samples, odd steps among them); the lane's poke made a
 non-neighbour never flies (NAV refuses it, 18.23.3), and the row fails.
+
+### 18.25 The owner's three changes after G7: a gate goes where it goes, a longer lane, no taunt at the door
+
+Written before the code and corrected as built (2026-12-07). The owner's
+words: *"Since we have multiple lanegates per system, lets have flying
+through one go only to the system it goes to. The galaxy map, then,
+becomes for planning, scanning (when we get to that), not for actually
+making the jumps."* - *"For the lane gate animation, lets double the length
+they are inside it - and then, when they are going to exit, stop spawning
+new squares (so they 'fly out' at the end, instead of there being a ton
+more squares in front that just disappear)"*, then *"16 is probably too
+long. Lets say 6-9 seconds"* - and a bug: *"Upon entering a system, a
+Taunt is shown before anything else."* (18.24 is left to the fix built
+beside this one: the planet's phase in the backdrop and the gate ring's
+near clamp, `RR_ABI` 32, `RR_SIMVER` 20.)
+
+#### 18.25.1 A gate leads to its own system (supersedes 18.19's choosing form)
+
+Every gate of a run's system already belonged to ONE lane: placed at that
+lane's bearing, facing along it (18.23.1), named `'>'` and the far node's
+name, its scan's DEST and SECS that lane's (18.19). Now it is also the
+only way down that lane:
+
+- **The RING** (12.11's aperture, the packet's `EV2_GATE`): SCR's
+  `nv_gring`, in a run's `SYSTEM` frame with HERE a gate, writes the
+  link's **`RRSL_LANE`** = the gate's node + 1 (`rrgal.gate_node`: the
+  neighbour of `run_node` whose name follows the `'>'`), once a passage
+  (the latch `nv_gringl`, cleared by a frame without `EV2_GATE`). NAV's
+  next TICK takes it exactly as 18.20 says - the block's `lane` and `llen`,
+  `EVT_LANE` in FLT's ring (so a recording carries the lane taken), and
+  that tick the lane. There is no form, no choice and no mode change
+  before the lane: the ship is in the lane a tick after it is in the ring.
+  NAV's rules stand (18.20, 18.23.3): only in `NM_AREA`, only to a
+  neighbour; so a passage during a drop-out is nothing. In contact the
+  lane is taken too - flying through a gate is a way out of a fight
+  (a decision taken for the owner: no rule refused it before, and the
+  form could be reached from the ring in contact).
+- **The OFFER** (17.10: Enter at the gate, inside 300 m, under the docking
+  speed) still opens mode `DOCK`, but its page is the gate's: the
+  placeholder entry (name, KIND, FACTION) whose text, in a run, is
+  `rrgal.gate_dock_text` - `THIS GATE LEADS TO VATIS, A 6 S LANE. FLY
+  THROUGH ITS RING TO ENTER IT.` - and Enter or Esc leave it. Outside a
+  run it is 17.10's `GATE TRANSIT NOT YET OPEN`, as before. The gate's
+  SCAN (S) is unchanged.
+- **The GALAXY MAP** (G, 18.19) keeps its looking form whole - every node,
+  the fog, the arrows and Tab over every node, the three info lines, M
+  and G - for planning (and scanning, when that comes). Nothing on it
+  starts a jump: Enter does nothing there. The CHOOSING form is gone:
+  `nv_gcho`, `nv_gpend`, GO, the foot `ARROWS PICK  ENTER GO  ESC STAY`,
+  the neighbours-only candidates of `nv_gstep`, the start at the gate's
+  node, and in the reference `gmap_step`'s and `gmap_foot`'s `choosing`
+  and `gmap_start`'s gate (`gmap_start(g, at)` is `at`).
+- **The arrival** is 18.20's, unchanged: the ship comes out at the far
+  system's gate named for the system it left - the gate FOR THE LANE IT
+  CAME BY - with that gate 3 km BEHIND (L = (0, 0, -`ARRIVE_HU`)) and the
+  nose on the sun, which with 18.23.1's facing is along the ring's axis,
+  away from it. Flying straight on does not re-enter it; turning round
+  and flying back through its ring is the lane back to where you came
+  from.
+- **Outside a run** (KESTREL, SETUP's `SYS`, a Skirmish) nothing moved: a
+  ring passage asks for nothing (`nv_ggate` fails), and `regulusprops`
+  flies KESTREL's lanegate through as before.
+
+**The reference.** `rrgal.gate_dock_text(g, at, gate)` (the page's text),
+`check_gate_lanes(g)` - every node's gates lead to DISTINCT neighbours,
+every lane has its gate, and the far system holds exactly one gate named
+for this node, leading back (the gate a lane arrives at) - run by
+`--selfcheck`'s group 1c beside `check_placement`, and by `t_regulus_gal`
+over 64 galaxies (1,8xx nodes; red: a home with a lane and no gate).
+
+**Numbers.** No `RR_ABI` move: the link's `RRSL_LANE` keeps its place and
+meaning (a node + 1 that NAV's tick takes); SCR is the only module that
+changed. `RR_SIMVER` does not move for this item (no tick rule changed:
+the lane is entered by the link, as before).
+
+**Bytes** (symbol spans, `rrscr.lst` against b671e69a9): SCR's image
+16,088 -> **16,054 (-34)** and its bss 2 bytes less (`nv_gcho`,
+`nv_gpend`). Returned: `nv_gopen` -49, `nv_gstep` -38, `nv_kgal` -31,
+`nv_gring` -17, `nv_kdock` -10, `sc_init` -10, `nv_fmap` -5 and the
+choosing foot's 32-byte string - 192 bytes; spent: `nv_dgate` 52 (the
+gate's node, its name and its lane's seconds), `nv_fdock` +38 (the page's
+text) and its three strings 68 - 158.
+
+**Tests.** `regulus-gal-mapx` (`t_regulus_galmap`, unicorn): over 8
+galaxies, every POI of every node's system in a run and out of one -
+`nv_gring` with `EV2_GATE` writes `gate_node` + 1 once and 0 elsewhere,
+the latch clears without it - and `nv_fdock`'s page at every gate equals
+`gate_dock_text` (out of a run 17.10's); the map's opening and every key
+from every node equal the looking reference. Red: `nv_gring`'s `inc ax`
+made a `nop` (the node, not the node + 1). `regulus-gal-map` (MartyPC, by
+keys): the map's steps and Enter on it starting nothing; the system map's
+J to the home's gate to VATIS (a node of three lanes), the offer's Enter:
+the gate's page, Esc: no lane; through its RING (W and L poked onto the
+turned axis, A held): the lane to VATIS at once (`lane`, `llen`, the
+ring's `EVT_LANE`, the link taken); the arrival at `>NOMAR`, BEHIND; A
+held 80 ticks straight on: still SYSTEM, AREA, no lane; G opens on VATIS;
+then turned round through `>NOMAR`'s ring: the lane home, arriving at
+`>VATIS` behind. On the first adapter, every gate of VATIS out and back:
+`>ARDEKOS` to ARDEKOS and back, `>RIDUS` to RIDUS and back - VATIS's
+three gates to its three distinct neighbours. Red: the `nop` above.

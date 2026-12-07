@@ -804,8 +804,8 @@ EV2_NEAR = 0x0400         # an enemy missile chasing you is within MSL_NEAR
 EV2_NOLOCK = 0x0800       # the alt key on a missile with no lock: nothing
 EV2_DRY = 0x1000          # a key on a mount or flares with nothing left
 EV2_FIELD = 0x2000        # a debris field was born (a kill: RR_SIMVER 10)
-EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): the
-                          # hook a lane transit (Phase 3) will take; no state
+EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): no
+                          # state; in a run SCR takes it into the gate's lane (18.25)
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
@@ -2491,8 +2491,8 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
 
 
 EVT_LANE = 3            # an EVENT: 2 bytes, db node, db map length - a
-                        # GATE's choice (REGULUS-SPEC 18.19: G5's choosing
-                        # form, G6's lane), the NAV block's lane and llen
+                        # GATE's lane (REGULUS-SPEC 18.19, 18.25: the gate
+                        # flown through, G6's lane), the NAV block's lane and llen
                         # before the next tick, which starts the lane (NAV's
                         # tick takes the link's RRSL_LANE and records it)
 

@@ -30,9 +30,10 @@ NV_GSLICE   equ 2                   ; rg_yield calls a slice in the lane's first
 NV_GSLICE2  equ 8                   ; ...and in its second (a sure finish)
 
 ; nv_lpre - at a run's tick start (before step 1): the black box's segment
-; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, G5's choosing form writes
-; it): taken - the link zeroed - whatever is done with it, flown in a run's
-; AREA to a neighbour of run_node (nv_lreq: the block's lane and llen,
+; (RRLN_HDR), then A GATE'S CHOICE (RRSL_LANE, SCR's nv_gring writes it as
+; the ship enters a run's gate's ring - that gate's node, 18.25): taken -
+; the link zeroed - whatever is done with it, flown in a run's AREA to a
+; neighbour of run_node (nv_lreq: the block's lane and llen,
 ; EVT_LANE; this tick starts the lane). DS = STATE, ES = ours. Clobbers all but BP
 nv_lpre:
     push es
