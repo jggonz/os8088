@@ -4401,6 +4401,64 @@ same row is green on CGA, Hercules and VGA with the fix.
 **Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
 the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
 
+## The arrival's pages: a tutorial and a conversation (`RR_ABI` 76, 2026-12-07)
+
+**What the owner asked for.** *"Tutorial screens and 'H'"*, *"We need more
+text"*, and *"a backstory conversation at a station"* at a run's start -
+the run now starting docked at the home station (the previous entry).
+
+**Where they live, decided by bytes.** Three homes were weighed: SHL (its
+slot M1 had 34 bytes idle beside R3D's base), STN (the station module,
+resident in M4) or a module of their own. STN already had everything a page
+of words needs - the text-run path that writes each cell once (19.14.3),
+the cockpit's foot strip saved and put back, and the cheap close that hands
+the view back to R3D - so the pages became a third screen of STN's two mode
+rows rather than the mode row `PAGES` the contract had reserved. Cost: STN
++2,125 bytes (M4 32 -> 34KB, derived), SCR +84, SHL +14, one cluster of the
+disk. No spine byte.
+
+**How a page draws.** The words were already wrapped on the host (the text
+topics, H3), so a page is rows: the title, the lines, a blank between
+paragraphs, the option. Opening a page puts every row of the view whole,
+blanks as paper - each pixel once. A page step puts each row over the
+cells it held or holds now (a byte a row), so going from a long page to a
+short one blacks exactly what the long one left. The conversation adds a
+box on the speaker's side: VANCE's own portrait out of the ART part, put
+in the card's own format, and for the dockmaster - who has no art - a
+1-pixel frame with a `?`, ready for a portrait entry later.
+
+**The arrival.** The RUN block already had a byte for it (`run_intro`: 1
+the tutorial due, 2 the talk). The station screen reads it when it opens;
+the tutorial's end writes 2 and opens the talk, the talk's end writes 0 and
+opens the station. The tutorial is once a slot (NEW RUN only writes 1 while
+META has not seen it), the talk once a run. Nothing new for the docked
+start to call: its STATION opening is the hook.
+
+**Three things found on the way.** (1) A Skirmish's first H loaded STN
+through a door, and the link the request was written into (SCENE) does not
+survive one: the request moved to a spare STATE byte (`RRST_PGREQ`), and
+then the help still lost the cockpit under it (the composer shares M4), so
+H outside a run says `HELP IN A RUN ONLY`. (2) On a lone Hercules the talk
+landed on the page not shown: STN chose "the page on the glass" afresh at
+every geometry call, and the pages call it more than once an opening - now
+once an opening. (3) A fresh STN after a door had no text-row height yet,
+and a page drew 65,536 scanlines; the pages set their own.
+
+**The heading bug.** The NEW RUN pages had padded every heading to 12
+cells because a shorter heading "left its old ends on screen on Hercules".
+With the padding removed, every step's heading was checked on both of a
+lone Hercules' pages: the row-table's `.ends` blacks the old ends. The
+padding is gone; the defect did not reproduce at this tree.
+
+**Measured** (MartyPC, a NEW RUN's first station, `regulus-arrival`): CGA a
+page step 141.7 ms (Hercules 114.4, VGA 110.5), H in flight to the
+tutorial drawn 203.5 ms (Hercules 362.6, VGA 181.3) - about half the
+inventory's open, because a page is text and nothing else.
+
+**Not done.** H on the title (SHL has no room for a second copy of the
+pages), the title's DEBUG corner, the owner's own words for the talk, the
+dockmaster's portrait.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
