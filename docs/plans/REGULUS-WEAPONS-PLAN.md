@@ -2702,7 +2702,16 @@ tested; unticked = in the contract only, for the wave named.**
   the spine; SHL writes the stock reserves at a run's first save.
 - [x] **The guest's table** (12.7.7): `rrarms.inc` generated, held to the
   host's bytes by `t_regulus_ship`; FLT's presets generated from the rows.
-- [ ] SPLIT's damage rule (A1); the guns' dots, ARC, BURST (A2);
+- [x] **A1 (`RR_SIMVER` 27, `RR_ABI` 60; SPEC 12.7.9): the SPLIT**
+  applied in `rrsim.damage` and FLT's `fl_dsplit` (a slot's its mount's);
+  **LONGSHANKS, SERPENTINE and ROOK** real - the three rows that are only
+  numbers on an engine kind that existed (ROOK's lock and turn were read from
+  its record since A0); the FITTED player names (`corsair.lsh`,
+  `atlas.x.rok`) and three fitted recordings the host bot flies;
+  `regulusflight` 3d. No stock class or enemy row carries them (bought,
+  looted; enemies by tier are A5). Measured: +84 bytes of FLT, +71 cycles a
+  frame on CGA with split hits.
+- [ ] the guns' dots, ARC, BURST (A2);
   HEAT, DRAW, PAIR, EMP, TRUE, the racks' refill, `EVT_RELOAD`, plan 10.3's
   flare counts (A3); the utilities' rules (A3u); the PARTS screen, swaps,
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only

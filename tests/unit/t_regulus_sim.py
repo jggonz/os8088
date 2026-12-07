@@ -23,6 +23,10 @@ moves the target every guest comparison is made against. This row holds:
     byte-identical: the
     recordings are not merely self-consistent, they are what today's rules
     and today's bot produce;
+  * the FITTED recordings (class.gun[.alt]-enemy-sN, rrsim.player_fit:
+    REGULUS-SPEC 12.7.9) start with the fit's records in the player's stat
+    block, and where a fitted weapon has a SPLIT the reference with the
+    split taken out of damage() parts from the recording (its red arm);
   * SHL's attract demo is fighter-gunship-s7.rrc as shipped, byte for byte
     (REGULUS-SPEC 15.3), checked in a private-tree `make regulus`;
   * the red arms: a recording with one input flipped, and one with a
@@ -44,7 +48,9 @@ from harness import check, eq, done                         # noqa: E402
 import rrsim                                                # noqa: E402
 
 RECS = sorted(glob.glob(os.path.join(ROOT, "tests", "regulus", "*.rrc")))
-NAME = re.compile(r"^([a-z]+)-([a-z]+)-s(\d+)(-passive)?\.rrc$")
+NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,2})-([a-z]+)-s(\d+)(-passive)?\.rrc$")
+#   (a player may be FITTED: class.gun[.alt] by WEAPONS labels, `x` the
+#   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
 GENNAME = re.compile(r"^gen-([0-9a-f]{4})-s(\d+)\.rrc$")
 LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
@@ -212,6 +218,33 @@ def main():
         okc, msgc, _ = play_any(data[:h["head"]] + bytes(s))
         check(not okc and "checkpoint" in msgc,
               "%s with a checkpoint altered is refused (%s)" % (name, msgc))
+
+    # --- the FITTED recordings: the arms waves' weapons flown -------------
+    import rrship
+    fits = [p for p in RECS if NAME.match(os.path.basename(p))
+            and rrsim.player_fit(NAME.match(os.path.basename(p)).group(1))]
+    check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
+          "A1's weapons are flown by the bot in none else")
+    keep = rrsim.damage
+    for path in fits:
+        name = os.path.basename(path)
+        data = open(path, "rb").read()
+        cls, parts = rrsim.player_fit(NAME.match(name).group(1))
+        k = rrsim.player_class(cls)
+        st0 = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
+        want = [rrship.fit_rec(rrship.mount_fit(k, n, parts[n])) for n in (0, 1)]
+        got = [{f: getattr(st0.pstat.w[n], f) for f in want[n]} for n in (0, 1)]
+        for n in (0, 1):
+            want[n]["dmg"] = min(255, want[n]["dmg"] + ((want[n]["dmg"] * rrship.CLASSES[k]["dmg_bonus"]) >> 8))
+        eq(got, want, "%s: the player's mounts are the fit's records" % name)
+        if any(w["split"] for w in want):
+            rrsim.damage = lambda st, who, dmg, pierce=0, split=0: keep(st, who, dmg, pierce)
+            try:
+                okr, msgr, _ = play_any(data)
+            finally:
+                rrsim.damage = keep
+            check(not okr, "%s: red arm: without the SPLIT the reference parts "
+                  "from it (%s)" % (name, msgr), "the recording never lands a split hit")
 
     # --- SHL's attract demo is the shipped recording ------------------------
     import os88build

@@ -8,7 +8,9 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py run MACHINE TAG AREA [FRAMES]   # one run (RRROOT=snapshot;
                                                     # RRBENEMY=row of rrsim.SHIP_NAMES,
                                                     # default 1 the gunship;
-                                                    # RRBRANGE=hu, default 650)
+                                                    # RRBRANGE=hu, default 650;
+                                                    # RRBFIT=a fitted player,
+                                                    # rrsim.player_fit, e.g. mastiff.srp)
     python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7] [-o il=1,dust=1]
     python3 tools/rrbench.py report TAG-h-a0 ...   # per stage, mean / worst 10%
     python3 tools/rrbench.py summary TAG [TAG2...] [-a 0,6,7]   # the 6.5 tables
@@ -532,6 +534,15 @@ def run(machine, tag, area, nfr=240):
                     m.write(stl + FS["E"], struct.pack("<3h", 0, 0, 0))
                     fl = m.read(stl + FS["flags"], 1)[0]
                     m.write(stl + FS["flags"], bytes([fl | 1]))
+                fit = os.environ.get("RRBFIT")
+                if fit:                 # (the arms waves: a FITTED player,
+                    if f == 0:          # rrsim.player_fit - its stat block,
+                        fps = S.Rec(S.STAT)                 # and its racks kept
+                        S.set_stat(fps, S.player_stat(fit))  # full every frame)
+                        fbuf = bytearray()
+                        S._pack_into(fbuf, fps, S.STAT)
+                        m.write(stl + FS["pstat"], bytes(fbuf))
+                    m.write(stl + FS["pammo"], bytes([fps.w[0].ammo, fps.w[1].ammo]))
                 hm = struct.unpack("<H", bytes(m.read(stl + FS["estat"] + FSS["hull_max"], 2)))[0]
                 m.write(stl + FS["ehull"], struct.pack("<H", hm))
                 ph = struct.unpack("<H", bytes(m.read(stl + FS["pstat"] + FSS["hull_max"], 2)))[0]

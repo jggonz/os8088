@@ -147,8 +147,11 @@ SCV SC_R, 6                         ; ...its relative position
 SCV SC_q, 6                         ; ...and step
 SCV SC_n, 2                         ; fl_bhit: its sample count (byte 1)
 SCV SC_ev2, 2                       ; the tick's second event word (EV2_*)
-SCV SC_pierce, 1                    ; the hit's PIERCE (RR_SIMVER 23, 19.2.1):
-                                    ; set before each fl_dmgp / fl_dmge
+SCV SC_pierce, 1                    ; the hit's PIERCE (RR_SIMVER 23, 19.2.1)
+SCV SC_split, 1                     ; ...and its SPLIT (RR_SIMVER 27): the
+                                    ; two set before each fl_dmgp / fl_dmge,
+                                    ; one word (the record's FSW_pierce,
+                                    ; FSW_split)
 SCV SC_vw, 2                        ; FRAME: the view, from the geometry
 SCV SC_vh, 2
 SCV SC_fx, 2
@@ -2027,16 +2030,17 @@ fl_armour:
     pop dx
     ret
 
-; fl_spierce - rrsim slot_pierce: BX -> a slot, SI -> its owner's stat
-; block -> SC_pierce: its MOUNT's pierce (RR_SIMVER 25: the slot's flags
-; bit 6, FFK_MOUNT1; 23's took the first mount of its kind). Clobbers AH
+; fl_spierce - rrsim slot_pierce and slot_split: BX -> a slot, SI -> its
+; owner's stat block -> SC_pierce, SC_split: its MOUNT's (RR_SIMVER 25: the
+; slot's flags bit 6, FFK_MOUNT1; 23's took the first mount of its kind).
+; Clobbers AX
 fl_spierce:
-    mov ah, [si + FSS_w + FSW_pierce]
+    mov ax, [si + FSS_w + FSW_pierce]
     test byte [bx + FSB_flags], FFK_MOUNT1
     jz .p
-    mov ah, [si + FSS_w + FSW_SIZE + FSW_pierce]
+    mov ax, [si + FSS_w + FSW_SIZE + FSW_pierce]
 .p:
-    mov [SC_pierce], ah
+    mov [SC_pierce], ax
     ret
 
 ; fl_tier - rrsim enemy_tier on FS_estat, AL = the tier (1..7): hull_max and
@@ -2091,19 +2095,83 @@ fl_tier:
     mov [bx], al
     ret
 
-; fl_dmgp / fl_dmge - rrsim damage(st, 0 | 1, AX) -> AX = the event bit
+; fl_dsplit - rrsim damage()'s SPLIT (RR_SIMVER 27): AX = the hit, BX = the
+; shields -> CF clear: the shields hold it, BX = what is left of them; CF
+; set: they fall, AX = the HULL's share (before armour; 0 a PALL's x0). With
+; SC_split 0 the rule as it was (no MUL); else s = 8 + its high nibble, h =
+; 8 + its low (signed): the shields take (dmg x s) >> 3, and if they are 0
+; or under it the hull ((dmg x s - 8 x shield) x h) DIV (8 x s) - every
+; product under 64K (dmg 255, s and h 15). Keeps CX DX SI DI
+fl_dsplit:
+    push cx
+    mov cl, [SC_split]
+    or cl, cl
+    jnz .s
+    cmp bx, ax
+    jb .h0
+    sub bx, ax                      ; (CF clear)
+    pop cx
+    ret
+.h0:
+    sub ax, bx
+    pop cx
+    stc
+    ret
+.s:
+    push dx
+    push si
+    push di
+    mov ch, cl
+    mov dl, cl
+    mov cl, 4
+    sar dl, cl
+    add dl, 8
+    xor dh, dh
+    mov si, dx                      ; s
+    shl ch, cl
+    sar ch, cl
+    add ch, 8                       ; h
+    mul si                          ; dmg x s (DX 0)
+    mov di, ax
+    mov cl, 3
+    shr ax, cl                      ; ds: the shields' part
+    or bx, bx
+    jz .hl
+    cmp bx, ax
+    jb .hl
+    sub bx, ax                      ; (CF clear)
+    jmp short .x
+.hl:
+    shl bx, cl
+    mov ax, di
+    sub ax, bx                      ; dmg x s - 8 x shield (> 0, or 0 at s 0)
+    mov bl, ch
+    xor bh, bh
+    mul bx                          ; x h
+    shl si, cl                      ; 8 x s
+    jz .z                           ; (s 0: AX is 0 already)
+    div si
+.z:
+    stc
+.x:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    ret
+
+; fl_dmgp / fl_dmge - rrsim damage(st, 0 | 1, AX, SC_pierce, SC_split) ->
+; AX = the event bit
 fl_dmgp:
     mov bl, [FS_pstat + FSS_shield_delay]
     mov [FS_pdelay], bl
     mov bx, [FS_pshield]
-    cmp bx, ax
-    jb .h
-    sub bx, ax
+    call fl_dsplit
+    jc .h
     mov [FS_pshield], bx
     mov ax, FEV_P_SHIELD
     ret
-.h:
-    sub ax, bx                      ; the hull's share: ARMOUR cuts it
+.h:                                 ; the hull's share: ARMOUR cuts it
     mov bl, [FS_pstat + FSS_armour] ; (RR_SIMVER 22, rrsim armour_cut) - less
     sub bl, [SC_pierce]             ; the hit's PIERCE, none at or below 0
     jbe .p0
@@ -2124,16 +2192,14 @@ fl_dmge:
     mov [FS_edelay], bl
     mov byte [FS_hit_age], 0
     mov bx, [FS_eshield]
-    cmp bx, ax
-    jb .h
-    sub bx, ax
+    call fl_dsplit
+    jc .h
     mov [FS_eshield], bx
     mov ax, FEV_E_SHIELD
     ret
 .h:
-    sub ax, bx                      ; ARMOUR, the enemy's (the tier's, 19.9)
-    mov bl, [FS_estat + FSS_armour] ; less the hit's PIERCE (19.2.1)
-    sub bl, [SC_pierce]
+    mov bl, [FS_estat + FSS_armour] ; ARMOUR, the enemy's (the tier's, 19.9)
+    sub bl, [SC_pierce]             ; less the hit's PIERCE (19.2.1)
     jbe .e0
     call fl_armour
 .e0:
@@ -2615,8 +2681,8 @@ fl_pfire:
     mov ch, [si + FSW_area]
     call fl_beam
     jnc .x
-    mov al, [si + FSW_pierce]       ; (the beam's own: 19.2.1)
-    mov [SC_pierce], al
+    mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
+    mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
     call fl_dmge
     or ax, FEV_P_BEAM_HIT
@@ -3843,8 +3909,8 @@ fl_efire:
     pop si
     mov ax, FEV_E_BEAM
     jnc .bx
-    mov al, [si + FSW_pierce]       ; (the beam's own: 19.2.1)
-    mov [SC_pierce], al
+    mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
+    mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
     call fl_dmgp
     or ax, FEV_E_BEAM | FEV_E_BEAM_HIT

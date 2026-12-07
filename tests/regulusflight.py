@@ -65,6 +65,13 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      record; the CORSAIR's record names a PIRATE FIGHTER at tier 3 and FLT
      PROMOTES it to a CUTTER (fs_eup, no draw) - its red arm is the
      reference without the promotion, and the leg checks the class flown.
+  3d. THE ARMS (RR_SIMVER 27, REGULUS-SPEC 12.7.9, wave A1): FITTED players
+     (rrsim.player_fit) - a CORSAIR with LONGSHANKS, a MASTIFF with
+     SERPENTINE, an ATLAS with ROOK on its heavy alt - loaded as starts with
+     the enemy's AI frozen, stepped through a firing script, the blocks equal
+     rrsim after every step; the enemy's hull reached, ROOK's missile hits.
+     Red arms: the reference without the hit's SPLIT (SERPENTINE, ROOK) and
+     with the class's stock mount in place of the fitted one.
 
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
@@ -690,6 +697,98 @@ def promotions(m, p, tag):
     mailbox(p, K["RRMB_HOST"], 0)
 
 
+# THE ARMS (3d, RR_SIMVER 27, REGULUS-SPEC 12.7.9): a FITTED player
+# (rrsim.player_fit: class.gun[.alt] by WEAPONS labels, `x` the stock) whose
+# block is loaded as a start, the enemy's AI FROZEN (SF_FROZEN: it flies
+# straight, so a fixed script's shots land), stepped through ASCRIPT with the
+# blocks compared after every step. Red arms: the reference without the
+# SPLIT (A1's rule) where the fit has one, and the reference with the class's
+# STOCK mount in place of the fitted one - each must part from the guest.
+# (spec, enemy, seed, tier, the mount fitted)
+ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
+        ("atlas.x.rok", 1, 34, 0, 1))
+_F12 = I.IN_FIRE1 | I.IN_FIRE2
+ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),
+           (_F12, 90))
+
+
+def arm_start(spec, en, seed, tier, stock=False):
+    """An arms leg's start: cls_start's, the player FITTED (or, `stock`, the
+    class's own mounts: a red arm), the enemy's AI frozen."""
+    k = I.player_class(spec)
+    st = I.new_state(I.player_fit(spec)[0] if stock else spec, I.SHIP_NAMES[en], seed)
+    I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"], (0, 0, 1800), 0, tier)
+    I.take_spawn(st)
+    st.pshield, st.eshield = 12, 4
+    st.flags |= I.SF_FROZEN
+    return k, st
+
+
+def arm_ref(st, nosplit=False):
+    """The reference through ASCRIPT -> ([the blocks after each step], the
+    end, the player's missile hits)."""
+    keep = I.damage
+    if nosplit:
+        I.damage = lambda s, who, dmg, pierce=0, split=0: keep(s, who, dmg, pierce)
+    try:
+        st = st.copy()
+        out, mh = [], 0
+        for inp, cnt in ASCRIPT:
+            for _ in range(cnt):
+                I.tick(st, inp)
+                mh += bool(st.events2 & I.EV2_MSL_E)
+            out.append(I.pack(st) + bytes(st.nav))
+        return out, st, mh
+    finally:
+        I.damage = keep
+
+
+def arms(m, p, tag):
+    """3d: the fitted weapons, tick for tick."""
+    mailbox(p, K["RRMB_HOST"], 1)
+    if p.block()["mode"] != K["RRMO_FLIGHT"]:
+        p.mode("FLIGHT")
+    d, _ = state_block(m, p)
+    seg = d["segs"]["STATE"]
+    for spec, en, seed, tier, mnt in ARMS:
+        what = "%s: arms: %s v %s" % (tag, spec, I.SHIP_NAMES[en])
+        k, st0 = arm_start(spec, en, seed, tier)
+        scen = bytes([k, en]) + struct.pack("<H", seed) + \
+            bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
+        _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
+        mailbox(p, K["RRMB_STEP"], 0, 1)        # the LOAD tick: no tick
+        _, st = state_block(m, p)
+        if not check(blocks(st) == want(st0), "%s: the loaded start differs at %s"
+                     % (what, _diff(blocks(st), want(st0)))):
+            continue
+        wants, fin, mh = arm_ref(st0)
+        ok = True
+        for (inp, cnt), w in zip(ASCRIPT, wants):
+            mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
+            _, st = state_block(m, p)
+            if not check(blocks(st) == w, "%s: after input %04X x %d the blocks "
+                         "differ from rrsim's at %s" % (what, inp, cnt, _diff(blocks(st), w))):
+                ok = False
+                break
+        if not ok:
+            continue
+        check(fin.ehull < st0.ehull, "%s: the script never reached the enemy's hull" % what)
+        w = st0.pstat.w[mnt]
+        if I.wk(w) == I.WK_MSL:
+            check(mh > 0, "%s: no missile of the fit's hit - its lock and turn untested" % what)
+        if w.split:
+            wv, _, _ = arm_ref(st0, nosplit=True)
+            check(wv[-1] != wants[-1], "%s: red arm: the reference without the SPLIT "
+                  "flies the same - the leg lands no split hit" % what)
+        _, stock = arm_start(spec, en, seed, tier, stock=True)
+        sv, _, _ = arm_ref(stock)
+        check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
+              "same - the fitted weapon did nothing" % what)
+        print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "
+              "hit(s)" % (what, fin.tick - st0.tick, st0.ehull, fin.ehull, mh), flush=True)
+    mailbox(p, K["RRMB_HOST"], 0)
+
+
 def _poke(m, seg, off, data):
     _pokes(m, seg, ((off, data),))
 
@@ -755,6 +854,7 @@ def one(tag, machine, fsxm):
         fight(m, p, tag)
         classes(m, p, tag)
         promotions(m, p, tag)
+        arms(m, p, tag)
         system(m, p, tag)
         # the control for the desktop compare below: the fight's screen is
         # NOT the desktop, so an fbuf that stopped following the card fails

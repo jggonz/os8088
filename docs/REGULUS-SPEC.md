@@ -3967,7 +3967,7 @@ PARTS screen, swaps, upgrades bought and the ARMOURY's items (A4), fuel
 | 8 | `ammo` | the **RACK**: rounds ready at a fight's start (0: on energy) |
 | 9 | `area` | a beam's targeting area (view units); **a bolt's FUSE** (hu added to the target's radius, was `BOLT_FUSE` 16); **a missile's LOCK** (ticks of the cone to a lock, was `LOCK_T` 18) |
 | 10 | `pierce` | /256 of the target's armour a hit ignores (19.2.1) |
-| 11 | **`split`** | two signed nibbles: high vs SHIELDS, low vs HULL - that part of a hit x (8 + v) / 8. **0 on every record a guest flies until A1 applies it** |
+| 11 | **`split`** | two signed nibbles: high vs SHIELDS, low vs HULL - that part of a hit x (8 + v) / 8; **applied since A1** (`RR_SIMVER` 27, 12.7.9) |
 
 **FX**, by engine kind (0 none): a beam or gun - 1 HEAT (VIGIL, CRESSET),
 2 DRAW (ARBALEST), 3 ARC (WARDEN, SCEPTRE), 4 NOVA (CORONA), 5 BURST
@@ -4188,6 +4188,83 @@ derived from the same rows by `rrsim.py emit`. The spine's fence gets
   hull and shields - A4 (SCR).
 - **Weight** (plan 12.7): only cargo weighs; a part's mass leaves the
   derivation with STN's `st_fit` in A4 (both still add it at A0).
+
+### 12.7.9 ARMS A1: the SPLIT and the data weapons (`RR_SIMVER` 27, `RR_ABI` 60)
+
+**The SPLIT is applied** (`rrsim.damage`, FLT's `fl_dsplit` under
+`fl_dmgp`/`fl_dmge`). A hit carries its weapon's pierce and split - a
+beam's its own record's, a slot's its MOUNT's (`slot_pierce`,
+`slot_split`: the flags' `FK_MOUNT1`) - and with s = 8 + the high nibble,
+h = 8 + the low (each signed, -8..7):
+
+| case | the shields | the hull |
+|---|---|---|
+| split 0 | the rule as it was, byte for byte: shields take `dmg` while they hold it, else the rest less armour | |
+| the shields hold it: shield not 0 and `shield >= ds`, ds = (dmg x s) >> 3 | `shield - ds` | nothing (`EV_*_SHIELD`) |
+| else | 0 | ((dmg x s - 8 x shield) x h) DIV (8 x s) - the raw damage the shields did not stop, at the hull's scale; with shield 0 that is (dmg x h) >> 3 - then armour less pierce (19.2.1) on a share of 1 or more; a share of 0 (PALL's x0) takes nothing (`EV_*_HULL`) |
+
+Every product stays under 64K (dmg 255, s and h 15), so FLT does it in
+16 bits: one MUL on a held hit, two and a DIV on a broken one; s 0 (no
+table row has it) takes nothing at all. A shield of 0 never "holds" a hit
+whose scaled part rounds to 0 (THRESHER's 1 x 6 >> 3): it goes to the hull.
+`rrsim.py --selfcheck` carries eight worked hits.
+
+**The data weapons** - a row of the table on an engine kind that already
+existed, no mechanic of their own - are REAL from A1: **LONGSHANKS** (a
+beam: range 40, area 6, pierce 32), **SERPENTINE** (a bolt: split +4/-3)
+and **ROOK** (a missile: lock 36, turn shift 3, cone 3, pierce 128, split
+-4/+4 - its lock and turn read from the record since A0, so only the split
+was owed). FLINT, SAKER and LURCHER were real at A0. Nothing else in the
+roster is data alone: VIGIL and CRESSET need HEAT, ARBALEST DRAW, THRESHER,
+FOWLER and WARDEN the gun's dots (and WARDEN the ARC, FOWLER the BURST),
+STARLING PAIR, PALL EMP, LODESTONE TRUE, CORONA NOVA, SCEPTRE the ARC.
+
+**Where they are fitted**: no class's STOCK fit carries one (plan 9.3 -
+LONGSHANKS and SERPENTINE are bought, ROOK looted onto the ATLAS's heavy
+alt) and no enemy row does before A5 (enemies by tier). A ship record
+names one with a mount's weapon id (12.7.4), which the host's derivation
+(`rrship.fitted`) flies today; the guest's own derivation of a fitted
+mount is A4's (`rrderive.inc`, the PARTS screen). So on the guest A1's
+weapons fly whenever the stat block carries them - a LOADed start, an
+`EVT_PSTAT` - and FLT's rules are exact against `rrsim` for them
+(`regulusflight` 3d).
+
+**The FITTED recordings.** A player name may be FITTED
+(`rrsim.player_fit`): the class, then a WEAPONS label a mount, `x` the
+stock - `corsair.lsh` (a CORSAIR with LONGSHANKS), `atlas.x.rok` (an ATLAS
+with ROOK on its alt). `tests/regulus/` carries `corsair.lsh-raider-s2`,
+`mastiff.srp-gunship-s2` and `atlas.x.rok-fighter-s3`, flown by the host
+bot (which aims and fires any engine kind from its record: a beam inside
+twice its lock, a bolt at its lead, a missile on its own lock count);
+`t_regulus_sim` checks each start's mounts against the fit and, where a
+fitted weapon has a split, that the reference without it parts from the
+recording. The bench takes the same names (`rrbench.py run`, `RRBFIT=`).
+
+**What it costs** (FLT, against `RR_ABI` 58's (the hulls)): +84 bytes of image, +1
+byte of FLT's scratch (`SC_split`, beside `SC_pierce`), no block byte (the
+split was in the record since A0). The tick: nothing on a tick with no
+hit; a hit with split 0 pays the call and a test (~60 cycles); a split hit
+one 16-bit MUL held (~250 cycles) or two MULs and a DIV broken (~550) -
+predicted from the instructions, a few hits a second. Measured on CGA
+below (12.7.9.1).
+
+#### 12.7.9.1 What A1 measured (MartyPC, CGA, 2026-12-07)
+
+`rrbench.py run c` on the planet scene (area 6, the bad scene of 6.5), 237
+frames of two ticks, the player a MASTIFF with SERPENTINE (`RRBFIT=
+mastiff.srp`: bolts every 30 ticks into the pinned gunship, split hits on
+its shields and, as they fall, its hull), the tree against `RR_ABI` 58's
+(`snapref`) flying the same fit with no split rule:
+
+| stage (cycles a frame) | `RR_ABI` 58 (no split) mean / worst 10% | A1 mean / worst 10% |
+|---|---|---|
+| 2 sim ticks | 27,944 / 29,092 | 28,015 / 28,925 |
+| W1.FRAME | 24,194 / 26,554 | 24,095 / 26,380 |
+| A FRAME | 384,944 / 438,227 | 384,942 / 437,534 |
+
+The split costs **+71 cycles a frame** on the mean of the ticks (0.02% of
+a frame) and nothing measurable at the worst tenth: the hits are rare
+events, as 1.3 of the plan predicted.
 
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 

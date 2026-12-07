@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 26          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 27          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -370,6 +370,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    CLASS from its row, faction and tier (ENEMY_UP,
                         #    no draw), and a kill's field and loot by the
                         #    dead ship's PROFILE byte, not its model
+                        # 27: ARMS A1 (REGULUS-SPEC 12.7.9): the SPLIT
+                        #    applied in damage() - a hit's shield and hull
+                        #    parts scaled by its record's two nibbles, a
+                        #    slot's its MOUNT's (slot_split); split 0 the
+                        #    rule as it was
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1290,12 +1295,38 @@ def unit14(v):
     return [int(round(c * 16384 / n)) for c in v]
 
 
+def player_fit(player):
+    """A FITTED player (RR_SIMVER 27, the arms waves' recordings): a class
+    name, then a dot and a WEAPONS row's label for each mount in order -
+    `x` the class's stock - so 'corsair.lsh' is a CORSAIR with a LONGSHANKS
+    on its GUN mount and 'atlas.x.rok' an ATLAS with a ROOK on its ALT, each
+    a weapon with no upgrades and its own rack (rrship.mount_fit). -> (the
+    class's name, the six part ids) or None for a bare name."""
+    if not isinstance(player, str) or '.' not in player:
+        return None
+    import rrship
+    name, *mounts = player.split('.')
+    assert 1 <= len(mounts) <= 2, player
+    parts = [0] * rrship.PART_SLOTS
+    k = rrship.CLASS_NAMES.index(name.upper())
+    for n, lab in enumerate(mounts):
+        if lab != 'x':
+            wid = [i for i, r in enumerate(rrship.WEAPONS) if r and r['label'] == lab.upper()][0]
+            assert rrship.mount_ok(k, n, wid), (player, n)
+            parts[n] = wid
+    return name, tuple(parts)
+
+
 def player_class(player):
     """A PLAYER of the guest (RR_SIMVER 23): one of rrship's six CLASSES, by
-    index or name (any case) -> its index, the scenario's RRSN_PLAYER byte
-    and FLT's fs_pship row. None for one of SHIPS' three host presets."""
+    index or name (any case; a FITTED name, player_fit, its class) -> its
+    index, the scenario's RRSN_PLAYER byte and FLT's fs_pship row. None for
+    one of SHIPS' three host presets."""
     if isinstance(player, str) and player in SHIPS:
         return None
+    f = player_fit(player)
+    if f:
+        player = f[0]
     import rrship
     k = player if isinstance(player, int) else rrship.CLASS_NAMES.index(player.upper())
     assert 0 <= k < rrship.CLASS_N, player
@@ -1304,15 +1335,17 @@ def player_class(player):
 
 def player_stat(player):
     """The player's preset: a CLASS (player_class: rrship.derive, unloaded,
-    stock parts - what Quick Skirmish flies; LAYOUT 22 only) or, by name, one
-    of SHIPS' three HOST presets (today's ships: layout_selfcheck flies them
-    in both layouts, and the shipped recordings named after them)."""
+    stock parts - what Quick Skirmish flies; a FITTED name its parts; LAYOUT
+    22 only) or, by name, one of SHIPS' three HOST presets (today's ships:
+    layout_selfcheck flies them in both layouts, and the shipped recordings
+    named after them)."""
     k = player_class(player)
     if k is None:
         return SHIPS[player]
     assert LAYOUT == 22, 'a CLASS needs layout 22 (plant, armour, drive)'
     import rrship
-    return rrship.derive_fields(k)
+    f = player_fit(player)
+    return rrship.derive_fields(k, f[1]) if f else rrship.derive_fields(k)
 
 
 def player_index(player):
@@ -1703,27 +1736,66 @@ def slot_pierce(stat, flags):
     return stat.w[(flags >> FK_MSH) & 1].pierce
 
 
-def damage(st, who, dmg, pierce=0):
+def slot_split(stat, flags):
+    """A SLOT's SPLIT (RR_SIMVER 27): its MOUNT's, as its pierce."""
+    if LAYOUT == 21:
+        return 0
+    return stat.w[(flags >> FK_MSH) & 1].split
+
+
+def _snib(v):
+    """A split nibble, signed (-8..7)."""
+    return v - 16 if v > 7 else v
+
+
+def damage(st, who, dmg, pierce=0, split=0):
     """Shields, then hull. who 0 = player, 1 = enemy; `pierce` the hit's
-    (19.2.1). Returns event bits."""
+    (19.2.1). Returns event bits.
+
+    THE SPLIT (RR_SIMVER 27, REGULUS-SPEC 12.7.2): the hit's two signed
+    nibbles, high vs SHIELDS, low vs HULL; with s = 8 + high and h = 8 + low
+    the shields take ds = (dmg x s) >> 3 - all of it when they hold it
+    (shield >= ds, and shield not 0) - else they go to 0 and the hull takes
+    ((dmg x s - 8 x shield) x h) DIV (8 x s): the raw damage the shields
+    did not stop, at the hull's scale (with shield 0, (dmg x h) >> 3). A
+    hull share of 0 (PALL's x0) takes nothing; armour cuts a share of 1 or
+    more as before. Split 0 is the rule as it was, byte for byte (no MUL)."""
     C(mem=6, alu=6)
     if who == 0:
         st.pdelay = st.pstat.shield_delay
-        if st.pshield >= dmg:
-            st.pshield -= dmg
+        shield, armour = st.pshield, stat_armour(st.pstat)
+    else:
+        st.edelay = st.estat.shield_delay
+        st.hit_age = 0
+        shield, armour = st.eshield, stat_armour(st.estat)
+    if split:
+        C(mul=1, alu=6)
+        s, h = 8 + _snib(split >> 4), 8 + _snib(split & 15)
+        ds = (dmg * s) >> 3
+        if shield and shield >= ds:
+            shield -= ds
+            hull = None
+        else:
+            C(mul=1, alu=4, shb=4)
+            share = ((dmg * s - 8 * shield) * h) // (8 * s) if s else 0
+            hull = armour_cut(share, armour, pierce) if share else 0
+            shield = 0
+    elif shield >= dmg:
+        shield -= dmg
+        hull = None
+    else:
+        hull = armour_cut(dmg - shield, armour, pierce)
+        shield = 0
+    if who == 0:
+        st.pshield = shield
+        if hull is None:
             return EV_P_SHIELD
-        rem = armour_cut(dmg - st.pshield, stat_armour(st.pstat), pierce)
-        st.pshield = 0
-        st.phull = max(0, st.phull - rem)
+        st.phull = max(0, st.phull - hull)
         return EV_P_HULL
-    st.edelay = st.estat.shield_delay
-    st.hit_age = 0
-    if st.eshield >= dmg:
-        st.eshield -= dmg
+    st.eshield = shield
+    if hull is None:
         return EV_E_SHIELD
-    rem = armour_cut(dmg - st.eshield, stat_armour(st.estat), pierce)
-    st.eshield = 0
-    st.ehull = max(0, st.ehull - rem)
+    st.ehull = max(0, st.ehull - hull)
     return EV_E_HULL
 
 
@@ -2061,7 +2133,8 @@ def enemy_try_fire(st, T):
         if beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
                      w.area):
             return (EV_E_BEAM | EV_E_BEAM_HIT
-                    | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0))), 0
+                    | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0),
+                             getattr(w, 'split', 0))), 0
         return EV_E_BEAM, 0
     return 0, 0
 
@@ -2578,7 +2651,8 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
             if enemy and r < w.range * 128 and beam_hits(
                     rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
                 ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r),
-                                             getattr(w, 'pierce', 0))
+                                             getattr(w, 'pierce', 0),
+                                             getattr(w, 'split', 0))
         elif wk(w) == WK_BOLT:
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
             if spawn_bolt(st, n << FK_MSH, (0, 0, 0), vel, w):
@@ -2690,7 +2764,8 @@ def slots(st, t, ph, ev, ev2, enemy):
                     ev2 |= EV2_NEAR
             if bolt_hit(st, b, 0, 0, 0, b.vel[0], b.vel[1],
                         b.vel[2] - st.pspeed, ps.hit_radius + fuse):
-                ev |= damage(st, 0, b.dmg, slot_pierce(st.estat, b.flags))
+                ev |= damage(st, 0, b.dmg, slot_pierce(st.estat, b.flags),
+                             slot_split(st.estat, b.flags))
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_P
@@ -2698,7 +2773,8 @@ def slots(st, t, ph, ev, ev2, enemy):
             if bolt_hit(st, b, st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8,
                         b.vel[0] - edisp[0], b.vel[1] - edisp[1],
                         b.vel[2] - edisp[2], es.hit_radius + fuse):
-                ev |= damage(st, 1, b.dmg, slot_pierce(ps, b.flags))
+                ev |= damage(st, 1, b.dmg, slot_pierce(ps, b.flags),
+                             slot_split(ps, b.flags))
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_E
@@ -3606,6 +3682,22 @@ def selfcheck():
     b = pack(st)
     st2 = unpack_into(Rec(STATE), STATE, b)
     check(pack(st2) == b, 'pack/unpack round trip')
+    # THE SPLIT (RR_SIMVER 27): worked hits, each by hand from the rule -
+    # (enemy shield, hull, armour; dmg, pierce, split) -> (shield, hull, event)
+    for (sh, hu, ar, dm, pi, sp), want in (
+            ((100, 200, 0, 22, 0, 0x4D), (67, 200, EV_E_SHIELD)),   # SERPENTINE: 22 x 12/8
+            ((10, 200, 0, 22, 0, 0x4D), (0, 191, EV_E_HULL)),       # (264 - 80) x 5 / 96
+            ((0, 200, 0, 22, 0, 0x4D), (0, 187, EV_E_HULL)),        # 22 x 5 >> 3
+            ((100, 200, 0, 120, 0, 0xC4), (40, 200, EV_E_SHIELD)),  # ROOK: 120 x 4/8
+            ((40, 200, 64, 120, 128, 0xC4), (0, 140, EV_E_HULL)),   # (480-320) x 12/32, pierced
+            ((30, 200, 0, 30, 0, 0x78), (0, 200, EV_E_HULL)),       # PALL: the hull x0
+            ((0, 200, 51, 18, 0, 0), (0, 185, EV_E_HULL)),          # split 0: as it was
+            ((5, 200, 0, 1, 0, 0xE2), (5, 200, EV_E_SHIELD))):      # 1 x 6 >> 3 = 0 held
+        t = new_state('fighter', 'gunship', 1)
+        t.eshield, t.ehull, t.estat.armour = sh, hu, ar
+        e = damage(t, 1, dm, pi, sp)
+        check((t.eshield, t.ehull, e) == want, 'split %02X: %d on %d/%d -> %r, not %r' % (
+            sp, dm, sh, hu, (t.eshield, t.ehull, e), want))
     # the range approximation's error band
     import random
     rnd = random.Random(1)
