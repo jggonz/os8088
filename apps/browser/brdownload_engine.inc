@@ -2082,19 +2082,15 @@ br_dl_request:
     push si
     push di
     mov di, br_dl_reqb
-    mov si, br_dl_s_get
+    mov si, br_s_get
     call br_dl_rputs
     mov si, br_dl_path
     call br_dl_rputs
-    mov si, br_dl_s_http10
-    call br_dl_rputs
-    mov si, br_dl_s_host
+    mov si, br_s_http               ; ' HTTP/1.0', CR LF, 'Host: '
     call br_dl_rputs
     mov si, br_dl_host
     call br_dl_rputs
-    mov si, br_dl_s_agent
-    call br_dl_rputs
-    mov si, br_dl_s_conn
+    mov si, br_s_tail               ; User-Agent, Connection: close, the blank line
     call br_dl_rputs
     sub di, br_dl_reqb
     mov [br_dl_reqn], di
@@ -2172,7 +2168,7 @@ br_dl_headerline:
     jmp .ok
 .field:
     mov si, br_dl_line
-    mov bx, br_dl_s_cl
+    mov bx, br_s_clen
     call br_dl_lineprefix
     jc .location
     mov si, br_dl_line+15
@@ -2181,7 +2177,7 @@ br_dl_headerline:
     jmp .ok
 .location:
     mov si, br_dl_line
-    mov bx, br_dl_s_loc
+    mov bx, br_s_location
     call br_dl_lineprefix
     jc .encoding
     mov si, br_dl_line+9

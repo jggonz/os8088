@@ -98,7 +98,8 @@ def kill_stale():
             os.unlink(f)
 
 
-def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None):
+def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None,
+           declared=True):
     """The standard VGA (QEMU's default, spelled out) and the gate disk.
 
     UNDER $OS88_MEGA it is kern_mega's (KERN-MEGA-PLAN 14.115): this socket
@@ -107,7 +108,9 @@ def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None):
     mega.img with its SYSTEM.CFG (mega_twin), the shipped apps disk as
     megaapps.img. The desktop comes up on the VBE in real mode exactly as on
     kern_big, and mega_enter then hands VESA.DRV its selectors"""
-    os88fixture.need(img, b)
+    # DECLARED=False: B is a scratch disk the row built itself (win16vesa's),
+    # which no suite row can declare as an artefact
+    os88fixture.need(img, b) if declared else os88fixture.need(img)
     if os88qemu.MEGA:       # (and every vesa* row's, through `img`/`b`)
         import os88qmpmega
         launch.srv = os88qmpmega.Server(sock or SOCK, pidfile or PIDFILE,
@@ -298,6 +301,18 @@ def main():
         err = byte(q, "vesa_row", 14)
         if err:
             fails.append("vesa_row DRVR_ERR %d, want 0" % err)
+        if os88qemu.MEGA:
+            # ABOVE 1MB (SPEC.md 120.17): drv_hiboot_f moved the image into
+            # the pool - DRVR_PARA 0, no conventional claim held - and the
+            # hook followed it to the new pair's CODE half
+            seg = word(q, "vesa_row", 2)
+            if word(q, "vesa_row", 8) != 0:
+                fails.append("vesa_row DRVR_PARA %d: VESA.DRV still holds a "
+                             "conventional claim (SPEC.md 120.17)"
+                             % word(q, "vesa_row", 8))
+            if word(q, "vx_ep", 2) != (seg - 8) & 0xFFFF:
+                fails.append("vx_ep's segment %04X is not the image's code "
+                             "half %04X" % (word(q, "vx_ep", 2), seg - 8))
 
         # --- the desktop's first paint, on the glass -------------------------
         os88qemu.pace(q, 3.0)       # let wm_paint_all and the dock finish

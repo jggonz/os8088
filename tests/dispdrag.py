@@ -121,6 +121,11 @@ def main(argv):
         if not w:
             sys.exit("dispdrag: no Disk window opened")
         win = w[-1]
+        # SPEC.md 11.95 opens it zoomed over the CGA primary's whole band, a
+        # window as wide as display 0 that cannot be parked wholly on it short
+        # of the seam: restore it first (dispseam does the same)
+        dispcp.unzoom(m, mo, S, win, card=pri["idx"],
+                      span=u16(ctx, VID_CTX_CW))
         x, y, ww, wh = dispcp.win_rect(m, S, win)
         say("Disk window at (%d,%d) %dx%d" % (x, y, ww, wh))
 

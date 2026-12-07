@@ -80,6 +80,8 @@ struct os88_menuset { const char *name; int oncmd; int nmenus;
 #define OS88_VID_HERC  1
 #define OS88_VID_CGA   2
 #define OS88_VID_EGA   3
+#define OS88_VID_VESA  4
+#define OS88_VID_MCGA  5
 
 #define OS88_CUR_ARROW 0
 #define OS88_CUR_CROSS 1

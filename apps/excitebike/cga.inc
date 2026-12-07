@@ -71,6 +71,17 @@ xc_init:
     mov word [xc_hudcp], xc_hud_cells
     mov word [xc_xferp], xc_xfer
     mov word [xc_vrp], xc_vr
+    cmp byte [xb_mcga], 0
+    je .notm
+    mov ax, 16 * 64                 ; an MCGA has no 6845 wrap and no start address (SPEC.md 39.35.4): the
+    mov bl, MEMP_CLAIM              ; ring the engine writes is 16KB of RAM, presented to B800 by mcga.inc
+    call OSAPI_MEM_P
+    jc .nomring
+    mov [xm_rseg], dx
+    mov [xc_vseg], dx
+    mov word [xc_xferp], xm_xfer
+    jmp .dicts
+.notm:
     cmp byte [xb_herc], 0
     je .dicts
     mov word [xc_wb], 90
@@ -87,6 +98,9 @@ xc_init:
     RESTORE
     clc
     ret
+.nomring:
+    mov bx, xc_dseg                 ; the dictionary was claimed first: hand it back
+    call xb_freeseg
 .nomem:
     mov byte [xb_nomem], 1
 .fail:
@@ -116,11 +130,14 @@ xc_start:
 ; the menus: the start address home (the 6845 latches it at the next retrace)
 xc_menu:
     SAVE
+    cmp byte [xb_mcga], 0
+    jne .home                       ; (an MCGA shows B800 from offset 0 always)
     mov dx, [xc_crtc]
     mov ax, 000ch
     out dx, ax
     mov ax, 000dh
     out dx, ax
+.home:
     mov word [xb_shownS], 0
     mov al, FSXW_FRAME
     call OSAPI_FSX_WAIT
@@ -132,6 +149,8 @@ xc_menu:
 xc_free:
     push bx
     mov bx, xc_dseg
+    call xb_freeseg
+    mov bx, xm_rseg
     call xb_freeseg
     pop bx
     ret
@@ -1445,6 +1464,8 @@ xc_t1:
 xc_t2:
     mov ax, [xc_new]
     mov [xb_shownS], ax
+    cmp byte [xb_mcga], 0
+    jne .nocrtc                     ; (an MCGA: no start address - mcga.inc presents the window)
     mov dx, [xc_crtc]               ; the start address, in words
     mov cx, ax
     mov al, 0ch
@@ -1453,6 +1474,7 @@ xc_t2:
     mov al, 0dh
     mov ah, cl
     out dx, ax
+.nocrtc:
     mov es, [xc_vseg]
     cmp byte [xc_full], 0
     jne .all

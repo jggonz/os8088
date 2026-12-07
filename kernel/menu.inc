@@ -1742,6 +1742,12 @@ menu_popup:
                                 ; anchor x, it keeps)
 
     mov bx, cx                  ; BX = candidate x1
+%ifdef KERN_BIG
+    stc                         ; EXT_MENU's clamp (CF = 1 in): on an
+    EXTCALL EXT_MENU            ; extended desktop the menu is shifted onto
+    jnc .y_lo                   ; the display UNDER THE ANCHOR, whole (SPEC.md
+                                ; 12.4) - BX/DX = x1/y1, SI = the width;
+%endif                          ; CF = 1 is one display, and the primary's
     mov si, [vid_pw]
     sub si, ax                  ; SI = rightmost x1 that still fits
     cmp bx, si
@@ -1958,7 +1964,15 @@ menu_drop:
     sub bx, [menu_y1]
     inc bx                      ; BX = rows
     mul bx                      ; AX = bytes for one plane
-%ifdef GFX_VGA
+%ifdef KERN_BIG
+    push ax                     ; ...times the depth of the display the rect
+    mov ax, [menu_x1]           ; is ON, which EXT_MENU's clamp may have made
+    mov bx, [menu_y1]           ; display 1 (SPEC.md 12.4): gfx_save writes at
+    call vid_disp_planes        ; THAT depth, and the current context's
+    pop ax                      ; [vid_planes_w] may be the primary's - a 1bpp
+    mul cx                      ; claim under a VGA or 16bpp save, the heap
+                                ; overrun wm_su_flay's WM_SU_PW answers
+%elifdef GFX_VGA
     mul word [vid_planes_w]     ; ...times the planes this adapter HAS: 4 on
                                 ; VGA, 1 on Hercules and CGA (SPEC.md 39.2).
                                 ; The _w twin, because vid_planes itself is a
@@ -1969,6 +1983,16 @@ menu_drop:
 %endif                          ; alone: kern_small's planes are always 1
                                 ; (SPEC.md 39.27.1), and x1 is no multiply
                                 ; (kernel size pass 13)
+%ifdef VID_EXT                  ; ...and at 16bpp the product LEAVES 16 BITS
+    jc .noclaim                 ; (SPEC.md 120.4: 27 x 162 x 16 = 69,984 for
+    cmp ax, 0FC01h              ; a widest ten-item menu), which the assert's
+    jae .noclaim                ; four planes never could: past 64,512 bytes
+                                ; is not one segment, so no claim and the
+                                ; repaint path. `mul` sets CF for a DX that is
+                                ; not 0, and the compare stops the rounding
+                                ; below carrying (size pass vsp1: -2 against
+                                ; an `add`/`adc` pair and a shift of its own)
+%endif
     call mem_bytes_kb           ; ...as KB, rounded UP, and never 0: a rect
                                 ; this small still needs somewhere to go
     mov bx, MEM_P_MSAVE         ; TRIVIAL-purgeable (SPEC.md 12.4.2)
@@ -2437,7 +2461,16 @@ menu_item_xor:
     inc ax                      ; keep the frame out of the highlight
     mov cx, [menu_x2]
     dec cx
+%ifdef KERN_BIG
+    EXTCALL EXT_MENU            ; EXT_MENU's highlight (CF = 0 in, as the
+    jnc .drawn                  ; `add` of [menu_y1] left it - no carry: a
+                                ; cell's row - and the clamp's selector is
+                                ; the `stc`, size pass vsp1, -1): through the
+                                ; display the menu is on (SPEC.md 12.4); CF =
+                                ; 1 out is one display
+%endif
     call vga_xor_fill_vram      ; VRAM-direct transient overlay (SPEC.md 32)
+.drawn:
     jmp kret_di
 
 ; -----------------------------------------------------------------------------
@@ -2601,12 +2634,6 @@ menu_s_shutdown db 'Shut Down...', 0
 menu_s_hiber    db 'Hibernate...', 0        ; SPEC.md 87.2: ui_loc_gate points
 menu_s_hibernh  db MENU_DIS, 'Hibernate (No HD)', 0  ; item 4 at one of the
 menu_s_hiberxm  db MENU_DIS, 'Hibernate (XMS)', 0    ; three, and the two
-%ifdef VID_EXT
-menu_s_hibervx  db MENU_DIS, 'Hibernate (VESA)', 0   ; ...and a fourth: the
-                                ; VESA display cannot be carried in an image
-                                ; (SPEC.md 120.4). Resident, as a menu string
-                                ; must be; HIBER.DRV's hb_ok chooses it
-%endif
                                 ; greyed ones say WHY NOT (SPEC.md 47 rule 3)
 %ifdef KERN_MEGA
 menu_s_hibernr  db MENU_DIS, 'Hibernate (No room)', 0 ; protected mode: the pool

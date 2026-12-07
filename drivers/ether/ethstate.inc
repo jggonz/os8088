@@ -55,7 +55,12 @@ eth_cslot:  db 0xFF             ; the slot inside the current verb, which
 
 eth_base:   dw 0                ; the card's I/O base, 0 = none
 eth_up:     db 0                ; ne_init has run
-eth_word:   db 0                ; 1 = a 16-bit card (NE2000), read 8-bit anyway
+eth_word:   db 0                ; 1 = a 16-bit card (NE2000): the 16KB map
+eth_dbl:    db 0                ; 1 = its PROM read doubled - a 16-bit BUS card
+                                ; (ne_probe stores the pair as ONE word: keep
+                                ; it straight after eth_word)
+eth_wide:   db 0                ; 1 = ...on a 286 or better: WORD transfers
+                                ; (ne8_init decides, ne2000.inc's movers obey)
 eth_mac:    times 6 db 0
 
 ; --- the addresses, four bytes each and always in WIRE order -----------------
@@ -123,6 +128,7 @@ eth_ndrop:  dw 0
 %ifdef ETHDIAG
 eth_del3:   db 0                ; a 3c509 is in the slot (ETHDIAG=1, Makefile)
 eth_dtx:    db 0                ; ...and its last transmit status byte
+eth_dovr:   dw 0                ; ...and the receive overruns it counted
 %endif
 eth_novw:   dw 0
 eth_nping:  dw 0

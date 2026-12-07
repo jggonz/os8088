@@ -233,8 +233,11 @@ class Q(object):
             if any("isa-debugcon" in x for x in extra):      # other device
                 raise SystemExit("vidxms.Q: no isa-debugcon under kern_mega "
                                  "(Bochs has no such device)")
+            ide = [re.search(r"file=([^,]+),.*if=ide", x)    # ...and the
+                   for x in extra if "if=ide" in x]  # row's fixed disk, C:
             self.srv = os88qmpmega.Server(
                 self.sock, self.pid, sysimg, apps, ne2k=bool(nic),
+                hd=ide[0].group(1) if ide and ide[0] else None,
                 ne2k_io=int(nic[0].group(1), 16) if nic and nic[0] else None,
                 megs=mem if mem < 16 else None)
             if keep:

@@ -1134,11 +1134,11 @@ inst_where:
     jae .out                    ; compare inst_caller_bx made is still read)                    ; 0xFF: nobody's
     mov dl, [inst_fdrv+bx]
     shl bx, 1
-    mov ax, [inst_fcwd+bx]
 %ifdef OS88_FAT32
-    push word [inst_fcwh+bx]
-    pop word [dsk_ch]
+    mov ax, [inst_fcwh+bx]      ; the high word first, through AX (a byte
+    mov [dsk_ch], ax            ; under a push / pop - kern_mega size pass 3)
 %endif
+    mov ax, [inst_fcwd+bx]
 .out:
     pop bx
     ret
@@ -1187,8 +1187,8 @@ inst_fhome_here:
     mov ax, [dsk_cwd]
     mov [inst_fcwd+bx], ax
 %ifdef OS88_FAT32
-    push word [dsk_cwd+2]
-    pop word [inst_fcwh+bx]
+    mov ax, [dsk_cwd+2]         ; (AX is spent: the header - kern_mega size
+    mov [inst_fcwh+bx], ax      ; pass 3, -1 on the push / pop pair)
 %endif
     ret
 
@@ -1393,6 +1393,65 @@ inst_win_owner:
     xor di, di
 .out:
     ret
+
+; -----------------------------------------------------------------------------
+; ui_bill - dispatch a WINDOW CALLBACK, billed (SPEC.md 8.1/34.3)
+; in:  SI = window, BP = the handler's offset in that window's segment,
+;      AX/BX/CX/DX = whatever that handler's own contract says
+; out: nothing; the payload does NOT come back
+; clobbers: AX, BX, CX, DX, DI (and whatever the handler clobbers)
+;
+; W_ONKEY, W_ONCLICK, W_ONMOUSEUP and the app menu's AM_ONCMD have the
+; identical ENVIRONMENT - UI task, gfx lock held, billed to the owning
+; instance, with the dispatched instance stamped for sound grants
+; (SPEC.md 34.3) - and differ only in which registers carry the payload. So
+; this is the one body rather than three that have to be kept in step; it was
+; ui_ptcall, which was already two of them.
+;
+; THE PAYLOAD IS BANKED ON THE STACK AND READ BACK THROUGH BP, because
+; task_cycles answers in DX:AX and inst_win_owner takes BX. `[bp+n]` addresses
+; SS, and SS IS the stack - this is the one place in the kernel where that is
+; what is wanted rather than the trap CLAUDE.md warns about. CX survives all
+; three calls (inst_win_owner "clobbers nothing else", task_cycles "DX:AX...
+; clobbers nothing else", snd_disp_set "clobbers: nothing") and is never
+; banked.
+;
+; The caller checks the handler is non-zero. BP is the offset because that is
+; what wm_pkgcall wants and what the record already holds.
+;
+; Stack: +4 bytes deeper at the moment a package callback runs, against
+; STK0_SIZE 512 and SPEC.md 2.1's measured 246-byte watermark - it was +8
+; until the start stamp took over the payload's own slots (kernel size pass 10).
+; -----------------------------------------------------------------------------
+ui_bill:
+    push bp                     ; the handler...
+    push ax                     ; ...and the three payload registers the stamp
+    push bx                     ; shuffle destroys: AX and DX (task_cycles),
+    push dx                     ; BX (inst_win_owner's input)
+    mov bx, si
+    call inst_win_owner         ; DI = the owning record, 0 = unowned window
+    push di
+    push word [snd_inst]        ; stamp the dispatched instance for sound
+    call snd_disp_set           ; grants made inside the handler (SPEC 34.3)
+    call task_cycles            ; DX:AX = start stamp
+    mov bp, sp
+    xchg ax, [bp+8]             ; the payload back, off SS, and the START
+    xchg dx, [bp+4]             ; STAMP banked in the two slots it leaves -
+    mov bx, [bp+6]              ; lo where AX was, hi where DX was, so it
+    mov bp, [bp+10]             ; needs no pushes of its own (kernel size
+                                ; pass 10, -4, and 4 bytes shallower)
+    call wm_pkgcall             ; SI = window, BP = the handler
+    pop word [snd_inst]         ; the outer dispatch's stamp, back
+    pop di
+    pop dx                      ; the stamp: hi...
+    pop ax                      ; (BX's slot, dead)
+    pop ax                      ; ...and lo
+    pop bp
+    or di, di                   ; unowned: inst_win_owner's own `ret`, just
+    jz inst_win_owner.out       ; above - and owned, inst_charge just BELOW,
+                                ; its one caller written as a fall-through
+                                ; (vsp1 r2-big: -4, and ui_bill lives HERE,
+                                ; not in ui.inc, so it can)
 
 ; -----------------------------------------------------------------------------
 ; inst_charge - bill a stretch of the running task's CPU time to an instance

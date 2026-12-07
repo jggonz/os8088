@@ -294,6 +294,13 @@ with os88ui.boot("build/os8088-360.img", apps=DISK, machine=MACHINE,
     np = ui.path("B:/LONG.TXT")             # .TXT -> NOTEPAD.O88 by assoc
     M.settle(m)
     w = geom.windows(m)[np] if isinstance(np, int) else np
+    # SPEC.md 11.95 opens Note Pad zoomed to CGA's whole band, its bar's
+    # bottom arrow against the screen's last rows; the track's end is read
+    # off the glass below, and that read was written for Note Pad's own
+    # window. Restore it first, as a user double-clicks a title bar to.
+    if w.x == 0 and w.w >= ui._word("vid_w"):
+        w = ui.unzoom(w)
+        M.settle(m)
     cx1, cy1, cx2, cy2 = w.content
     NP_MARGIN, NP_SB_ARR, NP_SB_W = 8, 11, 14
     sbx = cx2 - NP_SB_W // 2                # the bar owns the rightmost 14

@@ -58,6 +58,8 @@ sys.path.insert(0, HERE)
 import harness  # noqa: E402
 
 BUILD = os.environ.get("OS88_BUILD", os.path.join(ROOT, "build"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88lz  # noqa: E402
 F_Z, F_LZB = 0x08, 0x10                  # header flags byte, SPEC.md 20.2
 KEEP_LZ4 = ("paint", "notepad", "taskmgr")  # the owner's: they stay quick
 
@@ -92,11 +94,14 @@ def part_args(stem):
     return out
 
 
-def pack(binp, fmt, tmp):
+def pack(binp, fmt, tmp, drv=False):
     out = os.path.join(tmp, os.path.basename(binp) + "." + fmt)
     stem = os.path.basename(binp).split(".")[0]
-    parts = part_args(stem)
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "os88pkg.py"),
+    # a DRIVER in the list (HDDTOOL, since the graphical Setup) is packed by
+    # os88drv.py into a 'CZ' file, and has no parts
+    tool = "os88drv.py" if drv else "os88pkg.py"
+    parts = [] if drv else part_args(stem)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", tool),
                         binp, "-o", out, "--compress-if=" + fmt] + parts,
                        capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
@@ -109,6 +114,12 @@ def check_list(names, tmp):
     for name in names:
         o88 = os.path.join(BUILD, name + ".o88")
         binp = os.path.join(BUILD, name + ".bin")
+        # ...or a DRIVER's `.drv`, which the list may name too (HDDTOOL):
+        # the same question, asked of a 'CZ' container (SPEC.md 20.13.3.1)
+        drv = os.path.join(BUILD, name + ".drv")
+        is_drv = not os.path.exists(o88) and os.path.exists(drv)
+        if is_drv:
+            o88 = drv
         # (the SAME input the Makefile packs: a package whose overlays
         # tools/os88ovl.py splits off ships `<name>.trim.bin`, the image
         # without them - Sheet 2.1's two modules, its PARTS now (part_args above)
@@ -117,13 +128,20 @@ def check_list(names, tmp):
         if os.path.exists(trim):
             binp = trim
         if not harness.check(os.path.exists(o88) and os.path.exists(binp),
-                             "%s: build/%s.o88 and .bin exist" % (name, name),
+                             "%s: build/%s.o88 (or .drv) and .bin exist" % (name, name),
                              why="a name in LZBPKGS with nothing built is a list "
                                  "nobody has checked - `make` and `make smallapps`"):
             continue
         shipped = open(o88, "rb").read()
         lzb = len(shipped)
-        flags = shipped[3]
+        if is_drv:
+            cz = os88lz.cz_parse(shipped)
+            # the driver's own form of the header test below: a 'CZ' file
+            # whose format byte is LZB, mapped onto the package flag bits
+            flags = (0 if cz is None else
+                     F_Z | (F_LZB if cz[0] == os88lz.LZB else 0))
+        else:
+            flags = shipped[3]
         if not harness.check(flags & F_Z and flags & F_LZB,
                              "%s: the shipped file is LZB" % name,
                              why="it is in LZBPKGS, so its rule should pack with "
@@ -132,7 +150,7 @@ def check_list(names, tmp):
                                                          else "not compressed"),
                              want="flags bits 3 and 4 set"):
             continue
-        lz4, err = pack(binp, "lz4", tmp)
+        lz4, err = pack(binp, "lz4", tmp, drv=is_drv)
         if not harness.check(lz4 is not None, "%s: re-packs with LZ4" % name,
                              got=err):
             continue

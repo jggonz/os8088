@@ -182,6 +182,11 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     # the document: wd_onwake clears [wd_argp] and then reads and draws it
     # under the lock, so the lock coming free after that is the load done
     done(lambda: rb("wd_argp") == 0 and rw("wd_len") > 0, "WELCOME.DOC to open")
+    # THE WINDOW THE LEGS WERE ARRANGED IN: SPEC.md 11.95 opens Word zoomed
+    # to CGA's whole band, where a page down and the page ups that follow no
+    # longer come back to the same top. Restore it, as wdscroll does.
+    dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1])
+    M.settle(m)
 
     # the height count first, so [wd_drows] stops moving under the captures
     for _ in range(400):
@@ -228,7 +233,13 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     top0 = rw("wd_top")
     sbx = sbr - 7
     ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
+    # the FIRST track pixel (SPEC.md 13.10.6: the track is ty+11..sbb-11),
+    # above the thumb whenever the view is off the top. A quarter of the
+    # bar down was above it on the window these legs were arranged in;
+    # CGA's restored Word (SPEC.md 11.95) has a 41px track and a page
+    # down puts the 9px thumb right across that point, so every page-up
+    # pressed the thumb and the view never came back
+    yup = ty + 11
     sb_click(sbx, ydn)
     for _ in range(12):
         if rw("wd_top") <= top0:

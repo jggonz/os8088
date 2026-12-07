@@ -18,7 +18,9 @@ with the native path ON, and copies BIG.DAT (120KB) from a scratch B: to A:
 with Copy and Paste - a native READ and a native WRITE of 240 sectors:
 
   1. the native path is on after boot and still on after the copy, and
-     [mega_fdfail] is 0: no transfer fell back to the BIOS;
+     [mega_fdfail] is 0: no transfer fell back to the BIOS (it counts
+     fallbacks in a row in its top three bits, 20h each, and the eighth
+     carries out into [mega_fdoff]: kern_mega size pass 3);
   2. the 286 reset path RAN during the copy (86Box's soft-reset count rose),
      and stayed under RESETS: a copy the native path carried takes a handful
      of resets for the reflections around it (2 measured), where one the
@@ -130,7 +132,8 @@ def main():
         r1 = b.cmd("info").get("soft_resets", 0)
         off, fail = CZ.rb(b, S("mega_fdoff")), CZ.rb(b, S("mega_fdfail"))
         print("   the copy took %.1f emulated s, %d CPU resets, %d native "
-              "fallbacks" % (took / 1000.0, r1 - r0, fail))
+              "fallbacks in a row" % (took / 1000.0, r1 - r0,
+                                      (fail >> 5) + 8 * off))
         want(off == 0 and fail == 0,
              "1. the native path carried it: [mega_fdoff] %d, "
              "[mega_fdfail] %d (want 0 and 0)" % (off, fail))

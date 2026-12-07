@@ -57,7 +57,7 @@ there is no source directory to point at and no optional import.
 
 Open `EXCBIKE.O88` from the disk (drive B:); the splash screens and the game art
 are packed inside it, so it is the one file to copy. Enter or Alt+Enter goes
-full screen (VGA, CGA or Hercules; an EGA desktop shows the splash and says so), `C`
+full screen (VGA, CGA, MCGA or Hercules; an EGA desktop shows the splash and says so), `C`
 changes the palette, Enter pauses a race and Esc goes back a screen (and, from the
 title, to the desktop).
 
@@ -65,7 +65,7 @@ title, to the desktop).
 in hundredths, a word stream length, the stream as (column id, run) pairs ending 0, 0,
 a word trigger count and (column, script) pairs - SPEC.md 102.4 has the layout.
 
-Machines: a VGA or CGA or Hercules XT with 640KB is the target. The lane dividers are white on the
+Machines: a VGA or CGA or Hercules XT (an MCGA - a PS/2 Model 25 or 30 - plays in its CGA mode 4: the scroll engine over a RAM ring and a software present, SPEC.md 39.35.4) with 640KB is the target. The lane dividers are white on the
 VGA and black on the CGA and the Hercules, whose ground would otherwise swallow a white dash. The
 lap flash strobes the banner plates on the VGA (a palette rewrite; the other two have no palette to
 rewrite). On an EGA desktop the splash and help open and START says `VGA, CGA OR HERC ONLY`: an EGA

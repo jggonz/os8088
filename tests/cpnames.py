@@ -142,6 +142,29 @@ def main():
                     for y in range(wy, wy + 152):
                         f.write("".join("#" if rows[y][x] else "."
                                         for x in range(wx, wx + 321)) + "\n")
+        # A LIST THAT SCROLLS keeps its last rows out of view on every page
+        # but the ones near its own end. SPEC.md 136.8's Wallpaper record made
+        # nine static rows, and kern_mega's driver row a tenth, so Floppy was
+        # only ever on the glass SELECTED - on the bar, which the search above
+        # rightly does not count - and "NOT FOUND" was a fact about the
+        # scroll position. Scroll each missing name into view on another
+        # page, selecting nothing (cpface.scroll_to), and read again.
+        missing = [r for r in shown if r not in lettered]
+        if missing:
+            import cpface
+            other = next(r for r in shown if r not in missing)
+            dispcp.open_panel(m, mo, S, UD, page=other)
+            os88marty.ui_done(m)
+            wx, wy = dispcp._cp_win(m, S)
+            cx, cy = wx + 1, wy + TITLE_H + 1
+            for r in missing:
+                cpface.scroll_to(m, mo, S, cx, cy - 1, shown.index(r),
+                                 scrolls=True, who="cpnames")
+                os88marty.ui_done(m)
+                _w, _h, rows = m.vram()
+                if find(rows, cx + CP_IX - 1, cy + CP_I0Y, CP_DIVX - CP_IX,
+                        CP_IROWH * 8, render(NAMES[r], tab)):
+                    lettered.add(r)
         for r in shown:
             print("  %-10s list    %s" % (NAMES[r], "lettered" if r in lettered
                                          else "NOT FOUND"))

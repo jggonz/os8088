@@ -37,7 +37,13 @@
 ;                              SEG_AIM, refused 5 past the block's end, and
 ;                              freed; an OSAPI_MEM_HUGE claim of 96KB BELOW
 ;                              1MB as a run of selectors 16KB apart, a byte
-;                              read through two windows - and on a
+;                              read through two windows; SEG_LOW
+;                              of a selector not our region refused
+;                              with CF = 1, AX = 3; OSAPI_MEM_SUBSEG
+;                              over a SEG_WINL window's exact base and
+;                              length answered a NEW selector, never
+;                              the window (SPEC.md 50.3.6), and one past
+;                              our region's end refused - and on a
 ;                              real-mode kernel the SUB and
 ;                              the SUBC are the caller's own segment + AX
 ;                              and SEG_AIM is refused
@@ -553,6 +559,54 @@ mz_sel:
     call OSAPI_MEM_FREE
     mov cl, 0x5F
     jc .refused
+    xor ax, ax                  ; --- SEG_LOW of a selector that is NOT our
+    mov dx, [mz_xsel]           ; region: refused, CF = 1 and AX = 3 (66) -
+    mov bl, SEG_LOW             ; kern_mega size pass 3's one unwind ended
+    call OSAPI_SEG              ; in an `add sp`, and every refusal answered
+    mov cl, 0x66                ; CF = 0
+    jnc .wrong
+    cmp ax, 3
+    jne .wrong
+    mov dx, ds                  ; --- OSAPI_MEM_SUBSEG never answers a
+    mov bl, SEG_LIN             ; WINDOW (SPEC.md 50.3.6): a SEG_WINL window
+    call OSAPI_SEG              ; over our region's paragraph 1, 32 bytes...
+    add ax, 16
+    adc dx, 0
+    mov cx, 32
+    xor si, si
+    mov bl, SEG_WINL
+    call OSAPI_SEG
+    mov cl, 0x67
+    jc .refused
+    mov [mz_win], dx
+    mov ax, 1                   ; ...then SUBSEG of exactly that paragraph
+    mov cx, 2                   ; and length, data: a NEW selector (68) -
+    mov bl, 2                   ; mega_subsegf matched any descriptor of
+    call OSAPI_MEM_SUBSEG       ; that base, type and limit, and answered
+    mov cl, 0x68                ; the window, its owner's to re-aim and free
+    jc .refused
+    cmp dx, [mz_win]
+    je .wrong
+    mov es, dx                  ; ...over the same bytes (69)
+    mov cl, 0x69
+    mov ax, [16]
+    cmp [es:0], ax
+    jne .wrong
+    push ds
+    pop es
+    mov dx, [mz_win]
+    mov bl, SEG_FREE
+    call OSAPI_SEG
+    mov cl, 0x6A
+    jc .refused
+    mov ax, 0xF000              ; ...and a paragraph past our region's end:
+    xor bl, bl                  ; refused, CF = 1 and DX kept (6B) - the
+    mov dx, 0x1234              ; refusals share one tail since subseg
+    call OSAPI_MEM_SUBSEG
+    mov cl, 0x6B
+    jnc .wrong
+    cmp dx, 0x1234
+    jne .wrong
 .say:
     mov si, mz_s_sel
     call mz_say

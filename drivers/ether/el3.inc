@@ -234,6 +234,8 @@ el3_init:
     push dx
 %ifdef ETHDIAG
     mov byte [eth_del3], 1
+    mov ax, 21 << 11            ; StatsEnable: window 6 counts
+    call el3_cmd
 %endif
 %ifndef EL3_NOSPLIT
     mov al, 3                   ; window 3: the RAM partition (17:16 of the

@@ -660,8 +660,8 @@ rl_triangle_fill:
     cmp ax, cx
     jg .nextrow
     mov dx, [rl_scan_y]
-    cmp byte [rl_video], VID_VGA
-    jne .mono
+    cmp byte [rl_video+1], 4        ; colour is DEPTH (DH >= 4), not the
+    jb .mono                        ; kind: EGA and VESA too (SPEC.md 120.5)
     mov bx, cx
     call OSAPI_GFX_HLINE
     jmp .nextrow
@@ -771,8 +771,8 @@ rl_fractal:
     mov dx, bx
     add dx, [rl_fr_blockh]
     dec dx
-    cmp byte [rl_video], VID_VGA
-    je .solid
+    cmp byte [rl_video+1], 4        ; colour is DEPTH (DH >= 4), not the kind
+    jae .solid
     cmp word [rl_fr_escape], 24
     je .solid
     mov si, rl_shade_light

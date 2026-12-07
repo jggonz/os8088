@@ -94,6 +94,7 @@ zs_cmd:
     cmp al, 0x08                ; BUSY: wait and ask again - and a wait
     mov al, 0x80                ; that runs out is a timeout
     je .wait
+.t20:
     mov al, 0x20                ; a status nothing here expects
 .fail:
     stc
@@ -116,9 +117,6 @@ zs_cmd:
     cmp al, ZTE_TIMEOUT
     jne .t20
     mov al, 0x80                ; "timeout", int 13h's own word for it
-    jmp short .fail
-.t20:
-    mov al, 0x20
     jmp short .fail
 .check:
     call zs_sense               ; AL = the key's status, AH = the ASC
@@ -162,9 +160,7 @@ zs_sense:
     call [zt_vec+ZTV_CMD]
     jc .terr
     or al, al
-    mov al, 0x20                ; a REQUEST SENSE that is not GOOD
-    stc
-    jnz .out
+    jnz .terr                   ; a REQUEST SENSE that is not GOOD: 20h
     mov al, [zs_buf+2]
     and al, 0x0F                ; the sense key
     mov bx, zs_keymap
@@ -184,6 +180,7 @@ zs_sense:
     ret
 .terr:
     mov al, 0x20
+    stc
     jmp short .out
 
 zs_sncdb:   db SC_SENSE, 0, 0, 0, 18, 0

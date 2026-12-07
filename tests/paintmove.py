@@ -299,8 +299,9 @@ def main():
             """Bring the browser to the front to click a row in it."""
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt)
             os88marty.settle(m)
 
@@ -394,10 +395,10 @@ def main():
         # a hole. So find a pixel of heapfrag that nothing covers, raise it
         # with that, and only then aim at the box.
         pt = uncovered(m, S, hf_win, prefer_title=True)
-        if pt is None:
-            print("FAIL: heapfrag is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+        if pt is None:                # SPEC.md 11.95: Paint opened zoomed
+            dispcp.raise_covered(m, mo, S, hf_win.i)    # on CGA, over it all
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)          # now its close box
         os88marty.settle(m)
@@ -473,9 +474,11 @@ def main():
         # ON AN UNCOVERED PIXEL OF ITS TITLE: the second heapfrag opens over
         # the left of Paint's title bar on a 640x480 screen, and a click at
         # (x+60, y+9) raised heapfrag and captured it over the canvas
-        pt = uncovered(m, S, pt_win, prefer_title=True) or (pt_win.x + 60,
-                                                             pt_win.y + 9)
-        mo.click(*pt)
+        pt = uncovered(m, S, pt_win, prefer_title=True)
+        if pt is None:              # SPEC.md 11.95: buried under a window
+            dispcp.raise_covered(m, mo, S, pt_win.i)    # CGA opened zoomed
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         park(mo, m)
         shot1 = glass(m)

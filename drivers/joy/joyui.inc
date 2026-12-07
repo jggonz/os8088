@@ -248,10 +248,11 @@ joyui_key:
 ; dropped - nothing of it reached joy_cal - and the next open lays out afresh
 ; -----------------------------------------------------------------------------
 joyui_close:
-    mov byte [jui_step], 0
-    mov word [jui_down], 0
-    mov word [jui_nw], 0
-    mov word [jui_w], 0
+    xor ax, ax                  ; (the walk in drv_cp_closed banks nothing a
+    mov [jui_step], al          ; page may keep: AX is the call's own)
+    mov [jui_down], ax
+    mov [jui_nw], ax
+    mov [jui_w], ax
     ret
 
 ; =============================================================================
@@ -308,20 +309,30 @@ jui_update:
 ; -----------------------------------------------------------------------------
 jui_pass:
     mov [jui_force], al
+    mov ax, [jui_nw]            ; CX = past the last widget (no draw lays
+    call jui_wptr               ; the list out again)
+    xchg cx, ax
 .l:
-    mov ax, [jui_nw]
-    mov cx, JW_SZ
-    mul cx
-    add ax, jui_wl
-    cmp bx, ax
+    cmp bx, cx
     jae .r
     push bx
+    push cx
     mov si, bx
     call jui_one
+    pop cx
     pop bx
     add bx, JW_SZ
     jmp short .l
 .r:
+    ret
+
+; jui_wptr - AX = a widget's index -> AX = the widget. DX spent (MUL)
+jui_wptr:
+    push cx
+    mov cx, JW_SZ
+    mul cx
+    add ax, jui_wl
+    pop cx
     ret
 
 ; jui_one - SI = a widget: ask its state; draw it if forced or if it moved
@@ -349,7 +360,7 @@ jui_tstate:
     dw jui_s_box, jui_s_lamp, jui_s_bar, jui_s_hat, jui_s_btn
     dw jui_s_radio, jui_s_check, jui_s_step
 jui_tdraw:
-    dw jui_d_text, jui_d_num, jui_d_dtxt, jui_d_rect, jui_d_group
+    dw jui_d_text, jui_d_num, jui_d_text, jui_d_rect, jui_d_group
     dw jui_d_box, jui_d_lamp, jui_d_bar, jui_d_hat, jui_d_btn
     dw jui_d_radio, jui_d_check, jui_d_step
 %if ($ - jui_tdraw) != 2 * WT_N || (jui_tdraw - jui_tstate) != 2 * WT_N
@@ -601,9 +612,7 @@ jui_settype:
     mov dx, [jui_trect+6]
     call jui_fill
     mov ax, [jui_ntail]         ; ...drawn whole
-    mov cx, JW_SZ
-    mul cx
-    add ax, jui_wl
+    call jui_wptr
     xchg bx, ax
     mov al, 1
     call jui_pass
@@ -823,23 +832,19 @@ jui_layout:
 .vid:
     call OSAPI_VIDEO
 .dh:
-    xor al, al
-    cmp dh, 4
-    jae .col
-    inc ax
-.col:
+    cmp dh, 4                   ; AL = 1 under 4 planes, else 0
+    sbb al, al
+    neg al                      ; (ZF = 1 colour)
     mov [jui_mono], al
     mov ax, (CBLUE << 8) | CDGRAY   ; the lines, the dot and the bars
-    cmp byte [jui_mono], 0
-    je .cs
+    jz .cs
     mov ax, (CBLACK << 8) | CBLACK
 .cs:
     mov [jui_lcol], ax
-    mov byte [jui_icon], 1
-    mov byte [jui_icon+1], JUI_DOT
-    mov word [jui_down], 0
-    mov word [jui_nw], 0
+    mov word [jui_icon], (JUI_DOT << 8) | 1
     xor ax, ax
+    mov [jui_down], ax
+    mov [jui_nw], ax
     mov [jui_anch], ax
     mov ax, [jui_w]
     mov [jui_anch+2*JN_W], ax
@@ -945,10 +950,8 @@ jui_rows:
     mov cx, 4
     call jui_emit               ; (it spends SI, DI and CX)
     pop ax
-    mov cx, JW_SZ               ; DI = that widget
-    mul cx
+    call jui_wptr               ; DI = that widget
     xchg di, ax
-    add di, jui_wl
     pop si
     pop dx
     pop cx
@@ -997,11 +1000,7 @@ jui_emit:
     mov ax, [jui_nw]
     cmp ax, JUI_NW
     jae .r
-    push cx
-    mov cx, JW_SZ
-    mul cx
-    pop cx
-    add ax, jui_wl
+    call jui_wptr
     xchg di, ax
 .d:
     cmp word [jui_nw], JUI_NW
@@ -1055,20 +1054,12 @@ jui_res:
     mov cl, 12
     shr bx, cl
     shl bx, 1
-    and ax, 0x0FFF
-    test ah, 0x08
-    jz .p
-    or ax, 0xF000
-.p:
+    mov cl, 4                   ; the offset: its 12 bits, sign extended
+    shl ax, cl
+    sar ax, cl
     add ax, [jui_anch+bx]
     pop cx
     pop bx
-    ret
-
-; jui_setan - AX = the value of anchor BX (an index)
-jui_setan:
-    shl bx, 1
-    mov [jui_anch+bx], ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1077,23 +1068,19 @@ jui_setan:
 jui_anwide:
     mov ax, [jui_h]             ; the lower groups: 118 tall, over the
     sub ax, 156                 ; buttons row and the status line
-    mov bx, JN_LOW
-    call jui_setan
+    mov [jui_anch+2*JN_LOW], ax
     sub ax, 8
-    mov bx, JN_SBOT
-    call jui_setan
+    mov [jui_anch+2*JN_SBOT], ax
     mov ax, [jui_w]             ; the split: three fifths
     mov cx, 3
     mul cx
     mov cx, 5
     div cx
-    mov bx, JN_SPL
-    call jui_setan
+    mov [jui_anch+2*JN_SPL], ax
     neg ax
     add ax, [jui_w]
     sub ax, 8
-    mov bx, JN_SETW
-    call jui_setan
+    mov [jui_anch+2*JN_SETW], ax
     mov cx, [jui_w]             ; a stick group's width: W/2 - 8
     shr cx, 1
     sub cx, 8
@@ -1106,28 +1093,23 @@ jui_anwide:
     xchg ax, dx
 .s1:
     call jui_side
-    mov bx, JN_SIDE
-    call jui_setan
+    mov [jui_anch+2*JN_SIDE], ax
     push ax
     add ax, JUI_BTOP
-    mov bx, JN_BBOT
-    call jui_setan
+    mov [jui_anch+2*JN_BBOT], ax
     pop ax
     push ax
     shr ax, 1
     add ax, JUI_BTOP
-    mov bx, JN_BMID
-    call jui_setan
+    mov [jui_anch+2*JN_BMID], ax
     pop ax
     neg ax                      ; the boxes' x: centred in each group
     add ax, cx
     shr ax, 1
     add ax, 4
-    mov bx, JN_BXA
-    call jui_setan
+    mov [jui_anch+2*JN_BXA], ax
     add ax, [jui_anch+2*JN_MID]
-    mov bx, JN_BXB
-    call jui_setan
+    mov [jui_anch+2*JN_BXB], ax
     mov ax, cx                  ; stick B's columns: a sixth, a half and
     xor dx, dx                  ; five sixths of its group
     mov bx, 6
@@ -1137,21 +1119,19 @@ jui_anwide:
     push ax
     add ax, dx
     sub ax, 8
-    mov bx, JN_C1
-    call jui_setan
+    mov [jui_anch+2*JN_C1], ax
     mov ax, cx
     shr ax, 1
     add ax, dx
     sub ax, 8
-    mov bx, JN_C2
-    call jui_setan
+    mov [jui_anch+2*JN_C2], ax
     pop ax
     neg ax
     add ax, cx
     add ax, dx
     sub ax, 14
-    mov bx, JN_C3
-    jmp jui_setan
+    mov [jui_anch+2*JN_C3], ax
+    ret
 
 ; jui_side - AX = a wanted side -> held to 48..240 and even (the dot's state
 ; packs a position in a byte each way)
@@ -1176,20 +1156,17 @@ jui_ancal:
     mov ax, 200
 .s:
     call jui_side
-    mov bx, JN_SIDE
-    call jui_setan
+    mov [jui_anch+2*JN_SIDE], ax
     add ax, 36                  ; the table: right of the box
-    mov bx, JN_BXA
-    call jui_setan
+    mov [jui_anch+2*JN_BXA], ax
     mov ax, [jui_w]             ; the progress items: thirds
     xor dx, dx
     mov cx, 3
     div cx
-    mov bx, JN_C1
-    call jui_setan
+    mov [jui_anch+2*JN_C1], ax
     shl ax, 1
-    mov bx, JN_C2
-    jmp jui_setan
+    mov [jui_anch+2*JN_C2], ax
+    ret
 
 ; =============================================================================
 ; THE STATES - SI = the widget, out AX; SI kept
@@ -1320,7 +1297,8 @@ jui_s_box:
     push ax
     mov al, [di+1]
     call .pos
-    pop dx
+.tl:                            ; (the raw view's tail too: X's position
+    pop dx                      ; pushed, Y's in AL - size pass vsp1 r3)
     mov ah, dl
     ret
 .pos:                           ; AL = -127..127 -> AL = 1 + travel * (p+127)/254
@@ -1332,11 +1310,12 @@ jui_s_box:
     inc ax
     ret
 .raw:
-    mov bx, 0                   ; stick A's port axes: X1, Y1 - or X2, Y2
-    test byte [joy_blob+JOYB_FLAGS], JOYF_SWAP
-    jz .rs
-    mov bx, 4
-.rs:
+    mov bl, [joy_blob+JOYB_FLAGS] ; stick A's port axes: X1, Y1 - or, under
+    and bx, JOYF_SWAP           ; Swap, X2, Y2: BX = 0 or 4, the word offset
+    shl bx, 1                   ; (the `and` clears BH; vsp1 r3, -3 against
+%if JOYF_SWAP != 2              ; a test and a branch)
+  %error "jui_s_box's raw view makes JOYF_SWAP (bit 1) the offset 4 by one shift"
+%endif
     mov ax, [joy_raw+bx]
     cmp ax, JOY_NONE
     je .none
@@ -1346,11 +1325,7 @@ jui_s_box:
     cmp ax, JOY_NONE
     je .none2
     call .rpos
-    pop dx
-    mov ah, dl
-    ret
-.none2:
-    pop ax
+    jmp short .tl
 .rpos:                          ; AX = raw -> AL = 1 + travel * min(raw,2047)/2048
     cmp ax, 2047
     jbe .rf
@@ -1363,6 +1338,13 @@ jui_s_box:
     pop cx
     inc ax
     ret
+.none2:                         ; X answered and Y did not: X's position
+    pop ax                      ; off the stack and INTO .none, so the box
+                                ; says "not answering" as it does when X does
+                                ; not. It sat above .rpos and fell into it,
+                                ; which scaled X's position as a raw count:
+                                ; a dot at the box's left edge (d-other's
+                                ; defect, fixed in size pass vsp1 round 3)
 .none:
     mov ax, 0xFFFF
     ret
@@ -1610,14 +1592,6 @@ jui_status:
 ; THE DRAWS - SI = the widget, AX = its new state, DX = the old one,
 ; [jui_force] = 1 for a whole paint. Every register free
 ; =============================================================================
-
-jui_d_text:
-    mov di, ax                  ; (a TEXT's state is its string)
-    jmp jui_tw
-
-jui_d_dtxt:
-    mov di, ax
-    jmp jui_tw
 
 ; -----------------------------------------------------------------------------
 ; jui_d_num - the value, formatted and RIGHT-aligned in its field: one opaque
@@ -2523,6 +2497,9 @@ jui_d_step:
 ; DRAWING HELPERS - pane-relative in, the origin added in one place
 ; =============================================================================
 
+; jui_d_text - a TEXT or a DTXT: the state is the string (both types)
+jui_d_text:
+    mov di, ax
 ; jui_tw - SI = a text widget, DI = its string
 jui_tw:
     mov cx, [si+JW_X]
@@ -2877,11 +2854,6 @@ jui_r_c:
 ; WORDS. Every compact string fits its field: 27 cells is the pane
 ; =============================================================================
 jui_t_x:     db 'X', 0
-jui_t_y:     db 'Y', 0
-jui_t_b:     db 'B', 0
-jui_t_t:     db 'T', 0
-jui_t_r:     db 'R', 0
-jui_t_raw:   db 'raw', 0
 jui_t_type:  db 'Type:', 0
 jui_t_dz:    db 'Dead zone', 0
 jui_t_hat:   db 'Hat', 0
@@ -2889,7 +2861,9 @@ jui_t_thr:   db 'Throttle', 0
 jui_t_rud:   db 'Rudder', 0
 jui_t_thrr:  db 'Throttle raw', 0
 jui_t_rudr:  db 'Rudder raw', 0
-jui_t_hatr:  db 'Hat raw', 0
+jui_t_hatr:  db 'Hat '          ; A SHORT WORD IS THE TAIL OF A LONGER ONE
+jui_t_raw:   db 'raw', 0        ; where one ends in it (vsp1): its label sits
+                                ; inside that string, NUL shared
 jui_t_nu1:   db 'Not used by this', 0
 jui_t_nu2:   db 'controller type', 0
 jui_t_fb1:   db 'Buttons 3 and 4', 0
@@ -2900,13 +2874,14 @@ jui_t_hdrw:  db 'Axis  Now   Min   Max', 0
 jui_t_hdrc:  db '    Now  Min  Max', 0
 jui_gcap:    dw jui_t_ga, jui_t_gb, jui_t_gc, jui_t_gs, jui_t_gp
 jui_t_ga:    db ' STICK A', 0
-jui_t_gb:    db ' STICK B', 0
-jui_t_gc:    db ' CONTROLLER', 0
+jui_t_gb:    db ' STICK '
+jui_t_b:     db 'B', 0
+jui_t_gc:    db ' CONTROLLE'
+jui_t_r:     db 'R', 0
 jui_t_gs:    db ' SETTINGS', 0
-jui_t_gp:    db ' PROGRESS', 0
-jui_t_cal:   db 'Calibrate...', 0
+jui_t_gp:    db ' PROGRES'
+jui_h7:      db 'S', 0
 jui_t_reset: db 'Reset', 0
-jui_t_minus: db '-', 0
 jui_t_plus:  db '+', 0
 jui_t_gt:    db '>', 0
 jui_t_cancel: db 'Cancel', 0
@@ -2939,7 +2914,8 @@ jui_s5:      db 'ThrustMaster FCS', 0
 jui_chkl:    dw jui_k0, jui_k1, jui_k2, jui_k3
 jui_k0:      db 'Invert Y axis', 0
 jui_k1:      db 'Swap sticks A and B', 0
-jui_k2:      db 'Invert Y', 0
+jui_k2:      db 'Invert '
+jui_t_y:     db 'Y', 0
 jui_k3:      db 'Swap A/B', 0
 jui_stepl:   dw jui_p1, jui_p2, jui_p3
 jui_p1:      db '1 Upper left', 0
@@ -2947,14 +2923,14 @@ jui_p2:      db '2 Lower right', 0
 jui_p3:      db '3 Centre', 0
 jui_hatn:    dw jui_h0, jui_h1, jui_h2, jui_h3, jui_h4, jui_h5, jui_h6
              dw jui_h7, jui_h8
-jui_h0:      db 'NW', 0
-jui_h1:      db 'N', 0
-jui_h2:      db 'NE', 0
+jui_h0:      db 'N'
 jui_h3:      db 'W', 0
-jui_h4:      db '--', 0
+jui_h1:      db 'N', 0
+jui_h2:      db 'N'
 jui_h5:      db 'E', 0
+jui_h4:      db '-'
+jui_t_minus: db '-', 0
 jui_h6:      db 'SW', 0
-jui_h7:      db 'S', 0
 jui_h8:      db 'SE', 0
 
 ; the banner, per step and line: wide, compact
@@ -2963,11 +2939,12 @@ jui_ban:     dw jui_b1a, jui_b1c, jui_bba, jui_bbc
              dw jui_b3a, jui_b3c, jui_b3b, jui_b3d
 jui_b1a:     db ' Step 1 of 3: Move the stick to the UPPER LEFT', 0
 jui_b2a:     db ' Step 2 of 3: Move the stick to the LOWER RIGHT', 0
-jui_bba:     db ' corner and press a stick button (or Enter)', 0
-jui_b3a:     db ' Step 3 of 3: Let the stick go to the CENTRE', 0
+jui_bba:     db ' corner'
 jui_b3b:     db ' and press a stick button (or Enter)', 0
+jui_b3a:     db ' Step 3 of 3: Let the stick go to the CENTRE', 0
 jui_b1c:     db ' Step 1 of 3: UPPER LEFT', 0
-jui_b2c:     db ' Step 2 of 3: LOWER RIGHT', 0
+jui_b2c:     db ' Step 2 of 3: LOWER RIGH'
+jui_t_t:     db 'T', 0
 jui_bbc:     db ' corner, then a button', 0
 jui_b3c:     db ' Step 3 of 3: CENTRE', 0
 jui_b3d:     db ' let go, then a button', 0
@@ -2993,7 +2970,8 @@ jui_q3:      db 'Stick A found, no throttle or rudder', 0
 jui_q3c:     db 'No throttle or rudder', 0
 jui_q4:      db 'Stick A found, no hat', 0
 jui_q4c:     db 'No hat', 0
-jui_q5:      db 'Not calibrated - press Calibrate...', 0
+jui_q5:      db 'Not calibrated - press '
+jui_t_cal:   db 'Calibrate...', 0
 jui_q5c:     db 'Not calibrated', 0
 jui_q6:      db 'Sticks A and B found', 0
 jui_q7:      db 'Stick, throttle and rudder found', 0

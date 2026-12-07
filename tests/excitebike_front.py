@@ -64,7 +64,7 @@ def symbols():
     src = open(os.path.join(d, "excitebike.asm")).read()
     names = re.findall(r"^VAR (x[a-z]_\w+),", src, re.M)
     for f in ("excitebike.asm", "front.inc", "video.inc", "world.inc", "game.inc", "vga.inc",
-              "cga.inc", "herc.inc", "sprite.inc", "flow.inc", "ai.inc", "audio.inc"):
+              "cga.inc", "herc.inc", "mcga.inc", "sprite.inc", "flow.inc", "ai.inc", "audio.inc"):
         names += re.findall(r"^(x[a-z]_\w+):", open(os.path.join(d, f)).read(), re.M)
     names = sorted(set(names))
     with tempfile.TemporaryDirectory() as td:

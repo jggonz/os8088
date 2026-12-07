@@ -254,7 +254,7 @@ def main():
         mo = Mouse(marty=m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*SF.APPS_FOLDER)
+        SF.open_apps(m, mo)
         M.settle(m)
         SF.open_shin(m, mo)           # the ASSOCIATION opens it
         M.settle(m, limit=240)              # RATE and IRR iterate on a 5150
@@ -267,7 +267,7 @@ def main():
         mo.click(*SF.fdlg_okxy(m))
         M.settle(m, limit=120)
         shot(m, "2-savedialog")
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         M.settle(m, limit=180)
         shot(m, "3-saved")
 

@@ -149,6 +149,7 @@ def main():
         wx, wy, _, _ = dispcp.win_rect(m, S, ds)
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name=NAME)
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
 
         def shot(tag):
             _, _, rows = m.vram("cga")
@@ -167,7 +168,7 @@ def main():
         mo.to(634, 180)
         M.settle(m)
         _, _, rows = m.vram("cga")
-        status = glass.cell_text(rows, (58, 158, 300, 172), table)
+        status = glass.cell_text(rows, SF.status_box(m, 300), table)
         run("B1")
         shot("2-alert")
         m.type_text("\n")                   # the alert's OK
@@ -186,7 +187,7 @@ def main():
         M.ui_done(m)                    # the save is aimed off the
         mo.click(*SF.fdlg_okxy(m))
         M.ui_done(m)                    # kernel's window record
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         for _ in range(90):
             v = os88flush.Flush(marty=m).volume(1)
             if NAME in v.names() and v.read(NAME) != before:

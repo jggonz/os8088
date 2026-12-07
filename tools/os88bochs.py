@@ -706,6 +706,8 @@ def _tail(path, n):
 # beside it) a reply took longer, and `mega-a2move` died inside
 # os88ui.boot before its test began. 60 s costs nothing when Bochs answers.
 DBG_TIMEOUT = 60.0
+# Box.until's last look, in GUEST seconds past a spent budget (see there)
+UNTIL_GRACE = 3.0
 
 
 def session(out, cmds, timeout=DBG_TIMEOUT, pids=None, inp=None, interrupt=True,
@@ -1252,7 +1254,8 @@ class Box(object):
 
     def until(self, cond, what, secs=60.0, poll=0.1):
         """Poll COND() (which reads the guest) until true; RuntimeError
-        naming WHAT once SECS GUEST seconds have run without it.
+        naming WHAT once SECS GUEST seconds have run without it - and then
+        UNTIL_GRACE more of polling, for a budget spent while no stop came.
 
         IT WAS SECS HOST SECONDS, and that is the failure the soak keeps
         reporting as contention: the guest runs at real time AT MOST
@@ -1271,6 +1274,15 @@ class Box(object):
             g0 = self.ptime()
         except (RuntimeError, OSError):
             g0 = None               # (no clock to read: host seconds alone)
+        # THE LAST LOOK, ON THE GUEST'S CLOCK. A look is a stop, and Bochs
+        # can take a SIGINT late: rdgaotmega's oneclaim leg (2026-12-06)
+        # got NO stop for 240M ticks - ~60 guest seconds, its whole budget -
+        # while the guest opened the Disk window and went idle, and the one
+        # look it then got could not satisfy ui_done's two-read hold before
+        # the budget was called spent. A wait the harness could not watch is
+        # not a wait the guest failed, so the budget ends with GRACE guest
+        # seconds more of LOOKING; a guest really stuck costs that and no more
+        grace = None
         while True:
             v = cond()
             if v:
@@ -1285,6 +1297,17 @@ class Box(object):
                 if g0 is not None:
                     try:
                         ran = (self.ptime() - g0) / float(self.ips)
+                    except (RuntimeError, OSError):
+                        pass
+                if (ran is not None and ran >= secs and now <= back
+                        and g0 is not None):
+                    try:
+                        if grace is None:
+                            grace = self.ptime() + int(UNTIL_GRACE * self.ips)
+                        if self.ptime() < grace:
+                            end = now + min(poll * 20, 2.0)
+                            time.sleep(poll)
+                            continue
                     except (RuntimeError, OSError):
                         pass
                 if ran is None or ran >= secs or now > back:

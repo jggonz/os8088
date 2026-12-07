@@ -38,6 +38,11 @@
 ; the window, SS = the caller's. CF out of a body is CF out of the primitive.
 ; =============================================================================
 
+%define OS88_DRV_HIGHOK          ; kern_mega may run this image above 1MB once
+                                ; the boot's real-mode attach is done (SPEC.md
+                                ; 120.17): after it, 4F02h and 4F05h take no
+                                ; buffer, DS is CS's pair twin, and no word of
+                                ; it names its own segment
 %include "os88drv.inc"
 %include "vxabi.inc"
 
@@ -58,10 +63,12 @@ VI_MODES    equ 14              ; dd: far pointer to the mode list (0FFFFh ends)
 
 ; the mode information block
 MI_ATTR     equ 0               ; dw: bit 0 supported, 3 colour, 4 graphics
-MI_WINA     equ 2               ; db: window A: bit 0 exists, 2 writable
+MI_WINA     equ 2               ; db: window A: bit 0 exists, 1 readable, 2 writable
+MI_WINB     equ 3               ; db: window B, the same bits (a split pair, 120.11.1)
 MI_GRAN     equ 4               ; dw: window granularity, KB
 MI_WSIZE    equ 6               ; dw: window size, KB
 MI_SEGA     equ 8               ; dw: window A's segment
+MI_SEGB     equ 10              ; dw: window B's
 MI_BPSL     equ 16              ; dw: bytes per scan line
 MI_XRES     equ 18              ; dw
 MI_YRES     equ 20              ; dw
@@ -118,10 +125,39 @@ VX_KCODE    equ 0x0060          ; the kernel's code segment - KERNEL_SEG, and on
 VX_DISPI_IX equ 0x01CE          ; the Bochs/QEMU VBE's index port...
 VX_DISPI_ID equ 0               ; ...its ID register (B0C0h-B0CFh)...
 VX_DISPI_BANK equ 5             ; ...and its bank, in 64KB units
+; the Cirrus GD542x/543x's (SPEC.md 120.20): the graphics controller's offset
+; register, its granularity register, and the ID probe's registers
+VX_GDC_IX   equ 0x03CE          ; graphics controller index (data at +1)
+VX_GR_OFS0  equ 0x09            ; offset 0: the window, in 4KB or 16KB units
+VX_GR_MODE  equ 0x0B            ; bit 5: 16KB units, bit 0: dual-page
+VX_SR_IX    equ 0x03C4
+VX_SR_UNLK  equ 0x1206          ; SR6 = 12h: the extension registers
+VX_CRT_ID   equ 0x27            ; CRTC 27h: the chip ID (bits 7..2)
+; Trident TVGA/TGUI and S3 (SPEC.md 120.20): the sequencer's version/mode
+; register and page register, the graphics controller's control register,
+; and the S3's bank registers behind the CRTC 38h/39h unlock
+VX_SR_VER   equ 0x0B            ; a read: the chip's ID, and the new definitions
+VX_SR_PAGE  equ 0x0E            ; new mode: the write page, bit 1 inverted
+VX_GR_TCTL  equ 0x0F            ; bit 0: separate read page, bit 2: ports 3D8h/9h
+VX_S3_BANK  equ 0x35            ; CRTC 35h bits 3..0, and 51h bits 3..2: bits 5..4
+VX_S3_BANKH equ 0x51
 
 CUR_GW      equ 8               ; the arrow's cell (kernel/mouse.inc's)
 CUR_GH      equ 12
 CUR_TABSZ   equ 12
+
+; VXOURS sreg, reg - load a segment register with OUR data segment: the
+;   selector vx_prim banked, on kern_mega's arm; CS itself, through the
+;   scratch register, on the shipped image, which runs in real mode only (size
+;   pass vsp1: a byte shorter than the load and no slower on any CPU)
+%macro VXOURS 2
+%ifdef PKG_MEGA
+    mov %1, [cs:vx_dsel]
+%else
+    mov %2, cs
+    mov %1, %2
+%endif
+%endmacro
 
 ; =============================================================================
 ; vx_entry - the dispatcher's landing site
@@ -137,10 +173,16 @@ vx_entry:
     je vx_pick
     cmp al, VXV_NEXT
     je vx_next_x
-    cmp al, VXV_PM
-    je vx_pm
+%ifdef PKG_MEGA
+    cmp al, VXV_PM              ; (kern_mega's arm alone: the shipped image
+    je vx_pm                    ; refuses the verb, and a kern_mega beside it
+%endif                          ; keeps the VGA - SPEC.md 20.18, size pass vsp1)
     cmp al, VXV_INFO
     je vx_info
+    cmp al, VXV_DAC16
+    je vx_dac16v
+    cmp al, VXV_FSX
+    je vx_fsx
     cmp ax, (VX_ABI_VER << 8) | DRVV_ATTACH
     jne .no                     ; ATTACH from a kernel of this vintage (AH),
     cmp byte [vx_nmodes], 0     ; ONCE PER IMAGE: a successful attach leaves
@@ -169,7 +211,7 @@ vx_detach:
     mov [es:bx], ax             ; a hook that fires after this draws nothing
     mov word [es:bx+2], VX_KCODE ; and goes back the way this image would have
     mov bx, [vx_p_avail]
-    and byte [es:bx], ~VXA_BIT
+    and byte [es:bx], ~(VXA_BIT | VXA_VBE8) ; (and FSXM_VBE8's, 120.16)
     pop ax
     pop bx
     pop es
@@ -334,19 +376,16 @@ vx_publish:
     mov [vx_tab+VXS_MODE], ax
     lodsw                       ; VM_BPSL
     mov [vx_bpsl], ax
-    lodsw                       ; VM_X
-    mov [vx_tab+VXS_X], ax
-    mov [vx_x], ax
-    lodsw                       ; VM_Y
-    mov [vx_tab+VXS_Y], ax
-    mov [vx_y], ax
+    lodsw                       ; VM_X (vx_x IS vx_tab's VXS_X: the answer
+    mov [vx_x], ax              ; and the geometry this image draws by are one
+    lodsw                       ; word, as VXS_Y is vx_y and VXS_BPP vx_bpp -
+    mov [vx_y], ax              ; size pass vsp1)
     lodsw                       ; VM_BPP, VM_WSH: the mode's own depth (8,
     mov [vx_depth], ax          ; 15 or 16) and the window shift, one word
     cmp al, 8
     je .d8
     mov al, 16                  ; ...and what the kernel is told: 15 draws as 16
 .d8:
-    mov [vx_tab+VXS_BPP], al
     mov [vx_bpp], al
     jmp vx_mkpal                ; the 16-entry RGB table for a direct mode
 
@@ -474,7 +513,13 @@ vx_init:
 ;         in the window units 4F05h takes; every other card's window goes through
 ;         4F05h, reflected - a CPU reset each on a 286
 ; out: CF = 0
+; kern_mega's arm ALONE (size pass vsp1, SPEC.md 20.18): the shipped image
+; never ships on a kern_mega disk, refuses the verb, and so draws nothing in
+; protected mode - which is what a kern_mega beside it already does with an
+; image that predates the verb. With it go the selector twin in vx_prim, the
+; dispi port in vx_setwin, vx_int10's protected-mode test and vx_dsel
 ; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
 vx_pm:
     or dx, dx
     jz .ok                      ; the question: yes
@@ -496,9 +541,14 @@ vx_pm:
 .nod:
     pop dx
     pop ax
-.ok:
+    cmp byte [vx_moded], 0      ; the direct register is proved IN A VBE MODE
+    je .ok                      ; of ours (120.20): at the arming of a boot
+    call vx_bkchk               ; one is up (vxp_setmode ran in real mode), at
+                                ; a RUN-TIME attach the display is still VGA
+.ok:                            ; 12h and no check may touch the chip
     clc
     ret
+%endif
 
 ; vx_geom - vid_tab row VID_VESA (SPEC.md 39.2's nine words) and the kernel's
 ;           vx_bpp, from the chosen record (after INIT banked the kernel)
@@ -583,28 +633,38 @@ vx_next:
     cmp byte [vx_nmodes], 0
     je .none
     or cl, cl
-    jz .first                   ; Auto: the first record
-    call vx_find
-    jc .firstc                  ; not offered: the first, and say so
+    jz .first                   ; Auto: the walk starts before the first
+    call vx_find                ; SI = the record the class names...
+    jnc .walk                   ; ...and the walk goes on from it
+    call .first                 ; not offered: the first, and say so
+    stc
+    ret
+.first:
+    mov si, vx_modes - VM_SIZE
+.walk:
     add si, VM_SIZE             ; the one after it...
     mov al, VM_SIZE
     mul byte [vx_nmodes]
     add ax, vx_modes            ; AX = the table's end
     cmp si, ax
-    jb .answer                  ; ...or Auto after the last
+    jae .none                   ; ...or Auto after the last
+    push si                     ; ...SKIPPING A SHADOWED TWIN (SPEC.md
+    call vx_encode              ; 120.6): a record whose class vx_find
+    call vx_find                ; answers with ANOTHER record - a 15bpp mode
+    pop ax                      ; beside its 16bpp twin, the deeper one
+    xchg ax, si                 ; naming the class - is not a step of the
+    cmp ax, si                  ; walk. Stepping onto it named the class
+    jne .walk                   ; again, vx_find went back to the twin, and
+                                ; the cycle looped between two classes for
+                                ; ever on a card that lists the deep one
+                                ; first (86Box's GD5428: 111h, 114h, 110h,
+                                ; 113h - qa-ext D4)
+    call .class
+    clc
+    ret
 .none:
     xor dx, dx
     xor cx, cx                  ; (CF = 0)
-    ret
-.firstc:
-    call .first                 ; the first record's answer...
-    stc                         ; ...and CF = 1
-    ret
-.first:
-    mov si, vx_modes
-.answer:
-    call .class
-    clc
     ret
 ; .class - SI = a record -> CL = its class byte, DL/DH = X/8, Y/8, CH = bpp
 .class:
@@ -669,6 +729,89 @@ vx_info:
     clc
     ret
 
+; -----------------------------------------------------------------------------
+; vx_fsx - VXV_FSX (SPEC.md 120.16): the first 640x480x8 record, for a
+;          fullscreen bracket's FSXM_VBE8. CL = 0 ASKS; CL = 1 SETS the mode
+;          (4F02h, banked, the BIOS clears the screen) and writes its ROW -
+;          FSI bytes 0..13 (fsx.inc's fsx_mtab layout, which it asserts):
+;          window A (A000h or kern_mega's selector), 640, 480,
+;          BytesPerScanLine, VXR_FSXF, 8, the 64KB pages the
+;          surface spans, one display page, the 4F05h step of one 64KB page
+; in:  CL; for the SET, DX:DI = the caller's FSI block (drv_call hands the
+;      image ES = KERNEL_SEG, so the block's segment comes in DX)
+; out: CF = 0: the ASK has a record (AH clobbered); the SET wrote the
+;      row, DI past it (AX, DX, SI clobbered). CF = 1: no such record, or
+;      4F02h failed (the mode untouched, nothing written). BX, CX, ES and BP
+;      kept. The set runs through vx_int10: this image's stack. (The ASK's
+;      AX/DX/SI/CL answers and the kernel's fsx_vbe that kept them went in
+;      size pass vsp1 round 2: the row was the kernel's, and its fixup)
+; -----------------------------------------------------------------------------
+vx_fsx:
+    push bx
+    push cx                     ; (CH is fsx_mode's id across the call)
+    push es
+    mov ah, cl                  ; AH = the argument (CL)
+    mov ch, [vx_nmodes]         ; (0 = the image never initialised: no record)
+    mov si, vx_modes
+.w:
+    or ch, ch
+    jz .no
+    cmp word [si+VM_X], 640
+    jne .n
+    cmp word [si+VM_Y], 480
+    jne .n
+    cmp byte [si+VM_BPP], 8
+    je .f
+.n:
+    add si, VM_SIZE
+    dec ch
+    jmp short .w
+.f:
+    dec ah                      ; only CL = 1 says "set"
+    jnz .yes
+    push dx                     ; the block's segment...
+    push si
+    push di
+    mov bx, [si+VM_MODE]
+    mov ax, VBE_SET
+    call vx_int10
+    pop di
+    pop si
+    pop es                      ; ...in ES for the row
+    cmp ax, VBE_OK
+    jne .no
+    mov word [vx_win], 0xFFFF   ; (the window the BIOS left is not ours)
+    mov byte [vx_cursaved], 0
+    mov ax, [vx_wsel]           ; FSI_SEG: A000h, or the selector over it
+    stosw                       ; kern_mega handed VXV_PM (mega_vfixall's,
+    mov ax, 640                 ; the one its other rows carry)
+    stosw                       ; FSI_W
+    mov ax, 480
+    stosw                       ; FSI_H
+    xchg ax, bx                 ; (BX = 480 for the page count)
+    mov ax, [si+VM_BPSL]
+    stosw                       ; FSI_STRIDE
+    mul bx
+    add ax, 0xFFFF              ; DX = pages: the high word, plus one if the
+    adc dx, 0                   ; low word is not zero
+    mov ax, (8 << 8) | VXR_FSXF
+    stosw                       ; FSI_FLAGS, FSI_BPP
+    xchg ax, dx
+    mov ah, 1
+    stosw                       ; FSI_BANKS (the pages), FSI_PAGES (one)
+    mov cl, [si+VM_WSH]
+    mov ax, 1
+    shl ax, cl
+    stosw                       ; FSI_BSTEP
+.yes:
+    db 0xA8                     ; test al, imm8 - the stc below: CF = 0...
+.no:
+    stc                         ; ...and a jump here is CF = 1
+    pop es                      ; (pops write no flag)
+    pop cx
+    pop bx
+    ret
+
 ; =============================================================================
 ; THE PRIMITIVE ENTRY (SPEC.md 120.3.1)
 ;
@@ -697,6 +840,11 @@ F_CX    equ -10
 F_DX    equ -12
 F_SI    equ -14
 F_DI    equ -16
+%ifdef PKG_MEGA
+VX_JTN      equ VX_BK           ; kern_mega keeps vid_bk's arm in line and
+%else                           ; never sends VX_BK (vxabi.inc), so its
+VX_JTN      equ VX_NSEL         ; image's table stops before that row
+%endif
 
 vx_prim:
     push bp
@@ -712,12 +860,16 @@ vx_prim:
     lds bx, [bp+2]              ; DS:BX = the selector: the far return
     mov al, [bx]
     mov bx, cs                  ; DS = ours from here: CS in real mode (an
+%ifdef PKG_MEGA
     test bl, 4                  ; image's base is 512-aligned, so bit 2 of
     jz .rm                      ; its segment is clear), and on kern_mega in
     add bx, 8                   ; protected mode CS's DATA twin, the LDT entry
 .rm:                            ; after the code alias (KERN-MEGA-PLAN 14.115)
+%endif
     mov ds, bx
+%ifdef PKG_MEGA
     mov [vx_dsel], ds           ; ...banked for a body whose DS is elsewhere
+%endif
     inc word [bp+2]             ; a VX_CONT hook goes on past the byte...
     test al, VX_CONT
     jnz .on
@@ -725,7 +877,7 @@ vx_prim:
     mov [bp+2], bx              ; pops the hooked body's own return
 .on:
     and al, VX_SELM
-    cmp al, VX_NSEL
+    cmp al, VX_JTN
     jae .refuse
     cbw                         ; (VX_SELM: AH = 0)
     add ax, ax
@@ -768,8 +920,38 @@ vx_jt:
     dw vxp_spans                ; VX_SPANS
     dw vxp_fontrun              ; VX_FONTRUN
     dw vxp_blitd                ; VX_BLITD
-%if ($ - vx_jt) / 2 != VX_NSEL
+    dw vxp_blitp                ; VX_BLITP
+%ifndef PKG_MEGA
+    dw vxp_bk                   ; VX_BK: kern_big's and kern_emu's alone
+%endif
+%if ($ - vx_jt) / 2 != VX_JTN
   %error "vx_jt has drifted from vxabi.inc's selectors"
+%endif
+
+; -----------------------------------------------------------------------------
+; VX_BK - vid_bk's packed-display arm (SPEC.md 120.12.4): SR01's SCREEN OFF,
+;         bit 5, which gates the video signal in every mode a VGA-class card
+;         has - Color Plane Enable reaches the 4bpp path alone, and a 15/16bpp
+;         pixel bypasses the AC entirely. AL = 0 dark, nonzero lit; the other
+;         bits kept. The kernel pushed the flags and cleared IF before the
+;         hook, so index and data go out under one cli, as ext_seqblank's (the
+;         arrow's planar paths write 3C4h too); vx_prim gives every register
+;         back. Kernel-resident until size pass vsp1 round 3
+; -----------------------------------------------------------------------------
+%ifndef PKG_MEGA
+vxp_bk:
+    cmp al, 1
+    sbb ah, ah
+    and ah, 0x20                ; AH = 20h dark / 0 lit
+    mov dx, 0x3C4
+    mov al, 1
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xDF
+    or al, ah
+    out dx, al
+    ret
 %endif
 
 ; =============================================================================
@@ -788,12 +970,20 @@ vx_setwin:
     push bx
     push dx
     push ds
-    mov ds, [cs:vx_dsel]        ; (DS may be VRAM: CS is read-only on kern_mega)
+    VXOURS ds, ax               ; (DS may be VRAM: CS is read-only on kern_mega)
     mov [vx_win], dx
+%ifdef PKG_MEGA
     cmp byte [vx_dispi], 0
     jne .port
+%endif
     mov ax, VBE_WIN
     xor bx, bx                  ; BH = 0 set, BL = 0 window A
+    call vx_int10
+    cmp byte [vx_split], 0
+    je .done
+    mov ax, VBE_WIN             ; the split pair: window B (the read one) to
+    mov bx, 1                   ; the same page - one aperture, two banks
+    mov dx, [vx_win]            ; (the BIOS may have spent DX)
     call vx_int10
 .done:
     pop ds
@@ -802,7 +992,10 @@ vx_setwin:
     pop ax
 .out:
     ret
+%ifdef PKG_MEGA
 .port:                          ; kern_mega on a dispi VBE (vx_pm): the bank
+    cmp byte [vx_dispi], 1
+    jne .gdc
     mov bx, dx                  ; register itself, no reflection
     mov dx, VX_DISPI_IX
     mov ax, VX_DISPI_BANK
@@ -811,6 +1004,452 @@ vx_setwin:
     mov ax, bx
     out dx, ax
     jmp short .done
+.gdc:                           ; a chip whose register vx_bkchk proved
+    call word [vx_bkw]          ; (120.20): its writer; clobbers AX, BX, DX
+    jmp short .done
+%endif
+
+%ifdef PKG_MEGA
+
+; -----------------------------------------------------------------------------
+; The per-chip window writers and readers (SPEC.md 120.20), reached through
+; [vx_bkw] and [vx_bkr] once vx_bkchk has proved them. Writer: in DX = the
+; window (4F05h's units); clobbers AX, BX, DX; every index register put back.
+; Reader: out AX = the register(s) as they stand; clobbers BX, DX.
+; -----------------------------------------------------------------------------
+vx_clw:                         ; Cirrus: graphics controller register 09h
+    push cx
+    mov cl, [vx_bsh]
+    or cl, cl
+    jns .l
+    neg cl
+    shr dx, cl
+    jmp short .o
+.l: shl dx, cl
+.o: mov bl, dl
+    pop cx
+    mov dx, VX_GDC_IX
+    in al, dx                   ; the index the interrupted code had set
+    push ax
+    mov ah, bl
+    mov al, VX_GR_OFS0
+    out dx, ax                  ; index, then data
+    pop ax
+    out dx, al                  ; ...and its index back
+    ret
+vx_clr:
+    mov dx, VX_GDC_IX
+    in al, dx
+    push ax
+    mov al, VX_GR_OFS0
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    pop ax
+    out dx, al
+    mov al, bl
+    xor ah, ah
+    ret
+
+vx_tvw:                         ; Trident, GR0F bit 2 set: the page port, 3D8h
+    mov al, dl                  ; (3B8h on a monochrome-addressed card), raw
+    mov dx, [vx_crtp]
+    add dx, 4
+    out dx, al
+    ret
+vx_tvr:
+    mov dx, [vx_crtp]
+    add dx, 4
+    in al, dx
+    xor ah, ah
+    ret
+
+vx_tsw:                         ; Trident, bit 2 clear: SR0Eh in the new mode,
+    mov bl, dl                  ; its low nibble the page with bit 1 inverted
+    mov dx, VX_SR_IX
+    in al, dx
+    push ax
+    mov al, VX_SR_VER
+    out dx, al
+    inc dx
+    in al, dx                   ; a read of 0Bh selects the new definitions
+    dec dx
+    mov al, VX_SR_PAGE
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF0
+    and bl, 0x0F
+    or al, bl
+    xor al, 2
+    out dx, al
+    dec dx
+    pop ax
+    out dx, al
+    ret
+vx_tsr:
+    mov dx, VX_SR_IX
+    in al, dx
+    push ax
+    mov al, VX_SR_VER
+    out dx, al
+    inc dx
+    in al, dx
+    dec dx
+    mov al, VX_SR_PAGE
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    pop ax
+    out dx, al
+    mov al, bl
+    xor ah, ah
+    ret
+
+vx_s3w:                         ; S3: CRTC 35h's low nibble and CRTC 51h's bits
+    mov bx, dx                  ; 3..2 (the window's bits 5..4), each read,
+    mov dx, [vx_crtp]           ; masked and written so the rest stays. The
+    in al, dx                   ; unlock goes first every time: the BIOS's own
+    push ax                     ; 4F05h locks the registers again behind it
+    mov ax, 0x4838
+    out dx, ax
+    mov ax, 0xA539
+    out dx, ax
+    mov al, VX_S3_BANK
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF0
+    mov ah, bl
+    and ah, 0x0F
+    or al, ah
+    out dx, al
+    dec dx
+    mov al, VX_S3_BANKH
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF3
+    mov ah, bl
+    shr ah, 1
+    shr ah, 1
+    and ah, 0x0C
+    or al, ah
+    out dx, al
+    dec dx
+    pop ax
+    out dx, al
+    ret
+vx_s3r:
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax
+    mov al, VX_S3_BANK
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0x0F
+    mov bl, al
+    dec dx
+    mov al, VX_S3_BANKH
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0x0C
+    mov bh, al
+    dec dx
+    pop ax
+    out dx, al
+    mov ax, bx                  ; BL (CRTC 35h) in AL, BH (51h) in AH
+    ret
+
+vx_etw:                         ; Tseng ET4000/W32: 3CDh = the write bank in its
+    mov bx, dx                  ; low nibble and the read bank in its high one
+    mov al, bl                  ; (the split pair: BOTH, equal), 3CBh bits 0 and
+    and al, 0x0F                ; 4 the same two banks' bit 4 - read-modify-write
+    mov ah, 0x11                ; so the register's other bits stay
+    mul ah                      ; AL = the nibble in both halves
+    mov dx, 0x03CD
+    out dx, al
+    mov al, bl
+    and al, 0x10
+    jz .z
+    mov al, 0x11
+.z: mov ah, al
+    mov dl, 0xCB
+    in al, dx
+    and al, 0xEE
+    or al, ah
+    out dx, al
+    ret
+vx_etr:                         ; AL = 3CDh, AH = 3CBh's bits 0 and 4
+    mov dx, 0x03CB
+    in al, dx
+    and al, 0x11
+    mov ah, al
+    mov dl, 0xCD
+    in al, dx
+    ret
+
+vx_m64w:                        ; Mach64: MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, two
+    mov ax, dx                  ; 32KB halves each (I/O 56ECh/56EEh, 5AECh/
+    add ax, ax                  ; 5AEEh): a 64KB window W is the pages 2W, 2W+1
+    mov bl, al                  ; for the write halves and again for the read
+    mov dx, 0x56EC              ; ones - the split pair set together
+    out dx, al
+    mov dl, 0xEE
+    inc al
+    out dx, al
+    mov al, bl
+    mov dx, 0x5AEC
+    out dx, al
+    mov dl, 0xEE
+    inc al
+    out dx, al
+    ret
+vx_m64r:                        ; AL = WP0 + 3*WP1, AH = RP0 + 3*RP1 (a weighted
+    mov dx, 0x56EC              ; sum: a swap of the halves, a stale half, any
+    call .pair                  ; one byte wrong shows)
+    mov bl, al
+    mov dx, 0x5AEC
+    call .pair
+    mov ah, al
+    mov al, bl
+    ret
+.pair:                          ; DX = xxECh -> AL = [xxECh] + 3*[xxEEh]
+    in al, dx
+    mov ah, al
+    mov dl, 0xEE
+    in al, dx
+    add ah, al
+    add al, al
+    add al, ah
+    ret
+vx_w64p:                        ; ET4000/W32 and Mach64 count in 64KB windows:
+    mov al, [vx_wsh]            ; a smaller granularity is refused (the BIOS's
+    cmp al, 1                   ; 4F05h keeps it)
+    cmc
+    ret
+
+; -----------------------------------------------------------------------------
+; The per-chip preparation, in protected mode, after the mode is set: CF = 1
+; refuses the chip (it keeps 4F05h for the life of the mode). May clobber AX..DX.
+; -----------------------------------------------------------------------------
+vx_clp:                         ; Cirrus: unlock, then GR0B for the unit
+    mov dx, VX_SR_IX
+    mov ax, VX_SR_UNLK
+    out dx, ax
+    mov dx, VX_GDC_IX
+    mov al, VX_GR_MODE
+    out dx, al
+    inc dx
+    in al, dx                   ; GR0B
+    mov ah, 4                   ; the shift for 4KB units: 6 - wsh - 2
+    test al, 0x20
+    jz .u
+    sub ah, 2                   ; ...16KB units: two fewer
+.u: sub ah, [vx_wsh]
+    mov [vx_bsh], ah
+    shr al, 1                   ; bit 0: dual-page, GR0A takes the other half
+    ret                         ; (CF = that bit)
+vx_tvp:                         ; Trident: GR0F says which register is the page -
+    mov dx, 1                   ; once the BIOS has banked (its 4F05h turns
+    call vx_bkbios              ; the page port on, if it uses it)
+    mov dx, VX_GDC_IX
+    mov al, VX_GR_TCTL
+    out dx, al
+    inc dx
+    in al, dx
+    shr al, 1
+    jc .no                      ; bit 0, separate read page: not proven
+    shr al, 1
+    shr al, 1
+    jc .ok                      ; bit 2: the page port, the table's default
+    mov word [vx_bkw], vx_tsw
+    mov word [vx_bkr], vx_tsr
+.ok:
+    clc
+    ret
+.no:
+    stc
+    ret
+vx_s3p:                         ; S3: nothing to prepare (vx_s3w unlocks)
+    clc
+    ret
+
+vx_chtab:                       ; by [vx_chip] - 1: prepare, write, read
+    dw vx_clp, vx_clw, vx_clr
+    dw vx_tvp, vx_tvw, vx_tvr
+    dw vx_s3p, vx_s3w, vx_s3r
+    dw vx_w64p, vx_etw, vx_etr
+    dw vx_w64p, vx_m64w, vx_m64r
+
+; -----------------------------------------------------------------------------
+; vx_bkchk - in protected mode on an identified chip: prepare it, then PROVE
+;            that writing its register yourself leaves what the BIOS's 4F05h
+;            leaves, for two windows (3 pages up, and the last 64KB of the
+;            card). The BIOS sets window 0, the driver writes W, the BIOS sets
+;            W: the reads must be equal and must differ from window 0's.
+;            Equal: vx_dispi = 2 (the direct register). Anything else: the
+;            BIOS's 4F05h, as it was
+; in:  DS = ours. Preserves every register; leaves [vx_win] cleared and the
+;      chip's extension registers unlocked
+; -----------------------------------------------------------------------------
+vx_bkchk:
+    cmp byte [vx_chip], 0
+    je .ret
+    cmp byte [vx_dispi], 1
+    je .ret                     ; a dispi VBE (Bochs/QEMU) is banked already
+    cmp word [vx_wsel], VX_WSEG
+    je .ret                     ; real mode: 4F05h, always (120.8)
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov byte [vx_dispi], 0      ; the BIOS's, while it is being asked
+    mov dx, VX_SR_IX
+    in al, dx
+    push ax                     ; the three indexes, put back at the end
+    mov dx, VX_GDC_IX
+    in al, dx
+    push ax
+    mov dx, 0x03CC
+    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
+    mov word [vx_crtp], 0x03D4
+    test al, 1
+    jnz .col
+    mov byte [vx_crtp], 0xB4
+.col:
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax
+    mov al, [vx_chip]           ; SI -> the chip's row (6 bytes)
+    mov ah, 6
+    mul ah
+    xchg ax, si
+    add si, vx_chtab - 6
+    mov ax, [si+2]
+    mov [vx_bkw], ax
+    mov ax, [si+4]
+    mov [vx_bkr], ax
+    call word [si]
+    jc .no
+    mov cl, [vx_wsh]
+    mov dx, 3
+    shl dx, cl                  ; window 3 pages up, in 4F05h's units
+    call vx_bkone
+    jc .no
+    mov ax, [vx_y]              ; the last window the SCREEN reaches (a window
+    mul word [vx_bpsl]          ; past the mode's own memory is not one the BIOS
+    mov ax, dx                  ; is bound to express: a Cirrus's 4KB unit
+    mov bx, [vx_vmem]           ; overflows GR09's byte beyond 1MB), and no
+    dec bx                      ; further than the card
+    cmp ax, bx
+    jbe .lw
+    mov ax, bx
+.lw:
+    cmp ax, 4
+    jb .done                    ; (a screen of 256KB: the one window is the proof)
+    mov dx, ax
+    mov cl, [vx_wsh]
+    shl dx, cl
+    push ax
+    call vx_bkone
+    pop ax
+    jc .no
+.hb:                            ; ...and the highest of them ALONE: a bit that
+    mov dx, ax                  ; lands in the wrong place when all are set
+    dec dx                      ; lands in the right one anyway
+    and dx, ax
+    jz .hbd
+    mov ax, dx
+    jmp short .hb
+.hbd:
+    mov dx, ax
+    mov cl, [vx_wsh]
+    shl dx, cl
+    call vx_bkone
+    jc .no
+.done:
+    mov byte [vx_dispi], 2
+.no:
+    mov word [vx_win], 0xFFFF   ; the BIOS's window is not the driver's
+    mov dx, [vx_crtp]
+    pop ax
+    out dx, al
+    mov dx, VX_GDC_IX
+    pop ax
+    out dx, al
+    mov dx, VX_SR_IX
+    pop ax
+    out dx, al
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; vx_bkone - one proof: DX = the window W. CF = 1: the register is not the BIOS's.
+;   R0: the BIOS at window 0; R2: the driver's write of W; R3: the BIOS back at
+;   window 0 (it must undo the driver's write: the register is the BIOS's own);
+;   R1: the BIOS at W. R3 = R0, R1 = R2 and R1 != R0
+vx_bkone:
+    mov [vx_bkt], dx
+    xor dx, dx
+    call vx_bkbios
+    call word [vx_bkr]
+    push ax                     ; R0
+    mov dx, [vx_bkt]
+    call word [vx_bkw]
+    call word [vx_bkr]
+    push ax                     ; R2
+    xor dx, dx
+    call vx_bkbios
+    call word [vx_bkr]          ; R3
+    pop bx
+    pop dx
+    cmp ax, dx
+    jne .bad
+    push dx
+    push bx
+    mov dx, [vx_bkt]
+    call vx_bkbios
+    call word [vx_bkr]          ; R1
+    pop bx
+    pop dx
+    cmp ax, bx
+    jne .bad
+    cmp ax, dx
+    je .bad                     ; (a write that changed nothing proves nothing)
+    clc
+    ret
+.bad:
+    stc
+    ret
+vx_bkbios:                      ; the BIOS sets window DX (reflected, once - or
+    push dx                     ; twice on a split pair, A then B)
+    xor bx, bx
+    mov ax, VBE_WIN
+    call vx_int10
+    cmp byte [vx_split], 0
+    je .bk1
+    pop dx                      ; (the BIOS may have spent DX)
+    push dx
+    mov ax, VBE_WIN
+    mov bx, 1
+    call vx_int10
+.bk1:
+    pop dx
+    ret
+
+%endif
 
 ; -----------------------------------------------------------------------------
 ; vx_int10 - int 10h, ON THIS IMAGE'S OWN STACK (KERN-MEGA-PLAN 14.115)
@@ -836,10 +1475,20 @@ vx_setwin:
 ; dispi card is never asked at all (vx_setwin)
 ; -----------------------------------------------------------------------------
 vx_int10:
+    push bp                     ; BP KEPT ON EVERY PATH (SPEC.md 120.3.4):
+                                ; Bochs's vgabios hands it back changed from
+                                ; 4F05h (916Dh, measured), and every body
+                                ; reads its frame through BP - the hop below
+                                ; kept it only on .direct, so on Bochs each
+                                ; row that opened with a bank switch read its
+                                ; SOURCE through [bp+F_ES] = A000h (fix-mega
+                                ; F2: 800x600x16, a wallpaper row black)
     cmp byte [cs:vx_onstk], 0
     jne .direct                 ; a hook inside a hop: the stack it has
+%ifdef PKG_MEGA
     cmp word [cs:vx_wsel], VX_WSEG
     jne .direct                 ; kern_mega, protected: reflected
+%endif
     pushf
     pop word [vx_ofl]           ; the caller's IF, for the call and after it
     cli
@@ -858,11 +1507,11 @@ vx_int10:
     dec byte [vx_onstk]
     push word [vx_ofl]
     popf
+    pop bp
     ret
 .direct:
-    push bp                     ; (kern_mega's reflection of it hands BP back
-    int 0x10                    ; changed - measured, 916Dh - and every body
-    pop bp                      ; reads its frame through BP)
+    int 0x10
+    pop bp
     ret
 
 ; vx_nextwin - the window after the current one (a run crossed its edge)
@@ -1148,12 +1797,27 @@ vxp_fill:
     jmp short .next
 .xor16:                         ; a word's index is found in the table, XORed
     mov dx, [es:di]             ; and looked up again (SPEC.md 120.1)
+    push dx
     call vx_rgb2ix              ; DL = the index of the word in DX
+    pop si                      ; SI = the word
+    jc .unk
     xor dl, [vx_ink+1]
     push ax
     mov al, dl
     call vx_px
     pop ax
+    loop .xor16
+    jmp short .next
+.unk:                           ; NOT one of the sixteen (a wallpaper's own
+    not si                      ; colour, SPEC.md 120.25): its complement, so
+    mov dx, si                  ; that XOR twice is the word again - unless
+    call vx_rgb2ix              ; that is one of the sixteen (the pixel would
+    jnc .ks                     ; come back as an index): then it is left alone
+    mov [es:di], si
+.ks:
+    inc di
+    inc di
+    VXW
     loop .xor16
 .next:
     inc bx
@@ -1164,7 +1828,7 @@ vxp_fill:
     ret
 
 ; vx_rgb2ix - DX = an RGB word -> DL = the desktop index that packs to it
-;             (0 when none does)
+;             (CF = 1 and 0 when none does)
 vx_rgb2ix:
     push bx
     push cx
@@ -1177,10 +1841,11 @@ vx_rgb2ix:
     inc bx
     loop .n
     xor dl, dl
+    stc                         ; CF = 1: none does (and DL = 0)
     jmp short .o
 .hit:
     mov dl, 16
-    sub dl, cl
+    sub dl, cl                  ; (CF = 0)
 .o:
     pop cx
     pop bx
@@ -1196,20 +1861,17 @@ vxp_gray:
     push ax                     ; (vx_addr keeps BX and CX)
     call vx_addr
     pop ax
+    push ax                     ; x, for the next row
+    add al, bl                  ; bit 0 = the first pixel's parity:
+    and al, 1                   ; even -> 15, odd -> 0
+    dec ax
+    and al, 15
     mov cx, [vx_w]
-    mov dx, ax
-    add dx, bx                  ; DL bit 0 = the first pixel's parity
 .px:
-    push ax
-    mov al, 15
-    test dl, 1
-    jz .white
-    xor al, al
-.white:
-    call vx_px
+    call vx_px                  ; (AX kept)
+    xor al, 15                  ; the parity flips a pixel (size pass vsp1:
+    loop .px                    ; the colour was decided again each pixel)
     pop ax
-    inc dx
-    loop .px
     inc bx
     dec word [vx_rows]
     jnz .row
@@ -1241,28 +1903,22 @@ vxp_pat:
     push ax                     ; (vx_addr keeps BX and CX)
     call vx_addr
     pop ax
-    mov cx, [vx_w]
     mov si, bx
     and si, 7
-    mov dh, [vx_patbuf+si]      ; this row's byte
-    mov dl, al
-    and dl, 7                   ; the first pixel's bit position
+    mov dh, [vx_patbuf+si]      ; this row's byte...
+    mov cx, ax
+    and cl, 7
+    rol dh, cl                  ; ...turned so bit 7 is the first pixel's
+    mov cx, [vx_w]
 .px:
-    push cx
-    mov cl, dl
-    mov ch, 0x80
-    shr ch, cl
-    test dh, ch
-    pop cx
     push ax
     mov al, 15
-    jnz .white
-    xor al, al
+    rol dh, 1                   ; CF = this pixel's bit; eight on, the byte is
+    jc .white                   ; where it started (size pass vsp1: a shift
+    xor al, al                  ; built the bit's mask a pixel)
 .white:
     call vx_px
     pop ax
-    inc dl
-    and dl, 7
     loop .px
     inc bx
     dec word [vx_rows]
@@ -1350,21 +2006,33 @@ vxp_save:
 ;              Honours the SUB-RECT restore (SPEC.md 5.8): the kernel's
 ;              [gfx_sub_st]/[gfx_sub_rs] are in bytes of its 1bpp-per-plane
 ;              layout, so they scale by the bytes a saved byte column takes
-;              here - [vx_bpp] at full depth, 1 on the one-plane arm
+;              here - [vx_bpp] at full depth, 1 on the one-plane arm.
+;              ...and DISARMS it, as the planar body's exit (gfx_sub_off)
+;              does and this hook replaces: a sub-rect is ONE restore. Read
+;              and zeroed BEFORE the clip, so an empty rect disarms too. Left
+;              armed, the next WHOLE restore - a menu's save-under - was put
+;              back from a stale offset and row step: noise (SPEC.md 5.8)
 ; -----------------------------------------------------------------------------
 vxp_restore:
-    call vx_sr_setup
-    jc .out
-    mov si, [bp+F_SI]
-    ; --- the sub-rect offsets, scaled ----------------------------------------------
-    push bx                     ; (BX is y1 from here to the row loop)
+    push bx                     ; (BX is y1 into vx_sr_setup)
     push ds
     mov ds, [vx_kseg]
     mov bx, [cs:vx_p_sub]
-    mov cx, [bx]                ; gfx_sub_st
-    mov dx, [bx+2]              ; gfx_sub_rs
+    xor si, si
+    mov [bx+4], si              ; gfx_sub_ps (the planar plane skip: unused
+    xchg si, [bx]               ; here), gfx_sub_st...
+    xor di, di
+    xchg di, [bx+2]             ; ...and gfx_sub_rs, each taken and zeroed
     pop ds
     pop bx
+    push si                     ; vx_sr_setup spends SI
+    push di
+    call vx_sr_setup
+    pop dx                      ; DX = rs, CX = st (pops keep CF)
+    pop cx
+    jc .out
+    mov si, [bp+F_SI]
+    ; --- the sub-rect offsets, scaled ----------------------------------------------
     mov ax, dx
     mul word [vx_sc1]           ; AX = rs * scale ([vx_sc1] is vx_sr_setup's)
     mov [vx_rs], ax
@@ -1437,14 +2105,16 @@ vx_sr_setup:
     mov si, [cs:vx_p_pn]
     mov cl, [si]                ; vga_pn: the planes a save walks
     pop ds
-    mov byte [vx_one], 0
-    mov al, [vx_bpp]
+    xor ax, ax
     cmp cl, 1
     jne .full
-    mov byte [vx_one], 1
-    mov al, 1
+    inc ax                      ; the one-plane arm: [vx_one] = 1, scale 1
+    mov [vx_one], al
+    jmp short .sc
 .full:
-    xor ah, ah
+    mov [vx_one], al            ; full depth: [vx_one] = 0, scale the bpp
+    mov al, [vx_bpp]
+.sc:
     mov [vx_sc1], ax
     mov ax, [vx_x1]             ; the clipped x1, on the grid (a clip to 0 is)
     clc
@@ -1478,9 +2148,8 @@ vxp_fontchar:
     mov ax, cx
     mov bx, dx
 .row:
-    push ax                     ; (vx_addr keeps BX and CX)
+    push ax                     ; x, for the next row (vx_addr keeps BX, CX)
     call vx_addr
-    pop ax
     push ds
     mov ds, [vx_fseg]
     mov si, [cs:vx_glyph]
@@ -1492,15 +2161,14 @@ vxp_fontchar:
 .px:
     shl dl, 1
     jnc .skip
-    push ax
-    mov al, [vx_ink+1]
+    mov al, [vx_ink+1]          ; (AL is free: the row's x is on the stack)
     call vx_px
-    pop ax
     jmp short .n
 .skip:
     call vx_skip
 .n:
     loop .px
+    pop ax
     inc bx
     dec byte [vx_rows+1]
     jnz .row
@@ -1516,27 +2184,25 @@ vxp_fontchar:
 ;           right edge (SPEC.md 25). y is already clipped by the kernel
 ; -----------------------------------------------------------------------------
 vxp_icon:
-    push es                     ; the kernel's cells through ES, so DS stays
-    mov es, [vx_kseg]           ; ours for the stores
-    mov si, [vx_p_icog]
-    mov ax, [es:si]             ; ico_ww
-    mov [vx_iww], ax
-    mov ax, [es:si+4]           ; ico_rows
-    mov [vx_irows], ax
-    mov si, [vx_p_icoxy]
-    mov ax, [es:si]             ; ico_x
-    mov [vx_ix], ax
-    mov ax, [es:si+2]           ; ico_y
-    mov [vx_iy], ax
-    mov si, [vx_p_icop]
-    mov ax, [es:si]             ; ico_maskp
-    mov [vx_ip], ax
-    mov ax, [es:si+2]           ; ico_datap
-    mov [vx_ip2], ax
-    mov si, [vx_p_icoc]
-    mov ax, [es:si]             ; c1, c2
+    push ds                     ; the kernel's cells copied with `movsw` into
+    pop es                      ; vx_iww..vx_ip2 in their order (ES = ours,
+    mov di, vx_iww              ; DS the kernel's, the pointers through CS;
+    mov ds, [vx_kseg]           ; DF is clear on every body's entry)
+    mov si, [cs:vx_p_icog]
+    movsw                       ; ico_ww
+    lodsw
+    movsw                       ; ico_rows (past the word between)
+    mov si, [cs:vx_p_icoxy]
+    movsw                       ; ico_x
+    movsw                       ; ico_y
+    mov si, [cs:vx_p_icop]
+    movsw                       ; ico_maskp
+    movsw                       ; ico_datap
+    mov si, [cs:vx_p_icoc]
+    lodsw                       ; c1, c2
+    push es
+    pop ds                      ; DS = ours again
     mov [vx_ink], ax
-    pop es
     cmp word [vx_irows], 0
     je .out
     mov al, [vx_ink]
@@ -1642,6 +2308,12 @@ vx_curcell:
     mov si, [cs:vx_p_curhot]
     sub ax, [si]
     sub bx, [si+2]
+    mov si, [cs:vx_p_org]       ; cur_drawn is VIRTUAL: the packed display is
+    sub ax, [si]                ; display 1 of a Hercules primary at (720,
+    sub bx, [si+2]              ; MBAR_H) or (0, 348) - SPEC.md 120.22 - and
+                                ; (0, 0) everywhere else. The ISR made this
+                                ; display current, so [vid_ox] is its origin
+                                ; (the kernel's cur_geom subtracts the same)
     mov si, [cs:vx_p_curtab]
     mov si, [si]                ; -> the white table (the black one 12 past)
     pop ds
@@ -1654,8 +2326,6 @@ vx_curcell:
     jns .y
     xor bx, bx
 .y:
-    mov [vx_cx], ax
-    mov [vx_cy], bx
     mov cx, [vx_x]
     sub cx, ax                  ; columns left of the right edge
     jle .none
@@ -1663,16 +2333,18 @@ vx_curcell:
     jbe .w
     mov cx, CUR_GW
 .w:
-    mov [vx_cw], cx
-    mov cx, [vx_y]
-    sub cx, bx
+    mov dx, [vx_y]
+    sub dx, bx
     jle .none
-    cmp cx, CUR_GH
+    cmp dx, CUR_GH
     jbe .h
-    mov cx, CUR_GH
+    mov dx, CUR_GH
 .h:
-    mov [vx_ch], cx
-    clc
+    mov [vx_cx], ax             ; ...stored only now, the four together: they
+    mov [vx_cy], bx             ; are ALSO the save-under's cell (vx_currest),
+    mov [vx_cw], cx             ; which a cell wholly off the display leaves
+    mov [vx_ch], dx             ; alone (size pass vsp1: vx_cursave copied the
+    clc                         ; four into a second set of words)
     ret
 .none:
     stc
@@ -1691,7 +2363,7 @@ vx_cursave:
     push ds
     mov ax, es
     mov ds, ax                  ; DS:SI = VRAM
-    mov es, [cs:vx_dsel]
+    VXOURS es, ax
     mov di, [es:vx_buf]         ; ES:DI = our buffer
     mov cx, [es:vx_cw]
     cmp byte [cs:vx_bpp], 8
@@ -1712,28 +2384,20 @@ vx_cursave:
     inc bx
     dec dx
     jnz .row
-    mov byte [vx_cursaved], 1
-    mov ax, [vx_cx]
-    mov [vx_scx], ax
-    mov ax, [vx_cy]
-    mov [vx_scy], ax
-    mov ax, [vx_cw]
-    mov [vx_scw], ax
-    mov ax, [vx_ch]
-    mov [vx_sch], ax
-    ret
+    mov byte [vx_cursaved], 1   ; (the cell stays in vx_cx..vx_ch, which only
+    ret                         ; the next cell to go down overwrites)
 
 vx_currest:
     mov si, vx_cursave_b
-    mov bx, [vx_scy]
-    mov dx, [vx_sch]
+    mov bx, [vx_cy]
+    mov dx, [vx_ch]
 .row:
-    mov ax, [vx_scx]
+    mov ax, [vx_cx]
     push dx                     ; (vx_addr keeps BX)
     push si
     call vx_addr                ; ES:DI = VRAM
     pop si
-    mov cx, [vx_scw]
+    mov cx, [vx_cw]
     cmp byte [vx_bpp], 8
     jne .w
 .b:
@@ -1804,9 +2468,30 @@ vxp_setmode:
     call vx_int10
     mov word [vx_win], 0xFFFF
     mov byte [vx_cursaved], 0
+%ifdef PKG_MEGA
+    mov byte [vx_moded], 1
+    call vx_bkchk               ; the new mode's GR0B (120.20): protected mode
+                                ; only, and only on an identified Cirrus
+%endif
+                                ; ...and fall into VXV_DAC16's body
+
+; -----------------------------------------------------------------------------
+; vx_dac16v - VXV_DAC16 (SPEC.md 120.15): load DAC 0..15 with the desktop's
+;             sixteen (vx_dac16) at 8bpp; nothing at 15/16bpp, which have no
+;             DAC in their path. Force Color's live half had just loaded the
+;             EGA table over them. Preserves every register; CF = 0 always.
+;             Ports only - nothing is stored, so it is as good in kern_mega's
+;             protected mode as in real mode
+; -----------------------------------------------------------------------------
+vx_dac16v:
     cmp byte [vx_depth], 8
     jne .out
+    push ax
+    push cx
+    push dx
+    push si
     pushf
+    cld
     cli
     mov dx, 0x3C8
     xor al, al
@@ -1819,6 +2504,10 @@ vxp_setmode:
     out dx, al
     loop .d
     popf
+    pop si
+    pop dx
+    pop cx
+    pop ax
 .out:
     clc
     ret
@@ -1991,7 +2680,23 @@ vxp_blitd:
 .cb:
     push ds
     mov ds, [bp+F_ES]           ; DS:SI = the source row
+    cmp byte [cs:vx_depth], 15
+    je .r15
     call vx_rowcopy             ; one rep to the edge, the next window, the rest
+    jmp short .rdone
+.r15:                           ; a 15bpp mode: the package's 565 -> 555 (120.11.3)
+    shr cx, 1                   ; pixels
+.p15:
+    lodsw
+    mov dx, ax
+    shr ax, 1
+    and ax, 0x7FE0              ; red and green one bit down...
+    and dx, 0x001F              ; ...blue where it was
+    or ax, dx
+    stosw
+    VXW
+    loop .p15
+.rdone:
     pop ds
     mov ax, [vx_bstride]
     add [vx_bsrc], ax
@@ -2037,6 +2742,95 @@ vxp_blitd:
     ret
 .refuse:
     stc
+    ret
+
+; -----------------------------------------------------------------------------
+; VX_BLITP - gfx_blitp (SPEC.md 120.11.2): a block of PLANES, drawn as packed
+;            pixels. AX = x (any: a region piece's left edge is a mask), BX =
+;            y (signed), CX = pixels a row, DX = rows, ES:SI = plane 0's byte
+;            for the first row at the byte column x is in (bit 7 of it is
+;            pixel x AND NOT 7), DI = the plane step, BP (the caller's) = the
+;            row stride within a plane. The kernel has answered every guard
+;            and the probe; the block is on the display in x, and a row whose
+;            y is not is skipped. A pixel's colour index is p0 | p1<<1 |
+;            p2<<2 | p3<<3, vx_px's own - the same index VX_BLIT4's nibble is
+; -----------------------------------------------------------------------------
+vxp_blitp:
+    cld
+    mov [vx_bx0], ax
+    mov [vx_bpstep], di
+    mov [vx_bsrc], si
+    mov [vx_rows], dx
+    mov [vx_w], cx
+    mov [vx_by], bx
+    and al, 7
+    mov [vx_bph], al            ; the left mask: bits of the first byte to skip
+    mov ax, [bp]                ; the CALLER's BP: the plane row stride
+    mov [vx_bstride], ax
+.row:
+    mov bx, [vx_by]
+    cmp bx, [vx_y]
+    jae .next                   ; off the display (UNSIGNED: above it too)
+    mov ax, [vx_bx0]
+    call vx_addr                ; ES:DI = (x, y)
+    mov si, [vx_bsrc]
+    mov cx, [vx_w]
+    push ds
+    mov ds, [bp+F_ES]           ; DS:SI = plane 0, the row's first byte
+    call .load
+    mov ah, 8
+    mov al, [cs:vx_bph]
+    or al, al
+    jz .px
+    sub ah, al                  ; bits left of the first byte
+.sh:
+    shl dl, 1                   ; ...the masked ones shifted out unseen
+    shl dh, 1
+    shl bl, 1
+    shl bh, 1
+    dec al
+    jnz .sh
+.px:
+    xor al, al
+    shl bh, 1
+    rcl al, 1
+    shl bl, 1
+    rcl al, 1
+    shl dh, 1
+    rcl al, 1
+    shl dl, 1
+    rcl al, 1                   ; AL = p3 p2 p1 p0
+    call vx_px                  ; (AX kept)
+    dec cx
+    jz .rdone
+    dec ah
+    jnz .px
+    call .load                  ; the next byte column
+    mov ah, 8
+    jmp short .px
+.rdone:
+    pop ds
+.next:
+    mov ax, [vx_bstride]
+    add [vx_bsrc], ax
+    inc word [vx_by]
+    dec word [vx_rows]
+    jnz .row
+    clc
+    ret
+.load:                          ; DL, DH, BL, BH = the four planes' byte at
+    push si                     ; DS:SI; SI on to the next column. Clobbers AL
+    mov bx, [cs:vx_bpstep]
+    mov dl, [si]
+    add si, bx
+    mov dh, [si]
+    add si, bx
+    mov al, [si]
+    add si, bx
+    mov bh, [si]
+    mov bl, al
+    pop si
+    inc si
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2179,7 +2973,7 @@ vxp_scroll:
     push ds
     mov ax, es
     mov ds, ax                  ; DS:SI = VRAM
-    mov es, [cs:vx_dsel]
+    VXOURS es, ax
     mov di, vx_rowbuf           ; ES:DI = the bounce
     mov cx, [cs:vx_w]
     cmp byte [cs:vx_bpp], 8
@@ -2297,8 +3091,7 @@ vxp_fontrun:
     add bx, bx                  ; own lookup, once a run
     mov di, [vx_pal16+bx]
     mov [vx_fw], di
-    mov bl, ah
-    xor bh, bh
+    mov bl, ah                  ; (BH is still 0: AL is a colour, under 128)
     add bx, bx
     mov di, [vx_pal16+bx]
     mov [vx_bw], di
@@ -2418,20 +3211,35 @@ vx_dac16:
 ; =============================================================================
 vx_tab:                         ; the attach answer (VXS_*)
     dw vx_prim                  ; VXS_ENT
-    db 8                        ; VXS_BPP
+vx_bpp:                         ; what the kernel is told: 8 or 16 - THE
+    db 8                        ; VXS_BPP the attach answers with, one byte
     db 0
-    dw 0                        ; VXS_X
-    dw 0                        ; VXS_Y
+vx_x:                           ; the chosen mode's geometry - VXS_X and VXS_Y,
+    dw 0                        ; the same words the attach answers with
+vx_y:                           ; (vx_publish wrote both copies alike until
+    dw 0                        ; size pass vsp1)
     dw 0                        ; VXS_MODE
-%if $ - vx_tab != VXS_SIZE
+%if $ - vx_tab != VXS_SIZE || vx_bpp - vx_tab != VXS_BPP || vx_x - vx_tab != VXS_X || vx_y - vx_tab != VXS_Y
   %error "vx_tab has drifted from vxabi.inc's VXS_* layout"
 %endif
 
 vx_win      dw 0xFFFF           ; the window 4F05h last set (none)
-vx_bpp      db 8                ; what the kernel is told: 8 or 16
 vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
-vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm)
+vx_split    db 0                ; 1: a split-window card (120.11.1): every
+                                ; switch sets window A, then window B
+%ifdef PKG_MEGA
+vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
+                                ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
+vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus,
+                                ; 2 Trident, 3 S3, 4 Tseng ET4000/W32, 5 Mach64
+vx_bsh      db 0                ; the Cirrus's GR09 shift for a window (signed)
+vx_bkw      dw 0                ; the proven chip's window writer and reader
+vx_bkr      dw 0                ; (vx_bkchk, from vx_chtab)
+vx_crtp     dw 0                ; the CRTC's index port: 3D4h, or 3B4h
+vx_bkt      dw 0                ; vx_bkone's window
+vx_moded    db 0                ; 1 once vxp_setmode has entered a VBE mode
+%endif
 vx_onstk    db 0                ; 1: an int 10h is out on our stack (vx_int10)
 vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
                                 ; probes, vx_stkend after it
@@ -2454,7 +3262,9 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
-VX_STK      equ 898
+VX_STK      equ 898             ; on both arms: the attach code alone is under
+                                ; it, 4F00h's buffer below the bounce (size pass
+                                ; vsp1 - kern_mega's arm was 898 + 230)
 vx_once:
 ; -----------------------------------------------------------------------------
 ; vx_attach - DRVV_ATTACH: is there a VBE, and which of its modes is ours?
@@ -2493,6 +3303,13 @@ vx_attach:
     mov [vx_vver], ax           ; zeroed buffer
     mov ax, [si+VI_MEM]
     mov [vx_vmem], ax
+    cld                         ; (vx_ident's scan, and the copy below)
+%ifdef PKG_MEGA
+%ifndef VXNOBANK
+    call vx_ident               ; which chip, if one whose bank register is
+                                ; known (120.20); only protected mode uses it
+%endif
+%endif
 
     ; --- copy the mode list OUT before any 4F01h can overwrite it ------------
     ; (a 1.x BIOS may point it inside the very buffer just filled)
@@ -2500,7 +3317,6 @@ vx_attach:
     lds si, [si+VI_MODES]       ; DS:SI = the BIOS's list
     mov di, vx_list             ; ES:DI = our copy (ES = CS)
     mov cx, VX_LISTMAX
-    cld
 .lcopy:
     lodsw
     stosw
@@ -2552,10 +3368,22 @@ vx_offer:
     and al, 0x19                ; supported, colour, graphics
     cmp al, 0x19
     jne .no
+    xor bx, bx                  ; BL = 1: the split pair (120.11.1)
     mov al, [vx_minfo+MI_WINA]
-    and al, 0x05                ; window A exists and is writable
-    cmp al, 0x05
+    and al, 0x07                ; window A exists, is READABLE and writable:
+    cmp al, 0x07                ; every read body reads through it (SPEC.md
+    je .wina                    ; 120.11.1) - or A writes and B, at the SAME
+    cmp al, 0x05                ; segment, reads: both are banked together
     jne .no
+    mov al, [vx_minfo+MI_WINB]
+    and al, 0x03
+    cmp al, 0x03
+    jne .no
+    mov ax, [vx_minfo+MI_SEGB]
+    cmp ax, [vx_minfo+MI_SEGA]
+    jne .no
+    inc bx
+.wina:
     cmp word [vx_minfo+MI_SEGA], VX_WSEG
     jne .no
     cmp word [vx_minfo+MI_WSIZE], 64
@@ -2586,13 +3414,13 @@ vx_offer:
     cmp ax, 0x0610
     jne .no
 .depthok:
-    mov dx, [vx_minfo+MI_XRES]  ; DX = the bytes a row needs (AL = the depth)
-    cmp al, 8
+    cmp al, 8                   ; (AL = the depth)
+    mov ax, [vx_minfo+MI_XRES]
+    mov dx, ax                  ; DX = the bytes a row needs
     je .bpsl8
     add dx, dx                  ; two bytes a pixel
 .bpsl8:
     ; the geometry
-    mov ax, [vx_minfo+MI_XRES]
     test al, 7
     jnz .no                     ; a multiple of 8 (SPEC.md 11.94)
     sub ax, VX_XMIN
@@ -2627,23 +3455,205 @@ vx_offer:
     movsw                       ; VM_GSIZE, VM_GPOS
     movsw                       ; VM_BSIZE, VM_BPOS
     inc byte [vx_nmodes]
+    or [vx_split], bl           ; (BL: the pair, above)
     ret
+
+%ifdef PKG_MEGA
+%ifndef VXNOBANK
+; -----------------------------------------------------------------------------
+; vx_ident - which chip is this? (SPEC.md 120.20) By the chip's own ID, in real
+;            mode, before any mode is set, the families in this order and the
+;            first to answer wins. Leaves [vx_chip]: 1 = Cirrus Logic
+;            GD542x/543x (SR6 takes 12h, CRTC 27h's ID in 88h..BCh); 2 =
+;            Trident TVGA 9000/8900CL-D, TGUI (SR0Bh reads 23h, 33h, 93h, D3h
+;            or E3h); 3 = S3 86C801/805/928 (CRTC 30h, behind the 38h/39h
+;            unlock, reads 90h..AFh); 4 = Tseng ET4000/W32 (3CDh takes every
+;            value written and 3CBh's bits 0 and 4 do); 5 = ATI Mach64GX
+;            (CONFIG_CHIP_ID, port 6EECh, reads D7h). Every register and
+;            index it touched is put back as found
+; clobbers: DI (vx_attach loads it after)
+; -----------------------------------------------------------------------------
+vx_ident:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov dx, VX_SR_IX
+    in al, dx
+    mov ch, al                  ; CH = SR's index
+    mov al, 6
+    out dx, al
+    inc dx
+    in al, dx
+    mov cl, al                  ; CL = SR6 as found
+    mov al, 0x12
+    out dx, al
+    in al, dx
+    cmp al, 0x12                ; a Cirrus keeps the unlock; no other VGA does
+    jne .notcl
+    mov dx, 0x03CC
+    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
+    mov dx, 0x03D4
+    test al, 1
+    jnz .crt
+    mov dl, 0xB4
+.crt:
+    in al, dx
+    mov bh, al                  ; BH = the CRTC index as found
+    mov al, VX_CRT_ID
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al                  ; BL = the ID byte
+    dec dx
+    mov al, bh
+    out dx, al
+    and bl, 0xFC
+    sub bl, 0x88
+    cmp bl, 0xBC - 0x88 + 1     ; GD5420 (88h) .. GD5446 (B8h) and the gaps
+    jae .notcl
+    mov byte [vx_chip], 1
+.notcl:
+    mov dx, VX_SR_IX + 1
+    mov al, cl
+    out dx, al                  ; SR6 back (0Fh locks again)
+    dec dx
+    mov al, ch
+    out dx, al
+    cmp byte [vx_chip], 0
+    jne .out
+    mov al, VX_SR_VER           ; Trident: a write to 0Bh selects the old
+    out dx, al                  ; definitions, a read gives the ID (and the new)
+    inc dx
+    xor al, al
+    out dx, al
+    in al, dx
+    mov bl, al
+    dec dx
+    mov al, ch
+    out dx, al
+    mov al, bl                  ; the five Trident IDs (ES = ours: attach's)
+    mov di, vx_tvids
+    mov cx, 5
+    repne scasb
+    mov al, 2
+    je .tv
+    mov dx, 0x03CC              ; S3: unlock, read CRTC 30h, put 38h/39h back
+    in al, dx
+    mov dx, 0x03D4
+    test al, 1
+    jnz .s3
+    mov dl, 0xB4
+.s3:
+    in al, dx
+    mov ch, al                  ; CH = the CRTC index as found
+    mov al, 0x38
+    out dx, al
+    inc dx
+    in al, dx
+    mov cl, al                  ; CL = CRTC 38h as found
+    dec dx
+    mov al, 0x39
+    out dx, al
+    inc dx
+    in al, dx
+    mov bh, al                  ; BH = CRTC 39h as found
+    dec dx
+    mov ax, 0x4838
+    out dx, ax
+    mov ax, 0xA539
+    out dx, ax
+    mov al, 0x30
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al                  ; BL = the chip ID
+    dec dx
+    mov al, 0x39
+    mov ah, bh
+    out dx, ax
+    mov al, 0x38
+    mov ah, cl
+    out dx, ax
+    mov al, ch
+    out dx, al
+    mov al, 3
+    cmp bl, 0x90
+    jb .more
+    cmp bl, 0xB0
+    jae .more
+.tv:
+    mov [vx_chip], al
+    jmp short .out
+.more:                          ; Tseng ET4000/W32: the segment select registers
+    mov dx, 0x03CD              ; are plain read/write bytes (3CDh, and 3CBh's
+    in al, dx                   ; bits 0 and 4), which no other VGA here has
+    mov bl, al                  ; BL = 3CDh as found
+    mov dl, 0xCB
+    in al, dx
+    mov bh, al                  ; BH = 3CBh as found
+    xor cx, cx                  ; CH accumulates every difference
+    mov al, 0x11
+    out dx, al
+    in al, dx
+    and al, 0x11
+    xor al, 0x11
+    or ch, al
+    mov al, 0
+    out dx, al
+    in al, dx
+    and al, 0x11
+    or ch, al
+    mov al, bh
+    out dx, al                  ; 3CBh back
+    mov dl, 0xCD
+    mov al, 0x55
+    out dx, al
+    in al, dx
+    xor al, 0x55
+    or ch, al
+    mov al, 0xAA
+    out dx, al
+    in al, dx
+    xor al, 0xAA
+    or ch, al
+    mov al, bl
+    out dx, al                  ; 3CDh back
+    mov al, 4
+    or ch, ch
+    jz .tv
+    mov dx, 0x6EEC              ; ATI Mach64: CONFIG_CHIP_ID's low byte, D7h on
+    in al, dx                   ; the GX (I/O select 1Bh at the 2ECh base)
+    cmp al, 0xD7
+    jne .out
+    mov al, 5
+    jmp short .tv
+.out:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+vx_tvids    db 0x23, 0x33, 0x93, 0xD3, 0xE3
+%endif
+%endif
 
 vx_once_end:
 
     OS88_STATE
-vx_vbe      times 512 db 0      ; 4F00h's buffer while attach runs (above)
             times VX_STK - ($ - vx_once) db 0
 vx_stkend:
 %if vx_stkend - vx_once != VX_STK || (VX_STK & 1)
-  %error "vx_once's code and vx_vbe outgrew VX_STK"
+  %error "vx_once's code outgrew VX_STK"
 %endif
 vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
 vx_osp      dw 0
 vx_ofl      dw 0
+%ifdef PKG_MEGA
 vx_dsel     dw 0                ; OUR data segment, banked by vx_prim on every
                                 ; entry: a body whose DS is the window or the
                                 ; kernel stores through it, never through CS
+%endif
 vx_kseg     dw 0                ; the kernel's segment, from VXV_INIT
 ; the kernel's pointers, in VXB_* order from VXB_TABROW (vx_init copies them)
 vx_p_tabrow dw 0
@@ -2663,7 +3673,6 @@ vx_p_icog   dw 0
 vx_p_icop   dw 0
 vx_p_icoxy  dw 0
 vx_p_icoc   dw 0
-vx_p_kind   dw 0
 vx_p_pat    dw 0
 vx_p_blit   dw 0
 vx_p_b1     dw 0
@@ -2671,16 +3680,15 @@ vx_p_b1hm   dw 0
 vx_p_scroll dw 0
 vx_p_spans  dw 0
 vx_p_fontfg dw 0
-vx_p_cfgve  dw 0
 vx_p_kret   dw 0                ; a kernel `ret`: where a tail hook goes back
 vx_p_null   dw 0                ; ...and the kernel's draw-nothing entry
 vx_p_fontlim dw 0               ; font_last, font_span: the LIVE glyph bounds
+vx_p_org    dw 0                ; vid_ox, vid_oy: the current display's
+                                ; origin (SPEC.md 120.22)
 %if $ - vx_p_tabrow != VXB_SIZE - 2
   %error "the pointer bank has drifted from vxabi.inc's VXB_* layout"
 %endif
-vx_x        dw 0                ; the chosen mode's geometry
-vx_y        dw 0
-vx_bpsl     dw 0
+vx_bpsl     dw 0                ; the chosen mode's stride (X and Y: vx_tab)
 vx_depth    db 0                ; the mode's own depth: 8, 15 or 16 } ONE WORD:
 vx_wsh      db 0                ; ...and the window shift          } vx_publish
 %if vx_wsh != vx_depth + 1 || VM_WSH != VM_BPP + 1
@@ -2711,14 +3719,13 @@ vx_ix       dw 0
 vx_iy       dw 0
 vx_ip       dw 0
 vx_ip2      dw 0
+%if vx_irows != vx_iww + 2 || vx_ix != vx_irows + 2 || vx_iy != vx_ix + 2 || vx_ip != vx_iy + 2 || vx_ip2 != vx_ip + 2
+  %error "vxp_icon copies vx_iww..vx_ip2 with movsw, in this order"
+%endif
 vx_cx       dw 0
 vx_cy       dw 0
 vx_cw       dw 0
 vx_ch       dw 0
-vx_scx      dw 0
-vx_scy      dw 0
-vx_scw      dw 0
-vx_sch      dw 0
 vx_ctab     dw 0
 vx_x1       dw 0
 vx_bx0      dw 0                ; the S2 bodies' scratch
@@ -2726,8 +3733,10 @@ vx_bxs      dw 0
 vx_bsrc     dw 0
 vx_bstride  dw 0
 vx_bnb      dw 0
+vx_bpstep   dw 0                ; VX_BLITP's plane step,
+vx_by       dw 0                ; its row's y
+vx_bph      db 0                ; and its left mask: x AND 7
 vx_bmask    db 0
-vx_b1adp    db 0
 vx_b1hm     db 0
 vx_fspan    db 0                ; VX_FONTRUN's copy of [font_span]
 vx_sstep    dw 0
@@ -2742,7 +3751,25 @@ vx_modes    times VX_NMODES * VM_SIZE db 0
 vx_rowbuf   times 2048 db 0     ; one row at the widest and deepest mode, the
                                 ; scroll's bounce - and while attach runs,
 vx_minfo    equ vx_rowbuf       ; 4F01h's 256 bytes at its foot,
-vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once)
+vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once),
+vx_vbe      equ vx_rowbuf - 488 ; and 4F00h's 512 bytes UNDER the bounce, over
+                                ; the four buffers below it and the bounce's
+                                ; first 24 (size pass vsp1). Each is written
+                                ; before it is read and none is live while
+                                ; 4F00h answers: vx_patbuf (VX_PAT), vx_pal16
+                                ; (vx_mkpal, from vx_attok), vx_cursave_b (the
+                                ; arrow), vx_modes (vx_offer, after the list is
+                                ; copied out) and vx_minfo (4F01h, after it).
+                                ; The 4F00h buffer was the once region's tail,
+                                ; which kern_mega's arm then had to lengthen
+                                ; by 230 bytes for vx_ident; 4F00h keeps the
+                                ; bounce above vx_rowbuf + 24 for its stack
+%if vx_vbe != vx_patbuf || vx_pal16 != vx_patbuf + 8 || vx_cursave_b != vx_pal16 + 32 || vx_modes != vx_cursave_b + CUR_GW * CUR_GH * 2 || vx_rowbuf != vx_modes + VX_NMODES * VM_SIZE
+  %error "4F00h's buffer is vx_patbuf..vx_modes and the bounce's foot, in this order"
+%endif
+%if vx_vbe + 512 > vx_minfo + 256 || vx_vbe + 512 > vx_list
+  %error "4F00h's buffer must end under the list's copy (its source may lie in the buffer)"
+%endif
 %if (vx_list + (VX_LISTMAX + 1) * 2) - vx_rowbuf > 2048 - 1024
   %error "the probe's buffers leave the attach's int 10h too little of the bounce"
 %endif

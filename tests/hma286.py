@@ -50,6 +50,7 @@ import os88box      # noqa: E402
 import os88geom     # noqa: E402
 import os88mouse    # noqa: E402
 import os88sym      # noqa: E402
+import os88marty    # noqa: E402
 import os88ui       # noqa: E402
 import hmadrv       # noqa: E402
 import recorder     # noqa: E402
@@ -122,6 +123,25 @@ class BoxUI(os88ui.UI):
                         need=False) is not None:
             return True
         raise os88ui.UIError("timed out waiting for %s" % what)
+
+    def _ui_idle(self, lock=True):
+        """os88marty.ui_idle's five bytes, read one at a time: ui_task
+        asleep, no event queued, no wake pending, (the gfx lock free) and
+        the BIOS key ring empty"""
+        r = lambda n: self._byte(n)                             # noqa: E731
+        if self.m.read(self._S("sch_tasks") + os88marty.UI_T_STATE,
+                       1)[0] != os88marty.UI_ASLEEP:
+            return False
+        if r("evq_count") or r("sch_uiwake") or (lock and r("gfx_lock_flag")):
+            return False
+        kb = self.m.read(os88marty.BIOS_KBUF, 4)
+        return kb[0:2] == kb[2:4]
+
+    def _ui_done(self, what, cap=None, lock=True, **_kw):
+        """...and ui_done's wait on it, on 86Box's emulated clock; `cap`
+        bounds it quietly, as there"""
+        self.b.until(lambda: self._ui_idle(lock), what,
+                     guest_ms=int((cap or 10) * 1000), need=cap is None)
 
 
 def ui_for(b):

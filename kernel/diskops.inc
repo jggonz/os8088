@@ -36,6 +36,43 @@
 ; prompt is armed after `mod_need` succeeds and `fm_edit_end` drops the image
 ; when it ends. The strings it stages are resident, because they are data.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine DOP_CSEGK CSEG
+ %define CSEG
+%endif
+
+; KSEGD sreg, src, slot, door - KSEG for a src this image loads at several
+; sites: on kern_mega a near call to a DOOR of DISKOPS.DRV's own (compress.inc,
+; beside KSEG's helpers), which is `push ax / mov ax, src / call the helper /
+; pop ax` written once - three bytes a site where KSEG's .modl arm is eight or
+; nine; elsewhere KSEG itself, the same `mov`. The door keeps every register
+; but the one it loads, and FLAGS, as KSEG does (kern_mega size pass 3)
+%macro KSEGD 4
+%ifdef KERN_MEGA
+    call %4
+%else
+    KSEG %1, %2, %3
+%endif
+%endmacro
+
+; KSEGX sreg, slot - `KSEG sreg, ax, slot` where AX is DEAD after it: on
+; kern_mega the helper's call alone, without the site's `push ax`/`pop ax`
+; (the helper clobbers AX, kernel.asm's KSEG saves it for the site); `mov
+; sreg, ax` elsewhere. Only where the next use of AX writes it - each site
+; says what does (kern_mega size pass 3; msp2/modcsdo DEFERRED 3)
+%macro KSEGX 2
+%ifdef KERN_MEGA
+    call ksg_ %+ %1 %+ _ %+ %2
+%else
+    mov %1, ax
+%endif
+%endmacro
 
 ; --- the error codes, indexed into fm_clotab (files.inc) ---------------------
 CERR_IO      equ 1              ; unrecoverable read or write
@@ -305,7 +342,7 @@ clo_disp_x:
     cmp dl, CLV_FREE            ; clo_start refuses a busy [clo_seg] as it
     ja .ladder                  ; always has
     push es
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     cmp byte [es:CL_STEP], CLS_JOIN
     pop es
     jne .ladder
@@ -391,7 +428,7 @@ clo_start:
     jc .fail                    ; live and ES = it
     pop ax
     push ax
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov [es:CL_MOK], ah         ; the caller's answer to "did it mount?", in
                                 ; the block rather than in a register: clo_geom
                                 ; is four pushes deep by the time it wants it
@@ -519,8 +556,8 @@ clo_plan:
     mov ax, 640
 .try:
     mov di, ax                  ; DI = what we are asking for
-    mov bx, MEM_K_CLONE
-    call COLD_SEG:mmf_mem_claim ; DX = the base segment
+    mov bx, MEM_K_CLONE         ; CONVENTIONAL (SPEC.md 50.6.14): clo_kpara
+    call COLD_SEG:mmf_mem_claim_lo ; DX = the base segment
     jnc .got
     mov ax, di
     shr ax, 1                   ; ...and half of it, down to the floor
@@ -1397,7 +1434,7 @@ clo_key:
     push si
     push di
     push es
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     cmp al, 27
     je .stop                    ; Esc, at every step and answered first
     mov dl, [es:CL_STEP]        ; the step, COUNTED DOWN: DL is dead past the
@@ -1602,7 +1639,7 @@ clo_saved:
     push di
     push es
     call clo_fnget              ; the box's answer, where the file API reads it
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov byte [es:CL_END], 1     ; the TARGET is a file. CL_FOFF is still
                                 ; clo_plan's zero: only clo_imgrun moves it,
                                 ; and every way out of that ends the claim
@@ -1675,7 +1712,7 @@ clo_wimg:
     jc .fail                    ; claim and [clo_seg] live
     pop ax
     push ax
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov ah, al
     mov [es:CL_SRC], ax         ; ...both, so clo_free and the verdict have a
     mov byte [es:CL_END], 2     ; volume to name either way
@@ -1921,12 +1958,12 @@ clo_imgrun:
 %ifdef FPG_PARK
     call clo_opgo               ; ONE bar for the whole image, both ends
 %endif
+%ifdef OS88_FAT32
+    mov ax, [es:CL_FCLUH]       ; BX:[dsk_ch], the high word through AX
+    mov [dsk_ch], ax            ; before AL: dsk_goto reads no AH (kern_mega
+%endif                          ; size pass 3)
     mov al, [es:CL_FDRV]        ; STAND WHERE THE FILE IS, once, before
     mov bx, [es:CL_FCLUS]       ; anything reads or writes it. Free when the
-%ifdef OS88_FAT32
-    push word [es:CL_FCLUH]     ; BX:[dsk_ch]
-    pop word [dsk_ch]
-%endif
     call COLD_SEG:dskf_dsk_goto ; volume has not moved - dsk_goto re-aims
     jc .badgo                   ; [dsk_cwd] and returns - and a real remount
                                 ; when it has, which is what makes the global
@@ -2828,13 +2865,14 @@ clo_x5:
     ret
 
 clo_cat:
-    mov al, [cs:si]
-    inc si
+    cld
+.c:
+    cs lodsb
     mov [di], al
     or al, al
     jz .done
     inc di
-    jmp short clo_cat
+    jmp short .c
 .done:
     ret
 
@@ -3118,14 +3156,26 @@ clo_unmnt:
                                 ; DESK_SVZ, which is DVOL_MAX, and FS_DRV is a
                                 ; volume; the range test here was a third)             ; BX = its row, ZF = 1 if it is an image's
     jne .not
+%ifdef KERN_MEGA
+    push ds                     ; ES = the kernel's DS, FIRST on kern_mega,
+    pop es                      ; so that one run holds both stores
+    CSDO_ON
+    mov [CSEG clo_mvol], al
+    mov ax, [es:bx+IMG_DVSEG]
+    mov [CSEG clo_mseg], ax
+    CSDO_OFF
+%else
     CSDO mov [CSEG clo_mvol], al
     mov ax, [bx+IMG_DVSEG]
     CSDO mov [CSEG clo_mseg], ax
+%endif
     mov [mem_pinimg], ax        ; held across clo_mhost's disk calls, which
                                 ; can claim (NO-PINNING-PLAN K2); clo_mfree
                                 ; lets go
+%ifndef KERN_MEGA
     push ds
     pop es                      ; ES = the kernel's DS...
+%endif
     mov si, IMG_M_NAME
     mov di, clo_fnbuf
     mov cx, 13
@@ -3257,7 +3307,7 @@ clo_mount:
     mov bx, MEM_K_IMG
 %ifdef KERN_MEGA
     CLO_KCALL mem_claim_x       ; ...on kern_mega ABOVE 1MB in protected mode
-%else                           ; (mem_hitag, KERN-MEGA-PLAN 14.121), every
+%else                           ; (SPEC.md 50.6.14, KERN-MEGA-PLAN 14.121), every
     CLO_KCALL mem_claim_hi_x    ; DX = the claim, top-down, pinned until .marked
 %endif                          ; use being a segment load
     pop di                      ; DI = the attribute word
@@ -3449,7 +3499,12 @@ clo_mruns:
 .done:                          ; CF = 0, off the `jae`
     mov [es:di], si             ; the sentinel
     mov [es:IMG_END], di
-    ret
+clo_mhret:                      ; clo_mhost's refusal returns through here: a
+    ret                         ; `jc` FORWARD over its two instructions was
+                                ; `72 08`, kern_emu's COLD_SEG (0872h) three
+                                ; bytes after a far call's 9Ah, and mod_cfix's
+                                ; scan would have re-pointed it (os88rom's
+                                ; proof refuses that build, MOVABLE-COLD-PLAN 4)
 
 ; clo_mhost - the image's HOST current again, and the file's entry staged.
 ; out: CF as dskw_stat answered, BX = the file's first cluster (its output),
@@ -3460,10 +3515,9 @@ clo_mhost:
     mov al, [es:0]
     mov bx, [es:IMG_M_DIR]
     call COLD_SEG:dskf_dsk_goto
-    jc .out
+    jc clo_mhret
     mov si, clo_fnbuf
     call COLD_SEG:dwf_dskw_stat
-.out:
     ret
 
 ; clo_mstore - the staged entry back to its sector, and the caches told
@@ -3625,3 +3679,6 @@ clo_drop:
                                 ; or to kernel.asm's far thunks.
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DOP_CSEGK        ; override)
+%endif

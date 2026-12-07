@@ -282,8 +282,9 @@ zi_flush:
 ; rules and 0/15 dither, the About card - UNTIL a story asks for a colour
 ; ([zw_tint], sticky until the next story) or it is v6, whose pictures and
 ; per-window colours are anything. Without the claim the window's four-plane
-; cache on VGA is 558/8 x 377 x 4 = ~105KB, past wm_su_kb's 64,512, and the
-; promise would buy nothing there; with it, one plane, ~26KB.
+; cache on VGA is 558/8 x 377 x 4 = ~105KB - refused outright while the cache
+; stopped at 64,512 bytes, banked in two 64KB bands since SPEC.md 11.96.19 -
+; and with it, one plane, ~26KB: a quarter of the heap and of the blit.
 ;=============================================================================
 
 ; -----------------------------------------------------------------------------

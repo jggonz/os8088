@@ -135,12 +135,16 @@ def wide_preview_bad(ui, want):
     group, cpw_wal.inc's cpl_geo) that are not `want`'s colour tile laid 1:1
     from the screen's own corner. The miniature menu bar (rows 0..5) and
     window (rows 18..53, x 24..71, cpl_wtab) are left out. An import is no
-    gallery card, so before the live slot the screen was None's dither."""
+    gallery card, so before the live slot the screen was None's dither.
+    The Preview group's left is L + 302 = 431 (CPL_PXL) since the gallery
+    went 8px wider to put its cards' labels on a byte (aa5e2ff1e); this read
+    423, 4px left of the monitor, and failed ~2,600 px of a correct one."""
     w = wallui.panel_win(ui)
     cw = w.w - 2
     sty = 375 if cw < 700 else 487
     gb = sty - 85
-    mx = 423 + (cw - 543) // 2
+    pxl = 129 + 302                     # L + 302, the Preview group's left
+    mx = pxl + (cw - (pxl - 1 + 9 + 112)) // 2
     my = 64 + (gb - 170) // 2
     ox, oy = w.content[:2]      # cw_wm_content's top left (cpw_org)
     sx, sy = ox + mx + 8, oy + my + 8

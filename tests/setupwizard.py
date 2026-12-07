@@ -17,6 +17,7 @@ sys.path.insert(0, "tools")
 import instdeep
 import instwiz
 import os88build
+instwiz.SYM = instwiz.symmap(setup=True)   # the Setup disks' edition (117.11.6)
 import os88geom
 import os88lz
 import os88setupcat

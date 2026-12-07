@@ -401,6 +401,8 @@ _MIRROR = {
     # stops at EGA there. The three VESA rows (tests/vesa.py, vesa8.py,
     # vesacp.py) wait on [vid_kind] reaching it
     "VID_VESA": ("kernel/viddet.inc", {"big": 4}),
+    # ...and the MCGA's mode 11h (SPEC.md 39.35), kern_big only too
+    "VID_MCGA": ("kernel/viddet.inc", {"big": 5}),
 
     # --- found by the unmirrored() audit, not by anyone noticing -------------
     #

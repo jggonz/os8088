@@ -280,6 +280,26 @@ def close_panel(m, mo, S, settle, card=None):
                 "SYSTEM.CFG to be written ([cp_wdirty] still set)", 30.0)
 
 
+def dock_show(m, mo, S, settle):
+    """Turn the Dock's auto-hide OFF (SPEC.md 30.6) through the Control
+    Panel's Dock page, if it is on, and write SYSTEM.CFG as a user's close
+    does. CGA's fresh settings hide the Dock and give the band back; a row
+    whose question is the Dock's (a frame reaching it, a layout that must
+    stay above it) poses it with the visible bottom Dock a CGA user can
+    still choose. The row's toggle is dockpos.CPK_AY, the same click
+    dockpos's CGA leg makes. Answers True when it changed anything."""
+    if not m.read(S("dock_cfg"), 1)[0] & 4:             # DOCK_F_AUTO
+        return False
+    import dockpos
+    open_panel(m, mo, S, settle, page=CP_IDOCK)
+    os88marty.ui_done(m)
+    dockpos.click_row(m, mo, dockpos.CPK_AY)            # visible bottom
+    os88marty.until(m, lambda _: not m.read(S("dock_cfg"), 1)[0] & 4,
+                    "the Dock to stop hiding", guest=10.0)
+    close_panel(m, mo, S, settle)
+    return True
+
+
 def _rowh():
     """ctrl.inc's CPV_ROWH for THIS build (16, or 12 under VID_EXT)."""
     try:
@@ -316,7 +336,7 @@ def adapter_kind(avail, slot):
     row, like the user's eye does; the guest word is in the other space.
     """
     n = 0
-    for kind in range(5):               # VGA / HERC / CGA / EGA / VESA
+    for kind in range(6):               # VGA / HERC / CGA / EGA / VESA / MCGA
         if avail & (1 << kind):
             if n == slot:
                 return kind
@@ -438,6 +458,49 @@ def _ui(m, mo, card, S=None):
         m._os88ui = u
     u.card = card
     return u
+
+
+def raise_covered(m, mo, S, slot):
+    """Bring window `slot` to the front when NO pixel of it is on the glass.
+
+    The `uncovered()` helpers the *move rows carry click a point of the
+    window that nothing above it covers, and give up when there is none.
+    On CGA there usually is none now: SPEC.md 11.95 opens a resizable
+    window at the whole desktop band there, so the second package a row
+    opens buries the Disk window it was opened from. os88ui's raise_window
+    already knows the way back - the window's dock tile, opening the
+    auto-hidden CGA Dock first (SPEC.md 30.6) - and CONFIRMS the raise from
+    wm_zord, so this is a guest-state wait and not a settle.
+    """
+    u = _ui(m, mo, None, S)
+    if u is None:
+        raise RuntimeError("window slot %d is wholly covered, and this "
+                           "driver has no os88ui to reach its dock tile" % slot)
+    u.raise_window(slot)
+    # ...and the Dock that raise opened goes away again before the caller
+    # looks: CGA's slides off on its own clock over the bottom of whatever
+    # the row is about to capture (paintmove's repaint, heapscrl's bar)
+    u.dock_hide()
+
+
+def unzoom(m, mo, S, slot, card=None, span=None):
+    """Take window `slot` out of SPEC.md 11.95's STANDARD state if it is in it.
+
+    On a 200-line CGA display a resizable window OPENS zoomed to the whole
+    desktop band, so a row that then drags, grows or parks it is handling a
+    window as wide as the display and the arithmetic it was written for (a
+    reference position clear of a seam, room to grow) is gone. A title-bar
+    double-click restores the smaller rectangle, which is what the guide
+    tells a CGA user to do; os88ui confirms the record shrank. A window that
+    does not span its display's width is left exactly as it is. `span` is
+    that width: [vid_w] by default, and a row on an EXTENDED desktop passes
+    its own display's, [vid_w] there being the whole virtual width."""
+    u = _ui(m, mo, card, S)
+    if u is None:
+        return
+    w = [o for o in u.windows() if o.i == slot][0]
+    if (w.x == 0 and w.w >= span) if span else u.spans(w):
+        u.unzoom(w)
 
 
 def open_drive(m, mo, S, settle, letter="B", card=None, paint=False):

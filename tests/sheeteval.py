@@ -256,7 +256,7 @@ def main():
         mo = Mouse(marty=m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*SF.APPS_FOLDER)
+        SF.open_apps(m, mo)
         M.settle(m)
         SF.open_shin(m, mo)
         M.settle(m, limit=180)
@@ -266,7 +266,7 @@ def main():
         M.ui_done(m)                    # the save is aimed off the
         mo.click(*SF.fdlg_okxy(m))
         M.ui_done(m)                    # kernel's window record
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         vol = FN.wait_for(m, 'SHIN.SLK')
         raw = vol.read('SHIN.SLK') if 'SHIN.SLK' in vol.names() else b''
     check(bool(raw), "SHIN.SLK written back", "no SHIN.SLK after Save As SYLK")

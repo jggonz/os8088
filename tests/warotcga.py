@@ -46,6 +46,13 @@ def main():
     with os88ui.boot(SYS, apps=APPS, machine="os8088_5150_cga",
                      quick=True) as ui:
         m = ui.m
+        # THE QUESTION NEEDS A DOCK: CGA's fresh settings auto-hide it
+        # (SPEC.md 30.6), and then eight rows fit above its one-row line and
+        # free-for-all's window is rightly ONE column. The two-column layout
+        # is what a CGA user who keeps the Dock visible gets, and the owner's
+        # report was about exactly that screen.
+        import dispcp
+        dispcp.dock_show(m, ui.mo, os88sym.linear, os88marty.settle)
         w = ui.path("B:/WIRERENA.O88")
         p = os88marty.Pkg(m, w)
         dock = struct.unpack('<H', m.read(os88sym.linear("vid_dock_y0"),

@@ -170,8 +170,9 @@ def main():
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt)
             os88marty.settle(m)
 
@@ -219,9 +220,11 @@ def main():
         # --- close heapfrag: the floor under chello opens up ----------------
         pt = uncovered(m, S, hf_win, prefer_title=True)
         if pt is None:
-            print("FAIL: heapfrag is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+            # wholly covered is CGA's normal case now (SPEC.md 11.95): its
+            # dock tile, through os88ui
+            dispcp.raise_covered(m, mo, S, hf_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)
         os88marty.settle(m)

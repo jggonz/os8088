@@ -133,9 +133,17 @@ if DLG:
         ui.open("..", expect="nav", win=w)          # MEDIA -> B:\
         ui.open("APPS", expect="nav", win=w)        # ...a folder that pages
         ui.settle()
-        cx, cy = w.x + 1, w.y + TITLE_H
+        # A chooser as wide as the screen has NEITHER side border (SPEC.md
+        # 11.95.2/11.95.3) - which is how CGA opens it, zoomed to the band
+        # (11.95) - so its content starts at W_X and is W_W wide, not W_X+1
+        # and W_W-2. The bar is checked where the CGA user sees it.
+        # ...and fm_layout says so itself: the bar is fm_sbset's, x2 =
+        # [fm_rgt] and y1 = [fm_cy] + FM_ROW_Y0, so those are read rather
+        # than modelled (a pinned TITLE_H of 18 put every row two pixels
+        # low on CGA, whose title bar is 16)
+        cy = ui._word("fm_cy")
         listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-        x2 = cx + (w.w - 2 - os88geom.FM_CHCOLW) - 1
+        x2 = ui._word("fm_rgt")
         x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
         print(f"  bar {x1},{y1} .. {x2},{y2}   ({len(ui.listing(w))} rows)")
         r = rows(m)
@@ -200,9 +208,15 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
         sys.exit("no window")
 
     # the bar, computed the way fm_sbset does
-    cx, cy = w[0] + 1, w[1] + TITLE_H
-    listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-    x2 = cx + (w[2] - 2) - 1
+    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
+    # has neither side border (11.95.2/.3): content from W_X and W_W wide
+    # fm_sbset's bar: x2 = [fm_rgt], y1 = [fm_cy] + FM_ROW_Y0 - read, not
+    # modelled (the window's borders and title height vary by adapter and by
+    # SPEC.md 11.95.2's zoomed state; a pinned TITLE_H was two pixels off)
+    rdw = lambda n: int.from_bytes(m.read(m.sym(n), 2), "little")
+    cy = rdw("fm_cy")
+    listb = rdw("fm_listb")
+    x2 = rdw("fm_rgt")
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
     print(f"  bar {x1},{y1} .. {x2},{y2}")
 
@@ -222,9 +236,15 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
     dispcp.open_named(m, mo, m.sym, M.settle, w[0], w[1], "APPS")
     M.settle(m)
     w = disk_win(m)
-    cx, cy = w[0] + 1, w[1] + TITLE_H
-    listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
-    x2 = cx + (w[2] - 2) - 1
+    # a window as wide as the screen - CGA opens it zoomed (SPEC.md 11.95) -
+    # has neither side border (11.95.2/.3): content from W_X and W_W wide
+    # fm_sbset's bar: x2 = [fm_rgt], y1 = [fm_cy] + FM_ROW_Y0 - read, not
+    # modelled (the window's borders and title height vary by adapter and by
+    # SPEC.md 11.95.2's zoomed state; a pinned TITLE_H was two pixels off)
+    rdw = lambda n: int.from_bytes(m.read(m.sym(n), 2), "little")
+    cy = rdw("fm_cy")
+    listb = rdw("fm_listb")
+    x2 = rdw("fm_rgt")
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
     fit = int.from_bytes(m.read(m.sym("fm_fit"), 2), "little")
     tot = int.from_bytes(m.read(m.sym("fm_total"), 2), "little")

@@ -135,6 +135,13 @@ def move_leg(tmp, machine, template, drag, screen):
                 struct.unpack_from("<H", b, 6)[0]
         ui._wait(lambda: st() & STIK_S_ROW, "the registration", 120,
                  snapshot=lambda: "stik_st = %#x" % st())
+        # SPEC.md 11.95: on CGA the STIKAPPS window opened zoomed to the band,
+        # and a desk window lies under every other one - restore it so the
+        # calendar has a point to be raised by, as it had before
+        vw = ui._word("vid_w")
+        for o in ui.windows():
+            if o.i != w.i and o.visible and o.x == 0 and o.w >= vw:
+                ui.unzoom(o)
         ui.raise_window(w)
 
         print("B: drag it; the place is saved once it settles")

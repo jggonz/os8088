@@ -678,12 +678,12 @@ fm_kinit_x:
                                 ; app named 'Disk' - it just swaps Locator's
                                 ; desktop menus for its file-manager ones
 
+%ifdef OS88_FAT32
+    mov ax, [fm_seed_cwh]       ; DX:[dsk_ch] (SPEC.md 19.12.3)
+    mov [dsk_ch], ax
+%endif
     mov al, [fm_seed_drv]
     mov dx, [fm_seed_cwd]
-%ifdef OS88_FAT32
-    push word [fm_seed_cwh]     ; DX:[dsk_ch] (SPEC.md 19.12.3)
-    pop word [dsk_ch]
-%endif
     call fmv_load               ; DI = block: mount, then fill its own cache
     mov si, [fm_seed_nam]       ; the folder's name when the caller knew it
 %ifdef KERN_BIG
@@ -1693,7 +1693,11 @@ fmv_load:
     cmp dl, [di+FS_DRV]         ; THE FOLDER IT ALREADY SHOWS? A delete, a
     jne .nav                    ; paste, a Refresh or a sync re-lists in
     cmp ax, [di+FS_CWD]         ; place, and the claim it has is the size
-    FS_CWD_CMPH di
+%ifdef OS88_FAT32
+    jne .nav                    ; (FS_CWD_CMPH through BX, which is the KENT
+    mov bx, [dsk_ch]            ; frame's and free until FV_DOFF: -1)
+    cmp bx, [di+FS_CWDH]
+%endif
 .nav:                           ; that folder needed a moment ago - so only
     pushf                       ; NAVIGATION cuts it back (ZF = 1: in place)
     mov word [dsk_hbud], DSK_HARV_MAX   ; the icon peeks THIS LISTING may
@@ -1728,10 +1732,15 @@ fmv_load:
 
     mov al, [disk_drive]        ; ...and now record what really happened
     mov [di+FS_DRV], al
-    CLU_LD dsk_cwd
-    FS_CWD_ST ax, di
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]         ; CLU_LD dsk_cwd and FS_CWD_ST through AX,
+    mov [dsk_ch], ax            ; the high word first (kern_mega size pass
+    mov [di+FS_CWDH], ax        ; 3, -6)
+%endif
+    mov ax, [dsk_cwd]
+    mov [di+FS_CWD], ax
 %ifdef KERN_BIG
-    CLU_TAX or                  ; AT A ROOT - asked for, or fallen back to by
+    CLU_TAXC or                 ; AT A ROOT - asked for, or fallen back to by
     jnz .haspath                ; a failed mount (SPEC.md 19.2) - so whatever
     lea bx, [di+FS_PATH]        ; this window remembers walking down through,
                                 ; it is not in it. THE ONLY CLEAR SITE: every
@@ -1874,22 +1883,21 @@ fm_measure:
     call dsk_free_clus_x ; --- free: clusters -> KB, once per mount ---
     jc .used
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch] clusters, and the figure
+    call dsk_is32               ; FAT32: AX:[dsk_ch] clusters, and the figure
     jne .m16                    ; is KB, not bytes - a free 4GB is past a
-    mov bl, [dsk_spc]           ; dword of them (SPEC.md 19.12.7). Sectors =
-    xor bh, bh                  ; clusters x spc, under 2^32 by the 2TB
-    mul bx                      ; ceiling (19.12.1): DX:AX = low word x spc
-    xchg ax, cx                 ; CX = its low half
-    mov ax, [dsk_ch]
-    push dx
-    mul bx                      ; AX = the high word x spc (DX is 0 under
-    pop dx                      ; the ceiling)
-    add dx, ax                  ; DX:CX = free sectors
+    mov dx, [dsk_ch]            ; dword of them (SPEC.md 19.12.7). Sectors =
+    mov bl, [dsk_spc]           ; clusters x spc, under 2^32 by the 2TB
+    jmp short .spc              ; ceiling (19.12.1), and spc is a power of
+.x2:                            ; two the mount validated (never 0): one
+    shl ax, 1                   ; doubling per bit below its set one, no
+    rcl dx, 1                   ; `mul` (kern_mega size pass 3, -3)
+.spc:
+    shr bl, 1
+    jnc .x2                     ; DX:AX = free sectors
     shr dx, 1                   ; ...and a sector is half a KB
-    rcr cx, 1
+    rcr ax, 1
     mov [di+FS_FREEH], dx       ; under 2^31: never the 0FFFFh sentinel
-    mov [di+FS_FREE], cx
-    jmp short .used
+    jmp short .free
 .m16:
 %endif
 %ifdef OS88_BIGVOL
@@ -1906,6 +1914,7 @@ fm_measure:
     shr ax, 1                   ; ...and a sector is half a KB (a volume caps
                                 ; at 65,535 sectors here, so DX = 0)
 %endif
+.free:
     mov [di+FS_FREE], ax
 
 .used:                          ; --- used: sum this folder's listed sizes ---
@@ -2801,12 +2810,12 @@ section .cold                   ; ...and back to cold code
 ; -----------------------------------------------------------------------------
 files_open_x:
     call kentc_di
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]         ; DX:[dsk_ch]
+    mov [dsk_ch], ax
+%endif
     mov al, [disk_drive]
     mov dx, [dsk_cwd]
-%ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; DX:[dsk_ch]
-    pop word [dsk_ch]
-%endif
     jmp short fm_open_body      ; files_open_drive's body and its epilogue
 
 ; -----------------------------------------------------------------------------
@@ -2824,7 +2833,9 @@ files_open_x:
 files_open_drive_x:
     call kentc_di
     xor dx, dx
-    CLU_HI0                     ; a drive's ROOT
+%ifdef OS88_FAT32
+    mov [dsk_ch], dx            ; a drive's ROOT
+%endif
 fm_open_body:
     xor si, si                  ; no name known: the title derives (SPEC 22)
     call fm_choose
@@ -3106,8 +3117,8 @@ fm_seed:
     mov [fm_seed_drv], al
     mov [fm_seed_cwd], dx
 %ifdef OS88_FAT32
-    push word [dsk_ch]
-    pop word [fm_seed_cwh]
+    mov ax, [dsk_ch]            ; (AX is fm_ncpy's below anyway: the KENT
+    mov [fm_seed_cwh], ax       ; frame gives it back)
 %endif
     mov [fm_seed_nam], si       ; 0 for no name - and a name's pointer is
     or si, si                   ; replaced below (kernel size pass 17, -2)
@@ -3163,7 +3174,7 @@ fm_seed:
 ; out: nothing (all registers preserved); fills the fm_* layout scratch
 ;      below and clamps fm_scroll into range (SPEC.md 22 "Live layout"):
 ;        fm_cx/fm_cy    content origin (absolute)
-;        fm_cw/fm_ch    content width/height
+;        fm_cw          content width
 ;        fm_rgt         content right column, absolute, inclusive
 ;        fm_staty       status line text top, content-relative
 ;        fm_listb       first row BELOW the row area, content-relative
@@ -3216,11 +3227,10 @@ fm_layout:
     dec dx                      ; DX = fm_rgt, content right, absolute inclusive
     mov ax, [bx+W_H]
     sub ax, [bx+W_TITLEH]
-    dec ax
-    stosw                       ; fm_ch, down to the bottom frame line
-    xchg ax, dx
-    stosw                       ; fm_rgt
-    xchg ax, dx
+    dec ax                      ; AX = the content height, down to the bottom
+    xchg ax, dx                 ; frame line - which only fm_staty below is
+    stosw                       ; made of, so it is not kept (fm_ch was a
+    xchg ax, dx                 ; word nothing read: size pass vsp1) - fm_rgt
     sub ax, FM_STAT_UP
     stosw                       ; fm_staty: status line pinned above the bottom
     sub ax, FM_EDGE_H
@@ -4745,7 +4755,9 @@ fm_mount:
     call kentc_di
     mov al, dl
     xor dx, dx                  ; the root
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+%ifdef OS88_FAT32
+    mov [dsk_ch], dx            ; ...and its high word (SPEC.md 19.12.3)
+%endif
     mov di, [fm_vp]
     call fmv_load
     call fm_settitle0           ; ...which titles itself
@@ -5020,7 +5032,12 @@ fm_settitle:
     add di, I_NAME              ; DI -> the 16 bytes the caption points at
     mov bx, [fm_vp]             ; (BX is banked)
     mov ax, fm_s_root           ; a root is 'Disk' whatever it was called...
+%ifdef OS88_FAT32
+    mov cx, [bx+FS_CWD]         ; (FS_CWD_TST through CX, which the KENT
+    or cx, [bx+FS_CWDH]         ; frame banks and the copy reloads: -4)
+%else
     FS_CWD_TST bx
+%endif
     je .dflt
     mov ax, fm_s_folder         ; ...and a folder its name, else 'Folder' -
     or si, si                   ; the default in AX, which is dead here
@@ -5501,7 +5518,12 @@ fm_fmt_home:
     je .next                    ; the acting window: its caller owns it
     cmp byte [di+FS_DRV], dl
     jne .next
+%ifdef OS88_FAT32
+    mov ax, [di+FS_CWD]         ; (FS_CWD_TST through AX, which the walk
+    or ax, [di+FS_CWDH]         ; never reads and the KENT frame banks: -4)
+%else
     FS_CWD_TST di
+%endif
     je .next                    ; already at the root, so the caption is right
                                 ; and only the listing is stale - which is the
                                 ; ordinary shape a sibling is left in by any
@@ -5586,10 +5608,11 @@ fm_fmt_go:                      ; the image is here; the drive is the user's
     mov al, 5                   ; ...and ask, with the size in the question
     jmp short fm_c_format.arm
 .bad:
-    call fm_sayerr              ; an unreadable medium is a verdict about what
+    jmp fm_sayerr               ; an unreadable medium is a verdict about what
 .no:                            ; just happened, so it is a toast (60.5) - and
     ret                         ; nothing is armed, so the window is left
-                                ; exactly as it was
+                                ; exactly as it was (a tail call: size pass
+                                ; vsp1, -1 where fm_sayerr is in short reach)
 
 ; -----------------------------------------------------------------------------
 ; fm_c_clone - File > Clone Disk... (SPEC.md 22.21)
@@ -6279,7 +6302,12 @@ fm_c_nop equ fm_nw_none         ; the File and Disk menus' separators
 
 fm_c_up:                        ; Nav > Up One Folder
     mov di, [fm_vp]
+%ifdef OS88_FAT32
+    mov ax, [di+FS_CWD]         ; (FS_CWD_TST through AX: a command's, and
+    or ax, [di+FS_CWDH]         ; fmv_ishere writes it next - -4)
+%else
     FS_CWD_TST di
+%endif
     je .none                    ; already at the root: nothing is above it,
                                 ; and saying so is not worth an error line
     call fmv_ishere             ; ONLY A WINDOW THE GLOBALS DO NOT DESCRIBE
@@ -6297,9 +6325,12 @@ fm_c_up:                        ; Nav > Up One Folder
     call fmv_get_dir            ; PARENT LINK (SPEC.md 19.5), and dsk_up_open
     cmp word [si+16], 3         ; filled it for whichever volume kind this is:
     jne .none                   ; from '..' on a FAT disk, from [dsk_fsup] on
-    mov ax, [si+18]             ; a REDIRECTED one, which has no sectors at
-    LST_HI si                   ; ...and its high word (19.12.6)
-                                ; all. This used to call dsk_dotdot, which
+%ifdef OS88_FAT32               ; a REDIRECTED one, which has no sectors at
+    mov ax, [si+14]             ; all. (The high word first, through AX:
+    mov [dsk_ch], ax            ; LST_HI's, 19.12.6 - kern_mega size pass 3)
+%endif
+    mov ax, [si+18]
+                                ; This used to call dsk_dotdot, which
                                 ; reads a directory SECTOR - so Backspace and
                                 ; Nav > Up One Folder were silently DEAD on
                                 ; the RAM disk and the network volume, while
@@ -6322,7 +6353,9 @@ fm_c_up:                        ; Nav > Up One Folder
 
 fm_c_root:                      ; Nav > Root Folder
     xor ax, ax
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax            ; ...and its high word (SPEC.md 19.12.3)
+%endif
     xor si, si
     jmp short fm_c_up.go
 
@@ -7224,8 +7257,8 @@ fm_dgxor:
     add cx, 95                  ; a 96 x FM_ROW_H ghost: wide enough to read
     lea dx, [bx+FM_ROW_H-1]     ; as "a row", narrow enough not to swamp a
                                 ; 320px window
-    mov bp, vga_xor_rect_vram   ; cw_mem_disp's `call bp`, so its one-site
-    call KERNEL_SEG:cw_mem_disp ; shim went: kernel size pass 21, -1). It
+    mov bp, vga_xor_rect_vram   ; cw_mem_disp's `call bp`, through the
+    call ct_cw_mem_disp         ; .cold door (vsp1 r2-big, -2). It
     jmp kretc_bp                ; clips, so the screen edges are free
 
 ; -----------------------------------------------------------------------------
@@ -7266,9 +7299,14 @@ fm_dgdrop:
 
     call fm_vpdrv
     mov [fm_dgdrv], al          ; BANKED: fm_hit clobbers AX, and the target
-    FS_CWD_LD bx, di            ; drive has to outlive it. Leaving it in AL
+                                ; drive has to outlive it. Leaving it in AL
                                 ; is what made every drop paste to a garbage
                                 ; drive, fail FERR_NODISK and look inert
+%ifdef OS88_FAT32
+    mov ax, [di+FS_CWDH]        ; BX:[dsk_ch] - FS_CWD_LD through the AX
+    mov [dsk_ch], ax            ; that is free here (kern_mega size pass 3)
+%endif
+    mov bx, [di+FS_CWD]
     call fm_hit                 ; AX = directory index, CF=1 = not a row
     jc .have
     call fmv_gdtype             ; SI -> the staged entry (SPEC.md 19); BX is
@@ -7313,10 +7351,8 @@ fm_dgdrop:
     cmp bx, [fcp_cbcwd]           ; to do - not a copy of it into itself
 %ifdef OS88_FAT32
     jne .go
-    push ax
-    mov ax, [dsk_ch]
-    cmp ax, [fcp_cbcwh]
-    pop ax
+    mov cx, [dsk_ch]            ; (CX: the drop's, spent at the top, and
+    cmp cx, [fcp_cbcwh]         ; fcp_paste's is not an input)
 %endif
     je .out
 %ifdef FM_MSEL
@@ -8338,8 +8374,8 @@ fm_more_mark:
     and si, 7                   ; bytes into the doubled table (SI is free:
     add si, fm_chevtab          ; its fold test is spent, and the ladder
     mov [gfx_pat], si           ; gives it back)
-    mov bp, gfx_fill_pat        ; cw_mem_disp's `call bp`: the one-site shim
-    call KERNEL_SEG:cw_mem_disp ; went (kernel size pass 21, -1)
+    mov bp, gfx_fill_pat        ; cw_mem_disp's `call bp`, through the
+    call ct_cw_mem_disp         ; .cold door (vsp1 r2-big, -2)
 .out:
     jmp kretc_bp
 
@@ -9443,15 +9479,15 @@ fm_draw_status:
 ;
 ; Every two-line prompt - replace, format, disk swap, clone - drew line one in
 ; the row area and then restaged, in the same five instructions. fm_stat_row
-; never writes DI (it walks fm_hdrbuf with BX), and this reloads it anyway.
+; never writes DI (it walks fm_hdrbuf with BX), so DI is loaded first.
 ; -----------------------------------------------------------------------------
 fm_staty2:
     mov dx, [fm_cy]
     add dx, [fm_staty]
     sub dx, FM_STAT2_DY
-    call fm_stat_row
-    mov di, fm_hdrbuf
-    ret
+    mov di, fm_hdrbuf           ; ...first: fm_stat_row reads no DI and keeps
+                                ; it (kentc_di), so this FALLS INTO it, its one
+                                ; caller (vsp1 r2-big, -4)
 
 ; -----------------------------------------------------------------------------
 ; fm_stat_row is the same line drawn UP IN THE ROW AREA - line one of a
@@ -9655,22 +9691,12 @@ fm_szfig_free:
     shl ch, cl
     test [dsk_f32mask], ch
     pop cx
-    jz fm_szfig_k
-; fm_szfig_kb - fm_szfig_k for a figure already in KB (a FAT32 volume's free
-; space, SPEC.md 19.12.7): the same sentinel, the same two decimals, K, M or G
-fm_szfig_kb:
-    push ax
-    push bx
-    push cx
-    push dx
-    mov cx, '?'
-    inc dx
-    jz fm_szfig_k.unit1
-    dec dx
-    mov cl, 'K'
-    xor bx, bx                  ; nothing fell off yet: .00
-    jmp short fm_szfig_k.kb
-%endif
+    jz fm_szfig_k               ; (CF = 0 out of the `test`)
+    stc                         ; CF = 1: fm_szfig_k for a figure already in
+    jmp short fm_szfig_k.in     ; KB (a FAT32 volume's free space, SPEC.md
+%endif                          ; 19.12.7) - the same sentinel, the same two
+                                ; decimals, K, M or G, and the same prologue
+                                ; (kern_mega size pass 3, -5)
 ; -----------------------------------------------------------------------------
 ; fm_szfig_x - a size in the unit a person reads (SPEC.md 22.7.1)
 ; fm_szfig_k - ...never below K, and DX = 0xFFFF draws '?'
@@ -9692,6 +9718,10 @@ fm_szfig_x:
     cmp ax, 10240
     jb fm_ultoa_x               ; bytes: the dword printer, tail-called
 fm_szfig_k:
+%ifdef OS88_FAT32
+    clc                         ; bytes (fm_szfig_free's KB arm: CF = 1)
+.in:
+%endif
     push ax
     push bx
     push cx
@@ -9703,6 +9733,13 @@ fm_szfig_k:
     jz .unit1
     dec dx
     mov cl, 'K' - 2             ; +2 a step: 'K' after one, 'M' after two
+%ifdef OS88_FAT32
+    jnc .step                   ; (no push, mov, inc or dec writes CF)
+    inc cx                      ; KB already: 'K', and nothing fell off yet,
+    inc cx                      ; so .00
+    xor bx, bx
+    jmp short .kb
+%endif
 .step:                          ; --- DX:AX >> 10, BX = what fell off ---
     mov bx, ax
     and bh, 3                   ; BX = the remainder, 0..1023 of the unit
@@ -9722,7 +9759,7 @@ fm_szfig_k:
     cmp ax, 10240               ; whose most is 4,095 - so this loop runs
     jae .step                   ; once or twice
 %ifdef OS88_FAT32
-    cmp cl, 'O'                 ; fm_szfig_kb's third unit: K, M, then G
+    cmp cl, 'O'                 ; the KB arm's third unit: K, M, then G
     jne .unit                   ; (its most is 2,048, the 2TB ceiling)
     mov cl, 'G'
 .unit:
@@ -10006,7 +10043,6 @@ fm_dgy      equ fm_pressy       ; the PRESS POINT'S two words (kernel size
 fm_cx:      resw 1              ; fm_layout: content left (abs)
 fm_cy:      resw 1              ; fm_layout: content top (abs)
 fm_cw:      resw 1              ; fm_layout: content width
-fm_ch:      resw 1              ; fm_layout: content height
 fm_rgt:     resw 1              ; fm_layout: content right (abs, inclusive)
 fm_staty:   resw 1              ; fm_layout: status text top (content-rel)
 fm_listb:   resw 1              ; fm_layout: first row below the row area
@@ -10014,7 +10050,7 @@ fm_fit:     resw 1              ; fm_layout: whole rows that fit
 fm_cols:    resw 1              ; fm_layout: grid columns (1 in list view)
 fm_total:   resw 1              ; fm_layout: total rows
 fm_nch:     resw 1              ; fm_layout: list-view name chars that fit
-%if fm_cy != fm_cx+2 || fm_cw != fm_cx+4 || fm_ch != fm_cx+6 || fm_rgt != fm_cx+8 || fm_staty != fm_cx+10 || fm_listb != fm_cx+12 || fm_fit != fm_cx+14 || fm_cols != fm_cx+16 || fm_total != fm_cx+18 || fm_nch != fm_cx+20
+%if fm_cy != fm_cx+2 || fm_cw != fm_cx+4 || fm_rgt != fm_cx+6 || fm_staty != fm_cx+8 || fm_listb != fm_cx+10 || fm_fit != fm_cx+12 || fm_cols != fm_cx+14 || fm_total != fm_cx+16 || fm_nch != fm_cx+18
   %error "fm_layout stores fm_cx..fm_nch with stosw: they must be consecutive words in this order"
 %endif
 

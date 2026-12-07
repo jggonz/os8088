@@ -469,6 +469,7 @@ def main():
 
     # --- 3. every arm built and shipped -----------------------------------
     mega_o88 = o88_rules(mk, prefix=r"\$\(MEGAAPPDIR\)")
+    darms = recipes(mk, prefix=r"\$\(MEGADIR\)")
     for stem, files in sorted(uses_pkgmega.items()):
         owner = part_of.get(stem, stem)
         if owner != stem and owner in megapkgs:
@@ -480,6 +481,31 @@ def main():
                       "part assembled -DPKG_MEGA" % stem,
                   got="$(MEGAAPPDIR)/%s.o88's parts" % owner,
                   want="$(MEGAAPPDIR)/%s.bin among them" % stem)
+            continue
+        if ship[stem][0].startswith("drivers/"):
+            # A DRIVER's arm is not a package's: $(MEGADIR)/<stem>.bin is the
+            # same source assembled -DPKG_MEGA, and $(MEGADRIVERS) swaps the
+            # shipped <stem>.drv for it on kern_mega's system disks only
+            # (VESA.DRV's, SPEC.md 120.20). Both halves are required.
+            darm = darms.get(stem)
+            check(bool(darm) and darm[0] == ship[stem][0]
+                  and "PKG_MEGA" in darm[1],
+                  "megapkg: driver %s names PKG_MEGA and no $(MEGADIR) rule "
+                  "assembles it -DPKG_MEGA" % stem,
+                  why="its kern_mega code is then assembled into NO build: a "
+                      "driver arm is a $(MEGADIR)/%s.bin rule passing "
+                      "-DPKG_MEGA over the same source" % stem,
+                  got="PKG_MEGA in " + ", ".join(files),
+                  want="a $(MEGADIR)/%s.bin rule with -DPKG_MEGA" % stem)
+            check(("$(BUILD)/%s.drv,$(MEGADIR)/%s.drv" % (stem, stem))
+                  in mk,
+                  "megapkg: driver %s's arm is not substituted onto "
+                  "kern_mega's disks" % stem,
+                  why="$(MEGADRIVERS) must patsubst $(BUILD)/%s.drv to "
+                      "$(MEGADIR)/%s.drv, else the arm is built and shipped "
+                      "nowhere" % (stem, stem),
+                  got="no such patsubst in the Makefile",
+                  want="$(BUILD)/%s.drv,$(MEGADIR)/%s.drv" % (stem, stem))
             continue
         check(stem in megapkgs,
               "megapkg: %s names PKG_MEGA and has no kern_mega arm" % stem,
@@ -548,7 +574,16 @@ def disks(megapkgs):
             if img in SYSTEM_DISKS and folder != ("" if nm == "INSTALL.O88" else "SYSTEM/"):
                 continue
             found.add(nm)
-            eq(contents(v, clus)[:size], want[nm][0],
+            arm = want[nm][0]
+            if nm == "INSTALL.O88" and img.startswith("megasetup"):
+                # the Setup disks carry the arm's SETUP EDITION (SPEC.md
+                # 117.11.6): the same source with -DIN_SETUP_ED, beside it
+                s = os.path.join(ROOT, BUILD, "megak", "apps", "setupinst",
+                                 "install.o88")
+                if not os.path.isfile(s) or os.path.getmtime(path) < os.path.getmtime(s):
+                    continue            # stale: `make mega` decides
+                arm = read_bytes(s)
+            eq(contents(v, clus)[:size], arm,
                "megapkg: %s: %s%s differs from the kern_mega arm" % (img, folder, nm),
                why="MEGASUB selects the built kern_mega package for this disk")
         for nm in (own or want):

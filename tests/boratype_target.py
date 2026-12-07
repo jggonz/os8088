@@ -44,7 +44,7 @@ CONSTANTS = ("BT_LESSONS BT_PROFILES BT_KEYS BT_PASSAGE BT_MASTERY BT_LESSON BT_
              "BT_ACH_MASTER BT_ACH_25 BT_ACH_50 BT_S_HOME BT_S_LESSONS BT_S_PLAY BT_S_RESULTS "
              "BT_S_PRACTICE BT_S_CHALLENGE BT_S_RECORDS BT_S_SETTINGS BT_S_HELP BT_S_PAUSE "
              "BT_S_PROFILE BT_A_START BT_A_LESSON_BASE BT_A_PROFILE_BASE BT_A_RETRY BT_A_MUSIC BT_A_EFFECTS "
-             "BT_A_KEYCLICK BT_A_ROAST BT_A_TEST_MUSIC "
+             "BT_A_KEYCLICK BT_A_ROAST BT_A_TEST_MUSIC BT_A_WINDOWED BT_A_FULLSCREEN "
              "BT_A_DURATION_BASE BT_A_DIFFICULTY_BASE BT_A_PAUSE BT_R_EMPTY").split()
 
 
@@ -420,7 +420,7 @@ def prepare_driver_disk(args, build):
 def verify_adapter(ui, requested, evidence):
     actual = display_state(ui)
     expected = {"vga": (0, 640, 480, 4), "cga": (2, 640, 200, 1),
-                "herc": (1, 720, 348, 1), "ega": (3, 640, 350, 4),
+                "herc": (1, 720, 348, 1), "ega": (3, 640, 350, 4), "mcga": (5, 640, 480, 1),
                 "vesa800": (4, 800, 600, 8), "vesa1024": (4, 1024, 768, 16)}
     if requested != "auto":
         assert tuple(actual[k] for k in ("kind", "w", "h", "bpp")) == expected[requested], \
@@ -444,6 +444,12 @@ def grow_window(ui, win, width, height):
     offset = int(inset[1]) - int(span[1]) // 2
     live = ui._refresh(win)
     ui.raise_window(live)
+    # CGA OPENS A RESIZABLE WINDOW ZOOMED (SPEC.md 11.95): the whole band,
+    # its grow box 8 px above the auto-hidden Dock's edge. Restore the
+    # user-sized rectangle first - the gesture under test is the grow box,
+    # not the zoom - and size from there.
+    if live.x == 0 and live.w >= ui._word("vid_w"):
+        live = ui.unzoom(live)
     gx, gy = live.x + live.w - offset, live.y + live.h - offset
     tx, ty = live.x + width - offset, live.y + height - offset
     record = ui._wrec(live)
@@ -475,6 +481,12 @@ def window_checks(app, directory):
     app.shot(directory, "window-live-lesson-help")
     app.press("Escape").wait_screen("PAUSE")
     assert app.state()["pos"] == before["pos"]
+    # The size to come back to is the USER rectangle: on CGA the window opens
+    # zoomed (SPEC.md 11.95) and grow_window restores it before it grows, so
+    # the zoomed band is a rectangle the round trip can never return to.
+    if ui.spans(ui._refresh(app.win)):
+        ui.unzoom(app.win)
+        app.wait_screen("PAUSE")
     app.press("F4").wait_screen("PLAY")
     live = ui._refresh(app.win)
     original = [live.x, live.y, live.w, live.h]
@@ -505,7 +517,7 @@ def window_checks(app, directory):
     app.key(app.state()["passage"][app.state()["pos"]], True)
     app.press("F4").wait_screen("PAUSE")
     enlarged = grow_window(ui, app.win, original[2], original[3])
-    assert [enlarged.x, enlarged.y, enlarged.w, enlarged.h] == original
+    assert [enlarged.x, enlarged.y, enlarged.w, enlarged.h] == original, (enlarged, original)
     app.shot(directory, "window-size-restored")
     app.evidence["window_checks"] = {"minimum_frame": list(minimum),
                                     "actual_minimum": [shrunk.w, shrunk.h],
@@ -581,10 +593,46 @@ def cga_key_cycles(app, character):
         "scanout": "VRAM committed; raster presentation may add up to one refresh"}
 
 
+def radio_probe(app, directory, requested):
+    """D-bt: a SELECTED radio's label on a 1bpp display (the rich Sound and Display page).
+
+    The selected radio is the solid black GK_B_FOCUS button; its label must be white on it. Read the
+    hit rect of Windowed / Full screen from the production face cache, take the glass, and count lit
+    pixels in the button right of the radio dot: black-on-black (the defect) counts none. A layout
+    with no radios (Hercules and CGA windows are the compact page) says so and passes: nothing to see.
+    """
+    L, ui = app.L, app.ui
+    app.press("KeyS").wait_screen("SETTINGS")
+    ui.still(0.5)
+    n = app.global_word("tf_nhit")
+    raw = app.p.read(app.sym["_tf_hit"], n * 10)
+    hits = {h[4]: h for h in (struct.unpack_from("<5h", raw, i * 10) for i in range(n))}
+    mono = display_state(ui)["bpp"] == 1
+    got = {"requested": requested, "mono": mono}
+    if L["BT_A_WINDOWED"] in hits:
+        full = app.global_word("bt_full")
+        x, y, w, h, _ = hits[L["BT_A_FULLSCREEN"] if full else L["BT_A_WINDOWED"]]
+        W, H, rgb = ui.m.fbuf()
+        lit = sum(1 for yy in range(y + 3, y + h - 3) for xx in range(x + 22, x + w - 4)
+                  if rgb[(yy * W + xx) * 3] > 160)
+        got.update(rich=True, selected=[x, y, w, h], label_pixels=lit)
+        M.write_png_rgb(str(directory / ("radios-%s.png" % requested)), W, H, bytes(rgb))
+        if mono:
+            assert lit >= 20, ("the selected radio's label is black on black", got)
+    else:
+        got["rich"] = False
+    app.evidence["radios"] = got
+    app.press("Escape").wait_screen("HOME")
+
+
 def adapter_probe(app, directory, requested):
     """Short real-key flow on the ACTUAL attached adapter and native latch."""
     L, ui = app.L, app.ui
     app.shot(directory, "adapter-native-home")
+    if display_state(ui)["bpp"] == 1:
+        radio_probe(app, directory, requested)       # (a 1bpp page: Hercules, CGA, MCGA)
+    if requested == "mcga":
+        return                                      # (the MCGA's own run is the 640x480 mono layout and its radios)
     cga = display_state(ui)["kind"] == 2
     if cga and app.store_byte("display"):
         app.press("KeyS").wait_screen("SETTINGS").press("KeyD")
@@ -990,7 +1038,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--machine", help="defaults to the actual requested adapter's machine")
     parser.add_argument("--backend", choices=("marty", "qemu", "86box"))
-    parser.add_argument("--adapter", choices=("auto", "vga", "cga", "herc", "ega", "vesa800", "vesa1024"), default="auto")
+    parser.add_argument("--adapter", choices=("auto", "vga", "cga", "herc", "ega", "mcga", "vesa800", "vesa1024"), default="auto")
     parser.add_argument("--evidence", type=Path, default=ROOT / "build/boratype-target")
     parser.add_argument("--scenario", choices=("smoke", "challenges", "audio", "adapters", "windows", "reboot"), default="smoke")
     parser.add_argument("--image", type=Path)
@@ -1006,6 +1054,10 @@ def main():
         print(json.dumps(layout, indent=2, sort_keys=True))
         print("boratype_target: host offsets checked; guest NOT RUN")
         return
+    if args.adapter == "mcga":
+        # a private VIDEO=mcga kernel (never build/): MartyPC's VGA runs mode 11h as the MCGA's one
+        # 640x480 plane, the kernel then answers kind 5 (tests/mcga.py is the card's own row)
+        os88build.tree("VIDEO=mcga", targets=("os8088-360.img", "boratype360.img")).apply()
     mega = bool(os.environ.get("OS88_MEGA"))
     kernel_build = Path(os88build.mega_build()) / "megak" if mega else Path(os88sym.kernel_image()).parent
     build = (args.app_build or (Path(os88build.mega_build()) if mega else kernel_build)).resolve()

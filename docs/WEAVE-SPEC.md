@@ -725,7 +725,7 @@ grid and a canvas and draws nothing inside them, and `tests/weaveprev.py`
 diffs the pane against it.
 
 **What Preview costs on the target, counted.** It is a card's first paint and
-§14 prices one: ~1.26 s fully lettered on CGA, ~2.62 s on VGA, ~2.88 s on
+§14 prices one: ~1.41 s fully lettered on CGA, ~2.62 s on VGA, ~2.88 s on
 Hercules. It happens once per toggle, because Preview is a MENU COMMAND —
 the pane is not the editor and nothing repaints it per keystroke. On the
 first toggle of an instance it also costs one 17KB claim and one floppy read
@@ -3187,17 +3187,22 @@ content: width  = w                  (a window spanning the screen has
 
 `MBAR_H` is 20 and `TITLE_H` 18 (`apps/os88api.inc`), `DOCK_H` is 24
 (`kernel/dock.inc`) and `[vid_dock_y0]` is `[vid_h] - DOCK_H`
-(`kernel/viddet.inc`). The four subtractions on the height collapse to a
-constant — `24 + 20 + 1 + 19 = 64` — so for every adapter:
+(`kernel/viddet.inc`) — **except on CGA, where the Dock is auto-hidden
+(SPEC.md §30.6) and leaves only its one-row edge, so `[vid_dock_y0]` is
+`[vid_h] - 1`**. The four subtractions on the height collapse to a constant
+— `24 + 20 + 1 + 19 = 64`, and `1 + 20 + 1 + 19 = 41` on CGA — so:
 
 ```
 CW = floor( [vid_w]       / 8)
-CH = floor(([vid_h] - 64) / 8)
+CH = floor(([vid_h] - 64) / 8)      (CGA: floor(([vid_h] - 41) / 8))
 ```
+
+The formula is the derivation; what binds is `[vid_dock_y0]`, which is
+read, never assumed.
 
 | adapter | screen | content px | `CW × CH` | wasted |
 |---|---|---|---|---|
-| CGA | 640×200 | 640 × 136 | **80 × 17** | 0 px × 0 px |
+| CGA | 640×200 | 640 × 159 | **80 × 19** | 0 px × 7 px |
 | Hercules | 720×348 | 720 × 284 | **90 × 35** | 0 px × 4 px |
 | VGA mode 12h | 640×480 | 640 × 416 | **80 × 52** | 0 px × 0 px |
 
@@ -3205,7 +3210,7 @@ CH = floor(([vid_h] - 64) / 8)
 neither side border (SPEC.md §11.95.2 for the left, §11.95.3 for the right),
 so `wm_geom` answers `w`. `tools/weavesim.py`'s `ADAPTERS` and
 `tests/weavesmoke.py`'s frame model are the two other places this number is
-written down, and all three say 80 / 90 / 80.
+written down, and all three say 80 / 90 / 80 (and 19 / 35 / 52 rows).
 
 These are the grids `weavesim --render` prints and the 8086 must reproduce
 exactly (§12). They are the **opening** grid and not a constant: a window
@@ -4393,7 +4398,7 @@ second `gfx` call would have been ~756 µs.
 | canvas | frame, 2 sprites (dirty bands) | 2-4 | ~2-5 ms |
 | canvas | frame, PONG's 3 colours, VGA (measured, 400 frames) | 1-4 (mean 2.04) | ~1-5 ms |
 | card | switch (full-card repaint, text-heavy CGA card) | ~1/row | ~0.3-1.2 s |
-| card | first paint, fully lettered CGA 640x200 (17 rows x 80 cells) | 17 | ~1.26 s |
+| card | first paint, fully lettered CGA 640x200 (19 rows x 80 cells) | 19 | ~1.41 s |
 | card | first paint, fully lettered Hercules 720x348 (35 rows x 90 cells) | 35 | ~2.88 s |
 | card | first paint, fully lettered VGA 640x480 (52 rows x 80 cells) | 52 | ~2.62 s |
 | alert | raise + dismiss | ~8 | ~30-40 ms |

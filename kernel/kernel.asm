@@ -456,7 +456,11 @@ TOAST_MAX   equ 24
 ; DS is the kernel's: the far frame the modules' `*_go` trampolines build to
 ; reach KERNEL_SEG:target (extmod, stikmenu, winmod). `push ds` is that
 ; segment on every build but kern_mega, where DS is the data alias and the
-; frame wants 0x0060's code selector - the constant, pushed (a 286's push).
+; frame wants 0x0060's code selector - the constant, read from k_kcode
+; through that DS: kern_mega boots on an 8088 too and stays in real mode
+; there, where a 286's `push imm` is not an instruction (kern_mega size pass
+; 3, fix8088: D2). `.boot3` is real mode only (mem_unblob gives it back
+; before mega_enter), so DS there IS KERNEL_SEG and `push ds` stands.
 ; MEGA_SEG0 ds|es - kern_mega: the segment register for LOW MEMORY (the IVT and
 ; the BIOS data area, by segment 0 and a linear offset). In protected mode 0 is
 ; the NULL selector: loading it is legal and the first access through it is
@@ -512,14 +516,18 @@ TOAST_MAX   equ 24
 ; arithmetic on a register KSEG loaded (KERN-MEGA-MEMORY-PLAN MC7.6)
 ; IN DISKOPS.DRV (`.modl`, fifty of the tree's fifty-four sites) the slot and
 ; the segment-register load are a NEAR helper's, ksg_<sreg>_<slot> at the
-; image's end (compress.inc, below its scratch tail): the site is `push ax / mov ax, src /
-; call / pop ax`, eight bytes or so against seventeen, and the helper keeps DI
-; and FLAGS as the inline form does (kern_mega size pass 1). A combination no
-; helper exists for is an undefined label at assembly - add its row there
-; KSG_ROW sreg, slot - one of those helpers: DI = the slot, then the
-; register's tail (compress.inc emits them, below DISKOPS.DRV's scratch tail)
+; image's head (compress.inc): the site is `push ax / mov ax, src / call`,
+; seven bytes or so against seventeen, and the helper keeps DI and FLAGS as
+; the inline form does (kern_mega size pass 1) and gives the site its AX back
+; OFF THE STACK - it reloads AX from the word the site pushed and drops it,
+; `ret 2`, so no site spends a `pop ax` (kern_mega size pass 3). A
+; combination no helper exists for is an undefined label at assembly - add
+; its row there
+; KSG_ROW sreg, slot - one of those helpers' bodies: DI = the slot, then
+; the register's tail (compress.inc emits them, below DISKOPS.DRV's scratch
+; tail, each under its own label written out, where tools/stkbalance.py
+; reads the `STKBALANCE-NET: -1` its `ret 2` owes)
 %macro KSG_ROW 2
-ksg_%1_%2:
     push di
     mov di, %2
     jmp short ksg_%1_MEGA_SEL_K5.go
@@ -531,14 +539,13 @@ ksg_%1_%2:
   %ifnidni %2, ax
     mov ax, %2
   %endif
-    call ksg_ %+ %1 %+ _ %+ %3
-    pop ax
+    call ksg_ %+ %1 %+ _ %+ %3   ; (AX back: the helper's `ret 2`)
  %else
     push ax
     push di
     mov ax, %2
     mov di, %3
-    call COLD_SEG:mega_kaimf
+    KCOLD mega_kaimf
     mov %1, ax
     pop di
     pop ax
@@ -549,9 +556,20 @@ ksg_%1_%2:
 %endmacro
 %macro KPARA 0
 %ifdef KERN_MEGA
-    call COLD_SEG:mega_s2segc   ; (kern_mega: the far body)
-%endif                          ; (kern_mega size pass 2; a `.cold` site
-%endmacro                       ; writes `push cs / call mega_s2segc` itself)
+    KCOLD mega_s2segc           ; (kern_mega: the far body - kern_mega size
+%endif                          ; pass 2)
+%endmacro
+; KCOLD target - a far call to a `.cold` body from a macro that expands in
+; any section: COLDCALL (`push cs` + a near call, a byte under `call
+; COLD_SEG:` and no descriptor load on a protected-mode call) where the site
+; is itself in `.cold`, the far call everywhere else (kern_mega size pass 3)
+%macro KCOLD 1
+ %ifidni __?SECT?__, [section .cold]
+    COLDCALL %1
+ %else
+    call COLD_SEG:%1
+ %endif
+%endmacro
 
 ; DSKW_LD sreg, mem - a file door's segment word ([dskw_seg], [dskw_wseg])
 ; into a segment register: the selector itself on the selector arm, and on
@@ -569,7 +587,7 @@ ksg_%1_%2:
     jne %%sel
     push di
     mov di, MEGA_SEL_FD
-    call COLD_SEG:mega_kaimf
+    KCOLD mega_kaimf
     pop di
 %%sel:
     popf
@@ -759,9 +777,11 @@ ksg_%1_%2:
 %endmacro
 %macro PUSH_KCODE 0
  %ifdef KERN_MEGA
-  cpu 286
-    push word KERNEL_SEG
-  cpu 8086
+  %ifidni __?SECT?__, [section .boot3]
+    push ds
+  %else
+    push word [k_kcode]
+  %endif
  %else
     push ds
  %endif
@@ -798,11 +818,14 @@ ksg_%1_%2:
   %error "MEGA_CSELTOP outside .text and .cold"
  %endif
     je %%rm                     ; mega_enter, calls drivers and AUTOSTART
-    test byte [ss:bp+2], 4      ; packages too, and a segment is its own
+    test byte [bp+2], 4         ; packages too, and a segment is its own
     jz %%rm                     ; code segment there. Every image is a PAIR
-    sub word [ss:bp+2], 8       ; (KERN-MEGA-MEMORY-PLAN MC7.4): its DATA
+    sub word [bp+2], 8          ; (KERN-MEGA-MEMORY-PLAN MC7.4): its DATA
                                 ; half's code half is the entry below. A GDT
-                                ; selector is no image's and is left alone
+                                ; selector is no image's and is left alone.
+                                ; ([bp+2] is SS's by default: the ss: prefix
+                                ; each once carried went - kern_mega size
+                                ; pass 3, -2 a site and 4 cycles faster)
 %%rm:
     popf
     pop bp
@@ -811,33 +834,48 @@ ksg_%1_%2:
 ; package's, a driver's or a module's DATA segment: in protected mode the far
 ; call needs the CODE alias, so the frame is built on the stack and entered by
 ; a retf. Every register and FLAGS reach the callee as they would have.
+; `push cs / call` IS the far return - the near call pushes the very next
+; offset - and mega_pcallw (wm.inc) builds the rest, the same frame for both
+; sites: each names the record as SI, which it reads through CS (wm_pkgcall's
+; ES and sch_rhook's CS are the same bytes). It was `push word %%back`, a
+; 286's push - POP CS's neighbour on the 8088 kern_mega also boots on - and
+; 37 bytes a site (kern_mega size pass 3, fix8088: D3)
 %macro MEGA_PCALL 2
- cpu 286
+ %ifnidni %1, [es:si+W_DISP]
+  %ifnidni %1, [cs:si+W_DISP]
+   %error "MEGA_PCALL: mega_pcallw reads the record at SI, [cs:si+W_DISP] and [cs:si+W_SEG]"
+  %endif
+ %endif
     push cs
-    push word %%back
-    push word %2
-    MEGA_CSELTOP
-    push word %1
-    retf
-%%back:
- cpu 8086
+    call mega_pcallw
 %endmacro
-; MEGA_PCALLC off, seg - MEGA_PCALL for a `.cold` site, whose CSELTOP is the
-; near mem_cselc (memory.inc) rather than twenty-five bytes inline (kern_mega
-; size pass 2). The same frame and the same registers reach the callee
-%macro MEGA_PCALLC 2
+; MEGA_PCALLC frame / MEGA_PCFRAME off, seg - MEGA_PCALL for a `.cold`
+; site, whose CSELTOP is the near mem_cselc (memory.inc) rather than
+; twenty-five bytes inline (kern_mega size pass 2). The same frame and the
+; same registers reach the callee. TWO HALVES since fix8088 (D3b): the far
+; return's offset was a 286's `push imm`, which an 8088 - where kern_mega
+; boots and stays in real mode - does not have, so it is pushed by a near
+; CALL instead, and that is the offset just past the call: ld_start's
+; ..@mega_pcret_l, which mega_fkill's catch compares. The CALL half goes at
+; the site; the FRAME half (`frame:` MEGA_PCFRAME) where execution never
+; falls - past the routine's own unconditional exit - so nothing jumps over
+; it: the site's bytes as before (4 + 14 against 1 + 3 + 14), and a near
+; call (7+m on a 286) where the push was (3)
+%macro MEGA_PCALLC 1
  %ifnidni __?SECT?__, [section .cold]
   %error "MEGA_PCALLC outside .cold"
  %endif
- cpu 286
-    push cs
-    push word %%back
-    push word %2
-    call mem_cselc
+    push cs                     ; STKBALANCE-OK: a far frame, spent by the
+    call %1                     ; callee's retf (MEGA_PCFRAME's body enters it)
+%endmacro
+%macro MEGA_PCFRAME 2
+ %ifnidni __?SECT?__, [section .cold]
+  %error "MEGA_PCFRAME outside .cold"
+ %endif
+    push word %2                ; STKBALANCE-OK: a far frame built by hand,
+    call mem_cselc              ; its two slots spent by the retf below
     push word %1
     retf
-%%back:
- cpu 8086
 %endmacro
 ; (MEGA_ICWB and MEGA_ICWBW, the handler setters' inline bodies, went with
 ; the setters in kernel size pass 19: SPEC.md 11.104)
@@ -3517,6 +3555,7 @@ apic_thm_desk:                    ; (cw_thm_desk's door, size pass 13)
                                   ;          display; [gfx_color] is the theme's
                                   ;          after on Dark/Color/Windows. kern_small's
                                   ;          thm_desk IS gfx_fill_gray
+api_gfx_blitd:                    ; (named: SPEC.md 120.11.3's clip walk far-calls it)
     OSAPI_SLOT gfx_blitd          ; 0x0224 - A PACKAGE'S BLOCK AT THE DISPLAY'S
                                   ;          DEPTH (SPEC.md 120.7): ES:SI the
                                   ;          pixels as the mode packs them, BP
@@ -3807,29 +3846,28 @@ osapi_mem_codesel:              ; ...and OSAPI_MEM_CODESEL's real-mode answer:
 ; immediate. Peak stack is four bytes deeper than a plain `call far` for the
 ; length of the two pushes, and two bytes SHALLOWER than the thunk it
 ; replaces from the cold body onwards - the thunk's own near return is gone.
-%ifdef KERN_MEGA               ; kern_mega: `.cold`'s SELECTOR never moves -
- %define API_COLDSEG COLD_SEG   ; mega_coldup re-bases its descriptor instead -
- cpu 286                        ; and nothing adopts it, so the segment is the
-%else                           ; immediate a 286 can push and DS is not read.
- %define API_COLDSEG [api_coldseg] ; ONE push line either way: stkbalance
-%endif                          ; reads the source and not the %ifdef
 api_far:                        ; ovlchk: builds its own far frame - its
                                 ; retf is a jump to COLD_SEG:BP, and the BODY's
                                 ; retf takes the frame the caller made with
                                 ; `push cs / call api_far` (kernel size pass 17)
-    push word API_COLDSEG
-    push bp
-    retf
- cpu 8086                       ; (after the retf: stkbalance reads the
-                                ; three as a constructed far jump)
+    push word [api_coldseg]     ; kern_mega too: it boots on an 8088 and stays
+    push bp                     ; in real mode there, where a 286's `push imm`
+    retf                        ; is not an instruction (kern_mega size pass 3,
+                                ; fix8088: D1). `.cold`'s selector is the same
+                                ; constant in both of its modes
 %ifdef ROM_ADOPT
 rom_none:                       ; rom_mfp's seed (below), here so that it
     cmp al, ROMF_FIX            ; extends api_far's code span rather than
     retf                        ; cutting the ROM's `.text` hash into two:
 %endif                          ; CF = 1 below FIX, CF = 0 at it
-%ifndef KERN_MEGA
 api_coldseg: dw COLD_SEG
-%endif
+%ifdef KERN_MEGA
+k_kcode:    dw KERNEL_SEG       ; PUSH_KCODE's word (the code selector 0x0060
+                                ; in protected mode, the segment in real)
+            db 0                ; PARITY PAD, never executed: api_far grew a
+%endif                          ; byte, and gfx_blit4..kbm_isr keep an EVEN
+                                ; shift (fix8088; the pads in kbm_isr's and
+                                ; sch_rhook's tails are its two partners)
 %ifdef ROM_ADOPT
 ; THE ROM'S MODULE DOOR (docs/plans/ROM-PLAN.md 3.4.4), written by the ROM
 ; itself when it adopts this kernel at boot (and by the HMA image's, HMA-PLAN).
@@ -4753,6 +4791,15 @@ section .boot3
 ; =============================================================================
 B3SECT
 kmain_o:
+%ifdef KERN_MEGA
+    and word [ss:mega_seg0], 0  ; low memory is segment 0 (MEGA_SEG0)
+                                ; (`and`, flags dead: a byte under `mov`)
+    mov byte [ss:mega_pm], 0    ; real mode, for .cold's KDATAR_C (mega.inc):
+                                ; nothing promises .lowbss is zero at boot.
+                                ; HERE, in `.boot3`, before any `.cold` runs,
+                                ; and not in kmain's resident head (vsp1):
+                                ; kmain reads neither before this call
+%endif
     OVLCALL  dsk_boot_from_x    ; WHICH VOLUME DID WE COME OFF? (SPEC.md
                                 ; 52.10.3) DL and BX:CX are the boot sector's
                                 ; handoff and nothing above touches them - the
@@ -5312,12 +5359,8 @@ kmain:
     mov ss, ax                  ; stacks sit in their own segment just above
     mov sp, STK0_TOP            ; the image, so a stack offset stays small and
     sti                         ; the kernel's own 64KB window stays for code
-%ifdef KERN_MEGA
-    and word [ss:mega_seg0], 0  ; ...and low memory is segment 0 (MEGA_SEG0)
-                                ; (`and`, flags dead: a byte under `mov`)
-    mov byte [ss:mega_pm], 0    ; real mode, for .cold's KDATAR_C (mega.inc):
-%endif                          ; nothing promises .lowbss is zero at boot
-    cld
+    cld                         ; (kern_mega's two .lowbss words: kmain_o's
+                                ; first lines, `.boot3`'s - vsp1, -12 `.text`)
 
 %ifdef BOOT_MARK
     call mark_prev              ; what the PREVIOUS boot reached, if this machine
@@ -5431,24 +5474,32 @@ kmain:
                                 ; taken with IF = 0, and the machine stops
     call mega_enter             ; 286 protected mode from here on, or - on a
                                 ; machine M1 cannot drive - real mode exactly
-                                ; as it is (docs/plans/KERN-MEGA-PLAN.md 10)
-    call COLD_SEG:mem_xlatf     ; ...every claim named by its SELECTOR from
-                                ; here on (KERN-MEGA-MEMORY-PLAN MC7.4)...
+                                ; as it is (docs/plans/KERN-MEGA-PLAN.md 10),
+                                ; every claim named by its SELECTOR from here
+                                ; on (mega_xlat, KERN-MEGA-MEMORY-PLAN MC7.4)
     pop ax
     mov [snd_live], al          ; ...after which the tick may run again
     call COLD_SEG:kmain_hic     ; ...and the rest, one far call to .cold
 %endif
     jmp ui_task                 ; task 0 becomes the UI task; never returns
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed (ui_task never
+%endif                          ; returns): mem_xlatf's 5-byte call went into
+                                ; mega_enter (kern_mega size pass 3)
 
 %ifdef KERN_MEGA
 ; kmain_hic - kern_mega's boot tail after mega_enter, FAR: four far calls that
 ; were kmain's in .text (kern_mega size pass 1)
 section .cold
 kmain_hic:
-    call COLD_SEG:drv_hiboot_f  ; ...the boot's drivers above 1MB, now that
-                                ; there is a pool (item 82)...
-    call COLD_SEG:mem_hicaches_f ; ...and its caches (item 84)
+    cmp byte [mega_on], 0       ; ...the boot's drivers, their claims and its
+    je .rm                      ; modules above 1MB, now that there is a pool,
+    call MEGA_SEL_CODE:mega_hiboot ; and its caches (items 82-84, 14.47: the
+.rm:                            ; init tail's, megainit.inc)...
     call COLD_SEG:kl_boot_x     ; optional keyboard after font promotion
+                                ; (a far call and not COLDCALL: its byte is
+                                ; the parity of gfx_blit1_x and dsk_* after
+                                ; this - kern_mega size pass 3)
 %ifdef OS88_SHORTCUTS
     call stik_boot              ; ...the Sticky Apps, bound in the mode they
                                 ; run in (KERN-MEGA-PLAN 14.78; drv_notice_x
@@ -5498,16 +5549,21 @@ osapi_xmem_sel:                 ; (xmem_run's shape: the [mega_on] test and
     pop bx
     ret
 section .cold
+osapi_xmem_walkc:               ; OSAPI_XMEM_WALK's body (its door is below):
+    cmp byte [mega_on], 0       ; HERE, so the refusal it shares is a short
+    je osapi_xmem_selc.no       ; jump (kern_mega size pass 3, -3)
+    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
+    retf                        ; (a call, not a far tail jump: this body has
+                                ; no retf of its own to prove it far to
+                                ; os88ovlchk - its refusal is selc's)
 osapi_xmem_selc:
     cmp byte [mega_on], 0
     je .no
-    call MEGA_SEL_CODE:mega_xmself ; BL = who is asking
-    retf
-.no:
-    mov ax, 1                   ; CF = 1, AX = 1: not available here -
-    cmp al, 2                   ; `cmp` and not `stc`, a byte longer, which
-    retf                        ; keeps the hot .cold routines after this on
-                                ; the parity they were measured at
+    jmp MEGA_SEL_CODE:mega_xmself ; BL = who is asking. (A FAR TAIL JUMP: its
+.no:                            ; retf is this one's - kern_mega size pass 3,
+    mov ax, 1                   ; with the stc that was a `cmp al, 2` kept for
+    stc                         ; the parity the jump's byte now keeps: -2)
+    retf                        ; CF = 1, AX = 1: not available here
 section .text
 %endif
 
@@ -5554,9 +5610,9 @@ section .cold
 osapi_mem_subseg:               ; (the door's RCX kind's far body: DS = KDATA)
     cmp byte [mega_on], 0
     je .no
-    call MEGA_SEL_CODE:mega_subsegf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.no:
+    jmp MEGA_SEL_CODE:mega_subsegf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN. A far
+.no:                            ; tail jump, its retf this one's - kern_mega
+                                ; size pass 3, -1)
     stc
     retf
 section .text
@@ -5625,8 +5681,9 @@ osapi_seg:                      ; (the door's RCX kind's far body: DS = KDATA)
     cmp byte [mega_on], 0
     je .rm
     call MEGA_SEL_CODE:mega_segf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.rm:
+    retf                        ; (a call and not a far tail jump: this retf
+.rm:                            ; is what proves the body far to os88ovlchk,
+                                ; whose real-mode arm is a jump too)
     jmp KERNEL_SEG:osapi_segr   ; real mode's answers are `.text`'s on
 section .text                   ; kern_mega: they are the TWIN a real-mode
                                 ; bracket's table jumps to (SPEC.md 53.2.3),
@@ -5645,32 +5702,29 @@ osapi_segr:
 %if SEG_LIN != 0
   %error "osapi_seg tests SEG_LIN as BL = 0"
 %endif
-%ifdef KERN_BIG
- %ifndef KERN_MEGA
-  %define SEG_LIN_CMP           ; (kern_big and kern_emu: gfx_blit1_x follows
- %endif                         ; in `.cold`, and this byte is its parity)
-%endif
-%ifdef SEG_LIN_CMP
-    cmp bl, SEG_LIN             ; mode caller's own sum is its answer - and
-%else                           ; an unknown verb is refused. SEG_LIN is 0,
-    test bl, bl                 ; so a test (kernel size pass 20, -1)
-%endif
+    test bl, bl                 ; mode caller's own sum is its answer - and
+                                ; an unknown verb is refused. SEG_LIN is 0,
+                                ; so a test (kernel size pass 20, -1; on
+                                ; kern_big and kern_emu too since kern_mega
+                                ; size pass 3, whose mul below took seven
+                                ; bytes and so the parity this was)
     jne .ok                     ; SEG_REAL, SEG_WIN, SEG_BWIN: the value is
-    push cx                     ; the answer, and SEG_FREE has nothing to free
-    mov ax, dx
-    mov cl, 4
-    shl ax, cl
-    mov cl, 12
-    shr dx, cl                  ; DX:AX = DX x 16
-    pop cx
+    mov ax, 16                  ; the answer, and SEG_FREE has nothing to free
+    mul dx                      ; DX:AX = DX x 16: one mul where two shift
+                                ; pairs and a CX bank were (kernel size pass
+                                ; 3 of kern_mega, -7: xm_copy's shape)
     SKIPF2                      ; (every kernel since kernel size pass 20:
 .sub:                           ; kern_small's old shape was its parity pad,
     add dx, ax                  ; and the test above is the other byte)
 .ok:                            ; test ax, imm16 over .sub's add: flags only,
-    clc                         ; and the clc below is the answer (kernel size
-    retf                        ; pass 15: one `clc / retf` for both)
-.no:
-    stc
+%if %isdef(KERN_SMALL) || %isdef(KERN_MEGA) ; and the clc below is the answer
+    CLC_OR_STC .no              ; (kernel size pass 15: one `clc / retf` for
+%else                           ; both). kern_small and kern_mega: the clc is
+    clc                         ; CLC_OR_STC's `test al`, -1 - the byte that
+    retf                        ; puts their hot routines after this back at
+.no:                            ; their parity once the mul above took seven
+    stc                         ; (kern_mega size pass 3). kern_big and
+%endif                          ; kern_emu took the test bl, bl for that
     retf                        ; (an EVEN body: dsk_xfer, dsk_runcap,
                                 ; dsk_next_clus_x and gfx_blit1_x after it
                                 ; in `.cold` keep their measured parity)
@@ -5733,17 +5787,10 @@ osapi_img_name:                 ; (the door's RCS kind's far body: DS = KDATA)
 .hi:
     cmp byte [mega_on], 0
     je .no
-    push ax
-    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, AL = 0/1
-    jc .hino
-    pop cx                      ; (the caller's AX, spent)
-    cmp al, 0
-    je .drv
-    jmp short .mod
-.hino:
-    pop ax
-    jmp short .no
-%endif
+    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, CH = 0/1
+    jnc .name                   ; (CF = 1: AX kept - mega_imgnf's, so no
+    jmp short .no               ; bank here, and CH is .drv/.mod's answer:
+%endif                          ; kern_mega size pass 3, -9)
 .mod:                           ; SI is the row's segment word either way, and
     mov ch, 1                   ; the name's pointer is the word after it in a
     SKIPF2                      ; drv_tab row and a mod_tab row alike (asserted
@@ -5799,13 +5846,8 @@ osapi_img_name equ mod_gone     ; `stc / retf`: CF = 1, every register kept
 osapi_xmem_walk:                ; (the body is .cold's: kern_mega size pass 1)
     call COLD_SEG:osapi_xmem_walkc
     ret
-section .cold
-osapi_xmem_walkc:
-    cmp byte [mega_on], 0
-    je osapi_xmem_selc.no
-    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-section .text
+                                ; (its `.cold` body is beside
+                                ; osapi_xmem_selc's, whose refusal it shares)
 %elifndef KERN_BIG
 osapi_xmem_walk equ xm_copy     ; kern_small: no extended memory, and its
                                 ; xm_copy is AX = 1, CF = 1 with every other
@@ -5831,9 +5873,9 @@ section .cold
 osapi_mem_codeselc:
     cmp byte [mega_on], 0
     je .rm
-    call MEGA_SEL_CODE:mega_codeself ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.rm:
+    jmp MEGA_SEL_CODE:mega_codeself ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN. A
+.rm:                            ; far tail jump, its retf this one's -
+                                ; kern_mega size pass 3, -1)
     mov ax, dx
     cmp ax, 1                   ; CF = 1 iff DX = 0
     retf
@@ -6317,17 +6359,18 @@ osapi_seed:  dw 0                ; PRNG state (inline data: .bss takes no init)
 %1 %+ _cgo:                     ; ovlchk: builds its own far frame
     push ax                     ; STKBALANCE-OK: a far frame built by hand, its
     push ax                     ; four slots spent by the RETF below and by the
-    push ax                     ; target's own return through cold_kretf
-    push ax
-    push bp
-    mov bp, sp                  ; [bp+2] offset, [bp+4] segment, [bp+6] the
-    push bx                     ; near return, [bp+8] the far return's offset
-%ifdef ROM_ADOPT                ; and [bp+10] the call's own return, which
-    push word [api_coldseg]     ; becomes the far return's CS. WHERE `.cold`
-    pop word [bp+4]             ; RUNS NOW and not COLD_SEG: CTRL.DRV and
-%else                           ; HIBER.DRV expand this, and a module names
-    mov word [bp+4], COLD_SEG   ; `.cold` only through a far call's segment,
-%endif                          ; which mod_cfix finds (MOVABLE-COLD-PLAN 4)
+%ifdef ROM_ADOPT                ; target's own return through cold_kretf. The
+    push word [api_coldseg]     ; SEGMENT slot, [bp+4], is pushed WHERE `.cold`
+%else                           ; RUNS NOW and not COLD_SEG: CTRL.DRV and
+    push ax                     ; HIBER.DRV expand this, and a module names
+%endif                          ; `.cold` only through a far call's segment,
+    push ax                     ; which mod_cfix finds (MOVABLE-COLD-PLAN 4) -
+    push bp                     ; straight into its slot, where a push and a
+    mov bp, sp                  ; pop put it (kern_mega size pass 3, -4)
+    push bx                     ; [bp+2] offset, [bp+4] segment, [bp+6] the
+%ifndef ROM_ADOPT               ; near return, [bp+8] the far return's offset
+    mov word [bp+4], COLD_SEG   ; and [bp+10] the call's own return, which
+%endif                          ; becomes the far return's CS
     mov bx, cold_kretf
     jmp short %%t
 %1 %+ _kgo:                     ; ovlchk: builds its own far frame
@@ -6418,6 +6461,9 @@ EXT_YLOW    equ 11              ; ui_ylow's arm, behind its caller's gate
                                 ; (12 and 13 are the seam cuts, font.inc and
                                 ; vga12.inc: the last two entries)
 EXT_FRAME   equ 16              ; CGA window fringe or a clipped save-under
+EXT_MENU    equ 17              ; menu_popup's clamp (CF = 1 in) and
+                                ; menu_item_xor's highlight (CF = 0 in) on
+                                ; the display under the menu (SPEC.md 12.4)
 %macro EXTCALL 1
     call far [EXFP + %1*4]
 %endmacro
@@ -9123,11 +9169,17 @@ section .cold
 %if COLD_VSTART + COLD_SIZE > 0xFF00
   %error "`.cold` runs past FF00 at COLD_VSTART - lower HMA_COLD_AT (an offset past FFFF wraps, in RAM as in the HMA)"
 %endif
-%ifdef KERN_MEGA
-section .mega
+%include "megainit.inc"         ; THE INIT TAIL, `.mega`'s LAST bytes, under
+%ifdef KERN_MEGA                ; the park's scratch (kern_mega size pass 3);
+section .mega                   ; the file guards itself, as mega.inc does
 mega_end:
-MEGA_SIZE equ mega_end - $$
- %if MEGA_SIZE > 0xFFF0
+MEGA_ALL  equ mega_end - $$     ; all of `.mega`: what the copy up moves
+MEGA_SIZE equ mega_itail - $$   ; ...and what persists: the tail is the
+                                ; scratch's from the first trip on
+ %if MEGA_ALL > MEGA_SCR_OFF + MPS_SIZE   ; (a KNOB kernel's scratch starts
+  %error "kern_mega: the init tail (megainit.inc) is longer than the park's scratch laid over it - MEGA_PARA and MEGA_CODE_KB count the scratch alone"
+ %endif                         ; past a tail that outgrows it: mega.inc)
+ %if MEGA_ALL > 0xFFF0
   %error "kern_mega: `.mega` has outgrown its 64KB segment - it is time for a second one (KERN-MEGA-SEGMENTS-PLAN 2 C)"
  %endif
  %if DRVR_SIZE != 16
@@ -9217,7 +9269,7 @@ MODC_START   equ B3_START + B3_EXT ; `.boot3` - and `.boot3m` after it, the
  %endif
 %endif
 %ifdef KERN_MEGA
- %if B3_START < MEGA_START + MEGA_SIZE
+ %if B3_START < MEGA_START + MEGA_ALL
   %error "`.boot3` is not past `.mega` in the file - it is the file's last section"
  %endif
 %endif
@@ -10197,8 +10249,8 @@ section .cold
 %endif
 %ifdef KERN_MEGA
 section .mega
-%if ($ - $$) != MEGA_SIZE
-  %error "something landed in .mega below mega_end - MEGA_SIZE and MEGA_PARA under-report it"
+%if ($ - $$) != MEGA_ALL
+  %error "something landed in .mega below mega_end - MEGA_ALL and MEGA_PARA under-report it"
 %endif
 %endif
 section .ovl

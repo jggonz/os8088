@@ -918,8 +918,8 @@ W16LIB w16g_getdcorg
 
 ; GetPixel (GDI.83) - args: +0 y, +2 x, +4 hDC: the pixel's COLORREF in a
 ; memory DC's bitmap, or on the screen under a window's DC - read back with
-; OSAPI_GFX_SAVE, a byte a plane; CLR_INVALID outside the bitmap or the clip,
-; and on a VESA display, whose save is the driver's own (SPEC.md 124.20.4)
+; OSAPI_GFX_SAVE, a byte a plane (a VESA display's packed byte column,
+; decoded: SPEC.md 120.19); CLR_INVALID outside the bitmap or the clip
 W16LIB w16g_getpixel
     push si
     push di
@@ -994,16 +994,27 @@ W16LIB w16g_getpixel
     mov si, dx
     pop dx
     pop cx
-    mov ax, si
-    cmp al, VID_KIND_VESA
-    je .inv
     mov ax, cx                      ; the one pixel's byte, a byte a plane
     mov bx, dx
     push ds
     pop es
-    mov di, w16_gpix
+    mov di, w16_gbuf                ; (a packed column is 8 x DH bytes)
     call OSAPI_GFX_SAVE
     jc .inv
+    cmp si, 0x0800                  ; a packed display (DH 8 or 16): the
+    jb .planar                      ;   pixel is the byte column's (x AND 7)th
+    xchg ax, si
+    mov [w16b_pl], ah
+    mov al, cl                      ; the pixel (x AND 7) of the byte column,
+                                    ;   decoded in place to the low nibble
+    mov cx, 1
+    mov si, w16_gbuf
+    mov di, si
+    mov bl, 1
+    ICALL w16_pkrow
+    mov al, [w16_gbuf]
+    jmp .lo                         ; (its AND takes the high nibble off)
+.planar:
     and cl, 7                       ; its bit: 7 is the byte's leftmost
     mov ah, 0x80
     shr ah, cl
@@ -1011,7 +1022,7 @@ W16LIB w16g_getpixel
     mov cl, ch                      ; CL = the planes
     xor ch, ch
     xor al, al
-    mov si, w16_gpix
+    mov si, w16_gbuf
     add si, cx                      ; plane 3 first: its bit is the highest
 .plane:
     dec si
@@ -1570,13 +1581,12 @@ w16_txtxpar:
 
 ; w16_xcut - the chunk at [w16x_c] whose record w16x_rec holds, a row at a
 ; time: its columns that are the run's read back, the ink put in where the
-; mask row says, and put down with OSAPI_GFX_BLIT4. Nothing on a VESA
-; display, whose save is the driver's own format (SPEC.md 120.4)
+; mask row says, and put down with OSAPI_GFX_BLIT4. On a VESA display the
+; row read back is the driver's packed one (SPEC.md 120.19)
+W16X_SV equ w16_gbuf + 1536        ; the cut row read back, past the text band
 w16_xcut:
     mov bx, [w16_win]
-    call OSAPI_WM_DISPLAY           ; DL = the kind, DH = the planes
-    cmp dl, VID_KIND_VESA
-    je .out
+    call OSAPI_WM_DISPLAY           ; DL = the kind, DH = the planes (or DH)
     or dh, dh
     jz .out
     mov [w16b_pl], dh
@@ -1608,8 +1618,8 @@ w16_xcut:
     mov cx, [w16_rr]
     push ds
     pop es
-    mov di, w16x_sv
-    call OSAPI_GFX_SAVE
+    mov di, W16X_SV                 ; (a packed row is three byte columns x DH
+    call OSAPI_GFX_SAVE             ;   at most: SPEC.md 120.19)
     jc .next
     mov ax, [w16_rr]                ; one plane's bytes
     mov cl, 3
@@ -1619,7 +1629,7 @@ w16_xcut:
     sub ax, bp
     inc ax
     mov bp, ax
-    mov si, w16x_sv
+    mov si, W16X_SV
     mov di, w16x_nib
     xor bl, bl
     call w16_scrpix                 ; the row as colours

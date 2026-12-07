@@ -94,8 +94,11 @@ def owner(k,broken=False):
   u,kb,mb,_=setup(k);va,off,n=k.sec['.cold'];payload=bytearray(k.image[off:off+n]);v=lambda name:k.v(name)-va
   payload[v('mod_need'):v('mod_need')+2]=b'\xf8\xc3'
   if broken:
-   begin=payload.index(b'\x50\x52\x8b\x16',v('kl_control_x.load'));end=payload.index(b'\x5a\x58',begin)
-   assert end<v('kl_control_x.call');payload[begin+1]=0x90;payload[end]=0x90
+   # kern_mega size pass 3 took the SEG_REAL door - and the DX save round
+   # it - out of kl_control_x for KPARA, a far call to mega_s2segc, which
+   # keeps DX. The negative is that body answering the way the door did,
+   # with a paragraph in DX: DH is the HOLD's owner
+   payload[v('mega_s2segc'):v('mega_s2segc')+4]=b'\xba\x00\x9b\xcb'
   u.mem_write(0x80000+va,bytes(payload))
   # Real-alias adapter returns a paragraph whose DH differs from every owner.
   cseg=k.eq['COLD_SEG'];u.mem_write(cseg*16+k.v('osapi_seg'),b'\xba\x00\x9b\xf8\xcb')
@@ -122,8 +125,15 @@ def fsx(k):
  text=(ROOT/'kernel/fsx.inc').read_text();extra='\n'.join(f'{n} equ {k.v(n)}' for n in ('fsx_rfont','fsx_rfbase','fsx_rmsseg'))+'\nrms_lo equ 0x2000\nMEGA_SEL_CODE equ 0x9000\nmega_ishif equ 0\n'
  size=text[text.index("    xor dx, dx                  ; ...and THE GLYPH TABLE'S COPY last"):text.index('; fsx_rxrows -')]
  copy=text[text.index('    mov di, [ss:fsx_rfont]'):text.index('; fsx_rsvcsz -')];copy=copy[:copy.index('.nf:')]+'.nf:\n'
- drop=text[text.index('    mov ax, [ss:fsx_rfont]      ; THE GLYPH TABLE'):];drop=drop[:drop.index('%ifdef VID_EXT')]
- up=text[text.index('    mov ax, [ss:fsx_rfont]      ; even copy offset',text.index('fsx_rupf:')):];up=up[:up.index('    mov byte [fsx_rmode]')]
+ # The drop and the return share ONE glyph-table body since kern_mega size
+ # pass 3, fsx_rvfnt, handed [font_last]'s provider value in BX. Each
+ # fragment is its call site plus that body, the bank walk stubbed out: the
+ # walk ran before the old inline fragments began too
+ vfnt=text[text.index('fsx_rvfnt:\n'):];vfnt=vfnt[:vfnt.index('\n; ---')].replace('    call mega_vwalk\n','')
+ assert vfnt.count('\n    ret')==2,'fsx_rvfnt changed shape'
+ extra+='\nfsx_rbank equ 0\n'
+ drop=text[text.index('    mov bx, ((FONT_LAST-FONT_FIRST) << 8) | FONT_LAST ; (a held provider:'):];drop=drop[:drop.index('%ifdef VID_EXT')]+'    retf\n'+vfnt
+ up=text[text.index('    mov bx, (223 << 8) | 255',text.index('fsx_rupf:')):];up=up[:up.index('    mov byte [fsx_rmode]')]+'    retf\n'+vfnt
  for marker in (0,0x200,0xffff):
   u,kb,mb,original=setup(k);u.mem_write(SS*16+k.v('fsx_rfont'),w(marker));u.mem_write(SS*16+k.v('fsx_rmsseg'),w(0x5500));kb('font_base',w(0x300));kb('font_seg',w(0x4000));u.mem_write(0x40300,original)
   if marker==0xffff:kb('font_last',b'\xff\xdf');kb('font_seg',w(MS));kb('font_base',w(k.v('klf_table')));u.mem_write(MS*16+k.v('klf_table'),original)
@@ -146,7 +156,10 @@ def fsx(k):
   u,kb,mb,_=setup(k);kb('font_last',b'\xff\xdf' if active else b'\x7e\x5e');u.mem_write(0x90000,b'\xf8\xcb' if pool else b'\xf9\xcb');u.mem_write(0x50000,assemble(k,size,extra));invoke(u,0x5000,0,ax=0x1201,near=True)
   got=int.from_bytes(u.mem_read(SS*16+k.v('fsx_rfont'),2),'little');assert got==(0xffff if active else (0x1202 if pool else 0)),hex(got)
  u,kb,mb,_=setup(k);control(k,u,0x0201);u.mem_write(SS*16+k.v('fsx_rfont'),w(0xffff));kb('KLFP',struct.pack('<HHHH',0,0,0,0x1337))
- bad=drop.replace('    mov word [font_last], ((FONT_LAST-FONT_FIRST) << 8) | FONT_LAST','    nop ; missing ASCII clamp')
+ # the clamp is the BX the drop hands fsx_rvfnt: the whole range there is
+ # the provider's table left reachable in real mode
+ bad=drop.replace('    mov bx, ((FONT_LAST-FONT_FIRST) << 8) | FONT_LAST','    mov bx, (223 << 8) | 255 ; missing ASCII clamp')
+ assert bad!=drop,'negative control did not apply'
  u.mem_write(0x50000,assemble(k,bad,extra));invoke(u,0x5000,0);invoke(u,KS,k.v('osapi_font_glyphs'),near=True)
  assert (u.reg_read(X.UC_X86_REG_DX),u.reg_read(X.UC_X86_REG_SI))!=(MS,k.v('klf_table')),'missing clamp was not detected'
  print('FSX actual size/copy/drop/return: default/pool/provider PASS; missing-clamp negative PASS')

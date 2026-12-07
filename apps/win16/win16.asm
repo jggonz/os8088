@@ -940,7 +940,6 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_ddmaj, 1         ; ...1 = x is the major axis
     W16BSS w16_ddfn, 4          ; ...the callback
     W16BSS w16_ddat, 4          ; ...and its lpData
-    W16BSS w16_gpix, 4          ; GetPixel's one screen pixel, a byte a plane
     W16BSS w16_kl, 2            ; w16_wclip's answer, screen, inclusive
     W16BSS w16_kt, 2
     W16BSS w16_kr, 2
@@ -1229,7 +1228,6 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16b_brop, 1         ; 1 = w16_bm2bm combines through w16_ropt
     W16BSS w16_ropt, 256        ; ...its answer, source * 16 + screen
     W16BSS w16x_rec, 66         ; TRANSPARENT text: a chunk's ICON_DRAW
-    W16BSS w16x_sv, 8           ; ...a cut row read back (four planes of 2)
     W16BSS w16x_nib, 8          ; ...and as colours
     W16BSS w16x_l, 2            ; ...the run's columns
     W16BSS w16x_r, 2
@@ -1239,7 +1237,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16x_c, 2            ; ...its first screen column
     W16BSS w16x_i, 2            ; ...a cut chunk's row
     W16BSS w16x_ink, 1          ; ...the ink
-    W16BSS w16b_pl, 1           ; ...the screen's planes, read from it
+    W16BSS w16b_pl, 1           ; ...the screen's planes, read from it (a packed display's DH, 8 or 16)
     W16BSS w16b_bw, 2           ; ...the screen bytes a row a plane
     W16BSS w16b_sxs, 2          ; ...the screen rect read, inclusive
     W16BSS w16b_sxe, 2
@@ -2502,12 +2500,13 @@ w16_cputest:
 ; part is whether its handler was declared W16LIB - which nasm can only know
 ; once the library part's files have been read.
 section .w16ld
-w16_exports:
+; The rows are COLUMNS (SPEC.md 124.19.1): each field of every row, then the
+; next field - the ordinal as its low bytes then its high bytes, the handler
+; (a label, so not split) as words: the same facts as rows of seven bytes,
+; which lz4 packed some 1,350 bytes worse. A row is its index in every
+; column (w16x_*), twice it in w16x_proc.
 %assign k 0
 %rep W16NX
-    db w16x_m_%[k]
-    dw w16x_o_%[k]
-    db w16x_a_%[k]
   %ifdef w16lib_%[w16x_p_%[k]]
     %assign w16pt W16P_LIB
   %elifdef w16sys_%[w16x_p_%[k]]
@@ -2533,9 +2532,28 @@ w16_exports:
   %ifdef w16mdc_%[w16x_p_%[k]]
     %assign w16pt w16pt | W16B_MDC
   %endif
-    db w16pt
-    dw w16x_p_%[k]
+  %assign w16x_t_%[k] w16pt
 %assign k k + 1
+%endrep
+%macro W16XCOL 3                ; label, field (w16x_<field>_k), shift
+%1:
+  %assign k 0
+  %rep W16NX
+    db (w16x_%2_%[k] >> %3) & 0FFh
+    %assign k k + 1
+  %endrep
+%endmacro
+w16_exports:
+    W16XCOL w16x_mod, m, 0
+    W16XCOL w16x_ordl, o, 0
+    W16XCOL w16x_ordh, o, 8
+    W16XCOL w16x_argb, a, 0
+    W16XCOL w16x_part, t, 0
+w16x_proc:                      ; (a handler is a label: a word column)
+%assign k 0
+%rep W16NX
+    dw w16x_p_%[k]
+  %assign k k + 1
 %endrep
 %ifdef PKG_MEGA
     W16PM_PART l, none              ; part 5's W16SEG thunks (124.31.3), before

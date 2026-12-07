@@ -191,3 +191,8 @@ apps/inputchk/kbd.inc 1         # THE KEYBOARD SECTION SKIPPING ONE ROW: the
     # boot's master mask (mou_p2m1, SPEC.md 139.11.1) is kern_big's layout, so
     # `test byte [p2_cpuf], CPU_F_PM / jnz .ck` leaves it off under kern_mega.
     # Display only, two instructions
+# (apps/install/drivers.inc's CPU_F_PM test - the VESA row's int 10h 4F00h
+# probe skipped under kern_mega, SPEC.md 120.14.5 - is no longer a SHIPPED
+# build's site: drivers.inc is the Setup edition's alone (-DIN_SETUP_ED,
+# SPEC.md 117.11.6), which this census does not read. The fail-safe stays
+# in that edition's source.)

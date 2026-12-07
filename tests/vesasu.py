@@ -67,14 +67,18 @@ def main():
         if vesa.byte(q, "vid_kind") != VID_VESA:
             print("vesasu: FAIL\n  the desktop did not come up on VID_VESA")
             return 1
-        syms, image = pkg_syms()
+        # kern_mega: PiXEL's ARM (its bss is another layout) and its
+        # segments are SELECTORS, read through their bases (pxsyms.instance
+        # asks `.bochs` / `.lin`)
+        q.bochs, q.lin = os88qemu.MEGA, os88qemu.lin
+        syms, image = pkg_syms(("PKG_MEGA",) if os88qemu.MEGA else ())
         os88qemu.acted(q, lambda: instance(q, S, image), 120.0, "PiXEL's instance")
         seg = instance(q, S, image)
         if not seg:
             print("vesasu: FAIL\n  no PiXEL instance: the autostart link did not "
                   "open CITY.PCX")
             return 1
-        base = seg * 16
+        base = os88qemu.lin(seg)
         B = lambda n, k=0: q.read(base + syms[n] + k, 1)[0]            # noqa: E731
         W = lambda n, k=0: u16(q.read(base + syms[n] + k, 2))          # noqa: E731
 
@@ -122,18 +126,31 @@ def main():
                          "folded DH to one plane and OSAPI_GFX_SAVE wrote the rest "
                          "past the claim" % (para, depth, rows, cols, need))
         # ...and the kernel's own table agrees with the record
-        m = heapmap.Map(q, heapmap.symbols())
-        mine = [c for c in m.claims if c.seg == dseg]
-        if dseg and not mine:
-            fails.append("no claim in mem_tab starts at %04X, the record's segment" % dseg)
-        elif mine and mine[0].para != para:
-            fails.append("mem_tab's claim at %04X is %d paragraphs, the record says "
-                         "%d" % (dseg, mine[0].para, para))
-        last = None
-        for c in m.claims:
-            if last is not None and c.seg < last.end:
-                fails.append("claims overlap: %r / %r" % (last, c))
-            last = c
+        if os88qemu.MEGA:
+            # kern_mega: a claim is named by its SELECTOR (mem_sel) and a
+            # pool block above 1MB has no mem_tab record at all
+            # (os88qmpmega.claims); overlap is the allocator's there, by
+            # selector, so only the record's own claim is compared
+            import os88qmpmega
+            mine = [c for c in os88qmpmega.claims() if c[0] == dseg]
+            if dseg and not mine:
+                fails.append("no claim is named %04X, the record's selector" % dseg)
+            elif mine and mine[0][1] != para:
+                fails.append("the claim %04X is %d paragraphs, the record says "
+                             "%d" % (dseg, mine[0][1], para))
+        else:
+            m = heapmap.Map(q, heapmap.symbols())
+            mine = [c for c in m.claims if c.seg == dseg]
+            if dseg and not mine:
+                fails.append("no claim in mem_tab starts at %04X, the record's segment" % dseg)
+            elif mine and mine[0].para != para:
+                fails.append("mem_tab's claim at %04X is %d paragraphs, the record says "
+                             "%d" % (dseg, mine[0].para, para))
+            last = None
+            for c in m.claims:
+                if last is not None and c.seg < last.end:
+                    fails.append("claims overlap: %r / %r" % (last, c))
+                last = c
         # --- Escape: closed, and the claim given back ----------------------
         q.hmp("sendkey esc")
         os88qemu.pace(q, 2.0)
@@ -149,8 +166,8 @@ def main():
         for f in fails:
             print("  " + f)
         return 1
-    print("vesasu: ok - a drop-down's save-under on the 1024x768x16 desktop is "
-          "sized for the depth")
+    print("vesasu: ok - a drop-down's save-under on the %dx%dx16 desktop is "
+          "sized for the depth" % (vesa.WANT_W, vesa.WANT_H))
     return 0
 
 

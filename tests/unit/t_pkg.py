@@ -306,6 +306,12 @@ def main():
             # the freshness check further down compares against a floppy
             drvs_cz += 1
             blob = os88drv.image_unwrap(blob)
+        elif f.endswith(".drv") and os88drv.mod_two_part(blob) is not None:
+            # ...AND kern_big's CTRL.DRV IS A MODULE IN TWO PARTS (SPEC.md
+            # 2.8.7): a plain core, then the rest of the image as one raw LZ4
+            # stream the core expands. The file is SHORTER than the image its
+            # header names, so the header tests are made on the image too
+            blob = os88drv.mod_two_part(blob)
         ver = header(blob, f)
         if ver == V_APP:
             apps += 1

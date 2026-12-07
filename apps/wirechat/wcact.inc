@@ -940,7 +940,7 @@ wc_onkey:
     jc .out
     ; empty to not, or not to empty: the placeholder comes or goes and Send
     ; greys or ungreys, so the field is drawn whole (SPEC.md 113.5)
-    cmp bx, 0
+    test bx, bx
     je .edge0
     cmp word [wc_ln+LN_LEN], 0
     je .edge

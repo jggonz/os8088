@@ -170,17 +170,29 @@ def build(tmp, sim, defs=()):
     o = os.path.join(tmp, "sim" if sim else "ship", "VIDEO.O88")
     sim = sim and LASIM
     os.makedirs(os.path.dirname(o), exist_ok=True)
-    subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/"]
-                   + (["-DLA_SIM"] if sim else [])
-                   + ["-D%s" % d for d in defs]
-                   + ["-o", b, "apps/video/video.asm"], check=True)
+    dd = ["-DLA_SIM"] if sim else []
+    dd += ["-D%s" % d for d in defs]
+    subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/"] + dd
+                   + ["--before", "[map all %s]" % b.replace(".bin", ".map"),
+                      "-o", b, "apps/video/video.asm"], check=True)
     vb = os.path.join(tmp, "vblk.bin")  # the block decoder is a PART
     subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/",
                     "-o", vb, "apps/video/vblk.asm"], check=True)
-    # (part 1, its protected-mode assembly, is the kern_mega arm's alone -
-    # KERN-MEGA-PLAN 14.66 - and this is the shipped build: one part)
+    # ...and the COLD PART (part 1, SPEC.md 120.23.1: the MCGA's copy and the
+    # poster at depth), linked to THIS assembly's map as the Makefile does.
+    # (the kern_mega arm's protected-mode block decoder, KERN-MEGA-PLAN
+    # 14.66, is not the shipped build's)
+    ld = os.path.join(tmp, "vc-" + os.path.basename(os.path.dirname(o)))
+    os.makedirs(ld, exist_ok=True)
+    vc = os.path.join(ld, "vcold.bin")
+    subprocess.run([sys.executable, "tools/os88plink.py", b,
+                    b.replace(".bin", ".map"), "apps/video/vcold.asm"]
+                   + dd + ["-o", os.path.join(ld, "vclink.inc")], check=True)
+    subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I",
+                    ld + "/"] + dd + ["-o", vc, "apps/video/vcold.asm"],
+                   check=True)
     subprocess.run([sys.executable, "tools/os88pkg.py", b, "-o", o,
-                    "--part", vb], check=True,
+                    "--part", vb, "--part", vc], check=True,
                    capture_output=True)
     return o
 

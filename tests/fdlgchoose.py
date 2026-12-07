@@ -218,10 +218,21 @@ with os88ui.boot(SYS, apps=APPS, quick=True) as ui:
     # tail, the chooser's record, pool block and window slot are free, and a
     # Disk window launched there takes them - and was adopted as the chooser
     # (SPEC.md 38.2). With the rule, every press in that drain is swallowed.
+    # THE ZONE HAS TO BE ON THE GLASS for the double-click to land. On CGA
+    # SPEC.md 11.95 opens the Disk window and Note Pad zoomed to the whole
+    # band, over every drive zone; restore any such window over A:'s, as a
+    # user double-clicks a title bar to, before the chooser goes up.
+    dx, dy = geom.drive_pt(m, "A", ui.sym)
+    front = ui.front()
+    for o in ui.windows():
+        if (o.visible and o.covers(dx, dy) and o.x == 0
+                and o.w >= ui._word("vid_w")):
+            ui.unzoom(o)
+    if front is not None:
+        ui.raise_window(front)          # the app whose File menu is next
     ui.menu_pick("File", "Open")
     w = ui._refresh(ui.chooser())
     cx, cy = geom.close_xy(w.x, w.y)
-    dx, dy = geom.drive_pt(m, "A", ui.sym)
     over = [o.title for o in ui.windows()
             if o.visible and o.i != w.i and o.covers(dx, dy)]
     check("drive A:'s zone is on the glass", not over, "(%r)" % over)

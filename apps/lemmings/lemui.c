@@ -586,6 +586,8 @@ static const char lem_ad_vga[]  = "VGA";
 static const char lem_ad_herc[] = "Hercules";
 static const char lem_ad_cga[]  = "CGA";
 static const char lem_ad_ega[]  = "EGA";
+static const char lem_ad_mcga[] = "MCGA";
+static const char lem_ad_vesa[] = "VESA";
 static const char lem_md_16[]   = "320x200x16";
 static const char lem_md_4[]    = "320x200x4";
 static const char lem_md_herc[] = "720x348";
@@ -598,6 +600,10 @@ static const char *lem_adapter(void)
         return lem_ad_cga;
     if (lem_vidkind == OS88_VID_EGA)
         return lem_ad_ega;
+    if (lem_vidkind == OS88_VID_MCGA)
+        return lem_ad_mcga;
+    if (lem_vidkind == OS88_VID_VESA)
+        return lem_ad_vesa;
     return lem_ad_vga;
 }
 

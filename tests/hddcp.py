@@ -171,13 +171,21 @@ with M.launch(IMG, apps="build/apps360.img", machine=MACHINE) as m:
     import os88geom as geom
     dsyms = os88drvsym.symbols("hdd.bin")
 
+    # ON kern_mega THE ROW'S SEGMENT IS A SELECTOR (KERN-MEGA-MEMORY-PLAN
+    # MC7.4), and SEG << 4 reads unrelated memory: mega-hddcp read 14374 for
+    # every value, the probe's included, and failed the typing it never saw.
+    # hdext and hdtake read it through m.lin there; so does this.
+    def hd_devs():
+        seg = hdd_seg(m)
+        base = (m.lin(seg, 0) if getattr(m, "bochs", False)
+                else geom.drv_base(seg))
+        return base + dsyms["hd_devs"]
+
     def cyl():
-        b = geom.drv_base(hdd_seg(m)) + dsyms["hd_devs"]
-        return struct.unpack("<H", m.read(b + HDD_CYL, 2))[0]
+        return struct.unpack("<H", m.read(hd_devs() + HDD_CYL, 2))[0]
 
     def flags():
-        b = geom.drv_base(hdd_seg(m)) + dsyms["hd_devs"]
-        return m.read(b + HDD_FLAGS, 1)[0]
+        return m.read(hd_devs() + HDD_FLAGS, 1)[0]
 
     def keys(*names):
         for k in names:

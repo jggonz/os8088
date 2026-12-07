@@ -503,6 +503,7 @@ np_entry:
 %endif                              ; OS88UI_SBDRAG
 %endif                              ; NPF_FIND
     push si                         ; ...and LARGER where the screen has the
+    OS88_PREFER_GROW np_pref, 800, 600   ; a VESA desktop: more (SPEC.md 120.18)
     mov si, np_pref                 ; room (SPEC.md 11.100.1): VGA/EGA and the
     call OSAPI_WM_PREFER            ; Hercules open wider and a little taller,
                                     ; CGA keeps the template. Flags preserved

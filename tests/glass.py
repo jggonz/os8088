@@ -59,10 +59,20 @@ def grid(w, h, rows):
                 best = run
     if len(best) < 3:
         return None
-    y1, y2 = best[0], best[-1]
-    cols = [x for x in range(w)
-            if all(not rows[y][x] for y in range(y1, y2 + 1))]
-    cols = [x for k, x in enumerate(cols) if k == 0 or x != cols[k - 1] + 1]
+    # A line at the run's pitch that is NOT a grid line can extend it: on
+    # CGA's taller restored window (SPEC.md 11.95) the horizontal scroll
+    # bar's top edge falls exactly one row below row 6, and no column line
+    # crosses it, so nothing is "unbroken" through the whole run. Drop
+    # trailing lines until the columns are there.
+    while True:
+        y1, y2 = best[0], best[-1]
+        cols = [x for x in range(w)
+                if all(not rows[y][x] for y in range(y1, y2 + 1))]
+        cols = [x for k, x in enumerate(cols)
+                if k == 0 or x != cols[k - 1] + 1]
+        if len(cols) >= 4 or len(best) <= 3:
+            break
+        best = best[:-1]
     gaps = [b - a for a, b in zip(cols, cols[1:])]
     # Column A is the line after the ROW-HEADER column (SH_RH_W, 40 pixels
     # and its border). It was "the first gap of the commonest width", which

@@ -2709,7 +2709,7 @@ tm_iname:
 ; meter and moves every TM_INT by construction, so it is never promised.
 ;
 ; NO DEPTH CLAIM: wm_su_1bpp refuses a banded window, so this is four planes -
-; 32,874 bytes for a 232x265 content, inside wm_su_kb's 64,512 ceiling.
+; 32,874 bytes for a 232x265 content (one 64KB band, SPEC.md 11.96.19).
 ;
 ; ES IS PRESERVED: OSAPI_WM_BAND and OSAPI_WM_FLAG are X stubs and leave the
 ; CALLER's segment in ES, and every [es:bx+W_*] read in this file needs

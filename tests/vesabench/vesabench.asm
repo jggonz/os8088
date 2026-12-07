@@ -19,6 +19,11 @@
 ;                       at 16bpp, so about four window crossings
 ;   FILL 624x1          one row - the per-call floor, no crossing
 ;   FILL 8x8            a cell
+;   SAME 2x fill 8x1    two one-row fills in ONE window: no bank switch
+;   ACROSS 2x fill 8x1  the same two fills, the second at the display's
+;                       bottom: a bank switch each (a switch THROUGH THE
+;                       DRIVER - reflected 4F05h, or SPEC.md 120.20's
+;                       register). ACROSS - SAME, halved, is the switch's cost
 ;   BLITD 624x16 x2     OSAPI_GFX_BLITD, 2 calls of a 16-row block: the
 ;                       same 400 rows at depth from a buffer, PiXEL's path
 ;   BLIT4 624x16 x2     OSAPI_GFX_BLIT4 of the same rows as packed nibbles:
@@ -299,6 +304,18 @@ vb_run:
     xor al, al
     call bl_run
 
+    mov word [bl_n], 200
+    mov word [bl_body], vb_b_same
+    mov si, vb_r_same
+    xor al, al
+    call bl_run
+
+    mov word [bl_n], 200
+    mov word [bl_body], vb_b_across
+    mov si, vb_r_across
+    xor al, al
+    call bl_run
+
     mov word [bl_n], 2
     mov word [bl_body], vb_b_blitd
     mov si, vb_r_blitd
@@ -448,6 +465,42 @@ vb_b_fill8:
     call OSAPI_GFX_FILL
     ret
 
+vb_b_same:                          ; two one-row fills, one window
+    mov al, CBLACK
+    call OSAPI_SET_COLOR
+    mov ax, [vb_bx]
+    mov bx, [vb_by]
+    mov cx, ax
+    add cx, 7
+    mov dx, bx
+    call OSAPI_GFX_FILL
+    mov ax, [vb_bx]
+    mov bx, [vb_by]
+    inc bx
+    mov cx, ax
+    add cx, 7
+    mov dx, bx
+    call OSAPI_GFX_FILL
+    ret
+
+vb_b_across:                        ; ...the second at the bottom: another
+    mov al, CBLACK                  ; window (1024x768x16: 21+ of them away;
+    call OSAPI_SET_COLOR            ; 800x600x8: 6), so BOTH fills switch
+    mov ax, [vb_bx]
+    mov bx, [vb_by]
+    mov cx, ax
+    add cx, 7
+    mov dx, bx
+    call OSAPI_GFX_FILL
+    mov ax, [vb_bx]
+    mov bx, [vb_vh]
+    sub bx, 8
+    mov cx, ax
+    add cx, 7
+    mov dx, bx
+    call OSAPI_GFX_FILL
+    ret
+
 vb_b_blitd:                         ; 2 blocks of 16 rows at depth
     push bp
     mov bx, [vb_by]
@@ -584,6 +637,8 @@ vb_r_get:   db '4F05h BH=1 get', 0
 vb_r_fill:  db 'FILL 624x200', 0
 vb_r_fill1: db 'FILL 624x1', 0
 vb_r_fill8: db 'FILL 8x8', 0
+vb_r_same:  db 'SAME 2x fill 8x1', 0
+vb_r_across: db 'ACROSS 2x fill 8x1', 0
 vb_r_blitd: db 'BLITD 624x16 x2', 0
 vb_r_blitdcf: db 'BLITD says', 0
 vb_r_blit4: db 'BLIT4 624x16 x2', 0

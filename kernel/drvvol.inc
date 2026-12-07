@@ -52,7 +52,7 @@ drv_mounted:
                                 ; installed PARTITION on a machine that boots
                                 ; from its hard disk (SPEC.md 52.10.3)
     xor ax, ax                  ; ...at its root, which is where 19.6 puts
-    CLU_HI0
+    CLU_HI0R ax
                                 ; KERNEL.SYS, SYSTEM.CFG and every *.DRV
     call dsk_chdir_q_x            ; QUIET (SPEC.md 18.9): all three callers here
                                 ; read or write a file BY NAME - drv_find is
@@ -137,16 +137,15 @@ drv_mounted:
 drv_vol_bank:
     push ax
     xor ax, ax                  ; the boot volume's ROOT, cluster 0
-%ifdef OS88_FAT32
-    mov [drv_vol_cwd+2], ax     ; (and its high word: the gate-open arm
-%endif                          ; below copies [dsk_cwd]'s over it)
     cmp [dsk_mntok], al
+%ifdef OS88_FAT32
+    je .hi                      ; (and its high word, 0 - or with the gate
+    mov ax, [dsk_cwd+2]         ; open [dsk_cwd]'s, whole: SPEC.md 19.12.3.
+.hi:                            ; `mov` writes no flag, so the compare
+    mov [drv_vol_cwd+2], ax     ; decides the low word as well: kern_mega
+%endif                          ; size pass 3, -1)
     je .cwd                     ; the gate is shut: nothing validated to keep
     mov ax, [dsk_cwd]
-%ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; ...whole (SPEC.md 19.12.3)
-    pop word [drv_vol_cwd+2]
-%endif
 .cwd:
     mov [drv_vol_cwd], ax
     mov al, [dsk_bootvol]       ; `mov` writes no flag, so the compare above
@@ -163,21 +162,18 @@ drv_vol_back:
     push bx
 %ifdef OS88_FAT32
     push word [dsk_ch]
-    push word [drv_vol_cwd+2]   ; BX:[dsk_ch], dsk_goto's (19.12.3)
-    pop word [dsk_ch]
-%endif
+    mov ax, [drv_vol_cwd+2]     ; BX:[dsk_ch], dsk_goto's (19.12.3) - and the
+    mov [dsk_ch], ax            ; high word compared FIRST, while it is in a
+    cmp ax, [dsk_cwd+2]         ; register (`mov` writes no flag: kern_mega
+%endif                          ; size pass 3, -7)
     mov bx, [drv_vol_cwd]       ; dsk_goto's arguments, loaded before the
     mov al, [drv_vol_drv]       ; compare because they ARE the compare
+%ifdef OS88_FAT32
+    jne .go
+%endif
     cmp al, [disk_drive]        ; still where the user left us? then there is
     jne .go                     ; nothing to undo, and the remount is the
     cmp bx, [dsk_cwd]           ; whole cost
-%ifdef OS88_FAT32
-    jne .go
-    push ax
-    mov ax, [dsk_ch]
-    cmp ax, [dsk_cwd+2]
-    pop ax
-%endif
     je .out
 .go:
     call dsk_goto               ; CF = the move failed; swallowed by the

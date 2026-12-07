@@ -796,7 +796,7 @@ wfx_docmp:
     mov bl, [wfx_cmpk]
     xor dx, dx
     xor cx, cx                      ; CX = 1 when the answer is true
-    cmp bl, 0
+    test bl, bl
     je .eq
     cmp bl, 1
     je .ne

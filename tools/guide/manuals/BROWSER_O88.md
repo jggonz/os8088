@@ -24,6 +24,11 @@ itself, because the encryption they use would take minutes on this machine.
 The os8088 web proxy, running on a modern computer, does that work for it.
 On CGA, each horizontal picture pixel takes two screen columns so the picture
 appears closer to its original proportions.
+On a desktop of thousands of colours (the VESA driver in a 16-bit mode), a still
+picture of up to about 64,000 pixels (320 by 200) is drawn in its own colours.
+The pictures of one page share about 192 KB for it, so a page of large
+pictures shows the first ones in their own colours and the rest in sixteen.
+A VESA desktop of 256 colours keeps pictures at sixteen colours.
 
 ![The Browser showing its own manual page, opened from the floppy.](shot:browser-window){full}
 

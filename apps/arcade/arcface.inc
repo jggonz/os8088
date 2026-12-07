@@ -153,17 +153,17 @@ af_vga:     db 0, 0, 0, 0, 0, 1, 1, 1
 
 af_s_ready: db 'READY', 0
 af_s_norom: db 'ROM NEEDED', 0
-af_s_novga: db 'NEEDS VGA', 0
+af_s_novga: db 'VGA OR MCGA', 0
 af_tags:    dw af_s_ready, af_s_norom, af_s_novga, af_s_novga
 af_s_play:  db 'PRESS ENTER TO PLAY', 0
 af_s_add:   db 'ADD ITS ROM SET', 0
-af_s_vga:   db 'NEEDS A VGA DISPLAY', 0
+af_s_vga:   db 'NEEDS VGA OR MCGA', 0
 af_hints:   dw af_s_play, af_s_add, af_s_vga, af_s_vga
 af_s_cnt:   db 'READY '
 af_s_cntn:  db '0 OF '
 af_s_cntt:  db '0', 0
 TOASTSTR af_s_tnorom, 'Arcade: add its ROM set'
-TOASTSTR af_s_tnovga, 'Arcade: it needs VGA'
+TOASTSTR af_s_tnovga, 'Arcade: needs VGA/MCGA'
 af_s_pic:   db 'XXXXXXXX.PIC', 0, 0, 0
 
 ; =============================================================================
@@ -322,8 +322,8 @@ af_disp:
 ; kept with it. AX, BX, CX, DX spent
 af_vgamark:
     mov bx, [ar_win]
-    mov dx, 1 << FSXM_VGA12
-    call fsxw_pick                  ; AX: 0 = no VGA on the machine
+    mov dx, (1 << FSXM_VGA12) | (1 << FSXM_VGA13)   ; 12h, or an MCGA's 13h
+    call fsxw_pick                  ; AX: 0 = neither on the machine
     xor bx, bx
 .v:
     cmp bl, [af_n]
@@ -856,8 +856,7 @@ af_paint:
                                     ;   door
     call af_screen
     call af_card
-    call af_door
-    ret
+    jmp af_door
 
 ; af_rows - every row of the list
 af_rows:
@@ -963,8 +962,7 @@ af_row:
     mov cx, ax
     mov dx, [di+L_LBW]
     pop ax
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_rowpen - [af_ri]'s row: [af_rpen] = ink, paper (roles)
 af_rowpen:
@@ -1030,8 +1028,7 @@ af_screen:
     mov cx, [di+L_SY]
     mov dx, [di+L_SW]
     mov ax, (R_SCREEN << 8) | R_PHOS
-    call af_bout
-    ret
+    jmp af_bout
 .pic:
     mov dx, [di+L_SH]               ; the glass round the picture: above,
     sub dx, AF_PICH                 ;   below, either side
@@ -1164,8 +1161,7 @@ af_card:
     mov cx, [di+L_CY]
     mov dx, [di+L_CW]
     mov ax, (R_BODY << 8) | R_TEXT
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_door - the coin door: three caps and the counter
 af_door:
@@ -1198,8 +1194,7 @@ af_door:
     mov cx, [di+L_BY]
     mov dx, AF_LEDW
     mov ax, (R_BODY << 8) | R_LED
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_cap - SI = a button: its cap, one band - a frame and the legend
 ; centred, in the cap's colours
@@ -1257,8 +1252,7 @@ af_cap:
     jnz .out
     mov ax, (R_BTNOFF << 8) | R_TEXT
 .out:
-    call af_bout
-    ret
+    jmp af_bout
 
 ; =============================================================================
 ; af_move - AL = the game to select: the two rows, the screen and the card
@@ -1552,7 +1546,7 @@ af_snap:
     jne .lof
     inc bx
     loop .lo
-    jmp .r                          ; (a black screen: no picture)
+    ret                             ; (a black screen: no picture)
 .lof:
     mov [af_x0], bx
     mov bx, [ar_fsi+FSI_STRIDE]

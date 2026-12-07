@@ -154,6 +154,24 @@ def main():
         # `time.sleep(8)` and six-second sleeps around a settle, which give a
         # loaded box a third of the machine an idle one gets
         ui.open("FILLER.O88")               # the Disk window, raised first
+        # SPEC.md 11.95: on CGA the Disk window and FILLER both open zoomed
+        # over the whole band, and a game window nothing of which is on the
+        # glass draws no frame at all (px_lock_clip's empty clip) - which is
+        # the right answer and not the case this row is about. Restore them,
+        # oldest first, so FILLER is still in front and the game still shows
+        vw = ui._word("vid_w")
+        for o in sorted(ui.windows(),
+                        key=lambda o: o.title.startswith("Filler")):
+            if o.visible and o.x == 0 and o.w >= vw:
+                ui.unzoom(o)
+        # ...and FILLER IN FRONT, proven rather than assumed from the order: a
+        # restore raises the window it restores, so a FILLER that opened
+        # unzoomed was left BEHIND the restored Disk window, and every KeyA
+        # below went to the Disk window - eight rounds of "the filler's asks
+        # did not happen" and the row's timeout
+        fl = [o for o in ui.windows() if o.title.startswith("Filler")]
+        if fl:
+            ui.raise_window(fl[0])
         try:
             os88marty.until(m, lambda _: (filler(m, S) or (0,))[0],
                             "the filler's fill", poll=0.3, guest=180.0)
