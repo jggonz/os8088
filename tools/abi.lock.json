@@ -2822,76 +2822,6 @@
    "to": 14
   },
   {
-   "fingerprint": "74bec1fe8f4b7d9c06dec42180b9e3ae5fb055a96eac89bcabdf38f1b74f3a8f",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "fsx: OSAPI_FSX_PAGE flips FSXM_VGA0D and the EGA is offered that mode (SPEC.md 53.4, 53.10). Contract comments only in the SDK; nothing built before stops running, so no PKG_FMT bump",
-   "to": 13
-  },
-  {
-   "fingerprint": "9edf916ec0993a306a7fbf49f951ffccd5abc8056b63bc07f9ad71ddfadab80a",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "fsx: OSAPI_FSX_PAGE flips FSXM_VGA0D and the EGA is offered that mode (SPEC.md 53.4, 53.10). Contract comments only in the SDK; nothing built before stops running, so no PKG_FMT bump",
-   "to": 14
-  },
-  {
-   "fingerprint": "e8d48237ac20a5cf5b248ce1f13319b1837f9de7c3fbe5231802b21d80514ed3",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
-   "to": 13
-  },
-  {
-   "fingerprint": "dd1ff520b5207faad31a122e9285ee3e4a94d9e20a399662e887120bae5d2d1f",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
-   "to": 14
-  },
-  {
-   "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
-   "to": 13
-  },
-  {
-   "fingerprint": "e44efa1e550d2010b626de01cdab7d26134a7bf84d9cf2db16124c5f8021051c",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
-   "to": 14
-  },
-  {
-   "fingerprint": "f648f0ba33aa0884315ebbcfddbee0adc3505355b16c0eb7dee39fa2408dbb9d",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
-   "to": 13
-  },
-  {
-   "fingerprint": "cdecb987cfd1f13c03de90581dd89f14bf96c500a90f2be4f018ca803f5d899d",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
-   "to": 14
-  },
-  {
-   "fingerprint": "ee316e654820abb69566711152667c050e40bc7850b74866aa9912a1d512a21d",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
-   "to": 13
-  },
-  {
-   "fingerprint": "bc52dc2ab2405df6ac02e478d60483f91d2fd4096ad7fbfe2254dec4660aaffb",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
-   "to": 14
-  },
-  {
    "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
    "from": 6,
    "guard": "VX_ABI_VER",
@@ -3022,6 +2952,90 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge elendilon (main #453-#456, SEG_FLAT32/SEG_CALL32) with the branch's OSAPI_WM_DISPLAY CF and OS88_WM_DISPLAY macro: both additive, nothing moved, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "74bec1fe8f4b7d9c06dec42180b9e3ae5fb055a96eac89bcabdf38f1b74f3a8f",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "fsx: OSAPI_FSX_PAGE flips FSXM_VGA0D and the EGA is offered that mode (SPEC.md 53.4, 53.10). Contract comments only in the SDK; nothing built before stops running, so no PKG_FMT bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "9edf916ec0993a306a7fbf49f951ffccd5abc8056b63bc07f9ad71ddfadab80a",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "fsx: OSAPI_FSX_PAGE flips FSXM_VGA0D and the EGA is offered that mode (SPEC.md 53.4, 53.10). Contract comments only in the SDK; nothing built before stops running, so no PKG_FMT bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "e8d48237ac20a5cf5b248ce1f13319b1837f9de7c3fbe5231802b21d80514ed3",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
+   "to": 13
+  },
+  {
+   "fingerprint": "dd1ff520b5207faad31a122e9285ee3e4a94d9e20a399662e887120bae5d2d1f",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
+   "to": 14
+  },
+  {
+   "fingerprint": "8d03d68bf43d2bcaa579bc89006ce51b4514a464066626e183c6e4d370719d17",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge elendilon into the Regulus branch: additive SDK changes from both sides (FSXP_NOW and FSXC_PAGE1, 53.10; FSXM_VBE8, 120.16)",
+   "to": 13
+  },
+  {
+   "fingerprint": "d1f2524833b38e4c6f8a2783bc218a6374d4c88e82bf08bd854ab8880a8ceb48",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge elendilon into the Regulus branch: additive SDK changes from both sides (FSXP_NOW and FSXC_PAGE1, 53.10; FSXM_VBE8, 120.16)",
+   "to": 14
+  },
+  {
+   "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 13
+  },
+  {
+   "fingerprint": "e44efa1e550d2010b626de01cdab7d26134a7bf84d9cf2db16124c5f8021051c",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 14
+  },
+  {
+   "fingerprint": "f648f0ba33aa0884315ebbcfddbee0adc3505355b16c0eb7dee39fa2408dbb9d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "cdecb987cfd1f13c03de90581dd89f14bf96c500a90f2be4f018ca803f5d899d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "ee316e654820abb69566711152667c050e40bc7850b74866aa9912a1d512a21d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "bc52dc2ab2405df6ac02e478d60483f91d2fd4096ad7fbfe2254dec4660aaffb",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
    "to": 14
   },
   {
