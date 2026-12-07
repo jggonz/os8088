@@ -3599,6 +3599,51 @@ works it out from the drive as the spool did. Driven on MartyPC on all
 three adapters: `JMP` filled over the spool, `CHG` over the recharge.
 `DRW` and `HOT` are a contract for the weapons wave.
 
+## The cockpits, part 2: the scans (2026-12-07)
+
+**The report.** The owner, on Hercules: the power routing (SHIELD BALANCE
+WEAPON) drew over the scan after coming back from the full scan, the
+return redrew the whole screen, and the compact scan was still not in the
+right panel alone, as he had decided in the design rounds.
+
+**What MartyPC showed.** Driving it on the emulated 5150 with a lone
+Hercules, frame by frame after the S that closes the full scan: the
+screen went BLACK six frames in, the cockpit came back a band at a time and
+the instruments last - a mode set. The cause was one line in each of two
+places: the S key closed the viewfinder, and the same frame's viewfinder
+routine, finding nothing open, closed it again. Two SYSTEM requests; the
+second, SYSTEM after SYSTEM, is what a mode set is for. It happened on every
+adapter on every return, and it had hidden a second fault: without it, the
+CGA's view kept the viewfinder's text (one page: the renderer copies only
+what it draws), so the close now blacks the view there, as the station
+screens already did. The routing over the scan was VID's follower page -
+on a mode with two pages each instrument is drawn on the second page one
+frame after the first, from the same reading - replaying the routing onto
+the page NAV had just put the form up on.
+
+**What was built.** The compact scan takes the right block alone, its box
+read off the art's own bevel (so it moved with part 1's panels, which NAV's
+boxes had not), and SPD, NRG and PWR stay live. A ship's compact scan shows
+hull, shield, weapons, speed and threat. The S rule is the owner's: a
+compact scan that came up by itself takes S to the full scan; in a fight
+the first S brings up the compact scan and the second the full one. The
+compact scan stands under the full scan and is there, untouched, when it
+closes - so the return redraws the view and nothing else.
+
+**Measured** (MartyPC, the 40 frames after the closing S): on CGA from 27
+frames changing and a whole-screen flash to 11 frames inside the view and
+the message slot; on VGA from 30 frames and 364,000 changed pixels to 7
+frames and 25,000; on Hercules from 24 frames of whole-screen transients to
+9 frames in the view. The checks were broken on purpose (the double request
+put back) and went red on CGA and Hercules.
+
+**Not done.** The mock-ups' combat Form B (a four-line form that leaves the
+readout row live) - a fight's form still closes at the next threat, as
+before. A pre-existing glitch seen while testing: with a station local and
+an enemy in contact at once, the strip's SYSTEM - PLACE field reads
+`KESKESKESK` on every adapter (`RRSI_LNAME` shares its bytes with the
+enemy's shield).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

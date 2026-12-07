@@ -643,7 +643,8 @@ def herc_layout(c):
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
     # the right block: the target, the readout
     tx, ty = 464 - ins, cy0 + 12
-    c.bevel(tx - 12, ty - 4, 248, 86, SLOT_P, "hilite", "shade")
+    c.formbox = (tx - 12, ty - 4, 248, 86)      # THE COMPACT SCAN's box (form_box)
+    c.bevel(*c.formbox, SLOT_P, "hilite", "shade")
     c.bevel(tx - 4, ty + 2, 232, 16, "well", "hilite", "shade", sunken=True)
     labels.append((tx + 8, ty + 6, "norm", "TARGET"))
     inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + 8 + 9 * 8, y=ty + 6, combo="norm"))
@@ -925,7 +926,8 @@ def lo_layout(c):
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
     # the right block, 8 px in: the target, the readout
     tx = 208 - ins
-    c.bevel(tx - 4, ly - 3, 116, 41, SLOT_P, "hilite", "shade")
+    c.formbox = (tx - 4, ly - 3, 116, 41)       # THE COMPACT SCAN's box (form_box)
+    c.bevel(*c.formbox, SLOT_P, "hilite", "shade")
     c.rect(tx, ly, 108, 10, "well")
     to = c.tgrid
     inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + to, y=ly + 1, combo="mag"))
@@ -1113,38 +1115,68 @@ LAYOUTS = {"herc": herc_layout, "lo": lo_layout}
 SHIPART = {"herc": ship_herc, "lo": ship_lo}
 
 
-def in_block(i):
-    """An instrument in the lower console's LEFT or RIGHT block - what the
-    panel's CONSOLE form covers (REGULUS-SPEC 17.12, N6): the speed and energy
-    bars, the target's name and range, the rounds. (The routing is URGENT,
-    and the console form counts it out of the urgent pass instead: 13.3.)"""
-    if i["type"] == IT_HBAR:
-        return i["src"] in (SRC["speed"], SRC["energy"], SRC["gauge"])
-    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_NAME, TS_RANGE, TS_AMMO,
-                                                            TS_GAUGE)
+def in_block(i, box):
+    """An instrument under THE COMPACT SCAN - the panel's CONSOLE form, which
+    takes the lower console's RIGHT block alone (the owner: "nav/non-
+    viewfinder scans only take the right panel"; REGULUS-SPEC 17.12): its
+    first pixel inside the block's box (form_box). The target's name and
+    range, the readout row (the rounds, LOCK, the warning, the shared gauge)
+    - whatever the art puts there, so a field added to the block is counted
+    out with it. The left block (SPD, NRG, PWR) stays live under no form."""
+    x, y, w, h = box
+    return x <= i["x"] < x + w and y <= i["y"] < y + h
 
 
-def blocks_last(inst):
-    """The block instruments LAST (after the urgent ones, which stay first):
-    VID's round robin then skips them by counting RP_NBLOCK fewer while the
-    console form is up (RRSI_CONS). The urgent WARN and LOCK lie in the right
-    block too: any change of theirs closes the console form (NAV)."""
+def blocks_last(inst, box):
+    """The URGENT ones first (HIT, ROUTE, then the two the form covers, WARN
+    and LOCK, last of them), then the rest, the block's instruments LAST:
+    VID's round robin skips the block by counting RP_NBLOCK fewer while the
+    compact scan is up (RRSI_CONS), and its urgent pass RP_NUNDER fewer. A
+    change of WARN or LOCK - a lock, a missile - closes a fight's form
+    (NAV), so they are never drawn over it."""
     u, rest = inst[:NURGENT], inst[NURGENT:]
-    assert u[-1]["src"] == TS_ROUTE and u[-1]["type"] in (IT_TEXT, IT_STEXT), \
-        "the ROUTING is the last urgent one: the console form counts it out"
-    out = u + [i for i in rest if not in_block(i)] + [i for i in rest if in_block(i)]
-    assert sum(in_block(i) for i in rest) == RP_NBLOCK
+    assert all(i["type"] == IT_HBAR or i["src"] in (TS_ROUTE, TS_WARN, TS_LOCK) for i in u)
+    u = sorted(u, key=lambda i: in_block(i, box))           # (stable: HIT, ROUTE)
+    assert [in_block(i, box) for i in u] == [False] * (NURGENT - RP_NUNDER) + [True] * RP_NUNDER, \
+        "the urgent ones under the compact scan are the last RP_NUNDER"
+    assert sorted(i["src"] for i in u[-RP_NUNDER:]) == sorted((TS_WARN, TS_LOCK)), \
+        "VID's vid_dfill counts WARN and LOCK out by their sources"
+    out = u + [i for i in rest if not in_block(i, box)] + [i for i in rest if in_block(i, box)]
+    assert sum(in_block(i, box) for i in rest) == RP_NBLOCK, \
+        ("RP_NBLOCK: the instruments in the right block", sum(in_block(i, box) for i in rest))
     return out
 
 
-RP_NBLOCK = 7          # (5 since the cockpit's part 1: the routing urgent, FPS on top;
-                       # 7 with the shared gauge's label and bar, RR_ABI 45)
+def form_box(fam):
+    """THE COMPACT SCAN's box (REGULUS-SPEC 17.12): the right block's bevel,
+    the same on every ship and adapter of the layout (one LAYOUT, art per
+    ship: 13.2.1) -> (x, y, w, h) in pixels. NAV draws in 8-pixel bytes:
+    form_bytes."""
+    at = set()
+    for a in FAMILY[fam]:
+        for s_ in SHIPS:
+            c, _, _ = build(a, s_)
+            at.add(c.formbox)
+    assert len(at) == 1, (fam, at)
+    return at.pop()
+
+
+def form_bytes(fam):
+    """form_box in NAV's terms: (the first 8-pixel byte, the first row, bytes,
+    rows) - every byte the bevel touches, so the save under it is whole."""
+    x, y, w, h = form_box(fam)
+    return x // 8, y, (x + w - 1) // 8 - x // 8 + 1, h
+
+
+RP_NBLOCK = 5          # (7 while the form took both blocks: SPD and NRG are
+                       # the left block's, live under the compact scan now)
+RP_NUNDER = 2          # WARN and LOCK: the urgent ones the form covers
 PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
 # VP's vid_pblit masks a portrait's first and last bytes from the FIRST
 # portrait's phase (mode 0Dh: 8 pixels a byte) and takes its width for a
 # whole number of bytes: the two must share the phase
 assert PORTRAIT_AT["lo"][0][0] & 7 == PORTRAIT_AT["lo"][1][0] & 7, "portraits' phase (rrvp vid_pblit)"
-NURGENT = 4            # HIT, WARN, LOCK, ROUTE: looked at every pass (13.3)
+NURGENT = 4            # HIT, ROUTE, WARN, LOCK: looked at every pass (13.3)
 
 
 # =====================================================================
@@ -1421,7 +1453,7 @@ def build(adapter, ship="corsair"):
     c.ship = ship
     inst, labels = LAYOUTS[fam](c)
     SHIPART[fam](c, ship)
-    inst = blocks_last(inst)
+    inst = blocks_last(inst, c.formbox)
     k = [n for n, i in enumerate(inst) if i["type"] in (IT_TEXT, IT_STEXT)
          and i["src"] == TS_NAME]
     assert len(k) == 1 and inst[k[0] + 1]["src"] == TS_RANGE, \
@@ -2060,7 +2092,7 @@ def emit(outdir):
     os.makedirs(outdir, exist_ok=True)
     L = ["; GENERATED by tools/rrpanel.py --emit - do not edit, do not commit",
          "; the cockpit art and instrument layout per adapter (REGULUS-SPEC 13)",
-         "RP_NBLOCK equ %d" % RP_NBLOCK,
+         "RP_NBLOCK equ %d" % RP_NBLOCK, "RP_NUNDER equ %d" % RP_NUNDER,
          "RPH_ART equ 0", "RPH_INST equ 2", "RPH_LAB equ 4", "RPH_PAT equ 6",
          "RPH_CMB equ 8", "RPH_DOT equ 10", "RPH_SBX equ 12", "RPH_SBY equ 14",
          "RPH_SBW equ 16", "RPH_SBH equ 18", "RPH_NINST equ 20", "RPH_PPS equ 21",

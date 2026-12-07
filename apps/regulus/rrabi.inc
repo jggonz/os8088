@@ -710,10 +710,12 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
-RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form owns the
-                                ; console's two blocks (N6): VID draws no
-                                ; instrument in them (they are the last
-                                ; RP_NBLOCK of its list) until it is 0 again.
+RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form - the
+                                ; COMPACT SCAN - owns the console's RIGHT
+                                ; block (N6; 17.12.2): VID draws no
+                                ; instrument in it (the last RP_NBLOCK of
+                                ; its list, the urgent ones' last RP_NUNDER)
+                                ; until it is 0 again.
                                 ; Inside the block VID compares, so a change
                                 ; is a pass that looks
 ; THE COMBAT EXTRAS (REGULUS-SPEC 13.1.1, RR_ABI 7), after the NOTE: FLT's
