@@ -189,6 +189,10 @@ st_open:
     mov byte [st_pcur], 0
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
+    call st_slots               ; (the slots: PARTS', OUTFIT's)
+    xor ax, ax
+    mov [st_pg], al
+    mov [st_fcur], al
     xor ax, ax
     mov [st_tab], al
     mov [st_ask], al
@@ -447,6 +451,7 @@ st_kinv:
     xor al, al
 .t:
     mov [st_tab], al
+    mov [st_pg], al
     call st_title
     call st_right
     call st_detail
@@ -482,7 +487,7 @@ st_kinv:
     cmp al, 'd'
     jne .x
     inc ah
-    cmp ah, ST_PSLOTS
+    cmp ah, [st_nsl]
     jae .x
     jmp short .pm
 .pu:
@@ -490,25 +495,8 @@ st_kinv:
     jz .x
     dec ah
 .pm:
-    mov al, ah
-    xchg al, [st_pcur]
-    xor ah, ah
-    mov [st_t3], ax             ; the old slot's row, the new's, the pane
-    call st_prow
-    mov al, [st_pcur]
-    xor ah, ah
-    mov [st_t3], ax
-    call st_prow
-    mov word [st_t3], ST_PSLOTS
-.pl:
-    call st_nbr
-    cmp [st_t3], ax
-    jae .pd
-    call st_prow
-    inc word [st_t3]
-    jmp short .pl
-.pd:
-    jmp st_copyall
+    mov [st_pcur], ah
+    jmp st_orows
 .cl:
     jmp st_close
 .x:
@@ -672,6 +660,10 @@ st_first:
 
 ; the station's keys: the menu, or (SELL) the cells
 st_kstn:
+    cmp byte [st_foc], FOC_SLOT
+    jb .k0
+    jmp st_kout
+.k0:
     cmp byte [st_foc], 0
     je .menu
     cmp al, 27                  ; the cells: Esc back to the menu
@@ -726,12 +718,26 @@ st_kstn:
     cmp byte [st_eok], 0
     je .x
     mov al, [st_sel]
-    cmp al, M_SELL              ; SELL: the cells
-    jne .e2
+    cmp al, M_SELL              ; SELL: the cells (the hold drawn again if
+    jne .e1                     ; OUTFIT's page is up)
+    cmp byte [st_pg], PG_GRID
+    je .e0
+    mov byte [st_pg], PG_GRID
+    call st_right
+.e0:
     mov byte [st_foc], 1
     mov al, [st_cur]
     call st_cell
     jmp short .redo
+.e1:
+    cmp al, M_OUTFIT            ; OUTFIT: its page, the slots' focus
+    jne .e2
+    mov byte [st_pg], PG_OUTFIT
+    mov byte [st_foc], FOC_SLOT
+    mov byte [st_pcur], 0
+    call st_frows
+    call st_right
+    jmp st_orows
 .e2:
     cmp al, M_REPAIR
     jne .e3
@@ -896,14 +902,92 @@ st_brk:
     pop ax
     ret
 
-; st_item - BL = an item -> SI = its record (stn_items). Keeps BX
+; st_item - BL = an item -> SI = its record (stn_items). Keeps BX. An
+; UPGRADED INSTANCE (240 + n: rrship.item) is its ARMOURY entry's bare
+; item's record copied (st_irec), stack 1, its value the bare one's and
+; half its upgrades'; [st_ibase] that item, [st_iups] the upgrades as read
 st_item:
     push ax
+    cmp bl, STN_NIARM
+    jae .inst
     mov al, bl
     mov ah, STN_ITEMSZ
     mul ah
     add ax, stn_items
     mov si, ax
+    pop ax
+    ret
+.inst:
+    push bx
+    push cx
+    push dx
+    push di
+    push es
+    mov al, bl
+    sub al, STN_NIARM
+    xor dx, dx
+    xor cl, cl                  ; CL = the bare item (0: nothing known)
+    cmp al, STN_NARMN
+    jae .b
+    mov ah, 3
+    mul ah
+    mov si, ax
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:RRST_RUN + RRRN_ARMOURY + si]
+    mov dx, [es:RRST_RUN + RRRN_ARMOURY + si + 1]
+    test al, STN_NARMPART
+    jz .w
+    and al, 7Fh
+    jz .b
+    cmp al, STN_NPART
+    jae .b
+    add al, STN_NIP0
+    mov cl, al
+    jmp short .b
+.w:
+    or al, al
+    jz .b
+    cmp al, RRW_N
+    jae .b
+    mov bl, al
+    mov ah, RRW_ROWSZ
+    mul ah
+    mov si, ax
+    cmp byte [si + rrw_row + RRWR_FORM], RRWT_AUTO
+    je .b
+    mov cl, bl
+    add cl, STN_NIW0
+.b:
+    mov [st_ibase], cl
+    mov ah, STN_NUPMAX          ; (the bytes as a reader takes them)
+    mov al, dl
+    call st_uclean
+    mov dl, al
+    mov al, dh
+    call st_uclean
+    mov dh, al
+    mov [st_iups], dx
+    mov al, cl
+    mov ah, STN_ITEMSZ
+    mul ah
+    add ax, stn_items
+    mov si, ax
+    push ds
+    pop es
+    mov di, st_irec
+    mov cx, STN_ITEMSZ
+    cld
+    rep movsb
+    mov byte [st_irec + 14], 1
+    call st_upval
+    shr ax, 1
+    add [st_irec + 18], ax
+    mov si, st_irec
+    pop es
+    pop di
+    pop dx
+    pop cx
+    pop bx
     pop ax
     ret
 st_iflags:                      ; BL = an item -> AL = its flags
@@ -930,7 +1014,7 @@ st_fit:
     mov ax, [si + STNC_GUN]     ; (GUN, ALT: the mounts' kinds)
     mov [st_fgun], ax
     mov es, [rr_ctx + RRC_STATE]
-    xor bx, bx
+    mov bx, 2                   ; (the four parts: the mounts hold WEAPONS)
 .p:
     mov al, [es:SHIP + RRS3_PARTS + bx]
     or al, al
@@ -952,17 +1036,59 @@ st_fit:
     add [st_fshd], ax
     mov al, [si + STNP_DRIVE]
     or al, al
-    jz .pk
-    mov [st_fdrv], al
-.pk:
-    mov al, [si + STNP_KIND]
-    or al, al
     jz .pn
-    mov [st_fgun + bx], al      ; (slot 0 GUN, 1 ALT: their kinds)
+    mov [st_fdrv], al
 .pn:
     inc bx
     cmp bx, 6
     jb .p
+    mov si, [st_cls]            ; THE SHIELD's and the PLANT's upgrades
+    mov ax, [si + STNC_ENERGY]  ; (rrship.fitted, plan 11.2): CAPACITY
+    mov [st_fen], ax            ; +25 a grade; OUTPUT +1 at grades 2 and
+    mov bx, RRSH_UPG + 4        ; 3; STORE energy x (8 + 2g) / 8
+.u:
+    mov al, [es:SHIP + bx]
+    mov ah, 2
+    call st_uclean
+    mov cl, al
+    and cl, 3
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    cmp bx, RRSH_UPG + 6
+    jae .pl
+    cmp al, 1
+    jne .un
+    mov al, 25
+    mul cl
+    add [st_fshd], ax
+    jmp short .un
+.pl:
+    cmp al, 1
+    jne .st
+    cmp cl, 2
+    jb .un
+    inc word [st_fplant]
+    jmp short .un
+.st:
+    cmp al, 2
+    jne .un
+    mov al, cl
+    shl al, 1
+    add al, 8
+    xor ah, ah
+    mul word [st_fen]
+    mov cx, 3
+.s3:
+    shr dx, 1
+    rcr ax, 1
+    loop .s3
+    mov [st_fen], ax
+.un:
+    inc bx
+    cmp bx, RRSH_UPG + 8
+    jb .u
     cmp word [st_farm], STN_ARMMAX
     jbe .a
     mov word [st_farm], STN_ARMMAX
@@ -1689,16 +1815,18 @@ st_f3:
     add al, ah
     mov [st_inv], al
     ret
-st_f4:
+st_f4:                          ; GUN, ALT: the weapons' own words (st_mword)
     mov word [st_lab], st_s_gun
-    call st_fit
-    mov al, [st_fgun]
-    jmp short st_kind
+    xor al, al
+    jmp st_mword
 st_f5:
     mov word [st_lab], st_s_alt
-    call st_fit
-    mov al, [st_fgun + 1]
-    cmp al, 3                   ; a missile: MSL and its rounds
+    mov al, 1
+    jmp st_mword
+st_altw:                        ; the ALT's kind, a missile's with its
+    mov al, 1                   ; rounds: MSLn, Mnn (rrship.alt_word)
+    call st_mkind
+    cmp al, 3
     jne st_kind
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SHIP + RRS3_AMMO + 1]
@@ -1936,6 +2064,14 @@ st_pop:
 ; service's, a SELL of the cursor's stack); CF=1 none (rrship.stn_entry)
 st_new:
     mov al, [st_sel]
+    cmp al, M_OUTFIT            ; OUTFIT's form: its row's
+    jne .s
+    cmp byte [st_foc], FOC_FORM
+    jne .s
+    call st_fsel
+    call st_fentry
+    jmp short .n
+.s:
     cmp al, M_SELL
     jne .e
     cmp byte [st_foc], 0
@@ -1943,6 +2079,7 @@ st_new:
     jmp st_sval
 .e:
     call st_ent
+.n:
     cmp byte [st_enw], 0
     je .no
     mov ax, [st_enew]
@@ -2437,8 +2574,8 @@ st_ent:
     jne .msn
     test byte [st_svc], RRSS_OUTFIT
     jnz .why
-    mov si, st_s_nooy
-    jmp short .why
+    mov si, st_s_dout
+    jmp short .live
 .msn:
     mov si, st_s_nomsn
     cmp al, M_MISSIONS
@@ -2743,6 +2880,1549 @@ st_refit:
     jmp st_copyall
 
 ; =============================================================================
+; THE SLOTS AND OUTFIT (REGULUS-SPEC 19.18.5; rrship.slot_list, slot_row,
+; slot_pane, outfit_rows, outfit_entry, outfit_take, outfit_page - NORMATIVE):
+; the PARTS tab's rows in flight (read-only) and the station's OUTFIT form
+; =============================================================================
+SL_GUN      equ 0               ; a slot's code (rrship.SL_*)
+SL_ALT      equ 1
+SL_UT1      equ 2
+SL_UT2      equ 3
+SL_SHIELD   equ 4
+SL_PLANT    equ 5
+SL_DRIVE    equ 6
+SL_ARMOUR   equ 7
+O_HEADUP    equ 0               ; a form row's kind (rrship.O_*)
+O_HEADFIT   equ 1
+O_UP        equ 2
+O_FIT       equ 3
+O_NONE      equ 4
+ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
+                                ; stats, a cell each, NOTHING TO FIT
+PG_GRID     equ 0               ; the right part's page (st_pg)
+PG_SHIP     equ 1
+PG_PARTS    equ 2
+PG_OUTFIT   equ 3
+FOC_SLOT    equ 3               ; the station's focus (st_foc): OUTFIT's slots,
+FOC_FORM    equ 4               ; its form
+
+; st_ishrc - ZF=1 the Hercules form. Clobbers BX
+st_ishrc:
+    mov bx, [st_ly]
+    cmp word [bx + LT_XM], 4
+    ret
+
+; st_slots - the slot list (rrship.slot_list): the mounts, the class's
+; utility slots, SHIELD, PLANT, and in flight DRIVE and ARMOUR
+st_slots:
+    mov di, st_slt
+    xor al, al
+    call .a
+    inc ax
+    call .a
+    call st_cfit
+    mov cl, [si + 12]
+    and cl, 7Fh
+    mov al, SL_UT1
+.u:
+    or cl, cl
+    jz .p
+    call .a
+    inc ax
+    dec cl
+    jmp short .u
+.p:
+    mov al, SL_SHIELD
+    call .a
+    inc ax
+    call .a
+    cmp byte [st_scr], 0
+    jne .x
+    inc ax
+    call .a
+    inc ax
+    call .a
+.x:
+    sub di, st_slt
+    mov ax, di
+    mov [st_nsl], al
+    ret
+.a:
+    mov [di], al
+    inc di
+    ret
+
+; st_cfit -> SI = the class's stock fit (rrarms rrc_fit's row). Keeps BX
+st_cfit:
+    push ax
+    mov al, [st_ci]
+    mov ah, RRC_FITSZ
+    mul ah
+    add ax, rrc_fit
+    mov si, ax
+    pop ax
+    ret
+
+; st_ufit - AL = a utility slot (0, 1) -> AL = its utility (the class's
+; stock for 0), 0 none (rrship.util_now)
+st_ufit:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, al
+    xor bh, bh
+    mov al, [es:SHIP + RRSH_UTIL + bx]
+    or al, al
+    jnz .c
+    call st_cfit
+    mov al, [si + bx + 8]
+.c:
+    cmp al, RRU_N
+    jb .x
+    xor al, al
+.x:
+    ret
+
+; st_uclean - AL = an upgrade byte, AH = its slot kind's last stat (12, 2)
+; -> AL the byte, or 0 when the file's byte is no upgrade (rrship.up_clean)
+st_uclean:
+    push cx
+    mov cl, al
+    and cl, 0Fh
+    jz .no
+    cmp cl, 3
+    ja .no
+    mov cl, al
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    jz .no
+    cmp cl, ah
+    jbe .x
+.no:
+    xor al, al
+.x:
+    pop cx
+    ret
+
+; st_slups - AL = a slot -> CF=1 it takes no upgrades (a utility, the drive,
+; the armour, an empty mount); else DL, DH its two upgrade bytes as read
+; (rrship.slot_ups), [st_mwid] a mount's weapon
+st_slups:
+    cmp al, SL_ALT
+    ja .p
+    call st_mfit
+    jc .x
+    mov [st_mwid], al
+    mov dx, [st_mups]
+    mov ah, STN_NUPMAX
+    jmp short .c
+.p:
+    mov es, [rr_ctx + RRC_STATE]
+    mov dx, [es:SHIP + RRSH_UPG + 4]
+    cmp al, SL_SHIELD
+    je .c2
+    mov dx, [es:SHIP + RRSH_UPG + 6]
+    cmp al, SL_PLANT
+    je .c2
+    stc
+.x:
+    ret
+.c2:
+    mov ah, 2
+.c:
+    mov al, dl
+    call st_uclean
+    mov dl, al
+    mov al, dh
+    call st_uclean
+    mov dh, al
+    clc
+    ret
+
+; st_uwords - AL = a slot, AH = a stat -> SI = its name (10, NUL-padded),
+; DI = its short word (2), CL = its grade's cap (rrship.up_words)
+st_uwords:
+    mov bl, ah
+    xor bh, bh
+    mov cl, 3
+    cmp al, SL_ALT
+    ja .p
+    cmp ah, STN_NFOCUS
+    jne .i
+    mov cl, STN_NFOCUSCAP
+    jmp short .i
+.p:
+    add bl, 12                  ; (the SHIELD's two after a weapon's twelve,
+    cmp al, SL_SHIELD           ; the PLANT's after them)
+    je .i
+    add bl, 2
+.i:
+    mov si, bx
+    shl si, 1
+    mov di, si
+    add di, stn_upl
+    shl si, 1
+    shl si, 1
+    add si, bx
+    add si, bx
+    add si, stn_upn
+    ret
+
+; st_dpad - st_db padded with spaces to CX characters
+st_dpad:
+    mov dx, cx
+    mov si, st_db
+    call st_slen
+.l:
+    cmp cx, dx
+    jae .x
+    call st_dsp
+    inc cx
+    jmp short .l
+.x:
+    ret
+
+; st_slname - AL = a slot: what is in it onto st_db (rrship.slot_name)
+st_slname:
+    cmp al, SL_ALT
+    ja .u
+    call st_mfit
+    jc .none
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row + RRWR_NAME
+    jmp short .n10
+.u:
+    cmp al, SL_UT2
+    ja .p
+    sub al, SL_UT1
+    call st_ufit
+    or al, al
+    jz .none
+    mov bl, RRU_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rru_row + RRUR_NAME
+.n10:
+    mov cx, 10
+    jmp st_dcatn
+.none:
+    mov si, st_s_none
+    jmp st_dcat
+.p:
+    mov bl, al
+    xor bh, bh
+    mov bl, [st_slpart + bx - SL_SHIELD]
+    mov al, bl
+    jmp st_pnm
+
+; st_slrow - AL = a slot: its row onto st_db (rrship.slot_row): the label,
+; the name in ten, the upgrades - lo a word and the grade, Hercules a word
+; and pips
+st_slrow:
+    mov [st_t6], al
+    xor ah, ah
+    mov cl, 7
+    mul cl
+    add ax, st_s_slots
+    mov si, ax
+    mov cx, 7
+    call st_dcatn
+    mov al, [st_t6]
+    call st_slname
+    mov cx, 17
+    call st_dpad
+    mov al, [st_t6]
+    call st_slups
+    jc .x
+    mov [st_t5], dx
+    mov al, dl
+    call .tag
+    mov al, [st_t5 + 1]
+.tag:
+    or al, al
+    jz .x
+    mov [st_t1], al             ; (the byte)
+    mov ah, al
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    mov al, [st_t6]
+    call st_uwords
+    mov [st_t2], cl             ; (its cap)
+    call st_ishrc
+    jne .lo
+    call st_dsp
+.lo:
+    mov al, [di]
+    call st_dch
+    mov al, [di + 1]
+    call st_dch
+    mov ah, [st_t1]
+    and ah, 3
+    cmp ah, [st_t2]
+    jbe .g
+    mov ah, [st_t2]
+.g:
+    call st_ishrc
+    je .pips
+    mov al, ah
+    add al, '0'
+    jmp st_dch
+.pips:                          ; '#' a grade, '.' to the cap
+    xor cx, cx
+.pp:
+    mov al, '#'
+    cmp cl, ah
+    jb .pc
+    mov al, '.'
+.pc:
+    call st_dch
+    inc cx
+    cmp cl, [st_t2]
+    jb .pp
+.x:
+    ret
+
+; st_mkind - AL = a mount -> AL = its weapon's ENGINE kind (WK_*; 0 none)
+st_mkind:
+    call st_mfit
+    mov ah, 0
+    jc .n
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    mov al, [si + rrw_row + RRWR_KIND]
+    and al, 3
+    ret
+.n:
+    xor al, al
+    ret
+
+; st_mword - AL = a mount: the panel's word for it onto st_vb (rrship
+; mount_word): lo its LABEL and its rack's rounds (if both fit five), the
+; Hercules its NAME and the rounds; NONE for an empty mount
+st_mword:
+    mov [st_t2], al
+    mov byte [st_db], 0
+    call st_mfit
+    jc .none
+    mov [st_t1], ah             ; (the rack's full: 0 none)
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row
+    push si
+    call st_ishrc
+    pop si
+    jne .lo
+    add si, RRWR_NAME
+    mov cx, 10
+    call st_dcatn
+    cmp byte [st_t1], 0
+    je .v
+    call st_dsp
+    call .n
+    jmp short .v
+.lo:
+    add si, RRWR_LABEL
+    mov cx, 3
+    call st_dcatn
+    cmp byte [st_t1], 0
+    je .v
+    call .n
+    mov si, st_db
+    call st_slen
+    cmp cx, 5
+    jbe .v
+    mov byte [st_db + 3], 0
+    jmp short .v
+.none:
+    mov si, st_s_none
+    call st_dcat
+.v:
+    mov si, st_db
+    mov di, st_vb
+.c:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .c
+    mov word [st_val], st_vb
+    ret
+.n:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [st_t2]
+    xor bh, bh
+    mov al, [es:SHIP + RRSH_AMMO + bx]
+    jmp st_dnum
+
+; st_ustats - AL = a slot: the stats it can buy a grade of, in the form's
+; order (rrship._ups_of) -> st_ust, [st_usn] of them; DL, DH its bytes
+st_ustats:
+    mov byte [st_usn], 0
+    mov [st_t6], al
+    call st_slups
+    jc .x
+    mov [st_t5], dx
+    mov al, dl
+    call .own
+    mov al, [st_t5 + 1]
+    call .own
+    mov dx, [st_t5]
+    cmp byte [st_t6], SL_ALT
+    ja .p
+    cmp byte [st_usn], 2        ; a mount with a stat free: every stat its
+    jae .x                      ; weapon takes (stn_upfit) not owned
+    mov bl, [st_mwid]
+    xor bh, bh
+    shl bx, 1
+    mov bx, [stn_upfit + bx]
+    mov al, 1
+.m:
+    shr bx, 1                   ; (bit 0 first: never set)
+    test bx, 1
+    jz .mn
+    call .add
+.mn:
+    inc ax
+    cmp al, STN_NUPMAX
+    jbe .m
+    jmp short .x
+.p:
+    mov al, 1                   ; a part: its two
+    call .add
+    mov al, 2
+    call .add
+.x:
+    mov dx, [st_t5]
+    ret
+.own:
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    or al, al
+    jz .ax
+.add:                           ; AL onto the list, unless it is there
+    push bx
+    mov bl, [st_usn]
+    xor bh, bh
+.ad:
+    or bx, bx
+    jz .ad1
+    cmp [st_ust + bx - 1], al
+    je .ad2
+    dec bx
+    jmp short .ad
+.ad1:
+    mov bl, [st_usn]
+    mov [st_ust + bx], al
+    inc byte [st_usn]
+.ad2:
+    pop bx
+.ax:
+    ret
+
+; st_frows - THE FORM of the cursor's slot (rrship.outfit_rows): st_fr, a
+; (kind, data) a row, [st_frn] of them, [st_fsn] the selectable
+st_frows:
+    xor ax, ax
+    mov [st_frn], al
+    mov [st_fsn], al
+    call st_fslot
+    mov [st_fcode], al
+    call st_ustats
+    cmp byte [st_usn], 0
+    je .f
+    mov ax, O_HEADUP
+    call .add
+    xor si, si
+.u:
+    mov ah, [st_ust + si]
+    mov al, O_UP
+    call .add
+    inc si
+    mov ax, si
+    cmp al, [st_usn]
+    jb .u
+.f:
+    cmp byte [st_fcode], SL_UT2 ; a mount or a utility slot: what fits its
+    ja .x                       ; kind, from the hold
+    mov ax, O_HEADFIT
+    call .add
+    mov dl, [st_frn]
+    xor cx, cx
+.c:
+    mov al, cl
+    call st_cellat
+    jc .cn
+    or al, al
+    jz .cn
+    mov bl, al
+    call st_item
+    mov al, [si + 15]
+    mov ah, STN_NITFW
+    cmp byte [st_fcode], SL_ALT
+    jbe .k
+    mov ah, STN_NITFU
+.k:
+    test al, ah
+    jz .cn
+    mov al, O_FIT
+    mov ah, cl
+    call .add
+.cn:
+    inc cx
+    cmp cx, 32
+    jb .c
+    cmp dl, [st_frn]
+    jne .x
+    mov ax, O_NONE
+.add:
+    push bx
+    mov bl, [st_frn]
+    cmp bl, ST_FRMAX
+    jae .a1
+    xor bh, bh
+    shl bx, 1
+    mov [st_fr + bx], ax
+    inc byte [st_frn]
+    cmp al, O_UP
+    je .a0
+    cmp al, O_FIT
+    jne .a1
+.a0:
+    inc byte [st_fsn]
+.a1:
+    pop bx
+.x:
+    ret
+
+; st_fslot -> AL = the slot under OUTFIT's (and PARTS') cursor
+st_fslot:
+    mov bl, [st_pcur]
+    xor bh, bh
+    mov al, [st_slt + bx]
+    ret
+
+; st_fsel -> AX = the form's row of the cursor's selectable one (the
+; fcur-th O_UP or O_FIT), BX its (kind, data)
+st_fsel:
+    xor si, si
+    mov cl, [st_fcur]
+.l:
+    mov bx, si
+    shl bx, 1
+    mov bx, [st_fr + bx]
+    cmp bl, O_UP
+    je .s
+    cmp bl, O_FIT
+    jne .n
+.s:
+    or cl, cl
+    jz .x
+    dec cl
+.n:
+    inc si
+    jmp short .l
+.x:
+    mov ax, si
+    ret
+
+; st_fwin - the form's window: [st_fofs] its first row shown (the cursor's
+; in its last place at most: rrship.outfit_page), [st_fpos] the cursor's
+; row (0FFh none)
+st_fwin:
+    mov byte [st_fofs], 0
+    mov byte [st_fpos], 0FFh
+    cmp byte [st_foc], FOC_FORM
+    jne .x
+    cmp byte [st_fsn], 0
+    je .x
+    call st_fsel
+    mov [st_fpos], al
+    push ax
+    call st_nbr
+    sub al, [st_nsl]            ; R: the rows the form has
+    dec ax
+    mov cl, al
+    pop ax
+    sub al, cl
+    jbe .x
+    mov [st_fofs], al
+.x:
+    ret
+
+; st_fentry - BX = a form row (BL kind, BH data) of the cursor's slot
+; (rrship.outfit_entry) -> [st_eok], its line in st_fwb ([st_ewhy]), NEW
+; ([st_enw], [st_enew]); a fit's [st_ffee], [st_fwid], [st_fups]
+st_fentry:
+    xor ax, ax
+    mov [st_eok], al
+    mov [st_enf], al
+    mov [st_enw], al
+    mov byte [st_db], 0
+    mov word [st_ewhy], st_fwb
+    mov [st_frw], bx
+    cmp bl, O_UP
+    je .up
+    cmp bl, O_FIT
+    je .fit
+    jmp .w
+.up:
+    mov al, [st_fcode]          ; an UPGRADE: its grade, its price
+    call st_slups
+    mov ah, [st_frw + 1]
+    call st_grade
+    mov [st_t2], al
+    mov al, [st_fcode]
+    mov ah, [st_frw + 1]
+    call st_uwords
+    mov [st_t1], cl
+    mov cx, 10
+    call st_dcatn
+    mov al, [st_t2]
+    cmp al, [st_t1]
+    jb .u1
+    mov si, st_s_atmax
+    jmp .tw
+.u1:
+    inc ax
+    call st_uprice
+    mov [st_ffee], ax
+    call .pay
+    jc .need
+    call st_dsp
+    mov al, [st_t2]
+    inc ax
+    call st_dnum
+    mov si, st_s_for
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp .tl
+.need:
+    mov byte [st_db], 0
+    mov si, st_s_need
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp .tw
+.fit:
+    mov al, [st_frw + 1]         ; A FIT: the cell's thing
+    call st_cellat
+    mov [st_fitem], al
+    mov bl, al
+    call st_item
+    mov al, [si + 17]
+    mov [st_fwid], al
+    mov ax, [st_iups]           ; (an instance's upgrades; 0 a bare one's)
+    cmp byte [st_fitem], STN_NIARM
+    jae .f0
+    xor ax, ax
+.f0:
+    mov [st_fups], ax
+    mov ax, [si + 18]           ; ITS VALUE: the bare item's, an instance's
+    cmp byte [st_fitem], STN_NIARM ; with its upgrades whole
+    jb .f1
+    mov bl, [st_ibase]
+    call st_item
+    mov dx, [st_fups]
+    call st_upval
+    add ax, [si + 18]
+.f1:
+    mov cx, STN_NSWPCT          ; the fee: 10% of it, 25 at least
+    mul cx
+    mov cx, 100
+    div cx
+    cmp ax, STN_NSWMIN
+    jae .f2
+    mov ax, STN_NSWMIN
+.f2:
+    mov [st_ffee], ax
+    mov byte [st_t2], 0         ; (an old mount's need of an ARMOURY entry)
+    call st_cfit
+    cmp byte [st_fcode], SL_ALT
+    ja .fu
+    mov bl, [st_fwid]           ; a MOUNT: missiles on the ALT, the size,
+    mov al, RRW_ROWSZ           ; one gauge weapon
+    mul bl
+    mov di, ax
+    add di, rrw_row
+    cmp byte [di + RRWR_FORM], RRWT_MSL
+    jne .m1
+    cmp byte [st_fcode], SL_ALT
+    je .m1
+    mov si, st_s_mslalt
+    jmp .tw
+.m1:
+    mov bl, [st_fcode]
+    xor bh, bh
+    mov al, [di + RRWR_SIZE]
+    cmp al, [si + bx + 10]
+    jbe .m2
+    mov si, st_s_toobig
+    jmp .tw
+.m2:
+    test byte [di + RRWR_FLAGS], RRWF_GAUGE
+    jz .m3
+    mov al, [st_fcode]
+    xor al, 1
+    call st_mfit
+    jc .m3
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    test byte [si + rrw_row + RRWR_FLAGS], RRWF_GAUGE
+    jz .m3
+    mov si, st_s_gauge
+    jmp .tw
+.m3:
+    mov al, [st_fcode]          ; the old one: its name, an entry if it
+    call st_slups               ; has upgrades
+    jc .free
+    or dx, dx
+    jz .m4
+    mov byte [st_t2], 1
+.m4:
+    mov al, [st_fcode]
+    jmp short .old
+.fu:
+    mov bl, [st_fwid]           ; a UTILITY: the large hulls'
+    mov al, RRU_ROWSZ
+    mul bl
+    mov di, ax
+    test byte [di + rru_row + RRUR_FLAGS], RRUF_LARGE
+    jz .u2
+    test byte [si + 12], 80h
+    jnz .u2
+    mov si, st_s_large
+    jmp .tw
+.u2:
+    mov al, [st_fcode]
+    sub al, SL_UT1
+    call st_ufit
+    or al, al
+    jz .free
+    mov al, [st_fcode]
+.old:
+    call st_slname              ; (st_db: the old one's name)
+    mov si, st_db
+    mov di, st_fwb
+    mov cx, 11
+.o:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    loopnz .o
+    mov byte [di], 0
+    jmp short .p
+.free:
+    mov byte [st_fwb], 0
+.p:
+    mov byte [st_db], 0
+    mov ax, [st_ffee]
+    call .pay
+    jnc .arm
+    mov si, st_s_need
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp short .tw
+.arm:
+    cmp byte [st_t2], 0         ; an old one with upgrades: a free ARMOURY
+    je .ok                      ; entry, or the new one's own
+    call st_afree
+    jnc .ok
+    mov al, [st_fitem]
+    sub al, STN_NIARM
+    cmp al, STN_NARMN
+    jb .ok
+    mov si, st_s_armfull
+    jmp short .tw
+.ok:
+    cmp byte [st_fwb], 0
+    je .ff
+    mov si, st_fwb
+    call st_dcat
+    mov si, st_s_tohold
+    jmp short .tl
+.ff:
+    mov si, st_s_fitfor
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+.tl:
+    call st_dcat                ; LIVE: NEW is the bank less the price
+    mov byte [st_eok], 1
+    mov byte [st_enw], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    sub ax, [st_ffee]
+    sbb dx, 0
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    jmp short .w
+.tw:
+    call st_dcat
+.w:
+    mov si, st_db               ; (the line, kept apart from st_db)
+    mov di, st_fwb
+.cw:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .cw
+    ret
+.pay:                           ; CX or AX: CF=1 the bank is short of it
+    mov cx, ax
+    jmp st_canpay
+
+; st_grade - DL, DH a slot's bytes, AH a stat -> AL its grade (0 none)
+st_grade:
+    mov al, dl
+    call .g
+    jnz .x
+    mov al, dh
+.g:
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    cmp bl, ah
+    jne .z
+    and al, 3
+    or al, al
+    ret
+.z:
+    xor al, al
+.x:
+    ret
+
+; st_uprice - AL = a grade -> AX = its price here: upg x (2g - 1) at the
+; level (rrship.up_price)
+st_uprice:
+    shl al, 1
+    dec al
+    xor ah, ah
+    mov cx, STN_NUPG
+    mul cx
+    jmp st_price
+
+; st_upval - DL, DH two upgrade bytes -> AX = their worth, UP_VALUE x the
+; grade squared each (rrship.up_value). Keeps SI
+st_upval:
+    xor ax, ax
+    mov bl, dl
+    call .v
+    mov bl, dh
+.v:
+    and bx, 3
+    push ax
+    mov al, [st_gsq + bx]
+    xor ah, ah
+    mov cx, STN_NUPVAL
+    push dx
+    mul cx
+    pop dx
+    pop cx
+    add ax, cx
+    ret
+st_gsq:     db 0, 1, 4, 9
+
+; st_afree -> CF=1 no ARMOURY entry is free; else AL = the first free one
+st_afree:
+    mov es, [rr_ctx + RRC_STATE]
+    xor ax, ax
+    mov si, RRST_RUN + RRRN_ARMOURY
+.l:
+    cmp byte [es:si], 0
+    je .x
+    add si, 3
+    inc ax
+    cmp al, STN_NARMN
+    jb .l
+    stc
+    ret
+.x:
+    clc
+    ret
+
+; st_ftake - Enter on a LIVE form row (rrship.outfit_take): an UPGRADE's
+; grade bought onto the slot's weapon or part, or a FIT - the old one into
+; the cell the new one leaves; then the RUN block's every field written,
+; RRSL_REFIT, the load, and what changed redrawn
+st_ftake:
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [st_enew]           ; THE BANK (st_fentry worked it out)
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov ax, [st_enew + 2]
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    cmp byte [st_frw], O_UP
+    jne .fit
+    mov al, [st_fcode]          ; AN UPGRADE: a STOCK mount becomes its
+    call st_slups               ; weapon; the bytes as read; the stat's
+    mov ah, [st_frw + 1]         ; byte raised, or the first free one
+    call st_grade
+    inc ax
+    mov cl, [st_frw + 1]
+    shl cl, 1
+    shl cl, 1
+    shl cl, 1
+    shl cl, 1
+    or cl, al                   ; CL = the new byte
+    mov al, [st_fcode]
+    mov bx, RRSH_UPG + 4
+    cmp al, SL_SHIELD
+    je .b
+    mov bx, RRSH_UPG + 6
+    cmp al, SL_PLANT
+    je .b
+    xor ah, ah                  ; a mount: 2n
+    mov bx, ax
+    cmp byte [es:SHIP + RRSH_PARTS + bx], 0
+    jne .m
+    mov ah, [st_mwid]
+    mov [es:SHIP + RRSH_PARTS + bx], ah
+.m:
+    shl bx, 1
+    add bx, RRSH_UPG
+.b:
+    mov [es:SHIP + bx], dx
+    mov al, dl
+    call .same
+    je .w
+    inc bx
+    mov al, dh
+    call .same
+    je .w
+    dec bx
+    or dl, dl
+    jz .w
+    inc bx
+.w:
+    mov [es:SHIP + bx], cl
+    jmp .done
+.same:                          ; ZF=1: AL's stat is the bought one's
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    cmp al, [st_frw + 1]
+    ret
+.fit:
+    mov bl, [st_fitem]            ; A FIT: the new one's entry freed (its
+    cmp bl, STN_NIARM           ; upgrades read already: st_fups)
+    jb .f0
+    sub bl, STN_NIARM
+    mov al, 3
+    mul bl
+    mov si, ax
+    mov byte [es:RRST_RUN + RRRN_ARMOURY + si], 0
+    mov word [es:RRST_RUN + RRRN_ARMOURY + si + 1], 0
+.f0:
+    xor ax, ax                  ; AX = what goes into the cell
+    cmp byte [st_fcode], SL_ALT
+    ja .fu
+    mov al, [st_fcode]          ; a MOUNT's old one: bare, or with its
+    call st_slups               ; upgrades an instance
+    mov ax, 0
+    jc .f2
+    mov bl, [st_mwid]
+    or dx, dx
+    jnz .f1
+    mov al, bl
+    add al, STN_NIW0
+    mov ah, 1
+    jmp short .f2
+.f1:
+    push bx
+    push dx
+    call st_afree
+    mov ah, 3
+    mov cl, al
+    mul ah
+    mov si, ax
+    pop dx
+    pop bx
+    mov [es:RRST_RUN + RRRN_ARMOURY + si], bl
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + 1], dx
+    mov al, cl
+    add al, STN_NIARM
+    mov ah, 1
+.f2:
+    mov bl, [st_fcode]
+    xor bh, bh
+    mov cl, [st_fwid]
+    mov [es:SHIP + RRSH_PARTS + bx], cl
+    mov byte [es:SHIP + RRSH_AMMO + bx], 0
+    shl bx, 1
+    mov dx, [st_fups]
+    mov [es:SHIP + RRSH_UPG + bx], dx
+    mov word [es:SHIP + RRSH_RSV + bx], 0
+    jmp short .put
+.fu:
+    mov al, [st_fcode]          ; a UTILITY's old one: bare
+    sub al, SL_UT1
+    push ax
+    call st_ufit
+    xor ah, ah
+    or al, al
+    jz .u1
+    add al, STN_NIU0
+    mov ah, 1
+.u1:
+    pop bx
+    xor bh, bh
+    mov cl, [st_fwid]
+    mov [es:SHIP + RRSH_UTIL + bx], cl
+.put:
+    mov bl, [st_frw + 1]
+    xor bh, bh
+    shl bx, 1
+    mov [es:RRST_RUN + RRRN_HOLD + bx], ax
+.done:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_pstat
+    call st_frows               ; THE FORM again, the cursor kept where
+    mov al, [st_fcur]           ; it can be
+    cmp al, [st_fsn]
+    jb .c
+    mov al, [st_fsn]
+    dec al
+    mov [st_fcur], al
+    jns .c
+    mov byte [st_foc], FOC_SLOT
+.c:
+    call st_title
+    call st_panel
+    jmp st_orows
+
+; st_orows - the OUTFIT (or PARTS) page's every row through its cache, the
+; detail line, the foot, NEW
+st_orows:
+    call st_fwin
+    mov word [st_t3], 0
+.l:
+    call st_nbr
+    cmp [st_t3], ax
+    jae .d
+    call st_prow
+    inc word [st_t3]
+    jmp short .l
+.d:
+    call st_detail
+    call st_foot
+    cmp byte [st_scr], 0
+    je .x
+    mov al, 11
+    call st_pline1
+.x:
+    jmp st_copyall
+
+; st_opline - OUTFIT's row [st_t3] into st_tb/st_ta (rrship.outfit_page):
+; a slot (the cursor's label inverted), or the form's row in the window
+; (the cursor's marked '>' and its name inverted)
+st_opline:
+    mov ax, [st_t3]
+    cmp al, [st_nsl]
+    jb st_slline
+    sub al, [st_nsl]
+    add al, [st_fofs]
+    cmp al, [st_frn]
+    jae .x
+    mov [st_fri], al
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov bx, [st_fr + bx]
+    mov [st_frw], bx
+    cmp bl, O_HEADUP
+    jne .h2
+    mov si, st_s_upgs
+    mov di, st_s_cr2
+    jmp short .hd
+.h2:
+    cmp bl, O_HEADFIT
+    jne .h3
+    mov si, st_s_fith
+    mov di, st_s_fee
+.hd:
+    push di
+    call st_dcat
+    call st_lput
+    pop si
+    call st_rput
+    jmp .x
+.h3:
+    cmp bl, O_NONE
+    jne .r
+    mov si, st_s_nofit
+    call st_dcat
+    call st_lput
+    jmp .x
+.r:
+    call st_dsp
+    cmp bl, O_UP
+    jne .fit
+    mov al, [st_fcode]          ; ' NAME       ##+.' ... the price, or MAX
+    call st_slups
+    mov ah, [st_frw + 1]
+    call st_grade
+    mov [st_t2], al
+    mov al, [st_fcode]
+    mov ah, [st_frw + 1]
+    call st_uwords
+    mov [st_t1], cl
+    mov cx, 10
+    call st_dcatn
+    mov cx, 12
+    call st_dpad
+    xor cx, cx
+.pp:
+    cmp cl, [st_t1]
+    jae .pe
+    mov al, '#'
+    cmp cl, [st_t2]
+    jb .pc
+    mov al, '+'
+    je .pc
+    mov al, '.'
+.pc:
+    call st_dch
+    inc cx
+    jmp short .pp
+.pe:
+    call st_lput
+    call st_dclr
+    mov al, [st_t2]
+    cmp al, [st_t1]
+    jb .pr
+    mov si, st_s_max
+    jmp short .rr
+.pr:
+    inc ax
+    call st_uprice
+    call st_dnumw
+    jmp short .rd
+.fit:
+    mov al, [st_frw + 1]         ; ' NAME      RT1PW2' ... the fee
+    call st_cellat
+    mov [st_fitem], al
+    mov bl, al
+    call st_item
+    mov cx, 10
+    call st_dcatn
+    mov cx, 11
+    call st_dpad
+    cmp byte [st_fitem], STN_NIARM
+    jb .fe
+    mov dx, [st_iups]
+    mov [st_t5], dx
+    mov al, dl
+    call .tag
+    mov al, [st_t5 + 1]
+    call .tag
+.fe:
+    call st_lput
+    mov bx, [st_frw]
+    call st_fentry              ; (its fee)
+    call st_dclr
+    mov ax, [st_ffee]
+    call st_dnumw
+.rd:
+    mov si, st_db
+.rr:
+    call st_rput
+    mov al, [st_fri]            ; THE CURSOR's row: '>', the name inverted
+    cmp al, [st_fpos]
+    jne .x
+    mov byte [st_tb], '>'
+    mov bx, 10
+.cu:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jnz .cu
+.x:
+    xor al, al
+    ret
+.tag:                           ; an instance's upgrade: 'RT1'
+    or al, al
+    jz .tx
+    mov ah, al
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    push ax
+    mov al, SL_GUN
+    call st_uwords
+    pop ax
+    and al, 3
+    add al, '0'
+    push ax
+    mov al, [di]
+    call st_dch
+    mov al, [di + 1]
+    call st_dch
+    pop ax
+    jmp st_dch
+.tx:
+    ret
+
+; st_slline - a slot's row [st_t3] (PARTS, OUTFIT): the row, the cursor's
+; label inverted
+st_slline:
+    mov bx, [st_t3]
+    mov al, [st_slt + bx]
+    call st_slrow
+    call st_lput
+    mov al, [st_t3]
+    cmp al, [st_pcur]
+    jne .x
+    mov bx, 6
+.c:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jns .c
+.x:
+    xor al, al
+    ret
+
+; st_pane - PARTS' PANE row [st_t3] - the slots (rrship.slot_pane): a
+; mount's name and form, its rack and reserve, its upgrades; a utility's
+; name and mode; a part's name, mass and effects, its upgrades
+st_pane:
+    mov ax, [st_t3]
+    sub al, [st_nsl]
+    mov [st_t5], ax             ; (the pane's line k: st_pk counts it down)
+    call st_fslot
+    mov [st_fcode], al
+    cmp al, SL_ALT
+    ja .u
+    call st_mfit                ; A MOUNT
+    jnc .m
+    call st_pk
+    jnz .x
+    mov si, st_s_nowpn
+    jmp .l
+.m:
+    mov [st_t1], ah
+    mov [st_mwid], al
+    call st_pk
+    jnz .m2
+    mov bl, RRW_ROWSZ           ; NAME ... BEAM M
+    mul bl
+    mov si, ax
+    add si, rrw_row
+    push si
+    add si, RRWR_NAME
+    mov cx, 10
+    call st_dcatn
+    call st_lput
+    call st_dclr
+    pop si
+    mov bl, [si + RRWR_FORM]
+    mov al, [si + RRWR_SIZE]
+    push ax
+    xor bh, bh
+    mov ax, bx
+    mov cl, 5
+    mul cl
+    add ax, st_s_wt
+    mov si, ax
+    call st_dcat
+    call st_dsp
+    pop bx
+    xor bh, bh
+    mov al, [st_s_sz + bx]
+    call st_dch
+    jmp .rr
+.m2:
+    cmp byte [st_t1], 0         ; RACK a/b  RSV c/d
+    je .ups
+    call st_pk
+    jnz .ups
+    mov si, st_s_rack
+    call st_dcat
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [st_fcode]
+    xor bh, bh
+    mov al, [es:SHIP + RRSH_AMMO + bx]
+    call st_dnum
+    mov al, '/'
+    call st_dch
+    mov al, [st_t1]
+    call st_dnum
+    mov si, st_s_rsv
+    call st_dcat
+    mov bl, [st_fcode]
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:SHIP + RRSH_RSV + bx]
+    call st_dnumw
+    mov al, '/'
+    call st_dch
+    mov al, [st_fcode]          ; (the reserve's full: rack x (racks +
+    call st_slups               ; MAGAZINE), st_rlist's rule)
+    mov bl, [st_mwid]
+    mov al, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    mov al, [si + rrw_row + RRWR_RACKS]
+    or al, al
+    jz .r0
+    call .mag
+    mov dl, dh
+    call .mag
+.r0:
+    mul byte [st_t1]
+    call st_dnumw
+    jmp .lp
+.u:
+    cmp al, SL_UT2
+    ja .p
+    sub al, SL_UT1              ; A UTILITY: NAME ... PASSIVE
+    call st_ufit
+    call st_pk
+    jnz .x
+    mov si, st_s_noutl
+    or al, al
+    jz .l
+    mov bl, RRU_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rru_row
+    push si
+    add si, RRUR_NAME
+    mov cx, 10
+    call st_dcatn
+    call st_lput
+    call st_dclr
+    pop si
+    mov al, [si + RRUR_MODE]
+    mov cl, 8
+    mul cl
+    add ax, st_s_um
+    mov si, ax
+    jmp .rrs
+.p:
+    call st_pk                  ; A PART: its name, then (fitted) MASS and
+    jnz .p1                     ; its effects, (stock) NO PART FITTED
+    mov al, [st_fcode]
+    call st_slname
+    jmp .lp
+.p1:
+    mov bl, [st_fcode]
+    xor bh, bh
+    mov bl, [st_slpart + bx - SL_SHIELD]
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SHIP + RRSH_PARTS + bx]
+    or al, al
+    jz .pn
+    cmp al, STN_NPART
+    jb .pf
+.pn:
+    call st_pk
+    jnz .ups
+    mov si, st_s_nopart
+    jmp .l
+.pf:
+    mov ah, STNP_SIZE
+    mul ah
+    add ax, stn_parts
+    mov bx, ax
+    mov dx, 0FF00h              ; the part's lines: MASS, then each effect
+.pe:                            ; it has (st_ppline's own)
+    inc dh
+    cmp dh, 5
+    jae .ups
+    mov dl, dh
+    mov si, dx
+    and si, 0FFh
+    mov al, [bx + STNP_MASS + si]
+    or dh, dh
+    jz .pe1
+    or al, al
+    jz .pe
+.pe1:
+    push dx
+    push bx
+    call st_pk
+    pop bx
+    pop dx
+    jnz .pe
+    mov dl, dh
+    xor dh, dh
+    jmp st_ppart
+.ups:
+    mov al, [st_fcode]          ; THE UPGRADES: NAME g/cap each
+    call st_slups
+    jc .x
+    mov [st_t6], dx
+    mov al, dl
+    call .up
+    jz .x
+    mov al, [st_t6 + 1]
+    call .up
+    jmp short .x
+.up:                            ; -> ZF=1 this was the line (or none)
+    or al, al
+    jz .unone
+    push ax
+    call st_pk
+    pop ax
+    jnz .ux
+    mov ah, al
+    and al, 3
+    mov [st_t2], al
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    mov al, [st_fcode]
+    call st_uwords
+    push cx
+    mov cx, 10
+    call st_dcatn
+    call st_dsp
+    mov al, [st_t2]
+    call st_dnum
+    mov al, '/'
+    call st_dch
+    pop ax
+    call st_dnum
+    call st_lput
+    xor al, al
+    ret
+.unone:
+    or sp, sp
+.ux:
+    ret
+.l:
+    call st_dcat
+.lp:
+    call st_lput
+.x:
+    xor al, al
+    ret
+.rr:
+    mov si, st_db
+.rrs:
+    call st_rput
+    jmp short .x
+.mag:                           ; AL += DL's grade if it is a MAGAZINE
+    mov ah, dl
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    cmp ah, RRUP_MAGAZINE
+    jne .mg
+    mov ah, dl
+    and ah, 3
+    add al, ah
+.mg:
+    ret
+
+; st_pk - the pane's line counter: ZF=1 this one is [st_t5]'s (and the
+; counter spent); ZF=0 not yet, counted. Keeps every register
+st_pk:
+    cmp word [st_t5], 0
+    je .y
+    dec word [st_t5]
+    or sp, sp
+    ret
+.y:
+    dec word [st_t5]            ; (no later line matches: 0FFFFh)
+    cmp ax, ax
+    ret
+
+; st_kout - OUTFIT's keys: its slots (Up, Down; Enter into the form, Esc
+; to the menu) or its form (Up, Down; Enter takes, Esc to the slots)
+st_kout:
+    cmp byte [st_foc], FOC_FORM
+    je .form
+    cmp al, 27
+    jne .s1
+    mov byte [st_foc], 0
+    jmp .redo
+.s1:
+    cmp al, 0Dh
+    jne .s2
+    cmp byte [st_fsn], 0
+    je .x
+    mov byte [st_foc], FOC_FORM
+    mov byte [st_fcur], 0
+    jmp short .redo
+.s2:
+    call st_arrow
+    mov ah, [st_pcur]
+    cmp al, 'u'
+    je .su
+    cmp al, 'd'
+    jne .x
+    inc ah
+    cmp ah, [st_nsl]
+    jae .x
+    jmp short .sm
+.su:
+    or ah, ah
+    jz .x
+    dec ah
+.sm:
+    mov [st_pcur], ah
+    call st_frows
+    jmp short .redo
+.form:
+    cmp al, 27
+    jne .f1
+    mov byte [st_foc], FOC_SLOT
+    jmp short .redo
+.f1:
+    cmp al, 0Dh
+    jne .f2
+    call st_fsel
+    call st_fentry
+    cmp byte [st_eok], 0
+    je .x
+    jmp st_ftake
+.f2:
+    call st_arrow
+    mov ah, [st_fcur]
+    cmp al, 'u'
+    je .fu
+    cmp al, 'd'
+    jne .x
+    inc ah
+    cmp ah, [st_fsn]
+    jae .x
+    jmp short .fm
+.fu:
+    or ah, ah
+    jz .x
+    dec ah
+.fm:
+    mov [st_fcur], ah
+.redo:
+    jmp st_orows
+.x:
+    ret
+
+; =============================================================================
 ; REPAIR AND SELL (rrship.repair, rrship.sell)
 ; =============================================================================
 
@@ -2906,7 +4586,7 @@ st_repair:
     jz .n
     push cx
     mov al, cl
-    call st_cell
+    call st_rcell
     pop cx
 .n:
     inc cx
@@ -2914,6 +4594,12 @@ st_repair:
     jb .c
     call st_title
     jmp st_refit
+.x:
+    ret
+st_rcell:                       ; AL = a cell mended: drawn, on the hold's page
+    cmp byte [st_pg], PG_GRID
+    jne .x
+    jmp st_cell
 .x:
     ret
 
@@ -3002,7 +4688,17 @@ st_sell:
     mov bl, [st_cur]
     xor bh, bh
     shl bx, 1
+    mov al, [es:RRST_RUN3 + RRR3_HOLD + bx]
     mov word [es:RRST_RUN3 + RRR3_HOLD + bx], 0
+    sub al, STN_NIARM           ; (an UPGRADED INSTANCE: its entry freed)
+    cmp al, STN_NARMN
+    jae .p
+    mov bl, 3
+    mul bl
+    mov bx, ax
+    mov byte [es:RRST_RUN + RRRN_ARMOURY + bx], 0
+    mov word [es:RRST_RUN + RRRN_ARMOURY + bx + 1], 0
+.p:
     call st_pstat
     mov al, [st_cur]
     call st_cell
@@ -3329,8 +5025,25 @@ st_detail:
     call st_dcat
     jmp .put
 .stn:
-    mov al, [st_sel]            ; SELL on a cell: its line; else the entry's
-    cmp al, M_SELL              ; (st_ent: a fact, or a service's price)
+    mov al, [st_sel]            ; SELL on a cell: its line; OUTFIT's; else
+    cmp al, M_OUTFIT            ; the entry's (st_ent: a fact, or a price)
+    jne .s0
+    cmp byte [st_foc], FOC_SLOT
+    jb .s0
+    mov si, st_s_pick
+    ja .sf
+    cmp byte [st_fsn], 0
+    jne .why
+    mov si, st_s_nobuy
+    jmp short .why
+.sf:
+    call st_fsel
+    call st_fentry
+    mov word [st_db], ' '
+    mov si, st_fwb
+    jmp short .why
+.s0:
+    cmp al, M_SELL
     jne .s2
     cmp byte [st_foc], 0
     je .s2
@@ -3510,6 +5223,15 @@ st_foot:
     cmp byte [st_foc], 0
     je .f
     mov si, st_s_fsell
+    cmp byte [st_foc], FOC_SLOT
+    jb .f
+    mov si, st_s_fpick
+    je .f
+    call st_fsel
+    mov si, st_s_fbuy
+    cmp bl, O_UP
+    je .f
+    mov si, st_s_ffit
 .f:
     push si
     call st_slen
@@ -3531,11 +5253,8 @@ st_foot:
 ; THE RIGHT THREE QUARTERS: the hold (the outline, its cells) or a tab's page
 ; =============================================================================
 st_right:
-    cmp byte [st_scr], 0
-    jne .g
-    cmp byte [st_tab], 0
+    cmp byte [st_pg], PG_GRID
     jne .pg
-.g:
     mov byte [st_half], 0
     call st_ldpts
     jmp st_grid
@@ -3557,6 +5276,7 @@ st_right:
     mov ax, 0FFFFh
     cld
     rep stosw
+    call st_fwin
     call st_nbr
     mov [st_t4], ax
     mov word [st_t3], 0
@@ -3568,11 +5288,10 @@ st_right:
     inc word [st_t3]
     jmp short .l
 .x:
-    cmp byte [st_tab], 1
+    cmp byte [st_pg], PG_SHIP
     jne st_prule
     jmp st_outl
 
-ST_PSLOTS   equ 6               ; PARTS' rows: the part slots (utilities later)
 
 st_nbr:                         ; -> AX = the right part's text rows
     mov bx, [st_ly]
@@ -3599,9 +5318,11 @@ st_prow:
     dec ax
     cmp ax, [st_t3]
     je .r7
-    cmp byte [st_tab], 2
-    jne .h
-    cmp word [st_t3], ST_PSLOTS - 1
+    cmp byte [st_pg], PG_PARTS
+    jb .h
+    mov al, [st_nsl]
+    dec ax
+    cmp al, [st_t3]
     jne .h
 .r7:
     mov word [st_th], 7
@@ -3735,7 +5456,12 @@ st_prule:
     add ax, 8
     mov cx, [bx + LT_RX]
     add cx, [bx + LT_RW]
-    mov bx, 8 + ST_PSLOTS * 8 - 1
+    mov bl, [st_nsl]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, 7
     mov dx, 1
     mov byte [st_role], R_FRM
     jmp st_span
@@ -3773,9 +5499,13 @@ st_pgline:
     mov al, AT_VAL
     call st_tclr
     call st_dclr
-    cmp byte [st_tab], 2
-    jne .ship
+    cmp byte [st_pg], PG_PARTS
+    jne .o
     jmp st_ppline
+.o:
+    cmp byte [st_pg], PG_OUTFIT
+    jne .ship
+    jmp st_opline
 .ship:
     call st_fit
     call st_nbr
@@ -3822,19 +5552,21 @@ st_pgline:
     mov si, st_s_gun
     call st_dcat
     call st_dsp
-    xor al, al
-    call st_pnm
+    mov al, SL_GUN
+    call st_slname
     call st_lput
-    call st_f4
+    mov al, SL_GUN
+    call st_mkind
+    call st_kind
     jmp short .kv
 .alt:
     mov si, st_s_alt
     call st_dcat
     call st_dsp
-    mov al, 1
-    call st_pnm
+    mov al, SL_ALT
+    call st_slname
     call st_lput
-    call st_f5
+    call st_altw
 .kv:
     mov si, [st_val]
     call st_rput
@@ -3850,8 +5582,7 @@ st_pgline:
     mov si, st_s_nrg
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:SHIP + RRS3_ENERGY]
-    mov bx, [st_cls]
-    mov dx, [bx + STNC_ENERGY]
+    mov dx, [st_fen]
 .b:
     mov [st_bv], ax
     mov [st_bm], dx
@@ -3898,83 +5629,18 @@ st_pnm:
     jmp st_dcat
 
 ; st_ppline - PARTS' row [st_t3]: a slot (the cursor's label inverted), or
-; the PANE for the cursor's slot - its part, then what the part does
+; the PANE for the cursor's slot (st_pane)
 st_ppline:
-    mov bx, [st_t3]
-    cmp bx, ST_PSLOTS
-    jae .pane
-    mov ax, bx
-    mov cl, 7
-    mul cl
-    add ax, st_s_pslots
-    mov si, ax
-    mov cx, 7
-    call st_dcatn
-    mov al, [st_t3]
-    call st_pnm
-    call st_lput
-    mov al, [st_t3]
-    cmp al, [st_pcur]
-    jne .x0
-    mov bx, 6
-.c:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jns .c
-.x0:
-    xor al, al
-    ret
-.pane:
-    sub bx, ST_PSLOTS
-    mov [st_t5], bx
-    mov al, [st_pcur]
-    call st_pnm                 ; (the name: the pane's first row)
-    mov [st_t6], bx
-    cmp word [st_t5], 0
-    jne .st
-    call st_lput
-    cmp byte [st_pcur], 2       ; a mount's: its kind at the right
-    jae .x0
-    cmp byte [st_pcur], 0
-    jne .k1
-    call st_f4
-    jmp short .k
-.k1:
-    call st_f5
-.k:
-    mov si, [st_val]
-    call st_rput
-    jmp short .x0
-.st:
-    call st_dclr
-    mov bx, [st_t6]
-    or bx, bx
-    jnz .pt
-    cmp word [st_t5], 1
-    jne .x0
-    mov si, st_s_nopart
-    call st_dcat
-    call st_lput
-    jmp short .x0
-.pt:
-    mov cx, [st_t5]             ; the (row - 1)th of MASS and what is not 0
-    xor dx, dx                  ; of PLANT, ARMOUR, SHIELD, DRIVE
-.f:
-    mov si, dx
-    mov al, [bx + STNP_MASS + si]
-    or si, si
-    jz .y
-    or al, al
-    jz .n
-.y:
-    dec cx
-    jz .w
-.n:
-    inc dx
-    cmp dx, 5
-    jb .f
-    jmp short .x0
-.w:
+    mov ax, [st_t3]
+    cmp al, [st_nsl]
+    jae .p
+    jmp st_slline
+.p:
+    jmp st_pane
+
+; st_ppart - a fitted part's line: DX its effect (0 MASS, 1 PLANT, 2
+; ARMOUR, 3 SHIELD, 4 DRIVE), AL its value
+st_ppart:
     mov [st_t6], dx
     mov si, dx
     shl si, 1
@@ -4005,7 +5671,8 @@ st_ppline:
     call st_dch
 .w3:
     call st_lput
-    jmp .x0
+    xor al, al
+    ret
 st_pfn:     dw st_s_fmass, st_s_fplant, st_s_farm, st_s_fshd, st_s_fdrv
 st_s_fmass: db 'MASS ', 0
 st_s_fplant: db 'PLANT +', 0
@@ -4331,8 +5998,7 @@ st_p1:
 st_p2:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:SHIP + RRS3_ENERGY]
-    mov si, [st_cls]
-    mov dx, [si + STNC_ENERGY]
+    mov dx, [st_fen]
     mov si, st_s_pnrg
     jmp short st_pab
 st_p3:
@@ -6355,11 +8021,41 @@ st_m4:      db 'OUTFIT', 0
 st_m5:      db 'MISSIONS', 0
 st_m6:      db 'LEAVE', 0
 st_s_nomkt: db 'NO MARKET HERE', 0
+st_s_none:  db 'NONE', 0
+st_s_slots: db 'GUN    ', 'ALT    ', 'UTIL1  ', 'UTIL2  ', 'SHIELD ', 'PLANT  ', 'DRIVE  ', 'ARMOUR '
+st_slpart:  db 5, 2, 3, 4       ; SHIELD, PLANT, DRIVE, ARMOUR: their part slots
+st_s_atmax: db ' AT ITS MAX', 0
+st_s_for:   db ' FOR ', 0
+st_s_need:  db 'NEED ', 0
+st_s_mslalt: db 'MISSILES GO ON THE ALT', 0
+st_s_toobig: db 'TOO BIG FOR THIS MOUNT', 0
+st_s_gauge: db 'ONE GAUGE WEAPON ONLY', 0
+st_s_large: db 'LARGE HULLS ONLY', 0
+st_s_armfull: db 'ARMOURY FULL', 0
+st_s_tohold: db ' TO THE HOLD', 0
+st_s_fitfor: db 'FIT FOR ', 0
+st_s_upgs:  db 'UPGRADES', 0
+st_s_fith:  db 'FIT FROM THE HOLD', 0
+st_s_fee:   db 'FEE', 0
+st_s_nofit: db ' NOTHING TO FIT', 0
+st_s_max:   db 'MAX', 0
+st_s_nowpn: db 'NO WEAPON FITTED', 0
+st_s_noutl: db 'NO UTILITY FITTED', 0
+st_s_rack:  db 'RACK ', 0
+st_s_rsv:   db '  RSV ', 0
+st_s_wt:    db 'BEAM', 0, 'GUN', 0, 0, 'BOLT', 0, 'MSL', 0, 0, 'AUTO', 0
+st_s_sz:    db 'LMH'
+st_s_um:    db 'PASSIVE', 0, 'AUTO', 0, 0, 0, 0, 'ACTIVE', 0, 0, 'TOGGLE', 0, 0, 'HELD', 0, 0, 0, 0
+st_s_pick:  db 'ENTER: PICK', 0
+st_s_nobuy: db 'NOTHING HERE TO BUY', 0
+st_s_fpick: db 'ENTER:PICK ESC:MENU', 0
+st_s_fbuy:  db 'ENTER:BUY ESC:BACK', 0
+st_s_ffit:  db 'ENTER:FIT ESC:BACK', 0
+st_s_dout:  db 'ENTER: FIT AND UPGRADE', 0
 st_s_nomkty: db 'NO MARKET HERE YET', 0
 st_s_noarm: db 'NO MUNITIONS HERE', 0
 st_s_nofuel: db 'NO FUEL HERE', 0
 st_s_noout: db 'NO OUTFITTER HERE', 0
-st_s_nooy:  db 'NO OUTFITTER YET', 0
 st_s_nomsn: db 'NO MISSIONS YET', 0
 st_s_nocr:  db 'NO CREDITS', 0
 st_s_rfull: db 'RACKS FULL', 0
@@ -6583,7 +8279,31 @@ st_enew     equ st_enum + 4
 st_pln      equ st_enew + 4     ; db the purchases (st_pl), then them
 st_pl       equ st_pln + 2
 st_mups     equ st_pl + ST_PLN * ST_PLSZ ; dw a mount's two upgrades (st_mfit)
-st_fsv      equ st_mups + 2     ; 640: the foot strip's pixels (st_fxfer)
+st_pg       equ st_mups + 2     ; db THE PAGE on the right (PG_*), the slots
+st_nsl      equ st_pg + 1       ;   (their count, codes), OUTFIT's form: its
+st_slt      equ st_nsl + 1      ;   cursor, rows selectable, rows, window,
+st_fcur     equ st_slt + 8      ;   the cursor's row, the slot, a row index,
+st_fsn      equ st_fcur + 1     ;   then the rows (kind, data)
+st_frn      equ st_fsn + 1
+st_fofs     equ st_frn + 1
+st_fpos     equ st_fofs + 1
+st_fcode    equ st_fpos + 1
+st_fri      equ st_fcode + 1
+st_fitem    equ st_fri + 1      ; db a fit's item, weapon; dw its upgrades,
+st_fwid     equ st_fitem + 1    ;   its fee, the row at work
+st_fups     equ st_fwid + 1
+st_ffee     equ st_fups + 2
+st_frw      equ st_ffee + 2
+st_mwid     equ st_frw + 2      ; db a mount's weapon (st_slups)
+st_usn      equ st_mwid + 1     ; db + 12: the stats a slot can buy
+st_ust      equ st_usn + 1
+st_ibase    equ st_ust + 12     ; db, dw, 20: an instance's bare item, its
+st_iups     equ st_ibase + 1    ;   upgrades, its record (st_item)
+st_irec     equ st_iups + 2
+st_fwb      equ st_irec + STN_ITEMSZ ; 32: a form row's line (st_fentry)
+st_fr       equ st_fwb + 32     ; ST_FRMAX x 2: the form's rows
+st_fen      equ st_fr + ST_FRMAX * 2 ; dw the fitted ship's energy (st_fit)
+st_fsv      equ st_fen + 2      ; 640: the foot strip's pixels (st_fxfer)
 st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons

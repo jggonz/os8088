@@ -252,11 +252,22 @@ def cmp_panel(s, want, what):
     return check(not bad, "%s: %s" % (what, "; ".join(bad[:3])))
 
 
+class Fit(tuple):
+    """A case's six part ids, and the fitted ship's other bytes: the
+    upgrades, the utility slots, the ARMOURY (an instance in the hold)."""
+    upg = (0,) * 8
+    util = (0, 0)
+    arm = ((0, 0, 0),) * RS.ARMOURY_N
+
+
 def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
-    sh.update(hull=hull, hdmg=hdmg, route=route,
+    sh.update(hull=hull, hdmg=hdmg, route=route, upg=list(getattr(parts, 'upg', (0,) * 8)),
+              util=list(getattr(parts, 'util', (0, 0))),
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
+    for n, e in enumerate(getattr(parts, 'arm', ())):
+        b[236 + 3 * n:239 + 3 * n] = bytes(e)
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
     b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
@@ -294,11 +305,53 @@ def cases(rnd):
                 if rnd.random() < 0.3:
                     parts[RS.PARTS[pid]['slot']] = pid
             out.append((k, h, hd, rnd.choice((0, 39, 905, 12480, 9999999)),
-                        rnd.randint(1, hmax), rnd.randint(0, 2), tuple(parts)))
+                        rnd.randint(1, hmax), rnd.randint(0, 2), fitted_case(rnd, k, parts, h, hd)))
         # full of the heaviest
         h, _ = RS.hold_put(RS.hold_empty(), mask, 0, RS.I_MACHINES, 99)
         out.append((k, h, 0, 9999990, 1, 2, (0,) * 6))
     return out
+
+
+def fitted_case(rnd, k, parts, h, hd):
+    """A FITTED ship (19.18.5): mounts a weapon each (mount_ok, one gauge
+    weapon) or EMPTY or the stock, upgrades that weapon takes, utilities,
+    the SHIELD's and PLANT's upgrades; and in the hold a weapon or two, a
+    utility and an UPGRADED INSTANCE (its ARMOURY entry)."""
+    c = RS.CLASSES[k]
+    upg = [0] * 8
+    for n in (0, 1):
+        r = rnd.random()
+        ws = [w for w in range(1, RS.W_N) if RS.mount_ok(k, n, w)]
+        if r < 0.5 and ws:
+            w = rnd.choice(ws)
+            other = RS.mount_fit(k, 1 - n, parts[1 - n])
+            if RS.gauge_ok(k, [(w, (0, 0), None), other]):
+                parts[n] = w
+                st = [x for x in range(1, 13) if RS.up_fits(w, x)]
+                for j in range(rnd.randint(0, 2)):
+                    x = rnd.choice(st)
+                    if all(u >> 4 != x for u in upg[2 * n:2 * n + 2]):
+                        upg[2 * n + j] = x << 4 | rnd.randint(1, RS.UP_CAP.get(x, 3))
+        elif r < 0.6:
+            parts[n] = RS.W_EMPTY
+    upg[4] = rnd.choice((0, 0x12, 0x23))
+    upg[6] = rnd.choice((0, 0x11, 0x23))
+    util = [rnd.choice([0, 0, RS.U_EMPTY] + [u for u in range(1, RS.U_N) if RS.util_ok(k, q, u)])
+            if q < c['uslots'] else 0 for q in (0, 1)]
+    arm = [(0, 0, 0)] * RS.ARMOURY_N
+    mask = c['mask']
+    for it in (RS.weapon_item(rnd.randrange(1, RS.W_N - 1)), RS.util_item(rnd.randrange(1, RS.U_N)),
+               RS.weapon_item(RS.W_FLINT)):
+        if rnd.random() < 0.6:
+            h[:], _ = RS.hold_put(h, mask, hd, it, 1)
+    if rnd.random() < 0.6:
+        w = rnd.choice([1, 2, 3, 5, 6])
+        e = rnd.randrange(RS.ARMOURY_N)
+        arm[e] = (w, 0x11, 0x81 if RS.up_fits(w, 8) else 0)
+        h[:], _ = RS.hold_put(h, mask, hd, RS.I_ARMOURY + e, 1)
+    f = Fit(parts)
+    f.upg, f.util, f.arm = tuple(upg), tuple(util), tuple(arm)
+    return f
 
 
 def simeq():
@@ -418,7 +471,7 @@ def inventory(s, c, form):
             ok &= check(s.state(K["RRST_DSTAT"], len(want)) == want and
                         s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"], 1)[0] == 1,
                         "%s: eject %d: the derived block for FLT, RRSL_PSTAT" % (tag, i))
-        ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form),
+        ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form, vv.get('arm')),
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)
         ok &= cmp_panel(s, RS.inv_panel(vv, form), "%s: the panel after ejecting %d" % (tag, i))
@@ -450,6 +503,7 @@ def tabs(s, c, form):
     # ATLAS whose SHIP tab said 35%)
     arm = s.panel(2)[0].split()[-1]
     s.setb("st_tab", 1)
+    s.setb("st_pg", 1)
     rows = []
     for r in range(len(RS.ship_page(v, form))):
         s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
@@ -457,6 +511,7 @@ def tabs(s, c, form):
         rows.append(s.b("st_tb", W).decode("latin-1"))
     sarm = [t.split()[1] for t in rows if t.startswith("ARMOUR")]
     s.setb("st_tab", 0)
+    s.setb("st_pg", 0)
     for tab in (1, 2, 0):           # THE FOOT's key line, tab by tab: E:EJECT
         s.key("tab")                # on the HOLD tab only
         ok &= check(s.foot() == RS.foot(tab=tab), "%s %s: tab %d's foot %r, rrship %r"
@@ -472,11 +527,13 @@ def tabs(s, c, form):
                 % (form, RS.CLASS_NAMES[k], arm, sarm))
     bars = {r: (f, px) for r, f, px in RS.ship_bars(v, form)}
     sh = v['ship']
-    d = RS.fit_view(k, sh['parts'])[0]
+    d = RS.fit_view(k, sh['parts'], sh['upg'])[0]
     want_b = {RS.BODY_ROWS[form] - 4: (sh['shield'], d['shield_max']),
               RS.BODY_ROWS[form] - 3: (sh['energy'], d['energy_max'])}
-    for tab, cur in [(1, 0)] + [(2, c_) for c_ in range(RS.PSLOTS)]:
+    nsl = len(RS.slot_list(v))
+    for tab, cur in [(1, 0)] + [(2, c_) for c_ in range(nsl)]:
         s.setb("st_tab", tab)
+        s.setb("st_pg", tab)
         s.setb("st_pcur", cur)
         want = RS.ship_page(v, form) if tab == 1 else RS.parts_page(v, form, cur)
         for r, wt in enumerate(want):
@@ -489,13 +546,14 @@ def tabs(s, c, form):
                 vb = struct.unpack("<HH", s.b("st_bv", 4))
                 ok &= check(vb == want_b[r], "%s %s: SHIP's bar %d %r, rrship %r"
                             % (form, RS.CLASS_NAMES[k], r, vb, want_b[r]))
-            if tab == 2 and r < RS.PSLOTS:  # the cursor: its slot's label
+            if tab == 2 and r < nsl:        # the cursor: its slot's label
                 ta = s.b("st_ta", 7)
                 sel = attr(R["BG"], R["HOT"])
                 ok &= check((r == cur) == all(a_ == sel for a_ in ta),
                             "%s %s: PARTS' row %d with the cursor on %d: %r"
                             % (form, RS.CLASS_NAMES[k], r, cur, ta))
     s.setb("st_tab", 2)                 # the arrows move PARTS' cursor, and
+    s.setb("st_pg", 2)
     s.setb("st_pcur", 0)                # stop at the ends
     for key, want_c in (("down", 1), ("down", 2), ("up", 1), ("up", 0), ("up", 0)):
         s.key(key)
@@ -608,7 +666,7 @@ def station(s, c, form, svc=0, rnd=None):
                                                          RS.stn_detail(v, st, sel, None, form)))
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
     # block is rrship.stn_take's, the link's RRSL_REFIT set by a purchase
-    for sel in (RS.M_BUY, RS.M_OUTFIT, RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM, RS.M_REFUEL):
+    for sel in (RS.M_BUY, RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM, RS.M_REFUEL):
         s.setb("st_sel", sel)
         s.setb("st_foc", 0)
         s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
@@ -664,6 +722,109 @@ def station(s, c, form, svc=0, rnd=None):
     return ok
 
 
+def outfit(s, c, form, rnd):
+    """OUTFIT (19.18.5) at a home station (every service): every slot's
+    page, form cursor, detail line, foot and NEW equal rrship.outfit_page,
+    outfit_detail, outfit_foot, outfit_entry; then live rows taken, the RUN
+    block - the ship's mounts, upgrades, utilities, racks, the hold, the
+    ARMOURY, the bank - rrship.outfit_take's, and RRSL_REFIT set."""
+    k, h, hd, cr, hull, route, parts = c
+    r3 = consumables(rnd, run3(k, list(h), max(cr, rnd.choice((300, 2500, 99999))), hull, hd, route, parts), k)
+    setup(s, r3)
+    sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+    st = dock(s, sysb, 0, 3, 3, 0)
+    v = view(r3)
+    tag = "%s %s OUTFIT" % (form, RS.CLASS_NAMES[k])
+    s.open(K["RRMO_STATION"])
+    s.setb("st_sel", RS.M_OUTFIT)
+    s.key("enter")
+    W = RS.body_w(form)
+    sel_a = attr(R["BG"], R["HOT"])
+    ok = True
+
+    def page(cur, fcur, what):
+        good = True
+        for r, (t, inv) in enumerate(RS.outfit_page(v, st, form, cur, fcur)):
+            gt, ga = s.row("st_cpg", W, r)
+            if gt != t:
+                return check(False, "%s %s: row %d %r, rrship %r" % (tag, what, r, gt, t))
+            want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
+            if [a == sel_a for a in ga] != want:
+                return check(False, "%s %s: row %d's cursor %r, rrship %r" % (tag, what, r, list(ga), inv))
+        d = RS.outfit_detail(v, st, form, cur, fcur)
+        good &= check(s.detail() == d, "%s %s: the line %r, rrship %r" % (tag, what, s.detail(), d))
+        f = RS.outfit_foot(v, st, cur, fcur)
+        good &= check(s.foot() == f, "%s %s: the foot %r, rrship %r" % (tag, what, s.foot(), f))
+        sl = RS.slot_list(v, True)[cur]
+        new = RS.outfit_entry(v, st, sl, RS.outfit_sel(v, st, sl, fcur))[2] if fcur is not None else None
+        pn = s.panel(11)[0].strip()
+        good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
+        return good
+
+    sls = RS.slot_list(v, True)
+    takes = 0
+    for cur in range(len(sls)):
+        if cur:
+            s.key("down")
+        ok &= page(cur, None, "slot %d" % cur)
+        sl = sls[cur]
+        nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+        if not nsel:
+            continue
+        s.key("enter")
+        fc = 0
+        for f in range(nsel):
+            if f:
+                s.key("down")
+            fc = f
+            ok &= page(cur, f, "slot %d row %d" % (cur, f))
+        for _ in range(3):
+            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+            lives = [f for f in range(nsel) if RS.outfit_entry(v, st, sl, RS.outfit_sel(v, st, sl, f))[0]]
+            if not lives or s.b("st_foc", 1)[0] != 4:
+                break
+            f = rnd.choice(lives)
+            while fc < f:
+                s.key("down")
+                fc += 1
+            while fc > f:
+                s.key("up")
+                fc -= 1
+            s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
+            row = RS.outfit_sel(v, st, sl, f)
+            s.key("enter")
+            v = RS.outfit_take(v, st, sl, row)
+            takes += 1
+            g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+            gv = RS.run_view(bytes(g))
+            want = (v['credits'], v['ship']['parts'], v['ship']['upg'], v['ship']['util'], v['ship']['ammo'],
+                    v['ship']['rsv'], v['hold'], [tuple(e) for e in v['arm']])
+            got = (gv['credits'], gv['ship']['parts'], gv['ship']['upg'], gv['ship']['util'], gv['ship']['ammo'],
+                   gv['ship']['rsv'], gv['hold'], gv['arm'])
+            ok &= check(got == want, "%s: slot %d row %d %r taken: %r, rrship %r" % (tag, cur, f, row, got, want))
+            refit = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], 1)[0]
+            ok &= check(refit == 1, "%s: a take left RRSL_REFIT %d" % (tag, refit))
+            v = dict(view(bytes(g)))
+            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+            fc = min(fc, nsel - 1)
+            if fc < 0:
+                ok &= check(s.b("st_foc", 1)[0] == 3, "%s: an empty form kept its focus" % tag)
+                break
+            ok &= check(s.b("st_fcur", 1)[0] == fc, "%s: the form's cursor %d after a take, want %d"
+                        % (tag, s.b("st_fcur", 1)[0], fc))
+            ok &= page(cur, fc, "slot %d after a take" % cur)
+        if s.b("st_foc", 1)[0] == 4:
+            s.key("esc")
+            ok &= page(cur, None, "slot %d, Esc" % cur)
+    OUTFITS[0] += takes
+    s.key("esc")
+    ok &= check(s.b("st_foc", 1)[0] == 0, "%s: Esc left OUTFIT's focus" % tag)
+    return ok
+
+
+OUTFITS = [0]
+
+
 def red(img, lst, name, pat, after, new, fn):
     """A doctored image must DIFFER from rrship somewhere."""
     off, b = lst.line(pat, after)
@@ -707,9 +868,14 @@ def main():
             n += 1
         for c in cs:
             tabs(s, c, form)
+        orng = random.Random(0x0F17 + len(form))
+        for c in cs:
+            outfit(s, c, form, orng)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused, %d station records"
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
+    print("t_regulus_stn: %d OUTFIT rows taken" % OUTFITS[0])
+    check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
@@ -718,6 +884,9 @@ def main():
         lambda s: [station(s, c, "lo", rnd=random.Random(7)) for c in cs if c[2]])
     red(img, lst, "the jump fuel's odds", r"cmp al, \[stn_jstock \+ si\]", "st_srec",
         lambda b: b[:-2] + bytes([b[-2], (b[-1] + 1) & 0xFF]), lambda s: records(s, random.Random(9)))
+    red(img, lst, "the fit's fee", r"mov cx, STN_NSWPCT", "st_fentry",
+        lambda b: b[:-2] + bytes([b[-2] + 1, b[-1]]),
+        lambda s: [outfit(s, c, "lo", random.Random(3)) for c in cs[2::5]])
     red(img, lst, "a pod's loot flags", r"or al, ST_PODF", "st_eject",
         lambda b: b[:-1] + bytes([3]), lambda s: [inventory(s, c, "lo") for c in heavy])
     done("t_regulus_stn")

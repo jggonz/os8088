@@ -14482,6 +14482,76 @@ class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
 `RRSH_RSV`, `RRSH_FLARES`, `RRSH_JFUEL`, `RRSH_SFUEL`) and the credits, and
 set the link's **`RRSL_REFIT`** (byte 22).
 
+#### 19.18.5 OUTFIT and the PARTS tab: the slots by name (WEAPONS-PLAN 12.3, A4's STN half)
+
+**The slots** (`rrship.slot_list`): GUN, ALT, a row a UTILITY slot the
+class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
+upgrades, 11.2) and, in flight only, DRIVE and ARMOUR. A slot's row
+(`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
+UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
+or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
+class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
+screens a short word and the grade (`RT2PW1`), on Hercules, which has the
+room, the word and PIPS (`RT##. PW#..`). The cursor's label is inverted.
+**An upgrade byte is taken as the file is hostile** (`up_clean`): a stat
+the slot's kind has (1..12 a weapon's, 1..2 a part's) and a grade 1..3,
+else no upgrade.
+
+**In flight the PARTS tab is READ-ONLY** (`parts_page`): the slots, then
+the PANE for the cursor's slot (`slot_pane`) - a mount's name with its
+form and size (`BEAM M`), `RACK a/b  RSV c/d`, each upgrade `RATE 2/3`; a
+utility's name and mode (`PASSIVE`); a part's name, `MASS` and its
+effects, the SHIELD's and PLANT's upgrades. The panel's GUN and ALT are the
+weapons' own words (`mount_word`: the LABEL and the rack's rounds, `LRC2`,
+on 320 pixels; the NAME on Hercules, `LURCHER 2`), the SHIP tab's GUN and
+ALT rows their names. The fitted ship's numbers on every page are
+`fit_view` with the upgrades: CAPACITY's shield, OUTPUT's plant, STORE's
+energy (11.2).
+
+**At a station, OUTFIT** (the menu's entry, live where the station has an
+outfitter) puts its page on the right: the slots (GUN, ALT, the utility
+slots, SHIELD, PLANT), a hairline, and the FORM for the cursor's slot
+(`outfit_rows`) - `UPGRADES` and a row a stat it can buy a grade of (a
+mount's owned stats first, then, with a stat free, every stat its weapon
+takes, `up_fits`; the SHIELD's CAPACITY and REGULATOR, the PLANT's OUTPUT
+and STORE), each with pips (`##+.`: owned, the next, the rest to the cap)
+and the next grade's price or `MAX`; then `FIT FROM THE HOLD` and a row a
+hold cell holding what the slot's kind takes (a weapon for a mount, a
+utility for a utility slot; an UPGRADED INSTANCE with its upgrades'
+words), each with its fee; `NOTHING TO FIT`. The form scrolls so its
+cursor's row shows (the 320-pixel ATLAS has eight rows for it). Up and Down
+move over the slots, Enter goes into the form (`>` and the name inverted),
+Enter there takes the row, Esc steps back. The detail line is the row's
+FACT (`outfit_entry`): `RATE 2 FOR 672CR`, `RATE AT ITS MAX`, `NEED
+1120CR`, `FLINT TO THE HOLD` (or `FIT FOR 25CR` onto an empty mount),
+`MISSILES GO ON THE ALT`, `TOO BIG FOR THIS MOUNT`, `ONE GAUGE WEAPON
+ONLY`, `LARGE HULLS ONLY`, `ARMOURY FULL`; NEW the bank after it; the foot
+`ENTER:PICK ESC:MENU`, `ENTER:BUY ESC:BACK`, `ENTER:FIT ESC:BACK`.
+
+**Taking a row** (`outfit_take`): an UPGRADE's next grade at `upg x (2g -
+1)` at the level is bought onto the slot's weapon or part and belongs to
+it - a STOCK mount becomes its weapon (the record's id, the stock's
+upgrades kept, and from then on the weapon's own rack: a WREN's stock
+LURCHER rack of 2 becomes 3 - for the owner, *Questions*); a stat it has is
+raised, a new one goes in the first free byte. A FIT puts the cell's weapon
+or utility on the slot for the fee (10% of its value - an instance's with
+its upgrades whole - at least 25 CR) and **what was there goes into THAT
+cell** (one in, one out: a swap never meets a full hold): bare, or, with
+upgrades, an UPGRADED INSTANCE in the first free ARMOURY entry (item 240 +
+n, 12.7.5); an instance fitted frees its entry; a weapon fitted arrives
+with an empty rack and reserve (REARM fills them; its old rounds are
+lost). Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
+hold's load (`RRSL_PSTAT`). Parts (PLANT, DRIVE, ARMOUR, SHIELD) are not
+swapped in this wave.
+
+**Instances everywhere**: an UPGRADED INSTANCE in the hold is its bare
+item's row (`rrship.item`; STN's `st_item` copies it to `st_irec`), stack
+1, worth its bare value and HALF its upgrades' when SOLD (which frees its
+entry); the spine's FENCE (19.7.2) admits item 240 + n with a count of 1
+whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
+(`80h` + its id). An instance EJECTED keeps its entry in its loot record's
+pod (H6's to resolve).
+
 #### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (the sim lane's)
 
 STN writes the RUN block's ship record; FLT's live block (`FS_phull`,
@@ -14495,7 +14565,7 @@ for the lane that builds the dock's LAUNCH (H7) and F1:
   (each value the least of the record's and the fresh ship's, which is the
   record's for anything STN wrote, since STN fills no further than the
   fit's full) - BEFORE the next `sh_ship`, and writes 0.
-- **The fitted weapons and utilities** (OUTFIT, 19.18.7) reach the flight
+- **The fitted weapons and utilities** (OUTFIT, 19.18.5) reach the flight
   the same way: `rrderive.inc` (H5) derives the block from the record's
   mounts and upgrades at the setup; until it exists FLT flies the class's
   stock block (a gap, named in REGULUS-PLAN's *Open work*).

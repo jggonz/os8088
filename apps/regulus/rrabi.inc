@@ -635,7 +635,7 @@ RRSS_REFUEL     equ 4           ;   what a station offers, the link takes
 RRSS_JFUEL      equ 8           ;   more away: a test, a later TANKER's
 RRSS_OUTFIT     equ 16          ;   REFUEL row. JFUEL: no JUMP fuel stocked
 RRSS_MARKET     equ 32          ;   (subspace still sold); MARKET: BUY, SELL)
-RRSL_STN        equ 21          ; db the STATION STN opens on (RR_ABI 57,
+RRSL_STN        equ 21          ; db the STATION STN opens on (RR_ABI 62,
                                 ;   REGULUS-SPEC 19.18): its POI in the system
                                 ;   record (RRST_SYS) + 1; 0 the record's first
                                 ;   station. Whoever opens STATION writes it
