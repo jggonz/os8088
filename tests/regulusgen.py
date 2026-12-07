@@ -644,18 +644,22 @@ RSEED = 0xC0DE
 RTYPED = ("KeyC", "Digit0", "KeyD", "KeyE")
 
 
-def nr_pages(m, p, what):
+def nr_pages(m, p, what, cls=0):
     """NEW RUN by keys through its pages (REGULUS-SPEC 15.10, Wave H5): DEBUG
     mode on (RRO_DEBUG poked into the spine's options, so the seed page keeps
     SHL's seed - 2A17 from its INIT, or the last typed - and takes typed
     digits), Enter on the title's NEW RUN, then Enter through the EXCHANGE,
-    the SHIP (WREN, unlocked), the PILOT (VANCE) and the PERKS: on the seed
-    page, where Enter starts the run"""
+    the SHIP (WREN, unlocked - or `cls` Rights on: a locked class, which
+    debug mode takes, RUNF_DEBUG), the PILOT (VANCE) and the PERKS: on the
+    seed page, where Enter starts the run"""
     sp = p.block()["spine"]
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
                 "RRO_DEBUG")
     NK.key(p, "Enter", what)
     for step in ("the EXCHANGE", "the SHIP", "the PILOT", "the PERKS"):
+        if step == "the SHIP":
+            for _ in range(cls):
+                NK.key(p, "ArrowRight", "NEW RUN: the next class")
         NK.key(p, "Enter", "NEW RUN: past %s" % step)
 
 
@@ -695,11 +699,12 @@ def undock(m, p, tag):
         pass
 
 
-def fly_run(m, p, tag, gseed, cyc, docked=False):
+def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
     """After NEW RUN's Enter on `gseed`: the run's start against
     rrgal.new_run -> NAV's slot segment, or None when there is no flight.
     The run starts DOCKED (RR_ABI 72): unless `docked`, its STATION is left
-    (undock) before the answer."""
+    (undock) before the answer. `cls`: the class taken (a locked one in
+    debug mode: the run's RUNF_DEBUG)."""
     d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"], K["RRMO_STATION"])
                and d["bracket"], "the run to start", 40.0)
     if not check(d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_STATION"]), "%s: NEW RUN's Enter "
@@ -716,15 +721,19 @@ def fly_run(m, p, tag, gseed, cyc, docked=False):
     blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.22)
     sh = G.run_at("run_ship")           # (the ship record: NEW RUN's save writes
     if blk[sh] == 1:                    # it in the run's first frames, 19.7 - SET,
-        check(blk[sh + 1] == 0,         # the starter class)
-              "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
+        check(blk[sh + 1] == cls,       # the starter class, or the one taken)
+              "%s: NEW RUN's ship record class %d (want %d)" % (tag, blk[sh + 1], cls))
         blk[sh:sh + R.SHIP_SIZE] = wb[sh:sh + R.SHIP_SIZE]
         fd = G.run_at("run_flags") + 1  # (and DOCKED at home's first station,
         check(blk[fd] == R.first_station(raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]) + 1,  # RR_ABI
               "%s: NEW RUN's save: the run's DOCK %d (want the first station + 1)"  # 66)
               % (tag, blk[fd]))
         blk[fd] = wb[fd]
-        _g, nb, _r = R.new_run(0, 0, gseed, R.meta_new())  # (and the pilot's
+        fl = G.run_at("run_flags")      # (a locked class: RUNF_DEBUG, 19.7)
+        check(bool(blk[fl] & R.RUNF_DEBUG) == bool(cls),
+              "%s: NEW RUN's run_flags %02X (want RUNF_DEBUG %s)" % (tag, blk[fl], bool(cls)))
+        blk[fl] = wb[fl]
+        _g, nb, _r = R.new_run(cls, 0, gseed, R.meta_new())  # (and the pilot's
         for f, n in (("run_bg", 1), ("run_credits", 4), ("run_intro", 1),   # fields:
                      ("run_hold", 2 * R.CELLS)):                            # 15.10)
             at = R.run3_at(f)
@@ -1064,7 +1073,15 @@ def run_one(tag, machine):
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
         NK.key(p, "Digit2", "SLOT 2 (slot 1 holds the run just saved: CONTINUE)")
-        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
+        # NEW RUN THROUGH A RETURN DOOR (REGULUS-SPEC 7.4, 18.22; RR_ABI 78):
+        # the first run's entry read STN back into M4 (rr_ckstn), and this
+        # run is a KITE (locked: debug mode takes it), so its cockpit wants
+        # the composer, which is not in M4 - rr_ckpose leaves by the return
+        # door and SHL is INITed again before the run's first save. The save
+        # must still be made and the run must still dock. Red before 78:
+        # the view held under LOADING... for ever, never docked
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)", cls=1)
+        doors0 = p.cache()["doors"]
         for k in RTYPED:
             NK.key(p, k, "a hex digit")
         p.wait_ticks(2)
@@ -1076,7 +1093,19 @@ def run_one(tag, machine):
         check(order[:2] == ["gen", "video"], "%s: a second NEW RUN (NAV resident): %r - "
               "want the galaxy made BEFORE the cockpit's mode set (18.17: M2 emptied, NAV's "
               "INIT makes it, the page and GENERATING... on the glass)" % (tag, order))
-        if fly_run(m, p, tag, RSEED, cyc) is None:
+        try:
+            p.wait(lambda d: d["bracket"] and not d["flags"] & K["RRDF_VHOLD"]
+                   and p.cache(d)["doors"] > doors0, "NEW RUN's first save after "
+                   "the composer's return door", 60.0)
+        except M.MartyError:
+            pass
+        d = p.block()
+        check(p.cache(d)["doors"] > doors0 and not d["flags"] & K["RRDF_VHOLD"],
+              "%s: NEW RUN as KITE with STN in M4: the composer's RETURN DOOR "
+              "(doors %d -> %d) and the run's first save after it (RRDF_VHOLD %s: "
+              "set = LOADING... for ever)" % (tag, doors0, p.cache(d)["doors"],
+                                             bool(d["flags"] & K["RRDF_VHOLD"])))
+        if fly_run(m, p, tag, RSEED, cyc, cls=1) is None:
             return
         to_title(p)
         NK.key(p, "Escape", "out")

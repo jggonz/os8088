@@ -1746,6 +1746,31 @@ is where it was; what a module kept in its own bss is not, which is what
 `RRDF_RESUME` is for: **an INIT that would set shared state up afresh
 leaves it when the flag is set** (it is clear again once the bracket runs).
 
+**A request in flight across the door** (`RR_ABI` 78). A door can fall
+between a request and the frame that carries it out, so neither half may
+live only in a module's bss, and the shared state the request was written
+into may not be reset by an INIT under `RRDF_RESUME`. Two broke the rule
+until 78: SHL kept NEW RUN's owed first save, the docked start's countdown
+and the pilot in its bss (18.22's 78 amendment: the run held `LOADING...`
+for ever), and **SCR's INIT zeroed the LINK** (SCENE's `RRSL_*`) at every
+load - so a dock that missed STN (kern_mega, STN not resident since the
+run's composition; on kern_big too, a CONTINUE whose ship the art buffer
+already held, so that nothing read STN back) opened the record's FIRST
+station, not the one docked at or saved at (`RRSL_STN` 0), and any other
+request in the link at a door was lost with it. SCR keeps the link under `RRDF_RESUME` now (at a first door it is
+cleared as before); 19.13.1's `RRST_PGREQ` went into STATE for this very
+reason and stays there. **Checked and not of this class**: SHL's F10 and
+Esc saves (`sh_rsq`) - a flying mode's entry drops them anyway, door or
+not; the result pages, ABANDON and a slot's delete - the title and RESULT
+load nothing, so no door can fall in them; SETUP's choices (`sh_pl`,
+`sh_ar`) - every door resets them, the first included, by design (they are
+no request); NAV - its INIT under the flag keeps the record and block, its
+state is STATE's NAV block; STN - nothing of it is pending before its own
+load; FLT - nothing under the flag (the flight goes on). `regulusmega` 9
+holds the link (`RRSL_STN` REFINERY's through the miss) and 10b NEW RUN
+through the composer's door; `regulus-run-new`'s second run (a KITE, STN in
+M4 after the first run's entry) holds kern_big's.
+
 **It is the ONE path for a load, on every kernel.** On kern_big a miss could
 read the part from inside the bracket; it does not (the run's prefetch above
 is not a load). A real-mode bracket on kern_mega cannot (6.3), so that path
@@ -12784,6 +12809,40 @@ on the way out (19.18.6), so a run left docked and then flown has a record
 in flight. The fence ignores the byte (`rrship.run_ok`: it reads the low
 byte's flags).
 
+*Amended by `RR_ABI` 78 (a run's start through a RETURN DOOR, 7.4):* **what
+a run's start still owes survives a door.** Between NEW RUN's Enter and its
+first save, or CONTINUE's Enter and its docked start, the cockpit's mode set
+can leave by the return door - the composer wanted while STN holds M4 (13.2.1:
+on kern_mega after any STN visit; on kern_big after a run's entry read STN
+back, `rr_ckstn`, and the next run is another class) - and the door INITs SHL
+again, its bss zeroed. Until 78 NEW RUN's owed save (`sh_rnq`), the docked
+start's countdown (`sh_dkq`) and the pilot (`sh_npil`) were SHL's bss: the
+save was never made, `RRDF_VHOLD` held `LOADING...` in the view for ever and
+the run never docked (`regulusmega` 10b, Bochs: SHL's `rnq` 1 / `dkq` 8 went
+to 0 / 0 across the door). Now NOTHING of it is SHL's bss alone:
+
+- **the save owed** is the spine's `RRDF_VHOLD` (the debug block's flags,
+  which no door touches): SHL's INIT finds it set under `RRDF_RESUME` and
+  owes the save again (`sh_rnq` 1) - the flag already WAS the request, so
+  this costs no byte of state (it is set at NEW RUN and cleared only by the
+  save, `sh_vfree`, or by CONTINUE and RESULT, which owe none);
+- **the docked start** is `RRRN_DOCK` in STATE (above): SHL's INIT arms the
+  countdown at every load (`sh_dkq` `SH_DKWAIT`) and `sh_dockgo` refuses a
+  byte of 0 - in flight it is non-zero only at a run's start (STN clears it
+  at LEAVE), so the countdown is a no-op everywhere else;
+- **the pilot** is STATE's `RRST_NPIL` (1045, beside `RRST_PGREQ`, its
+  precedent): written at NEW RUN, read by the save (`sh_nrun3`);
+- **a locked class taken** (`RRRNF_DEBUG`) is worked out at the save from
+  META, which the save loads anyway (`sh_nlocked` on `RRSN_PLAYER`): only
+  debug mode takes a locked class, so it is the same answer - `sh_nlk` is
+  gone.
+
+STATE rather than more spine flags for the pilot because it is the RUN's
+datum (the save writes it into the block); `RRDF_VHOLD` rather than a STATE
+byte for the save owed because the spine already keeps it and a second copy
+could disagree with it. SHL's image +26 bytes (21,457 -> 21,483), its bss
+-1 (M1 idle 900 -> 875); SCR's link kept under the flag (7.4) +6.
+
 Written before the code (2026-12-06), as 18.12 left "the save file's
 format, beyond its parts", "CONTINUE's checks", "the title's RUN row" and
 "META and the Regulus stub" to the stage 2 waves; corrected AS BUILT.
@@ -14853,8 +14912,9 @@ the tutorial (back to the station); H in the hold the tutorial (back to the
 hold); **H in SYSTEM** (SCR's `nv_khelp`, `rrscri.inc`): in a run and out
 of contact (in contact `NOT IN CONTACT`, but anywhere in debug mode),
 STATE's **`RRST_PGREQ`** 1 and mode HOLD - in STATE, not the link, because
-a mode whose module is not in its slot is a door and SCENE does not outlive
-one; outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
+a mode whose module is not in its slot is a door and the link did not
+outlive one (SCR's INIT cleared it; since `RR_ABI` 78 it keeps it under
+`RRDF_RESUME`, 7.4, and the request stays in STATE all the same); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
 would be loaded at a door, and the cockpit is lost under a HOLD entered
 that way (the composer shares M4: 7.4) - the same is true of the mailbox's
 HOLD in a Skirmish, which no key reaches.

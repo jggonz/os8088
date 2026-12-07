@@ -23,12 +23,15 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
       cache - the first door read the cockpit composer into STN's slot, so
       RRMB_EVICT STN answers RRE_NOMOD; were STN resident, it is evicted),
       the HOLD asked for - THE RETURN DOOR: out of the bracket and back in,
-      REAL mode again, ONE part read, STN in M4; I back to SYSTEM, and the
-      flight CONTINUED (the sim tick past the one before, still at
-      MERIDIAN);
+      REAL mode again, ONE part read, STN in M4, and the LINK as it stood
+      (RRSL_STN, poked REFINERY's, still there: RR_ABI 78); I back to
+      SYSTEM, and the flight CONTINUED (the sim tick past the one before,
+      still at MERIDIAN);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
-      10b. in it, A LANE: NEW RUN 2A17, a gate's choice poked, the mode
-      LANE, the arrival with the destination's record, Esc to the title;
+      10b. in it, A LANE: NEW RUN 2A17 - through the composer's RETURN
+      DOOR (STN in M4 since 9), its first save made after it and the run
+      DOCKED (RR_ABI 78) - a gate's choice poked, the mode LANE, the
+      arrival with the destination's record, Esc to the title;
   11. the window closed, no fault anywhere; F9's FLIGHT00.RRC copied off
       C: and replayed by rrsim to its checksum.
 """
@@ -272,7 +275,35 @@ def main():
         for _ in range(4):              # rolled; Enter through the EXCHANGE,
             box.key("Return")           # the SHIP, the PILOT, the PERKS -
             gsleep(1)                   # REGULUS-SPEC 15.10)
+        # NEW RUN ACROSS A RETURN DOOR (REGULUS-SPEC 7.4, 18.22): step 9 left
+        # STN in M4 and the Skirmish's CORSAIR in the art buffer, so NEW
+        # RUN's WREN wants the composer, which a real-mode bracket cannot
+        # read - rr_ckpose leaves by the return door, and SHL is INITed
+        # again on the way back in. NEW RUN's pending first save must come
+        # through it (RRDF_VHOLD rebuilt under RRDF_RESUME, the pilot in
+        # STATE's RRST_NPIL): the door taken, then RRDF_VHOLD clear in the
+        # bracket after it. Red before RR_ABI 78: SHL's sh_rnq came back 0,
+        # the save was never made and LOADING... held the view for ever
+        b0 = blk() or {}
+        m4 = (b0.get("sres") or [0] * NS)[K["RRS_M4"]]
+        doors0 = b0.get("doors", 0)
         box.key("Return")
+        try:
+            box.until(lambda: (lambda b: b and b.get("doors", 0) > doors0
+                               and box.in_fsx() and b.get("frames", 0) > 3
+                               and not b.get("flags", 0) & K["RRDF_VHOLD"])(blk())
+                      or box.faults(), "NEW RUN's first save after the "
+                      "composer's return door", 90)
+        except RuntimeError:
+            pass
+        bb = blk() or {}
+        want(m4 == K["RRM_STN"] and bb.get("doors", 0) > doors0
+             and not bb.get("flags", 0) & K["RRDF_VHOLD"] and bb.get("err") == 0,
+             "10b. NEW RUN with STN in M4: the composer's RETURN DOOR (doors %s "
+             "-> %s, M4 held %s) and the run's first save made after it "
+             "(RRDF_VHOLD %s: set = LOADING... for ever)"
+             % (doors0, bb.get("doors"), m4,
+                bool(bb.get("flags", 0) & K["RRDF_VHOLD"])))
         # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its save is
         # written, then the home STATION - with, a slot's first run, the
         # arrival's pages over it (19.13.1: RUN's run_intro 1 -> 2 -> 0, Esc
@@ -551,6 +582,16 @@ def main():
                                 r[0], b and b["cevict"]))
         doors = b and b["doors"]
         cread = b and b["cread"]
+        # THE LINK OUTLIVES THE DOOR (REGULUS-SPEC 7.4, RR_ABI 78): what the
+        # flight asked through SCENE's link before a return door is still
+        # asked after it - a dock at REFINERY (KESTREL's SECOND station:
+        # RRSL_STN its POI + 1, as NAV's dock writes it) opens REFINERY, not
+        # the record's first station. Red before 78: SCR's INIT, run again
+        # by the door, zeroed the link
+        stn_ask = next(i for i, p in enumerate(SY["pois"])
+                       if p["name"] == "REFINERY") + 1
+        box.dbg(["setpmem 0x%x 1 0x%x" % (segbase(K["RRSEG_SCENE"]) + K["RRSL"]
+                                          + K["RRSL_STN"], stn_ask)])
         a_ = dbase()
         box.dbg(["setpmem 0x%x 2 0x%x" % (a_ + K["RRMB_ARG0"],
                                           K["RRMO_HOLD"]),
@@ -568,6 +609,10 @@ def main():
              "back into the HOLD with STN (misses %s, parts read %s -> %s, "
              "doors %s -> %s)" % (b and b["cmiss"], cread, b and b["cread"],
                                   doors, b and b["doors"]))
+        got_stn = box.read(segbase(K["RRSEG_SCENE"]) + K["RRSL"] + K["RRSL_STN"], 1)[0]
+        want(got_stn == stn_ask, "9. the link outlived the RETURN DOOR: RRSL_STN %d "
+             "(asked %d, REFINERY's; 0 = SCR's INIT zeroed the link)"
+             % (got_stn, stn_ask))
         want(b and bool(b.get("flags", 0) & 8) == args.pm,
              "9. the bracket it came back into is %s mode"
              % ("PROTECTED" if args.pm else "REAL"))

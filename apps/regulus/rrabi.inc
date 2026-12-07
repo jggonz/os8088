@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 77          ; the spine refuses a module built with another
+RR_ABI          equ 78          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -255,6 +255,11 @@ RR_ABI          equ 77          ; the spine refuses a module built with another
                                 ; 76: THE ARRIVAL'S PAGES (REGULUS-SPEC 19.13.1):
                                 ; STATE's RRST_PGREQ (SCR's H), STN's pages
                                 ; in the HOLD and STATION rows (RRSL_HOLD 3, 4)
+                                ; (77 the fuel wave's) 78: NEW RUN THROUGH A
+                                ; RETURN DOOR (REGULUS-SPEC 7.4, 18.22):
+                                ; STATE's RRST_NPIL, SHL's INIT rebuilding the
+                                ; first save owed from RRDF_VHOLD under
+                                ; RRDF_RESUME
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1623,6 +1628,11 @@ RRST_PGREQ      equ 1044        ; db STN's PAGES asked (RR_ABI 76, 19.13.1):
                                 ;   next open takes it (0). In STATE, not the
                                 ;   link: a Skirmish's first H is a door, and
                                 ;   the link (SCENE) does not outlive one
+RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
+                                ;   writes it at NEW RUN, its first save reads
+                                ;   it (sh_nrun3). In STATE, not SHL's bss: a
+                                ;   return door between the two (the composer
+                                ;   wanted with STN in M4) INITs SHL again
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before

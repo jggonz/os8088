@@ -7,7 +7,8 @@
 ; which was rrnav.asm's until RR_ABI 17 gave it a slot of its own so that
 ; NAV proper keeps room to grow (the system generator, nav plan 18.4).
 ;
-;   INIT    the glyphs, the panel and the link cleared
+;   INIT    the glyphs, the panel and the link cleared (the link kept at a
+;           RETURN DOOR, RRDF_RESUME: REGULUS-SPEC 7.4)
 ;   FRAME   every row that has NAV has the screens, and their FRAME runs
 ;           BEFORE NAV's: the keys that are not simulation (the queue's
 ;           second reader, RRSV_KEY), then by the mode - SYSTEM and JUMP:
@@ -71,11 +72,22 @@ sc_exit:                        ; (no panel stands past the bracket)
 sc_init:
     mov bx, 'SC'
     RR_SVC RRSV_TRACE
+    mov es, [rr_ctx + RRC_SDS]
+    mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
+    and al, RRDF_RESUME
+    mov [nv_rep + NVR_RESUME], al
+    mov byte [nv_rep + NVR_INIT], 1
+    mov dh, al
     mov es, [rr_ctx + RRC_SCENE] ; (the 8x8 glyphs: TABLES', 13.4)
     xor ax, ax
     mov [es:RRSI + RRSI_CONS], al
     mov [es:RRSP + RRSP_SERIAL], al
     mov [es:RRSP + RRSP_STING], al
+    or dh, dh                   ; A RETURN DOOR (RRDF_RESUME, 7.4; RR_ABI 78):
+    jnz .kl                     ; THE LINK STANDS - what the flight asked
+                                ; before the door is still asked: a dock's
+                                ; RRSL_STN and RRSL_HOLD (STN, not resident,
+                                ; is the door's), LEAVE's launch and save
     mov dl, [es:RRSL + RRSL_SSCAN]  ; (a Skirmish's S that asked for us)
     mov di, RRSL                ; THE LINK: nothing held, nothing asked
     mov cx, RRSL_SIZE / 2
@@ -83,6 +95,7 @@ sc_init:
     rep stosw
     mov [es:RRSL + RRSL_SSCAN], dl
     mov byte [es:RRSL + RRSL_VPOI], 0FFh
+.kl:
     mov byte [nv_lhere], 0FEh   ; (where the flight starts: a hail too)
     mov byte [nv_pdis], 0FFh
     mov byte [nv_pdws], 0FFh
@@ -90,11 +103,6 @@ sc_init:
     mov byte [nv_gal], 0        ; (the system map; no ring passage asked)
     mov byte [nv_gringl], 0
     mov word [nv_pfull], 0      ; (no full scan asked, no compact one held)
-    mov es, [rr_ctx + RRC_SDS]
-    mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
-    and al, RRDF_RESUME
-    mov [nv_rep + NVR_RESUME], al
-    mov byte [nv_rep + NVR_INIT], 1
     clc
     retf
 

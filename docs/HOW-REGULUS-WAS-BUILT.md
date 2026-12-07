@@ -4635,6 +4635,41 @@ recordings and `fuel-0003-s1`; the MartyPC row `regulus-fuel` on CGA,
 Hercules and VGA, with `regulus-gal-map` and `regulus-lane` (their flights
 changed: the map's row refills the WREN's tank before each passage).
 
+## NEW RUN through a return door (`RR_ABI` 78, 2026-12-07)
+
+**What was seen**: on kern_mega, NEW RUN after any visit to the hold or a
+station sat on `LOADING...` for ever. Making `regulusmega`'s lane leg wait
+for the docked start rather than for SYSTEM turned it from a flake into a
+red row, and a Bochs trace showed SHL's `rnq` 1 / `dkq` 8 becoming 0 / 0.
+
+**The cause**: STN shares slot M4 with the cockpit composer. A NEW RUN in a
+ship the art buffer does not hold wants the composer; with STN in M4 the
+bracket leaves by the return door to read it, and the door INITs every
+module again - SHL's bss zeroed. NEW RUN's owed first save, the docked
+start's countdown and the pilot lived there, while the spine's
+`RRDF_VHOLD` (the view held under `LOADING...`) lived on. **kern_big has it
+too**: a run's entry reads STN back into M4 (`rr_ckstn`), so the next NEW
+RUN in another class takes the same door - reproduced on MartyPC (CGA, a
+KITE after a WREN: `RRDF_VHOLD` stuck, never docked).
+
+**The fix**, by where the state lives rather than by a guard: the save owed
+IS `RRDF_VHOLD`, so SHL's INIT rebuilds `sh_rnq` from it under
+`RRDF_RESUME`; the docked start is STATE's `RRRN_DOCK`, so the countdown is
+armed at every INIT and `sh_dockgo` already refuses a 0; the pilot went to
+a free STATE byte, `RRST_NPIL`, beside `RRST_PGREQ` (the arrival pages'
+precedent for exactly this); `sh_nlk` was dropped - the save works it out
+from META. **The same class, found by reading every INIT under the flag**:
+SCR's INIT cleared the link on every load, so on kern_mega a dock at any
+station but a system's first opened the first (the dock misses STN, the
+door re-INITs SCR, `RRSL_STN` 0). It keeps the link under `RRDF_RESUME` now.
+SHL +26 bytes of image and -1 of bss (875 idle in M1), SCR +6.
+
+**Tested**: `regulusmega` red twice and green - the NEW RUN check red on
+the base (doors 3 -> 4, `RRDF_VHOLD` set), the link check red with SHL fixed
+and SCR not (`RRSL_STN` 0), all 45 ok with both; `regulus-run-new` (its
+second run now a KITE) red on CGA with SHL's fix reverted, green on CGA,
+Hercules and VGA; the `t_regulus_*` units; `checkdocs`.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

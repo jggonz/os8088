@@ -117,6 +117,14 @@ sh_init:
     mov word [sh_tsel], 0           ; (the front screen's first choice)
     mov byte [sh_vredo], 0
     mov word [sh_pend], sh_cache    ; (no page on the card yet)
+    mov byte [sh_dkq], SH_DKWAIT    ; A RUN'S START, THROUGH A DOOR (RR_ABI
+    mov es, [rr_ctx + RRC_SDS]      ; 78, 7.4, 18.22): a docked start is owed
+    mov al, [es:RR_DBG_OFF + RRDB_FLAGS] ; whenever the run's DOCK byte says so
+    and al, RRDF_RESUME | RRDF_VHOLD ; in flight (sh_dockgo refuses a 0), and
+    cmp al, RRDF_RESUME | RRDF_VHOLD ; NEW RUN's first save is owed while the
+    jne .nr                         ; spine's RRDF_VHOLD stands - a return
+    inc byte [sh_rnq]               ; door (the composer, STN in M4) zeroed
+.nr:                                ; both bytes with this bss
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -1993,11 +2001,13 @@ sh_dockgo:
 ; into STATE's RUN block the pilot (run_bg), the pilot's credits, the
 ; arrival's step (the tutorial when META has not shown it, else the story),
 ; the pilot's cargo in the class's hold (rrshp_bghold: hold_put's cells) and
-; RRRNF_DEBUG when a locked class was taken in debug mode. Clobbers AX BX
-; CX SI ES
+; RRRNF_DEBUG when a locked class was taken in debug mode (META, as the save
+; loaded it, has not unlocked the class: only debug mode takes one). Every
+; input is in STATE or META, none in SHL's bss, so a return door between NEW
+; RUN and its save loses nothing (RR_ABI 78). Clobbers AX BX CX SI ES
 sh_nrun3:
     mov es, [rr_ctx + RRC_STATE]
-    mov bl, [sh_npil]
+    mov bl, [es:RRST_NPIL]
     mov [es:RRST_RUN + RRRN_BG], bl
     xor bh, bh
     shl bx, 1
@@ -2012,7 +2022,7 @@ sh_nrun3:
     inc ax
 .i:
     mov [es:RRST_RUN + RRRN_INTRO], al
-    mov al, [sh_npil]               ; the cargo: (pilot x classes + class)
+    mov al, [es:RRST_NPIL]          ; the cargo: (pilot x classes + class)
     mov ah, RRSHP_CLASSES           ; x RRSHP_NHC triples
     mul ah
     add al, [es:RRST_SCEN + RRSN_PLAYER]
@@ -2033,8 +2043,9 @@ sh_nrun3:
 .n:
     add si, 3
     loop .c
-    cmp byte [sh_nlk], 0
-    je .x
+    mov al, [es:RRST_SCEN + RRSN_PLAYER]
+    call sh_nlocked
+    jnc .x
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_DEBUG
 .x:
     ret
@@ -2826,8 +2837,8 @@ sh_nkey:
     ret
 
 ; sh_ngo - THE RUN (18.17, H-S10): as SYS (18.10) with RRSNF_RUN and the
-; class chosen; the pilot, and whether a locked class was taken in debug
-; mode, kept for NEW RUN's save (sh_flight). CF=1
+; class chosen; the pilot kept for NEW RUN's save (sh_flight) in STATE's
+; RRST_NPIL, which outlives a return door (RR_ABI 78). CF=1
 sh_ngo:
     mov byte [sh_ngen], 1           ; GENERATING... on the foot bar
     call sh_pdraw
@@ -2835,9 +2846,8 @@ sh_ngo:
     call sh_scen0
     mov al, [sh_ncls]
     mov [es:RRST_SCEN + RRSN_PLAYER], al
-    call sh_nlocked                 ; (CF: locked - taken in debug mode)
-    sbb al, al
-    mov [sh_nlk], al
+    mov al, [sh_npil]               ; (the pilot in STATE: a return door
+    mov [es:RRST_NPIL], al          ; before the save INITs SHL - RR_ABI 78)
     mov byte [sh_dkq], SH_DKWAIT    ; (and then docked)
     mov byte [sh_rnq], 1            ; the slot's save owed - made in the
     push es                         ; system's FIRST frame, the view held
@@ -4469,7 +4479,6 @@ SV sh_nrp, 1                        ; NEW RUN's step (SHN_*, 15.10)
 SV sh_ncls, 1                       ; ...the class chosen
 SV sh_npil, 1                       ; ...the pilot (RRSHP_BGS: the empty card)
 SV sh_ndbg, 1                       ; ...debug mode as the pages opened
-SV sh_nlk, 1                        ; ...0FFh: a locked class taken (RRRNF_DEBUG)
 SV sh_nrw, 1                        ; ...the card's text width (the form's)
 SV sh_nrn, 1                        ; ...lines copied (sh_nrprep)
 SV sh_nmsg, 2                       ; ...a message on the foot bar, or 0

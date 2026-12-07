@@ -4199,7 +4199,10 @@ SOAK = [
         "(it saves the run, 18.22), Shift+F10 loads NOTHING (the release "
         "package has no DBG, REGULUS-SPEC 16; regulus-run-new-debug has); Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
-        "rg_newrun and its return); every slot empty after. Red: SHL's "
+        "rg_newrun and its return) - that second run a KITE (a locked class, "
+        "debug mode: RUNF_DEBUG), so with STN in M4 since the first run's entry "
+        "its cockpit takes the composer's RETURN DOOR, and its first save is made "
+        "and it docks after it (RR_ABI 78; red: LOADING... for ever); every slot empty after. Red: SHL's "
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
         "REGULUS-SPEC 12.8.1, 13.5.2 (RR_ABI 43): from NEW RUN's mode set "
         "frame by frame - stops before and after each frame's ticks - nobody "
@@ -4655,7 +4658,7 @@ SOAK = [
         "mode, drawn exactly as rrrender draws them, the glass too",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,
+    Row("regulusmega", "soak", py("tests/regulusmega.py"), 105.0,
         "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
         "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
         "skirmish flight (VP flipping - its page read with the frame count in "
@@ -4664,15 +4667,19 @@ SOAK = [
         "package); the R3DP and VP DELTAS rebuilt at the door (7.5); SYSTEM "
         "BY KEYS (the area row, N, Tab to "
         "MERIDIAN, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
-        "RETURN DOOR back into a real-mode bracket with one part read and, "
+        "RETURN DOOR back into a real-mode bracket with one part read, the link "
+        "(RRSL_STN) standing through it (RR_ABI 78) and, "
         "I back to SYSTEM, the flight continued; Esc out, a door reading nothing and in it A "
-        "LANE (NEW RUN 2A17, RRSL_LANE poked, LANE, the arrival's record "
+        "LANE (NEW RUN 2A17 through the composer's return door - STN in M4 - its "
+        "first save made and the run docked, RR_ABI 78; RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
         "replayed by rrsim, and the lane's Esc's REGULUS.RUN (kern_mega's "
         "deferred save) off C: through rrgal's fence. Red: a VP built with "
         "RR_FLIPTEST 3 (one page) fails the flip check; the lane's poke a "
-        "non-neighbour never flies (NAV refuses it, 18.23.3)",
+        "non-neighbour never flies (NAV refuses it, 18.23.3); SCR's INIT clearing "
+        "the link at a door fails 9's RRSL_STN, and SHL keeping NEW RUN's owed save "
+        "in its bss alone fails 10b (LOADING... for ever)",
         needs=("bochs", "nasm", "mtools"),
         wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
                "build/regulus.o88")),
