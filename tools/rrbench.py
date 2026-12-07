@@ -107,6 +107,10 @@ def snap(tag, src=REPO):
         if f in ("rr3dk.lst", "rrvidc.lst", "rrnav.lst", "rrscr.lst") and not os.path.exists(os.path.join(src, "build", f)):
             continue                    # (a tree before REGULUS-SPEC 8.4, 13's VID split)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
+    lay = os.path.join(src, "build", "rrgen", "rrlayout.inc")
+    if os.path.exists(lay):             # (the derived slot table rrprobe reads,
+        os.makedirs(os.path.join(d, "build", "rrgen"))      # RR_ABI 34)
+        shutil.copy(lay, os.path.join(d, "build", "rrgen", "rrlayout.inc"))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
     for e in os.listdir(REPO):          # (the kernel's sources, where os88sym
         if e != "build" and not e.startswith(".git"):   # assembles its map from)
