@@ -807,16 +807,31 @@ vid_dfl:                            ; (vid_follow's door: no derive there)
     mov bx, [vid_icb]
     mov cl, [vid_ni]
     xor ch, ch
+    mov byte [vid_dfm], 0
     cmp [vid_cown], ch              ; THE FORM'S BLOCKS: a console form NAV
-    jne .o                          ; put up since the copy (the FOLLOWER's
+    jne .o1                         ; put up since the copy (the FOLLOWER's
     push es                         ; pass replays the leader's copy, from
     mov es, [rr_ctx + RRC_SCENE]    ; before NAV's frame) is read LIVE - a
     cmp [es:RRSI + RRSI_CONS], ch   ; mode set's second page drew SPD and
     pop es                          ; NRG over a scan (2026-12-06)
     je .o
     sub cl, RP_NBLOCK
-.o:
+    jmp short .o2
+.o1:
+    cmp byte [vid_cown], 0
+    je .o
+.o2:
+    mov byte [vid_dfm], 1           ; (...and the ROUTING, the last urgent
+.o:                                 ; one, lies under it too: 13.3)
 .l:
+    cmp byte [vid_dfm], 0
+    je .k1
+    cmp byte [si + RPI_SRC], TS_ROUTE
+    jne .k1
+    cmp byte [si + RPI_TYPE], IT_TEXT
+    jb .k1
+    jmp short .kn
+.k1:
     push cx
     push si
     push bx
@@ -825,6 +840,7 @@ vid_dfl:                            ; (vid_follow's door: no derive there)
     pop si
     pop cx
     RR_SNDPOLL                      ; (an instrument: the sound keeps time, 14.2)
+.kn:
     add si, RPI_SIZE
     add bx, RP_CACHE
     loop .l
