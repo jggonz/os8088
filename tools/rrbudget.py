@@ -520,8 +520,8 @@ def slot_check(k, dirs, images, names):
                            % (names[mid], SLOT_NAMES[slot], names[m2]))
     out.append("rrbudget: no module cache (RR_ABI 70): every module resident "
                "in its own slot; %s, the cockpit composer's slot too (a "
-               "composer read displaces it: its next load reads it at a "
-               "door)" % (", ".join(keep) or "no KEEP module"))
+               "composer read displaces it: a run's entry reads it back, "
+               "7.4)" % (", ".join(keep) or "no KEEP module"))
     return out, bad
 
 

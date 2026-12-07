@@ -163,20 +163,22 @@ of time."*). This replaces 4.3's fixed slot budgets, its 448KB ceiling,
   grows gets a bigger slot at the next build and the launch claim moves
   with it. The shared segments stay hand-sized (STATE 10KB, SCENE 2,
   COMPOSE 16, TABLES 8, MODELS 28; MODELS grew 5KB for the cockpit art).
-- **Every module but STN is resident (PIN)** since `RR_ABI` 49: VID or its
-  alternates, R3D's four builds, FLT, SND, SHL, NAV and SCR in their own
-  slots; the module cache's one row holds STN (slot M4 is the composers'
-  at run entry). Slot M1 also holds, at a door, the base a DELTA is built
-  from (SPEC 7.5).
+- **Every module is resident in its own slot, and there is no module
+  cache** (`RR_ABI` 70, SPEC 7.4): VID or its alternates, R3D's four
+  builds, FLT, SND, SHL, NAV and SCR (PIN since 49), and STN in M4 - the
+  slot the cockpit composer is read into at a door, so a run's entry reads
+  STN back right after composing, under the same LOADING (kern_big; on
+  kern_mega the first I is a return door). Slot M1 also holds, at a door,
+  the base a DELTA is built from (SPEC 7.5).
 - **The gate fails only at a real limit** (a 64KB segment, the ceiling),
   and WATCHES anything past 40KB of a segment so a split can be planned;
   R3D's slot W2 is past that line since the speed pass, which the owner
   keeps as a gauge, not a cap.
-- **Today, measured by the build** (`make regulus`, `RR_ABI` 49, SPEC 2,
-  19.14.3): **a launch claim plus the spine of 279KB of the 454KB ceiling,
-  175KB of headroom** (275KB at the deltas' merge; the inventory's speed
-  round grew STN's slot and its cache row 2KB each); a debug package is 3KB
-  more. The ceiling is
+- **Today, measured by the build** (`make regulus`, `RR_ABI` 70, SPEC 2,
+  7.4): **a launch claim of 267KB plus the spine's 17 = 284KB of the 454KB
+  ceiling, 170KB of headroom** (308KB before the module cache went: its
+  24KB row held a second STN; 275KB at the deltas' merge, and the stations
+  and weapons grew STN since); a debug package is 3KB more. The ceiling is
   MEASURED free heap (504KB on 640KB kern_big with four drivers) less 18KB
   for the four read-ahead chunks the door commands and a 32KB margin (SPEC
   2.3). Free heap at the door on MartyPC's 640KB machines, measured at

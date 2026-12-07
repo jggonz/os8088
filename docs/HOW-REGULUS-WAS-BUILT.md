@@ -4178,6 +4178,58 @@ before any candidate, the span store's memory operands, the Hercules card's
 wait states). The two parts cost 1,150 bytes more packed (the masks 338
 bytes raw, the code 510), one more cluster on the 360KB disk.
 
+## The module cache goes: STN lives in its slot (`RR_ABI` 70, 2026-12-07)
+
+**The ask.** RAM kept for what is still to come (a first-person mode among
+it), and the module cache "more judicious". `make regulus` printed a
+launch claim of 291KB, 24KB of it the cache's one row - and that row held
+exactly one thing: a second copy of STN, the inventory and station module.
+STN was cached only because the cockpit COMPOSER, used once at a run's
+entry, is read into STN's slot M4 and overwrites it.
+
+**Weighed.** Three ways, by what they cost:
+
+- the composer a home of its own (or above STN's image in a bigger M4,
+  over STN's bss): 13KB saved, no time - but 11KB of the 24 given back;
+- STN simply read again by its first load: 24KB saved, and the first I
+  after a composition becomes a return door - measured 3.3 to 4.0 s where
+  it was 0.6, with the desktop shown between the two brackets;
+- the same 24KB, and at a run's entry STN read back into M4 the moment the
+  composer is done, while `LOADING...` is still up and just before the
+  run's first save, which already holds the player there.
+
+The third was built. It is the one disk read inside the fullscreen
+bracket, which the design otherwise forbids for one good reason: kern_mega's
+real-mode bracket cannot read at all, and a second path that only kern_big
+runs is a path the tests run least. So it is a PREFETCH and not a load:
+nothing depends on it. On kern_mega, or if the read fails, STN is just not
+resident and its first load takes the return door - the path every load
+already has and the tests already drive. Only a RUN pays it (a Skirmish has
+no hold).
+
+**Found on the way.** STN writes nothing into its own image - no store to
+a direct or label-indexed address inside it in its listing (VID has 23,
+SND 19) - so it could be resident by the same rule as NAV and SCR, and
+`regulusmods` now holds its image in the slot, after an inventory session,
+a station session and a return door, to the built file byte for byte. With
+the cache gone went its directory, its first-fit fill, its eviction and its
+copy: 516 bytes of the spine's code and 126 of its bss, and the build
+gate's whole cache model, which became one rule - a module's slot is its
+own.
+
+**Measured** (MartyPC, one boot each, NEW RUN by keys; the tree before has
+the faster composer in it): the launch claim **291 -> 267KB**, claim and
+spine **308 -> 284KB** of 454. The first door 0.45 to 1.2 s shorter (it no
+longer reads STN only to overwrite it); a run's entry 1.5 to 1.9 s longer
+(3 reads, 38 sectors, under LOADING); the first I unchanged (0.58 / 0.82 /
+0.65 s on CGA / Hercules / VGA).
+
+**Not done.** Retiring slot X2 (REC, never built: 1KB) renumbers slots M2,
+M3 and M4 in every tool and the debug block for one kilobyte, and X1 is
+already the carve's least; the station's longer words moved into the
+STATION topic would move bytes from STN's image into the topic store,
+which is RAM too, and add the lookups - a loss, not a saving.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
