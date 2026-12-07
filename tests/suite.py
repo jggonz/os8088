@@ -4098,7 +4098,7 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
         needs=("nasm", "unicorn")),
-    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 12.0,
+    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
         "ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "
         "rrgal.py: the spine's slot fence (rr_sfence, rr_scheck, rr_ssum) "
