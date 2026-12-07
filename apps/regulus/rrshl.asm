@@ -3092,14 +3092,14 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
-    dw 139, 8, 189                  ; (six lines of 30 cells: 40 px margins)
+    dw 139, 8, 192                  ; (six lines of 30 cells: 40 px margins)
     dw 158, 167, 162, 171, 180, 190
 sh_lherc:                           ; 720x348: rows 226..347
     dw 236, 0304h, 300, 318
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
     dw 240, 0304h, 282, 298, 318
     dw 254
-    dw 236, 15, 324
+    dw 236, 15, 332
     dw 274, 286, 278, 290, 302, 318
 
 sh_s_title: db 'REGULUS RUN', 0
