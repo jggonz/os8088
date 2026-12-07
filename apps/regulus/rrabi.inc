@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 36          ; the spine refuses a module built with another
+RR_ABI          equ 37          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -114,7 +114,9 @@ RR_ABI          equ 36          ; the spine refuses a module built with another
                                 ; (REGULUS-SPEC 11.3.3); 36: R3D RESIDENT -
                                 ; its four builds RRMC_PIN, its EXIT putting
                                 ; back every site it patches (r3_sites), INIT
-                                ; converting the models once an image (7.4)
+                                ; converting the models once an image (7.4);
+                                ; 37: RRO_FACET and RRSF_FACET - the nebula's
+                                ; blobs with fewer sides, an option (5.3)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -495,6 +497,10 @@ RRSF_FIELD      equ 8           ; the packet carries DEBRIS FIELDS (RRSC_FIELD,
                                 ; nothing (the compare it always made fails)
 RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
                                 ; packet. Clear: R3D's demo writes it itself
+RRSF_FACET      equ 16          ; the backdrop's OPTED-IN kinds (a nebula's
+                                ; blobs: R3D's r3_fckind, rrrender
+                                ; FACET_KINDS) drawn with fewer sides
+                                ; (rrtables DISC_NRY_FACET; REGULUS-SPEC 5.3)
 RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
                                 ; (REGULUS-SPEC 11.3.1); its box erased and
                                 ; listed so (RRDR_ILACE) but a sun's (its flare)
@@ -1083,13 +1089,15 @@ RRO_SOUND       equ 2           ; db 1: sound on (SND keyed off and silent at 0)
 RRO_MUSIC       equ 3           ; db 1: the songs play
 RRO_NOFACE      equ 4           ; db 1: no portraits' animation and no comms
                                 ;   (0, an old file's byte, is ON: 13.5)
-RRO_NOPT        equ 8           ; the option bytes (5 used, the rest 0: room)
+RRO_FACET       equ 5           ; db 1: a nebula's blobs with fewer sides
+                                ;   (RRSF_FACET; 0, an old file's byte: off)
+RRO_NOPT        equ 8           ; the option bytes (6 used, the rest 0: room)
 RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
 RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
 RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (interlace on Hercules alone)
 RRO_SIZE        equ 12
-RRO_NUSED       equ 5
+RRO_NUSED       equ 6
 ; THE RUN RECORD (REGULUS-SPEC 18.22): the spine's one copy of the save,
 ; right after the options record - db why (RRRW_*), db 0, then REGULUS.RUN's
 ; RRRS_SIZE bytes (tools/rrgal.py save_bytes, load_save). Only the spine

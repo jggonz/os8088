@@ -311,6 +311,10 @@ fl_optap:
     jz .f
     mov al, RRSF_EXT | RRSF_ILACE
 .f:
+    cmp byte [es:RR_OPT_OFF + RRO_FACET], 0 ; the nebula's fewer sides
+    je .g
+    or al, RRSF_FACET
+.g:
     mov [..@fl_oflg], al
     or ah, ah
     mov al, FL_NDUST
@@ -3782,7 +3786,7 @@ fl_frame:
     mov [SC_fx], cx
     mov [SC_fy], dx
     mov byte [es:RRSC_FLAGS], RRSF_EXT  ; PATCHED by fl_optap (the options,
-..@fl_oflg     equ $ - 1                   ; 5.4): | RRSF_ILACE, the backdrop's
+..@fl_oflg     equ $ - 1                   ; 5.4): | RRSF_ILACE | RRSF_FACET, the backdrop's
     inc word [es:RRSC_SEQ]
     mov word [es:RRSC_LIGHT], FL_LIGHT0
     mov word [es:RRSC_LIGHT + 2], FL_LIGHT1

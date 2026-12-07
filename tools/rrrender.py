@@ -36,6 +36,9 @@ The scene (a Python dict; JSON for the CLI)
       "interlace": False,       # RRSF_ILACE: the backdrop's discs on EVEN view
                                 # rows only, a sun's flare whole (REGULUS-SPEC
                                 # 11.3.1); its box listed interlaced, a 5-tuple
+      "facet": False,           # RRSF_FACET: the backdrop's FACET_KINDS (a
+                                # nebula's blobs) with fewer sides, rrtables
+                                # DISC_NRY_FACET (REGULUS-SPEC 5.3, RRO_FACET)
       "flash": [f0, f1],        # RRSC_FLASH by object (packet order): non-zero
                                 # draws its every visible face in FLASH_INK
       "marks": [[x0, y0, x1, y1, kind, ink], ...],    # RRSC_MARK, at most 4:
@@ -830,7 +833,7 @@ def disc_sc(n, k):
     return -t[n - k], t[k - 3 * q]
 
 
-def disc_verts(cxp, cyp, rx, ry):
+def disc_verts(cxp, cyp, rx, ry, facet=False):
     """The disc's N-gon, N = DISC_N(ry): vertex k at (-sin, -cos)(2 pi k / N)
     of the radii - the top first, then round to the LEFT: counter-clockwise
     on screen, a front face to polygon(). A quarter is worked out and
@@ -839,7 +842,7 @@ def disc_verts(cxp, cyp, rx, ry):
         S(k), C(k) = s, c of the quadrant's mirror index, with its signs
         x16 = cxp * 16 - S(k),  row = cyp + ((8 - C(k)) SAR 4)
     -> (N, [(x16, x16 << 4, row)]): polygon()'s (vx16, x256, row)."""
-    n, s, c = disc_quarter(rx, ry)
+    n, s, c = disc_quarter(rx, ry, facet)
     out = []
     for k in range(n):
         S, C = disc_SC(n, s, c, k)
@@ -848,9 +851,10 @@ def disc_verts(cxp, cyp, rx, ry):
     return n, out
 
 
-def disc_quarter(rx, ry):
-    """-> (N, s, c): the N-gon's quarter turn of products (disc_verts)."""
-    n = T.DISC_N(ry)
+def disc_quarter(rx, ry, facet=False):
+    """-> (N, s, c): the N-gon's quarter turn of products (disc_verts);
+    facet: N by the FACET option's limits (rrtables DISC_NRY_FACET)."""
+    n = T.DISC_N(ry, facet)
     q, t = n // 4, T.DISC_SIN8[n]
     return n, [(t[i] * rx) >> 4 for i in range(q + 1)], [(t[q - i] * ry) >> 4 for i in range(q + 1)]
 
@@ -868,12 +872,12 @@ def disc_SC(n, s, c, k):
     return -s[n - k], c[n - k]
 
 
-def draw_disc(fr, d, g):
+def draw_disc(fr, d, g, facet=False):
     dg = disc_geom(d, g)
     if dg is None:
         return None
     ink = T.ink(_mat(d["mat"]), d.get("shade", 7))
-    polygon(fr, disc_verts(*dg)[1], ink)
+    polygon(fr, disc_verts(*dg, facet=facet)[1], ink)
     return dg
 
 
@@ -1008,9 +1012,16 @@ def phase_vtx(dg, n, pq, ks, k, t):
     return (x16, x16 << 4, dg[1] + ((8 - C_) >> 4))
 
 
-def draw_nebula(fr, d, g):
+# THE FACET OPTION (REGULUS-SPEC 5.3, RRO_FACET; the packet's RRSF_FACET): the
+# backdrop kinds that OPT IN to fewer sides (rrtables DISC_NRY_FACET) - R3D's
+# r3_fckind, by RRBD_* kind. A planet does not (the owner, 2026-12-07: it did
+# not look right on one); a kind added later opts in here and there.
+FACET_KINDS = ("nebula",)
+
+
+def draw_nebula(fr, d, g, facet=False):
     for blob in d["blobs"][:6]:
-        draw_disc(fr, blob, g)
+        draw_disc(fr, blob, g, facet)
 
 
 def backdrop_box(bd, g):
@@ -1028,15 +1039,20 @@ def backdrop_box(bd, g):
     return px_box(g, *b) if b else None
 
 
-def draw_backdrop(fr, bd, g, lace=False, phased=False):
+def draw_backdrop(fr, bd, g, lace=False, phased=False, facet=False):
     """lace: INTERLACED (REGULUS-SPEC 11.3.1, the packet's RRSF_ILACE) - every
     disc's polygon spans on EVEN view rows only; a sun's flare whole.
-    phased: a planet's RRSB_PHASE is drawn (a packet with RRSF_NAVX)."""
+    phased: a planet's RRSB_PHASE is drawn (a packet with RRSF_NAVX).
+    facet: the packet's RRSF_FACET - a FACET_KINDS kind with fewer sides."""
     fr.lace = lace
     if bd["kind"] == "planet":
         draw_planet(fr, bd, g, phased)
     else:
-        {"sun": draw_sun, "nebula": draw_nebula}[bd["kind"]](fr, bd, g)
+        draw = {"sun": draw_sun, "nebula": draw_nebula}[bd["kind"]]
+        if facet and bd["kind"] in FACET_KINDS:
+            draw(fr, bd, g, True)
+        else:
+            draw(fr, bd, g)
     fr.lace = False
 
 
@@ -1935,7 +1951,7 @@ def _render(scene, g, prev):
             fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
     # 2. backdrop, then meshes far to near
     if bd:
-        draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None)
+        draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None, bool(scene.get("facet")))
     for _, t in objs:
         draw_mesh(fr, t, t["flash"])
         if "persp" in t and t["persp"]["clip"]:
@@ -2085,6 +2101,8 @@ def pack_scene(scene, flags=1, seq=0):
     objs = scene.get("objects", [])[:K["RRSC_MAXOBJ"]]
     if scene.get("interlace"):
         flags |= K["RRSF_ILACE"]
+    if scene.get("facet"):
+        flags |= K["RRSF_FACET"]
     if scene.get("navx") is not None:       # the NAV extension: pack_navx's
         flags |= K["RRSF_NAVX"]             # bytes go at RRSNX (17.9)
     fields = (scene.get("fields") or [])[:K["RRSC_MAXFIELD"]]
@@ -2179,7 +2197,8 @@ def unpack_scene(b):
     (material id, shade) pairs, which render() takes as well as names."""
     K = abi_equs()
     sc = {"light": list(struct.unpack_from("<3h", b, K["RRSC_LIGHT"])), "objects": [],
-          "interlace": bool(b[K["RRSC_FLAGS"]] & K["RRSF_ILACE"])}
+          "interlace": bool(b[K["RRSC_FLAGS"]] & K["RRSF_ILACE"]),
+          "facet": bool(b[K["RRSC_FLAGS"]] & K["RRSF_FACET"])}
     for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
         bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])
@@ -2611,6 +2630,38 @@ def selfcheck():
                 for x in range(g["w"]):
                     if b.pixel(x, y):
                         assert r[0] * b.ppb <= x < r[2] * b.ppb and r[1] <= y < r[3], (ad, kind, x, y)
+    # 8b. THE FACET OPTION (REGULUS-SPEC 5.3): a nebula's blobs with fewer
+    #     sides - every pixel inside the same analytic box, the N-gon at most
+    #     the plain one's sides; a planet and a sun unchanged; the flag
+    #     round-trips through the packet
+    nf = 0
+    for ad, g in T.ADAPTERS.items():
+        for k0 in range(6):
+            neb = {"kind": "nebula", "blobs": [{"dir": unit((0.06 * k - 0.1, 0.03 * k0 - 0.05, 1)),
+                                                "radius": 150 + 160 * k0 + 60 * k, "mat": "violet",
+                                                "shade": k} for k in range(4)]}
+            a = render({"backdrop": neb}, g)
+            b = render({"backdrop": neb, "facet": True}, g)
+            assert b.dirty == a.dirty, (ad, k0)
+            r = b.dirty[0]
+            for y in range(g["h"]):
+                for x in range(g["w"]):
+                    if b.pixel(x, y):
+                        assert r[0] * b.ppb <= x < r[2] * b.ppb and r[1] <= y < r[3], (ad, k0, x, y)
+            for bl in neb["blobs"]:
+                dg = disc_geom(bl, g)
+                if dg:
+                    assert T.DISC_N(dg[3], True) <= T.DISC_N(dg[3])
+                    nf += T.DISC_N(dg[3], True) < T.DISC_N(dg[3])
+        for bd in ({"kind": "planet", "dir": unit((-0.1, 0.05, 1)), "radius": 900, "mat": "steel",
+                    "night": [50, -30], "nightmat": "night", "nightshade": 1},
+                   {"kind": "sun", "dir": unit((0.1, -0.1, 1)), "radius": 260, "mat": "sun", "shade": 6}):
+            a, b = render({"backdrop": bd}, g), render({"backdrop": bd, "facet": True}, g)
+            assert all(a.pixel(x, y) == b.pixel(x, y) for y in range(g["h"])
+                       for x in range(g["w"])), (ad, bd["kind"])
+    assert nf, "the facet option drew no blob with fewer sides"
+    sc_, fl_ = unpack_scene(pack_scene({"light": [0, 0, 128], "facet": True}))[:2]
+    assert sc_["facet"] and fl_ & abi_equs()["RRSF_FACET"]
     # 9. THE NAV EXTENSION (REGULUS-SPEC 17.9): a marker's pixels inside its
     #    box; a phased planet's inside the backdrop's box, full = the N-gon,
     #    0 = the half disc, unread without NAVX; a streak at most 4 pieces; a

@@ -2583,7 +2583,9 @@ r3_ilframe:
 .nf:
     mov [r3_ilc], ah
     mov al, [es:RRSC_FLAGS]         ; aware while the packet asks (a sun's disc
-    and al, RRSF_ILACE              ; is interlaced too) or a history holds an
+    and al, RRSF_ILACE | RRSF_FACET ; is interlaced too; the FACET option is
+                                    ; applied by the aware raster, r3_bddrawil,
+                                    ; 5.3) or a history holds an
     or al, [r3_prv + R3_IL]         ; interlaced box (EACH PAGE's, where a
 %if R3_PG                           ; page is drawn: the parked set's too)
     or al, [r3_kprv + R3_IL]
@@ -2663,6 +2665,21 @@ r3_inprvil:
 r3_bddrawil:
     mov al, [r3_ilc]                ; (slot 0's flag: r3_draw has cleared it)
     mov [r3_cur + R3_IL], al
+    test byte [r3_sc + RRSC_FLAGS], RRSF_FACET  ; THE FACET OPTION (5.3): a
+    jz .il                          ; kind that opts in (r3_fckind) is drawn
+    mov bl, [r3_bdk]                ; with DISC_NRY_FACET's limits in
+    xor bh, bh                      ; r3_dverts - patched in round its discs
+    cmp byte [r3_fckind + bx], 0    ; and put back, so a sun, a planet and
+    je .il                          ; every frame without the flag draw as
+    mov byte [..@r3_dry0], RR_DISC_FRY0 ; before; r3_dverts' cached quarter
+    mov byte [..@r3_dry1], RR_DISC_FRY1 ; is for the other limits' N either
+    mov word [r3_dkrx], 0FFFFh      ; way (no radius is 0FFFFh)
+    call .il
+    mov byte [..@r3_dry0], RR_DISC_RY0
+    mov byte [..@r3_dry1], RR_DISC_RY1
+    mov word [r3_dkrx], 0FFFFh
+    ret
+.il:
     test byte [r3_sc + RRSC_FLAGS], RRSF_ILACE
     jnz .l
     jmp r3_bddraw
@@ -2676,6 +2693,14 @@ r3_bddrawil:
     jmp r3_lace
 .r:
     ret
+
+; r3_fckind - by RRBD_* kind (r3_bdk): 1 if it OPTS IN to the FACET option's
+; fewer sides (rrrender.FACET_KINDS): a nebula's blobs, not a sun's disc nor a
+; planet (the owner, 2026-12-07). A kind added later opts in here
+r3_fckind:  db 0, 0, 0, 1           ; none, sun, planet, nebula
+%if RRBD_NONE != 0 || RRBD_SUN != 1 || RRBD_PLANET != 2 || RRBD_NEBULA != 3
+ %error "r3_fckind: the RRBD_* kinds moved"
+%endif
 
 ; r3_pxbox - rrrender.px_box: AX = x0, BX = row0, CX = x1, DX = row1 (view
 ; pixels, exclusive ends), clamped to the view, into DI -> a slot as card
@@ -3595,11 +3620,13 @@ r3_dverts:
     mov ax, [di + 6]                ; N by ry (rrtables DISC_N)
     mov si, rr_dsin8
     mov cx, RR_DISC_N0
-    cmp ax, RR_DISC_RY0
-    jb .t
+    cmp ax, byte RR_DISC_RY0        ; (both limits PATCHED round an opted-in
+..@r3_dry0     equ $ - 1               ; kind's discs under RRSF_FACET:
+    jb .t                           ; r3_bddrawil, DISC_NRY_FACET)
     mov si, rr_dsin12
     mov cx, RR_DISC_N1
-    cmp ax, RR_DISC_RY1
+    cmp ax, byte RR_DISC_RY1
+..@r3_dry1     equ $ - 1
     jb .t
     mov si, rr_dsin16
     mov cx, RR_DISC_N2
@@ -6503,7 +6530,7 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 ; on the second pass. A fixed capacity, so both passes lay the image out
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
-R3_NSITE    equ 168                 ; (158, 158, 150 and 137 sites in R3DH, R3DC, R3DK, R3DP: ten spare)
+R3_NSITE    equ 168                 ; (160, 160, 152 and 139 sites in R3DH, R3DC, R3DK, R3DP: eight spare)
 r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
