@@ -4008,7 +4008,7 @@ SOAK = [
         "this does not); RRMDL_* order = the emitted rrmodels.inc = rrsim's "
         "ships, and the build's rrmodels.inc is what rrmodel emits now",
         needs=("nasm",)),
-    Row("regulusflight", "soak", py("tests/regulusflight.py"), 20.0,
+    Row("regulusflight", "soak", py("tests/regulusflight.py"), 140.0,
         "REGULUS-SPEC 6, 9, 12, 15: Regulus Run on the 5150 with Hercules and "
         "with CGA - the door, TITLE -> SETUP -> FLIGHT by key, the guest's "
         "simulation stepped by the host (RRMB_HOST/RRMB_STEP) through a "
@@ -4019,7 +4019,11 @@ SOAK = [
         "equal to rrsim.frame_objects with RRSIF_NOTGT; a RETURN DOOR mid-"
         "flight (NAV evicted) that CONTINUES the flight; a spawn record "
         "poked into the NAV block and the fight it starts, stepped equal; "
-        "the arbiter walked through its three states packet for packet; Esc "
+        "the arbiter walked through its three states packet for packet; "
+        "19 (Wave H2): the EIGHT classes loaded as fights against tiered "
+        "enemies, the routing changed and a cargo mass poked mid-fight, equal "
+        "every step, the ring replaying with its EVT_ROUTE and EVT_PSTAT, red "
+        "arms for armour, routing, the stat block, pierce and the tier; Esc "
         "out of the bracket with every slot empty, the desktop pixel-equal to "
         "the one before, and every claim of the launch freed on close",
         needs=("marty", "nasm"),
@@ -4372,6 +4376,15 @@ SOAK = [
         "from its top; THE DEPARTURE (14.3): a hail then the jump at 0-90 "
         "periods on the host (Player, red arm: the sting left to play) and "
         "at five offsets on the AdLib guest - `jump` every time, never `hail`",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-route", "soak", py("tests/regulusroute.py"), 150.0,
+        "REGULUS-SPEC 19.2, 19.8, 19.12 (Wave H2): the POWER ROUTING by keys "
+        "on the 5150's CGA, its lone Hercules and the XT's VGA - P four times "
+        "walks BAL SHD WPN BAL SHD in the block, RRSX_ROUTE and the NOTE; the "
+        "cockpit's TS_ROUTE field the same on six consecutive frames (both "
+        "pages) and different for each routing; F9's FLIGHT00.RRC replays in "
+        "rrsim with EVT_ROUTE 1, 2, 0, 1",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

@@ -146,6 +146,8 @@ SCV SC_R, 6                         ; ...its relative position
 SCV SC_q, 6                         ; ...and step
 SCV SC_n, 2                         ; fl_bhit: its sample count (byte 1)
 SCV SC_ev2, 2                       ; the tick's second event word (EV2_*)
+SCV SC_pierce, 1                    ; the hit's PIERCE (RR_SIMVER 23, 19.2.1):
+                                    ; set before each fl_dmgp / fl_dmge
 SCV SC_vw, 2                        ; FRAME: the view, from the geometry
 SCV SC_vh, 2
 SCV SC_fx, 2
@@ -281,7 +283,7 @@ fl_init:
     jz .d
     mov ax, [es:RRST_SCEN + RRSN_PLAYER]
     mov dx, [es:RRST_SCEN + RRSN_SEED]
-    cmp al, FS_NSHIP
+    cmp al, FS_NPSHIP               ; (a CLASS, RR_ABI 38: rrship's six)
     jb .p
     xor al, al
 .p:
@@ -543,8 +545,13 @@ fl_shipin:
 .f:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES]
     cmp al, [es:FS_pflare]
-    jae .x
+    jae .r
     mov [es:FS_pflare], al
+.r:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
+    cmp al, 3                       ; saved (19.6, H1; the fence keeps it
+    jae .x                          ; under 3, rrsim ROUTE_N)
+    mov [es:FS_proute], al
 .x:
     ret
 
@@ -686,7 +693,134 @@ fl_tick:
     shl bx, 1
     mov [RRST_RCK - 2 + bx], dx
 .x:
+    call fl_link                    ; (the link: before the NEXT tick)
     jmp fl_ok
+
+; fl_link - THE PLAYER'S CHOICES that change the simulation (RR_ABI 38,
+; REGULUS-SPEC 19.8): the link's P presses (RRSL_ROUTE) and a new stat block
+; (RRSL_PSTAT, the block at RRST_DSTAT), taken at the END of a tick - after
+; its checkpoint copy - so each is applied BEFORE THE NEXT TICK, NAV's
+; included (a SYSTEM row ticks NAV first: a new drive is what its next tick
+; reads), as rrsim.record applies an EVENT. Each goes in the ring as one:
+; EVT_ROUTE (0, 5 | route << 8); EVT_PSTAT (0, 6) and then its 44 bytes in
+; 22 records of (0, two bytes) - SHL's F9 writes them as (0, 6, 44, the
+; block). A ring without the room is FULL: nothing more is recorded until a
+; fresh segment, whose start state has the choice. DS = STATE, ES = ours.
+; Clobbers AX BX CX DX SI DI
+fl_link:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor cx, cx
+    xchg cl, [es:RRSL + RRSL_ROUTE]
+    xchg ch, [es:RRSL + RRSL_PSTAT]
+    pop es
+    or cx, cx
+    jnz .go
+.ret0:
+    ret
+.go:
+    or cl, cl
+    jz .ps
+    mov al, cl                      ; rrsim EVT_ROUTE: proute advanced by the
+    xor ah, ah                      ; presses, BAL -> SHD -> WPN -> BAL
+    add al, [FS_proute]
+    adc ah, 0
+    mov bl, FROUTE_N
+    div bl
+    mov [FS_proute], ah
+    mov dl, FEVT_ROUTE
+    mov dh, ah
+    mov bl, 1
+    call fl_evroom
+    jc .ps
+    call fl_evput
+.ps:
+    or ch, ch
+    jz .ret0
+    push es                         ; rrsim apply_stat: the block, then hull,
+    push ds                         ; shield, energy and the rounds of an ammo
+    pop es                          ; mount clamped to its new maxima
+    mov si, RRST_DSTAT
+    mov di, FS_pstat
+    mov cx, FSS_SIZE
+    cld
+    rep movsb
+    pop es
+    mov bx, FS_phull
+    mov ax, [FS_pstat + FSS_hull_max]
+    call .min
+    mov bx, FS_pshield
+    mov ax, [FS_pstat + FSS_shield_max]
+    call .min
+    mov bx, FS_penergy
+    mov ax, [FS_pstat + FSS_energy_max]
+    call .min
+    mov al, [FS_pstat + FSS_w + FSW_ammo]
+    or al, al
+    jz .a1
+    cmp al, [FS_pammo]
+    jae .a1
+    mov [FS_pammo], al
+.a1:
+    mov al, [FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
+    or al, al
+    jz .a2
+    cmp al, [FS_pammo + 1]
+    jae .a2
+    mov [FS_pammo + 1], al
+.a2:
+    mov bl, 1 + (FSS_SIZE + 1) / 2
+    call fl_evroom
+    jc .x
+    mov dx, FEVT_PSTAT
+    call fl_evput
+    mov di, RRST_DSTAT
+.pb:
+    mov dx, [di]                    ; (0, two bytes): hold 0, a record
+    call fl_evput                   ; fl_rec never extends
+    inc di
+    inc di
+    cmp di, RRST_DSTAT + FSS_SIZE
+    jb .pb
+.x:
+    ret
+.min:                               ; [BX] = min([BX], AX)
+    cmp [bx], ax
+    jbe .m
+    mov [bx], ax
+.m:
+    ret
+
+; fl_evroom - BL records an event needs: CF = 0 when the ring has them; CF =
+; 1 when not, the ring then FULL (fl_rec's rule). Clobbers AX BH
+fl_evroom:
+    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
+    jnz .no
+    mov ax, RRSR_MAX
+    sub ax, [RRST_REC + RRSR_N]     ; (N <= RRSR_MAX: fl_rec's fence)
+    xor bh, bh
+    cmp ax, bx
+    jae .ok
+.full:
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
+.no:
+    stc
+    ret
+.ok:
+    clc
+    ret
+
+; fl_evput - one ring record (0, DX): the hold 0 that marks an EVENT
+; (17.14). Clobbers AX SI
+fl_evput:
+    mov ax, [RRST_REC + RRSR_N]
+    inc word [RRST_REC + RRSR_N]
+    mov si, ax
+    shl si, 1
+    add si, ax
+    mov byte [si + RRST_REC + RRSR_DATA], 0
+    mov [si + RRST_REC + RRSR_DATA + 1], dx
+    ret
 
 ; fl_dissolves - CF = 0 when the fight's result will be DISSOLVED by the next
 ; tick (a SYSTEM flight, any result but the player's death: rrsim tick() step
@@ -1445,9 +1579,21 @@ fl_sim:
     mov [%1], al
 %endmacro
     FL_SUB3 FS_bump_cool
+    ; THE POWER PLANT (RR_SIMVER 22, rrsim power_split, REGULUS-SPEC 19.2):
+    ; s = (plant x ROUTE_Q[proute]) >> 2 shield points, w = plant - s energy -
+    ; today's two adds with the amounts worked out (one 8-bit MUL, phase 2)
+    mov bl, [FS_proute]
+    xor bh, bh
+    mov al, [es:fl_rq + bx]         ; q = 2, 3, 1 (BAL, SHD, WPN)
+    mov cl, [FS_pstat + FSS_plant]
+    mul cl                          ; plant x q
+    shr ax, 1
+    shr ax, 1
+    mov bh, al                      ; BH = s
+    sub cl, al                      ; CL = w
     mov dl, [FS_cyc]
     and dl, 3                       ; shields gain when (cyc & 3) == 0
-%macro FL_RECH 3                    ; delay, shield, stat block
+%macro FL_RECH 4                    ; delay, shield, stat block, s (a byte reg)
     mov al, [%1]
     or al, al
     jz %%r0
@@ -1460,7 +1606,7 @@ fl_sim:
 %%r0:
     or dl, dl
     jnz %%x
-    mov al, [%3 + FSS_shield_rech]
+    mov al, %4
     xor ah, ah
     add ax, [%2]
     cmp ax, [%3 + FSS_shield_max]
@@ -1470,10 +1616,9 @@ fl_sim:
     mov [%2], ax
 %%x:
 %endmacro
-    FL_RECH FS_pdelay, FS_pshield, FS_pstat
+    FL_RECH FS_pdelay, FS_pshield, FS_pstat, bh
     mov ax, [FS_penergy]
-    mov cl, [FS_pstat + FSS_energy_rech]
-    xor ch, ch
+    xor ch, ch                      ; CX = w
     add ax, cx
     cmp ax, [FS_pstat + FSS_energy_max]
     jbe .pe
@@ -1491,11 +1636,13 @@ fl_sim:
     mov al, 255
 .hk:
     mov [FS_hit_age], al
-    FL_RECH FS_edelay, FS_eshield, FS_estat
-    mov cl, [FS_estat + FSS_energy_rech]
+    mov cl, [FS_estat + FSS_plant]  ; the enemy flies BALANCED: s = (plant x
+    mov bh, cl                      ; 2) >> 2 = plant >> 1, w = plant - s
+    shr bh, 1
+    sub cl, bh
+    FL_RECH FS_edelay, FS_eshield, FS_estat, bh
     xor ch, ch
     mov ax, [FS_eenergy]
-    mov cl, [FS_estat + FSS_energy_rech]
     add ax, cx
     cmp ax, [FS_estat + FSS_energy_max]
     jbe .ee
@@ -1849,6 +1996,95 @@ fl_field:
 ; damage, beams, bolts
 ; =============================================================================
 
+; fl_armour - rrsim armour_cut: AX = rem (>= 1), BL = armour (not 0) ->
+; AX = rem - ((rem x armour) >> 8), one MUL on a hull hit. Never 0: armour
+; is under 256, so the cut is under rem (armour_cut's "at least 1" holds by
+; arithmetic). Clobbers BX
+fl_armour:
+    push dx
+    push ax
+    xor bh, bh
+    mul bx                          ; DX:AX = rem x armour (24 bits)
+    mov al, ah
+    mov ah, dl                      ; >> 8
+    mov bx, ax
+    pop ax
+    sub ax, bx
+    pop dx
+    ret
+
+; fl_spierce - rrsim slot_pierce: BX -> a slot, SI -> its owner's stat
+; block -> SC_pierce: a missile its owner's first MISSILE mount's pierce, a
+; bolt the first BOLT mount's (19.2.1). Clobbers AX
+fl_spierce:
+    mov al, FWK_BOLT
+    test byte [bx + FSB_flags], FFK_MSL
+    jz .k
+    mov al, FWK_MSL
+.k:
+    mov ah, [si + FSS_w + FSW_pierce]
+    cmp al, [si + FSS_w + FSW_kind]
+    je .p
+    mov ah, [si + FSS_w + FSW_SIZE + FSW_pierce]
+    cmp al, [si + FSS_w + FSW_SIZE + FSW_kind]
+    je .p
+    xor ah, ah
+.p:
+    mov [SC_pierce], ah
+    ret
+
+; fl_tier - rrsim enemy_tier on FS_estat, AL = the tier (1..7): hull_max and
+; shield_max v + ((v x tier) >> 3), each mount's dmg d + ((d x tier) >> 4) to
+; 255, armour + 8 x tier to ARMOUR_MAX. DS = STATE. Clobbers AX BX CX DX
+fl_tier:
+    mov cl, al
+    xor ch, ch
+    mov bx, FS_estat + FSS_hull_max
+    call .v
+    mov bx, FS_estat + FSS_shield_max
+    call .v
+    mov bx, FS_estat + FSS_w + FSW_dmg
+    call .d
+    mov bx, FS_estat + FSS_w + FSW_SIZE + FSW_dmg
+    call .d
+    mov al, cl                      ; armour + 8 tier (at most 56 added)
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    add al, [FS_estat + FSS_armour]
+    jc .am
+    cmp al, FARMOUR_MAX
+    jbe .ak
+.am:
+    mov al, FARMOUR_MAX
+.ak:
+    mov [FS_estat + FSS_armour], al
+    ret
+.v:                                 ; [BX] += ([BX] x tier) >> 3
+    mov ax, [bx]
+    mul cx
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    add [bx], ax
+    ret
+.d:                                 ; [BX] += ([BX] x tier) >> 4, to 255
+    mov al, [bx]
+    mul cl
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    add al, [bx]
+    jnc .dk
+    mov al, 255
+.dk:
+    mov [bx], al
+    ret
+
 ; fl_dmgp / fl_dmge - rrsim damage(st, 0 | 1, AX) -> AX = the event bit
 fl_dmgp:
     mov bl, [FS_pstat + FSS_shield_delay]
@@ -1861,7 +2097,12 @@ fl_dmgp:
     mov ax, FEV_P_SHIELD
     ret
 .h:
-    sub ax, bx
+    sub ax, bx                      ; the hull's share: ARMOUR cuts it
+    mov bl, [FS_pstat + FSS_armour] ; (RR_SIMVER 22, rrsim armour_cut) - less
+    sub bl, [SC_pierce]             ; the hit's PIERCE, none at or below 0
+    jbe .p0
+    call fl_armour
+.p0:
     mov word [FS_pshield], 0
     mov bx, [FS_phull]
     sub bx, ax
@@ -1884,7 +2125,12 @@ fl_dmge:
     mov ax, FEV_E_SHIELD
     ret
 .h:
-    sub ax, bx
+    sub ax, bx                      ; ARMOUR, the enemy's (the tier's, 19.9)
+    mov bl, [FS_estat + FSS_armour] ; less the hit's PIERCE (19.2.1)
+    sub bl, [SC_pierce]
+    jbe .e0
+    call fl_armour
+.e0:
     mov word [FS_eshield], 0
     mov bx, [FS_ehull]
     sub bx, ax
@@ -2354,6 +2600,8 @@ fl_pfire:
     mov ch, [si + FSW_area]
     call fl_beam
     jnc .x
+    mov al, [si + FSW_pierce]       ; (the beam's own: 19.2.1)
+    mov [SC_pierce], al
     call fl_bdmg
     call fl_dmge
     or ax, FEV_P_BEAM_HIT
@@ -2526,6 +2774,10 @@ fl_bolts:
     jnc .n
     mov byte [bx + FSB_life], 0
     push bx
+    push si
+    mov si, FS_estat                ; (the enemy's slot: its mount's pierce)
+    call fl_spierce
+    pop si
     mov al, [bx + FSB_dmg]
     xor ah, ah
     call fl_dmgp
@@ -2550,6 +2802,10 @@ fl_bolts:
     jnc .n
     mov byte [bx + FSB_life], 0
     push bx
+    push si
+    mov si, FS_pstat                ; (the player's slot)
+    call fl_spierce
+    pop si
     mov al, [bx + FSB_dmg]
     xor ah, ah
     call fl_dmge
@@ -2869,6 +3125,12 @@ fl_tspawn:
     rep movsb
     pop es
     pop ds
+    mov al, [FSIM_NAV + FSIM_SPAWN + 3] ; THE TIER RULE (RR_SIMVER 23, 19.9):
+    mov cl, FSPAWN_TSH              ; the node's danger tier, the faction
+    shr al, cl                      ; byte's top bits, scales the preset
+    jz .t0
+    call fl_tier
+.t0:
     mov ax, [FS_estat + FSS_shield_max]
     mov [FS_eshield], ax
     mov ax, [FS_estat + FSS_hull_max]
@@ -3517,6 +3779,8 @@ fl_efire:
     pop si
     mov ax, FEV_E_BEAM
     jnc .bx
+    mov al, [si + FSW_pierce]       ; (the beam's own: 19.2.1)
+    mov [SC_pierce], al
     call fl_bdmg
     call fl_dmgp
     or ax, FEV_E_BEAM | FEV_E_BEAM_HIT
@@ -5009,6 +5273,9 @@ fl_extras:
     mov al, [FS_plock]
     mov ah, FLOCK_T
     mov [es:RRSX + RRSX_PLOCK], ax  ; (and RRSX_LOCKT)
+    mov al, [FS_proute]             ; the power routing (RR_ABI 38): VID's
+    xor ah, ah                      ; TS_ROUTE (and the spare byte)
+    mov [es:RRSX + RRSX_ROUTE], ax
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl
@@ -5647,6 +5914,8 @@ fl_fdfield:
     ret
 fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
 fd_atan:    db FFD_ATAN             ; rrsim FD_ATAN: round(atan(q / 64) 128 / pi)
+fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of the
+                                    ; plant, BAL SHD WPN (RR_SIMVER 22, 19.2)
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------

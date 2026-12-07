@@ -43,6 +43,22 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
   5. close the window: every heap claim the launch made is gone, and the
      claim table is the one captured before the launch.
 
+  3c. THE EIGHT CLASSES (RR_SIMVER 23, REGULUS-SPEC 19, Wave H2): for each of
+     rrship's classes a fight loaded as a recording's start (RRSNF_LOAD: the
+     class's derived block, an enemy spawned at a danger TIER of its own,
+     the shields low so hits reach both hulls), stepped through a script
+     with the POWER ROUTING changed twice mid-fight (the link's RRSL_ROUTE,
+     P's path) and a CARGO mass poked once (rrship.derive with cargo at
+     RRST_DSTAT and the link's RRSL_PSTAT) - the blocks equal rrsim after
+     every step; then the guest's RING, turned into an .RRC with its
+     events (rrsim.ring_to_rrc), replays to the same state, EVT_ROUTE twice
+     and EVT_PSTAT once in it. RED ARMS, each a reference with one rule
+     taken out (no armour, no routing, no stat block applied, no tier):
+     every one must part from the guest, or the leg did not exercise it.
+     The MASTIFF's enemy carries a PIERCE (19.2.1, 0 on every weapon
+     today) so FLT's armour step less it is compared too (a fifth red arm).
+     The SYSTEM leg's spawned gunship comes at tier 3 (FLT's fl_tier).
+
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
 ring-full segment switch.
@@ -72,7 +88,8 @@ FSXM = {n: int(v) for n, v in re.findall(      # SPEC.md 53.4, read not copied
     r"^(FSXM_\w+)\s+equ\s+(\d+)", open(os.path.join(ROOT, "apps",
                                                     "os88api.inc")).read(),
     re.M)}
-SCEN = ("fighter", "gunship", 7)
+SCEN = ("CORSAIR", "gunship", 7)   # (RR_SIMVER 23: the player a CLASS -
+                                    # CORSAIR is today's fighter but armour)
 I = rrsim
 # (input word, ticks): every axis both ways, thrust, both mounts, flares,
 # idle. RR_SIMVER 7: in these 300 ticks the gunship locks and launches both
@@ -90,13 +107,14 @@ FAILS = []
 # to LZ hu; a script that bumps it, turns and fires at nothing; the spawn
 # record (a gunship, its profile, where rrnav.intercept_spawn puts draw
 # 5Ah); a script for the fight that follows
-SYSF = ("fighter", 5, 1)
+SYSF = ("CORSAIR", 5, 1)
 LZ = 700
 SYS1 = ((I.IN_THR_UP, 60), (I.IN_THR_DN | I.IN_YAW_R | I.IN_PITCH_UP, 30),
         (I.IN_THR_UP | I.IN_FIRE1 | I.IN_FLARE, 40),
         (I.IN_ROLL_L | I.IN_YAW_L, 45))
-SPAWN = struct.pack("<BBBBhhh", 1, 1, I.ENEMY_SHIPS["gunship"]["profile"], 0,
-                    *rrnav.intercept_spawn(0x5A))
+STIER = 3                       # (RR_SIMVER 23: the spawn at a danger tier)
+SPAWN = struct.pack("<BBBBhhh", 1, 1, I.ENEMY_SHIPS["gunship"]["profile"],
+                    STIER << I.SPAWN_TSH, *rrnav.intercept_spawn(0x5A))
 SYS2 = ((I.IN_FIRE1 | I.IN_YAW_R, 40), (I.IN_THR_DN | I.IN_FIRE2, 40),
         (I.IN_PITCH_DN, 50), (0, 60))
 NVB = I.nvb()
@@ -163,7 +181,7 @@ def fight(m, p, tag):
           "after RRMB_HOST 1" % tag)
     d, st0 = state_block(m, p)
     ckn0 = struct.unpack_from("<H", st0, K["RRST_CKN"])[0]
-    scen = bytes([I.SHIP_NAMES.index(pl), I.SHIP_NAMES.index(en)]) + \
+    scen = bytes([I.player_class(pl), I.SHIP_NAMES.index(en)]) + \
         struct.pack("<H", seed) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"]])
     _poke(m, d["segs"]["STATE"], K["RRST_SCEN"], scen)
     mailbox(p, K["RRMB_STEP"], 0, 1)         # this tick sets the fight up
@@ -351,7 +369,7 @@ def system(m, p, tag):
     mailbox(p, K["RRMB_HOST"], 1)
     d, st0 = state_block(m, p)
     seg = d["segs"]["STATE"]
-    scen = bytes([I.SHIP_NAMES.index(pl), 0]) + struct.pack("<H", seed) + \
+    scen = bytes([I.player_class(pl), 0]) + struct.pack("<H", seed) + \
         bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], area])
     _poke(m, seg, K["RRST_SCEN"], scen)
     r = p.mode("SYSTEM")
@@ -412,9 +430,13 @@ def system(m, p, tag):
     evs = []
     if not steps(m, p, ref, SYS2, tag, "the spawned fight", evs, fs, area):
         return
-    check(ref.flags & I.SF_ENEMY and ref.estat.model == 1,
-          "%s: the spawn record set no gunship up (flags %02X)"
-          % (tag, ref.flags))
+    tg = I.enemy_tier(I.ENEMY_SHIPS["gunship"], STIER)
+    check(ref.flags & I.SF_ENEMY and ref.estat.model == 1
+          and (ref.estat.hull_max, ref.estat.armour) == (tg["hull_max"], tg["armour"])
+          and ref.estat.hull_max != I.ENEMY_SHIPS["gunship"]["hull_max"],
+          "%s: the spawn record set no gunship up at tier %d (flags %02X, "
+          "hull_max %d, armour %d)" % (tag, STIER, ref.flags, ref.estat.hull_max,
+                                       ref.estat.armour))
     ok, nobj, arb = frame_check(m, p, ref, fs, area, tag, "the spawned fight")
     shot(m, tag, "3-spawned")
     if ok:
@@ -464,6 +486,131 @@ def system(m, p, tag):
     mailbox(p, K["RRMB_HOST"], 0)
 
 
+# THE EIGHT CLASSES (3c): (class, enemy, seed, the enemy's tier), and the
+# script: (input, ticks, the link's poke before the step - None, ("route",
+# presses) or ("cargo", tonnes)); the poke is taken at the END of the step's
+# first tick (fl_link), so the reference applies it after one tick
+PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
+CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
+           (4, 1, 25, 5), (5, 1, 26, 7), (6, 1, 28, 1), (7, 1, 29, 2))
+CSCRIPT = ((I.IN_FIRE1 | I.IN_FIRE2, 40, None),
+           (I.IN_FIRE1 | I.IN_FIRE2, 40, ("route", 1)),
+           (I.IN_PITCH_UP | I.IN_FIRE2 | I.IN_FIRE1, 30, ("cargo", 160)),
+           (I.IN_FIRE1 | I.IN_FIRE2 | I.IN_THR_DN, 40, ("route", 1)),
+           (I.IN_YAW_L | I.IN_FIRE1, 50, None))
+
+
+def cls_start(k, en, seed, tier):
+    """A class's fight start: rrsim.new_state, the enemy spawned again at
+    `tier` (take_spawn: the tier rule), both shields low."""
+    st = I.new_state(k, I.SHIP_NAMES[en], seed)
+    I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
+                   (0, 0, 1800), 0, tier)
+    I.take_spawn(st)
+    st.pshield, st.eshield = 12, 4
+    if k == 3:                      # PIERCE (19.2.1): today's weapons have
+        for w in st.estat.w:        # none, so the MASTIFF's enemy is given
+            w.pierce = PIERCE       # some - FLT's armour step less it
+    return st
+
+
+def cls_ref(st, k, script, no=None):
+    """The reference flown through `script` -> [the block after each step].
+    `no`: a RED ARM - one rule taken out ('armour', 'route', 'pstat')."""
+    import rrship
+    keep = I.armour_cut
+    if no == "armour":
+        I.armour_cut = lambda rem, a, p=0: rem
+    try:
+        st = st.copy()
+        if no == "pierce":
+            for w in st.estat.w:
+                w.pierce = 0
+        out = []
+        for inp, cnt, ev in script:
+            for t in range(cnt):
+                I.tick(st, inp)
+                if t == 0 and ev and ev[0] == "route" and no != "route":
+                    I.apply_event(st, I.EVT_ROUTE, bytes([(st.proute + ev[1]) % 3]))
+                if t == 0 and ev and ev[0] == "cargo" and no != "pstat":
+                    I.apply_event(st, I.EVT_PSTAT, rrship.derive(k, cargo=ev[1]))
+            out.append(I.pack(st) + bytes(st.nav))
+        return out, st
+    finally:
+        I.armour_cut = keep
+
+
+def classes(m, p, tag):
+    """3c: the eight classes, tick for tick."""
+    import rrship
+    mailbox(p, K["RRMB_HOST"], 1)
+    if p.block()["mode"] != K["RRMO_FLIGHT"]:
+        p.mode("FLIGHT")
+    d, _ = state_block(m, p)
+    seg, sseg = d["segs"]["STATE"], d["segs"]["SCENE"]
+    for k, en, seed, tier in CLASSES:
+        what = "%s: %s v %s (tier %d)" % (tag, rrship.CLASS_NAMES[k], I.SHIP_NAMES[en], tier)
+        st0 = cls_start(k, en, seed, tier)
+        scen = bytes([k, en]) + struct.pack("<H", seed) + \
+            bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
+        _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
+        mailbox(p, K["RRMB_STEP"], 0, 1)        # the LOAD tick: no tick
+        _, st = state_block(m, p)
+        if not check(blocks(st) == want(st0), "%s: the loaded start differs at %s"
+                     % (what, _diff(blocks(st), want(st0)))):
+            continue
+        wants, fin = cls_ref(st0, k, CSCRIPT)
+        ok = True
+        for (inp, cnt, ev), w in zip(CSCRIPT, wants):
+            if ev and ev[0] == "route":
+                _poke(m, sseg, K["RRSL"] + K["RRSL_ROUTE"], bytes([ev[1]]))
+            elif ev:
+                _pokes(m, seg, ((K["RRST_DSTAT"], rrship.derive(k, cargo=ev[1])),))
+                _poke(m, sseg, K["RRSL"] + K["RRSL_PSTAT"], b"\x01")
+            mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
+            _, st = state_block(m, p)
+            if not check(blocks(st) == w, "%s: after input %04X x %d (%s) the "
+                         "blocks differ from rrsim's at %s" % (what, inp, cnt, ev,
+                                                               _diff(blocks(st), w))):
+                ok = False
+                break
+        if not ok:
+            continue
+        hulls = (fin.phull < st0.phull, fin.ehull < st0.ehull)
+        check(all(hulls) and fin.result == 0, "%s: the script did not reach "
+              "both hulls with the fight still on (player %d -> %d, enemy %d -> "
+              "%d, result %d): armour went untested" % (
+                  what, st0.phull, fin.phull, st0.ehull, fin.ehull, fin.result))
+        # the RING, as F9 would keep it, replays to the same state
+        ring = M.heap_read(m, lambda mm: bytes(mm.read(
+            p.block()["segs"]["STATE"] << 4, K["RRST_RSTART"] + I.START_SIZE)),
+            "the Regulus STATE segment")
+        data, rfin, info = I.ring_to_rrc(ring)
+        ev = []
+        okp, msg, pst = I.play(data, events=ev)
+        ids = [e[1] for e in ev]
+        check(okp and I.checksum(pst) == I.checksum(fin)
+              and ids.count(I.EVT_ROUTE) == 2 and ids.count(I.EVT_PSTAT) == 1,
+              "%s: the ring as a recording: %s, events %r" % (what, msg, ids))
+        # RED ARMS: each rule out of the reference parts it from the guest
+        for no in ("armour", "route", "pstat") + (("pierce",) if k == 3 else ()):
+            wv, _ = cls_ref(st0, k, CSCRIPT, no)
+            check(wv[-1] != wants[-1], "%s: red arm: the reference without %s "
+                  "flies the same - the leg does not exercise it" % (what, no))
+        flat = I.new_state(k, I.SHIP_NAMES[en], seed)
+        I.spawn_record(flat, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
+                       (0, 0, 1800), 0, 0)
+        I.take_spawn(flat)
+        check(I.pack(flat) != I.pack(st0) or tier == 0, "%s: red arm: the tier "
+              "changed nothing at the spawn" % what)
+        print("regulusflight: %s: %d ticks equal, routing %s, armour %d/%d, the "
+              "ring replays with its events" % (what, fin.tick - st0.tick,
+                                                I.ROUTE_NAMES[fin.proute],
+                                                fin.pstat.armour, fin.estat.armour),
+              flush=True)
+    mailbox(p, K["RRMB_HOST"], 0)
+
+
 def _poke(m, seg, off, data):
     _pokes(m, seg, ((off, data),))
 
@@ -485,6 +632,21 @@ def _diff(a, b):
     return "none" if len(a) == len(b) else "length"
 
 
+CLOCK_X, CLOCK_H = 560, 16      # the menu bar's clock (regulusnavkeys'):
+                                # the classes' fights can carry its minute
+
+
+def unclocked(fb):
+    """fbuf with the menu bar's clock masked."""
+    w, h, data = fb
+    data = bytearray(data)
+    bpp = len(data) // (w * h) if w * h else 1
+    for y in range(min(CLOCK_H, h)):
+        a = (y * w + CLOCK_X) * bpp
+        data[a:(y + 1) * w * bpp] = bytes((y + 1) * w * bpp - a)
+    return (w, h, bytes(data))
+
+
 def one(tag, machine, fsxm):
     with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -495,7 +657,7 @@ def one(tag, machine, fsxm):
         w = ui.open("REGULUS.O88")
         p = rrprobe.Probe(m, w)
         ui.still()
-        desk = m.fbuf()
+        desk = unclocked(m.fbuf())
         launched = M.heap_read(m, claims, "the claims after launch")
         ui.press("Enter", done=False)
         d = p.wait(lambda d: d["bracket"] and d["fsxm"] != K["RRG_NOMODE"]
@@ -512,10 +674,11 @@ def one(tag, machine, fsxm):
         d = p.wait(lambda d: d["slots"]["W1"][1] == K["RRM_FLT"],
                    "FLT in slot W1", 10.0)
         fight(m, p, tag)
+        classes(m, p, tag)
         system(m, p, tag)
         # the control for the desktop compare below: the fight's screen is
         # NOT the desktop, so an fbuf that stopped following the card fails
-        check(m.fbuf() != desk, "%s: the screen in FLIGHT equals the desktop "
+        check(unclocked(m.fbuf()) != desk, "%s: the screen in FLIGHT equals the desktop "
               "- the restore check below would compare nothing" % tag)
         key(p, "Escape", K["RRMO_SETUP"], "SYSTEM -> SETUP")
         key(p, "Escape", K["RRMO_TITLE"], "SETUP -> TITLE")
@@ -530,11 +693,16 @@ def one(tag, machine, fsxm):
         M.until(m, lambda mm: mm.read(mm.sym("fsx_task"), 1) == b"\xff",
                 "the kernel to close the FSX bracket", guest=20.0)
         ui.still()
-        back = m.fbuf()
+        back = unclocked(m.fbuf())
+        dif = [i for i, (a, b) in enumerate(zip(back[2], desk[2])) if a != b]
+        bpp = len(desk[2]) // (desk[0] * desk[1]) if desk[0] * desk[1] else 1
+        box = ((min(i // bpp % desk[0] for i in dif), min(i // bpp // desk[0] for i in dif),
+                max(i // bpp % desk[0] for i in dif), max(i // bpp // desk[0] for i in dif))
+               if dif else None)
         check(back == desk, "%s: the desktop after the bracket is not the "
-              "one before it (%dx%d against %dx%d, %d of %d bytes differ)"
-              % (tag, back[0], back[1], desk[0], desk[1],
-                 sum(a != b for a, b in zip(back[2], desk[2])), len(desk[2])))
+              "one before it (%dx%d against %dx%d, %d of %d bytes differ, in "
+              "the box %r)" % (tag, back[0], back[1], desk[0], desk[1],
+                               len(dif), len(desk[2]), box))
         new = [c for c in launched if c not in before]
         check(new, "%s: the launch made no heap claim - the memory check "
               "below would be vacuous" % tag)

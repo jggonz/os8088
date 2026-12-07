@@ -1063,6 +1063,11 @@ vid_ktext:
     mov ah, [vid_iv + VIV_X + RRSX_LOCK]        ; state
     jmp .key
 .n6:
+    cmp cl, TS_ROUTE                ; THE POWER ROUTING (RR_ABI 38, 19.2)
+    jne .n7
+    mov ax, [vid_iv + VIV_X + RRSX_ROUTE]       ; (and the spare: 0)
+    jmp .key
+.n7:
     xor ah, ah                      ; TS_WARN
     mov al, [vid_iv + VIV_X + RRSX_WARN]
 .key:
@@ -1211,6 +1216,18 @@ vid_format:
 .rx:
     ret
 .r1:
+    cmp cl, TS_ROUTE                ; BAL, SHD, WPN: three cells
+    jne .r3
+    cmp al, 3
+    jae .rx
+    mov ah, 3
+    mul ah
+    add ax, vid_s_route
+    mov si, ax
+    movsw
+    movsb
+    ret
+.r3:
     cmp cl, TS_LOCK
     jne .w2
     or ah, ah                       ; the lock: none blank, locked "LOCK",
@@ -2016,6 +2033,7 @@ vid_m10:    db 'CONTACT FADING', 0
 vid_s_lock: db 'LOCK'
 vid_s_wmsl: db 'MSL!'
 vid_s_wlck: db 'LKD!'
+vid_s_route: db 'BALSHDWPN'          ; rrsim ROUTE_NAMES (TS_ROUTE)
 
 ; =============================================================================
 ; THE PORTRAITS AND THE COMMS (REGULUS-SPEC 13.5). Assembled into VIDH, VIDC

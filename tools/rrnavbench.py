@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import rrnav as N, rrsim as S   # noqa: E402
 
 SY = N.KESTREL
-PLAYER = "fighter"
+PLAYER = "CORSAIR"   # (RR_SIMVER 23: a class; today's fighter + armour)
 SEED = 6                    # (--seed: the default intercepts D's jump and not B's)
 IN_N, IN_J, IN_TAB = 0x1000, 0x2000, 0x0400
 TPF = 2

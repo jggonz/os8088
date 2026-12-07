@@ -678,6 +678,7 @@ def flt_ship(img, S):
             struct.pack_into("<HHH", rec, 2, *[r.choice([0, 1, r.randrange(600), 65535])
                                                for _ in range(3)])
             rec[8], rec[9], rec[10] = r.randrange(6), r.randrange(6), r.randrange(8)
+            rec[11] = r.randrange(4)             # the routing (H1), 3 not one
             for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"]):
                 blk = bytearray(SAVED)
                 blk[G.run_at("run_ship"):G.run_at("run_ship") + 16] = rec

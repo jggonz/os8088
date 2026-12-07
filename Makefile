@@ -23752,7 +23752,7 @@ $(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrtables.py | $(BUILD)
 $(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
-$(RRGEN)/rrsim.inc: tools/rrsim.py | $(BUILD)
+$(RRGEN)/rrsim.inc: tools/rrsim.py tools/rrship.py | $(BUILD)
 	python3 tools/rrsim.py emit $(RRGEN)
 # SND (REGULUS-SPEC 13): the patches, effects and songs compiled out of
 # apps/regulus/music/*.rrs by tools/rrsong.py, and rrsim's block map and event

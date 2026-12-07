@@ -1,0 +1,67 @@
+# magpie.rrm - the MAGPIE: the salvager (REGULUS-SHIPS-PLAN 8; REGULUS-SHIPS-ART).
+# ship: player MAGPIE | salvager: a deep-bellied work hull, a flared scoop for a nose, a crane jib
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a WORKING SHIP: the only hull that is widest at the very nose -
+# a flared scoop whose open mouth (dark) swallows pods and debris - bolted
+# to a deep box whose belly hangs below everything else (the hold), and
+# one crane jib standing up off the starboard back and reaching forward
+# over the scoop. The jib is on ONE side: the only lopsided hull, so it
+# reads from any angle, behind included, where the box between nothing
+# (no pods, no tower, no wings) is a box with an arm.
+model magpie
+
+level near
+hull body
+vm fu 5 3 5
+vm fd 5 -6 5
+vm ru 4 3 -12
+vm rd 4 -3 -12
+auto hull
+paint dark fd.r fd.l rd.r rd.l
+paint glow ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l ru.r ru.l
+
+hull scoop
+vm su 3 1 5
+vm sd 3 -4 5
+vm mu 7 3 14
+vm md 7 -8 14
+auto steel
+paint night mu.r mu.l md.r md.l
+paint dark sd.r sd.l md.r md.l
+
+hull jib
+v j1 1 3 -12
+v j2 6 3 -12
+v j3 5 3 -2
+v tip 6 11 11
+auto red
+paint glass j1 j3 tip
+
+level mid
+hull body
+vm fu 7 3 14
+vm fd 7 -8 14
+vm ru 4 3 -12
+vm rd 4 -3 -12
+auto hull
+paint night fu.r fu.l fd.r fd.l
+paint dark fd.r fd.l rd.r rd.l
+paint glow ru.r ru.l rd.r rd.l
+
+hull jib
+v j1 1 3 -12
+v j2 6 3 -12
+v j3 5 3 -2
+v tip 6 11 11
+auto red
+
+level far
+hull body
+vm fu 7 3 14
+vm fd 7 -8 14
+vm ru 4 3 -12
+vm rd 4 -3 -12
+auto hull
+paint night fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l

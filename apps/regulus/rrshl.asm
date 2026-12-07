@@ -99,7 +99,7 @@ sh_init:
     mov byte [sh_glf], 1            ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [sh_mode], 0FFh
     mov byte [sh_gen], 0
-    mov word [sh_pl], 1 << 8        ; a fighter against a gunship...
+    mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
     mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
     mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
@@ -262,6 +262,11 @@ sh_krank:
     cmp ah, S_F8
     jbe .r
 .z:
+    push ax                         ; P ranks with an F key (RR_ABI 38): a
+    and al, 0DFh                    ; held key's repeat ahead of it in the
+    cmp al, 'P'                     ; queue does not take its frame
+    pop ax
+    je .r
     xor cl, cl
 .r:
     ret
@@ -884,7 +889,10 @@ sh_setup:
 .k2b:
     mov bl, [sh_row]
     xor bh, bh
-    mov cl, 3                       ; choices on the row: three ships...
+    mov cl, FS_NPSHIP               ; choices on the row: six classes (YOU,
+    or bl, bl                       ; RR_ABI 38: locked ones too, the owner),
+    jz .nc                          ; three enemies...
+    mov cl, FS_NSHIP
     cmp bl, 2
     jb .nc
     mov cl, FA_NPUBLIC + 2          ; ...or SHL's areas, KESTREL and SYS
@@ -1027,6 +1035,9 @@ sh_f_ship:
     mov al, [sh_pl + bx]
     mov ah, 7
     mul ah
+    mov si, sh_pnames               ; (YOU: the classes, RR_ABI 38)
+    or bl, bl
+    jz .nm
     mov si, sh_names
     cmp bl, 2
     jb .nm
@@ -1338,6 +1349,24 @@ sh_flight:
     mov byte [sh_svq], 1
     jmp short .k2
 .kf:
+    mov dl, al                      ; P: THE POWER ROUTING (RR_ABI 38, 19.12)
+    and dl, 0DFh                    ; in every flying mode - a press for FLT's
+    cmp dl, 'P'                     ; next tick in the link (RRSL_ROUTE: it
+    jne .kf1                        ; records EVT_ROUTE), and the NOTE says
+    mov es, [rr_ctx + RRC_SCENE]    ; what the routing will be
+    inc byte [es:RRSL + RRSL_ROUTE]
+    mov al, [es:RRSL + RRSL_ROUTE]
+    mov es, [rr_ctx + RRC_STATE]
+    add al, [es:FS_proute]
+    xor ah, ah
+    mov dl, 3
+    div dl
+    mov al, SH_PWRN
+    mul ah
+    add ax, sh_s_pwr
+    mov si, ax
+    jmp .say
+.kf1:
     cmp byte [sh_mode], RRMO_FLIGHT ; S in a SKIRMISH (RR_ABI 19, 17.21): the
     jne .kg                         ; enemy's scan - SCR into slot M3 (a held
     mov dl, al                      ; module is no request; a miss is a
@@ -1667,7 +1696,11 @@ sh_rrun:
 
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
-; shield, energy, the mounts' rounds, flares. Clobbers AX
+; shield, energy, the mounts' rounds, flares and the power routing (19.6:
+; H1). Clobbers AX
+%if RRSH_ROUTE != RRSH_FLARES + 1
+ %error "sh_ship writes the flares and the routing as one word"
+%endif
 sh_ship:
     mov ah, [es:RRST_SCEN + RRSN_PLAYER]
     mov al, 1
@@ -1681,7 +1714,8 @@ sh_ship:
     mov ax, [es:FS_pammo]
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO], ax
     mov al, [es:FS_pflare]
-    mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
+    mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
     ret
 
 ; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
@@ -2148,7 +2182,7 @@ sh_cont:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS] ; the saved ship's class
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1 ; (rrgal.ship_class:
     jne .c0                         ; a SET record's class under the count,
-    cmp al, FS_NSHIP                ; else SETUP's YOU row; FLT applies the
+    cmp al, FS_NPSHIP               ; else SETUP's YOU row; FLT applies the
     jae .c0                         ; rest, fl_shipin)
     mov [es:RRST_SCEN + RRSN_PLAYER], al
 .c0:
@@ -2351,9 +2385,29 @@ sh_save:
     mov ax, [sh_inw]                ; before the tick it precedes
     test al, 80h                    ; EVT_LANE (18.20): (80h | length) |
     jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
+    cmp al, FEVT_PSTAT              ; EVT_PSTAT (RR_ABI 38): FLT's (0, 6) and
+    je .pst                         ; 22 records of two bytes
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
     call sh_sysrec
+    jmp short .rec
+.pst:                               ; -> (0, 6, 44, the block)
+    xor al, al
+    stosb
+    mov al, FEVT_PSTAT
+    stosb
+    mov al, FSS_SIZE
+    stosb
+    mov si, [sh_rp]
+    add word [sh_rp], FSS_SIZE / 2 * 3
+    mov cx, FSS_SIZE / 2
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+.pw:
+    inc si                          ; (past each record's hold byte)
+    movsw
+    loop .pw
+    pop ds
     jmp short .rec
 .ln:
     xor al, al
@@ -2377,7 +2431,7 @@ sh_save:
     stosb
     mov al, ah
     stosb
-    jmp short .rec
+    jmp .rec
 .piece:
     cmp byte [sh_hold], 0
     je .rec
@@ -3089,6 +3143,10 @@ sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
 sh_s_rsfail: db 'RUN SAVE FAILED E', 0
 sh_s_noapp: db 'NO SYSTEM\APPDATA', 0  ; (FERR_NOENT: no folder to save in)
 sh_s_norun: db 'NOT IN A RUN', 0
+sh_s_pwr:   db 'POWER BALANCED', 0, 0, 0    ; P's NOTE by the routing to come
+            db 'POWER TO SHIELDS', 0        ; (RR_ABI 38: BAL, SHD, WPN), each
+            db 'POWER TO WEAPONS', 0        ; SH_PWRN bytes
+SH_PWRN     equ 17
 sh_s_nolane: db 'SAVE AFTER THE LANE', 0 ; (F10 in a lane: Esc saves there)
 sh_s_nrun:  db 'NEW RUN', 0
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
@@ -3103,6 +3161,7 @@ sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
 sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER '
+sh_pnames:  db FS_PNAMES            ; rrship CLASS_NAMES (generated), 7 each
 sh_s_labs:  db 'SPEED ', 0, 'SHIELD', 0, 'TURN  ', 0, 'HULL  ', 0, 'GUNS  ', 0
 sh_s_yours: db 'YOUR SHIP  ', 0
 sh_s_theirs: db 'THE ENEMY  ', 0

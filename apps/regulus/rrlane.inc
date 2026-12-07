@@ -333,7 +333,8 @@ nv_larrive:
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
     mov byte [NV + NVB_MODE], NM_DROP
     mov word [NV + NVB_TIMER], NV_JT_DROP
-    mov byte [NV + NVB_CHARGE], NV_CHARGE_T
+    mov al, [FS_pstat + FSS_drive]  ; the recharge: the DRIVE's (19.2)
+    mov [NV + NVB_CHARGE], al
     mov byte [NV + NVB_GRACE], 0
     mov byte [es:nv_req], RRMO_SYSTEM
     ; the derived tables are another system's (and the generator's scratch):

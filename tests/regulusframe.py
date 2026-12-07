@@ -64,7 +64,11 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("gunship", "raider", 3, None, 1), ("fighter", "gunship", 7, WEAKEN, 6))
+FIGHTS = (("MASTIFF", "raider", 3, None, 1), ("CORSAIR", "gunship", 7, WEAKEN, 6))
+                                # (RR_SIMVER 23: the player a CLASS)
+ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
+                                # taken at the end of that step's first tick -
+                                # RRSX_ROUTE then follows it (TS_ROUTE)
                                 # (the last its AREA, RRSN_AREA: PLANET and 4
                                 # PLNTS, so the turning fights carry planets
                                 # across the view and FLT's NIGHT is compared
@@ -155,15 +159,15 @@ def compare(sc, out, bd=None, seen=None):
         if gfd != wf:
             errs.append("fields %s, rrsim %s" % (gfd, wf))
     x = K["RRSX"]
-    g = struct.unpack_from("<BBBBBBBBHHBBBBBB", sc, x)
+    g = struct.unpack_from("<BBBBBBBBHHBBBBBBB", sc, x)
     sx = out["sx"]
     w = (K["RRSIF_LIVE"], sx["lock"], sx["pammo"][0], sx["pammo"][1],
          sx["pflare"], sx["eflare"], sx["eammo"][0], sx["eammo"][1], sx["fev"],
          sx["fev2"], sx["comm"], sx["commn"], sx["pflash"], sx["warn"],
-         sx["plock"], sx["lockt"])
+         sx["plock"], sx["lockt"], sx["route"])
     if g != w:
         names = ("flags lock pammo0 pammo1 pflare eflare eammo0 eammo1 fev fev2 "
-                 "comm commn pflash warn plock lockt").split()
+                 "comm commn pflash warn plock lockt route").split()
         errs.append("RRSX %s" % ", ".join("%s %r/%r" % (n, a, b) for n, a, b
                                           in zip(names, g, w) if a != b))
     return errs
@@ -178,7 +182,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
     m.pause()
     try:
         m.write((state << 4) + K["RRST_SCEN"],
-                struct.pack("<BBHBB", S.SHIP_NAMES.index(pl),
+                struct.pack("<BBHBB", S.player_class(pl),
                             S.SHIP_NAMES.index(en), seed, K["RRSNF_SET"], area))
     finally:
         m.run()
@@ -236,11 +240,16 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
             # the beam's misses, drawn to the crosshair; then the bot
             inp = PRELUDE if f < NPRELUDE else bot(ref)
             fev = fev2 = 0
-            for _ in range(TPF):
+            presses = (f // ROUTE_AT) if f and f % ROUTE_AT == 0 else 0
+            if presses:                 # P (RR_ABI 38): FLT takes the link
+                m.write((scene << 4) + K["RRSL"] + K["RRSL_ROUTE"], bytes([presses]))
+            for t in range(TPF):
                 done = ref.result       # (a finished fight's tick returns
                 fev |= S.tick(ref, inp)     # at once and leaves events2 as
                 if not done:                # the kill's tick wrote it)
                     fev2 |= ref.events2
+                if t == 0 and presses:  # (at the end of the step's first tick)
+                    S.apply_event(ref, S.EVT_ROUTE, bytes([(ref.proute + presses) % 3]))
             m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
             m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
             f += 1
@@ -284,12 +293,14 @@ def note(seen, ref, fev, fev2, out):
         add("alt rounds counted")
     if out.get("fields"):
         add("a debris field")
+    if sx["route"]:
+        add("a routing")
 
 
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
-        "a debris field")
+        "a debris field", "a routing")
 
 
 def one(tag, machine):

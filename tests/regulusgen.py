@@ -1781,7 +1781,7 @@ def ship_now(m, p):
             tuple(sim[o("pammo"):o("pammo") + 2]), sim[o("pflare")])
 
 
-SHIP_WANT = (0, SHIP_POKE["phull"], SHIP_POKE["pammo"], SHIP_POKE["pflare"])
+SHIP_WANT = (S.player_class("WREN"), SHIP_POKE["phull"], SHIP_POKE["pammo"], SHIP_POKE["pflare"])   # (H1: a NEW RUN flies the starter, the one class a new pilot owns)
 
 
 def save_one(tag, machine, fence=False):
@@ -1931,8 +1931,9 @@ def save_one(tag, machine, fence=False):
                   "station %d, AREA)" % (tag, nv.here, nv.mode, st.lkind, node, hi))
             check(node == to and node != g["home"],
                   "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
-            fresh = S.pack(S.new_system(S.SHIP_NAMES[0]))
-            app = G.ship_apply(fresh, wb, G.ship_class(wb, 1))
+            cls = G.ship_class(wb, S.player_class("CORSAIR"))   # (a CLASS: 23)
+            fresh = S.pack(S.new_system(cls))
+            app = G.ship_apply(fresh, wb, cls)
             got = raw[:S.STATE_SIZE]
             pst = S.offs_of("pstat")
             ok = all(got[S.offs_of(f):S.offs_of(f) + n] == app[S.offs_of(f):S.offs_of(f) + n]

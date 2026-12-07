@@ -1154,7 +1154,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_hooks', 32, 'reserved: factions, missions (Phases 4b-5)'),
 ] + RUN_LAYOUT[15:] + [
-    ('run_dstat', 44, 'RRST_DSTAT: the derived stat block (rrship.derive), unsaved scratch'),
+    ('run_dstat', 46, 'RRST_DSTAT: the derived stat block (46 since RR_SIMVER 23) (rrship.derive), unsaved scratch'),
 ]
 RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
                                 # 2: the G7 block, kept for the selfcheck's history
@@ -1281,14 +1281,16 @@ def continue_run(rec):
 # FLT applies it when it sets a CONTINUE's flight up. Position, heading and
 # speed are not in it (you start at the station).
 SHIP_FIELDS = (('phull', '<H', 2), ('pshield', '<H', 4), ('penergy', '<H', 6))
-SHIP_AMMO, SHIP_FLARES = 8, 10
+SHIP_AMMO, SHIP_FLARES, SHIP_ROUTE = 8, 10, 11     # (the routing: RRSH_ROUTE, H1)
 
 
 def ship_record(sim, cls):
     """SHL's sh_ship at every RRSV_RUN: `sim` FLT's block (STATE's first
     bytes, rrsim's layout) and the flight's class (RRSN_PLAYER) -> run_ship's
     16 bytes: db 1, db class, dw hull, shield, energy, db the two mounts'
-    rounds, db flares, five zeros."""
+    rounds, db flares, db the power ROUTING (proute: H1 saves it, 19.6),
+    four zeros (the parts, H5's: kept by the guest, which writes only
+    these bytes; the selfchecks start from a zeroed block)."""
     b = bytearray(16)
     b[0], b[1] = 1, cls & 0xFF
     for name, fmt, at in SHIP_FIELDS:
@@ -1297,14 +1299,16 @@ def ship_record(sim, cls):
     o = S.offs_of('pammo')
     b[SHIP_AMMO:SHIP_AMMO + 2] = sim[o:o + 2]
     b[SHIP_FLARES] = sim[S.offs_of('pflare')]
+    b[SHIP_ROUTE] = sim[S.offs_of('proute')]
     return bytes(b)
 
 
 def ship_class(blk, setup_cls):
     """CONTINUE's class (SHL's sh_cont): the record's when it is SET and a
-    class there is (rrsim SHIP_NAMES), else SETUP's YOU row."""
+    class there is (rrship's CLASSES, RR_SIMVER 23), else SETUP's YOU row."""
+    import rrship
     sh = blk[run_at('run_ship'):run_at('run_ship') + 16]
-    if sh[0] == 1 and sh[1] < len(S.SHIP_NAMES):
+    if sh[0] == 1 and sh[1] < rrship.CLASS_N:
         return sh[1]
     return setup_cls
 
@@ -1316,7 +1320,7 @@ def ship_apply(sim, blk, cls):
     SET record of this class applies; every value is the LEAST of the
     saved and the fresh ship's (the fresh is the class's maximum: the file
     is hostile, 18.22's fence keeps bytes, not meaning), the hull at least
-    1."""
+    1; the ROUTING restored as saved when it is one (under ROUTE_N: H1)."""
     sh = blk[run_at('run_ship'):run_at('run_ship') + 16]
     out = bytearray(sim)
     if sh[0] != 1 or sh[1] != cls:
@@ -1332,6 +1336,8 @@ def ship_apply(sim, blk, cls):
         out[o + k] = min(sh[SHIP_AMMO + k], out[o + k])
     o = S.offs_of('pflare')
     out[o] = min(sh[SHIP_FLARES], out[o])
+    if sh[SHIP_ROUTE] < S.ROUTE_N:
+        out[S.offs_of('proute')] = sh[SHIP_ROUTE]
     return bytes(out)
 
 
@@ -1607,7 +1613,7 @@ class Run(object):
     state. lane(node) is the door; step(word) a SYSTEM/LANE tick (NAV's,
     then FLT's) -> (word flown, NavEv); events[] the recording's."""
 
-    def __init__(self, gseed, ship='fighter', seed=1):
+    def __init__(self, gseed, ship='CORSAIR', seed=1):    # (SETUP's default class)
         self.g = galaxy(gseed)
         self.node = self.g['home']
         self.sy = generate(node_context(self.g, self.node))
@@ -1715,7 +1721,7 @@ class BlackBox(object):
     tick without it: a lane entered with no request, an arrival with no
     record - `regulus-lane`'s AttributeError."""
 
-    def __init__(self, gseed=0x2A17, ship='fighter', seed=1, cut='end', ring_max=1024):
+    def __init__(self, gseed=0x2A17, ship='CORSAIR', seed=1, cut='end', ring_max=1024):
         self.r = Run(gseed, ship, seed)
         self.cutrule, self.ring_max = cut, ring_max
         self.ring, self.full, self.lost = [], False, False
@@ -2753,7 +2759,7 @@ def selfcheck(nseeds=200, ngal=64):
             run_at('run_stage', 2), run_at('run_work', 2)) == (22, 138, 394, 650, 666, 1178)
     # ...and v3's (REGULUS-SPEC 19.6): the head's 26 bytes where they were,
     # the saved part 228, the whole 1,824 under RUN_MAX
-    assert run_layout(3)[1] == 1824 <= RUN_MAX
+    assert run_layout(3)[1] == 1826 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_hooks', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 58, 62, 63, 64, 128, 132, 196, 228, 740, 1780]

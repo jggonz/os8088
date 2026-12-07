@@ -366,7 +366,7 @@ def run(machine, tag, area, nfr=240):
         p.command(K["RRMB_HOST"], 1)
         p.command("mode", K["RRMO_FLIGHT"])
         m.write(m.lin(state, K["RRST_SCEN"]),
-                struct.pack("<BBHBB", 0, 1, 7, K["RRSNF_SET"], area))
+                struct.pack("<BBHBB", S.player_class("CORSAIR"), 1, 7, K["RRSNF_SET"], area))
         r = p.command("load", K["RRM_FLT"])
         assert r[0] == 0, r
         b = p.block()
@@ -627,7 +627,7 @@ def navrun(machine, tag, seed=None, script="nav"):
         for o_, v_ in ol:
             assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)
-        m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
+        m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.player_class(NB.PLAYER), 0]) +
                 struct.pack("<H", seed) +
                 bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
                        | (K["RRSNF_RUN"] if lane else 0), 1]))
