@@ -550,13 +550,13 @@ the debug block's `RRDB_INFO`):
 | 5 `RRI_SND`, 6 `RRI_FM` | db `rr_sndf` (`RRSNI_*` less `SPKMUS`) and the chip, as `RRSV_SNDINFO` |
 | 7 | db 0 |
 | 8 `RRI_TDBG` | dd PIT counts spent inside X1's tap verb, added by the spine after every call; X1 clears it when it reads it (section 9) |
-| 12 `RRI_CPARA` | dw paragraphs of the module cache filled (section 7.4), both rows; 0 = empty |
-| 14 `RRI_CREAD` | dw module parts read off the DISK since launch: every one at a door |
-| 16 `RRI_CLOAD` | dw loads the cache answered (a copy) |
-| 18 `RRI_CMISS` | dw loads it could not, inside a bracket: each a return door (7.4) |
-| 20 `RRI_CEVICT` | dw images evicted to make room |
+| 12 `RRI_CPARA` | dw 0 (the module cache's paragraphs filled until `RR_ABI` 70) |
+| 14 `RRI_CREAD` | dw module parts read off the DISK since launch: at a door, and STN's at a run's entry on kern_big (7.4) |
+| 16 `RRI_CLOAD` | dw 0 (loads the module cache answered, a copy, until `RR_ABI` 70) |
+| 18 `RRI_CMISS` | dw loads of a module not resident, inside a bracket: each a return door (7.4) |
+| 20 `RRI_CEVICT` | dw resident images forgotten (`RRMB_EVICT`) |
 | 22 `RRI_DOORS` | dw brackets entered since launch |
-| 24 `RRI_CRES` | dw loads a resident PIN image answered (7.4) |
+| 24 `RRI_CRES` | dw loads a RESIDENT image answered (7.4) |
 | 26 `RRI_TOPIC` | db the TOPIC the window holds, 0 none (19.11, `RR_ABI` 55) |
 | 27 `RRI_TREAD` | db topic parts read since launch (wraps) |
 
@@ -2155,22 +2155,24 @@ window with no symbol map.
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
-| 46 `RRDB_SLOTID` | 9 x db: its occupant's id |
-| 55 `RRDB_FSXM` | db the mode, FFh outside the bracket |
-| 56 `RRDB_CROSS`, 57 `RRDB_NTICK` | db: crossings and ticks of the last frame |
-| 58 `RRDB_NMOD` | db rows of the module directory and of the cache directory |
-| 60 `RRMB_CMD`, 61 `RRMB_SEQ`, 62 `RRMB_ARG0`, 64 `RRMB_ARG1`, 66 `RRMB_RES0`, 68 `RRMB_RES1` | the mailbox |
-| 70 `RRDB_TRACE` | dw |
-| 72 `RRDB_INFO`, 74 `RRDB_CDIR` | dw each: the offset in this segment of the INFO record (5.2) and of the cache directory (7.4) |
-| 76 `RRDB_CTOP` | `RR_NCROW` (2) x dw: paragraphs in use of each cache row |
-| 80 `RRDB_MDIR` | dw the module directory's offset (7.1) |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
+| 48 `RRDB_SLOTID` | 10 x db: its occupant's id |
+| 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
+| 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
+| 61 `RRDB_NMOD` | db rows of the module directory |
+| 62 `RRMB_CMD`, 63 `RRMB_SEQ`, 64 `RRMB_ARG0`, 66 `RRMB_ARG1`, 68 `RRMB_RES0`, 70 `RRMB_RES1` | the mailbox |
+| 72 `RRDB_TRACE` | dw |
+| 74 `RRDB_INFO` | dw the offset in this segment of the INFO record (5.2) |
+| 76 `RRDB_SRES` | dw the offset of `rr_sres`: `RR_NSLOT` x db, by slot, the module whose image it holds RESIDENT as its last EXIT left it, 0 none (7.4; `RR_ABI` 70 - it was `RRDB_CDIR`, the cache directory's) |
+| 78 | 4 bytes spare (`RRDB_CTOP`, the cache rows' tops, until `RR_ABI` 70) |
+| 82 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
-slot; `rrabi.inc` fails the assembly when the arrays overlap the fields
-after them. Host tools read the offsets from `rrabi.inc`, never a number.)
+slot and `RR_ABI` 39 for the tenth; `rrabi.inc` fails the assembly when the
+arrays overlap the fields after them. Host tools read the offsets from
+`rrabi.inc`, never a number.)
 
-**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 178,
+**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 180,
 a dw right after the block): the rate periods the hook has counted that the
 sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
@@ -2215,9 +2217,10 @@ tick off the clock; 0: the clock again) and `RRMB_STEP` 7 (ARG0 = an input
 word, ARG1 = n: n ticks with that input, now; RES1 = ticks) and `RRMB_OPT` 8
 (ARG0 = an option, ARG1 = its value: `RRSV_OPTSET`'s change, not marked for
 the file - **a host never pokes the options record**, whose modules would
-not hear of it, 5.4) and `RRMB_EVICT` 9 (ARG0 = a module id: its image out
-of the module cache, a test's way to a miss - RES0 = 0, or `RRE_NOMOD` when
-it is not a KEEP image the cache holds). `RRMB_LOAD` and `RRMB_MODE` answer
+not hear of it, 5.4) and `RRMB_EVICT` 9 (ARG0 = a module id: a KEEP
+module's RESIDENT image forgotten, a test's way to a miss - RES0 = 0, or
+`RRE_NOMOD` when it is not a KEEP module resident in its slot; the module
+cache's eviction until `RR_ABI` 70). `RRMB_LOAD` and `RRMB_MODE` answer
 `RRE_AGAIN` (13) when the load went by the return door (7.4): the bracket
 then leaves and comes back. The rest are
 DBG's to answer at its own tap (section 16.3); with X1 empty they answer
@@ -2225,7 +2228,8 @@ DBG's to answer at its own tap (section 16.3); with X1 empty they answer
 
 `tools/rrprobe.py` is the host side: `Probe(m).block()`, `.text()`,
 `.wait_ticks(n)`, `.command("ping", 41)`, `.cache()` and `.cache_text()`
-(the rows, the directory and the counters), `.mode("SYSTEM")` (through the
+(the directory, which slot holds which module resident, and the counters -
+the names are the module cache's, gone at `RR_ABI` 70), `.mode("SYSTEM")` (through the
 return door when there is one), and the same from a shell.
 
 ## 10. Building
