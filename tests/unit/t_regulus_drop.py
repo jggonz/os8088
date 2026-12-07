@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_drop - Regulus Run's KILL POD DROP as SCR holds it (A5,
-docs/REGULUS-SPEC.md 19.10.3): the assembled module's nv_kcargo (build's
+REGULUS-SPEC 19.10.3): the assembled module's nv_kcargo (build's
 rrscr.bin, apps/regulus/rrpod.inc) equals rrship.kill_cargo - the dead
 ship's weapon at its tier's odds, SCEPTRE at tier 5 up, else the cargo - for
 every hull row, every tier and a sweep of seeds, on an 8086 emulated by
