@@ -193,6 +193,7 @@ st_open:
     xor ax, ax
     mov [st_pg], al
     mov [st_fcur], al
+    mov [st_orow0], ax
     xor ax, ax
     mov [st_tab], al
     mov [st_ask], al
@@ -495,8 +496,7 @@ st_kinv:
     jz .x
     dec ah
 .pm:
-    mov [st_pcur], ah
-    jmp st_orows
+    jmp st_slmove
 .cl:
     jmp st_close
 .x:
@@ -3933,11 +3933,41 @@ st_ftake:
     call st_panel
     jmp st_orows
 
-; st_orows - the OUTFIT (or PARTS) page's every row through its cache, the
-; detail line, the foot, NEW
+; st_slmove - AH = the slots' cursor's new place (PARTS, OUTFIT): its old
+; row and its new one, then the rows after the slots (st_orows)
+st_slmove:
+    mov al, ah
+    xchg al, [st_pcur]
+    cmp byte [st_pg], PG_OUTFIT
+    jne .f
+    push ax
+    call st_frows
+    pop ax
+.f:
+    xor ah, ah
+    mov [st_t3], ax
+    call st_prow
+    mov al, [st_pcur]
+    xor ah, ah
+    mov [st_t3], ax
+    call st_prow
+    call st_frow0
+    jmp short st_orows
+
+; st_frow0 - st_orows from the first row after the slots
+st_frow0:
+    mov al, [st_nsl]
+    xor ah, ah
+    mov [st_orow0], ax
+    ret
+
+; st_orows - the OUTFIT (or PARTS) page's rows through their cache (from
+; [st_orow0], then 0 again), the detail line, the foot, NEW
 st_orows:
     call st_fwin
-    mov word [st_t3], 0
+    mov ax, [st_orow0]
+    mov word [st_orow0], 0
+    mov [st_t3], ax
 .l:
     call st_nbr
     cmp [st_t3], ax
@@ -4406,9 +4436,7 @@ st_kout:
     jz .x
     dec ah
 .sm:
-    mov [st_pcur], ah
-    call st_frows
-    jmp short .redo
+    jmp st_slmove
 .form:
     cmp al, 27
     jne .f1
@@ -4440,6 +4468,7 @@ st_kout:
 .fm:
     mov [st_fcur], ah
 .redo:
+    call st_frow0               ; (the slots' rows are as they were)
     jmp st_orows
 .x:
     ret
@@ -8630,7 +8659,8 @@ st_fwb      equ st_irec + STN_ITEMSZ ; 32: a form row's line (st_fentry)
 st_fr       equ st_fwb + 32     ; ST_FRMAX x 2: the form's rows
 st_fen      equ st_fr + ST_FRMAX * 2 ; dw the fitted ship's energy (st_fit)
 st_mcur     equ st_fen + 2      ; db BUY's cursor (a row of the stock)
-st_fsv      equ st_mcur + 2     ; 640: the foot strip's pixels (st_fxfer)
+st_orow0    equ st_mcur + 1     ; dw st_orows' first row (st_frow0)
+st_fsv      equ st_orow0 + 2    ; 640: the foot strip's pixels (st_fxfer)
 st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons

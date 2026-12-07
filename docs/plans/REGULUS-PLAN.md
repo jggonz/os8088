@@ -108,10 +108,15 @@ words (`Needs kern_big or mega`):
   fitted ship's numbers) and PARTS (the six part slots, read-only). **E**
   ejects the cursor's stack into the area's one pod (up to four stacks): the
   pod's loot record is made and the ship gets lighter, but no pod is drawn
-  or can be picked up yet (H6). A STATION screen (SELL and REPAIR live,
-  REPAIR greyed where a station's service mask says so, BUY, REARM, OUTFIT
-  and MISSIONS greyed with a fact) is built and is reached only through the
-  debug mailbox: docking still opens the placeholder (H7).
+  or can be picked up yet (H6). THE STATIONS (SPEC 19.18, `RR_ABI` 62, on its
+  own branch until merged): a station record made from the system record
+  (services, jump fuel by tier, prices by tier and the station, a market's
+  stock), the menu BUY, SELL, REPAIR, REARM, REFUEL, OUTFIT, MISSIONS,
+  LEAVE each live or greyed with a fact, OUTFIT (upgrades bought, weapons
+  and utilities fitted from the hold for the fee, the ARMOURY's upgraded
+  instances) and a MARKET (buy a unit, sell a stack); the PARTS tab names
+  the slots in flight, read-only. Reached only through the debug mailbox:
+  docking still opens the placeholder (H7).
 - **Sound and songs** (SPEC 14): the PC speaker or AdLib (through
   `SOUND.DRV`), effects and eleven pieces (`title`, `combat`, `system`,
   `jump`, `lane`, `station` and the stings `arrive`, `intercept`, `hail`,
@@ -413,9 +418,9 @@ says the same per story.
 | 13 | Weapons A3: HEAT (VIGIL, CRESSET), ARBALEST's draw and pierce cap, PAIR, EMP, TRUE, NOVA; the class fits; the racks and flares; `DRW` and `HOT` on the shared gauge; one gauge weapon at a time | WEAPONS-PLAN 10.6, 12.5, 12.8 | NOT STARTED | A0 |
 | 14 | Utilities' EFFECTS (A3u): MANTLE, PORTCULLIS at 4 km with the runner's choice, COURSER, FETCH, THISTLE on the PILGRIM and ATLAS, TUSK's ram, GOVERNOR, REPRIEVE; the keys U, V and B | WEAPONS-PLAN 11.8, 12.6 | NOT STARTED | A0 |
 | 14a | Two owner questions for the arms (SHIPS-PLAN 7, Q12, Q13): STARLING's rack 8 and reserve 16; an interim nose gun (WARDEN) until A2 | WEAPONS-PLAN 10.3, 12.8 | open | the owner |
-| 15 | Weapons A4, the PARTS screen live: upgrades bought onto weapons and parts, kits installed, swaps for the fee, the ARMOURY's items, REARM, the passives (PANNIER, HAUBERK, QUIVER, SQUIRE), the 8 km scan for every ship, weight as cargo only | WEAPONS-PLAN 11.8, 12.3, 12.7, 12.8 | NOT STARTED | A0-A3u; SHIPS-PLAN H-S23's PARTS tab (built, read-only) |
-| 16 | F1, FUEL: two tanks, NAV's costs and refusal, buying both at stations, the stocking rule (`rrgal`, GENVER), the POI panel's and the gate's fuel lines, STRANDED, the interim guard (an empty subspace tank may still jump to a station in the system) | WEAPONS-PLAN 12.2, 12.8 | NOT STARTED (the cockpit's instruments are row 3) | A0's fields |
-| 17 | The STATION'S SERVICES: REPAIR (built), REARM (A4), REFUEL (F1), the swap fee (A4); a station record that writes the per-station service mask (`RRSL_SVC`: today every station offers all); BUY, MARKET and MISSIONS stay greyed | SHIPS-PLAN H-S22; SPEC 19.13, 19.14.1; WEAPONS-PLAN 12.3 | PARTLY | rows 10, 15, 16; the market is 4b |
+| 15 | Weapons A4, the PARTS screen live: upgrades bought onto weapons and parts, kits installed, swaps for the fee, the ARMOURY's items, REARM, the passives (PANNIER, HAUBERK, QUIVER, SQUIRE), the 8 km scan for every ship, weight as cargo only | WEAPONS-PLAN 11.8, 12.3, 12.7, 12.8 | PARTLY: STN's half BUILT (SPEC 19.18.5: the slots by name, OUTFIT's upgrades and fits for the fee, the ARMOURY's instances, REARM); missing: kits (no kit items yet), parts swapped, the passives, the 8 km scan, weight as cargo only, and the FLIGHT's half - `rrderive.inc` flying the fitted record | A0-A3u; SHIPS-PLAN H-S23's PARTS tab (built, read-only) |
+| 16 | F1, FUEL: two tanks, NAV's costs and refusal, buying both at stations, the stocking rule (`rrgal`, GENVER), the POI panel's and the gate's fuel lines, STRANDED, the interim guard (an empty subspace tank may still jump to a station in the system) | WEAPONS-PLAN 12.2, 12.8 | PARTLY: the station's REFUEL and the stocking rule are BUILT in STN (SPEC 19.18: the station record, no GENVER move); the rest NOT STARTED | A0's fields |
+| 17 | The STATION'S SERVICES: REPAIR, REARM, REFUEL, the swap fee, the station record (services, stock, prices), BUY and SELL | SHIPS-PLAN H-S22; SPEC 19.18; WEAPONS-PLAN 12.3 | BUILT in STN (SPEC 19.18, `RR_ABI` 62); missing: the dock writing `RRSL_STN` and the launch taking `RRSL_REFIT` (H7, the sim lane: 19.18.6), MISSIONS (Phase 5) | rows 10, 15, 16; the market is 4b |
 | 18 | The SCREENS' TIMES: run entry's composition 1.3-5.1 s (predicted 0.4-1.5; the console's overdraw under the panels is the named lever); the front screen's open 417 / 584 / 623 ms against ~300; ~222 transient pixels on VGA's title open; a lone Hercules' idle title 6.8k cycles a frame over the ship alone; the inventory's open (row 5) | SPEC 13.2.1, 15.9.5, 15.9.7, 11.3.5 | PARTLY: each cut once or twice, none at its budget | nothing; the owner's call whether a slower open drawn on the glass is accepted (16.1's draw-once row) |
 | 19 | The inventory's remainders: Enter's marking of several cells (E takes the cursor's stack today, "probably fine"), item icons (no icon font), the cargo SLOWING applied from the hold at CONTINUE (today only after an eject or a sale) | SHIPS-PLAN H-S16, H-S18 | PARTLY | H5's `rrderive.inc` for the slowing |
 | 20 | The KEY REBINDING rework: the whole key map, F9/F10, the utilities' U, V and B | 16.1 (the keyboard layout); WEAPONS-PLAN 10 #9 | NOT STARTED | the arms' keys (rows 13, 14) known |

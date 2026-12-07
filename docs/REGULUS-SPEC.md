@@ -13815,7 +13815,12 @@ G, and now P, I, H - all listed for the keyboard rework.
   is every one, today's. The owner: repair, rearm and refuel are a
   STATION's only, never flight's, and stations will offer varying sets; a
   station record of a later wave writes it, STN greys the entry with the
-  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *As built (H2):* all six
+  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *Then
+  (`RR_ABI` 62, 19.18) the STATION RECORD is STN's own, made from the
+  system record and **`RRSL_STN`** (21: the station's POI + 1); `RRSL_SVC`
+  is ORed into it and gains `RRSS_JFUEL` 8, `RRSS_OUTFIT` 16, `RRSS_MARKET`
+  32; **`RRSL_REFIT`** (22) says the ship record is ahead of FLT's block
+  (19.18.6); `RRSL_SIZE` 23.* *As built (H2):* all six
   offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
   `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
   The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,
@@ -13886,14 +13891,14 @@ the view is the detail line (the cursor cell's name, mass, value; `TO
 <node>` for mission cargo); the keys go in the cockpit's foot strip.
 
 **The ship status panel** (in flight) shows what the cockpit's own gauges
-do not: the class and its role, ARMOUR %, the routing (`PWR S B W`, the
-live one inverted), the mounts and rounds, SPD and TRN as a percentage of
-unladen (warning ink when cargo costs something), cargo mass, CREDITS, and
-the run line (galaxy, jumps, kills). Hull, shields, energy and speed are
-the cockpit's. **Docked** the same quarter is the STATION MENU - `HOLD`,
-`REPAIR`, `PARTS`, `MARKET`, `MISSIONS`, `PILOT`, `LAUNCH` - with the
-credits under it; PARTS, MARKET and MISSIONS are stubs in 4a (PARTS lists
-the fitted parts read-only).
+do not - its rows as built are 19.14.1's (the name plate, the role, ARM,
+PWR, HULL, FIX, DRV, SPD, TRN, GUN, ALT, FLR; the credits and the cargo are
+the cockpit strip's, the run line SHIP's detail line). Hull, shields,
+energy and speed are the cockpit's. **Docked** the same quarter is the
+STATION MENU, 19.18.3's (`BUY`, `SELL`, `REPAIR`, `REARM`, `REFUEL`,
+`OUTFIT`, `MISSIONS`, `LEAVE`, then CR, NEW, HULL and the tanks). *(The
+first plan's menu - HOLD, REPAIR, PARTS, MARKET, MISSIONS, PILOT, LAUNCH -
+was replaced by the approved concept's.)*
 
 **The OUTLINES are per adapter form, in pixels** (REGULUS-SHIPS-ART 3: a
 single 2:1 lattice stretched a hull 35% on CGA and 55% on Hercules). For
@@ -13919,20 +13924,15 @@ something of the usable ones); the panel cells 0-7 / 0-13, text rows 1-15
 / 1-25; the right part x 64 / 112, 192 / 336 wide, rows 8-119 / 8-199, the
 grid area 185 x 104 at (68, 12) / 320 x 160 at (120, 24); the detail line
 at row 120 / 200 from x 64 / 112, 24 / 42 cells, a cell in; the keys in
-SCR's message slot (20 cells). **The panel in flight** (`inv_panel`): the
-class, its role, `ARM n%`, `PWR SBW` (the live letter inverted), `GUN` and
-`ALT` (the mount's kind, a missile's rounds), `SPD`/`TRN` (warning ink under
-100%), `CGO nT`, `CREDITS` and the bank, `RUN` (the seed), `JUMPS`, `KILLS` -
-a label left in the label ink, the value right-aligned. **The station's
-menu is the owner's approved concept's** (`stn_panel`): `BUY`, `SELL`,
-`REPAIR`, `REARM`, `OUTFIT`, `MISSIONS`, `LEAVE` - SELL, REPAIR and LEAVE
-live, the other four GREYED (a checker of the text on CGA and Hercules,
-grey on mode 0Dh) with a fact on the detail line (`NO MARKET HERE YET`, `NO
-MUNITIONS YET`, `NO OUTFITTER YET`, `NO MISSIONS YET`); under it `CR` and
-the bank, `NEW` and the bank after the choice under the cursor (REPAIR's,
-or a SELL of the cursor's stack), `HULL`, `BREACH`. REPAIR is `rrship.repair`
-(hull first at 2 a point, then sections at 40); SELL a stack at its base
-value (`rrship.sell`; mission cargo and KEEP items `NOT FOR SALE`). **A
+SCR's message slot (20 cells). **The panel in flight** (`inv_panel`): a
+label left in the label ink, the value right-aligned - the rows are
+19.14.1's (the first build's `CGO`, `CREDITS`, `RUN`, `JUMPS` and `KILLS`
+rows are gone: the cockpit's strip and SHIP's detail line carry them), GUN
+and ALT the weapons' own words since 19.18.5. **The station's menu, its
+greying (a checker of the text on CGA and Hercules, grey on mode 0Dh, the
+fact on the detail line), its services and prices are 19.18** (`stn_panel`,
+`stn_entry`): the first build's seven entries with BUY, REARM, OUTFIT and
+MISSIONS greyed "YET" and its `BREACH` row are replaced there. **A
 cell** is its item's 3-letter label over its count (the mission ink for
 mission cargo), `-` empty, a breach a checker hatch with `DMG`; the cursor's
 cell inverted on the hot paper. No icons: no icon font exists yet. **The
@@ -14085,18 +14085,21 @@ n`. No call-outs with leaders yet: the mounts' rows are text above the
 picture, and utility slots, upgrades and the fuels add rows there and
 under the bars when their waves land (nothing is invented today).
 
-**PARTS (design A, the list and its pane)**: a row a part slot (GUN, ALT,
-PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`; utilities will be rows of
-their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
+**PARTS (design A, the list and its pane)**: *(since 19.18.5 the rows are
+the SLOTS - GUN, ALT, the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - by
+name, with their upgrades, and the pane is `slot_pane`'s; as first built:)*
+a row a part slot (GUN, ALT, PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`;
+utilities will be rows of their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
 I:CLOSE`); a hairline under the slots; the PANE for the cursor's slot -
 the part (or STOCK, a mount's kind at the right), then MASS and each of
 PLANT, ARMOUR, SHIELD, DRIVE it changes, or `NO PART FITTED`. The detail
 line says `FITTED AT A STATION`. A page's rows go through a CACHE
 (`st_cpg`), so a cursor move puts only the cells that change.
 
-**The station's services** are the station's (19.13 `RRSL_SVC`): REPAIR
-greys with `NO REPAIRS HERE` where the mask says so and its Enter does
-nothing; repair, rearm and refuel are never offered in flight.
+**The station's services** are the station's (19.13 `RRSL_SVC`, 19.18's
+station record): every entry greys with its fact where the station lacks
+it, and its Enter does nothing; repair, rearm and refuel are never offered
+in flight.
 
 **The foot strip IS the cockpit's message slot**: its place is
 `rrship.msg_slot` - rrpanel's `TS_MSG` text, every adapter of the form and
@@ -14601,3 +14604,35 @@ hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 at a time, `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
 SALE`; an instance sold frees its ARMOURY entry. In flight the detail
 line's value is the item's own (no station there).
+
+#### 19.18.8 Costs as measured
+
+MartyPC guest cycles at 4.77 MHz, `regulus-hold` (19.14.3's method: STN's
+`st_open` or `st_key` entry to its return, `cycles_of`), ms, WREN / ATLAS,
+one run at `3e3ae696e`:
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| station open (19.14.3: 365 / 637, 503 / 783, 364 / 632) | 376 / 651 | 516 / 795 | 364 / 641 |
+| the menu's cursor | 29-32 / 27-31 | 29-34 / 28-31 | 23-29 / 23-27 |
+| REFUEL, a purchase | 43 / 43 | 64 / 62 | 42 / 40 |
+| OUTFIT's page open | 297 / 296 | 496 / 505 | 266 / 268 |
+| OUTFIT's slot move * | 106 / 135 | 183 / 190 | 105 / 127 |
+| into OUTFIT's form * | 115 / 114 | 167 / 170 | 113 / 110 |
+| OUTFIT's form cursor * | 111 / 111 | 164 / 167 | 109 / 110 |
+| OUTFIT's take, a purchase | 162 / 159 | 239 / 239 | 161 / 157 |
+| the market's page open | 209 / 211 | 401 / 403 | 187 / 187 |
+| the market's cursor | 78 / 65 | 124 / 115 | 75 / 64 |
+| a buy | 110 / - | 181 / - | 110 / - |
+
+The inventory's open, cursor and close are 19.14.3's to the millisecond
+(375 / 651, 39 / 30, 216 / 215 on CGA): nothing there is slower. The
+station's open is ~11 ms slower on CGA and Hercules (the station record
+and its market: `st_srec`). A page's text is its cost (about 0.9 ms a cell
+on CGA, 2 on Hercules, 19.14.1). **\*** Measured with every row of the page
+recomputed through its cache; after the run the slot move draws only its
+two slot rows and the form's, and the form's keys only the form's rows
+(`st_slmove`, `st_frow0`) - the PARTS tab's cursor in flight is its first
+build's shape again (two slot rows and the pane: 40 / 87 / 39 ms in
+19.14.3). Those three rows are not re-measured here (one run of a row, the
+owner's rule); expect them lower by the slot rows' share.
