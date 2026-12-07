@@ -24,7 +24,9 @@
 ;   segment (page 0), ES:DI = the buffer, CX = its bytes; DS = this part's
 ;   data half. Out: CF=0 CX = the stream's bytes; CF=1 none (the format is
 ;   not this part's, or the stream did not fit). Clobbers AX BX DX SI BP;
-;   keeps DS, ES, DI. Mode 0Dh: leaves the map mask 0Fh, read map 0.
+;   keeps DS, ES, DI. DX = a RAM canvas's offset in BX's segment (the CGA
+;   and mode 0Dh: 16,000 bytes, mode 0Dh's two planes a pass), or 0: the
+;   card itself (Hercules only - mode 0Dh on the card is refused, CF=1).
 ;   NOTHING THROUGH CS (REGULUS-SPEC 3 rule 3).
 ; =============================================================================
     cpu 8086
@@ -1626,3 +1628,6 @@ ck_obuf     resb 192                    ; a row's stream (2 bytes a byte at
                                         ; most: LIT 1, then a byte UP can't
                                         ; take), copied out at its end
 ck_bssend:
+%if ck_bssend - ck_end > 2304
+ %error "the composer's bss is past tools/rrbudget.py's CK_BSS"
+%endif
