@@ -136,7 +136,13 @@ Nothing here is ticked.
 
 ### 2.1 Slots and the front screen
 
-- [ ] **H-S1 The front screen shows the selected slot.** Beside the title,
+- [x] **H-S1 The front screen shows the selected slot.** *Built in H1
+  (SPEC 19.7.1): the box is four lines of 19 cells - `SLOT 3`, the state
+  (`RUN AT NOMAR`, `NEW PILOT`, `LAST RUN: ...`, `EMPTY`, `SLOT DAMAGED`),
+  `JUMPS 3  WREN` on a live slot or `SHIPS 1/6` (the class count, eight
+  once H2 lands) otherwise, `CROWNS 140` - beside the two choices; a slot
+  key redraws the box's changed cells and the choices (`regulus-slots`,
+  `regulusnavkeys`' title counts).* Beside the title,
   a SLOT box says `SLOT 3` and the pilot's state: `EMPTY`, `NEW PILOT`,
   `RUN AT NOMAR  JUMPS 3`, `LAST RUN: KILLED`, `LAST RUN: ABANDONED`,
   `LAST RUN: REGULUS` or `SLOT DAMAGED`. Under it `CROWNS 140` and
@@ -144,18 +150,23 @@ Nothing here is ticked.
   line. The choice is remembered in `REGULUS.CFG` (`RRO_SLOT`). *Verify:*
   `rrship.py slots FILE` prints the box lines (`t_regulus_ship`); one boot
   per adapter by keys (`regulus-slots` (new)).
-- [ ] **H-S2 An empty slot becomes a pilot at its first NEW RUN** (agreed).
+- [x] **H-S2 An empty slot becomes a pilot at its first NEW RUN** *(built:
+  written in the run's first SYSTEM frames, once NAV has made the block -
+  SPEC 19.7.1; `regulus-slots` does it in slot 3, then slot 5)* (agreed).
   Browsing slots never writes the disk. `REGULUS.SAV` is created the first
   time any slot is. *Verify:* `regulus-slots`: an empty volume, slot 4, NEW
   RUN through to the seed's Enter; the file equals `rrship.save_bytes`,
   slot 4 LIVE and the other eight zero.
-- [ ] **H-S3 Delete a slot with D and a confirmation.** `DELETE SLOT 3?  Y
+- [x] **H-S3 Delete a slot with D and a confirmation.** *(built; the
+  question reads `ANY KEY KEEPS` - `ANY OTHER KEY` is past the CGA's 40
+  cells)* `DELETE SLOT 3?  Y
   DELETES  ANY OTHER KEY KEEPS`. Y zeroes that slot's record; its META and
   its unlocks go with it (a slot is a save and a save has its own
   progression). D on an empty slot says `SLOT 3 IS EMPTY`. *Verify:*
   `rrship.delete_slot`; `regulus-slots`.
-- [ ] **H-S4 Two choices, by the arrows and Enter as on the options
-  screen.** The first line depends on the slot: a LIVE run offers
+- [x] **H-S4 Two choices, by the arrows and Enter as on the options
+  screen.** *(built; `regulus-run-new` re-pathed, and every row that went
+  title -> SETUP now presses Down first)* The first line depends on the slot: a LIVE run offers
   `CONTINUE` and `ABANDON RUN` (Left/Right flip them); no live run offers
   `NEW RUN`. The second line is `QUICK SKIRMISH`. ABANDON RUN asks
   `ABANDON THE RUN AT NOMAR?  Y/N`; Y ends the run `ABANDONED`, pays its
@@ -163,7 +174,9 @@ Nothing here is ticked.
   a live run. O is the options page and Esc quits, as today. The title's C
   and N hotkeys are retired. *Verify:* `regulus-slots`; `regulus-run-new`
   (exists) re-pathed.
-- [ ] **H-S5 A slot's run saves into that slot, in place.** F10, Esc out of
+- [x] **H-S5 A slot's run saves into that slot, in place.** *(built:
+  `regulus-save-exact`, `regulus-run-save` in slot 1, `regulus-slots`;
+  measured in SPEC 19.7.2)* F10, Esc out of
   a run, death and REGULUS write the SELECTED slot only, through
   `OSAPI_FILE_WRITE_AT` (SPEC 19.7.3). A damaged slot is refused alone.
   *Verify:* `regulus-save-exact` (exists) widened to the per-slot fence;
@@ -666,7 +679,7 @@ screen after them draws words), the station is built with the hold
 | wave | delivers | stories | can start | parallel with |
 |---|---|---|---|---|
 | **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
-| **H1 the slots** | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
+| **H1 the slots** (BUILT, `RR_ABI` 40) | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
 | **H2 six ships in the simulation** | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
 | **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
 | **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
