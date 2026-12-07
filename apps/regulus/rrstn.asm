@@ -1703,9 +1703,14 @@ st_sell:
 .x:
     ret
 
-; st_eject - E answered: the cursor's stack leaves the hold and a loot
-; record holds it - THE EJECT'S REQUEST (rrship.eject_request): RRSL_POD = the
-; record + 1 for FLT's tick (the pod in the world is Wave H6's)
+; st_eject - E answered: THE EJECT'S REQUEST (rrship.eject_request, REGULUS-
+; SPEC 19.10): ONE POD AN AREA - the stack joins the area's pod (the group of
+; the LIVE | POD | HERE loot records, else a new group) as a loot record of
+; its own, the cell empties and RRSL_POD = the group for FLT's tick (the pod
+; in the world is Wave H6's). A pod of POD_STACKS stacks, or no loot record
+; or group free: REFUSED, nothing changes, the detail line says why
+ST_LOOT equ RRST_RUN3 + RRR3_LOOT
+ST_PODF equ RRLF_LIVE | RRLF_POD | RRLF_HERE
 st_eject:
     call st_cellget
     jc .x
@@ -1713,31 +1718,97 @@ st_eject:
     jz .x
     mov [st_t3], ax
     mov es, [rr_ctx + RRC_STATE]
-    mov bl, [st_cur]
+    xor bx, bx                  ; THE AREA'S POD: a LIVE|POD|HERE record's
+    xor dx, dx                  ; group (DL), and the groups in use (DX's
+    mov word [st_t4], 0         ; bits... in st_t4, a bit a group)
+.g:
+    mov al, [es:ST_LOOT + bx + 3]
+    test al, RRLF_LIVE
+    jz .g1
+    mov cl, al
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    mov ax, 1
+    shl ax, cl
+    or [st_t4], ax
+    mov al, [es:ST_LOOT + bx + 3]
+    and al, ST_PODF
+    cmp al, ST_PODF
+    jne .g1
+    or dl, dl
+    jnz .g1
+    mov dl, cl
+.g1:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .g
+    or dl, dl
+    jz .new
+    xor bx, bx                  ; its stacks: POD_STACKS at most
+    xor cx, cx
+.c:
+    mov al, [es:ST_LOOT + bx + 3]
+    test al, RRLF_LIVE
+    jz .c1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    cmp al, dl
+    jne .c1
+    inc cx
+.c1:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .c
+    mov byte [st_ask], 4        ; (THE POD IS FULL)
+    cmp cx, STN_PODSTK
+    jae .no
+    jmp short .rec
+.new:
+    mov dl, 1                   ; a new pod: the lowest group no record has
+.n1:
+    mov cl, dl
+    mov ax, 1
+    shl ax, cl
+    test [st_t4], ax
+    jz .rec
+    inc dl
+    cmp dl, 16
+    jb .n1
+    jmp short .room
+.rec:
+    xor bx, bx                  ; the first record that is not LIVE
+.r:
+    test byte [es:ST_LOOT + bx + 3], RRLF_LIVE
+    jz .f
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .r
+.room:
+    mov byte [st_ask], 5        ; (NO LOOT RECORD FREE)
+.no:
+    call st_detail
+    mov byte [st_ask], 0
+    jmp st_copyall
+.f:
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov [es:ST_LOOT + bx], al
+    mov ax, [st_t3]
+    mov [es:ST_LOOT + bx + 1], ax
+    mov al, dl
+    mov cl, 4
+    shl al, cl
+    or al, ST_PODF
+    mov [es:ST_LOOT + bx + 3], al
+    mov bl, [st_cur]            ; the cell emptied
     xor bh, bh
     shl bx, 1
     mov word [es:RRST_RUN3 + RRR3_HOLD + bx], 0
-    xor bx, bx
-    xor cx, cx
-.l:
-    test byte [es:RRST_RUN3 + RRR3_LOOT + bx + 3], RRLF_LIVE
-    jz .f
-    add bx, 4
-    inc cx
-    cmp cx, 16
-    jb .l
-    xor cx, cx                  ; (sixteen live: the pod is lost)
-    jmp short .p
-.f:
-    mov al, [es:RRST_RUN + RRRN_NODE]
-    mov [es:RRST_RUN3 + RRR3_LOOT + bx], al
-    mov ax, [st_t3]
-    mov [es:RRST_RUN3 + RRR3_LOOT + bx + 1], ax
-    mov byte [es:RRST_RUN3 + RRR3_LOOT + bx + 3], RRLF_LIVE | RRLF_POD
-    inc cx
-.p:
     mov es, [rr_ctx + RRC_SCENE]
-    mov [es:RRSL + RRSL_POD], cl
+    mov [es:RRSL + RRSL_POD], dl
     call st_pstat
     mov byte [st_ask], 3        ; (the detail line: EJECTED n LBL)
     mov al, [st_cur]
@@ -1831,6 +1902,13 @@ st_detail:
 .ask:
     cmp al, 3
     je .done
+    cmp al, 4
+    je .full
+    cmp al, 5
+    jne .ask1
+    mov si, st_s_noroom
+    jmp .why
+.ask1:
     push ax
     call st_cellget
     mov [st_t3], ax
@@ -1850,6 +1928,9 @@ st_detail:
     jnz .why
     mov si, st_s_ckeep
     jmp short .why
+.full:
+    mov si, st_s_full
+    jmp .why
 .done:
     mov si, st_s_ejd            ; EJECTED n LBL (st_t3: what went)
     call st_dcat
@@ -3829,6 +3910,8 @@ st_s_yn:    db '? Y/N', 0
 st_s_cmsn:  db 'CANCELS ITS MISSION! Y/N', 0
 st_s_ckeep: db 'IT IS YOURS. EJECT? Y/N', 0
 st_s_ejd:   db 'EJECTED ', 0
+st_s_full:  db 'THE POD IS FULL', 0
+st_s_noroom: db 'NO LOOT RECORD FREE', 0
 st_s_dchoose: db 'ENTER: CHOOSE A STACK', 0
 st_s_dnone: db 'NOTHING TO REPAIR', 0
 st_s_drep:  db 'REPAIR ALL ', 0

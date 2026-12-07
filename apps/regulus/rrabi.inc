@@ -516,9 +516,12 @@ RRSL_HOLD       equ 17          ; db what STN opens (19.13): 1 HOLD, 2 STATION,
                                 ;   3 TUTOR, 4 STORY - SCR's I writes 1; its
                                 ;   mode row says which today, a later wave's
                                 ;   PAGES row reads it
-RRSL_POD        equ 18          ; db an EJECT's request (19.10): a loot record
-                                ;   of the run + 1, 0 none - STN writes it, and
-                                ;   FLT's tick takes it (EVT_POD, Wave H6)
+RRSL_POD        equ 18          ; db an EJECT's request (19.10): the POD's
+                                ;   group (1..15; the loot records LIVE | POD
+                                ;   with it), 0 none - STN writes it; FLT's
+                                ;   tick takes it (H6): the area's pod thing
+                                ;   for that group, made if there is none
+                                ;   (ONE POD AN AREA, several stacks), EVT_POD
 RRSL_PICK       equ 19          ; db (H6: a pick-up's thing + 1; reserved)
 RRSL_SIZE       equ 20
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
@@ -1413,8 +1416,9 @@ RRR3_PERKS      equ 128         ; 4
 RRR3_LOOT       equ 132         ; 64: 16 loot records (node, item, count, flags)
 RRR3_HOOKS      equ 196         ; 32
 RRR3_SAVED      equ 228         ; the saved part's length
-RRLF_LIVE       equ 1           ; a loot record's flags (19.10)
-RRLF_POD        equ 2
+RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,
+RRLF_POD        equ 2           ;   HERE (the pod is in the ship's area: H6
+RRLF_HERE       equ 4           ;   keeps it), bits 4-7 the pod's GROUP 1..15
 %if RRST_RUN3 + RRR3_SAVED > RRST_PRIV
  %error "rrabi: H4's staging of the RUN block v3 runs into FLT's scratch"
 %endif

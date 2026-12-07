@@ -563,6 +563,13 @@ RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
 LOOT_N, LOOT_SIZE = 16, 4       # run_loot: (db node, db item, db count, db flags)
 LF_LIVE, LF_POD = 1, 2
+LF_HERE = 4             # the pod is in the area the ship is in (H6 keeps it:
+                        # set where the pod thing is, cleared as the area is left)
+LF_GSH = 4              # flags' bits 4-7: the POD's GROUP, 1..15 - the
+                        # records of one pod (the owner: "if they eject
+                        # multiple things in one area, just put them in the
+                        # existing pod"): ONE pod an area, several stacks
+POD_STACKS = 4          # stacks a pod holds at most; a fifth eject is refused
 INTRO_DONE, INTRO_TUTOR, INTRO_STORY = 0, 1, 2
 
 
@@ -994,29 +1001,50 @@ def eject_needs_second(it):
     return bool(ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP))
 
 
+def inv_refused(why, form='lo'):
+    return (' ' + why)[:VIEW_TEXT[form]['detail']].ljust(VIEW_TEXT[form]['detail'])
+
+
 def inv_ejected(n, it, form='lo'):
     return (' EJECTED %d %s' % (n, ITEMS[it]['label']))[:VIEW_TEXT[form]['detail']].ljust(
         VIEW_TEXT[form]['detail'])
 
 
+EJ_FULL, EJ_NOROOM = 'THE POD IS FULL', 'NO LOOT RECORD FREE'
+
+
 def eject_request(run, i, node):
-    """THE EJECT'S REQUEST (this half of H4; the pod in the world is H6):
-    the cell emptied in the hold, the first loot record that is not LIVE
-    written (node, item, count, LF_LIVE | LF_POD), and RRSL_POD = that
-    record + 1 (0: all sixteen live - the pod is lost, the cell emptied
-    anyway). -> (the new saved part, RRSL_POD)."""
+    """THE EJECT'S REQUEST (SPEC 19.10; the pod in the world is H6). ONE POD
+    AN AREA: the area's pod is the group of the LIVE | POD | HERE records
+    (else a new group, the lowest no LIVE record has); the stack joins it as
+    a loot record (node, item, count, LIVE | POD | HERE | group << 4) in the
+    first record that is not LIVE, the cell is emptied and RRSL_POD = the
+    group. REFUSED - nothing changes - when the pod holds POD_STACKS stacks
+    (EJ_FULL) or no loot record (or group) is free (EJ_NOROOM).
+    -> (the new saved part, RRSL_POD, None) or (run, 0, the refusal)."""
     b = bytearray(run)
     hb = run3_at('run_hold') + 2 * i
     it, n = b[hb], b[hb + 1]
-    b[hb] = b[hb + 1] = 0
     lo = run3_at('run_loot')
-    pod = 0
-    for k in range(LOOT_N):
-        if not b[lo + 4 * k + 3] & LF_LIVE:
-            b[lo + 4 * k:lo + 4 * k + 4] = bytes((node, it, n, LF_LIVE | LF_POD))
-            pod = k + 1
-            break
-    return bytes(b), pod
+    recs = [b[lo + 4 * k:lo + 4 * k + 4] for k in range(LOOT_N)]
+    live = [r for r in recs if r[3] & LF_LIVE]
+    here = [r[3] >> LF_GSH for r in live if r[3] & (LF_POD | LF_HERE) == LF_POD | LF_HERE]
+    if here:
+        g = here[0]
+        if sum(1 for r in live if r[3] >> LF_GSH == g) >= POD_STACKS:
+            return bytes(run), 0, EJ_FULL
+    else:
+        used = {r[3] >> LF_GSH for r in live}
+        free = [g for g in range(1, 16) if g not in used]
+        if not free:
+            return bytes(run), 0, EJ_NOROOM
+        g = free[0]
+    k = next((k for k in range(LOOT_N) if not recs[k][3] & LF_LIVE), None)
+    if k is None:
+        return bytes(run), 0, EJ_NOROOM
+    b[lo + 4 * k:lo + 4 * k + 4] = bytes((node, it, n, LF_LIVE | LF_POD | LF_HERE | g << LF_GSH))
+    b[hb] = b[hb + 1] = 0
+    return bytes(b), g, None
 
 
 INV_KEYS = {'up': 0x4800, 'down': 0x5000, 'left': 0x4B00, 'right': 0x4D00}
@@ -1198,7 +1226,7 @@ def emit_stn(outdir):
          'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN,
          'STN_RHULL equ %d' % REPAIR_HULL_CR, 'STN_RCELL equ %d' % REPAIR_CELL_CR,
          'STN_BRK0 equ %d' % BREACH_AT[0], 'STN_BRK1 equ %d' % BREACH_AT[1],
-         'ITF_MISSION equ %d' % ITF_MISSION, 'ITF_KEEP equ %d' % ITF_KEEP, 'ITF_PART equ %d' % ITF_PART]
+         'STN_PODSTK equ %d' % POD_STACKS, 'ITF_MISSION equ %d' % ITF_MISSION, 'ITF_KEEP equ %d' % ITF_KEEP, 'ITF_PART equ %d' % ITF_PART]
     off = 0
     for n, f in STNC:
         L.append('STNC_%s equ %d' % (n.upper(), off))

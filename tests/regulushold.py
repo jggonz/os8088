@@ -378,7 +378,7 @@ def one(tag, machine, form, lst):
             stb = p.block()["segs"]["STATE"] << 4
             got3 = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED3))
             node = m.read(stb + K["RRST_RUN"] + 6, 1)[0]
-            exp3, pod = RS.eject_request(r3, ci, node)
+            exp3, pod, _why = RS.eject_request(r3, ci, node)
             sc = p.block()["segs"]["SCENE"] << 4
             gpod = m.read(sc + K["RRSL"] + K["RRSL_POD"], 1)[0]
             check(got3[64:128] == exp3[64:128] and got3[132:196] == exp3[132:196] and gpod == pod,

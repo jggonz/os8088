@@ -293,6 +293,7 @@ def simeq():
 
 
 FSQ = simeq()
+REFUSED = [0]       # ejects refused (a full pod) over the run
 LIVE = {}           # the live block's armour and routing, as last poked
 
 
@@ -357,7 +358,7 @@ def inventory(s, c, form):
                 bad.append("%s from %d: %d %r, rrship %d %r" % (d, i, got, s.detail(), want,
                                                               RS.inv_detail(v, want, form)))
     ok &= check(not bad, "%s: the cursor: %s" % (tag, "; ".join(bad[:3])))
-    # every stack ejected, one after the other
+    # every stack ejected, one after the other: ONE POD AN AREA
     node = 3
     run = bytes(r3)
     for i in range(RS.CELLS):
@@ -366,6 +367,7 @@ def inventory(s, c, form):
             continue
         s.setb("st_cur", i)
         vv = view(run)
+        s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], b"\0")
         s.key("e")
         ok &= check(s.detail() == RS.inv_eject_ask(vv, i, False, form),
                     "%s: E on %d asks %r, rrship %r" % (tag, i, s.detail(), RS.inv_eject_ask(vv, i, False, form)))
@@ -374,11 +376,23 @@ def inventory(s, c, form):
             ok &= check(s.detail() == RS.inv_eject_ask(vv, i, True, form),
                         "%s: the second question on %d %r" % (tag, i, s.detail()))
             s.key("y")
-        run, pod = RS.eject_request(run, i, node)
+        run, pod, why = RS.eject_request(run, i, node)
         got = s.state(K["RRST_RUN3"], RS.RUN_SAVED3)
         gpod = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_POD"], 1)[0]
         ok &= check(got[64:128] == run[64:128] and got[132:196] == run[132:196] and gpod == pod,
-                    "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d)" % (tag, i, gpod, pod))
+                    "%s: eject %d: the hold, the loot, RRSL_POD %d (rrship %d %s)" % (tag, i, gpod, pod, why))
+        if why:
+            # REFUSED (one pod an area, POD_STACKS stacks): the reason, then
+            # the area left - H6 clears HERE - so the next eject starts a pod
+            ok &= check(s.detail() == RS.inv_refused(why, form),
+                        "%s: eject %d refused: %r, rrship %r" % (tag, i, s.detail(), RS.inv_refused(why, form)))
+            b = bytearray(run)
+            for q in range(RS.LOOT_N):
+                b[132 + 4 * q + 3] &= ~RS.LF_HERE & 0xFF
+            run = bytes(b)
+            s.poke(K["RRST_RUN3"], run)
+            REFUSED[0] += 1
+            continue
         # THE LOAD handed to FLT (RRSL_PSTAT, RRST_DSTAT): derive(class, stock,
         # cargo) - exact with stock parts, the parts' effects the join's (H5)
         if not any(parts):
@@ -513,15 +527,16 @@ def main():
             n += 1
         for c in cs[1::4]:
             tabs(s, c, form)
-    print("t_regulus_stn: %d cases x 2 forms, %d classes" % (len(cs), len(RS.CLASSES)))
+    print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused" % (len(cs), len(RS.CLASSES), REFUSED[0]))
+    check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
     red(img, lst, "a section's price", r"sub word \[st_rcr\], STN_RCELL", "st_rdo",
         lambda b: b[:-1] + bytes([b[-1] + 1]),
         lambda s: [station(s, c, "lo") for c in cs if c[2]])
-    red(img, lst, "a pod's loot flags", r"RRLF_LIVE \| RRLF_POD", "st_eject",
-        lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
+    red(img, lst, "a pod's loot flags", r"or al, ST_PODF", "st_eject",
+        lambda b: b[:-1] + bytes([3]), lambda s: [inventory(s, c, "lo") for c in heavy])
     done("t_regulus_stn")
 
 
