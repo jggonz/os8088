@@ -3405,6 +3405,72 @@ and the overdraw of the console under the panels).
 built-<adapter>-<ship>.png`, the eight ships on each adapter as MartyPC
 showed them, beside the mock-ups' `*-r2-ship-<ship>.png`.
 
+## A flight is what it is: the face that should not have been there (2026-12-07)
+
+**The report.** *"Started a new run, and an enemy pilot picture popped up
+then disappeared. We started out with 'skirmish only' so I think we built
+around 'skirmish' - but really, we should clean this up. There are going to
+be multiple enemy pilot arts, and modes are not 'skirmish but then
+overwrite with this other thing'."*
+
+**What was actually happening** (MartyPC, frame by frame, stops before and
+after each frame's ticks, on CGA, Hercules and VGA). The owner's guess was
+right in spirit and wrong in the one detail that mattered: FLT never set a
+run's flight up as a fight - `fl_setup` with `RRSNF_SYS` spawns nothing.
+What was a Skirmish was everything AROUND the setup:
+
+1. **The door set up a fight nobody asked for.** FLT's INIT with no
+   scenario flew "fighter v fighter, seed 1" - so at the title STATE held an
+   enemy (`SF_ENEMY`) and `RRST_FIGHTS` was already 1.
+2. **"No enemy" was the flagged exception.** The instrument block's
+   `RRSIF_NOTGT` says NO target, so a block nobody had written - all zeros -
+   reads "an enemy is there".
+3. **The cockpit is drawn before the flight exists.** A flight is set up by
+   FLT's next TICK after the request; the mode set (VID's `vid_pinit`) runs
+   first, and it chose the TGT well's portrait from that unwritten block.
+   KRAG went into the well at the mode set and the first frame's HUD took
+   him out: on the 5150's CGA the face was on the glass through the 0.3 s
+   mode set and one frame (four ticks). Since NEW RUN existed (G4, the day
+   before) and for SETUP's SYS flights since N6.
+4. The same root showed up in three more places nobody had reported: the
+   **music** keyed `SYSTEM | FIGHT` (combat) for the first service of a run
+   (the stale STATE's enemy); a run begun after a Quick Skirmish **spoke a
+   START line** (`COMBAT MODE ENGAGED`) at an empty system - FLT's setup
+   resets the COMM serial and VID read 0 as a START, past the guard 18.25.3
+   had put in; and every setup counted as a "fight begun", which is why that
+   guard existed at all, while an INTERCEPTION - a real fight - counted as
+   none and never spoke its START.
+
+**What changed.** A flight is set up as what it is (SPEC 12.8.1): EMPTY
+with no scenario, SKIRMISH, SYSTEM - only a SPAWN begins a fight, and
+`RRST_FIGHTS` counts spawns (`RRST_SETUPS` counts setups, NAV's segment
+epoch). The instrument block now says WHO is in the TGT well
+(`RRSX_TPILOT`, 0 nobody - positive, so zeros show nobody), and the mode set
+shows nobody while a flight is asked for and not set up. VID's 18.25.3
+guard is gone (dead: the counter cannot move without an enemy); SHL's and
+`ring_to_rrc`'s patch of the recording head's enemy byte are gone (FLT
+writes 0FFh for anything that is no Skirmish).
+
+**Pilots as data.** The enemy's PILOT is now a property of the spawned
+enemy: byte 10 of the spawn record, `epilot` in the block (RR_SIMVER 24),
+picked by the run's generator from faction and tier (`rrnav.pilot_for`:
+one row today, KRAG) and looked up by id for the portrait and the lines.
+The art itself stays on the cockpit route; this wave built only the id and
+the lookup, with today's portraits as the first entries.
+
+**Measured** (the first frames of NEW RUN 2A17, `/tmp`-scratch strips, not
+in the tree): before - TGT well 438 (CGA) / 781 (Hercules) pixels off the
+blank at the mode set, the music key 85h (combat) at the mode set on all
+three; after - 0 pixels and key 05h from the first stop. An injected
+interceptor: pilot, class and START on one cockpit frame (frame 0 or 1
+after the packet's, a Hercules follower frame), the well dark and the
+fields gone on one frame at its death.
+
+**Tested**: `regulus-run-new` on all three adapters, red with each half of
+the old order put back; the lockstep rows and the soak scope at the end
+(see the hand-back). **Not tested**: CONTINUE's and the arrivals' first
+frames on a real 5150 - MartyPC only.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -510,7 +510,8 @@ def kill_ahead(m, p, tag, where):
     stl = p.block()["segs"]["STATE"] << 4
     o = K["RRST_NAV"] + S.nvb()["SPAWN"]
     M.heap_read(m, lambda mm: mm.write(
-        stl + o, struct.pack("<BBBBhhh", 1, 1, 0, 0, 0, 0, 400)), "the spawn record")
+        stl + o, struct.pack(S.SPAWN_FMT, 1, 1, 0, 0, 0, 0, 400, S.PILOT_KRAG)),
+        "the spawn record")
     M.until(m, lambda mm: mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
             "the spawn taken", guest=10.0)
 

@@ -24,8 +24,9 @@
 ;           and RRSC_SEQ bumped. RR_SIMVER 7 (rrsim.py frame_publish): the
 ;           marks (missiles, flares), the flash, the RRSX block's ammunition,
 ;           lock, events and COMMs for the cockpit
-;   INIT    the scenario of RRST_SCEN (fighter v fighter, seed 1 when it is
-;           not set), set up exactly as rrsim's new_state() - or, RRSNF_SYS,
+;   INIT    the scenario of RRST_SCEN set up as the flight it is (12.8.1):
+;           none asked, the EMPTY flight (rrsim new_empty: no enemy, no fight);
+;           a Skirmish exactly as rrsim's new_state(); RRSNF_SYS
 ;           new_system(): no enemy, the station ahead (RR_SIMVER 8). Under
 ;           RRDF_RESUME (a RETURN DOOR, REGULUS-SPEC 7.4) nothing: the
 ;           flight in STATE goes on where the bracket left it
@@ -277,9 +278,10 @@ fl_init:
     mov es, [rr_ctx + RRC_STATE]
     xor ax, ax
     mov [es:RRST_FIGHTS], ax
+    mov [es:RRST_SETUPS], ax
     mov [es:RRST_CKN], ax
-    mov dx, 1                       ; the default: fighter v fighter, seed 1
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
+    mov dx, 1                       ; no scenario: the EMPTY flight (12.8.1),
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET    ; seed 1
     jz .d
     mov ax, [es:RRST_SCEN + RRSN_PLAYER]
     mov dx, [es:RRST_SCEN + RRSN_SEED]
@@ -326,10 +328,15 @@ fl_optap:
     mov [..@fl_ondu], al
     ret
 
-; fl_setup - rrsim new_state(player AL, enemy AH, seed DX), or with
-; RRSNF_SYS in the scenario new_system(player AL, seed DX): a SYSTEM flight,
-; no enemy, the local object ARRIVE_HU ahead (RR_SIMVER 8). DS = this
-; module, ES = STATE. Also resets the recorder ring and the restart count.
+; fl_setup - THE FLIGHT AS WHAT IT IS (REGULUS-SPEC 12.8.1), by the
+; scenario's kind: with no scenario (RRSNF_SET clear: the door's INIT) the
+; EMPTY flight, rrsim new_empty(player AL, seed DX) - no enemy, nothing
+; ahead, no fight; a SKIRMISH (SET) new_state(player AL, enemy AH, seed DX) -
+; its enemy through the spawn path, a fight begun (fl_tspawn); a SYSTEM
+; (SET | SYS) new_system(player AL, seed DX) - no enemy, the local object
+; ARRIVE_HU ahead (RR_SIMVER 8). DS = this module, ES = STATE. Also resets
+; the recorder ring (its head's enemy 0FFh unless a Skirmish: 17.14) and the
+; restart count, and counts a flight set up (RRST_SETUPS).
 fl_setup:
     mov [fl_sp], ax
     mov [fl_sseed], dx
@@ -375,8 +382,13 @@ fl_setup:
     mov [es:FS_WX], ax              ; RR_SIMVER 8)
     mov [es:FS_WY + 2], ax
     mov [es:FS_WZ + 4], ax
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SYS
-    jz .sk
+    mov al, [es:RRST_SCEN + RRSN_FLAGS]
+    and al, RRSNF_SET | RRSNF_SYS
+    cmp al, RRSNF_SET
+    je .sk                          ; a SKIRMISH: its enemy
+    mov byte [fl_sp + 1], 0FFh      ; no Skirmish: no enemy ship (the ring's
+    or al, al                       ; head, 17.14)
+    jz .sk                          ; EMPTY: the NAV block zeroed, no spawn
     mov byte [es:FS_flags], FSF_SYS ; rrsim new_system: the NAV block is
     mov word [es:FS_lkind], FK_STATION | FMDL_STATION << 8  ; NAV's, untouched;
     mov ax, [fs_lbump + 2 * FK_STATION] ; the station (and its model)
@@ -396,6 +408,8 @@ fl_setup:
 %if FSIM_NVB & 1
     stosb
 %endif
+    cmp byte [fl_sp + 1], 0FFh      ; (EMPTY: the block zeroed, nobody there)
+    je .ar0
     mov ax, 25173                   ; draw 0: the lateral offset
     mul word [es:FS_seed]
     add ax, 13849
@@ -423,6 +437,7 @@ fl_setup:
     mov [es:FSIM_NAV + FSIM_SPAWN], al
     mov al, [fl_sp + 1]
     mov [es:FSIM_NAV + FSIM_SPAWN + 1], ax
+    mov byte [es:FSIM_NAV + FSIM_SPAWN + FSPAWN_PILOT], FPILOT_SKIRMISH
     push ds
     push es
     push ds
@@ -477,8 +492,8 @@ fl_setup:
     mov cx, 48 + 16
     rep movsb
     mov word [es:SC_fwy], 8000h     ; (no WY is (-32768, ...): the roll made)
-    xor ax, ax
-    inc word [es:RRST_FIGHTS]
+    inc word [es:RRST_SETUPS]       ; a FLIGHT set up (12.8.1: a fight begun
+                                    ; is a spawn's, fl_tspawn)
     mov di, RRST_REC
     xor ax, ax
     mov cx, RRSR_DATA / 2
@@ -3085,9 +3100,10 @@ fl_norm:
 ; =============================================================================
 ; fl_tspawn - rrsim take_spawn() and spawn_enemy() (RR_SIMVER 8): the NAV
 ; block's pending spawn record (db 1, db ship, db AI profile, db faction, 3 x
-; dw its place in hu) -> the enemy, every field of it afresh; the record's
-; first byte cleared. A ship or a profile out of the presets is 0. DS =
-; STATE, ES = ours. Clobbers everything but DS, ES.
+; dw its place in hu, db its PILOT: RR_SIMVER 24) -> the enemy, every field
+; of it afresh, its pilot in FS_epilot; the record's first byte cleared; a
+; FIGHT BEGUN (RRST_FIGHTS: 12.8.1). A ship or a profile out of the presets
+; is 0. DS = STATE, ES = ours. Clobbers everything but DS, ES.
 ; =============================================================================
 fl_tspawn:
     mov byte [FSIM_NAV + FSIM_SPAWN], 0
@@ -3195,8 +3211,11 @@ fl_tspawn:
     mov cx, [FS_P + 7]
     call fl_rlen
     mov [FS_range], ax
-    or byte [FS_flags], FSF_ENEMY
-    ret
+    mov al, [FSIM_NAV + FSIM_SPAWN + FSPAWN_PILOT]  ; WHO FLIES IT (RR_SIMVER
+    mov [FS_epilot], al             ; 24, 12.8.1): the record's pilot, kept
+    or byte [FS_flags], FSF_ENEMY   ; while it is present
+    inc word [RRST_FIGHTS]          ; A FIGHT BEGUN: a spawn, and only a spawn
+    ret                             ; (12.8.1) - a Skirmish's, an interception's
 
 ; fl_despawn - rrsim despawn(): no enemy and none of its slots. DS = STATE
 fl_despawn:
@@ -3204,6 +3223,7 @@ fl_despawn:
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
+    mov [FS_epilot], al             ; (RR_SIMVER 24) nobody in the TGT well
     mov [FS_far_timer], ax
     mov [FS_range], ax
     mov bx, FS_bolt
@@ -5276,9 +5296,9 @@ fl_extras:
     mov al, [FS_proute]             ; the power routing (RR_ABI 38): VID's
     mov ah, [FS_pstat + FSS_armour] ; TS_ROUTE; the ARMOUR ratings (RR_ABI
     mov [es:RRSX + RRSX_ROUTE], ax  ; 41: the cockpit's ARM gauges, display
-    mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM, and the
-    xor ah, ah                      ; spare byte)
-    mov [es:RRSX + RRSX_EARM], ax
+    mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM), and THE
+    mov ah, [FS_epilot]             ; TARGET'S PILOT (RR_ABI 43, RRSX_TPILOT):
+    mov [es:RRSX + RRSX_EARM], ax   ; 0 with no enemy
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl
