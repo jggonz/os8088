@@ -67,6 +67,11 @@ NVF_OFFER   equ 4               ; an interaction on offer
 NVF_LONG    equ 8               ; the spool is the long one (an escape)
 NVF_START   equ 16              ; the flight's first tick
 NVF_TAB     equ 32              ; Tab's latch
+NVF_FUEL    equ 64              ; (F1) the tanks count: a run's flight
+NVF_STRAND  equ 128             ; (F1) the run is STRANDED (18.20.1: SHL ends it)
+%if NVF_FUEL != RRNVF_FUEL || NVF_STRAND != RRNVF_STRAND
+ %error "rrnavq: NVF_FUEL / NVF_STRAND are not rrabi.inc's RRNVF_*"
+%endif
 
 NV_NOTET    equ 110             ; ticks a refusal's or an event's note stays: 3 s
 

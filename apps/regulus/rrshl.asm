@@ -724,6 +724,9 @@ sh_tbox:
     mov si, sh_s_regul
     cmp al, RRS_WON
     je .e1
+    mov si, sh_s_strand             ; (F1) STRANDED
+    cmp al, RRS_STRANDED
+    je .e1
     mov si, sh_s_babnd
 .e1:
     mov al, TS_VAL
@@ -1866,6 +1869,13 @@ sh_runtk:
     add word [es:RRST_RUN + RRRN_KILLS], 1
     sbb word [es:RRST_RUN + RRRN_KILLS], 0
 .rg:
+    test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_STRAND    ; STRANDED (F1,
+    jz .rg0                         ; 18.20.1): NAV's arrival found no jump
+    cmp byte [sh_res], 0            ; fuel for sale - the run is over
+    jne .sv
+    mov byte [sh_rend], 3
+    jmp short .end
+.rg0:
     cmp byte [es:RRST_RUN + RRRN_GAL], 0
     je .sv
     mov al, [es:RRST_RUN + RRRN_GAL + 2]
@@ -1874,6 +1884,7 @@ sh_runtk:
     cmp byte [sh_res], 0            ; (a death first)
     jne .sv
     mov byte [sh_rend], 2           ; REGULUS: the run is WON (G-S13)
+.end:
     mov al, RRMO_RESULT
     call sh_mode_go
     stc
@@ -2150,6 +2161,10 @@ sh_f_rhead:
 sh_f_rrhead:
     mov si, sh_s_killed
     mov al, C_ALT
+    cmp byte [sh_rend], 3
+    jne .r
+    mov si, sh_s_strand             ; (F1)
+.r:
     cmp byte [sh_rend], 2
     jne .t
     mov si, sh_s_regul
@@ -2173,8 +2188,12 @@ sh_rrun:
     jz .sv                          ; (ended already: paid already)
     and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_ALIVE & 0FFh
     cmp byte [sh_rend], 2
-    jne .k
+    jne .k0
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
+.k0:
+    cmp byte [sh_rend], 3           ; STRANDED (F1): its own slot state,
+    jne .k                          ; paid as a death
+    or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_STRANDED
 .k:
     call sh_award                   ; AX = the award (REGULUS's in it now)
     mov bx, RRMS_DEATHS
@@ -2239,6 +2258,12 @@ sh_ship:
     mov al, [es:FS_pflare]
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
+    test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_FUEL  ; ...and the TANKS (F1:
+    jz .r                           ; NAV's block, a run's flight)
+    mov ax, [es:RRST_NAV + FNV_JFUEL]
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_SFUEL], ah
+.r:
     jmp rd_reprieve                 ; (a REPRIEVE spent: its slot EMPTY)
 
 ; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
@@ -2354,6 +2379,30 @@ sh_rlines:
     mov ax, [sh_meta + RRMS_LAST]
     call sh_dec
     mov byte [di], 0
+    cmp byte [sh_rend], 3           ; STRANDED (F1): the first line says
+    jne .x                          ; where - NO JUMP FUEL AT <node>  JUMPS n
+    mov di, sh_rl1                  ; (rrgal.result_lines)
+    mov si, sh_s_nojf
+    call sh_cpy
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:RRST_RUN + RRRN_NODE]
+    xor bh, bh
+    mov cl, 3
+    shl bx, cl
+    lea si, [RRST_RUN + RRRN_NAMES + bx]
+    push ds
+    push es
+    pop ds
+    push cs
+    pop es
+    call sh_nm8
+    pop ds
+    mov si, sh_s_jumps
+    call sh_cpy
+    mov ax, [sh_rjm]
+    call sh_dec
+    mov byte [di], 0
+.x:
     pop es
     ret
 
@@ -3383,7 +3432,7 @@ sh_save:
     cmp al, FEVT_PSTAT              ; EVT_PSTAT (RR_ABI 38): FLT's (0, 6) and
     je .pst                         ; 24 records of two bytes
     cmp al, FEVT_REFIT              ; EVT_REFIT (RR_ABI 72): STN's (0, 10) and
-    je .rft                         ; 5 records of two bytes
+    je .rft                         ; 6 records of two bytes
     cmp al, FEVT_RELOAD             ; EVT_RELOAD (RR_SIMVER 30): (0, 11 | a)
     je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
@@ -3407,9 +3456,9 @@ sh_save:
     movsw
     pop ds
     jmp .rec
-.rft:                               ; -> (0, 10, 10, the values)
-    mov ah, FEVT_REFIT
-    mov cx, 5
+.rft:                               ; -> (0, 12, 12, the values: RR_SIMVER
+    mov ah, FEVT_REFIT                  ; 35 added the tanks)
+    mov cx, 6
     jmp short .pw0
 .pst:                               ; -> (0, 6, 48, the block)
     mov ah, FEVT_PSTAT
@@ -4214,6 +4263,8 @@ sh_s_kills: db 'KILLS ', 0
 sh_s_rtime: db '  TIME ', 0
 sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
 sh_s_killed: db 'KILLED', 0
+sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
+sh_s_nojf:  db 'NO JUMP FUEL AT ', 0
 sh_s_regul: db 'REGULUS', 0
 sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)

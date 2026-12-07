@@ -1226,6 +1226,51 @@ nv_trow:
 ; nv_texp - BL = RRT_TK_POI (its scan) or RRT_TK_HAIL (a station's hail), BH
 ; = the POI, ES = STATE -> CF=0: SI -> the entry, ES = MODELS; CF=1 none
 ; (a hail asked of no station, no TEXT part). Clobbers AX BX CX DX DI
+; nv_xfuel - the expander's FUEL (F1, rrgal._fuel_of): AL = 1 when the POI
+; nv_xi stocks jump fuel (rrfuel.inc's fu_stock on STATE; the run's home
+; node's first station always), else 0. DS = ours. Keeps ES DI
+nv_xfuel:
+    push es
+    push di
+    mov bl, [nv_xi]
+    xor bh, bh
+    xor dl, dl                  ; DL = 1: the home's first station
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .h
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .h
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    cmp al, [es:RRST_RUN + RRRN_GAL + 1]
+    jne .h
+    xor si, si                  ; the first station: this one?
+.f:
+    cmp byte [es:SYP + si + 5], NVK_STATION
+    je .f1
+    add si, 16
+    jmp short .f
+.f1:
+    mov cl, 4
+    shr si, cl
+    cmp si, bx
+    jne .h
+    inc dx
+.h:
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    call nv_poi                 ; SI -> POI BX
+    mov al, 1
+    or dl, dl
+    jnz .y
+    call fu_stock
+    mov al, 0
+    adc al, 0
+.y:
+    pop ds
+    pop di
+    pop es
+    ret
+
 nv_texp:
     mov [nv_xk], bl
     mov [nv_xi], bh
@@ -1485,7 +1530,7 @@ nv_texp:
     jne .zs
     mov bh, 5
     xor al, al
-    jmp short .wd
+    jmp .wd
 .u8:
     mov ax, [nv_xsec]           ; SECS: the lane's, or the default
     cmp byte [nv_xdst], 0FFh
@@ -1522,6 +1567,12 @@ nv_texp:
     div cx
     jmp short .dec
 .u14:
+    cmp bl, 15                  ; FUEL (F1): list 6 [the station stocks
+    jne .u15                    ; jump fuel] - fu_stock
+    call nv_xfuel
+    mov bh, 6
+    jmp .wd
+.u15:
     mov ax, [nv_xh]             ; AGE: 40 + (h & 127)
     and ax, 127
     add ax, 40

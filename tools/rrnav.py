@@ -1724,6 +1724,8 @@ TUNABLES = [
 NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP, NM_LANE = range(5)   # (NM_LANE: G6, 18.20)
 NVF_OVERLAY, NVF_CONTACT, NVF_OFFER, NVF_LONG = 1, 2, 4, 8
 NVF_START, NVF_TAB = 16, 32      # (Wave N4) the flight's first tick; Tab's latch
+NVF_FUEL, NVF_STRAND = 64, 128   # (F1, RR_SIMVER 35) the tanks COUNT (a run's flight:
+#                                  17.8.1); the run is STRANDED (18.20.1: SHL ends it)
 NAV_BLOCK = [
     ('mode', 'B', 1),       # NM_*
     ('flags', 'B', 1),      # NVF_*: the overlay; an enemy in contact; an
@@ -1754,6 +1756,18 @@ NAV_BLOCK = [
     #                         destination until the arrival
     ('llen', 'B', 1),       # G6: its map length - with lane, a REQUEST in AREA
     #                         (the tick starts the lane); 0 none
+    # THE TANKS (F1, RR_SIMVER 35, REGULUS-SPEC 17.8.1): what NAV's tick
+    # spends, so simulation state - in the CRC and every start state; the
+    # ship record's RRSH_JFUEL / RRSH_SFUEL at rest (taken at a flight's set-
+    # up, given back at a save and a dock; EVT_FUEL after a station's REFUEL)
+    ('jfuel', 'B', 1),      # JUMP fuel, units (rrship.FUEL['lane'] a lane)
+    ('sfuel', 'B', 1),      # SUBSPACE fuel, units
+    ('jcap', 'B', 1),       # the jump tank (rrship.jtank_of: the class, the CROWNS level)
+    ('scap', 'B', 1),       # the subspace tank (rrship.stank_of)
+    ('scost', 'B', 1),      # the jump under way: its subspace cost (sub_cost)
+    ('s0', 'B', 1),         # ...and the tank at its J (spent along the ease)
+    ('hnode', 'B', 1),      # the run's HOME node (its first station always
+    #                         stocks: the STRANDED test, 18.20.1); FFh none
 ]
 
 
@@ -1960,6 +1974,11 @@ RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THER
 RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
 RF_NOHOLD, RF_CONTACT = 9, 10   # I's (REGULUS-SPEC 19.12, H4): out of a run; in
 #                                 contact (the inventory pauses: not in a fight)
+RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 11, 12, 13   # F1 (17.8.1, 18.20.1): a lane with
+#                                 the jump tank short of LANE_FUEL; a jump past the
+#                                 subspace tank (not to a station); the tank ran dry
+RF_TEXT += ['NO JUMP FUEL', 'NO SUB FUEL', 'SUB FUEL EMPTY']
+assert all(len(t) <= 20 for t in RF_TEXT)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
@@ -2147,6 +2166,8 @@ class NavEv:
         self.mode = None
         self.refuse = 0
         self.event = None
+        self.dry = False        # F1: the subspace tank ran dry in a jump (sub_dry)
+        self.strand = False     # F1: the arrival STRANDED the run (18.20.1)
 
 
 def zs_refresh(nv, dirs, W, i):
@@ -2258,8 +2279,13 @@ def nav_tick(st, sy, inp):
     # 7 by mode
     mode = nv.mode
     ap = None
-    if mode == NM_AREA and nv.llen:     # THE LANE (G6, 18.20): the door's
-        depart(st)                      # request, before N, J and the offer
+    if mode == NM_AREA and nv.llen and nv.flags & NVF_FUEL and nv.jfuel < LANE_FUEL:
+        nv.lane, nv.llen = 0xFF, 0      # F1 (18.20.1): the jump tank short of
+        ev.refuse = RF_NOJFUEL          # a lane - the request refused, nothing
+    elif mode == NM_AREA and nv.llen:   # else this tick. THE LANE (G6, 18.20):
+        depart(st)                      # the door's request, before N, J, the offer
+        if nv.flags & NVF_FUEL:
+            nv.jfuel -= LANE_FUEL       # (F1: a lane's jump fuel, at its entry)
         nv.mode = NM_LANE
         nv.jt, nv.jn = 0, lane_ticks(nv.llen)
         nv.here = nv.sel = nv.dest = nv.tbest = 0xFF
@@ -2274,6 +2300,7 @@ def nav_tick(st, sy, inp):
                 ev.refuse = RF_OFFLINE
             else:
                 nv.flags = nv.flags ^ NVF_OVERLAY
+        go = False
         if rose & K_JUMP:
             sel = opt(nv.sel)
             if sel is None:
@@ -2289,7 +2316,12 @@ def nav_tick(st, sy, inp):
                 nv.dest = sel
                 nv.P0 = P
                 nv.Ps = Ps
-                nv.jt, nv.jn = 0, n
+                nv.jn = n
+                go = sub_engage(nv, pois[sel], run)
+                if not go:
+                    ev.refuse = RF_NOSFUEL  # (F1: dest, P0, Ps, jn as written)
+            if go:
+                nv.jt = 0
                 nv.mode = NM_SPOOL
                 if contact:
                     nv.timer = esc_spool
@@ -2345,6 +2377,7 @@ def nav_tick(st, sy, inp):
             j = _JumpView(nv)
             e = jump_step(j, sy, lambda: S.draw(st))
             j.store(nv)
+            sub_spend(st, sy, nv, j, e, ev)     # F1: the tank along the ease
             if e is not None and e[0] == 'arrive':
                 d = nv.dest
                 nv.here = d
@@ -2370,7 +2403,7 @@ def nav_tick(st, sy, inp):
     elif mode == NM_LANE:               # no key does anything (no abort)
         nv.jt = nv.jt + 1
         if nv.jt >= nv.jn:
-            lane_arrive(st, sy, nv)
+            ev.strand = lane_arrive(st, sy, nv)
             ev.mode = MO_SYSTEM
             ev.event = ('lanearrive', nv.here)
     elif mode == NM_DROP:
@@ -2427,6 +2460,122 @@ def lane_ticks(length):
     return max(218, min(328, 218 + ((length - 16) * 110) // 48))
 
 
+# --- FUEL (the fuel wave F1, RR_SIMVER 35; REGULUS-SPEC 17.8.1, 18.20.1;
+# the weapons plan 12.2, the owner's design). Every number is rrship.FUEL's.
+import rrship as _SH
+LANE_FUEL = _SH.LANE_FUEL
+
+
+def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF):
+    """A RUN flight's tanks (the guest's nv_reinit in a run): the class's
+    capacities at the CROWNS level, the record's fuel (full by default),
+    NVF_FUEL - outside a run the block's tanks are 0 and nothing counts."""
+    nv = NavView(st.nav)
+    nv.jcap, nv.scap = _SH.jtank_of(cls, level), _SH.stank_of(cls, level)
+    nv.jfuel = nv.jcap if jfuel is None else min(jfuel, nv.jcap)
+    nv.sfuel = nv.scap if sfuel is None else min(sfuel, nv.scap)
+    nv.hnode = home
+    nv.flags = nv.flags | NVF_FUEL
+
+
+def sub_engage(nv, p, run):
+    """J's FUEL RULE (17.8.1): with the tanks counting, a jump of `run` su
+    costs sub_cost(run); short of it the J is REFUSED (NO SUB FUEL) - except
+    TO A STATION, the interim guard until F2's roll (plan 12.8, Q-F5: an
+    empty tank may still reach a station in the system, so a run cannot
+    soft-lock). Taken: scost and s0 for the spend. -> taken"""
+    if not nv.flags & NVF_FUEL:
+        return True
+    cost = _SH.sub_cost(run)
+    if nv.sfuel < cost and p['kind'] != K_STATION:
+        return False
+    nv.scost, nv.s0 = cost, nv.sfuel
+    return True
+
+
+def sub_dry(st, sy, nv, ev):
+    """F2's HOOK - THE ONE PLACE the subspace roll will be made (plan 12.2:
+    DRIFT / DISTRESS / GAS CLOUD, on NAV's own draw). The tank reached 0 in
+    the middle of a jump (or the jump began on an empty one). F1's interim
+    rule: only a jump to a station can get here (sub_engage), and it GOES ON
+    to its station; the note SUB FUEL EMPTY. No draw, no state."""
+    ev.dry = True
+    ev.refuse = RF_SDRY
+
+
+def sub_spend(st, sy, nv, j, e, ev):
+    """THE SPEND (17.8.1): the jump's cost along its ease - spent so far
+    (scost x (f >> 1)) >> 15, all of it at the arrival - off the tank at
+    the J (s0), never under 0. The tank reaching 0 short of the arrival -
+    or a jump's first tick on an empty tank - is sub_dry's (F2's hook)."""
+    if not nv.flags & NVF_FUEL:
+        return
+    arrived = e is not None and e[0] == 'arrive'
+    spent = nv.scost if arrived else (nv.scost * (j.f >> 1)) >> 15
+    new = max(0, nv.s0 - spent)
+    old = nv.sfuel
+    nv.sfuel = new
+    if not new and not arrived and (old or nv.jt == 1):
+        sub_dry(st, sy, nv, ev)     # (spent before the tick's decision point)
+
+
+def stranded(nv, recb, home):
+    """THE STRANDED TEST (18.20.1), NAV's at a lane's ARRIVAL, pure: the
+    tanks counting, the jump tank short of a lane, and no station of the
+    system arrived in stocks jump fuel (rrship.sys_stocks; credits do not
+    enter it). True: NVF_STRAND, which SHL's next frame ends the run by."""
+    if nv.flags & NVF_FUEL and nv.jfuel < LANE_FUEL and not _SH.sys_stocks(recb, home):
+        nv.flags = nv.flags | NVF_STRAND
+        return True
+    return False
+
+
+def fuel_flags(st, sy):
+    """RRSX_FUELF (13.3.2), cosmetic: RRFU_JLOW 1 - the jump tank holds one
+    lane or none (the next lane is the last); RRFU_SLOW 2 - the subspace
+    tank short of the SELECTED jump, in an AREA (a station's too: it is
+    still short; in a spool, a jump or a lane nothing is to be chosen)."""
+    nv = NavView(st.nav)
+    f = 0
+    if nv.jfuel < 2 * LANE_FUEL:
+        f |= 1
+    sel = opt(nv.sel)
+    if nv.mode == NM_AREA and sel is not None and sel != opt(nv.here):
+        _, run, _ = stop_point(sy, nv.P, sel)
+        if _SH.sub_cost(run) > nv.sfuel:
+            f |= 2
+    return f
+
+
+def fuel_inst(st, sy):
+    """The fuel instruments NAV's FRAME writes over FLT's (13.3.2) with the
+    tanks counting: (RRSX_JFUEL, RRSX_JCAP, RRSX_SFUEL, RRSX_FUELF) - lanes
+    held, the tank in lanes, the subspace tank as 0..255, the LOW states."""
+    nv = NavView(st.nav)
+    return (nv.jfuel // LANE_FUEL, nv.jcap // LANE_FUEL,
+            (nv.sfuel * 255) // nv.scap if nv.scap else 0, fuel_flags(st, sy))
+
+
+def place_cost(st, sy, i):
+    """The system map's list (17.12.1): POI i's subspace cost from here
+    (sub_cost of its stop point's run), None for HERE."""
+    nv = NavView(st.nav)
+    if i == opt(nv.here):
+        return None
+    return _SH.sub_cost(stop_point(sy, nv.P, i)[1])
+
+
+def map_row_fuel(st, sy, i):
+    """A run's system-map row's fuel (17.12.1, F1): None (out of a run, or
+    HERE), else (the cost in two cells, right-aligned; REFUSED - the tank
+    short and no station, so the row is in the warning ink)."""
+    nv = NavView(st.nav)
+    c = place_cost(st, sy, i) if nv.flags & NVF_FUEL else None
+    if c is None:
+        return None
+    return '%2d' % c, c > nv.sfuel and sy['pois'][i]['kind'] != K_STATION
+
+
 def lane_arrive(st, sy, nv):
     """THE ARRIVAL out of a lane (REGULUS-SPEC 18.20): the record replaced
     IN PLACE by st.lane_sys; at the gate named '>' + the system left, the
@@ -2434,7 +2583,9 @@ def lane_arrive(st, sy, nv):
     pin (dest); the overlay off; the drop-out a jump's arrival's."""
     import rrgal
     old = sy['pois'][sy['light']]['name']
-    new = rrgal.parse_record(bytes(st.lane_sys))
+    recb = bytes(st.lane_sys)
+    home = nv.lane == nv.hnode          # (the run's home node: 18.20.1)
+    new = rrgal.parse_record(recb)
     st.lane_sys = None
     sy.clear()
     sy.update(new)
@@ -2457,6 +2608,7 @@ def lane_arrive(st, sy, nv):
     nv.timer = JT_DROP
     nv.charge = S.drive_timers(st.pstat)[2]
     nv.grace = 0
+    return stranded(nv, recb, home)
 
 
 def launch(st, sy, at):
@@ -2872,7 +3024,12 @@ def emit_tick():
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
           ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
-          ('NVRF_CONTACT', RF_CONTACT),
+          ('NVRF_CONTACT', RF_CONTACT), ('NVRF_NOJFUEL', RF_NOJFUEL),
+          ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
+          ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL),
+          ('NV_SUB_SH', _SH.FUEL['sub_sh']), ('NV_SUB_ADD', _SH.FUEL['sub_add']),
+          ('NV_NCLASS', _SH.CLASS_N), ('NV_MREFINERY', __import__('rrgal').M_REFINERY),
+          ('NV_FPIRATE', _SH.STN_NUM['pirate']),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_LAUNCH_HUN', (-LAUNCH_HU) & 0xFFFF), ('NV_LRANGEL', S.rlen(0, 0, LAUNCH_HU)),
@@ -2897,6 +3054,10 @@ def emit_tick():
         L.append(label + ':')
         for k in range(0, len(vals), per):
             L.append('    %s %s' % (kind, ', '.join(str(v) for v in vals[k:k + per])))
+    # (F1) the tanks by class (rrship.jtank_of, stank_of: CROWNS level 0) and
+    # the stations' jump-fuel odds by tier (rrship.FUEL, fu_stock)
+    rows('nv_ftank', [v for k in range(_SH.CLASS_N) for v in (_SH.jtank_of(k), _SH.stank_of(k))], 'db', 16)
+    rows('nv_jstock', list(_SH.FUEL['jstock']), 'db', 8)
     rows('nv_cosq', COS_Q)
     rows('nv_atan', ATAN_T, 'db', 16)
     rows('nv_ease', EASE)
@@ -3201,12 +3362,165 @@ def selfcheck():
     #     19.8): launch_proofs, in LAYOUT 22
     launch_proofs(sy)
     n += 1
+    # 17. FUEL (the fuel wave F1, RR_SIMVER 35; 17.8.1, 18.20.1): every rule
+    #     and its red arm - fuel_proofs
+    fuel_proofs()
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
           'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace; %d views, '
           'one lit side, worst %.1f degrees past the holonomy)'
           % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes,
              nviews, nworst))
+
+
+def _fuel_fly(sy, sel, jfuel=None, sfuel=None, run=True, ticks=900, red=None, seed=1):
+    """A KESTREL flight from its first local POI (a run's: the tanks
+    counting, unless `run` is False), `sel` selected, J pressed, flown until
+    the drop-out ends, or a refusal stands. `red` breaks one rule (the red
+    arms). -> (st, the NavEvs, the sfuel by tick)"""
+    st = new_flight(sy, seed=seed)
+    if run:
+        fuel_set(st, _SH.CLASS_NAMES.index('CORSAIR'), jfuel, sfuel)
+    NavView(st.nav).sel = sel
+    evs, sf = [], []
+    g = globals()
+    saved = {k: g[k] for k in ('sub_engage', 'sub_spend')}
+    if red == 'guard':          # no refusal: every POI a station
+        g['sub_engage'] = lambda nv_, p, r: saved['sub_engage'](nv_, dict(p, kind=K_STATION), r)
+    elif red == 'noguard':      # no exception for a station
+        g['sub_engage'] = lambda nv_, p, r: saved['sub_engage'](nv_, dict(p, kind=K_GATE), r)
+    elif red == 'nospend':
+        g['sub_spend'] = lambda *a: None
+    try:
+        for t in range(ticks):
+            w = (K_JUMP << 8) if t == 1 else 0
+            _, ev, _ = system_tick(st, sy, w)
+            evs.append(ev)
+            sf.append(NavView(st.nav).sfuel)
+            if ev.event and ev.event[0] == 'area':
+                break
+            if t > 3 and NavView(st.nav).mode == NM_AREA:
+                break           # (refused: nothing more will happen)
+    finally:
+        g.update(saved)
+    return st, evs, sf
+
+
+def fuel_proofs():
+    """THE FUEL RULES (F1) on the host, each with its RED ARM - a rule
+    broken on purpose must fail its check (WRITING-TESTS 1):
+
+      a  a jump spends sub_cost(run) of the subspace tank, along the ease
+         (never rising), all of it at the arrival - red: no spend
+      b  J past the tank to a non-station: NO SUB FUEL, no spool - red: no guard
+      c  the interim guard (plan 12.8, Q-F5): an empty tank still reaches a
+         STATION, sub_dry's note once, the tank 0 - red: the station refused
+      d  a lane costs LANE_FUEL at its entry; short of it NO JUMP FUEL and
+         no lane - red: the rule off
+      e  STRANDED at an arrival: short of a lane where no station stocks
+         jump fuel (and NOT where one does, NOT with a lane's fuel) - over
+         galaxies until each case is met
+      f  out of a run nothing counts: no spend, no refusal
+      g  station_jstock is station_rec's fifth draw, over 4,000+ stations
+    """
+    import rrgal
+    sy = KESTREL
+    pois = sy['pois']
+    st0 = new_flight(sy)
+    here = NavView(st0.nav).here
+    P = ppos(pois[here])
+    stn = next(i for i in range(len(pois)) if pois[i]['kind'] == K_STATION and i != here)
+    for sd in range(1, 64):     # (a flight seed whose jump there is not intercepted)
+        if any(e.event and e.event[0] == 'arrive' for e in _fuel_fly(sy, stn, seed=sd)[1]):
+            break
+    else:
+        raise AssertionError('c: no station reached')
+    s0 = _SH.stank_of(_SH.CLASS_NAMES.index('CORSAIR'))
+    # a: the spend - on the longest jump from here that is not intercepted
+    for far in sorted((i for i in range(len(pois)) if i != here and pois[i]['kind'] != K_STATION),
+                      key=lambda i: -stop_point(sy, P, i)[1]):
+        st, evs, sf = _fuel_fly(sy, far)
+        if any(e.event and e.event[0] == 'arrive' for e in evs):
+            break
+    else:
+        raise AssertionError('a: no arrival')
+    cost = _SH.sub_cost(stop_point(sy, P, far)[1])
+    assert sf[-1] == s0 - cost, ('a', sf[-1], s0, cost)
+    assert all(sf[k] >= sf[k + 1] for k in range(len(sf) - 1)), 'a: the tank rose'
+    assert len(set(sf)) > 3, 'a: not spent along the way'
+    st, evs, sf = _fuel_fly(sy, far, red='nospend')
+    assert sf[-1] == s0, 'a red: the spend off still spent'
+    # b: the refusal
+    st, evs, sf = _fuel_fly(sy, far, sfuel=cost - 1)
+    assert evs[1].refuse == RF_NOSFUEL and NavView(st.nav).mode == NM_AREA, 'b: not refused'
+    assert sf[-1] == cost - 1
+    st, evs, sf = _fuel_fly(sy, far, sfuel=cost - 1, red='guard')
+    assert evs[1].refuse != RF_NOSFUEL, 'b red: refused with the guard off'
+    # c: the interim guard
+    st, evs, sf = _fuel_fly(sy, stn, sfuel=0, seed=sd)
+    assert any(e.event and e.event[0] == 'arrive' for e in evs), 'c: the station not reached'
+    assert sum(1 for e in evs if e.dry) == 1 and sf[-1] == 0, 'c: dry once, empty'
+    st, evs, sf = _fuel_fly(sy, stn, sfuel=1, seed=sd)
+    assert sum(1 for e in evs if e.dry) == 1 and sf[-1] == 0, 'c: a short tank runs dry once'
+    st, evs, sf = _fuel_fly(sy, stn, sfuel=0, red='noguard', seed=sd)
+    assert evs[1].refuse == RF_NOSFUEL, 'c red: the guard off still reached it'
+    # f: out of a run
+    st, evs, sf = _fuel_fly(sy, far, sfuel=0, run=False)
+    assert any(e.event and e.event[0] == 'arrive' for e in evs) and set(sf) == {0}, 'f'
+    # d, e: lanes and the stranded test, over galaxies
+    seen = set()
+    for gs in range(1, 400):
+        g = rrgal.galaxy(gs)
+        for to in g['nodes'][g['home']]['nb']:
+            for jf in (LANE_FUEL, 2 * LANE_FUEL):
+                r = rrgal.Run(gs, 'CORSAIR', 1, jfuel=jf)
+                r.step(0)
+                assert r.lane(to)
+                r.step(0)
+                nv = NavView(r.st.nav)
+                assert nv.mode == NM_LANE and nv.jfuel == jf - LANE_FUEL, "d: the lane's cost"
+                ev = None
+                for _ in range(400):
+                    _, ev = r.step(0)
+                    if ev.event and ev.event[0] == 'lanearrive':
+                        break
+                stocks = _SH.sys_stocks(system_bytes(r.sy), to == g['home'])
+                want = nv.jfuel < LANE_FUEL and not stocks
+                assert ev.strand == want == bool(NavView(r.st.nav).flags & NVF_STRAND), ('e', gs, to)
+                seen.add('strand' if want else 'stocks' if nv.jfuel < LANE_FUEL else 'fuel')
+            if {'strand', 'stocks', 'fuel'} <= seen:
+                break
+        if {'strand', 'stocks', 'fuel'} <= seen:
+            break
+    assert {'strand', 'stocks', 'fuel'} <= seen, ('e: a case never met', seen)
+    import rrnav as _M          # (rrgal's Run ticks THAT module, not __main__)
+    gl = vars(_M)
+    for red in (False, True):
+        keep = gl['LANE_FUEL']
+        if red:
+            gl['LANE_FUEL'] = 0         # red: the rule off - the lane taken
+        try:
+            r = rrgal.Run(0x2A17, 'CORSAIR', 1, jfuel=keep - 1)
+            r.step(0)
+            assert r.lane(r.g['nodes'][r.node]['nb'][0])
+            _, ev = r.step(0)
+            nv = NavView(r.st.nav)
+        finally:
+            gl['LANE_FUEL'] = keep
+        refused = ev.refuse == RF_NOJFUEL and nv.mode == NM_AREA and nv.llen == 0
+        assert refused != red, ('d', red)
+    # g: one stocking rule
+    k = 0
+    for seed in range(0, 65536, 997):
+        for poi in range(4):
+            for tier in range(8):
+                for model, fac in ((0, 0), (rrgal.M_REFINERY, 1), (0, _SH.STN_NUM['pirate'])):
+                    a_ = _SH.station_jstock(seed, poi, tier, model, fac)
+                    b_ = not _SH.station_rec(seed, poi, tier, model, fac)['svc'] & _SH.SVC_JFUEL
+                    assert a_ == b_, ('g', seed, poi, tier, model, fac)
+                    k += 1
+    assert k > 4096
 
 
 def launch_proofs(sy):

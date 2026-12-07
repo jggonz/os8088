@@ -419,7 +419,8 @@ def licence_lines(n, why, rec, fwhy=0):
                 L[2] = l2 + [("J", SLOT["LAB"])] + A("%d" % min(jumps, 999), SLOT["VAL"])
             else:
                 L[2] = A("RUN: ", SLOT["LAB"]) + A({SHIP.SS_KILLED: "KILLED", SHIP.SS_WON: "REGULUS",
-                                                     SHIP.SS_ABANDONED: "ABANDONED"}[st], SLOT["VAL"])
+                                                     SHIP.SS_ABANDONED: "ABANDONED",
+                                                     SHIP.SS_STRANDED: "STRANDED"}[st], SLOT["VAL"])
         L[3] = [(OWNI["COIN"], SLOT["COIN"] | SHA_OWN), (" ", 0)] + A("%d" % m["pts"], SLOT["VAL"])
     out = []
     for ln in L:

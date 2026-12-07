@@ -235,6 +235,7 @@ sc_frame:
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
 %include "rrscri.inc"
+%include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss

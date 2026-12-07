@@ -55,6 +55,56 @@ nv_poiname:
 nv_s_dg1:   db 'THIS GATE LEADS TO ', 0
 nv_s_dg2:   db ', A ', 0
 nv_s_dg3:   db ' S LANE. FLY THROUGH ITS RING TO ENTER IT.', 0
+nv_s_df0:   db ' YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.', 0
+nv_s_df1:   db ' IT TAKES ', 0
+nv_s_df2:   db ' JUMP FUEL OF YOUR ', 0
+nv_s_df3:   db '.', 0
+nv_s_df4:   db ' THE LAST LANE YOUR TANK HOLDS.', 0
+
+; nv_dfuel - a run's gate's page (F1, rrgal.gate_fuel_text): with the tanks
+; counting, the lane's jump fuel - refused, its cost of the tank, the LAST
+; LANE - appended at ES:DI (DI at the NUL after). Clobbers AX BX CX DX SI
+nv_dfuel:
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_FLAGS]
+    mov ah, [es:NV + NVB_JFUEL]
+    pop es
+    test al, NVF_FUEL
+    jz .x
+    mov si, nv_s_df0
+    cmp ah, NV_LANE_FUEL
+    jb .s
+    push ax
+    mov si, nv_s_df1
+    call nv_scat
+    mov ax, NV_LANE_FUEL
+    call .num
+    mov si, nv_s_df2
+    call nv_scat
+    pop ax
+    push ax
+    mov al, ah
+    xor ah, ah
+    call .num
+    mov si, nv_s_df3
+    call nv_scat
+    pop ax
+    cmp ah, 2 * NV_LANE_FUEL
+    jae .x
+    mov si, nv_s_df4
+.s:
+    jmp nv_scat
+.x:
+    ret
+.num:                           ; AX in decimal, appended
+    push di
+    mov di, nv_xd
+    call nv_sdec
+    mov byte [di], 0
+    pop di
+    mov si, nv_xd
+    jmp nv_scat
 
 ; nv_scat - DS:SI (NUL-ended) appended at ES:DI, its NUL too; DI on the NUL
 nv_scat:
@@ -137,6 +187,7 @@ nv_fdock:
     call nv_scat
     mov si, nv_s_dg3
     call nv_scat
+    call nv_dfuel               ; (F1) the lane's jump fuel
     inc di
     jmp short .opt
 .ia:
@@ -538,6 +589,44 @@ nv_mrow:
     jne .c
     mov byte [nv_link2], NVC_VAL
 .c:
+    mov es, [rr_ctx + RRC_STATE]    ; (F1, 17.12.1) A RUN'S: the place's
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; subspace COST in cells 10-11
+    jz .e                           ; (rrnav.place_cost), the row in the
+    mov bl, [nv_mrw]                ; warning ink when the tank is short of
+    cmp bl, [es:NV + NVB_HERE]      ; it and it is no station - a J there
+    je .e                           ; is refused (NO SUB FUEL)
+    call nv_mcost
+    push ax
+    aam                             ; AH tens, AL units
+    add ax, '00'
+    cmp ah, '0'
+    jne .t
+    mov ah, ' '
+.t:
+    xchg al, ah
+    mov word [nv_tb], ax
+    mov byte [nv_tb + 2], 0
+    push ds
+    pop es
+    mov si, nv_tb
+    mov cx, 2
+    mov dx, 10
+    call nv_gstr
+    pop ax
+    mov es, [rr_ctx + RRC_STATE]
+    cmp al, [es:NV + NVB_SFUEL]
+    jbe .e
+    mov bl, [nv_mrw]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    cmp byte [es:SYP + bx + 5], NVK_STATION
+    je .e
+    mov byte [nv_link2], NVC_HOT
+.e:
+    mov al, [nv_mrw]
     xor ah, ah
     mul byte [nv_mpt]
     add ax, [nv_ml0]
@@ -636,6 +725,46 @@ nv_minfo:
     mov ax, [si + LY_MAPL]
     mov word [nv_lpt], 8
     jmp nv_tline
+
+; nv_mcost - BL = a POI (DS = ours): AL = the subspace cost of a jump to it
+; from P (rrnav.place_cost: (run >> SUB_SH) + SUB_ADD, AH 0) - nv_stop on a
+; copy of the block, put back. Clobbers BX CX DX SI DI ES
+nv_mcost:
+    push ds
+    mov ax, ds
+    mov es, ax
+    mov ds, [rr_ctx + RRC_STATE]
+    push bx
+    mov si, NV
+    mov di, nv_mblk
+    mov cx, NVB_SIZE
+    cld
+    rep movsb
+    pop bx
+    mov ax, [NV + NVB_P]
+    mov [NV + NVB_P0], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NV + NVB_P0 + 2], ax
+    mov ax, [NV + NVB_P + 4]
+    mov [NV + NVB_P0 + 4], ax
+    xor bh, bh
+    call nv_stop
+    push word [NP_W2]
+    push ds
+    push es
+    pop ds
+    pop es
+    mov si, nv_mblk
+    mov di, NV
+    mov cx, NVB_SIZE
+    rep movsb
+    pop ax
+    mov cl, NV_SUB_SH
+    shr ax, cl
+    add al, NV_SUB_ADD
+    xor ah, ah
+    pop ds
+    ret
 
 ; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
 ; of km, CX = the jump's tenths of a second, DX = the risk in percent (the

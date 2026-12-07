@@ -143,6 +143,16 @@ nv_ring0:
 
 ; --- ENTER THE LANE (nav_tick step 7, AREA with a request) -------------------
 nv_t_lane0:
+    test byte [NV + NVB_FLAGS], NVF_FUEL    ; (F1, 18.20.1) a run's: the
+    jz .go                      ; lane's jump fuel at its entry - short of
+    sub byte [NV + NVB_JFUEL], NV_LANE_FUEL ; it the request REFUSED and
+    jae .go                     ; nothing else this tick
+    add byte [NV + NVB_JFUEL], NV_LANE_FUEL
+    mov byte [NV + NVB_LANE], 0FFh
+    mov byte [NV + NVB_LLEN], 0
+    mov byte [NP_RF], NVRF_NOJFUEL
+    jmp nv_t_sel
+.go:
     call nv_depart
     mov byte [NV + NVB_MODE], NM_LANE
     xor ax, ax
@@ -328,6 +338,7 @@ nv_larrive:
     jc .nr
     call nv_rebase
 .nr:
+    call nv_strand              ; (F1) STRANDED?
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
@@ -374,6 +385,28 @@ nv_larrive:
     mov byte [RN_LANE + RRLN_GEN], 0
     mov ax, FEVT_SYSREC             ; EVT_SYSREC: SHL's F9 writes the record
     jmp nv_ring0
+
+; nv_strand - THE STRANDED TEST at the arrival (rrnav.stranded, 18.20.1):
+; the tanks counting, the jump tank short of a lane, and no station of the
+; system arrived in stocking jump fuel (fu_sys; the home node's first
+; always): NVF_STRAND, by which SHL's next frame ends the run. Clobbers AX
+; BX CX DX SI
+nv_strand:
+    test byte [NV + NVB_FLAGS], NVF_FUEL
+    jz .x
+    cmp byte [NV + NVB_JFUEL], NV_LANE_FUEL
+    jae .x
+    xor dl, dl
+    mov al, [NV + NVB_LANE]
+    cmp al, [NV + NVB_HNODE]
+    jne .h
+    inc dx
+.h:
+    call fu_sys
+    jc .x
+    or byte [NV + NVB_FLAGS], NVF_STRAND
+.x:
+    ret
 
 ; =============================================================================
 ; THE COROUTINE (18.20): the destination's generation (rg_node, 341k-980k

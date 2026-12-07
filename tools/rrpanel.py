@@ -99,6 +99,18 @@ TS_JUMP = 12           # THE FUEL INSTRUMENTS (13.3.2, RR_ABI 50): the JUMP
                        # tank's pips - RRSX_JCAP cells, the first RRSX_JFUEL
                        # filled (RP_PIPF), the rest empty outlines (RP_PIPE)
 RP_PIPF, RP_PIPE = 0x7B, 0x7C   # a pip's cell codes (past 'z': no letter's)
+
+
+def pips_cells(jfuel, jcap, low, n=None):
+    """TS_JUMP's cells (13.3.2): jcap pips to the field's n cells, the first
+    jfuel filled; F1's RRFU_JLOW a '!' in the cell after the last pip
+    when the field has one (VID's vid_fstrip, .f3s)."""
+    n = JPIPS if n is None else n
+    c = min(jcap, n)
+    out = [RP_PIPF if k < jfuel else RP_PIPE for k in range(c)]
+    if low and c < n:
+        out.append(ord('!'))
+    return out
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
 # follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
 # and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the

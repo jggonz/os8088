@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 32          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 35          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -402,6 +402,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    refit sets the block's hull, shield, energy,
                         #    racks and flares from the ship record; putil
                         #    from the record's utilities; no tick rule changed
+                        # 35: FUEL (the fuel wave F1, REGULUS-SPEC 17.8.1,
+                        #    18.20.1): the NAV block's two tanks, their
+                        #    capacities and the jump's cost (6 bytes, 127);
+                        #    NAV's tick spends them in a run's flight
+                        #    (NVF_FUEL), refuses NO JUMP FUEL / NO SUB FUEL,
+                        #    sets NVF_STRAND; EVT_REFIT 12 bytes - the
+                        #    record's tanks too, at a launch after a REFUEL
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -3455,7 +3462,8 @@ EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
 EVT_UTIL = 10           # 1 byte (RR_SIMVER 31, REGULUS-SPEC 12.7.12): a utility
                         # slot's key (U 0, V 1) pressed - util_press, applied
                         # at the end of a tick as EVT_ROUTE (FLT's link)
-EVT_REFIT = 12          # 10 bytes (RR_SIMVER 32, REGULUS-SPEC 19.18.6): the
+EVT_REFIT = 12          # 12 bytes (RR_SIMVER 32, REGULUS-SPEC 19.18.6; 10 before
+                        # RR_SIMVER 35 added the two TANKS, db jump, db sub): the
                         # SHIP RECORD's values at a LAUNCH after STN changed
                         # it (RRSL_REFIT) - dw hull, shield, energy, db the
                         # two racks, the flares, putil - set as they are,
@@ -3544,10 +3552,14 @@ def apply_event(st, eid, data):
         apply_stat(st, data)
     elif eid == EVT_UTIL and len(data) == 1 and data[0] < 2:
         util_press(st, data[0])
-    elif eid == EVT_REFIT and len(data) == 10:
-        st.phull, st.pshield, st.penergy, a0, a1, st.pflare, st.putil = struct.unpack('<HHHBBBB', bytes(data))
+    elif eid == EVT_REFIT and len(data) == 12:
+        st.phull, st.pshield, st.penergy, a0, a1, st.pflare, st.putil, jf, sf = struct.unpack(
+            '<HHHBBBBBB', bytes(data))
         st.pammo = [a0, a1]
         st.utim = [0, 0]
+        o = nvb()               # (RR_SIMVER 35, F1) the record's TANKS, each
+        st.nav[o['JFUEL']] = min(jf, st.nav[o['JCAP']])     # at most its
+        st.nav[o['SFUEL']] = min(sf, st.nav[o['SCAP']])     # capacity
     elif eid == EVT_RELOAD and len(data) == 3:
         st.pammo = [data[0], data[1]]
         st.pflare = data[2]
@@ -5539,6 +5551,9 @@ def emit(outdir):
          'FSIM_NAV equ %d' % RRST_NAV,
          'FSIM_NVB equ %d' % nvb()['SIZE'],
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
+         'FNV_FLAGS equ %d' % nvb()['FLAGS'], 'FNV_JFUEL equ %d' % nvb()['JFUEL'],
+         'FNV_SFUEL equ %d' % nvb()['SFUEL'], 'FNV_JCAP equ %d' % nvb()['JCAP'],
+
          'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
          'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,
          'FEVT_LAUNCH equ %d' % EVT_LAUNCH, 'FEVT_REFIT equ %d' % EVT_REFIT,

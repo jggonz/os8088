@@ -152,8 +152,12 @@ class Map(T.Scr):
         self.mu.mem_write((T.MOD << 4) + self.cell[name], bytes([v]))
 
 
+FUEL = [None]           # (F1) a run's jump tank: the tanks counting, else None
+
+
 def state(scr, g, blk, path, run=True):
-    """The run's block in STATE at path[-1], having crossed path's lanes."""
+    """The run's block in STATE at path[-1], having crossed path's lanes;
+    FUEL[0] a jump tank - NAV's block with the tanks counting (F1)."""
     at = path[-1]
     b = bytearray(blk)
     b[K["RRRN_NODE"]] = at
@@ -167,6 +171,9 @@ def state(scr, g, blk, path, run=True):
     scr.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl])
     sy = G.generate(G.node_context(g, at))
     scr.poke(SYS, G.system_bytes(sy) + bytes(512 - len(G.system_bytes(sy))))
+    jf = FUEL[0]
+    scr.poke(NV + NVB["FLAGS"], [N.NVF_FUEL if jf is not None and run else 0])
+    scr.poke(NV + NVB["JFUEL"], [jf or 0])
     return sy
 
 
@@ -198,7 +205,7 @@ def mapcheck(scr, seeds, deep=True):
             scr.near("nv_gopen")
             got = scr.lines
             sel = G.gmap_start(g, at)
-            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel)
+            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel, FUEL[0])
                     + [G.gmap_foot()])
             n += 1
             gs = scr.peek("nv_gsel")
@@ -219,7 +226,7 @@ def mapcheck(scr, seeds, deep=True):
                         return bad, n
                 scr.poke1("nv_gsel", s)
                 scr.near("nv_ginfo")
-                w = G.node_info(g, vis, at, s)
+                w = G.node_info(g, vis, at, s, FUEL[0])
                 n += 1
                 if scr.lines != w:
                     bad.append("seed %04X at %d sel %d: %r != %r" % (seed, at, s, scr.lines, w))
@@ -287,7 +294,8 @@ def ring(scr, seeds):
                     while parts[k]:
                         k += 1
                     got = parts[k + 1].decode("latin-1")
-                    want = G.gate_dock_text(g, at, q["name"]) if run else N.IA_TEXT[N.IA_GATE]
+                    want = (G.gate_dock_text(g, at, q["name"], FUEL[0]) if run
+                            else N.IA_TEXT[N.IA_GATE])
                     n += 1
                     if title != q["name"].rstrip() or got != want:
                         bad.append("seed %04X node %d gate %s %s: the dock page %r %r (want "
@@ -297,8 +305,12 @@ def ring(scr, seeds):
     return bad, n
 
 
-def gates(scr, seeds):
-    """The expander's gates in a run, and out of one -> (what differs, n)"""
+STATS = {}
+
+
+def gates(scr, seeds, stats=STATS):
+    """The expander's gates in a run, and out of one -> (what differs, n);
+    (F1) and its stations' FUEL line, the home's first station's too"""
     bad, n = [], 0
     for seed in seeds:
         g, blk, _ = G.new_run(seed)
@@ -306,6 +318,17 @@ def gates(scr, seeds):
             for run in (True, False):
                 sy = state(scr, g, blk, [at], run)
                 for i, q in enumerate(sy["pois"]):
+                    if q["kind"] == N.K_STATION:    # (F1) a station's FUEL: its
+                        got = scr.entry(None, rrtextk.TK_POI, i)    # stock, the
+                        w = G.expand(sy, i, home=run and at == g["home"])  # home's
+                        n += 1                      # first always
+                        stats["stations"] = stats.get("stations", 0) + 1
+                        stats["jump"] = stats.get("jump", 0) + (b"JUMP + SUB" in w)
+                        if got is None or got[:len(w)] != w:
+                            bad.append("seed %04X node %d station %d %s: guest %r rrgal %r" % (
+                                seed, at, i, "run" if run else "no run", got and got[:len(w)], w))
+                            return bad, n
+                        continue
                     if q["kind"] != N.K_GATE:
                         continue
                     got = scr.entry(None, rrtextk.TK_POI, i)
@@ -359,7 +382,28 @@ def main():
           "node (gate_node), once a passage, and nothing out of a run or off a gate; the dock "
           "offer's page at a run's gate is gate_dock_text, out of a run 17.10's (%d cases)"
           % (len(seeds[:8]), rn), "REGULUS-SPEC 18.25: " + "; ".join(rb))
+    # FUEL (F1, 18.20.1): a run's tanks counting - the info lines' JUMP FUEL
+    # (the route's cost and what is held) and the gate's page's fuel
+    # sentence (refused, its cost, the LAST LANE), for tanks of 0, 15 and 40
+    for jf in (0, 15, 40):
+        FUEL[0] = jf
+        fb, fn = mapcheck(scr, seeds[:4])
+        rb2, rn2 = ring(scr, seeds[:3])
+        check(not fb and not rb2, "fuel %d: the galaxy map's lines (route_fuel) and every gate's "
+              "page (gate_fuel_text) equal rrgal, %d + %d cases" % (jf, fn, rn2),
+              "; ".join((fb + rb2)[:2]))
+    keep = G.node_info              # RED ARM (fuel): a reference that forgets
+    G.node_info = lambda g_, v_, a_, s_, jf=None: keep(g_, v_, a_, s_)    # the
+    try:                            # fuel must part from the module
+        fb, _ = mapcheck(scr, seeds[:1])
+    finally:
+        G.node_info = keep
+    check(fb, "RED ARM: with a tank of 40 a reference with no JUMP FUEL parts from the map",
+          "if not, the fuel lines compare nothing")
+    FUEL[0] = None
     xb, xn = gates(scr, seeds[:6])
+    check(STATS.get("stations", 0) > 50 and 0 < STATS.get("jump", 0) < STATS["stations"],
+          "(F1) the expander's stations' FUEL line equals rrgal: %r - both stocks seen" % STATS)
     check(not xb, "the expander's gates in a run: DEST the far node and SECS the lane's "
           "transit, and the defaults out of a run - %d entries equal rrgal.expand" % xn,
           "REGULUS-SPEC 18.19: " + "; ".join(xb))

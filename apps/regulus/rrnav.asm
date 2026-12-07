@@ -226,15 +226,60 @@ nv_reinit:
     mov [NV + NVB_P + 4], ax
     mov [NV + NVB_P0 + 4], ax
     mov [NV + NVB_PS + 4], ax
+    call nv_tanks               ; (F1) a run's: the tanks count
     mov al, 0FFh                ; (a local POI: nothing pinned)
     call nv_bstart
     call nv_bfinish
+    ret
+
+; nv_tanks - A RUN'S FLIGHT (RRSNF_RUN, the block's 'RN'; rrnav.fuel_set, the
+; fuel wave F1, REGULUS-SPEC 17.8.1): the tanks COUNT (NVF_FUEL), their
+; capacities the class's (nv_ftank: rrship.jtank_of / stank_of, CROWNS
+; level 0), the fuel the SHIP RECORD's when it is set and of this class
+; (each at most its capacity), else full - and the run's home node (the
+; STRANDED test's). Out of a run the tanks stay 0 and nothing counts.
+; DS = STATE, ES = ours. Clobbers AX BX DX
+nv_tanks:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    cmp word [RN + RRRN_MAGIC], 'RN'
+    jne .x
+    mov bl, [RRST_SCEN + RRSN_PLAYER]
+    cmp bl, NV_NCLASS
+    jb .c
+    mov bl, 2                   ; (past the classes: CORSAIR, as FLT)
+.c:
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:nv_ftank + bx]  ; AL = the jump tank, AH = the subspace's
+    mov [NV + NVB_JCAP], ax     ; (and NVB_SCAP)
+    shr bx, 1
+    cmp byte [RN + RRRN_SHIP + RRSH_SET], 1
+    jne .f
+    cmp bl, [RN + RRRN_SHIP + RRSH_CLASS]
+    jne .f
+    mov dl, [RN + RRRN_SHIP + RRSH_JFUEL]
+    cmp dl, al
+    jae .j
+    mov al, dl
+.j:
+    mov dl, [RN + RRRN_SHIP + RRSH_SFUEL]
+    cmp dl, ah
+    jae .f
+    mov ah, dl
+.f:
+    mov [NV + NVB_JFUEL], ax    ; (and NVB_SFUEL)
+    mov al, [RN + RRRN_GAL + 1] ; the home node
+    mov [NV + NVB_HNODE], al
+    or byte [NV + NVB_FLAGS], NVF_FUEL
+.x:
     ret
 
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
 %include "rrgalg.inc"              ; the galaxy and NEW RUN (18.17, Wave G4)
 %include "rrlane.inc"              ; the lane and the arrival (18.20, Wave G6)
+%include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1634,6 +1679,8 @@ nv_t_area:
     cmp bl, [NV + NVB_HERE]
     je .rf
     call nv_engage
+    mov al, NVRF_NOSFUEL        ; (F1: past the tank, not to a station)
+    jc .rf
     and byte [NV + NVB_FLAGS], ~NVF_OFFER & 0FFh
     jmp nv_t_sel
 .rf:
@@ -1808,7 +1855,26 @@ nv_engage:
     mov ax, [NV + NVB_P + 4]
     mov [NV + NVB_P0 + 4], ax
     xor bh, bh
+    push bx
     call nv_stop
+    pop bx
+    test byte [NV + NVB_FLAGS], NVF_FUEL    ; THE FUEL RULE (F1, rrnav
+    jz .go                      ; sub_engage): the jump's cost, (run >>
+    mov ax, [NP_W2]             ; SUB_SH) + SUB_ADD; short of it REFUSED
+    mov cl, NV_SUB_SH           ; (CF = 1: dest, P0, Ps and jn as written)
+    shr ax, cl                  ; - except to a STATION, the interim guard
+    add al, NV_SUB_ADD          ; until F2's roll (plan 12.8, Q-F5)
+    mov ah, [NV + NVB_SFUEL]
+    cmp ah, al
+    jae .ok
+    call nv_poi
+    cmp byte [si + 5], NVK_STATION
+    je .ok
+    stc
+    ret
+.ok:
+    mov [NV + NVB_SCOST], ax    ; (and NVB_S0: the tank at the J)
+.go:
     mov word [NV + NVB_JT], 0
     mov byte [NV + NVB_MODE], NM_SPOOL
     and byte [NV + NVB_FLAGS], ~NVF_LONG & 0FFh
@@ -1825,6 +1891,7 @@ nv_engage:
 .tm:
     mov [NV + NVB_TIMER], ax
 .x:
+    clc
     ret
 
 ; nv_jammer - rrsim jammer_on (RR_SIMVER 31, REGULUS-SPEC 12.7.13): CF = 1
@@ -2056,7 +2123,9 @@ nv_t_jump:
     call nv_jpos
     mov ax, [NV + NVB_JT]
     cmp ax, [NV + NVB_JN]
-    jb .dp
+    jb .sp
+    mov al, [NV + NVB_SCOST]    ; (F1) the tank: all of the jump's cost
+    call nv_spend
     mov ax, [NV + NVB_PS]       ; ARRIVAL: exactly the stop point
     mov [NV + NVB_P], ax
     mov ax, [NV + NVB_PS + 2]
@@ -2121,6 +2190,19 @@ nv_t_jump:
 .la:
     mov word [FS_lrange], NV_LRANGE0
     jmp nv_dropout
+.sp:
+    mov dl, [NV + NVB_SCOST]    ; (F1, rrnav sub_spend) the tank: the cost
+    xor dh, dh                  ; spent so far, (scost x (f >> 1)) >> 15
+    mov ax, [NP_W1]
+    mul dx
+    shl ax, 1
+    rcl dx, 1
+    mov al, dl
+    call nv_spend
+    jnc .sd
+    call nv_sdry                ; the tank ran dry: F2's hook
+.sd:
+    mov ax, [NV + NVB_JT]
 .dp:                            ; a DECISION POINT: every SEG_TICKS, never
     test al, NV_SEG_TICKS - 1   ; in the last DROP_LOCK
     jnz .x
@@ -2234,6 +2316,152 @@ nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
     mov byte [es:nv_req], RRMO_SYSTEM
     jmp nv_t_sel
 
+; nv_spend - AL = the fuel a jump has spent so far (rrnav sub_spend): with
+; the tanks counting the subspace tank = s0 - AL, at least 0; CF = 1 when it
+; is empty now and was not before - or the jump's first tick began on an
+; empty one: F2's hook's condition (the caller's to take). Clobbers AX
+nv_spend:
+    test byte [NV + NVB_FLAGS], NVF_FUEL
+    jz .x                       ; (CF = 0)
+    mov ah, [NV + NVB_S0]
+    sub ah, al
+    jae .p
+    xor ah, ah
+.p:
+    mov al, ah
+    xchg al, [NV + NVB_SFUEL]   ; AL = the tank before
+    or ah, ah
+    jnz .n
+    or al, al
+    jnz .y
+    cmp word [NV + NVB_JT], 1
+    jne .n
+.y:
+    stc
+    ret
+.n:
+    clc
+.x:
+    ret
+
+; nv_sdry - F2'S HOOK, THE ONE PLACE the subspace roll will be made (rrnav
+; sub_dry; the weapons plan 12.2: DRIFT, DISTRESS, the GAS CLOUD on NAV's
+; own draw): the tank ran dry in the middle of a jump. F1's interim rule:
+; only a jump to a STATION gets here (nv_engage) and it goes on to it - the
+; note SUB FUEL EMPTY, no draw, no state
+nv_sdry:
+    mov byte [NP_RF], NVRF_SDRY
+    ret
+
+; nv_fuel - THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2; rrnav.fuel_inst):
+; a run's flight (NVF_FUEL) writes its tanks over FLT's full ones - the
+; jump tank in LANES held and of capacity (RRSX_JFUEL, RRSX_JCAP), the
+; subspace tank as 0..255 (RRSX_SFUEL) and the LOW states (RRSX_FUELF):
+; RRFU_JLOW one lane or none held, RRFU_SLOW the tank short of the
+; selected jump in an AREA (nv_fcost, remembered). DS = STATE, ES = ours.
+; Keeps ES; clobbers AX BX CX DX SI DI
+nv_fuel:
+    test byte [NV + NVB_FLAGS], NVF_FUEL
+    jz .x
+    xor bl, bl                  ; BL = RRFU_*
+    cmp byte [NV + NVB_MODE], NM_AREA
+    jne .s
+    mov ah, [NV + NVB_SEL]
+    cmp ah, 0FFh
+    je .s
+    cmp ah, [NV + NVB_HERE]
+    je .s
+    push bx
+    call nv_fcost
+    pop bx
+    cmp al, [NV + NVB_SFUEL]
+    jbe .s
+    or bl, RRFU_SLOW
+.s:
+    mov al, [NV + NVB_JFUEL]
+    cmp al, 2 * NV_LANE_FUEL
+    jae .j
+    or bl, RRFU_JLOW
+.j:
+    xor ah, ah
+    mov cl, NV_LANE_FUEL
+    div cl
+    mov bh, al                  ; lanes held
+    mov al, [NV + NVB_JCAP]
+    xor ah, ah
+    div cl
+    mov ah, al                  ; ...of the tank's
+    mov al, bh
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov [es:RRSX + RRSX_JFUEL], ax  ; (and RRSX_JCAP)
+    xor ax, ax
+    mov cl, [NV + NVB_SCAP]
+    or cl, cl
+    jz .b
+    mov al, [NV + NVB_SFUEL]
+    mov dl, 255
+    mul dl
+    div cl
+.b:
+    mov ah, bl
+    mov [es:RRSX + RRSX_SFUEL], ax  ; (and RRSX_FUELF)
+    pop es
+.x:
+    ret
+
+; nv_fcost - AH = a POI (not here): AL = the subspace cost of a jump to it
+; from P (rrnav.place_cost) - nv_stop on the block's P0, its Ps and jn put
+; back (a frame moves no block byte); remembered for the POI and P
+nv_fcost:
+    cld
+    inc ah                      ; (the key: the POI + 1, then P)
+    cmp ah, [es:nv_fkey]
+    jne .new
+    mov si, NV + NVB_P
+    mov di, nv_fkey + 1
+    mov cx, 3
+    repe cmpsw
+    jne .new
+    mov al, [es:nv_fcst]
+    ret
+.new:
+    mov [es:nv_fkey], ah
+    mov si, NV + NVB_P
+    mov di, nv_fkey + 1
+    mov cx, 3
+    rep movsw
+    mov si, NV + NVB_P0         ; P0 and Ps aside (12 bytes), and jn
+    mov di, nv_fsave
+    mov cx, 6
+    rep movsw
+    push word [NV + NVB_JN]
+    mov ax, [NV + NVB_P]
+    mov [NV + NVB_P0], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NV + NVB_P0 + 2], ax
+    mov ax, [NV + NVB_P + 4]
+    mov [NV + NVB_P0 + 4], ax
+    mov bl, [es:nv_fkey]
+    dec bl
+    xor bh, bh
+    call nv_stop
+    pop word [NV + NVB_JN]
+    xor bx, bx
+.r:
+    mov ax, [es:nv_fsave + bx]
+    mov [NV + NVB_P0 + bx], ax
+    inc bx
+    inc bx
+    cmp bx, 12
+    jb .r
+    mov ax, [NP_W2]
+    mov cl, NV_SUB_SH
+    shr ax, cl
+    add al, NV_SUB_ADD
+    mov [es:nv_fcst], al
+    ret
+
 ; nv_draw - the simulation's generator (rrsim draw): AL = the draw. Keeps
 ; all but AX, DX
 nv_draw:
@@ -2299,6 +2527,7 @@ nv_frame:
     call nv_enter               ; stands between the tick's slices)
     call nv_fgeom
     call nv_gauge
+    call nv_fuel                ; (F1) the tanks over FLT's
     call nv_flane
     call nv_note
     mov ds, [NP_OWN]
@@ -2312,6 +2541,7 @@ nv_frame:
     call nv_enter
     call nv_fgeom
     call nv_gauge               ; the drive on the shared gauge (13.3.1)
+    call nv_fuel                ; (F1) the tanks over FLT's (13.3.2)
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
     call nv_fsys
@@ -4022,5 +4252,8 @@ NVUM_OK     equ 12                  ; nv_unit's memory (N8): an entry is the
 NVUM_SIZE   equ 14                  ; vector in, its unit vector, a valid byte
 nv_um       equ nv_vtan + 2         ; 2 entries
 nv_umnx     equ nv_um + 2 * NVUM_SIZE   ; dw the next to replace (0, NVUM_SIZE)
-NV_BSS      equ nv_umnx + 2 - rr_image_end
+nv_fkey     equ nv_umnx + 2         ; 7 db (F1) nv_fcost's key: the POI + 1, P
+nv_fcst     equ nv_fkey + 7         ; db ...its cost
+nv_fsave    equ nv_fcst + 1         ; 12 db ...P0 and Ps aside
+NV_BSS      equ nv_fsave + 12 - rr_image_end
     RR_MODULE_END NV_BSS

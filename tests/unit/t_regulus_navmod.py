@@ -152,7 +152,7 @@ def first_diff(a, b):
                 None if len(a) == len(b) else min(len(a), len(b)))
 
 
-def start(img, adapter, seed):
+def start(img, adapter, seed, fuel=None):
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"]
@@ -161,6 +161,8 @@ def start(img, adapter, seed):
     h.call(K["RRV_INIT"])
     h.call(K["RRV_M_TICK"], 0)
     ref = N.new_flight(SY, seed=seed)
+    if fuel is not None:                # (F1) a run's tanks: they COUNT
+        N.fuel_set(ref, 2, fuel[0], fuel[1])
     put_sim(h, ref)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"]
@@ -198,6 +200,12 @@ def frame(h, ref, g, stats):
         if N.NavView(ref.nav).mode == N.NM_DROP:
             stats["drop frames"] = stats.get("drop frames", 0) + 1
     bad = []
+    if N.NavView(ref.nav).flags & N.NVF_FUEL:   # (F1) the fuel instruments
+        fi = tuple(sc[K["RRSX"] + K["RRSX_JFUEL"]:K["RRSX"] + K["RRSX_JFUEL"] + 4])
+        if fi != N.fuel_inst(ref, SY):
+            bad.append("fuel instruments %r, rrnav %r" % (fi, N.fuel_inst(ref, SY)))
+        stats["fuel frames"] = stats.get("fuel frames", 0) + 1
+        stats["slow frames"] = stats.get("slow frames", 0) + (fi[3] >> 1 & 1)
     if exp["bd"] is not None:
         stats["backdrops"] += 1
         for off, b in exp["bd"].items():
@@ -246,12 +254,13 @@ class Part(Exception):
     """The guest and the reference parted: (tick, what)."""
 
 
-def session(img, adapter, seed, ticks, stats):
+def session(img, adapter, seed, ticks, stats, fuel=None):
     """A fuzzed session, then a directed tail (Tab to a planet and a
     station, J, the arrival uninterrupted) -> None, or (tick, what
-    differed)."""
+    differed). `fuel`: (jump, subspace) - the tanks counting (F1), so the
+    jumps spend, are refused past the tank and reach a station dry."""
     rnd = random.Random(seed)
-    h, ref = start(img, adapter, seed)
+    h, ref = start(img, adapter, seed, fuel)
     g = N.guest_geom(GEO[adapter][0])
     box = {"tick": 0}
 
@@ -280,6 +289,9 @@ def session(img, adapter, seed, ticks, stats):
                                           nvr.mode, nvg.sel, nvr.sel))
             if ev.event:
                 stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+            if ev.refuse in (N.RF_NOSFUEL, N.RF_SDRY):
+                k = "refused" if ev.refuse == N.RF_NOSFUEL else "dry"
+                stats[k] = stats.get(k, 0) + 1
             S.tick(gst, w)
             S.tick(ref, out)
             put_sim(h, gst)
@@ -353,6 +365,25 @@ def session(img, adapter, seed, ticks, stats):
             step(0, 8)
             n += 8
         step(0, 40)
+        if fuel is not None:            # (F1) the station's guard: a tank of
+            for dest in (5, 3):         # 1 unit to the REFINERY (or HIGHDOCK),
+                step(0, N.CHARGE_T)     # which runs dry on the way and arrives
+                if nv().here == dest or nv().mode != N.NM_AREA:
+                    continue
+                for o in (ref.nav, None):
+                    if o is None:
+                        gst = get_sim(h)
+                        o = gst.nav
+                    v = N.NavView(o)
+                    v.sel, v.sfuel = dest, 1
+                    if o is not ref.nav:
+                        put_sim(h, gst)
+                step(0x2000, 1)
+                n = 0
+                while n < 1600 and not (nv().mode == N.NM_AREA and n > 8):
+                    step(0, 8)
+                    n += 8
+                step(0, 40)
     except Part as e:
         return e.args
     return None
@@ -379,6 +410,30 @@ def main():
               "a fuzz that never reached it compared less than it says")
     check(stats["markers"] > 1000 and stats["jump frames"] > 100,
           "the frames compared markers and jumps (%r)" % stats)
+    # FUEL (F1, 17.8.1): the tanks counting - the CORSAIR's, nearly dry, so
+    # the J is refused past the tank, a jump to a station is let through and
+    # runs dry (sub_dry's note), the fuel instruments and the SLOW state
+    fs = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    for adapter in GEO:
+        r = session(img, adapter, 3, TICKS, fs, fuel=(20, 7))
+        check(r is None, "%s, fuel: %d ticks with the tanks counting equal rrnav "
+              "(spend, NO SUB FUEL, the station's guard, the instruments)" % (adapter, TICKS),
+              "REGULUS-SPEC 17.8.1: parted at tick %s: %s" % r if r else "")
+    for k in ("refused", "dry", "arrive"):
+        check(fs.get(k, 0) > 0, "the fuel sessions saw %r (%r)" % (k, fs),
+              "a fuel session that never reached it compared less than it says")
+    check(fs.get("fuel frames", 0) > 1000 and fs.get("slow frames", 0) > 0,
+          "the fuel frames compared the instruments, SLOW among them (%r)" % fs)
+    # RED ARM (fuel): the reference with the guard gone (every J taken) must
+    # part from the module
+    keep = N.sub_engage
+    N.sub_engage = lambda nv_, p, run_: True
+    try:
+        r = session(img, "cga", 3, TICKS, dict(fs), fuel=(20, 7))
+    finally:
+        N.sub_engage = keep
+    check(r is not None, "RED ARM: a reference with no fuel refusal PARTS from the module",
+          "if not, the fuel session compares nothing")
     # RED ARM: nv_cosq's words past the first off by 40 - the session must part
     cos = b"".join(struct.pack("<H", v) for v in N.COS_Q)
     at = img.find(cos)

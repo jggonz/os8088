@@ -434,22 +434,57 @@ CLASS_MAX = 16                  # META's `unlocked` is a WORD, a bit a class (ei
                                 # player classes in Phase 4a, room to grow: the
                                 # owner, 2026-12-07; H1)
 WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
-# THE TANKS (the weapons plan 12.2, PROPOSED - balanced later; the fuel wave
-# F1 builds the rules). Units by class, in CLASSES' order. The cockpit's fuel
-# instruments (REGULUS-SPEC 13.3.2, RR_ABI 50) show them until F1: FLT's
-# FRAME writes FULL tanks of these (RRSX_JFUEL = RRSX_JCAP = jcap_lanes)
-LANE_FUEL = 10          # jump fuel a lane costs
-JTANK = (30, 30, 40, 40, 60, 80, 50, 50)    # the jump tank (`jtank`)
-STANK = (40, 30, 40, 40, 60, 80, 60, 50)    # the subspace tank (`stank`)
+# THE TANKS AND FUEL (the weapons plan 12.2, the owner's design; built by
+# the fuel wave F1, REGULUS-SPEC 13.3.2, 17.8.1, 18.20.1): TWO fuels in two
+# tanks, no hold space, no mass ("weight is cargo only"). EVERY FUEL NUMBER
+# IS IN THIS ONE TABLE - first passes, the owner's to tune (12.1): the
+# station's prices and stocking odds (STN_NUM below) are read from it.
+FUEL = dict(
+    lane=10,            # JUMP fuel a lane costs, charged at the lane's entry
+    # the tanks by class, in CLASSES' order (`jtank`, `stank`): WREN, KITE,
+    # CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE
+    jtank=(30, 30, 40, 40, 60, 80, 50, 50),
+    stank=(40, 30, 40, 40, 60, 80, 60, 50),
+    jcrown=10,          # the CROWNS upgrade (12.4): +10 jump fuel (a lane) a level...
+    jlevels=4,          # ...four levels (the meta-store phase; level 0 today)
+    scrown=0,           # subspace capacity a CROWNS level (a candidate, 12.4: 0 now)
+    # a SUBSPACE jump costs (run_su >> sub_sh) + sub_add units (run: the
+    # line's length to its stop point, 17.8): ~16 across a system, 1-3 a hop
+    sub_sh=11, sub_add=1,
+    price_j=5, price_s=2,   # CR a unit at a station (jump only where stocked)
+    # a station stocks JUMP fuel if its draw is under this, by danger tier
+    # (88%, 69%, 50%, 31%); the home's first station and a REFINERY always,
+    # a pirate's never (STN_NUM's `pirate`). Every station sells subspace
+    jstock=(224, 224, 176, 176, 128, 128, 80, 80),
+)
+LANE_FUEL = FUEL['lane']    # (the names the code has used since A0)
+JTANK = FUEL['jtank']
+STANK = FUEL['stank']
 for _k, _c in enumerate(CLASSES):    # (the class's own fields too: REFUEL's, 19.18)
     _c['jtank'], _c['stank'] = JTANK[_k], STANK[_k]
-JTANK_CROWN = 10        # the CROWNS upgrade: one lane a level (12.4)...
-JTANK_LEVELS = 4        # ...four levels
+JTANK_CROWN = FUEL['jcrown']
+JTANK_LEVELS = FUEL['jlevels']
+
+
+def jtank_of(k, level=0):
+    """Class k's JUMP tank in units at a CROWNS upgrade level (12.4; 0 today)."""
+    return min(255, JTANK[k] + level * JTANK_CROWN)
+
+
+def stank_of(k, level=0):
+    """Class k's SUBSPACE tank in units at a CROWNS level (0 today)."""
+    return min(255, STANK[k] + level * FUEL['scrown'])
+
+
+def sub_cost(run):
+    """A subspace jump's fuel for a line of `run` su (17.8's stop point),
+    at most 255."""
+    return min(255, (run >> FUEL['sub_sh']) + FUEL['sub_add'])
 
 
 def jcap_lanes(k, level=0):
     """Class k's jump tank in LANES (the cockpit's pips) at an upgrade level."""
-    return (JTANK[k] + level * JTANK_CROWN) // LANE_FUEL
+    return jtank_of(k, level) // LANE_FUEL
 
 
 JPIPS_MAX = max(jcap_lanes(k, JTANK_LEVELS) for k in range(len(JTANK)))   # 12: ATLAS's
@@ -920,18 +955,26 @@ def run_ship(run):
 
 
 def refit_data(st, sh):
-    """EVT_REFIT's ten bytes (RR_SIMVER 31, REGULUS-SPEC 19.18.6): the ship
+    """EVT_REFIT's twelve bytes (RR_SIMVER 31, REGULUS-SPEC 19.18.6): the ship
     record's values applied to a block whose stat is already the derived
     one - each the least of the record's and the block's maximum (fl_shipin's
     rule), the hull at least 1: dw hull, shield, energy; db the two racks
     (a mount on energy: 0), the flares, and `putil` of the record's
-    utilities (RR_SIMVER 32: the two cooldowns `utim` cleared)."""
+    utilities (RR_SIMVER 32: the two cooldowns `utim` cleared); then (RR_SIMVER
+    35, F1) the record's two TANKS, db jump, db subspace - twelve bytes, the
+    replay clamping each to the NAV block's capacity."""
     ps = st.pstat
     hull = max(1, min(sh['hull'], ps.hull_max))
-    return struct.pack('<HHHBBBB', hull, min(sh['shield'], ps.shield_max),
+    o = S.nvb()                         # the tanks as STN's LEAVE leaves NAV's
+    nav = getattr(st, 'nav', None) or bytes(o['SIZE'])  # block: the record's, at
+    jf, sf = nav[o['JFUEL']], nav[o['SFUEL']]           # most the capacities,
+    if nav[o['FLAGS']] & 64:            # with the tanks counting (NVF_FUEL), else
+        jf = min(sh.get('jfuel', 0), nav[o['JCAP']])    # the block's as they are
+        sf = min(sh.get('sfuel', 0), nav[o['JCAP'] + 1])
+    return struct.pack('<HHHBBBBBB', hull, min(sh['shield'], ps.shield_max),
                        min(sh['energy'], ps.energy_max), min(sh['ammo'][0], ps.w[0].ammo),
                        min(sh['ammo'][1], ps.w[1].ammo), min(sh['flares'], ps.flares),
-                       ship_putil(sh))
+                       ship_putil(sh), jf, sf)
 
 
 def launch_refit(st, run):
@@ -1176,13 +1219,16 @@ SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
 RUN_SAVED = 260                 # the RUN block's saved part (228 before RR_ABI 53)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
-SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED')
-# THE TWO END STATES TO COME (plan 12.2; wave F1 writes STRANDED, F2
-# ADRIFT): the contract's numbers, refused by the fence until their wave
+# THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
+# for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
+# by the fence until its wave
 SS_STRANDED, SS_ADRIFT = 6, 7
+SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED')
+SS_LAST = SS_STRANDED           # the fence's highest state (ADRIFT: F2)
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
+RUNF_STRANDED = 16             # (F1) the run ended STRANDED: no jump fuel (18.20.1)
 LOOT_N, LOOT_SIZE = 16, 4       # run_loot: (db node, db item, db count, db flags)
 LF_LIVE, LF_POD = 1, 2
 LF_HERE = 4             # the pod is in the area the ship is in (H6 keeps it:
@@ -1251,7 +1297,7 @@ def load_slot(b, n):
     if b[:4] != SL_MAGIC:
         return SW_BAD, None
     ver, slot, state, _fl, size = struct.unpack_from('<BBBBH', b, 4)
-    if ver != SL_VER or slot != n or size != SL_SIZE or not SS_LIVE <= state <= SS_ABANDONED:
+    if ver != SL_VER or slot != n or size != SL_SIZE or not SS_LIVE <= state <= SS_LAST:
         return SW_BAD, None
     if struct.unpack_from('<H', b, SL_SUM)[0] != rol_sum(b, SL_SUM):
         return SW_BAD, None
@@ -1425,10 +1471,11 @@ def run_end(rec, how):
     into the slot's META (rrgal.meta_award: today's rule), counted, the
     state set. An abandoned run pays as a death (H-S4). -> a slot record."""
     G = _G()
-    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED)
+    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED, SS_STRANDED)
     b = bytearray(rec['run'])
     fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
-    fl = (fl & ~RUNF_ALIVE) | (RUNF_REGULUS if how == SS_WON else 0)
+    fl = ((fl & ~RUNF_ALIVE) | (RUNF_REGULUS if how == SS_WON else 0)
+          | (RUNF_STRANDED if how == SS_STRANDED else 0))
     struct.pack_into('<H', b, run3_at('run_flags'), fl)
     old = G.use_run(3)
     try:
@@ -1440,7 +1487,8 @@ def run_end(rec, how):
     jumps, = struct.unpack_from('<H', b, run3_at('run_jumps'))
     m['pts'] = min(0xFFFF, m['pts'] + a)
     m['runs'] = min(0xFFFF, m['runs'] + 1)
-    key = {SS_KILLED: 'deaths', SS_WON: 'wins', SS_ABANDONED: 'abandons'}[how]
+    key = {SS_KILLED: 'deaths', SS_WON: 'wins', SS_ABANDONED: 'abandons',
+           SS_STRANDED: 'deaths'}[how]      # (STRANDED pays as a death: 12.2)
     m[key] = min(0xFFFF, m[key] + 1)
     m['best_sys'] = max(m['best_sys'], bin(vis).count('1'))
     m['best_jumps'] = max(m['best_jumps'], jumps)
@@ -1472,7 +1520,8 @@ def box_lines(n, why, rec, fwhy=0):
         third = 'JUMPS %d  %s' % (jumps, CLASS_NAMES[sh['cls']])
     else:
         line = 'NEW PILOT' if st == SS_FRESH else 'LAST RUN: ' + {
-            SS_KILLED: 'KILLED', SS_WON: 'REGULUS', SS_ABANDONED: 'ABANDONED'}[st]
+            SS_KILLED: 'KILLED', SS_WON: 'REGULUS', SS_ABANDONED: 'ABANDONED',
+            SS_STRANDED: 'STRANDED'}[st]
         third = 'SHIPS %d/%d' % (bin(m['unlocked'] & ((1 << CLASS_N) - 1)).count('1'), CLASS_N)
     return [head, line, third, cur]
 
@@ -1983,12 +2032,8 @@ STN_NUM = dict(
     repair_hull=REPAIR_HULL_CR,     # CR a hull point (SHIPS-PLAN Q4), at the level
     repair_cell=REPAIR_CELL_CR,     # CR a breached section (Q4), at the level
     flare=30,                       # CR a flare (proposed: REARM fills them)
-    jfuel=5, sfuel=2,               # CR a unit of jump / subspace fuel (WEAPONS-PLAN 12.2)
-    # a station stocks JUMP fuel if its draw is under this, by danger tier
-    # (12.2's table: 88%, 69%, 50%, 31%); the home system's first station,
-    # a REFINERY always; a pirate's (faction `pirate`) never. Subspace fuel
-    # every station sells (12.2)
-    jstock=(224, 224, 176, 176, 128, 128, 80, 80),
+    jfuel=FUEL['price_j'], sfuel=FUEL['price_s'],   # CR a unit (FUEL, the one table)
+    jstock=FUEL['jstock'],          # the stocking odds by tier (FUEL)
     # a service OFFERED if its draw is under this (/256): proposed, so that
     # most stations repair and trade, fewer rearm, fewer still outfit
     odds_repair=240, odds_rearm=208, odds_outfit=160, odds_market=224,
@@ -2097,6 +2142,37 @@ def sys_station(sysb, spoi, node, home):
     nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
     name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
     return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name)
+
+
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
+    """Does the station at POI `poi` stock JUMP fuel (station_rec's fifth
+    draw, its rule alone - the guest's fu_stock, shared by NAV and SCR,
+    REGULUS-SPEC 18.20.1)? Four draws skipped, the fifth under the tier's
+    odds or a REFINERY; never a pirate's; the home's first station always."""
+    import rrgal as G_
+    if home:
+        return True
+    sd = G_.mix(seed & 0xFFFF, poi)
+    for _ in range(5):
+        sd, d = _lcg(sd)
+    return (d < FUEL['jstock'][min(tier, TIER_MAX)] or model == G_.M_REFINERY) \
+        and faction != STN_NUM['pirate']
+
+
+def sys_stocks(sysb, home=False):
+    """Does any station of this SYSTEM RECORD (rrnav system_bytes) stock jump
+    fuel? `home`: the record is the run's home node's (its first station
+    always stocks). The STRANDED test's other half (18.20.1)."""
+    import rrnav as N
+    npoi = sysb[3]
+    seed = struct.unpack_from('<H', sysb, 10)[0]
+    tier = sysb[13]
+    st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
+    for p in st_:
+        q = 16 + 16 * p
+        if station_jstock(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0]):
+            return True
+    return False
 
 
 def with_link(st, svc):

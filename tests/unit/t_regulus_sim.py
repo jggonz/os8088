@@ -53,6 +53,8 @@ NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+)-s(\d+)(-passive)?\.rrc$"
 #   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
 GENNAME = re.compile(r"^gen-([0-9a-f]{4})-s(\d+)\.rrc$")
+FUELNAME = re.compile(r"^fuel-([0-9a-f]{4})-s(\d+)\.rrc$")    # (F1) a RUN's fuel:
+# a lane spent, STRANDED, NO SUB FUEL, a station reached dry, NO JUMP FUEL
 LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
 #   three lanes (REGULUS-SPEC 18.20, G6): rrgal.run_lanes's recording
 SYS_TICKS = 5000
@@ -103,6 +105,10 @@ def regenerate(path):
     if m:
         import rrgal
         return rrgal.record_session(int(m.group(1), 16), int(m.group(2)))[0]
+    m = FUELNAME.match(os.path.basename(path))
+    if m:
+        import rrgal
+        return rrgal.run_fuel(int(m.group(1), 16), int(m.group(2)))[0].record()
     m = LANENAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -159,6 +165,30 @@ def main():
     check(any(LANENAME.match(os.path.basename(p)) for p in RECS),
           "a lane-* recording (a RUN through three lanes, 18.20)",
           "EVT_LANE and EVT_SYSREC and an arrival's record replace are replayed by none else")
+    check(any(FUELNAME.match(os.path.basename(p)) for p in RECS),
+          "a fuel-* recording (F1: a lane spent, STRANDED, NO SUB FUEL, a station "
+          "reached dry, NO JUMP FUEL - REGULUS-SPEC 17.8.1, 18.20.1)",
+          "the fuel rules are replayed by none else")
+    import rrgal
+    _, seen = rrgal.run_fuel(3, 1)
+    check(seen.get('strand') and seen.get('nosub') and seen.get('dry') and seen.get('arrive')
+          and seen.get('sfuel') == 0 and seen.get('nojump'),
+          "the fuel run meets every rule: %r" % seen, "rrgal.run_fuel")
+    for red in ('lane', 'guard', 'strand'):
+        try:
+            if red == 'strand':
+                keep = rrgal.N.stranded
+                rrgal.N.stranded = lambda nv, b, h: False
+            try:
+                _, s2 = rrgal.run_fuel(3, 1, red=red)
+            finally:
+                if red == 'strand':
+                    rrgal.N.stranded = keep
+            ok = all(s2.get(k) for k in ('strand', 'nosub', 'dry', 'nojump'))
+        except AssertionError:
+            ok = False
+        check(not ok, "RED ARM (%s): the fuel run with that rule broken fails" % red,
+              "if not, run_fuel asserts nothing about it")
     gens = [p for p in RECS if GENNAME.match(os.path.basename(p))]
     check(gens, "a gen-* recording (a GENERATED system's flight, 18.11)",
           "a generated record riding a recording is replayed by none else")

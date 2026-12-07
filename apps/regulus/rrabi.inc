@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 72          ; the spine refuses a module built with another
+RR_ABI          equ 77          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -1434,6 +1434,7 @@ RRS_KILLED      equ 2           ;   its last run ended in a death
 RRS_WON         equ 3           ;   ...reached REGULUS
 RRS_FRESH       equ 4           ;   a pilot and no run (the RUN part zero)
 RRS_ABANDONED   equ 5           ;   ...was abandoned (paid as a death)
+RRS_STRANDED    equ 6           ;   ...ended STRANDED: no jump fuel (F1; paid as a death)
 RRRS_FLAGS      equ 7           ; db 0
 RRRS_BYTES      equ 8           ; dw RRRS_SIZE
 RRRS_NAME       equ 10          ; 8: the run's node, NUL-padded (the box's)
@@ -1642,6 +1643,10 @@ RRRN_FLAGS      equ 8           ; dw RRRNF_*
 RRRNF_ALIVE     equ 1           ;   the run is on
 RRRNF_REGULUS   equ 2           ;   it reached REGULUS (G7)
 RRRNF_SAVE      equ 4           ;   a save is owed (G7)
+RRRNF_STRANDED  equ 16          ;   it ended STRANDED: no jump fuel (F1, 18.20.1)
+RRNVF_FUEL      equ 64          ; the NAV block's flags (rrnav NVF_FUEL, NVF_STRAND;
+RRNVF_STRAND    equ 128         ;   rrnavq.inc checks them): its tanks count; the
+                                ;   run is STRANDED (F1, REGULUS-SPEC 17.8.1, 18.20.1)
 RRRN_DOCK       equ 9           ; db (the flags' high byte, RR_ABI 68): the
                                 ;   station's POI + 1 the run is DOCKED at, 0
                                 ;   in flight - saved, so CONTINUE resumes in

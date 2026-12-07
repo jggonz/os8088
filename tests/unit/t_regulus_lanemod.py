@@ -104,17 +104,19 @@ def lane_frame(h, ref, g):
     return bad, n, len(got)
 
 
-def session(img, adapter, stats, gap=GAP):
-    """Three lanes; -> None or (tick, what differed)"""
+def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
+    """Three lanes; -> None or (tick, what differed). `jfuel`: the run's
+    jump tank at the start (F1: a lane's worth strands or not at the
+    arrival, the next lane refused)"""
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
                                            | K["RRSNF_RUN"])
-    struct.pack_into("<H", b, K["RRST_SCEN"] + K["RRSN_SYSSEED"], GSEED)
+    struct.pack_into("<H", b, K["RRST_SCEN"] + K["RRSN_SYSSEED"], gseed)
     h.set_state(b)
     h.call(K["RRV_INIT"])
     h.call(K["RRV_M_TICK"], 0)
-    r = G.Run(GSEED, seed=1)
+    r = G.Run(gseed, seed=1, jfuel=jfuel)
     M.put_sim(h, r.st)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
@@ -156,6 +158,10 @@ def session(img, adapter, stats, gap=GAP):
         box["tick"] += 1
         if ev.event:
             stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+        if ev.refuse == N.RF_NOJFUEL:
+            stats["nojfuel"] = stats.get("nojfuel", 0) + 1
+        if ev.strand:
+            stats["strand"] = stats.get("strand", 0) + 1
         st = h.state()
         if ev.event and ev.event[0] == "lane":
             lanes.append({"ticks": [], "made": None, "frames": [], "marks": 0})
@@ -409,6 +415,44 @@ def main():
           "three choices in a lane ignored, six to here or a non-neighbour refused (%r)"
           % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "back", "ignored",
                                                       "refused")})
+    # FUEL (F1, 18.20.1): a run with ONE lane's jump fuel - the lane spent
+    # at its entry, the STRANDED test at the arrival (fu_sys: the stations'
+    # stock, NAV's), the next lane refused NO JUMP FUEL - over galaxies until
+    # both a stranding and a stocked arrival are met
+    fst, seen = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}, set()
+    strand_gs = None
+    for gs in range(1, 60):
+        before = fst.get("strand", 0)
+        r, _, _ = session(img, "cga", fst, gap=40, gseed=gs, jfuel=N.LANE_FUEL)
+        if r is not None:
+            check(False, "fuel: galaxy %04X with one lane's jump fuel equals rrnav/rrgal"
+                  % gs, "REGULUS-SPEC 18.20.1: parted at tick %s: %s" % r)
+            break
+        if fst.get("strand", 0) > before:
+            seen.add("strand")
+            strand_gs = gs if strand_gs is None else strand_gs
+        else:
+            seen.add("stocked")
+        if seen == {"strand", "stocked"} and gs >= 6:
+            break
+    check(seen == {"strand", "stocked"} and fst.get("nojfuel", 0) > 0,
+          "fuel: galaxies 1..%d with one lane's jump fuel equal rrnav/rrgal tick for tick - "
+          "the lane spent, %d STRANDED arrivals and some stocked, %d lanes refused NO JUMP "
+          "FUEL" % (gs, fst.get("strand", 0), fst.get("nojfuel", 0)),
+          "a fuel session that never met both outcomes compared less than it says (%r)" % seen)
+    js = bytes(N._SH.FUEL["jstock"])
+    at = [i for i in range(len(img) - 8) if img[i:i + 8] == js]
+    if check(len(at) == 1 and strand_gs is not None, "nv_jstock is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0]:at[0] + 8] = bytes([255] * 8)     # every station stocks:
+        pir = bytes([0x80, 0x7C, 0x0A, N._SH.STN_NUM["pirate"]])    # (and a pirate's
+        k = red.find(pir)                           # too: cmp [si + 10], 3)
+        if k > 0:
+            red[k + 3] = 0xFF
+        r, _, _ = session(bytes(red), "cga", dict(fst), gap=40, gseed=strand_gs, jfuel=N.LANE_FUEL)
+        check(r is not None, "RED ARM: stations that all stock jump fuel part the stranding "
+              "galaxy %04X from rrnav" % strand_gs, "if not, the stranded test compares nothing")
     # the generation's spread and the frame's cost
     for ad, lanes in allanes.items():
         for i, L in enumerate(lanes):

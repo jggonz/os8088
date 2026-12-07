@@ -289,6 +289,12 @@ st_dock:
     mov [es:si + RRSH_FLARES], al
     mov al, [es:FS_proute]
     mov [es:si + RRSH_ROUTE], al
+    test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_FUEL  ; (F1) and the TANKS out
+    jz .t                       ; of NAV's block: REFUEL fills the record
+    mov ax, [es:RRST_NAV + FNV_JFUEL]
+    mov [es:si + RRSH_JFUEL], al
+    mov [es:si + RRSH_SFUEL], ah
+.t:
     call rd_reprieve            ; (a REPRIEVE spent in flight stays spent)
 .d:
     mov al, [st_spoi]
@@ -356,12 +362,27 @@ st_leave:
     mov [FS_pflare], al
     mov [FS_putil], dl          ; the record's utilities flown, their
     mov word [FS_utim], 0       ; cooldowns cleared (RR_SIMVER 32)
+    test byte [RRST_NAV + FNV_FLAGS], RRNVF_FUEL ; (F1, RR_SIMVER 35) the
+    jz .tk                      ; record's TANKS onto NAV's block, each at
+    mov al, [si + RRSH_JFUEL]   ; most its capacity (rrsim's EVT_REFIT)
+    cmp al, [RRST_NAV + FNV_JCAP]
+    jbe .t1
+    mov al, [RRST_NAV + FNV_JCAP]
+.t1:
+    mov [RRST_NAV + FNV_JFUEL], al
+    mov al, [si + RRSH_SFUEL]
+    cmp al, [RRST_NAV + FNV_JCAP + 1]   ; (the subspace tank's: NVB_SCAP)
+    jbe .t2
+    mov al, [RRST_NAV + FNV_JCAP + 1]
+.t2:
+    mov [RRST_NAV + FNV_SFUEL], al
+.tk:
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL   ; THE RING: (0, 6) and the
     jnz .rx                     ; block, (0, 10) and the values - all, or
     mov bx, [RRST_REC + RRSR_N] ; the ring FULL (fl_evroom's rule)
     mov ax, RRSR_MAX
     sub ax, bx
-    cmp ax, 2 + FSS_SIZE / 2 + 5
+    cmp ax, 2 + FSS_SIZE / 2 + 6
     jae .rr
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
     jmp short .rx
@@ -390,6 +411,8 @@ st_leave:
     call .put
     mov al, [FS_pflare]
     mov ah, [FS_putil]
+    call .put
+    mov ax, [RRST_NAV + FNV_JFUEL]  ; (RR_SIMVER 35) the tanks: jump, sub
     call .put
 .rx:
     pop ds

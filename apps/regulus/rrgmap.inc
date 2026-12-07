@@ -39,6 +39,7 @@ nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: NOT ON A LANE FROM HERE', 0
 nv_s_gflk:  db 'ARROWS LOOK  M SYSTEM  G BACK', 0
+nv_s_gfuel: db '  JUMP FUEL ', 0     ; (F1) the route's and the tank's
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
             db -2,-2, 2,-2, -2,2, 2,2, -1,-1, 1,-1, -1,1, 1,1, 80h
 nv_g_pls:   db -1,0, 0,0, 1,0, 0,-1, 0,1, 80h
@@ -839,10 +840,44 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_ghops
     call nv_gcats
-.l3:
+.l3:                            ; (F1, 18.20.1) A RUN'S: the route's JUMP
+    mov al, NVC_LAB             ; FUEL - LANE_FUEL a lane of the shortest
+    mov ah, [nv_gsel]           ; way - and what is held, the line in the
+    cmp ah, [nv_gat]            ; warning ink when the tank is short
+    je .l3d                     ; (rrgal.node_info, route_fuel)
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    jz .l3d
+    mov cl, [es:NV + NVB_JFUEL]
+    push ds
+    pop es
+    push cx
+    mov si, nv_s_gfuel
+    call nv_gcats
+    mov ax, [nv_gaway]
+    mov cl, NV_LANE_FUEL
+    mul cl
+    push ax
+    call nv_gcatd
+    mov al, '/'
+    stosb
+    pop dx
+    pop ax
+    xor ah, ah
+    push ax
+    push dx
+    call nv_gcatd
+    pop dx
+    pop ax
+    cmp dx, ax
+    mov al, NVC_LAB
+    jbe .l3d
+    mov al, NVC_HOT
+.l3d:
+    push ax
     mov al, 2
     call nv_gline
-    mov al, NVC_LAB
+    pop ax
     jmp nv_gtext
 .l2:                            ; line 2 drawn; DI at nv_gtb again
     mov al, 1

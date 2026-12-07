@@ -973,7 +973,12 @@ vid_kbar:
     xor ax, ax                      ; (RR_ABI 50, 13.3.2): RRSX_SFUEL
     mov al, [vid_iv + VIV_X + RRSX_SFUEL]   ; against 255
     cmp di, VIV_DV + 16
-    jae .p
+    jb .g0
+    test byte [vid_iv + VIV_X + RRSX_FUELF], RRFU_SLOW  ; (F1) SHORT OF
+    jz .p                           ; THE SELECTED JUMP: drawn as a reverse
+    neg ax                          ; speed is, in the pattern after the
+    jmp short .p                    ; fill (the sign in the key: a change
+.g0:                                ; redraws it whole)
     xor al, al
     cmp [vid_iv + VIV_X + RRSX_GAUGE], al
     je .p
@@ -1287,7 +1292,11 @@ vid_ktext:
     cmp al, TS_JUMP                 ; THE JUMP TANK's pips (RR_ABI 50,
     jne .n4g                        ; 13.3.2): its fuel and its capacity in
     mov ax, [vid_iv + VIV_X + RRSX_JFUEL]   ; lanes, the key (RRSX_JCAP
-    jmp .key                        ; the high byte)
+    test byte [vid_iv + VIV_X + RRSX_FUELF], RRFU_JLOW  ; the high byte;
+    jz .n4w                         ; F1: RRFU_JLOW its bit 7 - a '!' after
+    or ah, 80h                      ; the last pip, so a change redraws it)
+.n4w:
+    jmp .key
 .n4g:
     cmp al, TS_GAUGE                ; THE SHARED GAUGE's label (13.3.1): its
     jne .n4s                        ; source, the key - HOT LOCKED blinks
@@ -1482,8 +1491,9 @@ vid_format:
     cmp cl, TS_JUMP                 ; THE PIPS (13.3.2): RRSX_JCAP cells, to
     jne .f3c                        ; the field's length, the first
     mov cl, ah                      ; RRSX_JFUEL of them filled (RP_PIPF),
-    xor ch, ch                      ; the rest empty (RP_PIPE); none past
-    cmp cx, [si + RPI_LEN]          ; the capacity
+    and cl, 7Fh                     ; the rest empty (RP_PIPE); none past
+    xor ch, ch                      ; the capacity
+    cmp cx, [si + RPI_LEN]
     jbe .j0
     mov cx, [si + RPI_LEN]
 .j0:
@@ -1498,6 +1508,13 @@ vid_format:
     inc di
     loop .j1
 .jx:
+    test ah, 80h                    ; JLOW (F1): '!' in the next cell, if
+    jz .jr                          ; the field has one
+    and ah, 7Fh
+    cmp ah, [si + RPI_LEN]
+    jae .jr
+    mov byte [di], '!'
+.jr:
     ret
 .f3c:
     cmp cl, TS_CRED

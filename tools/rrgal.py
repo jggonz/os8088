@@ -612,13 +612,13 @@ TPL_HAIL_ID = 1                 # (TK_TPL, 1): a generated station's HAIL (G3)
 # rrtext's FIELDS and LABELS grow by these, in this order, at G3)
 TF = dict(kind=1, faction=2, cls=3, services=5, threat=8)
 TF_GEN = [('orbit', 'ORBIT'), ('size', 'SIZE'), ('leadsto', 'LEADS TO'), ('transit', 'TRANSIT'),
-          ('planets', 'PLANETS')]
+          ('planets', 'PLANETS'), ('fuel', 'FUEL')]     # (FUEL: F1, a station's stock)
 for _k, (_n, _l) in enumerate(TF_GEN):
     TF[_n] = 13 + _k
 # substitution codes: a byte 01h..0Eh inside a template's string (no glyph is
 # under 20h, 13.4) is replaced by the value; the order is the code
 SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
-        'NGATE', 'SPAN', 'AGE']
+        'NGATE', 'SPAN', 'AGE', 'FUEL']     # (FUEL, F1: list 6 by rrship.station_jstock)
 SUB = {k: i + 1 for i, k in enumerate(SUBS)}
 
 # kind -> [(fields [(TF key, value)], paragraph)]: the TITLE is always {NAME}
@@ -635,9 +635,11 @@ TEMPLATES = {
                   'ANYONE LIVES THERE.'),
                  ([('kind', 'PLANET'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
                   '{STAR} SETS ON {NAME} EVERY FEW HOURS, AND NOBODY HAS WRITTEN DOWN WHY.')],
-    N.K_STATION: [([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}')],
+    N.K_STATION: [([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}'),
+                    ('fuel', '{FUEL}')],
                    '{NAME} HANGS OFF {PARENT}. {FACTION} RUN THE LOCKS AND CHARGE FOR THE AIR.'),
-                  ([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}')],
+                  ([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}'),
+                    ('fuel', '{FUEL}')],
                    'A {FACTION} STATION OVER {PARENT}. THE DOCKMASTER WANTS YOUR NAME, YOUR CARGO AND '
                    'YOUR PATIENCE.')],
     N.K_GATE: [([('kind', 'LANEGATE'), ('leadsto', '{DEST}'), ('transit', '{SECS} S')],
@@ -672,7 +674,8 @@ BAND_NAMES = ['INNER', 'NEAR', 'MIDDLE', 'OUTER', 'FAR']
 SIZE_WORDS = ['SMALL', 'MIDDLING', 'GIANT']
 FACTION_WORDS = ['NOBODY'] + N.FACTIONS[1:]
 DEST_NONE = ['THE DARK']        # a gate with no lane (SETUP's systems)
-WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE]
+FUEL_WORDS = ['SUB ONLY', 'JUMP + SUB']     # (F1, 12.2) a station's FUEL: jump fuel stocked?
+WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE, FUEL_WORDS]
 SECS_NONE = 5                   # a gate with no lane: the transit it shows
 BAND_SLACK = 400                # su: a POI's band for the text is the first whose range +-this holds it
 
@@ -735,9 +738,10 @@ def poi_band(p):
                 len(BANDS) - 1)
 
 
-def sub_values(sy, i, dest=None, secs=None):
-    """The fourteen substitutions for POI i, as strings (NAV's
-    expander works each out when it meets its code)."""
+def sub_values(sy, i, dest=None, secs=None, home=False):
+    """The fifteen substitutions for POI i, as strings (NAV's
+    expander works each out when it meets its code). `home`: the record is
+    a run's home node's (its first station stocks everything: FUEL)."""
     p = sy['pois'][i]
     h = mix(sy['seed'], i + 1)                  # this POI's hash
     h0 = mix(sy['seed'], 1)                     # the star's: its hue and class
@@ -749,7 +753,18 @@ def sub_values(sy, i, dest=None, secs=None):
                 HUE=HUES[(h0 >> 8) % len(HUES)], CLS=CLASSES[(h0 >> 8) % len(CLASSES)],
                 NPL=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_PLANET)),
                 NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
-                SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)))
+                SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)),
+                FUEL=FUEL_WORDS[_fuel_of(sy, i, home)])
+
+
+def _fuel_of(sy, i, home):
+    """(F1) 1 when POI i (a station) stocks jump fuel: rrship.station_jstock,
+    the home's first station always."""
+    import rrship as SH_
+    p = sy['pois'][i]
+    first = next((k for k, q in enumerate(sy['pois']) if q['kind'] == N.K_STATION), None)
+    return int(SH_.station_jstock(sy['seed'], i, sy.get('tier', 0), p.get('model', 0),
+                                  p.get('faction', 0), home and i == first))
 
 
 def template_for(sy, i):
@@ -759,7 +774,7 @@ def template_for(sy, i):
     return (kind << 2) | ((h >> 8) % len(TEMPLATES[kind]))
 
 
-def expand(sy, i, dest=None, secs=None, hail=False):
+def expand(sy, i, dest=None, secs=None, hail=False, home=False):
     """THE EXPANDER, byte for byte: the template row's bytes copied with
     every code byte replaced by its value -> the ENTRY NAV hands nv_popen
     (title, fields, 0, paragraph, then the options as they are: 0 for a
@@ -767,7 +782,7 @@ def expand(sy, i, dest=None, secs=None, hail=False):
     (TPL_HAIL_ID) in place of its scan."""
     tid = TPL_HAIL_ID if hail else template_for(sy, i)
     src = next(b for k, t, b in template_rows() if t == tid)
-    v = sub_values(sy, i, dest, secs)
+    v = sub_values(sy, i, dest, secs, home)
     out = bytearray(src[:2])                    # db pic, picid
     k = 2
 
@@ -1372,18 +1387,24 @@ def ship_apply(sim, blk, cls):
     return bytes(out)
 
 
-def result_lines(blk, last):
+def result_lines(blk, last, stranded=False):
     """RESULT's two summary lines for a run (18.22): the block, and META's
     last award. The time is the clock at 36.41 ticks a second, as the guest
-    divides it (capped at 2166 x 65536 ticks, so the minutes stay a word)."""
+    divides it (capped at 2166 x 65536 ticks, so the minutes stay a word).
+    STRANDED (F1, 18.20.1): the first line says where - NO JUMP FUEL AT
+    <node>  JUMPS n (the run's node's name out of run_names)."""
     seed, = struct.unpack_from('<H', blk, run_at('run_gseed'))
     clock, kills, jumps, vis = struct.unpack_from('<IHHI', blk, run_at('run_clock'))
     if clock >> 16 >= 2166:
         clock = 2166 << 16
     q, r = divmod(clock, 3641)
     sec = q * 100 + r * 100 // 3641
-    return ('GALAXY %04X  SYSTEMS %d  JUMPS %d' % (seed, bin(vis).count('1'), jumps),
-            'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last))
+    one = 'GALAXY %04X  SYSTEMS %d  JUMPS %d' % (seed, bin(vis).count('1'), jumps)
+    if stranded:
+        node = blk[run_at('run_node')]
+        at = run_at('run_names') + 8 * node
+        one = 'NO JUMP FUEL AT %s  JUMPS %d' % (blk[at:at + 8].split(b'\0')[0].decode('latin-1'), jumps)
+    return (one, 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last))
 
 
 # =====================================================================
@@ -1644,11 +1665,13 @@ class Run(object):
     state. lane(node) is the door; step(word) a SYSTEM/LANE tick (NAV's,
     then FLT's) -> (word flown, NavEv); events[] the recording's."""
 
-    def __init__(self, gseed, ship='CORSAIR', seed=1):    # (SETUP's default class)
+    def __init__(self, gseed, ship='CORSAIR', seed=1, jfuel=None, sfuel=None):  # (SETUP's default class)
         self.g = galaxy(gseed)
         self.node = self.g['home']
         self.sy = generate(node_context(self.g, self.node))
         self.st = N.new_flight(self.sy, ship, seed)
+        import rrship as SH_    # (F1) a run's flight: the tanks COUNT, full
+        N.fuel_set(self.st, SH_.CLASS_NAMES.index(ship.upper()), jfuel, sfuel, home=self.g['home'])
         self.start = S.unpack_start(S.pack_start(self.st))
         self.sysrec0 = system_bytes(self.sy)
         self.words, self.events = [], {}
@@ -1724,6 +1747,74 @@ def run_lanes(gseed=0x2A17, nlanes=3, seed=1, gap=150, quiet=False):
     for t in range(gap):
         r.step(0)
     return r
+
+
+def run_fuel(gseed=3, seed=1, quiet=True, red=None):
+    """THE FUEL RUN (F1, REGULUS-SPEC 17.8.1, 18.20.1) - every rule in one
+    recording (tests/regulus/fuel-SEED-sN.rrc): a run that starts with ONE
+    lane's jump fuel and 3 units of subspace fuel; the lane taken (its fuel
+    spent at the entry) to a system where no station stocks jump fuel -
+    STRANDED at the arrival; there a J past the tank to a non-station
+    refused (NO SUB FUEL), then a J to a STATION let through (the interim
+    guard) that spends the tank to 0 on the way (sub_dry's note) and
+    arrives; a second lane refused (NO JUMP FUEL). The map's choice rides
+    as EVT_SELECT. `red`: the rule to break ('lane', 'guard', 'strand'):
+    the assertions below fail. -> (Run, {what was seen})"""
+    import rrship as SH_
+    r = Run(gseed, seed=seed, jfuel=SH_.LANE_FUEL, sfuel=3)
+    seen = {}
+    if red == 'lane':
+        N.NavView(r.st.nav).jfuel = 0
+    for t in range(60):
+        r.step(0)
+    nb = r.g['nodes'][r.node]['nb']
+    assert r.lane(nb[0])
+    n = 0
+    while True:
+        o, ev = r.step(0)
+        n += 1
+        if ev.event and ev.event[0] == 'lanearrive':
+            seen['strand'] = ev.strand
+            break
+        assert n < 400, 'no arrival'
+    nv = N.NavView(r.st.nav)
+    assert nv.jfuel == 0 and seen['strand'] == (red != 'strand'), ('lane', nv.jfuel, seen)
+    for t in range(N.CHARGE_T + 4):     # (the drive recharged)
+        r.step(0)
+    pois = r.sy['pois']
+    here = N.opt(nv.here)
+    P = N.ppos(pois[here])
+    far = next(i for i in range(len(pois)) if i != here and pois[i]['kind'] != N.K_STATION
+               and SH_.sub_cost(N.stop_point(r.sy, P, i)[1]) > nv.sfuel)
+    stn = next(i for i in range(len(pois)) if i != here and pois[i]['kind'] == N.K_STATION)
+    if red == 'guard':
+        far = stn
+    r.event([(S.EVT_SELECT, bytes([far]))])
+    o, ev = r.step(0x2000)
+    seen['nosub'] = ev.refuse == N.RF_NOSFUEL
+    for t in range(N.CHARGE_T + 4):
+        r.step(0)
+    r.event([(S.EVT_SELECT, bytes([stn]))])
+    r.step(0x2000)
+    seen['dry'] = seen['arrive'] = False
+    for t in range(1200):
+        o, ev = r.step(0)
+        seen['dry'] |= ev.dry
+        seen['arrive'] |= bool(ev.event and ev.event[0] == 'arrive')
+        if ev.event and ev.event[0] == 'area':
+            break
+    seen['sfuel'] = N.NavView(r.st.nav).sfuel
+    for t in range(60):
+        r.step(0)
+    nb = r.g['nodes'][r.node]['nb']
+    assert r.lane(nb[0])
+    o, ev = r.step(0)
+    seen['nojump'] = ev.refuse == N.RF_NOJFUEL and N.NavView(r.st.nav).mode != N.NM_LANE
+    for t in range(60):
+        r.step(0)
+    if not quiet:
+        print('run_fuel: galaxy %04X: %r, %d ticks' % (gseed, seen, len(r.words)))
+    return r, seen
 
 
 # --- THE BLACK BOX ACROSS A LANE (REGULUS-SPEC 15.4, 18.20, 18.25.4): the
@@ -1989,8 +2080,29 @@ def scanned(g, visited, at):
     return set(visited) | {i for i, n in d.items() if n <= FOG_SCAN_LANES}
 
 
-def node_info(g, visited, at, sel):
-    """The info lines for the selection (stage 2's map; REGULUS-SPEC 18.12)."""
+def route_fuel(g, at, sel, jfuel):
+    """The galaxy map's FUEL for a route (F1, 18.20.1): (its jump fuel - a
+    lane's LANE_FUEL for each lane of the shortest way, hops - and SHORT,
+    the tank holds less). None for here."""
+    if sel == at:
+        return None
+    cost = hops(g, at)[sel] * N.LANE_FUEL
+    return cost, cost > jfuel
+
+
+def node_info(g, visited, at, sel, jfuel=None):
+    """The info lines for the selection (stage 2's map; REGULUS-SPEC 18.12).
+    `jfuel`: a run's jump tank (the tanks counting, F1): the third line of
+    any other node ends '  JUMP FUEL c/h' - the route's cost, what is held
+    (route_fuel), drawn in the warning ink when it is SHORT (18.20.1)."""
+    out = _node_info(g, visited, at, sel)
+    rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
+    if rf is not None:
+        out[2] += '  JUMP FUEL %d/%d' % (rf[0], jfuel)
+    return out
+
+
+def _node_info(g, visited, at, sel):
     nd, sn = g['nodes'][at], g['nodes'][sel]
     sc = scanned(g, visited, at)
     L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
@@ -2069,16 +2181,32 @@ def gmap_start(g, at):
     return at
 
 
-def gate_dock_text(g, at, gate_name):
+def gate_dock_text(g, at, gate_name, jfuel=None):
     """THE DOCK OFFER at a run's gate (18.25): the entry's text - where the
     gate goes, the lane's transit, and that you FLY THROUGH it (the ring is
-    the way in; the galaxy map no longer starts a jump). None: no run's
-    gate (17.10's placeholder text stands)."""
+    the way in; the galaxy map no longer starts a jump). `jfuel`: a run's
+    jump tank (F1, 18.20.1): then the lane's cost - 'IT TAKES 10 JUMP FUEL
+    OF YOUR 30.', 'THE LAST LANE YOUR TANK HOLDS.' when it leaves less than a
+    lane, or 'YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.'
+    None: no run's gate (17.10's placeholder text stands)."""
     j = gate_node(g, at, gate_name)
     if j is None:
         return None
-    return 'THIS GATE LEADS TO %s, A %d S LANE. FLY THROUGH ITS RING TO ENTER IT.' % (
+    t = 'THIS GATE LEADS TO %s, A %d S LANE. FLY THROUGH ITS RING TO ENTER IT.' % (
         g['nodes'][j]['name'], lane_secs(lane_len(g, at, j)))
+    if jfuel is not None:
+        t += gate_fuel_text(jfuel)
+    return t
+
+
+def gate_fuel_text(jfuel):
+    """The gate's page's fuel sentence (F1) for a jump tank of `jfuel`."""
+    if jfuel < N.LANE_FUEL:
+        return ' YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.'
+    t = ' IT TAKES %d JUMP FUEL OF YOUR %d.' % (N.LANE_FUEL, jfuel)
+    if jfuel < 2 * N.LANE_FUEL:
+        t += ' THE LAST LANE YOUR TANK HOLDS.'
+    return t
 
 
 def check_gate_lanes(g, systems=None):

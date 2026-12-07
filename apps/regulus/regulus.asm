@@ -2607,8 +2607,8 @@ rr_scheck:
     jne .no
     mov al, [si + RRRS_STATE]
     dec ax
-    cmp al, RRS_ABANDONED - 1
-    ja .no                      ; (a state 1..5)
+    cmp al, RRS_STRANDED - 1
+    ja .no                      ; (a state 1..6)
     call rr_ssum
     cmp ax, [si + RRRS_SUM]
     jne .no
@@ -2945,6 +2945,9 @@ rr_sv_run:
     jnz .st
     mov al, RRS_WON
     test ah, RRRNF_REGULUS
+    jnz .st
+    mov al, RRS_STRANDED        ; (F1) no jump fuel: STRANDED
+    test ah, RRRNF_STRANDED
     jnz .st
     mov al, RRS_KILLED
 .st:
