@@ -73,8 +73,8 @@ R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
 
 
 class Lst(object):
-    def __init__(self):
-        self.L = open(os88build.at("build/rrstn.lst")).read().split("\n")
+    def __init__(self, path=None):
+        self.L = open(path or os88build.at("build/rrstn.lst")).read().split("\n")
 
     def label(self, name):
         for k, ln in enumerate(self.L):
@@ -222,6 +222,9 @@ def line_attrs(ln):
     return bytes(out)
 
 
+TOTALS = [True]     # the panel's CGO and CREDITS rows (ST_TOTALS)
+
+
 def cmp_panel(s, want, what):
     bad = []
     for k, ln in enumerate(want):
@@ -335,7 +338,7 @@ def inventory(s, c, form):
     check(sorted(s.cells) == [i for i in range(RS.CELLS) if m >> i & 1],
           "%s: the open drew cells %r, the mask's %r" % (tag, sorted(s.cells),
                                                        [i for i in range(RS.CELLS) if m >> i & 1]))
-    ok = cmp_panel(s, RS.inv_panel(v, form), "%s: the panel" % tag)
+    ok = cmp_panel(s, RS.inv_panel(v, form, TOTALS[0]), "%s: the panel" % tag)
     t, _ = RS.inv_title(v, 0, form)
     ok &= check(s.title() == t, "%s: the title %r, rrship %r" % (tag, s.title(), t))
     mask = RS.CLASSES[k]['mask']
@@ -403,7 +406,7 @@ def inventory(s, c, form):
         ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form),
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)
-        ok &= cmp_panel(s, RS.inv_panel(vv, form), "%s: the panel after ejecting %d" % (tag, i))
+        ok &= cmp_panel(s, RS.inv_panel(vv, form, TOTALS[0]), "%s: the panel after ejecting %d" % (tag, i))
     # N takes a question back
     s.poke(K["RRST_RUN3"], r3)
     v = view(r3)
@@ -529,6 +532,25 @@ def main():
             tabs(s, c, form)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused" % (len(cs), len(RS.CLASSES), REFUSED[0]))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
+    # ST_TOTALS 0: the build the cockpit's top strip wave makes (HULL, FIX
+    # and DRV where CGO and CREDITS were) - assembled here, its own listing
+    import subprocess
+    import tempfile
+    d = tempfile.mkdtemp(prefix="t_regulus_stn")
+    gen = os.path.dirname(os88build.at("build/rrgen/rrstn.inc"))
+    subprocess.check_call(["nasm", "-f", "bin", "-w+error", "-DST_TOTALS=0", "-I", "apps/",
+                           "-I", "apps/regulus/", "-I", gen + "/", "-l", os.path.join(d, "s.lst"),
+                           "-o", os.path.join(d, "s.bin"), SRC], cwd=ROOT)
+    img0 = open(os.path.join(d, "s.bin"), "rb").read()
+    lst0 = Lst(os.path.join(d, "s.lst"))
+    TOTALS[0] = False
+    for form in ("lo", "herc"):
+        s0 = Stn(img0, lst0, form)
+        for c in cs[::3]:
+            inventory(s0, c, form)
+    TOTALS[0] = True
+    import shutil
+    shutil.rmtree(d)
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])

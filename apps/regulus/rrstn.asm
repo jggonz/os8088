@@ -40,6 +40,12 @@
 %include "rrsimeq.inc"          ; (FSS_*, and FS_PNAMES: the classes' names)
 
 ST_VER      equ 0x0100
+%ifndef ST_TOTALS               ; THE TOTALS on the panel (the owner,
+ST_TOTALS   equ 1               ; 2026-12-07): CGO and CREDITS shown until the
+%endif                          ; cockpit's top strip shows them always; that
+                                ; wave assembles with ST_TOTALS 0 and the three
+                                ; rows show HULL, FIX (the full repair's price)
+                                ; and DRV (the drive's escape) instead
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 
     RR_MODULE RRM_STN, RRS_M4
@@ -1099,7 +1105,36 @@ st_compose:
 ; the flight's lines (rrship.inv_panel): the class, its role, ARM, PWR,
 ; GUN, ALT, SPD, TRN, CGO, CREDITS and the bank, RUN, JUMPS, KILLS
 st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_f4, st_f5, st_f6, st_f7
+%if ST_TOTALS
         dw st_f8, st_f9, st_f10, st_f11, st_f12, st_f13, st_f14
+%else
+        dw st_g8, st_g9, st_g10, st_f11, st_f12, st_f13, st_f14
+st_g8:                          ; HULL n (the ship's)
+    mov word [st_lab], st_s_hull
+    mov bx, SHIP + RRS3_HULL
+    jmp st_vst
+st_g9:                          ; FIX n (the full repair's price, credits)
+    mov word [st_lab], st_s_fix
+    call st_rcost
+    jmp st_d16v
+st_g10:                         ; DRV n.nS (the drive's escape)
+    mov word [st_lab], st_s_drv
+    call st_fit
+    mov byte [st_db], 0
+    call st_dsec
+    mov si, st_db
+    mov di, st_vb
+.c:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .c
+    mov word [st_val], st_vb
+    ret
+st_s_fix:   db 'FIX', 0
+st_s_drv:   db 'DRV', 0
+%endif
 st_f0:
     mov word [st_val], st_nmb
     mov byte [st_lalg], 1
@@ -2286,9 +2321,10 @@ st_p4:
     mov si, ax
     jmp st_dcat
 st_p5:
-    mov si, st_s_pdrv           ; tenths of a second: (drive x 1000 + 1820)
-    call st_dcat                ; / 3641
-    mov al, [st_fdrv]
+    mov si, st_s_pdrv
+    call st_dcat
+st_dsec:                        ; the drive's escape in tenths of a second:
+    mov al, [st_fdrv]           ; (drive x 1000 + 1820) / 3641
     xor ah, ah
     mov cx, 1000
     mul cx
