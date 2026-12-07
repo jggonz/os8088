@@ -1013,10 +1013,13 @@ auto hull
     except ModelError as e:
         assert "behind it" in str(e), e
     check_order(near, "<tet>")
-    # the shipped models and the props (NAV-PLAN 9.5), if present
+    # the shipped models and the props (NAV-PLAN 9.5), if present, and the
+    # ship art not yet wired into anything (ships/, ships/sketch/:
+    # docs/plans/REGULUS-SHIPS-ART.md)
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus", "models")
     n = 0
-    for d in (here, os.path.join(here, "props")):
+    for d in (here, os.path.join(here, "props"), os.path.join(here, "ships"),
+              os.path.join(here, "ships", "sketch")):
         if not os.path.isdir(d):
             continue
         for fn in sorted(os.listdir(d)):

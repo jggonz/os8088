@@ -1330,6 +1330,55 @@ AdLib, and nothing on the CGA speaker; before the fix the AdLib leg was
 `hail` at four of them. `rrsongguest.py modes`' eight failures are not this
 cause: none is a sting at a departure.
 
+## 2026-12-07 - Ships to fly and ships to fight (the ship art, H-art)
+
+**The ask.** Six player classes now have the owner's names - WREN, KITE,
+CORSAIR, MASTIFF, PILGRIM, ATLAS - and only three had a model of their
+own. The owner also wanted "more enemy ships to exist than player ships",
+and named two classes for later, LANTERN and MAGPIE. This wave made the
+art only: models as `.rrm` source, their proofs, the plan-view outlines
+the inventory draws inside the cockpit's viewscreen, and pictures. No
+table, part or build list names any of it (another wave wires it).
+
+**Decisions.**
+
+- The new hulls live in `models/ships/`, not `models/props/`: the props
+  directory is packed whole into the PROPS part, and the top level is
+  held equal to R3D's own models.
+- The corvette and freighter props were judged as FLYABLE ships from the
+  rear three-quarter, the view a player and a pursuer see most. The
+  corvette reads as a warship and the freighter is smaller on the lattice
+  than the Mastiff, so PILGRIM and ATLAS got hulls of their own.
+- WREN is a stub with an odd-painted wing - the only ship whose two sides
+  differ - so the starter looks second-hand without a face more.
+- The three enemies were made by silhouette first: a shark fin (pirate
+  cutter), a three-vaned Y (drone picket), a long spine widest at the
+  stern (frigate). Each is a shape no player ship has.
+
+**Discoveries.**
+
+- A long flat hull disappears head-on: the first cutter's nose faces were
+  so near edge-on that a pirate coming straight at you drew as two thin
+  blades and nothing between. It was made taller.
+- A flat vane on the model's centre plane draws NOTHING edge-on (zero
+  pixels wide), where one at an angle still draws a line. The picket's top
+  vane became a thin solid so the Y survives head-on.
+- A black (`night`) face on a large stern punches a hole in the
+  silhouette: ATLAS's first stern vanished against space.
+- The plan's 64 x 32 outline lattice is 2:1, but the cockpit's grid areas
+  are not 2:1 on the glass, so one lattice stretches a hull by 35% on CGA
+  and 55% on Hercules. The converter emits per-adapter pixel polygons too.
+- CGA's viewscreen holds only seven legible columns (24-pixel cells in 185
+  pixels), so ATLAS's proposed 32 cells are 28 there; Hercules holds 8 x 4
+  with room.
+
+**Measured, by the props' rule (not on the machine):** every new hull's
+worst pose at 1 km is 58-83% of the station's ceiling on CGA (the gunship
+is 93%). **Tested:** `rrmodel.py --selfcheck` (now also proves `ships/`),
+`rrshipart.py --selfcheck` (budgets, ceiling, every mask cell inside its
+outline on three adapters, a red arm); `make`'s fast tier. Not tested: any
+of it in the game, since nothing draws it yet.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

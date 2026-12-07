@@ -1,0 +1,70 @@
+# picket.rrm - the PICKET: an automated interceptor enemy (REGULUS-SHIPS-PLAN 3.5).
+# ship: enemy PICKET | drone interceptor: a small box core with a red eye and three flat vanes in a Y
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a Y: the smallest hull, an unmanned drone - a squat steel core
+# with a red sensor eye for a nose, an orange drive behind, and three flat
+# violet vanes radiating up and down-left and down-right. No glass: nobody
+# is aboard. Head-on and from behind it is a three-pointed star, a shape no
+# manned ship has. Guard/military violet, so it flies with the patrols.
+model picket
+
+level near
+hull core
+vm fu 2 2 7
+vm fd 2 -2 7
+vm ru 3 3 -6
+vm rd 3 -3 -6
+auto steel
+paint red fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+
+hull top
+v a1 0 3 3
+v a2 0 12 -9
+vm a3 1 4 -7
+auto violet
+paint dark a2 a3.r a3.l
+
+hull low.r
+v b1.r 3 -1 3
+v b2.r 11 -7 -9
+v b3.r 4 -3 -7
+f violet b1.r b3.r b2.r
+f violet b1.r b2.r b3.r
+hullm low.l
+
+level mid
+hull core
+vm fu 2 2 7
+vm fd 2 -2 7
+vm ru 3 3 -6
+vm rd 3 -3 -6
+auto steel
+paint red fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+
+hull top
+v a1 0 3 3
+v a2 0 12 -9
+v a3 0 4 -7
+f violet a1 a3 a2
+f violet a1 a2 a3
+
+hull low.r
+v b1.r 3 -1 3
+v b2.r 11 -7 -9
+v b3.r 4 -3 -7
+f violet b1.r b3.r b2.r
+f violet b1.r b2.r b3.r
+hullm low.l
+
+level far
+hull body
+v nose 0 0 7
+v up 0 12 -9
+vm dn 11 -7 -9
+auto violet
+paint red nose dn.r dn.l
+paint glow up dn.r dn.l

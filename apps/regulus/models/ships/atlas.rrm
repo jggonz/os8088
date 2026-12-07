@@ -1,0 +1,72 @@
+# atlas.rrm - the ATLAS: the freighter (REGULUS-SHIPS-PLAN 3.1, as CARAVEL).
+# ship: player ATLAS | freighter: a wide cargo slab, a bridge tower aft, a short nose
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a BARGE: the widest and heaviest hull - a flat slab the full
+# width of the lattice with red flanks, a tall bridge block standing on its
+# stern whose back is the engine, and a small glass nose in front. From
+# above it is a near-rectangle (the hold outline that holds 28-32 cells);
+# from behind a broad dark slab under one glowing block. Replaces the prop
+# `freighter` for the flyable class: that one is radius 16, smaller on the
+# lattice than the Mastiff, and a grey box from behind.
+model atlas
+
+level near
+hull hold
+vm fu 13 2 9
+vm fd 13 -6 9
+vm ru 13 2 -12
+vm rd 13 -6 -12
+auto steel
+paintm red fu.r fd.r ru.r rd.r
+paint hull fu.r fu.l fd.r fd.l
+paint dark fd.r fd.l rd.r rd.l
+paint dark ru.r ru.l rd.r rd.l
+
+hull bridge
+vm bf 5 2 -2
+vm bt 4 7 -4
+vm br 5 2 -14
+vm bs 4 7 -14
+auto hull
+paint glass bf.r bf.l bt.r bt.l
+paint glow br.r br.l bs.r bs.l
+
+hull nose
+v tip 0 -2 15
+vm nd 5 -5 9
+v nu 0 1 9
+auto glass
+paint dark tip nd.r nd.l
+
+level mid
+hull hold
+vm fu 13 2 9
+vm fd 13 -6 9
+vm ru 13 2 -12
+vm rd 13 -6 -12
+auto steel
+paintm red fu.r fd.r ru.r rd.r
+paint hull fu.r fu.l fd.r fd.l
+paint dark fd.r fd.l rd.r rd.l
+paint dark ru.r ru.l rd.r rd.l
+
+hull bridge
+vm bf 5 2 -2
+vm bt 4 7 -4
+vm br 5 2 -14
+vm bs 4 7 -14
+auto hull
+paint glass bf.r bf.l bt.r bt.l
+paint glow br.r br.l bs.r bs.l
+
+level far
+hull body
+vm fu 13 2 10
+vm fd 13 -6 10
+vm ru 13 5 -13
+vm rd 13 -6 -13
+auto hull
+paintm red fu.r fd.r ru.r rd.r
+paint steel fu.r fu.l fd.r fd.l
+paint dark fd.r fd.l rd.r rd.l
+paint glow ru.r ru.l rd.r rd.l

@@ -1,0 +1,69 @@
+# pilgrim.rrm - the PILGRIM: the cargo runner (REGULUS-SHIPS-PLAN 3.1, as DROVER).
+# ship: player PILGRIM | cargo runner: a fighter's glass nose on a cargo box, two engine pods
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a PICKUP: a short glass nose (a fighter's) bolted to the front of
+# a square cargo box with red sides, and two engine pods slung out wide and
+# hanging past the stern, orange behind. From the rear three-quarter it is
+# a box between two glowing pods - neither the Mastiff's twin slabs nor the
+# Atlas's slab-and-tower.
+model pilgrim
+
+level near
+hull cab
+v nose 0 0 15
+vm cd 4 -2 7
+v cu 0 3 7
+auto glass
+paint dark nose cd.r cd.l
+
+hull box
+vm fu 6 4 7
+vm fd 6 -3 7
+vm ru 6 4 -9
+vm rd 6 -3 -9
+auto hull
+paintm red fu.r fd.r ru.r rd.r
+paint dark fd.r fd.l rd.r rd.l
+paint night ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l fd.r fd.l
+
+hull pod.r
+v p1.r 6 3 -13
+v p2.r 12 3 -13
+v p3.r 9 -3 -13
+v p4.r 7 0 3
+auto steel
+paint glow p1.r p2.r p3.r
+paint dark p2.r p3.r p4.r
+hullm pod.l
+
+level mid
+hull cab
+v nose 0 0 15
+vm cd 4 -2 7
+v cu 0 3 7
+auto glass
+paint dark nose cd.r cd.l
+
+hull box
+vm fu 6 4 7
+vm fd 6 -3 7
+vm ru 11 2 -11
+vm rd 11 -3 -11
+auto hull
+paintm red fu.r fd.r ru.r rd.r
+paint dark fd.r fd.l rd.r rd.l
+paint glow ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l fd.r fd.l
+
+level far
+hull body
+vm fu 3 3 14
+vm fd 3 -2 14
+vm ru 11 3 -11
+vm rd 11 -3 -11
+auto hull
+paintm red fu.r fd.r ru.r rd.r
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l

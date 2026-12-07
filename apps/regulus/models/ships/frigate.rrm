@@ -1,0 +1,68 @@
+# frigate.rrm - the FRIGATE: a lane-guard patrol enemy (REGULUS-SHIPS-PLAN 3.5).
+# ship: enemy FRIGATE | patrol frigate: a long violet spine, a bridge tower, broad swept stern wings
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as an ARROW reversed: the longest hull, a slim violet spine the
+# full length of the lattice, a dark bridge tower amidships, and broad
+# red-edged wings swept out and down at the STERN - widest behind, where
+# the corvette is widest in front and the Mastiff is two slabs. From the
+# rear three-quarter: a wide low V under a tower, two engines in the wing
+# roots. Guard/military: violet, dark and red.
+model frigate
+
+level near
+hull spine
+vm fu 2 2 15
+vm fd 2 -2 15
+vm ru 4 3 -14
+vm rd 4 -3 -14
+auto violet
+paint red fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+paintm steel fu.r fd.r ru.r rd.r
+
+hull tower
+vm tb 2 3 -1
+v tt 0 9 -9
+v tr 0 3 -11
+auto dark
+paint glass tb.r tb.l tt
+
+hull wing.r
+v w1.r 4 0 -3
+v w2.r 5 1 -14
+v w3.r 5 -2 -14
+v w4.r 14 -4 -14
+auto hull
+paint red w1.r w3.r w4.r
+paint glow w2.r w3.r w4.r
+hullm wing.l
+
+level mid
+hull spine
+vm fu 2 2 15
+vm fd 2 -2 15
+vm ru 4 3 -14
+vm rd 4 -3 -14
+auto violet
+paint red fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint dark fd.r fd.l rd.r rd.l
+paintm steel fu.r fd.r ru.r rd.r
+
+hull wing.r
+v w1.r 4 0 -3
+v w3.r 5 -2 -14
+v w4.r 14 -4 -14
+f hull w1.r w4.r w3.r
+f red w1.r w3.r w4.r
+hullm wing.l
+
+level far
+hull body
+v nose 0 0 15
+v tt 0 8 -9
+vm w 14 -4 -14
+auto violet
+paint red nose w.r w.l
+paint glow tt w.r w.l
