@@ -3693,6 +3693,55 @@ first-person missions included, on one 360KB disk. The launch claim and
 the spine 314 -> 275KB of the 454KB ceiling. Door times on MartyPC are in
 REGULUS-SPEC 7.5.
 
+## The inventory's speed pass: the hull like the renderer, the text in one pass (2026-12-07)
+
+The inventory was still opening in 0.6 - 1.4 s. The previous pass had left
+the per-row work in a general run writer; this one gave each kind of
+drawing a writer shaped for it, and checked every step against the old
+build's pixels before measuring anything. That check was new: a unicorn
+harness runs STN's real drawing - not the stubs the unit row uses - for
+every class on CGA, a lone Hercules and a mode 0Dh modelled down to the
+latches, and compares the card. It caught two bugs of its own making on
+the way, and one old one: a cell's count took the high byte of its
+number from the last glyph row drawn, which a real font's blank eighth row
+had always hidden.
+
+**The hull** now walks its edges as the renderer does - a list kept in x
+order, one sweep a row that opens a span at the first polygon entered and
+closes it at the last left - and fills the row with a writer that knows
+only black, the hull and the one column a row it must read. The hull's
+rows fell 214 -> 124 ms on CGA for the WREN. They are still not the 37 ms
+the renderer's price promised: four to eight edges a row, each a 32-bit
+step and a sift, cost more than the fill does.
+
+**The text** was the open's largest part. A cell is a whole card column,
+so it needs no mask and no read: each glyph row goes through the table
+once into a canvas of rows, and each row goes to the card in one block
+move. On 1bpp and CGA a run can now change colour mid-line, so a panel
+line is one put, not two. Then the smaller puts followed the same idea - a
+fill is a value a row, a frame's line a pixel a row, a cell its text rows
+and two fills - and SHIP's outline came from spans instead of bit rows.
+
+**The page copy** went altogether: STN draws on the page on the glass,
+nothing flips while it is up, and the flight redraws both pages when it
+closes, so copying every open, Tab and key to the hidden page bought
+nothing (on Hercules about a sixth of an open).
+
+**The Hercules "76 pixels"** that the page check allowed turned out to be
+the check's own: MartyPC's Hercules picture starts 16 pixels into the card
+line, so the region read at the card's x ran past the panel's gutter into
+the grid area, where an ATLAS's hull - unlike a WREN's - reaches the left
+edge and is drawn after the moment sampled. Read where the picture has
+the panel, the check is exact.
+
+Measured on MartyPC (WREN / ATLAS, ms): opens CGA 620/943 -> 375/652,
+Hercules 1,051/1,413 -> 514/796, VGA 711/1,066 -> 368/650; Tab to SHIP
+422 -> 284, 887 -> 366, 561 -> 231 and to PARTS 322 -> 180, 817 -> 324,
+462 -> 155 - both now under the figures from before the tabs. The WREN
+opens are within a quarter of the 0.3 / 0.5 / 0.3 s budgets, not inside
+them; REGULUS-SPEC 19.14.3 has the table, where the rest goes, and the
+bytes (STN +1.6 KB, its slot and the cache row +2 KB each).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

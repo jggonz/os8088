@@ -13241,7 +13241,7 @@ adapter: an open or a Tab costs more than a quarter second everywhere
 (below), so its progress is better seen than hidden. With two pages
 (Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
 (`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
-(`st_copyall`); CGA has one page. Until now it always drew page 0, which
+(`st_copyall`; *no copy since 19.14.3*); CGA has one page. Until now it always drew page 0, which
 the flight's flip parity left shown one open in two (Hercules: the owner's
 report; mode 0Dh: never shown). `regulushold` opens and closes four times
 at once, the class alternating, and holds the glass's panel a frame after
@@ -13322,6 +13322,106 @@ left is per-ROW and per-RUN overhead in STN's general run writer, not the
 fill: R3D's cores are one loop over a span list made for them. The text
 is now the open's largest part (`st_r2`, `st_blit`, `st_run1`: about 290 ms
 of the WREN's 620 on CGA).
+
+#### 19.14.3 The inventory's speed pass: renderer-shaped rows, text in one pass
+
+Five changes, every screen pixel-identical to the build before (a unicorn
+harness that runs STN's real drawing for every class on CGA, a lone
+Hercules and a modelled mode 0Dh - set/reset, bit mask, map mask, latches
+- and compares the card's page 0 after an open, a cursor, each Tab, a
+PARTS cursor and the station's keys):
+
+- **The hull's rows** (`st_hint`, `st_hrow`): the active edges are kept
+  SORTED by x - an edge joins in its x's place, and after a row each is
+  stepped by addition and sifted back (the list is nearly sorted), the
+  ended dropped - so ONE sweep makes the row's spans merged: a polygon's
+  two edges toggle its bit (rrship's outlines are convex in y, two edges a
+  polygon a row; checked over all eight classes and both forms), a span
+  opens where the first polygon is entered and closes where the last is
+  left. No polygon interval, no per-row sort, no merge. The row is filled
+  whole from the spans by a filler of its own: the columns between a span's
+  ends `REP STOS`, a column two spans share or a span shares with black
+  made from the first/last-pixel tables and written once, only the row's
+  first column READ (the gutter's pixels). Mode 0Dh writes the row as a
+  1-bit mask with set/reset 0 on the planes the hull's ink has not
+  (`ST_PAPER0`: the paper is colour 0 in all three formats, asserted).
+  CGA's byte table is two byte tables (`st_e16l`, `st_e16h`: BX the value,
+  no shift).
+- **The text** (`st_run1`, `st_tatt`, `st_tblt`): a run's cells are made
+  into CARD bytes once - the glyph's row through the format's table and the
+  attribute's AND and XOR, a space its paper, eight rows unrolled - into a
+  canvas of rows (`st_cv`, `ST_TSTR` 64 bytes a row), and each row is put
+  with one `REP MOVS`: a text cell is a whole card column, so no mask and no
+  read. On 1bpp and CGA a run takes ANY attributes (the AND/XOR made again
+  where the attribute changes), so a panel line is one run, not a label
+  and a value; mode 0Dh's run is one attribute: the planes ink and paper
+  share by set/reset, the ink's own take the glyph, the paper's own the
+  inverse (a second pass only for an ink and paper each with a plane the
+  other lacks - no attribute STN has). SHL's `sh_mrun` (15.9.7) is the same
+  idea for its pages; the two stay separate (STN's canvas is per card
+  format and its cache per cell; neither module may assemble the other's).
+- **The puts** (`st_blit`): a SOLID source - a fill, the hull's pattern -
+  is a value a row (`st_bsol`: the ends read and masked, the rest `REP
+  STOS`); a source in whole card columns (SHIP's outline) has no masks
+  (`st_balg`; 1bpp's ink on black and mode 0Dh's ink-only planes a `REP
+  MOVSB`). A frame's VERTICAL line is a pixel a row stepped down the banks
+  (`st_vln`). A CELL is put in bands: its paper solid above and below the
+  text's rows, the canvas only for those.
+- **SHIP's outline** from the rows' SPANS, not bit rows: an outline pixel
+  is a span's pixel unless it lies in the span shrunk by one and in a span
+  of the row above and of the row below (`st_orow`, `st_oedge`; touching
+  spans merged first, so the 4-neighbour rule is the bitwise one exactly).
+- **No page copy.** STN draws on the page on the glass (19.14.1), nothing
+  flips while its rows run (`rr_mhold`: STN's FRAME alone) and R3D makes
+  both pages' views afresh at the close (`RRSLH_VIEW`), so copying each
+  open, Tab and key to the hidden page bought nothing: gone, with the dirty
+  rectangle. The close still copies the foot strip it put back.
+
+Also fixed: `st_cell`'s count took AH from the last glyph row it drew (a
+glyph with a lit eighth row would print a 5-digit count over `st_vb`'s
+start into the panel's cache); and `regulushold`'s page check read the
+Hercules panel at the card's x 136 where MartyPC's picture puts it at 120,
+so its region ran past the gutter into an ATLAS's hull, drawn after
+`st_right` - the "76 pixels" it allowed. It is exact again (0 pixels).
+
+Measured (MartyPC guest cycles, ms at 4.77 MHz, WREN / ATLAS, the
+`regulushold` scenario; "before" is `8d73a7398`):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 620 / 943 -> **375 / 652** | 1,051 / 1,413 -> **514 / 796** | 711 / 1,066 -> **368 / 650** |
+| ... the hull's rows (`st_edges`..`st_hfr`) | 214 / 228 -> 124 / 149 | 305 / 317 -> 178 / 211 | 197 / 215 -> 118 / 145 |
+| ... before them (geometry, rules, title, panel) | 231 / 237 -> 126 / 134 | 420 / 427 -> 188 / 195 | 279 / 286 -> 125 / 131 |
+| ... after them (frames, cells, detail, foot) | 175 / 478 -> 124 / 370 | 327 / 669 -> 148 / 390 | 236 / 565 -> 126 / 374 |
+| a HOLD cursor move | 44 / 28 -> 38 / 30 | 88 / 38 -> 43 / 33 | 71 / 34 -> 39 / 34 |
+| Tab to SHIP | 422 / 447 -> **284 / 297** | 887 / 922 -> **366 / 380** | 561 / 586 -> **231 / 241** |
+| Tab to PARTS | 322 / 324 -> **180 / 180** | 817 / 818 -> **324 / 326** | 462 / 461 -> **155 / 155** |
+| a PARTS cursor move | 48 / 47 -> 40 / 40 | 113 / 113 -> 87 / 88 | 63 / 63 -> 39 / 39 |
+| Tab back to HOLD | 417 / 736 -> 264 / 539 | 682 / 1,042 -> 346 / 627 | 461 / 815 -> 258 / 536 |
+| station open | 600 / 918 -> 365 / 637 | 1,041 / 1,397 -> 503 / 783 | 696 / 1,048 -> 364 / 632 |
+| the close | 211 / 209 -> 213 / 211 | 320 / 317 -> 324 / 317 | 223 / 214 -> 227 / 223 |
+
+Both Tabs are now under the pre-tabs figures (SHIP 301 / 780 / 444, PARTS
+254 / 716 / 381). The WREN opens meet none of the budgets (0.3 / 0.5 /
+0.3 s) yet - CGA 375, Hercules 514, VGA 368 - and the ATLAS's are about
+twice them. **Where it goes now** (unicorn's instruction profile of an
+ATLAS open on CGA, MartyPC's split above): the hull's rows a quarter
+(`st_hint` about 220 instructions a row: the active edges' 32-bit steps
+and the sweep, four to eight edges; R3D's cores step two), the 28 cells
+nearly half (`st_cvg` placing each glyph at a pixel x, `st_r2` and the
+band puts), the text a sixth. The renderer's ~37 ms WREN hull is not
+reached: the walk still costs about 2,000 cycles a row against the fill's
+~1,500. The next steps, unbuilt: the sweep and the step in one pass with
+the x beside each pointer in the list, and a cell's text through the
+aligned path where its x allows it.
+
+**Bytes**: STN's image 13,770 -> 15,392 (+1,622: the unrolled text loops
+576, the solid and whole-column puts 533, the text's put and attributes
+411, the hull's filler 369, the frame line 208, the banded cells 179, the
+span outline 130; the old run writer, row puts, sort, dirty rectangle and
+page copy -950), bss 6,298 -> 6,175. Slot M4 (STN's need,
+image + bss) 20 -> 22 KB and the module cache's one row 14 -> 16 KB
+(`rrbudget`): the launch claim +4 KB, headroom 175 KB. No `RR_ABI` change.
 
 ### 19.15 Currency and names
 
