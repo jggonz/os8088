@@ -340,7 +340,11 @@ def emit(outdir):
     L.append('sh_slabs: db ' + ', '.join("'%s'" % n for n, _k in STAT_BARS))
     L.append('sh_croles: db ' + ', '.join("'%-8s'" % c['role'][:8] for c in SHIP.CLASSES))
     import rrface as F
-    L.append("sh_pilot: db " + ", ".join("'%-7s', 0" % n[:7] for n in PILOT_NAMES))
+    # NUL-padded to the 8-byte stride, never space-padded: sh_bstr copies to
+    # the NUL, so a padding blank would carry TS_NAME onto the card where
+    # licence_lines' name is the name's own cells and its blanks slot 0
+    L.append("sh_pilot: db " + ", ".join(
+        ", ".join(["'%s'" % n[:7]] + ["0"] * (8 - len(n[:7]))) for n in PILOT_NAMES))
     L.append("SH_PILOTB equ 8")
     for ad in ("lo", "herc"):
         b = R.pack_scene({"backdrop": planet_bd("herc" if ad == "herc" else "cga")})

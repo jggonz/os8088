@@ -490,6 +490,21 @@ def use(tag, machine, seed=0x1234):
                 try:
                     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the deep scan", 10.0)
                     p.wait_ticks(10)
+                    # S scans the selection AS IT STANDS when S is taken
+                    # (17.12.2). Untabbed, the selection is NAV's rule (the
+                    # POI nearest the nose, re-chosen every tick), and the
+                    # ship still drifts off the dock it left: between the
+                    # read above and the S it can move on (KAVEDUS ->
+                    # MARILIS, seen 2026-12-07). The viewfinder stops NAV's
+                    # tick (mode PANEL), so the selection read now is the
+                    # one S scanned - the panel is held to THAT.
+                    now = NK.nav_now(m, p).sel
+                    if now != sel and check(now != 0xFF, "%s: S opened a deep "
+                                            "scan with no selection" % tag):
+                        print("regulusgen: %s: the selection moved to %s before S "
+                              "(NAV's nose rule)" % (tag, sy["pois"][now]["name"]))
+                        sel = now
+                        kinds.add(sy["pois"][sel]["kind"])
                     panel_is(m, p, tag, sy, sel, False, "the deep SCAN")
                     RF.shot(m, tag, "u3-scan-%s" % sy["pois"][sel]["name"].lower().replace(" ", ""))
                 except M.MartyError:
@@ -2003,11 +2018,24 @@ def fly_to(m, p, tag, g, dest):
     o = S.offs_of
     hull = state_read(m, p, o("phull"), 2)
     for a, b in zip(path, path[1:-1]):
+        tanks_full(m, p)
         if fly_lane(m, p, tag, g, a, to=b) is None:
             return None
         state_poke(m, p, o("phull"), hull)
+    tanks_full(m, p)
     lane_go(m, p, path[-1])
     return path
+
+
+def tanks_full(m, p):
+    """fuel_full on the running guest: a lane costs LANE_FUEL at its entry
+    (F1, 18.20.1) and a WREN's tank holds three, so a path of more lanes is
+    refused NO JUMP FUEL - fly_to is not about fuel (regulus-fuel is)"""
+    m.pause()
+    try:
+        fuel_full(m, p.block()["segs"]["STATE"] << 4)
+    finally:
+        m.run()
 
 
 def link(m, p, name):
@@ -2326,13 +2354,20 @@ def save_one(tag, machine, fence=False):
         comms_quiet(m, p, tag, "CONTINUE")
         # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
         # crossed until the arrival, 18.22), the title; C back to that node
-        b0 = run_block(m, p)
+        b0 = bytearray(run_block(m, p))
+        nv0 = NK.nav_now(m, p)
         lane_go(m, p, g["nodes"][to]["nb"][0])
         NK.key(p, "Escape", "Esc in the lane")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE from the lane", 20.0)
         p.wait_ticks(3)
         why, rec = rrec(p)
         wy, rc = R.load_slot(rec, 1)
+        if nv0.flags & N.NVF_FUEL:      # (F1, 18.20.1: the lane's LANE_FUEL is
+            sa = G.run_at("run_ship")   # charged at its ENTRY, and the save
+            sh = R.ship_unpack(bytes(b0[sa:sa + R.SHIP_SIZE]))   # takes the
+            sh["jfuel"] = nv0.jfuel - R.LANE_FUEL                # tanks as
+            sh["sfuel"] = nv0.sfuel                              # NAV has them)
+            b0[sa:sa + R.SHIP_SIZE] = R.ship_pack(sh)
         check(wy == R.SW_OK and rc["run"][G.run_at("run_node")] == to
               and rc["run"][:G.run_at("run_clock")] == b0[:G.run_at("run_clock")]
               and rc["run"][G.run_at("run_kills"):] == b0[G.run_at("run_kills"):G.run_at(G.RUN_SAVED)],
