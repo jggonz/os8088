@@ -621,16 +621,23 @@ def emit(d):
                              "not two - R3D's cores have two phases" % (name, bad))
     # R3D's inks, by format: R3D is built once a format (REGULUS-SPEC 11.5)
     # and defines RRINK_FMT to its RRF_* (bit 0 1bpp, bit 1 2bpp, bit 2
-    # planar), so each build carries its own tables alone
+    # planar), so each build carries its own tables alone. rr_wht_*: twice the
+    # core an ink's faces run when the clamping one would (0), rr_whf_* the
+    # clamp-free one (2): +4 for an ink whose rows 0 and 1 are FFh - a WHITE
+    # one, which runs a core of its own (r3_kink)
     L = list(hdr)
     L += ["%ifndef RRINK_FMT", "%define RRINK_FMT 7", "%endif", "%if RRINK_FMT & 4"]
     L += _rows("rr_ink_p16", "db", INK_P16, per=8)
     L += ["%endif", "%if RRINK_FMT & 1"]
     L += _rows("rr_ink_herc", "db", [b for p in INK_HERC for b in p], per=16, fmt="0x%02X")
     L += _rows("rr_dot_herc", "db", DOT_HERC, per=8)
+    L += _rows("rr_wht_herc", "db", [4 if p[0] == p[1] == 0xFF else 0 for p in INK_HERC], per=16)
+    L += _rows("rr_whf_herc", "db", [6 if p[0] == p[1] == 0xFF else 2 for p in INK_HERC], per=16)
     L += ["%endif", "%if RRINK_FMT & 2"]
     L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p], per=16, fmt="0x%02X")
     L += _rows("rr_dot_cga", "db", DOT_CGA, per=8)
+    L += _rows("rr_wht_cga", "db", [4 if p[0] == p[1] == 0xFF else 0 for p in INK_CGA], per=16)
+    L += _rows("rr_whf_cga", "db", [6 if p[0] == p[1] == 0xFF else 2 for p in INK_CGA], per=16)
     L += ["%endif"]
     with open(os.path.join(d, "rrinks.inc"), "w") as f:
         f.write("\n".join(L) + "\n")

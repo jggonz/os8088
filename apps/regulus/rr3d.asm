@@ -1737,16 +1737,58 @@ r3_drawobj:
     cmp byte [bx + O_PP], 0         ; a PERSP object: r3_pdraw patches three
     je r3_drawob0                   ; sites and comes back (11.3.3)
     jmp r3_pdraw
+%if R3_P16 == 0
+%macro R3KINK 0-1                   ; (r3_kink's body; drawob0's, inline)
+    mov bl, al
+    xor bh, bh
+ %ifempty %1
+    shl ah, 1                       ; (twice the core, throughout)
+    or ah, [r3_wht + bx]            ; (white: a core of its own, rr_wht_*)
+ %else
+    mov ah, [r3_wht + bx]           ; the object's table (rr_wht_* clamping,
+%1:                                 ; rr_whf_* not: r3_drawob0 patches it)
+ %endif
+    cmp ah, [r3_kpc]                ; the edges' stores already this core's?
+    je %%k
+    mov [r3_kpc], ah
+    mov bl, ah
+    call [r3_kpv + bx]              ; (ten immediate stores, r3_kp0..3)
+    shl bx, 1                       ; ...and its rows' entries
+    lea si, [bx + R3_CVT]           ; (BH stays 0)
+    mov [r3_cvtp], si
+%%k:
+    mov bl, ah                      ; the core's patterns already this ink?
+    cmp al, [r3_pink + bx]          ; (a WHITE core's patcher is a RET)
+    je %%x
+    mov [r3_pink + bx], al
+    mov si, ax                      ; its pattern: 4 bytes at r3_inks + ink * 4
+    and si, 0FFh
+    shl si, 1
+    shl si, 1
+    add si, [r3_inks]
+    call [R3_PATV + bx]
+%%x:
+%endmacro
+%endif
 r3_drawob0:
     mov [r3_pob], bx
     lea ax, [bx + O_VB]
     mov [r3_vb], ax
+%if R3_P16
     mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
     mov [r3_core], al
     mov ah, 4                       ; (two phases a core)
     mul ah
     add ax, R3_CVT                  ; (the format's)
     mov [r3_cvtp], ax
+%else                               ; (r3_kink's, a face: its core by ink,
+    mov ax, r3_wht                  ; out of the object's table - clamping
+    cmp byte [bx + O_NC], 0         ; or not)
+    je .wt
+    mov ax, r3_whf
+.wt:
+    mov [..@r3_kwt - 2], ax
+%endif
     ; the multiples: k * zt[i] for |k| <= the level's cull extent, k * lo[i]
     ; for |k| <= 7 (rrmodel's shade normals), word tables
     mov si, [bx + O_LV]
@@ -1925,9 +1967,8 @@ r3_drawob0:
     mov si, [r3_fp]
 .pt:
 %else
-    mov bx, [r3_pob]                ; the object's core for this ink: a WHITE
-    mov ah, [bx + O_NC]             ; one, or its patterns patched (r3_kink)
-    call r3_kink
+    R3KINK ..@r3_kwt                ; the object's core for this ink: a WHITE
+                                    ; one, or its patterns patched (r3_kink)
     mov si, [r3_fp]
 %endif
     RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
@@ -1950,50 +1991,19 @@ r3_drawob0:
 
 %if R3_P16 == 0
 ; r3_kink - AL = a face's ink, AH = 1 for the clamp-free core, 0 the
-; clamping one: the core its rows run, r3_core (bit 0 free, bit 1 WHITE) and
-; r3_cvtp. A WHITE ink - every pattern byte FFh (rows 0 and 1; rrtables
-; makes 2 and 3 repeat them) - runs r3c_cw / r3c_fw, which OR the spans and
-; carry no pattern; any other has its general core's sites patched unless
-; they hold it already (r3_pink). Clobbers AX, BX, SI
+; clamping one: the core its rows run (bit 0 free, bit 1 WHITE). When it is
+; not the one r3_kpc names, the edges' stores and r3_cvtp are switched to
+; it. A WHITE ink - every pattern byte FFh (rows 0 and 1; rrtables makes 2
+; and 3 repeat them; rr_wht_* flags it) - runs r3c_cw / r3c_fw, which OR the
+; spans and carry no pattern; any other has its general core's sites patched
+; unless they hold it already (r3_pink). Clobbers AX, BX, SI
 r3_kink:
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, [r3_inks]               ; BX -> its pattern
-    cmp word [bx], 0FFFFh
-    jne .g
-    or ah, 2                        ; (white: a core of its own)
-.g:
-    mov si, bx
-    mov [r3_core], ah
-    cmp ah, [r3_kpc]                ; the edges' stores already this core's?
-    je .k
-    mov [r3_kpc], ah
-    mov bl, ah
-    xor bh, bh
-    shl bx, 1
-    call [r3_kpv + bx]              ; (ten immediate stores, r3_kp0..3)
-.k:
-    mov bl, ah
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, R3_CVT
-    mov [r3_cvtp], bx
-    test ah, 2
-    jnz .x
-    mov bl, ah                      ; BX = 2 core
-    shl bl, 1
-    xor bh, bh
-    cmp al, [r3_pink + bx]          ; the core's patterns already this ink?
-    je .x
-    mov [r3_pink + bx], al
-    call [R3_PATV + bx]
-.x:
+    R3KINK
+r3_kret:
     ret
-r3_kpc:     db 0                    ; the core the edges' stores address (as
-                                    ; assembled: r3c_clip's; r3_exit puts it back)
+r3_kpc:     db 0                    ; twice the core the edges' stores address
+                                    ; (as assembled: r3c_clip's; r3_exit puts it back)
+r3_cvtp:    dw R3_CVT               ; ...and its entries (r3_kpc's, put back too)
 %macro R3KP 1                       ; a core's ten sites into R3SLOPE l, r and
     mov word [r3_slf0 - 2], %1.lf0 - 1  ; R3SEGEND's stores: straight-line,
     mov word [r3_slf1 - 2], %1.lf1 - 1  ; immediates (rrsites reads them)
@@ -2013,7 +2023,7 @@ r3_kpc:     db 0                    ; the core the edges' stores address (as
     ret
 %endmacro
 r3_kpv:     dw r3_kp0, r3_kp1, r3_kp2, r3_kp3
-r3_kp0:                             ; by r3_core: clip, free, WHITE clip, free
+r3_kp0:                             ; by r3_kpc: clip, free, WHITE clip, free
     R3KP r3c_clip
 r3_kp1:
     R3KP r3c_free
@@ -6700,9 +6710,13 @@ r3_fmts:                            ; (the build's one format: R3_FMT)
 %if R3_FMT == RRF_1BPP
     db RRF_1BPP, 3
     dw rr_geom_herc, rr_ink_herc, rr_dot_herc
+r3_wht      equ rr_wht_herc         ; (r3_kink's cores by ink: clamping,
+r3_whf      equ rr_whf_herc         ; clamp-free)
 %elif R3_FMT == RRF_2BPP
     db RRF_2BPP, 2
     dw rr_geom_cga, rr_ink_cga, rr_dot_cga
+r3_wht      equ rr_wht_cga
+r3_whf      equ rr_whf_cga
 %else
     db RRF_PLANAR16, 3              ; VP's mode 0Dh: the hidden page (rr3dp.inc)
     dw rr_geom_planar16, 0, rr_ink_p16      ; (an ink is a byte: r3p_patch)
@@ -6726,7 +6740,7 @@ r3_cvt:     dw r3c_clip.p0, r3c_clip.p1
             dw r3c_free.p0, r3c_free.p1
             dw r3c_cw.p0, r3c_cw.p1     ; (r3_core 2, 3: the WHITE cores)
             dw r3c_fw.p0, r3c_fw.p1
-r3_patchv:  dw r3c_clip_patch, r3c_free_patch
+r3_patchv:  dw r3c_clip_patch, r3c_free_patch, r3_kret, r3_kret  ; (WHITE: none)
 %endif
 
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
@@ -6871,7 +6885,9 @@ R3VAR r3_cn, 2
 R3VAR r3_fkp, 2
 R3VAR r3_ly1, 2                     ; the edges' bottom rows
 R3VAR r3_ry1, 2
+%if R3_P16
 R3VAR r3_cvtp, 2
+%endif
 R3VAR r3_fc, 2
 R3VAR r3_bend, 2
 R3VAR r3_y, 2
@@ -6998,7 +7014,11 @@ R3VAR r3_pcvp, 2                    ; the next face's, and the level and
 R3VAR r3_pcvk, 3                    ; prop they were made for
 R3VAR r3_cvon, 1                    ; r3_convlevel converts (else walks)
 R3VAR r3_pbox, 8                    ; ...its drawn faces' px and rows (r3_pface)
+%if R3_P16
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
+%else
+R3VAR r3_pink, 8                    ; (and the WHITE cores', r3_kink's)
+%endif
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last
 R3VAR r3_nfd, 1                     ; THE DEBRIS FIELDS (r3_xtra): their count,
