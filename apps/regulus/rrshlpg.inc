@@ -160,10 +160,10 @@ sh_pdraw:
     call sh_lrow
     pop bx
     jc .n
-    cmp byte [sh_vredo], 0          ; (15.9) a row INSIDE the view waits a
-    je .d                           ; frame after a mode set: R3D's first
-    mov ax, [sh_ly]                 ; frame on a page mode blacks both
-    sub ax, [G(RRG_VY)]             ; pages' views (r3_pclear)
+    cmp byte [sh_vredo], 0          ; (15.9.1) a row INSIDE the view waits
+    je .d                           ; until R3D has drawn every page with the
+    mov ax, [sh_ly]                 ; page's own packet (sh_title's count):
+    sub ax, [G(RRG_VY)]             ; what a page held before is gone then
     cmp ax, [G(RRG_VH)]
     jb .n
 .d:
@@ -558,17 +558,74 @@ sh_line:
 .ext:
     inc cx
     cmp cl, [sh_ln]
-    jae .run
+    jae .ma
     mov si, cx
     cmp al, [sh_la + si]
-    jne .run                        ; (another attribute: another run)
-    cmp byte [sh_lall], 0
+    jne .ma                         ; (another attribute: another run - or
+    cmp byte [sh_lall], 0           ; several colours, below)
     jne .ext
     cmp al, [bx + SHC_A + si]
     jne .ext
     mov ah, [sh_lc + si]
     cmp ah, [bx + SHC_C + si]
     jne .ext
+.ma:                                ; (15.9.7) A RUN OF SEVERAL COLOURS
+    mov si, cx                      ; (sh_mrun) when every cell of this one
+    sub si, dx                      ; sh_mok's, it is fewer than its most, and
+    xchg ax, si                     ; the next cell is a changed one of another
+    cmp al, [sh_mrmx]               ; attribute sh_mok's: the stretch goes on.
+    xchg ax, si                     ; (Not one attribute alone: sh_run0 is the
+    jae .run                        ; cheaper there, measured - 15.9.7)
+    mov si, cx
+.m2:
+    dec si
+    call sh_mok
+    jnc .run
+    cmp si, dx
+    ja .m2
+    mov si, cx
+    cmp cl, [sh_ln]
+    jae .run
+    mov ah, [sh_la + si]
+    cmp ah, al
+    je .run                         ; (an unchanged cell ended it)
+    cmp byte [sh_lall], 0
+    jne .m1
+    cmp ah, [bx + SHC_A + si]
+    jne .m1
+    push ax
+    mov ah, [sh_lc + si]
+    cmp ah, [bx + SHC_C + si]
+    pop ax
+    je .run
+.m1:
+    push ax
+    mov al, ah
+    call sh_mok
+    pop ax
+    jc .mx
+    jmp short .run
+.mx:                                ; SEVERAL attributes: every changed cell
+    inc cx                          ; sh_mok takes, up to [sh_mrmx]
+    cmp cl, [sh_ln]
+    jae .mr
+    mov ax, cx
+    sub ax, dx
+    cmp al, [sh_mrmx]
+    jae .mr
+    mov si, cx
+    mov al, [sh_la + si]
+    call sh_mok
+    jnc .mr
+    cmp byte [sh_lall], 0
+    jne .mx
+    cmp al, [bx + SHC_A + si]
+    jne .mx
+    mov ah, [sh_lc + si]
+    cmp ah, [bx + SHC_C + si]
+    jne .mx
+.mr:
+    mov al, SHA_SKIP                ; (sh_run: each cell's attribute its own)
 .run:
     push cx
     sub cx, dx                      ; CX glyphs from DX
@@ -583,7 +640,7 @@ sh_line:
     call sh_run
     pop cx
     mov bx, [sh_ce]
-    jmp short .scan
+    jmp .scan
 .done:                              ; the cache is the line now
     mov al, [sh_ln]
     mov [bx + SHC_N], al
@@ -608,6 +665,26 @@ sh_line:
     mov si, sh_la
     mov cx, dx
     rep movsb
+    ret
+
+; sh_mok - (15.9.7) AL = glyph SI's attribute: CF = 1 when it may share a run
+; of several colours - the line at 1 across, the cell not SKIP, not RAMP
+; (its ink is the glyph row's) and not a TILE (sh_tile's own format). Keeps
+; every register
+sh_mok:
+    cmp byte [sh_lsc], 1
+    jne .n
+    test al, SHA_SKIP | SHA_RAMP
+    jnz .n
+    test al, SHA_OWN
+    jz .y
+    test byte [sh_lc + si], 80h
+    jnz .n
+.y:
+    stc
+    ret
+.n:
+    clc
     ret
 
 ; sh_oext - BX -> a cache entry: CX = its rows, DI = its last cell + 1.
@@ -763,6 +840,8 @@ sh_fill:
 ; written to every page. Clobbers every register but DS
 ; =============================================================================
 sh_run:
+    test bl, SHA_SKIP               ; (15.9.7) BL = SHA_SKIP: SEVERAL colours,
+    jnz sh_mrun                     ; each cell's attribute at SI + SH_LMAX
     test bl, SHA_OWN                ; (15.9) SHL's own glyphs and tiles: a
     jz sh_run0                      ; cell at a time
     jmp sh_runown
@@ -1016,6 +1095,271 @@ sh_run0:
     ret
 
 ; =============================================================================
+; A RUN OF SEVERAL COLOURS (15.9.7): sh_run with BL = SHA_SKIP - CX glyphs
+; (1..[sh_mrmx]) at DS:SI, each with its own attribute at SI + SH_LMAX (none
+; RAMP, none a tile: sh_mok), the scale 1 across (any down, or TALL). A cell
+; at a time, its glyph's rows go STRAIGHT into card bytes through its own
+; colours (made once for cells of one attribute in a row: sh_mcol) - CGA
+; through its nibble table, 1bpp (AND X) XOR P, mode 0Dh in colour a byte for
+; each PLANE - into sh_mo, a glyph row's bytes for the whole stretch every
+; SH_MOS; then each row written once a scanline (mode 0Dh: one OUT and one
+; write a plane, sh_wp4). The pixels are sh_run0's, cell for cell. Clobbers
+; every register but DS
+; =============================================================================
+SH_MOS      equ 64                  ; sh_mo: a glyph row's card bytes (mode 0Dh:
+SH_MPL      equ 16                  ; four planes of SH_MPL)
+sh_mrun:
+    add [sh_ncell], cx              ; (the counters a host reads: 15.8)
+    inc word [sh_nrun]
+    mov [sh_rn], cx
+    mov [sh_mn], cx
+    push si
+    call sh_wset
+    pop si
+    mov byte [sh_mlat], SHA_SKIP    ; (no colours made yet)
+    mov byte [sh_pgon], 0
+    mov al, [sh_lsc + 1]            ; the glyph rows it shows: 8, or a short
+    mov ah, 8                       ; TALL row's
+    test al, SH_TALL
+    jz .nr
+    and al, 7Fh
+    cmp al, ah
+    jae .nr
+    mov ah, al
+.nr:
+    mov [sh_mnr], ah
+    mov word [sh_mdi], sh_mo        ; the cell's first card byte there
+.cell:
+    push si
+    mov bl, [si + SH_LMAX]          ; BL = its attribute, AL its character
+    cmp bl, [sh_mlat]               ; its colours: the last cell's, or made
+    je .c
+    mov [sh_mlat], bl
+    call sh_mcol
+.c:
+    mov al, [si]
+    xor ah, ah
+    test bl, SHA_OWN
+    jz .k
+    mov dx, ds                      ; SHL's own: 8 bytes each at sh_own
+    mov si, sh_own
+    jmp short .gx
+.k:
+    cmp al, 'a'                     ; the kernel's, in TABLES (13.4): lower
+    jb .u                           ; case is upper case, anything else ?
+    cmp al, 'z'
+    ja .u
+    sub al, 32
+.u:
+    sub al, RR_GLYPH_FIRST
+    cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
+    jbe .g
+    mov al, '?' - RR_GLYPH_FIRST
+.g:
+    mov dx, [rr_ctx + RRC_TABLES]
+    mov si, RR_GLYPH_OFF
+.gx:
+    mov es, dx
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add si, ax                      ; ES:SI = its glyph
+    mov dx, 0FFh                    ; DL = the row's mask, DH its turn: GREYED
+    test bl, SHA_DIM                ; (18.22) 55h and AAh by turns
+    jz .d
+    mov dx, 0FF55h
+.d:
+    mov di, [sh_mdi]
+    mov cl, [sh_mnr]
+    xor ch, ch
+    mov bx, [sh_mcur]               ; (CGA: the table; 1bpp: X, P)
+    cmp byte [sh_pmapd], 2
+    je .p
+    cmp byte [sh_bpc], 1
+    je .h
+.cg:                                ; CGA: a nibble's four pixels a byte
+    mov al, [es:si]
+    inc si
+    and al, dl
+    xor dl, dh
+    mov ah, al
+    and ah, 0Fh
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    xlat
+    xchg al, ah
+    xlat
+    xchg al, ah
+    mov [di], ax
+    add di, SH_MOS
+    loop .cg
+    add word [sh_mdi], 2
+    jmp short .nx
+.h:                                 ; 1bpp: (glyph AND X) XOR P
+    mov al, [es:si]
+    inc si
+    and al, dl
+    xor dl, dh
+    and al, bl
+    xor al, bh
+    mov [di], al
+    add di, SH_MOS
+    loop .h
+    inc word [sh_mdi]
+    jmp short .nx
+.p:                                 ; mode 0Dh: a byte a plane, X and P each
+    mov al, [es:si]
+    inc si
+    and al, dl
+    xor dl, dh
+    mov ah, al
+    and al, [sh_mcur]
+    xor al, [sh_mcur + 1]
+    mov [di], al
+    mov al, ah
+    and al, [sh_mcur + 2]
+    xor al, [sh_mcur + 3]
+    mov [di + SH_MPL], al
+    mov al, ah
+    and al, [sh_mcur + 4]
+    xor al, [sh_mcur + 5]
+    mov [di + 2 * SH_MPL], al
+    and ah, [sh_mcur + 6]
+    xor ah, [sh_mcur + 7]
+    mov [di + 3 * SH_MPL], ah
+    add di, SH_MOS
+    loop .p
+    inc word [sh_mdi]
+.nx:
+    pop si
+    inc si
+    dec word [sh_mn]
+    jnz .cell
+    mov word [sh_rr], 0             ; THE SCANLINES, a glyph row at a time
+    mov si, sh_mo
+.row:
+    mov dl, [sh_lsc + 1]            ; the scale down, or a TALL row's
+    test dl, SH_TALL
+    jz .b
+    call sh_tallr
+    jz .nrow
+.b:
+    mov cx, [sh_rn]
+    cmp byte [sh_pmapd], 2
+    je .pw
+    cmp byte [sh_bpc], 1
+    je .wl
+    shl cx, 1
+.wl:
+    call sh_wput
+    dec dl
+    jnz .wl
+    jmp short .nrow
+.pw:
+    call sh_wp4
+    call sh_wnext
+    dec dl
+    jnz .pw
+.nrow:
+    add si, SH_MOS
+    inc byte [sh_rr]
+    mov al, [sh_rr]
+    cmp al, [sh_mnr]
+    jb .row
+    ret
+
+; sh_mcol - BL = an attribute: its colours into sh_mcur as sh_mrun takes
+; them - CGA its nibble table (sh_cgatab), 1bpp X and P, mode 0Dh in colour
+; X and P for each plane (0 or FFh). Keeps SI, DI, BP
+sh_mcol:
+    push bx
+    cmp byte [sh_pmapd], 2
+    je .p
+    call sh_acol                    ; AL = the ink, AH = the paper
+    cmp byte [sh_bpc], 1
+    je .h
+    call sh_cgatab
+    mov ax, [sh_cgap]
+    jmp short .x
+.h:
+    neg al
+    sbb al, al
+    neg ah
+    sbb ah, ah
+    xor al, ah
+.x:
+    mov [sh_mcur], ax
+    pop bx
+    ret
+.p:
+    and bx, 0Fh                     ; the map: ink | paper << 4 (roles)
+    add bx, [sh_cmap]
+    mov al, [bx]
+    mov ah, al
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    xor al, ah                      ; AL = ink XOR paper (low nibble), AH = paper
+    mov bx, sh_mcur
+    mov cx, 4
+.pp:
+    shr al, 1
+    sbb dl, dl
+    mov [bx], dl
+    shr ah, 1
+    sbb dl, dl
+    mov [bx + 1], dl
+    inc bx
+    inc bx
+    loop .pp
+    pop bx
+    ret
+
+; sh_wp4 - mode 0Dh in colour: DS:SI -> four plane buffers (SH_MPL apart,
+; [sh_rn] bytes each) at the walk, on every page - a page's four planes one
+; after another, so a scanline is between two colours on the glass for as
+; short a time as can be - the sequencer at rest after. Keeps SI BX DX.
+; Clobbers AX CX DI ES
+sh_wp4:
+    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
+    push dx
+    mov dx, SH_SEQ
+    mov es, [G(RRG_VSEG)]
+    call .pg
+    mov ax, [G(RRG_VSEG1)]
+    or ax, ax
+    jz .x
+    mov es, ax
+    call .pg
+.x:
+    mov ax, 0F02h
+    out dx, ax
+    pop dx
+    ret
+.pg:
+    push si
+    mov ax, 0102h
+.pl:
+    out dx, ax
+    mov di, [sh_wdi]
+    push si
+    mov cx, [sh_rn]
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    pop si
+    add si, SH_MPL
+    shl ah, 1
+    cmp ah, 10h
+    jb .pl
+    pop si
+    ret
+
+; =============================================================================
 ; two inks and a paper (the bars, the frame): sh_cvt - DS:SI -> CX ink-mask
 ; bytes, BP -> the second ink's (0: none) -> DS:DI card bytes, CX of them.
 ; Each pixel is the ink where the first is set, else the second ink where
@@ -1189,6 +1533,20 @@ SH_SEQ      equ 3C4h                ; the sequencer's index port (2: the map mas
 sh_pmap:
     mov byte [sh_pmapd], 0
     mov byte [sh_pgon], 0
+    push ax
+    call .x0
+    pop ax
+    mov ah, SH_MOS / 2              ; (15.9.7) a run of several colours' most
+    cmp byte [sh_bpc], 1            ; cells: sh_mo's row, CGA two bytes a
+    jne .m                          ; cell, mode 0Dh in colour four
+    mov ah, SH_MOS
+    cmp byte [sh_pmapd], 2
+    jne .m
+    mov ah, SH_MPL
+.m:
+    mov [sh_mrmx], ah
+    ret
+.x0:
     test al, SHPF_MAP
     jz .x
     inc byte [sh_pmapd]
