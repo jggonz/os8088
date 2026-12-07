@@ -5,8 +5,10 @@ built and no contract is written.** Sections 1-7 are the WEAPONS (a menu of
 28); **section 8 is the UTILITY SLOT and its menu of 24**, added at the
 owner's request the same day; **section 9 is the owner's PICK of sixteen
 weapons** and what it changes (the classes re-fitted, the gatling's dots,
-STATE re-laid, two more non-missiles). Where 9 and an earlier section
-differ, 9 is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
+STATE re-laid, two more non-missiles); **section 10 is the owner's answers
+to the open questions** (eighteen weapons, the jammer's choice rule,
+ammunition for four fights, FUEL). Where a later section and an earlier one
+differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
 amend is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`: 12.7 (the
@@ -959,7 +961,7 @@ tick; **key** = a key, a link field, an event, a HUD lamp and a timer
 | [x] | U1 | **MANTLE** | shield booster (owner) | ACTIVE | +40 shield at once for 160 energy, 15 s cooldown | key | buy |
 | [ ] | U2 | **BUCKLER** | shield regulator | PASSIVE | shields start recharging sooner (delay x5/8) | derive | buy |
 | [ ] | U3 | **CISTERN** | capacitor | PASSIVE | energy store +50% | derive | buy |
-| [x] | U4 | **PORTCULLIS** | jump jammer (owner) | ACTIVE toggle | while on, no ship near you can jump - nor can you; a runner turns and fights | key + tick | buy, tier 2+ |
+| [x] | U4 | **PORTCULLIS** | jump jammer (owner) | ACTIVE toggle | while on, no ship inside its reach can jump - nor can you; a runner turns to fight or runs out of reach (10.2) | key + tick | buy, tier 2+ |
 | [ ] | U5 | **SNARE** | drive fouler | AUTO | an enemy's escape takes twice as long to spool | tick | loot |
 | [x] | U6 | **GLEANER** | salvage arm (owner) | PASSIVE | salvage +25% (stacks with MAGPIE's +50%), pods taken in from twice as far | out | fit: MAGPIE; buy |
 | [x] | U7 | **PANNIER** | cargo bay extender (owner) | PASSIVE | +2 hold cells (+4 MAGPIE) where the hull has room | derive | buy |
@@ -1090,7 +1092,8 @@ s.* Alternatives: BUCKLER (38 -> 48 s), CISTERN, HAUBERK (38 -> 46 s).
 Shop: `A CLOAK OF FORCE THROWN ON IN A HURRY.` / `IT WILL NOT DO IT TWICE
 QUICKLY.`
 
-**PORTCULLIS - jump jammer** (U4). How a ship runs today (`rrsim.decide`
+*(The cornered rule below is REPLACED by the owner's choice rule, 10.2: a
+jammed runner turns to fight OR outranges the jammer.)* **PORTCULLIS - jump jammer** (U4). How a ship runs today (`rrsim.decide`
 and `envelope`): an enemy whose hull falls under `hull_max >> flee_shift`
 (the raider: half) goes to **FLEE**, runs at top speed and counts `jump_t`
 decisions (96, about 8 s), then JUMPS OUT (`RES_E_ESCAPED`); separately, a
@@ -1354,6 +1357,9 @@ spare bytes, which the weapons' names also want (6.3) - together about 160:
 one of the two moves to a topic (Q7).
 
 ### 8.8 Open questions for the owner (utilities)
+
+*Q-U2, Q-U3 and Q-U7 were answered in section 10 (10.2, 10.5); Q-U1 (which
+utilities) is still open.*
 
 - **Q-U1 Which utilities?** Recommend the eight marked: the owner's four
   (MANTLE, PORTCULLIS, GLEANER, PANNIER), THISTLE, TINKER, COURSER and
@@ -1665,17 +1671,19 @@ burst, the arc, heat) or the data the record has:
 
 | take | candidate | kind | feel | numbers (proposed) | engine |
 |---|---|---|---|---|---|
-| [x] | **CULVERIN** (12, not taken: promoted) | bolt, rounds | one big, slow-cycling, armour-opening slug | 60 / 90 / 6 / 40, speed 60, 20 rounds, pierce 96, split -2/+3; H | data + split (paid) |
+| [ ] | **CULVERIN** (12, not taken: promoted) | bolt, rounds | one big, slow-cycling, armour-opening slug | 60 / 90 / 6 / 40, speed 60, 20 rounds, pierce 96, split -2/+3; H | data + split (paid) |
 | [ ] | **MINION** (9, not taken: promoted) | gun, rounds | a light, cheap, plate-chewing gun for small hulls | 4 / 12 / 0 / 24, area 14, 120 rounds, pierce 64, split -2/+3; L | data; tracer dots |
-| [ ] | **CRESSET** (new) - *brazier beam* | beam, heat | a close-range hose that has to break off to cool: a brawler's beam | 3 / 6 / 4 / 8 (1 km), area 40, heat +12 a shot, split +2/0; M: 18 DPS firing, ~9 held | data + heat (VIGIL's) |
-| [x] | **CARRONADE** (new) - *flank gun* | gun, burst | FOWLER's burst fired to either SIDE: a broadside as you pass, for hulls that cannot turn to aim | 14 / 36 / 0 / 10, 30 rounds, the arc FLANKS (`|x| > z`), split -2/+2; H | data + an arc value (WARDEN's ARC, FOWLER's burst) |
-| [ ] | **ARBALEST** (new) - *draw-and-loose lance* | beam | hold to draw (up to 2 s), release to loose: a timed, aimed hit with no lock | 6 + draw / 3 (at most 30), 1 energy a drawing tick, range 32; M | heat's byte as the draw, and a release edge (~40 B) |
+| [x] | **CRESSET** (new) - *brazier beam* | beam, heat | a close-range hose that has to break off to cool: a brawler's beam | 3 / 6 / 4 / 8 (1 km), area 40, heat +12 a shot, split +2/0; M: 18 DPS firing, ~9 held | data + heat (VIGIL's) |
+| [ ] | **CARRONADE** (new) - *flank gun* | gun, burst | FOWLER's burst fired to either SIDE: a broadside as you pass, for hulls that cannot turn to aim | 14 / 36 / 0 / 10, 30 rounds, the arc FLANKS (`|x| > z`), split -2/+2; H | data + an arc value (WARDEN's ARC, FOWLER's burst) |
+| [x] | **ARBALEST** (new) - *draw-and-loose lance* | beam | hold to draw (up to 2 s), release to loose: a timed, aimed hit with no lock | 6 + draw / 3 (at most 30), 1 energy a drawing tick, range 32; M | heat's byte as the draw, and a release edge (~40 B) |
 
 Shop lines: CRESSET `AN IRON BASKET OF FIRE ON A POLE.` / `HOLD IT CLOSE.
 LET IT REST.`; CARRONADE `A SHORT GUN ON EACH FLANK.` / `PASS THEM CLOSE
 AND LET IT SPEAK.`; ARBALEST `DRAW, AIM, LOOSE. THE LONGER THE` / `DRAW,
 THE HARDER THE BLOW.`
 
+*(The owner took ARBALEST and CRESSET instead - section 10.1; the marks
+above are theirs. The recommendation is kept as it was made.)*
 **Recommended: CULVERIN and CARRONADE.** CULVERIN fills the one role the
 pick left thin - BEATING ARMOUR without a missile (only ROOK and THRESHER's
 pierce 32 do it) - and CARRONADE gives the large hulls a second gun that
@@ -1750,6 +1758,9 @@ FLINT drew two every few frames; the guns' dots ~4k a frame while firing.
 
 ### 9.9 Open questions, after the pick
 
+*Answered by the owner on 2026-12-07: section 10. What remains open is
+10.6.*
+
 Answered and closed: section 7's Q1 (which weapons), Q2 (the rares), Q6
 (the ATLAS's arc: the front hemisphere, with THISTLE - 9.3). Still open
 from section 7: Q3 (MASTIFF's bonus), Q4 (rounds at stations only), Q5
@@ -1772,3 +1783,300 @@ New:
   hands.
 - **Q-W6 STATE at 12KB.** Recommend 12KB (room for missions and factions in
   the RUN block); 10KB would do for this phase alone.
+
+---
+
+## 10. Decided by the owner (2026-12-07, the second round)
+
+The owner's answers to 9.9 and 8.8, in their words, numbered as they were
+put, each beside what it changed. Host figures in this section were run for
+it with `rrsim`/`rrship` from scratch scripts (the host bot; hooks between
+ticks for the mechanics `rrsim` has not got), changing no file.
+
+| # | the owner | what it moved |
+|---|---|---|
+| 1 | "Arbalest, cresset sound good, we'll need to balance them like everything else." | ARBALEST and CRESSET join: **eighteen weapons** (10.1); CULVERIN and CARRONADE stay not taken |
+| 2 | "Sounds good for a start, we can balance as needed" | CORONA and LODESTONE by mission chain; SCEPTRE a rare late-galaxy drop (tier 5+, 1 in 32) |
+| 3 | "Ok, for a start" | THISTLE mounts on the PILGRIM and the ATLAS only, fitted by default |
+| 4 | "Instant hit is fine, and makes aiming much less of a pain" | every gun is hitscan with tracer dots; four dots unless a look pass says otherwise (9.5) |
+| 5 | (not picked yet: the owner asked for the document to read the utility menu) | section 8's eight `[x]` stay RECOMMENDATIONS |
+| 6 | "Have them pick - turn and fight, or 'outrange the jammer'. An atlas shouldn't be able to force a raider to turn and fight if it doesn't want to. But an atlas with a long range beam or missile might kill it anyway, in the extra time it takes to outrange." | PORTCULLIS has a REACH; a jammed runner CHOOSES (10.2); the cornered rule of 8.3 is replaced |
+| 7 | "Missiles need ammo counts reworked, right now we are balancing against skirmishes - and we're going to need to balance player ships against 'playing a system'. Not making them jump back to a station every single fight, but once every ~4ish fights." | every ammunition count sized for about FOUR fights: a per-fight RACK and a RESERVE (10.3); MASTIFF's missiles and bonus inside it |
+| 8 | "No hold space for fuel (subspace fuel by distance or jump fuel by lane jumps). Though we can have tank caps. We'll need to balance these once we get to gameplay balance, this is just for getting them implemented at all." | consumables take no hold cells; **FUEL** is a planned resource in a TANK (10.4) |
+| 9 | "For now, ok; we're going to need to rework the key bindings soon, alltogether." | U and V for the utility slots, B held for COURSER, for now; the whole key map is due a rework |
+
+### 10.1 The roster: eighteen weapons
+
+| kind | weapons |
+|---|---|
+| beams (hitscan, energy) | FLINT, VIGIL (holds, heats), LONGSHANKS (long reach), **CRESSET** (short, wide, heats), **ARBALEST** (draw and loose); rare: CORONA (chain), SCEPTRE (late drop) |
+| guns (hitscan, rounds, tracer dots) | THRESHER, FOWLER (burst), WARDEN (arc) |
+| bolts (the four slots) | SAKER, SERPENTINE |
+| missiles | LURCHER, STARLING, ROOK, PALL; rare: LODESTONE (chain) |
+| utility (large hulls) | THISTLE |
+
+**Non-missile weapons : missiles = 12 : 5.** CRESSET and ARBALEST reuse
+VIGIL's HEAT byte (CRESSET's heat; ARBALEST's DRAW counts in the same
+byte), so their engine cost is a heat byte a MOUNT rather than a ship (+2
+more block bytes, 10.6's table) and, for ARBALEST, a RELEASE edge (~40
+bytes of FLT: the shot is fired on the tick the key's bit goes from 1 to 0
+with a draw in the byte).
+
+**BEATING ARMOUR without CULVERIN.** The role is held by:
+
+- **ROOK** (pierce 128, hull x1.5) - a missile;
+- **THRESHER** (pierce 32) - weak, but on rounds;
+- **ARBALEST's full draw - proposed**: the shot's PIERCE grows with the
+  draw, `pierce = draw x 2` up to 128 at a full 64-tick draw (1.8 s), and
+  its damage `6 + draw / 3` (at most 27): a fully drawn bolt from the
+  string ignores half of a tier-7 gunship's 22% armour and more. A quick
+  tap is a weak, plain shot. That gives the role a non-missile, energy
+  weapon that rewards holding your aim, at no engine cost beyond the draw;
+- **the PIERCING mod** (4.1: +32 a grade) on any weapon - so a late-run
+  THRESHER or SAKER with PIERCING 3 (96) is CULVERIN's equal on armour.
+
+**The role table, re-checked:**
+
+| role | weapons (and utilities) |
+|---|---|
+| strips shields | VIGIL, CRESSET (+2 vs shields), SERPENTINE, PALL |
+| beats armour | ROOK, ARBALEST at full draw, THRESHER; the PIERCING mod |
+| ammunition | THRESHER, FOWLER, WARDEN |
+| answers missiles | THISTLE (large hulls), FETCH and flares (utilities), CORONA |
+| the ATLAS | WARDEN + THISTLE (9.3); SCEPTRE (late drop), CORONA (chain) |
+| running ships | COURSER, FETCH (utilities) |
+| catches the raider | LONGSHANKS; PORTCULLIS for the KITE and LANTERN, or as time for a long gun (10.2) |
+| close brawling | CRESSET, FOWLER |
+
+### 10.2 The jammer: the runner chooses
+
+**PORTCULLIS has a REACH**: `JAM_R` 6,000 hu (3 km, proposed). While it is
+ON, an enemy INSIDE the reach cannot spool its escape: its FLEE countdown
+(`jump_t` decisions, ~8 s) PAUSES while it is inside and resumes outside -
+it does not restart (paused, not reset: one byte of state is not needed,
+the countdown is the AI's own timer left unchanged).
+
+**The runner's choice**, made when it enters FLEE while jammed and again at
+each decision (a pure function, so no byte): it **OUTRANGES** - runs for the
+edge of the reach - when its top speed is more than 9/8 of yours (it can
+open the range); otherwise it **TURNS AND FIGHTS** (back to APPROACH, its
+flee ignored while you hold it). Its hull and profile shape it: a profile
+that never flees (the fighter and gunship rows) never chooses; one that does
+(the raider) chooses by speed. A later profile byte (`nerve`) can bias it;
+not proposed now. Against the raider (3,600), that is:
+
+| class | top speed | the raider |
+|---|---|---|
+| KITE | 4,200 | cannot outrun you: TURNS |
+| LANTERN | 3,800 | TURNS |
+| CORSAIR | 3,100 | outranges |
+| MAGPIE | 2,900 | outranges |
+| WREN | 2,700 | outranges |
+| PILGRIM | 2,600 | outranges |
+| MASTIFF | 2,000 | outranges |
+| ATLAS | 1,800 | outranges |
+
+So **an ATLAS cannot force a raider to fight** (the owner): it buys the
+time the raider needs to open 3 km at its speed advantage - in which a long
+weapon may finish it.
+
+**The player's own drive is jammed** while it is on (8.3's (c), kept: no
+conflict). **What the player sees**: a NOTE when the runner chooses -
+`THEY TURN TO FIGHT` or `THEY RUN FOR THE EDGE`; the JAM lamp (8.2's
+`RRSX_UTIL`) lit while the target is inside the reach and FLASHING once it
+is outside (its spool running again); the range readout the cockpit
+already shows, read against the reach the shop line states (`REACH 3 KM`).
+Cost: the reach test is one compare against the range the tick already
+works out, on phase 2; the choice one compare of two speeds.
+
+**Host** (8 seeds, the raider at tiers 0, 2 and 4: wins / escapes, mean
+length; the jammer a hook pausing the countdown inside 6,000 hu, the
+turning classes by the raider's flee switched off; the stock fits of 9.3,
+WARDEN and THISTLE as 9.3's hooks):
+
+| ship | no jammer | PORTCULLIS |
+|---|---|---|
+| KITE (FLINT+1, LURCHER x2) | 0 / 8 at every tier, 52-73 s | **8 wins** at every tier (57, 71, 86 s): it TURNS |
+| LANTERN (FLINT, LURCHER x2) | 0 / 8, 56-79 s | **8 wins** at every tier (62-92 s): it TURNS |
+| CORSAIR (FLINT, LURCHER x3) | 0 / 8, 48-69 s | 0 / 8, but at 102-123 s: **+50 s** before it gets away |
+| WREN | 0 / 8, 65-95 s | 0 / 8, 98-128 s: +33 s |
+| PILGRIM (+ THISTLE) | 0 / 8, 56-78 s | 0 / 8, 86-107 s: +30 s |
+| MAGPIE | 0 / 8, 59-84 s | 0 / 8, 100-125 s: +41 s |
+| MASTIFF | 0-1 / 4-7, 100-135 s | 0-1 / 4-7, 120-147 s: +20 s |
+| ATLAS (WARDEN + THISTLE) | 3 wins at t0, 0 at t2/t4; 30-41 s | the same wins, 42-60 s: +12-19 s |
+| **CORSAIR with LONGSHANKS** | t0 8 wins, t4 0 (5.3) | **8 wins at every tier** (39, 54, 64 s) |
+| **PILGRIM with LONGSHANKS** (+ THISTLE) | - | **8 wins at every tier** (43-63 s) |
+| ATLAS with LONGSHANKS | - | 1 win at t0, none later: it cannot hold the lance on a runner |
+| MASTIFF with LONGSHANKS | - | none: the same |
+
+What it says: **only the two fast hulls can HOLD a raider**; every other
+class gains 12-50 s, and a long gun that can be aimed - LONGSHANKS on a
+CORSAIR or a PILGRIM - turns that time into a kill at every tier. The ATLAS
+and the MASTIFF turn too slowly to keep a lance on a fleeing ship: their
+answer to a runner is a missile (a ROOK or LURCHER at its 4 km seeker
+range, launched while it is still inside the reach) or letting it go - the
+owner's "might kill it anyway".
+
+### 10.3 Ammunition for four fights
+
+**The measurement.** Fights were balanced against one Skirmish (12.7's
+counts: 2-4 missiles a fight). With unlimited rounds the host bot spends
+**9-12 missiles a won fight** (tiers 0-2, 54 wins a class, p90 12-14) -
+it fires whenever it locks - and a magazine of 8-12 with no per-fight limit
+ran dry after **1.0-1.8 fights** (twelve runs of six fights a class). So a
+bare bigger magazine does not give "a station every ~4 fights"; it gives
+missile fights. Flares: 0.3-1.0 a won fight (p90 1-2; the ATLAS 2.6, p90
+3). THRESHER: 128 rounds a won fight (p90 226). WARDEN: 241 (p90 315).
+
+**The proposal: a RACK and a RESERVE.** Each ammunition weapon has a RACK -
+the rounds ready in a fight, **today's per-fight counts, unchanged**, so
+every fight is balanced as it is now and a Skirmish is exactly today's -
+and a RESERVE carried in the ship that **refills the rack when the
+encounter ends** (no enemy present and out of contact: SCR moves rounds
+from the reserve to the rack; recorded as `EVT_RELOAD`, 3 bytes: the two
+mounts' racks and the flares, applied at the end of a tick as `EVT_ROUTE`).
+The reserve is **three racks**, so the ship fights **four times** between
+stations. Flares have no reserve: their count is sized for four fights by
+itself (they are rarely spent).
+
+| weapon | rack (a fight) | reserve | a full load: fights | host basis |
+|---|---|---|---|---|
+| LURCHER | the class's: WREN 2, KITE 2, CORSAIR 3, **MASTIFF 3** (was 4), PILGRIM 2, LANTERN 2, MAGPIE 2 | 3 racks (6, 9, 9 ...) | 4 | today's per-fight balance |
+| STARLING | 4 salvos | 8 | 3 | (as LURCHER, heavier) |
+| ROOK | 2 | 4 | 3 | heavy: 2 t a torpedo |
+| PALL | 2 | 6 | 4 | |
+| LODESTONE | 3 | none: a round regained each jump | - | its rare rule |
+| THRESHER | 240 (a belt) | 720 (3 belts) | 4 at the mean, about 3 at p90 | 128 a won fight, p90 226 |
+| WARDEN | 240 | 960 | 5 at the mean, 4 at p90 | 241, p90 315 |
+| FOWLER | 40 | 120 | 4 (predicted: ~30 shells a fight) | not run |
+
+| class | flares (no reserve) | was | basis |
+|---|---|---|---|
+| WREN | 4 | 2 | 0.4 a won fight, p90 2 |
+| KITE | 6 | 6 | 0.6, p90 2 |
+| CORSAIR | 4 | 3 | 0.3, p90 1 |
+| MASTIFF | 5 | 4 | 1.0, p90 2 |
+| PILGRIM | 5 | 4 | 0.4, p90 2 |
+| ATLAS | 12 | 8 | 2.6, p90 3 |
+| LANTERN | 8 | 8 | 0.4, p90 1 |
+| MAGPIE | 4 | 3 | 0.4, p90 1 |
+
+**What else holds four fights.** Over twelve runs of six fights a class
+(tiers 0-2, the hull carried from fight to fight, shields full at each),
+the hull fell under a quarter after **5.8-7.0 fights** - so hull, repaired
+at a station (19.5), is a five-to-seven-fight limit, and the rounds are the
+four-fight one, as the owner asked. The WREN is the exception: it was
+destroyed in 6 of 12 six-fight runs - it should visit a station more often,
+which is its design.
+
+**Mass.** A reserve has mass (proposed, counted as CARGO - Q-U4): a missile
+0.5 t, a torpedo 2 t, a belt of 240 rounds 1 t, a FOWLER box of 40 0.5 t. A
+CORSAIR's 9 LURCHERs are 4.5 t: `4.5 >> 2` against a 45 t hull, ~2% of its
+speed; an ATLAS's 4 WARDEN belts, 4 t of its 120. Small by design: the
+owner's "no hold space" for consumables (10.4) holds for rounds too - the
+reserve is the weapon's own count, not hold cells.
+
+**The MAGAZINE mod** (4.1) now raises the RESERVE: +1 rack a grade (four,
+five or six racks), never the rack - so a fight's balance never moves with
+it; it only lengthens the trip.
+
+**MASTIFF, inside the rework**: its rack 4 -> 3 LURCHERs (the reserve 9),
+and its bonus 64 -> 48 (+19%) stays a PROPOSAL for the balance pass, now
+measured against a four-fight trip rather than one Skirmish (Q-W7).
+
+**Bytes.** The rack is today's `pammo` (the block) - unchanged. The reserve
+is run state: the ship record gains `rsv` (dw x 2: the two mounts'
+reserves; a belt reserve passes 255) - 4 bytes, so the record grows 32 ->
+36 (the slot has 186 reserved bytes; the RUN block's saved part +4). The
+event: `EVT_RELOAD` (11). SCR: ~60 bytes.
+
+### 10.4 FUEL: a contract to be (implement now, balance later)
+
+The owner: consumables take no hold cells, and there will be **fuel** -
+*"subspace fuel by distance or jump fuel by lane jumps ... tank caps"*. This
+gives the galaxy map its ROUTING CONSTRAINT, which the overall plan left as
+an open design question (REGULUS-PLAN 9: the run's map as a plan). Proposed,
+for implementing; every number is for the balance pass:
+
+| field | where | proposed |
+|---|---|---|
+| **`tank`**, the class's capacity (units) | the CLASS table and the STAT block (db, appended: derived, so a part or utility can raise it) | WREN 60, KITE 40, CORSAIR 50, MASTIFF 60, PILGRIM 80, ATLAS 120, LANTERN 70, MAGPIE 70 |
+| **`fuel`**, what is in it | the NAV block (dw: NAV's tick spends it, so it is simulation state, in the CRC and the recordings) and the ship record (dw: carried between saves, as hull is) | full at NEW RUN |
+| a SUBSPACE jump's cost (in-system, by distance) | NAV's `jump_step`, charged when the spool completes | `(distance_su >> 11) + 1` units: a jump across a system (~32,000 su) about 16, a short hop 1-3 |
+| a LANE's cost | NAV, charged at the lane's entry (18.20) | `LANE_FUEL` 8 units a lane |
+| EMPTY | NAV's spool and the lane's entry | **a plain refusal**: `NO FUEL` (as `DRIVE JAMMED` refuses), the spool does not start |
+| buying | the station's **REARM / REFUEL** entry (STN, beside REPAIR) | credits a unit (3 CR, proposed); rounds into the reserves there too |
+| a larger tank | a PART or UTILITY: **HOGSHEAD** (a great cask), PASSIVE, `tank x 3/2`, M, 4 t, 500 CR - a candidate for section 8's menu | derive |
+
+So a ship of 60 units crosses about three systems (a lane and two or three
+hops each) between stations; the ATLAS's 120 lets it run long hauls; the
+KITE's 40 keeps the fastest hull close to the stations.
+
+**The one risk**: a ship stranded EMPTY in a system with no station soft-
+locks the run. Recommended: a jump TO A STATION in the same system is always
+allowed when empty (a refusal everywhere else) - the owner's plain refusal
+with one exit (Q-F1). **Where the map shows range**: later, with the map's
+wave: the lanes within the tank's reach marked on the galaxy map, the
+subspace overlay's targets greyed past it (17.6's selection, a refusal with
+the reason, SPEC.md 47's rule: grey a fact).
+
+**Which wave**: **F1**, after A0 (it needs the NAV block's new room: +2
+bytes `fuel`) and beside A4 (STN's REARM/REFUEL entry, the ship record v4's
+`fuel`, the derivation's `tank`); it touches NAV's jump and lane, `rrnav.py`
+(the costs, the refusal, the selfcheck's stranded case), SCR's NOTE, and
+the RUN block. Before shops, with A0-A4. The map's range display waits for
+the galaxy map's later wave.
+
+### 10.5 Keys
+
+U and V for the two utility slots and B held for COURSER (the input word's
+last bit, 12.1) stand **for now**; the owner: the key bindings are to be
+reworked "altogether" soon, and every key this plan adds - U, V, B, and
+ARBALEST's release edge on the weapon key it already has - goes on that
+rework's list (19.12's).
+
+### 10.6 Costs and the waves, updated
+
+**The simulation block** (9.4's table, revised): 370 + SPLIT 4 + HEAT a
+mount, both ships, 4 (VIGIL, CRESSET, ARBALEST on either mount) + the
+player's utilities 3 + an enemy's one active utility 2 = **383**, in the
+re-laid 768-byte reservation; the NAV block +2 (`fuel`); the STAT block +1
+(`tank`); the ship record 32 -> 36 (`rsv`) plus `fuel` 2 = **38**. FLT, on
+9.7's ~0.45KB: + ARBALEST's release and pierce-by-draw ~60 bytes, + the
+jammer's reach and choice ~40, + `EVT_RELOAD` ~30. NAV + fuel ~150 bytes.
+SCR + the reload ~60, + fuel's NOTE ~20. STN + REARM/REFUEL ~300.
+
+| wave | delivers (changes from 9.8 in bold) |
+|---|---|
+| A0 | the STATE re-layout first; the contract for **eighteen** weapons, the utilities, **the rack and reserve, `EVT_RELOAD`, fuel's fields**; `rrsim.py`, `rrship.py`, **`rrnav.py`'s costs** |
+| A1 | data weapons, SPLIT, the mount bit: FLINT, SAKER, LURCHER, LONGSHANKS, SERPENTINE |
+| A2 | the guns (hitscan, **four** tracer dots), WARDEN's and SCEPTRE's arcs, FOWLER's burst; lock and turn (ROOK, STARLING) |
+| A3 | HEAT on both mounts (VIGIL, **CRESSET**), **ARBALEST's draw and release**, PAIR, EMP, TRUE, NOVA; the class fits; **the racks and flares of 10.3** |
+| A3u | the utilities' tick and key rules; THISTLE on the PILGRIM and ATLAS; **PORTCULLIS's reach and the runner's choice** |
+| A4 | the PARTS screen live; mods; utilities; **REARM (rounds into the reserves)**; ship record v4 (**38 bytes**) |
+| **F1** | **FUEL: the tank, NAV's costs and refusal, REFUEL, the stranded exit** |
+| A5 | enemies by tier; drops (SCEPTRE at tier 5+) |
+| A6 | the chains' rewards, CORONA and LODESTONE |
+
+**Before shops**: A0 to A4 and F1.
+
+**Still open** after this round:
+
+- **Q-U1 Which utilities** (section 8's menu; the owner is reading it).
+- **Q-W7 MASTIFF's bonus** 64 -> 48 (+19%), for the balance pass against a
+  four-fight trip.
+- **Q-U4 Mass**: a part's, a utility's and a reserve's mass counted as
+  CARGO rather than hull; and the load's floor `F_MIN`.
+- **Q-U5 A third utility slot** as a META unlock.
+- **Q-U6 GLEANER** not sold until salvage exists.
+- **Q5 Mods** swappable, free, at a station.
+- **Q7 Weapon names on a scan**: eighteen names; recommend the scan's text
+  move to a topic.
+- **Q8 The rest of the first, cut-off list** of weapon ideas.
+- **Q-F1 Fuel when empty**: a plain refusal everywhere but a jump to a
+  station in the same system.
+- **Q-F2 Fuel's two forms**: recommend ONE tank that both spend (subspace
+  jumps by distance, lanes by a fixed amount), not two tanks.
+- **Q-W8 ARBALEST's pierce by draw** (`draw x 2`, to 128) as the role's
+  non-missile armour answer.
+- **Q-W9 The jammer's reach** (3 km) and the runner's 9/8 speed rule.
