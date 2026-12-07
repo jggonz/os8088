@@ -36,9 +36,116 @@ nv_pods:
     or al, [es:RRSL + RRSL_PSTAT]
     pop es
     jnz .x                      ; (a request FLT's tick has not yet taken)
+    call nv_breach
+    jc .x                       ; (a section lost: the rest a frame later)
     call nv_psweep
     jmp nv_ptake
 .x:
+    ret
+
+; nv_breach - THE BREACH APPLIED (H-S21, REGULUS-SPEC 19.5; rrship.breach_run,
+; RR_ABI 75): while the ship record's breach count is short of the
+; thresholds the flight's hull is below (BREACH_AT /256 of hull_max), ONE
+; SECTION is lost - the (key mod n)th of the n usable unbreached cells, key =
+; gseed ^ ((jumps & 0FFFh) << 4) ^ (k x 9E37h), k the count - its contents
+; gone, its bit in hdmg, the count up. Any lost: RRSL_PSTAT 2 (FLT re-derives
+; the load), the note HULL BREACH, CF=1. ES = STATE. Clobbers AX BX CX DX SI
+nv_breach:
+    mov byte [nv_brlost], 0
+    mov bx, [es:FS_pstat + FSS_hull_max]
+    xor dl, dl                  ; DL = the thresholds the hull is below
+    mov al, RL_BRK0
+    call .below
+    mov al, RL_BRK1
+    call .below
+.l:
+    cmp [es:SCP_SHIP + RRSH_BRK], dl
+    jae .done
+    push dx
+    mov al, [es:SCP_SHIP + RRSH_BRK]
+    xor ah, ah
+    mov cx, 9E37h
+    mul cx                      ; AX = k x 9E37h (its low word)
+    mov bx, [es:RRST_RUN + RRRN_JUMPS]
+    and bx, 0FFFh
+    mov cl, 4
+    shl bx, cl
+    xor ax, bx
+    xor ax, [es:RRST_RUN + RRRN_GSEED]
+    push ax
+    call nv_pmask               ; the usable unbreached cells: nv_pmsk
+    mov ax, [nv_pmsk]
+    mov dx, [nv_pmsk + 2]
+    xor cx, cx                  ; CX = n
+.c:
+    shr dx, 1
+    rcr ax, 1
+    adc cx, 0
+    mov bx, ax
+    or bx, dx
+    jnz .c
+    pop ax
+    inc byte [es:SCP_SHIP + RRSH_BRK]
+    jcxz .nx                    ; (no section left: the count only)
+    xor dx, dx
+    div cx                      ; DX = key mod n
+    mov ax, [nv_pmsk]
+    mov bx, [nv_pmsk + 2]
+    xor si, si                  ; SI = the cell
+.f:
+    shr bx, 1
+    rcr ax, 1
+    jnc .fn
+    or dx, dx
+    jz .hit
+    dec dx
+.fn:
+    inc si
+    jmp short .f
+.hit:
+    shl si, 1
+    mov word [es:SCP_HOLD + si], 0  ; the section's contents LOST
+    shr si, 1
+    mov cx, si                  ; its bit into hdmg
+    mov ax, 1
+    xor dx, dx
+    jcxz .b1
+.b0:
+    shl ax, 1
+    rcl dx, 1
+    loop .b0
+.b1:
+    or [es:SCP_SHIP + RRSH_HDMG], ax
+    or [es:SCP_SHIP + RRSH_HDMG + 2], dx
+    mov byte [nv_brlost], 1
+.nx:
+    pop dx
+    jmp .l
+.done:
+    cmp byte [nv_brlost], 0
+    je .no
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_PSTAT], 2
+    pop es
+    mov al, NVRF_BREACH
+    call nv_refuse2
+    stc
+    ret
+.no:
+    clc
+    ret
+.below:                         ; AL = a threshold /256, BX = hull_max:
+    push dx                     ; DL + 1 when phull < (hull_max x AL) >> 8
+    xor ah, ah
+    mul bx
+    mov al, ah
+    mov ah, dl
+    pop dx
+    cmp [es:FS_phull], ax
+    jae .bx
+    inc dl
+.bx:
     ret
 
 ; nv_pthing - AL = a loot group (or LOOT_KILL): CF=0 when a TK_POD thing

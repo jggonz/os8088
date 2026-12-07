@@ -262,8 +262,47 @@ def one(tag, machine):
 
 
 def breach(m, p, tag):
-    """(H-S21, filled in by the breach's wave)"""
-    return
+    """THE BREACH (H-S21, REGULUS-SPEC 19.5, RR_ABI 75): the flight's hull
+    put just under two thirds, then just under one third, of its maximum
+    (a paused write): each time SCR loses ONE SECTION - the hold and the
+    ship record become rrship.breach_run's, the note HULL BREACH, FLT's
+    block re-derived (RRSL_PSTAT taken) - and the inventory draws the cell
+    as DMG (the shots)."""
+    hmax = struct.unpack("<H", rd(m, p, "STATE", Q["FS_pstat"] + Q["FSS_hull_max"], 2))[0]
+    for k, t in enumerate(R.BREACH_AT):
+        hull = ((hmax * t) >> 8) - 1
+        run0 = run_part(m, p)
+        m.pause()
+        try:
+            m.write((p.block()["segs"]["STATE"] << 4) + Q["FS_phull"], struct.pack("<H", hull))
+        finally:
+            m.run()
+        try:
+            M.until(m, lambda mm: run_part(mm, p) != run0
+                    and rd(mm, p, "SCENE", K["RRSL"] + K["RRSL_PSTAT"], 1) == b"\0",
+                    "the breach", guest=10.0)
+        except M.MartyError as e:
+            check(False, "%s: breach %d: %s" % (tag, k + 1, e.args[0][:60]))
+            return
+        p.wait_ticks(2)
+        exp, lost = R.breach_run(run0, hull, hmax)
+        got = run_part(m, p)
+        sh = R.run3_at("run_ship")
+        check(hold_of(got) == hold_of(exp) and got[sh + 18] == k + 1
+              and got[sh + 20:sh + 24] == exp[sh + 20:sh + 24] and b"HULL BREACH" in RG.note(m, p),
+              "%s: breach %d at hull %d/%d: hold %r brk %d hdmg %s note %r (want %r, lost %r)"
+              % (tag, k + 1, hull, hmax, hold_of(got)[:11], got[sh + 18],
+                 got[sh + 20:sh + 24].hex(), RG.note(m, p), hold_of(exp)[:11], lost))
+        shot(m, tag, "6-breach%d" % (k + 1))
+        NK.key(p, "KeyI", "I: the inventory, the breached section")
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the HOLD", 20.0)
+        p.wait_ticks(8)
+        shot(m, tag, "7-hold-breach%d" % (k + 1))
+        NK.key(p, "KeyI", "I: close")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        p.wait_ticks(4)
+        print("reguluspod: %s: breach %d at hull %d of %d: lost %r, HULL BREACH" % (
+            tag, k + 1, hull, hmax, lost), flush=True)
 
 
 def main():

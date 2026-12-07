@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 73          ; the spine refuses a module built with another
+RR_ABI          equ 76          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -246,7 +246,15 @@ RR_ABI          equ 73          ; the spine refuses a module built with another
                                 ; 19.10): RRMDL_POD (R3D's own, RRMDL_OWN 5),
                                 ; the link's RRSL_PICK taken and RRSL_POD
                                 ; made a pod by FLT, RRSL_PSTAT 2 (FLT's
-                                ; re-derive), RR_SIMVER 33
+                                ; re-derive), RR_SIMVER 33; (74 another
+                                ; wave's) 75: THE BREACH APPLIED (H-S21,
+                                ; 19.5): SCR loses a hold section at each
+                                ; hull threshold, RRSL_PSTAT 2, the note
+                                ; HULL BREACH (RR_SIMVER unchanged: no tick
+                                ; rule moved)
+                                ; 76: THE ARRIVAL'S PAGES (REGULUS-SPEC 19.13.1):
+                                ; STATE's RRST_PGREQ (SCR's H), STN's pages
+                                ; in the HOLD and STATION rows (RRSL_HOLD 3, 4)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1609,6 +1617,11 @@ RRST_FIGHTS     equ 1038        ; dw fights begun since INIT: SPAWNS - a
                                 ;   interception's (RR_ABI 43, 12.8.1); no
                                 ;   other setup is a fight
 RRST_RESTART    equ 1040        ; db ticks until a finished fight restarts
+RRST_PGREQ      equ 1044        ; db STN's PAGES asked (RR_ABI 76, 19.13.1):
+                                ;   1 the tutorial - SCR's H writes it, STN's
+                                ;   next open takes it (0). In STATE, not the
+                                ;   link: a Skirmish's first H is a door, and
+                                ;   the link (SCENE) does not outlive one
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before
