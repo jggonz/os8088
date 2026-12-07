@@ -11840,7 +11840,8 @@ flies NEW RUN 2A17 and a lane, Esc saves; after the session `REGULUS.SAV`
 off C: holds slot 2 LIVE at the lane's far node by `rrship.load_save`,
 the other eight EMPTY, and `REGULUS.CFG`'s `RRO_SLOT` is 1: the
 selection, NEW RUN's save and Esc's save all deferred in one bracket and
-written as ONE whole file at its exit. MEGA_RESULT
+written as ONE whole file at its exit. **Passed** in H1's final pass
+(after the merges with H2 and STN): the bracket REAL mode, no fault.
 
 
 ### 19.8 Events (amends 17.14)
