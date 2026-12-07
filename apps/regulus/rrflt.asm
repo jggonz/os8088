@@ -249,6 +249,13 @@ SCV SC_fuy, 2
 SCV SC_fwy, 12                      ; a field's roll (RR_ABI 20): the WY and
 SCV SC_frl, 1                       ; the centre (SC_fc) it was made from,
 SCV SC_fd, 2                        ; and it; D = trange + c.z (rrsim fd_roll)
+; COSMETIC (RR_ABI 79, A4: rrsim frame_util, frame_dots, frame_publish)
+SCV SC_vside, 1                     ; a HEAT beam's one line: its corner
+SCV SC_tprev, 1                     ; THISTLE's utim the last FRAME saw
+SCV SC_uprev, 2                     ; each utility slot's utim, the same
+SCV SC_jc, 1                        ; the jammed runner's choice (RRUN_*)
+SCV SC_unote, 1                     ; the utility NOTE held, and the frames
+SCV SC_unoten, 1                    ; left to hold it
 %if FTH_N != RRSA_MAX
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
@@ -500,6 +507,13 @@ fl_setup:
     mov [es:SC_dnext], ax           ; (and SC_dside)
     mov word [es:SC_burst], 0FFh    ; (and SC_bhit)
     mov [es:SC_dtick], ax
+    mov [es:SC_vside], ax           ; (A4: and SC_tprev; SC_uprev; SC_jc,
+    mov [es:SC_uprev], ax           ; SC_unote; SC_unoten)
+    mov [es:SC_jc], ax
+    mov [es:SC_unoten], al
+%if SC_tprev != SC_vside + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
+ %error "A4's FRAME words: the setup clears them in pairs"
+%endif
 %if FL_DOTN != 4 || SC_dside != SC_dnext + 1 || SC_bhit != SC_burst + 1
  %error "the dots' setup writes four slots and two pairs"
 %endif
@@ -5453,6 +5467,33 @@ fl_frame:
     mov bx, [SC_vh]
     dec bx
     mov cx, FL_INKPB
+    mov si, FS_pstat + FSS_w        ; (RR_ABI 79, A4; plan 1.4) the beams
+    mov dl, 2                       ; that are not guns all HEAT - VIGIL
+.hl:                                ; held, CRESSET - ONE line, its lower
+    mov al, [si + FSW_kind]         ; corner alternating shot by shot
+    mov ah, al
+    and al, FWK_MASK | FWK_GUN
+    cmp al, FWK_BEAM
+    jne .hn
+    and ah, FWK_MASK | FWK_FXMASK
+    cmp ah, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .b2
+.hn:
+    add si, FSW_SIZE
+    dec dl
+    jnz .hl
+    mov ax, [SC_vw]
+    shr ax, 1
+    shr ax, 1
+    test byte [SC_vside], 1
+    jz .hv
+    neg ax
+    add ax, [SC_vw]
+.hv:
+    xor byte [SC_vside], 1
+    call fl_bline
+    jmp short .be
+.b2:
     mov ax, [SC_vw]
     shr ax, 1
     shr ax, 1
@@ -6409,6 +6450,8 @@ fl_extras:
     call fl_gauge
 .gw:
     mov [es:RRSX + RRSX_GAUGE], ax  ; (and RRSX_GVAL)
+    call fl_futil                   ; (RR_ABI 79, A4) THE UTILITY LAMPS and
+    mov [es:RRSX + RRSX_UTIL], ax   ; the NOTE (and RRSX_UNOTE: 13.3.4)
     xor bx, bx                      ; THE FUEL INSTRUMENTS (RR_ABI 50,
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_SET   ; 13.3.2): the class the
     jz .fj                          ; cockpit is composed for (rr_ckpose's:
@@ -6453,6 +6496,158 @@ fl_extras:
     ret
 
 fl_jcap:    db FS_PJCAP             ; a class's jump tank in lanes (rrship)
+
+; fl_futil - rrsim frame_util (RR_ABI 79, A4; REGULUS-SPEC 13.3.4): -> AL the
+; lamps (RRSX_UTIL: a nibble a slot, RRUL_*), AH the utility NOTE held
+; (RRSX_UNOTE). Each slot's utim against the last FRAME's (SC_uprev) makes
+; MANTLE UP and JAMMER ON / OFF; the jammed runner's choice (fl_jchoice)
+; made or changed makes THEY TURN TO FIGHT / THEY OUTRANGE YOU once no other
+; note is held; a note held FL_UNOTEN frames. Clobbers BX CX DX
+%if FRRUL_MNT != RRUL_MNT || FRRUL_RPV != RRUL_RPV || FRRUL_LIT != RRUL_LIT || FRRUN_TURN != RRUN_TURN || FRRUN_OUTRANGE != RRUN_OUTRANGE || FRRUN_JAMOFF != RRUN_JAMOFF
+ %error "rrsim's RRUL_* / RRUN_* and rrabi.inc's disagree"
+%endif
+fl_futil:
+    xor dx, dx                      ; DL the lamps, DH a note
+    xor bx, bx                      ; the slot
+.s:
+    mov al, [FS_putil]
+    or bx, bx
+    jz .k
+    mov cl, 4
+    shr al, cl
+.k:
+    and al, 0Fh
+    mov ah, [FS_utim + bx]          ; its timer
+    xor ch, ch                      ; CH: its lamp
+    cmp al, FUK_MANTLE
+    jne .p
+    or ah, ah                       ; MNT ready, dark cooling
+    jnz .mn
+    mov ch, RRUL_MNT
+.mn:
+    cmp ah, [SC_uprev + bx]         ; its cooldown rose: MANTLE UP
+    jbe .lamp
+    mov dh, RRUN_MANTLE
+    jmp short .lamp
+.p:
+    cmp al, FUK_PORTCULLIS
+    jne .c
+    mov ch, RRUL_JAM                ; JAM: LIT while ON with the enemy inside
+    test ah, FUT_ON                 ; the reach (or none), flashing outside
+    jz .pn
+    test byte [FS_flags], FSF_ENEMY
+    jz .pl
+    cmp word [FS_range], FUT_REACH
+    jb .pl
+    test byte [FS_tick], FFL_JBLINK
+    jz .pn
+.pl:
+    or ch, RRUL_LIT
+.pn:
+    mov al, ah                      ; ON or OFF since the last FRAME
+    xor al, [SC_uprev + bx]
+    test al, FUT_ON
+    jz .lamp
+    mov dh, RRUN_JAMON
+    test ah, FUT_ON
+    jnz .lamp
+    mov dh, RRUN_JAMOFF
+    jmp short .lamp
+.c:
+    cmp al, FUK_COURSER
+    jne .t
+    mov ch, RRUL_BRN                ; BRN: LIT over speed_max (burning)
+    push ax
+    mov ax, [FS_pspeed]
+    cmp ax, [FS_pstat + FSS_speed_max]
+    pop ax
+    jle .lamp
+    or ch, RRUL_LIT
+    jmp short .lamp
+.t:
+    cmp al, FUK_THISTLE
+    jne .r
+    or ah, ah                       ; THS ready, dark cooling
+    jnz .lamp
+    mov ch, RRUL_THS
+    jmp short .lamp
+.r:
+    cmp al, FUK_REPRIEVE            ; RPV armed
+    jne .lamp
+    mov ch, RRUL_RPV
+.lamp:
+    mov [SC_uprev + bx], ah
+    or bx, bx
+    jz .l0
+    mov cl, 4
+    shl ch, cl
+.l0:
+    or dl, ch
+    inc bx
+    cmp bx, 2
+    jb .s
+    call fl_jchoice                 ; the runner's choice, made or changed:
+    or al, al                       ; said once no other note is held
+    jnz .c1
+    mov [SC_jc], al
+    jmp short .nn
+.c1:
+    cmp al, [SC_jc]
+    je .nn
+    or dh, dh
+    jnz .nn
+    cmp byte [SC_unoten], 0
+    jne .nn
+    mov [SC_jc], al
+    mov dh, al
+.nn:
+    or dh, dh                       ; held FL_UNOTEN frames
+    jz .h
+    mov [SC_unote], dh
+    mov byte [SC_unoten], FFL_UNOTEN
+    jmp short .o
+.h:
+    cmp byte [SC_unoten], 0
+    je .o
+    dec byte [SC_unoten]
+    jnz .o
+    mov byte [SC_unote], 0
+.o:
+    mov al, dl
+    mov ah, [SC_unote]
+    ret
+
+; fl_jchoice - rrsim jam_choice: -> AL = RRUN_TURN or RRUN_OUTRANGE when your
+; PORTCULLIS is ON, the enemy inside the reach, its profile one that flees and
+; it fleeing or hurt enough to; else 0. fl_jam's test, SC_jam kept as decide
+; left it. Clobbers BX CL
+fl_jchoice:
+    mov bl, [SC_jam]
+    push bx
+    xor al, al
+    call fl_jam
+    test byte [SC_jam], 1
+    jz .x
+    test byte [FS_flags], FSF_ENEMY
+    jz .x
+    mov cl, [FS_prof + FSP_flee_shift]
+    or cl, cl
+    jz .x
+    cmp byte [FS_ai], FAI_FLEE
+    je .y
+    mov bx, [FS_estat + FSS_hull_max]
+    shr bx, cl
+    cmp [FS_ehull], bx
+    jae .x
+.y:
+    mov al, RRUN_OUTRANGE
+    test byte [SC_jam], 2
+    jz .x
+    mov al, RRUN_TURN
+.x:
+    pop bx
+    mov [SC_jam], bl
+    ret
 
 ; fl_gauge - SI -> a player mount, BX -> its heat byte -> AL the gauge's
 ; source (RRGA_*), AH its value, ZF = 0 when the mount owns the gauge: a
@@ -6562,6 +6757,23 @@ fl_fdots:
     mov bx, SC_burst
     mov dx, FL_BURSTT
     call .age
+    mov al, FUK_THISTLE             ; (RR_ABI 79, A4) THISTLE's BURST: its
+    call fl_uslot                   ; cooldown rose since the last FRAME -
+    jnc .nt                         ; the burst's SPRAY, toward the enemy
+    mov al, [FS_utim + bx]          ; when it was in reach (hit)
+    cmp al, [SC_tprev]
+    mov [SC_tprev], al
+    jbe .nt
+    mov byte [SC_burst], 0
+    xor al, al
+    test byte [FS_flags], FSF_ENEMY
+    jz .tb
+    cmp word [FS_range], FUT_TNEAR
+    jae .tb
+    mov al, 2
+.tb:
+    mov [SC_bhit], al
+.nt:
     test byte [SC_fev], FEV_P_BEAM
     jz .dr
     xor dl, dl

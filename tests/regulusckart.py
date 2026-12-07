@@ -30,7 +30,15 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
      rrpanel's picture of them - that many filled pips, none past the
      capacity, a full bar.
 
-`RRCK_BREAK=1` writes one byte of the art buffer wrong before step 1's
+  8. THE UTILITY LAMPS (REGULUS-SPEC 13.3.4, RR_ABI 79): MANTLE and
+     PORTCULLIS poked into the block's `putil` (the jammer ON), then MANTLE
+     cooling: at every frame's end VID's caches of the two lamps hold the
+     cells RRSX_UTIL names (rrpanel.util_cells: the label, INVERSE when
+     LIT) within two frames of each change (URGENT; four on two pages), the
+     JAM lamp seen LIT.
+
+`RRCK_BREAK=lamp` writes one letter of VID's lamp labels wrong (step 8's
+red arm). `RRCK_BREAK=1` writes one byte of the art buffer wrong before step 1's
 compare on the first ship (the red arm); `RRCK_BREAK=fuel` writes one less
 lane into FLT's capacity table for every ship (step 7's: the cells and the
 card both go red).
@@ -50,6 +58,7 @@ import os88ui                                               # noqa: E402
 import rrpanel as RP                                        # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrship                                               # noqa: E402
+import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 from reguluscockpit import lst_var, frame_end               # noqa: E402
 
@@ -121,7 +130,7 @@ def covered(adapter, inst, labels):
 def lst_label(path, name):
     """A label's offset in a module's listing (`name:` on its line)."""
     for ln in open(os88build.at(path), errors="replace"):
-        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]+\s+%s:" % re.escape(name), ln)
+        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]+-?\s+(?:<\d+>\s+)?%s:" % re.escape(name), ln)
         if mm:
             return int(mm.group(1), 16)
     raise KeyError(name)
@@ -172,6 +181,62 @@ def fuel(m, p, tag, adapter, ship, inst, c, pages):
           flush=True)
 
 
+def lamps(m, p, tag, adapter, vidlst):
+    """8. THE UTILITY LAMPS: VID's cells against RRSX_UTIL, frame by frame."""
+    c, inst, labels = RP.build(adapter, "corsair")
+    idx = [next(k for k, i in enumerate(inst) if i["type"] in (RP.IT_TEXT, RP.IT_STEXT)
+                and i["src"] == s_) for s_ in (RP.TS_UTIL0, RP.TS_UTIL1)]
+    icb = lst_var(vidlst, "vid_icb")
+    off = {n: o for o, n, k in S._walk(S.STATE)}
+    b = p.block()
+    st, sc, v = b["segs"]["STATE"], b["segs"]["SCENE"], b["slots"]["V"][0]
+    if os.environ.get("RRCK_BREAK") == "lamp":
+        m.write((v << 4) + lst_label(vidlst, "vid_s_ulamp"), b"X")
+    fend = frame_end()
+    steps = ((S.UK_MANTLE | S.UK_PORTCULLIS << 4, 0, S.UT_ON), (None, 100, None))
+    lags, lit, prev = [], False, None
+    m.breakpoints([{"type": "execseg", "seg": b["spine"], "off": fend}])
+    try:
+        for putil, t0, t1 in steps:
+            lag = None
+            for f in range(40):
+                if m.stopped():
+                    m.run()
+                M.until(m, lambda mm: mm.stopped(), "the frame's end", guest=20.0)
+                if f == 0:
+                    if putil is not None:
+                        m.write((st << 4) + off["putil"], bytes([putil]))
+                        m.write((st << 4) + off["penergy"], struct.pack("<H", 300))
+                    m.write((st << 4) + off["utim[0]"], bytes([t0]))
+                    if t1 is not None:
+                        m.write((st << 4) + off["utim[1]"], bytes([t1]))
+                    continue
+                u = m.read((sc << 4) + K["RRSX"] + K["RRSX_UTIL"], 1)[0]
+                base = struct.unpack("<H", bytes(m.read((v << 4) + icb, 2)))[0]
+                cells = [list(m.read((v << 4) + base + k * 32 + 10, 3)) for k in idx]
+                want = [RP.util_cells(u & 15), RP.util_cells(u >> 4)]
+                wantp = want if prev is None else [RP.util_cells(prev & 15), RP.util_cells(prev >> 4)]
+                prev = u
+                ok = cells == want or cells == wantp     # (two pages: one frame behind)
+                if ok and lag is None and want[0] == RP.util_cells(
+                        S.RRUL_MNT if putil is not None else 0):
+                    lag = f
+                if lag is not None and f > lag + 1:
+                    check(ok, "%s: frame %d: the lamps' cells %r, RRSX_UTIL %02X wants %r"
+                          % (tag, f, cells, u, want))
+                    lit |= bool(u >> 4 & S.RRUL_LIT and cells[1][0] & 0x80)
+            lags.append(lag)
+    finally:
+        m.breakpoints([])
+        m.run()
+    most = 2 if adapter == "cga" else 4     # (two lamps, one redraw a pass; two
+    check(all(x is not None and x <= most for x in lags), "%s: the lamps on the card %s "   # pages:
+          "frames after the block moved (%d at most)" % (tag, lags, most))   # a follower)
+    check(lit, "%s: the JAM lamp was never seen LIT (inverse)" % tag)
+    print("regulusckart: %s: the utility lamps in %s frames, JAM lit %s" % (tag, lags, lit),
+          flush=True)
+
+
 def one(tag, machine, adapter, vidlst, fmt, pages):
     with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True, verbose=False) as ui:
         m = ui.m
@@ -198,7 +263,7 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
             models = p.block()["segs"]["MODELS"]
             want = open(os88build.at("build/rrgen/rrck-%s-%s.bin" % (adapter, ship)), "rb").read()
             m.pause()
-            if first and os.environ.get("RRCK_BREAK", "") not in ("", "fuel"):
+            if first and os.environ.get("RRCK_BREAK", "") not in ("", "fuel", "lamp"):
                 bb = m.read((models << 4) + K["RR_ARTB_OFF"] + 40, 1)[0]
                 m.write((models << 4) + K["RR_ARTB_OFF"] + 40, bytes([bb ^ 1]))
             key = m.read((models << 4) + K["RR_ARTB_OFF"], 1)[0]
@@ -310,6 +375,10 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
         check(frames is not None and frames <= 1, "%s: the routing on the card %s frames after "
               "RRSX_ROUTE moved (one at most)" % (tag, frames))
         print("regulusckart: %s: FPS on/off restored, the routing in %s frames" % (tag, frames))
+        lamps(m, p, tag, adapter, vidlst)       # 8. (A4, RR_ABI 79)
+        if SHOTS:
+            fw, fh, fd = m.fbuf(None)
+            M.write_png_rgb(os.path.join(SHOTS, "lamps-%s.png" % tag), fw, fh, fd)
 
 
 def main():

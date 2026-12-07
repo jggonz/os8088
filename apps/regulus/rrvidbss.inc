@@ -7,6 +7,7 @@
 ; cannot drift apart.
 ; =============================================================================
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
+VVAR vid_unk, 1                 ; the UTILITY NOTE last seen (RR_ABI 79, 13.3.4)
 VVAR vid_ckey, 1                ; THE CONTACT TARGET and RANGE name: vid_tgt
                                 ; | RRSI_FLAGS' NOTGT, LOCAL, FIELD (13.3)
 VVAR vid_ukey, 6                ; ...what they show, as the last pass saw it

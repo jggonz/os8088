@@ -2767,6 +2767,32 @@ tested; unticked = in the contract only, for the wave named.**
   (A4); a known destination's jump-fuel stock on the galaxy map (with the
   map's scan phase); ADRIFT and the rest of the subspace roll (F2).
 
+**A4's FLIGHT half BUILT** (`RR_ABI` 79, `RR_SIMVER` unchanged at 35: no
+tick rule moved; SPEC 13.3.4): the UTILITY LAMPS - `RRSX_UTIL`, a nibble a
+slot (`MNT` ready, `JAM` lit ON / flashing with the runner outside the
+reach, `BRN` lit burning, `THS` ready, `RPV` armed), two urgent three-cell
+fields in wells either side of the scanner's top on every ship and adapter
+(`rrpanel.ULAMP_AT`); the utility NOTES - `RRSX_UNOTE`, held 24 frames,
+over every other message line (`MANTLE UP`, `JAMMER ON`, `JAMMER OFF`,
+`THEY TURN TO FIGHT`, `THEY OUTRANGE YOU`), VID aiming its round robin at
+the message line when one comes; a HEAT beam (VIGIL, CRESSET) drawn as ONE
+line alternating corners (plan 1.4); THISTLE's burst drawn as FOWLER's
+spray. All FRAME's: `rrsim.frame_util`, `frame_dots`, `frame_publish` the
+rule, FLT's `fl_futil`, `fl_jchoice`. **Not NAV's refusal ids**: a utility
+is pressed in a Skirmish too, where NAV does not run (SPEC 13.3.4). Rows:
+`regulusframe` (three utility fights - PILGRIM, LANTERN with PORTCULLIS and
+COURSER, WREN with MANTLE - the bot's U / V through the link, four red
+arms), `regulusckart` step 8 (VID's lamp cells against `RRSX_UTIL`).
+Measured (MartyPC CGA, `rrbench run c` area 6, the A3u/F1 tree `f9a0e81b5`
+against A4's): `RRBFIT=pilgrim.x` (THISTLE bursting every 18 ticks: its
+lamp winking and its spray) W1.FRAME 22,467 -> 22,689 a frame (+222),
+V.HUD 14,984 -> 15,083 (+99; worst tenth 21.1k -> 18.8k), the frame
+373.8k -> 373.5k (noise); `RRBFIT=corsair.vgl` (VIGIL's one line)
+W1.FRAME 23,508 -> 23,314 (-194), R3D's lines 13,407 -> 13,351. Bytes:
+FLT 22,127 -> 22,568 (+441), each VID build +256 (VIDH 9,105, VIDC 8,672,
+VP 9,047; slot V 13 -> 14KB, derived), the cockpit composers +12 (LO) and
++80 (Hercules) of art, the game's disk 192 -> 193 of 354 clusters.
+
 **A4's STN half and F1's station half BUILT** (SPEC 19.18, `RR_ABI` 62):
 the PARTS rows by weapon and utility name with the upgrades, OUTFIT at a
 station (12.3: upgrades bought and belonging, a weapon or utility fitted

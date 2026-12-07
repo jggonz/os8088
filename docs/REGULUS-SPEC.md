@@ -4599,9 +4599,9 @@ STN and NAV, the salvage wave, the map). No tick reads them.
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
 takes at the end of a tick (`fl_ulink`); B is the spine's `rr_keys` row for
-`RRIN_BURN` (rrtext names it). **Not built**: the HUD's lamps (`RRSX_UTIL`,
-`MNT`, `JAM`, plan 8.2) and the NOTEs (`MANTLE UP`, `THEY TURN TO FIGHT`) -
-the cockpit's; today a press shows only in the shield bar and the speed.
+`RRIN_BURN` (rrtext names it). The HUD's lamps (`RRSX_UTIL`: `MNT`, `JAM`,
+`BRN`, `THS`, `RPV`) and the NOTEs (`MANTLE UP`, `JAMMER ON`, `THEY TURN TO
+FIGHT`, ...) are A4's (`RR_ABI` 79, 13.3.4).
 
 **The host bot** presses MANTLE under a quarter of its shields, turns
 PORTCULLIS ON when the enemy flees (OFF with none), holds B past 1.25 km
@@ -6422,6 +6422,78 @@ pips a column holds is capped by its height - **6** at 5 rows a pip on 320
 x 200 and at 10 on Hercules, short of ATLAS's 8 lanes and C's 12. Taking B
 means a smaller pip or a number past 6, and the strips' trim moving to the
 rows C uses today.
+
+### 13.3.4 The utility lamps and notes (`RR_ABI` 79, ARMS A4's flight half)
+
+The weapons plan's 8.2 and 11.7: a LAMP for each utility slot and a NOTE on
+the message line for a utility's events. Both are FRAME's (cosmetic): FLT's
+FRAME writes them into RRSX from the block, exactly `rrsim.frame_util`
+(`regulusframe` compares every frame); no tick reads them, so `RR_SIMVER`
+did not move.
+
+**`RRSX_UTIL`** (byte 36): a nibble a slot, slot 0 the low - bits 0-2 the
+lamp's LABEL (`RRUL_*`, 0 dark), bit 3 LIT (drawn INVERSE, as the routing's
+choice is: 13.4):
+
+| utility | lamp | dark | plain | LIT |
+|---|---|---|---|---|
+| MANTLE | `MNT` | cooling (`utim` > 0) | ready | - |
+| PORTCULLIS | `JAM` | - | OFF | ON, the enemy inside the reach (or none); FLASHING (lit while the block's tick & 8, about 0.22 s on and off) with it outside: its countdown runs again |
+| COURSER | `BRN` | - | ready | the speed over `speed_max` (burning, or slowing from a burn) |
+| THISTLE | `THS` | cooling (18 ticks: a wink at each burst) | ready | - |
+| REPRIEVE | `RPV` | spent (its kind is gone from `putil`) | armed | - |
+
+FETCH, TUSK, GOVERNOR and the passives have no lamp (plan 11.7: nothing to
+show that the fight does not).
+
+**`RRSX_UNOTE`** (byte 37; `RRSX_SIZE` 38, RRSA 608 -> 610): a NOTE,
+`RRUN_*`, held `FL_UNOTEN` (24) frames - 1.3 to 2 s at 12-18 frames a
+second: `MANTLE UP` (the slot's `utim` rose since the last FRAME), `JAMMER
+ON` / `JAMMER OFF` (`UT_ON` moved: a press, or the drain putting it out),
+the last of them in a frame winning; and the jammed runner's CHOICE (plan
+10.2) - `THEY TURN TO FIGHT` or `THEY OUTRANGE YOU` (the plan's `THEY RUN FOR
+THE EDGE` is 21 cells) - when `rrsim.jam_choice` (your PORTCULLIS ON, the
+enemy inside the reach, a profile that flees and the enemy fleeing or hurt
+enough to; decide's 9/8 rule) is made or changes, said once no other note is
+held, so `JAMMER ON` is seen first. A pure function of the block: no byte
+of the block holds the choice. VID's `vid_derive` shows a held note OVER
+every other line, the mode module's NOTE included (a moment's note in a
+SYSTEM's flight, where NAV's selection line is nearly always up), the texts
+`vid_m11`..`vid_m15`. **Why not NAV's refusal ids**: NAV's notes (17.6,
+`RF_*` under 0020h) exist only where NAV ticks - a SYSTEM's rows - and a
+Skirmish has none; a utility is pressed in both. The note expires by FRAME's
+count, so it can stand stale only where FLT's FRAME stops with one held (a
+JUMP begun within 1.3 s of a press; the jammer forbids the jump, so a
+MANTLE press during the spool is the one case).
+
+**Where the lamps are** (`rrpanel.ULAMP_AT`): in the bay between the lower
+console's blocks, either side of the scanner's top - the one free place
+every ship's art leaves alone, outside the fuel wells, the shared gauge and
+the compact scan's box. On 320 x 200 a well 13 x 7 at x 127 and 183, row 154
+(the small font's three cells at x 128 and 184: mode 0Dh's text is on its
+8-pixel bytes); on Hercules a sunken bevel 30 x 12 at x 277 and 405, row 260
+(the 8x8 cells at x 280 and 408, row 262). The wells are the layout's, not a
+ship's (every ship's art grows 12-80 bytes; the largest stream, the
+PILGRIM's on Hercules, 4,732 of the 5,120-byte ART buffer).
+
+**Drawn when they change, at once.** `TS_UTIL0` and `TS_UTIL1` are text
+instruments of three cells, URGENT (13.3: `RPH_NURG` 6 - HIT, the two lamps,
+ROUTE, WARN, LOCK), keyed by their nibble: `vid_ukey`'s last word is ROUTE
+and `RRSX_UTIL` (it was ROUTE and a spare byte), so a lamp that moves is
+looked at in the next pass and redrawn there, three cells at most. VID's
+caches grew to 28 instruments (`RP_MAXINST`). `regulusckart` step 8 holds
+VID's lamp cells to `RRSX_UTIL` (`rrpanel.util_cells`) frame by frame, within
+two frames of each change, and the JAM lamp seen LIT.
+
+**The look of two shots** (plan 1.4 and the hand-over's THISTLE cue, both
+FRAME's lines, no R3D code): a player beam whose non-gun beams are all HEAT
+(VIGIL, CRESSET) draws ONE line, its lower corner alternating shot by shot
+(`FrameState.vside`), where every other beam draws two; THISTLE's burst (its
+`utim` rose since the last FRAME) starts the BURST SPRAY of FOWLER (12.7.10),
+toward the enemy when it was inside `tnear` (hit), else the crosshair.
+`regulusframe` takes each of the four rules out (`HEAT_ONE`,
+`THISTLE_SPRAY`, `LAMP_RULE`, `UNOTE_RULE`) on the same block and must see
+the frame differ.
 
 ### 13.4 The glyphs
 

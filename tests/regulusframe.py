@@ -61,6 +61,8 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 ADAPTERS = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"))
+LOOKS = (("vga", "os8088_xt_vga"),)     # (A4: named on the command line only -
+                                        # mode 0Dh's cockpit, to look at)
 FRAMES = 400
 WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
@@ -72,6 +74,11 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
           ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
           ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
+          ("pilgrim", "fighter", 5, None, 0),       # (A4, RR_ABI 79: THISTLE's
+          ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
+          ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
+                                                    # the jammer's lamps, the
+                                                    # NOTES - the bot's U and V)
           ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
@@ -86,6 +93,15 @@ ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
 PRELUDE, NPRELUDE = S.IN_YAW_R | S.IN_PITCH_UP | S.IN_FIRE1, 40
 TPF = 2
 FAILS = []
+
+
+def shot(m, tag, name):
+    """$RFSHOTS set: the glass now, for a person to look at (no assertion)."""
+    d = os.environ.get("RFSHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name.replace("'", ""))), wd, ht, data)
 
 
 def check(cond, msg):
@@ -174,16 +190,26 @@ def compare(sc, out, bd=None, seen=None):
          sx["fev2"], sx["comm"], sx["commn"], sx["pflash"], sx["warn"],
          sx["plock"], sx["lockt"], sx["route"], sx["parm"], sx["earm"], sx["tpilot"],
          sx["gauge"], sx["gval"])
+    g = g + (sc[x + K["RRSX_UTIL"]], sc[x + K["RRSX_UNOTE"]])   # (A4, RR_ABI 79)
+    w = w + (sx["util"], sx["unote"])
     if g != w:
         names = ("flags lock pammo0 pammo1 pflare eflare eammo0 eammo1 fev fev2 "
                  "comm commn pflash warn plock lockt route parm earm tpilot "
-                 "gauge gval").split()
+                 "gauge gval util unote").split()
         errs.append("RRSX %s" % ", ".join("%s %r/%r" % (n, a, b) for n, a, b
                                           in zip(names, g, w) if a != b))
     return errs
 
 
-def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
+POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
+                                # a third (it flees, the bot jams it), a
+                                # "mantle" fight's shields 0 (the bot's MANTLE)
+ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE")   # (A4's red
+                                # arms: frame_publish with each rule out, on
+                                # the same block, must part from the guest's)
+
+
+def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
     """One fight in lockstep; -> frames compared (or None on a difference).
     A FITTED player (rrsim.player_fit, RR_SIMVER 28) flies its class's
     scenario with the fit's stat block and racks poked into both blocks
@@ -207,8 +233,10 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
     fit = pl if S.player_fit(pl) else None
     ref = S.new_state(S.player_fit(pl)[0].upper() if fit else pl, en, seed)
     fs = S.FrameState()
+    afs = {a: S.FrameState() for a in ARMS}
     bot = S.Bot(1)
     fev = fev2 = 0
+    shots = []
     what = "%s: %s v %s seed %d" % (tag, pl, en, seed)
     m.breakpoints([{"type": "execseg", "seg": spine, "off": lstoff("rr_mailbox")}])
     f = 0
@@ -242,7 +270,21 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
                     check(False, "%s: frame %d (tick %d, fev %04X fev2 %04X): %s"
                           % (what, f, ref.tick, fev, fev2, "; ".join(errs)))
                     return None
+                before = set(seen)
                 note(seen, ref, fev, fev2, out, fs)
+                for k in set(seen) - before:    # ($RFSHOTS: the glass a few
+                    if k.startswith(("note", "lamp", "thistle", "a heat")):   # frames
+                        shots.append((f + 3, k))                    # after it)
+                for at, k in [x for x in shots if x[0] == f]:
+                    shot(m, tag, "%s-%s" % (pl, k.replace(" ", "_")))
+                for a, f2 in afs.items():   # (A4) each rule out: the same
+                    setattr(S, a, False)    # block, its own FrameState
+                    try:
+                        o2 = S.frame_publish(ref, fev, fev2, f2, g)
+                    finally:
+                        setattr(S, a, True)
+                    if o2["lines"] != out["lines"] or o2["sx"] != out["sx"]:
+                        seen["_arm " + a] = 1
                 if ref.result:
                     post = (post or 0) + 1
                     if weak is None or post > POST:
@@ -250,17 +292,29 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
             if fit and f == 0:          # the fit, in both blocks alike
                 S.set_stat(ref.pstat, S.player_stat(fit))
                 ref.pammo = [ref.pstat.w[0].ammo, ref.pstat.w[1].ammo]
+                ref.putil = S.putil_of(S.player_utils(pl))     # (A4: its utilities)
+                m.write(state << 4, S.pack(ref))
+            if mode and f == POKE_AT:   # (A4) both blocks alike
+                if mode == "jam":
+                    ref.ehull = ref.estat.hull_max // 3
+                else:
+                    ref.pshield = 0
                 m.write(state << 4, S.pack(ref))
             if weak is not None and f == weak:  # the kill made near: both
                 ref.ehull, ref.eshield = 1, 0   # blocks alike
                 m.write(state << 4, S.pack(ref))
             # the PRELUDE: the first frames turn away firing the primary -
             # the beam's misses, drawn to the crosshair; then the bot
-            inp = PRELUDE if f < NPRELUDE else bot(ref)
+            inp = PRELUDE if f < NPRELUDE else bot(ref) | (S.IN_BURN if S.bot_burn(ref) else 0)
             fev = fev2 = 0
             presses = (f // ROUTE_AT) if f and f % ROUTE_AT == 0 else 0
             if presses:                 # P (RR_ABI 38): FLT takes the link
                 m.write((scene << 4) + K["RRSL"] + K["RRSL_ROUTE"], bytes([presses]))
+            ukeys = [d[0] for e, d in (S.bot_utils(ref) if f >= NPRELUDE else [])
+                     if e == S.EVT_UTIL]
+            if ukeys:                   # (A4) the bot's U / V: the link's
+                m.write((scene << 4) + K["RRSL"] + K["RRSL_UTIL"],    # RRSL_UTIL
+                        bytes([sum(1 << k for k in set(ukeys))]))
             for t in range(TPF):
                 done = ref.result       # (a finished fight's tick returns
                 fev |= S.tick(ref, inp)     # at once and leaves events2 as
@@ -268,6 +322,9 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
                     fev2 |= ref.events2
                 if t == 0 and presses:  # (at the end of the step's first tick)
                     S.apply_event(ref, S.EVT_ROUTE, bytes([(ref.proute + presses) % 3]))
+                if t == 0:
+                    for k in sorted(set(ukeys)):
+                        S.apply_event(ref, S.EVT_UTIL, bytes([k]))
             m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
             m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
             f += 1
@@ -317,6 +374,19 @@ def note(seen, ref, fev, fev2, out, fs):
         add("gun dots")             # (RR_SIMVER 28: a GUN's tracers)
     if fs.burst != 0xFF:
         add("a burst")
+    for k in (0, 4):                # (A4, RR_ABI 79) the lamps and notes
+        lm = (sx["util"] >> k) & 15
+        if lm & 7:
+            add("lamp " + S.ULAMP_NAMES[lm & 7] + (" lit" if lm & S.RRUL_LIT else ""))
+    if sx["unote"]:
+        add("note " + S.RRUN_TEXT[sx["unote"]])
+    if fs.burst != 0xFF and S.thistle_slot(ref) >= 0:
+        add("thistle spray")
+    if (fev & S.EV_P_BEAM and len(ref.pstat.w) and all(
+            S.fxof(w) == S.WK_FX_HEAT for w in ref.pstat.w
+            if S.wk(w) == S.WK_BEAM and not w.kind & S.WK_GUN)
+            and any(S.wk(w) == S.WK_BEAM and not w.kind & S.WK_GUN for w in ref.pstat.w)):
+        add("a heat beam's one line")
     if sx["gauge"]:                 # (RR_SIMVER 30: the gauge weapon's)
         add({S.RRGA_DRW: "gauge DRW", S.RRGA_HOT: "gauge HOT",
              S.RRGA_HOTL: "gauge HOT locked"}[sx["gauge"]])
@@ -326,7 +396,10 @@ WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
         "a debris field", "a routing", "gun dots", "a burst",
-        "gauge DRW", "gauge HOT", "gauge HOT locked")
+        "gauge DRW", "gauge HOT", "gauge HOT locked",
+        "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
+        "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",
+        "a heat beam's one line") + tuple("_arm " + a for a in ARMS)
 
 
 def one(tag, machine):
@@ -343,10 +416,11 @@ def one(tag, machine):
         r = p.command("host", 1)
         check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
         seen = {}
-        for pl, en, seed, weak, area in FIGHTS:
-            if fight(m, p, tag, pl, en, seed, seen, weak, area) is None:
+        for pl, en, seed, weak, area, *mode in FIGHTS:
+            if fight(m, p, tag, pl, en, seed, seen, weak, area, *mode) is None:
                 return
-        missing = [k for k in WANT if not seen.get(k)]
+        missing = [k if not k.startswith("_arm") else "red arm: the reference without %s "
+                   "frames the same" % k[5:] for k in WANT if not seen.get(k)]
         if seen.get("planet nights", 0) < 8:    # (the turning fights carry
             missing.append("8 planet nights")   # planets across the view)
         check(not missing, "%s: the fights never showed %s - they compare less "
@@ -361,7 +435,7 @@ def main():
     need(SYSIMG)
     need(GAMEIMG)
     only = sys.argv[1:] or [a[0] for a in ADAPTERS]
-    for tag, machine in ADAPTERS:
+    for tag, machine in ADAPTERS + LOOKS:
         if tag in only:
             try:
                 one(tag, machine)
