@@ -1,0 +1,479 @@
+; =============================================================================
+; os8088 - apps/regulus/rrpod.inc - THE PODS, SCR's half (Wave H6, RR_ABI 73,
+; REGULUS-SPEC 19.10; rrship.py's pod_take, here_sweep, pod_lines and
+; kill_cargo are normative)
+;
+; Outside the tick, every SYSTEM frame of a RUN (nv_pods): HERE follows the
+; pod - a LIVE | POD | HERE loot record whose group has no pod thing standing
+; loses HERE (the area was left; the record outlives it); then THE PICK-UP -
+; a TK_POD thing whose TF_IN is set, the ship under the docking speed and
+; out of contact: its stacks into the hold by hold_put, one at a time and
+; only WHOLE; a stack taken frees its record; RRSL_PSTAT 2 (FLT re-derives
+; the cargo's load), RRSL_PICK the thing + 1 when all of it was taken, and
+; the note CARGO TAKEN or HOLD FULL. One answer a pod a visit: the latch
+; re-arms when the ship is inside no pod. Nothing waits while the link
+; holds a request FLT's tick has not taken.
+;
+; And S's scan of a pod (19.10): with no POI selected, the nearest pod
+; inside 2 km - the CARGO POD entry in the console form, its CARGO lines
+; (one a stack, 4 ORE  8T) made here as the form's LIVE fields.
+; =============================================================================
+%define RL_LABELS
+%include "rrloadt.inc"
+
+SCP_LOOT    equ RRST_RUN + RRRN_LOOT
+SCP_HOLD    equ RRST_RUN + RRRN_HOLD
+SCP_SHIP    equ RRST_RUN + RRRN_SHIP
+
+; nv_pods - every SYSTEM frame (sc_frame). Clobbers everything but DS
+nv_pods:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSL + RRSL_POD]
+    or al, [es:RRSL + RRSL_PICK]
+    or al, [es:RRSL + RRSL_PSTAT]
+    pop es
+    jnz .x                      ; (a request FLT's tick has not yet taken)
+    call nv_psweep
+    jmp nv_ptake
+.x:
+    ret
+
+; nv_pthing - AL = a loot group (or LOOT_KILL): CF=0 when a TK_POD thing
+; with that tloot stands. ES = STATE. Clobbers SI
+nv_pthing:
+    mov si, FS_thing
+.t:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .n
+    cmp [es:si + FST_tloot], al
+    je .y
+.n:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .t
+    stc
+    ret
+.y:
+    clc
+    ret
+
+; nv_psweep - rrship.here_sweep. ES = STATE. Clobbers AX BX CX SI
+nv_psweep:
+    xor bx, bx
+.l:
+    mov al, [es:SCP_LOOT + bx + 3]
+    mov ah, al
+    and ah, RRLF_LIVE | RRLF_POD | RRLF_HERE
+    cmp ah, RRLF_LIVE | RRLF_POD | RRLF_HERE
+    jne .n
+    mov cl, 4
+    shr al, cl
+    call nv_pthing
+    jnc .n
+    and byte [es:SCP_LOOT + bx + 3], ~RRLF_HERE & 0FFh
+.n:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .l
+    ret
+
+; nv_ptake - THE PICK-UP (rrship.pod_due, pod_take). ES = STATE
+nv_ptake:
+    mov si, FS_thing
+    mov dl, 1                   ; DL = the thing + 1
+.f:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .f1
+    test byte [es:si + FST_tflags], FTF_IN
+    jnz .in
+.f1:
+    add si, FST_SIZE
+    inc dl
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .f
+    mov byte [nv_podl], 0       ; inside no pod: the latch re-arms
+    ret
+.in:
+    cmp dl, [nv_podl]
+    je .x                       ; (this pod has had its answer)
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jnz .x
+    mov ax, [es:FS_pspeed]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, NV_DOCK_SPEED
+    jae .x
+    mov [nv_podl], dl
+    call nv_pmask
+    mov word [nv_ptook], 0      ; (and nv_pleft)
+    mov al, [es:si + FST_tloot]
+    cmp al, RL_LOOTKILL
+    jne .g
+    mov ax, [es:si + FST_tseed]
+    call nv_kcargo              ; A KILL'S POD: one stack
+    call nv_hput
+    jc .kf
+    inc byte [nv_ptook]
+    jmp short .done
+.kf:
+    inc byte [nv_pleft]
+    jmp short .done
+.g:
+    mov dh, al                  ; AN EJECT'S POD: its group's records, one
+    xor bx, bx                  ; stack at a time, WHOLE
+.r:
+    mov al, [es:SCP_LOOT + bx + 3]
+    test al, RRLF_LIVE
+    jz .rn
+    test al, RRLF_POD
+    jz .rn
+    mov cl, 4
+    shr al, cl
+    cmp al, dh
+    jne .rn
+    mov ax, [es:SCP_LOOT + bx + 1]
+    or al, al
+    jz .rn
+    push bx
+    push dx
+    call nv_hput
+    pop dx
+    pop bx
+    jc .rf
+    xor ax, ax                  ; taken: the record freed
+    mov [es:SCP_LOOT + bx], ax
+    mov [es:SCP_LOOT + bx + 2], ax
+    inc byte [nv_ptook]
+    jmp short .rn
+.rf:
+    inc byte [nv_pleft]
+.rn:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .r
+.done:
+    mov al, NVRF_HOLDFULL
+    cmp byte [nv_ptook], 0
+    je .note
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_PSTAT], 2  ; FLT re-derives the load
+    cmp byte [nv_pleft], 0
+    jne .part
+    mov al, [nv_podl]
+    mov [es:RRSL + RRSL_PICK], al       ; all of it: the pod is gone
+    pop es
+    mov al, NVRF_TAKEN
+    jmp short .note
+.part:
+    pop es
+    mov al, NVRF_HOLDFULL
+.note:
+    jmp nv_refuse2
+.x:
+    ret
+
+; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed -> AL = the item,
+; AH = the count (1 + ((tseed >> 3) & 3), a stack at most). Clobbers BX CX
+nv_kcargo:
+    mov bx, ax
+    and bx, 7
+    mov bl, [rl_kitem + bx]
+    mov cl, 3
+    shr al, cl
+    and al, 3
+    inc al
+    mov ah, al
+    mov al, bl
+    push ax
+    call nv_istack
+    pop ax
+    cmp ah, cl
+    jbe .x
+    mov ah, cl
+.x:
+    ret
+
+; nv_istack - AL = an item -> CL its stack (an instance: 1). Clobbers BX
+nv_istack:
+    mov cl, 1
+    cmp al, RL_NITEM
+    jae .x
+    mov bl, al
+    xor bh, bh
+    mov cl, [rl_istack + bx]
+.x:
+    ret
+
+; nv_pmask - the hold's USABLE cells: the class's mask less the breached
+; (the ship record's hdmg) -> nv_pmsk (dd). ES = STATE. Clobbers AX BX
+nv_pmask:
+    xor ax, ax
+    mov [nv_pmsk], ax
+    mov [nv_pmsk + 2], ax
+    mov bl, [es:SCP_SHIP + RRSH_CLASS]
+    cmp bl, RL_NCLASS
+    jae .x
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov ax, [es:SCP_SHIP + RRSH_HDMG]
+    not ax
+    and ax, [rl_cmask + bx]
+    mov [nv_pmsk], ax
+    mov ax, [es:SCP_SHIP + RRSH_HDMG + 2]
+    not ax
+    and ax, [rl_cmask + bx + 2]
+    mov [nv_pmsk + 2], ax
+.x:
+    ret
+
+; nv_hput - rrship.hold_put, WHOLE or not at all: AL = the item, AH = the
+; count. CF=0: put - the usable cells of the item topped up to its stack in
+; index order, then the first usable empty ones; CF=1: it does not all fit,
+; nothing changes. ES = STATE, nv_pmsk the usable cells. Clobbers AX BX CX
+; DX DI
+nv_hput:
+    mov [nv_hit], ax
+    call nv_istack
+    mov [nv_hstk], cl
+    xor dx, dx                  ; THE ROOM
+    xor di, di
+    mov ax, [nv_pmsk]
+    mov bx, [nv_pmsk + 2]
+.r:
+    shr bx, 1
+    rcr ax, 1
+    jnc .rn
+    mov cl, [es:SCP_HOLD + di]
+    or cl, cl
+    jz .re
+    cmp cl, [nv_hit]
+    jne .rn
+    mov cl, [nv_hstk]
+    sub cl, [es:SCP_HOLD + di + 1]
+    jbe .rn
+    jmp short .ra
+.re:
+    mov cl, [nv_hstk]
+.ra:
+    xor ch, ch
+    add dx, cx
+.rn:
+    inc di
+    inc di
+    cmp di, 64
+    jb .r
+    mov al, [nv_hit + 1]
+    xor ah, ah
+    cmp dx, ax
+    jae .put
+    stc
+    ret
+.put:
+    mov byte [nv_hpass], 0      ; pass 0 tops up, pass 1 fills empties
+.p:
+    xor di, di
+    mov ax, [nv_pmsk]
+    mov bx, [nv_pmsk + 2]
+.pl:
+    shr bx, 1
+    rcr ax, 1
+    jnc .pn
+    cmp byte [nv_hit + 1], 0
+    je .ok
+    mov cl, [es:SCP_HOLD + di]
+    cmp byte [nv_hpass], 0
+    jne .pe
+    cmp cl, [nv_hit]
+    jne .pn
+    mov cl, [nv_hstk]
+    sub cl, [es:SCP_HOLD + di + 1]
+    jbe .pn
+    jmp short .pt
+.pe:
+    or cl, cl
+    jnz .pn
+    mov cl, [nv_hit]
+    mov [es:SCP_HOLD + di], cl
+    mov cl, [nv_hstk]
+.pt:
+    cmp cl, [nv_hit + 1]
+    jbe .pk
+    mov cl, [nv_hit + 1]
+.pk:
+    add [es:SCP_HOLD + di + 1], cl
+    sub [nv_hit + 1], cl
+.pn:
+    inc di
+    inc di
+    cmp di, 64
+    jb .pl
+    inc byte [nv_hpass]
+    cmp byte [nv_hpass], 2
+    jb .p
+.ok:
+    clc
+    ret
+
+; nv_podnear - S with no POI selected: the nearest pod inside 2 km ->
+; CF=0, nv_podi its index, and nv_popen's arguments (BL = RRT_TK_POD, BH 0,
+; DL 0FFh, AH = RRPS_SCAN_FIGHT: the console form); CF=1 none. ES = STATE.
+; Clobbers AX BX CX SI
+nv_podnear:
+    mov si, FS_thing
+    xor cx, cx
+    mov bx, RL_PODSCAN          ; (the nearest under it)
+    mov byte [nv_podi], 0FFh
+.l:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .n
+    mov ax, [es:si + FST_trange]
+    cmp ax, bx
+    jae .n
+    mov bx, ax
+    mov [nv_podi], cl
+.n:
+    inc cx
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .l
+    cmp byte [nv_podi], 0FFh
+    je .no
+    mov bx, RRT_TK_POD          ; (BH 0: the one CARGO POD entry)
+    mov dl, 0FFh
+    mov ah, RRPS_SCAN_FIGHT
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; nv_plive - the pod's CARGO lines (rrship.pod_lines) as LIVE fields at DI
+; (ours), DS = ours: db RRT_F_CARGO, '4 ORE  8T', 0 a stack. Clobbers AX BX
+; CX DX SI; DI advanced
+nv_plive:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_podi]
+    mov ah, FST_SIZE
+    mul ah
+    mov si, ax
+    add si, FS_thing
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .x
+    mov al, [es:si + FST_tloot]
+    cmp al, RL_LOOTKILL
+    jne .g
+    mov ax, [es:si + FST_tseed]
+    call nv_kcargo
+    jmp short nv_pline
+.g:
+    mov dh, al
+    xor bx, bx
+.r:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SCP_LOOT + bx + 3]
+    test al, RRLF_LIVE
+    jz .rn
+    test al, RRLF_POD
+    jz .rn
+    mov cl, 4
+    shr al, cl
+    cmp al, dh
+    jne .rn
+    mov ax, [es:SCP_LOOT + bx + 1]
+    or al, al
+    jz .rn
+    push bx
+    push dx
+    call nv_pline
+    pop dx
+    pop bx
+.rn:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .r
+.x:
+    ret
+
+; nv_pline - one CARGO line: AL = the item, AH = the count, at DI (ours).
+; Clobbers AX BX CX DX SI ES
+nv_pline:
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_ibare               ; AL = the bare item
+    mov byte [di], RRT_F_CARGO
+    inc di
+    push ax
+    mov al, ah
+    xor ah, ah
+    call nv_sdec
+    mov byte [di], ' '
+    inc di
+    pop ax
+    push ax
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, rl_ilab
+    mov cx, 3
+.c:
+    mov al, [si]
+    mov [di], al
+    inc si
+    inc di
+    loop .c
+    mov word [di], '  '
+    inc di
+    inc di
+    pop ax
+    mov bl, al
+    xor bh, bh
+    mov al, [rl_imass + bx]
+    mul ah
+    call nv_sdec
+    mov word [di], 'T'          ; 'T', 0
+    inc di
+    inc di
+    ret
+
+; nv_ibare - AL = an item -> AL its BARE item (an UPGRADED INSTANCE, 240 +
+; n: its ARMOURY entry's weapon or part; unknown: 0). AH kept. ES = STATE.
+; Clobbers BX
+nv_ibare:
+    cmp al, RL_NITEM
+    jb .x
+    sub al, RL_IARM
+    jb .z
+    cmp al, RL_ARMN
+    jae .z
+    mov bl, al
+    xor bh, bh
+    add bl, al
+    add bl, al
+    mov al, [es:SCP_LOOT - RRRN_LOOT + RRRN_ARMOURY + bx]
+    test al, RL_ARMPART
+    jz .w
+    and al, 7Fh
+    jz .z
+    cmp al, RL_NPART
+    jae .z
+    add al, RL_IP0
+    ret
+.w:
+    or al, al
+    jz .z
+    cmp al, RL_NW
+    jae .z
+    add al, RL_IW0
+    cmp al, RL_NITEM
+    jb .x
+.z:
+    xor al, al
+.x:
+    ret

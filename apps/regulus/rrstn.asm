@@ -1105,42 +1105,19 @@ st_fit:
     jbe .a
     mov word [st_farm], STN_ARMMAX
 .a:
-    xor dx, dx                  ; THE CARGO: count x mass, the hold over
-    xor bx, bx
-.h:
-    mov ax, [es:RRST_RUN3 + RRR3_HOLD + bx]
-    or al, al
-    jz .hn
-    push bx
-    mov bl, al
-    call st_item
-    pop bx
-    mov al, [si + 13]
-    mul ah
-    add dx, ax
-.hn:
-    add bx, 2
-    cmp bx, 64
-    jb .h
+    push ds                     ; THE CARGO and THE LOAD FACTOR: rrload.inc,
+    push es                     ; the rule the flight's re-derive shares
+    push ds                     ; (DS = STATE, ES = ours there)
+    push es
+    pop ds
+    pop es
+    call rl_cargo
+    push dx
+    call rl_load
+    pop dx
+    pop es
+    pop ds
     mov [st_cargo], dx
-    mov cl, STN_LOADSH          ; f = (mass << 8) / (mass + (cargo >> 2))
-    shr dx, cl
-    mov bx, [st_fmass]
-    cmp bx, 255
-    jbe .m
-    mov bx, 255
-.m:
-    mov ax, bx
-    add bx, dx
-    xor dx, dx
-    mov dl, ah
-    mov ah, al
-    xor al, al
-    div bx
-    cmp ax, STN_FMIN
-    jae .f
-    mov ax, STN_FMIN
-.f:
     mov [st_ff], ax
     mov si, [st_cls]
     mov bx, [si + STNC_SPEED]   ; SPD: (speed x f >> 8) x 100 / speed
@@ -4975,29 +4952,15 @@ st_pstat:
     mov cx, STN_STATSZ
     cld
     rep movsb
-    mov bx, FSS_speed_max
-    call .ld
-    mov bx, FSS_rev_max
-    call .ld
-    mov al, [es:RRST_DSTAT + FSS_turn_rate]
-    xor ah, ah
-    mul word [st_ff]
-    mov al, ah
-    mov ah, dl
-    cmp ax, STN_TURNMIN
-    jae .t
-    mov ax, STN_TURNMIN
-.t:
-    mov [es:RRST_DSTAT + FSS_turn_rate], al
+    mov ax, [st_ff]             ; the load (rrload.inc's rl_apply: DS = STATE)
+    push ds
+    push es
+    pop ds
+    mov di, RRST_DSTAT
+    call rl_apply
+    pop ds
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 1
-    ret
-.ld:                            ; the word at BX: x f >> 8
-    mov ax, [es:RRST_DSTAT + bx]
-    mul word [st_ff]
-    mov al, ah
-    mov ah, dl
-    mov [es:RRST_DSTAT + bx], ax
     ret
 
 ; st_sell - SELL the cursor's stack: the bank, the cell; their fields redrawn
@@ -8436,6 +8399,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
                                 ; SHL's sh_pnames'), 7 a class
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
+%include "rrload.inc"
 %define RRARMS_NOREC             ; (no engine record is read here)
 %include "rrarms.inc"
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
