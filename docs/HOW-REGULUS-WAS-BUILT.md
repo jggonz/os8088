@@ -4352,6 +4352,55 @@ blocks equal to the reference on all three. **Not tested on the guest**:
 REPRIEVE (it ends the fight, which the row's result screen would take - the
 host's recording is its test) and the racks' refill in a real run.
 
+## The dock, the launch and the derived ship (`RR_ABI` 72 (built as 66), 2026-12-07)
+
+**The story.** "The station is a place you actually reach." Until this
+round a station was a screen the debug mailbox opened: flying into a dock
+showed Phase 2's placeholder, and nothing a station sold reached the
+flight - FLT flew each class's STOCK block whatever the ship record said.
+Worse, a repair bought at a station was quietly undone: the next save copied
+FLT's block - the hull as it docked - back over the record STN had mended.
+
+**Red first.** The row `regulus-dock` was written before the fix and run
+against a build with the fix doctored out (STN's LEAVE not applying the
+refit): on CGA it said *"THE REFIT LOSS: after REPAIR, LEAVE and F10 the
+saved hull 60 and the flight's 60 (want 150 both)"* - the bug, measured. The
+same row is green on CGA, Hercules and VGA with the fix.
+
+**Decisions.**
+
+- *One derivation.* `rrship.derive_ship` is `derive()` of the record's
+  class, its cleaned fit and its upgrades - the same function the fitted
+  recordings already used (`rrsim.player_fit`). The guest's is one include,
+  `rrderive.inc`, assembled into FLT (a CONTINUE's setup) and STN (every
+  hold change and the LEAVE), held to the reference under unicorn on random
+  records, good and hostile, with red arms. Only cargo weighs now: a part's
+  mass left the hull in the reference and in STN's panel in one commit.
+- *Where the refit happens.* The record is ahead of the flight only while
+  docked, and nothing ticks while docked - so STN applies it at LEAVE, in the
+  frame, onto FLT's block, and records it in FLT's ring before the next tick
+  (`EVT_PSTAT` and a new `EVT_REFIT`, `RR_SIMVER` 32). Doing it in FLT's
+  tick would have put one tick between NAV's launch (which sets the speed
+  from the new top speed) and the refit, and the replay would have had to
+  know which came first.
+- *Docking syncs the record.* The record is the last SAVE's ship; a ship
+  that took damage after it would have docked with a hull it no longer had
+  - and REPAIR would have priced the wrong hull. STN's open copies FLT's
+  values into the record, as a save does, without a disk write.
+- *A run saves where it is docked.* The high byte of `run_flags` is the
+  station's POI + 1. NEW RUN starts there (its first save is still made
+  under `LOADING...`), and CONTINUE opens the station screen when the save
+  says so. LEAVE saves on the way out.
+- *A fitted weapon's rack.* The armoury records a weapon and its upgrades,
+  not its rounds, so a fitted weapon arrives empty and REARM is offered.
+
+**Measured.** FLT +1,323 bytes (slot W1 21 -> 22KB), STN +1,601 (M4 30 ->
+32KB), NAV +280, SCR +63, SHL +169. The derivation is the bulk: `rrw_rec`
+(228 bytes) is now in both modules, and the twelve upgrade rules are code.
+
+**Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
+the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

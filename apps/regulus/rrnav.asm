@@ -1201,6 +1201,17 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
+    push es                     ; THE LAUNCH (RR_ABI 72, rrnav.launch): STN's
+    mov es, [es:rr_ctx + RRC_SCENE] ; LEAVE asked for it (the link's
+    xor bx, bx                  ; RRSL_LAUNCH, the station's POI + 1) -
+    xchg bl, [es:RRSL + RRSL_LAUNCH]    ; BEFORE this tick, an EVENT in
+    pop es                      ; FLT's ring (EVT_LAUNCH: (0, 7 | POI << 8);
+    dec bx                      ; SHL's F9 writes it (0, 7, 1, POI))
+    js .nl
+    cmp bl, [SY + 3]
+    jae .nl
+    call nv_launch
+.nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
     ; 1 the keys
     mov al, [es:nv_inp + 1]
@@ -1679,6 +1690,113 @@ nv_t_area:
 .ox:
     jmp nv_t_sel
 
+; nv_launch - BL = a station's POI (BH 0): LAUNCH from its dock (rrnav.launch,
+; REGULUS-SPEC 17.10, 19.8; RR_ABI 72) - recorded (EVT_LAUNCH), then P its
+; place, the nose turned along the line from the light through it (rebase),
+; the station the local object LAUNCH_HU dead behind, half the top speed,
+; NM_AREA with the station HERE, nothing selected, the drive charged. DS =
+; STATE, ES = ours. Clobbers AX BX CX DX SI DI
+nv_launch:
+    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL   ; (a full ring takes none:
+    jnz .nr                     ; the next segment's start state has it)
+    mov si, [RRST_REC + RRSR_N]
+    cmp si, RRSR_MAX
+    jae .nr
+    inc word [RRST_REC + RRSR_N]
+    mov ax, si
+    shl si, 1
+    add si, ax
+    mov byte [si + RRST_REC + RRSR_DATA], 0
+    mov ah, bl
+    mov al, FEVT_LAUNCH
+    mov [si + RRST_REC + RRSR_DATA + 1], ax
+.nr:
+    mov [NV + NVB_HERE], bl
+    mov bl, [SY + 6]            ; NP_U = P - the light's place
+    call nv_poi
+    mov cl, NV_ZSH
+    mov ax, [si]
+    neg ax
+    mov [NP_U], ax
+    mov ax, [si + 2]
+    neg ax
+    mov [NP_U + 2], ax
+    mov al, [si + 4]
+    cbw
+    shl ax, cl
+    neg ax
+    mov [NP_U + 4], ax
+    mov bl, [NV + NVB_HERE]
+    call nv_poi
+    mov bx, si
+    xor di, di
+.p:
+    mov ax, [bx + di]           ; P = P0 = Ps = the station's place
+    cmp di, 4
+    jne .p1
+    mov al, [si + 4]
+    cbw
+    shl ax, cl
+.p1:
+    mov [NV + NVB_P + di], ax
+    mov [NV + NVB_P0 + di], ax
+    mov [NV + NVB_PS + di], ax
+    add [NP_U + di], ax
+    inc di
+    inc di
+    cmp di, 6
+    jb .p
+    push si
+    mov si, NP_U
+    call nv_unit
+    jc .nb
+    call nv_rebase              ; (the nose kept when the two coincide)
+.nb:
+    pop si
+    mov al, [si + 5]            ; THE LOCAL OBJECT: the station (local_object)
+    mov [FS_lkind], al
+    mov bl, al
+    mov al, [si + 8]
+    cmp al, NV_MDLMAX
+    jbe .md
+    mov al, FMDL_STATION
+.md:
+    mov [FS_lmodel], al
+    sub al, NV_MBUMP0
+    jb .kb
+    cbw
+    xchg ax, bx
+    shl bx, 1
+    mov ax, [es:nv_mbump + bx]
+    jmp short .bp
+.kb:
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:nv_lbump + bx]
+.bp:
+    mov [FS_lbump], ax
+    call nv_lface
+    xor ax, ax                  ; LAUNCH_HU dead BEHIND: (0, 0, -LAUNCH_HU)
+    mov [FS_L], ax
+    mov [FS_L + 2], ax
+    mov [FS_L + 4], ax
+    mov [FS_L + 6], al
+    mov word [FS_L + 7], NV_LAUNCH_HUN
+    mov word [FS_lrange], NV_LRANGEL
+    mov [FS_thold], al
+    mov [NV + NVB_TIMER], ax
+    mov [NV + NVB_CHARGE], al
+    mov ax, [FS_pstat + FSS_speed_max]  ; half the top speed
+    sar ax, 1
+    mov [FS_pspeed], ax
+    mov al, 0FFh
+    mov [NV + NVB_SEL], al
+    mov [NV + NVB_DEST], al
+    mov [NV + NVB_TBEST], al
+    mov byte [NV + NVB_MODE], NM_AREA
+    and byte [NV + NVB_FLAGS], ~(NVF_OVERLAY | NVF_CONTACT | NVF_OFFER | NVF_LONG) & 0FFh
+    ret
+
 ; nv_engage - BL = the selection: the SPOOL toward it (P0 = P, the stop
 ; point, its ticks)
 nv_engage:
@@ -1709,7 +1827,7 @@ nv_engage:
 .x:
     ret
 
-; nv_jammer - rrsim jammer_on (RR_SIMVER 31, REGULUS-SPEC 12.7.12): CF = 1
+; nv_jammer - rrsim jammer_on (RR_SIMVER 31, REGULUS-SPEC 12.7.13): CF = 1
 ; when a utility slot holds PORTCULLIS and its `utim` bit 7 (ON) is set.
 ; DS = STATE. Keeps everything but the flags
 nv_jammer:

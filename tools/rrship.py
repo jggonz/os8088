@@ -702,8 +702,9 @@ def fitted(cls, parts, upg=(0,) * 8):
     """The class with its fitted parts applied, before cargo and the bonus:
     -> (dict of STAT22 fields and 'w', the total mass). `parts` is the
     ship record's six (mounts: weapon ids, mount_fit); `upg` its eight
-    upgrade bytes. (Plan 12.7's "only cargo weighs" - a part's mass no
-    longer the hull's - is wave A4's, with STN's st_fit: not yet.)"""
+    upgrade bytes. ONLY CARGO WEIGHS (plan 12.7, RR_ABI 72): the mass is
+    the class's own - a fitted part's or weapon's mass is not the hull's
+    (STN's st_fit and the guest's rd_derive alike)."""
     c = CLASSES[cls]
     d = {k: c[k] for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max',
                            'shield_delay', 'hull_max', 'energy_max', 'armour', 'plant', 'hit_radius',
@@ -717,7 +718,6 @@ def fitted(cls, parts, upg=(0,) * 8):
             continue
         p = PARTS[pid]
         assert p['slot'] == slot, (pid, slot)
-        mass += p['mass']
         for k in ('plant', 'armour', 'shield_max'):
             d[k] += p.get(k, 0)
         if 'drive' in p:
@@ -824,6 +824,126 @@ def derive_fields(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8, utils=Non
         d[k] = (d[k] * f) >> 8
     d['turn_rate'] = max(TURN_MIN, (d['turn_rate'] * f) >> 8)
     return d
+
+
+def ship_clean(sh):
+    """A ship record's fit as the DERIVATION takes it (the file is hostile,
+    the fence keeps bytes): (parts, upg, utils). A mount's id 0 (stock) or
+    W_EMPTY, or a weapon id under W_N that is not an AUTO, else W_EMPTY; a
+    part's id 0, or one of PARTS in its own slot, else 0; a mount's upgrades
+    up_clean's and then only a stat the weapon takes (up_fits) at a grade
+    its cap allows (FOCUS 2), else 0 - a STOCK mount's are not read; the
+    SHIELD's and the PLANT's up_clean's; a utility 0 (stock), U_EMPTY or an
+    id under U_N, else U_EMPTY."""
+    parts, upg = list(sh['parts']), list(sh['upg'])
+    for n in (PS_GUN, PS_ALT):
+        w = parts[n]
+        if w not in (0, W_EMPTY) and not (w < W_N and WEAPONS[w]['form'] != WT_AUTO):
+            w = W_EMPTY
+        parts[n] = w
+        for j in (2 * n, 2 * n + 1):
+            u = up_clean(SL_GUN, (upg[j],))[0]
+            if u and not (0 < w < W_N and up_fits(w, u >> 4) and u & 15 <= UP_CAP.get(u >> 4, UP_GRADE_MAX)):
+                u = 0
+            upg[j] = u
+    for slot in range(2, PART_SLOTS):
+        pid = parts[slot]
+        if pid and not (pid < PART_N and PARTS[pid]['slot'] == slot):
+            parts[slot] = 0
+    upg[4:8] = list(up_clean(SL_SHIELD, upg[4:8]))
+    utils = [u if u in (0, U_EMPTY) or u < U_N else U_EMPTY for u in sh['util']]
+    return parts, upg, utils
+
+
+def derive_ship(sh, cargo=0):
+    """THE DERIVED SHIP (rrderive.inc's rd_derive; REGULUS-SPEC 12.7.13): a
+    ship record (ship_unpack's dict) and the hold's cargo -> the 48-byte
+    STAT block FLT flies - derive() of the record's class, its cleaned fit
+    (ship_clean), its upgrades and ITS UTILITIES' stat terms (HAUBERK,
+    QUIVER, SQUIRE). What the PARTS tab shows is what flies."""
+    parts, upg, utils = ship_clean(sh)
+    d = derive_fields(sh['cls'], parts, cargo, upg, utils)
+    r = S.Rec(S.STAT22)
+    S.set_stat(r, d)
+    buf = bytearray()
+    S._pack_into(buf, r, S.STAT22)
+    return bytes(buf)
+
+
+def ship_putil(sh):
+    """The block's `putil` the record flies (rrsim.putil_of of its resolved
+    utilities: util_ids, 0 the class's stock, U_EMPTY none)."""
+    return S.putil_of(util_ids(sh['cls'], ship_clean(sh)[2]))
+
+
+def reprieve_spent(sh, putil):
+    """REPRIEVE is spent once (UF_ONCE): FLT clears its slot's kind in
+    `putil` when it saves the ship; the RECORD's slot follows it at a save
+    and at the dock (sh_ship, st_dock) - a slot whose utility is REPRIEVE
+    and whose kind nibble is 0 becomes U_EMPTY. -> the record's two bytes."""
+    ids = util_ids(sh['cls'], ship_clean(sh)[2])
+    return [U_EMPTY if ids[k] == U_REPRIEVE and not (putil >> 4 * k) & 15 else sh['util'][k]
+            for k in range(2)]
+
+
+# (the guest's rd_derive starts from the class's stock block: no class's
+# STOCK utility may carry a stat term, or the block would hold it twice)
+assert not any(u in (U_HAUBERK, U_QUIVER, U_SQUIRE) for c in CLASSES for u in c['util'])
+
+
+def utils_fitted(sh):
+    """The fitted UTILITIES' presence (their EFFECTS are a later wave): the
+    class's slots, each its id - 0 (stock) the class's own, U_EMPTY none (0
+    here), else the record's id - and 0 past the class's slots."""
+    c = CLASSES[sh['cls']]
+    out = []
+    for k in range(2):
+        u = sh['util'][k] if k < c['uslots'] else U_EMPTY
+        out.append(c['util'][k] if u == 0 else (0 if u == U_EMPTY or u >= U_N else u))
+    return out
+
+
+def run_cargo(run):
+    """The hold's cargo mass of a RUN block (hold_mass, instances too), as
+    rd_derive reads a hostile file: an id no item and no ARMOURY entry is
+    weighs 0, the sum a 16-bit word."""
+    arm = armoury_of(run)
+    t = 0
+    for i, n in hold_of(run[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS]):
+        if 0 < i < ITEM_N or I_ARMOURY <= i < I_ARMOURY + ARMOURY_N:
+            t += n * item(i, arm)['mass']
+    return t & 0xFFFF
+
+
+def run_ship(run):
+    return ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
+
+
+def refit_data(st, sh):
+    """EVT_REFIT's ten bytes (RR_SIMVER 31, REGULUS-SPEC 19.18.6): the ship
+    record's values applied to a block whose stat is already the derived
+    one - each the least of the record's and the block's maximum (fl_shipin's
+    rule), the hull at least 1: dw hull, shield, energy; db the two racks
+    (a mount on energy: 0), the flares, and `putil` of the record's
+    utilities (RR_SIMVER 32: the two cooldowns `utim` cleared)."""
+    ps = st.pstat
+    hull = max(1, min(sh['hull'], ps.hull_max))
+    return struct.pack('<HHHBBBB', hull, min(sh['shield'], ps.shield_max),
+                       min(sh['energy'], ps.energy_max), min(sh['ammo'][0], ps.w[0].ammo),
+                       min(sh['ammo'][1], ps.w[1].ammo), min(sh['flares'], ps.flares),
+                       ship_putil(sh))
+
+
+def launch_refit(st, run):
+    """The LAUNCH's refit (RRSL_REFIT 1, REGULUS-SPEC 19.18.6), as STN's
+    LEAVE makes it: EVT_PSTAT with the derived block, then EVT_REFIT with
+    the record's values. -> the two events [(id, bytes)], applied to `st`."""
+    sh = run_ship(run)
+    blk = derive_ship(sh, run_cargo(run))
+    S.apply_event(st, S.EVT_PSTAT, blk)
+    d = refit_data(st, sh)
+    S.apply_event(st, S.EVT_REFIT, d)
+    return [(S.EVT_PSTAT, blk), (S.EVT_REFIT, d)]
 
 
 def stat_of(b):
@@ -1023,12 +1143,14 @@ def stock_reserves(cls):
 
 def ship_fresh(cls, parts=(0,) * PART_SLOTS):
     """A new run's ship: the class's stock fit (mounts and utilities 0),
-    full, its reserves the stock fit's (SHL writes them at the first save,
-    sh_ship: the guest's fresh record is the zeros of a NEW RUN)."""
+    full, its reserves the stock fit's and its two TANKS full (RR_ABI 72;
+    SHL writes both at the first save, sh_ship: the guest's fresh record is
+    the zeros of a NEW RUN)."""
     s = stat_of(derive(cls, parts))
     return dict(set=1, cls=cls, hull=s.hull_max, shield=s.shield_max, energy=s.energy_max,
                 ammo=[s.w[0].ammo, s.w[1].ammo], flares=s.flares, route=0, parts=list(parts),
-                brk=0, hdmg=0, jfuel=0, util=[0, 0], upg=[0] * 8, rsv=stock_reserves(cls), sfuel=0)
+                brk=0, hdmg=0, jfuel=JTANK[cls], util=[0, 0], upg=[0] * 8, rsv=stock_reserves(cls),
+                sfuel=STANK[cls])
 
 # ---------------------------------------------------------------------------
 # META per slot (64 bytes) and the slot record (512) - REGULUS-SPEC 19.7
@@ -1242,7 +1364,9 @@ def new_run(cls, bg, gseed, meta=None, debug=False):
     system's record). rrgal's head and cache, then the ship record (the
     class's fresh ship, BALANCED, stock parts), the background's credits and
     cargo (hold_put), the arrival's step (the tutorial when META has not
-    shown it, else the story), RUNF_DEBUG when begun in debug mode."""
+    shown it, else the story), RUNF_DEBUG when begun in debug mode, and
+    DOCKED at the home system's first station (run_flags' high byte, RR_ABI
+    66: SHL's sh_dock1 writes it at NEW RUN's save)."""
     G = _G()
     old = G.use_run(3)
     try:
@@ -1263,7 +1387,21 @@ def new_run(cls, bg, gseed, meta=None, debug=False):
     for item, n in bgd['cargo']:
         h, left = hold_put(h, CLASSES[cls]['mask'], 0, item, n)
     b[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS] = hold_bytes(h)
+    b[run3_at('run_flags') + 1] = first_station(rec) + 1    # DOCKED (RR_ABI 72)
     return g, bytes(b), rec
+
+
+RUN_DOCK = 1            # run_flags' HIGH BYTE (RR_ABI 72, REGULUS-SPEC 18.22):
+                        # the station's POI + 1 the run is docked at, 0 in flight
+
+
+def first_station(sysb):
+    """A system record's first STATION's POI, or -1 (sh_dock1, st_srec)."""
+    n = sysb[3]
+    for i in range(n):
+        if sysb[16 + 16 * i + 5] == S.K_STATION:
+            return i
+    return -1
 
 
 def node_name(blk):
@@ -2719,6 +2857,7 @@ def emit_fence(outdir):
          # (RR_ABI 53) SHL's first save: the stock fit's RESERVES by class
          '%macro RRSHP_RSV 0',
          'rrshp_rsv: dw %s' % ', '.join(str(v) for k in range(CLASS_N) for v in stock_reserves(k)),
+         'rrshp_tank: db %s' % ', '.join(str(v) for k in range(CLASS_N) for v in (JTANK[k], STANK[k])),
          '%endmacro']
     # (RR_ABI 56, Wave H5) NEW RUN's pages and its first save: the unlock
     # costs, and by background its credits and the cargo hold_put leaves in
@@ -2748,6 +2887,7 @@ def emit_fence(outdir):
         with open(out, 'w') as f:
             f.write(txt)
     emit_arms(outdir)
+    emit_dtab(outdir)
 
 
 def fit_mask(i, ok):
@@ -2796,6 +2936,59 @@ def arms_bytes():
     return bytes(rec), bytes(wr), bytes(ur), bytes(cf)
 
 
+def dtab_bytes():
+    """THE DERIVATION's tables (rrdtab.inc, RR_ABI 72; rrderive.inc reads
+    them): -> (classes: db mass, dmg_bonus; parts: db slot, plant, armour,
+    shield, drive; an item's mass by id; a weapon's mass by id - an ARMOURY
+    instance's, 0 an AUTO's; a part's mass by id; a weapon's upgrade stats,
+    dw a bit a stat)."""
+    cl = bytes(b for c in CLASSES for b in (c['mass'], c['dmg_bonus']))
+    pt = bytearray()
+    for p in PARTS:
+        p = p or {}
+        pt += bytes([p.get('slot', 0), p.get('plant', 0), p.get('armour', 0), p.get('shield_max', 0),
+                     p.get('drive', 0)])
+    im = bytes((it or {}).get('mass', 0) for it in ITEMS)
+    wm = bytes(r['mass'] if r and r['form'] != WT_AUTO else 0 for r in WEAPONS)
+    pm = bytes((p or {}).get('mass', 0) for p in PARTS)
+    uf = b''.join(struct.pack('<H', sum(1 << st for st in range(1, 13) if up_fits(i, st)) if i else 0)
+                  for i in range(W_N))
+    return cl, bytes(pt), im, wm, pm, uf
+
+
+def emit_dtab(outdir):
+    """rrdtab.inc (RR_ABI 72, never committed): what rrderive.inc's
+    rd_derive needs beside a stock stat block and the engine records - FLT
+    and STN include it; t_regulus_ship holds its bytes to dtab_bytes."""
+    cl, pt, im, wm, pm, uf = dtab_bytes()
+    L = ['; rrdtab.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.13). DO NOT EDIT.',
+         'RD_NCLASS equ %d' % CLASS_N, 'RD_NPART equ %d' % PART_N, 'RD_NITEM equ %d' % ITEM_N,
+         'RD_NW equ %d' % W_N, 'RD_WAUTO equ %d' % W_THISTLE, 'RD_ARMMAX equ %d' % S.ARMOUR_MAX,
+         'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN,
+         'RD_IARM equ %d' % I_ARMOURY, 'RD_ARMN equ %d' % ARMOURY_N, 'RD_ARMPART equ %d' % ARM_PART,
+         'RD_FOCUS equ %d' % UP_FOCUS, 'RD_FOCUSCAP equ %d' % UP_CAP[UP_FOCUS]]
+    assert [i for i in range(1, W_N) if WEAPONS[i]['form'] == WT_AUTO] == [W_THISTLE]
+    L += ['RD_NU equ %d' % U_N, 'RD_UHAUBERK equ %d' % U_HAUBERK, 'RD_UQUIVER equ %d' % U_QUIVER,
+          'RD_USQUIRE equ %d' % U_SQUIRE, 'RD_UREPRIEVE equ %d' % U_REPRIEVE,
+          'RD_THULL equ %d' % UTILITIES[U_HAUBERK]['terms']['hull'],
+          'RD_TFLARES equ %d' % UTILITIES[U_QUIVER]['terms']['flares'],
+          'RD_TAREA equ %d' % UTILITIES[U_SQUIRE]['terms']['area']]
+    ut = bytes(UTILITIES[u]['tick'] if u else 0 for u in range(U_N))
+    cu = bytes(b for c in CLASSES for b in c['util'])
+    for lab, b in (('rd_cls', cl), ('rd_part', pt), ('rd_imass', im), ('rd_wmass', wm), ('rd_pmass', pm),
+                   ('rd_utick', ut), ('rd_cutil', cu)):
+        L.append('%s: db %s' % (lab, ', '.join(str(x) for x in b)))
+    L.append('%ifndef RD_UPFIT')
+    L.append('%define RD_UPFIT rd_upfit')
+    L.append('rd_upfit: dw %s' % ', '.join(str(struct.unpack_from('<H', uf, 2 * i)[0]) for i in range(W_N)))
+    L.append('%endif')
+    txt = '\n'.join(L) + '\n'
+    out = os.path.join(outdir, 'rrdtab.inc')
+    if not os.path.exists(out) or open(out).read() != txt:
+        with open(out, 'w') as f:
+            f.write(txt)
+
+
 def emit_arms(outdir):
     """rrarms.inc (RR_ABI 53, never committed): THE ARMS for the guest, out
     of the one table - the ids, the enums, and the four tables arms_bytes
@@ -2830,6 +3023,8 @@ def emit_arms(outdir):
             L.append('    db %s' % ', '.join(str(x) for x in b[k:k + 16]))
         if lab == 'rrw_rec':
             L.append('%endif')
+            L.append('%ifndef RRARMS_RECONLY')  # (FLT reads the records alone: rd_derive)
+    L.append('%endif')
     txt = '\n'.join(L) + '\n'
     out = os.path.join(outdir, 'rrarms.inc')
     if not os.path.exists(out) or open(out).read() != txt:
@@ -2999,13 +3194,35 @@ def selfcheck():
     check(a.speed_max == 1800 * 157 >> 8 and a.turn_rate == max(TURN_MIN, 128 * 157 >> 8)
           and a.accel == 18, 'a loaded ATLAS: speed, turn, accel')
     # 4. parts: each part changes what it says and only that
+    # THE DERIVED SHIP (RR_ABI 72): a stock record is derive(class); a fit
+    # is weapon_rec's with the bonus; a hostile byte is EMPTY / none; the
+    # refit sets the record's values clamped, the hull at least 1
+    for k in range(CLASS_N):
+        check(derive_ship(ship_fresh(k)) == derive(k), 'derive_ship: %s stock' % CLASS_NAMES[k])
+    sh = ship_fresh(MASTIFF)
+    sh['parts'][PS_GUN] = W_THRESHER
+    sh['upg'][0:2] = [up(UP_RATE, 2), up(UP_SEEKER, 1)]       # (SEEKER: not a gun's)
+    s_ = stat_of(derive_ship(sh))
+    w = weapon_rec(W_THRESHER, (up(UP_RATE, 2), 0))
+    check(s_.w[0].cool == w['cool'] and s_.w[0].dmg == min(255, w['dmg'] + (w['dmg'] * 64 >> 8)),
+          'derive_ship: a fitted THRESHER with RATE 2, its SEEKER refused, the bonus')
+    sh['parts'][PS_GUN], sh['parts'][PS_ALT] = 200, 0xFF
+    s_ = stat_of(derive_ship(sh))
+    check(s_.w[0].kind == 0 and s_.w[1].kind == 0, 'derive_ship: a hostile id and EMPTY: no weapon')
+    st = S.new_state('fighter', 'fighter')
+    st.pstat = stat_of(derive(WREN))
+    sh = ship_fresh(WREN)
+    sh.update(hull=0, shield=9999, energy=5, ammo=[9, 9], flares=1)
+    S.apply_event(st, S.EVT_REFIT, refit_data(st, sh))
+    check((st.phull, st.pshield, st.penergy, st.pammo, st.pflare)
+          == (1, st.pstat.shield_max, 5, [0, 2], 1), 'refit_data: clamped, the hull at least 1')
     for pid in range(1, PART_N):
         p = PARTS[pid]
         parts = [0] * PART_SLOTS
         parts[p['slot']] = pid
         d0, m0 = fitted(WREN, [0] * PART_SLOTS)
         d1, m1 = fitted(WREN, parts)
-        check(m1 == m0 + p['mass'], 'part %s: mass' % p['name'])
+        check(m1 == m0, 'part %s: no mass on the hull (only cargo weighs, RR_ABI 72)' % p['name'])
         diff = {k for k in d0 if d0[k] != d1[k]}
         want = {k for k in ('plant', 'armour', 'shield_max', 'drive') if k in p}
         check(diff == want, 'part %s changes %r' % (p['name'], diff))
