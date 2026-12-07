@@ -2338,6 +2338,79 @@ keys on CGA, Hercules and VGA: `regulus-gal-map`, `regulus-run-save` and
 on CGA, and `rrbench lane` on all three. The numbers are `RR_SIMVER` 21,
 with no ABI, generator or save version move.
 
+## 2026-12-07 - The gate frame measured, and R3D made resident (`RR_ABI` 36)
+
+**A row that failed, and why.** `regulus-gal-map` failed on CGA once the
+perspective ring merged: the dock page showed mode SYSTEM, and then "the
+lane through the ring did not happen". The ROW was at fault. It held Enter
+until the page appeared; a gate frame now costs 0.72-0.98M cycles on CGA,
+so the hold outlived the keyboard's typematic delay, and a repeated Enter
+closed the page it had opened. The row's next key, Esc, then left the run
+for the title, which is the second failure. It now lets go of Enter once
+the frame loop's input word carries it. Holding it 1.2 guest seconds longer
+reproduces the failure inside the wait. The game also SLOWS near a gate,
+by design: a frame catches up at most `RR_TICKCAP` (4) ticks of the 36.4 Hz
+clock, so a 0.98M frame runs the game at 0.53x. The owner: *"Its still fine
+as it is, probably."*
+
+**The owner's idea, measured first.** *"Can we optimize for not redrawing
+the large face data that has not changed?"* A gate frame was single-stepped
+and summed by routine. On CGA, at 1,065k cycles: the span cores 31%, the
+erase 6.5%, the copy to the card 15.5%, the perspective arithmetic 34%. The
+cores cost ~600 cycles a face-row whose span is 3-9 bytes. On the host,
+0-9% of a face's rows are unchanged between frames. Span coherence would
+save only the middles' bytes and pay as much in bookkeeping, so it was
+reported before any code and dropped. What was built is waste taken out,
+not a single pixel changed (REGULUS-SPEC 11.3.3.1):
+
+- the arithmetic: `cn . v0` once a model, shifts for `<< 12` and `>> 14`,
+  and a face whose corners keep 4 px inside the view drawn by the
+  clamp-free core. About 4%.
+- the box: a clipped ring's box is its drawn faces', not the whole view.
+  The means fall 3-6% where the ring does not fill the view; the worst
+  frames are those where it does. Erasing only old-minus-new was weighed
+  and not built.
+
+The gate passage, mean / worst tenth (`RRNAVPLAN=props rrbench nav`):
+
+| | before | after |
+|---|---|---|
+| CGA | 533 / 1,007k | 487 / 966k |
+| Hercules | 600 / 1,231k | 559 / 1,190k |
+| VGA | 437 / 825k | 424 / 815k |
+
+A player flying the same passage on the game's own clock takes 5.96 ->
+5.37 s on CGA, 6.28 -> 5.86 on Hercules and 5.07 -> 4.93 on VGA, because
+fewer frames go past the tick cap. The videos were made by a scratch
+script in the session's directory, not in the tree.
+
+**R3D resident.** The owner: *"If we can do it without losing performance,
+or more than trivial performance, then yes."* R3D was kept twice: in its
+slot and, pristine, in the cache, because its INIT converts the models in
+place and it patches its own code. Now:
+
+- INIT converts the models once an image;
+- EXIT writes back every site R3D patches, from a table a host tool reads
+  out of R3D's own first assembly pass;
+- the Makefile assembles R3D twice, the table at a fixed capacity so the
+  second pass lays the image out like the first.
+
+The cache fell from 62 to 39KB and the launch claim with the spine from
+275 to 253KB. The frame is the same code: the gate and the seven scenes
+did not move. `regulusmods` holds the image byte for byte across doors on
+all three adapters, and goes red with the EXIT skipped. Every byte that
+`rrexact`'s full set of scenes left changed is a site in the table.
+
+**Tested.** `rrrender --selfcheck` (with the clamp-free face's assertion),
+and on MartyPC:
+
+- `rrexact` props on all four cores, with a new 33-frame passage sequence
+  and the ring leaving and re-entering the view; red with the box cut;
+- `rrexact`'s every group, with the slot dumped after;
+- `regulusmods` on three adapters, and red on purpose;
+- `regulus-gal-map` on all three adapters;
+- `rrbench` props and scenes, and the door times, before and after.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
