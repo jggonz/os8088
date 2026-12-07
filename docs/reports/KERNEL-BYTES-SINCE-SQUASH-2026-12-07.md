@@ -63,21 +63,41 @@ none of them.
 The PR is **A..B**. S..A is `main`'s own work and is here so that "what the
 PR costs" is read against today's `main` and not the last squash.
 
+## On kern_mega, RAM is RAM
+
+**`kern_mega` is a protected-mode OS, and every figure for it here counts
+EVERY section a byte is kept in: `.text`, `.bss`, `.lowbss`, `.cold` and
+`.mega`** (the owner, 2026-12-07; CLAUDE.md's hard rules). Its `.cold` and
+`.mega` run from above 1MB, and so can packages, so a byte gained above
+640KB is worth almost exactly what a byte gained below it is. On
+`kern_big`, a real-mode OS, memory above 640KB really is special, and its
+figures keep the resident sum the earlier reports used (`kern_big`,
+`kern_small` and `kern_emu` carry no `.mega`, so for them the two sums are
+the same). `MEGA_RESIDENT` is still the line the budget binds and is given
+beside it, but it is not the measure of what a change costs.
+
+The first version of this report summed `kern_mega` without `.mega` and
+headlined **−2,419**, which made kern_mega size pass 3 read as 2.4KB. It
+saved about 6KB (its own record, `docs/plans/completed/msp3/SUMMARY.md`:
+≈ −5,960 in every section). That is the mistake the rule exists to stop.
+
 ## Headline
 
-**Against `main`, the PR spends 366 resident bytes on `kern_big` and 368 on
-`kern_emu`, saves 25 on `kern_small` and saves 2,419 on `kern_mega`. No
-`KERN_SIZE` rung moves on `kern_big`, `kern_small` or `kern_emu`, and
-`kern_mega`'s `MEGA_RESIDENT` stays at 61,952.**
+**Against `main`, the PR saves 5,983 bytes of RAM on `kern_mega`, spends 366
+resident bytes on `kern_big` and 368 on `kern_emu`, and saves 25 on
+`kern_small`. No `KERN_SIZE` rung moves on `kern_big`, `kern_small` or
+`kern_emu`, and `kern_mega`'s `MEGA_RESIDENT` stays at 61,952.**
 
 - **What `kern_big` buys**: MCGA as a desktop kind (+117), the VESA and MCGA
   completeness round (+278), and the PS/2 Model 25/30 mouse, raise caches
   laid out in bands and Setup's edition split (+177, together). Size pass
   vsp1 pays back 192 and kern_mega size pass 3 another 14.
-- **`kern_mega`'s 2,419 are almost all `.cold`** (−2,480), which rides above
-  1MB once the kernel has switched. Its conventional sections (`.text`,
-  `.bss`, `.lowbss`) grow by 61 bytes and cross no rung. kern_mega size pass
-  3 is −2,670 of it.
+- **`kern_mega`'s 5,983 are kern_mega size pass 3** (−6,014: `.mega`
+  −3,344, `.cold` −2,438, `.text` −226, `.bss` −4, `.lowbss` −2) and size
+  pass vsp1 (−339), less what the round spent there (MCGA +139, the VESA
+  round +313). Most of it is above 1MB, which on kern_mega is RAM like any
+  other. Its conventional sections (`.text`, `.bss`, `.lowbss`) grow by 61
+  bytes and cross no rung.
 - **`kern_small` is 25 bytes smaller.** It carries no VESA and no MCGA
   (both `VID_EXT`/kern_big), so it pays only for the raise cache's bands and
   Setup's split (+85), and size pass vsp1 (−97) and size pass 3 (−13)
@@ -85,11 +105,13 @@ PR costs" is read against today's `main` and not the last squash.
 
 | | `kern_big` | `kern_small` | `kern_emu` | `kern_mega` |
 |---|---:|---:|---:|---:|
-| **S** the #446 squash, resident | 89,697 | 55,013 | 89,702 | 108,823 |
+| **S** the #446 squash, resident (without `.mega`) | 89,697 | 55,013 | 89,702 | 108,823 |
 | **A** `main`, resident | 89,697 | 55,013 | 89,702 | 108,823 |
 | **B** this PR, resident | **90,063** | **54,988** | **90,070** | **106,404** |
 | **A − S, `main` since #446** | 0 | 0 | 0 | 0 |
 | **B − A, this PR** | **+366** | **−25** | **+368** | **−2,419** |
+| **`kern_mega` in every section** (resident + `.mega`), S / A / B | | | | 133,671 / 135,527 / **129,544** |
+| **B − A, every section** | **+366** | **−25** | **+368** | **−5,983** |
 | B − A by section | `.text` +330, `.bss` +7, `.cold` +13, `.vga` +16 | `.text` +12, `.bss` −2, `.cold` −35 | `.text` +332, `.bss` +7, `.cold` +13, `.vga` +16 | `.text` +58, `.bss` +3, `.cold` −2,480 |
 | `KERN_SIZE` S / A / B | 95,232 / 95,232 / **95,232** | 56,832 / 56,832 / **56,832** | 95,232 / 95,232 / **95,232** | 141,312 / 143,360 / **137,216** |
 | `MEGA_RESIDENT` S / A / B | | | | 61,952 / 61,952 / **61,952** |
@@ -97,10 +119,11 @@ PR costs" is read against today's `main` and not the last squash.
 | spare of the budget at B | 5,632 | 7,168 | 5,632 | 6,144 (61,952 of 68,096) |
 
 "Resident" is `.text` + `.bss` + `.cold` + `.vga` + `.lowbss` + `.vgabuf`,
-the same sum as the last report. On `kern_mega` that sum includes `.cold`,
-which rides above 1MB once the kernel has switched. Its conventional-memory
-figure is `MEGA_RESIDENT`, the line the budget binds. `kern_mega`'s
-`KERN_SIZE` is a boot-time transient there.
+the same sum as the last report, and it is the measure for `kern_big`,
+`kern_small` and `kern_emu`. **For `kern_mega` the measure is "every
+section"**, that sum plus `.mega` (above). Its conventional-memory figure is
+`MEGA_RESIDENT`, the line the budget binds. `kern_mega`'s `KERN_SIZE` is a
+boot-time transient there.
 
 `make budget-check` passes on all four kernels at B with no branch grace:
 - kern_big and kern_emu: 95,232 of 100,864.
@@ -118,10 +141,11 @@ None of this is the PR's. It is the base the PR is measured against.
 | `53f8dad7` (#454) | PrintWorks XT | 0 | 0 | 0 | 0 |
 | `7762a02d` (#455) | SAVER.DRV's Flying Coffee mode (`kernel/blank.inc`'s names only) | 0 | 0 | 0 | 0 |
 | `58aa5cdb` (#456) | **DOOM for kern_mega on 386+**: `SEG_FLAT32`, `SEG_CALL32` (SPEC.md 141.2) | 0 | 0 | 0 | 0 resident; **`.mega` +1,856**, `KERN_SIZE` +2,048 |
-| **A − S** | | **0** | **0** | **0** | **0** (`.mega` +1,856) |
+| **A − S** | | **0** | **0** | **0** | **+1,856** in every section (all `.mega`; 0 without it) |
 
 DOOM's kernel half lives entirely in `.mega` and in the MXT tail above 1MB,
-as its SPEC section says: no conventional byte on any kernel.
+as its SPEC section says: no conventional byte on any kernel, and 1,856
+bytes of kern_mega's RAM.
 
 ## This PR (A..B), by concept
 
@@ -147,6 +171,27 @@ as its SPEC section says: no conventional byte on any kernel.
 | **Size pass vsp1** | `ee99b6cc`..`7c7adf31` | **−192** | **−97** | **−192** | **−291** |
 | `main` merged in at A (#453-#456) | `98e6cd6d` | 0 | 0 | 0 | 0 |
 | **B − A, the PR** | | **+366** | **−25** | **+368** | **−2,419** |
+
+The `kern_mega` column above leaves `.mega` out, as the first version of
+this report did. **In every section**, which is the measure for kern_mega:
+
+| concept | **`kern_mega`, every section** | of which `.mega` |
+|---|---:|---:|
+| MCGA as a desktop kind | +139 | 0 |
+| VESA and MCGA completeness | +313 | 0 |
+| PS/2 Model 25/30 mouse | 0 | 0 |
+| Raise caches in bands | **−122** | −176 |
+| Setup's edition split | +37 | 0 |
+| merge residue, `d7b4e869` | +13 | +16 |
+| **kern_mega size pass 3** | **−6,014** | **−3,344** |
+| merge residue, `70e15a2e` | +10 | +8 |
+| **Size pass vsp1** | **−339** | −48 |
+| `main` merged in at A: DOOM as merged, against A's | −20 | −20 |
+| **B − A, the PR** | **−5,983** | **−3,564** |
+
+The raise caches cost 54 resident bytes on kern_mega and save 176 of
+`.mega`, so in RAM they are a saving. Size pass vsp1's `k-mega` merge is −16
+resident and −48 of `.mega`.
 
 Size pass vsp1 by merge, `kern_big` / `kern_small` / `kern_emu` /
 `kern_mega`:
@@ -176,7 +221,8 @@ is host-side.
 - **No rung moves on `kern_big`, `kern_small` or `kern_emu`.** `kern_big`
   is 90,063 resident against the same 95,232 `KERN_SIZE` it had at S, and
   the spare stands at 5,632, as at the last report.
-- **`kern_mega`'s conventional memory is unchanged.** `MEGA_RESIDENT` is
+- **`kern_mega` has 5,983 bytes more RAM than on `main`**, and its
+  conventional memory is unchanged. `MEGA_RESIDENT` is
   61,952 at S, A and B. Inside the round it crossed up one rung in the MCGA
   fix round (`253f436a`) and back down when size pass 3 merged in
   (`70e15a2e`). Its boot-time `KERN_SIZE` falls 6,144 bytes against `main`,
