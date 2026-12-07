@@ -342,7 +342,10 @@ def seg_use(k, art, props):
                      "panel, the lane's record (RRSL, the last region)"),
            "COMPOSE": (k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4,
                        "the dirty lists and the 1bpp/2bpp frame (8.2)")}
-    out["TABLES"] = (art or 0, "the ART %d" % (art or 0))
+    out["TABLES"] = (k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"],
+                     "the ART %d, then %d free, then the glyphs %d at %d "
+                     "(13.4)" % (art or 0, k["RR_GLYPH_OFF"] - (art or 0),
+                                 k["RR_GLYPH_BYTES"], k["RR_GLYPH_OFF"]))
     pr = props or 0
     out["MODELS"] = (k["RRP_OFF"] + pr if pr else k["RR_TEXT_MAX"],
                      "the panel TEXT (to %d) and the PROPS %d at %d"
@@ -607,6 +610,10 @@ def main():
                 "<H", a_b, k["RRA_SIZE"])[0] != len(a_b):
             bad.append("%s: not the ART (no 'RRA', 1, or RRA_SIZE is not "
                        "its length)" % a.art)
+        if len(a_b) > k["RR_GLYPH_OFF"]:
+            bad.append("the ART: %d bytes runs into the glyphs at %d of "
+                       "TABLES (REGULUS-SPEC 13.4)" % (len(a_b),
+                                                       k["RR_GLYPH_OFF"]))
         if len(a_b) + k["RR_LOAD_ROOM"] > cap:
             bad.append("the ART: %d bytes leaves the loader less than %d of "
                        "TABLES (the segment is its read buffer; "

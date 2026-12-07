@@ -288,6 +288,7 @@ rr_fly:
     call rr_cfill               ; THE MODULE CACHE: the door's only reads,
     jc .bad                     ; with the ART's (13.5), which fails nothing
     call rr_artld
+    call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
     call rr_setmode             ; the mode's modules, loaded and INITed
     jc .bad
@@ -2595,30 +2596,39 @@ rr_sv_trace:
     mov [rr_dbg + RRDB_TRACE], ax
     clc
     ret
-rr_sv_glyphs:                   ; the kernel's 8x8 glyphs for VID's text: a
-    call OSAPI_FONT_GLYPHS      ; foreign mode may not draw (SPEC.md 53.7),
-    cmp al, RR_GLYPH_FIRST      ; so they are copied before one is set.
-    ja .no                      ; DX:SI = the table, AL..AH its codes
+rr_sv_glyphs:                   ; RETIRED (RR_ABI 34): the glyphs are in
+    stc                         ; TABLES (rr_glyld)
+    ret
+
+; rr_glyld - at the door, after the ART: the kernel's 8x8 glyphs for 32..95
+; into TABLES at RR_GLYPH_OFF, ONCE for every module (REGULUS-SPEC 13.4; a
+; foreign mode may not ask for them, SPEC.md 53.7). None: zeros, blank text.
+; Clobbers everything but DS
+rr_glyld:
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
+    mov di, RR_GLYPH_OFF
+    call OSAPI_FONT_GLYPHS      ; DX:SI = the table, AL..AH its codes
+    mov cx, RR_GLYPH_BYTES / 2
+    cld
+    cmp al, RR_GLYPH_FIRST
+    ja .no
     cmp ah, RR_GLYPH_LAST
     jb .no
-    mov cl, RR_GLYPH_FIRST
-    sub cl, al
-    xor ch, ch
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    add si, cx
-    mov es, [bp - 4]
-    mov di, [bp - 6]            ; the caller's ES:DI
-    mov cx, RR_GLYPH_BYTES / 2
+    mov bl, RR_GLYPH_FIRST
+    sub bl, al
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add si, bx
     push ds
     mov ds, dx
     rep movsw
     pop ds
-    clc
     ret
 .no:
-    stc
+    xor ax, ax
+    rep stosw
     ret
 rr_sv_panic:
     mov [rr_dbg + RRDB_ERR], al

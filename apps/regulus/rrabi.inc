@@ -834,10 +834,9 @@ RRSV_TRACE      equ 6           ; BX = a word, left in the debug block
 RRSV_PANIC      equ 7           ; AL = an RRE_* (or the module's own, 0x80+):
                                 ;   recorded, and the game leaves the bracket
 RRSV_QUIT       equ 8           ; leave the bracket after this frame
-RRSV_GLYPHS     equ 9           ; ES:DI = RR_GLYPH_BYTES: the kernel's 8x8
-                                ;   glyphs for RR_GLYPH_FIRST..RR_GLYPH_LAST,
-                                ;   copied. CF=1 = none. Ask OUTSIDE a
-                                ;   foreign mode (INIT, at the door)
+RRSV_GLYPHS     equ 9           ; RETIRED (RR_ABI 34): answers CF=1. The
+                                ;   glyphs are in TABLES at RR_GLYPH_OFF,
+                                ;   taken once at the door (REGULUS-SPEC 13.4)
 RRSV_SNDINFO    equ 10          ; -> AL = RRSNI_*, AH = the chip (SND_OPL2 /
                                 ;   SND_OPL3) when RRSNI_FM. No kernel call: the
                                 ;   spine asked at the door (REGULUS-SPEC 14.1)
@@ -940,6 +939,39 @@ RRSNI_SPKMUS     equ 8           ;   the mode in force lets the SPEAKER play
 RR_GLYPH_FIRST  equ 32
 RR_GLYPH_LAST   equ 95          ; upper case, digits, punctuation
 RR_GLYPH_BYTES  equ 512
+; THE GLYPHS ARE HELD ONCE (REGULUS-SPEC 13.4, RR_ABI 34): the spine copies
+; OSAPI_FONT_GLYPHS' table for RR_GLYPH_FIRST..LAST into TABLES' last 512
+; bytes at every door, after the ART (whose read needs that room while it
+; runs; zeros when the kernel has none: blank text). Until RR_ABI 34 VID,
+; SHL, SCR and DBG each copied them into their own bss, four copies
+RR_GLYPH_OFF    equ RR_TABLES_KB * 1024 - RR_GLYPH_BYTES
+; RR_GLYPH8 buf - a module's near proc rr_glyph8: AX = a glyph's offset
+; (index x 8) -> SI = `buf`, its eight rows copied out of TABLES into the
+; module's own 8-byte `buf`, for a loop whose DS and ES are both taken (DS
+; its tables, ES the card). Keeps every other register.
+%macro RR_GLYPH8 1
+rr_glyph8:
+    push cx
+    push di
+    push es
+    push ds
+    push ds
+    pop es
+    mov di, %1
+    mov si, ax
+    add si, RR_GLYPH_OFF
+    mov ds, [rr_ctx + RRC_TABLES]
+    mov cx, RR_GLYPH8_W
+    cld
+    rep movsw
+    pop ds
+    pop es
+    pop di
+    pop cx
+    mov si, %1
+    ret
+%endmacro
+RR_GLYPH8_W     equ 4
 RRQ_UNLOAD      equ 0x80
 
 ; --- SND's control block (REGULUS-SPEC 14.4): RRSNC_SIZE bytes right after

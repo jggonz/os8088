@@ -1350,8 +1350,7 @@ vid_text:
     xor ah, ah
     mov cl, 3
     shl ax, cl
-    add ax, vid_glyph
-    mov si, ax                      ; SI -> the glyph
+    call rr_glyph8                  ; SI -> the glyph (TABLES': 13.4)
     mov cx, 8
 %ifdef VIDB_HERC
     mov ah, [vid_hx]
@@ -2709,6 +2708,7 @@ vid_redo:
 ; next INIT takes the image this EXIT leaves, and INIT saves the message
 ; line's doors (vid_artld) from it - a door left patched would be saved as
 ; the door. The hit lamp's JNE and the first pass's CALL are put back too.
+    RR_GLYPH8 vid_glyph             ; (rr_glyph8: one glyph out of TABLES)
 vid_rest:
     cmp byte [vid_cspk], 0
     je .d

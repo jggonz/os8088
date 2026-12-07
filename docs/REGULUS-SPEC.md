@@ -158,13 +158,30 @@ scratch moved up with `RRST_PRIV`, which FLT places itself (`SCV`); nothing
 saved or recorded holds an offset at or past it (`REGULUS.RUN` saves the
 block up to `run_nodes`; `.RRC` holds no STATE offset).
 
-**Owed: two things held twice** (found 2026-12-06, measured from the
-build; proposals, NOT built):
+**Two things held twice** (found 2026-12-06; `RR_ABI` 34 did the first):
 
-| what | where it is | held | proposal | cost / saving |
-|---|---|---|---|---|
-| the kernel's 8x8 glyphs, `RR_GLYPH_BYTES` (512) | the bss of the video module (VID, VP or VIDC), SHL, SCR and DBG, each copied by `RRSV_GLYPHS` at INIT | up to 4 copies, 2,048 bytes in slots where 512 would do | one copy, taken once at the door into the spare tail of a shared segment (TABLES has 8,192 - the ART's 6,303 = 1,889 bytes after the ART is read), named by a context word | saves 1,536 bytes of slot bss when all four are loaded; costs each text loop an ES (or DS swap) for the glyph read - a segment override is 2 cycles and a byte a glyph row, and every module's text routine changes |
-| `rrnav.py`'s tables (`rrnav.inc`, 2,085 bytes), the shared arithmetic (`rrnavm.inc`, 845) and R3D's geometry table (`rrgeom.inc`, 54) | both NAV's and SCR's images (17.21 shares them as SOURCE) | twice in the module cache and twice in the slots: about 2,984 bytes each way | the tables as a part (`OP_ASSET`) read at the door into a shared segment both reach through a context word, as the TEXT is into MODELS; the arithmetic stays duplicated (code is cheaper copied than called across a module boundary: section 3, rule 5) | saves about 2,085 bytes of cache and of SCR's slot; costs an override on every table read in NAV's tick (`nv_cosq`, `nv_atan`, `nv_ease` are DS-relative now) and a part row |
+- **The kernel's 8x8 glyphs: held ONCE now** (13.4). They were copied by
+  `RRSV_GLYPHS` into the bss of the video module, SHL, SCR and DBG, 512
+  bytes each; the door now copies them once into TABLES' last 512 bytes
+  (`RR_GLYPH_OFF`, after the ART, which needs that room only while its read
+  runs) and the service is retired. 2,030 bytes of bss gone (VID, VIDC, VP
+  504 each, SHL 512, SCR 512, DBG 502) for 41 bytes of code in the video
+  module, 13 in DBG, none in SHL or SCR (their reads got shorter): slot V 15
+  -> 14KB, X1 5 -> 4KB, M1 and M3 under a KB each but no line crossed. The
+  price: VID and DBG fetch a character's eight rows through `rr_glyph8`
+  (rrabi.inc's `RR_GLYPH8`: DS to TABLES, `rep movsw` of four words into an
+  8-byte buffer of their own - about 250 cycles, ~50 us a character
+  against a cell's ~900 us, PREDICTED from the instruction counts, not
+  measured), SHL swaps DS for each row's byte of its title letters, SCR
+  reads through ES.
+- **`rrnav.py`'s tables (`rrnav.inc`, 2,085 bytes) in both NAV's and SCR's
+  images: LEFT, and why.** As a part read into a shared segment they would
+  save about 2KB of SCR's slot and the cache, but every table read in NAV's
+  tick (`nv_cosq`, `nv_atan`, `nv_ease`) is DS-relative today and would pay a
+  segment override (2 cycles and a byte) and a segment load per routine -
+  not free in the tick, which is what the owner's bar was. The shared
+  arithmetic (`rrnavm.inc`, 845) and R3D's geometry (`rrgeom.inc`, 54) stay
+  duplicated as code is (section 3, rule 5).
 
 ### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34)
 
@@ -4064,9 +4081,16 @@ fight, against VID's 7,400 on CGA - the second page's redraws.
 ### 13.4 The glyphs
 
 A module may not call the kernel, and the desktop's drawing slots are
-illegal in a foreign mode (SPEC.md 53.7), so the spine's `RRSV_GLYPHS`
-copies `OSAPI_FONT_GLYPHS`' table for 32..95 into VID's bss at INIT, which
-runs at the door. Lower case is drawn as upper case; anything else as `?`.
+illegal in a foreign mode (SPEC.md 53.7), so the spine copies
+`OSAPI_FONT_GLYPHS`' table for 32..95 at every door (`rr_glyld`, after the
+ART) into TABLES' last 512 bytes, `RR_GLYPH_OFF` - ONE copy every module
+reads (`RR_ABI` 34; until then `RRSV_GLYPHS` copied it into the bss of VID,
+SHL, SCR and DBG at each one's INIT, four copies; the service answers CF=1
+now). A kernel with no table leaves zeros there: blank text. VID and DBG
+take a character's eight rows with `rr_glyph8` (`RR_GLYPH8` in rrabi.inc,
+an 8-byte buffer of the module's own: their loops hold DS for their tables
+and ES for the card), SHL reads a row with DS swapped, SCR through ES.
+Lower case is drawn as upper case; anything else as `?`.
 
 **The SMALL FONT** (Wave 7; the owner: *full-size text is huge on CGA*):
 a 3 x 5 glyph in a 4 x 6 cell for 32..95, authored in `tools/rrpanel.py`

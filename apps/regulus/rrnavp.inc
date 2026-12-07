@@ -551,13 +551,17 @@ nv_gput:
     mov si, bx
     mov cl, 3
     shl si, cl
-    add si, nv_gly
+    add si, RR_GLYPH_OFF        ; the glyphs: TABLES' (REGULUS-SPEC 13.4)
+    push es
+    mov es, [rr_ctx + RRC_TABLES]
     mov cx, 8
 .r8:
-    lodsb
+    mov al, [es:si]
+    inc si
     mov [di], al
     add di, dx
     loop .r8
+    pop es
     jmp short .x
 .sm:
     shr cx, 1                   ; CF: an odd cell, the low nibble

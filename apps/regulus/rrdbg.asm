@@ -75,15 +75,7 @@ dg_ok:
 ; record's offset, the CGA's doubling table
 ; =============================================================================
 dg_init:
-    push ds
-    pop es
-    mov di, dg_gly
-    RR_SVC RRSV_GLYPHS
-    mov al, 0
-    jc .ng
-    inc ax
-.ng:
-    mov [dg_glf], al
+    mov byte [dg_glf], 1            ; (the glyphs: TABLES', the door's - 13.4)
     RR_SVC RRSV_INFO
     mov [dg_inf], ax
     mov byte [dg_gen], 0FFh         ; no geometry seen: the first refresh
@@ -738,6 +730,7 @@ dg_draw:
 .x:
     ret
 
+    RR_GLYPH8 dg_gly                ; (rr_glyph8: one glyph out of TABLES)
 ; dg_cell1 - AL = a character at (dg_r, dg_c), opaque, ES = the card
 dg_cell1:
     sub al, RR_GLYPH_FIRST
@@ -748,8 +741,7 @@ dg_cell1:
     xor ah, ah
     mov cl, 3
     shl ax, cl
-    add ax, dg_gly
-    mov si, ax                      ; SI = the glyph's eight rows
+    call rr_glyph8                  ; SI = the glyph's eight rows (13.4)
     mov bl, [dg_r]
     xor bh, bh
     mov cl, 4
@@ -1033,5 +1025,5 @@ DGV dg_lines, DG_LINES * 2
 DGV dg_txt, DG_CELLS
 DGV dg_shown, DG_CELLS
 DGV dg_x2, 512
-DGV dg_gly, RR_GLYPH_BYTES
+DGV dg_gly, 8                   ; ONE glyph, out of TABLES (rr_glyph8)
     RR_MODULE_END DGB

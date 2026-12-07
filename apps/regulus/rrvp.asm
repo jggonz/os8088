@@ -59,15 +59,7 @@ VP_PSTEP    equ VP_PAGEB / 16       ; ...as paragraphs
 vid_init:
     mov byte [G(RRG_MODE)], RRG_NOMODE
     mov word [vid_ph], 0
-    push ds                         ; the kernel's glyphs, while the desktop's
-    pop es                          ; mode stands (REGULUS-SPEC 13.4): INIT
-    mov di, vid_glyph               ; runs at the door
-    RR_SVC RRSV_GLYPHS
-    mov al, 0
-    jc .ng
-    inc ax
-.ng:
-    mov [vid_glf], al
+    mov byte [vid_glf], 1           ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [vid_aok], 0           ; no portraits until a mode set draws them
     call vid_artld                  ; is the ART in TABLES (13.5)
     call vid_optap                  ; (the plain HUD verb)
@@ -803,8 +795,7 @@ vid_text:
     xor ah, ah
     mov cl, 3
     shl ax, cl
-    add ax, vid_glyph
-    mov si, ax                      ; SI -> the glyph
+    call rr_glyph8                  ; SI -> the glyph (TABLES': 13.4)
     cmp byte [vp_tsh], 0
     jne .sp
     call vp_latch                   ; ALL FOUR PLANES AT ONCE (N8): the
@@ -1085,7 +1076,7 @@ VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
 VVAR vid_ic2, RP_MAXINST * RP_CACHE ; ...and the other's
-VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+VVAR vid_glyph, 8               ; ONE glyph, out of TABLES (rr_glyph8, 13.4)
 VVAR vp_pbc, 2                  ; vid_pblit's bytes and rows, its first byte
 VVAR vp_pbd, 2
 VVAR vp_sdi, 2                  ; vid_stext's byte, its left glyph, its rows

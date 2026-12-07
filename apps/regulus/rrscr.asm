@@ -71,11 +71,7 @@ sc_exit:                        ; (no panel stands past the bracket)
 sc_init:
     mov bx, 'SC'
     RR_SVC RRSV_TRACE
-    push ds                     ; the 8x8 glyphs for the screens (N6)
-    pop es
-    mov di, nv_gly
-    RR_SVC RRSV_GLYPHS
-    mov es, [rr_ctx + RRC_SCENE]
+    mov es, [rr_ctx + RRC_SCENE] ; (the 8x8 glyphs: TABLES', 13.4)
     xor ax, ax
     mov [es:RRSI + RRSI_CONS], al
     mov [es:RRSP + RRSP_SERIAL], al
@@ -380,9 +376,9 @@ nv_lvb      equ nv_dbuf + 32
 nv_mblk     equ nv_lvb + 64
 nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
-nv_gly      equ nv_lmask + 768
 nv_ppid     equ nv_ppic + 1
-nv_cgak     equ nv_gly + 512         ; dw nv_cgat's colours (nv_ik, nv_pp)
+nv_cgak     equ nv_lmask + 768       ; dw nv_cgat's colours (nv_ik, nv_pp)
+                                    ; (the glyphs were here: TABLES', 13.4)
 nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
 nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick

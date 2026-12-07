@@ -65,15 +65,7 @@ VID_VH_MAX  equ 208                 ; rows vid_rows holds
 vid_init:
     mov byte [G(RRG_MODE)], RRG_NOMODE
     mov word [vid_ph], 0
-    push ds                         ; the kernel's glyphs, while the desktop's
-    pop es                          ; mode stands (REGULUS-SPEC 13.4): INIT
-    mov di, vid_glyph               ; runs at the door
-    RR_SVC RRSV_GLYPHS
-    mov al, 0
-    jc .ng
-    inc ax
-.ng:
-    mov [vid_glf], al
+    mov byte [vid_glf], 1           ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [vid_aok], 0           ; no portraits until a mode set draws them
     call vid_artld                  ; is the ART in TABLES (13.5)
     call vid_optap                  ; (the plain HUD verb)
@@ -832,7 +824,7 @@ VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
 VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
 VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
-VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+VVAR vid_glyph, 8               ; ONE glyph, out of TABLES (rr_glyph8, 13.4)
 %include "rrvidbss.inc"         ; the urgent count, the portraits and comms
 VVAR vid_scan, 1408             ; the scanner's background (rrpanel SCAN_SAVE)
 VID_BSS     equ (vid_dl - rr_image_end) + VB
