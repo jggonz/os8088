@@ -1044,59 +1044,45 @@ r3_xform:
     call r3_turn                    ; THE EYE LINE (11.3.4): r3_tb = B turned
     ; --- scale the basis: sx[i] = hi16(B[i].x, Px), sy[i] = hi16(B[i].y, Py)
     ; (1/256 px a lattice step) and their multiples; zt[i] = B[i].z >> 4
-    mov word [r3_ax], 0
-.ax:
-    mov si, r3_tb - RRSO_BASIS      ; (the TURNED basis, r3_turn; lo below
-    mov bx, [r3_ax]                 ; reads the packet's)
-    add si, bx
-    shl bx, 1
-    add si, bx                      ; SI -> B[i] (6 bytes an axis)
-    mov ax, [si + RRSO_BASIS + 4]
-    mov cl, 4
-    sar ax, cl
+    ; (the three axes unrolled, every address an immediate; r3_multb keeps
+    ; BP = Px - a LARGE object's [r3_Pxh], 1/128 px, patched at ..@r3_xsx)
     mov di, [r3_pob]
-    add di, [r3_ax]
-    mov [di + O_ZT], ax
-    mov ax, [si + RRSO_BASIS]
-    imul word [r3_Px]               ; (a LARGE object's: [r3_Pxh], 1/128 px)
+    mov cl, 4
+%assign r3_k 0
+%rep 3
+    mov ax, [r3_tb + 6 * r3_k + 4]
+    sar ax, cl
+    mov [di + O_ZT + 2 * r3_k], ax
+ %assign r3_k r3_k + 1
+%endrep
+    mov bp, [r3_Px]
 ..@r3_xsx:
-    mov [r3_sx], dx
-    mov ax, [si + RRSO_BASIS + 2]
-    imul word [r3_Py]
-    mov [r3_sy], dx
-    mov di, [r3_ax]                 ; the tables: 31 words each, centred
-    mov cx, di
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    sub di, cx                      ; x 31
-    add di, r3_mx0 + 15 * 2
+%assign r3_k 0
+%rep 3
+    mov ax, [r3_tb + 6 * r3_k]
+    imul bp
+    mov ax, dx
     mov bx, [r3_lv]
-    mov si, [r3_ax]
-    shr si, 1
-    mov cl, [bx + 4 + si]           ; ext[i]
+    mov cl, [bx + 4 + r3_k]         ; ext[i]
     xor ch, ch
-    push cx
-    push di
-    mov ax, [r3_sx]
-    call r3_mult
-    pop di
-    pop cx
-    add di, r3_my0 - r3_mx0
-    xor ax, ax                      ; (my0 starts at cyf: k * sy + cyf)
-    cmp [r3_ax], ax
-    jne .yb
-    mov ax, [r3_cyf]
-.yb:
-    mov [r3_mbase], ax
-    mov ax, [r3_sy]
-    call r3_mult
-    mov word [r3_mbase], 0
-    add word [r3_ax], 2
-    cmp word [r3_ax], 6
-    jb .ax
+    mov di, r3_mx0 + 62 * r3_k + 15 * 2
+    xor dx, dx
+    call r3_multb
+    mov ax, [r3_tb + 6 * r3_k + 2]
+    imul word [r3_Py]
+    mov ax, dx
+    mov bx, [r3_lv]
+    mov cl, [bx + 4 + r3_k]
+    xor ch, ch
+    mov di, r3_my0 + 62 * r3_k + 15 * 2
+ %if r3_k == 0
+    mov dx, [r3_cyf]                ; (my0 starts at cyf: k * sy + cyf)
+ %else
+    xor dx, dx
+ %endif
+    call r3_multb
+ %assign r3_k r3_k + 1
+%endrep
     call r3_xlo                     ; lo[i] = (L . B[i]) >> 20
     ; --- the vertices: three table reads a component, in 1/256 px.
     ;   vx' = cx16 + 8w + 8 + (X SAR 4)      (rrrender vx16 + the view's
@@ -1500,39 +1486,33 @@ r3_tng:                             ; rrrender TURN_G: (1 + w) f, s.7
 ; chain downward from T[-1], each unrolled and entered at the block that
 ; leaves ext of them. Clobbers AX, BX, CX, DX, SI, DI; sets ES = DS.
 r3_mult:
-    mov bx, ax                      ; BX = s
-    mov ax, [r3_mbase]              ; T[0] = the base (0 but for my0)
-    mov [di], ax
-    jcxz .x
     push ds
     pop es
-    mov dx, di
-    inc di
-    inc di
-    mov ax, 15
-    sub ax, cx
-    mov cx, ax
-    shl ax, 1
-    add cx, ax                      ; CX = (15 - ext) * 3: blocks to skip
+    mov dx, [r3_mbase]
+; r3_multb - the same with the base in DX and ES = DS already; keeps BP.
+r3_multb:
+    mov bx, ax                      ; BX = s
+    mov ax, dx
+    stosw                           ; T[0] = the base; DI -> T[1]
+    jcxz .x
     mov si, cx
-    add si, .up
-    mov ax, [r3_mbase]
+    shl si, 1
+    add si, cx
+    neg si                          ; - 3 ext: the block that leaves ext
+    mov cx, di
+    sub cx, 4                       ; -> T[-1]
+    add si, .upe
     jmp si
-.x:
-    ret
 .up:
  %rep 15
     add ax, bx
     stosw
  %endrep
 .upe:
-    mov di, dx
-    dec di
-    dec di
+    mov di, cx
+    mov ax, dx
     std
-    mov si, cx
-    add si, .dn
-    mov ax, [r3_mbase]
+    add si, .dne - .upe
     jmp si
 .dn:
  %rep 15
@@ -1541,8 +1521,9 @@ r3_mult:
  %endrep
 .dne:
     cld
+.x:
     ret
-%if (r3_mult.upe - r3_mult.up) != 45 || (r3_mult.dne - r3_mult.dn) != 45
+%if (r3_multb.upe - r3_multb.up) != 45 || (r3_multb.dne - r3_multb.dn) != 45
  %error "r3_mult: a block is 3 bytes"
 %endif
 
@@ -6560,6 +6541,9 @@ R3VAR r3_mx2, 62
 R3VAR r3_my0, 62
 R3VAR r3_my1, 62
 R3VAR r3_my2, 62
+%if (r3_mx1 - r3_mx0) != 62 || (r3_my1 - r3_my0) != 62 || (r3_my2 - r3_my0) != 124
+ %error "r3_xform: the multiples' tables are 31 words apart"
+%endif
 R3VAR r3_zt0, 62                    ; three word tables, k * zt for k = -15..15
 R3VAR r3_zt1, 62                    ; (r3_drawobj builds them in this order)
 R3VAR r3_zt2, 62
