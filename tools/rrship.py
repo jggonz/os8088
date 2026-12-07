@@ -1823,6 +1823,26 @@ def emit_fence(outdir):
          '%macro RRSHP_RSV 0',
          'rrshp_rsv: dw %s' % ', '.join(str(v) for k in range(CLASS_N) for v in stock_reserves(k)),
          '%endmacro']
+    # (RR_ABI 56, Wave H5) NEW RUN's pages and its first save: the unlock
+    # costs, and by background its credits and the cargo hold_put leaves in
+    # each class's hold - RRSHP_NHC (cell, item, count) triples, cell 0FFh
+    # none (rrship.new_run, the reference)
+    trip = []
+    for bg in range(BG_N):
+        for k in range(CLASS_N):
+            h = hold_empty()
+            for item, n in BACKGROUNDS[bg]['cargo']:
+                h, _left = hold_put(h, CLASSES[k]['mask'], 0, item, n)
+            trip.append([(i, it, n) for i, (it, n) in enumerate(h) if it])
+    nhc = max(1, max(len(t) for t in trip))
+    L += ['RRSHP_NHC equ %d' % nhc, '%macro RRSHP_NEWRUN 0',
+          'rrshp_unlock: dw %s' % ', '.join(str(c['unlock']) for c in CLASSES),
+          'rrshp_bgcr: dd %s' % ', '.join(str(b['credits']) for b in BACKGROUNDS),
+          'rrshp_bghold:']
+    for t in trip:
+        t = t + [(0xFF, 0, 0)] * (nhc - len(t))
+        L.append('    db %s' % ', '.join('%d, %d, %d' % c for c in t))
+    L.append('%endmacro')
     assert CLASS_N * 2 <= 16, 'a fit mask is a word: class x 2 + k'
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, 'rrshipf.inc')

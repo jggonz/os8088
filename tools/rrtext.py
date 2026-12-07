@@ -117,6 +117,7 @@ TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
 TOPIC_ROOM = 16384 - TOPIC_WIN  # save-under's region, up to the PROPS)
 TOPIC_MAX = TOPIC_ROOM - 1536   # op_into's room: a part's length + 1,536
 MAXTITLE, MAXPTEXT = 36, 400
+NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_rows)
 
 # THE KEYS: a held key's name is its scancode's, read out of rr_keys (RRKEY
 # scancode, RRIN_bit); a pair of bits reads 'A AND Z', two keys on one bit
@@ -365,6 +366,7 @@ def emit_topics(outdir):
         L += ["RRK_%s_%s equ %d" % (name, k, j + 1) for j, k in enumerate(kinds)]
         sizes.append(len(b))
     L += ["RRK_O_%s equ %d" % (k, i) for i, k in enumerate(TOPIC_OUTCOMES)]
+    L.append("RRK_NRL equ %d" % NR_LINES)
     open(os.path.join(outdir, "rrtopic.inc"), "w").write("\n".join(L) + "\n")
     return sizes
 
@@ -410,6 +412,11 @@ def topic_selfcheck():
         assert (1, bg << 4) in unpack_topic(topic_bytes("STORY"))["entries"]
         assert (3, bg) in ships
     assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
+    sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
+    for (k, i), e in sh["entries"].items():                # limits (15.10)
+        head = 11 if k == 1 else len(e["title"])          # (STORE: the coin and
+        assert head + 2 + len(e["sub"]) <= sh["widths"][0], ("SHIPS", k, i)  # 7 digits)
+        assert sum(len(p[1]) for p in e["paras"]) <= NR_LINES, ("SHIPS: past 3 lines", k, i)
     return total
 
 

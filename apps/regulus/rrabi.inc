@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 55          ; the spine refuses a module built with another
+RR_ABI          equ 56          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -184,7 +184,9 @@ RR_ABI          equ 55          ; the spine refuses a module built with another
                                 ; (REGULUS-SPEC 19.11, Wave H3) - RRI_TOPIC
                                 ; and RRI_TREAD (RRI_SIZE 28), the mode
                                 ; rows' topic byte (RRTP_*), four TOPIC parts
-                                ; after the composers (RR_ROW_TOPIC)
+                                ; after the composers (RR_ROW_TOPIC);
+                                ; 56: THE NEW RUN PAGES (REGULUS-SPEC 15.10,
+                                ; Wave H5) - RRSV_TOPIC (RRSV_COUNT 26)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1126,7 +1128,13 @@ RRSV_RUN        equ 24          ; AL = an RRRQ_*, on the SELECTED slot
                                 ;   CF=1 none); SEL: DL = the slot 1..9
                                 ;   selected, nothing written; DEL: the slot
                                 ;   zeroed and written
-RRSV_COUNT      equ 25
+RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
+                                ;   it; CF=1 not - and with DL a LANDING byte
+                                ;   (not 0) inside the bracket, THE RETURN DOOR
+                                ;   is asked, which reads it (REGULUS-SPEC
+                                ;   19.11.2, RR_ABI 56). AL = 0: AX = the
+                                ;   landing kept, cleared (the caller's INIT)
+RRSV_COUNT      equ 26
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,

@@ -1151,6 +1151,33 @@ rr_setmode:
     ret                         ; (RRE_AGAIN: the return door sets it again)
 .ok:
     call rr_tpset               ; the row's TOPIC (19.11), when it names one
+    cmp byte [rr_twant], 0      ; ...and a topic a module asked for (RRSV_TOPIC)
+    je .tw
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jnz .tw                     ; (at a door only)
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    xor al, al
+    xchg al, [rr_twant]
+    cmp al, [rr_info + RRI_TOPIC]
+    je .tw2
+    call rr_tpld
+.tw2:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.tw:
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh                  ; a mode that draws its own screen whole (VID's
     test byte [rr_modeflg + bx], RRMF_VSET  ; cockpit) after one that drew
@@ -2428,6 +2455,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
+    dw rr_sv_topic
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -3531,6 +3559,31 @@ rr_sv_quit:
     clc
     ret
 
+rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
+    or al, al
+    jnz .t
+    xchg al, [rr_tland]         ; AL 0: the landing kept, and cleared
+    xor ah, ah
+    clc
+    ret
+.t:
+    cmp al, [rr_info + RRI_TOPIC]
+    je .x                       ; (CF = 0: held)
+    mov dx, [bp - 10]           ; (the caller's DX)
+    or dl, dl
+    jz .no
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz .no
+    mov [rr_twant], al          ; THE RETURN DOOR reads it, and the caller
+    mov [rr_tland], dl          ; finds its landing again
+    inc word [rr_info + RRI_CMISS]
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
+.no:
+    stc
+.x:
+    ret
+
 %include "os88real.inc"
 %include "os88pinto.inc"
 
@@ -4016,6 +4069,8 @@ RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
 RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
+RRVAR rr_twant, 1               ; a topic RRSV_TOPIC sent the door for...
+RRVAR rr_tland, 1               ; ...and its caller's landing byte
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2
