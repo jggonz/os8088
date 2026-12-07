@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""regulusarrival - Regulus Run's ARRIVAL PAGES (REGULUS-SPEC 19.13.1; Wave
+H7's screen half, REGULUS-SHIPS-PLAN H-S24, H-S25): STN's TUTORIAL and the
+BACKSTORY talk in the cockpit's viewscreen, on the emulated 5150 with CGA, a
+lone Hercules and an XT's VGA.
+
+A NEW RUN in a fresh slot starts DOCKED (RR_ABI 72) with the RUN block's
+run_intro 1, so its first station screen opens the tutorial first:
+
+  1. the tutorial, page 0: every text row STN puts (a breakpoint on
+     st_pdraw's put: the row, the cells, st_tb) equal rrship.page_rows('help',
+     0) - and each row's length on the card (st_plen); Enter: page 1, as
+     rrship says, its cost (st_key);
+  2. Esc: the talk (run_intro 2), step 0, rows and the box as rrship says;
+     Enter: step 1 (VANCE's portrait on the player's side); Esc: the station
+     screen (st_scr 1), run_intro 0 - never again this run;
+  3. T at the station: the talk again (run_intro stays 0); Esc: the station;
+     H: the tutorial; Esc: the station; Esc LEAVEs;
+  4. H in SYSTEM: mode HOLD with the tutorial (STATE's RRST_PGREQ), its OPEN's
+     cost from the key (st_pgo inside st_frame); Esc: SYSTEM.
+
+ARRSHOTS=dir keeps the screens. The costs are printed (cycles, ms at 4.77 MHz).
+
+    python3 tests/regulusarrival.py [--only cga|herc|vga]
+"""
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88build                                            # noqa: E402
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulushold as RH                                    # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrship as RS                                         # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
+            ("herc", "os8088_5150_herc_gla", "herc"),
+            ("vga", "os8088_xt_vga", "lo"))
+HZ = 4772727
+FAILS = []
+COSTS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusarrival: FAIL " + msg, flush=True)
+    return cond
+
+
+def put_site(lst):
+    """st_pdraw's row put: the `call st_tput` after its `.p1:`"""
+    L = lst.L
+    k0 = [k for k, ln in enumerate(L) if re.search(r"\sst_pdraw:", ln)][0]
+    k1 = [k for k in range(k0, len(L)) if re.search(r"^\s*\d+\s+(<1>)?\s*\.p1:", L[k])][0]
+    for k in range(k1, k1 + 20):
+        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<1>)?\s+call st_tput", L[k])
+        if mm:
+            return int(mm.group(1), 16)
+    raise SystemExit("regulusarrival: no row put in st_pdraw")
+
+
+def drawn(m, p, lst, site, press):
+    """Every row st_pdraw puts after `press`: {row: text} (the cells put,
+    trailing blanks dropped)"""
+    seg = p.block()["slots"]["M4"][0]
+    tb = lst.bss("st_tb")
+    rows = {}
+    m.breakpoints([{"type": "execseg", "seg": seg, "off": site}])
+    press()
+    while True:
+        try:
+            M.until(m, lambda mm: mm.stopped(), "a row put", guest=3.0)
+        except M.MartyError:
+            break
+        r = m.regs()
+        rows[r["bx"] // 8] = bytes(m.read((seg << 4) + tb, r["cx"])).decode("latin-1").rstrip()
+        m.run()
+    m.breakpoints([])
+    m.run()
+    return rows
+
+
+def stn(m, p, lst, name, n=1):
+    seg = p.block()["slots"]["M4"][0]
+    return bytes(m.read((seg << 4) + lst.bss(name), n))
+
+
+def intro(m, p):
+    return RG.run_block(m, p)[G.run_at("run_intro")]
+
+
+def page_is(m, p, lst, tag, rows, kind, n, form, what, whole=True):
+    want, nn, box = RS.page_rows(kind, n, 0, form)
+    plen = stn(m, p, lst, "st_plen", len(want))
+    ok = check(list(plen) == [len(w) for w in want],
+               "%s: %s: the rows' lengths %r (rrship %r)" % (tag, what, list(plen), [len(w) for w in want]))
+    for r, w in enumerate(want):
+        if r in rows or whole:
+            ok &= check(rows.get(r, "") == w, "%s: %s: row %d %r (rrship %r)" % (tag, what, r, rows.get(r), w))
+    return ok
+
+
+def shot(m, tag, name):
+    d = os.environ.get("ARRSHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def one(tag, machine, form, lst):
+    SP, SH = RG._maps()
+    site = put_site(lst)
+    key_e, key_r = lst.label("st_key"), lst.after_call("st_key", "st_frame")
+    go_e, go_r = lst.label("st_pgo"), lst.after_call("st_pgo", "st_frame")
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, docked=True):
+            return
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        st = RH.Stn(m, p, lst, form)
+        # 1 THE TUTORIAL, opened by the arrival
+        check(stn(m, p, lst, "st_scr")[0] == 2 and stn(m, p, lst, "st_pgk")[0] == 1 and intro(m, p) == 1,
+              "%s: the arrival: st_scr %d, the kind %d, run_intro %d (want the pages, the tutorial, 1)"
+              % (tag, stn(m, p, lst, "st_scr")[0], stn(m, p, lst, "st_pgk")[0], intro(m, p)))
+        want, nn, _b = RS.page_rows("help", 0, 0, form)
+        check(list(stn(m, p, lst, "st_plen", len(want))) == [len(x) for x in want]
+              and stn(m, p, lst, "st_pnn")[0] == nn,
+              "%s: the tutorial's page 0: lengths %r, pages %d (rrship %r, %d)"
+              % (tag, list(stn(m, p, lst, "st_plen", len(want))), stn(m, p, lst, "st_pnn")[0],
+                 [len(x) for x in want], nn))
+        shot(m, tag, "a0-tutorial")
+        COSTS.append((tag, "a page step (Enter)", st.cycles_of(key_e, key_r, lambda: m.key("Enter"))))
+        p.wait_ticks(4)
+        rows = drawn(m, p, lst, site, lambda: m.key("ArrowLeft"))
+        page_is(m, p, lst, tag, rows, "help", 0, form, "Left: page 0 again", whole=False)
+        rows = drawn(m, p, lst, site, lambda: m.key("Enter"))
+        page_is(m, p, lst, tag, rows, "help", 1, form, "Enter: page 1", whole=False)
+        shot(m, tag, "a1-tutorial1")
+        # 2 THE TALK
+        rows = drawn(m, p, lst, site, lambda: m.key("Escape"))
+        p.wait_ticks(4)
+        page_is(m, p, lst, tag, rows, "talk", 0, form, "Esc: the talk's step 0")
+        check(intro(m, p) == 2 and stn(m, p, lst, "st_pgk")[0] == 2,
+              "%s: Esc on the tutorial: run_intro %d, kind %d (want 2, the talk)"
+              % (tag, intro(m, p), stn(m, p, lst, "st_pgk")[0]))
+        shot(m, tag, "a2-talk0")
+        rows = drawn(m, p, lst, site, lambda: m.key("Enter"))
+        p.wait_ticks(4)
+        page_is(m, p, lst, tag, rows, "talk", 1, form, "Enter: the talk's step 1", whole=False)
+        check(stn(m, p, lst, "st_pside")[0] == 4,
+              "%s: step 1's box %d (want 4: a portrait, the player's side)"
+              % (tag, stn(m, p, lst, "st_pside")[0]))
+        shot(m, tag, "a3-talk1")
+        NK.key(p, "Escape", "Esc: past the talk")
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_scr")[0] == 1 and intro(m, p) == 0,
+              "%s: after the talk: st_scr %d, run_intro %d (want the station, 0)"
+              % (tag, stn(m, p, lst, "st_scr")[0], intro(m, p)))
+        shot(m, tag, "a4-station")
+        # 3 T AND H AT THE STATION
+        NK.key(p, "KeyT", "T: the talk again")
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_pgk")[0] == 2 and stn(m, p, lst, "st_scr")[0] == 2 and intro(m, p) == 0,
+              "%s: T: kind %d, st_scr %d, run_intro %d (want the talk, 0)"
+              % (tag, stn(m, p, lst, "st_pgk")[0], stn(m, p, lst, "st_scr")[0], intro(m, p)))
+        NK.key(p, "Escape", "Esc: the station")
+        p.wait_ticks(4)
+        NK.key(p, "KeyH", "H: the tutorial at the station")
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_pgk")[0] == 1 and stn(m, p, lst, "st_scr")[0] == 2,
+              "%s: H at the station: kind %d, st_scr %d" % (tag, stn(m, p, lst, "st_pgk")[0],
+                                                          stn(m, p, lst, "st_scr")[0]))
+        NK.key(p, "Escape", "Esc: the station")
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_scr")[0] == 1, "%s: back at the station: st_scr %d"
+              % (tag, stn(m, p, lst, "st_scr")[0]))
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(30)
+        # 4 H IN FLIGHT: the open's cost from the key
+        COSTS.append((tag, "H in flight: the open", st.cycles_of(go_e, go_r, lambda: m.key("KeyH"))))
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the tutorial)", 20.0)
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_scr")[0] == 2 and stn(m, p, lst, "st_pgk")[0] == 1,
+              "%s: H in flight: st_scr %d, kind %d" % (tag, stn(m, p, lst, "st_scr")[0],
+                                                     stn(m, p, lst, "st_pgk")[0]))
+        shot(m, tag, "a5-flight-help")
+        NK.key(p, "Escape", "Esc: the flight")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the tutorial", 20.0)
+        p.wait_ticks(20)
+        shot(m, tag, "a6-flight")
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    lst = RH.Lst()
+    for tag, machine, form in ADAPTERS:
+        if only and tag != only:
+            continue
+        one(tag, machine, form, lst)
+    for tag, what, cyc in COSTS:
+        print("regulusarrival: %-4s %-24s %9d cycles  %7.1f ms" % (tag, what, cyc, cyc * 1000.0 / HZ))
+    if FAILS:
+        print("regulusarrival: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusarrival: OK")
+
+
+if __name__ == "__main__":
+    main()

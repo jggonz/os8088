@@ -210,6 +210,7 @@ sc_frame:
     cmp bl, RRMO_SYSTEM         ; a run's gate's RING: its lane (18.25)
     jne .g1
     call nv_gring
+    call nv_pods                ; THE PODS (H6): HERE, the pick-up
 .g1:
     call nv_hupd                ; the hails, the console form (N6)
     call nv_cupd
@@ -235,6 +236,7 @@ sc_frame:
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
 %include "rrscri.inc"
+%include "rrpod.inc"
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
@@ -449,5 +451,15 @@ nv_chold    equ nv_pfull + 1        ; db 1: a compact scan stands under it
 nv_hold     equ nv_chold + 1        ; 4: nv_psit .. nv_pkid as they stood
 nv_fsel     equ nv_hold + 4         ; dw the flow's fields: a key's bit (0 all)
 nv_fseen    equ nv_fsel + 2         ; dw ...and the keys shown (none twice)
-SC_BSS      equ nv_fseen + 2 - rr_image_end
+; THE PODS (H6, rrpod.inc)
+nv_podl     equ nv_fseen + 2        ; db the pod (thing + 1) that had its answer
+nv_podi     equ nv_podl + 1         ; db the pod a scan shows (a thing)
+nv_ptook    equ nv_podi + 1         ; db, db: stacks taken, stacks left
+nv_pleft    equ nv_ptook + 1
+nv_hstk     equ nv_pleft + 1        ; db the item's stack (nv_hput)
+nv_hpass    equ nv_hstk + 1         ; db its pass
+nv_hit      equ nv_hpass + 1        ; db, db: the item, the count left
+nv_pmsk     equ nv_hit + 2          ; dd the usable cells
+nv_brlost   equ nv_pmsk + 4         ; db a section lost this frame (nv_breach)
+SC_BSS      equ nv_brlost + 1 - rr_image_end
     RR_MODULE_END SC_BSS

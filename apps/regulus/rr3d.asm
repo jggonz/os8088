@@ -264,12 +264,12 @@ r3_init:
     jb .l
     mov bx, [r3_mi]
     inc bx
-    cmp bx, RRMDL_COUNT
+    cmp bx, RRMDL_OWN
     jb .m
     jmp short r3_ok
 
 ; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6).
-; In the GUEST SLOT already (r3_gid): BL = RRMDL_COUNT, the guest's index.
+; In the GUEST SLOT already (r3_gid): BL = RRMDL_OWN, the guest's index.
 ; Else its blob is COPIED out of MODELS - the PROPS part the spine read there
 ; at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id) - into
 ; r3_guest, and CONVERTED there exactly as INIT converts R3D's own (one
@@ -335,7 +335,7 @@ r3_gload:
     inc si
     cmp si, 6
     jb .lc
-    mov di, r3_hfp + 8 * 3 * RRMDL_COUNT
+    mov di, r3_hfp + 8 * 3 * RRMDL_OWN
     mov byte [r3_cvon], 1           ; (a fresh copy: converted)
     xor si, si
 .lv:
@@ -354,7 +354,7 @@ r3_gload:
     pop di
     pop si
 .held:
-    mov bl, RRMDL_COUNT
+    mov bl, RRMDL_OWN
     clc
     ret
 .no:
@@ -1090,7 +1090,7 @@ r3_xform:
     mov si, ax
     mov [r3_po], si
     mov bl, [si + RRSO_MODEL]
-    cmp bl, RRMDL_COUNT
+    cmp bl, RRMDL_OWN
     jb .mok
     call r3_gload                   ; a PROP: the guest slot (11.6)
     jc .cull
@@ -7121,7 +7121,8 @@ r3_patchv:  dw r3c_clip_patch, r3c_free_patch, r3_kret, r3_kret  ; (WHITE: none)
 %endif
 
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
-            dw r3_guest             ; RRMDL_COUNT: the guest slot (11.6)
+            dw rrmdl_pod            ; RRMDL_POD (RR_ABI 73)
+            dw r3_guest             ; RRMDL_OWN: the guest slot (11.6)
 r3_dix:                             ; a disc's corners in order (x V_SIZE)
 %assign k 0
 %rep 16
@@ -7344,7 +7345,7 @@ R3VAR r3_lsv, 16                    ; r3_laceon: the phase-1 entries' bytes
 %endif
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
-R3VAR r3_hfp, 8 * 3 * (RRMDL_COUNT + 1)   ; ...and the guest's (11.6)
+R3VAR r3_hfp, 8 * 3 * (RRMDL_OWN + 1)   ; ...and the guest's (11.6)
 R3VAR r3_gid, 1                     ; the PROP in the guest slot, 0 none
 R3VAR r3_gnew, 1                    ; (the one being loaded)
 R3VAR r3_gloads, 2                  ; guest loads since this load (a count)

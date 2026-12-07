@@ -644,6 +644,20 @@ def nr_pages(m, p, what):
         NK.key(p, "Enter", "NEW RUN: past %s" % step)
 
 
+def intro_past(m, p):
+    """THE ARRIVAL'S PAGES (REGULUS-SPEC 19.13.1, Wave H7): a NEW RUN's first
+    station opens the tutorial (a slot's first run) and the backstory talk
+    over the station screen; Esc skips each (the RUN block's run_intro 1 ->
+    2 -> 0). -> the presses it took"""
+    n = 0
+    while run_block(m, p)[G.run_at("run_intro")] and n < 3:
+        NK.key(p, "Escape", "past the arrival's pages (run_intro %d)"
+               % run_block(m, p)[G.run_at("run_intro")])
+        p.wait_ticks(4)
+        n += 1
+    return n
+
+
 def undock(m, p, tag):
     """NEW RUN starts DOCKED (RR_ABI 72): once its save is written, the
     STATION screen - Esc LEAVEs (the launch, the save on the way out); back
@@ -656,6 +670,7 @@ def undock(m, p, tag):
                  "save (want STATION: a run starts docked)" % (tag, p.block()["mode"])):
         return
     p.wait_ticks(4)
+    intro_past(m, p)
     NK.key(p, "Escape", "LEAVE the home station")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
     try:
@@ -1732,7 +1747,13 @@ def map_one(tag, machine, full=False):
         NK.key(p, "Enter", "SETUP -> fly SYS 1234")
         p.wait(lambda d: d["mode"] == SYSM and d["slots"]["M2"][1] == K["RRM_NAV"],
                "SYS 1234's flight", 40.0)
+        # (after a RUN, STN holds M4 - rr_ckstn - so this flight's cockpit,
+        # another class's, asks the RETURN DOOR for the composer (rr_ckpose,
+        # REGULUS-SPEC 7.4): the bracket left and entered again, its tick
+        # count from 0 - wait_ticks counts on across it)
         p.wait_ticks(10)
+        p.wait(lambda d: d["mode"] == SYSM and d["bracket"], "SYS 1234's flight, in its "
+               "bracket", 20.0)
         NK.key(p, "KeyG", "G outside a run")
         try:
             M.until(m, lambda mm: b"NO GALAXY CHART" in note(mm, p), "the refusal", guest=4.0)
@@ -2125,7 +2146,19 @@ def ship_now(m, p):
             tuple(sim[o("pammo"):o("pammo") + 2]), sim[o("pflare")])
 
 
-SHIP_WANT = (S.player_class("WREN"), SHIP_POKE["phull"], SHIP_POKE["pammo"], SHIP_POKE["pflare"])   # (H1: a NEW RUN flies the starter, the one class a new pilot owns)
+def _ship_want(cls):
+    """The worn ship as FLT keeps it: the hull and the flares as poked, each
+    rack the RACKS' REFILL's (REGULUS-SPEC 12.7.11, rrsim.reload) - a SYSTEM
+    flight with no enemy tops a short rack up from the record's reserve at
+    the end of the next tick, so the poked (0, 1) is (0, 2) before the lane
+    (WREN: rack 2, reserve 6). The flares have no reserve."""
+    f = R.ship_fresh(cls)
+    am = tuple(min(f["ammo"][n], a + f["rsv"][n]) if f["ammo"][n] else a
+               for n, a in enumerate(SHIP_POKE["pammo"]))
+    return (cls, SHIP_POKE["phull"], am, SHIP_POKE["pflare"])
+
+
+SHIP_WANT = _ship_want(S.player_class("WREN"))   # (H1: a NEW RUN flies the starter, the one class a new pilot owns)
 
 
 def save_one(tag, machine, fence=False):
@@ -2456,8 +2489,8 @@ def slot_key(m, p, SH, tag, n):
 
 def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
     """NEW RUN in the selected (empty) slot by keys: Enter on the first choice,
-    Enter on the seed page; the run's flight, NEW RUN's save made (the note
-    RUN SAVED) -> True"""
+    Enter on the seed page; the run's flight, NEW RUN's save made (the
+    selected slot's record a LIVE run of `gseed`) -> True"""
     title_new(m, p, SH, tag, "before NEW RUN")
     nr_pages(m, p, "NEW RUN (the first choice)")
     p.wait_ticks(2)
@@ -2471,12 +2504,24 @@ def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
         NK.key(p, "Enter", "NEW RUN %04X -> fly" % gseed)
     if fly_run(m, p, tag, gseed, None, docked) is None:
         return False
+    # NEW RUN's save is LOADING's (18.22, RR_ABI 50) and the run starts
+    # DOCKED (RR_ABI 72): undocked, LEAVE's own save has come and gone
+    # (undock waited it out) and the line is the home station's hail, so the
+    # NOTE is not what says the save was made (19.7.1: "the save is made and
+    # the record and file written whether it is seen or not"). The RECORD is:
+    # the selected slot LIVE, this galaxy's run
     try:
-        M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
+        M.until(m, lambda mm: rrec(p)[0] == R.SW_OK, "NEW RUN's record", guest=8.0)
     except M.MartyError:
         pass
-    return check(b"RUN SAVED" in note(m, p), "%s: NEW RUN's save: the note %r (want RUN "
-                 "SAVED)" % (tag, note(m, p)))
+    why, rec = rrec(p)
+    wy, rc = R.load_slot(rec, selected(p)) if why == R.SW_OK else (why, None)
+    gs = struct.unpack_from("<H", rc["run"], G.run_at("run_gseed"))[0] if rc else None
+    return check(wy == R.SW_OK and rc["state"] == R.SS_LIVE and gs == gseed,
+                 "%s: NEW RUN's save: slot %d why %d, rrship reads it %d, galaxy %s "
+                 "(want a LIVE run of %04X)" % (tag, selected(p), why, wy,
+                                                 "%04X" % gs if gs is not None else None,
+                                                 gseed))
 
 
 def hint_is(m, p, SH, tag, want, what):
@@ -2776,6 +2821,8 @@ def main():
                 try:
                     map_one(tag, machine, full=tag in full)
                 except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    import traceback    # (which step: the row walks many)
+                    traceback.print_exc()
                     check(False, "%s: %s" % (tag, e))
         if FAILS:
             print("regulusgen: %d FAILED" % len(FAILS))

@@ -648,7 +648,15 @@ sh_tbox:
     mov byte [sh_tpil], 1
     mov byte [es:di], ' '
     inc di
-    mov si, sh_pilot
+    mov al, [sh_trc + RRRS_META + RRMS_LBG] ; THE LAST RUN'S PILOT (H5:
+    cmp al, RRSHP_BGS           ; a live run's own, NEW RUN writes it; a
+    jb .pg                      ; fresh slot's 0, the default)
+    xor ax, ax
+.pg:
+    mov ah, SH_PILOTB
+    mul ah
+    add ax, sh_pilot
+    xchg si, ax
     mov al, TS_NAME
     call sh_bstr
     mov al, [sh_trc + RRRS_META + RRMS_LCLASS]
@@ -4203,11 +4211,11 @@ sh_pg_nr:                           ; NEW RUN's five steps (15.10): Layout A
 %endif
 sh_nhds:    dw sh_s_nh0, sh_s_nh1, sh_s_nh2, sh_s_nh3, sh_s_nh4
 sh_nfts:    dw sh_s_nf0, sh_s_nf1, sh_s_nf2, sh_s_nf0, sh_s_nf4
-sh_s_nh0:   db 'THE EXCHANGE', 0    ; the steps' headings, all 12 (a row that
-sh_s_nh1:   db ' YOUR SHIP  ', 0       ; keeps its length: centred, padded)
-sh_s_nh2:   db ' YOUR PILOT ', 0
-sh_s_nh3:   db '   PERKS    ', 0
-sh_s_nh4:   db ' THE GALAXY ', 0
+sh_s_nh0:   db 'THE EXCHANGE', 0    ; the steps' headings (centred: a shorter
+sh_s_nh1:   db 'YOUR SHIP', 0       ; one blacks the ends the longer left,
+sh_s_nh2:   db 'YOUR PILOT', 0      ; sh_line's .ends)
+sh_s_nh3:   db 'PERKS', 0
+sh_s_nh4:   db 'THE GALAXY', 0
 sh_s_nf0:   db '|ENTER| ON  |ESC| BACK', 0
 sh_s_nf1:   db '|< >| SHIP  |ENTER| TAKE  |ESC| BACK', 0
 sh_s_nf2:   db '|< >| PILOT  |ENTER| TAKE  |ESC| BACK', 0

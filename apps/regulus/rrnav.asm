@@ -3880,7 +3880,7 @@ nv_note:
     cmp byte [NP_EVT], 0
     je .t
     mov byte [NP_EVT], 0
-    mov word [NP_NKEY], 0010h
+    mov word [NP_NKEY], 0020h
 .timed:
     mov ax, [es:nv_now]
     mov [NP_NT0], ax
@@ -3888,7 +3888,7 @@ nv_note:
     jmp nv_nput
 .t:
     mov ax, [NP_NKEY]           ; a timed note still up?
-    cmp ax, 0010h
+    cmp ax, 0020h
     ja .k
     or ax, ax
     jz .k
@@ -3903,7 +3903,7 @@ nv_note:
     cmp byte [es:RRSL + RRSL_NHOLD], 0 ; it would show is worked out again
     pop es                      ; once the hold is gone
     jne .x
-    mov ax, 0030h               ; IN A LANE: LANE TO <node> (G6)
+    mov ax, 0040h               ; IN A LANE: LANE TO <node> (G6)
     cmp byte [NV + NVB_MODE], NM_LANE
     je .c
     xor ax, ax                  ; what it should show now: a HAIL (N6;
@@ -3912,7 +3912,7 @@ nv_note:
     cmp byte [es:RRSL + RRSL_HSAID], 0
     pop es
     je .k1
-    mov ax, 0020h
+    mov ax, 0030h
     jmp short .c
 .k1:
     test byte [NV + NVB_FLAGS], NVF_OFFER
@@ -3980,7 +3980,7 @@ nv_ntext:
     mov di, NP_TXT
     mov es, [NP_OWN]
     mov ax, [NP_NKEY]
-    cmp ax, 0020h               ; a HAIL: <NAME> C:ANSWER (N6), the one
+    cmp ax, 0030h               ; a HAIL: <NAME> C:ANSWER (N6), the one
     jne .ri                     ; the screens hold (the link, 17.21)
     mov es, [es:rr_ctx + RRC_SCENE]
     mov bx, [es:RRSL + RRSL_HK]
@@ -3999,11 +3999,11 @@ nv_ntext:
     mov byte [NP_TXT + RRSI_NOTEN - 1], 0
     ret
 .ri:
-    cmp ax, 0030h
+    cmp ax, 0040h
     jne .ri1
     jmp nv_lnote
 .ri1:
-    cmp ax, 0010h
+    cmp ax, 0020h
     jne .r
     mov si, nv_s_icpt
     jmp nv_scopy
@@ -4199,7 +4199,7 @@ nv_nput:
     rep movsw
     mov al, [NP_NSER]
     mov [es:RRSI + RRSI_NOTE], al
-    cmp word [NP_NKEY], 0010h
+    cmp word [NP_NKEY], 0020h
     jae .x
     mov al, [NP_NKEY]           ; a refusal: its tone, SND's - the cue is
     push ds                     ; the RF_* (RRCUE_*, REGULUS-SPEC 14.3)

@@ -91,7 +91,7 @@ _models = {}
 
 
 def model_name(mid):
-    """A model id -> its name: R3D's own (MODEL_IDS, 0..3), a PROP
+    """A model id -> its name: R3D's own (MODEL_IDS, 0..4), a PROP
     (rrmodel.PROP_IDS, 16 up: REGULUS-SPEC 11.6), or None (not drawn)."""
     if 0 <= mid < len(MODEL_IDS):
         return MODEL_IDS[mid]
@@ -114,8 +114,7 @@ def model(name_or_model):
     if isinstance(name_or_model, int):
         name_or_model = model_name(name_or_model)
     if name_or_model not in _models:
-        d = MODEL_DIR if name_or_model in MODEL_IDS or name_or_model not in \
-            RM.PROP_IDS.values() else None
+        d = MODEL_DIR if name_or_model not in RM.PROP_IDS.values() else None
         _models[name_or_model] = RM.compile_file(
             os.path.join(d, name_or_model + ".rrm") if d else RM.prop_path(name_or_model))
     return _models[name_or_model]
@@ -2136,7 +2135,8 @@ DEFAULT_LIGHT = unit((-0.45, -0.75, -0.5))     # up, left, behind the viewer
 # so it is written in one place.
 # =====================================================================
 
-MODEL_IDS = ["fighter", "gunship", "raider", "station"]    # RRMDL_* order
+MODEL_IDS = ["fighter", "gunship", "raider", "station", "pod"]   # RRMDL_* order
+# ("pod", RRMDL_POD 4 since RR_ABI 73: R3D's own copy of the PROP of that name)
 BD_KINDS = {None: 0, "sun": 1, "planet": 2, "nebula": 3}
 
 
@@ -2575,10 +2575,10 @@ def selfcheck():
                         np_ += 1
     # 5. the SCENE packet round-trips - a PROP by id and by name too (11.6)
     for i, nm in RM.PROP_IDS.items():
-        assert model_name(i) == nm and model_id(nm) == i
+        assert model_name(i) == nm and (model_id(nm) == i or nm in MODEL_IDS)
         u = unpack_scene(pack_scene(ship_scene(i, 900, SHEET_POSES[1], 0)))[0]
         assert u["objects"][0]["model"] == nm
-    assert model_name(16 + len(RM.PROP_IDS)) is None and model_name(4) is None
+    assert model_name(16 + len(RM.PROP_IDS)) is None and model_name(len(MODEL_IDS)) is None
     assert unpack_scene(pack_scene(ship_scene(16 + len(RM.PROP_IDS), 900, SHEET_POSES[1])))[0]["objects"] == [None]
     sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
     sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))

@@ -5058,6 +5058,11 @@ generator - so the simulation's stream carries exactly two draws a kill
 however rich the loot tables grow, and a loot table can change without
 `RR_SIMVER` moving.
 
+*`RR_SIMVER` 33 (Wave H6, 19.10.1): a field born with `TF_CARGO` also
+leaves a CARGO POD (`TK_POD`, `tloot` `LOOT_KILL`, the field's seed and
+place) in the first EMPTY thing, no draw; and FRAME draws a pod as object 0
+while no enemy or hull holds it.*
+
 #### 12.10.3 What FRAME draws now (cosmetic, from what FLT can publish)
 
 Every piece is a function of the block (the thing's `T`, `tage`, `tseed`,
@@ -5141,6 +5146,10 @@ screen a panel (17.12's `PF_VIEW`, pausing): the loot record, take or
 leave, the hold's room. Taking writes the RUN block and clears `TF_SALV`
 through an EVENT (17.14), as a dock's outcome does. No tick runs on the
 screen.
+
+*Superseded for the pod (19.10, Wave H6, `RR_ABI` 73): there is no tow - a
+pod is taken INTO the hold - and a kill's pod is born with its field, not at
+a salvage; the loot record is 19.10's four bytes, not the eight below.*
 
 **TOWABLE CARGO** is its own thing: at the first salvage of a field with
 `TF_CARGO`, the RUN block's pod record is made and a `TK_POD` thing spawned
@@ -8196,8 +8205,10 @@ steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
 last class if unlocked (else WREN) and its last pilot.
 
 **The page** is Layout A's (15.9): the step's heading where the title is
-(at its scale, a crown each side, every heading padded to 12 so the row
-keeps its length), FOUR CARD ROWS where the licence card is - each the
+(at its scale, a crown each side; centred, so a shorter heading blacks
+the ends the longer one before it left - `sh_line`'s `.ends`, measured
+clean on both of a lone Hercules' pages, so the 12-cell padding H5 put on
+every heading is gone, Wave H7), FOUR CARD ROWS where the licence card is - each the
 portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
 frame for the empty card, blank elsewhere), a blank, then the line: row 0
 the step's HEADER (the coin and CROWNS; the class's name and its role, or
@@ -13905,6 +13916,24 @@ the hull is whole, breached sections at `REPAIR_CELL_CR` 40 each; `brk`
 re-arms to what the new hull is below. **Shields recharge free; hull costs
 credits** - which is what makes armour (19.2) worth flying.
 
+#### 19.5.1 The breach as built (`RR_ABI` 75)
+
+`rrship.breach_run` (the run's hold and ship record, the flight's hull and
+`hull_max`, the run's `gseed` and `jumps`) is normative; SCR's `nv_breach`
+(`rrpod.inc`) applies it every SYSTEM frame of a run, FIRST, while the link
+holds no request FLT has not taken: a section lost empties its cell, sets
+its `hdmg` bit and counts in `brk`; any lost - `RRSL_PSTAT` 2 (FLT re-derives
+the load with `rd_derive` and records `EVT_PSTAT`) and NAV's note 13 `HULL
+BREACH` (the 20-cell line has no room for `- 4 ORE LOST`; the inventory
+shows the `DMG` cell). A breached section is chosen among the usable
+unbreached cells, empty or not (Q3's recommendation). The tick is unchanged:
+`RR_SIMVER` stays 33 - the recording carries the `EVT_PSTAT`.
+`tests/regulus/breach-wren-gunship-s1.rrc` (`rrship.breach_flight`: a laden
+WREN in a fight the passive bot loses; an empty section at the first
+threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
+flight differs); the row `regulus-pod`'s second half pokes the hull under
+each threshold on three adapters. SCR +~230 bytes.
+
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 
 *Amended by 12.7.4 (`RR_ABI` 53, ARMS A0):* the ship record is **v4, 40
@@ -14229,7 +14258,10 @@ tick and records each in its ring as a hold-0 record: EVT_ROUTE as (0, 5
 hold 0, so `fl_rec` never extends them. A ring without the room goes FULL
 (nothing recorded until a fresh segment, whose start state has the
 choice). SHL's F9 writes (0, 6, 46, the block); `rrsim.ring_events` reads
-the ring the same way. Events 7-9 stay H4/H6/H7's.
+the ring the same way. Events 7-9 stay H4/H6/H7's. *H6 (`RR_ABI` 73):
+8 and 9 are built - FLT's link takes `RRSL_PICK` and `RRSL_POD` and records
+each as (0, 9 | thing << 8) and (0, 8 | group << 8); `EVT_POD`'s byte is the
+loot GROUP (19.10.1), not a record's index.*
 
 **The launch** (`rrnav.launch`): the ship at the station's POI, the
 station `LAUNCH_HU` (1 km) dead behind, the nose along the line from the
@@ -14437,6 +14469,84 @@ into the cargo hold"** (the owner): there is no towed-behind pod.
 **Scan** (SCR): **S** with no POI selected and a pod inside 2 km shows the
 pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
 
+#### 19.10.1 As built (Wave H6, `RR_ABI` 73, `RR_SIMVER` 33)
+
+The reference is `rrsim.pod_born`, `rrsim.kill_pod` and `frame_objects`
+(the tick and FRAME) and `rrship.pod_take`, `here_sweep`, `pod_lines`,
+`kill_cargo` and `rederive` (outside the tick); `tests/regulus/pod-wren-s3.rrc`
+is `rrship.pod_flight`'s recording of an eject, a second eject into the
+same pod and the pick-up.
+
+- **The thing.** A pod is `TK_POD` with `tmodel` `MDL_POD` (4), trad
+  `POD_RAD`. An EJECT's pod carries its GROUP in `tloot` (1..15); `EVT_POD`
+  takes the group and `pod_born` makes nothing when a `TK_POD` of that
+  group stands - one pod an area. A KILL's pod: a field born with
+  `TF_CARGO` (12.10.2's roll) leaves a pod at the field's centre in the first
+  EMPTY thing only (an eject's pod is never displaced; with none empty there
+  is no pod), `tloot` `LOOT_KILL` (80h), the field's `tseed`, `tsrc`, `T` and
+  `trange` - no draw. What it holds is `rrship.kill_cargo(tseed)`: an item of
+  `KILL_ITEMS[tseed & 7]` (ORE, FOOD, MEDICINE, MACHINES, LUXURIES, SCRAP),
+  `1 + ((tseed >> 3) & 3)` units - no loot record, and gone with the pod.
+  Pods move, age, are fenced and are cleared by a jump as every thing is
+  (12.10).
+- **Drawn.** With no enemy object and no hull shown, FRAME publishes the
+  first `TK_POD` inside `POD_DRAW` (8,000 hu, 4 km) as OBJECT 0: its `T`, its
+  level by `trange` (`FL_LOD0`, `FL_LOD1`), the basis `W` (an area station's:
+  a pod does not turn), the model `RRMDL_POD`. The pod is **R3D's own model
+  4** (the prop `pod.rrm`, 559 bytes, compiled into every R3D build;
+  `RRMDL_OWN` 5, the guest's index after it), so it never contends with a
+  prop station for the one guest slot (11.6). SND's target lock ignores
+  object 0 while no enemy is present (`RRSI_MODEL` 0FFh). While an enemy is
+  alive object 0 is the enemy's and the pod is not drawn.
+- **The link.** FLT's tick takes `RRSL_PICK` (a thing + 1: `thing_drop`,
+  `EVT_PICK`) and then `RRSL_POD` (a group: `pod_born`, `EVT_POD`) at the end
+  of a tick, before `RRSL_PSTAT`. `RRSL_PSTAT` 2 makes the block FIRST - the
+  docking wave's `rd_derive` (`rrderive.inc`: the ship record and the hold's
+  cargo) into `RRST_DSTAT` (`fl_derive`) - and then applies it as 1 does.
+- **SCR, every SYSTEM frame of a run** (`rrpod.inc`), and only while the link
+  holds no request FLT has not taken (`RRSL_POD`, `RRSL_PICK`, `RRSL_PSTAT`
+  all 0): HERE follows the pod (`here_sweep`: a `LIVE | POD | HERE` record
+  whose group has no `TK_POD` thing standing loses HERE - the area left, the
+  pod fenced or lost; the record stays LIVE for the dead drops), then the
+  PICK-UP: the first `TK_POD` with `TF_IN`, `|pspeed|` under `DOCK_SPEED`,
+  out of contact - its stacks into the hold, ONE STACK AT A TIME and only
+  WHOLE (`hold_put` into the usable cells: the class's mask less the
+  breached), each taken record freed (four bytes 0); some taken:
+  `RRSL_PSTAT` 2; all taken: `RRSL_PICK` and the note `CARGO TAKEN`; any
+  left: `HOLD FULL` and the pod stays. One answer a pod a visit: a latch
+  re-arms when the ship is inside no pod. The notes are NAV's refusals 11
+  `CARGO TAKEN` and 12 `HOLD FULL` (`rrnav.RF_TEXT`; no tone).
+- **S** with no POI selected: the nearest pod inside `POD_SCAN_HU` (4,000 hu,
+  2 km) in the CONSOLE form - the TEXT part's built-in entry (`TK_POD`, 0)
+  `CARGO POD` with its paragraph, its LIVE `CARGO` fields one a stack
+  (`4 FOD  4T`: count, label, tonnes); S puts it away; it closes after the
+  console form's time or when the pod is gone.
+- **Saved.** A pod is a thing of the block and is not saved; its loot
+  records are the RUN block's (`run_loot`, saved). No pod is put back on a
+  return (Q7: Phase 5).
+- **What it costs**: 19.10.2.
+
+#### 19.10.2 What the pods cost (measured, MartyPC, 2026-12-07)
+
+**The frame** (`rrbench.py scenes c` with `RRPOD=1`, the 5150's CGA, 61
+frames a stage, mean / worst 10%): stage D (the station at dock scale,
+swinging) against stage H (the same swing with a pod 150 m ahead,
+`rrnavbench._pod_poke`): R3D's transform 40.3k -> 63.0k, its mesh 128.0k ->
+226.5k, the whole frame's work 366k / 376k -> 501k / 508k cycles - **+134k
+cycles a frame (28 ms at 4.77 MHz) with a pod 150 m ahead**, nearly all of
+it the pod's faces filled at near range (the pod at the dock's own scale is
+a large object); FLT's FRAME +1.2k (the pod's branch). Further off a pod is
+a few pixels. Not measured: Hercules and VGA.
+
+**Bytes** (against `dcd0031b5`): FLT +316 (`fl_plink`, `fl_podborn`,
+`fl_derive`'s call of `rd_derive`, the kill's pod, FRAME's pod branch); SCR
++1,339 (`rrpod.inc` 1,202 of it: 275 of tables - item masses, stacks and
+labels, the class masks, the kill pod's items - and 927 of code; the scan's
+and the form's 137); R3D +561 in each of its four builds (the pod model
+559 and its row); SND +8; NAV +34 (the three notes' text); the TEXT part
++77 (the CARGO POD entry, the CARGO label). STN 0. The disk: 185 -> 188 of
+354 clusters on the 360KB (with the dock's).
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,
@@ -14461,7 +14571,8 @@ pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
 
 **The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
 into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
-**1 TUTOR** (the five tutorial pages, kind `PAGE`), **2 STORY** (the
+**1 TUTOR** (the tutorial pages, kind `PAGE`: five, six since H7's
+`STATIONS`; `{TALK}` is T), **2 STORY** (the
 backstory conversation, kind `TALK`, id = background << 4 | step),
 **3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
 `PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
@@ -14568,7 +14679,8 @@ landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 | Left, Right | the front screen, a live slot | CONTINUE / ABANDON RUN | - |
 | P | `FLIGHT`, `SYSTEM`, `JUMP`, `LANE` | routing BAL -> SHD -> WPN (typed; `EVT_ROUTE`) | in no `rr_keys` entry, no typed key anywhere |
 | I | `SYSTEM`, a run, out of contact | the inventory | free; in contact or a Skirmish it says why not |
-| H | `SYSTEM` out of contact (anywhere in debug mode) | the tutorial pages | free |
+| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14) | free |
+| T | the station's menu | the pilot's backstory talk again (19.13.1) | free |
 | arrows, Enter, E, Y | `HOLD` | cursor, mark, eject, confirm | E is ROLL and Enter bit 14 (held), but `HOLD` ticks nothing (17.5's rule); a screen entered by a held key does not leave by its repeat |
 | Tab | `HOLD`, `STATION` | the next tab (19.14) | Tab is NAV's in flight; these rows tick nothing |
 | I, Esc | `HOLD` | back | - |
@@ -14667,6 +14779,94 @@ routing it reads from FLT's LIVE block (`FS_pstat`'s armour, `FS_proute`),
 the class's name from rrsim's generated `FS_PNAMES` (SHL's `sh_pnames`'
 table). **The join** (H1): `RRST_RUN3` becomes `RRST_RUN` and the `RRR3_*`
 the `RRRN_*` of the same values - no STN code changes.
+
+#### 19.13.1 THE ARRIVAL'S PAGES: the tutorial and the backstory talk (as built, Wave H7's screen half, `RR_ABI` 76)
+
+*Amends the row 13 `PAGES` of the table above, which is not built:* the
+pages are a **third screen of STN's two rows** (`st_scr` 2, `ST_PAGES`;
+`apps/regulus/rrstnpg.inc`) - HOLD from the flight and the hold, STATION
+at the station - so they pause as those rows do and cost the spine
+nothing (no mode row, no song change, no door). **Where they live, by
+bytes**: STN already holds the view's text-run path (19.14.3), the foot
+strip's save and the cheap close, and SHL's slot M1 had 34 bytes idle
+beside R3D's base; STN +2,125 bytes of image (25,820 -> 27,945) and +55 of
+bss, slot M4 32 -> 34KB (rrbudget, derived), the package 188 -> 189 of the
+360KB disk's 354 clusters with the sixth tutorial page; SCR +84, SHL +14.
+A module of their own would have duplicated that path.
+
+**The two kinds** (`st_pgk`): the TUTORIAL - the TUTOR topic's `PAGE`
+entries, six now (H-S24's five and `STATIONS`), and the BACKSTORY TALK -
+the STORY topic's `TALK` entries of the run's pilot (`run_bg` << 4 | step).
+The words come out of the topic store through `RRSV_TOPIC` (19.11.2: a
+copy into the window, never a door), wrapped on the host.
+
+**A page** fills the whole view, a text row each 8 pixel rows (16 on the
+320-wide cards, 26 on Hercules: the detail line's row + 1; 32 and 56
+cells): row 0 a blank and the entry's title (`AT_LAB`), row 1 blank, then
+the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
+narrow or wide form, a blank row between paragraphs, after the last a blank
+and `> ` with the first option's label (`AT_TTL`). The talk's rows 2 ..
+2 + the box's rows are THE BAND - the speaker's box (4 x 4 cells; Hercules
+8 x 6) at the player's side (left) for an entry whose pic is a portrait,
+else at the right - and one blank row under it. The keys are the cockpit's
+foot strip's (`ENTER:NEXT ESC:BACK`, the last page `ENTER:DONE ESC:BACK`,
+the talk `ENTER:ON  ESC:SKIP`). `tools/rrship.py`'s **`page_rows`** is the
+model, row for row (NORMATIVE).
+
+**Drawn once, then what changed** (15.8's rule): an opening puts every row
+whole, blanks as paper (`st_tput` with no cache, a run per row), so each
+pixel of the view is written once; a page step puts each row over the
+cells it held or holds now, the larger (`st_plen`, a byte a row: its length
+on the card). The band is drawn when the speaker's side changes: paper
+round the box (two runs a row), the box black round its contents in four
+spans (`st_pring`) and then the contents once - **a portrait** is the
+ART's (13.5) own-side asset for this card, its base and frame 0's eyes and
+mouth put in the card's own format (`st_fbl`, plane by plane on mode 0Dh;
+centred on a byte), **the dockmaster** (no art yet) a 1-pixel frame and a
+`?` cell, which takes art later as a portrait entry (`pic face`).
+
+**Keys**: Enter the next page (past the last: done), Right and Left page,
+Esc done (the talk: SKIP), H done (the tutorial). **Done** goes back where
+the pages were opened: the flight (`st_close`, as I's close), the hold, or
+the station screen (`st_open`: drawn afresh).
+
+**The arrival** (H-S24, H-S25): a STATION screen opening in a run reads the
+RUN block's **`run_intro`** (`st_intro`): 1 opens the TUTORIAL first, 2 the
+TALK, 0 the screen. Done with the tutorial writes 2 and opens the talk;
+done with the talk writes 0 and opens the station screen - saved with the
+run at LEAVE, so the talk is once a run and the tutorial once a slot (NEW
+RUN writes 1 only while META's `RRMF_TUTOR` is clear, 19.7.1, and sets it).
+**What the docked start must call: nothing.** NEW RUN's docked start (the
+mode STATION with `RRSL_HOLD` 2, `RR_ABI` 72) is the entry point: STN's
+`st_oprep` (the run, the record, `st_dock`) runs first, then `st_intro`
+decides; a CONTINUE that resumes docked with `run_intro` still owed shows
+what is owed. **Elsewhere**: T on the station's menu opens the talk and H
+the tutorial (back to the station); H in the hold the tutorial (back to the
+hold); **H in SYSTEM** (SCR's `nv_khelp`, `rrscri.inc`): in a run and out
+of contact (in contact `NOT IN CONTACT`, but anywhere in debug mode),
+STATE's **`RRST_PGREQ`** 1 and mode HOLD - in STATE, not the link, because
+a mode whose module is not in its slot is a door and SCENE does not outlive
+one; outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
+would be loaded at a door, and the cockpit is lost under a HOLD entered
+that way (the composer shares M4: 7.4) - the same is true of the mailbox's
+HOLD in a Skirmish, which no key reaches.
+
+**STN's page on the glass** is chosen once an opening (`st_gkeep`): the
+pages and the screen they go back to are drawn on one page of a two-page
+card - choosing again at each `st_geo` put a lone Hercules' talk on the
+page not shown.
+
+**Measured** (`regulus-arrival`, MartyPC, a NEW RUN's first station, WREN;
+breakpoints round `st_key` and round `st_pgo` in `st_frame`): a PAGE STEP
+(Enter, the tutorial's page 0 to 1) **141.7 ms CGA, 114.4 Hercules, 110.5
+VGA** (676,384 / 545,818 / 527,344 cycles); **H in flight to the tutorial
+drawn 203.5 / 362.6 / 181.3 ms** (971,444 / 1,730,523 / 865,361), against
+the inventory's open of 375 / 514 / 368 ms (19.14.3). The way back to the
+flight is I's close (`st_close`, 213 / 316 / 215 ms: 19.13); back to the
+station is the station's open.
+
+Rows: `regulus-arrival` (new); `regulusgen.intro_past` steps a NEW RUN's
+rows past the arrival's pages (`undock`, `regulus-dock`).
 
 ### 19.14 The view screens: inventory, station, tabs
 

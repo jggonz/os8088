@@ -57,6 +57,12 @@ FUELNAME = re.compile(r"^fuel-([0-9a-f]{4})-s(\d+)\.rrc$")    # (F1) a RUN's fue
 # a lane spent, STRANDED, NO SUB FUEL, a station reached dry, NO JUMP FUEL
 LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
 #   three lanes (REGULUS-SPEC 18.20, G6): rrgal.run_lanes's recording
+PODNAME = re.compile(r"^pod-([a-z]+)-s(\d+)\.rrc$")    # THE PODS (H6, RR_SIMVER
+#   33, REGULUS-SPEC 19.10): rrship.pod_flight - an eject, a second into the
+#   same pod, the ship backed into it and the pick-up
+BREACHNAME = re.compile(r"^breach-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")  # THE BREACH
+#   (H-S21, REGULUS-SPEC 19.5): rrship.breach_flight - a laden run's ship
+#   in a fight, a section lost at each threshold, its EVT_PSTAT
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
@@ -101,6 +107,14 @@ def regenerate(path):
     enemy, the station, a spawned fight; for gen-SEED-sN, rrgal's
     record_session in SYS SEED's system) makes for this file's name, or
     None."""
+    m = BREACHNAME.match(os.path.basename(path))
+    if m:
+        import rrship
+        return rrship.breach_flight(m.group(1), m.group(2), int(m.group(3)))[0]
+    m = PODNAME.match(os.path.basename(path))
+    if m:
+        import rrship
+        return rrship.pod_flight(m.group(1), int(m.group(2)))[0]
     m = GENNAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -252,6 +266,7 @@ def main():
     # --- the FITTED recordings: the arms waves' weapons flown -------------
     import rrship
     fits = [p for p in RECS if NAME.match(os.path.basename(p))      # (A3u: a CLASS
+            and not PODNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
           "A1's weapons are flown by the bot in none else")
@@ -328,6 +343,50 @@ def main():
                 rrsim.damage = keep
             check(not okr, "%s: red arm: without the SPLIT the reference parts "
                   "from it (%s)" % (name, msgr), "the recording never lands a split hit")
+
+    # --- THE PODS (H6, RR_SIMVER 33): one pod an area, the kill's pod -------
+    pods = [p for p in RECS if PODNAME.match(os.path.basename(p))]
+    check(pods, "a pod-* recording (an eject, the same pod again, the pick-up)",
+          "EVT_POD and EVT_PICK are replayed by none else")
+    for path in pods:
+        data = open(path, "rb").read()
+        evs = [k for _, k in records(rrsim.parse_rrc(data)["stream"])]
+        okp, msgp, stp = rrsim.play(data)
+        check(okp and not any(t.tkind for t in stp.thing),
+              "%s: the pod is born, kept one, and taken (%s)" % (os.path.basename(path), msgp))
+    killed = []
+    rrsim.POD_RULE = False
+    try:
+        for path in RECS:
+            if PODNAME.match(os.path.basename(path)):
+                okp, msgp, _ = play_any(open(path, "rb").read())
+                check(not okp, "%s: red arm: with a pod an EVT_POD (no group rule) the "
+                      "reference parts from it (%s)" % (os.path.basename(path), msgp))
+            elif not play_any(open(path, "rb").read())[0]:
+                killed.append(os.path.basename(path))
+    finally:
+        rrsim.POD_RULE = True
+    check(killed, "red arm: without the kill's pod %d recordings part from the "
+          "reference (%s)" % (len(killed), ", ".join(killed[:4])),
+          "no recording kills an enemy whose field rolled cargo")
+
+    # --- THE BREACH (H-S21): two sections lost, the cargo's with them ------
+    brs = [p for p in RECS if BREACHNAME.match(os.path.basename(p))]
+    check(brs, "a breach-* recording (the hull past both thresholds)",
+          "the breach's EVT_PSTAT is replayed by none else")
+    for path in brs:
+        mm = BREACHNAME.match(os.path.basename(path))
+        _, fin, run, hits = rrship.breach_flight(mm.group(1), mm.group(2), int(mm.group(3)))
+        check(len(hits) == 2 and any(it for _, lost in hits for _, it, _ in lost),
+              "%s: two sections breached, one of them laden (%r)" % (os.path.basename(path), hits))
+        rrship.BREACH_RULE = False
+        try:
+            d0, fin0, _, _ = rrship.breach_flight(mm.group(1), mm.group(2), int(mm.group(3)))
+        finally:
+            rrship.BREACH_RULE = True
+        check(d0 != open(path, "rb").read() and rrsim.pack(fin0) != rrsim.pack(fin),
+              "%s: red arm: without the breach the flight is another" % os.path.basename(path),
+              "the lost cargo never reaches the stat block")
 
     # (A3u) every utility's rule is exercised by SOME recording (FETCH has
     # nothing to do against a raider, which carries no missile)

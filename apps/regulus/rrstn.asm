@@ -38,6 +38,7 @@
     cpu 8086
 %include "rrabi.inc"
 %include "rrsimeq.inc"          ; (FSS_*, and FS_PNAMES: the classes' names)
+%include "rrtopic.inc"          ; (the topics: TUTOR and STORY, the pages')
 
 ST_VER      equ 0x0100
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -136,8 +137,10 @@ st_frame:
     je .x
     inc word [st_rep]
     mov es, [rr_ctx + RRC_SCENE] ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
-    test byte [es:RRSL + RRSL_HOLD], 7Fh ; I, a dock): a screen afresh, even
-    jz .na                      ; if the last mode STN drew was this one
+    mov al, [es:RRSL + RRSL_HOLD] ; I, H, a dock): a screen afresh, even
+    and al, 7Fh                 ; if the last mode STN drew was this one -
+    jz .na                      ; and 3, 4 the PAGES (rrstnpg.inc)
+    mov [st_preq], al
     and byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
     mov byte [st_lmode], 0FFh
 .na:
@@ -147,6 +150,18 @@ st_frame:
     cmp al, [st_gen]
     je .k0
 .op:
+    cmp bl, [st_lmode]          ; (a new GEOMETRY under the pages - a door's
+    jne .op1                    ; mode set: the page drawn afresh, where it
+    cmp byte [st_scr], ST_PAGES ; was)
+    jne .op1
+    mov [st_gen], al
+    mov byte [st_fsvd], 0
+    mov byte [st_gkeep], 0
+    mov al, [st_pgk]
+    mov ah, [st_pfrom]
+    call st_pgo0
+    jmp .k0
+.op1:
     mov [st_lmode], bl
     mov [st_gen], al
     xor al, al
@@ -157,7 +172,36 @@ st_frame:
     mov [st_scr], al
     mov byte [st_arm], 0
     mov byte [st_gone], 0
-    call st_open
+    mov byte [st_fsvd], 0       ; (the foot strip on the card is the cockpit's)
+    mov byte [st_gkeep], 0      ; (and the page on the glass chosen afresh)
+    mov byte [st_pin], 0
+    xor ah, ah                  ; THE PAGES asked from the flight: the
+    xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
+    sub ah, 2                   ; or STATE's RRST_PGREQ (SCR's H: it outlives
+    ja .o0                      ; a door, the link does not)
+    mov es, [rr_ctx + RRC_STATE]
+    xor ah, ah
+    xchg ah, [es:RRST_PGREQ]
+    or ah, ah
+    jz .o1
+.o0:
+    mov al, ah
+    xor ah, ah
+    call st_pgo
+    jmp short .k0
+.o1:
+    call st_oprep
+    cmp byte [st_scr], 0        ; A STATION: the pages its run's ARRIVAL owes
+    je .o2                      ; first (the intro step: the tutorial, the
+    call st_intro               ; talk), the screen when they are done
+    or al, al
+    jz .o2
+    mov byte [st_pin], 1
+    mov ah, 2
+    call st_pgo
+    jmp short .k0
+.o2:
+    call st_odraw
 .k0:
     mov byte [st_kany], 0
 .k:
@@ -183,6 +227,9 @@ st_frame:
 ; st_open - the screen entered: the run read, the state set, ALL of it drawn
 ; on page 0 and copied to page 1
 st_open:
+    call st_oprep
+    jmp st_odraw
+st_oprep:
     call st_geo
     mov byte [st_half], 0
     mov word [st_th], 8
@@ -194,6 +241,8 @@ st_open:
     je .ns
     call st_dock                ; DOCKED: the record brought up to the flight
 .ns:
+    ret
+st_odraw:
     xor ax, ax
     mov [st_pg], al
     mov [st_fcur], al
@@ -212,8 +261,8 @@ st_open:
     mov ax, 0FFFFh
     cld
     rep stosw
-    xor al, al                  ; THE FOOT STRIP's pixels saved, to put back
-    call st_fxfer               ; at the close (the cockpit's own: CKPT)
+    call st_fsave               ; THE FOOT STRIP's pixels saved, to put back
+                                ; at the close (the cockpit's own: CKPT)
     call st_rules
     call st_title
     call st_panel
@@ -238,6 +287,7 @@ st_close:
     jne .p
     call st_vclear
 .p:
+    mov byte [st_fsvd], 0
     mov al, 1                   ; the foot strip as the cockpit had it
     call st_fxfer
     mov bx, [st_ly]             ; (page 1 too)
@@ -600,6 +650,10 @@ K_LT    equ 4Bh
 K_RT    equ 4Dh
 ; st_key - AX = a key (int 16h's)
 st_key:
+    cmp byte [st_scr], ST_PAGES ; (rrstnpg.inc)
+    jne .q
+    jmp st_kpg
+.q:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
@@ -636,6 +690,14 @@ st_arrow:
 st_kinv:
     cmp al, 27
     je .cl
+    push ax
+    and al, 0DFh
+    cmp al, 'H'                 ; H: the tutorial, back to the hold
+    pop ax
+    jne .nh
+    mov ax, 1 << 8 | PGK_HELP
+    jmp st_pgo
+.nh:
     push ax
     and al, 0DFh
     cmp al, 'I'
@@ -884,6 +946,22 @@ st_kstn:
     jz .x
     jmp st_move
 .menu:
+    push ax                     ; H the tutorial, T the pilot's talk (the
+    and al, 0DFh                ; pages, back to the station)
+    mov ah, PGK_HELP
+    cmp al, 'H'
+    je .pg
+    mov ah, PGK_STORY
+    cmp al, 'T'
+    jne .np
+.pg:
+    pop bx
+    mov byte [st_pin], 0
+    mov al, ah
+    mov ah, 2
+    jmp st_pgo
+.np:
+    pop ax
     cmp al, 27
     je .leave
     cmp al, 0Dh
@@ -5741,6 +5819,7 @@ st_foot:
     je .f
     mov si, st_s_ffit
 .f:
+st_foot1:                       ; (SI: the keys' line, centred)
     push si
     call st_slen
     pop si
@@ -7847,6 +7926,9 @@ st_geo:
     shl dx, cl
     sub ax, dx
     mov [st_pwrap], ax
+    cmp byte [st_gkeep], 0      ; (the page chosen once a screen: the pages
+    jne .v                      ; and the screen they go back to are one)
+    mov byte [st_gkeep], 1
     mov ax, [G(RRG_VSEG)]
     mov [st_pg0], ax
     mov ax, [G(RRG_VSEG1)]
@@ -8612,6 +8694,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %define RD_UPFIT stn_upfit
 %include "rrdtab.inc"
 %include "rrderive.inc"
+%include "rrstnpg.inc"
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif
@@ -8851,5 +8934,41 @@ ST_CVSZ     equ 11 * 56         ; (a Hercules cell: 81 px wide, 56 rows)
 %if 8 * ST_TSTR > ST_CVSZ
  %error "rrstn: a text run's canvas (st_run1) is st_cv's"
 %endif
-ST_BSS      equ st_cv + ST_CVSZ - rr_image_end
+ST_PAGES    equ 2               ; st_scr: 0 HOLD, 1 STATION, 2 THE PAGES
+ST_PROWS    equ 26              ; the view's text rows at most (Hercules)
+st_preq     equ st_cv + ST_CVSZ ; db THE PAGES (rrstnpg.inc): RRSL_HOLD's ask,
+st_pgk      equ st_preq + 1     ;   the kind, back to, the page, the pages,
+st_pfrom    equ st_pgk + 1       ;   opened by the arrival, the foot strip
+st_pn       equ st_pfrom + 1    ;   saved, the band's side on the card and
+st_pnn      equ st_pn + 1       ;   the page's, the form (1 narrow, 2 wide),
+st_pin      equ st_pnn + 1      ;   st_pline's walk: paragraphs left, lines
+st_fsvd     equ st_pin + 1      ;   left, a blank due
+st_pside    equ st_fsvd + 1
+st_pnew     equ st_pside + 1
+st_pwide    equ st_pnew + 1
+st_ipar     equ st_pwide + 1
+st_iln      equ st_ipar + 1
+st_ipb      equ st_iln + 1
+st_pcells   equ st_ipb + 1      ; dw the view's cells, rows, the indent, the
+st_prows    equ st_pcells + 2   ;   entry (MODELS), the option's label, the
+st_pind     equ st_prows + 2    ;   next paragraph, the text, the line list
+st_pent     equ st_pind + 2
+st_iopt     equ st_pent + 2
+st_inext    equ st_iopt + 2
+st_itxt     equ st_inext + 2
+st_ilp      equ st_itxt + 2
+st_fa       equ st_ilp + 2      ; dw THE BOX: the face's asset, its x, y; the
+st_fx       equ st_fa + 2       ;   box x, y, w, h; st_pring's inside
+st_fy       equ st_fx + 2
+st_bx0      equ st_fy + 2
+st_by0      equ st_bx0 + 2
+st_bw0      equ st_by0 + 2
+st_bh0      equ st_bw0 + 2
+st_fx0      equ st_bh0 + 2
+st_fy0      equ st_fx0 + 2
+st_fx1      equ st_fy0 + 2
+st_fy1      equ st_fx1 + 2
+st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
+st_gkeep    equ st_plen + ST_PROWS ; db st_geo's page chosen (until a new open)
+ST_BSS      equ st_gkeep + 1 - rr_image_end
     RR_MODULE_END ST_BSS

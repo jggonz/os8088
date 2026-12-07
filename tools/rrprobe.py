@@ -302,9 +302,27 @@ class Probe(object):
         return box["d"]
 
     def wait_ticks(self, n, guest=30.0):
+        # RRDB_TICKS counts from the BRACKET's start (REGULUS-SPEC 9), so a
+        # RETURN DOOR in the wait - the composer asked back into M4 after a
+        # run's STN took it (rr_ckpose, 7.4), a mode's module not resident -
+        # starts it again at 0: the ticks then count from there, never as a
+        # negative difference that waits forever
         t0 = self.ticks()
-        return self.wait(lambda d: d["ticks"] - t0 >= n,
-                         "%d Regulus ticks to pass (at %d)" % (n, t0), guest)
+        box = {"base": t0, "last": t0}
+
+        def passed(d):
+            if d["ticks"] < box["last"]:
+                box["base"] = 0         # (a new bracket: counted from 0)
+            box["last"] = d["ticks"]
+            return d["ticks"] - box["base"] >= n
+        try:
+            return self.wait(passed, "%d Regulus ticks to pass (at %d)" % (n, t0), guest)
+        except os88marty.MartyError as e:   # (the clock stopped: say where)
+            try:
+                where = self.text() + "\n" + self.cache_text()
+            except Exception as e2:     # noqa: BLE001 - the report only
+                where = "(the block unreadable: %s)" % e2
+            raise os88marty.MartyError("%s\n%s" % (e, where))
 
     # --- the mailbox --------------------------------------------------------
     def command(self, cmd, arg0=0, arg1=0, guest=20.0):

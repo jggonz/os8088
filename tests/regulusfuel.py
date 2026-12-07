@@ -152,6 +152,7 @@ def one(tag, machine):
                  nv.flags, nv.hnode, jt, stk, home))
         shot(m, tag, "f0-docked-full")
         # 1. LEAVE: the instruments are NAV's
+        RG.intro_past(m, p)             # (the tutorial and the talk first: H7)
         RD.leave(m, p, tag, "the docked start")
         p.wait_ticks(20)
         st, nv, d, raw = NK.whole(m, p)

@@ -4401,6 +4401,123 @@ same row is green on CGA, Hercules and VGA with the fix.
 **Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
 the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
 
+## Pods in the world (`RR_ABI` 73, `RR_SIMVER` 33, 2026-12-07)
+
+**The story.** "Towing - 'tow it into the cargo hold'. (We need a scan pod
+too)." Since H4 an eject wrote a loot record and asked for a pod nobody
+made. Now the pod is a thing in the area: you see it, you scan it with S,
+and you fly into it slowly to take it into the hold. A kill whose debris
+rolled cargo drops one too.
+
+**Decisions.**
+
+- *R3D's own model, not the guest slot's.* The props' `pod.rrm` already
+  existed, but R3D converts one prop at a time, and a pod is ejected next
+  to stations that are props - two props in view would reload the slot
+  every frame. So the pod is compiled into R3D (model 4, 559 bytes in each
+  of four builds) and the prop of the same name stays in the catalogue.
+- *Object 0.* The scene has two object places: the enemy's and the local
+  object's. With no enemy the first is free, so the pod takes it. A pod is
+  not drawn while an enemy is alive (the fight wins the place); SND's lock
+  tone now ignores object 0 with no enemy, or a pod would have locked.
+- *One pod an area, taken whole stack by whole stack.* The SPEC said both
+  "when all of it fits" and "a partial take leaves the rest". The pick-up
+  takes each stack only whole and leaves the rest - `HOLD FULL`, and the
+  pod stays until you make room.
+- *A kill's pod needs no loot record.* Its contents are a pure function of
+  the field's seed (`kill_cargo`), and it goes only into an EMPTY thing so
+  it never displaces an eject's pod. No new draw: the recordings that kill
+  a cargo-carrying enemy changed only because a pod now appears.
+- *The re-derive is the dock's.* The pick-up changes the hold in flight, so
+  SCR asks FLT for `RRSL_PSTAT` 2 and FLT runs the docking wave's
+  `rd_derive` before applying the block. (A shared load-only include was
+  written first and dropped the hour the dock landed.)
+
+**Found by the row.** `regulus-pod` failed on its first run with the pod
+untaken and the note `HOLD FULL`: `CWD` for an absolute speed clobbered the
+register that named the pod, so SCR latched pod 0 ("none") and tried
+again a frame later, finding the stack already taken. The hold was right
+and the note wrong - only the emulator row showed it.
+
+**Measured.** With a pod 150 m ahead beside a station at dock scale, CGA's
+frame is 134k cycles heavier (28 ms), nearly all of it the pod's faces at
+near range (SPEC 19.10.2). FLT +316 bytes, SCR +1,339, R3D +561 a build.
+
+**Not done.** No pod comes back when you return to an area (Phase 5's dead
+drops keep the records); salvage (GLEANER, MAGPIE) will reuse the pick-up.
+
+## The breach applied (`RR_ABI` 75, 2026-12-07)
+
+"I like the idea of a 'hull breach section loss' - you should protect your
+hull." H4 drew a breached cell and REPAIR mended it, but nothing ever
+breached one. Now SCR watches the flight's hull: past two thirds and past
+one third of its maximum it loses a section - chosen from the run's own
+seed and lanes crossed, so the same run loses the same cell - with whatever
+was in it, and the ship gets lighter. The rule was already written
+(`rrship.breach_apply`); the wave was the guest's 230 bytes, a recording of
+a laden WREN losing its ORE in a fight, and the row poking the hull under
+each threshold on three adapters. The note says only `HULL BREACH`: the
+message line has twenty cells and `- 4 ORE LOST` does not fit; the HOLD tab
+shows the `DMG` cell.
+
+## The arrival's pages: a tutorial and a conversation (`RR_ABI` 76, 2026-12-07)
+
+**What the owner asked for.** *"Tutorial screens and 'H'"*, *"We need more
+text"*, and *"a backstory conversation at a station"* at a run's start -
+the run now starting docked at the home station (the previous entry).
+
+**Where they live, decided by bytes.** Three homes were weighed: SHL (its
+slot M1 had 34 bytes idle beside R3D's base), STN (the station module,
+resident in M4) or a module of their own. STN already had everything a page
+of words needs - the text-run path that writes each cell once (19.14.3),
+the cockpit's foot strip saved and put back, and the cheap close that hands
+the view back to R3D - so the pages became a third screen of STN's two mode
+rows rather than the mode row `PAGES` the contract had reserved. Cost: STN
++2,125 bytes (M4 32 -> 34KB, derived), SCR +84, SHL +14, one cluster of the
+disk. No spine byte.
+
+**How a page draws.** The words were already wrapped on the host (the text
+topics, H3), so a page is rows: the title, the lines, a blank between
+paragraphs, the option. Opening a page puts every row of the view whole,
+blanks as paper - each pixel once. A page step puts each row over the
+cells it held or holds now (a byte a row), so going from a long page to a
+short one blacks exactly what the long one left. The conversation adds a
+box on the speaker's side: VANCE's own portrait out of the ART part, put
+in the card's own format, and for the dockmaster - who has no art - a
+1-pixel frame with a `?`, ready for a portrait entry later.
+
+**The arrival.** The RUN block already had a byte for it (`run_intro`: 1
+the tutorial due, 2 the talk). The station screen reads it when it opens;
+the tutorial's end writes 2 and opens the talk, the talk's end writes 0 and
+opens the station. The tutorial is once a slot (NEW RUN only writes 1 while
+META has not seen it), the talk once a run. Nothing new for the docked
+start to call: its STATION opening is the hook.
+
+**Three things found on the way.** (1) A Skirmish's first H loaded STN
+through a door, and the link the request was written into (SCENE) does not
+survive one: the request moved to a spare STATE byte (`RRST_PGREQ`), and
+then the help still lost the cockpit under it (the composer shares M4), so
+H outside a run says `HELP IN A RUN ONLY`. (2) On a lone Hercules the talk
+landed on the page not shown: STN chose "the page on the glass" afresh at
+every geometry call, and the pages call it more than once an opening - now
+once an opening. (3) A fresh STN after a door had no text-row height yet,
+and a page drew 65,536 scanlines; the pages set their own.
+
+**The heading bug.** The NEW RUN pages had padded every heading to 12
+cells because a shorter heading "left its old ends on screen on Hercules".
+With the padding removed, every step's heading was checked on both of a
+lone Hercules' pages: the row-table's `.ends` blacks the old ends. The
+padding is gone; the defect did not reproduce at this tree.
+
+**Measured** (MartyPC, a NEW RUN's first station, `regulus-arrival`): CGA a
+page step 141.7 ms (Hercules 114.4, VGA 110.5), H in flight to the
+tutorial drawn 203.5 ms (Hercules 362.6, VGA 181.3) - about half the
+inventory's open, because a page is text and nothing else.
+
+**Not done.** H on the title (SHL has no room for a second copy of the
+pages), the title's DEBUG corner, the owner's own words for the talk, the
+dockmaster's portrait.
+
 ## Fuel, wave F1: two tanks and a way to lose (`RR_ABI` 77, 2026-12-07)
 
 **The story.** The owner: *"No hold space for fuel (subspace fuel by distance

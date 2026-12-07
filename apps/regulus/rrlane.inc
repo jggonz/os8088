@@ -712,7 +712,7 @@ nv_lcos:
 .c:
     jmp nv_cos
 
-; nv_lnote - the lane's line: LANE TO <the node's name> (key 0030h). DS:DI
+; nv_lnote - the lane's line: LANE TO <the node's name> (key 0040h). DS:DI
 ; -> NP_TXT, ES = ours
 nv_lnote:
     mov si, rg_slane

@@ -1970,15 +1970,20 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
            'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART', 'NO HOLD',
-           'NOT IN CONTACT']
+           'NOT IN CONTACT', 'CARGO TAKEN', 'HOLD FULL', 'HULL BREACH',
+           'HELP IN A RUN ONLY']
+RF_TAKEN, RF_HOLDFULL = 11, 12  # a pod's pick-up (H6, REGULUS-SPEC 19.10): SCR's
+RF_BREACH = 13                  # a hold section lost (H-S21, 19.5): SCR's
 RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
 RF_NOHOLD, RF_CONTACT = 9, 10   # I's (REGULUS-SPEC 19.12, H4): out of a run; in
 #                                 contact (the inventory pauses: not in a fight)
-RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 11, 12, 13   # F1 (17.8.1, 18.20.1): a lane with
+RF_NOHELP = 14                  # H's (REGULUS-SPEC 19.12, H7): outside a run (a
+#                                 Skirmish's H would load STN at a door)
+RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 15, 16, 17   # F1 (17.8.1, 18.20.1): a lane with
 #                                 the jump tank short of LANE_FUEL; a jump past the
 #                                 subspace tank (not to a station); the tank ran dry
 RF_TEXT += ['NO JUMP FUEL', 'NO SUB FUEL', 'SUB FUEL EMPTY']
-assert all(len(t) <= 20 for t in RF_TEXT)
+assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
@@ -3024,7 +3029,9 @@ def emit_tick():
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
           ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
-          ('NVRF_CONTACT', RF_CONTACT), ('NVRF_NOJFUEL', RF_NOJFUEL),
+          ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
+          ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
+          ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL),
           ('NV_SUB_SH', _SH.FUEL['sub_sh']), ('NV_SUB_ADD', _SH.FUEL['sub_add']),
