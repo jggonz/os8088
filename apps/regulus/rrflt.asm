@@ -5299,6 +5299,10 @@ fl_extras:
     mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM), and THE
     mov ah, [FS_epilot]             ; TARGET'S PILOT (RR_ABI 43, RRSX_TPILOT):
     mov [es:RRSX + RRSX_EARM], ax   ; 0 with no enemy
+    mov word [es:RRSX + RRSX_GAUGE], 0  ; THE SHARED GAUGE (RR_ABI 45): none
+                                    ; of FLT's yet (its gauge weapon's, the
+                                    ; weapons wave); NAV's FRAME puts the
+                                    ; drive's over it (13.3.1)
     ; RRSA (RR_SIMVER 10): the area things, raw
     mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
     xor cl, cl

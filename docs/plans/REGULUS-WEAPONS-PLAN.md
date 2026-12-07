@@ -2568,7 +2568,10 @@ only ever arbitrates between that weapon and the drive.
 
 **The contract for the cockpit wave**: FRAME publishes **`RRSX_GAUGE`**
 (db the source: 0 none, 1 `JMP`, 2 `DRW`, 3 `HOT`, 4 `HOT` locked, 5
-`CHG`) and **`RRSX_GVAL`** (db 0-255), `RRSX_SIZE` 21 -> 23. VID draws the
+`CHG`) and **`RRSX_GVAL`** (db 0-255), `RRSX_SIZE` 21 -> 23. *Built
+(`RR_ABI` 45, REGULUS-SPEC 13.3.1): at RRSX bytes 22 and 23, `RRSX_SIZE`
+24 (byte 21 became `RRSX_TPILOT`); `JMP` and `CHG` are NAV's and work; `DRW`
+and `HOT` are FLT's to write in the weapons wave.* VID draws the
 bar where the jump-charge field is and redraws on a change of source or of
 the value's pixel (its round-robin, 13.3). The heat value is the block's
 `pheat` for the gauge weapon's mount; the spool and charge are NAV's.

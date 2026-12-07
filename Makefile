@@ -23787,7 +23787,7 @@ $(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc 
 $(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrtables.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrgal.py --emit $(RRGEN)
-$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
+$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
 $(RRGEN)/rrsim.inc: tools/rrsim.py tools/rrship.py | $(BUILD)

@@ -4720,7 +4720,7 @@ KESTREL's REFINERY now model 24).
 ship's, composed at run entry into MODELS' art buffer; the layout is the
 owner's approved mock-ups'; ARMOUR is a third gauge; the routing is one
 URGENT field of three words; the status strip carries credits, the system
-and the place, and cargo; FPS is on demand (F12 / F7).*
+and the place, and cargo; FPS is on demand (F7).*
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a three-cell text instrument `TS_ROUTE` (`BAL`, `SHD`, `WPN`) from a byte FLT's FRAME publishes, placed by `tools/rrpanel.py` beside the energy gauge (19.2, 19.12); H2.
 
@@ -4793,8 +4793,10 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's. Two frames is a flash's length, not a lamp's: VID holds its HIT lamp lit `VID_THIT` ticks longer (13.3) |
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
+| 18 .. 21 | `RRSX_ROUTE`, `RRSX_PARM`, `RRSX_EARM`, `RRSX_TPILOT` (19.2, 13.2.1, 13.5.2) |
+| 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
 
-`RRSX_SIZE` is 18, and VID's copy of the block (13.3) takes it: the
+`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596), and VID's copy of the block (13.3) takes it: the
 readout, the HIT lamp, the warning and the lock read it there, the faces and
 the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
@@ -4918,6 +4920,42 @@ twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
 for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
 the row r up) is new in VID's and VP's decoders.
 
+**WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
+we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
+middle of the 3D view before the far call and takes it off after it
+(`rr_ckon`, `rr_ckoff`, `rr_ckmsg`: the 8x8 glyphs out of TABLES, white on
+the mode set's black, one pass). The CGA and mode 0Dh compose in RAM, so the
+message goes on page 0. A Hercules composes ON page 0 and its encoder reads
+all of it (a ROW compares whole rows, and a SKIP in the view expects zeros:
+a message there sent the encoder round one byte for ever), so there page 1
+is cleared and written while hidden and shown for the while - the kernel's
+page call is what turns page 1's decode on, so page 0 is selected once
+first - and page 0 shown again after; with no page 1 of ours (`FSXC_PAGE1`
+clear) there is no message. And the composer keeps the music going: the
+spine writes `RRCK_POLL` into its header before each call (dw the sound-due
+word's offset and segment, dd RRSV's entry) and the composer's `ck_poll` -
+`RR_SNDPOLL`'s shape - runs before every op and every encoded row; with the
+words 0 (`tools/rrckemu.py`) it is a compare. Measured on MartyPC (PILGRIM,
+the title to 40 ticks of flight, the gaps between `rr_sndpt` services):
+
+| | CGA | VGA (mode 0Dh) | Hercules |
+|---|---|---|---|
+| the longest gap, before | 2,005 ms (the composer) | 5,076 ms (the composer) | 4,278 ms (the composer) |
+| the longest gap, after | 116 ms | 188 ms | 195 ms |
+| the longest gap inside the composer, after | 70 ms | 63 ms | 78 ms |
+| the composer's run, before / after | 1.99 / 2.03 s | 5.07 / 5.20 s | 4.25 / 4.33 s |
+
+The longest gaps after are outside the composer (the mode set, the first
+frames). The polls cost the composer 2-3%. A NEW RUN from the title (CGA,
+the same count) had two more: NAV's galaxy and home system, generated at
+its INIT, 1,004 ms with no service, now polled once an attempt, a node of
+the tree, a row of candidate pairs and a candidate tried
+(`RG_SNDPOLL`: rrgen.inc and rrgalg.inc run with DS = STATE, so the macro
+takes the module's DS out of ES) - 133 ms at most since; and the run's
+first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
+14.2), which stands. A module or a part READ from the disk (`rr_cread`,
+`rr_assld`) now keys the voices off first too, as a file transfer did.
+
 **THE BUFFER** is MODELS from `RR_ARTB_OFF` (past the PROPS' room, 28,672),
 `RR_ARTB_KB` 5: one ship's stream, this format's. MODELS grew 28 -> 33KB;
 no module owns it, so no load zeroes it and a return door keeps the
@@ -4935,9 +4973,10 @@ over; it is drawn when the form gives the block back; `TS_CRED` (the run's
 credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 ` - ` and the local object's under `RRSIF_LOCAL`, centred in 20 cells),
 `TS_CARGO` (the hold's cells used / the class's cells); `TS_FPS` at the top
-right while `RRDF_FPS` (F12, or F7 on the 83-key keyboard: the spine, off
-the key map's press) - the metal under its cells saved before its first
-draw and put back when it goes off (`vid_fpsio`, every page).
+right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because
+an IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the
+metal under its cells saved before its first draw and put back when it goes
+off (`vid_fpsio`, every page).
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
 XT's VGA, all 4.77 MHz; disk and bytes from the build):
@@ -4961,6 +5000,19 @@ the host are the next steps (not done). Slot V 15 -> 12KB (VIDH 10,673 ->
 +2KB (281 -> 283KB with the merged spine). All 24 streams byte for byte
 the host's under Unicorn (`tools/rrckemu.py`) and on MartyPC
 (`regulusckart`).
+
+**The portraits' edges on mode 0Dh** (the owner, 2026-12-07: *"something
+bleeding into the viewscreen's white outline bar; the pilots maybe?"*). A
+LO portrait is 24 pixels at x 4 and 292: half a byte in at 8 pixels a byte,
+so its four bytes a row (0..31, 288..319) take in the well's metal beside it
+and, since the panels moved 8 px in, the view's white outline at x 31 and
+288. VP's `vid_pblit` wrote all four whole, and the outline was black for
+the portraits' 28 rows on both sides. It now merges the first and last
+byte of a row under a mask from the portraits' phase (the plane's byte read
+back: the read map is the plane's), and `rrpanel.py` asserts the two
+portraits share it. On the CGA (4 pixels a byte, x 4 a byte boundary) and
+Hercules (x 48 and 624) a portrait is whole bytes and nothing bled; checked
+on all eight ships on each.
 
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
@@ -5110,6 +5162,40 @@ mode set only), so `OWN`, `SPD` and the rest sit inside their panels as on
 CGA. Measured with
 the frame (6.4): **11,400 cycles a frame** on average over the recorded
 fight, against VID's 7,400 on CGA - the second page's redraws.
+
+### 13.3.1 The shared gauge (`RR_ABI` 45)
+
+The weapons plan's 12.5: ONE gauge in the cockpit showing one source at a
+time - a three-letter LABEL and a BAR of 0..255. On the CGA and mode 0Dh it
+is on the readout row between `LOCK` and the warning (the label in the small
+font at x 248, the bar 16 x 4 at x 262); on Hercules in the 232 x 12 well
+under the readout (the label at x 456, the bar 176 x 6 at x 488). Two
+instruments (`TS_GAUGE`, `IT_STEXT` / `IT_TEXT`, and an `IT_HBAR` of source
+`RP_DV` + 12), so each is drawn only when it changes, by the round robin;
+both are BLOCK instruments (`RP_NBLOCK` 7), counted out while the console
+form covers the blocks.
+
+| `RRSX_GAUGE` | label | source | who writes it | priority |
+|---|---|---|---|---|
+| 0 `RRGA_NONE` | blank, the bar empty | - | FLT's FRAME, every frame | - |
+| 1 `RRGA_JMP` | `JMP` | the drive SPOOLING: (ticks in all - ticks left) x 255 / ticks in all | NAV's FRAME | 1 |
+| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4) | FLT's FRAME (the weapons wave) | 2 |
+| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 locked (to flash: not built) | FLT's FRAME (the weapons wave) | 2 |
+| 5 `RRGA_CHG` | `CHG` | the drive RECHARGING after a jump: (drive - `NVB_CHARGE`) x 255 / drive | NAV's FRAME | 3 |
+
+FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - 0
+today, its gauge weapon's in the weapons wave. In a SYSTEM's rows NAV's
+FRAME runs after it (W1, M3, then M2) and `nv_gauge` puts the drive's over
+it: the spool always, the recharge unless the word holds 2..4. In a JUMP
+FLT's FRAME does not run and NAV's writes the word alone. The spool's
+length is not stored, so `nv_gauge` works it out again as `nv_engage` did:
+`(drive >> 2) + 9` ticks, or the escape spool's `drive` (`NVF_LONG`); a hit
+that restarts the escape spool restarts the bar. VID reads the value
+against 255 straight out of RRSX (`vid_kbar`, as the armour gauges), empty
+with no source. Measured on MartyPC (a NEW RUN, Tab and J held, the CGA,
+the VGA and a lone Hercules): `JMP` rose 12..37 -> 255 over the spool,
+the gauge was empty through the jump, and `CHG` rose 0 -> 241 over the
+recharge after the arrival, then went blank.
 
 ### 13.4 The glyphs
 
@@ -5536,8 +5622,10 @@ late a note can be: after every stage of both lists (so every simulation
 tick is followed by a service that reads its events); around the mode set
 (`rr_video`); and wherever a module's loop runs longer than a period, through
 `RR_SNDPOLL` (5.2): SHL's rows (`sh_put1`, `sh_clr1`, so a screen drawn whole
-and the setup's ship change), VID's and VP's cockpit art (a row at a time) and
-R3D's raster (before each visible face). A check that finds nothing owed is a compare.
+and the setup's ship change), VID's and VP's cockpit art (a row at a time),
+R3D's raster (before each visible face), the run-entry cockpit composer
+(`ck_poll`, an op and an encoded row at a time: 13.2.1) and NAV's galaxy and
+system generators (`RG_SNDPOLL`, an attempt, a node, a candidate). A check that finds nothing owed is a compare.
 
 **SND keeps time by periods, not by calls.** Every due - a note's, a
 pattern's, an effect step's - is an absolute count of periods on SND's own
@@ -5556,7 +5644,8 @@ sleep - a sounding effect is
 dropped instead.
 
 **Before a gap nothing can service, the voices are keyed off**: the spine
-calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel (a
+calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel,
+and before it reads a module or a part off the disk (`rr_cread`, `rr_assld`) (a
 disk transfer: F9's save is ~0.8 s on a 5150), so a note is silent through
 the gap rather than stuck. The next service skips the missed time and
 re-keys each music channel whose note still has `SN_REKEY` (4) periods to
@@ -12883,7 +12972,12 @@ every ship's cockpit asserted equal - emitted into `rrstn.inc`
 (`STN_MSGX0/Y0`, `X1/Y1`); STN has no constant of its own for it. (The
 cockpit wave moved the slot a row up on the 320-pixel screens: STN's own
 constant left the cockpit's top pixel row showing under the keys.)
-`t_regulus_stn` holds STN's layout tables to `msg_slot`.
+`t_regulus_stn` holds STN's layout tables to `msg_slot`. NAV's and SCR's
+message slot (`LY_MX`, `LY_MY` in `rrnavp.inc`'s layouts) had the same
+fault - a constant of its own, row 143 on 320x200 against the cockpit's 142
+- and is now `NV_MSGX_LO` / `NV_MSGY_LO` (`_HERC`), emitted into `rrnav.inc`
+by `rrnav.py emit` from the same `msg_slot`, which asserts it on an 8-pixel
+byte.
 
 **The page STN draws is the one ON THE GLASS**, every open, on every
 adapter: an open or a Tab costs more than a quarter second everywhere

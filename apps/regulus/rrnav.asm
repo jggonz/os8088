@@ -2148,6 +2148,7 @@ nv_frame:
     jne .f4                     ; direction table (the generator's scratch
     call nv_enter               ; stands between the tick's slices)
     call nv_fgeom
+    call nv_gauge
     call nv_flane
     call nv_note
     mov ds, [NP_OWN]
@@ -2160,6 +2161,7 @@ nv_frame:
 .go:
     call nv_enter
     call nv_fgeom
+    call nv_gauge               ; the drive on the shared gauge (13.3.1)
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
     call nv_fsys
@@ -2174,6 +2176,66 @@ nv_frame:
 .x:
     clc
     retf
+
+; nv_gauge - THE SHARED GAUGE (REGULUS-SPEC 13.3.1, RR_ABI 45; the weapons
+; plan 12.5): the drive's source into SCENE's RRSX_GAUGE / RRSX_GVAL, after
+; FLT's FRAME wrote its own (in a SYSTEM's rows NAV's FRAME runs after it).
+; The SPOOL (JMP) is priority 1 and always shown: its progress out of the
+; spool's ticks, which are not kept - the stat block's drive says them again
+; ((drive >> 2) + 9, or the escape spool's drive, NVF_LONG); the RECHARGE
+; (CHG, NVB_CHARGE counting down from the drive) is priority 3, shown unless
+; FLT's gauge weapon (DRW, HOT: 2) owns the gauge. DS = STATE, ES = NAV.
+; Keeps ES; clobbers AX BX CX DX
+nv_gauge:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor bx, bx                  ; BL = the source, BH = the value
+    mov cl, [FS_pstat + FSS_drive]
+    cmp byte [NV + NVB_MODE], NM_SPOOL
+    jne .c
+    mov al, cl                  ; the spool's ticks in all
+    test byte [NV + NVB_FLAGS], NVF_LONG
+    jnz .t
+    shr al, 1
+    shr al, 1
+    add al, 9
+.t:
+    mov bl, RRGA_JMP
+    mov dx, [NV + NVB_TIMER]    ; ticks left
+    jmp short .v
+.c:
+    mov al, [es:RRSX + RRSX_GAUGE]
+    cmp al, RRGA_DRW            ; FLT's gauge weapon (2 .. 4): kept
+    jb .r
+    cmp al, RRGA_HOTL
+    jbe .k
+.r:
+    mov dl, [NV + NVB_CHARGE]   ; ticks left of the recharge
+    or dl, dl
+    jz .w                       ; none: the gauge empty
+    xor dh, dh
+    mov al, cl                  ; ...of the drive's
+    mov bl, RRGA_CHG
+.v:                             ; BH = (AL - DX) x 255 / AL, 0 past the end
+    xor ah, ah
+    or al, al
+    jz .w0
+    cmp dx, ax
+    jae .w0
+    mov ch, al
+    sub ax, dx
+    mov dx, 255
+    mul dx
+    div ch
+    mov bh, al
+    jmp short .w
+.w0:
+    xor bh, bh
+.w:
+    mov [es:RRSX + RRSX_GAUGE], bx
+.k:
+    pop es
+    ret
 
 ; nv_vpserve - mode PANEL: the viewfinder's PLANET, which the screens ask
 ; for in the link (RRSL_VPOI, RRSL_VTAN - 17.21) and NAV makes, as its

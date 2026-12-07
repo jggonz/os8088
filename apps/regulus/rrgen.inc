@@ -93,6 +93,15 @@ RGK_WRECK   equ 8
 ; context RG_CTX says: 1, a galaxy node's (18.17: RG_NGC gates at RG_GB,
 ; named RG_GNAMES, the star named at RG_STARP; rg_node sets them). Clobbers
 ; everything but DS, ES, BP
+; RG_SNDPOLL - RR_SNDPOLL from the generators' loops (here and rrgalg.inc), whose DS is STATE: the
+; module's own DS (ES here) for the macro's while. Keeps every register
+%macro RG_SNDPOLL 0
+    push ds
+    push es
+    pop ds
+    RR_SNDPOLL
+    pop ds
+%endmacro
 rg_gen:
     mov byte [RG_CTX], 0
 rg_genc:
@@ -113,6 +122,7 @@ rg_genc:
     mov [RG_TIERP], ax
     mov byte [RG_TRY], 0
 .att:
+    RG_SNDPOLL                  ; (an attempt: the sound keeps time, 14.2)
     inc byte [RG_TRY]
     xor al, al
     cmp byte [RG_TRY], RG_MAX_TRIES
