@@ -9,7 +9,9 @@ STATE re-laid, two more non-missiles); **section 10 is the owner's answers
 to the open questions** (eighteen weapons, the jammer's choice rule,
 ammunition for four fights, FUEL); **section 11 is the owner's pick of the
 UTILITIES** (seventeen, the shield and plant upgrade path, the base 8 km
-scan). Where a later section and an earlier one
+scan); **section 12 is the third round** (two fuels and running out, the
+upgrade and swap model, the shared gauge, CROWNS, the jammer at 4 km,
+weight). Where a later section and an earlier one
 differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
@@ -46,6 +48,11 @@ taken as the default. And, for context only: LANTERN's `sensor` stat and
 galaxy scanning *"We'll implement more useful galaxy scanning in the
 next/another phase (right now its just a name)"* - so no weapon here is
 designed around map scanning.
+
+**Every host figure in this plan is the BOT, NOT A PERSON** (the owner,
+12.0: "the bot aims not at all like a human, we can't do end balance
+against it"): it compares weapons and finds structural problems; the
+balance itself is the owner's play test (12.1).
 
 **Labels.** Every number is **proposed** for balance unless marked
 **measured** (quoted from the SPEC: MartyPC's 4.77 MHz 8088) or **host**
@@ -540,6 +547,9 @@ the ATLAS takes BOMBARD, TALON or a SHEAF for WARDEN, in that order).
 
 ### 3.2 A weapon is a part, and a part is an item
 
+*(Amended by 12.3: a swap costs a small fee, and a weapon's upgrades stay
+with it in the hold.)*
+
 SPEC 19.3 already has it: the GUN and ALT part slots hold a PART id, 0 the
 class's stock, and a part is an ITEM (`ITF_PART`) that sits in the hold.
 Every weapon becomes a PART row (its record, size, mass, value) and an ITEM
@@ -590,6 +600,9 @@ upgradable rather than replaced": the player adds to them.
 ## 4. Upgrades
 
 ### 4.1 The model
+
+*(Amended by 12.3: an upgrade is BOUGHT onto a weapon or part and belongs
+to it, up to its maximum; a looted one is a kit until installed.)*
 
 **Each fitted weapon has TWO MOD SLOTS. A MOD is one byte: a STAT (high four
 bits, 12 of them) and a GRADE 1-3 (low two bits); 0 is empty.** A mod is an
@@ -1155,7 +1168,8 @@ extender needs a SECOND grid record (gx, gy, pw, ph: 4 bytes a class a
 form, 40 bytes for five classes, in STN) and its mask added to
 `rrshipart.py --selfcheck`'s proofs - that tool, not this table, is the
 authority, and the wave that builds PANNIER runs it. Cost: 3 t, 600 CR;
-derive only (the mask). **The speed**: the extra cells' CARGO slows the
+derive only (the mask). *(12.7: only cargo weighs; the PANNIER's own mass and the findings below
+about part mass no longer apply.)* **The speed**: the extra cells' CARGO slows the
 ship through the load (19.3) - *host: a MASTIFF with 6 cells of ORE (120 t)
 LOSES every fight against the raider; with 8 it wins none against the
 gunship* - which is the trade-off. Two findings (Q-U4): a part's mass is
@@ -1972,7 +1986,8 @@ four-fight one, as the owner asked. The WREN is the exception: it was
 destroyed in 6 of 12 six-fight runs - it should visit a station more often,
 which is its design.
 
-**Mass.** A reserve has mass (proposed, counted as CARGO - Q-U4): a missile
+*(Superseded by 12.7: only CARGO in the hold weighs anything; a reserve
+weighs nothing.)* **Mass.** A reserve has mass (proposed, counted as CARGO - Q-U4): a missile
 0.5 t, a torpedo 2 t, a belt of 240 rounds 1 t, a FOWLER box of 40 0.5 t. A
 CORSAIR's 9 LURCHERs are 4.5 t: `4.5 >> 2` against a 45 t hull, ~2% of its
 speed; an ATLAS's 4 WARDEN belts, 4 t of its 120. Small by design: the
@@ -1994,6 +2009,10 @@ reserves; a belt reserve passes 255) - 4 bytes, so the record grows 32 ->
 event: `EVT_RELOAD` (11). SCR: ~60 bytes.
 
 ### 10.4 FUEL: a contract to be (implement now, balance later)
+
+*(Superseded by 12.2: the owner's design - TWO fuels in two tanks, a run
+that can end STRANDED, and a rolled outcome when subspace fuel runs out.
+This subsection is kept as it was proposed.)*
 
 The owner: consumables take no hold cells, and there will be **fuel** -
 *"subspace fuel by distance or jump fuel by lane jumps ... tank caps"*. This
@@ -2337,3 +2356,308 @@ U, V and B are on the key rework's list.
 
 Closed by this round: Q-U1 (which utilities), Q7 (names on a scan: a table
 in SCR, 11.3).
+
+---
+
+## 12. Decided by the owner (2026-12-07): the third round
+
+### 12.0 The owner's words
+
+| # | the owner | what it moved |
+|---|---|---|
+| 1 | "I'll need to test it to balance; the bot aims not at all like a human, we can't do end balance against it unfortunately." | every number stays first-pass; every host figure is labelled BOT, NOT A PERSON (the plan's head); the play-test list (12.1); MASTIFF's bonus unchanged |
+| 2 | "I think we'll need a few different ways to handle out of fuel, was going to get to this later but we're here now. When you run out of jump fuel, and there is none available in system, its game over. That is actually one expected way to lose an early game or two, until your crowns upgrade your jump fuel capacity. Not all systems will stock jump fuel at all. When you run out of subspace (or don't have enough to make the chosen subspace jump) we'll roll one of a few options. 1: Your jump dies in the middle, and you drift to death. Happens in sparse systems more, when your distress beacon reaches no one. Game over. 2: Most of the time: You come out of jump, are given the option to activate a distress beacon. A tanker shows up to sell you fuel at a premium price. OR, a pirate jumps you - and drops cargo with a bit of fuel on death. 3: The great cosmic gas cloud takes pity on you, and your tank magically fills completely. Rare." | TWO fuels in two tanks; STRANDED and ADRIFT end a run; the subspace roll (12.2) |
+| 3 | "Utilities? Upgrades are just things you buy and have for their respective system (to their max), but utilities take a slot - like weapons. You can, for a smallish fee, install/swap any utility/weapon you have in your cargo." | upgrades belong to their weapon or part; slots are swapped for a fee (12.3) |
+| 4 | "Yes, we'll need to work through what all crowns can do, but 'an extra utility slot' can be one of them." | a third utility slot is a CROWNS candidate; the candidate list (12.4) |
+| 5 | "Yes, up to a limit. We're going to need a space to show things like this - and jump's cooldown/charge, and the overheat of that one weapon, etc. It can be the same spot since they don't overlap (we can force that with the weapons)." | ARBALEST's pierce grows with the draw to a cap; ONE shared gauge and its contract; one gauge weapon fitted at a time (12.5) |
+| 6 | "Give it 4km, so that long range weapon actually has a better use; twice the distance instead of 1.5x." | PORTCULLIS reaches 4 km (12.6) |
+| 7 | "No, lets keep weight simple - just cargo." | only CARGO in the hold weighs (12.7) |
+
+### 12.1 What the owner will play-test
+
+The bot finds structural faults (the ATLAS that never points, the raider
+that always escapes, a magazine emptied in one fight); it cannot set the
+numbers. The balance pass, by the owner's hands:
+
+| item | first-pass numbers | where |
+|---|---|---|
+| MASTIFF's damage bonus | +25% (64/256), unchanged | 3.1, 9.3 |
+| aim assistance on small, far ships | FOCUS to grade 2 (+8), SQUIRE +12, +20 stacked | 11.6 |
+| flak | 1 damage a burst inside 800 hu, cool 18, 6 energy; a missile inside 1 km at 208/256 | 9.2 |
+| the ammunition cycle | today's per-fight racks, a reserve of three racks: a station every ~4 fights | 10.3 |
+| the jammer | 4 km reach, 24 energy a second, the 9/8 speed rule | 12.6 |
+| the heat and draw weapons | VIGIL +8 a shot to 192; CRESSET +12; ARBALEST 1.8 s to a full draw | 2.1, 9.6, 12.5 |
+| THRESHER, WARDEN, FOWLER rounds | 240, 240, 40 a rack | 10.3 |
+| MANTLE | +40 shield, 160 energy, 15 s | 8.3 |
+| fuel | the tanks, costs and odds of 12.2 | 12.2 |
+
+### 12.2 Fuel: two fuels, two tanks, and running out
+
+**Contract-to-be: implement now, balance later.** Every number proposed.
+It answers 10.4's Q-F1 and Q-F2: TWO tanks, and the outcomes below rather
+than a refusal.
+
+**JUMP FUEL** - spent on LANES (18.20):
+
+| | proposed |
+|---|---|
+| the cost | `LANE_FUEL` 10 units a lane, charged at the lane's entry |
+| the tank (`jtank`, a class field; derived into STAT) | WREN 30 (three lanes), KITE 30, CORSAIR 40, MASTIFF 40, PILGRIM 60, ATLAS 80, LANTERN 50, MAGPIE 50 |
+| the CROWNS upgrade | +10 a level (one lane), four levels (12.4): the owner's way out of the early stranding |
+| price | 5 CR a unit at a station that STOCKS it (50 a lane) |
+| in the state | `jfuel` (db) in the NAV block (NAV's tick spends it: in the CRC and the recordings) and the ship record |
+
+**Which stations stock jump fuel** - a generated property (`rrgal`, one
+draw a station at generation, so a seed always stocks the same):
+
+| danger tier | a station stocks jump fuel if its draw is under | about |
+|---|---|---|
+| 0-1 | 224 | 88% |
+| 2-3 | 176 | 69% |
+| 4-5 | 128 | 50% |
+| 6-7 | 80 | 31% |
+
+Adjustments: the START system's first station always stocks; a REFINERY
+(the ring prop) always stocks; a pirate-held station never (when factions
+act, Phase 4b). A system STOCKS when any of its stations does. Every station
+sells SUBSPACE fuel.
+
+**What the player sees**: the station's POI panel (17.12) gains `FUEL JUMP
++ SUB` or `FUEL SUB ONLY`; the lane gate's choosing form (18.19) shows the
+jump fuel after the lane and, for a destination whose stock is KNOWN, `NO
+JUMP FUEL THERE` in warning ink. A system's stock is known once visited, or
+when it is within the ship's galaxy scan reach (`sensor` + MASTHEAD, 11.4 -
+the first concrete thing `sensor` shows). The galaxy map marks known
+stocking systems when the map's scan phase lands.
+
+**STRANDED - the run ends.** Checked by NAV on ARRIVAL through a lane (a
+pure test, so a replay agrees): **jump fuel under `LANE_FUEL` AND no station
+in this system stocks jump fuel**. Credits do not enter it (a stocking
+station sells at any price the player can raise by selling cargo there; a
+player there cannot be stranded). The NOTE warns before it can happen: a
+lane that would leave the tank under one lane says `LAST LANE` at the gate.
+**RESULT**: a new end state **STRANDED** (slot state 6, beside KILLED 2,
+WON 3, ABANDONED 5), the line `STRANDED AT <NODE> - NO JUMP FUEL`; META pays
+it as a death (18.22's award).
+
+**SUBSPACE FUEL** - spent on in-system jumps (17.8):
+
+| | proposed |
+|---|---|
+| the cost | `(distance_su >> 11) + 1` units a jump, spent AS THE JUMP GOES (a share each jump step) |
+| the tank (`stank`, class; derived) | WREN 40, KITE 30, CORSAIR 40, MASTIFF 40, PILGRIM 60, ATLAS 80, LANTERN 60, MAGPIE 50 |
+| price | 2 CR a unit, every station |
+| in the state | `sfuel` (db) in the NAV block and the ship record |
+
+**A jump may START without enough to finish.** When the tank reaches 0 in
+the middle of a jump - or J is pressed on an empty tank - NAV ROLLS ONE
+OUTCOME with its own draw (NAV's generator in the NAV block: deterministic,
+in the recording, so a replay rolls the same):
+
+| system density (the system record: its stations, `CL_LOCAL` kinds STATION and GATE) | DRIFT | DISTRESS | GAS CLOUD |
+|---|---|---|---|
+| DENSE (3 or more) | 8 / 256 (3%) | 240 (94%) | 8 (3%) |
+| MIDDLING (2) | 20 (8%) | 228 (89%) | 8 (3%) |
+| SPARSE (0 or 1) | 48 (19%) | 200 (78%) | 8 (3%) |
+| + danger tier | DRIFT + 4 a tier (taken from DISTRESS) | | |
+
+- **DRIFT** - the jump dies where it is and the run ends: RESULT **ADRIFT**
+  (slot state 7), `LOST IN SUBSPACE - THE BEACON REACHED NO ONE`; paid as a
+  death. Decided by NAV's tick at the drop-out.
+- **DISTRESS** - most of the time. The jump ends where it is (NAV's
+  drop-out: `NM_AREA` in open space). A NOTE offers the BEACON (`OUT OF
+  FUEL - BEACON? ENTER`: the ACT key, already an input bit, so recorded).
+  Lit, NAV draws again: **a TANKER** (192/256 at tier 0, falling 12 a tier
+  to 108 at tier 7) or **a PIRATE**.
+  - **The TANKER** arrives after `TANKER_T` (10 s) as the area's ONE BIG
+    ITEM (16.1's rule): a station-like LOCAL OBJECT of a new POI kind
+    `TANKER` (9, `CL_LOCAL`, the `freighter` prop's model), `ARRIVE_HU`
+    ahead, `IA_DOCK`. Docking opens STN's STATION row with a one-line menu,
+    **REFUEL**, subspace fuel only at a **premium: 3x** (6 CR a unit). Short
+    of credits, it takes hold cargo at half value. It leaves when the
+    player does.
+  - **The PIRATE** is an interception at the beacon (18's spawn, the
+    node's tier, a raider row by default). Its debris field carries a POD
+    (H6) with cargo, and picking it up also puts **10-20 units** of subspace
+    fuel (a draw) straight into the TANK - fuel takes no hold cell (the
+    owner).
+  - Declining the beacon leaves the ship where it is, the offer standing.
+- **GAS CLOUD** - rare (3%): the tank fills completely and the jump goes on
+  to its destination. NOTE `THE CLOUD TAKES PITY - TANK FULL`.
+
+**What each needs from the engine**: NAV - the two tanks' spending, the
+roll, the drop-out, the beacon offer, the tanker's local object and the
+pirate's spawn, the STRANDED check (~0.5KB of NAV, predicted); `rrnav.py`
+first, normative, with a selfcheck of every outcome and its red arm; the
+system record's station stock bits (`rrgal`, one draw a station; GENVER
+bump); events: `EVT_FUEL` (2 bytes: the two tanks' new values, from a
+purchase at a station or the tanker, applied at a tick's end as
+`EVT_PSTAT`); the RESULT screen's two new states (SHL; the slot file's
+state values, 19.7); text: the NOTEs, the beacon prompt, the tanker's hail,
+the two RESULT lines (~250 bytes: flight NOTEs in the resident TEXT where
+they fit, the rest in the STATION topic); the POI kind `TANKER` (`rrnav`'s
+kind table and SPEC 17.1's).
+
+### 12.3 Upgrades belong; slots are swapped for a fee
+
+- **An UPGRADE** (a weapon's mod, 4.1; the shield's or the plant's, 11.2)
+  is BOUGHT at a station ONTO a fitted weapon or part and belongs to it
+  from then on, up to that thing's MAXIMUM: two stats, grade 3 each
+  (FOCUS 2). Buying a higher grade of a stat it has raises it; a third
+  stat cannot be added. It is not an item, is never carried in the hold
+  and is never moved to another weapon. Installing a bought upgrade is part
+  of its price.
+- **A LOOTED upgrade** is an ITEM - a KIT, in the hold - until it is
+  installed at a station (the install fee below), then permanent like a
+  bought one.
+- **A weapon (or part) UNFITTED keeps its upgrades**: in the hold it is an
+  UPGRADED INSTANCE - a hold cell whose item id names an entry of a small
+  ARMOURY table in the RUN block (eight entries of three bytes: the weapon
+  or part id and its two upgrade bytes - 24 bytes; item ids 240-247 are
+  those entries). Refitted, it brings them back. **Sold**, its price adds
+  half of what its upgrades cost.
+- **WEAPONS and UTILITIES occupy SLOTS** and are installed or swapped at a
+  station from what is in the hold, for **a smallish fee: 10% of the item's
+  value, at least 25 CR** (proposed; an upgraded instance's value counts
+  its upgrades). Installing a looted kit costs 10% of the kit's value.
+- Section 7's Q5 (mods swappable) is answered by this: they are not.
+
+### 12.4 What CROWNS could buy (candidates for the meta-store phase)
+
+Gathered from everything decided so far; every line a CANDIDATE:
+
+| candidate | from |
+|---|---|
+| unlock a class (seven of eight; their costs exist) | SPEC 19.1 |
+| a perk slot, and the perks to fill them | SHIPS-PLAN (the owner's direction) |
+| jump-fuel capacity +10 (one lane), four levels | 12.2 (the owner) |
+| a third utility slot (per class, or for all) | 12.0 (the owner) |
+| starter credits | SHIPS-PLAN Q1 (by background) |
+| a background (`bg_unlocked`) | SPEC 19.7 |
+| the starting weapon with an upgrade already on it | 3.4, 12.3 |
+| a starting utility in an empty slot (e.g. a MANTLE) | 8.1 |
+| subspace-fuel capacity | 12.2 |
+| a REPRIEVE at every run's start | 8.5 |
+| galaxy scan +1 at the start (as MASTHEAD) | 11.4 |
+| the WREN's own improvements (it stays the worst; less so) | SHIPS-PLAN 3.1 |
+
+### 12.5 One gauge: the draw, the heat, the drive
+
+**ARBALEST's pierce** grows with the draw **up to a limit**: `pierce = draw
+x 2`, at most **128** (a full 64-tick draw); its damage `6 + draw / 3`, at
+most 27 (10.1). Answers Q-W8.
+
+**The shared GAUGE** - one bar in the cockpit, the place of today's
+readout-row jump-charge field (13.3), showing ONE source at a time:
+
+| priority | source | value (0-255, the bar's length) | label | owned while |
+|---|---|---|---|---|
+| 1 | the drive SPOOLING (J pressed, 17.8) | the spool's progress | `JMP` | a spool runs |
+| 2 | the GAUGE WEAPON - ARBALEST's DRAW | draw x 4 | `DRW` | the key is held with a draw |
+| 2 | the GAUGE WEAPON - VIGIL's or CRESSET's HEAT | heat (to 192, 255 at the lock) | `HOT`, flashing while locked | heat above 0 |
+| 3 | the drive RECHARGING (`CHARGE_T` after a jump) | the charge's progress | `CHG` | it recharges |
+| - | nothing | empty | - | - |
+
+MANTLE's cooldown is NOT on the gauge: it has its lamp (8.2), and a
+shield boost waiting is not something to watch while aiming.
+
+**"We can force that with the weapons"**: **at most ONE GAUGE WEAPON is
+fitted** - VIGIL, CRESSET or ARBALEST; the PARTS screen refuses a second
+(`ONE HEAT WEAPON AT A TIME`). So priority 2 has one owner, and the gauge
+only ever arbitrates between that weapon and the drive.
+
+**The contract for the cockpit wave**: FRAME publishes **`RRSX_GAUGE`**
+(db the source: 0 none, 1 `JMP`, 2 `DRW`, 3 `HOT`, 4 `HOT` locked, 5
+`CHG`) and **`RRSX_GVAL`** (db 0-255), `RRSX_SIZE` 21 -> 23. VID draws the
+bar where the jump-charge field is and redraws on a change of source or of
+the value's pixel (its round-robin, 13.3). The heat value is the block's
+`pheat` for the gauge weapon's mount; the spool and charge are NAV's.
+Cost: a few compares in FRAME; the bar a gauge's redraw (5,000-7,000
+cycles, 13.3) when it moves.
+
+### 12.6 The jammer at 4 km
+
+PORTCULLIS reaches **8,000 hu (4 km)** - twice the ~2 km at which a
+LURCHER locks and a FLINT bites (3 km was 1.5 times it), so a long weapon
+has time to work.
+The runner's rule (10.2) stands: **it turns when it is not more than 9/8 of
+your speed, else it runs for the edge**.
+
+**BOT, NOT A PERSON** - eight seeds, the raider at tiers 0, 2 and 4 (wins /
+escapes, mean length; the stock fits of 9.3):
+
+| ship | no jammer | 3 km (10.2) | **4 km** |
+|---|---|---|---|
+| KITE | escapes, 52-73 s | 8 wins, 57-86 s (turns) | 8 wins, 57-86 s (turns) |
+| LANTERN | escapes, 56-79 s | 8 wins, 62-92 s (turns) | 8 wins, 62-92 s (turns) |
+| CORSAIR | escapes, 48-69 s | escapes, 102-123 s | escapes (one fight still going at t4), **130-152 s: +82 s** |
+| MAGPIE | escapes, 59-84 s | 100-125 s | **120-146 s: +61 s** |
+| WREN | escapes, 65-95 s | 98-128 s | **115-144 s: +49 s** |
+| PILGRIM | escapes, 56-78 s | 86-107 s | **100-122 s: +44 s** |
+| MASTIFF | 4-7 escape, 100-135 s | 120-147 s | 127-151 s: +16-27 s |
+| ATLAS | 3 wins at t0, else escapes, 30-41 s | 42-60 s | 47-69 s: +17-28 s |
+| CORSAIR with LONGSHANKS | t0 8, t4 0 | 8 wins at every tier | 8 wins at every tier (39-64 s) |
+| PILGRIM with LONGSHANKS | - | 8 wins at every tier | 8 wins at every tier (43-63 s) |
+
+The time a ship buys is set by how close its speed is to the runner's: the
+CORSAIR, at 3,100 against 3,600, opens the gap slowest and gains most; the
+ATLAS and MASTIFF, slowest, gain least. The bot's LONGSHANKS kills before
+the reach matters at either reach (its kills come in 39-64 s), so the bot
+cannot show what the extra kilometre gives a person whose lance misses -
+that is the play test. **9/8 still fits**: the classes just under it (the
+CORSAIR, the MAGPIE) are exactly the ones a 4 km reach holds longest, so
+the rule and the reach work together. Missiles in the extra time were not
+run (the bot launches only on a lock in a 7-degree cone, which the slow
+hulls never hold); the arithmetic: a LURCHER reaches 2 km and flies 24 hu a
+tick against a raider's 14, so one launched inside the reach catches it
+within ~6 s.
+
+### 12.7 Weight: only cargo
+
+The owner: *"No, lets keep weight simple - just cargo."* So **only items IN
+THE HOLD weigh anything** (`rrship.hold_mass`, 19.4): ore, crates, and a
+weapon, part or utility carried there as an item. A FITTED weapon, part or
+utility weighs nothing; ammunition reserves weigh nothing; fuel weighs
+nothing. The derivation's load (19.3) is `f = (mass << 8) / (mass + (cargo
+>> LOAD_SH))` with `mass` the CLASS's alone - step 2's "each part's mass
+added to the hull's" is DROPPED. This closes Q-U4: the PANNIER's own mass
+and the reserves' mass are gone, and with them the finding that a heavier
+part made a ship less slowed by cargo. The load's floor `F_MIN` (half
+speed) stays as it is.
+
+### 12.8 The waves, and what is still open
+
+| wave | delivers (changes in bold) |
+|---|---|
+| A0 | the STATE re-layout; the contract: eighteen weapons, utilities, racks and reserves, **the upgrade-belongs model and the ARMOURY table, the swap fee, the gauge (`RRSX_GAUGE`), both tanks' fields, the two end states** |
+| A1-A3, A3u | as 10.6 and 11.8; **ARBALEST's pierce cap; the one-gauge-weapon rule** |
+| A4 | the PARTS screen: upgrades bought onto weapons and parts, **kits installed, swaps for the fee, the ARMOURY**; REARM |
+| **F1** (before shops) | **the two TANKS, their costs, buying both at stations, the stocking rule in `rrgal` (GENVER), the POI panel's and the gate's fuel lines, STRANDED** - and, until F2, an empty subspace tank refuses a jump except to a station in the same system (the soft-lock guard) |
+| **F2** (after shops) | **the subspace ROLL: DRIFT and ADRIFT, DISTRESS with the beacon, the TANKER (a `TANKER` local object, STN's REFUEL row in space), the PIRATE and its fuel drop (needs pods, H6), the GAS CLOUD** |
+| the cockpit wave | **the shared gauge in the jump-charge field's place** |
+| A5, A6 | as 10.6 |
+| the meta-store phase | **12.4's candidates**, with jump-fuel capacity first (the stranding's way out) |
+
+**Before shops**: A0-A4 and F1. F2 can follow.
+
+**Answered and closed by this round**: Q-W7 (MASTIFF's bonus is the
+owner's play test, unchanged), Q-U4 (weight), Q-U5 (a third slot: a CROWNS
+candidate), Q5 (upgrades belong; slots swap for a fee), Q-F1 and Q-F2
+(two tanks; running out as 12.2), Q-W8 (pierce to a limit), Q-W9 (4 km;
+9/8 stands).
+
+**Still open:**
+
+- **Q8** the rest of the first, cut-off weapon list.
+- **Q-U6** GLEANER not sold until salvage lands.
+- **Q-U9** THISTLE and TUSK as utilities (recommended, 11.5).
+- **Q-U10** the aim cap (the owner's play test, 12.1).
+- **Q-U11** the scan's two tiers either side of 8 km (11.3).
+- **Q-F3** the stocking odds by tier and the always-stocks rules (12.2).
+- **Q-F4** the subspace roll's odds, the tanker's 3x premium and its
+  cargo-for-fuel trade, the pirate's 10-20 units (12.2).
+- **Q-F5** the interim rule until F2: an empty subspace tank may still jump
+  to a station in the same system.
+- **Q-G1** the gauge's priority (the drive's spool over the weapon) and
+  MANTLE kept off it (12.5).
+- **Q-S1** the swap fee: 10% of the value, at least 25 CR (12.3).
