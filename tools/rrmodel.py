@@ -73,7 +73,8 @@ The binary level layout (little-endian, offsets from the level record)
     +0  db nverts, nfaces, nhulls, nplanes
     +4  db ext_x, ext_y, ext_z       max |coordinate| per axis (multiples needed)
     +7  db radius                    ceil(max |v|), lattice units
-    +8  db 0                         (reserved)
+    +8  db npairs                    mirror pairs: vertices 0..2*npairs-1 are
+                                     (x,y,z),(-x,y,z) pairs (mirror_pairs)
     +9  db cext                      max |component| of every cn and plane normal
     +10 nverts x (db x, y, z)        engine space, signed
         nplanes x (db x, y, z)       plane normals
@@ -447,9 +448,40 @@ def compile_level(src, lvname, path):
     if len(edges) > MAX_EDGES:
         raise ModelError("%s: level %s has %d edges (at most %d)" % (path, lvname, len(edges), MAX_EDGES))
     cext = max(abs(c) for v in [f["cn"] for f in faces] + list(planes) for c in v)
-    return dict(name=lvname, names=names, verts=verts, faces=faces, hulls=hulls,
-                planes=planes, order=order, ext=ext, radius=radius, nedges=len(edges), cext=cext,
-                edges=elist)
+    return mirror_pairs(dict(name=lvname, names=names, verts=verts, faces=faces, hulls=hulls,
+                             planes=planes, order=order, ext=ext, radius=radius,
+                             nedges=len(edges), cext=cext, edges=elist))
+
+
+def mirror_pairs(L):
+    """The vertices renumbered: the MIRROR PAIRS first - (x, y, z) followed
+    by (-x, y, z), x != 0 - then the rest in their order; npairs (header byte
+    8) counts the pairs. A pair shares its y and z lattice steps, so R3D's
+    vertex loop sums their y and z multiples once (r3_xform, REGULUS-SPEC
+    11.3). Only the NUMBERING moves: every face keeps its corners in their
+    order from the same first one, every hull and edge its vertices, so
+    nothing drawn can tell."""
+    V = L["verts"]
+    used, pairs = set(), []
+    for i, v in enumerate(V):
+        if i in used or v[0] == 0:
+            continue
+        for j in range(i + 1, len(V)):
+            if j not in used and V[j] == (-v[0], v[1], v[2]):
+                used |= {i, j}
+                pairs.append((i, j))
+                break
+    new = [i for pr in pairs for i in pr] + [i for i in range(len(V)) if i not in used]
+    rn = {o: n for n, o in enumerate(new)}
+    L["verts"] = [V[o] for o in new]
+    L["names"] = [L["names"][o] for o in new]
+    for f in L["faces"]:
+        f["idx"] = [rn[i] for i in f["idx"]]
+    for h in L["hulls"]:
+        h["verts"] = sorted(rn[i] for i in h["verts"])
+    L["edges"] = [(rn[a], rn[b]) for a, b in L["edges"]]
+    L["npairs"] = len(pairs)
+    return L
 
 
 # ---------------------------------------------------------------- hull order
@@ -720,7 +752,7 @@ def compile_file(path, proof=True):
 def level_bytes(L):
     b = bytearray()
     b += bytes([len(L["verts"]), len(L["faces"]), len(L["hulls"]), len(L["planes"])])
-    b += bytes(L["ext"]) + bytes([L["radius"], 0, L["cext"]])
+    b += bytes(L["ext"]) + bytes([L["radius"], L.get("npairs", 0), L["cext"]])
     for v in L["verts"]:
         b += bytes(c & 255 for c in v)
     for p in L["planes"]:

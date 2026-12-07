@@ -1040,7 +1040,8 @@ r3_xform:
     mov [r3_cyf], ax
     sar dx, cl
     add dx, [r3_h2]
-    mov [.cyi - 2], dx
+    mov [.py1 - 2], dx              ; cyi, the vertex loops' immediate
+    mov [.py2 - 2], dx
     call r3_turn                    ; THE EYE LINE (11.3.4): r3_tb = B turned
     ; --- scale the basis: sx[i] = hi16(B[i].x, Px), sy[i] = hi16(B[i].y, Py)
     ; (1/256 px a lattice step) and their multiples; zt[i] = B[i].z >> 4
@@ -1088,11 +1089,17 @@ r3_xform:
     ;   vx' = cx16 + 8w + 8 + (X SAR 4)      (rrrender vx16 + the view's
     ;                                         centre and the pixel rounding)
     ;   row = (cy16 SAR 4) + h/2 + high byte of (((cy16 & 15) << 4) + 128 + Y)
-    mov bp, [r3_w8]
-    add bp, 8
-    add bp, [r3_cx16]               ; BP = cx'
+    ; The MIRROR PAIRS first (tools/rrmodel.py mirror_pairs: header byte 8
+    ; of them, a vertex and then its x -> -x): their y and z multiples are
+    ; one sum, BP (x) and DX (y), and each adds its own x multiple - the
+    ; same 16-bit sums in another order. cx' and cyi are immediates there.
+    mov ax, [r3_w8]
+    add ax, 8
+    add ax, [r3_cx16]
+    mov [.pc1 - 2], ax              ; cx'
+    mov [.pc2 - 2], ax
     mov bx, [r3_lv]
-    mov ch, [bx]                    ; CH = vertices, CL = 4
+    mov ch, [bx + 8]                ; CH = pairs, CL = 4
 ..@r3_xcl:                          ; (3 for a LARGE object: its x in 1/128)
     mov cl, 4
     lea si, [bx + R3_LVHDR]
@@ -1101,6 +1108,54 @@ r3_xform:
     push ds
     pop es
     xor bh, bh
+    or ch, ch
+    jz .vs
+.pv:
+    mov bl, [si + 1]
+    mov bp, [r3_mx1 + bx]
+    mov dx, [r3_my1 + bx]
+    mov bl, [si + 2]
+    add bp, [r3_mx2 + bx]
+    add dx, [r3_my2 + bx]
+    mov bl, [si]
+    mov ax, [r3_mx0 + bx]
+    add ax, bp
+    sar ax, cl
+    add ax, strict word 0           ; cx', PATCHED
+.pc1:
+    stosw                           ; V_X16
+    mov ax, [r3_my0 + bx]
+    add ax, dx
+    mov al, ah                      ; (cyf is in my0)
+    cbw
+    add ax, strict word 0           ; cyi, PATCHED
+.py1:
+    stosw                           ; V_ROW
+    mov bl, [si + 3]                ; ...the mirror image
+    mov ax, [r3_mx0 + bx]
+    add ax, bp
+    sar ax, cl
+    add ax, strict word 0
+.pc2:
+    stosw
+    mov ax, [r3_my0 + bx]
+    add ax, dx
+    mov al, ah
+    cbw
+    add ax, strict word 0
+.py2:
+    stosw
+    add si, 6
+    dec ch
+    jnz .pv
+.vs:
+    mov bx, [r3_lv]                 ; the rest, one at a time
+    mov ch, [bx]
+    sub ch, [bx + 8]
+    sub ch, [bx + 8]
+    jz .vd
+    xor bh, bh
+    mov bp, [.pc1 - 2]              ; BP = cx'
 .v:
     mov bl, [si]
     mov ax, [r3_mx0 + bx]
@@ -1117,11 +1172,11 @@ r3_xform:
     stosw                           ; V_X16
     mov al, dh                      ; (cyf is in my0)
     cbw
-    add ax, strict word 0           ; cyi, PATCHED
-.cyi:
+    add ax, [.py1 - 2]              ; cyi
     stosw                           ; V_ROW
     dec ch
     jnz .v
+.vd:
     ; --- the vertices' box: vx' and rows, min and max
     mov [r3_pln], si                ; (the planes follow the vertices)
 .vbb:                               ; (r3_pxf's, [r3_pln] set)
