@@ -570,26 +570,13 @@ sh_line:
     cmp ah, [bx + SHC_C + si]
     jne .ext
 .ma:                                ; (15.9.7) A RUN OF SEVERAL COLOURS
-    mov si, cx                      ; (sh_mrun) when every cell of this one
-    sub si, dx                      ; sh_mok's, it is fewer than its most, and
-    xchg ax, si                     ; the next cell is a changed one of another
-    cmp al, [sh_mrmx]               ; attribute sh_mok's: the stretch goes on.
-    xchg ax, si                     ; (Not one attribute alone: sh_run0 is the
-    jae .run                        ; cheaper there, measured - 15.9.7)
-    mov si, cx
-.m2:
-    dec si
-    call sh_mok
-    jnc .run
-    cmp si, dx
-    ja .m2
-    mov si, cx
-    cmp cl, [sh_ln]
-    jae .run
-    mov ah, [sh_la + si]
-    cmp ah, al
-    je .run                         ; (an unchanged cell ended it)
-    cmp byte [sh_lall], 0
+    cmp cl, [sh_ln]                 ; (sh_mrun) when the next cell is a
+    jae .run                        ; changed one of another attribute that
+    mov si, cx                      ; sh_mok takes, and so is every cell of
+    mov ah, [sh_la + si]            ; this run, fewer than its most: the
+    cmp ah, al                      ; stretch goes on. (Not one attribute
+    je .run                         ; alone: sh_run0 is the cheaper there,
+    cmp byte [sh_lall], 0           ; measured - 15.9.7)
     jne .m1
     cmp ah, [bx + SHC_A + si]
     jne .m1
@@ -597,14 +584,25 @@ sh_line:
     mov ah, [sh_lc + si]
     cmp ah, [bx + SHC_C + si]
     pop ax
-    je .run
+    je .run                         ; (an unchanged cell ended it)
 .m1:
     push ax
     mov al, ah
     call sh_mok
     pop ax
-    jc .mx
-    jmp short .run
+    jnc .run
+    sub si, dx
+    xchg ax, si
+    cmp al, [sh_mrmx]
+    xchg ax, si
+    jae .run
+    mov si, cx
+.m2:
+    dec si
+    call sh_mok
+    jnc .run
+    cmp si, dx
+    ja .m2
 .mx:                                ; SEVERAL attributes: every changed cell
     inc cx                          ; sh_mok takes, up to [sh_mrmx]
     cmp cl, [sh_ln]
