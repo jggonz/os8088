@@ -792,7 +792,7 @@ PROP_FIRST = 16
 PROP_IDS = {16: "rock1", 17: "lanegate", 18: "beacon", 19: "rock2", 20: "rock3",
             21: "wreck", 22: "hub", 23: "spindle", 24: "refinery", 25: "bastion",
             26: "freighter", 27: "lancer", 28: "corvette", 29: "pod",
-            # THE SHIPS (REGULUS-SPEC 11.6.1, RR_ABI 54): the hulls of
+            # THE SHIPS (REGULUS-SPEC 11.6.1, RR_ABI 58): the hulls of
             # apps/regulus/models/ships/ (REGULUS-SHIPS-ART), ids 30 up -
             # the player classes' own hulls, then the three enemy-only ones
             30: "wren", 31: "pilgrim", 32: "atlas", 33: "lantern", 34: "magpie",

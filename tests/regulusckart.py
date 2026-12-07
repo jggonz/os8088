@@ -23,11 +23,20 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
      off - the metal under it back, pixel for pixel what was there before.
   6. THE STRIP: credits 12,450 and 12,500,000 ("CR 12.5M"), the hold's
      cells, as VID's caches read them.
+  7. THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2, RR_ABI 50), every ship:
+     FLT's FRAME writes FULL tanks of the class's planned capacity
+     (RRSX_JFUEL = RRSX_JCAP = rrship.jcap_lanes, RRSX_SFUEL 255, no LOW
+     state), and the card inside the JMP pips' cells and the SUB bar is
+     rrpanel's picture of them - that many filled pips, none past the
+     capacity, a full bar.
 
 `RRCK_BREAK=1` writes one byte of the art buffer wrong before step 1's
-compare on the first ship (the red arm).
+compare on the first ship (the red arm); `RRCK_BREAK=fuel` writes one less
+lane into FLT's capacity table for every ship (step 7's: the cells and the
+card both go red).
 """
 import os
+import re
 import struct
 import sys
 
@@ -40,6 +49,7 @@ import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import rrpanel as RP                                        # noqa: E402
 import rrprobe                                              # noqa: E402
+import rrship                                               # noqa: E402
 from os88fixture import need                                # noqa: E402
 from reguluscockpit import lst_var, frame_end               # noqa: E402
 
@@ -108,6 +118,60 @@ def covered(adapter, inst, labels):
     return cov
 
 
+def lst_label(path, name):
+    """A label's offset in a module's listing (`name:` on its line)."""
+    for ln in open(os88build.at(path), errors="replace"):
+        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]+\s+%s:" % re.escape(name), ln)
+        if mm:
+            return int(mm.group(1), 16)
+    raise KeyError(name)
+
+
+def fuel(m, p, tag, adapter, ship, inst, c, pages):
+    """7. THE FUEL INSTRUMENTS: the cells FLT wrote, then the card."""
+    k = RP.SHIPS.index(ship)
+    cap = rrship.jcap_lanes(k)
+    if os.environ.get("RRCK_BREAK") == "fuel":
+        flt = p.block()["slots"]["W1"][0]
+        at = (flt << 4) + lst_label("build/rrflt.lst", "fl_jcap") + k
+        m.write(at, bytes([cap - 1]))
+        p.wait_ticks(20)
+    sc = p.block()["segs"]["SCENE"]
+    jf, jc, sf, ff = m.read((sc << 4) + K["RRSX"] + K["RRSX_JFUEL"], 4)
+    check((jf, jc, sf, ff) == (cap, cap, 255, 0),
+          "%s %s: RRSX's fuel cells %r (want FULL: %d lanes of %d, subspace 255, no LOW)"
+          % (tag, ship, (jf, jc, sf, ff), cap, cap))
+    want = [i for i in inst if (i["type"] in (RP.IT_TEXT, RP.IT_STEXT) and i["src"] == RP.TS_JUMP)
+            or (i["type"] == RP.IT_HBAR and i["src"] == RP.SRC["subspace"])]
+    assert len(want) == 2
+    s = dict(RP.SAMPLE, jump=(cap, cap), subspace=(255, 255))
+    if adapter == "p16":
+        lr = RP.logical_rows(c)
+        RP.instrument_values(adapter, want, s, lr, RP.font())
+        host = RP.planes_of(lr)
+    else:
+        host = RP.card_rows(adapter, c)
+        RP.instrument_values(adapter, want, s, host, RP.font())
+    base = covered(adapter, [], [])         # (the view and the portraits: not these)
+    cov = [c_ - b_ for c_, b_ in zip(covered(adapter, want, []), base)]
+    m.pause()
+    try:
+        for pg in (pages if adapter == "p16" else range(len(pages))):
+            gotc = card_rows(m, adapter, pg)
+            if adapter == "p16":
+                bad = sum(1 for p_ in range(4) for y in range(200) for x in cov[y]
+                          if gotc[p_][y][x] != host[p_][y][x])
+            else:
+                bad = sum(1 for y in range(len(host)) for x in cov[y] if gotc[y][x] != host[y][x])
+            check(bad == 0, "%s %s: page %d: %d card bytes of the JMP pips and the SUB bar differ "
+                  "from rrpanel's picture of %d of %d lanes and a full tank" % (tag, ship, pg, bad,
+                                                                             cap, cap))
+    finally:
+        m.run()
+    print("regulusckart: %s %s: the fuel - %d pips of %d, the SUB bar full" % (tag, ship, cap, cap),
+          flush=True)
+
+
 def one(tag, machine, adapter, vidlst, fmt, pages):
     with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True, verbose=False) as ui:
         m = ui.m
@@ -134,7 +198,7 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
             models = p.block()["segs"]["MODELS"]
             want = open(os88build.at("build/rrgen/rrck-%s-%s.bin" % (adapter, ship)), "rb").read()
             m.pause()
-            if first and os.environ.get("RRCK_BREAK"):
+            if first and os.environ.get("RRCK_BREAK", "") not in ("", "fuel"):
                 bb = m.read((models << 4) + K["RR_ARTB_OFF"] + 40, 1)[0]
                 m.write((models << 4) + K["RR_ARTB_OFF"] + 40, bytes([bb ^ 1]))
             key = m.read((models << 4) + K["RR_ARTB_OFF"], 1)[0]
@@ -164,6 +228,7 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
                           "rrpanel's picture" % (tag, ship, pg, bad))
             finally:
                 m.run()
+            fuel(m, p, tag, adapter, ship, inst, c, pages)
             if SHOTS:
                 os.makedirs(SHOTS, exist_ok=True)
                 fw, fh, fd = m.fbuf(None)

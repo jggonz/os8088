@@ -337,6 +337,7 @@ sh_title:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
+    call sh_vfree                   ; (a run that never flew: no view held)
     mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
@@ -1659,9 +1660,9 @@ sh_flight:
                                     ; armed again at every flying mode's
                                     ; entry until it is made (a map opened
                                     ; in the first frames does not lose it)
-    mov byte [sh_rsx], 0
-    mov byte [sh_rsq], SH_RSWAIT + 1
-    mov si, sh_s_rsave
+    mov byte [sh_rsx], 0            ; (this frame's: the view is held -
+    mov byte [sh_rsq], 1            ; RRDF_VHOLD - so the write's pause is
+    mov si, sh_s_rsave              ; LOADING's, not the world's: 19.7)
     call sh_nhold
 .nn:
     mov es, [rr_ctx + RRC_SCENE]
@@ -1874,6 +1875,7 @@ sh_runtk:
     mov al, RRRQ_NEW
 .sg:
     RR_SVC RRSV_RUN
+    call sh_vfree                   ; (the view shown again: 19.7)
     call sh_rsmsg
     call sh_nhold                   ; (its answer holds the line too)
     cmp byte [sh_rsx], 0
@@ -2029,6 +2031,7 @@ sh_f_rrhead:
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
 sh_rrun:
     mov byte [sh_rnq], 0            ; (END writes the slot whatever it held)
+    call sh_vfree
     call sh_mload                   ; META as the slot holds it
     mov es, [rr_ctx + RRC_STATE]
     call sh_ship                    ; the ship as it ended, into the block
@@ -2501,7 +2504,11 @@ sh_newrun:
     call sh_scen0
     mov byte [es:RRST_SCEN + RRSN_PLAYER], 0    ; the starter: the only class
     mov byte [sh_rnq], 1            ; a new pilot flies (19.1; H5's ship select
-    mov ax, [sh_rseed]              ; chooses), and the slot's save owed
+    push es                         ; chooses), and the slot's save owed -
+    mov es, [rr_ctx + RRC_SDS]      ; made in the system's FIRST frame, the
+    or byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_VHOLD    ; view held under
+    pop es                          ; LOADING... till then (19.7)
+    mov ax, [sh_rseed]
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
@@ -2558,6 +2565,7 @@ sh_dec:
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
     mov byte [sh_rnq], 0
+    call sh_vfree
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
     jc .x
@@ -2592,6 +2600,18 @@ sh_rungo:
     RR_SVC RRSV_MODREQ
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
+
+; sh_vfree - RRDF_VHOLD off: NEW RUN's first save is written (or owed no
+; more), and the spine runs the renderer and VID again (19.7). Keeps every
+; register and the flags
+sh_vfree:
+    pushf
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    and byte [es:RR_DBG_OFF + RRDB_FLAGS], ~RRDF_VHOLD & 0FFh
+    pop es
+    popf
+    ret
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end

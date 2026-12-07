@@ -4949,6 +4949,8 @@ def emit(outdir):
     if LAYOUT == 22:
         players = [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]
         L.append('%define FS_PNAMES ' + ', '.join("'%-7s'" % n for n in rrship.CLASS_NAMES))
+        L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jcap_lanes(k))   # RRSX_JCAP
+                                                 for k in range(rrship.CLASS_N)))   # (13.3.2)
     else:
         players = [SHIPS[nm] for nm in HOST_SHIPS]
     for i, d in enumerate(players):

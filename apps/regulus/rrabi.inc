@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 54          ; the spine refuses a module built with another
+RR_ABI          equ 58          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -180,8 +180,16 @@ RR_ABI          equ 54          ; the spine refuses a module built with another
                                 ; and the RUN block's ARMOURY, the saved part
                                 ; 260; REGULUS.SAV v4 (built as 46,
                                 ; renumbered at the merge onto 49)
-                                ; 54: THE SHIP HULLS (built as 47, renumbered at
-                                ; the merge onto 53) (REGULUS-SPEC 11.6.1,
+                                ; 54: THE FUEL INSTRUMENTS (REGULUS-SPEC
+                                ; 13.3.2, the weapons plan 12.2) - RRSX_JFUEL,
+                                ; RRSX_JCAP, RRSX_SFUEL, RRSX_FUELF, RRFU_*
+                                ; (RRSX_SIZE 36: RRSA 596 -> 608); RRSX_LNAME (the place's
+                                ; name, out of the enemy's words); RRDF_VHOLD
+                                ; (NEW RUN's first save under LOADING, 13.2.1)
+                                ; (built as 50, renumbered at the merge onto 53)
+                                ; (55-57 other waves')
+                                ; 58: THE SHIP HULLS (built as 47, renumbered at
+                                ; the merge onto 54) (REGULUS-SPEC 11.6.1,
                                 ; 19.9): prop ids 30-37 in the PROPS part,
                                 ; RRP_KB 15, RRP_OFF 17408 (the TEXT 7KB:
                                 ; RR_TEXT_MAX, NVP_SAVE 7168) and
@@ -661,10 +669,10 @@ RRMDL_COUNT     equ 4
 ; grew 16 -> 28KB for it). R3D copies the blob a packet names into its GUEST
 ; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
 RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
-RRP_SHIP0       equ 30          ; (RR_ABI 54) the SHIP HULLS' first id
+RRP_SHIP0       equ 30          ; (RR_ABI 58) the SHIP HULLS' first id
 RRP_NSHIP       equ 8           ; ...wren pilgrim atlas lantern magpie cutter
                                 ; picket frigate (rrmodel.PROP_IDS, 11.6.1)
-RRP_OFF         equ 17408       ; (16384 until RR_ABI 54) MODELS: the part's first byte
+RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
 RRP_KB          equ 15          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
@@ -735,11 +743,11 @@ RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
 RRSIF_LOCAL     equ 4           ; with NOTGT (RR_ABI 19): RANGE and POS are the
                                 ;   area's LOCAL OBJECT's (a station), true
                                 ;   range - FLT writes it; NAV leaves them be
-RRSI_LNAME      equ RRSI_ESHIELD    ; 8 cells under RRSIF_LOCAL (RR_ABI 22):
-                                ;   the local object's NAME, space-padded, in
-                                ;   the enemy's shield and hull words (zero
-                                ;   with no enemy) - NAV writes it, VID's TGT
-                                ;   well shows it (13.5.1)
+                                ; (RRSI_LNAME, the local object's NAME, was
+                                ;   the enemy's shield and hull words until
+                                ;   RR_ABI 50: with an enemy in contact beside
+                                ;   a station FLT's words read as the strip's
+                                ;   place. It is RRSX_LNAME now)
 RRSIF_FIELD     equ 8           ; with NOTGT, no LOCAL (RR_ABI 22): RANGE and
                                 ;   POS are thing 0's, a debris FIELD (RRSA's
                                 ;   TK_FIELD) - the contact rule's third
@@ -801,7 +809,29 @@ RRSX_GAUGE      equ 22          ; db THE SHARED GAUGE's source (RR_ABI 45,
                                 ;    a SYSTEM's rows, puts the drive's over it
                                 ;    by priority
 RRSX_GVAL       equ 23          ; db its value, 0..255: the bar's length
-RRSX_SIZE       equ 24
+RRSX_JFUEL      equ 24          ; db THE FUEL INSTRUMENTS (RR_ABI 50,
+                                ;    REGULUS-SPEC 13.3.2): JUMP fuel held, in
+                                ;    LANES (whole lanes the tank can pay for:
+                                ;    the cockpit's filled pips)
+RRSX_JCAP       equ 25          ;    db the jump tank's CAPACITY in lanes (the
+                                ;    pips drawn, filled or empty; 0 none)
+RRSX_SFUEL      equ 26          ;    db SUBSPACE fuel, 0..255 of the tank (the
+                                ;    SUB bar's length)
+RRSX_FUELF      equ 27          ;    db RRFU_*: the LOW states, RESERVED (the
+                                ;    fuel wave F1 sets them; nothing draws them)
+                                ; FLT's FRAME writes all four as FULL tanks of
+                                ; the class's planned capacity (rrship JTANK);
+                                ; NAV's FRAME, after it, will put the real
+                                ; tanks over them (the fuel wave F1)
+RRSX_LNAME      equ 28          ; 8 cells under RRSIF_LOCAL (RR_ABI 22; its
+                                ;    own bytes since RR_ABI 50): the local
+                                ;    object's NAME, space-padded - NAV writes
+                                ;    it, VID's TGT well and the strip's
+                                ;    SYSTEM - PLACE show it (13.5.1, 13.2)
+RRSX_SIZE       equ 36
+RRFU_JLOW       equ 1           ; jump fuel for one lane or none: the next
+                                ;   lane is the LAST (12.2's `LAST LANE`)
+RRFU_SLOW       equ 2           ; subspace fuel short of the SELECTED jump
 RRGA_NONE       equ 0           ; the gauge's sources (the weapons plan 12.5),
 RRGA_JMP        equ 1           ;   by priority: 1 the drive SPOOLING (NAV),
 RRGA_DRW        equ 2           ;   2 the gauge weapon's DRAW (FLT, the
@@ -832,7 +862,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (596)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (608)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:
@@ -1375,6 +1405,13 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
+RRDF_VHOLD      equ 128         ; NEW RUN's FIRST SAVE is owed (RR_ABI 50,
+                                ;   REGULUS-SPEC 19.7): SHL sets it with the
+                                ;   run's request and clears it once the save
+                                ;   is written; while it stands the spine runs
+                                ;   no W2 and no V verb of a frame (the view
+                                ;   held, LOADING... on it), so the write's
+                                ;   pause is LOADING's, before the world shows
 RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the

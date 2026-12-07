@@ -5,7 +5,7 @@
 the guest's simulation, `RR_SIMVER` 23, `RR_ABI` 38) is built - EIGHT
 classes now, LANTERN and MAGPIE in (the owner), and a reserved armour
 PIERCE in the weapon record. The eight hulls are WIRED (`RR_SIMVER` 26,
-`RR_ABI` 54, SPEC 11.6.1 and 19.9.1): PROPS ids 30-37, the five classes
+`RR_ABI` 58, SPEC 11.6.1 and 19.9.1): PROPS ids 30-37, the five classes
 fly their own, and CUTTER, PICKET and FRIGATE are enemies promoted from
 an encounter's fighter and gunship by faction and tier.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
 H0 moves the reference to `RR_SIMVER` 22 (section 6). The whole-game plan is
@@ -381,7 +381,7 @@ section 6.3 has every story's status in one table.
   offer opens the station screen too. Closes *Owed*'s "the dock's launch".
 - [ ] **H-S27 The hulls and the six outlines.** Authored and proved
   (REGULUS-SHIPS-ART, merged 2026-12-07); **the hulls WIRED** (2026-12-07,
-  `RR_SIMVER` 26, `RR_ABI` 54: PROPS ids 30-37, SPEC 11.6.1; the classes'
+  `RR_SIMVER` 26, `RR_ABI` 58: PROPS ids 30-37, SPEC 11.6.1; the classes'
   `model` bytes; the three enemy hulls as enemy rows 3-5, SPEC 19.9.1;
   per-model frame costs measured on MartyPC, three adapters). Left: STN's
   outline table (H4). WREN, PILGRIM and ATLAS get

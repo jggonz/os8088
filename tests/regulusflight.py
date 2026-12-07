@@ -507,7 +507,7 @@ def system(m, p, tag):
 # first tick (fl_link), so the reference applies it after one tick
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 25, 5), (5, 5, 26, 7), (6, 1, 28, 1), (7, 4, 31, 2))
+           (4, 3, 27, 5), (5, 5, 26, 7), (6, 1, 28, 1), (7, 4, 31, 2))
 # THE PROMOTION (3c, RR_SIMVER 26): (class, the record's ship, faction,
 # tier, the class FLT must spawn) - every ENEMY_UP row at its threshold, one
 # a tier under it and one of a faction with no row

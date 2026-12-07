@@ -68,7 +68,7 @@ import rrship as R                                          # noqa: E402
 import rrsim as RS                                          # noqa: E402
 import rrtitle as TT                                        # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_16             # noqa: E402
+from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16    # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP,  # noqa: E402
                                UC_X86_REG_BX, UC_X86_REG_CS, UC_X86_REG_CX,
                                UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_DX,
@@ -850,7 +850,10 @@ def main():
     i = spimg.index(b"\x59\xC3", SS["rr_sfence"])            # pop cx, ret: CX kept
     red = bytearray(spimg)
     red[i] = 0x90
-    rb = spine_load(bytes(red), SS)
+    try:                                # (the unbalanced RET lands in the
+        rb = spine_load(bytes(red), SS)  # package header: its bytes run as
+    except UcError as e:                # code and may fault - the load broke
+        rb = ["the emulated load faulted: %s" % e]  # either way)
     check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
           "load", "the load's walk over the nine slots is not tested - the row cannot fail")
     i = spimg.index(b"\x81\xC5\x00\x02", SS["od_write_at"])  # add bp, 512 (the end)

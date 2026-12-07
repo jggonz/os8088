@@ -440,6 +440,8 @@ class Cockpit(object):
         self.i_rng = next(n for n, i in enumerate(inst)
                           if i["type"] in txt and i["src"] == RP.TS_RANGE)
         self.i_scan = next(n for n, i in enumerate(inst) if i["type"] == RP.IT_SCAN)
+        self.i_sys = next(n for n, i in enumerate(inst)
+                          if i["type"] in txt and i["src"] == RP.TS_SYS)
         self.sets = [lst_imm(vidlst, "vid_ic")] + (
             [lst_imm(vidlst, "vid_ic2")] if npg > 1 else [])
         self.m, self.p = m, p
@@ -463,6 +465,7 @@ class Cockpit(object):
                 pages.append(dict(
                     name=c(self.i_name, RPC_TEXT, 8).decode("latin-1"),
                     rng=c(self.i_rng, RPC_TEXT, 6).decode("latin-1"),
+                    sys=c(self.i_sys, RPC_TEXT, RP.TEXTLEN[RP.TS_SYS]).decode("latin-1"),
                     dot=struct.unpack("<HH", c(self.i_scan, RPC_D, 4))))
         finally:
             m.breakpoints([])
@@ -643,8 +646,18 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
               "%s: at HIGHDOCK the TGT well reads %r by page (want %r), flags %02X "
               "(want LOCAL), the local object kind %d" % (
                   tag, [q["name"] for q in pg], stn, fl, st.lkind))
-        if kill_ahead(m, p, tag, "at HIGHDOCK",
-                      lambda: scan_fight(m, p, tag, adapter, npg)):
+        def both():
+            # THE STRIP WITH A STATION AND AN ENEMY (the scan agent's find):
+            # the place's name is NAV's own cells (RRSX_LNAME, RR_ABI 50),
+            # never the enemy's shield and hull words FLT writes every frame
+            # - with both present the strip read KESKESKESK
+            _, _, _, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+                ("- " + stn.strip()) in q["sys"] for q in pg), tries=12)
+            check(all(("- " + stn.strip()) in q["sys"] for q in pg),
+                  "%s: an enemy in contact at HIGHDOCK: the strip's SYSTEM - PLACE reads "
+                  "%r by page (want '... - %s')" % (tag, [q["sys"] for q in pg], stn.strip()))
+            scan_fight(m, p, tag, adapter, npg)
+        if kill_ahead(m, p, tag, "at HIGHDOCK", both):
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
                 q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
             check(fl & K["RRSIF_LOCAL"] and not fl & K["RRSIF_FIELD"]

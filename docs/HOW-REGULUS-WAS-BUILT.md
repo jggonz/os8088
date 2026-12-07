@@ -3231,7 +3231,7 @@ saves nothing - the price is the per-row edge walk and run bookkeeping,
 about 12,000 cycles a row where R3D spends about 500 (REGULUS-SPEC
 19.14.1).
 
-## 2026-12-07 - The new hulls fly (`RR_ABI` 54, `RR_SIMVER` 26)
+## 2026-12-07 - The new hulls fly (`RR_ABI` 58, `RR_SIMVER` 26)
 
 **The story.** The art pass had left eight finished hulls in
 `models/ships/` that nothing could draw. Now they are PROPS 30-37: the
@@ -3274,7 +3274,16 @@ worst tenth; the whole frame is at or under the gunship's everywhere. The
 dearest new hull is the FRIGATE near (126k CGA, 172k Hercules). No hull
 was cut. The tables are REGULUS-SPEC 19.9.1. Image bytes: FLT +442, SHL
 +419 (both carry the eleven presets), VID +66 each build, R3D +0; the
-launch claim 303 -> 307KB.
+launch claim +4KB (285KB on the merged layout).
+
+**The merge onto the weapons work.** The branch had moved on under this:
+A0's one weapon table (`rrship.WEAPONS`, enemies fitted by
+`ENEMY_FITS`), the gauge, station services, the renderer deltas and the
+fuel instruments. Only `rrship`, `rrsim`, `rrabi.inc`, this diary and the
+recordings conflicted; the hulls' weapons became `ENEMY_FITS` rows (the
+picket's and frigate's bolts now carry SAKER's fuse, which the old table
+lacked), the versions became `RR_ABI` 58 (built as 47) and `RR_SIMVER` 26,
+and the recordings were regenerated - three bodies again.
 
 **Tested:** the host references and their unit rows; every recording
 regenerated (three bodies changed: the classes' model byte);
