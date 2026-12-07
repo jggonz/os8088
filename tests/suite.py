@@ -4179,7 +4179,18 @@ SOAK = [
         "out; Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return); every slot empty after. Red: SHL's "
-        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
+        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
+        "REGULUS-SPEC 12.8.1, 13.5.2 (RR_ABI 43): from NEW RUN's mode set "
+        "frame by frame - stops before and after each frame's ticks - nobody "
+        "in the TGT well (vid_ptg 0, the blank portrait, CGA and Hercules "
+        "card memory on every page, VGA's glass), RRSX_TPILOT 0, NOTGT, no "
+        "COMM line; an interceptor's spawn record: its pilot, class and "
+        "START line on ONE cockpit frame (at most one after the packet's: "
+        "a two-page follower) and none the frame before, and killed, the "
+        "well dark and the fields gone on one frame. Red: VID's mode set "
+        "reading the unwritten block's NOTGT (KRAG at the mode set), and "
+        "FLT counting setups as fights (a START at an empty system, none at "
+        "the interception)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,

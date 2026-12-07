@@ -941,10 +941,14 @@ def run_one(tag, machine):
               "%s: N on the title: mode %d, page %d, seed %04X (want TITLE's page 2, "
               "2A17h - 18.17)" % (tag, p.block()["mode"], pg, sd0))
         RF.shot(m, tag, "r0-newrun")
-        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        # NEW RUN's Enter, and from the mode set's own draw frame by frame:
+        # nobody in the TGT well, no COMM (REGULUS-SPEC 12.8.1: it was KRAG)
+        tgt_quiet(m, p, tag, "NEW RUN's first frames", go=lambda: m.key("Enter"),
+                  mode=K["RRMO_SYSTEM"])
         nav_seg = fly_run(m, p, tag, 0x2A17, None)
         if nav_seg is None:
             return
+        intercept_together(m, p, tag, "an interceptor at the home station")
         # the debugger's key (18.17 amends 6.2, 16; 18.22): plain F10 SAVES
         # THE RUN, it never loads the debugger; Shift+F10 brings DBG in and
         # takes it out
@@ -1067,7 +1071,11 @@ def comms_quiet(m, p, tag, what, ticks=48):
     message line is the note's - NAV's, the station's hail - or nothing)
     while no enemy is there. A START used to be spoken a tick in, for 2.5 s,
     at an empty system; a line with an interceptor there (none was drawn on
-    these seeds) is the fight's own and passes."""
+    these seeds) is the fight's own and passes.
+
+    Since RR_ABI 43 it is tgt_quiet's frame-by-frame watch as well: the TGT
+    well empty on every page and no enemy fields, each frame (12.8.1)."""
+    tgt_quiet(m, p, tag, what, frames=max(8, ticks // 3))
     import reguluscockpit as RC
     lst = VIDLST[tag]
     cspk, ctxt = RC.lst_var(lst, "vid_cspk"), RC.lst_imm(lst, "vid_ctxt")
@@ -1136,7 +1144,7 @@ class Well(object):
         self.at = a["at"][1]
         self.size = RF_.SIZE[a["grid"]]
 
-    def read(self):
+    def read(self, glass=True):
         """At a breakpoint -> dict of the well's facts"""
         m, d = self.m, self.p.block()
         v = d["slots"]["V"][0] << 4
@@ -1154,7 +1162,7 @@ class Well(object):
                  model=m.read(sc + K["RRSI"] + K["RRSI_MODEL"], 1)[0],
                  enemy=bool(m.read(st + S.offs_of("flags"), 1)[0] & S.SF_ENEMY),
                  fights=struct.unpack("<H", bytes(m.read(st + K["RRST_FIGHTS"], 2)))[0])
-        r["dark"] = self.dark()
+        r["dark"] = self.dark() if glass else True
         return r
 
     def dark(self):
@@ -1208,9 +1216,12 @@ def tgt_quiet(m, p, tag, what, go=None, mode=None, frames=24):
     fs, fe = frame_start(), NK.fend()
     seen, bad, n = 0, [], 0
     for ip in _stops(m, p, (fs, fe), 4 * frames + 400, go):
-        r = w.read()
-        if mode is not None and r["mode"] != mode and not seen:
+        d = p.block()
+        if mode is not None and d["mode"] != mode and not seen:
             continue
+        # (VGA's glass is the last FINISHED frame: at the mode set's stop it
+        # may still be the title's, so VID's own state stands for it there)
+        r = w.read(glass=not (tag == "vga" and ip == fs and not seen))
         seen += 1
         if r["enemy"]:
             print("regulusgen: %s: %s: an interception at frame %d: the watch ends" % (
@@ -1255,24 +1266,48 @@ def intercept_together(m, p, tag, what):
             m.write(stl + o, struct.pack(S.SPAWN_FMT, 1, 1, 0, 0, 0, 0, 400, S.PILOT_KRAG))
         finally:
             m.run()
-    came = None
-    for _ in _stops(m, p, (fe,), 40, spawn):
-        r = w.read()
-        if r["tpilot"]:
-            came = r
-            break
-    if not check(came is not None, "%s: %s: no frame named a pilot after the spawn" % (tag, what)):
+    # The PACKET and VID: on a two-page mode (a lone Hercules) a FOLLOWER
+    # frame replays the leader's copy (13.3), so the cockpit may take the
+    # packet's news one frame late - but all of it on one frame, never
+    # piecemeal: the pilot, the class and the START line, then on leaving
+    # the well dark and the fields gone
+    def watch(go, cond, n, hold=None):
+        rows = []
+        if hold:
+            m.key(hold, down=True, up=False)
+        try:
+            for _ in _stops(m, p, (fe,), n, go):
+                rows.append(w.read(glass=tag != "vga"))
+                if cond(rows[-1]):
+                    break
+        finally:
+            if hold:
+                m.key(hold, down=False, up=True)
+        return rows
+
+    rows = watch(spawn, lambda r: r["ptg"], 40)
+    pk = next((i for i, r in enumerate(rows) if r["tpilot"]), None)
+    vd = next((i for i, r in enumerate(rows) if r["ptg"]), None)
+    if not check(pk is not None and vd is not None, "%s: %s: no frame named a pilot after "
+                 "the spawn (%r)" % (tag, what, rows[-2:])):
         return
-    check(came["ptg"] == came["tpilot"] == S.PILOT_KRAG and not came["blank"] and not came["dark"]
-          and not came["siflags"] & K["RRSIF_NOTGT"] and came["vtgt"] == 1
-          and (model is None or came["model"] == model)
-          and came["cspk"] and came["ccode"] == 0,
-          "%s: %s: the arrival's frame %d: %r (want TOGETHER - the pilot %d in the well, its "
-          "portrait drawn, the class published (no NOTGT, vid_tgt 1), the START line up)"
-          % (tag, what, came["frames"], came, S.PILOT_KRAG))
-    print("regulusgen: %s: %s: the interceptor arrived on frame %d - pilot %d, model %d and "
-          "the START line on that frame" % (tag, what, came["frames"], came["ptg"],
-                                            came["model"]), flush=True)
+    came, before = rows[vd], rows[vd - 1] if vd else None
+    check(rows[pk]["tpilot"] == S.PILOT_KRAG and not rows[pk]["siflags"] & K["RRSIF_NOTGT"]
+          and (model is None or rows[pk]["model"] == model),
+          "%s: %s: the packet's arrival frame %d: %r (want the pilot %d and the class "
+          "together)" % (tag, what, rows[pk]["frames"], rows[pk], S.PILOT_KRAG))
+    check(vd - pk in (0, 1) and came["ptg"] == S.PILOT_KRAG and not came["blank"]
+          and (tag == "vga" or not came["dark"]) and came["vtgt"] == 1
+          and came["cspk"] and came["ccode"] == 0
+          and (before is None or (before["vtgt"] == 0 and before["cspk"] == 0
+                                  and before["blank"])),
+          "%s: %s: the cockpit's arrival frame %d (%d after the packet's): %r, the frame "
+          "before %r (want TOGETHER on one frame - the pilot's portrait, the class (vid_tgt "
+          "1), the START line - and none of them the frame before)"
+          % (tag, what, came["frames"], vd - pk, came, before))
+    print("regulusgen: %s: %s: the interceptor arrived - the packet on frame %d, the cockpit's "
+          "portrait, class and START line together on frame %d" % (
+              tag, what, rows[pk]["frames"], came["frames"]), flush=True)
 
     def pin(mm):
         fl = mm.read(stl + S.offs_of("flags"), 1)[0]
@@ -1281,25 +1316,21 @@ def intercept_together(m, p, tag, what):
         mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
         mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
     M.heap_read(m, pin, "the enemy pinned")
-    went, prev = None, came
-    m.key("Space", down=True, up=False)
-    try:
-        for _ in _stops(m, p, (fe,), 400):
-            r = w.read()
-            if not r["tpilot"]:
-                went = r
-                break
-            prev = r
-    finally:
-        m.key("Space", down=False, up=True)
-    if not check(went is not None, "%s: %s: the pinned interceptor never left" % (tag, what)):
+    rows = [came] + watch(None, lambda r: not r["ptg"], 400, hold="Space")
+    pk = next((i for i, r in enumerate(rows) if not r["tpilot"]), None)
+    vd = next((i for i, r in enumerate(rows) if not r["ptg"]), None)
+    if not check(pk is not None and vd is not None, "%s: %s: the pinned interceptor never "
+                 "left (%r)" % (tag, what, rows[-1])):
         return
-    check(went["ptg"] == 0 and went["blank"] and went["dark"] and went["vtgt"] == 0
-          and went["siflags"] & K["RRSIF_NOTGT"] and not went["enemy"],
-          "%s: %s: the frame %d its pilot left: %r (want the well dark and the fields gone "
-          "on that frame, together)" % (tag, what, went["frames"], went))
-    print("regulusgen: %s: %s: it left on frame %d - the well dark and NOTGT on that frame"
-          % (tag, what, went["frames"]), flush=True)
+    went, before = rows[vd], rows[vd - 1]
+    check(rows[pk]["siflags"] & K["RRSIF_NOTGT"] and not rows[pk]["enemy"]
+          and vd - pk in (0, 1) and went["blank"] and went["dark"] and went["vtgt"] == 0
+          and before["vtgt"] == 1 and not before["blank"],
+          "%s: %s: the frame %d its pilot left the cockpit (%d after the packet): %r, the "
+          "frame before %r (want the well dark and the fields gone on one frame, together)"
+          % (tag, what, went["frames"], vd - pk, went, before))
+    print("regulusgen: %s: %s: it left - the packet on frame %d, the well dark and the fields "
+          "gone together on frame %d" % (tag, what, rows[pk]["frames"], went["frames"]), flush=True)
 
 
 GM_ARROWS = (("ArrowRight", "right"), ("ArrowRight", "right"), ("ArrowRight", "right"),
@@ -2119,7 +2150,10 @@ def save_one(tag, machine, fence=False):
             m.write((seg << 4) + SH["sh_pl"], b"\x01")
         finally:
             m.run()
-        NK.key(p, "Enter", "CONTINUE (a live slot's first choice)")
+        # CONTINUE's Enter and its first frames, the mode set's draw included:
+        # nobody in the TGT well (12.8.1: it was KRAG on a fresh door)
+        tgt_quiet(m, p, tag, "CONTINUE's first frames", go=lambda: m.key("Enter"),
+                  mode=K["RRMO_SYSTEM"], frames=12)
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
         p.wait_ticks(4)

@@ -3696,7 +3696,8 @@ ship STOPPED (`pspeed` 0: you cannot fly through it), and once an episode
 **The spawn.** An enemy is set up by ONE routine (`rrsim.spawn_enemy`,
 `fl_tspawn`) from a SPAWN RECORD in the NAV block (17.7: offset 76, db 1
 pending, db ship, db AI profile, db faction, 3 x dw its place in hu, the
-player's frame): every enemy field afresh, flying along -z at its cruise,
+player's frame; since `RR_SIMVER` 24 db its PILOT, 12.8.1): every enemy
+field afresh, flying along -z at its cruise,
 `SF_ENEMY` set, the record's first byte cleared. The tick takes a pending
 one at its start (step 0b, after the result test), so NAV's at an
 interception is FLT's next tick's; a Skirmish's set-up writes its own -
@@ -3757,6 +3758,72 @@ and `W1.FRAME` drops the enemy's object and its beams (17.18: measured).
 **Item 6 of N2 - the missile and flare worst tick back under 13,000 - is
 not done**: 17.18 says what it would take, and 12.5.3 what the owner
 decided and what the restructure bought.
+
+### 12.8.1 The flight kinds, the fights and the pilot (`RR_SIMVER` 24, `RR_ABI` 43)
+
+*The owner (2026-12-07): "an enemy pilot picture popped up then
+disappeared ... modes are not 'skirmish but then overwrite with this other
+thing'."* The cause, seen on MartyPC frame by frame (`HOW-REGULUS-WAS-BUILT`,
+*A flight is what it is*): no flight was set up as a fight and then
+corrected, but the game assumed a Skirmish around every setup - FLT's INIT
+with no scenario flew "fighter v fighter, seed 1"; the instrument block's
+negative `RRSIF_NOTGT` made a block nobody had written read "an enemy is
+there"; and VID's mode set, which runs BEFORE the tick that sets the new
+flight up (`RRSNF_NEW`), drew the TGT well from it - KRAG on the glass from
+the mode set to the first frame's HUD, at every NEW RUN and CONTINUE from a
+fresh door (since G4) and every SETUP `SYS` flight (since N6). The same root
+keyed SND's song to `combat` for the run's first service, spoke a START line
+at a run begun after a Skirmish (FLT's setup resets the COMM serial; VID read
+`RRSX_COMM` 0 as START), and counted every setup in `RRST_FIGHTS`, which is
+why 18.25.3's guard existed and why an interception never spoke its START.
+
+**The kinds.** A flight is set up as what it is, by the scenario's flags
+(`rrsim` THE FLIGHT KINDS, FLT's `fl_setup`):
+
+| kind | scenario | set up |
+|---|---|---|
+| EMPTY | `RRSNF_SET` clear (the door's INIT) | `rrsim.new_empty`: the player's ship, no enemy, no local object, no fight, the ring's head enemy 0FFh |
+| SKIRMISH | `SET` | `new_state`: SETUP's enemy through the spawn path, `PILOT_SKIRMISH` - a fight begun |
+| SYSTEM | `SET \| SYS` (`RUN`, `CONT`, `GEN` its variants) | `new_system`: no enemy until a spawn record, the local object ahead, the head's enemy 0FFh |
+| a recording | `LOAD` | the recording's start state |
+
+**A fight is a spawn.** `RRST_FIGHTS` counts SPAWNS (`fl_tspawn`: a
+Skirmish's setup and restart, an interception), and nothing else;
+`RRST_SETUPS` (530, new) counts setups and is NAV's segment epoch
+(`RRLN_SETUPS`, renamed from `RRLN_FIGHTS`: the same value NAV read
+before). A recording's head (17.14) carries the Skirmish's enemy ship or
+0FFh: FLT writes it so at the setup, and SHL's F9 and `rrsim.ring_to_rrc`
+no longer patch it.
+
+**A flight asked for and not yet set up is NO flight.** Between the
+request (`RRSNF_NEW` / `LOAD` written) and FLT's next tick, STATE and SCENE
+are the last flight's: VID's mode set shows nobody in the TGT well, SND's
+song key ignores `FS_flags`' enemy (`sn_poll0`).
+
+**The pilot.** Who flies an enemy is a property of the spawned enemy:
+the spawn record is 11 bytes (byte 10 its PILOT id; `EVT_SPAWN` 11 bytes),
+`spawn_enemy` keeps it in the block's `epilot` (offset 370, the block 371
+bytes) and `despawn` clears it - so a segment begun mid-fight knows who
+flies the enemy. The run's generator picks it from the enemy's faction and
+the node's tier (`rrnav.pilot_for`, no draw: adding pilots moves no tick);
+a Skirmish flies `PILOT_SKIRMISH`. Ids: 0 nobody, 1 KRAG (`RRPL_*`,
+`rrsim PILOT_*`). No tick reads it.
+
+**Numbers.** `RR_SIMVER` **24**: the start state moved - the block grew by
+`epilot`; the NAV block is 121 bytes, `zs` at 87, `lane` and `llen` a byte
+on; checkpoint CRCs follow. No tick rule changed: the ten `tests/regulus/*.rrc`
+regenerated with the same inputs, events and tick counts (lengths equal but
+`system-fighter-gunship-s5.rrc` 2,423 -> 2,424, its `EVT_SPAWN` a byte
+longer). `RR_ABI` **43**: `RRSX_TPILOT`, `RRST_SETUPS`, the counters'
+meaning, `RRLN_SETUPS`, `RRPL_*`.
+
+**Bytes** (the images, against 951da0474): FLT 17,319 -> 17,362 (+43: the
+three kinds in `fl_setup`, the spawn's pilot and fight count, the despawn's
+pilot, INIT's second counter, FRAME's pilot byte); NAV 19,993 -> 19,998 (+5:
+the interception's pilot); SND 8,222 -> 8,230 (+8: the pending test); SHL
+14,015 -> 14,006 (-9: F9's head patch out). VID: 13.5.2.
+
+**Tests.** `regulus-run-new` (13.5.2's row).
 
 ### 12.9 `RR_SIMVER` 9: the speed stops at zero
 
@@ -5122,7 +5189,9 @@ block - not done here, FLT being another wave's.
   animation draws nothing on it); `vid_derive` compares the flag with what
   the wells show (`vid_ptg`) and on a change puts the asset in `vid_ast` and
   draws both wells (`vid_pall`); the mode set picks by the flag too, so a
-  SYSTEM flight's cockpit never shows KRAG before it goes dark. The target's
+  SYSTEM flight's cockpit never shows KRAG before it goes dark. (It did:
+  the flag the mode set read was the last flight's, or nobody's - 12.8.1.
+  Since `RR_ABI` 43 the well follows `RRSX_TPILOT`, 13.5.2.) The target's
   bars read empty as before (`vid_kbar`), its name `-------`.
 - **REVERSE.** `RRSI_SPEED` is signed (12.9: the thrust stops at 0, a new
   press goes on into reverse). A NEGATIVE value is drawn in the pattern
@@ -5235,6 +5304,78 @@ block - not done here, FLT being another wave's.
 VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 (+151 bytes for the four; the owner's line for this wave was 89%). VIDC
 70.1%, VP 79.9%.
+
+### 13.5.2 The pilots: who is in a well (`RR_ABI` 43)
+
+**The TGT well shows a PILOT, by id.** FLT's FRAME publishes
+`RRSX_TPILOT` (RRSX byte 21, the spare): the present enemy's pilot (12.8.1,
+the block's `epilot`), 0 NOBODY - positive, so a block nobody wrote shows
+nobody. VID keeps who the well shows in `vid_ptg` (a pilot id, no longer the
+`NOTGT` bit): `vid_derive` compares the copy's byte with it and on a change
+picks the asset (`vid_ptsel`: nobody the blank portrait `RRA_BLANKP`, a
+pilot the ART's target portrait) and draws both wells. AT THE MODE SET
+(`vid_pinit`) the well shows nobody while the scenario has `RRSNF_NEW` or
+`LOAD` pending - the block is the last flight's then (12.8.1) - and
+otherwise the block's pilot (a return door, the debugger's unload: the
+same flight). So a flight with no enemy shows nobody from its first frame,
+the mode set's draw included, and an enemy's ARRIVAL - a Skirmish's setup,
+a restart, an interception - is the one event that brings its pilot, its
+class (`RRSI_MODEL`, no `NOTGT`) and its START line onto the cockpit, on one
+frame; its death or departure the one that takes them off. (On a two-page
+mode the cockpit may take a packet a frame late - the follower replays the
+leader's copy, 13.3 - but all of it on one frame.)
+
+**The START line is a spawn's.** `RRST_FIGHTS` moves only at a spawn
+(12.8.1), so `vid_anim` speaks START whenever it moves - 18.25.3's test of
+`NOTGT` beside it is gone, dead. And `RRSX_COMM` 0 is "none yet" (a setup
+resets the serial), never a COMM: `vid_anim` skips it - it spoke START at a
+run begun after a Skirmish.
+
+**The lookup and the art: the contract.** A pilot id names a PORTRAIT (the
+eight frames of 13.5, per adapter) and a LINE SET (the target voice's pools
+of `comms.txt`). Ids are assigned in `rrsim.PILOT_*` / `rrabi.inc RRPL_*`,
+1 KRAG (every enemy today); 0 is nobody and has no art. The run's generator
+chooses (`rrnav.pilot_for(faction, tier)`: a table by faction, banded by
+tier, one row today); a Skirmish flies `PILOT_SKIRMISH`. What this wave
+built is the id and the lookup; the ART still holds one target portrait per
+adapter (`RRA_DIR`'s side 1, KRAG's), so `vid_ptsel` maps every id to it
+and an id past the table reads as the first entry, never as nobody. **What
+the art route owes** (the cockpit's part rows, 13.2, read at run entry): a
+PILOT TABLE in the art - per adapter, an RFA per pilot id - 1, and per id a
+comm table (or a voice index into one), replacing `RRA_DIR`'s fixed target
+side; `vid_ptsel` then indexes it by `[vid_ptg] - 1`, clamped to the
+table's count, and `vid_comm` takes the target speaker's pool from the
+pilot's set. One portrait in memory at a time is enough (the well shows
+one): the art route may read the pilot's portrait into the well's buffer
+at the arrival rather than keep them all. The OWN well's pilot is the same
+shape and is not done: VANCE is hard-wired (`rrface.OWN_PILOT`, `RRA_DIR`'s
+side 0), whatever slot or class flies; the save slots' pilot card (19.7)
+has no portrait id yet. FACTIONS, the selector's other half, are the spawn
+record's faction byte today (5 bits, read by no tick); colouring an NPC
+model by faction is a later wave's, and leaves the pilot table keyed the
+same way.
+
+**Bytes** (the images, against 951da0474): VIDH 8,248 -> 8,252, VIDC 7,918
+-> 7,922, VP 8,177 -> 8,181 (**+4** each: `vid_pinit`'s pending test +12,
+`vid_anim` -8 - the `NOTGT` guard's 12 out, the COMM 0 skip's 4 in -
+`vid_derive` one instruction shorter, the TS_ROUTE key a byte longer). FLT,
+NAV, SND and SHL: 12.8.1.
+
+**Tests.** `regulus-run-new` (`tests/regulusgen.py run`, CGA, Hercules,
+VGA): from NEW RUN's mode set, a stop before and after every frame's ticks,
+24 frames - nobody in the well (`vid_ptg` 0, the blank asset, card memory
+on every page of CGA and Hercules against `rrface.blank_pixels`, no lit ink
+in VGA's glass), `RRSX_TPILOT` 0, `NOTGT`, no COMM line; then a gunship's
+spawn record written (NAV's way in): the first cockpit frame with its pilot
+has the portrait, the class (`vid_tgt` 1) and the START line, the frame
+before none of them, at most one frame after the packet's; pinned and shot,
+the frame the pilot leaves has the well dark and the fields gone. The same
+frame-by-frame watch runs at CONTINUE's first frames (`regulus-run-save`)
+and inside `comms_quiet` at every lane's and jump's arrival
+(`regulus-gal-map`). Red: VID's mode set reading the unwritten block's
+`NOTGT` (KRAG at the mode set's stop, CGA), and FLT counting setups as fights
+with the spawn's count taken out (a START line at the run's empty start,
+none at the interception).
 
 ### 13.6 What the Wave 7 cockpit costs
 
@@ -6772,8 +6913,8 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 30, 32 | dw jt, jn | ticks into the jump, of this many |
 | 34 | db nitem, db tbest | the AREA INSTANCE: items kept; the POI nearest the nose when Tab latched the selection (N4; FFh none) |
 | 36 | 4 x 10 | an item: db POI, db kind, dw tangent, 3 x dw its (nudged) direction |
-| 76 | 10 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu |
-| 86 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed |
+| 76 | 11 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu, db pilot (`RR_SIMVER` 24, 12.8.1; 10 bytes before) |
+| 87 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed (86 before `RR_SIMVER` 24; `lane`, `llen` follow it, 119 and 120) |
 
 **What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
 12.8 is the table and the rules):
@@ -11320,6 +11461,12 @@ or the station's hail - or empty. `RRST_FIGHTS` itself is unchanged
 (recordings, the save and the META count it as before): no `RR_ABI`, no
 `RR_SIMVER`, no save version.
 
+*Superseded by 12.8.1 (`RR_ABI` 43), which fixed the cause: `RRST_FIGHTS`
+counts spawns, so START needs no test of `NOTGT` and the test is gone;
+the same root also spoke START at a run begun after a Skirmish (a COMM 0
+read as START), which this guard did not catch. The rule above - START only
+with an enemy there - stands, held by the counter now.*
+
 **Bytes**: `vid_anim` 179 -> **191 (+12)** in each VID (`rrvidc` 7,952 ->
 7,964, `rrvid` 10,531 -> 10,543, `rrvp` 9,811 -> 9,823), the two-instruction
 test of the scene's flags; nothing returned.
@@ -12039,6 +12186,13 @@ of R3D bss and 150 bytes of code in each of its four builds: recommended)
 or moving the hulls into R3D's own models (about 560 bytes each in all
 four builds, past 39KB for R3DK). This phase spawns only today's three,
 which are R3D's own.
+
+**The PILOT** (`RR_SIMVER` 24, 12.8.1, 13.5.2): beside the row's ship,
+profile and faction and the node's tier, the spawn record carries who flies
+it - `rrnav.pilot_for(faction, tier)`, a table by faction banded by tier
+(one row today: KRAG), chosen without a draw. The pilot is a property of the
+spawned enemy, not of its class or profile: two gunships may have two
+pilots, and adding a pilot changes no tick.
 
 ### 19.10 The pod
 
