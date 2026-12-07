@@ -21,6 +21,11 @@ glyphs, read out of TABLES). The states:
      the lanes, the coin and the CROWNS, the plate the class's bars;
   4. on slot 3, D: the question on the bar; another key keeps it.
 
+Between 2 and 3, the title reached again (15.9.1) - from OPTIONS (O, Esc)
+and from the attract DEMO (left to start, Esc) - the plate inside the view
+whole on every page: before, what a page held from OPTIONS or from the frame
+the mode set drew with the demo's packet was erased into it a frame later.
+
 A screen that differs is written beside $RRTITLE (default build/rrtitle/)
 as the guest's and the model's PNGs. Then the idle title: no glyph cell
 drawn in 20 ticks (15.8.2).
@@ -219,6 +224,18 @@ def one(ad):
         compare(m, p, ad, fnt, dict(st, msg="SLOT 1 IS EMPTY"), tag, "D on an empty slot")
         key(p, "KeyX", "the hint back")
         compare(m, p, ad, fnt, st, tag, "the hint back")
+        # (15.9.1) back to the title from a page and from a flight: the plate
+        # inside the view whole on EVERY page - OPTIONS' dust, and the frame a
+        # mode set draws with the demo's packet, were erased into it before
+        key(p, "KeyO", "OPTIONS")
+        key(p, "Escape", "the title again", ticks=12)
+        compare(m, p, ad, fnt, st, tag, "back from OPTIONS")
+        p.wait(lambda d: d["mode"] == K["RRMO_DEMO"], "the attract DEMO", 90.0)
+        p.wait_ticks(120)
+        M.keystroke(m, "Escape")
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE after the demo", 30.0)
+        p.wait_ticks(12)
+        compare(m, p, ad, fnt, st, tag, "back from the demo")
         # nine records into the spine's image (the title reads them there)
         img = nine_slots()
         d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])

@@ -159,11 +159,20 @@ RR_ABI          equ 50          ; the spine refuses a module built with another
                                 ; the weapons plan 12.5) - RRSX_GAUGE and
                                 ; RRSX_GVAL (RRSX_SIZE 24: RRSA 594 -> 596),
                                 ; RRGA_*; the composer's RRCK_POLL
+                                ; (46-48 other waves'); 49: THE RENDERER
+                                ; DELTAS AND THE RESIDENT TOOLS (REGULUS-SPEC
+                                ; 7.4, 7.5) - RRMC_DELTA (a build read as a
+                                ; listing-aligned delta against its slot's
+                                ; first row, the base, decoded in slot M1),
+                                ; the directory and part table reordered
+                                ; (every slot's alternates first), NAV and SCR
+                                ; RRMC_PIN, RR_NCROW 1, DBG only in a debug
+                                ; package (make RRDEBUG=1)
                                 ; 50: THE FUEL INSTRUMENTS (REGULUS-SPEC
                                 ; 13.3.2, the weapons plan 12.2) - RRSX_JFUEL,
                                 ; RRSX_JCAP, RRSX_SFUEL, RRSX_FUELF, RRFU_*
-                                ; (RRSX_SIZE 28: RRSA 596 -> 600). (46-49 are
-                                ; other waves' numbers, taken in parallel)
+                                ; (RRSX_SIZE 28: RRSA 596 -> 600); RRDF_VHOLD
+                                ; (NEW RUN's first save under LOADING, 13.2.1)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -279,10 +288,11 @@ RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 ; filled at the door, so no load inside the bracket reads the disk. A row is
 ; one segment: <= 64. An image lies whole in one row. The rows' KB are
 ; DERIVED (RR_ABI 34): rrbudget.py --emit packs every KEEP module, first fit
-; in the directory's order, and writes RR_CACHE0_KB, RR_CACHE1_KB into the
+; in the directory's order, and writes RR_CACHE0_KB (one a row) into the
 ; spine's rrlayout.inc. The PIN modules are not here: they stay in their
 ; slots (RRMC_PIN)
-RR_NCROW        equ 2
+RR_NCROW        equ 1               ; (2 until RR_ABI 49: NAV, SCR and DBG
+                                    ; are PIN now and STN alone is cached)
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; RESIDENT in its slot from the first door to
@@ -298,6 +308,12 @@ RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
                                 ; evicted least recently LOADED first
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
                                 ; loads ONE of them, the door's pick (rr_alt)
+RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
+                                ; DELTA against its slot's FIRST directory row,
+                                ; the BASE build (tools/rrdelta.py; REGULUS-SPEC
+                                ; 7.5): the base read into slot M1, this part
+                                ; into its slot, the runs added - the slot then
+                                ; holds the build byte for byte
 ; THE CACHE DIRECTORY (RRDB_CDIR in the spine's segment): an entry a module
 ; directory row, in rr_mdir's order, RRDB_NMOD of them
 RRCD_PARA       equ 0           ; dw its paragraph in its row; 0FFFFh not held
@@ -1243,10 +1259,11 @@ RRDB_INFO       equ 74          ; dw the INFO record's offset in this segment
                                 ;    (RRI_*: what RRSV_INFO answers a module)
 RRDB_CDIR       equ 76          ; dw the cache directory's (RRCD_*)
 RRDB_CTOP       equ 78          ; RR_NCROW x dw: paragraphs used of each cache row
+                                ;    (room for two: one spare since RR_ABI 49)
 RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
 RRDB_SIZE       equ 84
-%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR != RRDB_CTOP + 2 * RR_NCROW
+%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_CTOP + 2 * RR_NCROW
  %error "rrabi: the debug block's slot and cache arrays overlap their neighbours"
 %endif
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
