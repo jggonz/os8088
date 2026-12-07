@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 21          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 22          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -330,6 +330,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    NAV's transit 218 + (len - 16) 110 / 48 ticks,
                         #    218..328 (109..291 under 19), so a lane's
                         #    arrival falls on another tick
+                        # 22: SHIPS (REGULUS-SPEC 19.2, Phase 4a): the
+                        #    POWER PLANT and its ROUTING (power_split), ARMOUR
+                        #    on the hull after shields (armour_cut), the DRIVE
+                        #    in the stat block (NAV's timers), events 5-9.
+                        #    Today's three ships fly exactly as under 21
+                        #    (layout_selfcheck); the guest keeps LAYOUT 21's
+                        #    bytes until Wave H2 flips it (and bumps to 23)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -516,16 +523,32 @@ WEAPON = [('kind', 'u8'), ('dmg', 'u8'), ('cool', 'u8'), ('energy', 'u8'),
                                #   the seeker's cone, |x|, |y| < z >> lead
           ('ammo', 'u8'),      # rounds at a fight's start; 0: on energy
           ('area', 'u8')]      # beam: the targeting area, view units
-STAT = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
-        ('turn_k', 'u8'), ('turn_duty', 'u8'),
-        ('shield_max', 'u16'), ('shield_rech', 'u8'), ('shield_delay', 'u8'),
-        ('hull_max', 'u16'), ('energy_max', 'u16'),
-        ('energy_rech', 'u8'), ('hit_radius', 'u8'),
-        ('w', WEAPON, 2),
-        ('bump', 'u8'),        # x2 hu; bump range = (player + enemy) * 2
-        ('model', 'u8'), ('profile', 'u8'),
-        ('turn_rate', 'u8'),   # flown by the player: half steps a tick, /256
-        ('flares', 'u8')]      # flares carried at a fight's start
+STAT21 = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
+          ('turn_k', 'u8'), ('turn_duty', 'u8'),
+          ('shield_max', 'u16'), ('shield_rech', 'u8'), ('shield_delay', 'u8'),
+          ('hull_max', 'u16'), ('energy_max', 'u16'),
+          ('energy_rech', 'u8'), ('hit_radius', 'u8'),
+          ('w', WEAPON, 2),
+          ('bump', 'u8'),        # x2 hu; bump range = (player + enemy) * 2
+          ('model', 'u8'), ('profile', 'u8'),
+          ('turn_rate', 'u8'),   # flown by the player: half steps a tick, /256
+          ('flares', 'u8')]      # flares carried at a fight's start
+# RR_SIMVER 22's stat block (REGULUS-SPEC 19.2): the POWER PLANT replaces the
+# two recharge bytes (in shield_rech's place), ARMOUR takes energy_rech's,
+# and the jump DRIVE is appended - 44 bytes. Live on the guest from Wave H2;
+# until then LAYOUT 21 (STAT21) is what FLT and every recording carry, and
+# the same rules are computed from shield_rech/energy_rech (power_split).
+STAT22 = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
+          ('turn_k', 'u8'), ('turn_duty', 'u8'),
+          ('shield_max', 'u16'), ('plant', 'u8'), ('shield_delay', 'u8'),
+          ('hull_max', 'u16'), ('energy_max', 'u16'),
+          ('armour', 'u8'),      # /256 of hull damage removed, after shields
+          ('hit_radius', 'u8'),
+          ('w', WEAPON, 2),
+          ('bump', 'u8'), ('model', 'u8'), ('profile', 'u8'),
+          ('turn_rate', 'u8'), ('flares', 'u8'),
+          ('drive', 'u8')]       # the escape spool, ticks (NAV's tick)
+STAT = STAT21
 PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('break_r', 'u8'),    # x8 hu: ATTACK/CIRCLE -> BREAK inside this
            ('hold_r', 'u8'),     # x64 hu: CIRCLE closes to this
@@ -559,61 +582,65 @@ THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD (later
                                 # RUN block, 0FFh none (Phase 3 assigns)
          ('trange', 'u16'),     # rlen(T) at the last phase 0
          ('tmodel', 'u8')]      # a prop's model (a pod, a wreck), 0FFh none
-STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
-         ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose); SF_ENEMY
-                                # an enemy present; SF_SYS a system flight
-         ('events', 'u16'), ('events2', 'u16'),
-         ('range', 'u16'), ('far_timer', 'u16'),
-         ('bump_cool', 'u8'),
-         ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
-         ('cyc', 'u8'),         # count of completed phase cycles, wraps
-         ('tnext', 'u8'),       # the player's round robin: next axis 0..2
-         # player
-         ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
-         ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
-         ('tacc', 'u8'),        # the player's turn owed, 1/256 half step
-         ('pammo', 'u8', 2),    # rounds left, by mount (ammo weapons)
-         ('pflare', 'u8'), ('plock', 'u8'), ('pfcool', 'u8'),
-         # enemy
-         ('P', 'p24', 3),
-         ('thold', 'u8'),       # the PLAYER's thrust latch (RR_SIMVER 9):
-                                # the IN_THR_* bit of the hold that stopped
-                                # the ship at 0, while that key stays down
-         ('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
-         ('espeed', 's16'), ('ewant', 's16'), ('eshield', 'u16'),
-         ('ehull', 'u16'), ('eenergy', 'u16'), ('ecool', 'u8', 2),
-         ('edelay', 'u8'), ('ai', 'u8'), ('ai_timer', 'u8'),
-         ('tpitch', 's8'), ('tyaw', 's8'), ('side', 's8'),
-         ('hit_age', 'u8'), ('espare2', 'u8'),
-         ('eammo', 'u8', 2), ('eflare', 'u8'), ('elock', 'u8'),
-         ('efcool', 'u8'),
-         ('rtmp', 's16'),       # reortho: a dot product between two stages
-         ('mnext', 'u8'),       # the missiles' round robin: the next slot
-         ('mslot', 'u8'),       # ...the one steering this cycle, 0FFh none
-         ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
-         ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
-         # RR_SIMVER 8: the player's orientation and the local object
-         ('WX', 's16', 3),      # the world's x axis in the player's frame
-         ('WY', 's16', 3),      # ...its y
-         ('WZ', 's16', 3),      # ...its z (s2.14)
-         ('lkind', 'u8'),       # the local object's POI kind, 0 none
-         ('lmodel', 'u8'),      # ...its model (RRMDL_*, or a prop's id)
-         ('L', 'p24', 3),       # ...its position, hu, the player's frame
-         ('lbump', 'u16'),      # ...its bump radius, hu
-         ('lrange', 'u16'),     # ...rlen(L), this tick
-         ('bolt', BOLT, MAX_BOLTS),
-         ('pstat', STAT, 1), ('estat', STAT, 1),
-         ('prof', PROFILE, 1),
-         # RR_SIMVER 10: the AREA THINGS (REGULUS-SPEC 12.10), PACKED - the
-         # live ones are things 0 .. n-1, so thing 0's tkind says whether
-         # there are any
-         ('thing', THING, TH_N),
-         # RR_SIMVER 19: the LOCAL OBJECT'S FACING about the system's z
-         # axis, s2.14 - the model's x axis is (lfc, lfs, 0) in the world;
-         # (0, 0): none, the model's axes the world's. NAV writes it with
-         # lkind (rrnav.local_object): a GENERATED record's gate faces along
-         # its bearing from the sun (REGULUS-SPEC 18.23); anything else 0.
-         ('lfc', 's16'), ('lfs', 's16')]
+def _mk_state(stat, spare):
+    return [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
+             ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose); SF_ENEMY
+                                    # an enemy present; SF_SYS a system flight
+             ('events', 'u16'), ('events2', 'u16'),
+             ('range', 'u16'), ('far_timer', 'u16'),
+             ('bump_cool', 'u8'),
+             ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
+             ('cyc', 'u8'),         # count of completed phase cycles, wraps
+             ('tnext', 'u8'),       # the player's round robin: next axis 0..2
+             # player
+             ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
+             ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
+             ('tacc', 'u8'),        # the player's turn owed, 1/256 half step
+             ('pammo', 'u8', 2),    # rounds left, by mount (ammo weapons)
+             ('pflare', 'u8'), ('plock', 'u8'), ('pfcool', 'u8'),
+             # enemy
+             ('P', 'p24', 3),
+             ('thold', 'u8'),       # the PLAYER's thrust latch (RR_SIMVER 9):
+                                    # the IN_THR_* bit of the hold that stopped
+                                    # the ship at 0, while that key stays down
+             ('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
+             ('espeed', 's16'), ('ewant', 's16'), ('eshield', 'u16'),
+             ('ehull', 'u16'), ('eenergy', 'u16'), ('ecool', 'u8', 2),
+             ('edelay', 'u8'), ('ai', 'u8'), ('ai_timer', 'u8'),
+             ('tpitch', 's8'), ('tyaw', 's8'), ('side', 's8'),
+             ('hit_age', 'u8'), (spare, 'u8'),  # 22: proute, the player's ROUTING
+             ('eammo', 'u8', 2), ('eflare', 'u8'), ('elock', 'u8'),
+             ('efcool', 'u8'),
+             ('rtmp', 's16'),       # reortho: a dot product between two stages
+             ('mnext', 'u8'),       # the missiles' round robin: the next slot
+             ('mslot', 'u8'),       # ...the one steering this cycle, 0FFh none
+             ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
+             ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
+             # RR_SIMVER 8: the player's orientation and the local object
+             ('WX', 's16', 3),      # the world's x axis in the player's frame
+             ('WY', 's16', 3),      # ...its y
+             ('WZ', 's16', 3),      # ...its z (s2.14)
+             ('lkind', 'u8'),       # the local object's POI kind, 0 none
+             ('lmodel', 'u8'),      # ...its model (RRMDL_*, or a prop's id)
+             ('L', 'p24', 3),       # ...its position, hu, the player's frame
+             ('lbump', 'u16'),      # ...its bump radius, hu
+             ('lrange', 'u16'),     # ...rlen(L), this tick
+             ('bolt', BOLT, MAX_BOLTS),
+             ('pstat', stat, 1), ('estat', stat, 1),
+             ('prof', PROFILE, 1),
+             # RR_SIMVER 10: the AREA THINGS (REGULUS-SPEC 12.10), PACKED - the
+             # live ones are things 0 .. n-1, so thing 0's tkind says whether
+             # there are any
+             ('thing', THING, TH_N),
+             # RR_SIMVER 19: the LOCAL OBJECT'S FACING about the system's z
+             # axis, s2.14 - the model's x axis is (lfc, lfs, 0) in the world;
+             # (0, 0): none, the model's axes the world's. NAV writes it with
+             # lkind (rrnav.local_object): a GENERATED record's gate faces along
+             # its bearing from the sun (REGULUS-SPEC 18.23); anything else 0.
+             ('lfc', 's16'), ('lfs', 's16')]
+
+
+STATE = _mk_state(STAT21, 'espare2')
 
 SIZES = {'u8': 1, 's8': 1, 'u16': 2, 's16': 2, 'p24': 3}
 FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h'}
@@ -666,6 +693,30 @@ def _walk(spec, base=0, prefix=''):
 
 STATE_SIZE = _size(STATE)
 STAT_SIZE = _size(STAT)
+
+# THE LAYOUT SWITCH (REGULUS-SPEC 19.2, REGULUS-SHIPS-PLAN 6.1). The rules are
+# RR_SIMVER 22's in both; the BYTES are the guest's. 21 (the default until
+# Wave H2): today's 43-byte STAT and 364-byte block, which FLT, every
+# recording and `emit` carry; the power split read from shield_rech and
+# energy_rech, armour 0, NAV's drive constants. 22: STAT22 (plant, armour,
+# drive) and the block's spare byte made `proute`. H2 flips the default with
+# FLT, NAV and VID in one commit. `RR_LAYOUT=22` in the environment selects
+# 22 at import, for a host that wants it before then.
+LAYOUT = 21
+
+
+def use_layout(v):
+    """Select layout 21 or 22: rebinds STAT, STATE and their sizes."""
+    global LAYOUT, STAT, STATE, STATE_SIZE, STAT_SIZE
+    assert v in (21, 22), v
+    LAYOUT = v
+    STAT = STAT21 if v == 21 else STAT22
+    STATE = _mk_state(STAT, 'espare2' if v == 21 else 'proute')
+    STATE_SIZE = _size(STATE)
+    STAT_SIZE = _size(STAT)
+
+
+use_layout(int(os.environ.get('RR_LAYOUT', '21')))
 
 
 def offs_of(name):
@@ -901,6 +952,41 @@ DECOY_CH = 160           # /256: a missile chasing the dropper takes the flare
 # ---------------------------------------------------------------------------
 
 
+# THE POWER PLANT, ROUTING, ARMOUR AND DRIVE (RR_SIMVER 22, REGULUS-SPEC 19.2)
+ROUTE_BAL, ROUTE_SHD, ROUTE_WPN = 0, 1, 2       # proute; 0 BALANCED (a zeroed block)
+ROUTE_N = 3
+ROUTE_Q = (2, 3, 1)     # the shield's quarters of the plant, by routing
+ROUTE_NAMES = ('BAL', 'SHD', 'WPN')             # the HUD field (TS_ROUTE)
+ARMOUR_MAX = 192        # 75%: a stat block's armour at most (the derivation clamps)
+DRIVE_STD = 109         # today's ESCAPE_SPOOL and CHARGE_T; JT_SPOOL 36 = (109 >> 2) + 9
+
+
+def power_split(ps, route=ROUTE_BAL):
+    """-> (s, w): shield points every 12 ticks, energy every phase-2 tick.
+    Layout 22: s = (plant x ROUTE_Q[route]) >> 2, w = plant - s. Layout 21
+    carries the BALANCED split as shield_rech and energy_rech (route 0)."""
+    if LAYOUT == 21:
+        return ps.shield_rech, ps.energy_rech
+    s = (ps.plant * ROUTE_Q[route]) >> 2
+    return s, ps.plant - s
+
+
+def stat_armour(ps):
+    return 0 if LAYOUT == 21 else ps.armour
+
+
+def stat_drive(ps):
+    """NAV's drive (19.2): the escape spool and the recharge in ticks."""
+    return DRIVE_STD if LAYOUT == 21 else ps.drive
+
+
+def drive_timers(ps):
+    """-> (JT_SPOOL, ESCAPE_SPOOL, CHARGE_T) of a stat block (REGULUS-SPEC
+    19.2): (drive >> 2) + 9, drive, drive. 36, 109, 109 at DRIVE_STD."""
+    d = stat_drive(ps)
+    return (d >> 2) + 9, d, d
+
+
 def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0):
     return dict(kind=kind, dmg=dmg, cool=cool, energy=energy, range=rng,
                 speed=speed, life=life, lead=lead, ammo=ammo, area=area)
@@ -932,6 +1018,10 @@ EFLARES = {'fighter': 2, 'gunship': 3, 'raider': 3}         # an enemy's
 # (degrees a second per axis, a held axis: the fighter 43.5, the gunship
 # 21.8, the raider 32.6 - as the phase rule's 43.5, 21.7, 32.6). An enemy
 # preset carries the turn_rate its duty equals, for SHL's bar only.
+# RR_SIMVER 22 (REGULUS-SPEC 19.2): each preset also carries its POWER PLANT
+# (the split at BALANCED equals its shield_rech and energy_rech: 5 -> 2, 3;
+# 7 -> 3, 4), ARMOUR 0 and today's DRIVE - so these three fly exactly as
+# under 21 in either layout (selfcheck: layout_equivalence).
 SHIPS = {
     # fast, fragile, quick beam; a missile on the alt mount
     'fighter': dict(speed_max=3100, rev_max=800, accel=48, turn_k=4,
@@ -939,7 +1029,8 @@ SHIPS = {
                     shield_delay=110, hull_max=120, energy_max=400,
                     energy_rech=3, hit_radius=20,
                     w=[W(WK_BEAM, 2, 12, 8, 22, area=BEAM_AREA), MISSILE],
-                    bump=75, model=0, profile=0, flares=FLARES['fighter']),
+                    bump=75, model=0, profile=0, plant=5, armour=0, drive=DRIVE_STD,
+                    flares=FLARES['fighter']),
     # slow, tough, bolts first; four missiles (RR_SIMVER 7: its beam is gone)
     'gunship': dict(speed_max=2000, rev_max=600, accel=24, turn_k=5,
                     turn_duty=0, turn_rate=171, shield_max=220, shield_rech=3,
@@ -947,7 +1038,8 @@ SHIPS = {
                     energy_rech=4, hit_radius=30,
                     w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5),
                        dict(MISSILE, ammo=4)],
-                    bump=75, model=1, profile=1, flares=FLARES['gunship']),
+                    bump=75, model=1, profile=1, plant=7, armour=0, drive=DRIVE_STD,
+                    flares=FLARES['gunship']),
     # fastest, weakest, turns between the two; its alt stays a bolt gun on
     # ENERGY (no missiles), and it carries the most flares
     'raider': dict(speed_max=3600, rev_max=900, accel=60, turn_k=4,
@@ -956,7 +1048,8 @@ SHIPS = {
                    energy_rech=3, hit_radius=18,
                    w=[W(WK_BEAM, 2, 12, 8, 20, area=BEAM_AREA),
                       W(WK_BOLT, 12, 40, 26, 36, 38, 120, 5)],
-                   bump=75, model=2, profile=2, flares=FLARES['raider']),
+                   bump=75, model=2, profile=2, plant=5, armour=0, drive=DRIVE_STD,
+                    flares=FLARES['raider']),
 }
 ENEMY_SHIPS = {
     # out-turns the player's fighter (65 deg/s against 43) and hits harder
@@ -1311,6 +1404,16 @@ def turn_rule(st, inp):
     return a, ds[a], k
 
 
+def armour_cut(rem, armour):
+    """ARMOUR (RR_SIMVER 22, REGULUS-SPEC 19.2): the hull's share of a hit,
+    after the shields, less (rem x armour) >> 8, at least 1. rem >= 1 here
+    (a hit that reaches the hull); armour 0 is the identity."""
+    if armour:
+        C(mul=1, alu=4)
+        rem = max(1, rem - ((rem * armour) >> 8))
+    return rem
+
+
 def damage(st, who, dmg):
     """Shields, then hull. who 0 = player, 1 = enemy. Returns event bits."""
     C(mem=6, alu=6)
@@ -1319,7 +1422,7 @@ def damage(st, who, dmg):
         if st.pshield >= dmg:
             st.pshield -= dmg
             return EV_P_SHIELD
-        rem = dmg - st.pshield
+        rem = armour_cut(dmg - st.pshield, stat_armour(st.pstat))
         st.pshield = 0
         st.phull = max(0, st.phull - rem)
         return EV_P_HULL
@@ -1328,7 +1431,7 @@ def damage(st, who, dmg):
     if st.eshield >= dmg:
         st.eshield -= dmg
         return EV_E_SHIELD
-    rem = dmg - st.eshield
+    rem = armour_cut(dmg - st.eshield, stat_armour(st.estat))
     st.eshield = 0
     st.ehull = max(0, st.ehull - rem)
     return EV_E_HULL
@@ -2320,13 +2423,15 @@ def tick_end(st, t, ph, ev, ev2, enemy):
     C(mem=6, alu=6)
     if ph == 2:
         st.bump_cool = max(0, st.bump_cool - 3)
+        ssh, sen = power_split(ps, 0 if LAYOUT == 21 else st.proute)
         if st.pdelay:
             st.pdelay = max(0, st.pdelay - 3)
         elif (st.cyc & 3) == 0:
-            st.pshield = min(ps.shield_max, st.pshield + ps.shield_rech)
-        st.penergy = min(ps.energy_max, st.penergy + ps.energy_rech)
+            st.pshield = min(ps.shield_max, st.pshield + ssh)
+        st.penergy = min(ps.energy_max, st.penergy + sen)
         C(mem=12, alu=14)
         if enemy:
+            esh, een = power_split(es)      # the enemy flies BALANCED
             for n in range(2):
                 st.ecool[n] = max(0, st.ecool[n] - 3)
             st.efcool = max(0, st.efcool - 3)
@@ -2334,8 +2439,8 @@ def tick_end(st, t, ph, ev, ev2, enemy):
             if st.edelay:
                 st.edelay = max(0, st.edelay - 3)
             elif (st.cyc & 3) == 0:
-                st.eshield = min(es.shield_max, st.eshield + es.shield_rech)
-            st.eenergy = min(es.energy_max, st.eenergy + es.energy_rech)
+                st.eshield = min(es.shield_max, st.eshield + esh)
+            st.eenergy = min(es.energy_max, st.eenergy + een)
             C(mem=16, alu=18)
 
     # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 11, W's
@@ -2512,8 +2617,87 @@ EVT_SYSREC = 4          # an EVENT: db part, then up to 254 bytes of the
                         # it; the arrival tick replaces the record with it
 
 
+# RR_SIMVER 22 (REGULUS-SPEC 19.8): the player's choices that change the
+# simulation, each made in a frame (no tick) and carried by the stream. The
+# guest writes them from Wave H2 (5, 6), H6 (8, 9) and H7 (7); in LAYOUT 21
+# there is no field for them and apply_event refuses them.
+EVT_ROUTE = 5           # 1 byte: the routing (ROUTE_*), the block's proute
+                        # before the next tick (P: SHL writes the link's
+                        # RRSL_ROUTE, FLT's tick takes it and records this)
+EVT_PSTAT = 6           # STAT22's 44 bytes: the player's stat block, then
+                        # hull, shield, energy and rounds clamped to its
+                        # maxima - a derivation's result (eject, a pick-up,
+                        # a breach, a fitted part: rrship.derive), recorded
+                        # whole so a recording never depends on the derivation
+EVT_LAUNCH = 7          # 1 byte: the station's POI - rrnav.launch (19.8);
+                        # applied by the hook a SYSTEM replay installs
+EVT_POD = 8             # 1 byte: a loot record's index - a cargo POD born
+                        # behind the ship (pod_born, 19.10)
+EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
+                        # the hold (thing_drop), 19.10
+EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
+
+POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
+POD_RAD = 4             # its trad (x16 hu: TF_IN inside 64 hu, 32 m)
+
+
+def pod_born(st, loot):
+    """EVT_POD (19.10): a TK_POD area thing POD_BACK behind the player -
+    into the first empty thing, else over the OLDEST (field_born's rule):
+    T = (0, 0, -POD_BACK), tsrc 0, trad POD_RAD, tage 0, tseed 0, tloot the
+    loot record, tmodel 0FFh, trange rlen(T). No draw."""
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        n += 1
+    if n == TH_N:
+        n = 0
+        for i in range(1, TH_N):
+            if st.thing[i].tage > st.thing[n].tage:
+                n = i
+    th = Rec(THING)
+    th.tkind = TK_POD
+    th.T = [0, 0, (-POD_BACK) << 8]
+    th.trad = POD_RAD
+    th.tloot = loot & 0xFF
+    th.tmodel = 0xFF
+    th.trange = rlen(0, 0, POD_BACK)
+    st.thing[n] = th
+    return n
+
+
+def apply_stat(st, data):
+    """EVT_PSTAT: the player's stat block replaced, then clamped."""
+    unpack_into(st.pstat, STAT, bytes(data))
+    ps = st.pstat
+    st.phull = min(st.phull, ps.hull_max)
+    st.pshield = min(st.pshield, ps.shield_max)
+    st.penergy = min(st.penergy, ps.energy_max)
+    for n in range(2):
+        if ps.w[n].ammo:
+            st.pammo[n] = min(st.pammo[n], ps.w[n].ammo)
+
+
+def stat_bytes(rec):
+    """A STAT record's bytes in the current layout."""
+    buf = bytearray()
+    _pack_into(buf, rec, STAT)
+    return bytes(buf)
+
+
 def apply_event(st, eid, data):
-    if eid == EVT_SPAWN and len(data) == 10:
+    if eid >= EVT_ROUTE and LAYOUT == 21:
+        raise ValueError('event %d needs RR_SIMVER 22\'s layout (rrsim.LAYOUT 22)' % eid)
+    if eid == EVT_ROUTE and len(data) == 1 and data[0] < ROUTE_N:
+        st.proute = data[0]
+    elif eid == EVT_PSTAT and len(data) == STAT_SIZE:
+        apply_stat(st, data)
+    elif eid == EVT_POD and len(data) == 1:
+        pod_born(st, data[0])
+    elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
+        thing_drop(st, data[0])
+    elif eid in EVENT_HOOKS:
+        EVENT_HOOKS[eid](st, data)
+    elif eid == EVT_SPAWN and len(data) == 10:
         o = nvb()['SPAWN']
         st.nav[o:o + 10] = data
     elif eid == EVT_SELECT and len(data) == 1:
@@ -3256,8 +3440,131 @@ def selfcheck():
     wc = ops_report(quiet=True)
     print('worst-case tick estimate: %d cycles' % wc)
     print('state block: %d bytes; stat block %d bytes' % (STATE_SIZE, STAT_SIZE))
+    # RR_SIMVER 22 (REGULUS-SPEC 19.2): the two layouts fly today's ships
+    # identically, and layout 22's own rules hold
+    for msg in layout_selfcheck():
+        check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
+
+
+def _common_fields(st):
+    """{name: value} of every scalar of the block but the stat blocks and
+    the spare/routing byte - what the two layouts share."""
+    b = pack(st)
+    out = {}
+    for off, nm, kind in _walk(STATE):
+        if nm.startswith(('pstat.', 'estat.')) or nm in ('espare2', 'proute'):
+            continue
+        if kind == 'p24':
+            v = b[off] | b[off + 1] << 8 | b[off + 2] << 16
+        else:
+            v = struct.unpack_from('<' + FMT[kind], b, off)[0]
+        out[nm] = v
+    return out
+
+
+def _fly(layout, pl, en, seed, n):
+    keep = LAYOUT
+    use_layout(layout)
+    try:
+        st = new_state(pl, en, seed)
+        trail = []
+        for _ in range(n):
+            if st.result:
+                break
+            tick(st, bot_input(st))
+            trail.append(_common_fields(st))
+        return trail
+    finally:
+        use_layout(keep)
+
+
+def layout_selfcheck(n=1200):
+    """-> a list of failures. (1) LAYOUT 21 and 22 fly today's nine
+    pairings tick for tick alike on every common field (the power split at
+    BALANCED, armour 0 and DRIVE_STD are today's rules restated). (2) Layout
+    22's rules: the routing's split, armour's cut, the drive's timers.
+    (3) The events 5, 6, 8 and 9 record and replay, and layout 21 refuses
+    them. (4) RED ARMS: a plant of 6 for today's fighter, and armour 128 on
+    it (a beam's 2 points lose 1), each part the two layouts - the comparison can see a change."""
+    bad = []
+    for pl in SHIP_NAMES:
+        for en in SHIP_NAMES:
+            a = _fly(21, pl, en, 5, n)
+            b = _fly(22, pl, en, 5, n)
+            if a != b:
+                k = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+                bad.append('layouts 21 and 22 part at tick %d (%s v %s)' % (k, pl, en))
+    keep = LAYOUT
+    use_layout(22)
+    try:
+        r = Rec(STAT)
+        set_stat(r, SHIPS['fighter'])
+        if [power_split(r, q) for q in range(3)] != [(2, 3), (3, 2), (1, 4)]:
+            bad.append('routing: plant 5 splits %r' % [power_split(r, q) for q in range(3)])
+        r.plant = 7
+        if power_split(r) != (3, 4):
+            bad.append('plant 7 at BALANCED is not the gunship\'s 3, 4')
+        if (armour_cut(40, 0), armour_cut(40, 64), armour_cut(1, 192), armour_cut(200, 90)) != (40, 30, 1, 130):
+            bad.append('armour_cut')
+        if drive_timers(r) != (36, 109, 109):
+            bad.append('the drive at DRIVE_STD is not 36, 109, 109')
+        r.drive = 55
+        if drive_timers(r) != (22, 55, 55):
+            bad.append('the KITE\'s drive')
+        # the events record and replay
+        st0 = new_system('fighter', 3)
+        words = [IN_THR_UP] * 40 + [0] * 600
+        lighter = Rec(STAT)
+        set_stat(lighter, SHIPS['fighter'])
+        lighter.speed_max = 2000
+        lighter.armour = 64
+        evs = {5: [(EVT_ROUTE, bytes([ROUTE_WPN]))], 60: [(EVT_PSTAT, stat_bytes(lighter))],
+               80: [(EVT_POD, bytes([3]))], 300: [(EVT_ROUTE, bytes([ROUTE_SHD]))]}
+        data, fin = record(st0, words, events=evs)
+        ok, msg, st = play(data)
+        if not ok:
+            bad.append('events 5, 6, 8 replay: ' + msg)
+        elif not (st.proute == ROUTE_SHD and st.pstat.speed_max == 2000 and st.pstat.armour == 64
+                  and st.thing[0].tkind == TK_POD and st.thing[0].tloot == 3):
+            bad.append('events 5, 6, 8 not applied')
+        data2, fin2 = record(fin, [0] * 10, events={0: [(EVT_PICK, bytes([0]))]})
+        if fin2.thing[0].tkind:
+            bad.append('EVT_PICK left the pod')
+        # RED ARM: a fight with WEAPONS routing from tick 5 parts from the
+        # same inputs at BALANCED (the routing reaches the tick)
+        f0 = new_state('fighter', 'gunship', 5)
+        fw, f = [], f0.copy()
+        for _ in range(1500):
+            if f.result:
+                break
+            fw.append(bot_input(f))
+            tick(f, fw[-1])
+        _, fa = record(f0, fw)
+        _, fb = record(f0, fw, events={5: [(EVT_ROUTE, bytes([ROUTE_WPN]))]})
+        if _common_fields(fa) == _common_fields(fb):
+            bad.append('red arm: a fight routed to WEAPONS came out the same')
+    finally:
+        use_layout(keep)
+    try:
+        apply_event(new_system('fighter', 3), EVT_ROUTE, b'\x01')
+        if LAYOUT == 21:
+            bad.append('layout 21 took EVT_ROUTE')
+    except ValueError:
+        pass
+    # RED ARMS for (1): today's fighter with plant 6, or with armour 128 (a 2-point beam loses 1)
+    for key, val in (('plant', 6), ('armour', 128)):
+        save = SHIPS['fighter'][key]
+        SHIPS['fighter'][key] = val
+        ENEMY_SHIPS['fighter'][key] = val
+        try:
+            if _fly(21, 'fighter', 'fighter', 5, 3000) == _fly(22, 'fighter', 'fighter', 5, 3000):
+                bad.append('red arm: %s %d did not part the layouts' % (key, val))
+        finally:
+            SHIPS['fighter'][key] = save
+            ENEMY_SHIPS['fighter'][key] = save
+    return bad
 
 
 # ---------------------------------------------------------------------------

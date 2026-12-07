@@ -2176,6 +2176,10 @@ def nav_tick(st, sy, inp):
     pois = sy['pois']
     W = [st.WX, st.WY, st.WZ]
     out = inp
+    # the player's DRIVE (RR_SIMVER 22, REGULUS-SPEC 19.2): the spool, the
+    # escape spool and the drop-out's recharge by the stat block (36, 109,
+    # 109 at DRIVE_STD, which every ship has in LAYOUT 21)
+    jt_spool, esc_spool, charge_t = S.drive_timers(st.pstat)
     # 1 keys
     held = (inp >> 8) & NV_KEYS
     rose = held & ~nv.keys & 0xFF
@@ -2192,7 +2196,7 @@ def nav_tick(st, sy, inp):
     if st.events & (S.EV_P_SHIELD | S.EV_P_HULL) or st.events2 & S.EV2_MSL_P:
         nv.jam = JAM_T
         if nv.mode == NM_SPOOL and flags & NVF_LONG:
-            nv.timer = ESCAPE_SPOOL
+            nv.timer = esc_spool
     # 5 contact
     contact = bool(st.flags & S.SF_ENEMY)
     flags = (flags | NVF_CONTACT) if contact else (flags & ~NVF_CONTACT)
@@ -2244,10 +2248,10 @@ def nav_tick(st, sy, inp):
                 nv.jt, nv.jn = 0, n
                 nv.mode = NM_SPOOL
                 if contact:
-                    nv.timer = ESCAPE_SPOOL
+                    nv.timer = esc_spool
                     nv.flags = nv.flags | NVF_LONG
                 else:
-                    nv.timer = JT_SPOOL
+                    nv.timer = jt_spool
                     nv.flags = nv.flags & ~NVF_LONG
         if nv.mode == NM_AREA:
             offer = False
@@ -2311,7 +2315,7 @@ def nav_tick(st, sy, inp):
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
             nv.mode = NM_DROP           # the overlay OFF (RR_SIMVER 12, 17.6)
             nv.timer = JT_DROP
-            nv.charge = CHARGE_T
+            nv.charge = charge_t
             nv.grace = 0 if drop[0] == 'arrive' else SEG_GRACE  # (RR_SIMVER 14:
             ev.mode = MO_SYSTEM         # only a fight or an abort earns one)
             ev.event = drop
@@ -2403,8 +2407,37 @@ def lane_arrive(st, sy, nv):
     nv.flags = nv.flags & ~NVF_OVERLAY
     nv.mode = NM_DROP
     nv.timer = JT_DROP
-    nv.charge = CHARGE_T
+    nv.charge = S.drive_timers(st.pstat)[2]
     nv.grace = 0
+
+
+def launch(st, sy, at):
+    """LAUNCH from a dock (RR_SIMVER 22, REGULUS-SPEC 19.8, EVT_LAUNCH; the
+    owed "dock's launch"): the ship at station POI `at`, the station
+    LAUNCH_HU (1 km) dead BEHIND it, the nose turned along the line from the
+    system's light through the station (outward; the current nose kept when
+    the two coincide), at half its speed_max, in NM_AREA with the station
+    HERE - no selection, no overlay, the drive charged. Nothing is drawn."""
+    pois = sy['pois']
+    nv = NavView(st.nav)
+    p = pois[at]
+    P = list(ppos(p))
+    lp = ppos(pois[sy['light']])
+    d = unit14([P[c] - lp[c] for c in range(3)])
+    if d is not None:
+        W = rebase([st.WX, st.WY, st.WZ], d)
+        st.WX, st.WY, st.WZ = W
+    nv.P = nv.P0 = nv.Ps = P
+    local_object(st, p, gen=bool(sy.get('genver')))
+    st.L = [0, 0, (-LAUNCH_HU) << 8]
+    st.lrange = S.rlen(0, 0, LAUNCH_HU)
+    st.pspeed = st.pstat.speed_max >> 1
+    st.thold = 0
+    nv.here = at
+    nv.sel = nv.dest = nv.tbest = 0xFF
+    nv.mode = NM_AREA
+    nv.timer = nv.charge = 0
+    nv.flags = nv.flags & ~(NVF_OVERLAY | NVF_CONTACT | NVF_OFFER | NVF_LONG)
 
 
 def tab_skip(sy, cur, zd):
@@ -2463,10 +2496,16 @@ def _with_nav(sy, fn, *a, **k):
         assert out == inp, 'a recorded word NAV would change: %04X -> %04X' % (inp, out)
         return orig(st, out)
     S.tick = t
+    hook = S.EVENT_HOOKS.get(S.EVT_LAUNCH)
+    S.EVENT_HOOKS[S.EVT_LAUNCH] = lambda st, d: launch(st, sy, d[0]) if len(d) == 1 else None
     try:
         return fn(*a, **k)
     finally:
         S.tick = orig
+        if hook is None:
+            S.EVENT_HOOKS.pop(S.EVT_LAUNCH, None)
+        else:
+            S.EVENT_HOOKS[S.EVT_LAUNCH] = hook
 
 
 def record_system(start, words, sy, player=0, events=None):
@@ -3108,12 +3147,75 @@ def selfcheck():
     else:
         raise AssertionError('group 15 cannot fail: the old night passed it')
     n += 1
+    # 16. THE LAUNCH AND THE DRIVE BY CLASS (RR_SIMVER 22, REGULUS-SPEC 19.2,
+    #     19.8): launch_proofs, in LAYOUT 22
+    launch_proofs(sy)
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
           'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace; %d views, '
           'one lit side, worst %.1f degrees past the holonomy)'
           % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes,
              nviews, nworst))
+
+
+def launch_proofs(sy):
+    """(1) From every station of KESTREL: after launch() the station is
+    LAUNCH_HU dead behind, the speed half of speed_max, the nose pointing
+    outward from the light (dot > 0), and 200 ticks of plain flight leave the
+    station farther behind with no bump. (2) EVT_LAUNCH records and replays
+    through play_system. (3) The DRIVE by class: a J press out of contact
+    spools for (drive >> 2) + 9 ticks - 36 at today's 109, 22 at the KITE's
+    55. RED ARM: a launch facing the station (L ahead) bumps it."""
+    keep = S.LAYOUT
+    S.use_layout(22)
+    try:
+        stations = [i for i, p in enumerate(sy['pois']) if p['kind'] == S.K_STATION]
+        assert stations
+        lp = ppos(sy['pois'][sy['light']])
+        for at in stations:
+            st = new_flight(sy)
+            launch(st, sy, at)
+            assert st.L == [0, 0, (-LAUNCH_HU) << 8] and st.pspeed == st.pstat.speed_max >> 1
+            P = ppos(sy['pois'][at])
+            out = [P[c] - lp[c] for c in range(3)]
+            nose = [st.WX[2], st.WY[2], st.WZ[2]]
+            assert sum(a * b for a, b in zip(out, nose)) > 0, ('launch faces in', at)
+            r0 = st.lrange
+            for _ in range(200):
+                nav_tick(st, sy, 0)
+                S.tick(st, 0)
+                assert not st.events & S.EV_BUMP, ('launch: bumped', at)
+            assert st.lrange > r0, ('launch: not leaving', at, r0, st.lrange)
+        # (2) the event in a recording
+        st0 = new_flight(sy)
+        data, fin = record_system(st0, [0] * 300, sy, events={10: [(S.EVT_LAUNCH, bytes([stations[0]]))]})
+        ok, msg, end = play_system(data)
+        assert ok and S.pack(end) == S.pack(fin), msg
+        assert NavView(fin.nav).here == stations[0]
+        # (3) the drive
+        for drive, want in ((S.DRIVE_STD, 36), (55, 22), (145, 45)):
+            st = new_flight(sy)
+            st.pstat.drive = drive
+            nv = NavView(st.nav)
+            tgt = next(i for i, p in enumerate(sy['pois']) if i != nv.here and p['kind'] == S.K_STATION
+                       or i != nv.here and is_body(p))
+            nv.sel = tgt
+            nav_tick(st, sy, 0)             # the first tick (NVF_START)
+            nav_tick(st, sy, K_JUMP << 8)
+            assert nv.mode == NM_SPOOL and nv.timer == want, (drive, nv.mode, nv.timer, want)
+        # RED ARM: the station put AHEAD at launch is bumped
+        st = new_flight(sy)
+        launch(st, sy, stations[0])
+        st.L = [0, 0, LAUNCH_HU << 8]
+        st.lrange = S.rlen(0, 0, LAUNCH_HU)
+        r0 = st.lrange
+        for _ in range(200):
+            nav_tick(st, sy, 0)
+            S.tick(st, 0)
+        assert st.lrange < r0 or st.pspeed == 0, 'red arm: a launch facing the station did not close on it'
+    finally:
+        S.use_layout(keep)
 
 
 def _arrival_fly(st, sy, dest, rec):

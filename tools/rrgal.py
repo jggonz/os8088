@@ -1136,6 +1136,27 @@ RUN_LAYOUT = [
     ('run_stage', 512, 'the next system\'s record, generated during the lane'),
     ('run_work', 512, 'the galaxy generator\'s scratch, at NEW RUN and CONTINUE only (G4)'),
 ]
+# THE RUN BLOCK v3 (REGULUS-SPEC 19.6, Phase 4a): the saved part grows 138
+# -> 228 bytes - the ship record 32 (rrship.SHIP3_*), the credits, the
+# background, the arrival's step, the HOLD (30 cells of db item, db count),
+# the perks - and everything after it moves up 90; RRST_DSTAT (the derived
+# stat block, unsaved) follows run_work. Live on the guest from Waves H1/H4
+# (RUN_V = 3, with rrabi.inc's RRRN_* and the slot file); until then RUN_V 2
+# is today's block and every function here reads it.
+RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
+    ('run_ship', 32, 'the SHIP RECORD v3 (rrship.ship_record): set, class, hull, shield, energy, '
+                     'rounds, flares, routing, six parts, breaches, the breached cells'),
+    ('run_credits', 4, 'the run\'s bank, credits (lost with the run)'),
+    ('run_bg', 1, 'the background (rrship.BACKGROUNDS)'),
+    ('run_intro', 1, 'the arrival: 0 done, 1 the tutorial due, 2 the story due'),
+    ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
+    ('run_perks', 4, 'reserved: four perk ids (Phase 6), 0'),
+    ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
+    ('run_hooks', 32, 'reserved: factions, missions (Phases 4b-5)'),
+] + RUN_LAYOUT[15:] + [
+    ('run_dstat', 44, 'RRST_DSTAT: the derived stat block (rrship.derive), unsaved scratch'),
+]
+RUN_V = 2                       # 2: today's block (the guest's); 3: RUN_LAYOUT_V3
 RUN_MAX = 9216 - 5440            # RRST_PRIV - RRST_RUN (RR_ABI 34: 7168 before)
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
 RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest is scratch
@@ -1144,17 +1165,27 @@ RUNF_REGULUS = 2                # ...it reached REGULUS (G7)
 RUNF_SAVE = 4                   # ...a save is owed (G7)
 
 
-def run_layout():
+def run_layout(v=None):
     out, at = [], 0
-    for name, n, why in RUN_LAYOUT:
+    for name, n, why in (RUN_LAYOUT if (v or RUN_V) == 2 else RUN_LAYOUT_V3):
         out.append((name, at, n, why))
         at += n
     return out, at
 
 
-def run_at(field):
-    """A RUN field's offset in the block (RRST_RUN + this)."""
-    return next(at for name, at, n, why in run_layout()[0] if name == field)
+def run_at(field, v=None):
+    """A RUN field's offset in the block (RRST_RUN + this), in layout v
+    (default RUN_V)."""
+    return next(at for name, at, n, why in run_layout(v)[0] if name == field)
+
+
+def use_run(v):
+    """Select the RUN block's layout: 2 (today's, the guest's until H1/H4)
+    or 3 (REGULUS-SPEC 19.6). -> the previous one."""
+    global RUN_V
+    assert v in (2, 3), v
+    old, RUN_V = RUN_V, v
+    return old
 
 
 def new_run(gseed):
@@ -1280,6 +1311,28 @@ def load_save(data):
         return RW_BAD, None
     meta = dict(zip(META_FIELDS, struct.unpack_from('<8H', b, RS_META)))
     return RW_OK, dict(state=state, name=b[RS_NAME:RS_NAME + 8], meta=meta, run=run)
+
+
+# THE SAVE v3 (REGULUS-SPEC 19.7, Phase 4a): SYSTEM\APPDATA\REGULUS.SAV, nine
+# 512-byte slot records, each fenced alone - tools/rrship.py's. These are
+# the spine's two verbs over it, for the waves that switch the guest (H1:
+# RUN_V 3 with the slot file). REGULUS.RUN (save_bytes, load_save above) is
+# today's and is read by no one once H1 lands: nothing is shipped.
+
+def save_slot(data, n, blk, meta):
+    """RRRQ_SAVE (and END) on slot n: the file's bytes with slot n written
+    from a v3 RUN block (its state from run_flags, its name the node's) and
+    the slot's META. `data` the file as it was (None: none yet)."""
+    import rrship as R
+    flags, = struct.unpack_from('<H', blk, run_at('run_flags', 3))
+    state = (R.SS_LIVE if flags & RUNF_ALIVE else R.SS_WON if flags & RUNF_REGULUS else R.SS_KILLED)
+    return R.put_slot(data, n, R.slot_bytes(n, state, meta, blk, R.node_name(blk)))
+
+
+def load_slots(data):
+    """The spine's read at the door: nine (why, record), rrship.load_save."""
+    import rrship as R
+    return R.load_save(data)
 
 
 def continue_block(rec):
@@ -2798,8 +2851,14 @@ def selfcheck(nseeds=200, ngal=64):
     lay, total = run_layout()
     assert total <= RUN_MAX, total
     assert len(galaxy_bytes(galaxy(GAL_SEEDS[0]))) <= 16 * 32
-    assert (run_at('run_gal'), run_at('run_nodes'), run_at('run_names'), run_at(RUN_KEPT),
-            run_at('run_stage'), run_at('run_work')) == (22, 138, 394, 650, 666, 1178)
+    assert (run_at('run_gal', 2), run_at('run_nodes', 2), run_at('run_names', 2), run_at(RUN_KEPT, 2),
+            run_at('run_stage', 2), run_at('run_work', 2)) == (22, 138, 394, 650, 666, 1178)
+    # ...and v3's (REGULUS-SPEC 19.6): the head's 26 bytes where they were,
+    # the saved part 228, the whole 1,824 under RUN_MAX
+    assert run_layout(3)[1] == 1824 <= RUN_MAX
+    assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
+                                   'run_perks', 'run_loot', 'run_hooks', 'run_nodes', 'run_lane',
+                                   'run_dstat')] == [22, 26, 58, 62, 63, 64, 128, 132, 196, 228, 740, 1780]
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == 650 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1

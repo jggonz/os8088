@@ -104,7 +104,7 @@ measured is proposed **for balance**, and `rrship.py` holds each in one place.
 - **The first run of a slot** opens tutorial pages in the viewscreen, and H reopens them.
 - **Every new run** opens the backstory conversation at the home station. You start DOCKED with starter credits, and you LAUNCH from the dock (the owed launch).
 - **Six ship classes** fly differently, from a stat block extended by ARMOUR (hull only, after shields), the POWER PLANT with three-way ROUTING (P), the JUMP DRIVE's charge, and MASS, which the cargo slows (top speed and turn).
-- **The HOLD** is a lattice of cells over the ship's outline; a cell holds one item type and a count. I opens the INVENTORY **inside the viewscreen**: the grid in the right three quarters, the **ship status panel** in the left quarter. You select cells and EJECT them, which leaves a **pod** you can fly into to take it back.
+- **The HOLD** is an 8 x 4 lattice of cells over the ship's outline (ATLAS 28 cells, the most the viewscreen holds); a cell holds one item type and a count. I opens the INVENTORY **inside the viewscreen**: the grid in the right three quarters, the **ship status panel** in the left quarter. You select cells and EJECT them, which leaves a **pod** you can fly into to take it back.
 - **A hull breach** (the hull falling past a threshold) loses one hold section until it is repaired.
 - **The station screen** is the same view with a menu in the left quarter: HOLD, REPAIR (credits), PARTS (stub), MARKET and MISSIONS (stubs), LAUNCH.
 - **The contracts for what comes next** are pinned now so they move no format: parts, the enemy table scaled by tier, the text store by topic, the pod's scan, mission cargo.
@@ -284,9 +284,13 @@ Nothing here is ticked.
   STATION screen; LAUNCH puts the ship 1 km from the station, facing away,
   at half speed (`rrnav.launch`), RECORDED (`EVT_LAUNCH`). Docking by the
   offer opens the station screen too. Closes *Owed*'s "the dock's launch".
-- [ ] **H-S27 The WREN's model and the six outlines** (another agent is
-  making the WREN and the outlines now). Each class's hold mask is
-  `rrship.CLASSES`'; an outline is checked to contain its mask's cells.
+- [ ] **H-S27 The hulls and the six outlines.** Authored and proved, not
+  wired (REGULUS-SHIPS-ART, merged 2026-12-07): WREN, PILGRIM and ATLAS get
+  their own hulls (`apps/regulus/models/ships/`), plus three enemy hulls
+  and two sketches. Each class's mask is `rrship.CLASSES`', equal to
+  `rrshipart.pick_mask` (`rrship --selfcheck` asserts it); the outlines are
+  per-adapter pixel polygons (SPEC 19.14). Wiring them (prop ids, STN's
+  outline table) is H5's and H4's.
 
 ---
 
@@ -296,12 +300,12 @@ Nothing here is ticked.
 
 | class | model | the owner's words |
 |---|---|---|
-| **WREN** - the starter | new prop (lancer until then) | "The only ship worse than other ships (not balanced against them ... It should be a challenge to actually win in this ship). Balanced, but tends towards fights. Low cargo space. Acceptable, but not great controls, power plant ... Low armor ... Middle hull." |
+| **WREN** - the starter | `wren` (new hull, REGULUS-SHIPS-ART) | "The only ship worse than other ships (not balanced against them ... It should be a challenge to actually win in this ship). Balanced, but tends towards fights. Low cargo space. Acceptable, but not great controls, power plant ... Low armor ... Middle hull." |
 | **KITE** - light, fast | `raider` (R3D's own, 2) | "Light ship. Medium light weapons, top speed much higher than other ships, quick charging jump drive. Tiny cargo. Tiny armor. Tiny shields. Fragile hull. Turns super quickly. You dodge and run more than fight" |
 | **CORSAIR** - all-round fighter | `fighter` (R3D's own, 0) | "A mid range fighting ship. Tiny cargo, good all around fighting stats. The ship you want to take to a fight where you don't know what you are up against." |
 | **MASTIFF** - gunship | `gunship` (R3D's own, 1) | "Heavy hard hitting weapons (boost to all dmg output). Slow, turns slow. Heavy armor. Low cargo." |
-| **PILGRIM** - cargo runner | `corvette` (prop) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
-| **ATLAS** - freighter | `freighter` (prop) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
+| **PILGRIM** - cargo runner | `pilgrim` (new hull, REGULUS-SHIPS-ART) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
+| **ATLAS** - freighter | `atlas` (new hull, REGULUS-SHIPS-ART) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
 
 ### 3.2 The stat table (FINAL for H0, every number proposed for balance)
 
@@ -309,7 +313,7 @@ Units are `rrsim`'s: speed `speed_max`; turn `turn_k`/`turn_rate`, degrees a
 second for one held axis = `turn_rate`/256 x 2086 / 2^(`turn_k`+1); armour
 in 1/256 of hull damage removed; plant in units a phase-2 tick; drive the
 escape spool in ticks (36.41 a second); mass in tonnes; the hold in cells
-of the 6 x 5 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
+of the 8 x 4 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
 
 | | WREN | KITE | CORSAIR | MASTIFF | PILGRIM | ATLAS |
 |---|---|---|---|---|---|---|
@@ -328,7 +332,7 @@ of the 6 x 5 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
 | flares | 2 | 6 | 3 | 4 | 4 | 8 |
 | drive (escape / spool / recharge, s) | 130 (3.6 / 1.2 / 3.6) | **55 (1.5 / 0.6 / 1.5)** | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) |
 | mass (t) | 40 | 25 | 45 | 90 | 70 | 120 |
-| hold cells (mask) | 6 (3 x 2) | 3 (3 x 1) | 4 (2 x 2) | 6 (3 x 2) | 12 (4 x 3) | **30 (6 x 5)** |
+| hold cells (mask, 8 x 4) | 6 (`00000707h`) | 3 (`00000103h`, the claws) | 4 (`00000303h`) | 6 (`00000707h`) | 16 (`001F3F1Fh`) | **28 (`7F7F7F7Fh`, 7 x 4)** |
 | unlock cost, CROWNS (Phase 6) | 0, unlocked | 300 | 400 | 600 | 350 | 500 |
 
 - **CORSAIR is today's player fighter** with 10% armour added: the same
@@ -336,8 +340,8 @@ of the 6 x 5 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
   and mounts.
 - **MASTIFF's bonus** is applied by the derivation to each mount's `dmg`
   (bolt 18 -> 22, missile 40 -> 50).
-- **ATLAS's 30 cells are the most the viewscreen holds legibly** (3.7);
-  the plan's earlier 8 x 4 = 32 does not fit.
+- **ATLAS's 28 cells (7 x 4) are the most the viewscreen holds legibly**
+  inside the 8 x 4 format on CGA, EGA and VGA (3.7); 32 does not fit there.
 - **The award**, as measured today, is roughly 40-120 CROWNS for a short
   run, so an unlock is three to ten runs: a guess, set by Phase 6.
 
@@ -385,8 +389,8 @@ The simulation never sees mass; the DERIVATION does:
     speed_max, rev_max, turn_rate  x f >> 8;  turn_rate at least 32
 
 Top speed and turn rate, as the owner said; acceleration is not loaded. A
-full ATLAS of SCRAP (300 t) flies at 61%; a full PILGRIM of FOOD (120 t) at
-70%; a full WREN of SCRAP (60 t) at 73%.
+full ATLAS of SCRAP (280 t) flies at 63%; a full PILGRIM of FOOD (160 t) at
+63%; a full WREN of SCRAP (60 t) at 73%.
 
 #### 3.3.5 The damage bonus (`dmg_bonus` in the CLASS table)
 
@@ -395,11 +399,17 @@ The derivation applies `dmg + ((dmg x dmg_bonus) >> 8)` to each mount
 
 ### 3.4 Models
 
-WREN needs a new small prop (another agent is making it; the lancer stands
-in). PILGRIM and ATLAS use the shipped props `corvette` and `freighter`.
-A player's model is drawn only on the title, on ship select and in the
-inventory's outline, never in flight, so a prop costs one guest-slot load
-when the class changes. **No R3D growth in this phase.**
+WREN, PILGRIM and ATLAS have their own hulls (REGULUS-SHIPS-ART 1-2: the
+artist judged the corvette a warship and the freighter too small for the
+largest hold; both stay props, and enemies). KITE, CORSAIR and MASTIFF are
+R3D's raider, fighter and gunship. A player's model is drawn only on the
+title and on ship select (R3D's guest slot) and as the inventory's OUTLINE
+(polygons, no R3D) - **never in the cockpit view** - so a prop-class hull
+costs one guest-slot load when the class changes, and in flight the guest
+slot is the world's. **No R3D growth in this phase.** Open ART question
+(not a contract): the KITE and CORSAIR wear the pirates' red and dark; a
+player livery (steel and glass, as the three new hulls) would tell friend
+from foe once the player flies them among pirates.
 
 ### 3.5 Enemies: a larger table, scaled by the galaxy's danger tier
 
@@ -418,8 +428,15 @@ varying stats, increasing as they go through the galaxy."* So:
   the table unchanged**, so today's fights (all at tier 0) do not move. One
   rule rather than per-tier rows: eight times fewer bytes, and one place to
   tune. The spawn record carries the tier (H2).
+- **Nine hulls to draw from** once wired: today's three, the authored
+  `cutter`, `picket` and `frigate`, and the props `corvette`, `freighter`
+  and `lancer`.
 - **The constraint is R3D's ONE GUEST SLOT** (SPEC 11.6): a prop-model enemy
-  in front of a prop station would reload the slot every frame. Lifting it
+  in front of a prop station would reload the slot every frame. The
+  contract (SPEC 19.9): the slot is the WORLD's (the local object or the
+  enemy), never the player's, whose hull the cockpit never draws; an
+  interception is in open space, so one prop-hull enemy is alone in it even
+  when the player flies a prop-class hull. Lifting it
   costs either a second guest slot (about 1KB of R3D bss and 150 bytes of
   code in each of four builds; recommended: the cheaper and the general one)
   or moving enemy models into R3D's own (about 560 bytes each in all four
@@ -439,26 +456,34 @@ META's `unlocked` byte has their bits.
 
 ### 3.7 What the viewscreen holds: the hold lattice
 
-The viewscreen is 256 x 128 pixels (32 x 16 cells) on CGA, EGA and VGA and
-448 x 208 (56 x 26) on Hercules (`rrpanel.ADAPTERS`). Inside it: a title row
-(8 px), the detail line (8 px), the ship status panel (the left quarter: 8
-cells on 320-pixel screens, 14 on Hercules) and a 1-pixel divider. That
-leaves a grid area of about **190 x 110** pixels on CGA/EGA/VGA and **334 x
-190** on Hercules.
+The art pass measured it (REGULUS-SHIPS-ART 3; `rrshipart.py`). Inside the
+viewscreen, the concept's layout A leaves a **grid area of 185 x 104
+pixels on CGA, EGA and VGA and 320 x 160 on Hercules**. A legible cell is
+24 x 18 inside a shared one-pixel frame (three 8x8 glyphs across; an 8x8
+icon and its count over a 3-letter label): a pitch of 25 x 19.
 
-A legible cell holds an 8x8 icon with the count beside it in the 3x5 small
-font, over a 3-letter 8x8 label: 24 x 16 pixels inside, plus a 1-pixel
-margin and a 1-pixel shared frame, so a pitch of **28 x 20** at least.
-
-| adapter | grid area | cells that fit at 28 x 20 | hold lattice |
+| adapter | grid area | legible most | inside the 8 x 4 format |
 |---|---|---|---|
-| CGA, EGA, VGA (320 x 200) | 190 x 110 | 6 x 5 (169 x 101) | **6 x 5 = 30, binding** |
-| Hercules (720 x 348) | 334 x 190 | 11 x 9 (pixels 1.55 tall: drawn at 48 x 28, 6 x 5 still fits with room for a manifest) | 6 x 5 |
+| CGA, EGA, VGA (320 x 200) | 185 x 104 | 7 x 5 | **7 x 4 = 28** (eight columns need 201 px) |
+| Hercules (720 x 348) | 320 x 160 | 12 x 8 | 8 x 4 = 32 |
 
-So the lattice is **6 columns x 5 rows (30 cells, index row x 6 + col, a
-dword mask)**, and ATLAS fills it. A smaller hold draws its cells larger
-(the pitch is the grid area over the mask's bounding box, at most 52 x 44 on
-the 320-pixel screens). A later hold upgrade sets more mask bits.
+So the lattice is **8 columns x 4 rows (32 cells, cell = row x 8 + col,
+a dword mask)** - the shape a long hull wants, and the art's - and
+**ATLAS is 7 x 4 = 28**, the most that fits legibly on every adapter.
+(Before the art pass this plan proposed a 6 x 5 lattice at a 28 x 20
+pitch for 30 cells; the art's smaller legible cell and the hulls' long
+plan views make 8 x 4 the better format, and the two cells are not worth
+a lattice that fits no hull.) A smaller hold draws its cells larger: each
+class's layout (zoom and pitch) is `rrshipart.py`'s. The 29th to 32nd
+cells stay for a hold upgrade that only Hercules - or a later full-screen
+form - can show.
+
+**Outlines are per adapter form, in pixels** (the art: a single 2:1
+lattice stretched a hull 35% on CGA and 55% on Hercules): for each class
+and each of the two screen forms, the grid's origin and pitch and the
+hull's polygons in the grid area's pixels, about 60 bytes a class a form,
+**about 720 bytes**, generated by `rrshipart.py outline` into STN's image
+- read with the inventory's module, never resident (SPEC 19.14).
 
 ### 3.8 Stacks
 
@@ -490,15 +515,16 @@ SPEC 19's.
   to the mass. A part is an ITEM (`ITF_PART`, stack 1) so it can sit in the
   hold. The PARTS screen (swap and fit at a station, buy in 4b) is a tab of
   the station screen, stubbed here.
-- **19.4 The hold and the items**: 30 cells of (db item, db count); masks;
-  the item table (16 bytes an item) with SCRAP, mission cargo, the
-  background's effects and the starter parts; `hold_put`, eject.
+- **19.4 The hold and the items**: 32 cells of (db item, db count) on the
+  8 x 4 lattice; the masks; the item table (20 bytes an item) with SCRAP,
+  mission cargo, the background's effects and the starter parts;
+  `hold_put`, eject.
 - **19.5 Breach and repair**: the thresholds (`BREACH_AT` 171 and 85 of
   256 of hull_max), the cell chosen by a pure function of the hold and the
   run, the ship record's breach mask and count; `repair_cost` (2 credits a
   hull point, 40 a section, proposed), partial repair hull first.
-- **19.6 The RUN block**: the saved part 138 -> 224 bytes (`run_ship` 32,
-  `run_credits`, `run_bg`, `run_intro`, `run_hold` 60, `run_perks`).
+- **19.6 The RUN block**: the saved part 138 -> 228 bytes (`run_ship` 32,
+  `run_credits`, `run_bg`, `run_intro`, `run_hold` 64, `run_perks`).
 - **19.7 The save file v3**: nine 512-byte slot records, the per-slot
   fence, META per slot with `unlocked`, CROWNS; the in-place write.
 - **19.8 Events**: `EVT_ROUTE` 5, `EVT_PSTAT` 6, `EVT_LAUNCH` 7, `EVT_POD`
@@ -587,11 +613,11 @@ nothing resident on what only a screen uses:
 **Predicted bytes** (against `rrlayout.inc`, measured today): SHL 18,663 ->
 about 21,800 (slots and box 0.8KB, menu and confirmations 0.4, the five
 pages 1.4 with their words now in topics, bars 0.2, derivation 0.3); STN
-new about 7,000 (image 5.8KB + bss 1.2KB; its slot 7KB and the cache row
-it rides); SCR 17,716 -> about 18,200 (I, H, breach, pod scan); NAV +200;
+new about 7,700 (image 6.5KB with the outlines' 720 bytes + bss 1.2KB;
+its slot 8KB and the cache row it rides); SCR 17,716 -> about 18,200 (I, H, breach, pod scan); NAV +200;
 FLT +350 (power, armour, events 5-9, the pod); VID x3 +60 each; the spine
 9,842 -> about 14,700 (+4,610 of bss for the file image, +250 code for the
-slots and topics); STATE's RUN block 1,690 -> 1,776 + `RRST_DSTAT` 44;
+slots and topics); STATE's RUN block 1,690 -> 1,780 + `RRST_DSTAT` 44;
 MODELS unchanged (4.2). **Launch claim + spine: about 270 -> 286KB of 454.**
 No segment comes near the 40KB WATCH line.
 
@@ -640,14 +666,14 @@ screen after them draws words), the station is built with the hold
 | wave | delivers | stories | can start | parallel with |
 |---|---|---|---|---|
 | **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
-| **H1 the slots** | the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
+| **H1 the slots** | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
 | **H2 six ships in the simulation** | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
 | **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
-| **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; **flips `rrgal.RUN_V` to 3** with H5 | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
+| **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
 | **H5 the new-run flow** | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
 | **H6 pods** | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
 | **H7 the arrival** | modes HELP and STORY (STN), H, `run_intro`; NEW RUN and CONTINUE start docked; NAV's launch (`EVT_LAUNCH`) | H-S24 to H-S26 | after H4 and H5 | H6 |
-| **H-art** | the WREN, the outlines and masks (another agent, now); the topic texts' placeholder words | H-S27 | now | all |
+| **H-art** | DONE for the hulls, masks and outlines (REGULUS-SHIPS-ART, merged); left: the topic texts' placeholder words, a player livery (Q6) | H-S27 | now | all |
 | **H9 the pass** | the regulus soak union, `test-full`, kern_mega (a slot saved in a real-mode bracket), every screen's cost against section 5 on three adapters, the owner's look | every story's last box | last | - |
 
 **What can run in parallel next (after H0):** H2 (FLT, NAV, VID, VP,
@@ -671,13 +697,17 @@ switch whose default is today's bytes**:
   rules are 22's; FLT's `FL_VER` picks the number up through `FSIM_VER`),
   and every `tests/regulus/*.rrc` was regenerated under it.
 - `rrgal.RUN_V = 2` (default): the RUN block, `REGULUS.RUN` and its fence
-  are today's; the v3 RUN layout and the slot file are `rrship`'s, and
-  `rrgal.RUN_V = 3` routes `new_run` and the save through `rrship`.
+  are today's; the v3 RUN layout (`rrgal.run_layout(3)`) and the slot file
+  are `rrship`'s, which uses them explicitly (`rrgal.save_slot`,
+  `load_slots`).
 - **H2 flips `rrsim.LAYOUT` to 22** in the same commit as FLT, NAV and VID,
   regenerates the recordings and the attract demo, and bumps `RR_SIMVER` to
   23 so that an H0-era recording (22 in the old layout) is refused rather
-  than misread. **H1 and H4 flip `rrgal.RUN_V` to 3** with the spine's file
-  and `rrabi.inc`'s `RRRN_*`/`RRRS_*`.
+  than misread. **H1 flips `rrgal.RUN_V` to 3** with the spine's file and
+  `rrabi.inc`'s `RRRN_*`/`RRRS_*`; H4 and H5 write the new fields.
+- **As built (H0):** the recordings regenerated under `RR_SIMVER` 22 differ
+  from the 21 files in byte 6 (the version) ALONE, and `rrsim --selfcheck`
+  passes whole in either layout - today's behaviour is measured unchanged.
 
 ### 6.2 Rows named for the trailing test agent
 
@@ -718,7 +748,10 @@ Still open:
   so a WREN's full repair is 300 credits of its 500.
 - **Q5 What turns on the title?** Recommend the slot's unlocked classes in
   turn; an empty slot shows the WREN.
-- **Q6 A pod's life.** Recommend a pod stays in its area until it is picked
+- **Q6 A player livery** (an art question from the hull pass): KITE and
+  CORSAIR wear the pirates' colours; recommend steel and glass for every
+  flyable hull once the player meets pirates flying the same models.
+- **Q7 A pod's life.** Recommend a pod stays in its area until it is picked
   up or the ship leaves the area; its loot record survives the departure
   (for dead drops), so Phase 5 can put it back on a return.
 
@@ -756,7 +789,7 @@ Then the answers of 2026-12-07, in the owner's words:
 | ARMOUR: "Yes, that sounds like a good implementation of armor; this can be better than 'give them more hull' because hull points should cost credits to fix. This makes tank ships with low shields viable." | hull only, after shields (3.3.1); REPAIR costs credits at a station, shields recharge free (H-S22, SPEC 19.5) |
 | Quick Skirmish may use locked ships: "lets them try it out first" | H-S12 |
 | "Unlocks are per slot - a slot is a save, and a save has its own progression." | META per slot with `unlocked` (SPEC 19.7) |
-| "Surprisingly, I like the viewscreen A better than fullscreen. And it lets us redraw less to get in/out of the screen." | the inventory, station and parts screens draw INSIDE the viewscreen with the cockpit frame kept; the hold lattice sized to it: 6 x 5 (3.7) |
+| "Surprisingly, I like the viewscreen A better than fullscreen. And it lets us redraw less to get in/out of the screen." | the inventory, station and parts screens draw INSIDE the viewscreen with the cockpit frame kept; the hold lattice sized to it: 8 x 4 with ATLAS at 7 x 4 = 28 (3.7) |
 | STACKS: one item type per cell "keeps it simple, so ok; though we will need a stack counter" | (item, count) cells, a per-type STACK limit (3.8, SPEC 19.4) |
 | The inventory "pauses in the same sense opening any dialog does, yes, it stops the render work we don't need to be doing" | HOLD and STATION tick nothing and render no world (SPEC 19.13) |
 | Front screen: arrows and Enter "as on the options screen today" | H-S4 |
@@ -767,6 +800,7 @@ Then the answers of 2026-12-07, in the owner's words:
 | FILE OFFSET WRITE: "We should have this from our dos work a long time ago, at least, kernel wise; dos programs needed the same 'write part of a file'." | `OSAPI_FILE_WRITE_AT` (SPEC.md 18.4.7) through a new `od_write_at` include entry, cluster-aligned (4.1) |
 | MODULES AND MEMORY: "I'll let you figure out how to best organize it. We do still have our ram constraints, so keep space as tight as possible (in modules, but in total too)." | STN as a KEEP module named only by its rows; topics in a shared window; predicted bytes in 4.3 |
 | The dock: "Will need a station dock, yes. I'll let you plan the order from what we know, and what we know is coming up." | the wave order of section 6 |
+| (the ship art pass, merged 2026-12-07) | WREN, PILGRIM, ATLAS on their own hulls; the 8 x 4 lattice with the art's masks and ATLAS at 28 (3.7); outlines per adapter form (SPEC 19.14); three enemy hulls (3.5) |
 | "status column" was not clear | renamed **the ship status panel** (the left quarter of the inventory screen); what it shows is H-S18 |
 
 ---

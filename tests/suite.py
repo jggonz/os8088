@@ -3992,6 +3992,13 @@ SOAK = [
         "18.20) replays its EVT_LANE and EVT_SYSREC and the arrivals' record "
         "replacements",
         needs=("nasm",)),
+    Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
+        "REGULUS-SPEC 19 (Phase 4a): tools/rrship.py, normative for the "
+        "classes, items, parts, derivation, hold, breach, repair and the "
+        "nine-slot save - its selfcheck with the slot fence's red arms and "
+        "every third single-bit flip refused slot by slot; rrsim.py's "
+        "selfcheck whole in LAYOUT 22 (today's ships fly alike in both "
+        "layouts); red arm: a derivation without the load factor is seen"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
