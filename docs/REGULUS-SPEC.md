@@ -11927,9 +11927,29 @@ item, count, `LF_POD`). It moves, ages and is fenced as a field is, and is
 cleared by a jump; **its loot record outlives the area** (the dead drops
 of Phase 5).
 
-**Eject** (STN): the marked cells leave the hold; ONE pod an eject, holding
-the eject's largest stack (the other cells' contents are lost - proposed);
-`RRSL_POD` = its loot record + 1, and `RRSL_PSTAT` with the lighter block.
+**Eject** (STN; **replaced 2026-12-07** by the owner's answer - "If they
+eject multiple things in one area, just put them in the existing pod,
+unless we can afford to draw multiple pods at once"): **ONE POD AN AREA,
+holding several stacks.** E ejects the cursor's stack (one cell: "Yes,
+this is probably fine"). A pod is a GROUP of loot records: a record's flags
+are `LF_LIVE` 1, `LF_POD` 2, **`LF_HERE` 4** (the pod is in the area the ship
+is in) and **bits 4-7 the group, 1..15**. An eject's stack joins the group of
+the `LIVE | POD | HERE` records - the area's pod - or, with none, a NEW
+group (the lowest no LIVE record has); it is written as a record of its own
+(node, item, count, `LIVE | POD | HERE | group << 4`) in the first record that
+is not LIVE, the cell empties, `RRSL_POD` = the group and `RRSL_PSTAT` hands
+FLT the lighter block. A pod holds **`POD_STACKS` 4** stacks: a fifth eject
+into it, or one with no record or no group free, is **REFUSED** and nothing
+changes - the detail line says `THE POD IS FULL` or `NO LOOT RECORD FREE`.
+`rrship.eject_request` is normative (`t_regulus_stn` exercises the refusal).
+**What H6 owes**: FLT's tick takes `RRSL_POD` (a group) - the area's pod
+thing made for that group if none stands (its `tloot` the group), nothing
+new if it does (one pod an area, its stacks the group's records); HERE is
+cleared on every record of the group as the ship leaves the area (the loot
+records outlive it: the dead drops) and set again if a later wave puts the
+pod back on a return; a pick-up takes the group's stacks that fit by
+`hold_put`, record by record (a partial take leaves the rest in the pod).
+H0's "one pod an eject, the largest stack kept, the rest lost" is gone.
 
 **Pick-up** (SCR): while a pod's `TF_IN` is set, the ship under
 `DOCK_SPEED` and out of contact, SCR puts its loot into the hold with
@@ -12019,12 +12039,20 @@ debug block's `RRDB_*` from `RRDB_SLOTID` renumbered, `RRDB_SIZE` 84) holds
 **STN** (`apps/regulus/rrstn.asm`), `RRMC_KEEP`. Rows **11 `HOLD`** and **12
 `STATION`** are built (13 `PAGES` is H7's): both `rr_mhold`, the flight's
 modules and STN, one FRAME stage (`M4.FRAME`), flags `SPKMUS | KEYS |
-KEYM4` - **not `CKPT` yet**: with `CKPT` the mode that follows (SYSTEM) sets
-no video mode, and R3D repaints its view only after a geometry change or a
-sub-window's end (11.3, 17.9), so the inventory's pixels would stay; without
-it, leaving is a mode set, as the dock screen's leaving is (the plan's
-section 5 row, "as MAP's leaving"). The cheap exit - R3D told to repaint
-the view whole, no mode set - is the join's (H4's second half). SND plays
+KEYM4 | CKPT`. **The cheap close** (2026-12-07, the owner's go-ahead):
+leaving sets NO video mode. STN sets the link's **`RRSLH_VIEW`** (bit 7 of
+`RRSL_HOLD`) as it closes; R3D's `r3_nvdoor` (four lines in `rr3dnav.inc`,
+its NAVX packets' door - a Skirmish's frames never pass it) takes it as a
+sub-window's end: `r3_setgeom1`, the geometry afresh, a paged card's two
+views black and drawn whole (`r3_pclear`), and the bit cleared. On a card of
+one page (CGA; Hercules beside a colour card) R3D composes and copies only
+what it draws, so STN puts the view black first (`st_vclear`, a REP STOSW a
+row). STN saves the cockpit's foot strip (SCR's message slot) at the open
+and puts it back at the close, both pages (`st_fxfer`); `RRSL_HOLD`'s low
+bits (SCR's I, a dock, a test) mean "a screen afresh". Measured, `st_close`
+to the end of the first whole SYSTEM frame: **CGA 472 -> 213 ms, Hercules
+1,030 -> 316, VGA 846 -> 215** (WREN; ATLAS alike); `regulusmods` holds
+R3D's resident image byte for byte across the doors. SND plays
 `system` in HOLD and `station` in STATION; SHL and DBG name both rows.
 **The key queue has a third place**: `rr_kc` is three counts (M1, M3, M4),
 the owner by `RRMF_KEYM3` / `RRMF_KEYM4`, every other place moved down by
@@ -12116,9 +12144,10 @@ cell inverted on the hot paper. No icons: no icon font exists yet. **The
 tabs** (Tab): HOLD the grid; SHIP the fitted ship's numbers
 (`ship_page`); PARTS the six part slots read-only (`parts_page`). **E**
 asks `EJECT n LBL? Y/N`, a second question for mission cargo (`CANCELS ITS
-MISSION! Y/N`) or the pilot's effects; Y empties the cell, writes the first
-loot record that is not LIVE (node, item, count, LIVE | POD) and
-`RRSL_POD` = it + 1 (`eject_request`; the pod in the world is H6's). I or
+MISSION! Y/N`) or the pilot's effects; Y puts the stack in the area's pod
+(19.10: one pod an area, 4 stacks, a group of loot records; `RRSL_POD` the
+group; refused when it is full) and empties the cell (`eject_request`; the
+pod in the world is H6's). I or
 Esc close; in the station Enter takes the entry, Esc leaves (SELL: Esc back
 to the menu).
 
@@ -12150,27 +12179,52 @@ STN's image, read with it, never resident.
 
 **Costs as measured** (MartyPC, 4.77 MHz guest cycles, `tests/regulushold.py`,
 WREN 6 cells / ATLAS 28; the open is `st_open`, a cursor move `st_key` on
-an arrow, sound service included):
+an arrow, the close `st_close` to the end of the first whole SYSTEM frame,
+sound service included). First build -> after the speed pass of
+2026-12-07:
 
 | | CGA | Hercules | VGA |
 |---|---|---|---|
-| inventory open, WREN | 3.64M, 764 ms | 6.26M, 1,312 ms | 4.13M, 865 ms |
-| inventory open, ATLAS | 5.48M, 1,148 ms | 8.05M, 1,686 ms | 5.60M, 1,173 ms |
-| station open, WREN / ATLAS | 746 / 1,128 ms | 1,296 / 1,671 ms | 843 / 1,149 ms |
-| a cursor move, WREN / ATLAS | 48 / 33 ms | 89 / 39 ms | 67 / 34 ms |
+| inventory open, WREN | 764 -> **671** ms | 1,312 -> **1,268** | 865 -> **871** |
+| inventory open, ATLAS | 1,148 -> **944** | 1,686 -> **1,534** | 1,173 -> **1,179** |
+| station open, WREN / ATLAS | 746 / 1,128 -> **648 / 918** | 1,296 / 1,671 -> **1,254 / 1,516** | 843 / 1,149 -> **846 / 1,156** |
+| a cursor move, WREN / ATLAS | 48 / 33 -> **44 / 29** | 89 / 39 -> 89 / 40 | 67 / 34 -> 68 / 35 |
+| the close, WREN | 472 -> **213** | 1,030 -> **316** | 846 -> **215** |
+
+The speed pass: CGA's source byte to its two card bytes through a word table
+(`st_e16`); the masked rows storing black and the hull's pattern whole; on
+CGA and Hercules the frames' lines and columns bits of the hull's row put
+(their ink is the hull's there), no put of their own; a lattice band's
+template made once (`st_tmpl`); the polygons' intervals ORed unmerged; a
+run of spaces a solid put. **Byte-aligned cell pitches were weighed and not
+taken**: a legible cell needs 24 pixels of interior inside a one-pixel
+frame, so an aligned pitch is 32 and ATLAS's seven columns would need 225
+of the 185 pixels the 320-pixel view has. **One put a lattice row** for the
+cells was not taken either: a row's cells carry up to five inks (an item,
+mission cargo, the cursor's, a breach's, an empty cell's), and a 1-bit put
+is two colours.
 
 A cursor move draws with ZERO transient pixels (MartyPC's flicker,
-settled) on all three. **The opens are three to four times the plan's
-prediction and over its budgets** (0.3 / 0.5 / 0.3 s); the cursor moves are
-inside "tens of milliseconds". Where an open goes (a sampled profile, CGA,
-ATLAS): the CGA row routine about 30% (the cells' interiors and the frames'
-columns cut bytes at both ends), the hull's rows (the polygon walk, the row
-buffers' bits, the masked rows) about 30%, the puts' per-row bookkeeping
-about 12%, the text the rest. What would buy it back, measured against
-nothing yet: the frames' vertical lines in the hull's rows on CGA and
-Hercules (their ink is the hull's there: one put a row instead of a put a
-line), byte-aligned cell interiors (a pitch rounded to the card's byte), and
-the cells drawn as one put a lattice row.
+settled) on all three. **The opens are still two to four times the budgets**
+(0.3 / 0.5 / 0.3 s); the cursor moves are inside "tens of milliseconds".
+Where an open goes now (a sampled profile, Hercules, WREN): the masked hull
+rows about 25% (42 bytes a row, 160 rows, no two alike under a slanted
+hull), the band template's copy and the row's bits about 15%, the edge walk
+about 5%, the cells' and the text's puts about 40%. What would buy the rest:
+the hull's rows written as RUNS straight from their intervals (REP STOSW of
+the paper and the pattern, the end bytes composed, no bit buffers - about a
+third of today's row cost, predicted), and an aligned text path that puts
+a glyph row straight from TABLES through the format's table, no canvas.
+
+**The panel's totals** (the owner, 2026-12-07: credits and the cargo load
+will be in the cockpit's top strip always): behind one assembly-time switch,
+**`ST_TOTALS`** (`rrstn.asm`, default 1: CGO, CREDITS and the bank shown).
+The cockpit wave assembles STN with `ST_TOTALS` 0 and the three rows show
+what nothing else does: `HULL` (the hull's points), `FIX` (the full repair's
+price) and `DRV` (the drive's escape, seconds) - `rrship.inv_panel(totals=)`,
+both builds held by `t_regulus_stn`. ARMOUR is the live block's (a fixed
+stat: it does not degrade) and the routing one of three fixed states, as
+the cockpit's own gauge and field show them.
 
 ### 19.15 Currency and names
 
