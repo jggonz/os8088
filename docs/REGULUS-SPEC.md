@@ -12160,11 +12160,15 @@ cells that changed, as runs of one attribute (`st_tput`); one put
 source at any pixel x, the format's row routine chosen once (1bpp: AND/XOR;
 CGA: a nibble's mask by table, AND/XOR; mode 0Dh: SET/RESET through two
 disjoint bit masks, the paper's and the ink's, all four planes a write).
-The grid area is put a ROW at a time (`st_mblit`: the hull's bits in its
-pattern - 25% dots on Hercules, a checker on CGA, flat navy on mode 0Dh -
-on black, the cells' rectangles left unwritten), rows alike put as one; the
-hull's polygons are walked as EDGES by addition (`st_edges`); the frames'
-lines and the cells' interiors are puts of their own. Everything is drawn
+The grid area is put a ROW at a time as RUNS straight from intervals
+(`st_hrow`: the hull's pattern - 25% dots on Hercules, a checker on CGA,
+flat navy on mode 0Dh - on black, the cells' rectangles left unwritten; a
+lattice band's runs made once, `st_band`; the row's hull intervals merged
+and split into them; each run's end columns read, modified and written by
+mask, the columns between stored whole - `st_put`); the hull's polygons
+are walked as EDGES by addition (`st_edges`); the frames' lines (in the
+rows on CGA and Hercules, where their ink is the hull's) and the cells'
+interiors are puts of their own. Everything is drawn
 on page 0 and the DIRTY RECTANGLE copied to page 1 (a cursor move copies
 its two cells and its line). **At the join** STN adopts nothing of SHL's
 code (it is not shared); a shared row-table putter would replace `st_tput`
@@ -12181,40 +12185,59 @@ STN's image, read with it, never resident.
 WREN 6 cells / ATLAS 28; the open is `st_open`, a cursor move `st_key` on
 an arrow, the close `st_close` to the end of the first whole SYSTEM frame,
 sound service included). First build -> after the speed pass of
-2026-12-07:
+2026-12-07 -> with the hull's rows as runs (the same day, `meas` of the
+same scenario; the station open was not re-taken):
 
 | | CGA | Hercules | VGA |
 |---|---|---|---|
-| inventory open, WREN | 764 -> **671** ms | 1,312 -> **1,268** | 865 -> **871** |
-| inventory open, ATLAS | 1,148 -> **944** | 1,686 -> **1,534** | 1,173 -> **1,179** |
+| inventory open, WREN | 764 -> 671 -> **628** ms | 1,312 -> 1,268 -> **1,087** | 865 -> 871 -> **723** |
+| inventory open, ATLAS | 1,148 -> 944 -> **942** | 1,686 -> 1,534 -> **1,475** | 1,173 -> 1,179 -> **1,079** |
 | station open, WREN / ATLAS | 746 / 1,128 -> **648 / 918** | 1,296 / 1,671 -> **1,254 / 1,516** | 843 / 1,149 -> **846 / 1,156** |
-| a cursor move, WREN / ATLAS | 48 / 33 -> **44 / 29** | 89 / 39 -> 89 / 40 | 67 / 34 -> 68 / 35 |
-| the close, WREN | 472 -> **213** | 1,030 -> **316** | 846 -> **215** |
+| a cursor move, WREN / ATLAS | 48 / 33 -> **43 / 28** | 89 / 39 -> 89 / 39 | 67 / 34 -> 71 / 34 |
+| the close, WREN | 472 -> **208** | 1,030 -> **310** | 846 -> **214** |
 
 The speed pass: CGA's source byte to its two card bytes through a word table
-(`st_e16`); the masked rows storing black and the hull's pattern whole; on
-CGA and Hercules the frames' lines and columns bits of the hull's row put
-(their ink is the hull's there), no put of their own; a lattice band's
-template made once (`st_tmpl`); the polygons' intervals ORed unmerged; a
-run of spaces a solid put. **Byte-aligned cell pitches were weighed and not
-taken**: a legible cell needs 24 pixels of interior inside a one-pixel
-frame, so an aligned pitch is 32 and ATLAS's seven columns would need 225
-of the 185 pixels the 320-pixel view has. **One put a lattice row** for the
-cells was not taken either: a row's cells carry up to five inks (an item,
+(`st_e16`); on CGA and Hercules the frames' lines and columns in the hull's
+rows (their ink is the hull's there), no put of their own; a run of spaces
+a solid put; then the hull's rows as RUNS (`st_band`, `st_hrow`, `st_put`:
+no bit buffers, no row template, no pending rows - 19 bytes more image than
+the bit-buffer rows it replaced, 158 fewer of bss). **One put a lattice row**
+for the cells was not taken: a row's cells carry up to five inks (an item,
 mission cargo, the cursor's, a breach's, an empty cell's), and a 1-bit put
 is two colours.
+
+**What each part of an open costs** (an ablation, 2026-12-07, before the
+runs: each part's drawing skipped, the rest kept; ms, WREN / ATLAS):
+
+| part | CGA | Hercules | VGA |
+|---|---|---|---|
+| the hull's rows (edges, bands, puts) | 358 / 428 | 667 / 702 | 454 / 536 |
+| the text rows | 192 / 192 | 378 / 376 | 253 / 254 |
+| the cells | 80 / 280 | 126 / 350 | 97 / 322 |
+| nothing drawn | 37 - 46 | 37 - 46 | 37 - 46 |
+
+**Byte-aligned cells were measured, not taken** (the owner's question,
+2026-12-07). WREN's hold IS the aligned layout already - a 32-pixel pitch
+whose frames start on a byte on all three adapters (64 on Hercules) - and
+its cells cost 13 / 21 / 16 ms each against ATLAS's unaligned 25-pixel
+ones at 10 / 12.5 / 11.5: a cell's cost follows its pixels, not its
+alignment. An aligned ATLAS (five columns at 32: 5 x 4 = 20 cells, or
+5 x 5 = 25 at a 20-pixel row pitch, which needs a fifth lattice row) saves
+at most what its fewer cells cost, about 40 - 110 ms of an ATLAS open,
+under a tenth; and it cuts ATLAS's lead over a PANNIER'd MAGPIE (16) and
+PILGRIM (16, or 15) from 1.75x to 1.25x (20) or 1.56x (25). The holds stay
+as they are. **The text straight from tables** was bounded the same way: a
+free canvas (no glyph composed at all) saves 35 / 83 / 39 ms of a WREN
+open, so it was not built.
 
 A cursor move draws with ZERO transient pixels (MartyPC's flicker,
 settled) on all three. **The opens are still two to four times the budgets**
 (0.3 / 0.5 / 0.3 s); the cursor moves are inside "tens of milliseconds".
-Where an open goes now (a sampled profile, Hercules, WREN): the masked hull
-rows about 25% (42 bytes a row, 160 rows, no two alike under a slanted
-hull), the band template's copy and the row's bits about 15%, the edge walk
-about 5%, the cells' and the text's puts about 40%. What would buy the rest:
-the hull's rows written as RUNS straight from their intervals (REP STOSW of
-the paper and the pattern, the end bytes composed, no bit buffers - about a
-third of today's row cost, predicted), and an aligned text path that puts
-a glyph row straight from TABLES through the format's table, no canvas.
+Nothing left in STN's drawing is large enough alone to close that: the
+hull's rows (the edge walk and the runs, every row recomputed at every
+open) and the text are each a third, the cells the rest. What would: the
+hold drawn once and KEPT (a page of its own, which a card with one page
+has not got), or a cheaper picture (the outline's edges only, no fill).
 
 **The panel's totals** (the owner, 2026-12-07: credits and the cargo load
 will be in the cockpit's top strip always): behind one assembly-time switch,
