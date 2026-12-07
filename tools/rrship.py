@@ -138,7 +138,9 @@ CLASSES = [
 CLASS_NAMES = [c['name'] for c in CLASSES]
 CLASS_N = len(CLASSES)          # 6 flyable in this phase
 FUTURE_CLASSES = ['LANTERN', 'MAGPIE']  # ids 6 and 7 reserved (REGULUS-SHIPS-PLAN 3.6)
-CLASS_MAX = 8                   # META's `unlocked` is a byte, a bit a class
+CLASS_MAX = 16                  # META's `unlocked` is a WORD, a bit a class (eight
+                                # player classes in Phase 4a, room to grow: the
+                                # owner, 2026-12-07)
 WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS = range(6)
 INTENT = [                      # the ship-select line (placeholder words, the SHIPS topic)
     'THE ONLY SHIP WORSE THAN THE OTHERS. WIN IN THIS AND YOU CAN WIN IN ANYTHING.',
@@ -498,15 +500,15 @@ def ship_fresh(cls, parts=(0,) * PART_SLOTS):
 
 META = [('pts', 'H'), ('runs', 'H'), ('deaths', 'H'), ('wins', 'H'), ('abandons', 'H'),
         ('best_sys', 'H'), ('best_jumps', 'H'), ('last', 'H'),
-        ('mflags', 'B'), ('unlocked', 'B'), ('last_class', 'B'), ('last_bg', 'B'),
-        ('perk_slots', 'B'), ('resv0', 'B'), ('bg_unlocked', 'H'), ('perks_owned', 'I'),
+        ('mflags', 'B'), ('last_class', 'B'), ('unlocked', 'H'), ('last_bg', 'B'),
+        ('perk_slots', 'B'), ('bg_unlocked', 'H'), ('perks_owned', 'I'),
         ('store', '16s'), ('resv', '20s')]
 META_FMT = '<' + ''.join(f for _, f in META)
 META_SIZE = 64
 assert struct.calcsize(META_FMT) == META_SIZE
 MF_TUTOR = 0x01         # mflags: the tutorial pages have been shown
-META_UNLOCKED = 17      # its offset in META (the fence's red arms poke it)
-assert struct.calcsize('<' + ''.join(f for _, f in META[:9])) == META_UNLOCKED
+META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke it)
+assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
 SL_VER = 3

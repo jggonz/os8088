@@ -11338,7 +11338,7 @@ Six flyable classes, in CLASS order (`rrship.CLASSES`, `CLASS_NAMES`):
 1, **CORSAIR** 2, **MASTIFF** 3, **PILGRIM** 4, **ATLAS** 5. Ids 6 and 7
 are reserved for **LANTERN** (the sensor scout) and **MAGPIE** (the
 salvager, which salvages more), named and not built; META's `unlocked`
-byte (19.7) has their bits. A class row holds its preset stat fields
+word (19.7) has their bits and room for eight more. A class row holds its preset stat fields
 (19.2's names), its two mounts (`rrsim.W`), `dmg_bonus` (/256), `mass`
 (t), its hold `mask` (19.4) and its `unlock` cost in CROWNS. The table is
 REGULUS-SHIPS-PLAN 3.2's; `rrship.py table` prints it derived.
@@ -11562,15 +11562,18 @@ neither read nor written once H1 lands (nothing is shipped).
 **META, per slot** (64 bytes, `rrship.META`): dw `pts` (the **CROWNS**,
 saturating), `runs`, `deaths`, `wins`, `abandons`, `best_sys`,
 `best_jumps`, `last` (the last award); db `mflags` (bit 0: the tutorial
-shown), **`unlocked`** (offset 17: a bit a class, bit 0 WREN always),
-`last_class`, `last_bg`, `perk_slots`, 0; dw `bg_unlocked`; dd
-`perks_owned`; 16 bytes `store` (Phase 6); 20 reserved. "Unlocks are per
+shown), db `last_class`, dw **`unlocked`** (offset 18: a bit a class, bit 0
+WREN always - a WORD since H1: eight player classes in Phase 4a, the owner
+2026-12-07, and room for sixteen; `rrship.CLASS_MAX`), db `last_bg`, db
+`perk_slots`, dw `bg_unlocked`; dd `perks_owned`; 16 bytes `store` (Phase
+6); 20 reserved. "Unlocks are per
 slot - a slot is a save, and a save has its own progression" (the owner).
 
 **The fence, per record** (`rrship.load_slot`): 18.22's checks (magic,
 version, size, state, checksum; the RUN part's 'RN', GALVER, GENVER, node,
 from, ALIVE iff LIVE); the slot equal to its position; META's bit 0 set;
-FRESH with an all-zero RUN part; the class under 6 and set in `unlocked`
+FRESH with an all-zero RUN part; the class under the class count
+(`rrship.CLASS_N`, the build's `RRSHP_CLASSES`: nothing assumes six) and set in `unlocked`
 unless `RUNF_DEBUG`; parts in their own slots; `hdmg` inside the mask;
 credits at most 9,999,999; `run_bg` under the background count;
 `run_intro` at most 2; the routing under 3; every hold cell's item known,
