@@ -5842,13 +5842,14 @@ graphics options and have no key.
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
 | F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
-| F4-F8 | free: the next graphics options | | |
+| F4 | `RRO_FACET`: FAST NEBULA - a nebula's blobs with fewer sides (5.3) | OFF, ON | OFF |
+| F5-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
 and says where it landed on the cockpit's message line - the NOTE (15.5),
 which VID already shows over its own messages for 110 ticks: `INTERLACE
 ON`, `INTERLACE OFF`, `STAR DUST 16`, `STAR DUST 12`, `PORTRAITS ON`,
-`PORTRAITS OFF`. It takes effect on the
+`PORTRAITS OFF`, `FAST NEBULA ON`, `FAST NEBULA OFF`. It takes effect on the
 next frame: the spine calls FLT's options verb at this frame's end (5.4),
 and R3D erases and lists each box as it was drawn (11.3.1), so no full
 redraw is needed and none is made. FLIGHT looks for an option's key only in
