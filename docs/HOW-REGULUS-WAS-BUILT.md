@@ -1057,6 +1057,19 @@ products is the least a general turn of three axes takes (1.8k of byte
 `IMUL`s alone). The next lever is a 1 KB quarter-square table, about 2.8k
 an object, and it waits on the owner because R3D is now resident.
 
+**Taken as low as it goes.** The owner approved a kilobyte for a quarter-square
+multiply table. It was built and traced, in two layouts, and both came out
+about 0.5k slower. On the 8088 a table product is two reads with an
+expensive address, roughly 80 cycles against the byte `IMUL`'s 92, and
+preparing the doubled and negated index takes back the rest. Byte products
+for `u` were also refused, because they pushed the sweep's residual past
+its 2-pixel tolerance. What stayed: a byte move in place of a 7-bit shift
+(about -60 cycles), and a dead zone of one pixel rather than half. In bot
+fights that zone skips a quarter of a ship's frames, with a snap at its
+edge of about a pixel, most of which is the byte turn's own rounding. A
+fight's ship now averages about 2.9k a frame and costs 3.7k at worst. The
+1.5k the owner had in mind sits under the floor of 18 byte products.
+
 **Pictures** (session scratch, not in the repository): host strips
 `strip-{cga,hercules,vga}-{station300,station2000,gunship750}.png`, with the
 model at the left, centre, right and a corner, the view's axis on top and

@@ -331,9 +331,11 @@ def project_centre(c, g):
 # B'[k] = B[k] - 2 u[k] d (s.14), B'z = 2 u.z d - B.z. Six byte multiplies an
 # axis. The LIGHT is not turned and lo is the untouched basis's: a turn
 # keeps every dot product, so the shading is the world's already. Skipped -
-# the basis as it is - when the turn moves no vertex by half a pixel:
-# max(|tx|, |ty|) rx16 < 32768 (|p| r < 1/2 px), so a model at the centre
-# is drawn exactly as before.
+# the basis as it is - when the turn moves no vertex by a pixel:
+# max(|tx|, |ty|) rx16 < 65536 (|p| r < 1 px; 2026-12-07: a fight's frames
+# skipped 8% -> 24%, the snap where it engages 1.1 -> 1.3 px median, most of
+# it the byte turn's own rounding), so a model at the centre is drawn
+# exactly as before.
 TURN = True            # host-only: False is the red arm (the view's axis)
 TURN_N = 64            # |p| bins of 1/32 (|p| ~ max + 3/8 min): under 2 (63 degrees)
 
@@ -358,9 +360,9 @@ def _cl8(v):
 
 def mesh_turn(B, tx, ty, rx16):
     """The basis B turned to the model's eye line (above): -> the turned
-    axes, or B itself when the turn is under half a pixel."""
+    axes, or B itself when the turn is under a pixel."""
     m, n = max(abs(tx), abs(ty)), min(abs(tx), abs(ty))
-    if m * rx16 < 32768:
+    if m * rx16 < 65536:
         return B
     i = min((m + (n >> 2) + (n >> 3)) >> 7, TURN_N - 1)
     u = [_cl8((tx * TURN_F[i]) >> 13), _cl8((ty * TURN_F[i]) >> 13), TURN_G[i]]

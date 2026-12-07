@@ -2533,7 +2533,8 @@ frame `night_vec` and `fd_roll` use) before it scales it -
 scaling (`sx`, `sy`) and the faces' view direction (`zt`); the LIGHT is
 not turned and `lo` is the packet's basis: a turn keeps every dot product,
 so the shading is the world's as before. **Skipped** - the basis as it is -
-when `max(|tx|, |ty|) rx16 < 32768`, i.e. no vertex moves half a pixel: a
+when `max(|tx|, |ty|) rx16 < 65536`, i.e. no vertex moves a pixel (half a
+pixel until the measurement below): a
 model at the centre draws byte for byte as before, and so does every
 `rrexact` pin with its model on the axis (the off-centre ones - left,
 right, top, bottom, mid, far, two, two2 - move by design). The PERSP path
@@ -2562,16 +2563,48 @@ reset owed), no self-patched site.
 instruction by instruction, against the tree without it): `r3_turn` is
 **3.75k cycles an object turned** on CGA, Hercules and VGA alike (3,750 /
 3,756 / 3,762; +0.07k in `r3_proj` and `r3_xform` for the hand-over of
-`tx`, `ty` and `rx16`); an object under the half-pixel test pays ~0.4k (the
+`tx`, `ty` and `rx16`); an object inside the dead zone pays ~0.4k (the
 test and a 9-word copy). Of the 3.75k, the 18 byte `IMUL`s are 1.8k and the
 two word ones for `u` 0.3k - a general turn of three axes is 18 products
 at the least (nine for `d`, nine for the corrections); the rest is moving
 bytes. Scenes with no model (the jump, the arrival, a planet alone) do not
-move (`rrbench scenes`/`nav`: `r3.mesh` +0 frame by frame). That is over
-the 1.5k asked for. The one lever left that is not precision is a
-quarter-square table (1 KB of R3D: a byte product as two table reads,
-~50 cycles for ~95), which would bring it to ~2.8k; not built - a
-resident R3D's kilobyte is the owner's call.
+move (`rrbench scenes`/`nav`: `r3.mesh` +0 frame by frame).
+
+**Taken as low as it goes** (2026-12-07, the owner: "optimize as much as
+possible", 1.5k in mind; each step traced the same way against the tip
+without it, cycles a frame for the one turned object, CGA / Hercules / VGA):
+
+| step | r3_turn | verdict |
+|---|---|---|
+| the tip (byte `IMUL`s, axes unrolled) | 3,756 / 3,750 / 3,762 | - |
+| a quarter-square table for the 18 products (Q[n] = n^2/4, 513 words), `a b = Q[a+b] - Q[a-b]`, operands doubled | +498 / +502 / +493 | **worse, not built** |
+| the same with `b` as `SI = 2b`, `DI = -2b` and the reads `[Q + bx + si]`, `[Q + bx + di]` | +480 (CGA) | **worse, not built** |
+| `q >> 7` by a byte move, `f` in a register | -48 / -82 / -62 | taken |
+| `u` from byte products (`tx >> 6` by `f`) | - | refused: the sweep's residual 2.17 px past `RES` |
+| the dead zone 1 px instead of 0.5 | fights' object-frames skipped 8% -> 24% | taken |
+
+A table product is two reads at 28-30 cycles each (`[Q + bx + si]`'s
+address alone is 11-12) plus the index's preparation - 80 cycles against
+the byte `IMUL`'s 92 - and doubling and negating each `b` takes the rest
+back: on the 8088 the table does not pay, here or in `r3_xform`'s own
+scaling (word products, which it cannot do) or the face test. Nothing the
+turn's structure gives is free: the reflection needs `u . B` (nine
+products) and `2 u d` (nine) and every row it writes is read - `sx`, `sy`
+and `zt`, which the face test and the hull order use, not only its sign; a
+third axis as the cross product of two turned ones is six word products
+for the three a byte reflection makes; a zero component of `u` (a model
+on a centre line to under half a degree) is too rare in a fight to pay its
+test. **The dead zone** (`models_hold` unchanged: 2.37 degrees, 1.73 px): a
+model inside it is drawn unturned and the snap where the turn engages
+(a model stepped a pixel at a time across the edge) is 1.3 px median,
+1.8 at the 95th percentile, 3.1 at worst, against 1.1 / 1.7 / 2.2 at half
+a pixel - most of it the byte turn's own rounding, which is there at any
+threshold; at 2 px it would skip 52% and snap 1.75 / 3.1 / 4.1. In bot
+fights (four, CGA and Hercules, 8,790 object-frames) the 1-pixel zone
+skips 24% of them, so a fight's ship costs ~2.9k a frame on average and
+3.7k at worst. That is where it stops: 18 byte products are 1.7k before
+anything is moved, so 1.5k is under the floor of an exact turn on an
+8088; under it the choice is a coarser rule, not a faster one.
 
 ### 11.4 Where the tables and models live
 

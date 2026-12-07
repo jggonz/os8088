@@ -1387,9 +1387,7 @@ r3_turn:
     mul word [r3_rx16]
     or dx, dx
     jnz .t
-    or ax, ax
-    js .t
-    mov cx, 9                       ; under half a pixel: as it is
+    mov cx, 9                       ; under a pixel: as it is
     rep movsw
     pop es
     ret
@@ -1399,23 +1397,23 @@ r3_turn:
     add bx, cx
     shr cx, 1
     add bx, cx
-    mov cl, 7
-    shr bx, cl
+    shl bx, 1                       ; >> 7 (q < 32768)
+    mov bl, bh
+    xor bh, bh
     cmp bx, R3_TURNN - 1
     jbe .i
     mov bx, R3_TURNN - 1
 .i:
     mov ch, [r3_tng + bx]           ; CH = u.z
     mov bl, [r3_tnf + bx]
-    xor bh, bh                      ; BX = f (s.8)
+    xor bh, bh
+    mov bp, bx                      ; BP = f (s.8)
     mov ax, [r3_ty]
     call .u
-    push ax                         ; (u.y)
+    mov bh, al                      ; BH = u.y
     mov ax, [r3_tx]
     call .u
-    pop bx
-    mov bh, bl
-    mov bl, al                      ; BL = u.x, BH = u.y
+    mov bl, al                      ; BL = u.x
 %assign r3_k 0
 %rep 3                              ; each axis, unrolled: d = u . (B >> 8)
     mov al, bl
@@ -1463,7 +1461,7 @@ r3_turn:
  %assign r3_k r3_k + 6
 %endrep
 .u:                                 ; AX = t -> AL = (t f) >> 13, to +-127/-128
-    imul bx
+    imul bp
     shl ax, 1
     rcl dx, 1
     shl ax, 1
