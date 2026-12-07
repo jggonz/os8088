@@ -3405,6 +3405,39 @@ and the overdraw of the console under the panels).
 built-<adapter>-<ship>.png`, the eight ships on each adapter as MartyPC
 showed them, beside the mock-ups' `*-r2-ship-<ship>.png`.
 
+## Run entry: LOADING..., and the music kept going (2026-12-07)
+
+**The report.** The owner, on real-speed emulation: run entry froze the
+music on a note and showed nothing for 1.3-5 s while the cockpit art was
+composed. *"We can afford to load here, but we need to tell the user what
+we are doing, and not freeze the music. 'Loading ...' is fine."*
+
+**What it was.** Nothing serviced the sound while the composer ran: its
+far call is the spine's, and none of its loops polled. Measured on MartyPC
+(PILGRIM, the title to 40 ticks of flight): the longest gap between sound
+services was the composer's whole run, 2.0 s on the CGA, 5.1 s on the VGA
+and 4.3 s on Hercules. A NEW RUN had a second one, NAV generating the
+galaxy at its INIT: 1.0 s.
+
+**What was built.** The spine writes a poll vector into the composer's
+header (`RRCK_POLL`) and the composer calls it before every op and every
+encoded row; NAV's generators poll once an attempt, a node, a candidate.
+Gaps now: 70-78 ms inside the composer, under 200 ms anywhere in run entry,
+133 ms in a NEW RUN's generation. `LOADING...` sits in the middle of the
+view while the composer works. A module read off the disk now keys the
+voices off first, as a file transfer always did.
+
+**A discovery.** The first Hercules version put the message on page 0 and
+the composer never returned: the Hercules encoder reads the card it drew,
+the view included, and a SKIP in the view assumes zeros - at the message's
+first byte it emitted a zero-length skip for ever, writing past its buffer.
+On Hercules the message goes on page 1 instead. And the first write to
+page 1 landed on page 0: the kernel turns page 1's decode on only in its
+page call, so the spine selects page 0 once before it writes page 1.
+
+**F7 is the FPS key.** F12 does not exist on the IBM 83-key keyboard, and
+the owner confirmed F7 works on theirs; the F12 binding is gone.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

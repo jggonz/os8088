@@ -1640,7 +1640,7 @@ vid_dec32:
     pop si
     ret
 
-; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F12, RRDF_FPS in the spine's
+; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F7, RRDF_FPS in the spine's
 ; debug block: 13.2): "nn.n" while on; turned off, the metal under its cells
 ; put back from the save taken before the first draw (vid_fpsio), on every
 ; page (each page's cache: RPC_D 1 = this page shows it)

@@ -4565,7 +4565,7 @@ KESTREL's REFINERY now model 24).
 ship's, composed at run entry into MODELS' art buffer; the layout is the
 owner's approved mock-ups'; ARMOUR is a third gauge; the routing is one
 URGENT field of three words; the status strip carries credits, the system
-and the place, and cargo; FPS is on demand (F12 / F7).*
+and the place, and cargo; FPS is on demand (F7).*
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a three-cell text instrument `TS_ROUTE` (`BAL`, `SHD`, `WPN`) from a byte FLT's FRAME publishes, placed by `tools/rrpanel.py` beside the energy gauge (19.2, 19.12); H2.
 
@@ -4763,6 +4763,42 @@ twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
 for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
 the row r up) is new in VID's and VP's decoders.
 
+**WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
+we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
+middle of the 3D view before the far call and takes it off after it
+(`rr_ckon`, `rr_ckoff`, `rr_ckmsg`: the 8x8 glyphs out of TABLES, white on
+the mode set's black, one pass). The CGA and mode 0Dh compose in RAM, so the
+message goes on page 0. A Hercules composes ON page 0 and its encoder reads
+all of it (a ROW compares whole rows, and a SKIP in the view expects zeros:
+a message there sent the encoder round one byte for ever), so there page 1
+is cleared and written while hidden and shown for the while - the kernel's
+page call is what turns page 1's decode on, so page 0 is selected once
+first - and page 0 shown again after; with no page 1 of ours (`FSXC_PAGE1`
+clear) there is no message. And the composer keeps the music going: the
+spine writes `RRCK_POLL` into its header before each call (dw the sound-due
+word's offset and segment, dd RRSV's entry) and the composer's `ck_poll` -
+`RR_SNDPOLL`'s shape - runs before every op and every encoded row; with the
+words 0 (`tools/rrckemu.py`) it is a compare. Measured on MartyPC (PILGRIM,
+the title to 40 ticks of flight, the gaps between `rr_sndpt` services):
+
+| | CGA | VGA (mode 0Dh) | Hercules |
+|---|---|---|---|
+| the longest gap, before | 2,005 ms (the composer) | 5,076 ms (the composer) | 4,278 ms (the composer) |
+| the longest gap, after | 116 ms | 188 ms | 195 ms |
+| the longest gap inside the composer, after | 70 ms | 63 ms | 78 ms |
+| the composer's run, before / after | 1.99 / 2.03 s | 5.07 / 5.20 s | 4.25 / 4.33 s |
+
+The longest gaps after are outside the composer (the mode set, the first
+frames). The polls cost the composer 2-3%. A NEW RUN from the title (CGA,
+the same count) had two more: NAV's galaxy and home system, generated at
+its INIT, 1,004 ms with no service, now polled once an attempt, a node of
+the tree, a row of candidate pairs and a candidate tried
+(`RG_SNDPOLL`: rrgen.inc and rrgalg.inc run with DS = STATE, so the macro
+takes the module's DS out of ES) - 133 ms at most since; and the run's
+first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
+14.2), which stands. A module or a part READ from the disk (`rr_cread`,
+`rr_assld`) now keys the voices off first too, as a file transfer did.
+
 **THE BUFFER** is MODELS from `RR_ARTB_OFF` (past the PROPS' room, 28,672),
 `RR_ARTB_KB` 5: one ship's stream, this format's. MODELS grew 28 -> 33KB;
 no module owns it, so no load zeroes it and a return door keeps the
@@ -4780,8 +4816,8 @@ over; it is drawn when the form gives the block back; `TS_CRED` (the run's
 credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 ` - ` and the local object's under `RRSIF_LOCAL`, centred in 20 cells),
 `TS_CARGO` (the hold's cells used / the class's cells); `TS_FPS` at the top
-right while `RRDF_FPS` (F12, or F7 on the 83-key keyboard: the spine, off
-the key map's press) - the metal under its cells saved before its first
+right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because an
+IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the metal under its cells saved before its first
 draw and put back when it goes off (`vid_fpsio`, every page).
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
@@ -5307,8 +5343,10 @@ late a note can be: after every stage of both lists (so every simulation
 tick is followed by a service that reads its events); around the mode set
 (`rr_video`); and wherever a module's loop runs longer than a period, through
 `RR_SNDPOLL` (5.2): SHL's rows (`sh_put1`, `sh_clr1`, so a screen drawn whole
-and the setup's ship change), VID's and VP's cockpit art (a row at a time) and
-R3D's raster (before each visible face). A check that finds nothing owed is a compare.
+and the setup's ship change), VID's and VP's cockpit art (a row at a time),
+R3D's raster (before each visible face), the run-entry cockpit composer
+(`ck_poll`, an op and an encoded row at a time: 13.2.1) and NAV's galaxy and
+system generators (`RG_SNDPOLL`, an attempt, a node, a candidate). A check that finds nothing owed is a compare.
 
 **SND keeps time by periods, not by calls.** Every due - a note's, a
 pattern's, an effect step's - is an absolute count of periods on SND's own
@@ -5327,7 +5365,8 @@ sleep - a sounding effect is
 dropped instead.
 
 **Before a gap nothing can service, the voices are keyed off**: the spine
-calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel (a
+calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel,
+and before it reads a module or a part off the disk (`rr_cread`, `rr_assld`) (a
 disk transfer: F9's save is ~0.8 s on a 5150), so a note is silent through
 the gap rather than stuck. The next service skips the missed time and
 re-keys each music channel whose note still has `SN_REKEY` (4) periods to

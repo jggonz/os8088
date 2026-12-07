@@ -596,6 +596,10 @@ RR_ARTK_ON      equ 80h             ; a key's "holds one" bit
 RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
                                     ; into slot M4 at the door): its header's
                                     ; word, the entry's offset
+RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
+                                    ; spine before every call: dw the sound-
+                                    ; due word's offset, dw its segment (the
+                                    ; spine's; 0: no poll), dd RRSV's entry
 %if RR_ARTB_OFF + RR_ARTB_KB * 1024 != RR_MODELS_KB * 1024
  %error "the PROPS' room, then the art buffer, to MODELS' end"
 %endif
@@ -1262,7 +1266,7 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
-RRDF_FPS        equ 64          ; F12: VID shows FRAMES A SECOND at the top
+RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
                                 ; game left the bracket to fetch a module and is
