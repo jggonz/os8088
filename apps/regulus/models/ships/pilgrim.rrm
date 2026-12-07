@@ -28,10 +28,10 @@ paint night ru.r ru.l rd.r rd.l
 paint steel fu.r fu.l fd.r fd.l
 
 hull pod.r
-v p1.r 6 3 -13
-v p2.r 12 3 -13
-v p3.r 9 -3 -13
-v p4.r 7 0 3
+v p1.r 6 6 -14
+v p2.r 12 6 -14
+v p3.r 9 0 -14
+v p4.r 7 3 2
 auto steel
 paint glow p1.r p2.r p3.r
 paint dark p2.r p3.r p4.r

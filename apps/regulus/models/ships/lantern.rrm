@@ -1,0 +1,73 @@
+# lantern.rrm - the LANTERN: the sensor scout (REGULUS-SHIPS-PLAN 8; REGULUS-SHIPS-ART).
+# ship: player LANTERN | sensor scout: a glass needle under a big tilted dish on a mast
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as ALL EYES: a slim three-sided needle whose whole nose is glass,
+# a thin blade of a mast standing on its back, and on the mast a big
+# hexagonal dish tipped forward and up - the widest thing on the ship and
+# the first thing seen from any side. Fragile: nothing but the needle has
+# any depth. From behind, a dish on a stick over a glowing dot; the KITE
+# beside it is a flat wide diamond with claws and no mast.
+model lantern
+
+level near
+hull body
+v nose 0 0 15
+vm fu 3 2 5
+v fk 0 -3 5
+vm ru 3 2 -12
+v rk 0 -3 -12
+auto steel
+paintm glass nose fu.r fk
+paint glass nose fu.r fu.l
+paint hull fu.r fu.l ru.r ru.l
+paint glow ru.r ru.l rk
+
+hull dish
+vm de 8 10 -6
+vm du 4 14 -8
+vm dd 4 6 -4
+v back 0 10 -10
+auto hull
+paint glass de.r de.l du.r du.l dd.r dd.l
+
+hull mast
+vm mb 1 2 -5
+v m2 0 2 -10
+use back
+auto red
+
+level mid
+hull body
+v nose 0 0 15
+vm fu 3 2 5
+v fk 0 -3 5
+vm ru 3 2 -12
+v rk 0 -3 -12
+auto steel
+paintm glass nose fu.r fk
+paint glass nose fu.r fu.l
+paint hull fu.r fu.l ru.r ru.l
+paint glow ru.r ru.l rk
+
+hull mast
+v m1 0 2 -3
+v m2 0 2 -10
+v m3 0 10 -6
+f red m1 m2 m3
+f red m1 m3 m2
+
+hull dish
+vm de 8 10 -6
+vm du 4 14 -8
+vm dd 4 6 -4
+f glass de.r du.r du.l de.l dd.l dd.r
+f hull de.r dd.r dd.l de.l du.l du.r
+
+level far
+hull body
+v nose 0 0 15
+vm fu 3 2 5
+v top 0 12 -6
+v rk 0 -3 -12
+auto steel
+paintm glass nose fu.r rk

@@ -8,11 +8,10 @@ hulls, their plan-view OUTLINES and hold-cell MASKS, and their pictures
     python3 tools/rrshipart.py outline [CLASS ...] [--adapter A]   polygons + masks as text
     python3 tools/rrshipart.py sheets --out DIR [NAME ...]  a turnaround sheet a model
     python3 tools/rrshipart.py lineup --out DIR        every hull at one scale
-    python3 tools/rrshipart.py holds --out DIR [--font F]   the six outlines with masks
+    python3 tools/rrshipart.py holds --out DIR [--font F]   the eight outlines with masks
 
 Host side, standard library only. The models are `.rrm` SOURCE in
-apps/regulus/models/ships/ (and ships/sketch/ for the two classes only
-sketched): compiled and proved by tools/rrmodel.py exactly as R3D's own and
+apps/regulus/models/ships/: compiled and proved by tools/rrmodel.py exactly as R3D's own and
 the props are, drawn by tools/rrrender.py (normative) through rrprops.py's
 counting wrapper, and costed by the props' rule
 
@@ -66,12 +65,13 @@ import rrrender as R    # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "..", "apps", "regulus", "models")
 SHIP_DIR = os.path.join(MODELS, "ships")
-SKETCH_DIR = os.path.join(SHIP_DIR, "sketch")
 
 # ------------------------------------------------------------ the catalogue
 
-# the six player classes (the owner's names, 2026-12-07; REGULUS-SHIPS-PLAN
-# 3.1 calls CORSAIR HALBERD, PILGRIM DROVER and ATLAS CARAVEL):
+# the six player classes flyable today (the owner's names, 2026-12-07;
+# REGULUS-SHIPS-PLAN 3.1 calls CORSAIR HALBERD, PILGRIM DROVER and ATLAS
+# CARAVEL). tools/rrship.py's selfcheck holds this list equal to its own
+# CLASSES, mask for mask, so it carries only the classes rrship has ids for:
 #   class      model      hold lattice  cells   role
 CLASSES = [
     ("WREN",    "wren",    (3, 2), 6,  "the starter: small, scrappy, all-round"),
@@ -80,9 +80,14 @@ CLASSES = [
     ("MASTIFF", "gunship", (3, 2), 6,  "heavy guns, heavy armour, slow"),
     ("PILGRIM", "pilgrim", (6, 3), 16, "cargo runner: medium hold, can fight"),
     ("ATLAS",   "atlas",   (7, 4), 28, "freighter: large hold, heavy, slow"),
+    # the two the owner put in this phase (REGULUS-SHIPS-PLAN 8: "no reason
+    # not to have all we plan to in") - classes 6 and 7 since Wave H2
+    ("LANTERN", "lantern", (2, 2), 4,  "sensor scout: weak guns, long scan, light, quick"),
+    ("MAGPIE",  "magpie",  (4, 3), 12, "salvager: middling fighter, medium hold, scoop"),
 ]
+ALL_CLASSES = CLASSES             # (LATER, the two above until H2, is gone)
 ENEMIES = ["cutter", "picket", "frigate"]          # enemy-only hulls
-SKETCHES = ["lantern", "magpie"]                   # future classes, sketched
+NEW = ["wren", "pilgrim", "atlas", "lantern", "magpie"] + ENEMIES   # this art's own hulls
 EXISTING = ["fighter", "gunship", "raider", "corvette", "freighter", "lancer"]
 
 CEILING = 160000          # the built-in station's worst pose at the dock, CGA
@@ -91,7 +96,7 @@ NEAR_EDGES = 30           # 18 faces / 30 edges is the largest of them)
 
 
 def path_of(name):
-    for d in (SHIP_DIR, SKETCH_DIR, os.path.join(MODELS, "props"), MODELS):
+    for d in (SHIP_DIR, os.path.join(MODELS, "props"), MODELS):
         p = os.path.join(d, name + ".rrm")
         if os.path.exists(p):
             return p
@@ -99,11 +104,7 @@ def path_of(name):
 
 
 def ship_files():
-    out = []
-    for d in (SHIP_DIR, SKETCH_DIR):
-        if os.path.isdir(d):
-            out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".rrm")]
-    return out
+    return [os.path.join(SHIP_DIR, f) for f in sorted(os.listdir(SHIP_DIR)) if f.endswith(".rrm")]
 
 
 def model(name):
@@ -446,9 +447,8 @@ def turnaround(name, out, adapters=("cga", "herc", "planar16")):
     return p
 
 
-ROLE = {c[1]: c[0] for c in CLASSES}
+ROLE = {c[1]: c[0] for c in ALL_CLASSES}
 ROLE.update({n: "ENEMY" for n in ENEMIES})
-ROLE.update({n: "SKETCH" for n in SKETCHES})
 
 
 def lineup(names, out, r=2000, adapters=("cga", "herc", "planar16")):
@@ -561,12 +561,12 @@ def hold_picture(cls, adapter, cells, font=None, lat=None, n=None):
 
 
 def holds_sheet(out, font=None, adapters=("cga", "herc", "planar16")):
-    """A sheet an adapter: the six classes' outlines with their masks, and
+    """A sheet an adapter: the eight classes' outlines with their masks, and
     ATLAS at that adapter's largest legible 8 x 4-format lattice."""
-    masks = {c[0]: pick_mask(c)[0] for c in CLASSES}
+    masks = {c[0]: pick_mask(c)[0] for c in ALL_CLASSES}
     paths = []
     for ad in adapters:
-        tiles = [(c, hold_picture(c, ad, masks[c[0]], font)) for c in CLASSES]
+        tiles = [(c, hold_picture(c, ad, masks[c[0]], font)) for c in ALL_CLASSES]
         cmax, rmax = legible(ad)
         lat = (min(8, cmax), min(4, rmax))
         cls = ("ATLAS", "atlas", lat, lat[0] * lat[1], "")
@@ -630,9 +630,9 @@ def report(names):
 # ------------------------------------------------------------ the selfcheck
 
 def selfcheck():
-    names = ["wren", "pilgrim", "atlas"] + ENEMIES
+    names = NEW
     fails = []
-    for n in names + SKETCHES:
+    for n in names:
         model(n)                                   # compile_file proves or raises
     for n in names:                                # the flyable/enemy budgets
         lv, rad, nb = counts(n)
@@ -645,7 +645,7 @@ def selfcheck():
         for ad, (mean, worst) in w.items():
             if worst > CEILING * (1.0 if ad != "herc" else 229 / 160):
                 fails.append("%s: worst %dk on %s over the station's ceiling" % (n, worst // 1000, ad))
-    for cls in CLASSES:                            # masks inside the outlines
+    for cls in ALL_CLASSES:                        # masks inside the outlines
         cells = pick_mask(cls)[0]
         if len(cells) != cls[3] or any(i >= 8 or j >= 4 for i, j in cells):
             fails.append("%s: mask %s" % (cls[0], cells))
@@ -670,8 +670,8 @@ def selfcheck():
         for f in fails:
             print("rrshipart: FAIL", f)
         return 1
-    print("rrshipart: selfcheck ok (%d hulls proved, %d sketches, %d class masks inside their outlines "
-          "on 3 adapters)" % (len(names), len(SKETCHES), len(CLASSES)))
+    print("rrshipart: selfcheck ok (%d hulls proved and in budget, %d class masks inside their outlines "
+          "on 3 adapters)" % (len(names), len(ALL_CLASSES)))
     return 0
 
 
@@ -688,19 +688,18 @@ def main():
         return selfcheck()
     if a.cmd in ("sheets", "lineup", "holds"):
         os.makedirs(a.out, exist_ok=True)
-    allh = ["wren", "pilgrim", "atlas"] + ENEMIES
+    allh = NEW
     if a.cmd == "report":
-        print(report(a.names or (allh + SKETCHES + EXISTING)))
+        print(report(a.names or (allh + EXISTING)))
     elif a.cmd == "outline":
-        for c in CLASSES:
+        for c in ALL_CLASSES:
             if not a.names or c[0] in [n.upper() for n in a.names]:
                 print(outline_text(c, a.adapter or ("cga", "herc", "planar16")))
     elif a.cmd == "sheets":
-        for n in a.names or (allh + SKETCHES + EXISTING):
+        for n in a.names or (allh + EXISTING):
             print("wrote", turnaround(n, a.out, a.adapter or ("cga", "herc", "planar16")))
     elif a.cmd == "lineup":
-        print("wrote", lineup(a.names or (["wren", "raider", "fighter", "gunship", "pilgrim", "atlas"]
-                                         + ENEMIES + SKETCHES), a.out))
+        print("wrote", lineup(a.names or ([c[1] for c in ALL_CLASSES] + ENEMIES), a.out))
     elif a.cmd == "holds":
         for p in holds_sheet(a.out, _font(a.font)):
             print("wrote", p)

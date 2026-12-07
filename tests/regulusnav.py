@@ -110,7 +110,7 @@ class Session(object):
         RF.mailbox(self.p, K["RRMB_HOST"], 1)
         d, _ = RF.state_block(self.m, self.p)
         self.seg = d["segs"]["STATE"]
-        scen = bytes([0, 0]) + struct.pack("<H", seed) + bytes(
+        scen = bytes([S.player_class("CORSAIR"), 0]) + struct.pack("<H", seed) + bytes(
             [K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 0])
         self.poke(K["RRST_SCEN"], scen)
         r = self.p.mode("SYSTEM")

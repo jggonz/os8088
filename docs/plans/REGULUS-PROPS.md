@@ -296,12 +296,13 @@ section 1's "Gate and rocks" costing did not foresee.
 ## 9. The ship art beside the props (2026-12-07)
 
 The flyable classes and the enemy-only hulls are a separate set, in
-`apps/regulus/models/ships/` (and `ships/sketch/`), so that `rrmodel.py
+`apps/regulus/models/ships/`, so that `rrmodel.py
 props` does not pack them and no table names them yet:
 [REGULUS-SHIPS-ART](REGULUS-SHIPS-ART.md). `wren`, `pilgrim` and `atlas`
 are the WREN, PILGRIM and ATLAS classes; `cutter`, `picket` and `frigate`
 are enemy-only (pirate, drone interceptor, lane-guard patrol); `lantern`
-and `magpie` are sketches of two later classes. They are costed by this
+and `magpie` are the LANTERN and MAGPIE classes (sketches until the
+second pass). They are costed by this
 catalogue's rule and proved by the same compiler. Judged there as flyable
 classes, the `corvette` and `freighter` props were replaced (the corvette
 reads as a warship, the freighter is smaller on the lattice than the

@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 22          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 23          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -337,6 +337,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    Today's three ships fly exactly as under 21
                         #    (layout_selfcheck); the guest keeps LAYOUT 21's
                         #    bytes until Wave H2 flips it (and bumps to 23)
+                        # 23: 22's rules in 22's BYTES on the guest (Wave H2,
+                        #    REGULUS-SPEC 19.16): LAYOUT 22 the default, the
+                        #    player one of rrship's six CLASSES, the ENEMY
+                        #    TIER rule at the spawn (the spawn record's
+                        #    faction byte carries the tier in bits 5-7,
+                        #    enemy_tier), EVT_ROUTE and EVT_PSTAT written by
+                        #    FLT - a 22 recording is refused, not misread
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -523,6 +530,13 @@ WEAPON = [('kind', 'u8'), ('dmg', 'u8'), ('cool', 'u8'), ('energy', 'u8'),
                                #   the seeker's cone, |x|, |y| < z >> lead
           ('ammo', 'u8'),      # rounds at a fight's start; 0: on energy
           ('area', 'u8')]      # beam: the targeting area, view units
+WEAPON21 = WEAPON
+# RR_SIMVER 23 (REGULUS-SPEC 19.2.1): the weapon record gains PIERCE - /256
+# of the target's ARMOUR a hit ignores (armour_cut on max(0, armour -
+# pierce)). 0 on every weapon today: reserved for the armour-piercing
+# weapons the owner asked for (2026-12-07), BALLISTICS among them - a
+# future WK_ kind with rounds of its own, as the missile's (ammo) are
+WEAPON22 = WEAPON + [('pierce', 'u8')]
 STAT21 = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
           ('turn_k', 'u8'), ('turn_duty', 'u8'),
           ('shield_max', 'u16'), ('shield_rech', 'u8'), ('shield_delay', 'u8'),
@@ -544,7 +558,7 @@ STAT22 = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
           ('hull_max', 'u16'), ('energy_max', 'u16'),
           ('armour', 'u8'),      # /256 of hull damage removed, after shields
           ('hit_radius', 'u8'),
-          ('w', WEAPON, 2),
+          ('w', WEAPON22, 2),
           ('bump', 'u8'), ('model', 'u8'), ('profile', 'u8'),
           ('turn_rate', 'u8'), ('flares', 'u8'),
           ('drive', 'u8')]       # the escape spool, ticks (NAV's tick)
@@ -702,7 +716,10 @@ STAT_SIZE = _size(STAT)
 # drive) and the block's spare byte made `proute`. H2 flips the default with
 # FLT, NAV and VID in one commit. `RR_LAYOUT=22` in the environment selects
 # 22 at import, for a host that wants it before then.
-LAYOUT = 21
+# AS BUILT (Wave H2, RR_SIMVER 23): 22 is the default and the guest's bytes;
+# 21 stays for layout_selfcheck (today's three ships fly alike in both) and
+# `RR_LAYOUT=21` - nothing on the guest reads it any more.
+LAYOUT = 22
 
 
 def use_layout(v):
@@ -716,7 +733,7 @@ def use_layout(v):
     STAT_SIZE = _size(STAT)
 
 
-use_layout(int(os.environ.get('RR_LAYOUT', '21')))
+use_layout(int(os.environ.get('RR_LAYOUT', '22')))
 
 
 def offs_of(name):
@@ -987,9 +1004,35 @@ def drive_timers(ps):
     return (d >> 2) + 9, d, d
 
 
-def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0):
+# THE ENEMY TIER RULE (REGULUS-SPEC 19.9; RR_SIMVER 23): an enemy is scaled
+# by the danger TIER of the node it is met in (rrgal TIERS, 0..7; a system
+# record's byte 13) when it is SPAWNED - the spawn record's faction byte
+# carries the tier in its top three bits (SPAWN_TSH), NAV writes it, FLT's
+# take_spawn applies it. Tier 0 is the table as it is.
+TIER_MAX = 7
+SPAWN_TSH = 5           # the spawn record's byte 3: faction | tier << 5
+SPAWN_FMASK = (1 << SPAWN_TSH) - 1
+
+
+def enemy_tier(d, tier):
+    """An enemy preset (a dict set_stat takes) at danger tier `tier`:
+    hull_max and shield_max v + ((v x tier) >> 3), each mount's dmg d + ((d x
+    tier) >> 4) (at most 255), armour + 8 x tier (at most ARMOUR_MAX)."""
+    assert 0 <= tier <= TIER_MAX
+    d = dict(d)
+    d['w'] = [dict(w) for w in d['w']]
+    for k in ('hull_max', 'shield_max'):
+        d[k] = d[k] + ((d[k] * tier) >> 3)
+    for w in d['w']:
+        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * tier) >> 4))
+    d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + 8 * tier)
+    return d
+
+
+def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0, pierce=0):
     return dict(kind=kind, dmg=dmg, cool=cool, energy=energy, range=rng,
-                speed=speed, life=life, lead=lead, ammo=ammo, area=area)
+                speed=speed, life=life, lead=lead, ammo=ammo, area=area,
+                pierce=pierce)
 
 
 # THE WEAPONS TABLE (RR_SIMVER 7): every new number in one place - first
@@ -1102,12 +1145,43 @@ def unit14(v):
     return [int(round(c * 16384 / n)) for c in v]
 
 
+def player_class(player):
+    """A PLAYER of the guest (RR_SIMVER 23): one of rrship's six CLASSES, by
+    index or name (any case) -> its index, the scenario's RRSN_PLAYER byte
+    and FLT's fs_pship row. None for one of SHIPS' three host presets."""
+    if isinstance(player, str) and player in SHIPS:
+        return None
+    import rrship
+    k = player if isinstance(player, int) else rrship.CLASS_NAMES.index(player.upper())
+    assert 0 <= k < rrship.CLASS_N, player
+    return k
+
+
+def player_stat(player):
+    """The player's preset: a CLASS (player_class: rrship.derive, unloaded,
+    stock parts - what Quick Skirmish flies; LAYOUT 22 only) or, by name, one
+    of SHIPS' three HOST presets (today's ships: layout_selfcheck flies them
+    in both layouts, and the shipped recordings named after them)."""
+    k = player_class(player)
+    if k is None:
+        return SHIPS[player]
+    assert LAYOUT == 22, 'a CLASS needs layout 22 (plant, armour, drive)'
+    import rrship
+    return rrship.derive_fields(k)
+
+
+def player_index(player):
+    """A recording head's player byte: the class, or the host preset's."""
+    k = player_class(player)
+    return SHIP_NAMES.index(player) if k is None else k
+
+
 def _new_player(player, seed):
     """The block's start, whatever the encounter: the player's ship, the
     seed, W the identity, no enemy and no local object."""
     st = Rec(STATE)
     st.seed = seed & 0xFFFF
-    set_stat(st.pstat, SHIPS[player])
+    set_stat(st.pstat, player_stat(player))
     ps = st.pstat
     st.pspeed = ps.speed_max >> 1
     st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
@@ -1117,13 +1191,17 @@ def _new_player(player, seed):
     return st
 
 
-def spawn_enemy(st, ship, profile, pos):
+def spawn_enemy(st, ship, profile, pos, tier=0):
     """THE SPAWN (RR_SIMVER 8): an enemy of preset `ship` flown by AI
     `profile` at `pos` (hu, ints, the player's frame), flying along -z at
     its cruise, every one of its fields set afresh; flags |= SF_ENEMY. The
     one way an enemy comes to be: a Skirmish's setup and an interception
     both reach it through the spawn record (take_spawn)."""
-    set_stat(st.estat, ENEMY_SHIPS[SHIP_NAMES[ship]])
+    d = ENEMY_SHIPS[SHIP_NAMES[ship]]
+    if tier and LAYOUT == 22:           # THE TIER RULE (RR_SIMVER 23, 19.9)
+        d = enemy_tier(d, tier)
+        C(mem=12, alu=16, mul=6)
+    set_stat(st.estat, d)
     set_prof(st.prof, PROFILES[profile])
     es = st.estat
     st.eshield, st.ehull, st.eenergy = es.shield_max, es.hull_max, es.energy_max
@@ -1145,11 +1223,14 @@ def spawn_enemy(st, ship, profile, pos):
     C(mem=60, alu=40, mul=3)
 
 
-def spawn_record(st, ship, profile, pos, faction=0):
+def spawn_record(st, ship, profile, pos, faction=0, tier=0):
     """Write a pending spawn into the NAV block (what NAV does at an
-    interception, and a Skirmish's setup with SETUP's choices)."""
+    interception, and a Skirmish's setup with SETUP's choices). RR_SIMVER
+    23: the node's danger TIER rides in the faction byte's top bits."""
     o = nvb()['SPAWN']
-    st.nav[o:o + 10] = struct.pack('<BBBBhhh', 1, ship, profile, faction, *pos)
+    assert 0 <= faction <= SPAWN_FMASK and 0 <= tier <= TIER_MAX
+    st.nav[o:o + 10] = struct.pack('<BBBBhhh', 1, ship, profile,
+                                   faction | tier << SPAWN_TSH, *pos)
 
 
 def take_spawn(st):
@@ -1159,10 +1240,10 @@ def take_spawn(st):
     C(mem=1, alu=2)
     if st.nav[o] != 1:
         return False
-    _, ship, prof, _fac, x, y, z = struct.unpack_from('<BBBBhhh', st.nav, o)
+    _, ship, prof, fac, x, y, z = struct.unpack_from('<BBBBhhh', st.nav, o)
     st.nav[o] = 0
     spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
-                prof if prof < len(PROFILES) else 0, (x, y, z))
+                prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH)
     return True
 
 
@@ -1404,25 +1485,43 @@ def turn_rule(st, inp):
     return a, ds[a], k
 
 
-def armour_cut(rem, armour):
+def armour_cut(rem, armour, pierce=0):
     """ARMOUR (RR_SIMVER 22, REGULUS-SPEC 19.2): the hull's share of a hit,
     after the shields, less (rem x armour) >> 8, at least 1. rem >= 1 here
-    (a hit that reaches the hull); armour 0 is the identity."""
+    (a hit that reaches the hull); armour 0 is the identity. PIERCE
+    (RR_SIMVER 23, 19.2.1): the hit ignores that much of the armour - the
+    cut is on max(0, armour - pierce); pierce 0 is today's rule."""
+    armour = max(0, armour - pierce)
     if armour:
         C(mul=1, alu=4)
         rem = max(1, rem - ((rem * armour) >> 8))
     return rem
 
 
-def damage(st, who, dmg):
-    """Shields, then hull. who 0 = player, 1 = enemy. Returns event bits."""
+def slot_pierce(stat, flags):
+    """A SLOT's pierce (RR_SIMVER 23, 19.2.1): the slot carries no mount, so
+    a missile takes its owner's first MISSILE mount's, a bolt its first
+    BOLT mount's (no ship has two bolt mounts; a ballistic kind will carry
+    its own). 0 in layout 21."""
+    if LAYOUT == 21:
+        return 0
+    k = WK_MSL if flags & FK_MSL else WK_BOLT
+    for w in stat.w:
+        if w.kind == k:
+            return w.pierce
+    return 0
+
+
+def damage(st, who, dmg, pierce=0):
+    """Shields, then hull. who 0 = player, 1 = enemy; `pierce` the hit's
+    (19.2.1). Returns event bits."""
     C(mem=6, alu=6)
     if who == 0:
         st.pdelay = st.pstat.shield_delay
         if st.pshield >= dmg:
             st.pshield -= dmg
             return EV_P_SHIELD
-        rem = armour_cut(dmg - st.pshield, stat_armour(st.pstat))
+        rem = armour_cut(dmg - st.pshield, stat_armour(st.pstat), pierce)
         st.pshield = 0
         st.phull = max(0, st.phull - rem)
         return EV_P_HULL
@@ -1431,7 +1530,7 @@ def damage(st, who, dmg):
     if st.eshield >= dmg:
         st.eshield -= dmg
         return EV_E_SHIELD
-    rem = armour_cut(dmg - st.eshield, stat_armour(st.estat))
+    rem = armour_cut(dmg - st.eshield, stat_armour(st.estat), pierce)
     st.eshield = 0
     st.ehull = max(0, st.ehull - rem)
     return EV_E_HULL
@@ -1766,7 +1865,7 @@ def enemy_try_fire(st, T):
         if beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
                      w.area):
             return (EV_E_BEAM | EV_E_BEAM_HIT
-                    | damage(st, 0, beam_damage(w, r))), 0
+                    | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0))), 0
         return EV_E_BEAM, 0
     return 0, 0
 
@@ -2282,7 +2381,8 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
             C(mem=4, alu=4)
             if enemy and r < w.range * 128 and beam_hits(
                     rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
-                ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r))
+                ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r),
+                                             getattr(w, 'pierce', 0))
         elif w.kind == WK_BOLT:
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
             if spawn_bolt(st, 0, (0, 0, 0), vel, w):
@@ -2392,7 +2492,7 @@ def slots(st, t, ph, ev, ev2, enemy):
                     ev2 |= EV2_NEAR
             if bolt_hit(st, b, 0, 0, 0, b.vel[0], b.vel[1],
                         b.vel[2] - st.pspeed, ps.hit_radius + fuse):
-                ev |= damage(st, 0, b.dmg)
+                ev |= damage(st, 0, b.dmg, slot_pierce(st.estat, b.flags))
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_P
@@ -2400,7 +2500,7 @@ def slots(st, t, ph, ev, ev2, enemy):
             if bolt_hit(st, b, st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8,
                         b.vel[0] - edisp[0], b.vel[1] - edisp[1],
                         b.vel[2] - edisp[2], es.hit_radius + fuse):
-                ev |= damage(st, 1, b.dmg)
+                ev |= damage(st, 1, b.dmg, slot_pierce(ps, b.flags))
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_E
@@ -2971,7 +3071,7 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
         draw_trace(trace_png, wt)
     if out:
         data, fin = record(start, inputs,
-                           SHIP_NAMES.index(player) << 8 | SHIP_NAMES.index(enemy))
+                           player_index(player) << 8 | SHIP_NAMES.index(enemy))
         assert checksum(fin) == checksum(st)
         with open(out, 'wb') as f:
             f.write(data)
@@ -3033,7 +3133,7 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
         tick(st, inp)
         inputs.append(inp)
     if out:
-        data, fin = record(start, inputs, SHIP_NAMES.index(player) << 8 | 0xFF,
+        data, fin = record(start, inputs, player_index(player) << 8 | 0xFF,
                            events=events)
         assert checksum(fin) == checksum(st)
         with open(out, 'wb') as f:
@@ -3529,6 +3629,50 @@ def layout_selfcheck(n=1200):
         elif not (st.proute == ROUTE_SHD and st.pstat.speed_max == 2000 and st.pstat.armour == 64
                   and st.thing[0].tkind == TK_POD and st.thing[0].tloot == 3):
             bad.append('events 5, 6, 8 not applied')
+        # PIERCE (RR_SIMVER 23, 19.2.1): 0 is today's cut, a pierce takes
+        # its share off the armour (to none), and a fight's armour-piercing
+        # enemy bolt parts from the same fight's plain one (RED ARM), while
+        # pierce 0 written explicitly changes nothing
+        if (armour_cut(40, 64, 0), armour_cut(40, 64, 32), armour_cut(40, 64, 64),
+                armour_cut(40, 64, 200), armour_cut(200, 90, 26)) != (30, 35, 40, 40, 150):
+            bad.append('armour_cut with pierce')
+
+        def pfight(pierce):
+            g = new_state('MASTIFF', 'gunship', 9)
+            g.estat.w[0].pierce = pierce
+            g.pshield = 0
+            for _ in range(900):
+                if g.result:
+                    break
+                tick(g, bot_input(g))
+            return pack(g)
+        if pfight(0) != pfight(0) or pfight(0) == pfight(90):
+            bad.append('pierce: 0 is not neutral, or 90 changes nothing')
+        if pack(new_state('MASTIFF', 'gunship', 9)) != pack(new_state('MASTIFF', 'gunship', 9)):
+            bad.append('determinism')
+        # THE TIER RULE at the spawn (RR_SIMVER 23, 19.9): a record's tier
+        # bits scale the enemy as enemy_tier says; tier 0 is the table; the
+        # faction's bits are not read as a tier (RED ARM: a tier of 7 parts)
+        for tier in (0, 3, 7):
+            t = new_system('CORSAIR', 2)
+            spawn_record(t, 1, 1, (0, 0, 4000), faction=2, tier=tier)
+            take_spawn(t)
+            want = enemy_tier(ENEMY_SHIPS['gunship'], tier)
+            if (t.estat.hull_max, t.estat.shield_max, t.estat.armour, t.ehull,
+                    [w.dmg for w in t.estat.w]) != (want['hull_max'], want['shield_max'],
+                                                    want['armour'], want['hull_max'],
+                                                    [w['dmg'] for w in want['w']]):
+                bad.append('the tier rule at tier %d' % tier)
+            if tier == 0 and t.estat.hull_max != ENEMY_SHIPS['gunship']['hull_max']:
+                bad.append('tier 0 is not the table')
+            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (487, 56):
+                bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
+        # THE PLAYER IS A CLASS (RR_SIMVER 23): CORSAIR is today's fighter
+        # but its armour; WREN its own
+        c = new_state('CORSAIR', 'gunship', 5)
+        if (c.pstat.armour, c.pstat.speed_max, c.pstat.plant) != (26, 3100, 5) or \
+                new_state(0, 'gunship', 5).pstat.drive != 130:
+            bad.append('the classes as players')
         data2, fin2 = record(fin, [0] * 10, events={0: [(EVT_PICK, bytes([0]))]})
         if fin2.thing[0].tkind:
             bad.append('EVT_PICK left the pod')
@@ -4491,7 +4635,8 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               pflare=st.pflare, eflare=st.eflare,
               eammo=[st.eammo[n] if es.w[n].ammo else 0xFF for n in range(2)],
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
-              pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T)
+              pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T,
+              route=st.proute if LAYOUT == 22 else 0)   # RRSX_ROUTE (TS_ROUTE, 19.2)
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
               things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,
@@ -4517,6 +4662,9 @@ def emit(outdir):
          'FSIM_NVB equ %d' % nvb()['SIZE'],
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
+         'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,
+         'FROUTE_N equ %d' % ROUTE_N, 'FARMOUR_MAX equ %d' % ARMOUR_MAX,
+         'FSPAWN_TSH equ %d' % SPAWN_TSH, 'FTIER_MAX equ %d' % TIER_MAX,
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):
@@ -4528,7 +4676,7 @@ def emit(outdir):
         L.append('%sSIZE equ %d' % (prefix, off))
     offsets('FS_', STATE)
     offsets('FSS_', STAT)
-    offsets('FSW_', WEAPON)
+    offsets('FSW_', WEAPON22 if LAYOUT == 22 else WEAPON21)
     offsets('FSP_', PROFILE)
     offsets('FSB_', BOLT)
     offsets('FST_', THING)
@@ -4589,14 +4737,25 @@ def emit(outdir):
     L.append('FRING_D equ %d' % RING_D)
     L.append('FRING_PERSP equ %d' % RING_PERSP)
     assert len(ATAB) == 252 and max(ATAB) < 256
-    for i, nm in enumerate(SHIP_NAMES):
-        blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))
+    # THE PLAYER'S PRESETS (RR_SIMVER 23): rrship's six CLASSES, derived
+    # unloaded on stock parts (REGULUS-SPEC 19.3) - SETUP's YOU row, a run's
+    # class, RRSN_PLAYER. Layout 21 (host only) keeps today's three.
+    if LAYOUT == 22:
+        import rrship
+        players = [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]
+        L.append('%define FS_PNAMES ' + ', '.join("'%-7s'" % n for n in rrship.CLASS_NAMES))
+    else:
+        players = [SHIPS[nm] for nm in SHIP_NAMES]
+    for i, d in enumerate(players):
+        blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d))
+    assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
     for i, nm in enumerate(SHIP_NAMES):
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ENEMY_SHIPS[nm]))
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
     L += area_emit()
-    L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))
+    L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
+    L.append('FS_NPSHIP equ %d' % len(players))         # the PLAYER's (classes)
     L.append('FS_NPROF equ %d' % len(PROFILES))
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, 'rrsim.inc')
@@ -4643,10 +4802,43 @@ def from_ring(seg):
     return pl, en, seed, ins, bool(flags & K['RRSRF_FULL']), start
 
 
+def ring_events(seg):
+    """The EVENTS in FLT's ring (hold-0 records, REGULUS-SPEC 17.14) -> {tick
+    index: [(id, bytes)]}, as record() takes them: EVT_SELECT and EVT_ROUTE
+    as (0, id | byte << 8); EVT_LANE as (0, (80h | length) | node << 8);
+    EVT_PSTAT (RR_SIMVER 23) as (0, 6) and 22 records of (0, two bytes).
+    EVT_SYSREC's parts are SHL's to write (the record is RRST_SYS): skipped."""
+    K = _abi()
+    r = K['RRST_REC']
+    n = struct.unpack_from('<H', seg, r)[0]
+    p, i, k, out = r + K['RRSR_DATA'], 0, 0, {}
+    while k < n:
+        hold, w = struct.unpack_from('<BH', seg, p)
+        p += 3
+        k += 1
+        if hold:
+            i += hold
+            continue
+        eid = w & 0xFF
+        if eid == EVT_PSTAT:
+            blk = bytearray()
+            for _ in range(STAT_SIZE // 2):
+                blk += struct.pack('<H', struct.unpack_from('<H', seg, p + 1)[0])
+                p += 3
+                k += 1
+            out.setdefault(i, []).append((EVT_PSTAT, bytes(blk)))
+        elif eid & 0x80:
+            out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
+        elif eid in (EVT_SELECT, EVT_ROUTE):
+            out.setdefault(i, []).append((eid, bytes([w >> 8])))
+    return out
+
+
 def ring_to_rrc(seg, out=None):
     """A guest flight's ring -> an .RRC recording and the final state."""
     pl, en, seed, ins, full, st0 = from_ring(seg)
-    data, fin = record(st0, ins, pl << 8 | (en if st0.flags & SF_ENEMY else 0xFF))
+    data, fin = record(st0, ins, pl << 8 | (en if st0.flags & SF_ENEMY else 0xFF),
+                       events=ring_events(seg))
     if out:
         with open(out, 'wb') as f:
             f.write(data)

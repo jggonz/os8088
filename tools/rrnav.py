@@ -2312,7 +2312,10 @@ def nav_tick(st, sy, inp):
                 drop = e
             elif e is not None:
                 _, zi, row, r3 = e
-                S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1])
+                # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
+                # the system record's byte 13 (0 for KESTREL), rides with it
+                S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1],
+                               min(S.TIER_MAX, sy.get('tier', 0)))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
@@ -2534,7 +2537,7 @@ def play_system(data, events=None):
     return False, 'a system record this file does not know', None
 
 
-def new_flight(sy, player='fighter', seed=1):
+def new_flight(sy, player='CORSAIR', seed=1):    # (SETUP's default class, RR_SIMVER 23)
     """A SYSTEM flight's start as the guest's setup tick leaves it: NAV's
     block (nav_init) and rrsim.new_system's simulation, its station the
     first CL_LOCAL POI's."""

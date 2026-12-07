@@ -41,8 +41,8 @@ def main():
     r = run("rrship.py", "--selfcheck")
     check(r.returncode == 0 and "rrship selfcheck OK" in r.stdout,
           "rrship.py --selfcheck (rc %d)" % r.returncode, r.stdout + r.stderr)
-    r = run("rrsim.py", "--selfcheck", env={"RR_LAYOUT": "22"})
-    check(r.returncode == 0 and "selfcheck OK" in r.stdout and "stat block 44 bytes" in r.stdout,
+    r = run("rrsim.py", "--selfcheck", env={"RR_LAYOUT": "22"})     # (46: PIERCE, RR_SIMVER 23)
+    check(r.returncode == 0 and "selfcheck OK" in r.stdout and "stat block 46 bytes" in r.stdout,
           "rrsim.py --selfcheck in layout 22 (rc %d)" % r.returncode, r.stdout[-2000:] + r.stderr)
     # red arm: the load factor taken away, a loaded ATLAS's top speed is
     # its unladen one - the comparison below sees it

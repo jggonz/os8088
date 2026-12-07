@@ -1379,6 +1379,57 @@ is 93%). **Tested:** `rrmodel.py --selfcheck` (now also proves `ships/`),
 outline on three adapters, a red arm); `make`'s fast tier. Not tested: any
 of it in the game, since nothing draws it yet.
 
+## 2026-12-07 - The two later ships brought in: LANTERN and MAGPIE
+
+**The ask.** The owner put the two future classes into this phase: "You
+can also add the other two ships to this pass, please; no reason not to
+have all we plan to in." LANTERN, the sensor scout ("sounds like an
+avoidance Kite, but could work"), should read as fragile and all eyes and
+must not be taken for the KITE at fight range. MAGPIE, the salvager
+("Magpie salvages more": pods pulled into the hold, debris into scrap),
+should read as a working ship. The art only again: models, hold masks,
+pictures; another agent sets their stats in `rrship.py`.
+
+**Decisions.**
+
+- LANTERN is a glass needle under a big hexagonal dish on a mast. The
+  dish is the identity, so it got the faces: a shallow pyramid rather
+  than a flat disc, facing forward and tipped up, glass in front - head-on
+  it is the biggest thing in the picture.
+- MAGPIE is the only hull widest at the nose (a flared scoop with a black
+  mouth) and the only lopsided one (one crane jib on the starboard back).
+  Lopsided was chosen over grapples because a single arm reads from
+  behind, where a pair of grapples would hide behind the box.
+- Shape before colour: the owner will colour ships per faction, so
+  neither ship relies on its paint to be told apart.
+- Their hold masks are LANTERN 4 (2 x 2) and MAGPIE 12 (4 x 3, the belly
+  hold); `rrshipart.LATER` keeps them out of the list `rrship.py`'s
+  selfcheck compares with its six classes until it has their stats.
+
+**Discoveries.**
+
+- A flat mast on the centre plane draws nothing head-on, and left the
+  dish floating above the hull: the picket's lesson again, and again the
+  cure was a thin solid.
+- Three convex hulls that overlap in plan (a jib reaching over a scoop)
+  need a plane between each pair: the scoop's mouth had to drop below the
+  body's top so the jib's whole hull sits above it.
+- A tetrahedron with a long tip is a needle: the first jib drew as a
+  stray line. Widening its base made it an arm for no extra face.
+- PILGRIM's far pod hid behind the box from the rear three-quarter;
+  raising both pods onto the box's shoulders lets the far one show its
+  own glowing stern, at the same counts and cost.
+- MASTIFF's mid plate is edge-on at exactly level flight. Tilting it 24
+  degrees costs nothing and shows the H's bar; it is a proposal only,
+  because the gunship is R3D's own and carries exact-frame pins.
+
+**Measured, by the props' rule (not on the machine):** LANTERN's worst
+pose at 1 km is 140k on CGA (87% of the station's ceiling; 176k of 229k
+on Hercules), MAGPIE's 124k (77%; 168k). **Tested:** `rrmodel.py
+--selfcheck`, `rrshipart.py --selfcheck` (now eight classes' masks inside
+their outlines on three adapters), `rrship.py --selfcheck`, `make`'s fast
+tier. Not tested: anything in the game - nothing draws these yet.
+
 ## 2026-12-07 - The front screens' text, drawn by what changed
 
 **The owner:** *"we need to rework some of the text drawing - it seems to
@@ -2925,6 +2976,53 @@ span. It is green down to a margin of 1 and red at 0. On MartyPC:
 
 Videos of the passage before and after on each card were made from the
 bench's shots. They are in the session's scratch, not the tree.
+
+## 2026-12-07 - Wave H2: the ships in the simulation (`RR_SIMVER` 23, `RR_ABI` 38)
+
+**The story.** The owner's six classes - and, mid-wave, eight ("You can
+also add the other two ships to this pass, please; no reason not to have
+all we plan to in") - fly on the guest now: armour, the power plant with
+its three-way routing on P, the jump drive by class, the enemy scaled by
+the galaxy's danger tier, and a cargo mass that slows top speed and turn.
+H0 had written every rule into the host references behind a layout switch;
+H2 flipped it in one commit with FLT, NAV, VID, three small SHL edits and
+the recordings.
+
+**Decisions made on the way (observed, not intended):**
+
+- **The player is a class.** `RRSN_PLAYER` 0..7 indexes FLT's presets,
+  which `rrsim.py emit` now takes from `rrship.derive_fields`; the host's
+  three old presets stay by NAME for the layout selfcheck and the
+  recordings named after them. SETUP's default is CORSAIR, today's fighter
+  with 10% armour.
+- **A choice is applied at the END of a tick.** P's press and a new stat
+  block reach FLT through the link; FLT takes them after the tick's
+  checkpoint copy, so NAV's next tick (which reads the drive) already sees
+  them - exactly where `rrsim.record` puts an event. The 46-byte EVT_PSTAT
+  rides the ring as 23 hold-0 records, which `fl_rec` can never extend.
+- **The tier rides in the spawn record's faction byte** (bits 5-7), so the
+  record stayed 10 bytes and EVT_SPAWN did not move.
+- **PIERCE is reserved, not designed.** The owner asked for weapons that
+  pierce armour (ballistics with their own rounds); the weapon record grew a
+  byte (the stat block 44 -> 46), 0 everywhere, with the rule and its guest
+  code built and compared so the first such weapon is a table entry.
+- **Placeholders, not 0FFh.** WREN, PILGRIM, ATLAS, LANTERN and MAGPIE show
+  R3D's own fighter, gunship or raider on the title and SETUP until their
+  hulls are wired: a missing model id would draw nothing there.
+
+**Measured.** The guest equals the reference every step for all eight
+classes against tiered enemies, with the routing changed twice and a 160 t
+cargo poked mid-fight, on CGA and Hercules (`regulusflight` 3c); the
+guest's own ring, turned into a recording, replays with its events. The
+tick (the 6.5 bench, CGA): 22,727 -> 23,219 cycles mean for two ticks,
+worst tenth 25,162 -> 26,456. The HUD's routing field redraws 1-10 frames
+after a press on CGA but up to 81 card frames on Hercules - it is one
+instrument in VID's round robin, and the NOTE is the instant answer.
+Image bytes: FLT +721, SHL +472 (two-thirds of it the eight presets SHL
+carries for its bars), NAV +22, VIDH +89, VIDC +56, VP +56.
+
+**Not tested here:** kern_mega (H9's pass), a real 5150; the ship status
+panel, the save and CONTINUE's routing (H1, H4, H5).
 
 ## The speed pass (2026-12-07)
 

@@ -122,7 +122,7 @@ def fly():
         p.command(K["RRMB_HOST"], 1)
         b = p.block()
         state = b["segs"]["STATE"]
-        m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
+        m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.player_class(NB.PLAYER), 0]) +
                 struct.pack("<H", NB.PROPS_SEED) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 1]))
         r = p.mode("SYSTEM")
         check(r in (0, K["RRE_AGAIN"]), "the SYSTEM mode answered %r" % (r,))

@@ -2,8 +2,7 @@
 
 Status: **models authored and proved; NOTHING WIRED** (2026-12-07, wave
 H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S25). The
-`.rrm` sources are in `apps/regulus/models/ships/` (and `ships/sketch/`
-for the two classes only sketched). No model id, no PROPS row, no part,
+`.rrm` sources are in `apps/regulus/models/ships/`. No model id, no PROPS row, no part,
 no table names them yet: the wiring is another wave's. They are outside
 `models/` (which `t_regulus_model` holds equal to `RRMDL_*`) and outside
 `models/props/` (which `rrmodel.py props` packs whole), so the build and
@@ -14,7 +13,13 @@ the hold masks inside the outlines.
 
 The class names are the owner's (2026-12-07): WREN, KITE, CORSAIR,
 MASTIFF, PILGRIM and ATLAS. REGULUS-SHIPS-PLAN 3.1 still calls three of
-them HALBERD, DROVER and CARAVEL.
+them HALBERD, DROVER and CARAVEL. **LANTERN and MAGPIE are in this phase
+too** (the owner, 2026-12-07: "no reason not to have all we plan to in"):
+their sketches were finished into flyable hulls in a second pass (section
+1.1), with masks proved; `rrshipart.LATER` holds them apart from
+`rrshipart.CLASSES` only because `tools/rrship.py`'s selfcheck compares
+that list to its own six, and the two rows move across when rrship gives
+ids 6 and 7 their stats.
 
 ## 1. The hulls
 
@@ -29,13 +34,13 @@ edges (rrmodel's hard limits are 24/12/6 faces, 20 vertices, 32 edges).
 | model | role | near | mid | far | radius | bytes | CGA | Herc | VGA | worst / ceiling (CGA) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **wren** | WREN, the starter (new) | 4/18/20/30 | 3/10/14/18 | 1/6/8/12 | 15 | 643 | 92/107 | 114/139 | 92/107 | 67% |
-| **pilgrim** | PILGRIM, cargo runner (new) | 4/18/20/30 | 2/10/12/18 | 1/6/8/12 | 18 | 624 | 97/134 | 123/174 | 97/134 | 83% |
+| **pilgrim** | PILGRIM, cargo runner (new; pods raised, 1.1) | 4/18/20/30 | 2/10/12/18 | 1/6/8/12 | 20 | 624 | 97/133 | 122/175 | 97/133 | 83% |
 | **atlas** | ATLAS, freighter (new) | 3/16/20/30 | 2/12/16/24 | 1/6/8/12 | 20 | 627 | 88/109 | 110/138 | 88/109 | 68% |
 | **cutter** | enemy: pirate cutter | 4/16/16/24 | 2/8/8/12 | 1/6/5/9 | 20 | 529 | 90/115 | 112/148 | 90/115 | 72% |
 | **picket** | enemy: drone interceptor | 4/14/18/24 | 4/12/17/21 | 1/4/4/6 | 16 | 605 | 79/93 | 100/121 | 79/93 | 58% |
 | **frigate** | enemy: lane-guard patrol frigate | 4/18/20/30 | 3/10/14/18 | 1/4/4/6 | 21 | 603 | 103/127 | 131/172 | 103/127 | 79% |
-| lantern | SKETCH: sensor scout | 4/16/18/28 | 2/8/14/18 | 1/6/8/12 | 18 | 592 | 88/109 | 111/138 | 88/109 | 68% |
-| magpie | SKETCH: salvager | 3/14/16/24 | 2/10/12/18 | 1/6/8/12 | 16 | 547 | 78/106 | 99/144 | 78/106 | 66% |
+| **lantern** | LANTERN, sensor scout (new) | 3/18/17/30 | 3/11/16/21 | 1/6/5/9 | 17 | 618 | 90/140 | 110/176 | 90/140 | 87% |
+| **magpie** | MAGPIE, salvager (new) | 3/16/20/30 | 2/10/12/18 | 1/6/8/12 | 18 | 587 | 95/124 | 123/168 | 95/124 | 77% |
 | raider | KITE (R3D's own, unchanged) | 3/16/14/24 | 3/12/12/18 | 1/6/5/9 | 17 | 571 | 91/116 | 114/144 | 91/116 | 73% |
 | fighter | CORSAIR (R3D's own, unchanged) | 3/17/13/26 | 3/12/12/18 | 1/5/5/8 | 19 | 574 | 103/126 | 133/169 | 103/126 | 79% |
 | gunship | MASTIFF (R3D's own, unchanged) | 3/16/20/30 | 3/12/16/22 | 1/6/8/12 | 20 | 636 | 111/149 | 148/218 | 111/149 | 93% |
@@ -66,6 +71,53 @@ What each is meant to read as (the source's own comment says more):
 - **FRIGATE** (lane guard): a long violet spine the full length of the
   lattice, a dark bridge tower, broad wings swept out and down at the
   STERN - widest behind, where the corvette is widest in front.
+- **LANTERN** (sensor scout): ALL EYES. A slim three-sided needle whose
+  whole nose is glass, a thin solid mast on its back, and on the mast a
+  big hexagonal dish (16 wide, the widest thing on the ship) tipped
+  forward and up 27 degrees, glass in front. Head-on a dish over a glass
+  dart; from behind a dish on a stick over one small engine. Fragile:
+  nothing but the needle has depth. Not a KITE: the KITE is a flat wide
+  diamond with two claws and a hump, and has no mast and no disc.
+- **MAGPIE** (salvager): a WORKING SHIP. The only hull widest at the very
+  nose: a flared scoop whose open mouth is black (it swallows pods and
+  debris), on a box whose belly hangs below everything (the hold), and
+  ONE red crane jib rising off the starboard back and reaching forward
+  over the scoop. The only lopsided hull, so the jib reads from every
+  side; from behind a box with an arm, which no other ship is.
+
+### 1.1 The second pass (2026-12-07): LANTERN, MAGPIE, and PILGRIM's pods
+
+- **LANTERN** spends the whole budget at the near level (18 faces, 30
+  edges): the dish is a shallow pyramid (7 faces) so it never draws as a
+  line, and the mast is a thin solid (4 faces) because a flat mast on the
+  centre plane draws nothing head-on and left the dish floating. The mid
+  level keeps the needle and a flat dish and mast (11 faces); the far
+  level is one wedge whose tall back stands for the dish. Its worst pose
+  (87% of the ceiling on CGA, 176k of Hercules's 229k) is the big dish
+  seen face-on.
+- **MAGPIE**: body, scoop and jib, 16 faces / 20 vertices / 30 edges.
+  The jib had to stand on the body's top plane (y = 3) with the scoop's
+  mouth no higher than that plane, or no plane separates the three hulls
+  (the jib reaches over the scoop). The first jib was a needle and read
+  as a stray line; a wide base (5 x 10) made it an arm. Mid: the scoop
+  and box as one flared hull plus the jib (10 faces); far: the flared box.
+- **PILGRIM's far pod** (the weak spot noted below): the pods hung level
+  with the box, so from the rear three-quarter the far one sat entirely
+  behind it - one glowing engine where there are two. Both pods were
+  raised onto the box's shoulders (top y 3 -> 6) and moved one unit
+  aft; the far pod now stands clear of the box's top edge with its own
+  glowing stern. Same counts, same mask (`001F3F1Fh`), radius 18 -> 20
+  (the ATLAS's and MASTIFF's), worst cost 134k -> 133k
+  (`pilgrim_pods.png`).
+- **MASTIFF's mid plate: proposed, not changed** (`mastiff_mid_proposal.png`).
+  The mid level's horizontal plate is exactly edge-on at level flight,
+  so level head-on and level from behind the gunship at 2.5 km draws as
+  two disconnected pods. The proposal tilts the plate 24 degrees (front
+  edge y 0 -> -3, rear 0 -> 4): same 12 faces / 16 vertices, mid worst
+  112k -> 111k (CGA), 168k -> 165k (Hercules), and level head-on and
+  from behind it draws the H's bar. It is confined to the mid level, but
+  the gunship is R3D's own model with exact-frame pins, and
+  `rrexact.py` needs MartyPC, so this pass left `gunship.rrm` alone.
 
 ## 2. Corvette and freighter as flyable classes: replaced
 
@@ -118,7 +170,16 @@ union, nose right) and lays the hold over it:
 | MASTIFF | 3 x 2 | 6 | `00000707h` | `###.....` x2 | 1.55, 32x29 | 1.55, 64x45 |
 | PILGRIM | 6 x 3 | 16 | `001F3F1Fh` | `#####...`, `######..`, `#####...` | 1.50, 27x30 | 1.60, 47x47 |
 | ATLAS | 7 x 4 | 28 | `7F7F7F7Fh` | `#######.` x4 | 1.90, 25x20 | 1.50, 36x31 |
+| LANTERN | 2 x 2 | 4 | `00000303h` | `##......` x2 | 1.60, 36x33 | 1.40, 56x39 |
+| MAGPIE | 4 x 3 | 12 | `000F0F0Fh` | `####....` x3 | 1.50, 28x23 | 1.50, 47x31 |
 
+(PILGRIM's CGA layout is now 1.50, 25x27 with its raised pods; the mask
+is unchanged.) LANTERN's proposed 4 fit at the largest cells of any class
+(the needle with the dish across it zoomed 1.6, clipped at the stern).
+MAGPIE's proposed 10-12 all fit; the full 12 is a 4 x 3 rectangle, the
+belly hold under the box, at 28 x 23 on CGA. If its stats settle lower:
+11 is the same lattice less one corner (32 x 27), 10 a 5 x 2 strip
+(36 x 37, `00001F1Fh`) or 4 x 3 less two (36 x 30).
 **The largest legible lattice per adapter:**
 
 - **CGA and VGA: 7 x 5** (35 cells at 25 x 19, the hull zoomed 2.05). Inside the plan's 8 x
@@ -140,7 +201,8 @@ union, nose right) and lays the hold over it:
   smallest (28 x 25 on CGA).
 - **MASTIFF (gunship)**: fits as the heavy. Its worst pose is 93% of the
   ceiling on CGA and 218k on Hercules, the dearest flyable hull; the mid
-  level's flat plate vanishes edge-on. If anything is trimmed, trim here.
+  level's flat plate vanishes edge-on (a fix is proposed in 1.1). If
+  anything is trimmed, trim here.
 - **A colour clash**: the KITE and CORSAIR wear pirate colours (red/dark,
   REGULUS-PROPS 3). Fine while they are also the enemies; once the player
   flies them among pirates, a player livery (steel and glass, as WREN,
@@ -149,7 +211,7 @@ union, nose right) and lays the hold over it:
 ## 5. Regenerate
 
 ```
-python3 tools/rrshipart.py --selfcheck          # proofs, budgets, ceiling, masks
+python3 tools/rrshipart.py --selfcheck          # proofs, budgets, ceiling, masks (8 classes)
 python3 tools/rrshipart.py report               # section 1's table
 python3 tools/rrshipart.py outline              # masks and polygons, per adapter
 python3 tools/rrshipart.py sheets --out DIR     # a turnaround sheet a model
@@ -158,5 +220,9 @@ python3 tools/rrshipart.py holds --out DIR [--font F]   # the outlines with mask
 ```
 
 `--font` takes any 2KB 8x8 font to label the cells; without one the cells
-are framed only. The pictures of 2026-12-07 were kept in the session's
-scratch, not the tree.
+are framed only. The pictures of 2026-12-07 (both passes) were kept in
+the session's scratch, not the tree: the second pass's are
+`turnaround_lantern.png`, `turnaround_magpie.png`,
+`turnaround_pilgrim.png`, `lineup.png` (all eleven hulls),
+`holds_{cga,herc,vga}.png` (the eight classes), `pilgrim_pods.png` and
+`mastiff_mid_proposal.png`.

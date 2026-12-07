@@ -1387,9 +1387,10 @@ def ship_record(sim, cls):
 
 def ship_class(blk, setup_cls):
     """CONTINUE's class (SHL's sh_cont): the record's when it is SET and a
-    class there is (rrsim SHIP_NAMES), else SETUP's YOU row."""
+    class there is (rrship's CLASSES, RR_SIMVER 23), else SETUP's YOU row."""
+    import rrship
     sh = blk[run_at('run_ship'):run_at('run_ship') + 16]
-    if sh[0] == 1 and sh[1] < len(S.SHIP_NAMES):
+    if sh[0] == 1 and sh[1] < rrship.CLASS_N:
         return sh[1]
     return setup_cls
 
@@ -1709,7 +1710,7 @@ class Run(object):
     state. lane(node) is the door; step(word) a SYSTEM/LANE tick (NAV's,
     then FLT's) -> (word flown, NavEv); events[] the recording's."""
 
-    def __init__(self, gseed, ship='fighter', seed=1):
+    def __init__(self, gseed, ship='CORSAIR', seed=1):    # (SETUP's default class)
         self.g = galaxy(gseed)
         self.node = self.g['home']
         self.sy = generate(node_context(self.g, self.node))
@@ -1817,7 +1818,7 @@ class BlackBox(object):
     tick without it: a lane entered with no request, an arrival with no
     record - `regulus-lane`'s AttributeError."""
 
-    def __init__(self, gseed=0x2A17, ship='fighter', seed=1, cut='end', ring_max=1024):
+    def __init__(self, gseed=0x2A17, ship='CORSAIR', seed=1, cut='end', ring_max=1024):
         self.r = Run(gseed, ship, seed)
         self.cutrule, self.ring_max = cut, ring_max
         self.ring, self.full, self.lost = [], False, False
