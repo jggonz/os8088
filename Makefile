@@ -23775,7 +23775,13 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
 RRDEMO := tests/regulus/fighter-gunship-s7.rrc
-$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc
+# the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
+# the crowns' and the portrait's tiles in each card's format, the colour
+# maps, the classes' stat bars and models, the title's planet
+$(RRGEN)/rrtitle.inc: tools/rrtitle.py tools/rrship.py tools/rrface.py tools/rrtables.py tools/rrrender.py apps/regulus/art/pilots/*.face apps/regulus/rrabi.inc | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtitle.py --emit $(RRGEN)
 # the save slots' fence and box (REGULUS-SPEC 19.7, Wave H1): what the spine's
 # fence and SHL's slot box need of tools/rrship.py's tables, derived
 $(RRGEN)/rrshipf.inc: tools/rrship.py tools/rrsim.py | $(BUILD)

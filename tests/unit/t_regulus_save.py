@@ -66,6 +66,7 @@ import os88sym                                              # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrship as R                                          # noqa: E402
 import rrsim as RS                                          # noqa: E402
+import rrtitle as TT                                        # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16             # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP,  # noqa: E402
@@ -603,14 +604,18 @@ def shl_box(img, S):
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_SW"] + n - 1, bytes([why]))
             sh.wr(SDS, IMG + (n - 1) * 512, rec)
             sh.call(S["sh_tbox"])
-            got = sh.rd(MOD, S["sh_box"], 80)
-            got = [got[k * 20 + 1:k * 20 + 20].decode("latin-1").rstrip() for k in range(4)]
+            raw = sh.rd(MOD, S["sh_box"], 128)     # (15.9: the LICENCE CARD -
             w, r = R.load_slot(rec, n) if why != R.SW_BAD else (R.SW_BAD, None)
-            want = R.box_lines(n, w, r, fwhy)
+            lines, pilot, cls, wl, _nd = TT.licence_lines(n, w, r, fwhy)    # rrtitle's)
+            got = [[(raw[k * 16 + j], raw[64 + k * 16 + j]) for j in range(TT.LIC_W)]
+                   for k in range(4)]
+            want = [[(c if isinstance(c, int) else ord(c), a) for c, a in ln] for ln in lines]
             live = sh.rd(MOD, S["sh_tlive"], 1)[0]
+            pil, gcls = sh.rd(MOD, S["sh_tpil"], 2)
             wlive = R.run_choices(w, r)[0] == "CONTINUE"
-            if got != want or bool(live) != wlive:
-                bad.append("slot %d: %r / %r (live %d)" % (n, got, want, live))
+            if got != want or bool(live) != wlive or wl != wlive or bool(pil) != pilot or gcls != cls:
+                bad.append("slot %d: %r / %r (live %d, pilot %d, class %d)"
+                           % (n, got, want, live, pil, gcls))
     return bad, len(cases)
 
 
@@ -777,8 +782,9 @@ def main():
     check(not bad, "SHL's sh_ship (the SHIP RECORD a save writes) equals ship_record on %d "
           "random FLT blocks and classes" % n, "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
     bad, n = shl_box(shimg, SH)
-    check(not bad, "SHL's sh_tbox (the front screen's SLOT box) equals rrship.box_lines on "
-          "%d slots of every state, and its live run equals run_choices" % n,
+    check(not bad, "SHL's sh_tbox (the front screen's LICENCE CARD) equals rrtitle.licence_lines "
+          "- every cell and its colour slot, the pilot and the class - on %d slots of every "
+          "state, and its live run equals run_choices" % n,
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
     bad, n = shl_pay(shimg, SH)
     check(not bad, "SHL's sh_award and sh_pay equal rrship.run_end's META on %d runs ended "
