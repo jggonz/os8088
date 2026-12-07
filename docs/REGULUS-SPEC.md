@@ -1981,7 +1981,7 @@ R3D draws it (11.3.2):
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
-| 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 18), db `RRSFD_ROLL` (the view's roll, 0..255 a turn: where the world's up is on the view; the pad byte until `RR_ABI` 19) - 12.10.7 |
+| 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 18), db `RRSFD_ROLL` (the view's roll, 0..255 a turn: where the world's up is on the view at the field, in its own frame; the pad byte until `RR_ABI` 19) - 12.10.7 |
 
 `RRSC_XEND` is 494 (490 at `RR_ABI` 16, 464 before; `rrrender.pack_scene` writes
 up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D carries are
@@ -3670,11 +3670,48 @@ wreck upright. Now FLT publishes the view's roll in the record
 WY.y)` - where the world's up lies on the view, `WY` being the world's y
 axis in the player's frame (`RR_SIMVER` 8's W, kept always) - by an octant
 and a 65-byte arctangent table (`fd_atan`): ONE `DIV`, no `MUL`, and made
-again only when `WY` moved (`SC_fwy`; a ship that does not turn pays four
-compares). Turning about the CENTRE, the pattern cannot swim against it
-under pitch or yaw: only the centre moves then, as before. Looking along
-the world's y axis `WY.xy` is short and the angle coarse (`(0, 0)`: 0) -
-the one place the wreck's turn is not the stars'. The table (`r3_fpts` =
+again only when `WY` moved. Turning about the CENTRE, the pattern cannot
+swim against it under pitch or yaw - but that angle was the world's up
+at the VIEW'S centre, which is the field's only when the field is there.
+**At the field (2026-12-07; the planet's fault, 17.9's *The lit side is
+the world's*).** The owner, still 60 m from a field, yawed it across the
+view with no roll: the cluster tilted one way at the left, stood upright
+at the centre and tilted the other way at the right. Pitched against the
+world, a yaw alone mixes `WY.z` into `WY.x`, so the old angle swung by up
+to 140 degrees across the view (`rrsim.field_holds`' red arm). The roll is
+now where the world's up lies on the view AT THE FIELD, read in the
+field's own frame - the view turned the shortest way that brings the
+field to the centre, `night_vec`'s frame, which is the rotation part of
+the true projection there (its rest, a stretch along the radius, is the
+perspective a billboard leaves out). With `L` = `WY` and `c` the centre
+(`SC_fc`) and `r` its `trange` (~`|c|`: a turn does not change it), no
+unit vector and no square root (`rrsim.fd_roll`):
+
+    ux = (L.x c.z - c.x L.z) >> 14,   uy = (L.y c.z - c.y L.z) >> 14
+    w  = (L.x c.y - L.y c.x) >> 14,   D  = r + c.z  (unsigned)
+    q  = +-((|w| << 14) / D)  (a DIV; w's sign)
+    X  = ux + ((c.y q) >> 14),         Y  = uy - ((c.x q) >> 14)
+    roll = the angle of (-X, Y), as before (octant, fd_atan)
+
+(`(X, Y)` is the turned up times `|c|`; at the centre it is `(L.x, L.y)`
+scaled. Every word fits for any field drawn: `field_holds` throws 20,000
+far ones at the views' corners.) Eight `IMUL`s and a `DIV`, made again
+only when `WY`, the centre or `D` moved (`SC_fwy`, now 12 bytes, and
+`SC_fd`; at rest seven compares). `field_holds` (in `rrsim --selfcheck`):
+16,640 views - four noses pitched and rolled against the world, the field
+60 m and 1 km ahead, yawed and pitched through the whole CGA and Hercules
+views at four rolls - the record's roll and the pieces' fitted pattern
+hold within 2.6 degrees past the turn's own holonomy (two of the table's
+1.4-degree steps allowed), and a roll turns them one for one; the old rule
+fails it (by up to 140 degrees). Publish only: `RR_ABI` and `RR_SIMVER`
+stand, R3D is unchanged; `fl_fdfield` +230 bytes. What it costs (`rrbench scenes`, scene F - the
+field near, swinging - FLT's FRAME stage frame by frame against the base,
+80 frames): CGA +1.46k cycles mean (+2.1k median: a frame that turns with
+the field in view), Hercules +1.51k, VGA +1.57k, on a FRAME stage of
+19.6-19.8k; scenes C and E (no field) +-0.2k. The old rule's one `DIV`
+was ~0.5k when `WY` moved.
+Looking along the world's y axis `X, Y` are short and the angle coarse
+(`(0, 0)`: 0) - the one place the wreck's turn is not the stars'. The table (`r3_fpts` =
 `rrrender.FIELD_POLAR`, 96 bytes) holds each point as `(flags, r, a)`:
 `r` 0..127 of the unit disc and `a` 0..255 a turn from the view's right
 toward its up, the same 32 positions as the bins (an upright field draws

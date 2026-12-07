@@ -3242,6 +3242,16 @@ def selfcheck():
     for pl, w_, o, rd, ww, wo in d:
         check(w_ < 0.01 and o < 0.01 and ww < 0.01 and wo < 0.01,
               'drift %s %.4f %.4f; W %.4f %.4f' % (pl, w_, o, ww, wo))
+    # a debris field turns with the ROLL only (12.10.7, 2026-12-07); the old
+    # rule (the world's up at the view's centre) is the red arm
+    nv, nw = field_holds()
+    print('field_holds: %d views, worst %.2f degrees past the holonomy' % (nv, nw))
+    try:
+        field_holds(red=True)
+    except AssertionError:
+        pass
+    else:
+        check(False, 'field_holds cannot fail: the old roll passed it')
     extremes(quiet=True)
     wc = ops_report(quiet=True)
     print('worst-case tick estimate: %d cycles' % wc)
@@ -3821,10 +3831,148 @@ def fd_ang256(s, c):
     return a & 255
 
 
-def fd_roll(st):
-    """The view's ROLL for a field (RR_ABI 20): where the world's up (WY) is
-    on the view - its sine -WY.x (the view's left), its cosine WY.y."""
-    return fd_ang256(-st.WY[0], st.WY[1])
+def fd_roll(st, c, r):
+    """The ROLL a field at c (its centre, ints, the sim's frame; r its trange,
+    ~|c|) is drawn at (RR_ABI 20; 2026-12-07): where the world's up (WY)
+    lies on the view AT THE FIELD - read in the field's own frame, the view
+    turned the shortest way that brings the field to the centre (night_vec's
+    frame, the planet's) - so a yaw or a pitch alone moves the wreck across
+    the glass without turning it and a roll turns it one for one. It was
+    the angle of (-WY.x, WY.y), the world's up at the view's CENTRE: right
+    only there - pitched against the world and yawed, a field turned by up
+    to 140 degrees crossing the view (the owner, 2026-12-07; field_holds).
+    The turned up is L - E (L.E + L.z) / (1 + E.z), E = c / |c|; times |c|
+    it is (X, Y) below, with no unit vector and no root (D = |c| + c.z, |c|
+    the thing's trange: a turn does not change it):
+        ux = (L.x c.z - c.x L.z) >> 14,   uy = (L.y c.z - c.y L.z) >> 14,
+        w  = (L.x c.y - L.y c.x) >> 14,   D = r + c.z (unsigned),
+        q  = +-((|w| << 14) // D)  (w's sign; a DIV),
+        X  = ux + ((c.y q) >> 14),         Y = uy - ((c.x q) >> 14)
+    and the roll the angle of (-X, Y) (fd_ang256); at the centre (c.x = c.y
+    = 0) the old (-L.x, L.y), scaled. Eight IMULs and a DIV."""
+    L = st.WY
+    if FD_ROLL_OLD:
+        return fd_ang256(-L[0], L[1])
+    cx, cy, cz = c
+    ux = (L[0] * cz - cx * L[2]) >> 14
+    uy = (L[1] * cz - cy * L[2]) >> 14
+    w = (L[0] * cy - L[1] * cx) >> 14
+    q = (iabs(w) << 14) // (r + cz)
+    if w < 0:
+        q = -q
+    X, Y = ux + ((cy * q) >> 14), uy - ((cx * q) >> 14)
+    assert q < 32768 and -32768 <= X < 32768 and -32768 <= Y < 32768, (c, r, L, q, X, Y)
+    return fd_ang256(-X, Y)
+
+
+FD_ROLL_OLD = False             # host-only: field_holds' red arm
+
+
+def field_holds(red=False):
+    """A DEBRIS FIELD'S PATTERN IS THE WORLD'S (12.10.7, 2026-12-07): ships
+    pitched and rolled against the world (the world's up out of the view's
+    plane), a field 60 m and 1 km ahead on the nose, then the view yawed and
+    pitched by the ship's own axes through the whole view (the field then
+    crosses it): the record's roll - and the pieces' pattern on the glass,
+    fitted - hold, within the table's step and W's rounding along the centre
+    lines and the turn's own holonomy off them (a yaw then a pitch IS a small
+    roll about the eye line, 0.6 |yaw x pitch|); a ROLL turns them one for
+    one. red: fd_roll's old rule (the world's up at the view's centre), which
+    must fail. -> (views checked, the worst deviation in degrees)."""
+    global FD_ROLL_OLD
+    import rrrender as R
+    from types import SimpleNamespace as NS
+    FD_ROLL_OLD = red
+    TOL = 2.9                           # degrees: two of the table's 1.4 steps
+    geos = ((256, 128, 192, 160), (448, 208, 403, 260))   # CGA (and VGA), Hercules
+
+    def un(v):
+        n = math.sqrt(sum(k * k for k in v))
+        return [k / n for k in v]
+
+    def rot(a, b, t):
+        cs, sn = math.cos(math.radians(t)), math.sin(math.radians(t))
+        return ([cs * a[k] + sn * b[k] for k in range(3)],
+                [cs * b[k] - sn * a[k] for k in range(3)])
+
+    def dev(a, b):
+        return abs((a - b + 180) % 360 - 180)
+
+    def pattern(fd):                    # the pieces' turn, fitted (degrees)
+        sx = sy = 0.0
+        for j in range(16):
+            ref = R.field_xy(fd[:10] + [0], j)
+            got = R.field_xy(fd, j)
+            ax, ay = ref[1] - fd[0], fd[1] - ref[2]
+            bx, by = got[1] - fd[0], fd[1] - got[2]
+            sx += ax * bx + ay * by
+            sy += ax * by - ay * bx
+        return math.degrees(math.atan2(sy, sx))
+    try:
+        n, worst = 0, -99.0
+        for g in geos:
+            hx = math.degrees(math.atan2(g[0] / 2 - 8, g[2]))
+            hy = math.degrees(math.atan2(g[1] / 2 - 8, g[3]))
+            for fwd in ([0.3, 0.9, 0.4], [-0.5, 0.6, -0.6], [0.8, -0.5, 0.3], [0.1, 0.2, 1.0]):
+                for dist in (120, 2000):
+                    z = un(fwd)
+                    up = [0.0, 0.0, 1.0] if abs(z[2]) < 0.9 else [1.0, 0.0, 0.0]
+                    x0 = un([z[1] * up[2] - z[2] * up[1], z[2] * up[0] - z[0] * up[2],
+                             z[0] * up[1] - z[1] * up[0]])
+                    y0 = [x0[1] * z[2] - x0[2] * z[1], x0[2] * z[0] - x0[0] * z[2],
+                          x0[0] * z[1] - x0[1] * z[0]]
+                    P = [dist * k for k in z]
+
+                    def rec(roll, yaw, pitch):
+                        x, y = rot(x0, y0, roll)
+                        x, zz = rot(x, z, yaw)
+                        y, zz = rot(y, zz, pitch)
+                        st = NS(WY=[int(round(16384 * v[1])) for v in (x, y, zz)], tick=0)
+                        c = [int(round(sum(P[k] * v[k] for k in range(3)))) for v in (x, y, zz)]
+                        th = NS(trange=rlen(*c), trad=20, tage=255, tseed=0x5A3C)
+                        out = []
+                        fd_field(st, th, c, g, out)
+                        if not out:
+                            return None
+                        fd = out[0]
+                        fd[2], fd[3], fd[5] = 100, 100, 16      # a pattern to fit
+                        return fd
+                    f0 = rec(0, 0, 0)
+                    for roll in (0, 35, -70, 150):
+                        fr = rec(roll, 0, 0)
+                        a0, ar = pattern(f0), pattern(fr)
+                        assert dev(ar, a0 - roll) <= TOL, (
+                            'a roll did not turn the field one for one', fwd, roll, a0, ar)
+                        for yaw in range(-33, 34, 3):
+                            for pitch in range(-24, 25, 3):
+                                if abs(yaw) > hx or abs(pitch) > hy:
+                                    continue
+                                fd = rec(roll, yaw, pitch)
+                                if fd is None:
+                                    continue
+                                hol = 0.6 * math.degrees(math.radians(abs(yaw)) *
+                                                         math.radians(abs(pitch)))
+                                e = max(dev(pattern(fd), ar),
+                                        dev(fd[10] * 360 / 256.0, fr[10] * 360 / 256.0)) - hol
+                                worst = max(worst, e)
+                                assert e <= TOL, ('the field turned with the view', g, fwd,
+                                                  dist, roll, yaw, pitch, fr[10], fd[10])
+                                n += 1
+        # the words never overflow: the farthest fields, the views' corners,
+        # any up (fd_roll asserts its q, X and Y)
+        import random
+        rnd = random.Random(20261207)
+        for _ in range(20000):
+            u = un([rnd.uniform(-1, 1) for _ in range(3)])
+            L = [int(round(16384 * k)) for k in u]
+            cz = rnd.randint(FX_ZMIN, FD_DRAW + 1700)
+            c = [rnd.randint(-cz * 7 // 10, cz * 7 // 10), rnd.randint(-cz // 2, cz // 2), cz]
+            r = rlen(*c)
+            if r < FD_DRAW:
+                fd_roll(NS(WY=L), c, r)
+        return n, worst
+    finally:
+        FD_ROLL_OLD = False
 
 
 def fx_hull(st):
@@ -3916,7 +4064,7 @@ def fd_field(st, th, c, g, fields):
     rx = min(FD_RMAX, (rad * sc[2]) >> 6)
     ry = min(FD_RMAX, (rad * sc[3]) >> 6)
     fields.append([sc[0], sc[1], rx, ry, th.tseed, min(FD_N, FD_N0 + (rx >> 2)), st.tick & 255,
-                   INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5], fd_roll(st)])
+                   INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5], fd_roll(st, c, th.trange)])
 
 
 def frame_things(st, fs, fev, g, add, marks, fields=None):
