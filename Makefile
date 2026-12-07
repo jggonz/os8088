@@ -23764,7 +23764,7 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
 RRDEMO := tests/regulus/fighter-gunship-s7.rrc
-$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO)
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc
 $(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)

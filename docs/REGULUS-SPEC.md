@@ -5830,18 +5830,20 @@ key over the first other): a held key's repeats are in it too.
 
 ### 15.2 The screens
 
-Drawn straight onto the card round the view, never inside it, opaque: a
-shell screen is entered by blacking everything round the view and drawing a
-one-pixel frame outside it, then its text; afterwards only what changes is
-drawn (the blinking PRESS ENTER, a choice line and the stats, the message
-line). Text is the kernel's 8x8 glyphs (TABLES' copy, 13.4; `RRSV_GLYPHS` at INIT until `RR_ABI` 34), scaled
-whole pixels across and down (the title 2x2 on 200 lines, 4x3 on Hercules'
-348); a row of a glyph line is built as a 1bpp mask and put as cells - a
-byte on 1bpp, two on CGA through a pixel loop - with an ink, a second ink
-and a paper. Mode 0Dh is taken as 1bpp with one bank: the graphics
-controller's resting state (8.3) writes the byte to all four planes, white
-on black; and with `RRGF_FLIP` every write is made on both pages. The layout is a table by screen
-height (`sh_lcga`, `sh_lherc`). On 320 pixels the stat bars are two columns of 17
+Drawn straight onto the card round the view, never inside it, opaque.
+**Every screen is a PAGE, a table of rows (15.8)**: it opens by blacking
+everything round the view but its rows' own rectangles, drawing a
+one-pixel frame outside the view and then its rows, each pixel once; and
+afterwards a key, the blink or a message draws only the CELLS that changed
+(15.8's rule). Text is the kernel's 8x8 glyphs (TABLES' copy, 13.4;
+`RRSV_GLYPHS` at INIT until `RR_ABI` 34), scaled whole pixels across and
+down (the title 2x2 on 200 lines, 4x3 on Hercules' 348), a cell one ink on
+one paper, greyed by a checkerboard (18.22). Mode 0Dh is taken as 1bpp with
+one bank: the graphics controller's resting state (8.3) writes the byte to
+all four planes, white on black - so a mode 0Dh shell screen is white on
+black and a write is a byte for four planes, the latch path's single write
+without its port writes; and with `RRGF_FLIP` every byte is written on both
+pages. The layout is a table by screen height (`sh_lcga`, `sh_lherc`). On 320 pixels the stat bars are two columns of 17
 cells (a 6-cell label, an 11-cell bar) at cells 2 and 21: two cells of
 margin either side and between.
 
@@ -5922,11 +5924,12 @@ change.
 
 SHL was 6,852 bytes of image and 5,632 of bss when this was written (51% of
 M1; the options page and the F keys of 15.7 took 719 and 16); grown since,
-it is 11,226 and 7,397 at `RR_ABI` 36, its slot derived (2.1). A shell frame is
+it is 11,266 and 7,397 at `RR_ABI` 37 and 12,637 and 9,503 with 15.8's
+pages (the row cache 1,632 of the bss), its slot derived (2.1): 22 KB. A shell frame is
 SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
-the screens are drawn at a mode change (the clear round the view is ~16KB of
-card on CGA, ~30KB on Hercules) and otherwise a few cells at a time. Not
-measured on the cycle counter yet.
+the screens are drawn when a page opens (the black round the view is
+~16KB of card on CGA, ~30KB a page on Hercules) and otherwise only the
+cells that changed (15.8, which has the cycle counter's figures).
 
 ### 15.7 The options: the page and the F keys
 
@@ -5981,6 +5984,238 @@ flipped the interlace, Down and Right set 12 particles, Esc, Enter, Enter
 to a fight, F1 flipped the interlace again with its NOTE on the glass; Esc
 out of the bracket (`REGULUS.CFG` written), the window closed and the game
 opened again: the record read back from the file was the one left.
+
+### 15.8 The pages: a table of rows, drawn by what changed (2026-12-07)
+
+**Why.** The owner, of the options screen and the front screens: *"it
+seems to update VERY slowly. And it redraws far more than it needs to."*
+Measured (15.8.4): an arrow on OPTIONS redrew all six option lines, 174
+glyph cells, in 878 ms on the CGA 5150; a cell cost about 24,000 cycles
+(5 ms). The next phase adds many more pages (a nine-slot front screen, a
+new-run flow, tutorial and story pages, an inventory grid, a station
+menu), so the page path was rebuilt as one mechanism they are table rows
+of. `apps/regulus/rrshlpg.inc` (included by `rrshl.asm`).
+
+#### 15.8.1 A page
+
+A PAGE is data: `SHPAGE` the address of its SELECTION byte (`sh_nosel`
+when it has none), a row each, `SHEND`. A ROW (`SHROW`, `SHR_SIZE` 10
+bytes) is one LINE of the screen:
+
+| byte | field | |
+|---|---|---|
+| 0 `SHR_Y` | L_* | the layout word of its y (15.2's `sh_lcga` / `sh_lherc`); 0FFFFh there: the row is not on this screen (the Hercules-only headers) |
+| 1 `SHR_P` | L_* or `SH_NO` | a layout BYTE, a pitch... |
+| 2 `SHR_N` | n | ...y + n x the pitch (OPTIONS' lines, SETUP's bar lines) |
+| 3 `SHR_K` | `SHK_FN`, `SHK_SEL` | `SHR_T` is a routine; the row is a menu item |
+| 4 `SHR_A` | attribute | ink + paper x `SHA_PAP` (+ `SHA_DIM`, greyed 18.22; `SHA_SKIP`, a cell not the line's) |
+| 5 `SHR_S` | L_* or `SH_NO` | a layout word: the scale, db across (1, 2 or 4), db down (any); `SH_NO` 1 x 1 |
+| 6 `SHR_X` | L_* or `SH_NO` | a layout word: the first cell; `SH_NO` centred on the screen |
+| 7 `SHR_I` | item | a menu row's number: the selected one when the page's selection byte equals it |
+| 8 `SHR_T` | dw | a NUL-ended string, or (`SHK_FN`) a routine that writes the line |
+
+A routine row is called with BX -> the row, AL and `sh_lat` = its
+attribute (`SHA_SEL`, black on cyan, when it is the selected item), DI ->
+the line buffer and ES = DS; it appends glyphs with `sh_lstr` (a string),
+`sh_lstrn` (CX of them), `sh_lsp` (CX blanks) and, for a menu's value,
+`sh_lopen` / `sh_lclose` ("< " and " >" when selected, blanks when not), AL
+the attribute of each - so a line may change colour along its length
+(CONTINUE greyed beside NEW RUN). It may clobber anything but BP. A line
+is at most `SH_LMAX` (64) glyphs, a page at most `SH_NLINE` (12) rows
+(`SHEND` fails the build past it), and **no two rows' scanlines overlap**:
+two things side by side are one row (SETUP's bar lines: the labels, the
+bars' cells `SHA_SKIP` - `sh_bar` draws there - and whose they are).
+
+**Adding a page** is a table and, if a line is not a fixed string, a
+routine of a few lines; its mode's code calls `sh_popen` once (SI -> the
+page) and `sh_pdraw` after anything that may change what it shows (a key,
+a timer's state, a message). SHL's pages: `sh_pg_title`, `sh_pg_opts`,
+`sh_pg_setup`, `sh_pg_newrun`, `sh_pg_res`, `sh_pg_rrun`.
+
+#### 15.8.2 The rule
+
+- **A page is drawn ONCE when it opens** (`sh_popen`): every row is
+  placed first (`sh_pplace`: its y, first cell, length and scale), then
+  everything round the view is blacked BUT those rectangles (`sh_band`:
+  full-width bands between rows, the cells either side of a row in its
+  band), the view's frame drawn, and every row drawn. Each pixel is written
+  once: no fill under text.
+- **Afterwards only what changed is drawn** (`sh_pdraw`). Every row's line
+  is written again into the buffer (`sh_lrow`) and compared with the row's
+  CACHE - its place, scale, characters and attributes as the card shows
+  them (`SHC_*`, `sh_cache`): an unchanged line costs two `REPE CMPSB`; a
+  changed one draws the cells that differ, a RUN per stretch of one
+  attribute (`sh_line`), and a line that moved or shrank blacks the cells
+  it left. So a selection that moves draws the two lines whose colours
+  changed, a value its changed characters, the blink its ten lit cells,
+  and a key that changes nothing draws nothing. SETUP's bars are cached
+  apart (`sh_bkey`: length and colour), a bar drawn only when either moved.
+- **Two-page modes** (VP's mode 0Dh, a lone Hercules: 8.3, 13.3) get every
+  byte on both pages from the one buffer (`sh_wput0`): the pages are equal
+  round the view, so one cache serves both and the leader/follower
+  question of 13.3 does not arise - nothing round the view is drawn per
+  flip.
+
+#### 15.8.3 A run of glyphs (`sh_run`)
+
+AX = the scanline, DX = the first cell, CX glyphs at DS:SI, BL the
+attribute, the scale `sh_lsc`. In one pass, opaque:
+
+1. the colours once: 1bpp the glyph byte's (AND X) XOR P (X = ink XOR
+   paper, P = paper, each lit or not); CGA a 16-entry nibble table (a
+   nibble's four pixels -> a card byte) made when ink or paper change;
+2. the glyphs' offsets in TABLES (13.4) once a run (`sh_goff`);
+3. each of the 8 glyph rows built ONCE into card bytes - at its own size a
+   byte a glyph (CGA: straight through the nibble table, two bytes), twice
+   across through a nibble-doubling table (`sh_dbl`), four times (the
+   Hercules title's 4 x 3) doubled twice; greyed by the 55h / AAh
+   checkerboard by glyph row - and written as many scanlines as the scale
+   down, on every page, with `REP MOVSW`;
+4. the scanlines walked by ADDITION through the banks (`sh_wset` once a
+   run - its one MUL - then `sh_wnext`: + 2000h, or + the stride less the
+   banks at the last), the sound polled a scanline (14.2).
+
+On mode 0Dh a shell screen is white on black (15.2): the controller at
+rest writes a byte to all four planes, which is the VGA HUD text's
+one-write-a-row (13.4, `vp_latch`) without its port writes, so `sh_run`
+needs no planar path. Blacking is `REP STOSW` (`sh_fill`), and the frame
+and the bars go through `sh_cvt` (two inks and a paper, the CGA's nibbles
+doubled by `sh_dbl`).
+
+**Where it lives, and why not shared.** `sh_run` is SHL's alone. SCR draws
+its screens through its own path of the same shape (17.21: a line built
+as a 1-bit mask, `nv_put` with the row's kind chosen once and the banks
+walked by addition, N8), VID and DBG have theirs. A module calls no other
+module and the spine's services are a far call each (rule 5); one copy
+for all would be a spine service (`RR_ABI` 38) and spine bytes in every
+mode, for a routine that is ~550 bytes in SHL. Not done: the next phase's
+pages are SHL's, and what they share is this table and these routines.
+
+**SCR's screens, checked against the rule.** The system map's Down redraws
+the old row and the new one (`nv_mrow` twice), the selection's info
+panel and the marker: 302,786 cycles (63 ms) in one frame on the CGA twin,
+then 2,216 a frame idle. The galaxy map's arrows XOR the marker off and on
+and redraw the info. The one place left as it was is the VIEWFINDER's hail
+choice (17.12): Up and Down redraw the paragraph box (`nv_vpara`, LY_QN
+lines) where only two option lines changed colour, because the options are
+the last lines of a word-wrapped flow and nothing records where each
+landed; the flow would have to keep its lines' places, or the options
+become rows of their own, to draw two.
+
+#### 15.8.4 Measured
+
+On MartyPC (`tools/rrshlbench.py MACHINE`: breakpoints round SHL's FRAME
+verb, its cycles and the glyph cells `sh_run` put, the step's key typed
+into a stopped guest; then the glass outside the view frame by frame),
+the 5150 twins `os8088_5150_cga_gla` and `os8088_5150_herc_gla` (a lone
+Hercules: two pages) and `os8088_xt_vga` (mode 0Dh: two pages), before
+(the commit before this one) and after. Cycles are SHL's whole FRAME for
+the frame that drew; ms at 4.77 MHz.
+
+| step | | CGA | Hercules | VGA |
+|---|---|---|---|---|
+| OPTIONS opens | cells | 197 -> 197 | 204 -> 204 | 197 -> 197 |
+|  | cycles | 5,744,249 -> 1,187,475 | 6,453,596 -> 1,854,509 | 4,998,041 -> 1,080,579 |
+|  | ms | 1204 -> 249 | 1352 -> 389 | 1047 -> 226 |
+|  | glass frames | 57 -> 9 | 41 -> 10 | 52 -> 8 |
+| OPTIONS: an arrow (Down) | cells | 174 -> 58 | 174 -> 58 | 174 -> 58 |
+|  | cycles | 4,190,489 -> 210,641 | 3,335,970 -> 173,788 | 3,308,595 -> 163,634 |
+|  | ms | 878 -> 44.1 | 699 -> 36.4 | 693 -> 34.3 |
+|  | glass frames | 18 -> 2 | 12 -> 2 | 16 -> 3 |
+| OPTIONS: a value (Right) | cells | 174 -> 1 | 174 -> 1 | 174 -> 1 |
+|  | cycles | 4,195,467 -> 74,883 | 3,331,651 -> 75,234 | 3,306,819 -> 74,187 |
+|  | ms | 879 -> 15.7 | 698 -> 15.8 | 693 -> 15.5 |
+|  | glass frames | 6 -> 1 | 5 -> 1 | 6 -> 1 |
+| TITLE opens (Esc from OPTIONS) | cells | 127 -> 126 | 127 -> 126 | 116 -> 126 |
+|  | cycles | 4,503,106 -> 1,123,004 | 5,799,699 -> 1,800,765 | 3,723,989 -> 1,019,996 |
+|  | ms | 944 -> 235 | 1215 -> 377 | 780 -> 214 |
+|  | glass frames | 48 -> 12 | 36 -> 13 | 40 -> 11 |
+| TITLE: the blink | cells | 11 -> 10 | 11 -> 10 | 11 -> 10 |
+|  | cycles | 281,669 -> 75,909 | 228,397 -> 74,568 | 224,941 -> 75,793 |
+|  | ms | 59.0 -> 15.9 | 47.9 -> 15.6 | 47.1 -> 15.9 |
+| SETUP opens | cells | 129 -> 141 | 143 -> 179 | 129 -> 141 |
+|  | cycles | 4,769,719 -> 1,336,131 | 5,946,127 -> 2,050,928 | 4,157,791 -> 1,201,493 |
+|  | ms | 999 -> 280 | 1246 -> 430 | 871 -> 252 |
+|  | glass frames | 50 -> 12 | 37 -> 11 | 43 -> 11 |
+| SETUP: an arrow (Down) | cells | 95 -> 45 | 95 -> 45 | 95 -> 45 |
+|  | cycles | 2,947,491 -> 332,628 | 2,500,964 -> 312,751 | 2,261,120 -> 256,413 |
+|  | ms | 618 -> 69.7 | 524 -> 65.5 | 474 -> 53.7 |
+|  | glass frames | 23 -> 5 | 19 -> 3 | 23 -> 4 |
+| SETUP: a ship (Right) | cells | 95 -> 7 | 95 -> 7 | 95 -> 7 |
+|  | cycles | 2,952,345 -> 207,044 | 2,504,881 -> 223,135 | 2,264,648 -> 173,253 |
+|  | ms | 619 -> 43.4 | 525 -> 46.8 | 474 -> 36.3 |
+|  | glass frames | 14 -> 3 | 12 -> 3 | 12 -> 2 |
+| NEW RUN opens | cells | 53 -> 53 | 53 -> 53 | 53 -> 53 |
+|  | cycles | 2,291,835 -> 752,068 | 3,564,288 -> 1,448,639 | 2,276,235 -> 741,340 |
+|  | ms | 480 -> 158 | 747 -> 304 | 477 -> 155 |
+|  | glass frames | 17 -> 5 | 15 -> 6 | 16 -> 5 |
+| NEW RUN: a seed digit | cells | 15 -> 4 | 15 -> 4 | 15 -> 4 |
+|  | cycles | 369,916 -> 44,191 | 307,277 -> 40,275 | 295,839 -> 42,656 |
+|  | ms | 77.5 -> 9.3 | 64.4 -> 8.4 | 62.0 -> 8.9 |
+|  | glass frames | 4 -> 2 | 3 -> 1 | 5 -> 1 |
+| RESULT opens | cells | 57 -> 77 | 57 -> 77 | 57 -> 77 |
+|  | cycles | 2,753,008 -> 886,120 | 4,372,880 -> 1,603,872 | 2,562,247 -> 825,654 |
+|  | ms | 577 -> 186 | 916 -> 336 | 537 -> 173 |
+|  | glass frames | 21 -> 7 | 22 -> 7 | 18 -> 5 |
+
+"cells" is what was drawn: before, the characters handed to the text
+routine; after, the glyphs `sh_run` put, which counts the blank cells a
+row's line draws (the bar lines' gaps on Hercules, a message's padding).
+"glass frames" is the displayed frames outside the view that changed in
+the 90 after the key (CGA 60 Hz, Hercules 50, VGA 70): before, an arrow's
+six lines arrived on the glass one after another over 12-18 frames. The
+TITLE's transient pixels after (574 on CGA) are its PRESS ENTER blinking
+inside the 90 frames; every other step's transient count is 0 after (the
+old pages opened with up to 3,920: text drawn over a fill).
+
+A glyph CELL, the putter alone (the run, its writes and its walk; traced
+instruction by instruction on OPTIONS' Down, 58 cells after and 174
+before):
+
+| | CGA | Hercules (2 pages) | VGA (2 pages) |
+|---|---|---|---|
+| before, cycles | 23,124 | 18,323 | 18,194 |
+| after, cycles | 2,498 | 1,783 | 1,686 |
+| after, us at 4.77 MHz | 523 | 374 | 353 |
+
+The cell was 24,000 cycles because each glyph row of each line was built
+bit by bit (a loop a pixel, the scale a loop inside it), then put with a
+MUL and a sound poll a row and, on CGA, a loop a pixel again; and every
+key redrew the page. The project's figure for a kernel glyph cell is
+~900 us on the real 5150 (CLAUDE.md); a Regulus cell is now 520 us on CGA and
+350-375 us on the two-page modes, both pages written (4.8 and 3.8 ms
+before). What is left of a page's cost is the black round the view (~16KB
+of card on CGA, twice ~30KB on a lone Hercules) and, for a key, writing and
+comparing every row of the page (~70,000 cycles, 15 ms, for OPTIONS' eight).
+
+The glass (outside the view; the ship turns inside it): before, an arrow
+on OPTIONS changed the screen over 17-18 CGA frames as the six lines were
+redrawn one after another; after, over 3 (the two rows), a value over 1,
+with no transient pixel - nothing on the glass is ever neither the old
+picture nor the new one - on any adapter. Every page and state is pixel
+for pixel the old one on all three adapters (the screenshots compared
+round the view, both pages on the two-page modes: the blink's phase and
+the Hercules raster's edge pixels at the view aside).
+
+**Bytes** (symbol spans): the mechanism (`rrshlpg.inc`, `sh_run` 543 and
+`sh_line` 333 of it) 2,023 bytes of image, the row routines and the six
+page tables 836, the stats and bars 396 - against 1,499 of the drawing it
+replaces (`sh_screen`, `sh_text`, `sh_ctext`, `sh_clr`, `sh_put`,
+`sh_rows`, `sh_orows`, `sh_trun`, `sh_rmline`, the old `sh_stats` and
+`sh_bar`), while the pages' own code shrank by 590 (`sh_title` 255 -> 186,
+`sh_result` 217 -> 136, ...). SHL 11,266 + 7,397 bss -> 12,637 + 9,503 (the
+row cache 1,632 of it): +1,371 image, +2,106 bss; slot M1 19 -> 22 KB
+(derived, 2.1). `RR_ABI` unchanged: no module interface moved.
+
+**The row**: `regulusnavkeys` (CGA, VGA) reads SHL's counter `sh_ncell`
+round each key - a dw in the bss, zeroed at INIT, `sh_nrun` beside it
+counting runs; the word at `sh_ncnt` in the image says where (a counter in
+the image broke `regulusmods`: a resident module's image must be the one
+INIT found, 7.4): OPTIONS' Down and Up 58 cells, a value 1, an idle page none; SETUP's
+Down and Up 45 (two rows of 18 and the nine changed characters of whose
+the bars are). Seen red twice: a page redrawn whole per key (197 cells
+for every key), and a changed row redrawn whole (29 for a value, 61 for
+SETUP's Down).
 
 ## 16. The debugger (DBG, slot X1)
 

@@ -1379,6 +1379,89 @@ is 93%). **Tested:** `rrmodel.py --selfcheck` (now also proves `ships/`),
 outline on three adapters, a red arm); `make`'s fast tier. Not tested: any
 of it in the game, since nothing draws it yet.
 
+## 2026-12-07 - The front screens' text, drawn by what changed
+
+**The owner:** *"we need to rework some of the text drawing - it seems to
+update VERY slowly. And it redraws far more than it needs to."* That was
+the options page, where the arrows move a line, and the front screens in
+general. The next phase adds many more pages on the same drawing: a
+nine-slot front screen, a new run of several pages, tutorial and story
+pages, an inventory grid, a station menu. So this was the moment to make
+the page path right before it was copied.
+
+**Measured first.** A new instrument, `tools/rrshlbench.py`, puts
+breakpoints round SHL's FRAME verb on MartyPC and types each key into a
+stopped guest. It counts the frame's cycles and the glyph cells drawn,
+then samples the glass outside the view frame by frame. On the CGA 5150
+one arrow on OPTIONS redrew all six option lines, 174 cells, in 4.19
+million cycles: **878 ms**. Opening a page took 0.5 to 1.2 s, and up to
+1.35 s on the Hercules. A traced cell cost 23,000 cycles on CGA and 18,000
+on Hercules and VGA: about 5 ms, five times the project's ~900 us for a
+kernel glyph cell. Two faults multiplied:
+
+- **Every key redrew the whole page.** The setup's rows, the options'
+  lines and the stat bars were all drawn again, whatever changed.
+- **Each cell was rebuilt from bits.** Every glyph row of every line was
+  assembled a pixel at a time, with the scale as a loop inside the pixel
+  loop. Each row was then put with a MUL for its address and a sound poll.
+  On CGA it went through a second loop a pixel. The glyph's own bytes,
+  already the right shape, were never used as bytes.
+
+**What was built.** A page is now a TABLE OF ROWS (REGULUS-SPEC 15.8). A
+row names its y in the layout, its scale, its colours and its text: a
+string, or a routine of a few lines. Opening a page draws it once. Every
+pixel round the view is written once, and the black goes round the rows'
+rectangles rather than under them. After that, `sh_pdraw` writes every row
+into a buffer again and compares it with a cache of what the card shows.
+Only the changed cells are drawn, as runs of one colour. A selection that
+moves draws two lines, a value draws its changed characters, the blink
+draws its ten lit cells, and an idle page draws nothing. A cell is drawn
+in one pass:
+
+- the glyph offsets are worked out once a run;
+- each glyph row is built once into card bytes: on 1bpp an AND and an
+  XOR, on CGA straight through a 16-entry nibble table, and for the scale
+  a nibble-doubling table;
+- the scanlines are walked by addition through the banks;
+- on the two-page modes the same bytes are written to both pages.
+
+Mode 0Dh needed no planar path. The shell is white on black there, and
+the controller at rest writes a byte to all four planes in one write,
+which is what the VGA HUD text's latch trick buys with port writes.
+
+**What it bought** (MartyPC cycles; ms at 4.77 MHz; CGA / Hercules / VGA):
+
+| | before | after |
+|---|---|---|
+| an arrow on OPTIONS | 878 / 699 / 693 ms, 174 cells | 44 / 36 / 34 ms, 58 cells |
+| a value on OPTIONS | 879 / 698 / 693 ms, 174 cells | 16 / 16 / 16 ms, 1 cell |
+| an arrow on SETUP | 618 / 524 / 474 ms | 70 / 66 / 54 ms |
+| OPTIONS opens | 1,204 / 1,352 / 1,047 ms | 249 / 389 / 226 ms |
+| a glyph cell, the putter | 23,124 / 18,323 / 18,194 cycles | 2,498 / 1,783 / 1,686 |
+
+Every page and every state is the old picture pixel for pixel on all
+three adapters. The check compared the screenshots outside the view: the
+blink's phase and the Hercules raster's edge pixels were left out.
+
+**Not done.** SCR's screens already draw through a path of the same shape
+(Wave N8's `nv_put`), and its map redraws two rows on an arrow (63 ms on
+CGA, the info panel and the marker with them). Its
+viewfinder's hail choice still redraws the paragraph box: the options are
+the last lines of a word-wrapped flow, and nothing records where each one
+landed. That is the next place for this rule. The glyph routine was not
+moved into the spine for all modules to share: that would be a service, an
+`RR_ABI` change and spine bytes in every mode, for ~550 bytes in SHL.
+
+**Tested.** `regulusnavkeys` now reads SHL's own counter of cells drawn
+round each key. OPTIONS' Down and Up draw 58 cells, a value 1, and an
+idle page none. SETUP's Down and Up draw 45. The row went red when a page
+was redrawn whole for each key (197 cells for every key), and red again
+when a changed row was redrawn whole (29 for a value). The scoped soak of
+the Regulus rows then caught one thing: the counter had first been a word
+in SHL's image, and `regulusmods` holds a resident module's image to the
+one its INIT found. The counter moved to the bss, a pointer to it in the
+image, and the soak's 27 rows passed.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

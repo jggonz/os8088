@@ -74,6 +74,7 @@ SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
                                     ; width whatever it says)
 S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
 S_F8        equ 42h
+SH_NOPTR    equ 6                   ; the options (sh_otab's rows, checked there)
 ; sh_save's answers (AX)
 SV_PEND     equ 0FFFEh              ; a checkpoint is still being worked out
 SV_NONE     equ 0FFFDh              ; nothing recorded
@@ -104,6 +105,8 @@ sh_init:
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
+    mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
+    mov word [sh_nrun], 0
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -270,6 +273,17 @@ sh_geom:
 .b:
     mov [sh_bpc], al                ; card bytes a cell (8 pixels)
     mov al, [G(RRG_BANKS)]
+    xor ah, ah
+    dec ax
+    mov [sh_bmask], ax              ; (the walk's: a bank's bits of a row)
+    inc ax
+    mov cl, 13
+    shl ax, cl
+    neg ax
+    add ax, [G(RRG_SSTRIDE)]
+    mov [sh_wwrap], ax              ; (from past the last bank to the first)
+    mov word [sh_cgak], 0FFFFh      ; (CGA's nibble table: none made yet)
+    mov al, [G(RRG_BANKS)]
     shr al, 1                       ; 1, 2, 4 banks -> 0, 1, 2
     mov [sh_bsh], al
     mov cl, 3
@@ -303,26 +317,13 @@ sh_title:
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_screen
-    mov si, [sh_lay]
-    mov ax, [si + L_THS]
-    mov [sh_hs], ax                 ; (hs, vs)
-    mov ax, C_TEXT
-    call sh_col
-    mov si, sh_s_title
-    mov bx, [sh_lay]
-    mov ax, [bx + L_TY]
-    call sh_ctext
-    call sh_scale1
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_esc
-    mov bx, [sh_lay]
-    mov ax, [bx + L_HY]
-    call sh_ctext
-    call sh_trun                    ; the RUN row and its fact (18.22)
+    call sh_fact                    ; the RUN row's fact (18.22)
+    mov byte [sh_tgen], 0
+    call sh_blink
+    mov [sh_blk], al
+    mov si, sh_pg_title
+    call sh_popen
     mov byte [sh_rend], 0
-    mov byte [sh_blk], 0FFh
     mov ax, [sh_now]
     mov [sh_idle], ax
 .on:
@@ -363,22 +364,11 @@ sh_title:
     jb .bl
     call sh_demo_go
 .bl:
-    mov ax, [sh_now]                ; PRESS ENTER, on and off: drawn only
-    mov cl, 4                       ; when its state changes
-    shr ax, cl
-    and al, 1
-    cmp al, [sh_blk]
+    call sh_blink                   ; PRESS ENTER, on and off: its row drawn
+    cmp al, [sh_blk]                ; only when its state changes
     je .sc
     mov [sh_blk], al
-    mov ah, 0
-    neg al
-    and al, C_HI                    ; on: the prompt; off: the same cells black
-    call sh_col
-    call sh_scale1
-    mov si, sh_s_press
-    mov bx, [sh_lay]
-    mov ax, [bx + L_PY]
-    call sh_ctext
+    call sh_pdraw
 .sc:
     mov ax, [sh_now]                ; the ship on show: a new one every 512
     mov cl, 9                       ; ticks, of the three
@@ -389,32 +379,29 @@ sh_title:
     mov al, dl
     jmp sh_scene
 
+; sh_blink - AL = PRESS ENTER's state now, 1 on (16 ticks each)
+sh_blink:
+    mov ax, [sh_now]
+    mov cl, 4
+    shr ax, cl
+    and al, 1
+    ret
+
 ; --- SETUP -------------------------------------------------------------------
 sh_setup:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_screen
-    call sh_scale1
-    mov bx, [sh_lay]
-    mov ax, [bx + L_HDR]
-    cmp ax, 0FFFFh
-    je .nh
-    push ax
-    mov ax, C_ALT
-    call sh_col
-    pop ax
-    mov si, sh_s_skirm
-    call sh_ctext
-.nh:
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_shint
-    mov bx, [sh_lay]
-    mov ax, [bx + L_SHY]
-    call sh_ctext
-    call sh_rows
+    mov si, sh_pg_setup
+    call sh_popen
+    mov di, sh_bkey                 ; the bars: none on the card yet
+    push ds
+    pop es
+    mov cx, 5 * 2
+    mov ax, 0FFFFh
+    cld
+    rep stosw
     call sh_stats
 .on:
     mov ax, [sh_key]
@@ -481,7 +468,7 @@ sh_setup:
 .put:
     mov [sh_pl + bx], al
 .redraw:
-    call sh_rows
+    call sh_pdraw
     call sh_stats
 .sc:
     call sh_sel                     ; SI -> the selected ship's preset
@@ -581,27 +568,23 @@ sh_sel:
     add si, ax
     ret
 
-; sh_rows - the two choice lines, the selected one highlighted
-sh_rows:
-    call sh_scale1
-    xor bx, bx
-.l:
+; sh_f_ship - SETUP's menu rows (a page row's routine, rrshlpg.inc): "YOU
+; < FIGHTER >" - the row's label, and its choice in a field of 8 (18.10)
+sh_f_ship:
+    mov bl, [bx + SHR_I]            ; YOU, ENEMY, AREA
+    xor bh, bh
     push bx
-    mov di, sh_tbuf                 ; "YOU   < FIGHTER >"
-    push ds
-    pop es
     mov al, 6
     mul bl
-    add ax, sh_s_you                ; YOU, ENEMY, AREA
+    add ax, sh_s_you
     mov si, ax
+    mov al, [sh_lat]
     mov cx, 6
-    rep movsb
-    mov ax, '  '
-    cmp bl, [sh_row]
-    jne .a1
-    mov ax, '< '
-.a1:
-    stosw
+    call sh_lstrn
+    call sh_lopen
+    pop bx
+    push di
+    mov di, sh_tbuf                 ; the choice, 8 cells, into sh_tbuf
     mov al, [sh_pl + bx]
     mov ah, 7
     mul ah
@@ -625,37 +608,12 @@ sh_rows:
     mov al, ' '
     stosb
 .n8:
-    mov ax, '  '
-    cmp bl, [sh_row]
-    jne .a2
-    mov ax, ' >'
-.a2:
-    stosw
-    mov byte [di], 0
-    mov ax, C_TEXT                  ; not selected: white on black
-    cmp bl, [sh_row]
-    jne .c
-    mov ax, C_HI << 8               ; selected: black on cyan
-.c:
-    call sh_col
+    pop di
     mov si, sh_tbuf
-    mov bx, [sh_lay]
-    pop dx
-    push dx
-    mov ax, [bx + L_R0]
-    or dl, dl
-    jz .y
-    mov ax, [bx + L_R1]
-    cmp dl, 1
-    je .y
-    mov ax, [bx + L_R2]
-.y:
-    call sh_ctext
-    pop bx
-    inc bx
-    cmp bx, 3
-    jb .l
-    ret
+    mov cx, 8
+    mov al, [sh_lat]
+    call sh_lstrn
+    jmp sh_lclose
 
 ; sh_sysname - 'SYS ' and the seed in four hex digits at ES:DI (8 cells).
 ; sh_hex4 - DX in four hex digits at ES:DI
@@ -683,7 +641,9 @@ sh_hex4:
     loop .h
     ret
 
-; sh_stats - the selected ship's five bars and whose they are
+; sh_stats - the selected ship's five bars: a bar drawn only when its
+; length or its colour changed (sh_bkey: the card's; the labels and whose they
+; are, the bar lines' rows - sh_f_bars)
 sh_stats:
     call sh_sel
     mov [sh_ps], si
@@ -714,25 +674,23 @@ sh_stats:
     mov ax, [sh_bpx]
 .ln:
     mov [sh_blen], ax
-    mov ax, C_TEXT                  ; the label
-    call sh_col
-    call sh_scale1
-    mov bl, [sh_bi]
-    call sh_barxy                   ; AX = y, DX = the label's cell
-    push ax
-    mov al, [sh_bi]
-    mov ah, 7
-    mul ah
-    add ax, sh_s_labs
-    mov si, ax
-    pop ax
-    call sh_text
-    ; the bar
     mov al, C_HI                    ; yours cyan, the enemy's magenta
     cmp byte [sh_row], 0
     je .bc
     mov al, C_ALT
 .bc:
+    mov bl, [sh_bi]                 ; the card's already?
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov dx, [sh_blen]
+    cmp dx, [sh_bkey + bx]
+    jne .d
+    cmp al, [sh_bkey + bx + 2]
+    je .nx
+.d:
+    mov [sh_bkey + bx], dx
+    mov [sh_bkey + bx + 2], al
     mov ah, 0
     call sh_col
     mov byte [sh_ink2], C_TEXT
@@ -744,23 +702,57 @@ sh_stats:
     mov cx, [bx + L_BW]
     mov bx, [sh_blen]
     call sh_bar
+.nx:
     inc byte [sh_bi]
     cmp byte [sh_bi], 5
-    jae .wh
+    jae .x
     jmp .l
-.wh:
-    ; whose: on the free sixth place
-    mov ax, C_ALT
-    call sh_col
-    call sh_scale1
-    mov bl, 5
-    call sh_barxy
-    mov si, sh_s_yours
+.x:
+    ret
+
+; sh_f_bars - a bar line's row (three: SHR_I 0..2, at the layout's L_BX0):
+; two places - a label of 6 and its bar's cells (SHA_SKIP: sh_bar's), and
+; on the third line's second place whose they are - with blank between
+sh_f_bars:
+    mov bl, [bx + SHR_I]
+    shl bl, 1                       ; BL = the line's first place
+    xor bh, bh
+    push bx
+    call .lab
+    mov si, [sh_lay]                ; the gap to the second column
+    mov cx, [si + L_BX1]
+    sub cx, [si + L_BX0]
+    sub cx, 6
+    sub cx, [si + L_BW]
+    xor al, al
+    call sh_lsp
+    pop bx
+    inc bx
+    cmp bl, 5
+    jb .lab
+    mov si, sh_s_yours              ; the sixth place: whose (11 cells)
     cmp byte [sh_row], 0
     je .w
     mov si, sh_s_theirs
 .w:
-    jmp sh_text
+    mov al, C_ALT
+    call sh_lstr
+    mov si, [sh_lay]
+    mov cx, [si + L_BW]
+    sub cx, 11 - 6
+    xor al, al
+    jmp sh_lsp
+.lab:                               ; place BL: its label, its bar's cells
+    mov al, 7
+    mul bl
+    add ax, sh_s_labs
+    mov si, ax
+    mov al, C_TEXT
+    call sh_lstr
+    mov si, [sh_lay]
+    mov cx, [si + L_BW]
+    mov al, SHA_SKIP
+    jmp sh_lsp
 
 ; sh_barxy - BL = a bar's place 0..5 -> AX = its line's y, DX = its label's
 ; cell (two columns, three lines)
@@ -1070,14 +1062,11 @@ sh_result:
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_screen
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RM]
-    mov [sh_rmy], ax
+    mov byte [sh_nbuf], 0           ; (no message yet)
     cmp byte [sh_rend], 0           ; a RUN's end: its own screen (18.22)
     je .fight
     call sh_rrun
-    jmp .on
+    jmp short .on
 .fight:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:FS_result]
@@ -1089,19 +1078,7 @@ sh_result:
     jbe .ri
     xor al, al
 .ri:
-    mov bl, al
-    xor bh, bh
-    mov al, [sh_rcol + bx]
-    mov ah, 0
-    call sh_col
-    shl bx, 1
-    mov si, [sh_rstr + bx]
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RHS]
-    mov [sh_hs], ax
-    mov ax, [bx + L_RY]
-    call sh_ctext
-    call sh_scale1
+    mov [sh_rres], al
     ; the fight's time: ticks x 100 / 3641 = seconds
     mov ax, [sh_ftime]
     mov cx, 100
@@ -1117,18 +1094,8 @@ sh_result:
     inc di
     pop ax
     call sh_2dig
-    mov ax, C_TEXT
-    call sh_col
-    mov si, sh_s_time
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RT]
-    call sh_ctext
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_rhint
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RH]
-    call sh_ctext
+    mov si, sh_pg_res
+    call sh_popen
 .on:
     mov ax, [sh_key]
     cmp al, K_ENTER
@@ -1148,21 +1115,12 @@ sh_result:
     xor al, al                      ; (nothing ticks here: no waiting)
     call sh_save
     call sh_smsg
-    mov ax, [sh_rmy]
-    jmp short sh_rmline
+    jmp sh_pdraw                    ; (the message line's row)
 .x:
     ret
-; sh_rmline - sh_nbuf's message (< 20), AX = y: the result's message line,
-; 20 cells centred, opaque
-sh_rmline:
-    push ax
-    mov di, sh_tbuf
-    push ds
-    pop es
-    mov cx, RRSI_NOTEN
-    mov al, ' '
-    rep stosb
-    mov byte [di], 0
+; sh_f_msg - the result's message line: sh_nbuf (< 20) centred in 20
+; cells, in the row's attribute
+sh_f_msg:
     mov si, sh_nbuf
     xor cx, cx
 .ln:
@@ -1172,18 +1130,39 @@ sh_rmline:
     inc cx
     jmp short .ln
 .lx:
-    mov di, RRSI_NOTEN
-    sub di, cx
-    shr di, 1
-    add di, sh_tbuf
+    mov dx, RRSI_NOTEN
+    sub dx, cx                      ; DX = the blanks...
+    push cx
+    mov cx, dx
+    shr cx, 1                       ; ...the left's
+    sub dx, cx
+    mov al, [sh_lat]
+    call sh_lsp
+    pop cx
     mov si, sh_nbuf
-    rep movsb
-    mov ax, C_HI
-    call sh_col
-    call sh_scale1
-    mov si, sh_tbuf
-    pop ax
-    jmp sh_ctext
+    call sh_lstrn
+    mov cx, dx
+    jmp sh_lsp
+
+; sh_f_rhead - a fight's result, large, in its colour (sh_rstr, sh_rcol)
+sh_f_rhead:
+    mov bl, [sh_rres]
+    xor bh, bh
+    mov al, [sh_rcol + bx]
+    shl bx, 1
+    mov si, [sh_rstr + bx]
+    jmp sh_lstr
+
+; sh_f_rrhead - a run's end: KILLED or REGULUS
+sh_f_rrhead:
+    mov si, sh_s_killed
+    mov al, C_ALT
+    cmp byte [sh_rend], 2
+    jne .t
+    mov si, sh_s_regul
+    mov al, C_HI
+.t:
+    jmp sh_lstr
 
 ; sh_rrun - RESULT for a RUN (18.22): the run ENDED - when it is ALIVE, its
 ; flags (REGULUS if sh_rend says won) and the META award worked out here,
@@ -1246,44 +1225,9 @@ sh_rrun:
 .go:
     RR_SVC RRSV_RUN
     call sh_rsmsg                   ; (into sh_nbuf: the message line's)
-    ; the screen
-    mov si, sh_s_killed
-    mov ax, C_ALT
-    cmp byte [sh_rend], 2
-    jne .t
-    mov si, sh_s_regul
-    mov al, C_HI
-.t:
-    push si
-    call sh_col
-    pop si
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RHS]
-    mov [sh_hs], ax
-    mov ax, [bx + L_RY]
-    call sh_ctext
-    call sh_scale1
-    call sh_rlines
-    mov ax, C_TEXT
-    call sh_col
-    mov si, sh_rl1
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RS1]
-    call sh_ctext
-    mov si, sh_rl2
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RS2]
-    call sh_ctext
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_rrhint
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RSH]
-    call sh_ctext
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RSM]
-    mov [sh_rmy], ax
-    jmp sh_rmline
+    call sh_rlines                  ; the screen
+    mov si, sh_pg_rrun
+    jmp sh_popen
 
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
@@ -1490,26 +1434,9 @@ sh_config:
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_screen
-    call sh_scale1
-    mov bx, [sh_lay]
-    mov ax, [bx + L_HDR]
-    cmp ax, 0FFFFh
-    je .nh
-    push ax
-    mov ax, C_ALT
-    call sh_col
-    pop ax
-    mov si, sh_s_opts
-    call sh_ctext
-.nh:
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_ohint
-    mov bx, [sh_lay]
-    mov ax, [bx + L_CHY]
-    call sh_ctext
-    jmp short .rd
+    mov si, sh_pg_opts
+    call sh_popen
+    jmp short .sc
 .on:
     mov ax, [sh_key]
     or ax, ax
@@ -1554,7 +1481,7 @@ sh_config:
     mov si, ax
     call sh_otog
 .rd:
-    call sh_orows
+    call sh_pdraw
 .sc:
     mov al, RRMDL_GUNSHIP
     call sh_scene
@@ -1574,75 +1501,40 @@ sh_config:
 .x:
     ret
 
-; sh_orows - the options' lines: "F1 BACKDROP INTERLACE  < ON  >"
-sh_orows:
-    call sh_scale1
-    xor bx, bx
-.l:
-    push bx
+; sh_f_opt - an option's row: "F1 BACKDROP INTERLACE  < ON  >" - its F key
+; (or none), its label, its value (sh_otab's row SHR_I)
+sh_f_opt:
     mov al, SH_OSZ
-    mul bl
+    mul byte [bx + SHR_I]
     add ax, sh_otab
     mov si, ax
-    push ds
-    pop es
-    mov di, sh_tbuf
-    mov ax, '  '                    ; its F key, or none
-    mov cl, [si + 1]
+    push si
+    mov al, [sh_lat]
+    mov cl, [si + 1]                ; its F key and a blank, or three blanks
+    mov si, sh_s_3sp
     or cl, cl
     jz .nk
-    mov al, 'F'
-    mov ah, cl
-    sub ah, S_F1 - '1'
+    sub cl, S_F1 - '1'
+    mov byte [sh_tbuf], 'F'
+    mov [sh_tbuf + 1], cl
+    mov byte [sh_tbuf + 2], ' '
+    mov si, sh_tbuf
 .nk:
-    stosw
-    mov al, ' '
-    stosb
+    mov cx, 3
+    call sh_lstrn
+    pop si
     push si
     mov si, [si + 2]
     mov cx, SH_OLAB
-    rep movsb
+    call sh_lstrn
+    call sh_lopen
     pop si
-    mov ax, '  '
-    cmp bl, [sh_orow]
-    jne .a1
-    mov ax, '< '
-.a1:
-    stosw
     call sh_oval                    ; DX -> its value's three characters
-    push si
     mov si, dx
-    push ds
-    pop es
-    movsw
-    movsb
-    pop si
-    mov ax, '  '
-    cmp bl, [sh_orow]
-    jne .a2
-    mov ax, ' >'
-.a2:
-    stosw
-    mov byte [di], 0
-    mov ax, C_TEXT                  ; not selected: white on black
-    cmp bl, [sh_orow]
-    jne .c
-    mov ax, C_HI << 8               ; selected: black on cyan
-.c:
-    call sh_col
-    mov bx, [sh_lay]
-    mov al, [bx + L_CP]
-    pop dx
-    push dx
-    mul dl
-    add ax, [bx + L_C0]
-    mov si, sh_tbuf
-    call sh_ctext
-    pop bx
-    inc bx
-    cmp bx, SH_NOPT
-    jb .l
-    ret
+    mov cx, 3
+    mov al, [sh_lat]
+    call sh_lstrn
+    jmp sh_lclose
 
 ; sh_fkey - AX = a key: an option's F key toggles that option and says so on
 ; the NOTE ("INTERLACE ON"). CF=1 it was one
@@ -1720,21 +1612,10 @@ sh_newrun:
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_screen
-    call sh_scale1
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_nrhint
-    mov bx, [sh_lay]
-    mov ax, [bx + L_CHY]
-    call sh_ctext
-    mov ax, C_TEXT
-    call sh_col
-    mov si, sh_s_nrun
-    mov bx, [sh_lay]
-    mov ax, [bx + L_C0]
-    call sh_ctext
-    jmp short .rd
+    mov byte [sh_ngen], 0
+    mov si, sh_pg_newrun
+    call sh_popen
+    jmp short .sc
 .on:
     mov ax, [sh_key]
     or ax, ax
@@ -1751,27 +1632,7 @@ sh_newrun:
     mov bx, sh_rseed
     call sh_hexkey
     jnc .sc
-.rd:
-    push ds                         ; "GALAXY < 2A17 >", selected
-    pop es
-    mov di, sh_tbuf
-    mov si, sh_s_gal
-    mov cx, 9
-    rep movsb
-    mov dx, [sh_rseed]
-    call sh_hex4
-    mov ax, ' >'
-    stosw
-    mov byte [di], 0
-    mov ax, C_HI << 8
-    call sh_col
-    mov si, sh_tbuf
-    mov bx, [sh_lay]
-    mov al, [bx + L_CP]
-    shl al, 1
-    xor ah, ah
-    add ax, [bx + L_C0]
-    call sh_ctext
+    call sh_pdraw                   ; (the seed's row)
 .sc:
     mov al, FSS_SIZE                ; the ship on show: YOU's
     mul byte [sh_pl]
@@ -1779,20 +1640,42 @@ sh_newrun:
     mov al, [fs_pship0 + si + FSS_model]
     jmp sh_scene
 .go:                                ; THE RUN: as SYS (18.10), and RRSNF_RUN
-    call sh_scale1                  ; GENERATING... over the hint, opaque and
-    mov ax, C_ALT                   ; as wide, so 18.18's pause says what it
-    call sh_col                     ; is (18.19)
-    mov si, sh_s_nrgen
-    mov bx, [sh_lay]
-    mov ax, [bx + L_CHY]
-    call sh_ctext
-    mov byte [sh_cfg], 0            ; with the galaxy's seed (NAV: 18.17)
+    mov byte [sh_ngen], 1           ; GENERATING... over the hint, opaque and
+    call sh_pdraw                   ; as wide, so 18.18's pause says what it
+    mov byte [sh_cfg], 0            ; is (18.19)            ; with the galaxy's seed (NAV: 18.17)
     call sh_scen0
     mov ax, [sh_rseed]
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
     jmp sh_rungo
+
+; sh_f_nrhint - NEW RUN's hint, or GENERATING... once Enter is taken (31
+; cells either way)
+sh_f_nrhint:
+    mov si, sh_s_nrhint
+    cmp byte [sh_ngen], 0
+    je .h
+    mov si, sh_s_nrgen
+.h:
+    jmp sh_lstr
+
+; sh_f_gal - "GALAXY < 2A17 >", the page's one item
+sh_f_gal:
+    mov si, sh_s_gal
+    mov cx, 7
+    call sh_lstrn
+    call sh_lopen
+    push di
+    mov di, sh_tbuf
+    mov dx, [sh_rseed]
+    call sh_hex4
+    pop di
+    mov si, sh_tbuf
+    mov cx, 4
+    mov al, [sh_lat]
+    call sh_lstrn
+    jmp sh_lclose
 
 ; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.22) -------------------------------
 ; sh_live - ES = the spine's segment: CF=0 when its RUN RECORD holds a LIVE
@@ -1810,37 +1693,38 @@ sh_live:
     stc
     ret
 
-; sh_trun - the RUN row, `C CONTINUE   N NEW RUN` - CONTINUE greyed when
-; there is no live run - and under it the FACT (rrgal.title_fact)
-sh_trun:
-    call sh_scale1
+; sh_f_run - the title's RUN row, `C CONTINUE   N NEW RUN` (22 cells), its
+; CONTINUE greyed when there is no live run
+sh_f_run:
     call sh_live
     sbb al, al                      ; 0FFh: greyed
-    mov [sh_dim], al
-    mov ax, C_TEXT
-    call sh_col
-    mov dx, [sh_cells]
-    sub dx, 22
-    sar dx, 1
-    push dx
+    and al, SHA_DIM
+    or al, [sh_lat]
     mov si, sh_s_cont
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RN]
-    call sh_text
-    mov byte [sh_dim], 0
-    pop dx
-    add dx, 10
+    call sh_lstr
+    mov al, [sh_lat]
     mov si, sh_s_newr
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RN]
-    call sh_text
-    call sh_fact
-    mov ax, C_ALT
-    call sh_col
+    jmp sh_lstr
+
+; sh_f_fact - under it, the FACT (rrgal.title_fact, sh_fact's), or
+; GENERATING... once C is taken (36 cells either way)
+sh_f_fact:
     mov si, sh_fbuf
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RF]
-    jmp sh_ctext
+    cmp byte [sh_tgen], 0
+    je .f
+    mov si, sh_s_fgen
+.f:
+    jmp sh_lstr
+
+; sh_f_press - PRESS ENTER, or its cells blank (sh_blk)
+sh_f_press:
+    mov si, sh_s_press
+    cmp byte [sh_blk], 0
+    jne .p
+    mov cx, 11
+    jmp sh_lsp
+.p:
+    jmp sh_lstr
 
 ; sh_fact - the fact line into sh_fbuf, centred in SH_FACTN cells: the live
 ; run's seed, node and lanes, or why there is none (rrgal.title_fact)
@@ -1952,13 +1836,8 @@ sh_cont:
     RR_SVC RRSV_RUN
     jc .x
     push ax
-    call sh_scale1
-    mov ax, C_ALT
-    call sh_col
-    mov si, sh_s_fgen
-    mov bx, [sh_lay]
-    mov ax, [bx + L_RF]
-    call sh_ctext
+    mov byte [sh_tgen], 1           ; GENERATING... over the fact
+    call sh_pdraw
     call sh_scen0
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS] ; the saved ship's class
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1 ; (rrgal.ship_class:
@@ -2613,12 +2492,6 @@ sh_lineoff:
     add di, ax
     ret
 
-; sh_page2 - ES = the second display page (RRG_VSEG1: a segment, never a
-; sum - REGULUS-SPEC 3 rule 4)
-sh_page2:
-    mov es, [G(RRG_VSEG1)]
-    ret
-
 ; sh_cellx - DI += DX cells. Clobbers AX
 sh_cellx:
     mov ax, dx
@@ -2627,130 +2500,6 @@ sh_cellx:
     shl ax, 1
 .o:
     add di, ax
-    ret
-
-; sh_clr - AX = the first row, CX = rows, DX = the first cell, BX = cells:
-; black. On a mode that flips (RRG_VSEG1, REGULUS-SPEC 8.3) on both pages.
-sh_clr:
-    mov es, [G(RRG_VSEG)]
-    cmp word [G(RRG_VSEG1)], 0
-    je sh_clr1
-    push ax
-    push cx
-    push dx
-    call sh_clr1
-    pop dx
-    pop cx
-    pop ax
-    call sh_page2
-sh_clr1:
-    or bx, bx
-    jz .x
-    jcxz .x
-.r:
-    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
-    push ax
-    push cx
-    push dx
-    call sh_lineoff
-    pop dx
-    call sh_cellx
-    mov cx, bx
-    cmp byte [sh_bpc], 1
-    je .o
-    shl cx, 1
-.o:
-    xor al, al
-    cld
-    rep stosb
-    pop cx
-    pop ax
-    inc ax
-    loop .r
-.x:
-    ret
-
-; sh_put - one row: AX = y, DX = the first cell, CX = cells, SI -> the INK
-; mask (a bit a pixel), BP -> a second ink's mask (0 = none). Each pixel is
-; sh_ink where the first is set, else sh_ink2 where the second is, else the
-; paper. Clobbers every register but DS. Both pages on a mode that flips.
-sh_put:
-    mov es, [G(RRG_VSEG)]
-    cmp word [G(RRG_VSEG1)], 0
-    je sh_put1
-    push ax
-    push cx
-    push dx
-    push si
-    push bp
-    call sh_put1
-    pop bp
-    pop si
-    pop dx
-    pop cx
-    pop ax
-    call sh_page2
-sh_put1:
-    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
-    push cx
-    push dx
-    call sh_lineoff
-    pop dx
-    call sh_cellx
-    pop cx
-    jcxz .x
-    cld
-.cell:
-    lodsb                           ; AL = the ink mask
-    xor ah, ah
-    or bp, bp
-    jz .nb
-    mov ah, [ds:bp]                 ; AH = the second's
-    inc bp
-.nb:
-    cmp byte [sh_bpc], 1
-    jne .two
-    mov dl, al                      ; 1bpp: (A & I) | (~A & B & I2) | (~(A|B) & P)
-    and dl, [sh_mi]
-    mov dh, al
-    not dh
-    and dh, ah
-    and dh, [sh_mi2]
-    or dl, dh
-    or al, ah
-    not al
-    and al, [sh_mp]
-    or al, dl
-    stosb
-    loop .cell
-.x:
-    ret
-.two:                               ; 2bpp: a pixel at a time
-    mov dl, 8
-    xor bx, bx
-.px:
-    shl bx, 1
-    shl bx, 1
-    shl al, 1                       ; CF = the ink's bit
-    jc .i1
-    shl ah, 1                       ; CF = the second ink's
-    jc .i2
-    or bl, [sh_pap]
-    jmp short .pn
-.i1:
-    shl ah, 1                       ; (kept in step)
-    or bl, [sh_ink]
-    jmp short .pn
-.i2:
-    or bl, [sh_ink2]
-.pn:
-    dec dl
-    jnz .px
-    mov al, bh
-    stosb
-    mov al, bl
-    stosb
-    loop .cell
     ret
 
 ; sh_col - AL = the ink, AH = the paper (and sh_ink2 = the ink)
@@ -2769,136 +2518,15 @@ sh_mask1:                           ; the 1bpp masks of the three colours
     call .m
     mov [sh_mp], al
     ret
-.m:
+.m:                                 ; a colour's FILL (sh_cvt): 1bpp lit or
+    cmp byte [sh_bpc], 1            ; not; CGA the colour in four pixels
+    jne .c
     neg al                          ; 0 -> 0, else CF: 0FFh
     sbb al, al
     ret
-
-sh_scale1:                          ; text at its own size
-    mov word [sh_hs], 0101h
-    ret
-
-; sh_ctext - DS:SI -> a NUL-ended string, AX = y: centred across the screen
-sh_ctext:
-    push ax
-    xor cx, cx
-    mov bx, si
-.l:
-    cmp byte [bx], 0
-    je .n
-    inc bx
-    inc cx
-    jmp short .l
-.n:
-    mov al, [sh_hs]
-    mul cl
-    mov dx, [sh_cells]
-    sub dx, ax
-    sar dx, 1
-    pop ax
-;   (falls into sh_text)
-
-; sh_text - DS:SI -> a NUL-ended string, AX = y, DX = the first cell; scaled
-; by sh_hs across and sh_vs down; the colours of sh_ink. Each glyph row is
-; built into a 1bpp row (sh_ba), each source pixel sh_hs times, and put
-; sh_vs times
-sh_text:
-    mov [sh_ty], ax
-    mov [sh_tx], dx
-    mov [sh_ts], si
-    mov word [sh_r], 0
-.row:
-    mov si, [sh_ts]
-    mov di, sh_ba
-    xor bx, bx                      ; BL = the byte being built, BH = its bits
-.ch:
-    lodsb
-    or al, al
-    jz .flush
-    cmp al, 'a'
-    jb .u
-    cmp al, 'z'
-    ja .u
-    sub al, 32
-.u:
-    sub al, RR_GLYPH_FIRST
-    cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
-    jbe .g
-    mov al, '?' - RR_GLYPH_FIRST
-.g:
-    xor ah, ah
-    mov cl, 3
-    shl ax, cl
-    add ax, [sh_r]
-    push bx
-    push ds
-    mov bx, ax
-    mov ds, [rr_ctx + RRC_TABLES]
-    mov dl, [bx + RR_GLYPH_OFF]     ; DL = the glyph's row (TABLES': 13.4)
-    pop ds
-    pop bx
-    cmp byte [sh_glf], 0
-    jne .gd
-    xor dl, dl
-.gd:
-    mov dh, 8
-.bit:
-    shl dl, 1
-    sbb al, al                      ; AL = the pixel, 0 or 0FFh
-    mov cl, [sh_hs]
-.rep:
-    mov ah, al
-    and ah, 1
-    shl bl, 1
-    or bl, ah
-    inc bh
-    cmp bh, 8
-    jne .nr
-    mov [di], bl
-    inc di
-    xor bh, bh
-.nr:
-    dec cl
-    jnz .rep
-    dec dh
-    jnz .bit
-    jmp short .ch
-.flush:
-    sub di, sh_ba
-    mov [sh_tn], di
-    cmp byte [sh_dim], 0            ; GREYED (18.22): the row ANDed with a
-    je .nd                          ; checkerboard, 55h and AAh by turns - a
-    mov cx, di                      ; 1bpp card has no grey (SPEC.md 39.4)
-    jcxz .nd
-    mov si, sh_ba
-    mov al, 55h
-    test byte [sh_r], 1
-    jz .dm
-    mov al, 0AAh
-.dm:
-    and [si], al
-    inc si
-    loop .dm
-.nd:
-    mov al, [sh_r]
-    mul byte [sh_vs]
-    add ax, [sh_ty]
-    mov [sh_y], ax
-    mov al, [sh_vs]
-    mov [sh_v], al
-.put:
-    mov ax, [sh_y]
-    mov dx, [sh_tx]
-    mov cx, [sh_tn]
-    mov si, sh_ba
-    xor bp, bp
-    call sh_put
-    inc word [sh_y]
-    dec byte [sh_v]
-    jnz .put
-    inc word [sh_r]
-    cmp word [sh_r], 8
-    jb .row
+.c:
+    mov ah, 55h
+    mul ah
     ret
 
 ; sh_bar - AX = y, DX = the first cell, CX = cells, BX = pixels filled: a bar
@@ -2931,130 +2559,83 @@ sh_bar:
     xor al, al
 .w:
     mov [di], al
-    not al
-    mov ah, al
-    and al, 55h
-    mov [di + SH_BUFN], al          ; (sh_bb follows sh_ba, sh_bb2 sh_bb)
-    and ah, 0AAh
-    mov [di + SH_BUFN * 2], ah
     inc di
     add dx, 8
     loop .c
-    mov byte [sh_v], 0
-.row:
-    mov al, [sh_v]
-    mov si, sh_zero
-    mov bp, sh_zero
-    cmp al, 1
-    jb .p
-    cmp al, 5
-    ja .p
-    mov si, sh_ba
-    mov bp, sh_bb
-    test al, 1
-    jnz .p
-    mov bp, sh_bb2                  ; (the dither's other phase)
-.p:
+    mov word [sh_bd], 0AA55h        ; the track's dither in both phases: a
+    cmp byte [sh_bpc], 1            ; 1bpp byte's pixels...
+    je .d
+    mov word [sh_bd], 0CC33h        ; ...a CGA byte's (sh_dbl of 5, of 0Ah)
+.d:
+    mov si, sh_ba                   ; its two scanlines' card bytes, once (the
+    mov di, sh_bcA                  ; paper is black: the others, sh_zero)
+    mov cx, [sh_tn]
+    xor bx, bx
+.k:
+    lodsb
+    cmp byte [sh_bpc], 1
+    jne .k2
+    call .one
+    inc di
+    loop .k
+    jmp short .k3
+.k2:                                ; CGA: a nibble's pixels doubled to a byte
+    mov ah, al
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    mov al, [sh_dbl + bx]
+    call .one
+    inc di
+    mov bl, ah
+    and bl, 0Fh
+    mov al, [sh_dbl + bx]
+    call .one
+    inc di
+    loop .k
+.k3:
+    mov cx, di
+    sub cx, sh_bcA                  ; (card bytes a scanline)
+    push cx
     mov ax, [sh_y]
     mov dx, [sh_tx]
-    mov cx, [sh_tn]
-    call sh_put
-    inc word [sh_y]
-    inc byte [sh_v]
-    cmp byte [sh_v], 8
+    call sh_wset
+    pop cx
+    mov dl, 0
+.row:                               ; the line's eight scanlines
+    mov si, sh_zero
+    cmp dl, 1
+    jb .p
+    cmp dl, 5
+    ja .p
+    mov si, sh_bcA
+    test dl, 1
+    jnz .p
+    mov si, sh_bcB
+.p:
+    call sh_wput
+    inc dx
+    cmp dl, 8
     jb .row
     ret
-
-; sh_screen - a shell screen begins: everything round the view black, and a
-; frame one pixel outside it. The view is never touched
-sh_screen:
-    call sh_geom
-    mov ax, [G(RRG_VY)]
-    mov [sh_vy], ax
-    dec ax
-    mov cx, ax                      ; rows above the frame
-    xor ax, ax
-    xor dx, dx
-    mov bx, [sh_cells]
-    call sh_clr
-    mov ax, [G(RRG_VY)]             ; beside the view and the frame
-    dec ax
-    mov cx, [G(RRG_VH)]
-    inc cx
-    inc cx
-    xor dx, dx
-    mov bx, [sh_vxc]
-    dec bx
-    push ax
-    push cx
-    call sh_clr
-    pop cx
-    pop ax
-    mov dx, [sh_vxc]
-    add dx, [sh_vwc]
-    inc dx
-    mov bx, [sh_cells]
-    sub bx, dx
-    call sh_clr
-    mov ax, [G(RRG_VY)]             ; below
-    add ax, [G(RRG_VH)]
-    inc ax
-    mov cx, [G(RRG_SH)]
-    sub cx, ax
-    xor dx, dx
-    mov bx, [sh_cells]
-    call sh_clr
-    ; the frame
-    mov ax, C_HI
-    call sh_col
-    push ds
-    pop es
-    mov di, sh_ba
-    mov al, 01h
-    stosb
-    mov cx, [sh_vwc]
-    mov al, 0FFh
-    rep stosb
-    mov al, 80h
-    stosb
-    mov ax, [G(RRG_VY)]
-    dec ax
-    call .hl
-    mov ax, [G(RRG_VY)]
-    add ax, [G(RRG_VH)]
-    call .hl
-    mov ax, [G(RRG_VY)]
-    mov [sh_y], ax
-    mov cx, [G(RRG_VH)]
-.sd:
-    push cx
-    mov ax, [sh_y]
-    mov dx, [sh_vxc]
-    dec dx
-    mov cx, 1
-    mov si, sh_f01
-    xor bp, bp
-    call sh_put
-    mov ax, [sh_y]
-    mov dx, [sh_vxc]
-    add dx, [sh_vwc]
-    mov cx, 1
-    mov si, sh_f80
-    xor bp, bp
-    call sh_put
-    inc word [sh_y]
-    pop cx
-    loop .sd
+.one:                               ; AL = a fill byte's pixels: the bar's
+    mov dl, al                      ; ink where set, else the dither's ink2
+    and dl, [sh_mi]                 ; on its phase (both phases; AH kept)
+    not al
+    mov dh, al
+    and al, [sh_bd]
+    and al, [sh_mi2]
+    or al, dl
+    mov [di], al
+    and dh, [sh_bd + 1]
+    and dh, [sh_mi2]
+    or dh, dl
+    mov [di + sh_bcB - sh_bcA], dh
     ret
-.hl:
-    mov dx, [sh_vxc]
-    dec dx
-    mov cx, [sh_vwc]
-    inc cx
-    inc cx
-    mov si, sh_ba
-    xor bp, bp
-    jmp sh_put
+
+%include "rrshlpg.inc"
 
 ; =============================================================================
 ; data
@@ -3102,6 +2683,61 @@ sh_lherc:                           ; 720x348: rows 226..347
     dw 254
     dw 236, 15, 332
     dw 274, 286, 278, 290, 302, 318
+
+; THE PAGES (rrshlpg.inc, REGULUS-SPEC 15.8): dw the selection's byte, then
+; a row each - y, pitch, its multiple, kind, attribute, scale, first cell,
+; item, text - and SH_NO. A row is a line of the screen nothing else shares
+; (no two rows' scanlines overlap: the opening's black goes round each)
+sh_pg_title:
+    SHPAGE sh_nosel
+    SHROW L_TY,  SH_NO, 0, 0,      C_TEXT, L_THS, SH_NO, 0, sh_s_title
+    SHROW L_RN,  SH_NO, 0, SHK_FN, C_TEXT, SH_NO, SH_NO, 0, sh_f_run
+    SHROW L_RF,  SH_NO, 0, SHK_FN, C_ALT,  SH_NO, SH_NO, 0, sh_f_fact
+    SHROW L_PY,  SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_press
+    SHROW L_HY,  SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_esc
+    SHEND
+sh_pg_opts:                         ; (a row an option: sh_otab's order)
+    SHPAGE sh_orow
+    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_opts
+    SHROW L_CHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_ohint
+%assign shi 0
+%rep SH_NOPTR
+    SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, shi, sh_f_opt
+ %assign shi shi + 1
+%endrep
+    SHEND
+sh_pg_setup:
+    SHPAGE sh_row
+    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_skirm
+    SHROW L_SHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_shint
+    SHROW L_R0,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 0, sh_f_ship
+    SHROW L_R1,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 1, sh_f_ship
+    SHROW L_R2,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 2, sh_f_ship
+    SHROW L_B0,  L_BP, 0, SHK_FN, C_TEXT, SH_NO, L_BX0, 0, sh_f_bars
+    SHROW L_B0,  L_BP, 1, SHK_FN, C_TEXT, SH_NO, L_BX0, 1, sh_f_bars
+    SHROW L_B0,  L_BP, 2, SHK_FN, C_TEXT, SH_NO, L_BX0, 2, sh_f_bars
+    SHEND
+sh_pg_newrun:                       ; (its one item, always selected)
+    SHPAGE sh_zero
+    SHROW L_CHY, SH_NO, 0, SHK_FN, C_ALT,  SH_NO, SH_NO, 0, sh_f_nrhint
+    SHROW L_C0,  SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_s_nrun
+    SHROW L_C0,  L_CP, 2, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 0, sh_f_gal
+    SHEND
+sh_pg_res:                          ; a fight's RESULT
+    SHPAGE sh_nosel
+    SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rhead
+    SHROW L_RT,  SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_s_time
+    SHROW L_RH,  SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rhint
+    SHROW L_RM,  SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHEND
+sh_pg_rrun:                         ; a run's (18.22)
+    SHPAGE sh_nosel
+    SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
+    SHROW L_RS1, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl1
+    SHROW L_RS2, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl2
+    SHROW L_RSH, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rrhint
+    SHROW L_RSM, SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHEND
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
@@ -3180,6 +2816,7 @@ sh_otab:    db RRO_ILACE, S_F1
             db RRO_FACET, S_F1 + 3      ; F4: a nebula's fewer sides (5.3)
             dw sh_s_o5, sh_s_n5, sh_s_offon
 SH_NOPT     equ ($ - sh_otab) / SH_OSZ
+sh_ochk     equ 1 / (SH_NOPT == SH_NOPTR)   ; (a division by zero: they differ)
 sh_s_o0:    db 'BACKDROP INTERLACE '
 sh_s_o1:    db 'STAR DUST          '
 sh_s_o2:    db 'SOUND              '
@@ -3190,6 +2827,7 @@ sh_s_n0:    db 'INTERLACE ', 0
 sh_s_n1:    db 'STAR DUST ', 0
 sh_s_n4:    db 'PORTRAITS ', 0
 sh_s_n5:    db 'FAST NEBULA ', 0
+sh_s_3sp:   db '   '
 sh_s_offon: db 'OFFON '
 sh_s_onoff: db 'ON OFF'
 sh_s_dust:  db '16 12 '
@@ -3244,15 +2882,9 @@ SV sh_cf, 1
 SV sh_mi, 1
 SV sh_mi2, 1
 SV sh_mp, 1
-SV sh_hs, 1                         ; text scale across...
-SV sh_vs, 1                         ; ...and down (one word: sh_hs)
-SV sh_ty, 2
 SV sh_tx, 2
-SV sh_ts, 2
 SV sh_tn, 2
-SV sh_r, 2
 SV sh_y, 2
-SV sh_v, 1
 SV sh_blk, 1
 SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
@@ -3290,9 +2922,8 @@ SV sh_inw, 2
 SV sh_send, 2
 SV sh_tbuf, 32
 SV sh_nbuf, 24
-SV sh_ba, SH_BUFN                   ; the row buffers: ink...
-SV sh_bb, SH_BUFN                   ; ...the second ink
-SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
+SV sh_ba, SH_BUFN                   ; a scanline's ink mask (the bars, the frame)
+SV sh_bd, 2                         ; sh_bar: the dither's two phases
 
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
@@ -3304,7 +2935,49 @@ SV sh_rsq, 1                        ; frames to a run's save (0 none)...
 SV sh_rsx, 1                        ; ...and to the title after it (Esc)
 SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
 SV sh_clk, 2                        ; the tick counter at SHL's last frame
-SV sh_rmy, 2                        ; RESULT's message line, y
+SV sh_rres, 1                       ; a fight's RESULT: its result 0..4
+SV sh_tgen, 1                       ; the title's fact: GENERATING...
+SV sh_ngen, 1                       ; NEW RUN's hint: GENERATING...
+; THE PAGES (rrshlpg.inc, 15.8)
+SV sh_page, 2                       ; the page on the card...
+SV sh_psel, 2                       ; ...its selection's byte
+SV sh_pend, 2                       ; ...its last row's cache + 1
+SV sh_by, 2                         ; sh_band's scanline...
+SV sh_by1, 2                        ; ...and its end
+SV sh_ly, 2                         ; THE LINE: its scanline...
+SV sh_lx, 2                         ; ...its first cell
+SV sh_lsc, 2                        ; ...its scale (across, down)
+SV sh_ln, 1                         ; ...its glyphs
+SV sh_lat, 1                        ; ...the row's attribute
+SV sh_lon, 1                        ; ...1: the selected item
+SV sh_lall, 1                       ; sh_line: every cell, not the changed
+SV sh_ce, 2                         ; ...the row's cache
+SV sh_oe, 2                         ; ...the old line's last cell + 1
+SV sh_lc, SH_LMAX * 2               ; the line's characters, then attributes
+sh_la       equ sh_lc + SH_LMAX
+SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
+SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
+SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
+SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour
+SV sh_wdi, 2                        ; THE WALK: the card offset...
+SV sh_wbk, 2                        ; ...banks left in its line
+SV sh_bmask, 2                      ; a row's bank bits (banks - 1)
+SV sh_wwrap, 2                      ; stride - banks x 2000h
+SV sh_cgak, 2                       ; CGA: the nibble table's ink, paper...
+SV sh_cgat, 16                      ; ...and the table
+SV sh_rx, 2                         ; A RUN: 1bpp's X and P...
+SV sh_rand, 2                       ; ...a glyph row's AND, XOR...
+SV sh_rand2, 2                      ; ...each twice (a word)
+SV sh_rxor2, 2
+SV sh_rn, 2                         ; ...its glyphs...
+SV sh_rmb, 2                        ; ...its mask bytes a scanline...
+SV sh_rr, 2                         ; ...the glyph row
+SV sh_rdim, 1                       ; ...its attribute
+SV sh_goff, SH_LMAX * 2             ; ...its glyphs' offsets in TABLES
+SV sh_mrow, 128                     ; a scanline's mask bytes...
+SV sh_crow, 128                     ; ...and its card bytes (CGA's, two inks')
+SV sh_bcA, 64                       ; a bar's scanlines in both phases
+SV sh_bcB, 64
 SV sh_rwhy, 2                       ; the record's why and state (sh_fact)
 SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
 SV sh_rjm, 2

@@ -4262,7 +4262,10 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusnavkeys", "soak", py("tests/regulusnavkeys.py"), 55.0,
         "REGULUS-SPEC 5, 17, by KEYS on the game's own clock, CGA and VGA: "
-        "the door; a Skirmish's S (17.21, RR_ABI 19: M3 empty, SCR loaded "
+        "the door; THE PAGES' REDRAW RULE (15.8: on OPTIONS an arrow draws "
+        "its two rows' glyph cells and no more, a value its changed cell, "
+        "an idle page none; SETUP's Down and Up their two rows and whose "
+        "bars - SHL's own cell counter); a Skirmish's S (17.21, RR_ABI 19: M3 empty, SCR loaded "
         "on demand, the gunship's class in the console form, S down); "
         "SETUP's area row to the SYSTEM, Enter (mode SYSTEM, NAV "
         "in M2 at HIGHDOCK, no enemy); the SONG under every exit (14.3: "
