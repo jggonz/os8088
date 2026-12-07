@@ -88,8 +88,13 @@ st_col2:    db 0, 1, 3, 1, 1, 2, 2, 3, 2, 1
 st_col4:    db 0, 13, 15, 5, 13, 8, 10, 9, 8, 2
 st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
                                 ; dots, CGA's checker, mode 0Dh's flat navy
-st_cgam:    db 000h, 003h, 00Ch, 00Fh, 030h, 033h, 03Ch, 03Fh   ; a nibble's
-            db 0C0h, 0C3h, 0CCh, 0CFh, 0F0h, 0F3h, 0FCh, 0FFh   ; write mask
+%define ST_E4(n) ((((n) >> 3) & 1) * 0C0h + (((n) >> 2) & 1) * 30h + (((n) >> 1) & 1) * 0Ch + ((n) & 1) * 3)
+st_e16:                         ; CGA: a byte's 8 pixels -> two card bytes'
+%assign st_v 0                  ; masks (2 bits a pixel), the first in the
+%rep 256                        ; low byte
+    dw ST_E4(st_v >> 4) | (ST_E4(st_v & 15) << 8)
+ %assign st_v st_v + 1
+%endrep
 
 ; --- the two screen forms (REGULUS-SPEC 19.14), view pixels ------------------
 LT_PW   equ 0       ; the panel's cells
@@ -1023,6 +1028,7 @@ st_run1:
     sub cx, bx                  ; CX = the run's cells
     mov [st_t2], cx
     mov es, [rr_ctx + RRC_TABLES]
+    mov byte [st_blk], 1        ; (a run of spaces: put as a fill, no glyph)
     xor bp, bp                  ; BP = the run's cell
 .g:
     mov al, [st_tb + bx]
@@ -1034,6 +1040,10 @@ st_run1:
     mov ah, [st_ta + bx]
     mov [si + bx], ah
 .g1:
+    cmp al, ' '
+    je .g2
+    mov byte [st_blk], 0
+.g2:
     cmp al, 96
     jb .u
     sub al, 32
@@ -1093,6 +1103,13 @@ st_run1:
     mov [st_bw], ax
     mov word [st_bh], 8
     mov word [st_bsrc], st_cv
+    cmp byte [st_blk], 0        ; SPACES: the paper, a solid put (pattern
+    je .b                       ; rows; the ink the paper)
+    mov al, [st_pap]
+    mov [st_ink], al
+    mov word [st_bss], 0
+    mov word [st_bsrc], st_pful
+.b:
     jmp st_blit
 
 ; st_tclr - st_tb CX spaces in attribute AL
@@ -2576,6 +2593,8 @@ st_grid:
     cmp ax, [si + LT_AH]
     jb .r
     call st_mflush
+    cmp byte [st_fin], 0        ; (in the rows already: CGA, Hercules)
+    jne .vx
     mov si, [st_cls]            ; THE FRAMES' VERTICAL LINES: a lattice row
     xor cx, cx                  ; at a time, a line where a cell either side
 .vj:                            ; is the class's
@@ -2628,6 +2647,7 @@ st_grid:
     inc cx
     cmp cl, [si + STNC_LATR]
     jb .vj
+.vx:
     xor al, al                  ; THE CELLS
 .c:
     call st_inmask
@@ -2853,31 +2873,43 @@ st_grow:
 .c1:
     add ax, [bx + LT_AX]        ; (view x from here on)
     add dx, [bx + LT_AX]
-    push si
-    call st_hadd
-    pop si
+    mov bx, [st_hn]             ; (into the list as they come: the row's bits
+    mov [st_hl + bx], ax        ; OR them, so overlaps need no merging)
+    mov [st_hl + bx + 2], dx
+    add word [st_hn], 4
 .pn:
     inc si
     inc si
     jmp short .pp
 .pm:
+    mov byte [st_lchg], 0
     call st_lat                 ; THE LATTICE'S INTERVALS for the row
     mov bx, [st_ly]
     mov ax, [bx + LT_AY]
     add ax, [st_gy0]
     mov [st_ry], ax
-    push ds                     ; THE ROW: its hull's bits 0, all writable
-    pop es
+    cmp byte [st_lchg], 0       ; a new band: its TEMPLATE (writable, the
+    je .t                       ; frames' bits), made once for its rows
+    call st_tmpl
+.t:
+    push ds                     ; THE ROW: the band's template, its hull's
+    pop es                      ; bits
+    cld
+    mov si, st_tw
+    mov di, st_rw
+    mov cx, [st_rnc]
+    shr cx, 1
+    rep movsw
+    mov si, st_tf
+    mov di, st_rf
+    mov cx, [st_rnc]
+    shr cx, 1
+    rep movsw
     mov cx, [st_rnc]
     mov di, st_rd
     xor al, al
-    cld
     rep stosb
-    mov cx, [st_rnc]
-    mov di, st_rw
-    dec al
-    rep stosb
-    xor si, si                  ; the hull's intervals: bits set
+    xor si, si
 .h:
     cmp si, [st_hn]
     jae .h1
@@ -2889,16 +2921,73 @@ st_grow:
     add si, 4
     jmp short .h
 .h1:
-    xor si, si                  ; the lattice's: not this row's to write
+    cmp word [st_pqh], 0        ; THE SAME AS THE PENDING ROWS (the same band,
+    je .new                     ; the same hull's bits)? one more of them;
+    mov ax, [st_lkey]           ; else they are put, and this pends
+    cmp ax, [st_pkey]
+    jne .new
+    push ds
+    pop es
+    mov si, st_rd
+    mov di, st_pd
+    mov cx, [st_rnc]
+    cld
+    repe cmpsb
+    jne .new
+    inc word [st_pqh]
+    ret
+.new:
+    call st_mflush
+    push ds
+    pop es
+    mov si, st_rd
+    mov di, st_pd
+    mov cx, ST_RMAX * 3 / 2
+    cld
+    rep movsw
+    mov ax, [st_ry]
+    mov [st_pqy], ax
+    mov ax, [st_lkey]
+    mov [st_pkey], ax
+    mov word [st_pqh], 1
+    ret
+
+; st_tmpl - THE BAND'S TEMPLATE (st_tw writable, st_tf the frames' solid
+; bits) out of st_lat's intervals: the cells not the row's to write; a
+; frame's line in the row's own put where the frames' ink is the hull's
+; (st_fin), else put now, alone (its band is one row); the band's frame
+; columns in the row's put likewise
+st_tmpl:
+    push ds
+    pop es
+    cld
+    mov cx, [st_rnc]
+    mov di, st_tw
+    mov al, 0FFh
+    rep stosb
+    mov cx, [st_rnc]
+    mov di, st_tf
+    xor al, al
+    rep stosb
+    xor si, si
 .l:
     cmp si, [st_sn]
     jae .l1
     mov ax, [st_sl0 + si]
     mov cx, [st_sl0 + si + 2]
-    mov di, st_rw
+    cmp byte [st_sfr], 0
+    je .lc
+    cmp byte [st_fin], 0
+    je .lc
+    mov di, st_tf
+    mov dl, 1
+    call st_bits
+    jmp short .l0
+.lc:
+    mov di, st_tw
     xor dl, dl
     call st_bits
-    cmp byte [st_sfr], 0        ; (a frame's line: drawn now, alone)
+    cmp byte [st_sfr], 0
     je .l0
     push si
     mov ax, [st_sl0 + si]
@@ -2912,40 +3001,38 @@ st_grow:
     add si, 4
     jmp short .l
 .l1:
-    cmp word [st_pqh], 0        ; THE SAME AS THE PENDING ROWS? one more of
-    je .new                     ; them; else they are put, and this pends
-    push ds
-    pop es
-    mov si, st_rd
-    mov di, st_pd
-    cld
-    call .cmp
-    jne .new
-    inc word [st_pqh]
+    cmp byte [st_fin], 0
+    je .x
+    cmp byte [st_sfr], 0
+    jne .x
+    cmp word [st_sn], 0
+    je .x
+    xor si, si
+.fc:
+    mov al, [st_fcn]
+    xor ah, ah
+    shl ax, 1
+    cmp si, ax
+    jae .x
+    mov ax, [st_fcl + si]
+    mov cx, ax
+    inc cx
+    push ax
+    mov di, st_tw
+    mov dl, 1
+    call st_bits
+    pop ax
+    mov cx, ax
+    inc cx
+    mov di, st_tf
+    mov dl, 1
+    call st_bits
+    inc si
+    inc si
+    jmp short .fc
+.x:
     ret
-.new:
-    call st_mflush
-    push ds
-    pop es
-    mov si, st_rd
-    mov di, st_pd
-    mov cx, ST_RMAX * 2
-    cld
-    rep movsb
-    mov ax, [st_ry]
-    mov [st_pqy], ax
-    mov word [st_pqh], 1
-    ret
-.cmp:                           ; the data's and the masks' columns
-    mov cx, [st_rnc]
-    repe cmpsb
-    jne .cx
-    mov si, st_rw
-    mov di, st_pmw
-    mov cx, [st_rnc]
-    repe cmpsb
-.cx:
-    ret
+
 
 ; st_bits - [AX, CX) view x of the right part: its bits in the row buffer at
 ; DI set (DL 1) or cleared (DL 0): its end bytes by a mask, the bytes between
@@ -3106,25 +3193,49 @@ st_mblit:
 ; the masked rows: DS:SI the hull's bits (its writable mask ST_RMAX * 2 on,
 ; in st_pmw), ES:DI the card, [st_rnc] columns
 st_mr1:
-    mov dl, [st_ik]
-    mov dh, [st_pp]
-    xor dl, dh
+    mov dl, [st_ik]             ; 1bpp: (bits AND (ink XOR paper)) XOR paper;
+    mov dh, [st_pp]             ; a byte black whole is the paper, the hull
+    xor dl, dh                  ; whole its row's pattern (BL), stored as
+    mov bl, [st_mpat]           ; they are
+    and bl, dl
+    xor bl, dh
     mov cx, [st_rnc]
 .l:
     lodsb
-    and al, [st_mpat]
-    and al, dl
-    xor al, dh
     mov ah, [si + ST_RMAX - 1]
     cmp ah, 0FFh
-    je .s
+    jne .g
+    cmp byte [si + 2 * ST_RMAX - 1], 0
+    jne .g
+    or al, al
+    jnz .h
+    mov al, dh
+    stosb
+    loop .l
+    ret
+.h:
+    cmp al, 0FFh
+    jne .g
+    mov al, bl
+    stosb
+    loop .l
+    ret
+.g:
     or ah, ah
     jz .k
+    and al, [st_mpat]
+    or al, [si + 2 * ST_RMAX - 1]
+    and al, dl
+    xor al, dh
+    cmp ah, 0FFh
+    je .s
+    push bx
     mov bl, ah
     and al, bl
     not bl
     and bl, [es:di]
     or al, bl
+    pop bx
 .s:
     stosb
     loop .l
@@ -3134,61 +3245,66 @@ st_mr1:
     loop .l
     ret
 st_mr2:
+    mov dl, [st_ik]             ; DX = ink XOR paper, CX = paper (words), and
+    mov dh, dl                  ; the row's hull run (its pattern's bytes
+    mov cl, [st_pp]             ; whole) in [st_mpw]
+    mov ch, cl
+    xor dx, cx
+    mov al, [st_mpat]
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [st_e16 + bx]
+    and ax, dx
+    xor ax, cx
+    mov [st_mpw], ax
     mov bp, [st_rnc]
-    mov bx, st_cgam
-    mov dl, [st_ik]
-    mov dh, [st_pp]
-    xor dl, dh
-    mov cl, 4
 .l:
     lodsb
-    and al, [st_mpat]
-    mov ah, [si + ST_RMAX - 1]
+    mov ah, [si + ST_RMAX - 1]  ; (the row writable here?)
     cmp ah, 0FFh
     jne .z
-    mov ch, al                  ; (a whole byte: no read)
-    shr al, cl
-    xlat
-    and al, dl
-    xor al, dh
-    stosb
-    mov al, ch
-    and al, 0Fh
-    xlat
-    and al, dl
-    xor al, dh
-    stosb
+    cmp byte [si + 2 * ST_RMAX - 1], 0
+    jne .g
+    or al, al                   ; BLACK, whole: the paper
+    jnz .h
+    mov ax, cx
+    stosw
+    dec bp
+    jnz .l
+    ret
+.h:
+    cmp al, 0FFh                ; THE HULL, whole: its row's bytes
+    jne .g
+    mov ax, [st_mpw]
+    stosw
     dec bp
     jnz .l
     ret
 .z:
     or ah, ah
-    jnz .w
+    jnz .g
+    inc di                      ; (not the row's: a cell)
     inc di
-    inc di
-    jmp short .n
-.w:
-    mov [st_t0], ax
-    shr al, cl
-    xlat
-    and al, dl
-    xor al, dh
-    mov ch, al
-    mov al, ah
-    shr al, cl
-    xlat
-    call st_r2.rmw
-    mov ax, [st_t0]
-    and al, 0Fh
-    xlat
-    and al, dl
-    xor al, dh
-    mov ch, al
-    mov al, ah
-    and al, 0Fh
-    xlat
-    call st_r2.rmw
-.n:
+    dec bp
+    jnz .l
+    ret
+.g:
+    and al, [st_mpat]           ; any other: the hull's bits in their
+    or al, [si + 2 * ST_RMAX - 1] ; pattern, the frames' whole, through the
+    mov bl, al                  ; table, and through the writable mask
+    xor bh, bh
+    shl bx, 1
+    mov ax, [st_e16 + bx]
+    and ax, dx
+    xor ax, cx
+    push ax
+    mov bl, [si + ST_RMAX - 1]
+    xor bh, bh
+    shl bx, 1
+    mov bx, [st_e16 + bx]
+    pop ax
+    call st_rmw2
     dec bp
     jnz .l
     ret
@@ -3236,64 +3352,6 @@ st_mr4:                         ; mode 0Dh: as st_r4, the row's writable
     out dx, ax
     ret
 
-; st_hadd - [AX, DX) a hull interval into st_hl, kept sorted and merged
-st_hadd:
-    mov bx, [st_hn]
-    mov [st_hl + bx], ax
-    mov [st_hl + bx + 2], dx
-    add word [st_hn], 4
-.s:                             ; insertion: back while the one before
-    or bx, bx                   ; starts later
-    jz .m
-    mov ax, [st_hl + bx]
-    cmp ax, [st_hl + bx - 4]
-    jge .m
-    xchg ax, [st_hl + bx - 4]
-    mov [st_hl + bx], ax
-    mov ax, [st_hl + bx + 2]
-    xchg ax, [st_hl + bx - 2]
-    mov [st_hl + bx + 2], ax
-    sub bx, 4
-    jmp short .s
-.m:
-    xor bx, bx                  ; merged: an interval that reaches the next
-.ml:
-    mov ax, bx
-    add ax, 4
-    cmp ax, [st_hn]
-    jae .x
-    mov dx, [st_hl + bx + 2]
-    cmp dx, [st_hl + bx + 4]
-    jl .mn
-    mov dx, [st_hl + bx + 6]
-    cmp dx, [st_hl + bx + 2]
-    jle .md
-    mov [st_hl + bx + 2], dx
-.md:
-    push bx                     ; the next one gone
-    mov si, bx
-    add si, 4
-.mc:
-    mov ax, si
-    add ax, 4
-    cmp ax, [st_hn]
-    jae .mx
-    mov ax, [st_hl + si + 4]
-    mov [st_hl + si], ax
-    mov ax, [st_hl + si + 6]
-    mov [st_hl + si + 2], ax
-    add si, 4
-    jmp short .mc
-.mx:
-    sub word [st_hn], 4
-    pop bx
-    jmp short .ml
-.mn:
-    add bx, 4
-    jmp short .ml
-.x:
-    ret
-
 ; st_lat - the lattice's intervals on the area row [st_gy0] into st_sl0
 ; (view x; st_sn their bytes): on a frame's horizontal line the line's
 ; pieces (st_sfr 1), else the cells the row crosses, their frames' columns
@@ -3318,6 +3376,7 @@ st_lat:
     cmp bx, [st_lkey]
     je .x
     mov [st_lkey], bx
+    mov byte [st_lchg], 1
     mov word [st_sn], 0
     mov byte [st_sfr], 0
     mov [st_t1], ax
@@ -3331,13 +3390,56 @@ st_lat:
     jae .x
     jmp short .row
 .none:
-    mov word [st_sn], 0         ; (above or below the lattice)
+    cmp word [st_lkey], 0FFFFh  ; (above or below the lattice)
+    je .x
+    mov byte [st_lchg], 1
+    mov word [st_sn], 0
     mov byte [st_sfr], 0
     mov word [st_lkey], 0FFFFh
     ret
 .in:
     cmp ax, cx
     jae .x
+    push ax                     ; THE BAND'S FRAMES' COLUMNS (st_fin): a line
+    push cx                     ; i, 0..LATC, where the cell either side is
+    mov dl, al                  ; the class's
+    shl dl, 1
+    shl dl, 1
+    shl dl, 1
+    xor bx, bx
+    mov byte [st_fcn], 0
+.fi:
+    mov al, dl
+    add al, bl
+    cmp bl, [si + STNC_LATC]
+    jae .f1
+    call st_inmask
+    jc .fy
+.f1:
+    or bl, bl
+    jz .fn
+    dec al
+    call st_inmask
+    jnc .fn
+.fy:
+    push dx
+    mov ax, [st_pw]
+    mul bx
+    add ax, [st_gx]
+    mov di, [st_ly]
+    add ax, [di + LT_AX]
+    mov di, [st_fcn]
+    and di, 0FFh
+    shl di, 1
+    mov [st_fcl + di], ax
+    inc byte [st_fcn]
+    pop dx
+.fn:
+    inc bx
+    cmp bl, [si + STNC_LATC]
+    jbe .fi
+    pop cx
+    pop ax
 .row:                           ; lattice row AX (if 0 .. LATR - 1): its cells
     cmp ax, cx
     jae .x
@@ -3644,6 +3746,13 @@ st_geo:
 .c:
     mov [st_cols], si
     mov [st_cpb], bx
+    mov al, [si + R_FRM]        ; the frames' ink the hull's: in its rows
+    cmp al, [si + R_HULL]
+    mov al, 0
+    jne .fi
+    inc ax
+.fi:
+    mov [st_fin], al
     mov [st_hp], cx
     push ds                     ; the two pattern buffers: solid, the hull's
     pop es
@@ -3849,79 +3958,61 @@ st_r1:                          ; 1bpp: (bits AND (ink XOR paper)) XOR paper
     mov ah, 0FFh
     loop .l
     ret
-st_r2:                          ; CGA: a column is two bytes, a nibble each,
-    mov bp, [st_nc]             ; E(nibble) AND (ink XOR paper) XOR paper
-    mov bx, st_cgam
-    mov dl, [st_ik]
-    mov dh, [st_pp]
-    xor dl, dh
+st_r2:                          ; CGA: a column's byte -> its two card bytes
+    mov dl, [st_ik]             ; through st_e16 (a word a byte value: its
+    mov dh, dl                  ; pixels' mask), AND (ink XOR paper) XOR
+    mov cl, [st_pp]             ; paper; the end columns read, modify, write
+    mov ch, cl                  ; and the ones between stored whole
+    xor dx, cx                  ; (DX = ink XOR paper, CX = paper, words)
+    mov bp, [st_nc]
     mov ah, [st_lm]
-    mov cl, 4
-.l:
-    lodsb
     cmp bp, 1
-    jne .m
+    jne .f
     and ah, [st_rm]
-.m:
-    cmp ah, 0FFh
-    jne .edge
-    mov ch, al
-    shr al, cl
-    xlat
-    and al, dl
-    xor al, dh
-    stosb
-    mov al, ch
-    and al, 0Fh
-    xlat
-    and al, dl
-    xor al, dh
-    stosb
+.f:
+    call .edge
     dec bp
-    jnz .l
-    ret
-.edge:                          ; an edge's column: read, modify, write
-    mov [st_t0], ax
-    shr al, cl
-    xlat
-    and al, dl
-    xor al, dh
-    mov ch, al
-    mov al, ah
-    shr al, cl
-    xlat
-    call .rmw
-    mov ax, [st_t0]
-    and al, 0Fh
-    xlat
-    and al, dl
-    xor al, dh
-    mov ch, al
-    mov al, ah
-    and al, 0Fh
-    xlat
-    call .rmw
-    mov ah, 0FFh
+    jz .x
     dec bp
-    jnz .l
+    jz .lst
+.mid:
+    lodsb
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [st_e16 + bx]
+    and ax, dx
+    xor ax, cx
+    stosw
+    dec bp
+    jnz .mid
+.lst:
+    mov ah, [st_rm]
+    call .edge
+.x:
     ret
-.rmw:                           ; CH the value, AL the mask
-    or al, al
-    jz .r0                      ; (none of the byte: kept, unread)
-    cmp al, 0FFh
-    je .r1                      ; (all of it: no read)
-    and ch, al
-    not al
-    and al, [es:di]
-    or al, ch
-    stosb
-    ret
-.r0:
-    inc di
-    ret
-.r1:
-    mov [es:di], ch
-    inc di
+.edge:                          ; AH = the column's mask: the next byte of
+    mov bl, ah                  ; the source put through it
+    xor bh, bh
+    shl bx, 1
+    push word [st_e16 + bx]
+    lodsb
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [st_e16 + bx]
+    and ax, dx
+    xor ax, cx
+    pop bx
+st_rmw2:                        ; AX the two card bytes, BX their mask
+    cmp bx, 0FFFFh
+    je .w
+    and ax, bx
+    not bx
+    and bx, [es:di]
+    or ax, bx
+.w:
+    stosw
     ret
 st_r4:                          ; mode 0Dh: SET/RESET, the paper through
     mov dx, 3CEh                ; the bits that are 0, the ink through those
@@ -4277,20 +4368,31 @@ st_ta       equ st_tb + 64      ; 64: ...its attributes
 st_pful     equ st_ta + 64      ; 128: a solid span's two rows, FFh
 st_phul     equ st_pful + 128   ; 128: the hull's two rows (st_hpat's)
 ST_RMAX     equ 42              ; the right part's columns at most (Hercules)
-st_rd       equ st_phul + 128   ; AN AREA ROW: the hull's bits, then writable
-st_rw       equ st_rd + ST_RMAX
-st_pd       equ st_rw + ST_RMAX ; THE PENDING ROWS' (alike, put as one)
+st_rd       equ st_phul + 128   ; AN AREA ROW: the hull's bits, writable, and
+st_rw       equ st_rd + ST_RMAX ; the frames' bits (solid: CGA's and the
+st_rf       equ st_rw + ST_RMAX ; Hercules's frame ink is the hull's)
+st_tw       equ st_rf + ST_RMAX ; THE BAND'S TEMPLATE: writable, frames
+st_tf       equ st_tw + ST_RMAX
+st_pd       equ st_tf + ST_RMAX ; THE PENDING ROWS' (alike, put as one)
 st_pmw       equ st_pd + ST_RMAX
-st_rnc      equ st_pmw + ST_RMAX ; dw the right part's columns
+st_pf       equ st_pmw + ST_RMAX
+st_rnc      equ st_pf + ST_RMAX ; dw the right part's columns
 st_pqy      equ st_rnc + 2      ; dw the pending rows' first, dw how many
 st_pqh      equ st_pqy + 2
 st_mpat     equ st_pqh + 2      ; db the row's hull pattern
-st_lkey     equ st_mpat + 2     ; dw the last area row's key (st_lat)
+st_mpw      equ st_mpat + 2     ; dw CGA: the hull run's two card bytes
+st_lkey     equ st_mpw + 2      ; dw the last area row's key (st_lat)
 st_dy0      equ st_lkey + 2     ; dw x 4: THE DIRTY RECTANGLE, view rows
 st_dy1      equ st_dy0 + 2      ;   [dy0, dy1), x [dx0, dx1)
 st_dx0      equ st_dy1 + 2
 st_dx1      equ st_dx0 + 2
-st_ohd      equ st_dx1 + 2      ; dd the breaches before a REPAIR
+st_fin      equ st_dx1 + 2      ; db 1: the frames are in the hull's rows
+st_fcn      equ st_fin + 1      ; db the frames' columns of the band
+st_fcl      equ st_fcn + 1      ; 9 x dw: their view x (st_lat)
+st_lchg     equ st_fcl + 18     ; db st_lat made the band afresh
+st_pkey     equ st_lchg + 1     ; dw the pending rows' band (st_lkey)
+st_blk      equ st_pkey + 2      ; db a run of spaces (st_run1)
+st_ohd      equ st_blk + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
 st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
 st_fsv      equ st_nmb + 8      ; 640: the foot strip's pixels (st_fxfer)
