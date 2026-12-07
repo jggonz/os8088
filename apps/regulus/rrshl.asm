@@ -893,7 +893,7 @@ sh_setup:
     mov cl, FS_NPSHIP               ; choices on the row: six classes (YOU,
     or bl, bl                       ; RR_ABI 38: locked ones too, the owner),
     jz .nc                          ; three enemies...
-    mov cl, FS_NSHIP
+    mov cl, FS_NENEMY               ; (RR_SIMVER 26: six; civil rows not)
     cmp bl, 2
     jb .nc
     mov cl, FA_NPUBLIC + 2          ; ...or SHL's areas, KESTREL and SYS
@@ -3162,7 +3162,10 @@ sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
-sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER '
+sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'CUTTER ', 'PICKET ', 'FRIGATE'
+%if ($ - sh_names) != FS_NENEMY * 7
+ %error "sh_names: one 7-cell name per enemy row (rrsim ENEMY_N)"
+%endif
 sh_pnames:  db FS_PNAMES            ; rrship CLASS_NAMES (generated), 7 each
 sh_s_labs:  db 'SPEED ', 0, 'SHIELD', 0, 'TURN  ', 0, 'HULL  ', 0, 'GUNS  ', 0
 sh_s_yours: db 'YOUR SHIP  ', 0

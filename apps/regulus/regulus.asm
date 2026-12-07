@@ -86,7 +86,7 @@ RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (1
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
-RR_TEXT_MAX     equ 6144                    ; MODELS' bytes the TEXT may use (with
+RR_TEXT_MAX     equ 7168                    ; MODELS' bytes the TEXT may use (with
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home

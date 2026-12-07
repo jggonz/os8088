@@ -3083,6 +3083,49 @@ the empty object before a prop, the viewfinder - on all four cores, R3D's
 load count checked per scene (`regulusexact`); `regulusprops` flies to
 KESTREL's props and replays the flight's own packets.
 
+### 11.6.1 The ship hulls (`RR_ABI` 47, `RR_SIMVER` 26, 2026-12-07)
+
+The eight hulls of [REGULUS-SHIPS-ART](plans/REGULUS-SHIPS-ART.md)
+(`apps/regulus/models/ships/`) are PROPS: ids **30 to 37**, after the
+fourteen of 11.6, in `rrmodel.PROP_IDS` - `wren` 30, `pilgrim` 31, `atlas`
+32, `lantern` 33, `magpie` 34 (the player classes' own hulls), `cutter`
+35, `picket` 36, `frigate` 37 (enemy-only). `rrmodel.SHIP_FIRST` (30) is
+where the files move from `models/props/` to `models/ships/`
+(`rrmodel.prop_path`); their directory class is `RRPC_SHIP` (never grown,
+11.6), their bump `prop_bump` of the radius (`rrsim.MODEL_BUMP`, which no
+local object reads: no POI names a ship, NAV's `MDL_MAX` stays 29).
+`rrabi.inc`'s `RRP_SHIP0` 30 and `RRP_NSHIP` 8 name them for VID.
+
+**Memory: all eight resident, one part.** The PROPS part is 13,062 bytes
+(8,162 + 4,836 of blobs + 64 of directory; 8,374 packed), so its room
+`RRP_KB` 12 -> **15** (13,062 + the loader's 1,536 in 15,360: 762 spare).
+The scan text grew too (three enemy entries, 4,455 -> 5,144 bytes, past
+its 4,608), so the text's 6KB became 7KB: `RR_TEXT_MAX` and `NVP_SAVE`
+6,144 -> **7,168** (the console form's save-under keeps its 10,240 above
+it), `RRP_OFF` 16,384 -> **17,408**, `rrtext.MAXSIZE` 5,632. **MODELS 33
+-> 37KB, +4KB of the launch claim** (307KB of the 454 ceiling). The
+cheaper scheme - only the models a system's spawn set can use, loaded at
+system entry - was weighed and NOT built: the eight are 4,836 bytes, the
+loader's room has to be there for the part anyway, and a per-system load
+would put a part read in a door that has none today for a saving of
+about 3KB. R3D is unchanged: one guest slot (11.6), a ship hull costs a
+copy and a conversion the first frame that names it (60-75k cycles, as a
+prop's).
+
+**One guest slot is enough** because a ship-hull enemy is only spawned
+by an INTERCEPTION, which is in open space with no local object (18.25),
+and a Skirmish has no prop (its area's station is R3D's own); a ship hull
+as a POI's local object is refused by NAV (`MDL_MAX`). The day a prop
+ENEMY meets a prop LOCAL OBJECT (a guard at a station), the second slot of
+19.9 is owed first.
+
+**Drawn as a target** (VID, the three builds): `vid_names` holds a
+7-cell name for each (12 names, 84 bytes; a model past them '-------'),
+and the scan text has CUTTER, PICKET and FRIGATE (`rrtext.SHIPS` by
+model id). A civil hull has no scan entry: S on one answers NO REPLY.
+
+**What each costs in flight** is 19.9.1's table.
+
 ## 12. The simulation (FLT) and STATE
 
 ### 12.1 The input word
@@ -11639,20 +11682,21 @@ energy 380, a weak beam W(2, 16, 9, 18, area 12) and bolt W(8, 40, 22, 30,
 3 flares, drive 120, 60 t, 12 cells, 400 CROWNS. Their holds are the art's proved masks (LANTERN 2 x 2, `00000303h`;
 MAGPIE 4 x 3, `000F0F0Fh`); their hulls are finished
 (`models/ships/lantern.rrm`, `magpie.rrm`), not yet wired.
-**Placeholder models until the hulls are wired (H5):** WREN and MAGPIE
-show R3D's FIGHTER (0), PILGRIM and ATLAS the GUNSHIP (1), LANTERN the
-RAIDER (2) - on the title and SETUP only (`rrship.MDL_PLACEHOLDER`; the
-block's `model` byte carries it, so no 0FFh reaches R3D). No class colour
+**The hulls are wired (`RR_SIMVER` 26, `RR_ABI` 47, 11.6.1):** WREN,
+PILGRIM, ATLAS, LANTERN and MAGPIE carry their own hulls' PROPS ids 30-34
+(`rrship.MDL_HULL`; the block's `model` byte), drawn on SETUP from R3D's
+guest slot. (From H2 until then they showed a PLACEHOLDER of R3D's own:
+WREN and MAGPIE the FIGHTER, PILGRIM and ATLAS the GUNSHIP, LANTERN the
+RAIDER.) No class colour
 is baked anywhere (colours will be per faction). A class row holds its preset stat fields
 (19.2's names), its two mounts (`rrsim.W`), `dmg_bonus` (/256), `mass`
 (t), its hold `mask` (19.4) and its `unlock` cost in CROWNS. The table is
 REGULUS-SHIPS-PLAN 3.2's; `rrship.py table` prints it derived.
 
 **Models.** CORSAIR, MASTIFF and KITE fly R3D's own fighter, gunship and
-raider. WREN, PILGRIM and ATLAS have their own hulls
-(`apps/regulus/models/ships/`, REGULUS-SHIPS-ART 1), not yet wired: their
-`model` is 0FFh (`rrship.MDL_UNWIRED`) until the wave that gives them
-prop ids (H5). **A player's own model is never drawn in the cockpit
+raider. WREN, PILGRIM, ATLAS, LANTERN and MAGPIE fly their own hulls
+(`apps/regulus/models/ships/`, REGULUS-SHIPS-ART 1), PROPS ids 30-34
+since `RR_SIMVER` 26 (11.6.1). **A player's own model is never drawn in the cockpit
 view**: the view is first person, and the player's hull appears only on
 the title, on ship select (R3D's guest slot, one object, one load a class
 change) and as the inventory's OUTLINE (polygons, 19.14 - no R3D). So in
@@ -12187,8 +12231,9 @@ beside a prop station or gate (a guard, traffic) is the case that needs
 the slot lifted first. Lifting it costs a **second guest slot** (about 1KB
 of R3D bss and 150 bytes of code in each of its four builds: recommended)
 or moving the hulls into R3D's own models (about 560 bytes each in all
-four builds, past 39KB for R3DK). This phase spawns only today's three,
-which are R3D's own.
+four builds, past 39KB for R3DK). *As built (`RR_SIMVER` 26):* the slot
+is still one - the three new enemies are spawned only by interceptions,
+in open space (11.6.1).
 
 **The PILOT** (`RR_SIMVER` 24, 12.8.1, 13.5.2): beside the row's ship,
 profile and faction and the node's tier, the spawn record carries who flies
@@ -12196,6 +12241,66 @@ it - `rrnav.pilot_for(faction, tier)`, a table by faction banded by tier
 (one row today: KRAG), chosen without a draw. The pilot is a property of the
 spawned enemy, not of its class or profile: two gunships may have two
 pilots, and adding a pilot changes no tick.
+
+### 19.9.1 The new enemies, the promotion, the civil rows (`RR_SIMVER` 26)
+
+**The table** (`rrsim.SHIP_NAMES`, the spawn record's ship byte; FLT's
+`fs_eship0..10`, SHL's copy for its bars): rows 0-2 today's fighter,
+gunship, raider; **3 CUTTER, 4 PICKET, 5 FRIGATE**, the enemies on the
+art's three enemy hulls (`rrsim.ENEMY_N` 6: SETUP's ENEMY row offers the
+six, `FS_NENEMY`); then **6-10 the CIVIL rows** - `wren`, `pilgrim`,
+`atlas`, `lantern`, `magpie` on the player classes' hulls (`rrsim._civil`:
+a trader's beam, the raider's AI profile, which flees below half hull).
+No table spawns a civil row yet (REGULUS-SHIPS-PLAN has no trader NPC); a
+spawn record CAN name one, and a Skirmish's FLT flies it if poked. KITE,
+CORSAIR and MASTIFF's hulls are rows 2, 0 and 1. Tier 0 numbers (the tier
+rule scales them like every row):
+
+| row | hull | speed | accel | turn (duty) | shield | hull | armour | mounts | flares | hit r | AI profile |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 fighter | R3D 0 | 3100 | 48 | `EE` 128 | 200 | 160 | 0 | beam 5 / missile x2 | 2 | 20 | 0 |
+| 1 gunship | R3D 1 | 2000 | 24 | `B6` 107 | 260 | 260 | 0 | bolt 19 / missile x2 | 3 | 30 | 1 |
+| 2 raider | R3D 2 | 3600 | 60 | `B6` 107 | 150 | 130 | 0 | beam 5 / bolt 16 | 3 | 18 | 2 |
+| **3 cutter** | 35 | 3400 | 56 | `EE` 128 | 180 | 170 | 16 | beam 6 / missile x2 | 3 | 20 | 0 |
+| **4 picket** | 36 | 3800 | 64 | `FF` 171 | 240 | 110 | 24 | beam 4 / bolt 14 | 1 | 16 | 0 |
+| **5 frigate** | 37 | 1800 | 20 | `92` 64 | 340 | 340 | 40 | bolt 22 / missile x3 | 4 | 32 | 1 |
+
+The mounts are the game's three weapons in one small table
+(`rrsim.EWEAPON`), so a weapon table can replace it in one edit. At tier 7
+a frigate is hull and shield 637, armour 96 and a 31-point bolt.
+
+**The promotion** (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
+and `fs_eup`): an encounter row still names fighter, gunship or raider;
+when the spawn is TAKEN, the record's faction and tier promote it - no
+draw, so an interception's three draws and every recording below the
+thresholds are what they were:
+
+| faction | row | from tier | becomes |
+|---|---|---|---|
+| PIRATES (3) | fighter | 2 | CUTTER |
+| LANE GUARD (4) | fighter | 2 | PICKET |
+| LANE GUARD (4) | gunship | 3 | FRIGATE |
+
+KESTREL (tier 0) and SETUP's SYS (tier 1) spawn exactly what they did; a
+Skirmish's record has faction 0. FLT's table is `FUP_NFAC` (5) x 3 rows
+of (db from tier, db class), 30 bytes, and the code 38 bytes. The AI
+PROFILE stays the encounter row's.
+
+**The kill's field and loot** (12.10) are read by the dead ship's
+**profile** byte (`FSS_profile`), not its model: rows 0-2's model and
+profile are equal, so nothing flown before moves, and a hull of the PROPS
+reads its own kind's.
+
+**What changed in recordings:** `RR_SIMVER` 26 rewrote every
+`tests/regulus/*.rrc` header; the bodies of `wren-fighter-s6`,
+`lantern-raider-s8` and `magpie-gunship-s5` changed (the player's block
+carries its class's new `model` byte, so every checkpoint does), the
+other seven only in their version byte.
+
+**Measured** (MartyPC, `rrbench run` with `RRBENEMY` the row and
+`RRBRANGE` the sweep's centre - 650 hu near, 3,000 mid, 10,000 far - area
+0, 48 frames, the model swaying round the crosshair and turning,
+2026-12-07): the table is being taken (this commit's follow-up).
 
 ### 19.10 The pod
 

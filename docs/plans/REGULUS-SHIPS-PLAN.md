@@ -4,7 +4,10 @@
 8). Wave H0 (contracts and host references) is built; Wave H2 (the ships in
 the guest's simulation, `RR_SIMVER` 23, `RR_ABI` 38) is built - EIGHT
 classes now, LANTERN and MAGPIE in (the owner), and a reserved armour
-PIERCE in the weapon record.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
+PIERCE in the weapon record. The eight hulls are WIRED (`RR_SIMVER` 26,
+`RR_ABI` 47, SPEC 11.6.1 and 19.9.1): PROPS ids 30-37, the five classes
+fly their own, and CUTTER, PICKET and FRIGATE are enemies promoted from
+an encounter's fighter and gunship by faction and tier.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
 H0 moves the reference to `RR_SIMVER` 22 (section 6). The whole-game plan is
 [REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The contract
 is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`; **this phase's
@@ -336,8 +339,12 @@ Nothing here is ticked.
   STATION screen; LAUNCH puts the ship 1 km from the station, facing away,
   at half speed (`rrnav.launch`), RECORDED (`EVT_LAUNCH`). Docking by the
   offer opens the station screen too. Closes *Owed*'s "the dock's launch".
-- [ ] **H-S27 The hulls and the six outlines.** Authored and proved, not
-  wired (REGULUS-SHIPS-ART, merged 2026-12-07): WREN, PILGRIM and ATLAS get
+- [ ] **H-S27 The hulls and the six outlines.** Authored and proved
+  (REGULUS-SHIPS-ART, merged 2026-12-07); **the hulls WIRED** (2026-12-07,
+  `RR_SIMVER` 26, `RR_ABI` 47: PROPS ids 30-37, SPEC 11.6.1; the classes'
+  `model` bytes; the three enemy hulls as enemy rows 3-5, SPEC 19.9.1;
+  per-model frame costs measured on MartyPC, three adapters). Left: STN's
+  outline table (H4). WREN, PILGRIM and ATLAS get
   their own hulls (`apps/regulus/models/ships/`), plus three enemy hulls;
   LANTERN and MAGPIE were finished from sketches into flyable hulls with
   masks (4 and 12 cells) in a second pass (REGULUS-SHIPS-ART 1.1). Each class's mask is `rrship.CLASSES`', equal to
@@ -359,14 +366,14 @@ Nothing here is ticked.
 | **MASTIFF** - gunship | `gunship` (R3D's own, 1) | "Heavy hard hitting weapons (boost to all dmg output). Slow, turns slow. Heavy armor. Low cargo." |
 | **PILGRIM** - cargo runner | `pilgrim` (new hull, REGULUS-SHIPS-ART) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
 | **ATLAS** - freighter | `atlas` (new hull, REGULUS-SHIPS-ART) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
-| **LANTERN** - sensor scout (H2) | `lantern` (new hull, unwired; the RAIDER meanwhile) | "sounds like an avoidance Kite, but could work" |
-| **MAGPIE** - salvager (H2) | `magpie` (new hull, unwired; the FIGHTER meanwhile) | "Magpie salvages more." |
+| **LANTERN** - sensor scout (H2) | `lantern` (new hull, wired: PROPS 33) | "sounds like an avoidance Kite, but could work" |
+| **MAGPIE** - salvager (H2) | `magpie` (new hull, wired: PROPS 34) | "Magpie salvages more." |
 
 **Added in Wave H2** (the owner: "You can also add the other two ships to
 this pass, please; no reason not to have all we plan to in"): LANTERN and
 MAGPIE are classes 6 and 7, proposed below in the same style; WREN and
-MAGPIE show R3D's fighter, PILGRIM and ATLAS its gunship, LANTERN its
-raider until their hulls are wired (H5).
+MAGPIE showed R3D's fighter, PILGRIM and ATLAS its gunship, LANTERN its
+raider until their hulls were wired (`RR_SIMVER` 26: PROPS 30-34).
 
 ### 3.2 The stat table (FINAL for H0, every number proposed for balance)
 
@@ -530,6 +537,12 @@ varying stats, increasing as they go through the galaxy."* So:
   or moving enemy models into R3D's own (about 560 bytes each in all four
   builds, which takes R3DK past 39KB and so plans R3D's split first). This
   phase only records the choice; the first non-R3D enemy model makes it.
+  *As built (`RR_SIMVER` 26, SPEC 19.9.1):* CUTTER, PICKET and FRIGATE are
+  enemy rows 3-5 on the art's hulls, promoted at the spawn from an
+  encounter row's fighter (pirates, lane guard: tier 2) and lane-guard
+  gunship (tier 3) - no draw - and spawned only by interceptions, in open
+  space, so the ONE slot still holds (SPEC 11.6.1). The props `corvette`,
+  `freighter` and `lancer` are not enemy rows yet.
 
 ### 3.6 Two classes for later: LANTERN and MAGPIE
 

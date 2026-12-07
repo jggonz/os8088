@@ -93,20 +93,21 @@ def _msl(ammo):
     return dict(S.MISSILE, ammo=ammo)
 
 
-MDL_UNWIRED = 0xFF      # WREN, PILGRIM, ATLAS: their hulls are authored
-                        # (apps/regulus/models/ships/, REGULUS-SHIPS-ART 1)
-                        # and get prop ids when a wave wires them (H5)
-# AS BUILT (Wave H2): until then the three fly a PLACEHOLDER of R3D's own -
-# the model is drawn only on the title and SETUP (a player's hull never is in
-# the cockpit, REGULUS-SPEC 19.1), and an id R3D has not got would draw
-# nothing there. WREN shows the FIGHTER, PILGRIM and ATLAS the GUNSHIP.
-MDL_PLACEHOLDER = {'WREN': S.SHIPS['fighter']['model'], 'PILGRIM': S.SHIPS['gunship']['model'],
-                   'ATLAS': S.SHIPS['gunship']['model'], 'LANTERN': S.SHIPS['raider']['model'],
-                   'MAGPIE': S.SHIPS['fighter']['model']}
+MDL_UNWIRED = 0xFF      # (no class flies it since RR_SIMVER 26: kept as the
+                        # byte a reader takes for "no model")
+# THE HULLS (RR_SIMVER 26, RR_ABI 47; REGULUS-SPEC 11.6.1): WREN, PILGRIM,
+# ATLAS, LANTERN and MAGPIE fly their own hulls, PROPS ids 30-34
+# (rrmodel.PROP_IDS: apps/regulus/models/ships/) - drawn on SETUP from R3D's
+# guest slot and never in the cockpit (a player's hull is not drawn in its
+# own view, REGULUS-SPEC 19.1). KITE, CORSAIR and MASTIFF keep R3D's own
+# raider, fighter and gunship. (Until RR_SIMVER 26 the five showed a
+# placeholder of R3D's own, Wave H2.)
+MDL_HULL = {'WREN': 30, 'PILGRIM': 31, 'ATLAS': 32, 'LANTERN': 33, 'MAGPIE': 34}
+MDL_PLACEHOLDER = MDL_HULL      # (the old name)
 # LANTERN and MAGPIE (the owner, 2026-12-07: "no reason not to have all we
 # plan to in"): finished hulls (models/ships/lantern.rrm, magpie.rrm, the
 # art pass of 9a7917691), their holds the art's proved masks (2 x 2, 4 x 3)
-# - not yet wired as models (H5), so a placeholder above
+# - wired as models since RR_SIMVER 26 (MDL_HULL above)
 SENSOR_STD = 0          # `sensor`: the scout's reach - 0 today's map; 1 a
                         # lane's danger seen before the jump, 2 also scans two
                         # lanes out on the galaxy map. CONSUMED by the map's
@@ -115,7 +116,7 @@ SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
                         # +50%). CONSUMED when salvage into SCRAP is built
 
 CLASSES = [
-    dict(name='WREN', role='STARTER', model=MDL_PLACEHOLDER['WREN'],
+    dict(name='WREN', role='STARTER', model=MDL_HULL['WREN'],
          speed_max=2700, rev_max=700, accel=36, turn_k=4, turn_rate=140,
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
@@ -139,13 +140,13 @@ CLASSES = [
          energy_max=600, hit_radius=30, bump=80,
          w=[_bolt(18, 24, 20, 40, 32, 150, 5), _msl(4)], dmg_bonus=64, flares=4,
          drive=145, mass=90, mask=0x00000707, unlock=600),
-    dict(name='PILGRIM', role='RUNNER', model=MDL_PLACEHOLDER['PILGRIM'],
+    dict(name='PILGRIM', role='RUNNER', model=MDL_HULL['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          w=[_beam(2, 14, 9, 20, 14), _bolt(12, 36, 24, 36, 36, 120, 5)], dmg_bonus=0,
          flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
-    dict(name='ATLAS', role='HAULER', model=MDL_PLACEHOLDER['ATLAS'],
+    dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
@@ -154,7 +155,7 @@ CLASSES = [
     # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
-    dict(name='LANTERN', role='SCOUT', model=MDL_PLACEHOLDER['LANTERN'],
+    dict(name='LANTERN', role='SCOUT', model=MDL_HULL['LANTERN'],
          speed_max=3800, rev_max=900, accel=60, turn_k=3, turn_rate=144,
          shield_max=100, shield_delay=90, hull_max=90, armour=13, plant=5,
          energy_max=380, hit_radius=18, bump=72,
@@ -162,7 +163,7 @@ CLASSES = [
          flares=8, drive=70, mass=30, mask=0x00000303, unlock=450, sensor=2),
     # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
     # hold, the best salvage yield (when salvage is built)
-    dict(name='MAGPIE', role='SALVAGER', model=MDL_PLACEHOLDER['MAGPIE'],
+    dict(name='MAGPIE', role='SALVAGER', model=MDL_HULL['MAGPIE'],
          speed_max=2900, rev_max=750, accel=40, turn_k=4, turn_rate=150,
          shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
          energy_max=420, hit_radius=24, bump=80,
@@ -266,8 +267,10 @@ BG_N = len(BACKGROUNDS)
 # THE ENEMY TABLE AND THE TIER RULE (REGULUS-SPEC 19.9)
 # ---------------------------------------------------------------------------
 
-ENEMIES = ['fighter', 'gunship', 'raider']      # rrsim.ENEMY_SHIPS' rows, in
-                        # RRSN_ENEMY order; more rows come with their models
+ENEMIES = S.SHIP_NAMES[:S.ENEMY_N]     # rrsim.ENEMY_SHIPS' enemy rows, in
+                        # RRSN_ENEMY order: today's three, then (RR_SIMVER 26)
+                        # CUTTER, PICKET and FRIGATE on their own hulls; the
+                        # civil rows after them are rrsim's, not enemies
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
@@ -1475,7 +1478,8 @@ def selfcheck():
     for e in range(len(ENEMIES)):
         check(enemy_stat(e, 0)['hull_max'] == S.ENEMY_SHIPS[ENEMIES[e]]['hull_max']
               and [w['dmg'] for w in enemy_stat(e, 0)['w']] == [w['dmg'] for w in S.ENEMY_SHIPS[ENEMIES[e]]['w']]
-              and enemy_stat(e, 0)['armour'] == 0, 'enemy %d at tier 0' % e)
+              and enemy_stat(e, 0)['armour'] == S.ENEMY_SHIPS[ENEMIES[e]].get('armour', 0),
+              'enemy %d at tier 0' % e)
         hs = [enemy_stat(e, t)['hull_max'] for t in range(TIER_MAX + 1)]
         check(hs == sorted(hs) and hs[-1] == hs[0] + (hs[0] * 7 >> 3), 'enemy %d hull by tier %r' % (e, hs))
     # 8. NEW RUN and the slot file: round trips in every position

@@ -5,7 +5,10 @@ A MEASUREMENT, not a suite row: MartyPC's cycle counter at every stage
 boundary of a deterministic, host-stepped fight. Minutes a run.
 
     python3 tools/rrbench.py snap TAG              # freeze build/ into a snapshot
-    python3 tools/rrbench.py run MACHINE TAG AREA [FRAMES]   # one run (RRROOT=snapshot)
+    python3 tools/rrbench.py run MACHINE TAG AREA [FRAMES]   # one run (RRROOT=snapshot;
+                                                    # RRBENEMY=row of rrsim.SHIP_NAMES,
+                                                    # default 1 the gunship;
+                                                    # RRBRANGE=hu, default 650)
     python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7] [-o il=1,dust=1]
     python3 tools/rrbench.py report TAG-h-a0 ...   # per stage, mean / worst 10%
     python3 tools/rrbench.py summary TAG [TAG2...] [-a 0,6,7]   # the 6.5 tables
@@ -178,9 +181,12 @@ def frame_input(S, f):
 
 
 def enemy_pose(f):
-    """(P ints x, y up, z; X, Y, Z sim-frame basis), half-metres / s2.14."""
+    """(P ints x, y up, z; X, Y, Z sim-frame basis), half-metres / s2.14.
+    RRBRANGE (hu, default 650) moves the sweep's centre - the near, mid and
+    far levels of one model (the per-model costs, REGULUS-SPEC 11.6.1)."""
     import rrrender as R
-    r = 650 + 150 * math.sin(f / 23.0)
+    c = int(os.environ.get("RRBRANGE", "650"))
+    r = c + c * 150 // 650 * math.sin(f / 23.0)
     x = r * 0.10 * math.sin(f / 17.0)
     y = r * 0.07 * math.cos(f / 13.0)
     z = math.sqrt(r * r - x * x - y * y)
@@ -366,7 +372,9 @@ def run(machine, tag, area, nfr=240):
         p.command(K["RRMB_HOST"], 1)
         p.command("mode", K["RRMO_FLIGHT"])
         m.write(m.lin(state, K["RRST_SCEN"]),
-                struct.pack("<BBHBB", S.player_class("CORSAIR"), 1, 7, K["RRSNF_SET"], area))
+                struct.pack("<BBHBB", S.player_class("CORSAIR"),
+                            int(os.environ.get("RRBENEMY", "1")),   # (the enemy's
+                            7, K["RRSNF_SET"], area))               # row: 11.6.1)
         r = p.command("load", K["RRM_FLT"])
         assert r[0] == 0, r
         b = p.block()

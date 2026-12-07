@@ -791,18 +791,35 @@ def model_bytes(m):
 PROP_FIRST = 16
 PROP_IDS = {16: "rock1", 17: "lanegate", 18: "beacon", 19: "rock2", 20: "rock3",
             21: "wreck", 22: "hub", 23: "spindle", 24: "refinery", 25: "bastion",
-            26: "freighter", 27: "lancer", 28: "corvette", 29: "pod"}
+            26: "freighter", 27: "lancer", 28: "corvette", 29: "pod",
+            # THE SHIPS (REGULUS-SPEC 11.6.1, RR_ABI 47): the hulls of
+            # apps/regulus/models/ships/ (REGULUS-SHIPS-ART), ids 30 up -
+            # the player classes' own hulls, then the three enemy-only ones
+            30: "wren", 31: "pilgrim", 32: "atlas", 33: "lantern", 34: "magpie",
+            35: "cutter", 36: "picket", 37: "frigate"}
+SHIP_FIRST = 30         # ...from here the files are models/ships/'s, not props/'s
 PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
 PROP_GUEST = 1024       # R3D's guest slot (RRP_GUEST): a blob's bytes at most
 PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
 PROP_ROW = 8            # dw offset, dw length, db class, db radius, dw bump
 PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps",
                         "regulus", "models", "props")
+SHIP_DIR = os.path.join(os.path.dirname(PROP_DIR), "ships")
 assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
 
 
+def prop_path(name):
+    """A prop's source: models/ships/ for a ship hull (SHIP_FIRST up), else
+    models/props/."""
+    ships = [PROP_IDS[i] for i in PROP_IDS if i >= SHIP_FIRST]
+    return os.path.join(SHIP_DIR if name in ships else PROP_DIR, name + ".rrm")
+
+
 def prop_class(path):
-    """A prop's catalogue line, '# prop: CLASS KIND STYLE | role' -> CLASS."""
+    """A prop's catalogue line, '# prop: CLASS KIND STYLE | role' -> CLASS;
+    a hull of models/ships/ (its '# ship:' line) is a SHIP."""
+    if os.path.dirname(os.path.abspath(path)) == os.path.abspath(SHIP_DIR):
+        return "ship"
     for line in open(path):
         if line.startswith("# prop:"):
             c = line[7:].split()[0]
@@ -827,14 +844,16 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
         import rrsim
         bumps = rrsim.MODEL_BUMP
     found = sorted(fn[:-4] for fn in os.listdir(prop_dir) if fn.endswith(".rrm"))
-    if found != sorted(PROP_IDS.values()):
+    want = sorted(PROP_IDS[i] for i in PROP_IDS if i < SHIP_FIRST)
+    if found != want:
         raise ModelError("props: %s holds %s, PROP_IDS names %s"
-                         % (prop_dir, found, sorted(PROP_IDS.values())))
+                         % (prop_dir, found, want))
     ids = sorted(PROP_IDS)
     rows, blobs, info = [], [], []
     off = PROP_HDR + PROP_ROW * len(ids)
     for i in ids:
-        path = os.path.join(prop_dir, PROP_IDS[i] + ".rrm")
+        path = os.path.join(prop_dir, PROP_IDS[i] + ".rrm") if i < SHIP_FIRST \
+            else prop_path(PROP_IDS[i])
         m = compile_file(path)
         b = model_bytes(m)
         if len(b) > PROP_GUEST:
@@ -1040,7 +1059,7 @@ auto hull
         for k, (i, name, c, rad, bump, ln, off) in enumerate(info):
             o, l2, c2, r2, b2 = struct.unpack_from("<HHBBH", part, PROP_HDR + PROP_ROW * k)
             assert (o, l2, PROP_CLASSES[c2], r2) == (off, ln, c, rad), name
-            assert part[o:o + l2] == model_bytes(compile_file(os.path.join(PROP_DIR, name + ".rrm")))
+            assert part[o:o + l2] == model_bytes(compile_file(prop_path(name)))
         import shutil
         import tempfile
         with tempfile.TemporaryDirectory() as td:       # red arm: an extra file

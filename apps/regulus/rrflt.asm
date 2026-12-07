@@ -1962,10 +1962,10 @@ fl_field:
     mov si, di
     jmp short .o
 .got:
-    mov bl, [FS_estat + FSS_model]
-    cmp bl, FS_NSHIP
-    jb .m
-    mov bl, 0
+    mov bl, [FS_estat + FSS_profile] ; (RR_SIMVER 26: the field and its
+    cmp bl, FS_NPROF                ; loot by the dead ship's PROFILE byte,
+    jb .m                           ; so a hull of the PROPS reads its own
+    mov bl, 0                       ; kind's - the model was, 0..2)
 .m:
     xor bh, bh
     mov byte [si + FST_tkind], FTK_FIELD
@@ -3109,6 +3109,24 @@ fl_tspawn:
     mov byte [FSIM_NAV + FSIM_SPAWN], 0
     cld
     mov al, [FSIM_NAV + FSIM_SPAWN + 1]
+    cmp al, 3                       ; THE CLASS (RR_SIMVER 26, rrsim
+    jae .c                          ; enemy_class): a row's fighter, gunship
+    mov ah, [FSIM_NAV + FSIM_SPAWN + 3] ; or raider PROMOTED by its faction
+    mov bl, ah                      ; and the node's tier - fs_eup's (from
+    and bx, (1 << FSPAWN_TSH) - 1   ; tier, class) at faction x 3 + ship;
+    cmp bl, FUP_NFAC                ; no draw
+    jae .c
+    mov dl, bl
+    shl bl, 1
+    add bl, dl
+    add bl, al
+    shl bx, 1
+    mov cl, FSPAWN_TSH
+    shr ah, cl
+    cmp ah, [es:fs_eup + bx]
+    jb .c
+    mov al, [es:fs_eup + bx + 1]
+.c:
     cmp al, FS_NSHIP
     jb .s
     xor al, al

@@ -216,10 +216,20 @@ def main():
     order = [k for k, _ in sorted(rrmdl.items(), key=lambda kv: kv[1])]
     eq(sorted(order), names, "RRMDL_* names exactly the shipped .rrm files")
     import rrsim
-    eq(list(rrsim.SHIP_NAMES), order[:len(rrsim.SHIP_NAMES)],
-       "rrsim's SHIP_NAMES are the first RRMDL_* models, in order",
-       "FLT publishes the enemy's ship index as its model (REGULUS-SPEC "
-       "12.4): a reordering flies the wrong hull")
+    eq(list(rrsim.HOST_SHIPS), order[:len(rrsim.HOST_SHIPS)],
+       "rrsim's first three SHIP_NAMES are the first RRMDL_* models, in order",
+       "FLT publishes the enemy's preset's model (REGULUS-SPEC 12.4): a "
+       "reordering flies the wrong hull")
+    # (RR_SIMVER 26) every later enemy-table row flies the PROPS hull of
+    # its own name, and every player class with a hull of its own its own
+    for nm in rrsim.SHIP_NAMES[len(rrsim.HOST_SHIPS):]:
+        eq(rrmodel.PROP_IDS.get(rrsim.ENEMY_SHIPS[nm]["model"]), nm,
+           "the enemy table's %s flies its own hull" % nm, "REGULUS-SPEC 19.9")
+    import rrship
+    for c in rrship.CLASSES:
+        if c["name"].lower() in rrmodel.PROP_IDS.values():
+            eq(rrmodel.PROP_IDS.get(c["model"]), c["name"].lower(),
+               "the class %s flies its own hull" % c["name"], "REGULUS-SPEC 19.1")
     import os88build
     t = os88build.tree(targets=("regulus.o88",))
     built = open(os.path.join(t.dir, "rrgen", "rrmodels.inc")).read()
@@ -234,12 +244,16 @@ def main():
     # --- THE PROPS (REGULUS-SPEC 11.6) --------------------------------------
     pdir = rrmodel.PROP_DIR
     pnames = sorted(f[:-4] for f in os.listdir(pdir) if f.endswith(".rrm"))
-    eq(pnames, sorted(rrmodel.PROP_IDS.values()),
-       "models/props/ holds exactly rrmodel.PROP_IDS's props",
+    snames = sorted(f[:-4] for f in os.listdir(rrmodel.SHIP_DIR) if f.endswith(".rrm"))
+    eq(sorted(pnames + snames), sorted(rrmodel.PROP_IDS.values()),
+       "models/props/ and models/ships/ hold exactly rrmodel.PROP_IDS's props",
        "a prop with no id ships nowhere; an id with no file is a hole")
+    eq(sorted(snames), sorted(rrmodel.PROP_IDS[i] for i in rrmodel.PROP_IDS
+                              if i >= rrmodel.SHIP_FIRST),
+       "the ship hulls are the ids from SHIP_FIRST", "REGULUS-SPEC 11.6.1")
     props = {}
-    for n in pnames:
-        props[n] = rrmodel.compile_file(os.path.join(pdir, n + ".rrm"))
+    for n in pnames + snames:
+        props[n] = rrmodel.compile_file(rrmodel.prop_path(n))
         for L in props[n]["levels"]:
             for pr in audit_level("%s %s" % (n, L["name"]), L):
                 check(False, pr, "REGULUS-SPEC 11.6: a prop is a model like any")
@@ -279,7 +293,7 @@ def main():
                 continue
             if b[off:off + ln] != rrmodel.model_bytes(props[name]):
                 bad.append("%s: the blob is not the model's bytes" % name)
-            want_c = rrmodel.prop_class(os.path.join(pdir, name + ".rrm"))
+            want_c = rrmodel.prop_class(rrmodel.prop_path(name))
             if rrmodel.PROP_CLASSES[cl] != want_c or rad != props[name]["radius"]:
                 bad.append("%s: class %s radius %d, want %s %d"
                            % (name, rrmodel.PROP_CLASSES[cl], rad, want_c, props[name]["radius"]))
@@ -292,6 +306,9 @@ def main():
             rows.append((name, off, ln))
         return bad, rows
 
+    eq((K["RRP_SHIP0"], K["RRP_NSHIP"]), (rrmodel.SHIP_FIRST, len(snames)),
+       "rrabi.inc's RRP_SHIP0 and RRP_NSHIP are rrmodel's ship hulls",
+       "VID names a target by them (REGULUS-SPEC 11.6.1)")
     part, _ = rrmodel.props_part()
     bad, rows = read_props(part)
     for pr in bad:

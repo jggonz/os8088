@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 43          ; the spine refuses a module built with another
+RR_ABI          equ 47          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -148,6 +148,13 @@ RR_ABI          equ 43          ; the spine refuses a module built with another
                                 ; RRST_SETUPS setups, RRLN_SETUPS, the spawn
                                 ; record's pilot (FS_epilot, FSIM_* generated:
                                 ; RR_SIMVER 24), RRPL_*
+                                ; (44-46: reserved by parallel waves)
+                                ; 47: THE SHIP HULLS (REGULUS-SPEC 11.6.1,
+                                ; 19.9): prop ids 30-37 in the PROPS part,
+                                ; RRP_KB 15, RRP_OFF 17408 (the TEXT 7KB:
+                                ; RR_TEXT_MAX, NVP_SAVE 7168) and
+                                ; RR_MODELS_KB 37, RRP_SHIP0, the enemy
+                                ; table's new rows (RR_SIMVER 26)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -227,7 +234,7 @@ RR_NSEG         equ 5
 RR_STATE_KB     equ 10          ; INTERIOR RESERVED: defined with the
 RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
-RR_MODELS_KB    equ 33          ; nothing may assume a byte of them. (SCENE
+RR_MODELS_KB    equ 37          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -590,8 +597,11 @@ RRMDL_COUNT     equ 4
 ; grew 16 -> 28KB for it). R3D copies the blob a packet names into its GUEST
 ; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
 RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
-RRP_OFF         equ 16384       ; MODELS: the part's first byte
-RRP_KB          equ 12          ; ...its room to MODELS' end, the loader's
+RRP_SHIP0       equ 30          ; (RR_ABI 47) the SHIP HULLS' first id
+RRP_NSHIP       equ 8           ; ...wren pilgrim atlas lantern magpie cutter
+                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1)
+RRP_OFF         equ 17408       ; (16384 until RR_ABI 47) MODELS: the part's first byte
+RRP_KB          equ 15          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the

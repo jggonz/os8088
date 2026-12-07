@@ -1,7 +1,10 @@
 # Regulus Run ship art: the flyable hulls, the enemy hulls and the hold outlines
 
-Status: **models authored and proved; NOTHING WIRED** (2026-12-07, wave
-H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S25). The
+Status: **models authored and proved, and WIRED** (authored 2026-12-07,
+wave H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S25;
+wired the same day, `RR_ABI` 47 / `RR_SIMVER` 26: PROPS ids 30-37 in
+`rrmodel.PROP_IDS`, REGULUS-SPEC 11.6.1 and 19.9.1 - the rest of this
+paragraph is how it stood before). The
 `.rrm` sources are in `apps/regulus/models/ships/`. No model id, no PROPS row, no part,
 no table names them yet: the wiring is another wave's. They are outside
 `models/` (which `t_regulus_model` holds equal to `RRMDL_*`) and outside

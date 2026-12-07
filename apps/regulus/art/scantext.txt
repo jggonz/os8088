@@ -150,6 +150,44 @@ threat    MODERATE
 desc      THE FASTEST HULL IN THE LANES AND THE THINNEST. IT RUNS WHEN
 desc      IT IS HURT.
 
+ship CUTTER
+class     CUTTER, MEDIUM
+faction   PIRATES
+pilot     UNKNOWN
+hull      170
+shield    180
+weapons   BEAM, 2 MISSILES, 3 FLARES
+speed     295 M/S
+threat    HIGH
+desc      A LOW DART UNDER A RED FIN: THE FIGHTER'S BIG SISTER, FASTER
+desc      AND ARMOURED. IT HUNTS THE DEEPER LANES. DO NOT LET IT SIT ON
+desc      YOUR TAIL.
+
+ship PICKET
+class     PICKET, DRONE
+faction   LANE GUARD
+pilot     NONE: AUTOMATED
+hull      110
+shield    240
+weapons   BEAM, BOLT GUN, 1 FLARE
+speed     330 M/S
+threat    HIGH
+desc      THREE VANES AND A RED EYE. IT TURNS FASTER THAN ANYTHING
+desc      CREWED; ITS SHIELD IS THICK, ITS HULL IS NOT. WEAR THE SHIELD
+desc      DOWN, THEN HIT IT HARD.
+
+ship FRIGATE
+class     FRIGATE, HEAVY
+faction   LANE GUARD
+pilot     UNKNOWN
+hull      340
+shield    340
+weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+speed     155 M/S
+threat    SEVERE
+desc      THE LANE GUARD'S PATROL FRIGATE: A LONG SPINE, SWEPT WINGS
+desc      AND THE THICKEST ARMOUR FLYING. OUTRUN IT IF YOU CAN.
+
 comm KRAG_HAIL
 pilot     KRAG
 from      KRAG, ASH REAVERS

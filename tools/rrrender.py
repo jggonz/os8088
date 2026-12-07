@@ -115,8 +115,9 @@ def model(name_or_model):
         name_or_model = model_name(name_or_model)
     if name_or_model not in _models:
         d = MODEL_DIR if name_or_model in MODEL_IDS or name_or_model not in \
-            RM.PROP_IDS.values() else RM.PROP_DIR
-        _models[name_or_model] = RM.compile_file(os.path.join(d, name_or_model + ".rrm"))
+            RM.PROP_IDS.values() else None
+        _models[name_or_model] = RM.compile_file(
+            os.path.join(d, name_or_model + ".rrm") if d else RM.prop_path(name_or_model))
     return _models[name_or_model]
 
 
@@ -2425,7 +2426,7 @@ def selfcheck():
                 for L in m["levels"]:
                     d16 = 2 * ((L["radius"] * Pm) >> 6) + 16
                     if ship not in SHEET_SHIPS and RM.prop_class(
-                            os.path.join(RM.PROP_DIR, ship + ".rrm")) != "ship":
+                            RM.prop_path(ship)) != "ship":
                         d16 += (d16 >> 5) * bigg[g["fmt"]]  # (a SHIP-class prop is
                         # never a local object: the lancer, radius 22, grown on
                         # Hercules would pass DX16_MAX - it may not become one)
@@ -2508,7 +2509,7 @@ def selfcheck():
         u = unpack_scene(pack_scene(ship_scene(i, 900, SHEET_POSES[1], 0)))[0]
         assert u["objects"][0]["model"] == nm
     assert model_name(16 + len(RM.PROP_IDS)) is None and model_name(4) is None
-    assert unpack_scene(pack_scene(ship_scene(30, 900, SHEET_POSES[1])))[0]["objects"] == [None]
+    assert unpack_scene(pack_scene(ship_scene(16 + len(RM.PROP_IDS), 900, SHEET_POSES[1])))[0]["objects"] == [None]
     sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
     sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))
     sc["backdrop"] = {"kind": "planet", "dir": [100, -200, 16000], "radius": 600, "mat": 2,

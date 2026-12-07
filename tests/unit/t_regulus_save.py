@@ -669,8 +669,8 @@ def flt_ship(img, S):
     r = random.Random(7)
     full = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
     bad, n = [], 0
-    for cls in range(len(RS.SHIP_NAMES)):
-        fresh = RS.pack(RS.new_system(RS.SHIP_NAMES[cls]))
+    for cls in range(len(RS.HOST_SHIPS)):
+        fresh = RS.pack(RS.new_system(RS.HOST_SHIPS[cls]))
         for k in range(40):
             rec = bytearray(16)
             rec[0] = 1 if k % 7 else r.choice([0, 2])

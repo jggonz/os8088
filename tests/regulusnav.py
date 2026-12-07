@@ -350,7 +350,7 @@ def session(s, tag, shot):
     if not st.flags & S.SF_ENEMY or s.nv().here != 0xFF:
         raise Fail("no interception on the way to SHOALS (flags %02X)" % st.flags)
     say(tag, "INTERCEPTED (seed %04X): a %s %d hu out"
-        % (seed, S.SHIP_NAMES[st.estat.model], st.range))
+        % (seed, next((n for n, d in S.ENEMY_SHIPS.items() if d['model'] == st.estat.model), st.estat.model), st.range))
     s.until(lambda: s.nv().mode == N.NM_AREA, 0, 40, "the drop-out", 2)
     s.packet("the fight")
     shot("5-intercepted")
