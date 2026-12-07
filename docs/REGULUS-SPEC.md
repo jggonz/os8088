@@ -12146,7 +12146,13 @@ G, and now P, I, H - all listed for the keyboard rework.
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
   1 HOLD, 2 STATION, 3 TUTOR, 4 STORY), `RRSL_POD` (18), `RRSL_PICK` (19):
-  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *As built (H2):* all six
+  `RRSL_SIZE` 14 -> 20 (`RR_ABI`, H2 and H4). *Then `RRSL_SVC` (20, `RR_ABI`
+  44, `RRSL_SIZE` 21): the services the station STN opens on does NOT
+  offer, a bit each - `RRSS_REPAIR` 1, `RRSS_REARM` 2, `RRSS_REFUEL` 4; 0
+  is every one, today's. The owner: repair, rearm and refuel are a
+  STATION's only, never flight's, and stations will offer varying sets; a
+  station record of a later wave writes it, STN greys the entry with the
+  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *As built (H2):* all six
   offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
   `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
   The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,

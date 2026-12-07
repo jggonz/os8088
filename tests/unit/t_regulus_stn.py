@@ -211,6 +211,8 @@ def line_attrs(ln):
     """rrship's panel line -> the attributes STN gives its cells."""
     t, split, inv, warn, grey = ln
     w = len(t)
+    if inv == -3:                   # the NAME PLATE: the line in the title's
+        return bytes([attr(R["BG"], R["LAB"], grey)] * w)   # block
     if inv == -2:
         return bytes([attr(R["BG"], R["HOT"], grey)] * w)
     out = []
@@ -431,7 +433,7 @@ def tabs(s, c, form):
     v = view(r3)
     s.open(K["RRMO_HOLD"])
     ok = True
-    W = RS.VIEW_TEXT[form]["detail"]
+    W = RS.body_w(form)
     # ONE ARMOUR: the panel's ARM and the SHIP tab's ARMOUR are the same
     # figure, read off the GUEST both (the live block poked apart from the
     # fitted ship's by setup: a panel reading FLT's block said 10% on an
@@ -443,30 +445,60 @@ def tabs(s, c, form):
         s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
         s.near("st_pgline")
         rows.append(s.b("st_tb", W).decode("latin-1"))
-    sarm = [t.split()[-1] for t in rows if t.startswith("ARMOUR")]
+    sarm = [t.split()[1] for t in rows if t.startswith("ARMOUR")]
     s.setb("st_tab", 0)
     for tab in (1, 2, 0):           # THE FOOT's key line, tab by tab: E:EJECT
         s.key("tab")                # on the HOLD tab only
         ok &= check(s.foot() == RS.foot(tab=tab), "%s %s: tab %d's foot %r, rrship %r"
                     % (form, RS.CLASS_NAMES[k], tab, s.foot(), RS.foot(tab=tab)))
+        if tab:                     # THE DETAIL LINE: the run on SHIP, PARTS'
+            want = (RS.ship_detail if tab == 1 else RS.parts_detail)(v, form)   # fact
+            ok &= check(s.detail() == want, "%s %s: tab %d's detail %r, rrship %r"
+                        % (form, RS.CLASS_NAMES[k], tab, s.detail(), want))
+        t, _ = RS.inv_title(v, tab, form)
+        ok &= check(s.title() == t, "%s %s: tab %d's title %r, rrship %r"
+                    % (form, RS.CLASS_NAMES[k], tab, s.title(), t))
     ok &= check(sarm == [arm], "%s %s: the panel's ARM %r, the SHIP tab's ARMOUR %r"
                 % (form, RS.CLASS_NAMES[k], arm, sarm))
-    for tab, ref in ((1, RS.ship_page), (2, RS.parts_page)):
+    bars = {r: (f, px) for r, f, px in RS.ship_bars(v, form)}
+    sh = v['ship']
+    d = RS.fit_view(k, sh['parts'])[0]
+    want_b = {RS.BODY_ROWS[form] - 4: (sh['shield'], d['shield_max']),
+              RS.BODY_ROWS[form] - 3: (sh['energy'], d['energy_max'])}
+    for tab, cur in [(1, 0)] + [(2, c_) for c_ in range(RS.PSLOTS)]:
         s.setb("st_tab", tab)
-        want = ref(v, form)
+        s.setb("st_pcur", cur)
+        want = RS.ship_page(v, form) if tab == 1 else RS.parts_page(v, form, cur)
         for r, wt in enumerate(want):
             s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
             s.near("st_pgline")
             got = s.b("st_tb", W).decode("latin-1")
-            ok &= check(got == wt, "%s %s: tab %d row %d %r, rrship %r"
-                        % (form, RS.CLASS_NAMES[k], tab, r, got, wt))
+            ok &= check(got == wt, "%s %s: tab %d (slot %d) row %d %r, rrship %r"
+                        % (form, RS.CLASS_NAMES[k], tab, cur, r, got, wt))
+            if tab == 1 and r in want_b:    # a BAR: its value and full
+                vb = struct.unpack("<HH", s.b("st_bv", 4))
+                ok &= check(vb == want_b[r], "%s %s: SHIP's bar %d %r, rrship %r"
+                            % (form, RS.CLASS_NAMES[k], r, vb, want_b[r]))
+            if tab == 2 and r < RS.PSLOTS:  # the cursor: its slot's label
+                ta = s.b("st_ta", 7)
+                sel = attr(R["BG"], R["HOT"])
+                ok &= check((r == cur) == all(a_ == sel for a_ in ta),
+                            "%s %s: PARTS' row %d with the cursor on %d: %r"
+                            % (form, RS.CLASS_NAMES[k], r, cur, ta))
+    s.setb("st_tab", 2)                 # the arrows move PARTS' cursor, and
+    s.setb("st_pcur", 0)                # stop at the ends
+    for key, want_c in (("down", 1), ("down", 2), ("up", 1), ("up", 0), ("up", 0)):
+        s.key(key)
+        ok &= check(s.b("st_pcur", 1)[0] == want_c, "%s: PARTS' cursor after %s: %d, want %d"
+                    % (form, key, s.b("st_pcur", 1)[0], want_c))
     return ok
 
 
-def station(s, c, form):
+def station(s, c, form, svc=0):
     k, h, hd, cr, hull, route, parts = c
     r3 = run3(k, h, cr, hull, hd, route, parts)
     setup(s, r3)
+    s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], bytes([svc]))
     v = view(r3)
     tag = "%s %s station" % (form, RS.CLASS_NAMES[k])
     s.open(K["RRMO_STATION"])
@@ -476,9 +508,16 @@ def station(s, c, form):
         s.setb("st_foc", 0)
         s.near("st_panel")
         s.near("st_detail")
-        ok &= cmp_panel(s, RS.stn_panel(v, sel, RS.stn_new(v, sel), form), "%s: entry %d" % (tag, sel))
-        ok &= check(s.detail() == RS.stn_detail(v, sel, None, form),
-                    "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(), RS.stn_detail(v, sel, None, form)))
+        ok &= cmp_panel(s, RS.stn_panel(v, sel, RS.stn_new(v, sel, svc=svc), form, svc), "%s: entry %d" % (tag, sel))
+        ok &= check(s.detail() == RS.stn_detail(v, sel, None, form, svc),
+                    "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(), RS.stn_detail(v, sel, None, form, svc)))
+    if svc & RS.SVC_REPAIR:             # NO REPAIRS HERE: Enter does nothing
+        s.setb("st_sel", RS.M_REPAIR)
+        before = bytes(s.mu.mem_read((STATE << 4) + K["RRST_RUN3"], 64))
+        s.key("enter")
+        ok &= check(bytes(s.mu.mem_read((STATE << 4) + K["RRST_RUN3"], 64)) == before,
+                    "%s: a station without repairs repaired" % tag)
+        return ok
     # REPAIR
     s.setb("st_sel", RS.M_REPAIR)
     s.cells = []
@@ -546,9 +585,18 @@ def main():
     n = 0
     for form in ("lo", "herc"):
         s = Stn(img, lst, form)
+        # THE FOOT STRIP is the cockpit's message slot to the pixel (rrpanel's
+        # TS_MSG text, every adapter of the form and every ship's cockpit):
+        # a strip a row low left the cockpit's top row showing under STN
+        tab = s.E["st_lyh" if form == "herc" else "st_lylo"]
+        mx, my = struct.unpack("<HH", s.mu.mem_read((MOD << 4) + tab + 24, 4))
+        check((mx, my) == RS.msg_slot(form), "%s: STN's foot strip at %r, the cockpit's message slot at %r"
+              % (form, (mx, my), RS.msg_slot(form)))
         for c in cs:
             inventory(s, c, form)
             station(s, c, form)
+        for c in cs[::5]:
+            station(s, c, form, RS.SVC_REPAIR)
             n += 1
         for c in cs:
             tabs(s, c, form)
