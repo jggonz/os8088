@@ -649,7 +649,7 @@ def fly_run(m, p, tag, gseed, cyc):
     if blk[sh] == 1:                    # it in the run's first frames, 19.7 - SET,
         check(blk[sh + 1] == 0,         # the starter class)
               "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
-        blk[sh:sh + R.SHIP3_SIZE] = wb[sh:sh + R.SHIP3_SIZE]
+        blk[sh:sh + R.SHIP_SIZE] = wb[sh:sh + R.SHIP_SIZE]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -1745,7 +1745,7 @@ def ended(blk, meta, how, n=1):
     alive = bytearray(blk)
     struct.pack_into("<H", alive, G.run_at("run_flags"), G.RUNF_ALIVE)
     r = dict(slot=n, state=R.SS_LIVE, name=R.node_name(blk), meta=meta,
-             run=bytes(alive[:R.RUN_SAVED3]))
+             run=bytes(alive[:R.RUN_SAVED]))
     rec = R.run_end(r, how)
     return rec, R.load_slot(rec, n)[1]["meta"]
 
@@ -2238,7 +2238,7 @@ def save_one(tag, machine, fence=False):
         why, rec = rrec(p)
         dead = run_block(m, p)
         want, meta = ended(dead, meta, R.SS_KILLED)
-        check(dead[:R.RUN_SAVED3] == want[R.SL_RUN:R.SL_RUN + R.RUN_SAVED3],
+        check(dead[:R.RUN_SAVED] == want[R.SL_RUN:R.SL_RUN + R.RUN_SAVED],
               "%s: death: the block is not run_end's" % tag)
         check(why == R.SW_OK and rec == want and rec[6] == R.SS_KILLED,
               "%s: death: the record (why %d, state %d) is not rrship.run_end's - META "

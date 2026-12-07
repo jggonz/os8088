@@ -322,8 +322,11 @@ def main():
             if pb[:4] == b"RRM1":
                 heads.append((pb[6], u16(pb, 8), u16(pb, 10), read))
                 isize[mid] = u16(pb, 8)
+    import rrbudget as RB              # (RR_ABI 53: STATE's KB is derived)
+    skb, why = RB.state_kb(K, os.path.join(d, "rrgen"))
+    check(skb is not None, "rrbudget derives STATE's KB", why)
     want_kb = slot_kb(heads) + \
-              [K["RR_%s_KB" % s] for s in SEGS] + \
+              [skb if s == "STATE" else K["RR_%s_KB" % s] for s in SEGS] + \
               cache_kb(dirs, isize)
     got_kb = [r["zkb"] for r in rows[:len(want_kb)]]
     eq(got_kb, want_kb, "the carve's scratch KB, rows 0..%d"
@@ -453,9 +456,9 @@ def main():
           "the PIN module would be overwritten at a mode change")
     with tempfile.TemporaryDirectory() as tmp:
         src = open(ABI_INC, encoding="utf-8").read()
-        txt, n = re.subn(r"^(RR_STATE_KB\s+equ\s+)\d+",
+        txt, n = re.subn(r"^(RR_COMPOSE_KB\s+equ\s+)\d+",
                          lambda m: m.group(1) + "400", src, flags=re.M)
-        check(n == 1, "doctoring rrabi.inc: RR_STATE_KB found once")
+        check(n == 1, "doctoring rrabi.inc: RR_COMPOSE_KB found once")
         pth = os.path.join(tmp, "rrabi.inc")
         open(pth, "w", encoding="utf-8").write(txt)
         rc, out = run_gate(spine_p, mods, abi=pth)

@@ -397,7 +397,7 @@ def licence_lines(n, why, rec, fwhy=0):
         m, st = rec["meta"], rec["state"]
         cls = m["last_class"]
         if st == SHIP.SS_LIVE:
-            sh = SHIP.ship_unpack(rec["run"][SHIP.run3_at("run_ship"):SHIP.run3_at("run_ship") + SHIP.SHIP3_SIZE])
+            sh = SHIP.ship_unpack(rec["run"][SHIP.run3_at("run_ship"):SHIP.run3_at("run_ship") + SHIP.SHIP_SIZE])
             cls = sh["cls"]
         if cls >= SHIP.CLASS_N:
             cls = 0

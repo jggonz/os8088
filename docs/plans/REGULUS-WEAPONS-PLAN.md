@@ -1,7 +1,10 @@
 # REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
-**Status (2026-12-07): PROPOSED, for the owner to pick from. Nothing here is
-built and no contract is written.** Sections 1-7 are the WEAPONS (a menu of
+**Status (end of 2026-12-07): the owner has PICKED (sections 9-12); wave
+A0 is IN PROGRESS on its own branch, which adds the contract (SPEC 12.7)
+and this plan's section 13 when it lands; of the rest only the shared
+gauge's `JMP` and `CHG` are built (12.5). The order of what is left is
+REGULUS-PLAN's *Open work, in order*.** Sections 1-7 are the WEAPONS (a menu of
 28); **section 8 is the UTILITY SLOT and its menu of 24**, added at the
 owner's request the same day; **section 9 is the owner's PICK of sixteen
 weapons** and what it changes (the classes re-fitted, the gatling's dots,
@@ -11,7 +14,7 @@ ammunition for four fights, FUEL); **section 11 is the owner's pick of the
 UTILITIES** (seventeen, the shield and plant upgrade path, the base 8 km
 scan); **section 12 is the third round** (two fuels and running out, the
 upgrade and swap model, the shared gauge, CROWNS, the jammer at 4 km,
-weight). Where a later section and an earlier one
+weight); **section 13 is what wave A0 BUILT** (2026-12-07). Where a later section and an earlier one
 differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
@@ -2664,3 +2667,44 @@ candidate), Q5 (upgrades belong; slots swap for a fee), Q-F1 and Q-F2
 - **Q-G1** the gauge's priority (the drive's spool over the weapon) and
   MANTLE kept off it (12.5).
 - **Q-S1** the swap fee: 10% of the value, at least 25 CR (12.3).
+
+---
+
+## 13. Built: wave A0 (2026-12-07, `RR_SIMVER` 25, `RR_ABI` 53)
+
+The contract is SPEC 12.7.1-12.7.8 (with 12.3, 19.6 and 19.7 amended);
+where it and this plan differ, the SPEC is right. **Ticked = built and
+tested; unticked = in the contract only, for the wave named.**
+
+- [x] **STATE re-laid** (9.4): the block's room 768 (375 used), the NAV
+  block at 768 with `RRNV_MAX` 256, the start state 1,024 (every `.RRC` +512
+  and regenerated), everything from `RRST_SCEN` moved. **Not 9.4's fixed
+  12KB**: by the owner's memory rule STATE's KB and `RRST_PRIV` are DERIVED
+  (`rrbudget --emit` writes `RR_STATE_KB`, `RRST_PRIV` follows the RUN
+  block): 10KB today, 9,745 bytes used, and it grows itself when the RUN
+  block does. 9.4's table missed that FLT's checkpoint buffer is
+  `RRST_SIMMAX` (it parks a start state): +512 of FLT's scratch.
+- [x] **The weapon record** (12.7.2): `split` (12 bytes; 0 everywhere, A1
+  applies it), the kind's fx bits and GUN bit (read by nothing yet), the
+  free fields' meanings of 1.2 live (a bolt's fuse, a missile's lock and
+  turn read from the record), a slot's MOUNT bit (pierce and fuse its
+  mount's).
+- [x] **One table** (12.7.3): `rrship.WEAPONS` (18), `UTILITIES` (17), the
+  upgrades with 4.1's rules (MAGAZINE on the reserve, FOCUS to 2), the
+  shield and plant upgrades of 11.2, `ENEMY_FITS` (the enemies' mounts as
+  tuned rows), the class fits of 9.3 / 10.3 / 11.1. FLINT, SAKER and LURCHER
+  are today's three byte for byte: the recordings whose ships kept them
+  replay the SAME inputs tick for tick (fighter, gunship, raider presets,
+  WREN, a generated system, a lane); MASTIFF (rack 3), LANTERN and MAGPIE
+  (FLINT) changed on purpose.
+- [x] **The fitted ship v4** (12.7.4), the ARMOURY and the swap fee's
+  numbers (12.7.5), REGULUS.SAV v4, the fence's fit rules on the host and
+  the spine; SHL writes the stock reserves at a run's first save.
+- [x] **The guest's table** (12.7.7): `rrarms.inc` generated, held to the
+  host's bytes by `t_regulus_ship`; FLT's presets generated from the rows.
+- [ ] SPLIT's damage rule (A1); the guns' dots, ARC, BURST (A2);
+  HEAT, DRAW, PAIR, EMP, TRUE, the racks' refill, `EVT_RELOAD`, plan 10.3's
+  flare counts (A3); the utilities' rules (A3u); the PARTS screen, swaps,
+  upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
+  (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);
+  ADRIFT (F2).

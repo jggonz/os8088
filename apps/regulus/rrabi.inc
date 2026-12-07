@@ -168,7 +168,19 @@ RR_ABI          equ 55          ; the spine refuses a module built with another
                                 ; (every slot's alternates first), NAV and SCR
                                 ; RRMC_PIN, RR_NCROW 1, DBG only in a debug
                                 ; package (make RRDEBUG=1)
-                                ; (50-54 other waves'); 55: THE TEXT TOPICS
+                                ; (50-52 other waves')
+                                ; 53: ARMS A0 (REGULUS-SPEC 12.7, 19.6;
+                                ; REGULUS-WEAPONS-PLAN 9.4) - STATE re-laid:
+                                ; RRST_SIMMAX 1024, RRST_NAV 768, RRNV_MAX
+                                ; 256, everything from RRST_SCEN on moved,
+                                ; RRST_PRIV and STATE's KB DERIVED; the weapon
+                                ; record's split byte (RR_SIMVER 25, FSW_SIZE
+                                ; 12, FSS_SIZE 48); the SHIP RECORD v4 (40
+                                ; bytes: utilities, upgrades, reserves, fuel)
+                                ; and the RUN block's ARMOURY, the saved part
+                                ; 260; REGULUS.SAV v4 (built as 46,
+                                ; renumbered at the merge onto 49)
+                                ; (54 another wave's); 55: THE TEXT TOPICS
                                 ; (REGULUS-SPEC 19.11, Wave H3) - RRI_TOPIC
                                 ; and RRI_TREAD (RRI_SIZE 28), the mode
                                 ; rows' topic byte (RRTP_*), four TOPIC parts
@@ -249,11 +261,15 @@ RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
 RRSEG_MODELS    equ 4           ; meshes
 RR_NSEG         equ 5
 
-RR_STATE_KB     equ 10          ; INTERIOR RESERVED: defined with the
-RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
-RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
-RR_MODELS_KB    equ 33          ; nothing may assume a byte of them. (SCENE
-RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
+                                ; STATE's KB is DERIVED (RR_ABI 53, REGULUS-
+                                ; SPEC 2.1): tools/rrbudget.py --emit writes
+                                ; RR_STATE_KB into the spine's rrlayout.inc -
+                                ; FLT's scratch end rounded up to a KB. No
+                                ; module may depend on it.
+RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
+RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
+RR_MODELS_KB    equ 33          ; agents that own those modules. (SCENE is
+RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
 ; text, data, not a module's image - a PART of REGULUS.O88 (the part table's
@@ -1307,7 +1323,7 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 3           ;   (REGULUS.RUN's 2 is never read: 19.7)
+RRRS_V          equ 4           ;   (4: RR_ABI 53, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
@@ -1322,8 +1338,8 @@ RRRS_META       equ 32          ; 64: META, RRMS_*
 RRRS_RUN        equ 96          ; RRRN_NODES: the RUN block's saved part
 RRRS_SUM        equ 510         ; dw s = rol(s, 1) + w over the 255 words
 RRRS_SIZE       equ 512
-%if RRRS_RUN + 228 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
- %error "rrabi: a slot record holds the RUN block's saved part (228 bytes)"
+%if RRRS_RUN + 260 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
+ %error "rrabi: a slot record holds the RUN block's saved part (260 bytes)"
 %endif
 RRMS_PTS        equ 0           ; dw the CROWNS (saturating)
 RRMS_RUNS       equ 2           ; dw runs ended
@@ -1423,8 +1439,9 @@ RRIN_ACT        equ 0x4000      ; Enter: the interaction on offer (dock, land)
 ; RRDB_SEGS + 0). The block itself is tools/rrsim.py's layout, which `rrsim.py
 ; emit` writes for the assembler: it is never written out twice.
 RRST_SIM        equ 0           ; rrsim's state block, FSIM_SIZE bytes
-RRST_SIMMAX     equ 512         ; ...room reserved for it
-RRST_SCEN       equ 512         ; the scenario INIT sets up (RRSN_*)
+RRST_SIMMAX     equ 1024        ; ...room reserved for it: the block's 768 and
+                                ; the NAV block's 256 (RR_ABI 53: 384 + 128)
+RRST_SCEN       equ 1024        ; the scenario INIT sets up (RRSN_*)
 RRSN_PLAYER     equ 0           ;   db the player's CLASS (RR_ABI 38: rrship's
                                 ;   0 WREN 1 KITE 2 CORSAIR 3 MASTIFF 4 PILGRIM
                                 ;   5 ATLAS, FLT's fs_pship0..5, FS_NPSHIP);
@@ -1455,18 +1472,18 @@ RRSNF_CONT      equ 0x40        ;   with RUN: CONTINUE - the block's saved
 RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
                                 ;   RRSN_SYSSEED into the RUN block and its
                                 ;   home node's system (REGULUS-SPEC 18.17)
-RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
-RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
-RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
-RRST_FIGHTS     equ 526         ; dw fights begun since INIT: SPAWNS - a
+RRST_CKTICK     equ 1032        ; dw the sim's tick at the last checkpoint
+RRST_CKCRC      equ 1034        ; dw rrsim's CRC-16 of the block at that tick
+RRST_CKN        equ 1036        ; dw checkpoints since INIT (every 256 ticks)
+RRST_FIGHTS     equ 1038        ; dw fights begun since INIT: SPAWNS - a
                                 ;   Skirmish's setup or restart, an
                                 ;   interception's (RR_ABI 43, 12.8.1); no
                                 ;   other setup is a fight
-RRST_RESTART    equ 528         ; db ticks until a finished fight restarts
-RRST_SETUPS     equ 530         ; dw flights SET UP since INIT (fl_setup, any
+RRST_RESTART    equ 1040        ; db ticks until a finished fight restarts
+RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before
-RRST_REC        equ 544         ; the input ring, RRSR_*: a fight's inputs
+RRST_REC        equ 1056        ; the input ring, RRSR_*: a fight's inputs
 RRSR_N          equ 0           ;   dw records used
 RRSR_FLAGS      equ 2           ;   db RRSRF_FULL: the ring ran out
 RRSR_PLAYER     equ 3           ;   db the fight's scenario: ships and the seed
@@ -1483,13 +1500,13 @@ RRSRF_MID       equ 2           ; the segment starts mid-fight (RRST_RSTART)
 RRSRF_LOST      equ 4           ; (with FULL) the segment's head record is
                                 ; gone - a second lane in it (18.20): F9 saves
                                 ; nothing until the next fresh segment
-RRST_RSTART     equ 3648        ; the segment's START STATE: the block as it
+RRST_RSTART     equ 4160        ; the segment's START STATE: the block as it
                                 ; was at RRSR_T0 (FLT copies it at a new fight
                                 ; and at a fresh segment), RRST_SIMMAX bytes
 RRST_RCK        equ RRST_RSTART + RRST_SIMMAX   ; RRCK_MAX x dw: the CRC of
 RRCK_MAX        equ 128         ; the block after 256 n ticks of the segment
-RRST_NAV        equ 384         ; THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's
-RRNV_MAX        equ 128         ; simulation state, inside the 512 bytes the
+RRST_NAV        equ 768         ; THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's
+RRNV_MAX        equ 256         ; simulation state, inside the 512 bytes the
                                 ; simulation has (RRST_SIMMAX) - so it rides
                                 ; in the start state and the checkpoint CRC.
                                 ; tools/rrnav.py's layout (`rrnav.py emit`)
@@ -1500,10 +1517,6 @@ RRNP_MAX        equ 512         ; POI's displayed direction, ...): outside
                                 ; every CRC, rebuilt after any load
 RRST_RUN        equ RRST_NPRIV + RRNP_MAX   ; reserved for the RUN block
                                 ; (Phase 3), up to RRST_PRIV
-RRST_PRIV       equ 0x2400      ; FLT's private scratch, to the segment's end
-                                ; (0x1C00 until RR_ABI 34, when STATE grew 8 ->
-                                ; 10 KB: the RUN block had 38 bytes left, and
-                                ; has 2,086 now - REGULUS-SPEC 2)
 ; THE RUN BLOCK (REGULUS-SPEC 18.17; tools/rrgal.py RUN_LAYOUT, which
 ; t_regulus_genmod holds these to): offsets from RRST_RUN. NAV writes it at
 ; NEW RUN; what it writes ends at RRRN_LANE, the rest is scratch
@@ -1523,32 +1536,48 @@ RRRN_JUMPS      equ 16          ; dw lanes crossed
 RRRN_VISITED    equ 18          ; dd a bit a node
 RRRN_GAL        equ 22          ; db nodes, db home, db REGULUS, db attempts
 RRRNF_DEBUG     equ 8           ;   begun in debug mode (19.7: a locked class)
-RRRN_SHIP       equ 26          ; 32: the SHIP RECORD v3 (19.6, rrship.SHIP3):
+RRRN_SHIP       equ 26          ; 40: the SHIP RECORD v4 (19.6, rrship.SHIP4;
+                                ; RR_ABI 53 - the FITTED SHIP, REGULUS-SPEC
+                                ; 12.7.4): offsets 0..23 as v3
 RRSH_SET        equ 0           ;   db 1: written by a save (SHL, from FLT's
                                 ;   block); 0: none - a fresh ship
 RRSH_CLASS      equ 1           ;   db the class, RRSN_PLAYER's
 RRSH_HULL       equ 2           ;   dw hull,
 RRSH_SHIELD     equ 4           ;   dw shield,
 RRSH_ENERGY     equ 6           ;   dw energy,
-RRSH_AMMO       equ 8           ;   db db rounds by mount,
+RRSH_AMMO       equ 8           ;   db db the RACKS: rounds ready by mount,
 RRSH_FLARES     equ 10          ;   db flares,
 RRSH_ROUTE      equ 11          ;   db the power routing (0 BAL, 1 SHD, 2 WPN)
-RRSH_PARTS      equ 12          ;   db x 6 the fitted parts (0 stock)
-RRSH_BRK        equ 18          ;   db breach thresholds taken, db 0
-RRSH_HDMG       equ 20          ;   dd the breached cells; 8 x 0
-RRSH_SIZE       equ 32
-RRRN_CREDITS    equ 58          ; dd the run's bank (at most 9,999,999)
-RRRN_BG         equ 62          ; db the background
-RRRN_INTRO      equ 63          ; db 0 done, 1 the tutorial due, 2 the story
-RRRN_HOLD       equ 64          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 128         ; 4 (reserved, 0)
-RRRN_LOOT       equ 132         ; 64: 16 x (db node, item, count, flags)
-RRRN_HOOKS      equ 196         ; 32
-RRRN_NODES      equ 228         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRSH_PARTS      equ 12          ;   db x 6: 0 GUN, 1 ALT a WEAPON id (0 the
+                                ;   class's stock fit, 0FFh empty), 2 PLANT,
+                                ;   3 DRIVE, 4 ARMOUR, 5 SHIELD a PART id (0
+                                ;   stock)
+RRSH_BRK        equ 18          ;   db breach thresholds taken,
+RRSH_JFUEL      equ 19          ;   db JUMP fuel (wave F1; 0 until it lands)
+RRSH_HDMG       equ 20          ;   dd the breached cells
+RRSH_UTIL       equ 24          ;   db x 2 the UTILITY slots: a utility id (0
+                                ;   the class's stock, 0FFh empty)
+RRSH_UPG        equ 26          ;   db x 8 UPGRADES, (stat << 4) | grade: the
+                                ;   GUN mount's two, the ALT's two, the SHIELD
+                                ;   part's two, the PLANT part's two (12.7.5)
+RRSH_RSV        equ 34          ;   dw x 2 the RESERVES: rounds by mount
+RRSH_SFUEL      equ 38          ;   db SUBSPACE fuel (F1), db 0
+RRSH_SIZE       equ 40
+RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
+RRRN_BG         equ 70          ; db the background
+RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
+RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
+RRRN_PERKS      equ 136         ; 4 (reserved, 0)
+RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
+RRRN_HOOKS      equ 204         ; 32
+RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
+                                ; upgrades) - an UPGRADED INSTANCE in the hold,
+                                ; items 240..247 (REGULUS-SPEC 12.7.5, A4)
+RRRN_NODES      equ 260         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 228 bytes)
-RRRN_NAMES      equ 484         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 740         ; 16: the lane in flight (G6), RRLN_*:
+                                ; part ends here (RRRS_RUN's 260 bytes)
+RRRN_NAMES      equ 516         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 772         ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -1559,14 +1588,20 @@ RRLN_SETUPS     equ 2           ;   dw RRST_SETUPS (RRST_FIGHTS before RR_ABI
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)
-RRRN_STAGE      equ 756         ; 512: the next system's record (G6)
-RRRN_WORK       equ 1268        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 1780        ; 46: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 788         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1300        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 1812        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
-                                ; RUN block v3's last field (H1, RR_ABI 40)
+                                ; RUN block's last field (48 since RR_SIMVER
+                                ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SIZE       equ 1826
+RRRN_SIZE       equ 1860
+RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
+                                ; scratch, from the RUN block's end to
+                                ; STATE's (RR_ABI 53: DERIVED - the RUN block
+                                ; grows and FLT's scratch and STATE follow,
+                                ; REGULUS-SPEC 2.1; 0x2400 at RR_ABI 34-45)
 %if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
  %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
 %endif
@@ -1597,14 +1632,14 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (228)
-%if RRR3_SAVED != 228 || RRR3_CREDITS != 58 || RRR3_HOLD != 64 || RRR3_LOOT != 132
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (260, RR_ABI 53)
+%if RRR3_SAVED != 260 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,
 RRLF_POD        equ 2           ;   HERE (the pod is in the ship's area: H6
 RRLF_HERE       equ 4           ;   keeps it), bits 4-7 the pod's GROUP 1..15
-%if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
+%if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_RUN
  %error "rrabi: STATE's map overlaps itself"
 %endif
 

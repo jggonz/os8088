@@ -191,7 +191,7 @@ RR_SIMVER 8 (REGULUS-SPEC 17.7: Phase 2's state joins the block):
            same path. Ship and profile index the presets (3 or more: 0).
   THE CHECKPOINT CRC covers the simulation block and then the NAV block
            (REGULUS-SPEC 17.7): checksum() = crc16(pack(st) + st.nav). A
-           recording's start state is the 512 bytes the two lie in (pack_start).
+           recording's start state is the 1,024 bytes the two lie in (pack_start).
 
 Weapons. A ship has two mounts: w[0] the PRIMARY (Space, IN_FIRE1) and
 w[1] the ALT (Ctrl or X, IN_FIRE2). A mount whose preset `ammo` is 0 draws
@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 24          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 25          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -352,6 +352,18 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    after lfs (set by the spawn, 0 by despawn); the
                         #    start state's layout moved (NAV's zs, lane and
                         #    llen a byte on), no tick rule changed
+                        # 25: ARMS A0 (REGULUS-SPEC 12.7.1-12.7.8): STATE
+                        #    re-laid (the block's room 768, the NAV block at
+                        #    768, the start state 1,024 bytes); the weapon
+                        #    record's SPLIT byte (0, applied from A1) and its
+                        #    kind's fx and GUN bits (read by nothing yet);
+                        #    a slot's MOUNT bit (FK_MOUNT1): its pierce and a
+                        #    bolt's fuse its mount's; a missile's lock and
+                        #    turn its own (area, lead's high nibble). Today's
+                        #    three weapons are rows of rrship.WEAPONS and fly
+                        #    tick for tick as under 24; the classes fly the
+                        #    plan's fits (the MASTIFF's rack 3, the KITE's,
+                        #    PILGRIM's, LANTERN's LURCHERs, the ATLAS's WARDEN)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -544,7 +556,12 @@ WEAPON21 = WEAPON
 # pierce)). 0 on every weapon today: reserved for the armour-piercing
 # weapons the owner asked for (2026-12-07), BALLISTICS among them - a
 # future WK_ kind with rounds of its own, as the missile's (ammo) are
-WEAPON22 = WEAPON + [('pierce', 'u8')]
+WEAPON22 = WEAPON + [('pierce', 'u8'),
+                     # RR_SIMVER 25 (REGULUS-SPEC 12.7.2, REGULUS-WEAPONS-
+                     # PLAN 1.3): the SPLIT - two signed nibbles, high vs
+                     # SHIELDS, low vs HULL, a part's damage x (8 + v) / 8.
+                     # 0 (x1) on every weapon built: wave A1's FLT applies it
+                     ('split', 'u8')]
 STAT21 = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
           ('turn_k', 'u8'), ('turn_duty', 'u8'),
           ('shield_max', 'u16'), ('shield_rech', 'u8'), ('shield_delay', 'u8'),
@@ -830,8 +847,8 @@ def checksum(st):
 
 # --- the NAV block, as this file needs it (tools/rrnav.py is its layout:
 # NAV_BLOCK, written once; imported late, as rrnav imports this file)
-RRST_NAV = 384          # STATE: the NAV block's offset (rrabi.inc)
-START_SIZE = 512        # a recording's start state: STATE[0 .. 512)
+RRST_NAV = 768          # STATE: the NAV block's offset (rrabi.inc; 384 until RR_SIMVER 25)
+START_SIZE = 1024       # a recording's start state: STATE[0 .. 1024) (512 until RR_SIMVER 25)
 _NVB = None
 
 
@@ -847,7 +864,7 @@ def nvb():
 
 
 def pack_start(st):
-    """The start state: the 512 bytes the two blocks lie in, the gaps 0."""
+    """The start state: the 1,024 bytes the two blocks lie in, the gaps 0."""
     b = pack(st)
     out = bytearray(START_SIZE)
     out[:len(b)] = b
@@ -898,9 +915,19 @@ AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
+# THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
+# 0-1 the engine's kind above, bits 2-4 the FX (a per-kind enum of the ONE
+# special behaviour a weapon has, 0 none: rrship.FX_*), bit 5 GUN (hitscan
+# on rounds, drawn as tracer dots: wave A2). Every reader masks WK_MASK; an
+# fx is read by the wave that builds it and by nothing before
+WK_MASK = 0x03
+WK_FXSH, WK_FXMASK = 2, 0x1C
+WK_GUN = 0x20
 # a slot's flags (BOLT.flags)
 FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
 FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
+FK_MOUNT1 = 0x40          # bit 6 (RR_SIMVER 25): fired by MOUNT 1 (the alt) -
+FK_MSH = 6                # its pierce and a bolt's fuse are that mount's
 
 # the block's flags (RR_SIMVER 8; bit 0 is DBG's AI freeze)
 SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
@@ -960,13 +987,18 @@ RES_NAMES = ['fighting', 'player won', 'player destroyed', 'enemy escaped',
              'player escaped (contact lost)']
 
 BOLT_SPARE = 40          # ticks a bolt outlives range >> 5 (spawn_bolt)
-BOLT_FUSE = 16           # hu added to the target's hit radius for a bolt
+BOLT_FUSE = 16           # hu added to the target's hit radius for a bolt:
+                         # since RR_SIMVER 25 every bolt's own (its record's
+                         # `area`, 12.7.2); this is the value the table gives
 BUMP_DMG = 4             # shield points to each ship, once per BUMP_COOL
 BUMP_COOL = 36
 ALARM_SHIFT = 2          # player hull below hull_max >> 2: alarm event
 # missiles and flares (RR_SIMVER 7): first numbers, not a balance pass
-LOCK_T = 18              # ticks the target holds the seeker's cone: a lock
-MSL_TURN = 2             # a steer moves vel by <= (speed << 8) >> this, an axis
+LOCK_T = 18              # ticks the target holds the seeker's cone: a lock -
+                         # since RR_SIMVER 25 every missile's own (`area`)
+MSL_TURN = 2             # a steer moves vel by <= (speed << 8) >> this, an
+                         # axis - since RR_SIMVER 25 every missile's own (its
+                         # `lead`'s high nibble; the low nibble its cone)
 MSL_QTERM = 1024         # ...or by <= speed << 8 (a full re-aim) once the aim's
                          # q is this or more: within speed x 16 hu of its target
 MSL_FUSE = 24            # hu added to the target's hit radius for a missile
@@ -1042,10 +1074,27 @@ def enemy_tier(d, tier):
     return d
 
 
-def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0, pierce=0):
-    return dict(kind=kind, dmg=dmg, cool=cool, energy=energy, range=rng,
-                speed=speed, life=life, lead=lead, ammo=ammo, area=area,
-                pierce=pierce)
+def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0, pierce=0,
+      split=0, fx=0, gun=False):
+    """An engine weapon record (REGULUS-SPEC 12.7.2). The FREE FIELDS by
+    kind (RR_SIMVER 25): a bolt's `area` is its FUSE (hu added to the
+    target's radius), a missile's its LOCK (ticks), a missile's `lead` its
+    TURN shift << 4 | its cone. `ammo` is the RACK (rounds a fight)."""
+    assert 0 <= fx < 8
+    return dict(kind=kind | fx << WK_FXSH | (WK_GUN if gun else 0), dmg=dmg, cool=cool,
+                energy=energy, range=rng, speed=speed, life=life, lead=lead, ammo=ammo,
+                area=area, pierce=pierce, split=split)
+
+
+def wk(w):
+    """A record's ENGINE kind (WK_*), whatever its fx and GUN bits."""
+    return (w['kind'] if isinstance(w, dict) else w.kind) & WK_MASK
+
+
+def lock_t(w):
+    """The count a seeker locks at for an alt mount: a missile's own (its
+    `area`, RR_SIMVER 25), LOCK_T for anything else (whose plock stays 0)."""
+    return w.area if wk(w) == WK_MSL else LOCK_T
 
 
 # THE WEAPONS TABLE (RR_SIMVER 7): every new number in one place - first
@@ -1056,8 +1105,8 @@ def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0, pie
 # `cool` ticks between two, `ammo` its rounds. FLARES: rounds a ship carries.
 BEAM_AREA = 16           # the player's beams (an upgrade widens it)
 EBEAM_AREA = 24          # the enemy's (they fire in a cone and can miss)
-MISSILE = W(WK_MSL, 40, 36, 0, 32, 24, 200, 3, ammo=3)      # the player's
-EMISSILE = W(WK_MSL, 32, 120, 0, 32, 22, 200, 3, ammo=2)    # an enemy's
+MISSILE = W(WK_MSL, 40, 36, 0, 32, 24, 200, MSL_TURN << 4 | 3, ammo=3, area=LOCK_T)  # the player's
+EMISSILE = W(WK_MSL, 32, 120, 0, 32, 22, 200, MSL_TURN << 4 | 3, ammo=2, area=LOCK_T)  # an enemy's
 FLARES = {'fighter': 3, 'gunship': 4, 'raider': 5}          # the player's
 EFLARES = {'fighter': 2, 'gunship': 3, 'raider': 3}         # an enemy's
 
@@ -1092,7 +1141,7 @@ SHIPS = {
                     turn_duty=0, turn_rate=171, shield_max=220, shield_rech=3,
                     shield_delay=130, hull_max=220, energy_max=600,
                     energy_rech=4, hit_radius=30,
-                    w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5),
+                    w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5, area=BOLT_FUSE),
                        dict(MISSILE, ammo=4)],
                     bump=75, model=1, profile=1, plant=7, armour=0, drive=DRIVE_STD,
                     flares=FLARES['gunship']),
@@ -1103,7 +1152,7 @@ SHIPS = {
                    shield_delay=90, hull_max=100, energy_max=360,
                    energy_rech=3, hit_radius=18,
                    w=[W(WK_BEAM, 2, 12, 8, 20, area=BEAM_AREA),
-                      W(WK_BOLT, 12, 40, 26, 36, 38, 120, 5)],
+                      W(WK_BOLT, 12, 40, 26, 36, 38, 120, 5, area=BOLT_FUSE)],
                    bump=75, model=2, profile=2, plant=5, armour=0, drive=DRIVE_STD,
                     flares=FLARES['raider']),
 }
@@ -1114,11 +1163,11 @@ ENEMY_SHIPS = {
                     w=[W(WK_BEAM, 5, 9, 8, 22, area=EBEAM_AREA), EMISSILE]),
     'gunship': dict(SHIPS['gunship'], turn_k=4, turn_duty=0xB6, turn_rate=107,
                     shield_max=260, hull_max=260, flares=EFLARES['gunship'],
-                    w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5), EMISSILE]),
+                    w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5, area=BOLT_FUSE), EMISSILE]),
     'raider': dict(SHIPS['raider'], turn_k=3, turn_duty=0xB6, turn_rate=107,
                    shield_max=150, hull_max=130, flares=EFLARES['raider'],
                    w=[W(WK_BEAM, 5, 9, 8, 20, area=EBEAM_AREA),
-                      W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5)]),
+                      W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5, area=BOLT_FUSE)]),
 }
 SHIP_NAMES = ['fighter', 'gunship', 'raider']
 
@@ -1552,17 +1601,12 @@ def armour_cut(rem, armour, pierce=0):
 
 
 def slot_pierce(stat, flags):
-    """A SLOT's pierce (RR_SIMVER 23, 19.2.1): the slot carries no mount, so
-    a missile takes its owner's first MISSILE mount's, a bolt its first
-    BOLT mount's (no ship has two bolt mounts; a ballistic kind will carry
-    its own). 0 in layout 21."""
+    """A SLOT's pierce (RR_SIMVER 25, 12.7.2): its MOUNT's (flags bit 6,
+    FK_MOUNT1) - RR_SIMVER 23's stop-gap took the first mount of its kind.
+    0 in layout 21."""
     if LAYOUT == 21:
         return 0
-    k = WK_MSL if flags & FK_MSL else WK_BOLT
-    for w in stat.w:
-        if w.kind == k:
-            return w.pierce
-    return 0
+    return stat.w[(flags >> FK_MSH) & 1].pierce
 
 
 def damage(st, who, dmg, pierce=0):
@@ -1621,6 +1665,7 @@ def free_bolt(st):
 
 
 def spawn_bolt(st, owner, pos, vel, w):
+    """`owner`: FK_ENEMY or 0, with FK_MOUNT1 for the alt mount's."""
     n = free_bolt(st)
     if n < 0:
         return False
@@ -1708,12 +1753,13 @@ def player_seek(st, w, px, py, pz):
     missile, by 3, on the enemy as step 9 saw it (before a bump's push), as
     the beam is."""
     C(mem=4, alu=6)
-    if (w.kind == WK_MSL and st.pammo[1] and st.range < w.range * 128
-            and in_cone(px, py, pz, w.lead)):
-        if st.plock < LOCK_T:
-            st.plock = min(LOCK_T, st.plock + 3)
+    lt = w.area                     # (RR_SIMVER 25: the missile's own lock)
+    if (wk(w) == WK_MSL and st.pammo[1] and st.range < w.range * 128
+            and in_cone(px, py, pz, w.lead & 15)):
+        if st.plock < lt:
+            st.plock = min(lt, st.plock + 3)
             C(mem=2, alu=4)
-            if st.plock == LOCK_T:
+            if st.plock == lt:
                 return EV2_LOCK
         return 0
     st.plock = 0
@@ -1724,12 +1770,13 @@ def enemy_seek(st):
     """Phase 0 (unless frozen): the enemy's lock on the player, by 3."""
     w = st.estat.w[1]
     C(mem=4, alu=6)
-    if (w.kind == WK_MSL and st.eammo[1] and st.range < w.range * 128
-            and in_cone(st.T[0], st.T[1], st.T[2], w.lead)):
-        if st.elock < LOCK_T:
-            st.elock = min(LOCK_T, st.elock + 3)
+    lt = w.area                     # (RR_SIMVER 25: the missile's own lock)
+    if (wk(w) == WK_MSL and st.eammo[1] and st.range < w.range * 128
+            and in_cone(st.T[0], st.T[1], st.T[2], w.lead & 15)):
+        if st.elock < lt:
+            st.elock = min(lt, st.elock + 3)
             C(mem=2, alu=4)
-            if st.elock == LOCK_T:
+            if st.elock == lt:
                 return EV2_ELOCK
         return 0
     st.elock = 0
@@ -1788,10 +1835,12 @@ def msl_turn(st, b):
     D = msl_d(st, b)
     if D is None:
         return
-    a = msl_speed(st, b) << 8
+    w = (st.estat if b.flags & FK_ENEMY else st.pstat).w[1]
+    a = w.speed << 8
+    turn = w.lead >> 4              # (RR_SIMVER 25: the missile's own turn)
     if q < MSL_QTERM:               # terminal: within speed x 16 hu, no limit
-        a >>= MSL_TURN
-    C(mul=3, mem=4, alu=8, shi=2, shb=8 + MSL_TURN)
+        a >>= turn
+    C(mul=3, mem=4, alu=8, shi=2, shb=8 + turn)
     for c in range(3):
         want = s16((D[c] * q) >> 6)
         dv = max(-a, min(a, want - b.vel[c]))
@@ -1860,22 +1909,22 @@ def enemy_try_fire(st, T):
     for n in range(2):
         w = es.w[n]
         C(mem=4, alu=8)
-        if (w.kind == WK_NONE or st.ecool[n] or st.eenergy < w.energy
+        if (wk(w) == WK_NONE or st.ecool[n] or st.eenergy < w.energy
                 or r >= w.range * 128):
             continue
         C(mem=2, alu=3)
         if w.ammo and not st.eammo[n]:
             continue
-        if w.kind == WK_MSL:
+        if wk(w) == WK_MSL:
             C(mem=1, alu=2)
-            if st.elock < LOCK_T or draw(st) >= pr.msl_ch:   # DRAW
+            if st.elock < w.area or draw(st) >= pr.msl_ch:   # DRAW
                 continue
             A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
                  s16(-(st.P[2] >> 8)))
             q = aimq(w.speed, rlen(*A))
             vel = [s16((A[c] * q) >> 6) for c in range(3)]
             C(mul=4, mem=8, alu=30, shi=3, shb=18)
-            if spawn_special(st, FK_ENEMY | FK_MSL, st.P, vel, w.life,
+            if spawn_special(st, FK_ENEMY | FK_MSL | FK_MOUNT1, st.P, vel, w.life,
                              w.dmg) < 0:
                 continue
             st.ecool[n] = w.cool
@@ -1887,9 +1936,9 @@ def enemy_try_fire(st, T):
             continue
         # (no free slot: spawn_bolt would fail after the aim, which changes
         # nothing, so the aim is not worked out - FLT's order)
-        if w.kind == WK_BOLT and free_bolt(st) < 0:
+        if wk(w) == WK_BOLT and free_bolt(st) < 0:
             continue
-        if w.kind == WK_BOLT:
+        if wk(w) == WK_BOLT:
             # the mount is a turret: the bolt flies at the lead point, at
             # the mount's speed, whatever the enemy's own speed. The flight
             # time is range SAR lead and the player travels along its z, so
@@ -1903,7 +1952,7 @@ def enemy_try_fire(st, T):
             q = aimq(w.speed, rlen(*A))
             vel = [s16((A[c] * q) >> 6) for c in range(3)]
             C(mul=4, mem=8, alu=30, shi=3, shb=18)
-            if not spawn_bolt(st, FK_ENEMY, st.P, vel, w):
+            if not spawn_bolt(st, FK_ENEMY | n << FK_MSH, st.P, vel, w):
                 continue
             st.ecool[n] = w.cool
             st.eenergy -= w.energy
@@ -2418,14 +2467,14 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         C(alu=6, mem=4)
-        if (not inp & bit or w.kind == WK_NONE or st.pcool[n]
+        if (not inp & bit or wk(w) == WK_NONE or st.pcool[n]
                 or st.penergy < w.energy):
             continue
         C(mem=2, alu=3)
         if w.ammo and not st.pammo[n]:
             ev2 |= EV2_DRY
             continue
-        if w.kind == WK_BEAM:
+        if wk(w) == WK_BEAM:
             st.pcool[n] = w.cool
             st.penergy -= w.energy
             if w.ammo:
@@ -2436,9 +2485,9 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
                     rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
                 ev |= EV_P_BEAM_HIT | damage(st, 1, beam_damage(w, r),
                                              getattr(w, 'pierce', 0))
-        elif w.kind == WK_BOLT:
+        elif wk(w) == WK_BOLT:
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
-            if spawn_bolt(st, 0, (0, 0, 0), vel, w):
+            if spawn_bolt(st, n << FK_MSH, (0, 0, 0), vel, w):
                 st.pcool[n] = w.cool
                 st.penergy -= w.energy
                 if w.ammo:
@@ -2446,11 +2495,11 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
                 ev |= EV_P_BOLT
         else:
             C(mem=1, alu=2)
-            if st.plock < LOCK_T:
+            if st.plock < w.area:
                 ev2 |= EV2_NOLOCK
                 continue
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
-            if spawn_special(st, FK_MSL, (0, 0, 0), vel, w.life, w.dmg) >= 0:
+            if spawn_special(st, FK_MSL | FK_MOUNT1, (0, 0, 0), vel, w.life, w.dmg) >= 0:
                 st.pcool[n] = w.cool
                 st.penergy -= w.energy
                 st.pammo[n] -= 1
@@ -2533,8 +2582,10 @@ def slots(st, t, ph, ev, ev2, enemy):
                 b.life = f.life = 0
                 ev2 |= EV2_FIZZLE
             continue
-        fuse = MSL_FUSE if b.flags & FK_MSL else BOLT_FUSE
-        C(alu=1)
+        # (RR_SIMVER 25: a bolt's fuse is its mount's `area`, 12.7.2)
+        fuse = (MSL_FUSE if b.flags & FK_MSL else
+                (es if b.flags & FK_ENEMY else ps).w[(b.flags >> FK_MSH) & 1].area)
+        C(alu=1, mem=2)
         if not enemy:
             continue                    # (and none of its slots is live)
         if b.flags & FK_ENEMY:      # the enemy's -> the player, the origin
@@ -2656,7 +2707,7 @@ def bot_input(st, skill=1):
     r = st.range
     inp = 0
     # aim at a lead point for the bolt when it is ready, else at the centre
-    bw = [n for n in (0, 1) if ps.w[n].kind == WK_BOLT]
+    bw = [n for n in (0, 1) if wk(ps.w[n]) == WK_BOLT]
     ax, ay, az = px, py, pz
     if bw and st.pcool[bw[0]] == 0 and r < 6000:
         t = r // max(1, ps.w[bw[0]].speed)
@@ -2692,14 +2743,14 @@ def bot_input(st, skill=1):
     # missile chasing us is within 1,200 hu and the last flare is cold
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
-        if w.kind == WK_BEAM and pz > 0 and r < w.range * 128:
+        if wk(w) == WK_BEAM and pz > 0 and r < w.range * 128:
             rapp = ((atab(r) * es.hit_radius) >> 5) + w.area
             if rlen(px, py, 0) * 1024 <= 2 * rapp * pz:
                 inp |= bit
-        elif w.kind == WK_BOLT and az > 0 and r < 4500:
+        elif wk(w) == WK_BOLT and az > 0 and r < 4500:
             if max(abs(ax), abs(ay)) * 16 < az:
                 inp |= bit
-        elif w.kind == WK_MSL and st.pammo[n] and st.plock >= LOCK_T and r > 600:
+        elif wk(w) == WK_MSL and st.pammo[n] and st.plock >= w.area and r > 600:
             inp |= bit
     if st.pflare and not st.pfcool:
         for b in st.bolt:
@@ -2719,12 +2770,12 @@ def bot_input(st, skill=1):
 #   +6  RR_SIMVER u16                     +8 seed u16
 #   +10 scenario u16 (player ship << 8 | enemy ship; enemy 0FFh: a SYSTEM
 #       flight, begun with no enemy)
-#   +12 start-state length u16 (512)      +14 start-state CRC-16 u16
+#   +12 start-state length u16 (1024)      +14 start-state CRC-16 u16
 #   +16 tick count u32                    +20 final checkpoint CRC u16
 #   +22 stream length u32 (bytes)
 #   +26 the system record's length u16 (0: none, a Skirmish)
 #   +28 its CRC-16 u16                    +30 reserved, zero (2 bytes)
-# then the START STATE (STATE[0 .. 512): the simulation block at 0, the NAV
+# then the START STATE (STATE[0 .. 1024): the simulation block at 0, the NAV
 # block at RRST_NAV, the rest 0), then the system record when its length is
 # not 0, then the stream, one run across every mode:
 #   hold u8 (1..255), input word u16      apply the input for hold ticks
@@ -4678,8 +4729,9 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
             fs.commn = (fs.commn + 1) & 0xFF
             break
     fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
-    lock = 0 if not st.plock else (2 if st.plock >= LOCK_T else 1)
-    warn = 2 if st.elock >= LOCK_T else 0
+    plt, elt = lock_t(ps.w[1]), lock_t(es.w[1])     # (RR_SIMVER 25: the alt's own)
+    lock = 0 if not st.plock else (2 if st.plock >= plt else 1)
+    warn = 2 if st.elock >= elt else 0
     for b in st.bolt:
         if b.life and b.flags & FK_MSL and b.flags & FK_ENEMY and not b.flags & FK_DECOY:
             warn |= 1
@@ -4688,7 +4740,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               pflare=st.pflare, eflare=st.eflare,
               eammo=[st.eammo[n] if es.w[n].ammo else 0xFF for n in range(2)],
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
-              pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T,
+              pflash=fs.pflash, warn=warn, plock=st.plock, lockt=plt,
               route=st.proute if LAYOUT == 22 else 0,   # RRSX_ROUTE (TS_ROUTE, 19.2)
               parm=stat_armour(st.pstat), earm=stat_armour(st.estat),  # RRSX_PARM, _EARM
               tpilot=st.epilot)         # RRSX_TPILOT (RR_ABI 43, 13.5.2): 0 nobody
@@ -4779,11 +4831,14 @@ def emit(outdir):
         buf = bytearray()
         _pack_into(buf, rec, spec)
         L.append('%s: db %s' % (label, ', '.join(str(b) for b in buf)))
-    for d in list(SHIPS.values()) + list(ENEMY_SHIPS.values()):
-        assert d['w'][0]['kind'] != WK_MSL, 'a missile sits on the alt mount only'
+    import rrship
+    for d in (list(SHIPS.values()) + list(ENEMY_SHIPS.values())
+              + [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]):
+        assert wk(d['w'][0]) != WK_MSL, 'a missile sits on the alt mount only'
         for w in d['w']:
-            assert w['kind'] != WK_MSL or (w['ammo'] and w['speed'] < 128
-                                           and not w['life'] & 1), w
+            assert wk(w) != WK_MSL or (w['ammo'] and w['speed'] < 128 and w['area']
+                                       and w['lead'] >> 4 and not w['life'] & 1), w
+            assert wk(w) != WK_BOLT or w['area'], w     # (a bolt's fuse)
     L.append('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
     nk = max(LOCAL_BUMP) + 1
     L.append('FS_NLKIND equ %d' % nk)
@@ -4798,7 +4853,6 @@ def emit(outdir):
     # unloaded on stock parts (REGULUS-SPEC 19.3) - SETUP's YOU row, a run's
     # class, RRSN_PLAYER. Layout 21 (host only) keeps today's three.
     if LAYOUT == 22:
-        import rrship
         players = [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]
         L.append('%define FS_PNAMES ' + ', '.join("'%-7s'" % n for n in rrship.CLASS_NAMES))
     else:
@@ -4806,8 +4860,12 @@ def emit(outdir):
     for i, d in enumerate(players):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d))
     assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
+    # THE ENEMY'S PRESETS: their mounts are rrship's ENEMY_FITS - rows of the
+    # one weapon table, tuned (RR_SIMVER 25; rrship's selfcheck holds
+    # ENEMY_SHIPS' records equal to them)
     for i, nm in enumerate(SHIP_NAMES):
-        blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ENEMY_SHIPS[nm]))
+        ed = dict(ENEMY_SHIPS[nm], w=[rrship.enemy_rec(i, 0), rrship.enemy_rec(i, 1)])
+        blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed))
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
     L += area_emit()
@@ -4842,7 +4900,7 @@ def from_ring(seg):
     STATE segment -> (player, enemy, seed, inputs, full, start). The ring
     holds one SEGMENT of a flight (REGULUS-SPEC 15.4): from its setup or -
     RRSRF_MID, after the ring filled - from the 256th tick RRSR_T0; either
-    way FLT copied the start state (both blocks: 512 bytes) to RRST_RSTART,
+    way FLT copied the start state (both blocks: 1,024 bytes) to RRST_RSTART,
     and `start` is it (a Rec with its nav). Then the inputs, one a tick."""
     K = _abi()
     r = K['RRST_REC']
