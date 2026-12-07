@@ -168,6 +168,12 @@ PROPS, every part LZ4-packed), **184 of the 360KB disk's 354 clusters**. No
 data pack (`*.RRD`) ships: KESTREL rides in NAV's image and every other
 system is generated (SPEC 17.13, galaxy plan 3.10).
 
+*Later the same day the file was 221,192 bytes, 220 of 354 clusters; the
+disk and RAM study of that tree - the parts by packed size, the renderers as
+one build plus deltas (-48KB measured), the module cache held twice, and the
+forecast against 360KB and the 454KB ceiling - is
+[docs/reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md).*
+
 ## Owed (2026-12-07)
 
 Everything the five plans, the SPEC and the diary's latest entries leave
@@ -1307,3 +1313,7 @@ and are written down here for the first time.
 | START means COMBAT ENGAGED, not "an area spawned": some pilots will hail and demand payment first | "we plan to have some pilots negotiate - hail you, and demand payment to let you go. So the start line is 'combat engaged' not 'area spawned'." | this table | not planned yet |
 | The player's portrait is the pilot/backstory picked at RUN setup (per run, not per slot) | "during run setup, that you can pick from pilots/backstories. That will become the portrait. Per run, not per save slot, though; so when you don't have an active run, its the last one's pick, or the default for a brand new slot." | ships plan H5 | not built: VANCE for everyone today |
 | FPS is on F7 | "F7 does work. Thats fine for now." (F12 is not on the 83-key keyboard) | SPEC 13 | built |
+| The whole game, first-person missions included, on ONE 360KB disk | "I'd like to fit this on a single 360k disk. Swapping back and forth every time they want to do a mission won't be practical." | docs/reports/REGULUS-DISK-RAM-2026-12-07.md | the renderer and video builds as one base plus deltas: in progress |
+| DBG is not a release feature | "it doesn't have to fit on the release disk (you can test debug builds off a 720k disk), or in ram" | the report's item 6 | a build switch: in progress |
+| "Draw each pixel once" means once to the SCREEN, not to a hidden buffer or page; a visible draw-in on a slow page is accepted as progress | "the 'draw each pixel once' normally means 'to the screen', not 'to a hidden buffer/page' - so if we are doing other things non-speed-optimally to fit this rule, we can refactor those"; "instead of a 1s+ pause, we get 'stuff is rendering'" | SPEC 19.14 | the hold's hull filled whole, cells on top: in progress |
+| NON-COMBAT ships are a situation the game needs: a ship in the area that is not (yet) a fight | "We will eventually need some civilian encounters (a ship that sells you something, a distress signal ship you can sell fuel to where the ship doesn't move unless you do sell it fuel, etc etc). Also, even pirates will be able to hail you before attacking, and if you pay them they will then jump away. So 'non-combat but there is a ship here' is a situation we need." | this table | not planned yet: needs an NPC state besides attack (idle / hailing / trading / leaving) and the hail dialogue; the civil hull rows exist |

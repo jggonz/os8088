@@ -798,6 +798,26 @@ def skirmish_scan(m, p, tag):
                 raise
 
 
+TRIES = 6       # a scan closed by a threat is tried again, this many times
+
+
+def frames3(m, p, scene):
+    """Three whole frames on from now, counted at the frame loop's end (the
+    breakpoint whole() uses): (RRSI_CONS, RRSX up to the lock) as the third
+    frame left them"""
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
+    try:
+        for _ in range(3):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "a frame's end", guest=20.0)
+        return (scene(K["RRSI"] + K["RRSI_CONS"], 1)[0],
+                scene(K["RRSX"], K["RRSX_PLOCK"] + 1))
+    finally:
+        m.breakpoints([])
+        m.run()
+
+
 def scan_up(m, p, tag, scene, m3):
     """skirmish_scan's S, S: True when both did what they should"""
     for k in range(3):          # (a threat landing in the form's first
@@ -816,16 +836,22 @@ def scan_up(m, p, tag, scene, m3):
         return False
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    for k in range(3):                  # THE NEXT THREAT closes it (17.12):
-        f0 = p.block()["frames"]        # an enemy's first lock or missile
-        p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
-        if scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1:
-            break                       # can land in these frames - then
-        x = scene(K["RRSX"], K["RRSX_PLOCK"] + 1)  # it was a threat, and
-        if not check(k < 2 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
-                                or x[K["RRSX_PLOCK"]]),     # S scans again
+    # THE NEXT THREAT closes it (17.12): an enemy's lock, missile or hit can
+    # land in these frames - then it was a threat, and S scans again. The
+    # three frames are counted at the frame loop's END by a breakpoint, not
+    # polled: a poll on the host's clock let anything from 3 to a dozen
+    # frames pass under load, and the longer window let a threat in far more
+    # often - "closed within 3 frames, three times" was that, a fight's
+    # threats, on a loaded box (the form closed by a threat every time)
+    for k in range(TRIES):
+        cons, x = frames3(m, p, scene)
+        if cons == 1:
+            break
+        if not check(k < TRIES - 1 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
+                                        or x[K["RRSX_PLOCK"]]),
                      "%s: a Skirmish's scan closed within 3 frames, %s"
-                     % (tag, "three times" if k == 2 else "with no threat "
+                     % (tag, "%d times, by a threat each time" % TRIES
+                        if k == TRIES - 1 else "with no threat "
                         "standing (flash %d, warn %d, lock %d)"
                         % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
                            x[K["RRSX_PLOCK"]]))):

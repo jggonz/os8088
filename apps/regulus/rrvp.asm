@@ -464,7 +464,13 @@ vid_atgt:
 
 ; vid_pblit - a portrait's rectangle (13.5): SI -> its data in TABLES (plane
 ; by plane), AX = its first screen row, DX = its first card byte, CL = bytes
-; a row, CH = rows, onto [vid_aseg] - a plane at a time through the map mask
+; a row (2 at least), CH = rows, onto [vid_aseg] - a plane at a time through
+; the map mask. A portrait is 24 pixels at x = 4 and 292, half a byte in, so
+; its first and last bytes are shared with the art: there only the portrait's
+; pixels are written (the plane's byte read back - the read map is the
+; plane's - and merged under the mask), or the well's other half and the
+; view's outline beside it went black with the face (the owner's "something
+; bleeding into the viewscreen's white outline bar")
 vid_pblit:
     mov [vp_pbc], cx
     push dx
@@ -472,34 +478,61 @@ vid_pblit:
     pop dx
     add ax, dx
     mov [vp_pbd], ax
-    mov es, [vid_aseg]
+    mov bx, [vid_ph]            ; THE EDGE MASKS, from the portraits' phase
+    mov cl, [bx + RPH_PX0]      ; (both the same: rrpanel asserts it)
+    and cl, 7
+    mov al, 0FFh
+    shr al, cl                  ; the first byte's: its pixels from x on
+    mov ah, al
+    not ah                      ; the last byte's: up to x again (24 = 3 x 8)
+    or cl, cl
+    jnz .mk
+    mov ah, 0FFh                ; (on a byte: both whole)
+.mk:
     push bp
+    push ax                     ; [SS:BP] = the masks
+    mov bp, sp
+    mov es, [vid_aseg]
     xor bx, bx
 .pl:
     push bx
     call vp_plane
     mov di, [vp_pbd]            ; (a row's bytes, its step and the rows in
-    mov dl, [vp_pbc]            ; registers: a row is a REP and three
-    xor dh, dh                  ; instructions - N8, REGULUS-SPEC 17.9.4)
-    mov bx, VP_STRIDE
-    sub bx, dx
-    mov al, [vp_pbc + 1]
-    xor ah, ah
-    mov bp, ax
+    mov dx, [vp_pbc]            ; registers: DL the bytes, DH the rows)
+    mov bl, dl
+    xor bh, bh
+    neg bx
+    add bx, VP_STRIDE
     mov ax, [rr_ctx + RRC_TABLES]
     push ds
     mov ds, ax
 .r:
-    mov cx, dx
-    rep movsb
+    lodsb                       ; the first byte, merged
+    mov ah, [es:di]
+    xor al, ah
+    and al, [bp]
+    xor al, ah
+    stosb
+    mov cl, dl
+    xor ch, ch
+    dec cx
+    dec cx
+    rep movsb                   ; the whole bytes
+    lodsb                       ; the last, merged
+    mov ah, [es:di]
+    xor al, ah
+    and al, [bp + 1]
+    xor al, ah
+    stosb
     add di, bx
-    dec bp
+    dec dh
     jnz .r
     pop ds
     pop bx
     inc bx
     cmp bx, 4
     jb .pl
+    pop ax
     pop bp
     jmp vp_gcrest
 

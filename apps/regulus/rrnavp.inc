@@ -68,7 +68,8 @@ LY_SH   equ 38
 LY_LW   equ 40                  ; a field's label: cells
 LY_CL   equ 42                  ; the console form's left block: x, y, w, h
 LY_CR   equ 50                  ; ...its right block
-LY_MX   equ 58                  ; the message slot: x byte, y (20 8x8 cells)
+LY_MX   equ 58                  ; the message slot: x byte, y (20 8x8 cells):
+                                ; the cockpit's own (NV_MSG*, rrship.msg_slot)
 LY_MY   equ 60
 LY_SUBX equ 62                  ; the sub-window in VIEW bytes of R3D's format:
 LY_SUBW equ 64                  ;   x, w (CGA: 4-pixel bytes)
@@ -82,14 +83,14 @@ nv_lyh:                         ; Hercules 720 x 348
     dw 43, 32, 29, 12, 17, 156, 56, 6
     dw 19, 32, 22, 120, 10
     dw 1, 256, 32, 72, 56, 252, 32, 86
-    dw 35, 247, 2, 22
+    dw NV_MSGX_HERC, NV_MSGY_HERC, 2, 22    ; (the message slot: rrship.msg_slot)
     dw 480, 320, 61, 929, 600
 nv_lylo:                        ; 320 x 200: CGA and mode 0Dh
     dw 4, 8, 32, 128, 10, 1, 1, 6
     dw 19, 24, 16, 12, 4, 100, 32, 6
     dw 6, 24, 12, 72, 10
     dw 0, 152, 14, 41, 25, 152, 15, 41
-    dw 10, 143, 4, 24
+    dw NV_MSGX_LO, NV_MSGY_LO, 4, 24        ; (the message slot: rrship.msg_slot)
     dw 224, 176, 28, 421, 333
 ; colours by role (NVC_*): Hercules 0/0FFh bytes, CGA 2-bit, mode 0Dh 4-bit
 nv_colh:    db 0, 0FFh, 0FFh, 0, 0FFh, 0, 0FFh, 0FFh

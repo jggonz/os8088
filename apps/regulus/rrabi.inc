@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 43          ; the spine refuses a module built with another
+RR_ABI          equ 45          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -152,6 +152,13 @@ RR_ABI          equ 43          ; the spine refuses a module built with another
                                 ; RRST_SETUPS setups, RRLN_SETUPS, the spawn
                                 ; record's pilot (FS_epilot, FSIM_* generated:
                                 ; RR_SIMVER 24), RRPL_*
+                                ; 44: a STATION's services - RRSL_SVC
+                                ; (RRSL_SIZE 21) and RRSS_* (REGULUS-SPEC
+                                ; 19.13)
+                                ; 45: THE SHARED GAUGE (REGULUS-SPEC 13.3.1,
+                                ; the weapons plan 12.5) - RRSX_GAUGE and
+                                ; RRSX_GVAL (RRSX_SIZE 24: RRSA 594 -> 596),
+                                ; RRGA_*; the composer's RRCK_POLL
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -553,7 +560,15 @@ RRSL_POD        equ 18          ; db an EJECT's request (19.10): the POD's
                                 ;   for that group, made if there is none
                                 ;   (ONE POD AN AREA, several stacks), EVT_POD
 RRSL_PICK       equ 19          ; db (H6: a pick-up's thing + 1; reserved)
-RRSL_SIZE       equ 20
+RRSL_SVC        equ 20          ; db the services the station STN opens on
+                                ;   does NOT offer (RRSS_*; 0: every one) -
+                                ;   whoever opens STATION writes it (a later
+                                ;   wave's station record); repair, rearm and
+                                ;   refuel are a station's only, never flight's
+RRSS_REPAIR     equ 1
+RRSS_REARM      equ 2
+RRSS_REFUEL     equ 4
+RRSL_SIZE       equ 21
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -622,6 +637,10 @@ RR_ARTK_ON      equ 80h             ; a key's "holds one" bit
 RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
                                     ; into slot M4 at the door): its header's
                                     ; word, the entry's offset
+RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
+                                    ; spine before every call: dw the sound-
+                                    ; due word's offset, dw its segment (the
+                                    ; spine's; 0: no poll), dd RRSV's entry
 %if RR_ARTB_OFF + RR_ARTB_KB * 1024 != RR_MODELS_KB * 1024
  %error "the PROPS' room, then the art buffer, to MODELS' end"
 %endif
@@ -731,7 +750,20 @@ RRSX_TPILOT     equ 21          ; db THE TARGET'S PILOT (RR_ABI 43, REGULUS-SPEC
                                 ;    13.5.2): RRPL_* - who is in the TGT well,
                                 ;    0 NOBODY (no enemy). Positive, so a block
                                 ;    nobody wrote (zeros) shows nobody
-RRSX_SIZE       equ 22
+RRSX_GAUGE      equ 22          ; db THE SHARED GAUGE's source (RR_ABI 45,
+                                ;    REGULUS-SPEC 13.3.1): RRGA_* - 0 none.
+                                ;    FLT's FRAME writes the word (0, or its
+                                ;    gauge weapon's); NAV's FRAME, after it in
+                                ;    a SYSTEM's rows, puts the drive's over it
+                                ;    by priority
+RRSX_GVAL       equ 23          ; db its value, 0..255: the bar's length
+RRSX_SIZE       equ 24
+RRGA_NONE       equ 0           ; the gauge's sources (the weapons plan 12.5),
+RRGA_JMP        equ 1           ;   by priority: 1 the drive SPOOLING (NAV),
+RRGA_DRW        equ 2           ;   2 the gauge weapon's DRAW (FLT, the
+RRGA_HOT        equ 3           ;   weapons wave), its HEAT, 4 its heat
+RRGA_HOTL       equ 4           ;   LOCKED, 3 the drive RECHARGING after a
+RRGA_CHG        equ 5           ;   jump (NAV). Label JMP DRW HOT HOT CHG
 ; THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2): a portrait and a line set, BY ID.
 ; rrsim PILOT_* is the reference; the ART's pilot table is indexed by id - 1
 ; (today one enemy pilot; an id past the table reads as its first entry)
@@ -756,7 +788,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (594)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (596)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:
@@ -1298,7 +1330,7 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
-RRDF_FPS        equ 64          ; F12: VID shows FRAMES A SECOND at the top
+RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
                                 ; game left the bracket to fetch a module and is

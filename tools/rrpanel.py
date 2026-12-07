@@ -92,21 +92,25 @@ TS_RANGE, TS_NAME, TS_MSG, TS_FPS, TS_AMMO, TS_LOCK, TS_WARN = 0, 1, 2, 3, 4, 5,
 TS_ROUTE = 7           # the POWER ROUTING (REGULUS-SPEC 19.2): SHD BAL WPN off
                        # RRSX_ROUTE, the active one INVERSE (a cell with bit 7
                        # set draws inverted: 13.4) - URGENT (13.3)
+TS_GAUGE = 11          # THE SHARED GAUGE's label (13.3.1, RR_ABI 45): JMP DRW HOT CHG
 TS_CRED, TS_SYS, TS_CARGO = 8, 9, 10   # the status strip (13.2): the run's
                        # credits, "SYSTEM - PLACE", the hold's load
 # a bar's source is the INSTRUMENT block's offset of its value; its maximum
 # follows it (rrabi.inc RRSI_*). VID's copy (vid_iv) is the block, the NOTE
 # and RRSX (13.1.1), then the words VID DERIVES from them at RP_DV: dw the
 # HIT lamp (RRSX_PFLASH not 0), dw 1; dw the player's ARMOUR, dw its maximum;
-# dw the target's, dw its maximum (RRSX_PARM, RRSX_EARM: RR_ABI 41)
-RRSX_SIZE = 22
+# dw the target's, dw its maximum (RRSX_PARM, RRSX_EARM: RR_ABI 41). The
+# SHARED GAUGE's bar (RR_ABI 45) is RRSX_GVAL against 255, read by VID's bar
+# straight out of RRSX as the armour's are (no derived word): its source
+# number RP_DV + 12 names it
+RRSX_SIZE = 24
 RP_DV = 40 + 22 + RRSX_SIZE
 ARMOUR_MAX = 192        # rrsim ARMOUR_MAX: the gauge's full scale
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
-       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8}
+       "hit": RP_DV, "armour": RP_DV + 4, "earmour": RP_DV + 8, "gauge": RP_DV + 12}
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
-           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7}
+           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3}
 TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
 
 
@@ -651,6 +655,10 @@ def herc_layout(c):
     inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 72, y=ty + 51, combo="norm"))
     inst.insert(1, dict(type=IT_TEXT, src=TS_WARN, x=tx + 176, y=ty + 51, combo="norm"))
     c.bevel(tx - 4, ty + 64, 232, 12, "well", "hilite", "shade", sunken=True)
+    # THE SHARED GAUGE (13.3.1, RR_ABI 45): its label, then its bar
+    inst.append(dict(type=IT_TEXT, src=TS_GAUGE, x=tx + 8, y=ty + 66, combo="norm"))
+    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=tx + 40, y=ty + 67, len=176, h=6,
+                     fill="solid", track="track"))
     # the freed outer strips
     for x0 in (0, W - ins):
         c.rect(x0, ly - 14, ins, 72, "console")
@@ -928,6 +936,10 @@ def lo_layout(c):
     inst.append(dict(type=IT_STEXT, src=TS_AMMO, x=216 - ins, y=ly + 27, combo="white"))
     inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=240 - ins, y=ly + 27, combo="cyan"))
     inst.insert(1, dict(type=IT_STEXT, src=TS_WARN, x=288 - ins, y=ly + 27, combo="mag"))
+    # THE SHARED GAUGE (13.3.1, RR_ABI 45): between LOCK and the warning
+    inst.append(dict(type=IT_STEXT, src=TS_GAUGE, x=256 - ins, y=ly + 27, combo="cyan"))
+    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=270 - ins, y=ly + 28, len=16, h=4,
+                     fill="white", track="track"))
     # the freed outer strips: the console, with a bolted edge
     for x0 in (0, W - ins):
         c.rect(x0, ly - 3, ins, 41, "console")
@@ -1107,8 +1119,9 @@ def in_block(i):
     bars, the target's name and range, the rounds. (The routing is URGENT,
     and the console form counts it out of the urgent pass instead: 13.3.)"""
     if i["type"] == IT_HBAR:
-        return i["src"] in (SRC["speed"], SRC["energy"])
-    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_NAME, TS_RANGE, TS_AMMO)
+        return i["src"] in (SRC["speed"], SRC["energy"], SRC["gauge"])
+    return i["type"] in (IT_TEXT, IT_STEXT) and i["src"] in (TS_NAME, TS_RANGE, TS_AMMO,
+                                                            TS_GAUGE)
 
 
 def blocks_last(inst):
@@ -1124,8 +1137,13 @@ def blocks_last(inst):
     return out
 
 
-RP_NBLOCK = 5          # (5 since the cockpit's part 1: the routing urgent, FPS on top)
+RP_NBLOCK = 7          # (5 since the cockpit's part 1: the routing urgent, FPS on top;
+                       # 7 with the shared gauge's label and bar, RR_ABI 45)
 PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
+# VP's vid_pblit masks a portrait's first and last bytes from the FIRST
+# portrait's phase (mode 0Dh: 8 pixels a byte) and takes its width for a
+# whole number of bytes: the two must share the phase
+assert PORTRAIT_AT["lo"][0][0] & 7 == PORTRAIT_AT["lo"][1][0] & 7, "portraits' phase (rrvp vid_pblit)"
 NURGENT = 4            # HIT, WARN, LOCK, ROUTE: looked at every pass (13.3)
 
 
@@ -2058,7 +2076,7 @@ def emit(outdir):
          "TS_RANGE equ %d" % TS_RANGE, "TS_NAME equ %d" % TS_NAME,
          "TS_MSG equ %d" % TS_MSG, "TS_FPS equ %d" % TS_FPS,
          "TS_AMMO equ %d" % TS_AMMO, "TS_LOCK equ %d" % TS_LOCK, "TS_WARN equ %d" % TS_WARN,
-         "TS_ROUTE equ %d" % TS_ROUTE,
+         "TS_ROUTE equ %d" % TS_ROUTE, "TS_GAUGE equ %d" % TS_GAUGE,
          "RP_DV equ %d" % RP_DV, "RP_ARMMAX equ %d" % ARMOUR_MAX,
          "%define RP_HCAP " + ", ".join(str(bin(c["mask"]).count("1")) for c in _ship_classes()),
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
@@ -2253,11 +2271,13 @@ DAC_RGB = [tuple(v * 255 // 63 for v in rgb) for rgb in RT.DAC]
 SCAN_SAVE = 1408     # rrvid's vid_scan: the scanner's saved background
 SCAN_SAVE_P16 = 1600  # rrvp's: four planes of it
 ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0, 1),
-            ehull=(0, 1), hit=(0, 1), text=" " * 24, dot=None)
+            ehull=(0, 1), hit=(0, 1), armour=(0, 1), earmour=(0, 1), gauge=(0, 255),
+            text=" " * 24, dot=None)
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
               msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
-              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD")
+              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD",
+              armour=(150, 192), earmour=(96, 192), gauge=(160, 255), glab="JMP")
 
 
 def instrument_values(adapter, inst, s, rows, glyphs):
@@ -2285,7 +2305,7 @@ def instrument_values(adapter, inst, s, rows, glyphs):
         return (b >> sh) & ((1 << bpp) - 1)
 
     names = {4: "speed", 8: "energy", 12: "shield", 16: "hull", 20: "eshield", 24: "ehull",
-             RP_DV: "hit"}
+             RP_DV: "hit", RP_DV + 4: "armour", RP_DV + 8: "earmour", RP_DV + 12: "gauge"}
     for i in inst:
         t = i["type"]
         if t == IT_HBAR:
@@ -2315,7 +2335,7 @@ def instrument_values(adapter, inst, s, rows, glyphs):
             text = s.get("text") or {TS_RANGE: rng,
                     TS_NAME: s["name"], TS_MSG: s["msg"].center(20), TS_FPS: s["fps"],
                     TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"],
-                    TS_ROUTE: s.get("route", "BAL")}[i["src"]]
+                    TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   ")}[i["src"]]
             text = text[:textlen(ADAPTERS[adapter]["layout"], i["src"])].ljust(textlen(ADAPTERS[adapter]["layout"], i["src"]))
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])

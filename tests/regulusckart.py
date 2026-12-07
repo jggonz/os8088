@@ -19,7 +19,7 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
   4. THE ROUTING: P held a frame - RRSX_ROUTE moves, and the field's cells
      on the card show the new word INVERSE within ONE frame of that (VID's
      urgent pass), every page within two.
-  5. FPS: F7 (the 83-key keyboard's F12) on - the readout in its cells;
+  5. FPS: F7 on - the readout in its cells;
      off - the metal under it back, pixel for pixel what was there before.
   6. THE STRIP: credits 12,450 and 12,500,000 ("CR 12.5M"), the hold's
      cells, as VID's caches read them.

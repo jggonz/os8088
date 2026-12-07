@@ -107,8 +107,8 @@ LT_MX   equ 24      ; the cockpit's foot strip (SCR's message slot), view px
 LT_MY   equ 26
 LT_XM   equ 28      ; an outline's x in half pixels: x 2 (x 4 on Hercules)
 LT_OUT  equ 30      ; the class record's outline word
-st_lylo:    dw 8, 15, 64, 192, 120, 68, 12, 185, 104, 120, 24, 32, 48, 135, 2, STNC_OUT0
-st_lyh:     dw 14, 25, 112, 336, 200, 120, 24, 320, 160, 200, 42, 56, 144, 231, 4, STNC_OUT1
+st_lylo:    dw 8, 15, 64, 192, 120, 68, 12, 185, 104, 120, 24, 32, STN_MSGX0, STN_MSGY0, 2, STNC_OUT0
+st_lyh:     dw 14, 25, 112, 336, 200, 120, 24, 320, 160, 200, 42, 56, STN_MSGX1, STN_MSGY1, 4, STNC_OUT1
 
 ; =============================================================================
 ; FRAME
@@ -173,6 +173,12 @@ st_frame:
 ; on page 0 and copied to page 1
 st_open:
     call st_geo
+    mov byte [st_half], 0
+    mov word [st_th], 8
+    mov byte [st_pcur], 0
+    mov es, [rr_ctx + RRC_SCENE] ; the station's services (RRSL_SVC: a bit
+    mov al, [es:RRSL + RRSL_SVC] ; SET, not offered - 0, every one)
+    mov [st_svc], al
     call st_run
     xor ax, ax
     mov [st_tab], al
@@ -191,6 +197,7 @@ st_open:
     call st_copyall.z           ; (nothing dirty yet)
     xor al, al                  ; THE FOOT STRIP's pixels saved, to put back
     call st_fxfer               ; at the close (the cockpit's own: CKPT)
+    call st_rules
     call st_title
     call st_panel
     call st_right
@@ -439,7 +446,7 @@ st_kinv:
     jmp st_copyall
 .nt:
     cmp byte [st_tab], 0
-    jne .x
+    jne .tk
     push ax
     and al, 0DFh
     cmp al, 'E'
@@ -457,6 +464,43 @@ st_kinv:
     mov byte [st_ask], 1
     call st_detail
     jmp st_copyd
+.tk:
+    cmp byte [st_tab], 2        ; PARTS: up and down, a slot
+    jne .x
+    call st_arrow
+    mov ah, [st_pcur]
+    cmp al, 'u'
+    je .pu
+    cmp al, 'd'
+    jne .x
+    inc ah
+    cmp ah, ST_PSLOTS
+    jae .x
+    jmp short .pm
+.pu:
+    or ah, ah
+    jz .x
+    dec ah
+.pm:
+    mov al, ah
+    xchg al, [st_pcur]
+    xor ah, ah
+    mov [st_t3], ax             ; the old slot's row, the new's, the pane
+    call st_prow
+    mov al, [st_pcur]
+    xor ah, ah
+    mov [st_t3], ax
+    call st_prow
+    mov word [st_t3], ST_PSLOTS
+.pl:
+    call st_nbr
+    cmp [st_t3], ax
+    jae .pd
+    call st_prow
+    inc word [st_t3]
+    jmp short .pl
+.pd:
+    jmp st_copyall
 .cl:
     jmp st_close
 .x:
@@ -679,6 +723,8 @@ st_kstn:
 .e2:
     cmp al, 2
     jne .e6
+    test byte [st_svc], RRSS_REPAIR
+    jnz .x
     jmp st_repair
 .e6:
     cmp al, 6
@@ -748,8 +794,15 @@ st_run:
     lodsb
     mov [st_ph], ax
     mov [st_poly], si
-    push ds                     ; THE POINTS in half pixels, words (st_pts:
-    pop es                      ; dw polygons; each dw points, x, y ...)
+
+; st_ldpts - THE POINTS in half pixels, words (st_pts: dw polygons; each dw
+; points, x, y ...) from the class's outline; [st_half] 1: at half size (the
+; SHIP tab's schematic)
+st_ldpts:
+    mov si, [st_poly]
+    mov bx, [st_ly]
+    push ds
+    pop es
     mov di, st_pts
     cld
     lodsb
@@ -766,7 +819,10 @@ st_run:
 .q:
     lodsb                       ; x: x 2, or x 4 on Hercules
     xor ah, ah
+    cmp byte [st_half], 0
+    jne .q0
     shl ax, 1
+.q0:
     cmp word [bx + LT_XM], 2
     je .q1
     shl ax, 1
@@ -774,7 +830,10 @@ st_run:
     stosw
     lodsb                       ; y: x 2
     xor ah, ah
+    cmp byte [st_half], 0
+    jne .q2
     shl ax, 1
+.q2:
     stosw
     loop .q
     pop cx
@@ -1096,7 +1155,8 @@ st_run1:
     mov [st_bss], ax
     shl ax, cl
     mov [st_bw], ax
-    mov word [st_bh], 8
+    mov ax, [st_th]
+    mov [st_bh], ax
     mov word [st_bsrc], st_cv
     cmp byte [st_blk], 0        ; SPACES: the paper, a solid put (pattern
     je .b                       ; rows; the ink the paper)
@@ -1280,7 +1340,10 @@ st_compose:
     mov al, [st_latt]            ; a SELECTED menu line: the whole line
     and al, 7Fh
     cmp al, AT_SEL
+    je .f
+    cmp al, AT_TTL              ; (the name plate)
     jne .x
+.f:
     mov al, [st_latt]
     push ds
     pop es
@@ -1293,8 +1356,17 @@ st_compose:
 ; the flight's lines (rrship.inv_panel): the class, its role, ARM, PWR,
 ; GUN, ALT, SPD, TRN, HULL, FIX (the full repair's price), DRV (the drive's
 ; escape), RUN, JUMPS, KILLS - CGO and the credits are the cockpit strip's
-st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_f4, st_f5, st_f6, st_f7
-        dw st_g8, st_g9, st_g10, st_f11, st_f12, st_f13, st_f14
+st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_g8, st_g9, st_g10, st_f6
+        dw st_f7, st_f4, st_f5, st_f15, st_f14, st_f14, st_f14
+st_f15:                         ; FLR n (the flares)
+    mov word [st_lab], st_s_flr
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SHIP + RRS3_FLARES]
+    xor ah, ah
+    call st_d16
+    mov [st_val], si
+    ret
+st_s_flr:   db 'FLR', 0
 st_g8:                          ; HULL n (the ship's)
     mov word [st_lab], st_s_hull
     mov bx, SHIP + RRS3_HULL
@@ -1320,9 +1392,14 @@ st_g10:                         ; DRV n.nS (the drive's escape)
     ret
 st_s_fix:   db 'FIX', 0
 st_s_drv:   db 'DRV', 0
-st_f0:
+st_s_dj:    db '  J ', 0
+st_s_dk:    db '  K ', 0
+st_s_dfit:  db 'FITTED AT A STATION', 0
+st_s_norep: db 'NO REPAIRS HERE', 0
+st_f0:                          ; THE NAME PLATE: the class, inverted
     mov word [st_val], st_nmb
     mov byte [st_lalg], 1
+    mov byte [st_latt], AT_TTL
     ret
 st_f1:
     mov ax, [st_cls]
@@ -1542,9 +1619,14 @@ st_m:                           ; AL = the entry
     cmp bl, 1                   ; the greyed four: a fact (STN_WHY)
     je .l
     cmp bl, 2
-    je .l
+    jne .m6
+    test byte [st_svc], RRSS_REPAIR
+    jz .l
+    jmp short .gr
+.m6:
     cmp bl, 6
     je .l
+.gr:
     mov ah, R_GREY | (R_BG << 4)
     mov dl, A_GREY
 .l:
@@ -1602,6 +1684,8 @@ st_new:
     mov al, [st_sel]
     cmp al, 2
     jne .s
+    test byte [st_svc], RRSS_REPAIR
+    jnz .no
     call st_rcost
     or ax, ax
     jz .no
@@ -2034,7 +2118,7 @@ st_title:
     mov bx, [st_ly]
     mov cx, [bx + LT_TN]
     push cx
-    mov al, AT_TTL
+    mov al, AT_LAB
     call st_tclr
     pop cx
     mov si, st_s_tabs
@@ -2043,48 +2127,103 @@ st_title:
     mov si, st_s_stn
 .t:
     xor di, di
-    mov al, AT_TTL
+    mov al, AT_LAB
     call st_tat
     cmp byte [st_scr], 0
     jne .r
-    mov bl, [st_tab]            ; the tab in front: not inverted
-    xor bh, bh
+    mov bl, [st_tab]            ; the tab in front: a BLOCK, a cell either
+    xor bh, bh                  ; side, sitting on the strip's rule
     shl bx, 1
     mov ax, [st_tabat + bx]
     mov bl, al
+    xor bh, bh
+    dec bx
 .ta:
-    mov byte [st_ta + bx], AT_VAL
-    inc bl
+    mov byte [st_ta + bx], AT_TTL
+    inc bx
     cmp bl, ah
-    jb .ta
+    jbe .ta
+    cmp byte [st_tab], 0        ; (the load: the HOLD's and the station's)
+    jne .n
 .r:
-    call st_vhold               ; '<CLASS> used/usable ' at the right
+    call st_fit
+    call st_vhold               ; 'used/usable nT' at the right
+    mov di, st_vb
+.e:
+    cmp byte [di], 0
+    je .a
+    inc di
+    jmp short .e
+.a:
+    mov byte [di], ' '
+    inc di
+    push di
+    mov ax, [st_cargo]
+    call st_d16
+    pop di
+.c:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .c
+    mov word [di - 1], 'T'
+    mov si, st_vb
+    call st_slen
+    mov bx, [st_ly]
+    mov di, [bx + LT_TN]
+    sub di, cx
+    dec di
+    mov cx, [bx + LT_TN]
+    mov si, st_vb
+    mov al, AT_LAB
+    call st_tat
+.n:
+    mov word [st_th], 7         ; (its row 7 is the strip's rule: st_rules)
     mov bx, [st_ly]
     mov cx, [bx + LT_TN]
-    mov si, st_nmb
-    push cx
-    call st_slen
-    mov dx, cx
-    mov si, st_vb
-    call st_slen
-    add dx, cx
-    pop cx
-    inc dx
-    inc dx
-    mov di, cx
-    sub di, dx
-    mov si, st_nmb
-    mov al, AT_TTL
-    call st_tat
-    inc di
-    mov si, st_vb
-    call st_tat
     xor ax, ax
     xor bx, bx
     mov si, st_ctit
-    jmp st_tput
+    call st_tput
+    mov word [st_th], 8
+    ret
 
-; st_detail - the last row of the right part: the cursor's cell, a question,
+; st_rules - THE FRAME's hairlines, put once at the open and never over
+; (the rows beside them put 7 pixel rows, the grid and the pages leave
+; their columns): the GUTTER between the panel and the right part, the
+; rule over the detail line, the tab strip's rule (its row 7)
+st_rules:
+    mov byte [st_role], R_FRM
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 2
+    mov cx, ax
+    inc cx
+    mov bx, 8
+    mov dx, [si + LT_DY]
+    sub dx, 9
+    call st_span
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 2
+    mov cx, [si + LT_RX]
+    add cx, [si + LT_RW]
+    mov bx, [si + LT_DY]
+    dec bx
+    mov dx, 1
+    call st_span
+    mov byte [st_role], R_LAB
+    mov si, [st_ly]
+    mov cx, [si + LT_TN]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    xor ax, ax
+    mov bx, 7
+    mov dx, 1
+    jmp st_span
+
 ; or the station's choice (rrship.inv_detail, inv_eject_ask, stn_detail)
 st_detail:
     mov word [st_db], ' '       ; the text made in st_db, a cell in from the
@@ -2092,7 +2231,7 @@ st_detail:
     cmp byte [st_scr], 0
     jne .stn
     cmp byte [st_tab], 0
-    jne .put
+    jne .tab
     mov al, [st_ask]
     or al, al
     jnz .ask
@@ -2126,7 +2265,7 @@ st_detail:
     test al, ITF_MISSION
     jnz .why
     mov si, st_s_ckeep
-    jmp short .why
+    jmp .why
 .full:
     mov si, st_s_full
     jmp .why
@@ -2134,7 +2273,31 @@ st_detail:
     mov si, st_s_ejd            ; EJECTED n LBL (st_t3: what went)
     call st_dcat
     call .nlbl
-    jmp short .put
+    jmp .put
+.tab:
+    cmp byte [st_tab], 1        ; SHIP: the run; PARTS: where parts change
+    jne .tp
+    mov si, st_s_run
+    call st_dcat
+    call st_dsp
+    call st_f11
+    mov si, st_vb
+    call st_dcat
+    mov si, st_s_dj
+    call st_dcat
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]
+    call st_dnumw
+    mov si, st_s_dk
+    call st_dcat
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_KILLS]
+    call st_dnumw
+    jmp .put
+.tp:
+    mov si, st_s_dfit
+    call st_dcat
+    jmp .put
 .stn:
     mov al, [st_sel]
     cmp al, 1
@@ -2149,6 +2312,9 @@ st_detail:
 .s2:
     cmp al, 2
     jne .s6
+    mov si, st_s_norep          ; (a station without repairs: the fact)
+    test byte [st_svc], RRSS_REPAIR
+    jnz .why
     call st_rcost
     mov si, st_s_dnone
     or ax, ax
@@ -2323,6 +2489,9 @@ st_foot:
     cmp byte [st_tab], 0        ; (SHIP, PARTS: nothing to eject)
     je .f
     mov si, st_s_ftab
+    cmp byte [st_tab], 1
+    je .f
+    mov si, st_s_fpar
     jmp short .f
 .s:
     mov si, st_s_fstn
@@ -2351,85 +2520,720 @@ st_foot:
 ; =============================================================================
 st_right:
     cmp byte [st_scr], 0
-    jne st_grid
+    jne .g
     cmp byte [st_tab], 0
-    je st_grid
-    mov bx, [st_ly]             ; a tab's page: rows of text, the rest blank
-    mov ax, [bx + LT_RY1]
-    sub ax, 8
-    mov cl, 3
-    shr ax, cl
-    mov [st_t4], ax             ; rows
+    jne .pg
+.g:
+    mov byte [st_half], 0
+    call st_ldpts
+    jmp st_grid
+.pg:
+    mov si, [st_ly]             ; a tab's PAGE: the strip right of the gutter
+    mov ax, [si + LT_RX]        ; black (the HOLD's hull may have been there)
+    add ax, 3
+    mov cx, ax
+    add cx, 5
+    mov bx, 8
+    mov dx, [si + LT_DY]
+    sub dx, 9
+    mov byte [st_role], R_BG
+    call st_span
+    push ds                     ; (its rows' cache: nothing shown)
+    pop es
+    mov di, st_cpg
+    mov cx, 24 * 41
+    mov ax, 0FFFFh
+    cld
+    rep stosw
+    call st_nbr
+    mov [st_t4], ax
     mov word [st_t3], 0
 .l:
     mov ax, [st_t3]
     cmp ax, [st_t4]
     jae .x
+    call st_prow
+    inc word [st_t3]
+    jmp short .l
+.x:
+    cmp byte [st_tab], 1
+    jne st_prule
+    jmp st_outl
+
+ST_PSLOTS   equ 6               ; PARTS' rows: the part slots (utilities later)
+
+st_nbr:                         ; -> AX = the right part's text rows
+    mov bx, [st_ly]
+    mov ax, [bx + LT_DY]
+    sub ax, 8
+    mov cl, 3
+    shr ax, cl
+    ret
+
+; st_prow - a page's row [st_t3]: made (st_pgline) and put - its text, or
+; a BAR's label, value and bar, or nothing (the SHIP picture's rows); 7
+; pixel rows over a rule (the last, and PARTS' last slot)
+st_prow:
     call st_pgline
+    cmp al, 2
+    je .x
+    push ax
     mov ax, [st_t3]
     mov cl, 3
     shl ax, cl
     add ax, 8
-    mov bx, ax
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    mov cx, [si + LT_DN]
-    xor si, si
+    mov [st_ry], ax
+    call st_nbr
+    dec ax
+    cmp ax, [st_t3]
+    je .r7
+    cmp byte [st_tab], 2
+    jne .h
+    cmp word [st_t3], ST_PSLOTS - 1
+    jne .h
+.r7:
+    mov word [st_th], 7
+.h:
+    pop ax
+    or al, al
+    jnz .bar
+    mov bx, [st_ly]             ; (through the row's cache: a cursor move
+    mov cx, [bx + LT_DN]        ; puts only the cells that change)
+    dec cx
+    mov ax, cx
+    shl ax, 1
+    mul word [st_t3]
+    add ax, st_cpg
+    mov si, ax
+    mov bx, [st_ly]
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov bx, [st_ry]
     call st_tput
-    inc word [st_t3]
-    jmp short .l
+    jmp short .z
+.bar:
+    call st_bar
+.z:
+    mov word [st_th], 8
 .x:
     ret
 
-; st_pgline - [st_t3] = a row of the SHIP or PARTS tab into st_tb
-; (rrship.ship_page, parts_page)
-st_pgline:
+; st_bar - a BAR row: its label (cells 0-3) and value (the last 8) put, the
+; bar between - [st_bv] of [st_bm] in the value's ink, the rest in the
+; hull's - black above and below it; every pixel once
+st_bar:
+    mov bx, [st_ly]
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    mov bx, [st_ry]
+    mov cx, 4
+    xor si, si
+    call st_tput
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    sub cx, 9
+    push ds
+    pop es
+    cld
+    mov si, st_tb
+    add si, cx
+    mov di, st_tb
+    push cx
+    mov cx, 8
+    rep movsb
+    pop cx
+    mov si, st_ta
+    add si, cx
+    mov di, st_ta
+    push cx
+    mov cx, 8
+    rep movsb
+    pop cx
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    add ax, cx
+    mov bx, [st_ry]
+    mov cx, 8
+    xor si, si
+    call st_tput
+    mov bx, [st_ly]             ; the bar: [RX + 40, the value's x)
+    mov ax, [bx + LT_DN]
+    sub ax, 9
+    mov cl, 3
+    shl ax, cl
+    add ax, [bx + LT_RX]
+    add ax, 8
+    mov [st_t0], ax
+    mov ax, [bx + LT_RX]
+    add ax, 40
+    mov [st_t1], ax
+    mov cx, [st_t0]
+    sub cx, ax
+    mov ax, [st_bv]
+    cmp ax, [st_bm]
+    jbe .v
+    mov ax, [st_bm]
+.v:
+    mul cx
+    mov cx, [st_bm]
+    jcxz .z0
+    div cx
+    jmp short .f
+.z0:
+    xor ax, ax
+.f:
+    add ax, [st_t1]
+    mov [st_t2], ax
+    mov byte [st_role], R_BG
+    mov ax, [st_t1]
+    mov cx, [st_t0]
+    mov bx, [st_ry]
+    mov dx, 1
+    call st_span
+    mov ax, [st_t1]
+    mov cx, [st_t0]
+    mov bx, [st_ry]
+    add bx, 7
+    mov dx, 1
+    call st_span
+    mov byte [st_role], R_VAL
+    mov ax, [st_t1]
+    mov cx, [st_t2]
+    mov bx, [st_ry]
+    inc bx
+    mov dx, 6
+    call st_span
+    mov byte [st_role], R_HULL
+    mov ax, [st_t2]
+    mov cx, [st_t0]
+    mov bx, [st_ry]
+    inc bx
+    mov dx, 6
+    jmp st_span
+
+; st_prule - PARTS' hairline under the slots (row 7 of the last slot's)
+st_prule:
+    mov bx, [st_ly]
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    mov cx, [bx + LT_RX]
+    add cx, [bx + LT_RW]
+    mov bx, 8 + ST_PSLOTS * 8 - 1
+    mov dx, 1
+    mov byte [st_role], R_FRM
+    jmp st_span
+
+; st_lput - st_db at the row's first cell; st_rput - DS:SI at its last
+st_lput:
+    mov si, st_db
+    xor di, di
+    jmp short st_rp1
+st_rput:
+    push si
+    call st_slen
+    pop si
+    mov bx, [st_ly]
+    mov di, [bx + LT_DN]
+    dec di
+    sub di, cx
+st_rp1:
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov al, AT_VAL
+    jmp st_tat
+st_dclr:
     mov byte [st_db], 0
-    mov bx, [st_t3]
+    ret
+
+; st_pgline - a page's row [st_t3] into st_tb/st_ta (rrship.ship_page,
+; parts_page) -> AL = 0 text, 1 a bar (st_bv, st_bm), 2 nothing (the
+; SHIP picture's)
+st_pgline:
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov al, AT_VAL
+    call st_tclr
+    call st_dclr
     cmp byte [st_tab], 2
-    je .parts
-    cmp bx, 8
-    jae .put
-    push bx
+    jne .ship
+    jmp st_ppline
+.ship:
     call st_fit
+    call st_nbr
+    mov bx, [st_t3]
+    or bx, bx
+    jz .gun
+    cmp bx, 1
+    je .alt
+    sub ax, bx
+    cmp ax, 4
+    ja .pic
+    je .shd
+    cmp ax, 3
+    je .nrg
+    cmp ax, 2
+    je .pl
+    call st_p3                  ; ARMOUR n%, FLR n
+    call st_lput
+    call st_dclr
+    mov si, st_s_flr
+    call st_dcat
+    call st_dsp
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SHIP + RRS3_FLARES]
+    call st_dnum
+    jmp short .rx
+.pl:
+    call st_p4                  ; PLANT n ROUTE, DRV n.nS
+    call st_lput
+    call st_dclr
+    mov si, st_s_drv
+    call st_dcat
+    call st_dsp
+    call st_dsec
+.rx:
+    mov si, st_db
+    call st_rput
+    xor al, al
+    ret
+.pic:
+    mov al, 2
+    ret
+.gun:
+    mov si, st_s_gun
+    call st_dcat
+    call st_dsp
+    xor al, al
+    call st_pnm
+    call st_lput
+    call st_f4
+    jmp short .kv
+.alt:
+    mov si, st_s_alt
+    call st_dcat
+    call st_dsp
+    mov al, 1
+    call st_pnm
+    call st_lput
+    call st_f5
+.kv:
+    mov si, [st_val]
+    call st_rput
+    xor al, al
+    ret
+.shd:
+    mov si, st_s_shd
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:SHIP + RRS3_SHIELD]
+    mov dx, [st_fshd]
+    jmp short .b
+.nrg:
+    mov si, st_s_nrg
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:SHIP + RRS3_ENERGY]
+    mov bx, [st_cls]
+    mov dx, [bx + STNC_ENERGY]
+.b:
+    mov [st_bv], ax
+    mov [st_bm], dx
+    call st_dcat
+    call st_lput
+    call st_dclr
+    mov ax, [st_bv]
+    call st_dnumw
+    mov al, '/'
+    call st_dch
+    mov ax, [st_bm]
+    call st_dnumw
+    mov si, st_db
+    call st_rput
+    mov al, 1
+    ret
+
+; st_pnm - AL = a part slot: its part's name (or STOCK) onto st_db -> BX
+; its STNP record (0: stock)
+st_pnm:
+    mov es, [rr_ctx + RRC_STATE]
+    xor ah, ah
+    mov bx, ax
+    mov al, [es:SHIP + RRS3_PARTS + bx]
+    cmp al, STN_NPART
+    jb .p
+    xor al, al
+.p:
+    xor bx, bx
+    mov si, st_s_stock
+    or al, al
+    jz .s
+    mov ah, STNP_SIZE
+    mul ah
+    add ax, stn_parts
+    mov bx, ax
+    lea si, [bx + STNP_NAME]
+    mov cx, 10
+    push bx
+    call st_dcatn
     pop bx
-    shl bx, 1
-    call [st_shp + bx]
-    jmp short .put
-.parts:
-    cmp bx, 6
-    jae .put
-    mov ax, bx                  ; the slot's name, padded to 7
+    ret
+.s:
+    jmp st_dcat
+
+; st_ppline - PARTS' row [st_t3]: a slot (the cursor's label inverted), or
+; the PANE for the cursor's slot - its part, then what the part does
+st_ppline:
+    mov bx, [st_t3]
+    cmp bx, ST_PSLOTS
+    jae .pane
+    mov ax, bx
     mov cl, 7
     mul cl
     add ax, st_s_pslots
     mov si, ax
     mov cx, 7
     call st_dcatn
-    mov es, [rr_ctx + RRC_STATE]
-    mov bx, [st_t3]
-    mov al, [es:SHIP + RRS3_PARTS + bx]
-    cmp al, STN_NPART
-    jb .pp
+    mov al, [st_t3]
+    call st_pnm
+    call st_lput
+    mov al, [st_t3]
+    cmp al, [st_pcur]
+    jne .x0
+    mov bx, 6
+.c:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jns .c
+.x0:
     xor al, al
-.pp:
-    mov ah, STNP_SIZE
-    mul ah
-    add ax, stn_parts + STNP_NAME
-    mov si, ax
-    mov cx, 10
-    call st_dcatn
+    ret
+.pane:
+    sub bx, ST_PSLOTS
+    mov [st_t5], bx
+    mov al, [st_pcur]
+    call st_pnm                 ; (the name: the pane's first row)
+    mov [st_t6], bx
+    cmp word [st_t5], 0
+    jne .st
+    call st_lput
+    cmp byte [st_pcur], 2       ; a mount's: its kind at the right
+    jae .x0
+    cmp byte [st_pcur], 0
+    jne .k1
+    call st_f4
+    jmp short .k
+.k1:
+    call st_f5
+.k:
+    mov si, [st_val]
+    call st_rput
+    jmp short .x0
+.st:
+    call st_dclr
+    mov bx, [st_t6]
+    or bx, bx
+    jnz .pt
+    cmp word [st_t5], 1
+    jne .x0
+    mov si, st_s_nopart
+    call st_dcat
+    call st_lput
+    jmp short .x0
+.pt:
+    mov cx, [st_t5]             ; the (row - 1)th of MASS and what is not 0
+    xor dx, dx                  ; of PLANT, ARMOUR, SHIELD, DRIVE
+.f:
+    mov si, dx
+    mov al, [bx + STNP_MASS + si]
+    or si, si
+    jz .y
+    or al, al
+    jz .n
+.y:
+    dec cx
+    jz .w
+.n:
+    inc dx
+    cmp dx, 5
+    jb .f
+    jmp short .x0
+.w:
+    mov [st_t6], dx
+    mov si, dx
+    shl si, 1
+    push ax
+    mov si, [st_pfn + si]
+    call st_dcat
+    pop ax
+    xor ah, ah
+    cmp dx, 2
+    jne .w1
+    mov cx, 100                 ; (armour: a percentage, x 100 / 256)
+    mul cx
+    mov al, ah
+    mov ah, dl
+.w1:
+    call st_dnumw
+    mov dx, [st_t6]
+    mov al, 'T'
+    or dx, dx
+    jz .w2
+    mov al, '%'
+    cmp dx, 2
+    je .w2
+    xor al, al
+.w2:
+    or al, al
+    jz .w3
+    call st_dch
+.w3:
+    call st_lput
+    jmp .x0
+st_pfn:     dw st_s_fmass, st_s_fplant, st_s_farm, st_s_fshd, st_s_fdrv
+st_s_fmass: db 'MASS ', 0
+st_s_fplant: db 'PLANT +', 0
+st_s_farm:  db 'ARMOUR +', 0
+st_s_fshd:  db 'SHIELD +', 0
+st_s_fdrv:  db 'DRIVE +', 0
+st_s_stock: db 'STOCK', 0
+st_s_nopart: db 'NO PART FITTED', 0
+st_s_shd:   db 'SHD', 0
+st_s_nrg:   db 'NRG', 0
+
+; st_outl - SHIP's PICTURE: the class's outline at half size, as LINES
+; only - an outline pixel is a hull pixel with a 4-neighbour outside the
+; hull - in the rows between the call-outs and the bars, put a canvas of
+; rows at a time (st_blit: every pixel of the rows once)
+st_outl:
+    mov byte [st_half], 1
+    call st_ldpts
+    call st_edges
+    call st_nbr
+    sub ax, 6
+    mov cl, 3
+    shl ax, cl
+    mov [st_ony], ax
+    mov si, [st_ly]
+    mov ax, [si + LT_AH]
+    shr ax, 1
+    mov [st_oh], ax
+    mov bx, [st_ony]
+    sub bx, ax
+    sar bx, 1
+    mov [st_otop], bx
+    mov ax, [si + LT_DN]
+    dec ax
+    mov [st_obw], ax
+    mov cl, 3
+    shl ax, cl
+    mov dx, [si + LT_AW]
+    shr dx, 1
+    sub ax, dx
+    sar ax, 1
+    mov [st_ooff], ax
+    mov ax, ST_CVSZ
+    xor dx, dx
+    div word [st_obw]
+    mov [st_ochk], ax
+    push ds
+    pop es
+    cld
+    mov di, st_obuf
+    mov cx, 3 * ST_OBSZ / 2
+    xor ax, ax
+    rep stosw
+    mov word [st_opa], st_obuf + 1
+    mov word [st_opb], st_obuf + ST_OBSZ + 1
+    mov word [st_opc], st_obuf + 2 * ST_OBSZ + 1
+    mov word [st_gy0], 0
+    mov di, [st_opb]
+    call st_orow
+    mov di, [st_opc]
+    call st_orow
+    mov word [st_t5], 0         ; the region's row
+    mov word [st_t6], 0         ; the canvas's rows so far
+.r:
+    mov ax, [st_t6]             ; the canvas row
+    mul word [st_obw]
+    add ax, st_cv
+    mov di, ax
+    mov ax, [st_t5]
+    sub ax, [st_otop]
+    jl .z
+    cmp ax, [st_oh]
+    jge .z
+    call st_oedge
+    mov ax, [st_opa]            ; the rows roll: the next below made
+    xchg ax, [st_opb]
+    xchg ax, [st_opc]
+    mov [st_opa], ax
+    mov di, [st_opc]
+    call st_orow
+    jmp short .n
+.z:
+    push ds
+    pop es
+    mov cx, [st_obw]
+    xor al, al
+    rep stosb
+.n:
+    inc word [st_t6]
+    inc word [st_t5]
+    mov ax, [st_t5]
+    cmp ax, [st_ony]
+    je .put
+    mov ax, [st_t6]
+    cmp ax, [st_ochk]
+    jb .r
 .put:
+    mov ax, [st_t6]
+    or ax, ax
+    jz .x
+    mov [st_bh], ax
+    mov ax, [st_t5]
+    sub ax, [st_t6]
+    add ax, 24
+    mov [st_by], ax
     mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
-    mov al, AT_VAL
-    call st_tclr
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    mov [st_bx], ax
+    mov ax, [st_obw]
+    mov [st_bss], ax
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    mov [st_bw], ax
+    mov word [st_bsrc], st_cv
+    mov byte [st_ink], R_FRM
+    mov byte [st_pap], R_BG
+    call st_blit
+    mov word [st_t6], 0
+    mov ax, [st_t5]
+    cmp ax, [st_ony]
+    jb .r
+.x:
+    ret
+
+; st_orow - the outline's next row (st_gy0, then on) as bits into DI's
+; [st_obw] bytes (none past its rows)
+st_orow:
+    push ds
+    pop es
+    cld
+    push di
+    mov cx, [st_obw]
+    xor al, al
+    rep stosb
+    pop di
+    mov ax, [st_gy0]
+    cmp ax, [st_oh]
+    jae .x
+    push di
+    call st_hint
+    pop di
+    inc word [st_gy0]
+    xor si, si
+.i:
+    cmp si, [st_hn]
+    jae .x
     mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
-    mov si, st_db
-    xor di, di
-    mov al, AT_VAL
-    jmp st_tat
+    mov ax, [st_hl + si]
+    mov cx, [st_hl + si + 2]
+    sub ax, [bx + LT_AX]
+    sub cx, [bx + LT_AX]
+    add ax, [st_ooff]
+    add cx, [st_ooff]
+    call st_obits
+    add si, 4
+    jmp short .i
+.x:
+    ret
+
+; st_obits - bits [AX, CX) set in DI's row. Keeps SI, DI
+st_obits:
+    cmp cx, ax
+    jle .x
+    push si
+    push di
+    dec cx
+    mov si, cx
+    mov cl, al
+    and cl, 7
+    mov bl, 0FFh
+    shr bl, cl
+    mov cx, si
+    and cl, 7
+    mov bh, 07Fh
+    shr bh, cl
+    not bh
+    mov cl, 3
+    shr ax, cl
+    shr si, cl
+    add di, ax
+    sub si, ax
+    jnz .two
+    and bl, bh
+    or [di], bl
+    jmp short .y
+.two:
+    or [di], bl
+    inc di
+    mov cx, si
+    dec cx
+    jcxz .l
+.m:
+    mov byte [di], 0FFh
+    inc di
+    loop .m
+.l:
+    or [di], bh
+.y:
+    pop di
+    pop si
+.x:
+    ret
+
+; st_oedge - the row's EDGE into DI: B AND NOT (above AND below AND left
+; AND right AND B), a byte at a time, the bits beyond a row 0
+st_oedge:
+    mov si, [st_opb]
+    mov ax, [st_opa]
+    sub ax, si
+    mov [st_oda], ax
+    mov ax, [st_opc]
+    sub ax, si
+    mov [st_odc], ax
+    mov cx, [st_obw]
+.k:
+    mov al, [si]
+    mov dl, al
+    mov ah, [si - 1]
+    shr ah, 1
+    rcr dl, 1
+    mov dh, al
+    mov ah, [si + 1]
+    shl ah, 1
+    rcl dh, 1
+    and dl, dh
+    and dl, al
+    mov bx, [st_oda]
+    and dl, [si + bx]
+    mov bx, [st_odc]
+    and dl, [si + bx]
+    not dl
+    and dl, al
+    mov [di], dl
+    inc si
+    inc di
+    loop .k
+    ret
+
 st_shp: dw st_p0, st_p1, st_p2, st_p3, st_p4, st_p5, st_p6, st_p7
 st_pab:                         ; SI = a label (8 cells), AX/DX two numbers
     push dx
@@ -2537,6 +3341,7 @@ st_grid:
     mov cx, ax
     add cx, [bx + LT_RW]
     mov [st_rx1], cx
+    add ax, 3                   ; (the gutter's: st_rules)
     mov bx, 8
     mov si, [st_ly]
     mov dx, [si + LT_AY]
@@ -2549,13 +3354,26 @@ st_grid:
     add bx, [si + LT_AH]
     mov dx, [si + LT_RY1]
     sub dx, bx
+    dec dx                      ; (the rule over the detail line's row)
     mov ax, [si + LT_RX]
+    add ax, 3
     mov cx, [st_rx1]
     call st_span                ; below it
     call st_edges
     mov word [st_lkey], 0FFFEh
     mov word [st_gy0], 0
     call st_hset
+    mov bx, [st_ly]             ; THE ROWS' ONE BAND: the gutter's columns
+    mov ax, [bx + LT_RX]        ; not the rows', the rest filled whole - the
+    mov [st_bl], ax             ; cells and the frames go on top after
+    mov word [st_bl + 2], 1     ; (19.14.2: the glass sees it fill in)
+    add ax, 3
+    mov [st_bl + 4], ax
+    mov word [st_bl + 6], 0
+    mov ax, [bx + LT_RX]
+    add ax, [bx + LT_RW]
+    mov [st_bl + 8], ax
+    mov word [st_bl + 10], 3
 .r:
     call st_grow
     inc word [st_gy0]
@@ -2563,8 +3381,7 @@ st_grid:
     mov ax, [st_gy0]
     cmp ax, [si + LT_AH]
     jb .r
-    cmp byte [st_fin], 0        ; (in the rows already: CGA, Hercules)
-    jne .vx
+    call st_hfr                 ; THE FRAMES' HORIZONTAL LINES, then the
     mov si, [st_cls]            ; THE FRAMES' VERTICAL LINES: a lattice row
     xor cx, cx                  ; at a time, a line where a cell either side
 .vj:                            ; is the class's
@@ -2765,12 +3582,63 @@ st_edges:
     inc word [st_t2]
     jmp .p
 .x:
+    mov ax, [st_ne]             ; SORTED by their first row (insertion, the
+    mov cx, ST_ESZ              ; records whole), for the rows' ACTIVE list
+    mul cx
+    add ax, st_edg
+    mov [st_ene], ax
+    mov word [st_enx], st_edg
+    mov word [st_aen], 0
+    push ds
+    pop es
+    cld
+    mov si, st_edg + ST_ESZ
+.so:
+    cmp si, [st_ene]
+    jae .sx
+    push si
+    mov di, st_etmp
+    mov cx, ST_ESZ / 2
+    rep movsw
+    pop si
+    mov di, si
+.sj:
+    cmp di, st_edg
+    je .sp
+    mov ax, [di - ST_ESZ + SE_YLO]
+    cmp ax, [st_etmp + SE_YLO]
+    jle .sp
+    push si
+    lea si, [di - ST_ESZ]
+    push di
+    mov cx, ST_ESZ / 2
+    rep movsw
+    pop di
+    pop si
+    sub di, ST_ESZ
+    jmp short .sj
+.sp:
+    push si
+    mov si, st_etmp
+    mov cx, ST_ESZ / 2
+    rep movsw
+    pop si
+    add si, ST_ESZ
+    jmp short .so
+.sx:
     ret
 
 ; st_grow - the grid area's row [st_gy0] (area rows): THE HULL'S pixels
 ; (each polygon's at the row's centre, merged), the lattice's (a frame's
 ; horizontal line, or the cells it skips: they are st_cell's), and black
 st_grow:
+    call st_hint
+    jmp st_gpm
+
+; st_hint - the area row [st_gy0]'s HULL intervals (st_hl, st_hn: view x,
+; clipped to the area), each polygon's at the row's centre - rows in order,
+; each once (the edges are walked by addition)
+st_hint:
     mov word [st_hn], 0         ; THE HULL: each polygon's interval at the
     mov ax, [st_gy0]            ; row's centre, its edges walked by addition
     shl ax, 1                   ; (st_edges)
@@ -2787,15 +3655,34 @@ st_grow:
     mov cx, [st_np]
     mov ax, 8000h
     rep stosw
-    mov si, st_edg
-    mov cx, [st_ne]
-    jcxz .pd
     mov dx, [st_y2]
+.act:                           ; THE ACTIVE EDGES: those beginning by this
+    mov si, [st_enx]            ; row join (the edges sorted by first row)
+    cmp si, [st_ene]
+    jae .wk
+    cmp dx, [si + SE_YLO]
+    jl .wk
+    mov bx, [st_aen]
+    mov [st_ael + bx], si
+    add word [st_aen], 2
+    add word [st_enx], ST_ESZ
+    jmp short .act
+.wk:
+    xor di, di
 .e:
-    cmp dx, [si + SE_YLO]       ; an edge the row crosses: its x, then on
-    jl .en
-    cmp dx, [si + SE_YHI]
-    jge .en
+    cmp di, [st_aen]
+    jae .pd
+    mov si, [st_ael + di]
+    cmp dx, [si + SE_YHI]       ; ended: the last of the list in its place
+    jl .in
+    mov bx, [st_aen]
+    dec bx
+    dec bx
+    mov [st_aen], bx
+    mov ax, [st_ael + bx]
+    mov [st_ael + di], ax
+    jmp short .e
+.in:
     mov ax, [si + SE_X + 2]
     mov bl, [si + SE_P]
     xor bh, bh
@@ -2812,9 +3699,9 @@ st_grow:
     add [si + SE_X], ax
     mov ax, [si + SE_DX + 2]
     adc [si + SE_X + 2], ax
-.en:
-    add si, ST_ESZ
-    loop .e
+    inc di
+    inc di
+    jmp short .e
 .pd:
     xor si, si                  ; each polygon's pixels whose centres are in
 .pp:
@@ -2852,18 +3739,96 @@ st_grow:
     inc si
     jmp short .pp
 .pm:
-    mov byte [st_lchg], 0
-    call st_lat                 ; THE LATTICE'S INTERVALS for the row
+    ret
+st_gpm:
     mov bx, [st_ly]
     mov ax, [bx + LT_AY]
     add ax, [st_gy0]
     mov [st_ry], ax
-    cmp byte [st_lchg], 0       ; a new band: its frames' line if it is not
-    je .t                       ; in the rows, and its RUNS
-    call st_tmpl
-    call st_band
-.t:
     jmp st_hrow
+
+; st_hfr - the frames' HORIZONTAL lines over the filled rows: on each
+; lattice line, the runs of columns with a class cell above or below it
+st_hfr:
+    mov si, [st_cls]
+    xor cx, cx
+.j:
+    xor dx, dx
+.i:
+    call .has
+    jnc .n
+    mov [st_t5], dx
+.r:
+    inc dx
+    cmp dl, [si + STNC_LATC]
+    jae .e
+    call .has
+    jc .r
+.e:
+    push cx
+    push dx
+    mov bx, [st_ly]
+    mov ax, [st_pw]
+    mul word [st_t5]
+    add ax, [st_gx]
+    add ax, [bx + LT_AX]
+    mov [st_hcur], ax
+    pop dx
+    push dx
+    mov ax, [st_pw]
+    mul dx
+    add ax, [st_gx]
+    add ax, [bx + LT_AX]
+    inc ax
+    mov [st_hx1], ax
+    pop dx
+    pop cx
+    push cx
+    push dx
+    mov ax, [st_ph]
+    mul cx
+    add ax, [st_gy]
+    mov bx, [st_ly]
+    add ax, [bx + LT_AY]
+    mov bx, ax
+    mov ax, [st_hcur]
+    mov cx, [st_hx1]
+    mov dx, 1
+    mov byte [st_role], R_FRM
+    call st_span
+    pop dx
+    pop cx
+    mov si, [st_cls]
+    jmp short .c
+.n:
+    inc dx
+.c:
+    cmp dl, [si + STNC_LATC]
+    jb .i
+    inc cx
+    cmp cl, [si + STNC_LATR]
+    jbe .j
+    ret
+.has:                           ; CL a line, DL a column: CF = 1 a class cell
+    mov al, cl                  ; below it or above it
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    add al, dl
+    cmp cl, [si + STNC_LATR]
+    jae .h1
+    call st_inmask
+    jc .y
+.h1:
+    or cl, cl
+    jz .no
+    sub al, 8
+    call st_inmask
+    jc .y
+.no:
+    clc
+.y:
+    ret
 
 ; st_hset - THE RUNS' constants for the area's rows: the hull's ink and
 ; paper (their roles), the frames' and the paper's values, the right part's
@@ -2953,97 +3918,6 @@ st_isort:
 .x:
     ret
 
-; st_band - THE BAND'S RUNS (st_bl: dw x, db kind - 0 the hull's or black,
-; 1 not the row's, 2 a frame's solid, 3 the end) from st_lat's intervals
-; and the frames' columns
-ST_BLN      equ 31
-st_band:
-    mov bx, st_sl0
-    mov cx, [st_sn]
-    call st_isort
-    xor di, di
-    mov bx, [st_ly]
-    mov ax, [bx + LT_RX]
-    xor dl, dl
-    call .e
-    mov dh, 1                   ; (a frame's line in the rows: solid)
-    cmp byte [st_sfr], 0
-    je .k
-    cmp byte [st_fin], 0
-    je .k
-    mov dh, 2
-.k:
-    xor si, si
-    mov word [st_hfc], 0
-.i:
-    cmp si, [st_sn]
-    jae .z
-    mov ax, [st_sl0 + si]
-    mov [st_hcur], ax
-    cmp byte [st_fin], 0        ; its frames' columns (CGA, Hercules)
-    je .c9
-    cmp byte [st_sfr], 0
-    jne .c9
-.c:
-    mov bx, [st_hfc]
-    mov al, [st_fcn]
-    xor ah, ah
-    shl ax, 1
-    cmp bx, ax
-    jae .c9
-    mov ax, [st_fcl + bx]
-    cmp ax, [st_sl0 + si + 2]
-    jge .c9
-    mov cx, ax
-    cmp ax, [st_hcur]
-    jle .c1
-    mov ax, [st_hcur]
-    mov dl, dh
-    call .e
-.c1:
-    mov ax, cx
-    mov dl, 2
-    call .e
-    inc cx
-    mov [st_hcur], cx
-    add word [st_hfc], 2
-    jmp short .c
-.c9:
-    mov ax, [st_hcur]
-    cmp ax, [st_sl0 + si + 2]
-    jge .c8
-    mov dl, dh
-    call .e
-.c8:
-    mov ax, [st_sl0 + si + 2]
-    xor dl, dl
-    call .e
-    add si, 4
-    jmp short .i
-.z:
-    mov bx, [st_ly]
-    mov ax, [bx + LT_RX]
-    add ax, [bx + LT_RW]
-    mov dl, 3
-.e:                             ; AX, DL: one more (at the same x: in its
-    or di, di                   ; place; the same kind: nothing)
-    jz .e1
-    cmp ax, [st_bl + di - 4]
-    jne .e0
-    mov [st_bl + di - 2], dl
-    ret
-.e0:
-    cmp dl, [st_bl + di - 2]
-    je .e2
-.e1:
-    cmp di, ST_BLN * 4
-    jae .e2
-    mov [st_bl + di], ax
-    mov [st_bl + di + 2], dl
-    add di, 4
-.e2:
-    ret
-
 ; st_hrow - THE AREA ROW [st_ry] put as runs: the band's (st_bl), the hull's
 ; intervals (st_hl, merged here) splitting its writable runs
 st_hrow:
@@ -3080,8 +3954,25 @@ st_hrow:
     mov ax, [st_ry]
     add ax, [st_vy]
     mov [st_sy], ax
+    cmp word [st_gy0], 0        ; THE ROW'S ADDRESS: the first's worked out,
+    jne .st                     ; the rest stepped (a bank on, a line on)
+    mov bx, [st_bmask]
+    and ax, bx
+    sub bx, ax
+    mov [st_hbk], bx
+    mov ax, [st_sy]
     call st_crow
     add di, [st_rcol]
+    jmp short .sa
+.st:
+    mov di, [st_rdi]
+    add di, 2000h
+    dec word [st_hbk]
+    jns .sa
+    add di, [st_pwrap]
+    mov ax, [st_bmask]
+    mov [st_hbk], ax
+.sa:
     mov [st_rdi], di
     mov ax, [st_hp]             ; the hull's value: its pattern by the row
     test byte [st_sy], 1
@@ -3115,6 +4006,9 @@ st_hrow:
 .v:
     mov ah, al
 .v0:
+%ifdef ST_NOFILL                ; (an EXPERIMENT: the hull's rows black)
+    mov ax, [st_hvb]
+%endif
     mov [st_hvh], ax
     mov es, [st_pg0]
     cld
@@ -3290,181 +4184,6 @@ st_pu4:                         ; VGA, EGA: set/reset in the value
     out dx, ax
     mov ax, 0001h
     out dx, ax
-    ret
-
-; st_tmpl - a new band that is a frame's horizontal line where the frames'
-; ink is not the hull's (VGA, EGA): its pieces put now, alone (st_band
-; leaves them be)
-st_tmpl:
-    cmp byte [st_sfr], 0
-    je .x
-    cmp byte [st_fin], 0
-    jne .x
-    xor si, si
-.l:
-    cmp si, [st_sn]
-    jae .x
-    push si
-    mov ax, [st_sl0 + si]
-    mov cx, [st_sl0 + si + 2]
-    mov bx, [st_ry]
-    mov dx, 1
-    mov byte [st_role], R_FRM
-    call st_span
-    pop si
-    add si, 4
-    jmp short .l
-.x:
-    ret
-
-; st_lat - the lattice's intervals on the area row [st_gy0] into st_sl0
-; (view x; st_sn their bytes): on a frame's horizontal line the line's
-; pieces (st_sfr 1), else the cells the row crosses, their frames' columns
-; included (st_sfr 0: st_cell and the vertical lines draw them)
-st_lat:
-    mov si, [st_cls]
-    mov ax, [st_gy0]
-    sub ax, [st_gy]
-    jb .none
-    xor dx, dx
-    div word [st_ph]            ; AX = the lattice row, DX = the row in it
-    mov cl, [si + STNC_LATR]
-    xor ch, ch
-    cmp ax, cx
-    ja .none
-    mov bx, ax                  ; THE ROW'S KEY: its lattice row, a line or
-    shl bx, 1                   ; not - the same as the last row's, the same
-    or dx, dx                   ; intervals (no work: a band of rows)
-    jnz .k
-    inc bx
-.k:
-    cmp bx, [st_lkey]
-    je .x
-    mov [st_lkey], bx
-    mov byte [st_lchg], 1
-    mov word [st_sn], 0
-    mov byte [st_sfr], 0
-    mov [st_t1], ax
-    or dx, dx
-    jnz .in
-    mov byte [st_sfr], 1        ; a horizontal line: the cells above and below
-    dec ax
-    call .row
-    mov ax, [st_t1]
-    cmp ax, cx
-    jae .x
-    jmp short .row
-.none:
-    cmp word [st_lkey], 0FFFFh  ; (above or below the lattice)
-    je .x
-    mov byte [st_lchg], 1
-    mov word [st_sn], 0
-    mov byte [st_sfr], 0
-    mov word [st_lkey], 0FFFFh
-    ret
-.in:
-    cmp ax, cx
-    jae .x
-    push ax                     ; THE BAND'S FRAMES' COLUMNS (st_fin): a line
-    push cx                     ; i, 0..LATC, where the cell either side is
-    mov dl, al                  ; the class's
-    shl dl, 1
-    shl dl, 1
-    shl dl, 1
-    xor bx, bx
-    mov byte [st_fcn], 0
-.fi:
-    mov al, dl
-    add al, bl
-    cmp bl, [si + STNC_LATC]
-    jae .f1
-    call st_inmask
-    jc .fy
-.f1:
-    or bl, bl
-    jz .fn
-    dec al
-    call st_inmask
-    jnc .fn
-.fy:
-    push dx
-    mov ax, [st_pw]
-    mul bx
-    add ax, [st_gx]
-    mov di, [st_ly]
-    add ax, [di + LT_AX]
-    mov di, [st_fcn]
-    and di, 0FFh
-    shl di, 1
-    mov [st_fcl + di], ax
-    inc byte [st_fcn]
-    pop dx
-.fn:
-    inc bx
-    cmp bl, [si + STNC_LATC]
-    jbe .fi
-    pop cx
-    pop ax
-.row:                           ; lattice row AX (if 0 .. LATR - 1): its cells
-    cmp ax, cx
-    jae .x
-    push cx
-    mov dl, al
-    shl dl, 1
-    shl dl, 1
-    shl dl, 1
-    xor bx, bx
-.i:
-    cmp bl, [si + STNC_LATC]
-    jae .ix
-    mov al, dl
-    add al, bl
-    call st_inmask
-    jnc .in2
-    push dx
-    mov ax, [st_pw]
-    mul bx
-    add ax, [st_gx]
-    mov di, [st_ly]
-    add ax, [di + LT_AX]
-    mov dx, ax
-    add dx, [st_pw]
-    inc dx
-    call .add
-    pop dx
-.in2:
-    inc bx
-    jmp short .i
-.ix:
-    pop cx
-.x:
-    ret
-.add:                           ; [AX, DX): merged into the list (it is in
-    mov di, [st_sn]             ; order but for a line's two rows)
-    xor bp, bp
-.a1:
-    cmp bp, di
-    jae .a3
-    cmp ax, [ds:st_sl0 + bp + 2]   ; overlaps or touches one already there?
-    jg .a2
-    cmp dx, [ds:st_sl0 + bp]
-    jl .a2
-    cmp ax, [ds:st_sl0 + bp]
-    jge .a4
-    mov [ds:st_sl0 + bp], ax
-.a4:
-    cmp dx, [ds:st_sl0 + bp + 2]
-    jle .a5
-    mov [ds:st_sl0 + bp + 2], dx
-.a5:
-    ret
-.a2:
-    add bp, 4
-    jmp short .a1
-.a3:
-    mov [st_sl0 + di], ax       ; (a line's second row: still in order, as
-    mov [st_sl0 + di + 2], dx   ; its cells only join or extend the first's)
-    add word [st_sn], 4
     ret
 
 ; st_cell - AL = a cell of the mask: its interior, one put - its label and
@@ -3756,6 +4475,17 @@ st_geo:
     xor ax, ax
 .p:
     mov [st_pg1], ax
+    or ax, ax                   ; TWO PAGES: STN draws on the one ON THE GLASS
+    jz .v                       ; (an open is longer than a quarter second on
+    RR_SVC RRSV_LATCH           ; every adapter: progress shows, every time,
+    mov es, [rr_ctx + RRC_COMPOSE] ; whichever page the flight's parity left
+    mov ax, [es:RRD_HSEG]       ; shown), and copies to the other (st_copyall)
+    cmp ax, [st_pg0]
+    jne .s
+    xchg ax, [st_pg1]
+    mov [st_pg0], ax
+.s:
+.v:
     mov ax, [G(RRG_VX)]
     mov cl, 3
     shr ax, cl
@@ -4186,6 +4916,7 @@ st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
 st_s_finv:  db 'E:EJECT '
 st_s_ftab:  db 'TAB I:CLOSE', 0
+st_s_fpar:  db 'ARROWS TAB I:CLOSE', 0
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
 st_s_fsell: db 'ENTER:SELL ESC:MENU', 0
 st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m4, st_m5, st_m6
@@ -4228,7 +4959,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 
 ; --- bss ------------------------------------------------------------------------
 ST_CPANW    equ 28              ; a panel line's cache: 14 + 14
-ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20
+ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20 + 24 * 2 * 41
 st_rep      equ rr_image_end    ; THE REPORT: dw frames, keys, puts
 st_lmode    equ st_rep + 6
 st_gen      equ st_lmode + 1
@@ -4332,7 +5063,7 @@ st_ta       equ st_tb + 64      ; 64: ...its attributes
 st_pful     equ st_ta + 64      ; 128: a solid span's two rows, FFh
 st_phul     equ st_pful + 128   ; 128: the hull's two rows (st_hpat's)
 st_bl       equ st_phul + 128   ; THE BAND'S RUNS (st_band): dw x, dw kind
-st_hvh      equ st_bl + ST_BLN * 4 ; dw x 3: THE ROW'S VALUES (st_hrow): the
+st_hvh      equ st_bl + 3 * 4 ; dw x 3: THE ROW'S VALUES (st_hrow): the
 st_hvb      equ st_hvh + 2      ;   hull's, black, the frames'
 st_hvf      equ st_hvb + 2
 st_hrv      equ st_hvf + 2      ; dw a run's (st_put)
@@ -4345,7 +5076,34 @@ st_hfc      equ st_hik + 1      ; dw st_band's: a frame's column, the
 st_hcur     equ st_hfc + 2      ;   interval's x so far
 st_hx1      equ st_hcur + 2     ; dw st_hrow's writable run's end
 st_hrx      equ st_hx1 + 2      ; dw the right part's view x
-st_lkey     equ st_hrx + 2      ; dw the last area row's key (st_lat)
+st_th       equ st_hrx + 2      ; dw a text row's pixel rows: 8, 7 over a rule
+st_pcur     equ st_th + 2       ; db PARTS' cursor: a slot
+st_svc      equ st_pcur + 1     ; db the station's services NOT offered (RRSS_*)
+st_half     equ st_svc + 1      ; db the outline's points at half size (SHIP)
+st_bv       equ st_half + 1     ; dw x 2: a bar's value and its full
+st_bm       equ st_bv + 2
+st_ony      equ st_bm + 2       ; dw SHIP's picture: its pixel rows, the
+st_oh       equ st_ony + 2      ;   outline's rows, its first, bytes a row,
+st_otop     equ st_oh + 2       ;   the outline's x in the row's bits, rows a
+st_obw      equ st_otop + 2     ;   put (the canvas's)
+st_ooff     equ st_obw + 2
+st_ochk     equ st_ooff + 2
+st_opa      equ st_ochk + 2     ; dw x 3: the rows above, at, below (bits)
+st_opb      equ st_opa + 2
+st_opc      equ st_opb + 2
+st_oda      equ st_opc + 2      ; dw x 2: above's, below's from the row's
+st_odc      equ st_oda + 2
+st_t5       equ st_odc + 2      ; dw x 2: SHIP's picture's rows, PARTS' pane
+st_t6       equ st_t5 + 2
+st_enx      equ st_t6 + 2       ; dw THE ACTIVE EDGES: the next to join, the
+st_ene      equ st_enx + 2      ;   list's end, the active's bytes, their
+st_aen      equ st_ene + 2      ;   offsets (ST_NEDGE), a record moved
+st_ael      equ st_aen + 2
+st_etmp     equ st_ael + 2 * ST_NEDGE
+st_hbk      equ st_etmp + ST_ESZ ; dw the row's banks left in its line
+st_obuf     equ st_hbk + 2      ; 3 x ST_OBSZ: their bits, a 0 byte either side
+ST_OBSZ     equ 44
+st_lkey     equ st_obuf + 3 * ST_OBSZ      ; dw the last area row's key (st_lat)
 st_dy0      equ st_lkey + 2     ; dw x 4: THE DIRTY RECTANGLE, view rows
 st_dy1      equ st_dy0 + 2      ;   [dy0, dy1), x [dx0, dx1)
 st_dx0      equ st_dy1 + 2
@@ -4371,6 +5129,7 @@ st_cpan     equ st_cache        ; title, the detail line, the foot
 st_ctit     equ st_cpan + 25 * ST_CPANW
 st_cdet     equ st_ctit + 2 * 56
 st_cfoot    equ st_cdet + 2 * 42
+st_cpg      equ st_cfoot + 2 * 20 ; a PAGE's rows (24 x 41 cells, Hercules)
 st_cv       equ st_cache + ST_CACHE ; THE CANVAS: a run's glyphs, a cell
 ST_CVSZ     equ 11 * 56         ; (a Hercules cell: 81 px wide, 56 rows)
 ST_BSS      equ st_cv + ST_CVSZ - rr_image_end
