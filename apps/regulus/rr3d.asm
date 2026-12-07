@@ -3715,14 +3715,23 @@ r3_planet:
 ; box was erased whole (no interlace this frame or last) and no STREAK can
 ; have entered it (the dust plotted as dots: r3_dplot skips the live boxes),
 ; a half in an ink whose pattern is all black writes black over black - not
-; drawn (a NAV night half, the common case). 1bpp and 2bpp only: the planar
-; build's halves are PLANAR's
+; drawn (a NAV night half, the common case). PLANAR: the page's erase is
+; set/reset's colour 0 (r3_gcerase) over this page's own history (r3_pbeg's
+; r3_hswap), so the box is black where the ink's colour is 0 - and neither
+; page's history may hold an interlaced box (r3_kprv: the other page's)
 r3_phalf:
-%if R3_P16 == 0
     cmp word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
     jne .ink
     mov bl, [r3_ilc]
     or bl, [r3_prv + R3_IL]
+%if R3_P16
+    or bl, [r3_kprv + R3_IL]
+    jnz .ink
+    mov bl, dl
+    xor bh, bh
+    cmp byte [rr_ink_p16 + bx], 0
+    jne .ink
+%else
     jnz .ink
     mov bl, dl
     xor bh, bh
@@ -3732,9 +3741,9 @@ r3_phalf:
     mov cx, [bx]
     or cx, [bx + 2]
     jnz .ink
+%endif
     ret
 .ink:
-%endif
     mov cl, [r3_dn]
     xor ch, ch
 .m:
