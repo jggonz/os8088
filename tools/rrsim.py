@@ -5458,6 +5458,12 @@ class FrameState:
         self.burst = 0xFF               # a burst's age, and whether it hit
         self.bhit = 0
         self.dtick = 0                  # the tick of the last packet
+        self.vside = 0                  # (A4, RR_ABI 79) a HEAT beam's one
+                                        # line: its lower corner, shot by shot
+        self.tprev = 0                  # ...THISTLE's `utim` the last FRAME saw
+        self.uprev = [0, 0]             # ...each utility slot's `utim`
+        self.jc = 0                     # ...the jammed runner's choice (RRUN_*)
+        self.unote = self.unoten = 0    # ...the utility NOTE, frames it is held
 
 
 def frame_dots(st, fev, fs, g, add):
@@ -5472,6 +5478,13 @@ def frame_dots(st, fev, fs, g, add):
     if fs.burst != 0xFF:
         fs.burst = 0xFF if fs.burst + dt >= FL_BURSTT else fs.burst + dt
     hit = 2 if fev & EV_P_BEAM_HIT else 0
+    k = thistle_slot(st)
+    if k >= 0:                  # (A4, RR_ABI 79) THISTLE's burst: its
+        t = st.utim[k]          # cooldown rose since the last FRAME - the
+        if t > fs.tprev and THISTLE_SPRAY:      # burst's SPRAY, at the
+            fs.burst = 0                        # enemy when it was hit
+            fs.bhit = 2 if st.flags & SF_ENEMY and st.range < uterms()['tnear'] else 0
+        fs.tprev = t
     if fev & EV_P_BEAM:
         for n, w in enumerate(st.pstat.w):
             if (wk(w) != WK_BEAM or not w.kind & WK_GUN
@@ -5531,6 +5544,108 @@ def frame_gauge(st):
     return RRGA_NONE, 0
 
 
+# THE UTILITY LAMPS AND NOTES (A4, RR_ABI 79, REGULUS-SPEC 13.3.4): FLT's
+# FRAME writes RRSX_UTIL - a lamp a utility slot, the low nibble slot 0's:
+# bits 0-2 its LABEL (RRUL_*: 0 dark), bit 3 LIT (drawn inverse) - and
+# RRSX_UNOTE, a utility NOTE (RRUN_*) held FL_UNOTEN frames for VID's message
+# line. Cosmetic and FRAME's alone: no tick reads either
+RRUL_NONE, RRUL_MNT, RRUL_JAM, RRUL_BRN, RRUL_THS, RRUL_RPV = range(6)   # rrabi.inc
+RRUL_LIT = 8
+ULAMP_NAMES = ['', 'MNT', 'JAM', 'BRN', 'THS', 'RPV']
+RRUN_MANTLE, RRUN_JAMON, RRUN_JAMOFF, RRUN_TURN, RRUN_OUTRANGE = range(1, 6)
+RRUN_TEXT = ['', 'MANTLE UP', 'JAMMER ON', 'JAMMER OFF', 'THEY TURN TO FIGHT',
+             'THEY OUTRANGE YOU']
+assert all(len(t) <= 20 for t in RRUN_TEXT)
+FL_UNOTEN = 24          # frames a utility note is held (1.3-2 s at 12-18 a s)
+FL_JBLINK = 8           # the JAM lamp FLASHES - lit while the tick's bit 3 is -
+                        # with the runner outside the reach
+HEAT_ONE = True         # (red arms' switches: regulusframe)
+THISTLE_SPRAY = True
+LAMP_RULE = True
+UNOTE_RULE = True
+
+
+def thistle_slot(st):
+    """THISTLE's utility slot (0, 1) or -1: uslot without the tick's cost
+    count (FRAME's)."""
+    if LAYOUT != 22:
+        return -1
+    for k in range(2):
+        if (st.putil >> 4 * k) & 15 == UK_THISTLE:
+            return k
+    return -1
+
+
+def jam_choice(st):
+    """The jammed runner's CHOICE as the cockpit names it (plan 10.2): with
+    your PORTCULLIS ON, the enemy inside its reach, a profile that flees and
+    the enemy fleeing or hurt enough to - RRUN_TURN when it cannot outrun you
+    (decide's 9/8 rule), else RRUN_OUTRANGE; 0 otherwise. A pure function of
+    the block."""
+    if not jammer_on(st) or not st.flags & SF_ENEMY or st.range >= uterms()['reach']:
+        return 0
+    fsh = st.prof.flee_shift
+    if not fsh or (st.ai != AI_FLEE and st.ehull >= st.estat.hull_max >> fsh):
+        return 0
+    return RRUN_TURN if st.estat.speed_max * 8 <= st.pstat.speed_max * 9 else RRUN_OUTRANGE
+
+
+def frame_util(st, fs):
+    """-> (RRSX_UTIL, RRSX_UNOTE). THE LAMPS: MANTLE `MNT` ready, dark while
+    it cools; PORTCULLIS `JAM` (off), LIT while ON with the enemy inside the
+    reach or none, FLASHING (lit while the tick & FL_JBLINK) with it outside;
+    COURSER `BRN`, LIT while the speed is over speed_max (it burns, or is
+    still slowing from a burn); THISTLE `THS` ready, dark while it cools;
+    REPRIEVE `RPV` while armed (spent, its kind is gone). FETCH, TUSK,
+    GOVERNOR and the passives have none. THE NOTES, on the frame the block
+    shows them: MANTLE's cooldown rose (MANTLE UP), PORTCULLIS ON or OFF (a
+    press, or the drain), the last of them winning; the runner's choice
+    (jam_choice) made or changed, once no other note is held (so JAMMER ON
+    is seen before THEY TURN TO FIGHT). Held FL_UNOTEN frames."""
+    if LAYOUT != 22:
+        return 0, 0
+    lamps, note = 0, 0
+    reach = uterms()['reach']
+    for k in range(2):
+        kind, t = (st.putil >> 4 * k) & 15, st.utim[k]
+        lm = 0
+        if kind == UK_MANTLE:
+            lm = 0 if t else RRUL_MNT
+        elif kind == UK_PORTCULLIS:
+            lm = RRUL_JAM
+            if t & UT_ON and (not st.flags & SF_ENEMY or st.range < reach
+                              or st.tick & FL_JBLINK):
+                lm |= RRUL_LIT
+        elif kind == UK_COURSER:
+            lm = RRUL_BRN | (RRUL_LIT if st.pspeed > st.pstat.speed_max else 0)
+        elif kind == UK_THISTLE:
+            lm = 0 if t else RRUL_THS
+        elif kind == UK_REPRIEVE:
+            lm = RRUL_RPV
+        if LAMP_RULE:
+            lamps |= lm << 4 * k
+        p = fs.uprev[k]
+        if kind == UK_MANTLE and t > p:
+            note = RRUN_MANTLE
+        elif kind == UK_PORTCULLIS and (t ^ p) & UT_ON:
+            note = RRUN_JAMON if t & UT_ON else RRUN_JAMOFF
+        fs.uprev[k] = t
+    c = jam_choice(st)          # (made, or changed: said once no other
+    if not c:                   # note is held, so JAMMER ON is seen first)
+        fs.jc = 0
+    elif c != fs.jc and not note and not fs.unoten:
+        fs.jc = note = c
+    if not UNOTE_RULE:
+        note = 0
+    if note:
+        fs.unote, fs.unoten = note, FL_UNOTEN
+    elif fs.unoten:
+        fs.unoten -= 1
+        if not fs.unoten:
+            fs.unote = 0
+    return lamps, fs.unote
+
+
 def frame_publish(st, fev, fev2, fs, g, mklines=False):
     """-> dict(lines, marks, flash, sx): what FRAME writes from the state
     after the ticks since the last packet, whose events ORed are fev and
@@ -5569,10 +5684,17 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
             add(ln, ink)
         if fev & (EV_P_BEAM | EV_E_BEAM):
             e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g)
-            if fev & EV_P_BEAM and any(wk(w) == WK_BEAM and not w.kind & WK_GUN for w in ps.w):
+            bm = [w for w in ps.w if wk(w) == WK_BEAM and not w.kind & WK_GUN]
+            if fev & EV_P_BEAM and bm:
                 t = list(e) if e and fev & EV_P_BEAM_HIT else [x0, y0]
-                add([vw >> 2, vh - 1] + t, INK_PB)
-                add([vw - (vw >> 2), vh - 1] + t, INK_PB)
+                if HEAT_ONE and all(fxof(w) == WK_FX_HEAT for w in bm):
+                    # (A4, RR_ABI 79; plan 1.4) a HEAT beam - VIGIL held,
+                    # CRESSET - is ONE line, its lower corner alternating
+                    add([vw - (vw >> 2) if fs.vside else vw >> 2, vh - 1] + t, INK_PB)
+                    fs.vside ^= 1
+                else:
+                    add([vw >> 2, vh - 1] + t, INK_PB)
+                    add([vw - (vw >> 2), vh - 1] + t, INK_PB)
             if fev & EV_E_BEAM and e:
                 if fev & EV_E_BEAM_HIT:
                     t = [x0, vh - 1]
@@ -5617,6 +5739,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               parm=stat_armour(st.pstat), earm=stat_armour(st.estat),  # RRSX_PARM, _EARM
               tpilot=st.epilot)         # RRSX_TPILOT (RR_ABI 43, 13.5.2): 0 nobody
     sx['gauge'], sx['gval'] = frame_gauge(st)   # RRSX_GAUGE, _GVAL (RR_SIMVER 30)
+    sx['util'], sx['unote'] = frame_util(st, fs)  # RRSX_UTIL, _UNOTE (RR_ABI 79)
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
               things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,
@@ -5680,7 +5803,9 @@ def emit(outdir):
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
-              'LOOT_KILL', 'POD_DRAW', 'MDL_POD'):
+              'LOOT_KILL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
+              'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
+              'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds

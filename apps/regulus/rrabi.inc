@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 78          ; the spine refuses a module built with another
+RR_ABI          equ 79          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -260,6 +260,12 @@ RR_ABI          equ 78          ; the spine refuses a module built with another
                                 ; STATE's RRST_NPIL, SHL's INIT rebuilding the
                                 ; first save owed from RRDF_VHOLD under
                                 ; RRDF_RESUME
+                                ; (77 F1's, 78 another wave's) 79: ARMS A4's
+                                ; flight half (REGULUS-SPEC 13.3.4): RRSX_UTIL
+                                ; (the utility LAMPS, RRUL_*) and RRSX_UNOTE
+                                ; (a utility NOTE, RRUN_*), RRSX_SIZE 38 (RRSA
+                                ; 608 -> 610); VIGIL's one line, THISTLE's
+                                ; spray (FRAME's lines: no field moved)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -915,7 +921,26 @@ RRSX_LNAME      equ 28          ; 8 cells under RRSIF_LOCAL (RR_ABI 22; its
                                 ;    object's NAME, space-padded - NAV writes
                                 ;    it, VID's TGT well and the strip's
                                 ;    SYSTEM - PLACE show it (13.5.1, 13.2)
-RRSX_SIZE       equ 36
+RRSX_UTIL       equ 36          ; db THE UTILITY LAMPS (RR_ABI 79, REGULUS-
+                                ;    SPEC 13.3.4): a nibble a slot, slot 0 the
+                                ;    low - bits 0-2 the label (RRUL_*, 0 dark),
+                                ;    bit 3 LIT (drawn inverse). FLT's FRAME
+RRSX_UNOTE      equ 37          ; db a UTILITY NOTE (RRUN_*, 0 none): FLT's
+                                ;    FRAME holds it FL_UNOTEN frames; VID's
+                                ;    message line shows it over every other
+RRSX_SIZE       equ 38
+RRUL_MNT        equ 1           ; the lamps' labels: MNT (MANTLE ready), JAM
+RRUL_JAM        equ 2           ;   (PORTCULLIS: LIT on, flashing with the
+RRUL_BRN        equ 3           ;   runner outside the reach), BRN (COURSER:
+RRUL_THS        equ 4           ;   LIT burning), THS (THISTLE ready), RPV
+RRUL_RPV        equ 5           ;   (REPRIEVE armed)
+RRUL_LIT        equ 8
+RRUN_MANTLE     equ 1           ; the notes: MANTLE UP, JAMMER ON, JAMMER OFF,
+RRUN_JAMON      equ 2           ;   THEY TURN TO FIGHT, THEY OUTRANGE YOU
+RRUN_JAMOFF     equ 3           ;   (rrsim RRUN_TEXT; VID's vid_m11..)
+RRUN_TURN       equ 4
+RRUN_OUTRANGE   equ 5
+RRUN_COUNT      equ 5
 RRFU_JLOW       equ 1           ; jump fuel for one lane or none: the next
                                 ;   lane is the LAST (12.2's `LAST LANE`)
 RRFU_SLOW       equ 2           ; subspace fuel short of the SELECTED jump
@@ -949,7 +974,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (608)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (610)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:

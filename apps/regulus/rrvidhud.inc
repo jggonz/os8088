@@ -457,7 +457,7 @@ vid_hreset:
     mov [vid_nurg], al
     mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
     mov word [vid_gkey], 0FFFFh     ; (the shared gauge: no source is 0FFh)
-    mov byte [vid_ukey + 4], 0FFh
+    mov word [vid_ukey + 4], 0FFFFh
     mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
 
@@ -532,12 +532,13 @@ vid_hud:
 .pass:
     mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
     mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
-    mov cl, [vid_iv + VIV_X + RRSX_ROUTE]   ; lock, the ROUTING: while what
+    mov cl, [vid_iv + VIV_X + RRSX_ROUTE]   ; lock, the ROUTING, the UTILITY
+    mov ch, [vid_iv + VIV_X + RRSX_UTIL]    ; LAMPS (RR_ABI 79): while what
     cmp ax, [vid_ukey]              ; they show (PFLASH, WARN, PLOCK, LOCKT,
     jne .uk                         ; ROUTE) has moved in the last few
     cmp dx, [vid_ukey + 2]          ; passes, looked at in every pass, and
     jne .uk                         ; a redraw ends it
-    cmp cl, [vid_ukey + 4]
+    cmp cx, [vid_ukey + 4]          ; (ROUTE, UTIL)
     jne .uk
     cmp byte [vid_upend], 0
     je .rr
@@ -546,7 +547,7 @@ vid_hud:
 .uk:
     mov [vid_ukey], ax
     mov [vid_ukey + 2], dx
-    mov [vid_ukey + 4], cl
+    mov [vid_ukey + 4], cx
     mov byte [vid_upend], 7         ; (each of three, on each of two pages)
 .ug:
     mov cl, [vid_nurg]
@@ -804,6 +805,16 @@ vid_derive:
 .z:
     xor al, al
 .x:
+    call vid_dunote                 ; a UTILITY NOTE (RR_ABI 79, 13.3.4),
+                                    ; while FLT's FRAME holds it:
+    cmp cl, RRUN_COUNT              ; over every other line, the NOTE's too
+    jae .xn
+    test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
+    jz .xn
+    mov al, cl
+    add al, 11                      ; (vid_m11..)
+    jmp short .xm
+.xn:
     cmp byte [vid_iv + RRSI_NOTE], 0    ; the mode module's NOTE, over all
     je .xm                          ; of them (REGULUS-SPEC 15.5)
     mov al, 0FFh
@@ -839,14 +850,15 @@ vid_contact:
     and al, RRSIF_NOTGT | RRSIF_LOCAL | RRSIF_FIELD
     or al, ah
     cmp al, [vid_ckey]
-    je vid_aimnm.x
+    je vid_aim.x
     mov [vid_ckey], al
-vid_aimnm:
-    mov si, [vid_ib]
-    mov bx, [vid_icb]
+    mov dl, TS_NAME
+vid_aim:                            ; DL = a field's source: the round robin's
+    mov si, [vid_ib]                ; next look (RR_ABI 79: the message line's
+    mov bx, [vid_icb]               ; for a utility NOTE too)
     xor ax, ax
 .l:
-    cmp byte [si + RPI_SRC], TS_NAME
+    cmp [si + RPI_SRC], dl
     jne .n
     mov cl, [si + RPI_TYPE]         ; (a bar's source is a block offset)
     cmp cl, IT_TEXT
@@ -865,6 +877,23 @@ vid_aimnm:
     mov [vid_rr], al
     mov [vid_isp], si
     mov [vid_icp], bx
+    ret
+; vid_dunote - vid_derive's UTILITY NOTE (RR_ABI 79): -> CL = RRSX_UNOTE - 1;
+; a new one aims the round robin at the message line (vid_aim), so a note
+; held 24 frames is drawn in its first. Keeps AX
+vid_dunote:
+    mov cl, [vid_iv + VIV_X + RRSX_UNOTE]
+    cmp cl, [vid_unk]
+    je .x
+    mov [vid_unk], cl
+    push ax
+    push cx
+    mov dl, TS_MSG
+    call vid_aim
+    pop cx
+    pop ax
+.x:
+    dec cl
     ret
 ; vid_ptsel - [vid_ptg], a pilot id: side 1's asset into vid_ast - nobody
 ; the blank portrait, a pilot the ART's target portrait (today's ART holds
@@ -1310,6 +1339,23 @@ vid_ktext:
     xor ah, ah
     jmp .key
 .n4s:
+    cmp al, TS_UTIL0                ; THE UTILITY LAMPS (RR_ABI 79, 13.3.4):
+    jb .n4t                         ; the slot's nibble of RRSX_UTIL, the key
+    mov ah, [vid_iv + VIV_X + RRSX_UTIL]    ; (dark with no producer)
+    test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
+    jnz .n4l
+    xor ah, ah
+.n4l:
+    cmp al, TS_UTIL0
+    je .n4u
+    mov cl, 4
+    shr ah, cl
+.n4u:
+    and ah, 0Fh
+    mov al, ah
+    xor ah, ah
+    jmp .key
+.n4t:
     cmp al, TS_CRED                 ; THE STATUS STRIP (13.2): credits, the
     jb .n4r                         ; system and the place, cargo
     mov cl, al
@@ -1517,6 +1563,28 @@ vid_format:
 .jr:
     ret
 .f3c:
+    cmp cl, TS_UTIL0                ; A UTILITY LAMP (13.3.4): its label by
+    jb .f3d                         ; bits 0-2 (blank past the table), every
+    and al, 0Fh                     ; cell INVERSE (bit 7) when LIT (bit 3)
+    mov ah, al
+    and al, 7
+    jz .rx
+    cmp al, RRUL_RPV
+    ja .rx
+    mov cl, al
+    xor ch, ch
+    mov si, cx
+    shl si, 1
+    add si, cx
+    add si, vid_s_ulamp - 3
+    movsw
+    movsb
+    test ah, RRUL_LIT
+    jz .rx
+    or word [di - 3], 8080h
+    or byte [di - 1], 80h
+    ret
+.f3d:
     cmp cl, TS_CRED
     jb .f4
     jmp vid_fstrip
@@ -2684,6 +2752,7 @@ vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
 %endif
 vid_msgs:   dw vid_m0, vid_m1, vid_m2, vid_m3, vid_m4, vid_m5, vid_m6, vid_m7
             dw vid_m8, vid_m9, vid_m10
+            dw vid_m11, vid_m12, vid_m13, vid_m14, vid_m15    ; (RRUN_*: 13.3.4)
 vid_m0:     db 0
 vid_m1:     db 'TARGET DESTROYED', 0
 vid_m2:     db 'SHIP DESTROYED', 0
@@ -2695,8 +2764,14 @@ vid_m7:     db 'ENERGY LOW', 0
 vid_m8:     db 'TARGET SHIELDS DOWN', 0
 vid_m9:     db 'TARGET RUNNING', 0
 vid_m10:    db 'CONTACT FADING', 0
+vid_m11:    db 'MANTLE UP', 0       ; THE UTILITY NOTES (RR_ABI 79): RRUN_*,
+vid_m12:    db 'JAMMER ON', 0       ; rrsim RRUN_TEXT
+vid_m13:    db 'JAMMER OFF', 0
+vid_m14:    db 'THEY TURN TO FIGHT', 0
+vid_m15:    db 'THEY OUTRANGE YOU', 0
 vid_s_lock: db 'LOCK'
 vid_s_gauge: db 'JMPDRWHOTHOTCHG'  ; RRGA_JMP .. RRGA_CHG (13.3.1)
+vid_s_ulamp: db 'MNTJAMBRNTHSRPV'  ; RRUL_MNT .. RRUL_RPV (13.3.4)
 vid_s_wmsl: db 'MSL!'
 vid_s_wlck: db 'LKD!'
 %ifdef VIDB_HERC                    ; THE ROUTING's cells (TS_ROUTE), and

@@ -99,6 +99,18 @@ TS_JUMP = 12           # THE FUEL INSTRUMENTS (13.3.2, RR_ABI 50): the JUMP
                        # tank's pips - RRSX_JCAP cells, the first RRSX_JFUEL
                        # filled (RP_PIPF), the rest empty outlines (RP_PIPE)
 RP_PIPF, RP_PIPE = 0x7B, 0x7C   # a pip's cell codes (past 'z': no letter's)
+TS_UTIL0, TS_UTIL1 = 13, 14     # THE UTILITY LAMPS (13.3.4, RR_ABI 79): a slot's
+                       # lamp - RRSX_UTIL's nibble: its label, INVERSE when
+                       # LIT - URGENT (13.3), each in a little well either
+                       # side of the scanner's top
+ULAMP = ("   ", "MNT", "JAM", "BRN", "THS", "RPV")   # (rrsim RRUL_*)
+
+
+def util_cells(nib):
+    """A lamp's three cells (rrvidhud vid_format's TS_UTIL0/1): its label
+    by bits 0-2 (blank past the table), bit 7 set on each when LIT (bit 3)."""
+    lab = ULAMP[nib & 7] if nib & 7 < len(ULAMP) else "   "
+    return [ord(c) | (0x80 if nib & 8 and nib & 7 else 0) for c in lab]
 
 
 def pips_cells(jfuel, jcap, low, n=None):
@@ -119,7 +131,8 @@ def pips_cells(jfuel, jcap, low, n=None):
 # SHARED GAUGE's bar (RR_ABI 45) is RRSX_GVAL against 255, read by VID's bar
 # straight out of RRSX as the armour's are (no derived word): its source
 # number RP_DV + 12 names it
-RRSX_SIZE = 36         # (28 with the fuel cells, 36 with RRSX_LNAME: RR_ABI 50)
+RRSX_SIZE = 38         # (28 with the fuel cells, 36 with RRSX_LNAME: RR_ABI 50;
+                       # 38 with RRSX_UTIL and RRSX_UNOTE: RR_ABI 79)
 RP_DV = 40 + 22 + RRSX_SIZE
 ARMOUR_MAX = 192        # rrsim ARMOUR_MAX: the gauge's full scale
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,
@@ -128,7 +141,8 @@ SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull"
 JPIPS = 12             # the JUMP field's cells: the most pips the cockpit draws
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
-           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3, TS_JUMP: JPIPS}
+           TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3, TS_JUMP: JPIPS,
+           TS_UTIL0: 3, TS_UTIL1: 3}
 TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
 
 
@@ -688,6 +702,12 @@ def herc_layout(c):
     c._end()
     c.rect(scx - 1, scy - 1, 3, 3, "tick")
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
+    # THE UTILITY LAMPS (13.3.4, RR_ABI 79): a sunken well each side of the
+    # scanner's top, in the bay between the blocks - URGENT (after ROUTE)
+    for k, lx_ in enumerate(ULAMP_AT["herc"]):
+        c.bevel(lx_ - 3, cy0 + 16, 30, 12, "well", "hilite", "shade", sunken=True)
+        inst.insert(1, dict(type=IT_TEXT, src=(TS_UTIL0, TS_UTIL1)[k], x=lx_, y=cy0 + 18,
+                            combo="norm"))
     # the right block: the target, the readout
     tx, ty = 464 - ins, cy0 + 18    # (cy0 + 12 until the fuel wells: RR_ABI 50)
     c.formbox = (tx - 12, ty - 4, 248, 86)      # THE COMPACT SCAN's box (form_box)
@@ -1060,6 +1080,12 @@ def lo_layout(c):
     c.hline(scx - rx, scx + rx, scy, "tick")
     c.vline(scx, scy - ry, scy + ry, "tick")
     inst.append(dict(type=IT_SCAN, src=0, x=scx, y=scy, len=rx, ry=ry))
+    # THE UTILITY LAMPS (13.3.4, RR_ABI 79): a well each side of the
+    # scanner's top, in the bay between the blocks - URGENT (after ROUTE)
+    for k, lx_ in enumerate(ULAMP_AT["lo"]):
+        c.rect(lx_ - 1, ly - 3, 13, 7, "well")
+        inst.insert(1, dict(type=IT_STEXT, src=(TS_UTIL0, TS_UTIL1)[k], x=lx_, y=ly - 2,
+                            combo="cyan"))
     # the right block, 8 px in: the target, the readout
     tx = 208 - ins
     c.formbox = (tx - 4, ly - 3, 116, 41)       # THE COMPACT SCAN's box (form_box)
@@ -1320,8 +1346,9 @@ def blocks_last(inst, box):
     change of WARN or LOCK - a lock, a missile - closes a fight's form
     (NAV), so they are never drawn over it."""
     u, rest = inst[:NURGENT], inst[NURGENT:]
-    assert all(i["type"] == IT_HBAR or i["src"] in (TS_ROUTE, TS_WARN, TS_LOCK) for i in u)
-    u = sorted(u, key=lambda i: in_block(i, box))           # (stable: HIT, ROUTE)
+    assert all(i["type"] == IT_HBAR or i["src"] in (TS_ROUTE, TS_WARN, TS_LOCK, TS_UTIL0,
+                                                     TS_UTIL1) for i in u)
+    u = sorted(u, key=lambda i: in_block(i, box))           # (stable: HIT, the lamps, ROUTE)
     assert [in_block(i, box) for i in u] == [False] * (NURGENT - RP_NUNDER) + [True] * RP_NUNDER, \
         "the urgent ones under the compact scan are the last RP_NUNDER"
     assert sorted(i["src"] for i in u[-RP_NUNDER:]) == sorted((TS_WARN, TS_LOCK)), \
@@ -1337,7 +1364,8 @@ def blocks_last(inst, box):
     return out
 
 
-RP_MAXINST = 26        # VID's instrument caches (vid_ic: RP_CACHE bytes each);
+RP_MAXINST = 28        # VID's instrument caches (vid_ic: RP_CACHE bytes each);
+                       # 28 with the utility lamps (RR_ABI 79)
                        # 26 with the fuel instruments (RR_ABI 50)
 def form_box(fam):
     """THE COMPACT SCAN's box (REGULUS-SPEC 17.12): the right block's bevel,
@@ -1368,7 +1396,9 @@ PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
 # portrait's phase (mode 0Dh: 8 pixels a byte) and takes its width for a
 # whole number of bytes: the two must share the phase
 assert PORTRAIT_AT["lo"][0][0] & 7 == PORTRAIT_AT["lo"][1][0] & 7, "portraits' phase (rrvp vid_pblit)"
-NURGENT = 4            # HIT, ROUTE, WARN, LOCK: looked at every pass (13.3)
+NURGENT = 6            # HIT, the two utility lamps, ROUTE, WARN, LOCK: looked
+                       # at every pass (13.3; the lamps RR_ABI 79)
+ULAMP_AT = {"lo": (128, 184), "herc": (280, 408)}   # the lamps' text x (a byte's)
 
 
 # =====================================================================
@@ -2344,6 +2374,7 @@ def emit(outdir):
          "%define RP_HCAP " + ", ".join(str(bin(c["mask"]).count("1")) for c in _ship_classes()),
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
          "TS_CARGO equ %d" % TS_CARGO, "TS_JUMP equ %d" % TS_JUMP,
+         "TS_UTIL0 equ %d" % TS_UTIL0, "TS_UTIL1 equ %d" % TS_UTIL1,
          "RP_PIPF equ 0x%02X" % RP_PIPF, "RP_PIPE equ 0x%02X" % RP_PIPE,
          "%define RP_PIPG8 " + ", ".join(str(b) for g in PIPS8 for b in g),
          "RP_MAXINST equ %d" % RP_MAXINST, "RP_TEXTMAX equ 22"]
@@ -2611,7 +2642,8 @@ def instrument_values(adapter, inst, s, rows, glyphs):
                     TS_AMMO: s["ammo"], TS_LOCK: s["lock"], TS_WARN: s["warn"],
                     TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   "),
                     TS_JUMP: pips(*s.get("jump", (0, 0))), TS_CRED: "CR 120", TS_SYS: "SOL - HIGHDOCK",
-                    TS_CARGO: "0/6"}.get(i["src"], "")
+                    TS_CARGO: "0/6", TS_UTIL0: s.get("u0", "MNT"),
+                    TS_UTIL1: s.get("u1", "JAM")}.get(i["src"], "")
             text = text[:textlen(ADAPTERS[adapter]["layout"], i["src"])].ljust(textlen(ADAPTERS[adapter]["layout"], i["src"]))
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])

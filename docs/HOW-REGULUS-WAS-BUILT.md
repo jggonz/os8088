@@ -4670,6 +4670,47 @@ and SCR not (`RRSL_STN` 0), all 45 ok with both; `regulus-run-new` (its
 second run now a KITE) red on CGA with SHL's fix reverted, green on CGA,
 Hercules and VGA; the `t_regulus_*` units; `checkdocs`.
 
+## Arms, wave A4's flight half: lamps, notes and two looks (`RR_ABI` 79, 2026-12-07)
+
+**What the hand-over asked for**: the utilities the player fits to show in
+the cockpit - a lamp a slot, a NOTE when a utility does something (the
+shield boost up, the jammer on, the runner's choice) - VIGIL held drawn as
+one line rather than two, and THISTLE's burst given something to see.
+
+**Decisions.** Everything here is the FRAME's, not the tick's: FLT's FRAME
+works the lamps and the note out of the block (`rrsim.frame_util`), so no
+recording moved and `RR_SIMVER` stayed 35. One byte holds both lamps (a
+label in three bits, LIT in the fourth), one byte the note. The cockpit had
+no free row in any ship's art, but every ship leaves the two corners of the
+scanner's bay alone - between the lower console's blocks, above the scope's
+shoulders - so a little well goes in each, in the layout rather than in a
+ship's art, which keeps the fuel wells, the gauge and the compact scan's
+box exactly where they were. The lamps are URGENT (drawn the pass after they
+move), keyed by the spare byte of the urgent instruments' key. The notes
+could not be NAV's refusal ids, as the hand-over suggested: NAV does not
+run in a Skirmish, and a utility is pressed there too - so the note is
+FLT's, held 24 frames, and VID shows it over every other line.
+
+**Discovered.** The note and the runner's choice arrive in the same frame
+(the choice is a pure function of the block, so the moment the jammer is ON
+the choice is already made): the first version said only THEY TURN TO
+FIGHT and JAMMER ON was never seen; the choice now waits for the hold. The
+message line was a round-robin instrument, so on a lone Hercules a 24-frame
+note could expire before its turn: a new note now aims the round robin at
+the message line, as a new contact aims it at TARGET. And on the two-page
+adapters two lamps that change at once take three frames to reach the card
+(one redraw a pass, a follower a frame behind) - the row's first bound of
+two was the CGA's.
+
+**Tested**: `regulusframe` (three utility fights in lockstep on CGA,
+Hercules and VGA, with four red arms taken on the same block) and
+`regulusckart`'s new step 8 (VID's lamp cells against the block, its red arm
+a wrong letter in VID's label table) - once each, the step-8 bound fixed and
+those two adapters re-run. Looked at on all three: the lamps in their wells,
+`JAM` inverse while the jammer holds, `BRN` lit in a burn, the notes.
+**Measured**: THISTLE's lamp and spray +222 cycles a frame in FLT's FRAME
+and +99 in VID's HUD; VIGIL's one line -194 in FRAME.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
