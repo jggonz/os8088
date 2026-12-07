@@ -25,8 +25,8 @@ moves the target every guest comparison is made against. This row holds:
     and today's bot produce;
   * the FITTED recordings (class.gun[.alt]-enemy-sN, rrsim.player_fit:
     REGULUS-SPEC 12.7.9) start with the fit's records in the player's stat
-    block, and where a fitted weapon has a SPLIT the reference with the
-    split taken out of damage() parts from the recording (its red arm);
+    block, and where a fitted weapon has a SPLIT, an ARC or a BURST the
+    reference with that rule taken out parts from the recording (red arms);
   * SHL's attract demo is fighter-gunship-s7.rrc as shipped, byte for byte
     (REGULUS-SPEC 15.3), checked in a private-tree `make regulus`;
   * the red arms: a recording with one input flipped, and one with a
@@ -237,6 +237,19 @@ def main():
         for n in (0, 1):
             want[n]["dmg"] = min(255, want[n]["dmg"] + ((want[n]["dmg"] * rrship.CLASSES[k]["dmg_bonus"]) >> 8))
         eq(got, want, "%s: the player's mounts are the fit's records" % name)
+        fxs = {(w["kind"] & rrsim.WK_FXMASK) >> rrsim.WK_FXSH for w in want
+               if w["kind"] & rrsim.WK_MASK == rrsim.WK_BEAM}
+        for nm in ("WK_FX_ARC", "WK_FX_BURST"):     # (RR_SIMVER 28)
+            if getattr(rrsim, nm) not in fxs:
+                continue
+            kv = getattr(rrsim, nm)
+            setattr(rrsim, nm, 99)
+            try:
+                okr, msgr, _ = play_any(data)
+            finally:
+                setattr(rrsim, nm, kv)
+            check(not okr, "%s: red arm: without the %s rule the reference parts "
+                  "from it (%s)" % (name, nm[6:], msgr), "the recording never fires it")
         if any(w["split"] for w in want):
             rrsim.damage = lambda st, who, dmg, pierce=0, split=0: keep(st, who, dmg, pierce)
             try:

@@ -108,6 +108,10 @@ FL_XH       equ 8                   ; the crosshair's half length, pixels
 ; RR_SIMVER 7 (rrsim.py frame_publish is the rule): the flash, the marks, the
 ; missed enemy beam's far end, and a flare's ink
 FL_FLASHN   equ 2                   ; frames a hit flashes
+; RR_SIMVER 28 (rrsim frame_dots): the guns' tracer dots and a burst's spray
+FL_DOTN     equ 4                   ; dots live at most, a slot each
+FL_DOTT     equ 8                   ; ticks a dot lives
+FL_BURSTT   equ 4                   ; ticks a burst's spray shows
 FL_BEAMFAR  equ 4096                ; hu a missed enemy beam is drawn, or...
 FL_ZN       equ 16                  ; ...to the plane z = 16, coming at you
 FL_INKFL    equ 8 * 8 + 7           ; a flare: sun, shade 7
@@ -207,6 +211,16 @@ SCV SC_psh, 1                       ; ...the player's shields up (1)
 SCV SC_esh, 1                       ; ...the enemy's
 SCV SC_comm, 1                      ; the last COMM, and its serial
 SCV SC_commn, 1
+SCV SC_dots, 8                       ; (RR_SIMVER 28) FL_DOTN dots: db age (0FFh
+                                    ; none), db bit 0 its side, bit 1 a hit
+SCV SC_dnext, 1                     ; ...the next dot's slot
+SCV SC_dside, 1                     ; ...its side
+SCV SC_burst, 1                     ; a burst's age (0FFh none)
+SCV SC_bhit, 1                      ; ...2: it hit
+SCV SC_dex, 2                       ; FRAME: the enemy on the view, for the
+SCV SC_dey, 2                       ; dots (SC_dep 1)
+SCV SC_dep, 1
+SCV SC_dtick, 2                     ; the tick of the last packet
 SCV SC_arb, 1                       ; the arbiter's last choice (rrsim
                                     ; frame_objects: ARB_*)
 ; COSMETIC (RR_SIMVER 10, rrsim frame_things): the explosions and fields
@@ -484,6 +498,16 @@ fl_setup:
     mov [es:SC_fev], ax
     mov [es:SC_fev2], ax
     mov [es:SC_eflash], ax          ; (and SC_pflash)
+    mov word [es:SC_dots], 0FFh     ; (RR_SIMVER 28) no dots, no burst
+    mov word [es:SC_dots + 2], 0FFh
+    mov word [es:SC_dots + 4], 0FFh
+    mov word [es:SC_dots + 6], 0FFh
+    mov [es:SC_dnext], ax           ; (and SC_dside)
+    mov word [es:SC_burst], 0FFh    ; (and SC_bhit)
+    mov [es:SC_dtick], ax
+%if FL_DOTN != 4 || SC_dside != SC_dnext + 1 || SC_bhit != SC_burst + 1
+ %error "the dots' setup writes four slots and two pairs"
+%endif
     mov [es:SC_arb], al
     mov [es:SC_comm], ax            ; (and SC_commn)
     mov byte [es:SC_aip], FAI_APPROACH
@@ -2657,14 +2681,31 @@ fl_pfire:
 .x:
     ret
 .ok:
+    mov ah, al
     and al, FWK_MASK                ; (RR_SIMVER 25: the engine's kind)
     cmp al, FWK_BEAM
     jne .bolt
+    and ah, FWK_FXMASK              ; (RR_SIMVER 28: a beam's FX)
+    cmp ah, FWK_FX_ARC << FWK_FXSH  ; an ARC fires only on a target inside
+    jne .bf                         ; its arc and range
+    push cx
+    call .arc
+    pop cx
+    jnc .x
+.bf:
     mov al, [si + FSW_cool]
     mov [di], al
     sub [FS_penergy], cx
     call .rnd
     or word [SC_ev], FEV_P_BEAM
+    cmp ah, FWK_FX_ARC << FWK_FXSH  ; ...and hits
+    je .hit
+    cmp ah, FWK_FX_BURST << FWK_FXSH
+    jne .bm
+    call .arc                       ; a BURST: its cone, at once
+    jnc .x
+    jmp short .hit
+.bm:
     test byte [FS_flags], FSF_ENEMY ; (no enemy: at nothing)
     jz .x
     mov ah, [si + FSW_range]        ; r < range * 128
@@ -2681,12 +2722,50 @@ fl_pfire:
     mov ch, [si + FSW_area]
     call fl_beam
     jnc .x
+.hit:
     mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
     mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
     call fl_dmge
     or ax, FEV_P_BEAM_HIT
     or [SC_ev], ax
+    ret
+.arc:                               ; rrsim in_arc: CF = 1 when an enemy is
+    test byte [FS_flags], FSF_ENEMY ; inside range x 128 and the arc `lead`:
+    jz .an                          ; 0 the front hemisphere, 255 all round,
+    mov bh, [si + FSW_range]        ; n |x|, |y| < z >> (n - 1). Keeps AX SI
+    xor bl, bl                      ; DI; clobbers BX CX DX
+    shr bx, 1
+    cmp [SC_r], bx
+    jae .an
+    mov cl, [si + FSW_lead]
+    cmp cl, 255
+    je .ay
+    mov bx, [SC_pz]
+    or bx, bx
+    jle .an
+    or cl, cl
+    jz .ay
+    dec cl
+    shr bx, cl
+    mov dx, [SC_px]
+    call .ab
+    jae .an
+    mov dx, [SC_py]
+    call .ab
+    jae .an
+.ay:
+    stc
+    ret
+.an:
+    clc
+    ret
+.ab:                                ; |DX| against BX, unsigned
+    or dx, dx
+    jns .ab1
+    neg dx
+.ab1:
+    cmp dx, bx
     ret
 .rnd:                               ; a round spent, on a mount with rounds
     cmp byte [si + FSW_ammo], 0
@@ -4471,6 +4550,15 @@ fl_frame:
     mov [SC_epj], ax                ; 1: the enemy is on the view
     test byte [SC_fev], FEV_P_BEAM
     jz .be
+    mov al, [FS_pstat + FSS_w + FSW_kind]   ; (RR_SIMVER 28) a GUN draws
+    and al, FWK_MASK | FWK_GUN              ; dots: the lines need a beam
+    cmp al, FWK_BEAM                        ; that is not one
+    je .bg
+    mov al, [FS_pstat + FSS_w + FSW_SIZE + FSW_kind]
+    and al, FWK_MASK | FWK_GUN
+    cmp al, FWK_BEAM
+    jne .be
+.bg:
     mov ax, [SC_x0]
     mov bx, [SC_y0]
     test byte [SC_fev + 1], FEV_P_BEAM_HIT >> 8
@@ -4520,6 +4608,7 @@ fl_frame:
     mov cx, FL_INKEB
     call fl_bline
 .th:
+    call fl_fdots                   ; RR_SIMVER 28: the guns' dots
     call fl_fthings                 ; RR_SIMVER 10: explosions, fields, and
 .ld:                                ; the player's own death
     mov al, [SC_nl]
@@ -5515,6 +5604,227 @@ fl_gun:
     sub bx, FL_GUNY
 .x:
     ret
+
+; fl_fdots - rrsim frame_dots (RR_SIMVER 28): age the dots and the burst by
+; the ticks since the last packet, take the GUN shots fired since then (the
+; events say a beam fired, the mount's cool within those ticks of its
+; record's), draw them as 2-pixel lines. DI -> the next line (ES = SCENE);
+; keeps DI's walk
+fl_fdots:
+    push bp                         ; (BP: dt below)
+    call .b0
+    pop bp
+    ret
+.b0:
+    mov ax, [FS_tick]               ; dt: the ticks since the last packet,
+    mov dx, ax                      ; at most 255
+    sub ax, [SC_dtick]
+    mov [SC_dtick], dx
+    or ah, ah
+    jz .dt
+    mov ax, 255
+.dt:
+    mov bp, ax                      ; (BP = dt: FRAME keeps no frame in BP)
+    mov bx, SC_dots
+    mov cx, FL_DOTN
+    mov dx, FL_DOTT
+.ag:
+    call .age
+    add bx, 2
+    loop .ag
+    mov bx, SC_burst
+    mov dx, FL_BURSTT
+    call .age
+    test byte [SC_fev], FEV_P_BEAM
+    jz .dr
+    xor dl, dl
+    test byte [SC_fev + 1], FEV_P_BEAM_HIT >> 8
+    jz .h0
+    mov dl, 2
+.h0:
+    mov si, FS_pstat + FSS_w
+    mov bx, FS_pcool
+    call .new
+    mov si, FS_pstat + FSS_w + FSW_SIZE
+    inc bx
+    call .new
+.dr:
+    cmp byte [SC_burst], 0FFh
+    jne .go
+    mov al, [SC_dots]
+    and al, [SC_dots + 2]
+    and al, [SC_dots + 4]
+    and al, [SC_dots + 6]
+    cmp al, 0FFh
+    jne .go
+    ret
+.go:
+    mov byte [SC_dep], 0            ; the enemy on the view
+    test byte [FS_flags], FSF_ENEMY
+    jz .np
+    mov ax, [FS_P + 1]
+    mov bx, [FS_P + 4]
+    mov cx, [FS_P + 7]
+    call fl_proj
+    jc .np
+    mov [SC_dex], ax
+    mov [SC_dey], bx
+    mov byte [SC_dep], 1
+.np:
+    mov si, SC_dots
+.dl:
+    mov al, [si]
+    cmp al, 0FFh
+    je .dn
+    mov ah, [si + 1]
+    call .tgt
+    mov dx, [SC_vw]                 ; its mount: a lower corner by its side
+    shr dx, 1
+    shr dx, 1
+    test byte [si + 1], 1
+    jz .m0
+    neg dx
+    add dx, [SC_vw]
+.m0:
+    shr al, 1                       ; k = (age >> 1) + 1
+    inc al
+    call .pt
+    call .dot
+.dn:
+    add si, 2
+    cmp si, SC_dots + FL_DOTN * 2
+    jb .dl
+    mov al, [SC_burst]
+    cmp al, 0FFh
+    je .x
+    mov ah, [SC_bhit]
+    call .tgt
+    shr al, 1
+    inc al
+    mov dx, [SC_vw]
+    shr dx, 1
+    call .pt                        ; the spray's centre (CL = b)
+    mov si, fl_spray
+.sp:
+    push ax
+    push bx
+    push cx
+    mov dx, ax
+    mov al, [cs:si]                 ; x + dx b (the table is the
+    imul cl                         ; module's: DS is STATE)
+    add dx, ax
+    mov al, [cs:si + 1]             ; y + dy b
+    imul cl
+    add bx, ax
+    mov ax, dx
+    call .dot
+    pop cx
+    pop bx
+    pop ax
+    add si, 2
+    cmp si, fl_spray + 10
+    jb .sp
+.x:
+    ret
+.age:                               ; [BX] an age (0FFh none) + dt, 0FFh at DL
+    mov al, [bx]
+    cmp al, 0FFh
+    je .ag1
+    xor ah, ah
+    add ax, bp
+    cmp ax, dx
+    jb .ag0
+    mov al, 0FFh
+.ag0:
+    mov [bx], al
+.ag1:
+    ret
+.new:                               ; SI -> a mount, BX -> its cool, DL its hit
+    mov al, [si + FSW_kind]
+    mov dh, al
+    and al, FWK_MASK | FWK_GUN
+    cmp al, FWK_BEAM | FWK_GUN
+    jne .nx
+    mov al, [bx]
+    xor ah, ah
+    add ax, bp
+    mov cl, [si + FSW_cool]
+    xor ch, ch
+    cmp ax, cx
+    jb .nx
+    and dh, FWK_FXMASK
+    cmp dh, FWK_FX_BURST << FWK_FXSH
+    jne .st
+    mov byte [SC_burst], 0
+    mov [SC_bhit], dl
+.nx:
+    ret
+.st:
+    push bx
+    mov bl, [SC_dnext]
+    xor bh, bh
+    shl bx, 1
+    mov byte [SC_dots + bx], 0
+    mov al, [SC_dside]
+    or al, dl
+    mov [SC_dots + bx + 1], al
+    pop bx
+    mov al, [SC_dnext]
+    inc al
+    and al, FL_DOTN - 1
+    mov [SC_dnext], al
+    xor byte [SC_dside], 1
+    ret
+.tgt:                               ; AH bit 1 a hit -> SC_tx, SC_ty: the
+    test ah, 2                      ; enemy when it hit and is on the view,
+    jz .tc                          ; else the crosshair. Keeps AX
+    cmp byte [SC_dep], 0
+    je .tc
+    mov dx, [SC_dex]
+    mov [SC_tx], dx
+    mov dx, [SC_dey]
+    mov [SC_ty], dx
+    ret
+.tc:
+    mov dx, [SC_x0]
+    mov [SC_tx], dx
+    mov dx, [SC_y0]
+    mov [SC_ty], dx
+    ret
+.pt:                                ; AL = k (1..4), DX = the origin's x (its
+    push si                         ; y the view's last row) -> AX, BX = the
+    cbw                             ; origin + ((target - it) x k) SAR 2, and
+    mov cx, ax                      ; CX = k
+    mov si, dx
+    mov ax, [SC_tx]
+    sub ax, si
+    imul cx
+    sar ax, 1
+    sar ax, 1
+    add si, ax
+    mov bx, [SC_vh]
+    dec bx
+    mov ax, [SC_ty]
+    sub ax, bx
+    imul cx
+    sar ax, 1
+    sar ax, 1
+    add bx, ax
+    mov ax, si
+    pop si
+    ret
+.dot:                               ; a dot at AX, BX: a 2-pixel line
+    push cx
+    mov cx, ax
+    inc cx
+    mov [SC_tx], cx
+    mov [SC_ty], bx
+    mov cx, FL_INKPB
+    call fl_bline
+    pop cx
+    ret
+
+fl_spray:   db 0, 0, -4, -2, 4, -2, -3, 2, 3, 2     ; rrsim FL_SPRAY
 
 ; fl_bline - a line from (AX, BX) to (SC_tx, SC_ty) in ink CX, when the
 ; packet has room. ES:DI -> the next line. Keeps BX, CX.

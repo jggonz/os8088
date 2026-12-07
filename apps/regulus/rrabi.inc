@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 60          ; the spine refuses a module built with another
+RR_ABI          equ 61          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -208,6 +208,10 @@ RR_ABI          equ 60          ; the spine refuses a module built with another
                                 ; RRI_SIZE 32; the part table's last row)
                                 ; 60: ARMS A1 (REGULUS-SPEC 12.7.9): the hit's
                                 ; SPLIT applied (RR_SIMVER 27: FLT's damage)
+                                ; 61: ARMS A2 (REGULUS-SPEC 12.7.10): the
+                                ; ARC and the BURST (RR_SIMVER 28), the guns'
+                                ; tracer dots in FRAME's lines (no packet
+                                ; field moved)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

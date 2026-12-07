@@ -3975,8 +3975,8 @@ PARTS screen, swaps, upgrades bought and the ARMOURY's items (A4), fuel
 **FX**, by engine kind (0 none): a beam or gun - 1 HEAT (VIGIL, CRESSET),
 2 DRAW (ARBALEST), 3 ARC (WARDEN, SCEPTRE), 4 NOVA (CORONA), 5 BURST
 (FOWLER); a missile - 1 PAIR (STARLING), 2 EMP (PALL), 3 TRUE (LODESTONE).
-An fx is read by the wave that builds it and by nothing before: until A2
-WARDEN, the ATLAS's stock gun, fires along the nose with its `area` 20.
+An fx is read by the wave that builds it and by nothing before: ARC and
+BURST since A2 (12.7.10; WARDEN, the ATLAS's stock gun, is self-aimed).
 
 **The slot's MOUNT** (`FK_MOUNT1`, a slot's flags bit 6): set on a bolt or
 a missile fired by mount 1. A slot's PIERCE is its mount's (`slot_pierce`;
@@ -4042,7 +4042,7 @@ LURCHER; the raider FLINT (5/9/8/20, area 24) and SAKER (16/32/26/36, speed
 | CORSAIR | M, M | FLINT + RATE 1 + RANGE 1 | LURCHER, rack 3 | 1: empty |
 | MASTIFF | H, M | SAKER | LURCHER, rack 3 (was 4) | 1: empty |
 | PILGRIM | M, L | FLINT | LURCHER, rack 2 (was a bolt) | 2: THISTLE, empty |
-| ATLAS | M, H | WARDEN (a nose gun until A2) | EMPTY (was a bolt) | 2: THISTLE, empty |
+| ATLAS | M, H | WARDEN (self-aimed since A2) | EMPTY (was a bolt) | 2: THISTLE, empty |
 | LANTERN | L, L | FLINT (was its own beam) | LURCHER, rack 2 (was a bolt) | 2: FETCH, COURSER |
 | MAGPIE | M, M | FLINT (was its own beam) | LURCHER, rack 2 | 2: GLEANER, empty |
 
@@ -4268,6 +4268,123 @@ its shields and, as they fall, its hull), the tree against `RR_ABI` 58's
 The split costs **+71 cycles a frame** on the mean of the ticks (0.02% of
 a frame) and nothing measurable at the worst tenth: the hits are rare
 events, as 1.3 of the plan predicted.
+
+### 12.7.10 ARMS A2: the guns, the ARC, the BURST and the tracer dots (`RR_SIMVER` 28, `RR_ABI` 61)
+
+**A GUN is a beam on rounds** (`WK_GUN`, the record's kind bit 5): hitscan,
+a round a shot, its hit test the beam's (12.7) unless its FX says
+otherwise. What A2 adds is in the tick (two FX of a beam) and in FRAME (how
+a gun is drawn). The enemy's fire path reads no FX yet: no enemy row carries
+a gun before A5.
+
+**The ARC** (`fx` 3, WARDEN and SCEPTRE; `rrsim.player_fire`, FLT's
+`fl_pfire`): the mount is SELF-AIMED. With its key held, cool 0, the energy
+and a round, it fires **only when the target is inside its arc and range**
+(`in_arc`: `lead` 0 the front hemisphere, z > 0; 255 all round; n a cone
+`|x|, |y| < z >> (n - 1)`; and `r < range x 128`) - nothing is spent, no
+event, when it is not - and a shot that fires HITS (`beam_damage`, the
+record's pierce and split). WARDEN is a gun (dots), SCEPTRE a beam (its two
+lines to the target).
+
+**The BURST** (`fx` 5, FOWLER): fired on its key like any beam (cool, a
+round, `EV_P_BEAM`), it hits when the target is inside its CONE and range
+at that moment (`in_arc` with FOWLER's `lead` 2: +-26 degrees, 1 km) - no
+projectile, nothing after the tick.
+
+**The host bot** fires an ARC or a BURST whenever its target is inside the
+arc (or cone) and range; everything else as before.
+
+**The tracer DOTS** (FRAME, cosmetic: `rrsim.frame_dots`, FLT's `fl_fdots`,
+scratch `SC_dots`..`SC_dep`): a gun draws **no beam lines** - the player's
+two beam lines are drawn only when a beam that is not a gun is fitted. Each
+gun shot is a DOT, a 2-pixel line of the player's beam ink, in one of
+`FL_DOTN` 4 slots: it walks from a gun mount (the beam's lower corners, the
+side alternating shot by shot) to its target - the enemy when the shot hit
+and the enemy is on the view, else the crosshair - a quarter of the way
+every two TICKS, `x = mount + ((target - mount) x k) SAR 2` with k = (age >>
+1) + 1, and is gone after `FL_DOTT` 8 ticks. A BURST is a SPRAY: five dots
+(`FL_SPRAY`) about a point walking from the lower edge's centre toward its
+target, spread by the same k (1, 2), for `FL_BURSTT` 4 ticks. Ages are in
+TICKS - the block's tick less the last packet's (`SC_dtick`), at most 255 -
+so a FRAME that ran no tick moves nothing (a fast machine's extra frames, a
+host-stepped pause). A mount FIRED since the last packet when the events say
+a beam fired and its cool is within those ticks of its record's (`pcool +
+dt >= cool`) - a cosmetic rule both sides compute alike; several shots
+between two packets are one dot.
+The dots are lines: they share `RRSC_MAXLINE` 8 with the crosshair (2), the
+bolts and the beams, after the beams and before the explosions - **no packet
+field moved and R3D is unchanged**.
+
+**How they look**: a dot is drawn in the player's beam ink, which on CGA
+and Hercules is the beam's white - a 2-pixel dash much like a star; on VGA
+cyan (`rrsim INK_PB`). A distinct gun ink is a one-constant change if the
+owner's look pass asks for it.
+
+**Why four, and lines rather than marks** (plan 9.5, Q-W4; the owner's 10 #4
+"four dots unless a look pass says otherwise"): a 2-pixel line is one piece
+in R3D's line slots, priced as a mark is (a piece's box and two pixels), and
+the four mark slots stay the missiles' and flares'. EIGHT dots would need
+`RRSC_MAXLINE` 12 (the packet's `RRSC_MOVE` and everything after it moved,
+R3D's piece history four line slots larger a page, in four builds) - not
+done; at THRESHER's cool 4 and 2.4 ticks a frame, two or three of the four
+are live at once anyway.
+
+**The fitted recordings** add `corsair.thr-gunship-s1`,
+`corsair.fwl-raider-s3`, `corsair.scp-fighter-s1`,
+`corsair.x.stl-fighter-s2` and the stock `atlas-fighter-s1` (WARDEN's arc);
+`t_regulus_sim`'s red arms take the ARC and BURST rules out of the
+reference and the recordings must part from it. **STARLING** flies as ONE
+missile a press with its own lock 9, turn shift 1 and cone 2 (A0 reads them
+from the record): its PAIR is A3's.
+
+**What it costs** (FLT against A1's): +675 bytes of image (`fl_fdots` and
+its spray table about 500, the ARC and BURST in the fire path ~95, the gun
+test before the beam lines and the scratch's setup ~80) - 18,745 bytes, slot
+W1 still 20KB with 199 idle - +19 bytes of FLT's scratch, no block byte. The
+plan's 9.7 guessed ~80 bytes for the dots: the walk, the burst's spray and
+the per-mount fired rule are the difference. The tick: an ARC's test (~60-150 cycles: a compare
+of the range and two of the arc) on a tick its key is held, a BURST's on a
+tick it fires. Measured on CGA in 12.7.10.1.
+
+#### 12.7.10.1 What A2 measured (MartyPC, CGA, 2026-12-07)
+
+`rrbench.py run c`, the planet scene (area 6), 178 frames of two ticks
+analysed, the enemy pinned in view; the player FITTED by `RRBFIT` and the
+A1 tree (`snap` before A2) flying the same fit as its control - there a
+THRESHER fires as a plain beam (two lines a shot) and a FOWLER as a beam
+with FOWLER's area:
+
+| cycles a frame, mean / worst 10% | THRESHER, A1 (lines) | THRESHER, A2 (dots) | FOWLER, A1 | FOWLER, A2 (burst) |
+|---|---|---|---|---|
+| 2 sim ticks | 26,196 / 27,530 | 26,208 / 27,718 | 25,036 / 26,424 | 24,917 / 26,357 |
+| W1.FRAME | 20,653 / 23,341 | 26,034 / 28,300 | 19,424 / 22,374 | 21,770 / 26,904 |
+| R3D's lines | 21,184 / 24,481 | 14,477 / 16,484 | 11,578 / 19,905 | 11,570 / 18,479 |
+| W2.DRAW | 256,833 / 305,894 | 240,216 / 290,541 | 241,268 / 295,426 | 241,159 / 295,544 |
+| A FRAME | 388,581 / 449,980 | 358,188 / 422,674 | 351,883 / 427,236 | 352,211 / 424,143 |
+
+**The dots are CHEAPER than the lines they replace**: FRAME pays +5.4k
+cycles a frame (the enemy projected for the dots, four walks) and R3D's
+lines -6.7k, and the whole frame came out 30.4k lower on the mean (the two
+long beam lines a shot also cost their erase and the dirty list). The
+BURST: +2.3k in FRAME on the mean, its spray two frames in every 24 ticks;
+the frame unchanged within noise (+0.3k). The tick: THRESHER +12 cycles a
+frame on the mean (an ARC or BURST test is not on its path; the split's
+MULs are), FOWLER -119 (the burst's cone test replaces the beam's rlen).
+
+#### 12.7.10.2 The ATLAS re-swept (host, the bot; plan 9.8's A2 item)
+
+Eight seeds, the ATLAS's stock fit (WARDEN on its arc, no alt; THISTLE is
+A3u's) against the CORSAIR's: wins of 8 and mean length.
+
+| | v fighter t0 / t4 | v gunship t0 / t4 | v raider t0 / t4 |
+|---|---|---|---|
+| ATLAS (WARDEN) | 8, 38 s / 0 (rounds out) | 0 / 0 (rounds out) | escapes / escapes |
+| CORSAIR stock | 8, 66 s / 8, 105 s | 8, 78 s / 8, 119 s | escapes / escapes |
+
+The plan's own hook (9.3: "ATLAS WARDEN alone: 8, 36 s / 0 | 0 / 0 |
+escapes") is reproduced by the built rule: the arc wins the small fight
+fast and the 240-round rack runs out against anything bigger. THISTLE (A3u)
+is the rest of the ATLAS's answer, as 9.3 found.
 
 ### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
 
