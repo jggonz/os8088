@@ -13,12 +13,13 @@
 #
 # THE PAGES' LIMITS (rrtext.py checks them): a page shows an entry's TITLE
 # and SUB on one line (title, two blanks, sub: at most the narrow width -
-# 34 cells beside the portrait's column on a 320-wide card, 58 on Hercules)
+# 34 cells beside the portrait's column on a 320-wide card, 57 on Hercules:
+# SHL's line buffer, SH_LMAX 64, holds the portrait's 6, a blank and 57)
 # and its first THREE narrow lines; so a description is about 100
 # characters. FIRST DRAFT (2026-12-07): plain words for the owner to rewrite.
 
 topic SHIPS
-width 34 58
+width 34 57
 
 entry STORE 0
 title THE CROWN EXCHANGE

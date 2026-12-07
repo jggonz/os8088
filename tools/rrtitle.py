@@ -507,6 +507,106 @@ def page_rows(ad, n, why, rec, fwhy=0, tsel=0, tsub=0, msg=None, gen=False):
     return rows, cls
 
 
+# =====================================================================
+# NEW RUN's PAGES (REGULUS-SPEC 15.10, Wave H5): SHL's sh_pg_nr, one page of
+# five steps - the heading where the title is, four card rows (the portrait's
+# column, a blank, the line) and the foot bar, the plate as the title's.
+# tests/regulusnewrun.py holds the guest's glass to newrun_rows.
+# =====================================================================
+NR_HEADS = [" " * ((12 - len(h)) // 2) + h + " " * (12 - len(h) - (12 - len(h)) // 2)
+            for h in ("THE EXCHANGE", "YOUR SHIP", "YOUR PILOT", "PERKS", "THE GALAXY")]
+# (every heading 12 cells: the row keeps its length from step to step)
+NR_FOOTS = ["|ENTER| ON  |ESC| BACK", "|< >| SHIP  |ENTER| TAKE  |ESC| BACK",
+            "|< >| PILOT  |ENTER| TAKE  |ESC| BACK", "|ENTER| ON  |ESC| BACK",
+            "|ENTER| LAUNCH  |ESC| BACK"]
+NR_FOOT_DEBUG = "|0-F| SEED  |ENTER| LAUNCH  |ESC| BACK"
+NR_LOCKED = "THE EXCHANGE UNLOCKS IT"
+NR_NOPILOT = "NO PILOT HERE YET"
+NR_STORE, NR_SHIP, NR_PILOT, NR_PERKS, NR_SEED = range(5)
+
+
+def plate_rows(L, cls):
+    """the plate in the view (15.9): the class's name and its bars"""
+    rows = [(L["ny"], L["px"], (1, 1), [(" ", SLOT["SEL"])] + [(ch, SLOT["SEL"]) for ch in
+                                                               SHIP.CLASSES[cls]["name"][:8].ljust(8)], 0)]
+    b = class_bars(cls)
+    for i, (lab, _k) in enumerate(STAT_BARS):
+        c = [(ch, SLOT["LAB"]) for ch in lab] + [(" ", 0)]
+        for k in range(4):
+            lit = b[i] - 2 * k
+            if lit <= 0:
+                c.append((OWNI["UU"], SLOT["BAROFF"] | SHA_OWN))
+            else:
+                c.append((OWNI["BB"] if lit >= 2 else OWNI["BU"], (SLOT["BAR0"] + k) | SHA_OWN))
+        rows.append((L["by0"] + i * L["bp"], L["px"], (1, 1), c, 0))
+    return rows
+
+
+def newrun_entry(step, cls, pil, ad):
+    """(title, sub, lines) of the step's SHIPS entry in the card's form"""
+    import rrtext as X
+    kind = X.TOPICS["SHIPS"][1][step]
+    i = cls if step == NR_SHIP else pil if step == NR_PILOT else 0
+    return X.topic_page("SHIPS", kind, i, 1 if ad == "herc" else 0)
+
+
+def newrun_rows(ad, step, cls=0, pil=0, pts=0, unlocked=1, seed=0x2A17, debug=False,
+                msg=None, gen=False):
+    """SHL's NEW RUN page as rows (page_rows' form): the step (NR_*), the
+    class and the pilot chosen, the slot's CROWNS and unlock mask, the seed"""
+    import rrtext as X
+    L = ad_lay(ad)
+    tsx, tsy = L["tsc"]
+    rows = []
+    hd = [(TT_CROWN, SHA_OWN), (" ", 0)] + [(ch, SLOT["VAL"] | SHA_RAMP) for ch in NR_HEADS[step]] + \
+        [(" ", 0), (TT_CROWN, SHA_OWN)]
+    rows.append((L["ty"], (L["cells"] - len(hd) * tsx) // 2, (tsx, tsy), hd, 0))
+    title, sub, lines = newrun_entry(step, cls, pil, ad)
+    A = lambda t, a: [(ch, a) for ch in t]          # noqa: E731
+    W = X.unpack_topic(X.topic_bytes("SHIPS"))["widths"][1 if ad == "herc" else 0]
+    locked = not (unlocked >> cls & 1)
+    if step == NR_STORE:
+        head = [(OWNI["COIN"], SLOT["COIN"] | SHA_OWN), (" ", 0)] + A("%d" % pts, SLOT["VAL"])
+    elif step == NR_SEED:
+        head = A(title, SLOT["LAB"]) + [(" ", 0)] + A("%04X" % seed, SLOT["VAL"])
+        sub = ""
+    else:
+        head = A(title, SLOT["NAME"])
+        if step == NR_SHIP and locked:
+            head += [(" ", 0), (" ", 0)] + A("LOCKED ", SLOT["VAL"]) + \
+                A("%d" % SHIP.CLASSES[cls]["unlock"], SLOT["VAL"]) + A(" CROWNS", SLOT["LAB"])
+            sub = ""
+    if sub:
+        head += [(" ", 0), (" ", 0)] + A(sub, SLOT["LAB"])
+    body = [head] + [A(t, SLOT["VAL"]) for t in (lines + [""] * 3)[:3]]
+    pc = L["pcells"]
+    down = (0x80 | L["ch"]) if L["ch"] != 8 else 1
+    for r in range(4):
+        c = []
+        for k in range(pc):
+            if step != NR_PILOT:
+                c.append((" ", 0))
+            elif pil < SHIP.BG_N:
+                c.append((TT_PORT + r * pc + k, SHA_OWN))
+            else:
+                col = 0 if k == 0 else (2 if k == pc - 1 else 1)
+                row = 0 if r == 0 else (2 if r == 3 else 1)
+                if col == 1 and row == 1:
+                    c.append(("?", SLOT["LAB"]) if r == 1 and k == pc // 2 else (" ", 0))
+                else:
+                    g = [["PTL", "PT", "PTR"], ["PL", None, "PR"], ["PBL", "PB", "PBR"]][row][col]
+                    c.append((OWNI[g], SLOT["LAB"] | SHA_OWN))
+        c.append((" ", 0))
+        t = body[r]
+        c += t + [(" ", 0)] * max(0, W - len(t))
+        rows.append((L["c0"] + r * L["cp"], L["cx"], (1, down), c, 0))
+    foot = msg if msg is not None else (NR_FOOT_DEBUG if step == NR_SEED and debug else NR_FOOTS[step])
+    rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, 1), foot_line(ad, foot, gen),
+                 SLOT["FWORD"]))
+    rows += plate_rows(L, cls)
+    return rows
+
+
 def _cmap(ad, ega=False):
     """A colour slot -> (ink, paper) as card colours (CGA 0..3, Hercules 0/1,
     mode 0Dh roles)."""

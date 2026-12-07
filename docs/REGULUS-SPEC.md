@@ -7499,6 +7499,74 @@ what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
 
+### 15.10 NEW RUN's pages (as built, Wave H5, `RR_ABI` 56)
+
+*Supersedes the seed page of 18.17 and REGULUS-SHIPS-PLAN H-S6 to H-S11's
+page list; 19.7.1's NEW RUN's save is amended below.* Enter on the title's
+NEW RUN opens **one row-table page, `sh_pg_nr`, of five STEPS** (so a step
+changes only the cells that differ, 15.8): **THE EXCHANGE** (the Crown
+Exchange, a stub: the coin and the slot's CROWNS, its two lines), **YOUR
+SHIP** (the eight classes in CLASS order by Left and Right; a class the
+slot's META has not unlocked shows `LOCKED 300 CROWNS` - the price
+`rrship.CLASSES`' `unlock`, `rrshp_unlock` - and its Enter says `THE
+EXCHANGE UNLOCKS IT` on the foot bar), **YOUR PILOT** (the pilots,
+`rrship.BACKGROUNDS`, and one more card that waits for art: NO PILOT's
+frame, `NO PILOT YET`, whose Enter says `NO PILOT HERE YET`), **PERKS** (a
+stub: `PERK SLOTS 0`) and **THE GALAXY** (the seed). Enter goes on, **Esc
+steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
+last class if unlocked (else WREN) and its last pilot.
+
+**The page** is Layout A's (15.9): the step's heading where the title is
+(at its scale, a crown each side, every heading padded to 12 so the row
+keeps its length), FOUR CARD ROWS where the licence card is - each the
+portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
+frame for the empty card, blank elsewhere), a blank, then the line: row 0
+the step's HEADER (the coin and CROWNS; the class's name and its role, or
+LOCKED and the price; the pilot's name and his line; `GALAXY 2A17`), rows
+1-3 the entry's first three lines - the FOOT BAR (the step's keys, a
+message, or `GENERATING...`) and the PLATE in the view, the chosen class's
+name and bars, the class turning behind it. The words are the SHIPS topic's
+(19.11), copied at each step out of MODELS' window (`sh_nrprep`, through
+`RRSV_TOPIC`, a copy out of the store) in the card's form: narrow 34 on
+320-wide cards, wide 57 on Hercules - 6 + 1 + 57 cells is SHL's line buffer
+(`SH_LMAX` 64; at 58 the 65th glyph overwrote the first cell's attribute,
+which the row's Hercules check found). `rrtext.py` holds every SHIPS entry
+to the page: title, two blanks and sub inside the narrow width, at most
+three narrow lines. `tools/rrtitle.py`'s `newrun_rows` is the model.
+
+**The seed** is ROLLED off the tick counter as the pages open (SETUP's R
+rule, `sh_hexkey`); in **DEBUG mode** (`RRO_DEBUG`, read as the pages open)
+it is not rolled - SHL's last seed stays - and 0-F type it on THE GALAXY
+(its keys line `0-F SEED  ENTER LAUNCH  ESC BACK`), and a locked class may
+be taken. Not built of H-S11: the title's `DEBUG` corner and Shift+F10
+turning it on.
+
+**Enter on THE GALAXY** starts the run as before (`GENERATING...`, the
+view held under LOADING, `RRSNF_RUN`) flying the chosen class
+(`RRSN_PLAYER`). **NEW RUN's save** (19.7.1, the system's first frame) now
+writes, before the slot's META is marked (`sh_nrun3`, `rrship.new_run`):
+`run_bg` the pilot, `run_credits` the pilot's (500, `rrshp_bgcr`),
+`run_intro` 1 (the tutorial due) or 2 once META has shown it, the pilot's
+cargo in the class's hold (`rrshp_bghold`: `hold_put`'s cells, FOOD 4 and
+EFFECTS 1 for VANCE), and `RRRNF_DEBUG` when a locked class was taken in
+debug mode - *moved from 19.6*: the flag marks a run that NEEDS the pass,
+not every run begun in debug mode, so the fence's rule is what it guards.
+META's `last_class` and `last_bg` follow, as before. The licence card names
+the one pilot there is; with a second pilot's art it reads `last_bg`.
+
+**Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
+slot): the page opened from the title **405 ms CGA, 602 ms Hercules, 605
+ms VGA** (one frame drawing; the plan's budget 0.6 s); a step or a choice
+**115-165 ms CGA, 132-207 Hercules, 123-243 VGA**; Esc to the title 428 /
+598 / 640 ms. Transient pixels outside the view: **0 on CGA and Hercules**
+at every step; on VGA (mode 0Dh, plane by plane) 124 at the open, 0-76 at a
+step, 178 back to the title - the title's own open's kind (15.9.5).
+
+**Rows**: `regulus-newrun` (every step on three adapters pixel for pixel,
+the refusals, the run and its first save), and the NEW RUN paths of
+`regulusgen.py`'s rows and `regulusmega` re-pathed: `nr_pages` turns debug
+mode on (the seed stays 2A17) and Enters through the four steps.
+
 ## 16. The debugger (DBG, slot X1)
 
 `apps/regulus/rrdbg.asm`. **It is a DEBUG package's, not a release

@@ -200,25 +200,39 @@ section 6.3 has every story's status in one table.
 
 ### 2.2 The new-run flow (SHL's pages, Esc steps back one page)
 
-- [ ] **H-S6 The meta store page (stub).** `THE CROWN EXCHANGE` (placeholder
+*Wave H5 (2026-12-07, `RR_ABI` 56): H-S6 to H-S10 BUILT as one page of
+five steps (REGULUS-SPEC 15.10, `regulus-newrun`); H-S11 in part.*
+
+- [x] **H-S6 The meta store page (stub).** *Built: THE EXCHANGE, the
+  coin and CROWNS, two lines of the SHIPS topic.* `THE CROWN EXCHANGE` (placeholder
   name, text topic), `CROWNS 140` and `NOTHING FOR SALE YET`.
-- [ ] **H-S7 Ship select.** The six classes in CLASS order; the selected
+- [x] **H-S7 Ship select.** *Built for EIGHT classes: name, role, three
+  lines, the plate's bars and the class turning; LOCKED with its price,
+  Enter refused but in debug mode (RRRNF_DEBUG then). The CONTINUE
+  checkerboard is not used: the header says LOCKED.* The six classes in CLASS order; the selected
   one turns in the view with its stat bars and the owner's one-line intent.
   A LOCKED class is greyed (the CONTINUE checkerboard, SPEC 18.22) with
   `LOCKED  400 CROWNS`; Enter on it says `LOCKED - THE STORE UNLOCKS IT`.
   Only WREN is unlocked in a new slot. In debug mode a locked class can be
   taken and the run is marked `RUNF_DEBUG`. *Verify:* `regulus-newrun`
   (new): bars equal `rrship.bars(class)`.
-- [ ] **H-S8 Background (stub).** One background, its name and three lines
+- [x] **H-S8 Background (stub).** *Built as YOUR PILOT: VANCE with his
+  portrait and two lines (in SHIPS, not STORY: one topic for the pages),
+  and an empty card for the pilots to come; the pick is `run_bg`.* One background, its name and three lines
   from the STORY text topic (placeholder words).
-- [ ] **H-S9 Perks (stub).** `PERK SLOTS 0` and `THE STORE SELLS PERKS AND
+- [x] **H-S9 Perks (stub).** `PERK SLOTS 0` and `THE STORE SELLS PERKS AND
   PERK SLOTS`.
-- [ ] **H-S10 The galaxy seed, shown.** `GALAXY 2A17` and `ENTER
+- [x] **H-S10 The galaxy seed, shown.** *Built; the save writes
+  rrship.new_run's pilot, 500 credits, arrival step and cargo
+  (`regulus-newrun`).* `GALAXY 2A17` and `ENTER
   LAUNCHES`; rolled off the tick counter when the page is first entered;
   editable only in debug mode. Enter: `GENERATING...`, the slot is saved
   (FRESH becomes LIVE), and the run begins. *Verify:* the slot's RUN part
   equals `rrship.new_run(class, bg, gseed)` byte for byte.
-- [ ] **H-S11 Debug mode** (agreed as recommended). ON for the session once
+- [ ] **H-S11 Debug mode** (agreed as recommended). *Part built (H5): with
+  `RRO_DEBUG` the seed is typed and not rolled, a locked class is taken.
+  Not built: Shift+F10 turning it on, the title's DEBUG corner, SETUP's
+  KESTREL, H anywhere.* ON for the session once
   Shift+F10 has opened the debugger, or while `REGULUS.CFG` carries
   `RRO_DEBUG`. The title shows `DEBUG` in a corner. It allows: the seed
   page's typing (SPEC 18.17's rule), locked classes, SETUP's KESTREL and
@@ -802,7 +816,7 @@ screen after them draws words), the station is built with the hold
 | **H2 six ships in the simulation** (BUILT 2026-12-07: eight classes, `RR_SIMVER` 23, `RR_ABI` 38) | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
 | **H3 text topics** (BUILT 2026-12-07, `RR_ABI` 55: SPEC 19.11.1) | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte; first-draft words for the eight ships, five tutorial pages, VANCE's backstory talk, the station's stubs; +4,451 bytes packed (164 -> 168 clusters) | - | after H0 (spine edits after H1's) | H1, H2 |
 | **H4 STN: the hold and the station** (PARTLY: the screens BUILT, `RR_ABI` 39-49 - the inventory, the tabs, the station screen with SELL, REPAIR and the service mask, eject into one pod an area, the cheap close; NOT built: the breach applied in SCR, `rrderive.inc`, the station reached by docking (H7); the open over budget) | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
-| **H5 the new-run flow** (NOT STARTED) | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
+| **H5 the new-run flow** (BUILT 2026-12-07, `RR_ABI` 56: SPEC 15.10 - the five pages, ship select with locks, the pilot page, the seed, the save's new-run fields, the topic store 19.11.2; NOT built: `rrderive.inc`, CONTINUE's parts and `RRST_DSTAT`, debug mode's other halves) | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
 | **H6 pods** (NOT STARTED; STN's eject side built in H4) | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
 | **H7 the arrival** (NOT STARTED) | modes HELP and STORY (STN), H, `run_intro`; NEW RUN and CONTINUE start docked; NAV's launch (`EVT_LAUNCH`) | H-S24 to H-S26 | after H4 and H5 | H6 |
 | **H-art** | DONE for the hulls, masks and outlines (REGULUS-SHIPS-ART, merged; the outlines and masks drawn by STN); the hulls' WIRING into the flight is IN PROGRESS on its own branch; left: the topic texts' placeholder words, a player livery (Q6) | H-S27 | now | all |

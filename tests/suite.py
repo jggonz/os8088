@@ -4284,6 +4284,20 @@ SOAK = [
         "not keeping CX hangs the second launch's load",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-newrun", "soak", py("tests/regulusnewrun.py"), 300.0,
+        "REGULUS-SPEC 15.10 (Wave H5, H-S6 to H-S11), NEW RUN's PAGES pixel "
+        "for pixel against tools/rrtitle.py's newrun_rows on CGA, a lone "
+        "Hercules (both pages) and the XT's VGA (both pages): a fresh slot's "
+        "THE EXCHANGE, YOUR SHIP (WREN; KITE LOCKED 300 CROWNS, its Enter "
+        "refused on the foot bar), YOUR PILOT (VANCE's portrait; the empty "
+        "card and its refusal), PERKS, THE GALAXY with SHL's rolled seed (a "
+        "digit typing nothing), Esc back page by page to the title; on CGA "
+        "debug mode's seed page, C0DE typed, the run as WREN and its first "
+        "save's pilot, credits, arrival step and cargo equal to "
+        "rrship.new_run. Red (H5, by hand): the Hercules text one cell wider "
+        "than SHL's line buffer took the portrait column's first cell",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-topic", "soak", py("tests/regulustopic.py"), 60.0,
         "REGULUS-SPEC 19.11 (Wave H3), the TOPIC WINDOW on the CGA 5150: the "
         "first door reads SHIPS for the title's soft row (RRI_TOPIC 3, one "

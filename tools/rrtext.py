@@ -427,6 +427,7 @@ def topic_selfcheck():
     assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
     sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
     for (k, i), e in sh["entries"].items():                # limits (15.10)
+        assert 6 + 1 + sh["widths"][1] <= 64, "SHL's line: the portrait, a blank, the wide line"
         head = 11 if k == 1 else len(e["title"])          # (STORE: the coin and
         assert head + 2 + len(e["sub"]) <= sh["widths"][0], ("SHIPS", k, i)  # 7 digits)
         assert sum(len(p[1]) for p in e["paras"]) <= NR_LINES, ("SHIPS: past 3 lines", k, i)
