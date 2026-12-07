@@ -99,7 +99,7 @@ def main():
           "R3DH, VIDC, VP at least)" % len(deltas),
           "no delta rows makes every check below vacuous")
     at = {x[0]: i for i, x in enumerate(dirs)}
-    PINC = K["RRMC_KEEP"] | K["RRMC_FRESH"]
+    PINC = K["RRMC_KEEP"]
 
     def base_of(row):
         """the base's (index, id, row, class), named by the part's trailer"""

@@ -724,7 +724,18 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("corsair.arb", 1, 42, 0, 0, 1800, "draw"),
         ("corsair.x.pal", 1, 44, 0, 1),
         ("corsair.cor", 0, 43, 0, 0, 1800, "live", 600),
-        ("corsair.x.lod", 2, 45, 0, 1, 1800, "live", 240))
+        ("corsair.x.lod", 2, 45, 0, 1, 1800, "live", 240),
+        # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
+        # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
+        # (a KITE: it turns), THISTLE, COURSER held and FETCH against live
+        # enemies, TUSK's ram, GOVERNOR routed SHD (REPRIEVE ends the fight,
+        # which SHL's result screen takes: its leg is the host's recording)
+        ("wren.x.x.mnt", 1, 50, 0, 0, 1800, "mantle"),
+        ("kite.x.x.prt", 2, 51, 0, 0, 1800, "jam", 200),
+        ("pilgrim", 0, 52, 0, 0, 1800, "live", 400),
+        ("lantern", 0, 53, 0, 0, 4000, "live", 600),
+        ("atlas.x.x.x.tsk", 0, 54, 0, 1, 300, "ram"),
+        ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"))
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
 ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),
            (_F12, 90))
@@ -743,11 +754,15 @@ def arm_script(row, st0):
     mode = row[6] if len(row) > 6 else None
     if mode == "draw":
         return DSCRIPT
-    if mode != "live":
+    if mode == "mantle":                # (A3u) U pressed: the third field
+        return ((_F12, 30, 0), (_F12, 60), (_F12, 30, 0), (_F12, 60))
+    if mode == "ram":
+        return ((I.IN_THR_UP, 40), (I.IN_THR_UP | _F12, 20))
+    if mode not in ("live", "jam", "rpv"):
         return ASCRIPT
     st, bot, out = st0.copy(), I.Bot(1), []
     for _ in range(row[7]):
-        inp = bot(st)
+        inp = bot(st) | (I.IN_BURN if I.bot_burn(st) else 0)
         I.tick(st, inp)
         if out and out[-1][0] == inp:
             out[-1] = (inp, out[-1][1] + 1)
@@ -770,6 +785,21 @@ def arm_start(spec, en, seed, tier, stock=False, z=1800, live=False):
     return k, st
 
 
+def arm_mode(row, st):
+    """(A3u) a leg's start as its mode wants it: `jam` the jammer ON and the
+    enemy's hull low (it flees), `rpv` the player's hull low, `gov` routed
+    to the shields."""
+    mode = row[6] if len(row) > 6 else None
+    if mode == "jam":
+        st.utim[0] = I.UT_ON
+        st.ehull = (st.estat.hull_max >> 1) - 1
+    elif mode == "rpv":
+        st.phull = 4
+    elif mode == "gov":
+        st.proute = I.ROUTE_SHD
+    return st
+
+
 def arm_ref(st, nosplit=False, nofx=None, script=ASCRIPT):
     """The reference through the script -> ([the blocks after each step],
     the end, the player's missile hits). Red arms: `nosplit`, or `nofx` an
@@ -782,11 +812,13 @@ def arm_ref(st, nosplit=False, nofx=None, script=ASCRIPT):
     try:
         st = st.copy()
         out, mh = [], 0
-        for inp, cnt in script:
-            for _ in range(cnt):
+        for inp, cnt, *press in script:
+            for t in range(cnt):
                 I.tick(st, inp)
                 mh += bool(st.events2 & I.EV2_MSL_E)
-            out.append(I.pack(st) + bytes(st.nav))
+                if t == 0 and press:    # (A3u: the link's U or V, taken at
+                    I.apply_event(st, I.EVT_UTIL, bytes(press))  # the end of
+            out.append(I.pack(st) + bytes(st.nav))  # the step's first tick)
         return out, st, mh
     finally:
         I.damage = keep
@@ -804,9 +836,10 @@ def arms(m, p, tag):
     for row in ARMS:
         spec, en, seed, tier, mnt = row[:5]
         z = row[5] if len(row) > 5 else 1800
-        live = len(row) > 6 and row[6] == "live"
+        live = len(row) > 6 and row[6] in ("live", "jam", "rpv")
         what = "%s: arms: %s v %s" % (tag, spec, I.SHIP_NAMES[en])
         k, st0 = arm_start(spec, en, seed, tier, z=z, live=live)
+        st0 = arm_mode(row, st0)
         script = arm_script(row, st0)
         scen = bytes([k, en]) + struct.pack("<H", seed) + \
             bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
@@ -818,7 +851,9 @@ def arms(m, p, tag):
             continue
         wants, fin, mh = arm_ref(st0, script=script)
         ok = True
-        for (inp, cnt), w in zip(script, wants):
+        for (inp, cnt, *press), w in zip(script, wants):
+            if press:
+                _poke(m, d["segs"]["SCENE"], K["RRSL"] + K["RRSL_UTIL"], bytes([1 << press[0]]))
             mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
             _, st = state_block(m, p)
             if not check(blocks(st) == w, "%s: after input %04X x %d the blocks "
@@ -827,7 +862,8 @@ def arms(m, p, tag):
                 break
         if not ok:
             continue
-        check(fin.ehull < st0.ehull, "%s: the script never reached the enemy's hull" % what)
+        check(fin.ehull < st0.ehull or st0.putil, "%s: the script never reached the enemy's hull"
+              % what)
         check(fin.result == 0, "%s: the fight ended (result %d): SHL takes the mode "
               "and the next leg's LOAD is not taken - make the enemy tougher" % (what, fin.result))
         w = st0.pstat.w[mnt]
@@ -843,9 +879,14 @@ def arms(m, p, tag):
             fv, _, _ = arm_ref(st0, nofx=a, script=script)
             check(fv[-1] != wants[-1], "%s: red arm: the reference without %s "
                   "flies the same" % (what, a[0]))
-        if I.player_fit(spec):
+        for kk in {st0.putil & 15, st0.putil >> 4} - {0}:     # (A3u)
+            nm = [n for n in dir(I) if n.startswith("UK_") and getattr(I, n) == kk][0]
+            uv, _, _ = arm_ref(st0, nofx=(nm, 99), script=script)
+            check(uv[-1] != wants[-1], "%s: red arm: the reference without %s flies "
+                  "the same" % (what, nm))
+        if I.player_fit(spec) and I.player_fit(spec)[1][:2] != (0, 0):
             _, stock = arm_start(spec, en, seed, tier, stock=True, z=z, live=live)
-            sv, _, _ = arm_ref(stock, script=script)
+            sv, _, _ = arm_ref(arm_mode(row, stock), script=script)
             check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
                   "same - the fitted weapon did nothing" % what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "

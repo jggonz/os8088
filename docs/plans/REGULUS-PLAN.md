@@ -163,20 +163,22 @@ of time."*). This replaces 4.3's fixed slot budgets, its 448KB ceiling,
   grows gets a bigger slot at the next build and the launch claim moves
   with it. The shared segments stay hand-sized (STATE 10KB, SCENE 2,
   COMPOSE 16, TABLES 8, MODELS 28; MODELS grew 5KB for the cockpit art).
-- **Every module but STN is resident (PIN)** since `RR_ABI` 49: VID or its
-  alternates, R3D's four builds, FLT, SND, SHL, NAV and SCR in their own
-  slots; the module cache's one row holds STN (slot M4 is the composers'
-  at run entry). Slot M1 also holds, at a door, the base a DELTA is built
-  from (SPEC 7.5).
+- **Every module is resident in its own slot, and there is no module
+  cache** (`RR_ABI` 70, SPEC 7.4): VID or its alternates, R3D's four
+  builds, FLT, SND, SHL, NAV and SCR (PIN since 49), and STN in M4 - the
+  slot the cockpit composer is read into at a door, so a run's entry reads
+  STN back right after composing, under the same LOADING (kern_big; on
+  kern_mega the first I is a return door). Slot M1 also holds, at a door,
+  the base a DELTA is built from (SPEC 7.5).
 - **The gate fails only at a real limit** (a 64KB segment, the ceiling),
   and WATCHES anything past 40KB of a segment so a split can be planned;
   R3D's slot W2 is past that line since the speed pass, which the owner
   keeps as a gauge, not a cap.
-- **Today, measured by the build** (`make regulus`, `RR_ABI` 49, SPEC 2,
-  19.14.3): **a launch claim plus the spine of 279KB of the 454KB ceiling,
-  175KB of headroom** (275KB at the deltas' merge; the inventory's speed
-  round grew STN's slot and its cache row 2KB each); a debug package is 3KB
-  more. The ceiling is
+- **Today, measured by the build** (`make regulus`, `RR_ABI` 70, SPEC 2,
+  7.4): **a launch claim of 267KB plus the spine's 17 = 284KB of the 454KB
+  ceiling, 170KB of headroom** (308KB before the module cache went: its
+  24KB row held a second STN; 275KB at the deltas' merge, and the stations
+  and weapons grew STN since); a debug package is 3KB more. The ceiling is
   MEASURED free heap (504KB on 640KB kern_big with four drivers) less 18KB
   for the four read-ahead chunks the door commands and a 32KB margin (SPEC
   2.3). Free heap at the door on MartyPC's 640KB machines, measured at
@@ -416,7 +418,7 @@ says the same per story.
 | 11 | Weapons A1: data weapons, SPLIT, the mount bit (FLINT, SAKER, LURCHER, LONGSHANKS, SERPENTINE) | WEAPONS-PLAN 10.6, 12.8; SPEC 12.7.9 | **BUILT** (`RR_SIMVER` 27, `RR_ABI` 60): the SPLIT applied; LONGSHANKS, SERPENTINE and ROOK real; fitted recordings. The guest's own derivation of a fitted mount is A4's | A0 |
 | 12 | Weapons A2: the guns (hitscan, four tracer dots), WARDEN's and SCEPTRE's arcs, FOWLER's burst, lock and turn (ROOK, STARLING) | WEAPONS-PLAN 10.6, 12.8; SPEC 12.7.10 | **BUILT** (`RR_SIMVER` 28, `RR_ABI` 61): THRESHER, WARDEN, SCEPTRE, FOWLER real; the tracer dots and the burst's spray; ROOK (A1) and STARLING's lock and turn flown, STARLING's PAIR is A3's; the enemy's fire reads no FX until A5 | A0 |
 | 13 | Weapons A3: HEAT (VIGIL, CRESSET), ARBALEST's draw and pierce cap, PAIR, EMP, TRUE, NOVA; the class fits; the racks and flares; `DRW` and `HOT` on the shared gauge; one gauge weapon at a time | WEAPONS-PLAN 10.6, 12.5, 12.8 | BUILT (`RR_SIMVER` 30, `RR_ABI` 67; SPEC 12.7.11): every mechanic in the sim and FLT, the gauge, `EVT_RELOAD`, the flares; not built: LODESTONE's round back a jump (A6), CORONA's own look (A6), the enemy's heat (A5) | A0 |
-| 14 | Utilities' EFFECTS (A3u): MANTLE, PORTCULLIS at 4 km with the runner's choice, COURSER, FETCH, THISTLE on the PILGRIM and ATLAS, TUSK's ram, GOVERNOR, REPRIEVE; the keys U, V and B | WEAPONS-PLAN 11.8, 12.6 | NOT STARTED | A0 |
+| 14 | Utilities' EFFECTS (A3u): MANTLE, PORTCULLIS at 4 km with the runner's choice, COURSER, FETCH, THISTLE on the PILGRIM and ATLAS, TUSK's ram, GOVERNOR, REPRIEVE; the keys U, V and B | WEAPONS-PLAN 11.8, 12.6 | BUILT (`RR_SIMVER` 31, `RR_ABI` 69; SPEC 12.7.12): every effect in the sim and FLT, the keys, the passives' numbers; not built: the HUD's lamps and NOTEs, the record's utilities flown (A4), the enemy's active (A5) | A0 |
 | 14a | Two owner questions for the arms (SHIPS-PLAN 7, Q12, Q13): STARLING's rack 8 and reserve 16; an interim nose gun (WARDEN) until A2 | WEAPONS-PLAN 10.3, 12.8 | open | the owner |
 | 15 | Weapons A4, the PARTS screen live: upgrades bought onto weapons and parts, kits installed, swaps for the fee, the ARMOURY's items, REARM, the passives (PANNIER, HAUBERK, QUIVER, SQUIRE), the 8 km scan for every ship, weight as cargo only | WEAPONS-PLAN 11.8, 12.3, 12.7, 12.8 | PARTLY: STN's half BUILT (SPEC 19.18.5: the slots by name, OUTFIT's upgrades and fits for the fee, the ARMOURY's instances, REARM); missing: kits (no kit items yet), parts swapped, the passives, the 8 km scan, weight as cargo only, and the FLIGHT's half - `rrderive.inc` flying the fitted record | A0-A3u; SHIPS-PLAN H-S23's PARTS tab (built, read-only) |
 | 16 | F1, FUEL: two tanks, NAV's costs and refusal, buying both at stations, the stocking rule (`rrgal`, GENVER), the POI panel's and the gate's fuel lines, STRANDED, the interim guard (an empty subspace tank may still jump to a station in the system) | WEAPONS-PLAN 12.2, 12.8 | PARTLY: the station's REFUEL and the stocking rule are BUILT in STN (SPEC 19.18: the station record, no GENVER move); the rest NOT STARTED | A0's fields |

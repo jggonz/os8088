@@ -4263,6 +4263,95 @@ HIGHDOCK, with the gunship there, and at MERIDIAN.
 the gauge by a scratch host-stepped script on four adapters, before and
 after, 300 frames each.
 
+## The module cache goes: STN lives in its slot (`RR_ABI` 70, 2026-12-07)
+
+**The ask.** RAM kept for what is still to come (a first-person mode among
+it), and the module cache "more judicious". `make regulus` printed a
+launch claim of 291KB, 24KB of it the cache's one row - and that row held
+exactly one thing: a second copy of STN, the inventory and station module.
+STN was cached only because the cockpit COMPOSER, used once at a run's
+entry, is read into STN's slot M4 and overwrites it.
+
+**Weighed.** Three ways, by what they cost:
+
+- the composer a home of its own (or above STN's image in a bigger M4,
+  over STN's bss): 13KB saved, no time - but 11KB of the 24 given back;
+- STN simply read again by its first load: 24KB saved, and the first I
+  after a composition becomes a return door - measured 3.3 to 4.0 s where
+  it was 0.6, with the desktop shown between the two brackets;
+- the same 24KB, and at a run's entry STN read back into M4 the moment the
+  composer is done, while `LOADING...` is still up and just before the
+  run's first save, which already holds the player there.
+
+The third was built. It is the one disk read inside the fullscreen
+bracket, which the design otherwise forbids for one good reason: kern_mega's
+real-mode bracket cannot read at all, and a second path that only kern_big
+runs is a path the tests run least. So it is a PREFETCH and not a load:
+nothing depends on it. On kern_mega, or if the read fails, STN is just not
+resident and its first load takes the return door - the path every load
+already has and the tests already drive. Only a RUN pays it (a Skirmish has
+no hold).
+
+**Found on the way.** STN writes nothing into its own image - no store to
+a direct or label-indexed address inside it in its listing (VID has 23,
+SND 19) - so it could be resident by the same rule as NAV and SCR, and
+`regulusmods` now holds its image in the slot, after an inventory session,
+a station session and a return door, to the built file byte for byte. With
+the cache gone went its directory, its first-fit fill, its eviction and its
+copy: 516 bytes of the spine's code and 126 of its bss, and the build
+gate's whole cache model, which became one rule - a module's slot is its
+own.
+
+**Measured** (MartyPC, one boot each, NEW RUN by keys; the tree before has
+the faster composer in it): the launch claim **291 -> 267KB**, claim and
+spine **308 -> 284KB** of 454. The first door 0.45 to 1.2 s shorter (it no
+longer reads STN only to overwrite it); a run's entry 1.5 to 1.9 s longer
+(3 reads, 38 sectors, under LOADING); the first I unchanged (0.58 / 0.82 /
+0.65 s on CGA / Hercules / VGA).
+
+**Not done.** Retiring slot X2 (REC, never built: 1KB) renumbers slots M2,
+M3 and M4 in every tool and the debug block for one kilobyte, and X1 is
+already the carve's least; the station's longer words moved into the
+STATION topic would move bytes from STN's image into the topic store,
+which is RAM too, and add the lookups - a loss, not a saving.
+
+## Arms, wave A3u: what the utility slot does (2026-12-07)
+
+**What the owner asked for**: the utilities they picked made real - the
+shield boost, the jammer that a runner can choose to outrange ("an atlas
+shouldn't be able to force a raider to turn and fight if it doesn't want
+to"), the afterburner, the flare projector, the flak that fires itself on
+the big hulls, the ram that costs nothing while the shields hold, the
+routing governor, the one-time reprieve - and the passives as the numbers
+later waves will read.
+
+**Decisions.** Three block bytes: the two slots' TICK KINDS in one byte and
+a timer each, a toggle's ON in the timer's top bit. Every number stays in
+`rrship`'s one table; the simulation reads it once (`uterms`) and FLT gets
+it as generated equates. A key the player TYPES (U, V) travels as the
+routing's P does - the link, then an event at the end of a tick - so a
+replay sees the press; the one HELD utility (COURSER) takes the input
+word's last bit, B. The runner's choice is a pure function of two speeds,
+so it needs no byte; a turned runner simply never enters its flee while you
+hold it. The jammer jams your own drive by NAV asking the block whether it
+is on.
+
+**Discovered.** The CORSAIR, at 3,100 against the raider's 3,600, holds it
+for 143 s with the jammer against 60 s without - the slow escape the plan
+predicted; the KITE, faster than the raider, makes it turn and kills it.
+The first host bot never burned COURSER (it waited for 4 km): the bot's
+rules are a harness, tuned until each recording exercises its utility, and
+the unit row now fails if no recording does.
+
+**Tested**: the references' selfchecks and the regulus unit rows (ten new
+recordings, a red arm per tick kind); `regulusflight` 3d grown by six legs
+(MANTLE pressed through the link, the jammer, THISTLE, COURSER with FETCH,
+TUSK, GOVERNOR) and `regulusframe` - once each. Looked at on CGA, VGA and
+Hercules (THISTLE's burst, COURSER's burn, a jammed raider turning), the
+blocks equal to the reference on all three. **Not tested on the guest**:
+REPRIEVE (it ends the fight, which the row's result screen would take - the
+host's recording is its test) and the racks' refill in a real run.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -16,14 +16,16 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
    7. Shift+F10: nothing - the release package has no DBG (REGULUS-SPEC
       16; plain F10 is G7's save);
    8. SYSTEM BY KEYS: Esc to SETUP, the area row to KESTREL, Enter - NAV in
-      slot M2 from the cache (no part read), at HIGHDOCK; N held: the
+      slot M2, resident (no part read), at HIGHDOCK; N held: the
       overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
       ARRIVAL - mode SYSTEM, NAV here MERIDIAN, no enemy;
-   9. A FORCED MISS: M4 emptied, STN evicted (NAV is resident since RR_ABI
-      49: STN is the cache's one KEEP module), the HOLD asked for - THE
-      RETURN DOOR: out of the bracket and back in, REAL mode again, ONE part
-      read, STN in M4; I back to SYSTEM, and the flight CONTINUED (the sim
-      tick past the one before, still at MERIDIAN);
+   9. A MISS: M4 emptied and STN not resident there (RR_ABI 70: no module
+      cache - the first door read the cockpit composer into STN's slot, so
+      RRMB_EVICT STN answers RRE_NOMOD; were STN resident, it is evicted),
+      the HOLD asked for - THE RETURN DOOR: out of the bracket and back in,
+      REAL mode again, ONE part read, STN in M4; I back to SYSTEM, and the
+      flight CONTINUED (the sim tick past the one before, still at
+      MERIDIAN);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
       10b. in it, A LANE: NEW RUN 2A17, a gate's choice poked, the mode
       LANE, the arrival with the destination's record, Esc to the title;
@@ -157,18 +159,12 @@ def main():
         u16 = lambda o: int.from_bytes(r[o:o + 2], "little")
         u32 = lambda o: int.from_bytes(r[o:o + 4], "little")
         i = box.read(a - DBG + u16(K["RRDB_INFO"]), K["RRI_SIZE"])
-        nm = r[K["RRDB_NMOD"]]
-        cd = box.read(a - DBG + u16(K["RRDB_CDIR"]), nm * 8)
-        cdir = ["%s@%d:%d" % (rrprobe.MODS.get(cd[k + 5], "?"), cd[k + 4],
-                              int.from_bytes(cd[k:k + 2], "little") * 16)
-                for k in range(0, nm * 8, 8)
-                if cd[k:k + 2] != b"\xff\xff"]
+        sres = list(box.read(a - DBG + u16(K["RRDB_SRES"]), NS))
         iw = lambda o: int.from_bytes(i[o:o + 2], "little")
-        return dict(kind=i[4], snd=i[5], fm=i[6], cdir=cdir,
-                    cpara=iw(K["RRI_CPARA"]), cread=iw(K["RRI_CREAD"]),
-                    cload=iw(K["RRI_CLOAD"]), cmiss=iw(K["RRI_CMISS"]),
+        return dict(kind=i[4], snd=i[5], fm=i[6], sres=sres,
+                    cread=iw(K["RRI_CREAD"]), cres=iw(K["RRI_CRES"]),
+                    cmiss=iw(K["RRI_CMISS"]),
                     cevict=iw(K["RRI_CEVICT"]), doors=iw(K["RRI_DOORS"]),
-                    ctop=[u16(K["RRDB_CTOP"]), u16(K["RRDB_CTOP"] + 2)],
                     mode=r[5], flags=r[6], err=r[7], ticks=u32(8),
                     frames=u32(12), spine=u16(16),
                     slotseg=[u16(K["RRDB_SLOTSEG"] + 2 * j)
@@ -474,7 +470,7 @@ def main():
         nv = navb()
         want(b and b["slotid"][M2] == NAV and b["cread"] == cread
              and b["err"] == 0 and nv and nv.here == START,
-             "8. SYSTEM by keys: NAV in M2 out of the cache, no part read, "
+             "8. SYSTEM by keys: NAV in M2, resident, no part read, "
              "at HIGHDOCK (M2 %s, parts read %s -> %s, here %s)"
              % (b and b["slotid"][M2], cread, b and b["cread"],
                 nv and nv.here))
@@ -509,14 +505,19 @@ def main():
         shot("08d-arrived")
         tick0 = st and st.tick
 
-        # --- 9. a MISS: the return door (STN: RR_ABI 49) ----------------
+        # --- 9. a MISS: the return door (STN: RR_ABI 70, no cache) -------
         M4, STN = K["RRS_M4"], K["RRM_STN"]
         mbox(K["RRMB_UNLOAD"], M4)
+        b0 = blk()
+        was = b0 and b0["sres"][M4] == STN
         r = mbox(K["RRMB_EVICT"], STN)
         b = show("evicted")
-        want(r[0] == 0 and b and b["cevict"] == 1 and
-             not [c for c in b["cdir"] if c.startswith("STN")],
-             "9. RRMB_EVICT STN: out of the cache")
+        want(b and b["sres"][M4] != STN and
+             (r[0] == 0 and b["cevict"] == 1 if was else
+              r[0] == K["RRE_NOMOD"] and b["cevict"] == 0),
+             "9. STN not resident in M4 (it was %s; RRMB_EVICT answered %04X, "
+             "evictions %s)" % ("resident" if was else "not: the composer's",
+                                r[0], b and b["cevict"]))
         doors = b and b["doors"]
         cread = b and b["cread"]
         a_ = dbase()
@@ -581,7 +582,7 @@ def main():
         want(b and b.get("err") == 0, "10. no RRE after the bracket")
 
         cread = b and b.get("cread")
-        # --- 10. a SECOND door: no disk at all (the cache, 7.4) -------------
+        # --- 10. a SECOND door: no disk at all (resident modules, 7.4) ------
         box.key("Return")
         box.until(lambda: box.in_fsx() or box.faults(), "bracket 2", 120)
         box.until(lambda: (blk() or {}).get("frames", 0) > 5 or
