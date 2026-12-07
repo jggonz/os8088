@@ -1207,6 +1207,13 @@ FAST = [
         "drivers and the kernel. SOAK and not fast: the fixed corpus above is "
         "what catches a format bug, this is what catches a bug that only some "
         "real file's byte pattern reaches, and it costs 4s"),
+    Row("doomfloat", "soak", py("tests/unit/t_doomfloat.py"), 1.6,
+        "SPEC.md 141.3/141.3.1: DOOM32.BIN on a 386 with or without a 387 - "
+        "os88float.c's integer path against host IEEE-754, build32's bswap "
+        "rewrite for every register, and the 386 opcode gate refusing BSWAP "
+        "and the long NOP. Red here is a #UD on a real 386SX (the opcodes) or "
+        "wrong arithmetic on one with an empty socket (the floats)",
+        needs=("clang",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "

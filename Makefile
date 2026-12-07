@@ -24299,7 +24299,7 @@ $(BUILD)/xmascga360.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
 # which invokes it when missing) to fetch pinned doomgeneric + Shareware DOOM1.WAD.
 DOOM_SRC  := $(BUILD)/doom-src/doomgeneric
 DOOM_WAD  := $(BUILD)/doom-wad/DOOM1.WAD
-DOOM_HOST := apps/doom/os88doom.h apps/doom/os88libc.c apps/doom/dg_os88.c \
+DOOM_HOST := apps/doom/os88doom.h apps/doom/os88libc.c apps/doom/os88float.c apps/doom/dg_os88.c \
              $(wildcard apps/doom/libc/*.h apps/doom/libc/sys/*.h)
 
 $(MEGAAPPDIR)/doom.bin: apps/doom/doom.asm apps/doom/doomicon.inc \
@@ -24319,6 +24319,20 @@ $(BUILD)/doom32.bin: $(DOOM_HOST) apps/doom/build32.py tools/elf32flat.py | $(BU
 
 #> [Applications] doom :: 32-bit DOOM for kern_mega on 386+ (DOOM.O88 + DOOM32.BIN, SPEC.md 141)
 doom: $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin
+
+# 386sx-doom: 86Box Am386SX-16 (no 387), 8 MB, VGA + SB16, booting doomhdd.img -
+# DOOM on the slowest CPU it takes (SPEC.md 141.3).
+# The CPU DOOM32.BIN is built for, on a period AMI BIOS: a Morse/Shuttle 386SX
+# whose 82335 fixes the bus at 16 MHz (a cpu_speed it cannot run falls back,
+# and a Cx486SLC has no 16 MHz part, so it boots as an i386SX - check `info`).
+# No coprocessor: fpu_type = 387 (or os88box --set Machine.fpu_type=387) adds
+# one, and DOOM uses it (141.3.1).
+# nvr-seed/ names drive type 47 = 65/16/63 (doomhdd.img's geometry) and a
+# 1.44MB A:, so it boots without setup; nvr/ is seeded once and gitignored
+386sx-doom: $(BUILD)/doomhdd.img
+	@mkdir -p vm/386sx-doom/nvr
+	@cp -n vm/386sx-doom/nvr-seed/* vm/386sx-doom/nvr/ 2>/dev/null || true
+	$(BOX) -P vm/386sx-doom -N
 
 #> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
 doomhdd: $(BUILD)/doomhdd.img

@@ -89,6 +89,10 @@ dm_entry:
     jz .no_mega
     cmp al, CPU_386
     jb .no_386
+    test ah, CPU_F_X87              ; a coprocessor in the socket (84.6):
+    jz .no_x87                      ; os88float.c uses it when it is there
+    mov byte [dm_x87], 1            ; (141.3.1); a 386SX with an empty
+.no_x87:                            ; socket runs the integer path
 
     ; --- 2. Arm Alt+Enter and key-state map (SPEC.md 9.7, 11.2.1.1) ----------
     OS88_ALTENTER_ARM
@@ -838,7 +842,8 @@ dm_host_cb:
     mov [dm_sysinfo + 13], al
     mov al, [dm_in_fsx]
     mov [dm_sysinfo + 14], al
-    mov byte [dm_sysinfo + 15], 0
+    mov al, [dm_x87]
+    mov [dm_sysinfo + 15], al       ; has_x87
     ; Copy dm_wad_name into dm_sysinfo + 16
     mov si, dm_wad_name
     mov di, dm_sysinfo + 16
@@ -1253,6 +1258,12 @@ cpu 8086
     mov di, dm_err_buf
     mov cx, 25
     call dm_flat_cstr
+    mov si, dm_err_buf
+.ex_cut:
+    lodsb
+    cmp al, ' '
+    jae .ex_cut
+    mov byte [si - 1], 0            ; NUL, or the "\n" I_Error ends with
     jmp .ret0
 
 ; =============================================================================
@@ -1360,12 +1371,31 @@ dm_paint:
     add cx, DM_CONT_W - 1
     add dx, DM_CONT_H - 1
     call OSAPI_GFX_FILL
-    mov cx, ax
-    add cx, 100
+    mov si, dm_s_loading
+    cmp byte [dm_dead], 0
+    je .ldmsg
+    mov si, dm_err_buf              ; stopped: what stopped it (141.4.2)
+.ldmsg:
+    push ax
+    push si
+    xor cx, cx
+.ldlen:
+    lodsb
+    or al, al
+    jz .ldlen_d
+    inc cx
+    jmp short .ldlen
+.ldlen_d:
+    pop si
+    pop ax
+    shl cx, 1
+    shl cx, 1                       ; CX = 4 * len: half its 8-px width
+    neg cx
+    add cx, DM_CONT_W / 2
+    add cx, ax                      ; centred
     mov dx, bx
     add dx, 96
     mov ax, (CBLACK << 8) | CWHITE
-    mov si, dm_s_loading
     call OSAPI_FONT_RUN
 .chk_ab:
     pop si
@@ -1393,6 +1423,10 @@ dm_onwake:
     je .no_q0
     jmp .do_close
 .no_q0:
+    cmp byte [dm_dead], 0           ; stopped (141.4.2): the window shows why
+    je .live                        ; and DOOM32 is never entered again -
+    jmp .out                        ; until the user closes it
+.live:
     ; 1. First wake: initialize DOOM engine (loads WAD, draws title screen)
     cmp byte [dm_inited], 0
     jne .running
@@ -1418,6 +1452,8 @@ dm_onwake:
     call dm_enter_fsx
     cmp byte [dm_quit_req], 0
     jne .do_close
+    cmp byte [dm_err_buf], 0        ; a fault in the loop, or I_Error
+    jne .do_close
     ; Back in windowed mode: repaint our window and resume timer
     mov bx, [dm_win]
     mov ax, 1
@@ -1438,14 +1474,66 @@ dm_onwake:
     mov bx, [dm_win]
     mov ax, 1
     call OSAPI_WM_TIMER
-    jmp short .out
+    jmp .out
 
 .repost:
     mov bx, [dm_win]
     call OSAPI_WM_WAKE
-    jmp short .out
+    jmp .out
 
 .fault_out:
+    call dm_fault_line
+.do_close:
+    ; A fault's line (.fault_out) or I_Error's message (HC_EXIT) means DOOM
+    ; STOPPED rather than quit: the window stays, saying why in its body and
+    ; a toast, and the next close request closes it. A closing package takes
+    ; its own toast with it (toast_owner_gone, 59.6), so a toast followed by
+    ; WM_CLOSE said nothing at all. A plain quit closes at once
+    cmp byte [dm_err_buf], 0
+    je .closew
+    cmp byte [dm_dead], 0
+    jne .closew                     ; already showing it: the user's close
+    mov byte [dm_dead], 1
+    mov byte [dm_quit_req], 0
+    mov byte [dm_has_frame], 0      ; dm_paint draws the reason now
+    push cx
+    push si
+    push es
+    push ds
+    pop es
+    mov si, dm_err_buf
+    xor cx, cx
+    call OSAPI_TOAST
+    pop es
+    call OSAPI_GFX_LOCK
+    mov bx, [dm_win]
+    call OSAPI_WM_CLIP_SET
+    jc .dc_unlk
+    mov si, bx
+    call dm_paint
+    call OSAPI_WM_CLIP_CLEAR
+.dc_unlk:
+    call OSAPI_GFX_UNLOCK
+    pop si
+    pop cx
+    jmp .out
+.closew:
+    mov bx, [dm_win]
+    call OSAPI_WM_CLOSE
+.out:
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; =============================================================================
+; dm_fault_line - dm_call32 failed (CF): compose what stopped DOOM into
+; dm_err_buf, and log it to port 0xE9
+; in:  AX = what SEG_CALL32 returned in AX (its refusal reason)
+; out: AX clobbered
+; =============================================================================
+dm_fault_line:
+    mov [dm_tmp_sz], ax             ; SEG_CALL32's refusal reason, if it was one
     ; Log fault_vec and fault_eip to port 0xE9 for diagnostics
     mov al, '!'
     out 0xE9, al
@@ -1459,21 +1547,79 @@ dm_onwake:
     call dm_e9_hex16
     mov al, 10
     out 0xE9, al
-    ; 32-bit exception caught cleanly by SEG_CALL32
-    push es
-    push ds
-    pop es
-    mov si, dm_s_fault
-    xor cx, cx
-    call OSAPI_TOAST
-    pop es
-.do_close:
-    mov bx, [dm_win]
-    call OSAPI_WM_CLOSE
-.out:
+    ; Name what stopped it (.do_close shows it, 141.4.2):
+    ; "DOOM fault 10D @0004A1F2" - 0x100|vector and the 32-bit EIP for a
+    ; CPU exception (1FF: a vector the 32-bit IDT does not route), or
+    ; "DOOM fault 000 @0000000N" for SEG_CALL32's own refusal N
+    push cx
+    push si
+    push di
+    mov si, dm_s_fhead
+    mov di, dm_err_buf
+.h:
+    lodsb
+    or al, al
+    jz ._d
+    mov [di], al
+    inc di
+    jmp short .h
+._d:
+    mov ax, [dm_ctx + MEGA32_FVEC]
+    or ax, ax
+    jnz ._v
+    mov ax, [dm_tmp_sz]             ; a refusal: its reason in the EIP field
+    mov [dm_ctx + MEGA32_FEIP], ax
+    mov word [dm_ctx + MEGA32_FEIP + 2], 0
+    xor ax, ax
+._v:
+    mov cx, 3
+    call dm_hexn
+    mov byte [di], ' '
+    mov byte [di + 1], '@'
+    add di, 2
+    mov ax, [dm_ctx + MEGA32_FEIP + 2]
+    mov cx, 4
+    call dm_hexn
+    mov ax, [dm_ctx + MEGA32_FEIP]
+    mov cx, 4
+    call dm_hexn
+    mov byte [di], 0
+    pop di
+    pop si
+    pop cx
+    ret
+
+; dm_hexn - CX hex digits of AX (the low 4*CX bits, most significant first)
+; at DS:DI; DI advanced past them. AX, CX clobbered
+dm_hexn:
+    push bx
+    push dx
+    mov dx, ax
+    mov bx, cx
+    shl bx, 1
+    shl bx, 1                       ; BX = 4 * CX bits to skip from the top
+    mov ax, 16
+    sub ax, bx
+    xchg ax, cx                     ; CX = 16 - 4*digits, AX = digits
+    rol dx, cl                      ; the first digit's nibble on top
+    mov cx, ax
+.hn:
+    rol dx, 1
+    rol dx, 1
+    rol dx, 1
+    rol dx, 1
+    mov al, dl
+    and al, 0x0F
+    add al, '0'
+    cmp al, '9'
+    jbe .hp
+    add al, 7
+.hp:
+    mov [di], al
+    inc di
+    loop .hn
     pop dx
     pop bx
-    pop ax
     ret
 
 dm_e9_hex16:
@@ -1645,6 +1791,9 @@ dm_fsx_proc:
     mov byte [dm_in_fsx], 1
     mov ax, DOOM_CMD_FSX_LOOP
     call dm_call32
+    jnc .ran
+    call dm_fault_line              ; dm_onwake stops on it (141.4.2)
+.ran:
     mov byte [dm_in_fsx], 0
 
 .out:
@@ -1700,7 +1849,7 @@ TOASTSTR dm_s_noflat, '32-bit segment refused'
 TOASTSTR dm_s_nobin,  'Missing DOOM32.BIN'
 TOASTSTR dm_s_nowad,  'No DOOM WAD found'
 TOASTSTR dm_s_nofsx,  'No Mode 13h display'
-TOASTSTR dm_s_fault,  'DOOM 32-bit exception'
+dm_s_fhead: db 'DOOM fault ', 0       ; dm_err_buf's head (141.4.2)
 
 dm_ablines:
     dw dm_ab1, dm_ab2, dm_ab3, dm_ab4, dm_ab5, 0
@@ -1772,7 +1921,9 @@ dm_pres         equ dm_key_latch + 16           ; 12 bytes
 dm_log_buf      equ dm_pres + 12                ; 128 bytes
 dm_fslots       equ dm_log_buf + 128            ; DM_MAXF * DM_FSLOT_SZ (256 bytes)
 dm_palbuf       equ dm_fslots + DM_MAXF * DM_FSLOT_SZ ; 768 bytes
-dm_bss_total    equ (dm_palbuf + 768) - os88_image_end
+dm_x87          equ dm_palbuf + 768             ; db: 1 if CPU_F_X87 (141.3.1)
+dm_dead         equ dm_x87 + 1                  ; db: 1 once DOOM STOPPED (141.4.2)
+dm_bss_total    equ (dm_dead + 1) - os88_image_end
 
     OS88_BSS dm_bss_total
     OS88_IMAGE_END

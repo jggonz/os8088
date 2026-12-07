@@ -271605,7 +271605,30 @@ fullscreen VGA Mode 13h (320×200×256) with runtime switching between the two.
   and `build/doom32.bin`, and `make doomhdd` assembles a bootable FAT16 test
   hard-disk image (`build/doomhdd.img`) carrying `DOOM.O88`, `DOOM32.BIN`, and
   `DOOM1.WAD` for QEMU / Bochs / 86Box.
-- **32-bit i386 compilation and linking.** `clang -target i386-none-elf -m32 -march=i386 -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector` compiles the DOOM engine and `apps/doom/dg_os88.c` into ELF32-i386 object files, and `tools/elf32flat.py` links them with zero external linker dependency into a flat binary (`DOOM32.BIN`) loaded at offset `0x00001000` of the 32-bit flat segment (`0x00000000..0x00000FFF` is reserved for `SEG_CALL32`'s 32-bit IDT and IRQ/hostcall stubs).
+- **32-bit i386 compilation and linking.** `clang -target i386-none-elf -m32 -march=i386 -mno-80387 -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector` compiles the DOOM engine and `apps/doom/dg_os88.c` into ELF32-i386 object files, and `tools/elf32flat.py` links them with zero external linker dependency into a flat binary (`DOOM32.BIN`) loaded at offset `0x00001000` of the 32-bit flat segment (`0x00000000..0x00000FFF` is reserved for `SEG_CALL32`'s 32-bit IDT and IRQ/hostcall stubs).
+- **Nothing but the 386's integer instructions.** `-march=i386` alone does
+  not ensure it, for two reasons:
+  - LLVM's x86 backend treats `BSWAP` (a 486 instruction) as always
+    available. It folds byte shuffles such as `sha1.c`'s
+    `SHA1_UpdateInt32` into `BSWAP`, and a real 386SX takes `#UD` there,
+    during `I_Init`.
+  - `-msoft-float` still emits x87 code inline.
+
+  So `apps/doom/build32.py`:
+  - compiles each file to assembly (`-S`);
+  - writes each `bswapl %reg` as the 386's `pushfl` / `rorw $8` /
+    `rorl $16` / `rorw $8` / `popfl` (`fix_486`; the flags are kept because
+    `BSWAP` leaves them alone);
+  - assembles the result with `-march=i386`. Without it, the assembler pads
+    alignment with the `0F 1F` long NOP of P6 and later CPUs;
+  - refuses the link when an object still holds a 486-or-later opcode
+    (`check_386`: `BSWAP CMPXCHG XADD CMOVcc CPUID RDTSC` …, and the long
+    NOP);
+  - refuses the link when any object other than `os88float.o` holds an x87
+    opcode (`check_no_x87`).
+
+  Row `doomfloat` (`tests/unit/t_doomfloat.py`) proves both gates and the
+  rewrite on the host.
 
 ### 141.2 Kernel ABI: `SEG_FLAT32` and `SEG_CALL32` (§50.6.11)
 
@@ -271643,6 +271666,44 @@ conventional resident bytes** in `kern_mega`.
 - `DOOM32.BIN` is read from the launch folder (or `\DOOM\`) into the flat arena at offset `0x1000` using the huge claim's 64 KB window selectors, followed by zeroed BSS, a 64 KB stack at the top of the arena, and DOOM's zone heap (`Z_Init`) occupying the remaining contiguous megabytes.
 - IWAD discovery: opens the argument file (`OSAPI_ARG_FILE`) if launched on a `.WAD`, else searches the launch folder and `\DOOM\` / `C:\` for `DOOM1.WAD`, `DOOM.WAD`, `DOOM2.WAD`, `FREEDOOM1.WAD`, `FREEDOOM2.WAD`. Lumps are read on demand through the host callback using `OSAPI_FILE_READ_SEQ` / `OSAPI_FILE_READ_AT`.
 
+#### 141.3.1 The float runtime: a 387 is optional
+
+`-mno-80387` makes every `float` and `double` operation a compiler-rt libcall.
+`apps/doom/os88float.c` provides each one, and each helper picks its path at
+the call, as `apps/os88fp.inc` does (§84.7).
+
+- **The libcalls:**
+  - `__add/__sub/__mul/__div` in `sf3` and `df3`;
+  - `__extendsfdf2` and `__truncdfsf2`;
+  - `__floatsisf`, `__floatunsisf`, `__floatsidf`, `__floatunsidf`;
+  - `__fixsfsi`, `__fixdfsi`, `__fixunssfsi`;
+  - the compares `__lt/__le/__eq/__ne/__gt/__ge/__unord` in `sf2` and `df2`,
+    with compiler-rt's return conventions.
+
+  Floats are returned in `EAX` and doubles in `EDX:EAX`. The same file
+  provides `atof`, `fabs` / `floor` / `ceil`, and the `%f` / `%g` that
+  `vsnprintf` uses (`os88_fmt_double`).
+- **The x87 decision.** `DOOM.O88` reads `CPU_F_X87` from `OSAPI_CPU_INFO`
+  (§84.6) in `doom_entry` and passes it to the 32-bit side as `os88_sysinfo_t`
+  `+15 has_x87` (`HC_GET_INFO`). `DOOM_CMD_INIT` calls
+  `os88_float_init(has_x87)`, which runs `fninit` once when a coprocessor is
+  present. Code that runs before init takes the software path.
+- **With a 387**, the four arithmetic operations in each width run on the
+  coprocessor:
+  - single precision is `flds` / op / `fstps`;
+  - double precision sets precision control to 53 bits around the operation
+    and then restores the control word.
+
+  Each sequence is bracketed as `pushfl` / `cli` … `fwait` / `popfl`, because
+  the kernel saves no x87 state across a task switch. The conversions and
+  compares are exact, so they always run on the integer path.
+- **Without a 387** the work is integer IEEE-754 with round-to-nearest-even,
+  subnormals, and overflow to infinity. It agrees bit for bit with the
+  hardware.
+- **Cost.** DOOM's renderer and play code are fixed point. Floats appear
+  only in config parsing and saving, the `-timedemo` summary, and the
+  mouse-speed box, so the helpers are cold.
+
 ### 141.4 Windowed and Fullscreen display modes
 
 - **Windowed mode** (default at launch, 320×200 content rect):
@@ -271654,6 +271715,33 @@ conventional resident bytes** in `kern_mega`.
   - Entered via `Alt+Enter` (`KEY_ALTENTER`, §11.2.1.1) or `Game > Full Screen` when `fsxw_pick` finds a display supporting `FSXM_VGA13` (greyed when no display supports `FSXM_VGA13`, §47).
   - Inside the bracket, VGA DAC registers (`0x3C8`/`0x3C9`) receive DOOM's full 256-color PLAYPAL directly (6-bit VGA DAC values), and each frame copies 64,000 bytes straight into `FSI_SEG:0` (`A000:0000`) via 32-bit `rep movsd`.
   - Exited cleanly back to the desktop window via `Alt+Enter` (`os88alt_edge` on `OSAPI_KEY_MAP`) or `F10` / quitting DOOM, without restarting the engine or losing game state.
+
+#### 141.4.2 When DOOM stops
+
+DOOM can stop instead of quitting in two ways, and the window then names
+which one.
+
+- **The causes:**
+  - `SEG_CALL32` returns `CF = 1` from any `DOOM_CMD_*`, including the
+    fullscreen loop. The reason is a CPU exception in the 32-bit code, or one
+    of `SEG_CALL32`'s own refusals.
+  - `I_Error` exits through `HC_EXIT` with a message.
+- **What the window shows.** The window stays open and its body shows the
+  reason, centred where `Loading DOOM...` was. The reason is also toasted:
+  - for a fault: `DOOM fault VVV @EEEEEEEE`, where `VVV` is the returned
+    `fault_vec` (`0x100 | vector`; `1FF` is a vector the 32-bit IDT does not
+    route) and `EEEEEEEE` is the 32-bit `fault_eip`;
+  - for a refusal: `DOOM fault 000 @0000000N`, where `N` is the refusal
+    code;
+  - for `I_Error`: its message, cut at the first control character and at
+    24 characters.
+- **After it stops,** `DOOM32` is never entered again. The next close
+  request closes the window: the close box or `Game > Quit`.
+- **A plain quit closes at once.**
+- **Why the window waits.** A package that toasts and then closes takes its
+  toast with it (`toast_owner_gone`, §59.6). Until this change a fault's
+  toast was raised and then dropped by the `WM_CLOSE` that followed, so a
+  crash on a 386 looked like DOOM closing itself.
 
 ### 141.5 Input and menu bar
 

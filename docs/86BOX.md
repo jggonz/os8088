@@ -170,6 +170,14 @@ and dropped the drive without a word (KERN-MEGA-PLAN 14.68).
 through rather than stopping in setup, and the kern_mega port takes it as
 `OS88_MEGA_VM=386-mega-cdrom` - `tests/x3live386.py` is its row
 (KERN-MEGA-PLAN 14.150).
+`vm/386sx-doom` (`make 386sx-doom`, SPEC.md 141.3) is DOOM's slowest CPU:
+a Morse/Shuttle 386SX (`shuttle386sx`, an AMI BIOS dated 07/30/89) with an Am386SX and no
+387, 8 MB, an OTI-067 VGA and an SB16, booting `build/doomhdd.img` from a
+seeded CMOS (`nvr-seed/shuttle386sx.nvr`: drive type 47 = 65/16/63, a 1.44MB
+A:). Its Intel 82335 fixes the bus at 16 MHz, so a `cpu_speed` it cannot run
+falls back without a word - and a Cx486SLC, having no 16 MHz part, boots as
+an i386SX: read the CPU back from `os88box info` before believing a config.
+`--set Machine.fpu_type=387` adds the coprocessor DOOM then uses (141.3.1).
 `vm/pentium-pciether` (`make pentium-pciether`, SPEC.md 125.6) is `vm/pentium`'s
 PCI board (`p54tp4xe`, 16 MB) with 86Box's Realtek RTL8139C+ (`net_01_card =
 rtl8139c+`, SLiRP) booting kern_mega's `make pciethertest` disk with
