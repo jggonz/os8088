@@ -222,8 +222,9 @@ SCV SC_fkx, 2                       ; ...the scale: (fx << 6) / z, (fy << 6) / z
 SCV SC_fky, 2
 SCV SC_fux, 2                       ; ...a direction scaled: d.x kx, d.y ky
 SCV SC_fuy, 2
-SCV SC_fwy, 4                       ; a field's roll (RR_ABI 20): the WY.x,
-SCV SC_frl, 1                       ; WY.y it was made from, and it
+SCV SC_fwy, 12                      ; a field's roll (RR_ABI 20): the WY and
+SCV SC_frl, 1                       ; the centre (SC_fc) it was made from,
+SCV SC_fd, 2                        ; and it; D = trange + c.z (rrsim fd_roll)
 %if FTH_N != RRSA_MAX
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
@@ -5450,11 +5451,27 @@ fl_fdfield:
     mov bx, fl_fdhot
     cs xlatb                        ; (the table is the module's: DS is STATE)
     mov ah, [SC_frl]                ; THE ROLL (RR_ABI 20): rrsim fd_roll(),
-    mov cx, [FS_WY]                 ; the angle of (-WY.x, WY.y) - where the
-    cmp cx, [SC_fwy]                ; world's up is on the view, 0..255 a turn
-    jne .rm                         ; (an octant and fd_atan: one DIV, no MUL)
-    mov cx, [FS_WY + 2]             ; - made again only when WY moved
+    mov cx, [SC_fc]                 ; where the world's up (WY) lies on the
+    cmp cx, [SC_fwy + 6]            ; view AT THE FIELD - in its own frame,
+    jne .rm                         ; the view turned the shortest way to it
+    mov cx, [SC_fc + 2]             ; (night_vec's): a yaw or a pitch moves
+    cmp cx, [SC_fwy + 8]            ; the wreck without turning it. Made
+    jne .rm                         ; again only when WY or the centre moved
+    mov cx, [SC_fc + 4]
+    cmp cx, [SC_fwy + 10]
+    jne .rm
+    mov cx, [FS_WY]
+    cmp cx, [SC_fwy]
+    jne .rm
+    mov cx, [FS_WY + 2]
     cmp cx, [SC_fwy + 2]
+    jne .rm
+    mov cx, [FS_WY + 4]
+    cmp cx, [SC_fwy + 4]
+    jne .rm
+    mov cx, [si + FST_trange]       ; (and the range, in D)
+    add cx, [SC_fc + 4]
+    cmp cx, [SC_fd]
     je .rk
 .rm:
     push dx
@@ -5462,11 +5479,83 @@ fl_fdfield:
     push di
     push bp
     push ax
-    mov si, [FS_WY]
-    mov [SC_fwy], si
-    neg si                          ; SI = s, DI = c
-    mov di, [FS_WY + 2]
-    mov [SC_fwy + 2], di
+    mov ax, [FS_WY]                 ; the key
+    mov [SC_fwy], ax
+    mov ax, [FS_WY + 2]
+    mov [SC_fwy + 2], ax
+    mov ax, [FS_WY + 4]
+    mov [SC_fwy + 4], ax
+    mov cx, [si + FST_trange]       ; D = trange + c.z (unsigned: |c|, which
+    mov si, [SC_fc]                 ; a turn leaves alone)
+    mov [SC_fwy + 6], si            ; SI, DI, BP = c (c.z >= FX_ZMIN: ahead)
+    mov di, [SC_fc + 2]
+    mov [SC_fwy + 8], di
+    mov bp, [SC_fc + 4]
+    mov [SC_fwy + 10], bp
+    add cx, bp
+    mov [SC_fd], cx
+%macro FD_S14 0                     ; CX = (CX:BX - DX:AX) >> 14, floored
+    sub bx, ax
+    sbb cx, dx
+    shl bx, 1
+    rcl cx, 1
+    shl bx, 1
+    rcl cx, 1
+%endmacro
+%macro FD_H14 0                     ; DX = DX:AX >> 14, floored
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+%endmacro
+    mov ax, [FS_WY]                 ; ux = (L.x c.z - c.x L.z) >> 14
+    imul bp
+    mov bx, ax
+    mov cx, dx
+    mov ax, [FS_WY + 4]
+    imul si
+    FD_S14
+    push cx
+    mov ax, [FS_WY + 2]             ; uy = (L.y c.z - c.y L.z) >> 14
+    imul bp
+    mov bx, ax
+    mov cx, dx
+    mov ax, [FS_WY + 4]
+    imul di
+    FD_S14
+    push cx
+    mov ax, [FS_WY]                 ; w = (L.x c.y - L.y c.x) >> 14
+    imul di
+    mov bx, ax
+    mov cx, dx
+    mov ax, [FS_WY + 2]
+    imul si
+    FD_S14
+    mov ax, cx                      ; q = +-((|w| << 14) / D), w's sign
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bp, dx                      ; BP = w's sign (0 or -1)
+    mov dx, ax
+    shr dx, 1
+    shr dx, 1
+    mov cl, 14
+    shl ax, cl
+    div word [SC_fd]
+    xor ax, bp
+    sub ax, bp
+    mov bx, ax
+    imul si                         ; Y = uy - ((c.x q) >> 14)
+    FD_H14
+    pop cx
+    sub cx, dx
+    mov ax, bx
+    imul di                         ; X = ux + ((c.y q) >> 14)
+    FD_H14
+    pop si
+    add si, dx
+    neg si                          ; SI = s = -X, DI = c = Y
+    mov di, cx
     mov ax, si
     cwd
     xor ax, dx

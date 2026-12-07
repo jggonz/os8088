@@ -937,6 +937,77 @@ right, the centre, the left, the top and the bottom of the view, and
 rolled 40 degrees at the centre, with the old rule on the left and the new
 one on the right.
 
+## 2026-12-07 - The wreck belongs to the world too
+
+**What the owner saw.** Sitting still 60 m from a debris field on CGA, he
+yawed it across the view with no roll. At the left of the view the
+cluster was tilted one way, at the centre it stood upright, at the right
+it was tilted the other way; the same pieces could be followed turning by
+tens of degrees. *"Looks like debris is spinning basically the same way
+planets were before; might check if this is debris only, or a more
+generic bug."*
+
+**Why.** It was the planet's fault in another place. The field's roll
+(`RRSFD_ROLL`, 12.10.7) was the angle of `(-WY.x, WY.y)`: where the world's
+up lies on the view at the view's CENTRE. With the nose pitched against
+the world, a yaw alone mixes `WY.z` into `WY.x`, so that angle moves while
+the field is nowhere near the centre. The host sweep found up to 140
+degrees across the view at the worst attitudes; the owner's strip, at
+about 58 degrees of pitch, is a 53-degree swing.
+
+**The fix.** The roll is now read at the field, in its own frame (the
+view turned the shortest way that brings the field to the centre, as the
+planet's night is). Worked with the field's centre `c` and its range
+rather than a unit vector, it is eight `IMUL`s and one `DIV` in FLT's
+`fl_fdfield`, with no square root (REGULUS-SPEC 12.10.7, *At the field*).
+R3D, the packet and the tick are untouched. The first version scaled `c` into
+a fixed range and took its `rlen`. That cost 2.2 to 2.5k cycles a frame
+while the field swings. Using the thing's `trange` (a turn does not change
+it) and the words as they come brought the cost down to the figures below.
+
+**Proved.** `rrsim --selfcheck` runs `field_holds`: 16,640 views, four
+noses pitched and rolled against the world, the field 60 m and 1 km
+ahead, yawed and pitched through the whole CGA and Hercules views at four
+rolls. The record's roll and the pieces' fitted pattern hold within 2.6
+degrees past the turn's own holonomy, and a roll turns them one for one.
+The old rule fails it (its red arm). 20,000 random far fields at the
+views' corners show the words never overflow. `regulusframe` compares
+FLT's field record, roll included, with `rrsim` every frame.
+
+**Is it generic?** A host sweep tested everything else drawn from a
+view-relative angle. It turned the view the same way and fitted each
+pattern's in-plane turn against the centred view, or against true
+perspective where the thing is a 3D shape:
+
+| thing | verdict |
+|---|---|
+| the planet's night | fixed the same day (17.9) |
+| the debris field | **this fault**, fixed |
+| nebula blobs | no fault: each blob is a world direction projected on its own |
+| sun flare, glare plusses, NAV markers | no fault: screen-aligned symbols at projected points |
+| dust, its streaks, the jump's streaks | no fault: screen-space points shifted evenly by a turn; the roll turns them about the centre |
+| the jump's disc | round |
+| the lane tunnel | no view input: the lane cannot be turned in |
+| bolts, missiles | no fault: both ends projected |
+| the explosion | no fault under yaw or pitch (0.3 degrees): its directions are the view's. It does not turn with the roll either, as 12.10.7 already says |
+| the scanner | no fault: the target's direction in the ship's frame |
+| models: stations, props, ships | **the same class**: weak perspective projects a model's basis along the view's axis, not along its eye line. Against true perspective, a station 3 km ahead is turned in the plane by up to 20.7 degrees across the view, and in depth by the off-axis angle (up to ~38 degrees in a corner). Turning the basis the shortest way first takes the in-plane error to 0.0. That is a change to R3D's transform or to every producer of a basis, so it is left for a decision |
+
+**Cost.** `rrbench scenes` scene F (the field near, swinging), FLT's
+FRAME stage frame by frame against the base: +1.46k cycles mean on CGA,
++1.51k on Hercules and +1.57k on VGA (+2.1k median: a frame that turns with the field in
+view), on a stage of about 19.7k. That is more than the "few hundred"
+asked for. The eight multiplies are the price of an exact answer; dropping
+the stretch term (`w`) would save ~0.6k and fail the sweep at the edges.
+`fl_fdfield` is +230 bytes, and
+FLT's scratch grew 10 bytes (the key is now `WY`, `c` and `D`).
+
+**Pictures** (host-rendered by `rrrender`, which R3D equals byte for
+byte; session scratch, not in the repository): `strip-cga.png`,
+`strip-hercules.png` and `strip-vga.png`. Each strip shows the field at
+the left, centre, right, top and bottom of the view, with the old roll on
+the top row and the fix on the bottom row.
+
 ## 2026-12-07 - Flying through the lanegate
 
 **What the owner saw.** The lanegate is a ring, and the sim lets a ship
