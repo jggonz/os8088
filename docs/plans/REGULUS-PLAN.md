@@ -174,6 +174,13 @@ one build plus deltas (-48KB measured), the module cache held twice, and the
 forecast against 360KB and the 454KB ceiling - is
 [docs/reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md).*
 
+*`RR_ABI` 49 (2026-12-07) built its #1, #2 and #3 and more (SPEC 7.5): R3D's
+and VID's other builds and SCR ship as listing-aligned DELTAS (VIDC, VP
+against VIDH; R3DC, R3DP, R3DH against R3D; SCR against NAV), NAV and SCR
+are PIN, and DBG is in a debug package only (`make regulusdebug`).
+`REGULUS.O88` 223,788 -> 163,228 bytes, **222 -> 163 of the 360KB disk's
+354 clusters**; the launch claim and the spine 314 -> 275KB.*
+
 ## Owed (2026-12-07)
 
 Everything the five plans, the SPEC and the diary's latest entries leave
@@ -1313,6 +1320,9 @@ and are written down here for the first time.
 | START means COMBAT ENGAGED, not "an area spawned": some pilots will hail and demand payment first | "we plan to have some pilots negotiate - hail you, and demand payment to let you go. So the start line is 'combat engaged' not 'area spawned'." | this table | not planned yet |
 | The player's portrait is the pilot/backstory picked at RUN setup (per run, not per slot) | "during run setup, that you can pick from pilots/backstories. That will become the portrait. Per run, not per save slot, though; so when you don't have an active run, its the last one's pick, or the default for a brand new slot." | ships plan H5 | not built: VANCE for everyone today |
 | FPS is on F7 | "F7 does work. Thats fine for now." (F12 is not on the 83-key keyboard) | SPEC 13 | built |
-| The whole game, first-person missions included, on ONE 360KB disk | "I'd like to fit this on a single 360k disk. Swapping back and forth every time they want to do a mission won't be practical." | docs/reports/REGULUS-DISK-RAM-2026-12-07.md | the renderer and video builds as one base plus deltas: in progress |
-| DBG is not a release feature | "it doesn't have to fit on the release disk (you can test debug builds off a 720k disk), or in ram" | the report's item 6 | a build switch: in progress |
+| The whole game, first-person missions included, on ONE 360KB disk | "I'd like to fit this on a single 360k disk. Swapping back and forth every time they want to do a mission won't be practical." | docs/reports/REGULUS-DISK-RAM-2026-12-07.md; SPEC 7.5 | the R3D and VID builds and SCR as deltas BUILT (`RR_ABI` 49): 222 -> 163 clusters; the first-person mode not planned yet |
+| DBG is not a release feature | "it doesn't have to fit on the release disk (you can test debug builds off a 720k disk), or in ram" | the report's item 6; SPEC 16 | BUILT (`RR_ABI` 49): `make RRDEBUG=1` / `make regulusdebug`; the release package has no DBG row, part or slot use |
 | "Draw each pixel once" means once to the SCREEN, not to a hidden buffer or page; a visible draw-in on a slow page is accepted as progress | "the 'draw each pixel once' normally means 'to the screen', not 'to a hidden buffer/page' - so if we are doing other things non-speed-optimally to fit this rule, we can refactor those"; "instead of a 1s+ pause, we get 'stuff is rendering'" | SPEC 19.14 | the hold's hull filled whole, cells on top: in progress |
+| NON-COMBAT ships are a situation the game needs: a ship in the area that is not (yet) a fight | "We will eventually need some civilian encounters (a ship that sells you something, a distress signal ship you can sell fuel to where the ship doesn't move unless you do sell it fuel, etc etc). Also, even pirates will be able to hail you before attacking, and if you pay them they will then jump away. So 'non-combat but there is a ship here' is a situation we need." | this table | not planned yet: needs an NPC state besides attack (idle / hailing / trading / leaving) and the hail dialogue; the civil hull rows exist |
+| Spawns will be reworked: what spawns comes from what the system generates, and danger is scanned for | "we'll need to rework spawns in general, and tiers will be something you scan for, and while they generally rise there will be more/less dangerous route spawns. And 'what spawns' is going to depend on what the system generates - the factions in it, the area dangers/their factions, etc. So for now its fine" | SPEC 19.9.1 | today: class promoted by faction and tier (cutter, picket at tier 2, frigate at 3) - a placeholder |
+| The run's first save happens during LOADING | "can this happen during 'Loading' so it isn't as jarring a pause? Right now everything draws, then it just pauses." | SPEC 13 | in progress |
