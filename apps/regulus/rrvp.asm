@@ -1156,6 +1156,7 @@ VVAR vp_tx, 4                   ; a combination's planes (vp_tplanes)
 VVAR vp_tb, 4
 VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
 VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
+VVAR vid_fgd, 1                 ; ...and the shared gauge (vid_kgauge): one word
 VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none

@@ -5583,7 +5583,7 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
 | 24 `RRSX_JFUEL`, 25 `RRSX_JCAP` | db THE JUMP TANK in LANES: what it holds and its capacity (`RR_ABI` 50, 13.3.2) |
 | 26 `RRSX_SFUEL`, 27 `RRSX_FUELF` | db THE SUBSPACE TANK, 0..255 of its capacity; db `RRFU_*`, the LOW states (reserved, 13.3.2) |
-| 28 `RRSX_LNAME` | 8 cells under `RRSIF_LOCAL`: the local object's NAME, space-padded - NAV writes it, the TGT well and the strip's SYSTEM - PLACE show it (13.5.1). Until `RR_ABI` 50 it was `RRSI_LNAME`, the enemy's shield and hull words: with an enemy in contact beside a station the strip read FLT's numbers as letters (`KESKESKESK`) |
+| 28 `RRSX_LNAME` | 8 cells under `RRSIF_LOCAL`: the local object's NAME, space-padded - NAV writes it, the TGT well and the strip's SYSTEM - PLACE show it (13.5.1). Until `RR_ABI` 50 it was `RRSI_LNAME`, the enemy's shield and hull words, blamed for the strip's `KESKESKESK` with an enemy in contact beside a station. That was not the cause - FLT zeroes those words with no enemy, NAV writes the name over them in the same frame, and with an enemy there is no `RRSIF_LOCAL` and the name is not read - but `vid_fstrip`'s centring: the SYSTEM alone, a short text whose centred place lay after where it was built, copied FORWARDS over itself (fixed 2026-12-07; `reguluscockpit`'s contact leg waits for the strip's redraw and reads it, at HIGHDOCK with an enemy and at MERIDIAN) |
 
 `RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596; 36 since
 `RR_ABI` 50, the fuel cells and the place's name: `RRSA` 596 -> 608), and VID's copy of the block (13.3) takes it: the
@@ -6028,9 +6028,40 @@ is on the readout row between `LOCK` and the warning (the label in the small
 font at x 248, the bar 16 x 4 at x 262); on Hercules in the 232 x 12 well
 under the readout (the label at x 456, the bar 176 x 6 at x 488). Two
 instruments (`TS_GAUGE`, `IT_STEXT` / `IT_TEXT`, and an `IT_HBAR` of source
-`RP_DV` + 12), so each is drawn only when it changes, by the round robin;
-both are BLOCK instruments (`RP_NBLOCK` 7), counted out while the console
-form covers the blocks.
+`RP_DV` + 12), so each is drawn only when it changes; both are BLOCK
+instruments (`RP_NBLOCK` 5), counted out while the console form covers the
+block - and the layout's LAST TWO, label then bar (`rrpanel.blocks_last`
+asserts it), because VID finds them by place.
+
+**Looked at when the word moves, not when the round robin comes round**
+(2026-12-07, the weapons agent's "on Hercules VID did not draw the gauge
+during ARBALEST's draw"). The value moves every tick through a draw, a heat,
+a spool or a recharge, and the round robin (25 instruments, a pass ends at
+its first redraw; on two pages a leader pass every other frame) came round
+to the bar once in 25 passes - up to 50 frames, longer than a draw. So
+every pass whose `RRSX_GAUGE` / `RRSX_GVAL` word differs from the last
+look's (`vid_gwait`, `vid_gkey`; not under the console form) looks at the
+gauge (`vid_gk`, `vid_kgauge`: the bar always, the label only when the
+source moved or, locked HOT, the blink's bit 3) - in TURNS with the round
+robin: a pass the gauge redrew in ends there, as any redraw does, and the
+next pass is the round robin's (`vid_gturn`); a round-robin pass that
+redrew nothing gives the gauge its look at the end. So a pass still
+redraws ONE instrument at most and nothing is starved. On two pages the
+follower replays the gauge from the same copy when the leader looked at it
+(`vid_fgd`, beside `vid_fdo`). Measured in a host-stepped Skirmish
+(an ARBALEST CORSAIR, the draw held 24 frames of 28, 300 frames, a page's
+bar against the block's last three frames): frames with a page's bar
+behind 159 -> **0** on the CGA, 170 -> **1** with the Hercules primary
+beside a colour card, 248 -> 62 on a lone Hercules and 240 -> 45 in mode
+0Dh (the two pages: the glass steps every two leader passes, at most 6 and
+7 frames behind, where it was 20 and 22 - and before that, during a draw,
+not at all). The cost is the gauge's own redraws, which the old order
+mostly never made: `V.HUD` a frame **10.6k -> 11.1k** cycles on the CGA,
+**10.3k -> 13.2k** on a lone Hercules (a 176-pixel bar moving every frame,
+redrawn on both pages: ~6k a redraw), 11.0k -> 13.4k with the Hercules
+primary, 12.0k -> 13.3k in mode 0Dh; no frame redraws two instruments. VID
++193 bytes on Hercules and in VP, +173 on the CGA (with vid_fstrip's
+centring below), bss +4.
 
 | `RRSX_GAUGE` | label | source | who writes it | priority |
 |---|---|---|---|---|
