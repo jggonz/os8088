@@ -11725,9 +11725,12 @@ door, so the slot is written in the run's FIRST SYSTEM FRAMES: SHL's
 (a new pilot's on an empty or damaged slot: WREN and the one background
 unlocked) with the tutorial marked and the class and background
 remembered (`rrship.new_slot`). Until H5's ship select **a NEW RUN flies
-class 0** - the only class a new pilot has unlocked (today's fighter,
-WREN once H2 lands) - whatever SETUP's YOU row says; CONTINUE flies the
-record's class.
+class 0, WREN** - the only class a new pilot has unlocked - whatever
+SETUP's YOU row says (CORSAIR by default since H2); CONTINUE flies the
+record's class. **The power routing** is saved in the ship record
+(`RRSH_ROUTE`, written with the flares by `sh_ship`) and restored at
+CONTINUE by FLT's `fl_shipin` when it is under 3 (`rrgal.ship_record`,
+`ship_apply`; merged with H2, which left it unsaved).
 
 **ABANDON RUN** (`sh_abandon`): `RRRQ_CONT` puts the slot's run in STATE,
 SHL clears ALIVE there, works out the award (`sh_award`) and pays it AS A

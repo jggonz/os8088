@@ -141,8 +141,8 @@ Nothing here is ticked.
 - [x] **H-S1 The front screen shows the selected slot.** *Built in H1
   (SPEC 19.7.1): the box is four lines of 19 cells - `SLOT 3`, the state
   (`RUN AT NOMAR`, `NEW PILOT`, `LAST RUN: ...`, `EMPTY`, `SLOT DAMAGED`),
-  `JUMPS 3  WREN` on a live slot or `SHIPS 1/6` (the class count, eight
-  once H2 lands) otherwise, `CROWNS 140` - beside the two choices; a slot
+  `JUMPS 3  WREN` on a live slot or `SHIPS 1/8` (of the class count)
+  otherwise, `CROWNS 140` - beside the two choices; a slot
   key redraws the box's changed cells and the choices (`regulus-slots`,
   `regulusnavkeys`' title counts).* Beside the title,
   a SLOT box says `SLOT 3` and the pilot's state: `EMPTY`, `NEW PILOT`,
