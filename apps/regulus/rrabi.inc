@@ -515,7 +515,12 @@ RRSL_LAUNCH     equ 16          ; db (H7: RRSL_LAUNCH, EVT_LAUNCH; reserved)
 RRSL_HOLD       equ 17          ; db what STN opens (19.13): 1 HOLD, 2 STATION,
                                 ;   3 TUTOR, 4 STORY - SCR's I writes 1; its
                                 ;   mode row says which today, a later wave's
-                                ;   PAGES row reads it
+                                ;   PAGES row reads it. | RRSLH_VIEW: STN drew
+                                ;   over the view and has left (its rows keep
+                                ;   the cockpit, CKPT) - R3D's next NAVX packet
+                                ;   makes its geometry afresh, the view whole
+                                ;   again (r3_nvdoor), and clears the bit
+RRSLH_VIEW      equ 80h
 RRSL_POD        equ 18          ; db an EJECT's request (19.10): the POD's
                                 ;   group (1..15; the loot records LIVE | POD
                                 ;   with it), 0 none - STN writes it; FLT's

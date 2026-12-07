@@ -125,6 +125,12 @@ st_frame:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
     je .x
     inc word [st_rep]
+    mov es, [rr_ctx + RRC_SCENE] ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
+    test byte [es:RRSL + RRSL_HOLD], 7Fh ; I, a dock): a screen afresh, even
+    jz .na                      ; if the last mode STN drew was this one
+    and byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
+    mov byte [st_lmode], 0FFh
+.na:
     mov al, [G(RRG_GEN)]
     cmp bl, [st_lmode]
     jne .op
@@ -184,6 +190,8 @@ st_open:
     cld
     rep stosw
     call st_copyall.z           ; (nothing dirty yet)
+    xor al, al                  ; THE FOOT STRIP's pixels saved, to put back
+    call st_fxfer               ; at the close (the cockpit's own: CKPT)
     call st_title
     call st_panel
     call st_right
@@ -191,11 +199,179 @@ st_open:
     call st_foot
     jmp st_copyall
 
-; st_close - back to the flight (mode SYSTEM: its mode set redraws the view)
+; st_close - back to the flight, with NO MODE SET (the rows are CKPT: the
+; cockpit stands): the link's RRSLH_VIEW tells R3D to make its view afresh
+; (r3_nvdoor: a paged card's two views black and drawn whole); on a card of
+; one page R3D composes and copies only what it draws, so the view is put
+; black here first (st_vclear)
 st_close:
     mov byte [st_gone], 1
+    mov byte [st_lmode], 0FFh   ; (the next entry is a screen afresh)
+    cmp word [st_pg1], 0
+    jne .p
+    call st_vclear
+.p:
+    mov al, 1                   ; the foot strip as the cockpit had it
+    call st_fxfer
+    mov bx, [st_ly]             ; (page 1 too)
+    mov ax, [bx + LT_MY]
+    add ax, [st_vy]
+    mov bp, 8
+    mov cx, [bx + LT_MX]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    add cx, [st_vxc]
+    mov dx, 20
+    cmp word [st_pg1], 0
+    je .f
+    call st_rcopy
+.f:
+    mov es, [rr_ctx + RRC_SCENE]
+    or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
+    ret
+
+; st_fxfer - THE FOOT STRIP (SCR's message slot, 20 cells x 8 rows, outside
+; the view) between page 0 and st_fsv: AL 0 saved, 1 put back. Mode 0Dh a
+; plane at a time (the read map; the map mask)
+st_fxfer:
+    mov [st_t0], al
+    mov bx, [st_ly]
+    mov ax, [bx + LT_MY]
+    add ax, [st_vy]
+    push ax
+    call st_crow
+    pop ax
+    mov cx, [bx + LT_MX]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    add cx, [st_vxc]
+    mov dx, 20                  ; bytes a row: 20 (1bpp, a plane), 40 (CGA)
+    cmp byte [st_cpb], 1
+    je .o
+    shl cx, 1
+    shl dx, 1
+.o:
+    add di, cx
+    mov [st_t1], di             ; the first row's card offset
+    and ax, [st_bmask]
+    mov [st_t2], ax             ; its bank
+    mov si, st_fsv
+    mov cx, 1                   ; planes
+    cmp byte [st_fmt], RRF_PLANAR16
+    jne .pl
+    mov cl, 4
+.pl:
+    push cx
+    cmp byte [st_fmt], RRF_PLANAR16
+    jne .p1
+    push dx
+    mov ah, cl                  ; the plane CL - 1: read map, map mask
+    dec ah
+    mov al, 4
+    mov dx, 3CEh
+    out dx, ax
+    mov al, 1
+    xchg cl, ah
+    shl al, cl
+    xchg cl, ah
+    mov ah, al
+    mov al, 2
+    mov dx, 3C4h
+    out dx, ax
+    pop dx
+.p1:
+    mov di, [st_t1]
+    mov bx, [st_bmask]
+    sub bx, [st_t2]
+    mov bp, 8
+.r:
+    push di
+    mov cx, dx
+    push ds
+    cmp byte [st_t0], 0
+    jne .put
+    push ds                     ; saved: card -> st_fsv
+    pop es
+    xchg si, di
+    mov ds, [st_pg0]
+    cld
+    rep movsb
+    pop ds
+    xchg si, di
+    jmp short .nx
+.put:
+    mov es, [st_pg0]            ; put back: st_fsv -> card
+    cld
+    rep movsb
+    pop ds
+.nx:
+    pop di
+    add di, 2000h
+    dec bx
+    jns .nb
+    add di, [st_pwrap]
+    mov bx, [st_bmask]
+.nb:
+    dec bp
+    jnz .r
+    pop cx
+    loop .pl
+    cmp byte [st_fmt], RRF_PLANAR16
+    jne .x
+    mov dx, 3C4h                ; at rest: every plane, read map 0
+    mov ax, 0F02h
+    out dx, ax
+    mov dx, 3CEh
+    mov ax, 0004h
+    out dx, ax
+.x:
+    ret
+
+; st_vclear - the view black on page 0, a row a REP STOSW (the card's zero
+; is every format's black: 1bpp and CGA; a one-page card only)
+st_vclear:
+    mov ax, [st_vy]
+    push ax
+    call st_crow
+    pop ax
+    mov bx, [st_vxc]
+    cmp byte [st_cpb], 1
+    je .o
+    shl bx, 1
+.o:
+    add di, bx
+    and ax, [st_bmask]
+    mov bx, [st_bmask]
+    sub bx, ax
+    mov dx, [G(RRG_VW)]         ; the view's card bytes a row, in words
+    mov cl, 4                   ; (1bpp: / 16; CGA: / 8)
+    cmp byte [st_cpb], 1
+    je .w
+    dec cx
+.w:
+    shr dx, cl
+    mov bp, [G(RRG_VH)]
+    mov es, [st_pg0]
+    xor ax, ax
+    cld
+    RR_SNDPOLL
+.r:
+    push di
+    mov cx, dx
+    rep stosw
+    pop di
+    add di, 2000h
+    dec bx
+    jns .nb
+    add di, [st_pwrap]
+    mov bx, [st_bmask]
+.nb:
+    dec bp
+    jnz .r
     ret
 
 ; =============================================================================
@@ -4117,7 +4293,8 @@ st_dx1      equ st_dx0 + 2
 st_ohd      equ st_dx1 + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
 st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
-st_pts      equ st_nmb + 8      ; THE OUTLINE'S POINTS: dw polygons; each dw
+st_fsv      equ st_nmb + 8      ; 640: the foot strip's pixels (st_fxfer)
+st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons
 st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
