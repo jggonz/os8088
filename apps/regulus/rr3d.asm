@@ -6890,9 +6890,9 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
 %if R3_P16
-R3_NSITE    equ 168                 ; (139 sites in R3DP: some 29 spare)
+R3_NSITE    equ 168                 ; (143 sites in R3DP: 25 spare)
 %else
-R3_NSITE    equ 208                 ; (the white cores and their switch: ~199 in R3DH/R3DC, the most; some 9 spare)
+R3_NSITE    equ 208                 ; (203, 203 and 191 sites in R3DH, R3DC, R3DK: five spare)
 %endif
 r3_sites:
 %ifdef R3_SITES
