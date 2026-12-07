@@ -3200,7 +3200,7 @@ def emit_stn(outdir):
          'STN_NCLASS equ %d' % CLASS_N, 'STN_NITEM equ %d' % ITEM_N, 'STN_NPART equ %d' % PART_N,
          'STN_ITEMSZ equ %d' % ITEM_SIZE, 'STNC_SIZE equ %d' % STNC_SIZE, 'STNP_SIZE equ %d' % STNP_SIZE,
          'STN_CRMAX equ %d' % CR_MAX, 'STN_ARMMAX equ %d' % S.ARMOUR_MAX, 'STN_FMIN equ %d' % F_MIN,
-         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN,
+         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN, 'STN_LANEF equ %d' % LANE_FUEL,
          'STN_RHULL equ %d' % REPAIR_HULL_CR, 'STN_RCELL equ %d' % REPAIR_CELL_CR,
          'STN_BRK0 equ %d' % BREACH_AT[0], 'STN_BRK1 equ %d' % BREACH_AT[1],
          'STN_PODSTK equ %d' % POD_STACKS, 'ITF_MISSION equ %d' % ITF_MISSION, 'ITF_KEEP equ %d' % ITF_KEEP, 'ITF_PART equ %d' % ITF_PART]

@@ -1303,6 +1303,8 @@ vid_ktext:
 .n2:
     cmp al, TS_MSG
     jne .n3
+    cmp byte [vid_hld], 0          ; (a held view: the line is STN's foot
+    jne .no                         ; strip - looked at again after it)
     mov al, [vid_msg]
     xor ah, ah
     cmp al, 0FEh                    ; the NOTE, a COMM line: its serial is the
@@ -2384,6 +2386,63 @@ vid_dbox:
 ; wait cannot latch half of it, SPEC.md 53.10.1) and [vid_pnow] RRP_NOW or 0.
 ; -----------------------------------------------------------------------------
 
+;-----------------------------------------------------------------------------
+; RRV_V_HELD - THE HUD UNDER A HELD VIEW (RR_ABI 82; REGULUS-SPEC 19.13,
+; 19.18.9): the HOLD and STATION rows, STN's screen in the view and the
+; cockpit round it. Nothing flips there, so the pass draws EVERY page at
+; once - on two pages the leader on the hidden page (after any replay the
+; flight owed it) and its follower on the glass, from the same copy - and
+; the MESSAGE LINE is left alone (STN's foot strip is on it: vid_held; its
+; cache stays what the strip puts back). The round robin is kept going
+; (vid_clean 0): what changes outside the block - the credits, the hold -
+; is found within N / 3 passes. DX, CX: RRV_V_HUD's
+;-----------------------------------------------------------------------------
+vid_held:
+    ; STKBALANCE-OK: PUSH CS + a near CALL is a far call to a verb, which RETFs both words
+    cmp word [vid_ph], 0
+    je .x0
+    mov byte [vid_hld], 1
+    mov byte [vid_clean], 0
+%ifdef VIDB_CGA
+    push cs                         ; (a far call: the verb RETFs)
+    call vid_hud
+%else
+ %ifdef VIDB_HERC
+    cmp byte [vid_flip], 0
+    jne .two
+    push cs                         ; (beside a colour card: one page)
+    call vid_hud
+    jmp short .x
+.two:
+ %endif
+    cmp byte [vid_one], 0
+    jne .fh
+    mov al, [vid_hid]               ; THE HIDDEN PAGE: the flight's replay
+    call vid_hpage                  ; it owed, then the leader
+    shr byte [vid_fdue], 1
+    jnc .ld
+    push cs
+    call vid_follow
+.ld:
+    mov word [vid_fdo], 0FFh        ; (and vid_fgd 0)
+    push cs
+    call vid_hud
+    mov al, [vid_hid]               ; THE GLASS: its follower, now
+    xor al, 1
+    call vid_hpage
+    push cs
+    call vid_follow
+    jmp short .x
+.fh:
+    push cs                         ; (one page: vid_fhud leads on the glass)
+    call vid_fhud
+%endif
+.x:
+    mov byte [vid_hld], 0
+.x0:
+    clc
+    retf
+
 %ifndef VIDB_CGA                     ; (VP's and VIDH's: the CGA has one page)
 ; vid_pgcache - after vid_hreset: the other page's caches the same, the live
 ; set page 1's (the hidden one first)
@@ -2579,6 +2638,21 @@ vid_follow:
 .x:
     clc
     retf
+
+; vid_hpage - AL = a page: the HUD writes it, with its caches (RRV_V_HELD)
+vid_hpage:
+    mov bx, [vid_seg0]
+    or al, al
+    jz .p
+    mov bx, [vid_seg1]
+.p:
+    mov [vid_dseg], bx
+    cmp al, [vid_hown]
+    je .x
+    mov [vid_hown], al
+    jmp vid_hswap
+.x:
+    ret
 
 ; vid_hswap - the live cache set and the parked page's trade places; the
 ; round robin's place moves to the same instrument in the new set

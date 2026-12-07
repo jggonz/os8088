@@ -65,6 +65,7 @@
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
         RR_VERB vid_opts            ; 8 RRV_V_OPTS (rrvidhud.inc, 5.4)
         RR_VERB vid_none            ; 9 RRV_V_PANEL (reserved)
+        RR_VERB vid_held            ; 10 RRV_V_HELD (rrvidhud.inc)
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))

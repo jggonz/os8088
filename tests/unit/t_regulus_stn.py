@@ -891,6 +891,56 @@ def market(s, c, form, rnd):
 LEAVES = [0]
 
 
+class _Fs(object):
+    def __init__(self):
+        self.uprev, self.jc, self.unote, self.unoten = [0, 0], 0, 0, 0
+
+
+def cockpit(s, want, nav, sx0, form):
+    """THE COCKPIT WHILE DOCKED (REGULUS-SPEC 19.18.9, RR_ABI 82): st_hud's
+    RRSI / RRSX cells - written at the purchase, here at st_leave's
+    st_pstat - are what FLT's FRAME (rrsim.frame_publish) and NAV's
+    (rrnav.fuel_inst) will write once LEAVE has put the record on the
+    blocks: the values clamped, the maxima, the racks, the flares, ARM, the
+    lamps (cooldowns cleared), the tanks (RRFU_SLOW as it stood)."""
+    ps = want.pstat
+    si = bytes(s.mu.mem_read((SCENE << 4) + K["RRSI"], K["RRSI_SIZE"]))
+    sx = bytes(s.mu.mem_read((SCENE << 4) + K["RRSX"], K["RRSX_SIZE"]))
+    w = {"RRSI_SHIELD": (want.pshield, ps.shield_max), "RRSI_HULL": (want.phull, ps.hull_max),
+         "RRSI_ENERGY": (want.penergy, ps.energy_max)}
+    ok = True
+    for n, v in w.items():
+        ok &= check(struct.unpack_from("<HH", si, K[n]) == v, "%s leave %d: st_hud's %s %r, want %r"
+                    % (form, LEAVES[0], n, struct.unpack_from("<HH", si, K[n]), v))
+    ok &= check(struct.unpack_from("<H", si, K["RRSI_SPEED"] + 2)[0] == ps.speed_max,
+                "%s leave %d: st_hud's speed maximum" % (form, LEAVES[0]))
+    pam = [want.pammo[n] if ps.w[n].ammo else 0xFF for n in range(2)]
+    lamps = S.frame_util(want, _Fs())[0]
+    got = (list(sx[K["RRSX_PAMMO"]:K["RRSX_PAMMO"] + 2]), sx[K["RRSX_PFLARE"]],
+           sx[K["RRSX_PARM"]], sx[K["RRSX_UTIL"]])
+    exp = (pam, want.pflare, S.stat_armour(ps), lamps)
+    ok &= check(got == exp, "%s leave %d: st_hud's racks, flares, ARM, lamps %r, want %r"
+                % (form, LEAVES[0], got, exp))
+    o = S.nvb()
+    if nav[o['FLAGS']] & 64:
+        jf = min(RS.run_ship(s.state(K["RRST_RUN"], RS.RUN_SAVED)).get('jfuel', 0), nav[o['JCAP']])
+        sf = min(RS.run_ship(s.state(K["RRST_RUN"], RS.RUN_SAVED)).get('sfuel', 0), nav[o['JCAP'] + 1])
+        sc = nav[o['JCAP'] + 1]
+        fl = (sx0[K["RRSX_FUELF"]] & K["RRFU_SLOW"]) | (K["RRFU_JLOW"] if jf < 2 * RS.LANE_FUEL else 0)
+        exp = (jf // RS.LANE_FUEL, nav[o['JCAP']] // RS.LANE_FUEL, sf * 255 // sc if sc else 0, fl)
+        got = tuple(sx[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4])
+    else:
+        exp = got = tuple(sx[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4])
+        ok &= check(got == tuple(sx0[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4]),
+                    "%s leave %d: st_hud wrote the tanks with NVF_FUEL clear" % (form, LEAVES[0]))
+    ok &= check(got == exp, "%s leave %d: st_hud's tanks %r, want %r" % (form, LEAVES[0], got, exp))
+    COCKPITS[0] += 1
+    return ok
+
+
+COCKPITS = [0]
+
+
 def leave(s, form, rnd):
     """THE LEAVE (REGULUS-SPEC 19.18.6; RR_ABI 72): after OUTFIT's takes the
     record is ahead of the flight; st_leave with RRSL_REFIT 1 puts the
@@ -911,10 +961,23 @@ def leave(s, form, rnd):
     refit = LEAVES[0] % 4 != 3
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], bytes([refit]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_LAUNCH"], b"\0")
+    o = S.nvb()                         # THE NAV BLOCK's tanks, counting or not
+    nav = bytearray(rnd.randrange(256) for _ in range(o['SIZE']))
+    nav[o['FLAGS']] = (nav[o['FLAGS']] & ~64) | (64 if LEAVES[0] % 3 else 0)
+    nav[o['JCAP']] = rnd.choice((30, 40, 60, 80, 120))
+    nav[o['JCAP'] + 1] = rnd.choice((0, 40, 60, 80))
+    s.poke(K["RRST_NAV"], nav)
+    st.nav = bytes(nav)
+    sx0 = bytearray(rnd.randrange(256) for _ in range(K["RRSX_SIZE"]))
+    s.mu.mem_write((SCENE << 4) + K["RRSX"], bytes(sx0))
+    s.mu.mem_write((SCENE << 4) + K["RRSI"], bytes(K["RRSI_SIZE"]))
+    s.setb("st_live", 1)
     s.near("st_leave")
     LEAVES[0] += 1
     want = st.copy()
     ev = RS.launch_refit(want, run) if refit else []
+    if refit:
+        cockpit(s, want, nav, sx0, form)
     got = s.state(0, S.STATE_SIZE)
     ok = check(got == S.pack(want), "%s leave %d (refit %d): FLT's block differs from "
                "launch_refit at byte %s" % (form, LEAVES[0], refit,
@@ -988,7 +1051,7 @@ def main():
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused, %d station records"
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
-    print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves" % (OUTFITS[0], BOUGHT[0], LEAVES[0]))
+    print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves, %d cockpits" % (OUTFITS[0], BOUGHT[0], LEAVES[0], COCKPITS[0]))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
@@ -1014,6 +1077,10 @@ def main():
             leave(s, "lo", r)
     red(img, lst, "the leave's hull", r"mov \[FS_phull\], ax", "st_leave",
         lambda b: b"\x90" * len(b), lv)
+    red(img, lst, "the docked cockpit's flares", r"mov \[es:RRSX \+ RRSX_PFLARE\], al", "st_hud",
+        lambda b: b"\x90" * len(b), lv)
+    red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
+        lambda b: b[:-1] + bytes([254]), lv)
     done("t_regulus_stn")
 
 

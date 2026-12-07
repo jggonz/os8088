@@ -4748,6 +4748,34 @@ tier, a red arm per rule), the new `t_regulus_drop`, and `regulusflight`
 **Measured**: a tier-5 fighter's VIGIL and STARLING cost nothing on the
 frame (its locked VIGIL rests); FLT +616 bytes, SCR +328.
 
+## The cockpit while docked (`RR_ABI` 82, 2026-12-07)
+
+**The report.** The owner, play-testing: buying sub fuel did not move the
+SUB bar until he left the station. The station screen sits in the view
+with the cockpit round it, so the bar was on the glass the whole time -
+and nothing wrote it: the cockpit's cells come from FLT's and NAV's
+FRAMEs, which read the flight's blocks, while docked the purchases go
+into the ship record, and the STATION row ran STN alone. Every instrument
+a station touches had the same fault: the hull gauge, the flares, the
+pips, the bar, the credits and the cargo count.
+
+**Decided.** Not "apply the record to the blocks at each purchase": the
+blocks are the simulation's, and a change outside a tick would have
+needed recorded events and a new reference order. Instead STN writes the
+CELLS - display data, read by nothing that ticks - exactly as the FRAMEs
+will write them after LEAVE, and V gained one verb, `RRV_V_HELD`, that
+the held rows run after STN: the HUD pass, but drawing both pages at
+once (nothing flips under a screen), never the message line (STN's foot
+strip lives there) and with the round robin kept turning so a bank or a
+hold that moved outside the block is still seen.
+
+**Tested.** `regulus-dock`, written red first on the origin build (five
+failures on CGA, five on Hercules: hull, flares, pips and bar, credits,
+cargo), green on all three adapters; `t_regulus_stn` holds every cell to
+`refit_data` / `frame_publish` / `fuel_inst` across 60 leaves with two red
+arms. **Cost**: STN +319 bytes (slot M4 to 35KB), VIDH +128, VP +115,
+VIDC +40.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
