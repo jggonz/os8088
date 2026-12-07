@@ -254,6 +254,31 @@ def poses():
                 sc["objects"].append(st)
             out.append(("IL area %d %s" % (area, (bd or {}).get("kind", "station")), il(sc)))
         out.append(("IL gone", il(R.ship_scene("gunship", 650, P[0], 0, (60, -20)))))
+        # THE FACET OPTION (REGULUS-SPEC 5.3, RRSF_FACET): a nebula's blobs
+        # with fewer sides; the flag off and on again over the SAME blobs (R3D's
+        # cached quarter is for the other limits' N), with the interlace, and
+        # the kinds that do not opt in (a sun, a planet) unchanged under it
+        def fc(sc, on=True):
+            return dict(sc, facet=on)
+        sc = R.ship_scene("gunship", 900, P[2], 0, (int(-0.1 * 900), int(0.06 * 900)))
+        sc["backdrop"] = dict(neb, blobs=[dict(b, dir=R.unit((-0.1 + 0.05 * j, 0.06 - 0.03 * j, 1)),
+                                               radius=b["radius"] + 220 * j)
+                                          for j, b in enumerate(neb["blobs"][:4])])
+        out.append(("FC nebula ship", fc(sc)))
+        out.append(("FC nebula off", fc(sc, False)))
+        out.append(("FC nebula on", fc(sc)))
+        out.append(("FC nebula IL", fc(il(sc))))
+        sc = R.ship_scene("station", 4000, P[4], 0, (-300, 200)); sc["backdrop"] = neb
+        out.append(("FC nebula station", fc(sc)))
+        sc = R.ship_scene("gunship", 3000, P[1], 0, (-600, 0)); sc["backdrop"] = sun
+        out.append(("FC sun", fc(sc)))
+        sc = R.ship_scene("gunship", 650, P[1], 0, (-60, 30))
+        sc["backdrop"] = dict(pl, dir=R.unit((-0.1, 0.05, 1)))
+        out.append(("FC planet", fc(sc)))
+        bd, st = S.area_packet(7, orient(0.05, 0, 2.0))
+        sc = R.ship_scene("gunship", 650, P[1], 0, (60, -20)); sc["backdrop"] = bd
+        out.append(("FC area 7 %s" % bd["kind"], fc(sc)))
+        out.append(("FC gone", fc(R.ship_scene("gunship", 650, P[0], 0, (60, -20)), False)))
         sc = R.ship_scene("fighter", 2000, P[0], 0)
         sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0
         sc["lines"] = lines[:2]
