@@ -935,8 +935,11 @@ def faults(name, show_all=False, mapfile=None, segs=()):
     log = os.path.join(RUNS, name, "stderr.log")
     syms = load_map(mapfile) if mapfile else None
     # The kernel's own code: KERNEL_SEG real-mode, its identity GDT selector,
-    # and kern_mega's bootstrap alias MEGA_SEL_BCODE. Others by --seg.
-    segmap = {0x0060: ".text", 0x0028: ".text"}
+    # kern_mega's bootstrap alias MEGA_SEL_BCODE, and `.mega`'s CS,
+    # MEGA_SEL_CODE (1018h) - where mega_strcal's two EXPECTED #GPs are
+    # (docs/86BOX.md), which read as bare 1018:1581/159A without it. Others
+    # by --seg. (A kern_big map has no .mega: those lines resolve to nothing)
+    segmap = {0x0060: ".text", 0x0028: ".text", 0x1018: ".mega"}
     for s in segs:                                # HEXCS=.section, or
         k, v = s.split("=", 1)                    # HEXCS=a/package.map for
         segmap[int(k, 16)] = v                    # a package's own code

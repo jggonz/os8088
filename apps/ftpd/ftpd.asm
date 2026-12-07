@@ -281,6 +281,8 @@ FD_PATHMAX  equ 128                 ; the longest path an argument may carry
 ; and still there sends NOOP keepalives - every one of them resets this - so
 ; what 120s costs a live session is nothing.
 ; -----------------------------------------------------------------------------
+FD_RXHOLD   equ 2                   ; ticks: a STOR polls a quiet wire this long
+                                    ; after its last bytes (SPEC.md 77.55)
 FD_YIELD_T  equ 273                 ; ticks: 15s. How long the session holding
                                     ; the server must have been SILENT before
                                     ; a knock displaces it. Short, because the
@@ -1684,6 +1686,8 @@ fd_worker:
                                     ; that really has gone quiet. Poll on the
                                     ; tick, which is what SPEC.md 72.18.1
                                     ; priced at 3.0% of an idle 8088
+    call OSAPI_GET_TICKS            ; ...it moved: when, for .quiet's STOR hold
+    mov [fd_xtick], ax
 .again:
     call OSAPI_TASK_YIELD           ; ...it moved. Come straight back
     jmp .loop
@@ -1698,7 +1702,24 @@ fd_worker:
     ; ceiling 77.34 took off the receive side, and the ACK is due in about a
     ; millisecond. So a send with bytes staged polls; only a stage with
     ; nothing in it - an idle server, or the UI task's turn - sleeps.
+    ;
+    ; **AND A STOR THAT JUST MOVED BYTES IS WAITING ON THE NEXT SEGMENT**
+    ; (SPEC.md 77.55). A sender held to one segment per ACK - a 4096 ring
+    ; leaves it 2636, then 1176 - puts its next segment on the wire the
+    ; moment our ACK lands, and on 10 Mb/s that is ~1.3 ms behind it. The
+    ; pass after the drain looks sooner, finds the card empty and napped a
+    ; TICK: the 3c509B's capture showed the exchange at 3.2 ms a segment for
+    ; the first few ms after each tick and silent for the rest, 82 KB/s. So
+    ; a STOR polls until FD_RXHOLD ticks pass with nothing moved.
     ; -----------------------------------------------------------------------
+    cmp byte [fd_xf], FX_STOR
+    jne .nstor
+    call OSAPI_GET_TICKS
+    sub ax, [fd_xtick]
+    cmp ax, FD_RXHOLD
+    jb  .again
+    jmp short .nap
+.nstor:
     cmp byte [fd_xf], FX_RETR
     je  .sending
     cmp byte [fd_xf], FX_LIST
@@ -5305,9 +5326,6 @@ fd_ieq:
 fd_argpath:
     mov word [fd_pathp], fd_arg
     ret
-fd_xferpath:
-    mov word [fd_pathp], fd_xname
-    ret
 
 ; -----------------------------------------------------------------------------
 ; fd_do_list - fill the stage with as many listing rows as fit
@@ -5354,17 +5372,14 @@ fd_do_list:
     mov [fd_lord], cx
     pop cx
     ; will the row fit? A row is at most FD_ROWMAX bytes.
-    mov ax, fd_stage + FD_STGSZ - FD_ROWMAX
-    cmp di, ax
+    cmp di, fd_stage + FD_STGSZ - FD_ROWMAX
     jae .more
     call fd_list_row                ; appends at ES:DI
     mov cx, [fd_lord]
     jmp short .l
 .end:
     pop cx                          ; the ordinal that ran off the end
-    sub di, fd_stage
-    mov [fd_sfill], di
-    jmp short .out
+    jmp short .fill
 .more:
     mov [fd_lord], cx               ; resume AT this entry: CX is still its
                                     ; OWN ordinal (the pop above), and the
@@ -5373,7 +5388,8 @@ fd_do_list:
                                     ; fit was skipped on resume, one file
                                     ; lost per stage boundary, invisibly
     mov byte [fd_lmore], 1          ; the stage is full and the walk is not
-    sub di, fd_stage                ; done: the worker will ask again
+.fill:                              ; done: the worker will ask again
+    sub di, fd_stage
     mov [fd_sfill], di
     jmp short .out
 .nodir:
@@ -8562,6 +8578,10 @@ fd_skn      equ fd_wprog + 2                    ; byte: how many socket records
                                      ; the DRIVER decides, not NET_SOCKS here,
                                      ; so a package built against a smaller
                                      ; table still reads whole records
+fd_xtick    equ fd_skn + 1                      ; word: the tick a worker pass
+                                     ; last moved bytes - how long a STOR
+                                     ; keeps polling a quiet wire (SPEC.md
+                                     ; 77.55)
 FD_SKBSZ    equ NET_SOCKS * SKI_SZ
 fd_skbuf    equ fd_cfgb                         ; FD_SKBSZ, in fd_cfgb (above)
 fd_skrow    equ fd_skbuf + FD_SKBSZ             ; FD_LOGW + 1: ...and the row
@@ -8571,7 +8591,7 @@ fd_skrow    equ fd_skbuf + FD_SKBSZ             ; FD_LOGW + 1: ...and the row
   %error "ftpd: the socket snapshot and its row no longer fit inside fd_cfgb"
 %endif                      ; the snapshot itself (72.20)
 
-FD_SOFF     equ ((fd_skn + 1 - $$) + 511) & ~511
+FD_SOFF     equ ((fd_xtick + 2 - $$) + 511) & ~511
 fd_stage    equ $$ + FD_SOFF     ; ...and the rounding is done on the offset
                                  ; from the section base, because that is the
                                  ; only form of it NASM will let `&` touch

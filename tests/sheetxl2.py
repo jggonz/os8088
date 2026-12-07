@@ -288,7 +288,7 @@ def main():
             M.settle(m)
             mo.click(*SF.fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SF.SAVE_BUTTON)
+            mo.click(*SF.save_button(m))
             for _ in range(60):
                 v = vol()
                 if out in v.names() and v.read(out) != before:
@@ -298,6 +298,7 @@ def main():
 
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name="Z2.BIF")
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
         # SYLK for what each cell IS - it carries a formula's text where the
         # BIFF writer cannot carry a string literal - and Normal for the XF
         # each one names, which SYLK has no way to say

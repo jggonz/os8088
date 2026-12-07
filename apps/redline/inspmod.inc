@@ -848,13 +848,12 @@ ri_p_vid:
 .ega:
     mov byte [ri_dccok], 0
     mov byte [ri_egaok], 0
-    mov al, [ri_vkind]
-    cmp al, VID_VGA                 ; the EGA and VGA BIOS's two queries:
-    je .ask                         ; registers in, registers out
-    cmp al, VID_EGA
-    je .ask
-    cmp al, VID_VESA
-    jne .out
+    mov al, [ri_vkind]              ; the EGA and VGA BIOS's two queries,
+    cmp al, VID_MCGA                ; registers in, registers out: VGA, EGA,
+    ja .out                         ; VESA and MCGA (whose BIOS answers 1A00h
+    dec ax                          ; as well - its two DCCs are named below),
+    cmp al, VID_CGA - 1             ; so not Hercules or CGA (1, 2 -> 0, 1)
+    jbe .out
 .ask:
     push bp
     push ds
@@ -1258,7 +1257,7 @@ ri_mhzput:
 ri_vidname:
     push bx
     mov si, ri_s_unk
-    cmp al, 4
+    cmp al, VID_MCGA
     ja .out
     mov bl, al
     xor bh, bh
@@ -1838,6 +1837,11 @@ ri_c_mem:
     mov si, ri_s_hercmem
     jmp short .vmem
 .vcga:
+    cmp bl, VID_MCGA                ; the MCGA's VRAM is 64KB at A000h
+    jne .vcga2
+    mov cx, 64
+    jmp short .vmem
+.vcga2:
     cmp bl, VID_CGA
     jne .vmem
     mov ax, 0xB800
@@ -1859,10 +1863,12 @@ ri_c_mem:
     mov si, ri_s_optrom
     cmp ax, 0xC000
     jne .other
-    cmp byte [ri_vkind], VID_VGA
-    je .vbios
-    cmp byte [ri_vkind], VID_EGA
-    jne .other
+    mov dl, [ri_vkind]              ; a VGA, EGA, VESA or MCGA card's C000h
+    cmp dl, VID_MCGA                ; is its video BIOS: not Hercules or CGA
+    ja .other                       ; (1, 2 -> 0, 1; DX is nobody's here)
+    dec dx
+    cmp dl, VID_CGA - 1
+    jbe .other
 .vbios:
     mov si, ri_s_vrom
 .other:
@@ -2009,7 +2015,7 @@ ri_c_vid:
     call ri_kv
     mov bl, [ri_vkind]
     xor bh, bh
-    cmp bl, 4
+    cmp bl, VID_MCGA
     jbe .bm
     mov bl, 0
 .bm:
@@ -2042,7 +2048,7 @@ ri_c_vid:
     mov dx, [ri_dmodes + bx]
     xor cx, cx                      ; CX = the FSXM_* id
 .mode:
-    cmp cx, 9
+    cmp cx, 10                      ; FSXM_0 .. FSXM_VBE8 (id 9, SPEC.md 120.16)
     jae .mdone
     shr dx, 1
     jnc .mnext
@@ -2912,12 +2918,13 @@ ri_clksrc:  dw ri_s_empty, ri_c_book, ri_c_tsc, ri_c_nom
 ri_c_book:  db '  (MUL timed against book cycles)', 0
 ri_c_tsc:   db '  (time-stamp counter)', 0
 ri_c_nom:   db '  (CPUID nominal)', 0
-ri_vnames:  dw ri_v_vga, ri_v_herc, ri_v_cga, ri_v_ega, ri_v_vesa
+ri_vnames:  dw ri_v_vga, ri_v_herc, ri_v_cga, ri_v_ega, ri_v_vesa, ri_v_mcga
 ri_v_vga:   db 'VGA', 0
 ri_v_herc:  db 'Hercules', 0
 ri_v_cga:   db 'CGA', 0
 ri_v_ega:   db 'EGA', 0
 ri_v_vesa:  db 'VESA', 0
+ri_v_mcga:  db 'MCGA', 0
 
 ; --- CPU ---
 ri_h_proc:  db 'Processor', 0
@@ -2999,13 +3006,14 @@ ri_h_prim:  db 'Primary display', 0
 ri_h_vbios: db 'Video BIOS', 0
 ri_l_dock:  db 'Dock starts at row', 0
 ri_l_bmodes: db 'BIOS modes', 0
-ri_bmodes:  dw ri_bm_vga, ri_bm_herc, ri_bm_cga, ri_bm_ega, ri_bm_vga
+ri_bmodes:  dw ri_bm_vga, ri_bm_herc, ri_bm_cga, ri_bm_ega, ri_bm_vga, ri_bm_mcga
 ri_bm_vga:  db 'text 00h-03h, 07h; graphics 04h-06h, 0Dh-13h', 0
 ri_bm_herc: db 'text 07h; 720 x 348 graphics (no BIOS mode)', 0
 ri_bm_cga:  db 'text 00h-03h; graphics 04h-06h', 0
+ri_bm_mcga: db 'text 00h-03h; graphics 04h-06h, 11h, 13h', 0
 ri_bm_ega:  db 'text 00h-03h, 07h; graphics 04h-06h, 0Dh-10h', 0
 ri_s_dispn: db 'Display ', 0
-ri_fsxm:    dw ri_x0, ri_x1, ri_x2, ri_x3, ri_x4, ri_x5, ri_x6, ri_x7, ri_x8
+ri_fsxm:    dw ri_x0, ri_x1, ri_x2, ri_x3, ri_x4, ri_x5, ri_x6, ri_x7, ri_x8, ri_x9
 ri_x0:      db 'Fullscreen 80 x 25 text', 0
 ri_x1:      db 'Fullscreen 40 x 25 text', 0
 ri_x2:      db 'Fullscreen 320 x 200, 4 colours (CGA)', 0
@@ -3015,6 +3023,7 @@ ri_x5:      db 'Fullscreen 320 x 200, 16 colours (mode 0Dh)', 0
 ri_x6:      db 'Fullscreen 320 x 200, 256 colours (mode 13h)', 0
 ri_x7:      db 'Fullscreen 640 x 480, 16 colours (mode 12h)', 0
 ri_x8:      db 'Fullscreen 320 x 240, 256 colours, 3 pages (Mode X)', 0
+ri_x9:      db 'Fullscreen 640 x 480, 256 colours (VBE)', 0
 ri_l_dcca:  db 'Active display', 0
 ri_l_dccb:  db 'Alternate display', 0
 ri_dccs:    dw ri_dc0, ri_dc1, ri_dc2, ri_s_unk, ri_dc4, ri_dc5, ri_dc6, ri_dc7

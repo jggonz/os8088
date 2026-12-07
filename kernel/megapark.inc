@@ -24,6 +24,13 @@
 ; Every datum is `[x - mpk_stub]`, DS = 10h, the same base as CS.
 ; =============================================================================
 cpu 286
+; megados.inc's mega_dosgo, asserted here, past the equates it names
+%if KDL_TICK - KDL_CLK != 10 || KDL_STAGE - KDL_TICK != 4
+ %error "mega_dosgo writes KDL_CLK, KDL_TICK and KDL_STAGE as one run"
+%endif
+%if HS_MASKS - HS_MASKM != 1 || mega_dkm2 - mega_dkm1 != 1
+ %error "mega_dosgo stores and masks HS_MASKM/S and mega_dkm1/2 a word at a time"
+%endif
 ; MPKMARK col, char - DOSRMARK=1's trace (kernel/hbmark.inc), one character on
 ; row 7 of the text page kd_unpark left up, through 28h: the stub's CS is the
 ; park, so hbmark's CS-relative HBMARK would write above 1MB. Columns 40-44,
@@ -49,15 +56,15 @@ mpk_stub:
     mov sp, MPK_STACK
     cld
     MPKMARK 41, 'P'                 ; in protected mode, above 1MB
-    cmp bx, [MPK_C_PSUM]            ; --- the cells, against what was passed --
-    jne .badc
-    cmp dx, [MPK_C_PSUM + 2]
-    jne .badc
-    cmp cx, [MPK_C_PKB]
-    jne .badc
-    cmp di, [MPK_C_PBASE]
-    jne .badc
-    cmp si, [MPK_C_PBASE + 2]
+    push cx                         ; --- the cells, against what was passed:
+    push dx                         ; SI:DI, DX:BX and CX in the cells' own
+    push bx                         ; order, PBASE, PSUM and PKB, on the
+    push si                         ; stack (whose ten bytes stay there:
+    push di                         ; nothing unwinds it)
+    mov si, sp
+    mov di, MPK_C_PBASE
+    mov cx, 5
+    repe cmpsw
     jne .badc
     mov si, mpk_tabs - mpk_stub     ; ...the kernel's GDTR and IDTR, which are
     mov di, MPK_C_KGDTR             ; what the staging kernel wrote in here
@@ -67,22 +74,20 @@ mpk_stub:
     cmp word [MPK_C_WAKE + 2], MEGA_SEL_CODE ; ...and where it jumps: one of the
     jne .badc                       ; two ways back in, and nothing else
     mov ax, [MPK_C_WAKE]
-    cmp ax, mega_dwake
-    je .cells
-    cmp ax, mega_hbwake
-    je .cells0
+    cmp ax, mega_dwake              ; a PARK's wake: the check below
+    je .pchk
+    cmp ax, mega_hbwake             ; a resume's: no park, so nothing banked
+    je .cells                       ; at MPK_SAVE to check against
 .badc:
     jmp .bad
-.cells0:
-    cmp word [MPK_NREG], 0          ; a PARK (a resume sums nothing) keeps the
-    je .cells                       ; KB and the base inside the sum as well,
-    mov ax, [MPK_C_PKB]             ; so a header shrunk in BOTH places - W7's
-    cmp ax, [MPK_SAVE]              ; probe has no other copy to pass - still
-    jne .badc                       ; differs from what was parked
-    mov ax, [MPK_C_PBASE]
-    cmp ax, [MPK_SAVE + 2]
-    jne .badc
-    mov ax, [MPK_C_PBASE + 2]
+.pchk:                              ; a PARK keeps the KB and the base inside
+    mov ax, [MPK_C_PKB]             ; the sum as well (MPS_PCHK), so a header
+    cmp ax, [MPK_SAVE]              ; shrunk in BOTH places - W7's probe has
+    jne .badc                       ; no other copy to pass - still differs
+    mov ax, [MPK_C_PBASE]           ; from what was parked (kern_mega size
+    cmp ax, [MPK_SAVE + 2]          ; pass 3: a park's wake jumped past this,
+    jne .badc                       ; and a resume's skipped it on NREG = 0,
+    mov ax, [MPK_C_PBASE + 2]       ; so it never ran)
     cmp ax, [MPK_SAVE + 4]
     jne .badc
 .cells:
@@ -93,13 +98,13 @@ mpk_stub:
     mov [MPK_C_PACC + 2], ax
 %endif
     ; --- the sum, over the list after the header's cells ----------------------
-    mov bp, [MPK_NREG]
+    mov cx, [MPK_NREG]
     mov si, MPK_REG
     xor ax, ax
-    xor dx, dx
+    cwd
+    jcxz .summed
 .reg:
-    or bp, bp
-    jz .summed
+    push cx                         ; the regions left
     push word [si+6]                ; lines, then the window, as 32 bits each
     push word [si+4]
     push word [si+2]
@@ -143,10 +148,10 @@ mpk_stub:
     jmp .chunk
 .rdone:
     add sp, 8
+    pop cx
     add si, 8
-    dec bp
-    jmp .reg
-.summed:
+    loop .reg
+.summed:                            ; (SI = the list's end: the copies)
     cmp ax, [MPK_C_PSUM]
     jne .bad
     cmp dx, [MPK_C_PSUM + 2]
@@ -158,9 +163,6 @@ mpk_stub:
     ; runs on its own GDT with IF = 0 and NMI off, so the kernel's GDT, LDT
     ; and IDT are only data
     mov bp, [MPK_NCPY]
-    mov si, [MPK_NREG]
-    shl si, 3
-    add si, MPK_REG
 .cpy:
     or bp, bp
     jz .cpyd
@@ -170,33 +172,38 @@ mpk_stub:
     jmp short .cpy
 .cpyd:
     ; --- the restore: the IVT, then 500h .. P - never the BDA ----------------
-    xor si, si                      ; SI:BP = the offset
-    xor bp, bp
-    mov cx, 0x400
-    call .move
-    mov bp, 0x500
-.rst:
-    mov ax, bp
-    mov dx, si
-    shr ax, 10
-    shl dx, 6
-    or ax, dx
-    mov cx, [MPK_C_PKB]
-    sub cx, ax
-    jbe .restored
-    cmp cx, 32                      ; whole 32KB chunks, the first ending on
-    jb .last                        ; 32KB and the last on P, which is any
-    mov cx, 32                      ; whole KB
-.last:
-    shl cx, 10                      ; KB -> bytes
-    mov ax, bp
-    and ax, 0x7FFF
-    sub cx, ax                      ; (bp's own place in its 32KB, which is 0
-                                    ; but for the first: 500h)
-    call .move
-    add bp, cx
-    adc si, 0
-    jmp short .rst
+    ; two copies of the list's kind, out of the image past the header, built
+    ; on the stack and taken by .xcopy (kern_mega size pass 3: they were a
+    ; loop and a .move of their own). The rest first, then the IVT: with IF
+    ; = 0 and NMI off nothing between them reads either
+    mov ax, [MPK_C_PBASE]
+    mov dx, [MPK_C_PBASE + 2]
+    add ax, MPK_HDR
+    adc dx, 0                       ; DX:AX = the image of linear 0
+    push 0                          ; the IVT: 400h bytes...
+    push 0x400
+    push 0                          ; ...to 0...
+    push 0
+    push dx                         ; ...from the image's
+    push ax
+    add ax, 0x500
+    adc dx, 0
+    mov bx, [MPK_C_PKB]
+    mov cx, bx
+    shl bx, 10
+    shr cx, 6                       ; CX:BX = P, in bytes
+    sub bx, 0x500
+    sbb cx, 0
+    push cx                         ; 500h .. P...
+    push bx
+    push 0
+    push 0x500
+    push dx
+    push ax
+    mov si, sp
+    call .xcopy                     ; (SI kept)
+    add si, MPK_CPYSZ
+    call .xcopy
 .restored:
     MPKMARK 43, 'R'                 ; conventional memory is back
 %ifdef MEGA_DIAG                    ; BX = ms out, CX = ms back: mega_dwake
@@ -267,38 +274,6 @@ mpk_stub:
 .h:
     hlt
     jmp short .h
-
-.move:                              ; CX bytes from park + HDR + SI:BP to SI:BP
-    pusha
-    push ds
-    push es
-    mov ax, bp
-    mov dx, si
-    add ax, MPK_HDR
-    adc dx, 0
-    add ax, [MPK_C_PBASE]
-    adc dx, [MPK_C_PBASE + 2]
-    mov di, MPK_GDT + 0x18
-    call .desc
-    mov ax, bp
-    mov dx, si
-    mov di, MPK_GDT + 0x20
-    call .desc
-%ifdef MEGA_DIAG
-    call .pit
-%endif
-    push word 0x18
-    pop ds
-    push word 0x20
-    pop es
-    xor si, si
-    xor di, di
-    shr cx, 1
-    rep movsw
-    pop es
-    pop ds
-    popa
-    ret
 
 .xcopy:                             ; [SI] = {dd from, dd to, dd bytes}: the
     push word [si+10]               ; copy, 32KB a window. Clobbers AX BX CX

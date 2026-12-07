@@ -30,7 +30,8 @@
 ; string is DS-relative and means the same bytes wherever it sits.
 %ifdef HD_IPKG_TEXT
 hd_s_lkb:    db ' KB', 0
-hd_s_lbuf:   db 'Copy buffer: ', 0
+hd_s_lbuf:   db 'Copy buffer'    ; ...and hd_s_icolon is its tail (vsp1)
+hd_s_icolon: db ': ', 0
 hd_s_lsrc:   db 'System disk: drive ', 0
 hd_s_lkeep:  db 'Keeping the files on ', 0
 hd_s_lfmt:   db 'Formatting the partition', 0
@@ -44,7 +45,15 @@ hd_s_assoc:  db 'ASSOC.DAT', 0      ; so nothing may be inserted between
 hd_s_lkept:  db 'kept', 0
 hd_s_lleft:  db 'left alone', 0
 hd_s_lsum0:  db 'Copied ', 0
-hd_s_lsum1:  db ' files, ', 0
+hd_s_lsum1:  db ' files'         ; ...and hd_s_icomma is its tail (vsp1)
+hd_s_icomma: db ', ', 0
+; ...and the code half's own strings and its one byte, in front too: the
+; buffers' pad had grown to 456 under them (size pass vsp1, hddtool.asm)
+hd_s_lmbr:   db 'Writing the partition table', 0
+hd_setup_bios: db 0
+hd_s_setup_target: db 'Choose a disk separate from Setup', 0
+hd_s_wrong_disk: db 'Disk missing or wrong release image.', 0
+hd_s_pvnone: db 'Nothing to continue', 0   ; HDI_APPS with no run waiting
 %else
 %include "install/drvchoice.inc"
 %if HDG_FAIL != HII_IDLE || HDG_APPS != HII_SYSDONE || HDG_DONE != HII_DONE
@@ -202,8 +211,6 @@ hd_setup_policy:
 .out:
     ret
 
-hd_setup_bios: db 0
-hd_s_setup_target: db 'Choose a disk separate from Setup', 0
 
 ; -----------------------------------------------------------------------------
 ; hd_pv_slots - HDI_SLOTS: DL = a device; ES:DI = 4 HDIS_* records.
@@ -329,7 +336,7 @@ hd_pv_go:
     call hd_pv_dev
     jc hd_pv_apps.fail
     mov bp, sp
-    cmp byte [ss:bp+10], HDI_SETUP_GO
+    cmp byte [bp+10], HDI_SETUP_GO
     jne .target
     call hd_setup_boot
     mov al, dl
@@ -393,11 +400,11 @@ hd_pv_stage:
                                 ; a local now, so the stack walker follows the
                                 ; fall-through rather than starting it at 0)
     mov bp, sp                  ; THE CALLER'S ES:DI, off the verb's frame:
-    mov es, [ss:bp]             ; the engine reads files and claims buffers
-    mov di, [ss:bp+4]           ; and promises neither register back
-    cmp byte [ss:bp+10], HDI_GO_CFG   ; caller's original CL
+    mov es, [bp]                ; the engine reads files and claims buffers
+    mov di, [bp+4]              ; and promises neither register back
+    cmp byte [bp+10], HDI_GO_CFG      ; caller's original CL
     je .result
-    cmp byte [ss:bp+10], HDI_SETUP_GO
+    cmp byte [bp+10], HDI_SETUP_GO
     jne .caption
 .result:
     mov bl, [hd_icfgres]
@@ -533,9 +540,6 @@ hd_library_match:
 .out:
     ret
 
-hd_s_wrong_disk: db 'Disk missing or wrong release image.', 0
-
-hd_s_pvnone: db 'Nothing to continue', 0   ; HDI_APPS with no run waiting
 
 ; =============================================================================
 ; THE LOG (SPEC.md 117.4.1): one line a step, handed to the PACKAGE that asked
@@ -723,9 +727,5 @@ hd_ilog_sum:
     call hd_scat
     jmp hd_il_send
 
-hd_s_lmbr:   db 'Writing the partition table', 0
-                                ; (hd_s_lmbr is the one log string kept back
-                                ; here, past the buffers: the rest fit the pad
-                                ; in front exactly - driver size pass 1)
 
 %endif

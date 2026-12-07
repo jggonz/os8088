@@ -148,7 +148,29 @@ def main():
         tgt = 0x80
         vt = os88flush.vhd_volume(vhd)
     else:
-        ctx = os88ui.boot(os88build.at("build/os8088.img"), apps=img,
+        # A: IS A COPY WITH ROOM MADE ON IT. The system disk grows with every
+        # driver that ships, and by 2026-12 it had 605 KB free - under the
+        # set's 640 KB, so the join ended in `Disk full` and never reached a
+        # verdict. The row is about the target's FAT writes, not about what
+        # else ships, so four on-demand files the join never opens leave the
+        # copy; it keeps the boot path's every file. Checked, not assumed:
+        # the free space is asserted before the machine starts.
+        sysimg = os.path.join(work, "a.img")
+        shutil.copyfile(os88build.at("build/os8088.img"), sysimg)
+        subprocess.run([sys.executable, os.path.join(HERE, "..", "tools",
+                                                     "os88fat.py"),
+                        "del", sysimg, "CPWIDE.DRV", "HDDTOOL.DRV",
+                        "README.TXT", "INSTALL.O88"],
+                       check=True, capture_output=True)
+        sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+        import os88fat
+        v = os88fat.Fat12(sysimg)
+        room = len(v.free_clusters()) * v.spc * v.bps
+        if room < SIZE + 4 * 1024:          # the set, and a little slack
+            sys.exit("czseq: A: has %d KB free, the set is %d KB - the system "
+                     "disk has grown past what this row can make room for"
+                     % (room // 1024, SIZE // 1024))
+        ctx = os88ui.boot(sysimg, apps=img,
                           machine=MACHINE, verbose=False, quick=True)
         tgt = 0
         vt = None
@@ -235,8 +257,18 @@ def main():
         else:
             m.bp_exec(pre, i13)
             t_in = None
+            # A GUEST BUDGET, as every other wait here has. Without one a
+            # join that never reached a verdict spun this loop until the
+            # suite's CPU fence killed the row with nothing printed
+            # (czseqnone: 900 CPU s, no line of output).
+            c_end = c0 + 900 * os88marty.GUEST_HZ
             try:
                 while not done():
+                    if int(m.status()["cycles"]) > c_end:
+                        raise SystemExit(
+                            "czseq: the join reached no verdict in 900 "
+                            "guest seconds; toast %r, int 13h so far %r"
+                            % (ui.toast(), tally))
                     if m.wait_stop(limit=0.5) != "breakpoint":
                         continue
                     rg = m.regs()

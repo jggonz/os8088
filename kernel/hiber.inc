@@ -27,6 +27,16 @@
 ; not the one with a hard disk to hibernate to), and ships a one-entry stub
 ; module so that os88mod.py cuts the same four files out of every kernel.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine HBM_CSEGK CSEG
+ %define CSEG
+%endif
 
 HB_M_ASK    equ 0               ; the window offers Hibernate... / Cancel
 HB_M_BUSY   equ 1               ; the image is being written (or read)
@@ -457,7 +467,7 @@ hb_probe_x:
     call COLD_SEG:drvf_drv_vol_bank
     mov dl, al
     xor ax, ax                  ; the root
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+    CLU_HI0R ax                 ; ...and its high word (SPEC.md 19.12.3)
     call COLD_SEG:dkf_dsk_chdir_q
     jc .back
     mov si, hb_s_ptr
@@ -762,12 +772,9 @@ hb_ok_x:
     call kentc_di               ; AX too - a clobber, so the ladder may keep
     COLDCALL hb_pick_x          ; it - and kretfc_di is the far end (pass 16)
     mov bx, menu_s_hibernh      ; ...none: '(no disk)'. A `mov` writes no
-    jc .set                     ; flag, so the string can be chosen first
-%ifdef VID_EXT
-    mov bx, menu_s_hibervx      ; a VESA primary (SPEC.md 120.4): an image
-    cmp byte [vid_kind], VID_VESA   ; carrying [vid_kind] = 4 into a machine
-    je .set                     ; whose driver has not attached would arm
-%endif                          ; nothing and draw nothing - greyed, with why
+    jc .set                     ; flag, so the string can be chosen first.
+                                ; (A VESA primary greys nothing: the image
+                                ; carries it, SPEC.md 120.13)
 %ifdef KERN_MEGA
     test byte [cpu_feat], CPU_F_PM  ; protected mode: the image carries the
     jz .rm                      ; pool (hbm_xwrite), so a block the store has
@@ -1180,12 +1187,12 @@ hbm_stage:
     push si
     push di
     dec cx                      ; room for the NUL
+    cld
 .copy:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
     or al, al
     jz .done
-    inc si
     inc di
     loop .copy
     mov byte [di], 0
@@ -1615,7 +1622,7 @@ hbm_root:
     push dx
     mov dl, [hb_vol]
     xor ax, ax                  ; the root: both files live in it (87.3)
-    CLU_HI0
+    CLU_HI0R ax
     mov bp, dsk_chdir_x         ; ...through the one far entry (SPEC.md 2.6)
     call hbm_cb         
 %ifdef OS88_FAT32
@@ -1640,7 +1647,7 @@ hbm_root:
 ; -----------------------------------------------------------------------------
 %ifdef KERN_MEGA
 ; hbm_pses_x - ES = a window at the PHYSICAL paragraph CX: the kernel's
-; MEGA_SEL_XA re-aimed (mega_xdesc), since MC7.4 leaves no selector equal to
+; MEGA_SEL_XA re-aimed (mega_xdescf), since MC7.4 leaves no selector equal to
 ; a conventional paragraph. hbm_psum's, a line at a time - the hibernate's
 ; and the resume's sum, never a hot path. Every register but ES kept
 hbm_pses_x:
@@ -1946,31 +1953,6 @@ hbm_arm:
     pop ax
     ret
 
-; -----------------------------------------------------------------------------
-; hbm_perform - a posted request, spent with nothing held (SPEC.md 87.4/87.5)
-; in:  AL = UI_RBQ_HIBER / UI_RBQ_RESUME / UI_RBQ_ASK; UI task, no lock
-; out: nothing; returns only from a refusal, a discard, or the question
-;
-; [hb_sp] is this routine's entry SP - the word under it is the return into
-; modh_e_perform - and it is the frame hbm_wake comes back to after a
-; resume, and the one every exit below returns through.
-; -----------------------------------------------------------------------------
-hbm_perform:
-    ; STKBALANCE-OK: enters the resume stub by pushing HS_CODE:0 and `retf`
-    ; into it (SPEC.md 87.5) - a far jump spelled as a return, on purpose, so
-    ; the static walk sees a ret two words deep. Nothing returns here.
-    mov [hb_sp], sp
-    cld
-    cmp al, UI_RBQ_HIBER
-    je hbm_hib
-    cmp al, UI_RBQ_RESUME
-    je hbm_res
-    cmp al, UI_RBQ_DOSRUN
-    je hbm_dosrun
-    cmp al, HB_P_RESUME         ; ...and OSAPI_DRV_SUSPEND's two (SPEC.md
-    jae hbm_drvsusp             ; 51.11), carried by this entry so the module
-    jmp hbm_ask                 ; gains no eighth
-
 ; --- hbm_hib: write the image and stop (SPEC.md 87.4) ------------------------
 ; -----------------------------------------------------------------------------
 ; hbm_wrimg - THE IMAGE AND ITS POINTER, and nothing after them (87.4 steps 1-6)
@@ -2009,6 +1991,7 @@ hbm_wrimg:
     cmp word [ser_row], 0xffff
     je .serialclear
     mov si, hbm_s_serial
+.tnos:                          ; (a short hop to it - kern_mega size pass 3)
     jmp .nos                   ; unwind the same locks and suspended drivers
 .serialclear:
     call hbm_root               ; 3. the root of the disk the boot picked:
@@ -2023,7 +2006,7 @@ hbm_wrimg:
 %ifdef HMA_DRV
     call hbm_hsave              ; 3b. the HMA's pool, into a claim the image
     mov si, hbm_s_nomem         ;    carries - last, so nothing but the write
-    jc .nos                     ;    runs between the copy and the picture
+    jc .tnos                    ;    runs between the copy and the picture
 %endif
                                 ; 4. (SPEC.md 87.4) - [hb_sp] was banked at
                                 ;    the top, and where the restored kernel
@@ -2035,7 +2018,7 @@ hbm_wrimg:
     jz .rimg                    ; of 512-byte clusters is refused first -
     mov si, hbm_s_clus          ; hbm_xwconv puts chunk 0 right from 40h
     cmp byte [dsk_spc], 1       ; past its first CLUSTER, and 40h cannot
-    je .nos                     ; reach linear 200h. Then the list of what
+    je .tnos                    ; reach linear 200h. Then the list of what
     call hbm_xplan              ; is above 1MB, and whether a resume could
     jc .no                      ; place it, BEFORE the picture - which then
 .rimg:                          ; includes the masks and the wake address
@@ -2202,14 +2185,14 @@ hbm_tty:
     push ax
     push bx
     push si
+    cld
 .ch:
-    mov al, [cs:si]
+    cs lodsb
     or al, al
     jz .out
     mov ah, 0x0E
     mov bx, 0x0007
     int 0x10
-    inc si
     jmp short .ch
 .out:
     pop si
@@ -2261,7 +2244,7 @@ hbm_hsave:
     shr ax, cl                  ; AX = KB
     pop cx
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     mov bx, dx
     pop ax
@@ -2382,23 +2365,25 @@ hbm_hfree:
 ; nothing for it. It is MODULE data, so the whole feature is resident-free.
 hbm_sweep:
     mov word [si], 0
-    CSDO mov byte [CSEG hbm_swn], 0
+    CSDO_ON
+    mov byte [CSEG hbm_swn], 0
 %ifdef HBM_KEEPS
-    CSDO mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
+    mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
 %endif
+    CSDO_OFF
     xor cx, cx
 .row:
     mov al, cl
     call hbg_cgo                ; BX = the row
     dw drv_row_x
     cmp word [bx+DRVR_SEG], 0
-    je .next
+    je .tonext                  ; (.next through the jump below: short)
 %ifdef VID_EXT
     cmp bx, vesa_row            ; THE DISPLAY'S RENDERER STAYS (SPEC.md 120.4):
-    je .next                    ; a suspend that took it would leave every
-                                ; drawing body calling nothing. A hibernate
-                                ; never reaches here with it - hb_ok refuses
-                                ; while VID_VESA is the kind
+    je .tonext                  ; a suspend that took it would leave every
+                                ; drawing body calling nothing - and a
+                                ; hibernate's image and the DOS handoff's
+                                ; CARRY it, driver and all (SPEC.md 120.13)
 %endif
     mov al, [bx+DRVR_CLASS]
     cmp al, DRVC_DISK
@@ -2434,7 +2419,7 @@ hbm_sweep:
     shl ch, cl
     test [cs:hbm_spm], ch
     pop cx                      ; ...which does not touch the ZF `test` set
-    jz .next
+    jz .tonext
 .take:
 %ifdef HBM_KEEPS
     ; --- A DRIVER THAT SAYS IT CAN SLEEP STAYS (SPEC.md 51.2.5) -------------
@@ -2469,8 +2454,9 @@ hbm_sweep:
     mov ax, 1
     shl ax, cl
     CSDO or [CSEG hbm_kept], ax
-    jmp short .next
-.gone:
+.tonext:                        ; (the three skips above come through here:
+    jmp short .next             ; .next is past a short jump's reach from
+.gone:                          ; them - kern_mega size pass 3)
 %endif
     mov ax, 1
     shl ax, cl
@@ -2634,6 +2620,34 @@ hbm_drvsusp:
     ret
 
 ; -----------------------------------------------------------------------------
+; hbm_perform - a posted request, spent with nothing held (SPEC.md 87.4/87.5)
+; in:  AL = UI_RBQ_HIBER / UI_RBQ_RESUME / UI_RBQ_ASK; UI task, no lock
+; out: nothing; returns only from a refusal, a discard, or the question
+;
+; [hb_sp] is this routine's entry SP - the word under it is the return into
+; modh_e_perform - and it is the frame hbm_wake comes back to after a
+; resume, and the one every exit below returns through.
+; -----------------------------------------------------------------------------
+hbm_perform:
+    ; STKBALANCE-OK: enters the resume stub by pushing HS_CODE:0 and `retf`
+    ; into it (SPEC.md 87.5) - a far jump spelled as a return, on purpose, so
+    ; the static walk sees a ret two words deep. Nothing returns here.
+    mov [hb_sp], sp
+    cld
+    cmp al, UI_RBQ_HIBER
+    je hbm_hib
+    cmp al, UI_RBQ_RESUME
+    je hbm_res
+    cmp al, UI_RBQ_DOSRUN
+    je hbm_dosrun
+    cmp al, HB_P_RESUME         ; ...and OSAPI_DRV_SUSPEND's two (SPEC.md
+    jae hbm_drvsusp             ; 51.11), carried by this entry so the module
+                                ; gains no eighth - and HERE, above hbm_ask,
+                                ; so the question is a fall-through and the
+                                ; drivers' verbs a short jump back (kern_mega
+                                ; size pass 3, -6)
+
+; -----------------------------------------------------------------------------
 ; hbm_ask - the boot-time check (SPEC.md 87.5): validate the pointer, find
 ;           the image, and post UI_RBQ_RESUME in HB_M_RESUME - no question
 ; in:  [hb_vol] = the volume the probe found the pointer on; no lock
@@ -2642,7 +2656,7 @@ hbm_drvsusp:
 ; -----------------------------------------------------------------------------
 hbm_ask:
     call hbm_enter
-    jc .gone
+    jc .tgone
     call hbm_nptr
     push cs
     pop es
@@ -2653,6 +2667,7 @@ hbm_ask:
     jnc .rd
     cmp ax, FERR_BIG            ; A POINTER THIS KERNEL CAN NEVER READ (hiber-9):
     je .stale                   ; kern_mega's 28 bytes met by kern_big's 18
+.tgone:                         ; (a short hop to it - kern_mega size pass 3)
     jmp .gone                   ; buffer is the same refusal every boot, so it
                                 ; is forgotten; any other error (a transient
                                 ; read) leaves the pair for the next boot
@@ -2829,6 +2844,12 @@ hbm_ptrfix_set:
     mov ax, [mem_top]
     mov [cs:hbm_ptrfix + HBP_MEMTOP], ax
     mov al, [vid_kind]
+%ifdef VID_EXT
+    cmp al, VID_VESA            ; THE CARD UNDER THE DESKTOP (SPEC.md 120.13):
+    jne .vk                     ; a VBE card is a VGA to every question this
+    mov al, VID_VGA             ; head answers, and the boot that resumes the
+.vk:                            ; image compares at P1/P2 - before vx_boot_x,
+%endif                          ; when every VESA machine is still VID_VGA
     mov [cs:hbm_ptrfix + HBP_VID], al
 %ifdef ROM_ADOPT
     ; ...and WHERE `.cold` RUNS, in the pad byte the head always compared as
@@ -2892,7 +2913,7 @@ hbm_res:
     push bx
     call hbm_xcap               ; 2. sized for THIS volume, not the worst one
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb          ; DX = its segment
     pop ax
     jc .fail
@@ -2981,8 +3002,6 @@ hbm_res:
 ; It does not come back. The machine it hands over has no kernel in it.
 ; -----------------------------------------------------------------------------
 hbm_dosrun:
-    CSDO mov byte [CSEG hbm_dosheld], 0    ; stored, not assumed (a module that stays loaded keeps its bss): only hbm_wrimg
-                                    ; below may say the locks are held
     ; --- 1. the record, where the poster left it (SPEC.md 96.40) -----------
     ; It is copied into the MODULE's own data and every read of it carries a
     ; `cs:`, because DS here is KERNEL_SEG - the module runs with the kernel's
@@ -3007,6 +3026,15 @@ hbm_dosrun:
     mov cx, KDH_SIZE
     rep movsb
     pop ds
+    mov byte [es:hbm_dosheld], 0 ; stored, not assumed (a module that stays
+                                ; loaded keeps its bss): only hbm_wrimg below
+                                ; may say the locks are held. ES IS THIS
+                                ; IMAGE'S DATA from here to step 3c's end -
+                                ; nothing between reloads it, and hbm_geom
+                                ; keeps it - which is what step 3c stores
+                                ; the launch block through (kern_mega size
+                                ; pass 3: a CSDO a store is seven bytes and a
+                                ; far call there)
     cmp word [cs:hbm_dosrec + KDH_MAGIC], KDH_SIG & 0xFFFF
     jne .b1
     cmp word [cs:hbm_dosrec + KDH_MAGIC + 2], KDH_SIG >> 16
@@ -3073,10 +3101,14 @@ hbm_dosrun:
     ; its `.hard` arm ALONE, so a machine with a floppy in A: and a fixed disk
     ; on a driver banks nothing at all and every read of that disk over there
     ; is aimed with 9 sectors and 2 heads.
-    mov ax, [dsk_bootspt]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDSPT], ax
-    mov ax, [dsk_boothds]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDHDS], ax
+    mov si, dsk_bootspt
+    mov di, hbm_dosrec + KDH_LB + KDL_HDSPT
+    movsw                       ; KDL_HDSPT and KDL_HDHDS, dsk_bootspt and
+    movsw                       ; dsk_boothds in order - which leaves DI at
+                                ; KDL_VTAB, where the row walk below starts
+%if dsk_boothds - dsk_bootspt != 2 || hb_heads - hb_spt != 2 || KDL_HDHDS - KDL_HDSPT != 2 || KDL_VTAB - KDL_HDHDS != 2 || KDL_BOOTV - KDL_NVOL != 1
+  %error "the DOS handoff moves the geometry pairs as two words, KDL_NVOL/BOOTV as one, and walks on into KDL_VTAB"
+%endif
     ; --- AND WHETHER A RUN MAY CROSS A HEAD (SPEC.md 96.44.14) ------------
     ; The LOADER settled that with a canary over its own transfer and nothing
     ; over there can ask it again - kern_dos has no stage 2 and no canary - so
@@ -3090,14 +3122,13 @@ hbm_dosrun:
     je .nocyl
     inc ax
 .nocyl:
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_CYLRUN], al
+    mov [es:hbm_dosrec + KDH_LB + KDL_CYLRUN], al
     ; A ROW IS FOUR REGISTERS and every arm below only says which: AL the
     ; kind, AH the unit, DX:CX the partition base - stored by one tail. BX
     ; walks `dsk_vtab` and BP `dsk_vbase`, each at its own stride.
     xor si, si
     mov bx, dsk_vtab
     mov bp, dsk_vbase
-    mov di, hbm_dosrec + KDH_LB + KDL_VTAB
 .vrow:
     xor cx, cx
     xor dx, dx
@@ -3146,12 +3177,14 @@ hbm_dosrun:
     mov dx, [hb_base + 2]
     cmp word [cs:hbm_dosrec + KDH_LB + KDL_HDSPT], 0
     jne .vkind                  ; a booted-from fixed disk's own stands: there
-    push ax                     ; is ONE pair for the whole table, and the
-    mov ax, [hb_spt]            ; volume the machine booted from is the one it
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDSPT], ax    ; is most about
-    mov ax, [hb_heads]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDHDS], ax
-    pop ax
+    push si                     ; is ONE pair for the whole table, and the
+    push di                     ; volume the machine booted from is the one it
+    mov si, hb_spt              ; is most about
+    mov di, hbm_dosrec + KDH_LB + KDL_HDSPT
+    movsw                       ; hb_spt, hb_heads
+    movsw
+    pop di
+    pop si
     jmp short .vkind
 .vbios:
     mov ah, [bx+DV_UNIT]
@@ -3160,20 +3193,22 @@ hbm_dosrun:
 .vkind:
     mov al, DVK_BIOS
 .vput:
-    CSDO_ON
-    mov [CSEG di], ax           ; kind, unit
-    mov [CSEG di+2], cx         ; ...base
-    mov [CSEG di+4], dx
-    CSDO_OFF
+    stosw                       ; kind, unit
+    xchg ax, cx
+    stosw                       ; ...base (CX and DX are the next row's to
+    xchg ax, dx                 ; set: .vrow zeroes both)
+    stosw
+%if KDL_VROW != 6
+  %error "a launch block volume row is the three stosw above"
+%endif
     add bx, DV_SIZE
     add bp, 4
-    add di, KDL_VROW
     inc si
     cmp si, KDL_VMAX
     jb .vrow
-    CSDO mov byte [CSEG hbm_dosrec + KDH_LB + KDL_NVOL], KDL_VMAX
-    mov al, [dsk_bootvol]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_BOOTV], al
+    mov ah, [dsk_bootvol]       ; KDL_BOOTV...
+    mov al, KDL_VMAX            ; ...over KDL_NVOL, one word
+    mov [es:hbm_dosrec + KDH_LB + KDL_NVOL], ax
 
     ; --- 2. stand where DOS.O88 is, and find it -----------------------------
     call hbm_vbn                        ; hbm_enter's first half: bank where
@@ -3195,12 +3230,15 @@ hbm_dosrun:
     mov si, hbm_dosrec + KDH_NAME
     mov di, api_name
     mov cx, 13
+    push ds                     ; ES = the kernel's (nothing below reads ES
+    pop es                      ; as the image's: step 3c is done)
+    cld
 .nm:
-    mov al, [cs:si]             ; ...and BYTE BY BYTE, not `movsb`: a module's
-    mov [di], al                ; own data is CS-relative (SPEC.md 2.8.6) and
-    inc si                      ; a repeated string op with a segment override
-    inc di                      ; loses the prefix to an interrupt on an 8086
-    loop .nm
+    cs movsb                    ; ...and ONE BYTE A TURN, not `rep cs movsb`:
+    loop .nm                    ; a module's own data is CS-relative (SPEC.md
+                                ; 2.8.6) and a REPEATED string op with a
+                                ; segment override loses the prefix to an
+                                ; interrupt on an 8086
     mov si, api_name
     mov bp, dskw_stat_x         ; ...and BY NAME off the directory (SPEC.md
     call hbm_cb                 ; 18.4), not out of the global listing: one
@@ -3227,7 +3265,7 @@ hbm_dosrun:
     jc .b4
     call hbm_xcap               ; a claim big enough for the worst case
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     jc .b5
     mov [hb_xseg], dx
@@ -3333,10 +3371,12 @@ hbm_dosrun:
     jc .b7
     jmp .kbimg
 .parked:
-    CSDO mov byte [CSEG hbm_dosheld], 1
+    CSDO_ON
+    mov byte [CSEG hbm_dosheld], 1
+    mov byte [CSEG hbm_spm], 0  ; (hbm_vbn reads neither)
+    CSDO_OFF
     call hbm_vbn
     mov si, hb_drvmask
-    CSDO mov byte [CSEG hbm_spm], 0
     xor dx, dx
     xor di, di
     call hbm_sweep
@@ -3427,9 +3467,8 @@ hbm_dosrun:
     lea di, [bx+KDL_CLK]        ; two of them are clk_rtc and clk_dirty and
     mov cx, 10                  ; nothing over there can know them
 .hbclk:                         ; (kernel/clock.inc)
-    mov al, [si]
+    lodsb                       ; ovlchk: lods DS = the kernel (clk_sec)
     mov [cs:di], al
-    inc si
     inc di
     loop .hbclk
     ; --- ...AND THE TICK THOSE TEN BYTES WERE TRUE AT (SPEC.md 96.49.5) -----
@@ -4156,8 +4195,9 @@ hbm_xwconv:
 .fix:
     mov al, [dsk_spc]           ; AX = the volume's cluster in bytes
     xor ah, ah
-    mov cl, 9
-    shl ax, cl
+cpu 286                         ; (PM only, as every hbm_x*: x286.md)
+    shl ax, 9
+cpu 8086
     push ax
     dec ax                      ; linear 0's selector over that cluster: the
     call hbm_xlow               ; fixup runs each instruction through LOW0,
@@ -4211,16 +4251,14 @@ hbm_xlow:
 ;             is [mem_top] x 16 up to a whole HBX_CHUNK. Preserves every other
 ;             register
 hbm_xconv:
-    push cx
     mov ax, [mem_top]
     add ax, HBX_CHUNK / 16 - 1
     and ax, -(HBX_CHUNK / 16)
     mov dx, ax
-    mov cl, 4
-    shl ax, cl
-    mov cl, 12
-    shr dx, cl
-    pop cx
+cpu 286                         ; PM only: a real-mode boot refuses an image
+    shl ax, 4                   ; whose HBP_XFLG is set (hbm_xisz's one door)
+    shr dx, 12
+cpu 8086
     ret
 
 ; hbm_pses - ES = the PARK'S SCRATCH (MEGA_SEL_PSCR, megados.inc's MPS_*),
@@ -4252,19 +4290,19 @@ hbm_xplan:
     mov [mega_hbwk + 2], cs
     push es
     call hbm_pses               ; the list is the park's scratch's
-    mov di, MPS_REG             ; run 0: the GDT, the LDT and the IDT, which
-    mov ax, [mega_tbllin]       ; are one block, wherever mega_layoutf put it
-    mov [es:di+4], ax           ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
-    mov ax, [mega_tbllin + 2]   ; is not in it: a code selector,
-    mov [es:di+6], ax
+    cld
+    mov di, MPS_REG + 4         ; run 0: the GDT, the LDT and the IDT, which
+    mov si, mega_tbllin         ; are one block, wherever mega_layoutf put it
+    movsw                       ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
+    movsw                       ; is not in it: a code selector,
     mov ax, [mega_ldtend]       ; ...its bytes: the GDT with the LDT on it,
     add ax, MEGA_TBL_TAIL       ; the IDT (MC7's step 6) and the tail past it
-    mov [es:di+8], ax
-    mov word [es:di+10], 0
+    stosw                       ; (+8, and +10's high word 0)
+    mov word [es:di], 0
     add ax, 512
     mov [mega_hbxl], ax
     mov word [mega_hbxl + 2], 0
-    add di, MPK_CPYSZ           ; so KERNEL.SYS's bytes, as a boot makes them
+    add di, MPK_CPYSZ - 10      ; so KERNEL.SYS's bytes, as a boot makes them
     ; --- THE POOL'S BLOCKS, ONE RUN PER CONTIGUOUS SPAN (SPEC.md 51.2.5) ----
     ; Every block the pool has given out, the kernel's own among them (track
     ; 1's modules and caches: hbm_wake flushes the caches), the HMA's too
@@ -4287,21 +4325,20 @@ hbm_xplan:
     jz .skip                    ; a free entry
     mov bx, [si+MX_OFF]         ; BX = where it starts, KB from the pool
     push si
-    mov si, mx_tab              ; --- a HEAD? nothing ends where it starts --
-.hd:
-    mov cx, [si+MX_KB]
-    jcxz .hn
-    add cx, [si+MX_OFF]
-    cmp cx, bx
+    mov si, mx_tab_end - MX_BLKSZ ; --- a HEAD? nothing ends where it starts
+.hd:                            ; (both inner walks run DOWN to SI = 0,
+    mov cx, [si+MX_KB]          ; mx_tab less one entry: each asks whether
+    jcxz .hn                    ; a block exists, so the order is free.
+    add cx, [si+MX_OFF]         ; The outer walk keeps the table's order,
+    cmp cx, bx                  ; which is the image's)
     je .tail                    ; ...another block's run carries this one
 .hn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .hd
+    sub si, MX_BLKSZ
+    jnz .hd
 .grow:                          ; --- ...then every block that starts where
     mov dx, bx                  ; the run so far ends, until none does
     add dx, ax
-    mov si, mx_tab
+    mov si, mx_tab_end - MX_BLKSZ
 .gl:
     cmp word [si+MX_KB], 0
     je .gn
@@ -4310,26 +4347,25 @@ hbm_xplan:
     add ax, [si+MX_KB]
     jmp short .grow
 .gn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .gl
+    sub si, MX_BLKSZ
+    jnz .gl
     pop si
     pop ds
     mov dx, ax                  ; the run: AX KB from BX KB
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl
+cpu 286
+    shl ax, 10
+    shr dx, 6
+cpu 8086
     mov [es:di+8], ax
     mov [es:di+10], dx
     add [mega_hbxl], ax
     adc [mega_hbxl + 2], dx
     mov ax, bx
     mov dx, ax
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl
+cpu 286
+    shl ax, 10
+    shr dx, 6
+cpu 8086
     add dx, MEGA_XPOOL >> 16
     mov [es:di+4], ax
     mov [es:di+6], dx
@@ -4387,7 +4423,7 @@ hbm_xsum:
 hbm_xbounce:
     mov ax, HBX_KB
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     jc .out
     mov es, dx
@@ -4433,21 +4469,23 @@ hbm_xwrite:
     xor di, di                  ; --- the head, at the front of chunk 0 -------
     mov cx, 256
     rep stosw
-    mov word [es:0], 'HI'
-    mov word [es:2], 'BX'
-    mov cx, [mega_dncpy]
-    mov [es:4], cx
+    xor di, di                  ; its six words in order, from offset 0:
+    mov ax, 'HI'
+    stosw
+    mov ax, 'BX'
+    stosw
+    mov ax, [mega_dncpy]        ; the runs (and CX, the loop below)
+    stosw
+    xchg cx, ax
     mov ax, [xm_kb]             ; the pool the runs were cut from, which a
-    mov [es:6], ax              ; resume holds its own against
-    mov ax, [mega_hbxl]
-    mov [es:8], ax
-    mov ax, [mega_hbxl + 2]
-    mov [es:10], ax
-    push ds
+    stosw                       ; resume holds its own against
+    mov si, mega_hbxl           ; ...and the dword at 8
+    movsw
+    movsw
+    push ds                     ; DI = 12, the list's first row
     mov ax, MEGA_SEL_PSCR       ; (the list: the park's scratch's)
     mov ds, ax
     mov si, MPS_REG + 4
-    mov di, 12
 .hd:
     movsw                       ; to, then bytes
     movsw
@@ -4630,13 +4668,11 @@ hbm_xruns:
     jnz .kbno                   ; 3FFh is the last that shifts into a word
     cmp dx, 0x3FF
     ja .kbno
-    push cx
-    mov cl, 10
-    shr ax, cl
-    mov cl, 6
-    shl dx, cl
+cpu 286
+    shr ax, 10
+    shl dx, 6
+cpu 8086
     or ax, dx
-    pop cx
     clc
     ret
 .kbno:
@@ -4708,26 +4744,26 @@ hbm_xres:
     jc .bad1
     push bx
     call hbm_xconv
-    mov cl, 9                   ; the picture's sectors: DX:AX / 512, under
-    shr ax, cl                  ; 32MB on any machine kern_mega runs on
-    mov cl, 7
-    shl dx, cl
+cpu 286                         ; the picture's sectors: DX:AX / 512, under
+    shr ax, 9                   ; 32MB on any machine kern_mega runs on
+    shl dx, 7
+cpu 8086
     or ax, dx
     CSDO_ON
     mov [CSEG hbm_mrs0], ax     ; ...which is where the section's head is
     mov bx, [cs:hbm_ptrbuf + HBP_XLEN]
     mov dx, [cs:hbm_ptrbuf + HBP_XLEN + 2]
-    mov cl, 9
-    shr bx, cl
-    mov cl, 7
-    shl dx, cl
+cpu 286
+    shr bx, 9
+    shl dx, 7
+cpu 8086
     or bx, dx
     mov [CSEG hbm_mrsn], bx
+    mov word [CSEG hbm_xlim], HS_XMAX * HS_XSTRIDE ; (hbm_extat's, below)
     CSDO_OFF
     add bx, ax                  ; BX = the file's sectors
     pop ax                      ; AX = the first cluster
     jc .bad1
-    CSDO mov word [CSEG hbm_xlim], HS_XMAX * HS_XSTRIDE
     xor cx, cx
     call hbm_extat              ; [hb_nx] extents into [hb_xseg]
     jnc .walked
@@ -4767,28 +4803,28 @@ hbm_xres:
     mov ax, 0xFFFF              ; HS_TICK0: the clock above is current
     stosw
     stosw
-    mov ax, [mem_top]           ; --- the stub's cells -----------------------
-    mov cl, 5
-    shr ax, cl
-    mov [es:MR_C], ax           ; the picture it puts back: [mem_top]'s,
+    mov ax, [mem_top]           ; --- the stub's cells, IN ORDER (MR_C to
+cpu 286                         ; MR_SUM, asserted at the file's foot) ----
+    shr ax, 5
+cpu 8086
+    mov di, MR_C
+    stosw                       ; MR_C: the picture it puts back: [mem_top]'s,
     sub ax, 32                  ; never the chunks' rounding (the EBDA)
-    mov [es:MR_XLO], ax         ; ...and its own 16KB, the last of them
-    mov ax, [cs:hbm_mrs0]
-    mov [es:MR_S0], ax
-    mov ax, [cs:hbm_mrsn]
-    mov [es:MR_SN], ax
+    stosw                       ; MR_XLO: ...and its own 16KB, the last of them
+    mov si, hbm_mrs0
+    cs movsw                    ; MR_S0, MR_SN: hbm_mrs0, hbm_mrsn (one at a
+    cs movsw                    ; time: no `rep` with an override)
     mov ax, [mega_dncpy]
-    mov [es:MR_NRUN], ax
+    stosw                       ; MR_NRUN
     mov ax, 0xB800
     cmp byte [vid_kind], VID_HERC
     jne .fb
     mov ax, 0xB000
 .fb:
-    mov [es:MR_FBSEG], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM]
-    mov [es:MR_SUM], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM + 2]
-    mov [es:MR_SUM + 2], ax
+    stosw                       ; MR_FBSEG
+    mov si, hbm_ptrbuf + HBP_XSUM
+    cs movsw                    ; MR_SUM
+    cs movsw
     mov cx, [mega_dncpy]        ; --- the run list: {dd to, dd bytes} -------
     push ds
     push es                     ; (the stage, kept: hbm_stageseg reads DS)
@@ -4822,13 +4858,9 @@ hbm_xres:
     mov ax, [es:MR_FBSEG]
     mov [es:MR_MINI + mrt_fb - mrt], ax
     mov si, mega_gdtr           ; the image's tables are where this boot's
-    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0)
-    mov cx, 3
-    rep movsw
-    mov si, mega_idtr
-    mov di, MR_MINI + mrt_idtr - mrt
-    mov cx, 3
-    rep movsw
+    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0): the GDTR
+    mov cx, 6                   ; and then the IDTR, adjacent at both ends
+    rep movsw                   ; (asserted at the file's foot)
     call MEGA_SEL_CODE:mega_hbgor   ; ...and does not come back
 .bad:
     mov si, hbm_s_lost
@@ -4861,6 +4893,106 @@ hbm_xres:
 ;      [sch_lock] up - all of it as the write left it
 ; out: does not return: it RETURNS THROUGH THE FRAME, into modh_e_perform
 ; -----------------------------------------------------------------------------
+;---------------------------------------------------------------------------
+; hbm_vxchk - step 4v of the wake (SPEC.md 120.13): did the card take the
+;             VESA desktop's mode back?
+; in:  vid_setmode has just run; gfx lock held. out: nothing. Clobbers
+;      everything but SP, BP and DS - step 4a reloads what it reads
+;
+; The image carries the VESA desktop whole - driver, vx_ep, row 4 - and the
+; one thing that is the MACHINE's is the card's mode, which VX_SETMODE has
+; just asked for with the number the attach chose. That is right on the
+; machine that wrote the image; on one without that card or mode the 4F02h
+; did nothing and every hooked body would draw into a text screen. So the
+; driver is asked which mode it runs (VXV_INFO twice: the running record,
+; then its VBE number) and the BIOS which mode the card IS in (4F03h);
+; 004Fh and the same number in bits 0-13 is success. Anything else is
+; hbm_vxoff. On kern_mega both int 10h's are reflected and nothing is
+; re-armed: VXV_PM's selectors are the image's own LDT and GDT
+;---------------------------------------------------------------------------
+%ifdef VID_EXT
+HB_VXROW equ (vesa_row - drv_tab) / DRVR_SIZE
+%endif
+%ifdef KERN_BIG
+hbm_vxchk:
+    cmp byte [vid_ndisp], 1     ; DISPLAY 1, WHATEVER ITS KIND (SPEC.md
+    jbe .one                    ; 120.22.5): step 4 set the PRIMARY's mode and
+    mov ah, [vid_kind]          ; nothing else, so the other card is the
+    mov al, [vid_ctx + VID_CTX_SZ + VID_CTX_KIND]   ; boot's - in text, in
+    push ax                     ; mode 12h, or dark. EXTD.DRV is the image's
+    EXTCALL EXT_EXTEND          ; (Extend mounts it), so its Extend arm runs
+    pop ax                      ; again: display 1's own mode set (a
+%ifdef VID_EXT                  ; Hercules' CRTC, a VGA's 12h, a VESA's 4F02h
+    jc hbm_vxoff                ; through the driver), 40:10 back to the
+    cmp al, VID_VESA            ; primary's kind, and the same place. It was
+    je .ask                     ; run for a packed display 1 alone, and a
+%endif                          ; mono one came back BLACK (qa-ext D2). A
+.one:                           ; packed display 1 is then asked the question
+%ifdef VID_EXT                  ; below; a planar or mono one has no mode
+    cmp byte [vid_kind], VID_VESA   ; for the card to refuse
+    jne .ret
+.ask:
+    mov cl, 0xFF                ; the card: CH = the running record's index
+    call .info
+    jc hbm_vxoff
+    mov cl, ch                  ; ...and that record: DI = its VBE number
+    call .info
+    jc hbm_vxoff
+    push bp
+    mov ax, 0x4F03              ; the mode the card is in, BX
+    int 0x10
+    pop bp
+    cmp ax, 0x004F
+    jne hbm_vxoff
+    xor bx, di
+    and bx, 0x3FFF              ; bits 0-13, the mode; 14/15: the LFB and
+                                ; no-clear flags
+    jnz hbm_vxoff
+%endif
+.ret:
+    ret
+%ifdef VID_EXT
+.info:                          ; VXV_INFO record CL (BX re-established each
+    mov bx, vesa_row            ; time: the driver's to keep) - size pass vsp1
+    mov al, VXV_INFO
+    HBGC drv_call_ent
+    ret
+%endif
+%endif                          ; KERN_BIG
+
+%ifdef VID_EXT
+; hbm_vxoff - LEAVE FOR THE VGA (SPEC.md 120.13): CTRL.DRV's vid_switch, the
+;             whole of 39.11.2's ladder (refit included), then the driver
+;             detached and released with DRVE_HW - vx_boot_x's refusal. The
+;             settings file is not touched
+hbm_vxoff:
+    push bp
+    mov al, MOD_CTRL
+    call hbg_cgo
+    dw mod_need
+    jc .out                     ; no panel: nothing else here can do it
+    mov al, [vid_kind]
+    sub al, VID_VESA            ; a VESA primary: AL = 0, VID_VGA...
+%if VID_VGA != 0
+  %error "hbm_vxoff reads VID_VGA as vid_kind - VID_VESA"
+%endif
+    je .sw
+    mov al, 0FFh                ; display 1's (SPEC.md 120.22): SINGLE, on the
+.sw:                            ; Hercules - a card that took no VBE mode is
+                                ; not trusted with mode 12h either, and the
+                                ; settings file keeps Extend for the next boot
+    call far [CPFP + CPE_VIDSW*4]   ; vid_switch itself, ending in its retf
+    mov al, HB_VXROW            ; DRVV_DETACH (vx_ep to vx_null, VID_A_VESA
+    call hbg_cgo                ; out) and the image freed
+    dw drv_unload_x
+    mov byte [vesa_row + DRVR_ERR], DRVE_HW ; 'No hardware found'
+    call hbg_cgo                ; ...and CTRL.DRV back, unless the image
+    dw cp_unpin                 ; carried an open panel
+.out:
+    pop bp
+    ret
+%endif
+
 hbm_wake:
     mov ax, LOW_SEG             ; 0. every task stack is in LOW_SEG (SPEC.md
     mov ss, ax                  ;    2.1) and [hb_sp] is the frame
@@ -4965,9 +5097,8 @@ hbm_wake:
     mov di, clk_sec
     mov cx, 10
 .clk:
-    mov al, [es:si]
+    es lodsb                    ; (one byte a turn: no `rep` under an override)
     mov [di], al
-    inc si
     inc di
     loop .clk
     mov ax, [ticks]
@@ -5276,6 +5407,32 @@ hbm_wake:
     and al, 0xFF & ~MOU_P2KIRQ  ; desktop never runs with its keyboard masked
     out 0x21, al
     popf
+%ifndef KERN_MEGA
+    ; --- ...AND THE 8086 PS/2'S MOUSE, THROUGH ITS ROM (SPEC.md 9.9.10). The
+    ; image's [mou_p2bio] is from before step 6's mouse_unhook, whose C200 BH=0
+    ; stopped it, and a DOS program may have named a handler of its own since:
+    ; so the ROM is told again, the whole of mou_p2bi's sequence (`.ovl`, gone
+    ; by now). A refusal leaves the keyboard mouse's road, as at boot
+    cmp byte [mou_p2bio], 1
+    jne .nobio
+    mov ax, 0xC205
+    mov bh, 3
+    int 0x15
+    jc .biofail
+    mov ax, KERNEL_SEG
+    mov es, ax
+    mov bx, mou_p2_cb
+    mov ax, 0xC207
+    int 0x15
+    jc .biofail
+    mov ax, 0xC200
+    mov bh, 1
+    int 0x15
+    jnc .nobio
+.biofail:
+    mov byte [mou_p2bio], 2
+.nobio:
+%endif
     cmp byte [mou_p2], 0
     je .nop2
     ; **IRQ12 MASKED AT THE SLAVE FOR THE WHOLE RE-ARM** (KERN-MEGA-PLAN
@@ -5423,6 +5580,10 @@ hbm_wake:
     ;    any disk work, so the progress widget has a graphics mode to draw in
     mov bp, vid_setmode
     call hbm_kd                
+%ifdef KERN_BIG
+    call hbm_vxchk              ; 4v. ...display 1's mode too, and a VESA
+%endif                          ;     card ASKED whether it took the mode
+                                ;     (120.13, 120.22.5)
 %ifndef BAKED_FONT
     ; 4a. ...AND THE GLYPH TABLE, which the image names BY ADDRESS (SPEC.md
     ;     6.0.1). The renderers read [font_seg]:[font_base] in a ROM, and the
@@ -6166,3 +6327,13 @@ hbm_hseg:       resw 1          ; the HMA pool's copy (hbm_hsave), 0 = none:
 
 section .text                   ; every module ends where the next include
                                 ; expects to begin (SPEC.md 1)
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG HBM_CSEGK        ; override)
+%endif
+%ifdef KERN_MEGA                ; the streaming resume's staging writes the
+                                ; stage's cells as one run of stosw/movsw, and
+                                ; the two descriptor-table registers as one
+%if MR_XLO - MR_C != 2 || MR_S0 - MR_C != 4 || MR_SN - MR_C != 6 || MR_NRUN - MR_C != 8 || MR_FBSEG - MR_C != 10 || MR_SUM - MR_C != 12 || hbm_mrsn - hbm_mrs0 != 2 || mega_idtr - mega_gdtr != 6 || mrt_idtr - mrt_gdtr != 6
+  %error "the resume stage's cells MR_C to MR_SUM are written in order, and GDTR and IDTR copied as six words"
+%endif
+%endif

@@ -175,6 +175,12 @@ def main(argv):
         wa = dispcp.win_list(m, S)[-1]
         dispcp.open_drive(m, mo, S, os88marty.settle, "B", card=pri["idx"])
         wb = [s for s in dispcp.win_list(m, S) if s != wa][-1]
+        # ...each at its own size: a CGA primary opens a Disk window ZOOMED
+        # across the band (SPEC.md 11.95), and B at 640 wide leaves no title
+        # bar of A to grab clear of it - A's grab below lands on the seam
+        # side of B and A never moves
+        for s_ in (wa, wb):
+            dispcp.unzoom(m, mo, S, s_, card=pri["idx"], span=seam)
 
         # B to the far left, A across the seam and low enough to reach the
         # primary's dock ROWS - which is what a tall window on a taller

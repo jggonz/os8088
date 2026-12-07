@@ -249,7 +249,11 @@ def main(argv):
         got = m.read(os88sym.wfield(10, "W_ZOOMR"), 4)
         gw = int.from_bytes(got[0:2], "little")
         gh = int.from_bytes(got[2:4], "little")
-        want = (during[keep][2] - 2, during[keep][3] - TITLE_H - 1)
+        # the frame's title inset is the window's OWN [W_TITLEH]: a Disk
+        # window declares SPEC.md 11.95's live inset, which is 16 on CGA, so
+        # the pinned 18 made the right answer read two rows short
+        th = next(o.title_h for o in os88geom.windows(m, S) if o.i == keep)
+        want = (during[keep][2] - 2, during[keep][3] - th - 1)
         say("handler was called with content %dx%d (the window is %dx%d)"
             % (gw, gh, want[0], want[1]))
         if (gw, gh) == (0, 0):

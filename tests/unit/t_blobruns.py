@@ -321,19 +321,28 @@ def stage2_calls(start, spt, heads, nsec_blob, k, tail=0):
 # The dictionary's sector is 360KB's and 720KB's slack now: the tail ends at
 # LBA 178, one short of the cylinder (`--tail 2` is their eleventh call);
 # 1.2MB has 16 spare, 1.44MB 18, the small disks 9.
+#
+# **SPEC.md 39.35 (VID_MCGA, 2026-12-03) SPENT IT AGAIN ON 360KB AND 720KB.**
+# The MCGA's mode 11h desktop is +148 bytes of kern_big (the 1bpp arms of the
+# depth tests, the mode set and its clear, fsx_kcard, the About line), +96
+# packed: KERNEL.SYS 84,960 -> 85,056, one sector more, and that sector is the
+# next cylinder's on the two 9-sector disks - 10 -> 11 calls, ONE int 13h
+# after the bar, PREDICTED ~200-400 ms on an 8088. 1.2MB, 1.44MB and both
+# small disks unchanged. The owner's to take or to send back for a golf; 64
+# packed bytes is the distance.
 STAGE2 = {
-    "os8088-360.img": 10,   # head 5 at LBA 21..25, the tail 26..178: 1 free
-    "os8088-720.img": 10,   # (the 360KB disk's shape)
+    "os8088-360.img": 11,   # head 5 at LBA 21..25, the tail 26..179: 0 free
+    "os8088-720.img": 11,   # (the 360KB disk's shape)
     "os8088-120.img": 7,    # 9 at blob 13 / head 9 (BR-1's track-bound head)
     "os8088.img": 6,        # 8 at blob 13 / head 9; 7 until the bounce
     "small360.img": 7,      # kern_small, 98 sectors packed, after its OWN
     "small720.img": 7,      # 7-sector blob; 8 at blob 11
-    "debug-sound-360.img": 10,  # each its system disk's
-    "debug-sound-720.img": 10,
+    "debug-sound-360.img": 11,  # each its system disk's
+    "debug-sound-720.img": 11,
     "debug-sound-120.img": 7,
     "debug-sound.img": 6,
-    "debug-input-360.img": 10,
-    "debug-input-720.img": 10,
+    "debug-input-360.img": 11,
+    "debug-input-720.img": 11,
     "debug-input-120.img": 7,
     "debug-input.img": 6,
 }

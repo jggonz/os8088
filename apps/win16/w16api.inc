@@ -59,12 +59,9 @@ w16_modnames:                   ; pascal strings, then 0
 ; slots of w16_bind. A row's handler is an offset in the image or in the
 ; library part, and W16LIB is what tells the two apart (w16_exports, emitted
 ; at the end of win16.asm, after every handler is defined).
-W16X_MOD  equ 0
-W16X_ORD  equ 1
-W16X_ARGB equ 3
-W16X_PART equ 4
-W16X_PROC equ 5
-W16X_SIZE equ 7
+; A row is an index into seven byte columns - w16x_mod, w16x_ordl/w16x_ordh
+; (the ordinal), w16x_argb, w16x_part - and a word column, w16x_proc (the handler) -
+; laid out where w16_exports is emitted.
 
 %assign W16NX 0
 %macro W16EXPORT 4              ; module, ordinal, argument bytes, handler

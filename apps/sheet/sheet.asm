@@ -2815,6 +2815,11 @@ sh_entry:
     call OSAPI_WM_MINSIZE             ; strips do not fit each other
     pop dx
     pop cx
+    OS88_PREFER_GROW sh_pref, 1000, 720   ; VESA only (SPEC.md 120.18); the
+    push si                           ; other kinds are (0, 0): the template
+    mov si, sh_pref                   ; stands, as it always did
+    call OSAPI_WM_PREFER
+    pop si
     mov [sh_ownwin], bx               ; stage 2.0: os88ui_ask needs our own
                                        ; window ptr, and it's asked for from
                                        ; the macro engine, which has no window
@@ -55528,6 +55533,7 @@ sh_strcpy_to_di:
 ; =============================================================================
 ; Window template, menu, strings
 ; =============================================================================
+    OS88_PREFER sh_pref, 0, 0,  0, 0,  0, 0
 sh_tpl:
     dw 60, 40, 560, 380
     dw sh_ttlbuf, sh_cls

@@ -15,7 +15,7 @@ Double-click it to start. The window fills most of the screen. You can resize
 it, down to a small size where the layout gets compact, and **F6** shows it
 full screen.
 
-It needs about 164KB of free memory. It works on a CGA, EGA, VGA, VESA or
+It needs about 164KB of free memory. It works on a CGA, EGA, MCGA, VGA, VESA or
 Hercules screen. The PC speaker plays the music and the effects. With an AdLib
 or a Sound Blaster and the sound driver loaded, the music gets three FM voices
 as well; the Control Panel's Sound page chooses where sound goes.

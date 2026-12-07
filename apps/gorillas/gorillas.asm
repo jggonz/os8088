@@ -441,7 +441,10 @@ gr_layout:
     mov [gr_kind], dl
     mov byte [gr_depth], 4
     cmp dl, VID_HERC
-    jne .surf
+    je .mono
+    cmp dl, VID_MCGA                ; an MCGA's desktop is mode 11h, 1bpp
+    jne .surf                       ; (SPEC.md 39.35) - and a same-mode
+.mono:                              ; bracket draws in the desktop's mode
     mov byte [gr_depth], 1
 .surf:
     call OSAPI_FSX_SURF
@@ -462,8 +465,11 @@ gr_layout:
     cmp word [gr_height], 256
     jb .center
     mov word [gr_sy], 2
+    cmp byte [gr_kind], VID_MCGA    ; 480 rows like the VGA's (SPEC.md
+    je .tall                        ; 39.35); the height test below decides
     cmp byte [gr_kind], VID_VGA
     jne .center
+.tall:
     cmp word [gr_height], 384
     jb .center
     mov word [gr_sy], 3

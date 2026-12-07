@@ -415,20 +415,28 @@ MOU_PSTK    equ 128             ; 2.4x the 54 the chain measures on the deepest
                                 ; against an unknown
 
 mou_lowss   dw LOW_SEG          ; `mov ss` takes memory and no register
+%macro MOUPRIV_BANKM 0           ; kern_mega's half of ENTER under the data
+    mov [mou_psave], sp         ; alias: the SP banked is the one from BEFORE
+    add word [mou_psave], 2     ; its `push ds`, which is what LEAVE must
+    mov [mou_pss], ss           ; restore. `add` writes FLAGS, and at an ISR's
+%endmacro                       ; first instructions nobody's FLAGS are live
+%macro MOUPRIV_SWAP 0           ; ...and SS:SP become LOW_SEG:mou_pstack
+    mov ss, [cs:mou_lowss]
+    mov sp, mou_pstack + MOU_PSTK
+%endmacro
 %macro MOUPRIV_ENTER 0
  %ifdef KERN_MEGA                ; kern_mega: code is read-only, so through the
-    push ds                     ; data alias - and the SP banked is the one
-    mov ds, [cs:k_dsel]         ; from BEFORE this push, which is what LEAVE
-    mov [mou_psave], sp         ; must restore. `add` writes FLAGS, and at an
-    add word [mou_psave], 2     ; ISR's first instructions nobody's FLAGS are
-    mov [mou_pss], ss           ; live: the interrupted code's are on the stack
+    push ds                     ; data alias (mou_isr and mou_isr3 split
+    mov ds, [cs:k_dsel]         ; this: they stamp through the alias first
+    MOUPRIV_BANKM               ; and enter at MOUPRIV_BANKM - size pass vsp1)
     pop ds
+    MOUPRIV_SWAP
  %else
     mov [cs:mou_psave], sp      ; the interrupted SS:SP, banked with no
     mov [cs:mou_pss], ss        ; register (SPEC.md 9.10.1)...
- %endif
     mov ss, [cs:mou_lowss]      ; ...and SS:SP become LOW_SEG:mou_pstack,
     mov sp, mou_pstack + MOU_PSTK   ; whatever SS was. It is LOW_SEG for every
+ %endif
 %endmacro                       ; os8088 context (SPEC.md 1/2.1) - but not
                                 ; inside a ROM service that switched stacks,
                                 ; and the kernel calls two with IF=1: int 13h
@@ -449,6 +457,10 @@ mou_lowss   dw LOW_SEG          ; `mov ss` takes memory and no register
 %endmacro
 %else
 %macro MOUPRIV_ENTER 0
+%endmacro
+%macro MOUPRIV_BANKM 0
+%endmacro
+%macro MOUPRIV_SWAP 0
 %endmacro
 %macro MOUPRIV_LEAVE 0
 %endmacro
@@ -1960,6 +1972,64 @@ mou_p2drain:
     pop ax
     ret
 
+%ifndef KERN_MEGA
+; -----------------------------------------------------------------------------
+; mou_p2bi - the IBM PS/2 Model 25 and Model 30 (8086): the pointing device
+;            through the machine's own BIOS (SPEC.md 9.9.10)
+;
+; These are the 8086 machines with a PS/2 mouse socket, and they have NO 8042:
+; the keyboard and the mouse are two serial interfaces in the system board's
+; gate array (data at 67h/68h), BOTH ON IRQ1, which the ROM's int 09h demuxes
+; and hands a pointing-device packet to the handler `int 15h C207` names. Port
+; 64h is not there at all, so 9.9.1's probe cannot be the road and the tier
+; gate stays. The model byte FAh at F000:FFFE is the fact this asks: those
+; two machines and nothing else, so a clone XT's ROM is never handed C2xx.
+;
+; ins:  none. DS = KERNEL_SEG, IF = 1 (the ROM's C2xx calls wait on IRQ1)
+; outs: none (all registers preserved). [mou_p2bio] = 1 if the mouse is live,
+;       else 0 (not this machine), 80h (POST found no pointing device) or
+;       81h-83h (the call that failed, its AH in [mou_p2bah])
+; -----------------------------------------------------------------------------
+mou_p2bi:
+    push ax
+    push bx
+    push es
+    mov ax, 0xF000
+    mov es, ax
+    cmp byte [es:0xFFFE], 0xFA  ; the Model 25 or 30 (8086), by its ROM
+    jne .out
+    mov byte [mou_p2bio], 0x80
+    int 0x11                    ; ...and did ITS POST find a pointing device?
+    test al, 0x04               ; Bit 2. Without it C205 costs the ROM's own
+    jz .out                     ; timeout on every mouseless boot
+    mov byte [mou_p2bio], 0x81
+    mov ax, 0xC205              ; initialise: three-byte packets, which
+    mov bh, 3                   ; resets the device as well
+    int 0x15
+    jc .fail
+    inc byte [mou_p2bio]        ; 82h
+    mov ax, KERNEL_SEG
+    mov es, ax
+    mov bx, mou_p2_cb           ; ES:BX = the handler the ROM far-calls
+    mov ax, 0xC207
+    int 0x15
+    jc .fail
+    inc byte [mou_p2bio]        ; 83h
+    mov ax, 0xC200              ; enable
+    mov bh, 1
+    int 0x15
+    jc .fail
+    mov byte [mou_p2bio], 1     ; live
+    jmp short .out
+.fail:
+    mov [mou_p2bah], ah
+.out:
+    pop es
+    pop bx
+    pop ax
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; mou_p2_init - probe the auxiliary port and, if a mouse answers, commit to it
 ;
@@ -1974,9 +2044,12 @@ mou_p2drain:
 ; -----------------------------------------------------------------------------
 mou_p2_init:
     cmp byte [cpu_tier], CPU_8086
+%ifdef KERN_MEGA
     je .none                    ; an XT has no 8042 - and this is the whole of
-                                ; what it costs there (SPEC.md 9.9.2). NOTHING
-                                ; below has run, so nothing has been written
+%else                           ; what it costs there (SPEC.md 9.9.2). NOTHING
+    je mou_p2bi                 ; below has run, so nothing has been written.
+%endif                          ; An 8086 PS/2 has none either, and its own
+                                ; ROM's road (9.9.10) is the one it gets
     push ax
     push bx
     push si
@@ -2342,6 +2415,10 @@ section .text                   ; ...and back: mou_p2_off is mou_lockon's and
 ; outs: none (all registers preserved)
 ; -----------------------------------------------------------------------------
 mou_p2_off:
+%ifndef KERN_MEGA
+    cmp byte [mou_p2bio], 1     ; the 8086 PS/2's mouse (SPEC.md 9.9.10): its
+    je .bios                    ; ROM's own disable, and NOTHING at 64h
+%endif
     cmp byte [mou_p2], 0
     je .out
     push ax
@@ -2358,6 +2435,66 @@ mou_p2_off:
     pop ax
 .out:
     ret
+%ifndef KERN_MEGA
+.bios:                          ; C200 BH=0: the device stops reporting, so the
+    push ax                     ; ROM never calls mou_p2_cb again - which is
+    push bx                     ; what a DOS program or the next boot must be
+    mov byte [mou_p2bio], 2     ; able to rely on: the handler is KERNEL_SEG's
+    mov ax, 0xC200
+    mov bh, 0
+    int 0x15
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; mou_p2_cb - the 8086 PS/2's packet, from its ROM (SPEC.md 9.9.10)
+;
+; FAR-called by the ROM's int 09h with four words pushed in this order: the
+; status (byte 0 of the packet), X, Y and 0. The handler returns with a plain
+; retf and the caller pops them. The packet is complete, so it goes straight to
+; mou_p2_byte's last phase - the one decoder, the one mou_apply - with bytes 0
+; and 1 staged as if they had arrived.
+; -----------------------------------------------------------------------------
+mou_p2_cb:
+    push bp
+    mov bp, sp                  ; [bp+6] 0, [bp+8] Y, [bp+10] X, [bp+12] status
+    pushf                       ; - all on SS, which is the ROM's caller's
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    push es
+    cli                         ; mou_apply's ISR contract: IF = 0 throughout,
+    KDS                         ; and a ROM may have called this with it set
+    cld
+    mov al, [bp+12]
+    mov [mou_p2b0], al
+%ifdef MOU_DIAG
+    mov [mou_p2lb0], al         ; MOUDIAG's b0 column, as the byte path sets it
+%endif
+    mov al, [bp+10]
+    mov [mou_p2b1], al
+    mov byte [mou_p2ph], 2
+    mov al, [bp+8]              ; AL = Y, the last byte
+    MOUPRIV_ENTER               ; the same private stack as both mouse ISRs,
+    call mou_p2_byte            ; and for their reason: this runs on whatever
+    MOUPRIV_LEAVE               ; stack IRQ1 interrupted, below the ROM's frame
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    popf
+    pop bp
+    retf
+%endif
 
 
 %if %isdef(KERN_MEGA) || %isdef(KERN_SMALL)
@@ -2560,7 +2697,7 @@ mou_p2_byte:
 ; could not have been launched. ScrollLock is one escape hatch: while it is on
 ; nothing here intercepts anything, so Arkanoid can be played and Note Pad's
 ; caret moved on a machine with no mouse. It is READ, not watched for - see
-; kbm_shf - and it is the ONLY one, which SPEC.md 9.6.2 records the reason
+; KB_FLAG (below) - and it is the ONLY one, which SPEC.md 9.6.2 records the reason
 ; for: the way back to typing can never be a key you would want to type, and a
 ; '.' latch lasted a day for exactly that reason. ScrollLock costs no
 ; keystroke at all, and on a keyboard with the lamp it shows its own state.
@@ -2580,7 +2717,7 @@ mou_p2_byte:
 ; table and 388 bytes of code - is `.boot3m` below, out of the static
 ; footprint on EVERY kernel, and a heap granule for the session on the one
 ; machine that needs it (SPEC.md 9.6.7, 2.8.8 for the figures). What stays is
-; kbm_shf, mou_clamp, kbm_isr/kbm_i15, the modal polls, mou_evfill and the
+; the KB_FLAG read, mou_clamp, kbm_isr/kbm_i15, the modal polls, mou_evfill and the
 ; state.
 ; =============================================================================
 KBM_MIN     equ 3               ; px a press moves when the keys are tapped...
@@ -2598,10 +2735,10 @@ KBM_GAP     equ 3               ; ticks: presses closer than this are a HOLD.
 ; below kbm_post's old place (SPEC.md 9.6.7, 2.8.8): adopted into a heap claim
 ; at the boot's end when no pointer has spoken, dropped when one first does, and
 ; never resident on a machine with a mouse. What stays in `.text` is what every
-; machine runs: kbm_shf (kbm_isr's keypad-5 test), mou_clamp, kbm_isr and
+; machine runs: the KB_FLAG read (kbm_isr's keypad-5 test), mou_clamp, kbm_isr and
 ; kbm_i15, the modal polls and the state.
 
-; kbm_shf - AL = KB_FLAG, the BIOS's shift state (0040:0017)
+; KB_FLAG - the BIOS's shift state (0040:0017)
 ;
 ; ScrollLock (bit 4) is read as a LEVEL out of the BIOS data area and not
 ; watched for as a keystroke, because it is not one: ScrollLock is a shift
@@ -2612,24 +2749,20 @@ KBM_GAP     equ 3               ; ticks: presses closer than this are a HOLD.
 ; says which mode it is in. NumLock (bit 5) is kbm_isr's half of the same
 ; byte.
 ;
-; ONE READER FOR THREE SITES (kernel size pass 10: 11 bytes): kbm_key's
-; ScrollLock test, kbm_ui's ScrollLock level and kbm_isr's keypad-5 test each
-; banked a segment register to reach this byte. kbm_ui takes the bit itself
-; as its level (0 or 10h - [kbm_slast] is only ever compared with it).
-; out: AL = KB_FLAG; AH = 0 (kern_mega: AH is kept - none of the three reads
-;      it); every other register preserved, flags clobbered
-kbm_shf:
-    push ds
+; ONE READER PER HALF: the pointer half's two readers (kbm_key's ScrollLock
+; test, kbm_ui's level) share `.boot3m`'s kbmi_shf; the resident half has ONE
+; reader, KBM_SCAN's keypad-5 test, so the read is written in there rather
+; than called (vsp1 r2-big: -4, and a call/ret off IRQ1) - but on kern_mega,
+; where the selector load makes it 3 bytes longer and kbm_isr's own branches
+; past it then relax, it stays the routine below.
 %ifdef KERN_MEGA
-    MEGA_SEG0 ds                  ; segment 0 is the NULL selector (AH is
-%else                           ; then the caller's: no caller reads it)
-    xor ax, ax                  ; segment 0, LINEAR offset: 0040:0017 is
-    mov ds, ax                  ; 0000:0417 (a byte shorter than mov ax, 40h).
-%endif
-    mov al, [0x417]             ; NOT 0x17 with segment 0: that reads the
-    pop ds                      ; middle of the vector table
+kbm_shf:                        ; out: AL = KB_FLAG; AH kept; flags clobbered
+    push ds
+    MEGA_SEG0 ds                ; segment 0 is the NULL selector
+    mov al, [0x417]
+    pop ds
     ret
-
+%endif
 
 ; -----------------------------------------------------------------------------
 ; mou_clamp - the nearest legal pointer position (SPEC.md 39.15.4)
@@ -2814,10 +2947,16 @@ KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
     jne %1                      ; a real mouse has spoken: never intercept
     cmp al, KBM_5SCAN
     jne %1
-    call kbm_shf                ; the BIOS data area's KB_FLAG (AX is the
-                                ; caller's: it is banked at the gate and the
-                                ; chain reloads it). 4 bytes deep against
-                                ; kbd_track's 10 above, so no deeper
+%ifdef KERN_MEGA
+    call kbm_shf                ; (kern_mega: written in, kbm_isr's own
+                                ; branches past it relax, +3 - so it stays)
+%else
+    push ds                     ; the BIOS data area's KB_FLAG (AX is the
+    xor ax, ax                  ; caller's: it is banked at the gate and the
+    mov ds, ax                  ; chain reloads it). Segment 0, LINEAR offset:
+    mov al, [0x417]             ; 0040:0017 is 0000:0417 - NOT 0x17 with
+    pop ds                      ; segment 0: that reads the vector table
+%endif
     test al, 0x30               ; KB_FLAG: NumLock (20h) - int 16h will deliver
     jnz %1                      ; it and kbm_key claims it - or ScrollLock
                                 ; (10h), the hatch
@@ -2872,19 +3011,8 @@ kbm_isr:
     call kbg_pre                ; KBDDIAG=1 (SPEC.md 9.8.1): the 8042's status
 %endif                          ; and the BIOS buffer, before anything reads
 %ifdef KERN_MEGA
-    ; ONLY A KEYBOARD BYTE THAT IS THERE (KERN-MEGA-PLAN 14.62.1). mega_k09,
-    ; this kernel's ROM half, reads port 60h unconditionally, and an IRQ1
-    ; whose byte a POLL already took reads the data register's STALE byte.
-    ; The DOS handoff polls with IRQ1 open at the PIC (mega_d8042get's 20h,
-    ; hbm_dosrun's drain), Bochs delivered such an IRQ1 once in ~30 launches,
-    ; and the stale byte was the command byte, 43h: F9 in 40:1E, so the DOS
-    ; program's first key read `4300`. An AUX byte (status bit 5) is no scan
-    ; code either. Asked HERE, before the peek below clears OBF; neither case
-    ; is a key, so EOI and leave the buffer as it is
-    in  al, 0x64
-    and al, 0x21                ; OBF, and not the AUX device's
-    cmp al, 0x01
-    jne .selfchain
+    cmp byte [mega_on], 0       ; SPEC.md 9.7.2: in protected mode the read
+    jne .pm                     ; below is the only one (.pm, at the foot)
 %endif
     call sch_wake_ui            ; A KEYSTROKE WAKES THE UI TASK (SPEC.md
                                 ; 8.1.2.2). Here at the head and not after the
@@ -2901,10 +3029,6 @@ kbm_isr:
                                 ; nested beep and a dead machine, and that is
                                 ; true on a machine with a mouse and on one
                                 ; whose software never asked for key state
-%ifdef KERN_MEGA
-    cmp byte [mega_on], 0       ; SPEC.md 9.7.2: in protected mode THIS READ
-    jne .peek                   ; IS THE ONLY ONE - mega_k09, the ROM half it
-%endif                          ; chains to, takes the byte from kbm_kbyte
 %ifdef KBD_I15
     cmp byte [kbd_armed], 0     ; SPEC.md 9.7's key-state map wants every byte
 %else                           ; that arrives; the keypad-5 half wants one
@@ -2914,6 +3038,31 @@ kbm_isr:
     jnz .peek
     cmp byte [mou_ptr], 0
     jne .chain
+%ifdef KERN_MEGA
+    jmp short .peek             ; (real mode: the BIOS's own chain, below)
+.pm:
+    ; ONLY A KEYBOARD BYTE THAT IS THERE (KERN-MEGA-PLAN 14.62.1). mega_k09,
+    ; this kernel's ROM half, reads port 60h unconditionally, and an IRQ1
+    ; whose byte a POLL already took reads the data register's STALE byte.
+    ; The DOS handoff polls with IRQ1 open at the PIC (mega_d8042get's 20h,
+    ; hbm_dosrun's drain), Bochs delivered such an IRQ1 once in ~30 launches,
+    ; and the stale byte was the command byte, 43h: F9 in 40:1E, so the DOS
+    ; program's first key read `4300`. An AUX byte (status bit 5) is no scan
+    ; code either. Asked HERE, before the peek below clears OBF; neither case
+    ; is a key, so EOI and leave the buffer as it is. PROTECTED MODE ONLY,
+    ; where both of those live: in real mode - an 8088's kern_mega - there may
+    ; be no 8042 at all, and an XT's 8255 answers port 64h with its port A,
+    ; the scan code itself, so every key whose code had bit 0 clear or bit 5
+    ; set was thrown away (kern_mega size pass 3, fix8088). The instructions
+    ; are the ones protected mode ran before, in the same order, with the
+    ; one [mega_on] compare moved up to choose them: no clock added
+    in  al, 0x64
+    and al, 0x21                ; OBF, and not the AUX device's
+    cmp al, 0x01
+    jne .selfchain
+    call sch_wake_ui
+    call kbd_ovflow
+%endif
 .peek:
 %ifdef KERN_BIG
     ; --- ...and on an 8042, is the byte waiting even the KEYBOARD's? --------
@@ -3050,6 +3199,11 @@ kbm_isr:
 %endif
 %endif
     KBM_EAT
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed: kbm_isr's
+%endif                          ; real-mode fix is +5, and mou_isr and
+                                ; cur_move behind it keep an EVEN shift
+                                ; (kern_mega size pass 3, fix8088)
 
 %ifdef KBD_I15
 ; -----------------------------------------------------------------------------
@@ -3621,7 +3775,7 @@ kbm_key:
     push ax
     call kbmi_shf               ; ...or ScrollLock is on and the user has asked
     test al, 0x10               ; for the keys back (KB_FLAG bit 4 - see
-    pop ax                      ; kbm_shf; `pop` leaves the flags alone)
+    pop ax                      ; kbmi_shf; `pop` leaves the flags alone)
     jnz kbm_pass
     cmp al, ' '                 ; Space: the button, for a hand already on the
     je kbm_btn                  ; arrows. Tested above the ASCII gate because it
@@ -3664,9 +3818,9 @@ kbm_pass:
     stc                         ; NOT MINE - the answer an empty slot gives too
     retf
 
-; kbmi_shf - the image's own copy of kbm_shf (AL = KB_FLAG, 0040:0017), for
-; kbm_key's ScrollLock test and kbm_ui's level: a near call where the resident
-; one would be a far door (kbm_isr keeps the resident one, SPEC.md 9.6.7).
+; kbmi_shf - the image's own reader of KB_FLAG (AL, 0040:0017), for kbm_key's
+; ScrollLock test and kbm_ui's level: a near call where a resident one would
+; be a far door (kbm_isr reads it in KBM_SCAN itself, SPEC.md 9.6.7).
 ; Clobbers AX (kern_mega: AL); the flags
 kbmi_shf:
     push ds
@@ -3901,7 +4055,7 @@ kbm_p5spend:
 ; both of which have to happen HERE rather than where the key was seen:
 ;
 ;   the raise   ScrollLock is a LEVEL and there is no keystroke to hang this
-;               off (see kbm_shf), so the edge is found by remembering it.
+;               off (see KB_FLAG above), so the edge is found by remembering it.
 ;               And wm_front takes the gfx lock, which kbm_poll's callers
 ;               hold - so even a keystroke could not have done it in place.
 ;   the release kbm_btn latches the button so that menu_track, ui_drag,
@@ -4125,28 +4279,32 @@ kbd_ovn     db 0                ; SPEC.md 9.8: beeps this overrun burst has
 ; -----------------------------------------------------------------------------
 mou_isr:                        ; IRQ4, and...
 %ifdef KERN_MEGA
-    push ds                     ; kern_mega: through the data alias
-    mov ds, [cs:k_dsel]
-    mov byte [mou_lfired], MOU_L4
-    pop ds
-%else
-    mov byte [cs:mou_lfired], MOU_L4 ; ...the ONE thing the two entries
-%endif
-    jmp short mou_isr_body      ; disagree about: which LINE fired. Not which
-mou_isr3:                       ; PORT has the byte - that is scanned for
-%ifdef KERN_MEGA
-    push ds                     ; kern_mega: through the data alias
+    push ds                     ; kern_mega: through the data alias, which
+    mov ds, [cs:k_dsel]         ; MOUPRIV_BANKM goes on using - loaded
+    mov byte [mou_lfired], MOU_L4 ; ONCE an IRQ, not twice (size pass vsp1:
+%else                           ; -8, and a `pop ds`/`push ds`/`mov ds` fewer
+    mov byte [cs:mou_lfired], MOU_L4 ; on both doors). ...the ONE thing the
+%endif                          ; two entries disagree about: which LINE
+    jmp short mou_isr_body      ; fired. Not which PORT has the byte - that
+mou_isr3:                       ; is scanned for below - but nothing else
+%ifdef KERN_MEGA                ; can tell mou_lockon that
+    push ds
     mov ds, [cs:k_dsel]
     mov byte [mou_lfired], MOU_L3
-    pop ds
 %else
-    mov byte [cs:mou_lfired], MOU_L3 ; below - but nothing else can tell
+    mov byte [cs:mou_lfired], MOU_L3
 %endif
-                                ; mou_lockon that. STAMPED FIRST, through CS
+                                ; STAMPED FIRST, through CS
                                 ; and with no register, so the private-stack
                                 ; switch below is ONE copy for both doors
-mou_isr_body:
+mou_isr_body:                   ; (kern_mega: DS = the alias, pushed, here)
+%ifdef KERN_MEGA
+    MOUPRIV_BANKM               ; MOUPRIV_ENTER past its own `push ds` and
+    pop ds                      ; alias load, which both doors above made
+    MOUPRIV_SWAP
+%else
     MOUPRIV_ENTER               ; docs/plans/completed/STACK-SLOTS-PLAN.md 4.2:
+%endif
 .priv:
     push bx                     ; onto a private stack, before anything is
     push ax                     ; pushed
@@ -6971,9 +7129,26 @@ mou_p2cmdr  db 0                ; ...and the RAW one, bit 4 alone cleared: what
 %ifdef KERN_BIG                 ; ...and this one really is the code's, so it
 mou_p2old   dw 0, 0             ; goes with it: int 74h's old vector, restored
 mou_p2m1    db 0                ; ...as is the master 8259's mask as
-%endif                          ; mou_p2_init found it, so .quit can put IRQ1
+                                ; mou_p2_init found it, so .quit can put IRQ1
                                 ; back without disturbing the cascade bit the
-                                ; success path clears in the same byte
+                                ; success path clears in the same byte.
+                                ; INPUTCHK reads it at mou_p2 + 12 on a disk
+                                ; in the field (apps/inputchk/kbd.inc's
+                                ; KBO_P2M1, tests/unit/t_inputchk.py), so
+                                ; nothing goes between it and mou_p2cmdr
+%ifndef KERN_MEGA
+mou_p2bio   db 0                ; the 8086 PS/2's mouse, through its ROM -
+                                ; and [mou_p2bah] FOLLOWS IT: MOUDIAG reads
+                                ; the pair as one word
+                                ; (SPEC.md 9.9.10): 0 not this machine, 1
+                                ; live, 2 retired by mou_p2_off, 80h no
+                                ; pointing device in the equipment word,
+                                ; 81h-83h the C205/C207/C200 call that
+                                ; failed...
+mou_p2bah   db 0                ; ...and the AH it failed with. Below
+                                ; mou_p2m1, never above it (see there)
+%endif
+%endif
                                 ; (mouse_unhook restores the vector)
 
 

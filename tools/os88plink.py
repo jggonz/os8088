@@ -12,7 +12,9 @@ says what it takes, in its own source, one or more lines each:
     ;@data vp_rwhy vp_rasked VP_PRH ...   variables, tables and constants:
                                           written out under their own names
     ;@data:VP_DIAG vp_prseg ...           ...only when the part is assembled
-                                          -D VP_DIAG (this tool's -D too)
+                                          -D VP_DIAG (this tool's -D too);
+                                          NAME+NAME wants both, !NAME the
+                                          define absent
     ;@call vp_mfree os88real_prep ...     the package's ROUTINES: written out
                                           as PC_vp_mfree, so `call vp_mfree`
                                           in the part stays an assembly error
@@ -60,8 +62,10 @@ def main():
     syms = mapsyms(a.map)
     data, call = [], []
     for ln in open(a.part):
-        m = re.match(r";@(data|call)(?::(\w+))?\s+(.*)", ln)
-        if m and (m.group(2) is None or m.group(2) in defs):
+        m = re.match(r";@(data|call)(?::([\w+!]+))?\s+(.*)", ln)
+        if m and (m.group(2) is None or all(
+                (c[1:] not in defs) if c.startswith("!") else (c in defs)
+                for c in m.group(2).split("+"))):
             (data if m.group(1) == "data" else call).extend(m.group(3).split())
     missing = [n for n in data + call if n not in syms]
     if missing:

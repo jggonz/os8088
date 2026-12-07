@@ -1533,8 +1533,7 @@ rdg_ioread:
 .tima:
     test byte [0FF07h],04h
     jz .tstat
-    call rdg_tima
-    ret
+    jmp rdg_tima
 .tstat:
     mov al,[0FF05h]
     ret

@@ -195,7 +195,7 @@ def main():
             idle(ui)
             ui.mo.click(*SF.fdlg_okxy(ui.m))
             idle(ui, 1)
-            ui.mo.click(*SF.SAVE_BUTTON)
+            ui.mo.click(*SF.save_button(ui.m))
             idle(ui, 4)
             got = readback(ui, ["MAC.BIF"])["MAC.BIF"]
             v = F.read_biff(got) if got else {}

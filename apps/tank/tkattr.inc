@@ -126,7 +126,6 @@ tk_s_i3:     db 'ESC OR F LEAVES THE GAME', 0
 ; -----------------------------------------------------------------------------
 tk_at_layout:
     push ax
-    push bx
     mov ax, [tk_cw]                 ; the logo is CENTRED across the top and its
     sub ax, TK_LGINK                ; width is fixed, so a window narrower than
     jns .lx                         ; the word pins it at the left edge rather
@@ -144,16 +143,15 @@ tk_at_layout:
                                     ; makes the band right when it does not
     mov al, TK_C_TUBE               ; and the logo's pair, off the display this
     mov ah, TK_C_GLEAM              ; window is on rather than a build-time
-    cmp byte [tk_vidk], VID_VGA     ; guess: on a two-card machine the two
-    je .ink                         ; halves are different adapters
-    cmp byte [tk_vidk], VID_EGA     ; ...and EGA is that same planar 16-colour
-    je .ink                         ; path at 640x350 (SPEC.md 39.24)
+    cmp byte [tk_vidk], 4           ; guess: on a two-card machine the two
+    jae .ink                        ; halves are different adapters. COLOUR IS
+                                    ; DEPTH (DH >= 4), never the kind: VGA, EGA
+                                    ; and a VESA desktop alike (SPEC.md 120.5)
     mov al, TK_M_TUBE
     mov ah, TK_M_GLEAM
 .ink:
     mov [tk_ctube], al
     mov [tk_cgleam], ah
-    pop bx
     pop ax
     ret
 
@@ -184,9 +182,8 @@ tk_lgcell:
 .glyph:
     xor ah, ah                      ; the glyph's row is three bytes
     mov si, ax
-    shl ax, 1
-    add ax, si
-    mov si, ax
+    shl si, 1
+    add si, ax
     mov al, [tk_lgg + si]           ; where its points start...
     xor ah, ah
     mov [tk_lgp], ax
@@ -213,24 +210,17 @@ tk_lgcell:
 
 ; tk_lgxy - point AX of the current glyph; out AX = screen x, BX = screen y
 tk_lgxy:
-    push cx
-    push dx
     push si
     add ax, [tk_lgp]
     mov si, ax
     shl si, 1
+    mov bl, [tk_lgpts + si + 1]
+    xor bh, bh
+    add bx, [tk_lgoy]
     mov al, [tk_lgpts + si]
     xor ah, ah
     add ax, [tk_lgox]
-    mov dx, ax
-    mov al, [tk_lgpts + si + 1]
-    xor ah, ah
-    add ax, [tk_lgoy]
-    mov bx, ax
-    mov ax, dx
     pop si
-    pop dx
-    pop cx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -305,8 +295,7 @@ tk_cur_init:
     mov bx, [tk_e1y]
     mov cx, [tk_e2x]
     mov dx, [tk_e2y]
-    call gfxe_winit                 ; SPEC.md 5.12.5: the block is ours
-    ret
+    jmp gfxe_winit                  ; SPEC.md 5.12.5: the block is ours
 
 TK_PTMAX    equ 64              ; the point list the letter cursors step into
 
@@ -608,22 +597,19 @@ tk_band_text:
     mov byte [di+1], ' '
     inc di
     inc di
-    mov ax, bx                      ; row * 3 = the initials
-    mov cx, ax
-    shl ax, 1
-    add ax, cx
-    mov si, tk_hsn
-    add si, ax
+    mov si, bx                      ; row * 3 = the initials
+    shl si, 1
+    add si, bx
+    add si, tk_hsn
     mov ax, [si]
     mov [di], ax
     mov al, [si+2]
     mov [di+2], al
     add di, 3
-    mov ax, bx                      ; row * 4 = the score
-    shl ax, 1
-    shl ax, 1
-    mov si, tk_hs
-    add si, ax
+    mov si, bx                      ; row * 4 = the score
+    shl si, 1
+    shl si, 1
+    add si, tk_hs
     push di
     mov ax, [si]
     mov dx, [si+2]

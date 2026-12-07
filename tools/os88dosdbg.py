@@ -1030,6 +1030,15 @@ def cmd_ref(a):
             if a.shot:
                 wd, ht, px = m.fbuf()
                 os88marty.write_png_rgb(a.shot, wd, ht, px)
+            if a.flush_disk:
+                # the same flush `trace` makes, so the FILE a program saved
+                # under a real DOS can be compared byte for byte with the one
+                # it saved under ours. The option was accepted here and
+                # silently ignored, which leaves no disk and reads as a save
+                # that never happened.
+                m.flush(1, os.path.abspath(a.flush_disk))
+                print("os88dosdbg: B: written back to %s" % a.flush_disk,
+                      file=sys.stderr)
     finally:
         shutil.rmtree(d, ignore_errors=True)
 

@@ -376,9 +376,10 @@ def roundtrip(a):
 
         def raise_win(slot, title=False):
             pt = uncovered(m, S, win(slot), prefer_title=title)
-            if pt is None:
-                raise RuntimeError("window %d is wholly covered" % slot)
-            mo.click(*pt)
+            if pt is None:          # SPEC.md 11.95: buried under a window
+                dispcp.raise_covered(m, mo, S, slot)    # CGA opened zoomed
+            else:
+                mo.click(*pt)
             os88marty.settle(m)
 
         dispcp.open_named(m, mo, S, os88marty.settle, *disk,
@@ -528,8 +529,9 @@ def main():
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt)
             os88marty.settle(m)
 
@@ -630,9 +632,11 @@ def main():
         # --- close heapfrag: the floor under Sheet opens up -----------------
         pt = uncovered(m, S, hf_win, prefer_title=True)
         if pt is None:
-            print("FAIL: heapfrag is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+            # wholly covered is CGA's normal case now (SPEC.md 11.95 opens
+            # Sheet over the whole band): its dock tile, as raise_disk does
+            dispcp.raise_covered(m, mo, S, hf_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)          # its close box
         os88marty.settle(m)
@@ -740,9 +744,13 @@ def main():
         # Both failed looking exactly like a stale sh_cellseg.
         pt = uncovered(m, S, sh_win, prefer_title=True)
         if pt is None:
-            print("FAIL: Sheet's title bar is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+            # On CGA there is none: the Disk window and heapfrag between them
+            # cover the band Sheet's bar is in. Its dock tile is the way back
+            # (dispcp.raise_covered), and a tile is not the grid, so the cell
+            # cursor stays where it was
+            dispcp.raise_covered(m, mo, S, sh_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         park(mo, m)
         shot1 = m.vram("cga")

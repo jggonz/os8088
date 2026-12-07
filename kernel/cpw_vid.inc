@@ -59,11 +59,15 @@ CPV_MSEL    equ CPV_TB + CPKT_SEL   ; the table's selected row IS the block's
 CPV_NMAX    equ 16              ; records kept (VESA.DRV's VX_NMODES)
 
 ; --- the geometry, content-relative (SPEC.md 135.9.2) -------------------------
-CPV_L       equ CPW_PX + 4      ; the page's left
+; Every run on the page starts on a byte (font_run's single store, SPEC.md
+; 6.1.1; the content origin is on one): a ROW starts one in from a group's
+; frame, so L + 1 is a byte, and the zone, the radios, the controls and the
+; buttons below are laid from there
+CPV_L       equ CPW_PX + 6      ; the page's left (L + 1 = 128, a byte)
 CPV_AY      equ 48              ; the Adapter and Mode preview groups' top...
 CPV_AB      equ 122             ; ...and bottom
-CPV_AR      equ CPV_L + 255     ; the Adapter group's right
-CPV_PX      equ CPV_L + 260     ; the Mode preview group's left
+CPV_AR      equ CPV_L + 267     ; the Adapter group's right
+CPV_PX      equ CPV_L + 272     ; the Mode preview group's left (+ 81: a byte)
 CPV_ZW      equ 80              ; its picture zone's width
 CPV_BY      equ 127             ; the Modes group's top
 CPV_TY      equ CPV_BY + 14     ; ...its filter strip
@@ -73,6 +77,9 @@ CPV_RH      equ 12              ; a ROW (cpv_row): 2 + 8 + 2
 CPV_CR      equ CPV_L + 211     ; the controls' right
 CPV_IX      equ CPV_L + 216     ; the Running mode / Keep group's left
 CPV_TEST    equ 15              ; Test...'s seconds
+CPV_APPR    equ 68              ; Apply's right and Test...'s, from the
+CPV_TESTR   equ 140             ; controls' left: the Ink button spans both
+                                ; (Test... starts 9 past Apply's right)
 
 ; control ids (os88ui_arm): CPW_ID0 + n, n the cpv_ctab row
 CPV_ISTART  equ 0               ; Use this mode at startup
@@ -122,12 +129,8 @@ cpv_page:
 cpv_rbox:
     call cpv_testing
     jnc cpv_kbox
-    call cpv_c0                 ; --- Running mode
-    mov bx, ax
-    mov dx, ax
-    add dx, 49
-    mov ax, CPV_IX
-    call cpv_r
+    call cpv_kpos               ; --- Running mode: the Keep group's box (the
+    lea dx, [bx + 49]           ; face: cpv_page's, and .keep's only when big)
     mov si, cpv_s_grun
     call cpk_group
     mov bp, bx                  ; BP = its top
@@ -139,13 +142,9 @@ cpv_rbox:
     call cpv_new                ; the card
     mov si, cpv_s_novx
     test byte [vid_avail], VID_A_VESA
-    jnz .vx
-%ifdef VID_EXT                  ; NOVIDEXT: no VESA.DRV row, so never loaded
-    cmp word [vesa_row + DRVR_SEG], 0
-    je .c
-    mov si, cpv_s_novl          ; loaded at run time: it attaches at boot
-%endif
-    jmp short .c
+    jnz .vx                     ; (a LOADED row is a lit one on every kernel
+    jmp short .c                ; since SPEC.md 120.14/120.21: the tick
+                                ; attaches, so "Restart to use" went)
 .vx:
     mov si, cpv_s_nolist
     cmp byte [es:CPV_NREC], 0
@@ -159,12 +158,12 @@ cpv_rbox:
     push dx
     push ax
     mov al, ah
-    xor ah, ah
-    call cpw_utoa
+    cbw                         ; (VBE's major and minor are small numbers:
+    call cpw_utoa               ; 1..3 and 0..2, under 128 - vsp1, -2)
     mov al, '.'
     stosb
     pop ax
-    xor ah, ah
+    cbw
     call cpw_utoa
     mov si, cpv_s_comma
     call cpw_strcat
@@ -190,10 +189,8 @@ cpv_rbox:
     mov ax, CPV_IX + 1
     call cpv_r
     dec cx
-    mov bx, bp
-    add bx, CPV_RH
-    mov dx, bx
-    add dx, CPV_RH
+    lea bx, [bp + CPV_RH]
+    lea dx, [bx + CPV_RH]
     jmp cpw_fill
 .line:                          ; the composed line, the next of three
     add bp, CPV_RH
@@ -206,22 +203,21 @@ cpv_rbox:
 ; -----------------------------------------------------------------------------
 cpv_kbox:
     call cpv_kpos               ; AX/BX = left/top, CX = right
-    push ax                     ; --- its title: white on blue, one ROW - the
-    push cx                     ; mockup's band, and on a 1bpp desktop (the
-    mov di, cx                  ; small state after a test of a Hercules or a
-    sub di, ax                  ; CGA) blue is black and the words stay
-    inc di                      ; white, where the kit's grey band would set
-    mov cx, ax                  ; black words on black
-    mov dx, bx
+    mov di, cx                  ; --- its title: white on blue, one ROW - the
+    sub di, ax                  ; mockup's band, and on a 1bpp desktop (the
+    dec di                      ; small state after a test of a Hercules or a
+    xchg ax, cx                 ; CGA) blue is black and the words stay
+    push ax                     ; white, where the kit's grey band would set
+    mov dx, bx                  ; black words on black. Inside the frame, as
+    inc cx                      ; the rows are: its run on a byte
     mov si, cpv_s_gkeep
     mov ax, (CBLUE << 8) | CWHITE
-    call cpv_srow
-    pop cx
+    call cpv_srow               ; (keeps CX)
+    dec cx
     pop ax
-    mov byte [gfx_color], CBLACK    ; --- its frame: left, right, bottom
-    add bx, CPK_BANDH
-    mov dx, bx
-    add dx, 49 - CPK_BANDH
+    xchg ax, cx                 ; AX/CX = left/right again
+    mov byte [gfx_color], CBLACK    ; --- its frame: left, right (the band's
+    lea dx, [bx + 49]           ; rows too), bottom
     push cx
     mov cx, ax
     call cpw_fill
@@ -245,15 +241,15 @@ cpv_kbox:
     add bx, 2
     add dx, 18
     mov cx, ax
-    add cx, 4
+    add cx, 7
     call cpw_fill               ; left of Keep
-    add ax, 69
-    add cx, 68
+    add ax, 72
+    add cx, 72
     call cpw_fill               ; between Keep and Revert
-    add ax, 68
+    add ax, 72
     pop cx
     call cpw_fill               ; right of Revert
-    sub ax, 137
+    sub ax, 144
     add bx, 18
     add dx, 5
     call cpw_fill               ; under them
@@ -289,11 +285,21 @@ cpv_ctl1:
     jz .b
     or di, OS88UI_DOWN
 .b:
-    xor ah, ah
-    sub al, CPV_IAPPLY
-    mov si, ax
+    cbw                         ; (AH = 0: the id is under 128)
+    xchg ax, si
     shl si, 1
-    mov si, [cs:si + cpv_blab]
+    mov si, [cs:si + cpv_blab - 2 * CPV_IAPPLY]
+    mov ax, bp                  ; AL = the id again
+    cmp al, CPV_ITEST
+    ja .bn                      ; Keep and Revert are never the Ink button
+    call cpv_inkok              ; SPEC.md 39.35.2: on the adapter running, and
+    jc .bn                      ; one that takes an ink, Apply and Test... are
+    cmp al, CPV_IAPPLY          ; ONE button, the Ink: its caption staged in
+    pop ax                      ; SI, its rect Apply's left to Test...'s right
+    jne .out                    ; (cpv_rect's; Test...'s own id draws nothing)
+    call cpk_btns
+    jmp short .out
+.bn:
     pop ax
     call cpk_button
     jmp short .out
@@ -304,28 +310,17 @@ cpv_ctl1:
     push bx
     call cpv_sclass             ; ZF = 1: the row is the startup mode
     pop bx
-    jne .off
-.on:
-    mov si, cpd_ck1             ; the Drivers page's tick box (QA-8), up and
-    or al, OS88UI_GON           ; live; greyed or pressed is the gate's glyph
-    jmp short .z0
+    je .on                      ; the system's check box in every state
+    jmp short .g                ; (SPEC.md 13.15), as the Drivers page's
 .fc:
     test byte [drv_cfg + CFG_VGC], CFG_VGCB
     jnz .on
-.off:
-    mov si, cpd_ck0
-.z0:
-    test di, di
-    jnz .g
-    test bp, 0FF00h
-    jnz .g
-    pop ax                      ; its left (content); BX is still its top
-    call cpd_blit12
-    jmp short .out
+    jmp short .g
 .radio:
     call cpv_aron               ; ZF = 1: it is the one on
     mov al, OS88UI_GRADIO
     jne .g
+.on:                            ; (a check box's ticked state too)
     or al, OS88UI_GON
 .g:
     mov cx, bp
@@ -342,20 +337,13 @@ cpv_ctl1:
     mov ah, CPG_GLYPH
     call cpw_gate
 .out:
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp cpv_row.pop7            ; (its seven pops are these)
 cpv_blab:   dw cpv_s_apply, cpv_s_test, cpv_s_keep, cpv_s_revert
 
 ; -----------------------------------------------------------------------------
 ; cpv_small - cpw_small's dispatch: the window is under the face's size (a
 ; switch made it so). During a test the Keep this mode? group IS the page, at
-; (4, 4), so a test into a small desktop can still be kept or reverted.
+; (7, 7), so a test into a small desktop can still be kept or reverted.
 ; out: CF = 0 drawn; CF = 1 no test - cpw_small draws its own line
 ; -----------------------------------------------------------------------------
 cpv_small:
@@ -365,17 +353,17 @@ cpv_small:
     xor ax, ax
     xor bx, bx
     call cpv_rx
-    mov dx, 3
+    mov dx, 6
     call cpw_fill               ; above it
-    mov bx, 4
-    mov dx, 4 + 49
-    mov cx, 3
+    mov cx, dx                  ; (6)
+    mov bx, 7
+    mov dx, 7 + 49
     call cpw_fill               ; left of it
-    mov ax, 4 + 264
+    mov ax, 7 + 264
     call cpv_rx
     call cpw_fill               ; right of it
     xor ax, ax
-    mov bx, 4 + 50
+    mov bx, 7 + 50
     mov dx, [es:CPW_W_CH]
     dec dx
     call cpw_fill               ; below it
@@ -450,6 +438,7 @@ cpv_click:
     CPWC os88ui_arm
     pop ax
     mov ah, 1                   ; pressed
+    mov [es:CPW_W_LIT], ah
     jmp cpv_ctl1
 .r:
     ret
@@ -460,7 +449,7 @@ cpv_click:
     jl .r
     cmp dx, CPV_TY + CPK_TABH - 1
     jg .tbl
-    sub cx, CPV_L + 4           ; --- a filter tab
+    sub cx, CPV_L + 5           ; --- a filter tab
     mov si, cpv_tlab
     call cpk_tabhit
     jc .r
@@ -522,8 +511,8 @@ cpv_up:
     ret
 .act:
     cmp al, CPV_IAPPLY
-    je .apply
-    cmp al, CPV_ITEST
+    je .apply                   ; (cpv_apply: switched, kept, owed - and
+    cmp al, CPV_ITEST           ; NOTHING drawn, SPEC.md 31.10)
     je cpv_test
     cmp al, CPV_IREV
     je cpv_revert
@@ -549,9 +538,12 @@ cpv_up:
     mov ax, CPV_IFC
     jmp cpv_ctl1
 .apply:
-    call cpv_target             ; AL = the kind, CL = the class
-    mov ah, CPG_VIDSET          ; switched, kept, owed - and NOTHING drawn
-    jmp cpw_gate                ; (SPEC.md 31.10)
+    call cpv_inkok              ; the Ink button (SPEC.md 39.35.2): the next
+    jc cpv_apply                ; ink, applied now and owed - CTRL.DRV's body,
+    mov ax, (CPG_INK << 8) | 1  ; the compact face's press - and the button
+    call cpw_gate               ; again with its new caption
+    mov ax, CPV_IAPPLY
+    jmp cpv_ctl1
 .keep:
     call cpv_tend               ; Keep: the switch stands (cp_repost owed it)
     call cpw_big
@@ -563,6 +555,40 @@ cpv_up:
     sub al, CPV_IARR            ; the desktop line, now (SPEC.md 31.10.2)
     mov ah, CPG_VIDARR
     jmp cpw_gate
+
+; -----------------------------------------------------------------------------
+; cpv_apply - CPG_VIDSET to what Apply and Test... switch to: AL = the kind
+; chosen, CL = the class (the row's; Auto 0; 0 off VESA). out: the gate's
+; -----------------------------------------------------------------------------
+cpv_apply:
+    call cpv_sclass
+    mov al, [es:CPV_ASEL]
+    mov ah, CPG_VIDSET
+    jmp cpw_gate
+
+; -----------------------------------------------------------------------------
+; cpv_drag - the pointer moved with a control pressed (cpw_edge's dispatch):
+; drawn down over it, up off it (SPEC.md 13.8.2), only on a change
+; in:  AX = the armed id; CX/DX = the point, content-relative
+; -----------------------------------------------------------------------------
+cpv_drag:
+    sub ax, CPW_ID0
+    cmp ax, CPV_NCTL
+    jae cpv_up.r
+    xchg ax, bx                 ; BX = the armed control
+    call cpv_hit                ; AX = the control under the pointer
+    mov ah, 0
+    jc .t
+    cmp al, bl
+    jne .t
+    inc ah
+.t:
+    mov al, ah
+    call cpw_lit
+    jz cpv_up.r
+    mov ah, al
+    mov al, bl
+    jmp cpv_ctl1
 
 ; =============================================================================
 ; Test... (SPEC.md 135.9.3)
@@ -584,15 +610,11 @@ cpv_test:
     call cpv_arrnow
     stosb
     mov byte [cp_tickp], CP_IVID    ; the resident gate ticks this page
-    call cpv_target
-    mov ah, CPG_VIDSET
-    call cpw_gate
-    jnc .r
+    call cpv_apply
+    jnc cpv_up.r
     call cpv_tend               ; refused: no test, and the page repainted
     mov ah, CPG_REPOST
-    call cpw_gate
-.r:
-    ret
+    jmp cpw_gate
 
 ; -----------------------------------------------------------------------------
 ; cpv_revert - back to EXACTLY what ran before the test: its kind, its class
@@ -611,12 +633,10 @@ cpv_revert:
     call cpv_arrnow
     mov ah, [es:CPV_SARR]
     cmp al, ah
-    je .r
+    je cpv_key.r
     mov al, ah
     mov ah, CPG_VIDARR
-    call cpw_gate
-.r:
-    ret
+    jmp cpw_gate
 
 ; -----------------------------------------------------------------------------
 ; cpv_key - a key (cpw_key's dispatch): Esc reverts a test; the rest dropped
@@ -699,15 +719,6 @@ cpv_arrnow:
     ret
 
 ; -----------------------------------------------------------------------------
-; cpv_target - what Apply and Test... switch to
-; out: AL = the kind chosen, CL = the class (the row's; Auto 0; 0 off VESA)
-; -----------------------------------------------------------------------------
-cpv_target:
-    call cpv_sclass
-    mov al, [es:CPV_ASEL]
-    ret
-
-; -----------------------------------------------------------------------------
 ; cpv_sclass - the selected row's class and whether it is the startup one
 ; out: CL = its class byte (Auto, or not the VESA adapter: 0); ZF = 1 it is
 ;      what the VE byte names (never off the VESA adapter); BL = its record
@@ -779,7 +790,7 @@ cpv_build:
     cld
     xor bx, bx                  ; BX = 0: the count, and the first record
     mov [es:CPV_NREC], bl
-    mov word [es:CPV_RUN], 0FFFFh   ; RUN and REC: none
+    or word [es:CPV_RUN], byte -1   ; RUN and REC: none
     test byte [vid_avail], VID_A_VESA
     jz .tabs
     mov cl, 0FFh                ; --- the card
@@ -889,7 +900,7 @@ cpv_build:
     mov [es:CPV_TB + CPKT_N], di
     cmp [es:CPV_MSEL], di       ; the selection and the top, clamped
     jb .m
-    mov word [es:CPV_MSEL], 0
+    and word [es:CPV_MSEL], byte 0
 .m:
     xchg ax, di
     sub ax, [es:CPV_TB + CPKT_NV]
@@ -926,7 +937,7 @@ cpv_dbit:
     ret
 
 ; cpv_slot - adapter slot AL -> AL = the kind in it, CF = 1 none. Keeps the
-; rest but AH. The order is VGA, VESA, EGA, Hercules, CGA, absent adapters
+; rest but AH. The order is VGA, VESA, EGA, MCGA, Hercules, CGA, absent adapters
 ; skipped
 cpv_slot:
     push cx
@@ -940,7 +951,7 @@ cpv_slot:
     dec cl
     js .out                     ; (CF = 0 off the `test`)
 .s:
-    cmp si, cpv_aord + 10
+    cmp si, cpv_aord + 12
     jb .n
     stc
 .out:
@@ -953,6 +964,7 @@ cpv_slot:
 cpv_aord:   CPVKIND VID_VGA
             CPVKIND VID_VESA
             CPVKIND VID_EGA
+            CPVKIND VID_MCGA    ; SPEC.md 39.35.3: an MCGA machine's own row
             CPVKIND VID_HERC
             CPVKIND VID_CGA
 
@@ -968,6 +980,7 @@ cpv_rrow:
     mov di, cx
     pop cx
     sub di, cx
+.bw:                            ; (black on white: cpv_kline's entry)
     mov ax, (CWHITE << 8) | CBLACK
     jmp cpv_row
 
@@ -984,8 +997,8 @@ cpv_ctls:
     push ax
     call cpv_c0
     xchg ax, dx                 ; DX = the controls' top
-    mov cx, CPV_L + 12
-    mov di, CPV_CR - CPV_L - 11
+    mov cx, CPV_L + 17
+    mov di, CPV_CR - CPV_L - 16
     mov si, cpv_s_start         ; ...and its label, then Force Color's
     mov al, CPV_ISTART
     call .lab
@@ -998,7 +1011,7 @@ cpv_ctls:
     mov ax, CPV_IFC
     call cpv_ctl1
     call cpv_wh                 ; --- the ground between them (full)
-    mov ax, CPV_L
+    mov ax, CPV_L + 5
     mov cx, CPV_CR
     mov bx, dx                  ; (DX = C0 + 14)
     sub bx, 2
@@ -1009,13 +1022,25 @@ cpv_ctls:
     call cpw_fill               ; rows C0+26..C0+31
     add bx, 6
     add dx, 18                  ; rows C0+32..C0+49, round the buttons
-    mov ax, CPV_L + 64
-    mov cx, CPV_L + 67
-    call cpw_fill               ; between the buttons
-    mov ax, CPV_L + 132
+    mov ax, CPV_L + CPV_TESTR + 1
     mov cx, CPV_CR
     call cpw_fill               ; right of them
+    mov ax, CPV_L               ; ...and left of them all, rows C0..C0+49:
+    mov cx, CPV_L + 4           ; the controls start 5 in, so the labels and
+    sub bx, 32                  ; the buttons' words are on a byte
+    call cpw_fill
 .ctl:
+    call cpv_inkok              ; between the buttons - here, so the press
+    jnc .btn                    ; that turns the Ink button (SPEC.md 39.35.2)
+    call cpv_c0                 ; back into Apply and Test... clears it too;
+    add ax, 32                  ; under the Ink button it is the button's
+    xchg ax, bx
+    lea dx, [bx + 17]
+    mov ax, CPV_L + CPV_APPR + 1
+    mov cx, CPV_L + CPV_APPR + 8
+    call cpv_wh
+    call cpw_fill
+.btn:
     xor ax, ax                  ; the startup box, Apply and Test..., up
     call cpv_ctl1
     mov al, CPV_IAPPLY
@@ -1058,6 +1083,7 @@ cpv_row:
     push si
     push di
     push bp
+.go:                            ; (cpv_trow enters here, its pushes the same)
     mov bp, ax                  ; BP = ink : paper
     mov [gfx_color], ah
     mov si, di                  ; SI = the width
@@ -1080,10 +1106,10 @@ cpv_row:
 .run:
     sub ax, di
     push ax                     ; (the run's x)
-    mov cx, di
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1                   ; CX = the cells
+    xchg ax, di
+    mov cl, 3
+    shr ax, cl
+    xchg ax, cx                 ; CX = the cells
     mov di, CPW_W_STR
     xor al, al
     repne scasb                 ; the text's NUL within the cells?
@@ -1100,10 +1126,12 @@ cpv_row:
     mov ax, bp
     mov bl, 2
     call cpw_run
+.pop7:                          ; (cpv_ctl1's seven pops, shared)
     pop bp
     pop di
     pop si
     pop dx
+.p3:                            ; (cpv_ctlok's own three pops, shared)
     pop cx
     pop bx
     pop ax
@@ -1121,17 +1149,17 @@ cpv_new:
     inc di
     ret
 
-; cpv_col - pad ES:DI with spaces to column AL of CPW_W_STR. Keeps AX
+; cpv_col - pad ES:DI with spaces to column AL of CPW_W_STR. Keeps AX;
+; spends CX (DF = 0, as every stosb on the page has it)
 cpv_col:
     push ax
     cbw                         ; (a column under 128)
     add ax, CPW_W_STR
-.p:
-    cmp di, ax
-    jae .z
-    mov byte [es:di], ' '
-    inc di
-    jmp short .p
+    sub ax, di
+    jle .z                      ; (at or past it already: nothing)
+    xchg ax, cx
+    mov al, ' '
+    rep stosb
 .z:
     mov byte [es:di], 0
     pop ax
@@ -1141,13 +1169,14 @@ cpv_col:
 cpv_wxh:
     push dx
     call cpw_utoa
-    mov byte [es:di], 'x'
-    inc di
+    mov al, 'x'
+    stosb
     pop ax
     jmp cpw_utoa
 
-; cpv_cols - CL = a depth (1, 4, 8, 15, 16) -> SI = its colours. Keeps the
-; rest. The five depths >> 2 are 0..4, the table's index; past 16 is 16's
+; cpv_cols - CL = a depth (1, 4, 8, 15, 16): its colours onto ES:DI (DI at
+; the NUL). Spends SI; keeps the rest. The five depths >> 2 are 0..4, the
+; table's index; past 16 is 16's
 cpv_cols:
     mov si, 16
     cmp cl, 16
@@ -1157,7 +1186,7 @@ cpv_cols:
     and si, 0x1C
     shr si, 1
     mov si, [cs:si + cpv_ctabc]
-    ret
+    jmp cpw_strcat
 cpv_ctabc:  dw cpv_s_c2, cpv_s_c16, cpv_s_c256, cpv_s_c32k, cpv_s_c64k
 
 ; -----------------------------------------------------------------------------
@@ -1196,8 +1225,8 @@ cpv_geo:
     ret
 .planar:
     push bx
-    mov bl, al
-    xor bh, bh
+    cbw                         ; (a kind: under 128, and AX is an output)
+    xchg ax, bx
     mov cl, [cs:bx + cpv_pdep]  ; VGA and EGA 16 colours, the mono two
     shl bx, 1
     shl bx, 1
@@ -1206,12 +1235,15 @@ cpv_geo:
     pop bx
     ret
 cpv_ptab:   dw 640, 480,  720, 348,  640, 200,  640, 350    ; VGA HERC CGA EGA
-cpv_pdep:   db 4, 1, 1, 4
+            dw 0, 0,      640, 480     ; (VESA answers above) MCGA, 39.35
+cpv_pdep:   db 4, 1, 1, 4, 0, 1
 %if VID_VGA != 0 || VID_HERC != 1 || VID_CGA != 2 || VID_EGA != 3
   %error "cpw_vid: cpv_ptab and cpv_pdep are in VID_* order"
 %endif
 
-; cpv_name - "<adapter>" for kind AL onto ES:DI. Keeps the rest
+; cpv_name - "<adapter> " for kind AL onto ES:DI: the name and a space (a
+; line that ends there ends in a space, which cpv_row's padding draws as it
+; would have drawn the cell anyway). Keeps the rest
 cpv_name:
     push bx
     push si
@@ -1224,23 +1256,23 @@ cpv_name:
     pop bx
     ret
 cpv_anam:   dw cpv_s_vga, cpv_s_herc, cpv_s_cga, cpv_s_ega, cpv_s_vesa
+            dw cpv_s_mcga
 
 ; -----------------------------------------------------------------------------
 ; cpv_mode - "<adapter> WxH, <n> colours" onto ES:DI for kind AL, record BL.
-;            Spends AX, CX, DX
+;            Spends AX, CX, DX, SI. cpv_ncols - its last part alone: depth CL
+;            as "<n> colours" onto ES:DI; spends SI
 ; -----------------------------------------------------------------------------
 cpv_mode:
     call cpv_name
-    mov byte [es:di], ' '
-    inc di
     call cpv_geo
     push cx
     call cpv_wxh
     mov si, cpv_s_comma
     call cpw_strcat
     pop cx
+cpv_ncols:
     call cpv_cols
-    call cpw_strcat
     mov si, cpv_s_colours
     jmp cpw_strcat
 
@@ -1248,24 +1280,17 @@ cpv_mode:
 ; The page's parts
 ; =============================================================================
 
-; cpv_sty2 - AX = the last row of the page area (2 above the status line)
-cpv_sty2:
-    call cpw_sty
-    dec ax
-    dec ax
-    ret
-
 ; cpv_c0 - AX = the controls' top (SPEC.md 135.9.2: the status top - 54)
 cpv_c0:
     call cpw_sty
     sub ax, 54
     ret
 
-; cpv_r - CX = the page's right (the content width - 5); cpv_rx - CX = the
+; cpv_r - CX = the page's right (the content width - 7); cpv_rx - CX = the
 ; content's last column. Keep the rest
 cpv_r:
     call cpv_rx
-    sub cx, 4
+    sub cx, 6
     ret
 cpv_rx:
     mov cx, [es:CPW_W_CW]
@@ -1283,8 +1308,7 @@ cpv_ground:
     call cpv_rx
     mov dx, CPV_AY - 1
     call cpw_fill
-    call cpv_sty2               ; the right margin, to the status rule
-    xchg ax, dx
+    call cpw_sty2               ; the right margin, to the status rule
     call cpv_r
     mov ax, cx
     inc ax
@@ -1305,9 +1329,8 @@ cpv_ground:
     mov dx, CPV_AB
     call cpw_fill
     call cpv_c0                 ; between the Modes group and the controls
-    mov dx, ax
-    dec dx
-    mov bx, ax
+    xchg ax, bx
+    lea dx, [bx - 1]
     sub bx, 4
     mov ax, CPV_L
     call cpv_r
@@ -1320,8 +1343,7 @@ cpv_ground:
     call cpw_fill
     mov bx, dx                  ; under them both
     inc bx
-    call cpv_sty2
-    xchg ax, dx
+    call cpw_sty2
     mov ax, CPV_L
     call cpv_r
     jmp cpw_fill
@@ -1353,7 +1375,7 @@ cpv_adap:
     mov byte [es:CPW_W_STR], 0
     jmp cpv_row
 .arr:
-    mov di, 64
+    mov di, 68
     mov si, cpv_s_desk
     call cpv_srow               ; 'Desktop' - and SI on to the radios'
     xor bx, bx                  ; labels, one after another; BX = the radio
@@ -1373,7 +1395,7 @@ cpv_adap:
     cmp bl, 3
     jb .ar
     call cpv_wh                 ; the two columns past Below
-    mov ax, CPV_L + 253
+    mov ax, CPV_L + 265
     mov cx, CPV_AR - 1
     mov bx, dx
     add dx, CPV_RH - 1
@@ -1383,17 +1405,18 @@ cpv_adap:
 ; its label). Keeps the rest
 cpv_arect:
     push bx
-    mov bl, al
-    xor bh, bh
-    mov al, [cs:bx + cpv_arx]
-    mov cl, [cs:bx + cpv_arx + 1]
-    xor ah, ah
-    xor ch, ch
-    add ax, CPV_L
-    add cx, CPV_L - 1
+    cbw                         ; (a radio, 0..2)
+    xchg ax, bx
+    mov ax, [cs:bx + cpv_arx]   ; AL = its left, AH = the next's
+    xor cx, cx
+    xchg cl, ah
+    add ax, CPV_L + 16
+    add cx, CPV_L + 16 - 1
     pop bx
     ret
-cpv_arx:    db 65, 133, 193, 253    ; each radio's left, and past the last
+cpv_arx:    db 69-16, 141-16, 205-16, 265-16    ; each radio's left, and past
+                                    ; the last, from L + 16 (a label's run, 12
+                                    ; past it, on a byte)
 
 ; cpv_arows - the four adapter row slots: each adapter's line, the chosen one
 ; barred, an empty slot a blank row. in: BH = the rows to draw, as [vid_avail]
@@ -1416,14 +1439,12 @@ cpv_arows:
     push bx                     ; "<adapter> WxH", the live geometry for a
     push dx                     ; running VESA, and ', running'
     push ax
-    call cpv_name
+    call cpv_name               ; (and its space)
     cmp al, VID_VESA
     jne .geo
     cmp byte [vid_kind], VID_VESA
     jne .run
 .geo:
-    mov byte [es:di], ' '
-    inc di
     mov bl, [es:CPV_RUN]
     call cpv_geo
     call cpv_wxh
@@ -1496,10 +1517,7 @@ cpv_prevc:                      ; ...its inside alone, for a press (the box
     call .line
     call cpv_new                ; ' <n> colours'
     pop cx
-    call cpv_cols
-    call cpw_strcat
-    mov si, cpv_s_colours
-    call cpw_strcat
+    call cpv_ncols
     mov dx, CPV_ZT + CPV_RH
     call .line
     call cpv_wh                 ; the rows under the lines
@@ -1532,7 +1550,7 @@ cpv_prevc:                      ; ...its inside alone, for a press (the box
     xchg ax, bx
     mov ax, 40
 .box:                           ; BX = SW, AX = SH
-    mov bp, ax
+    xchg ax, bp
     add bp, CPV_ZT + 2 + 7      ; BP = the bezel's bottom row (the zone's
                                 ; tallest: 40 + 8 rows from ZT + 2, to 109)
     add bx, 8
@@ -1567,25 +1585,19 @@ cpv_prevc:                      ; ...its inside alone, for a press (the box
     mov bx, CPV_ZT + 2
     mov dx, CPV_ZT + 5
     call cpw_fill
-    mov bx, bp
-    sub bx, 3
+    lea bx, [bp - 3]
     mov dx, bp
     call cpw_fill
     mov bx, CPV_ZT + 6
-    mov dx, bp
-    sub dx, 4
-    mov cx, si
-    add cx, 3
+    lea dx, [bp - 4]
+    lea cx, [si + 3]
     call cpw_fill
-    mov ax, di
-    sub ax, 3
+    lea ax, [di - 3]
     mov cx, di
     call cpw_fill
     mov byte [gfx_color], 3     ; --- and the screen (cyan)
-    mov ax, si
-    add ax, 4
-    mov cx, di
-    sub cx, 4
+    lea ax, [si + 4]
+    lea cx, [di - 4]
     jmp cpw_fill
 .line:                          ; the composed line beside the zone, at DX
     mov cx, CPV_ZR + 1
@@ -1603,11 +1615,14 @@ cpv_modes:
     mov bx, CPV_BY
     call cpv_r
     mov si, cpv_s_gmd
-    call cpk_group
+    call cpk_group              ; (keeps all)
+    mov bp, dx
+    jmp short cpv_modesc.in
 cpv_modesc:                     ; ...its inside alone, for the adapter press
     call cpv_c0
     sub ax, 5
     xchg ax, bp                 ; BP = its bottom
+.in:
     cmp byte [es:CPV_ASEL], VID_VESA
     je .vesa
     call cpv_new                ; --- one mode: say which
@@ -1623,14 +1638,9 @@ cpv_modesc:                     ; ...its inside alone, for the adapter press
     mov byte [es:di], 0
     test byte [vid_avail], VID_A_VESA
     jnz .l2
-    mov si, cpv_s_load          ; ...and where more come from, or that the
-%ifdef VID_EXT                  ; driver IS loaded and attaches at the next
-    cmp word [vesa_row + DRVR_SEG], 0   ; start (SPEC.md 120.4, 135.9.1).
-    je .ld                      ; NOVIDEXT has no VESA.DRV row to load
-    mov si, cpv_s_rst
-%endif
-.ld:
-    call cpw_strcat
+    mov si, cpv_s_load          ; ...and where more come from (SPEC.md
+    call cpw_strcat             ; 135.9.1; the restart note went with
+                                ; 120.14's attach)
 .l2:
     add dx, CPV_RH
     call cpv_rrow
@@ -1702,10 +1712,10 @@ cpv_tabs:
     call cpv_wh
     mov ax, CPV_L + 1
     mov bx, CPV_TY
-    mov cx, CPV_L + 3
+    mov cx, CPV_L + 4
     mov dx, CPV_TY + CPK_TABH - 1
     call cpw_fill
-    mov cx, CPV_L + 4
+    inc cx                      ; CX = CPV_L + 5: the labels on a byte
     mov dx, bx
     mov si, cpv_tlab
     mov al, [es:CPV_FLT]
@@ -1716,10 +1726,8 @@ cpv_tabs:
     add dx, CPK_TABH - 1
     call cpv_wh
     cmp ax, cx
-    jg .r
+    jg cpv_modesc.r
     jmp cpw_fill
-.r:
-    ret
 
 ; -----------------------------------------------------------------------------
 ; cpv_trow - the table's row painter (CPKT_ROW, SPEC.md 135.5): a row as
@@ -1749,15 +1757,7 @@ cpv_trow:
     cmp bl, CBLUE + 1           ; on the blue bar, else black
     sbb al, al
     and al, CWHITE
-    call cpv_row
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp cpv_row.go              ; ...cpv_row past its pushes, which are ours
 %if CBLUE != 1 || CWHITE != 15 || CBLACK != 0
   %error "cpw_vid: cpv_trow forms the ink from the ground"
 %endif
@@ -1797,6 +1797,30 @@ cpv_trowat:
     pop ax
     ret
 
+; cpv_kline - ' Reverting in N seconds.' at the Keep group's first line
+cpv_kline:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    call cpv_new
+    mov si, cpv_s_rev1
+    call cpw_strcat
+    mov al, [es:CPV_LEFT]
+    cbw                         ; (15 at the most)
+    call cpw_utoa
+    mov si, cpv_s_rev2
+    call cpw_strcat
+    call cpv_kpos               ; AX/BX = left/top, CX = right
+    lea dx, [bx + CPK_BANDH]
+    mov di, cx
+    xchg ax, cx
+    inc cx
+    sub di, cx                  ; the inside's width
+    call cpv_rrow.bw
+    jmp cpv_trowat.r            ; (its five pops are these)
+
 ; -----------------------------------------------------------------------------
 ; cpv_rtext - a table row's text into CPW_W_STR: BL = its record, FFh Auto;
 ;             BH = 0. Columns at cells 1, 12, 20 and 28. Spends AX..DI
@@ -1826,7 +1850,6 @@ cpv_rtext:
     pop cx
     mov cl, ch
     call cpv_cols
-    call cpw_strcat
     mov al, 20
     call cpv_col
     pop ax
@@ -1900,16 +1923,19 @@ cpv_ctlok:
     jne .no                     ; not the VESA adapter: no class to keep
     call cpv_sclass             ; ZF = 1 ticked
     jne .yes
-    cmp bl, 0FFh
-    je .no                      ; Auto, ticked: there is nothing to un-tick to
+    inc bl                      ; (BL is the caller's again at the pops)
+    jz .no                      ; Auto, ticked: there is nothing to un-tick to
     jmp short .yes
 .fc:
-    test byte [vid_avail], VID_A_VGA
-    jz .no
-    cmp byte [vid_kind], VID_VESA
-    je .no                      ; a VESA desktop: its DAC is its own (135.9.1)
-    jmp short .yes
+    mov ah, CPG_FCOK            ; THE COMPACT PAGE'S OWN PREDICATE (cp_vid_fcok,
+    call cpw_gate               ; SPEC.md 120.15): a VESA desktop's tick is
+    jc .no                      ; live too, and CPG_VGC is the compact tick
+    jmp short .yes              ; path, VXV_DAC16 and all
 .switch:                        ; Apply / Test...: not what is running
+    push si
+    call cpv_inkok              ; ...or, on the adapter running, the Ink
+    pop si                      ; button they become (SPEC.md 39.35.2)
+    jnc .yes
     mov al, [es:CPV_ASEL]
     cmp al, [vid_kind]
     jne .yes
@@ -1924,8 +1950,23 @@ cpv_ctlok:
     je .no
 .yes:
     CLC_OR_STC .no
-    pop cx
-    pop bx
+    jmp cpv_row.p3              ; (pop cx, bx, ax; the flags kept)
+
+; -----------------------------------------------------------------------------
+; cpv_inkok - CF = 0: Apply and Test... are the Ink button (SPEC.md 39.35.2) -
+; the adapter chosen is the one running and it takes an ink (CTRL.DRV's
+; CPG_INK answers that half, as the compact face's own button asks it), and
+; SI = the caption, staged. CF = 1 otherwise. Keeps the rest
+; -----------------------------------------------------------------------------
+cpv_inkok:
+    push ax
+    mov al, [es:CPV_ASEL]
+    cmp al, [vid_kind]
+    stc
+    jne .r
+    mov ax, CPG_INK << 8        ; AL = 0: the caption, nothing stepped
+    call cpw_gate
+.r:
     pop ax
     ret
 
@@ -1960,6 +2001,12 @@ cpv_rect:
     mov dl, [cs:si + cpv_ctab + 1]
     add bx, dx
     pop dx
+    cmp si, CPV_IAPPLY * 4      ; APPLY UNDER THE INK BUTTON spans Test...
+    jne .r                      ; too (SPEC.md 39.35.2), so its press, its
+    call cpv_inkok              ; drawing and its hit are one rect - and the
+    jc .r                       ; hit walks Apply before Test...
+    add cx, CPV_TESTR - CPV_APPR
+.r:
     pop si
     ret
 .arr:
@@ -1967,17 +2014,18 @@ cpv_rect:
     sub al, CPV_IARR
     call cpv_arect
     mov bx, CPV_AY + CPK_BANDH + 4 * CPV_RH
-    mov dx, bx
-    add dx, CPV_RH - 1
+    mov dx, CPV_AY + CPK_BANDH + 5 * CPV_RH - 1
     pop si
     ret
 ; each control's rect from its base, in bytes: left, top, right, bottom
-cpv_ctab:   db 0, 0, 211, 11        ; Use this mode at startup (L, C0)
-            db 0, 14, 211, 25       ; Force Color
-            db 0, 32, 63, 49        ; Apply
-            db 68, 32, 131, 49      ; Test...
-            db 6, 26, 69, 43        ; Keep   (the Keep group's left, top)
-            db 74, 26, 137, 43      ; Revert
+; (a label and a button's centred words all start on a byte, L and the
+; Keep group's left being 7 past one)
+cpv_ctab:   db 5, 0, 211, 11        ; Use this mode at startup (L, C0)
+            db 5, 14, 211, 25       ; Force Color
+            db 5, 32, CPV_APPR, 49  ; Apply
+            db CPV_APPR + 9, 32, CPV_TESTR, 49 ; Test...
+            db 9, 26, 72, 43        ; Keep   (the Keep group's left, top)
+            db 81, 26, 144, 43      ; Revert
 
 ; -----------------------------------------------------------------------------
 ; cpv_hit - the control at a point: CX/DX content-relative -> AX = it, CF = 0;
@@ -2001,19 +2049,15 @@ cpv_hit:
 .n:
     cmp bp, CPV_NCTL
     jae .no
-    call cpv_testing
-    jc .nt
-    cmp bp, CPV_IKEEP           ; a test: Keep and Revert alone
-    jb .skip
-    cmp bp, CPV_IARR
-    jae .no
-    jmp short .try
-.nt:
-    cmp bp, CPV_IKEEP
-    jb .try
-    cmp bp, CPV_IARR
-    jb .skip
-    CPWK vid_dual_ok
+    lea ax, [bp - CPV_IKEEP]
+    cmp ax, 2
+    sbb ax, ax                  ; AX = -1 Keep or Revert, else 0
+    call cpv_testing            ; CF = 1 no test (keeps all)
+    adc ax, 0                   ; 0: Keep/Revert with no test, or any other
+    jz .skip                    ; during one - neither drawn, so skipped
+    cmp bp, CPV_IARR            ; -1 (Keep/Revert, a test) or 1 (the rest, no
+    jb .try                     ; test): tried - a radio only where the
+    CPWK vid_dual_ok            ; desktop line is drawn
     jc .no
 .try:
     mov ax, bp
@@ -2037,7 +2081,7 @@ cpv_hit:
     ret
 
 ; cpv_kpos - the Keep group's place: AX/BX = left/top, CX = right. Under the
-; table in the face; at (4, 4) in the small state (SPEC.md 135.9.3). Keeps DX
+; table in the face; at (7, 7) in the small state (SPEC.md 135.9.3). Keeps DX
 cpv_kpos:
     call cpw_big
     jb .small
@@ -2046,43 +2090,9 @@ cpv_kpos:
     mov ax, CPV_IX
     jmp cpv_r
 .small:
-    mov ax, 4
+    mov ax, 7
     mov bx, ax
-    mov cx, 4 + 263
-    ret
-
-; cpv_kline - ' Reverting in N seconds.' at the Keep group's first line
-cpv_kline:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-    call cpv_kpos
-    push ax
-    push bx
-    push cx
-    call cpv_new
-    mov si, cpv_s_rev1
-    call cpw_strcat
-    mov al, [es:CPV_LEFT]
-    cbw                         ; (15 at the most)
-    call cpw_utoa
-    mov si, cpv_s_rev2
-    call cpw_strcat
-    pop di                      ; DI = the right
-    pop dx
-    add dx, CPK_BANDH
-    pop cx
-    inc cx
-    sub di, cx                  ; the inside's width
-    mov ax, (CWHITE << 8) | CBLACK
-    call cpv_row
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+    mov cx, 7 + 263
     ret
 
 ; --- the page's strings ---------------------------------------------------------
@@ -2091,11 +2101,12 @@ cpv_s_gpv:      db 'Mode preview', 0
 cpv_s_gmd:      db 'Modes', 0
 cpv_s_grun:     db 'Running mode', 0
 cpv_s_gkeep:    db ' Keep this mode?', 0
-cpv_s_vga:      db 'VGA', 0
-cpv_s_herc:     db 'Hercules', 0
-cpv_s_cga:      db 'CGA', 0
-cpv_s_ega:      db 'EGA', 0
-cpv_s_vesa:     db 'VESA', 0
+cpv_s_vga:      db 'VGA ', 0       ; (cpv_name's names carry their space)
+cpv_s_herc:     db 'Hercules ', 0
+cpv_s_mcga:     db 'M'          ; 'MCGA ' is 'M' and the CGA below: one copy of
+cpv_s_cga:      db 'CGA ', 0    ; the four bytes (SPEC.md 39.35.3)
+cpv_s_ega:      db 'EGA ', 0
+cpv_s_vesa:     db 'VESA ', 0
 cpv_s_running:  db ', running', 0
 cpv_s_desk:     db ' Desktop', 0
 cpv_s_sing:     db ' Single', 0
@@ -2115,18 +2126,16 @@ cpv_s_auto:     db 'Auto', 0
 cpv_s_best:     db '(best)', 0
 cpv_s_mcur:     db 'current', 0
 cpv_s_mrec:     db 'recommended', 0
-cpv_s_mstart:   db 'startup', 0
-cpv_s_tall:     db 'All', 0
+cpv_s_tall      equ cpd_s_all       ; 'All' (the Drivers page's, cpw_drv.inc)
 cpv_s_t8:       db '256', 0, '32,768', 0, '65,536', 0
-cpv_s_start:    db ' Use mode at startup', 0
+cpv_s_start:    db ' Use mode at '  ; ...running on into cpv_s_mstart's
+cpv_s_mstart:   db 'startup', 0     ; word, one copy of it in the image
 cpv_s_fc:       db ' Force Color', 0
 cpv_s_apply:    db 'Apply', 0
 cpv_s_test:     db 'Test...', 0
 cpv_s_keep:     db 'Keep', 0
 cpv_s_revert:   db 'Revert', 0
 cpv_s_novx:     db 'VESA Display is not loaded', 0
-cpv_s_novl:     db 'Restart to use VESA Display', 0
-cpv_s_rst:      db ' Restart to use the VESA Display modes.', 0
 cpv_s_nolist:   db 'No mode list from the driver', 0
 cpv_s_vbe:      db 'VBE ', 0
 cpv_s_mb:       db ' MB', 0

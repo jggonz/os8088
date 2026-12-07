@@ -339,6 +339,11 @@ class Q(object):
         n = t[0] | t[1] << 8 | t[2] << 16 | t[3] << 24
         return {"cycles": int(n / 18.2065 * os88marty.GUEST_HZ)}
 
+    def sym(self, name):
+        """...and the scroller's idle test (os88marty.ui_idle reads its five
+        bytes through `m.sym`): the kernel map's linear address"""
+        return S(name)
+
     def hmp(self, cmd):
         return xmcheck.qmp(self.sock, cmd)
 

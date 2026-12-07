@@ -114,12 +114,26 @@ ascw_flush_x:
 
     ; --- 2. where the user is, banked, and the volume's root ---------------
     mov al, [disk_drive]
+%ifdef KERN_MEGA                ; kern_mega: read first, then ONE run (a CSDO
+    mov cx, [dsk_cwd]           ; is a far call there; CX and DX are dead:
+ %ifdef OS88_FAT32              ; nothing reads either before it is written)
+    mov dx, [dsk_cwd+2]         ; ...whole (SPEC.md 19.12.3)
+ %endif
+    CSDO_ON
+    mov [CSEG bp+asw_udrv-asw_v], al
+    mov [CSEG bp+asw_ucwd-asw_v], cx
+ %ifdef OS88_FAT32
+    mov [CSEG bp+asw_ucwh-asw_v], dx
+ %endif
+    CSDO_OFF
+%else
     CSDO mov [CSEG bp+asw_udrv-asw_v], al
     mov ax, [dsk_cwd]
     CSDO mov [CSEG bp+asw_ucwd-asw_v], ax
-%ifdef OS88_FAT32
+ %ifdef OS88_FAT32
     mov ax, [dsk_cwd+2]         ; ...whole (SPEC.md 19.12.3)
     CSDO mov [CSEG bp+asw_ucwh-asw_v], ax
+ %endif
 %endif
     mov ax, ASW_KB              ; --- 3. the work claim ---
     mov bx, MEM_K_ASC
@@ -291,14 +305,15 @@ asw_dir:
 .ent:
     mov al, [ss:si]
     or al, al
-    jz .out                     ; 0x00 ends the directory entirely
+    jz .end                     ; 0x00 ends the directory entirely (.end's
+                                ; bare ret, in reach - kern_mega size pass 3)
     cmp al, 0xE5
-    je .next
+    je .tonext                  ; (.tonext: a near `jmp .next` in reach -
     mov al, [ss:si+11]          ; the attribute
-    cmp al, 0x0F
-    je .next                    ; a long-name fragment
+    cmp al, 0x0F                ; kern_mega size pass 3, -15)
+    je .tonext                  ; a long-name fragment
     test al, 0x08
-    jnz .next                   ; the volume label
+    jnz .tonext                 ; the volume label
     test al, 0x10
     jnz .dir
     cmp word [cs:bp+asw_pcl-asw_v], 0
@@ -327,12 +342,13 @@ asw_dir:
     mov ax, [ss:si+30]
     mov [CSEG bp+asw_dszh-asw_v], ax
     CSDO_OFF
+.tonext:
     jmp .next
 .pkg:
     cmp word [ss:si+8], 'O8'
-    jne .next
+    jne .tonext
     cmp byte [ss:si+10], '8'
-    jne .next
+    jne .tonext
     mov ax, [ss:si+26]
     cmp ax, 2
     jb .next
@@ -384,8 +400,6 @@ asw_dir:
     jmp .ent
 .nsec:
     jmp .sec
-.out:
-    ret
 
 ; -----------------------------------------------------------------------------
 ; asw_old - read the old ASSOC.DAT the root walk found (module internal)
@@ -692,6 +706,10 @@ asw_oext:
     pop cx
     ret
 
+asw_hdrno:                      ; asw_header's refusal, HERE above it so
+    stc                         ; its four jumps are short ones (kern_mega
+    ret                         ; size pass 3, -12)
+
 ; -----------------------------------------------------------------------------
 ; asw_header - read the package's own header (module internal)
 ; in:  [asw_ent], [asw_hdr] = 1 the block only / 2 the body, glyph and block
@@ -710,14 +728,14 @@ asw_header:
     mov cx, DSK_PEEK
     ASWX dsk_peek_x             ; LOW_SEG:dsk_secbuf, AX = bytes arrived
     mov es, [cs:bp+asw_seg-asw_v]        ; (dsk_peek clobbers ES, BX and CX)
-    jc .no
+    jc asw_hdrno
     CSDO mov [CSEG bp+asw_take-asw_v], ax
     cmp ax, 32
-    jb .no
+    jb asw_hdrno
     cmp word [ss:dsk_secbuf], 'O8'
-    jne .no
+    jne asw_hdrno
     cmp byte [ss:dsk_secbuf+2], PKG_FMT
-    jne .no
+    jne asw_hdrno
     mov bl, [ss:dsk_secbuf+3]   ; BL = the flags, for the whole routine
     cmp byte [cs:bp+asw_hdr-asw_v], 2
     jne .block
@@ -764,9 +782,6 @@ asw_header:
     CSDO mov byte [CSEG bp+asw_hblk-asw_v], 1
 .ok:
     clc
-    ret
-.no:
-    stc
     ret
 
 ; asw_slotfull - CF=1 when every app slot (SPEC.md 54.2) is taken: a free one
@@ -847,15 +862,8 @@ asw_emit:
     mov cx, (DSK_ICO_SIZE + 8) / 2
     rep movsw
     pop ds
-    cmp byte [cs:bp+asw_hblk-asw_v], 0
-    je .out
-    mov si, ASW_BLK             ; and the extensions it declares
-    mov cl, [es:si]
-    cmp cl, ASSOC_DECLMAX
-    ja .out                     ; a corrupt count declares nothing
-    xor ch, ch
+    call asw_blk                ; and the extensions it declares
     jcxz .out
-    inc si
 .e:
     push si
     call asw_dok
@@ -873,15 +881,8 @@ asw_ndecl:
     push cx
     push si
     xor al, al
-    cmp byte [cs:bp+asw_hblk-asw_v], 0
-    je .out
-    mov si, ASW_BLK
-    mov cl, [es:si]
-    cmp cl, ASSOC_DECLMAX
-    ja .out
-    xor ch, ch
+    call asw_blk
     jcxz .out
-    inc si
 .one:
     call asw_dok
     jc .skip
@@ -892,6 +893,21 @@ asw_ndecl:
 .out:
     pop si
     pop cx
+    ret
+
+; asw_blk - CX = the declarations in ASW_BLK and SI = its first: CX = 0
+; with no block, and for a corrupt count, which declares nothing
+asw_blk:
+    xor cx, cx
+    cmp byte [cs:bp+asw_hblk-asw_v], 0
+    je .r
+    mov si, ASW_BLK
+    mov cl, [es:si]
+    inc si
+    cmp cl, ASSOC_DECLMAX
+    jbe .r
+    mov cl, ch
+.r:
     ret
 
 ; asw_dok - is the extension at ES:SI usable? CF=0 = yes (hd_ia_dok's test:

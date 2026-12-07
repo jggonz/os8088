@@ -12,8 +12,7 @@ wide Drivers, Display and Theme pages. Every other page comes from the
 Control Panel itself ([[CTRL.DRV]]).
 
 It also holds the pictures and the words the wide layout shows: a small icon
-for each page and each kind of driver, the OK, error and warning marks, a
-large icon for each page's header, and the driver catalog - for each driver
+for each page and each kind of driver, a large icon for each page's header, and the driver catalog - for each driver
 the system knows, its kind, its icon, the name the Drivers page shows, such as
 **Sound Cards** or **VESA Display**, and two lines saying what it does and
 what it needs.
@@ -23,7 +22,7 @@ Panel and frees it when you close it.
 
 ## When the wide layout appears
 
-The Control Panel opens wide when the desktop is VGA or VESA and the room left
+The Control Panel opens wide when the desktop is VGA, MCGA or VESA and the room left
 for windows, the screen less the menu bar and the dock, is at least 632 pixels
 wide and 408 tall. The window is 616x408 on a 640x480 screen and 760x520 on
 an 800x600 or larger one.
@@ -98,14 +97,17 @@ Display on the Drivers page for more.**
   Clearing it goes back to Auto. It does not switch the screen, and it is
   greyed unless VESA is selected.
 - **Force Color** works as on the Control Panel's Display page. It is greyed
-  without a VGA and while the desktop is VESA.
+  without a VGA.
 - **Apply** switches to the selected adapter and mode, and keeps it.
 - **Test...** switches for 15 seconds. The **Keep this mode?** box counts
   down, **Reverting in 15 seconds.** Press **Keep** to stay. **Revert**, Esc,
   the end of the count or closing the panel go back to the mode you had.
   While a test runs, only Keep and Revert respond.
 
-Apply and Test... are greyed when the selection is what is running.
+Apply and Test... are greyed when the selection is what is running. On an
+MCGA or CGA desktop, with that adapter selected, the two are one **Ink**
+button instead, which cycles the desktop ink as the Control Panel's Display
+page does.
 **Running mode** shows the mode in use and the card, such as `VBE 3.0, 16 MB
 video memory`.
 
@@ -119,7 +121,7 @@ to use that theme.
 Bright or Dark changes to Color, and Windows stays Windows in the preset's colours.
 **Customize...** opens the Color Theme window.
 
-**Effects** turns **Window animations** **On** or **Off**. **Screen Saver**
+**Effects** has the **Window animations** check box. **Screen Saver**
 has **Settings...**, which opens the screen saver's settings window.
 
 ## Wallpaper
@@ -161,4 +163,4 @@ are the Control Panel's pages, shown in the wide window: see [[CTRL.DRV]].
 - It is on the 720KB, 1.2MB and 1.44MB system disks, the emulator disk and
   the live media. A machine started from the 360KB system disk, or from a
   small system disk for 128KB machines, opens the compact layout.
-- While it is open, it takes about 26KB of memory.
+- While it is open, it takes about 29KB of memory.

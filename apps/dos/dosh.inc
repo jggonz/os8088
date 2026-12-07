@@ -195,7 +195,8 @@ dsh_run:
     ret
 
 ; -----------------------------------------------------------------------------
-; dsh_redir - cut a `>`, `>>` or `<` off the line and decide what it meant
+; dsh_redir - cut a `>` or `>>` off the line and decide what it meant; a `<`
+; refuses (CF=1)
 ; in:  SI = the line
 ; out: CF=0 and the line truncated at the operator; CF=1 = a target we cannot
 ;      honour, and the caller must refuse the whole command
@@ -218,8 +219,11 @@ dsh_redir:
     jz .none
     cmp al, '>'
     je .cut
-    cmp al, '<'
-    je .cut
+    cmp al, '<'                     ; `<` is REFUSED, NUL or not: stdin is
+    je .no                          ; the cooked line editor (96.7.4.1), and
+                                    ; nothing here can point it at a file or
+                                    ; at NUL's end of file - so accepting
+                                    ; `< NUL` ran the program on the keyboard
     inc bx
     jmp short .scan
 .cut:

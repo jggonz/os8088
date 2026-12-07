@@ -79,6 +79,16 @@ def shot(m):
                        for i in range(0, len(px), 3))
 
 
+def diffbox(a, b, box):
+    """where two captures differ inside box, for the failure line"""
+    w = a[0]; x0, y0, x1, y1 = box; xs = []; ys = []
+    for y in range(y0, y1+1):
+        for x in range(x0, x1+1):
+            if a[2][y*w+x] != b[2][y*w+x]:
+                xs.append(x); ys.append(y)
+    return "none" if not xs else "x %d..%d y %d..%d" % (min(xs), max(xs), min(ys), max(ys))
+
+
 def band(sh, box):
     w, _, px = sh
     x0, y0, x1, y1 = box
@@ -106,6 +116,10 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     M.quiesce(m, lambda: m.disk().get("reads"), guest=1.0,
               what="Word to finish reading WELCOME.DOC")
     M.settle(m)
+    # SPEC.md 11.95: CGA opens Word zoomed to the band, and every leg here
+    # arranges its case (the top row, the note's place) on the window the
+    # row was written against - the restored rect, as wdtype does
+    dispcp.unzoom(m, mo, S, dispcp.win_list(m, S)[-1]); M.settle(m)
 
     def find_seg():
         raw = m.read(S("inst_tab"), 32*12)
@@ -192,7 +206,13 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
 
     sbx = sbr - 7
     ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
+    # the FIRST track pixel (SPEC.md 13.10.6: the track is ty+11..sbb-11),
+    # above the thumb whenever the view is off the top. A quarter of the
+    # bar down was above it on the window these legs were arranged in;
+    # CGA's restored Word (SPEC.md 11.95) has a 41px track and a page
+    # down puts the 9px thumb right across that point, so every page-up
+    # pressed the thumb and the view never came back
+    yup = ty + 11
 
     def click_row(r, col=20):
         click(tx + col*8, ty + r*8 + 3)
@@ -275,7 +295,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     repainted = shot(m)
     d = sum(1 for p, q in zip(band(pushed, box), band(repainted, box)) if p != q)
     check("B: the pushed screen equals a full repaint", d == 0,
-          "%d differing pixels" % d)
+          "%d differing pixels, %s" % (d, diffbox(pushed, repainted, box)))
 
     # ---- leg C: the bytes come back ---------------------------------------
     m.write(P("wd_cur"), bytes([cur_split & 0xFF, (cur_split >> 8) & 0xFF]))
@@ -307,7 +327,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     rp3 = shot(m)
     d3 = sum(1 for p, q in zip(band(three, box), band(rp3, box)) if p != q)
     check("D: three pushed Enters equal a full repaint", d3 == 0,
-          "%d differing pixels" % d3)
+          "%d differing pixels, %s" % (d3, diffbox(three, rp3, box)))
     m.write(P("wd_cur"), bytes([cur3 & 0xFF, (cur3 >> 8) & 0xFF]))
     for _ in range(3):
         key("Backspace")
@@ -372,7 +392,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
           off_nl == 0xFFFF, "wd_nlrow = 0x%04X with wd_nlband refusing" % off_nl)
     dF = sum(1 for p, q in zip(band(with_push, box), band(without, box)) if p != q)
     check("F: pushed and unpushed draw the SAME screen", dF == 0,
-          "%d differing pixels" % dF)
+          "%d differing pixels, %s" % (dF, diffbox(with_push, without, box)))
     if con and coff:
         print("   Enter: %.1f ms pushed against %.1f ms unpushed (%.2fx)"
               % (ms(con), ms(coff), coff / float(con)))

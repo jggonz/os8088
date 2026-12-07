@@ -1608,7 +1608,6 @@ hd_tw_repaint:
 .out:
     jmp os88_r_bp
 
-hd_s_kb:      db 'K', 0
 hd_s_tsz0:    db 'Size', 0
 hd_s_tszof:   db 'MB of ', 0
 hd_s_tszall:  db 'all of it - under 1 MB', 0

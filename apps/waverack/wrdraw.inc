@@ -505,6 +505,7 @@ wd_capsw:
 ; out: AX = x past the last
 ; -----------------------------------------------------------------------------
 wd_bdigs:
+    call wd_dmake
     push dx
     push si
 .next:
@@ -519,20 +520,22 @@ wd_bdigs:
     mov si, [di+WDD_DOT]
     cmp dl, '.'
     je .put
-    mov si, [di+WDD_TAB]
     push bx
-    mov bx, 10 * 2                  ; ' ' is the set's tenth picture...
+    mov bx, 10                      ; ' ' is the set's tenth digit...
     cmp dl, ' '
     je .pick
-    mov bx, 11 * 2                  ; ...and '-' its eleventh
+    inc bx                          ; ...and '-' its eleventh
     cmp dl, '-'
     je .pick
     mov bl, dl
     sub bl, '0'
-    xor bh, bh
-    shl bx, 1
 .pick:
-    mov si, [si+bx]
+    push ax
+    mov al, [wd_dsz]                ; (made by wd_dmake, a record each)
+    mul bl
+    add ax, wd_dig
+    xchg si, ax
+    pop ax
     pop bx
 .put:
     call wd_bpic
@@ -543,6 +546,84 @@ wd_bdigs:
     sub ax, [di+WDD_GAP]
     pop si
     pop dx
+    ret
+
+; -----------------------------------------------------------------------------
+; wd_dmake - DI = a digit set: its twelve digits made in wd_dig, a picture
+;            record each, [wd_dsz] bytes apart, from the set's SEVEN SEGMENTS
+;            (each a picture of the digit's whole size; wrart_dsegm a bit a
+;            segment: tools/os88wrart.py, SPEC.md 123.11) - once a set, so a
+;            digit costs the band what a stored one did. Preserves all
+; -----------------------------------------------------------------------------
+wd_dmake:
+    cmp di, [wd_dset]
+    jne .make
+    ret
+.make:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov [wd_dset], di
+    push ds
+    pop es
+    mov bx, [di+WDD_TAB]            ; BX = the seven segments' records
+    mov si, [bx]
+    mov al, [si+2]
+    mul byte [si+3]
+    xchg cx, ax                     ; CX = a digit's rows, in bytes
+    mov al, cl
+    add al, 4
+    mov [wd_dsz], al
+    mov di, wd_dig
+    xor dx, dx                      ; DX = the digit
+.dig:
+    mov si, [bx]                    ; the header: any segment's
+    movsw
+    movsw
+    push cx
+    push di
+    xor al, al
+    rep stosb                       ; the rows clear
+    pop di
+    pop cx
+    push bx
+    mov si, dx
+    mov ah, [wrart_dsegm + si]      ; AH = its segments, a bit each
+.seg:
+    shr ah, 1
+    jnc .ns
+    push cx
+    push di
+    mov si, [bx]
+    add si, 4
+.or:
+    lodsb
+    or [di], al
+    inc di
+    loop .or
+    pop di
+    pop cx
+.ns:
+    inc bx
+    inc bx
+    or ah, ah
+    jnz .seg
+    pop bx
+    add di, cx
+    inc dx
+    cmp dl, 12
+    jb .dig
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------

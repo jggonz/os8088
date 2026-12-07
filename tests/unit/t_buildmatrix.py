@@ -164,6 +164,9 @@ KNOBS = [
     ("video-cga",   ["VIDEO=cga"]),
     ("video-herc",  ["VIDEO=herc", "HERCSEG=0x7000"]),
     ("video-ega",   ["VIDEO=ega"]),
+    # VIDEO=mcga forces VID_MCGA (SPEC.md 39.35): mode 11h at 1bpp through the
+    # mono renderer. It had no row until the plan's T1; tests/mcga.py boots it.
+    ("video-mcga",  ["VIDEO=mcga"]),
     ("rtc-bios",    ["RTC=bios"]),
     ("rtc-none",    ["RTC=none"]),
     ("rtc-ns",      ["RTC=ns"]),
@@ -512,6 +515,12 @@ KNOBS = [
     ("b3poison",    ["B3POISON=1"]),
     ("b3poison-small", ["KERN_SMALL=1", "B3POISON=1"]),
     ("dljunk",      ["DLJUNK=0x61"], "boot360.bin"),
+    # VXNOBANK= is kern_mega's VESA.DRV WITHOUT the direct bank registers
+    # (SPEC.md 120.20): `vx_ident` is not assembled, so every card banks by the
+    # reflected 4F05h as before - the switch for a field report that a card
+    # misbehaves, and the A/B of the speed-up. A DRIVER target: the arm is
+    # built into $(MEGADIR), which is megak/ under the private tree
+    ("vxnobank",    ["VXNOBANK=1"], "megak/vesa.drv"),
 ]
 
 

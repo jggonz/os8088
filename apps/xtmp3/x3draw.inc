@@ -64,7 +64,7 @@ X3FD_BOLD   equ 7                   ; byte: 1 = each glyph ORed again a pixel
 X3FD_SIZE   equ 8
 
 ; --- a digit set (xtmp3.asm's X3DSET) -----------------------------------------------
-X3DS_TAB    equ 0                   ; twelve pictures: '0'-'9', ' ', '-'
+X3DS_TAB    equ 0                   ; its seven SEGMENTS (x3d_dmake)
 X3DS_COL    equ 2                   ; the colon
 X3DS_GAP    equ 4                   ; pixels between characters
 X3DS_W      equ 6                   ; a digit's width and height
@@ -73,6 +73,7 @@ X3DS_CW     equ 10                  ; the colon's width
 X3DS_SL     equ 12                  ; a thin set's '/' and '~' (0 = none)
 X3DS_TL     equ 14
 X3DS_SW     equ 16                  ; ...and the '/''s width
+X3DS_BUF    equ 18                  ; its digits' cache in the art part (x3d_dmake)
 
 ; --- the plotter's targets (x3d_plot) ----------------------------------------------
 X3P_C4      equ 0                   ; the 4bpp canvas, colour [x3d_pcol]
@@ -677,6 +678,7 @@ x3d_bdigs:
     push si
     push es
     mov es, [x3_artseg]             ; the digit tables: the art part
+    call x3d_dmake
 .next:
     mov dl, [si]
     inc si
@@ -692,20 +694,23 @@ x3d_bdigs:
     mov si, [di+X3DS_TL]
     cmp dl, '~'
     je .put
-    mov si, [di+X3DS_TAB]
     push bx
-    mov bx, 10 * 2                  ; ' ' is the set's tenth picture...
+    mov bx, 10                      ; ' ' is the set's tenth digit...
     cmp dl, ' '
     je .pick
-    mov bx, 11 * 2                  ; ...and '-' its eleventh
+    inc bx                          ; ...and '-' its eleventh
     cmp dl, '-'
     je .pick
     mov bl, dl
     sub bl, '0'
-    xor bh, bh
-    shl bx, 1
 .pick:
-    mov si, [es:si+bx]
+    push ax
+    mov si, [di+X3DS_BUF]           ; (made by x3d_dmake, a record each)
+    mov al, [es:si+2]
+    mul bl
+    add si, ax
+    add si, 4
+    pop ax
     pop bx
 .put:
     call x3d_bpic
@@ -718,6 +723,92 @@ x3d_bdigs:
     pop si
     pop dx
     ret
+
+; -----------------------------------------------------------------------------
+; x3d_dmake - DI = a digit set, ES = [x3_artseg]: the set's twelve digits made
+;             in its CACHE in the art part ([DI+X3DS_BUF]: the set it holds,
+;             the records' stride, then the records) from its SEVEN SEGMENTS
+;             (each a picture of the digit's whole size; x3art_dsegm a bit a
+;             segment: tools/os88x3art.py, SPEC.md 121.8) - once a set, so a
+;             digit costs the band what a stored one did. Preserves all
+; -----------------------------------------------------------------------------
+x3d_dmake:
+    push bx
+    mov bx, [di+X3DS_BUF]
+    cmp [es:bx], di
+    pop bx
+    jne .make
+    ret
+.make:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    mov bx, [di+X3DS_TAB]           ; BX = the seven segments' records
+    mov si, di
+    mov di, [di+X3DS_BUF]
+    push es
+    pop ds                          ; DS = ES = the art part
+    mov [di], si                    ; the cache's key: this set
+    mov si, [bx]
+    mov al, [si+2]
+    mul byte [si+3]
+    xchg cx, ax                     ; CX = a digit's rows, in bytes
+    mov al, cl
+    add al, 4
+    mov [di+2], al                  ; ...and a record's
+    add di, 4
+    xor dx, dx                      ; DX = the digit
+.dig:
+    mov si, [bx]                    ; the header: any segment's
+    movsw
+    movsw
+    push cx
+    push di
+    xor al, al
+    rep stosb                       ; the rows clear
+    pop di
+    pop cx
+    push bx
+    mov si, dx
+    mov ah, [x3art_dsegm + si]      ; AH = its segments, a bit each
+.seg:
+    shr ah, 1
+    jnc .ns
+    push cx
+    push di
+    mov si, [bx]
+    add si, 4
+.or:
+    lodsb
+    or [di], al
+    inc di
+    loop .or
+    pop di
+    pop cx
+.ns:
+    inc bx
+    inc bx
+    or ah, ah
+    jnz .seg
+    pop bx
+    add di, cx
+    inc dx
+    cmp dl, 12
+    jb .dig
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+    nop                             ; (never run: what follows keeps the
+                                    ; even shift it had, for a 286's words)
 
 ; -----------------------------------------------------------------------------
 ; x3d_bout - put the band down, x3d_bw x x3d_bh, at AX, BX (content)

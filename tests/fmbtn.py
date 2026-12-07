@@ -64,11 +64,21 @@ def disk_win(m):
     return None, None
 
 
+VW = 640                        # [vid_w], read once the machine is up
+
+
 def brect(w, which):
-    """fm_brect's answer, computed the way fm_btab says. ABSOLUTE, inclusive."""
-    cx, cy = w[0] + 1, w[1] + TITLE_H
-    cw = w[2] - 2
-    rgt = cx + cw - 1
+    """fm_brect's answer, computed the way fm_btab says. ABSOLUTE, inclusive.
+
+    Off the guest's own fm_layout words ([fm_rgt], [fm_cy], [fm_cw]) - the
+    very ones fm_brect measures back from - rather than a border model of
+    the window: SPEC.md 11.95.2/.3 made the content edges depend on where
+    the window sits and on the adapter (CGA's zoomed window, its added
+    column), and a model re-derived here was a pixel off at the right and
+    then two the other way. The window `w` is the one fm_layout last laid
+    out, the acting Disk window."""
+    rd = lambda n: int.from_bytes(m.read(m.sym(n), 2), "little")
+    rgt, cy, cw = rd("fm_rgt"), rd("fm_cy"), rd("fm_cw")
     need, back = FM_BTAB[which]
     if cw < need:
         return None
@@ -111,6 +121,7 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
     M.kernel_up(m)          # the boot gate on STATE
     M.no_saver(m)
     mo = Mouse(marty=m)
+    VW = int.from_bytes(m.read(m.sym("vid_w"), 2), "little")
     mono = m.video()["type"] in ("cga", "mda", "herc")
     print(f"== {MACHINE} : Disk window header buttons (SPEC.md 22.18) ==")
 

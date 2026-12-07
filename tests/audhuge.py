@@ -187,10 +187,18 @@ def run(a, kb, work):
                                                                hw[3] * 64)
             if hw[3] else "one run"))
         if a.gap:                           # --gap: a gulp out of step
+            # ...with the machine STOPPED across the read and the write: a
+            # running guest whose fill lands TWO gulps between the two
+            # (AP_RD_CHUNK is 16 KB, and 86Box runs fast-forwarded, so a
+            # slow host round trip is guest seconds) makes `have + 32 KB`
+            # the TRUE mark: no gap at all, and the hold rightly kept (the
+            # row's one failure, a soak at lane 4, 2026-12-06)
+            m.pause()
             have = rd("aph_have", 4)
             m.write(m.lin(seg(), syms["aph_have"]),
                     struct.pack("<I", have + 0x8000))
             nd = rd("aph_ndisk", 2)
+            m.run()
             for _ in range(12):
                 M.guest_sleep(m, 0.5)
                 if not rd("aph_base", 2):

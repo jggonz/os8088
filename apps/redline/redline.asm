@@ -1151,7 +1151,7 @@ rl_l_largest: db 'OS largest run KB', 0
 rl_l_xfree: db 'OS free extended KB', 0
 rl_l_fpu: db 'OS x87 detected (0/1)', 0
 rl_l_video: db 'OS video adapter', 0
-rl_videokey: db 'Video IDs: 0 VGA  1 Hercules  2 CGA  3 EGA. OS graphics mode.', 0
+rl_videokey: db 'Video IDs: 0 VGA  1 Hercules  2 CGA  3 EGA  4 VESA  5 MCGA. OS graphics mode.', 0
 rl_l_width: db 'Screen width pixels', 0
 rl_l_height: db 'Screen height pixels', 0
 rl_l_bpp: db 'Screen bits per pixel', 0

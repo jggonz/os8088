@@ -60,7 +60,8 @@ KEYSTROKE_MS = 1.8          # the Note Pad contract (SPEC.md 27.2), ~2 cells
 
 # Content areas per adapter, derived in WEAVE-SPEC 7.1.1 from the platform's
 # own constants - CW = floor([vid_w]/8), CH = floor(([vid_h]-64)/8) over
-# SPEC.md 11.95's standard rect. The CW divisor lost its -1 at SPEC.md
+# SPEC.md 11.95's standard rect, and floor(([vid_h]-41)/8) on CGA, whose Dock
+# auto-hides to its one-row edge (SPEC.md 30.6) and gives the band 23 rows. The CW divisor lost its -1 at SPEC.md
 # 11.95.3: a window spanning the screen has no RIGHT border either, so the
 # last cell of the row now has somewhere to go. NOT htmsim's viewport: the browser is not
 # maximized on Hercules (it takes 90% of the band), and copying its figure
@@ -68,7 +69,7 @@ KEYSTROKE_MS = 1.8          # the Note Pad contract (SPEC.md 27.2), ~2 cells
 # not exist, and a row the 8086 would have been told to lay out on.
 # cell_us is Part 2's per-adapter glyph cost; the walk needs only cw/ch.
 ADAPTERS = {
-    "cga":  dict(name="CGA 640x200",      cell_us=918.0, cw=80, ch=17),
+    "cga":  dict(name="CGA 640x200",      cell_us=918.0, cw=80, ch=19),
     "herc": dict(name="Hercules 720x348", cell_us=905.0, cw=90, ch=35),
     "vga":  dict(name="VGA 640x480",      cell_us=620.0, cw=80, ch=52),
 }

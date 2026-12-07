@@ -1058,29 +1058,29 @@ mem_claim_hi_x:
     jmp short mem_claim_x.nodma ; claim is a caller's request, not a tag's
 mem_claim_x:
 %ifdef KERN_MEGA
-    cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: a KERNEL CACHE
-    je .low                     ; whose every use is a segment-register load
-    call mem_hitag              ; (KERN-MEGA-PLAN item 84) is a pool block
-    jc .low                     ; under a selector instead, 63KB or less, and
-    cmp ax, 63                  ; conventional exactly as before whenever the
-    ja .low                     ; pool refuses
-    or ax, ax
-    jz .low
-    push ax
-    push cx
-    mov cl, 10
-    shl ax, cl
-    xchg ax, cx                 ; CX = KB << 10: 63KB fits a word
-    call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
-    jc .hno
-    mov dx, ax
+    cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: EVERY KERNEL
+    je .low                     ; CLAIM goes above 1MB first (SPEC.md 50.6.14)
+    cmp bh, MEM_PG_MIN          ; - a tag, not an owner word - at any size:
+    jb .low                     ; one pool block, a selector a 64KB at a step
+    push cx                     ; of 8 (SPEC.md 11.96.19), and conventional
+    COLDCALL mega_claimkf       ; whenever the pool refuses. What must be
+    jnc .hr                     ; below 1MB asks mem_claim_lo_x
+    cmp ax, 64                  ; ...where past 64KB it is a run all the same:
+    jbe .hlow                   ; OSAPI_MEM_HUGE's conventional arm, so a
+    call .low                   ; holder walks either kind by the one step
+    jc .hr
+    push bx
+    xor bx, bx                  ; (a window every 64KB)
+    call mega_hugec             ; DX = the run's first selector
+    pop bx
+    jnc .hr
+    call mem_free_x             ; no run of LDT entries: the claim goes back
+    stc
+.hr:
     pop cx
-    pop ax
-    clc
     ret
-.hno:
+.hlow:
     pop cx
-    pop ax
 .low:
 %endif
     push si
@@ -1192,13 +1192,13 @@ mem_claimp_hi_x:
 mem_claimp_x:
 %ifdef KERN_MEGA
     cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: the plain door
-    je .low                     ; is where a kernel cache goes to the POOL
+    je .low                     ; is where a kernel claim goes to the POOL
     push ax                     ; (mem_claim_x's own arm, which counts in KB),
-    push cx                     ; so a paragraph count is handed to it as the
-    add ax, 63                  ; KB that covers it. The pool is above 1MB:
-    mov cl, 6                   ; the half-KB it rounds is not conventional
-    shr ax, cl                  ; memory anybody else wanted
-    pop cx
+    call osapi_mem_p.kb         ; so a paragraph count is handed to it as the
+                                ; KB that covers it. The pool is above 1MB:
+                                ; the half-KB it rounds is not conventional
+                                ; memory anybody else wanted (an owner word
+                                ; and a refusal are conventional in KB)
     call mem_claim_x
     pop ax
     ret
@@ -1225,6 +1225,17 @@ mem_claimp_dma_x:
 %endif
     mov si, cx                  ; the head, already paragraphs
     jmp short mem_claimp_x.pgo
+; mem_claim_lo_x / mem_claimp_lo_x - mem_claim_x and mem_claimp_x for a claim
+; that must be CONVENTIONAL (SPEC.md 50.6.14): kern_mega's protected-mode arm
+; is skipped, so the claim is the heap's or nothing. Every other kernel, and
+; kern_mega in real mode, has no other answer: the same doors
+%ifdef KERN_MEGA
+mem_claim_lo_x  equ mem_claim_x.low
+mem_claimp_lo_x equ mem_claimp_x.low
+%else
+mem_claim_lo_x  equ mem_claim_x
+mem_claimp_lo_x equ mem_claimp_x
+%endif
 mem_claimp_sd:                  ; ...and SI = the head, DI = the direction as
     push si                     ; the caller staged them (OSAPI_MEM_P, which
     push di                     ; decodes both out of its verb)
@@ -1424,10 +1435,10 @@ mem_claim_1:
     lea si, [di - MC_SIZE]      ; without one
     call MEGA_SEL_CODE:mega_mpnewf
     jc .mpno
-    push ax                     ; THE CLAIM'S VALUE IS ITS SELECTOR: every
-    call mem_val                ; holder names it by the pair's data half
-    mov dx, ax                  ; from here on, and a move is a rebase
-    pop ax
+    call mem_val                ; THE CLAIM'S VALUE IS ITS SELECTOR: every
+    xchg ax, dx                 ; holder names it by the pair's data half
+                                ; from here on, and a move is a rebase (AX
+                                ; is .out's to pop: kern_mega size pass 3)
     jmp short .mpok
 .mpno:
     and word [ss:si+MC_SEG], 0  ; (`and`, flags dead - pass 16)
@@ -1705,12 +1716,6 @@ mem_pg_forget:
     cmp si, mem_pg_viewrow + PGO_BASE ; ...and a DISK WINDOW'S CACHE has two as well
     je .view                    ; (SPEC.md 22.1), for the reason in the table
 %endif                          ; above. The ROW that matched says which
-%ifdef MOD_CACHE
-%ifdef KERN_MEGA
-    cmp si, mem_pg_modrow + PGO_BASE ; ...AND A KEPT MODULE ON kern_mega (SPEC.md
-    je .mod                     ; 2.8.3.3) is a POOL PAIR: its two selectors,
-%endif                          ; and DESK.DRV's library, go with the word
-%endif
     cmp si, mem_pg_fatwrow + PGO_BASE ; A FAT WINDOW HAS MORE NAMING WORDS THAN THIS
     je .fatw                    ; PROTOCOL CARRIES (SPEC.md 18.8.4): the LIVE
                                 ; one is also [dsk_fatseg], which every access
@@ -1726,7 +1731,15 @@ mem_pg_forget:
                                 ; needs no range
     shl cx, 1                   ; a word per entry (see the header: there is
     add cx, [si]                ; no stride column because there is nothing
-    mov si, cx                  ; for it to be)
+%ifdef MOD_CACHE                ; for it to be)
+%ifdef KERN_MEGA
+    cmp si, mem_pg_modrow + PGO_BASE ; ...AND A KEPT MODULE ON kern_mega (SPEC.md
+    je .mod                     ; 2.8.3.3) is a POOL PAIR: its two selectors,
+%endif                          ; and DESK.DRV's library, go with the word -
+%endif                          ; asked HERE, past the sum both want (kern_mega
+                                ; size pass 3, -4; the rows are distinct, so
+                                ; the order of the questions is no answer's)
+    mov si, cx
     and word [si], 0            ; resident - and dsk_fat_window believing that
     jmp short .out              ; returns WITHOUT loading, so the reads and
 .fatw:                          ; writes after it land in whatever claim owns
@@ -1746,8 +1759,8 @@ mem_pg_forget:
 %ifdef KERN_MEGA
     jmp short .out
 .mod:                           ; mx_shedf (a kept POOL pair) or mem_shed_one
-    shl cx, 1                   ; (a kept image left below 1MB, a mem_tab
-    add cx, [si]                ; record). CX = 2 x the id: the row's MODR_SEG
+                                ; (a kept image left below 1MB, a mem_tab
+                                ; record). CX = 2 x the id: the row's MODR_SEG
     push dx
     push di
     mov bx, cx                  ; BX = the row, mod_free_row's input: the
@@ -1786,12 +1799,10 @@ mem_pg_forget:
 ; clobbers: nothing else
 ; -----------------------------------------------------------------------------
 mx_shedf:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
+ cpu 286                        ; (protected mode only: its one caller is
+    pusha                       ; mx_shed, in `.mega`. One pusha for six
+ cpu 8086                       ; pushes, four bytes deeper - kern_mega size
+                                ; pass 3, -10 with the popa)
     push es
     pushf
     cli
@@ -1825,12 +1836,9 @@ mx_shedf:
     jz .none
     mov bx, [es:di+MX_AUX]
     call mem_pg_forget          ; the owner first (every register kept)
-    mov ax, [es:di+MX_OFF]      ; DX:AX = the block's linear base
-    mov dx, ax
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl
+    mov ax, [es:di+MX_OFF]      ; DX:AX = the block's linear base: its KB
+    mov cx, 1024                ; x 1024 in one mul where two shift pairs
+    mul cx                      ; were (kern_mega size pass 3, -5)
     add dx, MEGA_XPOOL >> 16
     mov bl, MX_KOWN
     call MEGA_SEL_CODE:mx_freef ; the block, and its selector with it
@@ -1838,12 +1846,9 @@ mx_shedf:
     popf
     cmp di, 1                   ; CF = 1 exactly when nothing went
     pop es
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+ cpu 286
+    popa
+ cpu 8086
     retf
 
 ; mem_ishidx / mem_ishiax - MEGA_ISHI dx / MEGA_ISHI ax for a `.cold` site, as a
@@ -1875,9 +1880,9 @@ mem_cselc:
     pushf
     cmp byte [ss:mega_pm], 0    ; (.cold names no CS data: KDATAR_C's flag)
     je .rm
-    test byte [ss:bp+4], 4
-    jz .rm
-    sub word [ss:bp+4], 8
+    test byte [bp+4], 4         ; (BP addresses SS by default: no ss:
+    jz .rm                      ; prefix - kern_mega size pass 3, -2)
+    sub word [bp+4], 8
 .rm:
     popf
     pop bp
@@ -2837,11 +2842,8 @@ mem_fatw_dirty:
     cmp word [dsk_fatd0], 0xFFFF
     je .no                      ; nothing is dirty anywhere
 %ifdef KERN_MEGA
-    push bx
-    MEM_VAL bx
-    mov ax, [dsk_fatseg]
-    cmp ax, bx                  ; ...and is THIS the window it is dirty in?
-    pop bx
+    call mem_val                ; (AX is banked above: kern_mega size pass 3)
+    cmp ax, [dsk_fatseg]        ; ...and is THIS the window it is dirty in?
 %elifdef KERN_SMALL
     cmp ax, [dsk_fatseg]        ; ...and is THIS the window it is dirty in?
 %else
@@ -2860,9 +2862,8 @@ mem_in_xfer:                    ; TWO WORDS (docs/plans/NO-PINNING-PLAN.md
     push ax                     ; K2): [mem_pinimg], a mounted image's run
     push bx                     ; table while the kernel holds its segment
 %ifdef KERN_MEGA
-    MEM_VAL bx                  ; (the selector in protected mode, MC7.4)
-    mov ax, [mem_pinimg]
-    cmp ax, bx
+    call mem_val                ; (the selector in protected mode, MC7.4;
+    cmp ax, [mem_pinimg]        ; AX banked above, BX reloaded at .pseg)
 %else
     mov bx, [ss:si+MC_SEG]      ; across disk calls, and [mem_pinseg], the
     cmp bx, [mem_pinimg]        ; transfer's destination - a nested transfer
@@ -2876,29 +2877,17 @@ mem_in_xfer:                    ; TWO WORDS (docs/plans/NO-PINNING-PLAN.md
                                 ; 14: it was this walk's second word, -3)
     mov ax, [mem_pinseg]        ; 0 = none, which needs no test of its own
 %ifdef KERN_MEGA                ; off kern_mega: BX is a LIVE record's base,
-    or ax, ax                   ; never 0, so a 0 is below it and `jb .no`
-    jz .no                      ; answers (kernel size pass 21, -4). kern_mega
-                                ; asks first: it hands AX to mega_selbasef
-    cmp byte [mega_on], 0       ; PROTECTED MODE: [mem_pinseg] is a selector
-    je .pseg                    ; (a claim's, a SUB, a window), so the test is
-    push dx                     ; on its descriptor's BASE, as a paragraph
-    call MEGA_SEL_CODE:mega_selbasef
-    cmp dx, 0x0F
-    ja .pno                     ; above 1MB: no conventional claim's
-    push cx
-    mov cl, 4                   ; the paragraph it lies in
-    shr ax, cl
-    mov cl, 12
-    shl dx, cl
-    or ax, dx
-    pop cx
-    pop dx
-    jmp short .pseg
-.pno:
-    pop dx
-    jmp short .no
-.pseg:
-    mov bx, [ss:si+MC_SEG]      ; (BX is the selector here: the base again)
+                                ; never 0, so a 0 is below it and `jb .no`
+                                ; answers (kernel size pass 21, -4).
+    KPARA                       ; PROTECTED MODE: [mem_pinseg] is a selector
+                                ; (a claim's, a SUB, a window), so the test is
+                                ; on its descriptor's BASE, as a paragraph -
+                                ; mega_s2segc's answer, FFFFh above 1MB (no
+                                ; conventional claim's, so .no as before),
+                                ; 0 for 0 and AX as it is in real mode: the
+                                ; mode test, the zero test and the shifts
+                                ; were all its own (kern_mega size pass 3)
+    mov bx, [ss:si+MC_SEG]      ; (BX the base again)
 %endif
     cmp ax, bx                  ; BX = the base, loaded once off kern_mega
     jb .no                      ; (kernel size pass 16, -3)
@@ -3678,23 +3667,22 @@ mem_rr_walk:
 ; card idled left IRQ5's real-mode vector on the vacated block, and the next
 ; IRQ to land inside an int 13h ran whatever the heap put there.
 mem_ivt_relocf:
-    push ax
-    push cx
-    push si
-    push di
+ cpu 286                        ; (protected mode only: its one caller,
+    pusha                       ; mem_cp_walk's move, tests [mega_on] just
+ cpu 8086                       ; before. pusha for four pushes, a leaf eight
+                                ; bytes deeper - kern_mega size pass 3, -6
+                                ; with the popa)
     push es
     cld
     mov si, mem_rr_ivt
     MEGA_SEG0 es                ; segment 0 is the NULL selector
     call mem_rr_walk
     pop es
-    pop di
-    pop si
-    pop cx
-    pop ax
-    call KERNEL_SEG:mega_ivt_syncf  ; ...and the gates
-    retf
-%endif
+ cpu 286
+    popa
+ cpu 8086
+    jmp mega_ivt_syncf          ; ...and the gates: its retf is this one's
+%endif                          ; (a tail jump, kern_mega size pass 3, -3)
 %endif
 mem_rr_none equ mem_rr_walk.done ; the relocation proc of a claim whose word
                                 ; is a ROW above: nothing left to do (kernel
@@ -3755,7 +3743,7 @@ mem_region_reloc:
 %endif
     call mem_rr_walk            ; address space and the only one outside this
 %ifdef KERN_MEGA                ; kernel (SPEC.md 66.6.3.1) - and on kern_mega
-    call KERNEL_SEG:mega_ivt_syncf ; the IDT reads those vectors, not the IVT
+    TEXTCALL mega_ivt_syncf     ; the IDT reads those vectors, not the IVT
 %endif
 %endif
     ; ...AND A WORKER STANDING ON THE OLD SEGMENT is re-entered at the new one
@@ -4038,322 +4026,47 @@ section .cold
 ; raised.
 %ifdef KERN_MEGA
 ; -----------------------------------------------------------------------------
-; mem_hitag - is BX a kernel cache tag that may live ABOVE 1MB (KERN-MEGA-PLAN
-; item 84)? CF = 0 yes. The census's list: the window save-unders, the menu
-; save-under, the icon store, the multi-file list and the clipboard - every
-; use of each is a segment-register load and offsets inside it, never a BIOS
-; buffer, a DMA head or paragraph arithmetic - and the FAT windows, since item
-; 85 bounces a selector a RUN at a time. Not anything the compactor or a
-; regrow must reach - except the desktop shortcuts' table and a mounted image's
-; run table (KERN-MEGA-PLAN 14.121): every use of either is a segment load too,
-; and mem_regrow resizes a pool block in the pool (mega_kregrowf), so a
-; shortcut added after the switch no longer lands in conventional memory.
-; Clobbers nothing else
+; mem_hipool - mem_free_x's and mem_regrow's question: is DX a POOL selector
+; (mem_ishidx) AND BX a kernel TAG (BH >= MEM_PG_MIN, not an owner word)?
+; CF = 0 both: since SPEC.md 50.6.14 every kernel claim goes to the pool
+; first, so any kernel tag may name a pool block (mem_hitag's list went with
+; it). Five bytes in front of the test where each site spent ten (kern_mega
+; size pass 3)
 ; -----------------------------------------------------------------------------
-mem_hitag:
-    cmp bx, MEM_P_ICO
-    je .yes
-    cmp bx, MEM_K_SC
-    je .yes
-    cmp bx, MEM_K_IMG
-    je .yes
-    cmp bx, MEM_P_MSAVE
-    je .yes
-    cmp bx, MEM_K_CLIP
-    je .yes
-%ifdef FM_MSEL
-    cmp bx, MEM_P_FLIST
-    je .yes
-%endif
-    cmp bx, MEM_P_FATW          ; the FAT windows (item 86): nine sectors, so
-    jb .nofw                    ; a selector window loads and flushes as ONE
-    cmp bx, MEM_P_FATW + MEM_P_FATW_N ; run through the landing (item 85)
-    jb .yes
-.nofw:
-    cmp bx, MEM_P_WSAVE
-    jb .no
-    cmp bx, MEM_P_WSAVE + MAX_WIN
-    jae .no
-.yes:
-    SKIPF1                      ; CF = 0 over .no's stc, one ret for both
-.no:                            ; (kernel size pass 16, -1)
-    stc
+mem_hipool:
+    call mem_ishidx
+    jc .r
+    cmp bh, MEM_PG_MIN
+.r:
     ret
 
-;-----------------------------------------------------------------------------
-; mem_xlatf - FAR, once, straight after mega_enter (KERN-MEGA-MEMORY-PLAN
-; MC7.4): every claim the boot made in real mode is named by its PHYSICAL base,
-; and from here on its value is its pair's DATA selector. So each live record
-; whose two differ runs the relocation protocol once, exactly as a move does -
-; BX = the base it was named by, DX = the selector - which re-points every row
-; mem_region_reloc walks (driver rows, the class fast paths, the claim owners,
-; the IRQ vectors and through them the IDT) and calls the holder's own proc
-; where the record declares one. A pinned record (MC_RLOC = 0) gets the
-; kernel's half only: nothing else was told it could ever change. Real mode
-; (a machine mega_enter could not drive): nothing to do. Clobbers nothing
 ; -----------------------------------------------------------------------------
-mem_xlatf:
-    cmp byte [mega_on], 0
-    je .ret
-    push ax
-    push bx
-    push dx
-    push si
-    push bp
-    mov si, MEM_FIRST
-.l:
+; THE INIT TAIL'S DOORS (kern_mega size pass 3). mem_xlatf, mem_hicaches_f and
+; mem_hiclaims were here, and drv_hiboot_f and mod_hiboot beside their tables:
+; bodies that ran once, in protected mode, after mega_enter. They are `.mega`'s
+; init tail now (megainit.inc's mega_xlat and mega_hiboot), under the park's
+; scratch, and what they call in `.cold` is NEAR, so each is entered here as
+; `call / retf` - FLAGS and every register the body's. A body the tail calls
+; from ONE place is entered without a door: the tail pushes its own far
+; return and mem_tretf's offset under it and far-jumps to the body, whose
+; near `ret` lands on mem_tretf (megainit.inc's MIT_CNEAR)
+; -----------------------------------------------------------------------------
+mem_tnext:
     call mem_next
-    jc .done
-    call mem_val                ; AX = the selector
-    mov bx, [ss:si+MC_SEG]
-    cmp ax, bx
-    je .l
-    xchg ax, dx                 ; BX = the base, DX = the selector
-    cmp word [ss:si+MC_RLOC], 0
-    je .kern
-    call mem_reloc_call         ; both halves, as the compactor's move
-    jmp short .l
-.kern:
-    mov bp, mem_region_reloc    ; the kernel's half alone
-    call KERNEL_SEG:cw_mem_disp
-    jmp short .l
-.done:
-    pop bp
-    pop si
-    pop dx
-    pop bx
-    pop ax
-.ret:
+mem_tretf:
     retf
-
-; -----------------------------------------------------------------------------
-; mem_hicaches_f - FAR, once, after mega_enter: the caches the boot claimed in
-; real mode, up now that there is a pool (item 84). The window save-unders
-; are DROPPED - they are a redraw's shortcut, and the next raise re-takes
-; each above 1MB - and the icon store is MOVED, because the listings hold
-; references into it: a copy, [ico_seg] swapped with interrupts off, and the
-; low claim freed. The glyph table's copy (MEM_K_FONT) moves the same way
-; (KERN-MEGA-PLAN 14.120). Clobbers nothing
-; -----------------------------------------------------------------------------
-mem_hicaches_f:
-    cmp byte [ss:mega_pm], 0
-    je .ret
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push ds
-    push es
-    call KERNEL_SEG:wm_su_drop_allf
-    mov si, ico_seg
-    mov bx, MEM_P_ICO
-    call .one
-    mov si, font_seg            ; ...and the GLYPH TABLE'S COPY (KERN-MEGA-PLAN
-    mov bx, MEM_K_FONT          ; 14.120): font_init took it top-down in real
-    call .one                   ; mode, so it sat at the conventional ceiling
-                                ; for the whole session - a kilobyte of the
-                                ; DOS trip's arena and of a bridge's low piece
-                                ; for a table whose every use is a segment-
-                                ; register load. A ROM pointer, or a baked
-                                ; face's LOW_SEG, is no MEM_K_FONT claim and
-                                ; mem_find_own refuses it: nothing done
-    mov si, sc_seg              ; ...the DESKTOP SHORTCUTS' table (14.121),
-    mov bx, MEM_K_SC            ; read out of SYSTEM.CFG by the boot overlay
-    call .one                   ; in real mode...
-    mov si, dsk_fatseg          ; ...the boot's FAT WINDOWS, each MOVED with
-    call .xl                    ; its sectors (dsk_fatw_lowf used to drop the
-    mov si, dsk_fatwc           ; idle ones by paragraph and so freed nothing,
-    mov bx, MEM_P_FATW          ; leaking a 5KB record low for the session).
-.fw:                            ; mem_xlatf's walk has no row for their words
-    push si                     ; - they are a cache's, which nothing moves -
-    call .xl                    ; so each is named by its SELECTOR here first
-    call .one
-    pop si
-    inc si
-    inc si
-    inc bx
-    cmp bx, MEM_P_FATW + MEM_P_FATW_N
-    jb .fw
-    cmp byte [dsk_rah_hi], 0    ; ...and the READ-AHEAD STORE, 32KB, with its
-    jne .rdone                  ; chunks: above 1MB a fill reads into the 5KB
-    mov si, dsk_rah_seg         ; landing below and copies up (dsk_rah_wanthi,
-    mov bx, MEM_P_DIRW          ; KERN-MEGA-PLAN 13.3). mega_pmtail's
-    call .one                   ; dsk_rah_redof re-solved it by paragraph
-    MEGA_ISHI [dsk_rah_seg]     ; before mem_xlatf, which freed nothing
-    jc .rdone
-    mov byte [dsk_rah_hi], 1
-    call dsk_rah_land           ; (refused: the store serves what it holds
-.rdone:                         ; and fills nothing until a mount re-takes it)
-    pop es
-    pop ds
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.ret:
-    retf
-; .xl - SI = a word that may still name a claim by its PARAGRAPH: its
-; selector instead (mem_val). Clobbers AX, DI
-.xl:
-    mov ax, [si]
-    push si
-    mov si, MEM_FIRST
-.xn:
-    call mem_next
-    jc .xo
-    cmp [ss:si+MC_SEG], ax
-    jne .xn
+mem_tval:
     call mem_val
-    pop di
-    mov [di], ax
-    mov si, di
-    ret
-.xo:
-    pop si
-    ret
-; .one - SI = the word naming a claim, BX = its tag: the claim to a pool block
-; of its size, the word swapped with interrupts off, the low claim freed. Any
-; refusal leaves it where it is. Clobbers AX, CX, DX, SI, DI, ES
-.one:
-    mov dx, [si]
-    or dx, dx
-    jz .done
-    MEGA_ISHI dx
-    jnc .done                   ; already above 1MB
-    push si
-    push bx
-    call mem_find_own           ; SI = its record: its size
-    mov cx, [ss:si+MC_PARA]
-    pop bx
-    pop si
-    jc .done
-    cmp cx, 63 << 6
-    ja .done
-    push cx
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; bytes
-    call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
-    pop cx
-    jc .done
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; words
-    pushf
-    cli
-    push si
-    push ds
-    mov es, ax
-    mov ds, dx
-    xor si, si
-    xor di, di
-    cld
-    rep movsw
-    pop ds
-    pop si
-    mov [si], ax                ; the store is up here from now on
-    cmp [dsk_fatseg], dx        ; ...and a FAT window that is the LIVE one is
-    jne .nlive                  ; also [dsk_fatseg] (SPEC.md 18.8.4)
-    mov [dsk_fatseg], ax
-.nlive:
-    popf
-    call mem_free_x.conv        ; ...and the low claim goes (BX, DX kept)
-.done:
-    ret
-
-; -----------------------------------------------------------------------------
-; mem_hiclaims - (drv_hiboot_f) ES = a driver whose header says
-; OS88_DRV_HICLAIM: each claim it holds that it declared MOVABLE, that no DMA
-; head constrains and that is 64KB or less goes ABOVE 1MB (KERN-MEGA-PLAN
-; item 83). mega_claimhf makes the pool block and its selector under the
-; driver's owner; the bytes are copied and the holder's relocation proc told
-; (BX = the old segment, DX = the selector, its DS its own, through
-; PKG_DISP) with interrupts off, so nothing reads the block half-moved; then
-; the conventional claim is freed. Its attach made these in real mode, before
-; there was a pool. Clobbers nothing
-; -----------------------------------------------------------------------------
-mem_hiclaims:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push ds
-    mov si, mem_tab
-.l:
-    cmp word [ss:si+MC_SEG], 0
-    je .n
-    mov ax, es
-    cmp [ss:si+MC_OWN], ax
-    jne .n
-    cmp word [ss:si+MC_RLOC], 0
-    je .n                       ; pinned: whatever names it, it said so
-    test word [ss:si+MC_DMA], MC_DMA_HEAD
-    jnz .n                      ; a DMA head: the 8237's, conventional
-    mov ax, [ss:si+MC_PARA]
-    cmp ax, 0x1000
-    ja .n
-    add ax, 63                  ; AX = the KB that HOLDS it, rounded UP: a
-    mov cl, 6                   ; claim is a granule and not a KB (SPEC.md
-    shr ax, cl                  ; 50.2.1), and the copy below moves all of
-                                ; MC_PARA - a KB rounded down was a pool block
-                                ; the copy ran off the end of
-    call COLD_SEG:mega_claimhf    ; DX = a selector over a pool block
-    jc .n
-    mov bx, [ss:si+MC_SEG]      ; BX = the old segment
-    mov bp, [ss:si+MC_RLOC]     ; BP = the holder's proc
-    mov cx, [ss:si+MC_PARA]
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; CX = its words
-    push si
-    push es
-    pushf
-    cli
-    push es                     ; (the holder's DS, for its proc)
-    mov ds, bx
-    mov es, dx
-    xor si, si
-    xor di, di
-    cld
-    rep movsw
-    pop ds                      ; DS = the driver
-    push ax
-    KDATAR_C ax
-    mov es, ax                  ; ES = the kernel's, as every callback has it
-    pop ax
-    mov ax, ds
-    MEGA_PCALL PKG_DISP, ax     ; its proc: BX the old base, DX the new
-    popf
-    pop es
-    pop si
-    KDATAR_C ax
-    mov ds, ax
-    push bx
-    mov dx, bx                  ; ...and the conventional claim goes back
-    mov bx, es
+    retf
+mem_tfown:
+    call mem_find_own
+    retf
+mem_tfree:
     call mem_free_x
-    pop bx
-.n:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .l
-    pop ds
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    retf
+mem_tfreec:
+    call mem_free_x.conv
+    retf
 %endif
 
 mem_reloc_call:
@@ -4388,7 +4101,9 @@ mem_reloc_call:
     ; unchanged and the rows it was made about are not the only ones.
     mov ds, ax                  ; DS = KERNEL_SEG: a kernel proc's own
     mov bp, mem_region_reloc    ; THE KERNEL'S HALF, for the reason above and
-    call KERNEL_SEG:cw_mem_disp ; (a direct far call: the pointer this staged
+    call ct_cw_mem_disp         ; (`.cold`'s door to it since vsp1, -2: the
+                                ; far call it was is in that door, which
+                                ; reads no DS) (a direct far call: the pointer this staged
                                 ; in mem_fptr first is the .kernel arm's now,
                                 ; kernel size pass 16, -8). SPEC.md
                                 ; 66.6.1's: a region, a driver image
@@ -4899,24 +4614,23 @@ mem_bigrun:
 ; mem_val - SI = a live record -> AX = the value its holders hold: in protected
 ; mode its DATA selector (mem_sel, KERN-MEGA-MEMORY-PLAN MC7.4), else its base.
 ; Clobbers nothing else
+%if (MC_SIZE & 1) || (MEM_MAX * 2 > 255)
+  %error "mem_val divides by MC_SIZE / 2 in a byte: an even MC_SIZE, a quotient under 256"
+%endif
 mem_val:
     mov ax, [ss:si+MC_SEG]
     cmp byte [mega_on], 0
     je .o
     push bx
-    push dx
     mov ax, si
-    sub ax, mem_tab
-    xor dx, dx
-    mov bx, MC_SIZE
-    div bx
-    shl ax, 1
-    xchg ax, bx
-    push es                     ; mem_sel: the tables' tail (kern_mega size
-    MXT_ESR ax                  ; pass 2)
-    mov ax, [es:bx+mem_sel]
+    sub ax, mem_tab             ; the record's offset, MC_SIZE x the index...
+    mov bl, MC_SIZE / 2
+    div bl                      ; ...so AL = 2 x the index, AH = 0, exactly -
+    xchg ax, bx                 ; the slot's offset (kern_mega size pass 3:
+    push es                     ; a byte divide, no DX, no shift, -7 and
+    MXT_ESR ax                  ; faster). mem_sel: the tables' tail (kern_mega
+    mov ax, [es:bx+mem_sel]     ; size pass 2)
     pop es
-    pop dx
     pop bx
 .o:
     ret
@@ -4964,11 +4678,11 @@ mem_find_own:
 ; -----------------------------------------------------------------------------
 mem_free_x:
 %ifdef KERN_MEGA
-    call mem_ishidx             ; a kernel cache mem_claim_x put above 1MB
-    jc .conv                    ; (item 84): its block and selector go back
-    call mem_hitag
-    jc .conv                    ; (not one of those tags: refused below, as
-    push ax                     ; any unknown segment is)
+    call mem_hipool             ; a kernel claim mem_claim_x put above 1MB
+    jc .conv                    ; (SPEC.md 50.6.14): its block and selector
+                                ; go back - under a kernel tag only (an owner
+    push ax                     ; word is refused below, as any unknown
+                                ; segment is)
     mov ax, dx
     call MEGA_SEL_CODE:mega_hifreef
     pop ax
@@ -5063,11 +4777,11 @@ mem_movable_x:
 ; -----------------------------------------------------------------------------
 mem_regrow:
 %ifdef KERN_MEGA
-    call mem_ishidx             ; ONE OF THE KERNEL'S POOL BLOCKS (mem_hitag,
-    jc .conv                    ; KERN-MEGA-PLAN 14.121): resized in the pool
-    call mem_hitag              ; and its selector kept - the shortcuts' table
-    jc .conv                    ; after the switch. Any other selector falls
-    call COLD_SEG:mega_kregrowf ; to the fence below, which refuses it
+    call mem_hipool             ; ONE OF THE KERNEL'S POOL BLOCKS (SPEC.md
+    jc .conv                    ; 50.6.14, KERN-MEGA-PLAN 14.121): resized in
+                                ; the pool and its selector kept - the
+                                ; shortcuts' table. Any other selector falls
+    COLDCALL mega_kregrowf      ; to the fence below, which refuses it
     ret
 .conv:
 %endif
@@ -5108,9 +4822,9 @@ mem_regrowp:                    ; register, no flag (kernel size pass 20, -1,
     call mem_find_own           ; it must be a base, and yours
     jc .fail
 %ifdef KERN_MEGA
-    mov [ss:mem_rgv], dx        ; the VALUE the caller named it by, which is
-    mov dx, [ss:si+MC_SEG]      ; what it gets back; the arithmetic below is
-%endif                          ; on the base (a selector in protected mode)
+    mov dx, [ss:si+MC_SEG]      ; the arithmetic below is on the BASE (DX is
+%endif                          ; a selector in protected mode: .set's
+                                ; mem_val gives it back)
     cmp ax, [ss:si+MC_PARA]
     jbe .set                    ; 1. shrink or level: the tail is free now
 
@@ -5203,10 +4917,14 @@ mem_regrowp:                    ; register, no flag (kernel size pass 20, -1,
     mov [ss:si+MC_PARA], ax
 %ifdef KERN_MEGA
     MEM_MP mem_mpsync           ; (its pair's window, MC7.4) - and in
-    cmp byte [mega_on], 0       ; protected mode the caller keeps the VALUE
-    je .setr                    ; it named the claim by: a selector does not
-    mov dx, [ss:mem_rgv]        ; change when its bytes move
-.setr:
+    call mem_val                ; protected mode the caller keeps the VALUE
+    xchg ax, dx                 ; it named the claim by: a selector does not
+                                ; change when its bytes move. mem_val IS that
+                                ; value - mem_find_own matched DX against it -
+                                ; and in real mode the base, which DX already
+                                ; is on all three paths; AX is .out's to pop
+                                ; (kern_mega size pass 3: mem_rgv's word of
+                                ; .lowbss and -13 .cold)
 %endif
 .pf:                            ; (a label, no byte: smallfrag's IF = 0 meter)
     popf
@@ -5358,9 +5076,10 @@ mem_reown_x:
 .wsync:
     MEM_MP mem_mpsync           ; (its pair's window: MC7.4)
 %ifdef KERN_MEGA
-    MEM_VAL [mega_rhval]         ; ...which is what the program is called now
-%endif
-.whole:
+    call mem_val                ; ...which is what the program is called now
+    mov [mega_rhval], ax        ; (through AX, which .whole pops: MEM_VAL's
+%endif                          ; own bank was two bytes - kern_mega size
+.whole:                         ; pass 3)
     pop ax
     jmp short .scan
 %endif                              ; KERN_SMALL
@@ -5393,19 +5112,14 @@ mem_free_rec_x:
     mov bx, [di+I_SPTR]         ; ...and a package's with its segment, which
     call mem_free_owner_x       ; is what it could name itself by
 %ifdef KERN_MEGA
-    push dx
-    mov dx, [di+I_SPTR]         ; ...and a region ABOVE 1MB is no claim at
-    call mem_ishidx             ; all: its pair and pool block go back
-    pop dx                      ; (KERN-MEGA-PLAN 13.3 step 4)
-    jc .done
-    push ax
-    push dx
-    call ld_slot
-    mov dl, bl
-    mov ax, [di+I_SPTR]
-    call MEGA_SEL_CODE:mega_pkghifree
-    pop dx
-    pop ax
+    push dx                     ; ...and a region ABOVE 1MB is no claim at
+    mov dx, bx                  ; all: its pair and pool block go back
+    call ld_slot                ; (KERN-MEGA-PLAN 13.3 step 4). BX is still
+    call ld_hifree              ; [di+I_SPTR] - mem_free_owner_x keeps it -
+    pop dx                      ; and is popped below, so it is spent on the
+                                ; slot. ld_hifree is this arm exactly (DX the
+                                ; base, BL the slot, every register kept):
+                                ; vsp1, -12, where it was written out again
 .done:
 %else
 .done:
@@ -5856,7 +5570,7 @@ mmf_mem_claim_ownhi:            ; ...and from the TOP: the bridge's
 ; out: CF = 0, DX = the claim's first segment or selector and CX = the STEP to
 ;      the next 64KB of it: 1000h for a conventional claim on every kernel,
 ;      8 for a run of selectors above 1MB on kern_mega in protected mode (an
-;      OS88_HIGHMEM package's, mega_hugef). CF = 1 refused. Freed with
+;      OS88_HIGHMEM package's, mega_claimf). CF = 1 refused. Freed with
 ;      OSAPI_MEM_FREE and DX, as any claim
 ; -----------------------------------------------------------------------------
 %ifdef KERN_MEGA
@@ -5864,17 +5578,19 @@ mmf_osapi_mem_huge:
     or ax, ax                   ; AX = 0 ASKS (KERN-MEGA-MEMORY-PLAN MC5):
     jnz .claim                  ; the most one claim gets - the heap's, and
     cmp bx, MEMH_AVAIL          ; in protected mode the pool's and the
-    je .avail                   ; bridge's (mega_hugeqf), for the claim BX
-    push bx                     ; names: 16KB and 32KB windows never
-    call mem_rank_top           ; bridge (MEGA-HUGE-PLAN F3)
-    call mem_avail_lvl_x
+    push bx                     ; bridge's (mega_hugeqf), for the claim BX
+    pushf                       ; names: 16KB and 32KB windows never
+    call mem_rank_top           ; bridge (MEGA-HUGE-PLAN F3). ONE heap answer
+    call mem_avail_lvl_x        ; for both asks, the compare's ZF banked
+    popf                        ; across it (kern_mega size pass 3, -3)
+    je .avail
     pop bx
-    call COLD_SEG:mega_hugeqf
+    COLDCALL mega_hugeqf
     clc
     retf
 .avail:                         ; BX = MEMH_AVAIL: OSAPI_MEM_AVAIL with the
-    call mem_rank_top           ; POOL counted (MEGA-HUGE-PLAN F6) - what the
-    call mem_avail_lvl_x        ; KB doors serve THIS caller in either
+    pop dx                      ; POOL counted (MEGA-HUGE-PLAN F6) - what the
+                                ; KB doors serve THIS caller in either
     xor dx, dx                  ; region; DX = the pool's best run, 0 none
     cmp byte [mega_on], 0
     je .ar                      ; real mode: the heap's answer as it stands
@@ -5889,16 +5605,18 @@ mmf_osapi_mem_huge:
     jc .bret                    ; (megargw's L3, RunCPM's files). Any other
     jmp osapi_mem_regrow_x      ; claim: CF = 1. (Its retf is the cell's)
 .new:
-    call COLD_SEG:mega_hugef        ; above 1MB, if it can be
+    mov dx, MCL_RUN             ; above 1MB, if it can be: a run at BX's step
+    COLDCALL mega_claimf        ; (SPEC.md 50.6.14)
     jc .conv
+    mov cx, 8                   ; ...walked by 8 (`mov` leaves CF)
     retf
 .conv:
     push ax
-    call COLD_SEG:mmf_mem_claim_own ; (the conventional KB claim)
+    COLDCALL mmf_mem_claim_own      ; (the conventional KB claim)
     pop cx                      ; (the KB, for the bridge)
     jnc .cgot
     xchg ax, cx                 ; AX = the KB, CX = the heap's refusal
-    call COLD_SEG:mega_hugebf   ; NEITHER ALONE: the bridge (MC5, D7)
+    COLDCALL mega_hugebf        ; NEITHER ALONE: the bridge (MC5, D7)
     jnc .bret
     xchg ax, cx                 ; refused: the heap's answer, as before
 .bret:
@@ -5932,21 +5650,16 @@ mmf_osapi_mem_huge:
 ; -----------------------------------------------------------------------------
 mmf_osapi_mem_free:             ; (the cell's far entry IS the body)
 %ifdef KERN_MEGA
-    call mem_ishidx             ; a pool SELECTOR (mega_claimhf): its block
+    call mem_ishidx             ; a pool SELECTOR (mega_claimf): its block
     jc .conv                    ; and the selector go back together
-    call COLD_SEG:mega_claimfreef
+    COLDCALL mega_claimfreef
     jc .r
     push dx                     ; ...and a BRIDGE's conventional piece after
     mov dx, [mega_bfpart]       ; it (KERN-MEGA-MEMORY-PLAN MC5)
     or dx, dx
-    jz .nb
-    push bx
-    call mem_own
-    jc .nbx
-    call mem_free_x
-.nbx:
-    pop bx
-.nb:
+    jz .nb                      ; (.conv's own body, far-called: its CF is
+    COLDCALL .conv              ; the clc's below - kern_mega size pass 3,
+.nb:                            ; -6: COLDCALL)
     pop dx
     clc
 .r:
@@ -5975,11 +5688,11 @@ mmf_osapi_mem_free:             ; (the cell's far entry IS the body)
 ; -----------------------------------------------------------------------------
 %ifdef KERN_MEGA
 osapi_mem_regrow_x:
-    call COLD_SEG:mega_claimregrowf
+    COLDCALL mega_claimregrowf
     jc .huge
     retf
 .huge:                          ; A HUGE CLAIM the pool's regrow did not take
-    call COLD_SEG:mega_hugergf  ; - a bridge, or one run the pool cannot hold
+    COLDCALL mega_hugergf       ; - a bridge, or one run the pool cannot hold
     jc .move                    ; (MEGA-HUGE-PLAN F8): CF = 1 is final for it,
     retf                        ; as mega_claimkbf below refuses a run
 .move:                          ; ...or, past 64KB or with no room up there,
@@ -5989,16 +5702,16 @@ osapi_mem_regrow_x:
     push si                     ; the new segment out of DX as it always has
     push di
     mov cx, ax                  ; CX = the new KB
-    call COLD_SEG:mega_claimkbf   ; AX = the old KB (CF = 1: not yours)
+    COLDCALL mega_claimkbf        ; AX = the old KB (CF = 1: not yours)
     jc .mfail
     xchg ax, cx                 ; AX = new, CX = old
     mov bx, dx                  ; BX = the selector
-    call COLD_SEG:mmf_mem_claim_own ; (DX = the new segment, CX kept)
+    COLDCALL mmf_mem_claim_own      ; (DX = the new segment, CX kept)
     jc .mback
-    mov si, cx
-    mov cl, 9
-    shl si, cl
-    mov cx, si                  ; CX = the old claim's words
+                                ; CX = the old claim's words, KB << 9
+ cpu 286                        ; (protected mode only: both callers pass
+    shl cx, 9                   ; mem_ishidx, CF = 1 in real mode. One
+ cpu 8086                       ; immediate shift - kern_mega size pass 3, -5)
     push ds
     push es
     mov es, dx
@@ -6010,7 +5723,7 @@ osapi_mem_regrow_x:
     pop es
     pop ds
     xchg dx, bx                 ; DX = the selector, BX = the new segment
-    call COLD_SEG:mega_claimfreef ; the selector and its block go back
+    COLDCALL mega_claimfreef      ; the selector and its block go back
     mov dx, bx
     clc
     jmp short .mout
@@ -6045,16 +5758,16 @@ mem_hrecf:
     jc .o
     call mem_find_own
     jc .o
-    cmp cx, 0xFFFF
-    je .r
+    inc cx                      ; FFFFh: read (inc / dec, a byte under
+    jz .r                       ; the compare - kern_mega size pass 3)
+    dec cx
     mov [ss:si+MC_RLOC], cx
 .r:
+    mov ax, [ss:si+MC_PARA]     ; the KB (protected mode only: called from
+ cpu 286                        ; mega.inc's huge regrow alone, whose way in
+    shr ax, 6                   ; is [mega_on] or a pool claim - an immediate
+ cpu 8086                       ; shift, kern_mega size pass 3)
     mov cx, [ss:si+MC_RLOC]
-    mov ax, [ss:si+MC_PARA]
-    push cx
-    mov cl, 6
-    shr ax, cl
-    pop cx
     clc
 .o:
     pop si
@@ -6076,7 +5789,7 @@ mem_hrecf:
 ;           | MEMP_CONV | MEMP_DMAPOOL (C0h): the same, but on kern_mega in
 ;           protected mode an OS88_HIGHMEM package's claim and head (not 0)
 ;           of 64KB or less are a PINNED POOL block, the head inside one 64KB
-;           page (mega_claimdf, KERN-MEGA-PLAN 14.160), as the withdrawn KB
+;           page (mega_claimf's MCL_DMA, KERN-MEGA-PLAN 14.160), as the withdrawn KB
 ;           DMA doors gave; anywhere else, or refused there, as MEMP_CONV
 ;      BL = MEMP_REGROW (4): DX = your claim, AX = paragraphs -> as
 ;           OSAPI_MEM_REGROW, AX = the paragraphs granted
@@ -6100,7 +5813,7 @@ osapi_mem_p:
 %ifdef KERN_MEGA
     ; THE POOL FIRST, as the KB doors do (KERN-MEGA-PLAN 13.6): an
     ; OS88_HIGHMEM package's claim of 64KB or less goes above 1MB where it
-    ; can, and mega_claimhf answers CF = 1 for every caller and every claim it
+    ; can, and mega_claimf answers CF = 1 for every caller and every claim it
     ; does not take - so this arm only ADDS the pool, never removes the
     ; paragraph door. The pool counts in KB, so a pool claim is granted the
     ; KB that covers it: conventional memory is what the granule is for. A
@@ -6110,7 +5823,12 @@ osapi_mem_p:
     ; - unless MEMP_DMAPOOL asks, with a head, for what the withdrawn KB DMA
     ; doors gave an OS88_HIGHMEM package: a pinned pool block (14.160;
     ; restored by kernel size pass 19's megacmp after C1 had made every such
-    ; head conventional)
+    ; head conventional). REAL MODE (an 8086 never leaves it) has no pool:
+    ; every arm below ended at .gen with AX, CX and BL as they came in, so
+    ; one test sends it there, and everything below is PROTECTED MODE ONLY
+    ; (kern_mega size pass 3)
+    cmp byte [mega_on], 0
+    je .gen
     or bl, bl                   ; MEMP_CONV is the sign
     js .mdma
     cmp bl, MEMP_AVAIL
@@ -6120,15 +5838,16 @@ osapi_mem_p:
 .mpool:
     push ax
     call .kb                    ; AX = the KB that covers it
-    call COLD_SEG:mega_claimhf
+    cwd                         ; DX = 0, AX being 1024 at most: ES's own,
+    COLDCALL mega_claimf        ; one selector (SPEC.md 50.6.14)
 .mpc:
     jc .mno
     add sp, 2
 .mkb:
-    push cx                     ; AX = the granted, in paragraphs again
-    mov cl, 6
-    shl ax, cl
-    pop cx
+ cpu 286                        ; AX = the granted, in paragraphs again
+    shl ax, 6                   ; (protected mode only: [mega_on] tested at
+ cpu 8086                       ; the arm's head - an immediate shift, CX
+                                ; untouched, kern_mega size pass 3, -3)
     clc
     retf
 .mno:
@@ -6138,13 +5857,14 @@ osapi_mem_p:
     test bl, MEMP_DMAPOOL       ; ...UNLESS MEMP_DMAPOOL: a head (none is
     jz .gen                     ; conventional) is a pool block with the head
     jcxz .gen                   ; inside one 64KB page, born pinned, for an
-    push ax                     ; OS88_HIGHMEM package (mega_claimdf), else
+    push ax                     ; OS88_HIGHMEM package (MCL_DMA), else
     push cx                     ; the conventional head claim
     call .kb
     xchg ax, cx
     call .kb
     xchg ax, cx                 ; AX = the claim's KB, CX the head's
-    call COLD_SEG:mega_claimdf
+    mov dx, MCL_DMA             ; ES's own, with the head
+    COLDCALL mega_claimf
     pop cx
     jmp short .mpc
 .mreg:
@@ -6152,23 +5872,22 @@ osapi_mem_p:
     call .kb                    ; (in KB, both arms)
     call mem_ishidx             ; a POOL block: OSAPI_MEM_REGROW's own arm
     jc .mconv                   ; resizes it (or moves it down), in KB
-    call COLD_SEG:osapi_mem_regrow_x
+    COLDCALL osapi_mem_regrow_x
     jmp short .mpc
 .mconv:                         ; ...and so does it a conventional claim
-    cmp byte [mega_on], 0       ; mega_hugec made a RUN over (MEGA-HUGE-PLAN
-    je .mno                     ; F8): the paragraph regrow would leave its
-    call COLD_SEG:mega_hugecrgf ; windows as they were
+                                ; mega_hugec made a RUN over (MEGA-HUGE-PLAN
+                                ; F8): the paragraph regrow would leave its
+    COLDCALL mega_hugecrgf      ; windows as they were ([mega_on] tested above)
     jnc .mpc
     jnz .mno                    ; (no run: the paragraph door's own)
     pop ax                      ; a run, refused
     stc
     retf
-.kb:
-    push cx
-    add ax, 63
-    mov cl, 6
-    shr ax, cl
-    pop cx
+.kb:                            ; AX paragraphs -> the KB that cover them,
+    add ax, 63                  ; CX kept (mem_claimp_x's too). Protected
+ cpu 286                        ; mode only: [mega_on] tested at the arm's
+    shr ax, 6                   ; head, and mem_claimp_x's [mega_pm] - an
+ cpu 8086                       ; immediate shift, kern_mega size pass 3, -3
     ret
 .gen:
 %endif
@@ -6282,9 +6001,9 @@ osapi_mem_movable_x:
 %ifdef KERN_MEGA
     jmp short .out
 .hi:                            ; above 1MB: a region never moves, and of the
-    call COLD_SEG:mega_bfpcf    ; (A BRIDGE: its conventional piece is the
+    COLDCALL mega_bfpcf         ; (A BRIDGE: its conventional piece is the
     jnc .seg                    ; claim declared, KERN-MEGA-PLAN 14.169)
-    call COLD_SEG:mega_dmamovf  ; pool's claims only a DMA door's is ever
+    COLDCALL mega_dmamovf       ; pool's claims only a DMA door's is ever
 %endif                          ; pinned, so only its pin is the caller's to
 .out:                           ; take off or put back (KERN-MEGA-PLAN 14.160)
 %ifdef KERN_MEGA
@@ -6503,29 +6222,23 @@ mem_own:
     cmp bx, [ld_base]                ; the pair's data selector - the one the
     je .yes                          ; loader is starting (whose entry proc
     push di                          ; claims before step 9 publishes it), or
-    mov di, inst_tab                 ; a live instance's I_SPTR
-.hscan:
-    cmp byte [di+I_STATE], 0
-    je .hnext
-    test byte [di+I_KIND], KIND_PKG
-    jz .hnext
-    cmp [di+I_SPTR], bx
-    je .hyes
-.hnext:
-    add di, I_RECSZ
-    cmp di, inst_tab + INST_MAX * I_RECSZ
-    jb .hscan
-    pop di                           ; ...or a DRIVER placed above 1MB (item
-    jmp short .no                    ; 82), whose claims it owns by the same
+    push bp                          ; a live instance's I_SPTR: inst_of_seg's
+    mov bp, inst_of_seg              ; own walk, through the `.text` door
+    call ct_cw_mem_disp              ; (vsp1, -22: it was written out here)
+    pop bp
+    pop di
+    jc .no                           ; ...or a DRIVER placed above 1MB (item
+                                     ; 82), whose claims it owns by the same
                                      ; data selector: .no asks drv_tab, for
                                      ; this arm and the conventional one alike
-.hyes:
-    pop di
-    jmp short .yes
-.conv:
-%endif
+    ret                              ; (BX = ES, and CF = 0 off the equal
+                                     ; compare: .yes's two lines already
+                                     ; true - kern_mega size pass 3, -1)
+%else
     mov bx, es                       ; a claim that starts exactly here...
-    call mem_owner_of_x              ; ...and BX is now WHOSE it is
+%endif
+.conv:                               ; (kern_mega: BX = ES from the arm's
+    call mem_owner_of_x              ; test, -2) ...and BX is now WHOSE it is
     jc .no
                                      ; The walk that used to be written out
                                      ; here also carried on past a record whose base
@@ -6839,6 +6552,12 @@ osapi_sys_kb_x:
 ; =============================================================================
 mmf_mem_claim:            call mem_claim_x
                       retf
+%ifdef KERN_MEGA
+mmf_mem_claim_lo:         call mem_claim_lo_x ; CONVENTIONAL (SPEC.md
+                      retf                    ; 50.6.14)
+%else
+mmf_mem_claim_lo    equ mmf_mem_claim
+%endif
 
 mmf_mem_free:             call mem_free_x
                       retf
@@ -6867,9 +6586,6 @@ section .lowbss                 ; LOW_SEG (SPEC.md 2.1). The claim map is
                                 ; the kernel's own 64KB segment - which since
                                 ; hard-disk support is the binding guard
 mem_tab:  resb MEM_MAX * MC_SIZE  ; the claim map (layout above)
-%ifdef KERN_MEGA
-mem_rgv   resw 1                ; mem_regrow's caller's value (MC7.4)
-%endif
 %ifdef OS88_COMPACT
 mem_fptr: resw 2                  ; mem_reloc_call's staged far pointer. HERE
                                   ; and not in .bss because DS is the HOLDER's
@@ -7167,11 +6883,11 @@ mem_ringtop:
     je .r
     cmp bh, MEM_PG_MIN          ; a kernel cache (0xFBxx..0xFExx: the
     jae .r                      ; read-ahead's landing) or a kernel tag
-    push ax                     ; (0xFFxx): its own place - below
-    push bx
-    push cx
-    push dx
-    push si
+ cpu 286                        ; (0xFFxx): its own place - below. (pusha:
+    pusha                       ; protected mode only, [mega_pm] tested
+ cpu 8086                       ; above; DI, the answer, is written after the
+                                ; popa - kern_mega size pass 3, -6, a leaf six
+                                ; bytes deeper)
     mov bx, si                  ; BX = the head
     mov dx, [mem_top]
 .cand:                          ; DX = an edge: the base AX under it
@@ -7198,47 +6914,37 @@ mem_ringtop:
     mov dx, cx
     jmp short .re
 .fit:
-    mov si, mem_tab             ; an OVERLAP: just under it, as mem_claim_1
-.ov:                            ; does going down
-    cmp word [ss:si+MC_SEG], 0
-    je .ovn
-    mov cx, dx
-    add cx, ax                  ; CX = the candidate's end
-    cmp [ss:si+MC_SEG], cx
-    jae .ovn
-    mov cx, [ss:si+MC_SEG]
-    add cx, [ss:si+MC_PARA]
-    cmp cx, dx
-    jbe .ovn
-    mov dx, [ss:si+MC_SEG]
-    jmp short .cand
-.ovn:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .ov
-    mov si, mem_tab             ; THE CANDIDATE, DX: every claim above it
-.up:                            ; must be a ring, or the KERNEL'S own (the
-    cmp word [ss:si+MC_SEG], 0  ; descriptor tables and the boot drivers'
-    je .upn                     ; images of a machine with no pool, which
-    cmp [ss:si+MC_SEG], dx      ; hold the top from the boot), or it is not
-    jb .upn                     ; the top end
+    mov si, MEM_FIRST           ; ONE WALK (kern_mega size pass 3, -24): an
+.ov:                            ; OVERLAP moves the candidate just under it,
+    call mem_next               ; as mem_claim_1 does going down, and walks
+    jc .ok                      ; again from the top; a claim ABOVE it - its
+    mov cx, dx                  ; base at or past the candidate's end, which
+    add cx, ax                  ; for a live claim that does not overlap is
+    cmp [ss:si+MC_SEG], cx      ; "at or above DX" - must be a ring, or the
+    jae .up                     ; KERNEL'S own (the descriptor tables and the
+    mov cx, [ss:si+MC_SEG]      ; boot drivers' images of a machine with no
+    add cx, [ss:si+MC_PARA]     ; pool, which hold the top from the boot), or
+    cmp cx, dx                  ; it is not the top end. A claim above refused
+    jbe .ov                     ; at one candidate is above every lower one,
+    mov dx, [ss:si+MC_SEG]      ; so refusing before the last move answers as
+    jmp short .cand             ; the two walks did
+.up:
     test word [ss:si+MC_DMA], MC_DMA_HEAD
-    jnz .upn
+    jnz .ov
     cmp byte [ss:si+MC_OWN+1], 0xFF
-    jne .no
-.upn:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .up
-    or di, MC_DMA_HI            ; the top door: mem_claim_1 takes DX
+    je .ov                      ; (the walk is mem_next's: vsp1, -8)
 .no:
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+ cpu 286
+    popa
+ cpu 8086
 .r:
     ret
+.ok:
+ cpu 286
+    popa
+ cpu 8086
+    or di, MC_DMA_HI            ; THE CANDIDATE, DX: the top door, and
+    ret                         ; mem_claim_1 takes DX
 %endif
 
 section .text                   ; ...and the file ends in .text (CLAUDE.md 1)

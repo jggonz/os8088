@@ -760,6 +760,7 @@ wd_entry:
     pop dx
     pop cx
     push si                         ; ...and the HERCULES has 720 columns, of
+    OS88_PREFER_GROW wd_pref, 920, 720   ; a VESA desktop: more (SPEC.md 120.18)
     mov si, wd_pref                 ; which this window has never used more
     call OSAPI_WM_PREFER            ; than 600 (SPEC.md 11.100.1). A page is
     pop si                          ; the one thing that is always glad of them
@@ -4916,14 +4917,30 @@ wd_nlpush:
     ; refuses to draw a row that would cross it, so nothing here would ever
     ; erase what a scroll to [wd_bot] pushed into it. Measured on a CGA with
     ; WELCOME.DOC: four scanlines of the last row's glyphs, left standing.
-    mov bx, [wd_vrows]
-    dec bx
-    shl bx, 1
+    ; [wd_vrows] counts whole 8px CELLS, so on a formatted note (spacing, a
+    ; taller face) its last row can itself cross [wd_bot]. Clamping that
+    ; row's bottom to [wd_bot] moved the sliver too: CGA's restored Word
+    ; with WELCOME.DOC left five scanlines of the next row's glyph tops
+    ; there. The band ends just above the FIRST row that is not whole -
+    ; not at the glyph bottom of the last that is, because a formatted row
+    ; is taller than its glyphs and the pixels below them (where a row that
+    ; moved out used to be) must move too, or that row stays standing.
+    ; The tables are already the pushed layout's (pass 1 shifted them).
+    mov cx, [wd_vrows]
+    jcxz .fail
+    xor bx, bx
+.y2:
     mov dx, [bx+wd_ryb]
     add dx, [wd_gh1]
     cmp dx, [wd_bot]
-    jbe .y2ok
-    mov dx, [wd_bot]
+    ja .y2cut
+    inc bx
+    inc bx
+    loop .y2
+    jmp short .y2ok                 ; every row whole: the last one's bottom
+.y2cut:
+    mov dx, [bx+wd_ryb]
+    dec dx
 .y2ok:
     mov bx, [wd_nlrow]
     dec bx

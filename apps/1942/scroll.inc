@@ -394,6 +394,8 @@ n_loading:
     cmp byte [n_cga],0
     je .vpage
     mov word [n_cgastart],0
+    cmp byte [n_mcga],0
+    jne .out                        ; (an MCGA has no start address, SPEC.md 101.1.1)
     mov dx,3d4h
     mov ax,000ch
     out dx,ax

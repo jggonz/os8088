@@ -172,6 +172,7 @@ def main():
         wx, wy, _, _ = dispcp.win_rect(m, S, ds)
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name="NF.BIF")
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
         w, h, rows = m.vram("cga")
         g = glass.grid(w, h, rows)
         if g and len(g[0]) >= 5 and len(g[1]) >= 9:
@@ -262,7 +263,7 @@ def main():
         M.ui_done(m)                    # the save is aimed off the
         mo.click(*SF.fdlg_okxy(m))
         M.ui_done(m)                    # kernel's window record
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         before = open(os.path.join(WORK, "NF.BIF"), "rb").read()
         data = None
         for _ in range(60):

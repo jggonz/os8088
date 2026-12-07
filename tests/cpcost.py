@@ -73,7 +73,11 @@ def main():
 
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
-            mo.click(*T.uncovered(m, S, dw))
+            pt = T.uncovered(m, S, dw)
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
+            mo.click(*pt)
             os88marty.until(m, lambda _: os88geom.top(m, S)
                             == os88geom.winptr(m, dslot, S),
                             "the Disk window to come to the front", limit=20)
@@ -112,10 +116,10 @@ def main():
                  else "double-buffered"))
 
         # close heapfrag through its dock tile, then run it again
-        mo.click(*os88geom.tile_xy(m, hf_win, S))
-        os88marty.until(m, lambda _: os88geom.top(m, S)
-                        == os88geom.winptr(m, hf_win.i, S),
-                        "heapfrag fronted", limit=20)
+        # (through os88ui: CGA's Dock is auto-hidden (SPEC.md 30.6), so a
+        # bare tile click lands on the desktop; raise_window opens the Dock
+        # first and confirms the front from wm_zord)
+        dispcp.raise_covered(m, mo, S, hf_win.i)
         mo.click(hf_win.x + 8, hf_win.y + 9)
         os88marty.until(m, lambda _: not any(
             w.i == hf_win.i and w.visible for w in os88geom.windows(m, S)),

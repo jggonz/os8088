@@ -2384,8 +2384,7 @@ rt_ctl:
     jmp rt_skip
 .jr:
     lea ax,[si+2]
-    call rt_jrt
-    ret
+    jmp rt_jrt
 .jrcc:
     call rt_lazy                    ; a countdown closing its own block:
     jc .jrn                         ;   dec r and the Jcc on its ZF
@@ -3016,9 +3015,7 @@ rt_jrt:
     call rt_land
     jmp short .plain
 .yes:
-    call rt_flushbp
-    call .emit_yes
-    ret
+    call rt_flushbp                 ; (and on into .emit_yes)
 .emit_yes:
     mov al,0BEh                     ; mov si,T / jmp idle_yes, which
     stosb                           ;   charges the JR's 3 M-cycles itself

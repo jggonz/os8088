@@ -186,6 +186,12 @@ vx_b1:
 %if font_span - font_last != 1
   %error "VXB_FONTLIM reads font_last then font_span"
 %endif
+%if vid_oy - vid_ox != 2
+  %error "VXB_ORG reads vid_ox then vid_oy (SPEC.md 120.22)"
+%endif
+%if VID_A_VESA != VXA_BIT || VID_A_VBE8 != VXA_VBE8
+  %error "the detach clears vid_avail's VESA bits by vxabi.inc's names"
+%endif
 %endmacro
 
 ; -----------------------------------------------------------------------------
@@ -222,13 +228,13 @@ vx_boot_x:
     cmp word [bx+DRVR_SEG], 0
     je .out                     ; not wanted, or the load failed and the row
                                 ; already carries the DRVE_*
-    mov bp, [bx+DRVR_ENT]
     mov cl, [drv_cfg+CFG_VE]    ; the class SYSTEM.CFG asks for (SPEC.md
                                 ; 120.2.3), 0 = Auto, which a fresh file
                                 ; carries
     mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH ; AH: the ABI the image checks
     call b3_cgo                 ; SI = the VXS_* table in the driver's segment
-    dw drv_call
+    dw drv_call_ent             ; (BP off the row, there: each of the four
+                                ; calls here, vsp1, -3 each)
     jc .refuse
     mov bx, vesa_row            ; RE-ESTABLISHED, vmm_boot_x's reason: the
                                 ; callee is asked to keep BX and this does
@@ -244,23 +250,38 @@ vx_boot_x:
     pop es                      ; ES = KERNEL_SEG for the verb (SPEC.md 51.2):
                                 ; drv_call hands the driver the caller's ES,
                                 ; and the line above pointed it at the image
-    mov bp, [bx+DRVR_ENT]
     mov si, vx_blk
     mov dx, cs                  ; ovlchk: B3 hand-down - VXV_INIT copies the block's words before it returns (vx_blk's header), so B3_SEG outlives nothing
     mov al, VXV_INIT
     call b3_cgo                 ; the driver banks the block and fills row 4
-    dw drv_call
+    dw drv_call_ent
     jc .refuse
 %ifdef KERN_MEGA
     mov bx, vesa_row            ; kern_mega switches into protected mode at
-    mov bp, [bx+DRVR_ENT]       ; the end of kmain, and mega_vxpm hands the
-    xor dx, dx                  ; image its selectors there (KERN-MEGA-PLAN
-    mov al, VXV_PM              ; 14.115): an image that cannot take them
-    call b3_cgo                 ; refuses this QUESTION, here, while the
-    dw drv_call
+    xor dx, dx                  ; the end of kmain, and mega_vxpm hands the
+    mov al, VXV_PM              ; image its selectors there (KERN-MEGA-PLAN
+    call b3_cgo                 ; 14.115): an image that cannot take them
+    dw drv_call_ent             ; refuses this QUESTION, here, while the
     jc .refuse                  ; desktop is still the VGA's
 %endif
+    mov bx, vesa_row            ; FSXM_VBE8's fact (SPEC.md 120.16): the
+    xor cx, cx                  ; driver says whether its table has a
+    mov al, VXV_FSX             ; 640x480x8 record - CL = 0 asks, sets nothing
+    call b3_cgo
+    dw drv_call_ent
+    jc .nofsx                   ; (no record: the bit stays dark, and id 9 is
+    or byte [vid_avail], VID_A_VBE8 ; not offered; the detach clears it with
+.nofsx:                         ; VID_A_VESA's)
     or byte [vid_avail], VID_A_VESA
+    cmp byte [vid_kind], VID_HERC   ; A HERCULES PRIMARY STAYS ONE (SPEC.md
+    jne .sw                     ; 120.22) - the settings file chose it, or a
+    cmp byte [drv_cfg+CFG_VID], VID_VESA    ; mono machine's probe did and
+    je .sw                      ; the file never named VESA - and the packed
+    call bvs_disp_init          ; display is its OTHER one: drv_boot_x
+    call bvw_rowcalc            ; arranged the desktop before the bit was lit,
+    jmp short .out              ; onto mode 12h, so it is arranged again (both
+                                ; `.boot3`'s, near; the first paint follows)
+.sw:
     mov al, VID_VESA
     B3CALL bvs_switch           ; the boot's own vid_switch (KSW_SECT); the
                                 ; caller owes the repaint and kmain makes it
@@ -294,7 +315,10 @@ vx_boot_x:
 ; that call returns, and mem_unblob gives it back with the rest of `.boot3`.
 ; It reaches the driver as DX:SI, DX being B3_SEG (CS there).
 ; -----------------------------------------------------------------------------
-vx_blk:
+; VX_BLKTAB - the table's words, written once and expanded twice: here in
+; `.boot3` for the boot's attach, and in CTRL.DRV (ctrl.inc's cp_vx_blk) for
+; the run-time one (SPEC.md 120.14). Neither copy is resident.
+%macro VX_BLKTAB 0
     dw VX_ABI_VER                   ; VXB_VER
     dw vid_vxrow                    ; VXB_TABROW (viddet.inc: vid_tab's row 4)
     dw vx_ep                        ; VXB_EP (vx_bpp follows it)
@@ -313,7 +337,6 @@ vx_blk:
     dw ico_maskp                    ; VXB_ICOP
     dw ico_x                        ; VXB_ICOXY
     dw ico_c1                       ; VXB_ICOC
-    dw vid_kind                     ; VXB_KIND
     dw gfx_pat                      ; VXB_PAT
     dw gfx_blit_x                   ; VXB_BLIT
     dw gfx_b1ink                    ; VXB_B1
@@ -321,10 +344,13 @@ vx_blk:
     dw vgas_col                     ; VXB_SCROLL
     dw gfx_sp_seg                   ; VXB_SPANS
     dw font_rn_fg                   ; VXB_FONTFG
-    dw drv_cfg + CFG_VE             ; VXB_CFGVE (a byte)
     dw vx_kret                      ; VXB_KRET (an address, not a cell)
     dw vx_null                      ; VXB_NULL (likewise)
     dw font_last                    ; VXB_FONTLIM (font_span follows)
+    dw vid_ox                       ; VXB_ORG (vid_oy follows; 120.22)
+%endmacro
+vx_blk:
+    VX_BLKTAB
 %if $ - vx_blk != VXB_SIZE
   %error "vx_blk has drifted from vxabi.inc's VXB_* layout"
 %endif

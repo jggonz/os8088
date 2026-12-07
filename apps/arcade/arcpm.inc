@@ -852,29 +852,16 @@ pm_fmpate:
 ; and the whole screen drawn once. SI = the window. CF=1 refused.
 ; -----------------------------------------------------------------------------
 pm_setup:
-    mov ax, [ar_fscaps]             ; the target's modes (ar_play, 53.1.2.1)
-    test ax, 1 << FSXM_VGA12
-    jnz .vga
-    mov word [ar_err], ar_s_vgaonly
-    stc
+    mov bx, pm_modes                ; a VGA's 12h, else an MCGA's 13h
+    call ar_mode                    ;   (39.35.5, arc13.inc)
+    jnc .set
     ret
-.vga:
+.set:
     mov ax, pm_wtabs + 255          ; the WSG's tables on a 256-byte page
     mov al, 0                       ;   (pm_mix indexes them by BL alone),
     mov [pm_wtp], ax                ;   and every voice's to be built
     mov word [pm_vkey], 0xFFFF
     mov byte [pm_vkey+2], 0xFF
-    mov al, FSXM_VGA12
-    push es
-    push ds
-    pop es
-    mov di, ar_fsi
-    call OSAPI_FSX_MODE
-    pop es
-    jnc .set
-    mov word [ar_err], ar_s_nomode
-    ret
-.set:
     mov ax, [ar_fsi+FSI_SEG]
     mov [ar_vidseg], ax
     call ar_dblinit
@@ -884,6 +871,10 @@ pm_setup:
 .dac:
     mov dx, 0x3C8
     mov al, [ar_acmap+bx]
+    cmp byte [ar_fsi+FSI_BPP], 8    ; (8: an MCGA's mode 13h, arc13.inc)
+    jne .dacr
+    mov al, bl                      ; mode 13h: a pixel's value is its register
+.dacr:
     out dx, al
     inc dx
     mov cx, 3
@@ -895,6 +886,15 @@ pm_setup:
     inc bx
     cmp bx, 16
     jb .dac
+    cmp byte [ar_fsi+FSI_BPP], 8
+    jne .v12rows
+    mov ax, 36                      ; mode 13h: 36 tile rows into 198 rows,
+    mov cx, 2                       ;   from row 1 (arc13.inc)
+    mov si, a13_pmset
+    mov dx, 1
+    call a13_init
+    jmp short .shadow
+.v12rows:
     xor bx, bx                      ; the row table: 288 rows into 432, the
     mov di, pm_yoff                 ;   even rows doubled
 .row:
@@ -916,6 +916,7 @@ pm_setup:
     inc bx
     cmp bx, 288
     jb .row
+.shadow:
     mov es, [pm_shseg]              ; the shadow: the mode set left the
     xor di, di                      ;   glass black
     mov cx, PM_SHPL * 2
@@ -1581,6 +1582,16 @@ pm_sprrow:
 
 ; pm_put - pm_pl's box onto the screen, a plane at a time - one map-mask
 ; write each - every byte doubled across, every even row doubled down, and
+; pm_put13 - pm_pl's box onto mode 13h: 224 columns from 48, 288 rows into
+; 200 (arc13.inc's a13_box and a13_put do the groups); the shadow pm_shseg's
+PM13_X0     equ 48
+pm_put13:
+    mov si, pm_ctx
+    mov bx, pm_pl
+    mov ax, [pm_shseg]
+    mov dx, 28 | (PM13_X0 << 8)
+    jmp a13_box
+
 ; ONLY the bytes that differ from the shadow of the glass (part 7, a byte a
 ; plane for 8 portrait pixels): a sprite that moved a pixel changes a few
 ; bytes of its box, and VGA memory, across the ISA bus, was a quarter of a
@@ -1590,6 +1601,8 @@ PM_SHPL     equ 288 * 28            ; the shadow: plane p at p x 8064
 PM_CACHE    equ 0x8000              ; ...and above it, each screen tile's 32
                                     ;   plane bytes as last composed (part 7)
 pm_put:
+    cmp byte [ar_fsi+FSI_BPP], 8
+    je pm_put13                     ; an MCGA: the same box onto mode 13h
     mov ax, [pm_cth]                ; rows = tiles down x 8
     mov cl, 3
     shl ax, cl
@@ -1674,3 +1687,5 @@ pm_put:
     out dx, ax
     ret
 
+pm_modes:   dw ar_s_vgaonly
+            db FSXM_VGA12, FSXM_VGA13, 0xFF

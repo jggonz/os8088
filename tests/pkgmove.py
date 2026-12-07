@@ -203,6 +203,13 @@ def main():
         for name in parts[:-1]:
             wx, wy, _, _ = dispcp.win_rect(m, S, front(m))
             dispcp.open_named(m, mo, S, done, wx, wy, name)
+        if "STIKAPPS" in parts[:-1]:
+            # A STICKY APP LIES UNDER EVERY WINDOW (SPEC.md 110), and CGA
+            # opens the folder zoomed over the whole band (11.95): the widget
+            # would never paint, so its paint-time claims (Desk Clock's face
+            # cache, dk_cseg) would never exist to be moved. Restored, the
+            # folder covers part of it, as deskcalperf's restore_folder does.
+            dispcp.unzoom(m, mo, S, front(m))
         wx, wy, _, _ = dispcp.win_rect(m, S, front(m))
         before = dispcp.win_list(m, S)
         dispcp.open_named(m, mo, S, done, wx, wy, parts[-1])
@@ -234,17 +241,19 @@ def main():
         first = walk(m, mo, a.first) if a.first else None
         if first is not None and a.tuck:   # a window as big as PiXEL's covers
             fw = [o for o in os88geom.windows(m, S) if o.i == first][0]
-            mo.click(*os88geom.tile_xy(m, fw, S))   # the drive's zone: it is
+            tx, ty = os88geom.tile_xy(m, fw, S)     # the drive's zone: it is
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # CGA hides the Dock
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: not any(    # minimized to its tile
                 o.i == first and o.visible for o in os88geom.windows(m, S)),
                 "the first window tucked away", limit=20)
         win = walk(m, mo, a.open)
         if first is not None:            # its claims under ours become a hole
+            # Fronted through os88ui, which opens CGA's AUTO-HIDDEN Dock
+            # (SPEC.md 30.6) before it clicks a tile and confirms the raise
+            # from wm_zord: a bare tile click there lands on the desktop.
+            dispcp.raise_covered(m, mo, S, first)
             fw = [o for o in os88geom.windows(m, S) if o.i == first][0]
-            mo.click(*os88geom.tile_xy(m, fw, S))
-            os88marty.until(m, lambda _: os88geom.top(m, S)
-                            == os88geom.winptr(m, first, S),
-                            "the first window fronted", limit=20)
             mo.click(fw.x + 8, fw.y + 9)
             os88marty.until(m, lambda _: not any(
                 o.i == first and o.visible for o in os88geom.windows(m, S)),
@@ -348,7 +357,9 @@ def main():
                        for o in os88geom.windows(m, S))
 
         if a.hide:
-            mo.click(*os88geom.tile_xy(m, win, S))
+            tx, ty = os88geom.tile_xy(m, win, S)        # CGA hides the Dock
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # (SPEC.md 30.6)
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: not shown(), "the target hidden",
                             limit=20)
             os88marty.pace(m, 1.0)
@@ -428,7 +439,9 @@ def main():
                              "with the package standing in it"
                              % (k, loose[0], len(loose), len(standing)))
         if a.hide:
-            mo.click(*os88geom.tile_xy(m, win, S))
+            tx, ty = os88geom.tile_xy(m, win, S)        # CGA hides the Dock
+            dispcp._ui(m, mo, None, S).dock_reveal(tx)  # (SPEC.md 30.6)
+            mo.click(tx, ty)
             os88marty.until(m, lambda _: shown(), "the target raised",
                             limit=20)
             os88marty.ui_done(m)

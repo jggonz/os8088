@@ -99,6 +99,15 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     if not subj:
         sys.exit("no visible window to zoom - the desktop came up empty")
     z = subj[0]
+    if (z.x, z.w) == (0, vid_pw):
+        # SPEC.md 11.95: CGA OPENS it zoomed, and a title double-click on a
+        # zoomed window RESTORES - so restore it first, and the double-click
+        # below is the zoom this row is about, from the user's own rect
+        mo.dblclick(z.x + z.w // 2, z.y + 6)
+        os88marty.settle(m)
+        z = [w for w in os88geom.windows(m) if w.i == z.i][0]
+        if (z.x, z.w) == (0, vid_pw):
+            fails.append("RESTORED: the zoomed %s did not restore" % z.title)
     before = (z.x, z.y, z.w, z.h)
     mo.dblclick(z.x + z.w // 2, z.y + 6)               # the title bar, clear
     os88marty.settle(m)                                 # of both boxes

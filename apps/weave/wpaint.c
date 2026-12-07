@@ -660,7 +660,7 @@ static void w_paint_comp(int i)
  * own words: "components clip against the content box through the platform
  * clip (WM_CLIP) - the walk never produces overlaps, and clipping is the
  * degradation, not reflow-below-minimum". A card taller than the window is the
- * ordinary case on CGA's 17 rows, and without this every primitive below draws
+ * ordinary case on CGA's 19 rows, and without this every primitive below draws
  * in ABSOLUTE screen coordinates over whatever is beneath the window - the
  * kernel arms nothing around W_PAINT (kernel/wm.inc: the chrome's region dies
  * before the title bar, and nothing re-arms one).

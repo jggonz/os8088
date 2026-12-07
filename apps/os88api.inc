@@ -954,6 +954,10 @@ OSAPI_LZ_BIG equ 0x80            ; ...OR'd in: AH:CX is the length (20.13.3)
                                  ; answer is a build knob, and one this kernel
                                  ; does not carry is refused the same way.
 %define OSAPI_FULLSCREEN    OS88_DOOR           ; AL = 1 enter / 0 exit, BX = YOUR
+                                 ; (AL = FS_FPG, 2: enter AND lend the file
+                                 ; widget the bar's top-right cell, which you
+                                 ; then keep blank - SPEC.md 12.8.11. An older
+                                 ; kernel reads it as 1.)
                                  ; window either way; caller holds the gfx
                                  ; lock (window callbacks do); out CF=1
                                  ; refused, entering or leaving, when the
@@ -1266,7 +1270,7 @@ FDLG_SAVE  equ 1                 ; coming back
                                  ; BX = height, CX = the first row the dock
                                  ; owns (so the usable desktop is rows MBAR_H
                                  ; .. CX-1), DL = 0 VGA / 1 Hercules / 2 CGA /
-                                 ; 3 EGA / 4 VESA, DH = bits per pixel: 4 or 1,
+                                 ; 3 EGA / 4 VESA / 5 MCGA, DH = bits per pixel: 4 or 1,
                                  ; and 8 or 16 on a VESA display (SPEC.md 120),
                                  ; whose desktop is still the sixteen colours
                                  ; - OSAPI_GFX_BLITD is the one way past them.
@@ -1288,6 +1292,12 @@ VID_VESA  equ 4             ; a packed VESA display (SPEC.md 120): square
                             ; pixels, 8 or 16 bits each; the desktop is
                             ; still sixteen colours and OSAPI_GFX_BLITD is
                             ; the way to the rest
+VID_MCGA  equ 5             ; an IBM MCGA (PS/2 Model 25/30, SPEC.md 39.35):
+                            ; 640x480 at 1bpp (DH = 1). NOT a CGA - no 6845
+                            ; to retime or scroll - and NOT a VGA: of the
+                            ; FSX modes it has the CGA's four and VGA13,
+                            ; which OSAPI_FSX_CAPS says (DL = 5 there too,
+                            ; even when the desktop is in mode 6)
 ;
 ; On a 1bpp adapter every colour you pass is reduced to black, white or a
 ; 50% dither (SPEC.md 39.4): 0..6 go black, 12/14/15 go white, and 7..11
@@ -3654,9 +3664,9 @@ PKGV_IDENT   equ 0              ; **VERB 0 OF EVERY PACKAGE DOOR IS IDENTIFY**
 ; the ANSWER here and derives nothing, which is what makes it different from
 ; the per-driver copy 51.12.1 refuses.
 DRVM_CEIL_DISK equ 5           ; DRVC_DISK's ceiling, in KB
-DRVM_CEIL_NET  equ 40          ; ...and DRVC_NET's: ETHER.DRV at its largest
+DRVM_CEIL_NET  equ 41          ; ...and DRVC_NET's: ETHER.DRV at its largest
                                 ; backend, an RTL8139's (SPEC.md 72.25)
-DRVM_CEIL_NET_PCI equ 40       ; ...the same on kern_big, kern_emu and
+DRVM_CEIL_NET_PCI equ 41       ; ...the same on kern_big, kern_emu and
                                 ; kern_mega, which once had a PCI row of
                                 ; their own: DOS.O88 quotes this one
 DRVC_SOUND   equ 1
@@ -4232,6 +4242,8 @@ WF_HOVER   equ 0x0800            ; W_FLAGS bit11: the pointer is over this desk
                                  ; reports the edge
 WF_SIZABLE equ 4                 ; W_FLAGS bit2: resizable (SPEC.md 11.1)
 WF_FULL    equ 8                 ; W_FLAGS bit3: fullscreen (SPEC.md 11.2)
+FS_FPG     equ 2                 ; OSAPI_FULLSCREEN's AL: enter, lending the
+                                 ; file widget its cell (SPEC.md 12.8.11)
 WF_NOSNAP  equ 16                ; W_FLAGS bit4: this window has OPTED OUT of
                                  ; content-origin alignment (SPEC.md 11.94).
                                  ; INVERTED SENSE, because alignment is the
@@ -5092,6 +5104,61 @@ os88_stiklib:                   ; the base: a label, so os88rdiff sees relocatio
     dw %2, %3                   ; VID_VGA   640x480  (also VID_EGA 640x350 -
     dw %4, %5                   ; VID_HERC  720x348   the kernel takes this row
     dw %6, %7                   ; VID_CGA   640x200   for an EGA, SPEC.md 39.8)
+%endmacro
+
+; -----------------------------------------------------------------------------
+; OS88_PREFER_GROW table, max_w, max_h        (SPEC.md 120.18)
+;
+; An OPT-IN, package-side rider on OS88_PREFER for a window whose content is
+; bounded by the window and gets better with more of it (a page that wraps to
+; its width, a grid that walks cells until the pixels run out). On a VESA
+; desktop (OSAPI_VIDEO's DL = VID_VESA) wider than 640 it REWRITES THE VGA PAIR
+; of your table - the row the kernel folds a VESA display onto - to
+;
+;       w = min(max_w, screen_w - 32)     h = min(max_h, dock_row - MBAR_H - 16)
+;
+; so the frame is as large as you said at most, leaves a margin on a small
+; mode, and is clamped by the kernel exactly as any preference is (the 8px
+; grid, the dock, the floor). On every other display, and on a VESA one that is
+; only 640 wide, it changes nothing. A package that does not use it is not
+; touched: no kernel byte, no PKG_FMT.
+;
+; Run it BEFORE `mov si, table / call OSAPI_WM_PREFER`, in the entry proc. It
+; preserves every register AND THE FLAGS (the entry proc's CF is the loader's
+; return value). The table must be in your writable image (it is: a package's
+; image is RAM). Costs 47 bytes of code at the use.
+; -----------------------------------------------------------------------------
+%macro OS88_PREFER_GROW 3
+    pushf
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    call OSAPI_VIDEO            ; AX = w, CX = the dock's first row, DL = kind
+    cmp dl, VID_VESA
+    jne %%out
+    cmp ax, 640
+    jbe %%out                   ; 640x480 VESA IS the VGA row: nothing grows
+    sub ax, 32
+    cmp ax, %2
+    jbe %%w
+    mov ax, %2
+%%w:
+    sub cx, MBAR_H + 16
+    cmp cx, %3
+    jbe %%h
+    mov cx, %3
+%%h:
+    mov [%1], ax                ; the VGA pair, which a VESA display takes
+    mov [%1+2], cx
+%%out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    popf
 %endmacro
 
 ; -----------------------------------------------------------------------------
@@ -7030,6 +7097,15 @@ FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA
 FSXM_VGA13  equ 6               ; 320x200x256       VGA
 FSXM_VGA12  equ 7               ; 640x480x16        VGA
 FSXM_MODEX  equ 8               ; 320x240x256, 3 pages, planar addressing VGA
+FSXM_VBE8   equ 9               ; 640x480x256 packed, BANKED through int 10h
+                                ; 4F05h: only when OSAPI_FSX_CAPS' mask has
+                                ; bit 9 (VESA.DRV attached and the card has the
+                                ; mode, SPEC.md 120.16). Your FSI block is 16
+                                ; bytes as ever; FSI_FLAGS has FSIF_WINDOW and
+                                ; FSI_BSTEP is the DX of 4F05h BH=0 BL=0 for ONE
+                                ; 64KB page (not bytes): byte o of the surface
+                                ; is window (o >> 16) * FSI_BSTEP, offset
+                                ; o & FFFFh in FSI_SEG. Load the DAC yourself
 
 ; the block OSAPI_FSX_MODE fills (SPEC.md 53.4). Text modes take the bare
 ; contract: FSI_W/FSI_H are COLUMNS/ROWS there, the CRTC cursor, the pages
@@ -7052,6 +7128,7 @@ FSI_SIZE   equ 16
 FSIF_TEXT   equ 1
 FSIF_PLANAR equ 2
 FSIF_BANKED equ 4
+FSIF_WINDOW equ 8               ; (FSXM_VBE8) banked by a 64KB window you move
 
 ; -----------------------------------------------------------------------------
 ; OS88_ASSOC - lay out one OSAPI_ASSOC_SET argument block (SPEC.md 54.5)

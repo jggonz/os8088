@@ -172,7 +172,7 @@ def sample(limit=40.0):
     # non-zero reading is the line; it is LATCHED because mem_unblob puts the
     # word back to 0 when the blob is given back.
     fseg = os88sym.linear("spl_fseg")
-    whole = False
+    whole = inited = False
     while True:
         t = clk.secs()
         if t >= limit or clk.stalled():
@@ -192,6 +192,17 @@ def sample(limit=40.0):
         # having run: skip rather than record a map that never existed
         if not (m.top and m.base and m.top > m.base and m.top - m.base < 0x10000):
             continue
+        # ...and a heap whose TOP is not yet int 12h's answer is the same: the
+        # words read here lie in LOW_SEG, which holds the loader's bytes until
+        # mem_init clears mem_tab and writes [mem_base]/[mem_top] - and once,
+        # at t=0.27 under load, those bytes passed every test above as 32
+        # claims at base 8C8B0. mem_init's last store is [mem_top] = the BDA's
+        # KB x 64 (a guest fact, not a time), so nothing before it is a heap.
+        if not inited:
+            kb = q.read(0x413, 2)
+            inited = m.top == (kb[0] | kb[1] << 8) * 64
+            if not inited:
+                continue
         k = m.key()
         if k not in keys:
             keys.add(k)

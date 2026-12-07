@@ -102,7 +102,7 @@ def save(m, mo, kind, name, before=None):
     M.ui_done(m)                    # the save is aimed off the
     mo.click(*SF.fdlg_okxy(m))
     M.ui_done(m)                    # kernel's window record
-    mo.click(*SF.SAVE_BUTTON)
+    mo.click(*SF.save_button(m))
     for _ in range(60):
         v = os88flush.Flush(marty=m).volume(1)
         if name in v.names() and v.read(name) != before:
@@ -124,7 +124,7 @@ def main():
         table = glass.glyphs(m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*SF.APPS_FOLDER)
+        SF.open_apps(m, mo)
         M.settle(m)
         SF.open_shin(m, mo)
         M.settle(m, limit=180)

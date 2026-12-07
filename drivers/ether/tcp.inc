@@ -127,13 +127,17 @@ SKO_OWN     equ SKO_SWND + 2    ; byte: the INSTANCE that opened it, 0xFF =
                                 ; none known (SPEC.md 72.13.4) - so a closed
                                 ; package's sockets go with it (eth_v_gone).
                                 ; A listener's children inherit it
+SKO_AWND    equ SKO_OWN + 1     ; word: the window our last segment ADVERTISED,
+                                ; which eth_v_recv's update rule reads - the
+                                ; peer may not send into a window smaller than
+                                ; a segment (SPEC.md 72.4.4)
 SK_SZ       equ 128             ; A POWER OF TWO ON PURPOSE - `sk_ptr` is a
                                 ; shift, and an 8086 `mul` writes DX, which is
                                 ; live at three of the six call sites
 %if SKO_RXC > 127
   %error "ethsock.inc's sk_ski holds record offsets as sign-extended bytes"
 %endif
-%if SKO_HOST + NET_HOSTMAX > SK_SZ || SKO_OWN + 1 > SK_SZ
+%if SKO_HOST + NET_HOSTMAX > SK_SZ || SKO_AWND + 2 > SK_SZ
   %error "ether: the socket record does not fit SK_SZ"
 %endif
 
@@ -215,7 +219,11 @@ TCP_MSS     equ 1024            ; the largest segment we send. It was SK_TXMAX
 ; can take one. tcp_out clamps it to [sk_rxcap] as well - at the floor rung
 ; the ring is 1024, and a peer told 1460 would have every segment half-refused
 ; by sk_rxput and retransmitted, which is worse than the 536 it replaces.
+%ifdef ETH_RMSS
+TCP_RMSS    equ ETH_RMSS        ; ETHRMSS=<n>, the field A/B (Makefile)
+%else
 TCP_RMSS    equ NIC_FRAME - IP_PAY - TC_HLEN
+%endif
 
 ; =============================================================================
 ; THE RING POOL (SPEC.md 72.21)
@@ -1458,6 +1466,7 @@ tcp_out:
     mov [di+2], ax
 .noopt:
     call sk_rxfree                      ; the window IS the free ring space,
+    mov [bx+SKO_AWND], ax               ; (and what the peer was last told)
     xchg ah, al                         ; computed here and nowhere else, so it
     mov [eth_txb+IP_PAY+TCO_WIN], ax    ; cannot drift from the buffer
     xor ax, ax

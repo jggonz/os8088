@@ -33,9 +33,11 @@ CPW_ID0     equ 0xC000          ; a wide control's arm (os88ui_arm) is this
 CPK_BANDH   equ 12              ; a group box's title band
 CPK_TABH    equ 14              ; a tab strip's height
 CPK_SBW     equ 12              ; a table's scroll bar (os88ui_sbar)
-CPK_OK      equ 0               ; cpk_badge's three states, in CWI16_OK's
-CPK_ERR     equ 1               ; order (cpwfmt.inc)
-CPK_WARN    equ 2
+CPK_SBRATE  equ 1               ; its thumb drag's rate in ticks (SPEC.md
+                                ; 13.10.5.4): the view follows the hand at
+                                ; most once a tick - the Disk window's
+                                ; FM_SBRATE, on every CPU - and the release
+                                ; lands it where the hand stopped
 
 ; cpk_table's block: 16 bytes in the working area (ES), named by BX
 CPKT_X      equ 0               ; dw the table's left, content-relative
@@ -94,34 +96,33 @@ cpw_fill:
 ; out: CX = the x just past the run (8 a character: the font is a fixed
 ;      8x8); every other register kept
 ;
+; 1bpp (SPEC.md 39.35.3): a run reduces its paper like its ink, so black words
+; on a grey paper would be black on black - black ink gets WHITE paper there
+; (the caller's AX comes back as it went in)
+;
 ; OSAPI_FONT_RUN's cell reads the string through the CALLER's DS (an X cell,
 ; SPEC.md 20.3), so a run is drawn from wherever its string is by setting DS
 ; for the one call - no copy into a kernel buffer, whatever its length.
 ; -----------------------------------------------------------------------------
 cpw_run:
+    push ax                     ; (the paper below is changed for the call
+    cmp al, CBLACK              ; alone: the caller's AX comes back)
+    jne .k1
+    cmp byte [vid_mono], 1      ; 1bpp (SPEC.md 39.35.3): a run's paper is
+    jne .k1                     ; reduced like its ink (39.4), a grey one to
+    mov ah, CWHITE              ; BLACK - so black words on a grey band were
+.k1:                            ; black on black. White paper under them
     push bx
     push dx
     push si
     push ds
     push cx
-    or bl, bl
-    jnz .n0
-    push cs
-    pop ds
-    jmp short .go
-.n0:
-    cmp bl, 2
-    jne .go
-    push es
-    pop ds
-.go:
-    xor bx, bx                  ; BX = its length
+    call cpk_ds
+    mov bx, -1                  ; BX = its length
 .m:
-    cmp byte [si+bx], 0
-    je .md
     inc bx
-    jmp short .m
-.md:
+    cmp byte [si+bx], 0
+    jne .m
     add cx, [es:CPW_W_OX]
     add dx, [es:CPW_W_OY]
     call KERNEL_SEG:apic_font_run
@@ -134,6 +135,7 @@ cpw_run:
     pop si
     pop dx
     pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -151,11 +153,18 @@ cpw_runp:
     push bx
     push cx
     push dx
+    mov bx, [es:CPW_W_CW]
+    dec bx
+    ; falls into cpw_rest
+
+; cpw_rest - the tail cpw_runp and cpk_band share: the paper (AH) from CX, the
+; x past a run at y DX, to BX on its 8 rows, then the AX BX CX DX they pushed
+; popped (so it is JUMPED to, those four the last things on the stack)
+cpw_rest:
     mov [gfx_color], ah
     mov ax, cx
+    mov cx, bx
     mov bx, dx
-    mov cx, [es:CPW_W_CW]
-    dec cx
     add dx, 7
     cmp ax, cx
     jg .r
@@ -167,100 +176,54 @@ cpw_runp:
     pop ax
     ret
 
+; cpk_band - a light grey CPK_BANDH-row band with black text on its rows 2-9,
+; laid as the five spans round the run: AX/CX = its left/right, DX = its top,
+; DI = the text's x, SI = the text in segment BL. Keeps all (the group box's
+; title band; the Drivers page's column heads are one too)
+cpk_band:
+    push ax
+    push bx
+    push cx
+    push dx
+    push bx
+    mov byte [gfx_color], CLGRAY
+    mov bx, dx                  ; the band's two rows above the text...
+    inc dx
+    call cpw_fill
+    add bx, CPK_BANDH - 2       ; ...and two below it
+    mov dx, bx
+    inc dx
+    call cpw_fill
+    sub bx, CPK_BANDH - 4       ; ...the left margin
+    mov cx, di
+    dec cx
+    mov dx, bx
+    add dx, 7
+    call cpw_fill
+    mov cx, di                  ; ...the text
+    mov dx, bx
+    pop bx                      ; (BL = its segment)
+    mov ax, (CLGRAY << 8) | CBLACK
+    call cpw_run                ; CX = past it
+    mov bx, sp                  ; ...and the rest of its row, to the right
+    mov bx, [ss:bx+2]           ; edge: the CX banked at entry
+    jmp short cpw_rest
+
 ; -----------------------------------------------------------------------------
 ; cpw_icon - one icon out of CPWIDE.DAT, its transparent pixels the ground
 ; in:  AL = the icon's index (CWI16_* or CWI32_*), AH = 0 a 16x16 / 1 a
 ;      32x32; BL = the ground colour; CX/DX = x/y, content-relative
 ; out: nothing; every register kept
 ;
-; The assets hold each icon's pixels and its mask (SPEC.md 135.6: one bit a
-; pixel, 1 = opaque, a transparent pixel's nibble 0). The pixels are copied
-; into the working area's staging buffer with every transparent nibble made
-; the ground, and the buffer goes down in ONE OSAPI_GFX_BLIT4 - so an icon on
-; a selected (blue) row and on a white one is the same 128 or 512 bytes, and
-; nothing is drawn under it first. The copy is `es lodsb` / `stosb`, ES the
-; image's data view on both sides (the source NAMES its segment - SPEC.md
-; 2.8.6's rule for a module's lods), and both blocks' offsets are this
-; assembly's constants (cpwfmt.inc), never the header's.
+; The body is cpw_icond, beside the assets in cpwide.inc (SPEC.md 135.6:
+; the icons carry a key colour rather than a mask, and the drawer that reads
+; them sits with the format).
 ; -----------------------------------------------------------------------------
+%if CWD_I16_STR * 2 != 16 || CWD_I32_STR * 2 != 32
+  %error "cpw_icon: an icon's stride is half its size (4bpp)"
+%endif
 cpw_icon:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push cx                     ; the position, for the blit
-    push dx
-    mov bh, bl                  ; BH = the ground, BL = the ground << 4
-    mov cl, 4
-    shl bl, cl
-    or ah, ah
-    jnz .big
-    mov dx, CWD_I16_SZ
-    mul dl                      ; (AH = 0: a byte multiply, 160 x index)
-    add ax, CPW_WSZ + CWD_OFF16
-    mov cx, CWD_I16_PIX / 8     ; CX = (mask word, eight bytes) groups
-    mov bp, CWD_I16_PIX
-    jmp short .have
-.big:
-    xor ah, ah
-    mov dx, CWD_I32_SZ
-    mul dx
-    add ax, CPW_WSZ + CWD_OFF32
-    mov cx, CWD_I32_PIX / 8
-    mov bp, CWD_I32_PIX
-.have:
-    xchg si, ax                 ; SI = its pixels
-    add bp, si                  ; BP = its masks
-    mov di, CPW_W_ICON
-    push cx                     ; (the group count says which size)
-    cld
-.g:
-    mov dx, [es:bp]             ; sixteen pixels' mask, bit 15 the leftmost
-    inc bp
-    inc bp
-    mov ah, 8
-.b:
-    es lodsb
-    shl dx, 1
-    jc .hi
-    and al, 0x0F
-    or al, bl
-.hi:
-    shl dx, 1
-    jc .lo
-    and al, 0xF0
-    or al, bh
-.lo:
-    stosb
-    dec ah
-    jnz .b
-    loop .g
-    pop cx                      ; the group count...
-    pop bx                      ; (y)
-    pop ax                      ; (x)
-    mov bp, CWD_I16_STR         ; ...BP = the stride, CX = DX = the size
-    cmp cx, CWD_I16_PIX / 8
-    mov cx, 16
-    je .sz
-    mov bp, CWD_I32_STR
-    mov cx, 32
-.sz:
-    mov dx, cx
-    add ax, [es:CPW_W_OX]
-    add bx, [es:CPW_W_OY]
-    mov si, CPW_W_ICON          ; ES:SI = the staged pixels
-    call KERNEL_SEG:api_gfx_blit4
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp cpw_icond
 
 ; =============================================================================
 ; The widgets (SPEC.md 135.5)
@@ -272,73 +235,47 @@ cpw_icon:
 ;      (an image string)
 ; out: nothing; every register kept
 ;
-; The band is light grey with black text, CPK_BANDH rows, laid as the five
-; spans round the run; the frame is three black rules (left, right, bottom)
-; under it. The body is NOT filled: it is the page's ground, laid by whoever
-; laid the page's.
+; The band is cpk_band's (light grey, black text, CPK_BANDH rows, the title
+; on the first byte at least 4px in - font_run's single store, SPEC.md
+; 6.1.1, the content origin being on one); the frame is three black rules (left, right, bottom) under it. The
+; body is NOT filled: it is the page's ground, laid by whoever laid the
+; page's.
 ; -----------------------------------------------------------------------------
-CPKG_X      equ 8               ; cpk_group's box, read off its own frame
-CPKG_Y      equ 6               ; ([bp+n]: SS) - the four registers it banks
-CPKG_R      equ 4               ; at entry, and no scratch store at all
-CPKG_B      equ 2
 cpk_group:
     push ax
     push bx
     push cx
     push dx
-    push bp
-    mov bp, sp
-    mov byte [gfx_color], CLGRAY
-    mov dx, bx                  ; the band's two rows above the text...
-    inc dx
-    call cpw_fill
-    add bx, CPK_BANDH - 2       ; ...and two below it
-    mov dx, bx
-    inc dx
-    call cpw_fill
-    mov bx, [bp+CPKG_Y]         ; ...the left margin
-    inc bx
-    inc bx
-    mov cx, ax
-    add cx, 3
-    mov dx, bx
-    add dx, 7
-    call cpw_fill
-    mov cx, ax                  ; ...the title
-    add cx, 4
-    mov dx, bx
-    mov ax, (CLGRAY << 8) | CBLACK
+    push di
+    mov di, ax                  ; the title's x: the first byte at least
+    add di, 4 + 7               ; 4px in
+    and di, 0FFF8h
+    push dx
     push bx
+    mov dx, bx
     xor bl, bl
-    call cpw_run                ; CX = past it
+    call cpk_band
     pop bx
-    mov byte [gfx_color], CLGRAY    ; (a renderer may leave the pen at the
-    mov ax, cx                  ; ink: VESA.DRV's does) ...and the rest of
-    mov cx, [bp+CPKG_R]         ; its row
-    add dx, 7
-    cmp ax, cx
-    jg .fr
-    call cpw_fill
-.fr:
+    pop dx
     mov byte [gfx_color], CBLACK    ; the frame: left, right, bottom
-    mov ax, [bp+CPKG_X]
-    mov bx, [bp+CPKG_Y]
     add bx, CPK_BANDH
-    mov cx, ax
-    mov dx, [bp+CPKG_B]
-    call cpw_fill
-    mov ax, [bp+CPKG_R]
+    push cx
     mov cx, ax
     call cpw_fill
+    pop cx
+    push ax
+    mov ax, cx
+    call cpw_fill
+    pop ax
     mov bx, dx
-    mov ax, [bp+CPKG_X]
     call cpw_fill
-    pop bp
+    pop di
     pop dx
     pop cx
     pop bx
     pop ax
     ret
+
 
 ; -----------------------------------------------------------------------------
 ; cpk_button - a push button: SPEC.md 20.5.1.3's, through os88ui_kbtn
@@ -353,11 +290,18 @@ cpk_group:
 ; A press on it is the page's to arm with an id from CPW_ID0 up.
 ; -----------------------------------------------------------------------------
 cpk_button:
+    push si
+    call cpw_stage              ; SI = cp_sbuf
+    call cpk_btns
+    pop si
+    ret
+; cpk_btns - cpk_button with its label ALREADY staged: SI = a kernel-segment
+; string (cp_sbuf - CTRL.DRV's CPG_INK caption, SPEC.md 39.35.2). Keeps all
+cpk_btns:
     push ax
     push bx
     push cx
     push dx
-    push si
     add ax, [es:CPW_W_OX]
     add cx, [es:CPW_W_OX]
     add bx, [es:CPW_W_OY]
@@ -366,35 +310,12 @@ cpk_button:
     mov [os88ui_krect+2], bx
     mov [os88ui_krect+4], cx
     mov [os88ui_krect+6], dx
-    call cpw_stage              ; SI = cp_sbuf
     mov bx, os88ui_krect
     CPWC os88ui_kbtn
-    pop si
     pop dx
     pop cx
     pop bx
     pop ax
-    ret
-
-; -----------------------------------------------------------------------------
-; cpk_inrect - is a point inside a rect of the image's?
-; in:  SI -> 4 words in this image (CS): left, top, right, bottom, inclusive,
-;      content-relative; CX/DX = the point, content-relative
-; out: CF = 0 inside, CF = 1 outside; every register kept
-; -----------------------------------------------------------------------------
-cpk_inrect:
-    cmp cx, [cs:si]
-    jl .no
-    cmp dx, [cs:si+2]
-    jl .no
-    cmp cx, [cs:si+4]
-    jg .no
-    cmp dx, [cs:si+6]
-    jg .no
-    clc
-    ret
-.no:
-    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -403,7 +324,10 @@ cpk_inrect:
 ;      strings, one after another, an empty one ending them); AL = the chosen
 ; out: CX = the x just past the last tab; every other register kept
 ;
-; A tab is its label with 4px of its ground either side and CPK_TABH rows:
+; A tab is its label with 4px of its ground before it and 3 after, and
+; CPK_TABH rows, so with the gap a tab is 8 a character and 8: a strip whose
+; first label is on a byte keeps every label on one (font_run's single-store
+; path, SPEC.md 6.1):
 ; the chosen one white on blue (the list's selection, SPEC.md 135.3), the
 ; rest black on light grey, a 1px white gap between them. Each tab is the run
 ; and its four spans, so a tab that changes state is redrawn with nothing
@@ -464,7 +388,7 @@ cpk_tabs:
     mov ax, cx                  ; the right margin, full height
     inc ax
     sub bx, 11                  ; (BX = the strip's top again)
-    add cx, 4
+    add cx, 3
     mov dx, bx
     add dx, CPK_TABH - 1
     call cpw_fill
@@ -502,7 +426,7 @@ cpk_tabhit:
 .t:
     cmp byte [cs:si], 0
     je .no
-    mov bx, 9                   ; 4 + 4 margins and the 1px gap, and 8 a
+    mov bx, 8                   ; 4 + 3 margins and the 1px gap, and 8 a
 .w:                             ; character (cpk_tabs' own widths)
     inc si
     cmp byte [cs:si-1], 0
@@ -515,12 +439,8 @@ cpk_tabhit:
     sub cx, bx
     inc al
     jmp short .t
-.no:
-    stc
-    jmp short .out
 .yes:
-    clc
-.out:
+    CLC_OR_STC .no
     pop si
     pop cx
     pop bx
@@ -559,8 +479,13 @@ cpk_tbrows:
     mov ax, [es:bx+CPKT_TOP]
     mov bp, [es:bx+CPKT_NV]
 .r:
-    or bp, bp
-    jz .out
+    dec bp
+    jl .out
+    cmp byte [es:CPW_W_GND], 0  ; on a ground laid this paint (CPW_W_GND):
+    je .all                     ; a row the damage misses is already right
+    call .vis
+    jc .next
+.all:
     cmp ax, [es:bx+CPKT_N]
     jae .blank
     push si
@@ -576,33 +501,50 @@ cpk_tbrows:
     pop si
     jmp short .next
 .blank:
+    cmp byte [es:CPW_W_GND], 0
+    jne .next                   ; (the ground laid it already)
     push ax                     ; past the last row: the ground
     push cx
     push dx
-    push si
-    mov si, [es:bx+CPKT_RH]
-    mov byte [gfx_color], CWHITE
     push bx
+    mov byte [gfx_color], CWHITE
     mov ax, cx
-    mov bx, dx
     add cx, di
     dec cx
-    add dx, si
+    push dx
+    add dx, [es:bx+CPKT_RH]
     dec dx
+    pop bx
     call cpw_fill
     pop bx
-    pop si
     pop dx
     pop cx
     pop ax
 .next:
     add dx, [es:bx+CPKT_RH]
     inc ax
-    dec bp
     jmp short .r
 .out:
     pop bp
     pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.vis:                           ; CF = 0 the row at CX/DX, DI wide, meets
+    push ax                     ; this paint's damage (cpw_dhit); keeps all
+    push bx
+    push cx
+    push dx
+    mov ax, cx
+    add cx, di
+    dec cx
+    mov bx, [es:bx+CPKT_RH]
+    add bx, dx
+    dec bx
+    xchg bx, dx                 ; BX = its top, DX = its bottom
+    call cpw_dhit
     pop dx
     pop cx
     pop bx
@@ -638,6 +580,9 @@ cpk_tbsb:
     mov ax, [es:bx+CPKT_TOP]
     mov [os88ui_ksb+12], ax     ; pos
     mov bx, os88ui_ksb
+%ifdef OS88UI_SBDRAG
+    CPWC os88ui_sbfix           ; while a thumb drag is live on THIS bar the
+%endif                          ; thumb is where the hand is (SPEC.md 13.10.5.6)
     pop dx
     pop ax
     ret
@@ -680,8 +625,7 @@ cpk_tbclick:
     add ax, [es:si+CPKT_TOP]    ; a row
     cmp ax, [es:si+CPKT_N]
     jae .no                     ; past the last: the ground
-    clc
-    jmp short .out
+    jmp short .ok
 .bar:
     mov bx, si
     call cpk_tbsb               ; BX = os88ui_ksb
@@ -689,6 +633,8 @@ cpk_tbclick:
     add dx, [es:CPW_W_OY]
     CPWC os88ui_sbhit           ; AL = the part
     mov bx, si
+    mov si, dx                  ; SI = the press's y, absolute (the frame
+                                ; keeps the caller's)
     mov dx, [es:bx+CPKT_TOP]    ; DX = the old top
     mov cx, 1
     cmp al, OS88UI_SBUP
@@ -699,7 +645,16 @@ cpk_tbclick:
     cmp al, OS88UI_SBPGUP
     je .up
     cmp al, OS88UI_SBPGDN
-    jne .done                   ; the thumb, or nothing: no drag here
+    je .dn
+%ifdef OS88UI_SBDRAG
+    cmp al, OS88UI_SBTHUMB      ; the thumb: TAKEN, and the view follows the
+    jne .done                   ; hand (SPEC.md 13.10.5) - cpk_tbdrag and
+    call cpk_tbsb               ; cpk_tbdrop, through cpw_edge. BX = the bar,
+    mov dx, si                  ; DX = the press's y, ABSOLUTE
+    mov al, CPK_SBRATE
+    CPWC os88ui_sbgrab          ; CF = 1: no thumb after all - nothing armed
+%endif
+    jmp short .done
 .dn:
     mov ax, [es:bx+CPKT_N]      ; the last top there is
     sub ax, [es:bx+CPKT_NV]
@@ -726,75 +681,56 @@ cpk_tbclick:
     CPWC os88ui_sbmove
 .done:
     mov ax, 0FFFFh
-    clc
-    jmp short .out
-.no:
-    stc
-.out:
+.ok:
+    CLC_OR_STC .no
     pop si
     pop dx
     pop cx
     pop bx
     ret
 
+%ifdef OS88UI_SBDRAG
 ; -----------------------------------------------------------------------------
-; cpk_badge - a status badge: the 16x16 mark, and a label after it
-; in:  CX/DX = its left/top, content-relative; AL = CPK_OK / CPK_ERR /
-;      CPK_WARN; AH = the ground; SI = the label (an image string), or 0
-; out: CX = the x past it; every other register kept
+; cpk_tbdrag / cpk_tbdrop - a thumb drag's movement and its release (SPEC.md
+; 13.10.5), cpw_edge's while os88ui_sbdragging says one is live
+; in:  BX = the table's block; DX = the pointer's y, ABSOLUTE. out: nothing
 ;
-; The label is on the mark's middle rows (DX + 4) and its rows above and
-; below are the CALLER's: a badge sits in a row that has laid them already
-; or lays them round it (the table's row painters do).
+; The element moves the thumb under the hand on every movement and answers
+; when the RATE (CPK_SBRATE) owes the view a commit; a commit is the new top
+; and the rows - the thumb is already there. The release commits where the
+; hand stopped, unconditionally, so a position the rate refused is never lost.
 ; -----------------------------------------------------------------------------
-cpk_badge:
-    push ax
+cpk_tbdrag:
     push bx
-    push dx
-    mov bl, ah                  ; BL = the ground
-    push ax
-    add al, CWI16_OK
-    xor ah, ah
-    call cpw_icon
-    pop ax
-    add cx, 16
-    or si, si
-    jz .r
-    mov [gfx_color], bl         ; the 4px between the mark and the label
-    push ax
-    push cx
-    mov ax, cx
-    add cx, 3
-    add dx, 4
-    mov bx, dx
-    add dx, 7
-    call cpw_fill
-    sub dx, 7
-    pop cx
-    pop ax
-    add cx, 4
-    mov al, CBLACK              ; black on the ground (AH)
-    xor bl, bl
-    call cpw_run
-.r:
-    pop dx
+    call cpk_tbsb               ; BX = the bar, the hand's pos in it
+    CPWC os88ui_sbtrack         ; CF = 1: nothing owed yet
+    jmp short cpk_tbgo
+cpk_tbdrop:
+    push bx
+    call cpk_tbsb
+    CPWC os88ui_sbdrop          ; CF = 1: not this bar's - spent, and nothing
+cpk_tbgo:                       ; to land
     pop bx
-    pop ax
+    jc .r
+    cmp ax, [es:bx+CPKT_TOP]
+    je .r
+    mov [es:bx+CPKT_TOP], ax    ; the view follows: the rows alone
+    jmp cpk_tbrows
+.r:
     ret
+%endif
 
 ; cpk_ds - DS = the segment BL names (0 this image, 1 the kernel's - DS as it
 ; is - 2 ES, the image's data view). The caller pushes DS first and pops it
 ; after. Keeps all
 cpk_ds:
-    or bl, bl
-    jnz .n
-    push cs
-    pop ds
-    ret
-.n:
-    cmp bl, 2
-    jne .r
+    cmp bl, 1                   ; 1: DS as it is
+    je .r
+    push cs                     ; (the flags are the cmp's still)
+    jb .p                       ; 0: CS
+    pop ds                      ; 2: ES (vsp1: one exit, -3)
     push es
+.p:
     pop ds
 .r:
     ret
@@ -811,7 +747,8 @@ cpk_ds:
 ; is longer than it. Every line is padded with spaces to the full width, so
 ; it is ONE opaque run that replaces whatever text was there before - a
 ; shorter description over a longer one leaves nothing behind - and the 2px
-; between lines are the caller's ground.
+; between lines are the caller's ground. On white paper over a paint's own
+; fresh ground ([CPW_W_GND]) there is nothing to replace: no padding.
 ; -----------------------------------------------------------------------------
 cpk_text:
     push ax
@@ -820,36 +757,34 @@ cpk_text:
     push si
     push di
     push bp
-    mov [es:CPK_S_X], cx
-    mov [es:CPK_S_R], ax
-    mov bp, di                  ; BP = the width
-.line:
+    mov bp, sp                  ; [bp+2] the width, [bp+6] the left, [bp+10]
+.line:                          ; ink / paper ([bp+n]: SS, the frame's own)
     push ds
     call cpk_ds
     cmp byte [si], 0
     je .end
     mov di, CPW_W_STR
     xor cx, cx                  ; CX = characters in this line
-    mov word [es:CPK_S_B], 0    ; the last space's index + 1 (0 = none)
+    xor ah, ah                  ; AH = the last space's index + 1 (0 = none)
 .c:
     mov al, [si]
     or al, al
     jz .eos
-    cmp cx, bp
+    cmp cx, [bp+2]
     jae .full
     mov [es:di], al
     cmp al, ' '
     jne .ns
-    mov ax, cx
-    inc ax
-    mov [es:CPK_S_B], ax
+    mov ah, cl
+    inc ah
 .ns:
     inc si
     inc di
     inc cx
     jmp short .c
 .full:                          ; more to come: break at the last space
-    mov ax, [es:CPK_S_B]
+    mov al, ah
+    cbw
     or ax, ax
     jz .eos                     ; none: a hard break here
     sub cx, ax                  ; the characters copied past the space...
@@ -860,21 +795,23 @@ cpk_text:
     add di, cx
 .eos:
     pop ds
+    neg cx                      ; the rest of the width as spaces...
+    add cx, [bp+2]
+    cmp byte [es:CPW_W_GND], 0  ; ...unless the paper is white and this
+    je .pad                     ; paint's own fresh ground (CPW_W_GND):
+    cmp byte [bp+11], CWHITE    ; nothing to replace, so no cells to pay
+    jne .pad
+    xor cx, cx
 .pad:
-    cmp cx, bp
-    jae .z
-    mov byte [es:di], ' '
-    inc di
-    inc cx
-    jmp short .pad
-.z:
-    mov byte [es:di], 0
+    mov al, ' '
+    rep stosb
+    mov [es:di], cl             ; (CX = 0) the NUL
     push si
     push bx
     mov si, CPW_W_STR
     mov bl, 2
-    mov cx, [es:CPK_S_X]
-    mov ax, [es:CPK_S_R]
+    mov cx, [bp+6]
+    mov ax, [bp+10]
     call cpw_run
     pop bx
     pop si

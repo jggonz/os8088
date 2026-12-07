@@ -311,6 +311,19 @@ def recalc_flags(data):
     return _first_sheet(out)
 
 
+def open_apps(m, mo):
+    """Open APPS in the front Disk window, BY NAME (dispcp.open_named).
+
+    It was a pinned double-click at APPS_FOLDER, (140, 67), which is where
+    the first row sat in the Disk window CGA used to open. SPEC.md 11.95 now
+    opens that window zoomed to the whole band, the click missed the row,
+    and sheetfmt then looked for SHIN.SLK in a root holding only APPS."""
+    S = lambda n: m.sym(n)
+    ds = dispcp.win_list(m, S)[-1]
+    wx, wy, _, _ = dispcp.win_rect(m, S, ds)
+    dispcp.open_named(m, mo, S, M.settle, wx, wy, name="APPS")
+
+
 def open_shin(m, mo, name="SHIN.SLK"):
     """Open the fixture BY NAME in the front Disk window.
 
@@ -324,6 +337,39 @@ def open_shin(m, mo, name="SHIN.SLK"):
     ds = dispcp.win_list(m, S)[-1]
     wx, wy, _, _ = dispcp.win_rect(m, S, ds)
     dispcp.open_named(m, mo, S, M.settle, wx, wy, name=name)
+    unzoom_sheet(m, mo)
+
+
+def unzoom_sheet(m, mo):
+    """Restore the front window (SHEET, just opened) out of SPEC.md 11.95's
+    zoomed state; a no-op for a window that does not span the display.
+
+    On CGA a resizable window OPENS zoomed to the whole band, and SHEET is
+    one. Every sheet row was written against the window SHEET used to open -
+    at (55, 20), not spanning the screen - and reads the grid off the glass
+    (glass.grid's 100..500 probe), presses SHEET's bar at measured points
+    and hangs a pull-down past the window's bottom edge. Restored, the
+    window is the one those rows were measured on; the title double-click
+    is what the guide tells a CGA user to do."""
+    S = lambda n: m.sym(n)
+    sl = dispcp.win_list(m, S, check=False)[-1]
+    dispcp.unzoom(m, mo, S, sl)
+    M.settle(m)
+
+
+def status_box(m, right=430):
+    """The status bar's strip in the front window (SHEET), for glass.cell_text.
+
+    It was the constant (58, 158, 430, 172): SHEET at (55, 20), 155 tall, and
+    the strip the last SH_SB_H rows inside its frame. CGA's restored window is
+    taller than that (SPEC.md 11.95), so the strip is read off the window
+    record now - the same offsets from its bottom-left corner. `right` is the
+    caller's own right edge in screen x, as it always was."""
+    S = lambda n: m.sym(n)
+    sl = dispcp.win_list(m, S, check=False)[-1]
+    wx, wy, ww, wh = dispcp.win_rect(m, S, sl)
+    bot = wy + wh - 3                   # 172 = 20 + 155 - 3
+    return (wx + 3, bot - 14, min(right, wx + ww - 4), bot)
 
 
 # =============================================================================
@@ -666,6 +712,24 @@ SAVE_BUTTON = mega_y(SAVE_BUTTON, CHOOSER_DY)
 APPS_FOLDER = mega_y(APPS_FOLDER, DISK_DY)
 
 
+def save_button(m):
+    """The open chooser's Save/Open button, read off the LIVE window
+    (os88ui.chooser_button_xy, which also waits for the chooser to be up).
+
+    SAVE_BUTTON is that point on one machine's window - 'Save As' at
+    (119,20,322,155) - and SPEC.md 11.95 opens the chooser ZOOMED on CGA,
+    (0,20,640,178), where (403,48) is the Refresh button's neighbourhood and
+    no Save: every sheet row that saved went on to wait for a file that was
+    never written, then drove the next menu into a chooser still up. A handle
+    os88ui cannot drive (kern_mega's Bochs) keeps the pinned point."""
+    try:
+        import os88ui
+        ui = os88ui.UI(m, verbose=False)
+        return ui.chooser_button_xy(ui.CH_OPEN)
+    except Exception:
+        return SAVE_BUTTON
+
+
 def display_toggle(m, mo, box, title=OPTIONS_MENU, row=0):
     """Options > Display..., flip ONE box, OK. `title` is the Options menu's
     title on this machine and `row` Display's row in it (SH_OI_DISPLAY).
@@ -698,8 +762,7 @@ def main():
         mo = Mouse(marty=m)
         dispcp.open_drive(m, mo, lambda n: m.sym(n), M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*APPS_FOLDER)
-        M.settle(m)
+        open_apps(m, mo)
         open_shin(m, mo)                # the ASSOCIATION opens it
         M.settle(m, limit=180)
 
@@ -726,7 +789,7 @@ def main():
             M.settle(m)
             mo.click(*fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SAVE_BUTTON)
+            mo.click(*save_button(m))
             M.settle(m, limit=180)
 
         # --- THE WORKBOOK ARM, last so it disturbs nothing above ----------
@@ -750,7 +813,7 @@ def main():
         M.settle(m)
         mo.click(*fdlg_okxy(m))
         M.settle(m, limit=120)
-        mo.click(*SAVE_BUTTON)
+        mo.click(*save_button(m))
         M.settle(m, limit=240)
 
         vol = os88flush.Flush(marty=m).volume(1)

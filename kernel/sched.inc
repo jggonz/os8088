@@ -656,6 +656,11 @@ sch_rhook:
     sub word [sch_rbusy], 0x0101
 .skip:
     ret
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed: MEGA_PCALL
+%endif                          ; went from 37 bytes to 4 here (fix8088: D3),
+                                ; and sch_isr, sch_switch and wm_paint_all
+                                ; behind it keep an EVEN shift
 %endif
 
 ; -----------------------------------------------------------------------------
@@ -2103,7 +2108,7 @@ sch_isr:
     mov ah, [gfx_color]         ; a fire that turns out to be spurious must not
     push ax                     ; leave the mutex open behind it and MAKE the
     mov byte [gfx_lock_flag], 0 ; freeze it was watching for. Forced open
-    mov word [wm_clip_n], 0     ; because the primitives assume the caller
+    and word [wm_clip_n], 0     ; because the primitives assume the caller
     mov byte [gfx_dis], 0       ; holds it, and a live clip would truncate us
     mov byte [gfx_color], CBLACK
     mov cx, 8

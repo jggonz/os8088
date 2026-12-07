@@ -177,6 +177,10 @@ def main():
 
         dispcp.open_drive(m, mo, S, os88marty.settle, "B")
         dslot = dispcp.win_list(m, S)[-1]
+        # SPEC.md 11.95: CGA opens every resizable window zoomed across the
+        # band, which cannot be dragged sideways - and this arrangement is
+        # three windows side by side. Each is restored as it opens
+        dispcp.unzoom(m, mo, S, dslot)
         wx, wy, _, _ = dispcp.win_rect(m, S, dslot)
         mo.drag(wx + 60, wy + 9, wx + 60 + 215, wy + 9)
         os88marty.settle(m)
@@ -187,15 +191,17 @@ def main():
 
         def raise_win(slot, title=False):
             pt = cmemmove.uncovered(m, S, win(slot), prefer_title=title)
-            if pt is None:
-                raise RuntimeError("window %d is wholly covered" % slot)
-            mo.click(*pt)
+            if pt is None:          # SPEC.md 11.95: buried under a window
+                dispcp.raise_covered(m, mo, S, slot)    # CGA opened zoomed
+            else:
+                mo.click(*pt)
             os88marty.settle(m)
 
         # --- Note Pad owns the floor ---------------------------------------
         dispcp.open_named(m, mo, S, os88marty.settle, *disk,
                           name="NOTEPAD.O88")
         np_slot = dispcp.win_list(m, S)[-1]
+        dispcp.unzoom(m, mo, S, np_slot)
         os88marty.quiesce(m, lambda: cmemmove.claims(m, S), guest=1.0,
                           what="Note Pad's claims")
         npw = win(np_slot)
@@ -249,6 +255,7 @@ def main():
         if sh_seg is None:
             print("FAIL: SHEET never opened a window")
             return 1
+        dispcp.unzoom(m, mo, S, sh_win.i)
         # NOT dragged down, as sheetmove.py does: a window over the open
         # dock is one wm_su_take refuses to bank (dock_hole_win), and the
         # bank's claim is the whole scenario

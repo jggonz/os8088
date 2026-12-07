@@ -12,7 +12,7 @@ HDIC_ANS    equ HDIC_WANT + 2
 HDIC_RESULT equ HDIC_ANS + 2     ; 0 no choice, 1 saved, 2 not saved
 HDIL_SERIAL    equ HDIC_RESULT + 1  ; expected FAT volume serial, dword
 HDIC_SIZE   equ HDIL_SERIAL + 4
-IN_DRIVER_MASK equ (1 << 0) | (1 << 4) | (1 << 7) | (1 << 8)
-%define IN_DRIVER_BITS (1 << 0), (1 << 4), (1 << 7), (1 << 8)
-%define IN_DRIVER_FILES 'SOUND.DRV', 'ETHER.DRV', 'EMS.DRV', 'CDROM.DRV'
+IN_DRIVER_MASK equ (1 << 0) | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9)
+%define IN_DRIVER_BITS (1 << 0), (1 << 4), (1 << 7), (1 << 8), (1 << 9)
+%define IN_DRIVER_FILES 'SOUND.DRV', 'ETHER.DRV', 'EMS.DRV', 'CDROM.DRV', 'VESA.DRV'
 %endif

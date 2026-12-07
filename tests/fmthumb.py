@@ -255,7 +255,13 @@ with M.launch("build/os8088-360.img", apps=DISK,
     M.ui_done(m)
     check("x is never read: 150px off the bar is the same pos",
           dragpos(m) == after_pos, f"({dragpos(m)} vs {after_pos})")
-    mo.to(cx + 60, target, l=True)
+    # the other side, clamped to the screen: a zoomed CGA window (SPEC.md
+    # 11.95) puts the bar at the display's right edge, and +60 is off it
+    vw = int.from_bytes(m.read(m.sym("vid_w"), 2), "little")
+    other = min(cx + 60, vw - 1)
+    if other <= x2:
+        other = cx - 60             # no room on the right: past the arrow
+    mo.to(other, target, l=True)    # column on the left, the far side too
     M.ui_done(m)
     check("...on the other side too", dragpos(m) == after_pos,
           f"({dragpos(m)} vs {after_pos})")

@@ -100,10 +100,17 @@ def derive_mono(crows):
     return mono_tile([[lum(v) for v in r[:MW]] for r in crows[:2 * MH]])
 
 
-def build_wal(name, crows, mrows):
+def rgb565(v):
+    r, g, b = (v >> 16) & 255, (v >> 8) & 255, v & 255
+    return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+
+
+def build_wal(name, crows, mrows, palette=None):
+    """palette: sixteen 24-bit RGB values -> flags bit 0 and 16 RGB565 words
+    after the mono tile (SPEC.md 120.25); None is the EGA sixteen, flags 0."""
     nm = name.ljust(8)
     assert len(nm) == 8
-    out = bytearray(b"WALP" + bytes([1, 0, CW, CH, MW, MH]) + nm.encode("ascii")
+    out = bytearray(b"WALP" + bytes([1, 1 if palette else 0, CW, CH, MW, MH]) + nm.encode("ascii")
                     + b"\0\0")
     for row in crows:
         idx = [PALETTE.index(v) for v in row]
@@ -115,10 +122,15 @@ def build_wal(name, crows, mrows):
             for k in range(8):
                 b = (b << 1) | row[i + k]
             out.append(b)
+    if palette:
+        if len(palette) != 16:
+            raise WallError("a palette is sixteen colours")
+        for v in palette:
+            out += rgb565(v).to_bytes(2, "little")
     return bytes(out)
 
 
-def build(stem, name, log=sys.stderr):
+def build(stem, name, log=sys.stderr, palette=None):
     crows = sample(os.path.join(ART, f"{stem}-c.png"), CW, CH, set(PALETTE))
     mpath = os.path.join(ART, f"{stem}-m.png")
     if os.path.exists(mpath):
@@ -128,7 +140,7 @@ def build(stem, name, log=sys.stderr):
         print(f"os88wall: {stem}: no mono source, mono tile derived from the "
               f"colour tile (luminance + Bayer dither)", file=log)
         mrows = derive_mono(crows)
-    return build_wal(name, crows, mrows)
+    return build_wal(name, crows, mrows, palette)
 
 
 def wrap(data, fmt):
@@ -152,8 +164,8 @@ def parse(blob):
         raise WallError("magic is not 'WALP'")
     if blob[4] != 1:
         raise WallError(f"version {blob[4]}, expected 1")
-    if blob[5] != 0:
-        raise WallError(f"flags {blob[5]:#x}, expected 0")
+    if blob[5] not in (0, 1):
+        raise WallError(f"flags {blob[5]:#x}, expected 0 or 1 (a palette)")
     cw, ch, mw, mh = blob[6:10]
     if cw not in (8, 16, 32, 64) or mw not in (8, 16, 32, 64):
         raise WallError(f"width cw={cw} mw={mw} is not 8, 16, 32 or 64")
@@ -165,11 +177,17 @@ def parse(blob):
     if blob[18:20] != b"\0\0":
         raise WallError("reserved word is not 0")
     csz, msz = ch * cw // 2, mh * mw // 8
-    if len(blob) != HDR + csz + msz:
+    psz = 32 if blob[5] else 0
+    if HDR + csz + msz + psz > 2580:
+        raise WallError(f"{HDR + csz + msz + psz} bytes: past WL_FMAX (2580), "
+                        f"the largest file the reader takes (SPEC.md 136.2)")
+    if len(blob) != HDR + csz + msz + psz:
         raise WallError(f"length {len(blob)}, the header's sum is "
-                        f"{HDR + csz + msz}")
+                        f"{HDR + csz + msz + psz}")
     return dict(cw=cw, ch=ch, mw=mw, mh=mh, name=name.decode("ascii"),
-                color=blob[HDR:HDR + csz], mono=blob[HDR + csz:])
+                color=blob[HDR:HDR + csz],
+                mono=blob[HDR + csz:HDR + csz + msz],
+                palette=blob[HDR + csz + msz:] if psz else None)
 
 
 def check(path):
@@ -184,6 +202,10 @@ def main():
     ap.add_argument("-o", "--outdir", default=os.path.join(ROOT, "build", "wall"))
     ap.add_argument("--fmt", choices=("lz4", "lzb"), default="",
                     help="wrap each file as 'CZ' (empty: plain)")
+    ap.add_argument("--palette", metavar="RRGGBB,...",
+                    help="sixteen colours: the file carries them as RGB565 "
+                    "(flags bit 0, SPEC.md 120.25); the art is still read "
+                    "as the EGA sixteen")
     ap.add_argument("--check", nargs="+", metavar="FILE",
                     help="validate .WAL files and exit")
     a = ap.parse_args()
@@ -198,6 +220,16 @@ def main():
                 print(f"os88wall: {p}: {e}", file=sys.stderr)
                 bad = 1
         return bad
+    pal = None
+    if a.palette:
+        try:
+            pal = [int(x, 16) for x in a.palette.split(",")]
+        except ValueError:
+            pal = []
+        if len(pal) != 16:
+            print("os88wall: --palette wants sixteen RRGGBB values",
+                  file=sys.stderr)
+            return 1
     want = a.stems or [d[0] for d in DESIGNS]
     unknown = [s for s in want if s not in [d[0] for d in DESIGNS]]
     if unknown:
@@ -208,7 +240,7 @@ def main():
         for stem, name, fn in DESIGNS:
             if stem not in want:
                 continue
-            data = build(stem, name)
+            data = build(stem, name, palette=pal)
             parse(data)
             out = wrap(data, a.fmt) if a.fmt else data
             tmp = os.path.join(a.outdir, fn + ".tmp")

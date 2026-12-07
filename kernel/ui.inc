@@ -507,7 +507,27 @@ ui_task:
 %endif
     cmp cx, [vid_clk_hx]        ; the clock cell at the right end (SPEC 12.1)?
     jae .clock_cell             ; tested BEFORE menu_track: it is not a title
-    call ui_loc_gate            ; ...and Locator's own items go grey or live.
+.locgate:                       ; ...and Locator's own items go grey or live
+                                ; (ui_loc_gate, written in: see its comment)
+    mov ax, menu_s_close        ; live: the plain string
+    call wm_top                 ; BX = frontmost visible, 0 = nothing to close
+    or bx, bx
+    jnz .locset
+    dec ax                      ; ...or its MENU_DIS twin, the byte before it
+.locset:
+    mov [menu_items_file], ax   ; Close Window is item 0 now: Locator's File
+                                ; menu is that item and nothing else, the
+                                ; builtins having moved to Builtins (12.3.1)
+                                ; (item 1, Remove Shortcut, is desk_select's:
+                                ; it changes when the selection does)
+%ifdef KERN_BIG
+    call COLD_SEG:hb_ok_x       ; ...and Hibernate greys with its reason
+                                ; (SPEC.md 87.2): no fixed disk, or extended
+                                ; memory held that the image would not carry.
+                                ; The CHOICE is hb_ok_x's own tail now - it is
+                                ; the only reader its answer ever had, and the
+                                ; three movs are .cold bytes there
+%endif
                                 ; **CX IS THE PRESS'S X ACROSS BOTH GATES AND
                                 ; menu_track WANTS IT** - neither saves it, so
                                 ; both must honour "all registers preserved"
@@ -1217,65 +1237,6 @@ ui_task:
     call task_yield             ; `make NOUIBLOCK=1` - the spin, for the A/B
 %endif
     jmp .loop
-
-; -----------------------------------------------------------------------------
-; ui_bill - dispatch a WINDOW CALLBACK, billed (SPEC.md 8.1/34.3)
-; in:  SI = window, BP = the handler's offset in that window's segment,
-;      AX/BX/CX/DX = whatever that handler's own contract says
-; out: nothing; the payload does NOT come back
-; clobbers: AX, BX, CX, DX, DI (and whatever the handler clobbers)
-;
-; W_ONKEY, W_ONCLICK, W_ONMOUSEUP and the app menu's AM_ONCMD have the
-; identical ENVIRONMENT - UI task, gfx lock held, billed to the owning
-; instance, with the dispatched instance stamped for sound grants
-; (SPEC.md 34.3) - and differ only in which registers carry the payload. So
-; this is the one body rather than three that have to be kept in step; it was
-; ui_ptcall, which was already two of them.
-;
-; THE PAYLOAD IS BANKED ON THE STACK AND READ BACK THROUGH BP, because
-; task_cycles answers in DX:AX and inst_win_owner takes BX. `[bp+n]` addresses
-; SS, and SS IS the stack - this is the one place in the kernel where that is
-; what is wanted rather than the trap CLAUDE.md warns about. CX survives all
-; three calls (inst_win_owner "clobbers nothing else", task_cycles "DX:AX...
-; clobbers nothing else", snd_disp_set "clobbers: nothing") and is never
-; banked.
-;
-; The caller checks the handler is non-zero. BP is the offset because that is
-; what wm_pkgcall wants and what the record already holds.
-;
-; Stack: +4 bytes deeper at the moment a package callback runs, against
-; STK0_SIZE 512 and SPEC.md 2.1's measured 246-byte watermark - it was +8
-; until the start stamp took over the payload's own slots (kernel size pass 10).
-; -----------------------------------------------------------------------------
-ui_bill:
-    push bp                     ; the handler...
-    push ax                     ; ...and the three payload registers the stamp
-    push bx                     ; shuffle destroys: AX and DX (task_cycles),
-    push dx                     ; BX (inst_win_owner's input)
-    mov bx, si
-    call inst_win_owner         ; DI = the owning record, 0 = unowned window
-    push di
-    push word [snd_inst]        ; stamp the dispatched instance for sound
-    call snd_disp_set           ; grants made inside the handler (SPEC 34.3)
-    call task_cycles            ; DX:AX = start stamp
-    mov bp, sp
-    xchg ax, [bp+8]             ; the payload back, off SS, and the START
-    xchg dx, [bp+4]             ; STAMP banked in the two slots it leaves -
-    mov bx, [bp+6]              ; lo where AX was, hi where DX was, so it
-    mov bp, [bp+10]             ; needs no pushes of its own (kernel size
-                                ; pass 10, -4, and 4 bytes shallower)
-    call wm_pkgcall             ; SI = window, BP = the handler
-    pop word [snd_inst]         ; the outer dispatch's stamp, back
-    pop di
-    pop dx                      ; the stamp: hi...
-    pop ax                      ; (BX's slot, dead)
-    pop ax                      ; ...and lo
-    pop bp
-    or di, di
-    jz .out
-    call inst_charge
-.out:
-    ret
 
 ; -----------------------------------------------------------------------------
 ; ui_arm_chk - drop a chrome arm whose release will never arrive (SPEC.md 13.5)
@@ -2084,7 +2045,19 @@ ui_drag:
                                 ; on every drop - the 15-call path
     call wm_paint_dmg           ; caller-held lock, per the wm contract
 %ifndef NODRAGCACHE
-    call wm_dc_done             ; ...and the waiver is spent (SPEC.md 11.96.12)
+    ; ...and the waiver is spent (SPEC.md 11.96.12): wm_dc_done, written in
+    ; at its one call (vsp1 r2-big, -8: ui_drag clobbers every register and
+    ; .yield reads no flag, so it banks nothing). A window that DOES promise
+    ; keeps what was banked - an ordinary raise cache now, correctly
+    ; labelled; one that does not loses it here, or the next raise would put
+    ; back a picture its worker has moved on from.
+    mov bx, [wm_dc_win]
+    or bx, bx
+    jz .done
+    and word [wm_dc_win], 0
+    test byte [bx+W_FLAGS], WF_SAVEU
+    jnz .done
+    call wm_su_drop
 %endif
 .done:
     jmp gfx_unlock              ; NO second gfx_lock here - already held (§7)
@@ -2510,27 +2483,8 @@ ui_grow_clamp:
 ; slices the seventh Bounce failed on the TASK table, which really did beep.
 ; Disk is not in the list - fm_choose counts FM_MAXWIN itself (§22.1).
 ; -----------------------------------------------------------------------------
-ui_loc_gate:
-    mov ax, menu_s_close        ; live: the plain string
-    call wm_top                 ; BX = frontmost visible, 0 = nothing to close
-    or bx, bx
-    jnz .set
-    dec ax                      ; ...or its MENU_DIS twin, the byte before it
-.set:
-    mov [menu_items_file], ax   ; Close Window is item 0 now: Locator's File
-                                ; menu is that item and nothing else, the
-                                ; builtins having moved to Builtins (12.3.1)
-                                ; (item 1, Remove Shortcut, is desk_select's:
-                                ; it changes when the selection does)
-%ifdef KERN_BIG
-    call COLD_SEG:hb_ok_x       ; ...and Hibernate greys with its reason
-                                ; (SPEC.md 87.2): no fixed disk, or extended
-                                ; memory held that the image would not carry.
-                                ; The CHOICE is hb_ok_x's own tail now - it is
-                                ; the only reader its answer ever had, and the
-                                ; three movs are .cold bytes there
-%endif
-    ret
+; (ui_loc_gate is written in at its one call, ui_task's bar press: vsp1
+; r2-big, -4. The comment above is its own; the label is `.locgate` there.)
 
 ui_dispatch:
     inc ax                      ; 0xFFFF, nothing selected? A byte under
@@ -2900,7 +2854,7 @@ ui_sys_open:
 .disk:
 %endif
     call inst_where             ; bank where the user was: AX = the directory
-    CLU_ST ui_tm_cwd            ; cluster, DL = the drive. Two module words
+    CLU_STX ui_tm_cwd           ; cluster, DL = the drive. Two module words
     mov [ui_tm_drv], dl         ; rather than the stack, because this is
                                 ; UI-task-only and one load at a time, like
                                 ; ld_fp. (inst_where is osapi_file_here's own
@@ -2915,7 +2869,7 @@ ui_sys_open:
                                 ; installed PARTITION on a machine that boots
                                 ; from its hard disk (SPEC.md 52.10.3)
     xor ax, ax                  ; ...at its root, where SYSTEM lives
-    CLU_HI0
+    CLU_HI0R ax
     call dsk_chdir_q            ; QUIET (SPEC.md 18.9/28.3.1), which this could
                                 ; not be until ld_run_name existed. It was a
                                 ; full disk_mount, and the reason written here

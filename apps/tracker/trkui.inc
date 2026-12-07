@@ -238,6 +238,24 @@ tui_track:
     jc .fsold                       ; refused: not in a bracket after all -
                                     ; keep the historical answer rather than
                                     ; draw at a garbage origin
+    mov word [tui_fsw], 0           ; 0 = the layout IS the surface
+    cmp dx, 480                     ; a surface bigger than the 640x480 design
+    jbe .fsbox                      ; in BOTH ways (a VESA desktop's, SPEC.md
+    cmp cx, 640                     ; 45.6): the layout is drawn centred in it
+    jbe .fsbox                      ; and tui_draw_all blacks the margin round it
+    mov [tui_fsx], ax
+    mov [tui_fsy], bx
+    mov [tui_fsw], cx
+    mov [tui_fsh], dx
+    sub cx, 640                     ; (the w and h just kept are not read
+    shr cx, 1                       ; again here: both become the layout's)
+    add ax, cx
+    mov cx, 640
+    sub dx, 480
+    shr dx, 1
+    add bx, dx
+    mov dx, 480
+.fsbox:
     mov [tui_ox], ax
     mov [tui_oy], bx
     mov [tui_cw], cx
@@ -2315,6 +2333,20 @@ tui_draw_all:
     call tui_track
     cmp byte [trk_fs], 0
     je .win
+    cmp word [tui_fsw], 0           ; a surface bigger than the centred layout
+    je .fsin                        ; (SPEC.md 45.6; [tui_fsw] 0 when the layout
+    mov al, TC_BG                   ; fills it): black the whole of it once, the
+    call tui_setcol                 ; frame is drawn over the middle below. Every
+    mov ax, [tui_fsx]               ; register it takes is reloaded after it
+    mov bx, [tui_fsy]
+    mov cx, ax
+    add cx, [tui_fsw]
+    dec cx
+    mov dx, bx
+    add dx, [tui_fsh]
+    dec dx
+    call OSAPI_GFX_FILL
+.fsin:
     test byte [tui_lay + TL_FLAGS], TLF_CMPCT
     jnz .cbg
     xor ax, ax                      ; desktop band, then the black pattern
@@ -2344,6 +2376,8 @@ tui_draw_all:
     call tui_draw_top
     call tui_draw_pat
     jmp .about
+    nop                             ; (never run: what follows keeps the
+                                    ; even shift it had, for a 286's words)
 .win:
     call tw_redraw                  ; the windowed face (trkwin.inc, 45.21)
 .about:
@@ -2590,6 +2624,10 @@ tui_s_hintf:   db 'ENTER play  SPACE pause  F/ESC', 0
     TRKW tui_layh                   ; ...its height, so a re-pick is a compare
     TRKW tui_scrh                   ; ...and the SCREEN's, so the way back out
                                     ; of a bracket is one too
+    TRKW tui_fsx                    ; the REAL surface of a bracket bigger than
+    TRKW tui_fsy                    ; the 640x480 layout (SPEC.md 45.6); the
+    TRKW tui_fsw                    ; width is 0 when the layout fills it
+    TRKW tui_fsh
     TRKW tui_ox                     ; content origin + size, re-read per draw
     TRKW tui_oy
     TRKW tui_cw

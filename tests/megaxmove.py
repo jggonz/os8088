@@ -24,7 +24,12 @@ THE FAILING CASE (docs/WRITING-TESTS.md 1): pin token blocks again
 block stays where it was - red on (1), `MEGAXM: no 42` when the whole-pool
 claim cannot be placed (verified when the row was written). Make mx_chk compare MX_OFF instead of the key and the
 block is found by its old place - red on (2), `MEGAXM: no 03 0002` (seen
-while the row was written, from a defect of that shape).
+while the row was written, from a defect of that shape). Make a refusal's
+shared unwind end in an `add sp` after its `stc` - mega_segaim's or
+mega_seglow's, as kern_mega size pass 3 did and its final pass found - and
+the refusal answers CF = 0: red on (2), `MEGAXM: bad 5B` (SEG_AIM past the
+block's end) or `MEGAXM: bad 66` (SEG_LOW of a selector that is not the
+caller's region), both verified when the fix landed.
 """
 import os
 import re

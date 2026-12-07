@@ -476,7 +476,7 @@ mc_adapter:
 ; -----------------------------------------------------------------------------
 ; mc_depth - mc_mono, mc_ecoarse and mc_expfr for one display kind
 ;
-; in:  DL = the kind (VID_*)
+; in:  DH = the depth (colour is DH >= 4), DL = the kind (VID_*)
 ; out: mc_mono, mc_ecoarse, mc_expfr (all registers preserved)
 ;
 ; mc_adapter's depth arm, apart so mc_fsx_main can ask it of VID_VGA: Mode X
@@ -492,10 +492,10 @@ mc_depth:
                                     ; of zero kills every burst on the frame
                                     ; it is lit, so every branch writes all
                                     ; three
-    cmp dl, VID_VGA                 ; BOTH planar kinds are 4bpp - EGA is
-    je .colour                      ; VGA's path at 350 rows (SPEC.md 39.24) -
-    cmp dl, VID_EGA                 ; so the depth is two compares, not one
-    je .colour
+    cmp dh, 4                       ; COLOUR IS DEPTH, NEVER KIND (SPEC.md
+    jae .colour                     ; 120.5, 39.35.7): VGA/EGA are 4bpp, a
+                                    ; VESA desktop 8/16bpp, MCGA and the
+                                    ; Hercules/CGA pair 1bpp
     inc bx                          ; a 1bpp adapter, or a tier-0 CPU, gets
     jmp short .coarse               ; the three-state explosion (SPEC.md
 .colour:                            ; 48.8). Both are FACTS this code can
@@ -1040,6 +1040,7 @@ mc_fsx_main:
     mov al, [mc_expfr]              ; may call (53.7), so mc_adapter cannot
     mov [mc_bkdep+2], al            ; re-ask it there - and take a VGA's,
     mov dl, VID_VGA                 ; where the CPU tier still decides coarse
+    mov dh, 4
     call mc_depth
     call mc_pens                    ; ...and the wave's own trail pens with it
 .same:
@@ -7373,9 +7374,9 @@ mc_s_new:    db 'New Game', 0
 mc_s_pcmd:   db 'Pause', 0
 mc_s_fcmd:   db 'Full Screen', 0
 mc_s_xcmd:   db 'Mode X', 0         ; the SPEC.md 53 exclusive surface -
-mc_s_xcmdn:  db 'Mode X (Vga)', 0   ; mc_entry swaps the pointer to the
-                                    ; second string when the adapter cannot
-                                    ; (SPEC.md 47: say WHY not)
+mc_s_xcmdn:  db MENU_DIS, 'Mode X (Vga)', 0   ; mc_entry swaps the pointer to the
+                                    ; second string when the adapter cannot: GREYED
+                                    ; and unselectable, with the why (SPEC.md 47, 12.2)
 
 mc_ttl:      db 'Missile Command', 0
 mc_s_ready:  db 'DEFEND YOUR CITIES', 0

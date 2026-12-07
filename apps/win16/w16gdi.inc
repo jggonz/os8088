@@ -60,6 +60,9 @@ VID_KIND_HERC equ 1
 VID_KIND_CGA  equ 2
 VID_KIND_EGA  equ 3
 VID_KIND_VESA equ 4
+VID_KIND_MCGA equ 5            ; an MCGA in mode 11h (SPEC.md 39.35)...
+W16D_MCGA     equ 4            ; ...which is [w16_disp] 4: VESA maps to VGA's
+                               ; row below, so slot 4 of every table is free
 
 ; --- the face part (SPEC.md 124.7.1, tools/w16font.py) -------------------------
 W16F_ROWS   equ 0
@@ -988,6 +991,37 @@ w16_pal16:
     db 128,128,128, 0,0,255,     0,255,0,     0,255,255
     db 255,0,0,     255,0,255,   255,255,0,   255,255,255
 
+%ifdef W16_TRACE                   ; kern_mega's TRACE build is APP_MAX_SIZE's
+%ifdef PKG_MEGA                    ;   tightest: it leaves out the packed-display
+%define W16_NOPK                   ;   decode (the 206 bytes SPEC.md 120.19 added
+%endif                             ;   to the image: w16_pk565, w16_pkrow)
+%endif                             ;   and reads such a screen as no colour (SPEC.md 124.17.4)
+%ifndef W16_NOPK
+; The sixteen as the VESA driver's DAC holds them (vx_dac16, 6-bit guns) and
+; as an RGB565 pixel carries them, each gun's top FIVE bits: w16_pkget's
+; table (SPEC.md 120.19). In os8088's order, red, green, blue
+%macro W16PK 3
+    db %1 >> 1, %2 >> 1, %3 >> 1
+%endmacro
+w16_pk565:
+    W16PK 0,0,0
+    W16PK 0,0,42
+    W16PK 0,42,0
+    W16PK 0,42,42
+    W16PK 42,0,0
+    W16PK 42,0,42
+    W16PK 42,21,0
+    W16PK 42,42,42
+    W16PK 21,21,21
+    W16PK 21,21,63
+    W16PK 21,63,21
+    W16PK 21,63,63
+    W16PK 63,21,21
+    W16PK 63,21,63
+    W16PK 63,63,21
+    W16PK 63,63,63
+%endif
+
 ; =============================================================================
 ; The display, and what Windows 3.0 answered on it
 ; =============================================================================
@@ -1011,6 +1045,9 @@ w16_dispinit:
     mov al, VID_KIND_VGA            ; a VESA display is VGA's to a Windows
     cmp dl, VID_KIND_VESA           ;   program: its desktop is the sixteen
     je .k
+    mov al, W16D_MCGA               ; an MCGA has a row of its own (SPEC.md
+    cmp dl, VID_KIND_MCGA           ; 39.35): kind 5 would index past the
+    je .k                           ; four-row tables below
     mov al, dl
 .k:
     mov [w16_disp], al
@@ -1021,6 +1058,8 @@ w16_dispinit:
 w16_facepart:
     mov al, W16P_SYS16
     cmp byte [w16_disp], VID_KIND_VGA
+    je .out
+    cmp byte [w16_disp], W16D_MCGA  ; 640x480 too: VGA's resolution class
     je .out
     mov al, W16P_SYS08
     cmp byte [w16_disp], VID_KIND_CGA
@@ -1090,8 +1129,12 @@ w16_gdiinfo:
     dw 0x300, 1, 225, 145, 720, 348, 1, 1, 77, 10, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 11, 16, 19
     dw 0x300, 1, 240, 180, 640, 200, 1, 1, 77, 8, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 5, 12, 13
     dw 0x300, 1, 240, 175, 640, 350, 1, 4, 0xFFFF, 80, 0, 0, 16, 35, 0, 34, 8, 8708, 1, 1753, 38, 48, 61
+    ; W16D_MCGA (SPEC.md 39.35): NOT read off a Windows 3.0 driver - the
+    ; VGA's geometry and aspect (square pixels, 640x480) with the
+    ; monochrome drivers' depth fields (1 plane, 2 colours, 77 brushes)
+    dw 0x300, 1, 208, 156, 640, 480, 1, 1, 77, 10, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 36, 36, 51
 w16_logpy:
-    db 96, 72, 48, 72               ; LOGPIXELSY; LOGPIXELSX is 96 on all four
+    db 96, 72, 48, 72, 96           ; LOGPIXELSY; LOGPIXELSX is 96 on all five
 
 ; =============================================================================
 ; The objects
@@ -2848,3 +2891,111 @@ w16_cliprect:
 .no:
     stc
     ret
+
+%ifndef W16_NOPK
+; w16_pkrow - a packed saved row (SPEC.md 120.19) decoded to colours: DS:SI =
+; the byte column's first byte, AL = the first pixel's x (its low three bits), CX = pixels,
+; ES:DI = where the nibbles go, from the half BL says (1 low; in place is
+; fine: a nibble never passes the pixel it came from), [w16b_pl] = DH, 8 or
+; 16. 8bpp: the byte, black above 15 (a depth blit's); 16bpp: the nearest of
+; w16_pk565's sixteen to the RGB565 word, by the smallest sum of the guns'
+; differences, the lowest entry on a tie (w16_pk16, written in here).
+; An image routine, ICALLed by the library part. Keeps every register
+w16_pkrow:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    push si
+    and ax, 7
+    cmp byte [w16b_pl], 16
+    jb .b
+    add al, al                      ; (a word a pixel)
+.b:
+    add si, ax
+.px:
+    cmp byte [w16b_pl], 16
+    jae .w
+    lodsb
+    cmp al, 16
+    jb .st
+    xor al, al
+.st:
+    mov ah, 0F0h                    ; the low half: keep the high
+    or bl, bl
+    jnz .lo
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    mov ah, 0Fh
+.lo:
+    and [es:di], ah
+    or [es:di], al
+    xor bl, 1
+    jnz .n
+    inc di                          ; (the low half written: the next byte)
+.n:
+    loop .px
+    pop si
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.w:
+    lodsw                           ; --- w16_pk16: AX = an RGB565 pixel ---
+    push bx
+    push cx
+    push di
+    mov dx, ax
+    mov cl, 11
+    shr dx, cl                      ; DL = red's five bits
+    mov bx, ax
+    mov cl, 6
+    shr bx, cl
+    and bl, 31
+    mov bh, bl                      ; BH = green's top five
+    and al, 31
+    mov bl, al                      ; BL = blue's five
+    mov dh, 0FFh                    ; DH = the best distance, CH its entry
+    mov di, w16_pk565
+    xor cx, cx                      ; CL = the entry
+.e:
+    mov al, [di]
+    sub al, dl
+    jns .r
+    neg al
+.r:
+    mov ah, [di + 1]
+    sub ah, bh
+    jns .g
+    neg ah
+.g:
+    add al, ah
+    mov ah, [di + 2]
+    sub ah, bl
+    jns .gb
+    neg ah
+.gb:
+    add al, ah                      ; AL = the sum of the guns' differences
+    cmp al, dh                      ;   (93 at most), the first entry kept on
+    jae .nx                         ;   a tie
+    mov dh, al
+    mov ch, cl
+.nx:
+    add di, 3
+    inc cl
+    cmp cl, 16
+    jb .e
+    mov al, ch
+    pop di
+    pop cx
+    pop bx
+    jmp short .st
+%else
+w16_pkrow:                     ; (the trace build: nothing decoded)
+    ret
+%endif

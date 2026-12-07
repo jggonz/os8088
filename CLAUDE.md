@@ -79,6 +79,12 @@ ARCADE’s ROM-free translated parts in `apps/arcade/prebuilt/` (ARCADE-SPEC 1.6
   limit requires the requester’s decision. Include mega in feature design
   unless the owner agrees otherwise. Use `PKG_MEGA` for mega-only package
   code and support the shipped build or refuse via `OS88_MEGA_REFUSE` (§20.18).
+- **On kern_mega, RAM is RAM.** kern_big runs in real mode, where memory
+  above 640 KB is reachable only through copies. kern_mega runs in protected
+  mode, and its `.cold` and `.mega` (and packages) execute from above 1 MB,
+  so a byte gained there is worth almost what a conventional byte is. Price
+  kern_mega changes and size passes over every section, `.mega` included.
+  `MEGA_RESIDENT` is the budget line, not the measure of cost.
 - **Heap (§50, §66).** Request the bytes needed with `OSAPI_MEM_P`. Claims
   round to 512 bytes and start pinned. `OSAPI_MEM_MOVABLE` requires a relocation
   proc that updates all references. Packages declare `OS88_REGION_MOVABLE`

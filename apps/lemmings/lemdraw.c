@@ -2566,6 +2566,7 @@ static void lem_view_move(int dx)
  * and it is this program's to do:
  *
  *   VGA        640x480 desktop over a 320x200 mode      x/2, y*5/12
+ *   (MCGA the same; any other size scales: x*320/w, y*200/h)
  *   CGA        640x200 desktop over a 320x200 mode      x/2, y
  *   Hercules   720x348 desktop, the box at (40, 74)     (x-40)/2, y-74
  *
@@ -2583,8 +2584,12 @@ static void ovl_mouse_map(void)
         lem_mx = m.x >> 1;
         lem_my = m.y;
     } else {
-        lem_mx = m.x >> 1;
-        lem_my = (m.y * 5) / 12;
+        /* 640x480 gives x/2 and y*5/12 exactly; a 1024x768 VESA desktop
+         * gives x*5/16 and y*25/96, and 800x600 x*2/5 and y/3 - which
+         * x*5/(w/64) got wrong (800/64 = 12, not 12.5: the pointer ran 4%
+         * fast). m.x*10 and m.y*25 stay inside an int. */
+        lem_mx = (lem_dw >= 32) ? (m.x * 10) / (lem_dw / 32) : m.x >> 1;
+        lem_my = (lem_dh >= 8) ? (m.y * 25) / (lem_dh / 8) : (m.y * 5) / 12;
     }
     if (lem_mx < 0)
         lem_mx = 0;

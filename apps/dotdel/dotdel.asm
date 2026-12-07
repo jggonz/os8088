@@ -1018,13 +1018,23 @@ dd_geom_win:
 ; -----------------------------------------------------------------------------
 dd_geom_fsx:
     push si
-    call OSAPI_FSX_SURF             ; AX = x, BX = y, CX = w, DX = h
-    jc .no
+    call OSAPI_FSX_SURF             ; AX = x, BX = y, CX = w, DX = h - and on
+    jnc .have                       ; the PACKED desktop too since SPEC.md
+                                    ; 120.16: it was refused there, and this
+                                    ; fell through with the WINDOW's box, so a
+                                    ; VESA "full screen" stayed window-sized
+    call OSAPI_VIDEO                ; (CF = 1 is "no bracket", which cannot
+                                    ; happen here; the answer if it did is
+                                    ; the whole screen at the origin, Paint's)
+    mov cx, ax
+    mov dx, bx
+    xor ax, ax
+    xor bx, bx
+.have:
     mov [dd_cx], ax
     mov [dd_cy], bx
     mov [dd_cw], cx
     mov [dd_ch], dx
-.no:
     xor bx, bx
     call OSAPI_FSX_CAPS             ; DL = THIS display's VID_* kind, which on
     mov [dd_vkind], dl              ; a mixed machine OSAPI_VIDEO gets wrong
@@ -1039,6 +1049,8 @@ dd_depth_of:
     cmp al, VID_HERC
     je .one
     cmp al, VID_CGA
+    je .one
+    cmp al, VID_MCGA                ; mode 11h, 1bpp (SPEC.md 39.35)
     je .one
     mov al, 4
     ret

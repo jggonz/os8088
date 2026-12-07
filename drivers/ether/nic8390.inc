@@ -44,24 +44,37 @@ ne8_find:
     mov ax, [eth_fixed]         ; `make ETHBASE=0x320`: one address and no
     jmp short ne8_at            ; sweep
 %else
-%ifdef NE_EL2
-    call el2_sweep              ; the EtherLink II's own eight bases first:
-    jnc .out                    ; its probe only READS until a 3Com PROM is
-%endif                          ; proved, and Linux orders them the same way
+    ; -----------------------------------------------------------------------
+    ; **THE NE2000 SWEEP FIRST, THE ETHERLINK II's SECOND** (SPEC.md 72.26).
+    ; el2_probe only READS until a 3Com PROM is proved, and that once looked
+    ; like reason enough to run it first. It is not: its gate array lives at
+    ; base + 400h, and an ISA clone that decodes ten address bits answers
+    ; there as at base. An NE2000 clone at 300h reads 713h and 714h - the
+    ; 3c503 probe at 310h - as 313h and 314h, ITS DATA PORT, and a data port
+    ; read with no remote DMA set up holds the bus for ever on such a card:
+    ; the owner's UMC UM9003 board froze the machine at "Loading drivers"
+    ; (2026-12-04). ne_probe at a 3c503's base is harmless - CR, then a
+    ; reset port and a data port the 3c503 does not decode (FFh, a multicast
+    ; MAC, refused) - so the sweep that can find an NE2000 goes first, and a
+    ; machine with one never runs the gate array reads at all.
+    ; -----------------------------------------------------------------------
     mov bx, eth_bases
 .try:
     mov ax, [bx]
     or  ax, ax
-    jz  .none
+    jz  .el2
     mov [eth_base], ax
     add bx, 2
     call ne_probe
     jc  .try
     ret
+.el2:
+%ifdef NE_EL2
+    jmp el2_sweep               ; ...and the EtherLink II's eight bases
+%endif
 %endif
 .none:
     stc
-.out:
     ret
 
 ; ne8_at - AX = the one base to ask: a 3c503 there, or an NE1000/NE2000
@@ -99,6 +112,21 @@ ne8_init:
 %ifdef NE_EL2
     call el2_init               ; the gate array first: nothing, on an NE
 %endif
+    ; --- WORDS, on a 16-bit card on a 16-bit bus (SPEC.md 72.2.3) -----------
+    ; The PROM read doubled (ne_probe's [eth_dbl]) and the CPU can make a
+    ; 16-bit I/O cycle: an 8088's `in ax, dx` is two byte cycles at one port,
+    ; so it stays byte-wide there, as does the PicoMEM's 8-bit NE2000, whose
+    ; PROM reads single.
+    mov byte [eth_wide], 0
+    cmp byte [eth_dbl], 0
+    je  .nw
+    push ax
+    call OSAPI_CPU_INFO         ; AL = the CPU, every other register kept
+    cmp al, CPU_286
+    pop ax
+    jb  .nw
+    mov byte [eth_wide], 1
+.nw:
     call ne_init
     mov word [eth_rcap], NE2_CAP
     cmp byte [eth_word], 0

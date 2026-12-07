@@ -323,8 +323,9 @@ def main():
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt)
             os88marty.settle(m)
 
@@ -509,11 +510,12 @@ def main():
             # minimizes - so "two clicks" lands somewhere different depending
             # on what the app opened last, and the first version of this
             # closed nothing while reporting success.
-            for _ in range(5):
-                vis, top = hf_state()
-                if vis and top:
-                    break
-                mo.click(*tile)
+            # os88ui's raise_window drives it to that state: the tile, with
+            # CGA's auto-hidden Dock opened first (SPEC.md 30.6), where a bare
+            # tile click lands on the desktop - confirmed off wm_zord
+            vis, top = hf_state()
+            if not (vis and top):
+                dispcp.raise_covered(m, mo, S, hwin.i)
                 os88marty.settle(m)
             vis, top = hf_state()
             if not (vis and top):
@@ -692,6 +694,11 @@ def main():
         pt = uncovered(m, S, win, prefer_title=True)
         if pt is not None:
             mo.click(*pt)
+        else:
+            # wholly buried (SPEC.md 11.95: a CGA window opened zoomed over
+            # it): the dock tile, or the capture is of whatever is on top.
+            # os88ui's raise is free when it is already in front
+            dispcp.raise_covered(m, mo, S, win.i)
         os88marty.settle(m)
         park(mo, m)
         shot1 = m.vram("cga")

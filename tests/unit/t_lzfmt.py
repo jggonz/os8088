@@ -363,10 +363,15 @@ def main():
     n = 0
     for name, data in corpus():
         n += 1
-        for fmt in (os88lz.LZ4, os88lz.LZB):
-            tag = "%s/%s" % (name, os88lz.NAMES[fmt])
+        # `tight` is the packagers' LZ4 (os88pkg, cz_wrap): no MFLIMIT or
+        # LASTLITS, and symbols that END ON A MATCH, T possibly 0 - the
+        # empty and the twelve-byte subjects are its edges
+        for fmt, tight in ((os88lz.LZ4, False), (os88lz.LZB, False),
+                           (os88lz.LZ4, True)):
+            tag = "%s/%s%s" % (name, os88lz.NAMES[fmt],
+                               "-tight" if tight else "")
             try:
-                z = os88lz.compress(data, fmt)
+                z = os88lz.compress(data, fmt, tight=tight)
                 back = os88lz.decompress(z, fmt, len(data))
             except Exception as e:                        # noqa: BLE001
                 fails.append("%s: raised %s" % (tag, e))
@@ -374,6 +379,8 @@ def main():
             if back != data:
                 fails.append("%s: round trip differs (%d -> %d -> %d bytes)"
                              % (tag, len(data), len(z), len(back)))
+            elif data and os88lz.in_place_margin(data, fmt, packed=z):
+                fails.append("%s: a stream with a tail needs a margin" % tag)
         if data:
             for fmt in (os88lz.LZ4, os88lz.LZB):
                 m = os88lz.in_place_margin(data, fmt)

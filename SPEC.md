@@ -1804,7 +1804,8 @@ checks each image the way `mod_check` will and then wraps it, `mod_need`
 sizes its claim from the directory hint `drv_find` reads, and the transparent
 read expands the file into it — the route a driver takes (§20.13.3.1), with
 no byte added to the loader. `CTRL.DRV` is 4,186 bytes on the disk against
-4,363 (`kern_small`'s; `kern_big`'s ships plain, §2.8.7), `DISKOPS.DRV` 8,217
+4,363 (`kern_small`'s; `kern_big`'s ships in two parts, a plain core and a
+packed panel, §2.8.7), `DISKOPS.DRV` 8,217
 against 9,214, `HIBER.DRV` 4,814 against 5,489 and `FORMAT.DRV` 1,097 against
 1,136 — size-passed code packs poorly, and the
 four still give the 360KB disk five clusters. Every fetch decodes about 6KB,
@@ -1933,8 +1934,9 @@ in the tree.
   `CTRL.DRV` passed 16KB with §26.8.6.1's `SX` writer - each move shifted the
   refusal and no claim), so the claim holds the bss with no figure of it in the
   kernel, and the read - or the ROM's copy (§2.10.5) - delivers it zeroed on
-  every load. A packed module pays a handful of disk bytes for the zeros; a
-  plain one (`kern_big`'s `CTRL.DRV`, §2.8.7) pays them in full. It replaced
+  every load. A packed module pays a handful of disk bytes for the zeros, and so
+  does `kern_big`'s two-part `CTRL.DRV`, whose bss is in its packed half
+  (§2.8.7); a plain one would pay them in full. It replaced
   a bss that lived in the slack of a claim rounded up to whole KB: five
   fit-asserts, two dead-zone pads carrying an image one byte past a KB
   boundary, and `kern_small`'s 22 bytes of `.cold` that zeroed the tail,
@@ -2314,7 +2316,7 @@ every use there: every Sticky Apps press, every Control Panel open.
   pool at all) - `MODR_SEG` the DATA half of its `mem_tab` record's pair.
   In REAL MODE (the switch refused) an image is FREED at its drop as
   before: kept, it would cross the switch as a real-mode segment that
-  `mod_hiboot` and `mega_mpall` would each have to know is a cache.
+  `mega_modhi` and `mega_mpall` would each have to know is a cache.
 - **Below 1MB it is every other kernel's arm, not a third one.** The
   reason first given for freeing it - that keeping it "would mean keeping
   an LDT pair (the code alias and the data selector) over a conventional
@@ -2795,8 +2797,9 @@ that row:
 
 - `mod_need` sizes the READ from `MODS_SIZE` and the CLAIM from `MODC_SIZE`,
   the whole image - both assembly constants like every offset the module is
-  called at, never the file's own size - and sets `[dskw_trunc]` for one
-  read. The claim is the whole image's because the core's buffer is
+  called at, never the file's own size. `[dskw_trunc]` is set for the one
+  read (since the two-part file below, for every module's read: only this
+  row's capacity is under its file's size). The claim is the whole image's because the core's buffer is
   `.modcb`, the image's bss, which sits past the panel half: a core-sized
   claim would put it in somebody else's heap. The core-only read stops short
   of the bss's zeros, so on this load `cpc_buf` is NOT zeroed - and needs not
@@ -2828,26 +2831,81 @@ row by its path's final component and updates it in place or — byte-identical
 `desk_free` refusal; `sc_m_pdel` finds a Sticky App record's row by
 name. `MODS_SIZE` grows by what that costs (§110.6) and no resident byte.
 
-**CTRL.DRV ships PLAIN on kern_big** (`os88mod.py --plain 0`). It packed to
-90%, so it costs two sectors of disk, about what the decode it no longer
-pays (~85 ms) would buy. kern_small has no shortcuts, so it has no core row,
-and its CTRL.DRV is still packed.
+**CTRL.DRV ships in TWO PARTS on kern_big** (`os88mod.py --split 0`), the
+owner's choice of 2026-12-05 over shipping it plain (vsp1's `m-ctrl` and
+`m-ctrl2`): *"Control's two part: If it can come in at ~30, then that is
+probably worth it."* kern_small has no shortcuts, so it has no core row, and
+its CTRL.DRV is packed whole as before; under `PKGZ=lzb` kern_big's ships
+plain, as it did before this.
 
-**Measured** on a 4.77 MHz 8088 (MartyPC, `os8088_xt_vga`), 360KB disks,
-against the commit before (`8d4381f`):
+| file bytes | what |
+|---|---|
+| `0 .. MODC_SPLIT` | the image's first `MODC_SPLIT` bytes, PLAIN: `MODS_SIZE` (the header and the settings core) rounded up to a paragraph, so up to 15 bytes of `.modu` ride plain too |
+| `MODC_SPLIT .. P` | the image's REST, `.modu` and the `.modcb` zeros, as ONE raw LZ4 stream: the T word first (§20.13.7), filtered when that is shorter (§20.13.9), no `'CZ'` header |
 
-| | before | after |
-|---|---:|---:|
-| shortcut drag-out: module in | 1,847–1,992 ms, 5 reads, 29 sectors | **1,123–1,156 ms**, 4 reads, 11 sectors |
-| shortcut drag-out: whole gesture | 4,264–4,410 ms | **3,741–3,773 ms** |
-| Control Panel open: `mod_need` to `mod_check` | 1,437–1,538 ms (median ~1,450), 3 reads | 1,441–1,570 ms (median ~1,520), 4 reads |
-
-The panel opens about 70 ms slower, which is within run-to-run noise. The
-plain file is the same 24 sectors in one more read, and that read is nearly
-paid for by the decode it skips. kern_big resident: `.text` +6 (the row and
-its `mod_fpt` word), `.bss` +9 (the slot block and `[dskw_trunc]`), `.cold`
-+88 (`mod_need`, `mod_check`, `dskw_rbody` and `sc_modcall`), **+103 bytes
-in all**.
+- **The gesture's read is the same request.** `MOD_SETS` still reads the
+  file's first `MODS_SIZE` bytes, cut by `[dskw_trunc]`; they are at the
+  same file offsets, so the same sectors in the same `int 13h` calls, and
+  nothing is decoded.
+- **The file is PLAIN to everything else.** It starts with the module's
+  `'O8'` header, not `'CZ'`, and carries no compression hint, so a copy, the
+  installer and every other reader move it as bytes. Only `mod_need` and the
+  host's `os88drv.image_unwrap` know its shape. The split is the word after
+  the header's entry table (offset `14 + 2 x CP_NENT`), which the host reads
+  and the machine never does.
+- **`mod_need` for `MOD_CTRL` claims the IMAGE** (`MODC_SIZE`, an assembly
+  constant like the settings core's) rather than the file's size, and reads
+  the file to the claim's base with the image's size as its capacity. A file
+  longer than that - another build's plain `CTRL.DRV` - arrives CUT there
+  rather than past the claim's end, because every module read now cuts a
+  plain file at its capacity (`[dskw_trunc]`, set just before the read and
+  spent just after it); every other capacity is the file's own size, so the
+  cut is still the settings core's alone. `BP` becomes the bytes that
+  ARRIVED, which `mod_check` bounds the entries by and holds `MOD_H_IMG` to,
+  as before. The settings core's row refuses a file shorter than its core
+  before the read (it used to be the read's own compare that did).
+- **The core makes the panel whole.** Once `mod_check` has passed the
+  header's magic, version, id, build and stamp - never before - it far-calls
+  the core's `modc_unz`, for the panel's row alone. The core moves the
+  stream up so that it ENDS where the image does (`U - S` above the panel's
+  start, which is §20.14.2's placement for a stream with a tail, so no
+  margin), and expands it into `MODC_SPLIT .. U` through `OSAPI_DECOMP`'s
+  cell, ES:0 at the panel's first paragraph. It answers `BP` = `MOD_H_IMG`
+  for a whole file left as it came (the ROM's copy, or a plain `CTRL.DRV`)
+  and for an expanded one, and 0 for a file no longer than its plain part or
+  a stream the decoder refuses - which `mod_check`'s `MOD_H_IMG` compare
+  refuses in turn, and the claim goes back. Its first checks run on
+  whatever arrived, so `mod_need` refuses any module file shorter than they
+  are (`modc_unz_end`, 63 bytes on kern_big, in place of the header's 16: no
+  module is near it).
+- **kern_mega** takes the panel's ES:0 as a `MEGA_SEL_ODD` selector over the
+  claim's paragraph plus the split (`mega_s2segc`, then `mega_oddsegc`:
+  `dskw_czexp`'s `.czlo` shape - a module's load claim is `mem_claim_x`'s,
+  conventional, and `mod_hi` lifts it after the arming), and moves the
+  stream by bytes rather than words: the core is the settings core's read,
+  and those are the bytes that would have taken kern_mega's over seven
+  sectors (3,582 of 3,584).
+- **It runs before `mod_cfix`**, which then fixes the `.cold` words of the
+  whole image and not of a packed one. So `modc_unz` far-calls nothing in
+  `.cold` on a kernel that slides it; the decoder's API cell is in `.text`.
+- **The bytes off the disk stay fenced** (§19): the capacity bounds the read
+  to the claim, the stream's length is the bytes that arrived less the split
+  (refused at or under 0), and the decoder bounds its output to exactly
+  `MOD_H_IMG - MODC_SPLIT` (§20.13.4) and its reads to the stream.
+- **Resident cost** (`os88rdiff`, against `0a98cf033`): `kern_big` and
+  `kern_emu` `.cold` **+12** - the panel row's claim arm (+7), the settings
+  core's short-file refusal (+4), the trampoline and its gate (+13), less
+  the read compare an `xchg` replaced (-3) and the `[dskw_trunc]` set and
+  clear that moved round the read (-7) and `dskw_rbody`'s cut answering its
+  high word with `xor` (-2); `kern_mega` `.cold` +20 (its trampoline needs
+  the code half, `mod_cs`, which the arming shares); `kern_small` `.cold` -2
+  (the `xchg`, and a parity `nop` that keeps `lz_lz4` at its measured
+  shift). The core grows by `modc_unz` and its word: +80 bytes of `.modc`
+  on kern_big (+79 on kern_mega), still seven sectors - the gesture's read
+  is the same sectors in the same calls.
+- **What it buys and costs** is `docs/plans/completed/vsp1/m-ctrl2.md`'s
+  measurement: the file, the clusters on every disk that carries it, and the
+  panel open's reads and decode on a 4.77 MHz XT.
 
 #### 2.8.8 A row adopted from memory: `KBMOUSE`, the keyboard mouse's pointer half
 
@@ -2894,7 +2952,7 @@ the HMA image and `mod_cfix` have nothing to do for it and no shim was added.
 section the ROM can reach and fails the build - and files the row as one
 with no image (`dw 0, 0` in `rt_img` and `rt_mods`). On kern_mega the slots
 are armed in real mode, `mega_mods_fix` converts them at the switch and
-`mod_hiboot` moves the image above 1MB (`MOD_KBM` is in `MOD_HIOK`) like every
+`mega_modhi` moves the image above 1MB (`MOD_KBM` is in `MOD_HIOK`) like every
 module the boot loaded; its code half is readable (access byte 9Ah,
 `mega_ldt_alloc2` and `mega_mods_fix` alike), so the table's reads through
 `cs:` hold there.
@@ -9114,7 +9172,10 @@ The two insertion points, and both of them need a `cs:` override:
 
 **A sub-rect is ONE restore, and it is disarmed by the body rather than by the
 caller** — `wm_dmg_dk`'s rule, so the value a forgetful caller inherits is the
-safe one. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
+safe one. **Every body** means every one: a `VIDEXT` driver's `VX_RESTORE`
+replaces `vga_restore_vram`'s body and so owes its disarm too (§120.3.1,
+selector 4) - VESA.DRV's did not until 2026-12-05, and a stale arm turned the
+next menu's whole restore into noise. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
 **save** path's exit too, and an ungated clear there would disarm a sub-rect
 whenever a `gfx_save` ran between the arm and the restore. `wm_su_edge` is
 exactly that, twice — so the gate is what lets it run **after** the arm, which
@@ -10475,8 +10536,8 @@ and `hb_ask` refuses a different adapter kind or memory size.
 **On kern_mega the copy leaves conventional memory at the switch**
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
-`mem_hicaches_f`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hiclaimf`, tag `MEM_K_FONT`,
+`mega_hiboot`, which already moves the icon store, copies it into a 1KB
+pool block under a selector of its own (`mega_claimkf`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -16721,7 +16782,9 @@ Four things are worth stating:
 - **`[mou_lfired]` is stamped FIRST, through CS and with no register**
   (`mov byte [cs:mou_lfired], MOU_L4`), so the private-stack swap after it
   is one copy for both doors (§9.10). kern_mega, whose code selector is not
-  writable, stamps it through the data alias instead.
+  writable, stamps it through the data alias instead - and the private-stack
+  swap goes on using that alias, the door's `push ds` its own, so the alias is
+  loaded once an IRQ rather than twice.
 - **Both cross-wirings are covered, not just this one.** A mouse at 0x3F8
   driving IRQ3 is the mirror image and was broken identically;
   `make test MOUSEPORT=com1irq3` is that case and `com2irq4` is the Compaq.
@@ -16904,7 +16967,7 @@ a second — and it now also raises the window under the pointer on the way in.
 first version got it wrong in a way that could never have worked. It is a
 shift *state*, not a keystroke: int 09h swallows it to toggle `KB_FLAG`, and
 int 16h never reports a key for it, so testing for scancode 46h waits for a
-byte that never arrives. `kbm_shf` reads bit 4 of **`0040:0017`** instead.
+byte that never arrives. The keyboard pointer reads bit 4 of **`0040:0017`** instead.
 The upside of being wrong there is that a level needs no state of its own, and
 on a keyboard with the lamp the machine says which mode it is in.
 
@@ -17126,7 +17189,7 @@ differing framebuffer bytes** of 128,000 across four captures. Cost:
 
 **The first version of the peek shipped a wrong segment and the trace is why
 it took minutes rather than a day.** It loaded `ES = 0` before testing
-`[es:0x17]` — the vector-install idiom four lines above, not `kbm_shf`'s —
+`[es:0x17]` — the vector-install idiom four lines above, not `KBM_SCAN`'s —
 so it read linear `0x17`, the middle of the IVT, which has bits in `0x30` set:
 the NumLock/ScrollLock gate therefore refused *every* press and the key stayed
 exactly as dead as before, with the port read working perfectly. **A gate that
@@ -17524,8 +17587,8 @@ round). Split on WHO runs each part:
 
 | half | what | where | why there |
 |---|---|---|---|
-| resident | `kbm_isr`/`kbm_i15` and `KBM_SCAN`, `kbm_shf`, `mou_clamp`, `kbm_pollm`/`kbm_poll`/`kbm_poll0`, `mou_evfill`, the state (`kbm_p5`, `kbm_step`/`kbm_lastk`, `kbm_last`, `kbm_btick`, `kbm_slast`, `kbm_eat`, `kbm_in`, `kbm_ev`, `kbm_old9`, `kbd_*`) | `.text` | IRQ1's handler is every machine's (it wakes the UI task and guards the BIOS buffer, §9.8); the modal polls eat the keys a menu, drag or grow would leave wedged on every machine; `kbm_ev` must be DS:SI for `mou_evfill`; and a kern_mega code half above 1MB cannot be written |
-| pointer | `kbm_tab`, `kbm_key`, `kbm_btn`, `kbm_rclick`, `kbm_move`, `kbm_p5spend`, `kbm_ui`, `kbm_post`, and `kbmi_shf` (its own copy of `kbm_shf`) | `.boot3m`, adopted into a `MEM_K_MOD` claim (§2.8.8) | reached only in task context, from `ui_task` and `kbm_poll0` - never from an ISR |
+| resident | `kbm_isr`/`kbm_i15` and `KBM_SCAN` (whose keypad-5 test reads `KB_FLAG` itself - kern_mega through `kbm_shf`), `mou_clamp`, `kbm_pollm`/`kbm_poll`/`kbm_poll0`, `mou_evfill`, the state (`kbm_p5`, `kbm_step`/`kbm_lastk`, `kbm_last`, `kbm_btick`, `kbm_slast`, `kbm_eat`, `kbm_in`, `kbm_ev`, `kbm_old9`, `kbd_*`) | `.text` | IRQ1's handler is every machine's (it wakes the UI task and guards the BIOS buffer, §9.8); the modal polls eat the keys a menu, drag or grow would leave wedged on every machine; `kbm_ev` must be DS:SI for `mou_evfill`; and a kern_mega code half above 1MB cannot be written |
+| pointer | `kbm_tab`, `kbm_key`, `kbm_btn`, `kbm_rclick`, `kbm_move`, `kbm_p5spend`, `kbm_ui`, `kbm_post`, and `kbmi_shf` (its own `KB_FLAG` reader) | `.boot3m`, adopted into a `MEM_K_MOD` claim (§2.8.8) | reached only in task context, from `ui_task` and `kbm_poll0` - never from an ISR |
 
 The pointer half is reached through three far slots, `KBFP` (`KBM_E_KEY`,
 `KBM_E_P5`, `KBM_E_UI`); `kbm_key` answers **CF = 0 for "mine"**, so an empty
@@ -17543,7 +17606,7 @@ claim until its first packet, a few seconds.
 |---|---|---|---|---|
 | `.text` / `.bss` / `.cold` | −364 / +12 / +6 | −364 / +12 / +6 | −364 / +12 / +6 | −364 / +12 / +6 (`.cold` above 1MB after the switch) |
 | static resident | **−346**; `KERN_SIZE` 96,768 → 96,256 | **−346**; no rung crossed (`KERN_SIZE` 96,768 either way; the image rung's spare 150 → 502) | **−346**; `KERN_SIZE` 58,880 → 58,368 | **−352 conventional**; `MEGA_RESIDENT` 62,976 → 62,464 |
-| a mouseless machine's claim | 512 (image 452): **+166** net for the session | the same | 512: **+166**, on the 128KB machine | 512 conventional from the adoption to `mega_enter`, then **0**: `mod_hiboot` moves it above 1MB (an `mx_tab` block); +160 if the pool refuses it |
+| a mouseless machine's claim | 512 (image 452): **+166** net for the session | the same | 512: **+166**, on the 128KB machine | 512 conventional from the adoption to `mega_enter`, then **0**: `mega_modhi` moves it above 1MB (an `mx_tab` block); +160 if the pool refuses it |
 | `.boot3` + `.boot3m` (lift) | 5,847 → 6,372 (416 → 448 paragraphs; the blob's floor stays 0x1A800, `HEAP_SEG` having fallen 32) | 5,949 → 6,484 (416 → 448; `HEAP_SEG` did not fall, so the blob's floor rose 0x1A800 → 0x1AA00: 512 bytes of the 128KB boot arena) | 1,803 → 2,388 (320 → 352; the page term keeps the blob at 0x10000) | 5,637 → 6,165 (448 → 480; the floor stays 0x23E00) |
 | KERNEL.SYS | 84,704 → 84,864, 166 sectors either way | 84,912 → 85,088, 166 → 167 sectors - emu.img's 1.44MB stage 2 has 16 to spare and reads it in the same 7 calls | 53,424 → 53,568, 105 sectors | 115,360 → 115,536, 226 sectors either way |
 
@@ -17870,7 +17933,7 @@ freeze one vector along):
 | Restart, `int 19h` (§20.10), hibernate step 7 (§87.4), `hbm_bye` | through `sched_unhook` → `mouse_unhook` |
 | the DOS handoff (§96.40.2 step 6) | `hbm_kd mouse_unhook`, before `kern_dos` loads - so `kdx_init` (§96.15.4) banks the ROM's own vector for its filter |
 | a resume from hibernation (§87.5) and DOS's live resume (§96.49) | nothing to do: the stub puts the IMAGE's IVT back, whose hooked vector and `kbm_old9` are that same machine's, exactly as before |
-| kern_mega entering protected mode (`mega_enter`) | a machine hooked at int 15h is turned into the int 09h shape before the switch: the ROM's int 15h back, `kbm_isr` into int 09h, the ROM's int 09h into `kbm_old9`, `[kbm_ivec]` = 24h. It has to be: `mega_idt_build` makes the IDT FROM the IVT, so an int 09h left the ROM's makes IRQ1 the EOI stub - a dead keyboard and an 8042 nobody reads, which stops the PS/2 mouse too (Bochs, `megakbtrip`, measured: the pointer never moved) - and a reflection runs the BIOS's int 09h on that IVT, whose 4Fh must not land in `kbm_i15`, whose `KDS` would load a protected-mode selector in real mode. In protected mode, with `[mega_on]` set, `kbm_isr` ALWAYS reads port 60h - the only read - and leaves the byte in `kbm_kbyte` for `mega_k09`, the ROM half it chains to, which reads that instead of the port |
+| kern_mega entering protected mode (`mega_enter`) | a machine hooked at int 15h is turned into the int 09h shape before the switch: the ROM's int 15h back, `kbm_isr` into int 09h, the ROM's int 09h into `kbm_old9`, `[kbm_ivec]` = 24h. It has to be: `mega_enterf` makes the IDT FROM the IVT, so an int 09h left the ROM's makes IRQ1 the EOI stub - a dead keyboard and an 8042 nobody reads, which stops the PS/2 mouse too (Bochs, `megakbtrip`, measured: the pointer never moved) - and a reflection runs the BIOS's int 09h on that IVT, whose 4Fh must not land in `kbm_i15`, whose `KDS` would load a protected-mode selector in real mode. In protected mode, with `[mega_on]` set, `kbm_isr` ALWAYS reads port 60h - the only read - and leaves the byte in `kbm_kbyte` for `mega_k09`, the ROM half it chains to, which reads that instead of the port |
 | kern_mega in protected mode: a REFLECTION (`mega_r15`, KERN-MEGA-PLAN 14.119) | a reflected BIOS call runs the ROM in real mode on the IVT, so an IRQ1 taken inside one is the ROM's own int 09h and neither `kbm_isr` nor `mega_k09` sees the byte. `mega_pmtail` therefore points IVT 15h at `mega_r15` (`.text`, real mode, `CS` = `KERNEL_SEG`) and keeps what was there in `mega_old15`: AH = 4Fh hands the ROM's AL to `kbd_track` when the map is armed, every other AH and the 4Fh itself chain on untouched, flags and registers the ROM's. Without it a key let go while a reflection runs - a full-screen bracket's own mode set, a CPU reset each way on a 286 - stays DOWN in the map for good (`tests/megaaltrdg.py`, 3 of 3 on the kernel before) |
 | kern_mega's DOS route and the streaming resume (`megados.inc`, `mega_ivtrom`) | IVT 08h, 09h AND 15h back to what the boot found before real-mode code that outlives the kernel runs - `kern_dos`'s filter banks the int 15h it finds, and the resume stub calls int 15h AH=87h - so `mega_r15`, a `KERNEL_SEG` offset, is never left there. The park restores the session's IVT, `mega_r15` with it, on the way home |
 | a stale vector | a restart that skipped `mouse_unhook` would bank `kbm_i15` as its own predecessor - and `mouse_init`'s own C0h question would jump to itself. `mouse_unhook` makes that unreachable, as §9.6.5 does for `int 09h`; there is no run-time guard |
@@ -18540,7 +18603,9 @@ decoded, and what a write there reaches is a question about one machine's
 address decoding that nobody should have to answer to boot a desktop. So the
 whole of §9.9 sits behind **`[cpu_tier] != CPU_8086`** (§41.1) — `cpu_detect`
 has run since `kmain`'s first overlay call, long before `mouse_init` — and on
-the machine this project targets `mou_p2_init` is one compare and a `ret`.
+the machine this project targets `mou_p2_init` is one compare, a read of the
+ROM's model byte and a `ret`: the read is §9.9.10's, which sends the two IBM
+PS/2s that are 8086s (model byte FAh) down their own ROM's road instead.
 That is CLAUDE.md's "degrade by tier" in its literal form: the tier is a fact
 the code can test, not a guess about what a machine probably has.
 
@@ -18684,10 +18749,12 @@ What is deliberately **not** done:
   into a live one usually needs the machine reset before it speaks, and §9.4's
   cycle is a *power* cycle the aux port has no equivalent of. The probe runs
   once.
-- **No BIOS `int 15h AH=C2h`.** It is the other way to do this; it is absent
-  from most of the machines in `vm/` and wrong on several that have it, and it
-  would put a far call into an unknown ROM inside the path that moves the
-  pointer.
+- **No BIOS `int 15h AH=C2h`** on a machine with an 8042. It is the other
+  way to do this; it is absent from most of the machines in `vm/` and wrong on
+  several that have it, and it would put a far call into an unknown ROM inside
+  the path that moves the pointer. **The exception is the machine with no
+  8042 to drive** - the PS/2 Model 25 and 30 (8086), whose ROM is known by its
+  model byte and is the only road to the socket (§9.9.10).
 
 #### 9.9.6 `MOUDIAG=1`'s two rows — reading a failure on a machine with no debugger
 
@@ -18701,9 +18768,9 @@ never compiled in.
 So `MOUDIAG=1` (§9.4.6) grows two rows beside the four it already draws:
 
 ```
-tier . a9 ..   cmd ..  id ..  irq ....
+tier . aux ..  cmd ..  id ..  irq ....
 p2 .  b0 ..  ptr .  pkt ....  x ....
-sub .  pre ..  a8 ..  st ..  cm1 ..
+sub . pre .. pic .. st .. cm1 .. bio....
 ```
 
 | column | what it settles |
@@ -18723,6 +18790,7 @@ sub .  pre ..  a8 ..  st ..  cm1 ..
 | `pic` | **the master 8259's mask as the probe found it.** Bit 1 is IRQ1, whose handler is what takes a reply out from under the probe — `00` in that bit is the exposure, and the probe masks it for its own duration |
 | `st` | the status at the moment `.fail` was taken. IBF, OBF and AUXB in one byte, which is the fact no amount of reading the source can supply. `00` means `.fail` was never reached |
 | `cm1` | **the command byte as read** — the raw answer bits 1 and 5 are taken from, before the bank forces bits 4 and 5. On the fallback road it is re-stamped with the post-`0xA8` read |
+| `bio` | **the 8086 PS/2's ROM road** (§9.9.10), four digits: `[mou_p2bah]` then `[mou_p2bio]`. `0001` live; `0080` the equipment word says POST found no pointing device; `xx81`, `xx82`, `xx83` the `C205h`, `C207h`, `C200h` call set `CF` with AH = `xx`; `0000` not a Model 25 or 30 (every 8042 machine). On those two machines `tier` is `0` and every other column on this row is meaningless, and `pkt` moving is the ROM delivering packets |
 
 **`0xA8` is followed by a flush**, and that is one of this section's findings
 rather than housekeeping. The 8042 has one output buffer and enabling the auxiliary port is
@@ -18937,6 +19005,81 @@ ticks, is re-delivered through its own gate - `int 21h`, which is `kbm_isr`,
 or `int 74h`, which is `mou_p2_isr` or whoever owns IRQ12 (dropped if that is
 the ROM). §96.45.2.5 has the rest; `kern_big` and `kern_small` do not carry
 it, neither resetting the CPU on a BIOS call.
+
+#### 9.9.10 The 8086 PS/2s: no 8042, so the ROM's own road (`kern_big`)
+
+**The machines are the IBM PS/2 Model 25 and Model 30 (8086)**, model byte
+**FAh** at `F000:FFFE` - the MCGA machines of §39.35. They have a PS/2 mouse
+socket and **no 8042**: the keyboard and the pointing device are two serial
+interfaces in the system board's gate array (data at 67h and 68h, control and
+status at 66h, 69h and 6Ah), **both on IRQ1**. The ROM's int 09h reads
+whichever interface raised it, copies the byte into a software latch at 60h,
+and hands a keyboard byte to the keyboard code and a complete pointing-device
+packet to the handler `int 15h C207h` names (IBM's Model 25 Technical
+Reference; 86Box's `kbc_ps2_m25.c` is written from it). Port 64h is not
+decoded and there is no IRQ12, no slave 8259 and no int 74h.
+
+So §9.9.1's probe cannot be the road, and before this section the machine got
+**no PS/2 mouse at all**: it is a `CPU_8086`, so §9.9.2's tier gate returned
+before a question was asked (`[mou_p2st]` = 0) - the owner's Model 30, four
+mice, none found. The tier gate is right and stays: on these machines it
+sends `mou_p2_init` to **`mou_p2bi`** instead, which asks the one fact that
+names them and then uses the interface their own ROM provides:
+
+1. **`F000:FFFE` = FAh**, or nothing at all happens - a clone XT's ROM is
+   never handed a `C2xx` call (§9.7.2's Pravetz `retf 2` is the kind of thing
+   an unknown ROM does with one).
+2. **`int 11h` bit 2** - the ROM's POST found a pointing device. On these
+   two ROMs that bit is exactly that (on a 5150 or an XT it is planar RAM,
+   which is why step 1 comes first), and without it step 3 costs the ROM's
+   own timeout to learn the same thing - on 86Box's Model 30 with nothing
+   plugged in, **21.27 s to the desktop against 21.03 s** with the gate
+   (sampled every 250 ms, so roughly a quarter of a second of every
+   mouseless boot). A mouse plugged in after power-on is
+   the case this gives up, and POST would not have reset it either.
+3. **`C205h` BH=3** - initialise for three-byte packets, which resets the
+   device. `CF` set means no device answered: the BIOS's own timeouts, at
+   boot, with IRQ1 live (its waits are interrupt-driven).
+4. **`C207h` ES:BX = `KERNEL_SEG:mou_p2_cb`** - the handler.
+5. **`C200h` BH=1** - enable.
+
+`[mou_p2bio]` says how far it got: 0 not this machine, 1 live, 2 retired, 80h
+no pointing device at POST, 81h to 83h the call (3, 4, 5) that set `CF`, with
+that call's AH in `[mou_p2bah]` (86Box's Model 30 with nothing plugged in:
+81h, AH = 03h, *interface error*). Both bytes are below §9.4.4's published span, beside
+`[mou_p2old]`.
+
+**`[mou_p2]` stays 0 on this road, and that is the design, not an
+omission.** Every reader of `[mou_p2]` - `kbm_isr`'s aux filter (§9.6.6),
+`mou_p2_off`'s 8042 teardown, `HIBER.DRV`'s re-arm (§96.45.2.2) - writes or
+reads port 64h, and this machine has none. So the BIOS route has a byte of
+its own and every 8042 path stays exactly as unreachable here as it was.
+`[mou_p2st]` stays 0 too, because `mouse_unhook` reads its 8 as "int 74h's
+vector is owed back".
+
+**`mou_p2_cb` is far-called by the ROM** with four words pushed, in order:
+the status (the packet's byte 0), X, Y and 0, popped by the caller. It stages
+bytes 0 and 1 where §9.9.3's decoder keeps them and hands it Y as the last
+byte, so **the packet goes through `mou_p2_byte` and `mou_apply` unchanged** -
+the overflow drop, the inverted Y, row `MOU_P2ROW` in §9.9.4's contest. It
+runs `cli` (a ROM may call it with IF set; SeaBIOS does) and on
+`MOUPRIV`'s private stack (§9.10), since it is below the ROM's int 09h frame
+on whatever stack IRQ1 interrupted.
+
+**Retiring it is `C200h` BH=0** from `mou_p2_off` - when a serial mouse wins
+the contest and from `mouse_unhook` - so the ROM never calls a handler in
+`KERNEL_SEG` after a Restart or across a DOS program (§96). `HIBER.DRV`'s
+wake repeats steps 3 to 5 where the image's `[mou_p2bio]` is 1, because the
+DOS program may have named a handler of its own. kern_mega carries none of
+it: its floor is a 286.
+
+**Cost**: ~100 bytes of `.text` (the handler and the retirement) and 2 of
+`.bss`, resident, on kern_big and kern_emu; 77 bytes of `.ovl`; the re-arm is
+`HIBER.DRV`'s. **Not done: the wheel** - this road asks the ROM for
+three-byte packets and never knocks (§9.9.8). **And not needed: `kbm_isr`'s
+peek of 60h**, which on these machines would read the ROM's latch rather than
+a device - the Model 30's ROM advertises `int 15h AH=4Fh` (86Box, its IBM ROM:
+`[kbm_ivec]` = 54h), so §9.7.2's road is the one it takes.
 
 ### 9.10 Both mouse ISRs run on a stack of THEIR OWN, not the interrupted task's
 
@@ -21147,6 +21290,10 @@ entire screen and reports "covered" to everyone beneath it.
   under the held lock). A hidden window reserves the display and its full
   geometry without painting. The loader's normal show performs the first
   paint after registering the instance. Re-entering with the same window is CF=0 no-op.
+  **AL=2 (`FS_FPG`) enters the same way and lends the bar's top-right cell
+  to the file widget** (§12.8.11): a window that leaves that cell blank lets
+  the progress bar show over it, where every other fullscreen window
+  refuses it. The AL an entry passed is kept in `[wm_fsfpg]` (byte, .bss).
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -24402,9 +24549,11 @@ screen, so that refusal fires for nothing in practice.
 **`wm_su_kb` could not even ask for the right size.** `mul` answers in `DX:AX`
 and the plane multiply threw `DX` away, so a maximised window on VGA —
 135,432 bytes — truncated to a **5KB claim that `gfx_save` then wrote 132KB
-into**. It refuses over a segment now rather than wrapping, which is the true
-bound either way: `gfx_save` advances a 16-bit `DI` inside one segment, so a
-rect needing more than 64KB cannot be banked however large the claim is.
+into**. It refused over a segment after that rather than wrapping, on the
+reasoning that `gfx_save` advances a 16-bit `DI` inside one segment, so a rect
+needing more than 64KB cannot be banked however large the claim is. **That
+bound was the primitive's and not the cache's, and §11.96.19 removed it**: a
+rect can be saved as several rects, each in a 64KB window of one claim.
 
 **And `wm_su_ck` tests `WF_SAVEU` as well as the window and the rect**, so the
 promise is checked at the *restore* and not only at the take. In shipped code
@@ -26163,9 +26312,10 @@ fragment of it"*:
 - **`wm_su_flay` lays the fragments out ONCE** into `wm_su_ftab`, from the
   content rect and the four extents clamped left-then-right and top-then-bottom
   into what the one before left. `wm_su_take` (its sizing through `wm_su_scrset`,
-  which was `wm_su_kb` until size pass 9 folded it in) and `wm_su_try` then
-  walk that table in index order, so the claim's size, the offsets written into
-  it and the offsets read back out cannot disagree.
+  which was `wm_su_kb` until size pass 9 folded it in; through `wm_su_band`
+  since §11.96.19) and `wm_su_try` then walk that table in index order, so the
+  claim's size, the offsets written into it and the offsets read back out
+  cannot disagree.
 - **With no extents at all, fragment 0 is the WHOLE content and 1..3 are
   empty**, so a window that never named a band takes exactly the path it always
   did — which is what makes the whole change provable against `REDRAWFULL` on a
@@ -26180,6 +26330,9 @@ fragment of it"*:
   sized for the tallest fragment serves them all. Derived inside `wm_su_edge`
   as "past this rect's image" it was the same address while there was one
   fragment, and lands inside the next one's pixels when there are four.
+  **Superseded by §11.96.19**: each BAND carries its own scratch, past its own
+  image, written into `[wm_su_scr]` by the walk that places it — the hazard
+  this bullet describes cannot recur, because nothing derives the address.
 - **`wm_su_edge` patches at `[wm_su_fbase]`, not at `WSU_IMG`** — which is the
   first fragment's base and nobody else's. This one had two symptoms at once
   and they looked unrelated: the left band's own overhang column came back
@@ -27613,6 +27766,104 @@ first draft of this section got wrong:
   "4 of 7" figures this section originally reported as kernel behaviour. With
   the raise proven through `wm_zord` it banks 6 of 7.
 
+#### 11.96.19 There is no 64KB ceiling: a cache is laid out in BANDS
+
+**Reported while looking at why some applications draw slowly:** *"one
+save-under cache claim tops out at 64,512 bytes."* It did. `wm_su_take`
+refused any layout past `0xFC00` bytes, and the reason given (§11.96.2) was
+`gfx_save`'s: the primitive advances a 16-bit `DI` inside ONE segment, so a
+buffer is a segment's worth at most. What that refused is the windows the
+cache exists for — a Disk window maximised on a VGA is ~135KB at four planes,
+a 628×400 TexPad window 123KB, any sizeable window on a VESA desktop (§120)
+far more — and they were redrawn whole on every reveal, which is the 1,026 ms
+§11.96 opens with. Packages worked round it by declaring one plane
+(§11.96.17) where they could; the ones that could not had no cache at all.
+
+**The bound was the primitive's, not the cache's**: a rect can be saved as
+several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
+**bands**, and each band is an ordinary `gfx_save` buffer of its own:
+
+| | |
+|---|---|
+| a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
+| where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_band`'s tail). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
+| its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
+
+The primitives, the sub-rect restore (§5.8) and the edge merge learned
+nothing: each sees one plain buffer laid out for one rect, which is what each
+already took. `wm_su_try` sets `wm_su_x1..y2` to the **band** rather than the
+fragment, so §11.96.15's pieces, §11.96.6's sub-rect and §11.96.14's display
+clip intersect against the band and skip the bands they miss — a restore of
+the top strip of a maximised window touches the one band holding it. `wm_su_take`
+sizes the layout by running the same walk with no segment (`[wm_su_cseg]` =
+0), so the claim's size, the offsets written into it and the offsets read
+back cannot disagree — §11.96.11.1's rule, kept.
+
+**A cache that fits one window is one band per fragment**, at the offsets it
+always had, with one difference: the edge scratch follows each fragment's own
+image instead of sitting past all four (§11.96.11.1's bullet, superseded).
+That costs `2 × depth` bytes per row of every fragment but the tallest - a
+few hundred bytes of heap on a cache of several fragments, none on a cache of
+one - and it buys a scratch address nothing has to derive.
+
+**What a big cache costs is memory, and the heap already prices it.** The
+claim is `MEM_P_WSAVE` like every raise cache (§50.6), counted as free by
+`mem_avail` and shed the moment anything else needs the room, so a maximised
+VGA window's ~135KB on a 640KB machine is memory nothing else was using. A
+claim the heap cannot meet is refused after the compaction `mem_claim` runs
+first (§66.4) — the path a 63KB cache already took — and the window draws
+as it did before.
+
+**On kern_mega a cache goes ABOVE 1MB first, at any size, and to the
+conventional heap only when the pool refuses - and either way it is the
+HUGE claim.** There is no claimer of the cache's own. `wm_su_take` calls
+`mem_claim` as every raise cache always has, and `mem_claim_x`'s kern_mega
+arm (every kernel tag since §50.6.14; KERN-MEGA-PLAN item 84's list until
+then) asks the pool's one claim, `mega_claimf`, through the kernel's
+spelling `mega_claimkf`: the owner the kernel (`MX_KOWN`), the tag's purge
+level as its rank in the pool's shed, and the tag kept - `MX_FPURGE` with
+the tag in `MX_AUX` (§107's rule), so `mx_shedf` takes it back like any
+cache above 1MB, after `mem_pg_forget` has cleared `wm_su_segs`. Past 64KB
+it is a RUN, one selector per 64KB at a step of 8, the last ending at the
+claim's end, and `MX_FHUGE`, so `mx_unsel` frees every selector with the
+block however it goes; 64KB and less it is one selector and not
+`MX_FHUGE` - the block the kernel's pool claims always were, so their
+regrow (`mega_kregrowf`'s one-selector arm) is untouched. When the pool
+refuses (no room after its own shed, no run of LDT entries) the claim is
+conventional, and past 64KB `mega_hugec` - `OSAPI_MEM_HUGE`'s own
+conventional arm - makes it a run too, freed and rebased with the claim
+(`mega_mpfreef`, `mega_mpmovef`); no run of LDT entries free, and the claim
+goes back and the window draws. So `wm_su_band`'s ES knows one shape: a step of 8
+in protected mode, `1000h` paragraphs in real mode.
+
+The same entry is the read-ahead store's door (`dsk_rah_wanthi`) and
+`mega_hiboot`'s, so `mega_hiclaimf` - the kernel's one-selector pool claim,
+a claimer of its own beside the huge one - is gone. That was the first step
+to one claim on kern_mega with conventional-only as its parameter; §50.6.14
+took the rest: every pool claim is `mega_claimf`, and every kernel claim the
+pool's first.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
++36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
+walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` (written into `wm_su_band` since; size pass vsp1) and one more cell, against
+`wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
+kern_mega's `.text` is kern_big's plus that ES's step; above 1MB, where
+kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf` as it was then, the
+arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
+gone). Two of those bytes keep every routine after them at its parity on a
+286's 16-bit bus: a three-byte `mov bx, 0` in the arm and a `nop` where
+`mega_hiclaim` was (`tools/os88rdiff.py`). kern_small's extra is that the routines it
+lost were smaller there (no depth multiply) while the band walk is nearly
+the same size.
+`tests/bigsave.py` is the row: a maximised Disk window on MartyPC's VGA,
+banked as three windows of one claim, restored byte-identical across the
+window boundary, and each window's bytes poisoned to prove the restore reads
+the window it was written to. Its kern_mega ports ask where the cache went:
+`mega-bigsave` (16MB) wants the POOL and `mega-bigsave-1m` (no pool) the
+conventional heap; each checks the run selector by selector and closes the
+window to see the claim and every selector of the run freed.
+
 ### 11.97 A window below does not draw chrome where something above will cover it
 
 Reported from the field alongside §11.96.9's ghost: **dragging a window, the one
@@ -28525,6 +28776,12 @@ clamped, and the freedom to be a different **shape** on a screen that is not
 entry and then declares it. What changes is not whether it derives but **how
 many answers it writes down**: before this it patched `WT_W`/`WT_H` with the one
 answer for the screen it happened to boot on.
+
+**A larger frame on a VESA desktop is a package-side rider, not a fourth
+row** (§120.18): `OS88_PREFER_GROW table, max_w, max_h` in `apps/os88api.inc`
+rewrites the VGA pair of the package's own table, on a VESA display wider than
+640, before the package registers it. The table stays twelve bytes and the
+kernel is unchanged.
 
 #### 11.100.2 `OSAPI_WM_MINSIZE` (a door cell) — a floor the kernel may not cut through
 
@@ -29455,6 +29712,32 @@ up (floor `MBAR_H`). Clipping would cut items in half and leave the ones
 below unreachable; shifting is what a Mac does, and it is the reason a
 right-click in the bottom-right corner is as usable as one in the middle.
 A popup MAY sit over the dock strip (§30) — the save-under puts it back.
+
+**On an extended desktop "the screen" is the DISPLAY UNDER THE ANCHOR**
+(§39.19). The clamp above reads `[vid_pw]`/`[vid_ph]`, the primary's extent,
+in virtual coordinates - so a right-press on a window on display 1 dropped
+its menu at the primary's right edge (qa-ext D1, on every pair: VESA,
+mode 12h and the Hercules alike). So on `kern_big` `menu_popup` first asks
+EXTD.DRV's `EXT_MENU` (CF = 1 in), which shifts the rect wholly onto the
+display holding the anchor - x into `[VX, VX + CW - width]`, y into
+`[max(VY, MBAR_H), VY + CH - height]`, the primary for a point in the dead
+zone (§39.2.1) - so a menu never straddles a seam and its save-under is one
+display's. **That display's depth sizes the claim**: `menu_drop` multiplies
+the per-plane bytes by `vid_disp_planes` of the rect's top-left (1, 4 or
+`[vx_bpp]`), as §11.96's raise cache does with `WM_SU_PW`, not by the
+current context's `[vid_planes_w]` - which after a `gfx_unlock` is the
+primary's, so a popup on a VGA or 16bpp display 1 beside a Hercules would
+claim a 1bpp buffer and `gfx_save` would write past it. The same entry with CF = 0 in draws `menu_item_xor`'s highlight,
+which is VRAM-direct (`vga_xor_fill_vram`, below every display hook), through
+`gfx_disp_run` - GFXDISP's second arm by hand - so it lands on the display
+the menu is on. One display answers `mod_gone`'s CF = 1 and the old bodies
+run byte for byte; the resident cost is the two call sites, `stc` +
+`EXTCALL` + `jnc` and `EXTCALL` + `jnc` (the highlight's CF = 0 is what the
+cell's row arithmetic leaves: size pass vsp1), 13 bytes of `.text` and the
+slot's 4 of `.bss`, and the
+entry is 101 bytes of EXTD.DRV's image. The arrow is hidden while a menu is
+held on EVERY display - the bar's pull-downs included - which is the
+lock's, not this clamp's. Rows: `vesaext2` (leg 4b).
 `[menu_btn]` = **3**, so it lives exactly as long as **either** button is
 held. It was 2, the right, while every popup was a right-click's; §31.14's
 drop-downs open one on a LEFT press held the way a bar menu's is, and 3 serves
@@ -30825,6 +31108,39 @@ calls it needs Wire level 7 (§92.2). The adoption survey, site by site, is
 docs/plans/FS-OP-ADOPTION.md, and the cost is
 docs/reports/TOAST-QUEUE-OP-PROGRESS-COST-2026-10-31.md: kern_big pays
 §12.8.8 and §12.8.9 together at about 240 bytes, kern_small 6.
+
+#### 12.8.11 A fullscreen window can LEND the widget its cell
+
+`fpg_arm` refuses under a visible fullscreen window (`wm_fs_vis`): the bar is
+not on the glass, the pixels are the app's, and nothing would take the
+widget away again — `menu_draw_bar` draws nothing there (§11.2). That was
+right for a game and wrong for INSTALL, whose whole fullscreen face exists to
+be watched through a copy of minutes: the main-line rework that made it
+fullscreen (§117.11.2) took away the one thing that said *how far*, and put
+an animated "Copying" in its place, which says only *still going*.
+
+So a fullscreen window can **opt in**: `OSAPI_FULLSCREEN` with AL = 2
+(`FS_FPG`) enters exactly as AL = 1 does and records the 2 in
+`[wm_fsfpg]`. The window promises to keep the widget's cell blank — the
+`FPG_W` pixels left of `[vid_clk_hx]`, rows 0 to `MBAR_H` - 2, in the bar's
+ground — and the kernel then treats that cell as the bar's:
+
+- **`fpg_arm`** refuses under a fullscreen window only when `[wm_fsfpg]` is
+  not `FS_FPG`;
+- **`fpg_show`** paints the widget itself: `menu_draw_bar` returned without
+  drawing, so the overdraw arm that would otherwise have put it back never
+  ran, and `[menu_bovr]` (which is 1 under any fullscreen window) is not
+  allowed to say it did;
+- **the teardown** fills the bed back with the bar's ground (`thm_bg`) where
+  it would have handed the cells to `menu_draw_bar`, which has no bar to give
+  them to.
+
+Stepping, parking (§12.8.9), the toast's precedence (§12.8.7) and the
+cursor's debt (§12.8.4) are unchanged: they draw through `fpg_bare` and know
+nothing of what is under the cell. An older kernel reads AL = 2 as AL = 1 —
+the window is fullscreen and the widget is refused — so a package asks for
+the lend unconditionally. Cost: about 36 bytes of `.text` and one of `.bss`
+on each kernel.
 
 ### 12.9 The bar is one composition, and only what changed is drawn
 
@@ -45521,7 +45837,7 @@ restored), and DISKOPS.DRV from the claim to the mount's end, and from an
 unmount's first read to the free.
 
 **On kern_mega in protected mode the table is ABOVE 1MB** (docs/plans/
-KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is on `mem_hitag`'s list and the mount
+KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is a kernel tag (§50.6.14) and the mount
 claims through `mem_claim_x`, whose kern_mega arm takes a pool block under a
 selector of its own - every use of the table is a segment load, and a
 selector below or above 1MB reads the same. Nothing moves a pool block's
@@ -48171,8 +48487,8 @@ the FAT's whole size read, which is why the copy engine's room test keeps its
 early stop (`[dsk_fcgoal]`, which is a dword here). The Disk window's status line
 (§22.7) keeps that count in **KB** on a FAT32 volume rather than bytes - a
 free 4GB is past a dword of bytes and not of KB under the 2TB ceiling - and
-prints it with a third unit, `G`, after K and M (`fm_szfig_kb`); every other
-volume's figure is the bytes it was.
+prints it with a third unit, `G`, after K and M (`fm_szfig_free`'s KB arm of
+`fm_szfig_k`); every other volume's figure is the bytes it was.
 
 #### 19.12.8 The API: `OSAPI_FILE_PLACE`, and the 0FFFFh rule
 
@@ -49589,7 +49905,7 @@ the interrupts page (`tools/os88intguide.py`) carries it with an anchor.
 window as IRQ0's vector — boot-only code, no resident byte — before anything
 can reach the door. A hibernation image carries the whole IVT (§87), so a
 resume brings it back with everything else. **kern_mega** builds its IDT from
-the IVT (`mega_idt_build`), so gate 81h is an interrupt gate to the kernel's
+the IVT (`mega_enterf`, a `mega_idt_gate` per vector), so gate 81h is an interrupt gate to the kernel's
 code selector and `os88_door` with no line of its own; the gate clears IF and
 the door puts it back, which is the real-mode contract exactly — a trap gate
 would save nothing, the restore running either way. The package's CS is a
@@ -52842,7 +53158,7 @@ nothing. The conventional keep goes back to the heap at once.
 
 **A keep OVER 4,095 paragraphs** (docs/plans/KERN-MEGA-PLAN.md 14.48,
 PIXELSTEIN 3D's 139KB) is ONE pool block too, owned `80h | slot`, the copy
-32KB a call (`ld_hisi`, `mega_imghuge`) - but its pair covers the PROGRAM'S
+32KB a call (`ld_hisi`, `mega_pkghif`) - but its pair covers the PROGRAM'S
 OWN image + bss alone (`[ld_need]`, I_SIZE), not 64KB of the keep. A part
 past it is named by `OSAPI_MEM_SUBSEG` (§50.3.6), a selector based at the
 part's first byte and as long as the part, which the program asks for at
@@ -52958,6 +53274,24 @@ It replaced a two-step lazy parse (still `parse="lazy"`, for the A/B) and
 took **9,794 bytes** off the 220 distinct streams a clean `make` packs - DOS.O88
 -107, `kernel.sys` -112, `1942.O88` -3,163 - for ~11 s more encoder CPU over
 the whole build.
+
+**Two more encoder facts since (size pass vsp1), the format again unchanged.**
+The PACKAGERS' LZ4 (`tight=True`: `tools/os88pkg.py` for an image, a part and
+an `OP_ZFILL` row, and `cz_wrap` for every driver, module and `CZ` file) drops
+MFLIMIT and LASTLITS - the reference decoder's wildcopy margins, which
+`kernel/lz.inc` never needed: it copies with `rep movsb` and finds the end of
+the symbols at the tail's offset (§20.13.7) - and prices the end of a stream
+as the raw tail it is, so the symbols may END ON A MATCH and T may be 0. Both
+arms of `lz.inc` (`KHP_LZ` and plain) read that, as they already read a stream
+whose `_cut` peak fell after a match: checked by running the decoder's own
+assembled bytes under unicorn over every input a `make` packs (2,324 decodes,
+in place and not). Every OTHER `lz4_compress` caller - a package's own data
+for a decoder of its own, the boot blob's classic block - is untouched. And
+the LZB parse costs **every** match longer than all the nearer ones
+(`Chains.find_all`), not just the longest: LZB's high offset byte is a gamma,
+so a nearer, shorter match can be the cheaper symbol. Over a `make` repack's
+inputs: LZ4 -1,349 bytes (477), LZB -2,285 (90), none longer, encoder time
+unchanged.
 
 **The format version stays 3**, for §20.12's reason and in its words: an old
 kernel reads nothing that has moved, refuses the file through the guard it
@@ -55210,7 +55544,7 @@ through a run of selectors and its block decoder's protected-mode part
 through it in protected mode too**, for the vectors a protected-mode program
 issues itself: 21h, 2Fh, 31h and 34h-3Dh (docs/plans/WIN16-ANY-PLAN.md O7,
 answered yes 2026-11-01; WIN16's arm is the user, §124.31.2). In protected
-mode the IDT is the vector table, built from the IVT by `mega_idt_build`,
+mode the IDT is the vector table, built from the IVT by `mega_enterf`,
 and a package's IVT write - through segment 0, so a #GP that `mega_null0`
 completes - does not pass `mega_ivt_sync`, which rebuilds the IRQ rows only.
 So these gates read the IVT **at the int** rather than when it is written:
@@ -55218,7 +55552,7 @@ So these gates read the IVT **at the int** rather than when it is written:
 | gate | what it does |
 |---|---|
 | 21h, `mega_i21` | 21h is ALSO IRQ1's gate (`MEGA_PIC_BASE` = 20h). OCW3 reads the master 8259's in-service register: IRQ1 in service, or an interrupted CS in the GDT (`mega_kwd`'s re-delivery), is the keyboard, `kbm_isr`, as before. Otherwise the int came from an LDT code selector, and IVT 21h is entered when it names a package's code selector (`mega_swok`: an LDT selector below A000h, present, executable); anything else there is the keyboard too, which is what every int 21h met before |
-| 2Fh, 31h, 34h-3Dh, `mega_swv` | a stub each, `call mega_swc` and its vector byte. `mega_swc` enters IVT's cell when `mega_swok` says it is a package's code, and otherwise the gate `mega_idt_gate` builds for that cell - the one `mega_idt_build` would have made |
+| 2Fh, 31h, 34h-3Dh, `mega_swv` | a stub each, `call mega_swc` and its vector byte. `mega_swc` enters IVT's cell when `mega_swok` says it is a package's code, and otherwise the gate `mega_idt_gate` builds for that cell - the one `mega_enterf` would have made |
 
 `mega_ivt_sync` writes these thirteen gates each time it runs, so a gate the
 IVT-to-IDT rebuild would have changed stays the reader. The handler is
@@ -61517,6 +61851,29 @@ disks keep it, and the MartyPC joystick machines boot the 720KB disk (§137.7).
 | `os8088-360.img`, joystick and Zip both on | 706 of 706, **0 free** |
 | `JOYSTICK.DRV` off | **689 of 706, 17 free** (measured) |
 
+**`VESA.DRV` (§120) is the eighth to come off, and the last**, by the owner's
+decision of 2026-12-05: *"The VESA driver can be left off 360k entirely; a
+machine booting off a 360k disk has no business with a VESA gfx card."* A VBE
+card sits in a 286/386/486, which boots a 720KB, 1.2MB or 1.44MB disk or a hard
+disk, never the XT's 360KB one. `$(BUILD)/vesa.drv` joins `SYS360OMITDRV`, so
+**both** 360KB system-class disks lose it - `os8088-360.img` and the graphical
+Setup's `setup-360.img` (§117.11), which the packed 4,065-byte driver had left
+at 706 of 706 clusters, one cluster-boundary (31 packed bytes) from a build
+failure for every byte the driver grew. `small360.img` never had it (§51.0).
+The 720KB, 1.2MB and 1.44MB system and Setup disks keep it, and so does every
+other disk that is built from `$(DRIVERS)` rather than `$(DRIVERS360)`.
+
+| 512-byte clusters | before | after |
+|---|---|---|
+| `os8088-360.img` | 696 of 706, 10 free | **688 of 706, 18 free** (measured) |
+| `setup-360.img` | 706 of 706, 0 free | **698 of 706, 8 free** (measured) |
+
+An install made from the 360KB disk does not carry the driver either (§117.6),
+and System Check does not call that install broken (§118.2.3, the Makefile
+passes `$(SYS360OMITDRV)`). The kernel's own absent-file path is the whole of
+the fallback: the Drivers page reports the missing file like any other driver's
+and a tick loads nothing, so §120.14's attach never runs.
+
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
 **`build/util360.img` is a fifth category disk (§24.6)**, by the owner's
@@ -62383,6 +62740,35 @@ clusters, 2026-10-26) took it to 587, leaving 126.
 release ships as `PROGRAMS/XTMP3/XTMP3720.IMG`; its player and three songs are
 about 250 clusters, which fitted until the gallery took the room. §24.6.1 binds this disk too: which package rides which 720 KB disk is a
 decision with a date on it, expected to be reordered.
+
+### 24.8 THE 1.44MB APPS DISK IS FULL, AND ITS HEADROOM WAS BOUGHT WITH SIZE PASSES
+
+`build/apps.img` (2,847 clusters of 512 bytes) reached **2,847 of 2,847** on
+2026-12-05, after the VESA/MCGA depth work grew the Browser and Video by a
+cluster each: a package growing by one more cluster failed `make` ("packages
+need 2848 clusters; disk holds 2847") and `tests/setupwizard.py`, which copies
+one small file onto a copy of the disk, failed with "Disk full". **Nothing was
+dropped from the disk** - which packages ride it is the owner's decision, not a
+build fix. Three **size passes** gave back three clusters (2,844 of 2,847; the
+other geometries move with them: `apps120.img` 2,362 -> 2,359 and `apps720.img`
+658 -> 657 of their own totals, `apps360.img` unchanged at 293 of 354):
+
+| File | Before -> after | What changed (no behaviour change) |
+|---|---|---|
+| `GAMES/TANK.O88` | 11,790 -> 11,768 packed | the attract panel's index arithmetic and register saves (`tk_lgxy`, `tk_band_text`, `tk_lgcell`, `tk_at_layout`) |
+| `GAMES/REALDMG.O88` | 52,755 -> 52,723 packed | the 16bpp arm (`rw_dconv` stores with `stosw`, `rw_dband` keeps its first line on the stack) and `rw_present`'s three render arms folded into one keyed on the buffer's format |
+| `SYSTEM/DOS/OS88CZ.COM` | 5,167 -> 5,111 bytes | `newpart` builds the CS header with one `rep movsw` (`k` .. `setid` are declared in the header's order in `.bss`, which is now a stated dependency), and the six `usage` exits share one |
+
+A package with PARTS (RealDMG) packs its image in 16-byte steps (the parts
+follow it on a paragraph, SPEC.md 20.13.8), and **a repeated byte sequence
+costs LZ4 about nothing**: folding duplicated code often shrank the RAW image by
+tens of bytes and the PACKED file by none. A size pass on this disk is measured
+on the packed file, after every change - `ls -l build/<pkg>.o88` - never on
+`nasm`'s output. The next candidates, by how far past a cluster boundary they
+now sit, are `PIANO.O88` (25 bytes) and `OS88NET.COM` (36); `PAINT.O88` and
+`MISSILE.O88` are 93 each. Three free clusters is headroom for one small file
+(`PAIR.TXT`) and one cluster of growth in each of three packages - not a
+license to grow.
 
 ## 25. icons.inc — icon format, draw routine, built-in library
 
@@ -64038,8 +64424,8 @@ package hands over is copied in whole and two bytes of it fixed up.
   the cell count of the smallest screens (§26.9.1).
 - **On kern_mega it lives ABOVE 1MB** (docs/plans/KERN-MEGA-PLAN.md 14.121):
   the boot overlay reads SYSTEM.CFG into it in real mode, before the switch,
-  and `mem_hicaches_f` then moves it into a pool block of its size and frees
-  the low claim; `MEM_K_SC` is on `mem_hitag`'s list, so a table made after
+  and `mega_hiboot` then moves it into a pool block of its size and frees
+  the low claim; `MEM_K_SC` is a kernel tag (§50.6.14), so a table made after
   the switch is claimed there, and `mem_regrow` resizes it in the pool
   (`mega_kregrowf`, the selector kept). Every use is a segment load.
 
@@ -66102,7 +66488,14 @@ rather than a slow one:
   refuses to draw a row that would cross it, so nothing would ever erase what a
   scroll to `[wd_bot]` pushed into it. The first build did exactly that and
   left **four scanlines of the last row's glyphs standing**, on a picture that
-  still reads as text.
+  still reads as text. **"Whole" is read off the pushed layout's `[wd_ryb]`,
+  not off `[wd_vrows]`**, which counts 8px cells: on a formatted note the
+  view's last counted row can itself cross `[wd_bot]`, and clamping its
+  bottom there put the sliver back in the band (CGA's restored Word with
+  WELCOME.DOC, five scanlines). The band ends one pixel above the FIRST row
+  that is not whole, and not at the glyph bottom of the last that is: a
+  formatted row is taller than its glyphs, so stopping at the glyphs leaves
+  the row that moved out of the view standing in the spacing below them.
 - **The rows the push cannot vouch for are drawn whether a signature moved or
   not** — the caret's own row, which the split truncated, down to the split's,
   whose pixels the scroll left standing as a copy of what has just moved off
@@ -77706,7 +78099,7 @@ of `sb.inc` as they ship; `tests/unit/t_sndonce.py` holds the layout.
 
 **On kern_mega the line is hooked in REAL MODE**, at the boot's attach and
 before `mega_enter`, so the vector holds the image's PARAGRAPH - and when
-`drv_hiboot_f` then moves an `OS88_DRV_HIGHOK` image above 1MB,
+`mega_hiboot` then moves an `OS88_DRV_HIGHOK` image above 1MB,
 `mem_region_reloc` is asked about the image's SELECTOR and never matched it:
 the IRQ stayed on the freed claim and the first block IRQ of a protected-mode
 stream ran whatever had been claimed there (a `kern_mega FAULT`,
@@ -81876,8 +82269,10 @@ Probe order is binding, and the equipment word is consulted **last**:
    `AL = 1Ah` means VGA. → `VID_VGA`. **Except an MCGA** (PS/2 Models 25
    and 30, 8086 machines in the target class): BL, the active display's
    code, is 0Ah..0Ch, and an MCGA has no mode 12h and no Graphics Controller
-   or Sequencer, so the planar renderer would draw garbage. It goes on to
-   step 3 and runs as a CGA in mode 6, which the MCGA emulates. Every other
+   or Sequencer, so the planar renderer would draw garbage. → `VID_MCGA`,
+   mode 11h on the 1bpp renderer (§39.35). On `kern_small`, which has no
+   VGA renderer and so asks no DCC at all, it reaches step 3 and runs as a
+   CGA in mode 6, which the MCGA emulates. Every other
    code stays `VID_VGA` - in particular 01h, a VGA with a mono card beside it,
    which a wider test would have sent to the Hercules (BR-55).
 2. `int 10h AH=12h BL=10h` (EGA "get EGA info"). An EGA or VGA BIOS
@@ -85583,7 +85978,11 @@ orderings hold it up. `fsx_run` still resolves the display and banks it
 `fsx_mode` cannot re-derive it, having no window. The **caps test runs before
 the collapse**, against the bracket display's kind read out of its `vid_ctx`
 record rather than `[vid_kind]`, so a refused mode leaves the desktop exactly
-as it found it. And `vid_fsx_enter` is idempotent at `[vid_ndisp] <= 1`, so a
+as it found it. The one refusal that can come after the collapse - id 9's
+`VXV_FSX` SET, whose `4F02h` can fail for a mode the card listed (§120.16) -
+undoes it before CF = 1: `EXTF_LEAVE` then `EXTF_UNBLANK`, which takes
+`[fsx_vndisp]` back to 1, so the exit's pair no-ops and a retry collapses
+afresh. And `vid_fsx_enter` is idempotent at `[vid_ndisp] <= 1`, so a
 second `fsx_mode` call is free and reads `[vid_kind]` directly, the collapse
 having already made it that display's.
 
@@ -85729,7 +86128,9 @@ a probe that found memory at B0000 sets it - where a VGA machine's CGA bit
 is synthetic: that row *is* the VGA doing mode 6 (§39.11.1), so a VGA alone
 (`VID_A_VGA | VID_A_CGA`) is one display and is refused. A machine with a
 VGA, a Hercules and a real CGA is indistinguishable from one without the
-CGA and pairs the VGA with the Hercules. (This paragraph used to say a VGA +
+CGA and pairs the VGA with the Hercules. **A VESA primary is that VGA in a
+packed mode and pairs the same way** (§120.12; its refusal in `ext_extend_b`
+is gone). (This paragraph used to say a VGA +
 Hercules pairing was not extended; `vid_dual_ok`'s header in
 `kernel/vidsel.inc` is the account of the change.)
 
@@ -85858,6 +86259,23 @@ operating system has never heard of. What the user gets is both monitors in a
 sane state — a clean text page on the mono card instead of a frozen graphics
 desktop, and a legible boot on the colour one.
 
+**A COLOUR primary with a Hercules beside it darks the Hercules** (the
+MCGA fix round, §39.35.1). The handoff above ran only for a Hercules
+primary, so a VGA or MCGA primary that had been extended onto the Hercules
+restarted with the mono monitor still scanning the frozen desktop - into
+the next boot, and into the DOS session §96 starts through the same call.
+`vid_reboot`'s colour arm now ends in `vid_blank_kind` on the Hercules
+whenever `[vid_avail]` has one (3B8h's video bit; a Single machine's
+Hercules is already dark and the write changes nothing). Dark rather than
+a text page, because the colour card is the one `int 10h` prints on after
+this, and a mono page no program will write is a second blank screen at
+11 more resident bytes than a dark one. **11 bytes of `.text` on
+`kern_big`** (and kern_emu/kern_mega); `kern_small`, which has no
+`GFX_VGA` arm here, is unchanged. **Shut Down does the same for the
+extended display** (`modc_e_shutdown`, CTRL.DRV: once the primary has its
+mode back for the "turn off" screen, `vid_disp_other`'s card is darked when
+`[vid_ndisp]` is 2) - module bytes, none resident.
+
 ### 39.23 `vid_setmode` clears the framebuffer on VGA too, now
 
 Two places in the kernel state it as a fact — `spl_reset` ("`vid_setmode`
@@ -85967,6 +86385,639 @@ a **monochrome display** (§39.1's scope cut — mode 0Fh is the right
 answer and is a second setup), and a 64KB EGA as `VID_EGA` (§39.1 step 2
 sends it to the CGA path instead). (The Colour system theme
 *is* supported on EGA — §76.12, a depth capability now.)
+
+### 39.35 `VID_MCGA` — 640x480 as a third setup of the 1bpp path (`kern_big`)
+
+**The machine is the IBM PS/2 Model 25 and Model 30** (8086, 1987): an
+**MCGA**, which is neither a CGA nor a VGA. It has the CGA's modes 0–6, two
+modes of its own — **11h, 640x480 with 2 colours** and **13h, 320x200 with
+256** — a 256-entry DAC, and **none** of the VGA's Sequencer, Graphics
+Controller or Attribute Controller. Its CRTC is its own register set, not the
+VGA's: there is no planar memory, no Mode X, no line compare, no pel panning,
+and IBM documents that the DAC's pel mask (3C6h) is not supported.
+
+Until this section an MCGA was driven as a CGA in mode 6 (§39.1). That works
+and stays the answer on `kern_small`, which has no VGA renderer and runs every
+VGA as a CGA too (§39.27). On a kernel with `GFX_VGA` the MCGA gets the
+**VGA's resolution without its colours**: mode 11h is a 640x480, 1 bit per
+pixel framebuffer at `A000:0000`, **linear** — one bank, stride 80, 38,400
+bytes — and §39.3's parameterized software renderer already draws exactly
+that shape. The `vid_tab` row is the VGA's row; only the DEPTH differs.
+
+`VID_MCGA` = **5**, the next kind after `VID_VESA` (4). It is a value on every
+kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
+`GFX_VGA` is defined: `kern_small`'s `vid_detect` never produces it and
+`vid_avail_test` refuses it there.
+
+| | VGA | MCGA |
+|---|---|---|
+| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` - and when BL is **01h** (an MDA-class card is the active display, §39.35.1) BH, the alternate, is what is classified |
+| `vid_tab` row | `A000,80,0,0,80,0,0,640,480` | identical. `bmask = bshift = wrapbit = 0`, so `gfx_rowbase` is `y*80` and `gfx_nextrow` `add di,80`, as on VGA; 480 rows × 80 = 38,400 bytes inside one segment, so the intra-bank assertion has nothing to say |
+| `vid_depth_set` | colour: `[vid_mono]=0`, `[vid_planes]=4` | **1bpp**: `[vid_mono]=1`, `[vid_planes]=1`, `[vid_rseg]` = `A000` — the software renderer draws straight into the framebuffer, as on Hercules and CGA |
+| `vid_setmode` | `int 10h AX=0012h`, then the GC/Sequencer writes and the A000 clear | `int 10h AX=`**`0011h`**, then the A000 clear of 19,200 words and **no** GC or Sequencer write (the card has neither). 40:65h is banked into `[vid_cgamode]` exactly as the CGA arm banks it |
+| the idle **blank** (§64) | the Attribute Controller (`vid_ac_pal`) | **3D8h bit 3, from `[vid_cgamode]`** — the CGA's arm. The MCGA keeps the CGA's mode control register and its video-enable bit in every mode; it has no AC to write, and its pel mask is documented as unsupported, so the DAC cannot be the blank either |
+| desktop **ink** (the CGA's 3D9h foreground) | the AC palette (`AX=1000h`) | **offered** (§39.35.2): mode 11h's foreground is the colour-select register's DAC entry, the CGA's own 3D9h; `cp_vid_inkok` accepts `VID_MCGA` |
+| `vid_probe_avail` | VGA + CGA (mode 6), unprobed | **MCGA + CGA**, unprobed: mode 6 is a mode the MCGA BIOS sets, and B800 on an MCGA is an alias into the same 64KB, so `vid_memchk` there would write the screen. The Hercules probe still runs: a Model 30 has ISA slots |
+| `vid_dual_ok` | — | **accepts exactly as for a VGA**, since 39.35.1: an MCGA with a Hercules beside it is a two-display machine (the HERC bit answers, the CGA bit is the MCGA's unprobed mode 6). `VID_A_MCGA` is no longer a refusal; an MCGA with no second card is refused by the missing HERC bit as every lone card is |
+| `OSAPI_VIDEO` | DL = 0, DH = 4 | DL = **5**, DH = **1**; AX = 640, BX = 480 |
+| `OSAPI_WM_PREFER` kind index | 0 | clamped to 0 with EGA and VESA: 640x480 is the VGA's row |
+| `OSAPI_FSX_CAPS` | `0x01EF` | **`0x004F`** — ids 0–3 (the CGA modes) and **6 (`FSXM_VGA13`)**; never 5, 7 or 8, which need the VGA's planar hardware. DL = `VID_MCGA` |
+
+**The FSX answer names the CARD, not the desktop.** An MCGA whose user has
+switched the desktop to mode 6 is running `VID_CGA`, and `fsx_caps` and
+`fsx_mode` still answer `VID_MCGA` and the MCGA row whenever `[vid_avail]`
+holds `VID_A_MCGA`. The reason is in the packages: four of them (Skies,
+Pixelstein, Pixel, the video player) offer **C160** — a 160x100 mode made by
+reprogramming a real CGA's 6845 — when the kind is `VID_CGA`, and two (1942,
+Excitebike) scroll a CGA mode by moving the CRTC start address and relying on
+the CGA's 16KB wrap. An MCGA has neither the 6845's timing registers at those
+values nor that wrap, so a package told "CGA" there drives the wrong card.
+Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
+Both scroll an MCGA by a RAM ring and a software present now (§39.35.4 for
+Excitebike, §101.1.1 for 1942): the engine's ring arithmetic is untouched, the
+start address is never written, and what B800 shows is COPIED.
+
+**The Control Panel is the WIDE face on an MCGA** (§39.35.3). §135.2's
+predicate (`cpg_open`) admits `VID_VGA`, `VID_VESA` and `VID_MCGA`; the
+desktop is 640x480, the wide face's 616x408 fits it, and the face is drawn
+for one bit a pixel by §39.35.3's rule. An MCGA that the user has switched to
+CGA mode 6 is a `VID_CGA` desktop (640x200) and keeps the compact face.
+
+**Mode 13h is a VGA13 bracket on an MCGA, and nothing else is.** `fsx_mtab`'s
+`FSXM_VGA13` row (A000, 320x200, stride 320, linear, one page) is already the
+MCGA's mode 13h byte for byte. A package that writes the DAC (3C8h/3C9h) in
+that mode gets what it would on a VGA; one that writes 3C4h, 3CEh or 3C0h is
+writing to nothing, which is why the caps row withholds every id that needs
+them. `fsx_page` refuses as it does for every mode but Mode X and Hercules
+(§53.10).
+
+**Testing.** `make VIDEO=mcga` forces the kind (§39.9): a VGA's BIOS sets mode
+11h as a single-plane 640x480 framebuffer at A000 that the CPU reads and writes
+byte for byte like the MCGA's, so QEMU and MartyPC's VGA machines draw the
+desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
+decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
+BIOS and MCGA, booting the 720KB images - and, with an ISA Hercules
+beside it (`Video.gfxcard_2=hercules`), the two-display machine §39.35.1
+describes. The rows are §39.35.8's.
+
+**MartyPC's VGA can leave mode 11h's raster at 400 lines** after a mode 6 (or
+13h) -> 11h set, with every register saying 480: its display aperture is
+clamped to the Misc Output sync polarity at each vsync and widened again only
+on a clock change, mode 6 and 11h share the 25MHz clock, and its VGA BIOS
+writes the Sequencer before Misc Output - a vsync between the two (about a
+third of the phases, interrupts masked or not) leaves the clamp at 400. It is
+the emulator's and not the kernel's: a boot sector doing nothing but `int 10h`
+6 -> 11h reproduces it, and the stuck and the good set read register for
+register the same. A row that measures the raster after such a switch checks
+the PROGRAMMED lines (`os88marty.vga_lines`) and re-latches the emulator
+(`os88marty.vga_relatch`: Sequencer register 1 rewritten with its own value)
+rather than failing one run in six.
+
+**Out of scope**, recorded so the next reader does not re-open it: the MCGA
+as anything on `kern_small`, which keeps it in mode 6 (the owner's decision).
+A two-display arrangement is §39.35.1's, the desktop ink §39.35.2's, the
+wide Control Panel §39.35.3's.
+
+#### 39.35.2 The desktop ink on an MCGA
+
+**An MCGA's 1-bit foreground in modes 6 and 11h is DAC entry `3D9h & 0Fh`.**
+Both 2-colour modes are the CGA's 1bpp mode with the card's DAC behind it
+rather than a fixed RGBI monitor: a 1 bit selects the colour-select register's
+low nibble as an index into DAC entries 0..15, which the BIOS loads with the
+CGA's sixteen colours, and a 0 bit selects entry 0. The register is therefore
+the same 3D9h the CGA ink writes (§39.6), and the ink is the same RGBI value
+(`vid_cgaink`, 1..15, `CI`), with nothing to program in the DAC: the
+default entries ARE the ink table. (One caveat: with the mode-control
+register's B/W bit (3D8h bit 2) set the foreground is entry 7, light grey,
+whatever 3D9h says.) **Source**: this is read from 86Box's `vid_mcga.c`
+(`mcga_render_mode11` and `mcga_render_cga6` take `border & 0Fh`, or 07h with
+the B/W bit, as the foreground DAC index), a model written against IBM's
+PS/2 Model 25/30 reference, which is not in this tree. **It has not been
+checked against a real MCGA**; if a card selects another entry, the one
+place to change is `vid_ink_apply`'s 3D9h arm.
+
+**Mode 6 on an MCGA** (`VID_CGA` on an MCGA card, the §39.35 switch) already
+had the ink - it is the same register, and `cp_vid_inkok` accepted
+`VID_CGA` - and 86Box's mode-6 renderer reads the same nibble.
+
+**Which path `vid_ink_apply` takes** is decided by its existing probe (`int 10h
+AX=1200h BL=10h`, the EGA information call): an MCGA's BIOS has no such call
+so BL stays 10h and the 3D9h arm runs; a VGA - which is what `make VIDEO=mcga`
+forces on QEMU and MartyPC - answers it, and takes the attribute-palette arm
+(`AX=1000h`, entries 1..15), which is the same one a VGA in mode 6 uses. The
+VGA decodes no 3D9h, so a forced VGA proves the apply PATH and the picture
+(the palette's aliasing, the mode set re-applying the choice) but says nothing
+about a real MCGA's DAC; that is `vm/ps2-m30`'s (86Box) to show.
+
+**What changed**: `cp_vid_inkok` accepts `VID_MCGA` when it is the running and
+the pending adapter (a pending CGA - the switch to mode 6 - is Set Primary's);
+`vid_setmode`'s CGA bank re-applies the ink after an MCGA mode set instead of
+skipping it (every desktop entry, fullscreen returns included); and `drv_boot_x`
+applies the saved `CI` to a running MCGA as to a CGA. Resident cost on
+`kern_big`: none (below).
+
+**On the wide face too** (the MCGA fix round, K2). §39.35.3 made the wide
+face what opens on an MCGA, and the Ink button lived only on the compact
+page, so the ink was reachable only through a round trip via mode 6. The wide
+Display page now has it where the compact page puts it: **when the adapter
+chosen is the one running and it takes an ink, Apply and Test... - both dead
+then, there being nothing to switch to - are ONE button, `Ink: <colour>`**,
+spanning their two rects (132 px, the captions' longest is ten cells). The
+predicate's kind half and the press are CTRL.DRV's, shared through the gate
+rather than copied: `CPG_INK` = 23 (AL = 0 the caption, 1 step first; CF = 1
+the running kind takes no ink; SI = the caption, staged in `cp_sbuf`) runs
+`cp_vid_inkal` - the half of `cp_vid_inkok` after its `[cp_vsel]` compare,
+split out at no cost - and `cp_vid_inkstep`, the compact button's own press
+(next ink, `vid_ink_apply`, owed to `SYSTEM.CFG`), which that button now
+calls too. The face's half is `cpv_inkok` (`CPV_ASEL` is the running kind)
+and `cpk_btns`, the kit's button for a label already staged. Since the wide
+face opens on VGA, VESA and MCGA only and VGA and VESA take no ink, the
+button appears on an MCGA; a VGA or VESA page is drawn as before.
+`tests/cpwmcga.py` presses it.
+
+**Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): a private `VIDEO=mcga` tree
+on QEMU's VGA - the ink button is on the Display page, a press steps
+`[vid_cgaink]` (15 to 10) and the screendump follows (the desktop's lit pixels
+turn green). It proves the path on a VGA and nothing about a real MCGA's DAC.
+**Cost**: resident `kern_big` 0 bytes (every section of `kernsize`'s line is
+byte-identical to the commit before: the CGA bank's MCGA test moved below the
+ink apply, `cp_vid_inkok` is CTRL.DRV's, the boot apply is `.boot3`'s);
+`CTRL.DRV` 18,592 -> 18,601 with 120.15's. `kern_small` is untouched (every
+change is `GFX_VGA`/`KERN_BIG`).
+
+#### 39.35.4 Excitebike on an MCGA (F3, `apps/excitebike/`)
+
+Excitebike refused an MCGA (`VGA, CGA OR HERC ONLY`: `xb_frontpick` knew three
+kinds and a kind-5 display matched none). It plays now, and this is the design
+and the reasons it is not mode 13h.
+
+**Mode and kind.** `xb_frontpick` accepts `DL = VID_MCGA` when
+`FSXM_CGA320` is in the mask (§53.4's MCGA row has it: id 2), and the bracket
+sets `FSXM_CGA320` - BIOS mode 4, 320x200x4, two banks 2000h apart at B800 -
+with `[xb_mcga]` = 1 beside `[xb_cga]` = 1. Every CGA path that is not a card
+address (the dictionary, the boxes, the poses, the footprints, the frame, the
+menus' text and the colour-select palette at 3D9h) runs unchanged, so a real
+CGA, a Hercules and a VGA are byte-for-byte the code they were.
+
+**Why not 13h.** Counted, not guessed. Mode 13h would be 64,000 bytes a
+screen. The scroll engine's world is 2 bits a pixel (`EXBC.GFX`, four colours),
+so 13h could only show those four colours at four times the bytes; the 16-colour
+art (`EXBV.GFX`) is planar for the 0Dh engine, and drawing it needs a new 8bpp
+world, box composer and pose blitter (cga.inc is 1,570 lines of 2bpp
+structure). Priced at the CGA's measured ~60 clocks a VRAM word (cga.inc's
+header) a whole-window write is 31,200 words in 13h (~1.9M clocks, 230 ms at a
+Model 30's 8 MHz) against 8,000 words in mode 4 (~0.5M clocks, 60 ms). Mode 4
+is the MCGA's own, native mode and the caps row offers it (§39.35, "falls to a
+plain CGA mode"); a 13h engine is a separate project, recorded here rather
+than half-built.
+
+**What an MCGA cannot do, and the replacement.** The CGA engine scrolls by
+moving the 6845 start address over a 16KB ring that wraps in hardware. An MCGA
+keeps neither (B800 is an alias into one 64KB; §39.35). So on `[xb_mcga]`:
+
+* the engine's ring is a **RAM claim of 16KB** (`xm_rseg`), and `[xc_vseg]`
+  points at it: every entering column, HUD cell and box the engine writes
+  lands there, with the ring arithmetic it always had;
+* the 6845 start address is never written (`xc_t2`, `xc_menu`): the screen
+  always shows B800 offset 0;
+* the window is the contiguous 8,000 bytes of each bank starting at ring
+  offset `2S mod 8192` (rows are 80 bytes and a column is 2, so a 100-row
+  window is linear in the ring), so **presenting** a scrolled frame is two
+  wrapped word copies - `xm_span`, in chunks of 256 words with the sub-tick
+  clock sampled between (a copy is longer than a sub-tick);
+* a frame that did not scroll presents only its boxes (`xm_boxes`: each box
+  rectangle, line by line, from the ring to the screen column `ux0 - S`) and
+  the HUD's four rows; the old footprints are still erased by the boxes that
+  cover them, so no erased state is shown and nothing is written twice;
+* the retrace wait is the CGA's (3DAh bit 3, which an MCGA keeps).
+
+The sim is time-based (`XB_STEPS_MAX`), so a slow present slows the picture,
+not the rules. Memory: +16KB heap claim on this machine alone, refused as
+`NOT ENOUGH MEMORY` like the other claims. kern_mega: an MCGA is an 8086 and
+never runs it; the arm writes no variable through CS and loads the ring through
+its claim selector like `xc_dseg`, so it would assemble and run there too.
+
+**Not verified here** (§47): a real MCGA's 3D9h colour-select register in mode
+4 (IBM documents it; no MCGA is in any emulator here) and its frame rate on a
+Model 25/30. QEMU's VGA runs the identical byte paths when the desktop is
+forced (`make VIDEO=mcga`, which makes `OSAPI_FSX_CAPS` answer `VID_MCGA`);
+`vm/ps2-m30` is the real machine and is unrun for this. The row is
+`excitebikemcga` (soak).
+
+#### 39.35.6 The Video player on an MCGA: content its card can show (`apps/video/`)
+
+**The refusal this section removes.** `VIDEO.O88` asked `OSAPI_FSX_CAPS` for
+the mode a file's layout names and, failing that, for a copy through a RAM
+shadow (98.3.2) onto a one-bit screen; a 256-colour or a CGA-colour file had
+no such screen, so on an MCGA (DL = `VID_MCGA`, mask 004Fh) it said *"256
+colours: a VGA, full screen"* and *"CGA colour: needs a CGA or VGA"* about
+pictures the card can draw: mode 13h is an MCGA's own mode, linear at A000h,
+one page, with a working DAC. What the card has not got is the VGA's
+Sequencer, Graphics Controller and CRTC timing, and that - not the colours -
+is what stays refused.
+
+**The rule is an OUTPUT mapping, and the decoder is not touched.** A file's
+records are decoded into the shadow in the FILE's layout as for any other
+screen (98.3.2); only the copy differs: `vp_mblit` re-lays the dirty band
+into mode 13h's linear 320 x 200, and the play's target layout (`[vp_tlay]`)
+is LIN320 with `[vp_mcga]` set. `vp_canp1` takes the arm when `DL` is
+`VID_MCGA`, `FSXM_VGA13` is in the mask and the file's format is one of:
+
+| file | on the MCGA | rows | costs per band |
+|---|---|---|---|
+| **C160** (160 x 100, 16 colours) | mode 13h, each source pixel **2 x 2** (a canvas byte is two pixels: 4 x 2 of 13h's) | 100 -> 200, exact | 8 stores a source byte |
+| **MODEX** (320 x 240, 256 colours) | mode 13h, the four plane images interleaved; rows **decimated 6:5** (every sixth dropped) | 240 -> 200 | 2 word stores a 4-pixel group, in two passes |
+| **MODEX at 320 x 200** (`vp_mx200`, 98.1.3.1.1) | mode 13h, the planes interleaved, **1:1** (13h's own 5:6 pixels) | 200 | the same |
+
+The palette is the format's own: C160's sixteen are `vp_std16` in DAC entries
+0-15 (`vp_mdac`), MODEX's 256 are `vp_dac`'s, which a VGA13 file already
+loaded through 3C8h/3C9h. **Why decimate and not crop** (MODEX 240 rows): a
+Mode X pixel is square and 13h's are 5:6 on a 4:3 tube, so five rows of six
+are the picture's own shape - cropping 40 rows keeps the sharpness and
+throws away a sixth of every frame, the caption and the sky first, and a
+cropped clip is not the clip. Both cost the same stores. Every plane
+byte is a pixel, so decimating drops whole rows and never mixes colours (a
+256-colour index cannot be averaged).
+
+**Not played, and the fact**, each with its own line on the card:
+- **VGA4 (16 colours on 12h's bit-planes, any screen of its own)**: the
+  shadow holds four BIT planes and 13h wants a pixel a byte; the re-lay is
+  four table lookups and shifts a source byte - about 400 cycles a byte, so
+  one 640 x 480 frame is ~15M cycles, a second on an 8 MHz 8086, where the
+  copy to a one-bit desktop is a `rep movsw`. *"16 colours in planes: not an
+  MCGA"* - the planes are the VGA's, not the player's choice. (Decimating
+  to 13h's 320 x 200 does not rescue it: the cost is per SOURCE byte.)
+- **Flipped or page-ahead files** (`vp_flip`): their records are written
+  against two pages, and an MCGA has one. *"Needs two pages: not an MCGA"*.
+- **A row scale** (`vp_rs`, 98.2.4): it is the VGA CRTC's Maximum Scan Line
+  and the MCGA's CRTC is not that register set. *"Row doubling: needs a VGA"*.
+- **RESIDENT and LIVE** Mode X files, whose planar canvas is bound at load
+  against the VGA's plane layout. *"256 colours: not as a resident file"*.
+
+**The mode is set, then made the copy's.** `fsx_mode` sets 13h through the BIOS
+and the screen is not cleared (the desktop's planes are still in VRAM), so
+`vp_mdac` blacks all 64,000 bytes first, and loads C160's sixteen
+(`vp_std16`) into the DAC. `vp_cgaset`'s C160 retime (the VGA's Maximum Scan
+Line of 3 and the text hack's cursor and blink) and `vp_scrset`'s Mode X
+retime are skipped on this arm: they are the VGA's registers, and run on the
+first look at it they quartered the picture's height.
+
+**The full screen's text** (98.3.13: *Paused*, the seek time) is drawn by
+`vosd.inc` into the glyph renderer of the mode, and the box saves and puts back
+picture in the screen's own layout. Through this copy the screen is no longer
+the file's layout, so there is no renderer, and `vo_setup` leaves the text
+off on this arm: Space, the arrow keys and Esc work as everywhere, and the
+**card's line** names what a play is - *"CGA colour: via 256 colours"* for
+C160, *"Mode X: via 320 x 200"* for Mode X (`vp_s_mcc16`, `vp_s_mcmx`).
+This is a gap against every other screen and is a recorded one.
+
+**What a frame costs** (counted from the instruction timings, not timed;
+8088 clocks, and an MCGA is an 8 MHz 8086 whose 16-bit bus spends no extra
+four clocks on a word, so wall time there is about 0.6 of the 4.77 MHz
+figure): **C160** is `vp_mrowc`, ~190 clocks a source byte (two nibble
+lookups, four word stores - two output rows of four pixels - and the loop),
+so a full 160 x 100 frame of 8,000 bytes is **1.5M clocks: 0.32 s on a
+5150, ~0.2 s on a Model 30**; the CGA shadow's copy it replaces (`movsb`,
+`inc di`, 37 clocks a byte) is five times cheaper per byte, because it stores
+one byte where this stores eight pixels. **Mode X** is `vp_mrowx`, a plane at
+a time, `movsb` and `add di,3` (22 clocks a pixel, ~31 with the loop), so a
+full 320 x 200 frame is **1.95M clocks: 0.41 s, ~0.25 s on a Model 30**. A
+256-entry table that gave C160 a byte for a lookup would save ~40 clocks a
+byte for 1 KB of package, and 2 x 1 pixels with the rows doubled by the CRTC
+is not available (the MCGA's CRTC is not the VGA's, and the BIOS's mode 13h
+is the one thing to rely on), so neither is taken. Neither is a rate: the
+copy is a *band* of the rows a frame wrote (`[vp_dy0, vp_dy1)`) and the play
+keeps its time while it is behind (98.3.2: the copy waits, at most eight
+calls in a row), so a clip of small changes plays at its rate and one of
+whole-frame changes shows every third or fourth frame - **the frame rate does
+not hold for a clip made to the CGA's budget when most of the picture changes,
+and holds when a frame changes a fifth of its rows or less** (a Model 30's
+0.2 s a full frame is 5 frames a second; a fifth of it is 25).
+
+**Memory.** C160 shares the 64 KB shadow it always had. MODEX's is the four
+planes' image plus 64 KB - **121 KB** (`VP_MXSHD`), claimed from the heap as
+a Live VGA4 stream's is, so it asks for what an MCGA machine (up to 640 KB)
+has and a refusal is the player's ordinary *"Not enough memory to play it"*.
+No kernel byte moves: the arm is the package's, and the card is told by
+`OSAPI_FSX_CAPS` alone.
+
+**The copy is the cold part's (120.23.1, 2026-12-05).** `vp_mblit`,
+`vp_mrowx`, `vp_mrowc`, `vp_morg`'s and `vp_mdac`'s bodies, the mode choice
+(`vp_mcch`) and the card's line (`vp_mcnote`: `vp_s_mcc16`, `vp_s_mcmx` and the
+three refusals are now `vc_s_*` in the part, copied to `vp_mbuf`) live in
+`apps/video/vcold.asm`; the image holds a stub for each. The behaviour is the
+same, pixel for pixel (`videomcga`).
+
+**kern_mega.** The arm is the SHIPPED build's alone (`VP_MCGA`, off under
+`PKG_MEGA`): the kern_mega arm of `VIDEO.O88` is 64,871 bytes of its
+`APP_MAX_SIZE`'s 65,024 and has no room for these 780, so on kern_mega an MCGA
+(a PS/2 Model 25 or 30 with a 286) keeps what it refused, with the messages
+it had. The kern_mega arm is byte-for-byte the layout it was. This is a gap
+for the owner to decide (which of the arm's bytes go) and not a design.
+
+**Testing.** `make VIDEO=mcga` forces the kind, so `FSX_CAPS` answers 004Fh and
+DL = 5 on QEMU's VGA, whose BIOS then runs mode 13h as an MCGA's;
+`build/mcgavid.img` (a rule of that tree: the system disk plus
+`\\AUTOSTRT\\VMCGA.LNK`, a link to `V.V88` on B:) boots straight into the
+player, and `soak -k videomcga` (`tests/videomcga.py`) makes a clip of each
+format, plays it and reads the glass: the card's choice, frame 0 and a played
+frame against the rule's picture pixel for pixel, the desktop back after Esc,
+and VGA4's refusal. Broken on purpose (the plane interleave undone) the Mode X
+rows FAIL; (C160's nibbles swapped) the played frame FAILS.
+
+#### 39.35.7 Packages: colour is depth, and an MCGA is not a VGA
+
+The audit of "colour keyed on the KIND" (plan defect D8) and of the names
+(R24). **Colour is `DH >= 4` from `OSAPI_VIDEO` / `OSAPI_WM_DISPLAY`, never a
+compare of `DL`** (§120.5): a kind test sends a packed VESA desktop (DL = 4,
+DH = 8 or 16) and an EGA down the mono path. Fixed:
+
+- **Cyclone** `cy_pal` (window arm: movers were all white on VESA); **Missile
+  Command** `mc_depth` (now takes DH; `mc_mono` and the coarse explosion);
+  **Tank** `tk_vidk` now holds DH (the attract logo's ink pair); **REDLINE**
+  scan-fill, fractal and the progress fill (`[rl_video+1]`); **XmasTree**'s
+  direct selection ring (`xt_bpp <= 4` dropped: the kernel's clipped
+  `gfx_frame` is a primitive on every depth, the ring's pair is picked by
+  `xt_bpp == 1`); **PiXEL** `px_artload` skips a `VID_MCGA` display as it does
+  Hercules and CGA (its part is colour art).
+- A bracket's `OSAPI_FSX_CAPS` answers DL = `VID_VGA` on a VESA display
+  (§120.5), so a package that asks the CAPS kind (Cyclone's full-screen arm,
+  Tracker) is right already and was left alone.
+- **Names**: REDLINE's inspector names VESA and MCGA (`ri_vidname`, the
+  "Video" row, the BIOS-modes line), runs the DCC query on an MCGA, labels
+  C000h a video BIOS on VESA and MCGA, and reports an MCGA's A000h as 64KB;
+  BoraType's display line and Lemmings' adapter label say "MCGA" and "VESA"
+  (`OS88_VID_VESA` joins `os88.h`). Lemmings' mouse map in the bracket scales
+  by the desktop's size, x*10/(w/32) and y*25/(h/8) (identical to x/2, y*5/12
+at 640x480; an 800x600 desktop gives x*2/5, y/3 - the first version's
+x*5/(w/64) ran 4% fast there, seen on the glass).
+
+
+
+#### 39.35.5 ARCADE on an MCGA (F3, refusal R21)
+
+"Needs a VGA" is true of ARCADE's PLANAR renderer (mode 12h, four planes
+through the Sequencer's map mask), and of nothing else in it. An MCGA runs
+every one of the games, each on the cheapest surface that is correct, and
+NOTHING on that path writes 3C4h, 3CEh or 3C0h. The surface is chosen from
+`OSAPI_FSX_CAPS`' answer (DL = `VID_MCGA`, mask 0x004F), never from a guess:
+
+| game | on a VGA (unchanged) | on an MCGA |
+|---|---|---|
+| Pac-Man | `FSXM_VGA12`, 448 x 432 | **`FSXM_VGA13`**: 224 x 200 chunky at column 48; the portrait's 288 rows into 200 (a source row is kept when it begins a new output row, 25 of every 36), the 16 colours straight into DAC registers 0-15 |
+| Q\*bert | `FSXM_VGA12`, 480 x 480 | **`FSXM_VGA13`**: 240 x 200 at column 40; 256 rows into 200 (25 of 32), the board's 16 colours into DAC 0-15 |
+| the Space Invaders boards | `FSXM_VGA12` + cellophane; Hercules; CGA640 | **a same-mode bracket on mode 11h**: no `OSAPI_FSX_MODE`, A000:0000 as a 640 x 480 1bpp linear plane (stride 80), the VGA's own 448 x 432 geometry in plane 0 without its colour overlay (the card has one plane and 2 colours). CGA640 stays the answer when the user has switched the desktop to mode 6 (`OSAPI_VIDEO` DL = `VID_CGA`) |
+
+**Why 13h and not 640 x 480 mono for the two portrait games.** Both are weighed,
+and the colour surface wins on what the games ARE. Q\*bert's play is cube
+colours changing and Pac-Man's four ghosts are told apart by colour; 1bpp
+would need a dither of 16 palette entries that collapses cubes of like
+luminance. Mode 13h's 200 rows are fewer than either screen, so the picture is
+SQUASHED vertically (0.69 and 0.78) rather than cropped: nothing the player
+must see goes off the glass and there is no scroll to follow. A 320 x 200
+mode is shown on a 4:3 monitor with pixels 1.2 times as tall as wide, which
+already stretches a row to 1.2, so the squash lands within 17% of the
+cabinet's proportions for Pac-Man (0.69 x 1.2 = 0.83) and within 7% for
+Q\*bert (0.78 x 1.2 = 0.94). The cost is that a one-pixel line of a tile can
+be one of the dropped rows; a pellet (two rows) never loses both.
+
+**The surface is `FSXM_VGA13`'s, as §39.35 already says it is**: A000, 320 x
+200, stride 320, linear, ONE page, a working DAC. There is no page flip, so
+each frame composes the changed boxes in RAM (ARCADE-SPEC 7.7, 10.4) and
+writes only the 8-pixel groups whose four plane bytes differ from a SHADOW of
+the glass kept in the same layout (a word pair a group), after the board's
+own frame clock. `OSAPI_FSX_WAIT`/`FSXW_VSYNC` is not used: the games run
+on the PC's clock (ARCADE-SPEC 5) and a retrace wait on a machine that is
+already late is a frame lost. The pause box, drawn in 1bpp bytes, is
+expanded to chunky pixels on this surface.
+
+**A same-mode bracket and the segment**: ARCADE asks `OSAPI_SEG` `SEG_WIN`
+for physical paragraph A000 before the bracket (so it is a selector on
+`kern_mega` and the paragraph itself everywhere else) and builds the
+`FSI_*` block itself; mode 11h has no `FSXM_*` id. The bracket is the
+desktop's own mode, so the leave is the desktop's repaint and no mode set.
+
+**The launcher's refusal is the fact**: `NEEDS VGA` is shown only when the
+display can set neither `FSXM_VGA12` nor `FSXM_VGA13` - a plain CGA, an EGA, a
+Hercules - and says `VGA OR MCGA`. `kern_small` runs a VGA or an MCGA as a
+CGA (§39.27, §39.35) and answers neither mode, so it keeps the refusal there.
+
+**Out of scope**, recorded so the next reader does not re-open it: the
+desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
+every MCGA); and the MCGA as anything on `kern_small`, which keeps it in mode
+6. (`VID_MCGA` in a two-display arrangement was on this list until §39.35.1:
+it was a software refusal, not a hardware one.)
+
+#### 39.35.1 An MCGA with a Hercules beside it - the extended desktop
+
+**The refusal was ours.** A PS/2 Model 25 has no slots, but a Model 30 is an
+ISA machine, the Hercules probe already runs on an MCGA (§39.35's table), and
+the two halves are both 1bpp: mode 11h is a linear 640x480 framebuffer at
+A000 (stride 80, one bank) and the Hercules a 720x348 four-bank one at B000.
+That is the Hercules+CGA shape (§39.19) with a taller colour half, drawn by
+the same parameterised 1bpp renderer from each display's `vid_ctx` (§39.12),
+so no drawing code moves.
+
+**The predicate.** `vid_dual_ok` loses its MCGA refusal and nothing replaces
+it: `[vid_avail]` on an MCGA machine is `MCGA | CGA` (the CGA bit unprobed -
+mode 6 is a mode the MCGA BIOS sets) plus `HERC` when the probe finds the card,
+which is the VGA+Hercules answer. A lone MCGA still has no HERC bit.
+
+**Which kind is "the other one".** `vid_disp_other`'s mono arm names the
+machine's colour card, and the order is VGA, then **MCGA**, then CGA: an MCGA
+wears the CGA bit as the VGA does, so with a Hercules primary the second
+display is the MCGA in **mode 11h (640x480)** and not its mode 6. The three
+arrangements this admits (the secondary of a Hercules is always the
+mode-11h MCGA, whichever way the primary got there):
+
+| primary | secondary | what drives it |
+|---|---|---|
+| `VID_MCGA` (11h) | `VID_HERC` | the mono arm names the Hercules; `vid_setmode` programmes it by hand as on a VGA machine |
+| `VID_HERC` | `VID_MCGA` | `vid_setmode`'s colour arm: `vid_cga_equip` first (§39.19.4), then `int 10h AX=0011h`, then the shadow of 3D8h is banked |
+| `VID_CGA` (the MCGA switched to mode 6) | `VID_HERC` | **exactly the Hercules+CGA pair** - offered, not refused: `[vid_avail]` is the same three bits |
+
+**Darking.** `vid_blank`'s test is "exactly one of the two kinds is the mono
+card", which MCGA/Hercules satisfies and MCGA/CGA (one card, two modes)
+does not, so a switch between an MCGA's two modes never darks the card it is
+about to programme. `vid_blank_kind` darks an MCGA through 3D8h from the
+banked `[vid_cgamode]` - the CGA arm, §39.35's table - and `ext_seqblank`
+(the VGA's Sequencer screen-off) is rightly not reached, an MCGA having no
+Sequencer.
+
+**Two sites that asked "is there a VGA in this machine" were one kind short**
+and now ask for a VGA **or an MCGA**, because on both the BIOS's `int 10h`
+drives the colour card, not the Hercules: `vid_text`'s mono arm (a Hercules
+primary programs its own 6845 by hand rather than asking a ROM whose mode 7 is
+the other card), and `vid_reboot`, which gives the colour card its text mode 3
+after the mono card's. Without them an MCGA machine left in mode 11h at a
+restart.
+
+**B800 aliasing does not reach `vid_memchk`.** The probe never tests B800 on a
+machine with the CGA bit already set, and an MCGA sets it unprobed, so the
+alias into the 64KB under mode 11h (§39.35) is never written. The pair's two
+apertures are A000 and B000, which do not meet.
+
+**`OSAPI_FSX_*` and the page API are per display and need no new rule.**
+`fsx_kcard` answers an MCGA's row for a `VID_CGA` display on an MCGA machine;
+`fsx_page`'s Hercules arm refuses the second page whenever `vid_dual_ok`
+holds, which is now true here and right: the dual-card page 0 must not decode
+B8000h, where the MCGA's own alias lives.
+
+**The Control Panel** needs no arm: the adapter rows are `vid_avail_test` over
+the kinds (Hercules, CGA, MCGA - three rows, the most any machine has) and the
+Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts - on the
+wide face, which an MCGA primary opens (§39.35.3), and on the compact one a
+Hercules or CGA primary opens. Hibernate's `HBP_VID` still names the primary only; the
+arrangement is kernel data in the image and the resume re-applies it.
+
+**`kern_mega`.** Nothing in the pair is a kern_big-only construct: `vid_ctx`,
+`EXTD.DRV` and the one-line predicate are assembled on kern_mega and the
+selectors only change how a framebuffer is addressed, which the 1bpp renderer
+already does for a VGA+Hercules pair there.
+
+**THE MODEL 30's OWN BIOS POSTS ON THE HERCULES, AND ITS DCC SAYS SO.**
+Seen on 86Box's IBM PS/2 Model 30 with an ISA Hercules (`vm/ps2-m30` with
+`Video.gfxcard_2=hercules`, the machine token `ps2_m30_herc`): the BIOS
+finds the mono card, POSTs in mode 7 on it, leaves `40:10` saying mono
+(`0x71`), and answers `int 10h AX=1A00h` with **BL = 01h (an MDA-class
+active display), BH = 0Ch (the MCGA, alternate)**. `vid_detect` classified BL
+alone, `01h - 0Ah` wrapped high, and the machine came up `VID_VGA`: mode 12h,
+which an MCGA does not have, was refused, and the card stayed in text with
+the desktop drawn into A000 behind it - neither monitor showed anything
+(QA's D-herc). A later re-detection in `vid_init` then said MCGA, which is why
+the state read `[vid_kind]` = 5 while the glass was black: the mode set had
+already been skipped under the splash. The fix is three instructions in
+`vid_detect` (`.boot2`, zero resident bytes): **when BL is 01h, BH is
+classified instead.** A VGA beside a mono card answers BH = 08h and was
+already `VID_VGA` by the wrap, so it is unchanged; the colour card is the
+primary on both, as SPEC.md 39.19.4 describes for VGA+Hercules, and
+`vid_cga_equip` turns `40:10` to colour before the 11h mode set as before.
+Detected by the ROM, not assumed: gdb on the stub caught the call (`INT10
+1a00 -> bx=0c01`), and the mode set that followed was `AX=0012h`.
+
+What was then driven on that machine (shots in the fix round's record): the
+desktop on the MCGA with the Hercules dark; the wide Display page listing
+MCGA, Hercules and CGA with the Single/Right/Below radios; Right and Below
+from the MCGA primary; the arrow and a Disk window across the seam; a
+same-mode fullscreen bracket (Gorillas) on each display and a mode-setting
+one (isoTron, mode 4) on the MCGA, the Hercules darked through it and back;
+the Hercules primary with the MCGA in mode 11h beside it, and a bracket on
+the MCGA there; the MCGA in mode 6 with the Hercules; Single again; the idle
+blank (both tubes black, a mouse packet wakes the MCGA); Restart (the MCGA
+in text mode 3, then the desktop back, extended as saved); Shut Down (the
+"turn off" screen on the MCGA - and the Hercules darked since SPEC.md
+39.20.1's colour-primary paragraph, where it used to keep the desktop).
+
+**Testing.** Two instruments. `make VIDEO=mcga` (§39.35 *Testing*) on
+MartyPC's `os8088_xt_vga_herc` - a VGA whose mode 11h is the MCGA's byte for
+byte, with a real Hercules beside it - exercises the kernel-side arrangement:
+kinds, records, geometry, the two framebuffers. That is the row `mcgaext`.
+The MCGA BIOS, its DCC answer and the glass of both monitors are
+**`box-mcgaext`**: `tests/mcgaext.py --machine ps2_m30_herc --detect` on
+86Box's Model 30 with the Hercules, the SHIPPED kern_big off the 720KB
+disks, asserting from the rendered frames that the desktop is on the
+MCGA's glass and the Hercules dark after the boot, the arrangements above,
+the pointer drawn on the Hercules past the seam, Below, and Single again.
+Green with the fix; **red with it taken out** (`0. the desktop is ON THE
+MCGA's glass` fails - the MCGA's raster is a 640x400 text one).
+
+### 39.35.3 The wide Control Panel on an MCGA
+
+The owner's completeness pass (docs/plans/VIDEO-COMPLETE-PLAN.md, S5 / R19)
+removed the refusal that gave an MCGA the compact face: nothing in an MCGA
+makes the wide face impossible. The window is 616x408 on a 640x480 desktop
+and the kit draws through the 1bpp renderer like every other window; what a
+colour face assumes is that a 16-colour pen is a colour, and on one bit it is
+one of three things (§39.4: black, the 50% dither, white).
+
+**What changed, and the three bytes of how.**
+
+| piece | where | change |
+|---|---|---|
+| the predicate | `cpg_open`, `kernel/ctrl.inc` | `VID_MCGA` (5) joins 0 and 4: `[vid_kind]` - 1 below 3 refuses (Hercules, CGA, EGA), one `dec`/`cmp`/`jb` for the old `test`. **+2 resident bytes** (the `cpg_open` span, 0x4B to 0x4D) on kern_big, kern_emu and kern_mega (kern_small never assembles it) |
+| the Display page's adapter list | `cpv_aord`/`cpv_ptab`/`cpv_pdep`/`cpv_anam`, `kernel/cpw_vid.inc` | an MCGA row, 640x480 and one bit: an MCGA machine lists **MCGA, CGA (mode 6), and a Hercules when one is present** - exactly `[vid_avail]` (§39.35's `vid_probe_avail`). The row is the one commit 33356f6 removed, 14 bytes net of the string sharing below |
+| a run's paper | `cpw_run`, `kernel/cpwkit.inc` | **on a 1bpp display a black-ink run's paper is white** (15 bytes; `[vid_mono]` is 1) |
+
+**Why the paper.** `font_run` reduces its background exactly as it reduces
+its ink (`font.inc`, `gfx_inktab`: only pure white lights a pixel), so the
+kit's black words on a LIGHT GREY band - a group box's title, a tab or filter
+strip, a column heading, a status badge - were black on black: invisible, on
+the Drivers page the tab labels, the table's Status cells and the status
+line, on every page the group titles. A dithered paper is not a thing a run
+can draw (§39.4 spends the dither on shapes and on a disabled glyph only), so
+the run takes the nearest legible answer: white paper, black words. The
+bands keep their dither where the kit lays them as FILLS - a title band is the
+dithered rows above and below a white text row, a badge a dithered rim round
+white words - so a group's heading still reads as a heading, and nothing
+else changed. The caller's AX is returned as it went in (`cpw_runp` pads with
+the paper it passed, not the one the run drew).
+
+**Everything else is as the renderer gives it, and was looked at**
+(docs/plans/VIDEO-COMPLETE-PLAN.md S5's screenshots, every page of the wide
+face on a `make VIDEO=mcga` kernel): the selection is white on a black bar
+(blue maps to black - the selected row and tab never rely on a colour
+distinction); a disabled button or check box is the §47 checkerboard (the
+Display page's Apply and Test... greyed); the 16x16 and 32x32 icons are 4bpp
+bitmaps whose colours the 1bpp blit reduces per pixel, which the line-art
+sheets survive; the Theme page's colour swatches and the Wallpaper page's
+thumbnails are the reductions of colours and are illustrative only on 1bpp.
+No second set of art, and no resident or module bytes for one.
+
+**Module cost** (CPWIDE.DRV image, uncompressed): kern_big 31,688 to 31,702
+bytes, kern_mega 31,718 to 31,732, against `MOD_MAX_KB` = 31,744 (the
+ceiling is not raised): +2 resident in `ctrl.inc`. Three strings the image
+held twice now have one copy - `'All'`, `'Settings...'`, and `'MCGA'` shares the
+`'CGA'` after its `'M'` - which paid for the row and the remap.
+
+**Not changed, and a note.** The Display page's Test... on an MCGA reverts to
+a VGA when the revert switch itself is refused (`cpv_revert`'s last resort);
+an MCGA has none, so that leaves the machine where it is, which is the safe
+answer. Rows that open the Control Panel on a `VIDEO=mcga` kernel now open the
+WIDE face (`cpwmcga` is the row for it); one that clicks the compact panel's
+coordinates there pins the compact face as `tests/cpface.py` does for VGA.
+
+- **QA's second pass (fix-mcga-p).** *BoraType*: the rich Sound and Display
+  page draws a SELECTED radio's button solid black on a 1bpp display
+  (`GK_B_FOCUS`), and its label went down in ink 0 - black on black - for
+  Windowed / Full screen and the Roast options. `tf_stext` draws the label white
+  there (`tf_mono && selected`), black otherwise, so the colour face is
+  byte-identical. Only the 640x480 mono layout (an MCGA) has these radios; a
+  Hercules or CGA window gets the compact page and none. Rows `boratypemenus`
+  (host: the ink the face asked for, with a mutation) and `boratypemcga`
+  (MartyPC: the label's lit pixels on the glass). *Missile Command*: the Mode X
+  item's "why not" caption (`Mode X (Vga)`, §48.13) is `MENU_DIS`-prefixed now,
+  so the kernel greys it (checkerboard on 1bpp) and never selects it, as §47
+  and PiXEL's `Screen:` items do. *Apple II* hi-res and *Chart* were reported
+  black / empty and are neither: HGR on a mixed-mode page is black until
+  something is plotted and its four text rows are the (empty) text page, and
+  Chart draws nothing until a file is open; both read the same on plain VGA,
+  Hercules and CGA (`HCOLOR=3: HPLOT 0,0 TO 279,150` draws on all of them).
+  The only package that scrolled by the 6845 start address on an MCGA-reachable
+  path other than Excitebike was 1942 (§101.1.1); Frotz's scrollback reader
+  tests `VID_CGA` and is not offered on an MCGA.
+
+#### 39.35.8 The MCGA rows
+
+`VID_MCGA` shipped with no row anywhere (docs/plans/VIDEO-COMPLETE-PLAN.md D1).
+Soak rows now stand behind it, each registered with the red arm it was
+seen to go red on (docs/WRITING-TESTS.md 1), and `t_buildmatrix` keeps the knob
+assembling:
+
+| row | machine | what it holds |
+|---|---|---|
+| `mcga` (`tests/mcga.py`) | MartyPC `os8088_xt_vga`, a private `VIDEO=mcga` tree | `[vid_kind]` 5, `[vid_mono]` 1, `[vid_planes]` 1, 640x480; `osapi_video`'s body answers AX 640, BX 480, DL 5, DH 1; the card's rendering equals the 38,400 bytes at A000:0000 bit for bit; a Disk window's frame and a dropped menu draw and the menu leaves no ghost; the Display page's Set Primary to the CGA row is mode 6 (640x200) and back to MCGA redraws the desktop |
+| `mcgahiber` (`tests/mcgahiber.py`) | MartyPC `os8088_xt_vga_hdd`, the same tree's kernel and HIBER.DRV on a VHD | Hibernate... and the wake on the mode 11h desktop: `[hb_resumes]` 1, the About box back, kind 5 / 640x480 / mono, the framebuffer equal to the one before to within the pointer's footprint, the glass equal to it |
+| `box-mcga` (`tests/box86port.txt`: `tests/mcga.py --detect` on 86Box's `ps2_m30`) | `vm/ps2-m30`, the SHIPPED kern_big on the Model 30's own MCGA BIOS | `[vid_kind]` 5 out of `vid_detect`'s DCC query (BL 0Ah..0Ch), not a forced knob, then the same desktop checks, and `vid_blank_kind` / `vid_unblank_kind` taking the tube dark and lit through 3D8h bit 3 |
+| `1942mcga` (`tests/n1942_mcga.py`) | QEMU, a private `VIDEO=mcga` tree | 1942's MCGA arm (§101.1.1): the bracket in BIOS mode 4 with `[n_mcga]` 1 and a ring claim; with the loop paused between frames, in a frame that scrolled and one that did not, the card's two banks are the ring's window at `[n_cgastart]` byte for byte AND the composed canvas row for row; the ring offset took several values; CRTC R12/R13 read 0; Esc restores mode 11h and frees the ring |
+
+| `mcgaext` (`tests/mcgaext.py`) | MartyPC `os8088_xt_vga_herc`, a private `VIDEO=mcga` tree | §39.35.1's three arrangements from guest memory and both framebuffers lit |
+| `box-mcgaext` (`tests/box86port.txt`: `tests/mcgaext.py --detect` on 86Box's `ps2_m30_herc`) | `vm/ps2-m30` with an ISA Hercules, the SHIPPED kern_big | the BIOS's mono-active DCC classified to `VID_MCGA` and the desktop ON THE MCGA's GLASS with the Hercules dark, Right, the arrow drawn on the Hercules past the seam, Below, the Hercules primary, mode 6 with the Hercules, Single again (§39.35.1) |
+| `cpwmcga` (`tests/cpwmcga.py`) | QEMU, a private `VIDEO=mcga` tree | the wide face on an MCGA (§39.35.3) and its Ink button (§39.35.2) |
+| `video-mcga` (`tests/unit/t_buildmatrix.py`) | the host | `make VIDEO=mcga` still assembles |
+
+What none of them can say is whether a real IBM MCGA's analogue stage shows
+mode 11h as 86Box's does; no real Model 25 or 30 has run this (docs/plans/
+VIDEO-COMPLETE-PLAN.md, unknown 5).
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
@@ -86316,6 +87367,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
 | 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
+| 17 | `EXT_MENU` — `ext_e_menu`: CF = 1 in, a popup's rect shifted onto the display under its anchor; CF = 0 in, a menu item's XOR highlight through each display it touches (§12.4) | `menu_popup` (CF = 1), `menu_item_xor` (CF = 0), UNGATED (a press, an item crossed) | CF = 1, every register kept: the primary's clamp and the VRAM-direct XOR run as before |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before
@@ -87855,6 +88907,15 @@ carries no hole at all, because the bytes stopped existing at assembly time.
 **Only one of the two has anything to spend, and it is not the small one.**
 
 ### 39.28 `tests/vbeprobe` — asking the machine, not the datasheet
+
+**Status, 2026-12-05: §39.28 and §39.29 are a RECORD, not a description of
+this tree.** They read in the present tense and report field results off a
+Toshiba Satellite 4025CDT, but none of the code they name is here - no
+`tests/vbeprobe`, `tests/vbeset`, `VBE.DRV`, `vbe_bank`, `VBEDIAG=1` or
+`make vbebox` - and no commit in any branch this fork can fetch adds it; the
+text arrived inside a squash. Planar 16-colour SVGA modes are refused by
+`VESA.DRV`'s filter today (§120.2.2). Whether that work is merged is an owner
+decision recorded in docs/plans/VIDEO-COMPLETE-PLAN.md (M5).
 
 Whether os8088 could ever run above 640x480 is a question about a *particular
 BIOS on a particular card*, and no amount of reading settles it: cards that
@@ -97922,6 +98983,20 @@ by height):
 - **640x200 CGA** — compact: one title/readout line, four inline bars,
   channel header, 10+10 rows.
 
+**A surface larger than 640x480 gets the VGA layout CENTRED** (VIDEO-COMPLETE
+round 2). `tui_track`'s fullscreen arm takes `OSAPI_FSX_SURF`'s rect; since
+120.16 a VESA desktop answers its own 1024x768 or 800x600, and the layout
+records are fixed designs (640 wide), so the first version drew the 640 panel
+at the surface's left edge, a second row-number gutter at x=608 and the band
+across the whole width. When the surface is both wider than 640 and taller
+than 480 the arm now takes a 640x480 box centred in it (origin moved by half
+the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
+surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` first blacks the
+whole surface (one fill, once per full redraw: a margin of four
+strips was 60 bytes more and `build/apps.img` has no cluster to spare). Any surface at or under 640x480 in either
+dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
+path, so those adapters are byte-for-byte what they were.
+
 The pattern view is the deliverable — the four FT2 tells, in order: the
 black field cut by a **full-width current-row band** that rows scroll
 *through*; **hex row numbers on both edges** (left only on CGA);
@@ -105710,8 +106785,8 @@ elsewhere: correct, but it could hold 128KB to find 32KB and refuse on a
 machine that had the room the whole time.
 
 **On kern_mega in protected mode, an `OS88_HIGHMEM` package's claim of 64KB or
-less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimhf`
-puts its plain claims: `mega_claimdf` hands `mx_alloc` the head, which places
+less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimf`
+puts its plain claims: its `MCL_DMA` shape (§50.6.14) hands `mx_alloc` the head, which places
 the block FROM THE POOL'S FLOOR UP (§50.6.10's one exception, KERN-MEGA-PLAN
 14.166) - a candidate whose head would straddle goes UP to the next page's
 floor - and the block is all below 16MB because the pool is
@@ -105785,7 +106860,7 @@ consecutive LDT selectors (owner's answers 6 and 7, docs/plans/KERN-MEGA-PLAN.md
 14.1 - an addition, not a break, so nothing built before changes).
 
 On kern_mega in protected mode, for a package whose header says
-`OS88_HIGHMEM` (its claims may be selectors), `mega_hugef` takes ONE pool
+`OS88_HIGHMEM` (its claims may be selectors), `mega_claimf` (`MCL_RUN`, §50.6.14) takes ONE pool
 block of the whole size and fills a run of free LDT entries over it: entry i
 has base = the block's + i x 64KB and limit 64KB - 1, the last one's limit
 being the claim's own end, so a program that walks past its claim faults
@@ -106050,6 +107125,16 @@ kernel answers the sum (0x04D1, appended - additive, no `PKG_FMT`; 0x04BD until 
   instead of a new one, so a program spends one LDT entry (two for code) per
   distinct window it asks for - and asking for the CODE pair first makes its
   data half the answer to the same window's data ask.
+- **It never answers a WINDOW or a HANDLE** (kern_mega size pass 3,
+  `subseg`): an existing descriptor that is a `mega_wtab` row (`SEG_WIN`,
+  `SEG_WINL`, `SEG_AT`, bound or not) or a `SEG_HND` handle is passed by even
+  at exactly that base, type and limit, and a fresh descriptor is made
+  instead - the rule `OSAPI_SEG`'s `SEG_SUB` has kept since KERN-MEGA-PLAN
+  14.128 (§50.6.11), and one match (`mega_dfind`) now serves both. Before it
+  this cell could hand a program another program's window or handle: freed
+  by that owner's `SEG_FREE` or end, re-aimed by its `SEG_AIM`, and not
+  rebased with the region by a compaction. The registers are as above; only
+  which descriptor DX names in that one case changed.
 - A selector as long as its PART, and no longer, is what lets the compactor
   move a block over 64KB a part at a time (14.48): a descriptor is moved
   with one piece, so one that runs into the next part ties the two pieces
@@ -106062,11 +107147,11 @@ kernel answers the sum (0x04D1, appended - additive, no `PKG_FMT`; 0x04BD until 
 - **A region in CONVENTIONAL memory is answered too** since
   docs/plans/completed/KERN-MEGA-MEMORY-PLAN.md MC7.4: in protected mode every claim
   is named by its pair's DATA selector (§50.6.12), so the sum is as wrong
-  below 1MB as above it. The block is the region's claim (`mega_rgnconv`
+  below 1MB as above it. The block is the region's claim (`mega_subsegf`
   finds it by its selector).
 
 The selectors live and die with the region: `mega_pkghifree` frees every LDT
-descriptor whose base is inside the block (`mega_rgnsubfree`) besides the
+descriptor whose base is inside the block (its own walk) besides the
 pair itself, and `mx_cpmove` already rebases every descriptor inside a block
 it moves, so a compaction moves them too. A conventional region's go with
 its claim (`mega_mpfreef`, data and code alike) and move with it
@@ -106149,7 +107234,7 @@ from the top either way.
 
 **On kern_mega it offers the pool first, as the KB doors do.** An
 `OS88_HIGHMEM` package's claim of 64KB or less with no DMA head goes to
-`mega_claimhf` above 1MB where it can, granted as the KB that covers it - the
+`mega_claimf` (§50.6.14) above 1MB where it can, granted as the KB that covers it - the
 pool counts in KB, and conventional memory is what the granule is for - and a
 regrow of a pool block goes to `OSAPI_MEM_REGROW`'s own arm. Every claim the
 pool declines takes the paragraph door, so the arm only adds the pool and
@@ -107383,18 +108468,21 @@ changed is only which of the two happens first.
 #### 50.6.8 kern_mega: a cache ABOVE 1MB is purgeable too (KERN-MEGA-MEMORY-PLAN MC1)
 
 On kern_mega the kernel's caches go to the extended pool when it has room
-(`mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84; the directory
+(every kernel claim since §50.6.14 - `mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84, until then; the directory
 read-ahead store, item 32). A pool block has no `mem_tab` record, so until
 this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hiclaim` takes the claim's tag in BX (every
-  caller passes one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon
-  store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
+- **The tag is kept.** `mega_claimkf`, the kernel's spelling of the pool's
+  one claim (§50.6.14; `mega_hugekf` in §11.96.19, `mega_hiclaimf` before
+  that), takes the claim's tag in BX (every caller passes
+  one: `mem_claim_x`'s kern_mega arm, `mega_hiboot`'s icon store,
+  `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
-  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's one
-  selector is its `MX_SEL`, so `mx_free` gives both back.
+  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's
+  selector - the first of its run past 64KB - is its `MX_SEL`, so `mx_free`
+  gives them all back.
 - **The shed.** `mx_alloc`'s two refusals - no run, and no free entry - call
   `mx_shedf` (`.cold`) after the compaction they already try: the cheapest
   `MX_FPURGE` block strictly below the claimant's rank (`mem_rank_bh`, the
@@ -107420,8 +108508,8 @@ the Task Manager +36 bytes of image.
 14.121). The boot mounts its volumes and reads SYSTEM.CFG in REAL mode, so
 the read-ahead store (`MEM_P_DIRW`, 32KB), each volume's FAT window
 (`MEM_P_FATW`+n) and the shortcuts' table (`MEM_K_SC`, §26.8.1) are
-conventional claims when `mega_enter` runs. `mem_hicaches_f`, after
-`mem_xlatf`, MOVES each into a pool block of its size - contents and all, the
+conventional claims when `mega_enter` runs. `mega_hiboot`, after
+`mega_xlat`, MOVES each into a pool block of its size - contents and all, the
 naming word swapped with interrupts off, `[dsk_fatseg]` with it when the
 window is the live one - and frees the low claim; the store above 1MB then
 takes its 5KB page-safe landing (`MEM_P_RAHB`), which is an `int 13h`
@@ -107480,6 +108568,24 @@ it, refused otherwise (§87.9).
 
 Cost: kern_mega `.text` +32, `.cold` +117, `.mega` +110; kern_big and
 kern_small byte-identical; the Task Manager +48 bytes of image.
+
+**`.mega`'s INIT TAIL lies under the park's scratch** (kern_mega size pass
+3). `kernel/megainit.inc` is `.mega`'s last bytes: the switch's
+protected-mode half (`mega_pmtail` and what only it calls, the
+string-instruction calibration `mega_strcal` among them) and the switch's
+toasts - code that runs once and is never reached after `mega_pmtail`
+returns. `MEGA_SIZE` is what persists (`mega_itail - $$`) and `MEGA_ALL` the
+whole section the copy up moves. `MEGA_SCR_OFF` rounds `MEGA_SIZE` up to a
+paragraph, so the scratch - written only by the DOS park, the hibernate and
+the FSX bracket, every one of them after boot - begins on top of the tail,
+and `MEGA_CODE_KB` and the conventional rung `MEGA_PARA` count `MEGA_SIZE`
+plus `MPS_SIZE`, with no tail. An assembly check holds the tail inside the
+scratch (`MEGA_ALL` <= `MEGA_SCR_OFF` + `MPS_SIZE`); the park's sum covers
+`MEGA_SIZE` alone. On a machine that refuses the switch the rung is freed to
+the heap as before and nothing in the tail has run. `mega_strcal` takes its
+two calibration faults by swapping the IDT's gate 0Dh for the length of its
+probes, rather than through a test on every `mega_gpw`, so a `MEGATRAP=1`
+kernel no longer logs those two expected faults.
 
 #### 50.6.10 kern_mega: nothing in the pool is pinned, and every claim comes from the top (KERN-MEGA-MEMORY-PLAN MC3)
 
@@ -107826,7 +108932,7 @@ was - by a selector - and not by its segment:
   the pair, a SUB, a `OSAPI_MEM_SUBSEG` twin. No relocation proc is called:
   every holder holds a selector, which did not change. A free takes every
   descriptor based in the block with the pair (`mega_mpfreef`).
-- **The switch translates** (`mem_xlatf`, straight after `mega_enter`): every
+- **The switch translates** (`mega_xlat`, the switch's last step): every
   claim real mode made runs the relocation protocol once, BX = its segment
   and DX = its selector, so each holder - `mem_region_reloc`'s rows, the
   IRQ vectors and the IDT through them, and the holder's own proc where one
@@ -108187,6 +109293,126 @@ moved up, the image 5, and LOW's 12 are bss. `.cold` is 21,136 now, the last
 byte of its paragraph. Every other kernel: every routine the same.
 `tests/unit/t_hotpar.py`: the shift in front of `dsk_xfer` is even, and the
 parity pad 50.6.13.1 had taken out stays out.
+
+#### 50.6.14 kern_mega: ONE claim body, and a conventional door for what must be below 1MB
+
+**The goal** (the owner, 2026-12-05): *one memory claiming function on
+kern_mega, taking an "only give me conventional RAM" parameter as a fallback
+for the very few things that really do need conventional memory.* Until this
+section kern_mega had a pool claimer per caller - `mega_claimhf` (a
+program's claim of 64KB or less), `mega_claimdf` (the same with a DMA head),
+`mega_hugef` (`OSAPI_MEM_HUGE`), `mega_hugekf` (the kernel's caches),
+`mega_hiclaim2` (a module's code pair) and the pair `mega_imghif` and
+`mega_imghuge` each made for an image - six bodies that each took the
+schedule lock, called `mx_alloc`, made selectors and set flags their own way.
+And the kernel's own claims went ABOVE 1MB only from a list (`mem_hitag`):
+anything not on it was conventional whether it needed to be or not.
+
+**`mega_claimf` is the pool's one claim** (`.cold`, far). In: AX = KB
+(1..65535); DH = the OWNER - 0 for the caller ES names (`mega_ownerf`: an
+`OS88_HIGHMEM` package's 0A0h | slot, an `OS88_DRV_HICLAIM` driver's
+0C0h | row; anything else refused) or that owner byte itself (`MX_KOWN`,
+`MX_KDRV`, 80h | slot for a region); DL = the SHAPE; BX = the ask - a
+caller's window step (8000h, 4000h) for an ES owner, the claim's `MEM_*` tag
+for `MX_KOWN` (its shed rank, and a purgeable one kept in `MX_AUX` with
+`MX_FPURGE`, §50.6.8), 0 otherwise; CX = the shape's operand. Out: CF = 0
+and DX = the selector; CF = 1 nothing taken. Every other register is kept.
+
+| DL | the shape | DX | who asks |
+|---|---|---|---|
+| 0 | one selector over the block, up to 64KB; past 64KB a run, `MX_FHUGE` - for a named owner only (an ES owner's plain claim is 64KB at most) | the selector, or the run's first | `OSAPI_MEM_P` (0, ES), `mega_hiclaims` (a driver), every kernel claim (`MX_KOWN`) |
+| `MCL_RUN` (1) | a run of 64KB windows at BX's step, `MX_FHUGE` at any size (`MX_FH32`, `MX_FH16` for the 32KB and 16KB steps, BX = 0 back when one was asked) | the run's first | `OSAPI_MEM_HUGE` |
+| `MCL_CODE` (2) | a code/data PAIR over the block's first CX + 1 bytes; `MX_SEL` stays 0, the pair being its holder's to free | the DATA half (the code half is DX - 8) | a module (`mega_modhif`), a program's region or a driver's image (`mega_imghif`, and `mega_pkghif`'s keep over 64KB, through their shared `mega_imgpair`) |
+| `MCL_DMA` (4) | as 0, with a head of CX KB (1..64) inside one 64KB page, born pinned (`MX_FDMA`) | the selector | `OSAPI_MEM_P`'s `MEMP_DMAPOOL` - a program's, never a driver's |
+
+The ES owner's rules are the ones `mega_claimhf` and `mega_hugef` had, so no
+program sees a difference: `OS88_HIGHMEM` (or `OS88_DRV_HICLAIM`) is still
+the program's own statement that its claims may be selectors above 1MB,
+`MEMP_CONV` still keeps a claim conventional (§50.3.7), and a program
+without the bit is conventional throughout - its own "conventional only",
+said once in its header. `mega_claimkf` is the kernel's spelling (DH =
+`MX_KOWN`, DL = 0) and falls into the body; `mega_ldt_alloc2f` is the pair's
+far door into `.mega`.
+
+What is NOT a claim and stays as it is: a block MOVED rather than claimed -
+`mega_claimregrowf`'s new block, `mega_drvup` taking a lent driver back up -
+the bridge's pool piece (`mega_hugebf`, whose run continues into a
+conventional piece and so cannot be made by itself), and the two raw
+reservations nothing addresses through a selector: the DOS trip's park and
+arena (`mega_dosclaimf`) and the huge read's seam fallback
+(`dskw_hzseam`). Each calls `mx_alloc` directly.
+
+**The kernel's claims go ABOVE 1MB by default.** `mem_claim_x`'s
+protected-mode arm takes the pool for every claim whose BX is a KERNEL tag
+(BH >= `MEM_PG_MIN`: the `MEM_P_*` cache levels and `MEM_K_*`'s FFh),
+conventional only when the pool refuses - and past 64KB still a run there
+(`mega_hugec`, §11.96.19). An owner word (an instance slot, a caller's
+segment) is not a tag and stays conventional, as it always was; the paragraph
+door `mem_claimp_x` asks the same arm. `mem_free_x` and `mem_regrow` answer a
+pool selector under any kernel tag, where they answered `mem_hitag`'s list.
+`mem_hitag` is deleted: the list it was is now the default, and the census
+that wrote it (KERN-MEGA-PLAN item 84) is inverted into a list of the claims
+that must stay below 1MB, each saying why at its site:
+
+| door | the claims | why conventional |
+|---|---|---|
+| `mem_claim_lo_x`, `mem_claimp_lo_x`, `mmf_mem_claim_lo` (new: the arm skipped) | `MEM_K_CLONE`, `MEM_K_CMPR` (`clo_kpara`: the module's arithmetic is on the REAL paragraph, and a pool claim was given back and refused), `MEM_K_MOD`'s four-track buffer (DMA-page arithmetic), `MEM_K_HIB` (HIBER.DRV's four claims: the 32KB bounce is page-safe by contract, and the resume's and the DOS trip's lists cross a switch to real mode - kept below 1MB as they always were, not audited one by one), `MEM_K_DRV` (`mega_drvlow`: a driver brought DOWN; and `cp_vx_attach`'s one-KB `cpm_tr` trampoline, which `int 18h` runs in real mode, §120.21), `MEM_K_SEAM` (conventional first by design: the BIOS reads straight in; its own fallback is the pool), `MEM_P_DIRW`'s claim at the mount (the store goes up through `dsk_rah_wanthi`, which takes its landing with it) | as each says |
+| `mem_claim_hi_x`, `mem_claimp_hi_x` (top-down) | images that are or may become a CS in real mode: a driver, a program's region, a module before `mod_hi` copies it up, the option-ROM font copy, the descriptor tables | a real-mode CS |
+| `mem_claimp_dma_x`, `MEMP_CONV` with a head | the read-ahead's landing (`MEM_P_RAHB`), the copy engine's page-safe buffer, a driver's DMA ring | the 8237 or a reflected `int 13h` writes it |
+| `mmf_mem_claim_own` | the conventional half of a program's `OSAPI_MEM_HUGE` | the pool refused it |
+
+On kern_big, kern_small and kern_mega in real mode the three new doors ARE
+the old ones (`equ`), so no other kernel changes a byte.
+
+**Freeing a pair, and a double free removed.** `mega_hifreef` frees the
+block (`mx_free`, whose `mx_unsel` gives back `MX_SEL`'s selectors) and then
+BOTH halves of a pair - `MX_SEL` is 0 for one. It used to free the selector
+it was handed a second time after `mx_unsel` had freed it, which since
+§11.96.19 named an entry another task could have been given in between.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`):** kern_big
+and kern_small byte-identical. kern_mega `.text` +0, `.cold` -88 and `.mega`
+-52 (-64 with the alignment after `fsx_rupf`): `mega_claimf` and its
+spelling are 289 bytes where `mega_hugef`, `mega_hugekf`, `mega_claimhf` and
+`mega_claimdf` were 331, `mem_hitag`'s 63 are gone, and `mega_hiclaim2`'s 52
+paid for the pair's door and `mega_modhif`'s own KB. All of it is above 1MB
+once the switch has run, so not a conventional byte either way. Two bytes
+are parity: a `nop` where `mem_hitag` stood, and `osapi_mem_p`'s `cwd` for an
+`xor dx, dx`, so every `.cold` and `.mega` routine after them keeps its
+shift even on a 286's 16-bit bus; and `dws_commit`'s `jz .none` is `short`
+by name, its target an `equ` exactly 126 bytes on that NASM's passes once
+settled long with nothing between having moved.
+
+**Merged with kern_mega size pass 3** (docs/plans/completed/msp3/elmerge.md),
+which had rewritten the same routines, so the body above lives in that
+pass's code rather than beside it. `mega_claimf` takes the pass's forms
+(`push word MEGA_SEL_LDTD`, `[bp+n]` without an `ss:`); `mega_hugebf` keeps
+the pass's shared `.noc` and ends at `mega_claimf.o6`. The pass had folded
+`mega_imghuge` into `mega_pkghif` (a keep over 64KB, through `mega_imghif`'s
+frame), so the two image doors now share ONE helper, `mega_imgpair`, that
+asks `mega_claimf`'s `MCL_CODE`; `mega_modhif` asks it itself. The init
+tail's moves (`mega_hiboot`'s `.one` and `mega_hiclaims`, `megainit.inc`)
+ask `mega_claimkf` and `mega_claimf`, as `mem_hicaches_f` and `mem_hiclaims`
+did on the other side, and the tail still fits the park's scratch exactly.
+`mem_hipool` stays as the one question `mem_free_x` and `mem_regrow` ask,
+now "a pool selector under a kernel TAG". `mega_hifreef` (the pass made the
+door the body) carries the double-free fix. The parity bytes above were that
+tree's: in this one the `nop`s and `mov bx, 0` are gone, and the hot
+`.cold` routines (`dsk_xfer`, `dsk_runcap`, `dsk_next_clus_x`) sit at an
+even shift against the pass's tip by `COLDCALL` at the two `.cold` calls of
+`mega_claimkf` and a shorter KB in `dsk_rah_wanthi` (sectors halved, not
+bytes shifted) - bytes saved rather than a pad spent.
+
+**The rows.** `megakclaim` (Bochs, 16MB) stops the guest at
+`asc_use_x.claimed` - the association cache's claim, made at B:'s mount by
+the icon harvest and never on the old list - and requires its selector's
+base above 1MB, then the Disk window open; red with the arm restricted to
+cache levels. `megakclaim1m` is the same at 1MB, where it is conventional.
+The shapes are every pool claim's rows: `megahuge` and `mega-bigsave`
+(`MCL_RUN` and the kernel's run), `megashed` and `megamodcache` (a module's
+pair, shed and kept), `mega-pkgmax` and the `OS88_HIGH` packages' rows (a
+region's pair), `mega-dosxmsq`, `x3mega` and the `OS88_HIGHMEM` ports (a
+program's one selector and its DMA head).
 
 ## 51. driver.inc — loadable drivers
 
@@ -115474,6 +116700,14 @@ not a guess, §47:
 | 6  | 320x200x256 (13h)       | int 10h AX=0013          | Y | – | – | – |
 | 7  | 640x480x16 (12h)        | int 10h AX=0012          | Y | – | – | – |
 | 8  | 320x240x256 "Mode X"    | 13h + the unchain/retime sequence | Y | – | – | – |
+| 9  | 640x480x256 packed, banked (`FSXM_VBE8`) | VBE 4F02h, a mode VESA.DRV published (120.16) | Y* | – | – | – |
+
+`*` id 9 is offered only where VESA.DRV is attached and its mode table holds
+a 640x480x8 record (`kern_big`, `kern_emu` and `kern_mega`; `kern_small` has
+no VESA). It is the one id whose bit is not a function of `[vid_kind]` alone:
+`fsx_caps` strikes bit 9 from the VGA and VESA rows unless `[vid_avail]`'s
+`VID_A_VBE8` is lit - the fact `vx_boot_x` publishes at attach (SPEC.md
+120.16).
 
 The EGA column is the **CGA-compatible modes only** (§39.24). Its own mode
 10h has no `FSXM_*` id — a fullscreen mode the desktop is already in buys
@@ -115483,7 +116717,8 @@ than pass 1.
 `fsx_caps` (a door cell) — out AX = the bitmask of settable ids (bit n =
 id n), DL = `vid_kind`; callable from any context, lock held or not (the
 `osapi_video` precedent), so an app can grey its mode menu per §47
-*before* entering. The masks: VGA 0x1EF, CGA 0x00F, HERC 0x011, EGA 0x00F.
+*before* entering. The masks: VGA 0x1EF (0x3EF with VESA.DRV attached and a 640x480x8 mode in
+its table, 120.16), CGA 0x00F, HERC 0x011, EGA 0x00F.
 On kern_small, which has no VGA renderer and never answers `VID_VGA` (a VGA
 card runs there as a CGA), the table's VGA slot holds the CGA's 0x00F, so no
 kind offers ids 5-8 and `fsx_mode`'s row and BIOS-mode tables stop at id 4
@@ -115515,6 +116750,16 @@ FSI_MODE   equ 14  ; byte: the FSXM_* id, echoed back
 FSI_RSVD   equ 15  ; byte: 0
 FSI_SIZE   equ 16
 ```
+
+**`FSXM_VBE8` (id 9) fills a block the other ids do not**: `FSI_FLAGS` =
+`FSIF_BANKED | FSIF_WINDOW` (8), `FSI_SEG` = window A (A000h; on kern_mega
+the selector over it), `FSI_BPP` = 8, `FSI_STRIDE` = the card's
+BytesPerScanLine, `FSI_BANKS` = how many 64KB pages the surface spans, and
+`FSI_BSTEP` is **not bytes here**: it is the DX that `int 10h AX=4F05h BH=0
+BL=0` wants for ONE 64KB page (the granularity step - 1 on a 64KB-granule
+card, 2 on Bochs's 32KB). Byte offset `o` of the surface is page `o >> 16`,
+window `(o >> 16) * FSI_BSTEP`, offset `o & FFFFh` in `FSI_SEG`. Full contract
+in 120.16.
 
 Three per-adapter fixups, applied after the row copy: id 4's segment is
 read from `[vid_seg]`, not a constant — that is what lets a `HERCSEG=`
@@ -115822,6 +117067,22 @@ Four properties make it cheap to adopt:
   record and was already right. This is that same answer for the consumers
   that deliberately take no §11.2 surface (§42.7's measured reason).
 
+**On a packed desktop it succeeds too (120.16, 2026-12).** The VESA desktop
+(`[vid_kind]` = `VID_VESA`) used to be refused, CF = 1, because a same-mode
+caller was assumed to write planar VGA at A000h. No caller of this slot does:
+every one draws through `OSAPI_GFX_*` (Tracker, Dot Delirium, Cyclone,
+Gorillas, PiXEL, isoTron's EGA arm, Paint, WIN16's viewer) or sets a mode of
+its own first (PixelStein, Lemmings), and the refusal made Dot Delirium keep
+its WINDOW's box for "full screen" and PiXEL refuse the bracket. So the slot
+answers the display's box there as everywhere, **and the contract that makes
+that safe is the one this section already had: a same-mode bracket draws
+through the kernel's calls, and a caller that wants VRAM sets a mode with
+`fsx_mode` and reads `FSI_SEG`.** What a same-mode caller has at A000h on
+this desktop is a packed, banked window, not a framebuffer; `OSAPI_VIDEO`'s
+DH (8 or 16) says so, and `FSI_*` is not published for the desktop's own mode.
+No register is added to the answer: SI, DI and BP are untouched, so no caller
+changes. CF = 1 now means exactly one thing - not in a bracket.
+
 **The DEPTH is a second question with the same shape.** `osapi_video`
 answers about the primary (§39.2.1), and the two cards of a mixed machine
 disagree: a bracket on the Hercules of a VGA-primary desktop is 1bpp while
@@ -115855,8 +117116,10 @@ onto a 350-row Hercules loses its bottom third.
                   wait; CF=1 refused, nothing written.
 0x0304 fsx_surf   no inputs. Bracket-only. CF=0 with AX = x, BX = y,
                   CX = w, DX = h: the rect this bracket owns, in the
-                  coordinates the drawing slots take (§53.7.1). CF=1
-                  outside a bracket, registers untouched.
+                  coordinates the drawing slots take (§53.7.1) - on a
+                  packed (VESA) desktop too, where the surface is drawn
+                  through OSAPI_GFX_* only. CF=1 outside a bracket,
+                  registers untouched.
 ```
 
 `apps/os88api.inc` publishes `OSAPI_FSX_CAPS`/`RUN`/`MODE`/`WAIT`/`SURF`,
@@ -135606,7 +136869,7 @@ say.
 for pointer movement and Ins, Del and Space for the buttons, whenever
 `[mou_ptr]` is 0 — *"these are the keys this takes, and an application does not
 see them"*. **ScrollLock is the escape hatch and it is the only one**
-(`kbm_shf`, bit 4 of `0040:0017`): with it on, the arrows are the
+(bit 4 of `0040:0017`, read where it is tested): with it on, the arrows are the
 application's again. A board is unusable without them, so the About panel says
 so and docs/plans/completed/TELNET-PLAN.md records that a per-window opt-out was judged and is
 not in this work.
@@ -138937,6 +140200,45 @@ A picture is decoded four planes or one by it (`bri_csize`, `bri_plans`),
 and a store that changed format under a drag would be read at the wrong
 stride.
 
+### 71.34.17 Browser — a resident size pass, for the depth arm
+
+The Browser's resident segment is its image plus its BSS plus the parts
+runtime's `OP_BSS` (105), at most `APP_MAX_SIZE` (0xFE00, §20.1.1). Before
+this pass **15 bytes** of it were free (image 50,637, BSS with `OP_BSS`
+14,372: 65,009), and §120.24's depth arm needs 115. The pass took **182
+bytes** of the image and **no BSS**, and nothing a user or a page can reach:
+`BR_LNKMAX`, the history, the tabs, the field and cookie limits and the image
+counts are what they were.
+
+* **The request's strings are written once.** The Download Manager (part 0)
+  kept its own `GET `, ` HTTP/1.0`, `Host: `, User-Agent, `Connection: close`,
+  `content-length:` and `location:` in the resident segment beside the
+  fetch's (`brdownload.inc`'s `br_dl_s_*`), because a part reads its strings
+  through `DS` = the package. It now sends `br_s_get`, `br_s_http` (which
+  already ends in `Host: `) and `br_s_tail` (the two header lines and the
+  blank line, the same wire bytes), and matches `br_s_clen` - which got a
+  NUL for it, one byte - and `br_s_location`. **-106 bytes.**
+* **A POST's headers lead with the two it owns and END with `br_s_tail`**,
+  rather than carrying the User-Agent and Connection lines a second time
+  (`br_r_posttail`, `br_r_endbody`). HTTP does not order headers; the bytes
+  on the wire are the same set. The room check for the Cookie header is now
+  `BR_R_POSTN + 3 + BR_S_TAILN` (one byte more than it was). **-56 bytes.**
+* **`(empty)` and `Reload` are one string each** (the History and Bookmarks
+  menus; the toolbar and the Go menu): -15.
+* **Three shorter encodings**: two `mov bx, 0` ahead of a `sub` are
+  `xor bx, bx`; `mov ax, 0` / `jc` / `inc ax` in `br_imapset` is
+  `sbb ax, ax` / `inc ax`. -5.
+
+Not part of the 182, but of the arm's size: **`IF_NOW` is gone** (`IT_FLG` bit
+0, "no width given"): it was written and cleared and never read, so its bit
+is `IF_DEPTH`'s and the border keeps `IT_FLG` bits 3..7 and its whole range
+0..16 - the arm's resident half is 115 bytes rather than the 120 it was with
+the flag in bit 7 and the border capped at 15.
+
+After the pass 197 bytes were free; with the arm on (§120.24) the image is
+50,570 and **82 are**. `kern_mega` runs the same package bytes (no `PKG_MEGA`
+arm in the Browser).
+
 ### 71.35 Browser 1.8 — tall headings
 
 `<h1>`, `<h2>` and `<h3>` are set **two rows tall** (16 pixels) where the
@@ -139131,6 +140433,44 @@ this OS is for. **And on a VGA too, now**: it declares two colours as well
 (§11.96.17), which the greyed Back and Forward used to make untrue and
 §11.96.17.1 fixed — so the claim is 23,513 bytes at one plane where four
 planes would have been 94,010 and `wm_su_kb` would have refused it.
+
+#### 71.11.1 …and a page with PICTURES is not two colours
+
+**The two-colour claim is false the moment a picture is drawn in colour**, and
+for as long as the claim and the pictures coexisted that was a visible defect
+rather than a theory: on a VGA, and on the VESA desktop (§120.11.2), a window
+moved off a finished page with GIF pictures put the page back from the
+one-plane cache (§11.96.17) - every exposed picture pixel black or white
+(blank at depth, §120.24) - while a scroll, which repaints, showed them
+right. It was reported as
+`gfx_blitp`'s region walk (§5.4.3.6) dropping three planes, because that is
+the path the pictures take; `tests/blitpwalk.py` drives the walk itself under
+a covering window on VGA, 16bpp and 8bpp, and it is exact. The walk was never
+reached: the raise cache stood in for `W_PAINT`.
+
+**The claim sizes EVERY cache of the window, not only the promised one**: a
+window dragged by its title is replayed from §11.96.12's drag cache, which
+every window takes, and `wm_su_flay` makes that one plane on `WF_1BPP` alone -
+so dragging the Browser blanked its pictures (the VGA's "first drag after
+load"; later drags replayed a cache taken after a repaint) whether or not a
+promise stood. Withdrawing the promise was therefore not the fix; the CLAIM
+is. `br_promise` - already called at every transition that can change it (a
+fetch starting, the image engine starting and ending, a page settling) - now
+re-states `WFB_1BPP` first, on every call: **set while the page has no image
+(`[br_imgn]` = 0), clear while it has any**, then the promise exactly as
+before. With the claim gone a cache is taken at the display's own depth or,
+where `wm_su_kb` refuses that (the Browser's default size on a VGA is 94,010
+bytes at four planes, above), not taken - and the exposure is a `W_PAINT`,
+which draws the pictures through `gfx_blitp`'s walk or `gfx_blitd`'s. A page
+with no picture keeps its one-plane cache exactly as before.
+
+It is asked on `[br_imgn]` alone, not on the depth: on a 1bpp adapter the
+cache is one plane whatever the claim says (`vid_disp_planes`), so the test
+buys nothing there, and leaving it out is what let the change fit the
+resident segment's 15 free bytes - 13 bytes of package code (`cmp`, `sbb`,
+one `OSAPI_WM_FLAG` door). An image that failed and shows its frame still
+withdraws the claim: a cache that could have been one plane is deeper, which
+is speed, never the picture.
 
 ### 71.12 The page that SHIPS is the manual; the testbed stays a fixture
 
@@ -140395,15 +141735,15 @@ because what a package is asking is *do you speak sockets* — and the thing it
 has to be told apart from is RAMDISK.DRV, which shares `DRVC_FILE` and has a
 verb 1 of its own that upper-cases a string where ours opens a socket.
 
-### 72.2 The 8390 is one core, and both cards are driven 8-BIT
+### 72.2 The 8390 is one core, driven 8-BIT on an 8088
 
 `drivers/ether/ne2000.inc`. National Semiconductor's DP8390 is the chip in
 both; the difference is the bus around it — an NE1000 is 8-bit with 8KB of
-buffer, an NE2000 16-bit with 16KB. **Every transfer here is byte-wide on
-both**, and that is §52's rung-1 lesson in a second place rather than a
-simplification to be improved on later: an 8088's `in ax, dx` is two 8-bit bus
-cycles at the same port, so the high half of every word is lost — and it
-assembles, runs, and delivers a frame with every other byte wrong.
+buffer, an NE2000 16-bit with 16KB. **Every transfer is byte-wide on an
+8088**, and that is §52's rung-1 lesson in a second place: an 8088's
+`in ax, dx` is two 8-bit bus cycles at the same port, so the high half of
+every word is lost — and it assembles, runs, and delivers a frame with every
+other byte wrong. A 16-bit card on a 286 or better moves words (§72.2.3).
 
 The card's width is still read, because the ring layout depends on it (8KB at
 page 0x20 against 16KB at 0x40) and because it is free: an NE2000 asked for 32
@@ -140526,6 +141866,49 @@ Three things sit outside it, each for its own reason:
 machine (PERFORMANCE.md rule 3): ~9 ms and ~92 ms, two orders of headroom over
 what an 8390 needs, and a tenth of a second per frame rather than 1.6 seconds
 when the card has gone away.
+
+
+#### 72.2.3 A 16-bit card on a 16-bit bus moves WORDS
+
+The byte-wide rule was written for the 8088 and then applied everywhere,
+and no real 16-bit NE2000 had met it: the field's NE2000 was the PicoMEM's,
+an 8-bit card whose PROM reads single. The owner's UMC UM9003 board
+(2026-12-04, a 1993 NE2000 clone: UM9003F, UM9095L, 16KB) was found, gave
+its address, counted transmits - and received nothing. Linux `ne.c` and the
+Crynwr packet driver never drive a 16-bit NE2000 byte-wide: they read the
+PROM byte-wide, see it doubled, and set DCR's WTS for everything after.
+
+So `ne_probe` records the doubling as a bus fact (`[eth_dbl]`, apart from
+`[eth_word]`, which the PicoMEM's memory test can set without it), and
+`ne8_init` sets **`[eth_wide]`** when it is set AND `OSAPI_CPU_INFO`
+answers a 286 or better - an 8088 cannot make a 16-bit I/O cycle, and a
+16-bit card in an XT's slot is jumpered 8-bit anyway. `ne_init` then writes
+DCR `49h`, and `ne_dma_read` / `ne_dma_write` move `in ax, dx` /
+`out dx, ax` words with the count rounded up to even, as both reference
+drivers do; DI or SI is wound back by the odd byte, so callers see the
+count they asked for.
+
+**The PROM is always read byte-wide, and `ne_probe` says so itself**: it
+clears `[eth_wide]` before the read, because a hibernate's WAKE (§72.5.3)
+re-probes through `ne8_wake` with the picture's `[eth_wide]` still 1, after
+`ne_t_setup` has put DCR back to bytes. Word cycles there read the doubled
+PROM as a different station address, the wake refused as "another card",
+and the kernel read a fresh ETHER.DRV that sat through a DISCOVER instead
+of the lease bypass - `b4ether` and `b4lease` caught it (2026-12-06). The
+clear is paid for inside the full slot: the doubling flag is now kept in
+BL and stored with `[eth_dbl]` as one word, `[eth_word]`'s neighbour, one
+byte fewer than before.
+
+**Cost**: the 8390 backend grew 119 bytes and with it the slot every card
+holds (§72.25: 1,728 to 1,843), which took the file past a 512-byte step:
+`DRVM_IMG_ETH` 36 to 37 and the `DRVC_NET` ceilings 40 to 41 KB (an ABI
+lock restamp; nothing built before stops running). QEMU's `ne2k_isa` and
+86Box's NE2000 on the mr286 run the word path (`ethernet`, `box-ethernet`);
+the 3c503 and the PicoMEM's model stay byte-wide (`box-ethernet-3c503`,
+`picomem`).
+
+**Field**: the UM9003 board on the owner's 386 under kern_mega receives with
+it, and FTPD took an upload at **460 KB/s** (2026-12-04).
 
 ### 72.3 Big-endian is the wire's and little-endian is ours
 
@@ -140962,6 +142345,34 @@ three times: 40, 75 and 73 KB/s, **byte-exact each time**; at 10%, 21 KB/s
 twice, exact. Every lost segment costs one `TCP_RTO0` (half a second) and a
 go-back-N resend, which is the slowdown, and nothing desynchronised.
 `tests/ftpd.py`'s thirteen assertions pass unchanged on slirp.
+
+#### 72.4.4 The window update: on the crossing, OR when the peer was told too little
+
+Every in-order segment is acknowledged with the ring's free space, and a
+drain sends one more ACK when it opens the window (`eth_v_recv`). Until
+2026-12-04 the drain's rule was one test - **the ring WAS at or above half
+and IS now below** - chosen because an update per read had been 2.32 frames
+out per data frame in (the comment at the rule). That test alone stalls a
+transfer whenever the ring is drained before it reaches half.
+
+A sender will not put a segment into a window that is smaller than a
+segment and smaller than half the largest window it has seen (RFC 1122
+4.2.3.4). On the owner's 3c509B (`Buf 4K`, a 4096 ring) Windows sent
+1460-byte segments: one segment left 2636, a second left **1176**, and
+FTPD drained each before the ring held half - so no crossing, no update,
+and Windows waited for the next ACK something else sent, about a tick
+later. Captured on the client (`tools/os88tcptrace.py`), the gaps between
+bursts were the receiver's for 100% of the time, 48.5 ms median: **72.6
+KB/s**. The same machine and ring with a 1024-byte MSS announced
+(`ETHRMSS=1024`), whose every ACK left room for a whole segment: **360
+KB/s**, no retransmits.
+
+So `tcp_out` records the window every segment advertises (`SKO_AWND`), and
+the drain also sends an update when that window was below **T = min(the
+MSS the SYN announced, half the ring)** - the peer was stopped - and the
+free space is now at least T. That is RFC 1122's receiver rule, kept beside
+the crossing rather than replacing it: an update still goes only when one
+changes what the peer may do.
 
 ### 72.5 DHCP is the only way in, and that is a consequence of §51.9
 
@@ -141529,7 +142940,9 @@ calls, and only on a 386 - `pci_probe`'s head); the EtherLink III (its ID
 port, §72.27); the 8390 family last, whose sweep WRITES to what answers - and
 whose probe reads the PROM into `eth_rxb`, which is the store, so nothing may
 be stored after it. **A pinned machine** (§51.9.2: the Ports page's pin is an
-ISA base) asks the 8390 family at that one address and nothing else: the PCI
+ISA base) asks the 8390 family at that one address and nothing else - and
+inside the family the NE sweep runs before the EtherLink II's, because a
+READ can hang an ISA bus too (§72.26). The PCI
 and EtherLink III finds refuse at once when `os88_pin` answers.
 
 **What the card can absorb** is a word, `[eth_rcap]`, set by `nic_init`:
@@ -141549,7 +142962,7 @@ rows after the retired one keep theirs. `DRVE_CLASS` and its string went
 with the row; `DRVM_CEIL_NET_PCI` stays in the SDK, equal to
 `DRVM_CEIL_NET`. The Drivers page prices row 2 at the largest backend:
 `DRVM_ETH` = the image + the RTL8139's ring (23 half-KB) + the middle rung
-(21), which outweighs the NE2000's top rung (33); both ceilings are 40 KB.
+(21), which outweighs the NE2000's top rung (33); both ceilings are 41 KB.
 
 **`ETHPROF`** still builds: its wrappers sit in the stack and call the 8390
 backend's bodies, so a profile is taken when the 8390 is the card found.
@@ -141557,10 +142970,12 @@ backend's bodies, so a profile is taken when the 8390 is the card found.
 **Measured** (this commit, PKGZ=lz4): `ETHER.DRV` is **12,987 bytes** on the
 disk, against `ETHER.DRV` 11,098 + `PCIETHER.DRV` 10,867 = 21,965 before - a
 system disk carries ~9KB less and drives two more cards. In memory the image
-is 17,936 bytes plus 416 of bss (`DRVM_IMG_ETH` 36 half-KB, 35 before): the
-slot is 1,728 bytes where the NE2000's code was ~1,080 in place, the price of
+was 17,936 bytes plus 416 of bss (`DRVM_IMG_ETH` 36 half-KB, 35 before) and is
+37 since §72.2.3's word mode: the slot is 1,843 bytes (1,728 until then)
+where the NE2000's code was ~1,080 in place, the price of
 holding the largest backend. The backends: PCI + RTL8139 866 bytes, the
-EtherLink III 610, the 8390 family with the EtherLink II 1,724.
+EtherLink III 610, the 8390 family with the EtherLink II 1,724 (1,843 with
+§72.2.3).
 
 ### 72.26 The 3Com EtherLink II (3c503) — the 8390 with a gate array (`drivers/ether/el2.inc`)
 
@@ -141570,8 +142985,18 @@ backend, not a backend of its own: `[eth_el2]` = 1 and two of the core's
 routines hand off.
 
 - **Bases.** The jumper offers 300h, 310h, 330h, 350h, 250h, 280h, 2A0h and
-  2E0h, swept before the NE sweep (`el2_sweep`), as Linux orders them; a pin
-  asks the 3c503 first, then an NE, at its one base.
+  2E0h, swept AFTER the NE sweep (`el2_sweep`); a pin asks the 3c503 first,
+  then an NE, at its one base.
+- **Why after, though its probe only reads.** The gate array is at base +
+  400h, and an ISA clone that decodes ten address bits answers there as at
+  base: an NE2000 clone at 300h reads the 310h probe's +403h and +404h
+  (713h, 714h) as 313h and 314h - its data port - and a data-port read with
+  no remote DMA set up holds the bus for ever on such a card. The owner's
+  UMC UM9003 board (2026-12-04) froze at "Loading drivers" until the order
+  turned. An NE probe at a 3c503's base is harmless: CR answers, but the
+  reset port and data port are not the 3c503's (FFh, a multicast MAC,
+  refused). A pin is safe either way round: at one base the gate array's
+  aliases are the 8390's own registers, +3, +4 and +8.
 - **Probe, reads first.** IDCFR (+408h) is not FFh, BCFR (+403h) has exactly
   one bit set, PCFR (+404h) at most one. Only then is CNTRL (+406h) written:
   reset with the thin transceiver on, released, then SAPROM to map the
@@ -148890,14 +150315,14 @@ its entry and its exit, each accumulating three numbers:
 | stage | what it is |
 |---|---|
 | `pump` | `eth_pump` — the card drained, budget and timers |
-| `card` | `ne_ring_read` — the card's ring into our frame buffer |
+| `card` | `nic_rx` — one frame off the card into our frame buffer, whichever backend is in the slot (§72.25); a poll that finds nothing is a call with no bytes |
 | `frame` | `eth_frame` — one received frame dispatched, whole |
 | `cksum` | `ip_ck_part` — the ones-complement sum |
 | `rxput` | `sk_rxput` — frame payload into the socket ring |
 | `rxget` | `sk_rxget` — the socket ring into the caller's buffer |
 | `txin` | `ring_in` — the caller's buffer into the send ring |
 | `txout` | `ring_out` — the send ring into a transmit frame |
-| `tx` | `ne_tx` — our frame into the card |
+| `tx` | `nic_tx` — our frame into the card, whichever backend |
 | `verb` | `eth_pkg` — one socket verb, whole |
 
 Time, bytes and calls. Divide the first by the second and the answer is
@@ -150940,6 +152365,32 @@ land exactly there. CGA's figure is smaller (the window is clamped to a
 200-row desktop), so fewer of its cycles are pixels and its ratio is lower;
 that is the arrival cost showing, not a difference in the walk. **Large** is
 there to push past the tick and watch the number in the strip move.
+
+
+### 77.55 A STOR polls for its next segment, too
+
+§77.34 took the tick off a pass that moved bytes and §77.51 off a RETR
+waiting on its ACK; a STOR's pass that found the card empty still napped a
+whole tick. That is right for an idle server and wrong for an upload whose
+sender is held to **one segment per ACK** - which a 4096-byte ring does to
+Windows (1460-byte segments: one leaves 2636, the next would leave 1176,
+which it will not send into, §72.4.4). Its next segment leaves the moment
+our ACK lands and is on 10 Mb/s wire for ~1.3 ms; the pass after the drain
+looks sooner than that, finds nothing, and sleeps through it.
+
+Captured on the client against the owner's 3c509B (2026-12-04,
+`tools/os88tcptrace.py`): an ACK 3.2 ms after each segment for the first
+5-10 ms after every tick, then nothing until the next - the stalls fall
+exactly on tick boundaries, 54.5, 109, 164, 219 ms - and **82 KB/s**, where
+the 3.2 ms exchange alone is ~450 KB/s. The same machine with a 1024-byte
+MSS announced ran 360 KB/s, because three segments fit the window and the
+ring was never seen empty.
+
+So `fd_worker` stamps the tick each pass that moves bytes (`fd_xtick`), and
+a quiet pass during a STOR yields rather than naps until **`FD_RXHOLD` (2)
+ticks** pass with nothing moved. An upload that has ended naps again within
+two ticks; one that is running polls at the scheduler's rate, the same
+trade §77.51 made for the send side.
 
 ### 78.1 It erases with lines, and that is a choice
 
@@ -170031,9 +171482,9 @@ the window closes, by whichever route.
 
 `hb_ok` (`.cold`, one call from `ui_loc_gate` on the press that opens the bar,
 §47 rule 5) points item 4 of `menu_items_logo` at one of the three strings
-below - or, under `VID_EXT` on a VESA primary, `Hibernate (VESA)` (§120.4),
-and on kern_mega in protected mode with no pool, `Hibernate (No room)`
-(§87.9):
+below - or, on kern_mega in protected mode with no pool, `Hibernate (No
+room)` (§87.9). A VESA primary greys nothing (§120.13; it was `Hibernate
+(VESA)` until then):
 
 | string | when |
 |---|---|
@@ -170607,15 +172058,15 @@ kern_big does.
 that the section can be APPENDED after it (§18.4.4). The section is a
 512-byte head — `'HIBX'`, the run count, the section's bytes, and each run's
 linear base and length — and then the runs: **run 0** is the GDT, the LDT,
-the IDT and the tables' tail past it (`mega_ustab`, `mega_wtab`, `mem_sel` and
-`mx_tab`, kern_mega
-size pass 2) as one range (`[mega_tbllin]`, `[mega_ldtend]` +
+the IDT and the tables' tail past it (`mx_tab`, `mega_ustab`, `mega_wtab` and
+`mem_sel`, kern_mega size pass 2; `mx_tab` first since kern_mega size pass 3,
+so a walk of it can run down to offset 0) as one range (`[mega_tbllin]`, `[mega_ldtend]` +
 `MEGA_TBL_TAIL` long since §50.6.9,
 which a restore requires exactly - an image from before it, or from a machine
 whose RAM puts the tables elsewhere, is refused; `.cold`'s copy is not in it, being a
 code selector whose bytes are `KERNEL.SYS`'s), and every `mx_tab` block in
 use is in one more (a run per contiguous span, below) - the keyboard mouse's adopted pointer half (§2.8.8) among
-them on a mouseless machine, `mod_hiboot` having moved it above 1MB at the
+them on a mouseless machine, `mega_modhi` having moved it above 1MB at the
 switch. They go down through a 32KB conventional bounce claimed
 AFTER the picture, so the image does not hold it, and Fletcher's sums are
 taken over every chunk as it is appended.
@@ -189789,6 +191240,26 @@ kernel's canary is live throughout, precisely because it fires on the ticks
 where `SS` is `LOW_SEG`, which is now every tick of an `INT 21h` instead of
 only the ones inside a door.
 
+##### 96.7.2.3 The gate clears the DIRECTION flag, because the caller's is not ours
+
+`INT 21h` runs its handlers with **DF = 0**: one `cld` after the gate's
+`sti`. The program's own DF comes back unchanged on return, because the
+epilogue returns the FLAGS image the `int` pushed and not the live flags.
+Every string instruction in this DOS (the name parser's `lodsb`/`stosb`,
+the DTA copy's `rep movsb`, the handle table's `rep stosb`) assumes DF = 0,
+and a real DOS clears it at its own entry for the same reason.
+
+Lotus 1-2-3 Release 2 found it. Its loader calls `AH=4Eh` on `123.cnf` with
+DF set. `dos_fh_core` then copied the name BACKWARDS, so `lodsb` walked from
+the `1` back into the bytes before it and `stosb` wrote downward from the
+start of `dos_fname`. What was left read `1MMXXXX0`: one character over the
+`EMMXXXX0` of 1-2-3's EMS probe two calls earlier. The find answered 18, IBM
+DOS 3.30 found the file at the same call site, and 1-2-3 ran without its
+configuration file, on defaults. The calls before it were byte-identical on
+both DOSes (docs/DOS-DEBUGGING.md's diff), and a probe making the same calls
+with DF clear could not reproduce it. Stepping the parser showed SI and DI
+both falling.
+
 #### 96.7.3 The dispatch is a TABLE, and every branch out of it is short
 
 `dos_int21` found its handler with forty-eight `cmp ah, n` / `je` pairs, and
@@ -189821,6 +191292,62 @@ path that does NOT fail, a taken branch fewer. `dos_m33_tick` got its own
 three-byte epilogue for the same reason, the tick with no event handler being
 the common one and the far `.out` having cost it a near jump every 55 ms.
 Together with §96.44.15 the core part went **16,382 -> 15,311 bytes**.
+
+#### 96.7.4 `AH=0Ah` reads a line, and an extended key is TWO characters
+
+**`AH=0Ah`, buffered keyboard input, was `.bad`** - the one console input call
+a program reads a whole line with, and the table had a hole where it belonged.
+A program got CF and an unchanged buffer, and nothing about that refusal looks
+like a refusal to the program: the count byte at `[DX+1]` is whatever it was,
+usually 0, so the program sees an EMPTY LINE, typed at once. Infocom's Zork I
+(`_ZORK1.COM`, 1984) is the report: it answered *"I beg your pardon?"* to a
+line nobody had typed, as fast as the screen would scroll. DOS compatibility
+run 2 found it (docs/reports/DOS-COMPAT-RUN2-2026-12-06.md).
+
+`.bufin` is the editor DOS's is, less the template: `[DS:DX]` is the size
+counting the CR, characters are echoed through `dos_tty` (so the window's
+console and the ROM teletype both see them), **BS** rubs one out with BS,
+blank, BS, **Esc** rubs out the whole line, a full line rings `07h` and takes
+nothing, and **CR** is stored, echoed WITHOUT a line feed - DOS's own echo, and
+what a program that prints its own LF expects - and ends the call with the
+count at `[DX+1]`. An extended key is dropped: the line editor clears the owed
+scan in `dos_kpend` rather than reading it, because Ctrl-Break's `0000h` also
+arrives as `AL = 0` and owes none - a read there waited for the NEXT key and
+threw it away. DOS's F1-F5 template keys are not served; neither is Ctrl-C
+inside the line. `AH=0Ch` with
+`AL = 0Ah` flushes and then is this call, as DOS's is.
+
+**`dos_getkey` dropped half of every extended key.** The ROM answers an arrow
+or a function key as `AL = 0`, `AH = scan`, and DOS hands the 0 on one read
+and the scan on the NEXT - the shape `getch() == 0 ? getch()` is written
+against in every C runtime of the period. The 0 went back and the scan was
+discarded, so the second read blocked for a NEW key and returned THAT: every
+arrow key cost two presses and arrived as the wrong key. `dos_trykey` keeps the
+owed scan in `dos_kpend`, one core byte, and every character read (`01h`,
+`06h`, `07h`, `08h`, `0Ah`) takes it before asking the ROM; `0Bh` reports it
+as waiting, and `0Ch`'s flush clears it. Ctrl-Break's `0000h` owes nothing.
+
+##### 96.7.4.1 ...and stdin reads a LINE, not end of file
+
+`AH=3Fh` on handle 0 answered **0 bytes, end of file**, at once: stdin had no
+line editor, so a device read had nothing to give. That is every console
+program written in a high-level language - `gets()` and `scanf()` in Turbo C
+and Microsoft C, `Readln` in Turbo Pascal without the CRT unit, compiled
+BASIC's `INPUT` - reading EOF before the user had pressed a key. Most of them
+end; some loop on it.
+
+DOS reads `CON` in **cooked mode**, and so does this now. A read of ANY size
+takes a whole edited line - `.rdline`, the same editor as `AH=0Ah` - into
+DOS's own buffer (`dos_inbuf`, 128 bytes counting the CR, as DOS's), echoes
+the CR and then the LF, and stores the line with **CR LF** at its end. The
+read is then served out of that line, `CX` bytes at a time, and the NEXT line
+is read only when this one is spent: a C runtime that reads one byte at a time
+gets the line a byte at a time, and one that reads 128 gets it whole. `^Z`
+typed first is end of file, as it is under DOS. `CX = 0` reads nothing.
+
+`dos_psp_make` zeroes the line's two counters and the owed scan, so neither
+outlives the program that left them. The cost is 133 bytes of the core's bss
+- the buffer, the two counters - and its code.
 
 #### 96.12.1.1 `AH=4Eh`'s CX is a MASK, and ignoring it answers the wrong question
 
@@ -190836,7 +192363,10 @@ verbs print almost nothing, so quietly dropping `> FILE` would be
 indistinguishable from honouring it right up until somebody read the file and
 found it missing — §96.22's shape exactly, an answer of the wrong *kind*
 rather than a refusal. `> NUL`, which is what shelling-out code actually
-writes, sets a quiet flag and costs nothing.
+writes, sets a quiet flag and costs nothing. **An input redirection `<`
+refuses whatever its target**, `NUL` included: stdin is the cooked line editor
+(§96.7.4.1) and nothing records a redirection for it, so an accepted
+`PROG < NUL` ran the program reading the keyboard instead of end of file.
 
 **Whether a destination is a folder is asked of the DISK, not of the string.**
 `copy *.* C:\PRINCE` means *into* `PRINCE` if `PRINCE` is a directory and
@@ -193152,9 +194682,10 @@ the arena and refuses with `Not enough memory` rather than loading a program
 that cannot start; the relocation table; and the four entry words, with `CS`
 and `SS` relocated and `IP` and `SP` taken as they are.
 
-**What is not**: `e_maxalloc` — the block is the whole arena, which is what
-`FFFFh` asks for and is more than any smaller value asks for; and `e_ovno`,
-because overlays arrive with `AH=4B03h` and there is no `AH=4Bh` yet.
+**What is not**: `e_ovno`, because overlays arrive with `AH=4B03h`. And
+`e_maxalloc` was not, on the argument that the whole arena *is more than any
+smaller value asks for* - which is true and is the defect: a program that asks
+for LESS is asking DOS to leave the rest free, and §96.8.4 is what that cost.
 
 `AX` on entry is **0**, which is DOS's "both FCB drive letters are valid" —
 the honest answer when the command tail is empty, which it always is until a
@@ -193320,6 +194851,39 @@ bytes into an image of zeros, then `CNEXT.COM` - and `tests/dosexenext.py` is
 the row: before the fix the `.COM` prints `XFIRST ran` and ends with the
 `.EXE`'s code 88 (measured in the bracket, leg 1; leg 2 runs the pair again in the
 window, whose launch is the same `dos_run`).
+
+#### 96.8.4 `e_maxalloc` is honoured, because a small one is a request to leave memory FREE
+
+IBM DOS 3.30's `SORT.EXE` declares `MINALLOC` = `MAXALLOC` = 1 and, as its
+first act, asks `AH=48h` for 64 KB. Under DOS the block it was loaded into is
+PSP + image + 1 paragraph, so the 64 KB comes out of the free memory above it.
+Here the block was the whole arena, `48h` found nothing free, answered error 8
+with `BX = 0`, and SORT printed `SORT: Insufficient memory` with 467 KB in the
+window. DOS compatibility run 2 found it.
+
+So `dos_exe_setup` now sizes the block DOS's way: PSP + image + the larger of
+`e_minalloc` and `e_maxalloc` (`dos_exe_fit`), when that is LESS than the
+block it was given, and 0 - all of it - otherwise, which is every `FFFFh`
+program unchanged. `0`/`0` is "load high" and keeps everything too. The cut is
+made in `dos_psp_make`, because that is the one point every launch
+path - DOS.O88's, `kern_dos`'s, and an `AH=4Bh` child's - reaches after the
+program's MCB exists: `dos_mcb_resize` splits a free block off the top, and
+`[dos_ldpara]` follows it. **It is made before any memory field is written**,
+so `PSP:0002` and the CP/M size at `PSP:0006` (and the `CALL 5` segment at
+`PSP:0008` derived from it, §96.21.4) all describe the cut block. Made at the
+routine's foot, after them, `0006h` still said the whole block (up to
+`FEF0h`) while `0002h` said the cut, and a program sizing itself from `0006h`
+wrote into the remainder its own `AH=48h` or a child was then handed. A
+program that wants its memory back grows into that free neighbour with
+`AH=4Ah`, which §96.9.2's join already serves.
+
+`tests/dostrap/maxal.asm` (row `dosmaxal`) is SORT's header by hand. IBM DOS
+3.30 answers its `PSP:0002` as **6Eh** paragraphs above the PSP and this DOS
+as **5Bh**: IBM sizes the image from the 512-byte PAGE count (1Eh paragraphs
+for a 176-byte image) and this from the exact length (Bh), so IBM's block is
+the larger by the last page's slack. Nothing a program can do depends on the
+difference except a larger free remainder here; the row checks the cut, not
+the figure.
 
 ### 96.9 The MCB chain is a real allocator, not a stub
 
@@ -194485,6 +196049,96 @@ word is gone: the launch volume's cluster only sizes the window, which
 by six bytes, not eight, which kern_dos's 33 KB rung still holds. A volume
 whose clusters are larger than the window is still not handled (a FAT16
 volume of 1 GB or more, from a program launched off a floppy).
+
+#### 96.11.12 Fifteen file handles, because that is what `FILES=20` gives
+
+`DOS_NFH` is **15**: handles 5 to 19, the five devices and fifteen files,
+which fills the PSP's 20-byte JFT exactly and is what a real DOS gives a
+program under the `FILES=20` nearly every installer of the period wrote into
+`CONFIG.SYS`. It was 8, which is a DOS 3.30 with no `CONFIG.SYS` at all.
+
+WordPerfect 5.1 is the program that measured it. It counts its handles the
+way Microsoft Works does (§96.11.7), opening `CON` at one call site until
+DOS refuses — but it counts DOWN from twelve (`CX=000C` on the first open,
+`+4C13:048F`), and with eight it was refused at the ninth, printed `Not enough
+file handles` and exited. IBM DOS 3.30 with no `CONFIG.SYS` refuses it
+the same way, at the same `:048F`: handles 5 to 9, error 4 on the next, and
+*"Insufficient file handles to run WordPerfect. Increase FILES= in
+CONFIG.SYS"*. Twelve is WordPerfect's floor, not a number DOS owes; fifteen is the period's ceiling, and the JFT would not hold a
+sixteenth without moving it out of the PSP (`AH=67h`).
+
+The price is DOS's bss: 7 records of `FH_SIZEOF` (43) bytes, **301 bytes**,
+taken out of the arena a program is given. Nothing in the kernel moves.
+WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
+answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
+assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
+follow.
+
+#### 96.11.13 `AH=45h` and `46h` duplicate a handle, and the copy shares the file
+
+`AH=45h` (duplicate a handle) and `AH=46h` (force-duplicate onto a chosen
+handle) were `.bad`: CF set, `AX = 1`. The call is how a program **commits** a
+file it is still holding - dBase, WordPerfect and a C runtime's `commit()`
+duplicate the handle and close the copy, because a close is what writes the
+directory entry and the original stays open. A program that checked the
+refusal reported a save error; one that did not lost the commit silently.
+
+**A copy is an ALIAS record, not a second file.** Under DOS two JFT entries
+name one SFT, so the copies share one position, one size and one buffer. Here
+the record is the SFT, so `45h` takes a free slot and marks it `FHF_ALIAS`
+(bit 7, the sign bit, so `dos_fh_slot`'s one `test` sees both "open" and
+"copy"), with `FH_VOL` holding the **index of the record it copies**. Every
+call that takes a handle goes through `dos_fh_slot`, which follows an alias
+once - a copy of a copy names the file, never a chain - so a read, a write, a
+seek or an `AH=44h` through either handle moves the same record and the same
+window.
+
+**The close is the only call that sees the alias itself.** Closing a COPY
+frees its slot and runs the file's close body without freeing the file:
+the window is flushed if the file owns it, a created file never written is
+made (zero length, as DOS leaves it), and the held stream (§96.53) is ended,
+which writes the FAT and the directory entry. That is the commit. Closing the
+ORIGINAL while a copy is open must not close the file, and must not leave the
+copy aiming at a slot the next open reuses for something else:
+`dos_fh_heir` copies the record over the first open copy, moves the window's
+ownership with it, re-aims every other copy at that one, and frees the
+original's slot - nothing is flushed, because under DOS nothing has closed.
+`dos_fh_sweep` at a terminate walks the slots in order, so whichever of the
+pair it meets first goes through one of the two paths above.
+
+**A standard handle (0 to 4) duplicates as the DEVICE it is** - a §96.11.7
+device record: 0, 1 and 2 are `CON`, 3 is `AUX`, 4 is `PRN`. So a C runtime's
+`dup(1)` writes to the screen. Such a copy reads as `CON` opened by name does,
+end of file, not stdin's cooked line (§96.7.4.1). **`AH=44h AL=00h` on any
+device record answers its device's word**, not a drive: `CON` `80D3h`, `NUL`
+`8084h`, `PRN` `A0C0h`, `AUX` `80C0h` - one table indexed by the `DOS_DEV_*`
+code, which the five standard handles reach through the same `.dstab` the
+copy is made from, so a copy and its original cannot answer differently
+(§96.22.1). Answered from `FH_VOL`'s drive bits, `dup(1)` said `0040h`, a file
+on drive 0, and a runtime's `isatty()` on the copy was false.
+
+**`46h`'s destination must be a FILE handle**, 5 or above: `CX` = 0..4 is
+refused with 6. Those five are the console and the ROM here (§96.11), not
+records, so pointing stdout at a file - a shell's redirection, or a program
+that runs a child with its output captured - is a feature this DOS does not
+have, and refusing names it rather than writing the child's output to the
+screen while reporting success. `CX = BX` succeeds and changes nothing. An
+open `CX` is closed first, by the close above, and the source is looked up
+AGAIN after it: if the destination was the original and the source its copy,
+the heir has just moved the file into the source's slot.
+
+Measured against IBM DOS 3.30 with `tests/dostrap/dupfh.asm`, which prints
+ten lines and needs no reference file: a copy writes, the original's pointer
+moved with it, closing the copy makes a fresh open of the name see the bytes,
+the original still writes, `dup(1)` prints, `46h` forces an open handle onto
+the file, the read-back is exact, and a closed handle is refused with 6. IBM
+DOS 3.30 prints ten OK lines and so does this DOS. The row is `dosdup`.
+
+The price is **241 bytes of the core** on both arms (`CORE_MAX` +240 each,
+17,179 used on kern_big's and 17,839 on kern_mega's): about 110 for the two
+handlers, about 90 for `dos_fh_heir`, the rest the alias step in
+`dos_fh_slot`, the raw lookup `AH=3Eh` now makes, and the close. No bss: an
+alias is an ordinary record slot.
 
 ### 96.12 Vectors, drives, the DTA and the directory
 
@@ -199760,7 +201414,12 @@ the contract is:
   says *"The machine was restarted while it ran."* and gives its prompt. The
   stub's sum is the judge: a park the reset or
   the ROM damaged is refused in the stub's sentence and restarts into an
-  ordinary boot. A ROM whose warm boot clears extended memory leaves no
+  ordinary boot. After a reset the header's own KB and base are all there is
+  to pass, so a park's wake also compares its cells with the second copy
+  `mega_dosparkf` banks inside the sum (`MPS_PCHK`, the bank's first six
+  bytes at `MPK_SAVE`): a header shrunk in both places is refused the same
+  way, where it used to be restored short and fault (kern_mega size pass 3:
+  the compare was there, and no wake reached it). A ROM whose warm boot clears extended memory leaves no
   anchor, and boots as before.
 
 #### 96.40.9.1 An EXEPACK program is unpacked by the loader
@@ -217242,6 +218901,9 @@ claims the shadow before the ring now, so the ring takes what is left.
 - **The decode is unchanged.** Each frame decodes into the shadow at its
   own address 0, with the same `vd_native`, and the rows its record says it
   writes (`y0`, `y1`, 98.1.3) widen a **dirty band**.
+  **An MCGA's 13h is a target of its own** (SPEC.md 39.35.6): C160 and Mode X
+  files, decoded into the shadow in their own layout, are copied into 13h by
+  `vp_mblit` and not by this row-for-row re-addressing.
 - **The copy is what costs**, once a hook call however many frames it
   covers: the band's rows, one at a time, each re-addressed from the file's
   layout to the screen's at the centred origin. A full 640×200 band onto a
@@ -217436,8 +219098,9 @@ nothing is cleared, the rest of the desktop frozen and the pointer gone for
 as long as it lasts. It is taken when the picture is shown at the video's own
 size (98.4.1), the window is uncovered (`OSAPI_WM_OBSCURED`) and the
 picture's rect is whole on the screen, and when the bracket owns the primary
-display (`OSAPI_FSX_SURF` at (0,0)) - else the play goes full screen, as
-before. **Play shows Pause** while it plays there, drawn before the bracket
+display (`OSAPI_FSX_SURF` at (0,0)) **on a desktop that is the framebuffer the
+decoder writes - never a packed VESA one** (`vp_canwin`, 120.23) - else the
+play goes full screen, as before. **Play shows Pause** while it plays there, drawn before the bracket
 takes the screen: there is no pointer to click it with, and the window's
 click that pauses is anywhere, polled off `OSAPI_MOUSE`.
 - **The decoder writes the desktop's own framebuffer.** CGA's desktop is mode
@@ -218305,8 +219968,9 @@ in-window play. **Where they play**:
 - **C160**: a **CGA or a VGA** (`FSX_CAPS`' DL): an EGA's text mode is 350
   lines, which hold no hundred rows of the cell. It is `FSXM_TEXT80` and
   ALWAYS through the shadow (98.3.2), because the screen's stride is 160: the
-  copy lays each shadow byte at the ODD address of its cell. Anywhere else
-  the file says *"CGA colour: needs a CGA or VGA"*.
+  copy lays each shadow byte at the ODD address of its cell. **An MCGA**
+  has no 6845 to retime and gets it through mode 13h, 2 x 2 (39.35.6).
+  Anywhere else the file says *"CGA colour: needs a CGA or VGA"*.
 
 **`vp_cgaset`, once the bracket's mode is set**:
 - **CGA4**: `int 10h AH=0Bh` twice - the background with the intensity bit,
@@ -220272,7 +221936,8 @@ six vectors.
   read-only code alias under protected mode; its names' table is read
   through it.
 - **Fetched at LAUNCH and kept, MOVABLE** (`vp_cpget`, called by the
-  entry proc beside `vp_bget`'s block decoder): one claim for the
+  entry proc beside `vp_bget`'s block decoder; the SHIPPED build's cold part,
+  120.23.1, shares `vp_cpget` and `vp_cpcall` and is fetched on first need): one claim for the
   instance's life, registered with `vp_smove` in `vp_smtab` as the speaker
   shaper's part is (98.3.15.2) and pinned by `vp_smov` around a bracket the
   same way, on its code alias in protected mode (`OSAPI_MEM_CODESEL`,
@@ -220631,6 +222296,9 @@ table, lights a pixel when it is GREATER than the 4 × 4 Bayer cell over it
 there it is a one-bit picture like any other, halved in place where the
 layout says so. `tools/os88vid.py`'s `vga8_lum16` and `vga8_mono` are the
 reference, and `tests/vidvga8.py` holds the player to them bit for bit.
+**On a 16bpp VESA desktop the poster is the canvas's colours instead**
+(120.23): the palette indexes, put up through the palette's RGB565 words with
+`OSAPI_GFX_BLITD`; the dither is every other desktop's.
 
 #### 98.4.5 A sixteen-colour poster
 
@@ -222475,6 +224143,45 @@ a disk that will not read. An executable-resident bitmap says
 scenery reloads. It does not depend on the graphics being loaded. A part
 that cannot be fetched returns to the launcher with an error.
 
+#### 101.1.1 1942 on an MCGA (D-1942, `apps/1942/`)
+
+An MCGA (§39.35) answers `FSXM_CGA320` - BIOS mode 4, the CGA's two banks at
+B800 - but has no 6845 start address and no 16KB wrap, so the CGA arm's
+scroll (`n_cgastart` moved by a pair of rows and the hardware showing the
+window) tore alternating scanlines on a real Model 30: the card's address
+arithmetic wraps at 32KB, not at each 8KB bank. `n_exclusive` sets
+`[n_mcga]` = 1 beside `[n_cga]` = 1 when the target's kind is `VID_MCGA`,
+and the CGA arm runs unchanged on top of a RAM RING:
+
+* **The ring** is a 16KB heap claim (`[n_ringseg]`, claimed right after the
+  mode set, freed by `n_dropgfx` on every way out, priced by `n_fsxroom` on
+  the desktop so a short heap says so in the window). `n_rectpass` - the
+  damage list's canvas-to-memory copy, which used to store straight to B800 -
+  writes it in place of the card, with `n_cgastart`'s arithmetic as before.
+* **A frame that scrolled** (`n_erase` moved `n_cgastart`, or `n_clear` reset
+  it; `[n_mscr]`) is PRESENTED by `n_mwindow`: the contiguous 8,000 bytes of
+  each bank from ring offset `n_cgastart` - two word copies a bank, split where
+  the 8KB ring wraps. **A frame that did not** repeats the same damage
+  rectangles with the ring offset base 0 straight to B800 (a rectangle's
+  logical position is its screen position).
+* The 6845 is never written on an MCGA: not by the scroll, `n_loading`'s
+  reset, or the end of `n_present`. B800 shows offset 0 always.
+* VGA (Mode X), a real CGA and a Hercules-hosted colour card run the bytes they
+  ran (`n_rbase` = `n_cgastart`, `n_rdst` = the card).
+
+**Cost, counted.** A scrolled frame writes 8,000 words to the card; at the
+CGA's measured ~60 clocks a VRAM word (excitebike/cga.inc's header) that is
+~480k clocks: ~60 ms on a Model 30's 8MHz 8086 (~100 ms on a 4.77MHz XT),
+so a game that scrolls every frame is bounded near 16 fps by the present and by
+18.2 Hz anyway. An unscrolled frame costs its rectangles twice (ring and card)
+- the old cost plus the ring's. Memory: +16KB heap claim on this machine alone
+(`NOT ENOUGH MEMORY` in the window when it does not fit). kern_mega: an MCGA is
+an 8086 and never runs it; every store goes through a claim selector in ES and
+none through CS.
+
+Not verified here (§47): a real MCGA's frame rate (86Box's Model 30 is not
+cycle-accurate). The row is `1942mcga` (§39.35.8).
+
 ### 101.2 Graphics files
 
 `1942V.GFX` / `1942C.GFX` and their `1942VX.GFX` / `1942CX.GFX`
@@ -222491,7 +224198,11 @@ built with it (101.6), so its length is its row's and a stream that does not
 expand to exactly that is refused by `op_fetch`; the size and 16-bit checksum
 the guest checked while banks were separate files - a stale pair - are gone.
 
-`1942L.GFX` holds four planes of the deduplicated VGA sprite cache. Grouped-mask display
+`1942L.GFX` holds four planes of the deduplicated VGA sprite cache,
+INTERLEAVED (plane p of cache byte i at 4i+p; `n_loadgfx` takes every fourth
+byte while it copies a plane into the latches): 6,410 -> 4,076 packed bytes
+against four planes end to end (size pass vsp1). The draw tables `n_yv`,
+`n_yc` and `n_xc` are built in bss by `n_entry` rather than shipped. Grouped-mask display
 lists are generated into the package. The host refuses segment/cache overflow.
 
 `tools/1942nes.py` accepts the pinned 32KB PRG / 8KB CHR NROM payload,
@@ -222514,10 +224225,17 @@ CGA row sampling uses floor(y*6/5); VGA uses the cartridge rows directly.
 Pause freezes scrolling; fullscreen resume reconstructs the same route
 position after the video mode and graphics caches are reloaded.
 
-Original-art builds retain `SEA.V42`, `REEF.V42`, `PORT.V42` (four 64x240
-planes) and `.C42` equivalents (80x200 packed bytes) - headerless since they
-became parts, the row carrying the length the `N42B` header did. Families
-cycle every four stages.
+Original-art builds retain `SEA.V42`, `REEF.V42`, `PORT.V42` (256x240
+indexed pixels, row-major) and `.C42` equivalents (80x200 packed bytes) -
+headerless since they became parts, the row carrying the length the `N42B`
+header did. Families cycle every four stages. **A V42 is NOT split into planes
+on the disk** (size pass vsp1): `n_scenecheck` takes plane p as every fourth
+byte from p while it copies the scene into the latch area, because lz4 finds
+the terrain's horizontal repeats in pixel order and not in four 64x240 planes
+- 119,137 -> 97,617 packed bytes over the three scenes. The copy costs about
+16 more clocks a byte than the `rep movsw` it replaced (~0.2 s a scene load at
+4.77 MHz, behind `1942  LOADING GRAPHICS`), against 7KB less read off the
+disk per scene.
 Generated sprite/palette JSON beside the binaries supports independent tests.
 Source-selection stamps ensure switching between cartridge and original art
 rebuilds the matching package and disks.
@@ -222864,7 +224582,8 @@ a plane, stride 40, `FSI_SEG` = A000. CGA runs `FSXM_CGA320`: 320 x 200 x 4,
 stride 80, two banks 2000h apart. The mode is chosen from `OSAPI_FSX_CAPS`
 (§53.4), not guessed: the game is **playable** iff DL = `VID_VGA` and bit
 `FSXM_VGA0D` is set, or DL = `VID_CGA` and bit `FSXM_CGA320` is set, or (wave 6, 102.7)
-DL = `VID_HERC` and bit `FSXM_HERC` is set. **EGA is
+DL = `VID_HERC` and bit `FSXM_HERC` is set, or (§39.35.4) DL = `VID_MCGA` and bit
+`FSXM_CGA320` is set (the CGA engine over a RAM ring, no start address). **EGA is
 refused** although §53.4 gives it the CGA modes: nothing here has
 proved the CGA path on an EGA card, and a guessed answer is not a fact (§47);
 wave 7 decided it and the refusal stays (102.8.5). A refused adapter still gets the whole splash
@@ -224110,8 +225829,8 @@ line) do not apply and would have to be compiled for the (45, 4) pair.
 `xb_frontpick` decides where the race plays, following §53.1.2.1. It asks
 the display the window is mostly on first. If that one cannot play, it asks
 each display in turn with `OSAPI_FSX_CAPS` BX = 1, 2, ... (DrMarco's walk).
-The predicate is unchanged: a VGA with 0Dh, a real CGA with 320x200x4, a
-Hercules. An EGA alone is not playable.
+The predicate is a VGA with 0Dh, a real CGA with 320x200x4, a
+Hercules, or (§39.35.4) an MCGA with 320x200x4. An EGA alone is not playable.
 
 `[xb_fskind]` is the kind `xb_fullscreen` sets its mode for, read instead of
 asking again inside the bracket. `[xb_fsdisp]` is the CH that `xb_launch`
@@ -225271,7 +226990,7 @@ area and the ROM as memory, then the few port reads an inventory needs.
 | **Summary** | machine (model byte decoded, int 15h C0h's submodel), BIOS date and copyright text, CPU, coprocessor, clock, memory, display, drive and port counts, the kernel, boot time, date and time, programs running | everything below |
 | **CPU** | class, bus width and prefetch queue (808x/NEC/18x), CPUID vendor, name, family/model/stepping and signature, the EDX feature bits by name; clock and its source; the 286+ MSW and its PE bit, A20, HMA, unreal mode, protected mode; the coprocessor | 103.2's probe, `smsw`, `OSAPI_CPU_INFO`'s feature bits |
 | **Memory** | the conventional account as bars - kernel, FAT window and task stacks, claim heap, claimed, claimed by the kernel, free, largest run; extended (BIOS 88h), E820's usable RAM, the extended pool, the HMA, an AT BIOS's extended data area, EMS pages and frame; the **upper memory map** - the adapter's video memory, every option ROM from C000h with its size and whether its byte sum is zero, and the system BIOS | `OSAPI_SYS_KB`, `OSAPI_MEM_AVAIL`, `OSAPI_XMEM_CAPS`, `DRVC_EMS`'s `EMSV_CAPS`, the ROMs read as memory through `OSAPI_SEG`'s `SEG_WIN` |
-| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
+| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`, ids 0 to 9: id 9, `FSXM_VBE8`, 640 x 480 x 256 on a VGA or VESA display, is listed since VIDEO-COMPLETE round 2); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
 | **Drives** | the BIOS's floppy and fixed-disk counts; every os8088 volume - removable or fixed, BIOS, a disk driver or a redirector, which one booted and which this instance stands on; that volume's cluster size, capacity and use as bars; the storage drivers loaded | int 11h, BDA 0040:0075, `OSAPI_VOL_KIND`, `OSAPI_VOL_SYS`, `OSAPI_VOL_STAT`, `OSAPI_DRV_CLASSK` |
 | **Ports** | COM1-4 from the BDA - base, 8250 or 16450+, the line's speed and format, and the modem lines the far end drives; LPT1-3 - base and printer status; the game port; the keyboard | BDA 0040:0000-000D and 0096h, the ports below |
 | **IRQ/DMA** | each 8259 line: its standard use (the XT's or the AT's), masked or enabled, its vector and whose it is - the BIOS ROM, an option ROM, the os8088 kernel, an os8088 driver or low memory; the second 8259 only where there is one; the 8237 channels' standard assignments | ports 21h/A1h read, the IVT read as memory |
@@ -235931,6 +237650,22 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   **Under a desktop wallpaper (§136) this assumption fails**: the ground is a
   picture, not a two-colour pattern, so the sample cannot say what is under a
   corner. Why it is sampled rather than drawn, and what is open, is §136.9.
+  **On a packed display (§120: `OSAPI_WM_DISPLAY` DH = 8 or 16) the save is
+  not planes**: `OSAPI_GFX_SAVE` answers row-major pixels at full depth
+  (§120.19), a byte or a word each, so the sample's byte column is 16 or 32
+  bytes where four planes were 8 - it ran 24 bytes past `dk_gsv` over the
+  hands' boxes - and decoded as planes it was a colour the desktop never had:
+  EGA magenta behind the Classic dial at 16bpp, where mode 12h shows the
+  desktop's dither running on through the corners. `dk_gsv` is 32 bytes and
+  `dk_gsample`'s packed arm turns the two sampled pixels back into the four
+  planes' bytes first: at 8bpp the byte IS the index (the DAC's sixteen, §120.15); at
+  16bpp the word is matched against the sixteen desktop colours' RGB565
+  words, the ones `VESA.DRV`'s `vx_mkpal` makes from the same DAC table; a
+  word that is none of them (a 15bpp mode's 555) is white, the ground a
+  window gets. 112 bytes of package image (its 32-byte table included;
+  DESKCLOK 16,688 -> 16,800 unpacked, size pass vsp1 having written the arm
+  in at its one call and matched the word with `SCASW`) and 24 of `.bss`; kern_small's build
+  (`APP_SMALL`, no packed display there) assembles none of it.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size
@@ -241566,11 +243301,25 @@ The fullscreen sheet spans the live viewport. The left rail shows the
 physical-aspect-correct illustration and the current installation stage.
 The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
-The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
-compose one opaque proportional band per enlarged line. Heading/body heights
-are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
-VESA. Driver names, detection and startup settings share column stops. The 200-line
+The title strip names the product as plain text, `os8088 Setup` in one
+opaque 8×8 run (no wordmark bitmap: four aspect cuts of it were 616 bytes for
+six letters). The page heading is the active 8×8 glyphs at exactly 2×2, on
+their fixed 16-pixel cells, composed in package RAM and put down as one
+opaque band (`setup-type.inc`); body text, choices and the copy log are the
+native 8×8 grid on every display. CGA's 200 lines keep an 8×8 heading too, as
+does a heading wider than the work pane - a fallback, never a smaller scale.
+(The first fullscreen face scaled body text 1.5× wide and headings 2× wide by
+up to 3× tall, from glyphs trimmed to their ink: 805 bytes, and the
+fractional, non-square scales are what made it look rough. At 2×2 the body
+cannot fit - the 432-pixel pane of a 640-wide screen holds 27 cells, and 56
+of the installer's 134 lines are longer.) Driver names, detection and
+startup settings share the fixed font's column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
+
+The rail lists the stages the run can reach: Source, Destination, Review,
+Copy and Finish, with Drivers between Destination and Review only when a
+`SETUP` boot offers that page (§117.11.3) - so never in the standard
+edition, which leaves the label out at build time (§117.11.6).
 
 The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
 (720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
@@ -241584,12 +243333,17 @@ cut on square-pixel VESA displays.
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click
 cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
-Copy-log callbacks advance the activity indicator during real transfers.
+The title strip carries only `os8088 Setup` at its left: the edition and
+build sit at the footer's right, and the rest of the strip is the file
+widget's, lent with `OSAPI_FULLSCREEN` AL = `FS_FPG` (§12.8.11) - so a copy
+shows the bar's real progress where the desktop shows it, in place of the
+animated *Copying* the first fullscreen face drew there.
 
 #### 117.11.3 Driver selection
 
-Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
-CD-ROM. The current display comes from the active video API. Setup reports
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS, ATAPI
+CD-ROM and the VESA display (§120.14.5). The 360KB Setup disk carries no `VESA.DRV`
+and no `CDROM.DRV`, so on it those two rows are disabled (§24.3.1.6). The current display comes from the active video API. Setup reports
 which driver files are on the chosen source and uses the current driver
 state as evidence of detection. A missing observation leaves hardware
 unverified. A click or Space cycles the focused row through its existing
@@ -241600,7 +243354,7 @@ The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
 setting. The verb has the `HDI_GO` arguments and result, with an additional
 wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
 in the caller's block. The following byte is the result (0 no choice,
-1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+1 saved, 2 unsaved). Only bits 0, 4, 7, 8 and 9 (VESA.DRV) are eligible (§51.5).
 An answered bit replaces that driver's startup choice (the matching wanted
 bit determines whether it is enabled), and all other settings are preserved,
 except that answering Ethernet also clears wanted bit 11, the retired PCI
@@ -241667,6 +243421,37 @@ exclusions. It merges the selected disk at the installed volume's root.
 A later disk can replace a same-name application file. The verb returns
 HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
 formats a disk or writes boot records.
+
+#### 117.11.6 Two editions: standard and Setup
+
+INSTALL is assembled twice from one source. The **standard edition** is the
+`INSTALL.O88` in the root of every system disk (§117.6) and of an installed
+hard disk's source; the **Setup edition**, built with `-DIN_SETUP_ED`, is the
+one in the root of the Setup floppies (`$(SETUPIMGS)`, `$(MEGASETUPIMGS)`)
+and therefore of the Setup USB and CD images, which take their root from
+those floppies (§117.11.4). The Makefile names the edition per target with
+`SYSINSTFOR` and `MEGAINSTFOR`, beside `SETUPARG`; the builds are
+`build/setupinst/install.o88` and `build/megak/apps/setupinst/install.o88`.
+
+The Setup edition carries what only the `SETUP` boot reaches: the Drivers
+page and its verbs (§117.11.3, `drivers.inc`), the release disk library
+(§117.11.5, `library.inc`), the media and Wire pages, the Ethernet probe,
+the fixed-source paths of §117.11.4 and the `SETUP.ART` loader and rail
+art (`setup-media.inc`). The standard edition carries none of it and reads
+a `SETUP` argument as no argument; both share the fullscreen face (§117.11.2)
+and the ordinary wizard. A standard INSTALL is never started with `SETUP`:
+the link that passes it (`AUTOSTRT/OSSETUP.LNK`) is on the Setup disks alone.
+
+An install from a Setup disk copies that disk's root, so the installed volume
+carries the Setup edition; started from the hard disk it has no `SETUP`
+argument and runs the ordinary upgrade flow, so the extra bytes cost an
+installed machine nothing but disk space. Measured at the split
+(2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
+11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
+After the 2×2 heading replaced the proportional scaler (§117.11.2), the
+same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282. With
+the *Copying* animation gone for the lent widget (§12.8.11): standard 7,615,
+Setup 10,636; on kern_mega 8,694 and 12,150.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
@@ -243108,7 +244893,8 @@ window, and no machine this project is calibrated against has one: VBE dates
 from 1989 and the cards that carry it sit in 286/386/486 machines. So the
 feature follows `VMMOUSE.DRV`'s rule (§9.11) and `XMEM.DRV`'s (§41.12):
 **it ships as a FILE, `VESA.DRV`, and the machines that cannot use it never
-read it.** What the kernel carries resident is a fifth adapter kind and one
+read it** - and, since 2026-12-05, **the 360KB disks do not carry it at all**
+(§24.3.1.6). What the kernel carries resident is a fifth adapter kind and one
 compare per drawing body; everything that knows what a VBE is lives in the
 driver.
 
@@ -243157,9 +244943,9 @@ A mode is **offered** when every one of these holds:
 | field | requirement | why |
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
-| WinAAttributes | bit 0 (exists) and bit 2 (writable) set; WinASegment = `A000h` | the driver writes through window A only |
-| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window |
-| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset |
+| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` - **or the split-window pair**: window A exists and is writable (bits 0 and 2) and is NOT readable, window B (WinBAttributes, offset 3) exists and is readable (bits 0 and 1), and **WinBSegment = WinASegment = `A000h`** | the driver reads AND writes through ONE 64KB aperture at A000h: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1). In the split pair that aperture writes through A's bank and reads through B's, so the driver sets BOTH windows to the same page on every switch and the aperture is read/write again. A window B at ANOTHER segment is refused (the stated remainder, §120.11.1) |
+| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window: a window edge is the 16-bit offset carrying (§120.11.4) |
+| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset (every one of the seven is held by §120.11.4's model) |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
 | XResolution | multiple of 8, 640 ≤ X ≤ 1024 | §11.94 snaps a window's content origin to 8; the chrome is laid out in 8px cells |
 | YResolution | 400 ≤ Y ≤ 768 | the user's ceiling; `vid_tab`'s tallest row was 480 |
@@ -243169,6 +244955,12 @@ A 15bpp mode (5:5:5, model 6) is offered and rendered through the same
 16-bit path with a different packing table; 24bpp and 32bpp are not — a
 three-byte pixel defeats every word-wide inner loop and a 1024x768x32 fill is
 3 MB through a 64KB window.
+
+A split-window mode (the second form of the WinAAttributes row) sets the driver's
+`vx_split` byte when it is offered; the table record does not change (a card's
+modes are all one shape, verified per mode on the two cards that have it,
+§120.11.1) and a card mixing the two shapes simply pays the second `4F05h` on
+its read/write modes too.
 
 The accepted modes are kept in a table in the driver's bss, at most **16**
 (`VX_NMODES`), each a 16-byte record: mode number, BytesPerScanLine, X, Y,
@@ -243246,11 +245038,11 @@ path.
 
 On an XT the macro costs one compare and one taken short jump — the same
 shape and the same price as `GFXDISP`'s one-display case. On `kern_small` it
-expands to nothing (`VID_EXT` is defined for `KERN_BIG` only), and on
-`kern_mega` too: `[vx_ep]` is a real-mode seg:off that protected mode cannot
-far call and `VESA.DRV` keeps its state through CS, so that kernel has no
-`vesa_row` at all rather than one that faults on the first draw
-(KERN-MEGA-PLAN 14.67's second merge).
+expands to nothing (`VID_EXT` is defined for `KERN_BIG` only, which is
+`kern_big`, `kern_emu` and `kern_mega`). **`kern_mega` carries the hook**
+(§120.3.4): until KERN-MEGA-PLAN 14.115 it had no `vesa_row` at all, because
+`[vx_ep]` was a real-mode seg:off that protected mode cannot far call and
+`VESA.DRV` kept its state through CS; `VXV_PM` answered both.
 
 **The hook is the far call itself**, `call far [vx_ep]` with the selector
 byte after it, so the far return the call pushes IS the selector's address
@@ -243294,7 +245086,7 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 1 `VX_GRAY` | `gfx_fill_gray_raw` | the rect; (x+y) even white, odd black | S1 |
 | 2 `VX_PAT` | `gfx_fill_pat_raw` | the rect, the eight bytes at `[gfx_pat]`, a set bit white | S1 |
 | 3 `VX_SAVE` | `vga_save_vram` | the rect, ES:DI the buffer; DI advanced. Row-major at full depth when `[vga_pn]` is the depth, **one bit a pixel** when it is 1 (§11.96.17's one-plane window: only colours 0 and 15) | S1 |
-| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here | S1 |
+| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here - **and DISARMED**: the driver zeroes `[gfx_sub_st]`, `[gfx_sub_rs]` and `[gfx_sub_ps]` as it reads them, because the hook replaces the planar body whose exit calls `gfx_sub_off` (§5.8: a sub-rect is ONE restore). Until 2026-12-05 it did not, so the first window-cache sub-rect restore (§11.96, two overlapping windows) left the arm standing and every later whole restore - the next menu's save-under above all - was put back from the wrong offset with the wrong row step: the menu's rect filled with stripes of its own buffer (`vesamenu2`) | S1 |
 | 5 `VX_FONTCHAR` | `font_char`'s `.vram` arm | CX = x, DX = y + r0, SI = glyph row r0 in `[font_seg]`, `[wm_clip_r0]` (r0, rows), `[wm_clip_cm]`, `[gfx_color]` | S1 |
 | 6 `VX_ICON` | `ico_core`'s planar arm | the `ico_*` cells: rows of words, MSB leftmost, mask rows in `ico_c1` then data rows in `ico_c2`, x signed | S1 |
 | 7 `VX_CURPUT` | `cur_put_1` | save under and draw the arrow at `cur_drawn_x/y` − the hot spot | S1 |
@@ -243306,7 +245098,9 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 13 `VX_SCROLL` | `gfx_scroll` at `.disp`, to `.ok` | the six `vgas_*` words: left byte column, bytes a row, signed dy, first destination row, step, rows; each row through a bounce buffer | S2 |
 | 14 `VX_SPANS` | `gfx_spans`, before its row base, to `.done` | AX = the first row (clipped), the `gfx_sp_*` list, `[gfx_color]` | S2 |
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
-| — | `gfx_blitp` | **refused on every wave**: the source is a plane layout this display does not have, and Paint keeps its `gfx_blit4` fallback | — |
+| 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
+| 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
+| 18 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 17. `VX_ABI_VER` 8 | vsp1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -243335,11 +245129,13 @@ Then one private verb, `VXV_INIT` (0x40), hands the driver `vx_blk` in DX:SI
 — a table of **pointers**, `vid_dbg_blk`'s idiom (§57.4): every word names
 state that already exists (`vid_tab` row 4, `gfx_color`, `vga_xorm`,
 `vga_pn`, `gfx_sub_st`, `font_seg`, `wm_clip_r0`, `wm_clip_cm`, `cur_tabp`,
-`cur_hx`, `cur_drawn_x`, the `ico_*` cells, `vid_kind`, `gfx_pat`, `vx_ep`
+`cur_hx`, `cur_drawn_x`, the `ico_*` cells, `gfx_pat`, `vx_ep`
 itself, the two kernel addresses `vx_kret` and `vx_null`, and `font_last`
 with `font_span` - §6.7's LIVE glyph bounds, `VXB_FONTLIM`, which
 `VX_FONTRUN` reads with the table it bounds; until `VX_ABI_VER` 6 the run
-tested the constant 126 and drew every CP850 code as a blank cell). The driver
+tested the constant 126 and drew every CP850 code as a blank cell; until 7
+it also named `vid_kind` and `drv_cfg + CFG_VE`, which the driver never read).
+The driver
 banks the kernel's segment (ES) and COPIES the pointers, and **fills
 `vid_tab` row 4** (`vid_vxrow`, which is that row where the table is
 resident and the one resident row where it is not, §39.2) from the chosen
@@ -243350,7 +245146,8 @@ driver, and both ends assert their copy against it.
 
 `vx_ep` (dword, `.text`, initialised 0) and `vx_bpp` are armed by `vx_boot_x`
 from the attach answer; the driver's detach points `vx_ep` at the kernel's
-`vx_null` (`VXB_NULL`) and clears the `VID_A_VESA` bit through the block. A
+`vx_null` (`VXB_NULL`) and clears the `VID_A_VESA` bit - and `VID_A_VBE8`
+(§120.16) - through the block. A
 hook CAN fire after a detach - `drv_shutdown_x` detaches every driver while
 `[vid_kind]` is still `VID_VESA`, and the arrow, `cur_unlazy` and
 `vid_setmode` run before the machine leaves the GUI - so `vx_null` keeps the
@@ -243420,13 +245217,31 @@ selector has it set, and the data half is code + 8) and banks it in
 Bochs/QEMU VBE (its `dispi` ID register answers B0C0h-B0CFh) writes the
 bank register directly, with the window number `4F05h` would have been
 given - both BIOSes write DX there as it is, in the granularity they
-reported (32KB on Bochs 2.7); every other card's goes through `4F05h`,
+reported (32KB on Bochs 2.7); a card whose chip attach identified and whose
+register `VXV_PM` proved (§120.20: Cirrus Logic GD542x/543x) is banked the
+same way, through its own register; every other card's goes through `4F05h`,
 reflected - a CPU reset each on a 286.
+
+**All of that is kern_mega's ARM** (§120.20's `-DPKG_MEGA` image, the one
+every kern_mega disk carries): since size pass vsp1 the SHIPPED image
+assembles none of it (§20.18) - no `VXV_PM`, no data twin or `vx_dsel` (DS
+is CS: real mode only), no `dispi` port, no protected-mode test in
+`vx_int10` - and answers `VXV_PM` as an image that predates the verb does,
+so a kern_mega handed the shipped image keeps its VGA. kern_big and kern_emu
+never send the verb and run the same bodies as before, 101 bytes shorter.
 
 In real mode every `int 10h` the image makes - and in protected mode on a
 card that is not `dispi` - keeps BP across the call: kern_mega's reflection
 of `4F05h` was measured handing BP back changed (916Dh), and every body
-reads its frame through BP.
+reads its frame through BP. **Every** call: until fix-mega F2 `vx_int10`
+kept BP only on its direct path, and the stack-hop path every real-mode
+call takes did not - and the 916Dh is Bochs's vgabios's own (it does so in
+real mode too), so on Bochs, kern_big and kern_mega's real-mode boot paint
+alike, each row whose blit OPENED with a bank switch read its source
+through `[bp+F_ES]` = A000h: at 800x600x16 a wallpaper row black or full of
+stray colours wherever a piece began in a new window (y = 32, 41, 92, 123,
+138), on Bochs alone because SeaVGABIOS keeps BP. `push bp` is the routine's
+first instruction now and both exits pop it.
 
 **`int 10h` RUNS ON THE IMAGE'S OWN STACK, on every kernel.** A VBE BIOS
 is a deep call: Bochs's vgabios took `4F01h` some 650 bytes below the boot's
@@ -243434,9 +245249,15 @@ frame, through task 0's 512-byte stack and into `mem_tab`'s tail, and the
 next compaction called a "relocation proc" at a pushed register. `vx_int10`
 hops SS:SP onto the scroll's 2KB bounce while attach probes - 1,662 bytes
 of it, the `4F01h` block and the mode list's copy sitting at its foot - and
-after it onto 898 bytes of its own: the attach-only code (`vx_once`) and
-the `4F00h` buffer, zeroed once attach has chosen (driver size pass 1;
-the probe's two buffers were that stack's 768 bytes before). It is not nested (a hook that
+after it onto 898 bytes of its own: the attach-only code (`vx_once`),
+zeroed once attach has chosen (driver size pass 1; the probe's two buffers
+were that stack's 768 bytes before). The `4F00h` buffer was that region's
+tail until size pass vsp1; it is now the 488 bytes of buffers under the
+bounce (`vx_patbuf`, `vx_pal16`, `vx_cursave_b`, `vx_modes`, each written
+before it is read and none live while `4F00h` answers) and the bounce's
+first 24, which leaves `4F00h` 2,024 bytes of the bounce for its stack and
+lets kern_mega's arm keep its 288-byte chip identification (§120.20) inside
+the same 898. It is not nested (a hook that
 arrives inside a hop runs on the stack it has) and it does not hop in
 protected mode, where the reflection has a stack of its own. The kernel
 already treats a foreign SS as a ROM's: `sch_switch` will not switch tasks
@@ -243466,10 +245287,28 @@ cursor's cell are the three sizers, and a claim that cannot be funded already
 takes the repaint path (`wm_su_drop_all`'s refusal), which at 1024x768x16 a
 large window's save-under will.
 
+**The menu's product leaves 16 bits at 16bpp, and then it is refused**
+(fix-mega F1). `menu_drop` multiplies byte columns x rows x
+`[vid_planes_w]` with `mul`, and kernel.asm's `MENU_SAVE_KB` assert bounds
+that product for FOUR planes only. A pull-down at `MENU_MAXW` with ten items
+is 27 x 162 x 16 = 69,984 bytes at 16bpp: the low word alone (4,448) was
+taken as the size, a 5KB claim was made, and `VX_SAVE` wrote 67,392 bytes
+through it - wrapping inside the claim's segment on kern_big (a silent heap
+overrun past a 5KB block), and a `#GP` "Limit check" in the driver's
+`vx_rowread` on kern_mega, where the claim is a selector of exactly 5KB
+(RealDMG's Machine menu: "kern_mega FAULT 0D", which §120.27.2's shades
+never got past there). So `menu_drop` adds the KB rounding into DX:AX and
+refuses the claim when DX is not zero: a save-under past 64,512 bytes is not
+one segment, `VX_SAVE`'s 16-bit DI cannot write it, and the menu takes the
+repaint path a refused claim always took. The Sticky Apps menu already bounds
+its count by one segment of save-under (`stm_rowb`) and needed nothing.
+
 `gfx_rowbase`/`gfx_nextrow` are never reached on this kind — every body that
 would call them is hooked — and `[vid_rowmax]` is cleared so the table of
 §39.3.1 is never consulted. A 16-bit row offset is meaningless above 64 KB
 and nothing in the kernel computes one for this display.
+
+**In, at run time** (§120.14): the Drivers page's tick runs `cp_vx_attach`, the same attach from `CTRL.DRV`, without the switch.
 
 **In, at boot**: `vx_boot_x` (`kernel/vidext.inc`) is `vmm_boot_x`'s shape —
 `drv_boot_x` read the row and stopped at `drv_check`, and this is the owner
@@ -243493,15 +245332,11 @@ one caller that can detach it — the Drivers page (`CTRL.DRV`, which holds
 `vid_switch`; the untick path switches first, then unloads).
 `OSAPI_DRV_SUSPEND`'s sweep (§51.11) **keeps `vesa_row`** whatever class it
 is asked about: a suspend that took the renderer would leave every drawing
-body calling nothing. A hibernate never reaches the sweep with it — `hb_ok`
-greys the item as `Hibernate (VESA)` while `[vid_kind]` is `VID_VESA`, one
-resident string (`menu_s_hibervx`). While `[vid_kind]` is `VID_VESA`, **hibernate greys itself**
-(§47, a fact: "the VESA display cannot be carried in an image") — HIBER.DRV's
-sweep cannot reach `vid_switch`, and an image carrying `[vid_kind]` = 4 into
-a machine whose driver has not attached would arm nothing and draw nothing.
-Lifting that is a plan story with the arithmetic attached, not a wave-1
-promise. `OSAPI_DRV_SUSPEND` (§51.11) skips `DRVC_VIDEO` on the same ground:
-the display cannot be suspended out from under the desktop.
+body calling nothing. **A hibernate's sweep and the DOS handoff's keep it
+too, and the image CARRIES the VESA desktop** (§120.13): it was greyed as
+`Hibernate (VESA)` until then, and the handoff, which shares the image, was
+never fenced at all. `OSAPI_DRV_SUSPEND` (§51.11) skips `DRVC_VIDEO` on the
+same ground: the display cannot be suspended out from under the desktop.
 
 ### 120.5 What else in the kernel asks the kind
 
@@ -243509,16 +245344,21 @@ the display cannot be suspended out from under the desktop.
 |---|---|
 | `OSAPI_VIDEO` (§39.8) | DL = 4, DH = 8 or 16. A package's `cmp dh, 1 / ja` colour test is right; its `cmp dl, VID_VGA` test was already wrong on EGA (§39.8) |
 | **the package rule for DH** (§39.8, §39.16.4, §5.8) | **Colour is DH ≥ 4, never DH = 4, and a save-under is DH × rows × byte columns with DH taken AS IT COMES** - §5.8's formula was already written that way, 4 being the planes on VGA and 8 or 16 the bytes a column here. The first look found seven sites that had spelt colour as `== 4`: `os88ui.inc`'s `UI_ISMONO`, and its two save-under sizers (a drop-down's and a pop-up menu's), which folded 16 to ONE plane and claimed a sixteenth of what `OSAPI_GFX_SAVE` then wrote - a heap overrun on every drop-down on the packed desktop; ArtfulType's panel sizer, the same; Gorillas, whose tables are 1 / 2 / 4 and which now folds kind 4 to VGA at depth 4 itself, drawing through `gfx_blit4` (its sky was white and its buildings 2-bit rows blitted as 4-bit); Frotz's colour bit; Solitaire's red pips, hollow ghosts and card back; Weave's canvas palette; and `os88.h`, which said to test `== 4`. The two sizers also honour DX:AX now, 16 × a 1024-wide list passing 64 KB. Rows: `vesagor`, `vesapref`, `vesasu` |
+| `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does - **unless the package opted in to `OS88_PREFER_GROW` (§120.18), which rewrites that row at entry on a VESA display wider than 640**. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
+
+| **the package rule for DH** (§39.8, §39.16.4, §5.8) | **Colour is DH ≥ 4, never DH = 4, and a save-under is DH × rows × byte columns with DH taken AS IT COMES** - §5.8's formula was already written that way, 4 being the planes on VGA and 8 or 16 the bytes a column here. The first look found seven sites that had spelt colour as `== 4`: `os88ui.inc`'s `UI_ISMONO`, and its two save-under sizers (a drop-down's and a pop-up menu's), which folded 16 to ONE plane and claimed a sixteenth of what `OSAPI_GFX_SAVE` then wrote - a heap overrun on every drop-down on the packed desktop; ArtfulType's panel sizer, the same; Gorillas, whose tables are 1 / 2 / 4 and which now folds kind 4 to VGA at depth 4 itself, drawing through `gfx_blit4` (its sky was white and its buildings 2-bit rows blitted as 4-bit); Frotz's colour bit; Solitaire's red pips, hollow ghosts and card back; Weave's canvas palette; and `os88.h`, which said to test `== 4`. The two sizers also honour DX:AX now, 16 × a 1024-wide list passing 64 KB. **A second sweep (§39.35.7)** fixed the same spelling as `cmp dl, VID_VGA` / EGA in Cyclone (`cy_pal`), Missile Command (`mc_depth`), Tank (attract logo), REDLINE (two workloads and the progress fill) and XmasTree (the direct ring), and PiXEL's part fetch now skips an MCGA. Rows: `vesagor`, `vesapref`, `vesasu` |
 | `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
 | `fsx_capstab` (§53) | VESA's row is VGA's (`0x01EF`): it is the same card, and a bracket's `int 10h` mode set is legal from any VBE mode. `fsx_leave` restores through `vid_setmode`'s arm. **Without the row the table was indexed past its end by kind 4** |
 | `OSAPI_FSX_CAPS`'s DL (§53.4) | **`VID_VGA`**, not 4: the kind that names the BIOS modes a bracket may set, which is what every package asks it for - Gorillas read 4 as "neither VGA nor CGA", took the native surface and drew planar onto the packed desktop. The depth is `OSAPI_VIDEO`'s and `OSAPI_WM_DISPLAY`'s DH |
-| `OSAPI_FSX_SURF` (§53.7.1) | **refused, CF = 1, on a VESA display with no foreign mode up** (`[fsx_cur]` = FFh): the desktop's own surface is packed pixels and a same-mode caller writes planar VGA. With a foreign mode set the surface is that mode's, as before |
+| `OSAPI_FSX_SURF` (§53.7.1) | **answers the display's box, as on every kernel and adapter** (120.16: it was refused, CF = 1, on a VESA display with no foreign mode up, and the refusal broke Dot Delirium's full screen and PiXEL's). The desktop's own surface is packed pixels, so a same-mode caller draws through `OSAPI_GFX_*` - which every caller of the slot already did |
+| `fsx_capstab`'s VESA and VGA rows, bit 9 (§53.4) | `FSXM_VBE8`, 640x480x256 packed, when VESA.DRV is attached and its table has the mode (120.16) |
 | the disk widget (§12.8) and the clock | **`MENU_BCMAX` is sized for the widest primary there is** - 123 cells under `VID_EXT`, `(1024 - 8 - MENU_TXT_X0) / 8`, where it was Hercules' 85 - so a 1024-wide bar's widget and clock are composed cells like any other bar's and the composition's opaque run is their erase (`fpg_hide` whitened the band past cell 85 itself until kernel size pass 14). The 85 was a **defect**, not only a reach: a 1024 bar's clock field starts at cell 98, so every composition wrote the clock, its padding and the toast strip up to 34 cells past `menu_bcell`'s 86 bytes - over `[menu_bn]`..`[menu_blast]` in the middle of the pass, whose bytes the emit then lettered as glyphs where the widget had been (`tests/vesa.py`'s *chrome still on the bar*, failing at the pass's base), and on into the `.bss` after them, which happened to be a scratch buffer until that pass gave it back and the About cell's name read `  10:54`. +38 bytes of `.bss` on `kern_big`/`kern_emu`/`kern_mega`; `kern_small` has no `VID_EXT` and keeps 85 |
 | `vid_text` (§39.20), shutdown, reboot | `int 10h AX=0003h`, unchanged: a VBE card returns to text from any mode |
-| `vid_blank`/`vid_unblank` | the colour arms; a VESA primary is a VGA to them |
-| the extended desktop (§39.19) | **refused while VESA is primary**: `ext_extend_b` (EXTD.DRV) answers CF = 1, Single, on a VESA primary. The second card's 1bpp geometry beside an 8bpp one is a straddle arithmetic (§39.14.7) this cycle does not take |
+| `vid_blank`/`vid_unblank` | **SR01's screen-off** (§120.12.4): the planar arm's AC plane mask never reaches a packed pixel |
+| the extended desktop (§39.19) | **a VESA primary extends onto a Hercules** (§120.12): the depth swaps with the display, so nothing was owed but deleting `ext_extend_b`'s refusal. **and a Hercules primary extends onto the packed display** (§120.22): `vid_disp_other` answers `VID_VESA` there while the driver is attached |
 | the screen saver (§79) and blanker (§64) | draw through the hooked primitives; `SAVER.DRV`'s own VRAM writes, if any, are a plan story |
 | the splash (§15) | runs before `drv_boot`, on VGA, always |
+| hibernate (§87) and the DOS handoff (§96.40) | **carried, not refused** (§120.13): the image holds the VESA desktop, the pointer names the card under it (`VID_VGA`), and the wake re-enters the mode through the driver - or, on a machine whose card will not take it, leaves for the VGA |
 | `desk_rowcalc` zones, dock, menu bar, clock cell | read `[vid_w]`/`[vid_h]`/`[vid_pw]`; a 1024-wide bar has more room and the same cells - `MENU_BCMAX` of them, sized for it (row above) |
 
 ### 120.6 The Display page
@@ -243527,7 +245367,7 @@ The adapter radio list gains a row whose label is **composed** at paint:
 `Vesa ` then the class the settings file asks for, else the mode running when
 the display is the VESA one, else `auto` — `Vesa 1024x768x16`,
 `Vesa 800x600x8`, `Vesa auto`. It appears only when `VID_A_VESA` is lit — the
-driver must be loaded (the Drivers page's `VESA Display` tick) before the
+driver must be loaded (the Drivers page's `VESA Display` tick, which attaches it on the spot, §120.14) before the
 Display page can offer it, which is §51.3's "nothing probes unless asked"
 applied to a card that is always there. With it the page has **four rows at
 a 12-pixel pitch** (`CPV_NROWS`, `CPV_ROWH`; three at 16 without the
@@ -243536,7 +245376,19 @@ and the mono card, and the pane's 132 rows have no room for a Mode button
 beside Force Color — so **the mode choice is the row itself**: a click on
 the VESA row when it is already the pending choice **cycles the class**
 (`VXV_NEXT`: Auto, then each offered record in the card's order, then Auto)
-and rewrites the label; `cp_wdset` owes the file the byte. Set Primary with
+and rewrites the label. **Each CLASS once**: a record whose class `vx_find`
+answers with another record - a 15bpp mode beside its 16bpp twin at the same
+size, the deeper naming the class - is skipped by the walk rather than
+stepped onto. Stepping onto it named the class again, `vx_find` went back to
+the twin, and on a card that lists the deep twin first (86Box's CL-GD5428:
+111h, 114h, then 110h, 113h) the cycle looped 640x480x16 / 800x600x16 for
+ever and never reached 1024x768x16 or Auto again (qa-ext D4;
+`tests/vesamodel.py`'s cycle leg runs the shipped driver against that BIOS's
+list). The first click on a row ALREADY chosen is a cycle step, so on a
+page opened with the VESA display running it moves Auto to the card's FIRST
+record (800x600x8 on that Cirrus) - the walk's order, not a stale class:
+`cp_vx_attach` hands the driver `CFG_VE` and a fresh image picks Auto's
+largest mode after any number of untick/tick pairs; `cp_wdset` owes the file the byte. Set Primary with
 the VESA row chosen sends `VXV_PICK` with that class, and if the VESA
 display is already running leaves it for the VGA and comes back, because
 `vid_switch` onto the kind it is on is a no-op. The button is live when the
@@ -243549,19 +245401,17 @@ the class running (`vx_class`, the driver's live record, published beside
 
 One appended cell, `0x04AB`, a plain `OSAPI_SLOT` (ES is the caller's, as
 `OSAPI_GFX_BLIT4`'s is). **The blit form**: ES:SI = pixels **at the
-display's depth** — bytes at 8bpp, words at 15/16bpp in the mode's own
-packing, which is what `OSAPI_VIDEO`'s DH says and §120.2.2's rule makes
-RGB565 on every mode this driver offers (a 15bpp mode is drawn through its
-own packing by the driver; a package writes 565 and the driver does not
-translate, so a 15bpp card shows a 565 block with its green's low bit as
-blue's high — a limitation stated, not a path taken: QEMU offers no 15bpp
-mode and no 15bpp card has been seen) — BP = the source stride in bytes,
+display's depth** — bytes at 8bpp, words at 15/16bpp, **RGB565 whichever of
+the two the mode is** (which is what `OSAPI_VIDEO`'s DH says, 16 for a
+15bpp mode too: §120.11.3) — BP = the source stride in bytes,
 AX/BX = the destination x/y (signed), CX/DX = width/height in pixels. The
-driver clips it to the display in both axes, as `gfx_blit4`'s body does;
-§11.3's region is NOT consulted (`gfx_blit4`'s clip walk is the kernel's
-and this call never enters it), so a package draws inside its own content
-rect on a window it knows to be in front, which is where PiXEL's canvas
-lives. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
+driver clips it to the display in both axes, as `gfx_blit4`'s body does, and
+**the kernel walks an armed clip region first** (§11.3, §120.11.3): each
+fragment of the block that is visible is one call of the driver with the
+source advanced, so a window that is not in front - a timer's blit, a
+repaint behind another window - draws only where it shows. **A 15bpp mode
+takes 565 as well**: the driver converts each word to 5:5:5 as it copies, so
+a package keeps ONE format. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
 gun, 0..255), loaded into DAC entries AX .. AX+DX−1, AX ≥ 16 and
 AX+DX ≤ 256 — entries 0..15 stay the desktop's sixteen — and it is refused
 at 16bpp, where there is no DAC to load. **CF = 1** on any display that is
@@ -243590,7 +245440,11 @@ The one optimisation on the table is a **direct window register** for the
 Bochs/QEMU VBE (`dispi` index port `01CEh`, index 5) and for cards whose
 bank register is known, probed at attach and used in place of the `int 10h`
 — a plan story, taken only with a measurement that says the BIOS call is
-where the time went. The mouse ISR's 256-byte stack (§120.3.3) is what makes
+where the time went. **It was taken for protected mode only** (§120.20): on
+`kern_mega` the BIOS call is a reflection, 187 us on a 386 and 468 us on a
+286 (`docs/reports/VESA-MEGA-BANK-2026-12-05.md`), and a held window drag
+makes ~950 of them a second; in real mode the verdict below stands and the
+`4F05h` call stays. The mouse ISR's 256-byte stack (§120.3.3) is what makes
 the `int 10h` safe from the arrow either way.
 
 **The measurement is `VESABENCH`** (`tests/vesabench/`, `make vesabench`):
@@ -243651,7 +245505,8 @@ label's tail erased, then Set Primary landing on 640x480x8 with `vx_class`
 Keyboard page's sample under Spanish (Spain) and reads its eight authored
 rows back off the glass - §6.7's CP850 face through `VX_FONTRUN`, which
 drew every code past 126 as a blank cell until `VXB_FONTLIM`. All four are
-soak rows (QEMU by name, CLAUDE.md's closed list). The resident hook is measured by
+soak rows (QEMU by name, CLAUDE.md's closed list), and so is `tests/vesaext.py`,
+the extended desktop on a VESA primary (§120.12.6). The resident hook is measured by
 `tests/unit/t_buildmatrix.py`'s `novidext` row, and `t_vidext.py` keeps the
 selector inventory of §120.3.1 honest. The fullscreen round trip is S8's
 driving pass, not a row of its own: `fsx_capstab`'s VESA row is VGA's and
@@ -243711,6 +245566,2136 @@ with this change, which is a clarification of the contract and not a bump
 
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
+
+### 120.18 A larger preferred size on a VESA desktop, for the packages it suits (`OS88_PREFER_GROW`)
+
+**Decision (the owner): "We could do this, but only actually make windows
+larger where it makes sense; which is probably not most of our apps."** So the
+default is unchanged - a VESA display takes the package's VGA row of its
+`OSAPI_WM_PREFER` table (§120.5), and about forty packages open at their
+640x480 size there - and a package says, in one line, that it would like more.
+
+**The mechanism has no kernel half.** A fourth table row was rejected: the
+table is twelve bytes in each package's own segment and the kernel cannot tell
+a three-entry table from a four-entry one without a flag, so every package
+built before would read sixteen bytes of whatever follows its table (the
+failure §120.5 records). Widening the table is an ABI break; a flag needs a
+resident test on every window's refit for something one package in six wants.
+But the package is already running when it declares its table and
+`OSAPI_VIDEO` already says what display it is on, so the package can write the
+one pair that matters itself, and a macro in `apps/os88api.inc` makes that a
+line:
+
+    OS88_PREFER_GROW wd_pref, 920, 720      ; before mov si, wd_pref / call OSAPI_WM_PREFER
+
+On `OSAPI_VIDEO`'s DL = `VID_VESA` and a width over 640 it sets the table's
+VGA pair to `w = min(max_w, screen_w - 32)`, `h = min(max_h, dock_row -
+MBAR_H - 16)`. Everything after that is the existing contract: the kernel
+clamps the pair by the desktop, snaps the width to the 8px grid (§11.94.5),
+applies the floor (§11.100.2) and re-applies the same pair on a refit. It
+therefore works at 800x600 and 1024x768 alike (768 wide by about 540 tall, and
+920 by 720), keeps a margin of 32 columns and 16 rows so the window still has
+edges to grab and never covers the bar or dock by construction, and is the
+same answer to `wm_pref_now` that any author-written table is.
+
+**What it costs and whom it touches.** Resident kernel bytes: 0. `PKG_FMT`
+and `DRV_VER`: unchanged - a package built before runs as it did, and a
+package that does not use the macro is not touched at all; `tools/abi.lock.json`
+is re-fingerprinted for the added macro in `apps/os88api.inc` (a clarification,
+no cell moved). The macro is 57 bytes of code at the use (the header comment in `apps/os88api.inc` says 47), and it preserves
+every register and the flags (the entry proc's CF is the loader's return
+value). On VGA, EGA, MCGA (640x480 is the VGA row: nothing grows), Hercules,
+CGA and a 640-wide VESA mode it is a compare and a jump over the writes.
+
+**Who may opt in.** Only a window that is `WF_SIZABLE` and whose paint lays out
+from the live content box, so more window is more content rather than empty
+margin: a page that wraps to the window's width, a grid that walks cells until
+the pixels run out, a canvas view. A fixed grid (the DOS console's 80x25, a
+Telnet terminal's `CON_COLS`), a fixed court or face (every game, every device
+rack) and a window sized by its document (Paint's canvas) do not qualify and
+keep their size. The opted-in set and each decision are in the table below;
+Video is a separate decision (`f3vid`).
+
+| package | decision | why |
+|---|---|---|
+| Word, Scribe | opted in, 920x720 | text wraps to the content width and the view shows more rows; the Hercules row already took 712 for the same reason |
+| Note Pad | opted in, 800x600 | text wraps to `np_rcols`, more rows and columns |
+| TexPad | opted in, 960x720 | the source pane keeps its split, every extra column goes to the preview page |
+| Sheet | opted in, 1000x720 | `sh_geom` walks columns and rows until the pixels run out |
+| PiXEL | opted in, 1000x720 | every paint lays out from the live box (`px_onresize`) |
+| Paint | not | the window frames the picture's canvas, funded by memory (`pt_cwmax`): a bigger window is a bigger document, not a better view |
+| DOS window, Telnet | not | a fixed 80x25 cell grid (`DOS_CONCOLS`, `CON_COLS`): a bigger window is empty margin |
+| games, device faces, Video | not | a fixed layout / `f3vid`'s |
+
+**Testing.** `tests/vesagrow.py`, soak row `vesagrow`: boots a VESA 1024x768
+desktop, opens an opted-in package and an un-opted one, and asserts the first
+is larger than 640x480 and inside the work area while the second keeps its
+`vesapref` size.
+
+### 120.19 WIN16 reads the packed display (defect D7)
+
+WIN16 (§124) read the screen back with `OSAPI_GFX_SAVE` and decoded
+plane-major bytes. On a VESA display (`OSAPI_WM_DISPLAY` DL = 4, DH = 8 or 16)
+the save is §120.3.1's `VX_SAVE`: row-major at full depth, so four sites
+(`GetPixel`, the cut transparent-text chunk `w16_xcut`, the screen-to-bitmap
+`SRCCOPY` `w16_scr2bm` with ExtFloodFill's mask row, and the source ROPs onto
+the screen `w16_ropscr`) refused and drew or answered nothing. They decode it
+now. Everything else about them is the planar path's: the same rects, the
+same `w16_gbuf` bands, the same `OSAPI_GFX_BLIT4` to put a row back.
+
+- **Sizing** is the package rule of §120.5 with DH taken as it comes: a saved
+  row is (byte columns) x DH bytes, so `[w16b_pl]` = DH and every band
+  computation that was `bytes-per-plane x planes` stays as it was. A row that
+  does not fit `w16_gbuf` (1920 bytes) gives zero rows a band and the site
+  draws nothing: 960 pixels at 16bpp, 1920 at 8bpp for the bitmap read. The
+  ROP row is read back at `W16_ROPROW` (past the colours it becomes, which
+  now sit at the start of `w16_gbuf`) and takes 760 and 1520. GetPixel and
+  the cut-text row read into `w16_gbuf` too (`w16_gpix` and `w16x_sv` are
+  gone: -12 bytes of bss).
+- **The decode** is ONE image routine, `w16_pkrow` (the library part ICALLs
+  it, because that part sits 12 bytes under its 65,024 ceiling on kern_mega's
+  arm and every byte there counts): from pixel (x AND 7) of the byte column,
+  one byte (8bpp) or word (16bpp) each, to nibbles at ES:DI.
+- **8bpp**: the byte is the colour index when it is 0..15 - the desktop's
+  sixteen are DAC entries 0..15 (§120.2.2). A value above 15 can only come
+  from a depth blit (§120.7) and reads as **black** (index 0).
+- **16bpp**: every mode this driver offers is RGB565 (§120.7), so the word is
+  matched (`w16_pk16`, written into `w16_pkrow` since size pass vsp1) to
+  `w16_pk565`, the driver's own sixteen guns
+  (`vx_dac16`, 6-bit) halved to five bits, by the smallest sum of per-gun
+  differences; the colours WIN16 itself draws match exactly. No driver verb is
+  needed and none was added. A 15bpp card (none seen) would read each colour
+  within one gun step.
+- **Not decoded**: ExtFloodFill on the window's DC reads the screen into a
+  bit mask a plane at a time; `w16r_snap` answers "read nothing" on a packed
+  display, as it did before this section, and the fill fails. Everything else
+  that read the screen is the four sites above.
+- **kern_mega**: nothing differs. The save buffer is WIN16's own `w16_gbuf`
+  and the decode reads and writes only DS (and ES = DS), never a claim's
+  selector. WIN16's mega arm: library part 65,012 of 65,024.
+- **Cost**: the work per pixel is the decode only; the call count is the
+  planar path's (one save and one blit a row).
+- Rows: `win16vesa` (soak).
+
+### 120.26 WIN16's 256-colour DIBs at real depth (plan P5, refusal R23)
+
+What WIN16 (§124) did with a DIB deeper than four bits: **nothing.** The
+display model is a sixteen-colour device and `w16_dibhdr` reads 1- and 4-bit
+DIBs only; `SetDIBitsToDevice` (GDI.443) answered 0 and drew nothing for 8 or
+24 bits a pixel, and `StretchDIBits` (GDI.439) is a stub that draws nothing
+(§124's table). A device-dependent bitmap is four planes, so every DIB that
+passes through `CreateDIBitmap`, `SetDIBits` or a memory DC is sixteen colours
+by construction - which is also what a real Windows 3.x with a 16-colour VGA
+driver gives. The honest scope of a depth arm is therefore one call:
+**`SetDIBitsToDevice` to the window's own DC**, 8 or 24 bits a pixel,
+`BI_RGB`, `DIB_RGB_COLORS`, on a **16bpp** VESA desktop (`OSAPI_WM_DISPLAY`
+DL = 4, DH = 16).
+
+- **What it does.** `w16d_hdr` (part 9, `apps/win16/w16rgn.inc`) takes the
+  DIB `w16_dibhdr` refused: an info header (not a core one) whose
+  `biCompression` is 0 and whose bit count is 8 or 24, top-down DIBs (a
+  negative `biHeight`) refused. For 8 bits it keeps a far pointer to the
+  palette's quads in `w16_dmap` (the 4bpp map, unused here) and `w16d_row`
+  reads each index from `lpBits` and its quad through the palette's own
+  segment (ES swapped for the three reads; until size pass vsp1 the row's
+  indices were first copied into the buffer's upper half) - **no 256-word
+  table**: kern_mega's arm of WIN16 has under 128
+  bytes of bss left under `APP_MAX_SIZE` (a 512-byte table did not assemble
+  there, a measured shortfall of more than 384), and the lookup per pixel is
+  three byte reads, not a second pass. An index past `biClrUsed` reads
+  whatever follows the palette, as it would in any renderer.   24-bit pixels are converted one at a time (`w16d_565`, written into
+  `w16d_row`'s loop since size pass vsp1: red and blue five
+  bits, green six, the word `OSAPI_GFX_BLITD` takes - §120.7). The rectangle,
+  the clip (`w16_cliprect`), the rows' bottom-up arithmetic (`ySrc`,
+  `uStartScan`, `cScanLines`) and the bands are the 4bpp path's own - the
+  same loop, with `w16d_row` for `w16_dibrow` and one `OSAPI_GFX_BLITD` of
+  the band for `OSAPI_GFX_BLIT4`; the block's stride is two bytes a pixel.
+  BLITD walks the kernel's clip region (§120.11.3), so a window above the
+  DIB's is not painted over.
+- **Everywhere else nothing changes**: at 8bpp, VGA, EGA, MCGA, CGA and
+  Hercules an 8- or 24-bit DIB still draws nothing and answers 0, and 1- and
+  4-bit DIBs take the sixteen-colour path they always took (the 4bpp
+  decoder is not edited). At 8bpp the desktop's DAC entries 16..255 are one
+  shared palette no window arbitrates (the round-2 depth rule), so the arm is
+  16bpp's alone. A memory DC's bitmap (`[w16_mtgt]`) is four planes and gets
+  no depth arm; `StretchDIBits` stays a stub (its stretch path would be a new
+  scaler, not a second output stage); RLE8 (`BI_RLE8`) is refused.
+- **What a program is told.** `GetDeviceCaps` keeps describing the sixteen-
+  colour device: no `RC_PALETTE`, `BITSPIXEL` 4 or 1 as before. A program that
+  asks is not told it has a palette device; a program that calls
+  `SetDIBitsToDevice` with a 256-colour DIB gets it in its own colours.
+- **The seam with the readers of §120.19.** A depth blit puts RGB565 words on
+  the glass that are not the sixteen; `GetPixel`, the screen-to-bitmap
+  `SRCCOPY` and the ROP-to-screen blits read the display back through
+  `w16_pk16`, which answers **the nearest of the sixteen** for any word
+  (§120.19). So a program that draws a DIB at depth and then reads those
+  pixels back gets sixteen-colour answers - what a 16-colour driver would
+  have told it - and a ROP blit onto such pixels works on the reduced colours
+  and writes sixteen-colour results back. Nothing there was changed.
+- **Limits.** A row is at most 960 pixels after the clip (`w16_gbuf`, two
+  bytes a pixel): a wider block draws nothing, as the 4bpp path's wider
+  rows would. DIB_PAL_COLORS with 8 bits draws nothing. `lpBits` is read as
+  one 64 KB segment (no `__AHINCR` walk): a row whose bytes pass offset
+  65,535 is left undrawn, not wrapped into the first tile.
+- **kern_mega.** The arm reads `lpBits` and the header through the same far
+  pointers the 4bpp decoder uses (`les si, [w16_dbits]`), stores only into
+  WIN16's own DS (`w16_gbuf`, `w16_d565`), and blits from DS: no store
+  through CS and no selector arithmetic, so there is no `PKG_MEGA` arm and no
+  gate. kern_mega's VESA desktop is the case it exists for.
+- **Cost, measured.** All of it is in the system-library part (part 9,
+  `.w16sys`): 18,051 -> 18,459 bytes on kern_big (+408; the same code in kern_mega's arm, whose part 9 is 40,032 bytes with it);
+  **the library part (`.w16dlg`, 64,192 of 65,536 and 65,012 of
+  65,024), the image (36,830) and the bss are byte for byte what they were.** A frame is a
+  call per band: 256 x 32 pixels at 8 bits is 16 KB of words, three rows of
+  512 bytes a band (`w16_gbuf` is 1,920 bytes), eleven bands. On a 486 (docs/reports/VESA-BENCH-486-2026-10-22.md) it
+  is the BLITD's bytes at its measured rate plus a table lookup a pixel.
+- Rows: `win16dib` (soak, `tests/win16dib.py`, fixture `tests/win16/vesadib.c`
+  built by `make win16fixtures`): an 8-bit ramp, a 24-bit gradient and a
+  source sub-rectangle at 1024x768x16 - far more than sixteen colours on the
+  glass, every sampled pixel its RGB565 formula - with a second window over
+  part of them; and the 800x600x8 leg, where nothing is drawn.
+
+### 120.15 Force Color on a VESA desktop - `VXV_DAC16`
+
+Force Color (§39.30, §31.10.4) was greyed while `[vid_kind]` was `VID_VESA`,
+for one reason: its live half loads DAC entries 0..63 with the EGA table, and
+at 8bpp DAC 0..15 **is** the desktop's palette (§120.1, `vx_dac16`), so a tick
+would have recoloured the running desktop. That was a refusal of a side
+effect, not of a hardware capability, and it is lifted.
+
+**What Force Color cures, and when.** It rewrites the BIOS's *record* of a
+monochrome verdict (`40:87h` bit 1, `40:88h`, `40:89h` bits 1 and 2, the DCC
+and the summing flag) so that a LATER BIOS mode set loads colour. While the
+VBE mode is up the record changes nothing on the glass: the driver programs
+DAC 0..15 through ports, which no summing flag touches (`vxp_setmode`), and a
+15/16bpp mode has no DAC in its path at all. The record matters on the way
+OUT - a `vid_switch` back to mode 12h, text, a DOS program (§96) - so the box
+is a standing setting on a VESA primary exactly as on a planar one, and
+`CFG_VGCB` is written and read as ever. It stays greyed only where it was a
+fact before: no VGA in the machine (`[vid_avail]` has no `VID_A_VGA`). At
+15/16bpp the box is therefore live and its DAC half is simply absent.
+
+**The one verb.** `VXV_DAC16` = `0x45`, the last of `kernel/vxabi.inc`'s list
+and of `vx_entry`'s chain: at 8bpp it loads DAC 0..15 with `vx_dac16`, at any
+other depth it does nothing. No input; CF = 0, every register kept. It is the
+body `vxp_setmode` already ran after the mode set, now shared (`vx_dac16v`),
+so the driver image does not grow by a second loop. Ports only - no store
+through CS - so it is the same code in kern_mega's protected mode and reaches
+the driver through `drv_call` like every verb (`cp_vid_vxcall`). Additive:
+`VX_ABI_VER` stays; an image that predates it refuses the verb (CF = 1) and
+the desktop keeps what Force Color loaded until the next mode set.
+
+**Where it is called.** `cp_vgc_tog`, CTRL.DRV's tick path (the compact page's
+box and the wide page's `CPG_VGC` alike): after `cp_vgc_force`, when
+`[vid_kind]` = `VID_VESA`. The boot application needs none - `vgcf`'s call is
+ahead of the adapter switch (§39.30), so a VESA mode set that follows loads
+its own sixteen. Resident cost: none (CTRL.DRV 18,592 -> 18,601 bytes, with
+§39.35.2's; `VESA.DRV` file 3,765 -> 3,781); `cp_vid_fcok` lost its VESA
+compare and is smaller. Measured `tests/vesafc.py`: green, and RED with the
+`cp_vgc_tog` call removed (white 272,779 -> 0 pixels, `(168,168,255)` on the
+glass, the EGA table's entry 15).
+
+**Testing**: `tests/vesafc.py` (`soak -k vesafc`): `make vesatest`'s 8bpp image,
+tick the box with the desktop up, read DAC 0..15 back (the desktop's sixteen,
+not the EGA table's) and a white pixel stays white; red with the driver verb
+taken out.
+
+**The wide face asks the same predicate** (the MCGA fix round, K5). The lift
+above reached the compact page only: `CPWIDE.DRV`'s `cpv_ctlok` carried its
+own copy of the old test, `VID_A_VGA` and **not** `VID_VESA`, so on a VESA
+primary - where the wide face is what opens - the box stayed greyed. It now
+asks CTRL.DRV's `cp_vid_fcok` through the gate (`CPG_FCOK` = 24, one of the
+two opcodes S7 reserved and never used), and the tick was already
+`CPG_VGC` = `cp_vgc_tog`, `VXV_DAC16` included - one predicate and one tick
+path for both faces, no second copy of either. `tests/vesafc.py` ticks the
+WIDE face's box as its second half.
+
+### 120.16 A bracket's VBE mode - `FSXM_VBE8`, and `OSAPI_FSX_SURF` on the packed desktop
+
+Two refusals of the VIDEO-COMPLETE plan's wave 4 (R8/D6 and R9), one section.
+
+**F1 - `OSAPI_FSX_SURF` succeeds on a packed desktop.** The decision and why
+it is safe are in 53.7.1: no caller of the slot writes VRAM directly in a
+same-mode bracket, the slot adds no output register, and the check was made
+caller by caller (`grep OSAPI_FSX_SURF apps/`). Dot Delirium's
+`dd_geom_fsx` therefore gets the display's box instead of keeping the
+window's (its own refusal fallback is now `(0, 0)` + `OSAPI_VIDEO`'s size,
+the answer Paint gives); Cyclone's "CF = 1 is impossible here" is now true.
+The kernel loses the `VID_VESA` test and its `[fsx_cur]` compare (`fsx_surf`
+is 14 bytes smaller). One caller reads differently now: the Video Player's
+WINDOWED bracket (`vp_winm`) takes `OSAPI_FSX_SURF`'s CF = 0 and (0, 0) as "the
+decoder may draw the window" and used to be refused to its full-screen mode
+on a VESA desktop; it draws through `OSAPI_GFX_BLIT4`, which VESA.DRV
+hooks, but the row that proves it is Video's owner's.
+
+**F2 - `FSXM_VBE8` (id 9), 640x480 at 8bpp packed, 256 colours.** `fsx_capstab`'s
+VGA and VESA rows were `0x01EF`, so a fullscreen package on a card that does
+1024x768x16 could ask for nothing better than Mode X's 320x240x256. Id 9 is
+the first VBE mode a bracket can take; the others (800x600, 16bpp) are
+later ids and their own question (the FSI block would need a direct-colour
+description, and a package that wants depth at a window size has
+`OSAPI_GFX_BLITD`).
+
+*The fact.* VESA.DRV's mode table is the card's, filtered (120.2.2); the
+kernel cannot read it, so the driver answers. **`VXV_FSX` (0x46,
+`kernel/vxabi.inc`)**: CL = 0 ASKS, CL = 1 SETS. Both walk the table for the
+first record of 640x480 at 8bpp; CF = 1 when there is none, or - SETS only -
+when `4F02h` fails, with the desktop's mode still set and nothing written (or
+the image predates the verb: `vx_entry`'s `.no`); `fsx_mode` then undoes the
+collapse it made before the SET (§39.18.3) and refuses. The ASK answers CF
+= 0 and nothing else. SETS issues `4F02h` for that mode with bits 14 and 15 clear
+(banked, and the BIOS clears the screen) through `vx_int10` - **on the image's
+own stack, which is why the kernel does not make the call itself**: a VBE BIOS
+is a deep call (120.3.4), and the bracket's task stack is the 512 bytes that
+measured overwrote the heap - resets the driver's window cache and cursor
+state as `VX_SETMODE` does, and **writes the mode's ROW**: FSI bytes 0..13
+(53.4) at DX:DI - DX the caller's segment, because `drv_call` hands an image
+ES = `KERNEL_SEG` - with DI left past it: A000h, 640, 480, **the record's
+BytesPerScanLine** (`FSI_STRIDE`), `VXR_FSXF` = `FSIF_BANKED | FSIF_WINDOW`,
+8bpp, **the 64KB pages the surface spans** (`FSI_BANKS`), one display page,
+and **the window step** (`FSI_BSTEP`: the DX of `4F05h` for one 64KB page,
+`1 << VM_WSH`). `fsx.inc` asserts the layout is `fsx_mtab`'s. BX, BP and ES
+are kept.
+`vx_boot_x` (`.boot3`, so no resident byte) sends the ASK after `VXV_INIT` and
+lights **`VID_A_VBE8`** (`[vid_avail]` bit 6, a bit no kind owns) when it
+answers CF = 0. A driver attached later by the run-time attach path (120.14)
+publishes the same: `cp_vx_attach`, both arms, expands `CP_VX_FSX` (`CTRL.DRV`,
+0 resident bytes) right after `VXV_INIT` (kern_mega: after `VXV_PM`, before
+the image is moved above 1MB). The detach clears it with `VID_A_VESA` (the
+driver's `and` through `VXB_AVAIL`, `~(VXA_BIT | VXA_VBE8)`). Until the
+run-time ask a tick lit `VID_A_VESA` alone, so id 9 was not offered until the
+next boot. `tests/vesatick.py` (`vesatick`, `mega-vesatick`) asserts the bit
+dark before the tick, lit after it and dark after the untick.
+
+**Size pass vsp1 round 2** moved the row to the driver: until then the ASK
+answered the mode, stride, step and pages, `vx_boot_x` and `CP_VX_FSX` kept
+them in `fsx_vbe` (7 bytes of `.bss`), `fsx_mtab` carried a row 9 and
+`fsx_mode` a 28-byte fixup copying the three words into the block, and
+`fsx_vbeok` (15 bytes) tested `VID_A_VESA` and the mode word - kern_big's
+resident image fell 61 bytes (`.text` -54, `.bss` -7; kern_mega 59: `.text`
+-50, `.bss` -7, `.lowbss` -2) and CTRL.DRV 16, with VESA.DRV +6 (`VX_ABI_VER`
+7: the SET's contract and the detach's mask changed, and `vx_blk` lost
+`VXB_KIND` and `VXB_CFGVE`, two pointers the driver never read).
+
+*The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s
+`VID_A_VBE8` (lit while an image whose table holds the record is attached,
+cleared by its detach) - then the ordinary preamble (the extended-desktop
+collapse, the progress widget), then `VXV_FSX` SETS through `drv_call` on
+`vesa_row` with DX:DI the caller's block. A refusal is CF = 1 and the
+desktop's mode intact. The row is the driver's (above) and `fsx_mode` enters
+its fill past the row copy, at `FSI_MODE`; on kern_mega it then puts A000h's
+selector (`[k_vsa]`) over `FSI_SEG`, as `mega_vwalk` does for every row of
+`fsx_mtab`. Pages: one (`FSI_PAGES` = 1);
+`OSAPI_FSX_PAGE` refuses it. **kern_mega, bracket in REAL mode
+(`FSXF_REAL`, 53.2.3): id 9 refuses (CF = 1)** - the image is reached through
+an LDT selector pair that real mode cannot load, and the kernel's own `4F02h`
+would run on the task stack above. This is a GAP and not a design: closing it
+is a real-mode hop for the call (the driver's `vx_stktop` idiom in `.text`)
+and a real segment for the image, which M7 (the image above 1MB) will have to
+build anyway. A package that wants id 9 on kern_mega calls `OSAPI_FSX_RUN`
+without `FSXF_REAL`, or retries without it when id 9 answers CF = 1.
+
+*How a package reaches the banks (the part the FSI block carries).* The
+surface is 307,200 bytes and the window 64KB, so a package picks the window
+itself, with **`int 10h AX=4F05h BH=0 BL=0 DX=page*FSI_BSTEP`** - legal in a
+bracket (53.7 forbids int 10h MODE SETS only), and the same instruction on
+every kernel:
+
+- `kern_big`/`kern_emu`: a plain BIOS call, window A at A000h.
+- `kern_mega`, bracket in REAL mode: id 9 is refused (above), so there is no
+  such bracket; were it lifted, the call would be native.
+- `kern_mega`, bracket in PROTECTED mode: `FSI_SEG` is the SELECTOR over
+  A000h that `mega_vfixall` already makes of every row's segment word
+  (`fsx_mtab` is in `mega_vwalk`'s list, `FSXM_COUNT` rows), the window
+  function is a reflection of `4F05h` (the kernel reflects every BIOS service
+  a protected-mode bracket calls, 53.2.3 - slow on a 286, a CPU reset each),
+  and **BP is not preserved across it** (120.3.4's measured 916Dh): the
+  package saves its own BP around the call. No far pointer to the driver's
+  bank routine is handed out: that routine writes a Bochs/QEMU card's bank
+  register directly in protected mode and goes through `4F05h` anywhere else,
+  so a package gains nothing from it that the reflection does not give, and a
+  far pointer into an image that M7 will move above 1MB would be a promise
+  nobody keeps.
+
+*A split-window card (§120.11.1).* The desktop driver sets window A and
+window B together (`vx_split`); a PACKAGE inside the bracket does its own
+`4F05h`, and `FSI_BSTEP` is one number. **Id 9 stays offered on a split card
+and the contract is this: `BH=0 BL=0` selects the WRITE window, which is all a
+package that only draws needs (every package so far, `tests/vesafsx8`
+included), and a package that READS the surface back sets `BL=1` to the same
+`DX` as well** - on the card that reports window B as the read window (ET4000/
+W32, Mach64) a read through a window nobody banked answers the page the
+driver left, which is the same trap `vx_split` closes for the desktop. The
+other honest choice, refusing id 9 on such a card, would take a 640x480
+fullscreen mode away from a card that does it, to protect a package that
+reads, and a read-back from VRAM is what a package of this era avoids (the 8088
+reads VRAM at 4 cycles/byte slower than it writes). The ASK/SET verb is
+unchanged and no kernel byte is spent; the `4F05h` window numbers a package
+uses are the same on every kernel.
+
+*What leaving does.* `fsx_leave`'s existing step: `vid_setmode` for the
+desktop's own kind. A VESA desktop takes its `VX_SETMODE` arm (4F02h of the
+desktop's mode, the driver's window cache and cursor state reset, the sixteen
+desktop colours back in the DAC); a VGA desktop with the driver attached
+takes the BIOS mode. The DAC the package loaded is the package's to leave: the
+mode sets on both arms reload the desktop's palette (the BIOS defaults, and
+VX_SETMODE's 16 at 8bpp).
+
+*The DAC and the gate.* The mode is 256-colour: the package loads the DAC
+(ports 3C8h/3C9h, 6-bit components) itself, which a bracket may (53.7).
+`tests/vesafsx8/` is the gate package: it enters id 9, loads a 256-colour ramp,
+draws vertical bars spanning all five windows, waits a key and leaves; its key
+`s` is F1's gate (a same-mode bracket blacks the whole rect `OSAPI_FSX_SURF`
+answers on the packed desktop). Row `vesafsx8` reads the screendumps and the
+restored desktop.
+
+*What Video needs to use it* (`apps/video` is `f3vid`'s): its 256-colour
+formats (`PF_VGA8`) take Mode X or mode 13h at 320x240/320x200 now; a 640x480
+256-colour picture would take `FSXM_VBE8` where `OSAPI_FSX_CAPS` has bit 9, copy
+`vp`'s rows into window A page by page with the `4F05h` call above, and use
+`FSI_BSTEP`, never a literal 1. Video's `vp_rowbank` idiom for Hercules'
+interleave does not apply: this is a run of 64KB pages, not two banks.
+
+**Budget.** Resident on `kern_big`: see the report; one 14-byte table row,
+about 40 bytes of `fsx_mode` and `fsx_caps`, 7 bytes `.bss`, and -14 in
+`fsx_surf`. `VESA.DRV` grows by the verb. `.boot3` carries the publish.
+
+### 120.17 kern_mega - `VESA.DRV` above 1MB, and what a bank switch costs there
+
+**The image goes above 1MB after the boot's attach** (VIDEO-COMPLETE-PLAN
+M7, R18). The attach and `VXV_INIT` still run in real mode before
+`mega_enter` (§120.3.4): attach probes `4F00h`/`4F01h` into the image's own
+buffers, and a reflected BIOS call cannot reach a buffer above 1MB (`mega_svc`
+hands it segment FFFFh). After the switch nothing the image does needs a
+real-mode address: its only BIOS calls are `4F02h` and `4F05h`, which take no
+buffer, it does not hop stacks in protected mode (`vx_int10`'s `.direct`), it
+derives DS from CS by the pair rule (`vx_prim`), and it stores its own
+segment nowhere. So `VESA.DRV` says `OS88_DRV_HIGHOK`, and `drv_hiboot_f`
+moves it into the pool with the boot's other drivers (KERN-MEGA-PLAN item 82):
+7,680 bytes (480 paragraphs: the image, 7,639 bytes, already counts its 464 bytes of bss as trailing zeros) of conventional memory back
+to the heap on a VESA desktop.
+
+Two kernel lines make that true:
+
+- **`[vx_ep+2]` follows the move.** `mega_vxpm` left the image's CODE half
+  there, and `mem_region_reloc` - asked about the DATA half - never matches
+  it, so `drv_hi_move` re-points a `vx_ep` that names the old code half at
+  the new one, inside the move's `cli`. A later move inside the pool keeps
+  the selectors (`mega_mvblk`), so nothing else follows.
+- **A run-time attach stays low.** `drv_hi` moves a driver at LOAD, before
+  it has run; for `vesa_row` that would put `vx_attach`'s probe buffers above
+  1MB, so `drv_hi` skips that row. An image attached at run time in protected
+  mode is attached low and then moved by its attach path, which calls
+  `drv_hi_move` once `vx_ep` is armed (§120.21).
+
+A real-mode fullscreen bracket already replaces the hook with `vx_null`
+(`fsx.inc`), and the class-driver lending of `mega_drvlow` never meets an
+image with no class, so neither needs the image low. Shutdown's detach,
+`VXV_PICK`/`VXV_NEXT`/`VXV_INFO` and `VX_SETMODE` all run through `drv_call`
+or the hook in protected mode. Rows: `mega-vesa`, `mega-vesa8`,
+`mega-vesacp`, `mega-vesablit4`, `mega-vesafsx`, `mega-vesashut`,
+`mega-vesakbd`.
+
+**The bank switch on a card that is not `dispi`** is a reflected `4F05h`:
+`mega_svc`, a trip to real mode (CR0 on a 386, a CPU reset through CMOS
+shutdown 0Ah on a 286) and back, once per 64KB window a drawing crosses and
+twice for an arrow drawn in another window. What that costs, and whether the
+linear framebuffer is worth building because of it, is
+`docs/reports/VESA-MEGA-BANK-2026-12-05.md` - and the answer, a direct
+register per chipset, is §120.20.
+
+### 120.20 A direct bank register per chipset, in protected mode only (plan M6, refusal R17)
+
+**Why.** On `kern_mega` a card that is not Bochs/QEMU's `dispi` banks by a
+reflected `4F05h` (§120.17): 187 us on a 386DX-25 and 468 us on a 286-16, 86Box
+times, against 28 and 55 us in real mode, and a held window drag makes ~950
+switches a second (`docs/reports/VESA-MEGA-BANK-2026-12-05.md`). The linear
+framebuffer was not taken: the cards that pay are VBE 1.2 ISA cards with none.
+What is taken is the register the card's own `4F05h` writes, written by the
+driver, **in protected mode only**. Real mode keeps `4F05h` (§120.8's measured
+0.2% of a fill), and so does every card this section does not name.
+
+**The chip is identified at the attach, by the chip.** `vx_ident`, in
+`vx_once` (the attach-only region, zeroed afterwards, so it costs no byte once
+the mode is chosen), runs after the VBE version check and leaves ONE byte,
+`vx_chip`. The proof is the chip's own ID, never the VBE OEM string (which a
+board maker writes as it likes and which is not read):
+
+- **Tseng ET4000/W32** (`vx_chip` = 4) and **ATI Mach64GX** (`vx_chip` = 5) are identified by their own registers after the Cirrus, Trident and S3 probes have said no: the ET4000's 3CDh takes every value written (`55h`, `AAh`) and 3CBh keeps bits 0 and 4 (`11h`, `00h`), each put back as found - no other VGA the driver knows has such a register at those ports; the Mach64's CONFIG_CHIP_ID (I/O select 1Bh at the 2ECh base, port `6EECh`) reads `D7h` in its low byte on the GX.
+- **Cirrus Logic GD542x/543x** (`vx_chip` = 1): write `12h` to sequencer
+  register 6 and read `12h` back (the unlock, which no other VGA keeps), then
+  read CRTC register 27h - the port is 3D4h or 3B4h by the Miscellaneous
+  Output's bit 0 - and accept an ID byte of `88h`..`BCh` after masking its low
+  two bits (GD5420 `88h` ... GD5446 `B8h`; 86Box's `cl_gd5428_isa` answers
+  `98h`). The sequencer and CRTC index registers and SR6 are put back as found.
+  This is the probe XFree86 makes on every VGA it meets.
+
+**The families (round 2: `bank2`, 86Box is the model's truth; Bochs/QEMU's
+`dispi` is §120.17's).** Each row is one line of `vx_ident` (the chip's own ID,
+attach-only) and one writer/reader pair in `vx_chtab`, reached through
+`[vx_bkw]`/`[vx_bkr]`; `vx_bkchk` proves each at run time (below), so a wrong
+formula costs speed and never a picture. **Verified** = `tests/megabank.py
+--chip` green, pixel-identical to the BIOS's picture, and RED both ways.
+
+| family (`vx_chip`) | 86Box device (`Video.gfxcard`) | VBE in ROM | modes the driver takes | bank register | verified |
+|---|---|---|---|---|---|
+| Cirrus GD542x/543x (1) | `cl_gd5428_isa` (+ `_migrated_vlb`) | 1.2 | 1024x768x16, 800x600x8 | GR09 (4KB/16KB units by GR0B) | yes |
+| Trident TVGA 8900CL/D, 9000B (2) | `tvga8900` (bios `tvga8900d`/`dr`), `tvga9000b` | 1.2 | 1024x768x8 (1MB), 800x600x8 (512KB) | GR0F bit 2 set: page port 3D8h (3B8h); clear: SR0E in the new mode (read of SR0B), bit 1 inverted | yes |
+| Trident TGUI 9400CXi/9440AGi (2) | `tgui9400cxi_vlb`, `tgui9440_vlb` | 1.2 | 1024x768x8 (9440), 16bpp (9400) | page port 3D8h (GR0F = 06) | yes (9440 on `vm/486-vlb` and on the 386; 9400 attaches and is proved by the same self-check, no row) |
+| S3 86C928 / 801 / 805 (3) | `s3_86c928_isa`, `s3_86c801_isa`, `s3_86c805_isa` | 1.2 | 1024x768x16 (+8bpp) | CRTC 35h bits 3..0 and 51h bits 3..2 (window bits 5..4), behind the 38h/39h unlock written every time (the BIOS's 4F05h locks again) | yes (928; 801 and 805 attach and pass the self-check) |
+| S3 86C911 / 924 | `s3_86c911_isa`, `s3_86c924_isa` | **1.0** | none (VESA.DRV needs 1.2) | - | not served |
+| Tseng ET4000AX (every BIOS 86Box has) | `et4000ax` | **none** (`4F00h` unanswered: a TSR on real cards) | none | - | not served |
+| Tseng ET4000/W32, W32i (4) | `et4000w32`, `et4000w32i` (and the `_vlb` boards, below) | 1.2, **split pair**: A attr 05 (write), B attr 03 (read), both A000h | **served since `splitwin`** (§120.11.1): 640x400..1024x768x8 and 640x480/800x600 at 15/16bpp (the 86Box default 1MB card offers ten modes) | 3CDh = write bank (low nibble) \| read bank (high nibble) << 4, 3CBh bits 0 and 4 = bit 4 of each; the BIOS's `4F05h` BL=0 sets the write half, BL=1 the read half | yes: `megabank-w32` (green, RED both ways), `vesasplit` (real mode) |
+| ATI 28800 (all), 18800, Mach8, Mach32 | `ati28800*`, `ati18800*`, `mach8_vga_isa`, `mach32_*` | **none** | none | - | not served |
+| ATI Mach64GX (5) | `mach64gx_isa` (and `_vlb`, below) | 1.2, **split pair** as above | **served since `splitwin`**: 640x480 at 8bpp and 15/16bpp (86Box's card offers no mode above 640x480 in its BIOS tables) | MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, I/O 56ECh/56EEh (write halves) and 5AECh/5AEEh (read halves): a 64KB window W is the 32KB pages 2W and 2W+1 in each | yes: `megabank-mach64` (green, RED both ways), `vesasplit` |
+| Oak OTI-037/067/077, Paradise PVGA1A/WD90C11, Headland HT216/V7 | | none | none | - | not served |
+| Paradise WD90C30/31 | `wd90c30`, `wd90c31` | **1.1** | none | - | not served |
+
+**Which register is the Trident's** is read from the card, not assumed: the
+BIOS of the 8900CL/D and the TGUIs turns the page port on (GR0F bit 2) at its
+first `4F05h`, the 9000B's keeps GR0F clear and writes SR0E, so `vx_tvp` has the
+BIOS bank once and then reads GR0F (bit 0, a separate read page, is refused -
+unproven). SR0E is written read-modify-write with the high nibble kept and the
+low nibble XOR 2.
+
+**The proof is stronger than the first one** (the check of the Cirrus alone
+compared a formula): `vx_bkone` runs, for a window W, R0 = the register after
+the BIOS set window 0; the driver writes W (R2); the BIOS sets window 0 again
+(R3 must equal R0: **the BIOS drives this very register** - without that a
+register the BIOS never touches reads back the driver's own write and passes);
+the BIOS sets W (R1 = R2, and R1 != R0). Windows tried: 3 pages up, the card's
+last 64KB (every high bit) and the highest bit ALONE (a bit that lands in the
+wrong place when all are set lands right anyway - the S3's CRTC 51h shift was
+exactly that). **The check runs only once a VBE mode of the driver's is up**
+(`vx_moded`, set by `vxp_setmode`): at `VXV_PM`'s arming on a boot the mode is
+already set and the check runs there; at a RUN-TIME attach (§120.21) the
+display is still VGA 12h and neither the BIOS call nor the register writes may
+touch the chip - the arming leaves `vx_dispi` 0 and the first `VX_SETMODE`
+proves it. `tests/megabank.py --attach` is that case (red with the check back
+at the arming: the glass freezes).
+
+**The split-window families (`splitwin`, §120.11.1).** On a card whose window A
+is write-only and window B read-only at one segment the driver sets BOTH
+windows on every switch (`vx_split`), so a reflected switch is TWO `4F05h`
+round trips - 355 us on a 386DX-25 (W32, 86Box) against 187 us for one
+window - and both families have a register that holds both halves, so one
+register write does both:
+
+- **ET4000/W32** (`vx_etw`/`vx_etr`): `3CDh` takes the write bank in its low
+  nibble and the read bank in its high one, `3CBh` bit 0 and bit 4 are bit 4
+  of each (64KB banks, up to 32). The driver writes the window's low nibble
+  into BOTH halves of `3CDh` and, read-modify-write so the register's other
+  bits stay, bit 4 into both bits of `3CBh`. The reader answers `3CDh` in AL
+  and `3CBh & 11h` in AH.
+- **Mach64GX** (`vx_m64w`/`vx_m64r`): in its VGA-compatible banked mode the
+  BIOS writes MEM_VGA_WP_SEL (I/O `56ECh`, `56EEh`: the two 32KB halves of the
+  write window) and MEM_VGA_RP_SEL (`5AECh`, `5AEEh`: the read window's), each
+  an 8-bit count of 32KB pages: a 64KB window W is the pages 2W and 2W+1 in
+  both. The driver writes those four bytes (four `out`s). The reader answers
+  the weighted sum `WP0 + 3*WP1` in AL and `RP0 + 3*RP1` in AH, so a swapped
+  or a stale half shows in the proof.
+- **Both prerequisites are checked, not assumed**: `vx_w64p` (the prepare
+  routine of both) refuses the chip unless the mode's granularity is 64KB
+  (`vx_wsh` = 0; every mode of both cards is), and `vx_bkchk` proves the
+  register against the BIOS's PAIR (`vx_bkbios` makes the second call when
+  `vx_split`): BIOS at window 0, driver writes W, BIOS at 0 again, BIOS at W -
+  the same proof as every other family, three windows, so the high half the
+  BIOS sets with `BL=1` must land on the very value the driver writes. A
+  chip that proves nothing keeps the reflected pair, which is correct and
+  slow. `vx_chtab` has two more rows and `vx_ident` two more probes; the
+  arm's stack region `VX_STK` grew 124 -> 230 bytes for them (and went back
+  to 898 on both arms in size pass vsp1, when the `4F00h` buffer left the
+  region - §120.3.4).
+- **No second selector**: the read half is the same aperture, so the one
+  selector `VXV_PM` hands over reads and writes.
+
+The dumps that fixed these registers were taken from the BIOS's own `4F05h`
+on 86Box (a boot sector that sets the mode, calls `4F05h` with `BL` 0 and 1
+and reads the ports back): ET4000/W32 `A=5` gives `3CDh` = 05h, `B=3` 35h,
+`B=9` 99h, `A=12h` `3CDh` = 92h and `3CBh` = 01h, `B=12h` 22h and 11h. 86Box
+is the model's truth, as for every row of this table; neither card has been
+run on hardware.
+
+**The register, and the proof that it is the BIOS's.** The window is graphics
+controller register `09h` (offset 0), a byte, in 4KB units, or 16KB units when
+register `0Bh` bit 5 is set; register `0Bh` bit 0 set is the DUAL-page mode,
+which uses register `0Ah` too and is not taken. `4F05h`'s DX is in the
+granularity the mode reported (`vx_wsh` = 6 - log2 KB), so the byte is
+`DX << (4 - vx_wsh - (GR0B.5 ? 2 : 0))`, shifted RIGHT when that count is
+negative - `vx_bsh`, signed, and `vx_bkreg` is the arithmetic. **Nothing is
+assumed about `GR0B`**: `vx_bkchk` reads it, derives `vx_bsh`, then asks the
+BIOS to set window 3 pages up (`4F05h`, reflected, once), reads GR09 back and
+compares it with `vx_bkreg`'s answer. Equal: `vx_dispi` = 2 and `vx_setwin`
+writes the register itself. Different, or the dual bit set: the path stays the
+reflected `4F05h` for the life of that mode - a wrong identification or a wrong
+formula costs speed and never a wrong picture. The check runs where the mode
+can have changed `GR0B`: at `VXV_PM`'s arming and after every `VX_SETMODE` in
+protected mode, and never in real mode (`vx_wsel` is `A000h` there). It could
+not run at the attach, as the first brief wanted: no mode has been set then, so
+`GR0B` is text mode's.
+
+**The write** (`vx_setwin`'s third arm): graphics-controller index saved, `09h`,
+the byte as one `out dx, ax`, index put back - so a body the arrow interrupted
+between its own index and data writes is not corrupted, and nothing is stored
+through CS. The extension registers must be unlocked, so the check writes SR6 =
+`12h` and leaves it (the BIOS's own `4F05h` needs it too). Port I/O only; the
+mouse ISR no longer reflects.
+
+**Turning it off.** `make VXNOBANK=1` builds kern_mega's `VESA.DRV` without `vx_ident`
+(`vx_chip` stays 0): every card keeps `4F05h`. It is a build knob because
+`SYSTEM.CFG`'s `VE` key has no free bit that is cheaper, and a card that
+misbehaves is a field report about one disk. `VESA.DRV` only; no kernel byte.
+
+**Cost, and where it ships.** All of it is `%ifdef PKG_MEGA` (§20.18): the
+shipped `VESA.DRV` is byte-for-byte what it was and runs the reflected `4F05h`
+on `kern_mega` as before, because the first build put the code there and the
+packed driver grew 4,065 -> 4,309 bytes, a cluster the 360KB Setup disk
+(706 of 706) does not have. kern_mega's own arm, `build/megak/vesa.drv`
+(`$(MEGADRIVERS)` substitutes it on every kern_mega system disk), is 8,180
+bytes, 4,321 packed, still 16 units of 512. The attach probe therefore never
+runs on `kern_big`. `VESA.DRV`'s sizes are in
+`docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
+any kernel, and `MEGA_RESIDENT` is unchanged.
+**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3`, `megabank-w32`, `megabank-mach64` (the split-window families, `splitwin`) and `megabank-attach`; the seven
+`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Split-window cost (`splitwin`, 86Box times, 386DX-25 / VESABENCH `SAME`, `ACROSS`; a switch = (ACROSS - SAME) / 2):** kern_mega reflected pair 355 us (W32) and 342 us (Mach64) -> direct 7.1 and 6.6 us; kern_big real mode, the pair 43.8 us (W32) and 31.0 us (Mach64) against 23.2 and 16.8 us for one call (the second `4F05h` costs 20.6 and 14.2 us a switch; ~0.1% of a fill). The arm's image grew 8,823 -> 9,096 bytes (5,074 packed), still 18 loader units of 512; the shipped driver 8,041 -> 8,062 (4,104 -> 4,148 packed). **Earlier cost:** the arm's image was 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
+
+### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
+
+**Shipped (VIDEO-COMPLETE-PLAN S0, S2; D9, R4).** Until this section
+`hb_ok` greyed the System menu's item as `Hibernate (VESA)` on a VESA
+primary, and the DOS handoff (`UI_RBQ_DOSRUN`, §96.40), which writes the
+same image through the same `hbm_wrimg`, was not fenced at all. Both now
+work from a VESA desktop on `kern_big`, `kern_emu` and `kern_mega`, and the
+string is gone (with the `.cold` arm that chose it).
+
+**What was actually wrong** — read, then reproduced. The sweep has always
+KEPT `vesa_row` (§120.4), so the picture `hbm_wrimg` takes holds the driver's
+image, `vx_ep`, `[vid_kind]` = 4 and the 1024x768 geometry, all coherent. Two
+things were missing, and neither is the image:
+
+1. **The pointer's head named the wrong card.** `hbm_ptrfix_set` writes
+   `[vid_kind]` into `HBP_VID`, and `hbm_ask` compares the head against the
+   BOOTING machine's - at P1 and P2, both before `vx_boot_x` (§120.4), when
+   every VESA machine is still `VID_VGA`. So the reboot route refused a VESA
+   image as `Hibernation: other build` and deleted it: a hibernation lost,
+   and a DOS program that comes home by `int 19h` (a crash, a power-off,
+   §96.49) losing the session behind it.
+2. **Nothing checked the card on the way back.** The wake (§87.6 step 4)
+   re-enters the desktop's mode through `vid_setmode`, whose `VID_VESA` arm is
+   the driver's `VX_SETMODE` - `4F02h` with the mode number the attach chose.
+   On the machine that wrote the image that is right. On one without that
+   card or that mode the call does nothing, and every hooked body then draws
+   into a text screen: black, for the rest of the session.
+
+**The rule, and why the image is not switched to the VGA first.** The
+first design (the plan's) left for the VGA with `vid_switch` before the
+image and came back after the wake. It was not taken: `vid_switch` ends in
+`wm_refit`, so every round trip - and a DOS trip is a common one - would
+fold the user's 1024x768 windows onto 640x480 and leave them there, and the
+way back still needs the check in item 2, because a woken machine without
+the card would otherwise switch INTO a mode it cannot show. Carrying the
+desktop costs neither:
+
+- **`HBP_VID` names the card UNDER the desktop.** `hbm_ptrfix_set` writes
+  `VID_VGA` when `[vid_kind]` is `VID_VESA` - a VBE card is a VGA to every
+  question the head answers (§120.5's blank and text rows) - so the boot
+  that resumes it, which is `VID_VGA` at P1 and P2, matches. A VGA image on
+  a machine that boots onto VESA matched already. One description, as
+  before: the write and the compare both call it (§87.3).
+- **The wake checks the card, after `vid_setmode` and before any paint**
+  (`hbm_vxchk`, HIBER.DRV, step 4v). With `[vid_kind]` = `VID_VESA` it asks
+  the driver which mode it is running (`VXV_INFO` CL = 0FFh for the running
+  record, then that record for its VBE number, §120.10) and asks the BIOS
+  which mode the card IS in (`int 10h AX=4F03h`). `004Fh` and the same
+  number (bits 0-13; 14 and 15 are the LFB and no-clear flags) is the whole
+  of success, and the wake goes on exactly as on a VGA: nothing in the
+  driver is re-armed, because nothing in it went away - `vx_ep`, the
+  driver's bss, its mode table and `vid_tab` row 4 are the image's, and
+  `VX_SETMODE` itself invalidates the bank cache and the cursor's
+  save-under and reloads the DAC's sixteen.
+- **Anything else LEAVES FOR THE VGA** (`hbm_vxoff`): CTRL.DRV is brought in
+  and its `vid_switch` asked for `VID_VGA` through a new entry,
+  `CPE_VIDSW` (`kernel/ctrl.inc`; the header slot names `vid_switch`
+  itself, which already ends in `retf` - no stub), so the desktop gets
+  §39.11.2's whole ladder: save-unders dropped, the VGA's geometry and
+  depth, mode 12h, the arrangement, `wm_refit`, the theme, the bar and the
+  dock forced. Then the driver is detached (`DRVV_DETACH`: `vx_ep` to
+  `vx_null`, `VID_A_VESA` out) and released with `DRVE_HW` in its row -
+  `No hardware found` on the Drivers page, exactly what `vx_boot_x`'s
+  refusal leaves - and CTRL.DRV is given back unless a panel the image
+  carried is open (`cp_unpin`). The wake's own paint follows. The settings
+  file is not touched: the same disk back in the machine with the card
+  comes up on VESA at its next boot.
+
+**Where the check cannot run.** `hbm_vxoff` needs CTRL.DRV off the system
+disk (or its `MOD_CACHE` copy, §2.8.3). The wake that can need it is the
+REBOOT route - the live route is the machine that wrote the image, card and
+all - and that route has just booted off the system disk. If CTRL.DRV
+cannot be read anyway the desktop stays on the driver, dark; nothing else
+is in reach of the module without the panel's ladder.
+
+**kern_mega.** The same code, and nothing extra. A protected-mode image
+carries the LDT and the GDT, so `VXV_PM`'s selectors (§120.3.4) - window A's
+data selector and the image's code/data pair - come back with it and
+`mega_hbwake` loads them; there is nothing to re-arm, and `mega_vxpm` is not
+sent again. `VX_SETMODE` runs its `4F02h` through the reflection (a CPU reset
+on a 286, once), `hbm_vxchk`'s `4F03h` is reflected the same way, and a
+dispi card's bank register is simply rewritten at the next window crossing,
+`vx_win` being FFFFh. The DOS park (`mega_dosparkf`) comes home through
+`hbm_wake` too, so it is checked by the same step. `vid_switch` and
+`drv_release` are the Display page's and the Drivers page's own routines,
+which run on kern_mega already.
+
+**The DOS window (§96.10, §96.54) needed nothing.** Looked at on QEMU's
+1024x768x16 desktop: a program run from a DOS window takes §96.2's TEXT80
+bracket, which `fsx_capstab`'s VESA row (VGA's) admits and `fsx_leave`
+restores through `vid_setmode`'s arm; `Program > Run in Window` draws its
+band through the hooked `gfx_blit1`, and `dvw_vguard` (§96.54.7) leaves a
+VESA desktop's registers alone on purpose. Both came back to the 1024x768
+desktop with the program's exit code.
+
+**Cost**, measured against the tree before it (`tools/kernsize.py --json`,
+both trees built): **`.text` -18, `.cold` -10, `.bss` +4** on `kern_big`
+and on `kern_mega` alike - `menu_s_hibervx` and `hb_ok`'s arm given back,
+`CPE_VIDSW`'s slot in `CPFP`'s block spent; `kern_mega`'s `MEGA_RESIDENT`
+unmoved at 61,952. HIBER.DRV's image +99 bytes (`hbm_vxchk`, `hbm_vxoff`, the
+head's arm), CTRL.DRV's +2 (the slot). `kern_small` has no `VID_EXT` and
+differs only in the build number's three bytes.
+
+**Rows.** `vesahiber` (QEMU 9, by name - entry 1 of the closed list, and
+MartyPC has no VBE): a fixed disk with the kernel, HIBER.DRV, CTRL.DRV,
+VESA.DRV and a `SYSTEM.CFG` wanting it; hibernate from the 1024x768x16
+desktop, power off, boot - `[hb_resumes]` 1, `[vid_kind]` 4, 1024x768 on
+the glass; then the same with the driver's mode number poked to one the
+card has not got before the hibernate, so the wake's `4F02h` fails - the
+desktop must come back on the VGA at 640x480 with `vesa_row` released.
+`vesados`: the same disk with DOS.O88 and `DOSHELLO.COM`, run on the whole
+machine from the VESA desktop and home by the live route with exit code 42
+on the 1024x768 desktop - then again with the power cut under `kern_dos`,
+home by a cold boot and Resume. **That second arm is D9's answer, measured
+on the tree before this section**: the live route always worked (it never
+compares the head), and the reboot route said `Hibernation: other build`
+and deleted the session behind the program. Both rows went red on purpose
+in private trees: the head's arm out (A2/B5, `other build`), step 4v forced
+to refuse (home on the VGA), step 4v out (a 720x400 text screen of garbage
+where the desktop should be). Their `kern_mega` ports are NOT registered
+yet: `tests/megaport.txt` takes a line only once the port has passed, and
+`vesahiber`'s fixture needs an IDE disk and a GDB stub that
+`tests/os88qmpmega.py`'s Bochs does not give it - `vesados`' live-route arm
+is the mechanical one (on `kern_mega` every DOS program is a trip already,
+megaport.txt's `doscom`).
+
+### 120.14 Attaching at run time - the Drivers page's tick, and Setup's offer
+
+**Story S1, refusal R5.** Until this section a tick on `VESA Display` loaded
+the image and told the user to restart (`Restart to use VESA Display`),
+because the attach lived in `.boot3`, which is given back at `mem_unblob`.
+Nothing about a VBE card needs a restart.
+
+#### 120.14.1 The attach, in `CTRL.DRV`
+
+`cp_drv_on` (`ctrl.inc`) - the one routine both faces' tick reaches (the
+compact page's click through `cp_drv_tog`, the wide face's `CPG_DRVON`) -
+calls `cp_vx_attach` after `cdl_load` when the row is `vesa_row`. It is
+`vx_boot_x`'s steps through this image's hops: `DRVV_ATTACH` (AH =
+`VX_ABI_VER`, CL = `CFG_VE`'s class), arm `vx_ep`/`vx_bpp` from `VXS_*`,
+`VXV_INIT` with a block, then `or [vid_avail], VID_A_VESA`. **It does not
+switch the display**: the user's next step is the Display page, which now
+offers the Vesa row (§120.6), and Set Primary. The block is `vidext.inc`'s
+`VX_BLKTAB` macro expanded a second time, as `cp_vx_blk` in `CTRL.DRV`, with
+DX = the module's CS; the boot's copy stays in `.boot3`. **No resident byte**:
+the code and the table are the module's, on disk.
+
+A refusal (no VBE, the image refuses `VXV_INIT`) is the boot's refusal: the
+row reads `DRVE_HW`, `vx_ep`'s segment is cleared and the image is released.
+
+#### 120.14.2 Tick, untick, tick
+
+The untick path is unchanged (§120.4 *Out*): `vid_switch AL=VID_VGA`, then
+`drv_unload_x`, whose detach points `vx_ep` at `vx_null` and clears
+`VID_A_VESA`, and frees the claim. A second tick loads and attaches afresh, so
+the sequence leaks nothing (`vesatick` unticks and re-ticks and compares
+the free heap).
+
+#### 120.14.3 The boot is unchanged
+
+A `SYSTEM.CFG` that wants `VESA.DRV` still attaches in `vx_boot_x` and
+`bvs_switch`es at boot. The Display page's `Restart to use VESA Display`
+text survived only for a loaded-but-unattached row, which on the shipped
+kernels cannot occur after this section; §120.21 dropped it from kern_mega's
+face, and the MCGA fix round dropped kern_big's and kern_emu's copy too (both
+strings and their two tests, 79 bytes of `CPWIDE.DRV`, spent on §39.35.2's
+Ink button).
+
+#### 120.14.4 kern_mega attaches too (§120.21)
+
+On kern_mega the Drivers page normally runs in protected mode, where the
+attach's probe cannot (its `int 10h` hops onto the image's own stack and it
+reads the BIOS's mode list through a real-mode far pointer); after a No-PM
+refusal it runs in real mode and takes kern_big's steps (§120.21.6). Until
+round 2 the tick there loaded the image and showed `Restart to use VESA
+Display`. §120.21 is how it attaches now: `cp_vx_attach`'s kern_mega arm
+sends ATTACH down to real mode through the reflection kern_mega already makes
+of a BIOS service, then INIT, `VXV_PM` and the hook in protected mode, then
+moves the image above 1MB as the boot does. The restart text is gone from kern_mega's Display
+page.
+
+#### 120.14.5 Setup offers it
+
+The graphical Setup (§117.11.3) has a fifth Drivers row, `VESA display`
+(bit 9 of the startup bitmaps; `VESA.DRV` in the source's file test and the
+destination's `hd_icfg_files`). On entering the page it probes the machine's
+card with `int 10h AX=4F00h`: `AX = 004Fh`, the `VESA` signature and a version
+>= 1.2 mark the row **Detected**, the same word every other found driver gets.
+The probe's 256-byte block is the run log's (empty before the copy), and it is
+skipped under `CPU_F_PM` (a reflected BIOS call's buffer would be a selector).
+**The default is `Keep`, not `On`**: a ticked VESA row makes every boot of the
+installed system probe the BIOS and read an image it will not switch to (the
+tick wants the driver, the display stays the VGA until Set Primary), and every
+other detected row ships `Keep` too. The operator turns it On or Off like any
+row, and since §120.14.1 the installed system's own tick needs no restart. The
+page's `Click or press T` line made room for the fifth radio row: its words
+are the heading's now.
+
+**On 360KB media the row is not offered** (§24.3.1.6): the page's file test
+(`in_driver_scan` reads each driver by name on the chosen source, `FERR_BIG`
+meaning present) finds no `VESA.DRV` on `setup-360.img`, so the row is DISABLED
+and `in_drvavail` has no bit for it - the same state `CDROM.DRV` has there. A
+disabled row cannot be cycled, so an install from 360KB media never answers
+bit 9 and writes no `DW` change for it. The row is greyed and reads `Missing`, as
+the CD-ROM row does (looked at on `setup-360.img` in QEMU with a VBE card: the
+two rows grey and `Keep`); the 1.44MB disk reads
+`Detected` there. Nothing changes on the 720KB, 1.2MB and 1.44MB Setup disks.
+
+### 120.11 Completeness: window, pixel translation and clip (`VESA.DRV`, `kernel/vga12.inc`)
+
+Four items of `docs/plans/VIDEO-COMPLETE-PLAN.md` that make the driver stop
+refusing what the card can do. Each states the contract it changes in place
+(§120.2.2, §120.3.1, §120.7) and its own rule here.
+
+#### 120.11.1 Window A must be readable (plan T3, defect D3)
+
+§120.2.2 used to accept a mode on `WinAAttributes & 05h` - exists and
+writable - and never looked at bit 1. Every body that READS the framebuffer
+reads it through window A: `VX_SAVE`, `VX_SCROLL`'s source, the XOR fill and
+the arrow's save-under, and the driver has no second window. A card whose
+window A is write-only (the *split-window* arrangement of VBE 1.2, window A
+write-only and window B read-only, one of them at the same segment) was
+therefore offered and then read garbage: a menu's save-under came back as
+whatever the read window last showed.
+
+**The rule (round 1): a mode is offered when `WinAAttributes & 07h = 07h`.**
+QEMU's and Bochs's VBE report window A as `07h` and are unaffected.
+
+**Amended (round 2, `splitwin`): the split pair at ONE segment is served.**
+Round 1 refused the split arrangement because a second bank per switch, six
+read sites on a different segment and a second kern_mega selector looked like
+a change to every read body. None of it is needed when window A and window B
+sit at the SAME segment, which is how both split-window families 86Box models
+present themselves (Tseng ET4000/W32 and W32i, ATI Mach64GX: A = `05h`, B =
+`03h`, both `A000h`, 64KB, one granularity): both windows address the one
+64KB aperture, **writes go through A's bank and reads through B's**, and the
+driver makes the aperture an ordinary read/write window by setting BOTH banks
+to the same page on every switch. So:
+
+- **`vx_offer` accepts** `WinAAttributes & 05h = 05h` with bit 1 clear AND
+  `WinBAttributes & 03h = 03h` AND `WinBSegment = WinASegment = A000h` (the
+  size and granularity are the one pair of fields the information block has),
+  and sets `vx_split` (a byte beside `vx_win`).
+- **`vx_setwin` sets two windows when `vx_split`**: `4F05h` with `BL` = 0 and
+  again with `BL` = 1, the same `DX`; one cache word, `vx_win`, stays right
+  because the pair is always set together. Every other `4F05h` of the driver
+  (`vx_bkbios`, the kern_mega arm's proof) goes through the same pair.
+- **Every read and write body is unchanged**: they all go through `vx_setwin`
+  and read from the segment that window A has, which is B's too.
+- **kern_mega** takes the same pair reflected (two round trips a switch, §120.17)
+  until a chip's direct register is proved (§120.20: ET4000/W32 and Mach64
+  write both halves with one register write and `vx_bkchk` proves BOTH
+  halves); the selector over window A is the one it reads through, so no
+  second selector exists.
+
+**The remainder, stated.** A card whose window B is at a DIFFERENT segment
+(B800h with A at A000h) is still refused: the read bodies would need a second
+segment (and on kern_mega a second selector `VXV_PM` has no argument for).
+No card 86Box models presents it in a graphics mode (the ET4000/W32's B800h
+modes are text), and it is a stated limit of this driver, not a hardware one.
+A card with B read/write and A read-only has never been seen and is refused
+the same way (A must be writable).
+
+`tests/vesamodel.py` holds both halves: its split-window BIOS (A `05h`, B
+`03h`, one segment, the two banks MODELLED SEPARATELY - a read answers from B's
+bank and a write lands through A's) must be offered and every read, scroll,
+cursor and blit leg must come back right ONLY when both windows were set; a B
+at another segment, a B that cannot be read and an A that cannot be written
+are refused.
+
+**Cost.** `VESA.DRV` only; no resident kernel byte.
+
+#### 120.11.2 `gfx_blitp` drawn by the driver - `VX_BLITP` (plan P1, refusal R7)
+
+`gfx_blitp` (§5.4.3) copies a block that is ALREADY framebuffer bytes - four
+planes, a plane step apart - and was **refused on a packed display**, the
+source being a layout that display does not have. Six packages probe it with
+their first call and, refused, have only a MONO face to fall back on: Desk
+Clock, isoTron's window, RealDMG, MIDIRack's transport art, WireChat's LEDs
+and PiXEL's tool art. A colour VESA desktop therefore showed them in black
+and white. The cure is one translation in the driver rather than six
+fallbacks: **selector `VX_BLITP` = 17** draws a plane-major block as packed
+pixels.
+
+**Where the hook sits.** In `gfx_blitp`, after every guard AND after the
+probe test (§5.4.3.2), before the first write to a VGA port. So everything §5.4.3 says
+the routine owns still applies and still happens first - a 1bpp adapter, a
+negative or off-screen-right block, an empty or negative width, a clip region
+armed without bit 14, the display nest of §39.14.7 - and the driver sees only
+a block that would have been drawn on a planar display. **The probe answers
+yes on a packed display now** (it is asked before the hook), which is the
+point: Paint (§42.13.1) and the six keep their planes and call.
+
+| in (the hook's registers) | |
+|---|---|
+| `AX` | destination x, **any** (the kernel's guards leave the block wholly inside the display in x; a multiple of 8 except for a §5.4.3.6 piece, whose left edge is a mask) |
+| `BX` / `CX` / `DX` | y (signed) / width in pixels (> 0) / rows (> 0) |
+| `ES:SI` | plane 0's byte for the block's first row **at the byte column x is in** - bit 7 of it is pixel `x AND NOT 7`, so the block's first pixel is bit `7 - (x AND 7)` |
+| `DI` | the plane step in bytes (bits 14 and 15 already clear) |
+| `BP` | the row stride within a plane |
+| out | CF = 0 drawn; the driver does not refuse |
+
+**The translation.** Each pixel's colour index is `p0 | p1<<1 | p2<<2 | p3<<3`,
+`pk` its bit in plane k - the index a VGA's Map Mask planes make and
+`gfx_blit4`'s nibble, so the driver puts it through the same `vx_px` as
+`VX_BLIT4`: a DAC index at 8bpp, the mode's 16-entry RGB word table at
+15/16bpp. **The masks of §5.4.3 are the clip**: the leading `x AND 7` bits of
+the first byte are not drawn (a piece's left mask), exactly `CX` pixels are
+(the right mask), and a row whose y is not on the display is skipped, as the
+planar body skips it. The region is never the driver's: a region is walked by
+the kernel into pieces before the driver sees one (§5.4.3.6, `gfx_bpwalk`),
+each drawn with the region disarmed, so a covered window draws correctly.
+No `OSAPI_GFX_BLITP` change is visible to a package: the slot, its register
+contract and its probe are the ones §5.4.3 documents, and the probe now says
+yes where it said no.
+
+**ABI.** The selector is appended after `VX_BLITD` and is ADDITIVE in
+`VXV_PM`'s sense: a kernel that predates it never sends it, and a driver that
+predates it refuses a selector past its table (`vx_prim`'s `.refuse`, CF = 1)
+- so a new kernel beside a stale `VESA.DRV` has `gfx_blitp` refuse as it did.
+`VX_ABI_VER` stays 6. (Selector 18 of the two reserved is not used; it stays
+free for the next one.)
+
+**Cost, measured.** Kernel (`kern_big`, `tools/kernsize.py`): the compare
+above the geometry is `jb` where it was `jne` (0 bytes) and the hook is
+`cmp / jbe / pop ax / VXCALL / jmp .out`, **16 bytes of `.vga`** and nothing
+else (`.text` +0, `.cold` +0, `kern_small` byte for byte unchanged).
+`VESA.DRV` image with its bss 7,639 -> 7,816 (+177: the body and 5
+bytes of state), the packed `.drv` file 3,765 -> 3,903; `DRVM_IMG_VESA` (the claim the loader makes for it, kernel/driver.inc)
+15 -> 16 units of 512 bytes, which is a heap claim on a VESA machine and no
+resident byte. kern_mega: the
+body stores through `DS` = `vx_dsel` and the window is `vx_wsel` like every
+other body (§120.3.4); it reads the caller's planes through the frame's ES.
+
+#### 120.11.3 `OSAPI_GFX_BLITD` honours the clip region, and 15bpp is converted (plan P4, refusal R15)
+
+§120.7 said the depth blit clipped to the display only, so a package could use
+it only on a window it knew to be in front, and that a 15bpp mode showed a 565
+block wrong. Both are lifted.
+
+**The clip region.** `gfx_blitd` is the driver's whole body plus the kernel's
+`cur_unlazy`; it now opens, past the palette form (`CX = 0`, which has no
+rectangle), with `gfx_blit4`'s own question: is a region armed
+(`wm_clip_n`)? If so it hands the block to **the same fragment walk**
+(§5.4.1.5, `gfx_blit1_x.frags` by way of `gfx_bdwalk` in `.cold`): every
+fragment the block meets is one piece, re-entering the slot with the region
+DISARMED, the piece's source `DI` = the row at the piece's y and the column
+the pixels into the block times the depth's bytes (8 or 16 - `gfx_bdpiece`
+reads `[vx_bpp]`, the driver's depth, since 120.22: on two displays
+`[vid_planes]` is the display drawn last). The walk banks nothing round
+itself: `.frags` gives back AX..DI and a piece keeps BP and ES, so the slot's
+registers come back as they went, walked or nested. The driver's body is untouched by it: it is still
+clipped to the display and still one `VX_BLITD`, called once a fragment. A
+nested call (`gfx_dnest`, an outer hook that owns the translation) is not
+walked, as `gfx_blit4`'s is not: the walk answers CF = 1 and the block goes
+through unwalked. A package may therefore blit at depth from a window that is
+not frontmost - a timer, a repaint with a window above it - which is what
+`tests/vesaclip.py` boots (`tests/vesaclip/vesaclip.asm`, a package whose
+timer blits a block every 165 ms) and looks at the covering Disk window of:
+before this section every tick painted the block across it.
+
+**The 15bpp case is CONVERTED, not published** (the choice §120.7 left open):
+a package writes RGB565 on every packed mode that is not 8bpp and the driver
+turns each word into 5:5:5 as it copies when the record's depth is 15
+(`(w >> 1) AND 7FE0h OR w AND 001Fh`), so no package has to ask the mode's
+packing and `OSAPI_VIDEO`'s DH keeps saying 16. The cost is one compare per
+ROW (`vx_depth` against 15) and, on a 15bpp mode only, a word loop in place
+of the `rep movsw` - no 15bpp card has been seen by this project, and the
+conversion is held by `tests/vesamodel.py`'s blitd leg against a banked
+model, not by an emulator. The palette form stays refused at 16bpp as it was.
+
+**Cost, measured** (`kern_big`, `tools/kernsize.py`; `kern_small` is byte for
+byte unchanged). The slot's arm is `.text` +34 (an odd count of bytes, one
+never-executed pad among them) and the walk's entry and `gfx_bdpiece` are
+`.cold` +40 (a pad there too): **74 resident bytes**, and 90 with §120.11.2's
+16 of `.vga`. `VESA.DRV` image with its bss 7,816 -> 7,854 (+38, the 15bpp
+row loop); the packed `.drv` file 3,903 -> 3,933.
+
+#### 120.11.4 Odd windows: what is held, and what stays refused (plan M4, refusal R14)
+
+§120.2.2 refuses three things about a card's window that a card may do:
+`WinSize` other than 64KB, a window A that is not at `A000h`, and a
+granularity that is not a power of two. No emulator here presents any of
+them - QEMU's and Bochs's VBE are one 64KB window at `A000h`, 64KB or 32KB
+granular - so each was refused as a fact about what the project can see, not
+about the card. This section is the audit, and its answer is **no new mode
+is offered**: what is cheap to prove was already working and is now
+proven, and what is not stays refused and is stated as such.
+
+**Held, by a model.** `tests/vesamodel.py` assembles the shipped driver and
+runs it under an x86 core against a model of the card: the mode information
+block, and `4F05h` through the `int 10h` hook as a banked 64KB window over
+a 4MB framebuffer. For every granularity the filter accepts - **1, 2, 4,
+8, 16, 32 and 64KB, the window shift `6 - log2(granularity)`** - the filter
+keeps the shift in the record, and the blit bodies (`VX_BLITD`, `VX_BLITP`)
+draw exactly the pixels a flat framebuffer would hold, across window edges
+that fall mid-row (strides 1,100, 2,048 and 2,100 bytes, 8 and 16 bpp),
+clipped on every side. (QEMU's 64KB and Bochs's 32KB were the only two
+ever executed before.) A 32KB-granular 64KB window therefore works, and so
+does a 1KB one, which is a window number of `page << 6`.
+
+**Refused, and why each stays so.**
+
+- **`WinSize` other than 64KB** (and a window B standing in for the rest of
+  a 32KB pair). Every wrap in the driver is the 16-bit offset carrying -
+  `vx_rowfill`, `vx_rowcopy`, `VXW` - which is a window edge only if the
+  window is 64KB. A 32KB window needs every one of those tests rewritten as
+  a compare against the window's size and a different window step in
+  `vx_nextwin`; none of that is exercised by any card or emulator this
+  project has, and a wrong edge is a row of garbage on a real machine. Not
+  taken: **untested by design**, not a hardware limit.
+- **Window A not at `A000h`.** The driver's side is only a segment word
+  (`vx_wsel`), but the word is also the kernel's `[vid_seg]` through the
+  `vid_tab` row, `kern_mega`'s selector over `A000h` (`VXV_PM`, §120.3.4,
+  which `vx_int10` also tells a protected-mode image by), and every consumer
+  of the framebuffer's address - the hibernate image of the screen, the
+  fullscreen bracket's surface, DOS's hand-back - none of which was audited
+  for a segment other than `A000h` and which other work is changing as this
+  is written. Proving the whole set is a kernel-wide audit for a card that
+  has never been reported; refused until one is. (`A800h` and `B000h` among them.)
+- **A granularity that is not a power of two**, or past 64KB. The bank is
+  `page << shift`, a shift; a 48KB granularity wants a division, a window
+  that starts at a multiple of 48KB, and so an in-window offset that is not
+  `offset AND FFFFh` - every body again. Not taken, same reason.
+
+**Cost.** None resident; `VESA.DRV` is byte for byte what §120.11.3 left.
+
+### 120.12 The extended desktop with a VESA display
+
+**Shipped for a VESA PRIMARY (VIDEO-COMPLETE-PLAN E2, R1, D2): the packed
+display is display 0, at the virtual origin, and a Hercules is display 1,
+Right or Below, exactly as a VGA and a Hercules extend (§39.19).** VESA as
+the OTHER display of a Hercules primary (E3, R2) was pinned here as 120.12.5's
+list and is **built in 120.22**.
+
+#### 120.12.1 What the refusal was, and why it was not the hardware's
+
+Until this section `ext_extend_b` answered CF = 1 on a VESA primary - *"a
+second card's 1bpp geometry beside an 8bpp one is a straddle arithmetic this
+cycle does not take"* - while `vid_dual_ok` answered yes (the card wears
+`VID_A_VGA`, and a Hercules bit is a Hercules), so the Display page offered
+Single, Right and Below and Extend then did nothing: §47's offered control
+that cannot act (D2).
+
+**The arithmetic had already been taken, once per display.** §39.12's swap
+carries the depth: `vid_ctx_act` calls `vid_depth_set` with the record's
+kind, and on a VESA record that publishes `[vid_planes]` = the bpp in the
+same store as `[vid_mono]` (§120.3.1). Every `VIDEXT` hook sits BELOW
+`GFXCLIP` and `GFXDISP` (§39.14.1), so it asks the display the primitive has
+just been made current on, and hands the driver one fragment in that
+display's own coordinates. A primitive on the Hercules is the 1bpp renderer;
+the same primitive on the packed display is the driver; neither knows the
+other is there. So the refusal is DELETED and nothing is added in its place:
+`vid_dual_ok` and `vid_disp_other` already say "a mono card and a colour
+card" and "the other one is the Hercules", and the Display page's offer is
+honest without a line of `ctrl.inc` or `cpw_vid.inc` changing.
+
+#### 120.12.2 What the audit owed, and how each is met
+
+| owed | how it is met |
+|---|---|
+| save-unders sized per display | the raise cache sizes from **`vid_disp_planes`**, which asks the kind of the display HOLDING the rect - `[vx_bpp]` on the packed one (16 bytes a byte column at 16bpp, 8 at 8bpp), 1 on the Hercules - and never `[vid_planes]`, which is the display last drawn on (§39.14.8). The menu and Sticky-menu save-unders are the PRIMARY's (both hang off the bar, §39.16.2) and read `[vid_planes_w]` with display 0 current, `gfx_unlock`'s `vid_ctx_act 0` having put it back - the same invariant a VGA beside a Hercules (4 against 1) has always rested on |
+| save-unders that STRADDLE | **refused, not split**: `wm_su_take`/`wm_su_try` ask `vid_span_one` and `EXT_FRAME`'s CF = 1 arm rejects a seam (§39.14.8, §39.14.8.1). A save IS its source, and half a row from each card is not a thing one buffer with one stride can hold - so the two halves' different depths never meet in a buffer |
+| the seam cuts | `ext_bcut`, `ext_fcut`, `ext_b1cut` and `ext_scut` cut in VIRTUAL coordinates and re-enter the public routine once per half, so each half resolves its own display and the packed half reaches its own hook - `VX_BLIT4`, `VX_FONTCHAR`, `VX_BLIT1`, `VX_SCROLL`. No cut computes a byte offset into the DESTINATION; the only offsets are into the source (nibbles, strides), which the depth does not move. `ext_fcut`'s scratch cell works on the packed half because `VX_FONTCHAR` reads `[font_seg]` through `VXB_FONT` on every call - the cut points it at `LOW_SEG` for the one draw. A run that straddles goes per cell before `font_run`'s `VX_FONTRUN` arm is reached (§39.14.6) |
+| the arrow across the seam | 120.12.3 |
+| `vid_blank`/`vid_unblank` per display | 120.12.4 |
+| the fsx collapse | `vid_fsx_enter`/`vid_fsx_leave` move `[vid_kind]` with the bracket and back through `ext_kapply`/`ext_kapply_eq`. On display 0 the Hercules is darked and the bracket is §120.5's: `fsx_restore`'s `vid_setmode` runs BEFORE `vid_fsx_leave`, with `[vid_kind]` still VESA, so it is `VX_SETMODE`. On display 1 the VGA is darked IN its VBE mode and never re-set: `ext_kapply_eq` is `vid_apply` and not `vid_setmode`, so the packed display's mode survives the bracket and only its signal was gated |
+| hibernate | **carried, not greyed** (§120.13): the image holds the arrangement; a packed DISPLAY 1 (a Hercules primary's) is set again and checked at the wake, §120.22.5 |
+| the Display page | nothing: `vid_dual_ok`'s yes is now the truth on both faces |
+
+#### 120.12.3 The hand-over at the seam, from the mouse ISR
+
+The arrow does not straddle (§39.15.3): `cur_move_multi`'s `.jump` takes it
+off the old display WHOLE and puts it on the new one WHOLE. On this pairing
+**the two halves of that are two different owners**: the driver owns the
+whole cursor cycle on the packed display (§120.3.3), the kernel's fused 1bpp
+pass owns it on the Hercules.
+
+- **Off the packed display.** `.jump` stores the NEW position into
+  `cur_drawn_x/y` before it calls `cur_get_1`, because the kernel's own
+  restores read the old cell out of `cur_geom`'s bank, not out of those
+  words. The driver's `VX_CURGET` would be wrong if it re-derived the cell
+  from `cur_drawn` - it would put the save-under back at the arrow's
+  DESTINATION, on the wrong card's coordinates. It does not: `vx_cursave`
+  banks the cell it saved (`vx_scx`/`vx_scy`/`vx_scw`/`vx_sch`) and
+  `vx_currest` restores exactly that, so the hand-over needs no change and
+  must not acquire one. `tests/vesaext.py` is the gate that says so.
+- **Onto the packed display.** `VX_CURPUT` reads `cur_drawn_x/y` as they
+  are, VIRTUAL, and clips the cell at `[vx_x]`/`[vx_y]`, its own display's
+  edge. Virtual is display-local here **only because the packed display is
+  display 0 at the origin** - which is the one fact that confines this
+  section to a VESA primary (120.12.5's first item).
+- **The row table.** The arrow on the packed display may still run past
+  `MOU_PSTK` into `vid_rowtab` (§120.3.3) when an ISR's `int 10h` cannot hop
+  (a hook inside a hop). The table is `[vid_kind]`'s, which is VESA's and
+  read by nothing, and the Hercules is not `[vid_kind]`, so `vid_ctx_act`
+  switches its lookup off and it computes its rows - neither display reads
+  what the arrow may overwrite.
+
+**On kern_mega, in protected mode, the hand-over is the same code**: the get
+far-calls the image's code-half selector and writes window A through
+`vx_wsel` (a `dispi` bank port, or a reflected `4F05h`), and the put on the
+Hercules writes through display 1's record, whose `[vid_seg]` `mega_vfixall`
+made a selector with every other context's. **A real-mode reflection is
+where it would break**, and is closed: `mega_vrm` opens the pointer's line
+across a reflection only for a display it can draw in real mode, and it
+asked the LIVE `[vid_planes]` - which on this pairing is the Hercules'
+whenever the Hercules was drawn last, while the arrow may be on the packed
+display, whose hook is a protected-mode selector that real mode would far-call
+as a paragraph. It asks `[vid_kind]` = `VID_VESA` now (the same seven
+bytes): with a VESA primary the line stays masked for the length of a
+reflection, which is what a one-display VESA desktop already did.
+
+#### 120.12.4 Blanking a packed display
+
+`vid_bk` used to take a VESA kind down its PLANAR arm (`dec` maps 4 to 3,
+`>= 2`), which darks a card by zeroing the Attribute Controller's Color
+Plane Enable. **That register never sees a packed pixel**: a 15/16bpp mode's
+pixels bypass the AC on every SVGA, and on QEMU's VBE the 1024x768x16
+desktop did not move by one pixel when AC 12h was written 0 (measured through
+the monitor's port writes, 52.6% of the screen lit before and after). So a
+VESA display was never blanked - by the screen blanker (§64) on one display,
+and on this pairing by an fsx bracket on the Hercules, which darks "every
+card but the bracket's" (§39.18) and left the packed desktop lit and frozen.
+
+**A packed display blanks through the Sequencer's screen-off, SR01 bit 5**
+(`vid_bk.seq`, under `VID_EXT`): the bit gates the video signal in every
+mode a VGA-class card has, it is how `ext_seqblank` already darks a VGA
+running as the CGA (§39.18.5), and the unblank clears it with SR01's other
+bits kept, index and data under one `cli`. A `4F02h` (`VX_SETMODE`) leaves
+it clear, so a mode set after a blank is lit as before. **QEMU honours SR01
+no more than the AC in a VBE mode** (the same measurement, the same 52.6%),
+so on the fixture this is built and read and not seen; 86Box's SVGA core is
+where the bit's effect can be looked at. +32 resident bytes (31 and a
+never-executed parity byte, `tests/unit/t_hotpar.py`).
+
+**Where the arm lives (size pass vsp1 round 3).** On `kern_big` and
+`kern_emu` the eleven instructions are **VESA.DRV's** (`vxp_bk`, selector
+`VX_BK` = 18, `VX_ABI_VER` 8): `vid_bk.seq` is the hook's five bytes, a
+`jmp short .pf` and one parity pad, which is -14 resident for +24 bytes of
+the packed driver (its heap claim stays 8,192). Only a machine with the
+driver attached has a packed display to dark, and `vx_prim` gives every
+register back while the kernel's own `popf` at `.pf` restores the flags, so
+ports, order and interrupt state are the inline arm's. **`kern_mega` keeps
+the arm in line**: in its real-mode bracket `[vx_ep]` is `vx_null`, and
+EXTD.DRV's `vid_fsx_enter` darks a Hercules primary's VESA display 1 from
+inside one; its VESA.DRV has no `VX_BK` row (`%ifndef PKG_MEGA`) and differs
+from before only in the version bytes. `tests/megaseg.txt` rose by 10 for
+it (kern_big shrinking under an unchanged kern_mega).
+
+#### 120.12.5 VESA as the other display of a Hercules primary - the list 120.22 answers
+
+**Built since: 120.22 is the section, and says item by item what each of
+the seven below turned out to need** (item 4's greying was not needed; item
+7's nest cannot happen). The list as it was written, before the build: E3 was **not built**. `vid_disp_other` still answers mode 12h's VGA for a
+Hercules primary whatever `VID_A_VESA` says, so a machine with the driver
+loaded and the Hercules primary extends onto a sixteen-colour 640x480 and
+nothing here can reach the packed display as display 1. What it owes, so the
+next cycle starts from the list and not from the refusal:
+
+1. **The driver's arrow in display-local coordinates.** Display 1 sits at
+   `(720, MBAR_H)` or `(0, 348)`, so `vx_curcell` must subtract the origin
+   from `cur_drawn`. It has no pointer to `[vid_ox]`/`[vid_oy]`: an
+   appended `VXB_ORG` (additive, `vx_blk` is `.boot3`) and about twenty
+   driver bytes.
+2. **`vid_disp_other`** answers `VID_VESA` for a Hercules primary when
+   `VID_A_VESA` is lit (`VSW_DISP`: `CTRL.DRV` and `.boot3`, no resident
+   byte), and **`vx_boot_x`** re-runs the arrangement after it lights the
+   bit on a Hercules primary - `drv_boot_x` extended onto mode 12h before
+   the driver attached - as must the run-time attach (plan S1), which lights
+   it with the desktop already up.
+3. **`vid_setmode`'s VESA arm** calls `vid_cga_equip` first (+3 resident):
+   on a Hercules primary `40:10` says mono, and §39.19.4 measured what an
+   equipment-driven mode set does with that.
+4. **Hibernate** greys when EITHER display is VESA (`hb_ok` tests
+   `[vid_kind]` alone) - the hibernate of a VESA desktop is its own story
+   (VIDEO-COMPLETE-PLAN S2), and this one rides on it.
+5. **`mega_vrm`** refuses for display 1's kind too.
+6. **The Drivers page's untick** of a driver that is display 1 must re-run
+   the arrangement before the detach, not only a `vid_switch` of the
+   primary (§120.4's Out).
+7. **The row table is the Hercules' then**, and 120.12.3's third point
+   inverts: an ISR's `int 10h` that cannot hop runs the arrow's frame over
+   the PRIMARY's live table. Either the hop must become nestable or the
+   Hercules must compute its rows on that pairing.
+
+#### 120.12.6 Cost and testing
+
+**Resident**, measured: `kern_big` and `kern_emu` `.text` **+32** (the
+blank arm, 120.12.4: `vid_bk.seq` to `vid_bk.out` in `build/kernel.map`,
+and the same span in `build/megak/kernel.map`), every other section 0;
+`kern_mega` `.text` +32 for the same arm and **0** for `mega_vrm`, which
+swapped one five-byte compare and one two-byte branch for another.
+`ext_extend_b`'s refusal was 7 bytes of `EXTD.DRV` (`.modx`, not resident)
+and is gone. `kern_small` assembles none of it and is byte-identical (three
+bytes differ, all the build number). `make budget-check` passes on all four
+kernels.
+
+**`tests/vesaext.py` (soak, `vesaext`)** is the gate, on QEMU by name (VBE):
+the Display page's Right with a Hercules bit poked into `[vid_avail]`, then
+`[vid_ndisp]` 2, display 1 a Hercules at (1024, `MBAR_H`), `[vid_w]` 1744;
+the arrow parked on the packed glass beside the seam, walked across onto
+display 1 and back - the packed glass the arrow-free reference to the pixel
+after the crossing (0 px), and the arrow the same picture after the return
+(0 px). QEMU has no Hercules, so the mono half is driven into a hole and
+only its kernel state is asserted. Broken on purpose: the refusal put back
+gives `[vid_ndisp]` 1; `vxp_curget` re-deriving its cell from `cur_drawn`
+leaves 37 px of arrow on the packed glass. **Seen on 86Box**: a 386 with a
+Cirrus GD5428 (ISA, VBE) and 86Box's Hercules as `gfxcard_2`, booted from
+`build/vesa.img` - the Hercules detected (`[vid_avail]` 17h), Extend Right
+through the panel, the dither on the second monitor (`screenshot1`), the
+Control Panel dragged across the seam and drawn on both cards, its `640x480`
+label's `0` cut by `ext_fcut` across them, the arrow drawn on the Hercules
+with none left behind. The Below layout and the fsx bracket were not driven
+on either emulator. Its `mega-` port (`mega-vesaext`) is not in
+`tests/megaport.txt`: Bochs has no Hercules either and is not installed in
+the container this was built in, so the row has not run under
+`OS88_MEGA=1`.
+
+### 120.24 The Browser's pictures at real depth (VIDEO-COMPLETE-PLAN P5, refusal R23)
+
+**Status: shipped, in the Browser as built.** There is no knob (`BRDEPTH`
+and `-DBR_DEPTH` are gone). The arithmetic that held it back: `BROWSER.O88`'s
+image + BSS + the parts runtime's `OP_BSS` (105) must fit `APP_MAX_SIZE`
+(0xFE00, §20.1.1); the Browser left **15 bytes** of it, and the resident half
+of the arm is **115 bytes** of code (BSS: none). §71.34.17's size pass took
+182 bytes of the image and no limit a user or a page can reach (`BR_LNKMAX`
+stays 400), so the arm now leaves **82 bytes free** (image 50,570 of 65,024
+less 14,372 of BSS). `tests/browserdepth.py` tests that build.
+
+On a 16bpp VESA desktop (`OSAPI_VIDEO` DL = 4, DH = 16: the Browser's
+`[br_wkind]`) a still picture is kept and drawn in the colours the decoder
+already chose for it, rather than dithered to sixteen. **One decoder, one
+reduction, a second OUTPUT stage**: every decoder path of §71.26 and §71.30
+already reduces a picture to an INDEX of at most 256 entries (a GIF's
+palette, PiXEL's palette, the 256 greys, or the 216-point cube a truecolour
+source is ordered-dithered onto); the sixteen-colour path then turns the
+index into a two-colour dither by the plan (`c1`, `c2`, `t`). The depth arm
+keeps the index.
+
+**The ready copy at depth** is `1,280 + COLS x ROWS x 64` bytes (at most
+`BR_IRMAX`, 65,520, so at most 1,003 cells): the picture's 256-entry RGB565
+palette (words, the format `OSAPI_GFX_BLITD` takes, §120.7), a 768-byte strip
+the paint composes into, then one BYTE a pixel, a row `COLS x 8` bytes. It is
+twice the sixteen-colour copy (`COLS x ROWS x 32`) plus 1,280 bytes: a
+320x200 picture (1,000 cells) is 65,280 bytes against 32,000. Indices 254 and
+255 are the copy's white ground and black border; a source index of 254 or
+255 (a picture using all 256 entries) is drawn as 253. The box, the border,
+the header-first sizing and the record are §71.26's. `IT_FLG` bit 0
+(`IF_DEPTH`, the bit `IF_NOW` had: written, never read) says an entry's copy
+is a depth one; the border keeps bits 3..7 and its range 0..16.
+
+**When it is made.** `bri_dtry` (part 1), after the box is final and the
+picture is known not to animate: the display is 16bpp VESA, the adapter is
+not 1bpp, the depth copy fits (1,003 cells), the page's depth copies stay
+under `BRI_DEPCAP` paragraphs (12,288, 192KB: they are pinned, below), and
+the store grows **without spilling anything** (`bri_grow` alone: never a copy
+sent to EMS or the file, never an animation let go, for a better picture).
+Any refusal leaves `bri_dep` clear and the image takes today's path
+unchanged, so an image shown today is still shown - at sixteen colours when
+depth does not fit. An animation, a 1bpp adapter, a 15bpp or 8bpp mode and
+every other adapter never reach it: 8bpp keeps the sixteen-colour path
+because the DAC's entries 16..255 are one palette no window arbitrates.
+
+**What it does not do.** A depth copy is not spilt to EMS or the cache file
+(`bri_spillable` answers "held", as for an animation's copy; §71.27's paint
+windows are 2KB and a depth slice is 5.7KB), is not kept for Back and Forward
+(`bri_kput` skips it; a revisit decodes it again, at depth) and does not
+animate. It is pinned in the store until the page goes, which is why it is
+capped: a page of many pictures shows the first ones at depth and the rest at
+sixteen colours.
+
+**The paint** (`br_imgblits`, resident). The slice is made as it always was,
+with the row stride `COLS x 8` and DI negated to say so; `.deep` then
+composes strips of up to 48 pixels x the slice's eight rows through the
+copy's palette into the copy's own strip buffer (`lodsb`, a palette word,
+`stosw`) and puts each up with ONE `OSAPI_GFX_BLITD` of eight rows. The kernel
+walks an armed clip region (§120.11.3), so a picture scrolled half out of the
+view draws only where it shows. A refused blit leaves the box drawn as §71.25
+does.
+
+**kern_mega.** The copy is read through `br_imgsub`'s segment as the
+sixteen-colour copy is (a selector there) and the strip is written into the
+same copy: no store goes through a code selector. `PKG_MEGA` has no arm here.
+
+**Cost** (counted, a 320x200 picture). The part grows 720 bytes (35,075 against
+34,355); the resident arm is 115. `BROWSER.O88` packed is 114,116 bytes against
+113,586 (+530): one more 512-byte cluster on the 1.44MB `apps.img`, which is
+now full (2,847 of 2,847; it had one free), and 180 of 354 on `network360.img`
+(was 179). A full repaint writes 128,000 bytes through
+BLITD (11.7 MB/s on the 486 bench, docs/reports/VESA-BENCH-486-2026-10-22.md:
+about 11 ms) after composing 64,000 pixels (about 450,000 instructions),
+in 25 slices x 7 strips = 175 BLITD calls rather than 1,400 a row at a time. The copy is
+2.04x the sixteen-colour copy's heap, and it is the only cost that scales with
+the number of pictures.
+
+**A decoder that sends no palette.** `bri_sv_pal` (K_PAL) was where the
+copy's RGB565 palette was made, and only a GIF or a PNG calls it: a JPEG, BMP,
+PCX or TGA reaches its first K_EMIT without one, and its depth copy came out
+with the right indices and an all-black palette (a solid black box). The
+palette is now made with the plans (`bri_pxplans`'s `.made`), which both
+services pass through; `tests/browserdepth.py` carries a JPEG for it.
+
+**Tested beyond the row, on 1024x768x16 in QEMU:** a truecolour PNG (216 colours
+on the glass, mean channel error 16.6 of 255 against the source) and JPEG (144
+colours, error 30.9: JPEG's own); a 328x200 picture (1,025 cells) takes the
+sixteen-colour path (15 colours; its copy is spilt to the cache file as before);
+a page of six 320x200 GIFs shows the first three at depth (3 x 65,280 bytes
+fits 196,608), the 4th and 5th at sixteen colours; Back and Forward re-decode
+at depth, pixel-exact; a covering window leaves nothing of the picture over it.
+At 640x480 VGA a page with a picture compares pixel-for-pixel equal to the
+build before this section (0 differing pixels outside the clock).
+
+**Observed, not caused by this arm** (the baseline Browser, BLITP, does the
+same): on a 1024x768x16 desktop a picture **repainted under a clip** is wrong
+where the first paint was right. After a window covers part of the Browser and
+is moved off, or the Browser window itself is dragged, the picture's rectangle
+is blank (depth) or junk (BLITP); a scroll repaint leaves the bottom two
+slices drawn to 56 of 160 pixels. The ready copy is intact (its bytes were
+read back and are the source's), the first paint and a scroll that only
+shifts rows are right, and VGA is not affected: the fault is in what a
+clipped `OSAPI_GFX_BLITD` / `OSAPI_GFX_BLITP` draws on the packed display,
+not in the Browser's repaint. It is reported to whoever owns §120.11.3's walk.
+
+### 120.22 VESA as the OTHER display of a Hercules primary (plan E3, refusal R2)
+
+**Shipped: a Hercules primary extends onto the packed display.** 120.12
+built the arrangement one way round - the packed display as display 0, at
+the virtual origin, and a Hercules beside it. This section is the other way
+round: the Hercules is display 0 and the VESA card's packed mode is display 1,
+at `(720, MBAR_H)` Right or `(0, 348)` Below. Until it,
+`vid_disp_other` answered mode 12h's VGA for a Hercules primary whatever
+`VID_A_VESA` said, so a machine with the driver attached and the Hercules
+primary extended onto a sixteen-colour 640x480. 120.12.5's list was written
+from reading; every item was checked against the code, and what each turned
+out to need is below.
+
+#### 120.22.1 Which display is the other one
+
+`vid_disp_other` (`VSW_DISP`, so `CTRL.DRV`'s and `.boot3`'s copies - no
+resident byte) answers **`VID_VESA` for a Hercules primary while
+`VID_A_VESA` is lit**, asked before the VGA bit because both are lit on the
+same card. Loading the driver is the user's statement that the colour card
+is to be driven by it; a machine that wants mode 12h beside the Hercules
+unticks the driver. Nothing else in the arrangement changed: `ext_extend_b`
+was already per display (120.12.1) - `ext_kapply` copies `vid_tab` row 4,
+which the driver filled, `vid_setmode` takes its `VID_VESA` arm, and the
+record banks the depth. A VESA primary's other display is the Hercules
+either way, so E2 is untouched.
+
+**`vid_setmode`'s VESA arm calls `vid_cga_equip` first** (item 3): on a
+Hercules primary 40:10 says mono, and §39.19.4 measured what an
+equipment-driven BIOS does with a mode set while it does. `ext_kapply_eq`
+puts the flag back to the primary's kind afterwards, as it always has for
+mode 12h. +4 resident bytes (3 and a never-executed parity byte).
+
+#### 120.22.2 When the bit changes under a desktop that is already extended
+
+The bit is lit after the arrangement was made, twice, and cleared once:
+
+- **At boot** `drv_boot_x` arranges the desktop (onto mode 12h: the driver
+  is not attached yet) and `vx_boot_x` attaches it afterwards. `vx_boot_x`
+  used to switch the desktop onto the packed display unconditionally. **A
+  Hercules primary now stays one** - when `[vid_kind]` is `VID_HERC` and the
+  settings file's adapter byte (`CFG_VID`) is not `VID_VESA` - and the
+  boot's `bvs_disp_init` and `bvw_rowcalc` run again instead, so display 1
+  comes up packed. That is the motherboard switch saying mono, or a file
+  saved on this arrangement (its `CFG_VID` is the Hercules). A file saved on
+  a VESA primary names `VID_VESA` and still boots onto it. `.boot3`, given
+  back at `mem_unblob`.
+- **The Drivers page's tick** (`cp_drv_on`, 120.14) calls `cp_vx_rearr`
+  after `cp_vx_attach` answers: on an extended Hercules primary it re-runs
+  the arrangement as it stands (`cp_vid_arr` with `[vid_dlay]` + 1), so the
+  second monitor goes from mode 12h to the packed mode at once. **The
+  simpler honest behaviour was chosen over "until the user re-applies"**:
+  the Display page shows no "other display" field at all, so there is no
+  state in which it could say one thing while the glass shows another.
+- **The untick** (`cp_drv_off`) switched the PRIMARY to the VGA before the
+  detach whatever the primary was - on a Hercules primary that moved the
+  primary, a defect already there before this section. It does that only
+  when `[vid_kind]` is `VID_VESA` now. Otherwise it clears `VID_A_VESA`
+  FIRST and calls `cp_vx_rearr`, so display 1 comes back as mode 12h while
+  the driver can still put its arrow's save-under back (`cur_unlazy` first),
+  and only then detaches.
+
+`cp_vx_rearr` is nothing on one display and nothing on a VESA primary.
+`CTRL.DRV`, no resident byte.
+
+#### 120.22.3 The arrow in display-local coordinates
+
+`VX_CURPUT` and `VX_CURMOVE` read `cur_drawn_x`/`y`, which are VIRTUAL, and
+treated them as the display's own - true only at the origin (120.12.3). The
+block gains **`VXB_ORG`, a pointer to `vid_ox`/`vid_oy`** (appended at offset
+60: additive, `VX_ABI_VER` stays 6; offset 56 since `VX_ABI_VER` 7), and `vx_curcell` subtracts the origin
+after the hot spot - the subtraction the kernel's `cur_geom` makes. The mouse
+ISR has made the arrow's display current before any hook runs
+(`cur_move_multi`), so `[vid_ox]` is that display's. Six driver bytes and a
+pointer word.
+
+**Every other body was checked for the same assumption, and the cursor was
+the only one that reads a virtual coordinate itself.** The drawing hooks sit
+below `GFXDISP` or behind the whole-shape enter (`gfx_disp_enter`): fill,
+grey, pattern, save, restore, the glyph, the run, the icon, `gfx_blit4`,
+`gfx_blit1`, `gfx_blitp` and the scroll all arrive display-local; `gfx_spans`
+refuses on two displays. **`OSAPI_GFX_BLITD` was the exception**:
+`gfx_blitd` asked the live `[vid_planes]` - the display drawn LAST, which on
+this arrangement is usually the Hercules - and handed the driver the
+package's virtual x/y. A package told by `OSAPI_WM_DISPLAY` that its window
+is on the 16bpp display (PiXEL, §106.27) was refused, and drew nothing. On
+two displays it now resolves the block's display: the rect form takes
+`gfx_disp_enter` on its anchor (a whole shape, as `gfx_blit4`'s hook does)
+and `gfx_dleave` after; the palette form, which has no anchor, makes the
+packed display current by kind (display 1 when it is the VESA one). The
+packed test is then asked of THAT display. The clip walk stays above it, in
+virtual coordinates, and `gfx_bdpiece` sizes a source pixel from
+`[vx_bpp]` rather than `[vid_planes]` for the same reason. One display pays
+one compare more.
+
+#### 120.22.4 The row table under the mouse ISR's stack
+
+`vid_rowtab` lies directly under `mou_pstack` (§120.3.3) on the argument that
+nothing reads a row while the display is packed. On this arrangement the
+table is LIVE: `vid_apply` builds it for `[vid_kind]`, the Hercules, and the
+Hercules draws through it. So the question is whether the arrow's path on
+the packed display 1 can now run below the 128 bytes.
+
+**It cannot, and the argument is the gates rather than a margin.** The deep
+part of that path is a VBE BIOS call - the arrow's own `4F05h` window
+switches - and `vx_int10` takes it onto the image's own stack (898 bytes)
+unless a call is already out on that stack (`vx_onstk`). For the mouse ISR
+to run a driver body while a task is inside `vx_int10`:
+
+- the task's call must run with IF = 1 - `vx_int10` restores the caller's
+  flags for the BIOS call, so a call made under `cli` (cursor_show and
+  cursor_hide's sections, every ISR) cannot be interrupted at all;
+- and the ISR must be drawing (§9's gate, `mouse.inc` `.move`): the gfx lock
+  FREE, no progress widget armed and `[cur_level]` >= 0 - or its own task
+  parked in `int 13h`, which is not `int 10h`. Every hooked body runs under
+  the lock (fprog, the one unlocked painter, closes the gate itself); the
+  verbs (`VXV_*`) are sent from the Control Panel's pages and the wake,
+  under the lock; `VX_SETMODE` runs behind `cur_unlazy` (`vid_switch`), under
+  the panel's lock (the arrangement) or before the arrow is shown (the boot).
+
+What the ISR's frame itself takes on the mouse stack before the hop is the
+same path a VESA primary's arrow takes - `cur_move_multi`, `vid_ctx_act`,
+`cur_move_1`, the driver's register frame - which E2 has run since 120.12.
+`tests/vesaext2.py` reads the whole of `vid_rowtab` before and after
+walking the arrow round display 1 and across the seam both ways, and
+requires it unchanged. **On `kern_mega`** a protected-mode `int 10h` is
+reflected onto the reflection's own stack and never touches the mouse
+stack; the reflection's line is masked for a packed display either way
+(120.22.6).
+
+#### 120.22.5 Hibernate and the DOS handoff with a packed display 1
+
+`HBP_VID` names the primary - the Hercules - so the head's compare is the
+ordinary one, and step 4's `vid_setmode` re-enters the Hercules' mode. Display
+1's card was set by nothing: on the reboot route it is in the booting
+machine's text mode (P1) or mode 12h (P2, `drv_boot_x` having arranged the
+desktop before the bit was lit), and on the live route a DOS program may
+have touched it. **Step 4v (`hbm_vxchk`, HIBER.DRV) now covers display 1**:
+with `[vid_kind]` not VESA but display 1's record `VID_VESA`, it runs
+EXTD.DRV's Extend arm again (`EXT_EXTEND`, AL = `VID_VESA`, AH = the
+primary - the image carried EXTD.DRV, which is mounted for as long as Extend
+is), which sets display 1's mode through the driver and banks it where it
+was, and then asks the same question 120.13 asks of a VESA primary: the
+driver's running VBE number against `4F03h`. Anything else - EXTD.DRV gone,
+the driver's answer refused, a card with no VBE or without that mode -
+leaves through `hbm_vxoff`, which on this arrangement asks `CTRL.DRV`'s
+`CPE_VIDSW` for **SINGLE** (AL = 0FFh, `cp_vidsw_e`: `cp_vid_arr` 0) rather
+than for the VGA, and then detaches the driver as before. Single rather than
+mode 12h because a card that took no VBE mode is not one to trust with mode
+12h either; the settings file is not touched, so the machine with the card
+comes back extended at its next boot. No greying: hibernate is offered on
+this arrangement as on every other.
+
+**Display 1 of EVERY kind is re-set at the wake** (qa-ext D2). Step 4v ran
+the Extend arm for a PACKED display 1 alone, so a Hercules display 1 beside a
+VESA or mode-12h primary - and a mode-12h display 1 beside a Hercules
+primary - came back from a resume in the booting machine's text mode: the
+image's desktop drawn into a card nothing had programmed, a black monitor
+until the user chose Single and Extend again. `hbm_vxchk` now runs
+`EXT_EXTEND` with AL = display 1's record kind and AH = the primary's
+whenever `[vid_ndisp]` is 2, and only then asks the `4F03h` question - of a
+VESA primary, or of a VESA display 1. The arm is `kern_big`'s (not
+`VID_EXT`'s: a `NOVIDEXT` kernel extends VGA + Hercules too), the same
+number of bytes HIBER.DRV had (the old arm's literal kind became a load from
+the record), and the resident kernel does not move. On `kern_mega` it is the
+panel's own Extend: `EXT_EXTEND`'s `vid_setmode` sets a Hercules with port
+writes, which protected mode makes directly, and mode 12h or a VBE mode
+through the reflection (`mega_vrm`), as a run-time Extend does. Row:
+`boxhiberext` (86Box: a CL-GD5428 and a Hercules off a fixed disk, both
+arrangements, both monitors compared after the resume).
+
+#### 120.22.6 kern_mega
+
+The same code. `mega_vrm` refused a real-mode reflection's open pointer line
+for `[vid_kind]` = `VID_VESA` (120.12.3); on this arrangement the primary is
+the Hercules, so it now **also refuses for display 1's record** - the arrow
+may be on the packed display, or cross onto it, inside the reflection, and
+its hook is a protected-mode selector real mode would far-call as a
+paragraph (+7 `.mega` bytes). `vx_curcell` reads `vid_ox` through
+`[vx_kseg]`, the kernel's data selector. The arrangement's `4F02h` is
+reflected; `vid_cga_equip` writes 40:10 through `MEGA_SEG0`. The run-time
+tick on kern_mega keeps its restart (120.14.4) - agent `megatick`'s
+120.21 makes that attach, and `cp_vx_rearr` sits after `cp_vx_attach` so it
+follows whatever that arm answers; the untick, the boot and the wake are
+assembled there already.
+
+#### 120.22.7 What else was checked, and needed nothing
+
+- **The blanker** walks the records' kinds (`vid_kind_of`), so display 1's
+  `VID_VESA` takes `vid_bk`'s SR01 arm (120.12.4).
+- **The fsx collapse**: a bracket on display 1 moves `[vid_kind]` to
+  `VID_VESA`, and `fsx_restore`'s `vid_setmode` is `VX_SETMODE` with 40:10
+  colour (120.22.1); a bracket on the Hercules darks display 1 through SR01
+  and the unblank clears it - the VBE mode itself is never re-set
+  (`ext_kapply_eq` is `vid_apply`).
+- **Single from this arrangement**: `vid_disp_init`'s Single arm darks
+  `vid_disp_other`'s answer, the packed display, through SR01.
+- **The Display page**: the adapter list already lists the Hercules, the
+  VGA and the Vesa row; Set Primary on the Vesa row is `vid_switch`
+  (`VID_VESA`), whose `vid_disp_init` then names the Hercules as the other
+  display - 120.12's arrangement - and Set Primary on the Hercules from a
+  VESA primary arrives here. The compact face is the Hercules' face.
+
+#### 120.22.8 Cost and testing
+
+**Resident, measured against the tree before it** (`tools/kernsize.py
+--json`, both trees built; spans in `build/kernel.map`): `kern_big` and
+`kern_emu` **`.text` +52** - `vid_setmode`'s arm +4 (`vid_setmode.notvx`
+moved from 536h to 53Ah) and `gfx_blitd` +48 (51 bytes to 99, its
+never-executed parity byte included; `gfx_blit4` moved by an even 52, and
+`vga_b4out` moved under it so its `jz`s stay rel8). Every other resident
+section 0; the boot's `.boot3` +32 (`vx_boot_x`), given back at
+`mem_unblob`. `kern_mega` the same `.text` and +7 `.mega` bytes for
+`mega_vrm`; `MEGA_RESIDENT` unmoved at 61,952. `KERN_SIZE` 95,232 on
+`kern_big` (`make budget-check` green on all four). `kern_small` assembles
+none of it and is byte-identical but the build number (three bytes, `cmp
+-l` against a private base build). Modules, packed: `CTRL.DRV` +85
+(`cp_vx_rearr`, `cp_vidsw_e`, the untick), `HIBER.DRV` +45 (step 4v's
+display-1 arm), `EXTD.DRV` 0; `VESA.DRV` +12 image bytes, +4 packed (4,069:
+under `setup-360.img`'s 4,096-byte cluster).
+
+**`tests/vesaext2.py` (soak, `vesaext2`)** is the gate, on QEMU by name
+(VBE), vesaext's fixture: the Hercules bit poked, Right through the Display
+page, then Set Primary on the Hercules - the arrangement, the arrow in
+display 1's own coordinates at three places, the seam both ways with 0 px
+left on the packed glass, the row table unchanged, Below, the swap both
+ways, Single. Broken on purpose: `vx_curcell`'s subtraction out (the arrow's
+pixels at (1020,320)-(1023,330), cut at the card's edge, where (300, 300)
+was asked); `vid_disp_other`'s arm out (display 1 kind 0, `[vid_w]` 1360).
+**Seen on 86Box** (386, Cirrus GD5428 ISA + Hercules as `gfxcard_2`,
+`build/vesa.img`): the Hercules made primary from the Display page with
+the Cirrus at 1024x768x16 beside it, Right and Below; the arrow drawn at
+display 1's local position and gone again across the seam both ways; the
+Control Panel dragged across the seam (drawn on both cards) and onto the
+packed display; Gorillas' fullscreen bracket on the packed display (mode
+12h, the Hercules dark) and back (the VBE mode and both desktops repainted,
+40:10 mono again); the Drivers page's untick (display 1 back to mode 12h,
+the primary still the Hercules) and tick (packed again); Single; the swap
+to a VESA primary and back; and a settings file saved on this arrangement
+BOOTING into it (`vx_boot_x`'s arm). After walking display 1 under the
+Cirrus BIOS the row table was the same 696 bytes and the mouse stack's
+deepest byte 86 of 128. **And on `kern_mega` in protected mode** (the
+same machine, vesa.img's kern_mega twin and `megaapps.img`, `[cpu_feat]`
+with `CPU_F_PM`): Right, the Hercules made primary, the arrow at display
+1's local position and off it again (the same 37 px), the panel across the
+seam, and the untick bringing display 1 back as mode 12h with the arrow
+drawn there. **86Box does not model SR01 bit 5**: Single from
+this arrangement left the Cirrus showing a 128-pixel-wide recalculation of
+its old frame rather than a dark screen - an emulator limit, the same blank
+120.12.4 could not see on QEMU. A popup menu asked for on display 1 opens on
+the PRIMARY (`menu_popup` clamps to `[vid_pw]`), as it does on every
+extended desktop. Not driven anywhere: the hibernate and DOS wakes of
+120.22.5 (QEMU has no Hercules for the head's compare; no 86Box fixture with
+a fixed disk was built), and `OSAPI_GFX_BLITD` on display 1 (no package was
+opened at depth there). Existing rows it reaches: `vesaext`, `vesa*`,
+`vesatick`, `vesahiber`, `vesados`, `dispcp`, `dispseam`, `dispsave`,
+`dispfsx`, `dispfsxherc`, `extdmod`, `pixel*` (BLITD), and `mega-vesa*`.
+
+### 120.23 The Video player at depth (`apps/video/`, plan P5, refusal R23)
+
+**What a 256-colour file shows on a window today, and on which displays.** A
+`PF_VGA8` file (Mode X, VGA13: the only 256-colour layouts the format has,
+320 x 240 and 320 x 200, 98.1.2) has no in-window play at all: `vp_canwin`
+refuses it (98.3.7), the desktop being sixteen colours and a bracket in the
+window decoding into the desktop's own framebuffer. So the Video window's
+256-colour output is **the Preview's poster**, a still of a keyframe (98.4),
+and 98.4.4 made it the luma dithered to ONE BIT on every desktop. **Playing**
+takes the full screen in the file's own mode - Mode X or mode 13h - which a
+VESA desktop offers too (`OSAPI_FSX_CAPS` there is the VGA's, 120.16), so a
+256-colour clip is full colour in its bracket on every VGA-class desktop
+already.
+
+**The defect (the audit's "check that path works at all").** 120.16 F1 made
+`OSAPI_FSX_SURF` succeed on a packed desktop, and `vp_canwin` had no depth
+test, so a file the window CAN host - one-bit, or VGA4 on mode 12h's planes,
+decoded IN PLACE into "the desktop's own framebuffer" at A000h - was taken
+into the window on a VESA desktop, where A000h is a banked window and not
+planes. Measured on QEMU `-vga std` (base build, `tests/videodepth.py`'s `v4`
+leg): Play from the Preview wrote a band of noise across the desktop at the
+box's row and the picture never moved. **`vp_canwin` now answers no on
+`OSAPI_VIDEO`'s DL = `VID_VESA`**, at either depth: Play is the full screen,
+exactly as it was before F1, with no hosted window. (The depth bracket - the
+decode into the shadow and the copy through `OSAPI_GFX_BLITD` - is costed
+below and not built.)
+
+**The poster at depth (built).** On a display `OSAPI_WM_DISPLAY` for the
+window says is `VID_VESA` with DH = 16, a `PF_VGA8` poster at the video's own
+size (`[vp_ps]` 1, no stored desktop posters, 98.1.3.11) is **the canvas's
+palette INDEXES, a byte a pixel**, dense in the poster's claim
+(`vp_v8deep`; Mode X's planes interleaved by the MCGA arm's `vp_mrowx`, VGA13's
+rows copied), instead of `vp_v8mono`'s bits. `vp_deepq` decides once per claim
+(`[vp_pdeep]`, set by `vp_psize` with the claim's size - eight times the
+one-bit one - and read by `vp_mkpic` and `vp_pposter`, so a flag and its claim
+never disagree). Every paint then builds the file's 256 RGB565 words from the
+palette claim (`[vp_p8seg]`: `(r6 & 3Eh) << 10 | g6 << 5 | b6 >> 1`, in the
+page-table scratch `vp_d565`, 512 bytes over the half-scaler's tables, which
+only `vp_mkpic` uses) and puts each row up - indexes through the table into
+`vp_v4buf` - with one `OSAPI_GFX_BLITD` (120.7), **the window's clip walked by
+the kernel** (120.11.3): a window over part of the picture is not painted
+over. A refusal (the window was dragged to a display that is not at depth)
+draws the box black where the picture would be, as a refused BLIT1 does. At
+ps > 1 (the layout halves a picture the screen has no room for) the poster is
+the one-bit dither as before. `tools/os88vid.py`'s `vga8_mono` still
+describes the one-bit poster; the depth one is exact, and the row holds it to
+the canvas.
+
+**Where it does NOT apply, and nothing changes there.** At 8bpp (DH = 8) the
+DAC's entries 16..255 are one palette no window arbitrates, so the Preview
+stays the dither - a fullscreen bracket owns the DAC, a window does not.
+Plain VGA, EGA, MCGA, CGA, Hercules: the same bytes on the glass as before
+(`tests/videodepth.py`'s A/B: the 640 x 480 VGA desktop and the 800 x 600 x 8
+one, 0 pixels differ below the menu bar against the build before).
+
+**FSXM_VBE8 (id 9), decided: not used.** The question was whether any
+content kind is better served by 640 x 480 x 256 than by what it plays in.
+Mode X's 320 x 240 shown 2 x 2 in 640 x 480 is the same colours at four
+times the bytes through 64KB bank switches (307,200 against 76,800 a frame),
+and 320 x 200 in 13h already is the card's own mode; the format has no
+256-colour layout larger than 320 x 240 (VGA12 is 16 colours and mode 12h
+shows it as itself). So nothing gains; the cost and the risk (kern_mega's
+real-mode bracket refuses id 9, 120.16) are not spent.
+
+**The windowed PLAY at depth, costed and not built.** A 256-colour in-window
+play would be a same-mode bracket whose decode goes into the shadow (98.3.2,
+which VGA8 already uses for the full screen) and whose copy stage, `vp_blit`,
+is `OSAPI_GFX_BLITD` through a palette table per dirty band instead of a
+store into A000h; 53.7 allows drawing slots in a bracket that never sets a
+mode. What it needs beyond the poster's routines: `vp_canwin` admitting
+`PF_VGA8` at depth, the band converter (`vp_blit`'s depth arm, ~200 bytes),
+the bracket's direct-framebuffer writers made depth-aware or skipped
+(`vp_wthumb`, `vp_winv`, the prefill meter, the keeper's put and get, ~8 sites
+at 6 to 25 bytes), the exit picture (free: `vp_sesspic` is `vp_mkpic`), and the
+test of a play on the glass. About 700 bytes of package, over the ~1.5KB bar
+the owner set for a depth arm only if one counts the part machinery the
+package would need on top: **the shipped build has 7 bytes of `APP_MAX_SIZE`
+left after the poster and the kern_mega arm 93**, so a second arm would need a
+part (98.3.24.1's shape) in both builds. Not built; the Preview at depth, the
+full-colour bracket and the fix above are what ships. **(Superseded by
+120.23.1: the shipped build now has a cold part of its own and 678 bytes of
+`APP_MAX_SIZE` free.)**
+
+**Cost, counted (a prediction: no 486 ran it).** A 160 x 96 poster is 15,360
+pixels, 30,720 bytes at 16bpp; a 320 x 240 one is 153,600, about two and a half
+64KB windows. Per `docs/reports/VESA-BENCH-486-2026-10-22.md` the depth blit
+runs at the fill's rate (10.7 MB/s on the bench's VL bus: 153,600 bytes is
+~14 ms, plus ~9 us of `4F05h` per window crossing) and one `OSAPI_GFX_BLIT4`
+of the same rows is 5.3 times it, so a depth poster repaints **faster** than the
+sixteen-colour BLIT4 one would, before the row loop's own cost: ~60 cycles a
+pixel for the index-to-word lookup on a 386, ~9.2M cycles for 320 x 240 (~0.37 s
+at 25MHz) a full repaint, ~0.1 s for the 160 x 96 box; a repaint under a
+partly covering window pays for the exposed fragments only. The heap at depth:
+the poster claim is 76,800 bytes for 320 x 240 (9,600 as the one-bit poster):
++67,200 bytes of heap while a 256-colour file is open on a 16bpp desktop, a
+machine that has the megabytes; a claim that fails leaves the box black as it
+always did. Resident kernel bytes: none.
+
+**kern_mega.** The VESA desktop on a 286/386/486 is where depth matters.
+The package's mega arm has 93 bytes of `APP_MAX_SIZE` left, so the depth
+routines live in the arm's cold part there (see the report): see 120.23.1.
+
+#### 120.23.1 The cold part, in the shipped build and in kern_mega's arm
+
+**THE SHIPPED PLAYER HAS A COLD PART TOO (2026-12-05).** The MCGA arm
+(39.35.6, ~800 bytes) and the poster at depth (~380) had filled the shipped
+build to **7 bytes** under `APP_MAX_SIZE`, and every test variant of the
+source (`VP_TTEST`, `VP_RDSLOW`, `VP_NOHARM`, `VP_XSPTEST`: the `vidxip*`
+rows' private builds) overflowed it; so the same cold-part machinery the arm
+carries (98.3.24.1) is the shipped build's part 1, **one source**
+(`apps/video/vcold.asm`, assembled without `-DPKG_MEGA`; `VP_CPART` is its
+row, 1 here and 3 in the arm) and one linker (`tools/os88plink.py`, which now
+takes `:A+B` and `:!A` conditions on its `;@data` lines because the two builds
+name different variables). It is **not fetched at launch** - a machine that is
+not an MCGA or a 16bpp VESA desktop never reads it - but the first time one
+is needed, from the package's own file (`op_fetch`, no disk swap): by
+`vp_canp1`'s MCGA arm when it takes the copy, and by `vp_deepq` once the
+display is a 16bpp VESA one. It is movable (`vp_smove`/`vp_smtab`) and pinned
+around a bracket (`vp_smov`) like the arm's. A part that will not come leaves
+the MCGA refusal *"CGA colour: needs a CGA or VGA"* (`vp_cpget` fails at the
+choice, before anything is set) and the poster the one-bit dither.
+
+What moved, and what stayed (`vp_cpcall`'s far call is ~6 us on a 4.77 MHz
+8088 and a band is one call, never one a row - PERFORMANCE.md):
+
+| in the part | why there | in the image |
+|---|---|---|
+| `vp_mblit`, `vp_mrowx`, `vp_mrowc`, `vp_m16` (the band copy into 13h) | per **band**, not per row: the part is entered once a copy | a 8-byte stub (`vp_mblit`), still reached by `vp_blit`'s `jne` |
+| `vp_morg`, `vp_mdac` | once a play | a 16-byte stub each: the `[vp_mcga]` test stays resident, so a machine that is not an MCGA never fetches |
+| `vp_mcch`'s decision and `vp_mcnote` and the five refusal/info lines | once a file is opened | `vp_s_mcpl` (the planes' refusal, which needs no part) and two 8-byte stubs; the part writes its line into `vp_mbuf` (40 bytes, vp_fits's), which `[vp_msg]` names as it names that |
+| `vp_v8deep`, `vp_pdraw` | once a poster; a paint, one far call a ROW of the poster's own picture but one `OSAPI_GFX_BLITD` per row already | `vp_deepq` stays resident (its display test is what keeps the part from being fetched), with `vp_v8deep` and `vp_pdraw` 8-byte stubs |
+
+Measured (`make`, `tools/os88rdiff.py`): the shipped image is **61,728 bytes**
+(was 62,396) with bss 2,621: **675 bytes free** under `APP_MAX_SIZE` (was 7),
+`VIDEO.O88` 49,125 bytes packed (96 512-byte clusters, as before). The part is
+1,073 bytes (997 packed). The hot routines keep their even shifts (three
+never-run pad bytes: after `vp_pdraw`'s stub, `vp_morg`'s and `vp_s_mcpl`'s).
+The kern_mega arm's image is byte-for-byte what it was (62,299 + bss 2,657,
+68 free): its part gains five vector words and nothing else. VIDEOD
+(`VP_DIAG`) keeps neither feature and has no part (`VP_NOCOLD`, the lead's
+stop-gap, kept: the diagnostic build is ~1,100 bytes over the shipped one).
+The test variants' headroom is 600 to 1,200 bytes.
+
+##### The arm's own paragraph (the three routines of the poster at depth)
+
+**The arm has 68 bytes of `APP_MAX_SIZE` left** (it had ~153 before this
+section's hooks in `vp_psize`, `vp_mkpic`, `vp_pposter` and `vp_canwin`
+cost 60; the shipped build has 7), so the three routines of the poster at depth
+- `vp_deepq`, `vp_v8deep`, `vp_pdraw` - are **the arm's cold part's**
+(98.3.24.1, `apps/video/vcold.asm`): three more vectors (`VK_DEEPQ`,
+`VK_V8DEEP`, `VK_PDRAW`, `VK_N` 7 -> 10) and, in the image, three 8-byte stubs
+that set the vector and join `vp_cpcall`, plus `vp_wdisp`, a 4-byte wrapper
+for `OSAPI_WM_DISPLAY` (an `int` door: the part asks through the player, as it
+does for `OSAPI_SND_CAPS`). The part is 1,462 bytes against about 1,061 before
+(+401: the three routines are 383, the vectors and their wrappers 18; 1,354
+packed): a part is not counted against `APP_MAX_SIZE`. On a
+kernel where a claim is an LDT selector the routines read and write only
+through ES and DS selectors the player holds - the poster claim (`[vp_pseg]`),
+the keyframe's four planes (`vp_plset` fills `vp_mxseg` with their selectors,
+as `vp_v8mono`'s arm does), the palette claim (`[vp_p8seg]`) - and store
+nothing through their own CS; `OSAPI_GFX_BLITD` is a far call to the kernel's
+cell as everywhere. **A part that will not come** (`vp_cpget`: not fetched,
+or built against another image) leaves `[vp_pdeep]` 0 and the poster the
+one-bit dither as before - the card says nothing, the picture is the 98.4.4
+one. Mode X is interleaved by the part's own plane loop (the shipped build's
+is `vp_mrowx`, the MCGA arm's, which the arm does not carry: 39.35.6's note).
+Measured on Bochs's VBE (800x600x16, the only VESA mode its BIOS offers
+above 640x480): the Preview of the row's clip is `[vp_pdeep]` 1 and its 256
+colours exact to the 565 word. `mega-videodepth` is the port of the row (the
+poster legs: the window and bracket legs drive QEMU's 1024x768).
+
+### 120.27 Packages at depth, and the faces they got for free (RealDMG, Fractal, C64, Apple II; plan P5, R7, R23)
+
+The depth rule is the owner's: **a 16-colour desktop is fine, with packages
+getting access to more colours - only where it is cheap.** At **16bpp**
+(`OSAPI_VIDEO` DL = 4, DH = 16) a package draws real colour with
+`OSAPI_GFX_BLITD`, RGB565 words (120.7, 120.11.3; PiXEL is the worked
+example, 106.27). At **8bpp** the DAC's entries 16..255 are one palette
+nobody arbitrates between windows, so a WINDOWED package keeps its
+sixteen-colour path there. Everywhere else - VGA, EGA, MCGA, CGA, Hercules -
+nothing changes by a byte. A depth arm is a second OUTPUT stage, never a
+second renderer, and is held to about 1.5KB of package code.
+
+#### 120.27.1 The six that probed `gfx_blitp` (plan R7) - nothing to fix
+
+Round 1 made the driver draw `gfx_blitp` on a packed display and its probe
+answer yes (120.11.2). Six packages had no colour fallback of their own and
+showed a mono face on a colour display; none needed a change. Each was read
+for a SECOND reason to pick mono - a kind test, a depth `== 4` test, a table
+indexed by kind - and none has one:
+
+| package | selection | on VESA |
+|---|---|---|
+| isoTron (`itwin.inc` `it_surf_ck`) | `OSAPI_WM_DISPLAY` DH >= 4, then the probe (DI = 0C000h) | colour surface |
+| RealDMG (`rw_present`, `rw_blit`) | DH > 1, then BLITP's own CF (`rw_nobp`) | four-plane frame |
+| MIDIRack (`mrui.inc`) | BLITP's CF; the bevel is the refusal's draw | icons drawn |
+| WireChat (`wcband.inc` `wc_led`) | BLITP's CF (kept through the pops); outline on refusal | shaded LEDs |
+| Desk Clock, PiXEL's tool art | seen in round 1 | colour |
+
+**Every other `gfx_blitp` prober goes planar on VESA with them** - Paint's
+canvas, PACCMAN, the front screens of Dr. Marco, Excitebike and 1942 - and
+was looked at against the same picture on VGA: the same colours, one count
+for one (Dr. Marco's 14 colours and their pixel counts are identical; the
+values differ only by 565 against the VGA DAC's 6 bits). RealDMG's frame is
+the desktop's four greys (EGA 15, 7, 8, 0), not a dither. **Gate:**
+`tests/vesafaces.py` (soak, `vesafaces`), QEMU by name, one boot per package
+from `build/vesafaces-<pkg>.img`; each face is a count of reference pixels
+(isoTron 47k of EGA magenta and blue; MIDIRack 500 dark-grey icon pixels;
+WireChat 30 grey LED pixels; RealDMG 1,888 grey frame pixels). Broken on
+purpose - `gfx_blitp`'s `jb .no` back to `jne .no` - the four counts read
+0, 113, 0 and 0 and the row FAILS.
+
+#### 120.27.2 RealDMG at real shades (shipped, 16bpp only)
+
+A Game Boy picture is four shades, and `rw_planes` has always laid them down
+as the desktop's four greys (EGA 15, 7, 8, 0) through `OSAPI_GFX_BLITP`. At
+`OSAPI_VIDEO` DH = 16 RealDMG now draws them as the handheld's own green
+ramp - `9BBC0F 8BAC0F 306230 0F380F`, lightest first, a four-word RGB565
+table `rw_dtab` - and leaves everything else as it was. **The seam is the
+frame's format byte**: `rw_pfmt` 4 is BLITP's four planes in `[rw_pseg]`, 1
+the dither; 16 is new and means *no cache at all* - `[rw_fseg]`'s two shade
+planes (5,760 bytes, always kept) are the master, and `[rw_pseg]`'s 11,520
+bytes, idle at this depth, are the SCRATCH `rw_dconv` turns 36 lines at a
+time into 320-byte rows of words for one `OSAPI_GFX_BLITD` each (`rw_dband`).
+So the heap claim is unchanged to the byte, and `rw_present` converts only
+the lines `rdg_renderd` marked changed (`rw_chg`, the run walk `rw_blitd`
+already had) while a paint converts all 144 in four blits. BLITD walks the
+armed clip (120.11.3), so a covered window draws only what shows. A refused
+BLITD sets `rw_nobp` exactly as a refused BLITP does and the next frame is
+the dither. A buffer composed for another display (a window dragged from the
+VESA desktop to a 1bpp second display) reads format 16 there, paints white
+and is put back whole by the worker's next frame, as format 4 always was.
+
+**Cost, counted.** Package code **+226 bytes** (image 38,124 to 38,350; the
+file 52,579 to 52,755), no bss and no heap. Per changed pixel about eight
+instructions; a whole frame is 23,040 pixels and 46,080 bytes of words
+through BLITD (the 486 bench's 16bpp write rate, docs/reports/
+VESA-BENCH-486-2026-10-22.md, is the price of those), per paint, and a
+running game converts only its changed lines. **8bpp keeps the greys**: the
+DAC's entries above 15 are one palette nobody arbitrates between windows.
+VGA, EGA, MCGA, CGA and Hercules take the code they always did (the new
+tests sit on `rw_pfmt` 16, which only a DH = 16 `rw_present` sets); the
+VGA window with the cartridge loaded is pixel-identical before and after, but
+only as far as the notice - on QEMU's 640x480 VGA the notice never cleared in
+100 s with the OLD package either, so a running VGA frame was not compared. **kern_mega:**
+`rw_pseg` is the same selector-or-segment BLITP already reads and the table
+is read through CS, never written, so no `PKG_MEGA` arm is needed; BLITD's
+source read through a selector was not driven (no kern_mega row boots a
+RealDMG on a VESA desktop). **Seen** on QEMU's VBE desktop with `GBDEMO.GB`
+(four distinct greens, window and demo text correct).
+
+#### 120.27.3 Fractal, C64 and Apple II windowed - costed, NOT built
+
+The brief was *do it only if it is cheap*, and for these three it is not,
+for one reason each that the code states plainly:
+
+- **Fractal (§40).** The restore cache stores **nibbles**: one word per run,
+  colour in bits 15..12 and the run's last column in bits 11..0, laid by
+  `fr_cache_row` from `fr_line`, where `fr_rowcalc` has already mapped the
+  escape count (`FR_CAP` = 48) through `fr_paltab` to a colour 0..15. More
+  colour at depth means the cache must hold the ESCAPE COUNT instead (a 9-bit
+  column leaves seven bits, so the same word could), and then runs are keyed
+  by count rather than by colour: three counts to a colour, so a frame has
+  perhaps three times the runs against a 32KB ceiling the nibble cache
+  already reaches at a recentred deep zoom (69,690 bytes measured, 40.1). It
+  would also replace the emit stage - a `gfx_hline` per run, in the desktop's
+  sixteen colours - with a BLITD of a one-line span of words per run, a
+  second emit path beside `fr_band`'s cover and clip logic. Unbuilt:
+  smaller than 1.5KB of code, but a second renderer's worth of risk and a
+  cache that stops earlier, for a picture that is already sixteen smooth
+  bands.
+- **C64 (C64-SPEC §9) and Apple II.** Both windowed paths are **1bpp on every
+  adapter, VGA included** (`c64_scr` "MONOCHROME, BY RELATIVE LUMINANCE";
+  `a2band.inc` "the 1bpp composers"): the composers emit a 40-byte-wide
+  luminance band, the 8,000-byte frame shadow that decides what to draw is
+  1bpp pixels, and every compare, signature and span is in those bits. The C64
+  true palette is therefore not an output-stage swap - there is no index
+  stream to swap at. It would need a 4bpp or word composer, a shadow of
+  that size (32KB at 4bpp, 128KB of words) and a span compare over it:
+  a second renderer, not a table. Fullscreen is untouched. Not built; the
+  honest cost is a new composer per machine.
+
+### 120.25 The wallpaper at real depth - `WALL.DRV`'s palette (`.WAL` flag bit 0)
+
+**What was refused (R23).** The wallpaper (§136) reached a packed display
+through `VX_BLIT4`: its sixteen nibbles became the desktop's EGA sixteen at
+either depth, so a 65,536-colour display showed a picture of sixteen fixed
+colours. The art is drawn in those sixteen (the converter REFUSES any other
+colour, §136.3.1), so the colours cannot grow; what can is WHICH sixteen.
+
+**The format, additively (§136.2).** `flags` bit 0 (byte 5) = 1 says a
+**16-entry palette** follows the mono tile: 16 little-endian RGB565 words
+(32 bytes), entry *i* the colour of palette index *i*. Version stays 1, the
+header does not change, and a file with flags 0 is byte-for-byte what it was:
+the reader shows it in the EGA sixteen exactly as before. `wl_check` accepts
+flags 0 or 1 (any other bit is `WLR_BAD`, as every flag was) and, with bit 0,
+adds 32 to the length sum it demands. **`WL_FMAX` stays 2,580**: a palette file
+is read and refused (`FERR_BIG`) past it like any other, so the one
+combination that cannot exist is a 64 x 64 colour tile with a mono tile over
+480 bytes (the built-ins' is 256), and the active copy `DESKWALL.WAL`, the
+scratch and every test that knows 2,580 are untouched. An older kernel
+refuses a palette file (`WLR_BAD`): the format moved forward, never back.
+
+**Who draws what.**
+
+| display | what a palette file shows |
+|---|---|
+| VGA, EGA, MCGA, CGA, Hercules | **nothing changes**: the planar and 1bpp renderers never read the palette; the bytes on the glass are today's |
+| VESA 16bpp (and 15bpp) | the module composes the row as RGB565 words from the file's palette and lays it with the driver's `VX_BLITD` (§120.7, §120.11.3: a 15bpp mode is converted in the driver) |
+| VESA 8bpp | **the sixteen stay the EGA sixteen** (`VX_BLIT4`, as before). Nothing arbitrates the DAC's entries 16..255 between windows (§120.7), so the desktop's own picture does not claim a range; a palette file at 8bpp is shown in the EGA sixteen and says nothing |
+
+A file with no palette is drawn by `VX_BLIT4` at 16bpp too: no wallpaper that
+exists today changes by a pixel on any display.
+
+**What a non-EGA pixel on the desktop costs the rest of the system - the
+driver's XOR (found by `walldepth`, 2026-12-05).** The desktop's XOR (the
+window drag, grow and zoom outlines, `vga_xor_rect_vram`) is `VX_FILL`'s
+`vga_xorm` arm, and at 16bpp it XORed the INDEX of the word under it, looked up
+in `vx_pal16` (§120.1): a word that is not one of the sixteen came back as
+index 0, so the outline left BLACK where the picture had been and the second
+XOR (the erase) could not restore it - a palette wallpaper kept every outline
+of an open animation. `vx_rgb2ix` now answers CF = 1 for a miss, and `.xor16`
+takes the word's COMPLEMENT instead (`w xor FFFFh`), unless that is one of the
+sixteen (the pixel is then left alone), so applying it twice is always the
+word again and the sixteen behave exactly as before. Eight bytes of driver
+code; the kernel is untouched. Nothing else in the driver maps a word to an
+index.
+
+**The row.** One tile row at the piece's phase is gathered from the planes as
+64 packed pixels (`wl_vrow`'s own), each nibble is looked up in the 16-word
+palette to make 64 words, and the rest of the piece's width is that period
+replicated by one overlapping forward `rep movsw` (source 128 bytes behind
+destination: the period is the tile's, `cw` a power of two <= 64). One
+`VX_BLITD` per row, ES = the image, BP = the stride: 2 bytes a pixel. It
+lives in `wl_scr` (the lock-held scratch, 2,580 bytes: 64 + 128 + 2 x 1,024
+= 2,240 at most for the widest mode, §120.2's 1,024). The palette itself is
+`wl_pal` + `wl_hp` in the module's bss (33 bytes): the scratch is overwritten by
+the next CHOOSE's read, which a refused file must survive. **No new selector, no
+verb, no `VX_ABI_VER` change**: reserved verb 0x4B is not used.
+
+**Cost, predicted (not measured on a 486).** A 200 x 100 uncover at
+1024 x 768 x 16 is 20,000 pixels, 40,000 bytes through the window either way.
+`VX_BLIT4`'s per-pixel loop (a `vx_px` call, a palette map, the store, `VXW`
+for every pixel) is what the 486 bench measured as about 5.3x slower than the
+depth blit's `rep movsb`, so the palette path is the faster of the two for the
+same rows; its added work is 64 lookups a row, about 1% of a 1,024-wide row's
+bytes. Band-local, as the ground always was: the module draws only the piece
+it is handed.
+
+**The converter (`tools/os88wall.py`).** `--palette RRGGBB,...` (sixteen
+values) writes the flagged file; the source PNG is still read as the EGA
+sixteen (index = its position in PROMPT.md's list), so the same art
+re-coloured is one option, deterministic and offline. `--check` verifies the
+flags and the palette's length. The built-in six are NOT regenerated: with
+sixteen source colours there is no better palette to choose without new art.
+
+**Module size, and kern_mega.** `WALL.DRV`'s own budget is 8,192 bytes of
+image and bss (§136.10). Before this section kern_big was 7,951 and kern_mega
+8,047. The depth arm (`wl_vdrow`, the dispatch in `wl_vesa`, the palette copy
+in `wl_take`, 33 bytes of bss) is built on EVERY kernel that has a wallpaper,
+kern_mega included, and fits the same guard on both: **kern_big 8,112, kern_mega
+8,192** - a module's claim is whole 512-byte granules (`mem_bytes_gp_x`), so
+both still claim 8,192 and a wallpaper costs the same RAM as before the arm. The
+arm alone is +193 bytes on kern_big and +257 on kern_mega, where the
+`PUSH_CSDATA` family (a far call to `mega_csdata` at each site) and `CSDO`
+(a far call to `mega_dsimg`) cost 128 more image bytes than on kern_big; the
+space is found by shaving, never by raising the guard: (1) the seven
+`PUSH_CSDATA / pop es` sites share one near door, `wl_ces` (`WL_ES`, 3 bytes a
+site and 8 for the door, on kern_mega only; the other builds keep `push cs / pop
+es`); (2) `wl_check` sets ES once and stores `wl_len` through it where a `CSDO`
+was a far call; the two `wl_vol` stores are one (`wl_walk.sv`); (3) `wl_vrow`
+joins its two nibbles with `aad 16` and `wl_vdrow` splits them with `aam 16`
+(two bytes each where the shifts and the OR spent ten and eleven - on an 8088 `aad` is slower than four shifts, which is irrelevant on the
+386+ machines VESA lives on); (4) `wl_vdrow` always looks up the whole 32-pair
+period instead of capping it at the piece's width (the row was built whole by
+`wl_vrow` anyway); (5) `.dim` tests a power of two with `dec / test` instead of
+four compares, and the name copy is `cs lodsb`. Nothing a wallpaper shows
+changes; the resident kernel is byte-identical on every kernel (the module is a
+module: 0 resident bytes). Where the claim lives on kern_mega (conventional or
+above 1MB) is not a consideration here: it is RAM.
+
+**Testing.** `walldepth` (soak, QEMU `-vga std` 1024 x 768 x 16): a palette
+`.WAL` as the active wallpaper shows its OWN sixteen RGB565 colours on the
+glass, a window dragged across leaves the restored desktop identical to the
+one before the drag, and a file with no palette is unchanged. `mega-walldepth`
+(tests/megaport.txt) is the same row on kern_mega under Bochs's VBE at
+800 x 600 x 16, where a handful of scanlines the baseline tree corrupts too
+are set aside by count.
+
+### 120.21 kern_mega - the run-time attach, through the reflection's own drop to real mode
+
+**Round 2's S1 on kern_mega** (VIDEO-COMPLETE-PLAN section 6; it closes the
+gap §120.14.4 recorded). A tick on `VESA Display` on kern_mega's Drivers
+page - either Control Panel face - now loads, attaches and arms the driver
+with no restart, as on kern_big; `Restart to use VESA Display` is gone from
+kern_mega's Display page with the state that showed it. `cp_vx_attach`
+(`ctrl.inc`, `CTRL.DRV`) has a kern_mega arm; nothing in `VESA.DRV` changed
+and no verb was added (0x47 stays unused).
+
+#### 120.21.1 What needs real mode, and what does not
+
+Of the boot's four calls (`vx_boot_x`, §120.3.2, §120.3.4) only **ATTACH**
+needs real mode. Its `4F00h`/`4F01h` hop SS onto the image's own bounce
+(`vx_int10`), which `mega_svc` refuses in protected mode (a software int on a
+stack that is not `LOW_SEG`'s with none lent is the caller's stack fault), and
+it reads the BIOS's mode list through `lds si, [si+VI_MODES]` - a real-mode
+far pointer, a #GP as a selector. **INIT, `VXV_PM` and the arm do not**:
+`VXV_INIT` reads its block through DX as a data selector (the module's DATA
+half, `mega_cs2dsf` of `CTRL.DRV`'s CS) and writes the kernel through ES =
+KDATA; `VXV_PM` is the boot's arm; both are plain `drv_call`s in protected
+mode, as `VXV_PICK` and `VXV_INFO` always were.
+
+#### 120.21.2 ATTACH in real mode: `int 18h` onto a trampoline
+
+The kernel already has one way down to real mode and back that keeps the
+whole machine - PIC masks, the speaker's rate, the ROM's ticks credited, the
+mouse ISR's `k_dsel` and frame buffer (`mega_vrm`/`mega_vback`), the 286's
+CMOS-0Ah reset and `mega_r286`, DS and ES handed down as segments and given
+back as selectors: **the reflection of a BIOS service**, `mega_svc` (vectors
+10h-1Fh but 16h are `mega_ss` stubs). The attach borrows it whole rather
+than building a second excursion:
+
+1. The image must be below 1MB, and is: `drv_hi` skips `vesa_row` at a
+   run-time load (§120.17). `mega_selbasef` checks it (a base at or above
+   1MB is the refusal below: `mega_s2segc` would hand the trampoline FFFFh).
+2. A 1KB **conventional** claim (`mmf_mem_claim_lo`, `MEM_K_DRV`: §50.6.14
+   sends every other kernel claim to the pool) gets `cpm_tr`, twelve bytes copied
+   out of `CTRL.DRV`:
+   ```
+   push cs / call .c / retf 2      ; the dispatcher's retf comes back here,
+   .c: push ds / push PKG_DISP / retf  ; and retf 2 is the int's iret less FLAGS
+   ```
+   so DS - the segment `mega_svc` made of the image's data selector - is the
+   far target, exactly `drv_pkg_disp`'s synthesised frame in real mode.
+3. IVT 18h (`MEGA_SEG0`: the ROM's "no boot device" vector, which nothing
+   raises while the system runs, and whose IDT gate is a fixed `mega_ss` stub
+   that no `mega_ivt_sync` rebuilds) is banked and pointed at the claim's
+   paragraph : 0.
+4. `int 18h` with the boot's registers - AX = `(VX_ABI_VER << 8) |
+   DRVV_ATTACH`, CL = `CFG_VE`'s class, BP = `DRVR_ENT`, DS = the image,
+   ES = KDATA (which `mega_s2segc` hands down as `KERNEL_SEG`). In real mode
+   the attach runs exactly as at boot, its `int 10h` calls on its own stack
+   going straight to the BIOS; its CF comes back in the reflection's FLAGS
+   and SI is the `VXS_*` offset.
+5. IVT 18h is put back and the claim freed **before CF is read**, so a
+   refusal leaks neither.
+
+The alternative - reflecting each probe from protected mode with bounce
+buffers below 1MB - needs the driver's probe changed (its stack hop, its
+`lds` of a real pointer, its 4F01h loop) and a `VESA.DRV` verb; this needs
+neither, and on a 286 costs one CPU reset (the reflection's) for the whole
+probe rather than one per mode.
+
+#### 120.21.3 INIT, arm, move - in protected mode
+
+6. `VXV_INIT` (DX = `CTRL.DRV`'s data half, SI = `cp_vx_blk`, ES = KDATA):
+   the driver banks `vx_kseg` = KDATA and fills row 4 - with A000h for its
+   segment, the image's `vx_wsel` still being real mode's.
+7. `VXV_PM` with DX = `mega_useg(A000h)` (the same selector `mega_vfixall`
+   made at the switch and `mega_vxpm` hands at boot), IF = 0 from here to
+   the arm. A refusal - an image that predates the verb - is the boot's
+   refusal: `DRVE_HW`, released (its detach finds `vx_kseg` set, points
+   `vx_ep` at `vx_null` and clears the bit).
+8. Row 4's segment word (`vid_vxrow`) := the window selector, what
+   `mega_vfixall` makes of the boot's A000h; `[vx_ep]` := `VXS_ENT`,
+   `[vx_ep+2]` := `DRVR_SEG` - 8, the pair's CODE half, as `mega_vxpm` leaves
+   it; `vx_bpp` from `VXS_BPP`. IF back as it was.
+9. **The image goes above 1MB** as the boot's does (§120.17): with
+   `OS88_DRV_HIGHOK` in its header and `mem_can_move` agreeing,
+   `drv_hi_move` under `cli` - which re-points `[vx_ep+2]` at the new pair's
+   code half itself. No room in the pool leaves it where it is, which draws
+   the same.
+10. `VID_A_VESA` lit. The display is not switched: Set Primary does that,
+    through `vid_switch` as from a boot-time attach, so the desktop it gives
+    is the boot's.
+
+**Tick, untick, tick.** The untick is §120.4's: `vid_switch` to the VGA when
+the desktop is VESA, then `drv_unload_x`, whose detach points `vx_ep` at
+`vx_null` : `VX_KCODE` (0060h, the kernel's code selector) and whose release
+gives the pool block and its selector pair back (`mega_drvhifree`) - or the
+conventional claim, when the pool had no room. So each tick leaves one image
+and one pair, each untick none, and a re-tick may land on the same pair or
+another freed one.
+
+#### 120.21.4 Cost and testing
+
+**No resident byte**: the arm is `CTRL.DRV`'s (`%ifdef KERN_MEGA`), and the
+kernel routines it reaches - `mega_selbasef`, `mega_cs2dsf`, `mega_bpcall`
+(onto `mega_useg`), `mmf_mem_claim`/`mmf_mem_free`, `mem_find_own`,
+`mem_can_move`, `drv_hi_move`, the IDT's `int 18h` stub - all exist.
+`MEGA_RESIDENT` is unchanged; `kern_big`, `kern_emu` and `kern_small` are
+byte-identical. `CPWIDE.DRV` on kern_mega SHRINKS (88 bytes, §120.21.5):
+the Display page's two restart strings and their two arms are `%ifndef
+KERN_MEGA` (they remain on kern_big, where since §120.14 they can no longer
+be reached either).
+
+**`mega-vesatick`** (soak, Bochs, `tests/megaport.txt`) is `vesatick`
+(§120.14) under `OS88_MEGA=1`: tick -> `DRVR_SEG` set, `VID_A_VESA` lit,
+`[vx_ep]` the image's code selector : `VXS_ENT` and still the VGA; untick ->
+`vx_ep` on `vx_null`, bit dark; re-tick; the Display page offers Vesa; Set
+Primary lands on the VBE mode (Bochs's VBE tops out at 800x600). Its runs,
+green and red, are §120.21.5's.
+
+#### 120.21.5 Measured, and what is not done
+
+**Bytes** (`build/megak/kernel.map`, `os88mod`'s image sizes): `CTRL.DRV`
+on kern_mega **18,848 -> 19,264 (+416)** - `cp_vx_attach`'s kern_mega arm
+332 bytes (`cp_vx_attach` to `cpm_tr`), `cpm_tr` 13, `cp_vx_blk` 60 (the
+table kern_big's arm already carried), `cp_drv_on`'s call 11. `CPWIDE.DRV`
+on kern_mega **31,732 -> 31,644 (-88)**. kern_mega's `.text` 45,386, `.bss`
+5,228, `.lowbss` 5,604 and resident 61,952 are the base's to the byte;
+kern_big's `kernel.bin`, `CTRL.DRV` and `CPWIDE.DRV` are the base's to the
+byte.
+
+**Runs, Bochs** (`OS88_MEGA=1 python3 tests/vesatick.py`): green - tick
+lit with `[vx_ep]` = the moved image's code half : `vx_prim`, untick back to
+`vx_null` : 0060h with every claim and pool block as before, re-tick lit
+and armed again, Set Primary on 800x600x16 with the desktop drawn; red with
+`--break` (the trampoline answers `stc / retf 2`: ATTACH refused, the row
+`No hardware found`, the image released, the machine running on - every
+later step fails); red with the `VXV_PM` arm taken out of the build (a test
+edit, reverted): the tick lights the bit, and Set Primary stops the machine
+- the image draws through A000h as a selector. The first green run was red
+for a real defect this found: `VXV_INIT` spends CX, where the hook's offset
+was held, so `[vx_ep]` named the row buffer and Set Primary ended in #UD at
+`10A4:1860`; the offset rides the stack now and the row compares the hook's
+first six bytes with `vx_prim`'s. `mega-vesa`, `-vesa8`, `-vesacp`,
+`-vesablit4`, `-vesafsx`, `-vesashut` and `-vesakbd` ran green beside it,
+unchanged.
+
+**Seen on 86Box, the 286 path** (Bochs's CPU is a 386, docs/BOCHS.md blind
+spot 2): the same script under `OS88_MEGA_EMU=86box` on `vm/at286-port`
+(MR BIOS 286, 4MB) with a Cirrus GD5428 (VBE 1.2) in place of the row
+name's OTI-067 - a scratch override, not a registered row. ATTACH went down
+through the reflection's CPU reset and `mega_r286` and came back: the tick
+lit with the hook on the code half : `vx_prim`, the image above 1MB, the
+untick left every claim as it was, the re-tick armed again, and Set Primary
+drew the desktop at the Cirrus's 1024x768x16 (the script's one failure was
+that it expects Bochs's 800x600). `VXV_FSX`'s fact
+(then `fsx_vbe`, now `VID_A_VBE8`, §120.16) was published by `vx_boot_x` only; neither kernel's
+run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
+and not after a tick until the next boot. The wide face's `CPG_DRVON`
+reaches the same `cp_drv_on`, but `mega-vesatick` drives the compact face.
+
+#### 120.21.6 kern_mega in real mode
+
+kern_mega does not always reach protected mode: `megainit.inc` refuses the
+switch on an 8086-class CPU, an A20 that will not open or no room for the
+tables (`No PM: ...`), and the system runs on in real mode. There
+`MEGA_SEL_CODE` is a paragraph, not a selector, so `cp_vx_attach`'s kern_mega
+arm tests `[mega_on]` first and, when it is 0, runs kern_big's steps
+(`CP_VX_RM`, one macro for both arms): `DRVV_ATTACH` through `drv_call`,
+`[vx_ep]` = `VXS_ENT` : the image's segment, `VXV_INIT` with `cp_vx_blk`
+and DX = CS, `CP_VX_FSX`, then `VID_A_VESA` - no trampoline, no `VXV_PM`,
+and the image stays low (`drv_hi` returns at once with `[mega_on]` = 0).
+`CTRL.DRV`'s bytes only; kern_big's arm assembles to the same bytes.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
@@ -244363,7 +248348,13 @@ the two status fields. A key is an `os88ui` record (Play and Pause latch), ONE
 band and ONE blit in any state, and `x3_bok` is the one predicate for a
 key's greying, its menu item and its keystroke. **The art is a part** (row 1,
 §121.3) whose segment is banked once at entry; every composer loads ES from
-it once a call, never once a byte. The identity check (an incremental paint
+it once a call, never once a byte. **A digit set ships as its SEVEN
+SEGMENTS** (each a picture of the digit's whole size) and `x3art_dsegm`'s
+twelve masks; `x3d_dmake` ORs them into the set's cache - two runs of zeros at
+the part's end, `x3art_dct` for the time sets and `x3art_dcn` for the thin
+ones, each led by the set it holds - once a set, so a digit costs the band
+what a stored one did (the generator proves every digit the OR of its
+segments, bit for bit). The identity check (an incremental paint
 equals a full repaint, pixel for pixel) passed on FULL and C2 in colour and
 black and white on QEMU's VGA, MID on `VIDEO=ega` and on Hercules, and C1 on
 the CGA, and again at 70323ad3 on FULL colour, MID black and white and C1.
@@ -246603,7 +250594,12 @@ colour face is unchanged: a greyed key's ink is the dark grey role there.
 script, CDRack's shape (§119.6.3): three seven-segment digit sets made
 natively, `df` FULL's (18 x 32, mitre), `dm` MID's (14 x 24, BLOCK - a mitred
 24-row set's `1` inked 12 of 24 rows and the selfcheck refused it) and `dc`
-COMPACT's (14 x 16, block), each with the colon and the decimal point; a
+COMPACT's (14 x 16, block), each with the colon and the decimal point -
+a set ships as its SEVEN SEGMENTS, each a picture of the digit's whole size,
+and `wrart_dsegm`'s twelve masks; `wd_dmake` ORs them into the twelve digits
+in the bss (`wd_dig`, once a set: the generator proves every digit is the OR
+of its segments, bit for bit), so the disk carries seven pictures a set
+rather than twelve and drawing a digit costs what a stored one did; a
 5 x 7 small-caps face with `( ) + , - . / :`; the `WaveRack` logo at 2x; the
 key pictures (record, stop, pause, play, open, save, minus, plus) at 13 rows
 and at the CGA's 7; the VOLUME speaker, the slider's quiet and loud ends,
@@ -247813,7 +251809,7 @@ the window. Everything is cut to the exact pixel.
 | `SetPixel` | one pixel, not under the ROP; answers the colour drawn |
 | `SetTextColor` | the text colour, as the nearest of the sixteen; answers the old `COLORREF` |
 | `TextOut`, `GetTextExtent`, `GetTextMetrics` | §124.7. `GetTextExtent` is the advances summed, by the face's rows. `GetTextMetrics` is the face's: height, ascent, descent, the leadings, average 7 and maximum 14, weight 700, characters 32-255 with 128 the default and 32 the break, `FF_SWISS` and variable pitch, ANSI, digitized aspect 96 by `LOGPIXELSY` |
-| `SetDIBitsToDevice` | 1 and 4 bits a pixel, `BITMAPINFOHEADER` or the older `BITMAPCOREHEADER`, `DIB_RGB_COLORS`. A DIB's rows run bottom up, `ySrc` counts from its bottom, and `lpBits` holds `cScanLines` rows from `uStartScan`. The visible part (the clip, and the rows `lpBits` has) is converted to os8088's colours (each palette entry the nearest of the sixteen) in a 1,536-byte block, and drawn with one `OSAPI_GFX_BLIT4` per block: one for any of WinMine's cells. 8 bits a pixel draws nothing and answers 0. It is part 9's, beside `SetDIBits` *(the S24 room cut)*: every call already fetched the part, for `w16_dibuse` |
+| `SetDIBitsToDevice` | 1 and 4 bits a pixel, `BITMAPINFOHEADER` or the older `BITMAPCOREHEADER`, `DIB_RGB_COLORS`. A DIB's rows run bottom up, `ySrc` counts from its bottom, and `lpBits` holds `cScanLines` rows from `uStartScan`. The visible part (the clip, and the rows `lpBits` has) is converted to os8088's colours (each palette entry the nearest of the sixteen) in a 1,536-byte block, and drawn with one `OSAPI_GFX_BLIT4` per block: one for any of WinMine's cells. 8 bits a pixel draws nothing and answers 0 (but on a 16bpp VESA desktop 8 and 24 bits are drawn at depth, §120.26). It is part 9's, beside `SetDIBits` *(the S24 room cut)*: every call already fetched the part, for `w16_dibuse` |
 | `GetDeviceCaps` | §124.8.2 |
 
 **On a 1bpp display a colour is reduced the way Windows' mono drivers
@@ -248793,6 +252789,15 @@ and `W16_TRFIRST` keeps the first calls instead of the last. The shipped
 build is unchanged to the byte. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
+**kern_mega's trace build leaves the packed-display decode out** (2026-12-05).
+SPEC.md 120.19's `w16_pk565`, `w16_pk16` and `w16_pkrow` are 229 bytes of the
+resident image (206 since size pass vsp1 wrote `w16_pk16` into `w16_pkrow`), which took the trace arm 149 bytes past APP_MAX_SIZE even
+with a two-entry ring. Under `-DW16_TRACE -DPKG_MEGA` (`W16_NOPK`,
+w16gdi.inc) the table and the two decoders are not assembled and `w16_pkrow`
+is a bare `ret`: GetPixel and the cut-row reads on a packed display return no
+colour in that diagnostic build, and nothing else changes. The shipped real-mode
+and kern_mega arms are byte-identical (cmp), as is the real-mode trace build.
+
 `W16DEFS=-DW16_TRACE` builds the real-mode arm into `win16.o88` and, with
 `KERN_MEGA=1`, the kern_mega arm into `megak/apps/win16.o88`;
 `tests/unit/t_buildmatrix.py`'s `w16trace` and `w16tracemega` rows assemble
@@ -248995,10 +253000,21 @@ is added only when the first reaches 64 KB.
 #### 124.19.1 The bind table
 
 The export table moves into the loader part (part 5, §124.18.7), where the
-loader and the census are its only readers. Its rows keep their shape:
+loader and the census are its only readers. Its rows keep their fields:
 module, ordinal, argument bytes, and the handler. The handler is now an
 offset together with **the part it is in** (0 for the image, 3 for the
 library part).
+
+**The rows are stored as columns** *(size pass vsp1)*: every row's module
+byte (`w16x_mod`), then every ordinal's low byte (`w16x_ordl`) and high
+byte (`w16x_ordh`), the argument bytes (`w16x_argb`), the part bytes
+(`w16x_part`), and last the handlers as words (`w16x_proc`, a label being
+no byte nasm can split). A row is its index in every column, twice it in
+`w16x_proc`. The same 4,830 bytes as 690 rows of seven, and the loader part
+packs 1,372 bytes smaller (lz4: 14,539 to 13,167), because a column of like
+values is what lz4 finds matches in; `w16_findexp` and `w16_bindrow` index
+by the row and no longer multiply by seven. `tests/unit/t_w16xsec.py` reads
+the part and handler columns.
 
 At load, the loader gives each distinct import of the program the next
 **bind slot** and writes the slot's entry into the image's bss:
@@ -249229,7 +253245,7 @@ three more. They go in the library part (§124.19):
 | `SetBrushOrg` | GDI.148: kept and answered; brushes are aligned to the screen, as on a 1-bit adapter they always were |
 | `CreateCompatibleBitmap` | GDI.51: a bitmap of the display's format (§124.15), as `CreateBitmap` makes one |
 | `GetDCOrg` | GDI.79: the DC's origin in screen coordinates |
-| `GetPixel` | GDI.83: the pixel's colour in a memory DC's bitmap, or on the screen under the window's DC - one pixel read back with `OSAPI_GFX_SAVE` (§5.3), a byte a plane, its bit the pixel's - or `CLR_INVALID` (FFFFFFFFh) outside the bitmap or the clip and on a VESA display, whose save is the driver's own format (§120.4). Solitaire reads the twelve pixels at a card's corners before it puts the card down and writes them back after, which is how its cards are round; a covered pixel reads the window over it, and the write that puts it back is clipped away |
+| `GetPixel` | GDI.83: the pixel's colour in a memory DC's bitmap, or on the screen under the window's DC - one pixel read back with `OSAPI_GFX_SAVE` (§5.3), a byte a plane, its bit the pixel's - or `CLR_INVALID` (FFFFFFFFh) outside the bitmap or the clip. On a VESA display the save is the driver's packed row and is decoded to the colour index (§120.19). Solitaire reads the twelve pixels at a card's corners before it puts the card down and writes them back after, which is how its cards are round; a covered pixel reads the window over it, and the write that puts it back is clipped away |
 | `GetProcAddress` | KERNEL.50: NULL. Solitaire 3.1 calls it from the Microsoft C runtime's start-up as `GetProcAddress(GetSystemMetrics(SM_PENWINDOWS), "RegisterPenApp")` - the Pen Windows probe - and `SM_PENWINDOWS` is 0 here, so the module asked of is NULL and Windows answered NULL too; the program tests the answer and skips the call. A real lookup - a run-time bind of a WIN16 export to a gate slot - needs the loader part (§124.19), which is not resident once the program runs, and waits for a program that asks one of a module WIN16 has (R7) |
 | `GetDC(NULL)` | the screen's DC, as `GetDC` on `GetDesktopWindow()` answers it (§124.15.3): `GetDeviceCaps` reads it, nothing draws on it. Solitaire asks it at start and says *Out of memory* when it is refused |
 
@@ -249263,7 +253279,7 @@ and `PatBlt` draw into a memory DC's bitmap:
 | source | into the bitmap |
 |---|---|
 | another memory DC, `SRCCOPY`, the same size | its pixels, cut to both bitmaps; bytes moved whole when the two columns agree on which half of a byte they start in, a pixel at a time when they do not. A bitmap copied onto itself overlapping downward is not provided |
-| the window's DC, `SRCCOPY`, the same size | the screen under the DC read back with `OSAPI_GFX_SAVE` (§5.3) a band of `w16_gbuf` at a time, a byte a plane a column of 8, each pixel's plane bits its colour (one plane: lit is white). Cut to the display; nothing from a hidden DC or a VESA display, whose save is the driver's own format (§120.4) |
+| the window's DC, `SRCCOPY`, the same size | the screen under the DC read back with `OSAPI_GFX_SAVE` (§5.3) a band of `w16_gbuf` at a time, a byte a plane a column of 8, each pixel's plane bits its colour (one plane: lit is white). Cut to the display; nothing from a hidden DC. On a VESA display the band is the driver's packed rows, decoded to colours (§120.19) |
 | none: `BLACKNESS`, `WHITENESS`, `DSTINVERT`, `PATCOPY`, `PATINVERT` | the rectangle filled or inverted. The pattern ROPs use **the memory DC's own brush**: a brush selected into a memory DC is kept there (white until one is), answered by the next `SelectObject` of a brush, and never the window DC's - Solitaire paints the felt under a lifted card into its save bitmap that way, and with the window's white brush the spot a card left was white |
 
 The destination is cut to its bitmap and the source to its own extent, so a
@@ -249285,8 +253301,8 @@ colour) once per call, and each destination row is read back with
 `OSAPI_GFX_SAVE`, made colours, combined through the table and put down
 with one `OSAPI_GFX_BLIT4`. That is two primitive calls a row, so it is a
 small-blit path - a card is 96 rows. Same size only, from a memory DC to
-the window's DC; nothing on a hidden DC or a VESA display (the save is the
-driver's format). A pattern ROP other than `PATCOPY` (`MERGECOPY`, ROP3s
+the window's DC; nothing on a hidden DC. A VESA display's save is the
+driver's packed row and is decoded first (§120.19). A pattern ROP other than `PATCOPY` (`MERGECOPY`, ROP3s
 that mix all three) answers FALSE, and so does a source ROP into a memory
 DC.
 
@@ -251413,7 +255429,7 @@ part's gate), GetUpdateRgn in the system-library part (9). The library part
 | function | contract on Windows 3.1 | WIN16 |
 |---|---|---|
 | `GetCurrentPDB` (KERNEL.37) | the current task's PSP segment | **exact**: InitTask's own ES, the selector on the kern_mega arm |
-| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 13, the five devices and the `DOS_NFH` = 8 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`). So an ask of 13 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 13. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
+| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 20, the five devices and the `DOS_NFH` = 15 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`, §96.11.12). So an ask of 20 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 20. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
 | `FreeModule` (KERNEL.46) | lowers a module's count, frees it at 0; TRUE, FALSE for a handle that is no module | **FreeLibrary's** handler on the same row shape: a library's count lowered, its WEP called and blocks freed at 0, and TRUE (`FreeLibrary`, which shares it, is void). A module that is not a library (the program, WIN16's own) is left alone, and the answer is then not defined. VBRUN300's one call ignores the answer |
 | `GetCodeHandle` (KERNEL.93) | the handle of the code segment holding a function, reloading it if discarded | **approximate**: GlobalHandle's answer for the pointer's segment when that is a block of the global heap (a library's loaded code, a module block), else the segment itself, which is what a fixed segment's handle is in real-mode Windows. A discarded segment is not loaded by this call; its thunk is (§124.26.2), and the pointer a program has is a thunk's. VBRUN300 copies its own segment 1 with it: `GetCodeHandle`, `GlobalSize`, `GlobalLock`. A library's discardable segment is a block of its own (§124.26.11), so all three answer that segment; a segment in a program's own claim answers itself, and `GlobalSize` of that is 0 |
 | `GetClassWord`, `GetClassLong` (USER.129, .131) | a class field by `GCW_`/`GCL_` index | **exact** for `GCW_STYLE`, `GCL_WNDPROC`, `GCW_CBWNDEXTRA`, `GCW_HICON`, `GCW_HBRBACKGROUND`, `GCL_MENUNAME` and `GCW_ATOM` (the atom `GetClassInfo` takes); `GCW_HMODULE` is the current program's (a class record keeps no module, so a class a library registered answers the program too); `GCW_CBCLSEXTRA` and the class extra words are 0 (RegisterClass keeps none, as `GetClassInfo` says), `GCW_HCURSOR` is 0, and a WIN16 control class or a bad window answers 0. One handler: a word's DX is 0. VBRUN300 asks `GCW_CBWNDEXTRA` (and reads its own words at the end of a window's extra bytes) and `GCL_WNDPROC` (is this window one of its own classes?) |
@@ -255712,8 +259728,8 @@ the card, the claim (§125.4), the row and its bit 11 (§125.5), the gates
   §125.5's row, its title and `DRVE_CLASS` are gone. Its `SYSTEM.CFG` bit 11
   is read as row 2's at boot and never written again;
 - the price: row 2's `DRVM_ETH` = `DRVM_IMG_ETH` (36) + `DRVM_RT_PCIETH`
-  (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB, the file at its LARGEST
-  backend, and both `DRVC_NET` ceilings are 40 KB;
+  (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB (81 with §72.2.3's 37), the file
+  at its LARGEST backend, and both `DRVC_NET` ceilings are 40 KB (41);
 - the disks: every disk that carries `ETHER.DRV` carries the RTL8139, the
   360KB one included, at no cluster of its own (§72.25);
 - the gate: `tests/pciether.py` finds ETHER.DRV's one row and reads its
@@ -255830,7 +259846,7 @@ ring is drained from inside the socket verbs, `ETH_BUDGET` frames a call.
   is the head (`osapi_mem_p`): every claim there is conventional already, and `SEG_WIN`
   answers the paragraph itself. **A boot attach claims in real mode** (SYSTEM.CFG's
   drivers load before `mega_enter`), so the claim's name is a paragraph that
-  `mem_xlatf` cannot re-point - a pinned record gets the kernel's half only
+  `mega_xlat` cannot re-point - a pinned record gets the kernel's half only
   (KERN-MEGA-MEMORY-PLAN MC7.4) - and loading it in protected mode is a #GP.
   The ring is therefore reached through `rt_es`: `OSAPI_SEG` `SEG_WIN` over
   its physical paragraph, `EMS.DRV`'s `em_fsel` shape, which a real-mode
@@ -262519,7 +266535,7 @@ runtime (§73), band core (§130.6), game kit (§133), native fullscreen
 latch (§11.2), and the exclusive bracket (§53) for CGA color gameplay.
 No new resident kernel memory or API slot is allocated.
 
-## 135. The wide Control Panel - a second face for VGA and VESA (`kernel/cpw*.inc`, `CPWIDE.DRV`)
+## 135. The wide Control Panel - a second face for VGA, VESA and MCGA (`kernel/cpw*.inc`, `CPWIDE.DRV`)
 
 **Status: the plan is `docs/plans/CPWIDE-PLAN.md`; each story there says
 whether a subsection below is pinned only or shipped.** Until a story is
@@ -262554,7 +266570,7 @@ image generation, kept with their prompts as source (`docs/cpwide/`,
 |---|---|
 | what | a second FACE of the same Control Panel: the same `KIND_CTRL` window, the same settings, the same `SYSTEM.CFG` bytes, the same close-time flush (§31.8) - drawn as a large two-pane window with icons, grouped page list, a header strip and a status line |
 | where | **`kern_big`, `kern_emu` and `kern_mega` only.** `kern_small` has no VGA renderer (§39.27) and no driver layer (§51.0); it never assembles a byte of this section and its `CTRL.DRV` is byte for byte unchanged |
-| when | at OPEN, when the primary display is a colour display whose WORK AREA holds the 616×408 face: `[vid_kind]` is `VID_VGA` or `VID_VESA`, and the band `wm_fit` places windows in is at least 632 wide and 408 high (§135.2 step 4) - so EGA's 640×350, VESA's 640×400, Hercules, CGA, and a 640×480 VGA with the Dock on its left or right edge keep the compact face. The decision is taken once per open; a `vid_switch` while the panel is open does not change face until it is closed and opened again (§135.2) |
+| when | at OPEN, when the primary display is a VGA, a VESA framebuffer or an MCGA whose WORK AREA holds the 616×408 face: `[vid_kind]` is `VID_VGA`, `VID_VESA` or `VID_MCGA` (the last drawn in black and white, §39.35.3), and the band `wm_fit` places windows in is at least 632 wide and 408 high (§135.2 step 4) - so EGA's 640×350, VESA's 640×400, Hercules, CGA, and a 640×480 VGA with the Dock on its left or right edge keep the compact face. The decision is taken once per open; a `vid_switch` while the panel is open does not change face until it is closed and opened again (§135.2) |
 | how it loads | `CTRL.DRV` is loaded exactly as today, and then `CPWIDE.DRV` - a second on-demand module (§2.8), `MOD_CPW` - beside it. `CTRL.DRV` keeps ALL the panel's logic and every compact page; `CPWIDE.DRV` carries only the wide chrome, the shared widget kit of §135.5 and the three pages drawn natively wide (Drivers §135.8, Display §135.9, Theme §135.11). The two call each other through slot blocks (§135.4). Nothing is assembled twice |
 | assets | `CPWIDE.DAT`, the icon sheets as 4bpp + mask and the driver catalog (§135.6, §135.7), assembled INTO `CPWIDE.DRV`'s image: one file and one read, no sidecar (the owner's rule, driver size pass 2). It was a data file of its own beside `CTRL.DRV` until then, read at every open into a heap claim of its own |
 | refusal | **a refusal is a normal path, and it is the compact face.** `CPWIDE.DRV` missing, refused by `mod_check`, or a heap that cannot fund it: the panel opens compact, exactly as before this section existed, with no message. The wide face is an improvement, never a requirement |
@@ -262583,7 +266599,8 @@ Shipped by story S1. The pieces, and who owns each:
    (§13.8.3) - is done here, in the image: every launch of `KIND_CTRL` is
    `cp_open_x`'s, and the 13 resident bytes of `cp_kinit` paid for the row.
 4. The predicate: `[vid_kind]` is `VID_VGA` or (kernels with `VID_EXT`)
-   `VID_VESA`, and **the work area, not the screen, holds the face**: the
+   `VID_VESA` or `VID_MCGA` (§39.35.3: kinds 0, 4 and 5 - Hercules, CGA and
+   EGA, kinds 1 to 3, are the three refused, one `dec`/`cmp`), and **the work area, not the screen, holds the face**: the
    band `wm_fit` clamps every window to (§11, §30.5) is at least
    `CPW_W1` + `CPW_FITX` = 632 wide (`[vid_band_xe]` - `[vid_band_x0]`) and
    at least `CPW_H1` = 408 high (`[vid_dock_y0]` - `MBAR_H` - 1, the height
@@ -262760,6 +266777,119 @@ Everything else follows the origin, as the hosted pages already do:
   after its page name, fetched by `CPG_LINE` (opcode 22, §31.9.4). Every
   other driver page keeps `Settings this driver publishes.`
 
+#### 135.3.2 The chrome is a cached BAND, and a paint draws only its damage
+
+Reported by the owner: *"control panel wide is not using the drag
+cache/saveunder, and it could on any panel except the clock probably."*
+
+**It was not, and the reason was size, not the clock.** The wide face's
+content is 614×389 (616×408) or 758×501 (760×520), which at four planes is
+about 121KB or 191KB of save-under - past `wm_su_take`'s 64,512-byte claim,
+so §11.96's raise cache and §11.96.12's drag cache (which banks through the
+same routine) were refused at every raise and every move, and the panel
+repainted everything. No promise could fix that, so the face does what Paint
+does (§11.96.11): it names its FURNITURE as bands and repaints the rest.
+
+| band | edge | extent | what is in it | banked at 640×480 |
+|---|---|---|---|---:|
+| left | 0 | 128 (`CPW_BANDL`: `CPW_LW` + 1 rounded up to a byte) | the page list, its rule and the body's first 7 columns | ~24KB |
+| top | 2 | 44 (`CPW_HDRH`) | the header strip (and the list's first 44 rows) | ~14KB |
+
+**The left band ends on a byte.** A band whose inner edge is mid-byte costs
+every restore `wm_su_edge`'s merge down its whole height (§11.96.8); at 121
+that was two `gfx_save`s and ~100ms of a move on the XT. The seven body columns
+it takes are the page's ground, and the body repaint covers them whenever it
+runs.
+
+Measured on MartyPC (`os8088_xt_vga_144`, 1.44MB disk), the panel on its
+Drivers page moved 8 rows by its title bar, from the release to the last
+drawing call: **1,816 ms** before (487 drawing calls, 44 icon blits), **1,571
+ms** with the bands at 121 (two `gfx_restore`s and four `gfx_save`s), **1,469
+ms** at 128 (two of each). What is left is the Drivers page body, and
+135.3.3 is what was done to it.
+
+**The status line is not a band**: its free-memory figure moves when another
+program claims memory while the panel is covered, and nothing would redraw
+it. It is one run and three fills.
+
+Three things make it correct:
+
+- **`WF_OWNBG`** (§11.90.1): `cpw_open` writes it into `cp_cls`'s style word
+  before the window is made and `cpw_close` takes it out, so the compact face
+  is born exactly as before. `wm_band` refuses a band without it, because the
+  kernel's white fill would wipe a restored band. The wide face already laid
+  every pixel - the list in spans, the rule, the header's ground, the hosted
+  page's ground right of and under its rect (§135.3), every wide page its own
+  area (§135.3.1), the status band - so the fill it no longer gets was a
+  whole-content double draw on every paint.
+- **The promise on EVERY page.** `cpw_paint` makes it (`wm_flag`,
+  `WFB_SAVEU`) after naming the bands, and `cp_promise` no longer withdraws
+  it for the Date & Time page while `[cp_wide]` is 1: the clock is in the
+  body, which is never banked, so §11.96.1's disqualifier does not reach the
+  part that is. The wallpaper door's withdrawal (§136.12.4) still drops the
+  cache, and the repaint it is followed by makes the promise again.
+- **Each region is drawn only where the damage reaches it.** `cpw_paint` asks
+  `OSAPI_WM_DAMAGE` (§11.90.2), keeps it content-relative in `CPW_W_DMG`, and
+  `cpw_dhit` gates the list with its rule, the header, the page body and the
+  status line separately. A raise from the cache, a move, or a window slid
+  off part of the panel therefore repaints only the regions it uncovered;
+  with no cache (no heap, a band refused) the damage is the whole content
+  and the paint is what it always was. The list is LAID OUT at every paint
+  whatever is drawn, because the clicks read it.
+
+
+#### 135.3.3 Drawing the body: on a byte, in planes, over a fresh ground
+
+The speed pass that followed the bands (the owner: *"another control panel
+drawing speed optimization pass"*). Three rules, each a measured cost on the
+XT rather than a style:
+
+- **Every run starts on a byte.** `font_run` has a single-store path only
+  when its x is a multiple of 8 (§6.1.1), and the content origin always is
+  (§11.94), so a content-relative x on a byte is a screen x on one. The
+  Drivers page drew all 50 of its runs off one. Its table's left is
+  `CPW_PX` + 11, so the name (`CPD_NX` 28), badge, memory and box columns
+  fall on bytes; a tab is 8 a character and 8 (`cpk_tabs`: 4px before the
+  label, 3 after, the 1px gap); a DETAILS button's label is 8px in from its
+  left; the status text starts at 8; the page list's names at 24 and the
+  header's title at `CPW_PX` + 47. A new wide control lays its text on a
+  byte the same way.
+- **An icon on a byte goes down planar.** `cpw_icond` probes
+  `OSAPI_GFX_BLITP` (DI bit 15, with bit 14's clip walk) for an icon whose
+  x is on a byte; when the planes take it, `cpw_iplan` builds the icon's
+  planes straight from the stored 4bpp bytes and one BLITP copies them -
+  priced by its bytes, where BLIT4 is priced by its colour runs (§5.4.3).
+  Off a byte, or refused (a VESA desktop, a block off the screen), it is
+  BLIT4 as before. The Drivers row icon is at `CPD_XL` + 4, the DETAILS
+  icon at + 12 and the header's at `CPW_PX` + 7; the page list's (x 5)
+  stays BLIT4. The conversion is by table (135.6).
+- **A fresh ground owes no padding.** A padded run exists to replace the
+  text under it. While `cpd_paint` draws over the white ground it has just
+  laid (`[CPW_W_GND]` = 1, held across the table and DETAILS), there is
+  none: a white row's name and memory runs (`cpd_lean`) and `cpk_text`'s
+  lines on white paper carry no padding cells, and a white row's ground
+  spans are not drawn twice (135.3.2's damage still gates which rows run).
+
+Measured the same way as 135.3.2 (the Drivers page moved 8 rows; and
+raised from under a Disk window, pixel-exact against before the raise):
+
+| step | move | raise |
+|---|---:|---:|
+| the bands at 128 (135.3.2) | 1,469 ms | 1,270 ms |
+| damage gating per region | 1,376 ms | 1,104 ms |
+| lean white rows | 1,338 ms | 1,070 ms |
+| every run on a byte | 1,179 ms | 925 ms |
+| icons on a byte, planar | 918 ms | 689 ms |
+| unpadded DETAILS lines, planes by table | 844 ms | 621 ms |
+
+Of the 844 ms, about 260 are the kernel's band `gfx_save`/`gfx_restore`
+and the window frame; 200 `gfx_fill`s and 50 runs are most of the rest.
+The other wide pages, every run on a byte too (135.9.2, 135.11, 136.7.2),
+moved the same way: Display 587 ms, Theme 594 ms, Wallpaper 2,055 ms - of
+which sixteen BLIT4s of dithered card pictures are about 1.4 s. Those stay
+BLIT4: a 64x64 picture is composed in the page's own claim, and planes by
+table would cost ~64 ms of the ~90 ms a card saves before the copy.
+
 ### 135.4 The gate - how the two images call each other
 
 Shipped by S3. Two entries, one each way:
@@ -262853,16 +266983,15 @@ after a run (VESA.DRV does): a proc sets `[gfx_color]` before every fill.
 | `cpw_fill` | AX/BX/CX/DX = left/top/right/bottom, inclusive; `[gfx_color]` | - | one filled rect |
 | `cpw_run` | CX/DX = x/y; SI = a string in segment BL; AL = ink, AH = paper | CX = the x past it (8 a cell) | one opaque run: DS set to the string's segment for the one `OSAPI_FONT_RUN` call (an X cell reads through the caller's DS), so no copy whatever its length |
 | `cpw_runp` | `cpw_run`'s | `cpw_run`'s; pen = paper | the run, and its paper to the content's right edge on its 8 rows: a shorter line replaces a longer one in one pass |
-| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (mask bit 0, §135.6) made the ground, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
-| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
+| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (a 0 nibble, §135.6) made the ground and the icon's key XORed out, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
+| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words, from the first byte at least 4 px in from the box's left - `font_run`'s single store, §6.1.1, the content origin being on a byte) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
 | `cpk_button` | AX/BX/CX/DX = the rect; SI = the label; DI = `OS88UI_DIS`/`OS88UI_DEF`/0 | - | §20.5.1.3's button, through `os88ui_kbtn` (the rect staged absolute in `os88ui_krect`, the label in `cp_sbuf`). A page arms it with an id from `CPW_ID0` (0C000h) and acts on the release |
-| `cpk_inrect` | SI = 4 words in the image (a rect); CX/DX = a point | CF = 0 inside | the hit test for a page's own rect tables |
 | `cpk_tabs` | CX/DX = the strip's left/top; SI = its labels (NUL strings, an empty one last); AL = the chosen | CX = past the last tab | a tab / filter strip, 14 rows: each tab its label with 4 px either side, the chosen white on blue, the rest black on light grey, a 1 px white gap after each |
 | `cpk_tabhit` | SI = the labels; CX = x from the strip's left | AL = the tab, CF = 0; CF = 1 none | its hit test |
 | `cpk_table` | BX = its block in the working area | - | a scrolling table: the visible rows through the page's ROW PAINTER, then `os88ui_sbar` (§13.10) with the block copied absolute into `os88ui_ksb` |
 | `cpk_tbrows` | BX = the block | - | the rows alone (a scroll) |
-| `cpk_tbclick` | BX = the block; CX/DX = a press | CF = 1 outside; CF = 0, AX = the row pressed, or 0FFFFh for the bar - ACTED ON: an arrow is one row, the track a page, the view redrawn by its rows and `os88ui_sbmove` | the table's press |
-| `cpk_badge` | CX/DX; AL = `CPK_OK`/`CPK_ERR`/`CPK_WARN`; AH = the ground; SI = a label or 0 | CX = past it | a status badge: the 16×16 mark (`CWI16_OK` + AL) and a black label on its middle rows |
+| `cpk_tbclick` | BX = the block; CX/DX = a press | CF = 1 outside; CF = 0, AX = the row pressed, or 0FFFFh for the bar - ACTED ON: an arrow is one row, the track a page, the view redrawn by its rows and `os88ui_sbmove`; the THUMB is taken (`os88ui_sbgrab`, §13.10.5) | the table's press |
+| `cpk_tbdrag` / `cpk_tbdrop` | BX = the block; DX = the pointer's y, SCREEN | - | a thumb drag's movement and release (`os88ui_sbtrack` / `os88ui_sbdrop`): the element moves the thumb under the hand, and the view FOLLOWS LIVE at `CPK_SBRATE` = 1 tick - the Disk window's rate - by its rows alone; the release lands it where the hand stopped. `cpk_tbsb` ends in `os88ui_sbfix`, so a repaint mid-drag draws the thumb where the hand is. `cpw_edge` routes a drag and a release here while `os88ui_sbdragging` says one is live, and `cpw_click` clears a live record a lost release left (§13.10.5.7's net) |
 | `cpk_text` | CX/DX; SI = a string in segment BL; DI = a width in cells (1-95); AX = ink/paper | DX = the row under the last line | long text: lines broken at the last space that fits (hard at the width when a word is longer), each padded with spaces to the full width - one opaque run a line, 10 px apart |
 
 **The table block** (`CPKT_*`, 18 bytes in the working area): x, y, width
@@ -262897,7 +267026,7 @@ writes. Before this rule the Drivers page kept its filter and selection at
 page + 18 and + 20, which the Theme page's `CPT_B` and the Display page's
 `CPV_FLT`/`CPV_ASEL` also wrote, and coming back to Drivers showed an empty
 table or another page's filter. A new page adds its row here, its kept
-bytes in `CPW_W_KEEP` (13 of its 16 are spare; it grows by whole paragraphs), and a
+bytes in `CPW_W_KEEP` (12 of its 16 are spare; it grows by whole paragraphs), and a
 fresh-entry flag of its own if it keeps anything in the block across
 repaints.
 
@@ -262913,7 +267042,8 @@ repaints.
 | 320 | `CPW_W_DFLT` | the Drivers page's filter (0 All, else a `CWC_*`) | the open |
 | 321 | `CPW_W_DSEL` | the Drivers page's selected `drv_tab` row (0 at the open: row 0 if it is listed, else the first row) | the open |
 | 322 | `CPW_W_DON` (`CPW_D_ON`) | 1 while the page block is the Drivers page's; `cpw_page` clears it before drawing any other page (§135.8) | the open |
-| 323-335 | - | spare kept bytes (the file stays on a paragraph) | - |
+| 323 | `CPW_W_LIT` | the chrome: 1 while the armed wide control is DRAWN pressed - set by its press, followed by every drag (`cpw_lit`), 0 at the release and at every press | one gesture |
+| 324-335 | - | spare kept bytes (the file stays on a paragraph) | - |
 | 336-847 | `CPW_W_ICON` | the icon staging buffer | one blit |
 
 `cpwide.inc` refuses to assemble if the kept bytes leave the gap between the
@@ -262937,54 +267067,87 @@ image (§2.8.3) is its file's own. `CPW_WSZ` is its first byte, ES-relative,
 and every offset the format holds is from there. Little-endian:
 
 ```
-+0   db 'CW'          magic
-+2   db 2             version (2: 16x16 slots, 44-byte records)
-+3   db n16           16x16 icons (slots)
-+4   db n32           32x32 icons
-+5   db ncat          catalog entries (§135.7)
-+6   dw off16         offset of the 16x16 block
-+8   dw off32         offset of the 32x32 block
-+10  dw offcat        offset of the catalog
-+12  dw size          the file's length
-+14  dw offstr        offset of the description string block (§135.7)
-16x16 icon, 160 bytes: 128 bytes 4bpp (stride 8, high nibble leftmost,
-         §5.4) + 16 mask words (bit 15 = leftmost pixel, 1 = opaque)
-32x32 icon, 640 bytes: 512 bytes 4bpp (stride 16) + 32 mask dwords
-         (two words a row, left word first, same bit order)
++0   db keys[n16+n32] each icon's KEY, the 16x16 slots' then the 32x32s'
+16x16 icon, 128 bytes: 4bpp (stride 8, high nibble leftmost, §5.4),
+         every nibble the pixel XOR the icon's key; no mask
+32x32 icon, 512 bytes: the same, stride 16
 ```
 
-**Exact layout.** The header is 16 bytes (`CWD_HDR`); then, back to back, the
-27 16×16 slots at `off16` (= 16; 4,320 bytes), the 13 32×32 icons at `off32`
-(= 4,336; 8,320 bytes), the catalog at `offcat` (= 12,656; `ncat` × 44 bytes)
-and the description strings at `offstr` (NUL-terminated, in catalog order, line
-1 before line 2). Every offset in the file is from the file's start, and the
-three block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
-as `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads the blocks at
-those constants (never through the header), and `cpwdat.py` refuses a file
-whose header disagrees. A 16×16 icon's mask is 16 words, one a row, bit 15
-the leftmost pixel; a 32×32's is 32 rows of two words, the left 16 pixels
-first. (A mask word before each sixteen pixels read faster still and packed
-310 bytes worse, so the pixels-then-mask layout stayed: `cpw_icon`'s copy is
-`es lodsb` / `stosb` over it, driver size pass 2.) A pixel is opaque (mask bit 1) or
-transparent (mask bit 0, nibble 0); colour nibbles are indices into the sixteen
+**Exact layout.** There is no header (kern_mega size pass 3: the module
+read every block at a constant and the header only at `ncat`, so its 16
+bytes bought nothing). Back to back: the 39 keys at `CWD_OFFKEY` (= 0), the
+14 32×32 icons at `CWD_OFF32` (= 39; 7,168 bytes), the 25 16×16 slots at
+`CWD_OFF16` (= 7,207; 3,200 bytes) - the large block first, because the
+module's file packs 107 bytes smaller that way than small-first (size pass)
+- the catalog at `CWD_OFFCAT` (= 10,407; 16 bytes a record and a 0 byte
+after the last, §135.7) and the strings after it (NUL-terminated, in catalog
+order, each record's long name, line 1 and line 2). Every offset in the file
+is from the file's start, and the block offsets are fixed by the counts:
+`kernel/cpwfmt.inc` carries them and the module reads the blocks at those
+constants; `cpwdat.py` refuses to write a file whose blocks do not fall
+there.
+
+**No masks: a key colour an icon (the CPWIDE size pass, version 3).** An icon's
+KEY is the lowest colour none of its opaque pixels uses - every icon leaves at
+least three of the sixteen, and `cpwdat.py` refuses one that uses all sixteen
+- and every nibble is stored as the pixel XOR the key, the transparent pixel
+counting as the key itself. So a stored 0 nibble is transparent and an opaque
+pixel is never 0. `cpw_icon` (`cpw_icond` in `cpwide.inc`) stages each byte as
+`(byte OR the ground XOR key into each 0 nibble) XOR key-in-both-nibbles`,
+which is every opaque pixel exactly and every transparent one the ground, and
+puts it down in one `OSAPI_GFX_BLIT4` as before. Against version 2's masks
+(16 words a 16×16, 32 dword rows a 32×32, 2,688 bytes in all) it is 2,646
+bytes smaller in the image and the module's file 246 bytes smaller on the
+disk, and the copy does fewer instructions a byte (no mask word to fetch
+every eight bytes, no shifts) than the masked one did - estimated 87 cycles
+an opaque byte and 69 a transparent one against about 88 and 78. Per-row opaque SPANS, the other way to drop the
+mask, were exact on only 31 of the then 42 icons and packed 60 bytes worse than
+the keys even ignoring the rest; a PackBits run-length block saved another
+4KB of image but packed 580 bytes worse, and the file on the disk is the
+first goal.
+
+**On a byte, the same key goes on PLANES** (135.3.3). `cpw_iplan` reads four
+stored bytes (eight pixels) at a time: `cpw_tp`, a 256-byte table built in
+the image's bss at open (`cpw_tbuild`), gives a byte's two pixels as four
+2-bit fields, plane 0's highest; four of those are a 4x4 matrix of fields,
+and two swaps (the 2x2 blocks, then inside each) transpose it into the eight
+pixels' four plane bytes. The key then goes on whole planes: with m = the OR
+of the four (a stored 0 nibble is transparent), plane p is itself ^ G ^
+(D & m), G the ground's bit p and D the ground's XOR the key's, each as
+00h/FFh (`cpw_tpm`). The planes go out plane-major, one `OSAPI_GFX_BLITP`.
+STORED planar the icons would need no transpose, but they pack 950 bytes
+worse (6,199 against 5,245 for the data), so the 4bpp file stays and the
+draw pays about 0.6k cycles a group. Colour nibbles, once the key is XORed out, are indices into the sixteen
 EGA/VGA colours in their usual order - black, blue, green, cyan, red, magenta,
 brown, light grey, dark grey, light blue, light green, light cyan, light red,
 light magenta, yellow, white - which are the sheets' RGB values `#000000`,
 `#0000AA`, `#00AA00`, `#00AAAA`, `#AA0000`, `#AA00AA`, `#AA5500`, `#AAAAAA`,
 `#555555`, `#5555FF`, `#55FF55`, `#55FFFF`, `#FF5555`, `#FF55FF`, `#FFFF55`,
-`#FFFFFF`; the key `#FF00FF` is the transparent pixel and anything else is a
-build error (`tools/cpwdat.py` names the file, cell and pixel).
+`#FFFFFF`; the sheets' own key colour `#FF00FF` (not an icon's KEY) is the
+transparent pixel and anything else is a build error (`tools/cpwdat.py` names the file, cell and pixel).
 
 **Measured (2026-11-21, 13 catalog entries): 14,642 bytes** - header
 16, icons 12,800, catalog 832, strings 994 - 5,290 bytes packed (LZ4) when it
 was a file of its own. **Driver size pass 2: 13,422 bytes** - icons 11,840
 (the six duplicate 16×16 cells stored once, -960), catalog 572 (the records'
-20 reserved bytes gone, -260). Each new driver adds 44 bytes and its
+20 reserved bytes gone, -260). Each new driver adds a catalog record (44 bytes then, 16 since kern_mega size pass 3) and its
 description strings; the image's bound is `MOD_MAX_KB` (`kernel/mod.inc`), which
 `kernel.asm` checks at assembly.
 **With the joystick (§137, 2026-11-30, 15 catalog entries with §138's Zip
 drive): 14,466 bytes** - icons 12,640 (the joystick's 16×16 cell, distinct, is
 slot 26; its 32×32 is the thirteenth, +800), catalog 660, strings 1,150.
+**The CPWIDE size pass (2026-12-05, version 3): 12,211 bytes** - keys 39,
+icons 10,368 (the masks gone, -2,688; the three status marks no longer
+stored, -387 with their keys), catalog 660, strings 1,128 (with the
+Wallpaper's cells, 25 slots and 14 large icons). `CPWIDE.DRV`'s image went
+from 32,178 bytes to 29,144 and its file from 19,622 to 19,037 (measured one
+at a time: the masks -246, the large block first -107, the three marks about
+230); the key choice is the lowest free colour,
+which a greedy search for the best-packing key per icon beat by 14 bytes.
+**kern_mega size pass 3 (2026-12-05): 11,979 bytes** - keys 39, icons
+10,368, catalog 241 (15 records of 16 bytes and the 0 after them), strings
+1,331 (the long names moved in beside the lines): the header and the
+catalog's 26-byte name fields gone, -232.
 
 **One file, one read (the owner, driver size pass 2).** *"We have a policy
 against required sidecars, so if that is true then as part of this work
@@ -263002,18 +267165,24 @@ before the 360KB omission (2026-11-21), it cost 11 of that disk's 706
 512-byte clusters and one root directory slot. §135.12 has what the merge
 moved.
 
-A transparent pixel's colour nibble is 0 and means nothing; the drawer
-substitutes the ground. The sheets' cells are row-major: 16×16 cells 0-15
+A transparent pixel is a stored 0 nibble; the drawer substitutes the
+ground. The sheets' cells are row-major: 16×16 cells 0-15
 are page icons (Scheduler, Date/Time, Keyboard, Floppy, Drivers, Display,
 Sound, Theme, Dock, Hard disk, Network, Debug monitor, generic driver page,
 Mouse, Memory, Ports) and 16-31 the driver categories and status marks
 (Display, Sound, Storage, CD-ROM, RAM disk, Network card, Input, Memory,
 System, Screen saver, USB, Virtual machine, Unknown, OK, Error, Warning).
+**Cells 29-31, the OK, Error and Warning marks, are stored in no slot**
+(`CWD_S16_SKIP` / `CWD_S16_SKN`, the CPWIDE size pass): their one reader,
+the kit's `cpk_badge`, went when nothing called it, and the Drivers page's
+status column is text. The art stays on the sheet; giving a mark back a slot
+is a `CWI16_*` name in `cpwfmt.inc` and shorter skip.
 **A 16×16 index is a SLOT, not a cell**: six category cells are pixel for
 pixel a page icon (Display, Sound, Storage, Input, Memory and System are the
 Display, Sound, Hard disk, Mouse, Memory and gear pages'), so the block
-stores each distinct cell once, in sheet order - 26 slots; those six names
-are the earlier cell's slot and CD-ROM .. Warning are slots 16-25.
+stores each distinct stored cell once, in sheet order - 25 slots; those six
+names are the earlier cell's slot, CD-ROM .. Unknown are slots 16-22 and the
+joystick and the Wallpaper 23 and 24.
 `cpwfmt.inc` writes each name's cell after it (`; cell N`), and `cpwdat.py`
 and `t_cpwdat` both refuse a name whose slot does not hold its cell, or a
 sheet whose distinct cells are not `CWI16_N`. 32×32 indices 0-11 are the
@@ -263031,8 +267200,9 @@ Wallpaper's, 136.7.6, and cells 34-47 are the key colour and unused), and
 the Wallpaper's), both drawn by Codex from
 `docs/joystick/MOCKUP-PROMPT.md` and converted like the rest. The cell is
 distinct, so under driver size pass 2's one-slot-a-distinct-cell rule it is
-slot `CWI16_JOY` = 26 (with the Wallpaper's cell after it, 136.7.6,
-`CWD_S16_N` is 34 cells, `CWI16_N` 28 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
+slot `CWI16_JOY` - 26 then, 23 since the status marks lost their slots
+(with the Wallpaper's cell after it, 136.7.6, `CWD_S16_N` is 34 cells,
+`CWI16_N` 25 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
 to them.
 
 ### 135.7 The driver catalog - what a driver IS, outside the kernel
@@ -263040,8 +267210,9 @@ to them.
 `drv_tab` (§51) knows a driver's file, title, class and memory figure and
 nothing a user would call a description. A library that grows by dozens
 cannot put that in resident tables, so it lives in `drivers/catalog.toml`,
-one table per driver FILE, compiled into `CPWIDE.DAT`'s catalog: 44-byte
-fixed records -
+one table per driver FILE, compiled into `CPWIDE.DAT`'s catalog: 16-byte
+fixed records from `CWD_OFFCAT`, and a 0 byte where the next one's file
+would start -
 
 ```
 +0   db file[12]      8.3 name, NUL-padded - the key, matched against
@@ -263049,13 +267220,15 @@ fixed records -
 +12  db cat           CWC_*: 0 unknown, 1 display, 2 sound, 3 storage,
                       4 network, 5 input, 6 memory, 7 system
 +13  db icon          16x16 slot (a CWI16_*)
-+14  db long[26]      long name, NUL-terminated (<= 25 chars)
-+40  dw d1            offset (from the file's start) of description line 1
-+42  dw d2            ...of line 2, or 0
++14  dw text          offset (from the file's start) of its strings
 ```
 
-and the description lines themselves - NUL-terminated, at most 46
-characters each - in the string block at `offstr`. The constants are
+and the strings themselves after the catalog, three a record and each
+NUL-terminated: the long name (at most 25 characters), description line 1
+and line 2 (at most 46 each; an empty line 2 is none). The records stay
+fixed so `cpw_cat` steps over a mismatch with one add (it runs once a
+`drv_tab` row on every table build); the strings are read only for the row
+being drawn, by skipping NULs. The constants are
 `kernel/cpwfmt.inc`, which the module assembles with and `tools/cpwdat.py`
 checks against. A `drv_tab` row with
 no catalog entry is shown with the Unknown icon, its `drv_tab` title and no
@@ -263121,9 +267294,13 @@ to a second opinion: green **Loaded**; grey **Off** (Not loaded); red **No
 hardware** (`DRVE_HW`); yellow **Error** (every other refusal). The DETAILS
 box says the full sentence. The **memory** is `drv_memk`'s figure through
 `CPG_DRVMEM` with §31.6.2's rules (`~`, the half KB, `+`). The **check box**
-shows the row's WANT bit (`DRVR_WANT`): a press on the boot column toggles it
-through `CPG_DRVWANT` - the want bit alone, answered and owed (§31.8), nothing
-loaded or unloaded - and repaints that one row.
+is the system's (`os88ui_glyph` through `CPG_GLYPH`, §13.15 - the solid
+square, never a private bitmap) and shows the row's WANT bit (`DRVR_WANT`). It
+behaves as every check box does (§13.8): a press on the boot column arms
+`CPW_ID0` + 8 + the list row and draws the box pressed, a drag off it draws it
+up and back on draws it down, and only a release over the same row toggles
+the bit through `CPG_DRVWANT` - the want bit alone, answered and owed (§31.8),
+nothing loaded or unloaded - and repaints that one row.
 
 **DETAILS** is the selected row's: the category's header icon (Display,
 Sound, Storage and Network have theirs; any other the gear), the long name, the
@@ -263140,9 +267317,12 @@ Four buttons (x 52, 116, 188, 300 from the box's left, 18 rows, the box's last
 | **Settings...** (+2) | the driver is loaded and publishes a page (§31.9: its class is among `drv_cp_class`'s) | selects that page in the list (`cpw_select`) |
 | **Ports...** (+3) | always | hosts the compact page's Ports view (§31.15): `[cp_dview]` = 1 and the hosted paint; its own Back (a hosted release) brings this page back whole (`cpw_dsync`) |
 
-A button arms `CPW_ID0` + its number on the press and is drawn down; the
-release draws it up and acts only if the pointer is still over it (§13.8.3).
-A greyed button arms nothing.
+A button arms `CPW_ID0` + its number on the press and is drawn down; a drag
+TRACKS it (§13.8.2: up while the pointer is off it, down again when it comes
+back, drawn only on a change - `[CPW_W_LIT]`); the release draws it up and
+acts only if the pointer is still over it (§13.8.3). A greyed button arms
+nothing. Every wide page's controls track the same way (`cpw_edge`, then the
+page's `*_drag`).
 
 **What each action redraws** (CLAUDE.md, Performance rules 1-2): a **tab** the
 two tabs whose look changed (the rest of the strip is stepped past at its
@@ -263203,11 +267383,11 @@ driver that answers that verb gets this page for nothing.
 | the desktop line | `Desktop` and three radios, Single / Right / Below (§31.10.2), on the group's last line - drawn only where `vid_dual_ok` allows a pairing, exactly as the compact page, and applied on the spot through `CPG_VIDARR` |
 | **Mode preview** group | a monitor drawn to the SELECTED mode's aspect - the screen in cyan inside a dark grey bezel, fitted to a 64×40 box (five fills, and the ground in four spans round it) - and two lines beside it: the resolution and the colours |
 | **Modes** group | for the VESA adapter: a filter strip (`All`, then one tab per colour depth the card offers - `256`, `32,768`, `65,536` - built from the records, never fixed), a header line, and a scrolling table (`cpk_table`) with the columns Resolution, Colours, Memory (the record's framebuffer KB) and Status. Status carries `current` (the running record, §120.10's `CH`), `recommended` (Auto's pick, `SI`) and `startup` (the record whose class is the `VE` byte; the Auto row when it is 0). The table's first row is **Auto** - "the recommended mode", the class byte 0. For any other adapter the group says what that adapter is in one line (it has one mode, §31.10); with the VESA adapter selected and no answer from the verb (an older `VESA.DRV`, CF = 1) the table is the Auto row alone and a line says so |
-| **Use mode at startup** | a check box (the Drivers page's tick box, §135.8, when live; the gate's glyph when greyed or pressed): ticked when the `VE` byte (`CFG_VE`, §120.2.3) is the selected row's class (Auto: 0). Ticking writes that class, un-ticking writes 0 (Auto), owed through `CPG_WDSET` - **the byte alone**; nothing switches. Greyed off the VESA adapter, and on the Auto row while it is ticked (there is nothing to un-tick to) |
-| **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA **and while `[vid_kind]` = `VID_VESA`**: Force Color is a VGA BIOS power-on setting (§39.30) and its live half reloads DAC 0..63 with the EGA table, which on a packed 8bpp desktop is the desktop's palette (QA-4) - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. The bit is set from a planar display and is owed for the next start |
+| **Use mode at startup** | a check box (the system's glyph through `CPG_GLYPH` in every state, §13.15): ticked when the `VE` byte (`CFG_VE`, §120.2.3) is the selected row's class (Auto: 0). Ticking writes that class, un-ticking writes 0 (Auto), owed through `CPG_WDSET` - **the byte alone**; nothing switches. Greyed off the VESA adapter, and on the Auto row while it is ticked (there is nothing to un-tick to) |
+| **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
-| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - VESA attaches at boot only, §120.4; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
+| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver - there was a `Restart to use VESA Display` for a loaded row whose `VID_A_VESA` was not lit, and since §120.14 the tick attaches at once, so that state cannot occur and no face carries the text (§120.14.3); the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
 
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).
@@ -263228,20 +267408,24 @@ only the records `vx_find` would answer. On QEMU that is seven rows and Auto:
 #### 135.9.2 Geometry - one layout, two window sizes
 
 CONTENT-relative, from the content box, so the 616×408 and the 760×520
-window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 4 = 125 and `R` =
-the content width - 5. Every text line is a 12-row ROW (`cpv_row`): two rows
+window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 6 = 127 and `R` =
+the content width - 7. Every text line is a 12-row ROW (`cpv_row`): two rows
 of paper, one opaque run padded with spaces to the row's width in cells, two
 rows of paper, and the paper in the last few columns the cells do not reach -
-four primitives, and nothing written twice.
+four primitives, and nothing written twice. **Every run starts on a byte**
+(`font_run`'s single store, §6.1.1): a row inside a group starts at its
+frame + 1, so `L` + 1, `L` + 273 + 80 (the preview's lines) and `L` + 217
+(the right group's) are bytes, and the filter labels, the check boxes' and
+radios' labels and every button's centred words are laid to land on one.
 
 | block | rows | x |
 |---|---|---|
 | ground | 44..47, and the 3 rows above the status rule | the page area |
-| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108), 2 rows of paper | `L`..`L`+255 |
-| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+260..`R` |
+| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108: 'Desktop' 68 px, the radios at `L`+69, +141, +205, each label's row 12 past its glyph), 2 rows of paper | `L`..`L`+267 |
+| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+272..`R` |
 | Modes | 127..`C0`-5: band; the filter strip at +14 (14 rows, its row's paper round it); the header line at +30; the table from +42, `NV` = whole 12-row rows to 2 above the frame | `L`..`R` |
-| controls | `C0` = the status top - 54, 50 rows: the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 4 apart) at `C0`+32 | `L`..`L`+211 |
-| Running mode / Keep this mode? | `C0`..`C0`+49 | `L`+216..`R` |
+| controls | `C0` = the status top - 54, 50 rows, from `L`+5 (5 columns of paper left of them): the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 8 apart) at `C0`+32 | `L`..`L`+211 |
+| Running mode / Keep this mode? | `C0`..`C0`+49; Keep this mode?'s blue title row inside its frame, Keep and Revert (64×18, 8 apart) 9 in | `L`+216..`R` |
 
 At 616×408 the table holds 12 rows, at 760×520 21. The list's ground, rules,
 header strip and status line are the chrome's (§135.3) and never redrawn by
@@ -263325,7 +267509,7 @@ REVERT:  IDLE, [cp_tickp] = CP_ITIME;
 - **A test into a smaller desktop**: after any switch `wm_refit` clamps the
   window, and a content box under the face's 616×408 is §135.2's small
   state. On the Display page during a test that state is the **Keep this
-  mode?** group alone, at content (4, 4), 264×50 - so a test of 640x400, of
+  mode?** group alone, at content (7, 7), 264×50 - so a test of 640x400, of
   a Hercules (720×348) or of a CGA (640×200) can still be kept or reverted
   with the mouse, and Esc and the countdown need nothing visible. Kept, the
   panel shows §135.2's line until it is closed and opened again; reverted,
@@ -263407,9 +267591,9 @@ R = content width - 9; "extra" = content height - 389, so 0 at 616x408 and
 
 | element | where | what |
 |---|---|---|
-| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred. The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
+| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred to the nearest byte (`font_run`'s single store, §6.1.1 - as is every run on the page: the Window animations label, Customize... 4 px further left and Settings... 4 px further right than they were). The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
 | COLOR PRESETS | group at y = 52 + h + 8, 60 tall, x L..R | the eight rows of `drivers/thmpal/thmrows.inc` (the same macro `THM_PRESET_ROWS`, so THMPAL.DRV and this page cannot disagree about a colour) as 28x32 swatches at x = L + 14 + 38 i: the title colour (row byte 3) over the desktop colour (byte 5) in a black outline; the live preset (the 'TP' byte, `[drv_cfg + CFG_THMP]`), while the theme is Color or Windows, has a 3 px blue ring. **Customize...** right-aligned in the group |
-| Effects | group at y = presets + 68, 56 tall, x L, half the width | "Window animations" and an On / Off tab strip (`cpk_tabs`) over `[wm_animon]`. §11.99's zoom IS this setting (the compact page's second group, `CFG_ANIM`), so the mockup's separate "Desktop zoom" box is not drawn: it would be a second control for the same byte |
+| Effects | group at y = presets + 68, 56 tall, x L, half the width | "Window animations", the system's CHECK BOX (`CPG_GLYPH`, §13.15) over `[wm_animon]` - it was an On / Off tab strip, which no other on/off setting in the system is. §11.99's zoom IS this setting (the compact page's second group, `CFG_ANIM`), so the mockup's separate "Desktop zoom" box is not drawn: it would be a second control for the same byte |
 | Screen Saver | group beside it, x L + half + 8 .. R | a 96x34 black picture with ten stars (primitives, no bitmap) and **Settings...** |
 
 **Acting.** A card or a swatch acts on the PRESS, as the compact radio does
@@ -263417,12 +267601,13 @@ R = content width - 9; "extra" = content height - 389, so 0 at 616x408 and
 nothing drawn). **A click draws no card and no swatch itself**: `cp_thm_apply`
 asks `cp_repost`, `ui_task` repaints every window - this one included, through
 `CWV_PAINT` - so the frame moves with the world, once, and nothing is drawn
-twice. The animation strip acts on the press, writes `[wm_animon]`, owes
-`SYSTEM.CFG` (`CPG_WDSET`) and redraws the one strip (nothing else is on
-screen to repaint). **Customize...** (`CPG_THMCUST`) and **Settings...**
-(`CPG_SAVER`) are armed (`CPW_ID0` + 1 and + 2, the pressed look drawn at
-once) and fire on the release, only if it lands inside the same rect - the
-compact page's rule (§13.7).
+twice. The **Window animations** box (with its label one target) is armed
+(`CPW_ID0` + 3), drawn pressed, tracked, and on a release over it toggles
+`[wm_animon]`, owes `SYSTEM.CFG` (`CPG_WDSET`) and redraws the one box
+(nothing else is on screen to repaint). **Customize...** (`CPG_THMCUST`) and
+**Settings...** (`CPG_SAVER`) are armed (`CPW_ID0` + 1 and + 2, the pressed
+look drawn at once), track the pointer (§13.8.2) and fire on the release,
+only if it lands inside the same rect - the compact page's rule (§13.7).
 
 **Presets: the decision.** A preset is applied with ONE click and no driver
 ABI change (`THMV_ABI_VER` and THMPAL.DRV are untouched; the dialog stays
@@ -263670,7 +267855,7 @@ in it is trusted (§19: every byte read off a disk is hostile).
 |---|---|---|
 | 0 | 4 | `'WALP'` |
 | 4 | 1 | version, 1 |
-| 5 | 1 | flags, 0 (a reader refuses any set bit) |
+| 5 | 1 | flags: bit 0 = a 16-entry RGB565 palette follows the mono tile (§120.25); every other bit 0 (a reader refuses any other set bit) |
 | 6 | 1 | `cw`, the colour tile's width in pixels: 8, 16, 32 or 64 |
 | 7 | 1 | `ch`, its height: 1..64 |
 | 8 | 1 | `mw`, the mono tile's width: 8, 16, 32 or 64 |
@@ -263679,8 +267864,9 @@ in it is trusted (§19: every byte read off a disk is hostile).
 | 18 | 2 | 0, reserved |
 | 20 | `ch` x `cw`/2 | the colour tile, row-major, PACKED 4bpp: two pixels a byte, the high nibble leftmost, each a palette index 0..15 |
 | ... | `mh` x `mw`/8 | the mono tile, row-major, bit 7 leftmost, **1 = a LIT (white) pixel** - the framebuffer's own sense, as `OSAPI_GFX_BLIT1`'s band (§5.4.2) |
+| ... | 32 | only with flags bit 0: the palette, 16 little-endian RGB565 words, entry *i* the colour of colour-tile index *i* (§120.25) |
 
-The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`). The kernel's
+The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`); a file with a palette (flags bit 0, 32 more bytes, §120.25) is held to the same 2,580, so it cannot carry a 64 x 64 mono tile beside a 64 x 64 colour one (480 bytes of mono at most - the built-ins' is 256). The kernel's
 reader (`WALL.DRV`'s `wl_check`) refuses a file SHORTER than the header's
 sum or longer than `WL_FMAX`, and ignores the bytes between - the active copy
 is always `WL_FMAX` bytes, zero-padded past its tile (§136.4.1's save rule).
@@ -263860,9 +268046,9 @@ WIN95.DRV's `thv` shape (§76.14.2) without the table: a module's slot block
 is ALREADY a far-pointer table that `mod_check` arms, `mod_disarm` points at
 `mod_gone` (which answers CF = 1 and draws nothing - exactly "no wallpaper")
 and kern_mega converts on every path (`mega_mods_fix` at the switch,
-`mod_hi` for a load in protected mode, `mod_hiboot` for a module the boot
+`mod_hi` for a load in protected mode, `mega_modhi` for a module the boot
 loaded) - so `thv`'s separate conversion in `mega_mods_fix` /
-`mega_modvfixf` is not needed and `mega.inc` is not touched. `WALL.DRV`
+`mega_modhi` is not needed and `mega.inc` is not touched. `WALL.DRV`
 writes nothing of its own segment into the kernel.
 
 The module adds the display's origin back - `[vid_ox]` / `[vid_oy]`, which
@@ -264011,7 +268197,7 @@ kern_mega, behind `%define WAL_PAGE` (set in `ctrl.inc` beside the
 #### 136.7.1 The sidebar row, the header and the record
 
 `cpw_lay`'s APPEARANCE group becomes Theme, **Wallpaper**, Dock. Its 16x16
-icon is `CWI16_WALL` (slot 27, cell 33) and its header icon `CWI32_WALL` (13), a framed
+icon is `CWI16_WALL` (slot 24 since the CPWIDE size pass, cell 33) and its header icon `CWI32_WALL` (13), a framed
 landscape in the sheets' style; the description line is "Cover the desktop with
 a repeating picture." The record (`CP_IWAL`) is a `cp_items` row of
 `ctrl.inc`; the wide face names it only through `cpw_lay` and `cpw_rtab`. At
@@ -264028,14 +268214,14 @@ both window sizes.
 
 | element | where | what |
 |---|---|---|
-| Gallery group | x L .. L + 285, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
-| a card | column c = k mod 4 at x = L + 4 + 70 c; row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
+| Gallery group | x L .. L + 293, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
+| a card | column c = k mod 4 at x = L + 5 + 72 c (the picture and its label's run at + 2: a byte); row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
 | None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
 | a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
-| Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
+| Preview group | x L + 302 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
 | the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does. **With no card selected** - the live wallpaper is none of the gallery's (a Browse answer, an import, 136.7.3) - the selected tile is the LIVE one: the page reads `SYSTEM\APPDATA\DESKWALL.WAL` (136.4) into the claim's live slot (136.7.5) once per live name and previews its colour tile the same way; None's ground stands only when that file cannot be read or is not a 136.2 `.WAL` |
-| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
-| **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 7, IT + 16) and (L + 7, IT + 28) - a byte - each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
+| **Apply** | x R - 83 .. R - 4 (its word on a byte), y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
 #### 136.7.3 What a click does
 
@@ -264056,8 +268242,8 @@ characters, the compact face's toast too, 136.8.4) for any other reason, and
 leaves the page as it was.
 
 **Browse...** (D13, D14; the compact face's twin is 136.8.5, the gate's verb is
-136.12) is a `cpk_button` in the normal look, x R - 163 .. R - 84 at y BT, 18
-tall, the 5 px left of Apply's default ring; it is never greyed, since a file
+136.12) is a `cpk_button` in the normal look, x R - 171 .. R - 92 at y BT, 18
+tall (its word on a byte), 6 px left of Apply's default ring; it is never greyed, since a file
 can always be asked for. It is armed with `CPW_ID0` + 2, drawn pressed, and
 fires on the release inside the same rect, like Apply. The release is
 `CPG_WALL` AL = 5 (BROWSE), which opens the Standard File dialog on the panel
@@ -264181,7 +268367,7 @@ drawn over the third row's first spare key cell) and the 32x32 sheet grows
 to 448x32; no existing index moves. Since main's driver size pass 2
 (§135.6) the assets are assembled into `CPWIDE.DRV`'s image and the 16x16
 block stores each DISTINCT cell once: the Wallpaper cell is distinct, so it
-is slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28) and the
+was slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28; 24 of 25 since the CPWIDE size pass) and the
 32x32 one `CWI32_WALL` 13 (`CWI32_N` 14). The two cost `CPWIDE.DRV` 160 +
 640 = 800 bytes of image. (Before the joystick merged, 2026-11-30, the
 Wallpaper held cell 32 / slot 26 and cell 12 on a re-laid 11 x 3 sheet.)
@@ -265506,7 +269692,9 @@ or stops answering, or the dead zone or a reset moved its square.
 `Calibrate...` (greyed while no axis of the type answers - a fact, §47)
 replaces the page with the calibration layout: a banner (white on blue) saying
 the step, the stick A box showing the RAW position of the port axes behind
-stick A (2,048 counts full scale), a table with one row per port axis the
+stick A (2,048 counts full scale; as not answering - "Not connected", no
+crosshair - unless BOTH of those axes answer: an X with no Y once put the dot
+at the box's left edge), a table with one row per port axis the
 type uses - `X1` `Y1` `X2` `Y2`: the raw count now, the least and the most
 seen since the calibration began - the progress row (`1 Upper left`,
 `2 Lower right`, `3 Centre`: ticked once done, highlighted while current,
@@ -265575,7 +269763,7 @@ DH below 4 is 1bpp). On 1bpp the lines, dot and bars are black, a caption
 strip and the calibration banner are white on black, a lamp is black when
 lit and an outlined disc when not, and a greyed label is the pen's
 checkerboard (§47, §39.4). Every layout is laid out from the pane's size, so
-EGA, CGA and Hercules get the compact face and VGA/VESA the wide one.
+EGA, CGA and Hercules get the compact face and VGA, VESA and MCGA the wide one.
 
 #### 137.6.9 Cost, measured (J5)
 

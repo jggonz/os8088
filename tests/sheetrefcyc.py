@@ -68,7 +68,7 @@ def main():
         S = lambda n: m.sym(n)
         dispcp.open_drive(m, mo, S, M.settle, letter="B")
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
-        mo.dblclick(*SF.APPS_FOLDER)
+        SF.open_apps(m, mo)
         M.settle(m)
         SF.open_shin(m, mo)
         M.settle(m, limit=180)
