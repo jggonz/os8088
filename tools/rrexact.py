@@ -856,6 +856,13 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     if prev is not None and not PAGED:
         print("   (scene %d on the glass)%s" % (i, glass(prev, f0, psub) if not pnoglass
                                                else "  glass not compared (a sub-window changed)"), flush=True)
+    if os.environ.get("RREXACT_DUMP"):  # (R3D's slot as the scenes left it:
+        seg = p.block()["slots"]["W2"][0]   # every site it patched in its own
+        m.pause()                           # image, REGULUS-SPEC 7.4)
+        try:
+            open(os.environ["RREXACT_DUMP"], "wb").write(bytes(m.read(seg << 4, 0xA000)))
+        finally:
+            m.run()
     wdt, h, data = m.fbuf()
     os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
     if PAGED:                       # BOTH pages drawn and pinned, not one

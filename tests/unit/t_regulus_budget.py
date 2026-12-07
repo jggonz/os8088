@@ -37,9 +37,9 @@ caught by something that is not the gate:
     and not the gate's: the cache rows are the KB this row derives (every
     machine's KEEP and FRESH modules, first fit in 40KB rows); every
     machine's cached set fits them; every module with alternates is marked
-    so and no other is; DBG, NAV and SCR are KEEP, the R3D builds FRESH and
-    the rest of a flight's modules PIN - resident in a slot of their own
-    (RR_ABI 34); and the gate REFUSES a KEEP module put in a PIN module's
+    so and no other is; DBG, NAV and SCR are KEEP, and the rest of a
+    flight's modules PIN - resident in a slot of their own (RR_ABI 34; the
+    R3D builds since 36); and the gate REFUSES a KEEP module put in a PIN module's
     slot, a launch claim past the ceiling (a doctored rrabi.inc) and a spine
     whose cache rows its KEEP modules have outgrown.
 
@@ -357,14 +357,11 @@ def main():
         check(cls_of.get(K[n], 0) & KEEP, "%s is a KEEP module" % n,
               "a mode or tool module may be evicted; REGULUS-SPEC 7.4")
     for n in ("RRM_VID", "RRM_VP", "RRM_VIDC", "RRM_FLT", "RRM_SND",
-              "RRM_SHL"):
+              "RRM_SHL", "RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH"):
         check(not cls_of.get(K[n], PINC) & PINC, "%s is a PIN module" % n,
               "every bracket runs it and it is RESIDENT in its slot (RR_ABI "
-              "34): never cached")
-    for n in ("RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH"):
-        check(cls_of.get(K[n], 0) & K["RRMC_FRESH"], "%s is FRESH" % n,
-              "R3D converts its models in place and saves patch sites at "
-              "INIT: its every load wants the pristine copy (7.4)")
+              "34; R3D's builds since 36, their EXIT putting back every site "
+              "they patch): never cached")
     for mid, slot, row, cls in dirs:            # a PIN module's slot is its
         if cls & PINC:                          # own and its alternates'
             continue

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 35          ; the spine refuses a module built with another
+RR_ABI          equ 36          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -111,7 +111,10 @@ RR_ABI          equ 35          ; the spine refuses a module built with another
                                 ; STATE 10 KB and RRST_PRIV 2400h; 35:
                                 ; RRSOL_PERSP - a model in true perspective,
                                 ; the lanegate's ring flown through
-                                ; (REGULUS-SPEC 11.3.3)
+                                ; (REGULUS-SPEC 11.3.3); 36: R3D RESIDENT -
+                                ; its four builds RRMC_PIN, its EXIT putting
+                                ; back every site it patches (r3_sites), INIT
+                                ; converting the models once an image (7.4)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -232,10 +235,11 @@ RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; the window's close, NEVER cached (RR_ABI 34:
                                 ; its INIT must take the image its EXIT left)
 RRMC_FRESH      equ 2           ; a PIN module whose INIT needs a PRISTINE
-                                ; image (R3D: it converts its models in place
-                                ; and saves patch sites as assembled): CACHED,
-                                ; never evicted, copied at every load - the
-                                ; class every PIN module had until RR_ABI 34
+                                ; image: CACHED, never evicted, copied at
+                                ; every load - the class every PIN module had
+                                ; until RR_ABI 34, and R3D's until 36. No
+                                ; module is FRESH now; the door and the gate
+                                ; still keep the class
 RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
                                 ; evicted least recently LOADED first
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine

@@ -116,7 +116,7 @@
 
     RR_MODULE R3_ID, RRS_W2
         RR_VERB r3_init             ; 0 INIT
-        RR_VERB r3_ok               ; 1 EXIT
+        RR_VERB r3_exit             ; 1 EXIT
         RR_VERB r3_info             ; 2 INFO
         RR_VERB r3_ok               ; 3 SELFTEST
         RR_VERB r3_draw             ; 4 RRV_W2_DRAW
@@ -184,6 +184,29 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
  %endrep
 %endmacro
 
+; r3_exit - EXIT: every site R3D patches in its own image back as assembled
+; (r3_sites, tools/rrsites.py) - the cores' inks, slopes, ends and view, the
+; dust's, the field's and the lines' immediates, the doors a frame patches,
+; the interlace's patches, the words that cache what the code holds and
+; r3_gen. R3D is RESIDENT (REGULUS-SPEC 7.4): its next INIT takes this image
+r3_exit:
+    mov si, r3_sites
+    cld
+.l:
+    lodsw
+    or ax, ax
+    jz r3_ok
+    xchg ax, di
+    lodsw
+    or di, di
+    js .b
+    mov [di], ax
+    jmp short .l
+.b:
+    and di, 7FFFh
+    mov [di], al
+    jmp short .l
+
 r3_info:
     mov ax, R3_VER
 r3_ok:
@@ -200,9 +223,10 @@ r3_ok:
 ; =============================================================================
 r3_init:
     mov word [r3_pcvk], 0           ; (no level: r3_pcv made afresh)
-    cmp byte [r3_conv], 0
-    jne r3_ok
-    mov byte [r3_conv], 1
+    mov al, 1                       ; the models converted ONCE AN IMAGE: R3D
+    xchg al, [r3_conv]              ; is resident (REGULUS-SPEC 7.4), so a
+    xor al, 1                       ; later load walks them for r3_hfp alone
+    mov [r3_cvon], al
     mov ax, [..@r3_fka]             ; the ink sites as assembled: r3_drawfx
     mov [r3_fsv], ax                ; puts them back after a flashing object
     mov ax, [..@r3_fka + 2]
@@ -302,6 +326,7 @@ r3_gload:
     cmp si, 6
     jb .lc
     mov di, r3_hfp + 8 * 3 * RRMDL_COUNT
+    mov byte [r3_cvon], 1           ; (a fresh copy: converted)
     xor si, si
 .lv:
     mov [r3_li], si
@@ -338,6 +363,10 @@ r3_convlevel:
     mov ah, 3
     mul ah
     mov cx, ax
+    cmp byte [r3_cvon], 0           ; (converted already: walked, r3_hfp's
+    jne .v                          ; words its only output)
+    add si, cx
+    jmp short .vd
 .v:
     mov al, [si]
     add al, 15
@@ -345,11 +374,16 @@ r3_convlevel:
     mov [si], al
     inc si
     loop .v
+.vd:
     mov al, [bx + 3]                ; nplanes x 3 components
     mov ah, 3
     mul ah
     mov cx, ax
     jcxz .nop
+    cmp byte [r3_cvon], 0
+    jne .pl
+    add si, cx
+    jmp short .nop
 .pl:
     mov al, [si]
     add al, 15
@@ -396,6 +430,15 @@ r3_convlevel:
     inc ax
     loop .h
     pop bx
+    cmp byte [r3_cvon], 0
+    jne .cv
+    mov cl, [si + 1]                ; (converted: past it)
+    xor ch, ch
+    add si, cx
+    add si, 8
+    inc dh
+    jmp short .f
+.cv:
     mov cx, 3                       ; cn
 .n:
     mov al, [si + 2]
@@ -6189,6 +6232,22 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %include "rrgeom.inc"
 %include "rrmodels.inc"             ; GENERATED: tools/rrmodel.py build --emit
 
+; THE SITES R3D PATCHES IN ITS OWN IMAGE, as assembled (r3_exit): GENERATED
+; by tools/rrsites.py out of the first pass's listing and image, R3_SITES
+; on the second pass. A fixed capacity, so both passes lay the image out
+; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
+; it is a site
+R3_NSITE    equ 168                 ; (158 at RR_ABI 36: ten spare)
+r3_sites:
+%ifdef R3_SITES
+%include R3_SITES
+%endif
+%if ($ - r3_sites) > R3_NSITE * 4
+ %error "R3_NSITE: more self-patched sites than the table holds"
+%endif
+            times R3_NSITE * 4 - ($ - r3_sites) db 0
+            dw 0
+
 ; --- bss ---------------------------------------------------------------------
 %assign R3_BSSN 0
 %macro R3VAR 2
@@ -6387,6 +6446,7 @@ R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
 R3VAR r3_pcv, 2 * 24                ; ...4 (cn . v0) by face (r3_pcvfill),
 R3VAR r3_pcvp, 2                    ; the next face's, and the level and
 R3VAR r3_pcvk, 3                    ; prop they were made for
+R3VAR r3_cvon, 1                    ; r3_convlevel converts (else walks)
 R3VAR r3_pbox, 8                    ; ...its drawn faces' px and rows (r3_pface)
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then

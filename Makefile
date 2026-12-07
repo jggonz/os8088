@@ -23715,8 +23715,16 @@ $(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulu
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
-$(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rr3dnav.inc apps/regulus/rr3dpp.inc apps/regulus/rrabi.inc apps/os88api.inc $(RRGENINC) | $(BUILD)
+# TWO PASSES (REGULUS-SPEC 7.4: R3D is resident, and its EXIT puts every site
+# it patches back): the first lays the image out with an empty r3_sites,
+# tools/rrsites.py reads its listing and image into $(RRGEN)/r3sites*.inc,
+# the second assembles that in (a fixed capacity: the same layout) and
+# --check holds the second to the first
+$(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rr3dnav.inc apps/regulus/rr3dpp.inc apps/regulus/rrabi.inc apps/os88api.inc tools/rrsites.py $(RRGENINC) | $(BUILD)
 	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	python3 tools/rrsites.py $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -DR3_SITES='"r3sites$*.inc"' -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	python3 tools/rrsites.py --check $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
 $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc

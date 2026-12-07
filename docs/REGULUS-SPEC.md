@@ -1397,7 +1397,7 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    and its CLASS: `RRMC_PIN` if every bracket of the machine runs it,
    `RRMC_KEEP` if it is a mode's or a tool's (`RRMC_FRESH` for one every
    bracket runs whose INIT cannot take the image its EXIT left - 7.4's
-   PIN rule); `| RRMC_ALT` and the door's
+   PIN rule; none is, since R3D's EXIT puts its sites back); `| RRMC_ALT` and the door's
    line if it is an alternate (7.1).
 3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**. (A
    module built more than once from one source, as R3D is - 11.5 - has a
@@ -1430,8 +1430,8 @@ PIN modules, held twice for no purpose: the owner, 2026-12-07).
 
 | class | modules | where it lives | rule |
 |---|---|---|---|
-| `RRMC_PIN` | every bracket of the machine runs it: VID (VP, VIDC), FLT, SND, SHL | its SLOT, from the first door to the window's close (`rr_sres`) | read off the disk into its slot when it is not there (the first door; a window moved to a display with other alternates), NEVER cached; a load is the checks, the bss zeroed and INIT on the image its last EXIT left |
-| `RRMC_FRESH` | every bracket runs it and its INIT needs a PRISTINE image: R3D's four builds | the cache, never evicted | a load is a copy out of the cache (what every PIN module had until `RR_ABI` 34) |
+| `RRMC_PIN` | every bracket of the machine runs it: VID (VP, VIDC), FLT, SND, SHL, and R3D's four builds since `RR_ABI` 36 | its SLOT, from the first door to the window's close (`rr_sres`) | read off the disk into its slot when it is not there (the first door; a window moved to a display with other alternates), NEVER cached; a load is the checks, the bss zeroed and INIT on the image its last EXIT left |
+| `RRMC_FRESH` | every bracket runs it and its INIT needs a PRISTINE image: NONE since `RR_ABI` 36 (R3D's four builds until then) | the cache, never evicted | a load is a copy out of the cache (what every PIN module had until `RR_ABI` 34); the door and the gate keep the class |
 | `RRMC_KEEP` | mode and tool modules: NAV, SCR, DBG; later GAL, STN, OUT, MIS | the cache while it fits | evicted **least recently LOADED first**; a load is a copy |
 
 **The PIN rule: INIT takes the image its EXIT left.** A module that patches
@@ -1443,12 +1443,66 @@ request, the flags, the counters - and VID's EXIT (`vid_rest`, rrvidhud.inc:
 VID, VIDC and VP) puts back the three sites it patches in its own code (the
 message line's two doors, which its INIT saves "as assembled", the hit
 lamp's `JNE` and the first pass's `CALL`). FLT and SHL needed nothing: FLT's
-INIT applies the options afresh and SHL patches nothing. **R3D is FRESH**:
-its INIT converts the models in place once a load (`r3_conv`, in its image)
-and saves its ink sites as assembled into bss (`r3_fsv`), and its cores are
-patched every frame; making it resident is R3D's work (its INIT split into
-"once an image" and "every load", its EXIT putting `r3_iltab`'s patches out)
-and would take its 21-22KB out of the cache. `regulusmods` holds every PIN
+INIT applies the options afresh and SHL patches nothing. **R3D is PIN
+since `RR_ABI` 36** (it was FRESH, a pristine copy in the cache, 23-24KB):
+
+- its INIT is split: the models are CONVERTED once an image (`r3_conv`, a
+  byte of the image, set at the first INIT and never put back), and every
+  load WALKS them for the hull words `r3_hfp` alone (`r3_cvon` off); the
+  ink sites (`r3_fsv`), `r3_pcvk` and `r3_gen` are made every load. A
+  guest prop is converted at each copy, as before (its slot is bss);
+- its EXIT, `r3_exit`, walks `r3_sites` - every site R3D patches in its
+  own image, with its value as assembled - and writes them back: the
+  cores' inks, slopes, ends, view and stride, the dust's, the field's and
+  the lines' immediates, the doors a frame patches (`r3_xtra`, NAVX, the
+  PERSP object's, the interlace's `r3_iltab` and `r3_lctab`, the walks'
+  `r3_ppat`), and the words that cache what the code holds (`r3_fdks`,
+  `r3_fska`, `r3_fskb`, `r3_gen`). The table is GENERATED
+  (`tools/rrsites.py`): R3D is assembled TWICE (the Makefile), the first
+  pass's listing read for every `MOV` whose destination is a direct address
+  inside the image and for the three tables R3D patches through, the
+  second pass assembling the table in at a fixed capacity (`R3_NSITE`, 168;
+  158, 158, 150 and 121 sites in R3DH, R3DC, R3DK, R3DP) so the layout
+  does not move, and `--check` holding the second pass to the first. A new
+  patched site therefore needs nothing but its `MOV`; one reached through
+  a NEW table needs a line in `rrsites.py`.
+- what it costs: +748 bytes of image a build - the table 674 (4 bytes a
+  site, the terminator), `r3_exit` and INIT's split the rest - and 1 of
+  bss; W2 34 -> 35KB; and NOTHING at draw time - the frame runs the same code as
+  before. The cache loses R3D's image: its rows re-derive from 26 + 36 to
+  38 + 1KB (row 0 NAV, SCR and DBG; row 1 empty, the constant's second
+  row), the launch claim 265 -> 243KB and claim + spine 275 -> 253KB of
+  the 454 ceiling.
+- proved: `regulusmods` holds R3D's image at the bracket's entry, first
+  door against a later door after a flight, byte for byte on CGA, a lone
+  Hercules and (since this) VGA - red with `r3_exit` skipped (R3DC's image
+  differs at 0841h, 17F7h, ...); and every byte R3D's slot held
+  differently from its built image after ALL of `rrexact`'s scenes (every
+  group, all four cores: the dust, the fields, the marks, interlace, NAV's
+  markers and sub-window, the lane, the props and the ring) was a site of
+  the table, the models or the spine's header words.
+- **Measured** (MartyPC, the 360KB disks; `RR_ABI` 35's tree with 11.3.3.1
+  against 36's, each run twice, guest seconds - the first door Enter to the
+  title's first frame, a later door Esc and Enter, a return door NAV
+  unloaded and evicted and `SYSTEM` asked for, to its next frame):
+
+  | | CGA 35 | CGA 36 | Hercules 35 | Hercules 36 | VGA 35 | VGA 36 |
+  |---|---|---|---|---|---|---|
+  | first door | 11.87, 11.92 | 12.37, 12.33 | 12.27, 12.48 | 12.45, 12.52 | 11.63, 11.58 | 12.18, 12.18 |
+  | later door | 2.12, 1.75 | 1.60, 1.50 | 2.60, 2.45 | 2.52, 2.35 | 2.05, 1.93 | 2.05, 1.88 |
+  | return door | 2.87, 2.88 | 2.95, 3.02 | 3.78, 3.70 | 3.98, 3.92 | 3.77, 3.72 | 4.05, 4.03 |
+
+  The same nine parts read in each. A later door no longer copies R3D's
+  24KB out of the cache (0.1 to 0.4 s), and the EXIT's walk is ~5k cycles;
+  the first and return doors' +0.1 to +0.55 s are their READS - the part
+  file's layout moved (each R3D build +748 bytes ahead of NAV's part) and
+  nothing else in them did - which the next layout change can move either
+  way. At draw time it is the same code: the gate passage (11.3.3.1's
+  script) 486.6 / 966k -> 486.8 / 966k on CGA, 559.0 / 1,190k -> 558.8 /
+  1,190k on Hercules, 423.1 / 811k -> 424.0 / 815k on VGA (mean / worst
+  tenth), and the seven scenes A-G within a few k of the base on all three
+  (17.9.4's script; the one- and two-frame cells of G, which wait on the
+  card's retrace, within 30k). `regulusmods` holds every PIN
 module to the rule: the PIN slots' images at the bracket's entry (a
 breakpoint on `rr_main`, every INIT done, no frame run) at the first door and
 at a later door after a flight, a return door and the title must be equal
@@ -1552,7 +1606,11 @@ the spine's rows are not the ones these modules derive; it prints a
 FORECAST when a KEEP module does not fit beside the rest.
 `t_regulus_budget` is its second reader, with a model of its own.
 
-**What each machine holds at `RR_ABI` 35** (`rrbudget`, rows 26 + 36KB):
+**At `RR_ABI` 36 R3D lives in its slot** (above): the rows are 38 + 1KB -
+row 0 NAV, SCR and DBG (38,192 bytes), row 1 empty - and the launch claim
+243KB, claim + spine 253KB of the 454 ceiling (265 and 275 at 35).
+
+**What each machine held at `RR_ABI` 35** (`rrbudget`, rows 26 + 36KB):
 
 | machine | slot V (resident) | slot W2 (cached) | row 0 | row 1 | spare |
 |---|---|---|---|---|---|
@@ -2457,7 +2515,8 @@ console form's save-under (17.12, Wave N6), and from `RRP_OFF` (16KB) the
 PROPS (11.6, Wave N7): the props are NOT R3D's own models - R3D copies
 one at a time into its guest slot. R3D is the only reader of its own, and
 DS-relative tables keep every hot read free of an override. INIT converts the
-model blobs in place into ready indices, once a load.
+model blobs in place into ready indices, once an IMAGE (R3D is resident,
+7.4: a later load walks them for the hull words alone).
 
 ### 11.5 One source, four builds (the W2 split)
 
