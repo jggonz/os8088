@@ -1958,12 +1958,22 @@ r3p_seg:                            ; AX = y
 %else
     cmp byte [r3_core], 0           ; (the object's core's two phases)
     jne .bf
-    mov [r3c_clip.be0 - 2], di
+ %if R3_HC
+    mov [r3c_clip.be0 - 2], di      ; (the card: the CMP's immediate)
     mov [r3c_clip.be1 - 2], di
+ %else
+    mov [r3c_clip.lb0 - 2], di      ; (COMPOSE: the row LEA's displacement)
+    mov [r3c_clip.lb1 - 2], di
+ %endif
     jmp short .bd
 .bf:
+ %if R3_HC
     mov [r3c_free.be0 - 2], di
     mov [r3c_free.be1 - 2], di
+ %else
+    mov [r3c_free.lb0 - 2], di
+    mov [r3c_free.lb1 - 2], di
+ %endif
 .bd:
 %endif
 %if R3_P16
@@ -1975,9 +1985,15 @@ r3p_seg:                            ; AX = y
     add di, ax
     mov bx, [r3_rowtab + bx]        ; BX = row y's offset in COMPOSE
 %else
+ %if R3_HC == 0
+    mov cx, di                      ; (the end, which the row's LEA adds back)
+ %endif
     mov di, ax
     shl di, 1
     mov bp, [r3_rowtab + di]        ; BP = row y's offset in COMPOSE
+ %if R3_HC == 0
+    sub bp, cx                      ; ...less the end's: it counts up to 0
+ %endif
     and ax, 1                       ; the core, at the row's phase
     shl ax, 1
     mov di, [r3_cvtp]
@@ -2021,7 +2037,8 @@ r3p_segend:
 ; for every model on every adapter.
 ;
 ; In 1bpp and 2bpp each edge's slope is also PATCHED into the raster core's
-; step (R3SLOPE: DL = its 1/256, AX = its whole pixels): an immediate is 4
+; step (R3SLOPE: DL = its 1/256, AL = its whole pixels, a signed byte - the
+; ADC's sign-extended immediate, 3 bytes, not 4): an immediate is 4
 ; bytes a row cheaper to fetch than a memory operand, and with two phases a
 ; core and only the object's core patched that is four stores an edge
 ; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
@@ -2054,14 +2071,14 @@ r3p_segend:
     jne %%f
     mov [r3c_clip.%1f0 - 1], dl
     mov [r3c_clip.%1f1 - 1], dl
-    mov [r3c_clip.%1i0 - 2], ax
-    mov [r3c_clip.%1i1 - 2], ax
+    mov [r3c_clip.%1i0 - 1], al
+    mov [r3c_clip.%1i1 - 1], al
     jmp short %%x
 %%f:
     mov [r3c_free.%1f0 - 1], dl
     mov [r3c_free.%1f1 - 1], dl
-    mov [r3c_free.%1i0 - 2], ax
-    mov [r3c_free.%1i1 - 2], ax
+    mov [r3c_free.%1i0 - 1], al
+    mov [r3c_free.%1i1 - 1], al
 %%x:
 %endmacro
 r3_lnext:
@@ -2280,7 +2297,12 @@ r3_rnext:                           ; (DL is free until it is set)
     sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
     cbw                             ; SF one (CBW, XCHG, LEA and MOV keep
     xchg ax, di                     ; the flags)
+ %if R3_HC
     lea di, [bp + di]               ; DI = the first byte (BP = the row's)
+ %else
+    lea di, [word bp + di + 0]      ; DI = the first byte: BP is the row's
+.lb%1:                              ; offset less the segment's end, the end
+ %endif                             ; PATCHED here (r3p_seg)
     mov ah, [r3_lmB + si]           ; AH = the first byte's bits kept
     jz .w2%1                        ; (two bytes: a word)
     js .o%1                         ; (one byte)
@@ -2309,13 +2331,13 @@ r3_rnext:                           ; (DL is free until it is set)
     pop si
  %endif
 .s%1:
-    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext)
-.lf%1:
-    adc si, strict word 0
+    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext):
+.lf%1:                              ; its whole pixels a SIGNED BYTE (the slope's
+    adc si, strict byte 0           ; high byte, CBW'd), so a 3-byte ADC
 .li%1:
     add dl, strict byte 0           ; ...and the right's (r3_rnext)
 .rf%1:
-    adc bx, strict word 0
+    adc bx, strict byte 0
 .ri%1:
  %if R3_HC                          ; the CARD: an even view row is bank 0 or
     add bp, R3_HBANK                ; 2 (VY = 0 mod 4), one bank on; an odd
@@ -2324,12 +2346,12 @@ r3_rnext:                           ; (DL is free until it is set)
     sub bp, R3_HWRAP
 %%k:
   %endif
- %else
-.sb%1:
-    add bp, byte 0                  ; STRIDE
- %endif
     cmp bp, strict word 0           ; the segment's end (r3p_seg)
 .be%1:
+ %else
+.sb%1:
+    add bp, byte 0                  ; STRIDE: zero at the segment's end
+ %endif
     je .e
  %if %1
     jmp .p0
@@ -2354,10 +2376,10 @@ r3_rnext:                           ; (DL is free until it is set)
     jns .k1k
     sub bp, R3_HWRAP
 .k1k:
- %else
-    add bp, [r3_stride]
- %endif
     cmp bp, [.be1 - 2]
+ %else
+    add bp, [r3_stride]             ; (zero at the end)
+ %endif
     je .e
     jmp .p0
 ; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
