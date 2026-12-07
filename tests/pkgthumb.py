@@ -285,7 +285,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
         hdirty = np_sym("np_hdirty")
         nw = dispcp.win_list(m, S)[-1]
         M.until(m, lambda _: M.pkg_read(m, nw, hdirty, 1)[0] == 0,
-                "Note Pad's height count", poll=0.25, limit=120)
+                "Note Pad's height count", limit=120)
     mo.to(4, 4)                                  # pointer off everything
     M.settle(m)
     px = rows(m)
