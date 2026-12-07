@@ -2649,6 +2649,65 @@ and on MartyPC:
 - `regulus-gal-map` on all three adapters;
 - `rrbench` props and scenes, and the door times, before and after.
 
+## 2026-12-07 - The plans brought back in step with the game
+
+The owner: *"Let's look at the plan. First update it if it is out of sync
+with where we actually are."* The five plans had been written before the
+code and annotated wave by wave; their headers still said "PROPOSED.
+Nothing here is built" (the overall plan, the combat plan) and "PLANNED"
+(the galaxy plan) over a game that runs from the title to REGULUS. This
+was a documentation pass only: no code, no test, no new design for the
+phases still to come.
+
+What changed: the overall plan gained *Where we are (2026-12-07)* - what is
+playable, each phase's real state, and the numbers that moved its
+assumptions - and one *Owed* list, gathered from every "owed", "not built"
+and "not run" note across the plans, the SPEC and this diary, grouped as
+performance, presentation, housekeeping and never-run. Its sections were
+corrected in place, each pointing at the SPEC section that now decides,
+and its table of the owner's decisions was extended from eight rows to
+everything decided since 2026-12-05. The combat, nav and galaxy plans got
+true status lines and per-story states; superseded text (the gate's
+choosing form, 3-8 s lanes, the RUN block's first layout, death deleting
+the save) is marked, not deleted. The props catalogue now says which props
+the generator actually picks: eight of fourteen, with five drawn by
+nothing yet.
+
+The biggest drifts:
+
+- **Memory.** The plan still described fixed slot budgets, a 448KB ceiling,
+  a 12KB spine gate and 75%/90% warning lines. The build has derived every
+  slot from its occupant since `RR_ABI` 34, keeps the PIN modules resident,
+  and claims 243KB plus a 10KB spine of a measured 454KB ceiling.
+- **Pillar 1.** The plan's "about 15 fps" was a prediction of 19-24 fps
+  halved. Measured, it holds in open space (the overlay, the jump, the
+  lane, the viewfinder) and is missed wherever a large body and a ship or
+  station fill the view - the Skirmish bad scene with a backdrop and the
+  navigation scenes C to F. The levers are priced and none is pulled.
+- **The galaxy is not chosen on the map.** A gate leads to its own system
+  and the map is for planning (18.25.1), which the overall plan's layer
+  table and section 8 still contradicted.
+- **Death does not delete the save**, and RUN and META are one file of
+  172 bytes, not two files.
+- **Several planned pieces were never built** and the plans did not say
+  so: the `REC` module (the recorder is FLT's), locked playback, the
+  debugger's script file and field report, the frame dump beside a saved
+  flight, the joystick, and the Hercules galaxy map's KNOWN SYSTEMS column.
+
+The SPEC itself was touched only where a sentence was false against the
+code: its status line (it said `RR_ABI` 23; the tree is at 36), 15.1's
+"SYSTEM is entered by the mailbox only", the retired `RRSV_GLYPHS` still
+described as live in five places, 17.16's K5 listed as not done (it was
+built in N1), 15.6's SHL size given in the present tense, and a pointer
+from 2.2's `RR_ABI` 34 table to the build's current one. The combat plan
+stays in `docs/plans/`: its Wave 6, the final pass, is open. The nav plan
+stays while N8's design levers are undecided, the galaxy plan while G-S5,
+G-S12 and G8 are open.
+
+**Tested.** `checkdocs` and `os88index --check`, and `make`; `make
+regulus` and `make regulusdisk` to read the memory table and the disk's
+clusters off the build. Nothing was run on an emulator.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

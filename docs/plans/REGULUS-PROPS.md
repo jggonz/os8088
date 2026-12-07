@@ -7,7 +7,10 @@ R3D's one guest slot); the pipeline that ships them is REGULUS-SPEC 11.6
 and 12.11, and section 7 below says what it decided. Since
 REGULUS-NAV-PLAN 18.4 there is no authored second system: a system
 GENERATOR picks models by kind from tables. The catalogue below is written
-to be that table.
+to be that table. *Re-synced (2026-12-07): the generator is built (GENVER 2,
+REGULUS-SPEC 18.7) and picks eight of the fourteen, KESTREL draws a ninth
+(rock1), and five ship that nothing draws yet (rock3, freighter, lancer,
+corvette, pod). Section 8 says which.*
 
 Everything here is host-side. The `.rrm` sources are in
 `apps/regulus/models/props/`. They compile with `tools/rrmodel.py` and pass
@@ -251,3 +254,41 @@ decisions.
   flat hulls share (`_separates`): the lanegate's far level, whose two
   hulls lie in one plane, was emitted with a plane that orders nothing.
   Only the lanegate's bytes changed.
+
+## 8. What ships, and what uses it (re-synced 2026-12-07)
+
+The PROPS part ships all fourteen props (`rrbudget`: 8,162 bytes, the
+largest 717 of the guest slot's 1,024, in MODELS at 16KB). Section 7's
+"the launch claim 370KB" is history: since `RR_ABI` 34 the layout is
+derived and the claim is 243KB plus the spine (REGULUS-SPEC 2).
+
+Who draws which prop (REGULUS-SPEC 18.7, `rrgal.KIND_MODEL`,
+`STATION_MODEL`, `FACTION_STATION`; GENVER 2):
+
+| id | prop | KESTREL (authored) | generated systems | anything else |
+|---|---|---|---|---|
+| 16 | rock1 | its belt | never: its worst pose (162k on CGA) is over the station's ceiling | - |
+| 17 | lanegate | its gate | every gate (exempt from the ceiling: the only gate model); faces along its lane since `RR_SIMVER` 19 and is drawn in TRUE perspective near (`RRSOL_PERSP`, REGULUS-SPEC 11.3.3) | - |
+| 18 | beacon | its beacon | every BEACON | - |
+| 19 | rock2 | - | every BELT | - |
+| 20 | rock3 | - | never: its worst pose (166k) is over the ceiling | - |
+| 21 | wreck | - (no wreck POI is authored) | every WRECK | - |
+| 22 | hub | - | STATIONs named DEPOT, HAVEN, MARKET, COURT | - |
+| 23 | spindle | - | ANCHOR, SPINDLE, LOCKSIDE, TERMINUS | - |
+| 24 | refinery | the REFINERY station | REFINERY, FOUNDRY, YARDS | - |
+| 25 | bastion | - | OUTPOST, BASTION, WATCH, HOLDFAST, and every station of the LANE GUARD | - |
+| 26 | freighter | - | - | **nothing** (traffic is not built) |
+| 27 | lancer | - | - | **nothing** (the enemies are R3D's three built-in ships) |
+| 28 | corvette | - | - | **nothing** |
+| 29 | pod | - | - | **nothing**: the cargo pod of REGULUS-SPEC 12.10.4 is specified, not built |
+
+R3D's own station (3) stays HIGHDOCK's and a generated HIGHDOCK's. Over
+4,000 generated systems the stations come out hub 1,708, spindle 1,714,
+bastion 1,694, refinery 1,219 and R3D's station 387 (REGULUS-SPEC 18.7).
+
+Since section 7, two things changed how every prop is drawn: a mesh is
+turned to its EYE LINE before it is projected (REGULUS-SPEC 11.3.4), so a
+station no longer turns as the view swings past it; and the lanegate's
+ring is drawn in true perspective inside about 1 km (11.3.3), which costs
+0.72-0.98M cycles a frame on CGA while it fills the view - the frames
+section 1's "Gate and rocks" costing did not foresee.

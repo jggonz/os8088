@@ -1,7 +1,10 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
-**Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 23 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: a Skirmish's S, 17.21, and the instruments' local object, 13.5.1; 20: the field turns with the roll, 12.10.7; 21: NAV's tones, `RRSV_SNDCUE` and `RRSNC_CUE`, 14.3; 22: the field as the contact, `RRSIF_FIELD` and `RRSI_LNAME`, 13.5.1; 23: the PROPS, 11.6).** This is the contract between the spine and its
+**Status: Phases 0 to 3 built - combat (sections 8-16), the system and
+subspace (17), system generation, the galaxy and the run (18); now `RR_ABI`
+36 and `RR_SIMVER` 21 (`rrabi.inc`, `tools/rrsim.py`). Each section names
+the `RR_ABI` or `RR_SIMVER` at which it last changed; the plans' state is
+docs/plans/REGULUS-PLAN.md, *Where we are*.** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -129,6 +132,12 @@ growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 `RR_ABI` 17, 27, 28 and 31 grew W2, V, M1, M2, M3 and the cache by hand).
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
+
+*The tables below are `RR_ABI` 34's. Since then 11.3.3's true perspective
+grew R3D and `RR_ABI` 36 made it resident (7.4): today `make regulus`
+prints slot W2 35KB (R3DK 35,647 bytes, the largest), slots 140KB, the
+cache 38 + 1KB, and **a launch claim of 243KB + the spine's 10 = 253KB of
+the 454KB ceiling** - the build's own print is the current table.*
 
 | slot | KB | occupant(s): need (image + bss, or image + 1,536) | idle at the largest |
 |---|---|---|---|
@@ -488,7 +497,7 @@ calls neither, so the nesting is one deep.
 | 6 | `RRSV_TRACE` | BX = a word | left in `RRDB_TRACE` |
 | 7 | `RRSV_PANIC` | AL = an error | recorded in `RRDB_ERR`; the game leaves the bracket |
 | 8 | `RRSV_QUIT` | - | the game leaves the bracket after this frame |
-| 9 | `RRSV_GLYPHS` | ES:DI = `RR_GLYPH_BYTES` (512) | the kernel's 8x8 glyphs for 32..95 (`OSAPI_FONT_GLYPHS`), copied; CF=1 none. Asked at INIT, before a foreign mode |
+| 9 | `RRSV_GLYPHS` | ES:DI = `RR_GLYPH_BYTES` (512) | RETIRED at `RR_ABI` 34: answers CF=1. The glyphs are copied once a door into TABLES at `RR_GLYPH_OFF` (13.4); until then this copied the kernel's 8x8 glyphs for 32..95 (`OSAPI_FONT_GLYPHS`) at INIT |
 | 10 | `RRSV_SNDINFO` | - | AL = `RRSNI_*`, AH = the chip (section 14.1). No kernel call |
 | 11 | `RRSV_FMCLAIM` | - | the FM chip's channels 0..7 (OPL2 mode); CF=1 refused |
 | 12 | `RRSV_FMREL` | - | every channel off, the chip given back |
@@ -4494,7 +4503,7 @@ Otherwise:
 
 A redraw writes each pixel once: a bar only the pixels between its old and
 new length (masked end bytes), a field only the cells whose character
-changed, from the glyphs `RRSV_GLYPHS` copied at INIT, opaque; the scanner
+changed, from the glyphs in TABLES (13.4; `RRSV_GLYPHS`' copy until `RR_ABI` 34), opaque; the scanner
 the saved background with the new dot over the old dot's box, then over the
 new one's (bytes both share are written the same value twice).
 
@@ -5530,10 +5539,10 @@ the card outside the view and the present copies the view.
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
 | `SYSTEM`, `JUMP` | as `FLIGHT` for SHL; NAV's keys are 17.5 | |
 
-**How `SYSTEM` is entered today: by the mailbox only** (`RRMB_MODE` 5;
-`tools/rrprobe.py ... mode 5`). SETUP's SYSTEM row is Wave N4's (the plan's
-story S1); nothing on the glass leads there yet, so a player cannot reach
-the stub.
+**How `SYSTEM` is entered**: from SETUP's area row (KESTREL, or `SYS
+<seed>`: 17.19, 18.10), from the title's NEW RUN and CONTINUE (18.17,
+18.22), and by the mailbox (`RRMB_MODE` 5; `tools/rrprobe.py ... mode 5`).
+(Until Wave N4 the mailbox was the only way in.)
 
 Enter in `SETUP` writes `RRST_SCEN` (the two ships, a seed off the tick
 counter, `RRSNF_SET | RRSNF_NEW`, the area: 12.6) and asks for `FLIGHT`: FLT's next tick sets
@@ -5549,7 +5558,7 @@ Drawn straight onto the card round the view, never inside it, opaque: a
 shell screen is entered by blacking everything round the view and drawing a
 one-pixel frame outside it, then its text; afterwards only what changes is
 drawn (the blinking PRESS ENTER, a choice line and the stats, the message
-line). Text is the kernel's 8x8 glyphs (`RRSV_GLYPHS`, at INIT), scaled
+line). Text is the kernel's 8x8 glyphs (TABLES' copy, 13.4; `RRSV_GLYPHS` at INIT until `RR_ABI` 34), scaled
 whole pixels across and down (the title 2x2 on 200 lines, 4x3 on Hercules'
 348); a row of a glyph line is built as a 1bpp mask and put as cells - a
 byte on 1bpp, two on CGA through a pixel loop - with an ink, a second ink
@@ -5635,8 +5644,9 @@ change.
 
 ### 15.6 What it costs
 
-SHL is 6,852 bytes of image and 5,632 of bss (51% of M1; the options page
-and the F keys of 15.7 took 719 and 16). A shell frame is
+SHL was 6,852 bytes of image and 5,632 of bss when this was written (51% of
+M1; the options page and the F keys of 15.7 took 719 and 16); grown since,
+it is 11,226 and 7,397 at `RR_ABI` 36, its slot derived (2.1). A shell frame is
 SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
 the screens are drawn at a mode change (the clear round the view is ~16KB of
 card on CGA, ~30KB on Hercules) and otherwise a few cells at a time. Not
@@ -5707,8 +5717,8 @@ no disk.
 
 ### 16.1 The overlay
 
-A band of 40 x 7 cells of the kernel's 8x8 glyphs (`RRSV_GLYPHS` at INIT,
-which is legal inside a bracket: SPEC.md 53.7), white on black, opaque, at
+A band of 40 x 7 cells of the kernel's 8x8 glyphs (TABLES' copy, 13.4; until `RR_ABI` 34
+`RRSV_GLYPHS` at INIT, legal inside a bracket: SPEC.md 53.7), white on black, opaque, at
 the BOTTOM of the screen and centred across it: on CGA it is the whole
 console under the view (rows 144..199), on Hercules a 320-pixel band in the
 console's lower half (rows 292..347). It is drawn straight onto the card at
@@ -7121,7 +7131,7 @@ the five rules of section 3.
 **The services it needs - all exist**: `RRSV_MODEREQ` (a mode change at a
 tick), `RRSV_SETINP` (the autopilot), `RRSV_KEY` (its own place in the
 queue: 6.2), `RRSV_FREAD` at INIT (the data pack: 17.13; INIT answers
-`RRE_READ` when it cannot), `RRSV_GLYPHS` at INIT (its screens' text),
+`RRE_READ` when it cannot), the glyphs in TABLES (its screens' text, 13.4; `RRSV_GLYPHS` at INIT until `RR_ABI` 34),
 `RRSV_SEGAT` never (its map draws at `RRG_VSEG` and `RRG_VSEG1`, VP's own
 second page), `RRSV_SNDCUE` for its refusals' tones (14.3; the rest SND reads off the NAV block itself),
 `RR_SNDPOLL` inside a screen drawn whole. What is reserved and not built:
@@ -7600,7 +7610,10 @@ area; the system record's 512 bytes and 16 POIs.
   belt, gate, beacon and REFINERY drawn as their props; `regulusprops`.
   NOT done: a generated system's STATION variants (18.7, GENVER); the
   gate's facing from a lane and its crossing's accounting (Phase 3); a
-  wreck POI in KESTREL (none is authored); K5's "insert the Regulus disk".
+  wreck POI in KESTREL (none is authored). *Since: the station variants
+  are GENVER 2's (18.7) and the gate faces its lane (18.23.1); K5's
+  "insert the Regulus disk", once listed here, was built in N1 at the door
+  (6.1, 17.13).*
 - **DBG**: its stage table times five FRAME stages one by one and `SYSTEM`
   has six: the sixth is added to the fifth's figure.
 
@@ -7984,7 +7997,7 @@ SCR now, not by NAV - with:
 
 | SCR's | what |
 |---|---|
-| INIT | `RRSV_TRACE` 'SC'; the 8x8 glyphs (`RRSV_GLYPHS`); the panel (`RRSI_CONS`, `RRSP_SERIAL`, `RRSP_STING`) and the LINK cleared |
+| INIT | `RRSV_TRACE` 'SC'; the 8x8 glyphs (TABLES' copy since `RR_ABI` 34, 13.4; `RRSV_GLYPHS` before); the panel (`RRSI_CONS`, `RRSP_SERIAL`, `RRSP_STING`) and the LINK cleared |
 | EXIT | the panel put away (`RRSI_CONS`, `RRSP_SERIAL` 0) |
 | FRAME | the page geometry; the keys (its own place in the queue, 6.2: SYSTEM's, the map's, the dock screen's, the panel's); then by the mode - `MAP` the map, `DOCK` the dock screen, `PANEL` the viewfinder, `SYSTEM` and `JUMP` the hails and the console form, `FLIGHT` a Skirmish's S (below); last, the hail it holds into the link |
 

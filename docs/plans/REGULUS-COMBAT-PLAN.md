@@ -1,6 +1,20 @@
 # REGULUS RUN - space combat and the 3D engine (Phases 0 and 1)
 
-**Status: PROPOSED. Nothing here is built.** The whole-game plan is
+**Status (re-synced 2026-12-07): Phases 0 and 1 are BUILT - Waves 0 to 5
+and Wave 7 - and Wave 6 is OPEN.** Skirmish is playable on Hercules, CGA
+and VGA or EGA in sixteen colours, with the speaker or AdLib, the black box
+and the debugger; [../REGULUS-SPEC.md](../REGULUS-SPEC.md) is the contract
+for all of it, and where this plan and the SPEC differ the SPEC is right.
+What remains is Wave 6 - the final pass, which plan 10.1 defers to once
+before the merge and the other phases share - the section 12 acceptance
+(the frame rate is MEASURED and not met with a backdrop: REGULUS-PLAN
+*Where we are*), and a few planned pieces never built (locked playback,
+the field benchmark's script and `RRBENCH.TXT`, the `REC` module, the
+manual). So this plan stays in `docs/plans/` while Wave 6 is open; the
+remainders are in REGULUS-PLAN's *Owed* list. Notes marked *As built*
+below are the re-sync's; the text around them is the plan as written.
+
+The whole-game plan is
 [REGULUS-PLAN.md](REGULUS-PLAN.md); read its sections 4 (segments), 5 (the
 frame loop) and 6 (determinism) first, because this document builds on them
 and does not repeat them.
@@ -34,6 +48,14 @@ A complete small game.
 
 Not in Phase 1: areas and travel, the subspace overlay, docking, trade,
 outfitting, the galaxy. Phase 1 reserves what they need (section 13).
+
+*As built (SPEC 12, 13, 14, 15, 16): all of the list above, with these
+differences - the attract demo is one shipped recording, a Skirmish fight
+(SPEC 15.3); the options are the GRAPHICS options F1-F3 and sound/music
+toggles (SPEC 15.7), not a keys page; "one key saves" is F9, with no frame
+dump beside the file; locked playback and the field benchmark were not
+built (the benches host-step the game instead, SPEC 6.5). Wave 7 added the
+missile, flares, the hit flash, portraits and comms.*
 
 ---
 
@@ -75,6 +97,16 @@ plan is built so that the gap is closed by data rather than by redesign:
 | compiled models | a model's vertex code emitted by the host tool | a reserved story |
 | direct-to-page on a lone Hercules | page flip instead of compose and blit | a reserved story |
 
+*As built: the prediction was optimistic. MEASURED on the bad scene (SPEC
+6.5, re-taken on `74d9dd556`), a frame is 325k on CGA, 365k on Hercules and
+294k on VGA with no backdrop, 367k / 414k / 332k with a planet: 15 fps is
+reached on VGA in empty space, 12 on Hercules in empty space, and not with
+a backdrop. Of the levers: direct-to-page on a lone Hercules was BUILT
+(R3DK, SPEC 8.4) and the VGA flip no longer waits (SPEC 8.3); the
+backdrop interlace was built as an OPTION (F1, on by default on Hercules
+only); the gunship model economy was declined by the owner; compiled
+models were never taken; the rest are open (REGULUS-PLAN *Owed*).*
+
 ### 2.1 Decision measurements
 
 CLAUDE.md allows a measurement mid-work when the number decides a design.
@@ -89,6 +121,13 @@ written into its report:
 | D4 | does a 36.4 Hz tick look smooth at 12-15 fps, or is 72.8 Hz wanted; and what three-axis turning costs a tick, which decides whether roll is always on | 3 |
 | D5 | table-driven vertices against compiled models | only if D1-D3 leave a gap |
 | D6 | the 16-colour planar core on an 8088: fixed cost per polygon and per row on a VGA and on an EGA, and the page flip's wait. Decides whether Tier A colour is 16 or the 4-colour fallback | 1 |
+
+*As built: D6 was taken and decided Tier A's colour - sixteen (SPEC 8.3;
+the "EGA" figures are the bit-mask path run on a VGA, MartyPC having no
+EGA). D1 to D5 were not reported under those names: related figures are
+SPEC 6.4 and 6.5 (the frame's stages), 8.3, and 12.5 (the tick), D3's
+Hercules view size stayed at its start values, and D5 (compiled models)
+was never taken (diary, *Tested and not tested*).*
 
 ---
 
@@ -604,6 +643,17 @@ Shared data: STATE (8KB), SCENE (2KB), COMPOSE (16KB), TABLES (8KB), MODELS
 (16KB). Predicted launch total with a 64KB module cache: 262KB of the 448KB
 ceiling.
 
+*As built (SPEC 2, 7.4, 11.5): the budgets above are gone - since `RR_ABI`
+34 each slot is its largest occupant rounded to a KB (V 14, W1 18, W2 35,
+M1 19, S 10, X1 4KB today) and the gate fails only at a 64KB segment. `REC`
+was never built: the black box is FLT's, recording into STATE (SPEC 15.4),
+and slot X2 is an empty 1KB. `DBG` is the overlay and two mailbox commands;
+the mailbox itself is the spine's (SPEC 9, 16). R3D was split by FORMAT
+rather than by core - four builds of one source, R3DK, R3DH, R3DC, R3DP
+(SPEC 11.5) - and VID into VIDH, VIDC and VP. STATE is 10KB and MODELS
+28KB; the launch claim is 243KB plus a 10KB spine against a measured 454KB
+ceiling (REGULUS-PLAN *Where we are*).*
+
 ---
 
 ## 9. Host tools
@@ -616,6 +666,12 @@ ceiling.
 | `tools/rrrender.py` | the reference renderer: SCENE packet to compose buffer, and a PNG |
 | `tools/rrprobe.py` | finds the debug block in a running guest, reads state, sends mailbox commands |
 | `tools/rrpack.py` | data packs and the cockpit art converter |
+
+*As built: no `rrpack.py` - the cockpit art is `tools/rrpanel.py`, the
+portraits and comms `tools/rrface.py`, and no data pack exists. Added:
+`rrexact.py` (R3D against `rrrender` on the guest), `rrbench.py` (the bad
+scene), `rrbudget.py` (the layout and its gate), `rrsong.py` (the songs).
+REGULUS-PLAN 14 has the whole list as it stands.*
 
 Artwork is source: the cockpit art and any generated images keep their
 prompt and their selected source, and runtime assets are built by a
@@ -631,7 +687,15 @@ ownership boundaries. Per CLAUDE.md, a wave verifies on the host and by one
 boot to look, and **names** the rows; the soak union and `test-full` run
 once, after Wave 6.
 
+*Where the waves stand (2026-12-07): Waves 0 to 5 and 7 are BUILT; Wave 6
+is OPEN. The commits name features, not waves, so their exact boundaries
+are not recorded (diary, *What the record does not say*).*
+
 ### Wave 0 - contracts and skeleton
+
+*BUILT (`c6ba47cdc`, the walking skeleton; SPEC 1-10; K3a `fea3325f8`).
+Not done: K1 as a shared helper; K3a's kernel bytes never reported; the
+EGA run on a real EGA (MartyPC has none).*
 
 - `docs/REGULUS-SPEC.md`: the module ABI, slots and budgets, `rrabi.inc`'s
   layouts (STATE, SCENE, dirty list, debug block), the recording format,
@@ -651,6 +715,10 @@ once, after Wave 6.
 
 ### Wave 1 - the rasteriser
 
+*BUILT (SPEC 8.3, 11; R3D byte-exact against `rrrender` through
+`rrexact.py` on all four raster cores). D6 taken; D1 and D2 not reported
+under their names.*
+
 - `rrtables.py`, `rrmodel.py` and the first model.
 - `rrrender.py`, then `R3D`'s transform, cull and the three raster cores,
   matched to it byte for byte on pinned poses.
@@ -663,6 +731,10 @@ once, after Wave 6.
 
 ### Wave 2 - the scene
 
+*BUILT (SPEC 11, 13), except locked playback with golden frame checksums:
+the scenes are pinned through SCENE by `rrexact.py` instead. D3 not
+reported; the Hercules view kept its start size.*
+
 - Level of detail, hull order, the second object slot, backdrops, dust,
   lines and markers, the erase rules, the governor.
 - The cockpit art and the instrument framework.
@@ -671,6 +743,11 @@ once, after Wave 6.
   locked playback with golden frame checksums on every adapter.
 
 ### Wave 3 - flight and the envelope
+
+*BUILT (SPEC 12, 15.4; FLT bit-exact against `rrsim`; the black box saves
+with F9 and replays tick for tick). No frame dump is saved beside a flight.
+D4's answer is in the design: 36.4 Hz ticks, roll always on (SPEC 12.5,
+12.5.1).*
 
 - `rrsim.py`'s tick, then `FLT`: flight, the player frame, rotations, the
   envelope, the range table, the bump.
@@ -683,6 +760,8 @@ once, after Wave 6.
 
 ### Wave 4 - combat
 
+*BUILT (SPEC 12.7, 13, 14).*
+
 - The stat block and the presets, weapons, damage, the AI and its three
   profiles, the explosion.
 - `SND`: effects on the speaker and on AdLib.
@@ -692,6 +771,13 @@ once, after Wave 6.
 
 ### Wave 5 - the shell
 
+*BUILT (SPEC 14, 15): the title, the attract demo, Skirmish setup, the
+result, the options page (graphics options and sound toggles; no keys
+page), music on both backends (eleven pieces by now). NOT built: the field
+benchmark and `RRBENCH.TXT` (the benches run on MartyPC through the
+mailbox instead). The station model is R3D's fourth built-in; the other
+ship and station models arrived as Phase 2's PROPS (REGULUS-PROPS.md).*
+
 - `SHL`: title, attract demo from a shipped recording, Skirmish setup,
   result, options (keys, sound, detail).
 - The field benchmark and `RRBENCH.TXT`.
@@ -700,6 +786,13 @@ once, after Wave 6.
   has room.
 
 ### Wave 6 - performance and finish
+
+*OPEN. The frame-rate measurements per adapter have been taken (SPEC 6.5,
+17.9.4) but not as a final pass, and none of the data levers is pulled;
+flicker and pacing were measured for single items, not the game; the soak
+union and `test-full` have not run; the diary is kept; no manual page. By
+plan 10.1 this pass is the whole game's, once, before the merge
+(REGULUS-PLAN *Owed*).*
 
 - The final pass: the deduplicated soak union, `test-full` once, the
   MartyPC frame-rate measurements per adapter, flicker and pacing
@@ -854,6 +947,16 @@ The `--shot` images are MartyPC flight captures (`vga` 640x400, `cga`
 
 ## 11. Suite rows (named now, written with their waves)
 
+*As built: the rows were written under other names, every one in the SOAK
+tier - `t_regulus_budget`, `t_regulus_model`, `t_regulus_sim` (host);
+`regulusflight` and `regulusframe` (the replay and the guest against
+`rrsim`), `regulusexact` (the render), `regulusmods` (the slots, the PIN
+residency, the cache), `reguluscockpit`, `regulussong` (sound),
+`regulusmega` (kern_mega) and the Phase 2 and 3 rows (REGULUS-PLAN 14).
+NOT written: locked playback's frame checksums (`regulus-frames`), a
+performance row against the budget (`regulus-perf`: `rrbench.py` is a
+measurement, not a row), `regulus-flicker`, `regulus-sky`.*
+
 **These rows belong to the trailing test agent** (overall plan, 10.1): they
 are written a step or two behind the work, not by the agents building it,
 and any of them may be reshaped or dropped as the design moves.
@@ -900,6 +1003,19 @@ go red**.
 - A run on the owner's real 5150 is **asked for**, not assumed
   (docs/FIELD-MACHINES.md).
 
+*Where each stands (2026-12-07):* the frame rate is MEASURED (host-stepped,
+not a recorded fight; SPEC 6.5) and **not met with a backdrop** - CGA 325k
+(14.7 fps) empty and 367k with a planet, Hercules 365k (13.1) and 414k,
+VGA 294k (16.2) and 332k; every shipped recording replays to its checksum
+in `rrsim` and on MartyPC's three machines, and F9's flights replayed on
+kern_mega (Bochs); the "90% of a slot" line is gone (slots are derived) and
+the launch total is in budget; DBG pauses and steps through the spine's
+mailbox, but the script run and its benchmark report were not built; a
+flight saved on one adapter replays on another; effects play on both
+backends; exit restores the desktop pixel for pixel and frees every claim
+(`regulusflight`; the clock's and the FM chip's restoration were not
+traced to a row by this re-sync); **the 5150 run has not been asked for yet.**
+
 ---
 
 ## 13. What Phase 1 reserves for later phases
@@ -917,6 +1033,15 @@ go red**.
 | run and meta saves | STATE is already split into blocks with separate checksums |
 | missions that watch a fight | event flags in SCENE, queued for a module that is not loaded yet |
 
+*Used since: the marker list and the line primitive carry the overlay and
+the lane's tunnel (SPEC 17.9, 18.20); discs take an angular size per frame
+(the jump's growing disc); the station became a LOCAL object with its own
+bump (SPEC 17.1, 12.11); `SND`'s sequencer took the station, system, jump
+and lane songs; the W slots and SCENE contracts took the PROPS (SPEC 11.6);
+the run and META save is one file, REGULUS.RUN (SPEC 18.22). Still only
+reserved: outfitting through the stat block, more than one enemy, Tier B, a
+second 3D engine, missions.*
+
 ---
 
 ## 14. Risks specific to combat
@@ -924,8 +1049,8 @@ go red**.
 | risk | answer |
 |---|---|
 | the lattice restricts ship shapes | 31 steps an axis and four hulls a model; the compiler reports what it cannot express, early |
-| weak perspective looks flat close up | the bump range keeps depth small against range; a true-perspective path is a reserved story |
-| the compose-and-blit present costs more than predicted | D2 measures it in Wave 1; direct-to-page on a lone Hercules is the reserved alternative |
+| weak perspective looks flat close up | the bump range keeps depth small against range; a true-perspective path is a reserved story. *As built: the true-perspective path exists for the lanegate's ring (`RRSOL_PERSP`, SPEC 11.3.3), and every mesh is now turned to its eye line (SPEC 11.3.4) - weak perspective had turned stations as the view swung past them* |
+| the compose-and-blit present costs more than predicted | D2 measures it in Wave 1; direct-to-page on a lone Hercules is the reserved alternative. *As built: direct-to-page on a lone Hercules (R3DK, SPEC 8.4) and a VGA flip without a wait (SPEC 8.3)* |
 | 36.4 Hz ticks judder at 12-15 fps | D4; 72.8 Hz is a constant change, and recordings carry the divisor |
 | the apparent-size clamp is noticed | tuned by eye in Wave 3 with the range readout visible; the curve is one table |
 | the reference tools drift from the assembly | they are the specification; rows compare them on every recording and pose |

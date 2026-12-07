@@ -1,16 +1,25 @@
 # REGULUS RUN - systems, subspace navigation and interception (Phase 2)
 
-**Status: IN PROGRESS.** The owner answered section 16's questions on
-2026-12-06 (section 18). **Wave N0** (the contracts: REGULUS-SPEC section
-17) **and Wave N1** (the spine: slot M2, the cache directory, the mode
-rows, the keys, the return door, a stub NAV) **are built**, and so are
-**N2** (flight without a fight), **N3** (R3D's markers, streaks, the large
-object, phases) and **N4 with N5's interception** (NAV: the overlay, the
-selection, the jump, arrival, abort, interception and escape, SETUP's
-SYSTEM choice - REGULUS-SPEC 17.19). The map, the dock screen, the panel,
-the cockpit's NAV instruments and sounds (N6), props and a second system
-(N7) and the pass (N8) are not. No story below is ticked: each owes kern_mega
-and its last adapters (17.19 says what ran where).
+**Status (re-synced 2026-12-07): BUILT through Wave N7; N8 is MEASURED,
+its waste items fixed, and its DESIGN LEVERS UNDECIDED - so this plan stays
+in `docs/plans/` until they are.** Built: **N0** (the contracts,
+REGULUS-SPEC 17), **N1** (the spine: slot M2, the cache directory, the
+mode rows, the keys, the return door, K5's disk prompt), **N2** (flight
+without a fight), **N3** (R3D's markers, streaks, the large object,
+phases), **N4 with N5** (NAV: the overlay, the selection, the jump,
+arrival, abort, interception and escape, SETUP's SYSTEM choice), **N6**
+(the panels in both forms, the system map, the dock screen, NAV's
+instruments, tones and stings; the screens moved to module SCR in slot M3)
+and **N7's props** (REGULUS-SPEC 11.6, 12.11; N7's second system was
+replaced by system GENERATION, 18.4, built as the galaxy plan's stage 1).
+**N8**: the seven scenes measured (REGULUS-SPEC 17.9.3), the three waste
+items fixed and measured again (17.9.4). **Owed** (all in REGULUS-PLAN's
+*Owed* list): the levers of 10.3 / SPEC 17.9.3 decided; the dock's launch
+(S9); a choice's outcome that changes the run; kern_mega's session
+(a protected-mode bracket never run for this phase, 86Box never); the
+final pass. The stories below carry their state; none is ticked, because
+each one's acceptance includes kern_mega, which has run only part of this
+phase (17.15).
 Where this plan and REGULUS-SPEC differ, the SPEC is the contract: the
 differences are listed in 18.3. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md)
 (read its sections 4, 5, 6 and 8 first); Phase 1 is
@@ -67,6 +76,30 @@ reserves what they need.
 
 A story is done when its acceptance holds on Hercules, CGA and VGA, on
 kern_big and kern_mega. Nothing below is done.
+
+*As built (2026-12-07), by story, on kern_big on MartyPC's three machines
+unless said; kern_mega has run SYSTEM by keys, a jump and its arrival, a
+return door and one lane in a REAL-MODE bracket (`regulusmega`), never a
+protected-mode one:*
+
+| | state |
+|---|---|
+| S1 | BUILT: SETUP's area row offers KESTREL and `SYS <seed>`; NEW RUN is the other way in (SPEC 18.10, 18.17) |
+| S2 | BUILT (SPEC 12.8, 17.18) |
+| S3 | BUILT; the overlay goes off at every subspace exit (the owner, galaxy plan 13.5) |
+| S4 | BUILT (SPEC 17.6) |
+| S5 | BUILT (SPEC 17.6) |
+| S6 | BUILT (SPEC 17.8) |
+| S7 | BUILT, with the lit phase held across the view (SPEC 17.9) |
+| S8 | BUILT (SPEC 17.9, 17.10) |
+| S9 | HALF: Enter docks to a placeholder screen; **launching does not move the ship** (`LAUNCH_HU`, NOT built: SPEC 17.10) |
+| S10 | BUILT (SPEC 17.8, 17.19) |
+| S11 | BUILT (SPEC 17.8) |
+| S12 | BUILT (in a system's jump; a LANE has no abort, by the owner's decision) |
+| S13 | BUILT (SPEC 17.12.1) |
+| S14 | BUILT, with tones (SPEC 14.3, 17.5) |
+| S15 | BUILT: F9 in any of those modes replays in `rrsim`; on kern_mega in a real-mode bracket only |
+| S16 | MEASURED, and over: the Skirmish bad scene moved +1.3 to +5.1k a frame between the Phase 1 base and `74d9dd556` (SPEC 6.5's re-take: Phase 2 with the debris field and the songs) - up to 1.6% on CGA, mostly the simulation's ~3k of new ticks, against the 1% this story asks; not re-taken since |
 
 | | story | acceptance |
 |---|---|---|
@@ -1050,6 +1083,18 @@ soak union and `test-full` run once, after N8.
 | **N7 content** (props BUILT 2026-12-06: SPEC 11.6, 12.11 - the PROPS part, R3D's guest slot in all four builds, per-prop bumps and the lanegate's ring, `RR_ABI` 23, `RR_SIMVER` 13, KESTREL's belt, gate, beacon and REFINERY drawn as props, the `regulusprops` row; owed: a generated STATION's variants (GENVER), K5's disk prompt, a wreck POI) | the props pipeline (`PROPS`, MODELS, the guest slot's consumers): a gate, an asteroid, a beacon, a wreck, two more stations; ~~a second system~~ (replaced by SYSTEM GENERATION, 18.4); `SYSTEMS.RRD` and the door's read; K5's "insert the Regulus disk" | - | `rrmodel` builds and proves every prop; one boot to each POI kind | models and the second system **now** (data, host tools); the door's read after N1 | Opus; artwork as source |
 | **N8 performance and the pass** (MEASURED 2026-12-06, merged tree, SPEC 6.5 and 17.9.3: seven scenes A to G, `rrbench.py scenes` / `scenereport`, guest and reference equal every frame; every scene but the turning viewfinder over at its worst tenth on all three adapters - worst E, a fight before a planet at the destination ceiling: 776k Hercules, 661k CGA, 606k VGA; three items look wasteful before any lever - the viewfinder's 2.8M-cycle opening on Hercules, NAV's FRAME at 27-79k against 8-17k predicted, VGA's HUD at 45-69k; the levers listed, none pulled; bases `tools/rrbench.base-74d9dd556.json` and `tools/rrbench.scenebase-9ddc787aa.json`. THE WASTE ITEMS TAKEN (SPEC 17.9.4, `9058d488d`, before = `adda96210` through the same script): the viewfinder's opening frame 2.78M -> 1.60M Hercules, 1.69M -> 1.38M CGA, 2.62M -> 1.51M VGA (one put kind a put, a register walk through the banks, page 1 copied); NAV.F with the overlay off 27-31k -> 14-18k and in a jump at its worst tenth 58-75k -> 43-55k (`nv_unit` remembered, `nv_isqrt` by Newton); VGA's HUD in E 56k -> 16k at the worst tenth (text through set/reset and the latches, a write a row); the bench's stages nest. 25 cells over, against 27; base `tools/rrbench.scenebase-9058d488d.json`. Owed: the levers decided, kern_mega's session, the final pass) | scenes A to D in `rrbench.py`, measured on the three machines; the levers of 10.3 decided; kern_mega's session (9.7); the final pass | S16, and every story's last box | the measurements; the soak union and `test-full`, once | last | Opus for the harness, Fable for the lever decisions |
 
+*Re-synced (2026-12-07):* N4 and N5 are DONE (SPEC 17.19); N6 is DONE but
+for the dock's launch and a run-changing choice's outcome; S scan in a
+Skirmish was built since (`RR_ABI` 19). N7's owed items: a generated
+STATION's variants are DONE (GENVER 2, SPEC 18.7); K5's disk prompt was
+BUILT in N1 at the door (SPEC 6.1, 17.13 - the N7 note is stale; what is
+owed is a run with the disk really out); a wreck POI exists only in
+generated systems (KESTREL authors none). N8: the levers of 10.3 remain
+undecided (SPEC 17.9.3's table; scene E fits no three of them), and since
+17.9.4 the later re-takes (the lane, 18.21; the eye-line turn, 11.3.4; R3D
+resident, 7.4) moved the scenes by a few thousand cycles at most.
+kern_mega's session and the final pass are the galaxy plan's G8 as well.
+
 **In parallel with combat Wave 7 and the renderer work, starting now**: N0
 (documents and `rrnav.py`), N1, `rrrender.py`'s side of N3, `rrnav.asm`
 under DBG (N4), and N7's models and second system. **Waiting**: N2 on Wave
@@ -1071,6 +1116,13 @@ part on Wave 7's cockpit work.
 | `regulus-nav-box` | soak | F9 during a jump writes a flight that replays to the live block's checksum |
 | `regulus-nav-dock` | soak | dock and launch: the screen, the placement on leaving, the desktop of the cockpit restored |
 | `regulus-nav-mega` | soak | the same session on kern_mega, in a real-mode and a protected-mode bracket |
+
+*As built: written under other names - `t_regulus_nav`, `t_regulus_navmod`
+(NAV against `rrnav` under unicorn), `regulusnav`, `regulusnavkeys`,
+`regulusframe`, `reguluscockpit`, `regulusprops`, `regulusmods`, and
+`regulusmega` (real-mode bracket only); every one in the SOAK tier. No row
+of `regulus-nav-frames`' or `-perf`'s kind exists (`rrbench.py scenes` is a
+measurement), and no dock-and-launch row (the launch is not built).*
 
 ---
 
@@ -1465,7 +1517,9 @@ constant; REGULUS-SPEC 17.16 maps each decision to its constant.
   free with the kernel's caches shed, 472.5KB with its 31.5KB read-ahead
   kept; the game's ceiling is 440KB and its launch claim 298KB plus the
   spine (SPEC 2). The 448KB of 9.4 and of the earlier plans is replaced by
-  that figure.
+  that figure. *Since (2026-12-07): the ceiling is 454KB and the claim
+  243KB plus a 10KB spine, every slot derived by the build (SPEC 2, 7.4;
+  REGULUS-PLAN *Where we are*).*
 - **Scans and communications: BOTH forms, chosen per situation, one text
   source** (section 17's prototype; the contract is SPEC 17.12):
   - the CONSOLE form (compact, in the lower console; the scanner, the
@@ -1492,7 +1546,7 @@ constant; REGULUS-SPEC 17.16 maps each decision to its constant.
 | 5.5: bit 11 "left for Wave 7's flare" | it is the flare; N, J, Enter are 12, 13, 14; **S** scans and **C** answers a hail, typed keys (SPEC 17.5) |
 | 8.3: "`hold = 0` is impossible today and becomes an event" | hold 0 is format 1's CHECKPOINT; an event is a hold-0 record that is not the checkpoint at its place (SPEC 17.14) |
 | 9.3: the row tables | `V.HUD` before `V.PRESENT`, as a fight's; a tenth row, `PANEL` (SPEC 15.1) |
-| 9.4: a second cache row of 24KB, a claim of 290KB of 448KB | 32KB, 298KB of a measured 440KB: 24KB left 13KB to spare after NAV, under what the video split and the portraits need (SPEC 2, 7.4) |
+| 9.4: a second cache row of 24KB, a claim of 290KB of 448KB | 32KB, 298KB of a measured 440KB: 24KB left 13KB to spare after NAV, under what the video split and the portraits need (SPEC 2, 7.4). *Superseded since: `RR_ABI` 34 derives the rows and holds only the KEEP modules in them (38 + 1KB at `RR_ABI` 36), the claim 243KB of 454KB* |
 | 9.4 step 2: on kern_big a miss reads inside the bracket | ONE path on every kernel, the return door (SPEC 7.4: why) |
 | 9.4: "steps 1 to 3 are built in the phase that first needs them" | built in N1 and run, on kern_big and kern_mega, with a test build that forces them |
 | 5.1: the marker list "in SCENE" | at `RRSNX`, behind `RRSF_NAVX`; a marker is 8 bytes with an ink and a tag (SPEC 17.9) |
@@ -1514,5 +1568,5 @@ and panel text forms already built), held to the proofs KESTREL passes. It
 is built BEFORE the galaxy (Phase 3's lane map and run loop), and its rules
 grow later with story, missions and progression. KESTREL stays as the
 authored sample and the reference for the proofs. The plan for it is
-[REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md) (being written), whose
-first waves are the generator.
+[REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md), whose first waves are
+the generator. *Built since: stage 1, G0-G3, REGULUS-SPEC 18.1-18.16.*

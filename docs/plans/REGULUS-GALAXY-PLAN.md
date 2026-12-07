@@ -1,7 +1,21 @@
 # REGULUS RUN - system generation, the galaxy and the run (Phase 3)
 
-**Status: PLANNED.** Nothing in this document is built in the game. The
-host reference is: `tools/rrgal.py` generates systems and galaxies, proves
+**Status (re-synced 2026-12-07): BUILT, except two stories and the pass.**
+Stage 1 (G0-G3, REGULUS-SPEC 18.1-18.16) and stage 2 (G4-G7, 18.17-18.22),
+the owed items after G6 and G7 (18.23), and the owner's changes of
+2026-12-07 (18.25: a gate leads to its own system, a 6-9 s lane with a
+clean entrance and exit, no taunt at the door) are built and checked on
+CGA, Hercules and VGA. **Open:** G-S5's GUEST half (the attract demo still
+plays a recorded Skirmish fight, not a generated system), G-S12's memorial
+(META's award is a line on RESULT; there is no memorial screen), and G8
+(the soak union, `test-full`, kern_mega's session - a protected-mode
+bracket never run, `regulus-lane` never run on kern_mega's disks - and the
+owner's look). Text the owner has since overruled is marked SUPERSEDED in
+place with the SPEC section that replaced it, not deleted; REGULUS-SPEC 18
+is the authority wherever this plan and it differ. The remainders are in
+REGULUS-PLAN's *Owed* list.
+
+The host reference is: `tools/rrgal.py` generates systems and galaxies, proves
 them against `tools/rrnav.py`'s proofs, prices them, and draws every
 picture this plan cites. The whole-game plan is
 [REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 8 and 9 are the galaxy and
@@ -47,14 +61,17 @@ plan and that section differ, the SPEC is the authority.
 moving NAV's screens into a module of their own). Each such number is
 marked **[split]**. They are quoted as of `make regulus` at 165df63. Here
 NAV is 19,121 bytes of image plus 1,930 of bss in its 24KB slot (85.7%),
-and its screens are about 8.9KB of that.
+and its screens are about 8.9KB of that. *The split landed first (module
+SCR, slot M3, `RR_ABI` 17: REGULUS-SPEC 17.21); the **[split]** figures are
+history.*
 
 ---
 
 ## 1. What Phase 3 delivers: the stories
 
 Two stages, in this order. Every story says what the player sees and how
-it is verified. None is ticked: nothing is built.
+it is verified. *(Written before the code; each story's italic notes say
+what was built. All are ticked but G-S5 and G-S12.)*
 
 ### 1.1 Stage 1: a system from a seed (waves G0 to G3)
 
@@ -94,6 +111,10 @@ it is verified. None is ticked: nothing is built.
   checked; `tests/regulus/gen-1234-s11.rrc` in `t_regulus_sim`. NOT done:
   the guest's DEMO replaying a generated recording - SHL's attract demo is
   still KESTREL's; no row plays a generated one in the guest.)*
+  *Re-synced (2026-12-07): still open. The attract demo is
+  `fighter-gunship-s7.rrc`, a SKIRMISH fight (SPEC 15.3; the Makefile's
+  `RRDEMO`), not KESTREL's system as the note above says; SHL's DEMO mode
+  plays a fight's recording only.*
 
 ### 1.2 Stage 2: the galaxy and the run (waves G4 to G8)
 
@@ -181,6 +202,9 @@ it is verified. None is ticked: nothing is built.
   greys with `LAST RUN: KILLED`. There is no separate META screen: META's
   award is RESULT's `MERIT +n` line (a decision taken for the owner, see
   the diary) - so this box stays open for the memorial stub.*
+  *Re-synced (2026-12-07): still open, and the open part is the owner's
+  call - build the memorial stub, or accept RESULT's MERIT line as the
+  memorial until Phase 6.*
 - [x] **G-S13 Reach Regulus.** The far node is named REGULUS. Arriving
   there shows a stub screen ("REGULUS - PHASE 5") and then the title. The
   run is closed.
@@ -625,6 +649,8 @@ numbers change, the code does not, and the variant draw already exists
 
 **Lane length gives the transit**: `3 + (len - 16) * 5 / 48` seconds,
 clamped to **3 to 8 s**. Lanes run from 16 to 60 units.
+*SUPERSEDED (2026-12-07, the owner: "Lets say 6-9 seconds"): 6 to 9 s,
+`lane_ticks` 218..328 (REGULUS-SPEC 18.25.2, `RR_SIMVER` 21).*
 
 **Authored overrides** (the hook): a node may carry (a) a fixed name,
 (b) a rule set, or (c) an authored record id (3.10), as a short table of
@@ -667,6 +693,11 @@ small plus on CGA, which has no dim ink), no name, no tier colour; its info
 lines say how many lanes away it is. REGULUS is always named.
 Pictures: `galaxy_<seed>_<adapter>.png` (choosing at a gate) and
 `galaxy_<seed>_<adapter>_look.png` (G, an unscanned node selected).
+*As built (REGULUS-SPEC 18.19): the layout above, but the Hercules column
+(where, where to, the lane, KNOWN SYSTEMS with tiers) is NOT built - the
+Hercules map is the CGA layout doubled with the 8x8 font - and VGA's tier
+colours are NOT built (the map keeps the system map's roles). The choosing
+form is gone (5.3).*
 The node symbols and lane styles above are as redrawn: the current
 system's lanes solid, the lanes you flew dotted bright, every other lane
 dotted dim.
@@ -688,6 +719,12 @@ NAV's slot code.
   right, up and down step to the neighbour nearest that direction. Enter
   commits, and that is an EVENT (`EVT_LANE` 3: the destination node) in a
   recording, as a dock's outcome is. Esc stays.
+  *SUPERSEDED (2026-12-07, the owner; REGULUS-SPEC 18.25.1): there is no
+  choosing form. A gate leads only to its own neighbour: flying through
+  its ring enters that lane at once (`EVT_LANE` still recorded), Enter at
+  the gate shows a page saying where it leads, and the galaxy map is for
+  planning. G5's interim rule - the ring's aperture opening the choosing
+  form - went with it.*
 - **M** stays the system map. **Decided (Q4)**: M and G are each their
   own toggle - M opens and closes the system map, G the galaxy map - and
   pressing the other key while one is open switches to it.
@@ -789,8 +826,10 @@ dearest of the nine and still in budget.
 
 ### 6.4 Duration, sound, what else shows
 
-- **3 to 8 s by lane length** (`lane_ticks`: 109 to 291 ticks). The
-  message line shows `LANE TO TACY  4 S`. The cockpit stays: the
+- **3 to 8 s by lane length** (`lane_ticks`: 109 to 291 ticks).
+  *SUPERSEDED: 6 to 9 s, 218 to 328 ticks, the tunnel with a clean
+  entrance and a mouth it flies out of (REGULUS-SPEC 18.25.2, 18.25.5).*
+  The message line shows `LANE TO TACY  4 S`. The cockpit stays: the
   instruments show hull and shield, which do not change.
 - **Music**: the `jump` piece first (exists). A `lane` piece
   (`tools/rrsong.py`) is parallel work for whoever writes music, and is
@@ -809,7 +848,7 @@ recording when it fires.
 
 ### 6.6 Abort: no - decided
 
-**The owner (Q7): "No, not needed."** Recommendation as was: **no abort.** A lane is 3 to 8 s. Esc shows the pause
+**The owner (Q7): "No, not needed."** Recommendation as was: **no abort.** A lane is 3 to 8 s (*6 to 9 s since 18.25.2*). Esc shows the pause
 menu as in flight; quitting there saves the run as at the destination,
 since the generation already ran. An abort means a "drop back" state the
 run has to save and the recording has to carry, for 8 s of saved time.
@@ -830,6 +869,12 @@ the drop-out pin applies as it does at a jump's arrival.
 ## 7. The run
 
 ### 7.1 The RUN block (`RRST_RUN`, 5440..7167)
+
+*SUPERSEDED in its layout by REGULUS-SPEC 18.17 (as built: 1,690 of 1,728
+bytes - the known mask became `run_gal`, the galaxy's head; `run_ship` is
+the 16-byte SHIP RECORD a save carries and CONTINUE applies, `RR_ABI` 31;
+`run_work` was added for the galaxy generator; `run_loot` and `run_hooks`
+are reserved and unused). The table below is the plan's.*
 
 `rrgal.RUN_LAYOUT` *(checked: 1,178 of 1,728 bytes)*:
 
@@ -859,6 +904,15 @@ the save and for the RESULT summary, and is not a second source of truth.
 
 ### 7.2 Save and resume (`SYSTEM/APPDATA/REGULUS.RUN`)
 
+*SUPERSEDED by the owner's 13.4 and 13.5 and REGULUS-SPEC 18.22, as built:
+the file is 172 bytes, ONE sector, version 2 - a head, the node's name,
+the META store, the RUN block up to `run_nodes` and a checksum; the system
+record is NOT saved (CONTINUE regenerates it from the seed and the node,
+fenced by GALVER and GENVER). Saved on Esc out of a run and on demand with
+**F10** in flight, on the maps and in the dock (F9 stays the recording's).
+Death does NOT delete it: the run is ENDED in it and META paid; reaching
+REGULUS ends it as a win. The bullets below are the plan's.*
+
 - **Contents**: the block up to `run_nodes` (138 bytes), the 512-byte
   start state, and the current system record (at most 448). That is at
   most **1,098 bytes = 3 sectors**.
@@ -875,6 +929,12 @@ the save and for the RESULT summary, and is not a second source of truth.
   and you start at the station of that system.
 
 ### 7.3 Death, the end, the title
+
+*As built (REGULUS-SPEC 18.22): death goes to RESULT with KILLED and the
+run's lines (`GALAXY 2A17  SYSTEMS 2  JUMPS 3`, `KILLS 2  TIME 0:03  MERIT
++41`) and then the title - there is NO META screen (G-S12 open); REGULUS
+shows RESULT's `REGULUS` stub as a win; the title's RUN row is `C
+CONTINUE   N NEW RUN`, CONTINUE greyed with the reason.*
 
 - **Death** goes to RESULT with KILLED, the run's systems, kills and clock,
   and the galaxy seed. Then META, a Phase 6 stub screen in SHL (one panel
@@ -896,6 +956,16 @@ flight is replayable on its own, which is what the tests need.
 ---
 
 ## 8. Modules, memory, disk, kern_mega
+
+*As built (2026-12-07): no module of Phase 3's own - the system and galaxy
+generators and the lane ride in NAV (21,441 bytes of need, slot M2 21KB),
+the galaxy map in SCR (17,716, slot M3 18KB); slots are derived by the
+build since `RR_ABI` 34, and the launch claim is 243KB plus a 10KB spine of
+a 454KB ceiling (REGULUS-SPEC 2, 7.4). `REGULUS.O88` is 184,501 bytes, 184
+of the 360KB disk's 354 clusters (MEASURED, `make regulusdisk`).
+`REGULUS.RUN` is one sector. kern_mega: no `PKG_MEGA` arm, as predicted;
+`regulusmega` flies one lane and checks the deferred save in a real-mode
+bracket (REGULUS-SPEC 18.23.5). The table below is the plan's.*
 
 | | today | Phase 3 *(predicted)* |
 |---|---|---|
@@ -939,6 +1009,13 @@ plan stands as REGULUS-NAV-PLAN 9.5 put it:
 That is N7's work, unchanged by this plan, and it can be parallel with
 G0-G3.
 
+*As built (REGULUS-SPEC 11.6, 18.7; REGULUS-PROPS 7, 8): the PROPS part is
+read into MODELS' last 12KB (MODELS grew to 28KB) rather than a new
+segment; R3D's guest slot is 1KB of bss in all four builds; generated
+systems pick props since GENVER 2 under a cost CEILING - stations among
+station, hub, spindle, refinery and bastion, belts rock2 only, the
+lanegate (exempt), beacon and wreck.*
+
 ---
 
 ## 10. Performance
@@ -952,6 +1029,15 @@ G0-G3.
 | W1 frame | 210k CGA, 238k Hercules, 226k VGA | the lane | corner ticks (`R3_MKTICK`), or a smaller `hmax` |
 | the arrival frame | 152k CGA (47%) | the first frame in | - |
 | 11 POIs in view (KESTREL 7) | `MAX_MARK` 6 caps the squares | turning in a generated system | already capped: the proof holds at 6 |
+
+*Measured since (REGULUS-SPEC 18.16, 18.18, 18.21, 18.25.2): one system's
+generation 341k-980k cycles at the door (about 2.2x the model); the galaxy
+**1.35 s** for a two-attempt galaxy (about seven times the model's 0.19 s
+mean: it priced the decisions, not the 32-bit arithmetic), ~2.2 s
+predicted for a rare three-attempt one; the tunnel 156-246k a frame on
+average, 306k at worst, every frame in budget with the generation running
+in slices; the first frame after the tunnel 277k on CGA since the lane's
+mouth (338k before).*
 
 Frame rate is judged on the bad scene. Generated systems add no new frame
 shape: the bad scenes are NAV's A to D, and a generated system's worst
@@ -974,10 +1060,10 @@ wave at a time.
 | **G3 generated panels and recordings** - DONE (SPEC 18.9, 18.11) | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
 | *(stage 1 playable: owner look)* | | G-S1 to G-S5 | | | |
 | **G4 the run block and galaxy** - DONE (SPEC 18.17, 18.18) | RUN block, the galaxy generator in NAV, NEW RUN, the home system from the node; the debugger to Shift+F10, F10 reserved | G-S6, G-S15 (half: the page; the map and RESULT are G5's, G7's) | guest galaxy cache = `galaxy_bytes` over 16 seeds and 12 hard ones, every node's system too (`regulus-gal-exact`); one boot per adapter by keys (`regulus-run-new`); NEW RUN measured at 1.35 s on MartyPC | after G1 | Opus |
-| **G5 the galaxy map** - DONE (SPEC 18.19) | the screens module's map, G, the gate's choosing form (the offer and the ring), `EVT_LANE` and the block's `lane` for G6; the gate's scan as its lane; GENERATING... on NEW RUN; slot M3 28 KB | G-S8, G-S9 (the choice published; the lane is G6's), G-S15's map half; G-S7 half (the gate's scan) | the map and the steps equal `rrgal` over 12 galaxies under unicorn (`regulus-gal-mapx`); one boot per adapter by keys, both ways into the choosing form (`regulus-gal-map`); `EVT_LANE` replayed on the host; the opening measured at 452 / 885 / 468 ms (CGA / Hercules / VGA) | after G4 and the split | Opus |
+| **G5 the galaxy map** - DONE (SPEC 18.19; its choosing form SUPERSEDED by 18.25.1) | the screens module's map, G, the gate's choosing form (the offer and the ring), `EVT_LANE` and the block's `lane` for G6; the gate's scan as its lane; GENERATING... on NEW RUN; slot M3 28 KB | G-S8, G-S9 (the choice published; the lane is G6's), G-S15's map half; G-S7 half (the gate's scan) | the map and the steps equal `rrgal` over 12 galaxies under unicorn (`regulus-gal-mapx`); one boot per adapter by keys, both ways into the choosing form (`regulus-gal-map`); `EVT_LANE` replayed on the host; the opening measured at 452 / 885 / 468 ms (CGA / Hercules / VGA) | after G4 and the split | Opus |
 | **G6 the lane** - DONE (SPEC 18.20, 18.21) | `NM_LANE`, W1c, the generation in the lane (a coroutine), the arrival at the far gate, `EVT_SYSREC`, F9 across a lane (`RRSRF_LOST`), the fresh segment's start state fixed; joined to G5's choice at the merge; slot M2 32 KB | G-S10, G-S11 | `regulus-lane-exact` (unicorn: three lanes on three adapters tick for tick, 223 systems in slices); `regulus-lane` (MartyPC by keys, three lanes, each F9 replayed); `regulus-gal-map` through a real GO; rrexact's 27 tunnel packets on four renderers; the tunnel 156-246k cycles a frame on average, 306k at worst | after G4 | Opus |
 | **G7 death, Regulus, save** - BUILT (SPEC 18.22) | `REGULUS.RUN` (172 bytes, fenced), META and its award, RESULT's run summary, the REGULUS stub (a win), F10 and Esc's saves, CONTINUE, the title's RUN row | G-S15; G-S12, G-S13, G-S14 in part (the boxes say what is open) | the spine's fence and SHL's award and lines and NAV's CONTINUE equal `rrgal` under unicorn (`regulus-save-exact`); one boot per adapter by keys: no save greyed, F10 and Esc equal `save_bytes` and the file, close and reopen, CONTINUE same place, die greyed, REGULUS won, a doctored file refused (`regulus-run-save`); a save 0.3 s in place and 1.2 s the first, the load 0.4 s | built beside G6 | Opus |
-| **G8 the pass** | the soak union, `test-full`, kern_mega's session, the owner's look | every story's last box | the rows below, once | last | Opus harness, Fable decisions |
+| **G8 the pass** - OPEN | the soak union, `test-full`, kern_mega's session, the owner's look | every story's last box | the rows below, once | last | Opus harness, Fable decisions |
 
 **Can start now, in parallel**: G0. G3's text-part half (`rrtext.py`'s
 `TK_TPL`). The `lane` music piece. N7's props. **Waiting**: G1 on the
@@ -1009,6 +1095,15 @@ and the decisions in G8.
 | `regulus-gal-run` | soak | death deletes the save; quit + CONTINUE = same node, same ship |
 | `regulus-gal-mega` | soak | the run session on kern_mega, real-mode and protected-mode brackets |
 | `regulus-nav-*` (exist) | soak | unchanged: KESTREL's GENVER 0 path |
+
+*As built: `t_regulus_gal`, `regulus-gen-exact`, `regulus-gen-setup`,
+`regulus-gen-replay`, `regulus-gal-exact` and `regulus-gal-map` under these
+names; `regulus-gal-lane` became `regulus-lane` and `regulus-lane-exact`,
+`regulus-gal-run` became `regulus-run-new`, `regulus-run-save` and
+`regulus-save-exact` (asserting that death ENDS the run and pays META, not
+that it deletes the save), plus `regulus-gal-mapx`; `regulus-gal-mega` is
+not a row - `regulusmega` carries one lane in a real-mode bracket. All are
+in the SOAK tier, `t_regulus_gal` included.*
 
 ---
 
