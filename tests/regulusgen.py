@@ -986,6 +986,29 @@ def run_one(tag, machine):
 # enters its own lane (the block's lane, an EVT_LANE in the ring)
 # =============================================================================
 
+def held(m, p, name, bit, what):
+    """`name` HELD until the frame loop's input word carries `bit` (the
+    loop samples the key map ONCE a frame, so a tap shorter than a frame can
+    miss it), then let go AT ONCE: a key held on across the mode change it
+    asks for outlives the keyboard's typematic delay when frames are slow
+    (a gate's), and its repeats then reach the new mode's screen - a repeated
+    Enter closes the dock page it opened (nv_kdock arms after one key-free
+    frame), which is how this row failed on the merged perspective ring"""
+    off = bss_off("build/regulus.lst", r"mov \[rr_inp\], ax")
+
+    def inp(mm):
+        base = p._rcopy()
+        b = (mm.read(base + off, 2) if base is not None
+             else M.pkg_read(mm, p.win, off, 2))
+        return struct.unpack("<H", bytes(b))[0]
+    m.key(name, down=True, up=False)
+    try:
+        M.until(m, lambda mm: inp(mm) & bit, what + " in the input word", guest=6.0,
+                poll=0.01)
+    finally:
+        m.key(name, down=False, up=True)
+
+
 def scr_read(m, p, off, n):
     def rd(mm):
         seg, mid = p.block()["slots"]["M3"]
@@ -1140,11 +1163,19 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
         m.write(sa + S.offs_of("L") + 11, struct.pack("<H", S.rlen(*GL)))
     finally:
         m.run()
+    d0, c0 = p.block(), int(m.status().get("cycles", 0))
     m.key("KeyA", down=True, up=False)
     try:
         p.wait(lambda d: d["mode"] == LANE, "the lane through the ring", 30.0)
     finally:
         m.key("KeyA", down=False, up=True)
+    c1, d1 = int(m.status().get("cycles", 0)), p.block()
+    gs = (c1 - c0) / M.GUEST_HZ         # (the passage's own clock: a frame
+    print("regulusgen: %s: %s: the passage %.2f guest s, %d ticks (%.1f a second; the clock's "
+          "36.4 while no frame passes RR_TICKCAP's 4), %d frames" % (   # dearer than four
+              tag, what, gs, d1["ticks"] - d0["ticks"],                 # ticks slows the
+              (d1["ticks"] - d0["ticks"]) / max(gs, 0.01),              # game, 6.2)
+              d1["frames"] - d0["frames"]), flush=True)
     st, nv, d, raw = NK.whole(m, p)
     n1 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
     t01 = struct.unpack_from("<H", raw, rec + K["RRSR_T0"])[0]
@@ -1283,11 +1314,8 @@ def map_one(tag, machine, full=False):
                                                             st.lrange, st.pspeed, st.L))
         # THE OFFER'S ENTER: the dock page says where the gate goes and that
         # you fly through it (rrgal.gate_dock_text); Enter leaves, no lane
-        m.key("Enter", down=True, up=False)     # HELD: NAV samples the key map
-        try:                                    # once a frame (a tap can miss it)
-            p.wait(lambda d: d["mode"] == DOCK, "the gate's dock page", 6.0)
-        finally:
-            m.key("Enter", down=False, up=True)
+        held(m, p, "Enter", K["RRIN_ACT"], "Enter: the gate's offer")
+        p.wait(lambda d: d["mode"] == DOCK, "the gate's dock page", 6.0)
         p.wait_ticks(6)
         seg = p.block()["segs"]["SCENE"]
         e = bytes(m.read((seg << 4) + K["RRSP"] + K["RRSP_TEXT"], 192)).split(b"\0")
