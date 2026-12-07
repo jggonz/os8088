@@ -133,8 +133,12 @@ R3_XM       equ 4                   ; rrrender PERSP_XM: the by-x tables' margin
 R3_PK       equ 1129                ; rrrender PERSP_K (RRSOL_PERSP, 11.3.3)
 R3_PZN      equ 16                  ; rrrender PERSP_ZN: the near plane
 R3_PSPLIT   equ 11                  ; rrrender PERSP_SPLIT
+%if R3_PSPLIT != 11
+ %error "r3_ppoly .sq shifts by 11 as a byte move and three"
+%endif
 R3_PMAXC    equ 4 + 5               ; rrrender PERSP_MAXC, clipped by five planes
 R3_PMAXP    equ 48                  ; rrrender PERSP_MAXP
+R3_PCC      equ 24                  ; cuts kept a frame (r3_pcutc)
 R3_NSLOT    equ 3                   ; rrrender NSLOT: the backdrop, 2 objects
 R3_IL       equ 4 * R3_NSLOT        ; r3_cur/r3_prv + R3_IL: db the BACKDROP's
 R3_HSZ      equ R3_IL + 2           ; box is interlaced (11.3.1), then a pad
@@ -6639,18 +6643,26 @@ R3VAR r3_q, 4                       ; ...a plane's T z,
 R3VAR r3_pkc, 2                     ; ...a basis component's,
 R3VAR r3_pand, 1                    ; ...the vertices' OUT masks ANDed and
 R3VAR r3_por, 1                     ; ORed, their places and masks,
-R3VAR r3_pV, R3_MAXV * 6
-R3VAR r3_pmk, R3_MAXV
+R3VAR r3_pV, R3_MAXV * 8            ; (x, y, z, the OUT mask)
+R3VAR r3_pfV, R3_MAXV * 16          ; ...each vertex's four side values,
+R3VAR r3_pfk, 2                     ; ...the plane's column of them,
+R3VAR r3_pn8, 2                     ; ...a face's corners x 8,
+R3VAR r3_pk, 1                      ; ...the plane cut by,
+R3VAR r3_pkey, 2                    ; ...an edge's key, the cuts kept a frame
+R3VAR r3_pccn, 2                    ; (r3_pcutc): how many, their keys and
+R3VAR r3_pck, 2 * R3_PCC            ; places (x, y, z, its projection made,
+R3VAR r3_pcd, 16 * R3_PCC           ; V_X16, V_ROW),
+R3VAR r3_pfs, 8                     ; ...and a and b swapped
 R3VAR r3_pn, 2                      ; ...a face's corners as it is clipped
-R3VAR r3_pcA, (R3_PMAXC + 1) * 6    ; (two buffers, swapped; corner 0 again
-R3VAR r3_pcB, (R3_PMAXC + 1) * 6    ; after the last) and each one's plane
+R3VAR r3_pcA, (R3_PMAXC + 1) * 8    ; (two buffers, swapped; corner 0 again
+R3VAR r3_pcB, (R3_PMAXC + 1) * 8    ; after the last) and each one's plane
 R3VAR r3_pf, (R3_PMAXC + 1) * 4     ; value, its projections and their
                                     ; edges cut (r3_ppoly)
 R3VAR r3_pcC, R3_PMAXC * 4
 R3VAR r3_pvb, R3_PMAXP * V_SIZE
 R3VAR r3_pfo, 1                     ; ...a face's planes to cut by,
 R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
-R3VAR r3_pcv, 2 * 24                ; ...4 (cn . v0) by face (r3_pcvfill),
+R3VAR r3_pcv, 8 * 24                ; ...4 (cn . v0) and cn by face (r3_pcvfill),
 R3VAR r3_pcvp, 2                    ; the next face's, and the level and
 R3VAR r3_pcvk, 3                    ; prop they were made for
 R3VAR r3_cvon, 1                    ; r3_convlevel converts (else walks)

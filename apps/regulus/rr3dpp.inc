@@ -109,7 +109,7 @@ r3_pxf:
     add word [r3_ax], 2
     cmp word [r3_ax], 6
     jb .ax
-    ; the vertices' places (r3_pV) and OUT masks (r3_pmk)
+    ; the vertices' places (r3_pV, 8 bytes each: x, y, z and the OUT mask)
     mov bx, [r3_lv]
     mov cl, [bx]
     xor ch, ch
@@ -142,7 +142,7 @@ r3_pxf:
     add bp, [r3_pcl + 4]
     mov [di + 4], bp
     add si, 3
-    add di, 6
+    add di, 8
     loop .v
     mov [r3_pln], si                ; (the planes follow the vertices)
     mov word [r3_pand], 0FFh        ; (and r3_por = 0)
@@ -150,8 +150,8 @@ r3_pxf:
     mov cl, [bx]
     xor ch, ch
     mov si, r3_pV
-    mov di, r3_pmk
-.m:
+    mov di, r3_pfV                  ; (each vertex's four side values, 32-bit:
+.m:                                 ; r3_ppoly reads them, 11.3.3.2)
     push cx
     xor bl, bl                      ; BL = its mask: the near plane,
     cmp word [si + 4], R3_PZN
@@ -170,11 +170,10 @@ r3_pxf:
     mov [r3_q + 2], dx
     mov ax, [si + 2]
     call r3_pside
-    mov [di], bl
+    mov [si + 6], bl
     and [r3_pand], bl
     or [r3_por], bl
-    add si, 6
-    inc di
+    add si, 8
     pop cx
     loop .m
     cmp byte [r3_pand], 0           ; one plane fails every vertex: culled
@@ -212,19 +211,15 @@ r3_pxf:
     mov si, r3_pV
     mov di, [r3_pob]
     add di, O_VB
-    mov bx, r3_pmk
 .p:
-    cmp byte [bx], 0
+    cmp byte [si + 6], 0
     jne .pn
-    push bx
     push cx
     call r3_pproj
     pop cx
-    pop bx
 .pn:
-    add si, 6
+    add si, 8
     add di, V_SIZE
-    inc bx
     loop .p
     cmp byte [r3_por], 0
     jne .all
@@ -254,8 +249,8 @@ r3_ptn:
     ret
 
 ; r3_pside - AX = a coordinate c, [r3_q] = T z: BL = BL << 2 | the two side
-; planes' bits, T z - (c << 12) < 0 then T z + (c << 12) < 0. Clobbers AX,
-; CX, DX, BP.
+; planes' bits, T z - (c << 12) < 0 then T z + (c << 12) < 0, and the two
+; values (r3_pfv's for those planes) at DI, DI += 8. Clobbers AX, CX, DX, BP.
 r3_pside:
     R3SHL12                         ; DX:AX = c << 12
     mov cx, ax
@@ -264,14 +259,19 @@ r3_pside:
     mov dx, [r3_q + 2]
     sub ax, cx
     sbb dx, bp
+    mov [di], ax
+    mov [di + 2], dx
     shl dx, 1
     rcl bl, 1
     mov ax, [r3_q]
     mov dx, [r3_q + 2]
     add ax, cx
     adc dx, bp
+    mov [di + 4], ax
+    mov [di + 6], dx
     shl dx, 1
     rcl bl, 1
+    add di, 8
     ret
 
 ; r3_pclamp - AX = IDIV(DX:AX, z) clamped to +-BX (rrrender persp_proj:
@@ -390,16 +390,27 @@ r3_pcut:
     xor bh, bh
     jmp short .sh
 .sb:
-    or dx, dx
-    jnz .s1
-    test ah, 80h
-    jz .s2
-.s1:
-    shr dx, 1
-    rcr ax, 1
-    shr bx, 1
-    rcr cx, 1
-    jmp short .sb
+    or dx, dx                       ; then n more steps at once, n = 1 +
+    jnz .s1                         ; bitlen(DL) (the sum 2^15 to 2^23: the
+    test ah, 80h                    ; steps a bit at a time were ~90 cycles
+    jz .s2                          ; each, 11.3.3.2): the low words shifted
+.s1:                                ; n right, the high ones' low n bits ORed
+    push bp                         ; in from the top
+    mov bp, dx
+    mov dh, [ds:r3_nsh + bp]
+    mov bp, cx                      ; BP = |a|'s low word
+    mov cl, dh
+    shr ax, cl
+    shr bp, cl
+    neg cl
+    add cl, 16
+    xor dh, dh
+    shl dx, cl
+    or ax, dx
+    shl bx, cl
+    or bp, bx
+    mov cx, bp
+    pop bp
 .s2:
     xchg ax, cx                     ; CX = the sum, AX = |a| (under it)
     mov dx, 16384
@@ -435,25 +446,143 @@ r3_pcut:
     pop bx
     ret
 
+r3_nsh:                             ; 1 + bitlen(i), i = 0..127 (r3_pcut)
+%assign i 0
+%rep 128
+ %assign b 0
+ %assign v i
+ %rep 8
+  %if v > 0
+   %assign b b + 1
+   %assign v v >> 1
+  %endif
+ %endrep
+    db 1 + b
+ %assign i i + 1
+%endrep
+
+; r3_pcutc - r3_pcut for r3_ppoly's .e: SI -> P, BX -> Q (8-byte corners),
+; [BP] = f(P), [BP + 4] = f(Q), DI -> the cut, [r3_pk] the plane; the cut's
+; [DI + 6] set. An edge between two MODEL vertices is cut from the one with
+; the lower offset (rrrender persp_poly: so two faces that share the edge
+; cut it at one point) and KEPT for the frame, keyed by its ends and the
+; plane (r3_pck, r3_pcd; r3_pdraw empties it): the second face that cuts it
+; copies the point, and later its projection ([DI + 6] = 8000h | its
+; index). Any other cut is made, not kept (0FFFFh). Keeps SI, BX, BP, DI;
+; clobbers AX, CX, DX.
+r3_pcutc:
+    mov ax, [si + 6]
+    mov dx, [bx + 6]
+    mov cx, ax
+    or cx, dx
+    jns .m
+    call r3_pcut                    ; (a cut point at an end)
+    mov word [di + 6], 0FFFFh
+    ret
+.m:
+    push si
+    push bx
+    push bp
+    cmp ax, dx
+    jb .k
+    xchg ax, dx                     ; from the lower: P and Q swapped, and
+    xchg si, bx                     ; a and b
+    mov cx, [ds:bp]
+    mov [r3_pfs + 4], cx
+    mov cx, [ds:bp + 2]
+    mov [r3_pfs + 6], cx
+    mov cx, [ds:bp + 4]
+    mov [r3_pfs], cx
+    mov cx, [ds:bp + 6]
+    mov [r3_pfs + 2], cx
+    mov bp, r3_pfs
+.k:
+    mov ah, dl                      ; the key: the lower offset | the higher's
+    mov dl, [r3_pk]                 ; << 8, the plane's two bits and its
+    mov dh, dl                      ; third in their low bits (offsets are x 4)
+    and dl, 3
+    or al, dl
+    shr dh, 1
+    shr dh, 1
+    or ah, dh
+    mov [r3_pkey], ax
+    mov cx, [r3_pccn]
+    jcxz .miss
+    push di
+    mov di, r3_pck                  ; (ES = DS through the clip)
+    repne scasw
+    jne .miss0
+    sub di, r3_pck + 2              ; 2n
+    mov cx, di
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    lea si, [r3_pcd + di]           ; 16n
+    pop di
+    movsw
+    movsw
+    movsw
+    sub di, 6
+    shr cx, 1
+    or ch, 80h
+    mov [di + 6], cx
+    jmp short .x
+.miss0:
+    pop di
+.miss:
+    call r3_pcut
+    mov cx, [r3_pccn]
+    cmp cx, R3_PCC
+    jae .full
+    inc word [r3_pccn]
+    mov si, cx
+    shl si, 1
+    mov ax, [r3_pkey]
+    mov [r3_pck + si], ax
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    mov ax, [di]
+    mov [r3_pcd + si], ax
+    mov ax, [di + 2]
+    mov [r3_pcd + si + 2], ax
+    mov ax, [di + 4]
+    mov [r3_pcd + si + 4], ax
+    mov word [r3_pcd + si + 6], 0   ; (no projection yet)
+    or ch, 80h
+    mov [di + 6], cx
+    jmp short .x
+.full:
+    mov word [di + 6], 0FFFFh
+.x:
+    pop bp
+    pop bx
+    pop si
+    ret
+
 ; r3_ppoly - a face of the PERSP object (rrrender persp_poly), as r3_poly
 ; takes one: CX corners, SI -> their vertex offsets (x V_SIZE). Its corners'
 ; projections when none is out; nothing when all fail one plane; else its
 ; places clipped in turn by the planes a corner fails (Sutherland-Hodgman)
 ; and projected; then every edge cut in n =
 ; (|dx16| >> R3_PSPLIT) + 1 pieces (edge_slope's operands) into r3_pvb, and
-; r3_poly draws that. ES (the target) is kept: no string op here.
+; r3_poly draws that. A clipped corner is 8 bytes - x, y, z and the model
+; vertex it is (its offset, x V_SIZE), or 8000h for a cut point - so a
+; model corner's plane values are READ (r3_pfV, made once a vertex by
+; r3_pxf) and its projection COPIED (O_VB: a corner left after the cuts is
+; inside every plane), and only a cut point's are computed (11.3.3.2).
+; ES (the target) is kept.
 r3_ppoly:
     mov [r3_pn], cx
     push si
     push cx
     mov dx, 001Fh                   ; DH = the corners' masks ORed, DL ANDed
+    xor bh, bh
 .o:
     lodsb
-    shr al, 1
-    shr al, 1
     mov bl, al
-    xor bh, bh
-    mov al, [r3_pmk + bx]
+    shl bx, 1                       ; (r3_pV: 8 bytes a vertex)
+    mov al, [r3_pV + 6 + bx]
     or dh, al
     and dl, al
     loop .o
@@ -482,21 +611,27 @@ r3_ppoly:
     jmp .split
 .clip:
     mov [r3_pfo], dh                ; (the planes to cut by: bit 4 the next)
-    mov di, r3_pcA                  ; the places
+    mov ax, cx
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    mov [r3_pn8], ax
+    push es
+    push ds
+    pop es
+    mov bx, si
+    mov di, r3_pcA                  ; the places, and which vertex each is
 .a:
-    lodsb
-    shr al, 1
-    shr al, 1
-    mov ah, 6
-    mul ah
-    mov bx, ax
-    mov ax, [r3_pV + bx]
-    mov [di], ax
-    mov ax, [r3_pV + bx + 2]
-    mov [di + 2], ax
-    mov ax, [r3_pV + bx + 4]
-    mov [di + 4], ax
-    add di, 6
+    mov al, [bx]
+    inc bx
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, r3_pV
+    movsw
+    movsw
+    movsw
+    stosw
     loop .a
     mov si, r3_pcA                  ; SI = in, DI = out
     mov di, r3_pcB
@@ -506,31 +641,56 @@ r3_ppoly:
     jnz .kc                         ; cut it (rrrender persp_poly)
     jmp .kn
 .kc:
-    mov ax, [r3_pn]                 ; corner 0 again after the last, so
-    mov cx, 6                       ; every corner's next is the one after
-    mul cx                          ; it (in and its value)
-    mov bp, si
-    add bp, ax
-    mov ax, [si]
-    mov [ds:bp], ax
-    mov ax, [si + 2]
-    mov [ds:bp + 2], ax
-    mov ax, [si + 4]
-    mov [ds:bp + 4], ax
-    push si                         ; the plane's value at each
+    mov [r3_pk], bl
+    mov al, bl                      ; r3_pfk: this plane's column of r3_pfV
+    dec al                          ; ((k - 1) * 4; the near plane's z - R3_PZN
+    cbw                             ; is not kept: r3_pfv makes it at once)
+    shl ax, 1
+    shl ax, 1
+    add ax, r3_pfV
+    mov [r3_pfk], ax
+    push si                         ; the plane's value at each corner
+    push di
     mov cx, [r3_pn]
-    inc cx
     mov bp, r3_pf
 .f:
+    or bl, bl
+    jz .fc
+    mov di, [si + 6]
+    or di, di
+    js .fc                          ; (a cut point: made)
+    shl di, 1
+    shl di, 1
+    add di, [r3_pfk]
+    mov ax, [di]
+    mov dx, [di + 2]
+    jmp short .fs
+.fc:
     push cx
     call r3_pfv
     pop cx
+.fs:
     mov [ds:bp], ax
     mov [ds:bp + 2], dx
-    add si, 6
+    add si, 8
     add bp, 4
     loop .f
+    mov ax, [r3_pf]                 ; corner 0 again after the last, so every
+    mov [ds:bp], ax                 ; corner's next is the one after it (its
+    mov ax, [r3_pf + 2]             ; value, and its place)
+    mov [ds:bp + 2], ax
+    pop di
     pop si
+    push di
+    mov di, si
+    add di, [r3_pn8]
+    push si
+    movsw
+    movsw
+    movsw
+    movsw
+    pop si
+    pop di
     push si
     push di
     mov bp, r3_pf
@@ -545,7 +705,9 @@ r3_ppoly:
     mov [di + 2], ax
     mov ax, [si + 4]
     mov [di + 4], ax
-    add di, 6
+    mov ax, [si + 6]
+    mov [di + 6], ax
+    add di, 8
     inc dx
 .e1:
     mov al, [ds:bp + 3]             ; the cut, the edge crossing
@@ -554,38 +716,106 @@ r3_ppoly:
     push bx
     push cx
     push dx
-    mov bx, si
-    add bx, 6
-    call r3_pcut
+    lea bx, [si + 8]
+    call r3_pcutc
     pop dx
     pop cx
     pop bx
-    add di, 6
+    add di, 8
     inc dx
 .e2:
-    add si, 6
+    add si, 8
     add bp, 4
     loop .e
     pop si                          ; out becomes in, in out
     pop di
     mov [r3_pn], dx
+    mov ax, dx
+    mov cl, 3
+    shl ax, cl
+    mov [r3_pn8], ax
     cmp dx, 3
-    jb .x
+    jb .xc
 .kn:
     shl byte [r3_pfo], 1
     inc bl
     cmp bl, 5
-    jb .k
-    mov cx, [r3_pn]                 ; the clipped corners projected
-    mov di, r3_pcC
-.pj:
+    jae .pj0
+    jmp .k
+.xc:
+    pop es
+    ret
+.pj0:
+    mov cx, [r3_pn]                 ; the clipped corners projected: a
+    mov di, r3_pcC                  ; model's (inside every plane) copied
+.pj:                                ; from O_VB, a cut point's made - once
+    mov bx, [si + 6]                ; a frame for a KEPT one (r3_pcutc)
+    or bx, bx
+    js .pc
+    add bx, [r3_vb]
+.pv:
+    mov ax, [bx + V_X16]
+    mov [di + V_X16], ax
+    mov ax, [bx + V_ROW]
+    mov [di + V_ROW], ax
+    jmp short .pq
+.pc:
+    cmp bx, 0FFFFh
+    je .pp
+    and bh, 7Fh                     ; a kept cut: its projection, made once
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, r3_pcd + 8
+    cmp word [bx - 2], 0
+    jne .pv
+    mov [bx - 2], bx
+    push bx
     push cx
     call r3_pproj
     pop cx
-    add si, 6
+    pop bx
+    mov ax, [di + V_X16]
+    mov [bx + V_X16], ax
+    mov ax, [di + V_ROW]
+    mov [bx + V_ROW], ax
+    jmp short .pq
+.pp:
+    push cx
+    call r3_pproj
+    pop cx
+.pq:
+    add si, 8
     add di, 4
     loop .pj
+    pop es
 .split:
+    mov si, r3_pcC                  ; no edge as wide as 2^R3_PSPLIT (the
+    mov cx, [r3_pn]                 ; corners' V_X16 span under it): every n
+    mov ax, [si]                    ; is 1, and r3_poly draws the corners
+    mov dx, ax                      ; where they are (11.3.3.2)
+.mm:
+    mov bx, [si]
+    cmp bx, ax
+    jge .m1
+    mov ax, bx
+.m1:
+    cmp bx, dx
+    jle .m2
+    mov dx, bx
+.m2:
+    add si, 4
+    loop .mm
+    sub dx, ax
+    cmp dx, 1 << R3_PSPLIT
+    jae .sp0
+    call r3_pface
+    mov cx, [r3_pn]
+    push word [r3_vb]
+    mov word [r3_vb], r3_pcC
+    jmp .dr
+.sp0:
     mov si, r3_pcC                  ; every edge in its pieces, into r3_pvb
     mov di, r3_pvb
     mov cx, [r3_pn]
@@ -611,8 +841,11 @@ r3_ppoly:
     cwd
     xor ax, dx
     sub ax, dx
-    mov cl, R3_PSPLIT
-    shr ax, cl
+    mov al, ah                      ; >> R3_PSPLIT (11): a byte's move
+    xor ah, ah                      ; and three
+    shr al, 1
+    shr al, 1
+    shr al, 1
     inc ax
     mov bp, ax                      ; BP = n
     mov cx, 1                       ; CX = j
@@ -644,6 +877,7 @@ r3_ppoly:
     mov cx, ax                      ; the points
     push word [r3_vb]
     mov word [r3_vb], r3_pvb
+.dr:
     mov si, r3_ppx
     call r3_poly
     pop word [r3_vb]
@@ -663,31 +897,25 @@ r3_pvis:
     push cx
     push di
     mov di, [r3_pob]
-    xor bx, bx
-    xor cx, cx                      ; CX:BX = cn . zt
-    mov al, [si + 2]
-    call r3_pcn
+    mov bx, [r3_pcvp]               ; the face's 4 (cn . v0) and cn, words:
+    mov ax, [bx + 2]                ; the model's, made once (r3_pcvfill)
     imul word [di + O_ZT]
-    add bx, ax
-    adc cx, dx
-    mov al, [si + 3]
-    call r3_pcn
+    mov cx, ax
+    mov bp, dx                      ; BP:CX = cn . zt
+    mov ax, [bx + 4]
     imul word [di + O_ZT + 2]
-    add bx, ax
-    adc cx, dx
-    mov al, [si + 4]
-    call r3_pcn
+    add cx, ax
+    adc bp, dx
+    mov ax, [bx + 6]
     imul word [di + O_ZT + 4]
-    add bx, ax
-    adc cx, dx
-    mov di, [r3_pcvp]               ; 4 (cn . v0): the model's, made once
-    mov ax, [di]                    ; (r3_pcvfill)
-    inc di
-    inc di
-    mov [r3_pcvp], di
+    add cx, ax
+    adc bp, dx
+    mov ax, [bx]
+    add bx, 8
+    mov [r3_pcvp], bx
     cwd
-    add ax, bx
-    adc dx, cx
+    add ax, cx
+    adc dx, bp
     pop di
     pop cx
     xor bh, bh
@@ -768,6 +996,7 @@ r3_pdraw:
     mov word [..@r3_ford + 1], r3_pord - (..@r3_ford + 3)
     mov word [..@r3_pcl - 2], r3_ppoly - ..@r3_pcl
     call r3_pcvfill
+    mov word [r3_pccn], 0           ; (no cut kept yet: r3_pcutc)
     mov word [r3_pbox], 7FFFh       ; (no face yet: r3_pface)
     mov word [r3_pbox + 2], 7FFFh
     mov word [r3_pbox + 4], 8000h
@@ -787,7 +1016,8 @@ r3_pdraw:
     mov word [..@r3_pcl - 2], r3_poly - ..@r3_pcl
     ret
 
-; r3_pcvfill - BX -> the PERSP object's record: r3_pcv = 4 (cn . v0) by face,
+; r3_pcvfill - BX -> the PERSP object's record: r3_pcv = 4 (cn . v0) and cn
+; (four words) by face,
 ; v0 each face's first corner (r3_pvis's constant half, the MODEL's alone),
 ; made again only when the level or the guest slot's prop differs from the
 ; last made (r3_pcvk); r3_pcvp at face 0. Keeps BX
@@ -826,6 +1056,7 @@ r3_pcvfill:
     mov dl, al
     mov al, [si + 2 + k]
     call r3_pcn
+    mov [di + 2 + 2 * k], ax        ; (cn, a word: r3_pvis's)
     imul dl
     add cx, ax
  %assign k k + 1
@@ -833,8 +1064,7 @@ r3_pcvfill:
     shl cx, 1
     shl cx, 1
     mov [di], cx
-    inc di
-    inc di
+    add di, 8
     mov al, [si + 1]                ; the next face
     xor ah, ah
     add si, ax

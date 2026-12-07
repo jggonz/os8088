@@ -632,22 +632,30 @@ def persp_poly(t, f):
         return persp_split([t["sv"][i] for i in f["idx"]], g)
     if andm:                        # every corner past one plane: none of it
         return []
-    poly = [pp["V"][i] for i in f["idx"]]
-    for k in range(5):
+    poly = [(pp["V"][i], i) for i in f["idx"]]  # (a place, its model vertex
+    for k in range(5):                          # or None: a cut point)
         if not orm >> k & 1:        # (only the planes a corner fails: the
             continue                # rest cannot cut it - the cost, 11.3.3)
-        fs = [persp_f(P, k, pp["TX"], pp["TY"]) for P in poly]
+        fs = [persp_f(P, k, pp["TX"], pp["TY"]) for P, _ in poly]
         nxt = []
-        for i, P in enumerate(poly):
+        for i, (P, ip) in enumerate(poly):
             j = (i + 1) % len(poly)
+            Q, iq = poly[j]
             if fs[i] >= 0:
-                nxt.append(P)
+                nxt.append((P, ip))
             if (fs[i] >= 0) != (fs[j] >= 0):
-                nxt.append(persp_cut(P, poly[j], fs[i], fs[j]))
+                # an edge between two MODEL vertices is cut from the one
+                # with the lower index, so the two faces that share it cut
+                # it at ONE point (REGULUS-SPEC 11.3.3.2: R3D keeps the cut
+                # for the second face, r3_pcutc)
+                if ip is not None and iq is not None and iq < ip:
+                    nxt.append((persp_cut(Q, P, fs[j], fs[i]), None))
+                else:
+                    nxt.append((persp_cut(P, Q, fs[i], fs[j]), None))
         poly = nxt
         if len(poly) < 3:
             return []
-    return persp_split([persp_proj(P, g) for P in poly], g)
+    return persp_split([persp_proj(P, g) for P, _ in poly], g)
 
 
 def draw_mesh(fr, t, flash=False):
