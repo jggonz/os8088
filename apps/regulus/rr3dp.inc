@@ -450,9 +450,9 @@ r3p_patch:
  %endif
 %1:
 .p:
+ %if %2
     mov ax, si
     mov cx, bp
- %if %2
     or ax, ax
     js %%fl
 %%al:
@@ -460,8 +460,10 @@ r3p_patch:
 .w:
     jg %%fr
 %%ar:
- %endif
     cmp ax, cx
+ %else
+    cmp si, bp                      ; (no clamp: the edges index the tables)
+ %endif
  %if %3
     jge .s
  %else
@@ -469,11 +471,19 @@ r3p_patch:
     jmp .s
 %%go:
  %endif
+ %if %2
     shl cx, 1
     mov di, cx
     mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
     shl ax, 1
     xchg ax, di
+ %else
+    mov di, bp
+    shl di, 1
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    mov di, si
+    shl di, 1
+ %endif
     mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
     mov di, [r3_lb + di]            ; DI = the first byte
     sub cx, di                      ; CL = bytes after the first
