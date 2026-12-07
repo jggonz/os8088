@@ -52,5 +52,6 @@ VVAR vid_cown, 1                ; RRSI_CONS as the round robin last saw it (N6)
 VVAR vid_ptg, 1                 ; RRSIF_NOTGT as the wells show it (N6)
 VVAR vid_rrep, 2                ; vid_art's ROWS: rows still to copy, and r
 VVAR vid_mseg, 2                ; MODELS: the art buffer's segment (13.2.1)
+VVAR vid_d32, 10                ; vid_dec32: the digits, right to left
 VVAR vid_fpsw, 1                ; vid_fpsio: 1 save, 0 restore
 VVAR vid_fpss, 64               ; the metal under the FPS cells (13.2)

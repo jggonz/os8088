@@ -1600,26 +1600,28 @@ vid_div32:
     xchg dx, bx
     ret
 
-; vid_dec32 - DX:AX in decimal at DI, no leading zeros -> DI past it
+; vid_dec32 - DX:AX in decimal at DI, no leading zeros -> DI past it (the
+; digits built right to left in vid_d32, then copied)
 vid_dec32:
-    push bp
-    xor bp, bp                      ; (digits pushed)
+    push si
+    mov si, vid_d32 + 10
 .d:
     mov cx, 10
     call vid_div32
     add bl, '0'
-    push bx
-    inc bp
+    dec si
+    mov [si], bl
     mov cx, ax
     or cx, dx
     jnz .d
 .p:
-    pop ax
+    mov al, [si]
     mov [di], al
+    inc si
     inc di
-    dec bp
-    jnz .p
-    pop bp
+    cmp si, vid_d32 + 10
+    jb .p
+    pop si
     ret
 
 ; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F12, RRDF_FPS in the spine's
