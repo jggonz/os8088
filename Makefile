@@ -23737,7 +23737,7 @@ $(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regul
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
 $(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc $(RRGEN)/rrsimeq.inc
-$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py apps/excitebike/art/font.txt | $(BUILD)
+$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py tools/rrship.py apps/excitebike/art/font.txt | $(BUILD)
 	python3 tools/rrpanel.py --emit $(RRGEN)
 $(RRGEN)/rrckl.inc $(RRGEN)/rrckh.inc: $(RRGEN)/rrpanel.inc
 # THE COCKPIT COMPOSERS (REGULUS-SPEC 13.2.1): every ship's cockpit as ops,

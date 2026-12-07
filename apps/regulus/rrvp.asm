@@ -503,6 +503,60 @@ vid_pblit:
     pop bp
     jmp vp_gcrest
 
+; vid_fpsio - the FPS cells' bytes, four planes (rrpanel's RP_FPS*):
+; [vid_fpsw] 1 saved to vid_fpss, 0 put back, on the page the HUD writes
+vid_fpsio:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [vid_dseg]
+    mov si, vid_fpss
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane                   ; (this plane written and read)
+    pop bx
+    mov di, RP_FPSY * VP_STRIDE + RP_FPSX / 8
+    mov dx, RP_FPSR
+.r:
+    xor cx, cx
+.b:
+    push bx
+    mov bx, cx
+    cmp byte [vid_fpsw], 0
+    je .p
+    mov al, [es:di + bx]
+    mov [si], al
+    jmp short .n
+.p:
+    mov al, [si]
+    mov [es:di + bx], al
+.n:
+    pop bx
+    inc si
+    inc cx
+    cmp cx, RP_FPSB
+    jb .b
+    add di, VP_STRIDE
+    dec dx
+    jnz .r
+    inc bx
+    cmp bx, 4
+    jb .pl
+    call vp_gcrest
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 ; vid_stext - vid_text in the SMALL FONT (13.4): SI -> the new characters,
 ; BX -> the ones on the card (updated), DI = the first cell's top row, [vid_tn]
 ; cells, two a byte here (4 pixels each): a byte whose either cell changed is
@@ -537,6 +591,16 @@ vid_stext:
     push bx
     push di
     mov [vp_sdi], di
+    xor dx, dx                      ; DL: the pair's INVERSE mask (13.4)
+    test al, 80h
+    jz .i1
+    mov dl, 0F0h
+.i1:
+    test ah, 80h
+    jz .i2
+    or dl, 0Fh
+.i2:
+    mov [vp_sinv], dl
     push ax
     call vid_sglyph
     mov [vp_sga], si
@@ -576,8 +640,10 @@ vid_stext:
     mov di, [vp_sdi]                ; once, a write a row)
     mov si, vp_srow
     mov cx, 6
+    mov bl, [vp_sinv]
 .r:
     lodsb
+    xor al, bl
     mov ah, al
     mov al, 8
     out dx, ax
@@ -821,6 +887,7 @@ vid_text:
     push si
     push bx
     push di
+    and al, 7Fh
     cmp al, 'a'
     jb .u
     cmp al, 'z'
@@ -1123,6 +1190,7 @@ VVAR vp_pbd, 2
 VVAR vp_sdi, 2                  ; vid_stext's byte, its left glyph, its rows
 VVAR vp_sga, 2
 VVAR vp_srow, 6
+VVAR vp_sinv, 1                 ; vid_stext: the pair's inverse mask
 VVAR vp_fgbg, 2                 ; vid_combo's fg, bg (vp_latch)
 VVAR vp_scr, 2                  ; the off-screen byte past the last page
 VVAR vp_lat, 1                  ; vp_latch has set the controller this run

@@ -9,7 +9,7 @@
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
 VVAR vid_ckey, 1                ; THE CONTACT TARGET and RANGE name: vid_tgt
                                 ; | RRSI_FLAGS' NOTGT, LOCAL, FIELD (13.3)
-VVAR vid_ukey, 4                ; ...what they show, as the last pass saw it
+VVAR vid_ukey, 6                ; ...what they show, as the last pass saw it
 VVAR vid_upend, 1               ; ...and passes left to look at them
 VVAR vid_fill, 1                ; pages owed their FIRST PASS (bit 0, bit 1: vid_dfill)
 VVAR vid_hitu, 2                ; the HIT lamp is held lit until this tick (13.3)
@@ -52,3 +52,5 @@ VVAR vid_cown, 1                ; RRSI_CONS as the round robin last saw it (N6)
 VVAR vid_ptg, 1                 ; RRSIF_NOTGT as the wells show it (N6)
 VVAR vid_rrep, 2                ; vid_art's ROWS: rows still to copy, and r
 VVAR vid_mseg, 2                ; MODELS: the art buffer's segment (13.2.1)
+VVAR vid_fpsw, 1                ; vid_fpsio: 1 save, 0 restore
+VVAR vid_fpss, 64               ; the metal under the FPS cells (13.2)

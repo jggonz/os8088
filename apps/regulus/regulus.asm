@@ -722,6 +722,16 @@ rr_input:
     loop .k
 .kd:
     mov [rr_inp], dx
+    mov al, [rr_kmap + (58h >> 3)]  ; F12: FRAMES A SECOND on or off (13.2),
+    and al, 1 << (58h & 7)          ; on the press (the map's edge) - and F7,
+    mov ah, [rr_kmap + (41h >> 3)]  ; the 83-key keyboard's (a 5150's has no
+    and ah, 1 << (41h & 7)          ; F11 or F12)
+    or al, ah
+    xchg al, [rr_f12]
+    cmp al, [rr_f12]
+    jae .kf
+    xor byte [rr_dbg + RRDB_FLAGS], RRDF_FPS
+.kf:
     ; THE KEY QUEUE (REGULUS-SPEC 6.2): what its OWNER slot has read goes -
     ; M1's, M3's in a mode with RRMF_KEYM3, M4's with RRMF_KEYM4 - and the
     ; other mode slots' places move down with it
@@ -3492,7 +3502,8 @@ RRVAR rr_crp, 2                 ; rr_cread: the paragraphs it wants
 RRVAR rr_crrow, 2               ; ...the cache row found (x 2), 0FFFFh none
 RRVAR rr_crlen, 2               ; ...the part's length, by the table
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
-RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
+RRVAR rr_ckreq, 1
+RRVAR rr_f12, 1                 ; F12 held at the last frame (RRDF_FPS)               ; the bracket asked the door for the composer
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2

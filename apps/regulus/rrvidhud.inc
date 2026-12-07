@@ -307,6 +307,50 @@ vid_labels:
     ret
 
 %ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
+; vid_fpsio - the FPS cells' card bytes (rrpanel's RP_FPS*): [vid_fpsw] 1
+; saved to vid_fpss, 0 put back, on the page the HUD writes (13.2)
+vid_fpsio:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov ax, RP_FPSY
+    mov dx, RP_FPSX
+    call vid_cardxy
+    mov es, [vid_dseg]
+    mov si, vid_fpss
+    mov dx, RP_FPSR
+.r:
+    xor bx, bx
+.b:
+    cmp byte [vid_fpsw], 0
+    je .p
+    mov al, [es:di + bx]
+    mov [si], al
+    jmp short .n
+.p:
+    mov al, [si]
+    mov [es:di + bx], al
+.n:
+    inc si
+    inc bx
+    cmp bx, RP_FPSB
+    jb .b
+    VNEXT
+    dec dx
+    jnz .r
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 ; vid_scansave - the scanner's box, card -> vid_scan, before any dot
 vid_scansave:
     mov si, [vid_ph]
@@ -412,6 +456,7 @@ vid_hreset:
     mov al, [si + RPH_NURG]         ; the URGENT ones, first (13.3)
     mov [vid_nurg], al
     mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
+    mov byte [vid_ukey + 4], 0FFh
     mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
 
@@ -486,10 +531,13 @@ vid_hud:
 .pass:
     mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
     mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
-    cmp ax, [vid_ukey]              ; lock: while what they show (PFLASH,
-    jne .uk                         ; WARN, PLOCK, LOCKT) has moved in the
-    cmp dx, [vid_ukey + 2]          ; last few passes, looked at in every
-    jne .uk                         ; pass, and a redraw ends it
+    mov cl, [vid_iv + VIV_X + RRSX_ROUTE]   ; lock, the ROUTING: while what
+    cmp ax, [vid_ukey]              ; they show (PFLASH, WARN, PLOCK, LOCKT,
+    jne .uk                         ; ROUTE) has moved in the last few
+    cmp dx, [vid_ukey + 2]          ; passes, looked at in every pass, and
+    jne .uk                         ; a redraw ends it
+    cmp cl, [vid_ukey + 4]
+    jne .uk
     cmp byte [vid_upend], 0
     je .rr
     dec byte [vid_upend]
@@ -497,6 +545,7 @@ vid_hud:
 .uk:
     mov [vid_ukey], ax
     mov [vid_ukey + 2], dx
+    mov [vid_ukey + 4], cl
     mov byte [vid_upend], 7         ; (each of three, on each of two pages)
 .ug:
     mov cl, [vid_nurg]
@@ -569,10 +618,13 @@ vid_cons:
     mov [vid_cown], al
     mov si, [vid_ph]
     mov al, [si + RPH_NINST]
+    mov ah, [si + RPH_NURG]
     cmp byte [vid_cown], 0
     je .s
     sub al, RP_NBLOCK
-.s:
+    dec ah                          ; (the ROUTING, the last urgent one, lies
+.s:                                 ; under the form too: it waits for it)
+    mov [vid_nurg], ah
     mov [vid_ni], al
     xor al, al
     mov [vid_rr], al
@@ -1107,9 +1159,19 @@ vid_ktext:
 .n3:
     cmp al, TS_FPS
     jne .n4
-    mov ax, [vid_fps]
+    jmp vid_kfps
+.n4:
+    cmp al, TS_CRED                 ; THE STATUS STRIP (13.2): credits, the
+    jb .n4r                         ; system and the place, cargo
+    mov cl, al
+    call vid_kstrip
+    cmp dx, [bx + RPC_KB]
+    je .key
+    mov [bx + RPC_KB], dx
+    mov [bx + RPC_KA], dx           ; (a new high word: draw)
+    not word [bx + RPC_KA]
     jmp .key
-.n4:                                ; THE READOUT (13.5), off RRSX
+.n4r:                               ; THE READOUT (13.5), off RRSX
     mov cl, al
     mov ax, 0FFFFh                  ; (no producer: blank)
     test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
@@ -1257,6 +1319,10 @@ vid_format:
     rep movsb
     ret
 .f3:
+    cmp cl, TS_CRED
+    jb .f4
+    jmp vid_fstrip
+.f4:
     cmp cl, TS_AMMO
     jae .rd
     cmp ax, 999                     ; the frame rate: "nn.n"
@@ -1279,16 +1345,28 @@ vid_format:
 .rx:
     ret
 .r1:
-    cmp cl, TS_ROUTE                ; BAL, SHD, WPN: three cells
-    jne .r3
+    cmp cl, TS_ROUTE                ; THE ROUTING: all three, the one routed
+    jne .r3                         ; INVERSE (bit 7 of its cells, 13.4)
+    push ax
+    mov si, vid_s_route
+    mov cx, VID_RTLEN
+    rep movsb
+    pop ax
     cmp al, 3
     jae .rx
-    mov ah, 3
-    mul ah
-    add ax, vid_s_route
+    xor ah, ah
+    shl ax, 1
     mov si, ax
-    movsw
-    movsb
+    mov al, [vid_s_rseg + si]       ; the routed one's first cell...
+    mov cl, [vid_s_rseg + si + 1]   ; ...and how many
+    xor ch, ch
+    mov di, vid_tb
+    xor ah, ah
+    add di, ax
+.rv:
+    or byte [di], 80h
+    inc di
+    loop .rv
     ret
 .r3:
     cmp cl, TS_LOCK
@@ -1330,6 +1408,252 @@ vid_format:
 .w:
     movsw
     movsw
+    ret
+
+; vid_kstrip - CL = TS_CRED, TS_SYS or TS_CARGO: AX, DX = its raw key (13.2)
+; - the run's credits (a dword), the system record's seed and the local
+; object's name, the hold's cells used and the class's. Keeps BX SI
+vid_kstrip:
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    cmp cl, TS_SYS
+    je .sy
+    jb .cr
+    xor dx, dx                      ; CARGO: cells holding something, of the
+    push si                         ; class's hold
+    mov si, RRST_RUN + RRRN_HOLD + 1
+    mov cx, 32
+.h:
+    cmp byte [es:si], 0
+    je .h1
+    inc dx
+.h1:
+    inc si
+    inc si
+    loop .h
+    pop si
+    mov al, dl
+    xor dx, dx
+    push bx
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    and bx, 7
+    mov ah, [vid_hcap + bx]
+    pop bx
+    pop es
+    ret
+.cr:
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    pop es
+    ret
+.sy:
+    mov ax, 0FFFFh                  ; no system record (a SKIRMISH): blank
+    mov dx, ax
+    cmp word [es:RRST_SYS], 'RS'
+    jne .s2
+    mov ax, [es:RRST_SYS + 10]      ; the system's seed...
+    xor dx, dx
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL
+    jz .s2
+    mov dx, [vid_iv + RRSI_LNAME]   ; ...and the place's name
+    add dx, [vid_iv + RRSI_LNAME + 2]
+    add dx, [vid_iv + RRSI_LNAME + 4]
+    add dx, [vid_iv + RRSI_LNAME + 6]
+    or dl, 1
+.s2:
+    pop es
+    ret
+
+; vid_fstrip - vid_format's strip fields: CL = the source, SI -> the record
+vid_fstrip:
+    cmp ax, 0FFFFh
+    jne .go
+    ret
+.go:
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    cmp cl, TS_SYS
+    je .sy
+    ja .cg
+    ; CREDITS: up to seven digits, then "nn.nM" (tenths of millions)
+    cmp byte [si + RPI_LEN], 8      ; (the LO field's first cell is the
+    jne .c0                         ; label's gap)
+    inc di
+.c0:
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    pop es
+    cmp dx, 98h                     ; 9,999,999 = 98967Fh
+    jb .c1
+    ja .cm
+    cmp ax, 967Fh
+    jbe .c1
+.cm:
+    mov cx, 10000                   ; tenths of a million: / 100,000
+    call vid_div32                  ; (in two: / 10,000, / 10)
+    mov cx, 10
+    call vid_div32
+    push ax
+    call vid_dec32                  ; the tenths' digits, then the point
+    pop ax
+    dec di                          ; (vid_dec32 left DI past them)
+    mov al, [di]
+    mov byte [di], '.'
+    inc di
+    mov [di], al
+    inc di
+    mov byte [di], 'M'
+    ret
+.c1:
+    jmp vid_dec32
+.cg:                                ; CARGO: "used/cells"
+    pop es
+    push ax
+    xor ah, ah
+    xor dx, dx
+    call vid_dec32
+    mov byte [di], '/'
+    inc di
+    pop ax
+    mov al, ah
+    xor ah, ah
+    xor dx, dx
+    jmp vid_dec32
+.sy:                                ; THE SYSTEM - THE PLACE, centred
+    push si
+    mov si, RRST_SYS + 16           ; the names: past the POIs, zones and
+    mov al, [es:RRST_SYS + 3]       ; encounter tables, 8 bytes each by POI
+    mov ah, 16
+    mul ah
+    add si, ax
+    mov al, [es:RRST_SYS + 4]
+    mov ah, 8
+    mul ah
+    add si, ax
+    mov al, [es:RRST_SYS + 5]
+    mov ah, 16
+    mul ah
+    add si, ax
+    mov al, [es:RRST_SYS + 12]      ; the system's own: its star's
+    mov ah, 8
+    mul ah
+    add si, ax
+    mov di, vid_tb + RP_TEXTMAX - 19    ; (built at the end, then centred)
+    mov bx, di
+    mov cx, 8
+.n:
+    mov al, [es:si]
+    or al, al
+    jz .nd
+    mov [di], al
+    inc si
+    inc di
+    loop .n
+.nd:
+    pop si
+    pop es
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL
+    jz .ce
+    push si
+    mov si, vid_s_dash
+    movsw
+    movsb
+    mov si, vid_iv + RRSI_LNAME
+    mov cx, 8
+.ln:
+    lodsb
+    cmp al, ' '
+    jbe .ce1
+    stosb
+    loop .ln
+.ce1:
+    pop si
+.ce:
+    mov cx, di
+    sub cx, bx                      ; CX = the characters
+    mov ax, [si + RPI_LEN]
+    sub ax, cx
+    shr ax, 1
+    mov di, vid_tb
+    add di, ax
+    push si
+    mov si, bx
+    push ds
+    pop es
+    rep movsb                       ; (forwards: the source lies after)
+    mov cx, vid_tb + RP_TEXTMAX
+    sub cx, di
+    mov al, ' '
+    rep stosb
+    pop si
+    ret
+
+; vid_div32 - DX:AX / CX -> DX:AX, the remainder in BX
+vid_div32:
+    push ax
+    mov ax, dx
+    xor dx, dx
+    div cx
+    mov bx, ax
+    pop ax
+    div cx
+    xchg dx, bx
+    ret
+
+; vid_dec32 - DX:AX in decimal at DI, no leading zeros -> DI past it
+vid_dec32:
+    push bp
+    xor bp, bp                      ; (digits pushed)
+.d:
+    mov cx, 10
+    call vid_div32
+    add bl, '0'
+    push bx
+    inc bp
+    mov cx, ax
+    or cx, dx
+    jnz .d
+.p:
+    pop ax
+    mov [di], al
+    inc di
+    dec bp
+    jnz .p
+    pop bp
+    ret
+
+; vid_kfps - TS_FPS: FRAMES A SECOND, on demand (F12, RRDF_FPS in the spine's
+; debug block: 13.2): "nn.n" while on; turned off, the metal under its cells
+; put back from the save taken before the first draw (vid_fpsio), on every
+; page (each page's cache: RPC_D 1 = this page shows it)
+vid_kfps:
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_FPS
+    pop es
+    jz .off
+    cmp word [bx + RPC_D], 0
+    jne .on
+    mov byte [vid_fpsw], 1          ; (the save: the art there, every page alike)
+    call vid_fpsio
+    mov word [bx + RPC_D], 1
+    mov word [bx + RPC_KA], 0FFFFh
+    mov word [bx + RPC_TEXT], 0FFFFh    ; (every cell drawn)
+    mov word [bx + RPC_TEXT + 2], 0FFFFh
+.on:
+    mov ax, [vid_fps]
+    jmp vid_ktext.key
+.off:
+    cmp word [bx + RPC_D], 0
+    je .no
+    mov byte [vid_fpsw], 0
+    call vid_fpsio                  ; the metal back
+    mov word [bx + RPC_D], 0
+    mov word [bx + RPC_KA], 0FFFFh
+    stc
+    ret
+.no:
+    clc
     ret
 
 ; vid_dig - AL = a count -> AL its digit (9 at most), "-" for 0FFh
@@ -1416,6 +1740,9 @@ vid_text:
     push si
     push bx
     push di
+    cbw                             ; DH: 0FFh an INVERSE cell (its bit 7)
+    mov dh, ah
+    and al, 7Fh
     cmp al, 'a'
     jb .u
     cmp al, 'z'
@@ -1434,6 +1761,7 @@ vid_text:
     mov cx, 8
 %ifdef VIDB_HERC
     mov ah, [vid_hx]
+    xor ah, dh
 .h:                                 ; Hercules: a byte a row
     lodsb
     xor al, ah
@@ -1444,6 +1772,7 @@ vid_text:
     mov bx, [vid_ct]                ; CGA: two, through the nibble table
 .cg:
     lodsb
+    xor al, dh
     mov ah, al
     shr al, 1
     shr al, 1
@@ -2014,11 +2343,14 @@ vid_stext:
     push si
     push bx
     push di
+    cbw                             ; DH: 0FFh an INVERSE cell (its bit 7)
+    mov dh, ah
     call vid_sglyph                 ; SI -> its three bytes
     mov bx, [vid_ct]
     mov cx, 3
 .g:
     lodsb                           ; two rows: the high nibble, the low
+    xor al, dh
     mov ah, al
     shr al, 1
     shr al, 1
@@ -2051,6 +2383,7 @@ vid_stext:
 ; vid_sglyph - AL = a character -> SI -> its small glyph (3 bytes, rows 0/1,
 ; 2/3, 4/5 as nibbles). Lower case as upper; anything else '?'.
 vid_sglyph:
+    and al, 7Fh                     ; (bit 7: the cell INVERSE, 13.4)
     cmp al, 'a'
     jb .u
     cmp al, 'z'
@@ -2096,7 +2429,17 @@ vid_m10:    db 'CONTACT FADING', 0
 vid_s_lock: db 'LOCK'
 vid_s_wmsl: db 'MSL!'
 vid_s_wlck: db 'LKD!'
-vid_s_route: db 'BALSHDWPN'          ; rrsim ROUTE_NAMES (TS_ROUTE)
+%ifdef VIDB_HERC                    ; THE ROUTING's cells (TS_ROUTE), and
+vid_s_route: db 'SHIELD BALANCE WEAPON' ; by RRSX_ROUTE (0 BAL, 1 SHD, 2 WPN)
+VID_RTLEN equ 21                    ; the routed one's first cell and count
+vid_s_rseg: db 7, 7, 0, 6, 15, 6
+%else
+vid_s_route: db ' SHD   BAL   WPN  '
+VID_RTLEN equ 18
+vid_s_rseg: db 6, 6, 0, 6, 12, 6
+%endif
+vid_s_dash: db ' - '
+vid_hcap:   db RP_HCAP               ; each class's hold, in cells (rrship)
 
 ; =============================================================================
 ; THE PORTRAITS AND THE COMMS (REGULUS-SPEC 13.5). Assembled into VIDH, VIDC
