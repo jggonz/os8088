@@ -55,6 +55,17 @@ STEPS = [
     ("TITLE again (Esc)", [], "Escape"),
     ("RESULT opens", [], "mode:RESULT"),
 ]
+if os.environ.get("RRSHLSTEPS") == "title":     # (15.9: the front screen's
+    STEPS = [                                   # keys; the glass pass ends
+        ("OPTIONS opens", [], "KeyO"),          # on the title)
+        ("TITLE opens (Esc)", [], "Escape"),
+        ("TITLE: Down", [], "ArrowDown"),
+        ("TITLE: Up", [], "ArrowUp"),
+        ("TITLE: 2 (a slot)", [], "Digit2"),
+        ("TITLE: D (an empty slot)", [], "KeyD"),
+        ("TITLE: X (the hint back)", [], "KeyX"),
+        ("TITLE: 1 (a slot)", [], "Digit1"),
+    ]
 NFR = 6
 
 

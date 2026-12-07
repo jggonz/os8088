@@ -141,6 +141,11 @@ def png(path, ad, px, ega=False):
 
 def compare(m, p, ad, fnt, state, tag, what):
     """the card's pages against render_page of `state`"""
+    if os.environ.get("RRSHOTS"):    # (the glass, for a person to look at)
+        os.makedirs(os.environ["RRSHOTS"], exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(os.environ["RRSHOTS"], "%s-%s.png" % (
+            tag, what.replace(" ", "-"))), wd, ht, data)
     rows, _cls = TT.page_rows("herc" if ad == "both" else ad, **state)
     mad = "herc" if ad == "both" else ad
     ega = False

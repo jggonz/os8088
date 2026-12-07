@@ -115,6 +115,7 @@ sh_init:
     mov word [sh_nrun], 0
     mov word [sh_tsel], 0           ; (the front screen's first choice)
     mov byte [sh_vredo], 0
+    mov word [sh_pend], sh_cache    ; (no page on the card yet)
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -296,7 +297,7 @@ sh_geom:
     neg ax
     add ax, [G(RRG_SSTRIDE)]
     mov [sh_wwrap], ax              ; (from past the last bank to the first)
-    mov word [sh_cgak], 0FFFFh      ; (CGA's nibble table: none made yet)
+    mov word [sh_cgam], 0           ; (CGA's nibble tables: none made yet)
     mov al, [G(RRG_BANKS)]
     shr al, 1                       ; 1, 2, 4 banks -> 0, 1, 2
     mov [sh_bsh], al
@@ -867,11 +868,9 @@ sh_f_slot:
     mov ah, TG_RE
     call sh_lput1
     pop bx
-    cmp bl, 1
-    jbe .ch
-    xor al, al
-    mov cx, SH_CHW + 4
-    jmp sh_lsp
+    cmp bl, 1                       ; (lines 2 and 3 end with the card: the
+    jbe .ch                         ; band blacks the rest)
+    ret
 .ch:
     mov si, sh_s_qskirm             ; line 1: QUICK SKIRMISH
     or bl, bl
@@ -3756,7 +3755,9 @@ SV sh_wbk, 2                        ; ...banks left in its line
 SV sh_bmask, 2                      ; a row's bank bits (banks - 1)
 SV sh_wwrap, 2                      ; stride - banks x 2000h
 SV sh_cgak, 2                       ; CGA: the nibble table's ink, paper...
-SV sh_cgat, 16                      ; ...and the table
+SV sh_cgap, 2                       ; ...the table in use...
+SV sh_cgam, 2                       ; ...the tables made (a bit each, 15.9)...
+SV sh_cgats, 256                    ; ...and the sixteen
 SV sh_rx, 2                         ; A RUN: 1bpp's X and P...
 SV sh_rand, 2                       ; ...a glyph row's AND, XOR...
 SV sh_rand2, 2                      ; ...each twice (a word)

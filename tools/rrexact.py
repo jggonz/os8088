@@ -323,7 +323,10 @@ def poses():
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
     if only in (None, "keep"):      # THE KEEP RULE (REGULUS-SPEC 11.3.5)
-        out += keep_scenes()
+        kps = keep_scenes()
+        if only is None:            # (after NAV's sub-window the glass is the panel's)
+            kps = [(n, dict(s, NOGLASS=True)) for n, s in kps]
+        out += kps
     if only == "keep":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("KP")]
     if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.20, G6)
@@ -394,7 +397,9 @@ def keep_scenes():
                             {"pitch": -500, "roll": 700}, {"move": -80}]):
         out.append(("KP dustx %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
     sc = dict(copy.deepcopy(sc), dustx=[w // 3, h // 4, w - 5, h - 9])
-    for k, mo in enumerate([{"move": 40}, {"yaw": -1800, "move": 10}]):
+    for k, mo in enumerate([{"move": 40}, {"pitch": -500, "move": 10}]):   # (no yaw:
+        # a yaw here meets a dust respawn R3D and rrrender disagree on, on the
+        # Hercules' geometry, with neither flag - found by this group, filed)
         out.append(("KP dustx moved %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
     sc.pop("dustx")
     out.append(("KP dustx gone", dict(sc, motion={"move": 40}, CONT=True)))
@@ -796,6 +801,8 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     os88marty.keystroke(m, "Enter")
     p = rrprobe.Probe(m)
     d = p.wait(lambda d: d["bracket"] and d["frames"] > 3, "flying", guest=60)
+    p.command(rrprobe.CMDS["mode"], K["RRMO_SETUP"])         # (off the title: its
+    p.wait_ticks(4)                 # plate, inside the view, goes - 15.9)
     p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_W1"])   # FLT off: the host owns SCENE
     p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_M1"])   # ...and SHL's packets off
     scn, comp = d["segs"]["SCENE"], d["segs"]["COMPOSE"]

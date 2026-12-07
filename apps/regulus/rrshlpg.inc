@@ -103,6 +103,9 @@ SHC_SIZE    equ SHC_A + SH_LMAX
 ; sh_popen - SI -> a page: it opens. Round the view black but for its rows'
 ; rectangles, the view's frame, then every row (each pixel written once)
 sh_popen:
+    push si                         ; (15.9) the last page's rows INSIDE the
+    call sh_pgone                   ; view (the title's plate) go with it
+    pop si
     mov [sh_page], si
     call sh_geom
     mov si, [sh_page]               ; (15.9) its colour map, if it has one
@@ -173,6 +176,41 @@ sh_pdraw:
     add bx, SHC_SIZE
     jmp short .l
 .x:
+    ret
+
+; sh_pgone - (15.9) a page opens: the rows of the one on the card that lie
+; INSIDE the view - art R3D never erases, nothing under it in COMPOSE -
+; blacked on every page, unless the geometry changed (the view is then
+; R3D's again). Nothing else of the last page needs it: the opening blacks
+; everything round the view
+sh_pgone:
+    mov al, [G(RRG_GEN)]
+    cmp al, [sh_gen]
+    jne .x
+    mov bx, sh_cache
+.l:
+    cmp bx, [sh_pend]
+    jae .x
+    cmp byte [bx + SHC_V], 0
+    je .n
+    mov ax, [bx + SHC_Y]
+    sub ax, [G(RRG_VY)]
+    cmp ax, [G(RRG_VH)]
+    jae .n
+    mov ax, [bx + SHC_Y]
+    mov dx, [bx + SHC_X]
+    push bx
+    call sh_oext                    ; CX = rows, DI = its last cell + 1
+    mov byte [bx + SHC_V], 0
+    mov bx, di
+    sub bx, dx
+    call sh_fill
+    pop bx
+.n:
+    add bx, SHC_SIZE
+    jmp short .l
+.x:
+    mov word [sh_pend], sh_cache    ; (none on the card now)
     ret
 
 ; sh_pplace - every row's place, scale and length into its cache, as not
@@ -835,7 +873,7 @@ sh_run0:
     je .h1
     cmp bl, 0FFh
     jne .h1
-    mov bx, sh_cgat                 ; CGA, its own size, not greyed: the
+    mov bx, [sh_cgap]               ; CGA, its own size, not greyed: the
 .c1:                                ; glyph row through the nibble table
     lodsw                           ; straight into card bytes
     add ax, dx
@@ -938,7 +976,7 @@ sh_run0:
     cmp byte [sh_bpc], 1
     je .w
     mov di, sh_crow                 ; CGA: each byte two, through the table
-    mov bx, sh_cgat
+    mov bx, [sh_cgap]
 .cv:
     lodsb
     mov ah, al
@@ -1345,13 +1383,31 @@ sh_fground:
     mov [sh_fbyte], al
 .x:
     ret
-; sh_cgatab - AL = the ink, AH = the paper: CGA's nibble table for them
-; (made only when they change). Keeps SI, DI, CX
+; sh_cgatab - AL = the ink, AH = the paper: CGA's nibble table for them,
+; [sh_cgap] (15.9: each of the sixteen made once a mode set, then kept -
+; a page in colour changes them run by run). Keeps SI, DI, CX
 sh_cgatab:
-    cmp ax, [sh_cgak]
-    je .x
-    mov [sh_cgak], ax
     push bx
+    push cx
+    mov bl, al                      ; BX = ink x 4 + paper
+    shl bl, 1
+    shl bl, 1
+    or bl, ah
+    and bx, 0Fh
+    mov cl, 4
+    mov [sh_cgak], ax
+    mov ax, bx
+    shl ax, cl
+    add ax, sh_cgats
+    mov [sh_cgap], ax
+    mov cl, bl
+    mov ax, 1
+    shl ax, cl
+    test [sh_cgam], ax
+    jnz .x
+    or [sh_cgam], ax
+    push di
+    mov di, [sh_cgap]
     xor bx, bx
 .n:
     xor al, al
@@ -1368,12 +1424,14 @@ sh_cgatab:
 .bx:
     shr ah, 1
     jnz .b
-    mov [sh_cgat + bx], al
+    mov [di + bx], al
     inc bx
     cmp bx, 16
     jb .n
-    pop bx
+    pop di
 .x:
+    pop cx
+    pop bx
     ret
 ; sh_ramp - THE RAMP (SHA_RAMP, 15.9): glyph row [sh_rr]'s ink out of the
 ; map's ramp - CGA a table for it, mode 0Dh its plane groups, a Hercules a

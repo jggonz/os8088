@@ -488,8 +488,6 @@ def page_rows(ad, n, why, rec, fwhy=0, tsel=0, tsub=0, msg=None, gen=False):
             at = SLOT["SEL"] if sel else SLOT["VAL"]
             arr = sel and r == 0 and live
             c += [(ch, at) for ch in ("< " if arr else "  ") + v.ljust(CHOICE_W) + (" >" if arr else "  ")]
-        else:
-            c += [(" ", 0)] * (CHOICE_W + 4)
         down = (0x80 | L["ch"]) if L["ch"] != 8 else 1
         rows.append((L["c0"] + r * L["cp"], L["cx"], (1, down), c, 0))
     rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, 1), foot_line(ad, msg, gen), SLOT["FWORD"]))
