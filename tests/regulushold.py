@@ -277,6 +277,7 @@ def one(tag, machine, form, lst):
         m.key("Enter")
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 60.0)
         p.wait_ticks(5)
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
