@@ -3599,6 +3599,51 @@ works it out from the drive as the spool did. Driven on MartyPC on all
 three adapters: `JMP` filled over the spool, `CHG` over the recharge.
 `DRW` and `HOT` are a contract for the weapons wave.
 
+## The front screen's speed follow-ups, and the plate cut by a page (2026-12-07)
+
+**What was asked.** The two levers Layout A's entry left written down: a
+run of glyphs of SEVERAL colours, to bring the title's open (519 / 726 /
+691 ms) back towards 300 ms; and a per-band union for the dust, for the
+6.8k a lone Hercules' idle title costs over the ship alone. Then, in the
+middle, the owner's bug report: *"After letting a demo run, there was a
+flashing line beside 'Wren' in the upper stats box."*
+
+**The plate (SPEC 15.9.1).** Reproduced on MartyPC by reading both VGA
+pages at SHL's frame entry, title -> demo -> title: one page had lines cut
+out of the plate - SPD's P, HUL's U, HLD's dashes. The first frame after
+the mode set back from the demo is drawn with the DEMO's packet into the
+title's view, and whatever a page last held is erased at its next draw:
+one frame after the plate was drawn on it. OPTIONS' dust did the same,
+four pixels on both pages. The plate now waits on every opening of the
+title until R3D has drawn every page with the title's own packet; the row
+checks the title back from OPTIONS and from the demo, and was red (17
+failures on VGA) before. Nothing was being cleared every frame: the fix is
+an ordering, not a clear.
+
+**The run of several colours (SPEC 15.9.7).** Built twice. The first
+version gathered each cell's glyph rows into a buffer and converted them
+row by row - CGA's open went to 425 ms, OPTIONS got 17% SLOWER, because a
+stretch of one colour paid a cell's gathering for nothing. The second
+converts a cell's rows straight into card bytes through its colours, and
+runs of ONE attribute stay on the old putter: CGA 417, Hercules 584, VGA
+623 ms, every key and every other page as before. The prediction of ~300
+ms was wrong about what the open costs: traced instruction by instruction,
+the run's fixed cost was a small part; the scanline writes, the black
+round the view and the walk are as large, and spread.
+
+**The dust's band union (SPEC 11.3.5).** Built - reference first in
+rrrender, then a patched CALL and JMP in R3D so flight never ran it - and
+it worked as designed (10 of 16 particles a frame turned away on the
+Hercules' title), and bought nothing: `r3_inliva` already tests rows first,
+so what it saved per particle the band test and the table spent. Taken out,
+with the numbers in the SPEC; R3D's bytes are as they were.
+
+**Measured, and not.** MartyPC throughout: rrshlbench before and after on
+CGA, a lone Hercules and VGA (the title's keys and, new, every other page
+from the front screen), rrtitlebench for the dust. The VGA open's transient
+pixels went from 0-128 to ~222 (a 16-cell scanline between its planes);
+not removed. The EGA, a real 5150 and a real VGA were not used.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
