@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 39          ; the spine refuses a module built with another
+RR_ABI          equ 40          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -130,7 +130,15 @@ RR_ABI          equ 39          ; the spine refuses a module built with another
                                 ; block's tenth slot (RRDB_* from SLOTID on
                                 ; renumbered), the link's RRSL_HOLD and
                                 ; RRSL_POD (RRSL_SIZE 20), H4's staging of the
-                                ; RUN block v3 (RRST_RUN3, REGULUS-SPEC 19.14)
+                                ; RUN block v3 (RRST_RUN3, REGULUS-SPEC 19.14);
+                                ; 40: THE SAVE SLOTS
+                                ; (REGULUS-SPEC 19.6, 19.7, Wave H1) - the
+                                ; RUN block v3 (RRRN_*, RRSH_* 32 bytes,
+                                ; RRRN_DSTAT), REGULUS.SAV's nine slot
+                                ; records (RRRS_* a record, RRMS_* its META,
+                                ; RRSW_*), the save directory at RR_RUN_OFF
+                                ; (RRSAV_*), RRRQ_SEL/DEL/NEW/ABANDON,
+                                ; RRO_SLOT and RRO_DEBUG
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -982,18 +990,28 @@ RRSV_SNDCUE     equ 23          ; AL = a CUE (RRCUE_*): slot S is told one
                                 ;   the next service point - a key's answer is
                                 ;   never a sleep late (REGULUS-SPEC 14.3). No
                                 ;   slot S: nothing. COSMETIC: no state moves
-RRSV_RUN        equ 24          ; AL = an RRRQ_*: the RUN RECORD at RR_RUN_OFF
-                                ;   (REGULUS-SPEC 18.22) - SAVE: STATE's RUN
-                                ;   block into it and REGULUS.RUN written (CF=0
-                                ;   AX 0 or RRSV_DEFER; CF=1 AX FERR_*); END
-                                ;   (BL 0 killed, RRRNF_REGULUS won): an ALIVE
-                                ;   run ended, META paid, then SAVE; CONT: a
-                                ;   LIVE record's run into STATE (CF=0 AX = the
-                                ;   galaxy seed; CF=1 none)
+RRSV_RUN        equ 24          ; AL = an RRRQ_*, on the SELECTED slot
+                                ;   (RRO_SLOT) of REGULUS.SAV (REGULUS-SPEC
+                                ;   19.7): SAVE, END, NEW and ABANDON pack
+                                ;   STATE's RUN block into the slot's record
+                                ;   and write it (CF=0 AX 0 or RRSV_DEFER;
+                                ;   CF=1 AX FERR_*); CONT: a LIVE slot's run
+                                ;   into STATE (CF=0 AX = the galaxy seed;
+                                ;   CF=1 none); SEL: DL = the slot 1..9
+                                ;   selected, nothing written; DEL: the slot
+                                ;   zeroed and written
 RRSV_COUNT      equ 25
-RRRQ_SAVE       equ 0
-RRRQ_END        equ 1
+RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
+                                ;   as the record holds it
+RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
+                                ;   SHL's: the award paid), then as SAVE
 RRRQ_CONT       equ 2
+RRRQ_SEL        equ 3
+RRRQ_DEL        equ 4
+RRRQ_NEW        equ 5           ;   ES:DI -> the new pilot's META: as END
+                                ;   (the slot's first LIVE write)
+RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
+                                ;   the record's node name kept
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -1144,44 +1162,76 @@ RRO_NOFACE      equ 4           ; db 1: no portraits' animation and no comms
                                 ;   (0, an old file's byte, is ON: 13.5)
 RRO_FACET       equ 5           ; db 1: a nebula's blobs with fewer sides
                                 ;   (RRSF_FACET; 0, an old file's byte: off)
-RRO_NOPT        equ 8           ; the option bytes (6 used, the rest 0: room)
+RRO_SLOT        equ 6           ; db the selected save SLOT less one, 0..8
+                                ;   (19.7; 0, an old file's byte: slot 1)
+RRO_DEBUG       equ 7           ; db 1: debug mode (19.12, Wave H5)
+RRO_NOPT        equ 8           ; the option bytes (all 8 used: RR_ABI 40)
 RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
 RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
 RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (interlace on Hercules alone)
 RRO_SIZE        equ 12
-RRO_NUSED       equ 6
-; THE RUN RECORD (REGULUS-SPEC 18.22): the spine's one copy of the save,
-; right after the options record - db why (RRRW_*), db 0, then REGULUS.RUN's
-; RRRS_SIZE bytes (tools/rrgal.py save_bytes, load_save). Only the spine
-; writes it (RRSV_RUN); SHL reads it through RRC_SDS
+RRO_NUSED       equ 8
+; THE SAVE DIRECTORY (REGULUS-SPEC 19.7, RR_ABI 40): right after the
+; options record. REGULUS.SAV - nine 512-byte slot records - is held whole in
+; the spine's bss, read ONCE in the entry proc and each record FENCED alone
+; (tools/rrship.py load_save); this small record says where the image is and
+; what the fence made of each slot. Only the spine writes either (RRSV_RUN);
+; SHL and a host read them through the spine's segment (RRC_SDS)
 RR_RUN_OFF      equ RR_OPT_OFF + RRO_SIZE
-RRRW_OK         equ 0           ; why: the record holds a file's bytes
-RRRW_NONE       equ 1           ;   no file
-RRRW_BAD        equ 2           ;   a file the fence refused
-RRRW_ERR        equ 3           ;   the read failed
-RRRS_REC        equ 2           ; the file's bytes, from the record's start
-RRRS_MAGIC      equ 0           ; 'RRUN' (offsets from RRRS_REC)
+RRSAV_WHY        equ 0           ; db the FILE: RRRW_*
+RRRW_OK         equ 0           ;   read, 4,608 bytes (each slot fenced alone)
+RRRW_NONE       equ 1           ;   no file: nine EMPTY slots
+RRRW_BAD        equ 2           ;   another length: nine refused
+RRRW_ERR        equ 3           ;   the read failed: nine refused
+RRSAV_IMG        equ 2           ; dw the file image's offset in the segment
+RRSAV_SW         equ 4           ; db x 9: each slot's RRSW_*
+RRSW_OK         equ 0           ;   a record the fence kept
+RRSW_EMPTY      equ 1           ;   all zero: no pilot
+RRSW_BAD        equ 2           ;   refused ("SLOT DAMAGED"): zeroed in memory,
+                                ;   written over by its next use
+RRSAV_SIZE       equ 14
+RRSS_N          equ 9           ; slots
+RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
+; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
+RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 2           ;   (1 until RR_ABI 31: run_ship defined, 18.22)
-RRRS_STATE      equ 5           ; db RS_*
+RRRS_V          equ 3           ;   (REGULUS.RUN's 2 is never read: 19.7)
+RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
+RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
-RRS_KILLED      equ 2           ;   it ended in a death
-RRS_WON         equ 3           ;   it reached REGULUS
-RRRS_BYTES      equ 6           ; dw RRRS_SIZE
-RRRS_NAME       equ 8           ; 8: the node the run is at, NUL-padded
-RRRS_META       equ 16          ; 16: the META store, RRMS_*
-RRRS_RUN        equ 32          ; RRRN_NODES: the RUN block's saved part
-RRRS_SUM        equ 170         ; = RRRS_RUN + RRRN_NODES (asserted there): dw
-                                ;   s = rol(s, 1) + w over the words before
-RRRS_SIZE       equ RRRS_SUM + 2
-RRMS_MERIT      equ 0           ; dw the currency (saturating)
+RRS_KILLED      equ 2           ;   its last run ended in a death
+RRS_WON         equ 3           ;   ...reached REGULUS
+RRS_FRESH       equ 4           ;   a pilot and no run (the RUN part zero)
+RRS_ABANDONED   equ 5           ;   ...was abandoned (paid as a death)
+RRRS_FLAGS      equ 7           ; db 0
+RRRS_BYTES      equ 8           ; dw RRRS_SIZE
+RRRS_NAME       equ 10          ; 8: the run's node, NUL-padded (the box's)
+RRRS_META       equ 32          ; 64: META, RRMS_*
+RRRS_RUN        equ 96          ; RRRN_NODES: the RUN block's saved part
+RRRS_SUM        equ 510         ; dw s = rol(s, 1) + w over the 255 words
+RRRS_SIZE       equ 512
+%if RRRS_RUN + 228 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
+ %error "rrabi: a slot record holds the RUN block's saved part (228 bytes)"
+%endif
+RRMS_PTS        equ 0           ; dw the CROWNS (saturating)
 RRMS_RUNS       equ 2           ; dw runs ended
 RRMS_DEATHS     equ 4
 RRMS_WINS       equ 6
-RRMS_BSYS       equ 8           ; dw the best run's systems visited
-RRMS_BJUMPS     equ 10          ; dw ...and lanes crossed
-RRMS_LAST       equ 12          ; dw the last award
+RRMS_ABANDONS   equ 8
+RRMS_BSYS       equ 10          ; dw the best run's systems visited
+RRMS_BJUMPS     equ 12          ; dw ...and lanes crossed
+RRMS_LAST       equ 14          ; dw the last award
+RRMS_MFLAGS     equ 16          ; db RRMF_*
+RRMF_TUTOR      equ 1           ;   the tutorial pages shown
+RRMS_LCLASS     equ 17          ; db the last run's class
+RRMS_UNLOCKED   equ 18          ; dw a bit a class (bit 0 WREN, always)
+RRMS_LBG        equ 20          ; db the last run's background
+RRMS_PERKS      equ 21          ; db perk slots
+RRMS_BGUNL      equ 22          ; dw a bit a background
+RRMS_POWNED     equ 24          ; dd perks owned
+RRMS_STORE      equ 28          ; 16 (Phase 6); 20 reserved
+RRMS_SIZE       equ 64
 RRMT_SYS        equ 10          ; THE AWARD (rrgal META_*): merit a system
 RRMT_JUMP       equ 5           ;   visited, a lane crossed, a kill, and
 RRMT_KILL       equ 3           ;   REGULUS reached
@@ -1353,25 +1403,33 @@ RRRN_KILLS      equ 14          ; dw
 RRRN_JUMPS      equ 16          ; dw lanes crossed
 RRRN_VISITED    equ 18          ; dd a bit a node
 RRRN_GAL        equ 22          ; db nodes, db home, db REGULUS, db attempts
-RRRN_SHIP       equ 26          ; 16: the SHIP RECORD (18.22, rrgal ship_record):
+RRRNF_DEBUG     equ 8           ;   begun in debug mode (19.7: a locked class)
+RRRN_SHIP       equ 26          ; 32: the SHIP RECORD v3 (19.6, rrship.SHIP3):
 RRSH_SET        equ 0           ;   db 1: written by a save (SHL, from FLT's
                                 ;   block); 0: none - a fresh ship
-RRSH_CLASS      equ 1           ;   db the class, RRSN_PLAYER's (0 fighter, 1
-                                ;   gunship, 2 raider)
+RRSH_CLASS      equ 1           ;   db the class, RRSN_PLAYER's
 RRSH_HULL       equ 2           ;   dw hull,
 RRSH_SHIELD     equ 4           ;   dw shield,
 RRSH_ENERGY     equ 6           ;   dw energy,
 RRSH_AMMO       equ 8           ;   db db rounds by mount,
-RRSH_FLARES     equ 10          ;   db flares; 11..15 zero
-RRRN_LOOT       equ 42          ; 64
-RRRN_HOOKS      equ 106         ; 32
-RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,
-                                ; four neighbours (0FFh none)
-%if RRRS_SUM != RRRS_RUN + RRRN_NODES
-%error "RRRS_SUM is RRRS_RUN + RRRN_NODES (REGULUS-SPEC 18.22)"
-%endif
-RRRN_NAMES      equ 394         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 650         ; 16: the lane in flight (G6), RRLN_*:
+RRSH_FLARES     equ 10          ;   db flares,
+RRSH_ROUTE      equ 11          ;   db the power routing (0 BAL, 1 SHD, 2 WPN)
+RRSH_PARTS      equ 12          ;   db x 6 the fitted parts (0 stock)
+RRSH_BRK        equ 18          ;   db breach thresholds taken, db 0
+RRSH_HDMG       equ 20          ;   dd the breached cells; 8 x 0
+RRSH_SIZE       equ 32
+RRRN_CREDITS    equ 58          ; dd the run's bank (at most 9,999,999)
+RRRN_BG         equ 62          ; db the background
+RRRN_INTRO      equ 63          ; db 0 done, 1 the tutorial due, 2 the story
+RRRN_HOLD       equ 64          ; 64: 32 cells x (db item, db count)
+RRRN_PERKS      equ 128         ; 4 (reserved, 0)
+RRRN_LOOT       equ 132         ; 64: 16 x (db node, item, count, flags)
+RRRN_HOOKS      equ 196         ; 32
+RRRN_NODES      equ 228         ; 32 x 8: x, y, tier | sector << 4, faction,
+                                ; four neighbours (0FFh none) - the saved
+                                ; part ends here (RRRS_RUN's 228 bytes)
+RRRN_NAMES      equ 484         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 740         ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -1381,52 +1439,51 @@ RRLN_FIGHTS     equ 2           ;   dw RRST_FIGHTS and RRSR_T0 as NAV last saw
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)
-RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
-RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
-RRRN_SIZE       equ 1690
-RRST_DSTAT      equ RRST_RUN + 1780 ; 46: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 756         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1268        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 1780        ; 46: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
-                                ; RRSL_PSTAT hands FLT. Unsaved scratch, where
-                                ; the RUN block v3 puts it (H1), past today's
-                                ; v2 block's end
-%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_DSTAT || RRST_DSTAT + 46 > RRST_PRIV
+                                ; RRSL_PSTAT hands FLT. Unsaved scratch, the
+                                ; RUN block v3's last field (H1, RR_ABI 40)
+RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
+RRRN_SIZE       equ 1826
+%if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
  %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
 %endif
-; H4's STAGING OF THE RUN BLOCK v3 (REGULUS-SPEC 19.6, 19.14; Wave H4's
-; first half, RR_ABI 39). Until Wave H1 flips rrgal.RUN_V to 3 the v2 block
-; above has no v3 ship record, credits or hold, and no format may move. So
-; STN reads and writes those fields at their v3 OFFSETS (RRR3_*) from
-; RRST_RUN3: a 228-byte image of the v3 saved part past RRST_DSTAT, zero at launch, written by a test (and by nothing else today). The
-; HEAD (0..25) is the same in both layouts and STN reads it at RRST_RUN.
-; THE JOIN (H1): RRST_RUN3 becomes RRST_RUN, the RRR3_* become RRRN_* of the
-; same values (RRST_DSTAT is already where v3 puts it) - no STN code
-RRST_RUN3       equ RRST_DSTAT + 46 ; (past H2's RRST_DSTAT, below)
-RRR3_SHIP       equ 26          ; 32: the SHIP RECORD v3 (rrship.SHIP3):
-RRS3_SET        equ 0           ;   db 1: a ship
-RRS3_CLASS      equ 1           ;   db the class (rrship.CLASSES, the tables' count)
-RRS3_HULL       equ 2           ;   dw hull
-RRS3_SHIELD     equ 4           ;   dw shield
-RRS3_ENERGY     equ 6           ;   dw energy
-RRS3_AMMO       equ 8           ;   db x 2 rounds by mount
-RRS3_FLARES     equ 10          ;   db flares
-RRS3_ROUTE      equ 11          ;   db the routing: 0 BAL, 1 SHD, 2 WPN
-RRS3_PARTS      equ 12          ;   db x 6 the fitted parts (0 stock)
-RRS3_BRK        equ 18          ;   db the breach thresholds taken
-RRS3_HDMG       equ 20          ;   dd the breached cells
-RRR3_CREDITS    equ 58          ; dd the run's bank (at most 9,999,999)
-RRR3_BG         equ 62          ; db the background
-RRR3_INTRO      equ 63          ; db the arrival's step
-RRR3_HOLD       equ 64          ; 64: the hold, 32 x (db item, db count)
-RRR3_PERKS      equ 128         ; 4
-RRR3_LOOT       equ 132         ; 64: 16 loot records (node, item, count, flags)
-RRR3_HOOKS      equ 196         ; 32
-RRR3_SAVED      equ 228         ; the saved part's length
+; H4's NAMES FOR THE RUN BLOCK v3 (RR_ABI 39; JOINED in H1, RR_ABI 40).
+; Until H1 STN read and wrote the v3 fields at RRST_RUN3, a staging image
+; past RRST_DSTAT. H1 made the block v3 itself: RRST_RUN3 IS RRST_RUN, and
+; every RRR3_* / RRS3_* is the RRRN_* / RRSH_* of the same value - so STN
+; reads and writes the run's real ship record, credits, hold and loot, and
+; the save carries them (19.7). The staging area is gone. The names stay
+; for STN's source; a later STN edit may use RRRN_* / RRSH_* directly.
+RRST_RUN3       equ RRST_RUN
+RRR3_SHIP       equ RRRN_SHIP
+RRS3_SET        equ RRSH_SET
+RRS3_CLASS      equ RRSH_CLASS
+RRS3_HULL       equ RRSH_HULL
+RRS3_SHIELD     equ RRSH_SHIELD
+RRS3_ENERGY     equ RRSH_ENERGY
+RRS3_AMMO       equ RRSH_AMMO
+RRS3_FLARES     equ RRSH_FLARES
+RRS3_ROUTE      equ RRSH_ROUTE
+RRS3_PARTS      equ RRSH_PARTS
+RRS3_BRK        equ RRSH_BRK
+RRS3_HDMG       equ RRSH_HDMG
+RRR3_CREDITS    equ RRRN_CREDITS
+RRR3_BG         equ RRRN_BG
+RRR3_INTRO      equ RRRN_INTRO
+RRR3_HOLD       equ RRRN_HOLD
+RRR3_PERKS      equ RRRN_PERKS
+RRR3_LOOT       equ RRRN_LOOT
+RRR3_HOOKS      equ RRRN_HOOKS
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (228)
+%if RRR3_SAVED != 228 || RRR3_CREDITS != 58 || RRR3_HOLD != 64 || RRR3_LOOT != 132
+ %error "rrabi: H4's names are the RUN block v3's offsets"
+%endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,
 RRLF_POD        equ 2           ;   HERE (the pod is in the ship's area: H6
 RRLF_HERE       equ 4           ;   keeps it), bits 4-7 the pod's GROUP 1..15
-%if RRST_RUN3 + RRR3_SAVED > RRST_PRIV
- %error "rrabi: H4's staging of the RUN block v3 runs into FLT's scratch"
-%endif
 %if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
  %error "rrabi: STATE's map overlaps itself"
 %endif

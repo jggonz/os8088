@@ -6,7 +6,7 @@ For each adapter - the 5150's CGA, the 5150's lone Hercules (VID's two
 pages) and the XT's VGA (mode 0Dh, two pages) - boot, open B:/REGULUS.O88,
 and from then on only keys, the game on its own clock:
 
-  1. Enter, Enter, Enter: the door, SETUP, a Skirmish (SETUP's default:
+  1. Enter, Down, Enter, Enter: the door, QUICK SKIRMISH's SETUP, a Skirmish (SETUP's default:
      CORSAIR v gunship); the routing is BALANCED (FS_proute 0, RRSX_ROUTE 0);
   2. P four times, each waited for in the GUEST's state: the routing walks
      BAL -> SHD -> WPN -> BAL -> SHD (FLT took the link's press at a tick's
@@ -119,6 +119,7 @@ def one(tag, machine, adapter, sw, sh):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
+        key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key(p, "Enter", "SETUP -> FLIGHT")

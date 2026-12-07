@@ -10443,7 +10443,7 @@ kern_mega yet.
 
 ### 18.22 Death, the save, CONTINUE, the title's RUN row (G7)
 
-*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* `REGULUS.SAV` (nine 512-byte slots, each fenced alone, META per slot with `unlocked` and the CROWNS) replaces `REGULUS.RUN`, written a slot at a time through `OSAPI_FILE_WRITE_AT` (19.7); RESULT's `MERIT +n` reads `CROWNS +n` (19.15); H1.
+*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* `REGULUS.SAV` (nine 512-byte slots, each fenced alone, META per slot with `unlocked` and the CROWNS) replaces `REGULUS.RUN`, written a slot at a time through `OSAPI_FILE_WRITE_AT` (19.7); RESULT's `MERIT +n` reads `CROWNS +n` (19.15); H1 - BUILT (`RR_ABI` 40; 19.7.1 to 19.7.3 as built: the title's C and N are retired, the RUN row is the slot box, `RR_RUN_OFF` holds the save directory).
 
 Written before the code (2026-12-06), as 18.12 left "the save file's
 format, beyond its parts", "CONTINUE's checks", "the title's RUN row" and
@@ -11320,7 +11320,9 @@ no gates.
 ## 19. Ships, the hold, credits and the save slots (Phase 4a)
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
-[REGULUS-SHIPS-PLAN](plans/REGULUS-SHIPS-PLAN.md) before any guest code.
+[REGULUS-SHIPS-PLAN](plans/REGULUS-SHIPS-PLAN.md) before any guest code;
+19.6 and 19.7 BUILT in Wave H1 (`RR_ABI` 40: the RUN block v3, the nine
+slots, the front screen - 19.7.1 to 19.7.3 are as built and measured).
 The host references are built: `tools/rrship.py` (new, NORMATIVE for this
 section's tables, the derivation, the hold, breach, repair, the slot file
 and NEW RUN), `tools/rrsim.py` at `RR_SIMVER` 22 (the stat block, power,
@@ -11346,10 +11348,10 @@ Six flyable classes, in CLASS order (`rrship.CLASSES`, `CLASS_NAMES`):
 1, **CORSAIR** 2, **MASTIFF** 3, **PILGRIM** 4, **ATLAS** 5. Ids 6 and 7
 are reserved for **LANTERN** (the sensor scout) and **MAGPIE** (the
 salvager, which salvages more), named and not built; META's `unlocked`
-byte (19.7) has their bits.
+word (19.7, since H1; it was a byte) has their bits and room for eight more.
 
 *As built (H2):* LANTERN 6 and MAGPIE 7 are BUILT as classes (the owner,
-2026-12-07): `CLASS_N` 8, META's `unlocked` byte full. Two class fields the
+2026-12-07): `CLASS_N` 8, META's `unlocked` holds them (a WORD since H1). Two class fields the
 simulation never reads: **`sensor`** (LANTERN 2: a lane's danger seen
 before the jump, and a scan two lanes out on the galaxy map - consumed by
 the map's later wave; 0 every other class) and **`salvage`** (/256 added to
@@ -11624,15 +11626,18 @@ neither read nor written once H1 lands (nothing is shipped).
 **META, per slot** (64 bytes, `rrship.META`): dw `pts` (the **CROWNS**,
 saturating), `runs`, `deaths`, `wins`, `abandons`, `best_sys`,
 `best_jumps`, `last` (the last award); db `mflags` (bit 0: the tutorial
-shown), **`unlocked`** (offset 17: a bit a class, bit 0 WREN always),
-`last_class`, `last_bg`, `perk_slots`, 0; dw `bg_unlocked`; dd
-`perks_owned`; 16 bytes `store` (Phase 6); 20 reserved. "Unlocks are per
+shown), db `last_class`, dw **`unlocked`** (offset 18: a bit a class, bit 0
+WREN always - a WORD since H1: eight player classes in Phase 4a, the owner
+2026-12-07, and room for sixteen; `rrship.CLASS_MAX`), db `last_bg`, db
+`perk_slots`, dw `bg_unlocked`; dd `perks_owned`; 16 bytes `store` (Phase
+6); 20 reserved. "Unlocks are per
 slot - a slot is a save, and a save has its own progression" (the owner).
 
 **The fence, per record** (`rrship.load_slot`): 18.22's checks (magic,
 version, size, state, checksum; the RUN part's 'RN', GALVER, GENVER, node,
 from, ALIVE iff LIVE); the slot equal to its position; META's bit 0 set;
-FRESH with an all-zero RUN part; the class under 6 and set in `unlocked`
+FRESH with an all-zero RUN part; the class under the class count
+(`rrship.CLASS_N`, the build's `RRSHP_CLASSES`: nothing assumes six) and set in `unlocked`
 unless `RUNF_DEBUG`; parts in their own slots; `hdmg` inside the mask;
 credits at most 9,999,999; `run_bg` under the background count;
 `run_intro` at most 2; the routing under 3; every hold cell's item known,
@@ -11677,6 +11682,167 @@ full `od_write`, a banked folder that refuses falls back to a walk and a
 full write, and kern_small (no WRITE_AT, SPEC.md 18.4.7.4) writes the
 whole file. On kern_mega a real-mode bracket keeps `RRSV_DEFER`: the
 whole file at the exit.
+
+#### 19.7.1 The front screen (as built, Wave H1, `RR_ABI` 40)
+
+SHL's title is a row-table page (15.8, `sh_pg_title`): the title large,
+then FOUR rows of 38 cells, centred - the SLOT BOX's line (20 cells, a
+margin and `rrship.box_lines`' text, `BOX_W` 19) and beside the first two
+the CHOICES (18 cells: `< `, a value of 14, ` >`) - then the HINT ROW.
+CGA/VGA: the rows at y 158, 166, 174, 182 (pitch 8), the hint at 191;
+Hercules: 274 + 11 n, the hint at 318 (`L_T0`, `L_TP`, `L_HY`).
+
+| row | the box (left) | the choice (right) |
+|---|---|---|
+| 0 | `SLOT 3` (cyan) | `NEW RUN`, or on a live slot `< CONTINUE >` / `< ABANDON RUN >` |
+| 1 | `RUN AT NOMAR` / `NEW PILOT` / `LAST RUN: KILLED` / `LAST RUN: REGULUS` / `LAST RUN: ABANDONED` / `EMPTY` / `SLOT DAMAGED` / `SAVE NOT READ` | `QUICK SKIRMISH` |
+| 2 | a live run: `JUMPS 3  WREN` (the class, `rrshipf.inc`'s names: eight and more, never six); else `SHIPS 1/8` (the unlocked bits of the class count) | - |
+| 3 | `CROWNS 140` | - |
+
+The selected choice is drawn black on cyan (`SHA_SEL`), its arrows only
+where Left and Right do something (a live slot's first choice). The HINT
+ROW is `1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT`, or a confirmation or a
+message in cyan: `DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS` (40 cells, the
+CGA's width: H-S3's `ANY OTHER KEY` does not fit), `ABANDON THE RUN AT
+NOMAR?  Y/N`, `SLOT 3 IS EMPTY`, `SLOT 3 DELETED`, `RUN ABANDONED  CROWNS
++35`, `NO SYSTEM\APPDATA` or `RUN SAVE FAILED Enn` (`sh_rsmsg`); a message
+goes with the next key; `GENERATING...` once CONTINUE is taken.
+
+**Keys** (19.12 as built): 1-9 `RRRQ_SEL` (no disk: the box is redrawn out
+of the spine's image); D on a slot with a record asks (on an EMPTY one:
+`SLOT 3 IS EMPTY`); a confirmation is MODAL - Y does it, any other key
+keeps and is not acted on; Up and Down flip the two choices; Left and
+Right flip CONTINUE and ABANDON RUN on a live slot; Enter takes the choice
+- CONTINUE (`sh_cont`), ABANDON RUN (asks), NEW RUN (today's seed page;
+H5's pages come before it), QUICK SKIRMISH (today's SETUP); O options; Esc
+quits; no key for 20 s the demo. **The title's C and N are retired**;
+Enter is no longer SETUP (every row that went title -> SETUP presses Down
+first). A slot change resets the choice to the first.
+
+**NEW RUN's save.** The slot needs the RUN block NAV makes at the run's
+door, so the slot is written in the run's FIRST SYSTEM FRAMES: SHL's
+`sh_rnq` (set by the seed page's Enter, armed again at every flying mode's entry until it is made: a map opened in the first frames does not lose it) becomes the save F10 makes
+(`SAVING RUN`, two frames, `RUN SAVED`) as `RRRQ_NEW` with the slot's META
+(a new pilot's on an empty or damaged slot: WREN and the one background
+unlocked) with the tutorial marked and the class and background
+remembered (`rrship.new_slot`). Until H5's ship select **a NEW RUN flies
+class 0, WREN** - the only class a new pilot has unlocked - whatever
+SETUP's YOU row says (CORSAIR by default since H2); CONTINUE flies the
+record's class. **The power routing** is saved in the ship record
+(`RRSH_ROUTE`, written with the flares by `sh_ship`) and restored at
+CONTINUE by FLT's `fl_shipin` when it is under 3 (`rrgal.ship_record`,
+`ship_apply`; merged with H2, which left it unsaved).
+
+**ABANDON RUN** (`sh_abandon`): `RRRQ_CONT` puts the slot's run in STATE,
+SHL clears ALIVE there, works out the award (`sh_award`) and pays it AS A
+DEATH counted in `abandons` (`sh_pay`, `rrship.run_end`), and
+`RRRQ_ABANDON` writes the slot ABANDONED - the record's node name and
+galaxy head kept (CONT zeroed STATE's), so the record is `run_end`'s byte
+for byte. The award and the box's CROWNS show at once.
+
+**RESULT's award line** reads `CROWNS +n` (`sh_s_crowns`, 19.15);
+`rrgal.result_lines` says the same.
+
+#### 19.7.2 The spine, as built
+
+- **In memory**: the image is `rr_sav`, 4,608 bytes of the spine's bss.
+  At `RR_RUN_OFF` (192) a 14-byte SAVE DIRECTORY (`RRSAV_*`): db the
+  FILE's why (`RRRW_OK` read, `NONE` no file: nine EMPTY, `BAD` another
+  length: nine refused, `ERR` the read failed: nine refused), db 0, dw the
+  image's offset in the spine's segment (`RRSAV_IMG`: a host needs no
+  symbol map), db x 9 each slot's `RRSW_*` (0 OK, 1 EMPTY, 2 BAD = rrship's
+  `SW_*`). A refused record is ZEROED in memory, so the session's first
+  write (the whole file) replaces it: "written over by its next use".
+- **The fence** (`rr_sfence`, `rr_scheck`, `rr_ssum`) is 19.7's list rule
+  for rule; its tables are GENERATED (`rrship.py emit-fence` ->
+  `build/rrgen/rrshipf.inc`: the class count and masks, each part's slot,
+  each item's stack, the limits), so a class, part or item added to
+  `rrship.py` moves the guest's fence with it.
+- **`RRSV_RUN`** acts on the slot in `RRO_SLOT` (0..8; `rr_oload` clamps
+  any other value to 0, so a pre-H1 `REGULUS.CFG` selects slot 1).
+  `RRRQ_SEL` (the caller's DL 1..9) sets it and marks the options dirty:
+  the selection is written with `REGULUS.CFG` after the bracket, as any
+  option. A SAVE onto a slot with no kept record starts from zero with a
+  new pilot's META.
+- **The write** is `od_write_at` (apps/os88data.inc, behind `%define
+  OD_WRITE_AT`): the stamp of the last whole write and the volume's
+  cluster, asked once at it with `OSAPI_VOL_STAT` and kept against the
+  walk's generation, decide; a refused WRITE_AT falls back to the whole
+  file. With the define off the other packages that include the file
+  (PIXELSTEIN 3D, WIRECHAT, REALDMG, STICKY NOTES, the browser, ...)
+  assemble byte-identical.
+- **kern_mega**: a real-mode bracket's SEL, NEW, SAVE, END, ABANDON and
+  DEL update the image and answer `RRSV_DEFER`; after `OSAPI_FSX_RUN`
+  returns, `rr_rflush` writes the WHOLE file once (the stamp made stale:
+  a bracket may have touched several slots), with the toast `Game saved`,
+  `Game not saved` or `No SYSTEM\APPDATA folder`.
+- **A volume with no `SYSTEM\APPDATA`**: every write answers `FERR_NOENT`,
+  said plainly - the note `NO SYSTEM\APPDATA` in flight, the same words in
+  the title's hint row after a delete or an abandon, the toast after a
+  deferred bracket. The folder is never made (SPEC.md 19.9).
+- **`REGULUS.RUN`** (18.22's file) is neither read nor written: an old one
+  left on a disk is IGNORED (it is not deleted either).
+- **The join with STN (H4's first half, merged into H1):** STN staged the
+  v3 fields at `RRST_RUN3` (past `RRST_DSTAT`) until the block was v3.
+  Now `RRST_RUN3` IS `RRST_RUN` and every `RRR3_*`/`RRS3_*` is the
+  `RRRN_*`/`RRSH_*` of the same value (aliases in `rrabi.inc`, so STN's
+  source did not change); the staging area is gone. The inventory opens on
+  the run's REAL ship record, credits, hold and loot, and every save
+  carries what STN wrote: the slot holds the block's whole saved part, and
+  `sh_ship` rewrites only set, class, hull, shield, energy, rounds, flares
+  and the routing.
+
+**Measured** (MartyPC, the row `regulus-slots`, 360KB disks - 1KB
+clusters, so a slot is ONE cluster at `(n - 1) x 512` rounded down; cycles
+of a 4.77 MHz 8088 from `rr_rwrite` to `RRSV_RUN`'s return and from
+`rr_rload` to its return; the FDC counted from outside, each command one
+`int 13h` call):
+
+| | CGA | Hercules | VGA | the FDC |
+|---|---|---|---|---|
+| NEW RUN's save, the session's first write (the whole 4,608-byte file) | 1.40-1.53 s | 1.53 s | 1.49 s | 2 reads (5 sectors), 4 writes (12 sectors), 3 seeks: **6 calls** |
+| a later save (F10, Esc, END, NEW, ABANDON): the slot's cluster in place | 0.55-0.69 s | 0.63 s | 0.53 s | 2 reads (3 sectors), 1 write (2 sectors), 1 seek: **3 calls** |
+| D and Y: the slot zeroed, its cluster in place | 0.61-0.72 s | 0.59 s | 0.66 s | 1 read (1 sector), 1 write (2 sectors), 2 seeks: **2 calls** |
+| the load, in the entry proc | 0.44 s | 0.44 s | 0.44 s | 1 read (9 sectors): **1 call** |
+
+Against 18.22's one-record file the first write costs about 0.2 s more
+(nine sectors, not one) and a later one about 0.2 s more (a 1KB cluster,
+and the kernel's walk to it reads one more time); the load the same. The
+ranges are runs on different sessions (where the head is); a selection
+by 1-9 makes no call at all (the row counts it).
+
+**Bytes** (rrbudget and symbol spans, against f732e3213): the spine
+**+637** image (9,239 -> 9,876: the save's code 1,076 where 18.22's was
+476 - `rr_scheck` 430, `rr_sfence` 45, `rr_ssum` 16, `rr_sptr` 16,
+`rr_rload` 98, `rr_sv_run` 364, `rr_swrite` and `rr_rwrite` 61,
+`rr_rflush` 46 - `od_write_at` 140 with its 3 bytes of state, the fence's
+tables 46, and the 174-byte record replaced by the 14-byte directory) and **+4,616** bss (606 -> 5,222: the image and
+its walk's words); SHL **+881** image (12,637 -> 13,518: `sh_tbox` 281,
+`sh_tkey` 236, `sh_f_slot` 133, `sh_title` 116, `sh_tconf` 79, `sh_pay`
+59, `sh_mload` 56, `sh_abandon` 54, `sh_f_thint` 33 and the strings and
+class names; the RUN row's `sh_fact`, `sh_live`, `sh_f_run`, `sh_f_fact`,
+PRESS ENTER and its blink gone) and **+255** bss
+(9,503 -> 9,758) - its derived slot 22 -> 23 KB. The launch claim and the
+spine: 262 -> 268 KB of 454. The RUN block 1,690 -> 1,824 bytes (STATE
+7,264 of `RRST_PRIV` 9,216).
+
+**Rows.** `regulus-save-exact` (host, unicorn) holds the spine's fence,
+load, requests and `od_write_at` and SHL's box, award and pay to
+`rrship.py`; `regulus-slots` (MartyPC, CGA, Hercules, VGA) the front
+screen by keys; `regulus-run-save` 18.22's whole run in slot 1;
+`regulusnavkeys` the title's cell counts (15.8); `regulusmega` kern_mega's
+deferred write in a real-mode bracket (19.7.3).
+
+#### 19.7.3 kern_mega (H1)
+
+`regulusmega` (Bochs, a REAL-MODE bracket) selects SLOT 2 by its key,
+flies NEW RUN 2A17 and a lane, Esc saves; after the session `REGULUS.SAV`
+off C: holds slot 2 LIVE at the lane's far node by `rrship.load_save`,
+the other eight EMPTY, and `REGULUS.CFG`'s `RRO_SLOT` is 1: the
+selection, NEW RUN's save and Esc's save all deferred in one bracket and
+written as ONE whole file at its exit. **Passed** in H1's final pass
+(after the merges with H2 and STN): the bracket REAL mode, no fault.
+
 
 ### 19.8 Events (amends 17.14)
 
@@ -12013,8 +12179,8 @@ yes, fits the theme" - Regulus means "little king"): earned at a run's end
 (18.22's award), spent between runs on unlocks (Phase 6's store); META's
 `pts`, a number, so the name moves no format. It is ONE text constant:
 `rrship.CURRENCY` on the host; on the guest SHL's `sh_s_merit` (`'  MERIT
-+'`, RESULT's award line) becomes **`sh_s_crowns`** (`'  CROWNS +'`) in
-**Wave H1**, with the slot box's `CROWNS 140`. **Credits** (`CR`) are the
++'`, RESULT's award line) became **`sh_s_crowns`** (`'  CROWNS +'`) in
+**Wave H1** (built), with the slot box's `CROWNS 140`. **Credits** (`CR`) are the
 run's bank and are lost with it.
 
 ### 19.16 How the tree stays green until the guest catches up
@@ -12046,6 +12212,13 @@ defaults are TODAY'S BYTES:
   bytes) is refused rather than misread. **H1** sets `rrgal.RUN_V` 3 with
   the spine's slot file and `rrabi.inc`'s `RRRN_*`/`RRRS_*` (and H4/H5 write
   the new fields). Until then no row can see 19's bytes, by design.
+  **As built (H1):** `RUN_V` is 3; `rrgal`'s REGULUS.RUN functions
+  (`save_bytes`, `load_save`, `run_sum`, `title_fact`, the v2 `run_end`)
+  are gone - the file is `rrship.py`'s - and `meta_award`,
+  `continue_block`, `continue_run`, the ship record and `result_lines`
+  read the v3 block. NAV, SCR and FLT reach the block only through
+  `RRRN_*`, so they moved with the constants: `regulus-gal-exact`,
+  `regulus-lane-exact` and `regulus-gal-mapx` pass unchanged.
 - **As built (H2, `RR_SIMVER` 23):** `rrsim.LAYOUT` is 22 by default (21
   stays for `layout_selfcheck` and `RR_LAYOUT=21`). The player is a CLASS
   (`rrsim.player_class`: index or name; `RRSN_PLAYER` 0..7); SHIPS' three

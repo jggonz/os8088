@@ -70,6 +70,10 @@
 ;   od_write  SI = a NUL 8.3 name, ES:BX = bytes, CX = count (1..65535),
 ;             DI = YOUR state byte for this file (in DS, 0 at load, never
 ;             written by you afterwards). out CF=0 AX=0, or CF=1 AX = FERR_*.
+;   od_write_at (OD_WRITE_AT) SI = name, ES:BX = the WHOLE file's image, CX
+;             = its length (>= 512), AX = the changed record's offset (512
+;             bytes there; DX is ignored: the file is under 64KB), DI = the
+;             state byte. out as od_write.
 ; Both preserve every register except their outputs, and leave the instance
 ; standing where it stood - including on every refusal. UI-task context only,
 ; like every file cell (SPEC.md 20.6 rule 7); a bracket IS the UI task
@@ -87,6 +91,19 @@
 ; the visit goes to the drive in the byte at `label`, read at every od_enter.
 ; WIN16 (SPEC.md 124.14) names the volume WIN16.O88 was launched from, which
 ; is not where its instance stands while a Windows program runs.
+;
+; A RECORD IN PLACE, by `%define OD_WRITE_AT` before the include: od_write_at
+; writes the CLUSTER(S) holding one changed 512-byte record of a file held
+; whole in memory - Regulus Run's nine save slots (REGULUS-SPEC 19.7). It is
+; od_write's in-place arm moved off offset 0: OSAPI_FILE_WRITE_AT wants the
+; offset a multiple of the volume's CLUSTER (SPEC.md 18.4.7), so the span is
+; the record's offset rounded down to the cluster, its end rounded up to the
+; cluster or the file's end - the neighbours' unchanged bytes ride along out
+; of the caller's image. The first write of a session is a FULL od_write (as
+; od_write's is, and for the same reason: the compression hint), and at it
+; OSAPI_VOL_STAT is asked the cluster once, kept against the walk's
+; generation. Off without the define: the other packages assemble
+; byte-identical.
 ;
 ; READ-ONLY, by `%define OD_READONLY` before the include (apps size pass 2b):
 ; od_write is not assembled, for a package that only ever reads its file
@@ -349,4 +366,94 @@ od_write:
     mov ax, FERR_NOENT
     pop dx
     ret
+
+%ifdef OD_WRITE_AT
+; -----------------------------------------------------------------------------
+; od_write_at - one 512-byte record of a whole-file image written in place
+; in:  SI = name, ES:BX = the file's image, CX = its length, AX = the record's
+;      offset in it, DI = this file's state byte in DS
+; out: CF=0 AX=0, or CF=1 AX = FERR_*
+; -----------------------------------------------------------------------------
+od_write_at:
+    push bx
+    push cx
+    push dx
+    push bp
+    call od_enter
+    jc .nofolder
+    mov dl, [od_gen]                ; IN PLACE only when the last FULL write
+    cmp dl, [di]                    ; of this file is of the folder we stand
+    jne .full                       ; in, and the cluster was asked then
+    cmp dl, [od_wcg]
+    jne .full
+    mov dx, [od_wcb]                ; DX = the cluster's bytes (a power of 2)
+    dec dx
+    mov bp, ax                      ; BP = the end: the record's, rounded UP...
+    add bp, 512
+    add bp, dx
+    not dx
+    and ax, dx                      ; ...the offset rounded DOWN
+    and bp, dx
+    cmp bp, cx                      ; ...or the file's end
+    jbe .e
+    mov bp, cx
+.e:
+    sub bp, ax                      ; BP = the count
+    mov cx, bp
+    add bx, ax                      ; ES:BX = its bytes in the image
+    xor dx, dx                      ; DX:AX = the offset
+    call OSAPI_FILE_WRITE_AT        ; INSIDE (18.4.7): no FAT, no entry
+    jnc .done
+    pop bp                          ; (refused - kern_small, a folder that
+    pop dx                          ; moved: the full arm, from the image's
+    pop cx                          ; start again)
+    pop bx
+    push bx
+    push cx
+    push dx
+    push bp
+.full:
+    cmp byte [od_fresh], 0
+    jne .write
+    push bx
+    call od_walk                    ; banked: a replace goes where a walk says
+    pop bx
+    jnc .write
+    mov ax, FERR_NOENT
+    jmp short .done
+.write:
+    xor dx, dx
+    call OSAPI_FILE_WRITE
+    jc .done
+    mov al, [od_gen]                ; IT LANDED, plain: in place from now on,
+    mov [di], al                    ; and the cluster asked of this volume
+    push cx
+    call OSAPI_VOL_STAT             ; AX = sectors a cluster (clobbers AX-DX)
+    pop cx
+    jc .nc
+    mov ah, al                      ; x 512 (1..64 sectors: at most 32KB)
+    xor al, al
+    shl ax, 1
+    mov [od_wcb], ax
+    mov al, [od_gen]
+    mov [od_wcg], al
+.nc:
+    xor ax, ax
+.done:
+    call od_back                    ; flags kept: the write's answer
+    pop bp
+    pop dx
+    pop cx
+    pop bx
+    ret
+.nofolder:
+    mov ax, FERR_NOENT              ; (CF=1 from od_enter, which went back)
+    pop bp
+    pop dx
+    pop cx
+    pop bx
+    ret
+od_wcb:      dw 0               ; the volume's cluster, bytes...
+od_wcg:      db 0               ; ...asked under this walk (0: never)
+%endif                              ; OD_WRITE_AT
 %endif                              ; OD_READONLY

@@ -23711,7 +23711,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23764,7 +23764,12 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
 RRDEMO := tests/regulus/fighter-gunship-s7.rrc
-$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO) apps/regulus/rrshlpg.inc $(RRGEN)/rrshipf.inc
+# the save slots' fence and box (REGULUS-SPEC 19.7, Wave H1): what the spine's
+# fence and SHL's slot box need of tools/rrship.py's tables, derived
+$(RRGEN)/rrshipf.inc: tools/rrship.py tools/rrsim.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrship.py emit-fence $(RRGEN)
 $(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
 	grep -E '^([A-Za-z_0-9]+ equ |%define FS_PNAMES )' $< > $@
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
