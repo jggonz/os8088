@@ -4034,6 +4034,53 @@ stock mount as red arms) and `regulusexact`. Looked at on CGA, VGA and
 Hercules: LONGSHANKS's two lines, SERPENTINE's bolt, ROOK's mark.
 **Not tested**: a fitted weapon chosen on the guest (A4).
 
+## Stations in general: shops and services (`RR_ABI` 62)
+
+**What was asked.** The owner's words: stations offer varying sets of
+services, and only at a station; a normal station is a menu in the
+viewscreen; upgrades are bought and belong, utilities and weapons take a
+slot and are swapped from the hold for a smallish fee; armour does not
+wear, hull costs credits; ammunition is a rack and a reserve for about
+four fights; two fuels bought at stations, jump fuel stocked by tier; a
+simple market; every open number in ONE table for the owner to tune.
+
+**Decisions.** *A station is computed, not stored*: its record (services,
+jump fuel, the price level, a market's stock) is a pure function of the
+system record's seed and tier and the station's POI, made again by STN at
+every open - so no generator module, no GENVER, no new saved bytes, and
+the sim lane writes one byte (`RRSL_STN`) when the dock exists. *One
+table*: `rrship.STN_NUM` holds every price, odds and percentage, and the
+guest's are generated from it. *Greying is always a fact*: the station's,
+nothing to do, or the bank's. *A swap is one in, one out*: the old weapon
+goes into the cell the new one left, so a swap never meets a full hold,
+and an upgraded weapon taken off becomes an ARMOURY instance (the A0
+contract), which the spine's fence now admits. *The ship record is ahead
+of the flight while docked*: FLT's live block is what a save copies back,
+so STN sets `RRSL_REFIT` and the launch (H7) owns applying the record
+before the next save. *Upgrading a stock mount makes it its weapon* - the
+stock fit's upgrades kept, its own rack from then on (an owner question).
+
+**Discoveries.** Two old assumptions broke on the fitted record: STN's
+`st_fit` still treated the mounts' bytes as PART ids (a SAKER fitted read
+as a QUICK DRV), and nothing applied the SHIELD's and PLANT's upgrades to
+the screens' numbers - both found by the first fitted cases in
+`t_regulus_stn`. The 8086's 16-bit `MUL` clobbering DX lost an instance's
+second upgrade in its value until the unit test priced a swapped-off
+SAKER.
+
+**Bytes.** STN's image 16,021 -> 23,899 (bss 6,175 -> 6,473): the station
+record and services ~1.7KB, OUTFIT and the slots ~3.2KB, the market ~0.9KB,
+the arms' rows (`rrarms.inc` without its engine records) 0.9KB, strings
+and tables the rest. Slot M4 22 -> 30KB and the cache row 16 -> 24KB
+(rrbudget), headroom 146KB; about 6KB more on the disk (lz4).
+
+**Tested.** `t_regulus_stn` (host, unicorn): the station record over
+generated systems; every entry's panel, line and purchase; OUTFIT's every
+page, cursor and some 800 takes; the market's buys at every tier; red arms
+on a section's price, the jump fuel's odds, the fit's fee and the price
+variation. `regulus-hold` on MartyPC (CGA, Hercules, VGA; WREN and ATLAS):
+the screens against rrship and the keys' costs.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

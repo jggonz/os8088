@@ -13892,7 +13892,12 @@ G, and now P, I, H - all listed for the keyboard rework.
   is every one, today's. The owner: repair, rearm and refuel are a
   STATION's only, never flight's, and stations will offer varying sets; a
   station record of a later wave writes it, STN greys the entry with the
-  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *As built (H2):* all six
+  fact (`NO REPAIRS HERE`) and its Enter does nothing (19.14.1).* *Then
+  (`RR_ABI` 62, 19.18) the STATION RECORD is STN's own, made from the
+  system record and **`RRSL_STN`** (21: the station's POI + 1); `RRSL_SVC`
+  is ORed into it and gains `RRSS_JFUEL` 8, `RRSS_OUTFIT` 16, `RRSS_MARKET`
+  32; **`RRSL_REFIT`** (22) says the ship record is ahead of FLT's block
+  (19.18.6); `RRSL_SIZE` 23.* *As built (H2):* all six
   offsets defined and `RRSL_SIZE` 20 at `RR_ABI` **38** (37 had gone to
   `RRO_FACET`); FLT reads 14 and 15, 16-19 are reserved for H4, H6, H7.
   The cockpit's routing field reads **`RRSX_ROUTE`** (18; `RRSX_SIZE` 20,
@@ -13963,14 +13968,14 @@ the view is the detail line (the cursor cell's name, mass, value; `TO
 <node>` for mission cargo); the keys go in the cockpit's foot strip.
 
 **The ship status panel** (in flight) shows what the cockpit's own gauges
-do not: the class and its role, ARMOUR %, the routing (`PWR S B W`, the
-live one inverted), the mounts and rounds, SPD and TRN as a percentage of
-unladen (warning ink when cargo costs something), cargo mass, CREDITS, and
-the run line (galaxy, jumps, kills). Hull, shields, energy and speed are
-the cockpit's. **Docked** the same quarter is the STATION MENU - `HOLD`,
-`REPAIR`, `PARTS`, `MARKET`, `MISSIONS`, `PILOT`, `LAUNCH` - with the
-credits under it; PARTS, MARKET and MISSIONS are stubs in 4a (PARTS lists
-the fitted parts read-only).
+do not - its rows as built are 19.14.1's (the name plate, the role, ARM,
+PWR, HULL, FIX, DRV, SPD, TRN, GUN, ALT, FLR; the credits and the cargo are
+the cockpit strip's, the run line SHIP's detail line). Hull, shields,
+energy and speed are the cockpit's. **Docked** the same quarter is the
+STATION MENU, 19.18.3's (`BUY`, `SELL`, `REPAIR`, `REARM`, `REFUEL`,
+`OUTFIT`, `MISSIONS`, `LEAVE`, then CR, NEW, HULL and the tanks). *(The
+first plan's menu - HOLD, REPAIR, PARTS, MARKET, MISSIONS, PILOT, LAUNCH -
+was replaced by the approved concept's.)*
 
 **The OUTLINES are per adapter form, in pixels** (REGULUS-SHIPS-ART 3: a
 single 2:1 lattice stretched a hull 35% on CGA and 55% on Hercules). For
@@ -13996,20 +14001,15 @@ something of the usable ones); the panel cells 0-7 / 0-13, text rows 1-15
 / 1-25; the right part x 64 / 112, 192 / 336 wide, rows 8-119 / 8-199, the
 grid area 185 x 104 at (68, 12) / 320 x 160 at (120, 24); the detail line
 at row 120 / 200 from x 64 / 112, 24 / 42 cells, a cell in; the keys in
-SCR's message slot (20 cells). **The panel in flight** (`inv_panel`): the
-class, its role, `ARM n%`, `PWR SBW` (the live letter inverted), `GUN` and
-`ALT` (the mount's kind, a missile's rounds), `SPD`/`TRN` (warning ink under
-100%), `CGO nT`, `CREDITS` and the bank, `RUN` (the seed), `JUMPS`, `KILLS` -
-a label left in the label ink, the value right-aligned. **The station's
-menu is the owner's approved concept's** (`stn_panel`): `BUY`, `SELL`,
-`REPAIR`, `REARM`, `OUTFIT`, `MISSIONS`, `LEAVE` - SELL, REPAIR and LEAVE
-live, the other four GREYED (a checker of the text on CGA and Hercules,
-grey on mode 0Dh) with a fact on the detail line (`NO MARKET HERE YET`, `NO
-MUNITIONS YET`, `NO OUTFITTER YET`, `NO MISSIONS YET`); under it `CR` and
-the bank, `NEW` and the bank after the choice under the cursor (REPAIR's,
-or a SELL of the cursor's stack), `HULL`, `BREACH`. REPAIR is `rrship.repair`
-(hull first at 2 a point, then sections at 40); SELL a stack at its base
-value (`rrship.sell`; mission cargo and KEEP items `NOT FOR SALE`). **A
+SCR's message slot (20 cells). **The panel in flight** (`inv_panel`): a
+label left in the label ink, the value right-aligned - the rows are
+19.14.1's (the first build's `CGO`, `CREDITS`, `RUN`, `JUMPS` and `KILLS`
+rows are gone: the cockpit's strip and SHIP's detail line carry them), GUN
+and ALT the weapons' own words since 19.18.5. **The station's menu, its
+greying (a checker of the text on CGA and Hercules, grey on mode 0Dh, the
+fact on the detail line), its services and prices are 19.18** (`stn_panel`,
+`stn_entry`): the first build's seven entries with BUY, REARM, OUTFIT and
+MISSIONS greyed "YET" and its `BREACH` row are replaced there. **A
 cell** is its item's 3-letter label over its count (the mission ink for
 mission cargo), `-` empty, a breach a checker hatch with `DMG`; the cursor's
 cell inverted on the hot paper. No icons: no icon font exists yet. **The
@@ -14162,18 +14162,21 @@ n`. No call-outs with leaders yet: the mounts' rows are text above the
 picture, and utility slots, upgrades and the fuels add rows there and
 under the bars when their waves land (nothing is invented today).
 
-**PARTS (design A, the list and its pane)**: a row a part slot (GUN, ALT,
-PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`; utilities will be rows of
-their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
+**PARTS (design A, the list and its pane)**: *(since 19.18.5 the rows are
+the SLOTS - GUN, ALT, the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - by
+name, with their upgrades, and the pane is `slot_pane`'s; as first built:)*
+a row a part slot (GUN, ALT, PLANT, DRIVE, ARMOUR, SHIELD - `ST_PSLOTS`;
+utilities will be rows of their own), the cursor's label inverted (Up/Down; the foot `ARROWS TAB
 I:CLOSE`); a hairline under the slots; the PANE for the cursor's slot -
 the part (or STOCK, a mount's kind at the right), then MASS and each of
 PLANT, ARMOUR, SHIELD, DRIVE it changes, or `NO PART FITTED`. The detail
 line says `FITTED AT A STATION`. A page's rows go through a CACHE
 (`st_cpg`), so a cursor move puts only the cells that change.
 
-**The station's services** are the station's (19.13 `RRSL_SVC`): REPAIR
-greys with `NO REPAIRS HERE` where the mask says so and its Enter does
-nothing; repair, rearm and refuel are never offered in flight.
+**The station's services** are the station's (19.13 `RRSL_SVC`, 19.18's
+station record): every entry greys with its fact where the station lacks
+it, and its Enter does nothing; repair, rearm and refuel are never offered
+in flight.
 
 **The foot strip IS the cockpit's message slot**: its place is
 `rrship.msg_slot` - rrpanel's `TS_MSG` text, every adapter of the form and
@@ -14457,3 +14460,256 @@ a part in the wrong slot, ...), ABANDON paid as a death, the box, and the
 write window on 512-, 1,024-, 2,048- and 4,096-byte clusters - plus `rrsim
 --selfcheck` in layout 22 (the whole of it). The guest rows are
 REGULUS-SHIPS-PLAN 6.2's, for the waves that build the guest.
+
+### 19.18 Stations in general: the record, the services, OUTFIT, the market (`RR_ABI` 62)
+
+The owner: *"Stations will offer varying sets of services; and you
+shouldn't have these options when not at a station, so only on a
+station's screen."* A normal station is a menu in the viewscreen, the
+menu in the left quarter (layout A). Everything here is STN's (slot M4),
+reached by the STATION row (19.13); `rrship.py` is NORMATIVE for every
+rule and number below, and `t_regulus_stn` holds STN to it.
+
+#### 19.18.1 The station record
+
+A station is the same every visit: its record is a pure function of the
+SYSTEM RECORD (17.2; STATE's `RRST_SYS`) and the station's POI, made again
+by STN at every open (`st_srec`; `rrship.sys_station`, `station_rec`) -
+nothing new is stored, no generator module is called and no `GENVER`
+moves. The inputs: the record's seed (bytes 10-11) and danger tier (byte
+13, at most 7); the station's POI - **the link's `RRSL_STN`** (byte 21,
+`RR_ABI` 62: the POI + 1, written by whoever opens STATION; 0 the record's
+first `K_STATION`), its model (POI byte 8) and faction (byte 10), its name
+(the record's name table); and HOME - the run's node is its home node
+(`RRRN_GAL` + 1) and this is the record's first station. A POI that is not
+a station, or a record with none, makes the record of POI `0FFh` named
+`STATION` (a test's, the mailbox's).
+
+The draws, in order, from `rrgal.mix(seed, poi)` and NAV's LCG (`seed x
+25173 + 13849`, a draw its high byte), every one taken whatever it
+decides: REPAIR, REARM, OUTFIT and MARKET each OFFERED when the draw is
+under its odds; JUMP FUEL stocked under the tier's odds (WEAPONS-PLAN
+12.2's 88 / 69 / 50 / 31%), always at a REFINERY (`M_REFINERY`), never at
+a pirate's (faction 3); then the five goods (ORE, FOOD, MEDICINE,
+MACHINES, LUXURIES) each in the market's stock under its odds; then two
+draws for the weapons and two for the utilities - a row of the tier's SHOP
+(`shop_weapons`: not `WF_LOOT` or `WF_RARE`, not an AUTO, its shop tier at
+most the station's; `shop_utils`: not `UF_LOOT` or `UF_LATER`) by `d x n >>
+8`, and a second distinct one at tier 2 and up (weapons) or 3 and up
+(utilities). The home's first station offers everything and stocks jump
+fuel. Every station sells SUBSPACE fuel.
+
+The record's services are the bits of what it does NOT offer (`RRSS_*`, the
+link's `RRSL_SVC` widened): `REPAIR` 1, `REARM` 2, `REFUEL` 4 (only ever
+the link's: a test's, a later TANKER's), `JFUEL` 8 (no jump fuel), `OUTFIT`
+16, `MARKET` 32. **STN ORs the link's `RRSL_SVC` into the record's** (so a
+TANKER, plan 12.2's F2, opens STATION with every bit but REFUEL's).
+
+**The price LEVEL** is the tier's (`STN_NUM['level']`: 100% at tier 0 to
+130% at tier 7). A service's unit is `max(1, base x level / 100)`; an
+item's price at a station is its value x (the level + its own variation,
+one LCG step of `seed ^ item x 40503`, -12..+12%) / 100, at least 1; the
+station pays `sell`% (75) of its own price for an item.
+
+#### 19.18.2 THE ONE TABLE: every number the owner tunes
+
+`rrship.STN_NUM` (the guest's are `rrstn.inc`'s `STN_N*`, generated):
+
+| what | value | from |
+|---|---|---|
+| a hull point / a breached section | 2 / 40 CR at the level | SHIPS-PLAN Q4 |
+| a flare (REARM) | 30 CR | proposed |
+| a round | its weapon's `rnd` (LURCHER 60, THRESHER 1, ...) | 12.7.3 |
+| jump / subspace fuel, a unit | 5 / 2 CR | WEAPONS-PLAN 12.2 |
+| jump fuel stocked, by tier 0-7 | draw under 224, 224, 176, 176, 128, 128, 80, 80 | 12.2 (Q-F3) |
+| REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
+| the price level, tier 0-7 | 100, 104, 108, 112, 116, 120, 125, 130% | proposed |
+| an item's variation at one station | +-12% | proposed |
+| what a station pays | 75% of its own price | proposed |
+| a good in a market's stock | draw under 176 (69%) | proposed |
+| a fit or a swap | 10% of the value, at least 25 CR | 12.3 (Q-S1) |
+| an upgrade's grade g | 200 x (2g - 1) CR at the level (so grade g in all is 200 g^2, 12.7.5's value) | 12.3, plan 4.4 |
+| the two tanks | `JTANK`, `STANK` (WREN 30/40 ... ATLAS 80/80) | 12.2 |
+
+#### 19.18.3 The menu and the panel
+
+`BUY`, `SELL`, `REPAIR`, `REARM`, `REFUEL`, `OUTFIT`, `MISSIONS`, `LEAVE`
+(`rrship.STN_MENU`), then `CR` and the bank, `NEW` and the bank after the
+choice under the cursor (blank: none), `HULL`, `JMP` and `SUB` (the
+tanks) - fifteen lines, the 320-pixel panel's every row (`stn_panel`).
+The title row is the station's NAME at the left and the hold's load at
+the right (`stn_title`). Each entry is LIVE or GREYED with a FACT on the
+detail line (`stn_entry`; CLAUDE.md, SPEC.md 47: grey a fact, never a
+guess) - the station's (`NO MARKET HERE`, `NO REPAIRS HERE`, `NO
+MUNITIONS HERE`, `NO FUEL HERE`, `NO OUTFITTER HERE`, `NO JUMP FUEL
+HERE`), nothing to do (`NOTHING TO REPAIR`, `RACKS FULL`, `TANKS FULL`) or
+the bank's (`NO CREDITS`: not one unit); a live service's line is its whole
+price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
+80CR`). Enter on a greyed entry does nothing.
+
+#### 19.18.4 REPAIR, REARM, REFUEL
+
+Each buys, in its order, as many units as the bank buys (`rrship.afford`,
+`_buy`), so a short bank buys part of it: **REPAIR** hull points, then the
+breached sections in index order (19.5, at the station's units); **REARM**
+(`rearm_list`) the GUN mount's rack, its reserve, the ALT's rack and
+reserve, then the flares to the class's count - a rack's full is its
+fit's (a stock fit's own rack, plan 10.3), a reserve's is `reserve()` of
+it (`racks` plus the MAGAZINE grades), a mount on energy or empty buys
+nothing, a round costs its weapon's `rnd`; **REFUEL** (`refuel_list`) the
+JUMP tank where the station stocks it, then the SUBSPACE tank, to the
+class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
+`RRSH_RSV`, `RRSH_FLARES`, `RRSH_JFUEL`, `RRSH_SFUEL`) and the credits, and
+set the link's **`RRSL_REFIT`** (byte 22).
+
+#### 19.18.5 OUTFIT and the PARTS tab: the slots by name (WEAPONS-PLAN 12.3, A4's STN half)
+
+**The slots** (`rrship.slot_list`): GUN, ALT, a row a UTILITY slot the
+class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
+upgrades, 11.2) and, in flight only, DRIVE and ARMOUR. A slot's row
+(`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
+UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
+or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
+class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
+screens a short word and the grade (`RT2PW1`), on Hercules, which has the
+room, the word and PIPS (`RT##. PW#..`). The cursor's label is inverted.
+**An upgrade byte is taken as the file is hostile** (`up_clean`): a stat
+the slot's kind has (1..12 a weapon's, 1..2 a part's) and a grade 1..3,
+else no upgrade.
+
+**In flight the PARTS tab is READ-ONLY** (`parts_page`): the slots, then
+the PANE for the cursor's slot (`slot_pane`) - a mount's name with its
+form and size (`BEAM M`), `RACK a/b  RSV c/d`, each upgrade `RATE 2/3`; a
+utility's name and mode (`PASSIVE`); a part's name, `MASS` and its
+effects, the SHIELD's and PLANT's upgrades. The panel's GUN and ALT are the
+weapons' own words (`mount_word`: the LABEL and the rack's rounds, `LRC2`,
+on 320 pixels; the NAME on Hercules, `LURCHER 2`), the SHIP tab's GUN and
+ALT rows their names. The fitted ship's numbers on every page are
+`fit_view` with the upgrades: CAPACITY's shield, OUTPUT's plant, STORE's
+energy (11.2).
+
+**At a station, OUTFIT** (the menu's entry, live where the station has an
+outfitter) puts its page on the right: the slots (GUN, ALT, the utility
+slots, SHIELD, PLANT), a hairline, and the FORM for the cursor's slot
+(`outfit_rows`) - `UPGRADES` and a row a stat it can buy a grade of (a
+mount's owned stats first, then, with a stat free, every stat its weapon
+takes, `up_fits`; the SHIELD's CAPACITY and REGULATOR, the PLANT's OUTPUT
+and STORE), each with pips (`##+.`: owned, the next, the rest to the cap)
+and the next grade's price or `MAX`; then `FIT FROM THE HOLD` and a row a
+hold cell holding what the slot's kind takes (a weapon for a mount, a
+utility for a utility slot; an UPGRADED INSTANCE with its upgrades'
+words), each with its fee; `NOTHING TO FIT`. The form scrolls so its
+cursor's row shows (the 320-pixel ATLAS has eight rows for it). Up and Down
+move over the slots, Enter goes into the form (`>` and the name inverted),
+Enter there takes the row, Esc steps back. The detail line is the row's
+FACT (`outfit_entry`): `RATE 2 FOR 672CR`, `RATE AT ITS MAX`, `NEED
+1120CR`, `FLINT TO THE HOLD` (or `FIT FOR 25CR` onto an empty mount),
+`MISSILES GO ON THE ALT`, `TOO BIG FOR THIS MOUNT`, `ONE GAUGE WEAPON
+ONLY`, `LARGE HULLS ONLY`, `ARMOURY FULL`; NEW the bank after it; the foot
+`ENTER:PICK ESC:MENU`, `ENTER:BUY ESC:BACK`, `ENTER:FIT ESC:BACK`.
+
+**Taking a row** (`outfit_take`): an UPGRADE's next grade at `upg x (2g -
+1)` at the level is bought onto the slot's weapon or part and belongs to
+it - a STOCK mount becomes its weapon (the record's id, the stock's
+upgrades kept, and from then on the weapon's own rack: a WREN's stock
+LURCHER rack of 2 becomes 3 - for the owner, *Questions*); a stat it has is
+raised, a new one goes in the first free byte. A FIT puts the cell's weapon
+or utility on the slot for the fee (10% of its value - an instance's with
+its upgrades whole - at least 25 CR) and **what was there goes into THAT
+cell** (one in, one out: a swap never meets a full hold): bare, or, with
+upgrades, an UPGRADED INSTANCE in the first free ARMOURY entry (item 240 +
+n, 12.7.5); an instance fitted frees its entry; a weapon fitted arrives
+with an empty rack and reserve (REARM fills them; its old rounds are
+lost). Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
+hold's load (`RRSL_PSTAT`). Parts (PLANT, DRIVE, ARMOUR, SHIELD) are not
+swapped in this wave.
+
+**Instances everywhere**: an UPGRADED INSTANCE in the hold is its bare
+item's row (`rrship.item`; STN's `st_item` copies it to `st_irec`), stack
+1, worth its bare value and HALF its upgrades' when SOLD (which frees its
+entry); the spine's FENCE (19.7.2) admits item 240 + n with a count of 1
+whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
+(`80h` + its id). An instance EJECTED keeps its entry in its loot record's
+pod (H6's to resolve).
+
+#### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (the sim lane's)
+
+STN writes the RUN block's ship record; FLT's live block (`FS_phull`,
+`FS_pammo`, `FS_pflare`, ...) is what the SAVE copies back (`sh_ship`,
+19.6) and what a fight flies. So a repair, a rearm, a refuel or a fit made
+docked is LOST if the next save copies FLT's block first. The contract,
+for the lane that builds the dock's LAUNCH (H7) and F1:
+
+- **`RRSL_REFIT` 1** means STN changed the ship record while docked. The
+  LAUNCH applies the record to FLT's block - a fresh setup's `fl_shipin`
+  (each value the least of the record's and the fresh ship's, which is the
+  record's for anything STN wrote, since STN fills no further than the
+  fit's full) - BEFORE the next `sh_ship`, and writes 0.
+- **The fitted weapons and utilities** (OUTFIT, 19.18.5) reach the flight
+  the same way: `rrderive.inc` (H5) derives the block from the record's
+  mounts and upgrades at the setup; until it exists FLT flies the class's
+  stock block (a gap, named in REGULUS-PLAN's *Open work*).
+- **The fuels** (`RRSH_JFUEL`, `RRSH_SFUEL`): F1 copies them into the NAV
+  block at the launch and spends them; until F1 the cockpit shows full
+  tanks (13.3.2) and nothing spends them.
+- **The SAVE** stays where it is (the existing save points, and the dock's
+  leaving when H7 builds it); STN writes no disk (a transfer is ~400 ms an
+  `int 13h` call).
+
+#### 19.18.7 The market: BUY and SELL
+
+No supply or demand (the owner's "keep the model small"): an item's price
+at a station is its VALUE (the item table's, 19.4) at the station's level
+and its own variation (19.18.1, `item_price`), and what the station pays
+is `sell`% of that (`sell_price`; an UPGRADED INSTANCE priced as its bare
+item at its value - the bare one's and half its upgrades'). Selling the
+same goods at another station is the trade there is.
+
+**BUY** (live where the station has a market and stocks something; `NO
+MARKET HERE`, `NOTHING FOR SALE` greyed) puts the MARKET's page on the
+right (`market_page`): `FOR SALE` and `CR`, then a row an item of the
+station's stock - the goods, a weapon or two, a utility or two (19.18.1) -
+its name and its price here, the cursor's marked. Enter buys ONE unit
+(`market_take`) into the hold by `hold_put` (a stack of it with room,
+else the first usable empty cell); refused with the fact `NEED 312CR` or
+`HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
+`ENTER:BUY ESC:MENU`; Esc back to the menu. A weapon or utility bought is
+an item in the hold, fitted by OUTFIT for its fee. A buy hands FLT the
+hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
+
+**SELL** (19.14's, now at the station's price): the hold's grid, a stack
+at a time, `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
+SALE`; an instance sold frees its ARMOURY entry. In flight the detail
+line's value is the item's own (no station there).
+
+#### 19.18.8 Costs as measured
+
+MartyPC guest cycles at 4.77 MHz, `regulus-hold` (19.14.3's method: STN's
+`st_open` or `st_key` entry to its return, `cycles_of`), ms, WREN / ATLAS,
+one run at `3e3ae696e`:
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| station open (19.14.3: 365 / 637, 503 / 783, 364 / 632) | 376 / 651 | 516 / 795 | 364 / 641 |
+| the menu's cursor | 29-32 / 27-31 | 29-34 / 28-31 | 23-29 / 23-27 |
+| REFUEL, a purchase | 43 / 43 | 64 / 62 | 42 / 40 |
+| OUTFIT's page open | 297 / 296 | 496 / 505 | 266 / 268 |
+| OUTFIT's slot move * | 106 / 135 | 183 / 190 | 105 / 127 |
+| into OUTFIT's form * | 115 / 114 | 167 / 170 | 113 / 110 |
+| OUTFIT's form cursor * | 111 / 111 | 164 / 167 | 109 / 110 |
+| OUTFIT's take, a purchase | 162 / 159 | 239 / 239 | 161 / 157 |
+| the market's page open | 209 / 211 | 401 / 403 | 187 / 187 |
+| the market's cursor | 78 / 65 | 124 / 115 | 75 / 64 |
+| a buy | 110 / - | 181 / - | 110 / - |
+
+The inventory's open, cursor and close are 19.14.3's to the millisecond
+(375 / 651, 39 / 30, 216 / 215 on CGA): nothing there is slower. The
+station's open is ~11 ms slower on CGA and Hercules (the station record
+and its market: `st_srec`). A page's text is its cost (about 0.9 ms a cell
+on CGA, 2 on Hercules, 19.14.1). **\*** Measured with every row of the page
+recomputed through its cache; after the run the slot move draws only its
+two slot rows and the form's, and the form's keys only the form's rows
+(`st_slmove`, `st_frow0`) - the PARTS tab's cursor in flight is its first
+build's shape again (two slot rows and the pane: 40 / 87 / 39 ms in
+19.14.3). Those three rows are not re-measured here (one run of a row, the
+owner's rule); expect them lower by the slot rows' share.

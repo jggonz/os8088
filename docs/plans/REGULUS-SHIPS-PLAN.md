@@ -922,8 +922,8 @@ switch whose default is today's bytes**:
 | H-S19 eject leaves a pod | PARTLY | the pod in the world (H6) |
 | H-S20 pick a pod up | NOT STARTED | H6 |
 | H-S21 hull breach | PARTLY | the breach applied in SCR |
-| H-S22 the station screen | PARTLY | opened by docking (H7); REARM, REFUEL, the swap fee (weapons A4, F1); BUY, MARKET (4b) |
-| H-S23 tabs | BUILT (rebuilt to the owner's recommended set, SPEC 19.14.1) | the PARTS tab goes live in weapons A4 |
+| H-S22 the station screen | PARTLY | BUILT in STN: the station record, REPAIR, REARM, REFUEL, OUTFIT, BUY, SELL (SPEC 19.18); missing: opened by docking (H7), MISSIONS (Phase 5) |
+| H-S23 tabs | BUILT (rebuilt to the owner's recommended set, SPEC 19.14.1; the PARTS tab names the slots, SPEC 19.18.5) | - (it stays read-only in flight; a station's OUTFIT is where parts change) |
 | H-S24 tutorial pages and H | NOT STARTED | H7, H3's TUTOR topic |
 | H-S25 the backstory | NOT STARTED | H7, H3's STORY topic |
 | H-S26 start docked, and launch | NOT STARTED | H7 |

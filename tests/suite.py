@@ -4539,12 +4539,16 @@ SOAK = [
         "while it draws (flicker, settled); E, Y: the hold, the loot record "
         "and RRSL_POD rrship.eject_request's; I closes; the station's menu "
         "(stn_panel), BUY's greyed reason, REPAIR's price, NEW and its "
-        "result (rrship.repair), SELL (rrship.sell), Esc leaves. Prints the "
-        "open's and a cursor move's cycles. Red: st_move without its "
+        "result (rrship.repair), SELL (rrship.sell), Esc leaves; since "
+        "RR_ABI 62 (19.18) against the game's own system record "
+        "(rrship.sys_station): the station's title, REARM and REFUEL "
+        "(stn_take), OUTFIT's page, form and a take, the market's page and "
+        "a buy. Prints the open's, the cursors', the pages' and the "
+        "purchases' cycles. Red: st_move without its "
         "st_detail fails the cursor's detail line",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 35.0,
+    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,
         "REGULUS-SPEC 19.14 (Wave H4): STN's routines in the ASSEMBLED "
         "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "
         "read: for every class the generated tables hold, both screen forms "
@@ -4564,7 +4568,14 @@ SOAK = [
         "redrawn and no other), SELL of every cell (rrship.sell), LEAVE's "
         "mode request, the SHIP and PARTS tabs (ship_page, parts_page). Red "
         "arms: LOAD_SH doctored, a section's price doctored, a pod's loot "
-        "flags doctored - each must differ",
+        "flags doctored - each must differ. REGULUS-SPEC 19.18 (RR_ABI 62): "
+        "the STATION RECORD over generated systems (st_srec = "
+        "rrship.sys_station), the eight entries' panel, lines and Enter "
+        "(stn_entry, stn_take: REPAIR, REARM, REFUEL, RRSL_REFIT), SELL at "
+        "the station's price, the fitted ship's slots by name (PARTS), "
+        "OUTFIT's every page, cursor and take (outfit_page, outfit_take, the "
+        "ARMOURY's instances), the market's buys (market_take); red arms on "
+        "the jump fuel's odds, the fit's fee, the price variation",
         needs=("nasm",)),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
         "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "

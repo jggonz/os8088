@@ -2717,3 +2717,12 @@ tested; unticked = in the contract only, for the wave named.**
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
   (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);
   ADRIFT (F2).
+
+**A4's STN half and F1's station half BUILT** (SPEC 19.18, `RR_ABI` 62):
+the PARTS rows by weapon and utility name with the upgrades, OUTFIT at a
+station (12.3: upgrades bought and belonging, a weapon or utility fitted
+from the hold for 10% / 25 CR, the old one into that cell, an upgraded one
+an ARMOURY instance), REARM (racks and reserves at each weapon's round
+price, flares), REFUEL (both tanks, jump fuel by the stocking rule) and
+the market. Not built: kits, parts swapped, the passives, the flight
+flying the fitted record (`rrderive.inc`), fuel spent (F1's NAV half).
