@@ -50,3 +50,5 @@ VVAR vid_ctxt, RRSI_NOTEN + 2   ; the line, NUL-terminated
 VVAR vid_dpsv, 4                ; vid_derive's two doors as assembled
 VVAR vid_cown, 1                ; RRSI_CONS as the round robin last saw it (N6)
 VVAR vid_ptg, 1                 ; RRSIF_NOTGT as the wells show it (N6)
+VVAR vid_rrep, 2                ; vid_art's ROWS: rows still to copy, and r
+VVAR vid_mseg, 2                ; MODELS: the art buffer's segment (13.2.1)

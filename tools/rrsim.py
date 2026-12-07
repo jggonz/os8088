@@ -4636,7 +4636,8 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               eammo=[st.eammo[n] if es.w[n].ammo else 0xFF for n in range(2)],
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
               pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T,
-              route=st.proute if LAYOUT == 22 else 0)   # RRSX_ROUTE (TS_ROUTE, 19.2)
+              route=st.proute if LAYOUT == 22 else 0,   # RRSX_ROUTE (TS_ROUTE, 19.2)
+              parm=stat_armour(st.pstat), earm=stat_armour(st.estat))  # RRSX_PARM, _EARM
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
               things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,

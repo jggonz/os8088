@@ -32,8 +32,15 @@
 %include "rrabi.inc"
 %include "rrsimeq.inc"              ; rrsim's EV_* (the faces' events, 13.5)
 VID_ADP     equ 2                   ; REGULUS.ART's adapter (13.5)
+VID_ARTF    equ 2                   ; the art buffer's format (13.2.1)
 %define VID_HUDPLAIN vp_hud         ; the HUD verb, and with the portraits
 %define VID_HUDANIM vp_ahud
+%macro VFETCH 0                     ; AL = the art buffer's next byte (MODELS)
+    push ds
+    mov ds, [vid_mseg]
+    lodsb
+    pop ds
+%endmacro
 
     RR_MODULE RRM_VP, RRS_V
         RR_VERB vid_init            ; 0 INIT
@@ -45,6 +52,7 @@ VID_ADP     equ 2                   ; REGULUS.ART's adapter (13.5)
         RR_VERB vp_pick             ; 6 RRV_V_PICK
         RR_VERB vp_setup            ; 7 RRV_V_SETUP
         RR_VERB vid_opts            ; 8 RRV_V_OPTS (rrvidhud.inc, 5.4)
+        RR_VERB vid_none            ; 9 RRV_V_PANEL (reserved)
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -257,8 +265,11 @@ vp_panel:
 ; SKIP, UP, ROW; no op crosses a row's end), each through its own map mask
 ; and read map, so UP and ROW read the plane they write
 vp_art:
+    call vid_abok                   ; THE ART BUFFER (13.2.1): none, no art
+    je .go
+    ret
+.go:
     mov es, [vid_seg0]
-    mov si, [rp_p16 + RPH_ART]
     xor bx, bx
 .pl:
     push bx
@@ -273,10 +284,18 @@ vp_art:
 vp_art1:
     xor di, di                      ; DI = the row's first byte
     mov [vid_y], di
+    mov [vid_rrep], di              ; (no ROWS under way)
 .row:
     mov word [vid_x], 0
+    cmp byte [vid_rrep], 0          ; ROWS: this row too is the row r up
+    je .op
+    dec byte [vid_rrep]
+    mov word [vid_cnt], VP_STRIDE
+    push di
+    mov al, [vid_rrep + 1]
+    jmp short .upr
 .op:
-    lodsb
+    VFETCH
     mov cl, al
     and cx, 63
     inc cx
@@ -287,10 +306,13 @@ vp_art1:
     jnz .su
     test al, 40h
     jnz .fill
-    rep movsb                       ; LIT
+    push ds                         ; LIT: out of the buffer
+    mov ds, [vid_mseg]
+    rep movsb
+    pop ds
     jmp short .nx
 .fill:
-    lodsb                           ; FILL
+    VFETCH                           ; FILL
     rep stosb
     jmp short .nx
 .su:
@@ -299,8 +321,19 @@ vp_art1:
     cmp al, 0FFh
     jne .up
     mov word [vid_cnt], VP_STRIDE   ; ROW: the whole row (x is 0)
+    VFETCH
+    test al, 80h
+    jz .upr
+    and al, 7Fh                     ; ROWS: r, then the rows it covers
+    mov ah, al
+    VFETCH
+    dec ax
+    mov [vid_rrep], ax              ; (the rows after this one; r)
+    mov al, ah
+    jmp short .upr
 .up:
-    lodsb                           ; UP: AL = rows up
+    VFETCH                           ; UP: AL = rows up
+.upr:
     push si
     xor ah, ah
     mov dx, VP_STRIDE

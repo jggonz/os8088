@@ -37,6 +37,9 @@
 ; live set's base, and a change of the block makes the parked set stale too.
 ; =============================================================================
 %include "rrpanel.inc"
+%if RP_ABUF + 2 > RR_ARTB_KB * 1024
+ %error "rrvidhud: the largest ship's art passes MODELS' art buffer (RR_ARTB_KB)"
+%endif
 
 VID_FPSWIN  equ 73                  ; ticks a frame-rate window lasts: 2.005 s,
                                     ; so frames x 5 is frames a second x 10
@@ -86,6 +89,21 @@ VIV_SIZE    equ VIV_DV + 4          ; dw 1)
     sub di, [vid_back]
 %%k:
 %endmacro
+
+; vid_abok - is THE ART BUFFER (MODELS at RR_ARTB_OFF, 13.2.1) this build's
+; format's? ZF=1 yes: SI -> its stream, vid_mseg its segment. Keeps all else
+vid_abok:
+    push ax
+    push es
+    mov es, [rr_ctx + RRC_MODELS]
+    mov [vid_mseg], es
+    mov al, [es:RR_ARTB_OFF]
+    and al, 0F8h                    ; (the ship's bits)
+    cmp al, RR_ARTK_ON | (VID_ARTF << 3)
+    mov si, RR_ARTB_OFF + 2
+    pop es
+    pop ax
+    ret
 
 %ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; -----------------------------------------------------------------------------
@@ -143,17 +161,30 @@ vid_panel:
     ret
 
 ; vid_art - the art stream onto the card (tools/rrpanel.py: LIT, FILL, SKIP,
-; UP; no op crosses a row's end)
+; UP, ROW, ROWS; no op crosses a row's end) - out of THE ART BUFFER, where the
+; run-entry composer put the picked ship's cockpit (rrckp.asm, 13.2.1). None
+; there (vid_abuf's key 0FFh): no art, the instruments on black
 vid_art:
-    mov si, [vid_ph]
-    mov si, [si + RPH_ART]
+    call vid_abok
+    je .go
+    ret
+.go:
     mov es, [G(RRG_VSEG)]
     xor di, di                      ; DI = the row's first byte
     mov [vid_y], di
+    mov [vid_rrep], di              ; (no ROWS under way)
 .row:
     mov word [vid_x], 0
+    cmp byte [vid_rrep], 0          ; ROWS: this row too is the row r up
+    je .op
+    dec byte [vid_rrep]
+    mov cx, [vid_fsi + FSI_STRIDE]
+    mov [vid_cnt], cx
+    push di
+    mov al, [vid_rrep + 1]
+    jmp short .upr
 .op:
-    lodsb
+    VFETCH
     mov cl, al
     and cx, 63
     inc cx
@@ -164,10 +195,13 @@ vid_art:
     jnz .su
     test al, 40h
     jnz .fill
-    rep movsb                       ; LIT
+    push ds                         ; LIT: out of the buffer
+    mov ds, [vid_mseg]
+    rep movsb
+    pop ds
     jmp short .nx
 .fill:
-    lodsb                           ; FILL
+    VFETCH                           ; FILL
     rep stosb
     jmp short .nx
 .su:
@@ -177,8 +211,19 @@ vid_art:
     jne .up
     mov cx, [vid_fsi + FSI_STRIDE]  ; ROW: the whole row (x is 0)
     mov [vid_cnt], cx
+    VFETCH
+    test al, 80h
+    jz .upr
+    and al, 7Fh                     ; ROWS: r, then the rows it covers
+    mov ah, al
+    VFETCH
+    dec ax
+    mov [vid_rrep], ax              ; (the rows after this one; r)
+    mov al, ah
+    jmp short .upr
 .up:
-    lodsb                           ; UP: AL = rows up
+    VFETCH                           ; UP: AL = rows up
+.upr:
     push si
     push di
     xor ah, ah
@@ -212,6 +257,10 @@ vid_art:
     ret
 
 %endif
+
+vid_none:                           ; (a reserved verb: no answer)
+    stc
+    retf
 
 ; vid_labels - the static text: (dw x, dw y, db combo, db len, chars)...
 vid_labels:
@@ -756,10 +805,24 @@ vid_kbar:
     mov al, [si + RPI_SRC]
     xor ah, ah
     mov di, ax
+    cmp di, VIV_DV + 4              ; THE ARMOUR GAUGES (RR_ABI 41): a rating
+    jb .w                           ; byte of RRSX against ARMOUR_MAX - fixed
+    mov dx, RP_ARMMAX               ; for now; an armour that degrades would
+    mov al, [vid_iv + VIV_X + RRSX_PARM]    ; move the bar as hull does
+    cmp di, VIV_DV + 8
+    jb .ap
+    mov al, [vid_iv + VIV_X + RRSX_EARM]
+    xor ah, ah
+    jmp short .tg                   ; (the target's: empty with no target)
+.ap:
+    xor ah, ah
+    jmp short .p
+.w:
     mov ax, [vid_iv + di]           ; the value...
     mov dx, [vid_iv + di + 2]       ; ...and its maximum
     cmp di, RRSI_ESHIELD
     jb .p
+.tg:
     cmp byte [vid_tgt], 0
     jne .p
     xor ax, ax                      ; no target: its bars read empty

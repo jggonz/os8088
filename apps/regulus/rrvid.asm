@@ -32,14 +32,22 @@
 %ifdef VIDB_CGA
  %define VID_ID RRM_VIDC
  VID_ADP equ 1                      ; REGULUS.ART's adapter (13.5)
+ VID_ARTF equ 1                     ; the art buffer's format (13.2.1)
  %define VID_HUDPLAIN vid_hud       ; the HUD verb, and with the portraits
 %else
  %define VIDB_HERC
  %define VID_ID RRM_VID
  VID_ADP equ 0
+ VID_ARTF equ 0
  %define VID_HUDPLAIN vid_vhud
 %endif
 %define VID_HUDANIM vid_ahud
+%macro VFETCH 0                     ; AL = the art buffer's next byte (MODELS)
+    push ds
+    mov ds, [vid_mseg]
+    lodsb
+    pop ds
+%endmacro
 
     RR_MODULE VID_ID, RRS_V
         RR_VERB vid_init            ; 0 INIT
@@ -56,6 +64,7 @@
         RR_VERB vid_pick            ; 6 RRV_V_PICK
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
         RR_VERB vid_opts            ; 8 RRV_V_OPTS (rrvidhud.inc, 5.4)
+        RR_VERB vid_none            ; 9 RRV_V_PANEL (reserved)
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))

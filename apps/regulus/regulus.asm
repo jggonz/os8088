@@ -80,7 +80,9 @@ RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
 RR_ROW_ART      equ RR_ROW_MOD + 14         ; ...and the ART (13.5)
 RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
-RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS, the last (11.6)
+RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS (11.6)
+RR_ROW_CKL      equ RR_ROW_PROPS + 1        ; ...the cockpit composers: the
+RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
@@ -298,6 +300,7 @@ rr_fly:
     call rr_cfill               ; THE MODULE CACHE: the door's only reads,
     jc .bad                     ; with the ART's (13.5), which fails nothing
     call rr_artld
+    call rr_ckld                ; the cockpit composer (13.2.1), when wanted
     call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
     call rr_setmode             ; the mode's modules, loaded and INITed
@@ -1006,6 +1009,11 @@ rr_video:
     xor bh, bh                  ; cockpit for a mode that shows it, and
     mov cl, [rr_modeflg + bx]   ; nothing for one whose screen is the
     and cx, RRMF_VSET           ; shell's (the door's TITLE: REGULUS-SPEC 8.1)
+    jcxz .nck
+    push cx
+    call rr_ckpose              ; THE COCKPIT: composed for the ship flown
+    pop cx                      ; when the art buffer holds another (13.2.1)
+.nck:
     mov dx, [rr_sds]
     mov si, rr_fsi
     mov bx, RRS_V | (RRV_V_SETUP << 8)
@@ -1436,6 +1444,123 @@ rr_assld:                       ; ES = its segment, AH its letter, AL its row,
 .no:
     mov word [es:0], 0
 .x:
+    ret
+
+; THE COCKPIT COMPOSER (REGULUS-SPEC 13.2.1). The picked ship's cockpit is
+; VID's art stream in MODELS' art buffer, composed by the run-entry part
+; (rrckp.asm) at a mode set that wants a cockpit the buffer does not hold.
+; The part is read into SLOT M4 - STN's, and empty in every mode that shows
+; the cockpit (a SKIRMISH's rows and a SYSTEM's leave it as it is, and only
+; the hold and the station load STN) - so it costs no memory of its own and
+; is far-called through the slot's own code segment.
+; rr_ckld - at the door: this machine's composer read into slot M4 when the
+; art buffer is not this format's or the bracket asked (rr_ckreq), and it is
+; not there already; STN, if the slot holds it, unloaded first (the mode
+; loads it again if it wants it). A failed read fails nothing: the cockpit
+; is then the instruments on black
+rr_ckld:
+    call rr_ckfmt               ; AL = the format's key, AH = the letter
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov bl, [es:RR_ARTB_OFF]
+    and bl, 0F8h
+    xor bl, al
+    xor bh, bh
+    xchg bh, [rr_ckreq]
+    or bl, bh
+    jz .x                       ; this format's art, and nothing asked
+    push ax
+    mov al, RRS_M4
+    call rr_munload             ; (STN out of the slot, if it is there)
+    pop ax
+    mov al, RR_ROW_CKL
+    cmp ah, 'H'
+    jne .r
+    inc ax
+.r:
+    mov es, [rr_segd + RRS_M4 * 2]
+    mov dx, RRS_M4_KB * 1024
+    jmp rr_assld
+.x:
+    ret
+
+; rr_ckfmt - AL = this machine's art key (RR_ARTK_ON | the format << 3), AH =
+; its composer's letter: Hercules 0 'H', the CGA 1 'L', mode 0Dh 2 'L'
+rr_ckfmt:
+    mov ax, ('H' << 8) | RR_ARTK_ON
+    cmp byte [rr_vid], RRM_VID
+    je .x
+    mov ax, ('L' << 8) | RR_ARTK_ON | (1 << 3)
+    cmp byte [rr_vid], RRM_VIDC
+    je .x
+    mov al, RR_ARTK_ON | (2 << 3)
+.x:
+    ret
+
+; rr_ckpose - in rr_video, the mode set and VID's SETUP not yet run: the
+; ship flown's cockpit into the art buffer if it holds another. The composer
+; draws it on the cleared card and encodes it there; VID's SETUP then expands
+; it as at any mode set. No composer in slot M4 (STN was loaded since): the
+; bracket is left for the RETURN DOOR, which reads it (rr_ckreq), and this
+; mode set draws the cockpit the buffer holds
+rr_ckpose:
+    call rr_ckfmt
+    mov dx, ax
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    xor bl, bl
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
+    jz .c
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    cmp bl, 8
+    jb .c
+    mov bl, 2                   ; (no class of rrship's: CORSAIR)
+.c:
+    or dl, bl                   ; DL = the key wanted
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    cmp [es:RR_ARTB_OFF], dl
+    je .x                       ; held
+    cmp byte [rr_slnv + RRS_M4 * 2 + 1], 0
+    jne .ask                    ; (a module in the slot: STN)
+    mov es, [rr_segd + RRS_M4 * 2]
+    cmp word [es:0], 'RR'
+    jne .ask
+    cmp byte [es:2], dh
+    jne .ask
+    cmp byte [es:3], 1
+    jne .ask
+    mov si, [es:RRCK_ENTRY]
+    push dx
+    mov al, bl                  ; AL = the ship
+    mov ah, RRF_1BPP            ; AH = the format
+    cmp dh, 'H'
+    je .f
+    mov ah, RRF_2BPP
+    test dl, 1 << 4
+    jz .f
+    mov ah, RRF_PLANAR16
+.f:
+    mov bx, [rr_fsi + FSI_SEG]  ; BX = the card (page 0)
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)
+    mov di, RR_ARTB_OFF + 2
+    mov cx, RR_ARTB_KB * 1024 - 2
+    push word [rr_segc + RRS_M4 * 2]    ; the far call through the stack:
+    push si                     ; CS is never read (REGULUS-SPEC 3 rule 3)
+    mov bp, sp
+    push ds
+    mov ds, [rr_segd + RRS_M4 * 2]
+    call far [ss:bp]
+    pop ds
+    pop si
+    pop si
+    pop dx
+    jc .x
+    mov [es:RR_ARTB_OFF], dl    ; the key, last
+.x:
+    ret
+.ask:
+    mov byte [rr_ckreq], 1      ; THE RETURN DOOR, for the composer
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
     ret
 
 ; rr_cread - SI -> a directory row, AH = RRCR_*: room found for its image
@@ -3242,7 +3367,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_PROPS + 1
+    OS88_PARTS_BEGIN RR_ROW_CKH + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -3277,6 +3402,8 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 31 the ART (rr_artld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 32 the TEXT (rr_artld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 33 the PROPS (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 34 the composer, LO (rr_ckld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 35 the composer, Hercules
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -3365,6 +3492,7 @@ RRVAR rr_crp, 2                 ; rr_cread: the paragraphs it wants
 RRVAR rr_crrow, 2               ; ...the cache row found (x 2), 0FFFFh none
 RRVAR rr_crlen, 2               ; ...the part's length, by the table
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
+RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2
