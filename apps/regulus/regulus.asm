@@ -702,24 +702,18 @@ rr_input:
     mov di, rr_kmap
     call OSAPI_KEY_MAP          ; (kern_small refuses it, and never gets here)
     xor dx, dx
+    xor bh, bh
     mov si, rr_keys
+    mov cx, RR_NHELD
 .k:
-    lodsb                       ; AL = a make scancode, 0 ends the table
-    or al, al
-    jz .kd
-    mov cl, al
-    and cl, 7
-    mov ch, 1
-    shl ch, cl
-    mov cl, 3
-    shr al, cl
-    cbw
-    xchg ax, bx
+    lodsw                       ; AL = the key's byte in the map, AH = its bit
+    mov bl, al
+    test [rr_kmap + bx], ah
     lodsw                       ; AX = its bit in the input word
-    test [rr_kmap + bx], ch
-    jz .k
+    jz .n
     or dx, ax
-    jmp short .k
+.n:
+    loop .k
 .kd:
     mov [rr_inp], dx
     ; THE KEY QUEUE (REGULUS-SPEC 6.2): what its OWNER slot has read goes -
@@ -2789,41 +2783,31 @@ rr_mdir:
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE   ; (rr_cdir: an entry a row)
     db 0
 
-; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
+; THE HELD KEYS: RRKEY a make scancode, its bit in the input word (RRIN_*)
+; - as the map's byte and bit (OSAPI_KEY_MAP: bit sc & 7 of byte sc >> 3),
+; reckoned here rather than a key a frame
+%macro RRKEY 2
+    db (%1) >> 3, 1 << ((%1) & 7)
+    dw %2
+%endmacro
 rr_keys:
-    db 0x50
-    dw RRIN_PITCH_UP            ; Down arrow: the stick pulled back
-    db 0x48
-    dw RRIN_PITCH_DN            ; Up arrow
-    db 0x4B
-    dw RRIN_YAW_L
-    db 0x4D
-    dw RRIN_YAW_R
-    db 0x10
-    dw RRIN_ROLL_L              ; Q
-    db 0x12
-    dw RRIN_ROLL_R              ; E
-    db 0x1E
-    dw RRIN_THR_UP              ; A
-    db 0x2C
-    dw RRIN_THR_DN              ; Z
-    db 0x39
-    dw RRIN_FIRE1               ; Space
-    db 0x1D
-    dw RRIN_FIRE2               ; Ctrl
-    db 0x2D
-    dw RRIN_FIRE2               ; X
-    db 0x0F
-    dw RRIN_NEXT                ; Tab
-    db 0x21
-    dw RRIN_FLARE               ; F
-    db 0x31
-    dw RRIN_NAV                 ; N
-    db 0x24
-    dw RRIN_JUMP                ; J
-    db 0x1C
-    dw RRIN_ACT                 ; Enter
-    db 0
+    RRKEY 0x50, RRIN_PITCH_UP           ; Down arrow: the stick pulled back
+    RRKEY 0x48, RRIN_PITCH_DN           ; Up arrow
+    RRKEY 0x4B, RRIN_YAW_L
+    RRKEY 0x4D, RRIN_YAW_R
+    RRKEY 0x10, RRIN_ROLL_L             ; Q
+    RRKEY 0x12, RRIN_ROLL_R             ; E
+    RRKEY 0x1E, RRIN_THR_UP             ; A
+    RRKEY 0x2C, RRIN_THR_DN             ; Z
+    RRKEY 0x39, RRIN_FIRE1              ; Space
+    RRKEY 0x1D, RRIN_FIRE2              ; Ctrl
+    RRKEY 0x2D, RRIN_FIRE2              ; X
+    RRKEY 0x0F, RRIN_NEXT               ; Tab
+    RRKEY 0x21, RRIN_FLARE              ; F
+    RRKEY 0x31, RRIN_NAV                ; N
+    RRKEY 0x24, RRIN_JUMP               ; J
+    RRKEY 0x1C, RRIN_ACT                ; Enter
+RR_NHELD    equ ($ - rr_keys) / 4
 
 ; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave
 ; the slot as it is), the TICK stages and the FRAME stages, each a list of

@@ -569,7 +569,8 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5..7 | room for more options | 0 | - |
+| 5 `RRO_FACET` | a backdrop prop's discs with fewer sides: a NEBULA's blobs only, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`); a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; a future backdrop prop opts in by its byte there and in rrrender's `FACET_KINDS`), SHL's options page and in flight its F4 (`FAST NEBULA`, `sh_otab`) |
+| 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
 | 10 `RRO_DEFS` | no file was read: the door sets the adapter's defaults | | the door |
@@ -582,7 +583,7 @@ options replays the same with any others (`rrsim.py play` has no notion of
 them).
 
 **The defaults**, with no file: the image's - interlace off, 16 particles,
-sound and music on, `RRO_DEFS` 1 - and the door, once, makes **the
+the nebula's full sides (`RRO_FACET` 0, on every adapter), sound and music on, `RRO_DEFS` 1 - and the door, once, makes **the
 interlace ON when the machine draws 1bpp** (the R3D build is `RRM_R3D`:
 Hercules) and clears `RRO_DEFS`. A default is not a change: it marks
 nothing for the file. A file, once written, holds the player's choice for
@@ -5841,13 +5842,14 @@ graphics options and have no key.
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
 | F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
-| F4-F8 | free: the next graphics options | | |
+| F4 | `RRO_FACET`: FAST NEBULA - a nebula's blobs with fewer sides (5.3) | OFF, ON | OFF |
+| F5-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
 and says where it landed on the cockpit's message line - the NOTE (15.5),
 which VID already shows over its own messages for 110 ticks: `INTERLACE
 ON`, `INTERLACE OFF`, `STAR DUST 16`, `STAR DUST 12`, `PORTRAITS ON`,
-`PORTRAITS OFF`. It takes effect on the
+`PORTRAITS OFF`, `FAST NEBULA ON`, `FAST NEBULA OFF`. It takes effect on the
 next frame: the spine calls FLT's options verb at this frame's end (5.4),
 and R3D erases and lists each box as it was drawn (11.3.1), so no full
 redraw is needed and none is made. FLIGHT looks for an option's key only in

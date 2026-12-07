@@ -245,8 +245,16 @@ DISC_NS = (8, 12, 16)                   # by ry: < 10, < 24, else (an edge is a
 DISC_NRY = (10, 24)                     # segment of R3D's walk: ~1,000 cycles)
 
 
-def DISC_N(ry):
-    for n, lim in zip(DISC_NS, DISC_NRY):
+# THE FACET OPTION (REGULUS-SPEC 5.3, RRO_FACET; the packet's RRSF_FACET): a
+# backdrop kind that opts in (rrrender.FACET_KINDS, R3D's r3_fckind - a
+# nebula's blobs) is drawn with these limits instead - fewer sides, an edge a
+# segment of R3D's walk (~1,000 cycles). Not a planet's: it did not look right
+# there (the owner, 2026-12-07). Each under 128: R3D patches a byte immediate.
+DISC_NRY_FACET = (24, 48)
+
+
+def DISC_N(ry, facet=False):
+    for n, lim in zip(DISC_NS, DISC_NRY_FACET if facet else DISC_NRY):
         if ry < lim:
             return n
     return DISC_NS[-1]
@@ -528,6 +536,9 @@ def selfcheck():
     for i in range(256):
         assert SIN[i] == -SIN[(i + 128) & 255]
     assert RECIP[2] == 16384 and RECIP[256] == 128 and len(RECIP) == RECIP_MAX + 1
+    # the disc limits are byte immediates R3D compares (and the facet's patches)
+    assert all(0 < v < 128 for v in DISC_NRY + DISC_NRY_FACET)
+    assert list(DISC_NRY_FACET) == sorted(DISC_NRY_FACET)
     assert len(RANGE) == N_FIGHT + N_STRETCH + 1
     for a, b in zip(RANGE, RANGE[1:]):
         assert a >= b, "range table must be monotone non-increasing"
@@ -593,6 +604,7 @@ def emit(d):
           "RR_NMAT         equ %d" % NMAT,
           "RR_DISC_N0      equ %d" % DISC_NS[0], "RR_DISC_RY0     equ %d" % DISC_NRY[0],
           "RR_DISC_N1      equ %d" % DISC_NS[1], "RR_DISC_RY1     equ %d" % DISC_NRY[1],
+          "RR_DISC_FRY0    equ %d" % DISC_NRY_FACET[0], "RR_DISC_FRY1    equ %d" % DISC_NRY_FACET[1],
           "RR_DISC_N2      equ %d" % DISC_NS[2], "RR_DISC_Q       equ %d" % DISC_Q,
           "RR_DUST_TURN    equ %d" % DUST_TURN_MAX, "RR_DUST_CEN     equ %d" % DUST_CEN,
           "RR_DUST_SEED0   equ 0x%04X" % DUST_SEED0, ""]

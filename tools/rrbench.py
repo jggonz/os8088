@@ -53,7 +53,10 @@ h / c / v; AREA is a scenario area (12.6): 0 EMPTY, 5 sun, 6 planet,
 7 nebula, 8 station. The OPTIONS (5.3) are set through the mailbox
 (RRMB_OPT) before the fight: RROPT (or `all`'s -o) "il=1" interlaces the
 backdrop, "dust=1" asks for 12 particles; unnamed, both are off on every
-adapter ("none": a snapshot older than the options; "poke": one older than
+adapter. "neb=1" draws a nebula's blobs with fewer sides (RRO_FACET);
+unnamed it is left at the game's default, off (a snapshot older than it has
+none). `nav` and `scenes` take the env RRNAVIL, RRNAVDUST and RRNAVNEB
+instead ("none": a snapshot older than the options; "poke": one older than
 RRMB_OPT, the record written directly). SHOTS=n writes the glass of n frames beside the run
 (SHOTDIR), every seventh frame or, with SHOTWHEN=beams, frames that drew a
 player's beam, or with SHOTWHEN=cross, frames whose enemy overlaps the
@@ -258,6 +261,16 @@ class Stages:
         return self.st[-1][0] if self.st else None
 
 
+def memshot(m, machine, base):
+    """MEMSHOT=1 beside SHOTS: the card's memory as the program left it (both
+    Hercules pages, the CGA's 16KB) - a timing-free check of what was drawn,
+    where the glass depends on where the raster was when it was sampled."""
+    if not os.environ.get("MEMSHOT") or machine == "os8088_xt_vga":
+        return
+    a, n = (0xB0000, 0x10000) if machine == "os8088_5150_herc_gla" else (0xB8000, 0x4000)
+    open(base + ".vram", "wb").write(bytes(m.read(a, n)))
+
+
 def trace_frame(m, mods, stop, out):
     """Single-step from here to `stop` (seg, off), every instruction's cycles
     to its (module, routine, source line): the per-instruction profile of a
@@ -341,6 +354,8 @@ def run(machine, tag, area, nfr=240):
             else:
                 how = kv
         ol = [(K["RRO_ILACE"], ov["il"]), (K["RRO_DUST"], ov["dust"])]
+        if "neb" in ov:                 # (5.3's FACET option: named, or a tree
+            ol.append((K["RRO_FACET"], ov["neb"]))      # before it has none)
         if "noface" in ov:              # (13.5's option: named, or the game's
             ol.append((K["RRO_NOFACE"], ov["noface"]))  # default, on - a tree
         for o_, v_ in ol:                               # before it has none)
@@ -407,6 +422,7 @@ def run(machine, tag, area, nfr=240):
                 if nm == "v:present" and pend is not None and pend < f:
                     wd, ht, data = m.fbuf(0)
                     M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, pend), wd, ht, data)
+                    memshot(m, machine, "%s/%s-f%03d" % (os.environ.get("SHOTDIR", out), tag, pend))
                     pend = None
                     SG.st[-1][1] = int(m.status()["cycles"])
                 continue
@@ -604,7 +620,11 @@ def navrun(machine, tag, seed=None, script="nav"):
         m.key("Enter")
         b = p.wait(lambda b: b["bracket"] and b["ticks"] > 4, "the bracket", guest=90)
         spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
-        for o_, v_ in ((K["RRO_ILACE"], 0), (K["RRO_DUST"], 0)):
+        ol = [(K["RRO_ILACE"], int(os.environ.get("RRNAVIL", "0"))),
+              (K["RRO_DUST"], int(os.environ.get("RRNAVDUST", "0")))]
+        if "RRNAVNEB" in os.environ:            # (5.3's FACET: a tree before it
+            ol.append((K["RRO_FACET"], int(os.environ["RRNAVNEB"])))    # has none)
+        for o_, v_ in ol:
             assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)
         m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
@@ -715,6 +735,7 @@ def navrun(machine, tag, seed=None, script="nav"):
                         wd, ht, data = m.fbuf(0)
                         M.write_png_rgb("%s/%s-f%03d.png" % (os.environ.get("SHOTDIR", out), tag, f - 1),
                                         wd, ht, data)
+                        memshot(m, machine, "%s/%s-f%03d" % (os.environ.get("SHOTDIR", out), tag, f - 1))
                 if cur is None:
                     cur = {"t_in": None}
                 if f >= len(plan):
