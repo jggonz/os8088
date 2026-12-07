@@ -9869,3 +9869,42 @@ then turned round through `>NOMAR`'s ring: the lane home, arriving at
 `>VATIS` behind. On the first adapter, every gate of VATIS out and back:
 `>ARDEKOS` to ARDEKOS and back, `>RIDUS` to RIDUS and back - VATIS's
 three gates to its three distinct neighbours. Red: the `nop` above.
+
+#### 18.25.3 No taunt at a system's door
+
+*"Upon entering a system, a Taunt is shown before anything else."* **The
+cause** (seen on MartyPC at NEW RUN: the pilot's `HERE WE GO.` on CGA,
+`CUT ENGINES, GRUB.` on VGA, a tick after the mode set): FLT's
+`fl_setup` counts EVERY flight it sets up in `RRST_FIGHTS` (12.6's "fights
+begun since INIT") - a run's SYSTEM flight too, which has no enemy - and
+VID's comms (13.5) speak a fight's START (code 0) whenever `RRST_FIGHTS`
+moves. `vid_cinit` reads the counter at the cockpit's mode set; FLT's
+`RRSNF_NEW` tick sets the flight up a tick later; VID's next look sees the
+counter moved and speaks START, for 2.5 s, with nobody to say it to. Seen
+at NEW RUN's start (CGA, VGA) and at CONTINUE's (Hercules); at a lane's
+arrival and an in-system jump's the counter had moved before VID's mode
+set read it, so those entries were quiet already (and the check below
+holds them so).
+
+**The rule.** A fight's START is spoken only with an enemy THERE: VID's
+`vid_anim`, on `RRST_FIGHTS` moved, takes the new count and speaks START
+only when the INSTRUMENT block's `RRSI_FLAGS` has no `RRSIF_NOTGT` (13.1:
+FLT writes it every frame from `FSF_ENEMY`). A Skirmish's START is as
+before (`NICE SHIP. MINE NOW.` on CGA, frame 23); a SYSTEM flight's setup
+says nothing, and the message line at a system's door is the note's - NAV's
+or the station's hail - or empty. `RRST_FIGHTS` itself is unchanged
+(recordings, the save and the META count it as before): no `RR_ABI`, no
+`RR_SIMVER`, no save version.
+
+**Bytes**: `vid_anim` 179 -> **191 (+12)** in each VID (`rrvidc` 7,952 ->
+7,964, `rrvid` 10,531 -> 10,543, `rrvp` 9,811 -> 9,823), the two-instruction
+test of the scene's flags; nothing returned.
+
+**Tests.** `regulusgen.comms_quiet`: from an entry, 48 ticks of VID's
+`vid_cspk` read each tick - no portrait speaks while no enemy is there (a
+line with an interceptor there is the fight's own and passes). Called at
+NEW RUN's start, the in-system jump's arrival and every lane's arrival in
+`regulus-gal-map`, and at CONTINUE in `regulus-run-save` - each on CGA,
+Hercules and VGA. Red: with VID as it was, `regulus-gal-map` fails at NEW
+RUN's start (VGA: `CUT ENGINES, GRUB.`) and `regulus-run-save` at CONTINUE
+(Hercules: `NICE SHIP. MINE NOW.`).

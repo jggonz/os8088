@@ -1006,6 +1006,39 @@ def note(m, p):
     return bytes(m.read((seg << 4) + K["RRSI"] + K["RRSI_NOTET"], K["RRSI_NOTEN"]))
 
 
+VIDLST = {"cga": "build/rrvidc.lst", "herc": "build/rrvid.lst", "vga": "build/rrvp.lst"}
+
+
+def comms_quiet(m, p, tag, what, ticks=48):
+    """NO TAUNT AT A SYSTEM'S DOOR (REGULUS-SPEC 18.25.3): from an entry -
+    NEW RUN's start, CONTINUE's, a lane's arrival, an in-system jump's - for
+    `ticks` ticks VID speaks no COMM line (vid_cspk 0: no portrait speaks; the
+    message line is the note's - NAV's, the station's hail - or nothing)
+    while no enemy is there. A START used to be spoken a tick in, for 2.5 s,
+    at an empty system; a line with an interceptor there (none was drawn on
+    these seeds) is the fight's own and passes."""
+    import reguluscockpit as RC
+    lst = VIDLST[tag]
+    cspk, ctxt = RC.lst_var(lst, "vid_cspk"), RC.lst_imm(lst, "vid_ctxt")
+    said = None
+    for _ in range(ticks):
+        def rd(mm):
+            v = p.block()["slots"]["V"][0] << 4
+            return mm.read(v + cspk, 1)[0], bytes(mm.read(v + ctxt, 20)).split(b"\0")[0]
+        sp, tx = M.heap_read(m, rd, "VID's comm")
+        if sp:
+            st, nv, d, raw = NK.whole(m, p)
+            if st.flags & S.SF_ENEMY:
+                print("regulusgen: %s: %s: an enemy there, its line %r" % (tag, what, tx),
+                      flush=True)
+                return True
+            said = tx.decode("latin-1")
+            break
+        p.wait_ticks(1)
+    return check(said is None, "%s: %s: VID spoke the COMM line %r with no enemy there "
+                 "(want none at a system's door: the note is NAV's - a hail - or nothing, "
+                 "REGULUS-SPEC 18.25.3)" % (tag, what, said))
+
 
 GM_ARROWS = (("ArrowRight", "right"), ("ArrowRight", "right"), ("ArrowRight", "right"),
              ("ArrowUp", "up"), ("ArrowDown", "down"), ("ArrowLeft", "left"), ("Tab", "tab"),
@@ -1104,6 +1137,7 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
                                      nv.llen, evs, scr_link(m, p), want, ln, ln, want))
     RF.shot(m, tag, "g-%s-lane" % what)
     p.wait(lambda d: d["mode"] == SYSM, "the arrival", 40.0)
+    comms_quiet(m, p, tag, "%s: the lane's arrival" % what)
     M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
             guest=20.0)
     st, nv, d, raw = NK.whole(m, p)
@@ -1152,6 +1186,7 @@ def map_one(tag, machine, full=False):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
+        comms_quiet(m, p, tag, "NEW RUN's start")
         # THE MAP, for planning: G, the arrows (gmap_step over every node), M,
         # G, Esc - and nothing on it starts a jump (18.25)
         md, gal, sel = gmap_key(m, p, c, "KeyG", "G: the galaxy map", MAP)
@@ -1187,6 +1222,7 @@ def map_one(tag, machine, full=False):
         gi = next(i for i, q in enumerate(sy["pois"]) if q["kind"] == N.K_GATE
                   and G.gate_node(g, at, q["name"]) == vat)
         map_jump(m, p, tag, sy, gi)
+        comms_quiet(m, p, tag, "the in-system jump's arrival")
 
         def slow(mm):
             def rd(m2):
@@ -1781,6 +1817,7 @@ def save_one(tag, machine, fence=False):
                   "%s: CONTINUE: the ship %r (want %r, a FIGHTER's stats - rrgal.ship_apply - "
                   "though SETUP's YOU row is a gunship)" % (tag, ship_now(m, p), SHIP_WANT))
         RF.shot(m, tag, "s3-continued")
+        comms_quiet(m, p, tag, "CONTINUE")
         # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
         # crossed until the arrival, 18.22), the title; C back to that node
         b0 = run_block(m, p)

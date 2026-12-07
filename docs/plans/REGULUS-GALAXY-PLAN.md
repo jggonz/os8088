@@ -237,6 +237,15 @@ it is verified. None is ticked: nothing is built.
   CGA, Hercules and VGA (`regulus-gal-map`): through a ring, straight on,
   turned round home - and on the first adapter every gate of VATIS (three
   lanes) out and back.*
+- [x] **G-S18 No taunt at a system's door** (the owner, 2026-12-07: "Upon
+  entering a system, a Taunt is shown before anything else"). Entering a
+  system with no enemy - NEW RUN, CONTINUE, a lane's arrival, an
+  in-system jump - shows the station's hail or nothing on the comms line.
+  *SPEC 18.25.3: FLT counts a SYSTEM flight's setup as a fight begun and
+  VID spoke START on the count; VID now speaks START only with an enemy
+  there (+12 bytes a VID). Checked at all four entries on CGA, Hercules
+  and VGA (`regulus-gal-map`, `regulus-run-save`); red at NEW RUN and
+  CONTINUE with VID as it was.*
 
 ---
 

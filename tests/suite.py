@@ -4148,7 +4148,7 @@ SOAK = [
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 140.0,
+    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
         "REGULUS-SPEC 18.22 (Wave G7), by KEYS on CGA, Hercules and VGA: a "
         "fresh disk's title says NO SAVED RUN, CONTINUE greyed and C refused; "
         "NEW RUN 2A17, one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
@@ -4157,7 +4157,9 @@ SOAK = [
         "the title (the fact: the far node, JUMPS 1); "
         "REGULUS.RUN off B: (flushed) is the record; the window closed and "
         "opened again reads it back; C CONTINUEs at the lane's far end: the "
-        "block, RRST_SYS and NAV's station equal rrgal.continue_run; Esc "
+        "block, RRST_SYS and NAV's station equal rrgal.continue_run, and for "
+        "48 ticks no portrait speaks with no enemy there (18.25.3: red with "
+        "VID speaking START on a SYSTEM flight's setup); Esc "
         "inside a second lane saves the node it left and C continues there; "
         "the hull 0: RESULT KILLED, "
         "the record save_bytes(run_end), RESULT's lines result_lines', the "
@@ -4179,7 +4181,7 @@ SOAK = [
         "map's F10",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 66.0,
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 81.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
         "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
         "selection here), eight arrows and Tab each equal rrgal.gmap_step, "
@@ -4194,8 +4196,11 @@ SOAK = [
         "visited bits); straight on 80 ticks starts no lane; G's map on the "
         "new node; turned round and through, home again; on the first adapter "
         "every gate of VATIS (three lanes) out and back; SETUP's SYS 1234: G "
-        "is NO GALAXY CHART; every slot empty after. Red: nv_gring's `inc ax` "
-        "a nop fails it (no lane through the ring)",
+        "is NO GALAXY CHART; every slot empty after; NO TAUNT AT A SYSTEM'S "
+        "DOOR (18.25.3): at NEW RUN's start, the in-system jump's arrival and "
+        "every lane's, 48 ticks with no portrait speaking and no enemy there. "
+        "Red: nv_gring's `inc ax` a nop fails it (no lane through the ring); "
+        "VID speaking START on a SYSTEM flight's setup fails it at NEW RUN",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
