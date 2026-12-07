@@ -13167,6 +13167,40 @@ one double draw the design forbids today). Neither was built in this wave;
 the outline-only HOLD was not either, since dropping the fill saves
 nothing measurable.
 
+#### 19.14.2 The hull at the renderer's shape (the owner, 2026-12-07)
+
+The owner's ruling: draw-each-pixel-once is about what reaches the SCREEN,
+and the open's visible draw-in is accepted as its progress ("instead of a
+1s+ pause, we get 'stuff is rendering'"). So the grid area's rows are now
+FILLED WHOLE - the hull's intervals and black, the gutter's columns left -
+with no splitting round the cells; the frames' lines (`st_hfr` the
+horizontal, the vertical as before, on every adapter now) and the cells
+go on top after: the user watches hull, then grid, then cells. The edges
+are SORTED by their first row once (`st_edges`) and a row walks only the
+ACTIVE ones (`st_hint`: those beginning by the row join, those ended
+leave); a row's card address is STEPPED from the last (a bank on, a line
+on), not worked out. The lattice's per-row walk (`st_lat`, `st_band`,
+`st_tmpl`) is gone.
+
+Measured (MartyPC, ms, WREN / ATLAS, the tabs wave -> this):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 662 / 978 -> 620 / 945 | 1,131 / 1,521 -> 1,054 / 1,413 | 756 / 1,118 -> 710 / 1,076 |
+| Tab back to HOLD | 458 / 773 -> 417 / 738 | 761 / 1,150 -> 683 / 1,044 | 506 / 867 -> 460 / 814 |
+
+**Not the ~37 ms a WREN hull the renderer's price predicted.** A sampled
+profile of the WREN's open on CGA puts the hull rows at about 8,500 cycles
+a row (from ~12,000): the run put about 3,500 (`st_pu2` and `st_pum`:
+three runs a row, each with its end words read and masked), the row's
+bookkeeping about 2,900 (`st_hrow`: its intervals sorted and merged, the
+row's value, the band walked) and the active-edge walk about 2,700
+(`st_hint` still clears and scans every polygon's interval a row). What is
+left is per-ROW and per-RUN overhead in STN's general run writer, not the
+fill: R3D's cores are one loop over a span list made for them. The text
+is now the open's largest part (`st_r2`, `st_blit`, `st_run1`: about 290 ms
+of the WREN's 620 on CGA).
+
 ### 19.15 Currency and names
 
 **CROWNS** are the currency OUTSIDE a run (the owner: "Crowns is perfect,
