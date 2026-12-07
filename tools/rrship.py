@@ -860,7 +860,16 @@ STN_WHY = {M_BUY: 'NO MARKET HERE YET',  # a plain fact (grey a fact, never
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
 INV_FOOT = 'E:EJECT TAB I:CLOSE'
 SELL_FOOT = 'ENTER:SELL ESC:MENU'
+TAB_FOOT = 'TAB I:CLOSE'                # SHIP and PARTS: nothing to eject
 FOOT_W = 20
+
+
+def foot(station=False, focus=False, tab=0):
+    """The cockpit's foot strip while STN is up: its key line, centred in
+    FOOT_W cells - E:EJECT on the inventory's HOLD tab only."""
+    t = (SELL_FOOT if focus else STN_FOOT) if station else (TAB_FOOT if tab else INV_FOOT)
+    a = (FOOT_W - len(t)) // 2
+    return (' ' * a + t).ljust(FOOT_W)
 
 
 def armour_pct(armour):
@@ -913,11 +922,14 @@ def run_view(run):
                 kills=struct.unpack_from('<H', run, run3_at('run_kills'))[0])
 
 
-def inv_panel(v, form='lo', totals=True):
+def inv_panel(v, form='lo'):
     """THE SHIP STATUS PANEL (H-S18), the left quarter in flight: a line a
-    text row, PANEL_LINES of them (the rest blank). ARMOUR and the routing
-    are the LIVE stat block's (v['armour'], v['route']: FLT's pstat and
-    proute) when the view carries them, else the ship's derivation."""
+    text row, PANEL_LINES of them (the rest blank). ARMOUR is the fitted
+    ship's (fit_view: the SHIP tab's own figure - FLT's live block lags a
+    fit until its next tick); the routing is the LIVE block's (v['route']:
+    FLT's proute) when the view carries it. The cargo and the credits are
+    the cockpit's top strip's, always shown: the panel shows what nothing
+    else does in their rows - HULL, FIX (the full repair's price) and DRV."""
     w = VIEW_TEXT[form]['panel']
     sh, k = v['ship'], v['cls']
     c = CLASSES[k]
@@ -932,20 +944,15 @@ def inv_panel(v, form='lo', totals=True):
     pwr = w - 3
     L = [_line('', c['name'], 'L', w),
          _line(c['role'], '', 'L', w),
-         _line('ARM', '%d%%' % armour_pct(v.get('armour', d['armour'])), w=w),
+         _line('ARM', '%d%%' % armour_pct(d['armour']), w=w),
          _line('PWR', 'SBW', w=w, inv=pwr + {0: 1, 1: 0, 2: 2}[v.get('route', sh['route'])]),
          _line('GUN', KIND_WORD[gun['kind']], w=w),
          _line('ALT', altw, w=w),
          _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
          _line('TRN', '%d%%' % trn, w=w, warn=trn < 100),
-         ] + ([_line('CGO', '%dT' % cargo, w=w),
-               _line('CREDITS', '', 'L', w),
-               _line('', '%d' % v['credits'], w=w)] if totals else
-              # the cockpit's top strip shows the totals (ST_TOTALS 0): the
-              # rows show what nothing else does
-              [_line('HULL', '%d' % sh['hull'], w=w),
-               _line('FIX', '%d' % repair_cost(sh['hull'], d['hull_max'], sh['hdmg']), w=w),
-               _line('DRV', '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10), w=w)]) + [
+         _line('HULL', '%d' % sh['hull'], w=w),
+         _line('FIX', '%d' % repair_cost(sh['hull'], d['hull_max'], sh['hdmg']), w=w),
+         _line('DRV', '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10), w=w),
          _line('RUN', '%04X' % v['gseed'], w=w),
          _line('JUMPS', '%d' % v['jumps'], w=w),
          _line('KILLS', '%d' % v['kills'], w=w)]       # (HOLD n/m: the title's)

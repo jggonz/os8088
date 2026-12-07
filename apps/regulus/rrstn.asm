@@ -40,12 +40,6 @@
 %include "rrsimeq.inc"          ; (FSS_*, and FS_PNAMES: the classes' names)
 
 ST_VER      equ 0x0100
-%ifndef ST_TOTALS               ; THE TOTALS on the panel (the owner,
-ST_TOTALS   equ 1               ; 2026-12-07): CGO and CREDITS shown until the
-%endif                          ; cockpit's top strip shows them always; that
-                                ; wave assembles with ST_TOTALS 0 and the three
-                                ; rows show HULL, FIX (the full repair's price)
-                                ; and DRV (the drive's escape) instead
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 
     RR_MODULE RRM_STN, RRS_M4
@@ -441,6 +435,7 @@ st_kinv:
     call st_title
     call st_right
     call st_detail
+    call st_foot
     jmp st_copyall
 .nt:
     cmp byte [st_tab], 0
@@ -1296,11 +1291,9 @@ st_compose:
     ret
 
 ; the flight's lines (rrship.inv_panel): the class, its role, ARM, PWR,
-; GUN, ALT, SPD, TRN, CGO, CREDITS and the bank, RUN, JUMPS, KILLS
+; GUN, ALT, SPD, TRN, HULL, FIX (the full repair's price), DRV (the drive's
+; escape), RUN, JUMPS, KILLS - CGO and the credits are the cockpit strip's
 st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_f4, st_f5, st_f6, st_f7
-%if ST_TOTALS
-        dw st_f8, st_f9, st_f10, st_f11, st_f12, st_f13, st_f14
-%else
         dw st_g8, st_g9, st_g10, st_f11, st_f12, st_f13, st_f14
 st_g8:                          ; HULL n (the ship's)
     mov word [st_lab], st_s_hull
@@ -1327,7 +1320,6 @@ st_g10:                         ; DRV n.nS (the drive's escape)
     ret
 st_s_fix:   db 'FIX', 0
 st_s_drv:   db 'DRV', 0
-%endif
 st_f0:
     mov word [st_val], st_nmb
     mov byte [st_lalg], 1
@@ -1339,10 +1331,9 @@ st_f1:
     ret
 st_f2:
     mov word [st_lab], st_s_arm
-    mov es, [rr_ctx + RRC_STATE] ; THE STAT BLOCK's armour (FLT's, the live
-    mov al, [es:FS_pstat + FSS_armour] ; one: H2), x 100 / 256
-    xor ah, ah
-    mov cx, 100
+    call st_fit                 ; THE FITTED SHIP's armour, x 100 / 256 - the
+    mov ax, [st_farm]           ; SHIP tab's (rrship.fit_view), never FLT's
+    mov cx, 100                 ; live block, which lags a fit until FLT's tick
     mul cx
     mov al, ah
     mov ah, dl
@@ -1435,27 +1426,7 @@ st_vpct:                        ; AX -> the value 'n%'
     mov word [di], '%'
     mov word [st_val], st_vb
     ret
-st_f8:
-    mov word [st_lab], st_s_cgo
-    call st_fit
-    mov ax, [st_cargo]
-    call st_d16
-    mov di, st_vb
-.c:
-    lodsb
-    or al, al
-    jz .t
-    mov [di], al
-    inc di
-    jmp short .c
-.t:
-    mov word [di], 'T'
-    mov word [st_val], st_vb
-    ret
-st_f9:
-    mov word [st_lab], st_s_cred
-    ret
-st_f10:
+st_f10:                         ; the bank (the station's CR line)
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:RRST_RUN3 + RRR3_CREDITS]
     mov dx, [es:RRST_RUN3 + RRR3_CREDITS + 2]
@@ -2348,7 +2319,12 @@ st_foot:
     call st_tclr
     mov si, st_s_finv
     cmp byte [st_scr], 0
+    jne .s
+    cmp byte [st_tab], 0        ; (SHIP, PARTS: nothing to eject)
     je .f
+    mov si, st_s_ftab
+    jmp short .f
+.s:
     mov si, st_s_fstn
     cmp byte [st_foc], 0
     je .f
@@ -4177,8 +4153,6 @@ st_s_bolt:  db 'BOLT', 0
 st_s_msl:   db 'MSL', 0
 st_s_spd:   db 'SPD', 0
 st_s_trn:   db 'TRN', 0
-st_s_cgo:   db 'CGO', 0
-st_s_cred:  db 'CREDITS', 0
 st_s_run:   db 'RUN', 0
 st_s_jumps: db 'JUMPS', 0
 st_s_kills: db 'KILLS', 0
@@ -4210,7 +4184,8 @@ st_s_drep:  db 'REPAIR ALL ', 0
 st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
-st_s_finv:  db 'E:EJECT TAB I:CLOSE', 0
+st_s_finv:  db 'E:EJECT '
+st_s_ftab:  db 'TAB I:CLOSE', 0
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
 st_s_fsell: db 'ENTER:SELL ESC:MENU', 0
 st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m4, st_m5, st_m6

@@ -3202,6 +3202,16 @@ ATLAS level on CGA and 5 - 8% off on the others, the picture identical to
 the pixel. The text without a canvas was bounded first - a canvas that
 cost nothing saved 35 - 83 ms - and not built.
 
+**Once the cockpit's strip showed the credits and the cargo**, the
+`ST_TOTALS` switch went and HULL, FIX and DRV took those rows for good. The
+tab concept capture then caught the panel's ARM at 10% on an ATLAS whose
+SHIP tab said 35%: the panel read FLT's live block, which the capture had
+left as the WREN's (a fit makes the same lag until FLT's next tick), while
+the tab read the fitted ship. Both now read the fitted ship, and the row
+reads both off the guest and holds them equal - it had compared each to
+rrship alone, and rrship had the same split. The foot's E:EJECT went from
+the SHIP and PARTS tabs, which have nothing to eject.
+
 ## The speed pass (2026-12-07)
 
 **The ask.** The owner: *"Do a speed optimization pass on regulus run. Use

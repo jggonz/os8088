@@ -185,6 +185,9 @@ class Stn(object):
     def detail(self):
         return self.row("st_cdet", RS.VIEW_TEXT[self.form]["detail"])[0]
 
+    def foot(self):
+        return self.row("st_cfoot", RS.FOOT_W)[0]
+
     def title(self):
         return self.row("st_ctit", RS.VIEW_TEXT[self.form]["title"])[0]
 
@@ -220,9 +223,6 @@ def line_attrs(ln):
             a = attr(R["BG"], R["VAL"])
         out.append(a)
     return bytes(out)
-
-
-TOTALS = [True]     # the panel's CGO and CREDITS rows (ST_TOTALS)
 
 
 def cmp_panel(s, want, what):
@@ -341,7 +341,7 @@ def inventory(s, c, form):
     check(sorted(s.cells) == [i for i in range(RS.CELLS) if m >> i & 1],
           "%s: the open drew cells %r, the mask's %r" % (tag, sorted(s.cells),
                                                        [i for i in range(RS.CELLS) if m >> i & 1]))
-    ok = cmp_panel(s, RS.inv_panel(v, form, TOTALS[0]), "%s: the panel" % tag)
+    ok = cmp_panel(s, RS.inv_panel(v, form), "%s: the panel" % tag)
     t, _ = RS.inv_title(v, 0, form)
     ok &= check(s.title() == t, "%s: the title %r, rrship %r" % (tag, s.title(), t))
     mask = RS.CLASSES[k]['mask']
@@ -409,7 +409,7 @@ def inventory(s, c, form):
         ok &= check(s.detail() == RS.inv_ejected(vv['hold'][i][1], it, form),
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)
-        ok &= cmp_panel(s, RS.inv_panel(vv, form, TOTALS[0]), "%s: the panel after ejecting %d" % (tag, i))
+        ok &= cmp_panel(s, RS.inv_panel(vv, form), "%s: the panel after ejecting %d" % (tag, i))
     # N takes a question back
     s.poke(K["RRST_RUN3"], r3)
     v = view(r3)
@@ -432,6 +432,25 @@ def tabs(s, c, form):
     s.open(K["RRMO_HOLD"])
     ok = True
     W = RS.VIEW_TEXT[form]["detail"]
+    # ONE ARMOUR: the panel's ARM and the SHIP tab's ARMOUR are the same
+    # figure, read off the GUEST both (the live block poked apart from the
+    # fitted ship's by setup: a panel reading FLT's block said 10% on an
+    # ATLAS whose SHIP tab said 35%)
+    arm = s.panel(2)[0].split()[-1]
+    s.setb("st_tab", 1)
+    rows = []
+    for r in range(len(RS.ship_page(v, form))):
+        s.mu.mem_write((MOD << 4) + s.E["st_t3"], struct.pack("<H", r))
+        s.near("st_pgline")
+        rows.append(s.b("st_tb", W).decode("latin-1"))
+    sarm = [t.split()[-1] for t in rows if t.startswith("ARMOUR")]
+    s.setb("st_tab", 0)
+    for tab in (1, 2, 0):           # THE FOOT's key line, tab by tab: E:EJECT
+        s.key("tab")                # on the HOLD tab only
+        ok &= check(s.foot() == RS.foot(tab=tab), "%s %s: tab %d's foot %r, rrship %r"
+                    % (form, RS.CLASS_NAMES[k], tab, s.foot(), RS.foot(tab=tab)))
+    ok &= check(sarm == [arm], "%s %s: the panel's ARM %r, the SHIP tab's ARMOUR %r"
+                % (form, RS.CLASS_NAMES[k], arm, sarm))
     for tab, ref in ((1, RS.ship_page), (2, RS.parts_page)):
         s.setb("st_tab", tab)
         want = ref(v, form)
@@ -451,7 +470,7 @@ def station(s, c, form):
     v = view(r3)
     tag = "%s %s station" % (form, RS.CLASS_NAMES[k])
     s.open(K["RRMO_STATION"])
-    ok = True
+    ok = check(s.foot() == RS.foot(station=True), "%s: the foot %r" % (tag, s.foot()))
     for sel in range(len(RS.STN_MENU)):
         s.setb("st_sel", sel)
         s.setb("st_foc", 0)
@@ -531,29 +550,10 @@ def main():
             inventory(s, c, form)
             station(s, c, form)
             n += 1
-        for c in cs[1::4]:
+        for c in cs:
             tabs(s, c, form)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused" % (len(cs), len(RS.CLASSES), REFUSED[0]))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
-    # ST_TOTALS 0: the build the cockpit's top strip wave makes (HULL, FIX
-    # and DRV where CGO and CREDITS were) - assembled here, its own listing
-    import subprocess
-    import tempfile
-    d = tempfile.mkdtemp(prefix="t_regulus_stn")
-    gen = os.path.dirname(os88build.at("build/rrgen/rrstn.inc"))
-    subprocess.check_call(["nasm", "-f", "bin", "-w+error", "-DST_TOTALS=0", "-I", "apps/",
-                           "-I", "apps/regulus/", "-I", gen + "/", "-l", os.path.join(d, "s.lst"),
-                           "-o", os.path.join(d, "s.bin"), SRC], cwd=ROOT)
-    img0 = open(os.path.join(d, "s.bin"), "rb").read()
-    lst0 = Lst(os.path.join(d, "s.lst"))
-    TOTALS[0] = False
-    for form in ("lo", "herc"):
-        s0 = Stn(img0, lst0, form)
-        for c in cs[::3]:
-            inventory(s0, c, form)
-    TOTALS[0] = True
-    import shutil
-    shutil.rmtree(d)
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])

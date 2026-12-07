@@ -12363,15 +12363,21 @@ open) and the text are each a third, the cells the rest. What would: the
 hold drawn once and KEPT (a page of its own, which a card with one page
 has not got), or a cheaper picture (the outline's edges only, no fill).
 
-**The panel's totals** (the owner, 2026-12-07: credits and the cargo load
-will be in the cockpit's top strip always): behind one assembly-time switch,
-**`ST_TOTALS`** (`rrstn.asm`, default 1: CGO, CREDITS and the bank shown).
-The cockpit wave assembles STN with `ST_TOTALS` 0 and the three rows show
-what nothing else does: `HULL` (the hull's points), `FIX` (the full repair's
-price) and `DRV` (the drive's escape, seconds) - `rrship.inv_panel(totals=)`,
-both builds held by `t_regulus_stn`. ARMOUR is the live block's (a fixed
-stat: it does not degrade) and the routing one of three fixed states, as
-the cockpit's own gauge and field show them.
+**The panel's rows** (the owner, 2026-12-07: credits and the cargo load are
+in the cockpit's top strip always, since the cockpit wave): the panel does
+not repeat them. Where CGO, CREDITS and the bank were, three rows show what
+nothing else does: `HULL` (the hull's points), `FIX` (the full repair's
+price) and `DRV` (the drive's escape, seconds) - `rrship.inv_panel`. (An
+assembly-time switch kept the totals until the strip existed; it is gone.)
+**ARM is the fitted ship's armour** (`rrship.fit_view`, STN's `st_fit`), the
+SHIP tab's ARMOUR figure exactly: FLT's live block lags a fit until its next
+tick, and a panel that read it said ARM 10% on an ATLAS whose SHIP tab said
+35% - `t_regulus_stn` now reads both off the guest, with the live block
+poked apart from the fitted ship, and holds them equal. The routing is the
+live block's (one of three fixed states, as the cockpit's own field shows
+it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
+on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
+there), the station's own two lines in the station.
 
 ### 19.15 Currency and names
 
