@@ -1,20 +1,21 @@
 # REGULUS RUN - ships, the hold, credits and the save slots (Phase 4a)
 
-**Status (2026-12-07): PROPOSED. Nothing in this plan is built.** It is
-written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e` on
-`claude/space-combat-sim-plan-ghcnlx`. The whole-game plan is
-[REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The
-contract is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`. Where
-this plan and the SPEC differ, the SPEC is right. The model for how a phase
-plan is written is [REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md).
+**Status (2026-12-07): REVISED with the owner's answers of 2026-12-07 (section
+8). Wave H0 (contracts and host references) is being built; nothing on the
+guest is.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
+H0 moves the reference to `RR_SIMVER` 22 (section 6). The whole-game plan is
+[REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The contract
+is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`; **this phase's
+contract is SPEC 19**, written in H0. Where this plan and the SPEC differ, the
+SPEC is right. The model for how a phase plan is written is
+[REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md).
 
 This phase moves a step back from the overall plan's Phase 4 (Stations: trade,
 outfitting, the economy). It builds what a station, salvage and trade will
 need to make sense: **ships that differ, a hold, credits, and a front end of
-save slots and a new-run flow**. It also builds the menus around them, stubbed
-where their content belongs to a later phase. Phase 4 proper (the economy,
-the market, outfitting purchases) becomes Phase 4b and starts from what this
-leaves in place.
+save slots and a new-run flow**, and the menus around them, stubbed where
+their content belongs to a later phase. Phase 4 proper (the market, prices,
+part purchases, factions) becomes Phase 4b and starts from what this leaves.
 
 **The owner's direction (2026-12-07), which orders everything below:**
 
@@ -61,260 +62,231 @@ leaves in place.
 > Different playstyle for each, not necessarily better than others but
 > different.
 
-(The six ships' paragraphs are quoted in section 3.1, each beside its numbers.)
+**The owner's answers (2026-12-07)** are section 8, in their words, each
+beside what it moved. The ones that reshape the plan: the class names (WREN,
+KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS); the out-of-run currency is
+**CROWNS**; the inventory, station and parts screens draw **inside the
+cockpit's viewscreen**; a hold cell holds one item TYPE and a **count**;
+ejecting leaves a **pod**, and pods are picked up INTO the hold; debris
+salvages into SCRAP (later); a **hull breach** loses a hold section; hull
+**repair costs credits**; a **parts** model; enemies get their own, larger
+table scaled by the galaxy's danger tier; the text store must **grow**.
 
 **The standing decisions this plan obeys** (REGULUS-PLAN 16.1):
 
 - a normal station is probably a menu in the viewscreen;
-- one big item per area;
+- one big item per area (a pod is a small THING, not the area's item);
 - 16 debris pieces, with room for a future cargo canister;
 - the keyboard layout will be reworked later;
-- death UPDATES the save and pays the meta currency;
+- death UPDATES the save and pays the meta currency (CROWNS);
 - F9 is the recording's save and F10 save-now;
 - "take what memory it needs, grow automatically, warn early about 64KB";
 - nothing is shipped until the game merges (bump formats, regenerate, no legacy readers);
-- the simulation is deterministic and the host references are normative (`rrsim.py`, `rrgal.py` and, new here, `rrship.py` first; the guest equal to them);
+- the simulation is deterministic and the host references are normative (`rrsim.py`, `rrnav.py`, `rrgal.py` and, new here, `rrship.py` first; the guest equal to them);
 - **the loadout never reaches the simulation directly**: a derivation makes the stat block, and combat reads only that.
 
 Every figure is labelled. **Measured** is quoted from the SPEC (MartyPC's
-4.77 MHz 8088). **Predicted** is arithmetic from measured unit costs and has
-never been run. **Proposed** is a number this plan chooses, for the owner to
-accept or change. A **budget** is a limit we gate. Every stat, size, cost,
-price and constant below that is not marked measured is proposed. The working
-names WREN, KITE, HALBERD, MASTIFF, DROVER and CARAVEL, and LEGACY for merit,
-are proposals pending the owner (section 7).
+4.77 MHz 8088). **Predicted** is arithmetic from measured unit costs.
+**Proposed** is a number this plan chooses, for the owner to accept or
+change: every stat, size, cost, price and constant below that is not marked
+measured is proposed **for balance**, and `rrship.py` holds each in one place.
 
 ---
 
 ## 1. Scope
 
-### 1.1 What this phase delivers, in one paragraph
+### 1.1 What this phase delivers
 
-**The save is per-pilot, the ships differ, and a run starts docked.**
-
-- **The front screen** shows the selected save SLOT (1-9) off to the side. Each slot is one pilot: its own META and its own run.
-- **Slots** are changed with 1-9, created on first use, and deleted with D and a confirmation.
-- **Two choices** sit on the front screen: RUN (CONTINUE or NEW RUN) and QUICK SKIRMISH.
-- **NEW RUN is a sequence of pages:** the meta store (a stub), ship select, background (a stub with one background), perks (a stub), and the galaxy seed (typed only in debug mode).
+- **The front screen** shows the selected save SLOT (1-9) off to the side. Each slot is one pilot: its own META (CROWNS, unlocks) and its own run.
+- **Slots** are changed with 1-9, created at their first NEW RUN, and deleted with D and a confirmation.
+- **Two choices** sit on the front screen, chosen with the arrows and Enter as on the options screen: RUN (CONTINUE and ABANDON RUN on a live slot, NEW RUN otherwise) and QUICK SKIRMISH.
+- **NEW RUN is a sequence of pages:** the meta store (a stub), ship select, background (one background), perks (a stub), and the galaxy seed (typed only in debug mode).
 - **The first run of a slot** opens tutorial pages in the viewscreen, and H reopens them.
-- **Every new run** opens the backstory conversation at the home station. You start DOCKED with starter credits in the run's bank, and you LAUNCH from the dock, which is the owed launch.
-- **Six ship classes** each fly differently, from a stat block extended by ARMOUR, the POWER PLANT with three-way ROUTING (P, shown on the HUD, recorded), the JUMP DRIVE's charge, and MASS, which the cargo slows.
-- **The HOLD** is a grid of cells over the ship's outline. I opens the INVENTORY screen: the grid in the right three quarters, ship stats, state and credits in the left quarter. You select cells and EJECT cargo there.
-- **The same screen's station form** (a menu in the left quarter) is the new station screen, with stubbed entries.
+- **Every new run** opens the backstory conversation at the home station. You start DOCKED with starter credits, and you LAUNCH from the dock (the owed launch).
+- **Six ship classes** fly differently, from a stat block extended by ARMOUR (hull only, after shields), the POWER PLANT with three-way ROUTING (P), the JUMP DRIVE's charge, and MASS, which the cargo slows (top speed and turn).
+- **The HOLD** is a lattice of cells over the ship's outline; a cell holds one item type and a count. I opens the INVENTORY **inside the viewscreen**: the grid in the right three quarters, the **ship status panel** in the left quarter. You select cells and EJECT them, which leaves a **pod** you can fly into to take it back.
+- **A hull breach** (the hull falling past a threshold) loses one hold section until it is repaired.
+- **The station screen** is the same view with a menu in the left quarter: HOLD, REPAIR (credits), PARTS (stub), MARKET and MISSIONS (stubs), LAUNCH.
+- **The contracts for what comes next** are pinned now so they move no format: parts, the enemy table scaled by tier, the text store by topic, the pod's scan, mission cargo.
 
 ### 1.2 What is NOT in this phase, and what each gets now
 
 | not built | what this phase leaves so the later phase moves no format |
 |---|---|
-| the META STORE's contents (unlocks for sale, upgrades) | a STUB page first in NEW RUN; META's `unlocked` class mask, `store` 16 bytes and `perks_owned` reserved per slot (4.5); unlock costs written in `rrship.py` as constants, unused |
-| PERKS and perk slots | a STUB page in NEW RUN (`PERK SLOTS 0`); META `perk_slots`, `perks_owned`; RUN `run_perks` (4 ids, 0) |
-| backgrounds beyond one | the background page with ONE background (stub text); RUN `run_bg`, META `bg_unlocked` |
-| missions | the station menu's MISSIONS line, a stub; RUN `run_hooks` (32 bytes) kept; item flag `ITF_MISSION` defined |
-| trade, prices, the economy, the market | the station menu's MARKET line, a stub; the item table's `value` field (a base price nothing reads); credits exist and nothing spends them |
-| outfitting purchases, modules, slot layouts | the station menu's OUTFIT line, a stub; the ship record's 20 reserved bytes (Phase 4b's module ids); the derivation takes a class and a hold mass and is where modules will enter |
-| SALVAGE, loot records' contents, towing | unchanged hooks (SPEC 12.10.4); `run_loot` kept; the hold's put rule (`hold_put`) is defined for them; the ejected POD as an area thing is H-S24, built only if the owner says yes (Q7) |
-| the six classes as ENEMIES | the enemy presets stay today's three (3.5) |
-| the memorial screen (G-S12) | untouched; RESULT's award line is renamed when merit is |
-| the keyboard rework | new keys are chosen from the free ones and listed in 4.7 so the rework sees them |
+| the META STORE's contents | a STUB page first in NEW RUN; META's `unlocked` class mask, `store` 16 bytes and `perks_owned` per slot (SPEC 19.6); unlock costs in `rrship.py` as constants |
+| PERKS and perk slots | a STUB page (`PERK SLOTS 0`); META `perk_slots`, `perks_owned`; RUN `run_perks` (4 ids, 0) |
+| backgrounds beyond one | the background page with ONE background; RUN `run_bg`, META `bg_unlocked` |
+| missions | the station menu's MISSIONS line, a stub; RUN `run_hooks` (32 bytes) kept; `ITF_MISSION` items, eject cancels (SPEC 19.4) |
+| trade, prices, the market | the menu's MARKET line, a stub; the item table's `value`; credits exist, only REPAIR spends them |
+| part purchases and the PARTS screen | the menu's PARTS line, a stub; the parts model (SPEC 19.3: six part slots per ship, a part is an item that can sit in the hold, the derivation reads the fitted parts) and a starter parts table in `rrship.py` |
+| SALVAGE (debris to SCRAP) | SCRAP in the item table; the debris field's `TF_SALV`/`TF_CARGO` rolls (SPEC 12.10) unchanged; `hold_put` is the one way anything enters the hold; MAGPIE named as the class that will salvage more |
+| enemy classes beyond today's three | the ENEMY table and its tier scaling (SPEC 19.9), with today's three as its first rows at tier 0 equal to today |
+| LANTERN and MAGPIE | named future classes (3.6), slots 6 and 7 of the class table reserved |
+| the memorial screen (G-S12) | untouched; RESULT's award line becomes `CROWNS +n` |
+| the keyboard rework | new keys are chosen from the free ones and listed in SPEC 19.12 |
 
 ---
 
 ## 2. The stories
 
-Every story is a user-visible outcome with how it is verified. *Verify*
-names the host check first and then the guest row. Rows marked **(new)** are
-for the trailing test agent (6.2), and **(exists)** rows change their
-expectations. Nothing here is ticked.
+Every story is a user-visible outcome with how it is verified. *Verify* names
+the host check first and then the guest row. Rows marked **(new)** are for
+the trailing test agent (6.2); **(exists)** rows change their expectations.
+Nothing here is ticked.
 
 ### 2.1 Slots and the front screen
 
 - [ ] **H-S1 The front screen shows the selected slot.** Beside the title,
   a SLOT box says `SLOT 3` and the pilot's state: `EMPTY`, `NEW PILOT`,
-  `RUN AT NOMAR  JUMPS 3`, `LAST RUN: KILLED`, `LAST RUN: REGULUS` or
-  `SLOT DAMAGED`. Under it are `LEGACY 140` (the renamed merit) and
+  `RUN AT NOMAR  JUMPS 3`, `LAST RUN: KILLED`, `LAST RUN: ABANDONED`,
+  `LAST RUN: REGULUS` or `SLOT DAMAGED`. Under it `CROWNS 140` and
   `SHIPS 2/6`. **1-9** select a slot and redraw only the box and the RUN
   line. The choice is remembered in `REGULUS.CFG` (`RRO_SLOT`). *Verify:*
-  `rrship.py slots FILE` prints the same box lines as the guest (`t_regulus_ship`
-  (new)); one boot per adapter by keys (`regulus-slots` (new)).
-- [ ] **H-S2 An empty slot becomes a pilot.** An empty slot shows `EMPTY`
-  (`NEW PILOT` once created). It is CREATED - its record written with an
-  empty META and state `FRESH` - when NEW RUN commits in it (the seed
-  page's Enter, H-S10). Browsing slots never writes the disk. The file
-  `REGULUS.SAV` is created the first time any slot is (Q8 asks the owner
-  whether to create on selection instead). *Verify:* `regulus-slots`: an
-  empty volume, slot 4, NEW RUN, Esc to the title; the file equals
-  `rrship.save_bytes`, slot 4 LIVE and the other eight zero.
-- [ ] **H-S3 Delete a slot with D and a confirmation.** D on the front
-  screen with a non-empty slot shows `DELETE SLOT 3?  Y DELETES  ANY OTHER
-  KEY KEEPS`, a modal line. Y zeroes that slot's sector on disk, and its
-  META goes with it. D on an empty slot says `SLOT 3 IS EMPTY`. *Verify:*
-  `rrship.delete_slot` on the host; `regulus-slots`: delete slot 4, the
-  file's sector 3 zero, the others untouched, and the box `EMPTY`.
-- [ ] **H-S4 Two choices: RUN and QUICK SKIRMISH.** Under the title are two
-  lines, chosen with Up/Down and taken with Enter: `CONTINUE RUN` (a live
-  run) or `NEW RUN` (none), and `QUICK SKIRMISH`. On a live slot, Left/Right
-  on the first line flips CONTINUE and NEW RUN. NEW RUN over a live run asks
-  `ABANDON THE RUN AT NOMAR?  Y/N` (an abandoned run ends `ABANDONED` and
-  pays the award as a death: Q10). O is the options page and Esc quits, as
-  today. QUICK SKIRMISH is today's SETUP (H-S12 gives it six classes). The
-  title's C and N hotkeys are retired (4.7). *Verify:* `regulus-slots` by
-  keys; `regulus-run-new` (exists) re-pathed through the menu.
-- [ ] **H-S5 A slot's run saves into that slot.** F10, Esc out of a run,
-  death and REGULUS write the SELECTED slot only: one sector in place (K7,
-  5.6) or the whole file on its first write. CONTINUE takes that slot's run.
-  A damaged slot is refused alone; the eight others still load. *Verify:*
-  `regulus-save-exact` (exists) widened: the per-slot fence against
-  `rrship.load_slot` over every single-bit flip of three records in each of
-  three positions; `regulus-run-save` (exists) in slot 7 with slot 2 holding
-  another live run, both continued in turn.
+  `rrship.py slots FILE` prints the box lines (`t_regulus_ship`); one boot
+  per adapter by keys (`regulus-slots` (new)).
+- [ ] **H-S2 An empty slot becomes a pilot at its first NEW RUN** (agreed).
+  Browsing slots never writes the disk. `REGULUS.SAV` is created the first
+  time any slot is. *Verify:* `regulus-slots`: an empty volume, slot 4, NEW
+  RUN through to the seed's Enter; the file equals `rrship.save_bytes`,
+  slot 4 LIVE and the other eight zero.
+- [ ] **H-S3 Delete a slot with D and a confirmation.** `DELETE SLOT 3?  Y
+  DELETES  ANY OTHER KEY KEEPS`. Y zeroes that slot's record; its META and
+  its unlocks go with it (a slot is a save and a save has its own
+  progression). D on an empty slot says `SLOT 3 IS EMPTY`. *Verify:*
+  `rrship.delete_slot`; `regulus-slots`.
+- [ ] **H-S4 Two choices, by the arrows and Enter as on the options
+  screen.** The first line depends on the slot: a LIVE run offers
+  `CONTINUE` and `ABANDON RUN` (Left/Right flip them); no live run offers
+  `NEW RUN`. The second line is `QUICK SKIRMISH`. ABANDON RUN asks
+  `ABANDON THE RUN AT NOMAR?  Y/N`; Y ends the run `ABANDONED`, pays its
+  award as a death, and the line becomes NEW RUN. There is no NEW RUN over
+  a live run. O is the options page and Esc quits, as today. The title's C
+  and N hotkeys are retired. *Verify:* `regulus-slots`; `regulus-run-new`
+  (exists) re-pathed.
+- [ ] **H-S5 A slot's run saves into that slot, in place.** F10, Esc out of
+  a run, death and REGULUS write the SELECTED slot only, through
+  `OSAPI_FILE_WRITE_AT` (SPEC 19.7.3). A damaged slot is refused alone.
+  *Verify:* `regulus-save-exact` (exists) widened to the per-slot fence;
+  `regulus-run-save` (exists) with two live slots continued in turn.
 
 ### 2.2 The new-run flow (SHL's pages, Esc steps back one page)
 
-- [ ] **H-S6 The meta store page (stub).** The first page: the store's
-  name (pending the merit rename), the slot's points (`LEGACY 140`) and
-  `NOTHING FOR SALE YET`. Enter goes on. *Verify:* by keys in
-  `regulus-newrun` (new).
-- [ ] **H-S7 Ship select.** All six classes are listed in a fixed order.
-  The selected one turns in the view, with its stat bars and the owner's
-  one-line intent (3.1). A LOCKED class is shown greyed (the CONTINUE
-  checkerboard, SPEC 18.22) with `LOCKED` and its proposed cost; Enter on it
-  says `LOCKED - THE STORE UNLOCKS IT`. Only WREN is unlocked in a new slot.
-  In debug mode (H-S11) a locked class can be taken and is marked `DEBUG`.
-  *Verify:* `regulus-newrun`: the six pages' bars equal `rrship.bars(class)`,
-  Enter on a locked class refused, and the debug flag takes it.
+- [ ] **H-S6 The meta store page (stub).** `THE CROWN EXCHANGE` (placeholder
+  name, text topic), `CROWNS 140` and `NOTHING FOR SALE YET`.
+- [ ] **H-S7 Ship select.** The six classes in CLASS order; the selected
+  one turns in the view with its stat bars and the owner's one-line intent.
+  A LOCKED class is greyed (the CONTINUE checkerboard, SPEC 18.22) with
+  `LOCKED  400 CROWNS`; Enter on it says `LOCKED - THE STORE UNLOCKS IT`.
+  Only WREN is unlocked in a new slot. In debug mode a locked class can be
+  taken and the run is marked `RUNF_DEBUG`. *Verify:* `regulus-newrun`
+  (new): bars equal `rrship.bars(class)`.
 - [ ] **H-S8 Background (stub).** One background, its name and three lines
-  of text from the TEXT part (placeholder words, 4.11). Enter goes on.
-  *Verify:* `regulus-newrun`.
-- [ ] **H-S9 Perks (stub).** `PERK SLOTS 0` and `THE STORE SELLS PERKS
-  AND PERK SLOTS`. Enter goes on. *Verify:* `regulus-newrun`.
-- [ ] **H-S10 The galaxy seed, shown.** `GALAXY 2A17` and `ENTER LAUNCHES`.
-  The seed is rolled off the tick counter when the page is first entered
-  (cosmetic: it is chosen BEFORE the run and recorded in it). Outside debug
-  mode it cannot be edited. Enter: `GENERATING...`, the slot is saved
-  (H-S2), and the run begins (H-S21 to H-S23). *Verify:* `regulus-newrun`:
-  the slot's RUN part equals `rrship.new_run(class, bg, gseed)` byte for byte.
-- [ ] **H-S11 Debug mode.** Proposed: debug mode is ON for the session once
-  the debugger has been opened (Shift+F10), or while `REGULUS.CFG` carries
-  `RRO_DEBUG` (set by `rrprobe`'s `RRMB_OPT`, so a row needs no keys). The
-  title shows `DEBUG` in a corner. It allows four things: the seed page
-  takes 0-9, A-F and R exactly as today's NEW RUN page does (SPEC 18.17);
-  locked classes are selectable; QUICK SKIRMISH's area row offers KESTREL
-  and `SYS <seed>` (outside debug mode, backdrop areas only, Q12); and H
-  shows the tutorial pages even in contact. *Verify:* `regulus-newrun` with
-  the option set by mailbox; `regulus-gen-setup` (exists) sets it first.
+  from the STORY text topic (placeholder words).
+- [ ] **H-S9 Perks (stub).** `PERK SLOTS 0` and `THE STORE SELLS PERKS AND
+  PERK SLOTS`.
+- [ ] **H-S10 The galaxy seed, shown.** `GALAXY 2A17` and `ENTER
+  LAUNCHES`; rolled off the tick counter when the page is first entered;
+  editable only in debug mode. Enter: `GENERATING...`, the slot is saved
+  (FRESH becomes LIVE), and the run begins. *Verify:* the slot's RUN part
+  equals `rrship.new_run(class, bg, gseed)` byte for byte.
+- [ ] **H-S11 Debug mode** (agreed as recommended). ON for the session once
+  Shift+F10 has opened the debugger, or while `REGULUS.CFG` carries
+  `RRO_DEBUG`. The title shows `DEBUG` in a corner. It allows: the seed
+  page's typing (SPEC 18.17's rule), locked classes, SETUP's KESTREL and
+  `SYS <seed>` areas, H anywhere.
 
 ### 2.3 The six ships
 
-- [ ] **H-S12 Six classes fly differently.** Section 3's table is in
-  `rrship.py`, emitted into `rrsim.inc`. Quick Skirmish's YOU row cycles all
-  six (Q11: locked ones too) against today's three enemies. *Verify:*
-  `rrsim --selfcheck` and `rrship --selfcheck` (`t_regulus_sim`,
-  `t_regulus_ship`); the bot fights of `regulusexact`/`regulusflight`
-  (exists) run per class; one boot per adapter flying each class.
-- [ ] **H-S13 Armour.** Hull damage, after the shields have taken what
-  they can, is reduced by the class's armour: `rem -= (rem x armour) >> 8`,
-  never below 1 (3.3.1). The inventory's left column shows it as a
-  percentage. *Verify:* `rrsim` lockstep with FLT (`regulusexact`) over
-  hits on every class; a host unit row on `damage()`.
-- [ ] **H-S14 Power plant and routing.** The plant's output feeds both
-  shield recharge and weapon energy. **P** cycles the routing SHIELDS ->
-  BALANCED -> WEAPONS. The NOTE says `POWER TO SHIELDS`, `POWER
-  BALANCED` or `POWER TO WEAPONS`, and a three-cell HUD field shows `SHD`,
-  `BAL` or `WPN` for good. The change is RECORDED (`EVT_ROUTE`) and a
-  recording replays it. The routing survives a save (ship record).
-  *Verify:* `rrsim` (the rule, 3.3.2) against FLT in lockstep with routing
-  changes mid-fight; F9 after three P presses replayed by `rrsim play`
-  (`regulus-route` (new)); the field seen on CGA, Hercules and VGA.
+- [ ] **H-S12 Six classes fly differently.** Section 3's table is
+  `rrship.CLASSES`, derived into STAT blocks and emitted into `rrship.inc`.
+  Quick Skirmish's YOU row cycles all six, locked ones too ("lets them try
+  it out first"), against the enemy table. *Verify:* `rrship --selfcheck`,
+  `rrsim --selfcheck`; `regulusexact`/`regulusflight` per class.
+- [ ] **H-S13 Armour.** Hull damage, after the shields have taken what they
+  can, is reduced: `rem -= (rem x armour) >> 8`, at least 1. The ship
+  status panel shows it as a percentage. *Verify:* `rrsim` lockstep with
+  FLT over hits on every class.
+- [ ] **H-S14 Power plant and routing.** The plant feeds shield recharge
+  and weapon energy; **P** cycles BALANCED -> SHIELDS -> WEAPONS. The NOTE
+  says `POWER TO SHIELDS` etc., and a three-cell HUD field shows `BAL`,
+  `SHD` or `WPN`. RECORDED (`EVT_ROUTE`), saved in the ship record.
+  *Verify:* `regulus-route` (new): F9 after three P presses replayed.
 - [ ] **H-S15 The jump drive by class.** The spool, the escape spool and
-  the drop-out recharge scale with the class's `drive` (3.3.3): the KITE
-  escapes an interception in 1.5 s, the MASTIFF and CARAVEL in 4.0 s.
-  *Verify:* `rrnav --selfcheck` with the per-class rule; `regulus-nav-*`
-  (exists) unchanged for HALBERD, whose drive is today's 109.
-- [ ] **H-S16 Cargo slows the ship.** A full hold lowers the top speed,
-  reverse, acceleration and turn through the derivation (3.3.4). The
-  inventory shows `SPEED 1350/1800` (loaded/empty). *Verify:*
+  the drop-out recharge follow the class's `drive`: the KITE escapes in
+  1.5 s, the MASTIFF and ATLAS in 4.0 s. *Verify:* `rrnav --selfcheck`;
+  `regulus-nav-*` unchanged for CORSAIR, whose drive is today's 109.
+- [ ] **H-S16 Cargo slows the ship** - top speed and turn rate (the
+  owner). The derivation scales `speed_max`, `rev_max` and `turn_rate` by
+  the load factor; the status panel shows `SPD 78%  TRN 78%`. *Verify:*
   `rrship.derive` against the guest's include under unicorn
-  (`regulus-hold-exact` (new)); a flight with a full CARAVEL hold measured
-  slower in `regulus-hold`.
+  (`regulus-hold-exact` (new)).
 
-### 2.4 The hold, credits and the inventory screen
+### 2.4 The hold, credits, the inventory and the station
 
-- [ ] **H-S17 Credits: the run's bank.** `run_credits` is 32 bits. A new
-  run starts with its background's starter credits (proposed 500). They
-  show in the inventory's left column (`CR 500`) and on the station screen.
-  Nothing spends them yet. They are saved with the run and lost with it
-  (Q14 asks about carrying some into META). *Verify:* `rrship.new_run`
-  bytes; `regulus-newrun`.
-- [ ] **H-S18 The INVENTORY screen (I).** In a run, in `SYSTEM` out of
-  contact, **I** opens it (mode `HOLD`, no tick, 4.8). The RIGHT THREE
-  QUARTERS show the ship's outline with the hold's 8 x 4 lattice over it.
-  The class's usable cells are drawn as boxes, and each filled cell shows
-  its item's glyph. The LEFT QUARTER shows the ship's stats and state
-  (4.9) and the credits. Arrows move the cursor over usable cells, and the
-  cell under it is named in the left quarter (name, mass, base value).
-  Enter MARKS or unmarks the cell. **I** or **Esc** go back (the cockpit
-  is redrawn as MAP's leaving does). F10 saves on the way out (the
-  `RRSL_SAVE` rule of SPEC 18.22). In contact, or outside a run, I says
-  `NOT IN CONTACT` / `NO HOLD` (Q6). *Verify:* `regulus-hold` (new):
-  open, move, mark, close on three adapters; the screen's cells equal
-  `rrship.hold_view` under unicorn (`regulus-hold-exact`); the opening and
-  a cursor move measured (5.4).
-- [ ] **H-S19 Eject.** **E** in the inventory ejects the marked cells, or
-  the cursor's cell if none is marked, after `EJECT 3 CELLS?  Y/N`. A cell
-  with `ITF_MISSION` asks a second time. The cells empty, the hold mass
-  falls, and the derived stat block is applied to the flight by
-  `EVT_PSTAT`, so the ship is faster on the next tick and a recording
-  replays it. In this phase the cargo is GONE (Q7; H-S24 is the
-  alternative). *Verify:* `rrsim play` of F9 after an eject (`regulus-hold`);
-  the block's `pstat` equals `rrship.derive(class, mass)`.
-- [ ] **H-S20 The station form.** Docked at a STATION, the same screen has
-  a MENU in the left quarter: `HOLD`, `MARKET`, `OUTFIT`, `MISSIONS`,
-  `PILOT`, `LAUNCH`. Up/Down choose and Enter takes. `HOLD` moves the
-  cursor into the grid (Esc back to the menu). MARKET, OUTFIT and MISSIONS
-  show a stub line (`NO MARKET HERE YET`). PILOT shows the background's
-  name and the credits. LAUNCH (or Esc on the menu) leaves (H-S23). Eject
-  is not offered docked. Gates and other interactions keep SCR's dock
-  screen (SPEC 17.12.1). *Verify:* `regulus-hold` docked.
+- [ ] **H-S17 Credits: the run's bank.** `run_credits` is 32 bits, shown
+  to 9,999,999. A new run starts with its background's starter credits
+  (500). Credits are a run's currency and are lost with the run; CROWNS
+  are the currency outside a run (the owner). *Verify:* `rrship.new_run`.
+- [ ] **H-S18 The INVENTORY, inside the viewscreen (I).** In a run, in
+  `SYSTEM` out of contact, **I** opens it. The cockpit frame is KEPT: the
+  screen is drawn inside the view only (the concept's layout A in the
+  cockpit), which also makes opening and closing cheaper. It pauses as any
+  dialog does (no tick, no render). The right three quarters: the ship's
+  outline and its hold cells, each with its item's glyph, 3-letter label and
+  count. The left quarter is **the ship status panel**: class, ARMOUR %, the
+  power routing, guns and rounds, SPD and TRN as a percentage of unladen,
+  cargo mass, CREDITS, and the run line (galaxy, jumps, kills) - the
+  cockpit's own gauges already show hull, shields, energy and speed. The
+  title row names the class and `HOLD 5/6`; the foot strip holds the keys.
+  Arrows move over usable cells; Enter marks. I or Esc close. In contact,
+  or outside a run, I says `NOT IN CONTACT` / `NO HOLD`. *Verify:*
+  `regulus-hold` (new) on three adapters; the cells equal
+  `rrship.hold_view` (`regulus-hold-exact`).
+- [ ] **H-S19 Eject leaves a pod.** **E** ejects the marked cells (or the
+  cursor's) after `EJECT 3 CELLS?  Y/N`; a mission item asks again and
+  CANCELS its mission. The cells empty, the mass falls (`EVT_PSTAT`), and a
+  **POD** is left behind the ship holding what was ejected (`EVT_POD`): one
+  pod per eject, a small area thing, not the area's one big item. "Not so
+  much for dump to run, but if they dump on accident, and we can use this
+  for dead drop missions." *Verify:* `rrsim play` of F9 after an eject.
+- [ ] **H-S20 Pick a pod up INTO the hold.** Flying into a pod (inside its
+  radius, under the docking speed) takes its cargo into the hold by
+  `hold_put` when it fits (`EVT_PICK`), else `HOLD FULL`. **S** on a pod
+  near you scans it: `CARGO POD  4 ORE  8T`. *Verify:* `regulus-pod` (new).
+- [ ] **H-S21 Hull breach loses a section.** Each time the hull falls past
+  two thirds and past one third of its maximum, one hold cell (a SECTION) is
+  BREACHED: its contents are lost and it cannot be used until repaired. The
+  NOTE says `HULL BREACH - 4 ORE LOST`; the inventory draws the cell as a
+  hatch (`DMG`). "You should protect your hull." *Verify:* `rrship.breach`
+  host proofs; `regulus-hold`.
+- [ ] **H-S22 The station screen.** Docked at a STATION, the same view with
+  a menu in the left quarter: `HOLD`, `REPAIR`, `PARTS`, `MARKET`,
+  `MISSIONS`, `PILOT`, `LAUNCH`. REPAIR mends the hull and breached sections
+  for credits (`rrship.repair_cost`; shields recharge free). PARTS, MARKET
+  and MISSIONS show a stub line. LAUNCH (or Esc) leaves. *Verify:*
+  `regulus-hold` docked.
+- [ ] **H-S23 Tabs.** The view's title row is a tab strip (`HOLD  SHIP
+  PARTS`, Tab cycles) where a screen needs more than one page ("can do
+  different screens in tabs if needed"); the PARTS tab is reserved and shows
+  the fitted parts read-only in this phase.
 
 ### 2.5 Arriving: the tutorial, the backstory, the dock
 
-- [ ] **H-S21 First-run tutorial pages, and H.** On a slot whose META has
-  not seen them, a new run's first frame opens the TUTORIAL in the
-  viewfinder (SCR's `RRPF_VIEW`, a new situation `RRPS_HELP`). There are
-  five pages (proposed: FLYING, NAVIGATING, FIGHTING with P's routing, THE
-  SHIP with I, H and F10, THE RUN: dock, trade, salvage, the lanes to
-  REGULUS, death pays LEGACY). Left/Right page and Esc closes. The flag is
-  set in META before the NEW RUN save. **H** reopens them in `SYSTEM` out
-  of contact. *Verify:* `regulus-intro` (new): a fresh slot shows them, a
-  second run does not, and H shows them; the pages' text equals
-  `rrtext.py`'s entries.
-- [ ] **H-S22 The backstory conversation.** After the tutorial, or first
-  on a later run, the home station hails with the background's backstory
-  (a `RRPS_STORY` situation in the viewfinder, the station's portrait, a
-  few lines, one option `I'LL GO`). The text is the owner's to write: a
-  placeholder ships (4.11). Shown once per NEW RUN, never on CONTINUE.
-  *Verify:* `regulus-intro`.
-- [ ] **H-S23 Start docked, and launch.** After the conversation the run
-  is in the STATION screen of the home station. CONTINUE also starts
-  docked at the saved node's station. LAUNCH puts the ship `LAUNCH_HU` (1
-  km) from the station, facing away, at half speed: NAV's rule
-  (`rrnav.launch`, written in H0), taken from the link and RECORDED
-  (`EVT_LAUNCH`). This closes *Owed*'s "the dock's launch". Leaving SCR's
-  docking screen at a station by the offer (`ENTER: DOCK`) now opens the
-  STATION screen too. *Verify:* `rrnav --selfcheck` launch proofs (clear of
-  the station's bump, facing away); `regulus-intro`: dock, launch, F9
-  replayed.
-- [ ] **H-S24 (owner-gated, Q7) An ejected pod stays in the area.** EJECT
-  spawns a `TK_POD` area thing behind the ship, holding a `run_loot`
-  record of the item and count, drawn as one steady MARK (no R3D change)
-  until the canister polygon and towing exist. *Verify:* `rrsim` event
-  `EVT_POD`; `regulus-hold`.
-- [ ] **H-S25 The WREN's model and the six outlines.** A new prop model for
-  the starter (`apps/regulus/models/props/wren.rrm`). Until it exists the
-  lancer stands in. Each class gets the inventory outline and cell mask
-  (4.3), generated by `rrship.py outline` from the model's plan view and
-  adjustable once the concept art lands. *Verify:* `rrmodel`/`rrprops`
-  proofs; `rrship --selfcheck` (every usable cell inside the outline).
+- [ ] **H-S24 First-run tutorial pages, and H.** On a slot whose META has
+  not seen them, the TUTORIAL opens in the viewscreen: five pages (FLYING,
+  NAVIGATING, FIGHTING with P, THE SHIP with I, H and F10, THE RUN). The
+  flag is set in META at the NEW RUN save. **H** reopens them in `SYSTEM`
+  out of contact. The words are the TUTOR text topic. *Verify:*
+  `regulus-intro` (new).
+- [ ] **H-S25 The backstory conversation**, once per NEW RUN, at the home
+  station (the STORY topic; placeholder words: the owner writes them).
+- [ ] **H-S26 Start docked, and launch.** NEW RUN and CONTINUE start in the
+  STATION screen; LAUNCH puts the ship 1 km from the station, facing away,
+  at half speed (`rrnav.launch`), RECORDED (`EVT_LAUNCH`). Docking by the
+  offer opens the station screen too. Closes *Owed*'s "the dock's launch".
+- [ ] **H-S27 The WREN's model and the six outlines** (another agent is
+  making the WREN and the outlines now). Each class's hold mask is
+  `rrship.CLASSES`'; an outline is checked to contain its mask's cells.
 
 ---
 
@@ -322,700 +294,493 @@ expectations. Nothing here is ticked.
 
 ### 3.1 The owner's intent, ship by ship
 
-| class (working name) | model | the owner's words |
+| class | model | the owner's words |
 |---|---|---|
 | **WREN** - the starter | new prop (lancer until then) | "The only ship worse than other ships (not balanced against them ... It should be a challenge to actually win in this ship). Balanced, but tends towards fights. Low cargo space. Acceptable, but not great controls, power plant ... Low armor ... Middle hull." |
-| **KITE** - raider | `raider` (R3D's own, 2) | "Light ship. Medium light weapons, top speed much higher than other ships, quick charging jump drive. Tiny cargo. Tiny armor. Tiny shields. Fragile hull. Turns super quickly. You dodge and run more than fight" |
-| **HALBERD** - fighter | `fighter` (R3D's own, 0) | "A mid range fighting ship. Tiny cargo, good all around fighting stats. The ship you want to take to a fight where you don't know what you are up against." |
+| **KITE** - light, fast | `raider` (R3D's own, 2) | "Light ship. Medium light weapons, top speed much higher than other ships, quick charging jump drive. Tiny cargo. Tiny armor. Tiny shields. Fragile hull. Turns super quickly. You dodge and run more than fight" |
+| **CORSAIR** - all-round fighter | `fighter` (R3D's own, 0) | "A mid range fighting ship. Tiny cargo, good all around fighting stats. The ship you want to take to a fight where you don't know what you are up against." |
 | **MASTIFF** - gunship | `gunship` (R3D's own, 1) | "Heavy hard hitting weapons (boost to all dmg output). Slow, turns slow. Heavy armor. Low cargo." |
-| **DROVER** - cargo runner | `corvette` (prop 28) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
-| **CARAVEL** - freighter | `freighter` (prop 26) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
+| **PILGRIM** - cargo runner | `corvette` (prop) | "Medium cargo. Can still dogfight, but not as well as any of the fighter ships. Decent armor/shields." |
+| **ATLAS** - freighter | `freighter` (prop) | "Large cargo. Heavy armor. Slow. Doesn't want to dogfight." |
 
-The five after WREN are balanced against one another. WREN is deliberately
-weaker on every axis and middling on none but the hull.
+### 3.2 The stat table (FINAL for H0, every number proposed for balance)
 
-### 3.2 The stat table (all proposed: a starting point for balance)
+Units are `rrsim`'s: speed `speed_max`; turn `turn_k`/`turn_rate`, degrees a
+second for one held axis = `turn_rate`/256 x 2086 / 2^(`turn_k`+1); armour
+in 1/256 of hull damage removed; plant in units a phase-2 tick; drive the
+escape spool in ticks (36.41 a second); mass in tonnes; the hold in cells
+of the 6 x 5 lattice. `W(dmg, cool, energy, range ...)` is rrsim's.
 
-Units are `rrsim`'s:
+| | WREN | KITE | CORSAIR | MASTIFF | PILGRIM | ATLAS |
+|---|---|---|---|---|---|---|
+| speed_max / rev_max | 2700 / 700 | **4200** / 1000 | 3100 / 800 | 2000 / 600 | 2600 / 700 | 1800 / 500 |
+| accel | 36 | 72 | 48 | 24 | 32 | 18 |
+| turn_k, turn_rate (deg/s) | 4, 140 (35.6) | **3, 160 (81.5)** | 4, 171 (43.5) | 5, 171 (21.8) | 4, 128 (32.6) | 5, 128 (16.3) |
+| shield_max / delay | 110 / 120 | 80 / 80 | 150 / 110 | 220 / 130 | 180 / 120 | 200 / 140 |
+| hull_max | **150** | 80 | 120 | 240 | 180 | 300 |
+| armour (/256) | 26 (10%) | 13 (5%) | 26 (10%) | 90 (35%) | 51 (20%) | 90 (35%) |
+| plant (BALANCED: energy/s, shield/s) | 4 (24, 6) | 6 (36, 9) | 5 (36, 6) | 7 (49, 9) | 6 (36, 9) | 6 (36, 9) |
+| energy_max | 320 | 360 | 400 | 600 | 440 | 360 |
+| hit_radius / bump | 20 / 75 | 16 / 70 | 20 / 75 | 30 / 80 | 26 / 85 | 34 / 90 |
+| gun | beam W(2, 14, 9, 20, area 14) | beam W(2, 10, 8, 20, area 16) | beam W(2, 12, 8, 22, area 16) | bolt W(18, 24, 20, 40, 32, 150, 5) | beam W(2, 14, 9, 20, area 14) | beam W(2, 16, 10, 18, area 12) |
+| alt | missile, 2 rounds | bolt W(10, 32, 22, 34, 40, 110, 5) | missile, 3 rounds | missile, 4 rounds | bolt W(12, 36, 24, 36, 36, 120, 5) | bolt W(12, 44, 24, 32, 30, 140, 5) |
+| damage bonus (/256) | 0 | 0 | 0 | **64 (+25%)** | 0 | 0 |
+| flares | 2 | 6 | 3 | 4 | 4 | 8 |
+| drive (escape / spool / recharge, s) | 130 (3.6 / 1.2 / 3.6) | **55 (1.5 / 0.6 / 1.5)** | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) |
+| mass (t) | 40 | 25 | 45 | 90 | 70 | 120 |
+| hold cells (mask) | 6 (3 x 2) | 3 (3 x 1) | 4 (2 x 2) | 6 (3 x 2) | 12 (4 x 3) | **30 (6 x 5)** |
+| unlock cost, CROWNS (Phase 6) | 0, unlocked | 300 | 400 | 600 | 350 | 500 |
 
-- speed is `speed_max` (today's fighter 3,100);
-- turn is `turn_k` / `turn_rate`, with degrees a second for one held axis = `turn_rate` / 256 x 2086 / 2^(`turn_k`+1);
-- armour is in 1/256 of hull damage removed;
-- plant is units a phase-2 tick (every 3 ticks);
-- drive is the escape spool in ticks (36.41 a second);
-- mass is tonnes;
-- the hold is cells of the 8 x 4 lattice.
+- **CORSAIR is today's player fighter** with 10% armour added: the same
+  speed, turn, shields, hull, energy, plant 5 (= today's recharge, 3.3.2)
+  and mounts.
+- **MASTIFF's bonus** is applied by the derivation to each mount's `dmg`
+  (bolt 18 -> 22, missile 40 -> 50).
+- **ATLAS's 30 cells are the most the viewscreen holds legibly** (3.7);
+  the plan's earlier 8 x 4 = 32 does not fit.
+- **The award**, as measured today, is roughly 40-120 CROWNS for a short
+  run, so an unlock is three to ten runs: a guess, set by Phase 6.
 
-`W(kind, dmg, cool, energy, range ...)` is rrsim's.
-
-| | WREN | KITE | HALBERD | MASTIFF | DROVER | CARAVEL | today's fighter / gunship / raider |
-|---|---|---|---|---|---|---|---|
-| speed_max / rev_max | 2700 / 700 | **4200** / 1000 | 3100 / 800 | 2000 / 600 | 2600 / 700 | 1800 / 500 | 3100/800, 2000/600, 3600/900 |
-| accel | 36 | 72 | 48 | 24 | 32 | 18 | 48, 24, 60 |
-| turn_k, turn_rate (deg/s) | 4, 140 (35.7) | **3, 160 (81.5)** | 4, 171 (43.5) | 5, 171 (21.8) | 4, 128 (32.6) | 5, 128 (16.3) | 43.5, 21.8, 32.6 |
-| shield_max / shield_delay | 110 / 120 | 80 / 80 | 160 / 110 | 220 / 130 | 180 / 120 | 200 / 140 | 150, 220, 120 |
-| hull_max | **150** (middle) | 80 | 140 | 240 | 180 | 300 | 120, 220, 100 |
-| armour (/256, %) | 26 (10%) | 13 (5%) | 38 (15%) | 90 (35%) | 51 (20%) | 90 (35%) | (new) |
-| plant (BAL: energy/s, shield/s) | 4 (24, 6) | 6 (36, 9) | 5 (36, 6) | 7 (49, 9) | 6 (36, 9) | 6 (36, 9) | (new; 5, 7, 5 equal today's rates, 3.3.2) |
-| energy_max | 320 | 360 | 420 | 600 | 440 | 360 | 400, 600, 360 |
-| hit_radius / bump | 20 / 75 | 16 / 70 | 20 / 75 | 30 / 80 | 26 / 85 | 34 / 90 | 20, 30, 18 / 75 |
-| primary mount | beam W(2, 14, 9, 20, area 14) | beam W(2, 10, 8, 20, area 16) | beam W(2, 12, 8, 22, area 16) | bolt W(18, 24, 20, 40, 32, 150, 5) | beam W(2, 14, 9, 20, area 14) | beam W(2, 16, 10, 18, area 12) | |
-| alt mount | missile, 2 rounds | bolt W(10, 32, 22, 34, 40, 110, 5) | missile, 3 rounds | missile, 4 rounds | bolt W(12, 36, 24, 36, 36, 120, 5) | bolt W(12, 44, 24, 32, 30, 140, 5) | |
-| damage bonus (/256) | 0 | 0 | 0 | **64 (+25%)** | 0 | 0 | (new, derivation only) |
-| flares | 2 | 6 | 3 | 4 | 4 | 8 | 3, 4, 5 |
-| drive (escape / spool / recharge, s) | 130 (3.6 / 1.2 / 3.6) | **55 (1.5 / 0.6 / 1.5)** | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) | 109 (3.0 / 1.0 / 3.0) | 145 (4.0 / 1.2 / 4.0) | 109 / 36 / 109 for all |
-| mass (t) | 40 | 25 | 45 | 90 | 70 | 120 | (new) |
-| hold cells (mask shape) | 6 (3 x 2) | 3 (3 x 1) | 4 (2 x 2) | 6 (3 x 2) | 16 (4 x 4) | 32 (8 x 4) | (new) |
-| unlock cost, LEGACY (Phase 6) | 0, unlocked | 300 | 400 | 600 | 350 | 500 | |
-
-What the table means in play:
-
-- **HALBERD** is today's fighter with the new stats at neutral, so it flies as today.
-- **MASTIFF's bonus** is applied by the derivation to its weapons' `dmg` (bolt 18 -> 22, missile 40 -> 50). A 2-point beam gains nothing from 25%, which is one reason the MASTIFF carries no beam.
-- **The award**, as measured today, is roughly 40-120 LEGACY for a short run, so an unlock is three to ten runs: a guess, to be set by Phase 6.
-
-### 3.3 The new stats, defined
+### 3.3 The new stats, defined (SPEC 19.2 is the contract)
 
 #### 3.3.1 ARMOUR (`armour`, u8, in STAT)
 
-It applies to **hull damage only, after the shields**. In `damage()`:
+Hull damage only, after the shields: `rem = dmg - shield; rem -= (rem x
+armour) >> 8; rem at least 1`. For every shot alike; a bump's shield loss
+is untouched. `ARMOUR_MAX` 192 (75%). **Hull points cost credits to
+repair and shields recharge free** (the owner), so armour is what makes a
+low-shield tank viable.
 
-    rem = dmg - pshield (the part the shield did not stop)
-    rem = rem - ((rem * armour) >> 8)
-    rem at least 1
+#### 3.3.2 The POWER PLANT and ROUTING (`plant`, u8, in STAT; `proute` in the block)
 
-This holds for a bolt, a beam, a missile and the enemy's shots alike. A bump's
-shield loss is untouched (it is shield-only). The enemy presets carry
-armour 0 in this phase, so today's fights do not move (3.5). The cap is
-`ARMOUR_MAX` 192 (75%). Shields reduced by armour is Q3, and the
-recommendation is no: shields and armour stay distinct, and armour is what
-makes a big hull worth flying with its shields down.
+`plant` REPLACES `shield_rech` and `energy_rech`. With `P = plant` and `q =
+ROUTE_Q[proute]` (BALANCED 0 -> 2, SHIELDS 1 -> 3, WEAPONS 2 -> 1):
 
-#### 3.3.2 The POWER PLANT and ROUTING (`plant`, u8, in STAT; `proute`, `psacc`, `esacc` in the block)
+    s = (P x q) >> 2          shield points every 12 ticks (as today's shield_rech)
+    w = P - s                 energy every phase-2 tick (as today's energy_rech)
 
-`plant` REPLACES `energy_rech` and `shield_rech`. On phase 2 (every 3
-ticks), with `P = plant` and `q = ROUTE_Q[proute]` (SHIELDS 3, BALANCED 2,
-WEAPONS 1):
-
-    s = (P * q) >> 2          the shield share
-    w = P - s                 the weapons share
-    if the shield is full or its delay is running: w = P, s = 0   (spill)
-    energy = min(energy_max, energy + w)
-    psacc += s
-    on phase 2 of a cycle with (cyc & 3) == 0 and the delay at 0:
-        shield = min(shield_max, shield + (psacc >> SH_CONV)); psacc &= (1 << SH_CONV) - 1
-
-`SH_CONV` is 2: four plant units a shield point. At BALANCED a plant of 5
-gives energy +3 a phase-2 tick and shield +2 every 12 ticks, which is today's
-fighter and raider exactly. A plant of 7 gives +4 and +3, today's gunship.
-The enemy flies BALANCED always (its own `esacc`; no routing field). Routing
-SHIELDS gives a plant of 5 shield 3 and energy 2. WEAPONS gives shield 1 and
-energy 4. Default BALANCED at every setup. The routing is kept in the ship
-record and restored by CONTINUE.
-
-**The key** is P (typed, all flying modes, 4.7). SHL takes it and writes the
-link's `RRSL_ROUTE` (the new routing + 1). FLT's next TICK takes it, writes
-`proute` and puts `EVT_ROUTE` in its ring, as NAV's tick does with
-`EVT_SELECT`. This keeps input-word bit 15 free (Q4).
-
-**The HUD:** a three-cell text instrument `TS_ROUTE` (`SHD`, `BAL`, `WPN`)
-from a new `RRSX_ROUTE` byte FLT's FRAME publishes. Its place in each
-adapter's console art is `tools/rrpanel.py`'s, beside the energy gauge, to
-be fixed with the concept art. The NOTE says the change for 110 ticks.
+At BALANCED a plant of 5 gives s 2, w 3 - today's fighter and raider
+exactly - and 7 gives 3 and 4, today's gunship. So the rule needs **no
+accumulator** (the earlier draft's `psacc`/`esacc` are gone) and today's
+fights are unchanged bit for bit: `rrsim --selfcheck` proves it by flying
+the same fights under the old and the new layout. There is **no spill**
+(power the full shield cannot take is not sent to the guns), because a
+spill would change today's fights; it is a balance lever for later (Q2).
+The enemy flies BALANCED always (`proute` is the player's). The routing is
+recorded (`EVT_ROUTE`), kept in the ship record and restored by CONTINUE.
+Default BALANCED (0, so a zeroed block is balanced).
 
 #### 3.3.3 The JUMP DRIVE (`drive`, u8, in STAT; read by NAV's tick)
 
-`drive` is the escape spool in ticks. NAV's tick derives the other two:
+`ESCAPE_SPOOL` = `drive`; `JT_SPOOL` = (`drive` >> 2) + 9 (36 at 109,
+today's); `CHARGE_T` = `drive`.
 
-- `JT_SPOOL` = (`drive` >> 2) + 9 (36 at 109, today's);
-- `ESCAPE_SPOOL` = `drive`;
-- `CHARGE_T` = `drive`.
+#### 3.3.4 MASS and the load (`mass` in the CLASS table; not in STAT)
 
-NAV reads the player's `pstat.drive` out of STATE's simulation block (it
-already reads that block). Lanes are unchanged (6-9 s by length).
+The simulation never sees mass; the DERIVATION does:
 
-#### 3.3.4 MASS, the hold, and what cargo does (`mass` in the CLASS table; not in STAT)
+    cargo = sum over cells of count x item mass          (tonnes, a word)
+    f = (mass << 8) / (mass + (cargo >> 2))              8.8; one DIV
+    f = max(f, F_MIN 128)
+    speed_max, rev_max, turn_rate  x f >> 8;  turn_rate at least 32
 
-The simulation never sees mass. The DERIVATION does (4.2):
-
-    f = (mass << 8) / (mass + (hold_mass >> 1))      8.8, at most 256; one DIV
-    speed_max, rev_max, accel, turn_rate  x f >> 8
-    accel at least 4, turn_rate at least 32
-
-With an average 2.5 t a cell:
-
-- a full CARAVEL (32 cells, 80 t) has f 0.75: top speed 1,800 -> 1,350;
-- a full DROVER (16 cells, 40 t) has f 0.78;
-- a full WREN has f 0.84.
-
-`hit_radius` does not grow with cargo.
+Top speed and turn rate, as the owner said; acceleration is not loaded. A
+full ATLAS of SCRAP (300 t) flies at 61%; a full PILGRIM of FOOD (120 t) at
+70%; a full WREN of SCRAP (60 t) at 73%.
 
 #### 3.3.5 The damage bonus (`dmg_bonus` in the CLASS table)
 
-Applied by the derivation to each mount's `dmg`: `dmg + ((dmg *
-dmg_bonus) >> 8)`. The tick has no new field and no new multiply.
+The derivation applies `dmg + ((dmg x dmg_bonus) >> 8)` to each mount
+(at most 255). No field in the tick.
 
 ### 3.4 Models
 
-Three classes have R3D's own models (fighter, gunship, raider). DROVER and
-CARAVEL use the shipped props `corvette` and `freighter` (REGULUS-PROPS 1,
-8: "drawn by nothing"). WREN needs a new small prop (H-S25), with the
-`lancer` standing in, so the lancer stays free for a future guard enemy.
+WREN needs a new small prop (another agent is making it; the lancer stands
+in). PILGRIM and ATLAS use the shipped props `corvette` and `freighter`.
+A player's model is drawn only on the title, on ship select and in the
+inventory's outline, never in flight, so a prop costs one guest-slot load
+when the class changes. **No R3D growth in this phase.**
 
-A player's own model is drawn only on the title, on ship select and in the
-inventory's outline, never in flight. So a prop model costs nothing here:
-the title and ship select draw one object, and R3D's guest slot (SPEC 11.6)
-holds it, at 60-75k cycles for one frame when the class changes (measured
-for props at arrivals).
+### 3.5 Enemies: a larger table, scaled by the galaxy's danger tier
 
-**No R3D growth in this phase.** R3DK is 37,507 bytes against the 40KB
-WATCH (measured, `rrlayout.inc`).
+The owner: *"the plan is for more enemy ships to exist than player ships
+anyway, to provide variety in what they fight. And for enemy ships to have
+varying stats, increasing as they go through the galaxy."* So:
 
-### 3.5 Enemies
+- **The ENEMY table is its own** (`rrship.ENEMIES`), larger than the
+  player's six and independent of them. Its first three rows are today's
+  enemy fighter, gunship and raider, unchanged. More rows come with their
+  models.
+- **Stats scale with the node's danger tier** (rrgal's tier, 0..7), by a
+  rule applied when the enemy is SPAWNED (SPEC 19.9): hull and shield
+  `v + ((v x tier) >> 3)` (+87.5% at tier 7), weapon damage `d + ((d x
+  tier) >> 4)` (+44%), armour `+ 8 x tier` (to `ARMOUR_MAX`). **Tier 0 is
+  the table unchanged**, so today's fights (all at tier 0) do not move. One
+  rule rather than per-tier rows: eight times fewer bytes, and one place to
+  tune. The spawn record carries the tier (H2).
+- **The constraint is R3D's ONE GUEST SLOT** (SPEC 11.6): a prop-model enemy
+  in front of a prop station would reload the slot every frame. Lifting it
+  costs either a second guest slot (about 1KB of R3D bss and 150 bytes of
+  code in each of four builds; recommended: the cheaper and the general one)
+  or moving enemy models into R3D's own (about 560 bytes each in all four
+  builds, which takes R3DK past 39KB and so plans R3D's split first). This
+  phase only records the choice; the first non-R3D enemy model makes it.
 
-**The enemy presets stay today's three** (fighter, gunship, raider), with
-armour 0 and a plant equal to today's recharge. A Skirmish or an
-interception fights exactly as before. Making the six classes enemies is
-Phase 4b or 5 (traffic, guards). It meets a real limit then: **R3D has one
-guest slot**, so a prop-model enemy in front of a prop station would reload
-the slot every frame. When that phase comes it must either move the three
-prop classes into R3D's own models (about 560 bytes each across three
-levels, measured from `rrmodels.txt`, in all four builds, which takes R3DK
-past 39KB and so plans R3D's split first) or add a second guest slot (1KB of
-bss and about 150 bytes a build). This plan only records the choice.
+### 3.6 Two classes for later: LANTERN and MAGPIE
 
----
+Named now, built after this phase; the class table reserves ids 6 and 7, and
+META's `unlocked` byte has their bits.
 
-## 4. Contracts to pin in REGULUS-SPEC before code (Wave H0)
+- **LANTERN, the sensor scout**: the owner, "sounds like an avoidance Kite,
+  but could work". Scans further on the galaxy map, sees an interception's
+  zone before the jump, weak guns, a small hold.
+- **MAGPIE, the salvager**: "Magpie salvages more." A better salvage yield
+  from debris (SCRAP) and a medium hold. Arrives with salvage.
 
-One new section, **SPEC 19 "Ships, the hold, credits and the save
-slots"**, with "amends" lines for 12 (the stat block, the tick), 13 (the
-HUD field), 15 (the shell, the modes), 17.5 (keys), 17.10 and 17.12.1 (the
-launch, the station screen), 17.14 (events) and 18.17 and 18.22 (the RUN
-block, the save). **`tools/rrship.py` (new) is normative** for:
+### 3.7 What the viewscreen holds: the hold lattice
 
-- the CLASS table;
-- the ITEM table;
-- the derivation;
-- the hold and its view;
-- the slot record and the save file;
-- `new_run`;
-- the outlines and masks.
+The viewscreen is 256 x 128 pixels (32 x 16 cells) on CGA, EGA and VGA and
+448 x 208 (56 x 26) on Hercules (`rrpanel.ADAPTERS`). Inside it: a title row
+(8 px), the detail line (8 px), the ship status panel (the left quarter: 8
+cells on 320-pixel screens, 14 on Hercules) and a 1-pixel divider. That
+leaves a grid area of about **190 x 110** pixels on CGA/EGA/VGA and **334 x
+190** on Hercules.
 
-`rrsim.py` stays normative for the tick (STAT, power, armour, events).
-`rrnav.py` stays normative for the drive and the launch. `rrgal.py`'s
-`ship_record`, `ship_class`, `ship_apply`, `save_bytes` and `load_save`
-move to `rrship.py` or call it. `rrship.py emit` generates `rrship.inc`
-(the classes, items, masks, outlines), never committed.
+A legible cell holds an 8x8 icon with the count beside it in the 3x5 small
+font, over a 3-letter 8x8 label: 24 x 16 pixels inside, plus a 1-pixel
+margin and a 1-pixel shared frame, so a pitch of **28 x 20** at least.
 
-### 4.1 The stat block (`rrsim.STAT`, 43 -> 44 bytes)
-
-- **Out:** `shield_rech`, `energy_rech`.
-- **In:** `plant` (u8), `armour` (u8), `drive` (u8).
-
-The simulation block gains:
-
-- `proute` (u8, the player's routing, 0-2);
-- `psacc` and `esacc` (u8 each).
-
-The block grows from 364 to 369 of its 384 bytes, measured at 364 with
-`rrsim.STATE`. **Who reads what:**
-
-- FLT's `damage()` reads `armour`;
-- FLT's step 12 reads `plant`, `proute`, `psacc`, `esacc`;
-- NAV's tick reads the player's `drive`;
-- FLT's FRAME publishes `RRSX_ROUTE` (RRSX 18 -> 19 bytes, RRSA moving up one: `RR_ABI`).
-
-The player presets become six (`fs_pship0..5`, CLASS order: WREN 0, KITE 1,
-HALBERD 2, MASTIFF 3, DROVER 4, CARAVEL 5). The enemy presets stay three
-(`fs_eship0..2`). `RRSN_PLAYER` is a class 0-5 and `RRSN_ENEMY` 0-2.
-rrsim's `SHIP_NAMES` splits into `CLASS_NAMES` and `ENEMY_NAMES`. **`RR_SIMVER`
-22**: every recording in `tests/regulus/` is regenerated, the attract
-demo's included.
-
-### 4.2 The derivation and `EVT_PSTAT`
-
-`rrship.derive(class, hold_mass) -> STAT` is the ONE way a player's stat
-block comes to be in a run. It takes the class preset, applies the damage
-bonus (3.3.5) and the load (3.3.4), and returns 44 bytes. Phase 4b's
-modules will enter here.
-
-On the guest it is a shared SOURCE include, `rrderive.inc`, about 250 bytes
-predicted, assembled into SHL (NEW RUN, CONTINUE) and STN (eject, the
-dock). Its output is written:
-
-- at a run's setup, into **`RRST_DSTAT`** (44 bytes of the RUN block's unsaved scratch), which FLT's `fl_setup` copies into `pstat` when `RRSNF_RUN` is set;
-- in flight, through the link's **`RRSL_PSTAT`** flag with the block in `RRST_DSTAT`. FLT's next TICK takes it: copies `pstat`, clamps `phull`, `pshield` and `penergy` to the new maxima, and records **`EVT_PSTAT`** (44 bytes, the whole block - a recording never depends on the derivation's version, as `EVT_SYSREC` never depends on the generator's).
-
-Quick Skirmish uses `derive(class, 0)`, which equals the preset
-(`rrship --selfcheck` asserts it).
-
-### 4.3 The hold and the item table
-
-**The lattice** is 8 columns x 4 rows (32 cells, index `row x 8 + col`).
-A class's **cell mask** (dd) marks its usable cells, laid over its outline.
-Masked cells are never filled, and a later hold upgrade sets more bits
-without moving the format.
-
-**`run_hold`** is 64 bytes: 32 x (db item, db aux).
-
-- **Positional**: an ejected cell stays a gap where it was.
-- **One unit per cell, no stacks** (Q5). `aux` is reserved 0, so a later stack count moves no format.
-- **`hold_put(item)`** fills the first usable empty cell in index order (for salvage and trade later).
-- The **hold mass** is the sum of the cells' item masses.
-
-**The ITEM table** (`rrship.ITEMS`, 12 bytes an item: name 8, db mass t,
-db flags, dw base value; id 0 empty). The first eight are proposed:
-
-| id | name | mass | value | flags |
-|---|---|---|---|---|
-| 1 | SCRAP | 2 | 20 | |
-| 2 | PARTS | 2 | 60 | |
-| 3 | ORE | 4 | 30 | |
-| 4 | FOOD | 2 | 25 | |
-| 5 | MEDICINE | 1 | 120 | |
-| 6 | MACHINES | 3 | 90 | |
-| 7 | LUXURIES | 1 | 200 | |
-| 8 | EFFECTS | 1 | 0 | `ITF_KEEP` (the background's; eject asks twice) |
-
-Flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved). The ids are
-stable; Phase 4b appends. SCRAP and PARTS are SPEC 12.10.4's salvage
-classes. The stub background starts with 2 FOOD and 1 EFFECTS, so the
-first inventory is not empty.
-
-**The outline** (`rrship.py outline`): per class, at most 48 segments in a
-64 x 32 lattice, from the model's plan view (convex silhouette, then the
-mask's cells proved inside it). It is drawn scaled to each adapter's grid
-area. The concept art may replace the segments; the contract is the format.
-
-### 4.4 Credits and the RUN block (amends SPEC 18.17)
-
-The saved part `[0, run_nodes)` grows from 138 to 228 bytes. Everything
-after it moves up 90 bytes. The block is 1,780 bytes (was 1,690), ending at
-STATE 7,220, under `RRST_PRIV` 9,216.
-
-| at | bytes | field |
-|---|---|---|
-| 0 .. 25 | | as today (magic, GALVER, GENVER, gseed, node, from, flags, clock, kills, jumps, visited, `run_gal`) |
-| 26 | 32 | `run_ship` (was 16): SET, CLASS (0-5), HULL, SHIELD, ENERGY, AMMO x2, FLARES, **ROUTE**, 20 reserved (Phase 4b's modules) |
-| 58 | 4 | **`run_credits`** (dd, shown to 9,999,999) |
-| 62 | 1, 1 | **`run_bg`** (background id), **`run_intro`** (0 done, 1 tutorial due, 2 story due) |
-| 64 | 64 | **`run_hold`** (4.3) |
-| 128 | 4 | **`run_perks`** (reserved, 0) |
-| 132 | 64, 32 | `run_loot`, `run_hooks` (as today) |
-| 228 | ... | `run_nodes`, `run_names`, `run_lane`, `run_stage`, `run_work` (moved) |
-
-`RRST_DSTAT` (44 bytes, 4.2) sits in the unsaved scratch after `run_work`.
-`run_credits` and `run_hold` are written by STN and SHL only. NAV's tick
-does not touch them.
-
-### 4.5 The save file v3: nine slots (replaces SPEC 18.22's file)
-
-**`SYSTEM\APPDATA\REGULUS.SAV`**, exactly 4,608 bytes: nine **slot
-records** of 512 bytes, slot n at `(n - 1) x 512`. There is no file head:
-every record fences itself. `REGULUS.RUN` is no longer read or written
-(nothing is shipped; no legacy reader). An all-zero record is an EMPTY slot.
-
-| at | bytes | field |
-|---|---|---|
-| 0 | 4 | `'RRSL'` |
-| 4 | 1 | version **3** |
-| 5 | 1 | the slot, 1-9; must equal its position |
-| 6 | 1 | state: 1 LIVE, 2 KILLED, 3 WON, **4 FRESH** (a pilot with no run yet), **5 ABANDONED** |
-| 7 | 1 | flags (reserved) |
-| 8 | 2 | 512 |
-| 10 | 8 | the node's name (the box's line) |
-| 18 | 14 | reserved |
-| 32 | 64 | **META** (below) |
-| 96 | 228 | the RUN block's saved part (4.4) |
-| 324 | 186 | reserved (growth) |
-| 510 | 2 | checksum over the 255 words before it (today's `rol` sum) |
-
-**META, per slot (64 bytes)**:
-
-- `pts`, the renamed merit, saturating;
-- `runs`, `deaths`, `wins`, best `systems`, best `jumps`, `last`;
-- `mflags` (bit 0: the tutorial seen);
-- **`unlocked`** (db, a bit a class; bit 0 WREN always set);
-- `last_class`, `last_bg`;
-- **`perk_slots`** (0), **`perks_owned`** (dd), `bg_unlocked` (dw);
-- **`store`** (16 bytes reserved for Phase 6's upgrades);
-- `abandons`;
-- 20 reserved.
-
-The award is today's `meta_award` (SPEC 18.22), paid into the slot's META.
-
-**The fence, per record**:
-
-- today's checks (magic, version, size, the state, the checksum, the RUN part's GALVER, GENVER, node and ALIVE rules);
-- the slot equal to its position;
-- the class under 6 and set in `unlocked`, unless the debug flag the run began with is set (`RUNF_DEBUG` 8 in `run_flags`);
-- `run_bg` under the background count;
-- the routing under 3;
-- every hold cell's item under the item count, and no item outside the class's mask.
-
-A refused record is that slot's alone: `SLOT DAMAGED`, treated as empty and
-written over by its next use.
-
-**In memory**:
-
-- The spine holds the whole file at `RR_RUN_OFF`, 4,608 + 2 bytes of its bss, replacing the 174-byte record. A host still finds it with no symbol map.
-- The read stays ONE `od_read` in the entry proc, outside every bracket (predicted to stay near today's 0.4 s: one call, 10 sectors).
-- The selected slot is `RRO_SLOT` and debug mode `RRO_DEBUG`, two bytes of the options record's spare (`RRO_NOPT` 8, 6 used).
-
-**`RRSV_RUN`** keeps AL 0-2 on the SELECTED slot (SAVE, END, CONT) and adds:
-
-- AL 3 `RRRQ_SEL` (DL the slot): selected, no write;
-- AL 4 `RRRQ_DEL`: the slot zeroed and written;
-- AL 5 `RRRQ_NEW`: ES:DI -> a FRESH record's META, the slot written FRESH, then as SAVE.
-
-**The write** is ONE SECTOR at the slot's offset through **K7**, a new
-`od_write_at` in `apps/os88data.inc` (SPEC.md 18.4.7's INSIDE arm at an
-offset inside a file whose size does not change). The file's first creation
-is a full `od_write` of 4,608 bytes. Without K7, every save is the
-whole-file full write, about 1.2 s (measured for today's first save).
-**kern_mega**'s real-mode bracket keeps `RRSV_DEFER`: the spine writes the
-whole file at the exit.
-
-### 4.6 Events (amends SPEC 17.14)
-
-| id | name | bytes | written by | applied |
-|---|---|---|---|---|
-| 5 | `EVT_ROUTE` | 1: the routing | FLT's tick taking `RRSL_ROUTE` | `proute` before the next tick |
-| 6 | `EVT_PSTAT` | 44: a STAT | FLT's tick taking `RRSL_PSTAT` | `pstat`, then the clamp (4.2) |
-| 7 | `EVT_LAUNCH` | 0 | NAV's tick taking `RRSL_LAUNCH` | `rrnav.launch` (H-S23) |
-| 8 | `EVT_POD` | reserved for H-S24 | | |
-
-`rrsim play` and `rrnav.play_system` apply all three. SHL's demo player still
-reads no event (its Skirmish recording has none). F9's file grows by at
-most the events in the ring. The opening of the tutorial, the conversation,
-the inventory and the station screen tick nothing and record nothing.
-
-### 4.7 Keys, against SPEC 17.5's table and SHL's
-
-| key | where | does | conflict found, and its answer |
+| adapter | grid area | cells that fit at 28 x 20 | hold lattice |
 |---|---|---|---|
-| **1-9** | the front screen | select a slot | none: today the title takes no digits. 0-9 and A-F stay the SEED page's and SETUP's `SYS` row's, which are other pages. **The owner's "option 1 / option 2" cannot also be digits**: the two choices are Up/Down and Enter |
-| **D** | the front screen | delete the slot, after Y | D is a hex digit on the seed page in debug mode, another page: none |
-| **Y** | a confirmation line (delete, abandon, eject) | confirms; any other key cancels | **N is today's title key for NEW RUN**: the confirmation is modal, so N cancels there. C and N as title hotkeys are RETIRED (the menu replaces them) |
-| Up, Down, Left, Right, Enter | the front screen | the two choices; Left/Right flips CONTINUE / NEW RUN on a live slot | Enter on the title is SETUP today and becomes "take the choice" |
-| **P** | `FLIGHT`, `SYSTEM`, `JUMP`, `LANE` | routing (typed; SHL; `EVT_ROUTE`) | P (19h) is in no `rr_keys` entry and is no typed key anywhere: none |
-| **I** | `SYSTEM`, a run, out of contact | the INVENTORY (typed; SCR asks for `HOLD`) | free. In `FLIGHT` (Skirmish) and in contact it says why not |
-| **H** | `SYSTEM` out of contact (anywhere in debug mode) | the tutorial pages (SCR, `RRPS_HELP`) | free |
-| arrows, Enter, **E**, Y | `HOLD` | cursor, mark, eject, confirm | E is ROLL (held) and Enter bit 14 (held), but `HOLD` ticks nothing, which is SPEC 17.5's rule for the arrows; and "a screen entered by a held key does not leave by its repeat" holds |
-| I, Esc | `HOLD` | back | |
-| Up, Down, Enter, Esc | `STATION` | the menu; Esc = LAUNCH | |
-| F10 | `HOLD`, `STATION` | save on the way out (STN writes `RRSL_SAVE`, as SCR does in MAP and DOCK) | as SPEC 18.22 |
-| R, 0-F | the seed page, debug mode only | roll, type | today's NEW RUN page rule moved |
-| Shift+F10 | everywhere | the debugger; also turns debug mode on for the session | as today |
+| CGA, EGA, VGA (320 x 200) | 190 x 110 | 6 x 5 (169 x 101) | **6 x 5 = 30, binding** |
+| Hercules (720 x 348) | 334 x 190 | 11 x 9 (pixels 1.55 tall: drawn at 48 x 28, 6 x 5 still fits with room for a manifest) | 6 x 5 |
 
-The letters flight still holds are Q, E, A, Z, X, F; the typed ones are N,
-J, M, S, C, G, and now P, I, H. All are recorded here for the keyboard
-rework.
+So the lattice is **6 columns x 5 rows (30 cells, index row x 6 + col, a
+dword mask)**, and ATLAS fills it. A smaller hold draws its cells larger
+(the pitch is the grid area over the mask's bounding box, at most 52 x 44 on
+the 320-pixel screens). A later hold upgrade sets more mask bits.
 
-### 4.8 Modes, slots and the link (amends SPEC 2, 15.1, 17.21)
+### 3.8 Stacks
 
-| row | `RRMO_*` | TICK | FRAME | flags | song |
-|---|---|---|---|---|---|
-| 11 | `HOLD` | - | `M4.FRAME` | `SPKMUS`, `KEYS`, **`KEYM4`** | `system`, not restarted |
-| 12 | `STATION` | - | `M4.FRAME` | `SPKMUS`, `KEYS`, `KEYM4` | `station` |
-
-- **A new slot M4** (number 9, appended so no slot's number moves) holds **STN** (`RRM_STN` 10, already reserved), class `RRMC_KEEP`. Only rows 11 and 12 name it, so a Skirmish never loads it.
-- **`RRMF_KEYM4`** (32) makes M4 the key queue's owner.
-- **The link** gains `RRSL_ROUTE`, `RRSL_PSTAT`, `RRSL_LAUNCH` and `RRSL_HOLD`. The last is SCR's request from I, which is how STN knows HOLD from STATION on INIT. With these, `RRSL_SIZE` goes from 14 to 18.
-
-### 4.9 The inventory screen's contract (the look is the concept art's)
-
-**Geometry.** The right three quarters hold the outline and the grid. The
-left quarter holds:
-
-- in flight, the STATS AND STATE;
-- docked, the MENU and then, below it, the credits.
-
-The bottom line is the keys. The screen is drawn whole on entry (the cockpit
-is not kept) and afterwards only what changes.
-
-**The left quarter in flight** shows, as fields (order and abbreviation are
-the art's):
-
-- the class;
-- HULL and SHIELD now/max;
-- ENERGY now/max;
-- ARMOUR %;
-- PLANT and ROUTE;
-- SPEED loaded/empty;
-- TURN degrees a second;
-- DRIVE seconds;
-- MASS hull+cargo;
-- HOLD used/cells;
-- MISSILES, FLARES;
-- CREDITS;
-- the cursor cell's item name, mass and value.
-
-**On 320-pixel screens the quarter is 10 glyph cells wide** (80 pixels).
-The fields there are label-over-value or abbreviated. On Hercules it is 22
-cells. *Flagged for the concept art.*
-
-**A cell** is a box with its item's 8x8 glyph (a glyph an item: the ITEM
-table's), and the cursor and a mark are each a distinct frame. A move
-redraws two cells and the item lines. Eject redraws the cells and the
-mass, speed and hold lines.
-
-### 4.10 Debug mode
-
-H-S11's definition is `rr_debug` (the spine's byte, read by SHL and SCR),
-set by the first Shift+F10 of a session or by `RRO_DEBUG`. It is never
-saved in a slot. A run begun in debug mode carries `RUNF_DEBUG`, so its
-locked class passes the fence and a reader knows the run was not earned.
-
-### 4.11 Text
-
-Every new text goes into the TEXT part in its existing entry form (SPEC
-17.12: at most 240 characters a paragraph):
-
-- the tutorial's five pages;
-- the backstory;
-- the four stubs' lines;
-- the background's blurb;
-- the six classes' one-line intents.
-
-That is about 1.8KB predicted. **The TEXT part is 4,455 bytes of MODELS'
-6,144** (measured, `rrtext.bin`), so it does not fit. H0 re-pins MODELS'
-layout: the TEXT region to 8,192, the console form's save-under moved up
-inside the 4,126 idle bytes below `RRP_OFF`. The words are placeholders
-marked as such. The backstory and the background are the owner's to write.
+One item TYPE per cell, with a count ("keeps it simple, so ok; though we
+will need a stack counter"). Each item has a STACK limit (1 to 99; SPEC
+19.4). `hold_put` tops up a cell of the same type first, then takes the first
+usable empty cell in index order. Eject takes the whole cell.
 
 ---
 
-## 5. Modules, memory and cost
+## 4. Contracts (Wave H0 writes them into SPEC 19)
 
-### 5.1 Who owns what
+H0 writes **SPEC 19 "Ships, the hold, credits and the save slots"** with
+amends lines for 12, 13, 15, 17.5, 17.10, 17.12.1, 17.13, 17.14, 18.17 and
+18.22. `tools/rrship.py` (new) is normative for the CLASS, ENEMY, ITEM, PART
+and BACKGROUND tables, the derivation, the hold, the breach, repair, the
+slot record, the save file, `new_run` and the enemy tier rule. `rrsim.py`
+stays normative for the tick (STAT, power, armour, the new events) and
+`rrnav.py` for the drive and the launch. The section numbers below are
+SPEC 19's.
+
+- **19.2 The stat block** (`rrsim.STAT` 43 -> 44 bytes): out `shield_rech`,
+  `energy_rech`; in `plant`, `armour`, `drive`. The block's spare byte
+  `espare2` becomes `proute` (no new byte). The block 364 -> 366.
+- **19.3 The derivation and parts**: `rrship.derive(class, parts, cargo)
+  -> STAT`, the ONE way a player's block is made in a run. A ship has SIX
+  PART SLOTS (GUN, ALT, PLANT, DRIVE, ARMOUR, SHIELD); 0 in a slot is the
+  class's STOCK part; a fitted part replaces a mount or adds to a stat and
+  to the mass. A part is an ITEM (`ITF_PART`, stack 1) so it can sit in the
+  hold. The PARTS screen (swap and fit at a station, buy in 4b) is a tab of
+  the station screen, stubbed here.
+- **19.4 The hold and the items**: 30 cells of (db item, db count); masks;
+  the item table (16 bytes an item) with SCRAP, mission cargo, the
+  background's effects and the starter parts; `hold_put`, eject.
+- **19.5 Breach and repair**: the thresholds (`BREACH_AT` 171 and 85 of
+  256 of hull_max), the cell chosen by a pure function of the hold and the
+  run, the ship record's breach mask and count; `repair_cost` (2 credits a
+  hull point, 40 a section, proposed), partial repair hull first.
+- **19.6 The RUN block**: the saved part 138 -> 224 bytes (`run_ship` 32,
+  `run_credits`, `run_bg`, `run_intro`, `run_hold` 60, `run_perks`).
+- **19.7 The save file v3**: nine 512-byte slot records, the per-slot
+  fence, META per slot with `unlocked`, CROWNS; the in-place write.
+- **19.8 Events**: `EVT_ROUTE` 5, `EVT_PSTAT` 6, `EVT_LAUNCH` 7, `EVT_POD`
+  8, `EVT_PICK` 9.
+- **19.9 The enemy table and the tier rule.**
+- **19.10 The pod**: a `TK_POD` area thing, its loot record, pick-up into
+  the hold, its scan.
+- **19.11 The text store by topic** (4.2 below).
+- **19.12 Keys**, conflicts resolved.
+- **19.13 Modes, slots, the link.**
+- **19.14 The view screens' contract** (inventory, station, tabs, the ship
+  status panel).
+
+### 4.1 The slot save's partial write: `OSAPI_FILE_WRITE_AT`, which exists
+
+The owner: *"We should have this from our dos work a long time ago."* We
+do: **`OSAPI_FILE_WRITE_AT`** (door 0x5E, SPEC.md 18.4.7) writes inside a
+file's existing clusters, and its INSIDE arm touches no FAT and no
+directory entry; DOS's write window uses the same body (SPEC.md 96.11.6).
+`apps/os88data.inc`'s `od_write` already uses it at offset 0. Its rule is
+the one to design to: **the OFFSET must be a multiple of the volume's
+CLUSTER** (1KB on 360KB and 720KB floppies, 2KB on the 128KB machine's
+720KB disk) and the COUNT a multiple of 512 unless it reaches the end. So a
+512-byte slot at `(n-1) x 512` cannot be written alone on a 360KB disk; the
+spine writes **the cluster that holds the slot** from its in-memory image of
+the whole file (`OSAPI_VOL_STAT` gives sectors a cluster), which carries the
+neighbouring slot's unchanged bytes with it.
+
+The SDK addition is therefore **no kernel cell and no ABI change**: one
+entry in the shared include, `od_write_at` in `apps/os88data.inc` (SI the
+name, ES:BX the WHOLE file image, CX its length, DX:AX the offset of the
+changed bytes, DI the state byte): it rounds the offset down to the cluster,
+the end up to the cluster or the file's end, and calls WRITE_AT, with
+`od_write`'s rules kept (the first write of a session is full, a banked
+folder that refuses falls back to the walk and a full write, kern_small has
+no WRITE_AT and writes the whole file). Five other packages carry the
+include and none moves (`%ifdef OD_WRITE_AT`, as `OD_READONLY` removes a
+symbol). kern_mega's real-mode bracket keeps `RRSV_DEFER`.
+
+### 4.2 The text store, planned to GROW
+
+The owner: *"We'll probably need a good amount more text ... We haven't
+even gotten into factions yet, and their pilots/taunts/station text, or
+missions, etc."* So the new text does NOT go into the one TEXT part:
+
+- **The resident TEXT part stays what flight needs** - the scans, the hails,
+  the generator's templates - read at the door into MODELS `[0, 6,144)` as
+  today (4,455 of 4,608).
+- **Everything else is a TOPIC part**, one package part per subject, in the
+  same entry form (`rrtext.py`'s, SPEC 17.13): `TUTOR` (the five pages),
+  `STORY` (backgrounds and backstories), `SHIPS` (the classes' intents, the
+  store's stub lines), `STATION` (the menus, the stubs, repair's lines);
+  later `FACTION`, `TAUNT`, `MISSION`. Each is at most 8,704 bytes.
+- **A topic is read at a DOOR into the TOPIC WINDOW** - MODELS `[6,144,
+  16,384)`, the region the console form's save-under uses - by the module
+  manager, as a mode row names its modules: a mode row gains a `topic`
+  byte (19.13). The two users are exclusive by construction: the console
+  form is open only in flight modes, and a topic is named only by modes
+  where no console form exists (the new-run pages, HOLD, STATION, HELP,
+  STORY). The spine remembers the topic held (`rr_topic`) and reads nothing
+  when it already holds it; opening the console form clears it.
+- **Cost: 0 bytes of MODELS** (no re-pin of its size: 28KB stays 28KB),
+  about 120 bytes of spine code, and one part read (about 0.4 s on the
+  5150, predicted from today's door reads) when a mode with a new topic is
+  entered; a mode re-entered with the same topic reads nothing. The disk
+  being out is K5's prompt, as for a module.
+
+### 4.3 Modules and memory: small modules loaded when needed
+
+The owner: *"keep space as tight as possible (in modules, but in total
+too)."* Slots are derived by the build (SPEC 2.1), so the design spends
+nothing resident on what only a screen uses:
 
 | piece | module | why |
 |---|---|---|
-| the front screen, slots, D, the two choices | **SHL** (M1) | it is the title; it already owns the RUN row and the save's meaning |
-| NEW RUN's pages (store stub, ship select, background, perks, seed) | **SHL** | shell screens round the view, with a ship turning; SETUP's bars are SHL's already |
-| the save file, slot read and write, the fence | **the spine** | every kernel call is the spine's; it keeps bytes, SHL decides meaning |
-| the stat rule, armour, power, routing, events 5-7 applied | **FLT** (W1) | the tick |
-| the drive's spool, the launch | **NAV** (M2) | its tick |
-| the routing field | **VID** x3 builds, `rrpanel.py` | the cockpit |
-| I, H, the tutorial and backstory viewfinder, `run_intro`'s first two steps | **SCR** (M3) | the viewfinder and SYSTEM's typed keys are its own |
-| the INVENTORY and the STATION screen, eject, the derivation in flight | **STN** (new, M4) | a full-screen, no-tick screen like the maps, which Phase 4b's market and outfitting will extend; neither SCR's nor SHL's slot needs to swap for it |
+| the front screen, slots, D, the two choices, NEW RUN's pages | **SHL** (M1) | the title's own |
+| the save file, slot read and write, the fence | **the spine** | every kernel call is the spine's |
+| power, routing, armour, events 5-9, the pod thing | **FLT** (W1) | the tick |
+| the drive, the launch, the spawn's tier | **NAV** (M2) | its tick |
+| the routing field | **VID** x3, `rrpanel.py` | the cockpit |
+| I and H's requests, the breach's application, the pod's scan | **SCR** (M3) | SYSTEM's typed keys and the panel are its own |
+| the INVENTORY, the STATION screen, eject, repair, the derivation in flight | **STN** (new, slot M4, `RRMC_KEEP`) | named only by the HOLD and STATION rows: a Skirmish never loads it |
+| the tutorial and backstory pages | **STN** (mode `HELP`/`STORY`) | the same view-screen drawing; no second module |
 | the derivation | `rrderive.inc` in SHL and STN | shared as SOURCE (SPEC 3) |
 
-**What must not be resident or loaded where it is not used.** STN is KEEP
-and named only by `HOLD` and `STATION`, so a Skirmish and a flight that
-never presses I pay only the cache row it lives in. Nothing new is PIN. R3D
-does not grow (3.4). The tutorial text rides in the TEXT part read at the
-door, not in a module.
+**Predicted bytes** (against `rrlayout.inc`, measured today): SHL 18,663 ->
+about 21,800 (slots and box 0.8KB, menu and confirmations 0.4, the five
+pages 1.4 with their words now in topics, bars 0.2, derivation 0.3); STN
+new about 7,000 (image 5.8KB + bss 1.2KB; its slot 7KB and the cache row
+it rides); SCR 17,716 -> about 18,200 (I, H, breach, pod scan); NAV +200;
+FLT +350 (power, armour, events 5-9, the pod); VID x3 +60 each; the spine
+9,842 -> about 14,700 (+4,610 of bss for the file image, +250 code for the
+slots and topics); STATE's RUN block 1,690 -> 1,776 + `RRST_DSTAT` 44;
+MODELS unchanged (4.2). **Launch claim + spine: about 270 -> 286KB of 454.**
+No segment comes near the 40KB WATCH line.
 
-### 5.2 Sizes (predicted, against today's build)
+---
 
-| | today (measured, `rrlayout.inc`) | this phase |
-|---|---|---|
-| SHL (M1) | 18,663 | about 23,000 (+4.4KB: slots and box 0.8, menu and confirmations 0.4, the five pages 2.4, six classes' bars 0.2, the derivation 0.3, save ops 0.3) |
-| STN (M4, new) | - | about 9,000 (image 7.5KB + bss 1.5KB), slot about 9KB, the cache +9KB |
-| SCR (M3) | 17,716 | about 18,500 (+0.8KB: I, H, two situations, `run_intro`) |
-| NAV (M2) | 21,484 | about 21,700 (drive, launch, `EVT_LAUNCH`) |
-| FLT (W1) | 18,111 | about 18,400 (power, armour, events 5-6) |
-| VID / VIDC / VP | 14,277 / 11,183 / 13,018 | about +60 each |
-| the spine | 9,842 image + bss | about 14,800 (+4.4KB of bss for the file image, +300 of code) |
-| STATE | RUN 1,690 | RUN 1,780 + `RRST_DSTAT` 44 |
-| SCENE | 1,550 | +5 (RRSX, the link) |
-| MODELS | TEXT 4,455 of 6,144 | TEXT about 6,300 of 8,192 (re-pinned) |
-| PROPS | 8,162 | + the WREN (about 600) |
-| **launch claim + spine** | **253KB of 454** (measured, SPEC 2) | **about 275KB of 454** |
+## 5. Screen costs on the 8088 (predicted)
 
-No segment comes near the 40KB WATCH line. The largest occupant remains
-R3DK at 37,507, unchanged.
-
-### 5.3 Disk and files
-
-`REGULUS.O88` grows by about 9KB packed (STN, the text, the WREN), predicted
-at 193 to 196 of the 360KB disk's 354 clusters (184 today, measured).
-`REGULUS.SAV` is 4,608 bytes (9 sectors), replacing `REGULUS.RUN`'s one.
-
-### 5.4 Screen costs on the 8088 (predicted)
-
-The unit is a text cell at about 900 us (CLAUDE.md, a real 5150). The
-module writers are direct to the card and probably cheaper, so these are
-ceilings.
+A text cell is about 900 us (CLAUDE.md, a real 5150); the module writers are
+direct to the card, so these are ceilings. **Another agent is reworking
+text drawing in SHL's and SCR's page code now**: these figures are today's
+cell cost and will fall with it.
 
 | operation | predicted | budget |
 |---|---|---|
-| a slot change: the box (4 lines x 16 cells) and the RUN line (20 cells) | about 76 ms | 2 frames at 15 fps is 133 ms |
-| the delete or abandon confirmation line (36 cells) | about 32 ms | - |
-| a NEW RUN page entered whole: the clear round the view (16KB on CGA, 30KB on Hercules, SPEC 15.6) and about 10 lines of 30 cells | 0.3 s CGA/VGA, 0.5 s Hercules | a pause screen: 0.6 s |
-| ship select, Left/Right: the name, the intent and 8 bars (about 150 cells) and a prop's guest-slot load (60-75k cycles, about 15 ms, measured for props) | about 150 ms | 200 ms |
-| the INVENTORY opened: the clear (16 / 31KB), the outline (48 segments at about 1.5 ms), 32 cells (about 2.5 ms each) and the left quarter (about 140 cells) and the key line | about 0.35 s CGA, 0.4 s VGA, 0.65 s Hercules (the galaxy map measured 452 / 468 / 885 ms) | 0.5 s CGA and VGA, 0.9 s Hercules |
-| a cursor move: two cells and three item lines | about 32 ms | 50 ms, and no flash (`m.flicker` settled, PERFORMANCE Part 3.1) |
-| an eject: the cells, four left-quarter lines, the confirmation line | about 70 ms | 133 ms |
-| the routing field (3 cells, VID's round robin) | about 3 ms | - |
-| the per-slot save (one sector, K7) | about 0.33-0.46 s (today's in-place save, measured) | - |
+| a slot change: the box (4 x 16 cells) and the RUN line (20) | about 76 ms | 133 ms |
+| a confirmation line (36 cells) | about 32 ms | - |
+| a NEW RUN page entered whole | 0.3 s CGA/VGA, 0.5 s Hercules | 0.6 s |
+| the INVENTORY opened in the view (no cockpit redraw: the view clear 4KB CGA / 11.6KB Hercules, outline, cells, the panel's ~110 cells) | about 0.2 s CGA, 0.25 s VGA, 0.4 s Hercules | 0.3 / 0.3 / 0.5 s |
+| closing it (the view redrawn by the next frame, as MAP's leaving) | one frame | - |
+| a cursor move: two cells and the detail line | about 32 ms | 50 ms, no flash |
+| an eject: the cells, three panel lines, the confirmation | about 60 ms | 133 ms |
+| the per-slot save (one or two sectors, `od_write_at`) | about 0.33-0.46 s (today's in-place save, measured) | - |
 
-### 5.5 The tick's cost (predicted)
-
-The power rule replaces two adds a phase-2 tick with a multiply by 1, 2 or 3
-(a shift and an add), a spill test and an accumulator: about +60 cycles for
-the player and +60 for the enemy, on phase 2 only. Armour is one MUL (about
-130 cycles) on a hull hit only. The drive's spool is one shift and one add at
-the spool's start. The worst tick is already the owed ~20.4k (SPEC 12.5.3);
-this adds about 120 to phase 2, which is not the worst phase (SPEC 12.10.1).
-The figure is to be measured in H2 with `rrbench`'s worst tick.
-
-### 5.6 Kernel and SDK
-
-**K7**, `od_write_at` in `apps/os88data.inc`: an offset write inside an
-existing file of unchanged size, the INSIDE arm, refused past the end. Five
-other packages use this include, so K7 adds an entry and changes no
-existing one. It needs no kernel change if `OSAPI_FILE_WRITE_AT` takes an
-offset (SPEC.md 18.4.7, to be confirmed in H0). Without it, see 4.5's
-fallback. Nothing else is asked of the kernel. kern_mega: the read is at
-entry, and a real-mode bracket's writes are deferred to the exit (the whole
-file).
+The tick: the power rule costs nothing more than today's two adds (the
+split is a table lookup per routing, computed at P and at `EVT_PSTAT`,
+SPEC 19.2); armour one MUL on a hull hit; the drive a shift and an add at a
+spool's start. To be measured in H2 with `rrbench`'s worst tick.
 
 ---
 
 ## 6. Waves
 
-The project's pattern holds (REGULUS-PLAN 10.1, CLAUDE.md *Building an app
-or game in waves*): one branch, one draft PR, a wave pushed at a time, the
-diary kept. A wave verifies on the host with the references and with ONE
-boot to look, names its rows and writes none. The trailing test agent
-writes them. The soak union and `test-full` run once, at H7.
+The project's pattern holds (CLAUDE.md *Building an app or game in waves*):
+one branch, one draft PR, a wave at a time, the diary kept. A wave verifies
+on the host with the references and ONE boot to look, names its rows and
+writes none; the trailing test agent writes them. The soak union and
+`test-full` run once, at H9.
 
-| wave | delivers | stories | verification | can start | agent |
-|---|---|---|---|---|---|
-| **H0 contracts** | SPEC 19 and its amends; `rrship.py` (classes, items, derive, hold, slot record, save file, `new_run`, outlines and masks, `--selfcheck`); `rrsim.py` STAT, power, armour, events 5-7, `RR_SIMVER` 22, recordings regenerated; `rrnav.py` drive and `launch`; `rrgal.py` RUN layout and save calling `rrship`; MODELS' layout re-pinned; K7 specified; `t_regulus_ship` | - | `rrship`, `rrsim`, `rrnav`, `rrgal --selfcheck`; `checkdocs` | **now** (documents and host only) | Fable |
-| **H1 the slots** (small, visible) | the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-5, K7, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, `RRO_SLOT`; NEW RUN still goes to today's seed page; CONTINUE per slot | H-S1 to H-S5 | `regulus-save-exact` widened (unicorn); `regulus-slots` by keys on CGA, Hercules and VGA, the file read back; the slot change measured | after H0 | Fable (the spine, K7), Opus (SHL) |
-| **H2 six ships in the simulation** | FLT (STAT, power, routing, armour, events 5-6); NAV (drive); VID x3 and `rrpanel.py` (`TS_ROUTE`); SHL's two small edits on top of H1: P in `sh_keys`, SETUP's YOU row over six classes with ARMOUR, PLANT and HOLD bars | H-S12 to H-S15 | `regulusexact` lockstep per class with routing changes; `regulus-route` (F9 replayed); `regulusflight`, `regulus-nav-*` (exist); one boot per adapter flying each class in Quick Skirmish; the worst tick re-measured | after H0; **parallel with H1** (only SHL's two edits wait for H1) | Opus |
-| **H-art** | `wren.rrm` and its proofs; the six outlines and masks; the TEXT entries (placeholders) | H-S25 | `rrmodel`, `rrprops`, `rrship --selfcheck`, `rrtext --selfcheck` | **now, parallel to all** | Opus or the owner's art pass |
-| **H3 the new-run flow** | SHL: the store, ship select with locks, background, perks and seed pages, debug mode; `rrderive.inc`; the RUN block's new fields written; the NEW RUN save (FRESH -> LIVE); CONTINUE applies class, routing and `RRST_DSTAT`; FLT's `fl_setup` copies `RRST_DSTAT` | H-S6 to H-S11, H-S16 (the setup half), H-S17 | `regulus-newrun` (new): every page by keys, the slot's bytes equal `rrship.new_run`; `regulus-run-new`, `regulus-run-save`, `regulus-gen-setup` (exist) re-pathed; the pages' open times | after H1 and H2 | Opus |
-| **H4 STN: the hold and the station** | the new module (slot M4, KEEP), the spine's slot, `RRMF_KEYM4` and rows 11-12 (Fable), SCR's I, NAV's launch from the link, the eject's `EVT_PSTAT`, the station form replacing SCR's station dock | H-S16 (the eject half), H-S18 to H-S20, H-S23 (the launch) | `regulus-hold-exact` (new: STN's view, derive and hold against `rrship` under unicorn); `regulus-hold` (new: I, move, mark, eject, F9 replayed; docked, the menu, LAUNCH); the opening and a cursor move measured with `m.flicker` and `m.pace` | STN's file **after H0, parallel with H3** against a poked RUN block; the spine's part and the joining after H1 and H3 | Fable (spine, rows), Opus (STN) |
-| **H5 the arrival** | SCR: `RRPS_HELP`, H, `RRPS_STORY`, `run_intro`'s sequence (SCR then STN); NEW RUN and CONTINUE start docked | H-S21, H-S22, H-S23 (the docked start) | `regulus-intro` (new): a fresh slot's tutorial, then the story, then the station; a second run without the tutorial; H; CONTINUE docked; launch and F9 replayed | after H3 and H4 | Opus |
-| **H6 the pod** *(only if the owner answers Q7 "a pod")* | `EVT_POD`, the `TK_POD` thing and its loot record, its MARK | H-S24 | `rrsim` play; `regulus-hold` | after H4 | Opus |
-| **H7 the pass** | the regulus soak union, `test-full`, kern_mega (`regulusmega`: a slot saved in a real-mode bracket), every screen's cost against 5.4's budgets on the three adapters, the owner's look | every story's last box | the rows below, once | last | Opus harness, Fable decisions |
+**Re-planned for what is now known to be coming**: the station menu with
+repair and parts, pods and (later) salvage into SCRAP, missions, many enemy
+classes, a lot of text, and the text-drawing rework another agent is doing
+now in SHL's and SCR's page code. So the TEXT TOPICS come early (every
+screen after them draws words), the station is built with the hold
+(one module, STN), and SHL's page work starts after the drawing rework lands.
 
-**In parallel, without touching the same files:**
+| wave | delivers | stories | can start | parallel with |
+|---|---|---|---|---|
+| **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
+| **H1 the slots** | the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
+| **H2 six ships in the simulation** | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
+| **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
+| **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; **flips `rrgal.RUN_V` to 3** with H5 | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
+| **H5 the new-run flow** | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
+| **H6 pods** | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
+| **H7 the arrival** | modes HELP and STORY (STN), H, `run_intro`; NEW RUN and CONTINUE start docked; NAV's launch (`EVT_LAUNCH`) | H-S24 to H-S26 | after H4 and H5 | H6 |
+| **H-art** | the WREN, the outlines and masks (another agent, now); the topic texts' placeholder words | H-S27 | now | all |
+| **H9 the pass** | the regulus soak union, `test-full`, kern_mega (a slot saved in a real-mode bracket), every screen's cost against section 5 on three adapters, the owner's look | every story's last box | last | - |
 
-- H0 alone at first;
-- then H1 (`regulus.asm`, `os88data.inc`, `rrshl.asm`'s title), H2 (`rrflt.asm`, `rrnav.asm`, `rrvid.asm`, `rrvp.asm`, `rrpanel.py`) and H-art (models, art, text sources);
-- then H3 (`rrshl.asm`) beside H4's new `rrstn.asm`.
+**What can run in parallel next (after H0):** H2 (FLT, NAV, VID, VP,
+`rrpanel.py`: no file of H1's) and H3's host half (`rrtext.py` topics) at
+once; H1 as soon as the text-drawing rework is in SHL; STN's file (H4) beside
+them against a poked RUN block. H2's two SHL edits (P in `sh_keys`, SETUP's
+YOU row over six classes) go on top of H1.
 
-H2's two SHL edits are made on top of H1. H4's spine edits come after
-H1's. **The first wave a person sees is H1**: the front screen with nine
-slots, small and playable alone.
+### 6.1 How the tree stays green until H2 (and H1/H4)
 
-### 6.1 Rows named for the trailing test agent
+The guest does not change in H0, and every exact row compares the guest to
+the references. So the references carry the new rules **behind a layout
+switch whose default is today's bytes**:
 
-| row | tier | asserts |
-|---|---|---|
-| `t_regulus_ship` (new) | soak, as every regulus row | `rrship.py --selfcheck`: derive(class, 0) = the preset, the masks inside the outlines, the slot fence over bit flips, `new_run` bytes |
-| `regulus-slots` (new) | soak | 1-9, the box per state, create on NEW RUN, D and Y, the file's sectors, a damaged slot alone refused |
-| `regulus-newrun` (new) | soak | the five pages, locks, debug mode, the seed, the slot's RUN bytes |
-| `regulus-route` (new) | soak | P three times in a fight, the HUD field, F9 replayed by `rrsim play` |
-| `regulus-hold-exact` (new) | soak | STN's view, derive and hold equal `rrship` under unicorn |
-| `regulus-hold` (new) | soak | the inventory by keys, eject and `EVT_PSTAT` replayed, the station menu, LAUNCH |
-| `regulus-intro` (new) | soak | the tutorial once a slot, H, the story once a run, docked start, launch replayed |
-| `regulus-save-exact`, `regulus-run-save`, `regulus-run-new`, `regulus-gen-setup`, `regulusexact`, `regulusflight`, `regulusnavkeys`, `t_regulus_sim`, `regulusmega` (exist) | soak | re-pathed for the menu, the slot file, `RR_SIMVER` 22 and the six classes |
+- `rrsim.LAYOUT = 21` (default): STAT and STATE are today's (43 and 364
+  bytes), `emit` writes today's `FSS_*`/`FS_*`, and the tick computes the
+  power split from `shield_rech`/`energy_rech`, armour 0 and the drive's
+  today's constants - **the SAME rules as layout 22**, which `rrsim
+  --selfcheck` proves by flying today's three ships in both layouts and
+  comparing every common field every tick. `RR_SIMVER` is 22 in both (the
+  rules are 22's; FLT's `FL_VER` picks the number up through `FSIM_VER`),
+  and every `tests/regulus/*.rrc` was regenerated under it.
+- `rrgal.RUN_V = 2` (default): the RUN block, `REGULUS.RUN` and its fence
+  are today's; the v3 RUN layout and the slot file are `rrship`'s, and
+  `rrgal.RUN_V = 3` routes `new_run` and the save through `rrship`.
+- **H2 flips `rrsim.LAYOUT` to 22** in the same commit as FLT, NAV and VID,
+  regenerates the recordings and the attract demo, and bumps `RR_SIMVER` to
+  23 so that an H0-era recording (22 in the old layout) is refused rather
+  than misread. **H1 and H4 flip `rrgal.RUN_V` to 3** with the spine's file
+  and `rrabi.inc`'s `RRRN_*`/`RRRS_*`.
+
+### 6.2 Rows named for the trailing test agent
+
+| row | asserts |
+|---|---|
+| `t_regulus_ship` (H0, built) | `rrship.py --selfcheck`: the stock derivation equals the class preset, the masks fit the lattice, the hold rules, the breach and repair, the slot fence over bit flips, `new_run` bytes, tier 0 equal to the enemy table; red arms |
+| `regulus-slots` (new) | 1-9, the box per state, create on NEW RUN, D and Y, ABANDON, the file's records, a damaged slot alone refused |
+| `regulus-newrun` (new) | the five pages, locks, debug mode, the seed, the slot's RUN bytes |
+| `regulus-route` (new) | P three times in a fight, the HUD field, F9 replayed |
+| `regulus-hold-exact` (new) | STN's view, derive, hold and breach equal `rrship` under unicorn |
+| `regulus-hold` (new) | the inventory by keys, eject and `EVT_PSTAT` replayed, the station menu, REPAIR, LAUNCH |
+| `regulus-pod` (new) | eject, the pod, its scan, pick-up into the hold, F9 replayed |
+| `regulus-intro` (new) | the tutorial once a slot, H, the story once a run, docked start, launch replayed |
+| `regulus-save-exact`, `regulus-run-save`, `regulus-run-new`, `regulus-gen-setup`, `regulusexact`, `regulusflight`, `regulusnavkeys`, `t_regulus_sim`, `regulusmega` (exist) | re-pathed for the menu, the slot file, the six classes |
 
 ---
 
 ## 7. Open questions for the owner, each with a recommendation
 
-- **Q1 Rename merit.** Not military. Candidates: **LEGACY**, RENOWN,
-  STANDING, MARKS. **Recommend LEGACY** ("what your past pilots left
-  you"). The field is `pts` in the file, so the name is text only.
-- **Q2 The six class names.** Working names: WREN, KITE, HALBERD,
-  MASTIFF, DROVER, CARAVEL (birds and old trades rather than ranks).
-  **Recommend keeping them** unless the backgrounds suggest another family.
-- **Q3 Does armour reduce shield damage?** **Recommend no**: hull only,
-  after the shields (3.3.1). Shields and armour then stay two decisions.
-- **Q4 Is routing a recorded input?** It must be recorded, because it
-  changes the simulation. The question is how. **Recommend `EVT_ROUTE`** (a
-  typed P turned into an event), keeping input bit 15 free for the keyboard
-  rework. The alternative is bit 15 as a held key read on its edge.
-- **Q5 One item per cell, or stacks?** **Recommend one unit per cell** for
-  this phase: the grid shows the hold filling. `aux` is reserved so stacks
-  can come later without moving the format. Multi-cell items: not now.
-- **Q6 The inventory in combat?** **Recommend out of contact only**, as
-  the maps are. Opening it pauses the game, and dumping cargo mid-fight to
-  outrun something is a later, deliberate feature.
-- **Q7 What does eject leave behind?** (a) **Gone** (H-S19 as written), or
-  (b) **a pod** in the area (H-S24: a `TK_POD` thing holding a loot record,
-  drawn as a mark until the canister and towing come). (b) obeys the
-  one-big-item rule, since a pod is a small thing in the things table, not
-  a POI, and takes a thing slot (two an area). **Recommend (a) now and (b)
-  with towing**, so the pod arrives when it can be picked up again.
-- **Q8 When is a slot created?** "If no save exists, one gets created."
-  **Recommend at the slot's first NEW RUN** (no disk write while browsing).
-  The alternative is writing a FRESH record the moment an empty slot is
-  selected (a 1.2 s first write on the title).
-- **Q9 Do slots share META?** **Recommend no: a slot is a pilot**, with
-  its own META, unlocks and tutorial flag. That is what "your very first
-  run of a slot" implies. A shared META would make slots only run slots.
-- **Q10 NEW RUN over a live run.** **Recommend it asks to ABANDON**, and an
-  abandoned run pays its award as a death. There is no exploit: a death
-  pays the same.
-- **Q11 May Quick Skirmish use locked ships?** **Recommend yes**: it pays
-  nothing and lets a pilot try a class before saving for it. The
-  alternative is only the selected slot's unlocked classes.
-- **Q12 SETUP's KESTREL and `SYS <seed>`.** These are developer paths.
-  **Recommend debug mode only**, Quick Skirmish then being a fight in an
-  area.
-- **Q13 What is "debug mode"?** **Recommend: on once Shift+F10 has opened
-  the debugger in the session, or by `RRO_DEBUG`** (a test sets it by
-  mailbox), shown as `DEBUG` on the title. A launch argument is the
-  alternative, but the desktop gives a package none today.
-- **Q14 Credits at death.** **Recommend they are lost with the run** in
-  this phase. A share converted to LEGACY is a Phase 6 lever.
-- **Q15 Starter credits by background or by class?** **Recommend by
-  background** (500 for the one stub). The class is already the trade-off.
-- **Q16 What turns on the title?** Today the three ships take turns.
-  **Recommend the selected slot's unlocked classes in turn**; an empty
-  slot shows the WREN.
-- **Q17 More ship types** (the owner asked for suggestions; each a
-  playstyle, none in this phase):
-  - **LANTERN, a sensor scout**: scans two lanes out on the galaxy map, sees an interception's zone before the jump, weak guns, a small hold.
-  - **QUIVER, a missile boat**: eight missile rounds, a fast lock, a light gun, thin shields; it wins at range or not at all.
-  - **BULWARK, a blockade breaker**: very high shields and plant with SHIELDS routing doubled, slow guns, made to push through a gate under fire.
-  - **TENDER, a salvage tug**: the best tow rating, salvage yields more, a medium hold, a slow, heavy, unarmed-looking hull.
-  - **SHADE, a smuggler**: a small hold with hidden cells a scan does not see, a quick drive, average guns.
-  - **PROSPECTOR, a mining cutter**: a mining beam that breaks belt rocks into ORE, a large hold for its size, poor in a fight.
+Answered on 2026-12-07 and moved to section 8: the class names, the
+currency's name (CROWNS), armour, routing recorded, stacks, the inventory
+pausing, eject (a pod), slot creation, slots not sharing META, NEW RUN over
+a live run (ABANDON RUN), Skirmish with locked ships, debug mode, credits at
+death, the layout (in the viewscreen), tabs, parts, mission dump, breach,
+repair, enemies, text, the file write, modules, the dock.
+
+Still open:
+
+- **Q1 Starter credits by background or by class?** Recommend by
+  background (500 for the one stub); the class is already the trade-off.
+- **Q2 A power SPILL?** Should the plant's shield share go to the guns
+  while the shield is full? Recommend not yet: it changes every fight
+  (today's included) and is a lever for the balance pass.
+- **Q3 Breach thresholds.** Recommend two (below 2/3 and 1/3 of the hull),
+  a breached section empty or not (losing capacity is part of the cost).
+  The alternative is breaching only filled cells.
+- **Q4 Repair prices.** Recommend 2 credits a hull point and 40 a section,
+  so a WREN's full repair is 300 credits of its 500.
+- **Q5 What turns on the title?** Recommend the slot's unlocked classes in
+  turn; an empty slot shows the WREN.
+- **Q6 A pod's life.** Recommend a pod stays in its area until it is picked
+  up or the ship leaves the area; its loot record survives the departure
+  (for dead drops), so Phase 5 can put it back on a return.
 
 ---
 
-## 8. Decided by the owner (2026-12-07, the direction above)
+## 8. Decided by the owner (2026-12-07)
+
+The direction (top of this plan) first:
 
 | decided | where it lands |
 |---|---|
-| save slots 1-9 on the front screen, shown off to the side; created if none; D deletes with a confirmation | H-S1 to H-S3; 4.5 |
-| the front screen offers RUN (continue / new) and QUICK SKIRMISH | H-S4 |
-| NEW RUN: the meta store (not this phase), ship type (this phase), background, perks; then the seed shown; seed entry is debug-only | H-S6 to H-S11 |
-| first run of a slot: tutorial pages in the viewscreen; H reopens them | H-S21 |
-| then (every new run) the backstory conversation at a station, then the station with starter credits | H-S22, H-S23, H-S17 |
-| a hold, an inventory screen on I: a grid over the class's ship, select and eject, the right three quarters, the left quarter for ship stats and state, or a station menu | H-S18 to H-S20; 4.3, 4.9 |
-| credits in a bank, shown on the inventory screen | H-S17; 4.4 |
-| six flyable ships, one unlocked at the start, the rest by the meta currency; each a different playstyle; the starter deliberately weaker | section 3 |
-| armour is a new stat; the power plant drives energy for shields and energy weapons with three-way routing | 3.3.1, 3.3.2 |
-| the merit may be renamed | Q1 |
+| save slots 1-9 on the front screen, shown off to the side; created if none; D deletes with a confirmation | H-S1 to H-S3; SPEC 19.7 |
+| the front screen offers RUN and QUICK SKIRMISH | H-S4 |
+| NEW RUN: the meta store (not this phase), ship type, background, perks; the seed shown; seed entry debug-only | H-S6 to H-S11 |
+| first run of a slot: tutorial pages in the viewscreen; H reopens them | H-S24 |
+| every new run: the backstory, then the station with starter credits | H-S25, H-S26, H-S17 |
+| a hold, an inventory on I, select and eject, the right three quarters, the left quarter for ship stats or a station menu | H-S18 to H-S22 |
+| credits in a bank, shown on the inventory | H-S17 |
+| six flyable ships, one unlocked, each a different playstyle, the starter weaker | section 3 |
+| armour; the power plant with three-way routing | 3.3.1, 3.3.2 |
 
-Answers to section 7 go here when they come, each with the constant or the
-SPEC line it moved.
+Then the answers of 2026-12-07, in the owner's words:
+
+| the owner | what it moved |
+|---|---|
+| CLASS NAMES: "Wren, Kite, Corsair, Mastiff, Pilgrim, Atlas I think sound good." | WREN, KITE, CORSAIR (was HALBERD), MASTIFF, PILGRIM (was DROVER), ATLAS (was CARAVEL): 3.1, `rrship.CLASS_NAMES` |
+| LANTERN: "sounds like an avoidance Kite, but could work"; MAGPIE: "Magpie salvages more." | two named future classes, ids 6 and 7 reserved: 3.6 |
+| THE CURRENCY: "Crowns is perfect, yes, fits the theme" (Regulus means "little king"); earlier: "credits are a run's currency - 'Merits' or whatever we end up calling them are the currency outside a run." | the META currency is **CROWNS**: earned at a run's end, spent between runs on unlocks; one text constant (`rrship.CURRENCY`; on the guest SHL's `sh_s_merit`, renamed `sh_s_crowns` and reading `CROWNS +` in H1); the file field stays a number (`pts`), so no format moves; credits stay the run's and are lost with it |
+| "Towing pods - I think pods are towed into cargo hold, but it can still have salvage advantages. Pods are things we'll sometimes spawn, but we always spawn Debris, and debris can be 'salvaged' into scrap, which can be sold. Magpie salvages more." and "Towing - I think is 'tow it into the cargo hold'. (We need a scan pod too)" | no towed-behind pod: a pod is picked up INTO the hold (H-S20, SPEC 19.10); SCRAP in the item table now, salvage later; a pod can be scanned |
+| "Cargo mass slows the ship - yes, turn rate and top speed." | 3.3.4: speed_max, rev_max, turn_rate; accel not |
+| "Ejecting pops out a pod - yes. Not so much for dump to run, but if they dump on accident, and we can use this for 'dead drop' missions." | H-S19, wave H6 IN (the earlier Q7's recommendation overruled); a pod is a small thing, not the area's one big item |
+| "Tabs - can do different screens in tabs if needed." / "'Ship parts' can be another screen, like inv, but for upgrading ship parts at a station (or swapping out parts - if you loot/acquire a part/weapon, or buy one)." | H-S23 tabs; the parts model, SPEC 19.3; the PARTS screen a station tab, stubbed (read-only list) here, swapping in 4b |
+| "Mission cargo dump would cancel the mission, yes." | SPEC 19.4: ejecting an `ITF_MISSION` item asks twice and cancels its mission |
+| "I like the idea of a 'hull breach section loss' - you should protect your hull." | H-S21, SPEC 19.5 with `BREACH_AT` tunable |
+| ARMOUR: "Yes, that sounds like a good implementation of armor; this can be better than 'give them more hull' because hull points should cost credits to fix. This makes tank ships with low shields viable." | hull only, after shields (3.3.1); REPAIR costs credits at a station, shields recharge free (H-S22, SPEC 19.5) |
+| Quick Skirmish may use locked ships: "lets them try it out first" | H-S12 |
+| "Unlocks are per slot - a slot is a save, and a save has its own progression." | META per slot with `unlocked` (SPEC 19.7) |
+| "Surprisingly, I like the viewscreen A better than fullscreen. And it lets us redraw less to get in/out of the screen." | the inventory, station and parts screens draw INSIDE the viewscreen with the cockpit frame kept; the hold lattice sized to it: 6 x 5 (3.7) |
+| STACKS: one item type per cell "keeps it simple, so ok; though we will need a stack counter" | (item, count) cells, a per-type STACK limit (3.8, SPEC 19.4) |
+| The inventory "pauses in the same sense opening any dialog does, yes, it stops the render work we don't need to be doing" | HOLD and STATION tick nothing and render no world (SPEC 19.13) |
+| Front screen: arrows and Enter "as on the options screen today" | H-S4 |
+| "If the option is changed based on the state, then that means they have to abandon a run to even have a new run option, but yes abandoning a run should be an option." | a live slot offers CONTINUE and ABANDON RUN (confirmed, paid as a death); NEW RUN only without one (H-S4) |
+| A slot is created at its first NEW RUN (agreed); debug mode as recommended (agreed) | H-S2, H-S11 |
+| ENEMIES: "We can make models for these; the plan is for more enemy ships to exist than player ships anyway, to provide variety in what they fight. And for enemy ships to have varying stats, increasing as they go through the galaxy." | the ENEMY table and the tier rule (3.5, SPEC 19.9) |
+| TEXT: "We'll probably need a good amount more text, yes. We haven't even gotten into factions yet, and their pilots/taunts/station text, or missions, etc." | text topics read at a door into a window shared with the console save-under (4.2, SPEC 19.11); MODELS' size unchanged |
+| FILE OFFSET WRITE: "We should have this from our dos work a long time ago, at least, kernel wise; dos programs needed the same 'write part of a file'." | `OSAPI_FILE_WRITE_AT` (SPEC.md 18.4.7) through a new `od_write_at` include entry, cluster-aligned (4.1) |
+| MODULES AND MEMORY: "I'll let you figure out how to best organize it. We do still have our ram constraints, so keep space as tight as possible (in modules, but in total too)." | STN as a KEEP module named only by its rows; topics in a shared window; predicted bytes in 4.3 |
+| The dock: "Will need a station dock, yes. I'll let you plan the order from what we know, and what we know is coming up." | the wave order of section 6 |
+| "status column" was not clear | renamed **the ship status panel** (the left quarter of the inventory screen); what it shows is H-S18 |
 
 ---
 
 ## 9. What this changes in the overall plan
 
-- Phase 4 becomes **4a (this plan: ships, the hold, credits, slots, the
-  new-run flow, the station screen as a stub)** and **4b (stations proper:
-  the market, prices, outfitting purchases, factions)**. `RRM_STN`, reserved
-  for Phase 4, is built here in slot M4 and extended by 4b.
-- *Owed* loses "the dock's launch" (H-S23). "Salvage, loot records, the cargo
-  pod and towing" gains the hold that receives them, but stays owed.
-- META becomes per slot. The "two kinds of state" of REGULUS-PLAN 9 stand,
-  in one file of nine pilots rather than one.
-- The phase table's Phase 6 row gains what is reserved for it here: META's
-  `unlocked`, `perk_slots`, `perks_owned`, `store`, and the class unlock
-  costs.
-
+- Phase 4 becomes **4a (this plan)** and **4b (stations proper: the market,
+  prices, part purchases and swapping, factions)**. `RRM_STN`, reserved for
+  Phase 4, is built here in slot M4 and extended by 4b.
+- *Owed* loses "the dock's launch" (H-S26). "Salvage, loot records, the
+  cargo pod and towing" becomes "salvage into SCRAP" (pods and pick-up are
+  built here).
+- META becomes per slot, its currency CROWNS.
+- Phase 6 gains what is reserved here: META's `unlocked`, `perk_slots`,
+  `perks_owned`, `store`, and the class unlock costs.
+- Phase 5 (missions) gains the dead drop (a pod's loot record kept by node)
+  and mission cargo that an eject cancels.
