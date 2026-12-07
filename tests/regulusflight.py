@@ -71,7 +71,9 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      the enemy's AI frozen, stepped through a firing script, the blocks equal
      rrsim after every step; the enemy's hull reached, ROOK's missile hits.
      Red arms: the reference without the hit's SPLIT (SERPENTINE, ROOK) and
-     with the class's stock mount in place of the fitted one.
+     with the class's stock mount in place of the fitted one. A2 (RR_SIMVER
+     28): THRESHER, FOWLER's BURST, the ATLAS's WARDEN and SCEPTRE's ARC,
+     STARLING's lock and turn, each with the FX rule out as a red arm.
 
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
@@ -705,31 +707,42 @@ def promotions(m, p, tag):
 # SPLIT (A1's rule) where the fit has one, and the reference with the class's
 # STOCK mount in place of the fitted one - each must part from the guest.
 # (spec, enemy, seed, tier, the mount fitted)
+# (spec, enemy, seed, tier, the mount fitted[, the spawn's z, hu])
 ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
-        ("atlas.x.rok", 1, 34, 0, 1))
+        ("atlas.x.rok", 1, 34, 0, 1),
+        # A2 (RR_SIMVER 28): the guns - THRESHER on rounds, FOWLER's BURST
+        # (a cone inside 1 km), WARDEN's and SCEPTRE's ARC - and STARLING's
+        # own lock and turn (its PAIR is A3's)
+        ("corsair.thr", 1, 35, 1, 0), ("corsair.fwl", 0, 36, 0, 0, 700),
+        ("atlas", 0, 37, 1, 0), ("corsair.scp", 1, 38, 2, 0),
+        ("corsair.x.stl", 0, 39, 0, 1))
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
 ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),
            (_F12, 90))
 
 
-def arm_start(spec, en, seed, tier, stock=False):
+def arm_start(spec, en, seed, tier, stock=False, z=1800):
     """An arms leg's start: cls_start's, the player FITTED (or, `stock`, the
     class's own mounts: a red arm), the enemy's AI frozen."""
     k = I.player_class(spec)
-    st = I.new_state(I.player_fit(spec)[0] if stock else spec, I.SHIP_NAMES[en], seed)
-    I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"], (0, 0, 1800), 0, tier)
+    f = I.player_fit(spec)
+    st = I.new_state(f[0] if stock and f else spec, I.SHIP_NAMES[en], seed)
+    I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"], (0, 0, z), 0, tier)
     I.take_spawn(st)
     st.pshield, st.eshield = 12, 4
     st.flags |= I.SF_FROZEN
     return k, st
 
 
-def arm_ref(st, nosplit=False):
+def arm_ref(st, nosplit=False, nofx=None):
     """The reference through ASCRIPT -> ([the blocks after each step], the
-    end, the player's missile hits)."""
-    keep = I.damage
+    end, the player's missile hits). Red arms: `nosplit`, or `nofx` the name
+    of a beam FX rule (rrsim.WK_FX_*) taken out."""
+    keep, kfx = I.damage, nofx and getattr(I, nofx)
     if nosplit:
         I.damage = lambda s, who, dmg, pierce=0, split=0: keep(s, who, dmg, pierce)
+    if nofx:
+        setattr(I, nofx, 99)
     try:
         st = st.copy()
         out, mh = [], 0
@@ -741,6 +754,8 @@ def arm_ref(st, nosplit=False):
         return out, st, mh
     finally:
         I.damage = keep
+        if nofx:
+            setattr(I, nofx, kfx)
 
 
 def arms(m, p, tag):
@@ -750,9 +765,11 @@ def arms(m, p, tag):
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg = d["segs"]["STATE"]
-    for spec, en, seed, tier, mnt in ARMS:
+    for row in ARMS:
+        spec, en, seed, tier, mnt = row[:5]
+        z = row[5] if len(row) > 5 else 1800
         what = "%s: arms: %s v %s" % (tag, spec, I.SHIP_NAMES[en])
-        k, st0 = arm_start(spec, en, seed, tier)
+        k, st0 = arm_start(spec, en, seed, tier, z=z)
         scen = bytes([k, en]) + struct.pack("<H", seed) + \
             bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
         _pokes(m, seg, ((K["RRST_RSTART"], I.pack_start(st0)), (K["RRST_SCEN"], scen)))
@@ -773,6 +790,8 @@ def arms(m, p, tag):
         if not ok:
             continue
         check(fin.ehull < st0.ehull, "%s: the script never reached the enemy's hull" % what)
+        check(fin.result == 0, "%s: the fight ended (result %d): SHL takes the mode "
+              "and the next leg's LOAD is not taken - make the enemy tougher" % (what, fin.result))
         w = st0.pstat.w[mnt]
         if I.wk(w) == I.WK_MSL:
             check(mh > 0, "%s: no missile of the fit's hit - its lock and turn untested" % what)
@@ -780,10 +799,17 @@ def arms(m, p, tag):
             wv, _, _ = arm_ref(st0, nosplit=True)
             check(wv[-1] != wants[-1], "%s: red arm: the reference without the SPLIT "
                   "flies the same - the leg lands no split hit" % what)
-        _, stock = arm_start(spec, en, seed, tier, stock=True)
-        sv, _, _ = arm_ref(stock)
-        check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
-              "same - the fitted weapon did nothing" % what)
+        fx = (w.kind & I.WK_FXMASK) >> I.WK_FXSH if I.wk(w) == I.WK_BEAM else 0
+        for nm in ("WK_FX_ARC", "WK_FX_BURST"):
+            if fx == getattr(I, nm):
+                fv, _, _ = arm_ref(st0, nofx=nm)
+                check(fv[-1] != wants[-1], "%s: red arm: the reference without the "
+                      "%s rule flies the same" % (what, nm[6:]))
+        if I.player_fit(spec):
+            _, stock = arm_start(spec, en, seed, tier, stock=True, z=z)
+            sv, _, _ = arm_ref(stock)
+            check(sv[-1] != wants[-1], "%s: red arm: the class's stock mount flies the "
+                  "same - the fitted weapon did nothing" % what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "
               "hit(s)" % (what, fin.tick - st0.tick, st0.ehull, fin.ehull, mh), flush=True)
     mailbox(p, K["RRMB_HOST"], 0)

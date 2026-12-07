@@ -2711,8 +2711,16 @@ tested; unticked = in the contract only, for the wave named.**
   `regulusflight` 3d. No stock class or enemy row carries them (bought,
   looted; enemies by tier are A5). Measured: +84 bytes of FLT, +71 cycles a
   frame on CGA with split hits.
-- [ ] the guns' dots, ARC, BURST (A2);
-  HEAT, DRAW, PAIR, EMP, TRUE, the racks' refill, `EVT_RELOAD`, plan 10.3's
+- [x] **A2 (`RR_SIMVER` 28, `RR_ABI` 61; SPEC 12.7.10): the guns** -
+  THRESHER (a beam on rounds), WARDEN and SCEPTRE (the ARC: self-aimed, they
+  fire only on a target inside the arc and range, and hit), FOWLER (the
+  BURST: its cone at once); FRAME's four TRACER DOTS (2-pixel lines walking
+  mount to target by ticks) and the burst's five-dot SPRAY; STARLING's own
+  lock and turn flown (one missile a press: PAIR is A3's); the ATLAS
+  re-swept (12.7.10.2). Measured on CGA: the dots cost less than the lines
+  they replace; FLT +675 bytes. The enemy's fire reads no FX yet (A5).
+- [ ] Still to build:
+  HEAT, DRAW, PAIR (STARLING's two a press), EMP, TRUE, the racks' refill, `EVT_RELOAD`, plan 10.3's
   flare counts (A3); the utilities' rules (A3u); the PARTS screen, swaps,
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
   (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);

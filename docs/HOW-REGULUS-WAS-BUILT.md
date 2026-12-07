@@ -4081,6 +4081,63 @@ on a section's price, the jump fuel's odds, the fit's fee and the price
 variation. `regulus-hold` on MartyPC (CGA, Hercules, VGA; WREN and ATLAS):
 the screens against rrship and the keys' costs.
 
+## Arms, wave A2: the guns, and dots instead of lines (2026-12-07)
+
+**The user story.** The owner's gatling should be "cheap dots", not long
+bolts; the shotgun "can just burst and be done"; and the ATLAS - a hauler
+that "doesn't want to dogfight" - should have a gun that aims itself.
+
+**Decisions and what they rest on.**
+
+- **A gun is a beam on rounds, so the tick barely changed.** THRESHER
+  already worked as a beam with 240 rounds; what was new was two FX on a
+  beam - the ARC and the BURST - and how a gun is DRAWN.
+- **The ARC fires only when it can hit.** The plan says WARDEN "fires on
+  its key whenever the target is inside its ARC". Read literally that is a
+  turret that holds its fire: no round is spent, no cool starts, while the
+  target is behind you - so a 240-round rack is not emptied into nothing.
+  SCEPTRE is the same rule on energy, all round. (This is a reading, not a
+  plan figure: it is listed for the owner.)
+- **The BURST is a cone tested once.** FOWLER fires on its key like any
+  gun and hits whatever is inside +-26 degrees and 1 km at that instant -
+  WARDEN's arc code with a narrower setting, as the plan proposed.
+- **Dots are lines two pixels long.** The plan priced the dots as R3D
+  marks and worried about raising the four mark slots to eight. A 2-pixel
+  LINE costs R3D exactly what a mark does - one piece, two pixels - and the
+  line list already exists, so the dots needed no renderer change, no
+  packet field and no new bss in four R3D builds. Four of them, as the
+  owner's "four unless a look pass says otherwise".
+- **Dots age by ticks, not frames.** The first version aged them per
+  FRAME; looking at the glass showed nothing, because a host-stepped game
+  runs several frames between two steps and the dots were gone before the
+  screenshot. On a fast machine the same would have happened in play. The
+  age is now the block's tick less the last packet's, so a frame with no
+  tick moves nothing.
+- **Which mount fired?** The events say only "a beam fired". Rather than
+  spend the last free event bit, FRAME asks each gun mount whether its
+  cool is within the ticks since the last packet - a cosmetic rule the host
+  reference computes the same way.
+
+**Measured** (MartyPC, CGA, the planet scene, 178 frames): a THRESHER as
+dots against the same THRESHER drawn as A1's beam lines: FRAME +5.4k cycles
+a frame, R3D's lines -6.7k, the whole frame about 30k LOWER on the mean - the
+two long lines a shot were the expensive part. FOWLER's spray: +2.3k in
+FRAME, the frame unchanged within noise. FLT +675 bytes (the dots are most
+of it - the plan guessed 80).
+
+**Host**: the ATLAS with its self-aimed WARDEN wins the tier-0 fighter in
+38 s and runs out of rounds against anything bigger, as the plan's hook
+predicted (36 s): THISTLE (A3u) is the rest of its answer.
+
+**Tested**: the host references' selfchecks, the regulus unit rows with
+five new fitted recordings and red arms that take the ARC and BURST rules
+out; `regulusflight`'s 3d leg grown by five ships (THRESHER, FOWLER, the
+ATLAS's WARDEN, SCEPTRE, STARLING), `regulusframe` with two new fights
+(the ATLAS's dots, FOWLER's burst - the row fails unless both are seen),
+and `regulusexact`, once each at the end. Looked at on CGA, VGA and
+Hercules. **Not tested**: an enemy with a gun (none has one before A5);
+STARLING's pair (A3).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

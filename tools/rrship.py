@@ -141,8 +141,9 @@ WEAPONS = [
     _w('FOWLER', 'FWL', WT_GUN, SZ_M, 5, 900,
        S.W(_G, 10, 24, 0, 8, lead=2, area=64, pierce=16, split=0xE2, fx=FX_BURST, gun=True),
        rack=40, racks=3, rnd=3),
-    # WARDEN - the ATLAS's: until wave A2 builds the ARC it fires along the
-    # nose with THRESHER's area (its `area`, unread once the arc is)
+    # WARDEN - the ATLAS's: self-aimed (the ARC, RR_SIMVER 28) - it fires
+    # whenever the target is in the front hemisphere and in range (its
+    # `area` 20 is unread: kept for a reader that would aim it)
     _w('WARDEN', 'WRD', WT_GUN, SZ_M, 7, 1300,
        S.W(_G, 2, 6, 0, 18, lead=0, area=20, fx=FX_ARC, gun=True), rack=240, racks=4, tier=2, rnd=1),
     _w('SERPENTINE', 'SRP', WT_BOLT, SZ_M, 5, 1500,

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 62          ; the spine refuses a module built with another
+RR_ABI          equ 65          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -214,6 +214,10 @@ RR_ABI          equ 62          ; the spine refuses a module built with another
                                 ; ship record changed while docked), RRSL_SIZE
                                 ; 23; RRSS_JFUEL, RRSS_OUTFIT, RRSS_MARKET
                                 ; (built as 57, renumbered at the merge onto 59)
+                                ; 65: ARMS A2 (built as 61; 63, 64 other waves') (REGULUS-SPEC 12.7.10): the
+                                ; ARC and the BURST (RR_SIMVER 28), the guns'
+                                ; tracer dots in FRAME's lines (no packet
+                                ; field moved)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
