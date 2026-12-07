@@ -1379,6 +1379,57 @@ is 93%). **Tested:** `rrmodel.py --selfcheck` (now also proves `ships/`),
 outline on three adapters, a red arm); `make`'s fast tier. Not tested: any
 of it in the game, since nothing draws it yet.
 
+## 2026-12-07 - The two later ships brought in: LANTERN and MAGPIE
+
+**The ask.** The owner put the two future classes into this phase: "You
+can also add the other two ships to this pass, please; no reason not to
+have all we plan to in." LANTERN, the sensor scout ("sounds like an
+avoidance Kite, but could work"), should read as fragile and all eyes and
+must not be taken for the KITE at fight range. MAGPIE, the salvager
+("Magpie salvages more": pods pulled into the hold, debris into scrap),
+should read as a working ship. The art only again: models, hold masks,
+pictures; another agent sets their stats in `rrship.py`.
+
+**Decisions.**
+
+- LANTERN is a glass needle under a big hexagonal dish on a mast. The
+  dish is the identity, so it got the faces: a shallow pyramid rather
+  than a flat disc, facing forward and tipped up, glass in front - head-on
+  it is the biggest thing in the picture.
+- MAGPIE is the only hull widest at the nose (a flared scoop with a black
+  mouth) and the only lopsided one (one crane jib on the starboard back).
+  Lopsided was chosen over grapples because a single arm reads from
+  behind, where a pair of grapples would hide behind the box.
+- Shape before colour: the owner will colour ships per faction, so
+  neither ship relies on its paint to be told apart.
+- Their hold masks are LANTERN 4 (2 x 2) and MAGPIE 12 (4 x 3, the belly
+  hold); `rrshipart.LATER` keeps them out of the list `rrship.py`'s
+  selfcheck compares with its six classes until it has their stats.
+
+**Discoveries.**
+
+- A flat mast on the centre plane draws nothing head-on, and left the
+  dish floating above the hull: the picket's lesson again, and again the
+  cure was a thin solid.
+- Three convex hulls that overlap in plan (a jib reaching over a scoop)
+  need a plane between each pair: the scoop's mouth had to drop below the
+  body's top so the jib's whole hull sits above it.
+- A tetrahedron with a long tip is a needle: the first jib drew as a
+  stray line. Widening its base made it an arm for no extra face.
+- PILGRIM's far pod hid behind the box from the rear three-quarter;
+  raising both pods onto the box's shoulders lets the far one show its
+  own glowing stern, at the same counts and cost.
+- MASTIFF's mid plate is edge-on at exactly level flight. Tilting it 24
+  degrees costs nothing and shows the H's bar; it is a proposal only,
+  because the gunship is R3D's own and carries exact-frame pins.
+
+**Measured, by the props' rule (not on the machine):** LANTERN's worst
+pose at 1 km is 140k on CGA (87% of the station's ceiling; 176k of 229k
+on Hercules), MAGPIE's 124k (77%; 168k). **Tested:** `rrmodel.py
+--selfcheck`, `rrshipart.py --selfcheck` (now eight classes' masks inside
+their outlines on three adapters), `rrship.py --selfcheck`, `make`'s fast
+tier. Not tested: anything in the game - nothing draws these yet.
+
 ## 2026-12-07 - The front screens' text, drawn by what changed
 
 **The owner:** *"we need to rework some of the text drawing - it seems to

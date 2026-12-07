@@ -286,8 +286,9 @@ Nothing here is ticked.
   offer opens the station screen too. Closes *Owed*'s "the dock's launch".
 - [ ] **H-S27 The hulls and the six outlines.** Authored and proved, not
   wired (REGULUS-SHIPS-ART, merged 2026-12-07): WREN, PILGRIM and ATLAS get
-  their own hulls (`apps/regulus/models/ships/`), plus three enemy hulls
-  and two sketches. Each class's mask is `rrship.CLASSES`', equal to
+  their own hulls (`apps/regulus/models/ships/`), plus three enemy hulls;
+  LANTERN and MAGPIE were finished from sketches into flyable hulls with
+  masks (4 and 12 cells) in a second pass (REGULUS-SHIPS-ART 1.1). Each class's mask is `rrship.CLASSES`', equal to
   `rrshipart.pick_mask` (`rrship --selfcheck` asserts it); the outlines are
   per-adapter pixel polygons (SPEC 19.14). Wiring them (prop ids, STN's
   outline table) is H5's and H4's.
