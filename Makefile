@@ -23711,8 +23711,8 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) tools/rrbudget.py apps/regulus/rrabi.inc | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(RRMODBINS)
-$(BUILD)/regulus.bin: $(RRGEN)/rrlayout.inc apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ apps/regulus/regulus.asm
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 $(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rr3dnav.inc apps/regulus/rrabi.inc apps/os88api.inc $(RRGENINC) | $(BUILD)
