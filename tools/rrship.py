@@ -860,14 +860,15 @@ STN_WHY = {M_BUY: 'NO MARKET HERE YET',  # a plain fact (grey a fact, never
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
 INV_FOOT = 'E:EJECT TAB I:CLOSE'
 SELL_FOOT = 'ENTER:SELL ESC:MENU'
-TAB_FOOT = 'TAB I:CLOSE'                # SHIP and PARTS: nothing to eject
+TAB_FOOT = 'TAB I:CLOSE'                # SHIP: nothing to eject
+PARTS_FOOT = 'ARROWS TAB I:CLOSE'       # PARTS: the arrows pick a slot
 FOOT_W = 20
 
 
 def foot(station=False, focus=False, tab=0):
     """The cockpit's foot strip while STN is up: its key line, centred in
     FOOT_W cells - E:EJECT on the inventory's HOLD tab only."""
-    t = (SELL_FOOT if focus else STN_FOOT) if station else (TAB_FOOT if tab else INV_FOOT)
+    t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -923,13 +924,14 @@ def run_view(run):
 
 
 def inv_panel(v, form='lo'):
-    """THE SHIP STATUS PANEL (H-S18), the left quarter in flight: a line a
-    text row, PANEL_LINES of them (the rest blank). ARMOUR is the fitted
-    ship's (fit_view: the SHIP tab's own figure - FLT's live block lags a
-    fit until its next tick); the routing is the LIVE block's (v['route']:
-    FLT's proute) when the view carries it. The cargo and the credits are
-    the cockpit's top strip's, always shown: the panel shows what nothing
-    else does in their rows - HULL, FIX (the full repair's price) and DRV."""
+    """THE SHIP STATUS PANEL (H-S18), the left quarter: ONE panel for the
+    HOLD, SHIP and PARTS tabs (a Tab never redraws it). A line a text row,
+    PANEL_LINES of them (the rest blank): the NAME PLATE (the class,
+    inverted: inv -3), the role, ARM (the fitted ship's armour: fit_view, the
+    SHIP tab's own figure), PWR (the live routing's letter inverted), HULL,
+    FIX (the full repair's price), DRV, SPD/TRN (warning ink when the cargo
+    costs), GUN, ALT and FLR. The credits and the cargo are the cockpit's
+    top strip's; RUN, JUMPS and KILLS are SHIP's detail line."""
     w = VIEW_TEXT[form]['panel']
     sh, k = v['ship'], v['cls']
     c = CLASSES[k]
@@ -937,26 +939,34 @@ def inv_panel(v, form='lo'):
     cargo = hold_mass(v['hold'])
     spd, trn = load_pcts(k, sh['parts'], cargo)
     gun, alt = d['w']
-    altw = KIND_WORD[alt['kind']]
-    if alt['kind'] == S.WK_MSL:
-        n = sh['ammo'][1]
-        altw = ('MSL%d' % n) if n < 10 else ('M%d' % n)
     pwr = w - 3
-    L = [_line('', c['name'], 'L', w),
+    L = [_line('', c['name'], 'L', w, inv=-3),
          _line(c['role'], '', 'L', w),
          _line('ARM', '%d%%' % armour_pct(d['armour']), w=w),
          _line('PWR', 'SBW', w=w, inv=pwr + {0: 1, 1: 0, 2: 2}[v.get('route', sh['route'])]),
-         _line('GUN', KIND_WORD[gun['kind']], w=w),
-         _line('ALT', altw, w=w),
-         _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
-         _line('TRN', '%d%%' % trn, w=w, warn=trn < 100),
          _line('HULL', '%d' % sh['hull'], w=w),
          _line('FIX', '%d' % repair_cost(sh['hull'], d['hull_max'], sh['hdmg']), w=w),
-         _line('DRV', '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10), w=w),
-         _line('RUN', '%04X' % v['gseed'], w=w),
-         _line('JUMPS', '%d' % v['jumps'], w=w),
-         _line('KILLS', '%d' % v['kills'], w=w)]       # (HOLD n/m: the title's)
+         _line('DRV', drive_secs(d), w=w),
+         _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
+         _line('TRN', '%d%%' % trn, w=w, warn=trn < 100),
+         _line('GUN', KIND_WORD[gun['kind']], w=w),
+         _line('ALT', alt_word(v), w=w),
+         _line('FLR', '%d' % sh['flares'], w=w)]
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
+
+
+def drive_secs(d):
+    return '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10)
+
+
+def alt_word(v):
+    """The ALT mount: its kind, a missile's with its rounds (MSLn, Mnn)."""
+    sh = v['ship']
+    alt = fit_view(v['cls'], sh['parts'])[0]['w'][1]
+    if alt['kind'] == S.WK_MSL:
+        n = sh['ammo'][1]
+        return ('MSL%d' % n) if n < 10 else ('M%d' % n)
+    return KIND_WORD[alt['kind']]
 
 
 def inv_title(v, tab=0, form='lo', station=False):
@@ -967,7 +977,9 @@ def inv_title(v, tab=0, form='lo', station=False):
     c = CLASSES[v['cls']]
     used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
     left = ' STATION' if station else ' HOLD  SHIP  PARTS'
-    right = '%s %d/%d ' % (c['name'], used, cap)
+    right = ''
+    if station or tab == 0:     # the HOLD's load (the cockpit strip's CGO
+        right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold']))  # will be fuel)
     return left + right.rjust(w - len(left)), None if station else TAB_AT[tab]
 
 
@@ -1101,31 +1113,92 @@ def inv_first(mask):
     return next(i for i in range(CELLS) if mask >> i & 1)
 
 
+BODY_ROWS = {'lo': 14, 'herc': 24}     # the right part's text rows (y 8 to the detail line)
+PSLOTS = 6                              # PARTS' slot rows (utilities: later rows)
+
+
+def body_w(form):
+    """A page's cells: the detail line's less the gutter's (19.13)."""
+    return VIEW_TEXT[form]['detail'] - 1
+
+
+def _lr(left, right, w):
+    return (left + right.rjust(w - len(left)))[:w]
+
+
+def part_name(v, slot):
+    pid = v['ship']['parts'][slot]
+    return PARTS[pid]['name'] if pid else 'STOCK'
+
+
 def ship_page(v, form='lo'):
-    """The SHIP tab's lines (H-S23), the right three quarters, from its row 1."""
-    w = VIEW_TEXT[form]['detail']
+    """THE SHIP TAB (design B, the schematic): its text rows - GUN and ALT
+    (the part or STOCK, the mount's kind), the picture's rows blank (the
+    outline, st_outl), SHD and NRG (bars: ship_bars), PLANT and DRV, ARMOUR
+    and FLR."""
+    w = body_w(form)
     sh, k = v['ship'], v['cls']
-    d, mass = fit_view(k, sh['parts'])
-    cargo = hold_mass(v['hold'])
-    dr = (d['drive'] * 1000 + 1820) // 3641
-    L = ['HULL    %d/%d' % (sh['hull'], d['hull_max']),
-         'SHIELD  %d/%d' % (sh['shield'], d['shield_max']),
-         'ENERGY  %d/%d' % (sh['energy'], d['energy_max']),
-         'ARMOUR  %d%%' % armour_pct(d['armour']),
-         'PLANT   %d %s' % (d['plant'], S.ROUTE_NAMES[v.get('route', sh['route'])]),
-         'DRIVE   %d.%dS' % (dr // 10, dr % 10),
-         'MASS    %dT' % (mass + cargo),
-         'FLARES  %d' % sh['flares']]
+    d, _ = fit_view(k, sh['parts'])
+    nb = BODY_ROWS[form]
+    L = [_lr('GUN ' + part_name(v, PS_GUN), KIND_WORD[d['w'][0]['kind']], w),
+         _lr('ALT ' + part_name(v, PS_ALT), alt_word(v), w)]
+    L += [''] * (nb - 6)
+    L += [_lr('SHD', '%d/%d' % (sh['shield'], d['shield_max']), w),
+          _lr('NRG', '%d/%d' % (sh['energy'], d['energy_max']), w),
+          _lr('PLANT   %d %s' % (d['plant'], S.ROUTE_NAMES[v.get('route', sh['route'])]), 'DRV ' + drive_secs(d), w),
+          _lr('ARMOUR  %d%%' % armour_pct(d['armour']), 'FLR %d' % sh['flares'], w)]
+    return [t.ljust(w) for t in L]
+
+
+def ship_bars(v, form='lo'):
+    """SHIP's two bars: (row, filled pixels, of pixels)."""
+    w = body_w(form)
+    sh = v['ship']
+    d, _ = fit_view(v['cls'], sh['parts'])
+    px = (w - 8) * 8 - 32
+    nb = BODY_ROWS[form]
+    return [(nb - 4, px * min(sh['shield'], d['shield_max']) // max(1, d['shield_max']) if d['shield_max'] else 0, px),
+            (nb - 3, px * min(sh['energy'], d['energy_max']) // max(1, d['energy_max']) if d['energy_max'] else 0, px)]
+
+
+def ship_detail(v, form='lo'):
+    w = VIEW_TEXT[form]['detail']
+    return (' RUN %04X  J %d  K %d' % (v['gseed'], v['jumps'], v['kills']))[:w].ljust(w)
+
+
+def parts_page(v, form='lo', cur=0):
+    """THE PARTS TAB (design A): a row a part slot (the cursor's label
+    inverted: parts_cursor), then the PANE for the cursor's slot - its part
+    (or STOCK; a mount's kind at the right), then what the part does: MASS
+    and each of PLANT, ARMOUR, SHIELD, DRIVE it changes (none invented:
+    utilities, upgrades, racks and fuels arrive with their waves)."""
+    w = body_w(form)
+    sh = v['ship']
+    d, _ = fit_view(v['cls'], sh['parts'])
+    L = ['%-7s%s' % (PS_NAMES[s_], part_name(v, s_)) for s_ in range(PSLOTS)]
+    pid = sh['parts'][cur]
+    right = ''
+    if cur == PS_GUN:
+        right = KIND_WORD[d['w'][0]['kind']]
+    elif cur == PS_ALT:
+        right = alt_word(v)
+    L.append(_lr(part_name(v, cur), right, w))
+    if not pid:
+        L.append('NO PART FITTED')
+    else:
+        p = PARTS[pid]
+        L.append('MASS %dT' % p['mass'])
+        for key, lab, f in (('plant', 'PLANT +', '%d'), ('armour', 'ARMOUR +', '%d%%'),
+                            ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE +', '%d')):
+            if p.get(key, 0):
+                L.append(lab + f % (armour_pct(p[key]) if key == 'armour' else p[key]))
+    L += [''] * (BODY_ROWS[form] - len(L))
     return [t[:w].ljust(w) for t in L]
 
 
-def parts_page(v, form='lo'):
-    """The PARTS tab (H-S23): the six part slots, read-only in 4a."""
+def parts_detail(v, form='lo'):
     w = VIEW_TEXT[form]['detail']
-    L = []
-    for s_, pid in enumerate(v['ship']['parts']):
-        L.append(('%-7s%s' % (PS_NAMES[s_], PARTS[pid]['name'] if pid else 'STOCK'))[:w].ljust(w))
-    return L
+    return ' FITTED AT A STATION'.ljust(w)
 
 
 def sell(credits, h, i):
@@ -1140,7 +1213,10 @@ def sell(credits, h, i):
     return min(CR_MAX, credits + n * ITEMS[it]['value']), h, True
 
 
-def stn_panel(v, sel, new=None, form='lo'):
+SVC_REPAIR, SVC_REARM, SVC_REFUEL = 1, 2, 4   # RRSL_SVC: a bit SET, NOT offered
+
+
+def stn_panel(v, sel, new=None, form='lo', svc=0):
     """THE STATION MENU (H-S22) in the left quarter: the seven entries (the
     greyed ones a fact), the selection inverted, then the bank before and
     after the choice under the cursor (`new`, None: blank), the hull and
@@ -1149,7 +1225,8 @@ def stn_panel(v, sel, new=None, form='lo'):
     sh = v['ship']
     L = []
     for k, name in enumerate(STN_MENU):
-        L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1, grey=k not in STN_LIVE))
+        L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1,
+                       grey=k not in STN_LIVE or (k == M_REPAIR and svc & SVC_REPAIR)))
     L += [_line('', '', 'L', w),
           _line('CR', '', 'L', w), _line('', '%d' % v['credits'], w=w),
           _line('NEW', '', 'L', w), _line('', '' if new is None else '%d' % new, w=w),
@@ -1159,7 +1236,7 @@ def stn_panel(v, sel, new=None, form='lo'):
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
-def stn_detail(v, sel, cell=None, form='lo'):
+def stn_detail(v, sel, cell=None, form='lo', svc=0):
     """The detail line at a station: the choice under the cursor - a greyed
     one's reason, REPAIR's price, SELL's (cell None: the menu's own line)."""
     w = VIEW_TEXT[form]['detail']
@@ -1167,6 +1244,8 @@ def stn_detail(v, sel, cell=None, form='lo'):
     hmax = CLASSES[v['cls']]['hull_max']
     if sel in STN_WHY:
         t = STN_WHY[sel]
+    elif sel == M_REPAIR and svc & SVC_REPAIR:
+        t = 'NO REPAIRS HERE'
     elif sel == M_REPAIR:
         c = repair_cost(sh['hull'], hmax, sh['hdmg'])
         t = 'NOTHING TO REPAIR' if not c else 'REPAIR ALL %dCR' % c
@@ -1188,10 +1267,12 @@ def stn_detail(v, sel, cell=None, form='lo'):
     return (' ' + t)[:w].ljust(w)
 
 
-def stn_new(v, sel, cell=None):
+def stn_new(v, sel, cell=None, svc=0):
     """NEW, the bank after the choice under the cursor: REPAIR's, SELL's on
     a stack it would sell; else None (blank)."""
     sh = v['ship']
+    if sel == M_REPAIR and svc & SVC_REPAIR:
+        return None
     if sel == M_REPAIR:
         hmax = CLASSES[v['cls']]['hull_max']
         if not repair_cost(sh['hull'], hmax, sh['hdmg']):
@@ -1234,6 +1315,24 @@ def stn_layout(cls, form):
         gx //= 2
         polys = [[(x // 2, y) for x, y in q] for q in polys]
     return gx, gy, pitch[0], pitch[1], polys
+
+
+def msg_slot(form):
+    """The cockpit's MESSAGE SLOT (rrpanel's TS_MSG text, 20 cells) in VIEW
+    pixels - the one source for STN's foot strip, which covers it while STN
+    is up and puts it back at the close (REGULUS-SPEC 19.13). Every adapter
+    of the form, every ship's cockpit, must agree."""
+    import rrpanel as P
+    at = set()
+    for a in P.FAMILY[form]:
+        vx, vy = P.ADAPTERS[a]['view'][:2]
+        for s_ in P.SHIPS:
+            _, inst, _ = P.build(a, s_)
+            m = [(i['x'] - vx, i['y'] - vy) for i in inst if i['type'] == P.IT_TEXT and i['src'] == P.TS_MSG]
+            assert len(m) == 1, (a, s_)
+            at.add(m[0])
+    assert len(at) == 1, (form, at)
+    return at.pop()
 
 
 def emit_stn(outdir):
@@ -1298,6 +1397,9 @@ def emit_stn(outdir):
             total += len(b)
             L.append('stn_out%d_%d: db %s' % (k, fi, ', '.join(str(x) for x in b)))
     L.append('STN_OUTBYTES equ %d' % total)
+    for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
+        L.append('STN_MSGX%d equ %d' % (k, x))
+        L.append('STN_MSGY%d equ %d' % (k, y))
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
         f.write('\n'.join(L) + '\n')
