@@ -533,6 +533,12 @@ def main(argv):
             else:
                 dispcp.open_named(m, mo, S, wait, 0, 0, how, expect="window")
             tick(m, 60)
+            # ...UNLESS NOTHING OF IT IS ON THE GLASS: on CGA every package
+            # opens zoomed over the whole band (SPEC.md 11.95) and buries the
+            # Task Manager, whose paint - and the count it settles - then
+            # never runs. Bring it back up before reading the count
+            dispcp.raise_covered(m, mo, S, slot)
+            tick(m, 60)
             say("  ... %-8s -> %d rows" % (what, tm.word("tm_hrows")))
 
         rows, fit = settle_rows(m, tm), tm.word("tm_maxrow")
@@ -584,12 +590,24 @@ def main(argv):
         # --- 1. the bar survives its own list's refresh --------------------
         mo.to(*park)
         tick(m, 30)
+        # CGA's Dock is auto-hidden (SPEC.md 30.6) and the raises above went
+        # through its tiles: it slides away on its own clock, over the bar's
+        # bottom twenty rows, so a capture pair spanning that is a pair about
+        # the Dock. Wait for it to be gone, on the guest's state
+        os88marty.until(m, lambda _: m.read(S("dock_up"), 1)[0] == 0,
+                        "the auto-hidden Dock to close", guest=20.0)
+        tick(m, 10)
         for _ in range(3):                  # ...over a list that held still:
             b0, before = glass_bar(m, tm)   # a claim made in the window is a
             tick(m, 4 * SLOW_FRAMES)        # bar that SHOULD move (glass_bar)
             b1, after = glass_bar(m, tm)    # four unattended refreshes
-            if b1 == b0:
+            if b1 == b0 and after == before:
                 break
+            # ...and a pair whose NUMBERS agree may still straddle the
+            # window's own repaint after a raise (CGA raises through the
+            # Dock, SPEC.md 30.6, and the Dock's going repaints under it):
+            # the first capture was a bar not drawn yet. Take the pair again
+            # once it has had its frames, as a moved list is
             say("heapscrl: the list moved under the refreshes (%r -> %r); "
                 "again" % (b0, b1))
         if not check(b1 == b0 and after == before,

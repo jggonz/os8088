@@ -93,8 +93,7 @@ ar_holdit:
     mov bx, [ar_bd]                 ; the picture again: the board's setup
     mov si, [ar_win]                ;   (the mode, its colours, every cell)
     call [bx+BD_SETUP]
-    call ar_snd_open
-    ret
+    jmp ar_snd_open
 
 ; ar_ovbox - the box over the picture: PAUSED, or the game's card (F1),
 ; and how to go on. White on black in the system font, on the game's own
@@ -166,6 +165,12 @@ ar_ovbox:
     mov ax, [ar_ovy]
     add ax, bp
     call ar_ovaddr                  ; ES:DI = the row's first byte
+    cmp byte [ar_fsi+FSI_BPP], 8    ; a byte a pixel (mode 13h): the row is
+    jne .rowset                     ;   made in ar_ovrow and expanded after
+    push ds
+    pop es
+    mov di, ar_ovrow
+.rowset:
     mov ax, bp                      ; which line, and which of its rows
     sub ax, 4
     jb .edge
@@ -233,6 +238,10 @@ ar_ovbox:
     mov al, 0x01
     stosb
 .next:
+    cmp byte [ar_fsi+FSI_BPP], 8
+    jne .nx
+    call ar_ov8put                  ; (arc13.inc)
+.nx:
     inc bp
     cmp bp, [ar_ovh]
     jb .row
@@ -610,8 +619,7 @@ af_setenter:
 .has:
     mov byte [af_setm], 1
     mov byte [af_dsi], 0
-    call af_card
-    ret
+    jmp af_card
 
 ; af_setleave - out of SETTINGS: the card as it was, and the switches kept
 ; in ARCADE.DAT if they moved (a game in memory is powered on again with
@@ -785,5 +793,4 @@ ar_datwrite:
     mov bx, ar_places
     mov cx, AR_DATSZ
     mov di, ar_datst
-    call od_write
-    ret
+    jmp od_write

@@ -12,7 +12,7 @@ store the boot took), then COVERS EVERY FREE KB OF THE POOL with pinned
 mx_tab records written through the debugger (owner FEh with MX_FPIN, which
 KERN-MEGA-MEMORY-PLAN MC3's pack leaves in place) - a machine whose extended memory
 a program holds - and opens the Control Panel. CTRL.DRV is loaded low and
-moved above 1MB by mod_hi (mega_hiclaim2, the top rank), which with the pool
+moved above 1MB by mod_hi (mega_claimf's pair, the top rank), which with the pool
 full can only succeed by SHEDDING caches, cheapest first:
 
   1. CTRL.DRV's mod_tab row names a base above 1MB with the panel open

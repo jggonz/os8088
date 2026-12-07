@@ -468,7 +468,8 @@ EU_H        equ 131             ; ...and its LAST ROW: a short clear leaves a
 %ifdef ETHDIAG
 ; -----------------------------------------------------------------------------
 ; eu_diag - ETHDIAG=1's field readout over the Router and Name rows (BX = the
-; Name row, kept): `M.... S.... F....` and `C.... D.... T..`. The window
+; Name row, kept): `M.... S.... F....` and `D.... T.. O....`, O the card's
+; receive overruns (window 6 +5, read-to-clear, so banked in [eth_dovr]). The window
 ; switch and the reads are one critical section, and window 1 is put back,
 ; so a nic_rx on another task never meets window 3 or 4
 ; -----------------------------------------------------------------------------
@@ -496,20 +497,20 @@ eu_diag:
     in  ax, dx
     mov cl, 'F'
     call eu_dw
-    sub dx, EL3_W3_RXFREE - (EL3_W3_IC + 2)
-    in  ax, dx
-    push ax
+    mov al, 6
+    call el3_win
+    add dx, 5                   ; RX overruns: frames the full FIFO refused
+    in  al, dx
+    xor ah, ah
+    add [eth_dovr], ax
     mov al, 1
     call el3_win
-    pop ax
     popf
     mov byte [di-1], 0
     mov si, eu_buf
     call eu_val
     add bx, EU_ROW
     mov di, eu_buf
-    mov cl, 'C'
-    call eu_dw
     mov ax, [eth_ndrop]
     mov cl, 'D'
     call eu_dw
@@ -517,7 +518,12 @@ eu_diag:
     inc di
     mov al, [eth_dtx]
     call eu_hexb
-    mov byte [di], 0
+    mov byte [di], ' '
+    inc di
+    mov ax, [eth_dovr]
+    mov cl, 'O'
+    call eu_dw
+    mov byte [di-1], 0
     mov si, eu_buf
     call eu_val
     pop bx

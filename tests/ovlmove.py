@@ -108,7 +108,10 @@ def main():
         def raise_win(slot):
             w = [x for x in os88geom.windows(m, S) if x.i == slot][0]
             pt = cmemmove.uncovered(m, S, w)
-            mo.click(*pt)
+            if pt is None:          # SPEC.md 11.95: buried under a window
+                dispcp.raise_covered(m, mo, S, slot)    # CGA opened zoomed
+            else:
+                mo.click(*pt)
             os88marty.settle(m)
 
         dispcp.open_named(m, mo, S, os88marty.settle, *disk,
@@ -143,7 +146,10 @@ def main():
 
         # --- close heapfrag: the floor under the module opens ---------------
         pt = cmemmove.uncovered(m, S, hf_win, prefer_title=True)
-        mo.click(*pt)
+        if pt is None:              # SPEC.md 11.95: wholly covered on CGA
+            dispcp.raise_covered(m, mo, S, hf_win.i)
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)
         os88marty.settle(m)

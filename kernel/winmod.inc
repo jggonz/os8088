@@ -31,6 +31,12 @@
 ; and minimize touching, as Windows 95 lays them out. Each is a band of
 ; WNB_W x WNB_H - the button without its top row and left column, which are
 ; its lit edge and are drawn as two lines.
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine WNM_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 WN_BTY      equ 2               ; button top, below W_Y
 WN_BTH      equ 14
 WN_CLOSE    equ 19              ; button LEFT edge = W_X + W_W - this
@@ -423,8 +429,8 @@ wn_bx:
     add ax, [di+W_W]
     ret
 ; wn_by - BX = the buttons' top y
-wn_by:
-    WM_TITLE_Y bx, di, WN_BTY
+wn_by:                          ; ...plus ONE: both callers start a row
+    WM_TITLE_Y bx, di, WN_BTY + 1   ; down (kern_mega size pass 3: -2)
     ret
 ; wn_hl - AX = x1, BX = x2: the buttons' top row, in [gfx_color]
 wn_hl:
@@ -441,8 +447,7 @@ wn_band:
     push ax
     call wn_bx
     inc ax                      ; the band starts one column in...
-    call wn_by
-    inc bx                      ; ...and one row down
+    call wn_by                  ; ...and one row down (wn_by's +1)
     mov dx, WNB_H
     mov cx, WNB_W
     call wn_blit
@@ -450,8 +455,7 @@ wn_band:
 ; wn_vl - AX = a button's offset: its left edge, the rows under its top one
 wn_vl:
     call wn_bx
-    call wn_by
-    inc bx
+    call wn_by                  ; (one row down: wn_by's +1)
     lea dx, [bx+WN_BTH-3]
     call KERNEL_SEG:apic_gfx_vline  ; AX = x, BX = y1, DX = y2
     ret
@@ -475,9 +479,10 @@ wn_blit:
     mov cx, ax
     and cl, 7                   ; CL = the phase
     mov di, wn_tmp
+    cld
 .row:
-    mov ah, [cs:si]             ; AH = the row's left byte, AL its right one
-    mov al, [cs:si+1]
+    cs lodsw                    ; the row's two bytes, SI past them...
+    xchg al, ah                 ; ...AH = its left byte, AL its right one
     xor bp, bp                  ; BP's low byte collects what spills off
     push cx
     xor ch, ch
@@ -494,16 +499,14 @@ wn_blit:
     mov ax, bp
     mov [CSEG di+2], ah         ; (RCR filled BP from bit 15 down)
     CSDO_OFF
-    inc si
-    inc si
     add di, 3
     dec dx
     jnz .row
     pop ax                      ; x, and the rest as the caller passed them
     mov bp, sp
-    mov bx, [ss:bp+10]          ; y (the stack: bp di si dx cx bx ax)
-    mov cx, [ss:bp+8]           ; width
-    mov dx, [ss:bp+6]           ; rows
+    mov bx, [bp+10]             ; y (the stack: bp di si dx cx bx ax)
+    mov cx, [bp+8]              ; width
+    mov dx, [bp+6]              ; rows
     mov si, wn_tmp
     mov bp, 3
     call COLD_SEG:gbz_gfx_blit1 ; CF = refused: an argument error, and these
@@ -715,10 +718,7 @@ wn_stick:
 .stick:
     WNK cur_unlazy              ; the arrow: any deferred hide spent, then
     WNK cursor_show             ; drawn at the pointer, which the ISR will not
-    CSDO_ON
-    mov [CSEG wn_lastx], cx     ; move while we hold the lock
-    mov [CSEG wn_lasty], dx
-    CSDO_OFF
+    call wn_mark                ; move while we hold the lock
 
     ; --- UP: wait for the next click ------------------------------------------
 .wait:
@@ -826,6 +826,15 @@ wn_inmenu:
     stc
     ret
 
+; wn_mark - CX/DX, the pointer, as the last one seen (wn_stick's and
+; wn_track's one run, kern_mega size pass 3)
+wn_mark:
+    CSDO_ON
+    mov [CSEG wn_lastx], cx
+    mov [CSEG wn_lasty], dx
+    CSDO_OFF
+    ret
+
 ; wn_track - the highlight follows the pointer, IF the pointer moved (so a
 ; key's choice is not undone by a mouse that is standing still) - and so does
 ; the arrow
@@ -837,10 +846,7 @@ wn_track:
     cmp dx, [cs:wn_lasty]
     je .out
 .moved:
-    CSDO_ON
-    mov [CSEG wn_lastx], cx
-    mov [CSEG wn_lasty], dx
-    CSDO_OFF
+    call wn_mark
     WNK cursor_hide
     WNK menu_hover              ; AX = the item under it, 0xFFFF none
     call wn_sel
@@ -1039,3 +1045,6 @@ wnb_grip:
     db 10011001b, 10011000b
 section .text
 %endif                          ; KERN_BIG
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG WNM_CSEGK        ; override)
+%endif

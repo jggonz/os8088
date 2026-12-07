@@ -36,9 +36,7 @@ wc_s_clen:      db 'content-length:', 0
 ; --- WIRECHAT.CFG (SPEC.md 113.8) ------------------------------------------------
 wc_cfgname:     db 'WIRECHAT.CFG', 0
 wc_k_host:      db 'host', 0
-wc_k_nick:      db 'nick', 0
 wc_k_notify:    db 'notify', 0
-wc_k_friend:    db 'friend', 0
 wc_k_code:      db 'code', 0
 wc_k_theme:     db 'theme', 0
 wc_def_host:    db 'os8088.com', 0
@@ -72,17 +70,18 @@ wc_s_haway:     db 'AWAY', 0
 wc_s_hbusy:     db 'BUSY', 0
 wc_hwords:      dw wc_s_hon, wc_s_haway, wc_s_hbusy
 wc_s_brand:     db 'WireChat', 0
-wc_s_online:    db 'ONLINE', 0          ; the right pane's sections
+wc_s_online     equ wc_s_hon            ; the right pane's sections: the same word
 wc_s_frnds:     db 'FRIENDS', 0
 wc_s_direct:    db 'DIRECT', 0
 wc_s_nodm:      db 'No direct messages', 0
 wc_s_msgto:     db 'Message ', 0        ; the empty field's placeholder
 wc_s_f1:        db 'F1 Help', 0         ; the status bar's legend
-wc_s_f2:        db 'F2 Rooms', 0
-wc_s_f3:        db 'F3 Friends', 0
+wc_s_f2:        db 'F2 '
+wc_m_rooms:     db 'Rooms', 0           ; the menu's title, the legend's tail
+wc_s_f3:        db 'F3 '
+wc_m_frnd:      db 'Friends', 0         ; the menu's title, the legend's tail
 wc_fkeys:       dw wc_s_f1, wc_s_f2, wc_s_f3
 wc_s_colon:     db ': ', 0
-wc_s_inrm:      db ' in #', 0
 wc_s_dots:      db '...', 0
 wc_s_private:   db 'Private conversation', 0
 wc_s_new1:      db ' new message ', 0
@@ -92,7 +91,8 @@ wc_s_onl:       db ' online', 0
 wc_s_notify:    db 'Notifications: ', 0
 wc_s_on:        db 'On ', 0              ; as wide as Off: the spans stay put
 wc_s_off:       db 'Off', 0
-wc_s_ment:      db ' mentioned you in #', 0
+wc_s_ment:      db ' mentioned you'
+wc_s_inrm:      db ' in #', 0
 ; the day divider's words (SPEC.md 113.5): three letters each, so the name of
 ; a day is an index times four
 wc_s_days:      db 'Sun', 0, 'Mon', 0, 'Tue', 0, 'Wed', 0, 'Thu', 0, 'Fri', 0
@@ -100,7 +100,8 @@ wc_s_days:      db 'Sun', 0, 'Mon', 0, 'Tue', 0, 'Wed', 0, 'Thu', 0, 'Fri', 0
 wc_s_months:    db 'Jan', 0, 'Feb', 0, 'Mar', 0, 'Apr', 0, 'May', 0, 'Jun', 0
                 db 'Jul', 0, 'Aug', 0, 'Sep', 0, 'Oct', 0, 'Nov', 0, 'Dec', 0
 ; the status bar's word for each LK_*, in that order
-wc_lk_nonick:   db 'Choose a nick', 0
+wc_lk_nonick:   db 'Choose a '
+wc_k_nick:      db 'nick', 0            ; WIRECHAT.CFG's key, the tail
 wc_lk_nodrv:    db 'No network card', 0
 wc_lk_join:     db 'Connecting...', 0
 wc_lk_live:     db 'Connected', 0
@@ -162,7 +163,7 @@ wc_s_askrel1:   db 'Release ', 0
 wc_s_askrel2:   db ' to anyone?', 0
 
 ; --- the menus (SPEC.md 113.6.4) ------------------------------------------------
-wc_m_chat:      db 'Chat', 0
+wc_m_chat       equ wc_ttl + 4          ; 'Chat', the header name's tail
 wc_i_chat:      dw wc_it_nick, wc_it_flag, wc_it_notoff, wc_it_emo
                 dw wc_it_claim, wc_it_rel, wc_it_reconn
 wc_it_nick:     db 'Change Nick...', 0
@@ -179,7 +180,6 @@ wc_it_newcode:  db 'New Code...', 0     ; ...while the nick has a code
                 db MENU_DIS
 wc_it_rel:      db 'Release Nick...', 0
 wc_it_reconn:   db 'Reconnect', 0
-wc_m_rooms:     db 'Rooms', 0
 wc_i_rooms:     dw wc_r0, wc_r1, wc_r2, wc_r3
 wc_r0:          db 'lobby', 0           ; the server's names (hub.js ROOMS); a
 wc_r1:          db 'hardware', 0        ; menu cannot wait for the L lines
@@ -187,7 +187,6 @@ wc_r2:          db 'development', 0
 wc_r3:          db 'games', 0
 wc_m_stat:      db 'Status', 0
 wc_i_stat:      dw wc_s_online_w, wc_s_away_w, wc_s_busy_w
-wc_m_frnd:      db 'Friends', 0
 wc_i_frnd:      dw wc_it_addf, wc_it_remf
 wc_it_addf:     db 'Add Friend...', 0
 wc_it_remf:     db 'Remove Friend', 0
@@ -215,7 +214,8 @@ wc_h1:          db 'WireChat keys', 0
 wc_h2:          db 'Enter send, Esc clear', 0
 wc_h3:          db 'Tab next room, or @nick', 0
 wc_h4:          db 'PgUp PgDn Up Down scroll', 0
-wc_h5:          db 'F2 next room, F3 friend', 0
+wc_h5:          db 'F2 next room, F3 '
+wc_k_friend:    db 'friend', 0          ; WIRECHAT.CFG's key, the tail
 wc_h6:          db 'Right-click: flag, friend', 0
 wc_h7:          db 'Theme menu: five looks', 0
 

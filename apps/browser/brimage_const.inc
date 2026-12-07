@@ -28,10 +28,12 @@ BR_IDBUF    equ 8192                ; the paint's read buffer, the store's first
 BR_IDWIN    equ BR_IDBUF / 2        ; ...as two windows, each read on its own
 BR_ICRING   equ 8                   ; pages kept on a fixed volume (71.28)
 
-IF_NOW      equ 1                   ; no width given
+IF_DEPTH    equ 1                   ; the ready copy is a depth one (120.24). Was IF_NOW,
+                                    ; "no width given" - written, never read, so its bit
+                                    ; is the flag and the border keeps 0..16
 IF_NOH      equ 2                   ; no height given
 IF_LAID     equ 4                   ; the last layout drew it as a box
-IF_BSHIFT   equ 3                   ; the border, in pixels, from bit 3
+IF_BSHIFT   equ 3                   ; the border, in pixels, from bit 3 (0..16)
 
 IE_OFF      equ 0                   ; br_ie: the engine (SPEC.md 71.26)
 IE_START    equ 1                   ; UI: fetch part 1, claim the store
@@ -180,6 +182,9 @@ bri_clenh   equ bri_rxh + 2         ; word: bri_clen's
 bri_fseg    equ bri_clenh + 2       ; word: bri_fill's segment, rebased
 bri_fbase   equ bri_fseg + 2        ; dword: ...the bytes rebased past
 bri_pgc     equ bri_fbase + 4       ; word: rows since the last progressive draw
+bri_dep     equ br_iwork + 215      ; byte: the image in hand is made at depth
+                                    ; (SPEC.md 120.24); was spare
+BRI_DEPCAP  equ 12288               ; paragraphs of depth copies a page holds
 BR_IWORK    equ 262 + BR_IMGTMAX / 8 + 12
 
 ; an animation's record in part 1 (SPEC.md 71.29), BRI_AMAX of them

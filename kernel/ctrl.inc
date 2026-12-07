@@ -50,6 +50,12 @@
 ; =============================================================================
 
 ; --- content geometry, content-relative (pinned in SPEC.md 31.1) -------------
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine CTL_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 CP_CW     equ 318               ; content width  (frame 320 - 2 borders)
 CP_CH     equ 132               ; content height (frame 151 - border - title;
                                 ; the frame grew from 120 when the Date/Time
@@ -141,6 +147,32 @@ CP_PRGT   equ CP_CW - CP_RX - 1 ; ...and its LAST COLUMN, as an offset from
 %macro CPSTAGEX 1-2 si
     mov si, [cs:%2 + %1]
     call cp_stage
+%endmacro
+; CPSTAGEN <table> - entry AL of an image table, staged; clobbers AX. On
+; kern_big `call cp_stagen` and the table's word (5 bytes); kern_small, with
+; two sites, spells it out (kern_mega size pass 3)
+%ifdef KERN_BIG
+%macro CPSTAGEN 1
+    call cp_stagen
+    dw %1
+%endmacro
+%else
+%macro CPSTAGEN 1
+    cbw
+    shl ax, 1
+    xchg si, ax
+    mov si, [cs:si + %1]        ; CPSTAGEX's body, spelled out so that
+    call cp_stage               ; t_toast's one level of expansion sees the table
+%endmacro
+%endif
+
+; CPOFF <label>, <reg> - an image offset into a register, for a reader that
+; names CS itself (ES = CS through PUSH_CSDATA, or a `cs:` operand): a
+; `mov`, three bytes, where the `lea reg, [cs:label]` it replaces was five
+; only so the gate could see the CS (kern_mega size pass 3). The third
+; sanctioned way to name an image label, and the gate's list says so
+%macro CPOFF 2
+    mov %2, %1
 %endmacro
 
 CP_PMX    equ 2                 ; left margin for the heading and the caption
@@ -252,6 +284,12 @@ CPH_CCUST equ 8                             ; 7 is the Screen Saver's
 CP_B0Y1   equ CP_PR0Y - 4                     ; 22: row 0 (Pre-emptive) top
 CP_B0Y2   equ CP_PR0Y + CP_GW + 3             ; 41: row 0 bottom = row 1 top-1
 CP_B1Y2   equ CP_PR0Y + CP_PROWH + CP_GW + 3  ; 61: row 1 (Cooperative) bottom
+
+; CP_SKIPNC1 - jc rel8 over ONE byte, where CF = 0 is PROVED: SKIPCY1's
+; mirror (kernel.asm's SKIP bytes), never taken, writing nothing
+%macro CP_SKIPNC1 0
+    db 0x72
+%endmacro
 
 ; --- CPXK / CPXC - the panel image's own way back into the kernel -----------
 ; A kernel routine only this image calls needs no resident shim: `CPXK x` is a
@@ -1013,12 +1051,22 @@ CPE_DOCK_GEOM equ CPE_B + 7     ; safe because MOD_H_NENT is IN the header and
 CPE_DRVUP   equ CPE_B + 8       ; mod_check compares it against the file it
 CPE_DLG     equ CPE_B + 9       ; just read, so a CTRL.DRV with the wrong count
 CPE_GATE    equ CPE_B + 10      ; is refused rather than dispatched into - and
-CP_NENT     equ CPE_B + 12      ; MOD_H_STAMP rejects one from another build.
+%ifdef VID_EXT                  ; MOD_H_STAMP rejects one from another build.
+CPE_VIDSW   equ CPE_B + 11      ; (CPE_VIDSW: the hibernate wake's way back
+CP_NENT     equ CPE_B + 13      ; to the VGA, SPEC.md 120.13 - vid_switch
+%else                           ; itself, which ends in its own retf)
+CP_NENT     equ CPE_B + 12
+%endif
 %else                           ; CPE_DRVUP is OSAPI_DRV_USE's (SPEC.md 117.3)
 CPE_DRVUP   equ CPE_B + 7       ; and CPE_DLG OSAPI_DRV_DLG's (51.10), both
 CPE_DLG     equ CPE_B + 8       ; kern_big's alone: kern_small has no drivers -
-CP_NENT     equ CPE_B + 10      ; and CPE_GATE is the wide face's (SPEC.md
-%endif                          ; 135.4), which kern_small has none of
+%ifdef VID_EXT                  ; and CPE_GATE is the wide face's (SPEC.md
+CP_NENT     equ CPE_B + 11      ; 135.4), which kern_small has none of
+CPE_VIDSW   equ CP_NENT - 2     ; (the slot under CPE_SHUTDOWN, as above)
+%else
+CP_NENT     equ CPE_B + 10
+%endif
+%endif
 %else
 CPE_ONKEY   equ CPE_B + 5       ; Keyboard's sample is offered on small too
 %ifdef DOCK_OPT
@@ -1073,7 +1121,130 @@ modc_hdr:
     dw modc_e_dlg               ; CPE_DLG: OSAPI_DRV_DLG's body (51.10)
     dw modc_e_gate              ; CPE_GATE: the wide face's (SPEC.md 135.4)
 %endif
+%ifdef VID_EXT
+    dw cp_vidsw_e               ; CPE_VIDSW: the wake's way back to the VGA
+%endif                          ; (SPEC.md 120.13) - vid_switch's far body -
+                                ; or, AL = 0FFh, to Single (120.22)
     dw modc_e_shutdown          ; CPE_SHUTDOWN: confirmation and terminal splash
+%ifdef OS88_SHORTCUTS
+; -----------------------------------------------------------------------------
+; CTRL.DRV IS TWO PARTS ON THE DISK (SPEC.md 2.8.7): the image's first
+; MODC_SPLIT bytes PLAIN - the header and the settings core, so a desktop
+; gesture's cut-short read is the same request it always was - and then the
+; rest as ONE raw LZ4 stream (T word first, os88lz's own; no 'CZ' header),
+; which tools/os88mod.py writes and os88drv.image_unwrap reads back. The word
+; below is the split, where the host's readers find it (14 + 2 x CP_NENT);
+; nothing on the machine reads it. A paragraph, so the panel's expansion has
+; an ES:0 of its own, which the decoder wants.
+; -----------------------------------------------------------------------------
+MODC_SPLIT  equ (MODS_SIZE + 15) & ~15
+    dw MODC_SPLIT
+;-----------------------------------------------------------------------------
+; modc_unz - make CTRL.DRV's two-part file WHOLE (far, from mod_check alone,
+;            for the panel's row - never the settings core's; SPEC.md 2.8.7)
+; in:  ES = the claim (this image), BP = the bytes that arrived (at least
+;      modc_unz_end: mod_need's floor, so these first checks are always
+;      here), DS = KERNEL_SEG
+; out: BP = MODC_SIZE, the image whole - a whole file left as it came (the
+;      ROM's copy, or a plain CTRL.DRV), or a two-part one expanded - or 0 =
+;      refused: a file no longer than its plain part, or a stream the decoder
+;      refuses. mod_check holds the header's MOD_H_IMG to it.
+; clobbers: AX, CX, DX, SI, DI, flags. BX, DS and ES are the caller's (DI is
+;      not: mod_check reads the id again only to refuse, and a refusal at
+;      BP = 0 arms nothing whatever DI says).
+;
+; IT RUNS BEFORE mod_check FIXES THE `.cold` WORDS (mod_cfix), so on a kernel
+; that slides `.cold` it may far-call nothing there: the decoder is reached
+; through its API cell in `.text`. kern_mega's two `.cold` calls are safe,
+; its `.cold` never sliding under a module. The file was read to the claim's base,
+; so the stream sits right behind the plain part; the decoder's in-place rule
+; (SPEC.md 20.13.7) wants it to END where the image ends, U - S above the
+; panel's start, so it moves up first - backwards, as the two overlap.
+; kern_mega moves it by BYTES: the core is in the settings core's read, and
+; on kern_mega a word-sized move is the bytes that would take it over seven
+; sectors (3,584), which a gesture would then pay for.
+; -----------------------------------------------------------------------------
+modc_unz_no:
+    xor bp, bp                  ; refused
+modc_unz_r:
+    retf
+modc_unz:
+%ifdef KERN_MEGA
+    cmp bp, MODC_SIZE           ; U, the image (this assembly's, as the
+%else                           ; header's MOD_H_IMG is)
+    mov cx, MODC_SIZE
+    cmp bp, cx
+%endif
+    je modc_unz_r               ; whole: the ROM's copy, or a PLAIN file
+%ifndef KERN_MEGA
+    xchg ax, cx                 ; AX = U
+%endif
+    mov cx, bp
+    sub cx, MODC_SPLIT          ; CX = S, the stream's bytes
+    jbe modc_unz_no             ; nothing past the plain part
+modc_unz_end:                   ; (mod_need's floor on the file: the checks
+    push ds                     ; above are in what arrived)
+    push es
+    push bx
+%ifdef KERN_MEGA
+    mov ax, es                  ; kern_mega: ES:0 at the panel by SELECTOR,
+    call COLD_SEG:mega_s2segc   ; not by a sum - MEGA_SEL_ODD over the
+    add ax, MODC_SPLIT >> 4     ; claim's paragraph plus the split, as
+    call COLD_SEG:mega_oddsegc  ; dskw_czexp's .czlo has it. The claim is
+    push ax                     ; mem_claim_x's, CONVENTIONAL (mod_hi lifts
+                                ; the image above 1MB after the arming, and
+                                ; the pool is mx_alloc's), so mega_s2segc has
+                                ; a segment for it and never answers 0FFFFh
+    push es
+    pop ds                      ; DS = the image
+    push cx
+    lea si, [bp-1]              ; the stream's last byte...
+    mov di, MODC_SIZE - 1       ; ...to the image's
+    std
+    rep movsb
+    cld
+    lea si, [di+1]              ; DS:SI = U - S, the stream ending at U
+    pop cx                      ; CX = S
+    pop es                      ; ES:0 = the panel's first byte
+%else
+    push es
+    pop ds                      ; DS = the image
+    mov dx, cx
+    lea si, [bp-2]              ; the stream's last word...
+    mov di, ax
+    dec di
+    dec di                      ; ...to the image's
+    std
+    inc cx                      ; an odd S takes one byte more, the core's
+    shr cx, 1                   ; last, to U - S - 1: in the panel, under the
+    rep movsw                   ; stream, so written before it is ever read
+    cld
+    mov si, ax
+    sub si, dx                  ; DS:SI = U - S, the stream ending at U
+    mov cx, dx                  ; CX = S
+    mov ax, es
+    add ax, MODC_SPLIT >> 4
+    mov es, ax                  ; ES:0 = the panel's first byte
+%endif
+    mov dx, MODC_SIZE - MODC_SPLIT ; the panel's EXACT length
+    xor bx, bx
+    xor di, di
+    mov al, LZ_LZ4              ; (a filtered stream says so itself)
+    call KERNEL_SEG:rmk_10e     ; OSAPI_DECOMP (0x01D7, whose label rmk_10e
+                                ; is, ending fsx_rkeep's run in front of it):
+                                ; DS and ES come back
+    mov bp, MODC_SIZE           ; the image, whole
+    jnc .out
+    xor bp, bp                  ; refused
+.out:
+    pop bx
+    pop es
+    pop ds
+    retf
+%if modc_unz_end - modc_hdr > 127
+  %error "mod_check's far call into modc_unz loads its offset as a BYTE, and mod_need's floor on a module file is an imm8"
+%endif
+%endif
 section .modu                   ; ...and the PANEL from here on: the stubs below
                                 ; name the UI's bodies, so they are UI too.
                                 ; Only the header has to be at offset 0
@@ -1359,7 +1530,16 @@ cpg_tab:
     dw cp_wdset                 ; CPG_WDSET    nothing
     dw cp_repost                ; CPG_REPOST   nothing
     dw cpg_line                 ; CPG_LINE     -> AX:SI the page's line, CF = 1 none
-    dw cpg_none, cpg_none       ; 23-24: reserved for S7, unused - refused
+%ifdef GFX_VGA
+    dw cpg_ink                  ; CPG_INK      AL = 0/1 -> SI (SPEC.md 39.35.2)
+%else
+    dw cpg_none
+%endif
+%ifdef KERN_BIG
+    dw cp_vid_fcok              ; CPG_FCOK     -> CF = 1 greyed (SPEC.md 120.15)
+%else
+    dw cpg_none
+%endif
     dw cpg_vidarr               ; CPG_VIDARR   AL = 0/1/2 (SPEC.md 135.9.5)
     dw cpg_glyph                ; CPG_GLYPH    CX/DX screen, AL, BL = greyed
     dw cpg_none, cpg_none       ; 27-28: reserved for S8, unused - refused
@@ -1516,15 +1696,20 @@ cpg_open:
     xor ax, ax                  ; refused it)
     mov [cp_down], al
     call COLD_SEG:os88ui_arm_f
-%ifdef VID_EXT                  ; VID_VGA or VID_VESA: the kinds 0 and 4,
-  %if VID_VGA != 0 || VID_VESA != 4 ; the two bytes with no bit but bit 2 -
-    %error "cpg_open: VGA and VESA must be the kinds 0 and 4"
+%ifdef VID_EXT                  ; VID_VGA, VID_VESA or VID_MCGA (SPEC.md
+  %if VID_VGA != 0 || VID_VESA != 4 || VID_MCGA != 5 ; 135.2 step 4): the kinds
+    %error "cpg_open: VGA, VESA and MCGA must be the kinds 0, 4 and 5"
   %endif
-    test byte [vid_kind], ~4 & 0FFh ; so one test (driver size pass 2: -4)
+    mov al, [vid_kind]          ; 0, 4 and 5 pass; Hercules, CGA and EGA
+    dec ax                      ; (1, 2, 3) are 0..2 here: one test. (AX: AH
+                                ; borrows only for VGA's 0, which goes on to
+                                ; reload AX - the refusals keep AH = 0, vsp1)
+    cmp al, 3
+    jb .out
 %else
     cmp byte [vid_kind], VID_VGA
-%endif
     jnz .out
+%endif
     mov ax, [vid_band_xe]       ; THE WORK AREA, not the screen (SPEC.md 135.2
     sub ax, [vid_band_x0]       ; step 4): the band wm_fit clamps every window
     cmp ax, CPW_W1 + CPW_FITX   ; to, less a side Dock's columns - so a Dock on
@@ -1957,11 +2142,10 @@ cp_onup_x:
     CPXC os88ui_fire             ; AX = what the press armed, and it is CLEARED
     or ax, ax
     jz .done
-    mov bx, ax                  ; BL = the armed control
-    push bx
-    xor al, al
+    mov bx, ax                  ; BL = the armed control (cp_setdown keeps
+    xor al, al                  ; every register)
     call cp_setdown             ; ...upright FIRST and unconditionally, before
-    pop bx                      ; anything acts (SPEC.md 13.8.2)
+                                ; anything acts (SPEC.md 13.8.2)
     mov al, 1                   ; AL = what the RELEASE is over, and nothing
     call cp_pgprobe             ; on the page may act from inside it
     cmp al, bl
@@ -2321,14 +2505,13 @@ cp_v2r:
     push cx                     ; pass 2, -2 and two push pairs off its rows)
     mov ch, al                  ; CH = the ordinal wanted
     xor bx, bx                  ; BL = the record, BH = ordinals counted
+    mov cl, [cp_hide]           ; CL = the hidden bits, record BL's lowest
 .scan:
     cmp bl, CP_ITEMS
     jae .hit                    ; the terminator (see above)
-    mov cl, bl
-    mov al, 1
-    shl al, cl                  ; records 8+ are always visible (31.16)
-    test [cp_hide], al
-    jnz .next                   ; hidden: it takes no ordinal
+    shr cl, 1                   ; records 8+ are always visible (31.16): by
+    jc .next                    ; then CL has shifted out to 0. Hidden: it
+                                ; takes no ordinal
     cmp bh, ch
     je .hit
     inc bh
@@ -2479,13 +2662,7 @@ cpg_line:
     mov si, [es:di+DSV_CPNAME]
     or si, si
     jz .no
-    cbw                         ; AL = the class, 1..DRVC_MAX
-    xchg di, ax
-    shl di, 1
-    shl di, 1
-    mov es, [di + drv_fseg - 4] ; the driver's own segment
-    mov ax, es
-    or ax, ax
+    call cp_dfseg               ; ES = the driver's own segment
     jz .no
     mov cx, DRV_CPNSZ + 1       ; skip the name: bounded, it is the driver's
 .n:
@@ -2498,10 +2675,9 @@ cpg_line:
     jc .no
     mov ax, es                  ; AX = the segment again: the walk spent AL
     clc
-    jmp short .out
+    CP_SKIPNC1                  ; (over the stc: CF = 0 just set)
 .no:
     stc
-.out:
     pop es
     pop di
     pop cx
@@ -2509,6 +2685,19 @@ cpg_line:
     ret
 .none:
     stc
+    ret
+
+; cp_dfseg - class AL's dispatch segment (drv_fseg) into ES, and ZF = 1 when
+; it is 0 (no driver). Clobbers AX and DI (DI = ES); for the two readers of a
+; driver's own DSV_CPNAME string, above and below (kern_mega size pass 3)
+cp_dfseg:
+    cbw                         ; AL = the class, 1..DRVC_MAX
+    xchg di, ax
+    shl di, 1
+    shl di, 1
+    mov es, [di + drv_fseg - 4]
+    mov di, es
+    or di, di
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2535,14 +2724,8 @@ cp_drv_name:
                                 ; which is not ES for class 1, whose table is
                                 ; the kernel's copy, so it is read below
     jcxz .out
-    cbw                         ; AL = the class, 1..DRVC_MAX
-    xchg di, ax
-    shl di, 1
-    shl di, 1
-    mov es, [di + drv_fseg - 4] ; ...whose segment is the dispatch half - 0
-    mov di, es                  ; between drv_release's two clears
-    or di, di
-    jz .out
+    call cp_dfseg               ; ...whose segment is the dispatch half - 0
+    jz .out                     ; between drv_release's two clears
     mov di, si
     mov si, cx
     mov cx, DRV_CPNSZ - 1
@@ -2775,10 +2958,9 @@ cp_dwide:
     test byte [es:bx + DRV_H_WAKES], DRV_CPW_BIT
     jz .no
     stc
-    jmp short .r
+    SKIPCY1                     ; (over the clc: CF = 1 just set)
 .no:
     clc
-.r:
     pop es
     pop bx
     pop ax
@@ -2963,10 +3145,9 @@ cp_pick:
     cmp bh, al
     jae .miss                   ; below the last one: no item
     mov al, bh
-    add al, [cp_ltop]           ; ...and the ORDINAL that row shows
-    clc
-    jmp short .done
-.miss:
+    add al, [cp_ltop]           ; ...and the ORDINAL that row shows: a row
+    CP_SKIPNC1                  ; and a top under 256 carry nothing, so
+.miss:                          ; CF = 0 here and the skip steps over stc
     stc
 .done:
     pop dx
@@ -2980,13 +3161,11 @@ cp_pick:
 ; -----------------------------------------------------------------------------
 cp_lvis:
     call cp_nitems
-    cmp al, CP_LALL
-    ja .scroll
-    clc
-    ret
-.scroll:
-    mov al, CP_LVIS
-    stc
+    cmp al, CP_LALL + 1         ; CF = 1 it all fits...
+    cmc                         ; ...so CF = 1 it scrolls
+    jnc .ret
+    mov al, CP_LVIS             ; (a mov writes no flags)
+.ret:
     ret
 
 ; cp_lrow - list ORDINAL AL -> the ROW it is drawn on; CF = 1 off the screen.
@@ -3013,12 +3192,11 @@ cp_lfix:
     push ax
     push bx
     call cp_nitems
-    cmp al, CP_LALL
-    ja .scroll
-    mov byte [cp_ltop], 0       ; it fits: nothing is scrolled
-    jmp short .sel
+    sub al, CP_LVIS             ; AL = the largest top there can be, SIGNED
+    cmp al, CP_LALL - CP_LVIS   ; (the list is far short of 128 rows)...
+    jg .scroll
+    xor al, al                  ; ...or it fits: nothing is scrolled
 .scroll:
-    sub al, CP_LVIS             ; AL = the largest top there can be
     cmp [cp_ltop], al
     jbe .sel
     mov [cp_ltop], al           ; a driver went away under the scroll
@@ -3078,12 +3256,11 @@ cp_lscroll:
     add [cp_ltop], al
     call cp_list
 .yes:
-    pop ax
     stc
-    ret
+    SKIPCY1                     ; (over the clc: CF = 1 just set)
 .no:
-    pop ax
     clc
+    pop ax                      ; (a pop writes no flags)
     ret
 
 ; cp_larrowok - may list arrow AL (0 up / 1 down) be used? CF = 1 no.
@@ -3329,20 +3506,13 @@ cp_list:
 ; clobbers: nothing (flags only; leaves [gfx_color] = CBLACK)
 ; -----------------------------------------------------------------------------
 cp_divider:
-    push ax
-    push bx
-    push cx                     ; the line cell clobbers AX..DX (SPEC.md 5.7.3)
-    push dx
+    call kentm_si               ; the line cell clobbers AX..DX (SPEC.md 5.7.3)
     call cp_black
     lea ax, [di+CP_DIVX]
     mov bx, bp
     lea dx, [bp+CP_CH - 1]
     call KERNEL_SEG:apic_gfx_vline            ; in AX = x, BX = y1, DX = y2
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp kretm_si                ; (-3, vsp1)
 
 ; -----------------------------------------------------------------------------
 ; cp_promise - the panel's content stands still unless the CLOCK is on it
@@ -3384,6 +3554,10 @@ cp_promise:
     mov ah, 1                           ; AH = the answer, 1 = promise
     cmp byte [cp_sel], CP_ITIME
     jne .find
+%ifdef KERN_BIG
+    cmp byte [cs:cp_wide], 0            ; ...but the WIDE face banks only its
+    jne .find                           ; chrome, and the clock is in the body
+%endif                                  ; it repaints (SPEC.md 135.3.2)
 .no:
     mov ah, 0                           ; the clock is on the pane: withdraw,
 .find:                                  ; and wm_flag drops the claim with it
@@ -3584,6 +3758,33 @@ cp_bemit:
 ; the UI task under the gfx lock, so one rect is enough and a second is .bss
 ; nobody needs. Four buttons spelt the eight-instruction fill out each
 ; (CTRL.DRV size pass 1)
+;
+; CPKRECT l, t, r, b - the four immediates and the call, as one site: on
+; kern_big `call cp_krecti` and the four words after it (11 bytes for 15),
+; which cp_krecti reads and steps the return past. Six sites there pay its 20
+; bytes and four more; kern_small's two spell it out (kern_mega size pass 3)
+%ifdef KERN_BIG
+%macro CPKRECT 4
+    call cp_krecti
+    dw %1, %2, %3, %4
+%endmacro
+cp_krecti:
+    pop bx                      ; BX -> the four words
+    lea ax, [bx+8]
+    push ax                     ; ...and the real return is past them
+    mov ax, [cs:bx]
+    mov dx, [cs:bx+2]
+    mov cx, [cs:bx+4]
+    mov bx, [cs:bx+6]           ; ...and FALLS INTO cp_krect
+%else
+%macro CPKRECT 4
+    mov ax, %1
+    mov dx, %2
+    mov cx, %3
+    mov bx, %4
+    call cp_krect
+%endmacro
+%endif
 cp_krect:
     add ax, di
     mov [os88ui_krect+0], ax
@@ -3733,11 +3934,7 @@ cp_thm_paint:
 ; -----------------------------------------------------------------------------
 cp_thm_btn:
     call kentm_bp
-    mov ax, CPH_BTX
-    mov dx, CPH_BTY
-    mov cx, CPH_BTX + CPH_BTW - 1
-    mov bx, CPH_BTY + CPH_BTH - 1
-    call cp_krect               ; BX = os88ui_krect
+    CPKRECT CPH_BTX, CPH_BTY, CPH_BTX + CPH_BTW - 1, CPH_BTY + CPH_BTH - 1 ; BX = os88ui_krect
     CPSTAGE cp_s_tsave
     mov al, CPH_CSAVE           ; ...pressed if it is the one down (13.8.3)
     jmp cp_btfill
@@ -3762,11 +3959,7 @@ cp_thm_btn:
 ; -----------------------------------------------------------------------------
 cp_thm_cust_btn:
     call kentm_bp
-    mov ax, CPH_CZX
-    mov dx, CPH_CZY
-    mov cx, CPH_CZX + CPH_CZW - 1
-    mov bx, CPH_CZY + CPH_CZH - 1
-    call cp_krect               ; BX = os88ui_krect
+    CPKRECT CPH_CZX, CPH_CZY, CPH_CZX + CPH_CZW - 1, CPH_CZY + CPH_CZH - 1 ; BX = os88ui_krect
     CPSTAGE cp_s_tcust
     call cp_thm_colgrey         ; the FACT, not the radio above it: see below
     mov di, OS88UI_FILL         ; (a `mov` keeps CF)...
@@ -3946,6 +4139,10 @@ cp_thmv_fname: db 'THMPAL.DRV', 0   ; staged into cp_sbuf above (ss_fname's
 cp_thm_colgrey:
     push ax
     mov al, [vid_kind]
+    cmp al, VID_MCGA            ; MCGA is 1bpp (SPEC.md 39.35) and `dec` would
+    jne .notmcga                ; take it to 4: folded onto HERC first
+    mov al, VID_HERC
+.notmcga:
     dec ax                      ; VGA -> FF, HERC -> 0, CGA -> 1, EGA -> 2,
     cmp al, 2                   ; VESA -> 3: CF = 1 on 1bpp, and pop keeps it
     pop ax
@@ -4384,11 +4581,7 @@ cp_wal_ctls:
 ; Never greyed: whether WALLIMP.O88 is anywhere is a disk question (136.12.3)
 cp_wal_btn:
     call kentm_bp
-    mov ax, CPW_BX1
-    mov dx, CPW_BY1
-    mov cx, CPW_BX2
-    mov bx, CPW_BY2
-    call cp_krect               ; BX = os88ui_krect
+    CPKRECT CPW_BX1, CPW_BY1, CPW_BX2, CPW_BY2 ; BX = os88ui_krect
     CPSTAGE cp_s_wbrw
     mov al, CPW_CBRW
     jmp cp_btfill
@@ -4500,10 +4693,7 @@ cp_wal_click:
 ; with '.WAL' after it (SPEC.md 136.4 - a name with no '\' is in SYSTEM\WALLPAPR\)
 ; out: SI = cp_sbuf; clobbers AX, BX
 cp_wal_path:
-    mov ah, 0
-    mov si, ax
-    shl si, 1
-    CPSTAGEX cp_wal_nm
+    CPSTAGEN cp_wal_nm
     mov bx, si
 .u:
     mov al, [bx]
@@ -4541,11 +4731,7 @@ cp_wal_ok:
 ; (47 rule 3: grey a fact); a missing SYSTEM or WALLPAPR folder IS the fact.
 ; The user's volume and folder are banked and put back (SPEC.md 51.5.2.1).
 cp_wal_probe:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
+    call kentm_si               ; ...and DI: kretm_di's frame (-6, vsp1)
     push di
     CSDO mov byte [CSEG cp_wal_have], 0FFh
     CPXC drv_vol_bank
@@ -4575,13 +4761,7 @@ cp_wal_probe:
     jb .r
 .back:
     CPXC drv_vol_back
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp kretm_di
 
 ; cp_wal_cd - stand in the folder SI (staged) of the boot volume; CF = 1 not
 cp_wal_cd:
@@ -4591,7 +4771,9 @@ cp_wal_cd:
     jz .no                      ; a FILE of that name
 %ifdef OS88_FAT32
     mov ax, bx
-    CLU_TAX
+    or ax, [dsk_ch]             ; CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif
@@ -4808,8 +4990,7 @@ cp_key_sample:
     inc bx
     loop .pad
     mov byte [bx], 0
-    xor bx, bx
-    xor cx, cx
+    xor bx, bx                  ; (CH is 0 already: .pad's loop ran CX out)
     mov cl, [cs:cp_key_len]
     jcxz .draw
 .copy:
@@ -4903,9 +5084,11 @@ cp_key_key:
     pop ax
     jc cp_key_apply.failed      ; dropped, and said as a refused SET is
 .put:
-    CSDO mov [CSEG bx+cp_key_text], al
+    CSDO_ON                     ; (one run: kern_mega size pass 3)
+    mov [CSEG bx+cp_key_text], al
     inc bl
-    CSDO mov [CSEG cp_key_len], bl
+    mov [CSEG cp_key_len], bl
+    CSDO_OFF
     jmp cp_key_sample
 .back:
     or bl, bl
@@ -5209,19 +5392,18 @@ cp_fdstg:
     mov di, cp_sbuf
     xor si, si
     mov cx, CPF_MDN
-    mov bh, 4
-    cmp bl, 4
+    mov al, 4                   ; AL = the count, and the row it starts at
+    cmp bl, al
     jb .c
     mov si, CPF_MRO
     mov cx, CPF_MRN
-    mov bh, 3
+    mov al, 3
 .c:
-    mov al, [cs:si + cp_fdmd]
-    mov [di], al
+    mov ah, [cs:si + cp_fdmd]
+    mov [di], ah
     inc si
     inc di
     loop .c
-    mov al, bh
     cbw
     mov bx, cp_sbuf
     pop di
@@ -5281,7 +5463,7 @@ cp_sched_click:
     mov al, 1                   ; lower band = Cooperative
     cmp dx, CP_B0Y2
     jg .set
-    mov al, 0                   ; upper band = Pre-emptive
+    dec ax                      ; upper band = Pre-emptive (AL 1 -> 0)
 .set:                           ; AL = the mode this row selects...
 %ifdef KERN_BIG
     call cp_ctli                ; ...and it IS the control: id 1 or 2
@@ -5492,11 +5674,8 @@ cp_vid_rows:
 
     cmp si, -1                  ; cp_vid_dots: the glyph alone
     je .glyph
-    mov al, bh                  ; --- the label
-    cbw                         ; (a VID_* kind, < 128)
-    shl ax, 1
-    xchg si, ax
-    CPSTAGEX cp_vidnam
+    mov al, bh                  ; --- the label: a VID_* kind, < 128
+    CPSTAGEN cp_vidnam
     call cp_black
     lea cx, [di+CP_PLX]
     push dx
@@ -5559,13 +5738,9 @@ cp_vid_vxlabel:
     jz .put
     mov cx, 16
 .put:
-    call .dec                   ; W
-    CSDO mov byte [CSEG di], 'x'
-    inc di
+    call .decx                  ; W
     mov ax, bx
-    call .dec                   ; H
-    CSDO mov byte [CSEG di], 'x'
-    inc di
+    call .decx                  ; H
     mov ax, cx
     call .dec                   ; B
     jmp short .end
@@ -5584,6 +5759,12 @@ cp_vid_vxlabel:
 .nul:
     CSDO mov byte [CSEG di], 0
     pop di
+    ret
+; .decx - .dec and then the 'x' (kern_mega size pass 3: one CSDO for two)
+.decx:
+    call .dec
+    CSDO mov byte [CSEG di], 'x'
+    inc di
     ret
 ; .dec - AX in decimal at CS:DI, no leading zeros; DI past it
 .dec:
@@ -5680,10 +5861,7 @@ cp_vid_mode:
     xor bl, bl                  ; BL = the radio being drawn
 .r:
     mov al, bl                  ; --- SI = this radio's name, BEFORE AX becomes
-    cbw                         ; the x offset: both want it (BL <= 2)
-    shl ax, 1
-    xchg si, ax
-    CPSTAGEX cp_vmodnam
+    CPSTAGEN cp_vmodnam         ; the x offset: both want it (BL <= 2)
 
     mov al, bl                  ; AX = this radio's x offset within the pane
     mov cl, CPV_MSTEP
@@ -5735,11 +5913,60 @@ cp_vid_mode:
 ; ZF set when the button changes a live mode-6 ink. Both paint and hit
 ; testing use the resolved pending adapter the radio walk published.
 cp_vid_inkok:
+%ifdef GFX_VGA
+    mov al, [vid_kind]          ; the running adapter, if it is the pending one
+    cmp al, [cp_vsel]           ; and a 1bpp one whose foreground is 3D9h's:
+    jne cp_vid_inkr             ; the CGA, or an MCGA's mode 11h (39.35.2)
+cp_vid_inkal:                   ; AL = a kind: ZF = 1 it takes the ink - the
+    cmp al, VID_CGA             ; half the wide face's CPG_INK asks (its own
+    je cp_vid_inkr              ; "pending" is CPV_ASEL, not [cp_vsel])
+    cmp al, VID_MCGA
+cp_vid_inkr:
+%else
     cmp byte [vid_kind], VID_CGA
     jne .out
     cmp byte [cp_vsel], VID_CGA
 .out:
+%endif
     ret
+
+%ifdef GFX_VGA
+; cp_vid_inkstep - the ink button's press, for both faces: the next ink,
+; applied now and owed to SYSTEM.CFG (SPEC.md 39.35.2). Clobbers AX, SI
+cp_vid_inkstep:
+    call cp_vid_inkrec
+    mov al, [cs:si]
+    mov [vid_cgaink], al
+    CPXK vid_ink_apply
+ %ifdef KERN_BIG
+    jmp cp_wdset
+ %else
+    ret
+ %endif
+
+; cpg_ink - CPG_INK (SPEC.md 39.35.2, 135.4): the desktop ink for the wide
+; face. in: AL = 0 the caption, 1 step the ink first. out: CF = 1 the running
+; adapter takes no ink; CF = 0, SI = the caption, staged (cp_sbuf).
+; Clobbers AX
+cpg_ink:
+    or al, al
+    jz .cap
+    call cp_vid_inkstep
+.cap:
+    mov al, [vid_kind]
+    call cp_vid_inkal
+    stc
+    jne cp_vid_inkr             ; (its `ret`)
+                                ; ...and FALLS INTO cp_vid_inkcap, whose
+                                ; cp_stage answers CF = 0 (vsp1)
+; cp_vid_inkcap - SI = the ink button's caption, staged (cp_sbuf); CF = 0, as
+; cp_stage leaves it (its last flag write is `or al, al`). Clobbers AX. Both
+; faces' caption: cp_vid_btn's and CPG_INK's (-6, size pass vsp1)
+cp_vid_inkcap:
+    call cp_vid_inkrec
+    inc si                      ; past the record's next-ink byte
+    jmp cp_stage
+%endif
 
 ; SI -> {next RGBI, button caption}. Only valid, visible inks reach the UI.
 cp_vid_inkrec:
@@ -5753,17 +5980,17 @@ cp_vid_inkrec:
 cp_vid_btn:
     call kentm_bp
 
-    mov ax, CPV_BTNX
-    mov dx, CPV_BTNY
-    mov cx, CPV_BTNX + CPV_BTNW - 1
-    mov bx, CPV_BTNY + CPV_BTNH - 1
-    call cp_krect               ; BX = os88ui_krect, kept to cp_bemit below
+    CPKRECT CPV_BTNX, CPV_BTNY, CPV_BTNX + CPV_BTNW - 1, CPV_BTNY + CPV_BTNH - 1 ; BX = os88ui_krect, kept to cp_bemit below
 
     call cp_vid_inkok
     jne .adapter
+%ifdef GFX_VGA
+    call cp_vid_inkcap
+%else
     call cp_vid_inkrec
     inc si
     call cp_stage
+%endif
     mov di, OS88UI_FILL
     jmp short .button
 .adapter:
@@ -5783,23 +6010,20 @@ cp_vid_btn:
 ; -----------------------------------------------------------------------------
 ; cp_vid_fcok - is Force Color available here? (SPEC.md 31.10.4, module
 ;               internal)
-; out: CF = 0 yes, CF = 1 greyed - there is no VGA in this machine, or the
-;      desktop is the VESA renderer's (its DAC is not the BIOS's)
+; out: CF = 0 yes, CF = 1 greyed - there is no VGA in this machine
 ; clobbers: nothing (flags)
 ;
 ; SPEC.md 47 rule 1's one predicate: the label's pen, the glyph's DIS and the
 ; click's refusal all read it. [vid_avail] is a fact fixed at boot (39.11.1).
+; A VESA desktop is NOT greyed (SPEC.md 120.15): the box sets the BIOS's
+; record, which the return to mode 12h, text and DOS read, and its live DAC
+; load is put right by cp_vgc_tog
 ; -----------------------------------------------------------------------------
-%if VID_KIND_MAX > VID_VESA
-  %error "cp_vid_fcok: kind >= VID_VESA must be exactly the VESA desktop"
-%endif
 cp_vid_fcok:
-    test byte [vid_avail], VID_A_VGA
-    stc
-    jz .r                               ; no VGA: greyed
-    cmp byte [vid_kind], VID_VESA       ; a VESA desktop's DAC 0..63 is its
-    cmc                                 ; own palette (SPEC.md 135.9.1): the
-.r:                                     ; highest kind, so CF = 1 is VESA
+    test byte [vid_avail], VID_A_VGA    ; (TEST clears CF)
+    jnz .r
+    stc                                 ; no VGA: greyed
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -5855,13 +6079,12 @@ cp_vid_paint:
     dw cp_s_p150, CPV_P1X0 + 18, CPV_CAPY
     call cp_blbl
     dw cp_s_p160, CPV_P1X1 + 18, CPV_CAPY
-    jmp short .done
+    ret                         ; (was a jmp to the ret below: -1, vsp1)
 .caption:
 %endif
     call cp_blbl                ; ...and the caption, LAST on the page as it
                                 ; is on every other one
     dw cp_s_vcap, CP_PMX, CPV_CAPY
-.done:
     ret
 
 %ifdef KERN_BIG
@@ -5876,15 +6099,9 @@ cp_pc1_glyphs:
     lea cx, [di+CPV_P1X0]
     lea dx, [bp+CPV_P1Y]
     mov bh, 6
-    cmp byte [drv_cfg+CFG_PC1], 60
-    jne .fifty
-    mov bl, 60
-    jmp short .first
-.fifty:
-    mov bl, 50                  ; no override: documented BIOS default
-.first:
-    cmp bl, 50
-    call cp_rad
+    cmp byte [drv_cfg+CFG_PC1], 60  ; 50 Hz is ON unless the override says
+    mov ax, OS88UI_GRADIO       ; 60 - no override is the documented BIOS
+    call cp_gnz                 ; default - so it is the radio set on NZ
     lea cx, [di+CPV_P1X1]
     lea dx, [bp+CPV_P1Y]
     mov bh, 7
@@ -5937,6 +6154,12 @@ cp_vgc_tog:
     call cp_wdset               ; remembered on close (SPEC.md 31.8) - the
     jz .r                       ; door writes no flags, so ZF is the test's: an
     call cp_vgc_force           ; UN-tick waits for the next start (39.28)
+%ifdef VID_EXT
+    cmp byte [vid_kind], VID_VESA       ; ...which loaded DAC 0..63, the 8bpp
+    jne .r                              ; desktop's palette: the driver puts
+    mov al, VXV_DAC16                   ; its sixteen back (120.15; 16bpp has
+    call cp_vid_vxcall                  ; no DAC in its path - a no-op there)
+%endif
 .r:
     ret
 %endif
@@ -6021,12 +6244,14 @@ cp_vid_click:
     call cp_ctl
     jc .done
 %endif
+%ifdef GFX_VGA
+    call cp_vid_inkstep         ; the next ink, applied and owed: the body the
+                                ; wide face's CPG_INK shares (39.35.2)
+%else
     call cp_vid_inkrec
     mov al, [cs:si]
     mov [vid_cgaink], al
     CPXK vid_ink_apply
-%ifdef KERN_BIG
-    call cp_wdset
 %endif
     jmp cp_vid_btn              ; only the button caption changed in VRAM
 .adapter:
@@ -6145,6 +6370,42 @@ cp_vid_click:
     ret
 %endif
 
+%ifdef VID_EXT
+; -----------------------------------------------------------------------------
+; cp_vx_rearr - the arrangement AGAIN, after VID_A_VESA has changed under an
+;               extended Hercules primary (SPEC.md 120.22): vid_disp_other
+;               answers the packed display while the bit is lit and mode 12h
+;               when it is not, so the Drivers page's tick and untick re-run
+;               the Extend arm that placed display 1. Nothing on one display,
+;               and nothing on a VESA primary (E2: its other is the Hercules
+;               whatever the bit says). in: gfx lock held (a page click);
+;               out: AX clobbered, everything else kept
+; cp_vidsw_e - CPE_VIDSW: AL = a VID_* kind is vid_switch, ending in its own
+;               retf; AL = 0FFh is SINGLE, for a wake whose packed DISPLAY 1
+;               did not come back (hbm_vxoff, HIBER.DRV: 120.22)
+; -----------------------------------------------------------------------------
+cp_vidsw_e:
+    cmp al, 0FFh
+    jne vid_switch
+    xor al, al                  ; Single: [vid_dmode] 0, the other card darked,
+    call cp_vid_arr             ; EXTD.DRV dropped - the settings file is not
+    retf                        ; touched
+cp_vx_rearr:
+    cmp byte [vid_ndisp], 1
+    jbe .out
+    cmp byte [vid_kind], VID_HERC
+    jne .out
+    call kentm_bp               ; (AX banked too, which nobody minds: -6, vsp1)
+    CPXK cur_unlazy             ; the arrow may be on display 1, banked in its
+                                ; renderer's save-under: put back first
+    mov al, [vid_dlay]          ; the arrangement as it is - Right or Below
+    inc ax                      ; (cp_vid_arr's 1 or 2)
+    call cp_vid_arr
+    jmp kretm_bp
+.out:
+    ret
+%endif
+
 %ifdef KERN_BIG
 ; -----------------------------------------------------------------------------
 ; cp_vid_arr - put the desktop in arrangement AL (0 Single, 1 Right, 2 Below):
@@ -6253,10 +6514,10 @@ cp_time_paint:
     mov cx, CP_PMX              ; on the same 8px grid - the same cells as one
     mov dx, CPT_CAP2Y           ; string and the prefix stored once, not five
     call cp_runp                ; times. CX/DX come back absolute
-    mov bl, [clk_tier]          ; INDEXED BY THE RUNG ALONE: clk_probe stores
-    xor bh, bh                  ; CLK_T_NONE (0, cp_rtcnam's first row) before
-    add bx, bx                  ; it walks and the rung only on the path that
-    CPSTAGEX cp_rtcnam, bx      ; sets [clk_rtc], so the two bytes cannot
+    mov al, [clk_tier]          ; INDEXED BY THE RUNG ALONE: clk_probe stores
+                                ; CLK_T_NONE (0, cp_rtcnam's first row) before
+                                ; it walks and the rung only on the path that
+    CPSTAGEN cp_rtcnam          ; sets [clk_rtc], so the two bytes cannot
     add cx, CPT_HWN * 8         ; disagree
     jmp cp_run
 %else                           ; kern_small: no rung is assembled at all
@@ -6368,8 +6629,9 @@ cp_time_click:
     jc .done
 %endif
     xor byte [clk_h12], 1       ; row 0: 12-hour clock. The hour field reads
-    cmp byte [clk_h12], 0       ; differently now, and the meridiem field
-    jne .oredraw                ; comes or goes with it - so if it was the
+                                ; differently now (the xor's ZF is the new
+    jnz .oredraw                ; flag's), and the meridiem field
+                                ; comes or goes with it - so if it was the
     cmp byte [cp_tsel], 6       ; selected one and just went away, the
     jb .oredraw                 ; selection has to come back inside the table
     mov byte [cp_tsel], 0
@@ -6565,10 +6827,8 @@ cp_time_fld:
     push bx
     push ax                     ; the box math below runs through AX, and AH
                                 ; still has to name the field afterwards
-    mov ax, cx
-    dec ax                      ; x1 = x - 2
-    dec ax
     mov si, cx
+    lea ax, [si-2]              ; x1 = x - 2
     mov cl, [cs:bx+cp_tflds+1]  ; the field's width
     mov ch, 0
     add cx, si
@@ -6788,9 +7048,9 @@ clk_fld_str:
 .mer:
     mov al, [clk_sn_hour]       ; 6: the meridiem
     CPXK clk_ampm ; AL = 'A' or 'P'
-    mov [bx], al
+    mov ah, 'M'                 ; (AX is banked)
+    mov [bx], ax
     inc bx
-    mov byte [bx], 'M'
     inc bx
     jmp short .done
 .year:
@@ -7254,9 +7514,9 @@ cp_snd_paint:
     call cp_snd_rowok               ; greyed rows still draw - they are what
     call cp_pencf               ; the machine does not have, and a missing
                                     ; row would just look like a shorter list
-    mov si, bx                      ; the four fixed labels, in ladder order,
-    shl si, 1                       ; through cp_snd_lbl - CPSTAGEX being the
-    CPSTAGEX cp_snd_lbl             ; form the gate takes for a table
+    CPSTAGEN cp_snd_lbl             ; the four fixed labels, in ladder order:
+                                    ; AL = BL still (cp_snd_rowok and the pen
+                                    ; keep it)
     call cp_run
     add dx, CP_PROWH
     inc bx
@@ -7416,11 +7676,10 @@ cp_snd_row:
 ; -----------------------------------------------------------------------------
 cp_snd_test:
     call kentm_bp
-    mov ax, CPS_BTX1            ; the Test button, through the shared
-    mov dx, CPS_BTY1            ; control (apps/os88ui.inc) like every
-    mov cx, CPS_BTX2            ; other button in the machine
-    mov bx, CPS_BTY2
-    call cp_krect               ; BX = os88ui_krect
+    CPKRECT CPS_BTX1, CPS_BTY1, CPS_BTX2, CPS_BTY2 ; BX = os88ui_krect
+                                ; the Test button, through the shared
+                                ; control (apps/os88ui.inc) like every
+                                ; other button in the machine
     CPSTAGE cp_s_stest
 %ifdef KERN_BIG
     mov al, 1
@@ -8129,10 +8388,9 @@ cp_drv_mempar:
     jbe .num
     mov [cp_dmnw], cl
 .num:
-    pop si                      ; the ROW INDEX again, for drv_memk
-    push si
-    shl si, 1
-    mov ax, [cs:drv_memk + si]
+    pop ax                      ; the ROW INDEX again, for drv_memk
+    push ax
+    call cpg_drvmem             ; (the wide face's: AX = the word, BX kept)
     and ah, 0x7F                ; DRVM_PLUS is a flag, not a digit
     or ax, ax
     jz .next                    ; a row with no figure at all
@@ -8250,10 +8508,10 @@ cp_drv_memstr:
 ; -----------------------------------------------------------------------------
 cp_drv_mem1:
     call kentm_si                ; KENT: push ax..si
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    mov bx, [cs:drv_memk + bx]
+    push ax
+    call cpg_drvmem             ; (the wide face's: AX = the word)
+    xchg bx, ax
+    pop ax                      ; AL = the row again
     or bx, bx
     jz .out                     ; a row with no figure says nothing rather
                                 ; than '~0K'
@@ -8344,11 +8602,7 @@ cp_drv_boxes:
 ; -----------------------------------------------------------------------------
 cp_drv_pbtn:
     call kentm_bp
-    mov ax, CPD_PBX1
-    mov dx, CPD_PBY1
-    mov cx, CPD_PBX2
-    mov bx, CPD_PBY2
-    call cp_krect
+    CPKRECT CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2
     CPSTAGE cp_s_dport
     cmp byte [cp_dview], 0
     je .lab
@@ -8797,11 +9051,18 @@ cp_drv_off:
     cmp bx, vesa_row            ; VESA.DRV IS THE RENDERER (SPEC.md 120.4): the
     jne .novx                   ; desktop goes back onto the VGA BEFORE the
     push ax                     ; image that was drawing it is freed, and this
-    mov al, VID_VGA             ; page is the one caller that can detach it
-    CPXF vid_switch             ; (IN THIS IMAGE, KSW_SECT) - a no-op when the
-    pop ax                      ; display was already the VGA's
+    cmp byte [vid_kind], VID_VESA   ; page is the one caller that can detach
+    jne .vx1                    ; it - when the PRIMARY is the packed one
+    mov al, VID_VGA             ; (IN THIS IMAGE, KSW_SECT). Not otherwise: a
+    CPXF vid_switch             ; Hercules primary stays the primary
     call cp_repost              ; ...and the whole screen is a new shape
-.novx:
+    jmp short .vxd
+.vx1:                           ; ...whose OTHER display may be the packed one
+    and byte [vid_avail], ~VID_A_VESA & 0FFh    ; (SPEC.md 120.22): the bit
+    call cp_vx_rearr            ; out first, so the arrangement brings display
+.vxd:                           ; 1 back as mode 12h - and only then the image
+    pop ax                      ; that was drawing it goes (the detach clears
+.novx:                          ; the bit again, harmlessly)
 %endif
     CPXC drv_unload_x           ; it is up: take it down...
 .off:                           ; ...and nothing failed - it was turned off.
@@ -8813,12 +9074,260 @@ cp_drv_on:
     mov byte [bx+DRVR_WANT], 1  ; wanted first, so a failed load still
                                 ; persists the intent: put the disk in and
     call cdl_load               ; the next boot picks it up
+%ifdef VID_EXT
+    jc cp_drv_ans
+    cmp bx, vesa_row            ; VESA.DRV IS ATTACHED NOW, NOT AT THE NEXT
+    jne cp_drv_ans              ; BOOT (SPEC.md 120.14; kern_mega's arm is
+    call cp_vx_attach           ; 120.21): the row stops at drv_check, so
+    jc cp_drv_ans               ; nothing else would
+    call cp_vx_rearr            ; ...and a Hercules primary's OTHER display
+%endif                          ; becomes the packed one NOW (SPEC.md 120.22)
 cp_drv_ans:
     mov byte [bx+DRVR_ANS], 1   ; a click is an ANSWER, on or off: from here
                                 ; the file keeps this row's want and no sniff
                                 ; second-guesses it (SPEC.md 51.5.4)
     jmp cp_wdset                ; ...and SYSTEM.CFG is OWED, not written: the
                                 ; close pays it (SPEC.md 31.8)
+
+%ifdef VID_EXT
+; CP_VX_FSX - vx_boot_x's VXV_FSX ASK at run time (SPEC.md 120.16, 120.14): the
+; attach lights VID_A_VBE8 when the driver has FSXM_VBE8's record, as the boot
+; does, so id 9 is offered the moment the tick lights VID_A_VESA and not at the
+; next boot; the detach clears both. In: BX = vesa_row. Out: BX = vesa_row, BP
+; spent; AX, CX spent (cp_vx_attach has saved them). Written in at
+; cp_vx_attach's one site on each arm (it was a routine with one caller per
+; kernel: -4, size pass vsp1)
+%macro CP_VX_FSX 0
+    mov bp, [bx+DRVR_ENT]
+    xor cx, cx                  ; CL = 0 ASKS, sets nothing
+    mov al, VXV_FSX
+    CPXC drv_call
+    mov bx, vesa_row            ; (kept, as the boot does: the callee is only asked to)
+    jc %%a
+    or byte [vid_avail], VID_A_VBE8
+%%a:
+%endmacro
+; CP_VX_RM - cp_vx_attach's REAL-MODE steps: kern_big's whole arm, and
+; kern_mega's when the machine never left real mode (a No-PM refusal, SPEC.md
+; 120.21.6), where MEGA_SEL_CODE is a paragraph and not a selector. In: BX =
+; vesa_row, kentm_bp's bank and ES pushed. Out: to .out attached, or to the
+; arm's .refuse. Written in at each arm's one site (CTRL.DRV's bytes only)
+%macro CP_VX_RM 0
+    mov bp, [bx+DRVR_ENT]
+    mov cl, [drv_cfg+CFG_VE]
+    mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH
+    CPXC drv_call               ; SI = the VXS_* table in the driver's segment
+    mov bx, vesa_row            ; (before the jc: .refuse wants it too)
+    jc .refuse
+    mov es, [bx+DRVR_SEG]
+    mov ax, [es:si+VXS_ENT]
+    mov [vx_ep], ax
+    mov [vx_ep+2], es
+    mov al, [es:si+VXS_BPP]
+    xor ah, ah
+    mov [vx_bpp], ax
+    push ds
+    pop es                      ; ES = KERNEL_SEG for the verb (SPEC.md 51.2)
+    mov bp, [bx+DRVR_ENT]
+    mov si, cp_vx_blk
+    mov dx, cs                  ; the driver copies the words before it returns
+    mov al, VXV_INIT
+    CPXC drv_call
+    mov bx, vesa_row
+    jc .refuse
+    CP_VX_FSX                   ; FSXM_VBE8's fact, as vx_boot_x asks it (120.16)
+    or byte [vid_avail], VID_A_VESA ; (OR clears CF: attached)
+    jmp short .out
+%endmacro
+%ifndef KERN_MEGA
+; -----------------------------------------------------------------------------
+; cp_vx_attach - vx_boot_x's attach, at run time (SPEC.md 120.14)
+; in:  BX = vesa_row, just loaded (DRVR_SEG, DRVR_ENT live, nothing called);
+;      gfx lock held
+; out: CF = 0 attached and VID_A_VESA lit - the display is NOT switched, that
+;      is Set Primary's; CF = 1 the card has no VBE or the image refused: the
+;      row reads DRVE_HW and is released, as the boot's refusal leaves it.
+;      BX preserved
+;
+; vx_boot_x's steps through this image's hops: ATTACH, arm vx_ep/vx_bpp,
+; VXV_INIT with cp_vx_blk, light the bit. The table is the boot's macro
+; expanded here (vidext.inc's VX_BLKTAB) and costs the kernel nothing.
+; -----------------------------------------------------------------------------
+cp_vx_attach:
+    call kentm_bp               ; AX..BP - DI the page's pane origin, which
+    push es                     ; cp_drv_click reads after the tick (-7, vsp1)
+    CP_VX_RM                    ; ATTACH, arm, VXV_INIT, light the bit
+.refuse:                        ; BX = vesa_row on every way in (vsp1)
+    mov byte [bx+DRVR_ERR], DRVE_HW ; 'No hardware found': no VBE here
+    mov word [vx_ep+2], 0
+    CPXC drv_release
+    stc
+.out:
+    pop es
+    jmp kretm_bp                ; (BX comes back vesa_row, as it went in)
+%else
+; -----------------------------------------------------------------------------
+; cp_vx_attach - kern_mega's arm, in PROTECTED MODE (SPEC.md 120.21)
+; in/out: as kern_big's above. The image was loaded LOW (drv_hi skips
+;      vesa_row) and is moved above 1MB here once it is armed
+;
+; ATTACH is the one call that needs real mode - its int 10h hops onto the
+; image's own stack and it reads the BIOS's mode list through a real-mode far
+; pointer - so it goes down through the reflection of a BIOS service, which
+; already keeps the whole machine across the trip (mega_svc: the masks, the
+; ROM's ticks, the 286's reset, DS and ES as segments and back): IVT 18h,
+; which nothing raises while the system runs, is pointed for one `int 18h` at
+; cpm_tr copied into a conventional claim, and the trampoline far-calls the
+; image's dispatcher with the segment mega_svc made of its selector. INIT,
+; VXV_PM and the hook are protected mode's, as the boot's mega_vxpm does them.
+; -----------------------------------------------------------------------------
+cp_vx_attach:
+    call kentm_bp               ; AX..BP - DI the page's pane origin, which
+    push es                     ; cp_drv_click reads after the tick (-7, vsp1)
+    cmp byte [mega_on], 0       ; REAL MODE (a No-PM refusal, SPEC.md
+    jne .pm                     ; 120.21.6): kern_big's steps, as the boot's
+    jmp .rm                     ; vx_boot_x attaches there too
+.pm:
+    mov ax, [bx+DRVR_SEG]
+    call MEGA_SEL_CODE:mega_selbasef ; DX:AX = the image's base, which real
+    cmp dx, 0x10                ; mode must reach (mega_s2segc's FFFFh would
+    jae .refuse                 ; send the trampoline nowhere)
+    mov ax, 1
+    push bx
+    mov bx, MEM_K_DRV           ; CONVENTIONAL (SPEC.md 50.6.14): int 18h's
+    call COLD_SEG:mmf_mem_claim_lo ; real mode runs it. DX = its selector
+    pop bx
+    jc .refuse
+    push dx                     ; ...for its free
+    mov es, dx
+    xor di, di
+    mov si, cpm_tr
+    mov cx, cpm_tr_end - cpm_tr
+    cld
+.tr:
+    cs lodsb                    ; the trampoline, READ through CS (a code
+    stosb                       ; selector is readable, never writable: no
+    loop .tr                    ; DS from CS, KERN-MEGA-PLAN 2.4) into the claim
+    xchg ax, dx                 ; AX = the claim
+    call MEGA_SEL_CODE:mega_selbasef ; DX:AX = its base, below 1MB
+    mov cl, 4
+    shr ax, cl
+    mov cl, 12
+    shl dx, cl
+    or ax, dx                   ; AX = its paragraph
+    MEGA_SEG0 es
+    push word [es:0x18*4]       ; IVT 18h banked...
+    push word [es:0x18*4+2]
+    mov word [es:0x18*4], 0     ; ...and on the trampoline
+    mov [es:0x18*4+2], ax
+    mov bp, [bx+DRVR_ENT]
+    mov cl, [drv_cfg+CFG_VE]
+    mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH
+    push ds
+    push ds
+    pop es                      ; ES = KDATA: KERNEL_SEG down there
+    mov ds, [bx+DRVR_SEG]       ; DS = the image: its segment down there
+    int 0x18                    ; ATTACH, in real mode: SI = the VXS_* table
+    pop ds
+    MEGA_SEG0 es                ; (no flag moves from here to the popf)
+    pop word [es:0x18*4+2]      ; IVT 18h back...
+    pop word [es:0x18*4]
+    pop dx
+    pushf
+    mov bx, MEM_K_DRV           ; ...and the claim, refused or not
+    call COLD_SEG:mmf_mem_free  ; (SI kept: the VXS_* table's offset)
+    mov bx, vesa_row
+    popf
+    jc .refuse
+    mov es, [bx+DRVR_SEG]
+    push word [es:si+VXS_ENT]   ; the hook's offset, for the arm
+    mov al, [es:si+VXS_BPP]
+    xor ah, ah
+    mov [vx_bpp], ax
+    mov ax, cs
+    call MEGA_SEL_CODE:mega_cs2dsf
+    xchg dx, ax                 ; DX:SI = the block, through our data half
+    push ds
+    pop es                      ; ES = KDATA, which the image banks
+    mov bp, [bx+DRVR_ENT]
+    mov si, cp_vx_blk
+    mov al, VXV_INIT
+    CPXC drv_call               ; row 4 filled - its segment A000h
+    mov bx, vesa_row
+    pop cx                      ; CX = the hook's offset (INIT spends CX)
+    jc .refuse
+    mov ax, VGA_SEG
+    mov bp, mega_useg
+    call MEGA_SEL_CODE:mega_bpcall ; AX = window A's selector (mega_vfixall's)
+    jc .refuse
+    xchg dx, ax
+    mov di, dx
+    pushf
+    cli                         ; the arm and the hook as one (mega_vxpm)
+    mov bp, [bx+DRVR_ENT]
+    mov al, VXV_PM
+    CPXC drv_call               ; DX = the window, ES = KDATA
+    mov bx, vesa_row
+    jc .pmno
+    mov [vid_vxrow], di         ; row 4's segment: the window's selector
+    mov [vx_ep], cx
+    mov ax, [bx+DRVR_SEG]
+    sub ax, 8
+    mov [vx_ep+2], ax           ; the pair's CODE half
+    popf
+    CP_VX_FSX                   ; FSXM_VBE8's fact (120.16), asked as the boot does
+    mov es, [bx+DRVR_SEG]       ; ABOVE 1MB, as the boot's (SPEC.md 120.17):
+    test byte [es:DRV_H_DSV], 0x80 ; drv_hi_move re-points [vx_ep+2] itself
+    jz .lit
+    push bx
+    mov dx, es
+    mov bx, MEM_K_DRV
+    CPXC mem_find_own           ; SI = its record
+    pop bx
+    jc .lit
+    CPXC mem_can_move
+    jc .lit
+    pushf
+    cli
+    CPXC drv_hi_move            ; (no room: it stays low, and draws the same)
+    popf
+.lit:
+    or byte [vid_avail], VID_A_VESA ; (OR clears CF: attached)
+    jmp short .out
+.rm:
+    CP_VX_RM                    ; real mode: the image stays a segment, low
+.pmno:
+    popf
+.refuse:                        ; BX = vesa_row on every way in: the input,
+                                ; the pop round the claim, mega_useg's (it
+                                ; banks BX) and the reloads (-3, vsp1)
+    mov byte [bx+DRVR_ERR], DRVE_HW ; 'No hardware found': no VBE here
+    mov word [vx_ep+2], 0
+    CPXC drv_release
+    stc
+.out:
+    pop es
+    jmp kretm_bp                ; (BX comes back vesa_row, as it went in)
+; cpm_tr - COPIED into a conventional claim and entered by `int 18h` in REAL
+; MODE (above): DS = the image's segment, every other register the verb's.
+; A far call to DS:PKG_DISP - drv_pkg_disp's frame - and back through the
+; int's frame less its FLAGS, so the dispatcher's CF is the answer
+cpm_tr:
+    ; STKBALANCE-OK: a far frame built by hand (push cs / call), and `retf 2` drops the int's FLAGS so the driver's CF reaches mega_svc
+    sti                         ; (a reflected service runs with IF on)
+    push cs
+    call .c                     ; the dispatcher's retf comes back here
+    retf 2
+.c:
+    push ds
+    db 0x68                     ; push PKG_DISP (a 286 at least: kern_mega)
+    dw PKG_DISP
+    retf
+cpm_tr_end:
+%endif
+cp_vx_blk:
+    VX_BLKTAB
+%endif
 
 ; -----------------------------------------------------------------------------
 ; cp_drv_line1 - redraw the reason under one driver row
@@ -8906,23 +9415,17 @@ cp_drv_linex:
     or si, si
     jz .clear                   ; no string: the whole line is the tail
 
-    push bx
-    push dx
     mov cx, bx                  ; ...the string first, opaque, and THE INK
     call cp_brun                ; SET BEFORE THE RUN (cp_brun). cp_run takes
                                 ; it from [gfx_color] and the wipe this
                                 ; replaced left it CBLACK on its way past -
                                 ; so drawing the text first, without this,
                                 ; letters the line in whatever pen the last
-                                ; caller happened to leave behind
-    pop dx
-    pop bx
-
-    push bx
-    push dx
+                                ; caller happened to leave behind. BX and DX
+                                ; need no saving across it or font_width:
+                                ; font_run keeps every register (clobbers
+                                ; flags and the pen), font_width all but AX
     call KERNEL_SEG:font_width  ; AX = 8 * length (it sets its own ES)
-    pop dx
-    pop bx
     add bx, ax                  ; BX = one past the string's last column
 .clear:
     pop cx
@@ -9103,6 +9606,7 @@ CPS cp_s_vherc, 'Hercules 720x348'
 CPS cp_s_vcga,  'Cga 640x200'
 %ifdef GFX_VGA
 CPS cp_s_vega,  'Ega 640x350'
+CPS cp_s_vmcga, 'Mcga 640x480'  ; SPEC.md 39.35: the SIXTH row, kind 5
 %else
 ; kern_small has no planar renderer (kernel.asm, GFX_VGA), so vid_detect never
 ; answers VID_VGA or VID_EGA and vid_probe_avail never sets either bit: those
@@ -9118,6 +9622,7 @@ cp_s_vega   equ cp_s_vcga
 ; into every machine's resident .text.
 %ifdef VID_EXT
 cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega, cp_vvesa_buf
+            dw cp_s_vmcga       ; kind 5 (SPEC.md 39.35), after VESA's
 cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
             times 12 db 0        ; 'Vesa 1024x768x16' at the longest, space-
                                 ; padded to that length, written by
@@ -9128,6 +9633,9 @@ cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
                                 ; with the driver)
 %else
 cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega
+ %ifdef GFX_VGA                 ; NOVIDEXT: VESA's slot is never indexed
+            dw 0, cp_s_vmcga    ; (no driver, no bit), MCGA's is
+ %endif
 %endif
 CPS cp_s_vact,  'Set Primary'
 
@@ -9306,6 +9814,23 @@ kretm_cx:         pop cx
                   pop ax
                   ret
 
+%ifdef KERN_BIG
+; -----------------------------------------------------------------------------
+; cp_stagen - CPSTAGEN's body: entry AL of the image table in the word after
+; the call, staged; it returns past the word. out: SI = cp_sbuf; AX
+; clobbered. FALLS INTO cp_stage (kern_mega size pass 3)
+; -----------------------------------------------------------------------------
+cp_stagen:
+    pop si                      ; SI -> the table's address
+    cbw                         ; (an index is < 128)
+    shl ax, 1
+    add ax, [cs:si]
+    inc si
+    inc si
+    push si                     ; ...and the real return is past it
+    xchg si, ax
+    mov si, [cs:si]
+%endif
 ; -----------------------------------------------------------------------------
 ; cp_stage - an image string at CS:SI into cp_sbuf; out: SI = cp_sbuf. The
 ; CORE's (kernel size pass 16), so cpc_save's two filenames stage through it
@@ -9317,9 +9842,9 @@ cp_stage:
     push di
     mov di, cp_sbuf
     mov cx, CP_SBUF - 1         ; ...so the terminator below always fits
+    cld
 .c:
-    mov al, [cs:si]
-    inc si
+    cs lodsb                    ; (the image's: `cs`)
     mov [di], al                ; DS = KERNEL_SEG (SPEC.md 2.8), which is where
     inc di                      ; cp_sbuf is
     or al, al
@@ -9567,3 +10092,6 @@ cp_open_need:
     ret
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG CTL_CSEGK        ; override)
+%endif

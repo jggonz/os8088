@@ -57,6 +57,7 @@ def compact(m, sym):
 # row's place
 CP_I0Y, CP_IROWH = 6, 14
 CP_LVIS, CP_LAY, CP_LAH, CP_LAX1 = 8, 118, 12, 52
+CP_LAX0 = 22                    # the UP arrow's left edge (kernel/ctrl.inc)
 
 
 def record(m, sym, ordinal):
@@ -112,12 +113,13 @@ def scroll_to(m, mo, sym, x0, y0, ordinal, scrolls=False, who="cpface",
     for _ in range(8):
         t = top()
         row = ordinal - t
-        if row < 0:
-            sys.exit("%s: list ordinal %d is above the rows shown"
-                     % (who, ordinal))
-        if row < CP_LVIS or (row == CP_LVIS and not scrolls):
+        if 0 <= row < CP_LVIS or (row == CP_LVIS and not scrolls):
             return row
-        mo.click(x0 + CP_LAX1 + 8, y0 + CP_LAY + CP_LAH // 2)
+        # an earlier pick may have left the list scrolled PAST the ordinal
+        # (cpnames walks Floppy, the last static, then asks for the first
+        # again): the up arrow, then, and the down one otherwise
+        mo.click(x0 + (CP_LAX0 if row < 0 else CP_LAX1) + 8,
+                 y0 + CP_LAY + CP_LAH // 2)
         if not wait(lambda: top() != t, "the list to scroll", 5.0):
             sys.exit("%s: the panel's list did not scroll" % who)
     sys.exit("%s: list ordinal %d was never in reach" % (who, ordinal))
@@ -154,10 +156,8 @@ def select(m, mo, sym, x0, y0, ordinal, who="cpface", wait=None):
             if row < CP_LVIS:
                 sys.exit("%s: the panel's list ordinal %d was not selected"
                          % (who, ordinal))
-        elif row < 0:
-            sys.exit("%s: list ordinal %d is above the rows shown" % (who,
-                                                                      ordinal))
-        mo.click(x0 + CP_LAX1 + 8, y0 + CP_LAY + CP_LAH // 2)
+        mo.click(x0 + (CP_LAX0 if row < 0 else CP_LAX1) + 8,
+                 y0 + CP_LAY + CP_LAH // 2)
         if not wait(lambda: top() != t, "the list to scroll", 5.0):
             sys.exit("%s: the panel's list did not scroll" % who)
     sys.exit("%s: list ordinal %d was never in reach" % (who, ordinal))

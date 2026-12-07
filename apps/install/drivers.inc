@@ -1,7 +1,7 @@
 ; Dedicated setup's driver choices (SPEC.md 117.11.3).
 %include "install/drvchoice.inc"
 
-IND_COUNT equ 4
+IND_COUNT equ 5
 IND_CELLS equ 36
 IND_NAME_CELLS equ 16
 IND_STATUS_CELLS equ 11
@@ -69,8 +69,38 @@ in_driver_scan:
 .cd:
     mov al, DRVC_CD
     call OSAPI_DRV_CLASSK
-    jc .video
+    jc .vbe
     or byte [in_drvfound], 8
+.vbe:
+    ; VESA: a card that answers int 10h AX=4F00h with 'VESA' and VBE >= 1.2
+    ; (SPEC.md 117.11.3). Never under kern_mega: a real-mode BIOS call's
+    ; buffer must be a segment, and there every one is a selector.
+    call OSAPI_CPU_INFO
+    test ah, CPU_F_PM
+    jnz .video
+    push bp
+    push es
+    push ds
+    pop es
+    mov di, in_tbuf             ; 512 of the heading band's scratch: no
+                                ; paint holds it (in_log is 378 bytes)
+    mov ax, 4F00h
+    int 10h
+    pop es
+    pop bp
+    cmp ax, 004Fh
+    jne .video
+    mov si, in_tbuf             ; (SI is this proc's: popped at .out)
+    lodsw
+    cmp ax, 'VE'
+    jne .video
+    lodsw
+    cmp ax, 'SA'
+    jne .video
+    lodsw                       ; VbeVersion
+    cmp ax, 0102h
+    jb .video
+    or byte [in_drvfound], 16
 .video:
     call OSAPI_VIDEO
     xor dh, dh
@@ -102,7 +132,6 @@ in_b_drivers:
     shl bx, 1
     mov ax, [in_drvvids+bx]
     mov [in_lines], ax
-    mov word [in_lines+12], in_s_drvtog
     mov word [in_rady], IND_Y
     mov word [in_rad+OS88UI_RD_N], IND_COUNT
     mov word [in_rad+OS88UI_RD_SEL], 0
@@ -254,8 +283,7 @@ in_driver_args:
     ret
 
 in_s_drvnotsaved: db 'Set unsaved driver choices in Drivers.', 0
-in_s_drivers:  db 'Hardware and startup drivers', 0
-in_s_drvtog:   db 'Click or press T to change a choice.', 0
+in_s_drivers:  db 'Drivers: click or press T', 0
 in_s_drvfound: db 'Detected   ', 0
 in_s_drvavail: db 'Available  ', 0
 in_s_drvmiss:  db 'Missing    ', 0
@@ -264,39 +292,38 @@ in_drvstates:  dw .keep, .on, .off
 .on:   db 'On', 0
 .off:  db 'Off', 0
 
-in_drvlabels: dw .sound, .ether, .ems, .cd
+in_drvlabels: dw .sound, .ether, .ems, .cd, .vesa
 .sound: db 'Sound           ', 0
 .ether: db 'Ethernet        ', 0
 .ems:   db 'Expanded memory ', 0
 .cd:    db 'ATAPI CD-ROM    ', 0
+.vesa:  db 'VESA display    ', 0
 
-in_drvhints: dw .sound, .ether, .ems, .cd
+in_drvhints: dw .sound, .ether, .ems, .cd, .vesa
 .sound: db 'Sound Blaster, AdLib or compatible.      ', 0
 .ether: db 'NE1000/2000, 3Com or PCI RTL8139 card.    ', 0
 .ems:   db 'For LIM expanded-memory boards.          ', 0
 .cd:    db 'For an IDE/ATAPI CD-ROM drive.            ', 0
+.vesa:  db 'VBE 1.2+ card: 800x600 and 1024x768.      ', 0
 
-in_drvvids: dw .vga, .herc, .cga, .ega, .vesa
+in_drvvids: dw .vga, .herc, .cga, .ega, .vesa, .mcga   ; by OSAPI_VIDEO's kind
 .vga:  db 'Display detected: VGA', 0
 .herc: db 'Display detected: Hercules', 0
 .cga:  db 'Display detected: CGA', 0
 .ega:  db 'Display detected: EGA', 0
 .vesa: db 'Display detected: VESA', 0
+.mcga: db 'Display detected: MCGA', 0
 
-%macro IN_DRIVER_NAMES 4
-in_drvnames: dw .sound, .ether, .ems, .cd
+%macro IN_DRIVER_NAMES 5
+in_drvnames: dw .sound, .ether, .ems, .cd, .vesa
 .sound: db %1, 0
 .ether: db %2, 0
 .ems:   db %3, 0
 .cd:    db %4, 0
+.vesa:  db %5, 0
 %endmacro
 IN_DRIVER_NAMES IN_DRIVER_FILES
 in_drvbits: dw IN_DRIVER_BITS
 
 ; Private wizard state lives in the writable package image.
-in_drvavail:  db 0
-in_drvfound:  db 0
-in_drvfocus:  db 0
-in_drvvideo:  dw 0
-in_drvchoice: times IND_COUNT db 0      ; 0 Keep / 1 On / 2 Off
-in_drvlab:    times IND_COUNT * (IND_CELLS + 1) db 0
+; (in_drvavail..in_drvlab are loader-zeroed bss: install.asm)

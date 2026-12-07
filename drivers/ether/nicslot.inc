@@ -45,7 +45,7 @@
 ; =============================================================================
 
 NIC_SLOT    equ 32              ; straight after the header (os88drv.inc)
-NIC_SLOTSZ  equ 1728            ; the largest backend; every one is checked
+NIC_SLOTSZ  equ 1843            ; the largest backend; every one is checked
 NIC_FRAME   equ 1514            ; the largest frame, without the FCS
 SK_RINGSLK  equ 1536            ; one 1514-byte frame, rounded up: what a
                                 ; receive buffer keeps spare (tcp.inc 72.13.3)

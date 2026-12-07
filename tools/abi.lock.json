@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "878d7cee30f7cba5c8d7b685f44a196f0c700c0344be05c4d24683717f1e2f30",
+  "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,12 +8,12 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
+  "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "ee81b0cbdb41411a43e970d6aa6d78bf8c91e807361912715b8562f7a028e259",
-  "version": 6
+  "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
+  "version": 8
  },
  "XM_ABI_VER": {
   "fingerprint": "114f77439b31382fb16b939b64cda26da58be28cebac546af3f9223102db339b",
@@ -2780,6 +2780,111 @@
    "to": 9
   },
   {
+   "fingerprint": "8de21f6a837527a0caf1a7ac3f917af03f1ade249e9d7a6e83ea439fa97cb0ce",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DRVM_CEIL_NET and DRVM_CEIL_NET_PCI 40 -> 41 KB: ETHER.DRV's image grew past a 512-byte step for NE2000 word mode (SPEC.md 72.2.2). A ceiling raised by one KB; a package built against 40 still runs, so no PKG_FMT bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "2496f316a6ef33a50f980ed1e62063b70ce531b56d5fb70af2234c6e0c95bde2",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DRVM_CEIL_NET and DRVM_CEIL_NET_PCI 40 -> 41 KB: ETHER.DRV's image grew past a 512-byte step for NE2000 word mode (SPEC.md 72.2.2). A ceiling raised by one KB; a package built against 40 still runs, so no PKG_FMT bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "d46a90d6749372823f452d8d37413b211d3145749056b3717a8fa0d5b80bee27",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
+   "to": 13
+  },
+  {
+   "fingerprint": "86fef901e8f0d935346c4c4e63aa303cad68128e04ae2d309d9ff2369b131fc1",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
+   "to": 14
+  },
+  {
+   "fingerprint": "ef2d15439a9f3619de4c53755c51c3562572a74a21c5cc89a0784695370f99e7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_FULLSCREEN AL=2 (FS_FPG): enter and lend the file widget the bar's cell (SPEC.md 12.8.11); older kernels read it as AL=1",
+   "to": 13
+  },
+  {
+   "fingerprint": "3cfcbf5046ec80f73d8e4ff927abb1da95db52c13fb20da8b209a7f535e070e4",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_FULLSCREEN AL=2 (FS_FPG): enter and lend the file widget the bar's cell (SPEC.md 12.8.11); older kernels read it as AL=1",
+   "to": 14
+  },
+  {
+   "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_BLITP = 17 appended to kernel/vxabi.inc's selectors (additive: a stale VESA.DRV refuses a selector past its table, a stale kernel never sends it); VX_ABI_VER stays 6",
+   "to": 6
+  },
+  {
+   "fingerprint": "7d7cec17c3a6b5abbf43f00bd8a87ec8e2f55f706ccda10b6a09b20b9869deb9",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
+   "to": 13
+  },
+  {
+   "fingerprint": "403ecb12e8d6f96823f874446955290c6508dc767954bd3ed8a32d7dd04ef1b7",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
+   "to": 14
+  },
+  {
+   "fingerprint": "fc860602f8ab4501d0ee72858d94a96a0c1dcae5cdcaccc0af2a2238bc716698",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
+   "to": 6
+  },
+  {
+   "fingerprint": "508f16577349473e2a3c9daba32ecee430b4413e23bed76753db9515c4f17b04",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "vxabi.inc: VXB_ORG appended at offset 60 (the current display's origin, for the arrow's cell on a packed display 1, SPEC.md 120.22) - additive, VX_ABI_VER stays 6",
+   "to": 6
+  },
+  {
+   "fingerprint": "810d5932bc25c85c6f68f0685e5b83cc729e8704b7aa4569ce0ef4fcc27321c4",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge elendilon into the VESA/MCGA branch: additive SDK changes from both sides",
+   "to": 13
+  },
+  {
+   "fingerprint": "2076409ae955f0b51f1b479a7de03a38336e0c7f02002793e29c43224333f22d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge elendilon into the VESA/MCGA branch: additive SDK changes from both sides",
+   "to": 14
+  },
+  {
+   "fingerprint": "13682866f817f5d7086b5888c14a485191d687a0c94859a5d89ad15ffb011791",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_ABI_VER 7 (size pass vsp1 round 2): VXV_FSX's SET writes FSXM_VBE8's FSI row into the caller's block at DX:DI and the ASK answers CF alone, so the kernel's fsx_vbe, fsx_mtab row 9 and fsx_mode's fixup go; the detach clears the new VID_A_VBE8 (VXA_VBE8) with VID_A_VESA; VXB_KIND and VXB_CFGVE, which the driver never read, leave vx_blk. A version-6 VESA.DRV cannot run beside this kernel: bump, and the attach refuses the mismatch.",
+   "to": 7
+  },
+  {
+   "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
+   "from": 7,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_ABI_VER 7 -> 8: VX_BK (selector 18), vid_bk's packed-display arm - SR01's Screen Off - leaves kern_big's and kern_emu's resident .text for VESA.DRV (vxp_bk). A version-7 image has no row for it and would refuse it, leaving a VESA display lit when the saver, a single-display arrangement or an fsx bracket darks it, so the attach must refuse the stale image. kern_mega keeps the arm in line and never sends VX_BK; its image's table stops before the row. Size pass vsp1 round 3.",
+   "to": 8
+  },
+  {
    "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2791,6 +2896,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Add SEG_FLAT32 and SEG_CALL32 verbs to OSAPI_SEG for kern_mega 386+ 32-bit flat execution (SPEC.md 50.6.11, 141.2)",
+   "to": 14
+  },
+  {
+   "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
    "to": 14
   }
  ]

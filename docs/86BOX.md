@@ -193,6 +193,18 @@ gate and runs under QEMU. kern_big carries the same row (SPEC.md 125.1), so
 the shipped `os8088.img` with Control Panel → Drivers → PCI Ethernet ticked
 is the same card on the real-mode kernel; `make pcibigtest` is that disk
 with the tick already made.
+`vm/486-vlb` is the first 486 VLB machine here that boots UNATTENDED: an ALi
+M1429 board (`ali1429`, AMIBIOS 1993), 486DX2-66, 8 MB, an ISA/VLB-agnostic
+86Box (it does not enforce the bus, so a VLB card also runs on the 386 profile)
+with a Cirrus GD5428 VLB by default. `vm/486-vesa` (`ami471`, a SiS 471 AMI)
+stops in setup. Its CMOS is seeded (`nvr-seed/ali1429.nvr`): AMIBIOS Setup,
+reached by F1 at *CMOS system options not set*, is a text menu - Standard CMOS
+Setup, a key to pass the warning, eight Enters to Floppy Drive A, PgUp twice
+for 1.44 MB, Enter, PgUp twice for B:, Esc, F10, `y`; the first save leaves
+*CMOS memory size mismatch*, so F1 again and F10 `y` once more, then `quit`
+(which writes `nvr/`). kern_mega boots on it (`megabank-tgui` runs there) and
+`4F05h` reflected costs 39 us on it against 187 us on the 386DX-25.
+
 `vm/286-mega-ems` is `vm/286-mega` with 86Box's Lo-tech EMS board
 (`isamem0_type = lotechems`: registers 260h, frame E000h, 2 MB) added and
 nothing else changed - the one machine here that gives kern_mega expanded
@@ -281,7 +293,13 @@ pairs.
 
 Two exceptions are EXPECTED on kern_mega and are handled by design, so their
 presence is not a finding: `mega_strcal`'s `#GP` (the 286 string-restart
-calibration, KERN-MEGA-PLAN 10.3 item 54.1) and a `#GP` at
+calibration, KERN-MEGA-PLAN 10.3 item 54.1) - on every boot, 386 or 286,
+it is TWO lines, `1018:1581` and `1018:159A` `[Segment can't write]` with
+ES = 0060h: the probe's two string writes into the read-only identity
+selector, at `mega_strcal.i1` and `.i2`, each recorded and skipped by
+`mega_strcal_gp`. `faults` resolves CS `1018` (`MEGA_SEL_CODE`, `.mega`'s
+CS) itself now; without that they read as two bare addresses, and a QA
+pass reported them as an unknown - and a `#GP` at
 `mega_ldt_free.out` with a freed selector in ES (`mega_gpfix .stale`,
 KERN-MEGA-PLAN decision 14).
 

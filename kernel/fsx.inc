@@ -26,7 +26,15 @@ FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA          (mode 0Dh)
 FSXM_VGA13  equ 6               ; 320x200x256       VGA          (mode 13h)
 FSXM_VGA12  equ 7               ; 640x480x16        VGA          (mode 12h)
 FSXM_MODEX  equ 8               ; 320x240x256       VGA  (13h + unchain/retime)
-FSXM_COUNT  equ 9
+%ifdef VID_EXT
+FSXM_VBE8   equ 9               ; 640x480x256 packed, banked (SPEC.md 120.16)
+FSXM_COUNT  equ 10              ; (the id exists only where the driver can)
+FSX_CAPS_VGA equ 0x03EF         ; fsx_capstab's VGA and VESA rows: 0..3, 5..9
+FSXR_ROWS   equ 9               ; ...and its ROW is VESA.DRV's: VXV_FSX's SET
+%else                           ; writes it into the caller's block, so
+FSXM_COUNT  equ 9               ; fsx_mtab stops at id 8 (size pass vsp1 r2)
+FSXR_ROWS   equ 9
+%endif
 
 FSXF_KEEPWORKER equ 1           ; fsx_run CX bit 0 (SPEC.md 53.2)
 FSX_SUBTICK     equ 3           ; sub-ticks per tick when it is asked for
@@ -107,6 +115,7 @@ FSI_SIZE   equ 16
 FSIF_TEXT   equ 1
 FSIF_PLANAR equ 2
 FSIF_BANKED equ 4
+FSIF_WINDOW equ 8               ; FSXM_VBE8: banked by a 64KB window (120.16)
 
 ; -----------------------------------------------------------------------------
 ; fsx_caps - which FSXM ids a window's display can set (SPEC.md 53.8, 0x022F)
@@ -165,17 +174,50 @@ fsx_caps:
 %endif                          ; for "neither VGA nor CGA" and drew planar
                                 ; onto the packed desktop. The depth is
                                 ; OSAPI_VIDEO's and OSAPI_WM_DISPLAY's DH
+%ifdef GFX_VGA
+    call fsx_kcard              ; the CARD, not the desktop (SPEC.md 39.35)
+%endif
     mov bl, dl
     xor bh, bh
-    shl bx, 1                   ; (CF = 0: BX is a kind, 0..4)
+    shl bx, 1                   ; (CF = 0: BX is a kind, 0..5)
     mov ax, [bx+fsx_capstab]
-.out:
-    pop bx                      ; `pop` writes no flag: either answer's CF
+%ifdef VID_EXT
+    test dl, dl                 ; FSXM_VBE8 (SPEC.md 120.16) sits in VGA's and
+    jnz .out                    ; VESA's rows - DL is VGA for both - and is
+    test byte [vid_avail], VID_A_VBE8   ; struck from the answer unless the
+    jnz .out                    ; driver is attached AND its table has the
+    mov ah, FSX_CAPS_VGA >> 8 & 0xFD    ; mode: ONE bit, lit by the attach's
+%endif                          ; VXV_FSX ask and cleared by the detach with
+.out:                           ; VID_A_VESA. Bit 9 off by a `mov`: AH is
+    pop bx                      ; the VGA row's whatever DL named (`test`
+    ret                         ; left CF = 0, `pop` writes no flag)
+                                ; (fsx_vbeok and the 7-byte fsx_vbe it read
+                                ; went in size pass vsp1 round 2: -11, -7)
+
+%ifdef GFX_VGA
+; fsx_kcard - DL = a display's kind -> DL = the kind of the CARD (SPEC.md
+; 39.35). One answer differs: a VID_CGA desktop on an MCGA, whose user chose
+; mode 6, is still an MCGA to a bracket - so it gets the MCGA's row (13h, and
+; none of a real CGA's) and DL = VID_MCGA, which keeps a package's 6845
+; programming (C160, a start-address scroll) off a card that has no 6845.
+; Flags spent; every register but DL kept.
+fsx_kcard:
+    cmp dl, VID_CGA
+    jne .r
+    test byte [vid_avail], VID_A_MCGA
+    jz .r
+    mov dl, VID_MCGA
+.r:
     ret
+%endif
 
 fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
 %ifdef GFX_VGA
+%ifdef VID_EXT
+    dw FSX_CAPS_VGA             ; VGA:  0,1,2,3 + 5,6,7,8 + 9 (FSXM_VBE8, which
+%else                           ; fsx_caps strikes while there is no driver)
     dw 0x01EF                   ; VGA:  0,1,2,3 + 5,6,7,8
+%endif
 %else
     dw 0x000F                   ; ...and on a build with no VGA renderer
                                 ; (kern_small) the CGA's row: no kind there is
@@ -196,11 +238,21 @@ fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
                                ; (SPEC.md 39.24, docs/plans/completed/EGA-PLAN.md 7)
 %endif
 %ifdef VID_EXT
-    dw 0x01EF                   ; VESA: VGA's row (SPEC.md 120.5) - it is the
+    dw FSX_CAPS_VGA             ; VESA: VGA's row (SPEC.md 120.5) - it is the
                                ; same card, every BIOS mode in it is legal
                                ; from a VBE mode, and fsx_leave's vid_setmode
                                ; takes the VESA arm back. WITHOUT THIS ROW the
                                ; table was indexed past its end by kind 4
+%elifdef GFX_VGA
+    dw 0                        ; (NOVIDEXT: kind 4 never runs - no driver)
+%endif
+%ifdef GFX_VGA
+    dw 0x004F                   ; MCGA (SPEC.md 39.35): 0,1,2,3 - its CGA
+                               ; modes - and 6, its own mode 13h, which is
+                               ; fsx_mtab's VGA13 row byte for byte. NEVER 5,
+                               ; 7 or 8: 0Dh, 12h and Mode X need the
+                               ; Sequencer and Graphics Controller an MCGA
+                               ; does not have
 %endif
 
 ; -----------------------------------------------------------------------------
@@ -629,6 +681,9 @@ fsx_mode:
                                 ; second fsx_mode call keeps BL - as does one
                                 ; display, mod_gone's answer. AH is free: the
                                 ; id is AL, and AX is restored at .out
+    xchg bx, dx                 ; ...and the CARD's row, fsx_caps' own map
+    call fsx_kcard              ; (SPEC.md 39.35): DX is kent_di's to
+    xchg bx, dx                 ; restore, and the swap puts it back
     xor bh, bh
     shl bx, 1
     mov bx, [bx+fsx_capstab]    ; the mask itself, in BX...
@@ -645,6 +700,17 @@ fsx_mode:
     jnc fsx_mfail                   ; one: `shr bx, cl` with CL = 0 leaves the
                                 ; flags alone on an 8086, so the fixed shift
                                 ; is what actually sets CF. Do not fold them
+%ifdef VID_EXT
+    cmp al, FSXM_VBE8           ; ...and id 9's bit is a row's, not a fact:
+    jne .fact                   ; the same bit fsx_caps strikes it with
+%ifdef KERN_MEGA
+    cmp byte [fsx_rmode], 0     ; (kern_mega: and not in a REAL-MODE bracket,
+    jne fsx_mfail               ; which cannot reach the image - SPEC.md
+%endif                          ; 120.16 - a gap said where it is)
+    test byte [vid_avail], VID_A_VBE8
+    jz fsx_mfail
+.fact:
+%endif
 
                                 ; **NO KERNEL CHROME SURVIVES INTO A FOREIGN
                                 ; MODE** (SPEC.md 12.8.5) - and nothing has to
@@ -674,6 +740,10 @@ fsx_mode:
     cmp al, FSXM_MODEX          ; no VGA in the build = fsx_capstab's VGA row
     je .modex                   ; is unreachable ([vid_kind] can never be
 %endif                          ; VID_VGA), so this id never arrives
+%ifdef VID_EXT
+    cmp al, FSXM_VBE8
+    je .vbe
+%endif
     mov bx, fsx_bmodes - 1      ; the plain BIOS rows, indexed FROM 1: ids 0
                                 ; and 4 branch away above the xlatb on every
                                 ; build, so id 0's row was never read
@@ -687,6 +757,34 @@ fsx_mode:
     call vid_setmode            ; the 6845 body + the load-bearing 32KB clear
 %ifdef GFX_VGA                  ; (without a VGA .fill is the next instruction,
     jmp short .fill             ; and a jump onto it is two dead bytes)
+%ifdef VID_EXT
+.vbe:                           ; SPEC.md 120.16: the DRIVER sets the mode (a
+    push bp                     ; VBE BIOS is a deep call and the driver hops
+    mov bx, vesa_row            ; to a stack of its own for it); CH = the id,
+    mov cl, 1                   ; which it keeps, and BP is the driver's
+    mov al, VXV_FSX             ; entry, which this routine's frame does not
+    mov dx, es                  ; bank. CL = 1 SETS, and writes the ROW -
+    call COLD_SEG:drvf_vx_call  ; bytes 0..13 of DX:DI (the image is handed
+                                ; ES = KERNEL_SEG): the card's own stride,
+                                ; pages and window step in it - with DI left
+    pop bp                      ; past it, where .fill's copy would have (size pass
+    jnc .filled                 ; vsp1 r2: the row, its fixup and fsx_vbe were
+%ifdef KERN_BIG                 ; the kernel's). The desktop's mode is as it
+    mov ah, EXTF_LEAVE          ; was on CF = 1 - and so is its SHAPE: this is
+    EXTCALL EXT_FSX             ; the one refusal AFTER EXTF_ENTER (4F02h can
+    mov ah, EXTF_UNBLANK        ; fail on a listed mode), so the union and the
+    EXTCALL EXT_FSX             ; dark card come back first, fsx_vndisp 2 -> 1
+    stc                         ; and the exit's pair no-ops (SPEC.md 39.18):
+    jmp fsx_run.out             ; fsx_mfail's two, as it is out of short reach
+%else
+    jmp short fsx_mfail
+%endif
+%ifdef KERN_MEGA                ; kern_mega: FSI_SEG is A000h's
+    db 0                        ; SELECTOR, the one VXV_PM handed the image -
+%endif                          ; mega_useg's, as every other row's. (PARITY,
+                                ; never executed: fsx_rtick and the rest of
+                                ; the file keep kern_mega's entry parity)
+%endif
 .modex:
     mov al, 0x13
     call fsx_setbios
@@ -743,6 +841,7 @@ fsx_mode:
     mov cx, FSXR_SIZE / 2
     rep movsw
     pop cx
+.filled:
     mov al, ch                  ; FSI_MODE and FSI_RSVD, ONE word: the id,
     cbw                         ; and 0 above it (ids are < 128), stored
     stosw                       ; where the row ENDED. AX is free, restored
@@ -760,14 +859,17 @@ fsx_mode:
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; (SPEC.md 39.9) flows through to the app,
     jmp short .f3               ; or hercshot could never see an fsx frame
 .f1:
-    or ch, ch                   ; FSXM_TEXT80 is 0, so the compare is a test
+    or ch, ch                  ; FSXM_TEXT80 is 0, so the compare is a test
     jne .f3
     mov al, [vid_kind]          ; read ONCE, accumulator form - AL is spent
     cmp al, VID_HERC            ; here (the mul's product went into SI four
     jne .f2                     ; instructions above) and the caller's AX is
                                 ; on the stack - and so is AH, below
 %ifdef KERN_MEGA
-    VSEG ax, 0xB000             ; kern_mega: the row holds B800h's SELECTOR
+    mov ax, [k_vsb]             ; kern_mega: the row holds B800h's SELECTOR
+                                ; (VSEG's word through DS, which is the
+                                ; kernel's here - [vid_kind] above - and not
+                                ; CS: size pass vsp1, -1)
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; after the switch, so B000h's whole
 %else                           ; word (KERN-MEGA-MEMORY-PLAN MC7.4)
     mov byte [es:di+FSI_SEG+1-FSI_SIZE], 0xB0 ; B800h -> B000h: the
@@ -828,14 +930,11 @@ fsx_surf:
     call fsx_mine               ; a bracket, and ours - and it preserves AX,
     stc                         ; so the bank the refusal path needed is gone
     jne .out                    ; (stc writes CF alone: ZF is still fsx_mine's)
-%ifdef VID_EXT
-    cmp byte [vid_kind], VID_VESA   ; the DESKTOP's own surface on a VESA
-    jne .surf                   ; display is packed pixels (SPEC.md 120.5), and
-    cmp byte [fsx_cur], 0xFF    ; a same-mode bracket's caller writes planar
-    stc                         ; VGA: refused, CF = 1, unless a foreign mode
-    je .out                     ; is up - then the surface is that mode's
-.surf:
-%endif
+                                ; (A PACKED desktop answers too - SPEC.md
+                                ; 120.16: no caller of this slot writes VRAM
+                                ; in a same-mode bracket, so the VESA refusal
+                                ; that stood here only cost them their full
+                                ; screen)
     xor ax, ax
     xor bx, bx
     mov cx, [vid_cw]
@@ -1227,6 +1326,14 @@ fsx_mtab:
     dw 0xA000, 320, 240, 80
     db FSIF_PLANAR, 8, 1, 3
     dw 0                        ; 8 MODEX (stride = bytes per PLANE row)
+%if $ - fsx_mtab != FSXR_ROWS * FSXR_SIZE
+  %error "fsx_mtab's rows and FSXR_ROWS (mega_vwalk's count) disagree"
+%endif
+%ifdef VID_EXT                  ; 9 VBE8 has NO ROW HERE: VESA.DRV's VXV_FSX
+%if FSIF_BANKED | FSIF_WINDOW != VXR_FSXF || FSI_STRIDE != 6 || FSI_FLAGS != 8 || FSI_BPP != 9 || FSI_BANKS != 10 || FSI_PAGES != 11 || FSI_BSTEP != 12 || FSXR_SIZE != 14
+  %error "VESA.DRV's vx_fsx writes FSXM_VBE8's row in fsx_mtab's layout"
+%endif                          ; SET writes it into the caller's block (the
+%endif                          ; stosws of vx_fsx: SPEC.md 120.16)
 %endif
 
 fsx_bmodes:                     ; the plain-BIOS rows' mode numbers, INDEXED
@@ -1443,6 +1550,21 @@ fsx_rtick:
     cmp byte [sch_fast], SCH_RATE
     je .hook                    ; a rate entry that carried is a period too
     jmp short .out
+%ifndef NO_CHAINPRIV
+.tskip:                         ; a NESTED tick: no chain, no driver tick (the
+                                ; tails sit here, inside every jump's short
+                                ; reach - kern_mega size pass 3)
+    inc word [sch_chskip]
+    inc word [ticks]            ; ...and falls into its own EOI
+%endif
+.eoi:
+    mov al, 0x20
+    out 0x20, al
+.out:
+    pop es
+    pop ds
+    popa
+    iret
 .rate:
     inc word [sch_rpend]        ; a period, owed to the hook
     mov ax, [sch_rdiv]
@@ -1478,19 +1600,6 @@ fsx_rtick:
     cli                         ; the hook may have sti'd
     dec byte [sch_rbusy]
     jmp short .out
-%ifndef NO_CHAINPRIV
-.tskip:                         ; a NESTED tick: no chain, no driver tick
-    inc word [sch_chskip]
-    inc word [ticks]            ; ...and falls into its own EOI
-%endif
-.eoi:
-    mov al, 0x20
-    out 0x20, al
-.out:
-    pop es
-    pop ds
-    popa
-    iret
 cpu 8086
 
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
@@ -1549,12 +1658,11 @@ fsx_rprepf:
 .run:
     popa                        ; (AL the reason again, for every exit below)
     mov al, FSXR_ROOM
-    pusha
-    mov bx, di
-    sub bx, inst_tab
-    shr bx, 5                   ; BX = the slot: every claim is the
-    mov [ss:fsx_rown], bx       ; instance's, so a teardown frees what an exit
-                                ; did not
+    pusha                       ; [ss:fsx_rown] = DI's slot: fsx_rmvck stored
+                                ; it at .ask (AL = 0) and nothing since writes
+                                ; it - every claim is the instance's, so a
+                                ; teardown frees what an exit did not (kern_mega
+                                ; size pass 3: this derived it a second time)
     mov ax, [di+I_SPTR]
     call mega_selbase           ; DX:AX = the region's base
     jc .no
@@ -1590,6 +1698,8 @@ fsx_rprepf:
     jc .why                     ; FSXR_DROOM or (W4) FSXR_DRV
     call fsx_rextf              ; ...and EXTD.DRV's (W7): AL = FSXR_DROOM
     jc .why
+    popa                        ; (DI the instance again: fsx_rdrvf spent it,
+    pusha                       ; and fsx_rmvck's AL = 1 reads it too)
     mov al, 1                   ; ...and NOTHING OF THE CALLER'S MOVED under
     call fsx_rmvck              ; them: os88real_prep banked its real
     mov al, FSXR_ROOM           ; segments at the door, and no proc is told
@@ -1677,14 +1787,19 @@ fsx_rprex:
     clc
     jmp KERNEL_SEG:kret_di      ; fsx_run's own way out
 
-; fsx_rkb - BP += AX bytes as whole KB (fsx_rlowclaim's unit; FFFFh is 64)
+; fsx_rkb - BP += AX bytes as whole KB (fsx_rlowclaim's unit; FFFFh is 64);
+; fsx_rkbax - AX bytes -> AX whole KB, fsx_rlowclaim's conversion (the add's
+; carry is the 64th KB). Neither writes another register
 fsx_rkb:
+    call fsx_rkbax
+    add bp, ax
+    ret
+fsx_rkbax:
     add ax, 1023
     mov al, ah
     rcr al, 1
     shr al, 1
     cbw                         ; (64 at most)
-    add bp, ax
     ret
 
 ; fsx_rdrvprep - FSXF_PREP's drivers: each class the walked list carries (the
@@ -1694,8 +1809,8 @@ fsx_rkb:
 ; PM, DS = KDATA. Clobbers AX, BX, CX, DX, SI
 fsx_rdrvprep:
     push es
-    mov ax, MEGA_SEL_PSCR
-    mov es, ax
+    push word MEGA_SEL_PSCR
+    pop es
     xor bx, bx                  ; BX walks the classes, CH is the mask's
     mov cx, 0x0103              ; bit and CL the count
 .c:
@@ -1723,12 +1838,15 @@ fsx_rdrvprep:
     ret
 fsx_rdpix:                      ; drv_fptr's offset per mask bit: DRVC_DISK,
     db (DRVC_DISK - 1) * 4, (DRVC_EMS - 1) * 4, (DRVC_SOUND - 1) * 4 ; EMS, SOUND
+fsx_rdcls:                      ; ...and the class itself (fsx_rdrvf)
+    db DRVC_DISK, DRVC_EMS, DRVC_SOUND
 
 ; fsx_rmvck - THE BANK'S GUARD (SPEC.md 53.2.3): the base of every MOVABLE
 ; claim the instance DI owns, in mem_tab's order, into the park's scratch at
-; FSX_RMV (AL = 0, its slot into [fsx_rown]), or compared with it (AL = 1,
-; that slot's: CF = 1 one moved, went or came - or there were more than the
-; snapshot holds, which cannot be vouched for and so counts as a move). The
+; FSX_RMV (AL = 0), or compared with it (AL = 1, the same DI; its slot into
+; [fsx_rown] either way: CF = 1 one moved, went or came - or there were more
+; than the snapshot holds, which cannot be vouched for and so counts as a
+; move). The
 ; door's own claims may compact, and a package's os88real_prep bank is a
 ; snapshot of real segments no protected-mode move tells anyone about - so a
 ; move falls the bracket back to protected mode rather than handing real mode
@@ -1741,16 +1859,13 @@ FSX_RMVN    equ (MPS_SIZE - FSX_RMV - 2) / 2 ; ...as many as the scratch holds
 fsx_rmvck:
     pusha
     push es
-    mov bx, [ss:fsx_rown]       ; AL = 1: the slot the snapshot banked
-    or al, al
-    jnz .sl
-    mov bx, di                  ; AL = 0: DI's slot (fsx_rprepf's own
-    sub bx, inst_tab            ; derivation, which stores it there again)
-    shr bx, 5
-    mov [ss:fsx_rown], bx
-.sl:
-    mov dx, MEGA_SEL_PSCR
-    mov es, dx
+    mov bx, di                  ; DI's slot, for every claim the door makes
+    sub bx, inst_tab            ; after this (fsx_rprepf's .run and
+    shr bx, 5                   ; fsx_rprepp read it from here) - and AL = 1's
+    mov [ss:fsx_rown], bx       ; the same slot again: its one caller hands
+                                ; it the same DI (kern_mega size pass 3)
+    push word MEGA_SEL_PSCR
+    pop es
     mov di, FSX_RMV + 2
     mov si, mem_tab
     mov cx, MEM_MAX
@@ -1799,11 +1914,7 @@ fsx_rmvck:
 ; 1MB); CF = 1 none, nothing taken. Clobbers AX, CX, DX
 fsx_rlowclaim:
     push bx
-    add ax, 1023                ; ...in whole KB, the claim's unit
-    mov al, ah
-    rcr al, 1                   ; (the add's carry is the 64th KB)
-    shr al, 1
-    xor ah, ah
+    call fsx_rkbax              ; ...in whole KB, the claim's unit
     mov bx, [ss:fsx_rown]
     call COLD_SEG:mmf_mem_claim ; DX = its data selector
     jc .o
@@ -1817,9 +1928,10 @@ fsx_rlowclaim:
     cmp ax, 0x10
     cmc
     jnc .o                      ; below 1MB: the answer
-.fr:
-    mov bx, [ss:fsx_rown]       ; (a base it cannot use: back)
-    call COLD_SEG:mmf_mem_free
+.fr:                            ; (a base it cannot use: back. BX is
+                                ; still the owner: mem_claim and
+                                ; mega_selbase keep it - kern_mega size
+    call COLD_SEG:mmf_mem_free  ; pass 3)
     stc
 .o:
     pop bx
@@ -1872,8 +1984,8 @@ fsx_rfree:
 fsx_rlist:
     push es
     push es
-    mov ax, MEGA_SEL_PSCR       ; the scratch's counters, zero
-    mov ds, ax
+    push word MEGA_SEL_PSCR     ; the scratch's counters, zero
+    pop ds
     xor ax, ax
     mov [FSX_RSV+FSV_NSTR], ax  ; (the stream count and the class mask)
     mov [FSX_RSV+FSV_NRUN], ax
@@ -1888,8 +2000,8 @@ fsx_rlist:
     je .drv
     cmp al, FSXL_FILE
     jne .ok                     ; FSXL_END, or anything else, ends it
-    mov ax, MEGA_SEL_PSCR
-    mov es, ax
+    push word MEGA_SEL_PSCR
+    pop es
     mov al, [es:FSX_RSV+FSV_NSTR]
     cmp al, FSXL_NMAX
     mov ah, FSXR_FRAG           ; (a row too many is the extent list's room)
@@ -1931,17 +2043,27 @@ fsx_rlist:
     mov ds, ax                  ; DS = KDATA
     mov di, bx
     call COLD_SEG:fsx_rwalkf    ; AL = 0, or the reason
-    mov bx, MEGA_SEL_PSCR
-    mov ds, bx
+    push word MEGA_SEL_PSCR
+    pop ds
     inc byte [FSX_RSV+FSV_NSTR] ; (one row more: `inc` of memory, CF kept)
     pop ds
     pop si
     or al, al
     jz .e
-    mov ah, al
-    jmp short .no
-.drv:
-    lodsb                       ; the class
+    mov ah, al                  ; (into .no, which follows)
+.no:
+    mov al, ah
+    stc
+    jmp short .x
+.ok:
+    clc
+.x:
+    push word MEGA_SEL_KDATA    ; (push and pop leave CF)
+    pop ds
+    pop es
+    ret
+.drv:                           ; (after the tail: the walk's exits are in
+    lodsb                       ; short reach - kern_mega size pass 3) the class
     mov ah, 1
     cmp al, DRVC_DISK
     je .dm
@@ -1955,26 +2077,16 @@ fsx_rlist:
     jmp short .no
 .dm:
     push ds
-    mov bx, MEGA_SEL_PSCR
-    mov ds, bx
+    push word MEGA_SEL_PSCR
+    pop ds
     or [FSX_RSV+FSV_DMSK], ah
     pop ds
     jmp .e
-.no:
-    mov al, ah
-    stc
-    jmp short .x
-.ok:
-    clc
-.x:
-    mov bx, MEGA_SEL_KDATA      ; (mov leaves CF)
-    mov ds, bx
-    pop es
-    ret
 
 ; -----------------------------------------------------------------------------
 ; fsx_rsvcf - THE SERVICE AREA (W3): a conventional claim holding the real-
-; mode twins' code and data (rms_lo..rms_hi, copied out of `.mega`), then the
+; mode twins' code (rms_lo..rms_hi, copied out of `.mega`) and their data
+; (rms_hi..rms_strm, zeroed), then the
 ; scratch's stream rows and runs at rms_strm, and the paragraph that runs
 ; them in [ss:fsx_rmsseg] - the twins' offsets being `.mega`'s own, so
 ; CS x 16 = the claim's base - rms_lo. CF = 1: no room (FSXR_ROOM), nothing
@@ -1997,13 +2109,16 @@ fsx_rsvcf:
     mov es, dx
     xor di, di
     mov si, rms_lo              ; the code, out of `.mega` (its CS is a
-    mov cx, rms_strm - rms_lo   ; READABLE code selector)
-    mov ax, MEGA_SEL_CODE
-    mov ds, ax
+    mov cx, rms_hi - rms_lo     ; READABLE code selector)
+    push word MEGA_SEL_CODE
+    pop ds
     cld
     rep movsb
-    mov ax, MEGA_SEL_PSCR       ; ...the rows and the runs after it, and the
-    mov ds, ax                  ; class mask and the stream count into its
+    xor ax, ax                  ; ...the twins' data behind it, zero (it is
+    mov cl, (rms_strm - rms_hi) / 2 ; not `.mega`'s bytes: kern_mega size
+    rep stosw                   ; pass 3; CH = 0 from the `rep`)
+    push word MEGA_SEL_PSCR     ; ...the rows and the runs after it, and the
+    pop ds                      ; class mask and the stream count into its
     xor si, si                  ; data
     mov cx, [FSX_RSV+FSV_NRUN]
     mov ax, RMR_SIZE
@@ -2014,8 +2129,12 @@ fsx_rsvcf:
     mov ax, [FSX_RSV+FSV_NSTR]  ; AL the count, AH the mask
     pop ds
     mov [es:rms_nstr - rms_lo], ax
-    inc bp                      ; ...the pool rows after the runs, where DI
-    call fsx_rxrows             ; is, for rms_xchk
+    lea ax, [di + rms_lo]       ; ...the pool rows after the runs, where DI
+    mov [es:rms_xrow - rms_lo], ax ; is, for rms_xchk (the twins' offsets: CS
+    inc bp                      ; x 16 is the claim's base less rms_lo)
+    call fsx_rxrows
+    lea ax, [di + rms_lo]
+    mov [es:rms_xend - rms_lo], ax
     cmp word [xm_kb], 0         ; ...and OSAPI_XMEM_CAPS's answer, for
     je .nxc                     ; rms_xcaps
     call mx_caps
@@ -2052,8 +2171,8 @@ fsx_rsvcf:
 ; walked into the park's scratch (fsx_rlist). out AX = the bytes. Clobbers
 ; BX, CX, DX, SI, BP, ES
 fsx_rsvcsz:
-    mov ax, MEGA_SEL_PSCR
-    mov es, ax
+    push word MEGA_SEL_PSCR
+    pop es
     mov ax, [es:FSX_RSV+FSV_NRUN]
     mov cx, RMR_SIZE
     mul cx
@@ -2101,18 +2220,14 @@ fsx_rsvcsz:
 ; a copy of what it needs - {MX_AUX, MX_KB, MX_OFF} of every live entry the
 ; bracket's instance owns ([ss:fsx_rown]), in the table's order. BP = 0:
 ; CX = their bytes only; else ES:DI = where they go in the service area ->
-; written there, rms_xrow and rms_xend aimed at them, DI past them. PM,
-; DS = KDATA. Clobbers AX, BX, CX, SI
+; written there, DI past them (fsx_rsvcf, the one BP = 1 caller, aims
+; rms_xrow and rms_xend at them: kern_mega size pass 3). PM, DS = KDATA.
+; Clobbers AX, BX, CX, SI
 RMX_AUX     equ 0
 RMX_KB      equ 2
 RMX_OFF     equ 4
 RMX_SIZE    equ 6
 fsx_rxrows:
-    or bp, bp
-    jz .c
-    lea ax, [di + rms_lo]       ; (the twins' offsets: CS x 16 is the
-    mov [es:rms_xrow - rms_lo], ax ; claim's base less rms_lo)
-.c:
     xor cx, cx
     mov bl, [ss:fsx_rown]
     push ds
@@ -2138,11 +2253,6 @@ fsx_rxrows:
     cmp si, mx_tab_end
     jb .l
     pop ds
-    or bp, bp
-    jz .o
-    lea ax, [di + rms_lo]
-    mov [es:rms_xend - rms_lo], ax
-.o:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2163,24 +2273,19 @@ fsx_rdrvf:
     mov bp, rms_drv - rms_lo    ; ES:BP = the row
     mov bh, 1                   ; ...its class's mask bit
 .c:
-    mov bl, DRVC_DISK
-    cmp bh, 1
-    je .k
-    mov bl, DRVC_EMS
-    cmp bh, 2
-    je .k
-    mov bl, DRVC_SOUND
-.k:
-    test [es:rms_dmsk - rms_lo], bh
-    jz .nx
-    mov al, bl
+    mov al, bh                  ; 1, 2, 4 -> 0, 1, 2: the row's index into
+    shr al, 1                   ; fsx_rdpix's and fsx_rdcls's columns
     cbw
-    dec ax
-    shl ax, 2
+    xchg ax, si
+    mov bl, [cs:fsx_rdcls+si]   ; BL = the class
+    mov al, [cs:fsx_rdpix+si]   ; ...and its drv_fptr offset
+    cbw
     xchg ax, si
     mov dx, [drv_fptr+si+2]     ; the driver's data selector, 0 = not loaded
-    or dx, dx
-    jz .nx
+    test [es:rms_dmsk - rms_lo], bh ; (the list's ask, here: in .nx's reach,
+    jz .nx                      ; where the top of .c was not - kern_mega
+    or dx, dx                   ; size pass 3; the four above write only
+    jz .nx                      ; registers this routine clobbers)
     mov [es:bp+RMD_CLS], bl
     mov [es:bp+RMD_SEL], dx
     mov word [es:bp+RMD_DSP], PKG_DISP
@@ -2224,8 +2329,7 @@ fsx_rdrvf:
     add bp, RMD_SIZE
     shl bh, 1
     cmp bh, 8
-    jb .c
-    clc
+    jb .c                       ; (not taken: CF = 0, the answer)
 .o:
     pop es
     ret
@@ -2269,19 +2373,15 @@ fsx_rextf:
 ; has no base, and the row then unset); CF = 1 no room. Clobbers CX, DX
 fsx_rdlow:
     mov ax, dx
-    push cx
-    call mega_selbase           ; DX:AX = its base
-    pop cx
-    jc .none
+    call mega_selbase           ; DX:AX = its base (CX and BX kept, there
+    jc .none                    ; and in fsx_rlowclaim: kern_mega size pass 3)
     cmp dx, 0x10
     jb .para                    ; conventional: it runs where it is
     mov [es:bp+RMD_HI], ax
     mov [es:bp+RMD_HI+2], dx
     mov [es:bp+RMD_LEN], cx
     xchg ax, cx                 ; AX = bytes
-    push bx
     call fsx_rlowclaim          ; DX = the claim, AX:CX its base
-    pop bx
     jc .o
     mov [es:bp+RMD_CL], dx
     mov [es:bp+RMD_LO], cx
@@ -2328,8 +2428,8 @@ fsx_rsndq:
     mov di, rms_soff - rms_lo
     cld
     mov dx, [es:bp+RMD_SEL]
-.w:
     jcxz .ok
+.w:
     push ds
     mov ds, dx
     lodsw                       ; the word's offset
@@ -2342,8 +2442,7 @@ fsx_rsndq:
     call COLD_SEG:mega_s2segc ; AX = its segment, FFFFh none
     cmp ax, 0xFFFF
     je .no
-    dec cx
-    jmp short .w
+    loop .w
 .ok:
     clc
     jmp short .o
@@ -2383,16 +2482,12 @@ fsx_rcopyf:
     or bx, bx
     jz .o
     mov es, bx
-    mov bx, rms_drv - rms_lo
-    mov dx, RMD_NA              ; (not SOUND's: fsx_rsnddn / fsx_rsndup, at IF = 0)
-.d:
+    mov bx, rms_drv - rms_lo    ; the RMD_NA rows, unrolled (kern_mega size
+    call fsx_rcprow             ; pass 3: the loop was 3 bytes more) - not
+    add bx, RMD_SIZE            ; SOUND's: fsx_rsnddn / fsx_rsndup, at IF = 0
     call fsx_rcprow
-.dn:
-    add bx, RMD_SIZE
-    dec dx
-    jnz .d
-    add bx, RMD_EXT - RMD_NA * RMD_SIZE ; ...and EXTD.DRV's (W7), with the
-    call fsx_rcprow             ; region's: nothing writes it in between
+    add bx, RMD_EXT - (RMD_NA - 1) * RMD_SIZE ; ...and EXTD.DRV's (W7), with
+    call fsx_rcprow             ; the region's: nothing writes it in between
 .o:
     pop es
     popa
@@ -2469,8 +2564,8 @@ fsx_rdownf:
     mov al, [mega_imr2]
     or al, bh
     out 0xA1, al
-    mov ax, MEGA_SEL_LOW0       ; IRQ0 in real mode: the PIC stays at 20h, so
-    mov es, ax                  ; it is IVT 20h's - fsx_rupf's forced sync
+    push word MEGA_SEL_LOW0     ; IRQ0 in real mode: the PIC stays at 20h, so
+    pop es                      ; it is IVT 20h's - fsx_rupf's forced sync
     mov word [es:MEGA_PIC_BASE*4], fsx_rtick   ; puts the ROM's back
     mov word [es:MEGA_PIC_BASE*4+2], KERNEL_SEG
     mov ax, [EXFP]              ; EXTD.DRV's slots: unloaded, every one
@@ -2487,24 +2582,16 @@ fsx_rdownf:
     call fsx_rexfill
     mov word [k_seg0], 0        ; low memory is segment 0 again (MEGA_SEG0)
     and byte [cpu_feat], ~CPU_F_PM & 0xFF ; OSAPI_CPU_INFO answers real mode
-    mov si, fsx_rbank
     mov ax, fsx_rvdn
-    call mega_vwalk
-    mov ax, [ss:fsx_rfont]      ; THE GLYPH TABLE above 1MB (fsx_rvdn left
-    inc ax                     ; FFFF marks the held conventional provider
-    jz .fprovider
-    dec ax
-    jz .fnt                     ; the service area's copy instead, in the
-    add ax, rms_lo              ; twins' own paragraph (KERN-MEGA-PLAN
-    xchg ax, [font_base]        ; 14.131). [font_seg] goes back off the
-    mov [ss:fsx_rfbase], ax     ; bank at the return, [font_base] off this
-    mov ax, [ss:fsx_rmsseg]
+    mov bx, ((FONT_LAST-FONT_FIRST) << 8) | FONT_LAST ; (a held provider:
+                                ; ASCII only in the bracket)
+    call fsx_rvfnt              ; THE GLYPH TABLE above 1MB (fsx_rvdn left
+    jz .fnt                     ; [font_seg] its selector): the service
+    add ax, rms_lo              ; area's copy instead, in the twins' own
+    xchg ax, [font_base]        ; paragraph (KERN-MEGA-PLAN 14.131).
+    mov [ss:fsx_rfbase], ax     ; [font_seg] goes back off the bank at the
+    mov ax, [ss:fsx_rmsseg]     ; return, [font_base] off this
     mov [font_seg], ax
-    jmp short .fnt
-.fprovider:
-    mov word [font_last], ((FONT_LAST-FONT_FIRST) << 8) | FONT_LAST
-                                ; only the bracket borrows provider ASCII:
-                                ; no protected KLFP selector lookup in RM
 .fnt:
 %ifdef VID_EXT
     mov ax, [vx_ep]             ; the VESA desktop's hook: VESA.DRV's code
@@ -2519,8 +2606,8 @@ fsx_rdownf:
     ; kept runs copied back and each twin a far jump - fsx_rkeep's list,
     ; walked DOWN, so a `retf` written into a kept run's last byte by the run
     ; above it is overwritten when that run is copied back
-    mov ax, MEGA_SEL_PSCR
-    mov es, ax
+    push word MEGA_SEL_PSCR
+    pop es
     mov si, osapi_table
     xor di, di
     mov cx, OSAPI_TABLE_LEN
@@ -2551,15 +2638,16 @@ fsx_rdownf:
     mov cx, [cs:fsx_rkeep+bx+2] ; its bytes, from the bank
     mov si, di
     sub si, osapi_table
+    push di                     ; (the run's first cell again, for a twin)
     push ds
-    mov ax, MEGA_SEL_PSCR
-    mov ds, ax
+    push word MEGA_SEL_PSCR
+    pop ds
     rep movsb
     pop ds
+    pop di
     mov ax, [cs:fsx_rkeep+bx+4] ; a TWIN: `jmp far KERNEL_SEG:twin` over the
     or ax, ax                   ; cell's first five
     jz .kn
-    mov di, [cs:fsx_rkeep+bx]
     mov byte [di], 0xEA
     mov [di+1], ax
     mov word [di+3], KERNEL_SEG
@@ -2581,6 +2669,95 @@ fsx_rdownf:
     popa
     retf
 
+; fsx_rsndrow - ES:BP = the service area's sound row; ZF = 1 it carries no
+; driver (fsx_rsnddn's and fsx_rsndup's head)
+fsx_rsndrow:
+    mov es, [ss:fsx_rsvc]
+    mov bp, rms_drv - rms_lo + RMD_SND
+    cmp byte [es:bp+RMD_CLS], 0
+    ret
+
+; fsx_rsndv - SNDV_RMODE with AL = the way (1 into the bracket, 0 out), to
+; the sound row's driver at its protected-mode image. ES:BP = the row, DS =
+; KDATA. Clobbers AX, BX, CX, SI, DI
+fsx_rsndv:
+    push bp
+    push es
+    push ds
+    pop es                      ; ES = KDATA: the verb is the kernel's alone
+    mov bx, DRVC_SOUND * 256 + SNDV_RMODE
+    mov bp, drv_pkg_call_x
+    call KERNEL_SEG:mega_tcall
+    pop es
+    pop bp
+    ret
+
+; -----------------------------------------------------------------------------
+; fsx_rsndup - ...AND OUT, at the return: IF = 0, PM, DS = KDATA, before the
+; forced sync. The IVT cells put back; the image copied up; each word that
+; still holds what the drop wrote given its selector back, and a word the
+; bracket WROTE - a stream opened inside stores real segments - the selector
+; of the claim based at that paragraph (mega_p2d), 0 when none is; the driver
+; told (AL = 0). So no real-mode segment outlives the bracket and a stream
+; opened in either mode plays on in the other. Every register kept
+; -----------------------------------------------------------------------------
+fsx_rsndup:
+    pusha
+    push es
+    call fsx_rsndrow
+    je .o
+    push ds
+    push word MEGA_SEL_LOW0
+    pop ds
+    mov di, rms_svec - rms_lo
+    mov cx, RMV_N
+.v:
+    mov si, [es:di]
+    or si, si
+    jz .vn
+    mov ax, [es:di+2]
+    mov [si], ax
+    mov ax, [es:di+4]
+    mov [si+2], ax
+.vn:
+    add di, 6
+    loop .v
+    pop ds
+    mov al, 1
+    xchg bx, bp
+    call fsx_rcprow             ; the image up
+    xchg bx, bp
+    mov cx, [es:rms_sn - rms_lo]
+    xor si, si
+    jcxz .wd
+.w:
+    mov di, [es:rms_soff - rms_lo + si]
+    push ds
+    mov ds, [es:bp+RMD_SEL]
+    mov dx, [di]
+    mov ax, [es:rms_sbank - rms_lo + si]
+    cmp dx, [es:rms_sconv - rms_lo + si]
+    je .wr                      ; untouched: its selector back
+    xor ax, ax
+    or dx, dx
+    jz .wr
+    call mega_p2d               ; DX = the selector of the claim based there
+    jc .wr
+    xchg ax, dx
+.wr:
+    mov [di], ax
+    pop ds
+    inc si
+    inc si
+    loop .w
+.wd:
+    xor al, al
+    call fsx_rsndv              ; the 8237 rule, protected mode's
+.o:
+    pop es
+    popa
+    ret
+
 ; -----------------------------------------------------------------------------
 ; fsx_rsnddn - SOUND.DRV INTO THE BRACKET (W4, SPEC.md 53.2.3), at the drop:
 ; IF = 0, PM, DS = KDATA. The driver told (SNDV_RMODE, AL = 1); each word of
@@ -2595,16 +2772,14 @@ fsx_rdownf:
 fsx_rsnddn:
     pusha
     push es
-    mov es, [ss:fsx_rsvc]
-    mov bp, rms_drv - rms_lo + RMD_SND
-    cmp byte [es:bp+RMD_CLS], 0
-    je .o
-    mov al, 1
+    call fsx_rsndrow
+    je fsx_rsndup.o             ; (its tail, just above: in reach - kern_mega
+    mov al, 1                   ; size pass 3)
     call fsx_rsndv              ; the 8237 rule, real mode's
     mov cx, [es:rms_sn - rms_lo]
     xor si, si
-.w:
     jcxz .wd
+.w:
     mov di, [es:rms_soff - rms_lo + si]
     push ds
     mov ds, [es:bp+RMD_SEL]
@@ -2620,16 +2795,15 @@ fsx_rsnddn:
     mov [es:rms_sconv - rms_lo + si], ax
     inc si
     inc si
-    dec cx
-    jmp short .w
+    loop .w
 .wd:
     xor al, al
     xchg bx, bp
     call fsx_rcprow             ; the image down (a conventional one: none)
     xchg bx, bp
     push ds
-    mov ax, MEGA_SEL_LOW0
-    mov ds, ax
+    push word MEGA_SEL_LOW0
+    pop ds
     mov dx, [es:bp+RMD_SEL]
     sub dx, 8                   ; the CODE half: what its vectors name
     mov di, rms_svec - rms_lo
@@ -2666,7 +2840,7 @@ fsx_rsnddn:
     not ax
     push bp
     mov bp, sp
-    and [ss:bp+14], ax          ; pusha's BX, under BP, DS and ES
+    and [bp+14], ax             ; pusha's BX, under BP, DS and ES
     pop bp
 .vn:
     add si, 4
@@ -2678,90 +2852,6 @@ fsx_rsnddn:
     cmp si, 0x78 * 4
     jb .v
     pop ds
-.o:
-    pop es
-    popa
-    ret
-
-; fsx_rsndv - SNDV_RMODE with AL = the way (1 into the bracket, 0 out), to
-; the sound row's driver at its protected-mode image. ES:BP = the row, DS =
-; KDATA. Clobbers AX, BX, CX, SI, DI
-fsx_rsndv:
-    push bp
-    push es
-    push ds
-    pop es                      ; ES = KDATA: the verb is the kernel's alone
-    mov bx, DRVC_SOUND * 256 + SNDV_RMODE
-    mov bp, drv_pkg_call_x
-    call KERNEL_SEG:mega_tcall
-    pop es
-    pop bp
-    ret
-
-; -----------------------------------------------------------------------------
-; fsx_rsndup - ...AND OUT, at the return: IF = 0, PM, DS = KDATA, before the
-; forced sync. The IVT cells put back; the image copied up; each word that
-; still holds what the drop wrote given its selector back, and a word the
-; bracket WROTE - a stream opened inside stores real segments - the selector
-; of the claim based at that paragraph (mega_p2d), 0 when none is; the driver
-; told (AL = 0). So no real-mode segment outlives the bracket and a stream
-; opened in either mode plays on in the other. Every register kept
-; -----------------------------------------------------------------------------
-fsx_rsndup:
-    pusha
-    push es
-    mov es, [ss:fsx_rsvc]
-    mov bp, rms_drv - rms_lo + RMD_SND
-    cmp byte [es:bp+RMD_CLS], 0
-    je .o
-    push ds
-    mov ax, MEGA_SEL_LOW0
-    mov ds, ax
-    mov di, rms_svec - rms_lo
-    mov cx, RMV_N
-.v:
-    mov si, [es:di]
-    or si, si
-    jz .vn
-    mov ax, [es:di+2]
-    mov [si], ax
-    mov ax, [es:di+4]
-    mov [si+2], ax
-.vn:
-    add di, 6
-    loop .v
-    pop ds
-    mov al, 1
-    xchg bx, bp
-    call fsx_rcprow             ; the image up
-    xchg bx, bp
-    mov cx, [es:rms_sn - rms_lo]
-    xor si, si
-.w:
-    jcxz .wd
-    mov di, [es:rms_soff - rms_lo + si]
-    push ds
-    mov ds, [es:bp+RMD_SEL]
-    mov dx, [di]
-    mov ax, [es:rms_sbank - rms_lo + si]
-    cmp dx, [es:rms_sconv - rms_lo + si]
-    je .wr                      ; untouched: its selector back
-    xor ax, ax
-    or dx, dx
-    jz .wr
-    call mega_p2d               ; DX = the selector of the claim based there
-    jc .wr
-    xchg ax, dx
-.wr:
-    mov [di], ax
-    pop ds
-    inc si
-    inc si
-    dec cx
-    jmp short .w
-.wd:
-    xor al, al
-    call fsx_rsndv              ; the 8237 rule, protected mode's
 .o:
     pop es
     popa
@@ -2829,10 +2919,13 @@ fsx_rvdn:
 ; copy): every slot's SEGMENT := DX and its offset kept. The drop decides by
 ; the row's RMD_SEG and the return by what the drop wrote (KERNEL_SEG is
 ; fsx_rgone's), so the two ends agree whatever the module row says.
-; Clobbers CX, DI; no flag is written in the loop
+; Clobbers CX, DI; no flag is written in the loop. fsx_rfill is the loop for
+; any block of far slots: DI = its first, CX = how many, ZF as above (the
+; SERFP block's, fsx_rserdn / fsx_rserup, with ZF = 0)
 fsx_rexfill:
     mov di, EXFP
     mov cx, EXT_NENT
+fsx_rfill:
 .l:
     jnz .s
     mov [di], ax
@@ -2840,6 +2933,7 @@ fsx_rexfill:
     mov [di+2], dx
     lea di, [di+4]
     loop .l
+fsx_rret:                       ; (fsx_rserdn's nothing-to-do: in its reach)
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2862,13 +2956,9 @@ fsx_rexfill:
 %endif
 fsx_rserdn:
     cmp word [ss:fsx_rserb], 0
-    je .o
-    push ax
-    push cx
-    push dx
-    push si
-    push di
-    push ds
+    je fsx_rret
+    pusha                       ; (BX, the answer, is written into the frame
+    push ds                     ; at .line: kern_mega size pass 3)
     push es
     mov dx, [SERFP+2]           ; its code selector, banked
     mov [ss:fsx_rsfp], dx
@@ -2877,13 +2967,10 @@ fsx_rserdn:
     call mega_selbase           ; DX:AX = its base, below 1MB
     shr ax, 4
     shl dx, 12
-    or dx, ax                   ; DX = its paragraph
-    mov di, SERFP + 2
-    mov cx, SER_NENT
-.s:
-    mov [di], dx
-    add di, 4
-    loop .s
+    or dx, ax                   ; DX = its paragraph (ZF = 0: a claim is
+    mov di, SERFP               ; never at paragraph 0) into every SERFP
+    mov cx, SER_NENT            ; slot's segment
+    call fsx_rfill
     mov ax, [fsx_rseg]          ; (the region's paragraph, for its own)
     mov dx, [ss:fsx_rmsseg]     ; the copy, in the twins' own segment
     mov di, [ss:fsx_rserb]
@@ -2919,21 +3006,17 @@ fsx_rserdn:
     mul ah
     xchg ax, si
     pop ax
-    mov cx, MEGA_SEL_LOW0
-    mov ds, cx
+    push word MEGA_SEL_LOW0
+    pop ds
     cmp word [si+2], KERNEL_SEG
     jne .shut                   ; not the kernel's: it stays shut
     not ah
-    and bl, ah                  ; ...open
+    mov bp, sp
+    and [bp+12], ah             ; ...open: pusha's BX, under DS and ES
 .shut:
     pop es
     pop ds
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop ax
-.o:
+    popa
     ret
 
 ; fsx_rserup - ...and back, at the return (IF = 0, PM, DS = KDATA): the ring
@@ -2942,19 +3025,13 @@ fsx_rserdn:
 fsx_rserup:
     cmp word [ss:fsx_rserb], 0
     je .o
-    push ax
-    push cx
-    push si
-    push di
-    push ds
+    pusha                       ; (kern_mega size pass 3: seven pushes and
+    push ds                     ; seven pops were 14 bytes)
     push es
-    mov ax, [ss:fsx_rsfp]
-    mov di, SERFP + 2
+    mov dx, [ss:fsx_rsfp]       ; SERFP's segments back (ZF = 0 from the
+    mov di, SERFP               ; `cmp`: the pushes write no flag)
     mov cx, SER_NENT
-.s:
-    mov [di], ax
-    add di, 4
-    loop .s
+    call fsx_rfill
     mov es, [mod_tab + MOD_SER * MODR_SIZE + MODR_SEG]
     mov ax, [ss:fsx_rsrsg]
     mov di, [ss:fsx_rsrbf]
@@ -2971,10 +3048,7 @@ fsx_rserup:
 .own:
     pop es
     pop ds
-    pop di
-    pop si
-    pop cx
-    pop ax
+    popa
 .o:
     ret
 
@@ -2984,6 +3058,25 @@ fsx_rvup:
     inc si
     inc si
     mov [di], ax
+    ret
+
+; fsx_rvfnt - the bank walked with AX's step (fsx_rvdn at the drop, fsx_rvup
+; at the return; mega_vwalk keeps BX), then the glyph table's mark: AX =
+; [fsx_rfont], the even copy offset, and ZF = 1 when no copy moves - 0 none,
+; or FFFF the held conventional provider, whose [font_last] becomes BX here
+; (the drop: ASCII only, there being no protected KLFP selector lookup in
+; real mode; the return: the whole range again). One body for fsx_rdownf's
+; and fsx_rupf's (kern_mega size pass 3). Clobbers AX, CX, SI, DI, DX
+fsx_rvfnt:
+    mov si, fsx_rbank
+    call mega_vwalk
+    mov ax, [ss:fsx_rfont]
+    inc ax
+    jnz .np
+    mov [font_last], bx
+    ret                         ; (ZF = 1 from the `inc`: mov writes none)
+.np:
+    dec ax                      ; ZF = 1: 0, no copy
     ret
 
 ; -----------------------------------------------------------------------------
@@ -3022,8 +3115,8 @@ fsx_rupf:
     xor si, si
     mov cx, OSAPI_TABLE_LEN
     push ds
-    mov ax, MEGA_SEL_PSCR
-    mov ds, ax
+    push word MEGA_SEL_PSCR
+    pop ds
     rep movsb
     pop ds
     mov byte [os88_door.lim+2], RD_N   ; ...and the rare door's bound
@@ -3048,19 +3141,12 @@ fsx_rupf:
     mov dx, [ss:fsx_rexfp+2]    ; image's code selector (W7)
     cmp word [EXFP+2], KERNEL_SEG ; (ZF: the drop's fsx_rgone, the whole slot)
     call fsx_rexfill
-    mov si, fsx_rbank
     mov ax, fsx_rvup
-    call mega_vwalk
-    mov ax, [ss:fsx_rfont]      ; even copy offset, 0 none, FFFF provider
-    inc ax
-    jz .fprovider
-    dec ax
-    jz .fnt
+    mov bx, (223 << 8) | 255    ; (a held provider's [font_last] as before
+    call fsx_rvfnt              ; the drop: the selector walk restored its
+    jz .fnt                     ; segment)
     mov ax, [ss:fsx_rfbase]
     mov [font_base], ax
-    jmp short .fnt
-.fprovider:
-    mov word [font_last], (223 << 8) | 255 ; selector walk already restored it
 .fnt:
     mov byte [fsx_rmode], 0
     sti                         ; the copy back at IF = 1: no other task runs
@@ -3129,6 +3215,9 @@ RMD_N       equ 4               ; DRVC_DISK's row, DRVC_EMS's, DRVC_SOUND's,
                                 ; EXTD.DRV's (W7)
 RMD_NA      equ 2               ; ...the first RMD_NA copied at the freeze's
                                 ; arm; SOUND's at the drop, at IF = 0 (W4)
+%if RMD_NA != 2
+ %error "fsx_rcopyf unrolls the RMD_NA driver rows: two"
+%endif
 RMD_SND     equ 2 * RMD_SIZE    ; ...the sound row's offset in rms_drv
 RMD_EXT     equ 3 * RMD_SIZE    ; ...and EXTD.DRV's (W7: no class, no verb -
                                 ; RMD_CLS 0 matches no call - an image the
@@ -3171,8 +3260,9 @@ fsx_rwalkf:
     jnc .found
     mov [es:di+RMS_ERR], al     ; (every FERR_* fits a byte)
     jmp .ok
+.tono:                          ; (the head's refusals, in short reach:
+    jmp .no                     ; kern_mega size pass 3)
 .found:
-    mov byte [es:di+RMS_ERR], 0
     mov [es:di+RMS_SIZE], cx
     mov [es:di+RMS_SIZE+2], dx
     add cx, 511                 ; its sectors, (size + 511) / 512
@@ -3186,7 +3276,8 @@ fsx_rwalkf:
     shr dx, 9
     mov [bp+FSW_REM+2], dx
     xor ax, ax
-    mov [bp+FSW_BASE], ax
+    mov [es:di+RMS_ERR], al     ; (found: no error - out of the zero, a
+    mov [bp+FSW_BASE], ax       ; byte under an immediate store)
     mov [bp+FSW_BASE+2], ax
     mov [bp+FSW_LAST], ax
     dec ax
@@ -3196,19 +3287,19 @@ fsx_rwalkf:
     mov bl, [disk_drive]
     call dsk_vol_row_x          ; BX = the volume's row
     mov al, FSXR_VOL
-    jc .no
+    jc .tono
     mov cx, [bx+DV_KIND]        ; CL = the kind, CH = the unit
     mov [es:di+RMS_KIND], cl
     mov [es:di+RMS_UNIT], ch
     cmp cl, DVK_DRV
     jne .bios
     cmp byte [bx+DV_CLASS], DRVC_DISK
-    jne .no                     ; (a mounted image, a file class: AL VOL)
+    jne .tono                   ; (a mounted image, a file class: AL VOL)
     or byte [es:FSX_RSV+FSV_DMSK], 1 ; ...whose driver goes low
     jmp short .walk
 .bios:
     cmp cl, DVK_BIOS
-    jne .no                     ; a REDIRECTED volume has no sectors at all
+    jne .tono                   ; a REDIRECTED volume has no sectors at all
     mov ax, [disk_spt]
     mov [es:di+RMS_SPT], ax
     mov dx, [disk_heads]
@@ -3293,6 +3384,19 @@ fsx_rwalkf:
     jae .new
     add [es:bx+RMR_CNT], cx
     jmp short .adv
+.frag:                          ; (the exits MID-LOOP, in every jump's short
+                                ; reach - kern_mega size pass 3)
+    mov al, FSXR_FRAG
+    jmp short .no
+.eio:
+    mov byte [es:di+RMS_ERR], FERR_IO ; a chain the file layer would refuse
+.ok:
+    xor al, al
+.no:
+    add sp, FSW_SIZE
+    pop bp
+    pop es
+    retf
 .new:
     mov ax, [es:FSX_RSV+FSV_NRUN]
     cmp ax, FSXL_RUNS
@@ -3318,18 +3422,6 @@ fsx_rwalkf:
     jc .eio
     mov si, ax
     jmp .lp
-.frag:
-    mov al, FSXR_FRAG
-    jmp short .no
-.eio:
-    mov byte [es:di+RMS_ERR], FERR_IO ; a chain the file layer would refuse
-.ok:
-    xor al, al
-.no:
-    add sp, FSW_SIZE
-    pop bp
-    pop es
-    retf
 cpu 8086
 
 section .mega
@@ -3351,42 +3443,13 @@ cpu 286
 ; =============================================================================
 ; ovlchk: real mode - every line from here to rms_hi runs below 1MB, in real
 ; mode, at [fsx_rmsseg]: `push cs` there is its own segment (os88ovlchk)
-align 16
-rms_lo:
-rms_nstr    db 0                ; the stream rows (fsx_rsvcf), and...
-rms_dmsk    db 0                ; ...the classes the list asked
-rms_slot    db 0                ; the bracket's instance: XMEM's owner
-rms_tier    db 0                ; [cpu_tier]
-rms_la      db 0                ; 1: la_capture has run in this bracket
-            db 0
-rms_drv:    times RMD_N * RMD_SIZE db 0 ; the low drivers (fsx_rdrvf)
-rms_sn      dw 0                ; SOUND.DRV (W4): SNDV_RMODE's words, how many
-rms_soff    times RMS_SNMAX dw 0 ; ...their offsets in its segment
-rms_sbank   times RMS_SNMAX dw 0 ; ...the selectors they held at the drop
-rms_sconv   times RMS_SNMAX dw 0 ; ...and the segments the drop made them
-rms_svec    times RMV_N * 3 dw 0 ; the IVT cells naming it: {the cell's
-                                ; offset (0 none), its offset, its selector}
-rms_sline   dw 0                ; ...and the 8259 lines they are (slave high)
-rms_xkb     dw 0                ; mx_caps's answer at the drop (rms_xcaps)
-rms_xbl     db 0
-            db 0
-rms_xrow    dw 0                ; the bracket's own pool blocks, copied at
-rms_xend    dw 0                ; the drop (fsx_rxrows): first row, past last
-rms_src     dd 0                ; a copy's two linear ends
-rms_dst     dd 0
-rms_rrow    dw 0                ; READ_SEQ: the stream's row
-rms_rbuf    dw 0                ; ...the buffer's paragraph, advanced...
-rms_rofs    dw 0                ; ...and its offset, 0..15
-rms_rn      dw 0                ; ...the bytes it delivers
-rms_rcap    dw 0                ; ...its capacity
-rms_rsec    dw 0                ; ...the sectors still to read
-rms_xl      dd 0                ; the transport: the next sector,
-rms_xn      dw 0                ; ...the sectors left,
-rms_xrun    dw 0                ; ...this call's,
-rms_xcx     dw 0                ; ...its int 13h CX,
-rms_xdh     db 0                ; ...its head,
-rms_xbn     db 0                ; ...1 = through dsk_secbuf (a 64KB page
-                                ; boundary inside the sector)
+rms_code:                       ; NOT ALIGNED (kern_mega size pass 3): the copy
+rms_lo      equ $$ + ((rms_code - $$) & ~15) ; starts at the paragraph at or
+                                ; below the twins instead - CS x 16 must be
+                                ; the claim's base less rms_lo - so the up to
+                                ; 15 bytes of `.mega` ahead of them ride the
+                                ; claim (never run) where `align 16` padded
+                                ; `.mega` itself. The claim is the same size
 %define LA_NOPROBE              ; a 286 IS tier 1 (FLAGS' top nibble), and
 %include "os88la.inc"           ; kern_mega runs on nothing older
 cpu 286
@@ -3394,7 +3457,8 @@ cpu 286
 %define UB_ES
 %include "os88ub.inc"
 cpu 286
-    LA_DATA
+la_csacc:   db 0x93             ; LA_DATA's two cells with a value (os88la.inc);
+la_fault:   db 0                ; its zeroes are the claim's, behind rms_hi
     UB_DATA
 
 ; rms_ncmp - DS:SI the caller's NUL name against the row at CS:BP: ZF = 1
@@ -3450,8 +3514,12 @@ rms_rseq:
     loop .f
 .nf:
     pop cx
-    mov ax, FERR_NAME
+.fnm:                           ; THE EXITS' SHORT REACH (kern_mega size pass
+    mov ax, FERR_NAME           ; 3): .fail and .end are past it from here
+.tofail:                        ; on, so the tests below jump to these
     jmp .fail
+.toend:
+    jmp .end
 .got:
     pop cx
     push cs
@@ -3460,12 +3528,12 @@ rms_rseq:
     mov al, [ds:bp+RMS_ERR]
     cbw
     or ax, ax
-    jnz .fail
+    jnz .tofail
     mov al, FERR_NAME
     test cx, 511                ; (0 too: a capacity is whole sectors)
-    jnz .fail
+    jnz .tofail
     or cx, cx
-    jz .fail
+    jz .tofail
     mov [rms_rcap], cx
     mov si, bx                  ; the buffer, normalized: offset 0..15
     and si, 15
@@ -3479,15 +3547,13 @@ rms_rseq:
     mov si, [ds:bp+RMS_SIZE+2]
     sub bx, ax
     sbb si, dx                  ; SI:BX = what is left of the file
-    jc .end                     ; (at or past the end: nothing, whatever
+    jc .toend                   ; (at or past the end: nothing, whatever
     mov cx, bx                  ; the offset - READ_AT's order)
     or cx, si
-    jz .end
+    jz .toend
     mov cx, [rms_rcap]
     test ax, 511
-    jz .al
-    mov ax, FERR_NAME
-    jmp .fail
+    jnz .fnm
 .al:
     or si, si
     jnz .cap
@@ -3496,7 +3562,7 @@ rms_rseq:
     mov cx, bx                  ; ...its tail
 .cap:
     or cx, cx
-    jz .end
+    jz .toend
     mov [rms_rn], cx
     add cx, 511
     rcr cx, 1
@@ -3599,7 +3665,7 @@ rms_xfer:
     je .n
     mov ax, [rms_drv+RMD_SEG]   ; ---- a DRVC_DISK volume: ITS DSV_BLK, at
     or ax, ax                   ; its low copy (the driver splits the run)
-    jz .fail
+    jz .tofail
     push cs
     push word .back
     push ax
@@ -3619,15 +3685,18 @@ rms_xfer:
 .back:
     push cs
     pop ds
-    jc .fail
+    jc .tofail
     mov cx, [rms_xn]
     shl cx, 5
     add [rms_rbuf], cx
-    jmp .ok
+.took:                          ; (the exits, in short reach of the tests
+    jmp .ok                     ; around them: kern_mega size pass 3)
+.tofail:
+    jmp .fail
 .n:                             ; ---- a BIOS unit: CHS, dsk_xfer's bounds
     mov si, [rms_xn]
     or si, si
-    jz .ok
+    jz .took
     mov ax, [ds:bp+RMS_SPT]
     mul word [ds:bp+RMS_HEADS]
     mov cx, ax                  ; a cylinder's sectors
@@ -3758,19 +3827,19 @@ rms_xcaps:
     push ds
     push word KERNEL_SEG
     pop ds
+    xor cx, cx                  ; (CX = 0 either way)
     mov ax, [xm_kb]
     or ax, ax
     jnz .p
     cwd                         ; no store: kern_mega's own no-store answer
-    xor cx, cx
     mov bl, XM_MAX_BLKS
     jmp short .o
 .p:
     mov ax, [cs:rms_xkb]        ; mx_caps's answer, taken by fsx_rsvcf in
     mov bl, [cs:rms_xbl]        ; protected mode: the table is above 1MB
     mov dx, MEGA_XPOOL >> 16    ; now (the tables' tail, kern_mega size
-    xor cx, cx                  ; pass 2) and no code changes it in a
-.o:                             ; real-mode bracket. (CF = 0)
+                                ; pass 2) and no code changes it in a
+.o:                             ; real-mode bracket. (CF = 0, the `or`'s)
     pop ds
     retf
 
@@ -3851,6 +3920,10 @@ rms_xcopy:
 .e:
     mov ax, bp
     stc
+    jmp short .o
+.w:                             ; WHERE: DX:AX answered, over the caller's
+    mov bp, sp                  ; banked DX (CF = 0, rms_xchk's: `mov`
+    mov [bp+10], dx             ; writes no flag; BP comes off the stack)
 .o:
     pop es
     pop ds
@@ -3858,16 +3931,6 @@ rms_xcopy:
     pop di
     pop si
     pop dx
-    pop cx
-    pop bx
-    retf
-.w:
-    pop es                      ; WHERE: DX:AX answered, the caller's DX
-    pop ds                      ; dropped (CF = 0, rms_xchk's)
-    pop bp
-    pop di
-    pop si
-    pop cx
     pop cx
     pop bx
     retf
@@ -3909,13 +3972,11 @@ rms_xchk:
     add si, RMX_SIZE
     jmp short .scan
 .no:
-    pop dx
-    pop ax
     stc
-    jmp short .o
-.found:
+.found:                         ; (CF = 0 from the `jae`; 1 from .no)
     pop dx
     pop ax
+    jc .o
     mov cx, [si+RMX_AUX]        ; KB the name is above the block, signed
     sub cx, [si+RMX_OFF]
     mov di, cx
@@ -4026,25 +4087,22 @@ rms_lcopy:
 ; rms_lend - xm_lend: one end of a piece, DX:AX its linear address, DI its
 ; cache dword, BX its visible selector word. Clobbers AX, DX
 rms_lend:
+    mov [di+2], dx              ; (the cache's high word: as it is, either way)
     cmp dx, 0x0010
     jae .ext
-    push cx
     push ax
-    and ax, 0xFFF0
+    and al, 0xF0
     mov [di], ax
-    mov [di+2], dx
-    shr ax, 4
+    shr ax, 4                   ; (`cpu 286`: an immediate count, CX untouched)
     shl dx, 12
     or ax, dx
     mov [bx], ax
     pop ax
     and ax, 0x000F
-    pop cx
     ret
 .ext:
     mov [di], ax
-    mov [di+2], dx
-    mov word [bx], 0
+    and word [bx], 0
     xor ax, ax
     ret
 
@@ -4080,10 +4138,11 @@ rms_drvb:
     dec bp
     jnz .f
 .none:
+    xor ax, ax
+.nax:                           ; (AX = the answer: rms_sstr's too)
     pop di
     pop ds
     pop bp
-    xor ax, ax
     stc
     ret
 .got:
@@ -4173,12 +4232,8 @@ rms_sstr:
     mov bp, [cs:di+RMD_STR]
     or bp, bp
     jnz rms_drvb.c
-    pop di
-    pop ds
-    pop bp
     mov ax, 4                   ; no streaming sink, in the stream verbs'
-    stc                         ; own vocabulary
-    ret
+    jmp rms_drvb.nax            ; own vocabulary
 
 ; rms_spk - OSAPI_FSX_SPK's TWIN: AL = 2 OPEN WITH THE VECTOR - osapi_fsx_spk's
 ; arbitration and trim, then IVT 20h (IRQ0 here: the 8259 at its protected-
@@ -4190,10 +4245,8 @@ rms_sstr:
 ; demands. Out: AX = K; BX, DX spent; CF
 rms_spk:
     push ds
-    push ax
-    mov ax, KERNEL_SEG
-    mov ds, ax
-    pop ax
+    push word KERNEL_SEG
+    pop ds
     cmp al, 1
     je .close
     cmp al, 2
@@ -4268,10 +4321,64 @@ rms_spk:
 .cd:
     pop ds
     retf
-align 16
-rms_hi:
+align 2                         ; (EVEN, not a paragraph: the data, the rows
+rms_hi:                         ; and the runs behind the twins are read at
 ; ovlchk: end real mode
-rms_strm    equ rms_hi          ; the copy's stream rows (FSX_RSR's)...
+                                ; offsets, and the runs and the serial ring
+                                ; want a word boundary)
+; THE TWINS' DATA (kern_mega size pass 3): every cell starts at zero, so it is
+; not `.mega`'s bytes - fsx_rsvcf zeroes rms_hi..rms_strm in the claim, behind
+; the code it copies, and the twins' offsets run on into it as before.
+absolute rms_hi
+rms_nstr    resb 1              ; the stream rows (fsx_rsvcf), and...
+rms_dmsk    resb 1              ; ...the classes the list asked
+rms_slot    resb 1              ; the bracket's instance: XMEM's owner
+rms_tier    resb 1              ; [cpu_tier]
+rms_la      resb 1              ; 1: la_capture has run in this bracket
+            resb 1
+rms_drv     resb RMD_N * RMD_SIZE ; the low drivers (fsx_rdrvf)
+rms_sn      resw 1              ; SOUND.DRV (W4): SNDV_RMODE's words, how many
+rms_soff    resw RMS_SNMAX      ; ...their offsets in its segment
+rms_sbank   resw RMS_SNMAX      ; ...the selectors they held at the drop
+rms_sconv   resw RMS_SNMAX      ; ...and the segments the drop made them
+rms_svec    resw RMV_N * 3      ; the IVT cells naming it: {the cell's
+                                ; offset (0 none), its offset, its selector}
+rms_sline   resw 1              ; ...and the 8259 lines they are (slave high)
+rms_xkb     resw 1              ; mx_caps's answer at the drop (rms_xcaps)
+rms_xbl     resb 1
+            resb 1
+rms_xrow    resw 1              ; the bracket's own pool blocks, copied at
+rms_xend    resw 1              ; the drop (fsx_rxrows): first row, past last
+rms_src     resd 1              ; a copy's two linear ends
+rms_dst     resd 1
+rms_rrow    resw 1              ; READ_SEQ: the stream's row
+rms_rbuf    resw 1              ; ...the buffer's paragraph, advanced...
+rms_rofs    resw 1              ; ...and its offset, 0..15
+rms_rn      resw 1              ; ...the bytes it delivers
+rms_rcap    resw 1              ; ...its capacity
+rms_rsec    resw 1              ; ...the sectors still to read
+rms_xl      resd 1              ; the transport: the next sector,
+rms_xn      resw 1              ; ...the sectors left,
+rms_xrun    resw 1              ; ...this call's,
+rms_xcx     resw 1              ; ...its int 13h CX,
+rms_xdh     resb 1              ; ...its head,
+rms_xbn     resb 1              ; ...1 = through dsk_secbuf (a 64KB page
+                                ; boundary inside the sector)
+la_save     resb LA_SZ          ; LA_DATA's zeroes (os88la.inc: "the caller
+la_msw      resw 1              ; defines the data, wherever suits it");
+la_idt      resb 6              ; la_csacc and la_fault are the code's, with
+la_gdt      resb 6              ; their value
+la_dsc      resd 1
+la_esc      resd 1
+la_dsv      resw 1
+la_esv      resw 1
+alignb 2
+rms_strm:                       ; the copy's stream rows (FSX_RSR's)...
+section .mega
+    LA_ORDER
+%if rms_strm - rms_hi > 510
+ %error "fsx_rsvcf zeroes the twins' data in CL words"
+%endif
 rms_runs    equ rms_strm + FSX_RSN ; ...and runs
 cpu 8086
 
@@ -4283,9 +4390,9 @@ section .lowbss                 ; PROTECTED-MODE STATE, so out of the kernel
 ; order - VSEG's four, vid_tab's column, the live block's three, each
 ; context's three, the full-screen rows, the glyph table (and the band)
 %ifdef BANDCOMP
-FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXM_COUNT + 2
+FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXR_ROWS + 2
 %else
-FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXM_COUNT + 1
+FSX_RBN     equ 4 + (vid_tab_end - vid_tab) / VID_REC + 3 + 3 * VID_NDISP_MAX + FSXR_ROWS + 1
 %endif
 fsx_rbank   resw FSX_RBN
 fsx_rhi     resw 2              ; the region's linear base, above 1MB

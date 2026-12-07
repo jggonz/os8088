@@ -109,6 +109,8 @@ ar_vinitl:
     cmp al, FSXM_VGA12
     jne .out
     mov word [ar_celf], ar_cellh_vga
+    cmp byte [ar_m11], 0            ; an MCGA: its one plane, no DAC or
+    jne .out                        ;   Sequencer to set (39.35.5)
     mov dx, 0x3C8                   ; VGA: the game's one plane, white, as
     mov al, 1                       ;   Space Invaders' plane 0 without the
     out dx, al                      ;   cellophane

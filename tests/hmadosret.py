@@ -167,7 +167,7 @@ def text_page(q):
 
 def console(q, dm):
     pseg = dosmap.instance(q)
-    scr = q.read((pseg << 4) + dm["con_scr"], dm["CON_SCRSZ"])
+    scr = q.read(os88qemu.lin(pseg, dm["con_scr"]), dm["CON_SCRSZ"])
     return "".join(chr(c) if 32 <= c < 127 else " " for c in scr[0::2])
 
 

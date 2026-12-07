@@ -114,8 +114,10 @@ def run_arm(arm):
                   % (bad, first, share))
 
             w = ui.open_drive("B")
-            r0 = (w.x, w.y, w.w, w.h)
             vw = ui._word("vid_w")
+            if w.x == 0 and w.w >= vw:      # SPEC.md 11.95: CGA opens it
+                w = ui.unzoom(w)            # zoomed, with nowhere to move
+            r0 = (w.x, w.y, w.w, w.h)
             tx = 8 if w.x > vw // 2 else vw - wallui.ICON_COL - w.w - 8
             ui.move_window(w, tx, w.y)
             w = [x for x in ui.windows() if x.i == w.i][0]

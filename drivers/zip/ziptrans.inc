@@ -81,7 +81,7 @@ ZT_TMO_TICKS equ 19             ; a wait gives up after ~1 second
 ;   zt_base  dw   the port base
 ;   zt_mode  db   ZIPM_NIBBLE / ZIPM_PS2 (apps/os88api.inc)
 ;   zt_id    db   the drive's SCSI target ID
-;   zt_vec   dw 3 the probed transport's _probe, _cmd, _reset
-ZTV_PROBE   equ 0
-ZTV_CMD     equ 2
-ZTV_RESET   equ 4
+;   zt_vec   dw 2 the probed transport's _cmd, _reset (its _probe has run:
+;                 attach calls each transport's by name, so it is not kept)
+ZTV_CMD     equ 0
+ZTV_RESET   equ 2

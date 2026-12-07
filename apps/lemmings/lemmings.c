@@ -630,6 +630,7 @@ static int   lem_caps;              /* ...and its whole FSXM bitmask, which is
                                      * what lem_mode_id() picks the PLAYING
                                      * mode out of */
 static int   lem_vidkind;           /* OS88_VID_* */
+static int   lem_dw, lem_dh;        /* the desktop's size (the mouse map) */
 static int   lem_fsdisp;            /* os88_fsx_run()'s display, << 8 (53.1.2.1) */
 static int   lem_snd;               /* the speaker path answered */
 static int   lem_abon;              /* the About card is up */
@@ -2555,6 +2556,8 @@ void *os88_main(void)
 
     os88_video(&vid);
     lem_vidkind = vid.kind;
+    lem_dw = vid.w;
+    lem_dh = vid.h;
     lem_snd = (os88_snd_caps() != 0);
 
     lem_name = lem_ok ? lem_str(LEMS_PROD) : lem_title;

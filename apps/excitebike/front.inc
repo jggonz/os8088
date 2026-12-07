@@ -12,8 +12,8 @@
 ; display the window is mostly on when it can, else the first display of an
 ; extended desktop that can (OSAPI_FSX_CAPS BX = 1, 2, ... - DrMarco's walk),
 ; so a window on an EGA or an MDA plays on the VGA, CGA or Hercules beside it.
-; Playable: a VGA that offers 0Dh, a real CGA that offers 320x200x4, a
-; Hercules - a fact from OSAPI_FSX_CAPS, never a guess (SPEC.md 47). An EGA
+; Playable: a VGA that offers 0Dh, a real CGA that offers 320x200x4, an MCGA that
+; offers it (SPEC.md 39.35.4), a Hercules - a fact from OSAPI_FSX_CAPS, never a guess (SPEC.md 47). An EGA
 ; alone sees the splash and a sentence. out: [xb_frontplay], [xb_fskind]
 ; (the kind the bracket sets its mode for), [xb_fsdisp] (OSAPI_FSX_RUN's
 ; CH: 0 = the window's own). Clobbers AX, BX, DX.
@@ -38,8 +38,13 @@ xb_frontpick:
     jnz .yes
 .herckind:
     cmp dl, VID_HERC
-    jne .next
+    jne .mcgakind
     test ax, 1 << FSXM_HERC         ; Hercules plays too (SPEC.md 102.7): 720x348 mono, 2 card pixels a game pixel
+    jnz .yes
+.mcgakind:
+    cmp dl, VID_MCGA
+    jne .next
+    test ax, 1 << FSXM_CGA320       ; an MCGA plays in its CGA mode 4 (SPEC.md 39.35.4)
     jnz .yes
 .next:
     cmp bx, 15                      ; a window pointer is far past 15: the

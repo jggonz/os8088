@@ -239,14 +239,18 @@ def main(argv):
         zn = m.read(S("wm_zn"), 1)[0]
         check(m.read(S("wm_zord"), zn)[zn - 1] == np,
               "the note is in front of its own alert")
-        mo.click(nx + 9 - 30, ny + 9)
+        # The close box where the drag LEFT it, read back: SPEC.md 11.95 opens
+        # the note zoomed at x=0 on CGA, and a window there cannot go 30 px
+        # further left, so `nx - 30` named a point off the screen.
+        cbx, cby = dispcp.win_rect(m, S, np)[:2]
+        mo.click(cbx + 9, cby + 9)
         os88marty.ui_done(m)
         zn = m.read(S("wm_zn"), 1)[0]
         check(alert_slot(m, known) == ask, "a second close click raises no "
                                            "NEW alert")
         check(m.read(S("wm_zord"), zn)[zn - 1] == ask,
               "...it RAISES the one that is up")
-        nx -= 30
+        nx, ny = cbx, cby
 
         # --- 4. Cancel: still open, and still closable -----------------------
         bx, by = btn_xy(m, ask, 2, 3)

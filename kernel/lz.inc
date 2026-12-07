@@ -506,9 +506,11 @@ lz_dbump:
     jmp short .set
 .seg:
     call COLD_SEG:mega_s2segc   ; kern_mega: ES is a selector - the segment it
-    cmp ax, 0xFFFF              ; stands for, 64KB on, and a selector for THAT,
-    je .stay                    ; which may be the scratch one (mega.inc). A
-    add ax, 0x1000              ; base above 1MB has no segment and keeps ES:
+    inc ax                      ; stands for, 64KB on, and a selector for THAT,
+    jz .stay                    ; which may be the scratch one (mega.inc). A
+    add ax, 0x1000 - 1          ; base above 1MB has no segment and keeps ES:
+                                ; (0FFFFh by `inc / jz`, the +1 folded into
+                                ; the add: size pass vsp1, -1)
     call COLD_SEG:mega_oddsegc  ; the entry let exactly 64KB in, and its last
 .set:
     mov es, ax                  ; byte is what wraps DI here

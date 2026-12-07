@@ -197,10 +197,20 @@ def ui_leg(tmp, machine, label, results):
         m.write(ui._S("clk_sec"), bytes([0, 58, 9]))
         box = {}
 
+        def restore_folder():
+            # SPEC.md 11.95: CGA opens STIKAPPS zoomed over the whole band,
+            # and a widget lies under every window - its first paint then
+            # draws NOTHING (0 calls, which the <= budget passed vacuously).
+            # Restored, the folder covers part of it, as it always did.
+            f = ui.front()
+            if f is not None and f.x == 0 and f.w >= ui._word("vid_w"):
+                ui.unzoom(f)
+
         def launch():
             # bare=False: closing the folder the launch was made from would
             # UNCOVER the widget and repaint that part in the same count
-            box["c"] = Cal(ui, tmp, check=check, bare=False)
+            box["c"] = Cal(ui, tmp, check=check, bare=False,
+                           before=restore_folder)
             c = box["c"]
             st_off = c.woff["st"]
             ui._wait(lambda: c.bss(st_off)[0] & 3 == 3,
@@ -229,7 +239,7 @@ def ui_leg(tmp, machine, label, results):
         print("%s: first paint      %s" % (label, first))
         r["first_paint"] = first.row()
         budget = 14 if compact else 20
-        check(first.n <= budget, "%s: the first paint is <= %d calls (%d)"
+        check(0 < first.n <= budget, "%s: the first paint is 1..%d calls (%d)"
               % (label, budget, first.n))
         d = box["miss"]
         print("%s: missed at launch, the save: %d reads, %d writes"
@@ -376,6 +386,11 @@ def ui_leg(tmp, machine, label, results):
         # then dragged clear: the calendar's calls in that drag are the bill.
         print("%s: a Disk window over the widget, dragged clear" % label)
         dw = ui.open_drive("A")
+        # CGA OPENS IT ZOOMED to the whole band (SPEC.md 11.95): 640 wide, it
+        # has nowhere to be dragged half over the widget and then clear of
+        # it. Its own rectangle first, as a user would double-click it to.
+        if dw.x == 0 and dw.w >= ui._word("vid_w"):
+            dw = ui.unzoom(dw)
         wv = c.win()
         ui.move_window(dw, wv.x - dw.w // 2, wv.y + 20)
         os88marty.guest_sleep(m, 1.0)

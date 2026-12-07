@@ -72,7 +72,7 @@
 ; =============================================================================
 
 PF_PUMP     equ 0               ; eth_pump: the card drained, budget and timers
-PF_CARD     equ 1               ; ne_ring_read: the card's ring -> our frame
+PF_CARD     equ 1               ; nic_rx: one frame off the card, whichever
 PF_FRAME    equ 2               ; eth_frame: one frame dispatched, whole
 PF_CKSUM    equ 3               ; ip_ck_part: the ones-complement sum
 PF_RXPUT    equ 4               ; sk_rxput: frame payload -> the socket ring
@@ -87,7 +87,7 @@ PF_TXOUT    equ 7               ; ring_out: the send ring -> a frame
                                 ; stage inserted between them changes what
                                 ; ACTIVE means without changing a line of
                                 ; the test
-PF_TX       equ 8               ; ne_tx: our frame -> the card
+PF_TX       equ 8               ; nic_tx: our frame -> the card, whichever
 PF_VERB     equ 9               ; eth_pkg: one socket verb, whole
 PF_N        equ 10
 
@@ -104,13 +104,14 @@ PF_CLR      equ PF_N * 14 + 13  ; what prof_start zeroes: the four per-stage
 ; --- the DOS partner (SPEC.md 62.11.1) carries none of this -----------------
 ; It shares every line of inet.inc and tcp.inc and is a .COM with one segment
 ; to live in, so the aliases below send its callers straight at the bodies and
-; not one byte of the profiler is emitted. ne2000.inc is not compiled there at
-; all - pktdrv.inc stands in its place and brings its own ne_tx - so the two
-; card stages have no alias here and must not have one.
+; not one byte of the profiler is emitted: the two card stages go straight to
+; whatever answers nic_rx and nic_tx there (pktdrv.inc's packet driver).
 %macro PROF_B 1
 %endmacro
 %macro PROF_E 2
 %endmacro
+%define eth_crx    nic_rx
+%define eth_ctx    nic_tx
 %define eth_pump   eth_pump_i
 %define eth_frame  eth_frame_i
 %define ip_ck_part ip_ck_part_i
@@ -128,21 +129,21 @@ PF_CLR      equ PF_N * 14 + 13  ; what prof_start zeroes: the four per-stage
 ; of its own, so the ten stages cost TWELVE BYTES on the deepest chain in a
 ; 384-byte task slice (docs/KERNEL-MEMORY.md, "Task stacks").
 ;
-; ALL NINE aliases here, unlike the DOS partner above: this build has ne2000.inc
-; in it, so the two card stages need one and would otherwise be undefined.
+; The same nine aliases as the DOS partner above: the two card stages are
+; the slot's entries, nic_rx and nic_tx, whichever backend answered.
 %macro PROF_B 1
 %endmacro
 %macro PROF_E 2
 %endmacro
 %define eth_pump      eth_pump_i
-%define ne_ring_read  ne_ring_read_i
+%define eth_crx       nic_rx
 %define eth_frame     eth_frame_i
 %define ip_ck_part    ip_ck_part_i
 %define sk_rxput      sk_rxput_i
 %define sk_rxget      sk_rxget_i
 %define ring_in       ring_in_i
 %define ring_out      ring_out_i
-%define ne_tx         ne_tx_i
+%define eth_ctx       nic_tx
 
 ; NETV_PROF still ANSWERS, and it refuses with NETE_VERB - "a verb this driver
 ; does not have", which is exactly true of this build and needs no new code in
@@ -192,10 +193,19 @@ eth_pump:
     PROF_E PF_PUMP, 0
     ret
 
-ne_ring_read:
+; THE CARD STAGES BRACKET THE SLOT (SPEC.md 72.25), not one backend's
+; routines: they wrapped ne_ring_read and ne_tx until the 3c509 and the
+; RTL8139 joined, and on those cards read nothing. A poll that finds the ring
+; empty is a call with no bytes: `calls` against `KB` says how often it
+; looked in vain.
+eth_crx:
     PROF_B PF_CARD
-    call ne_ring_read_i
-    PROF_E PF_CARD, ax          ; AX is preserved by the body: what was asked
+    call nic_rx
+    jnc .got
+    PROF_E PF_CARD, 0           ; (the flags survive: CF=1 is the answer)
+    ret
+.got:
+    PROF_E PF_CARD, cx
     ret
 
 eth_frame:
@@ -234,9 +244,9 @@ ring_out:
     PROF_E PF_TXOUT, cx
     ret
 
-ne_tx:
+eth_ctx:
     PROF_B PF_TX
-    call ne_tx_i
+    call nic_tx
     PROF_E PF_TX, cx
     ret
 

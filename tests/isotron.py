@@ -2174,7 +2174,7 @@ def flow_leg(tag):
     assert S.has_tower_cycle(want), "stored game %d has no tower 1-2-3-4-1" % seed
     series, nextw = [], [1, 2, 3, 4, 1]
     with os88ui.boot(system, apps=apps, machine=machine, quick=True) as ui:
-        g = L.open_game(ui)
+        g = L.open_game(ui, restore=True)   # the leg raises Disk over it
         m = ui.m
         M.until(m, lambda _: g.b("it_spawned") == 1, "the worker to start", poll=0.05, guest=20)
         presented(ui, g)

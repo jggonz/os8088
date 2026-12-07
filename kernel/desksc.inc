@@ -31,6 +31,12 @@
 ; gestures and the SYSTEM.CFG trailer CTRL.DRV carries.
 ; =============================================================================
 
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine DSC_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 %ifdef OS88_SHORTCUTS
 
 ; --- the record (SPEC.md 26.8.1) - the claim's row AND the file's, verbatim --
@@ -179,7 +185,7 @@ sc_walk:
     xchg ax, bp                 ; BP holds both for the walk
     call drv_vol_bank
     xor bx, bx                  ; the volume's ROOT first
-    CLU_HI0
+    CLU_HI0R bx
 .dir:
     mov ax, bp
     call dsk_goto               ; CF = no disk, or no such folder
@@ -831,12 +837,9 @@ sc_m_new:
 .done:                          ; item's is (SPEC.md 26.9)
     call COLD_SEG:drvf_drv_vol_back
     mov bl, [cs:sc_mz]          ; its cell, PLACED, in the one table (SPEC.md
-    xor bh, bh                  ; 26.9) - and posted, so ui_task paints it
-    mov al, [cs:sc_bc]
-    call sc_m_cmark
-    mov [bx+desk_zslot], al     ; shown there...
-    mov [bx+desk_zpin], al      ; ...and placed there
-    jmp sc_m_save
+    xor bh, bh                  ; 26.9) - and posted, so ui_task paints it:
+    jmp sc_m_move.place         ; shown there and placed there, sc_m_move's
+                                ; own tail (kern_mega size pass 3: -15)
 
 ; -----------------------------------------------------------------------------
 ; sc_m_add - SC_OP_ADD: a PACKAGE's link, through OSAPI_DESK_ITEM (SPEC.md 26.9)
@@ -1072,7 +1075,7 @@ sc_m_lnk:
     stosb
     PUSH_CSDATA                 ; ...and the RECORD in the image, ES = CS from
     pop es                      ; here to the write (its DATA segment)
-    lea di, [cs:cpc_buf + LNK_PATH] ; the field ZEROED first, AL still 0: the
+    CPOFF cpc_buf + LNK_PATH, di ; the field ZEROED first, AL still 0: the
     mov cx, SC_PATHMAX          ; buffer is the settings file's and never
     rep stosb                   ; cleared, and a byte after the path's NUL is
     sub di, SC_PATHMAX          ; a PARAMETER (SPEC.md 26.10.7), which this
@@ -1080,8 +1083,8 @@ sc_m_lnk:
     call sc_m_wpath             ; the path, sc_m_new's: dsk_path's leading
                                 ; `\` lands on the kind byte, written after it
     jc .nopath
-    lea di, [cs:cpc_buf]        ; (`lea` with `cs:` - the pointer is the
-                                ; IMAGE's, ES = CS, and os88ovlchk is told so)
+    CPOFF cpc_buf, di           ; (CPOFF - the pointer is the IMAGE's,
+                                ; ES = CS, and os88ovlchk is told so)
     mov ax, 'LK'
     stosw
     mov al, LNK_V
@@ -1123,7 +1126,7 @@ sc_m_lnk:
 %endif
     call COLD_SEG:dskf_dsk_goto ; changed
     jc .err
-    lea bx, [cs:cpc_buf]        ; ES = CS still: dsk_goto writes AX alone
+    CPOFF cpc_buf, bx           ; ES = CS still: dsk_goto writes AX alone
     mov cx, LNK_SIZE
     xor dx, dx
     mov si, assoc_doc
@@ -1170,12 +1173,12 @@ sc_m_kind:
 ; the caller puts it back; clobbers AX, BX, flags
 sc_m_go:
     call COLD_SEG:drvf_drv_vol_bank
+%ifdef OS88_FAT32
+    mov ax, [fcp_cbcwh]         ; BX:[dsk_ch] (SPEC.md 19.12.3), the high
+    mov [dsk_ch], ax            ; word through AX before AL: dsk_goto reads
+%endif                          ; no AH (kern_mega size pass 3)
     mov al, [fcp_cbdrv]
     mov bx, [fcp_cbcwd]
-%ifdef OS88_FAT32
-    push word [fcp_cbcwh]       ; BX:[dsk_ch] (SPEC.md 19.12.3)
-    pop word [dsk_ch]
-%endif
     call COLD_SEG:dskf_dsk_goto
     ret
 
@@ -1269,11 +1272,8 @@ sc_m_save:
 ;      marked free; CF = 1 refused, nothing changed
 ; -----------------------------------------------------------------------------
 sc_m_kb:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
+    call kentm_si               ; AX..SI, DI and ES: kretm_di's frame below
+    push di                     ; (-5 with the dead clc, size pass vsp1)
     push es
     xor ah, ah
     mov dx, [sc_seg]
@@ -1304,16 +1304,10 @@ sc_m_kb:
     pop ax
     inc ch
     jmp short .mark
-.ok:
-    clc
+.ok:                            ; (only `jae` comes here: CF = 0 already)
 .out:
     pop es
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp kretm_di
 
 ; -----------------------------------------------------------------------------
 ; sc_m_row - a free record, growing the claim a KB if every row is taken
@@ -1471,6 +1465,7 @@ sc_m_move:
     cmp al, [cs:sc_bc]
     je .ret                     ; it went nowhere: nothing to write
     call sc_m_cmark    ; the old cell, bare desktop or the next
+.place:                         ; (sc_m_new's tail too, BX = the zone)
     mov al, [cs:sc_bc]          ; drive to pack into it...
     call sc_m_cmark    ; ...and the new one
     mov [bx+desk_zslot], al     ; PLACED, whatever it is: a drive dragged is
@@ -2126,7 +2121,7 @@ ovl_sc_load:
                                 ; and could write the disk under the image
                                 ; (SPEC.md 26.10.5, 87.5; stik_boot's test)
     xor bx, bx
-    CLU_HI0                     ; (SPEC.md 19.12.3)
+    CLU_HI0R bx                 ; (SPEC.md 19.12.3)
     call .go                    ; the boot volume's ROOT
     jc .out
 %ifdef KERN_MEGA
@@ -2235,7 +2230,7 @@ ovl_sc_load:
 %endif
 .root:
     xor bx, bx                  ; ...and the boot volume's root again, where
-    CLU_HI0                     ; (SPEC.md 19.12.3)
+    CLU_HI0R bx                 ; (SPEC.md 19.12.3)
     call .go                    ; the boot left it
 .out:
     retf
@@ -2305,3 +2300,6 @@ sc_tcnt     SCR_B
 section .text
 
 %endif                          ; OS88_SHORTCUTS
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DSC_CSEGK        ; override)
+%endif

@@ -149,11 +149,13 @@ mrs_stub:
     call mr_ldrun
     jmp short .disp
 .secd:
-    mov ax, [MR_ACC]                ; THE SUM, against the pointer's
-    cmp ax, [MR_SUM]
+    push cs                         ; THE SUM, against the pointer's
+    pop es
+    mov si, MR_ACC
+    mov di, MR_SUM
+    cmpsw
     jne .fail
-    mov ax, [MR_ACC + 2]
-    cmp ax, [MR_SUM + 2]
+    cmpsw
     jne .fail
     ; --- 2. conventional memory, by the extents ----------------------------
     mov word [MR_K], 0
@@ -195,23 +197,16 @@ mrs_stub:
     mov ax, [MR_K]
     inc word [MR_K]
     mov si, MR_SCR
-    cmp ax, 2
-    je .cnv                         ; the BDA: the ROM's, never restored
-    ja .xsave
     mov di, HS_IVT                  ; the IVT: put back LAST, by the tail
-    or ax, ax
-    jz .ivt
-    add di, 512
-.ivt:
-    push cs
-    pop es
-    jmp short .cpy
-.xsave:
+    cmp ax, 2                       ; (ES = CS still, the read's)
+    je .cnv                         ; the BDA: the ROM's, never restored
+    jb .at
     sub ax, [MR_XLO]                ; the stage's own bytes: into the text
-    shl ax, 9                       ; page, which the tail copies home
-    mov di, ax
+    xor di, di                      ; page, which the tail copies home
     mov es, [MR_FBSEG]
-.cpy:
+.at:
+    shl ax, 9                       ; DI + 512 a sector
+    add di, ax
     mov cx, 256
     rep movsw
     jmp .cnv
@@ -241,13 +236,12 @@ mrs_stub:
     int 0x10
     mov si, mrs_s_fail - mrs_stub
 .ch:
-    mov al, [si]
+    lodsb                           ; (DS = CS, DF = 0: the stub's own)
     or al, al
     jz .key
     mov ah, 0x0E
     mov bx, 0x0007
     int 0x10
-    inc si
     jmp short .ch
 .key:
     cli                             ; THE KEYBOARD BACK (KERN-MEGA-PLAN
@@ -343,14 +337,13 @@ mr_move:
     mov ax, di                      ; the source: 10000h + DI
     mov word [MR_GDT + 0x10], 0xFFFF
     mov [MR_GDT + 0x12], ax
-    mov byte [MR_GDT + 0x14], MR_BNC >> 12
-    mov byte [MR_GDT + 0x15], 0x93
+    mov word [MR_GDT + 0x14], 0x9300 | (MR_BNC >> 12)
     mov word [MR_GDT + 0x18], 0xFFFF ; the destination
     mov ax, [MR_D]
     mov [MR_GDT + 0x1A], ax
     mov al, [MR_D + 2]
-    mov [MR_GDT + 0x1C], al
-    mov byte [MR_GDT + 0x1D], 0x93
+    mov ah, 0x93
+    mov [MR_GDT + 0x1C], ax
     shr cx, 1                       ; words
     mov ah, 0x87
     int 0x15
@@ -510,11 +503,9 @@ mr_a20:
     pop es
     pop ds
     cmp ax, bx
-    je .o
+    je .o                           ; (CF = 0: the cmp's)
     stc
-    ret
 .o:
-    clc
     ret
 
 mrs_s_fail: db 13, 10, 'Resume failed: the image could not be read back.', 13, 10
@@ -545,16 +536,13 @@ mrt:
     rep movsw
     mov es, [cs:MRT(mrt_fb)]        ; --- the stage's cells back into the
     mov si, 0x0400                  ; text page (hbm_wake reads HS_CLK and the
-    mov di, si                      ; rest there), the image's bytes out
-    mov cx, 128
+    mov cx, 128                     ; rest there), the image's bytes out
 .sw:
     mov ax, [si]
-    xchg ax, [es:di]
+    xchg ax, [es:si]
     mov [si], ax
     inc si
     inc si
-    inc di
-    inc di
     loop .sw
     push es                         ; --- the stage's own 16KB, home -------
     push ds

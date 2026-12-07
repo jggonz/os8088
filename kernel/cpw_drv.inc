@@ -55,7 +55,7 @@ CPD_ROWS    equ CPD_XA + CPD_NXA * 2    ; db x DRV_MAX: the drv_tab rows listed
 CPW_D_ON    equ CPD_ON                  ; (cpwide.inc's name for it)
 
 ; --- the geometry, content-relative (SPEC.md 135.8) ---------------------------
-CPD_XL      equ CPW_PX + 8              ; the table's, the tabs' and the box's left
+CPD_XL      equ CPW_PX + 11             ; the table's, the tabs' and the box's left
 CPD_TABY    equ CPW_BY + 4              ; the tab strip's top
 CPD_HDRY    equ CPD_TABY + CPK_TABH + 2 ; the column heads' top
 CPD_HDRH    equ 12
@@ -66,25 +66,27 @@ CPD_BTY     equ CPD_DH - 22             ; its buttons' top, box-relative
 CPD_TXC     equ 52                      ; its text column, box-relative
 CPD_ROWMIN  equ 465                     ; a row's width at 616x408 (no bar)
 
-; a row's columns, row-relative: 2 icon, 20 name (22 cells), 196 badge
+; a row's columns, row-relative: 4 icon, 28 name (21 cells), 196 badge
 ; (12 cells), 292 memory (8), 356 Start at boot (13). The window's width above
 ; 616 is shared out among the badge, memory and boot columns in whole cells:
 ; K = 8 x [CPD_KC] px each, so the badge is at SX + K, the memory at MX + 2K
 ; and the box's column at BXC + 3K.
-CPD_NX      equ 20
-CPD_NW      equ 22
+CPD_NX      equ 28
+CPD_NW      equ 21
 CPD_SX      equ CPD_NX + CPD_NW * 8
 CPD_MX      equ CPD_SX + 96
 CPD_BXC     equ CPD_MX + 64
 CPD_CKX     equ 46                      ; the check box, in the boot column
+CPD_IDCK    equ 8                       ; a box's arm: CPW_ID0 + 8 + its list
+                                        ; row (the buttons are CPW_ID0 + 0..3)
 
 ; CPD_XA - every x a row is laid at, CONTENT-relative (a row's left is CPD_XL
 ; on every row), worked out once a paint by cpd_paint rather than once a span.
 ; The slots, as byte offsets into it:
 CPD_XL0     equ 0                       ; XL          the row's left
-CPD_XL1     equ 2                       ; XL + 1
-CPD_XN0     equ 4                       ; XL + 18     the air before the name
-CPD_XN1     equ 6                       ; XL + 19
+CPD_XL1     equ 2                       ; XL + 3
+CPD_XN0     equ 4                       ; XL + 20     the air before the name
+CPD_XN1     equ 6                       ; XL + 27
 CPD_XBM     equ 8                       ; the badge - 1 (the name run's last)
 CPD_XB      equ 10                      ; the badge (SX + K)
 CPD_XBE     equ 12                      ; the badge + 95
@@ -125,7 +127,7 @@ cpd_paint:
     mov ax, CPD_ROWY
     stosw                       ; CPKT_Y
     mov ax, [es:CPW_W_CW]
-    sub ax, CPD_XL + 8
+    sub ax, CPD_XL + 5
     stosw                       ; CPKT_W, the box's width too
     mov word [es:di], CPD_RH    ; CPKT_RH
     mov word [es:CPD_TB + CPKT_ROW], cpd_row
@@ -158,11 +160,11 @@ cpd_paint:
     mov [es:CPD_TB + CPKT_NV], ax
     mov ax, CPD_XL              ; --- CPD_XA, slot by slot
     stosw
-    inc ax
+    mov al, CPD_XL + 3
     stosw
-    mov al, CPD_XL + 18
+    mov al, CPD_XL + 20
     stosw
-    inc ax
+    mov al, CPD_XL + CPD_NX - 1
     stosw
     lea ax, [bx + CPD_XL + CPD_SX - 1]
     stosw                       ; the badge - 1
@@ -205,15 +207,18 @@ cpd_paint:
     call cpd_tabs
     call cpd_hdr
     mov bx, CPD_TB
-    call cpk_table
-    mov ax, CPD_XL                  ; the DETAILS box: its band and frame
+    mov byte [es:CPW_W_GND], 1  ; the rows and DETAILS' lines go down on
+    call cpk_table              ; that fresh ground (no padding: cpd_lean,
+    mov ax, CPD_XL              ; cpk_text). The DETAILS box: band and frame
     mov bx, [es:CPD_GT]
     mov cx, [es:CPD_XA + CPD_XTR]
     mov dx, bx
     add dx, CPD_DH - 1
     mov si, cpd_s_det
     call cpk_group
-    jmp cpd_det
+    call cpd_det
+    mov byte [es:CPW_W_GND], 0
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpd_ground - the page area's white ground, from y CPW_BY (or, entered at
@@ -229,7 +234,9 @@ cpd_groundb:
     mov ax, CPW_PX
     mov cx, [es:CPW_W_CW]
     dec cx
-    jmp cpw_fill
+    call cpw_dclip              ; ...as far as this paint's damage reaches
+    jnc cpw_fill
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpd_build - the table's rows: the drv_tab rows the filter keeps, the
@@ -308,7 +315,7 @@ cpd_build:
 ;            empty string that ends it) so the strip can be any subset.
 ; in:  AH = the categories to DRAW, a bit each (0FFh all). A filter change
 ;      draws the two tabs whose look changed and steps past the others at
-;      cpk_tabs' widths - 4 + 4 + 1, and 8 a character
+;      cpk_tabs' widths - 4 + 3 + 1, and 8 a character
 ; out: nothing; AX BX CX DX SI DI spent
 ; -----------------------------------------------------------------------------
 cpd_tabs:
@@ -330,7 +337,6 @@ cpd_tabs:
     call cpk_tabs               ; CX = past it
     jmp short .nx
 .step:
-    inc cx
 .w:
     add cx, 8
     cs lodsb
@@ -385,38 +391,14 @@ cpd_hdr:
 .nx:
     add dx, [es:CPD_KC]
     jmp short .h
-.band:
-    mov byte [gfx_color], CLGRAY
-    mov ax, CPD_XL                  ; the band round the run
-    mov bx, CPD_HDRY
+.band:                              ; the band round the run: a group box's
+    mov ax, CPD_XL                  ; title band (cpk_band)
+    mov dx, CPD_HDRY
     mov cx, [es:CPD_XA + CPD_XTR]
-    mov dx, bx
-    inc dx
-    call cpw_fill
-    add bx, CPD_HDRH - 2
-    add dx, CPD_HDRH - 2
-    call cpw_fill
-    sub bx, CPD_HDRH - 4
-    mov dx, bx
-    add dx, 7
-    mov cx, CPD_XL + CPD_NX - 1
-    call cpw_fill
-    mov cx, CPD_XL + CPD_NX
-    mov dx, bx
+    mov di, CPD_XL + CPD_NX
     mov si, CPW_W_STR
-    mov ax, (CLGRAY << 8) | CBLACK
     mov bl, 2
-    call cpw_run                    ; CX = past it
-    mov ax, cx
-    mov cx, [es:CPD_XA + CPD_XTR]
-    cmp ax, cx
-    jg .r
-    mov byte [gfx_color], CLGRAY
-    mov bx, dx
-    add dx, 7
-    jmp cpw_fill
-.r:
-    ret
+    jmp cpk_band
 
 ; cpd_cpyn - SI = a string in segment BL (0 CS, 1 DS, 2 ES): at most CX of its
 ; characters at ES:DI, DI advanced past them (no NUL written). CX SI spent
@@ -447,6 +429,26 @@ cpd_pad:
     mov byte [es:di], 0
     ret
 
+; cpd_lean - CF=1 a white row drawn on this paint's own fresh ground, whose
+; runs need no padding cells (SPEC.md 135.3.2). Keeps every register
+cpd_lean:
+    cmp byte [es:CPK_S_B], CWHITE
+    jne .n
+    cmp byte [es:CPW_W_GND], 0
+    je .n
+    stc
+    ret
+.n:
+    clc
+    ret
+
+; cpd_lpad - cpd_pad, but a lean row's string ends where it is (only the NUL)
+cpd_lpad:
+    call cpd_lean
+    jnc cpd_pad
+    mov byte [es:di], 0
+    ret
+
 ; cpd_rowp - AL = a drv_tab row -> BX = its address. Keeps the rest
 cpd_rowp:
     push ax
@@ -463,7 +465,8 @@ cpd_rowp:
 cpd_name:
     or bp, bp
     jz .t
-    lea si, [bp + CWD_C_LONG]
+    mov si, [es:bp + CWD_C_TEXT]   ; its strings: the long name first
+    add si, CPW_WSZ
     mov bl, 2
     ret
 .t:
@@ -503,56 +506,97 @@ cpd_memstr:
     mov byte [es:di], 0
     ret
 
-; cpd_blit12 - the 12x12 check box: SI = its 12 pattern words in the image,
-; AX/BX = x/y content-relative. Expanded to 4bpp (set = black, clear = white)
-; in the icon staging buffer and put down with ONE OSAPI_GFX_BLIT4. Keeps all
-; (cpw_vid.inc's Display page draws its tick boxes with it too)
-cpd_blit12:
+; cpd_ck - list row AX's Start at boot box, if the row is showing; CL = 1
+; drawn pressed. Keeps all
+cpd_ck:
+    push dx
+    call cpd_rtop               ; DX = the row's top
+    jc .o
+    call cpd_ckat
+.o:
+    pop dx
+    ret
+
+; cpd_rtop - list row AX's top: CF = 0 and DX = it when the row is showing,
+; CF = 1 when it is not (0FFFFh, none, never is). Keeps the rest
+cpd_rtop:
+    mov dx, ax
+    sub dx, [es:CPD_TB + CPKT_TOP]
+    cmp dx, [es:CPD_TB + CPKT_NV]   ; (unsigned: above the top wraps)
+    cmc
+    jc .o
+    push ax
+    xchg ax, dx
+    mov dl, CPD_RH
+    mul dl
+    add ax, CPD_ROWY            ; (CF = 0)
+    xchg ax, dx
+    pop ax
+.o:
+    ret
+
+; cpd_ckat - the box itself: AX = the list row, DX = its row's top, CL = 1
+; pressed. The system's check box (os88ui_glyph through CPG_GLYPH, SPEC.md
+; 13.15), 12x12 at the boot column, rows 3-14. Keeps all
+cpd_ckat:
     push ax
     push bx
     push cx
     push dx
     push si
-    push di
-    push bp
-    push ax
-    push bx
-    mov di, CPW_W_ICON
-    mov bp, 12
-.r:
-    cs lodsw
-    xchg ax, dx
-    mov cx, 6
-.b:
-    mov al, 0xFF
-    shl dx, 1
-    jnc .a
-    and al, 0x0F
-.a:
-    shl dx, 1
-    jnc .s
-    and al, 0xF0
-.s:
-    stosb
-    loop .b
-    dec bp
-    jnz .r
-    pop bx
-    pop ax
-    add ax, [es:CPW_W_OX]
-    add bx, [es:CPW_W_OY]
-    mov cx, 12
-    mov dx, cx
-    mov bp, 6
-    mov si, CPW_W_ICON
-    call KERNEL_SEG:api_gfx_blit4
-    pop bp
-    pop di
+    xchg ax, si
+    mov al, [es:si + CPD_ROWS]
+    call cpd_rowp
+    mov al, OS88UI_GCHECK
+    cmp byte [bx + DRVR_WANT], 0
+    je .on
+    or al, OS88UI_GON
+.on:
+    or cl, cl
+    jz .up
+    or al, OS88UI_GDOWN
+.up:
+    mov cx, [es:CPD_XA + CPD_XCM]
+    inc cx
+    add cx, [es:CPW_W_OX]       ; CX/DX = its top left, SCREEN
+    add dx, 3
+    add dx, [es:CPW_W_OY]
+    xor bl, bl                  ; live
+    mov ah, CPG_GLYPH
+    call cpw_gate
     pop si
     pop dx
     pop cx
     pop bx
     pop ax
+    ret
+
+; cpd_ckhit - the Start at boot column of a listed row at CX/DX (content):
+; CF = 0 and AX = the list row; CF = 1 none. Keeps the rest
+cpd_ckhit:
+    push dx
+    mov ax, cx
+    sub ax, [es:CPD_XA + CPD_XCM]
+    add ax, CPD_CKX - 1         ; AX = x from the Start at boot column
+    cmp ax, 104                 ; (unsigned: left of it wraps)
+    jae .no
+    mov ax, dx
+    sub ax, CPD_ROWY
+    jb .no
+    mov dl, CPD_RH
+    div dl
+    xor ah, ah
+    cmp ax, [es:CPD_TB + CPKT_NV]
+    jae .no
+    add ax, [es:CPD_TB + CPKT_TOP]
+    cmp ax, [es:CPD_TB + CPKT_N]
+    jae .no
+    pop dx
+    clc
+    ret
+.no:
+    pop dx
+    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -562,8 +606,8 @@ cpd_blit12:
 ;      has every x of it. out: nothing; every register kept
 ;
 ; The whole row, opaque, in the spans AROUND its runs: nothing is written
-; twice. Row-relative: row 0 and 17 the ground; 1-16 the icon (2..17), the
-; name (20), the badge (12 cells: its paper over rows 3-14, the label on 5-12),
+; twice. Row-relative: row 0 and 17 the ground; 1-16 the icon (4..19, on a
+; byte: OSAPI_GFX_BLITP), the name (28), the badge (12 cells: its paper over rows 3-14, the label on 5-12),
 ; the memory, and the Start at boot check box (12x12 at rows 3-14). The ground
 ; is twelve spans (cpd_rtg) and the badge's paper two (cpd_rtp); a wide
 ; window's air between the name and the badge and between the badge and the
@@ -583,9 +627,15 @@ cpd_row:
     xchg ax, si
     mov al, [es:si + CPD_ROWS]
     mov [es:CPK_S_I], al        ; the drv_tab row
-    mov al, bl                  ; --- the ground round everything on it
+    cmp bl, CWHITE              ; --- the ground round everything on it,
+    jne .gr                     ; unless a white row lies on the page's
+    cmp byte [es:CPW_W_GND], 0  ; white ground laid this paint (cpd_paint):
+    jne .ngr                    ; twelve fills a row that wrote white on
+.gr:                            ; white
+    mov al, bl
     mov si, cpd_rtg
     call cpd_rects
+.ngr:
     mov al, [es:CPK_S_I]        ; --- the icon: the catalog's, or the gear
     call cpw_cat
     mov bp, di                  ; BP = the record, 0 = none
@@ -594,12 +644,10 @@ cpd_row:
     xor bp, bp
     jmp short .ic
 .rec:
-    mov al, [es:di + CWD_C_ICON]
-    cmp al, CWI16_N
-    jb .ic
-    mov al, CWI16_GEAR
-.ic:
-    mov cx, CPD_XL + 2
+    mov al, [es:di + CWD_C_ICON]    ; (a slot: tools/cpwdat.py refuses a
+.ic:                                ; record whose icon is not one, and the
+                                    ; catalog is this image's own - vsp1)
+    mov cx, CPD_XL + 4          ; (on a byte: cpw_icon's planar path)
     mov dx, [es:CPK_S_Y]
     inc dx
     xor ah, ah
@@ -612,7 +660,7 @@ cpd_row:
     call cpd_cpyn
     mov ax, [es:CPD_KC]
     add ax, CPW_W_STR + CPD_NW
-    call cpd_pad
+    call cpd_lpad               ; (a lean row: no pad, the ground is down)
     mov di, CPD_MSTR            ; --- the memory: the air from the badge as
     mov cx, [es:CPD_KC]         ; spaces, then ' ~12K+' in 8 cells
     inc cx
@@ -622,7 +670,7 @@ cpd_row:
     call cpd_memstr
     mov ax, [es:CPD_KC]
     add ax, CPD_MSTR + 8
-    call cpd_pad
+    call cpd_lpad
     mov al, [es:CPK_S_I]        ; --- the badge: drv_status's own reading of
     call cpd_rowp               ; the live row, a reported reason outranking
     mov al, [bx + DRVR_ERR]     ; 'Loaded' - cpd_pl's order: loaded, off, no
@@ -670,20 +718,36 @@ cpd_row:
     call cpw_run
     mov si, CPD_MSTR
     mov cx, [es:CPD_XA + CPD_XM]
-    call cpw_run
-    mov al, [es:CPK_S_I]        ; --- the box: checked when the row is WANTED
-    call cpd_rowp
-    mov si, cpd_ck0
-    cmp byte [bx + DRVR_WANT], 0
-    je .ck
-    mov si, cpd_ck1
-.ck:
-    mov ax, [es:CPD_XA + CPD_XCM]
+    call cpd_lean               ; a lean row starts the run past its air
+    jnc .ml
+    push ax
+    mov ax, [es:CPD_KC]
     inc ax
-    mov bx, dx
-    dec bx
-    dec bx                      ; (DX = the row's top + 5)
-    call cpd_blit12
+    add si, ax
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add cx, ax
+    pop ax
+.ml:
+    call cpw_run
+    mov bp, sp                  ; --- the box: checked when the row is
+    mov ax, [bp+12]             ; WANTED, pressed while its press is held
+    mov dx, [es:CPK_S_Y]        ; (AX = the list row: the frame's first
+                                ; push, [bp+n] SS's)
+    xor cl, cl
+    cmp byte [es:CPW_W_LIT], 0
+    je .ck
+    push ax
+    CPWC os88ui_armed
+    sub ax, CPW_ID0 + CPD_IDCK
+    pop bx
+    cmp ax, bx
+    xchg ax, bx
+    jne .ck
+    inc cx
+.ck:
+    call cpd_ckat
     pop bp
     pop di
     pop si
@@ -725,22 +789,13 @@ cpd_rects:
 ; in:  AX = the list's row (0FFFFh none). out: nothing; BX CX DX spent
 ; -----------------------------------------------------------------------------
 cpd_row1:
-    mov cx, ax
-    sub cx, [es:CPD_TB + CPKT_TOP]
-    jl .o
-    cmp cx, [es:CPD_TB + CPKT_NV]
-    jge .o
+    call cpd_rtop               ; DX = its top
+    jc .o
     mov bl, CWHITE
     cmp ax, [es:CPD_TB + CPKT_SEL]
     jne .g
     mov bl, CBLUE
 .g:
-    xchg ax, cx
-    mov dl, CPD_RH
-    mul dl
-    add ax, CPD_ROWY
-    xchg ax, dx                 ; DX = its top
-    xchg ax, cx                 ; AX = the row again
     jmp cpd_row
 .o:
     ret
@@ -795,19 +850,14 @@ cpd_setsel:
 ; -----------------------------------------------------------------------------
 cpd_det:
     xor bp, bp                  ; BP = the catalog record, 0 = none
-    mov al, [es:CPD_SELR]
-    cmp al, 0FFh
+    call cpd_sp                 ; AL = the row
     je .ic
     call cpw_cat
     jc .ic
-    mov bp, di
-.ic:
-    xor al, al                  ; --- the icon: the category's header icon
-    or bp, bp
-    jz .i1
-    mov al, [es:bp + CWD_C_CAT]
-    cmp al, CWC_N
-    jb .i1
+    mov bp, di                  ; --- the icon: the category's header icon
+    mov al, [es:di + CWD_C_CAT] ; (a CWC_* under CWC_N: tools/cpwdat.py
+    jmp short .i1               ; refuses any other, and the catalog is this
+.ic:                            ; image's own - vsp1)
     xor al, al
 .i1:
     mov bx, cpd_c32
@@ -817,7 +867,7 @@ cpd_det:
     mov [es:CPD_DIC], al
     mov ah, 1
     mov bl, CWHITE
-    mov cx, CPD_XL + 8
+    mov cx, CPD_XL + 12         ; (on a byte: cpw_icon's planar path)
     mov dx, [es:CPD_GT]
     add dx, CPK_BANDH + 4
     call cpw_icon
@@ -837,10 +887,10 @@ cpd_det:
     mov dx, CPK_BANDH + 15
     mov ax, (CWHITE << 8) | CDGRAY
     call cpd_dl
-    mov si, CWD_C_D1            ; --- the description, two lines
+    mov ah, 1                   ; --- the description, two lines
     mov dx, CPK_BANDH + 29
     call .desc
-    mov si, CWD_C_D2
+    mov ah, 2
     mov dx, CPK_BANDH + 39
     call .desc
     call cpd_sp                 ; --- the status sentence
@@ -872,19 +922,20 @@ cpd_det:
     cmp al, 4
     jb .b
     ret
-.desc:                          ; SI = CWD_C_D1 / D2, DX = the line's top
-    xor bl, bl
+.desc:                          ; AH = the line (1, 2), DX = its top
     or bp, bp
     jz .dk
-    mov ax, [es:bp + si]
-    or ax, ax
-    jz .dk
-    add ax, CPW_WSZ
-    xchg ax, si
-    mov bl, 2
-    jmp short cpd_dlb
+    call cpd_name               ; ES:SI = the long name, BL = 2...
+.ds:
+    es lodsb                    ; ...and line AH is the string AH NULs on
+    or al, al
+    jnz .ds
+    dec ah
+    jnz .ds
+    cmp [es:si], ah             ; (an empty line 2 is drawn as a blank)
+    jne cpd_dlb
 .dk:
-    mov si, cpd_s_sp
+    call cpd_sp                 ; SI/BL = ' '
     ; falls into cpd_dlb
 
 ; cpd_dl - one DETAILS text line: DX = its top, box-relative; SI = the string
@@ -947,7 +998,7 @@ cpd_page:
 ; cpd_bflags - DI = OS88UI_DIS, or 0 when button AL is live: Load on a row
 ; that is down, Unload on one that is up or wanted (the compact page's "stop
 ; asking", SPEC.md 31.6), Settings... on a loaded driver that publishes a page,
-; Ports... always. Keeps the rest
+; Ports... always. SI spent; keeps the rest
 cpd_bflags:
     push ax
     push bx
@@ -955,8 +1006,7 @@ cpd_bflags:
     mov ah, al                  ; AH = the button
     cmp ah, 3
     je .en
-    mov al, [es:CPD_SELR]
-    cmp al, 0FFh
+    call cpd_sp                 ; AL = the row
     je .r
     call cpd_rowp
     cmp word [bx + DRVR_SEG], 0
@@ -1008,8 +1058,7 @@ cpd_btn:
     add ax, cpd_bt
     xchg ax, si
     mov ax, [cs:si]
-    mov cx, ax
-    add cx, [cs:si + 2]
+    mov cx, [cs:si + 2]
     mov bx, [es:CPD_GT]
     add bx, CPD_BTY
     mov dx, bx
@@ -1036,10 +1085,11 @@ cpd_bhit:
     mov si, cpd_bt
     xor cl, cl
 .l:
-    mov dx, ax
-    sub dx, [cs:si]
-    cmp dx, [cs:si + 2]
-    jbe .hit
+    cmp ax, [cs:si]
+    jl .nx
+    cmp ax, [cs:si + 2]
+    jle .hit
+.nx:
     add si, 6
     inc cx
     cmp cl, 4
@@ -1080,6 +1130,7 @@ cpd_click:
     CPWC os88ui_arm
     xchg ax, si
     mov ah, 1
+    mov [es:CPW_W_LIT], ah
     jmp cpd_btn                 ; ...and drawn down
 .tabs:                          ; --- which filter is at this x? (cpk_tabs'
     sub ax, CPD_XL              ; widths, and a gap is the tab before it)
@@ -1092,7 +1143,6 @@ cpd_click:
     shr bh, 1
     jnc .tn
     mov si, [cs:di]
-    dec dx
 .tw:
     sub dx, 8
     cs lodsb
@@ -1134,19 +1184,14 @@ cpd_click:
     cmp ax, 0FFFFh
     je .r                       ; the bar: acted on
     mov si, ax                  ; SI = the list row
-    xchg ax, cx
-    sub ax, [es:CPD_XA + CPD_XCM]
-    add ax, CPD_CKX - 1         ; AX = x from the Start at boot column
-    cmp ax, 104                 ; (unsigned: left of it wraps)
-    jae .sel
-    mov al, [es:si + CPD_ROWS]
-    call cpd_rowp
-    mov cl, [bx + DRVR_WANT]
-    xor cl, 1
-    mov ah, CPG_DRVWANT         ; the want bit ALONE
-    call cpw_gate
+    call cpd_ckhit              ; its Start at boot box: ARMED, drawn
+    jc .sel                     ; pressed, and it acts on the release over
+    lea ax, [si + CPW_ID0 + CPD_IDCK]   ; it (SPEC.md 13.8.3), as every
+    CPWC os88ui_arm             ; check box does
+    mov cl, 1
+    mov [es:CPW_W_LIT], cl
     xchg ax, si
-    jmp cpd_row1
+    jmp cpd_ck
 .sel:
     xchg ax, si
     jmp cpd_setsel
@@ -1160,6 +1205,8 @@ cpd_click:
 ; -----------------------------------------------------------------------------
 cpd_rel:
     sub ax, CPW_ID0
+    cmp ax, CPD_IDCK
+    jae .ck
     cmp ax, 4
     jae .r
     push ax
@@ -1204,6 +1251,73 @@ cpd_rel:
 .r:
     ret
 
+.ck:                            ; --- a Start at boot box
+    sub ax, CPD_IDCK            ; AX = the list row it was pressed on
+    xchg ax, si
+    sub cx, [es:CPW_W_OX]
+    sub dx, [es:CPW_W_OY]
+    call cpd_ckhit
+    jc .ckup
+    cmp ax, si
+    jne .ckup
+    mov al, [es:si + CPD_ROWS]  ; released over it: the want bit ALONE, and
+    call cpd_rowp               ; the row (its box up, and what changed)
+    mov cl, [bx + DRVR_WANT]
+    xor cl, 1
+    mov ah, CPG_DRVWANT
+    call cpw_gate
+    xchg ax, si
+    jmp cpd_row1
+.ckup:                          ; slid off: up again, nothing done
+    xchg ax, si
+    xor cl, cl
+    jmp cpd_ck
+
+; -----------------------------------------------------------------------------
+; cpd_drag - the pointer moved with a wide control pressed (cpw_edge's): it
+; is drawn down while the pointer is over it and up while it is not (SPEC.md
+; 13.8.2), drawing only on a change ([CPW_W_LIT], cpw_lit)
+; in:  AX = the armed id; CX/DX = the point, content-relative
+; -----------------------------------------------------------------------------
+cpd_drag:
+    sub ax, CPW_ID0
+    cmp ax, CPD_IDCK
+    jae .ck
+    push ax                     ; --- a button: AL = it
+    mov ax, cx
+    mov bx, dx
+    call cpd_bhit               ; AL = the button under it, CF = 1 none
+    pop bx                      ; BL = the armed one
+    mov ah, 0
+    jc .b
+    cmp al, bl
+    jne .b
+    inc ah
+.b:
+    mov al, ah
+    call cpw_lit
+    jz .r
+    mov al, bl                  ; cpd_btn: AL = the button, AH = 1 pressed
+    jmp cpd_btn
+.ck:
+    sub ax, CPD_IDCK            ; --- a box: AX = its list row
+    xchg ax, si
+    call cpd_ckhit
+    mov bl, 0
+    jc .c
+    cmp ax, si
+    jne .c
+    inc bx
+.c:
+    mov al, bl
+    call cpw_lit
+    jz .r
+    mov cl, al
+    xchg ax, si
+    jmp cpd_ck
+.r:
+    ret
+
 ; -----------------------------------------------------------------------------
 ; cpd_key - Up / Down move the selection. AX = the key word. out: nothing
 ; (with nothing selected there are no rows, so either way is past the end)
@@ -1245,13 +1359,14 @@ cpd_rtg:
 cpd_rtp:
     db CPD_XB,  CPD_XBE, 3, 4           ; the badge's paper over its label
     db CPD_XB,  CPD_XBE, 13, 14         ; ...and under it
-    db 0FFh + 0 * (1 / (CPKT_X == 0 && CPKT_Y == 2 && CPKT_W == 4 && CPKT_RH == 6))
+    db 0FFh + 0 * (1 / (CPKT_X == 0 && CPKT_Y == 2 && CPKT_W == 4 && CPKT_RH == 6 && CPD_HDRH == CPK_BANDH))
     ; (...and a check that costs no byte: cpd_paint lays the table block's
-    ; CPKT_X, Y, W and RH out with stosw, in that order, and nasm stops on a
-    ; division by zero here if cpwkit.inc ever moves them - an %if cannot see
-    ; them, the kit being %included after this file)
+    ; CPKT_X, Y, W and RH out with stosw, in that order, and cpd_hdr's band
+    ; is cpk_band's height, and nasm stops on a division by zero here if
+    ; cpwkit.inc ever moves them - an %if cannot see them, the kit being
+    ; %included after this file)
 cpd_s_det:  db 'DETAILS', 0
-cpd_s_sp:   db ' ', 0
+cpd_s_sp    equ cpd_pl + 11             ; ' ': the Loaded badge's last cell
 cpd_s_mem:  db 'Memory: ', 0
 cpd_cn:     dw cpd_s_all, cpd_n1, cpd_n2, cpd_n3, cpd_n4, cpd_n5, cpd_n6, cpd_n7
 cpd_s_all:  db 'All', 0, 0              ; (All, then CWC_DISP..SYS)
@@ -1285,19 +1400,14 @@ cpd_pl:     db '   Loaded   ', 0, CPD_GRN
 ; a category's 32x32 header icon, by CWC_*
 cpd_c32:    db CWI32_GEAR, CWI32_DISP, CWI32_SOUND, CWI32_HDD, CWI32_NET
             db CWI32_GEAR, CWI32_GEAR, CWI32_GEAR
-; the buttons: x content-relative, width less one, label
-cpd_bt:     dw CPD_XL + CPD_TXC,       56 - 1, cpd_b0
-            dw CPD_XL + CPD_TXC + 64,  64 - 1, cpd_b1
-            dw CPD_XL + CPD_TXC + 136, 104 - 1, cpd_b2
-            dw CPD_XL + CPD_TXC + 248, 80 - 1, cpd_b3
+; the buttons: left and right, content-relative and inclusive, and label
+CPD_BX      equ CPD_XL + CPD_TXC
+; (each label 8px in from its left, so on a byte: font_run's single store)
+cpd_bt:     dw CPD_BX,       CPD_BX + 64 - 1,  cpd_b0
+            dw CPD_BX + 72,  CPD_BX + 136 - 1, cpd_b1
+            dw CPD_BX + 144, CPD_BX + 248 - 1, cpd_b2
+            dw CPD_BX + 256, CPD_BX + 336 - 1, cpd_b3
 cpd_b0:     db 'Load', 0
 cpd_b1:     db 'Unload', 0
 cpd_b2:     db 'Settings...', 0
 cpd_b3:     db 'Ports...', 0
-; the check box: 12 rows of 12 bits, bit 15 leftmost
-cpd_ck0:
-    dw 0xFFF0, 0x8010, 0x8010, 0x8010, 0x8010, 0x8010
-    dw 0x8010, 0x8010, 0x8010, 0x8010, 0x8010, 0xFFF0
-cpd_ck1:
-    dw 0xFFF0, 0x8010, 0x80D0, 0x8190, 0xA310, 0xB610
-    dw 0x9E10, 0x8C10, 0x8810, 0x8010, 0x8010, 0xFFF0

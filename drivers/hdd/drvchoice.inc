@@ -1,5 +1,29 @@
 ; Apply explicit setup choices using the installer's reserved copy buffer
 ; and committed destination (SPEC.md 117.11.3). All offsets are in ES.
+; INCLUDED TWICE (hddtool.asm), ipkg.inc's way: with HD_IPKG_TEXT defined it
+; emits only the strings and cells, in front of the sector buffers; without,
+; the code and the table (size pass vsp1)
+%ifdef HD_IPKG_TEXT
+%include "install/drvchoice.inc"   ; IN_DRIVER_FILES (include-guarded)
+%macro HD_CFG_TABLE 5
+hd_icfgtab:
+    dw .sound, (1 << 0), .ether, (1 << 4), .ems, (1 << 7), .cd, (1 << 8)
+    dw .vesa, (1 << 9)
+hd_icfgtabend:
+hd_icfgtab.sound: db %1, 0
+hd_icfgtab.ether: db %2, 0
+hd_icfgtab.ems:   db %3, 0
+hd_icfgtab.cd:    db %4, 0
+hd_icfgtab.vesa:  db %5, 0
+%endmacro
+HD_CFG_TABLE IN_DRIVER_FILES
+hd_s_icfgbad: db 'Driver choices could not be saved', 0
+hd_s_icfgok:  db 'Startup driver choices saved', 0
+hd_icfgwant:  dw 0
+hd_icfgans:   dw 0
+hd_icfgend:   dw 0
+hd_icfgres:   db 0
+%else
 HDC_CAP equ 4096
 HDC_ADD equ 12                  ; room for one six-byte DW and one DA record
 
@@ -214,20 +238,4 @@ hd_icfg_insert:
     pop ax
     ret
 
-%macro HD_CFG_TABLE 4
-hd_icfgtab:
-    dw .sound, (1 << 0), .ether, (1 << 4), .ems, (1 << 7), .cd, (1 << 8)
-hd_icfgtabend:
-hd_icfgtab.sound: db %1, 0
-hd_icfgtab.ether: db %2, 0
-hd_icfgtab.ems:   db %3, 0
-hd_icfgtab.cd:    db %4, 0
-%endmacro
-HD_CFG_TABLE IN_DRIVER_FILES
-
-hd_s_icfgbad: db 'Driver choices could not be saved', 0
-hd_s_icfgok:  db 'Startup driver choices saved', 0
-hd_icfgwant:  dw 0
-hd_icfgans:   dw 0
-hd_icfgend:   dw 0
-hd_icfgres:   db 0
+%endif

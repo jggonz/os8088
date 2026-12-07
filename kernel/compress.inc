@@ -37,6 +37,16 @@
 ; first byte is hashed. The verb claims one block and slices it, and the WINDOW
 ; is its dial: it drops until the claim fits, so a 128KB machine runs the same
 ; encoder over less history rather than a different one.
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine CMZ_CSEGK CSEG
+ %define CSEG
+%endif
 
 CMZ_HBITS   equ 12              ; head[] - 4,096 entries, 8KB, at the block's
 CMZ_HSIZE   equ 1 << CMZ_HBITS  ; offset 0
@@ -151,31 +161,66 @@ section .modl                   ; the cloner's image (SPEC.md 2.8, 18.99) -
 ; not beside cmz_buf, whose sentences are written in place: ES or DS = a selector
 ; over the REAL paragraph in AX through scratch slot <slot>, mega_kaimf's
 ; answer. Each row sets DI to its slot and joins its register's tail; DI and
-; FLAGS kept (mega_kaimf keeps FLAGS), AX clobbered - the site saves it.
+; FLAGS kept (mega_kaimf keeps FLAGS). THE SITE PUSHES A WORD FIRST - its own
+; AX - and the tail hands it back in AX and drops it (`ret 2`), so a site
+; spends no `pop ax` (kern_mega size pass 3; a site whose AX is dead pushes
+; it all the same, and one that pushed it earlier for its own reasons, with
+; nothing pushed since, lets the helper's `ret 2` be that pop).
 ; KSG_ROW is kernel.asm's, beside KSEG
+ksg_es_MEGA_SEL_K0:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K0
+ksg_es_MEGA_SEL_K1:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K1
+ksg_es_MEGA_SEL_K3:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K3
+ksg_es_MEGA_SEL_K4:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K4
-ksg_es_MEGA_SEL_K5:
+ksg_es_MEGA_SEL_K5:             ; STKBALANCE-NET: -1 (ret 2)
     push di
     mov di, MEGA_SEL_K5
 .go:
     call COLD_SEG:mega_kaimf
     mov es, ax
+ksg_tail:                       ; SS:SP -> DI, the return, the site's AX
+    mov di, sp
+    mov ax, [ss:di+4]           ; (mov, pop and ret write no flag)
     pop di
+    ret 2
+; KSEGD's doors (diskops.inc): one `KSEG es, src, slot` each, for a src
+; loaded at three sites or more. AX, DI and FLAGS kept
+ksg_es_clo:                     ; KSEG es, [clo_seg], MEGA_SEL_K4
+    push ax
+    mov ax, [clo_seg]
+    jmp short ksg_es_k4d
+ksg_es_cmzb:                    ; KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    push ax
+    mov ax, [cs:cmz_b]
+ksg_es_k4d:
+    call ksg_es_MEGA_SEL_K4     ; (AX back: its `ret 2`)
     ret
+ksg_es_jwin:                    ; KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    push ax
+    mov ax, [cs:cmz_jwin]
+    call ksg_es_MEGA_SEL_K0
+    ret
+ksg_es_cmzo:                    ; KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    push ax
+    mov ax, [cs:cmz_o]
+    call ksg_es_MEGA_SEL_K1
+    ret
+ksg_ds_MEGA_SEL_K0:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K0
+ksg_ds_MEGA_SEL_K1:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K1
+ksg_ds_MEGA_SEL_K4:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K4
-ksg_ds_MEGA_SEL_K5:
+ksg_ds_MEGA_SEL_K5:             ; STKBALANCE-NET: -1 (ret 2)
     push di
     mov di, MEGA_SEL_K5
 .go:
     call COLD_SEG:mega_kaimf
     mov ds, ax
-    pop di
-    ret
+    jmp short ksg_tail
 %endif
 
 %ifndef NOCURDISK
@@ -261,21 +306,26 @@ cmz_pack:
     push ds
     push es
     push bp
-%ifdef CMZ_STREAM
-    CSDO_SP cmz_sp              ; where a failed streamed read or write
-%endif                          ; unwinds to, from however deep (cmz_ioerr)
     mov bp, ax                  ; the source segment, out of AX's way: the
     cld                         ; head clear below wants AX for the fill
-    CSDO mov [CSEG cmz_mask], di
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: the tables through MEGA_SEL_K2,
-    mov ax, bx                  ; aimed ONCE - cmz_probe and cmz_fill load
-    mov di, MEGA_SEL_K2         ; [cmz_tseg] at every position, so it holds
-    call COLD_SEG:mega_kaimf    ; the selector (DI is reloaded below). The
-    mov bx, ax                  ; source is K0 and the output K1 (KSEG,
-    pop ax                      ; KERN-MEGA-MEMORY-PLAN MC7.6)
+    push di                     ; aimed ONCE - cmz_probe and cmz_fill load
+    mov ax, bx                  ; [cmz_tseg] at every position, so it holds
+    mov di, MEGA_SEL_K2         ; the selector. The source is K0 and the
+    call COLD_SEG:mega_kaimf    ; output K1 (KSEG, KERN-MEGA-MEMORY-PLAN
+    mov bx, ax                  ; MC7.6). FIRST, so that the frame's SP, the
+    pop di                      ; mask and the three segments are one run
+    pop ax                      ; (kern_mega size pass 3)
 %endif
     CSDO_ON
+%ifdef CMZ_STREAM
+    mov [CSEG cmz_sp], sp       ; where a failed streamed read or write
+ %ifdef KERN_MEGA               ; unwinds to, from however deep (cmz_ioerr):
+    add word [CSEG cmz_sp], 2   ; CSDO_SP's body - the run's `push ds` is
+ %endif                         ; under SP here, so the frame is two above.
+%endif                          ; No flag is live across it
+    mov [CSEG cmz_mask], di
     mov [CSEG cmz_tseg], bx
     mov [CSEG cmz_oseg], dx
     mov [CSEG cmz_sseg], ax
@@ -420,10 +470,13 @@ cmz_pack:
     cmp si, [cs:cmz_nextp]      ; ...and the bar, on the same boundary
     jb .noprog
     call cmz_prog
-    CSDO add word [CSEG cmz_nextp], CMZ_PSTEP
-    jnc .noprog
-    CSDO mov word [CSEG cmz_nextp], 0xFFFF ; a 64KB source runs the counter off the
-.noprog:                        ; end; parking it here costs one extra report
+    CSDO_ON
+    add word [CSEG cmz_nextp], CMZ_PSTEP
+    jnc .prog
+    mov word [CSEG cmz_nextp], 0xFFFF ; a 64KB source runs the counter off the
+.prog:                          ; end; parking it here costs one extra report
+    CSDO_OFF
+.noprog:
                                 ; where a wrap would report at every position
     cmp si, [cs:cmz_nchk]
     jae .send                   ; the end - or 32KB, and a slide
@@ -664,8 +717,7 @@ cmz_tio:
     mov ax, es                  ; through MEGA_SEL_K3, the output's own K1
     KPARA                       ; coming back off the stack unmoved
     sub ax, 8
-    KSEG es, ax, MEGA_SEL_K3
-    pop ax
+    call ksg_es_MEGA_SEL_K3     ; (its `ret 2` is the push's pop)
 %else
     mov si, es
     dec si
@@ -795,11 +847,12 @@ cmz_move:
 ; -----------------------------------------------------------------------------
 cmz_sarm:
     mov ax, 0xFFFF
+    CSDO_ON                     ; (every read between is CS's)
     cmp word [cs:cmz_rn+2], 0
     jne .have
     mov ax, [cs:cmz_rn]
 .have:
-    CSDO mov [CSEG cmz_n], ax
+    mov [CSEG cmz_n], ax
     mov ax, 0x8000
     cmp word [cs:cmz_rstop+2], 0
     jne .chk
@@ -807,7 +860,8 @@ cmz_sarm:
     jae .chk
     mov ax, [cs:cmz_rstop]
 .chk:
-    CSDO mov [CSEG cmz_nchk], ax
+    mov [CSEG cmz_nchk], ax
+    CSDO_OFF
     ret
 
 cmz_oarm:
@@ -923,11 +977,10 @@ cmz_oslide:
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: ES:-8 as a granule back, 120 on,
     KPARA                       ; through MEGA_SEL_K3 - and K1 itself back
-    sub ax, 8                   ; off the stack, never re-aimed
-    KSEG es, ax, MEGA_SEL_K3
+    sub ax, 8                   ; off the stack, never re-aimed (the
+    call ksg_es_MEGA_SEL_K3     ; helper's `ret 2` is the push's pop)
     mov di, 120
     rep movsb
-    pop ax
 %else
     dec ax
     mov es, ax
@@ -1209,19 +1262,19 @@ cmz_probe:
     push si
     push bp
     push es
-    CSDOF mov [CSEG cmz_pos], si ; (per POSITION: the far call inline)
-    cmp ax, CMZ_MAXM
+    CSDO_ON                     ; (per POSITION: ONE far call on kern_mega,
+    mov [CSEG cmz_pos], si      ; where this was three - DISKOPS.DRV has no
+    cmp ax, CMZ_MAXM            ; door, so it is inline as CSDOF's was)
     jbe .most
     mov ax, CMZ_MAXM            ; ...and never past SI + 32KB (SPEC.md
 .most:                          ; 20.15.4), which the slide relies on
-    CSDOF mov [CSEG cmz_most], ax ; ...and the most a match here could be
+    mov [CSEG cmz_most], ax     ; ...and the most a match here could be
 
     mov ax, si                  ; lo = SI - mask: the oldest position still in
     sub ax, [cs:cmz_mask]       ; the window. It borrows for the whole of the
     jnc .havelo                 ; first window, where every position qualifies
     xor ax, ax
 .havelo:
-    CSDO_ON
     mov [CSEG cmz_lo], ax
     mov word [CSEG cmz_best], 0
     CSDO_OFF
@@ -1374,9 +1427,10 @@ cmz_fill:
 cmz_bit:
     push ax
     push cx
-    jnc .zero
-    call cmz_room
+    sbb cx, cx                  ; CX = 0 for a 0, nonzero for a 1 (cmz_room
+    call cmz_room               ; keeps CX; its `cmp` spends CF)
     CSDOF dec byte [CSEG cmz_tbit] ; (per BIT: the far call inline)
+    jcxz .out
     mov cl, [cs:cmz_tbit]
     mov al, 1
     shl al, cl
@@ -1384,10 +1438,10 @@ cmz_bit:
     mov bx, [cs:cmz_tofs]
     or [es:bx], al              ; ...INTO THE STREAM, where the tag byte lives:
     pop bx                      ; cmz_room wrote it 0 and only a 1 changes it,
-    jmp short .out              ; so a stream that ends mid-tag is still whole
-.zero:                          ; and a 0 writes nothing at all. (It was a CS
-    call cmz_room               ; copy, OR'd and then stored back on EVERY
-    CSDOF dec byte [CSEG cmz_tbit] ; bit, 0s included.) Both slides carry the
+                                ; so a stream that ends mid-tag is still whole
+                                ; and a 0 writes nothing at all. (It was a CS
+                                ; copy, OR'd and then stored back on EVERY
+                                ; bit, 0s included.) Both slides carry the
 .out:                           ; open byte with them - cmz_oslide's banner
     pop cx
     pop ax
@@ -1680,7 +1734,7 @@ cmz_compress:
     ; --- a PACKAGE keeps a clear prefix (SPEC.md 22.22.1) ------------------
     cmp word [fm_ftype], 1
     jne .notpkg
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     call cmz_pkg                ; CF=1 with AX = the string; else [cs:cmz_x]
     jc .rsay
 .notpkg:
@@ -2061,7 +2115,7 @@ cmz_uncomp:
     CSDO mov [CSEG cmz_b], dx
     call cmz_uread              ; a package is not a container, so this is the
     jc .rferr                   ; same transparent read doing a plain one
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     mov al, [es:LD_H_FLAGS]
     test al, 8
     jz .rplain                  ; ...and this is where a plain package leaves
@@ -2132,7 +2186,7 @@ cmz_uclaim:
 ;              the base); clobbers BX, as `mov bx, MEM_K_CMPR` always did
 cmz_mclaim:
     mov bx, MEM_K_CMPR
-    call COLD_SEG:mmf_mem_claim
+    call COLD_SEG:mmf_mem_claim_lo ; CONVENTIONAL (SPEC.md 50.6.14):
 %ifdef KERN_MEGA
     jc .r                       ; kern_mega: the claim's REAL paragraph, which
     call clo_kpara              ; this image's arithmetic and KSEG take
@@ -2169,7 +2223,7 @@ cmz_uread:
     mov ax, 1024                ; the claim as a 32-BIT byte count: 66 KB is
     mul word [cs:cmz_k]         ; over 64K and the capacity test is 32-bit
     xchg cx, ax
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     xor bx, bx                  ; a compressed file wants seg:0 and every
                                 ; caller in the tree hands over a claim's base
     mov si, fm_onam
@@ -2428,13 +2482,13 @@ cmz_jstart:
     cld
 %ifdef KERN_BIG
     mov bl, al
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]         ; the folder's high word in [dsk_ch], as
+    mov [dsk_ch], ax            ; cmz_jwhere takes it (SPEC.md 19.12.3),
+%endif                          ; through AX first (kern_mega size pass 3)
     mov al, [disk_drive]        ; source and target are this one folder, so
     mov ah, al                  ; every hop is a word (dsk_goto's quiet arm)
     mov dx, [dsk_cwd]
-%ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; ...and its high word in [dsk_ch], as
-    pop word [dsk_ch]           ; cmz_jwhere takes it (SPEC.md 19.12.3)
-%endif
     call cmz_jwhere
     call COLD_SEG:dkf_dsk_batch_begin
 %else
@@ -2611,7 +2665,7 @@ cmz_jloop:
     push ds                     ; STORED: copied into the output block and
     push es                     ; written from there, NOT out of the window -
     KSEG ds, ax, MEGA_SEL_K0    ; a record starts anywhere in the window, and a
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1 ; write is DMA from a 512-aligned base or it
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo ; write is DMA from a 512-aligned base or it
     xor di, di                  ; can straddle a 64KB page (CMZ_JHP's note).
     mov cx, [cs:cmz_jnn]        ; 32KB of rep movsb is ~0.1s against the
     cld                         ; floppy's seconds
@@ -2625,7 +2679,7 @@ cmz_jloop:
     CMZ_TRACK 1                 ; the decode draws nothing
     push ds
     KSEG ds, ax, MEGA_SEL_K0
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo
     xor di, di                  ; lz_decomp_x's precondition
     xor bx, bx
     mov cx, [cs:cmz_js]
@@ -2649,7 +2703,7 @@ cmz_jloop:
     cmp dx, [es:di+8]
     jne .bad                    ; a damaged copy
     CMZ_GO dst                  ; --- out it goes ------------------------
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo
     xor bx, bx
     mov cx, [cs:cmz_jnn]
     mov si, fm_ebuf
@@ -2806,14 +2860,14 @@ cmz_jrmtmp:
 %ifdef KERN_BIG
     push ax                     ; NOT `CMZ_GO dst`: this runs INSIDE cmz_jerr,
     push bx                     ; and cmz_go's failure path IS cmz_jerr - so a
-    mov al, [cs:cmz_jtgtd]      ; hop that failed here went back round with
-    mov bx, [cs:cmz_jtgtc]      ; [cmz_jwrote] still set, for ever (SPEC.md
 %ifdef OS88_FAT32
-    push word [cs:cmz_jtgth]    ; (BX:[dsk_ch], SPEC.md 19.12.3)
-    pop word [dsk_ch]
-%endif
-    call COLD_SEG:dskf_dsk_goto ; 22.23.6.1). A target it cannot reach keeps
-    pop bx                      ; its CMPRESS~.TMP, as a failed rename does
+    mov ax, [cs:cmz_jtgth]      ; hop that failed here went back round with
+    mov [dsk_ch], ax            ; [cmz_jwrote] still set, for ever (SPEC.md
+%endif                          ; 22.23.6.1). A target it cannot reach keeps
+    mov al, [cs:cmz_jtgtd]      ; its CMPRESS~.TMP, as a failed rename does.
+    mov bx, [cs:cmz_jtgtc]      ; (BX:[dsk_ch], SPEC.md 19.12.3: the high word
+    call COLD_SEG:dskf_dsk_goto ; through AX, whose AH dsk_goto never reads -
+    pop bx                      ; kern_mega size pass 3)
     pop ax
     jc .no
 %endif
@@ -2839,17 +2893,17 @@ cmz_jcp13:
 ; cmz_cs13 - 13 bytes from CS:SI to DS:DI: a name of this image's out to where
 ;            the file layer or the file dialog reads it. clobbers: SI DI
 cmz_cs13:
-    push ax
     push cx
+    push es
+    push ds
+    pop es
     mov cx, 13
+    cld
 .c:
-    mov al, [cs:si]
-    inc si
-    mov [di], al
-    inc di
-    loop .c
+    cs movsb                    ; a byte a turn: `rep` with a segment override
+    loop .c                     ; loses the prefix to an interrupt on an 8086
+    pop es
     pop cx
-    pop ax
     ret
 
 ; cmz_jname - the result's name must be free, and so must the temporary's;
@@ -2961,7 +3015,7 @@ cmz_jslice:
 ; cmz_jat - ES:DI = the input window at its read position ([cmz_jwin]:
 ;           [cmz_jpos]). clobbers: ES, DI
 cmz_jat:
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     mov di, [cs:cmz_jpos]
     ret
 
@@ -2986,7 +3040,7 @@ cmz_jneed:
     push ds
     mov cx, [cs:cmz_javl]
     mov si, [cs:cmz_jpos]
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     push es
     pop ds
     mov di, cx                  ; what is left moves to the floor - but so that
@@ -3013,7 +3067,7 @@ cmz_jneed:
     cmp byte [cs:cmz_jeof], 0
     jne .short
     CMZ_GO src
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     mov bx, [cs:cmz_jpos]
     add bx, [cs:cmz_javl]       ; a multiple of 512, by the compaction
     mov cx, CMZ_JRD
@@ -3129,8 +3183,7 @@ cmz_jmsg:
     pop es
     mov di, cmz_buf
 .p:
-    mov al, [cs:si]
-    inc si
+    cs lodsb                    ; (DF clear: the stosb below needs it so)
     or al, al
     jz .n
     stosb
@@ -3158,22 +3211,22 @@ cmz_jmsg:
 cmz_gosrc:
     push ax
     push bx
-    mov al, [cs:cmz_jsrcd]
-    mov bx, [cs:cmz_jsrcc]
 %ifdef OS88_FAT32
-    push word [cs:cmz_jsrch]    ; BX:[dsk_ch], the folder whole (SPEC.md
-    pop word [dsk_ch]           ; 19.12.3)
-%endif
+    mov ax, [cs:cmz_jsrch]      ; BX:[dsk_ch], the folder whole (SPEC.md
+    mov [dsk_ch], ax            ; 19.12.3), the high word through AX: AL is
+%endif                          ; loaded next and dsk_goto reads no AH
+    mov al, [cs:cmz_jsrcd]      ; (kern_mega size pass 3)
+    mov bx, [cs:cmz_jsrcc]
     jmp short cmz_go
 cmz_godst:
     push ax
     push bx
+%ifdef OS88_FAT32
+    mov ax, [cs:cmz_jtgth]
+    mov [dsk_ch], ax
+%endif
     mov al, [cs:cmz_jtgtd]
     mov bx, [cs:cmz_jtgtc]
-%ifdef OS88_FAT32
-    push word [cs:cmz_jtgth]
-    pop word [dsk_ch]
-%endif
 cmz_go:
     call COLD_SEG:dskf_dsk_goto
     jc .err
@@ -3223,7 +3276,7 @@ cmz_jsusp:
 cmz_jsave:
     push ds
     push es
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     PUSH_CSDATA
     pop ds
     mov si, cmz_jst
@@ -3349,8 +3402,13 @@ cmz_jdisp:
     cld
     call cmz_jload              ; the paused state - clobbers CX SI DI
     mov cx, [clo_seg]
-    CSDO mov [CSEG cmz_b], cx
-    CSDO_SP cmz_jsp             ; a hop that fails lands in cmz_jerr
+    CSDO_ON                     ; CSDO_SP's body, with the claim beside it
+    mov [CSEG cmz_b], cx
+    mov [CSEG cmz_jsp], sp      ; a hop that fails lands in cmz_jerr
+%ifdef KERN_MEGA
+    add word [CSEG cmz_jsp], 2  ; (the run's `push ds` is under SP; the
+%endif                          ; flags are the `cmp` below's)
+    CSDO_OFF
     cmp dl, CLV_KEY
     jne .abort                  ; CLV_FREE: the prompt was abandoned - a click
     cmp al, 13                  ; elsewhere, another prompt - and what was
@@ -3434,7 +3492,7 @@ cmz_jline:
     or al, al
     mov si, cmz_s_jkeys
     jnz .one
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov si, cmz_s_put
     call clo_cat
     mov si, CMZ_HSEL   ; the part's name, with the missing one's
@@ -3556,12 +3614,12 @@ cmz_pct:
 .pct:                           ; the file DID get smaller, so it says 99
     aam                         ; AH = tens, AL = units: AX is under 100
     add ax, '00'
+    CSDO_ON
     cmp ah, '0'
     je .ones
-    CSDO mov [CSEG di], ah
+    mov [CSEG di], ah
     inc di
 .ones:
-    CSDO_ON
     mov [CSEG di], al
     mov word [CSEG di+1], '%'   ; ...and the NUL, the word's high byte
     CSDO_OFF
@@ -3784,7 +3842,7 @@ cmz_hdr:
     and bx, 0FE00h
     add bx, ax                  ; R + file
     jc .no
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     mov cx, [es:LD_H_IMG]
     add cx, [es:LD_H_BSS]       ; cmz_pkg proved this is under
     add cx, 511                 ; APP_MAX_SIZE, so neither add can carry
@@ -4030,3 +4088,6 @@ cmz_jtok:   dw 0                ; the result's WRITE_SEQ token (18.4.9).
 %endif
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG CMZ_CSEGK        ; override)
+%endif

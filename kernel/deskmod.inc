@@ -216,10 +216,10 @@ dkd_verb:
     pop cx
     pop ax
     retf
-.libseg:                        ; here (below), so ITS alias is this one plus
-%endif                          ; offset / 64: a code selector the clients
-    add dx, (dkd_lib - modj_hdr) >> 4 ; far-call without a fault, and read
-    clc                         ; the magic through (it is readable)
+.libseg:                        ; real mode: a claim is 512-byte aligned, so
+%endif                          ; CS's bit 2 is clear, and the library is on
+    add dx, (dkd_lib - modj_hdr) >> 4 ; a paragraph of the image (below):
+    clc                         ; its segment is a sum
     retf
 .no:
     stc
@@ -382,11 +382,15 @@ dkd_key:
 ; Sticky App built STIK_LIB far-calls it with its own DS. It costs the kernel
 ; nothing resident: LIB above is the only line that knows it is here
 ; -----------------------------------------------------------------------------
-%ifdef KERN_MEGA
-    times (512 - (($ - $$) % 512)) % 512 db 0 ; an LDT alias of its own (LIB)
-%else
-    times (16 - (($ - $$) % 16)) % 16 db 0
-%endif
+    times (16 - (($ - $$) % 16)) % 16 db 0 ; a PARAGRAPH, on kern_mega too:
+                                ; LIB's real-mode arm adds offset / 16 to CS,
+                                ; and its protected-mode arm (mega_dklibf)
+                                ; takes any offset. It was a 512-byte
+                                ; boundary there, up to 511 bytes of pad,
+                                ; for an alias computed as (CS & ~7) +
+                                ; offset / 64 (KERN-MEGA-PLAN item 41) -
+                                ; which mega_dklibf replaced (kern_mega size
+                                ; pass 3)
 dkd_lib:
     incbin "stiklib.bin"
 dkd_lib_end:

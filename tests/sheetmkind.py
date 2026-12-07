@@ -154,7 +154,7 @@ def main():
             M.settle(m)
             mo.click(*SF.fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SF.SAVE_BUTTON)
+            mo.click(*SF.save_button(m))
             for _ in range(60):
                 v = vol()
                 if out in v.names() and v.read(out) != before:
@@ -178,11 +178,12 @@ def main():
             M.settle(m)
             mo.click(LIST_X, LIST_Y0 + LIST_DY * shown.index(name))
             M.settle(m)
-            mo.click(*SF.SAVE_BUTTON)           # Open: the same dialog's button
+            mo.click(*SF.save_button(m))           # Open: the same dialog's button
             M.settle(m, limit=240)
 
         dispcp.open_named(m, mo, S, M.settle, wx, wy, name="MAC.BIF")
         M.settle(m, limit=240)
+        SF.unzoom_sheet(m, mo)            # SPEC.md 11.95: CGA opens it zoomed
         shot("1-macro")
         own = [(sheet_byte("sh_dockind"), sheet_byte("sh_showformulas"))]
         saved["MAC"] = save("MAC.BIF", files["MAC.BIF"])
@@ -193,7 +194,7 @@ def main():
         M.settle(m)
         mo.click(LIST_X, LIST_Y0 + LIST_DY * row)
         M.settle(m)
-        mo.click(*SF.SAVE_BUTTON)               # Open: the same dialog's button
+        mo.click(*SF.save_button(m))               # Open: the same dialog's button
         M.settle(m, limit=240)
         shot("2-worksheet")
         own.append((sheet_byte("sh_dockind"), sheet_byte("sh_showformulas")))

@@ -32,6 +32,16 @@
 ; kern_big, kern_emu and kern_mega (OS88_WALL). kern_small assembles none of
 ; it: no theme, no thm_desk of its own, no SYSTEM.CFG (SPEC.md 136.1).
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine WLM_CSEGK CSEG
+ %define CSEG
+%endif
 
 ; --- the numbers, OUTSIDE the gate: constants cost no byte, and the Control
 ; --- Panel's pages name the reasons symbolically (SPEC.md 136.4.1) ----------
@@ -63,7 +73,10 @@ WLR_BAD     equ 3               ; not a SPEC.md 136.2 .WAL
 WLR_SAVE    equ 4               ; DESKWALL.WAL could not be written
 WLR_OP      equ 5               ; an AL past WLG_BROWSE at the gate
 WL_HDR      equ 20              ; SPEC.md 136.2's header
-WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file
+WL_PAL      equ 32              ; SPEC.md 120.25: flags bit 0's 16 RGB565 words
+%define WL_DEPTH               ; ...laid at 16bpp (SPEC.md 120.25)
+WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file - a
+                                ; palette file is held to it too (SPEC.md 120.25)
 
 %ifdef OS88_WALL
 
@@ -77,6 +90,21 @@ WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file
     call wl_cgo
     dw %1
 %endmacro
+
+; WL_ES - ES = this image's data segment (PUSH_CSDATA / pop es). On kern_mega
+; that is a far call (six bytes and the pop) at every site, so there the seven
+; sites share ONE near door, wl_ces: 3 bytes each and 8 for the door (SPEC.md
+; 120.25's byte account). Every other build keeps `push cs / pop es`
+%ifdef KERN_MEGA
+%macro WL_ES 0
+    call wl_ces
+%endmacro
+%else
+%macro WL_ES 0
+    push cs
+    pop es
+%endmacro
+%endif
 
 ; =============================================================================
 ; WALL.DRV - the module image
@@ -116,9 +144,12 @@ wl_code     equ wl_scr          ; ...and the other renderers' COMPILED ROW
   %error "wallmod: wl_scr must sit on a paragraph - a packed .WAL expands only there"
 %endif
 wl_name:    resb 8              ; the shown tile's display name (SPEC.md 136.2)
+%ifdef WL_DEPTH
+wl_pal:     resb WL_PAL         ; the file's palette (SPEC.md 120.25), valid
+wl_hp:      resb 1              ; ...when this is 1; wl_take sets both
+%endif
 wl_ch:      resw 1              ; rows in wl_pl (1..64; 0 = nothing loaded)
 wl_mh:      resw 1              ; ...and in wl_mo
-wl_len:     resw 1              ; the bytes wl_scr holds, as read
 wl_vol:     resb 1              ; the volume a path is being walked on
 wl_rot:     resb 1              ; wl_pl's rows are stored rotated LEFT by this
 wl_mrot:    resb 1              ; many bits; wl_mo's by this (wl_turn)
@@ -179,10 +210,13 @@ wl_ent:
     jmp wl_cmd
 .c1:
     cmp byte [cs:wl_phase], 0
+    jne .frag                   ; a re-entry: a fragment or a piece
+    cmp word [cs:wl_ch], 0      ; thm_desk's call (wl_gnd)...
     jne .frag
-    jmp wl_gnd
-.frag:
-    push ax
+    stc                         ; ...with nothing loaded: the theme's ground
+    retf
+.frag:                          ; ONE save for the three ways on (size pass
+    push ax                     ; vsp1: wl_gnd had a copy of its own)
     push bx
     push cx
     push dx
@@ -192,12 +226,15 @@ wl_ent:
     push ds
     push es
     cmp byte [cs:wl_phase], 1
+    jb wl_gnd                   ; phase 0: thm_desk's call, a tile loaded
     jne .piece
     call wl_split               ; a clip fragment: virtual, so split it
-    jmp short .fo
+    jmp short wl_pall
 .piece:
     call wl_piece               ; a display's piece: local, lay it
-.fo:
+; wl_pall - every register back, CF = 0, and the far return: wl_ent's and
+; wl_gnd's one tail (kern_mega size pass 3)
+wl_pall:
     pop es
     pop ds
     pop bp
@@ -210,29 +247,16 @@ wl_ent:
     clc
     retf
 
-; wl_gnd - thm_desk's call: the GFXCLIP frame's work (SPEC.md 136.5)
+; wl_gnd - thm_desk's call: the GFXCLIP frame's work (SPEC.md 136.5), a tile
+; loaded and every register saved by wl_ent
 wl_gnd:
-    cmp word [cs:wl_ch], 0
-    jne .have
-    stc                         ; nothing loaded: the theme's ground
-    retf
-.have:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push ds
-    push es
-    mov si, ax
+    xchg si, ax
     mov al, [thm_deskc]         ; SPEC.md 11.103.9: [gfx_color] is left the
     cmp al, THM_DITHER          ; theme's ground colour whichever arm ran
     je .pen
     mov [gfx_color], al
 .pen:
-    mov ax, si
+    xchg ax, si
 %ifdef DOCK_OPT
     WLK gfx_clip_query          ; CLIPQ: ZF = 0 a region (or the open hidden
 %else                           ; dock's hole, which it arms) - the hop keeps
@@ -244,32 +268,21 @@ wl_gnd:
     WLK cur_unlazy
 .split:
     call wl_split
-    jmp short .out
+    jmp short wl_pall
 .clip:
     CSDO mov byte [CSEG wl_phase], 1
     mov word [gfx_cl_fn], wl_near
     WLK gfx_clip_run            ; ...which re-enters wl_ent per fragment
     CSDO mov byte [CSEG wl_phase], 0
-.out:
-    pop es
-    pop ds
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    clc
-    retf
+    jmp short wl_pall
 
 ; wl_split - AX..DX VIRTUAL (or already local under a whole-shape hook,
 ; [gfx_dnest], which gfx_disp_run answers itself): one display draws it
-; straight, two are gfx_disp_run's walk. Clobbers everything but DS
+; straight, two are gfx_disp_run's walk. Clobbers everything, DS and ES too
+; (wl_piece's tail); both callers have saved them all
 wl_split:
     cmp byte [vid_ndisp], 1
-    ja .multi
-    jmp wl_piece                ; one display: virtual IS local (origin 0)
+    jbe wl_piece                ; one display: virtual IS local (origin 0)
 .multi:
     mov bp, [cs:wl_phase]       ; (a byte; the high half is put back whole)
     CSDO mov byte [CSEG wl_phase], 2
@@ -282,35 +295,27 @@ wl_split:
 ; wl_piece - lay one piece of the desktop's ground (SPEC.md 136.6)
 ; in:  AX = x1, BX = y1, CX = x2, DX = y2, DISPLAY-LOCAL and inclusive,
 ;      clipped to the region and the display; the gfx lock held; DS = KERNEL
-; out: nothing; every register and DS/ES preserved
+; out: nothing. Clobbers every register, DS and ES: its two ways in (wl_ent's
+;      .piece, wl_split's one-display tail - reached from wl_ent and wl_gnd)
+;      have each saved all of them already (kern_mega size pass 3)
 ;
 ; The tile's pixel at VIRTUAL (x, y) is tile[y mod H][x mod W], so the piece
 ; is phased with [vid_ox]/[vid_oy] added back and laying it in fragments is
 ; pixel-identical to laying it whole - the property thm_desk's dither has.
 ; =============================================================================
 wl_piece:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push ds
-    push es
+%ifdef VID_EXT                  ; (NOVIDEXT=1 has no packed display and no vx_ep)
     cmp byte [vid_planes], 4    ; (a tile is loaded: wl_gnd asked)
-    jbe .bits
-    call wl_vesa                ; 8 or 16: a packed display (SPEC.md 120)
-    jmp .out
-.bits:
+    ja wl_vesa                  ; 8 or 16: a packed display (SPEC.md 120)
+%endif
     push ax                     ; x1, for the column phase
     WLK gfx_rect_setup          ; CF = 1: empty. The rows, the first byte,
     pop ax                      ; the span and the two edge masks
     jnc .go
-    jmp .out
+    ret
 .go:
-    PUSH_CSDATA                 ; ES = this image while the piece's geometry
-    pop es                      ; is copied out of the kernel's scratch
+    WL_ES                       ; ES = this image while the piece's geometry
+                                ; is copied out of the kernel's scratch
     mov cl, 3
     mov si, [vid_ox]            ; the display's origin on the VIRTUAL desktop:
     mov bp, si                  ; the tile's phase is the absolute pixel's
@@ -322,22 +327,26 @@ wl_piece:
     mov [es:wl_k0], si          ; ...and its byte in a (turned) tile row
     mov bx, [gfx_ry1]
     add bx, [vid_oy]            ; BX = the first row, absolute
-    mov ax, [gfx_rrows]
-    mov [es:wl_rows], ax
-    mov ax, [gfx_rspan]
-    mov [es:wl_span], ax
-    mov ax, [gfx_roff]
-    mov [es:wl_roff], ax
-    mov al, [gfx_lmsk]          ; (the combined mask for a one-byte piece)
-    mov [es:wl_lm], al
+    cld
+    mov si, gfx_rrows           ; the rows, the span, the offset...
+    mov di, wl_rows
+    movsw
+    movsw
+    movsw
+    mov al, [gfx_lmsk]          ; ...the two masks (the combined one for a
+    stosb                       ; one-byte piece)...
     mov al, [gfx_rmsk]
-    mov [es:wl_rm], al
-    mov ax, [vid_rowadd]        ; gfx_nextrow's step (SPEC.md 39.3): 80 and
-    mov [es:wl_radd], ax        ; no wrap on a planar display, the banks on
-    mov ax, [vid_wrapbit]       ; CGA and Hercules
-    mov [es:wl_wbit], ax
-    mov ax, [vid_wrapfix]
-    mov [es:wl_wfix], ax
+    stosb
+    mov si, vid_rowadd          ; ...and gfx_nextrow's step (SPEC.md 39.3):
+    movsw                       ; 80 and no wrap on a planar display, the
+    movsw                       ; banks on CGA and Hercules
+    movsw
+%if gfx_rspan - gfx_rrows != 2 || gfx_roff - gfx_rspan != 2 || vid_wrapbit - vid_rowadd != 2 || vid_wrapfix - vid_wrapbit != 2
+  %error "wl_piece copies gfx_rrows..gfx_roff and vid_rowadd..vid_wrapfix as runs"
+%endif
+%if wl_span - wl_rows != 2 || wl_roff - wl_span != 2 || wl_lm - wl_roff != 2 || wl_rm - wl_lm != 1 || wl_radd - wl_rm != 1 || wl_wbit - wl_radd != 2 || wl_wfix - wl_wbit != 2
+  %error "wl_piece stores wl_rows..wl_wfix as one run"
+%endif
     mov cl, [vid_planes]        ; CL = 1 or 4
     mov dx, [vid_rseg]          ; the 1bpp framebuffer (SPEC.md 39.3)...
     cmp cl, 1
@@ -350,7 +359,6 @@ wl_piece:
 .seg:
     push es
     pop ds                      ; DS = this image from here (ES still is too)
-    cld
     push bx
     push cx
     push dx
@@ -377,7 +385,7 @@ wl_piece:
     mov dx, VGA_GC
     mov ax, 0x0004              ; ...and plane 0 read, the reset state
     out dx, ax
-    jmp .out
+    ret
 .mono:
     mov ax, bp
     mov di, wl_mrot
@@ -387,18 +395,7 @@ wl_piece:
     mov ax, [wl_mh]
     call wl_row0
     mov word [wl_tb], wl_mo
-    call wl_pass
-.out:
-    pop es
-    pop ds
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp wl_pass                 ; (its ret is the piece's)
 
 ; wl_row0 - AX = the tile's rows, BX = the piece's first row (absolute):
 ; wl_th = AX, wl_r0 = BX mod AX. DS = the image. Clobbers AX, DX
@@ -686,14 +683,12 @@ wl_jit:
     stosw
     jmp short .ret
 .far:
+    xchg si, ax                 ; (SI is free: wl_jedge's)
     mov ax, 0x0374              ; jz +3 (past the jmp: the band is done)
     stosw
-    mov al, 0xE9                ; jmp near row
-    stosb
-    mov ax, [wl_jrow]
-    dec ax
-    dec ax
-    sub ax, di
+    mov al, 0xE9                ; jmp near row: the rel8's distance less the
+    stosb                       ; three bytes it now starts past
+    lea ax, [si-3]
     stosw
 .ret:
     mov al, 0xC3                ; ret
@@ -811,9 +806,7 @@ wl_jint:
     mov si, wl_t_ld
     mov bx, 4
 .ld:
-    mov ax, [cs:si]             ; (SPEC.md 2.8.6: CS-relative, not lods)
-    inc si
-    inc si
+    lodsw                       ; ovlchk: lods DS = the image (wl_piece's)
     stosw                       ; 8B, modrm
     call wl_jdisp               ; disp16
     add dl, 2
@@ -868,6 +861,7 @@ wl_jint:
 wl_t_ld:    db 0x8B, 0x87, 0x8B, 0x97, 0x8B, 0x8F, 0x8B, 0xB7
                                 ; mov ax / dx / cx / si, [bx+disp16]
 wl_t_xchg:  db 0x92, 0x91, 0x96 ; xchg ax, dx / cx / si
+%ifdef VID_EXT                  ; (NOVIDEXT=1: no packed display, no wl_vesa)
 ; -----------------------------------------------------------------------------
 ; wl_vesa - a piece on a packed display (SPEC.md 136.6, 120.3)
 ; in:  AX..DX the piece; DS = KERNEL_SEG. clobbers: everything but DS
@@ -900,18 +894,25 @@ wl_vesa:
     pop dx
     inc cx
     shr cx, 1                   ; CX = bytes a row
-    PUSH_CSDATA
-    pop es                      ; ES = the image: the row and the source
+    WL_ES                       ; ES = the image: the row and the source
 .row:
     push cx
     push dx
     push si
+%ifdef WL_DEPTH
+    cmp byte [vid_planes], 16   ; a 16bpp display and a file with a palette:
+    jne .b4                     ; its own colours (SPEC.md 120.25). 8bpp and
+    cmp byte [cs:wl_hp], 0      ; a file with none keep the EGA sixteen
+    jne .dp
+.b4:
+%endif
     call wl_vrow
     push bp
     mov bp, cx                  ; the stride (one row: never stepped)
     call far [vx_ep]            ; VX_BLIT4: BX = y, the block, ES:[sv]
     db VX_BLIT4 | VX_CONT
     pop bp
+.rn:
     pop si
     pop dx
     pop cx
@@ -924,6 +925,66 @@ wl_vesa:
     dec dx
     jnz .row
     ret
+%ifdef WL_DEPTH
+.dp:
+    call wl_vdrow
+    jmp .rn
+
+; wl_vdrow - one row in the file's palette (SPEC.md 120.25): BX = y, BP = the
+; tile row, SI = the first pixel's column, [gfx_blit_x]/[gfx_blit_w] the piece.
+; wl_vrow's 64 packed pixels, each nibble looked up in wl_pal to 64 RGB565
+; words at ES:wl_scr+64, that period replicated to the width by one overlapping
+; forward `rep movsw` (the tile is replicated to 64 pixels whatever `cw` is),
+; and one VX_BLITD. Clobbers AX, CX, DX, SI, DI
+wl_vdrow:
+    push bx
+    mov cx, 32
+    call wl_vrow
+    mov si, wl_scr + 32
+    mov di, wl_scr + 64
+                                ; CX = 32 still (wl_vrow keeps it): the whole
+                                ; period, which it built whole anyway
+    xor bh, bh
+.ex:
+    es lodsb                    ; two pixels, the high nibble leftmost
+    aam 16                      ; AH = the left, AL = the right
+    mov bl, ah
+    add bl, bl
+    mov dx, [cs:wl_pal + bx]
+    mov bl, al
+    add bl, bl
+    mov ax, [cs:wl_pal + bx]
+    xchg ax, dx
+    stosw
+    xchg ax, dx
+    stosw
+    loop .ex
+    mov cx, [gfx_blit_w]
+    push cx
+    cmp cx, 64
+    jbe .go
+    sub cx, 64                  ; the rest is the period again
+    mov si, wl_scr + 64
+    push ds
+    push es
+    pop ds
+    rep movsw                   ; (DF = 0: the stosw above ran on it)
+    pop ds
+.go:
+    pop cx                      ; the width
+    pop bx
+    mov ax, [gfx_blit_x]
+    mov dx, 1
+    mov si, wl_scr + 64
+    push bp
+    mov bp, cx
+    add bp, bp                  ; the stride (one row: never stepped)
+    call far [vx_ep]            ; VX_BLITD: ES:SI, BP, AX/BX, CX/DX
+    db VX_BLITD | VX_CONT
+    pop bp
+    ret
+
+%endif
 
 ; wl_vrow - tile row BP as CX packed bytes from pixel SI at ES:wl_scr+32,
 ; through 32 bytes of the whole row at ES:wl_scr. Clobbers AX, DX, SI, DI
@@ -947,29 +1008,23 @@ wl_vrow:
     mov ah, [cs:bx+3*WL_PS]
     xchg bx, ax                 ; BL = plane 2, BH = plane 3
     mov cx, 4
-.px:
-    xor ax, ax                  ; two pixels, leftmost first, each four bits
-    shl bh, 1                   ; with plane 3 the highest
-    rcl al, 1
-    shl bl, 1
-    rcl al, 1
+.px:                            ; two pixels, leftmost first, each four bits
+    shl bh, 1                   ; with plane 3 the highest: eight bits
+    rcl al, 1                   ; through AL, which shift its old ones out,
+    shl bl, 1                   ; so the first pixel is the high nibble
+    rcl al, 1                   ; (SPEC.md 5.4)
     shl dh, 1
     rcl al, 1
     shl dl, 1
     rcl al, 1
     shl bh, 1
-    rcl ah, 1
+    rcl al, 1
     shl bl, 1
-    rcl ah, 1
+    rcl al, 1
     shl dh, 1
-    rcl ah, 1
+    rcl al, 1
     shl dl, 1
-    rcl ah, 1
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    or al, ah                   ; the high nibble leftmost (SPEC.md 5.4)
+    rcl al, 1
     stosb
     loop .px
     pop bx
@@ -1003,6 +1058,7 @@ wl_vrow:
     pop cx
     pop bx
     ret
+%endif ; VID_EXT
 
 ; =============================================================================
 ; WLE_CMD - the verbs (SPEC.md 136.5): AL = WLV_*
@@ -1020,9 +1076,9 @@ wl_cmd:
     push di
     push bp
     push es
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
+    cbw                         ; (AL <= WLV_MEM; no verb reads AX in)
+    add ax, ax
+    xchg bx, ax
     call [cs:bx+wl_vt]
     pop es
     pop bp
@@ -1114,25 +1170,24 @@ wl_here:
 ; WL_FMAX is WLR_BAD before a byte is copied; then wl_check and CHOOSE's tail
 wl_mem:
     push si
-    mov al, WLR_BAD
+    xor dx, dx
+    mov ax, cx                  ; DX:AX = the bytes, wl_check's input
     cmp cx, WL_FMAX
-    ja .bad
+    jbe .cp
+    inc dx                      ; past WL_FMAX: DX != 0, wl_check's own
+    jmp short .chk              ; WLR_BAD, before a byte is copied
+.cp:
     push ds
     push es
-    PUSH_CSDATA
-    pop es                      ; ES = this image's data...
+    WL_ES                       ; ES = this image's data...
     pop ds                      ; ...DS = the caller's buffer
     mov di, wl_scr
-    mov ax, cx                  ; DX:AX = the bytes, wl_check's input
     cld
     rep movsb
     pop ds
-    xor dx, dx
+.chk:
     call wl_check
     jmp short wl_choose.got
-.bad:
-    stc
-    jmp short wl_choose.x
 
 ; wl_dstage - SI = cp_sbuf holding the active file's path from the boot root
 ; (CP_SBUF is 28: the path and its NUL, exactly). Clobbers AX, BX
@@ -1157,31 +1212,34 @@ wl_dpath:   db 'SYSTEM\APPDATA\DESKWALL.WAL', 0
 ; in:  SI = the path (kernel segment, writable: wl_walk cuts it in place and
 ;      mends it), AL = 1 rooted at the boot volume / 0 the path says / 2 a
 ;      bare name in the current folder (WLV_HERE)
-; out: CF = 0 a good file, [wl_len] its bytes; CF = 1, AL = WLR_FILE/WLR_BAD
+; out: CF = 0 a good file; CF = 1, AL = WLR_FILE/WLR_BAD
 ; clobbers: AX, BX, CX, DX, SI, DI, ES
 ; -----------------------------------------------------------------------------
 wl_read:
     WLC drv_vol_bank            ; the user's volume, put back on every exit
     call wl_walk                ; SI = the file's name, standing in its folder
     jc .nf
-    PUSH_CSDATA
-    pop es
+    WL_ES
     mov bx, wl_scr
     mov cx, WL_FMAX             ; a bigger file is FERR_BIG before any data
     xor dx, dx                  ; is read (SPEC.md 18.4); a packed one comes
     call COLD_SEG:dwf_dskw_read ; through expanded (20.13.5)
-    jc .rf
-    WLC drv_vol_back            ; (keeps every register and the flags)
-    jmp wl_check
-.rf:
+    jnc .ok
     cmp ax, FERR_BIG            ; LONGER THAN ANY .WAL is not one: WLR_BAD,
     jne .nf                     ; the answer wl_check gives a wrong length
-    WLC drv_vol_back            ; (SPEC.md 136.12.3: Browse offers anything
-    jmp wl_check.bad            ; that is not a picture as a .WAL)
+    mov dl, 1                   ; (SPEC.md 136.12.3: Browse offers anything
+.ok:                            ; that is not a picture as a .WAL) - DX != 0
+    call wl_check               ; is wl_check's own first refusal
+    jmp short wl_back
 .nf:
-    WLC drv_vol_back
     mov al, WLR_FILE
+; wl_bback - AL = a WLR_*: the user's volume back, CF = 1. wl_back - the
+; volume back, every register and the flags kept (drv_vol_back's own rule):
+; wl_read's and wl_save's one tail (size pass vsp1)
+wl_bback:
     stc
+wl_back:
+    WLC drv_vol_back
     ret
 
 ; wl_save - wl_scr as the file at SI, from the boot root: ALWAYS WL_FMAX
@@ -1198,25 +1256,19 @@ wl_save:
     mov al, 1
     call wl_walk
     jc .no
-    PUSH_CSDATA
-    pop es
+    WL_ES
     mov bx, wl_scr
     mov cx, WL_FMAX
     xor ax, ax                  ; DX:AX = offset 0
     xor dx, dx
     call COLD_SEG:dwf_dskw_write_at ; IN PLACE: no cluster allocated
-    jnc .ok
+    jnc wl_back
     xor dx, dx
     call COLD_SEG:dwf_dskw_write    ; ...or created, UNPACKED: the reader
-    jc .no                          ; takes either
-.ok:
-    WLC drv_vol_back
-    ret
+    jnc wl_back                     ; takes either
 .no:
-    WLC drv_vol_back
     mov al, WLR_SAVE
-    stc
-    ret
+    jmp short wl_bback
 
 ; -----------------------------------------------------------------------------
 ; wl_walk - stand in the folder a path names; SI = its last component
@@ -1279,9 +1331,9 @@ wl_walk:
     cmp byte [si+2], '\'
     jne .bad
     add si, 3
-    CSDO mov [CSEG wl_vol], al
+    call .sv                    ; wl_vol = this drive
     xor bx, bx                  ; its root
-    CLU_HI0
+    CLU_HI0R bx
     call COLD_SEG:dskf_dsk_goto
     jc .r
 .comp:
@@ -1315,7 +1367,8 @@ wl_walk:
     WLC drv_mounted
     jc .hr
     mov al, [dsk_bootvol]
-    CSDO mov [CSEG wl_vol], al
+.sv:
+    CSDO mov [CSEG wl_vol], al  ; (one store for both: a far call on kern_mega)
 .hr:
     ret
 
@@ -1327,10 +1380,10 @@ wl_walk:
 wl_cd:
     push di
     mov di, cp_sbuf + 15
+    cld
 .c:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
-    inc si
     inc di
     or al, al
     jnz .c
@@ -1343,7 +1396,9 @@ wl_cd0:
     jz .no                      ; a FILE of that name is not the folder
 %ifdef OS88_FAT32
     mov ax, bx                  ; BX:[dsk_ch], the stat's cluster (19.12.3)
-    CLU_TAX
+    or ax, [dsk_ch]             ; CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif
@@ -1366,32 +1421,42 @@ wl_s_wp:    db 'WALLPAPR', 0
 ; wl_check - is wl_scr a SPEC.md 136.2 file? Every field, and its length.
 ; in:  DX:AX = the bytes read (WL_FMAX at most: every caller bounds it). out:
 ;      CF = 0 good, wl_scr zero-padded to WL_FMAX past the tile; CF = 1,
-;      AL = WLR_BAD. clobbers: AX, BX, CX, DX, DI, ES
+;      AL = WLR_BAD. clobbers: AX, BX, CX, DX, SI, DI, ES (SI: every caller
+;      sets or restores it after - wl_choose's tail, wl_boot's pop)
 ; -----------------------------------------------------------------------------
 wl_check:
     or dx, dx
     jnz .bad
     cmp ax, WL_HDR
     jb .bad
-    CSDO mov [CSEG wl_len], ax
-    cmp word [cs:wl_scr], 'WA'
-    jne .bad
-    cmp word [cs:wl_scr+2], 'LP'
-    jne .bad
-    cmp word [cs:wl_scr+4], 1   ; version 1 and flags 0, one word
-    jne .bad
-    cmp word [cs:wl_scr+18], 0  ; reserved
-    jne .bad
-    mov bx, [cs:wl_scr+6]       ; BL = cw, BH = ch
+    push ds
+    WL_ES                       ; ES = this image for the rest of the check
+    push es                     ; (the zero fill at the end), and DS too: the
+    pop ds                      ; reads unprefixed (size pass vsp1)
+    mov dx, ax                  ; DX = the bytes read, held to the compare
+                                ; below (nothing between touches DX)
+    mov si, wl_scr              ; SI = the file, every field off it
+    cmp word [si], 'WA'
+    jne .badp
+    cmp word [si+2], 'LP'
+    jne .badp
+    mov ax, [si+4]              ; version 1; flags 0, or 1 = a palette follows
+    cmp al, 1                   ; the mono tile (SPEC.md 120.25)
+    jne .badp
+    cmp ah, 1
+    ja .badp
+    cmp word [si+18], 0         ; reserved
+    jne .badp
+    mov bx, [si+6]              ; BL = cw, BH = ch
     call .dim
-    jc .bad
+    jc .badp
     mov al, bl
     mul bh
     shr ax, 1
     xchg cx, ax                 ; CX = the colour tile's bytes
-    mov bx, [cs:wl_scr+8]       ; BL = mw, BH = mh
+    mov bx, [si+8]              ; BL = mw, BH = mh
     call .dim
-    jc .bad
+    jc .badp
     mov al, bl
     mul bh
     shr ax, 1
@@ -1399,89 +1464,96 @@ wl_check:
     shr ax, 1                   ; ...and the mono tile's
     add ax, cx
     add ax, WL_HDR
-    cmp ax, [cs:wl_len]
-    ja .bad                     ; SHORTER than the header's sum. Longer is
+    cmp byte [si+5], 0
+    je .np
+    add ax, WL_PAL              ; ...and the palette's 16 words (SPEC.md 120.25)
+.np:
+    cmp ax, dx
+    ja .badp                    ; SHORTER than the header's sum. Longer is
     xchg di, ax                 ; padding (SPEC.md 136.2): DESKWALL.WAL is
     mov bx, 7                   ; always WL_FMAX bytes (wl_save)
 .n:
-    mov al, [cs:wl_scr+10+bx]   ; the name: printable ASCII
+    mov al, [si+10+bx]          ; the name: printable ASCII
     cmp al, 0x20
-    jb .bad
+    jb .badp
     cmp al, 0x7E
-    ja .bad
+    ja .badp
     dec bx
     jns .n
-    lea cx, [wl_scr + WL_FMAX]  ; ZEROED from the tile's end to WL_FMAX, so
-    add di, wl_scr              ; the fixed-size active copy wl_save writes
+    mov cx, wl_scr + WL_FMAX    ; ZEROED from the tile's end to WL_FMAX, so
+    add di, si                  ; the fixed-size active copy wl_save writes
     sub cx, di                  ; is the same bytes whatever was read before
-    PUSH_CSDATA
-    pop es
     xor al, al
     cld
     rep stosb                   ; (CX = 0 for a full-size tile)
     clc
+    pop ds
     ret
+.badp:
+    pop ds
 .bad:
     mov al, WLR_BAD
     stc
     ret
-; BL = a width (8, 16, 32 or 64), BH = a height (1..64): CF = 1 otherwise
+; BL = a width (8, 16, 32 or 64), BH = a height (1..64): CF = 1 otherwise.
+; Clobbers AL
 .dim:
-    cmp bh, 1
-    jb .no
-    cmp bh, 64
+    mov al, bh
+    dec ax
+    cmp al, 63                  ; 1..64 as one unsigned window (0 wraps)
     ja .no
-    cmp bl, 8
-    je .ok
-    cmp bl, 16
-    je .ok
-    cmp bl, 32
-    je .ok
-    cmp bl, 64
-    je .ok
+    test bl, 0x87               ; a width: no bit outside 08h..40h...
+    jnz .no
+    mov al, bl
+    dec ax
+    test al, bl                 ; ...and at most one of them...
+    jnz .no
+    cmp bl, 8                   ; ...and not none: CF = 1 for 0 alone
+    ret
 .no:
     stc
-    ret
-.ok:
-    clc
     ret
 
 ; -----------------------------------------------------------------------------
 ; wl_take - show the checked file in wl_scr: its name, the colour tile as four
 ; planes, the mono tile, both replicated to 64 pixels; wl_ch last
-; clobbers: AX, BX, CX, DX, SI, DI, BP, ES
+; clobbers: AX, BX, CX, DX, SI, DI, BP, ES. DS is kept: it is the IMAGE's in
+; here (DS = ES, every read and write unprefixed - size pass vsp1), the kernel's
+; again at the ret
 ; -----------------------------------------------------------------------------
 wl_take:
-    PUSH_CSDATA
-    pop es
+    push ds
+    WL_ES
+    push es
+    pop ds                      ; DS = ES = this image
     xor ax, ax
-    mov [es:wl_ch], ax          ; nothing draws from a half-built tile (the
+    mov [wl_ch], ax             ; nothing draws from a half-built tile (the
                                 ; lock is held; this is the statement of it)
-    mov [es:wl_rot], ax         ; wl_rot and wl_mrot: stored unturned
+    mov [wl_rot], ax            ; wl_rot and wl_mrot: stored unturned
+%if wl_mrot - wl_rot != 1
+  %error "wl_take zeroes wl_rot and wl_mrot as one word"
+%endif
     mov si, wl_scr + 10
     mov di, wl_name
     mov cx, 8
-.nm:
-    mov al, [cs:si]
-    stosb
-    inc si
-    loop .nm
+    cld
+    rep movsb
     ; --- the colour tile -> wl_pl -------------------------------------------
-    mov al, [cs:wl_scr+6]
-    dec ax
-    mov [es:wl_cm], al          ; cw - 1: the column mask
-    mov al, [cs:wl_scr+7]
-    xor ah, ah
-    mov [es:wl_cr], ax
-    mov si, wl_scr + WL_HDR     ; CS:SI = a colour row
+    mov ax, [wl_scr+6]          ; AL = cw, AH = ch
+    dec ax                      ; (cw >= 8: AH stands)
+    mov [wl_cm], al             ; cw - 1: the column mask
+    mov al, ah
+    cbw                         ; (ch <= 64)
+    mov [wl_cr], ax
+    mov si, wl_scr + WL_HDR     ; SI = a colour row
     mov di, wl_pl
 .crow:
     xor bp, bp                  ; BP = the pixel, 0..63
 .cpx:
     mov bx, bp
-    and bl, [cs:wl_cm]          ; its column in the tile
+    and bl, [wl_cm]             ; its column in the tile
     shr bx, 1                   ; its byte; CF = the low nibble
-    mov al, [cs:si+bx]
+    mov al, [si+bx]
     jc .lo
     shr al, 1
     shr al, 1
@@ -1504,37 +1576,37 @@ wl_take:
     shr bx, 1
     shr bx, 1
     shr bx, 1                   ; BX = the byte those eight pixels made
-    mov [es:di+bx], dl
-    mov [es:di+bx+WL_PS], dh
-    mov [es:di+bx+2*WL_PS], cl
-    mov [es:di+bx+3*WL_PS], ch
+    mov [di+bx], dl
+    mov [di+bx+WL_PS], dh
+    mov [di+bx+2*WL_PS], cl
+    mov [di+bx+3*WL_PS], ch
     cmp bp, 64
     jb .cpx
     mov bx, di                  ; each plane's row: byte 0 again at byte 8
 .pad:
-    mov al, [es:bx]
-    mov [es:bx+8], al
+    mov al, [bx]
+    mov [bx+8], al
     add bx, WL_PS
     cmp bx, wl_pl + 4 * WL_PS
     jb .pad
     add di, WL_RS
-    mov al, [cs:wl_cm]
-    xor ah, ah
+    mov al, [wl_cm]
+    cbw                         ; (cw - 1 <= 63)
     inc ax
     shr ax, 1
     add si, ax                  ; the next colour row: cw / 2 bytes on
-    dec word [es:wl_cr]
+    dec word [wl_cr]
     jnz .crow
     ; --- the mono tile -> wl_mo (SI is its first byte now) -------------------
-    mov dl, [cs:wl_scr+8]
+    mov dl, [wl_scr+8]
     shr dl, 1
     shr dl, 1
     shr dl, 1                   ; DL = its bytes a row: 1, 2, 4 or 8
     mov dh, dl
     dec dh                      ; DH = their mask
-    mov al, [cs:wl_scr+9]
-    xor ah, ah
-    mov [es:wl_mh], ax
+    mov al, [wl_scr+9]
+    cbw                         ; (mh <= 64)
+    mov [wl_mh], ax
     xchg cx, ax                 ; CX = its rows
     mov di, wl_mo
 .mrow:
@@ -1542,28 +1614,46 @@ wl_take:
 .mb:
     push bx
     and bl, dh
-    mov al, [cs:si+bx]
+    mov al, [si+bx]
     pop bx
-    mov [es:di+bx], al
+    mov [di+bx], al
     inc bx
     cmp bx, 8
     jb .mb
-    mov al, [es:di]             ; byte 0 again at byte 8
-    mov [es:di+8], al
+    mov al, [di]                ; byte 0 again at byte 8
+    mov [di+8], al
     add di, WL_RS
     mov al, dl
-    xor ah, ah
+    cbw                         ; (DL <= 8)
     add si, ax
     loop .mrow
-    mov al, [cs:wl_scr+7]
-    xor ah, ah
-    mov [es:wl_ch], ax          ; ...and every ground rect from here is ours
+%ifdef WL_DEPTH
+    mov di, wl_pal              ; the palette: SI is just past the mono tile
+    mov cl, WL_PAL / 2          ; (flags 0: the zeros wl_check laid, unread;
+    rep movsw                   ; CH = 0 out of the loop above)
+    mov al, [wl_scr+5]
+    mov [wl_hp], al             ; flags bit 0: this wallpaper has its own colours
+%endif
+    mov al, [wl_scr+7]
+    cbw
+    mov [wl_ch], ax             ; ...and every ground rect from here is ours
     mov al, 1
+    pop ds
     clc
     ret
 
 ; KGO_PAIR's hop for this image (kernel.asm): wl_kgo / wl_cgo
 KGO_PAIR wl
+%ifdef KERN_MEGA
+wl_ces:                         ; WL_ES's door: ES = the image's data segment.
+    push cs                     ; mega_csdata turns the CS word under its own
+    call KERNEL_SEG:mega_csdata ; return into the data half and keeps every
+    pop es                      ; register and the flags
+    ret
+%endif
 
 section .text
 %endif ; OS88_WALL
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG WLM_CSEGK        ; override)
+%endif

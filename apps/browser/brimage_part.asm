@@ -1515,6 +1515,11 @@ bri_adrop:
 bri_spillable:
     cmp byte [si+IT_ST], IS_READY
     jne .no
+    push bx
+    mov bx, si
+    call bri_isdep                  ; a depth copy stays in the store (120.24)
+    pop bx
+    jc .no
     push ax
     push cx
     push di
@@ -2135,6 +2140,17 @@ bri_spnew:
 bri_csize:
     push cx
     push dx
+    call bri_isdep
+    jnc .pl
+    mov al, [bx+IT_COLS]            ; a depth copy: 4 x cells + its 80
+    mul byte [bx+IT_ROWS]
+    shl ax, 1
+    shl ax, 1
+    add ax, 80
+    pop dx
+    pop cx
+    ret
+.pl:
     mov al, [bx+IT_COLS]
     xor ah, ah
     cmp byte [br_bpp], 1
@@ -2956,6 +2972,8 @@ bri_kput:
     mov bl, [br_ik]
     xor bh, bh
     call bri_ent
+    call bri_isdep                  ; a depth copy is not kept (120.24)
+    jc .ret
     mov si, bx                      ; SI = the entry
     call bri_csize
     mov cl, 4
@@ -3273,6 +3291,7 @@ bri_sweep:
 ; IE_PREP - the box's size from the header, the record and the page laid out
 ; again if it changed, and the scratch for the decode
 bri_uprep:
+    mov byte [bri_dep], 0           ; made at depth only once bri_dtry says so
     cmp byte [cs:bri_kind], BRK_GIF
     je .gif
     jmp bri_pxprep                  ; a decoder's (71.30)
@@ -3308,6 +3327,8 @@ bri_uprep:
 .still0:
     mov byte [bri_apend], 0         ; refused: decoded as a still one
 .still:
+    mov ax, BRI_LZWPAR
+    call bri_dtry                   ; the copy at depth, when it fits (120.24)
     mov ax, [bri_rbytes]            ; the copy's paragraphs first: bri_rxpar
     call bri_paras                  ; leaves CL at 0 (1.8's 32-bit stage), and
     mov bx, ax                      ; a shift by it took bytes for paragraphs
@@ -3638,6 +3659,10 @@ bri_dec:
     call bri_atstart
     call bri_plans
     jc .stale
+    cmp byte [bri_dep], 0
+    je .nopal
+    call bri_dpal                   ; the copy's palette, RGB565 (120.24)
+.nopal:
     call bri_colmap
     call bri_ground
     call bri_bgrows
@@ -3696,6 +3721,7 @@ bri_dec:
     mov [bx+IT_COLS], al
     mov al, [bri_br]
     mov [bx+IT_ROWS], al
+    call bri_dmark
     mov byte [bx+IT_ST], IS_READY
     mov byte [bri_pon], 0
     popf
@@ -3817,6 +3843,12 @@ bri_ground:
     mov cx, [bri_rbytes]
     mov al, 0xFF
     cld
+    cmp byte [bri_dep], 0
+    je .fill
+    mov di, 1280                    ; a depth copy: past its palette, index 254
+    sub cx, di
+    mov al, 254
+.fill:
     rep stosb
     mov al, [bri_bord]
     xor ah, ah
@@ -3867,7 +3899,14 @@ bri_blacks:
     cmp cx, dx
     jae .out
     xor al, al
+    cmp byte [bri_dep], 0
+    je .p
+    mov al, 255                     ; depth: index 255 is black
+    call bri_dput
+    jmp short .nx
+.p:
     call bri_px
+.nx:
     inc cx
     jmp .l
 .out:
@@ -4213,6 +4252,8 @@ bri_convrow:
     cmp byte [cs:bri_atmode], BA_STAGE
     je bri_atcollect
 bri_convordered:
+    cmp byte [bri_dep], 0
+    jne bri_convdepth               ; the indices as they are (120.24)
     push ax
     push bx
     push cx
@@ -4299,6 +4340,266 @@ bri_convordered:
     pop bx
     pop ax
     ret
+
+; --- THE DEPTH ARM (SPEC.md 120.24) -----------------------------------------
+
+; bri_isdep - BX = an entry: CF=1 when its copy is a depth copy. All kept
+bri_isdep:
+    test byte [bx+IT_FLG], IF_DEPTH ; (TEST clears CF)
+    jz .o
+    stc
+.o:
+    ret
+
+; bri_dmark - BX = the entry made READY: its depth flag from [bri_dep]. All
+; kept
+bri_dmark:
+    and byte [bx+IT_FLG], ~IF_DEPTH & 0FFh
+    cmp byte [bri_dep], 0
+    je .o
+    or byte [bx+IT_FLG], IF_DEPTH
+.o:
+    ret
+
+; bri_dheld - AX = the paragraphs of the depth copies the table holds. All
+; else kept
+bri_dheld:
+    push bx
+    push cx
+    push dx
+    xor dx, dx
+    mov bx, br_itab
+    mov cx, BR_IMGTMAX
+.e:
+    cmp byte [bx+IT_ST], IS_READY
+    jne .n
+    call bri_isdep
+    jnc .n
+    call bri_csize
+    add dx, ax
+.n:
+    add bx, BR_ITSZ
+    loop .e
+    mov ax, dx
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; bri_dtry - AX = paragraphs the decode needs besides the staged file and the
+; copy: the copy at depth when the display is a 16bpp VESA one, the box holds
+; it, the page's depth copies stay under BRI_DEPCAP and the store grows for it
+; without spilling anything. [bri_dep], [bri_rbytes] and [bri_stride] are then
+; the depth copy's; otherwise nothing changes. All else kept
+bri_dtry:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov byte [bri_dep], 0
+    cmp word [br_wkind], (16 << 8) | VID_VESA
+    jne .out
+    cmp byte [bri_mono], 0
+    jne .out
+    mov bx, ax                      ; BX = the scratch
+    mov ax, [bri_bc]
+    mov cl, [bri_br]
+    xor ch, ch
+    mul cx                          ; AX = the box's cells (96 x 120 at most)
+    cmp ax, 1003                    ; 1280 + 64 x cells <= BR_IRMAX
+    ja .out
+    shl ax, 1
+    shl ax, 1
+    add ax, 80
+    mov dx, ax                      ; DX = the depth copy's paragraphs
+    call bri_dheld                  ; AX = the paragraphs depth copies hold
+    add ax, dx
+    jc .out
+    cmp ax, BRI_DEPCAP
+    ja .out
+    call bri_rxpar
+    add ax, dx
+    jc .out
+    add ax, bx
+    jc .out
+    add ax, [br_iready]
+    jc .out
+    call bri_grow                   ; no spill for a better picture
+    jc .out
+    mov cl, 4
+    mov ax, dx
+    shl ax, cl
+    mov [bri_rbytes], ax
+    mov ax, [bri_bc]
+    mov cl, 3
+    shl ax, cl
+    mov [bri_stride], ax            ; a byte a pixel
+    mov byte [bri_dep], 1
+.out:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; bri_rgb565 - AL/AH/DL = R/G/B -> AX = the RGB565 word. All else kept
+bri_rgb565:
+    push bx
+    push cx
+    mov bl, ah
+    mov bh, dl
+    and al, 0F8h
+    mov ah, al
+    mov al, bl
+    mov cl, 5
+    shr al, cl
+    or ah, al
+    mov al, bl
+    mov cl, 3
+    shl al, cl
+    and al, 0E0h
+    mov bl, bh
+    shr bl, cl
+    or al, bl
+    pop cx
+    pop bx
+    ret
+
+; bri_dpal - the staged GIF's palette as RGB565 words, the copy's first 512
+; bytes: the transparent entry white, black past the palette; 254 and 255 are
+; the copy's white and black. All kept
+bri_dpal:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push ds
+    mov es, [bri_news]
+    xor di, di
+    mov si, [bri_pal]
+    mov bp, [bri_npal]
+    mov cx, [bri_trans]
+    mov dx, [bri_stgs]
+    mov ds, dx
+    xor bx, bx
+    cld
+.e:
+    cmp bx, cx
+    je .white
+    cmp bx, bp
+    jae .black
+    mov al, [si]
+    mov ah, [si+1]
+    mov dl, [si+2]
+    call bri_rgb565
+    jmp short .put
+.white:
+    mov ax, 0FFFFh
+    jmp short .put
+.black:
+    xor ax, ax
+.put:
+    stosw
+    add si, 3
+    inc bx
+    cmp bx, 256
+    jb .e
+    mov word [es:508], 0FFFFh
+    mov word [es:510], 0
+    pop ds
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; bri_dput - AL = a byte, BX = a box row, CX = its x: into the depth copy. ES
+; = the copy. All kept
+bri_dput:
+    push ax
+    push dx
+    push di
+    mov di, ax                      ; (the byte, while MUL has AX)
+    mov ax, bx
+    mul word [bri_stride]
+    xchg ax, di
+    add di, cx
+    mov [es:di+1280], al
+    pop di
+    pop dx
+    pop ax
+    ret
+
+; bri_dpix - AL = an index, CX = tx, BX = ty: the depth copy's pixel there (a
+; source index past 253 is 253). All kept
+bri_dpix:
+    push ax
+    push bx
+    push cx
+    push dx
+    push es
+    cmp al, 254
+    jb .a
+    mov al, 253
+.a:
+    mov dl, [bri_bord]
+    xor dh, dh
+    add bx, dx
+    add cx, dx
+    mov es, [bri_news]
+    call bri_dput
+    pop es
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; bri_convdepth - bri_convrow's depth arm: box row (border + BX) is the
+; indices of bri_trow as they are. All kept
+bri_convdepth:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [bri_news]
+    mov al, [bri_bord]
+    xor ah, ah
+    mov di, ax                      ; DI = x, from the border
+    add ax, bx
+    mul word [bri_stride]
+    add di, ax
+    add di, 1280
+    mov cx, [bri_tw]
+    mov si, bri_trow
+    cld
+.l:
+    mov al, [cs:si]
+    inc si
+    cmp al, 254
+    jb .s
+    mov al, 253
+.s:
+    stosb
+    loop .l
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 
 ; bri_movedown - the new copy to the ready copies' end, where the staged file
 ; was: a forward copy, the destination below the source
@@ -4530,6 +4831,7 @@ bri_uprog:
     mov [bx+IT_COLS], al
     mov al, [bri_br]
     mov [bx+IT_ROWS], al
+    call bri_dmark
     mov byte [bx+IT_ST], IS_READY
     mov byte [bri_pon], 1
     popf

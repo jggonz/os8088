@@ -301,7 +301,11 @@ KSC_PGDN    equ 0x51
     DKV dk_t1, 2
     DKV dk_gsx, 2
     DKV dk_gsy, 2
-    DKV dk_gsv, 8
+%ifdef APP_SMALL
+    DKV dk_gsv, 8               ; a byte column, two rows, four planes
+%else
+    DKV dk_gsv, 32              ; a byte column, two rows: 8 at 4 planes, 16
+%endif                          ; at 8bpp, 32 at 16bpp (SPEC.md 110.14.4)
     DKV dk_hnew, 24             ; the hands' boxes now...
     DKV dk_hold, 24             ; ...and on the glass
     DKV dk_hang, 3              ; the hands' angles now...

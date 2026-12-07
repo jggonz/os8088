@@ -63,9 +63,18 @@ modc_e_shutdown:
 %endif
     mov bp, vid_setmode
     call sd_disp                ; clear the display and reset planar state
+%ifdef GFX_VGA                  ; (kern_small: unchanged, byte for byte)
+    cmp byte [vid_ndisp], 2     ; EXTENDED: the other monitor is still
+    jb .one                     ; scanning the desktop (SPEC.md 39.20.1) -
+    call vid_disp_other         ; dark it, its mode left alone (AL = its
+    mov bp, vid_blank_kind      ; kind, CTRL.DRV's own copy of the derivation)
+    call sd_disp
+.one:
+%endif
     mov ax, [vid_cw]
     shr ax, 1
-    CSDO_ON
+    mov dx, [vid_ch]            ; (read BEFORE the run: on kern_mega DS is the
+    CSDO_ON                     ; image's inside it)
     mov [CSEG sd_l_cx], ax
     mov bx, ax                  ; ...and kept, for the line's x below
     sub ax, SPL_SPINB*4
@@ -74,18 +83,16 @@ modc_e_shutdown:
     mov cl, 3
     shr ax, cl
     mov [CSEG sd_l_spx], ax
+    shr dx, 1
+    sub dx, 42
+    mov [CSEG sd_l_spn], dx
+    mov byte [CSEG sd_last], 0xFF   ; (sd_text below reads none of these)
     CSDO_OFF
-    mov ax, [vid_ch]
-    shr ax, 1
-    sub ax, 42
-    CSDO mov [CSEG sd_l_spn], ax
-    add ax, 58
-    mov dx, ax
+    add dx, 58
     lea cx, [bx-140]
     mov si, sd_safe
     mov ax, 0x000F             ; startup splash's white on black
     call sd_text
-    CSDO mov byte [CSEG sd_last], 0xFF
 .loop:
     mov ah, 1                  ; any other key is read and dropped, so the ROM's
     int 0x16                   ; buffer never fills and beeps at a held key
@@ -114,11 +121,13 @@ sd_confirm:
     mov ax, [vid_cw]
     sub ax, 320
     shr ax, 1
-    CSDO mov [CSEG sd_left], ax
     mov bx, [vid_ch]
     sub bx, 96
     shr bx, 1
-    CSDO mov [CSEG sd_top], bx
+    CSDO_ON                     ; (one run: kern_mega size pass 3)
+    mov [CSEG sd_left], ax
+    mov [CSEG sd_top], bx
+    CSDO_OFF
     mov cx, ax
     add cx, 319
     lea dx, [bx+95]

@@ -96,8 +96,10 @@ def main():
     # driver body, not a second body - so it is listed here with its reason
     # and held to exactly that: the selector must still have its one kernel
     # hook, and the image may issue nothing else.
-    REUSE = {"wallmod.inc": ("VX_BLIT4",)}  # WALL.DRV lays a VESA row with
-    #   gfx_blit4's own selector and block (SPEC.md 136.6): no VX_ABI_VER move
+    REUSE = {"wallmod.inc": ("VX_BLIT4", "VX_BLITD")}  # WALL.DRV lays a VESA
+    #   row with gfx_blit4's own selector and block (SPEC.md 136.6), and a
+    #   16bpp row in the file's palette with OSAPI_GFX_BLITD's (120.25): no
+    #   VX_ABI_VER move
     reused = {}
     for f in sorted(os.listdir(os.path.join(ROOT, "kernel"))):
         if not f.endswith(".inc"):
@@ -140,7 +142,11 @@ def main():
     # --- 3. the driver answers every selector with a body -----------------
     drv = open(os.path.join(ROOT, "drivers", "vesa", "vesa.asm"),
                errors="replace").read()
-    m = re.search(r"^vx_jt:\n((?:\s*dw\s+\S+.*\n)+)", drv, re.M)
+    # (a %ifndef PKG_MEGA round a row: kern_mega's image stops before VX_BK,
+    # which only kern_big and kern_emu send - vxabi.inc; rows counted are
+    # the shipped arm's)
+    m = re.search(r"^vx_jt:\n((?:\s*(?:dw\s+\S+|%(?:ifn?def|endif)).*\n)+)",
+                  drv, re.M)
     rows = re.findall(r"^\s*dw\s+(\S+)", m.group(1), re.M) if m else []
     check(len(rows) == nsel, "vesa.asm: vx_jt has VX_NSEL (%s) rows (%d)"
           % (nsel, len(rows)), "the kernel's selector would index past it")

@@ -141,9 +141,28 @@ with tempfile.TemporaryDirectory(dir=ROOT + "/build") as tmp:
             def hold(n, up):
                 ww("vp_stopat", n)
                 m.write(base + syms["vp_held"], b"\0")
-                until(lambda mm: (keep(mm) if up else None, rb("vp_held") == 1
-                                  and rw("vp_done") == n)[1],
-                      "the hold before frame %d" % n, 240.0)
+                if not up:
+                    until(lambda mm: rb("vp_held") == 1 and rw("vp_done") == n,
+                          "the hold before frame %d" % n, 240.0)
+                    return
+                # KEEPING THE TOAST UP IS A GUEST-CLOCK JOB. `until` polls on
+                # the HOST's clock, so how many guest ticks pass between two
+                # keep()s is the box's to decide - and on a loaded one the
+                # toast's lifetime lapsed between two polls and it ended
+                # before frame 45 (a whole-tier soak, 2026-12-06). The looks
+                # above met the same thing and advance a PAUSED guest by an
+                # exact step; so does this, refreshing the tick every step.
+                m.pause()
+                try:
+                    for _ in range(int(240.0 / 0.05)):
+                        keep(m)
+                        if rb("vp_held") == 1 and rw("vp_done") == n:
+                            return
+                        m.advance(cycles=step)
+                    raise SystemExit("vidpagetext: no hold before frame %d "
+                                     "in 240 guest seconds" % n)
+                finally:
+                    m.run()
             hold(44, False)
             for _ in range(2):          # (a toast again - Repeat off and on,
                 m.key("KeyR")           # as it was)

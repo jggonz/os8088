@@ -102,16 +102,17 @@ def main():
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt, settle=0)
             done(m)
 
         def front(win, what):
             pt = uncovered(m, S, win, prefer_title=True)
-            if pt is None:
-                print("FAIL: %s is wholly covered; cannot raise it" % what)
-                raise SystemExit(1)
+            if pt is None:          # SPEC.md 11.95: a CGA window opened
+                dispcp.raise_covered(m, mo, S, win.i)   # zoomed over it
+                return
             mo.click(*pt, settle=0)
             done(m)
 

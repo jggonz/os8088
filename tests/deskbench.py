@@ -301,8 +301,14 @@ def raise_win(m, mo, slot, settle, why):
         raise RuntimeError("no window %04x to raise (%s)" % (slot, why))
     pt = exposed_title(zs, i[0])
     if pt is None:
-        raise RuntimeError("cannot raise %04x for %s - its title bar is "
-                           "wholly buried: %r" % (slot, why, [r for _, r in zs]))
+        # WHOLLY BURIED is the normal case on CGA now: SPEC.md 11.95 opens a
+        # resizable window over the whole band, so the windows the scene
+        # opens bury the Disk window's title bar entirely. Its dock tile still
+        # raises it - os88ui opens the auto-hidden Dock first and confirms
+        # the raise from wm_zord.
+        dispcp.raise_covered(m, mo, S, slot)
+        os88marty.ui_done(m)
+        return
     mo.click(*pt)
     os88marty.ui_done(m)                # the next reads are guest state
 
@@ -398,6 +404,11 @@ def build(m, mo, settle, cp_fallback, say):
     # --- 2. a Disk window on the SYSTEM disk, which carries both files -------
     dispcp.open_drive(m, mo, S, settle, "A")
     disk = dispcp.win_list(m, S)[-1]
+    # SPEC.md 11.95: CGA opens a resizable window ZOOMED across the whole
+    # band, and two of those bury the Control Panel and every title bar the
+    # scene arranges. The scene is the windows' own rectangles, so each is
+    # restored as it opens (a no-op where nothing spans the screen)
+    dispcp.unzoom(m, mo, S, disk)
     place(disk, DB_CASC, "disk")
 
     # --- 3. Paint, through MEDIA/OS8088.GIF's association (SPEC.md 54) ------
@@ -409,6 +420,17 @@ def build(m, mo, settle, cp_fallback, say):
     before = set(dispcp.win_list(m, S))
     dispcp.open_named(m, mo, S, settle, dx, dy, GIF)
     paint = new_window(m, before, "Paint", GIF)
+    dispcp.unzoom(m, mo, S, paint)
+    # PAINT HAS NOTHING TO RESTORE TO: it sized itself at launch, so the
+    # title double-click leaves it as wide as the band, and the scene below
+    # needs it to OVERLAP Note Pad without swallowing it. Its grow box, while
+    # it is the front window, is how a user narrows it; 448 is inside that
+    # window on every adapter this runs on.
+    px_, py_, pw_, ph_ = dispcp.win_rect(m, S, paint)
+    if pw_ > 448:
+        mo.drag(px_ + pw_ - 4, py_ + ph_ - 4, px_ + 448 - 4, py_ + ph_ - 4)
+        settle(m)
+        say("  paint narrowed %d -> %d" % (pw_, dispcp.win_rect(m, S, paint)[2]))
 
     # --- 4. Note Pad, through README.TXT's ----------------------------------
     # The Disk window has to come forward to be navigated: open_named finds the
@@ -424,6 +446,7 @@ def build(m, mo, settle, cp_fallback, say):
     before = set(dispcp.win_list(m, S))
     dispcp.open_named(m, mo, S, settle, dx, dy, TXT)
     note = new_window(m, before, "Note Pad", TXT)
+    dispcp.unzoom(m, mo, S, note)
 
     # ...stretched to the desktop's full height, while it is still the front
     # window - which is what wm_hit needs for the grow box (SPEC.md 13.5

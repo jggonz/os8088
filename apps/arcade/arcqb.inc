@@ -532,27 +532,23 @@ qb_irq:
 ; be loaded, and the whole picture. SI = the window. CF=1 refused
 ; -----------------------------------------------------------------------------
 qb_setup:
-    mov ax, [ar_fscaps]             ; the target's modes (ar_play, 53.1.2.1)
-    test ax, 1 << FSXM_VGA12
-    jnz .vga
-    mov word [ar_err], ar_s_qbvga
-    stc
-    ret
-.vga:
-    mov al, FSXM_VGA12
-    push es
-    push ds
-    pop es
-    mov di, ar_fsi
-    call OSAPI_FSX_MODE
-    pop es
+    mov bx, qb_modes                ; a VGA's 12h, else an MCGA's 13h
+    call ar_mode                    ;   (39.35.5, arc13.inc)
     jnc .set
-    mov word [ar_err], ar_s_nomode
     ret
 .set:
     mov ax, [ar_fsi+FSI_SEG]
     mov [ar_vidseg], ax
     call ar_dblinit
+    cmp byte [ar_fsi+FSI_BPP], 8
+    jne .v12rows
+    mov ax, 32                      ; mode 13h: 32 tile rows into 200 rows
+    mov cx, 4                       ;   (arc13.inc)
+    mov si, a13_qbset
+    xor dx, dx
+    call a13_init
+    jmp short .shadow
+.v12rows:
     xor bx, bx                      ; the row table: row r at screen row
     mov di, qb_yoff                 ;   r x 15 / 8, so 256 rows fill 480
 .row:
@@ -569,6 +565,7 @@ qb_setup:
     inc bx
     cmp bx, 257
     jb .row
+.shadow:
     mov es, [qb_shseg]              ; the shadow: the mode set left the
     xor di, di                      ;   glass black
     mov cx, QB_SHPL * 2
@@ -710,6 +707,10 @@ qb_palette:
 .dac:
     mov dx, 0x3C8
     mov al, [ar_acmap+bx]
+    cmp byte [ar_fsi+FSI_BPP], 8    ; (8: an MCGA's mode 13h, arc13.inc)
+    jne .dacr
+    mov al, bl                      ; mode 13h: a pixel's value is its register
+.dacr:
     out dx, al
     inc dx
     shl bx, 1
@@ -1393,7 +1394,19 @@ qb_sprrow:
 %%done:
 %endmacro
 
+; qb_put13 - qb_pl's box onto mode 13h: 240 columns from 40, 256 rows into
+; 200 (arc13.inc's a13_box and a13_put do the groups); the shadow qb_shseg's
+QB13_X0     equ 40
+qb_put13:
+    mov si, qb_ctx
+    mov bx, qb_pl
+    mov ax, [qb_shseg]
+    mov dx, 30 | (QB13_X0 << 8)
+    jmp a13_box
+
 qb_put:
+    cmp byte [ar_fsi+FSI_BPP], 8
+    je qb_put13                     ; an MCGA: the same box onto mode 13h
     mov ax, [qb_cth]                ; rows = tiles down x 8
     mov cl, 3
     shl ax, cl
@@ -1462,3 +1475,6 @@ qb_put:
     mov ax, 0x0F02
     out dx, ax
     ret
+
+qb_modes:   dw ar_s_qbvga
+            db FSXM_VGA12, FSXM_VGA13, 0xFF

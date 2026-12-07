@@ -575,6 +575,7 @@ DOS_TR33_N  equ 32                  ; INT 33h functions counted (SPEC.md
 DOS_ARGSZ   equ 128
 DOS_ARGMAX  equ 127                 ; ...what LN_MAX gets: 126 characters + NUL
 DOS_PBUF    equ 80                  ; the program's own path for the environment
+DOS_INMAX   equ 128                 ; stdin's cooked line, counting its CR (96.7.4.1)
 
 ; --- THE WINDOW'S SETTLED SHAPE (SPEC.md 96.32) -----------------------------
 ; **80 COLUMNS DECIDES THE WINDOW AND NOT THE OTHER WAY ROUND.** A cell is 8px
@@ -2373,6 +2374,8 @@ dos_mzmap:                          ; dos_exe_setup's: a cell, the header
     db MZ_LFARLC
     dw dos_exe_minal
     db MZ_MINALLOC
+    dw dos_exe_maxal
+    db MZ_MAXALLOC
 DOS_MZMAP_N equ ($ - dos_mzmap) / 3
 
 ; -----------------------------------------------------------------------------
@@ -2511,6 +2514,31 @@ dos_exe_setup:
     add [dos_exe_cs], ax            ; segment; IP and SP are absolute
     add [dos_exe_ss], ax
     mov byte [dos_isexe], 1
+
+    ; --- THE BLOCK IS WHAT THE HEADER ASKS FOR (SPEC.md 96.8.4) ------------
+    ; PSP + image + the larger of MINALLOC and MAXALLOC, when that is less
+    ; than the block: the rest stays FREE, for the program's own AH=48h.
+    ; dos_psp_make spends it, once the program's MCB exists on every path.
+    ; 0/0 is "load high" and keeps everything.
+    xor bx, bx
+    mov ax, [dos_exe_maxal]
+    mov cx, [dos_exe_minal]
+    mov dx, ax
+    or dx, cx
+    jz .fitset
+    cmp ax, cx
+    jae .fitmax
+    xchg ax, cx
+.fitmax:
+    add ax, [dos_exe_ipara]
+    jc .fitset
+    add ax, 16
+    jc .fitset
+    cmp ax, [dos_ldpara]
+    jae .fitset
+    xchg ax, bx
+.fitset:
+    mov [dos_exe_fit], bx
 
     pop es
     pop ds
@@ -3568,6 +3596,8 @@ dos_psp_make:
     xor ax, ax                      ; set is a field a program may read, and
     cld
     rep stosw                       ; zero is the answer DOS leaves in most
+    mov [dos_inpos], ax             ; ...and no half-read console line or
+    mov [dos_kpend], al             ; extended key outlives its program
     xor di, di                      ; ...and DI is the PSP's base for the
                                     ; stores below: `[es:di+n]` is a byte
                                     ; shorter than `[es:n]` for every one
@@ -3575,6 +3605,56 @@ dos_psp_make:
                                     ; fields, in the same order as before)
     mov word [es:di+0x00], 0x20CD   ; INT 20h, so a .COM that plain `ret`s
                                     ; lands here and terminates
+
+    ; --- an .EXE's block is cut to what its header asked for FIRST --------
+    ; (SPEC.md 96.8.4): dos_exe_setup sized it, and the program's MCB exists
+    ; by now on all three paths. PSP:0002 and the CP/M size at PSP:0006 both
+    ; follow the cut, so it is made before either is written: cut after
+    ; them, 0006h still said the whole block and a program sizing itself
+    ; from it wrote into the remainder the cut had freed. A .COM's stack
+    ; word is put down here too, under the same one test: it is above
+    ; PSP:00FF, so no field below can land on it.
+    cmp byte [dos_isexe], 0
+    je .comsp
+    mov bx, [dos_exe_fit]
+    or bx, bx
+    jz .uncut
+    call dos_mcb_resize             ; ES = the PSP = the block
+    jc .uncut
+    mov [dos_ldpara], bx
+    jmp short .uncut
+
+    ; --- the stack, AND ONLY A .COM HAS ONE HERE (SPEC.md 96.3.1) ------------
+    ; An .EXE brings its own SS:SP out of its header and DOS does not touch
+    ; it. This ran for both kinds, and for an .EXE `PSP:FFFC` is not a stack
+    ; top - it is **64KB into the program's own image**, so every .EXE bigger
+    ; than that had two bytes of itself zeroed at load.
+    ;
+    ; Test Drive III is 137,845 bytes and the word landed in the middle of a
+    ; routine: `mov [0B85Eh], bh` became `mov [0005Eh], bh`, which is two
+    ; bytes shorter, so every instruction boundary after it moved - and three
+    ; instructions later the 8086 met `C0`, an UNDOCUMENTED alias for `RET
+    ; imm16`, which popped a byte pair as an address and added 2274h to SP.
+    ; The program ran for two minutes before reaching that routine, and what
+    ; the field saw was a freeze at the menu.
+.comsp:
+    mov ax, [dos_ldpara]            ; a .COM gets SP at the top of its own
+    cmp ax, 0x1000                  ; 64KB when the block holds one, and the
+    jb .small                       ; top of the block when it does not
+    mov bx, 0xFFFE
+    jmp short .sp
+.small:
+    mov cl, 4
+    shl ax, cl
+    xchg ax, bx                     ; (AX is dead from here: one byte)
+    dec bx
+    dec bx
+.sp:
+    dec bx                          ; ...and the 0 word DOS pushes, which is
+    dec bx
+    mov [dos_prgsp], bx             ; the offset half of that PSP:0000 return
+    mov word [es:bx], 0
+.uncut:
     mov ax, es                      ; = [dos_ldpsp], a byte shorter
     add ax, [dos_ldpara]
     mov [es:0x02], ax               ; the paragraph past the block - mechanism 1
@@ -3704,39 +3784,6 @@ dos_psp_make:
     mov di, 0x6C                    ; tail parses to drive 0 and eleven
     call dos_fcb_arg                ; blanks, not to zero (96.21.6). An EXEC's
                                     ; child takes its block's instead
-
-    ; --- the stack, AND ONLY A .COM HAS ONE HERE (SPEC.md 96.3.1) ------------
-    ; An .EXE brings its own SS:SP out of its header and DOS does not touch
-    ; it. This ran for both kinds, and for an .EXE `PSP:FFFC` is not a stack
-    ; top - it is **64KB into the program's own image**, so every .EXE bigger
-    ; than that had two bytes of itself zeroed at load.
-    ;
-    ; Test Drive III is 137,845 bytes and the word landed in the middle of a
-    ; routine: `mov [0B85Eh], bh` became `mov [0005Eh], bh`, which is two
-    ; bytes shorter, so every instruction boundary after it moved - and three
-    ; instructions later the 8086 met `C0`, an UNDOCUMENTED alias for `RET
-    ; imm16`, which popped a byte pair as an address and added 2274h to SP.
-    ; The program ran for two minutes before reaching that routine, and what
-    ; the field saw was a freeze at the menu.
-    cmp byte [dos_isexe], 0
-    jne .nostk
-    mov ax, [dos_ldpara]            ; a .COM gets SP at the top of its own
-    cmp ax, 0x1000                  ; 64KB when the block holds one, and the
-    jb .small                       ; top of the block when it does not
-    mov bx, 0xFFFE
-    jmp short .sp
-.small:
-    mov cl, 4
-    shl ax, cl
-    xchg ax, bx                     ; (AX is dead from here: one byte)
-    dec bx
-    dec bx
-.sp:
-    dec bx                          ; ...and the 0 word DOS pushes, which is
-    dec bx
-    mov [dos_prgsp], bx             ; the offset half of that PSP:0000 return
-    mov word [es:bx], 0
-.nostk:
     pop es
     pop di
     jmp dos_popa_4                  ; the shared epilogue (96.54.8)
@@ -3975,6 +4022,12 @@ dos_int21:
     mov bp, [cs:dos_gbp]
 
     sti                             ; DOS runs its calls with interrupts on
+    cld                             ; ...and FORWARDS, whatever the caller's
+                                    ; DF (SPEC.md 96.7.2.3): Lotus 1-2-3 calls
+                                    ; with it SET, and every string op below
+                                    ; then ran backwards. The `iret` returns
+                                    ; the pushed image, so the program's own
+                                    ; DF comes back untouched
     push bp
 %ifdef DOS_PMGATE
     push word [dos_gds]             ; (DS is ours already)
@@ -4091,14 +4144,14 @@ dos_int21:
 ; instead of jumping over two expanded ones.
 .t21:                               ; DOS_T21_N words, 00h up: the handler,
     dw .term0, .getce, .putc, .bad, .bad, .bad, .dconio, .getc   ; 00h
-    dw .getc, .puts, .bad, .kbhit, .flushin, .dskreset, .seldrv, .fcbop ; 08h
+    dw .getc, .puts, .bufin, .kbhit, .flushin, .dskreset, .seldrv, .fcbop ; 08h
     dw .fcbcl, .fcbop, .fcbop, .fcbop, .fcbrd, .fcbrd, .fcbop, .fcbop ; 10h
     dw .bad, .curdrv, .setdta, .bad, .bad, .bad, .bad, .bad   ; 18h
     dw .bad, .fcbrd, .fcbrd, .fcbop, .fcbsr, .setvec, .bad, .fcbrd ; 20h
     dw .fcbrd, .parsefcb, .getdate, .setdate, .gettime, .settime, .setvfy, .getdta ; 28h
     dw .ver, .term, .bad, .brk, .bad, .getvec, .dfree, .swch   ; 30h
     dw .bad, .mkdir, .rmdir, .chdir, .create, .open, .close, .read   ; 38h
-    dw .write, .unlink, .seek, .getattr, .ioctl, .bad, .bad, .getcwd   ; 40h
+    dw .write, .unlink, .seek, .getattr, .ioctl, .dup, .fdup, .getcwd ; 40h
     dw .alloc, .free, .resize, .exec, .term, .retcode, .ff, .fn   ; 48h
     dw .bad, .getpsp, .bad, .bad, .getvfy, .bad, .rename ; 50h: 51h is 62h
 DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
@@ -4113,10 +4166,13 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     call dos_getkey
     jmp .ok
 .kbhit:
+    cmp byte [dos_kpend], 0         ; an extended key's SCAN is a character
+    jne .khyes                      ; waiting too (SPEC.md 96.7.4)
     mov ah, 1                       ; AH=0Bh: FFh if a character is waiting,
     int 0x16                        ; 00h if not - the poll a program spins on
     mov al, 0
     jz .khdone
+.khyes:
     mov al, 0xFF
 .khdone:
     jmp .ok
@@ -4327,13 +4383,80 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
 .close:
     ; AH=3Eh: BX = the handle.
     push bx
-    call dos_fh_slot                ; SI = the record, BX = its index
-    jc .fhbad
+    call dos_fh_raw                 ; SI = the record, BX = its index - the
+    jc .fhbad                       ; SLOT's, and not the file a copy names:
+    test byte [si+FH_FLAGS], FHF_USED ; closing a copy is not closing its
+    jz .fhbad                       ; file (SPEC.md 96.11.13)
     call dos_fh_close
     jc .fherr0
     call dos_jft_sync
     xor ax, ax
     jmp .fhok
+
+.dup:
+    ; AH=45h: BX = a handle; out AX = a second handle onto the SAME open file
+    ; (SPEC.md 96.11.13). The copy is an ALIAS record that dos_fh_slot
+    ; follows, so the two share one position, one size and one window, as two
+    ; JFT entries onto one SFT do under DOS - and closing the copy COMMITS,
+    ; which is what dBase's and a C runtime's commit() duplicate it FOR.
+    push bx
+    call .dupsrc                    ; AX = what the copy's record holds
+    jc .fhbad1
+    call dos_fh_new                 ; BX = the handle, SI = the record
+    jc .fmany0
+.dupmk:
+    mov [si+FH_VOL], al             ; the original's index, or a device code
+    mov [si+FH_FLAGS], ah
+    call dos_jft_sync
+    mov ax, bx
+.dupok:
+    jmp .fhok
+
+.fdup:
+    ; AH=46h: BX = a handle, CX = the handle to make a copy of it, closing
+    ; whatever CX had open first. CX must be a FILE handle: 0..4 are the
+    ; console and the ROM here and cannot be pointed at a file (96.11.13).
+    push bx
+    call .dupsrc                    ; BX must be a handle at all...
+    jc .fhbad1
+    cmp bx, cx
+    je .dupok                       ; ...and a copy of itself is itself
+    mov bx, cx
+    call dos_fh_raw                 ; SI = CX's record, BL = its index
+    jc .fhbad1
+    test byte [si+FH_FLAGS], FHF_USED
+    jz .fdfree
+    call dos_fh_close               ; an alias commits, a file with a copy
+    jc .fherr0                      ; moves into it, any other one closes
+.fdfree:
+    call dos_fh_clr                 ; ...and the slot holds nothing
+    mov bx, [bp-10]                 ; the source again: a close above can
+    call .dupsrc                    ; have MOVED the record it names
+    mov bx, cx
+    jmp short .dupmk
+
+.dupsrc:
+    ; BX = a handle to copy; out CF=0 with AH = the copy's FH_FLAGS and AL its
+    ; FH_VOL, CF=1 if BX is not open. BX and SI are kept. A standard handle
+    ; becomes the DEVICE it is (96.11.7's record): 0..2 CON, 3 AUX, 4 PRN.
+    push bx
+    push si
+    cmp bx, DOS_FH0
+    jb .dsstd
+    call dos_fh_slot                ; follows an alias, so a copy of a copy
+    jc .dsout                       ; names the file and never a chain
+    mov al, bl
+    mov ah, FHF_USED | FHF_ALIAS
+    jmp short .dsout                ; (CF=0 from dos_fh_slot)
+.dsstd:
+    mov ah, FHF_USED | FHF_DEV      ; (CF=1 off the compare: BX < DOS_FH0,
+    mov al, [.dstab + bx]           ; so BH is 0 and the row is BX)
+    clc
+.dsout:
+    pop si
+    pop bx
+    ret
+.dstab: db DOS_DEV_CON, DOS_DEV_CON, DOS_DEV_CON, DOS_DEV_AUX, DOS_DEV_PRN
 
 .read:
     ; AH=3Fh: BX = the handle, CX = bytes, DS:DX = the buffer; out AX = the
@@ -4347,10 +4470,66 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     jc .fherr0
     jmp .fhok
 .fhrdev:
-    cmp bx, DOS_FH0                 ; a DEVICE handle: stdin has no line editor
-    jae .fhbad1                      ; here, so it is at end of file, which is
-.fhrdeof:                           ; what a program reading it will act on
+    mov bx, [bp-10]                 ; the PROGRAM's handle: a CLOSED slot
+                                    ; comes back as its index, and handle
+                                    ; 5's is 0 - which is not stdin. A
+                                    ; closed one is refused with 6, as DOS's
+    or bx, bx                       ; STDIN reads a LINE (SPEC.md 96.7.4.1)
+    jz .rdstdin
+    cmp bx, DOS_FH0                 ; a DEVICE handle: stdout and stderr
+    jae .fhbad1                      ; read nothing, so they are at end of
+.fhrdeof:                           ; file
     xor ax, ax
+    jmp .fhok
+.rdstdin:
+    ; CON IN COOKED MODE: a read of any size takes a whole edited line into
+    ; DOS's buffer, ends it CR LF, and hands it out CX bytes at a time; the
+    ; next line is read only when this one is spent. It answered end of file,
+    ; so gets(), scanf() and Turbo Pascal's Readln all saw EOF at once.
+    jcxz .fhrdeof
+    mov al, [dos_inpos]
+    cmp al, [dos_inlen]
+    jb .rsgot
+    mov si, dos_inbuf
+    mov byte [si], DOS_INMAX        ; DOS's own 128, counting the CR
+    mov di, ds
+    call .rdline
+    mov al, 10                      ; a handle read echoes the LF as well
+    call dos_tty
+    xor bx, bx
+    mov bl, [si+1]                  ; the count, CR not counted
+    cmp byte [si+2], 0x1A           ; ^Z FIRST is end of file, as DOS's is
+    jne .rsline
+    or bl, bl
+    jz .rsline
+    xor ax, ax
+    jmp .fhok
+.rsline:
+    mov byte [si+3+bx], 10          ; ...and the LF after the CR
+    inc bx
+    inc bx
+    mov [dos_inlen], bl
+    xor ax, ax
+    mov [dos_inpos], al
+.rsgot:                             ; AL = where the line stands
+    xor ah, ah
+    xor bx, bx
+    mov bl, [dos_inlen]
+    sub bx, ax                      ; what is left of it
+    cmp bx, cx
+    jbe .rsn
+    mov bx, cx
+.rsn:
+    add [dos_inpos], bl
+    mov si, dos_inbuf + 2
+    add si, ax
+    mov di, dx
+    mov es, [bp]                    ; the PROGRAM's DS
+    push cx
+    mov cx, bx
+    rep movsb
+    pop cx
+    xchg ax, bx                     ; AX = delivered
     jmp .fhok
 
 .fwrite:
@@ -5874,20 +6053,33 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     ; answers 80C0h, handle 4 is PRN and answers A0C0h - bit 13 is the
     ; printer's "output until busy" - and only 0, 1 and 2 are the console's
     ; 80D3h. A C runtime classifies all five at start-up, so telling it the
-    ; printer is a console is a wrong answer it keeps.
-    mov dx, 0x80D3
-    cmp bx, 3
-    jb .ioc_done                    ; 0, 1, 2: the console
-    mov dx, 0x80C0
-    je .ioc_done                    ; 3: AUX
-    mov dx, 0xA0C0                  ; 4: PRN
-    jmp short .ioc_done
+    ; printer is a console is a wrong answer it keeps. Each is the DEVICE
+    ; .dupsrc makes its copy (BH = 0 off the compare), so the two share a
+    ; table and a dup answers what its original does.
+    push bx                         ; (.ioc_fok's two pops)
+    push si
+    mov bl, [.dstab + bx]
+.ioc_dev:
+    ; A DEVICE answers its device's word (SPEC.md 96.11.13): a dup of handle
+    ; 1 is CON and must say so, or a runtime's isatty() is false for it.
+    ; BX = the DOS_DEV_* code, and the program's BX is on the stack.
+    shl bx, 1
+    mov dx, [.ioc_devw + bx]
+    jmp short .ioc_fok
+.ioc_devw:                          ; by DOS_DEV_* code
+    dw 0x80D3                       ; CON, as handles 0-2
+    dw 0x8084                       ; NUL: bit 2, the null device
+    dw 0xA0C0                       ; PRN, as handle 4
+    dw 0x80C0                       ; AUX, as handle 3
 .ioc_file:
     push bx                         ; dos_fh_slot spends BX and SI, and both
     push si                         ; are the program's here - and SI STAYS
     call dos_fh_slot                ; alive across the reads below, which is
     jc .ioc_fbad                    ; what the two fixes here both needed
-    mov dl, [si+FH_VOL]             ; **THE HANDLE'S OWN DRIVE, NOT DOS'S**
+    mov bl, [si+FH_VOL]             ; (BH = 0: BX is the slot's index)
+    test byte [si+FH_FLAGS], FHF_DEV ; a DEVICE has no drive, and FH_VOL is
+    jnz .ioc_dev                     ; its code (SPEC.md 96.11.7)
+    mov dl, bl                      ; **THE HANDLE'S OWN DRIVE, NOT DOS'S**
     and dl, 0x3F                    ; (SPEC.md 96.7.1.2). Bits 0-5 are the drive
     xor dh, dh                      ; the FILE is on and [dos_vol] is where the
                                     ; PROGRAM is standing; they are the same
@@ -6006,11 +6198,8 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     call dos_tty
     jmp .ok
 .dcin:
-    mov ah, 1
-    int 0x16
-    jz .dcnone
-    xor ah, ah
-    int 0x16                        ; AL = the character, and TAKE it
+    call dos_trykey                 ; AL = the character, and TAKE it - or
+    jz .dcnone                      ; the scan an extended key owes
     and word [bp+8], 0xFFBF         ; ZF=0: there was one
     jmp .ok
 .dcnone:
@@ -6032,18 +6221,96 @@ DOS_T21_N equ ($ - .t21) / 2        ; ...or .bad for a function we lack
     int 0x16
     jmp short .fl_loop
 .fl_done:
+    mov byte [dos_kpend], 0         ; ...and the half-read extended key too
     pop ax
     mov ah, al
     cmp ah, 0x01
     je .getce5
     cmp ah, 0x06
     je .dconio
+    cmp ah, 0x0A
+    je .bufin
     cmp ah, 0x07
     je .getce5
     cmp ah, 0x08
     je .getce5
     jmp .ok                         ; flushed, and the rest is not ours
 .getce5: jmp .getce                 ; a near door, as above
+
+.bufin:
+    ; AH=0Ah - BUFFERED KEYBOARD INPUT (SPEC.md 96.7.4): DS:DX = the program's
+    ; buffer, [0] = its size counting the CR, out [1] = the characters typed
+    ; and [2..] them, CR-terminated. It was `.bad`, so a program that reads its
+    ; lines this way - Infocom's interpreters, EDLIN, compiled BASIC's INPUT -
+    ; got CF and an unchanged count, and Zork I answered "I beg your pardon?"
+    ; to a line nobody had typed, forever. BS rubs one out, Esc the whole line,
+    ; a full line rings; DOS's F1-F5 template keys are not served.
+    mov si, dx                      ; SI and DI are the gate's (SPEC.md
+    mov di, [bp]                    ; 96.7.1); DI = the PROGRAM's DS
+    call .rdline
+    jmp .ok
+; .rdline - DI:SI = an AH=0Ah buffer: edit a line into it. AH=3Fh on stdin
+; is the same editor over DOS's own buffer (SPEC.md 96.7.4.1)
+.rdline:
+    push bx
+    xor bx, bx                      ; BX = typed so far: dos_tty keeps it
+    mov es, di
+    cmp byte [es:si], bl
+    je .bi_out                      ; a zero-size buffer reads nothing
+.bi_key:
+    call dos_getkey
+    mov es, di                      ; a ROM teletype may not keep ES
+    cmp al, 13
+    je .bi_cr
+    cmp al, 8
+    je .bi_bs
+    cmp al, 27
+    je .bi_esc
+    or al, al
+    jz .bi_ext
+    mov ah, [es:si]
+    dec ah                          ; the CR's byte is not the typist's
+    cmp bl, ah
+    jae .bi_bell
+    mov [es:si+bx+2], al
+    inc bx
+    call dos_tty
+    jmp short .bi_key
+.bi_ext:
+    mov [dos_kpend], bh             ; an extended key's scan: not ours, and
+    jmp short .bi_key               ; DROPPED rather than read - Ctrl-Break's
+                                    ; 0000 owes none, and a read would wait
+                                    ; for the NEXT key and eat it. (BH is 0:
+                                    ; BX counts what fits a 255-byte line)
+.bi_bell:
+    mov al, 7
+    call dos_tty
+    jmp short .bi_key
+.bi_esc:
+    or bx, bx
+    jz .bi_key
+    call .bi_rub
+    jmp short .bi_esc
+.bi_bs:
+    or bx, bx
+    jz .bi_key
+    call .bi_rub
+    jmp short .bi_key
+.bi_cr:
+    mov [es:si+bx+2], al
+    call dos_tty                    ; DOS echoes the CR and NOT a line feed
+.bi_out:
+    mov [es:si+1], bl
+    pop bx
+    ret
+.bi_rub:                            ; one character back: BS, blank, BS
+    dec bx
+    mov al, 8
+    call dos_tty
+    mov al, ' '
+    call dos_tty
+    mov al, 8
+    jmp dos_tty
 
 .bad:
     mov [dos_badfn], ah             ; the window NAMES it (SPEC.md 47): an
@@ -6599,17 +6866,37 @@ dos_getkey:
     push dx                         ; them - DOS preserves every register but a
 .poll:                              ; call's documented outputs, and INT 21h
                                     ; here hands back whatever a handler left
-    mov ah, 1
-    int 0x16                        ; ZF=0 with a key waiting, and it is NOT
-    jnz .take                       ; consumed by the check
+    call dos_trykey
+    jnz .take
     call dos_mou_read               ; ...so keep the button edges alive
     jmp short .poll
 .take:
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; dos_trykey - ZF=1: nothing waiting; ZF=0: AL = the character, TAKEN.
+; **AN EXTENDED KEY IS TWO CHARACTERS** (SPEC.md 96.7.4): the ROM answers
+; AL = 0 with the scan in AH, and DOS hands the 0 now and the scan on the
+; NEXT read - which is what `getch() == 0 ? getch()` is written against. It
+; used to hand the 0 and drop the scan, so the second read waited for a NEW
+; key and every arrow key cost two presses and arrived as the wrong one.
+dos_trykey:
+    mov al, 0
+    xchg al, [dos_kpend]
+    or al, al
+    jnz .out                        ; ZF=0: the scan we owed
+    mov ah, 1
+    int 0x16                        ; ZF=0 with a key waiting, and it is NOT
+    jz .out                         ; consumed by the check
     xor ah, ah
-    int 0x16                        ; AL = the character, AH = the scan code.
-    pop dx                          ; An extended key answers AL = 0 and DOS
-    pop cx                          ; makes the caller ask twice for the scan;
-    pop bx                          ; wave 1 hands back the 0 and no more
+    int 0x16                        ; AL = the character, AH = the scan code
+    or al, al
+    jnz .out
+    mov [dos_kpend], ah             ; ...owed. Ctrl-Break's 0000 owes nothing
+    or ah, 1                        ; ZF=0: there WAS a key, its AL is 0
+.out:
     ret
 %endif                              ; DOS_EXTCORE
 %ifndef DOS_EXTCORE                ; THE CORE (SPEC.md 96.44)
@@ -13141,7 +13428,9 @@ DOS_BTREC_SZ equ 18              ; **A MIRROR OF os88ui.inc's OS88UI_BT_SIZE**,
 ; than reporting a success it did not have, until 96.11.6's in-place writes
 ; and 96.11.6.4's flush-then-overwrite gave each case a write that is real.
 DOS_FH0     equ 5                   ; 0..4 are the five devices DOS opens for
-DOS_NFH     equ 8                   ; every process; files start after them
+DOS_NFH     equ 15                  ; every process; files start after them.
+                                    ; 15 fills the JFT and is FILES=20 (SPEC.md
+                                    ; 96.11.12): WordPerfect 5.1 wants 12
 FH_NAME     equ 0                   ; char[13], NUL-terminated
 FH_FLAGS    equ 13
 FH_POS      equ 14                  ; dword
@@ -13209,6 +13498,10 @@ FHF_DEV     equ 64                  ; a CHARACTER DEVICE and not a file at
                                     ; the full count reported. That is how
                                     ; Microsoft Works saved a document with
                                     ; its 384-byte header all zeroes
+FHF_ALIAS   equ 128                 ; a COPY made by AH=45h/46h (SPEC.md
+                                    ; 96.11.13): FH_VOL is the index of the
+                                    ; record it copies and nothing else in it
+                                    ; means anything. dos_fh_slot follows it
 
 DOS_DEV_CON equ 0                   ; ...and the four device names, in
 DOS_DEV_NUL equ 1                   ; dos_devtab's order, because the index IS
@@ -15958,6 +16251,29 @@ dos_fh_setname:
 ; loop over this.
 ; -----------------------------------------------------------------------------
 dos_fh_close:
+    ; --- A COPY CLOSES AS A COMMIT, AND THE FILE STAYS (SPEC.md 96.11.13) ---
+    ; An alias (AH=45h/46h) frees only its own slot; the file it names is
+    ; flushed and its held stream ended - which is DOS's close of a handle
+    ; whose SFT has another user, and the reason a program duplicates one.
+    test byte [si+FH_FLAGS], FHF_ALIAS
+    jz .file
+    mov byte [si+FH_FLAGS], 0
+    push bx
+    push si
+    mov bl, [si+FH_VOL]
+    call dos_fh_rix                 ; SI = the file's record, BL its index
+    call .body
+    pop si
+    pop bx
+    ret
+.file:
+    ; ...and the FILE's own close, while a copy is open, hands the record to
+    ; that copy rather than closing anything (dos_fh_heir).
+    call dos_fh_heir
+    jnc .out
+    call .body
+    jmp short .out
+.body:
     cmp bl, [dos_wown]
     jne .clnw
     call dos_fh_flush
@@ -15966,7 +16282,7 @@ dos_fh_close:
     call dos_fh_commit              ; 96.53): this record is freed below, so
     pop ax                          ; nothing - not even dos_fh_sweep - could
     stc                             ; reach its token again, and every window
-    jmp short .out                  ; before the failed one stays pending. The
+    ret                             ; before the failed one stays pending. The
                                     ; flush's AL is the answer
 .clnw:
     test byte [si+FH_FLAGS], FHF_WRITE
@@ -15981,11 +16297,59 @@ dos_fh_close:
                                     ; file would truncate the one it just
                                     ; overwrote in place (SPEC.md 96.11.6)
     call dos_fh_touch               ; created, never written: DOS leaves a
-    jc .out                         ; zero-length file and so does this
+    jc .ret                         ; zero-length file and so does this
 .done:
-    call dos_fh_commit              ; ...and its held stream, if it has one
+    jmp dos_fh_commit               ; ...and its held stream, if it has one
 .out:
     mov byte [si+FH_FLAGS], 0       ; flags only: CF is the answer
+.ret:
+    ret
+
+; dos_fh_heir - the record at SI, index BL, is being closed: if a COPY of it
+; is open (AH=45h/46h), the first one becomes the file - the record is copied
+; over it, the window's ownership follows, and every other copy is re-aimed at
+; it (SPEC.md 96.11.13). Nothing is flushed: the file has not closed.
+; out: CF=0 if a copy took it (the caller frees SI's slot); CF=1 if none did
+dos_fh_heir:
+    push cx
+    push dx
+    push di
+    push es
+    push ds
+    pop es
+    mov dx, 0xFFFF                  ; DH = the index walked, DL = the heir
+    mov di, dos_fhtab
+.l:
+    inc dh
+    test byte [di+FH_FLAGS], FHF_ALIAS ; only an open copy has it
+    jz .n
+    cmp [di+FH_VOL], bl
+    jne .n
+    or dl, dl                       ; no heir yet: DL is still 0FFh
+    js .take
+    mov [di+FH_VOL], dl             ; every later copy follows the heir
+    jmp short .n
+.take:
+    mov dl, dh
+    push si
+    push di
+    mov cx, FH_SIZEOF
+    cld
+    rep movsb                       ; the file, FHF_ALIAS clear with it
+    pop di
+    pop si
+    cmp bl, [dos_wown]
+    jne .n
+    mov [dos_wown], dl
+.n:
+    add di, FH_SIZEOF
+    cmp dh, DOS_NFH - 1
+    jb .l
+    shl dl, 1                       ; CF = DL's top bit: 1 only for 0FFh,
+    pop es                          ; "nobody took it"
+    pop di
+    pop dx
+    pop cx
     ret
 
 ; dos_fh_commit - the held stream of the record at SI, if it ever streamed,
@@ -16791,26 +17155,40 @@ dos_devtab: db 'CON', 0
 ;      is not an open file handle
 ; -----------------------------------------------------------------------------
 dos_fh_slot:
-    push ax
-    cmp bx, DOS_FH0
-    jb .no
-    cmp bx, DOS_FH0 + DOS_NFH
-    jae .no
-    sub bx, DOS_FH0
-    mov ax, FH_SIZEOF
-    mul bl
-    mov si, ax
-    add si, dos_fhtab
-    test byte [si+FH_FLAGS], FHF_USED
-    jz .no
+    call dos_fh_raw
+    jc .out
+    test byte [si+FH_FLAGS], FHF_USED | FHF_ALIAS
+    stc                             ; neither: a closed slot. FHF_ALIAS is
+    jz .out                         ; the SIGN bit, so the same test says
+    jns .real                       ; whether it is a copy
+    mov bl, [si+FH_VOL]             ; A COPY (AH=45h/46h, SPEC.md 96.11.13)
+    call dos_fh_rix                 ; is the file it copies, for every call
+.real:                              ; but the close - and it never names
+                                    ; another copy, so one step is all
     mov [dos_fhix], bl              ; THE INDEX LIVES HERE and not in a
-    pop ax                          ; register: the window's owner is asked
-    clc                             ; for at four call sites down two levels,
+    clc                             ; register: the window's owner is asked
+.out:                               ; for at four call sites down two levels,
     ret                             ; and threading BL through all of them is
                                     ; how one of them ends up holding a count
-.no:
+
+; dos_fh_raw - the record SLOT for handle BX, open or not, alias or not
+; in:  BX = a DOS handle
+; out: CF=0 with SI = the record and BX = the index; CF=1 if BX is not a
+;      file handle at all. AX kept
+dos_fh_raw:
+    cmp bx, DOS_FH0                 ; BX KEPT on a "no": AH=3Fh's device arm
+    jb dos_fh_slot.out              ; reads it after the refusal
+    cmp bx, DOS_FH0 + DOS_NFH
+    cmc
+    jc dos_fh_slot.out              ; (that `ret`, one byte not spent)
+    sub bx, DOS_FH0
+dos_fh_rix:                         ; ...or from an INDEX in BX (BH = 0)
+    push ax
+    mov ax, FH_SIZEOF
+    mul bl
+    xchg si, ax
+    add si, dos_fhtab               ; CF=0: the table is not at the top of DS
     pop ax
-    stc
     ret
 %endif                              ; DOS_EXTCORE
 %ifndef DOS_EXTCORE                ; THE CORE (SPEC.md 96.44)
@@ -16821,12 +17199,6 @@ dos_fh_slot:
 ;      table is full
 ; -----------------------------------------------------------------------------
 dos_fh_new:
-    push ax
-    push cx
-    push di
-    push es
-    push ds
-    pop es
     mov si, dos_fhtab
     xor bx, bx
 .scan:
@@ -16837,9 +17209,24 @@ dos_fh_new:
     cmp bx, DOS_NFH
     jb .scan
     stc
-    jmp short .out
+    ret
 .free:
     mov [dos_fhix], bl
+    call dos_fh_clr
+    add bx, DOS_FH0
+    clc
+    ret
+
+; dos_fh_clr - the record at SI, index BL, emptied: zeroed, and the window
+; disowned if it was this slot's. Every register kept. AH=46h's target slot
+; comes here as well as dos_fh_new's (SPEC.md 96.11.13)
+dos_fh_clr:
+    push ax
+    push cx
+    push di
+    push es
+    push ds
+    pop es
     ; --- AND THE WINDOW CANNOT SURVIVE ITS FILE (SPEC.md 96.11.5) ----------
     ; dos_fh_take decides whether the window already holds the right bytes by
     ; comparing this record's INDEX with the window's owner - so a handle that
@@ -16857,9 +17244,6 @@ dos_fh_new:
     xor al, al                      ; file
     cld
     rep stosb
-    add bx, DOS_FH0
-    clc
-.out:
     pop es
     pop di
     pop cx
@@ -17799,6 +18183,8 @@ dos_fh_fill:
     DBSS DOS_B_XNREL, 2
     DBSS DOS_B_XRLOC, 2
     DBSS DOS_B_XMINA, 2
+    DBSS DOS_B_XMAXA, 2             ; ...MAXALLOC, and the block it sizes,
+    DBSS DOS_B_XFIT,  2             ; 0 = all of it (SPEC.md 96.8.4)
     DBSS DOS_B_XIPAR, 2
     DBSS DOS_B_XCS,   2
     DBSS DOS_B_XIP,   2
@@ -18097,6 +18483,13 @@ dos_fh_fill:
     HBSS DOS_B_CMDX,    2           ; the column the prompt ended on, which is
                                     ; how far back BS may rub (SPEC.md 96.33.3)
     HBSS DOS_B_CMDN,    2           ; ...and how much of dsh_line is typed
+    DBSS DOS_B_KPEND,   1           ; an extended key's scan, owed to the next
+                                    ; character read (SPEC.md 96.7.4)
+    DBSS DOS_B_INPOS,   1           ; stdin's cooked line: where it stands...
+    DBSS DOS_B_INLEN,   1           ; ...and how long, CR LF in (96.7.4.1);
+                                    ; ONE WORD, zeroed as one by dos_psp_make
+    DBSS DOS_B_INBUF,   DOS_INMAX + 3 ; ...and the line: size, count, the
+                                    ; characters, CR, LF
 
 %ifdef DOS_MEGA                     ; both hosts of one build, so not rule 1's
     DBSS DOS_B_HSLOT,   2           ; the HMA host's slot maker (dos_hvec), or
@@ -18434,6 +18827,10 @@ dos_state equ dos_hbss + DOS_B_STATE   ; byte: DST_*
 dos_err     equ DOS_CBASE + DOS_B_ERR     ; byte: DER_*, when DST_ERR
 dos_exit    equ DOS_CBASE + DOS_B_EXIT    ; byte: the program's exit code
 dos_badfn   equ DOS_CBASE + DOS_B_BADFN   ; byte: the AH we lack
+dos_kpend   equ DOS_CBASE + DOS_B_KPEND   ; byte: an extended key's scan
+dos_inpos   equ DOS_CBASE + DOS_B_INPOS   ; byte: stdin's line, read to here
+dos_inlen   equ DOS_CBASE + DOS_B_INLEN   ; byte: ...of this many bytes
+dos_inbuf   equ DOS_CBASE + DOS_B_INBUF   ; DOS_INMAX+3: ...and the line
 dos_dir equ dos_hbss + DOS_B_DIR     ; word: its folder's cluster
 dos_vol     equ DOS_CBASE + DOS_B_VOL     ; byte: ...and its volume
 dos_name    equ DOS_CBASE + DOS_B_NAME    ; 16:   its NUL 8.3 name
@@ -18858,6 +19255,8 @@ dos_exe_hpara equ DOS_CBASE + DOS_B_XHPAR ; word: header paragraphs
 dos_exe_nrel equ DOS_CBASE + DOS_B_XNREL  ; word: relocation entries
 dos_exe_rloc equ DOS_CBASE + DOS_B_XRLOC  ; word: ...where the table is
 dos_exe_minal equ DOS_CBASE + DOS_B_XMINA ; word: paragraphs it must have
+dos_exe_maxal equ DOS_CBASE + DOS_B_XMAXA ; word: ...and the most it asks for
+dos_exe_fit   equ DOS_CBASE + DOS_B_XFIT  ; word: its block, 0 = everything
 dos_exe_ipara equ DOS_CBASE + DOS_B_XIPAR ; word: the image's paragraphs
 dos_exe_cs  equ DOS_CBASE + DOS_B_XCS     ; word: the entry state, all
 dos_exe_ip  equ DOS_CBASE + DOS_B_XIP     ; word: four out of the header
