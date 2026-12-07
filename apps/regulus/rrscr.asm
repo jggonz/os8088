@@ -233,6 +233,7 @@ sc_frame:
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
+%include "rrscri.inc"
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss

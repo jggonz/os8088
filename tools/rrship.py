@@ -869,7 +869,6 @@ def inv_panel(v, form='lo'):
     if alt['kind'] == S.WK_MSL:
         n = sh['ammo'][1]
         altw = ('MSL%d' % n) if n < 10 else ('M%d' % n)
-    used, cap = hold_counts(v['hold'], c['mask'], sh['hdmg'])
     pwr = w - 3
     L = [_line('', c['name'], 'L', w),
          _line(c['role'], '', 'L', w),
@@ -884,8 +883,7 @@ def inv_panel(v, form='lo'):
          _line('', '%d' % v['credits'], w=w),
          _line('RUN', '%04X' % v['gseed'], w=w),
          _line('JUMPS', '%d' % v['jumps'], w=w),
-         _line('KILLS', '%d' % v['kills'], w=w),
-         _line('HOLD', '%d/%d' % (used, cap), w=w)]
+         _line('KILLS', '%d' % v['kills'], w=w)]       # (HOLD n/m: the title's)
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
@@ -917,7 +915,8 @@ def inv_cell(v, i):
 
 
 def inv_detail(v, i, form='lo'):
-    """The detail line under the grid for the cursor's cell (19.14)."""
+    """The detail line under the grid for the cursor's cell (19.14), a
+    cell in from the panel's edge."""
     w = VIEW_TEXT[form]['detail']
     kind = inv_cell(v, i)[2]
     if kind == 'dmg':
@@ -929,8 +928,8 @@ def inv_detail(v, i, form='lo'):
         x = ITEMS[it]
         tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
                 else '%dCR' % (n * x['value']))
-        t = '%d %s  %dT  %s' % (n, x['name'], n * x['mass'], tail)
-    return t[:w].ljust(w)
+        t = '%d %s %dT %s' % (n, x['name'], n * x['mass'], tail)
+    return (' ' + t)[:w].ljust(w)
 
 
 def inv_eject_ask(v, i, second=False, form='lo'):
@@ -945,7 +944,7 @@ def inv_eject_ask(v, i, second=False, form='lo'):
         t = 'CANCELS ITS MISSION! Y/N'
     else:
         t = 'IT IS YOURS. EJECT? Y/N'
-    return t[:w].ljust(w)
+    return (' ' + t)[:w].ljust(w)
 
 
 def eject_needs_second(it):
@@ -953,7 +952,7 @@ def eject_needs_second(it):
 
 
 def inv_ejected(n, it, form='lo'):
-    return ('EJECTED %d %s' % (n, ITEMS[it]['label']))[:VIEW_TEXT[form]['detail']].ljust(
+    return (' EJECTED %d %s' % (n, ITEMS[it]['label']))[:VIEW_TEXT[form]['detail']].ljust(
         VIEW_TEXT[form]['detail'])
 
 
@@ -1093,7 +1092,7 @@ def stn_detail(v, sel, cell=None, form='lo'):
             t = 'NOT FOR SALE'
         else:
             t = 'SELL %d %s %dCR' % (n, ITEMS[it]['name'], n * ITEMS[it]['value'])
-    return t[:w].ljust(w)
+    return (' ' + t)[:w].ljust(w)
 
 
 def stn_new(v, sel, cell=None):
@@ -1119,7 +1118,7 @@ STNC = [('name', '8s'), ('role', '8s'), ('mask', 'I'), ('latc', 'B'), ('latr', '
 STNC_FMT = '<' + ''.join(f for _, f in STNC)
 STNC_SIZE = struct.calcsize(STNC_FMT)
 STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
-        ('drive', 'B'), ('name', '10s')]
+        ('drive', 'B'), ('kind', 'B'), ('name', '10s')]
 STNP_FMT = '<' + ''.join(f for _, f in STNP)
 STNP_SIZE = struct.calcsize(STNP_FMT)
 OUT_FORMS = (('lo', 'cga'), ('herc', 'herc'))
@@ -1172,11 +1171,13 @@ def emit_stn(outdir):
     for pid in range(PART_N):
         p = PARTS[pid] or dict(slot=0, mass=0, name='STOCK')
         b = struct.pack(STNP_FMT, p['slot'], p['mass'], p.get('plant', 0), p.get('armour', 0),
-                        p.get('shield_max', 0), p.get('drive', 0), p['name'].encode().ljust(10, b'\0'))
+                        p.get('shield_max', 0), p.get('drive', 0), p['w']['kind'] if 'w' in p else 0,
+                        p['name'].encode().ljust(10, b'\0'))
         L.append('    db %s' % ', '.join(str(x) for x in b))
     L.append('stn_classes:')
     for k, c in enumerate(CLASSES):
         lat = A.CLASSES[k][2]
+        assert len(c['name']) <= 7 and len(c['role']) <= 7, c['name']   # NUL-ended in 8
         L.append('    db ' + ', '.join(str(x) for x in c['name'].encode().ljust(8, b'\0')))
         L.append('    db ' + ', '.join(str(x) for x in c['role'].encode().ljust(8, b'\0')))
         L.append('    dd 0x%08X' % c['mask'])

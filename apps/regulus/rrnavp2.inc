@@ -757,6 +757,8 @@ nv_ksys:
     je nv_kscan
     cmp al, 'C'
     je nv_kcomm
+    cmp al, 'I'                 ; I: the inventory (19.12; rrscri.inc)
+    je nv_kinv
     mov ah, 0                   ; M: the system map, G: the galaxy's (18.19)
     cmp al, 'M'
     je .m

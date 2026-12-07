@@ -1914,8 +1914,11 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 # the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
-           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART']
+           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART', 'NO HOLD',
+           'NOT IN CONTACT']
 RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
+RF_NOHOLD, RF_CONTACT = 9, 10   # I's (REGULUS-SPEC 19.12, H4): out of a run; in
+#                                 contact (the inventory pauses: not in a fight)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
@@ -2823,7 +2826,8 @@ def emit_tick():
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
           ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
-          ('NVRF_NOCHART', RF_NOCHART),
+          ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
+          ('NVRF_CONTACT', RF_CONTACT),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
