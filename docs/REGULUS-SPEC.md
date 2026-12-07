@@ -14743,10 +14743,18 @@ debug block's `RRDB_*` from `RRDB_SLOTID` renumbered, `RRDB_SIZE` 84) holds
 modules and STN, one FRAME stage (`M4.FRAME`), flags `SPKMUS | KEYS |
 KEYM4 | CKPT`. **The cheap close** (2026-12-07, the owner's go-ahead):
 leaving sets NO video mode. STN sets the link's **`RRSLH_VIEW`** (bit 7 of
-`RRSL_HOLD`) as it closes; R3D's `r3_nvdoor` (four lines in `rr3dnav.inc`,
-its NAVX packets' door - a Skirmish's frames never pass it) takes it as a
-sub-window's end: `r3_setgeom1`, the geometry afresh, a paged card's two
-views black and drawn whole (`r3_pclear`), and the bit cleared. On a card of
+`RRSL_HOLD`) as it closes; R3D's `r3_draw` takes it from the NEXT PACKET
+OF ANY KIND (the door is before the packet's kind is read): `r3_setgeom1`,
+the geometry afresh (the sub-window kept), a paged card's two views black
+and drawn whole (`r3_pclear`), the packet drawn even if it was drawn
+before, and the bit cleared. *(Until 2026-12-07's fix the door was
+`r3_nvdoor`, the NAVX packets' only: a flight whose packet carried no NAV
+extension - a run's, docked or undocked with no enemy, no large station and
+no planet - left the bit set and both pages as STN left them, so on VGA and
+a lone Hercules the inventory, the station screen or the tutorial stayed in
+the view and came back with every flip; CGA hid it because STN blacks a
+one-page card's view itself. `regulus-arrival` and `regulus-hold` now
+compare the view on EVERY page after each close, 19.14.3.)* On a card of
 one page (CGA; Hercules beside a colour card) R3D composes and copies only
 what it draws, so STN puts the view black first (`st_vclear`, a REP STOSW a
 row). STN saves the cockpit's foot strip (SCR's message slot) at the open
@@ -15244,6 +15252,19 @@ PARTS cursor and the station's keys):
   both pages' views afresh at the close (`RRSLH_VIEW`), so copying each
   open, Tab and key to the hidden page bought nothing: gone, with the dirty
   rectangle. The close still copies the foot strip it put back.
+  **The views are made afresh by EVERY packet's door** (`r3_draw`, not the
+  NAVX door alone - the cheap close above): an STN screen leaves nothing on
+  either page, the one out of sight while it was up included. The rows'
+  `ViewWatch` (`tests/regulushold.py`) reads the view's card units on every
+  page before an open, while it is up and 6 and 30 ticks after the close: of
+  the units the screen changed at most 1 in 20 may still hold its value, the
+  two pages' views may differ only by a frame's motion, and `RRSLH_VIEW` is 0.
+  `regulus-hold` runs it after two of a Skirmish's closes and in a RUN's
+  flight (`run_view`: docked start, LEAVE, then I, H, I, the close timed);
+  `regulus-arrival` after its tutorial's close in flight, an I's and an
+  H's. On the NAVX-only door's build both rows fail every one of those
+  closes on VGA (the stuck bit, 1,800-2,400 units of the screen still on a
+  page, the pages 1,200-2,400 units apart).
 
 Also fixed: `st_cell`'s count took AH from the last glyph row it drew (a
 glyph with a lit eighth row would print a 5-digit count over `st_vb`'s

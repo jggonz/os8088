@@ -4518,6 +4518,47 @@ inventory's open, because a page is text and nothing else.
 pages), the title's DEBUG corner, the owner's own words for the talk, the
 dockmaster's portrait.
 
+## The screen that stayed in the view (2026-12-07)
+
+**The report.** On VGA, closing the inventory or the tutorial in flight left
+the screen's text in the view; a later open and close could bring an
+earlier screen BACK, with stars drawn over it. CGA looked fine. The pods
+agent saw it on a lone Hercules too, with the link's `RRSL_HOLD` stuck at
+80h.
+
+**The cause** was the cheap close's handshake, not the pages. STN sets
+`RRSLH_VIEW` and leaves; R3D was to black both pages' views and draw the
+view whole. But the bit was read in ONE place, `r3_nvdoor` - the door of a
+packet carrying NAV's extension (markers, a sub-window, a large station, a
+planet). A Skirmish always has an enemy, so its packets always did and
+`regulus-hold` never saw the hole; a RUN after the dock merge starts docked
+with nobody about, its packets carry nothing, the bit stayed set forever
+and R3D erased only its own last boxes. Whatever STN drew stayed on its
+page - every page it had drawn on, opening after opening. CGA hid it
+because STN blacks a one-page card's view itself. Introduced with the
+cheap close (81fed5e17); the dock merge made it common.
+
+**The fix** moves the door: `r3_draw` takes the bit from the next packet of
+ANY kind, before its kind is read - `r3_setgeom1`, both views black
+(`r3_pclear`), the packet drawn even if drawn before - and `r3_nvdoor`
+loses its copy. Measured on MartyPC from `st_close` to the second SYSTEM
+frame's end, a run's flight: VGA 73.8 ms before (which redrew nothing) ->
+138.0 ms; Hercules 74.2 -> 208.2. A Skirmish's close, which always took
+the NAVX door, is unchanged work.
+
+**The rows now look.** `ViewWatch` reads the view's card units on every
+page before an open, while it is up, and 6 and 30 ticks after the close.
+On the unfixed build: VGA's page out of sight still held 1,203 of 1,220
+units the inventory drew and the pages differed in 1,821 of 4,096; fixed,
+the pages differ in 11-27 (a frame's motion). `regulus-hold` gained a run's
+flight of its own (`run_view`) and `regulus-arrival` checks its flight's
+closes; on the old door's build both fail every close on VGA. A trap on
+the way: a row's `need()` runs `make`, so an old image copied into `build/`
+is rebuilt from the tree before the row boots - the first "red" runs were
+of the fixed build, and the old door has to be built from its source.
+(`regulus-hold` also needed the arrival merge's split of `st_open` into
+`st_oprep` and `st_odraw`: its open was timed to a call that is gone.)
+
 ## Fuel, wave F1: two tanks and a way to lose (`RR_ABI` 77, 2026-12-07)
 
 **The story.** The owner: *"No hold space for fuel (subspace fuel by distance

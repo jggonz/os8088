@@ -196,7 +196,12 @@ def one(tag, machine, form, lst):
         NK.key(p, "Escape", "LEAVE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
         p.wait_ticks(30)
-        # 4 H IN FLIGHT: the open's cost from the key
+        # 4 H IN FLIGHT: the open's cost from the key - and THE VIEW ON EVERY
+        # PAGE after its close, then after I's open and close, then H's again
+        # (REGULUS-SPEC 19.14.3: nothing a screen drew survives on any page -
+        # a run's flight, whose packets carry no NAV extension: the case R3D's
+        # NAVX-only door missed, red there on every one of the three closes)
+        vw = RH.ViewWatch(m, p, tag)
         COSTS.append((tag, "H in flight: the open", st.cycles_of(go_e, go_r, lambda: m.key("KeyH"))))
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the tutorial)", 20.0)
         p.wait_ticks(4)
@@ -204,10 +209,18 @@ def one(tag, machine, form, lst):
               "%s: H in flight: st_scr %d, kind %d" % (tag, stn(m, p, lst, "st_scr")[0],
                                                      stn(m, p, lst, "st_pgk")[0]))
         shot(m, tag, "a5-flight-help")
+        vw.up()
         NK.key(p, "Escape", "Esc: the flight")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the tutorial", 20.0)
-        p.wait_ticks(20)
+        vw.closed("the tutorial's close in flight", check)
         shot(m, tag, "a6-flight")
+        sysm = lambda: p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        hold = lambda: p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+        RH.view_close(m, p, tag, check, "the inventory's close after it", lambda: m.key("KeyI"),
+                      lambda: m.key("KeyI"), hold, sysm)
+        RH.view_close(m, p, tag, check, "the tutorial's second close", lambda: m.key("KeyH"),
+                      lambda: m.key("Escape"), hold, sysm)
+        shot(m, tag, "a7-flight")
 
 
 def main():

@@ -4573,8 +4573,15 @@ SOAK = [
         "(rrship.sys_station): the station's title, REARM and REFUEL "
         "(stn_take), OUTFIT's page, form and a take, the market's page and "
         "a buy. Prints the open's, the cursors', the pages' and the "
-        "purchases' cycles. Red: st_move without its "
-        "st_detail fails the cursor's detail line",
+        "purchases' cycles. THE VIEW AFTER A CLOSE (19.14.3): the view's "
+        "card units on EVERY page (ViewWatch) after two inventory closes in "
+        "the Skirmish and, in a second boot, a RUN's flight (docked start, "
+        "LEAVE: packets with no NAV extension) after I, H and I - nothing "
+        "the screen drew still there, the pages agreeing, RRSLH_VIEW 0; its "
+        "close timed. Red: st_move without its st_detail fails the cursor's "
+        "detail line; R3D taking RRSLH_VIEW in r3_nvdoor only (the NAVX "
+        "door, before 2026-12-07's fix) fails the run's view on all three "
+        "cards",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
@@ -4588,8 +4595,9 @@ SOAK = [
         "station (run_intro 0, once a run); T the talk and H the tutorial "
         "again at the station; LEAVE; H in SYSTEM: mode HOLD with the "
         "tutorial (STATE's RRST_PGREQ), Esc back. Prints a page step's and "
-        "the flight's open's cycles. Red: st_pend without its run_intro "
-        "write leaves the arrival's step at 1",
+        "the flight's open's cycles; the view on every page after that "
+        "close, an I's and an H's (regulushold.ViewWatch, 19.14.3). Red: "
+        "st_pend without its run_intro write leaves the arrival's step at 1",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-pod", "soak", py("tests/reguluspod.py"), 300.0,

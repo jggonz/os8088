@@ -316,7 +316,7 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 40.0)
         p.wait_ticks(30)
         st = Stn(m, p, lst, form)
-        open_e, open_r = lst.label("st_open"), lst.after_call("st_open", "st_frame")
+        open_e, open_r = lst.label("st_oprep"), lst.after_call("st_odraw", "st_frame")
         key_e, key_r = lst.label("st_key"), lst.after_call("st_key", "st_frame")
         # STN into M4 once (from the cache), so its segment is known to the
         # breakpoints; SYSTEM's row leaves M4 as it is
@@ -337,7 +337,7 @@ def one(tag, machine, form, lst):
             # 1 HOLD
             if os.environ.get("STNPROF"):
                 parts = ["st_title", "st_panel", "st_right", "st_detail", "st_foot", "st_copyall"]
-                offs = [lst.label("st_open")] + [lst.after_call(n, "st_open") for n in parts[:-1]]
+                offs = [lst.label("st_oprep")] + [lst.after_call(n, "st_odraw") for n in parts[:-1]]
                 offs.append(open_r)
                 pr = st.profile(offs, lambda: mode_raw(m, p, K["RRMO_HOLD"]))
                 print("regulushold: %s %s open by part: %s" % (tag, name, list(zip(["geo+run"] + parts, pr))))
@@ -585,6 +585,108 @@ def one(tag, machine, form, lst):
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
             p.wait_ticks(20)
         page_check(m, p, st, lst, tag)
+        # THE VIEW ON EVERY PAGE after the inventory's close, twice (19.14.3;
+        # a Skirmish's packets carry NAV's extension - the run's case, none,
+        # is regulus-arrival's)
+        p.wait_ticks(20)
+        for k in range(2):
+            view_close(m, p, tag, check, "the inventory's close %d" % (k + 1),
+                       lambda: mode_raw(m, p, K["RRMO_HOLD"]), lambda: m.key("KeyI"),
+                       lambda: p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0),
+                       lambda: p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0))
+
+
+# THE VIEW AFTER A CLOSE (REGULUS-SPEC 19.14.3): the card's view rectangle on
+# EVERY page, as card units (a byte; mode 0Dh's four planes' bytes at one
+# offset as one unit) - rrpanel's view, the card pages regulusckart reads
+VIEWCARD = {"cga": ("cga", 4, (0xB8000,)), "herc": ("herc", 8, (0xB0000, 0xB8000)),
+            "vga": ("p16", 8, (0, 32000))}
+
+
+def view_units(m, tag):
+    """[page] -> the view's units, row by row (the machine paused round it)"""
+    import rrpanel as RP
+    ad, ppb, pages = VIEWCARD[tag]
+    A = RP.ADAPTERS[ad]
+    vx, vy, vw, vh = A["view"]
+    b0, b1 = vx // ppb, (vx + vw) // ppb
+    m.pause()
+    out = []
+    try:
+        for pg in pages:
+            if ad == "p16":
+                pl = m.planes(pg, 8000)
+                out.append([(pl[0][o], pl[1][o], pl[2][o], pl[3][o])
+                            for y in range(vy, vy + vh) for o in range(y * 40 + b0, y * 40 + b1)])
+                continue
+            bsh = 2 if ad == "herc" else 1
+            raw = bytes(m.read(pg, 0x8000 if ad == "herc" else 0x4000))
+            out.append([raw[(y & ((1 << bsh) - 1)) * 0x2000 + (y >> bsh) * A["stride"] + b]
+                        for y in range(vy, vy + vh) for b in range(b0, b1)])
+    finally:
+        m.run()
+    return out
+
+
+class ViewWatch(object):
+    """NOTHING AN STN SCREEN DREW SURVIVES ITS CLOSE, on any page (19.14.3):
+    `pre` the view's units on every page before the open (the flight), `up`
+    while the screen is up, `closed` a few frames after the close and again
+    later - (1) of the units the screen changed on a page (up != pre), at
+    most 1 in 20 may still hold the screen's value (a fresh flight frame
+    matches the screen only by chance: a star, the dust), and (2) on a card
+    of two pages the two views agree but for the motion between two frames
+    (a page that kept the screen, or a screen from an EARLIER opening that
+    the visible-page choice left on the page out of sight, disagrees by
+    hundreds of units). The link's RRSLH_VIEW is R3D's to clear: 0 after."""
+    def __init__(self, m, p, tag):
+        self.m, self.p, self.tag = m, p, tag
+        self.pre = view_units(m, tag)
+        self.during = None
+
+    def up(self):
+        self.during = view_units(self.m, self.tag)
+
+
+    def closed(self, what, chk, ticks=(6, 30)):
+        m, p = self.m, self.p
+        for n in ticks:
+            p.wait_ticks(n)
+            now = view_units(m, self.tag)
+            sc = p.block()["segs"]["SCENE"] << 4
+            hold = m.read(sc + K["RRSL"] + K["RRSL_HOLD"], 1)[0]
+            fl = m.read(sc + K["RRSC_FLAGS"], 1)[0]
+            chk(not hold & 0x80, "%s: %s: RRSLH_VIEW still set %d ticks after the close (no "
+                "frame made the view afresh)" % (self.tag, what, n))
+            for k in range(len(now)):
+                ch = [i for i, (a, b) in enumerate(zip(self.pre[k], self.during[k])) if a != b]
+                st = sum(1 for i in ch if now[k][i] == self.during[k][i])
+                chk(st <= max(32, len(ch) // 20),
+                    "%s: %s: page %d %d ticks after the close still holds %d of the %d view "
+                    "units the screen drew" % (self.tag, what, k, n, st, len(ch)))
+            if len(now) == 2:
+                dif = sum(1 for a, b in zip(now[0], now[1]) if a != b)
+                print("regulushold: %s %s +%d ticks: pages differ in %d of %d view units "
+                      "(the packet's flags %02X)" % (self.tag, what, n, dif, len(now[0]), fl))
+                chk(dif <= VIEW_PGDIFF, "%s: %s: %d ticks after the close the two pages' views "
+                    "differ in %d units (a page kept a screen)" % (self.tag, what, n, dif))
+        self.pre = view_units(m, self.tag)
+
+
+VIEW_PGDIFF = 400
+
+
+def view_close(m, p, tag, chk, what, opener, closer, wait_open, wait_closed):
+    """An STN screen opened over the flight and closed, the view checked on
+    every page after (ViewWatch)"""
+    vw = ViewWatch(m, p, tag)
+    opener()
+    wait_open()
+    p.wait_ticks(4)
+    vw.up()
+    closer()
+    wait_closed()
+    vw.closed(what, chk)
 
 
 def page_check(m, p, st, lst, tag):
@@ -634,6 +736,49 @@ def page_check(m, p, st, lst, tag):
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
 
 
+def run_view(tag, machine, form, lst):
+    """A RUN's flight (REGULUS-SPEC 19.14.3): NEW RUN, docked, the arrival's
+    pages and the station passed by Esc, LEAVE - a flight with nobody about,
+    whose packets carry no NAV extension (the case R3D's NAVX-only door
+    missed: the screen stayed on its page). The inventory's close timed, then
+    the view on every page after I, H (the tutorial) and I again"""
+    import regulusgen as RG
+    SP, SH = RG._maps()
+    with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not check(RG.new_run_here(m, p, SH, tag, docked=True), "%s: the run's NEW RUN" % tag):
+            return
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        NK.key(p, "Escape", "the tutorial -> the talk")
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "the talk -> the station")
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(30)
+        sysm = lambda: p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        hold = lambda: p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+        st = Stn(m, p, lst, form)
+        vw = ViewWatch(m, p, tag)
+        m.key("KeyI")
+        hold()
+        p.wait_ticks(4)
+        vw.up()
+        COSTS.append((tag, "run", "close (I)", st.close_cycles(lambda: m.key("KeyI"))))
+        sysm()
+        vw.closed("a run's inventory close", check)
+        for what, key, out in (("a run's tutorial close", "KeyH", "Escape"),
+                               ("a run's second inventory close", "KeyI", "KeyI")):
+            view_close(m, p, tag, check, what, lambda: m.key(key), lambda: m.key(out), hold, sysm)
+
+
 def main():
     need(SYSIMG)
     need(GAMEIMG)
@@ -643,6 +788,7 @@ def main():
         if only and tag != only:
             continue
         one(tag, machine, form, lst)
+        run_view(tag, machine, form, lst)
     for tag, name, what, cyc in COSTS:
         print("regulushold: %-4s %-5s %-15s %9d cycles  %7.1f ms" % (tag, name, what, cyc,
                                                                       cyc * 1000.0 / HZ))
