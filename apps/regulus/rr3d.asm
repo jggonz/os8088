@@ -1004,6 +1004,7 @@ r3_xform:
     mul word [r3_Px]
     call r3_shr6
     mov cx, ax                      ; CX = rx16
+    mov [r3_rx16], ax               ; (r3_turn's half-pixel test)
     pop ax
     mul word [r3_Py]
     call r3_shr6
@@ -1040,12 +1041,13 @@ r3_xform:
     sar dx, cl
     add dx, [r3_h2]
     mov [.cyi - 2], dx
+    call r3_turn                    ; THE EYE LINE (11.3.4): r3_tb = B turned
     ; --- scale the basis: sx[i] = hi16(B[i].x, Px), sy[i] = hi16(B[i].y, Py)
     ; (1/256 px a lattice step) and their multiples; zt[i] = B[i].z >> 4
     mov word [r3_ax], 0
 .ax:
-    mov si, [r3_po]
-    mov bx, [r3_ax]
+    mov si, r3_tb - RRSO_BASIS      ; (the TURNED basis, r3_turn; lo below
+    mov bx, [r3_ax]                 ; reads the packet's)
     add si, bx
     shl bx, 1
     add si, bx                      ; SI -> B[i] (6 bytes an axis)
@@ -1276,6 +1278,7 @@ r3_proj:
     mov dx, 4096
     imul dx
     idiv word [r3_z]
+    mov [r3_tx], ax                 ; (r3_turn's p)
     imul word [r3_fx16]
     call r3_sar12
     mov [r3_cx16], ax
@@ -1283,6 +1286,7 @@ r3_proj:
     mov dx, 4096
     imul dx
     idiv word [r3_z]
+    mov [r3_ty], ax
     imul word [r3_fy16]
     call r3_sar12
     mov [r3_cy16], ax
@@ -1350,6 +1354,144 @@ r3_xlo:
     cmp word [r3_ax], 6
     jb .lo
     ret
+
+; r3_turn - THE EYE LINE (REGULUS-SPEC 11.3.4; rrrender.mesh_turn, rule for
+; rule): the object's basis turned the shortest way that brings it to the
+; view's centre, into r3_tb (three axes, x y z words) - two reflections,
+; u = (p f, (1 + w) f) by r3_tnf / r3_tng, B' = B - 2 u (u . B), z negated,
+; in bytes: d = (u . (B's high bytes)) clamped and >> 6. The basis as it is
+; when max(|tx|, |ty|) rx16 < 32768 (no vertex moves half a pixel).
+; Clobbers AX, BX, CX, DX, SI, DI; keeps ES.
+r3_turn:
+    push es
+    push ds
+    pop es
+    mov si, [r3_po]
+    add si, RRSO_BASIS
+    mov di, r3_tb
+    mov ax, [r3_tx]                 ; m = max(|tx|, |ty|), n = min
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax
+    mov ax, [r3_ty]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, bx
+    jbe .mn
+    xchg ax, bx
+.mn:                                ; BX = m, AX = n
+    mov cx, ax
+    mov ax, bx
+    mul word [r3_rx16]
+    or dx, dx
+    jnz .t
+    or ax, ax
+    js .t
+    mov cx, 9                       ; under half a pixel: as it is
+    rep movsw
+    pop es
+    ret
+.t:
+    shr cx, 1                       ; q = m + (n >> 2) + (n >> 3)
+    shr cx, 1
+    add bx, cx
+    shr cx, 1
+    add bx, cx
+    mov cl, 7
+    shr bx, cl
+    cmp bx, R3_TURNN - 1
+    jbe .i
+    mov bx, R3_TURNN - 1
+.i:
+    mov ch, [r3_tng + bx]           ; CH = u.z
+    mov bl, [r3_tnf + bx]
+    xor bh, bh                      ; BX = f (s.8)
+    mov ax, [r3_ty]
+    call .u
+    push ax                         ; (u.y)
+    mov ax, [r3_tx]
+    call .u
+    pop bx
+    mov bh, bl
+    mov bl, al                      ; BL = u.x, BH = u.y
+%assign r3_k 0
+%rep 3                              ; each axis, unrolled: d = u . (B >> 8)
+    mov al, bl
+    imul byte [si + r3_k + 1]
+    mov dx, ax
+    mov al, bh
+    imul byte [si + r3_k + 3]
+    add dx, ax
+    mov al, ch
+    imul byte [si + r3_k + 5]
+    add ax, dx
+    shl ax, 1                       ; AH = d >> 6, s.7 - clamped to -128..127
+    jo .c%[r3_k]                    ; (an overflow: CF is d's sign)
+    shl ax, 1
+    jo .c%[r3_k]
+    mov cl, ah
+.d%[r3_k]:
+    mov al, bl                      ; x' = x - 2 u.x d
+    imul cl
+    shl ax, 1
+    neg ax
+    add ax, [si + r3_k]
+    stosw
+    mov al, bh                      ; y' = y - 2 u.y d
+    imul cl
+    shl ax, 1
+    neg ax
+    add ax, [si + r3_k + 2]
+    stosw
+    mov al, ch                      ; z' = 2 u.z d - z
+    imul cl
+    shl ax, 1
+    sub ax, [si + r3_k + 4]
+    stosw
+ %assign r3_k r3_k + 6
+%endrep
+    pop es
+    ret
+%assign r3_k 0
+%rep 3
+.c%[r3_k]:
+    mov cl, 127
+    adc cl, 0
+    jmp .d%[r3_k]
+ %assign r3_k r3_k + 6
+%endrep
+.u:                                 ; AX = t -> AL = (t f) >> 13, to +-127/-128
+    imul bx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    cmp dx, 127
+    jle .u1
+    mov dx, 127
+.u1:
+    cmp dx, -128
+    jge .u2
+    mov dx, -128
+.u2:
+    mov al, dl
+    ret
+R3_TURNN    equ 64                   ; rrrender TURN_N: |p| bins of 1/32
+r3_tnf:                             ; rrrender TURN_F: f, s.8
+    db 080h, 080h, 080h, 07Fh, 07Fh, 07Fh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 079h, 078h, 077h, 076h
+    db 075h, 074h, 073h, 072h, 070h, 06Fh, 06Eh, 06Dh, 06Bh, 06Ah, 069h, 068h, 066h, 065h, 064h, 063h
+    db 061h, 060h, 05Fh, 05Eh, 05Dh, 05Ch, 05Ah, 059h, 058h, 057h, 056h, 055h, 054h, 053h, 052h, 051h
+    db 050h, 04Fh, 04Eh, 04Dh, 04Ch, 04Ch, 04Bh, 04Ah, 049h, 048h, 047h, 047h, 046h, 045h, 044h, 044h
+
+r3_tng:                             ; rrrender TURN_G: (1 + w) f, s.7
+    db 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Dh
+    db 07Ch, 07Ch, 07Ch, 07Bh, 07Bh, 07Ah, 07Ah, 07Ah, 079h, 079h, 078h, 078h, 078h, 077h, 077h, 076h
+    db 076h, 076h, 075h, 075h, 075h, 074h, 074h, 074h, 073h, 073h, 073h, 072h, 072h, 072h, 071h, 071h
+    db 071h, 070h, 070h, 070h, 070h, 06Fh, 06Fh, 06Fh, 06Fh, 06Eh, 06Eh, 06Eh, 06Eh, 06Dh, 06Dh, 06Dh
 
 %include "rr3dpp.inc"               ; RRSOL_PERSP: r3_pxf, r3_ppoly (11.3.3)
 
@@ -6312,6 +6454,11 @@ R3VAR r3_mbase, 2                   ; r3_mult's T[0]
 R3VAR r3_S, 2
 R3VAR r3_Px, 2
 R3VAR r3_Py, 2
+R3VAR r3_tx, 2                      ; project_centre's quotients (r3_turn's p)
+R3VAR r3_ty, 2
+R3VAR r3_rx16, 2                    ; the bounding radius, 1/16 px
+R3VAR r3_tu, 4                      ; r3_turn's u, s.7 (3 bytes)
+R3VAR r3_tb, 18                     ; ...and the turned basis
 R3VAR r3_sx, 2
 R3VAR r3_sy, 2
 R3VAR r3_ax, 2
