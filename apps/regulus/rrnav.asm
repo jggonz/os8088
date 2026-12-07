@@ -1830,6 +1830,7 @@ nv_depart:
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
+    mov [FS_epilot], al         ; (RR_SIMVER 24) nobody in the TGT well
     mov [FS_far_timer], ax
     mov [FS_range], ax
     mov bx, FS_bolt

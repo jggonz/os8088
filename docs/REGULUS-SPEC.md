@@ -3819,8 +3819,10 @@ meaning, `RRLN_SETUPS`, `RRPL_*`.
 
 **Bytes** (the images, against 951da0474): FLT 17,319 -> 17,362 (+43: the
 three kinds in `fl_setup`, the spawn's pilot and fight count, the despawn's
-pilot, INIT's second counter, FRAME's pilot byte); NAV 19,993 -> 19,998 (+5:
-the interception's pilot); SND 8,222 -> 8,230 (+8: the pending test); SHL
+pilot, INIT's second counter, FRAME's pilot byte); NAV 19,993 -> 20,001 (+8:
+the interception's pilot, and `nv_depart` - NAV's own copy of `despawn`
+at a departure - clearing it too: `regulusnav`'s long spool parted the
+blocks at `epilot` until it did); SND 8,222 -> 8,230 (+8: the pending test); SHL
 14,015 -> 14,006 (-9: F9's head patch out). VID: 13.5.2.
 
 **Tests.** `regulus-run-new` (13.5.2's row).
