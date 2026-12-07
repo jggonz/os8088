@@ -889,6 +889,54 @@ the old corners, all four paths; the planet bench at rest and rolling on
 each adapter; and KESTREL by keys, GORSE then ASH (a near-half phase),
 with E held through a full turn before and after on CGA, Hercules and VGA.
 
+## 2026-12-07 - A planet's lit side belongs to the world
+
+**What the owner saw.** Parked at a planet of a generated system ("ENTER:
+LAND ANLON" offered, speed 0), he yawed from side to side without rolling.
+With the planet at the right of the view it was a thin crescent lit on its
+right limb; at the left edge it was lit along its bottom. A planet's lit
+side cannot depend on where it sits in the view.
+
+**Why.** The night vector R3D turns the planet's N-gon to was
+`((-L.x) >> 7, L.y >> 7)`: the light in the ship's frame with its depth
+thrown away. That is the light's direction across the line of sight only
+for a disc at the centre. Off the centre a yaw mixes the light's depth into
+its x, and the terminator swung by as much as 77 degrees across the view.
+FLT's area planets (a Skirmish) had the same rule and the same fault.
+
+**The fix.** The light is now read in the disc's own frame: the view
+turned the shortest way that brings the disc to the centre
+(`rrsim.night_vec`; REGULUS-SPEC 17.9, *The lit side is the world's*).
+It is four multiplies, and at the centre it is the old vector exactly.
+NAV takes the eye line it already uses for the phase, so the night still
+holds across an arrival. A yaw alone or a pitch alone now leaves the lit
+side where it is; a roll turns it one for one. Yawing and then pitching
+is itself a small roll of the sky, and that holonomy (up to 8 degrees in
+the view's corner) is the only movement left.
+
+**Proved.** `rrnav --selfcheck` group 15 views each KESTREL planet from
+four places at four rolls, then yaws and pitches it through the whole view:
+7,020 views, one phase, the lit side held, a roll one for one. The old rule
+is its red arm and fails it at 77 degrees. `t_regulus_navmod` holds NAV's
+guest to the reference; a guest with g mis-scaled went red at tick 1.
+`regulusframe` now flies its two fights in the PLANET and 4 PLNTS areas
+and compares FLT's planet, night included, every frame.
+
+**Cost.** Measured with `rrbench scenes` against the commit before, on all
+three machines: scene C (arrived at MERIDIAN, a phase, swinging) NAV's
+frame stage +0.3k cycles on Hercules, +0.2k on CGA and 0.0k on VGA at the
+mean. The whole frame is unchanged within the run's noise (423k, 358k and
+301k). Scene D, with no planet, did not move. Bytes, by symbol span: NAV's
+`nv_bdw` went from 387 to 488 bytes (+101), and FLT's `fl_area` from 336 to
+435 (+99).
+
+**Pictures** (host-rendered by `rrrender`, which R3D equals byte for
+byte; session scratch, not in the repository): `phase-cga.png`,
+`phase-herc.png` and `phase-planar16.png`. Each shows a crescent at the
+right, the centre, the left, the top and the bottom of the view, and
+rolled 40 degrees at the centre, with the old rule on the left and the new
+one on the right.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

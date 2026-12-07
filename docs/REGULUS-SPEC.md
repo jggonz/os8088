@@ -2811,7 +2811,9 @@ writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
 - **FRAME's pick**: the item with the greatest view z; published when that
   z is at least `FA_ZMIN` (10,240, some 51 degrees off the nose), else
   nothing. A sun or a planet is one blob; a planet's night direction is
-  away from the area's light axis (`-L.x`, `L.y`, `SAR 7`); a nebula is its
+  away from the area's light axis L ACROSS THE EYE LINE d, in the disc's
+  own frame (`rrsim.night_vec`, s = `(L . d) >> 14`; *The lit side is the
+  world's*, 17.9 - it was `-L.x`, `L.y`, `SAR 7` until 2026-12-07); a nebula is its
   template's four blobs, each the item's direction plus shifted multiples of
   the two other axes (shifted once a frame); a STATION is an object after
   the enemy (the station model at its level, the world's axes as its basis,
@@ -5936,6 +5938,43 @@ area's phase. Two routes (HIGHDOCK to MERIDIAN, REFINERY to GORSE) have a
 first AREA frame whose pick is another POI: that frame draws no planet, which
 is no phase change.
 
+**The lit side is the world's** (2026-12-07, the owner: parked at a
+planet he yawed it from the right of the view to the left without rolling,
+and its crescent, lit on the RIGHT limb there, was lit along the BOTTOM at
+the left edge). The night was `((-L.x) >> 7, L.y >> 7)` - the light in the
+player's frame with its z DROPPED, which is the light's direction across
+the eye line only for a disc at the CENTRE: off it, a yaw mixes L.z into
+L.x and the terminator swung by up to 77 degrees across the view (`rrnav
+--selfcheck` group 15's red arm). Now (`rrsim.night_vec`, both FLT's area
+planet and NAV's `bd_fields` / `nv_bdw`) it is the light read in the
+DISC'S OWN FRAME - the view turned the shortest way that brings the disc to
+the centre: with E = (vx, -vy, vz) the eye line in the player's frame and
+s = L . E, the turned light is L - E (s + L.z) / (1 + E.z), scaled by
+1 + E.z and halved so every factor is a word:
+
+    g = 8192 + (vz SAR 1),  h = (s SAR 1) + (L.z SAR 1)
+    nx = (vx h - L.x g) >> 21,  ny = (L.y g + vy h) >> 21
+
+four IMULs, 32-bit sums, the high word SAR 5; at the centre (vz 16384)
+exactly the old vector. NAV's E is the TRUE eye line (the phase's, so the
+night holds across an arrival as the phase does: group 14) and s the
+phase's dot; FLT's E is the pick's d and s `(L . d) >> 14`. A yaw alone or
+a pitch alone leaves it EXACTLY where it is (along the view's centre
+lines); off them a yaw-then-pitch is itself a small roll of the sky about
+the eye line (at most 0.6 |yaw x pitch| radians: 8 degrees in the view's
+very corner), and a roll turns it one for one; the PHASE never depended on
+the view. **Group 15** puts the view on each KESTREL planet from four
+places at four rolls and yaws and pitches it through the whole view: one
+phase, the night's angle held to the s.7 vector's own steps plus that
+holonomy, a roll one for one - 7,020 views; the old rule fails it (by
+77 degrees). Cost: NAV three `nv_wcol`s for the eye in view space, the
+light's z and four IMULs (`nv_bdw` 387 -> 488 bytes); FLT three IMULs for
+s and four (`fl_area` 336 -> 435 bytes). Measured (`rrbench scenes`
+against the commit before): scene C's NAV frame stage +0.3k / +0.2k /
+0.0k cycles (Hercules / CGA / VGA, means), the frame unchanged within the
+noise. PUBLISH ONLY: `RR_SIMVER` and `RR_ABI` stand. Pictures:
+the diary's `phase-{cga,herc,planar16}.png`.
+
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
 list (a new kind is a draw routine in `rrrender.py` and R3D and no change
@@ -6043,9 +6082,10 @@ checks the guest's bytes against it - 17.19):
   NAV's) gets the AREA'S PICK - the item furthest ahead, inside `FA_ZMIN`,
   not in a drop-out - as its backdrop (`rrnav.bd_fields`): a sun or a
   planet one blob (its direction in view space, its drawn tangent, its
-  ink); a planet's night offset from the light (`(-L.x) >>
-  7, L.y >> 7`, L the light in the player's frame; (57, 95) under 8 or with
-  none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
+  ink); a planet's night offset from the light ACROSS THE TRUE EYE LINE,
+  in the disc's own frame (`rrnav.night_vec`, *The lit side is the
+  world's* below; L the light in the player's frame; (57, 95) under 8 or
+  with none), `RRSB_NIGHTINK` the night's shade 1, and its PHASE `-((dot14(light,
   e) * 127) >> 14)`, clamped to +-127; a nebula its four blobs off `U =
   unit14(e x d)`, `V = d x U` (e the axis d is least along). FLT's light
   and objects stand. With the overlay in effect (on, no contact, AREA or

@@ -64,7 +64,11 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("gunship", "raider", 3, None), ("fighter", "gunship", 7, WEAKEN))
+FIGHTS = (("gunship", "raider", 3, None, 1), ("fighter", "gunship", 7, WEAKEN, 6))
+                                # (the last its AREA, RRSN_AREA: PLANET and 4
+                                # PLNTS, so the turning fights carry planets
+                                # across the view and FLT's NIGHT is compared
+                                # every frame - REGULUS-SPEC 11.3, 17.9)
                                 # (the kill LAST: SHL's result screen has a
                                 # life of its own a next fight would meet)
 PRELUDE, NPRELUDE = S.IN_YAW_R | S.IN_PITCH_UP | S.IN_FIRE1, 40
@@ -104,9 +108,27 @@ def geometry(m, p):
                  for n in ("RRG_VW", "RRG_VH", "RRG_FX", "RRG_FY"))
 
 
-def compare(sc, out):
-    """-> [what differs] between the guest's SCENE and frame_publish's."""
+def compare(sc, out, bd=None, seen=None):
+    """-> [what differs] between the guest's SCENE and frame_publish's - and
+    the AREA'S BACKDROP against rrsim.area_packet's `bd` (its kind; a
+    planet's direction, radius, ink and NIGHT, which turns with the view
+    only by a roll: rrsim.night_vec, 2026-12-07)."""
     errs = []
+    b = K["RRSC_BD"]
+    wk = {None: 0, "sun": 1, "planet": 2, "nebula": 3}[bd and bd["kind"]]
+    if sc[b + K["RRSB_KIND"]] != wk:
+        errs.append("backdrop kind %d, rrsim %d" % (sc[b + K["RRSB_KIND"]], wk))
+    elif wk == 2:
+        q = b + K["RRSB_BLOB"]
+        got = (list(struct.unpack_from("<3h", sc, q + K["RRSD_DIR"])),
+               struct.unpack_from("<H", sc, q + K["RRSD_RADIUS"])[0],
+               list(struct.unpack_from("<bb", sc, b + K["RRSB_NIGHTX"])))
+        want = (bd["dir"], bd["radius"], bd["night"])
+        if got != want:
+            errs.append("the planet %r, rrsim %r" % (got, want))
+        elif seen is not None:          # (how many distinct nights: '_' is
+            seen.setdefault("_nights", set()).add(tuple(bd["night"]))   # not printed)
+            seen["planet nights"] = len(seen["_nights"])
     nl = sc[K["RRSC_NLINE"]]
     gl = [list(struct.unpack_from("<4hB", sc, K["RRSC_LINE"] + j * K["RRSC_LINESZ"]))
           for j in range(nl)]
@@ -147,7 +169,7 @@ def compare(sc, out):
     return errs
 
 
-def fight(m, p, tag, pl, en, seed, seen, weak=None):
+def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0):
     """One fight in lockstep; -> frames compared (or None on a difference)."""
     b = p.block()
     spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
@@ -157,7 +179,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None):
     try:
         m.write((state << 4) + K["RRST_SCEN"],
                 struct.pack("<BBHBB", S.SHIP_NAMES.index(pl),
-                            S.SHIP_NAMES.index(en), seed, K["RRSNF_SET"], 0))
+                            S.SHIP_NAMES.index(en), seed, K["RRSNF_SET"], area))
     finally:
         m.run()
     r = p.command("load", K["RRM_FLT"])        # INIT afresh: the scenario, and
@@ -196,7 +218,8 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None):
                                                            st[i], want[i]))
                     return None
                 out = S.frame_publish(ref, fev, fev2, fs, g)
-                errs = compare(sc, out)
+                errs = compare(sc, out, S.area_packet(area, [ref.WX, ref.WY, ref.WZ])[0],
+                               seen)
                 if errs:
                     check(False, "%s: frame %d (tick %d, fev %04X fev2 %04X): %s"
                           % (what, f, ref.tick, fev, fev2, "; ".join(errs)))
@@ -283,10 +306,12 @@ def one(tag, machine):
         r = p.command("host", 1)
         check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
         seen = {}
-        for pl, en, seed, weak in FIGHTS:
-            if fight(m, p, tag, pl, en, seed, seen, weak) is None:
+        for pl, en, seed, weak, area in FIGHTS:
+            if fight(m, p, tag, pl, en, seed, seen, weak, area) is None:
                 return
         missing = [k for k in WANT if not seen.get(k)]
+        if seen.get("planet nights", 0) < 8:    # (the turning fights carry
+            missing.append("8 planet nights")   # planets across the view)
         check(not missing, "%s: the fights never showed %s - they compare less "
               "than the row claims (seen %s)" % (tag, missing, {
                   k: v for k, v in seen.items() if not k.startswith("_")}))

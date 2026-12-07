@@ -2617,6 +2617,16 @@ def eye_at(nv, i):
     return nv.Ps if nv.mode == NM_JUMP and i == nv.dest else nv.P
 
 
+def night_vec(L, v, s):
+    """THE NIGHT ON THE GLASS (REGULUS-SPEC 17.9, 2026-12-07): rrsim's
+    night_vec, with v the TRUE eye line in view space (the phase's, so the
+    night holds across an arrival as the phase does - the displayed
+    direction is nudged and pinned) and s = light . eye (the phase's dot).
+    Four IMULs."""
+    C(mul=4, mem=8, alu=12)
+    return S.night_vec(L, v, s)
+
+
 def bd_fields(sy, poi, d, t, W, light, d_true=None):
     """THE BACKDROP NAV writes (17.9; rrnav.asm nv_bdw): POI `poi` along
     world direction d at drawn tangent t; `light` the light's entry in the
@@ -2661,14 +2671,15 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
             light = unit14([lp['x'] - p['x'], lp['y'] - p['y'],
                             (lp['z'] << ZSH) - (p['z'] << ZSH)])
         if light is not None:
+            dp = d_true if d_true is not None else d    # (the TRUE eye line:
+            s = dot14(light, dp)                        # the same at the last
+            ph = max(-127, min(127, -((s * 127) >> 14)))    # jump tick, the
+            # drop-out and the area - the displayed one is nudged and pinned,
+            # and moves at the arrival)
             L = to_player(W, light)
-            ax, ay = (-L[0]) >> 7, L[1] >> 7
+            ax, ay = night_vec(L, to_view(W, dp), s)
             if abs(ax) + abs(ay) >= 8:
                 nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
-            dp = d_true if d_true is not None else d    # (the TRUE eye line:
-            ph = max(-127, min(127, -((dot14(light, dp) * 127) >> 14)))  # the
-            # same at the last jump tick, the drop-out and the area - the
-            # displayed one is nudged and pinned, and moves at the arrival)
         out[2] = struct.pack('<bbBb', nx, ny, T.ink(T.MAT['night'], 1), ph)
     return out
 
@@ -3083,10 +3094,24 @@ def selfcheck():
     #     every DROP frame and the first AREA frame is ONE value
     routes = arrival_phases(sy)
     n += 1
+    # 15. A PLANET'S LIT SIDE IS THE WORLD'S (17.9, 2026-12-07): a yaw or a
+    #     pitch leaves the phase and the night's angle where they are, a
+    #     roll turns the night one for one; the old rule (the light's z
+    #     dropped) is the red arm
+    nviews, nworst = night_holds(sy)
+    try:
+        night_holds(sy, red=True)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('group 15 cannot fail: the old night passed it')
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
-          'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace)'
-          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes))
+          'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace; %d views, '
+          'one lit side, worst %.1f degrees past the holonomy)'
+          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes,
+             nviews, nworst))
 
 
 def _arrival_fly(st, sy, dest, rec):
@@ -3137,6 +3162,99 @@ def _arrival_sure(st, sy, dest, rec):
             rec.extend(r)
             return True
     return False
+
+
+def _view_W(fwd, roll, yaw, pitch):
+    """A view W (rrnav's: W[a][c] = player axis c's world component a) whose
+    nose was put on world direction fwd, rolled by `roll`, then yawed and
+    pitched by the SHIP'S OWN axes (degrees) - the planet then sits off the
+    centre by the turn, the opposite way. s2.14, rounded."""
+    def un(v):
+        n = math.sqrt(sum(c * c for c in v))
+        return [c / n for c in v]
+
+    def rot(a, b, t):                   # a, b turned by t in their own plane
+        c, s = math.cos(math.radians(t)), math.sin(math.radians(t))
+        return ([c * a[k] + s * b[k] for k in range(3)],
+                [c * b[k] - s * a[k] for k in range(3)])
+    z = un(fwd)
+    up = [0.0, 0.0, 1.0] if abs(z[2]) < 0.9 else [1.0, 0.0, 0.0]
+    x = un([z[1] * up[2] - z[2] * up[1], z[2] * up[0] - z[0] * up[2],
+            z[0] * up[1] - z[1] * up[0]])            # right = nose x up
+    y = [x[1] * z[2] - x[2] * z[1], x[2] * z[0] - x[0] * z[2],
+         x[0] * z[1] - x[1] * z[0]]                  # up = right x nose (look_at)
+    x, y = rot(x, y, roll)
+    x, z = rot(x, z, yaw)               # yaw about the ship's y
+    y, z = rot(y, z, pitch)             # pitch about its x
+    return [[T.rnd(16384 * v[a]) for v in (x, y, z)] for a in range(3)]
+
+
+def night_holds(sy, red=False):
+    """Group 15 (REGULUS-SPEC 17.9, 2026-12-07): A PLANET'S LIT SIDE IS THE
+    WORLD'S. From points about each planet of sy, the view put on it at
+    several rolls and then YAWED and PITCHED by the ship's own axes through
+    the view (+-30 and +-20 degrees: the disc from edge to edge), bd_fields'
+    phase and night: the PHASE one value everywhere; the night's ANGLE on
+    the glass held - along the centre lines within the s.7 vectors' own
+    steps (q) and W's rounding (NH_TOL), and off them within the turn's own holonomy
+    (yawing then pitching IS a small roll of the sky about the eye line,
+    0.6 |yaw x pitch| radians) - and a ROLL turning it one for one. red:
+    the old rule (the light with its z dropped) in bd_fields' place, which
+    must fail. -> (views checked, the worst deviation in degrees)."""
+    import struct
+    NH_TOL = 0.5                        # W's own rounding
+    global night_vec
+    keep = night_vec
+    if red:
+        night_vec = lambda L, v, s: ((-L[0]) >> 7, L[1] >> 7)  # noqa: E731
+    try:
+        n, worst = 0, -99.0
+        for pi, p in enumerate(sy['pois']):
+            if p['kind'] != K_PLANET:
+                continue
+            Pp = ppos(p)
+            for off in ([9000, 2000, 1500], [-7000, 6000, -2500], [3000, -9000, 4000],
+                        [-2000, -3000, -9000]):
+                E = [Pp[c] - off[c] for c in range(3)]
+                d = eye_dir(p, E)
+
+                def fields(roll, yaw, pitch):
+                    W = _view_W([x / 16384 for x in d], roll, yaw, pitch)
+                    b = bd_fields(sy, pi, d, 500, W, True, d)[2]
+                    nx, ny, _, ph = struct.unpack('<bbBb', b)
+                    return math.degrees(math.atan2(ny, nx)), ph, (nx, ny)
+
+                def dev(a, b):
+                    return abs((a - b + 180) % 360 - 180)
+
+                def q(v):                       # a floored s.7 vector's own
+                    return math.degrees(math.atan2(1.42, math.hypot(*v)))   # error
+                a0, ph0, nv0 = fields(0, 0, 0)
+                if math.hypot(*nv0) < 24:
+                    continue                    # (nearly full or new: no side)
+                for roll in (0, 35, -70, 150):
+                    ar, phr, nvr = fields(roll, 0, 0)
+                    assert phr == ph0, ('the phase moved with a roll', p['name'], roll)
+                    # (_view_W's +r turns the ship's x toward its y, so the
+                    # sky turns the other way: +r on the glass, whose y is
+                    # down)
+                    dr = dev(ar, a0 + roll)
+                    assert dr <= q(nv0) + q(nvr) + NH_TOL, (
+                        'a roll did not turn the night one for one', p['name'], off, roll, a0, ar)
+                    for yaw in range(-30, 31, 5):
+                        for pitch in range(-20, 21, 5):
+                            a, ph, nv_ = fields(roll, yaw, pitch)
+                            assert ph == ph0, ('the phase moved', p['name'], yaw, pitch)
+                            hol = 0.6 * math.degrees(math.radians(abs(yaw)) *
+                                                     math.radians(abs(pitch)))
+                            e = dev(a, ar) - hol - q(nvr) - q(nv_)
+                            worst = max(worst, e)
+                            assert e <= NH_TOL, ('the lit side moved with the view', p['name'],
+                                                 off, roll, yaw, pitch, ar, a)
+                            n += 1
+        return n, worst
+    finally:
+        night_vec = keep
 
 
 def arrival_phases(sy):

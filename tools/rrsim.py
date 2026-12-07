@@ -3405,12 +3405,35 @@ def area_packet(area, W):
     if k == FA_PLANET:
         if light is None:
             nx, ny = 57, 95
-        else:
-            L = area_dir(W, light, 0xFF, 0)
-            nx, ny = _w16(-L[0]) >> 7, L[1] >> 7
+        else:                           # the night ACROSS THE EYE LINE, in
+            L = area_dir(W, light, 0xFF, 0)     # the disc's own frame (night_vec):
+            nx, ny = night_vec(L, vd, (L[0] * d[0] + L[1] * d[1] + L[2] * d[2]) >> 14)
         bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
         bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
     return bd, None
+
+
+def night_vec(L, v, s):
+    """A planet's NIGHT on the glass (REGULUS-SPEC 11.3, 17.9; 2026-12-07):
+    L the light (toward it) in the PLAYER'S frame (y up), v the disc's eye
+    line in VIEW space (y down), s = (L . eye) >> 14. The light's part
+    across the eye line read in the disc's OWN frame - the view turned the
+    shortest way that brings the disc to the centre - so a yaw or a pitch
+    alone leaves the lit side where it is (exactly along the view's centre
+    lines) and a roll turns it one for one. It was (-L.x, L.y) >> 7, the
+    light with its z DROPPED, right only at the centre: yawed across the
+    view a planet's lit side swung from one limb to another. With E = (vx,
+    -vy, vz) the eye in the player's frame the turned light is L - E (s +
+    L.z) / (1 + E.z); scaled by 1 + E.z (a direction) and halved so every
+    factor is a word: g = 8192 + (vz SAR 1), h = (s SAR 1) + (L.z SAR 1),
+        nx = (vx h - L.x g) >> 21,   ny = (L.y g + vy h) >> 21
+    (IMULs, 32-bit sums, the high word SAR 5); at the centre (vz 16384)
+    exactly the old ((-L.x) >> 7, L.y >> 7). FLT's area planet (eye: the
+    pick's d, s against it) and NAV's (rrnav.bd_fields: the TRUE eye line,
+    s the phase's) both."""
+    g = 8192 + (v[2] >> 1)
+    h = (s >> 1) + (L[2] >> 1)
+    return (v[0] * h - L[0] * g) >> 21, (L[1] * g + v[1] * h) >> 21
 
 
 def area_pick_z(area, W):
