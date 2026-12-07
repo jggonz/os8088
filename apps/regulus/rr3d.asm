@@ -2014,21 +2014,21 @@ r3p_segend:
     cmp byte [r3_core], 0
     jne %%vf
     mov [r3p_vclip.%1f - 1], dl
-    mov [r3p_vclip.%1i - 2], ax
+    mov [r3p_vclip.%1i - 1], al
     jmp short %%x
 %%vf:
     mov [r3p_vfree.%1f - 1], dl
-    mov [r3p_vfree.%1i - 2], ax
+    mov [r3p_vfree.%1i - 1], al
     jmp short %%x
 %%e:
     cmp byte [r3_core], 0
     jne %%ef
     mov [r3p_eclip.%1f - 1], dl
-    mov [r3p_eclip.%1i - 2], ax
+    mov [r3p_eclip.%1i - 1], al
     jmp short %%x
 %%ef:
     mov [r3p_efree.%1f - 1], dl
-    mov [r3p_efree.%1i - 2], ax
+    mov [r3p_efree.%1i - 1], al
 %%x:
 %endmacro
 %macro R3SLOPE 1                    ; %1 = l or r
@@ -2504,9 +2504,23 @@ r3_fillbox:
     xor ch, ch
     mov bp, cx                      ; BP = rows
     xor ax, ax
+%if R3_P16                         ; PLANAR: the odd byte decided once a box,
+    shr bx, 1                       ; not once a row (BX = words)
+    jnc .row
+.ro:
+    mov cx, bx
+    rep stosw
+    stosb
+    add di, dx
+    dec bp
+    jnz .ro
+    jmp short .rx
+%endif
 .row:
     mov cx, bx
-%if R3_PG
+%if R3_P16
+    rep stosw
+%elif R3_PG
     shr cx, 1
     rep stosw
     adc cx, cx                      ; (REP STOSW keeps SHR's carry)
@@ -2522,6 +2536,7 @@ r3_fillbox:
 %endif
     dec bp
     jnz .row
+.rx:
     pop cx
     pop bx
 .x:
@@ -3764,14 +3779,23 @@ r3_planet:
 ; box was erased whole (no interlace this frame or last) and no STREAK can
 ; have entered it (the dust plotted as dots: r3_dplot skips the live boxes),
 ; a half in an ink whose pattern is all black writes black over black - not
-; drawn (a NAV night half, the common case). 1bpp and 2bpp only: the planar
-; build's halves are PLANAR's
+; drawn (a NAV night half, the common case). PLANAR: the page's erase is
+; set/reset's colour 0 (r3_gcerase) over this page's own history (r3_pbeg's
+; r3_hswap), so the box is black where the ink's colour is 0 - and neither
+; page's history may hold an interlaced box (r3_kprv: the other page's)
 r3_phalf:
-%if R3_P16 == 0
     cmp word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
     jne .ink
     mov bl, [r3_ilc]
     or bl, [r3_prv + R3_IL]
+%if R3_P16
+    or bl, [r3_kprv + R3_IL]
+    jnz .ink
+    mov bl, dl
+    xor bh, bh
+    cmp byte [rr_ink_p16 + bx], 0
+    jne .ink
+%else
     jnz .ink
     mov bl, dl
     xor bh, bh
@@ -3781,9 +3805,9 @@ r3_phalf:
     mov cx, [bx]
     or cx, [bx + 2]
     jnz .ink
+%endif
     ret
 .ink:
-%endif
     mov cl, [r3_dn]
     xor ch, ch
 .m:
@@ -5344,8 +5368,7 @@ r3_line:
  %elif %1 == 3                      ; (COMPOSE, the colour every bit lit)
     or [es:di], ah
  %elif %1 == 1
-    mov al, [es:di]                 ; (the latches)
-    mov [es:di], ah
+    and [es:di], ah                 ; (read mode 1: the latches, the mask)
  %else
     push dx
     mov dx, 3CEh
@@ -5355,8 +5378,7 @@ r3_line:
     mov al, ah
     out dx, al
     pop dx
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al                  ; (the latches; set/reset's data)
  %endif
 %endmacro
 ; R3INVIEW %1 - after R3CHUNK (CX = the chunk's steps, > 0): to .f, the walk's
