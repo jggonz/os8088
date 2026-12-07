@@ -1498,11 +1498,18 @@ def planes_of(rows, stride=40):
 RSET = (1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32)
 
 
-def encode(rows, keep_out=None):
+UBAND = 8              # the UP candidates' band: rows a mask serves
+
+
+def encode(rows, keep_out=None, umask=None, chosen=None):
     """The op stream (module docstring). keep_out = (byte x0, x1, row y0, y1)
     inclusive: bytes the stream must SKIP whatever they hold (the view).
     apps/regulus/rrckp.asm ck_enc is this function, decision for decision -
-    the guest's stream is this one byte for byte (reguluscockpit checks)."""
+    the guest's stream is this one byte for byte (reguluscockpit checks).
+    umask: [band] -> the RSET rows (bit i: RSET[i]) ROW and UP look at in
+    that band of UBAND rows (None: all); chosen: {band: bits} each ROW's and
+    UP's r is ORed into (ck_family: the masks are what the eight ships
+    chose)."""
     out = bytearray()
     nrows = len(rows)
     y = 0
@@ -1524,9 +1531,12 @@ def encode(rows, keep_out=None):
                 return False
             x0, x1, y0, y1 = keep_out
             return y0 <= y <= y1 and x0 <= xx <= x1
-        same = [r for r in RSET if y - r >= 0 and rows[y - r] == row]
+        same = [r for i, r in enumerate(RSET) if y - r >= 0 and rows[y - r] == row
+                and (umask is None or umask[y // UBAND] >> i & 1)]
         if same:                    # ROW / ROWS: the whole row as one r rows up
             r = same[0]
+            if chosen is not None:
+                chosen[y // UBAND] = chosen.get(y // UBAND, 0) | 1 << RSET.index(r)
             k = 1
             while y + k < nrows and k < 255 and rows[y + k] == rows[y + k - r]:
                 k += 1
@@ -1549,8 +1559,10 @@ def encode(rows, keep_out=None):
                 continue
             # UP: the same bytes some rows above
             best_u, best_r = 0, 0
-            for r in RSET:
+            for i, r in enumerate(RSET):
                 if y - r < 0:
+                    continue
+                if umask is not None and not umask[y // UBAND] >> i & 1:
                     continue
                 k = 0
                 while (x + k < n and k < 63 and not inview(x + k)
@@ -1563,6 +1575,8 @@ def encode(rows, keep_out=None):
                 f += 1
             if best_u >= 3 and best_u >= f:
                 flush()
+                if chosen is not None:
+                    chosen[y // UBAND] = chosen.get(y // UBAND, 0) | 1 << RSET.index(best_r)
                 out += bytes((0xC0 | (best_u - 1), best_r))
                 x += best_u
             elif f >= 3:
@@ -2189,6 +2203,23 @@ def ck_family(fam):
         ships[ship] = serialise(compile_ops(c.ops[lay_n:], lay_n), mnum)
     tiles = {a: b"".join(tile(a, m) for m in mats) for a in adapters}
     streams = {}
+    umasks = {}
+    for a in adapters:
+        # THE ROW MASKS: the RSET rows any ship's ROW or UP chose, a band of
+        # UBAND rows (and a plane) at a time - the guest looks at those
+        # alone, and since every ship's choice is among them the streams do
+        # not move (asserted below: each ship's stream with the masks is the
+        # one without). ROW takes the FIRST equal row of the list, and the
+        # one a ship took is in its band's mask, so no nearer one is missed
+        nb = (ADAPTERS[a]["h"] + UBAND - 1) // UBAND
+        np_ = 4 if a == "p16" else 1
+        ch = [dict() for _ in range(np_)]
+        for ship in SHIPS:
+            c = built[(a, ship)][0]
+            rr = card_rows(a, c)
+            for p in range(np_):
+                encode(rr[p] if a == "p16" else rr, view_keep_out(a), chosen=ch[p])
+        umasks[a] = [[ch[p].get(b, 0) for b in range(nb)] for p in range(np_)]
     for ship in SHIPS:
         slots = (mats.index(MAT["P." + ship]), mats.index(MAT["F." + ship]))
         for a in adapters:
@@ -2205,11 +2236,14 @@ def ck_family(fam):
             assert pxs == want, (a, ship, "the composer's ops do not draw the art")
             if a == "p16":
                 planes = card_rows(a, c)
-                st = b"".join(encode(planes[p], view_keep_out(a)) for p in range(4))
+                st = b"".join(encode(planes[p], view_keep_out(a), umasks[a][p]) for p in range(4))
+                assert st == b"".join(encode(planes[p], view_keep_out(a)) for p in range(4))
             else:
-                st = encode(card_rows(a, c), view_keep_out(a))
+                st = encode(card_rows(a, c), view_keep_out(a), umasks[a][0])
+                assert st == encode(card_rows(a, c), view_keep_out(a)), \
+                    (a, ship, "the UP masks moved the stream")
             streams[(a, ship)] = st
-    return dict(mats=mats, layout=lay_blob, ships=ships, tiles=tiles, slots={
+    return dict(mats=mats, layout=lay_blob, ships=ships, tiles=tiles, umasks=umasks, slots={
         s: (mats.index(MAT["P." + s]), mats.index(MAT["F." + s])) for s in SHIPS}), streams, built
 
 
@@ -2228,10 +2262,15 @@ def emit_ck(outdir, fam, part, streams):
     L = ["; GENERATED by tools/rrpanel.py --emit - do not edit, do not commit",
          "; the cockpits' ART as the composer's ops (REGULUS-SPEC 13.2.1): the %s family"
          % fam, "%define CK_RSET " + ", ".join(str(r) for r in RSET),
-         "CK_NMAT equ %d" % len(part["mats"]),
+         "CK_NMAT equ %d" % len(part["mats"]), "CK_UBAND equ %d" % UBAND,
          "CK_NSHIP equ %d" % len(SHIPS)]
     for a in adapters:
         L += db_lines("ck_tiles_%s" % a, part["tiles"][a])
+        L.append("ck_umask_%s:                     ; the ROW masks, a plane's bands"
+                 " (encode)" % a)
+        for pl in part["umasks"][a]:
+            for i in range(0, len(pl), 12):
+                L.append("    dw " + ", ".join(str(v) for v in pl[i:i + 12]))
     L.append("ck_ships:                           ; dw the ops, db P, db F")
     for s in SHIPS:
         L.append("    dw ck_ops_%s" % s)
