@@ -2428,9 +2428,13 @@ nv_fsys:
 ; DOCK_HU: object 1 LARGE, grown by g = gmax (DOCK_HU - lrange) / DOCK_HU
 ; (RRSOL_BIG | g << RRSOL_GSH; gmax NV_BIGG_MONO on CGA and Hercules,
 ; NV_BIGG_PLANAR on the planar card: N3's measured fit, 17.9.1). -> CF=1 when
-; it grew one (the packet then needs RRSF_NAVX)
+; it grew one (the packet then needs RRSF_NAVX). Never a RING (FLB_RING, the
+; lanegate): it is flown THROUGH, in true perspective (RRSOL_PERSP, FLT's
+; fl_alocal; REGULUS-SPEC 11.3.3)
 nv_big:
     test byte [FS_flags], FSF_ENEMY
+    jnz .n
+    test byte [FS_lbump + 1], FLB_RING >> 8
     jnz .n
     cmp byte [FS_lkind], 0
     je .n

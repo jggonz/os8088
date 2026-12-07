@@ -319,6 +319,8 @@ def mesh_transform(obj, g):
     """-> dict with screen vertices, or None if culled. Exact integer rules."""
     m = model(obj["model"])
     L = m["levels"][obj.get("level", 0)]
+    if obj.get("persp"):
+        return persp_transform(obj, L, g)
     pc = project_centre(obj["centre"], g)
     if pc is None:
         return None
@@ -401,11 +403,181 @@ def mesh_noclamp(t, g):
 FLASH_INK = 7          # hull, shade 7: solid white on all three formats
 
 
+# =====================================================================
+# A model in TRUE PERSPECTIVE (RRSOL_PERSP: the lanegate's ring, REGULUS-
+# SPEC 11.3.3) - flown THROUGH, so its frame passes round the view
+# =====================================================================
+
+PERSP_K = 1129          # hu a lattice unit x 64 near: the sim's ring (rrsim
+                        # RING_IN / RING_OUT: 300/17 hu, 64 x 17.65)
+PERSP_ZN = 16           # the near plane, 1/64 lattice (~4 hu near)
+PERSP_MODELS = ("lanegate",)   # the models drawn PERSP: rrsim's LB_RING
+PERSP_MAXC = 4          # a PERSP model's face's corners at most: clipped,
+                        # PERSP_MAXC + 5 (R3D's r3_pcA/r3_pcB, R3_PMAXC)
+PERSP_MAXP = 48         # a face's points after persp_split (r3_pvb, R3_PMAXP)
+PERSP_SPLIT = 11        # an edge's |dx16| >> 11, + 1: the pieces it is cut in
+
+
+def persp_k(r):
+    """kk, the model's hu a lattice unit x 64 at range r: the size curve's
+    own at the centre, (S r) >> 13 (S the RANGE table's: MUL, the 32-bit
+    product shifted), until that falls under PERSP_K - near 1 km, where the
+    curve meets the ring's true size - and PERSP_K inside it: the ring is
+    drawn at its true size as the sim flies through it, and nothing pops
+    where the rule changes."""
+    return max(PERSP_K, (T.scale_for_range(r) * r) >> 13)
+
+
+def persp_planes(g):
+    """(TX, TY): the view's half-width and half-height plus a pixel, as
+    tangents 4.12: ((w8 + 16) << 12) DIV fx16, likewise y."""
+    return ((g["w"] * 8 + 16) << 12) // g["fx16"], ((g["h"] * 8 + 16) << 12) // g["fy16"]
+
+
+def persp_f(V, k, TX, TY):
+    """Plane k's value at V (1/64 lattice, view space), 32-bit: inside when
+    >= 0. 0 the near plane z >= PERSP_ZN; 1..4 the view's sides with a
+    pixel's margin: 4096 x <= TX z, -4096 x <= TX z, y likewise."""
+    x, y, z = V
+    if k == 0:
+        return z - PERSP_ZN
+    if k == 1:
+        return TX * z - (x << 12)
+    if k == 2:
+        return TX * z + (x << 12)
+    if k == 3:
+        return TY * z - (y << 12)
+    return TY * z + (y << 12)
+
+
+def persp_cut(P, Q, a, b):
+    """Where P..Q meets a plane, a = f(P) and b = f(Q) on opposite sides:
+    |a| and |a| + |b| shifted right together until the sum is under 32768,
+    t = (|a| << 14) DIV the sum (0..16384), each component P + ((Q - P) t)
+    >> 14 (IMUL, the 32-bit product shifted: floor)."""
+    ua, s = abs(a), abs(a) + abs(b)
+    while s >= 32768:
+        ua, s = ua >> 1, s >> 1
+    t = (ua << 14) // s
+    assert all(-32768 <= Q[c] - P[c] < 32768 for c in range(3)), (P, Q)
+    return [P[c] + (((Q[c] - P[c]) * t) >> 14) for c in range(3)]
+
+
+def persp_proj(V, g, TX, TY):
+    """A view-space point (1/64 lattice, z >= PERSP_ZN) -> a polygon vertex
+    (vx16, x256, row) by project_centre's rule: tx = IDIV(x << 12, z)
+    clamped to +-TX (a cut point can lie a unit outside its plane -
+    persp_cut's t is 14 bits - and near the near plane a unit is pixels; a
+    vertex inside every plane is never moved), vx16 = (tx fx16) >> 12; ty
+    likewise by TY; row = ((vy16 + 8) >> 4) + h/2 (a mesh vertex's)."""
+    tx = min(max(T.idiv_trunc(V[0] << 12, V[2]), -TX), TX)
+    ty = min(max(T.idiv_trunc(V[1] << 12, V[2]), -TY), TY)
+    vx, vy = (tx * g["fx16"]) >> 12, (ty * g["fy16"]) >> 12
+    return (vx, (vx << 4) + (g["w"] << 7), ((vy + 8) >> 4) + (g["h"] >> 1))
+
+
+def persp_split(pts, g):
+    """Every edge cut into n = (|dx16| >> PERSP_SPLIT) + 1 pieces, so each
+    is an edge_slope operand (|dx16| < 4096; a stepping edge has dy >= 2,
+    so its slope fits a word): the points P + IDIV(d j, n) in vx16 and in
+    rows (truncated, so the rows stay monotone)."""
+    out = []
+    for i, P in enumerate(pts):
+        Q = pts[(i + 1) % len(pts)]
+        out.append(P)
+        dx, dr = Q[0] - P[0], Q[2] - P[2]
+        n = (abs(dx) >> PERSP_SPLIT) + 1
+        for j in range(1, n):
+            x = P[0] + T.idiv_trunc(dx * j, n)
+            out.append((x, (x << 4) + (g["w"] << 7), P[2] + T.idiv_trunc(dr * j, n)))
+    assert len(out) <= PERSP_MAXP, len(out)
+    return out
+
+
+def persp_transform(obj, L, g):
+    """RRSOL_PERSP (REGULUS-SPEC 11.3.3): every vertex placed and projected
+    on its own, so a model the eye is INSIDE draws round the view. In 1/64
+    lattice (the model's own scale, so a ring 3 km off and one about the
+    eye both fit a word):
+      kk = persp_k(range); cl = IDIV(c << 12, kk) a component - the centre
+        (culled when |c| >= 4 kk: |cl| under 16384, so every V below is a
+        word; FLT's RING_PERSP keeps a ring inside that, selfcheck);
+      V(v) = cl + (sum_i v_i (B[i] SAR 6)) SAR 2 a component (1/256
+        lattice, the tables R3D's r3_mult makes, exact);
+      each vertex's OUT mask (the persp_f planes it fails) and, when none,
+        its projection; culled when one plane fails every vertex;
+      zt = ((B[i] . cl) >> 14) SAR 4: the eye's line to the centre in the
+        model's axes, 1/4 lattice - the hull order's plane bits read it as
+        they read the view's axis (a PERSP model's split planes pass
+        through its origin: selfcheck), and the faces' test (draw_mesh);
+      its box the projections' (mesh_box) when no vertex is out, else the
+        whole view - and then the clamping core.
+    -> mesh_transform's dict, with "persp": the V, masks and planes."""
+    c, B, r = obj["centre"], obj["basis"], obj["range"]
+    kk = persp_k(r)
+    if any(abs(x) >= kk << 2 for x in c):
+        return None
+    cl = [T.idiv_trunc(x << 12, kk) for x in c]
+    b6 = [[B[i][k] >> 6 for k in range(3)] for i in range(3)]
+    TX, TY = persp_planes(g)
+    V, out, sv = [], [], []
+    andm, orm = 31, 0
+    for v in L["verts"]:
+        P = [cl[k] + ((v[0] * b6[0][k] + v[1] * b6[1][k] + v[2] * b6[2][k]) >> 2) for k in range(3)]
+        assert all(-32768 <= x < 32768 for x in P), P
+        m = sum(1 << k for k in range(5) if persp_f(P, k, TX, TY) < 0)
+        V.append(P)
+        out.append(m)
+        andm, orm = andm & m, orm | m
+        sv.append(persp_proj(P, g, TX, TY) if not m else None)
+    if andm:
+        return None
+    zt = [((B[i][0] * cl[0] + B[i][1] * cl[1] + B[i][2] * cl[2]) >> 14) >> 4 for i in range(3)]
+    lt = obj.get("light") or (0, 0, -16384)
+    lo = [(lt[0] * B[i][0] + lt[1] * B[i][1] + lt[2] * B[i][2]) >> 20 for i in range(3)]
+    t = dict(L=L, sv=sv, zt=zt, lo=lo, g=g,
+             persp=dict(V=V, out=out, TX=TX, TY=TY, clip=bool(orm)))
+    if orm:
+        ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+        t["box"], t["noclamp"] = (0, 0, -(-g["w"] // ppb), g["h"]), False
+    else:
+        t["box"], t["noclamp"] = mesh_box(t, g), mesh_noclamp(t, g)
+    return t
+
+
+def persp_poly(t, f):
+    """A face of a PERSP model as polygon() takes it: its projections when
+    no corner is out, else its corners in view space clipped by the five
+    planes in turn (Sutherland-Hodgman, persp_cut) and projected; then its
+    edges split (persp_split). [] when under three corners are left."""
+    pp, g = t["persp"], t["g"]
+    if not any(pp["out"][i] for i in f["idx"]):
+        return persp_split([t["sv"][i] for i in f["idx"]], g)
+    poly = [pp["V"][i] for i in f["idx"]]
+    for k in range(5):
+        fs = [persp_f(P, k, pp["TX"], pp["TY"]) for P in poly]
+        nxt = []
+        for i, P in enumerate(poly):
+            j = (i + 1) % len(poly)
+            if fs[i] >= 0:
+                nxt.append(P)
+            if (fs[i] >= 0) != (fs[j] >= 0):
+                nxt.append(persp_cut(P, poly[j], fs[i], fs[j]))
+        poly = nxt
+        if len(poly) < 3:
+            return []
+    return persp_split([persp_proj(P, g, pp["TX"], pp["TY"]) for P in poly], g)
+
+
 def draw_mesh(fr, t, flash=False):
     """flash: a HIT FLASH (RRSC_FLASH, REGULUS-SPEC 11.1) - every visible
     face in FLASH_INK, the same polygons and order: an ink swap at draw
-    time, never a second draw (R3D patches its ink sites, r3_drawfx)."""
+    time, never a second draw (R3D patches its ink sites, r3_drawfx).
+    A PERSP model (persp_transform): a face is visible when cn . zt +
+    4 (cn . v0) < 0, v0 its first corner - the eye's line to the face in
+    1/4 lattice - and is drawn as persp_poly makes it."""
     L, sv, zt, lo = t["L"], t["sv"], t["zt"], t["lo"]
+    per = "persp" in t
     bits = 0
     for k, p in enumerate(L["planes"]):
         if p[0] * zt[0] + p[1] * zt[1] + p[2] * zt[2] < 0:
@@ -414,11 +586,17 @@ def draw_mesh(fr, t, flash=False):
         hull = L["hulls"][h]
         for f in L["faces"][hull["first"]:hull["first"] + hull["count"]]:
             cn = f["cn"]
-            if cn[0] * zt[0] + cn[1] * zt[1] + cn[2] * zt[2] >= 0:
+            e = cn[0] * zt[0] + cn[1] * zt[1] + cn[2] * zt[2]
+            if per:
+                v0 = L["verts"][f["idx"][0]]
+                e += 4 * (cn[0] * v0[0] + cn[1] * v0[1] + cn[2] * v0[2])
+            if e >= 0:
                 continue                              # back face or edge-on
             sn = f["sn"]
             shade = T.shade_of(sn[0] * lo[0] + sn[1] * lo[1] + sn[2] * lo[2])
-            polygon(fr, [sv[i] for i in f["idx"]], FLASH_INK if flash else T.ink(f["mat"], shade))
+            pts = persp_poly(t, f) if per else [sv[i] for i in f["idx"]]
+            if pts:
+                polygon(fr, pts, FLASH_INK if flash else T.ink(f["mat"], shade))
 
 
 def edge_slope(dx16, dy):
@@ -1611,9 +1789,11 @@ def _render(scene, g, prev):
         o = dict(o, light=light)
         if scene.get("navx") is None:       # (RRSOL_BIG is read under RRSF_NAVX)
             o["big"] = False
-        t = mesh_transform(o, g)
+        if o.get("persp") and any("persp" in t_ for _, t_ in objs):
+            continue                        # (one PERSP object a frame: R3D's
+        t = mesh_transform(o, g)            # buffers are one model's)
         if t:
-            slots[1 + i] = mesh_box(t, g)
+            slots[1 + i] = t["box"] if "persp" in t else mesh_box(t, g)
             t["flash"] = bool(flash[i])
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
@@ -1811,7 +1991,8 @@ def pack_scene(scene, flags=1, seq=0):
         mid = o["model"] if isinstance(o["model"], int) else model_id(o["model"])
         b[p + K["RRSO_MODEL"]] = mid
         b[p + K["RRSO_LEVEL"]] = o.get("level", 0) | (
-            K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else 0)
+            K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else
+            K["RRSOL_PERSP"] if o.get("persp") else 0)
         struct.pack_into("<3h", b, p + K["RRSO_CENTRE"], *o["centre"])
         struct.pack_into("<9h", b, p + K["RRSO_BASIS"], *[c for ax in o["basis"] for c in ax])
         struct.pack_into("<H", b, p + K["RRSO_RANGE"], o["range"])
@@ -1898,6 +2079,7 @@ def unpack_scene(b):
         sc["objects"].append({
             "model": model_name(b[p + K["RRSO_MODEL"]]), "level": lv & K["RRSOL_LEV"],
             "big": bool(lv & K["RRSOL_BIG"]), "grow": (lv & K["RRSOL_GROW"]) >> K["RRSOL_GSH"],
+            "persp": not lv & K["RRSOL_BIG"] and bool(lv & K["RRSOL_PERSP"]),
             "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
             "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
             "range": struct.unpack_from("<H", b, p + K["RRSO_RANGE"])[0]})
@@ -2141,6 +2323,55 @@ def selfcheck():
                                         (ship, ad, r, pose, off, row, x0, x1)
                                 nc += 1
                             nb += 1
+    # 4c. RRSOL_PERSP (REGULUS-SPEC 11.3.3): the lanegate's ring flown
+    #     through. kk steps no more than the size curve's own steps as the
+    #     range falls (no pop where it hands over to PERSP_K); every hull lies on one side of every
+    #     split plane THROUGH THE MODEL'S ORIGIN (the order reads the eye's
+    #     point, zt, against them); and a passage - on axis, off it, through
+    #     the frame, at every adapter's view - assembles every word (the
+    #     transform's assert), keeps every edge an edge_slope operand
+    #     (polygon's assert), every row inside the view but for the
+    #     planes' pixel of margin, every span inside it when the clamp-free
+    #     core may draw it (else within a view's width of it: no garbage),
+    #     and inside its box
+    np_ = 0
+    for r in range(1, 40000):       # (the RANGE table's own steps, under 2%)
+        assert abs(persp_k(r + 1) - persp_k(r)) * 50 <= persp_k(r), r
+    assert persp_k(T.R_BUMP) == PERSP_K and persp_k(30000) > PERSP_K
+    import rrsim                    # a ring nearer than RING_PERSP is never
+    for r in range(1, rrsim.RING_PERSP):    # culled for its distance (|c| <=
+        assert r < persp_k(r) << 2, r       # r < 4 kk: so |cl| < 16384)
+    for nm in PERSP_MODELS:
+        for L in model(nm)["levels"]:
+            assert all(len(f["idx"]) <= PERSP_MAXC for f in L["faces"]), nm
+            for pl in L["planes"]:
+                for h in L["hulls"]:
+                    d = [sum(pl[k] * L["verts"][v][k] for k in range(3)) for v in h["verts"]]
+                    assert min(d) >= 0 or max(d) <= 0, (nm, L["name"], pl, h["name"])
+        for ad, g in T.ADAPTERS.items():
+            for ang in ((70, 5, 9), (64, 0, 0), (58, -7, 40), (72, 12, -100)):
+                B = euler_basis(*ang)
+                for cx, cy in ((0, 0), (110, 70), (-150, 40), (60, -140), (200, 200), (-300, 0)):
+                    for z in (3000, 1200, 600, 330, 240, 170, 120, 80, 40, 10, 0, -40, -120):
+                        rr = max(1, int((cx * cx + cy * cy + z * z) ** 0.5))
+                        o = {"model": nm, "level": 0 if rr < 1500 else 1, "persp": True,
+                             "centre": [cx, cy, z], "basis": [list(b) for b in B],
+                             "range": rr, "light": [6000, -9000, -12000]}
+                        t = mesh_transform(o, g)
+                        if t is None:
+                            continue
+                        fr = Frame(g)
+                        fr.raw = []
+                        draw_mesh(fr, t)
+                        for row, x0, x1 in fr.raw:
+                            lo_, hi_ = (0, g["w"]) if t["noclamp"] else (-g["w"], 2 * g["w"])
+                            assert -2 <= row < g["h"] + 2 and (x0 >= x1 or (
+                                x0 >= lo_ and x1 <= hi_)), (nm, ad, ang, cx, cy, z, row, x0, x1)
+                        bx = t["box"]
+                        for row, x0, x1, _ in fr.spans:
+                            assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb \
+                                and bx[1] <= row < bx[3], (nm, ad, ang, cx, cy, z, bx)
+                        np_ += 1
     # 5. the SCENE packet round-trips - a PROP by id and by name too (11.6)
     for i, nm in RM.PROP_IDS.items():
         assert model_name(i) == nm and model_id(nm) == i
@@ -2404,8 +2635,8 @@ def selfcheck():
             assert len(fr.dustdots) <= DK_MAX
             assert unpack_scene(pack_scene(sc))[0]["fields"] == [fd, fd]
     print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
-          "%d line/disc boxes, %d NAV extension cases, %d field pieces, %.1fs)" % (
-              n, nb, nc, nl, nn, nf, time.time() - t0))
+          "%d PERSP passages, %d line/disc boxes, %d NAV extension cases, %d field pieces, "
+          "%.1fs)" % (n, nb, nc, np_, nl, nn, nf, time.time() - t0))
 
 
 def main():

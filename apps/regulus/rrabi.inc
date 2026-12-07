@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 31          ; the spine refuses a module built with another
+RR_ABI          equ 32          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -103,7 +103,10 @@ RR_ABI          equ 31          ; the spine refuses a module built with another
                                 ; 32 KB, cache row 1 64 KB, RR_SPINE_MAX
                                 ; 16 KB (REGULUS-SPEC 2), the run's
                                 ; ship record (RRSH_*, REGULUS.RUN v2), the
-                                ; link's RRSL_SAVE and RRSL_NHOLD (18.22)
+                                ; link's RRSL_SAVE and RRSL_NHOLD (18.22);
+                                ; 32: RRSOL_PERSP - a
+                                ; model in true perspective, the lanegate's
+                                ; ring flown through (REGULUS-SPEC 11.3.3)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -271,6 +274,12 @@ RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
                                 ;   * g): x1.25 is g = 8 (REGULUS-SPEC 17.9).
                                 ;   R3D reads it only under RRSF_NAVX
 RRSOL_GROW      equ 0x7C        ;   g, 0..31 (bits 2-6), with RRSOL_BIG only
+RRSOL_PERSP     equ 0x40        ;   WITHOUT RRSOL_BIG: TRUE PERSPECTIVE, every
+                                ;   vertex placed and projected on its own,
+                                ;   clipped by a near plane and the view's
+                                ;   sides - a model the eye flies INTO (the
+                                ;   lanegate's ring, REGULUS-SPEC 11.3.3).
+                                ;   Read in every packet; one a frame
 RRSOL_GSH       equ 2
 RRSO_CENTRE     equ 2           ;   3 x dw, half-metres, int16
 RRSO_BASIS      equ 8           ;   9 x dw: the model's X axis (x, y, z) in

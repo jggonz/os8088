@@ -4384,7 +4384,9 @@ fl_area:
 ; centre (L.x, -L.y, L.z), W as an area station's basis, its range - with an
 ; enemy present no nearer than FR_FIGHT (the fight band's size at most) -
 ; and the level by that range. With no enemy object, object 0 holds the
-; place (model 0FFh, z 0).
+; place (model 0FFh, z 0). A RING (FLB_RING, the lanegate) nearer than
+; FRING_PERSP is flown THROUGH: RRSOL_PERSP in its level, and its true range
+; whatever the fight (RR_ABI 32, REGULUS-SPEC 11.3.3).
 fl_alocal:
     cmp byte [es:RRSC_NOBJ], 0
     jne .o
@@ -4396,6 +4398,13 @@ fl_alocal:
     mov al, [FS_lmodel]
     mov [es:di + RRSO_MODEL], al
     mov ax, [FS_lrange]
+    mov cx, RRSOL_PERSP << 8        ; CH: the ring's bit, CL the level
+    test byte [FS_lbump + 1], FLB_RING >> 8
+    jz .nr
+    cmp ax, FRING_PERSP             ; (nearer than RING_PERSP)
+    jb .r
+.nr:
+    mov ch, 0
     test byte [FS_flags], FSF_ENEMY
     jz .r
     cmp ax, FR_FIGHT
@@ -4403,7 +4412,6 @@ fl_alocal:
     mov ax, FR_FIGHT
 .r:
     mov [es:di + RRSO_RANGE], ax
-    mov cl, 0
     cmp ax, FL_LOD0
     jb .lv
     inc cx
@@ -4411,6 +4419,7 @@ fl_alocal:
     jb .lv
     inc cx
 .lv:
+    or cl, ch
     mov [es:di + RRSO_LEVEL], cl
     mov ax, [FS_L + 1]
     mov [es:di + RRSO_CENTRE], ax

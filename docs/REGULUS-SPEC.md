@@ -1401,15 +1401,19 @@ rest (the day a miss can happen), and a WARNING when the tightest machine
 has under 24KB to spare (`CACHE_SPARE_KB`; 16KB until `RR_ABI` 17). `t_regulus_budget` is its second reader, with a
 model of its own.
 
-**What each machine holds at `RR_ABI` 31** (`rrbudget`, of 131,072: 64 +
-64KB; every module the machine loads, NAV, SCR and DBG included):
+**What each machine holds at `RR_ABI` 32** (`rrbudget`, of 131,072: 64 +
+64KB; every module the machine loads, NAV, SCR and DBG included). The
+tightest is UNDER `CACHE_SPARE_KB` since 11.3.3's true perspective (+1,779
+bytes and 557 of bss an R3D image): the WARNING stands, the owner's call:
 
 | machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
 |---|---|---|---|---|---|---|
-| a lone Hercules (8.4) | VIDH | R3DK | 63,888 | 41,824 | 25,360 | 23,712 |
-| a Hercules beside a colour card | VIDH | R3DH | 58,928 | 46,880 | **25,264** | 18,656 |
-| CGA | VIDC | R3DC | 59,056 | 43,696 | 28,320 | 21,840 |
-| VGA, EGA (mode 0Dh) | VP | R3DP | 63,168 | 42,192 | 25,712 | 23,344 |
+| a lone Hercules (8.4) | VIDH | R3DK | 64,528 | 43,856 | 22,688 | 21,680 |
+| a Hercules beside a colour card | VIDH | R3DH | 61,136 | 47,360 | **22,576** | 18,176 |
+| CGA | VIDC | R3DC | 61,360 | 44,064 | 25,648 | 21,472 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 63,808 | 44,224 | 23,040 | 21,312 |
+
+(At `RR_ABI` 31: spare 25,360, **25,264**, 28,320 and 25,712.)
 
 (With 48KB in row 1, `RR_ABI` 29: the same rows, 8,880 to 11,936 spare.)
 
@@ -2177,6 +2181,108 @@ on all four paths (`MACHINE ADAPTER fx` runs them alone).
 - With R3D drawing them, `FL_MKLINES` is 0 in `rrflt.asm` (12.4): a missile
   is a mark alone and a flare no longer a three-pixel bar (`rrsim.py
   frame_publish(..., mklines=False)` is the packet FLT writes now).
+
+### 11.3.3 True perspective: the ring flown through (`RRSOL_PERSP`, `RR_ABI` 32)
+
+The owner's (2026-12-07): *the lanegate cannot be flown through cleanly*.
+Every other model is drawn by WEAK perspective - its centre projected, its
+vertices placed round it at the size curve's scale for its range - and
+that rule has three ways to fail a model the eye flies INTO, all three
+seen at the gate: the size curve's ceiling at `R_BUMP` (150 m) froze its
+drawn size, so the ring stopped growing and slid away to the side as if
+pushed back; the centre's test (`Z_MIN`, `project_centre`) dropped the
+WHOLE model the moment its centre passed the eye, with half the frame
+still ahead - the pop; and inside `DOCK_HU` NAV made it LARGE (17.9), and
+with an enemy present FLT clamped its range to `R_FIGHT`. The sim was
+never the obstacle: `ring_bump` (12.11) already lets a ship through the
+aperture without a bump, so `RR_SIMVER` stands.
+
+**`RRSOL_PERSP`** (40h in `RRSO_LEVEL`, WITHOUT `RRSOL_BIG`; read in every
+packet, not under `RRSF_NAVX`) draws an object in TRUE perspective, every
+vertex placed and projected on its own. `tools/rrrender.py` is the rule
+(`persp_transform`, `persp_poly`, `draw_mesh`), R3D's `rr3dpp.inc` its
+word-for-word copy on all four builds. Units are 1/64 lattice, so a ring
+2 km off and one about the eye both fit a word:
+
+- **kk** = max(`PERSP_K`, (S r) >> 13), S the range table's (11.3): the
+  size curve's own hu a lattice unit x 64 at the centre, until that falls
+  under `PERSP_K` = 1129 (300/17 hu a lattice unit, x 64 - the scale at
+  which `prop_bump` makes every model meet the ceiling, 12.11) near 1 km,
+  and `PERSP_K` inside it. So the ring is drawn at its TRUE size as the sim
+  flies through it, and where the rule hands over nothing jumps: kk steps
+  no more than the range table's own steps (`rrrender --selfcheck` 4c).
+- **The centre** cl = IDIV(c << 12, kk) a component; culled when |c| >=
+  4 kk, so |cl| < 16384 and every place below is a word (the selfcheck
+  proves no ring nearer than `RING_PERSP` is culled so).
+- **A vertex's place** V = cl + (sum_i v_i (B[i] SAR 6)) SAR 2, by the
+  multiples tables `r3_mult` makes (x into `r3_mx*`, y `r3_my*`, z
+  `r3_zt*`, which `r3_drawobj` rebuilds after); its OUT mask the planes it
+  fails - the NEAR plane z >= `PERSP_ZN` (16, about 4 hu) and the view's
+  four sides with a pixel's margin, TX z >= |x << 12| and TY z >= |y <<
+  12|, TX = ((w8 + 16) << 12) DIV fx16 (TY likewise) - and the object
+  culled only when ONE plane fails EVERY vertex: while any part of it is
+  ahead and in view, it is drawn.
+- **The eye's line** zt[i] = (B[i] . cl) >> 18, 1/4 lattice, in 32 bits:
+  a face is visible when cn . zt + 4 (cn . v0) < 0 (v0 its first corner -
+  the line to the FACE, not to the centre), and the hull order's plane
+  bits read zt against the model's split planes as they read the view's
+  axis for any other model. That is right only because a PERSP model's
+  split planes pass through its origin: the selfcheck proves every hull of
+  `PERSP_MODELS` (the lanegate) on one side of every plane.
+- **A face** with no corner out is its corners' projections; with one out,
+  its places are clipped by the five planes in turn (Sutherland-Hodgman;
+  a cut at t = (|a| << 14) DIV (|a| + |b|), both shifted until the sum is
+  under 32768, each component P + ((Q - P) t) >> 14) and projected - tx =
+  IDIV(x << 12, z) CLAMPED to +-TX (a cut point can lie a unit outside its
+  plane, and near the near plane a unit is pixels; a quotient past TX is
+  never divided, so none overflows). Then every edge is cut in n = (|dx16|
+  >> 11) + 1 pieces, so each is an `edge_slope` operand (|dx16| < 4096),
+  and the polygon goes to the mesh rasteriser as any face does
+  (`r3_ppoly` -> `r3_poly`, through a vertex buffer of its own).
+- **Its box** is the vertices' (`mesh_box`, `mesh_noclamp`) when none is
+  out; with one out it is the WHOLE view and the clamping core draws it.
+- **One PERSP object a frame** (`rrrender._render`; R3D's state for it is
+  module-wide, not the object record's): a second after one drawn is not
+  drawn.
+
+R3D reaches it through three patched sites, so a frame with no PERSP
+object runs none of it: `r3_xform` tests the level byte (one compare) and
+jumps to `r3_pxf`; `r3_drawobj` tests the record's `O_PP` and goes to
+`r3_pdraw`, which patches the face test (`..@r3_fvis` -> `r3_pvis`), the
+hull order (`..@r3_ford` -> `r3_pord`) and the polygon's CALL (`..@r3_pcl`
+-> `r3_ppoly`), draws, and puts all three back. The ordinary path gained
+two CALLs (`r3_rix`, the range's index, and `r3_xlo`, the light's, both
+factored out for the PERSP path to share) and the two compares: rrbench
+scenes C and D, which hold no ring, stayed within +-3k cycles a frame on
+all three adapters (C 421/356/298k, D 437/380/369k, Hercules/CGA/VGA, from
+423/358/301k and 437/380/370k).
+
+**Who sets it**: FLT, for the local object when its `lbump` is a RING
+(`LB_RING`, the lanegate) nearer than `RING_PERSP` (4096 hu; `rrsim
+frame_objects`, `fl_alocal`) - and then at its TRUE range whatever the
+fight (no `R_FIGHT` clamp). Farther, the weak path draws it within a pixel,
+and stays the cheaper one. NAV never makes a ring LARGE (`big_level`,
+`nv_big`).
+
+**Cost** (symbol spans, each raster core alike): `rr3dpp.inc` 1,756 bytes
+(`r3_pxf` 570, `r3_ppoly` 429, `r3_pvis` 152, `r3_pcut` 122, `r3_pdraw`
+86, `r3_pord` 85, `r3_pproj` 63, `r3_pfv` 57, `r3_ptan` 51, the offset
+table 48, `r3_pside` 40, the rest 44), `r3_rix` 45 and `r3_xlo` 78 moved
+out of `r3_xform` (913 -> 826) and `r3_drawobj`'s door 9: +1,779 bytes an
+image, and 557 bytes of bss (the vertices' places and masks, two clip
+buffers, the pieces' 48-point buffer); FLT's `fl_alocal` +17, NAV's
+`nv_big` +7. The module cache's spare fell under `CACHE_SPARE_KB` with it
+(7.4: 22,576 on a Hercules beside a colour card) - `rrbudget`'s WARNING,
+not a failure; the owner's call.
+
+Proved by `rrexact` (its `props` group's 25 `PR persp` scenes - three
+passages from 3 km to behind the eye, beside a ship, a flash, two PERSP
+objects, one beside the view - exact on all four cores, the glass too),
+`rrrender --selfcheck` 4c (884 passages on every adapter: every word, every
+edge operand, every row inside the view's margin, the spans in the box)
+and `regulusprops` (the guest's packet carries `RRSOL_PERSP` on every gate
+frame under `RING_PERSP`, at its true range, never LARGE; six passage
+frames of each gate replayed exact).
 
 ### 11.4 Where the tables and models live
 
@@ -3010,7 +3116,9 @@ place (model 0FFh, z 0, as for an area station) - its model, centre (L.x,
 -L.y, L.z), `W` as its basis (an area station's), its range `lrange` (it
 sets the size curve's scale; with an enemy present no nearer than
 `R_FIGHT`: the fight band's size at most - not the x1.25 dock scale nor
-`RRSOL_BIG`, which are N3's) and the level by that range. It is a
+`RRSOL_BIG`, which are N3's; a RING nearer than `RING_PERSP` is the
+exception, drawn in true perspective at its true range, `RRSOL_PERSP`,
+11.3.3) and the level by that range. It is a
 candidate always with no enemy, and with one only inside `LOCAL_DRAW_HU`
 (12 km); drawn, it takes object 1 from an area's station item. With no
 enemy it is the one mesh and one sphere backdrop may share the view. THE
@@ -3792,6 +3900,11 @@ world's x: the gate lies in the system plane), y and z the frame's plane:
 | in the aperture | < 70 | < `RING_IN` (160) | no bump, `EV2_GATE` (4000h) |
 | on the frame | < 70 | < `RING_OUT` (250) | a bump, as any |
 | past the frame | < 70 | >= 250 | no bump |
+
+**Flown through, drawn so** (`RR_ABI` 32, 11.3.3): nearer than
+`RING_PERSP` the ring is drawn in TRUE perspective, so its frame passes
+round the view and behind as the ship goes through - no freeze of its
+size, no push-back, no pop.
 
 `EV2_GATE` is raised on every tick in the aperture and ORed into the
 packet's `RRSX_FEV2`: the hook for a gate's crossing (the lane's
@@ -5849,7 +5962,8 @@ layers leave the view in a frame or two, so only 4 to 12 of the 12 are
 drawn (`rrnav.jump_move` is the prototype's choice, speed x 4).
 
 **A LARGE object** (`RRSO_LEVEL`: `RRSOL_BIG` 80h, its GROWTH g in bits 2-6,
-`RRSOL_GROW`, the level in bits 0-1): its scale S (11.3's range table) is
+`RRSOL_GROW`, the level in bits 0-1; bit 6 WITHOUT `RRSOL_BIG` is
+`RRSOL_PERSP`, 11.3.3): its scale S (11.3's range table) is
 grown, `S += (S >> 5) * g` - x1.25 is g = 8, `BIG_SCALE` - and its
 vertices' x is kept in 1/128 pixel (`hi16(B, Px >> 1)`, the vertex SAR 3 not
 4) so it may pass 127 pixels from its centre, which on Hercules x1.13 did
@@ -6096,6 +6210,8 @@ checks the guest's bytes against it - 17.19):
   (`DOCK_HU` - lrange) / `DOCK_HU` - growing as you close, no pop - gmax 4
   on CGA and Hercules (x1.125) and 8 on the planar card (x1.25), N3's
   measured fit (`rrnav.big_level`); and `RRSF_NAVX` (R3D reads the flag).
+  Never a RING (`LB_RING`, the lanegate): it is flown through, in true
+  perspective (11.3.3), and a LARGE ring froze its size and popped.
 - **`JUMP`'s row**, the whole packet: `RRSF_EXT | RRSF_NAVX` (and
   `RRSF_ILACE` by the option), SEQ + 1, the default light, no object, the
   DESTINATION as the backdrop once it is a disc (its true sky at P, the

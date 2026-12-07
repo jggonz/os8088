@@ -28,10 +28,15 @@ behind - flown THROUGH. Then the gate TURNED (RR_SIMVER 19, REGULUS-SPEC
 18.23.1): its facing written (a generated gate's at that bearing), W turned
 to it, L 900 ahead and 140 off the axis - inside the turned aperture only -
 and through again: EV2_GATE, no bump, and the packet's basis for it the
-turned axes (rrsim.local_rows), every frame.
+turned axes (rrsim.local_rows), every frame. Both passages draw the ring
+in TRUE PERSPECTIVE (RR_ABI 32, REGULUS-SPEC 11.3.3): every one of the
+gate's frames, the arrival's too, carries RRSOL_PERSP exactly while lrange
+is under rrsim.RING_PERSP, its
+range the true lrange (no fight clamp, no frozen size), never RRSOL_BIG.
 
 THE FRAMES: two of each POI's packets (the first two that draw the prop)
-and four of the passage are replayed through tools/rrexact.py's `file`
+and six of each passage - from 500 ahead to just behind the eye, where
+the frame passes round the view and the near plane clips it - are replayed through tools/rrexact.py's `file`
 mode on the same adapter - FLT and SHL unloaded, the host owning SCENE -
 and R3D's COMPOSE, dirty list and the glass must equal rrrender.py's
 drawing of the same packet (the dust taken out: a replay has no history),
@@ -159,7 +164,7 @@ def fly():
                         fev2=struct.unpack_from("<H", sc, x + K["RRSX_FEV2"])[0],
                         gid=m.read(m.lin(w2, gid_off), 1)[0],
                         gl=struct.unpack("<H", bytes(m.read(m.lin(w2, gl_off), 2)))[0],
-                        lmodel=ref.lmodel, lbump=ref.lbump, lz=ref.L[2] >> 8,
+                        lmodel=ref.lmodel, lbump=ref.lbump, lz=ref.L[2] >> 8, lrange=ref.lrange,
                         rows=[list(v) for v in S.local_rows(ref)]))
                 if f >= len(plan):
                     break
@@ -187,6 +192,30 @@ def fly():
     print("regulusprops: %d frames, the guest's blocks equal the reference's every frame" % len(out),
           flush=True)
     return out
+
+
+def persp(name, T, what):
+    """RRSOL_PERSP (RR_ABI 32, REGULUS-SPEC 11.3.3): every drawn frame of a
+    passage - the ring in true perspective exactly while lrange <
+    RING_PERSP, at its true range, never LARGE; the passage reaches both."""
+    n = [0, 0]
+    for r in T:
+        o = [o for o in R.unpack_scene(r["pk"])[0]["objects"] if o and o["model"] == name]
+        if not o:
+            continue
+        o = o[0]
+        want = r["lrange"] < S.RING_PERSP
+        n[want] += 1
+        if not check(bool(o.get("persp")) == want and not o.get("big") and (
+                not want or o["range"] == r["lrange"]),
+                "%s, frame %d (L.z %d, lrange %d): persp %s big %s range %d - want persp %s at "
+                "range %d (RRSOL_PERSP under RING_PERSP %d)" % (
+                    what, r["f"], r["lz"], r["lrange"], o.get("persp"), o.get("big"), o["range"],
+                    want, r["lrange"], S.RING_PERSP)):
+            return
+    check(n[1] > 4, "%s: drawn in true perspective in only %d frames" % (what, n[1]))
+    print("regulusprops: %s: in true perspective on %d frames, the weak path on %d"
+          % (what, n[1], n[0]), flush=True)
 
 
 def judge(out):
@@ -217,9 +246,10 @@ def judge(out):
                   % [r["f"] for r in F if r["fev"] & S.EV_BUMP][:6])
             check(T and T[0]["lz"] > 600 and T[-1]["lz"] < -600, "the gate: not flown through "
                   "(L.z %s .. %s)" % (T and T[0]["lz"], T and T[-1]["lz"]))
-            near = [r for r in T if 0 < r["lz"] < 500 and any(
+            persp(name, F, "the gate's frames")
+            near = [r for r in T if -150 < r["lz"] < 500 and any(
                 o and o["model"] == name for o in R.unpack_scene(r["pk"])[0]["objects"])]
-            pick += near[::max(1, len(near) // 4)][:4]
+            pick += near[::max(1, len(near) // 6)][:6]
             print("regulusprops: the gate: %d frames of the passage, EV2_GATE on %d, no bump; L.z %d .. %d"
                   % (len(T), sum(1 for r in T if r["fev2"] & S.EV2_GATE), T[0]["lz"], T[-1]["lz"]), flush=True)
             # THE TURNED GATE (RR_SIMVER 19, REGULUS-SPEC 18.23): its facing
@@ -245,8 +275,8 @@ def judge(out):
                              "its turned axes' %r" % (r["f"], got, want)):
                     break
             check(nb > 4, "the TURNED gate: drawn in only %d frames" % nb)
-            near2 = [r for r in T2 if 0 < r["lz"] < 500]
-            pick += near2[::max(1, len(near2) // 3)][:3]
+            near2 = [r for r in T2 if -150 < r["lz"] < 500]
+            pick += near2[::max(1, len(near2) // 6)][:6]
             print("regulusprops: the TURNED gate (facing %d, %d): %d frames, EV2_GATE on %d, no bump, "
                   "the basis turned on %d drawn frames" % (NB.GATE_F + (len(T2), sum(
                       1 for r in T2 if r["fev2"] & S.EV2_GATE), nb)), flush=True)

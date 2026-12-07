@@ -937,6 +937,89 @@ right, the centre, the left, the top and the bottom of the view, and
 rolled 40 degrees at the centre, with the old rule on the left and the new
 one on the right.
 
+## 2026-12-07 - Flying through the lanegate
+
+**What the owner saw.** The lanegate is a ring, and the sim lets a ship
+through its aperture without a bump (12.11). On the glass it could not be
+flown through cleanly. As the ship closed, the ring stopped growing and
+slid off to the side, as if it were being pushed back. Then, with half of
+it still ahead, it vanished all at once.
+
+**Why.** Every model is drawn in weak perspective: the centre is
+projected, and the vertices are placed around it at the size curve's scale
+for the range. Three rules met at the gate:
+- The size curve's ceiling at 150 m froze the ring's drawn size. That was
+  the "can't get closer than x" rule.
+- The test on the centre dropped the whole model as soon as the centre
+  passed the eye. That was the pop.
+- Inside `DOCK_HU`, NAV made the ring LARGE, as it does a station at the
+  dock. With an enemy present, FLT also clamped its range to the fight
+  band's.
+
+**The fix.** The ring is drawn in true perspective
+(`RRSOL_PERSP`, `RR_ABI` 32; REGULUS-SPEC 11.3.3).
+- Every vertex is placed and projected on its own, in 1/64 lattice units.
+- Faces are clipped by a near plane and by the four sides of the view.
+- Edges are cut short enough for the rasteriser's slope words.
+- When anything is clipped, the box is the whole view.
+- Inside about 1 km the ring has its true size (the scale at which every
+  prop's bump meets the ceiling). Beyond that it has the size curve's, and
+  the two agree where they meet, so nothing jumps.
+
+FLT sets the flag for a ring nearer than 4 km, at its true range whatever
+the fight. NAV never grows a ring. The sim needed no change: `RR_SIMVER`
+stays.
+
+R3D reaches the new path through three patched sites. A frame without a
+ring runs none of it beyond two compares and two calls.
+
+**A trap on the way.** The first reference culled the centre only when it
+would not fit a word (|cl| < 32768). Working out the guest's words showed
+that a vertex placed round such a centre could leave 16 bits, and so could
+the face test's sums. Nothing had failed yet: this was found by reasoning,
+not by a run. The centre is now culled at 4 kk, so that |cl| < 16384. The sim stops drawing
+the ring in true perspective past 4 km, where the weak path is within a
+pixel anyway. The selfcheck proves no ring inside that range is ever
+culled for distance.
+
+A second trap: a clipped point's 14-bit cut can lie a unit outside its
+plane. Near the near plane one unit is many pixels, and the first
+selfcheck found a row three pixels above the view. The projection is now
+clamped to the plane's tangent, and that clamp never moves a vertex that
+was inside.
+
+**Proved.**
+- `rrrender --selfcheck` 4c covers 884 passages: three adapters, four
+  attitudes, six paths and thirteen depths. It checks every word, every
+  slope operand, every row inside the view's margin and every span inside
+  its box. It also checks the hand-over and the split planes through the
+  model's origin. Splitting edges too coarsely, or projecting without the
+  clamp, makes it go red.
+- `rrexact`'s 25 `PR persp` scenes are exact on all four raster cores,
+  glass included where there is one page. A near plane moved from 16 to
+  24 makes them go red.
+- `regulusprops` flies the gate and the turned gate in lockstep. In 151
+  frames the packet carries the flag at the true range, and in 9 arrival
+  frames it does not. It replays six passage frames of each gate exactly.
+  A FLT that never sets the flag, or a NAV that grows the ring, makes it
+  go red.
+
+**Seen.** The flight was flown by its input words on CGA, Hercules and
+VGA. In every frame the guest's blocks equal the reference's. The ring
+grows past the edges of the view, its frame sweeps round, and it goes
+behind with no push-back and no pop. The frame strips and GIFs were made
+for the owner and are not in the tree.
+
+**Cost.**
+- Each R3D image is 1,779 bytes larger, plus 557 bytes of bss. FLT is
+  17 bytes larger and NAV 7.
+- That pushes the module cache's spare under its 24 KB reserve on the
+  tightest machine (22,576 bytes). `rrbudget` warns about it, and the
+  owner decides.
+- Frame cost: rrbench scenes C and D, which have no ring, stayed within
+  3k cycles a frame on all three machines.
+- The cost of a ring frame itself has not been benched.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

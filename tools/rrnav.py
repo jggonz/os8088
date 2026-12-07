@@ -2761,8 +2761,10 @@ BIG_G = {'1bpp': 4, '2bpp': 4, 'planar16': 8}   # the dock's growth, g/32: x1.12
 def big_level(st, g):
     """THE LOCAL OBJECT CLOSE UP: no enemy and inside DOCK_HU, object 1's
     level ORed with RRSOL_BIG | gr << 2, gr = gmax (DOCK_HU - lrange) /
-    DOCK_HU (0: none). -> the bits, or 0"""
-    if st.flags & S.SF_ENEMY or not st.lkind or st.lrange >= DOCK_HU:
+    DOCK_HU (0: none). -> the bits, or 0. Never a RING (LB_RING, the
+    lanegate): it is flown THROUGH, in true perspective (RRSOL_PERSP,
+    REGULUS-SPEC 11.3.3), and a BIG ring froze its size and popped"""
+    if st.flags & S.SF_ENEMY or not st.lkind or st.lrange >= DOCK_HU or st.lbump & S.LB_RING:
         return 0
     gr = BIG_G[g['fmt']] * (DOCK_HU - st.lrange) // DOCK_HU
     return 0x80 | gr << 2 if gr else 0

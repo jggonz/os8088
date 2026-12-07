@@ -583,6 +583,34 @@ def props_scenes():
     sc["objects"].insert(0, None)                               # FLT's empty object 0
     out.append(("PR empty object first", dict(sc, GL=0)))       # (model 0FFh) before a
     out.append(("PR empty object held", dict(copy.deepcopy(sc), GL=0)))     # prop, held
+    # RRSOL_PERSP (REGULUS-SPEC 11.3.3, RR_ABI 32): the lanegate's ring FLOWN
+    # THROUGH in true perspective - three passages (off axis, rolled, on
+    # axis) frame after frame from 3 km to behind the eye: clipped by the
+    # near plane and the view's sides, the whole view its box; beside a
+    # ship; a second PERSP object not drawn; one wholly beside the view
+    # culled; a flash
+    def ring(c, ang):
+        r = max(1, int(sum(x * x for x in c) ** 0.5))
+        return {"model": "lanegate", "level": 0 if r < 2000 else 1, "persp": True,
+                "centre": list(c), "basis": [list(b) for b in R.euler_basis(*ang)], "range": r}
+    gl = 1
+    for nm, (cx, cy), ang, zs in (
+            ("off", (110, 70), (70, 5, 9), (3000, 1200, 500, 330, 240, 170, 120, 80, 40, 10, -40)),
+            ("rolled", (-150, 40), (58, -7, 40), (600, 240, 120, 60, 20, 0)),
+            ("axis", (0, 0), (64, 0, 0), (300, 100, 30))):
+        for z in zs:
+            out.append(("PR persp %s %d" % (nm, z),
+                        {"objects": [ring((cx, cy, z), ang)], "light": L, "GL": gl}))
+            gl = 0
+    sc = R.ship_scene("fighter", 900, P[3], 0, (80, -20))
+    sc["objects"].append(ring((60, -40, 200), (70, 5, 9)))
+    out.append(("PR persp and a ship", dict(sc, GL=0)))
+    out.append(("PR persp flash", dict(copy.deepcopy(sc), flash=[1, 2], GL=0)))
+    out.append(("PR persp two", {"objects": [ring((-200, 30, 900), (64, 3, 0)), ring((100, 0, 150), (70, 5, 9))],
+                                 "light": L, "GL": 0}))
+    out.append(("PR persp beside", {"objects": [ring((-3000, 0, 500), (64, 0, 0))], "light": L, "GL": 0}))
+    out.append(("PR persp gone", dict(R.ship_scene("raider", 900, P[2], 0), GL=0)))
+    # (before the sub-window: after it the glass is the panel's, 17.9)
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
     sub = [((w - sw) // ppb // 2) & ~1, ((h - sh) // 2) & ~3, sw // ppb, sh]

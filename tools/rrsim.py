@@ -838,6 +838,10 @@ MODEL_BUMP0 = 16        # the first prop id (rrmodel.PROP_FIRST)
 # the lanegate's frame in hu (its lattice x 300/17: aperture +-9, rim +-14,
 # depth +-4 about the way through, its model x axis - lanegate.rrm)
 RING_IN, RING_OUT, RING_D = 160, 250, 70
+RING_PERSP = 4096       # hu: a RING nearer is drawn in true perspective
+                        # (RRSOL_PERSP, frame_objects; REGULUS-SPEC 11.3.3) -
+                        # farther the weak path draws it within a pixel, and
+                        # rrrender's PERSP words need S > 2048 (selfcheck)
 
 
 def local_bump(kind, model):
@@ -3467,7 +3471,9 @@ def frame_objects(st, area, fs):
     basis W - turned by the local object's facing, local_rows (RR_SIMVER
     19) - as an area station's, range lrange (it sets the size curve's
     scale; with an enemy present no nearer than R_FIGHT: the fight band's
-    size at most) and level by that range. It is a candidate always with no
+    size at most - except a RING's, LB_RING, nearer than RING_PERSP: that
+    is drawn in true perspective, "persp", RRSOL_PERSP, at lrange always:
+    RR_ABI 32) and level by that range. It is a candidate always with no
     enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
     takes object 1 from an area's station item, which is then not drawn.
     THE ARBITER, an enemy present and both the local object and the area's
@@ -3518,7 +3524,11 @@ def frame_objects(st, area, fs):
     else:
         fs.arb = ARB_NONE
     if loc:
-        rng = max(st.lrange, R_FIGHT) if en else st.lrange
+        # A RING (LB_RING: the lanegate, RR_ABI 32, REGULUS-SPEC 11.3.3) is
+        # flown THROUGH: drawn in true perspective (RRSOL_PERSP) at its true
+        # range whatever the fight, so its frame passes round the view
+        ring = bool(st.lbump & LB_RING) and st.lrange < RING_PERSP
+        rng = max(st.lrange, R_FIGHT) if en and not ring else st.lrange
         basis = []
         Wl = local_rows(st)     # (RR_SIMVER 19: turned by its facing)
         for n, sg in ((0, 1), (1, -1), (2, 1)):
@@ -3530,6 +3540,8 @@ def frame_objects(st, area, fs):
                      "level": 0 if rng < FL_LOD0 else 1 if rng < FL_LOD1 else 2,
                      "centre": [st.L[0] >> 8, w16(-(st.L[1] >> 8)), st.L[2] >> 8],
                      "basis": basis, "range": rng})
+        if ring:
+            objs[-1]["persp"] = True
     elif stn:
         if not objs:
             objs.append({"model": 0xFF, "centre": [None, None, 0]})
@@ -4114,6 +4126,7 @@ def emit(outdir):
     L.append('FRING_IN equ %d' % RING_IN)
     L.append('FRING_OUT equ %d' % RING_OUT)
     L.append('FRING_D equ %d' % RING_D)
+    L.append('FRING_PERSP equ %d' % RING_PERSP)
     assert len(ATAB) == 252 and max(ATAB) < 256
     for i, nm in enumerate(SHIP_NAMES):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))

@@ -4303,7 +4303,8 @@ SOAK = [
         "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
         "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
         "card) - every one of rrexact's own pinned scenes (NAV's "
-        "46 and the props' 29 among them: the row pins none of its own, so it follows the tool) "
+        "46 and the props' 54 among them, 25 of those the lanegate flown through in "
+        "TRUE PERSPECTIVE, RRSOL_PERSP, 11.3.3: the row pins none of its own, so it follows the tool) "
         "drawn exactly as rrrender.py draws it, the dirty lists and the "
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
@@ -4327,8 +4328,10 @@ SOAK = [
         "frame; each POI's packet names its model (the row's own table: "
         "rock1, lanegate, beacon, refinery), R3D's guest slot holds its id "
         "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
-        "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind); and "
-        "twelve of the flight's own packets replayed by rrexact's `file` "
+        "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind) and "
+        "drawn so: RRSOL_PERSP on every gate frame under RING_PERSP, at its "
+        "true range, never LARGE (RR_ABI 32, 11.3.3); and "
+        "twenty of the flight's own packets replayed by rrexact's `file` "
         "mode, drawn exactly as rrrender draws them, the glass too",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
