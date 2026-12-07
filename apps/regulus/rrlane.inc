@@ -16,15 +16,6 @@ RW_BUD      equ GW + 2              ; dw yields left in this slice
 RW_N        equ GW + 4              ; dw bytes of stack saved
 RW_STK      equ GW + 6              ; the saved frames
 RW_MAX      equ 256                 ; ...at most (deeper: no yield there)
-; THE FRESH SEGMENT's NAV block (18.20): FLT begins a fresh segment of the
-; black box in its tick, AFTER NAV's - so the start state it copies holds
-; NAV's block one tick on. NAV keeps its block as the tick began (when FLT
-; will begin one: the ring FULL, the tick a multiple of 256) and puts it
-; in RRST_RSTART once FLT has (nv_rfix, at the next tick or frame)
-NV_FIXT     equ GW + 264            ; dw that tick + 1, 0: none kept
-NV_FIXB     equ GW + 266            ; NVB_SIZE: the block as the tick began
-; (the check that these stop short of rg_node's GW+432 is rrnav.asm's,
-; past the include that defines NVB_SIZE)
 NV_GSLICE   equ 2                   ; rg_yield calls a slice in the lane's first
                                     ; half (18.21: made by about its 60th tick)
 NV_GSLICE2  equ 8                   ; ...and in its second (a sure finish)
@@ -78,48 +69,6 @@ nv_lpre:
     ret
 .go:
     jmp nv_lreq
-
-; nv_rfix - THE FRESH SEGMENT's start state (above): the block kept at a
-; tick FLT has since run - put in RRST_RSTART if FLT began its segment
-; there (RRSR_T0 that tick, the ring no longer FULL), and forgotten either
-; way. nv_rpre - at a tick's start: the block kept when FLT will begin one
-; in this tick. DS = STATE. Clobbers AX CX SI DI
-nv_rfix:
-    mov ax, [NV_FIXT]
-    or ax, ax
-    jz .x
-    dec ax
-    cmp ax, [FS_tick]
-    je .x                           ; (this tick's: FLT has not run yet)
-    mov word [NV_FIXT], 0
-    cmp ax, [RRST_REC + RRSR_T0]
-    jne .x
-    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jnz .x
-    mov si, NV_FIXB
-    mov di, RRST_RSTART + RRST_NAV
-    jmp short nv_cpnav
-.x:
-    ret
-nv_rpre:
-    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jz nv_rfix.x
-    test byte [FS_tick], 255
-    jnz nv_rfix.x
-    mov ax, [FS_tick]
-    inc ax
-    mov [NV_FIXT], ax
-    mov si, NV
-    mov di, NV_FIXB
-nv_cpnav:                           ; SI -> DI, the NAV block (STATE)
-    push es
-    push ds
-    pop es
-    mov cx, NVB_SIZE / 2
-    cld
-    rep movsw
-    pop es
-    ret
 
 ; nv_lreq - AL = a node: THE REQUEST - the block's lane and llen (the
 ; lane's map length, isqrt of the squared distance, at least 1) and

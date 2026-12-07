@@ -1735,6 +1735,208 @@ def run_lanes(gseed=0x2A17, nlanes=3, seed=1, gap=150, quiet=False):
     return r
 
 
+# --- THE BLACK BOX ACROSS A LANE (REGULUS-SPEC 15.4, 18.20, 18.25.4): the
+# guest's recording as FLT, NAV and SHL keep it, tick by tick, so a segment
+# can be cut at any tick and saved at any tick and its .RRC replayed
+
+class BlackBox(object):
+    """A Run (above) with the guest's black box beside it: FLT's ring as
+    fl_rec keeps it (holds of one word, at most `ring_max` records, FULL
+    then nothing recorded until a FRESH segment begins at a tick that is a
+    multiple of 256); NAV's hold-0 records (nv_ring0: EVT_LANE at a lane's
+    entry, EVT_SYSREC's one word at its arrival); RRLN_HDR and RRSRF_LOST
+    (a second lane in a segment); and F9 (sh_save, sh_sysrec) -> the .RRC
+    SHL writes.
+
+    `cut` says WHERE the fresh segment begins (REGULUS-SPEC 18.25.4):
+    'end' - at the END of FLT's tick, the block as that tick left it (the
+    rule since 18.25.4: the start state is the state before the next
+    tick, NAV's block and the simulation's alike, and every event NAV
+    writes in that next tick is the fresh segment's); 'start' - the rule
+    before: in fl_rec at the START of FLT's tick, after NAV's - the
+    simulation's block a tick on where NAV's tick had moved it, NAV's
+    block put back as the tick began (nv_rpre/nv_rfix, kept only when the
+    ring was FULL at the tick's start), and an event NAV wrote in that
+    tick LOST (the ring still FULL), so a replay ran the segment's first
+    tick without it: a lane entered with no request, an arrival with no
+    record - `regulus-lane`'s AttributeError."""
+
+    def __init__(self, gseed=0x2A17, ship='fighter', seed=1, cut='end', ring_max=1024):
+        self.r = Run(gseed, ship, seed)
+        self.cutrule, self.ring_max = cut, ring_max
+        self.ring, self.full, self.lost = [], False, False
+        self.start = S.pack_start(self.r.st)
+        self.ticks, self.cks = 0, []
+        self.hdr, self.seg, self.seen = 0, 0, 0
+        self.stage, self.kept = None, None
+
+    def ring0(self, rec):
+        """nv_ring0: a hold-0 record; none when the ring is FULL"""
+        if not self.full and len(self.ring) < self.ring_max:
+            self.ring.append(rec)
+
+    def fresh(self, start):
+        self.start = start
+        self.ring, self.full, self.lost = [], False, False
+        self.ticks, self.cks = 0, []
+        self.seg += 1
+
+    def step(self, word, lane_to=None):
+        """One SYSTEM/LANE tick: NAV's (lane_to: a gate's choice in the
+        link), FLT's (fl_rec, the tick, the fresh segment). -> (word, NavEv)"""
+        r, st = self.r, self.r.st
+        old = self.cutrule == 'start'
+        self.kept = bytes(st.nav) if old and self.full and st.tick % 256 == 0 else None
+        if self.seg != self.seen:               # nv_lpre: a fresh segment
+            self.seen = self.seg                # begun out of a lane
+            if N.NavView(st.nav).mode != N.NM_LANE:
+                self.hdr = 0
+        if lane_to is not None and r.lane(lane_to):
+            node, ln = r.lanes[-1][1], r.lanes[-1][2]
+            self.ring0(('e', S.EVT_LANE, bytes([node, ln])))
+            self.stage = system_bytes(r.sy)     # run_stage: the system LEFT
+            if self.hdr:                        # (nv_t_lane0) a second lane
+                self.full = self.lost = True    # in the segment
+            self.hdr = 1
+        nv = N.NavView(st.nav)
+        if nv.mode == N.NM_LANE and nv.jt + 1 >= nv.jn:
+            r.event(sysrec_events(r.rec))       # (the reference's record)
+            self.ring0(('e', S.EVT_SYSREC, None))
+        o, ev = N.nav_tick(st, r.sy, word)
+        if old and self.full and st.tick % 256 == 0:    # fl_rec's cut
+            b = bytearray(S.pack_start(st))
+            if self.kept is not None:
+                b[S.RRST_NAV:S.RRST_NAV + len(self.kept)] = self.kept
+            self.fresh(bytes(b))
+        self.flrec(o)
+        S.tick(st, o)
+        r.words.append(o)
+        if ev.event and ev.event[0] == 'lanearrive':
+            r.node = r.dest
+        if st.tick % 256 == 0:
+            if not self.full and self.ticks and self.ticks % 256 == 0:
+                self.cks.append(S.checksum(st))     # FLT's checkpoint
+            if not old and self.full:               # 18.25.4: the cut
+                self.fresh(S.pack_start(st))
+        return o, ev
+
+    def flrec(self, o):
+        if self.full:
+            return
+        if self.ring and self.ring[-1][0] == 'h' and self.ring[-1][2] == o and self.ring[-1][1] < 255:
+            self.ring[-1][1] += 1
+        elif len(self.ring) >= self.ring_max:
+            self.full = True
+            return
+        else:
+            self.ring.append(['h', 1, o])
+        self.ticks += 1
+
+    def save(self):
+        """F9 (sh_save): the segment as SHL writes it -> (.RRC bytes, the
+        checksum the replay must end on) or None (no recording: none
+        recorded, or LOST). A FULL ring is cut at its last checkpoint."""
+        if not self.ticks or self.lost:
+            return None
+        n, final = self.ticks, S.checksum(self.r.st)
+        if self.full:
+            if not self.cks:
+                return None
+            n, final = 256 * len(self.cks), self.cks[-1]
+        cur = system_bytes(self.r.sy)
+        head = self.stage if self.hdr else cur
+        out, done, ck = bytearray(), 0, 0
+        for rec in self.ring:
+            if rec[0] == 'e':
+                if done >= n:
+                    break
+                for eid, data in (sysrec_events(cur) if rec[1] == S.EVT_SYSREC
+                                  else [(rec[1], rec[2])]):
+                    out += struct.pack('<BBB', 0, eid, len(data)) + bytes(data)
+                continue
+            left = rec[1]
+            while left and done < n:
+                h = min(left, 256 - done % 256, n - done)
+                out += struct.pack('<BH', h, rec[2])
+                done += h
+                left -= h
+                if done % 256 == 0:
+                    out += struct.pack('<BH', 0, self.cks[ck])
+                    ck += 1
+        head32 = struct.pack(S.RRC_HEAD, S.RRC_MAGIC, S.RRC_FMT, 0, S.RR_SIMVER, 0, 0xFF,
+                             len(self.start), S.crc16(self.start), n, final, len(out),
+                             len(head), S.crc16(head), bytes(2))
+        return head32 + self.start + head + bytes(out), final
+
+
+def replay_saved(saved):
+    """A BlackBox.save() replayed by rrnav.play_system -> None, or why it
+    is not the guest's: refused, DIVERGED, an arrival with no EVT_SYSREC
+    before it (the reference has no record to arrive in), or a final state
+    that is not the one the guest saved on."""
+    data, final = saved
+    try:
+        ok, msg, fin = N.play_system(data)
+    except AttributeError as e:
+        if 'lane_sys' in str(e):
+            return 'an ARRIVAL with no EVT_SYSREC before it: the record the arrival needs is not in the segment'
+        raise
+    except StopIteration:
+        return 'an ARRIVAL in a record with no gate back (the wrong system arrived in)'
+    if not ok:
+        return msg
+    if S.checksum(fin) != final:
+        return 'replayed to %04X, the guest saved on %04X' % (S.checksum(fin), final)
+    return None
+
+
+def check_segments(cut='end', gseed=0x2A17, offsets=range(256), quiet=True):
+    """THE SWEEP (18.25.4): lane 1 from home and back into AREA, then lane 2
+    (the shortest from there: under 256 ticks) entered so its entry falls at every offset of a 256-tick cut (a second
+    lane in the segment: LOST, so the fresh segment begins at the first
+    256th tick from its entry - at every tick of the lane, its entry and
+    arrival included, and after it); F9 at every phase - in the lane's
+    generation, mid-lane, the arrival tick, just after, 300 ticks on - and
+    each save replayed. -> [(offset, F9 phase, why)] for the saves that are
+    not the guest's (empty: all are)."""
+    import copy
+    bb = BlackBox(gseed, cut=cut)
+    r = bb.r
+    to1 = r.g['nodes'][r.node]['nb'][0]
+    for t in range(40):
+        bb.step(0x0008 if t < 20 else 0)
+    bb.step(0, lane_to=to1)
+    while N.NavView(r.st.nav).mode != N.NM_AREA:
+        bb.step(0)
+    to2 = min(r.g['nodes'][r.node]['nb'], key=lambda j: lane_len(r.g, r.node, j))
+    assert lane_ticks(lane_len(r.g, r.node, to2)) < 256     # (its arrival on a cut)
+    while r.st.tick % 256 != 0:     # offset 0: lane 2 entered ON a 256th tick
+        bb.step(0)
+    bad, saves = [], 0
+    for off in offsets:
+        b = copy.deepcopy(bb)
+        for _ in range((256 - off) % 256):
+            b.step(0)
+        e = b.r.st.tick
+        b.step(0, lane_to=to2)
+        jn = N.NavView(b.r.st.nav).jn
+        phases = {e + 10: 'generating', e + 120: 'mid-lane', e + jn: 'the arrival tick',
+                  e + jn + 1: 'just after', e + jn + 300: '300 ticks on'}
+        while b.r.st.tick <= e + jn + 300:
+            if b.r.st.tick in phases:
+                sv = b.save()
+                if sv is not None:
+                    saves += 1
+                    why = replay_saved(sv)
+                    if why:
+                        bad.append((off, phases[b.r.st.tick], why))
+            b.step(0)
+    if not quiet:
+        print('check_segments: %d cut offsets, %d saves replayed, %d not the guest\'s'
+              % (len(offsets), saves, len(bad)))
+    return bad, saves
+
+
 def lane_cost(option, ad, frames=16):
     g = T.ADAPTERS[ad]
     dust, seed, old = N.scatter(ad, 12), 0xACE1, None

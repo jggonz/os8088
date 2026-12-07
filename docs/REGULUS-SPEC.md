@@ -5113,8 +5113,9 @@ is a SEGMENT: a start state (`RRST_RSTART`), the sim's tick it was taken at
 (`RRST_RCK`, appended as FLT's spread checkpoint finishes: index =
 (`SC_cktick` - `RRSR_T0`) >> 8). FLT takes the start state at a new fight;
 when the ring fills (1,024 records, or 128 checkpoints) it stops recording,
-and at the next tick that is a multiple of 256 it takes a FRESH segment there
-(`RRSRF_MID`): the last segment is what a save keeps (overall plan 6.2).
+and at the END of the next tick that leaves the sim's tick a multiple of
+256 it takes a FRESH segment there (`RRSRF_MID`, `fl_fresh`; 18.25.4): the
+last segment is what a save keeps (overall plan 6.2).
 
 F9 (`FLIGHT`, `RESULT`) writes `FLIGHTnn.RRC`, nn the first free 00..99 (a
 `RRSV_FREAD` that answers `FERR_NOENT`; the first is found at INIT, at the
@@ -9136,7 +9137,10 @@ meanwhile answers that there is no recording (at most 255 ticks). SHL
 refuses a LOST ring like an empty one. `fl_rec`'s fresh segment writes the
 flags anew.
 
-**A fresh segment's start state** (found by `regulus-lane`, fixed in NAV):
+**A fresh segment's start state** (*superseded by 18.25.4*: FLT now begins
+it at the END of its tick, so the start state is the state before the next
+tick whole, and NAV's `nv_rpre`/`nv_rfix` and their kept block are gone)
+(found by `regulus-lane`, fixed in NAV):
 FLT begins a fresh segment in ITS tick, after NAV's, so the start state it
 copies (`FSIM_START`: the simulation block and NAV's) held NAV's block one
 tick ON - a replay from it ran NAV a tick ahead, and a lane's events landed
@@ -10082,3 +10086,59 @@ NEW RUN's start, the in-system jump's arrival and every lane's arrival in
 Hercules and VGA. Red: with VID as it was, `regulus-gal-map` fails at NEW
 RUN's start (VGA: `CUT ENGINES, GRUB.`) and `regulus-run-save` at CONTINUE
 (Hercules: `NICE SHIP. MINE NOW.`).
+
+#### 18.25.4 A fresh segment begins between ticks
+
+*Found by `regulus-lane` (once, Hercules, the third lane's F9: the replay
+reached the arrival with no `EVT_SYSREC` - `AttributeError: lane_sys` in
+`rrnav.lane_arrive`) and reproduced on the host, deterministically, by
+`rrgal.check_segments`.* **The cause**: FLT began a fresh segment of the
+black box in `fl_rec`, at the START of its tick - after NAV's tick of the
+same tick (NAV ticks first, 17.7). The start state was the block as FLT
+found it: the simulation's a tick on wherever NAV's tick had moved it (an
+arrival re-bases W, places the ship, makes the gate the local object), and
+NAV's put back as the tick began (`nv_rpre`/`nv_rfix`, kept only when the
+ring was FULL at the tick's start). And an event NAV wrote in that tick
+went into the ring while it was still FULL - lost - though the tick was the
+new segment's first. So a cut on a lane's **arrival tick** gave a segment
+whose replay arrived with no record (the row's failure), and a cut on a
+second lane's **entry tick** (the entry itself sets FULL | LOST, so no block
+was kept) one that started a tick on and never entered the lane. Before
+18.25.2 a lane under 256 ticks met it rarely; at 6 to 9 s nearly every
+LOST lane holds a 256th tick.
+
+**The rule**: FLT begins the fresh segment at the **END** of its tick
+(`fl_fresh`, from `fl_tick`'s checkpoint step): the ring FULL, and this
+tick has left the sim's tick a multiple of 256. Its start state is the
+block as that tick LEFT it - NAV's and the simulation's alike, exactly the
+state before the next tick - and every event NAV writes in the next tick
+goes into the fresh ring. `fl_rec` with the ring FULL records nothing and
+cuts nothing. NAV's `nv_rpre`, `nv_rfix`, `nv_cpnav` and the kept block in
+`run_work` (`NV_FIXT`, `NV_FIXB`) are gone; `RRLN_HDR`'s rule is as 18.20
+says (NAV's next tick sees the fresh segment and the mode the start state
+has). Neither of the other shapes weighed was needed: the segment's
+head is the system it began in as before (a segment that begins inside a
+lane replays from its start state, whose lane carries on, and holds the
+arrival's `EVT_SYSREC`), and the cut is not deferred (the ring's capacity
+is unchanged: a LOST segment still waits at most 255 ticks).
+
+**Numbers**: no `RR_SIMVER`, `RR_ABI` or format move - the .RRC and its
+replay are unchanged; what changes is that the guest's segments are now
+what `rrsim.record` would write. **Bytes**: FLT 16,183 -> 16,187 (`fl_rec`
+120 -> 76, `fl_tick` 326 -> 336, `fl_fresh` 38); NAV 19,927 -> 19,832
+(-95: `nv_rfix` 42, `nv_rpre` 27, `nv_cpnav` 11 and their calls).
+
+**Tests**: `rrgal.BlackBox` is the reference of the guest's black box -
+FLT's ring, NAV's hold-0 records, `RRLN_HDR`, `RRSRF_LOST`, the cut, and
+F9's `sh_save`/`sh_sysrec` - and `check_segments` the sweep: lane 1 out of
+home, then lane 2 (VATIS to NOMAR, 224 ticks) entered so a second-lane
+cut falls on every one of the 256 offsets from its entry (its entry and
+arrival ticks among them), F9 in the generation, mid-lane, on the arrival
+tick, just after and 300 ticks on - 831 saves, each replayed by
+`rrnav.play_system` to the state saved on. `regulus-lane-exact`
+(`t_regulus_lanemod`) runs it, and under the old cut (`cut='start'`) it
+fails at offsets 0 and 224 - the row's AttributeError among them (red
+arm); FLT as assembled (unicorn) cuts at `fl_tick`'s end and not in
+`fl_rec`, red with the `call fl_fresh` a NOP. `regulus-lane`'s replay now
+names the cause instead of raising, and `regulus-gal-map`'s ring check
+reads the ring across a cut (a fresh segment between its two reads).

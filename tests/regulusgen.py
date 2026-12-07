@@ -712,6 +712,12 @@ def f9_replay(m, p, tag, nn, want_rec, nv_now):
         ok, msg, fin = N.play_system(data, events=evs)
     except AssertionError as e:
         ok, msg, fin = False, "rrnav parted: %s" % e, None
+    except (AttributeError, StopIteration) as e:   # (lane_arrive: REGULUS-SPEC 18.25.4)
+        ok, msg, fin = False, ("the replay ARRIVED with no EVT_SYSREC before it, or in a "
+                               "record with no gate back: the segment does not hold the "
+                               "record its arrival needs - a fresh segment begun on the "
+                               "lane's entry or arrival tick (18.25.4; %s: %s)"
+                               % (type(e).__name__, e)), None
     parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
     lanes = [e for e in evs if e[1] == S.EVT_LANE]
     fnv = N.NavView(fin.nav) if fin else None
@@ -1123,6 +1129,8 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
           "(18.23)" % (tag, what, sy["pois"][gi]["name"], nv.here, st.lfc, st.lfs, fw))
     rec = K["RRST_REC"]
     n0 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
+    t00 = struct.unpack_from("<H", raw, rec + K["RRSR_T0"])[0]
+    full0 = raw[rec + K["RRSR_FLAGS"]] & K["RRSRF_FULL"]
     GW, GL = NB.gate_w(*fw), NB.GATE_LT
     m.pause()
     try:
@@ -1139,11 +1147,21 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
         m.key("KeyA", down=False, up=True)
     st, nv, d, raw = NK.whole(m, p)
     n1 = struct.unpack_from("<H", raw, rec + K["RRSR_N"])[0]
+    t01 = struct.unpack_from("<H", raw, rec + K["RRSR_T0"])[0]
+    if t01 != t00:                  # (a fresh segment began between the two
+        n0 = 0                      # reads - at a 256th tick: 18.25.4)
     evs = [bytes(raw[rec + K["RRSR_DATA"] + 3 * i:rec + K["RRSR_DATA"] + 3 * i + 3])
            for i in range(n0, n1)]
     ln = G.lane_len(g, at, want)
+    # the ring takes no record while it is FULL (a second lane's LOST, cut
+    # at the next 256th tick): the record then is the next segment's start
+    # - and a fresh segment begun AFTER the entry starts in the lane, so its
+    # ring has no EVT_LANE: the entry is in its start state (18.25.4)
+    m0 = raw[K["RRST_RSTART"] + S.RRST_NAV + S.nvb()["MODE"]]
+    rok = (bytes([0, 0x80 | ln, want]) in evs or (t01 == t00 and full0)
+           or (t01 != t00 and m0 == N.NM_LANE))
     check(nv.lane == want and nv.llen == ln and nv.mode == N.NM_LANE
-          and bytes([0, 0x80 | ln, want]) in evs and scr_link(m, p) == 0,
+          and rok and scr_link(m, p) == 0,
           "%s: %s: through %s's ring: NAV mode %d, lane %d llen %d, the ring's new records "
           "%r, the link %d (want NM_LANE to its own node %d, llen %d, a record (0, 80h | %d, "
           "%d), the link taken)" % (tag, what, sy["pois"][gi]["name"], nv.mode, nv.lane,

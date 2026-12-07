@@ -623,6 +623,10 @@ fl_tick:
 .ck:                                ; a checkpoint every 256 ticks: the
     test byte [FS_tick], 255        ; block is copied now and its CRC worked
     jnz .cc                         ; out FL_CKCHUNK bytes a tick after, so
+    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
+    jz .ckf
+    call fl_fresh                   ; (18.25.4: at the END of the tick)
+.ckf:
     push es                         ; no tick carries all 30,000 cycles of
     push ds                         ; it; RRST_CK* change when it is done.
     pop es                          ; RR_SIMVER 8: the sim's block and then
@@ -694,17 +698,19 @@ fl_dissolves:
     stc
     ret
 
-; fl_rec - DX = the tick's input word into the ring: (hold, input) records
-fl_rec:
-    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jz .rec
-    test byte [FS_tick], 255        ; FULL: nothing is recorded until the
-    jnz .x                          ; sim's tick is a multiple of 256, and
-    push es                         ; there a FRESH SEGMENT begins - the block
-    push ds                         ; as it stands is its start state, so the
-    pop es                          ; checkpoints still fall every 256 ticks
-    xor si, si                      ; (overall plan 6.2: the last segment is
-    mov di, RRST_RSTART             ; what a save keeps)
+; fl_fresh - FULL, and this tick has left the sim's tick a multiple of 256:
+; a FRESH SEGMENT begins (overall plan 6.2: the last segment is what a save
+; keeps) - the block as this tick LEFT it is its start state, NAV's and the
+; simulation's alike, so the checkpoints still fall every 256 ticks and every
+; event NAV writes in the next tick is the new segment's (REGULUS-SPEC
+; 18.25.4: begun in fl_rec, after the next tick's NAV, a lane's entry or
+; arrival on that tick was lost and its replay could not be made)
+fl_fresh:
+    push es
+    push ds
+    pop es
+    xor si, si
+    mov di, RRST_RSTART
     mov cx, FSIM_START / 2
     cld
     rep movsw
@@ -716,6 +722,12 @@ fl_rec:
     mov ax, [FS_tick]
     mov [RRST_REC + RRSR_T0], ax
     mov byte [RRST_REC + RRSR_FLAGS], RRSRF_MID
+    ret
+
+; fl_rec - DX = the tick's input word into the ring: (hold, input) records
+fl_rec:
+    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
+    jnz .x                          ; FULL: nothing recorded (fl_fresh)
 .rec:
     mov bx, [RRST_REC + RRSR_N]
     mov si, bx

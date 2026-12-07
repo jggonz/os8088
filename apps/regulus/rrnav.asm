@@ -197,7 +197,6 @@ nv_reinit:
     mov cx, 8
     rep stosw
     pop es
-    mov [NV_FIXT], ax           ; (and no fresh segment's block kept)
     mov cl, [SY + 3]            ; here = the first CL_LOCAL POI
     xor ch, ch
     xor bx, bx
@@ -1202,9 +1201,7 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
-    call nv_rfix                ; 0 a fresh segment's start state (18.20),
-    call nv_rpre                ;   then a run's: the segment, a gate's choice
-    call nv_lpre
+    call nv_lpre                ; 0 a run's: the segment, a gate's choice
     ; 1 the keys
     mov al, [es:nv_inp + 1]
     and al, NV_KEYS
@@ -2130,7 +2127,6 @@ nv_frame:
     cmp bl, RRMO_LANE           ; THE TUNNEL (G6, 18.20): no backdrop, no
     jne .f4                     ; direction table (the generator's scratch
     call nv_enter               ; stands between the tick's slices)
-    call nv_rfix
     call nv_fgeom
     call nv_flane
     call nv_note
@@ -2143,7 +2139,6 @@ nv_frame:
     jne .x
 .go:
     call nv_enter
-    call nv_rfix                ; (before SHL's F9 this frame: 18.20)
     call nv_fgeom
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
@@ -3727,8 +3722,8 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
-%if RW_STK + RW_MAX > NV_FIXT || NV_FIXB + NVB_SIZE > G_BEST + 432
- %error "rrlane: the coroutine's or the fresh segment's bytes reach rg_node's"
+%if RW_STK + RW_MAX > G_BEST + 432
+ %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
 %include "rrgeom.inc"

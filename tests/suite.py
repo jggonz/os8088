@@ -4087,7 +4087,7 @@ SOAK = [
         "and keeps the cache on a second call. Red arms: rr_rsum with ROR, "
         "sh_award with RRMT_SYS + 1",
         needs=("nasm", "unicorn")),
-    Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 9.0,
+    Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 33.0,
         "REGULUS-SPEC 18.20 (Wave G6), 18.25.2: the LANE in the ASSEMBLED rrnav.bin "
         "(rrlane.inc) under unicorn's 8086 against rrnav.nav_tick and "
         "rrgal.Run, on Hercules, CGA and the planar card: a run of galaxy "
@@ -4101,7 +4101,11 @@ SOAK = [
         "then the coroutine over every node of eight galaxies (223 systems) "
         "inside three quarters of the shortest lane. Red arms: rg_lbend "
         "doctored parts a FRAME, the shortest transit (mov cx, NV_LANE_T0 "
-        "218) a TICK, the mouth's jb made a jmp a FRAME",
+        "218) a TICK, the mouth's jb made a jmp a FRAME; THE BLACK BOX ACROSS A "
+        "LANE (18.25.4): rrgal.check_segments - a second lane's cut at every "
+        "offset of 256, F9 at every phase, 831 saves replayed (red: the old cut "
+        "in fl_rec breaks the entry's and arrival's ticks) - and FLT's fresh "
+        "segment at its tick's END under unicorn (red: the call a NOP)",
         needs=("nasm", "unicorn")),
     Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 130.0,
         "REGULUS-SPEC 18.20 (Wave G6), on MartyPC by keys on CGA, Hercules "
@@ -4186,7 +4190,7 @@ SOAK = [
         "map's F10",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 81.0,
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
         "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
         "selection here), eight arrows and Tab each equal rrgal.gmap_step, "

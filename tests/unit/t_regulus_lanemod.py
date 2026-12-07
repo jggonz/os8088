@@ -30,6 +30,11 @@ rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
   * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
     shortest transit (218 ticks: `mov cx, NV_LANE_T0`) doctored must part a TICK;
     NAV's neighbour compare made `cmp al, al` must part a TICK.
+  * THE BLACK BOX ACROSS A LANE (18.25.4): rrgal.check_segments - a second
+    lane cut at every offset of its 256-tick cut, F9 at every phase, each
+    save replayed; red: the old cut (in fl_rec) fails it at the entry's and
+    the arrival's ticks. FLT as assembled begins the fresh segment at its
+    tick's END (fl_fresh) and not in fl_rec; red: the call a NOP.
 
     python3 tests/unit/t_regulus_lanemod.py
 """
@@ -297,6 +302,81 @@ def ring(h):
             for i in range(n)]
 
 
+# --- THE BLACK BOX ACROSS A LANE (REGULUS-SPEC 18.25.4) ------------------------
+def flt_cut(flimg, SF):
+    """FLT as assembled: the FRESH SEGMENT begins at the END of a tick (fl_tick's
+    .ck, the sim's tick a multiple of 256, the ring FULL) - RRST_RSTART the
+    block as it stands, the ring empty, NCK 0, T0 that tick, the flags MID -
+    and NOT in fl_rec at a tick's start (FULL: nothing recorded, nothing cut).
+    -> [what differs]"""
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
+                                   UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_DX)
+    MOD, ST, STK, RET = 0x1000, 0x3000, 0x7000, 0xFFF0
+    R = K["RRST_REC"]
+    bad = []
+    for tick, flags in ((0x200, 3), (0x201, 3), (0x200, 0), (0x300, 1)):
+        for where in ("ck", "rec"):
+            mu = Uc(UC_ARCH_X86, UC_MODE_16)
+            mu.mem_map(0, 1 << 20)
+            mu.mem_write(MOD << 4, flimg)
+            mu.mem_write((MOD << 4) + RET, b"\x90")
+            ctx = SF["rr_ctx"]
+            mu.mem_write((MOD << 4) + ctx, struct.pack("<HH", ST, ST))
+            blk = bytes((i * 7 + 3) & 255 for i in range(S.START_SIZE))
+            blk = struct.pack("<H", tick) + blk[2:]
+            mu.mem_write(ST << 4, blk)
+            ring = struct.pack("<HHHHB", 5, 77, 1, 0x100, flags)
+            mu.mem_write((ST << 4) + R + K["RRSR_N"], ring[0:2])
+            mu.mem_write((ST << 4) + R + K["RRSR_TICKS"], ring[2:4])
+            mu.mem_write((ST << 4) + R + K["RRSR_NCK"], ring[4:6])
+            mu.mem_write((ST << 4) + R + K["RRSR_T0"], ring[6:8])
+            mu.mem_write((ST << 4) + R + K["RRSR_FLAGS"], bytes([flags]))
+            before = bytes(mu.mem_read(ST << 4, 0x2000))
+            mu.reg_write(UC_X86_REG_SS, STK)
+            if where == "ck":           # (jmp fl_ok: a FAR return)
+                mu.reg_write(UC_X86_REG_SP, 0xFF00 - 4)
+                mu.mem_write((STK << 4) + 0xFF00 - 4, struct.pack("<HH", RET, MOD))
+                at, ds, es = SF["fl_tick.ck"], ST, MOD
+            else:
+                mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
+                mu.mem_write((STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
+                at, ds, es = SF["fl_rec"], ST, MOD
+                mu.reg_write(UC_X86_REG_DX, 0x0040)
+            mu.reg_write(UC_X86_REG_CS, MOD)
+            mu.reg_write(UC_X86_REG_DS, ds)
+            mu.reg_write(UC_X86_REG_ES, es)
+            mu.emu_start((MOD << 4) + at, (MOD << 4) + RET, count=200000)
+            after = bytes(mu.mem_read(ST << 4, 0x2000))
+            rd = lambda f, n=2: after[R + K[f]:R + K[f] + n]        # noqa: E731
+            cut = where == "ck" and flags & 1 and tick % 256 == 0
+            if cut:
+                ok = (after[K["RRST_RSTART"]:K["RRST_RSTART"] + S.START_SIZE]
+                      == before[:S.START_SIZE]
+                      and rd("RRSR_N") == rd("RRSR_TICKS") == rd("RRSR_NCK") == b"\0\0"
+                      and rd("RRSR_T0") == struct.pack("<H", tick)
+                      and rd("RRSR_FLAGS", 1)[0] == K["RRSRF_MID"])
+            else:
+                ok = (after[K["RRST_RSTART"]:K["RRST_RSTART"] + S.START_SIZE]
+                      == before[K["RRST_RSTART"]:K["RRST_RSTART"] + S.START_SIZE]
+                      and rd("RRSR_T0") == struct.pack("<H", 0x100))
+            if not ok:
+                bad.append("%s at tick %03X, flags %d: %s" % (
+                    "fl_tick's end" if where == "ck" else "fl_rec", tick, flags,
+                    "no fresh segment as the tick ended" if cut else "a fresh segment"))
+    return bad
+
+
+def blackbox():
+    """rrgal.check_segments: a second lane entered at every offset of the 256-tick
+    cut and F9 at every phase, each save replayed -> (bad, saves); and the rule
+    before 18.25.4 at the two offsets that broke it (the entry's tick, the
+    arrival's) -> its failures (the red arm: the sweep sees them)"""
+    bad, n = G.check_segments('end')
+    old, _ = G.check_segments('start', offsets=(0, 224))     # (NOMAR's lane: 224)
+    return bad, n, old
+
+
 def main():
     import os88build
     t = os88build.tree(targets=("regulus.o88",))
@@ -404,6 +484,34 @@ def main():
               "if not, the mouth is checked by nothing")
         if r:
             print("t_regulus_lanemod: red arm (mouth): tick %d: %s" % (r[0], r[1][:90]))
+    # THE BLACK BOX ACROSS A LANE (18.25.4): the reference's sweep, FLT's cut
+    bb, nsv, old = blackbox()
+    check(not bb, "the black box across a lane (rrgal.check_segments): a second lane "
+          "entered at every offset of the 256-tick cut, F9 in its generation, mid-lane, "
+          "on the arrival tick, just after and 300 ticks on - all %d saves replay to the "
+          "state the guest saved on" % nsv, "REGULUS-SPEC 18.25.4: %r" % bb[:4])
+    check(len(old) > 0 and any("ARRIVAL with no EVT_SYSREC" in w for _, _, w in old),
+          "RED ARM: the cut where it was (fl_rec, after NAV's tick) breaks %d saves at the "
+          "lane's entry and arrival ticks - the sweep sees the AttributeError regulus-lane "
+          "met" % len(old), "if not, the sweep compares nothing")
+    import os88build
+    import t_regulus_save as TS
+    tf = os88build.tree(targets=("regulus.o88",))
+    flimg = open(os.path.join(tf.dir, "rrflt.bin"), "rb").read()
+    SF = TS.mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus",
+                                              os.path.join(tf.dir, "rrgen")], flimg)
+    fb = flt_cut(flimg, SF)
+    check(not fb, "FLT as assembled begins a fresh segment at the END of the tick that "
+          "left the sim's tick a multiple of 256 (fl_tick's fl_fresh) and fl_rec cuts "
+          "nothing (16 cases)", "REGULUS-SPEC 18.25.4: %r" % fb[:4])
+    at = SF["fl_tick.ckf"] - 3
+    if check(flimg[at] == 0xE8, "fl_tick's `call fl_fresh` is where the map says", "no red arm"):
+        red = bytearray(flimg)
+        red[at:at + 3] = b"\x90\x90\x90"
+        check(bool(flt_cut(bytes(red), SF)), "RED ARM: fl_tick's call fl_fresh a NOP "
+              "fails it", "if not, the cut is checked by nothing")
+    print("t_regulus_lanemod: the black box: %d saves across a lane replayed; the old cut "
+          "broke %d" % (nsv, len(old)))
     print("t_regulus_lanemod: %.0f s" % (time.time() - t0))
     done("t_regulus_lanemod")
 
