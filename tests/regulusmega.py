@@ -273,7 +273,38 @@ def main():
             box.key("Return")           # the SHIP, the PILOT, the PERKS -
             gsleep(1)                   # REGULUS-SPEC 15.10)
         box.key("Return")
-        b = to_mode(K["RRMO_SYSTEM"], "NEW RUN 2A17 -> fly")
+        # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its save is
+        # written, then the home STATION - with, a slot's first run, the
+        # arrival's pages over it (19.13.1: RUN's run_intro 1 -> 2 -> 0, Esc
+        # each). Waiting on SYSTEM here caught that window or did not; the
+        # STATION is waited for, its pages passed, and LEAVE taken
+        # (regulusgen.undock's sequence) before the gate's choice is poked.
+        try:
+            to_mode(K["RRMO_STATION"], "NEW RUN 2A17: docked at the home station", 60)
+            docked = True
+        except RuntimeError:
+            docked = False
+        bb = blk() or {}
+        want(docked, "10b. NEW RUN starts DOCKED at the home station (19.7, RR_ABI 72) - "
+             "mode %s, RRDF_VHOLD %s (held: NEW RUN's first save never made, "
+             "LOADING... in the view)" % (bb.get("mode"),
+                                          bool(bb.get("flags", 0) & K["RRDF_VHOLD"])))
+        if docked:
+            intro = K["RRST_RUN"] + G.run_at("run_intro")
+            for _ in range(3):
+                if not box.read(segbase(K["RRSEG_STATE"]) + intro, 1)[0]:
+                    break
+                box.key("Escape")       # past one of the arrival's pages
+                gsleep(1)
+            want(not box.read(segbase(K["RRSEG_STATE"]) + intro, 1)[0],
+                 "10b. NEW RUN: the arrival's pages passed by Esc (run_intro 0)")
+            box.key("Escape")           # LEAVE the home station (its save)
+            to_mode(K["RRMO_SYSTEM"], "NEW RUN 2A17: LEAVE -> fly")
+            box.until(lambda: box.read(segbase(K["RRSEG_SCENE"]) + K["RRSL"]
+                                       + K["RRSL_NHOLD"], 1)[0] == 0
+                      or box.faults(), "LEAVE's save note to go", 30)
+        b = show("NEW RUN 2A17: flying")    # (undocked, or never docked: the
+                                            # lane below is tested either way)
         box.until(lambda: (lambda v: v is not None and v.mode == N.NM_AREA)(navb())
                   or box.faults(), "NAV in AREA at the run's start", 60)
         g = G.galaxy(0x2A17)
