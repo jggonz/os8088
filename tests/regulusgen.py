@@ -629,6 +629,21 @@ RSEED = 0xC0DE
 RTYPED = ("KeyC", "Digit0", "KeyD", "KeyE")
 
 
+def nr_pages(m, p, what):
+    """NEW RUN by keys through its pages (REGULUS-SPEC 15.10, Wave H5): DEBUG
+    mode on (RRO_DEBUG poked into the spine's options, so the seed page keeps
+    SHL's seed - 2A17 from its INIT, or the last typed - and takes typed
+    digits), Enter on the title's NEW RUN, then Enter through the EXCHANGE,
+    the SHIP (WREN, unlocked), the PILOT (VANCE) and the PERKS: on the seed
+    page, where Enter starts the run"""
+    sp = p.block()["spine"]
+    M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
+                "RRO_DEBUG")
+    NK.key(p, "Enter", what)
+    for step in ("the EXCHANGE", "the SHIP", "the PILOT", "the PERKS"):
+        NK.key(p, "Enter", "NEW RUN: past %s" % step)
+
+
 def fly_run(m, p, tag, gseed, cyc):
     """After NEW RUN's Enter on `gseed`: the run's start against
     rrgal.new_run -> NAV's slot segment, or None when there is no flight."""
@@ -650,6 +665,14 @@ def fly_run(m, p, tag, gseed, cyc):
         check(blk[sh + 1] == 0,         # the starter class)
               "%s: NEW RUN's ship record class %d (want 0, the starter)" % (tag, blk[sh + 1]))
         blk[sh:sh + R.SHIP_SIZE] = wb[sh:sh + R.SHIP_SIZE]
+        _g, nb, _r = R.new_run(0, 0, gseed, R.meta_new())  # (and the pilot's
+        for f, n in (("run_bg", 1), ("run_credits", 4), ("run_intro", 1),   # fields:
+                     ("run_hold", 2 * R.CELLS)):                            # 15.10)
+            at = R.run3_at(f)
+            if blk[at:at + n] != nb[at:at + n] and f != "run_intro":
+                check(False, "%s: NEW RUN's %s %s (rrship.new_run %s)"
+                      % (tag, f, blk[at:at + n][:8].hex(), nb[at:at + n][:8].hex()))
+            blk[at:at + n] = wb[at:at + n]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
@@ -791,7 +814,7 @@ def lane_one(tag, machine):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, gseed, None) is None:
@@ -933,7 +956,7 @@ def run_one(tag, machine):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         sd0 = struct.unpack("<H", shl_read(m, p, rs_shl, 2))[0]
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
@@ -980,7 +1003,7 @@ def run_one(tag, machine):
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
         NK.key(p, "Digit2", "SLOT 2 (slot 1 holds the run just saved: CONTINUE)")
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         for k in RTYPED:
             NK.key(p, k, "a hex digit")
         p.wait_ticks(2)
@@ -1502,7 +1525,7 @@ def map_one(tag, machine, full=False):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait_ticks(9)
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
@@ -2064,7 +2087,7 @@ def save_one(tag, machine, fence=False):
         # (the session's first write: the whole file) - one LANE flown (G6:
         # node, from, jumps and visited move at the arrival) - F10 inside it
         # refused - and 2 kills poked; then F10
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         spine = p.block()["spine"]
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
@@ -2255,7 +2278,7 @@ def save_one(tag, machine, fence=False):
         RF.shot(m, tag, "s5-title-killed")
         title_new(m, p, SH, tag, "after the death")
         # 8. REGULUS: the stub's end, WON
-        NK.key(p, "Enter", "TITLE: NEW RUN (an empty slot's first choice)")
+        nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
@@ -2369,7 +2392,7 @@ def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None):
     Enter on the seed page; the run's flight, NEW RUN's save made (the note
     RUN SAVED) -> True"""
     title_new(m, p, SH, tag, "before NEW RUN")
-    NK.key(p, "Enter", "NEW RUN (the first choice)")
+    nr_pages(m, p, "NEW RUN (the first choice)")
     p.wait_ticks(2)
     if timed_as is not None:
         lst = "build/regulus.lst"

@@ -30,9 +30,46 @@ THE PART (little-endian, offsets from its start; it lies at MODELS:0):
 
 Nothing here is wrapped: the drawer wraps to its own box. RANGE, DANGER, HULL
 and SHIELD are LIVE (NAV works them out where you are) and are dropped.
+
+THE TOPICS (REGULUS-SPEC 19.11, Wave H3): every text beyond flight's is a
+TOPIC part, one a subject, out of apps/regulus/art/topics/<name>.txt, read
+by the spine at a door into MODELS' TOPIC WINDOW when a mode row names it
+(19.13). Unlike the TEXT part a topic is WRAPPED HERE, on the host, to the
+two widths its file names (a 40-cell card's box and Hercules' wider one):
+a paragraph is stored once with a line-length list for each width.
+
+    python3 tools/rrtext.py --emit DIR      also DIR/rrtopic<n>.bin (a part
+                                            each, by id) and DIR/rrtopic.inc
+    python3 tools/rrtext.py --topic NAME    a topic's entries, wrapped both ways
+
+A TOPIC PART (little-endian, offsets from its start):
+
+    0  'RRK', db 1          magic, version
+    4  dw size
+    6  db entries, db the topic's id (TOPICS: 1 TUTOR, 2 STORY, 3 SHIPS,
+       4 STATION)
+    8  db the NARROW width, db the WIDE width, dw 0
+   12  entries x (db kind, db id, dw offset)   the index (kinds: TOPICS')
+    an ENTRY:
+       db pic, db picid     as the TEXT part's (3 a portrait, picid its side)
+       the TITLE, NUL-terminated (<= 36)
+       the SUB line, NUL-terminated (<= 36; may be empty)
+       db paragraphs, then each: the text NUL-terminated (<= 400), db n and
+          n x db a NARROW line's length, db m and m x db a WIDE line's.
+          A line is the next `length` characters; one space after it, if
+          there is one, is the break and is skipped. An empty paragraph is
+          a blank line (one line of length 0 in each form)
+       options: db 80h | n (1..4), the label NUL-terminated, db the OUTCOME
+                (TOPIC_OUTCOMES) ...; db 0
+
+{NAME} in a topic's text is a KEY's name out of keys(): THE ONE TABLE of
+key names - the held keys read out of the spine's own rr_keys (a key moved
+there moves here), the typed ones listed in TYPED until the keyboard
+rework gives them a table of their own.
 """
 import argparse
 import os
+import re
 import struct
 import sys
 
@@ -67,6 +104,336 @@ MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 58) less the loader'
                         # NAV's expansion buffer (18.9) in the loader's room's
                         # last 192 bytes, free once the door has read the part
 EXPBUF = 7168 - 192     # MODELS: where a generated POI's entry is expanded
+
+# --- THE TOPICS (REGULUS-SPEC 19.11) ----------------------------------------
+TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
+SPINE = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
+TOPIC_MAGIC = b"RRK\x01"
+TOPIC_HEAD = 12
+TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["TALK"]),          # id, kinds
+          "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED"]),
+          "STATION": (4, ["GREET", "STUB"])}
+TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
+TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
+TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
+TOPIC_ROOM = 16384 - TOPIC_WIN  # save-under's region, up to the PROPS)
+TOPIC_MAX = TOPIC_ROOM - 1536   # op_into's room: a part's length + 1,536
+MAXTITLE, MAXPTEXT = 36, 400
+NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_rows)
+
+# THE KEYS: a held key's name is its scancode's, read out of rr_keys (RRKEY
+# scancode, RRIN_bit); a pair of bits reads 'A AND Z', two keys on one bit
+# 'CTRL OR X'. The typed keys have no table on the guest yet (17.5, 19.12)
+SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
+             0x12: "E", 0x1E: "A", 0x2C: "Z", 0x39: "SPACE", 0x1D: "CTRL",
+             0x2D: "X", 0x0F: "TAB", 0x21: "F", 0x31: "N", 0x24: "J",
+             0x1C: "ENTER"}
+HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
+        "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
+        "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
+        "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",)}
+TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
+         "HELP": "H", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10"}
+
+
+def spine_keys(path=SPINE):
+    """rr_keys as the spine assembles it: [(scancode, RRIN name)]"""
+    out = []
+    for line in open(path):
+        m = re.match(r"\s*RRKEY\s+(0x[0-9A-Fa-f]+|\d+)\s*,\s*RRIN_(\w+)", line)
+        if m:
+            out.append((int(m.group(1), 0), m.group(2)))
+    return out
+
+
+def keys():
+    """{NAME: the words a topic shows for it}"""
+    by = {}
+    for sc, bit in spine_keys():
+        by.setdefault(bit, []).append(SCAN_NAME[sc])
+    out = {}
+    for name, bits in HELD.items():
+        if len(bits) == 2:
+            out[name] = "%s AND %s" % (by[bits[0]][0], by[bits[1]][0])
+        else:
+            out[name] = " OR ".join(by[bits[0]])
+    out.update(TYPED)
+    return out
+
+
+def wrap(text, width):
+    """-> the line lengths: greedy at spaces; a word past the width is split"""
+    if not text:
+        return [0]
+    out, pos, n = [], 0, len(text)
+    while pos < n:
+        if n - pos <= width:
+            out.append(n - pos)
+            break
+        cut = text.rfind(" ", pos, pos + width + 1)
+        if cut <= pos:
+            out.append(width)
+            pos += width
+        else:
+            out.append(cut - pos)
+            pos = cut + 1
+    return out
+
+
+def lines_of(text, lens):
+    """the lines a length list makes of a paragraph (the guest's walk)"""
+    out, pos = [], 0
+    for k in lens:
+        out.append(text[pos:pos + k])
+        pos += k
+        if pos < len(text) and text[pos] == " ":
+            pos += 1
+    assert pos == len(text), "a length list that does not cover its paragraph"
+    return out
+
+
+def load_topic(name):
+    path = os.path.join(TOPICDIR, name.lower() + ".txt")
+    kinds = TOPICS[name][1]
+    K = keys()
+    t = dict(name=name, widths=None, entries=[])
+    cur = None
+    for n, raw in enumerate(open(path), 1):
+        line = raw.rstrip("\n")
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, _, val = line.partition(" ")
+        val = val.strip()
+
+        def bad(why):
+            raise SystemExit("%s:%d: %s" % (path, n, why))
+        if key == "topic":
+            if val != name:
+                bad("the file is topic %s" % name)
+            continue
+        if key == "width":
+            t["widths"] = tuple(int(v) for v in val.split())
+            if len(t["widths"]) != 2 or not all(16 <= w <= 90 for w in t["widths"]):
+                bad("width NARROW WIDE, each 16..90")
+            continue
+        if key == "entry":
+            kn, _, i = val.partition(" ")
+            if kn not in kinds:
+                bad("topic %s has no kind %r (%s)" % (name, kn, ", ".join(kinds)))
+            cur = dict(kind=kinds.index(kn) + 1, kname=kn, id=int(i), title="", sub="",
+                       paras=[""], opts=[], pic=PIC_NONE, picid=0)
+            if not 0 <= cur["id"] < 256:
+                bad("an id is a byte")
+            if any((e["kind"], e["id"]) == (cur["kind"], cur["id"]) for e in t["entries"]):
+                bad("entry %s %s twice" % (kn, i))
+            t["entries"].append(cur)
+            continue
+        if cur is None:
+            bad("a key outside an entry")
+        for k, v in K.items():
+            val = val.replace("{%s}" % k, v)
+        if "{" in val or "}" in val:
+            bad("a {KEY} that keys() has not got: %r" % val)
+        if key != "pic" and [c for c in val if not 32 <= ord(c) < 96]:
+            bad("a character with no glyph in %r" % val)
+        if key in ("title", "sub"):
+            if len(val) > MAXTITLE:
+                bad("a %s past %d" % (key, MAXTITLE))
+            cur[key] = val
+        elif key == "text":
+            cur["paras"][-1] = (cur["paras"][-1] + " " + val).strip()
+            if len(cur["paras"][-1]) > MAXPTEXT:
+                bad("a paragraph past %d" % MAXPTEXT)
+        elif key == "para":
+            cur["paras"].append("")
+        elif key == "pic":
+            kind, _, side = val.partition(" ")
+            if kind != "face" or side not in ("0", "1"):
+                bad("pic face 0|1")
+            cur["pic"], cur["picid"] = PIC_FACE, int(side)
+        elif key == "option":
+            lab, _, oc = val.partition("->")
+            lab, oc = lab.strip(), oc.strip()
+            if oc not in TOPIC_OUTCOMES or not lab or len(lab) > 20:
+                bad("an option is LABEL -> %s" % "|".join(TOPIC_OUTCOMES))
+            cur["opts"].append((lab, TOPIC_OUTCOMES.index(oc)))
+            if len(cur["opts"]) > MAXOPT:
+                bad("more than %d options" % MAXOPT)
+        else:
+            bad("no key %r" % key)
+    if t["widths"] is None:
+        raise SystemExit("%s: no width line" % path)
+    for e in t["entries"]:
+        if not e["title"]:
+            raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
+    return t
+
+
+def topic_entry(e, widths):
+    b = bytearray([e["pic"], e["picid"]]) + e["title"].encode() + b"\0" + e["sub"].encode() + b"\0"
+    b.append(len(e["paras"]))
+    for p in e["paras"]:
+        b += p.encode() + b"\0"
+        for w in widths:
+            ls = wrap(p, w)
+            assert len(ls) < 256 and all(k <= w for k in ls)
+            b.append(len(ls))
+            b += bytes(ls)
+    for k, (lab, oc) in enumerate(e["opts"]):
+        b += bytes([0x80 | (k + 1)]) + lab.encode() + b"\0" + bytes([oc])
+    return bytes(b + b"\0")
+
+
+def pack_topic(t):
+    ents = sorted(t["entries"], key=lambda e: (e["kind"], e["id"]))
+    head = TOPIC_HEAD + 4 * len(ents)
+    body, rows = bytearray(), bytearray()
+    for e in ents:
+        rows += struct.pack("<BBH", e["kind"], e["id"], head + len(body))
+        body += topic_entry(e, t["widths"])
+    size = head + len(body)
+    out = (TOPIC_MAGIC + struct.pack("<HBBBBH", size, len(ents), TOPICS[t["name"]][0],
+                                     t["widths"][0], t["widths"][1], 0) + bytes(rows) + bytes(body))
+    assert len(out) == size
+    if size > TOPIC_MAX:
+        raise SystemExit("rrtext: topic %s is %d bytes, over the window's %d" % (t["name"], size, TOPIC_MAX))
+    return out
+
+
+def unpack_topic(b):
+    """THE REFERENCE READER (the guest's walk): -> dict(id, widths, entries
+    {(kind, id): dict(pic, picid, title, sub, paras [(text, narrow lines,
+    wide lines)], opts)})"""
+    assert b[:4] == TOPIC_MAGIC
+    size, n, tid, wn, ww = struct.unpack_from("<HBBBB", b, 4)
+    assert size == len(b)
+    ents = {}
+
+    def z(at):
+        e = b.index(0, at)
+        return b[at:e].decode(), e + 1
+    for k in range(n):
+        kind, i, off = struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * k)
+        pic, picid = b[off], b[off + 1]
+        title, at = z(off + 2)
+        sub, at = z(at)
+        npara = b[at]
+        at += 1
+        paras = []
+        for _ in range(npara):
+            text, at = z(at)
+            forms = []
+            for _w in (wn, ww):
+                cnt = b[at]
+                forms.append(lines_of(text, list(b[at + 1:at + 1 + cnt])))
+                at += 1 + cnt
+            paras.append((text, forms[0], forms[1]))
+        opts = []
+        while b[at]:
+            lab, at2 = z(at + 1)
+            opts.append((lab, b[at2]))
+            at = at2 + 1
+        ents[(kind, i)] = dict(pic=pic, picid=picid, title=title, sub=sub, paras=paras, opts=opts)
+    return dict(id=tid, widths=(wn, ww), entries=ents)
+
+
+def topic_bytes(name):
+    return pack_topic(load_topic(name))
+
+
+def topic_page(name, kind, i, form=0):
+    """THE REFERENCE PAGE: (title, sub, lines) of an entry in a form (0 the
+    narrow, 1 the wide) - what a guest page draws, line for line"""
+    t = unpack_topic(topic_bytes(name))
+    e = t["entries"][(TOPICS[name][1].index(kind) + 1, i)]
+    out = []
+    for p in e["paras"]:
+        out += p[1 + form]
+    return e["title"], e["sub"], out
+
+
+def store_offsets():
+    """THE TOPIC STORE's layout (19.11.2): {id: offset, '_end': its bytes}"""
+    out, at = {}, 0
+    for name in TOPIC_ORDER:
+        out[TOPICS[name][0]] = at
+        at += (len(topic_bytes(name)) + 15) & ~15
+    out["_end"] = at
+    return out
+
+
+def emit_topics(outdir):
+    L = ["; rrtopic.inc - GENERATED by tools/rrtext.py --emit. REGULUS-SPEC 19.11.",
+         "RRK_N equ %d" % len(TOPICS), "RRK_WIN equ %d" % TOPIC_WIN,
+         "RRK_ROOM equ %d" % TOPIC_ROOM, "RRK_MAX equ %d" % TOPIC_MAX,
+         "RRK_HEAD equ %d" % TOPIC_HEAD]
+    sizes, at = [], 0
+    for name in TOPIC_ORDER:
+        tid, kinds = TOPICS[name]
+        b = topic_bytes(name)
+        open(os.path.join(outdir, "rrtopic%d.bin" % tid), "wb").write(b)
+        t = unpack_topic(b)
+        L += ["RRK_%s equ %d" % (name, tid), "RRK_%s_SIZE equ %d" % (name, len(b)),
+              "RRK_%s_WN equ %d" % (name, t["widths"][0]), "RRK_%s_WW equ %d" % (name, t["widths"][1])]
+        L += ["RRK_%s_%s equ %d" % (name, k, j + 1) for j, k in enumerate(kinds)]
+        L.append("RRK_T%d_OFF equ %d" % (tid, at))      # its place in THE STORE
+        at += (len(b) + 15) & ~15                        # (19.11.2), paragraphs
+        sizes.append(len(b))
+    L.append("RRK_STORE equ %d" % at)
+    L += ["RRK_O_%s equ %d" % (k, i) for i, k in enumerate(TOPIC_OUTCOMES)]
+    L.append("RRK_NRL equ %d" % NR_LINES)
+    open(os.path.join(outdir, "rrtopic.inc"), "w").write("\n".join(L) + "\n")
+    return sizes
+
+
+def topic_selfcheck():
+    K = keys()
+    assert sorted(spine_keys()) and all(sc in SCAN_NAME for sc, _ in spine_keys()), \
+        "rr_keys names a scancode SCAN_NAME has not got"
+    assert set(b for v in HELD.values() for b in v) <= {b for _, b in spine_keys()}, \
+        "HELD names a bit rr_keys has not got"
+    for w in (16, 30, 36, 70, 90):                     # the wrap's own laws
+        for text in ("", "A", "A B", "ABCDEFGHIJKLMNOPQRSTUVWXYZ" * 4, "WORD " * 40):
+            ls = wrap(text.strip(), w)
+            assert lines_of(text.strip(), ls) and all(k <= w for k in ls)
+            if " " in text.strip() and max(len(x) for x in text.split()) <= w:
+                assert " ".join(lines_of(text.strip(), ls)) == text.strip()
+    total = 0
+    for name in TOPIC_ORDER:
+        t = load_topic(name)
+        b = pack_topic(t)
+        u = unpack_topic(b)
+        assert u["id"] == TOPICS[name][0] and u["widths"] == t["widths"]
+        for e in t["entries"]:
+            g = u["entries"][(e["kind"], e["id"])]
+            assert g["title"] == e["title"] and g["sub"] == e["sub"], (name, e["kname"], e["id"])
+            assert [p[0] for p in g["paras"]] == e["paras"]
+            assert [o for o, _ in g["opts"]] == [o for o, _ in e["opts"]]
+            for p in g["paras"]:
+                for f in (1, 2):
+                    assert all(len(x) <= t["widths"][f - 1] for x in p[f])
+                    assert " ".join(x for x in p[f]) == p[0], (name, e["id"])
+        bt = b.decode("latin-1")
+        assert "{" not in bt, name
+        total += len(b)
+    import rrship
+    ships = unpack_topic(topic_bytes("SHIPS"))["entries"]
+    for c, nm in enumerate(rrship.CLASS_NAMES):        # every class has its page
+        assert ships[(2, c)]["title"] == nm, nm
+    assert (3, 0) in ships and (1, 0) in ships and (4, 0) in ships and (5, 0) in ships
+    tut = unpack_topic(topic_bytes("TUTOR"))["entries"]
+    assert sorted(tut) == [(1, i) for i in range(5)], "five tutorial pages"
+    for bg in range(rrship.BG_N):                     # every background talks
+        assert (1, bg << 4) in unpack_topic(topic_bytes("STORY"))["entries"]
+        assert (3, bg) in ships
+    assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
+    sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
+    for (k, i), e in sh["entries"].items():                # limits (15.10)
+        assert 6 + 1 + sh["widths"][1] <= 64, "SHL's line: the portrait, a blank, the wide line"
+        head = 11 if k == 1 else len(e["title"])          # (STORE: the coin and
+        assert head + 2 + len(e["sub"]) <= sh["widths"][0], ("SHIPS", k, i)  # 7 digits)
+        assert sum(len(p[1]) for p in e["paras"]) <= NR_LINES, ("SHIPS: past 3 lines", k, i)
+    return total
 
 
 def load(path=TEXTFILE):
@@ -252,17 +619,33 @@ def selfcheck():
     assert {i for (k, i) in u if k == TK_SHIP} == set(SHIPS.values())
     assert (TK_PIRATE, 0) in u
     print("rrtext selfcheck: %d entries, %d bytes (of %d), every POI and ship class" % (n, len(b), MAXSIZE))
+    tot = topic_selfcheck()
+    print("rrtext selfcheck: %d topics, %d bytes unpacked (each under %d), every class, "
+          "page and background" % (len(TOPICS), tot, TOPIC_MAX))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--emit", metavar="DIR")
     ap.add_argument("--selfcheck", action="store_true")
+    ap.add_argument("--topic", metavar="NAME")
     a = ap.parse_args()
+    if a.topic:
+        t = unpack_topic(topic_bytes(a.topic))
+        for (k, i), e in sorted(t["entries"].items()):
+            for form in (0, 1):
+                print("== %s %d (%d wide) %s / %s" % (TOPICS[a.topic][1][k - 1], i,
+                                                     t["widths"][form], e["title"], e["sub"]))
+                for p in e["paras"]:
+                    for x in p[1 + form]:
+                        print("   |%s|" % x)
+            for lab, oc in e["opts"]:
+                print("   > %s -> %s" % (lab, TOPIC_OUTCOMES[oc]))
     if a.selfcheck:
         selfcheck()
     if a.emit:
         print("rrtext: %d bytes -> %s" % (emit(a.emit), a.emit))
+        print("rrtext: topics %s bytes -> %s" % (emit_topics(a.emit), a.emit))
 
 
 if __name__ == "__main__":

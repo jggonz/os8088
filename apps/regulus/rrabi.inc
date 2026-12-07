@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 58          ; the spine refuses a module built with another
+RR_ABI          equ 59          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -195,6 +195,17 @@ RR_ABI          equ 58          ; the spine refuses a module built with another
                                 ; RR_TEXT_MAX, NVP_SAVE 7168) and
                                 ; RR_MODELS_KB 37, RRP_SHIP0, the enemy
                                 ; table's new rows (RR_SIMVER 26)
+                                ; 59: THE TEXT TOPICS AND THE NEW RUN PAGES
+                                ; (built as 55 and 56, merged onto 58):
+                                ; 55: THE TEXT TOPICS
+                                ; (REGULUS-SPEC 19.11, Wave H3) - RRI_TOPIC
+                                ; and RRI_TREAD (RRI_SIZE 28), the mode
+                                ; rows' topic byte (RRTP_*), four TOPIC parts
+                                ; after the composers (RR_ROW_TOPIC);
+                                ; 56: THE NEW RUN PAGES (REGULUS-SPEC 15.10,
+                                ; Wave H5) - RRSV_TOPIC (RRSV_COUNT 26),
+                                ; THE TOPIC STORE (RRI_TOK, RRI_TCOPY, RRI_TSSEG:
+                                ; RRI_SIZE 32; the part table's last row)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1122,7 +1133,13 @@ RRI_CEVICT      equ 20          ; dw images evicted to make room
 RRI_DOORS       equ 22          ; dw brackets entered since launch
 RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
                                 ;   copy, no read (REGULUS-SPEC 7.4, RR_ABI 34)
-RRI_SIZE        equ 26
+RRI_TOPIC       equ 26          ; db the TOPIC the window holds (RRK_*, 0
+                                ;   none: REGULUS-SPEC 19.11, RR_ABI 55)
+RRI_TREAD       equ 27          ; db topic parts read since launch (wraps)
+RRI_TOK         equ 28          ; db THE TOPIC STORE's: a bit a topic it holds
+RRI_TCOPY       equ 29          ; db copies out of it into the window (wraps)
+RRI_TSSEG       equ 30          ; dw its segment (a host reads the store there)
+RRI_SIZE        equ 32
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a
@@ -1158,7 +1175,13 @@ RRSV_RUN        equ 24          ; AL = an RRRQ_*, on the SELECTED slot
                                 ;   CF=1 none); SEL: DL = the slot 1..9
                                 ;   selected, nothing written; DEL: the slot
                                 ;   zeroed and written
-RRSV_COUNT      equ 25
+RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
+                                ;   it; CF=1 not - and with DL a LANDING byte
+                                ;   (not 0) inside the bracket, THE RETURN DOOR
+                                ;   is asked, which reads it (REGULUS-SPEC
+                                ;   19.11.2, RR_ABI 56). AL = 0: AX = the
+                                ;   landing kept, cleared (the caller's INIT)
+RRSV_COUNT      equ 26
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -1697,6 +1720,14 @@ RRMO_LANE       equ 10          ; a LANE between systems (18.20): NAV ticks
 RRMO_HOLD       equ 11          ; the INVENTORY in the view (STN, 19.13): no tick
 RRMO_STATION    equ 12          ; the STATION screen in the view (STN): no tick
 RR_NMODE        equ 13
+; a mode row's TOPIC byte (rr_modetop; REGULUS-SPEC 19.11, 19.13): the low
+; nibble a topic (RRK_*, 0 none) read into MODELS' topic window when the
+; row is set and the window holds another - at a door, or by the return
+; door from inside the bracket (a MISS)...
+RRTP_ID         equ 0Fh
+RRTP_SOFT       equ 40h         ; ...read at a door only: no return door for it
+RRTP_CLOB       equ 80h         ; the row's frames may write the window (SCR's
+                                ; save-under, NVP_SAVE): it holds no topic after
 ; the mode flags (the spine's rr_modeflg, a byte a row)
 RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules

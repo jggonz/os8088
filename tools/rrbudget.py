@@ -289,6 +289,9 @@ def emit(path, paths, k, cockpits=(), dparts=None):
     skb, why = state_kb(k, os.path.dirname(path))
     if skb is None:
         raise SystemExit("rrbudget: " + why)
+    tkb, tb = topics_kb(os.path.dirname(path))
+    lines.append("RR_TOPICS_KB equ %d ; THE TOPIC STORE: every topic part, %d "
+                 "bytes, rounded up to a KB (19.11.2)" % (tkb, tb))
     lines.append("RR_STATE_KB equ %d ; STATE: FLT's scratch end, after the RUN "
                  "block, rounded up to a KB (2.1)" % skb)
     txt = "\n".join(lines) + "\n"
@@ -358,6 +361,21 @@ def spine(path, k):
         bad.append("spine: %d bytes of image + bss no longer fit its 64KB "
                    "segment" % (image + bss))
     return (image, bss), bad
+
+
+TOPIC_WATCH = 12 * 1024    # the manager's line (2026-12-07): past it the
+                           # topics-in-RAM choice is revisited (SHIPS-PLAN Q14)
+
+
+def topics_kb(gen):
+    """THE TOPIC STORE (REGULUS-SPEC 19.11.2): rrtext.py's RRK_STORE (every
+    topic part on its paragraph) -> (KB, bytes); 0 before topics exist."""
+    f = os.path.join(gen, "rrtopic.inc")
+    if not os.path.exists(f):
+        return 0, 0
+    m = re.search(r"^RRK_STORE equ (\d+)", open(f).read(), re.M)
+    b = int(m.group(1)) if m else 0
+    return (b + 1023) // 1024, b
 
 
 def carve(b):
@@ -845,13 +863,17 @@ def main():
     kb = sum(lay[s][0] for s in SLOT_NAMES)
     skb = sum(k["RR_%s_KB" % s] for s in SEG_NAMES)
     ckb = sum(k["RR_CACHE%d_KB" % r] for r in range(k["RR_NCROW"]))
+    tkb, tbytes = topics_kb(gen)
     spkb = (sum(sp) + 1023) // 1024 if sp else 0
-    tot = kb + skb + ckb + spkb
+    tot = kb + skb + ckb + tkb + spkb
     print("rrbudget: launch claim %d KB (slots %d, shared segments %d, "
-          "module cache %d) + the spine %d = %d KB of the ceiling %d "
+          "module cache %d, topic store %d) + the spine %d = %d KB of the ceiling %d "
           "(%d - read-ahead %d - margin %d): headroom %d KB"
-          % (kb + skb + ckb, kb, skb, ckb, spkb, tot, CEILING_KB, FREE_KB,
+          % (kb + skb + ckb + tkb, kb, skb, ckb, tkb, spkb, tot, CEILING_KB, FREE_KB,
              READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
+    if tbytes > TOPIC_WATCH:
+        watch.append("the topic store is %d bytes, past %d: revisit holding the "
+                     "topics in RAM (REGULUS-SHIPS-PLAN Q14)" % (tbytes, TOPIC_WATCH))
     if "RR_RAHW" in k and k["RR_RAHW"] != RAH_CHUNKS:
         bad.append("the spine commands %d read-ahead chunks at its door "
                    "(RR_RAHW) and the ceiling keeps room for %d (RAH_CHUNKS, "

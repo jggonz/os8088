@@ -36,6 +36,7 @@
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
+%include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
@@ -88,6 +89,8 @@ RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
 RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS (11.6)
 RR_ROW_CKL      equ RR_ROW_PROPS + 1        ; ...the cockpit composers: the
 RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
+RR_ROW_TOPIC    equ RR_ROW_CKH + 1          ; ...then the TOPICS, by id (19.11)
+RR_ROW_TSTORE   equ RR_ROW_TOPIC + RRK_N    ; ...and THE TOPIC STORE, scratch
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
@@ -302,9 +305,11 @@ rr_fly:
     ; bracket that wanted a module the cache does not hold comes back to
     ; here for it (rr_redo), STATE and SCENE as they stood
 .door:
+    mov byte [rr_tfail], 0      ; (a topic this door cannot read: no loop)
     call rr_cfill               ; THE MODULE CACHE: the door's only reads,
     jc .bad                     ; with the ART's (13.5), which fails nothing
     call rr_artld
+    call rr_tsfill              ; THE TOPIC STORE (19.11.2), when it lacks one
     call rr_ckld                ; the cockpit composer (13.2.1), when wanted
     call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
@@ -1109,6 +1114,12 @@ rr_segs:
     inc bx
     cmp bx, RR_NWORD * 2
     jb .l
+    mov al, RR_ROW_TSTORE       ; (and THE TOPIC STORE's, the last row)
+    call op_seg
+    or ax, ax
+    jz .bad
+    mov [rr_tsseg], ax
+    mov [rr_info + RRI_TSSEG], ax
     clc
     ret
 .bad:
@@ -1170,6 +1181,34 @@ rr_setmode:
     jnc .l
     ret                         ; (RRE_AGAIN: the return door sets it again)
 .ok:
+    call rr_tpset               ; the row's TOPIC (19.11), when it names one
+    cmp byte [rr_twant], 0      ; ...and a topic a module asked for (RRSV_TOPIC)
+    je .tw
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jnz .tw                     ; (at a door only)
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    xor al, al
+    xchg al, [rr_twant]
+    cmp al, [rr_info + RRI_TOPIC]
+    je .tw2
+    call rr_tpld
+.tw2:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.tw:
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh                  ; a mode that draws its own screen whole (VID's
     test byte [rr_modeflg + bx], RRMF_VSET  ; cockpit) after one that drew
@@ -1195,6 +1234,190 @@ rr_setmode:
     mov [rr_dbg + RRDB_ERR], al
     stc
     ret
+
+; THE TOPICS (REGULUS-SPEC 19.11, Wave H3). A mode row's topic byte
+; (rr_modetop) names the TOPIC part its screens read their words from; the
+; spine reads it into MODELS' TOPIC WINDOW [RRK_WIN, 16,384) - the console
+; form's save-under's region - when the row is set and the window holds
+; another (RRI_TOPIC). At a door the part is read there; inside the bracket
+; nothing is read on any kernel (6.3): a row that must have it (no
+; RRTP_SOFT) leaves by THE RETURN DOOR, which reads it, as a module's miss
+; does; a SOFT row goes without until a door. A row whose frames may write
+; the window (RRTP_CLOB: SCR's save-under) leaves it holding none. A read
+; that fails fails nothing: RRI_TOPIC 0, the screen goes without its words,
+; and this door's bracket does not come back for it (rr_tfail).
+; rr_tpset - the mode row in force (RRDB_MODE): its topic. Keeps everything
+rr_tpset:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh
+    mov al, [rr_modetop + bx]
+    test al, RRTP_CLOB
+    jz .t
+    mov byte [rr_info + RRI_TOPIC], 0
+    jmp short .x
+.t:
+    mov ah, al
+    and al, RRTP_ID
+    jz .x                       ; (no topic: the window as it is)
+    cmp al, [rr_info + RRI_TOPIC]
+    je .x                       ; held
+    call rr_tpcopy              ; THE STORE (19.11.2): a copy, any kernel
+    jnc .x
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jnz .in
+    call rr_tpld                ; at a door: read
+    jmp short .x
+.in:
+    test ah, RRTP_SOFT
+    jnz .x
+    cmp al, [rr_tfail]
+    je .x                       ; (this door could not read it)
+    inc word [rr_info + RRI_CMISS] ; THE RETURN DOOR, after this frame
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
+.x:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rr_tpld - AL = a topic (RRK_*): its part read into the window, checked
+; ('RRK', 1, its id, its own size). Clobbers everything but DS
+rr_tpld:
+    mov [rr_tfail], al          ; (until it is read)
+    mov byte [rr_info + RRI_TOPIC], 0
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ax, RRK_WIN / 16
+    mov cx, RRK_ROOM / 16
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = MODELS + RRK_WIN, not a sum (6.3)
+    jc .x
+    mov es, dx
+    mov al, [rr_tfail]
+    add al, RR_ROW_TOPIC - 1
+    call op_row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    mov dx, RRK_ROOM
+    call op_into                ; CX = its bytes, at ES:0
+    jc .no
+    mov al, [rr_tfail]
+    cmp cx, [es:4]
+    jne .no
+    cmp word [es:0], 'RR'
+    jne .no
+    cmp word [es:2], 'K' | (1 << 8)
+    jne .no
+    cmp [es:7], al
+    jne .no
+    mov [rr_info + RRI_TOPIC], al
+    inc byte [rr_info + RRI_TREAD]
+    mov byte [rr_tfail], 0
+    mov bl, al                  ; ...and KEPT in the store (19.11.2)
+    xor bh, bh
+    mov ah, 1
+    dec bx
+    mov cl, bl
+    shl ah, cl
+    or [rr_info + RRI_TOK], ah
+    shl bx, 1
+    mov di, [rr_tsoff + bx]
+    mov cx, [es:4]
+    inc cx
+    shr cx, 1
+    xor si, si
+    push ds
+    push es
+    mov ax, [rr_tsseg]
+    push es
+    pop ds
+    mov es, ax
+    cld
+    rep movsw
+    pop es
+    pop ds
+.x:
+    ret
+.no:
+    mov word [es:0], 0
+    ret
+
+; rr_tpcopy - AL = a topic (RRK_*): out of THE TOPIC STORE into the window,
+; when the store holds it (RRI_TOK) - a copy, legal inside any bracket on
+; any kernel: both segments are words of rr_rlist. CF=1: not stored.
+; Keeps AL; clobbers BX CX SI DI
+rr_tpcopy:
+    mov bl, al
+    xor bh, bh
+    dec bx
+    mov cl, bl
+    mov ch, 1
+    shl ch, cl
+    test [rr_info + RRI_TOK], ch
+    stc
+    jz .x
+    shl bx, 1
+    mov si, [rr_tsoff + bx]
+    push ds
+    push es
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ds, [rr_tsseg]
+    mov cx, [si + 4]
+    inc cx
+    shr cx, 1
+    mov di, RRK_WIN
+    cld
+    rep movsw
+    pop es
+    pop ds
+    mov [rr_info + RRI_TOPIC], al
+    inc byte [rr_info + RRI_TCOPY]
+    clc
+.x:
+    ret
+
+; rr_tsfill - at the door: every topic the store does not hold read into
+; it (through the window), so no mode change inside a bracket needs the
+; disk for its words (the manager's decision of 2026-12-07, REGULUS-SHIPS-
+; PLAN Q14, provisional). Clobbers everything but DS
+rr_tsfill:
+    mov al, 1
+.l:
+    mov bl, al
+    dec bl
+    mov cl, bl
+    mov ah, 1
+    shl ah, cl
+    test [rr_info + RRI_TOK], ah
+    jnz .n
+    push ax
+    call rr_tpld
+    pop ax
+.n:
+    inc al
+    cmp al, RRK_N
+    jbe .l
+    ret
+rr_tsoff:                       ; each topic's place in the store (rrtext.py)
+%assign rr_i 1
+%rep RRK_N
+    dw RRK_T %+ rr_i %+ _OFF
+ %assign rr_i rr_i + 1
+%endrep
 
 ; rr_mload - AL = a module id: its image COPIED out of the module cache into
 ; its slot (REGULUS-SPEC 7.1, 7.4), checked, bound, INITed. The slot's
@@ -2367,6 +2590,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
+    dw rr_sv_topic
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -3470,6 +3694,33 @@ rr_sv_quit:
     clc
     ret
 
+rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
+    or al, al
+    jnz .t
+    xchg al, [rr_tland]         ; AL 0: the landing kept, and cleared
+    xor ah, ah
+    clc
+    ret
+.t:
+    cmp al, [rr_info + RRI_TOPIC]
+    je .x                       ; (CF = 0: held)
+    call rr_tpcopy              ; (the store's: a copy)
+    jnc .x
+    mov dx, [bp - 10]           ; (the caller's DX)
+    or dl, dl
+    jz .no
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz .no
+    mov [rr_twant], al          ; THE RETURN DOOR reads it, and the caller
+    mov [rr_tland], dl          ; finds its landing again
+    inc word [rr_info + RRI_CMISS]
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
+.no:
+    stc
+.x:
+    ret
+
 %include "os88real.inc"
 %include "os88pinto.inc"
 
@@ -3686,6 +3937,24 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif
+rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
+    db RRK_SHIPS | RRTP_SOFT    ; title: the NEW RUN pages' words (H5), read
+                                ; at the door that enters it, never missed
+    db 0                        ; setup
+    db RRTP_CLOB                ; flight (S's scan: SCR's save-under)
+    db 0                        ; result
+    db 0                        ; the demo
+    db RRTP_CLOB                ; system
+    db RRTP_CLOB                ; jump
+    db RRTP_CLOB                ; the map
+    db RRTP_CLOB                ; docked
+    db RRTP_CLOB                ; the panel
+    db RRTP_CLOB                ; the lane
+    db RRK_STATION              ; the hold (a copy out of the store, 19.11.2)
+    db RRK_STATION              ; the station
+%if ($ - rr_modetop) != RR_NMODE
+ %error "rr_modetop: a byte per RRMO_*"
+%endif
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
     db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
 %endmacro                       ; needs, in every row - never NAV (M2, M3, M4
@@ -3791,14 +4060,15 @@ rr_rlist:
     dw rr_segc + rr_i * 2
  %assign rr_i rr_i + 1
 %endrep
+    dw rr_tsseg                 ; THE TOPIC STORE (19.11.2)
     dw 0
 rr_rlist_bank:
-    times RR_NWORD + RR_NSLOT dw 0
+    times RR_NWORD + RR_NSLOT + 1 dw 0
 
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_CKH + 1
+    OS88_PARTS_BEGIN RR_ROW_TSTORE + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -3836,6 +4106,15 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the PROPS (rr_artld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 1 TUTOR (rr_tpld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 2 STORY
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 3 SHIPS
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; topic 4 STATION
+%if RRK_N != 4
+ %error "a part row a topic (rrtext.py TOPICS)"
+%endif
+      OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
+                                                    ; rrbudget: rrtopic.inc's RRK_STORE)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -3929,6 +4208,10 @@ RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
+RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
+RRVAR rr_tsseg, 2               ; THE TOPIC STORE's segment (19.11.2)
+RRVAR rr_twant, 1               ; a topic RRSV_TOPIC sent the door for...
+RRVAR rr_tland, 1               ; ...and its caller's landing byte
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
 RRVAR rr_emode, 1               ; RETURN DOOR, into this mode
 RRVAR rr_kind, 2

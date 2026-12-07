@@ -1,0 +1,52 @@
+# Regulus Run - the TUTOR topic (REGULUS-SPEC 19.11): the five tutorial
+# pages in the viewscreen (H-S24; STN's PAGES mode, H7) - shown on a slot's
+# first run, and again with H. The format is ships.txt's. Every key is a
+# {NAME} out of rrtext.py's KEYS, which holds the held keys to the spine's
+# own table (rr_keys) - the keyboard will be reworked, and then this text
+# follows the table rather than the other way round.
+#
+# FIRST DRAFT (2026-12-07): plain words for the owner to rewrite.
+
+topic TUTOR
+width 30 52
+
+entry PAGE 0
+title 1 FLYING
+text PITCH WITH {PITCH}, YAW WITH {YAW} AND ROLL WITH {ROLL}.
+text {THRUST} SET THE THROTTLE: HOLD ONE AND IT CLIMBS OR FALLS, STOPPING
+text AT ZERO.
+para
+text A NEW PRESS AT ZERO GOES ON INTO REVERSE. THE SPEED GAUGE AND THE
+text DUST TELL YOU HOW FAST YOU ARE GOING.
+
+entry PAGE 1
+title 2 NAVIGATING
+text {NAV} SHOWS THE SYSTEM'S POINTS OF INTEREST. {NEXT} PICKS THE
+text NEXT ONE AND {JUMP} SPOOLS THE DRIVE AND JUMPS THERE.
+para
+text {MAP} OPENS THE SYSTEM MAP. {SCAN} SCANS WHAT YOU HAVE PICKED;
+text {HAIL} HAILS A STATION. {ACT} TAKES WHAT IS ON OFFER: A DOCK,
+text A GATE TO THE NEXT SYSTEM.
+
+entry PAGE 2
+title 3 FIGHTING
+text {FIRE1} FIRES THE MAIN GUN, {FIRE2} THE ALT MOUNT. {FLARE}
+text DROPS A FLARE TO PULL A MISSILE OFF YOU.
+para
+text {ROUTE} ROUTES THE POWER PLANT: BALANCED, SHIELDS OR WEAPONS.
+text SHIELDS COME BACK FOR FREE; THE HULL COSTS CREDITS TO MEND.
+
+entry PAGE 3
+title 4 THE SHIP
+text {HOLD} OPENS THE HOLD AND THE SHIP'S STATUS. A HULL THAT FALLS FAR
+text ENOUGH BREACHES THE HOLD AND LOSES WHAT A CELL HELD.
+para
+text {SAVE} SAVES THE RUN NOW. {HELP} BRINGS THESE PAGES BACK.
+
+entry PAGE 4
+title 5 THE RUN
+text CROSS THE GALAXY FROM HOME TO REGULUS, ONE GATE AT A TIME. TRADE,
+text FIGHT AND REPAIR AT STATIONS ON THE WAY.
+para
+text IF THE SHIP DIES THE RUN ENDS, BUT THE CROWNS IT EARNED STAY WITH
+text THE SLOT. SPEND THEM ON BETTER STARTS. {QUIT} SAVES AND LEAVES.

@@ -1,0 +1,35 @@
+# Regulus Run - the STATION topic (REGULUS-SPEC 19.11): the station
+# screen's longer words (STN, H4/4b) - the greeting, and a line for each
+# menu entry that is not built yet. STN's labels (BUY, REPAIR, HOLD ...)
+# stay in its image: they are a few bytes each and drawn every open.
+# The format is ships.txt's; an entry's id is its menu row (19.14.1).
+#
+# FIRST DRAFT (2026-12-07): plain words for the owner to rewrite.
+
+topic STATION
+width 30 52
+
+entry GREET 0
+title DOCKED
+text CLAMPS ON, POWER FROM THE STATION. NOTHING HERE TICKS WHILE YOU
+text ARE DOCKED: TAKE YOUR TIME.
+
+entry STUB 0
+title BUY
+text THE MARKET HAS NOTHING TO SELL YET. PRICES AND GOODS ARRIVE WITH
+text THE TRADERS.
+
+entry STUB 3
+title REARM
+text NO MUNITIONS DEPOT ON THIS DECK YET. MISSILES AND FLARES ARE
+text RESTOCKED AT THE START OF A RUN.
+
+entry STUB 4
+title OUTFIT
+text THE YARD CANNOT FIT PARTS YET. THE PARTS TAB SHOWS WHAT YOUR SHIP
+text CARRIES TODAY.
+
+entry STUB 5
+title MISSIONS
+text THE BOARD IS EMPTY. CONTRACTS, CARGO RUNS AND DEAD DROPS WILL BE
+text POSTED HERE.
