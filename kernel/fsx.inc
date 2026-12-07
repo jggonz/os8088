@@ -768,9 +768,18 @@ fsx_mode:
                                 ; ES = KERNEL_SEG): the card's own stride,
                                 ; pages and window step in it - with DI left
     pop bp                      ; past it, where .fill's copy would have (size pass
-    jc fsx_mfail                ; vsp1 r2: the row, its fixup and fsx_vbe were
-    jmp short .filled           ; the kernel's). The desktop's mode is as it
-%ifdef KERN_MEGA                ; was on CF = 1. kern_mega: FSI_SEG is A000h's
+    jnc .filled                 ; vsp1 r2: the row, its fixup and fsx_vbe were
+%ifdef KERN_BIG                 ; the kernel's). The desktop's mode is as it
+    mov ah, EXTF_LEAVE          ; was on CF = 1 - and so is its SHAPE: this is
+    EXTCALL EXT_FSX             ; the one refusal AFTER EXTF_ENTER (4F02h can
+    mov ah, EXTF_UNBLANK        ; fail on a listed mode), so the union and the
+    EXTCALL EXT_FSX             ; dark card come back first, fsx_vndisp 2 -> 1
+    stc                         ; and the exit's pair no-ops (SPEC.md 39.18):
+    jmp fsx_run.out             ; fsx_mfail's two, as it is out of short reach
+%else
+    jmp short fsx_mfail
+%endif
+%ifdef KERN_MEGA                ; kern_mega: FSI_SEG is A000h's
     db 0                        ; SELECTOR, the one VXV_PM handed the image -
 %endif                          ; mega_useg's, as every other row's. (PARITY,
                                 ; never executed: fsx_rtick and the rest of

@@ -85978,7 +85978,11 @@ orderings hold it up. `fsx_run` still resolves the display and banks it
 `fsx_mode` cannot re-derive it, having no window. The **caps test runs before
 the collapse**, against the bracket display's kind read out of its `vid_ctx`
 record rather than `[vid_kind]`, so a refused mode leaves the desktop exactly
-as it found it. And `vid_fsx_enter` is idempotent at `[vid_ndisp] <= 1`, so a
+as it found it. The one refusal that can come after the collapse - id 9's
+`VXV_FSX` SET, whose `4F02h` can fail for a mode the card listed (§120.16) -
+undoes it before CF = 1: `EXTF_LEAVE` then `EXTF_UNBLANK`, which takes
+`[fsx_vndisp]` back to 1, so the exit's pair no-ops and a retry collapses
+afresh. And `vid_fsx_enter` is idempotent at `[vid_ndisp] <= 1`, so a
 second `fsx_mode` call is free and reads `[vid_kind]` directly, the collapse
 having already made it that display's.
 
@@ -245818,8 +245822,9 @@ kernel cannot read it, so the driver answers. **`VXV_FSX` (0x46,
 `kernel/vxabi.inc`)**: CL = 0 ASKS, CL = 1 SETS. Both walk the table for the
 first record of 640x480 at 8bpp; CF = 1 when there is none, or - SETS only -
 when `4F02h` fails, with the desktop's mode still set and nothing written (or
-the image predates the verb: `vx_entry`'s `.no`). The ASK answers CF = 0 and
-nothing else. SETS issues `4F02h` for that mode with bits 14 and 15 clear
+the image predates the verb: `vx_entry`'s `.no`); `fsx_mode` then undoes the
+collapse it made before the SET (§39.18.3) and refuses. The ASK answers CF
+= 0 and nothing else. SETS issues `4F02h` for that mode with bits 14 and 15 clear
 (banked, and the BIOS clears the screen) through `vx_int10` - **on the image's
 own stack, which is why the kernel does not make the call itself**: a VBE BIOS
 is a deep call (120.3.4), and the bracket's task stack is the 512 bytes that
@@ -246305,14 +246310,15 @@ Ink button).
 
 #### 120.14.4 kern_mega attaches too (§120.21)
 
-On kern_mega the Drivers page runs in protected mode, where the attach's
-probe cannot (its `int 10h` hops onto the image's own stack and it reads the
-BIOS's mode list through a real-mode far pointer). Until round 2 the tick
-there loaded the image and showed `Restart to use VESA Display`. §120.21 is
-how it attaches now: `cp_vx_attach`'s kern_mega arm sends ATTACH down to real
-mode through the reflection kern_mega already makes of a BIOS service, then
-INIT, `VXV_PM` and the hook in protected mode, then moves the image above
-1MB as the boot does. The restart text is gone from kern_mega's Display
+On kern_mega the Drivers page normally runs in protected mode, where the
+attach's probe cannot (its `int 10h` hops onto the image's own stack and it
+reads the BIOS's mode list through a real-mode far pointer); after a No-PM
+refusal it runs in real mode and takes kern_big's steps (§120.21.6). Until
+round 2 the tick there loaded the image and showed `Restart to use VESA
+Display`. §120.21 is how it attaches now: `cp_vx_attach`'s kern_mega arm
+sends ATTACH down to real mode through the reflection kern_mega already makes
+of a BIOS service, then INIT, `VXV_PM` and the hook in protected mode, then
+moves the image above 1MB as the boot does. The restart text is gone from kern_mega's Display
 page.
 
 #### 120.14.5 Setup offers it
@@ -247658,6 +247664,19 @@ that it expects Bochs's 800x600). `VXV_FSX`'s fact
 run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
 and not after a tick until the next boot. The wide face's `CPG_DRVON`
 reaches the same `cp_drv_on`, but `mega-vesatick` drives the compact face.
+
+#### 120.21.6 kern_mega in real mode
+
+kern_mega does not always reach protected mode: `megainit.inc` refuses the
+switch on an 8086-class CPU, an A20 that will not open or no room for the
+tables (`No PM: ...`), and the system runs on in real mode. There
+`MEGA_SEL_CODE` is a paragraph, not a selector, so `cp_vx_attach`'s kern_mega
+arm tests `[mega_on]` first and, when it is 0, runs kern_big's steps
+(`CP_VX_RM`, one macro for both arms): `DRVV_ATTACH` through `drv_call`,
+`[vx_ep]` = `VXS_ENT` : the image's segment, `VXV_INIT` with `cp_vx_blk`
+and DX = CS, `CP_VX_FSX`, then `VID_A_VESA` - no trampoline, no `VXV_PM`,
+and the image stays low (`drv_hi` returns at once with `[mega_on]` = 0).
+`CTRL.DRV`'s bytes only; kern_big's arm assembles to the same bytes.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

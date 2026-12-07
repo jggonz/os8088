@@ -9107,23 +9107,12 @@ cp_drv_ans:
     or byte [vid_avail], VID_A_VBE8
 %%a:
 %endmacro
-%ifndef KERN_MEGA
-; -----------------------------------------------------------------------------
-; cp_vx_attach - vx_boot_x's attach, at run time (SPEC.md 120.14)
-; in:  BX = vesa_row, just loaded (DRVR_SEG, DRVR_ENT live, nothing called);
-;      gfx lock held
-; out: CF = 0 attached and VID_A_VESA lit - the display is NOT switched, that
-;      is Set Primary's; CF = 1 the card has no VBE or the image refused: the
-;      row reads DRVE_HW and is released, as the boot's refusal leaves it.
-;      BX preserved
-;
-; vx_boot_x's steps through this image's hops: ATTACH, arm vx_ep/vx_bpp,
-; VXV_INIT with cp_vx_blk, light the bit. The table is the boot's macro
-; expanded here (vidext.inc's VX_BLKTAB) and costs the kernel nothing.
-; -----------------------------------------------------------------------------
-cp_vx_attach:
-    call kentm_bp               ; AX..BP - DI the page's pane origin, which
-    push es                     ; cp_drv_click reads after the tick (-7, vsp1)
+; CP_VX_RM - cp_vx_attach's REAL-MODE steps: kern_big's whole arm, and
+; kern_mega's when the machine never left real mode (a No-PM refusal, SPEC.md
+; 120.21.6), where MEGA_SEL_CODE is a paragraph and not a selector. In: BX =
+; vesa_row, kentm_bp's bank and ES pushed. Out: to .out attached, or to the
+; arm's .refuse. Written in at each arm's one site (CTRL.DRV's bytes only)
+%macro CP_VX_RM 0
     mov bp, [bx+DRVR_ENT]
     mov cl, [drv_cfg+CFG_VE]
     mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH
@@ -9149,6 +9138,25 @@ cp_vx_attach:
     CP_VX_FSX                   ; FSXM_VBE8's fact, as vx_boot_x asks it (120.16)
     or byte [vid_avail], VID_A_VESA ; (OR clears CF: attached)
     jmp short .out
+%endmacro
+%ifndef KERN_MEGA
+; -----------------------------------------------------------------------------
+; cp_vx_attach - vx_boot_x's attach, at run time (SPEC.md 120.14)
+; in:  BX = vesa_row, just loaded (DRVR_SEG, DRVR_ENT live, nothing called);
+;      gfx lock held
+; out: CF = 0 attached and VID_A_VESA lit - the display is NOT switched, that
+;      is Set Primary's; CF = 1 the card has no VBE or the image refused: the
+;      row reads DRVE_HW and is released, as the boot's refusal leaves it.
+;      BX preserved
+;
+; vx_boot_x's steps through this image's hops: ATTACH, arm vx_ep/vx_bpp,
+; VXV_INIT with cp_vx_blk, light the bit. The table is the boot's macro
+; expanded here (vidext.inc's VX_BLKTAB) and costs the kernel nothing.
+; -----------------------------------------------------------------------------
+cp_vx_attach:
+    call kentm_bp               ; AX..BP - DI the page's pane origin, which
+    push es                     ; cp_drv_click reads after the tick (-7, vsp1)
+    CP_VX_RM                    ; ATTACH, arm, VXV_INIT, light the bit
 .refuse:                        ; BX = vesa_row on every way in (vsp1)
     mov byte [bx+DRVR_ERR], DRVE_HW ; 'No hardware found': no VBE here
     mov word [vx_ep+2], 0
@@ -9176,6 +9184,10 @@ cp_vx_attach:
 cp_vx_attach:
     call kentm_bp               ; AX..BP - DI the page's pane origin, which
     push es                     ; cp_drv_click reads after the tick (-7, vsp1)
+    cmp byte [mega_on], 0       ; REAL MODE (a No-PM refusal, SPEC.md
+    jne .pm                     ; 120.21.6): kern_big's steps, as the boot's
+    jmp .rm                     ; vx_boot_x attaches there too
+.pm:
     mov ax, [bx+DRVR_SEG]
     call MEGA_SEL_CODE:mega_selbasef ; DX:AX = the image's base, which real
     cmp dx, 0x10                ; mode must reach (mega_s2segc's FFFFh would
@@ -9282,6 +9294,8 @@ cp_vx_attach:
 .lit:
     or byte [vid_avail], VID_A_VESA ; (OR clears CF: attached)
     jmp short .out
+.rm:
+    CP_VX_RM                    ; real mode: the image stays a segment, low
 .pmno:
     popf
 .refuse:                        ; BX = vesa_row on every way in: the input,
