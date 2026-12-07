@@ -168,6 +168,12 @@ PROPS, every part LZ4-packed), **184 of the 360KB disk's 354 clusters**. No
 data pack (`*.RRD`) ships: KESTREL rides in NAV's image and every other
 system is generated (SPEC 17.13, galaxy plan 3.10).
 
+*Later the same day the file was 221,192 bytes, 220 of 354 clusters; the
+disk and RAM study of that tree - the parts by packed size, the renderers as
+one build plus deltas (-48KB measured), the module cache held twice, and the
+forecast against 360KB and the 454KB ceiling - is
+[docs/reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md).*
+
 ## Owed (2026-12-07)
 
 Everything the five plans, the SPEC and the diary's latest entries leave
