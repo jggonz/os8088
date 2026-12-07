@@ -180,6 +180,23 @@ CLASS_MAX = 16                  # META's `unlocked` is a WORD, a bit a class (ei
                                 # player classes in Phase 4a, room to grow: the
                                 # owner, 2026-12-07; H1)
 WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
+# THE TANKS (the weapons plan 12.2, PROPOSED - balanced later; the fuel wave
+# F1 builds the rules). Units by class, in CLASSES' order. The cockpit's fuel
+# instruments (REGULUS-SPEC 13.3.2, RR_ABI 50) show them until F1: FLT's
+# FRAME writes FULL tanks of these (RRSX_JFUEL = RRSX_JCAP = jcap_lanes)
+LANE_FUEL = 10          # jump fuel a lane costs
+JTANK = (30, 30, 40, 40, 60, 80, 50, 50)    # the jump tank (`jtank`)
+STANK = (40, 30, 40, 40, 60, 80, 60, 50)    # the subspace tank (`stank`)
+JTANK_CROWN = 10        # the CROWNS upgrade: one lane a level (12.4)...
+JTANK_LEVELS = 4        # ...four levels
+
+
+def jcap_lanes(k, level=0):
+    """Class k's jump tank in LANES (the cockpit's pips) at an upgrade level."""
+    return (JTANK[k] + level * JTANK_CROWN) // LANE_FUEL
+
+
+JPIPS_MAX = max(jcap_lanes(k, JTANK_LEVELS) for k in range(len(JTANK)))   # 12: ATLAS's
 INTENT = [                      # the ship-select line (placeholder words, the SHIPS topic)
     'THE ONLY SHIP WORSE THAN THE OTHERS. WIN IN THIS AND YOU CAN WIN IN ANYTHING.',
     'DODGE AND RUN MORE THAN FIGHT. THE FASTEST HULL AND DRIVE THERE ARE.',

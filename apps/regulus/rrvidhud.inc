@@ -877,8 +877,12 @@ vid_kbar:
     mov di, ax
     cmp di, VIV_DV + 12             ; THE SHARED GAUGE (RR_ABI 45, 13.3.1):
     jb .na                          ; RRSX_GVAL against 255, empty with no
-    mov dx, 255                     ; source
-    xor ax, ax
+    mov dx, 255                     ; source; past it THE SUBSPACE TANK
+    xor ax, ax                      ; (RR_ABI 50, 13.3.2): RRSX_SFUEL
+    mov al, [vid_iv + VIV_X + RRSX_SFUEL]   ; against 255
+    cmp di, VIV_DV + 16
+    jae .p
+    xor al, al
     cmp [vid_iv + VIV_X + RRSX_GAUGE], al
     je .p
     mov al, [vid_iv + VIV_X + RRSX_GVAL]
@@ -1188,6 +1192,11 @@ vid_ktext:
     jne .n4
     jmp vid_kfps
 .n4:
+    cmp al, TS_JUMP                 ; THE JUMP TANK's pips (RR_ABI 50,
+    jne .n4g                        ; 13.3.2): its fuel and its capacity in
+    mov ax, [vid_iv + VIV_X + RRSX_JFUEL]   ; lanes, the key (RRSX_JCAP
+    jmp .key                        ; the high byte)
+.n4g:
     cmp al, TS_GAUGE                ; THE SHARED GAUGE's label (13.3.1): its
     jne .n4s                        ; source, the key
     mov al, [vid_iv + VIV_X + RRSX_GAUGE]
@@ -1366,6 +1375,27 @@ vid_format:
     movsb
     ret
 .f3s:
+    cmp cl, TS_JUMP                 ; THE PIPS (13.3.2): RRSX_JCAP cells, to
+    jne .f3c                        ; the field's length, the first
+    mov cl, ah                      ; RRSX_JFUEL of them filled (RP_PIPF),
+    xor ch, ch                      ; the rest empty (RP_PIPE); none past
+    cmp cx, [si + RPI_LEN]          ; the capacity
+    jbe .j0
+    mov cx, [si + RPI_LEN]
+.j0:
+    jcxz .jx
+.j1:
+    mov byte [di], RP_PIPE
+    or al, al
+    jz .j2
+    mov byte [di], RP_PIPF
+    dec ax
+.j2:
+    inc di
+    loop .j1
+.jx:
+    ret
+.f3c:
     cmp cl, TS_CRED
     jb .f4
     jmp vid_fstrip
@@ -1792,6 +1822,19 @@ vid_text:
     cbw                             ; DH: 0FFh an INVERSE cell (its bit 7)
     mov dh, ah
     and al, 7Fh
+%ifdef VIDB_HERC
+    sub al, RP_PIPF                 ; THE PIPS (13.3.2): VIDH's own glyphs
+    cmp al, 2                       ; (the kernel's stop at 95)
+    jae .np
+    mov cl, 3
+    shl al, cl
+    cbw
+    add ax, vid_pipg
+    xchg si, ax
+    jmp short .gl
+.np:
+    add al, RP_PIPF
+%endif
     cmp al, 'a'
     jb .u
     cmp al, 'z'
@@ -1807,6 +1850,7 @@ vid_text:
     mov cl, 3
     shl ax, cl
     call rr_glyph8                  ; SI -> the glyph (TABLES': 13.4)
+.gl:
     mov cx, 8
 %ifdef VIDB_HERC
     mov ah, [vid_hx]
@@ -2442,7 +2486,12 @@ vid_sglyph:
     sub al, RR_GLYPH_FIRST
     cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
     jbe .g
-    mov al, '?' - RR_GLYPH_FIRST
+    sub al, RP_PIPF - RR_GLYPH_FIRST    ; THE PIPS (13.3.2): RP_PIPF and
+    cmp al, 2                           ; RP_PIPE, the font's entries 64
+    jb .pp                              ; and 65 (rrpanel SFONT_PIPS)
+    mov al, '?' - RR_GLYPH_FIRST - 64
+.pp:
+    add al, 64
 .g:
     mov ah, 3
     mul ah
@@ -2453,6 +2502,12 @@ vid_sglyph:
 %endif
 
 ; --- the words the fields are made of ---------------------------------------
+%if RP_PIPE != RP_PIPF + 1
+ %error "rrvidhud: the two pips are consecutive codes (vid_sglyph, vid_text)"
+%endif
+%ifdef VIDB_HERC
+vid_pipg:   db RP_PIPG8             ; the pips' 8x8 glyphs: filled, empty
+%endif
 vid_c10:    dw 10
 vid_c20:    dw 20
 vid_c200:   dw 200

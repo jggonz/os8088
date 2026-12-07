@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 45          ; the spine refuses a module built with another
+RR_ABI          equ 50          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -159,6 +159,11 @@ RR_ABI          equ 45          ; the spine refuses a module built with another
                                 ; the weapons plan 12.5) - RRSX_GAUGE and
                                 ; RRSX_GVAL (RRSX_SIZE 24: RRSA 594 -> 596),
                                 ; RRGA_*; the composer's RRCK_POLL
+                                ; 50: THE FUEL INSTRUMENTS (REGULUS-SPEC
+                                ; 13.3.2, the weapons plan 12.2) - RRSX_JFUEL,
+                                ; RRSX_JCAP, RRSX_SFUEL, RRSX_FUELF, RRFU_*
+                                ; (RRSX_SIZE 28: RRSA 596 -> 600). (46-49 are
+                                ; other waves' numbers, taken in parallel)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -757,7 +762,24 @@ RRSX_GAUGE      equ 22          ; db THE SHARED GAUGE's source (RR_ABI 45,
                                 ;    a SYSTEM's rows, puts the drive's over it
                                 ;    by priority
 RRSX_GVAL       equ 23          ; db its value, 0..255: the bar's length
-RRSX_SIZE       equ 24
+RRSX_JFUEL      equ 24          ; db THE FUEL INSTRUMENTS (RR_ABI 50,
+                                ;    REGULUS-SPEC 13.3.2): JUMP fuel held, in
+                                ;    LANES (whole lanes the tank can pay for:
+                                ;    the cockpit's filled pips)
+RRSX_JCAP       equ 25          ;    db the jump tank's CAPACITY in lanes (the
+                                ;    pips drawn, filled or empty; 0 none)
+RRSX_SFUEL      equ 26          ;    db SUBSPACE fuel, 0..255 of the tank (the
+                                ;    SUB bar's length)
+RRSX_FUELF      equ 27          ;    db RRFU_*: the LOW states, RESERVED (the
+                                ;    fuel wave F1 sets them; nothing draws them)
+                                ; FLT's FRAME writes all four as FULL tanks of
+                                ; the class's planned capacity (rrship JTANK);
+                                ; NAV's FRAME, after it, will put the real
+                                ; tanks over them (the fuel wave F1)
+RRSX_SIZE       equ 28
+RRFU_JLOW       equ 1           ; jump fuel for one lane or none: the next
+                                ;   lane is the LAST (12.2's `LAST LANE`)
+RRFU_SLOW       equ 2           ; subspace fuel short of the SELECTED jump
 RRGA_NONE       equ 0           ; the gauge's sources (the weapons plan 12.5),
 RRGA_JMP        equ 1           ;   by priority: 1 the drive SPOOLING (NAV),
 RRGA_DRW        equ 2           ;   2 the gauge weapon's DRAW (FLT, the
@@ -788,7 +810,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (596)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (600)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:

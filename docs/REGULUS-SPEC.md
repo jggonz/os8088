@@ -4795,8 +4795,11 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
 | 18 .. 21 | `RRSX_ROUTE`, `RRSX_PARM`, `RRSX_EARM`, `RRSX_TPILOT` (19.2, 13.2.1, 13.5.2) |
 | 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
+| 24 `RRSX_JFUEL`, 25 `RRSX_JCAP` | db THE JUMP TANK in LANES: what it holds and its capacity (`RR_ABI` 50, 13.3.2) |
+| 26 `RRSX_SFUEL`, 27 `RRSX_FUELF` | db THE SUBSPACE TANK, 0..255 of its capacity; db `RRFU_*`, the LOW states (reserved, 13.3.2) |
 
-`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596), and VID's copy of the block (13.3) takes it: the
+`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596; 28 since
+`RR_ABI` 50: `RRSA` 596 -> 600), and VID's copy of the block (13.3) takes it: the
 readout, the HIT lamp, the warning and the lock read it there, the faces and
 the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
@@ -5196,6 +5199,104 @@ with no source. Measured on MartyPC (a NEW RUN, Tab and J held, the CGA,
 the VGA and a lone Hercules): `JMP` rose 12..37 -> 255 over the spool,
 the gauge was empty through the jump, and `CHG` rose 0 -> 241 over the
 recharge after the arrival, then went blank.
+
+### 13.3.2 The fuel instruments (`RR_ABI` 50)
+
+The weapons plan's 12.2 gives a run TWO tanks - JUMP fuel, spent by the
+lane, and SUBSPACE fuel, spent by the in-system jump - and the owner placed
+their instruments (2026-12-07, the mock-ups' placement C): *"C, but then we
+also need to rework the art for all the cockpits so it doesn't look out of
+place ... Pips is fine for jump fuel, empty pips limited to that ship (at
+its upgrade level)'s capacity. We'll try no number for subspace for now."*
+
+**Where.** Either side of the message line, ON ITS ROWS, so the line reads
+as one strip of three wells: `JMP` and the jump tank's PIPS on the left,
+`SUB` and a BAR on the right. The form fixes the instruments
+(`rrpanel.FUEL`); the WELLS are the ship's (`fuel_lo`, `fuel_herc`): each
+ship's in the shapes of its own status-strip or bow wells - CORSAIR's
+plain and riveted, WREN's welded on with patch plates, KITE's wedges,
+MASTIFF's bolted into an armour band, PILGRIM's cut-cornered in its stencil
+violet, ATLAS's with hazard collars, LANTERN's cyan lens rims, MAGPIE's one
+of each salvaged panel - and the ship's trim (the shoulders' rust, wings,
+stripes, ribs and plates) goes round them, never under them.
+
+| | 320 x 200 (CGA, mode 0Dh) | Hercules |
+|---|---|---|
+| the wells | x 4-73 and 246-315, rows 141-151 (the message well's) | x 120-263 and 456-599, rows 244-257 (the message well's) |
+| `JMP` | small-font stencil at x 8, art | a label at x 128, `IT_TEXT` cells |
+| the pips | `TS_JUMP`, `IT_STEXT` at x 24, row 144: 12 small-font cells | `TS_JUMP`, `IT_TEXT` at x 160, row 247: 12 8x8 cells |
+| `SUB` | small-font stencil at x 250, art | a label at x 464 |
+| the bar | `IT_HBAR` of source `RP_DV` + 16 at x 266, row 144, 46 x 5 | at x 496, row 248, 96 x 6 |
+
+On Hercules the lower console's blocks moved DOWN so the wells could have
+the message well's rows: the left block 2 rows (its bevel from row 258),
+the right 6 (from 258); NAV's console form follows (`nv_lyh`'s `LY_CL`,
+`LY_CR`).
+
+**The pips.** `TS_JUMP`'s key is the word `RRSX_JFUEL` / `RRSX_JCAP`; its
+cells are `RRSX_JCAP` pips, the first `RRSX_JFUEL` of them FILLED
+(`RP_PIPF`, 7Bh) and the rest EMPTY outlines (`RP_PIPE`, 7Ch), and NOTHING
+past the capacity - a WREN shows three, an ATLAS eight. The two codes are
+past `z`, so no letter is one: the small font carries them as its entries
+64 and 65 (`rrpanel.SFONT_PIPS`, 3 x 3 in the 4 x 6 cell), VIDH as glyphs
+of its own (`vid_pipg`, 6 x 6 in the 8 x 8: the kernel's glyphs stop at
+95). **The layout's maximum is 12 pips** on every adapter (`rrpanel.JPIPS`,
+the field's cells) - ATLAS's 8 lanes with the four CROWNS upgrades of 12.4
+(`rrship.JPIPS_MAX`, asserted); a capacity past 12 draws 12.
+
+**The bar** is `RRSX_SFUEL` against 255, read straight out of RRSX by
+`vid_kbar` as the shared gauge's is; no number (the owner: "no number for
+subspace for now").
+
+**Drawn when they change.** Two instruments, each with its cache: the pips
+redraw only the cells whose character moved (a lane spent: one cell), the
+bar only when its length in pixels moves. Neither is URGENT nor a BLOCK
+instrument (the console form leaves the message line's rows alone), so they
+are looked at by the round robin; VID's instrument caches grew to 26
+(`RP_MAXINST`, 64 bytes of bss a page).
+
+**The contract the fuel wave fills in.** Until F1 (the weapons plan 12.2,
+11/12's wave table) nothing spends fuel, so FLT's FRAME writes FULL tanks
+every frame - `RRSX_JFUEL` = `RRSX_JCAP` = the class's planned jump tank in
+lanes (`rrship.JTANK` / `LANE_FUEL`: WREN 3, KITE 3, CORSAIR 4, MASTIFF 4,
+PILGRIM 6, ATLAS 8, LANTERN 5, MAGPIE 5; the table `fl_jcap`, generated as
+`FS_PJCAP`), `RRSX_SFUEL` 255, `RRSX_FUELF` 0 - for the class the cockpit is composed for
+(`RRSN_PLAYER` as `rr_ckpose` reads it: the first with no scenario set,
+CORSAIR past the classes). F1 makes NAV's FRAME, which runs after
+FLT's in a SYSTEM's rows (13.3.1), write the real tanks over them: the
+NAV block's `jfuel` / `LANE_FUEL` and the derived `jtank` / `LANE_FUEL`
+(with the CROWNS levels), `sfuel` x 255 / `stank`. The units stay NAV's;
+the cells are the instrument's units.
+
+| `RRSX_FUELF` bit | the LOW state (RESERVED: F1 sets it, nothing draws it yet) |
+|---|---|
+| `RRFU_JLOW` 1 | jump fuel for one lane or none: the next lane is the LAST (12.2's `LAST LANE`) |
+| `RRFU_SLOW` 2 | subspace fuel short of the SELECTED jump |
+
+Blinking (or an ink change) on a LOW state is not built; when it is, the
+bit joins `TS_JUMP`'s key and the bar's, so a change redraws them.
+
+### 13.3.3 The fuel instruments' reserved alternative: the console's outer strips
+
+Placement B of the same mock-ups, KEPT for when the cockpit needs more
+places (the owner: *"Keep B documented, for if we find we need more things
+in the cockpit area (B would leave those other areas free for that future
+finding)"*). The lower console's outer strips - 8 px either side of the
+blocks on 320 x 200 (x 0-7 and 312-319, rows 154-194), 16 px on Hercules -
+are plain bolted metal today (each ship's trim: `ship_lo`'s insets). B puts
+`J` over a COLUMN of pips on the left and `S` over a VERTICAL bar on the
+right. Pictures: the mock-ups' `fuel/sheet-{cga,vga,herc}.png` (the B
+column) and `fuel/{cga,vga,herc}-B-{wren,atlas}.png` (native) with `-x3` /
+`-x2` (enlarged), painted over MartyPC captures.
+
+Predicted, not measured (the per-call figures of CLAUDE.md's table and
+13.3): a change costs one small fill a pip (~0.8 ms) and one span for the
+bar, as C; it displaces only the strips' bolts; but the columns are thin
+and at the screen's edge, the labels a single letter on 320 x 200, and the
+pips a column holds is capped by its height - **6** at 5 rows a pip on 320
+x 200 and at 10 on Hercules, short of ATLAS's 8 lanes and C's 12. Taking B
+means a smaller pip or a number past 6, and the strips' trim moving to the
+rows C uses today.
 
 ### 13.4 The glyphs
 

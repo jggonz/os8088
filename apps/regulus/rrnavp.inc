@@ -82,7 +82,7 @@ nv_lyh:                         ; Hercules 720 x 348
     dw 17, 16, 56, 208, 12, 2, 0, 10
     dw 43, 32, 29, 12, 17, 156, 56, 6
     dw 19, 32, 22, 120, 10
-    dw 1, 256, 32, 72, 56, 252, 32, 86
+    dw 1, 258, 32, 72, 56, 258, 32, 86     ; (the blocks: rrpanel herc_layout)
     dw NV_MSGX_HERC, NV_MSGY_HERC, 2, 22    ; (the message slot: rrship.msg_slot)
     dw 480, 320, 61, 929, 600
 nv_lylo:                        ; 320 x 200: CGA and mode 0Dh
