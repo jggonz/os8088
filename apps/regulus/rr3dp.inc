@@ -61,12 +61,24 @@ r3_pgeom:
     mov [r3p_vfree.sb + 2], al
     mov [r3p_eclip.sb + 2], al
     mov [r3p_efree.sb + 2], al
+    mov cx, [r3_w]                  ; THE MASKS TURNED ROUND: the planar
+    add cx, 2 * R3_XM               ; cores write the bits a span TAKES
+    mov si, -2 * R3_XM              ; (r3_lm by x0, r3_rt's high byte by x1,
+.m:                                 ; the margins too, 11.3.3.2)
+    not byte [r3_lm + si]
+    not byte [r3_rt + 1 + si]
+    inc si
+    inc si
+    loop .m
+    not byte [r3_rt + 1 + si]       ; (r3_rt is one entry longer)
     ret
 
 ; r3_gcrest - the graphics controller at rest. Clobbers AX, DX.
 r3_gcrest:
     mov dx, GC_PORT
     mov ax, 0005h                   ; write mode 0, read mode 0
+    out dx, ax
+    mov ax, 0F07h                   ; every plane cared about (r3_dplotp's 0)
     out dx, ax
     mov ax, 0001h                   ; set/reset off
     out dx, ax
@@ -294,8 +306,10 @@ r3_dplotp:
     mov dx, GC_PORT
     cmp byte [r3_vga], 0
     je .e0
-    mov ax, 0305h                   ; VGA: write mode 3, from here to r3_pend
-    out dx, ax
+    mov ax, 0B05h                   ; VGA: write mode 3 and read mode 1, from
+    out dx, ax                      ; here to r3_pend...
+    mov ax, 0007h                   ; ...no plane cared about: a read is FFh,
+    out dx, ax                      ; so AND [page], mask writes the mask
 .e0:
     mov cl, [r3_ndc]
     or cl, cl
@@ -318,8 +332,7 @@ r3_dplotp0:                         ; (r3_fddraw's entry: CL records at SI, DX
     pop ax
 .v1:
     not al
-    mov ah, [es:bx]                 ; (the latches)
-    mov [es:bx], al
+    and [es:bx], al                 ; (the latches, and the mask written)
     dec cl
     jnz .v
 .x:
@@ -340,8 +353,7 @@ r3_dplotp0:                         ; (r3_fddraw's entry: CL records at SI, DX
     mov ah, al
     mov al, 8
     out dx, ax
-    mov al, [es:bx]
-    mov [es:bx], al
+    or [es:bx], al                  ; (the latches; the data is set/reset's)
     dec cl
     jnz .e
     mov ax, 0FF08h
@@ -366,49 +378,46 @@ r3p_patch:
 
 ; -----------------------------------------------------------------------------
 ; THE PLANAR ROW. R3PBODY %1: DI = the first byte's offset on the page, AH =
-; its bits KEPT, CL = bytes after the first, CH = the last byte's bits kept,
-; set/reset = the colour. %1 = 1 a VGA (write mode 3), 0 an EGA. Ends at
-; %%done; clobbers AX, CX, DI (and DX's value is kept).
+; the bits of it the span TAKES, CL = bytes after the first, CH = the last
+; byte's bits taken (r3_pgeom turns r3_lm's and r3_rt's masks round on a
+; page: planar's are the bits drawn, not the bits kept), set/reset = the
+; colour. %1 = 1 a VGA, 0 an EGA. Ends at %%done; clobbers AX, CX, DI (and
+; DX's value is kept).
+;   VGA  write mode 3 and READ MODE 1 with no plane cared about (r3_dplotp):
+;        a read is FFh and loads the latches, so `AND [ES:DI], mask` is the
+;        latch load and the write of the mask in one instruction, the mask
+;        kept
+;   EGA  write mode 0, set/reset on every plane: the data written is not
+;        used, so `OR [ES:DI], AL` is the latch load and the write
 ; -----------------------------------------------------------------------------
 %macro R3PBODY 1
-    or cl, cl
-    jz %%one
+    dec cl
+    js %%one
  %if %1
-    not ah                          ; the mask: the bits the span takes
-    mov al, [es:di]                 ; (the latches: the bits it leaves)
-    mov [es:di], ah
+    and [es:di], ah                 ; the first byte (the mask: the bits taken)
     inc di
     mov ah, ch
-    xor ch, ch
-    dec cx
+    xor ch, ch                      ; CX = the middle's bytes
     mov al, 0FFh
     rep stosb                       ; the middle: 8 pixels a byte
-    not ah
-    mov al, [es:di]
-    mov [es:di], ah
+    and [es:di], ah
     jmp short %%done
 %%one:
-    or ah, ch                       ; one byte: keep what either end keeps
-    not ah
-    mov al, [es:di]
-    mov [es:di], ah
+    and ah, ch                      ; one byte: what both ends take
+    and [es:di], ah
  %else
     push dx
     mov dx, GC_PORT
-    not ah
     mov al, 8
     out dx, ax                      ; the bit mask: the first byte's
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al
     mov ah, ch
-    not ah
-    xor ch, ch                      ; CX = bytes after the first
+    xor ch, ch                      ; CX = the middle's bytes
+    inc cx
     push di
     add di, cx
-    mov al, 8
-    out dx, ax                      ; ...the last byte's
-    mov al, [es:di]
-    mov [es:di], al
+    out dx, ax                      ; ...the last byte's (AL still 8)
+    or [es:di], al
     pop di
     inc di
     dec cx
@@ -422,12 +431,10 @@ r3p_patch:
 %%one:
     push dx
     mov dx, GC_PORT
-    or ah, ch
-    not ah
+    and ah, ch
     mov al, 8
     out dx, ax
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al
     pop dx
  %endif
 %%done:
@@ -435,20 +442,33 @@ r3p_patch:
 
 ; THE PLANAR CORES: r3_poly's contract (rr3d.asm, THE RASTER CORES) with one
 ; row - a colour has no row pattern - entered at the core for an even row and
-; at .p1 for an odd one. .p1 is a JMP back to the row, after the end test: so
+; at .p1 for an odd one. .pj is the row's jump back, after the end test: so
 ; every row passes it, and r3_lace aims it at .k instead while an INTERLACED
 ; backdrop is drawn (11.3.1): the row after a drawn one is stepped past, and
-; an odd row's entry starts there. %1 = clamp x, %2 = 1 a VGA, 0 an EGA.
+; an odd row's entry starts there. %1 = the core, %2 = 1: it clamps x, %3 =
+; 1 a VGA, 0 an EGA.
+;   THE STEP is immediates (.s): both edges' slopes, patched by r3_lnext
+;   and r3_rnext (R3PSLOPE, 11.3.3.2), the whole pixels a byte (their CBW)
+;   A VGA's free core keeps AL = FFh from its entry to its end (nothing in its
+;   row writes AL): the middle's REP STOSB needs no load
 %macro R3PCORE 3
  %if %2                             ; (before the entry: in reach of a short
-%%fl:                               ; jump from the EGA's long row)
+%%fl:                               ; jump from the row)
     xor ax, ax
     jmp short %%al
 %%fr:
     mov cx, [r3_w]
     jmp short %%ar
  %endif
+ %if %3
+%%one:
+    and ah, ch                      ; one byte: what both ends take
+    jmp short %%last
+ %endif
 %1:
+ %if %3 && !%2
+    mov al, 0FFh                    ; (the middle's byte, the whole segment)
+ %endif
 .p:
  %if %2
     mov ax, si
@@ -461,42 +481,49 @@ r3p_patch:
     jg %%fr
 %%ar:
     cmp ax, cx
- %else
-    cmp si, bp                      ; (no clamp: the edges index the tables)
- %endif
- %if %3
     jge .s
- %else
-    jl %%go
-    jmp .s
-%%go:
- %endif
- %if %2
     shl cx, 1
     mov di, cx
-    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits taken
     shl ax, 1
     xchg ax, di
  %else
+    cmp si, bp                      ; (no clamp: the edges index the tables)
+    jge .s
     mov di, bp
     shl di, 1
-    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits taken
     mov di, si
     shl di, 1
  %endif
-    mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
+    mov ah, [r3_lm + di]            ; AH = the first byte's bits taken
     mov di, [r3_lb + di]            ; DI = the first byte
     sub cx, di                      ; CL = bytes after the first
     add di, bx
-    R3PBODY %3
+ %if %3
+    dec cl
+    js %%one
+    and [es:di], ah                 ; the first byte (R3PBODY's VGA way)
+    inc di
+    mov ah, ch
+    xor ch, ch
+  %if %2
+    mov al, 0FFh
+  %endif
+    rep stosb
+%%last:
+    and [es:di], ah
+ %else
+    R3PBODY 0
+ %endif
 .s:
     add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext,
-.lf:                                ; R3PSLOPE: 11.3.3.2)
-    adc si, strict word 0
+.lf:                                ; R3PSLOPE: 11.3.3.2) - its whole pixels a
+    adc si, strict byte 0           ; byte, r3_lnext's CBW
 .li:
     add dl, strict byte 0           ; ...and the right's (r3_rnext)
 .rf:
-    adc bp, strict word 0
+    adc bp, strict byte 0
 .ri:
 .sb:
     add bx, byte 0                  ; STRIDE (the card's)
@@ -516,6 +543,9 @@ r3p_patch:
     adc si, [r3_le + E_DI]          ; and where a segment that starts on an
     add dl, [r3_re + E_DF]          ; odd row enters (r3_cvtt, r3_lace)
     adc bp, [r3_re + E_DI]
+ %if %3 && !%2
+    mov al, 0FFh                    ; (the free core's middle byte)
+ %endif
     add bx, [r3_stride]
     cmp bx, [r3_bend]
     je .e
@@ -529,6 +559,7 @@ r3p_patch:
     R3PCORE r3p_vfree, 0, 1
     R3PCORE r3p_eclip, 1, 0
     R3PCORE r3p_efree, 0, 0
+
 
 ; r3_lace - BX = 2: INTERLACE ON - the card's two cores' row-end jumps (.pj)
 ; aimed at their .k, and an odd row's entry (r3_cvtt) there too; BX = 4: OFF,
@@ -670,8 +701,7 @@ r3_linep:
     cmp byte [r3_vga], 0
     je .ve
 .vl:
-    mov al, [es:di]
-    mov [es:di], ah
+    and [es:di], ah                 ; (read mode 1: the latches, the mask)
     add di, bx
     loop .vl
     ret
@@ -680,8 +710,7 @@ r3_linep:
     mov al, 8
     out dx, ax
 .vel:
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al
     add di, bx
     loop .vel
     mov ax, 0FF08h

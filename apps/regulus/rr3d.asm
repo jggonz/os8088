@@ -1984,21 +1984,21 @@ r3p_segend:
     cmp byte [r3_core], 0
     jne %%vf
     mov [r3p_vclip.%1f - 1], dl
-    mov [r3p_vclip.%1i - 2], ax
+    mov [r3p_vclip.%1i - 1], al
     jmp short %%x
 %%vf:
     mov [r3p_vfree.%1f - 1], dl
-    mov [r3p_vfree.%1i - 2], ax
+    mov [r3p_vfree.%1i - 1], al
     jmp short %%x
 %%e:
     cmp byte [r3_core], 0
     jne %%ef
     mov [r3p_eclip.%1f - 1], dl
-    mov [r3p_eclip.%1i - 2], ax
+    mov [r3p_eclip.%1i - 1], al
     jmp short %%x
 %%ef:
     mov [r3p_efree.%1f - 1], dl
-    mov [r3p_efree.%1i - 2], ax
+    mov [r3p_efree.%1i - 1], al
 %%x:
 %endmacro
 %macro R3SLOPE 1                    ; %1 = l or r
@@ -5280,8 +5280,7 @@ r3_line:
  %elif %1 == 3                      ; (COMPOSE, the colour every bit lit)
     or [es:di], ah
  %elif %1 == 1
-    mov al, [es:di]                 ; (the latches)
-    mov [es:di], ah
+    and [es:di], ah                 ; (read mode 1: the latches, the mask)
  %else
     push dx
     mov dx, 3CEh
@@ -5291,8 +5290,7 @@ r3_line:
     mov al, ah
     out dx, al
     pop dx
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al                  ; (the latches; set/reset's data)
  %endif
 %endmacro
 ; R3INVIEW %1 - after R3CHUNK (CX = the chunk's steps, > 0): to .f, the walk's

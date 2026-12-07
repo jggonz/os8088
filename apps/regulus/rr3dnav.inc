@@ -758,8 +758,7 @@ r3_mkv:
     cmp byte [r3_vga], 0
     je .e
 .v:
-    mov al, [es:di]                 ; (the latches)
-    mov [es:di], ah                 ; (write mode 3: the mask)
+    and [es:di], ah                 ; (read mode 1: the latches, the mask)
     add di, bx
     loop .v
 .x:
@@ -768,8 +767,7 @@ r3_mkv:
     mov al, 8                       ; EGA: the bit mask
     out dx, ax
 .el:
-    mov al, [es:di]
-    mov [es:di], al
+    or [es:di], al                  ; (the latches; the data is set/reset's)
     add di, bx
     loop .el
     mov ax, 0FF08h
