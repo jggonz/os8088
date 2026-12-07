@@ -171,7 +171,8 @@ RR_ABI          equ 50          ; the spine refuses a module built with another
                                 ; 50: THE FUEL INSTRUMENTS (REGULUS-SPEC
                                 ; 13.3.2, the weapons plan 12.2) - RRSX_JFUEL,
                                 ; RRSX_JCAP, RRSX_SFUEL, RRSX_FUELF, RRFU_*
-                                ; (RRSX_SIZE 28: RRSA 596 -> 600); RRDF_VHOLD
+                                ; (RRSX_SIZE 36: RRSA 596 -> 608); RRSX_LNAME (the place's
+                                ; name, out of the enemy's words); RRDF_VHOLD
                                 ; (NEW RUN's first save under LOADING, 13.2.1)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
@@ -714,11 +715,11 @@ RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
 RRSIF_LOCAL     equ 4           ; with NOTGT (RR_ABI 19): RANGE and POS are the
                                 ;   area's LOCAL OBJECT's (a station), true
                                 ;   range - FLT writes it; NAV leaves them be
-RRSI_LNAME      equ RRSI_ESHIELD    ; 8 cells under RRSIF_LOCAL (RR_ABI 22):
-                                ;   the local object's NAME, space-padded, in
-                                ;   the enemy's shield and hull words (zero
-                                ;   with no enemy) - NAV writes it, VID's TGT
-                                ;   well shows it (13.5.1)
+                                ; (RRSI_LNAME, the local object's NAME, was
+                                ;   the enemy's shield and hull words until
+                                ;   RR_ABI 50: with an enemy in contact beside
+                                ;   a station FLT's words read as the strip's
+                                ;   place. It is RRSX_LNAME now)
 RRSIF_FIELD     equ 8           ; with NOTGT, no LOCAL (RR_ABI 22): RANGE and
                                 ;   POS are thing 0's, a debris FIELD (RRSA's
                                 ;   TK_FIELD) - the contact rule's third
@@ -794,7 +795,12 @@ RRSX_FUELF      equ 27          ;    db RRFU_*: the LOW states, RESERVED (the
                                 ; the class's planned capacity (rrship JTANK);
                                 ; NAV's FRAME, after it, will put the real
                                 ; tanks over them (the fuel wave F1)
-RRSX_SIZE       equ 28
+RRSX_LNAME      equ 28          ; 8 cells under RRSIF_LOCAL (RR_ABI 22; its
+                                ;    own bytes since RR_ABI 50): the local
+                                ;    object's NAME, space-padded - NAV writes
+                                ;    it, VID's TGT well and the strip's
+                                ;    SYSTEM - PLACE show it (13.5.1, 13.2)
+RRSX_SIZE       equ 36
 RRFU_JLOW       equ 1           ; jump fuel for one lane or none: the next
                                 ;   lane is the LAST (12.2's `LAST LANE`)
 RRFU_SLOW       equ 2           ; subspace fuel short of the SELECTED jump
@@ -828,7 +834,7 @@ RRCM_DECOY      equ 10          ; a flare took a missile
 ; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
 ; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
 ; first; a record of kind 0 is empty). Nothing reads them yet.
-RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (600)
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (608)
 RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
 RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
 RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:

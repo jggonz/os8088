@@ -1173,7 +1173,7 @@ vid_ktext:
     test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL | RRSIF_FIELD  ; name
     jz .key                         ; (13.5.1, RR_ABI 22): 'DEBRIS', a
     mov al, 0FDh                    ; constant; a local object's from the
-    test byte [vid_iv + RRSI_FLAGS], RRSIF_FIELD    ; block (RRSI_LNAME),
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_FIELD    ; block (RRSX_LNAME),
     jnz .key                        ; FORMATTED each look - vid_text draws
     mov al, 0FEh                    ; only the cells that changed - as no
     mov word [bx + RPC_KA], 0FFFFh  ; key of a word says which name it is
@@ -1317,7 +1317,7 @@ vid_format:
     cmp cl, TS_NAME
     jne .f2
     mov cx, 8
-    mov si, vid_iv + RRSI_LNAME     ; 0FEh: the local object's name (8)
+    mov si, vid_iv + VIV_X + RRSX_LNAME     ; 0FEh: the local object's name (8)
     cmp al, 0FEh
     je .c8
     mov si, vid_s_debris            ; 0FDh: a debris field
@@ -1536,10 +1536,10 @@ vid_kstrip:
     xor dx, dx
     test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL
     jz .s2
-    mov dx, [vid_iv + RRSI_LNAME]   ; ...and the place's name
-    add dx, [vid_iv + RRSI_LNAME + 2]
-    add dx, [vid_iv + RRSI_LNAME + 4]
-    add dx, [vid_iv + RRSI_LNAME + 6]
+    mov dx, [vid_iv + VIV_X + RRSX_LNAME]   ; ...and the place's name
+    add dx, [vid_iv + VIV_X + RRSX_LNAME + 2]
+    add dx, [vid_iv + VIV_X + RRSX_LNAME + 4]
+    add dx, [vid_iv + VIV_X + RRSX_LNAME + 6]
     or dl, 1
 .s2:
     pop es
@@ -1639,7 +1639,7 @@ vid_fstrip:
     mov si, vid_s_dash
     movsw
     movsb
-    mov si, vid_iv + RRSI_LNAME
+    mov si, vid_iv + VIV_X + RRSX_LNAME
     mov cx, 8
 .ln:
     lodsb

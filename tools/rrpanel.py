@@ -107,7 +107,7 @@ RP_PIPF, RP_PIPE = 0x7B, 0x7C   # a pip's cell codes (past 'z': no letter's)
 # SHARED GAUGE's bar (RR_ABI 45) is RRSX_GVAL against 255, read by VID's bar
 # straight out of RRSX as the armour's are (no derived word): its source
 # number RP_DV + 12 names it
-RRSX_SIZE = 28
+RRSX_SIZE = 36         # (28 with the fuel cells, 36 with RRSX_LNAME: RR_ABI 50)
 RP_DV = 40 + 22 + RRSX_SIZE
 ARMOUR_MAX = 192        # rrsim ARMOUR_MAX: the gauge's full scale
 SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull": 24,

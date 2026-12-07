@@ -2301,7 +2301,7 @@ nv_vend:
 ; the player's frame into the instrument block's POS, the RANGE 16384 (VID
 ; scales POS by it). A local object and a debris field are FLT's to publish
 ; (RRSIF_LOCAL, RR_ABI 19; RRSIF_FIELD, RR_ABI 22) - and with a local object
-; NAV writes its NAME for the TGT well (RRSI_LNAME, RR_ABI 22). DS = STATE,
+; NAV writes its NAME for the TGT well (RRSX_LNAME, RR_ABI 22, 50). DS = STATE,
 ; ES = ours
 nv_scanpos:
     test byte [NV + NVB_FLAGS], NVF_CONTACT
@@ -2355,13 +2355,13 @@ nv_scanpos:
     mov es, [NP_OWN]
     ret
 .ln:                            ; the local object's NAME for the TGT well
-    mov al, [NV + NVB_HERE]     ; (RRSI_LNAME, 13.5.1: the enemy's words,
-    cmp al, 0FFh                ; zero with no enemy), its NULs as spaces
+    mov al, [NV + NVB_HERE]     ; (RRSX_LNAME, 13.5.1: its own cells,
+    cmp al, 0FFh                ; not the enemy's words), its NULs as spaces
     je .x
     call nv_snad
     mov es, [NP_OWN]
     mov es, [es:rr_ctx + RRC_SCENE]
-    mov di, RRSI + RRSI_LNAME
+    mov di, RRSX + RRSX_LNAME   ; (its own cells: RR_ABI 50)
     mov cx, 8
     cld
 .lc:

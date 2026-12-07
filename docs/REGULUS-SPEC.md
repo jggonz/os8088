@@ -4941,9 +4941,10 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 22 `RRSX_GAUGE`, 23 `RRSX_GVAL` | db THE SHARED GAUGE's source (`RRGA_*`) and its value 0..255 (`RR_ABI` 45, 13.3.1) |
 | 24 `RRSX_JFUEL`, 25 `RRSX_JCAP` | db THE JUMP TANK in LANES: what it holds and its capacity (`RR_ABI` 50, 13.3.2) |
 | 26 `RRSX_SFUEL`, 27 `RRSX_FUELF` | db THE SUBSPACE TANK, 0..255 of its capacity; db `RRFU_*`, the LOW states (reserved, 13.3.2) |
+| 28 `RRSX_LNAME` | 8 cells under `RRSIF_LOCAL`: the local object's NAME, space-padded - NAV writes it, the TGT well and the strip's SYSTEM - PLACE show it (13.5.1). Until `RR_ABI` 50 it was `RRSI_LNAME`, the enemy's shield and hull words: with an enemy in contact beside a station the strip read FLT's numbers as letters (`KESKESKESK`) |
 
-`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596; 28 since
-`RR_ABI` 50: `RRSA` 596 -> 600), and VID's copy of the block (13.3) takes it: the
+`RRSX_SIZE` was 18 (24 since `RR_ABI` 45: `RRSA` 594 -> 596; 36 since
+`RR_ABI` 50, the fuel cells and the place's name: `RRSA` 596 -> 608), and VID's copy of the block (13.3) takes it: the
 readout, the HIT lamp, the warning and the lock read it there, the faces and
 the comms in SCENE itself (13.5). **A COMM** is a taunt's trigger, not its text: FRAME
 publishes the first of these that happened since the last packet, in this
@@ -5720,9 +5721,9 @@ block - not done here, FLT being another wave's.
   18.6, where a ship's class is 7), under `RRSIF_LOCAL` the LOCAL OBJECT'S
   NAME - `HIGHDOCK` - and under `RRSIF_FIELD` `DEBRIS`. The portrait well
   stays dark and the bars empty: a station is not a target. **The source**
-  is the block VID already copies: `RRSI_LNAME` (= `RRSI_ESHIELD`, 8 bytes:
-  the enemy's shield and hull words, which FLT zeroes whenever there is no
-  enemy) holds the name, space-padded, written by NAV in `nv_scanpos`'s
+  is the block VID already copies: `RRSX_LNAME` (8 cells of its own since
+  `RR_ABI` 50; it was `RRSI_LNAME` = `RRSI_ESHIELD`, the enemy's shield and
+  hull words, which an enemy beside a station showed as the place) holds the name, space-padded, written by NAV in `nv_scanpos`'s
   local-object arm off the system record (`nv_snad`: the record's name
   cells for `NVB_HERE`, the POI the local object is - the routine
   `nv_sname` already used, split so both share it), so a GENERATED
