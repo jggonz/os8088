@@ -3427,7 +3427,7 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (375 bytes at `RR_SIMVER` 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
+| 0 `RRST_SIM` | rrsim's state block (377 bytes at `RR_SIMVER` 30 - A3's `pheat`; 375 at 25, 360 at 10; room for **768**, up to the NAV block: `rrsim.py emit` refuses more) |
 | 768 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` **256** bytes, inside the **1,024** the start state holds (`RRST_SIMMAX`). (384 and 128 inside 512 until `RR_ABI` 53: REGULUS-WEAPONS-PLAN 9.4) |
 | 1024 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 1,024 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
 | 1032 `RRST_CKTICK`, 1034 `RRST_CKCRC`, 1036 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the USED bytes of the two blocks at the tick and works the CRC out 16 bytes a tick |
@@ -4189,7 +4189,7 @@ derived from the same rows by `rrsim.py emit`. The spine's fence gets
 - **The 8 km scan** (plan 11.3): beyond 16,000 hu S shows CONTACT, the class
   and the tier; inside, the weapons by name (`rrw_row`'s), the utility,
   hull and shields - A4 (SCR).
-- **Weight** (plan 12.7): only cargo weighs - BUILT (`RR_ABI` 66, 12.7.11):
+- **Weight** (plan 12.7): only cargo weighs - BUILT (`RR_ABI` 68, 12.7.12):
   a part's mass left the derivation and STN's `st_fit` together.
 
 ### 12.7.9 ARMS A1: the SPLIT and the data weapons (`RR_SIMVER` 27, `RR_ABI` 60)
@@ -4386,7 +4386,140 @@ escapes") is reproduced by the built rule: the arc wins the small fight
 fast and the 240-round rack runs out against anything bigger. THISTLE (A3u)
 is the rest of the ATLAS's answer, as 9.3 found.
 
-### 12.7.11 THE DERIVED SHIP: the ship record flown (`RR_ABI` 66, `RR_SIMVER` 29)
+### 12.7.11 ARMS A3: HEAT, DRAW, NOVA, PAIR, EMP, TRUE, the racks' refill (`RR_SIMVER` 30, `RR_ABI` 67)
+
+**The block grows by `pheat`** (db x 2, appended after `epilot`: 377 bytes
+of the 768): a byte for each of the PLAYER's mounts - a HEAT weapon's heat,
+a DRAW weapon's draw. The enemy's two are A5's (no enemy row carries a gauge
+weapon before enemies by tier); A3u's utility bytes follow these.
+
+**HEAT** (`fx` 1, VIGIL and CRESSET; `rrsim.player_fire`, `tick_end`;
+FLT's `fl_pfire`, `fl_cool`). A shot adds the record's `lead` (VIGIL 8,
+CRESSET 12; COOLANT takes `g` off it) and at `HEAT_MAX` 192 or past it the
+byte is **255: LOCKED** - the mount fires nothing, no event. Every tick an
+unlocked heat falls by 1; a LOCKED one falls by 1 on PHASE 2 only and is
+**cold (0)** the moment it would pass under `HEAT_MAX` - 64 phase-2 ticks,
+192 ticks, 5.3 s - so VIGIL fires 192 ticks (48 shots) to the lock and
+rests 5.3 s, CRESSET the same in 32 shots. The byte is touched only for a
+HEAT beam (a refit leaves a stale byte alone).
+
+**DRAW** (`fx` 2, ARBALEST). HELD, its cool 0 and `energy` (1) in hand, the
+byte grows by 1 a tick to `lead` (64, 1.8 s), each growing tick spending
+`energy`; a full draw holds free. **The tick the key is up with a draw in
+the byte the bolt is LOOSED**: cool set, `EV_P_BEAM`, the byte 0, and the
+beam's hit test (12.7: range, then the lock) with `dmg + draw / 3` (to 255;
+falling off with range as any beam), PIERCE `min(record's pierce, draw x
+2)` (the cap 128 at a full draw) and the record's split. A tap is a weak,
+plain shot. FLT's `fl_sim` enters the fire path while a heat byte is not 0
+even with no key down (the release).
+
+**NOVA** (`fx` 4, CORONA). On its key with at least `energy` (200) and
+cool 0: ALL the energy is spent, the damage `energy / 8` (to 255) to the
+enemy when it is inside `range x 128` (2 km) in ANY direction (no aim, no
+fall-off; the record's pierce and split), and every ENEMY MISSILE whose
+position is inside `range x 128` on each axis is spent (`EV2_FIZZLE`;
+`rrsim.nova`, FLT's `fl_nova`). Drawn, for now, as a beam's two lines (the
+plan's burst of lines is a look for A6, when CORONA is given).
+
+**PAIR** (a missile's `fx` 1, STARLING): a launch that succeeded launches a
+SECOND missile `PAIR_DX` (32 hu) to the right, the same velocity, life and
+damage, while a round is left and a slot can be had (`spawn_special`'s
+rule, its memo included); a round each. Each draws its own decoy chance (12.7).
+
+**EMP** (`fx` 2, PALL): a missile HIT whose owner's alt is EMP sets the
+target's shield DELAY counter to `EMP_DELAY` 255 (after `damage` set it:
+7 s, the recharge stalled) and takes `EMP_DRAIN` 100 of its energy (to 0) -
+symmetric (`rrsim.emp`, FLT's `fl_emp`), though no enemy row carries a PALL
+before A5. Its split +7/-8 is A1's: shields only.
+
+**TRUE** (`fx` 3, LODESTONE): a missile whose owner's alt is TRUE takes NO
+decoy draw when a flare is dropped - no flare decoys it, and the generator
+moves one draw less. LODESTONE's other rule, a round back each jump, is
+NAV's and A6's (given with the chain).
+
+**The racks' refill** (plan 10.3; `rrsim.reload`, FLT's `fl_reload`): at
+the END of a tick (FLT's link, after the checkpoint copy, as `EVT_ROUTE`),
+in a RUN's SYSTEM flight (`RRSNF_RUN`, `SF_SYS`) with no enemy and no
+result, the run's ship record written (`RRSH_SET` 1, its class the one
+flown), each mount whose rack is SHORT of its record's `ammo` takes rounds
+from its RESERVE (`RRSH_RSV`, the record's - decremented there) and the
+ring records **`EVT_RELOAD`** (11, 3 bytes: the two racks, the flares) as
+two records `(0, 11 | rack0 << 8)`, `(0, rack1 | flares << 8)`; SHL's F9
+and `rrsim.ring_events` read it back. Applied as the racks and the flares
+set (`apply_event`). So an encounter's end refills the racks once the
+contact is gone, and a run fights about four times between stations (10.3:
+a reserve of three racks). Flares have no reserve: the event carries them
+unchanged.
+
+**The classes' flares** are plan 10.3's: WREN 4, KITE 6, CORSAIR 4,
+MASTIFF 5, PILGRIM 5, ATLAS 12, LANTERN 8, MAGPIE 4 (the recordings of the
+classes regenerated; FLT's presets follow the table). The class FITS were
+A0's (12.7.3) and are unchanged.
+
+**The gauge's weapon side** (13.3.1): FLT's FRAME writes `RRSX_GAUGE` /
+`RRSX_GVAL` from the first mount whose byte is not 0 - a DRAW `RRGA_DRW`
+(draw x 4, to 255), a HEAT `RRGA_HOT` (the heat) or, locked, `RRGA_HOTL`
+((heat - 192) x 4 + 3: full at the lock, falling as it cools) - else 0
+(`rrsim.frame_gauge`; `regulusframe` compares it). VID blinks the `HOT`
+label while locked: blank while the value's bit 3 is set, a toggle every 6
+ticks.
+
+**The host bot** draws an ARBALEST to the full and looses it on a target
+inside twice its lock zone, fires a NOVA whenever the enemy is in range,
+and fires VIGIL and CRESSET as any beam (the lock refuses them).
+
+**Fitted recordings**: `corsair.vgl-fighter-s1`, `corsair.cst-fighter-s1`
+(HEAT to the lock), `corsair.arb-gunship-s1` (DRAW), `corsair.cor-fighter-s2`
+(NOVA), `corsair.x.pal-gunship-s3` (EMP), `corsair.x.lod-raider-s4` (TRUE
+against the raider's flares), and `corsair.x.stl-fighter-s2` regenerated
+(now in pairs); `t_regulus_sim` takes each rule out of the reference (the
+switches `WK_FX_HEAT`, `DRAW_RULE`, `WK_FX_NOVA`, `WK_MFX_PAIR`,
+`EMP_RULE`, `TRUE_RULE`) and the recording must part from it.
+`regulusflight` 3d adds VIGIL, CRESSET, ARBALEST (a script that lets the
+key go), PALL, and CORONA and LODESTONE against a LIVE enemy (the bot's
+script, so its missiles and flares come) - each with its rule out as a red
+arm, CORONA's missile kill as a second (`NOVA_MSL_RULE`).
+
+**Found on the way**: CRESSET's split +2/0 does nothing at its 3 damage -
+`(3 x 10) >> 3` is 3, and the broken-shield share rounds the same - so it
+is a shield-stripper only with a POWER upgrade or the MASTIFF's bonus (the
+unit's split arm skips a split that cannot move a hit). A balance item for
+the owner's pass.
+
+**What it costs**: see 12.7.11.1.
+
+#### 12.7.11.1 What A3 measured (MartyPC, CGA, 2026-12-07)
+
+**Bytes**: FLT 18,745 -> **19,496 (+751)**: the DRAW and its loosing ~150,
+NOVA ~110 (`fl_nova` and the spend), HEAT's add, lock and `fl_cool` ~100,
+PAIR ~50, EMP ~50, TRUE ~20, the gauge (`fl_gauge`) ~80, the refill
+(`fl_reload`) ~110, the fire path's per-mount head ~40. SHL +37 (F9's
+`EVT_RELOAD`), VID +14 (the blink). The block +2. FLT's scratch +10
+(`SC_ppos`). Slot W1 stays 20KB (`rrbudget` derives it).
+
+`rrbench.py run c`, the planet scene (area 6), 178 frames of two ticks,
+`RRBFIT=corsair.vgl` (VIGIL on the CORSAIR's gun, the enemy pinned in
+view): A2's tree (`snapref`, where VIGIL fires as a plain beam every 4
+ticks) against A3's (heat to the lock, 5.3 s rests):
+
+| cycles a frame, mean / worst 10% | A2 (no heat) | A3 (HEAT) |
+|---|---|---|
+| 2 sim ticks | 26,070 / 27,627 | 27,456 / 29,823 |
+| W1.FRAME | 21,857 / 23,958 | 21,649 / 25,232 |
+| R3D's lines | 21,066 / 23,216 | 17,278 / 26,668 |
+| V.HUD | 13,783 / 14,661 | 13,730 / 18,462 |
+| A FRAME | 391,354 / 452,125 | 379,551 / 459,797 |
+
+**HEAT costs +1,386 cycles a frame in the ticks** (about 690 a tick: the
+fire path entered every tick a heat byte is not 0, `fl_cool` twice, the
+lock's test and the add) - more than the plan's ~25 a tick, which priced the
+cooling alone; it is 0.4% of a frame. The frame came out 11.8k LOWER on the
+mean because a locked VIGIL draws no lines for 5.3 s in every 10; its worst
+tenth is +7.7k (R3D's lines +3.5k and the HUD +3.8k: the gauge's bar and
+label redrawn as the heat moves). DRAW, NOVA, PAIR, EMP and TRUE are events
+(a release, a shot every 5 s, a launch, a hit, a flare): not measured apart.
+
+### 12.7.12 THE DERIVED SHIP: the ship record flown (`RR_ABI` 68 (built as 66), `RR_SIMVER` 31)
 
 **What the PARTS tab shows is what flies.** FLT's stat block for a run's
 ship is DERIVED from the RUN block's ship record and its hold -
@@ -4432,7 +4565,7 @@ flies the class's stock block (the record is not SET until its first save).
 stock is the class's own, `0FFh` none) and stops there: no block field holds
 it and no tick reads it until the utilities' wave (A3u).
 
-**Bytes** (`RR_ABI` 66 against 65): FLT 18,745 -> 20,068 image (+1,323:
+**Bytes** (`RR_ABI` 68 against 65): FLT 18,745 -> 20,068 image (+1,323:
 the derivation's code, `rrw_rec`'s 228 bytes and `rrdtab`'s tables; slot W1
 21 -> 22KB); STN 23,951 -> 25,552 (+1,601: the derivation, `rrw_rec`, the
 LEAVE and the dock's sync, 19.18.6; slot M4 30 -> 32KB, its bss 6,474
@@ -5629,6 +5762,34 @@ twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
 for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
 the row r up) is new in VID's and VP's decoders.
 
+**THE FAST COMPOSER** (the run-entry follow-up, 2026-12-07; no format
+change, every stream byte for byte what it was). THE ROW MASKS: for each
+band of `UBAND` (8) rows, and each plane, the bits of `RSET` that any of
+the eight ships' ROW or UP chose there (`ck_umask_<adapter>`, a word a
+band, in the part: 25 / 100 / 44 words for the CGA / mode 0Dh / Hercules);
+ROW and UP look at those rows alone. Since every ship's choice is in its
+band's mask, the longest match (and the nearest of equals) and the first
+equal row are what they were over all twelve - `rrpanel.ck_family` encodes
+every ship with and without the masks and asserts the streams equal. The
+guest HASHES every row once (a word sum with a rotate) and compares whole
+rows only on an equal pair; works out each bank's candidate offsets once a
+plane (`ck_dtab`: on a RAM canvas the row r up is always r strides back, on
+a Hercules it depends on y & 3); counts FILL first, so a candidate must be
+longer than max(2, f - 1) to count, and is passed over by one word compare
+(its first two bytes) or one byte compare (its byte at x + the best so
+far); builds a row's stream in a buffer (`ck_obuf`) and copies it out at
+the row's end, the buffer's bound there (`ck_rowout`: what does not fit is
+dropped, `ck_ovf`, CF=1, as `ck_emit` did). The raster: mode 0Dh draws TWO
+PLANES A PASS (the 16,000-byte canvas holds both, the second's rows
+`ck_po` on: the ops are walked twice, not four times - and the card path
+for mode 0Dh is gone, the spine never took it); a rectangle's rows of one
+byte (the lines down: 2,293 of 3,951 rect rows on the CGA) have a loop of
+their own, the wider ones a shared span store (`ck_wst`) and their tile
+pairs built once a rectangle for the pass's planes; a path's step comes out
+of a table (no `DIV`), a pixel's mask too (no shifts). The bss grew to
+2,094 bytes (the hashes, the row buffer, the tables; `rrbudget.py`'s
+`CK_BSS` 2,304, `%error` in the part): slot M4 holds it under STN's need.
+
 **WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
 we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
 middle of the 3D view before the far call and takes it off after it
@@ -5719,7 +5880,24 @@ XT's VGA, all 4.77 MHz; disk and bytes from the build):
 | the composer part, packed on disk (lz4) | 5.7 KB (with VGA) | | 7.6 KB |
 | run entry: the composer, CORSAIR / PILGRIM (part 1) | 1.92 / 2.81 s | 5.73 s / - | 4.61 / 5.86 s |
 | ...after the follow-up (a rectangle's row loop, one-pixel paths, the UP candidates once a row, the view culled on the host) | 1.34 / 1.99 s | 3.82 / 5.08 s | 3.48 / 4.25 s |
+| THE FAST COMPOSER, measured: the composer's far call, WREN / PILGRIM, before -> after | 1.76 / 2.10 -> 1.28 / 1.46 s | 4.28 / 5.34 -> 2.76 / 3.25 s | 4.13 / 4.45 -> 2.91 / 3.27 s |
+| ...the mailbox's FLIGHT request to the first flight frame's end, before -> after | 2.21 / 2.54 -> 1.71 / 1.87 s | 5.08 / 6.19 -> 3.55 / 4.07 s | 5.21 / 5.53 -> 4.01 / 4.36 s |
+| ...the parts, packed (lz4), before -> after | 6,092 -> 6,729 bytes (CGA and VGA) | | 8,859 -> 9,372 bytes |
 | the predicted run entry (the mock-ups' revision 5) | 0.4 s | 0.7 s | 1.3-1.5 s |
+| the follow-up's target (the owner's) | under 1 s | under 1.5 s | under 1.5 s |
+
+THE FAST COMPOSER's profile (Unicorn, instructions priced on the 8088 as
+bytes x 4 or the instruction's clocks, an ESTIMATE that read 0.74-0.81 of
+MartyPC's measured time; PILGRIM): before, the encoder was 56 / 43 / 51%
+(CGA / VGA / Hercules) of the composer and the raster's rectangle rows
+17 / 26 / 14%; after, the encoder is 39 / 33 / 38% (its candidates' word
+compares the largest single loop: 5-6 of the twelve rows a position on
+the Hercules after the masks), and the raster's rows and span stores 21 /
+29 / 17%, the Hercules' paths' pixels 17%. The targets are NOT met: what
+is left is spread over the encoder's per-position path (about 30
+instructions a position before the candidates), the span store's per-row
+setup on the 8088's memory operands, and the Hercules card's wait states
+(its measured/estimated ratio is 1.36 where the RAM canvases' are 1.25).
 
 The run entry is 4-5x the prediction: the raster's span loop (a row of a
 rectangle is ~40 instructions of setup before its stores, and the layout
@@ -5910,12 +6088,12 @@ form covers the blocks.
 |---|---|---|---|---|
 | 0 `RRGA_NONE` | blank, the bar empty | - | FLT's FRAME, every frame | - |
 | 1 `RRGA_JMP` | `JMP` | the drive SPOOLING: (ticks in all - ticks left) x 255 / ticks in all | NAV's FRAME | 1 |
-| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4) | FLT's FRAME (the weapons wave) | 2 |
-| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 locked (to flash: not built) | FLT's FRAME (the weapons wave) | 2 |
+| 2 `RRGA_DRW` | `DRW` | ARBALEST's draw (draw x 4, to 255) | FLT's FRAME (A3, `RR_ABI` 67, 12.7.11) | 2 |
+| 3 `RRGA_HOT`, 4 `RRGA_HOTL` | `HOT` | VIGIL's or CRESSET's heat; 4 LOCKED, the value (heat - 192) x 4 + 3 falling as it cools, the label BLINKING (VID: blank while the value's bit 3 is set) | FLT's FRAME (A3) | 2 |
 | 5 `RRGA_CHG` | `CHG` | the drive RECHARGING after a jump: (drive - `NVB_CHARGE`) x 255 / drive | NAV's FRAME | 3 |
 
-FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - 0
-today, its gauge weapon's in the weapons wave. In a SYSTEM's rows NAV's
+FLT's FRAME writes the word `RRSX_GAUGE` / `RRSX_GVAL` every frame - its
+gauge weapon's since A3 (`rrsim.frame_gauge`), else 0. In a SYSTEM's rows NAV's
 FRAME runs after it (W1, M3, then M2) and `nv_gauge` puts the drive's over
 it: the spool always, the recharge unless the word holds 2..4. In a JUMP
 FLT's FRAME does not run and NAV's writes the word alone. The spool's
@@ -9322,7 +9500,7 @@ VGA +384k; the refinery as above.
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* docking at a STATION by the offer opens the STATION screen (19.14), and LAUNCH leaves by `rrnav.launch` (`EVT_LAUNCH`, 19.8); H4 and H7.
 
-**BUILT (`RR_ABI` 66, H7's dock and launch).** In a RUN, docking at a
+**BUILT (`RR_ABI` 68, H7's dock and launch).** In a RUN, docking at a
 STATION - the offer's Enter or a hail's REQUEST DOCKING, both through mode
 `DOCK` - opens STN's STATION screen for THAT station: SCR's `nv_fdock`, on
 the dock's first frame and before it draws anything, finds HERE a station
@@ -12250,7 +12428,7 @@ kern_mega yet.
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* `REGULUS.SAV` (nine 512-byte slots, each fenced alone, META per slot with `unlocked` and the CROWNS) replaces `REGULUS.RUN`, written a slot at a time through `OSAPI_FILE_WRITE_AT` (19.7); RESULT's `MERIT +n` reads `CROWNS +n` (19.15); H1 - BUILT (`RR_ABI` 40; 19.7.1 to 19.7.3 as built: the title's C and N are retired, the RUN row is the slot box, `RR_RUN_OFF` holds the save directory).
 
-*Amended by the dock (`RR_ABI` 66, H7's H-S26):* **A RUN SAVES WHERE IT IS
+*Amended by the dock (`RR_ABI` 68, H7's H-S26):* **A RUN SAVES WHERE IT IS
 DOCKED.** `run_flags`' HIGH BYTE (`RRRN_DOCK`, 9) is the station's POI + 1
 the run is docked at, 0 in flight: STN writes it at the STATION's open and
 clears it at LEAVE (17.10). **NEW RUN starts DOCKED** at the home system's
@@ -14837,11 +15015,11 @@ whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
 (`80h` + its id). An instance EJECTED keeps its entry in its loot record's
 pod (H6's to resolve).
 
-#### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 66)
+#### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 68)
 
 STN writes the RUN block's ship record; FLT's live block (`FS_phull`,
 `FS_pammo`, `FS_pflare`, ...) is what the SAVE copies back (`sh_ship`,
-19.6) and what a fight flies. Until `RR_ABI` 66 a repair, a rearm, a refuel
+19.6) and what a fight flies. Until `RR_ABI` 68 a repair, a rearm, a refuel
 or a fit made docked was LOST at the next save, which copied FLT's stale
 block over it (`regulus-dock` was written red first: REPAIR, LEAVE, F10 saved
 the worn hull). The contract, as built:
@@ -14853,11 +15031,11 @@ the worn hull). The contract, as built:
   on the ship as it docked, never on the last save's. No disk is written.
 - **`RRSL_REFIT` 1** means STN changed the ship record while docked. STN's
   **LEAVE** (`st_leave`) applies it at once, in the frame: THE DERIVED SHIP
-  (12.7.11) at `RRST_DSTAT` and onto FLT's stat block, then each value the
+  (12.7.12) at `RRST_DSTAT` and onto FLT's stat block, then each value the
   least of the record's and the new maximum, the hull at least 1
   (`rrship.refit_data`) - and records both in FLT's ring before the next
   tick: **`EVT_PSTAT`** (0, 6, then 24 records of the 48-byte block) and
-  **`EVT_REFIT`** (`RR_SIMVER` 29: id 10, 10 bytes - dw hull, shield, energy,
+  **`EVT_REFIT`** (`RR_SIMVER` 31: id 10, 10 bytes - dw hull, shield, energy,
   db the two racks, the flares, 0; 0, 10, then 5 records; SHL's F9 writes it
   (0, 10, 10, the bytes); `rrsim.apply_event` sets the five values). A ring
   without the room for all of it is FULL (`fl_evroom`'s rule). Then

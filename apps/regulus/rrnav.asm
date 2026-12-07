@@ -1201,7 +1201,7 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
-    push es                     ; THE LAUNCH (RR_ABI 66, rrnav.launch): STN's
+    push es                     ; THE LAUNCH (RR_ABI 68, rrnav.launch): STN's
     mov es, [es:rr_ctx + RRC_SCENE] ; LEAVE asked for it (the link's
     xor bx, bx                  ; RRSL_LAUNCH, the station's POI + 1) -
     xchg bl, [es:RRSL + RRSL_LAUNCH]    ; BEFORE this tick, an EVENT in
@@ -1689,7 +1689,7 @@ nv_t_area:
     jmp nv_t_sel
 
 ; nv_launch - BL = a station's POI (BH 0): LAUNCH from its dock (rrnav.launch,
-; REGULUS-SPEC 17.10, 19.8; RR_ABI 66) - recorded (EVT_LAUNCH), then P its
+; REGULUS-SPEC 17.10, 19.8; RR_ABI 68) - recorded (EVT_LAUNCH), then P its
 ; place, the nose turned along the line from the light through it (rebase),
 ; the station the local object LAUNCH_HU dead behind, half the top speed,
 ; NM_AREA with the station HERE, nothing selected, the drive charged. DS =

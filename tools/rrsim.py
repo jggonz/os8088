@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 29          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 31          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -379,7 +379,19 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    ARC (WARDEN, SCEPTRE) fires only on a target
                         #    inside its arc and range, and hits; BURST
                         #    (FOWLER) hits a target inside its cone (in_arc)
-                        # 29: THE DOCK (REGULUS-SPEC 19.18.6, 12.7.11):
+                        # 30: ARMS A3 (REGULUS-SPEC 12.7.11): the block's
+                        #    `pheat` (a byte a player mount, appended):
+                        #    HEAT (VIGIL, CRESSET) - `lead` a shot, -1 a
+                        #    tick, HEAT_MAX locks to 255 and cools a step a
+                        #    phase-2 tick to cold; DRAW (ARBALEST) - held to
+                        #    draw, loosed on the release, dmg + draw / 3,
+                        #    pierce draw x 2 to its own; NOVA (CORONA) - all
+                        #    the energy, energy / 8 to the enemy and every
+                        #    enemy missile killed in range; a missile's PAIR
+                        #    (STARLING), EMP (PALL) and TRUE (LODESTONE);
+                        #    EVT_RELOAD (11) refills the racks
+                        # 29: (the dock's number, built as 29; merged after 30 as 31)
+                        # 31: THE DOCK (REGULUS-SPEC 19.18.6, 12.7.12):
                         #    EVT_REFIT (10) - a launch after a refit sets the
                         #    block's hull, shield, energy, racks and flares
                         #    from the ship record; no tick rule changed
@@ -700,7 +712,13 @@ def _mk_state(stat, spare):
              # spawn record's byte 10, kept while the enemy is present (0
              # with none: despawn). Cosmetic - no tick reads it - but in the
              # block, so a segment begun mid-fight knows who flies the enemy
-             ('epilot', 'u8')]
+             ('epilot', 'u8'),
+             # RR_SIMVER 30 (ARMS A3, REGULUS-SPEC 12.7.11): the HEAT or the
+             # DRAW of each of the player's mounts (VIGIL, CRESSET: heat,
+             # 0..HEAT_MAX-1, a lock HEAT_MAX..255; ARBALEST: the draw,
+             # 0..its full draw). The enemy's are A5's (no enemy row
+             # carries a gauge weapon before it)
+             ('pheat', 'u8', 2)]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -948,6 +966,12 @@ WK_GUN = 0x20
 # cone and range. `lead` is the arc: 0 the front hemisphere, 255 all round,
 # n a cone |x|, |y| < z >> (n - 1)
 WK_FX_ARC, WK_FX_BURST = 3, 5
+# ...and A3's (RR_SIMVER 30, REGULUS-SPEC 12.7.11): HEAT - `lead` a shot,
+# HEAT_MAX locks; DRAW - held to draw `lead` ticks, loosed on the release;
+# NOVA - everything in range at once. A MISSILE's fx: PAIR (two a press),
+# EMP (its hit stalls the shields and takes energy), TRUE (no flare decoys it)
+WK_FX_HEAT, WK_FX_DRAW, WK_FX_NOVA = 1, 2, 4
+WK_MFX_PAIR, WK_MFX_EMP, WK_MFX_TRUE = 1, 2, 3
 # a slot's flags (BOLT.flags)
 FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
 FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
@@ -1036,6 +1060,12 @@ FLARE_COOL = 18          # ticks between two flares of one ship
 FLARE_FUSE = 32          # hu: a decoyed missile spends itself on its flare
 FLARE_R = 1280           # hu on every axis: the enemy flares an inbound missile
 DECOY_CH = 160           # /256: a missile chasing the dropper takes the flare
+HEAT_MAX = 192           # (RR_SIMVER 30) heat at or past it LOCKS the mount:
+                         # the byte goes to 255 and cools one a phase-2 tick;
+                         # under HEAT_MAX it is cold (0) - 192 ticks, 5.3 s
+PAIR_DX = 32             # hu: a PAIR's second missile starts this far right
+EMP_DELAY = 255          # an EMP hit: the target's shield_delay counter (7 s)
+EMP_DRAIN = 100          # ...and the energy it takes (to 0)
 
 # ---------------------------------------------------------------------------
 # the presets: three ships (both sides) and three AI profiles
@@ -1117,6 +1147,11 @@ def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0, ammo=0, area=0, pie
 def wk(w):
     """A record's ENGINE kind (WK_*), whatever its fx and GUN bits."""
     return (w['kind'] if isinstance(w, dict) else w.kind) & WK_MASK
+
+
+def fxof(w):
+    """A record's FX (its kind's bits 2-4), 0 none."""
+    return ((w['kind'] if isinstance(w, dict) else w.kind) & WK_FXMASK) >> WK_FXSH
 
 
 def lock_t(w):
@@ -1895,6 +1930,9 @@ def spawn_special(st, flags, pos, vel, life, dmg):
     return n
 
 
+TRUE_RULE = True       # (a red arm's switch: t_regulus_sim)
+
+
 def decoy(st, dropper, fslot):
     """A flare dropped by `dropper` (0 the player, 1 the enemy) in slot
     fslot: every live missile chasing the dropper - owned by the other
@@ -1908,6 +1946,11 @@ def decoy(st, dropper, fslot):
         C(mem=1, alu=6)
         if (b.life and not b.flags & FK_DECOY
                 and (b.flags & FK_ENEMY) != dropper):
+            # (RR_SIMVER 30) a TRUE missile (LODESTONE) takes no draw: no
+            # flare decoys it. Its owner's alt is its record
+            C(mem=2, alu=3)
+            if TRUE_RULE and fxof((st.estat if dropper == 0 else st.pstat).w[1]) == WK_MFX_TRUE:
+                continue
             if draw(st) < DECOY_CH:                         # DRAW
                 b.flags |= FK_DECOY | (fslot << FK_FSHIFT)
                 ev2 = EV2_DECOY
@@ -2652,6 +2695,27 @@ def field_born(st):
     return EV2_FIELD
 
 
+DRAW_RULE = True       # (red arms' switches: t_regulus_sim, regulusflight)
+NOVA_MSL_RULE = True
+
+
+def nova(st, w, r):
+    """CORONA's NOVA (RR_SIMVER 30): every enemy missile with its position
+    inside range x 128 hu on every axis is spent. -> EV2_FIZZLE or 0."""
+    ev2 = 0
+    lim = w.range * 128
+    if not NOVA_MSL_RULE:
+        return 0
+    for b in st.bolt:
+        C(mem=2, alu=4)
+        if b.life and b.flags & (FK_MSL | FK_ENEMY) == FK_MSL | FK_ENEMY:
+            C(mem=3, alu=12)
+            if max(iabs(b.pos[0] >> 8), iabs(b.pos[1] >> 8), iabs(b.pos[2] >> 8)) < lim:
+                b.life = 0
+                ev2 = EV2_FIZZLE
+    return ev2
+
+
 def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
     """Step 10: the primary, the alt, a flare. A beam with no enemy fires
     at nothing (no hit test)."""
@@ -2659,6 +2723,31 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         C(alu=6, mem=4)
+        if wk(w) == WK_BEAM and fxof(w) == WK_FX_DRAW and DRAW_RULE:
+            # (RR_SIMVER 30) THE DRAW: held, cool 0 and the energy, it grows
+            # a tick at a time to `lead` (each growing tick spends `energy`;
+            # a full draw holds free); let go with a draw, it is LOOSED -
+            # the beam's hit test, dmg + draw / 3, pierce draw x 2 to its own
+            C(alu=4, mem=2)
+            d = st.pheat[n]
+            if inp & bit:
+                if not st.pcool[n] and d < w.lead and st.penergy >= w.energy:
+                    st.pheat[n] = d + 1
+                    st.penergy -= w.energy
+                continue
+            if not d:
+                continue
+            st.pheat[n] = 0
+            st.pcool[n] = w.cool
+            ev |= EV_P_BEAM
+            C(mem=4, alu=8)
+            if enemy and r < w.range * 128 and beam_hits(
+                    rlen(pxi, pyi, 0), pzi, r, es.hit_radius, w.area):
+                dm = min(255, w.dmg + d // 3)
+                C(alu=5, shi=1, shb=10)
+                ev |= EV_P_BEAM_HIT | damage(st, 1, max(dm >> 1, dm - (r >> 10)),
+                                             min(w.pierce, d * 2), w.split)
+            continue
         if (not inp & bit or wk(w) == WK_NONE or st.pcool[n]
                 or st.penergy < w.energy):
             continue
@@ -2667,17 +2756,33 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
             ev2 |= EV2_DRY
             continue
         if wk(w) == WK_BEAM:
-            fx = (w.kind & WK_FXMASK) >> WK_FXSH
+            fx = fxof(w)
             if fx == WK_FX_ARC:         # (RR_SIMVER 28) self-aimed: it
                 C(alu=4)                # fires only on a target it can hit
                 if not (enemy and r < w.range * 128 and in_arc(pxi, pyi, pzi, w.lead)):
                     continue
+            elif fx == WK_FX_HEAT and st.pheat[n] >= HEAT_MAX:
+                C(alu=2)                # (RR_SIMVER 30) LOCKED until cold
+                continue
             st.pcool[n] = w.cool
-            st.penergy -= w.energy
+            if fx == WK_FX_NOVA:        # (RR_SIMVER 30) all the energy
+                dmg = min(255, st.penergy >> 3)
+                st.penergy = 0
+            else:
+                st.penergy -= w.energy
             if w.ammo:
                 st.pammo[n] -= 1
+            if fx == WK_FX_HEAT:        # (RR_SIMVER 30) `lead` a shot
+                h = st.pheat[n] + w.lead
+                st.pheat[n] = 255 if h >= HEAT_MAX else h
+                C(alu=4, mem=2)
             ev |= EV_P_BEAM
             C(mem=4, alu=4)
+            if fx == WK_FX_NOVA:
+                ev2 |= nova(st, w, r)
+                if enemy and r < w.range * 128:
+                    ev |= EV_P_BEAM_HIT | damage(st, 1, dmg, w.pierce, w.split)
+                continue
             if fx == WK_FX_ARC:
                 hit = True
             elif fx == WK_FX_BURST:     # (RR_SIMVER 28) the cone at once
@@ -2709,6 +2814,13 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
                 st.pammo[n] -= 1
                 st.plock = 0
                 ev2 |= EV2_P_MSL
+                # (RR_SIMVER 30) a PAIR: a second, PAIR_DX to the right,
+                # while a round and a slot are left
+                C(alu=3)
+                if (fxof(w) == WK_MFX_PAIR and st.pammo[n]
+                        and spawn_special(st, FK_MSL | FK_MOUNT1, (PAIR_DX << 8, 0, 0),
+                                          vel, w.life, w.dmg) >= 0):
+                    st.pammo[n] -= 1
     C(alu=2, mem=1)
     if inp & IN_FLARE:
         C(mem=2, alu=3)
@@ -2721,6 +2833,26 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
                 st.pfcool = FLARE_COOL
                 ev2 |= EV2_P_FLARE | decoy(st, 0, n)
     return ev, ev2
+
+
+EMP_RULE = True        # (a red arm's switch: t_regulus_sim)
+
+
+def emp(st, who, owner):
+    """A missile HIT by `owner`'s alt (a missile sits on the alt only) on
+    `who` (0 the player, 1 the enemy): with the EMP fx (RR_SIMVER 30, PALL)
+    the target's shield recharge waits EMP_DELAY (its delay counter, after
+    damage() set it) and EMP_DRAIN of its energy goes."""
+    C(mem=1, alu=3)
+    if not EMP_RULE or fxof(owner.w[1]) != WK_MFX_EMP:
+        return
+    C(mem=4, alu=4)
+    if who:
+        st.edelay = EMP_DELAY
+        st.eenergy = max(0, st.eenergy - EMP_DRAIN)
+    else:
+        st.pdelay = EMP_DELAY
+        st.penergy = max(0, st.penergy - EMP_DRAIN)
 
 
 def slots(st, t, ph, ev, ev2, enemy):
@@ -2805,6 +2937,7 @@ def slots(st, t, ph, ev, ev2, enemy):
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_P
+                    emp(st, 0, es)
         else:
             if bolt_hit(st, b, st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8,
                         b.vel[0] - edisp[0], b.vel[1] - edisp[1],
@@ -2814,6 +2947,7 @@ def slots(st, t, ph, ev, ev2, enemy):
                 b.life = 0
                 if b.flags & FK_MSL:
                     ev2 |= EV2_MSL_E
+                    emp(st, 1, ps)
     return ev, ev2
 
 
@@ -2828,6 +2962,16 @@ def tick_end(st, t, ph, ev, ev2, enemy):
     for n in range(2):
         if st.pcool[n]:
             st.pcool[n] -= 1
+        # (RR_SIMVER 30) a HEAT mount cools: -1 a tick; LOCKED (HEAT_MAX
+        # and up) one a phase-2 tick, and cold (0) once under HEAT_MAX
+        h = st.pheat[n]
+        C(mem=1, alu=2)
+        if h and wk(ps.w[n]) == WK_BEAM and fxof(ps.w[n]) == WK_FX_HEAT:
+            C(mem=2, alu=6)
+            if h < HEAT_MAX:
+                st.pheat[n] = h - 1
+            elif ph == 2:
+                st.pheat[n] = h - 1 if h > HEAT_MAX else 0
     if st.pfcool:
         st.pfcool -= 1
     C(mem=6, alu=6)
@@ -2950,7 +3094,17 @@ def bot_input(st, skill=1):
     for n, bit in ((0, IN_FIRE1), (1, IN_FIRE2)):
         w = ps.w[n]
         fx = (w.kind & WK_FXMASK) >> WK_FXSH
-        if wk(w) == WK_BEAM and fx in (WK_FX_ARC, WK_FX_BURST):
+        if wk(w) == WK_BEAM and fx == WK_FX_DRAW:
+            # (RR_SIMVER 30) draw to the full, then loose on a target inside
+            # twice the lock zone: the key held until then
+            rapp = ((atab(r) * es.hit_radius) >> 5) + w.area
+            if not (st.pheat[n] >= w.lead and pz > 0 and r < w.range * 128
+                    and rlen(px, py, 0) * 1024 <= 2 * rapp * pz):
+                inp |= bit
+        elif wk(w) == WK_BEAM and fx == WK_FX_NOVA:
+            if r < w.range * 128:       # (RR_SIMVER 30: all round)
+                inp |= bit
+        elif wk(w) == WK_BEAM and fx in (WK_FX_ARC, WK_FX_BURST):
             if r < w.range * 128 and in_arc(px, py, pz, w.lead):
                 inp |= bit              # (RR_SIMVER 28: an arc or a burst's
         elif wk(w) == WK_BEAM and pz > 0 and r < w.range * 128:     # cone)
@@ -3049,12 +3203,15 @@ EVT_POD = 8             # 1 byte: a loot record's index - a cargo POD born
                         # behind the ship (pod_born, 19.10)
 EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
                         # the hold (thing_drop), 19.10
-EVT_REFIT = 10          # 10 bytes (RR_SIMVER 29, REGULUS-SPEC 19.18.6): the
+EVT_REFIT = 10          # 10 bytes (RR_SIMVER 31, REGULUS-SPEC 19.18.6): the
                         # SHIP RECORD's values at a LAUNCH after STN changed
                         # it (RRSL_REFIT) - dw hull, shield, energy, db the
                         # two racks, the flares, 0 - set as they are (STN's
                         # LEAVE clamps them: rrship.refit_data), after the
                         # EVT_PSTAT of the derived block
+EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
+                        # mounts' racks and the flares, as FLT's link left them
+                        # when a SYSTEM flight's encounter ended (reload())
 EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
@@ -3083,6 +3240,27 @@ def pod_born(st, loot):
     th.trange = rlen(0, 0, POD_BACK)
     st.thing[n] = th
     return n
+
+
+def reload(st, rsv):
+    """THE RACKS' REFILL (RR_SIMVER 30, REGULUS-SPEC 12.7.11; plan 10.3) -
+    the guest's rule, made OUTSIDE the tick by FLT's link at the end of a
+    tick (fl_link): in a SYSTEM flight with no enemy and no result, each
+    mount with a rack (its record's `ammo`) short of it takes rounds from
+    its RESERVE `rsv[n]` (the ship record's RRSH_RSV). -> (the EVT_RELOAD
+    bytes, the reserves left) or (None, rsv) when nothing moves."""
+    if not st.flags & SF_SYS or st.flags & SF_ENEMY or st.result:
+        return None, rsv
+    rsv, moved = list(rsv), False
+    am = list(st.pammo)
+    for n in range(2):
+        rack = st.pstat.w[n].ammo
+        take = min(max(0, rack - am[n]), rsv[n])
+        if take:
+            am[n] += take
+            rsv[n] -= take
+            moved = True
+    return (bytes([am[0], am[1], st.pflare]) if moved else None), rsv
 
 
 def apply_stat(st, data):
@@ -3114,6 +3292,9 @@ def apply_event(st, eid, data):
     elif eid == EVT_REFIT and len(data) == 10:
         st.phull, st.pshield, st.penergy, a0, a1, st.pflare, _z = struct.unpack('<HHHBBBB', bytes(data))
         st.pammo = [a0, a1]
+    elif eid == EVT_RELOAD and len(data) == 3:
+        st.pammo = [data[0], data[1]]
+        st.pflare = data[2]
     elif eid == EVT_POD and len(data) == 1:
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
@@ -4964,6 +5145,29 @@ def frame_dots(st, fev, fs, g, add):
             add([x + dx * b, y + dy * b, x + dx * b + 1, y + dy * b], INK_PB)
 
 
+RRGA_NONE, RRGA_JMP, RRGA_DRW, RRGA_HOT, RRGA_HOTL, RRGA_CHG = range(6)   # rrabi.inc
+
+
+def frame_gauge(st):
+    """THE SHARED GAUGE's weapon side (REGULUS-SPEC 13.3.1, 12.7.11; RR_SIMVER
+    30): the first player mount whose byte `pheat` is not 0 and is a DRAW
+    (RRGA_DRW, draw x 4 to 255) or a HEAT (RRGA_HOT, the heat; locked
+    RRGA_HOTL, (heat - HEAT_MAX) x 4 + 3: full at the lock, falling as it
+    cools) -> (source, value); (0, 0) none. FLT's FRAME writes it every
+    frame; NAV's FRAME puts the drive's over it in a SYSTEM's rows."""
+    for n in range(2):
+        h, w = st.pheat[n], st.pstat.w[n]
+        if not h or wk(w) != WK_BEAM:
+            continue
+        if fxof(w) == WK_FX_DRAW:
+            return RRGA_DRW, min(255, h * 4)
+        if fxof(w) == WK_FX_HEAT:
+            if h < HEAT_MAX:
+                return RRGA_HOT, h
+            return RRGA_HOTL, (((h - HEAT_MAX) * 4) + 3) & 0xFF
+    return RRGA_NONE, 0
+
+
 def frame_publish(st, fev, fev2, fs, g, mklines=False):
     """-> dict(lines, marks, flash, sx): what FRAME writes from the state
     after the ticks since the last packet, whose events ORed are fev and
@@ -5049,6 +5253,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               route=st.proute if LAYOUT == 22 else 0,   # RRSX_ROUTE (TS_ROUTE, 19.2)
               parm=stat_armour(st.pstat), earm=stat_armour(st.estat),  # RRSX_PARM, _EARM
               tpilot=st.epilot)         # RRSX_TPILOT (RR_ABI 43, 13.5.2): 0 nobody
+    sx['gauge'], sx['gval'] = frame_gauge(st)   # RRSX_GAUGE, _GVAL (RR_SIMVER 30)
     # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
     sa = dict(n=sum(1 for th in st.thing if th.tkind),
               things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,
@@ -5107,7 +5312,7 @@ def emit(outdir):
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
-              'FD_RMAX'):
+              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD'):
         L.append('F%s equ %d' % (k, globals()[k]))
     # RR_SIMVER 10: the field's tables (by the dead ship's model) and the
     # explosion's (FLT copies fx_dir and fd_shard into its scratch: FRAME
@@ -5261,6 +5466,11 @@ def ring_events(seg):
                 p += 3
                 k += 1
             out.setdefault(i, []).append((EVT_PSTAT, bytes(blk)))
+        elif eid == EVT_RELOAD:         # (RR_SIMVER 30) two records
+            w2 = struct.unpack_from('<H', seg, p + 1)[0]
+            p += 3
+            k += 1
+            out.setdefault(i, []).append((EVT_RELOAD, bytes([w >> 8, w2 & 0xFF, w2 >> 8])))
         elif eid & 0x80:
             out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
         elif eid in (EVT_SELECT, EVT_ROUTE):

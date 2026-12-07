@@ -1120,7 +1120,7 @@ RUN_LAYOUT = [
     ('run_gseed', 2, 'the galaxy seed'),
     ('run_node', 1, 'the node the player is in'),
     ('run_from', 1, 'the node the player came from (0xFF: home start)'),
-    ('run_flags', 2, 'RUNF_*: alive, at Regulus, autosave owed; the HIGH BYTE the station POI + 1 the run is DOCKED at (RR_ABI 66)'),
+    ('run_flags', 2, 'RUNF_*: alive, at Regulus, autosave owed; the HIGH BYTE the station POI + 1 the run is DOCKED at (RR_ABI 68)'),
     ('run_clock', 4, 'ticks flown this run, 32 bits'),
     ('run_kills', 2, 'kills this run'),
     ('run_jumps', 2, 'lanes crossed'),
@@ -1319,7 +1319,7 @@ def ship_class(blk, setup_cls):
 
 
 def ship_derive(sim, blk, cls):
-    """FLT's fl_shipin's first half (RR_ABI 66, REGULUS-SPEC 12.7.11): on a
+    """FLT's fl_shipin's first half (RR_ABI 68, REGULUS-SPEC 12.7.12): on a
     CONTINUE's flight whose record is SET and of this class, the FRESH
     block's stat becomes the DERIVED SHIP (rrship.derive_ship: the record's
     weapons, upgrades, parts and the hold's cargo) and the fresh values are

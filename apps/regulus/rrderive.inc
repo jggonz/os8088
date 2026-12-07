@@ -1,6 +1,6 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrderive.inc - THE DERIVED SHIP (REGULUS-SPEC 12.7.11;
-; RR_ABI 66): the stat block FLT flies, made from the RUN block's SHIP RECORD
+; os8088 - apps/regulus/rrderive.inc - THE DERIVED SHIP (REGULUS-SPEC 12.7.12;
+; RR_ABI 68): the stat block FLT flies, made from the RUN block's SHIP RECORD
 ; and its hold - rrship.derive_ship, NORMATIVE (t_regulus_save holds FLT's
 ; copy to it, t_regulus_stn STN's). One source, assembled into both modules
 ; that need it: FLT at a CONTINUE's setup (fl_shipin), STN at the dock's

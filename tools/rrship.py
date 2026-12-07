@@ -369,7 +369,7 @@ CLASSES = [
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=1, util=[0, 0],
-         dmg_bonus=0, flares=2, drive=130, mass=40, mask=0x00000707, unlock=0),
+         dmg_bonus=0, flares=4, drive=130, mass=40, mask=0x00000707, unlock=0),
     dict(name='KITE', role='LIGHT', model=S.SHIPS['raider']['model'],
          speed_max=4200, rev_max=1000, accel=72, turn_k=3, turn_rate=160,
          shield_max=80, shield_delay=80, hull_max=80, armour=13, plant=6,
@@ -381,26 +381,26 @@ CLASSES = [
          shield_max=150, shield_delay=110, hull_max=120, armour=26, plant=5,
          energy_max=400, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
-         mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=3,
+         mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=4,
          drive=109, mass=45, mask=0x00000303, unlock=400),
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
          speed_max=2000, rev_max=600, accel=24, turn_k=5, turn_rate=171,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
-         dmg_bonus=64, flares=4, drive=145, mass=90, mask=0x00000707, unlock=600),
+         dmg_bonus=64, flares=5, drive=145, mass=90, mask=0x00000707, unlock=600),
     dict(name='PILGRIM', role='RUNNER', model=MDL_HULL['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
     dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
          fit=[_fit(W_WARDEN), None], mounts=(SZ_M, SZ_H), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=8, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=12, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
     # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
@@ -418,7 +418,7 @@ CLASSES = [
          shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
          energy_max=420, hit_radius=24, bump=80,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_M), uslots=2,
-         util=[U_GLEANER, 0], dmg_bonus=0, flares=3, drive=120, mass=60, mask=0x000F0F0F,
+         util=[U_GLEANER, 0], dmg_bonus=0, flares=4, drive=120, mass=60, mask=0x000F0F0F,
          unlock=400, salvage=128),
 ]
 for _c in CLASSES:
@@ -702,7 +702,7 @@ def fitted(cls, parts, upg=(0,) * 8):
     """The class with its fitted parts applied, before cargo and the bonus:
     -> (dict of STAT22 fields and 'w', the total mass). `parts` is the
     ship record's six (mounts: weapon ids, mount_fit); `upg` its eight
-    upgrade bytes. ONLY CARGO WEIGHS (plan 12.7, RR_ABI 66): the mass is
+    upgrade bytes. ONLY CARGO WEIGHS (plan 12.7, RR_ABI 68): the mass is
     the class's own - a fitted part's or weapon's mass is not the hull's
     (STN's st_fit and the guest's rd_derive alike)."""
     c = CLASSES[cls]
@@ -836,7 +836,7 @@ def run_ship(run):
 
 
 def refit_data(st, sh):
-    """EVT_REFIT's ten bytes (RR_SIMVER 29, REGULUS-SPEC 19.18.6): the ship
+    """EVT_REFIT's ten bytes (RR_SIMVER 31, REGULUS-SPEC 19.18.6): the ship
     record's values applied to a block whose stat is already the derived
     one - each the least of the record's and the block's maximum (fl_shipin's
     rule), the hull at least 1: dw hull, shield, energy; db the two racks
@@ -1057,7 +1057,7 @@ def stock_reserves(cls):
 
 def ship_fresh(cls, parts=(0,) * PART_SLOTS):
     """A new run's ship: the class's stock fit (mounts and utilities 0),
-    full, its reserves the stock fit's and its two TANKS full (RR_ABI 66;
+    full, its reserves the stock fit's and its two TANKS full (RR_ABI 68;
     SHL writes both at the first save, sh_ship: the guest's fresh record is
     the zeros of a NEW RUN)."""
     s = stat_of(derive(cls, parts))
@@ -1301,11 +1301,11 @@ def new_run(cls, bg, gseed, meta=None, debug=False):
     for item, n in bgd['cargo']:
         h, left = hold_put(h, CLASSES[cls]['mask'], 0, item, n)
     b[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS] = hold_bytes(h)
-    b[run3_at('run_flags') + 1] = first_station(rec) + 1    # DOCKED (RR_ABI 66)
+    b[run3_at('run_flags') + 1] = first_station(rec) + 1    # DOCKED (RR_ABI 68)
     return g, bytes(b), rec
 
 
-RUN_DOCK = 1            # run_flags' HIGH BYTE (RR_ABI 66, REGULUS-SPEC 18.22):
+RUN_DOCK = 1            # run_flags' HIGH BYTE (RR_ABI 68, REGULUS-SPEC 18.22):
                         # the station's POI + 1 the run is docked at, 0 in flight
 
 
@@ -2851,7 +2851,7 @@ def arms_bytes():
 
 
 def dtab_bytes():
-    """THE DERIVATION's tables (rrdtab.inc, RR_ABI 66; rrderive.inc reads
+    """THE DERIVATION's tables (rrdtab.inc, RR_ABI 68; rrderive.inc reads
     them): -> (classes: db mass, dmg_bonus; parts: db slot, plant, armour,
     shield, drive; an item's mass by id; a weapon's mass by id - an ARMOURY
     instance's, 0 an AUTO's; a part's mass by id; a weapon's upgrade stats,
@@ -2871,11 +2871,11 @@ def dtab_bytes():
 
 
 def emit_dtab(outdir):
-    """rrdtab.inc (RR_ABI 66, never committed): what rrderive.inc's
+    """rrdtab.inc (RR_ABI 68, never committed): what rrderive.inc's
     rd_derive needs beside a stock stat block and the engine records - FLT
     and STN include it; t_regulus_ship holds its bytes to dtab_bytes."""
     cl, pt, im, wm, pm, uf = dtab_bytes()
-    L = ['; rrdtab.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.11). DO NOT EDIT.',
+    L = ['; rrdtab.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.12). DO NOT EDIT.',
          'RD_NCLASS equ %d' % CLASS_N, 'RD_NPART equ %d' % PART_N, 'RD_NITEM equ %d' % ITEM_N,
          'RD_NW equ %d' % W_N, 'RD_WAUTO equ %d' % W_THISTLE, 'RD_ARMMAX equ %d' % S.ARMOUR_MAX,
          'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN,
@@ -3008,8 +3008,11 @@ def selfcheck():
     # 2. CORSAIR is today's player fighter but its armour (REGULUS-SHIPS-PLAN 3.2)
     s, f = stat_of(derive(CORSAIR)), S.SHIPS['fighter']
     for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max', 'shield_delay',
-              'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'flares', 'drive'):
+              'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'drive'):
         check(getattr(s, k) == f[k], 'CORSAIR %s %d, today\'s fighter %d' % (k, getattr(s, k), f[k]))
+    # ...but its flares, which plan 10.3 sized for four fights (RR_ABI 67, A3)
+    check([c['flares'] for c in CLASSES] == [4, 6, 4, 5, 5, 12, 8, 4],
+          'the classes\' flares are not plan 10.3\'s')
     # ...and its mounts are FLINT + RATE 1 + RANGE 1 and LURCHER x3 (plan
     # 9.3, RR_ABI 53): today's fighter's numbers but FLINT's energy (9, was
     # 8) and area (14, was 16) - the re-fit, on purpose
@@ -3097,7 +3100,7 @@ def selfcheck():
     check(a.speed_max == 1800 * 157 >> 8 and a.turn_rate == max(TURN_MIN, 128 * 157 >> 8)
           and a.accel == 18, 'a loaded ATLAS: speed, turn, accel')
     # 4. parts: each part changes what it says and only that
-    # THE DERIVED SHIP (RR_ABI 66): a stock record is derive(class); a fit
+    # THE DERIVED SHIP (RR_ABI 68): a stock record is derive(class); a fit
     # is weapon_rec's with the bonus; a hostile byte is EMPTY / none; the
     # refit sets the record's values clamped, the hull at least 1
     for k in range(CLASS_N):
@@ -3125,7 +3128,7 @@ def selfcheck():
         parts[p['slot']] = pid
         d0, m0 = fitted(WREN, [0] * PART_SLOTS)
         d1, m1 = fitted(WREN, parts)
-        check(m1 == m0, 'part %s: no mass on the hull (only cargo weighs, RR_ABI 66)' % p['name'])
+        check(m1 == m0, 'part %s: no mass on the hull (only cargo weighs, RR_ABI 68)' % p['name'])
         diff = {k for k in d0 if d0[k] != d1[k]}
         want = {k for k in ('plant', 'armour', 'shield_max', 'drive') if k in p}
         check(diff == want, 'part %s changes %r' % (p['name'], diff))

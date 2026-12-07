@@ -712,7 +712,7 @@ def flt_ship(img, S):
             rec[11] = r.randrange(4)             # the routing (H1), 3 not one
             rec += bytes(R.SHIP_SIZE - 16)
             hold, arm = bytes(2 * R.CELLS), bytes(3 * R.ARMOURY_N)
-            if k % 3:                            # THE DERIVED SHIP (RR_ABI 66): a
+            if k % 3:                            # THE DERIVED SHIP (RR_ABI 68): a
                 for n in (0, 1):                 # fit, upgrades good and hostile,
                     ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, n, w)]
                     rec[12 + n] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
@@ -912,7 +912,7 @@ def main():
           "CONTINUE's ship did not notice - the row cannot fail")
     for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load")):
         red = bytearray(flimg)                              # THE DERIVED SHIP's
-        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 66)
+        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 68)
         rb, _ = flt_ship(bytes(red), SF)
         check(bool(rb), "RED ARM: %s made a `ret` (%s ignored) differs from ship_derive" % (lab, why),
               "the derivation did not notice - the row cannot fail")

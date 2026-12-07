@@ -63,7 +63,7 @@ ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
 SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
-CK_BSS = 1024          # rrckp.asm's bss past its image (the row table)
+CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
                                 # shared segment, a cache row, the spine

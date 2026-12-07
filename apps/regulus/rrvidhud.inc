@@ -1202,8 +1202,14 @@ vid_ktext:
     jmp .key                        ; the high byte)
 .n4g:
     cmp al, TS_GAUGE                ; THE SHARED GAUGE's label (13.3.1): its
-    jne .n4s                        ; source, the key
-    mov al, [vid_iv + VIV_X + RRSX_GAUGE]
+    jne .n4s                        ; source, the key - HOT LOCKED blinks
+    mov ax, [vid_iv + VIV_X + RRSX_GAUGE]   ; with its cooling value's bit 3
+    cmp al, RRGA_HOTL               ; (blank while it is set: a toggle every
+    jne .n4k                        ; 6 ticks, RR_ABI 67)
+    test ah, 8
+    jz .n4k
+    xor al, al
+.n4k:
     xor ah, ah
     jmp .key
 .n4s:

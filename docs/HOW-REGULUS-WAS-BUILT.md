@@ -4138,7 +4138,91 @@ and `regulusexact`, once each at the end. Looked at on CGA, VGA and
 Hercules. **Not tested**: an enemy with a gun (none has one before A5);
 STARLING's pair (A3).
 
-## The dock, the launch and the derived ship (`RR_ABI` 66, 2026-12-07)
+## Run entry, faster: the composer profiled (2026-12-07)
+
+**The ask.** The cockpit composer at run entry took 2.1 s on the CGA,
+5.3 s on the VGA and 4.4 s on Hercules (PILGRIM, MartyPC) against a target
+of under 1 s and 1.5 s - without shipping the 24 encoded streams (39-55KB)
+and without more resident RAM.
+
+**Measured first.** One profile a composition under Unicorn
+(`tools/rrckemu.py`'s harness, each instruction priced as an 8088's bytes x
+4 or its clocks; the estimate read 0.74-0.81 of MartyPC's time). The
+encoder was half the time and more (56 / 43 / 51%): every literal position
+checked twelve candidate rows, and every row twelve whole-row compares. The
+raster's rectangle rows were the next (17 / 26 / 14%) - and on the VGA the
+whole op list was walked four times, once a plane. Overdraw was measured
+too (2.3-2.8x the pixels), but only 23% of the CGA's rectangle rows are
+hidden whole, so culling it on the host was left alone.
+
+**What was built** (REGULUS-SPEC 13.2.1, *THE FAST COMPOSER*): the host
+ships a 12-bit mask a band of eight rows - the rows any ship's ROW or UP
+chose there - so the guest looks at 3-6 candidates instead of twelve and
+the streams cannot move (asserted at every build); rows are hashed once;
+FILL is counted first so a candidate must beat it; the VGA draws two
+planes a pass; one-byte-wide rectangle rows have their own loop; paths
+step out of a table. Every stream is byte for byte what it was.
+
+**Rejected on measurement.** Keeping only the one to four most-used rows a
+band: +4 to +21% resident bytes, the Hercules' worst ship to 5.2KB - over
+its buffer. A host-computed "plan" of decisions: it is the stream less its
+literal bytes, hundreds of bytes a ship, 24 of them - the disk the owner
+had asked not to spend. Replaying the ops at every redraw: a redraw would
+cost what the raster costs, a second or more, at every mode set.
+
+**Measured after** (MartyPC, the composer's far call, WREN / PILGRIM): CGA
+1.28 / 1.46 s (was 1.76 / 2.10), VGA 2.76 / 3.25 s (4.28 / 5.34), Hercules
+2.91 / 3.27 s (4.13 / 4.45). A third to two fifths off - and NOT the
+target: the rest is spread thin (the encoder's ~30 instructions a position
+before any candidate, the span store's memory operands, the Hercules card's
+wait states). The two parts cost 1,150 bytes more packed (the masks 338
+bytes raw, the code 510), one more cluster on the 360KB disk.
+
+## Arms, wave A3: heat, the draw, and six behaviours in two bytes (2026-12-07)
+
+**What the owner asked for**: VIGIL's held beam that has to rest, the
+brawler's CRESSET, ARBALEST - "draw, aim, loose" with its pierce growing to
+a cap - STARLING's pair, PALL's EMP, LODESTONE that no flare fools, CORONA's
+all-round discharge, the four-fight racks and the flares to match, and the
+shared gauge showing the draw and the heat.
+
+**Decisions.** One byte a player mount does both HEAT and DRAW (a ship fits
+one gauge weapon). The LOCK needed a state the heat value alone could not
+give - cooling from the lock passes through the same numbers as heating to
+it - so the lock is the byte's top quarter: 192 or more is locked, the byte
+jumps to 255 and falls ONE a phase-2 tick, and the moment it would pass
+under 192 it is cold. That is exactly the plan's 5.3 s of rest, needs no
+flag, and gives the gauge a value that falls as it cools - and VID blinks
+the `HOT` label off that value's bit 3, so the blink needs no clock either.
+The DRAW's release is just "the key is up and the byte is not 0", which put
+one new rule in FLT's gate: the fire path runs while a heat byte is set even
+with no key down. The racks' refill is the guest's choice made at the end
+of a tick, outside the simulation, and recorded as `EVT_RELOAD` like a
+routing press - so a recording never depends on the ship record it came
+from.
+
+**Discovered.** CRESSET's split (+2 vs shields) does nothing at its three
+damage: `3 x 10 >> 3` is still 3. It is a balance item for the owner. And
+the bot's VIGIL found the lock in 192 ticks and rested exactly 192, as the
+arithmetic said.
+
+**Measured** (MartyPC, CGA, a CORSAIR with VIGIL on the planet scene): the
+ticks +1.4k cycles a frame (the plan priced only the cooling: ~25 a tick),
+the frame 11.8k LOWER on the mean because a locked VIGIL draws no lines
+for 5.3 s in ten. FLT +751 bytes.
+
+**Tested**: the references' selfchecks; the regulus unit rows with six new
+fitted recordings and a red arm per behaviour (each rule taken out of the
+reference, the recording must part); `regulusflight` 3d with six more legs
+(two against a LIVE enemy for CORONA's missile kill and LODESTONE's flares)
+and `regulusframe` with VIGIL's and ARBALEST's fights (the gauge compared
+every frame; it fails unless DRW, HOT and HOT locked are all seen) - once
+each. Looked at on CGA, VGA and Hercules. **Seen and not mine**: on
+Hercules the gauge's label and bar did not follow ARBALEST's draw in a
+host-stepped fight (RRSX held the right value; CGA and VGA drew it) - VID's
+round robin on that adapter, for the cockpit lane.
+
+## The dock, the launch and the derived ship (`RR_ABI` 68 (built as 66), 2026-12-07)
 
 **The story.** "The station is a place you actually reach." Until this
 round a station was a screen the debug mailbox opened: flying into a dock
@@ -4165,7 +4249,7 @@ same row is green on CGA, Hercules and VGA with the fix.
 - *Where the refit happens.* The record is ahead of the flight only while
   docked, and nothing ticks while docked - so STN applies it at LEAVE, in the
   frame, onto FLT's block, and records it in FLT's ring before the next tick
-  (`EVT_PSTAT` and a new `EVT_REFIT`, `RR_SIMVER` 29). Doing it in FLT's
+  (`EVT_PSTAT` and a new `EVT_REFIT`, `RR_SIMVER` 31). Doing it in FLT's
   tick would have put one tick between NAV's launch (which sets the speed
   from the new top speed) and the refit, and the replay would have had to
   know which came first.

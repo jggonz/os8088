@@ -250,7 +250,32 @@ def main():
                 setattr(rrsim, nm, kv)
             check(not okr, "%s: red arm: without the %s rule the reference parts "
                   "from it (%s)" % (name, nm[6:], msgr), "the recording never fires it")
-        if any(w["split"] for w in want):
+        # (RR_SIMVER 30, A3) each fx the fit flies, its rule taken out
+        arms = []
+        for w in want:
+            fx = (w["kind"] & rrsim.WK_FXMASK) >> rrsim.WK_FXSH
+            k = w["kind"] & rrsim.WK_MASK
+            if k == rrsim.WK_BEAM:
+                arms += {rrsim.WK_FX_HEAT: [("WK_FX_HEAT", 99)],
+                         rrsim.WK_FX_DRAW: [("DRAW_RULE", False)],
+                         rrsim.WK_FX_NOVA: [("WK_FX_NOVA", 99)]}.get(fx, [])
+            elif k == rrsim.WK_MSL:
+                arms += {rrsim.WK_MFX_PAIR: [("WK_MFX_PAIR", 99)],
+                         rrsim.WK_MFX_EMP: [("EMP_RULE", False)],
+                         rrsim.WK_MFX_TRUE: [("TRUE_RULE", False)]}.get(fx, [])
+        for nm, v in arms:
+            kv = getattr(rrsim, nm)
+            setattr(rrsim, nm, v)
+            try:
+                okr, msgr, _ = play_any(data)
+            finally:
+                setattr(rrsim, nm, kv)
+            check(not okr, "%s: red arm: without %s the reference parts from it (%s)"
+                  % (name, nm, msgr), "the recording never exercises it")
+        def _live(w):                   # a split that can move a hit: CRESSET's
+            s = 8 + rrsim._snib(w["split"] >> 4)    # +2/0 on 3 damage cannot
+            return w["split"] and ((w["dmg"] * s) >> 3 != w["dmg"] or w["split"] & 15)
+        if any(_live(w) for w in want):
             rrsim.damage = lambda st, who, dmg, pierce=0, split=0: keep(st, who, dmg, pierce)
             try:
                 okr, msgr, _ = play_any(data)
@@ -258,6 +283,22 @@ def main():
                 rrsim.damage = keep
             check(not okr, "%s: red arm: without the SPLIT the reference parts "
                   "from it (%s)" % (name, msgr), "the recording never lands a split hit")
+
+    # --- THE RACKS' REFILL (RR_SIMVER 30, A3): rrsim.reload and EVT_RELOAD --
+    st = rrsim.new_system("corsair", 3)
+    st.pammo = [0, 1]
+    ev, rsv = rrsim.reload(st, [0, 9])
+    eq((ev, rsv), (bytes([0, 3, st.pflare]), [0, 7]),
+       "reload: the LURCHER's rack 1 -> 3 out of a reserve of 9")
+    st.flags |= rrsim.SF_ENEMY
+    eq(rrsim.reload(st, [0, 9])[0], None, "reload: none while an enemy is present")
+    st.flags &= ~rrsim.SF_ENEMY & 0xFF
+    st0 = st.copy()
+    data, fin = rrsim.record(st0, [0] * 20, rrsim.player_index("corsair") << 8 | 0xFF,
+                             events={5: [(rrsim.EVT_RELOAD, ev)]})
+    okr, msgr, pst = rrsim.play(data)
+    check(okr and list(pst.pammo) == [0, 3], "a recording with EVT_RELOAD replays to "
+          "the refilled racks (%s)" % msgr)
 
     # --- SHL's attract demo is the shipped recording ------------------------
     import os88build

@@ -4246,7 +4246,7 @@ SOAK = [
         "MAP (RR_ABI 31) goes to SYSTEM and saves there, the note HOLDING the "
         "line (RRSL_NHOLD) under a hail raised beneath it and the hail's line "
         "back after; the hail answered, DOCK opens the STATION screen and its "
-        "LEAVE saves again (RR_ABI 66: NEW RUN starts docked and is left first); "
+        "LEAVE saves again (RR_ABI 68: NEW RUN starts docked and is left first); "
         "then REGULUS by REAL lanes (eight, home 3 to node 28 by a gate's "
         "choice in the link, as regulus-lane gives it; the hull kept up "
         "between them): the block's node REGULUS, from the last lane's start, "
@@ -4487,7 +4487,7 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dock", "soak", py("tests/regulusdock.py"), 80.0,
-        "REGULUS-SPEC 17.10, 18.22, 19.18.6, 12.7.11 (RR_ABI 66): the DOCK and "
+        "REGULUS-SPEC 17.10, 18.22, 19.18.6, 12.7.12 (RR_ABI 68): the DOCK and "
         "the LAUNCH on the 5150's CGA, its lone Hercules and the XT's VGA - NEW "
         "RUN starts docked (the run's DOCK byte, mode STATION), LEAVE launches "
         "(the station dead behind, NM_AREA) and saves; THE REFIT LOSS: the hull "

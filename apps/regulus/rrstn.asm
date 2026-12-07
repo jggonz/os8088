@@ -296,7 +296,7 @@ st_dock:
 .x:
     ret
 
-; st_leave - LEAVE the station (REGULUS-SPEC 17.10, 19.18.6; RR_ABI 66). The
+; st_leave - LEAVE the station (REGULUS-SPEC 17.10, 19.18.6; RR_ABI 68). The
 ; ship record is ahead of the flight (RRSL_REFIT 1): THE DERIVED SHIP and the
 ; record's values go onto FLT's block NOW, each value the least of the
 ; record's and the new maximum, the hull at least 1 (rrship.launch_refit),
@@ -1208,7 +1208,7 @@ st_fit:
     mul ah
     mov si, ax
     add si, stn_parts
-    mov al, [si + STNP_PLANT]       ; (ONLY CARGO WEIGHS, RR_ABI 66: a
+    mov al, [si + STNP_PLANT]       ; (ONLY CARGO WEIGHS, RR_ABI 68: a
                                     ; part's mass is not the hull's)
     add [st_fplant], ax
     mov al, [si + STNP_ARMOUR]
@@ -5126,7 +5126,7 @@ st_sval:
     stc
     ret
 
-; st_pstat - THE DERIVED SHIP for the simulation (REGULUS-SPEC 12.7.11,
+; st_pstat - THE DERIVED SHIP for the simulation (REGULUS-SPEC 12.7.12,
 ; 19.3; the link's RRSL_PSTAT, Wave H2's door): rrship.derive_ship - the
 ; record's weapons, upgrades and parts and the hold's load (rrderive.inc) -
 ; at STATE's RRST_DSTAT, and RRSL_PSTAT 1: FLT's next tick takes it
@@ -8578,7 +8578,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
 %include "rrarms.inc"
-; THE DERIVED SHIP (rrderive.inc, RR_ABI 66): the stock blocks are stn_stats,
+; THE DERIVED SHIP (rrderive.inc, RR_ABI 68): the stock blocks are stn_stats,
 ; the upgrade stats stn_upfit
 %define RD_STOCK stn_stats
 %define RD_WREC rrw_rec

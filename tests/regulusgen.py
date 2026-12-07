@@ -645,7 +645,7 @@ def nr_pages(m, p, what):
 
 
 def undock(m, p, tag):
-    """NEW RUN starts DOCKED (RR_ABI 66): once its save is written, the
+    """NEW RUN starts DOCKED (RR_ABI 68): once its save is written, the
     STATION screen - Esc LEAVEs (the launch, the save on the way out); back
     in SYSTEM with that save's note gone"""
     try:
@@ -668,12 +668,12 @@ def undock(m, p, tag):
 def fly_run(m, p, tag, gseed, cyc, docked=False):
     """After NEW RUN's Enter on `gseed`: the run's start against
     rrgal.new_run -> NAV's slot segment, or None when there is no flight.
-    The run starts DOCKED (RR_ABI 66): unless `docked`, its STATION is left
+    The run starts DOCKED (RR_ABI 68): unless `docked`, its STATION is left
     (undock) before the answer."""
     d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"], K["RRMO_STATION"])
                and d["bracket"], "the run to start", 40.0)
     if not check(d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_STATION"]), "%s: NEW RUN's Enter "
-                 "on %04X gave mode %d, not SYSTEM (or, its save made, STATION: RR_ABI 66)"
+                 "on %04X gave mode %d, not SYSTEM (or, its save made, STATION: RR_ABI 68)"
                  % (tag, gseed, d["mode"])):
         return None
     p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
@@ -1985,7 +1985,7 @@ def map_f10(m, p, tag, meta):
     L = "build/rrscr.lst"
     hk, hsaid = bss_off(L, r"mov \[nv_hk\], bx"), bss_off(L, r"mov byte \[nv_hsaid\], 1")
     hdue, now = bss_off(L, r"mov \[nv_hdue\], ax"), bss_off(L, r"mov \[nv_now\], dx")
-    # (RR_ABI 66: the run starts DOCKED and its LEAVE launches from the station
+    # (RR_ABI 68: the run starts DOCKED and its LEAVE launches from the station
     # it arrived at - HERE does not change, so SCR holds no arrival's hail.
     # The hold is about a save note over A hail: SCR's last HERE forgotten,
     # its next frame takes the station's hail as an arrival's)
@@ -2057,7 +2057,7 @@ def map_f10(m, p, tag, meta):
 
 
 def dock_f10(m, p, tag, meta):
-    """The DOCK in a run (RR_ABI 66, 17.10; was 18.22's F10 in the placeholder
+    """The DOCK in a run (RR_ABI 68, 17.10; was 18.22's F10 in the placeholder
     dock): the hail answered (C), REQUEST DOCKING (Enter) - the STATION
     screen; Esc LEAVEs - SYSTEM, RUN SAVED (the save on the way out), the
     record save_bytes"""
@@ -2262,7 +2262,7 @@ def save_one(tag, machine, fence=False):
                   "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
             cls = G.ship_class(wb, S.player_class("CORSAIR"))   # (a CLASS: 23)
             fresh = S.pack(S.new_system(cls))
-            app = G.ship_apply(G.ship_derive(fresh, wb, cls), wb, cls)  # (RR_ABI 66:
+            app = G.ship_apply(G.ship_derive(fresh, wb, cls), wb, cls)  # (RR_ABI 68:
             got = raw[:S.STATE_SIZE]                    # the derived ship, its load)
             pst = S.offs_of("pstat")
             ok = all(got[S.offs_of(f):S.offs_of(f) + n] == app[S.offs_of(f):S.offs_of(f) + n]
