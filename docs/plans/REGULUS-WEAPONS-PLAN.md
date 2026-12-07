@@ -1,7 +1,10 @@
-# REGULUS RUN - weapons: a menu, mounts, upgrades and the balance frame
+# REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
 **Status (2026-12-07): PROPOSED, for the owner to pick from. Nothing here is
-built and no contract is written.** Written against `RR_SIMVER` 23 and
+built and no contract is written.** Sections 1-7 are the WEAPONS (a menu of
+28, unpicked); **section 8 is the UTILITY SLOT and its menu of 24**, added
+at the owner's request the same day. The file keeps its name so links to it
+hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
 amend is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`: 12.7 (the
@@ -91,6 +94,12 @@ the start (which), **buy** = stations, **loot** = only from wrecks,
 | [x] | 26 | **CORONA** | the crown discharge | BEAM | rare, all round | mech: nova | RARE (chain 2) |
 | [ ] | 27 | **SCEPTRE** | the all-round turret beam | BEAM | rare, ATLAS's best | mech: arc | RARE (alternative) |
 | [ ] | 28 | **LODESTONE** | the true-seeking missile | MISSILE | rare | mech: true | RARE (alternative) |
+
+**Utilities (section 8).** If the owner accepts the utility slot, THISTLE,
+TALON and TUSK move to the UTILITY menu (8.4: they deal little or no
+damage), CALTROP stays a weapon, and the recommended dozen takes BOMBARD
+in THISTLE's place (the ATLAS's heavy alt). This table is left as it was
+offered until the owner picks.
 
 **Picking a set that stays balanced, whichever dozen.** Each candidate has a
 ROLE. A set is balanced when it has at least one of each of these rows,
@@ -907,3 +916,449 @@ recordings keep flying every weapon.
   and the name for the dozen (resident TEXT has room for those only).
 - **Q8 The rest of the cut-off list.** The message stopped after "a
   gatling": tell us what else was on it, and it joins the menu.
+
+---
+
+## 8. Utilities: a slot for what is not a weapon
+
+**The owner's request (2026-12-07), verbatim:**
+
+> Let's add a 'utility' slot to ships (or two, depending on the hull).
+> Something to hold something not a weapon, but that could have a combat
+> (or out of combat) effect. A shield booster, a jump jammer (holds raiders
+> and ships that run), a salvage arm (boosts salvage), and maybe even a
+> cargo bay extender (for ships not completely full in the inv view
+> already). Then have the agent design some more useful items.
+
+As with the weapons this is a MENU: 24 candidates, the recommended eight
+marked `[x]`, and a role table so that any pick of about eight stays
+balanced. Every number is **proposed**; the **host** figures in 8.6 were run
+for this section with `rrsim`/`rrship` from a scratch script (the host bot,
+or a passive player where survival is the question), changing no file.
+
+### 8.0 The utility menu (tick what you want)
+
+PASSIVE = always on; AUTO = acts by itself in the tick; ACTIVE = a key
+(typed, recorded as an event); HELD = a key held (an input bit). Engine
+cost: **derive** = a term in the derivation only, no tick time; **out** =
+read by NAV, SCR or STN outside FLT's tick; **tick** = a small rule in the
+tick; **key** = a key, a link field, an event, a HUD lamp and a timer
+(8.2). Source as the weapons'.
+
+| take | # | name | type line | mode | one line | engine | source |
+|---|---|---|---|---|---|---|---|
+| [x] | U1 | **MANTLE** | shield booster (owner) | ACTIVE | +40 shield at once for 160 energy, 15 s cooldown | key | buy |
+| [ ] | U2 | **BUCKLER** | shield regulator | PASSIVE | shields start recharging sooner (delay x5/8) | derive | buy |
+| [ ] | U3 | **CISTERN** | capacitor | PASSIVE | energy store +50% | derive | buy |
+| [x] | U4 | **PORTCULLIS** | jump jammer (owner) | ACTIVE toggle | while on, no ship near you can jump - nor can you; a runner turns and fights | key + tick | buy, tier 2+ |
+| [ ] | U5 | **SNARE** | drive fouler | AUTO | an enemy's escape takes twice as long to spool | tick | loot |
+| [x] | U6 | **GLEANER** | salvage arm (owner) | PASSIVE | salvage +25% (stacks with MAGPIE's +50%), pods taken in from twice as far | out | fit: MAGPIE; buy |
+| [x] | U7 | **PANNIER** | cargo bay extender (owner) | PASSIVE | +2 hold cells (+4 MAGPIE) where the hull has room | derive | buy |
+| [ ] | U8 | **PRIESTHOLE** | hidden hold cell | PASSIVE | one cell a breach cannot lose and a scan cannot see | out | loot |
+| [ ] | U9 | **WARHORN** | lure beacon | PASSIVE | more interceptions, one more loot draw a kill | out | buy |
+| [ ] | U10 | **HUSH** | signature damper | PASSIVE | fewer interceptions (x3/4) | out | buy |
+| [x] | U11 | **TINKER** | repair drone | AUTO | out of combat, mends 1 hull every 2 s, up to 75% | tick | buy |
+| [ ] | U12 | **HAUBERK** | ablative plating | PASSIVE | +40 hull that a station mends free | derive + out | buy |
+| [ ] | U13 | **GOVERNOR** | plant tuner | PASSIVE | routing goes all the way: SHD all to shields, WPN all to guns | tick | loot |
+| [x] | U14 | **COURSER** | afterburner | HELD | x1.5 top speed while held, 3 energy a tick, no firing | key (input bit) + tick | fit: KITE; buy |
+| [ ] | U15 | **SPUR** | drive kicker | ACTIVE | the next escape spool in half the time, for 10% of the hull | key, NAV | buy |
+| [x] | U16 | **FETCH** | decoy projector | AUTO | your flares take every missile chasing you and last twice as long | tick | fit: LANTERN; buy |
+| [ ] | U17 | **CENSER** | lock smoke | AUTO | an enemy seeker takes three times as long to lock on you | tick | buy |
+| [ ] | U18 | **QUIVER** | flare rack | PASSIVE | +4 flares | derive | buy |
+| [x] | U19 | **THISTLE** | flak / point defence (from the weapons menu) | AUTO | shoots down a missile inside 1 km by itself | tick | fit: PILGRIM, ATLAS; buy |
+| [ ] | U20 | **TALON** | tow beam (from the weapons menu) | ACTIVE | holds a ship near you to your speed for 3 s | key + tick | loot |
+| [ ] | U21 | **TUSK** | ram prow (from the weapons menu) | PASSIVE | a bump deals 30, and costs you half | tick | loot |
+| [ ] | U22 | **SQUIRE** | aim assist | PASSIVE | every hitscan weapon's targeting area +12 | derive | buy |
+| [ ] | U23 | **SPYGLASS** | long scanner | PASSIVE | an enemy's scan shows its weapons, hull and shields, at 8 km | out | buy |
+| [ ] | U24 | **REPRIEVE** | last-chance jump | AUTO, one use | the first time the hull reaches 0, it is 1 and you are out | tick | loot (rare) |
+
+**Picking a set that stays balanced, whichever eight.** One of each row:
+
+| role | candidates | why |
+|---|---|---|
+| SURVIVE a fight | MANTLE, BUCKLER, CISTERN, HAUBERK | the WREN and the slow hulls need a way to last that is not hull, which costs credits |
+| HOLD a runner | PORTCULLIS, SNARE, TALON | the raider escapes nearly every class (5.2) |
+| answer MISSILES | THISTLE, FETCH, CENSER, QUIVER | the hulls that cannot dodge |
+| MOVE or leave | COURSER, SPUR, HUSH | the KITE's and LANTERN's avoidance; any hull's way out |
+| EARN | GLEANER, PANNIER, PRIESTHOLE, WARHORN | the run's economy (salvage, cargo, loot) |
+| MEND between fights | TINKER, HAUBERK | hull costs credits (SPEC 19.5); a drone is a choice to pay in a slot instead |
+| (optional) HIT HARDER | SQUIRE, GOVERNOR, TUSK | fighters that want more from their guns |
+
+**Not offered** (the machine or the design refuses): a cloak (the enemy's
+AI would need a second view of the player, a second phase-1 cost); a
+second simultaneous weapon fire (that is a third mount); an autopilot that
+steers (the input word is the player's: a utility that writes it breaks
+what a recording means); a shield facing (the hit tests carry no bearing
+to the shield); anything that MAPS (the owner: galaxy scanning is a later
+phase).
+
+### 8.1 The slot
+
+**Slots per class.** The rule: a ship built to FIGHT gets its strength in
+its weapons and one utility; a ship built for something else gets TWO,
+because its gear is its game.
+
+| class | slots | the owner's intent (SHIPS-PLAN 3.1) and why | stock, recommended |
+|---|---|---|---|
+| WREN | 1 | "not great ... a challenge to actually win in this ship" | empty: the starter earns its gear |
+| KITE | 1 | "You dodge and run more than fight" - one slot, and it should run | COURSER |
+| CORSAIR | 1 | "good all around fighting stats" - a fighter | empty |
+| MASTIFF | 1 | "Heavy hard hitting weapons" - a fighter | empty (PORTCULLIS suits it: a gunship that keeps runners in) |
+| PILGRIM | 2 | "Medium cargo. Can still dogfight, but not as well" | THISTLE, empty |
+| ATLAS | 2 | "Doesn't want to dogfight" - its utilities are its defence | THISTLE, empty |
+| LANTERN | 2 | "an avoidance Kite" | FETCH, empty |
+| MAGPIE | 2 | "Magpie salvages more" | GLEANER, empty |
+
+A third slot, or a second for a fighter, is a natural Phase 6 META unlock
+(Q-U5). A slot count is class data (two bits a class, beside the mount
+sizes of 3.1).
+
+**A utility is a PART and an ITEM**, as a weapon is (3.2): two new PART
+SLOTS, **UTIL1 6 and UTIL2 7** (`rrship.PS_*`; SPEC 19.3 has six today),
+each holding a part id, 0 empty. Unfitted it sits in the hold (stack 1, its
+mass); it is fitted on the PARTS screen at a station, bought or looted.
+**No mods on utilities**: a utility comes in GRADES as separate items
+(MANTLE, MANTLE II, MANTLE III), gated by tier as mods are (4.4) - no state
+per instance, so no bytes in the ship record beyond its id. Fitting is
+free; a PANNIER cannot be unfitted while its extra cells hold anything
+(refused: `EMPTY THE BAY FIRST`).
+
+### 8.2 How a utility reaches the simulation
+
+The project's rule holds: outfitting DERIVES the stat block, combat reads
+only that. So there are four kinds, by cost:
+
+| kind | how | tick cycles (model, predicted) | examples |
+|---|---|---|---|
+| **derive** | a term in `rrship.derive` on a STAT field that exists - `shield_max`, `shield_delay`, `energy_max`, `hull_max`, `flares`, a hitscan mount's `area` - or on the hold MASK | **0** | BUCKLER, CISTERN, PANNIER, QUIVER, SQUIRE, HAUBERK |
+| **out** | read by NAV (interception odds, the spool), SCR (salvage, pick-up, scans) or STN (repair, breach) - never by FLT's tick | 0 in the tick; a compare where the other module already decides | GLEANER, HUSH, WARHORN, SPYGLASS, PRIESTHOLE |
+| **tick** (AUTO) | a rule in FLT keyed by the utility's KIND (`putil`, below) | 5-40 on the path it touches; THISTLE +~250 on a shot | TINKER (no-enemy ticks only), FETCH, CENSER, GOVERNOR, TUSK, SNARE, REPRIEVE, THISTLE |
+| **key** (ACTIVE, HELD) | a typed key -> the link -> an EVENT at the end of a tick (as P's routing is, SPEC 19.8), or a held key's input bit; a timer; a HUD lamp | ~50 on the tick it fires; PORTCULLIS ~50 a phase-2 tick while on; COURSER ~40 a tick while held | MANTLE, PORTCULLIS, TALON, SPUR, COURSER |
+
+None of them touches the worst tick (16,108 model, about 20,400 measured,
+SPEC 12.5.3) by more than THISTLE's shot, which the weapons' section
+already priced (1.3).
+
+**Keys** (for the keyboard rework, 19.12's list): **U** the first utility
+slot, **V** the second (typed; free in every flight row today). **COURSER
+is HELD and takes bit 15 of the input word** - the ONE bit left (12.1) - on
+**B**. So only one HELD utility can exist without a wider input word;
+every other active one is TYPED and recorded as an event, which is also how
+a replay sees it. **The event**: `EVT_UTIL` (10; 1 byte: the slot, and for a
+toggle its new state), FLT's tick taking `RRSL_UTIL` (a new link byte: the
+presses by slot) at the END of a tick, as `EVT_ROUTE`. `EVT_PSTAT` carries
+the STAT block and `putil` (49 bytes), so a refit replays. **The HUD**:
+`RRSX_UTIL` (1 byte: two bits a slot - none, ready, on, cooling),
+`RRSX_SIZE` 20 -> 21; two 3-letter lamps beside the routing field (`MNT`,
+`JAM`), in the left block the console form covers - a few cells on a
+change, round-robin (13.3).
+
+**The simulation block needs 3 bytes, the player's only**: `putil` (db: the
+two slots' TICK kinds, a nibble each - the 13 tick kinds of the menu fit in
+15) and `utim` (db x 2: a slot's timer - the cooldown, a drone's count, or
+bit 7 = ON for a toggle). **With the weapons' dozen (379, 1.3) that is 382
+of 384; with every weapon mechanic (380), 383. The NAV block does NOT have
+to move.** It would for ENEMY active utilities (+3 more: an enemy kind and
+two timers); this plan gives enemies PASSIVE utilities only, which are
+terms in their row's stat (8.7) and cost no block byte. A derive-only
+utility costs no block byte at all.
+
+**The ship record** (32 bytes, SPEC 19.6) has 8 reserved bytes: the
+weapons take 4 (mods, 4.2), the two UTIL part ids take **2**, and **2 stay
+reserved**. Still 32 bytes; it becomes v4 with the weapons' change.
+REPRIEVE's use is its slot's id going to 0 (SCR writes the record after
+the fight).
+
+### 8.3 The four the owner named
+
+**MANTLE - shield booster** (U1). `+40` shield at once (to `shield_max`)
+and `shield_delay` 0 (recharge resumes), for 160 energy; 15 s cooldown (546
+ticks in `utim`). M, 3 t, 900 CR. *Host (8.6): a passive WREN lasts 38 s
+against a tier-3 fighter; with MANTLE 75 s. At 60 shield / 120 energy / 10
+s it outlasted the fighter outright - too strong; at 30 / 150 / 20 s, 55
+s.* Alternatives: BUCKLER (38 -> 48 s), CISTERN, HAUBERK (38 -> 46 s).
+Shop: `A CLOAK OF FORCE THROWN ON IN A HURRY.` / `IT WILL NOT DO IT TWICE
+QUICKLY.`
+
+**PORTCULLIS - jump jammer** (U4). How a ship runs today (`rrsim.decide`
+and `envelope`): an enemy whose hull falls under `hull_max >> flee_shift`
+(the raider: half) goes to **FLEE**, runs at top speed and counts `jump_t`
+decisions (96, about 8 s), then JUMPS OUT (`RES_E_ESCAPED`); separately, a
+contact that stays beyond `R_BREAK` (12 km) for `BREAK_TICKS` (5 s) or
+reaches `FENCE` ends (escaped, if it was fleeing). The jammer, ON (toggled
+by its key):
+
+- **(a)** an enemy within 12 km does not count its FLEE spool: it cannot
+  jump;
+- **(b)** an enemy in FLEE while jammed is CORNERED: it turns and fights
+  (back to APPROACH; its `flee_shift` ignored while jammed);
+- **(c)** the player's own drive is jammed too (`DRIVE JAMMED`, NAV's rule
+  reading `utim`'s ON bit): you cannot run either.
+
+It costs **2 energy a phase-2 tick (24 a second)** - two thirds of a plant
+of 5's BAL income - so a ship holding one routes WPN or fires less. In the
+tick: one compare at FLEE's countdown, one at `decide`'s flee entry, the
+drain on phase 2 (~50 cycles). M, 6 t, 1,600 CR, tier 2 and up. *Host
+(8.6): (a) alone turns every raider escape into an endless chase (no win
+at 165 s): the raider still out-runs the bot. With (b), every class tried
+wins every raider fight (8 of 8 at tiers 0 and 4).* So (b) is part of the
+design. Alternatives: SNARE (AUTO: the spool x2), TALON. Shop: `DROP THE
+GATE. NOBODY LEAVES -` / `YOU INCLUDED.`
+
+**GLEANER - salvage arm** (U6). Salvage is a later wave (SHIPS-PLAN 9:
+debris salvaged into SCRAP; pods pulled INTO the hold, H6). The class field
+`salvage` (/256 added to a salvage's yield) is MAGPIE 128 (+50%). GLEANER
+ADDS 64 (+25%) to it - additive, capped at 255 (+99%): a MAGPIE with a
+GLEANER is +75%, any other hull +25% - and doubles the pod pick-up reach
+(taken within 128 hu instead of `TF_IN`'s 64, SCR's test). Out of the tick
+(SCR). **Inert until salvage lands** (Q-U6). M, 5 t, 700 CR; MAGPIE's
+stock. Shop: `A LONG ARM AND A PATIENT CLAW.` / `WRECKS GIVE MORE TO THOSE
+WHO ASK.`
+
+**PANNIER - cargo bay extender** (U7). Adds hold cells to the class's mask,
+**only where the lattice has free cells inside the hull's outline at the
+grid's present size** - the same cell pitch and outline zoom as today on
+all three adapter forms (CGA/EGA/VGA's 185 x 104 grid area, Hercules' 320
+x 160), each new cell at least 80% inside the outline (`rrshipart`'s
+`COVER_PICK`). Computed for this plan with `rrshipart`'s own functions
+(`grid`, `coverage`, `raster`, `pixel_outline`):
+
+| class | cells today | the most that fit | where (col, row) | recommended PANNIER | the new mask |
+|---|---|---|---|---|---|
+| WREN | 6 (3 x 2) | 6 | none: at its pitch no further cell is inside the hull | **cannot take one** | - |
+| KITE | 3 (an L) | 7 (lattice 4 x 3) | (1,1), (2,1), (0,2), (1,2) | +2: (1,1), (2,1) -> 5 | `00000703h` |
+| CORSAIR | 4 (2 x 2) | 8 (4 x 3) | (2,1), (3,1), (0,2), (1,2) | +2: (2,1), (3,1) -> 6 | `00000F03h` |
+| MASTIFF | 6 (3 x 2) | 8 (4 x 2) | (3,0), (3,1) | +2 -> 8 | `00000F0Fh` |
+| PILGRIM | 16 | 16 | its own lattice's (5,0) and (5,2) fall outside the hull | **cannot take one** | - |
+| ATLAS | 28 (7 x 4) | 28 | none: 7 x 4 is the most CGA/VGA can show | **cannot take one** | - |
+| LANTERN | 4 (2 x 2) | 7 (5 x 2) | (2,0), (3,0), (2,1) | +2: (2,0), (3,0) -> 6 | `0000030Fh` |
+| MAGPIE | 12 (4 x 3) | 20 (6 x 4) | (4,1), (5,1), (4,2), (5,2), and row 3 | +4: (4,1), (5,1), (4,2), (5,2) -> 16 | `003F3F0Fh` |
+
+A larger lattice moves where the grid sits, so each class that takes an
+extender needs a SECOND grid record (gx, gy, pw, ph: 4 bytes a class a
+form, 40 bytes for five classes, in STN) and its mask added to
+`rrshipart.py --selfcheck`'s proofs - that tool, not this table, is the
+authority, and the wave that builds PANNIER runs it. Cost: 3 t, 600 CR;
+derive only (the mask). **The speed**: the extra cells' CARGO slows the
+ship through the load (19.3) - *host: a MASTIFF with 6 cells of ORE (120 t)
+LOSES every fight against the raider; with 8 it wins none against the
+gunship* - which is the trade-off. Two findings (Q-U4): a part's mass is
+ADDED TO THE HULL'S (19.3), which makes the hull LESS slowed by cargo (the
+load divides by it), so the PANNIER's own 3 t costs nothing; and the load's
+floor `F_MIN` (half speed) means a MAGPIE full of ORE is already at the
+floor, so four more cells of ORE cost it no more speed. Shop: `TWO MORE
+BASKETS, SLUNG WHERE THE` / `HULL HAS ROOM. NOT EVERY HULL HAS.`
+
+### 8.4 The weapons that move here
+
+| weapon-menu entry | where it belongs | why |
+|---|---|---|
+| CALTROP (mine) | **stays a WEAPON**, alt mount | it deals damage, carries rounds and lives in a slot like a bolt |
+| THISTLE (flak) | **a UTILITY, AUTO** (U19) | defence, little damage. As AUTO it needs no key: it fires when an enemy missile chasing you is inside 1 km (the `EV2_NEAR` test the tick already makes), 6 energy, cool 18, one kill draw under 208/256 |
+| TALON (tow) | **a UTILITY, ACTIVE** (U20) | no damage; a hit holds the target's speed to yours for 3 s; 40 energy, 6 s cooldown; later it pulls pods |
+| TUSK (ram prow) | **a UTILITY, PASSIVE** (U21) | it is not fired: a bump deals 30 (once per `BUMP_COOL`) and halves your own bump loss |
+
+**The weapons' dozen re-checked**: THISTLE leaves it and **BOMBARD**
+(ATLAS answer B, an H weapon) comes in - VIGIL, THRESHER, LONGSHANKS,
+WARDEN, CULVERIN, BOMBARD, WISP, ROOK, PALL, CALTROP, and the rares
+BASILISK and CORONA. The weapon role table's "answer to MISSILES" row is
+now met from the UTILITY menu (THISTLE, FETCH, CENSER) or by CORONA.
+**The stock fits change** (3.1): PILGRIM: FLINT and LURCHER x2 (its THISTLE
+is a utility now; two missiles are finite - the WREN's pair kills in 85-91
+s, slower than the CORSAIR - so it can fight, if not as well); ATLAS:
+WARDEN and BOMBARD, utilities THISTLE and one empty; KITE: FLINT and
+CALTROP, utility COURSER; LANTERN: FLINT and WISP, utility FETCH; MAGPIE:
+FLINT and LURCHER x2, utility GLEANER; WREN, CORSAIR and MASTIFF as 3.1,
+their slot empty.
+
+### 8.5 The other candidates
+
+Shop lines are two of at most 38 characters; masses in tonnes, values in
+CR; every number proposed.
+
+- **U2 BUCKLER** - shield regulator. PASSIVE: `shield_delay x 5/8`.
+  `IT TELLS THE SHIELD THE BLOW IS` / `OVER SOONER THAN IT THINKS.` M, 3 t,
+  700. Derive. Host: 38 -> 48 s (a passive WREN against a tier-3 fighter).
+- **U3 CISTERN** - capacitor. PASSIVE: `energy_max x 3/2`: an energy weapon
+  fires through a lull, a MANTLE twice. `A DEEP TANK OF POWER FOR THE` /
+  `MOMENT THE PLANT CANNOT KEEP UP.` M, 4 t, 600. Derive.
+- **U5 SNARE** - drive fouler. AUTO: an enemy's FLEE spool counts at half
+  speed (`jump_t` x2). Weaker than PORTCULLIS: it still escapes, later.
+  `A BURR IN THEIR DRIVE. THEY CAN` / `STILL LEAVE - SLOWLY.` L, 2 t, loot.
+  Tick (~10 at the FLEE entry).
+- **U8 PRIESTHOLE** - hidden hold cell. PASSIVE: the class's first cell is
+  never breached (19.5 skips it) and hides `ITF_CONTRA` items from scans
+  (Phase 4b's contraband). `A CELL BEHIND A CELL. WHAT IS IN` / `IT IS
+  NOBODY'S BUSINESS.` L, 1 t, loot. Out (STN, SCR).
+- **U9 WARHORN** - lure beacon. PASSIVE: NAV's interception odds x5/4, and
+  a kill's debris field takes one more loot draw (+~150 cycles on a kill).
+  For hunting. `TELL THEM WHERE YOU ARE. THE` / `BRAVE ONES COME, AND PAY.`
+  L, 2 t, 500. Out (NAV), and a flag in `field_born`.
+- **U10 HUSH** - signature damper. PASSIVE: interception odds x3/4 (NAV's
+  `intercept_spawn`). For the runners; it is not map scanning. `QUIET
+  ENGINES, DARK HULL. FEWER` / `EYES FIND YOU IN THE LANES.` L, 2 t, 800.
+  Out (NAV).
+- **U11 TINKER** - repair drone. AUTO: with NO enemy present (`SF_ENEMY`
+  off), +1 hull every 72 ticks (2 s, `utim` counting), up to 75% of
+  `hull_max`; never a breached cell. A free, slow alternative to REPAIR's 2
+  CR a point (19.5): it costs a slot and time. `A SMALL MACHINE WITH A
+  WELDER AND` / `NO SENSE OF HURRY.` M, 4 t, 1,200. Tick (~15 on a
+  no-enemy tick, the cheap ones: 2,757 cycles on the mean, 12.5).
+- **U12 HAUBERK** - ablative plating. PASSIVE: `hull_max +40`; STN's
+  REPAIR mends those 40 free (the layer is replaced, not repaired). Host: 38
+  -> 46 s. `A SKIN TO LOSE INSTEAD OF YOUR` / `OWN. STATIONS REPLACE IT
+  FREE.` M, 8 t, 900. Derive + out (STN).
+- **U13 GOVERNOR** - plant tuner. PASSIVE: the routing split `q` (2, 3, 1)
+  becomes (2, 4, 0): SHD sends everything to the shields, WPN everything to
+  the guns; BAL unchanged. `IT TAKES THE BRAKE OFF THE` / `ROUTING. CHOOSE
+  WELL.` M, 3 t, loot. Tick (the split's table, worked out at a routing
+  change).
+- **U14 COURSER** - afterburner. HELD (B, input bit 15): `speed_max x 3/2`
+  while held, 3 energy a tick (109 a second: a 400 store lasts about 4 s),
+  and neither mount fires while it burns. The KITE's way out. `MORE FIRE
+  OUT OF THE BACK THAN` / `THE BUILDERS INTENDED.` L, 3 t, 900. Tick (~40
+  while held).
+- **U15 SPUR** - drive kicker. ACTIVE: the next escape spool (NAV's
+  `ESCAPE_SPOOL`) takes half its ticks; it costs 10% of `hull_max`; once a
+  system. `KICK THE DRIVE AND HOPE THE` / `HULL HOLDS. IT USUALLY DOES.` L,
+  2 t, 800. Key, NAV.
+- **U16 FETCH** - decoy projector. AUTO: a flare you drop decoys EVERY
+  missile chasing you (`DECOY_CH` 255 instead of 160, in `decoy()` reading
+  `putil`) and lives `FLARE_LIFE x 2`. `A FLARE THAT LOOKS MORE LIKE YOU` /
+  `THAN YOU DO.` L, 2 t, 1,000. Tick (~10 a flare).
+- **U17 CENSER** - lock smoke. AUTO: the enemy's seeker on you counts by 1,
+  not 3 (`elock`: a lock in 1.5 s, not 0.5). `A HAZE THAT SEEKERS CANNOT` /
+  `MAKE UP THEIR MINDS ABOUT.` L, 2 t, 900. Tick (~5).
+- **U18 QUIVER** - flare rack. PASSIVE: `flares +4`. `MORE FLARES. THAT IS
+  ALL IT IS,` / `AND IT IS ENOUGH.` L, 2 t, 400. Derive.
+- **U22 SQUIRE** - aim assist. PASSIVE: every hitscan mount's `area +12`
+  (a beam's or a gun's). The crew aid; it does not steer. `A SECOND PAIR OF
+  HANDS ON THE` / `TRIGGER. IT KNOWS WHEN.` M, 2 t, 1,100. Derive.
+- **U23 SPYGLASS** - long scanner. PASSIVE: S on an enemy in contact shows
+  its weapons (by kind, 6.3), hull and shields as percentages, out to 8 km.
+  In-system only; galaxy scanning is the later phase's. `LOOK BEFORE YOU
+  QUARREL.` / `IT SEES WHAT THEY CARRY.` L, 1 t, 600. Out (SCR's panel).
+- **U24 REPRIEVE** - last-chance jump. AUTO, ONE USE: the first time the
+  hull reaches 0 in a fight, it is 1, the contact ends as "player escaped",
+  and the REPRIEVE is spent (`putil`'s nibble cleared; SCR clears the
+  part). Loot only, rare (1 drop in 64 at tier 5+). `THE CROWN'S MERCY,
+  ONCE. DO NOT` / `ASK FOR IT TWICE.` M, 3 t. Tick (~15 at the hull-0
+  test).
+
+### 8.6 What the utilities change in the balance frame (host)
+
+Eight seeds each, the host bot, the tier named. The mechanics are not in
+`rrsim`; each was approximated from outside the tick - a hook between ticks
+for MANTLE, a profile or a stat changed for PORTCULLIS, BUCKLER, HAUBERK and
+the cargo - which is as far as a host figure goes before A0 puts them in.
+
+**The jammer against the raider** (wins / escaped / still going at 165 s,
+and the mean length):
+
+| class | today, t0 | today, t4 | drive jammed (a), t0 / t4 | jammed and CORNERED (a + b), t0 / t4 |
+|---|---|---|---|---|
+| WREN | 0 / 8 / 0, 65 s | 0 / 8 / 0, 95 s | 0 / 0 / 8 both | **8 wins**, 75 s / **8**, 112 s |
+| CORSAIR | 0 / 8 / 0, 48 s | 0 / 8 / 0, 69 s | 0 / 0 / 8 both | **8**, 54 s / **8**, 83 s |
+| PILGRIM | 0 / 8 / 0, 59 s | 0 / 8 / 0, 80 s | 0 / 0 / 8 both | **8**, 63 s / **8**, 98 s |
+| LANTERN | 0 / 8 / 0, 44 s | 0 / 8 / 0, 61 s | 0 / 0 / 8 both | **8**, 47 s / **8**, 68 s |
+| MASTIFF | 0 / 7 / 1, 100 s | 0 / 4 / 4, 135 s | 0 / 2 / 6; 0 / 0 / 8 | (not run) |
+| KITE | 3 / 5 / 0, 32 s | 0 / 8 / 0, 44 s | 4 / 0 / 4, 100 s; 0 / 0 / 8 | (not run) |
+
+Suspending the range break as well as the drive changed nothing from (a):
+once it cannot jump, the raider is never 12 km away for 5 s. **So holding
+the drive is not enough; the runner must turn.** (b) is one AI rule, and
+the reason PORTCULLIS costs energy: a fight the player forces is a fight
+they pay for.
+
+**Survival utilities.** The bot player never LOSES a fight today (5.2), so
+a survival item shows only in a PASSIVE player's time to die (seconds,
+against a tier-0 / tier-3 fighter):
+
+| | WREN | CORSAIR | ATLAS |
+|---|---|---|---|
+| nothing | 38 / 35 | 43 / 41 | 89 / 86 |
+| MANTLE at 60 / 120 energy / 10 s | **never dies** (165) | never | never |
+| MANTLE at 40 / 160 / 15 s (proposed) | 75 / 76 | 73 / 69 | - |
+| MANTLE at 30 / 150 / 20 s | 55 / 54 | 56 / 53 | - |
+| BUCKLER (delay x5/8) | 51 / 48 | 53 / 50 | 131 / 129 |
+| HAUBERK (+40 hull) | 49 / 46 | 49 / 48 | 99 / 96 |
+
+A shield booster on the WREN doubles how long it lasts but wins it nothing
+by itself (with MANTLE against a tier-6 gunship: still no win at 165 s):
+its guns are the limit, by design.
+
+**Cargo, the PANNIER's cost** (cells full of ORE, tier 0; wins of 8 and the
+mean length against the fighter / gunship / raider):
+
+| class | empty | its own cells full | with the PANNIER's full too |
+|---|---|---|---|
+| CORSAIR | 8, 66 s / 8, 78 s / escaped | 4 cells: 8, 97 s / 8, 84 s / escaped | 6 cells: 6 (2 going) / 8, 99 s / 7 escaped |
+| KITE | 8, 31 s / 8, 37 s / 3 wins | 3: 8, 38 s / 8, 39 s / escaped | 5: 8, 47 s / 8, 42 s / escaped |
+| MASTIFF | 8, 72 s / 8, 53 s / 7 escaped | 6: 4 / 1 / **lost 8** | 8: 2 / 0 / **lost 8** |
+
+Load factors (19.3, /256 of top speed, cells full of ORE): KITE 160 -> 128
+with the PANNIER's cells, CORSAIR 177 -> 153, MASTIFF 192 -> 177, LANTERN
+153 -> 128; MAGPIE, PILGRIM and ATLAS full are already at `F_MIN` 128.
+
+### 8.7 Order, memory and text
+
+**The waves** (6.1's, amended):
+
+- **A0** writes the utility contract with the weapons': PART SLOTS 6 and 7,
+  the slot counts, `putil`/`utim`, `EVT_UTIL`, `RRSL_UTIL`, `RRSX_UTIL`, the
+  ship record v4's two ids; `rrship.py` gains the UTILITY table, the derive
+  terms and PANNIER's masks (proved by `rrshipart`); `rrsim.py` the tick
+  kinds behind `putil` 0 = none (today's rule).
+- **A3u, beside A3**: the TICK and KEY utilities in FLT - MANTLE,
+  PORTCULLIS with the cornered rule (FLT's `decide`) and NAV's jam, THISTLE
+  as AUTO, TINKER, FETCH, COURSER and its input bit, whichever the owner
+  picked; VID's two lamps. Rows: `regulusflight`, `regulusframe`,
+  `regulus-route` (the lamps on three adapters), `regulusnavkeys` (U, V, B).
+- **A4 carries the rest with the weapons' mods**: the PARTS screen fits a
+  utility into UTIL1 and UTIL2; `rrderive.inc` folds the derive terms and the
+  mask; STN's REPAIR (HAUBERK) and breach (PRIESTHOLE) rules; SCR's
+  SPYGLASS panel; NAV's HUSH and WARHORN odds. Rows: `regulus-hold`,
+  `regulus-hold-exact`, `regulus-save-exact`.
+- **Before shops**: A0, A3u and A4, with the weapons'. GLEANER lands with
+  salvage (later); until then it is not sold.
+- **Enemies** (A5): an ENEMY row may name PASSIVE utilities by tier (a
+  tier-4 gunship with a BUCKLER, a tier-6 raider with a QUIVER) - terms in
+  its row's stat, no block byte. Enemy ACTIVES are not in this plan (the NAV
+  block would move, 8.2).
+
+**Memory** (predicted). The block +3 (8.2). STAT unchanged (the derive
+terms land in existing fields). FLT about +0.35KB for the recommended
+eight's tick and key rules, NAV ~+60 B (the jam reads `utim`; SPUR; HUSH),
+SCR ~+80 B (GLEANER, SPYGLASS), STN ~+0.6KB (24 PART and ITEM rows 0.5KB,
+PANNIER's grid records 40 B, the fit rules), VID ~+40 B a build for the
+lamps, the spine one link byte.
+
+**Text.** Names in the ITEM rows (at most 10 characters: PRIESTHOLE and
+PORTCULLIS are 10); descriptions in the same topic as the weapons', renamed
+**`OUTFIT`** (weapons, mods and utilities: 2.2 + 0.5 + 1.9KB = 4.6KB of
+8,704). The NOTE lines (`MANTLE UP`, `JAMMER ON`, `THEY CANNOT JUMP`,
+`REPRIEVE SPENT`) are flight text: about 60 of the resident TEXT part's 153
+spare bytes, which the weapons' names also want (6.3) - together about 160:
+one of the two moves to a topic (Q7).
+
+### 8.8 Open questions for the owner (utilities)
+
+- **Q-U1 Which utilities?** Recommend the eight marked: the owner's four
+  (MANTLE, PORTCULLIS, GLEANER, PANNIER), THISTLE, TINKER, COURSER and
+  FETCH - one of each role.
+- **Q-U2 Slots.** Recommend one for the WREN, KITE, CORSAIR and MASTIFF,
+  two for the PILGRIM, ATLAS, LANTERN and MAGPIE.
+- **Q-U3 The cornered rule.** The jammer alone made every raider fight an
+  endless chase (8.6). Recommend: a jammed runner TURNS AND FIGHTS, and the
+  jammer jams your own drive too.
+- **Q-U4 Mass.** Recommend a utility's (and every part's) mass count as
+  CARGO rather than hull, so a PANNIER costs speed even empty; and a look
+  at `F_MIN`, under which more cargo costs nothing.
+- **Q-U5 A third slot** as a META unlock (Phase 6). Recommend per class,
+  the fighters' second slot first.
+- **Q-U6 GLEANER before salvage.** Recommend not selling it until salvage
+  lands (it would do nothing); the MAGPIE still starts with it.
+- **Q-U7 Keys.** Recommend U and V for the two slots and B held for
+  COURSER (the input word's last bit), all on the keyboard rework's list.
+- **Q-U8 THISTLE, TALON and TUSK** move from the weapons menu to this one,
+  and BOMBARD takes THISTLE's place in the weapons' dozen. Recommend yes.
