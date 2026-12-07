@@ -4446,6 +4446,20 @@ near range (SPEC 19.10.2). FLT +316 bytes, SCR +1,339, R3D +561 a build.
 **Not done.** No pod comes back when you return to an area (Phase 5's dead
 drops keep the records); salvage (GLEANER, MAGPIE) will reuse the pick-up.
 
+## The breach applied (`RR_ABI` 75, 2026-12-07)
+
+"I like the idea of a 'hull breach section loss' - you should protect your
+hull." H4 drew a breached cell and REPAIR mended it, but nothing ever
+breached one. Now SCR watches the flight's hull: past two thirds and past
+one third of its maximum it loses a section - chosen from the run's own
+seed and lanes crossed, so the same run loses the same cell - with whatever
+was in it, and the ship gets lighter. The rule was already written
+(`rrship.breach_apply`); the wave was the guest's 230 bytes, a recording of
+a laden WREN losing its ORE in a fight, and the row poking the hull under
+each threshold on three adapters. The note says only `HULL BREACH`: the
+message line has twenty cells and `- 4 ORE LOST` does not fit; the HOLD tab
+shows the `DMG` cell.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

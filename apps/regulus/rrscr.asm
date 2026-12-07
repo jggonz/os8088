@@ -459,5 +459,6 @@ nv_hstk     equ nv_pleft + 1        ; db the item's stack (nv_hput)
 nv_hpass    equ nv_hstk + 1         ; db its pass
 nv_hit      equ nv_hpass + 1        ; db, db: the item, the count left
 nv_pmsk     equ nv_hit + 2          ; dd the usable cells
-SC_BSS      equ nv_pmsk + 4 - rr_image_end
+nv_brlost   equ nv_pmsk + 4         ; db a section lost this frame (nv_breach)
+SC_BSS      equ nv_brlost + 1 - rr_image_end
     RR_MODULE_END SC_BSS

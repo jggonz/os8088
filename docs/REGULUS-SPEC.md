@@ -13777,6 +13777,24 @@ the hull is whole, breached sections at `REPAIR_CELL_CR` 40 each; `brk`
 re-arms to what the new hull is below. **Shields recharge free; hull costs
 credits** - which is what makes armour (19.2) worth flying.
 
+#### 19.5.1 The breach as built (`RR_ABI` 75)
+
+`rrship.breach_run` (the run's hold and ship record, the flight's hull and
+`hull_max`, the run's `gseed` and `jumps`) is normative; SCR's `nv_breach`
+(`rrpod.inc`) applies it every SYSTEM frame of a run, FIRST, while the link
+holds no request FLT has not taken: a section lost empties its cell, sets
+its `hdmg` bit and counts in `brk`; any lost - `RRSL_PSTAT` 2 (FLT re-derives
+the load with `rd_derive` and records `EVT_PSTAT`) and NAV's note 13 `HULL
+BREACH` (the 20-cell line has no room for `- 4 ORE LOST`; the inventory
+shows the `DMG` cell). A breached section is chosen among the usable
+unbreached cells, empty or not (Q3's recommendation). The tick is unchanged:
+`RR_SIMVER` stays 33 - the recording carries the `EVT_PSTAT`.
+`tests/regulus/breach-wren-gunship-s1.rrc` (`rrship.breach_flight`: a laden
+WREN in a fight the passive bot loses; an empty section at the first
+threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
+flight differs); the row `regulus-pod`'s second half pokes the hull under
+each threshold on three adapters. SCR +~230 bytes.
+
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 
 *Amended by 12.7.4 (`RR_ABI` 53, ARMS A0):* the ship record is **v4, 40

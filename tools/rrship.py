@@ -1872,6 +1872,79 @@ def rederive(run):
     return derive_ship(sh, hold_mass(h, armoury_of(run)))
 
 
+def breach_run(run, hull, hull_max):
+    """THE BREACH APPLIED (H-S21, SPEC 19.5; SCR's, outside the tick, every
+    SYSTEM frame of a run): breach_apply on the RUN block's hold and ship
+    record with the flight's hull and hull_max, the run's galaxy seed and
+    lanes crossed. -> (the new saved part, [(cell, item, count)] lost)."""
+    b = bytearray(run)
+    sh_at = run3_at('run_ship')
+    sh = ship_unpack(b[sh_at:sh_at + SHIP_SIZE])
+    cls = sh['cls'] if sh['cls'] < CLASS_N else 0
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    gseed = struct.unpack_from('<H', b, _G().run_at('run_gseed', 3))[0]
+    jumps = struct.unpack_from('<H', b, _G().run_at('run_jumps', 3))[0]
+    h, ship, lost = breach_apply(h, CLASSES[cls]['mask'], dict(brk=b[sh_at + 18],
+                                 hdmg=struct.unpack_from('<I', b, sh_at + 20)[0]),
+                                 hull, hull_max, gseed, jumps)
+    b[hb:hb + 2 * CELLS] = hold_bytes(h)
+    b[sh_at + 18] = ship['brk']
+    struct.pack_into('<I', b, sh_at + 20, ship['hdmg'])
+    return bytes(b), lost
+
+
+BREACH_RULE = True      # (the red arm's switch: no section lost)
+
+
+def breach_flight(cls_name, enemy, seed, ticks=2600, out=None):
+    """THE BREACH RECORDING (H-S21, tests/regulus/breach-CLASS-ENEMY-sN.rrc):
+    a run's ship with ORE 10 added to the background's hold (its load an
+    EVT_PSTAT at tick 2), in a system, a spawned fight the PASSIVE bot flies
+    (it takes hits); each tick after the hull falls past a threshold SCR's
+    breach_run applies and the next tick carries its EVT_PSTAT (rederive:
+    the cargo lost lightens the ship). -> (data, the final state, the run,
+    [(tick, losses)])."""
+    import rrnav
+    cls = CLASS_NAMES.index(cls_name.upper())
+    _, run, _ = new_run(cls, 0, 0x2A17)
+    b = bytearray(run)
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    h, _ = hold_put(h, CLASSES[cls]['mask'], 0, I_ORE, 10)
+    b[hb:hb + 2 * CELLS] = hold_bytes(h)
+    run = bytes(b)
+    st = S.new_system(cls_name.upper(), seed)
+    start = st.copy()
+    en = S.SHIP_NAMES.index(enemy)
+    rec = struct.pack(S.SPAWN_FMT, 1, en, S.ENEMY_SHIPS[enemy]['profile'], 0,
+                      *rrnav.intercept_spawn(seed & 255), rrnav.pilot_for(0, 0))
+    events = {2: [(S.EVT_PSTAT, rederive(run))], 20: [(S.EVT_SPAWN, rec)]}
+    bot = S.Bot(0)
+    inputs, hits = [], []
+    for i in range(ticks):
+        if st.result == S.RES_LOST:
+            break
+        for eid, data in events.get(i, ()):
+            S.apply_event(st, eid, data)
+        inp = bot(st) if st.flags & S.SF_ENEMY else 0
+        S.tick(st, inp)
+        inputs.append(inp)
+        if BREACH_RULE:
+            run2, lost = breach_run(run, st.phull, st.pstat.hull_max)
+            if run2 != run:
+                run = run2
+                hits.append((i + 1, lost))
+                events.setdefault(i + 1, []).append((S.EVT_PSTAT, rederive(run)))
+    data, fin = S.record(start, inputs, S.player_index(cls_name.upper()) << 8 | 0xFF,
+                         events=events)
+    assert S.checksum(fin) == S.checksum(st)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, run, hits
+
+
 POD_SEQ = [S.IN_THR_DN] * 45 + [0] + [S.IN_THR_DN] * 12     # back into the pod
 
 
@@ -3107,6 +3180,7 @@ def emit_load(outdir):
          'RL_NCLASS equ %d' % CLASS_N, 'RL_LOOTKILL equ %d' % LOOT_KILL,
          'RL_PODSCAN equ %d' % POD_SCAN_HU, 'RL_IW0 equ %d' % STN_IW0,
          'RL_IP0 equ %d' % (part_item(1) - 1),
+         'RL_BRK0 equ %d' % BREACH_AT[0], 'RL_BRK1 equ %d' % BREACH_AT[1],
          'rl_imass: db %s' % ', '.join(str(0 if it is None else it['mass']) for it in ITEMS),
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
          'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
