@@ -11,6 +11,8 @@ VVAR vid_ckey, 1                ; THE CONTACT TARGET and RANGE name: vid_tgt
                                 ; | RRSI_FLAGS' NOTGT, LOCAL, FIELD (13.3)
 VVAR vid_ukey, 6                ; ...what they show, as the last pass saw it
 VVAR vid_upend, 1               ; ...and passes left to look at them
+VVAR vid_gkey, 2                ; RRSX_GAUGE / GVAL as the last look saw them (13.3.1)
+VVAR vid_gturn, 1               ; ...1: it redrew last pass, the next is the round robin's
 VVAR vid_fill, 1                ; pages owed their FIRST PASS (bit 0, bit 1: vid_dfill)
 VVAR vid_hitu, 2                ; the HIT lamp is held lit until this tick (13.3)
 VVAR vid_artok, 1               ; REGULUS.ART is in TABLES (vid_artld)

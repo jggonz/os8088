@@ -379,7 +379,6 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    ARC (WARDEN, SCEPTRE) fires only on a target
                         #    inside its arc and range, and hits; BURST
                         #    (FOWLER) hits a target inside its cone (in_arc)
-                        # (29: the docking wave's)
                         # 30: ARMS A3 (REGULUS-SPEC 12.7.11): the block's
                         #    `pheat` (a byte a player mount, appended):
                         #    HEAT (VIGIL, CRESSET) - `lead` a shot, -1 a
@@ -398,7 +397,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    bit 15 (IN_BURN), FETCH, THISTLE, TUSK,
                         #    GOVERNOR, REPRIEVE; the jammer holds a runner
                         #    inside its reach (it turns or outranges)
-                        # (32: the docking wave's)
+                        # 32: THE DOCK (built as 29, REGULUS-SPEC 19.18.6,
+                        #    12.7.13): EVT_REFIT (12) - a launch after a
+                        #    refit sets the block's hull, shield, energy,
+                        #    racks and flares from the ship record; putil
+                        #    from the record's utilities; no tick rule changed
                         # 33: THE PODS (H6, REGULUS-SPEC 19.10): a kill whose
                         #    field rolled TF_CARGO leaves a CARGO POD at the
                         #    field's centre in the first EMPTY thing (tloot
@@ -3464,6 +3467,13 @@ EVT_PICK = 9            # 1 byte: an area thing's index - a pod taken INTO
 EVT_UTIL = 10           # 1 byte (RR_SIMVER 31, REGULUS-SPEC 12.7.12): a utility
                         # slot's key (U 0, V 1) pressed - util_press, applied
                         # at the end of a tick as EVT_ROUTE (FLT's link)
+EVT_REFIT = 12          # 10 bytes (RR_SIMVER 32, REGULUS-SPEC 19.18.6): the
+                        # SHIP RECORD's values at a LAUNCH after STN changed
+                        # it (RRSL_REFIT) - dw hull, shield, energy, db the
+                        # two racks, the flares, putil - set as they are,
+                        # the two utim 0 (STN's
+                        # LEAVE clamps them: rrship.refit_data), after the
+                        # EVT_PSTAT of the derived block
 EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
                         # mounts' racks and the flares, as FLT's link left them
                         # when a SYSTEM flight's encounter ended (reload())
@@ -3583,6 +3593,10 @@ def apply_event(st, eid, data):
         apply_stat(st, data)
     elif eid == EVT_UTIL and len(data) == 1 and data[0] < 2:
         util_press(st, data[0])
+    elif eid == EVT_REFIT and len(data) == 10:
+        st.phull, st.pshield, st.penergy, a0, a1, st.pflare, st.putil = struct.unpack('<HHHBBBB', bytes(data))
+        st.pammo = [a0, a1]
+        st.utim = [0, 0]
     elif eid == EVT_RELOAD and len(data) == 3:
         st.pammo = [data[0], data[1]]
         st.pflare = data[2]
@@ -5617,6 +5631,7 @@ def emit(outdir):
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
          'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,
+         'FEVT_LAUNCH equ %d' % EVT_LAUNCH, 'FEVT_REFIT equ %d' % EVT_REFIT,
          'FROUTE_N equ %d' % ROUTE_N, 'FARMOUR_MAX equ %d' % ARMOUR_MAX,
          'FSPAWN_TSH equ %d' % SPAWN_TSH, 'FTIER_MAX equ %d' % TIER_MAX,
          'FSPAWN_N equ %d' % SPAWN_N, 'FSPAWN_PILOT equ %d' % (SPAWN_N - 1),

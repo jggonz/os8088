@@ -236,7 +236,13 @@ RR_ABI          equ 73          ; the spine refuses a module built with another
                                 ; block's `putil`, `utim` (RR_SIMVER 31), the
                                 ; link's RRSL_UTIL (U, V; RRSL_SIZE 24), the
                                 ; input's bit 15 RRIN_BURN (B: COURSER)
-                                ; (71, 72 other waves'); 73: THE PODS (H6,
+                                ; 72: THE DOCK (built as 66; REGULUS-SPEC
+                                ; 12.7.13, 17.10, 19.18.6): the DERIVED SHIP
+                                ; (rrderive.inc in FLT and STN, putil from the
+                                ; record's utilities), the launch (RRSL_LAUNCH,
+                                ; EVT_LAUNCH, EVT_REFIT 12: RR_SIMVER 32), the
+                                ; dock opening STATION, the run's DOCK byte
+                                ; (71 another wave's); 73: THE PODS (H6,
                                 ; 19.10): RRMDL_POD (R3D's own, RRMDL_OWN 5),
                                 ; the link's RRSL_PICK taken and RRSL_POD
                                 ; made a pod by FLT, RRSL_PSTAT 2 (FLT's
@@ -627,7 +633,11 @@ RRSL_PSTAT      equ 15          ; db 1: a new stat block for the player is
                                 ;   takes it (rrsim apply_stat: the block,
                                 ;   hull, shield, energy, rounds clamped), an
                                 ;   EVT_PSTAT in its ring, and writes 0
-RRSL_LAUNCH     equ 16          ; db (H7: RRSL_LAUNCH, EVT_LAUNCH; reserved)
+RRSL_LAUNCH     equ 16          ; db a LAUNCH asked for (RR_ABI 68, 17.10):
+                                ;   the station's POI + 1, 0 none - STN's
+                                ;   LEAVE writes it; NAV's next TICK takes it
+                                ;   before its steps (rrnav.launch), records
+                                ;   EVT_LAUNCH and writes 0
 RRSL_HOLD       equ 17          ; db what STN opens (19.13): 1 HOLD, 2 STATION,
                                 ;   3 TUTOR, 4 STORY - SCR's I writes 1; its
                                 ;   mode row says which today, a later wave's
@@ -1649,6 +1659,10 @@ RRRN_FLAGS      equ 8           ; dw RRRNF_*
 RRRNF_ALIVE     equ 1           ;   the run is on
 RRRNF_REGULUS   equ 2           ;   it reached REGULUS (G7)
 RRRNF_SAVE      equ 4           ;   a save is owed (G7)
+RRRN_DOCK       equ 9           ; db (the flags' high byte, RR_ABI 68): the
+                                ;   station's POI + 1 the run is DOCKED at, 0
+                                ;   in flight - saved, so CONTINUE resumes in
+                                ;   the station screen (REGULUS-SPEC 18.22)
 RRRN_CLOCK      equ 10          ; dd ticks flown this run
 RRRN_KILLS      equ 14          ; dw
 RRRN_JUMPS      equ 16          ; dw lanes crossed

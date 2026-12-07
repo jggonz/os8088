@@ -4222,6 +4222,47 @@ Hercules the gauge's label and bar did not follow ARBALEST's draw in a
 host-stepped fight (RRSX held the right value; CGA and VGA drew it) - VID's
 round robin on that adapter, for the cockpit lane.
 
+## The gauge on two pages, and KESKESKESK (2026-12-07)
+
+**The report**: on Hercules VID did not draw the shared gauge through
+ARBALEST's draw, though RRSX held the right value. **What it was**: no
+Hercules fault - the ROUND ROBIN. Twenty-five instruments, three looks a
+pass, and a pass ends at its first redraw; in a fight something is always
+redrawing, so the round robin moves ONE place a pass and the bar at the
+end of the list came round once in 25 passes - 25 frames on the CGA, 50
+on the two pages (a leader pass every other frame). A draw is 32 frames.
+Measured host-stepped (the draw held 24 of every 28 frames): on a lone
+Hercules each page's bar showed one value per draw; on the CGA it lagged
+up to 9 frames, the 16-pixel bar hiding most of it.
+
+**The fix**: the gauge is looked at in the pass its word moves - in TURNS
+with the round robin, so a pass still redraws one instrument and the speed
+bar or the scanner wait one pass, never a whole draw. Behind 0 frames on
+the CGA and with the Hercules primary beside a colour card; on two pages
+a step every two leader passes, at most 6-7 frames behind (was 20-22, and
+during a draw effectively never). **What it cost**: the bar's own redraws -
+on Hercules ~6k cycles each, both pages - so `V.HUD` rose 10.3k -> 13.2k
+a frame there and 10.6k -> 11.1k on the CGA. A first version that drew the
+gauge AS WELL AS the round robin's redraw cost 16.5k on Hercules; the
+label looked at every pass (its key's blink bit moves every frame of a
+draw) another ~1.9k, now only when the source changes.
+
+**KESKESKESK** (bug 2): the contact leg's strip check was added with the
+`RRSX_LNAME` fix and could never fail - it read the strip at once, and the
+strip still held "KESTREL - HIGHDOCK" from before the gunship came. Made
+to wait for the redraw, it was red on the OLD read and on the NEW one
+alike: the cause was not the enemy's words at all but `vid_fstrip`'s
+centring, which built the text three cells in and copied it FORWARDS to
+its centred place - right, for a short text, of where it was built, so it
+copied its own first bytes again: "KESTREL" alone (an enemy beside a
+station, or no local object at all) came out KESKESKESK. Copied backwards
+when the place lies after the source now; the leg reads the strip at
+HIGHDOCK, with the gunship there, and at MERIDIAN.
+
+**Tested**: `reguluscockpit` (its contact leg changed) once at the end;
+the gauge by a scratch host-stepped script on four adapters, before and
+after, 300 frames each.
+
 ## The module cache goes: STN lives in its slot (`RR_ABI` 70, 2026-12-07)
 
 **The ask.** RAM kept for what is still to come (a first-person mode among
@@ -4310,6 +4351,55 @@ Hercules (THISTLE's burst, COURSER's burn, a jammed raider turning), the
 blocks equal to the reference on all three. **Not tested on the guest**:
 REPRIEVE (it ends the fight, which the row's result screen would take - the
 host's recording is its test) and the racks' refill in a real run.
+
+## The dock, the launch and the derived ship (`RR_ABI` 72 (built as 66), 2026-12-07)
+
+**The story.** "The station is a place you actually reach." Until this
+round a station was a screen the debug mailbox opened: flying into a dock
+showed Phase 2's placeholder, and nothing a station sold reached the
+flight - FLT flew each class's STOCK block whatever the ship record said.
+Worse, a repair bought at a station was quietly undone: the next save copied
+FLT's block - the hull as it docked - back over the record STN had mended.
+
+**Red first.** The row `regulus-dock` was written before the fix and run
+against a build with the fix doctored out (STN's LEAVE not applying the
+refit): on CGA it said *"THE REFIT LOSS: after REPAIR, LEAVE and F10 the
+saved hull 60 and the flight's 60 (want 150 both)"* - the bug, measured. The
+same row is green on CGA, Hercules and VGA with the fix.
+
+**Decisions.**
+
+- *One derivation.* `rrship.derive_ship` is `derive()` of the record's
+  class, its cleaned fit and its upgrades - the same function the fitted
+  recordings already used (`rrsim.player_fit`). The guest's is one include,
+  `rrderive.inc`, assembled into FLT (a CONTINUE's setup) and STN (every
+  hold change and the LEAVE), held to the reference under unicorn on random
+  records, good and hostile, with red arms. Only cargo weighs now: a part's
+  mass left the hull in the reference and in STN's panel in one commit.
+- *Where the refit happens.* The record is ahead of the flight only while
+  docked, and nothing ticks while docked - so STN applies it at LEAVE, in the
+  frame, onto FLT's block, and records it in FLT's ring before the next tick
+  (`EVT_PSTAT` and a new `EVT_REFIT`, `RR_SIMVER` 32). Doing it in FLT's
+  tick would have put one tick between NAV's launch (which sets the speed
+  from the new top speed) and the refit, and the replay would have had to
+  know which came first.
+- *Docking syncs the record.* The record is the last SAVE's ship; a ship
+  that took damage after it would have docked with a hull it no longer had
+  - and REPAIR would have priced the wrong hull. STN's open copies FLT's
+  values into the record, as a save does, without a disk write.
+- *A run saves where it is docked.* The high byte of `run_flags` is the
+  station's POI + 1. NEW RUN starts there (its first save is still made
+  under `LOADING...`), and CONTINUE opens the station screen when the save
+  says so. LEAVE saves on the way out.
+- *A fitted weapon's rack.* The armoury records a weapon and its upgrades,
+  not its rounds, so a fitted weapon arrives empty and REARM is offered.
+
+**Measured.** FLT +1,323 bytes (slot W1 21 -> 22KB), STN +1,601 (M4 30 ->
+32KB), NAV +280, SCR +63, SHL +169. The derivation is the bulk: `rrw_rec`
+(228 bytes) is now in both modules, and the twelve upgrade rules are code.
+
+**Not done here.** Fuel is not spent (F1), utilities have no effects (A3u),
+the tutorial and the backstory pages (H-S24, H-S25) are a later wave.
 
 ## Pictures (placeholders)
 

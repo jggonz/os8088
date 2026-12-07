@@ -383,20 +383,7 @@ fl_setup:
     mov di, FS_pstat
     mov cx, FSS_SIZE
     rep movsb
-    mov ax, [es:FS_pstat + FSS_speed_max]
-    sar ax, 1
-    mov [es:FS_pspeed], ax
-    mov ax, [es:FS_pstat + FSS_shield_max]
-    mov [es:FS_pshield], ax
-    mov ax, [es:FS_pstat + FSS_hull_max]
-    mov [es:FS_phull], ax
-    mov ax, [es:FS_pstat + FSS_energy_max]
-    mov [es:FS_penergy], ax
-    mov al, [es:FS_pstat + FSS_w + FSW_ammo]    ; rounds by mount; flares
-    mov ah, [es:FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
-    mov [es:FS_pammo], ax
-    mov al, [es:FS_pstat + FSS_flares]
-    mov [es:FS_pflare], al
+    call fl_pstart
     mov bl, [fl_sp]                 ; (RR_SIMVER 31) the class's stock
     xor bh, bh                      ; utilities' tick kinds
     mov al, [fs_putil + bx]
@@ -548,11 +535,33 @@ fl_snap:                            ; the segment's START STATE: the blocks as
     pop ds
     ret
 
+; fl_pstart - the player's start values from the stat block: half its top
+; speed, the shield, hull and energy full, the racks and the flares (ES =
+; STATE). Clobbers AX
+fl_pstart:
+    mov ax, [es:FS_pstat + FSS_speed_max]
+    sar ax, 1
+    mov [es:FS_pspeed], ax
+    mov ax, [es:FS_pstat + FSS_shield_max]
+    mov [es:FS_pshield], ax
+    mov ax, [es:FS_pstat + FSS_hull_max]
+    mov [es:FS_phull], ax
+    mov ax, [es:FS_pstat + FSS_energy_max]
+    mov [es:FS_penergy], ax
+    mov al, [es:FS_pstat + FSS_w + FSW_ammo]    ; rounds by mount; flares
+    mov ah, [es:FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]
+    mov [es:FS_pammo], ax
+    mov al, [es:FS_pstat + FSS_flares]
+    mov [es:FS_pflare], al
+    ret
+
 ; fl_shipin - fl_setup's fresh ship (ES = STATE) and a CONTINUE's scenario
 ; (RRSNF_SYS | RUN | CONT): the RUN block's SHIP RECORD applied (18.22;
-; rrgal.ship_apply) - only a SET record of this flight's class, each value
-; the least of the saved and the fresh ship's (the fresh is the class's
-; maximum: the file is hostile), the hull at least 1. Clobbers AX
+; rrgal.ship_derive, then ship_apply) - only a SET record of this flight's
+; class: THE DERIVED SHIP first (rrderive.inc: its weapons, upgrades,
+; parts and the hold's load - RR_ABI 72) with its start values, then each
+; value the least of the saved and the derived ship's (the file is
+; hostile), the hull at least 1. Clobbers AX BX CX DX SI DI
 fl_shipin:
     mov al, [es:RRST_SCEN + RRSN_FLAGS]
     not al
@@ -563,6 +572,14 @@ fl_shipin:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
     cmp al, [fl_sp]
     jne .x
+    push bp
+    mov di, FS_pstat
+    call rd_derive
+    pop bp
+    push ax
+    call fl_pstart
+    pop ax
+    mov [es:FS_putil], al           ; (the record's utilities: RR_ABI 72)
     mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_HULL]
     or ax, ax
     jnz .h
@@ -947,47 +964,29 @@ fl_podborn:
 .x:
     ret
 
-; fl_derive - THE FLIGHT'S RE-DERIVE (RR_ABI 73; rrship.rederive): the
-; class's stock block (fs_pship) loaded by the hold's cargo against the
-; ship's mass (rrload.inc, STN's own rule) at STATE's RRST_DSTAT, for the
-; link's apply as STN's eject hands it. The docking wave's rrderive.inc
-; replaces this body with its whole derivation. DS = STATE, ES = ours.
-; Clobbers AX BX DX SI DI; keeps CX
+; fl_derive - THE FLIGHT'S RE-DERIVE (RR_ABI 73, after SCR's pick-up or a
+; breach: RRSL_PSTAT 2): the docking wave's whole derivation, rd_derive
+; (rrderive.inc: the ship record and the hold - only cargo weighs), into
+; STATE's RRST_DSTAT, for the link's apply as STN's hands it. DS = STATE,
+; ES = ours. Clobbers AX BX DX SI DI; keeps CX
 fl_derive:
     push cx
-    call rl_cargo
-    call rl_load
-    push ax
-    mov al, [RRST_RUN + RRRN_SHIP + RRSH_CLASS]
-    cmp al, FS_NPSHIP
-    jb .c
-    xor al, al
-.c:
-    mov ah, FSS_SIZE
-    mul ah
-    add ax, fs_pship0
-    mov si, ax
-    mov di, RRST_DSTAT
-    mov cx, FSS_SIZE
+    push bp
     push ds
     push es
-    pop ds
+    pop ds                          ; (rd_derive: DS = FLT, ES = STATE)
     pop es
-    cld
-    rep movsb
+    mov di, RRST_DSTAT
+    call rd_derive
     push es
     push ds
     pop es
     pop ds
-    pop ax
-    mov di, RRST_DSTAT
-    call rl_apply
+    pop bp
     pop cx
     ret
 
-%include "rrload.inc"
-
-; fl_ulink - THE UTILITY KEYS (RR_SIMVER 31, REGULUS-SPEC 12.7.12): the
+; fl_ulink - THE UTILITY KEYS (RR_SIMVER 31, REGULUS-SPEC 12.7.13): the
 ; link's RRSL_UTIL (bit 0 U, bit 1 V: SHL's), each a press of that slot
 ; (rrsim util_press) recorded as EVT_UTIL, (0, 10 | slot << 8). DS = STATE,
 ; ES = ours. Clobbers AX BX CX DX SI
@@ -7331,6 +7330,16 @@ fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of th
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------
+; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): a CONTINUE's block out of the
+; ship record - the presets are the stock blocks, the engine records alone
+; out of rrarms.inc
+%define RD_STOCK fs_pship0
+%define RD_WREC rrw_rec
+%define RRARMS_RECONLY
+%define RD_NOREP
+%include "rrarms.inc"
+%include "rrdtab.inc"
+%include "rrderive.inc"
 fl_crct     equ rr_image_end + 0    ; 256 words: the CRC table
 fl_sp       equ rr_image_end + 512  ; db player, db enemy (fl_setup)
 fl_sseed    equ rr_image_end + 514

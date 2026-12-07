@@ -35,7 +35,11 @@ For each adapter, one boot:
   6. THE CONTACT (13.5.1, RR_ABI 22), a separate boot on each adapter AND
      the VGA (mode 0Dh), the game BY KEYS (SETUP's area row to KESTREL):
      at HIGHDOCK the TGT well's name is the STATION'S - "HIGHDOCK", out of
-     the block (RRSI_LNAME, NAV's) - on every page; a gunship spawned
+     the block (RRSX_LNAME, NAV's) - and the strip "KESTREL - HIGHDOCK", on
+     every page; with the gunship in contact there the strip, once REDRAWN
+     (no RRSIF_LOCAL), is the system alone, centred - it read KESKESKESK
+     (vid_fstrip's centring copied a short text forwards over itself) - and
+     at MERIDIAN the same; a gunship spawned
      200 m ahead (the spawn record, what NAV writes at an interception),
      pinned and its hull at 1, killed by the player's own fire (Space
      held): a debris field is born, and the STATION still wins (RRSIF_LOCAL,
@@ -641,21 +645,35 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
         ck = Cockpit(m, p, adapter, vidlst, npg)
         stn = NK.SY["pois"][NK.START]["name"].ljust(8)
         st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
-            q["name"] == stn for q in pg))
+            q["name"] == stn and " - " in q["sys"] for q in pg))
         check(st.lkind and fl & K["RRSIF_LOCAL"] and all(q["name"] == stn for q in pg),
               "%s: at HIGHDOCK the TGT well reads %r by page (want %r), flags %02X "
               "(want LOCAL), the local object kind %d" % (
                   tag, [q["name"] for q in pg], stn, fl, st.lkind))
+        sysnm = pg[0]["sys"].split(" - ")[0].strip()
+        check(all(q["sys"].strip() == "%s - %s" % (sysnm, stn.strip()) for q in pg),
+              "%s: at HIGHDOCK the strip reads %r by page (want '%s - %s')" % (
+                  tag, [q["sys"] for q in pg], sysnm, stn.strip()))
+        n = RP.TEXTLEN[RP.TS_SYS]
+        alone = (" " * ((n - len(sysnm)) // 2) + sysnm).ljust(n)   # (vid_fstrip's centring)
+
         def both():
-            # THE STRIP WITH A STATION AND AN ENEMY (the scan agent's find):
-            # the place's name is NAV's own cells (RRSX_LNAME, RR_ABI 50),
-            # never the enemy's shield and hull words FLT writes every frame
-            # - with both present the strip read KESKESKESK
-            _, _, _, pg = settle_read(ck, lambda st, fl, rng, pg: all(
-                ("- " + stn.strip()) in q["sys"] for q in pg), tries=12)
-            check(all(("- " + stn.strip()) in q["sys"] for q in pg),
-                  "%s: an enemy in contact at HIGHDOCK: the strip's SYSTEM - PLACE reads "
-                  "%r by page (want '... - %s')" % (tag, [q["sys"] for q in pg], stn.strip()))
+            # THE STRIP WITH A STATION AND AN ENEMY (the scan agent's find:
+            # the strip read KESKESKESK). With an enemy in contact there is
+            # no RRSIF_LOCAL - RRSX_LNAME is the place's name under it alone
+            # (13.1.1) - so the strip is the SYSTEM alone, centred: a short
+            # text whose centred place lay after where vid_fstrip built it,
+            # copied forwards over itself. WAITED FOR until the strip is no
+            # longer the station's (the round robin redraws it within N / 3
+            # passes a page): read at once, the cache still held "KESTREL -
+            # HIGHDOCK" from before the spawn and the check could not fail
+            want = alone
+            _, fl, _, pg = settle_read(ck, lambda st, fl, rng, pg: not fl & K["RRSIF_LOCAL"]
+                                       and all("- " not in q["sys"] for q in pg))
+            check(not fl & K["RRSIF_LOCAL"] and all(q["sys"] == want for q in pg),
+                  "%s: an enemy in contact at HIGHDOCK (flags %02X): the strip reads %r by "
+                  "page (want the system alone, centred: %r)" % (
+                      tag, fl, [q["sys"] for q in pg], want))
             scan_fight(m, p, tag, adapter, npg)
         if kill_ahead(m, p, tag, "at HIGHDOCK", both):
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
@@ -695,7 +713,8 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
 
         def want(st, fl, rng, pg):
             return all(q["name"] == "DEBRIS  " and q["rng"] == km_text(rng) for q in pg)
-        st, fl, rng1, pg = settle_read(ck, want)
+        st, fl, rng1, pg = settle_read(ck, lambda *r: want(*r) and all(
+            q["sys"] == alone for q in r[3]))
         t0 = st.thing[0]
         check(not st.lkind and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_FIELD"]
               and not fl & K["RRSIF_LOCAL"] and rng1 == t0.trange
@@ -704,6 +723,9 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
               "(thing 0's %d), TGT %r, RNG %r by page (want 'DEBRIS', %r)" % (
                   tag, fl, rng1, t0.trange, [q["name"] for q in pg],
                   [q["rng"] for q in pg], km_text(rng1)))
+        check(all(q["sys"] == alone for q in pg),
+              "%s: at MERIDIAN (no local object) the strip reads %r by page (want the "
+              "system alone, centred: %r)" % (tag, [q["sys"] for q in pg], alone))
         dot0 = pg[0]["dot"]
         m.key("ArrowRight", down=True, up=False)    # a turn: the dot moves
         p.wait_ticks(8)

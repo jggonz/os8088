@@ -456,6 +456,7 @@ vid_hreset:
     mov al, [si + RPH_NURG]         ; the URGENT ones, first (13.3)
     mov [vid_nurg], al
     mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
+    mov word [vid_gkey], 0FFFFh     ; (the shared gauge: no source is 0FFh)
     mov byte [vid_ukey + 4], 0FFh
     mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
@@ -567,6 +568,16 @@ vid_hud:
     loop .u
 .rr:
     mov byte [vid_left], VID_CHECKS
+    call vid_gwait                  ; THE SHARED GAUGE (13.3.1): its source
+    jz .l                           ; and value moved - every tick through
+    shr byte [vid_gturn], 1         ; a draw, a heat, a spool - so it is
+    jc .l                           ; looked at now, not when the round robin
+    call vid_gk                     ; comes round (50 frames on two pages:
+    jnc .l                          ; bug 1, 2026-12-07). TURNS: a pass the
+.gd:                                ; gauge redrew in ends, and the next is
+    inc byte [vid_gturn]            ; the round robin's - one redraw a pass,
+    clc                             ; as ever, and nothing starved
+    retf
 .l:
     mov si, [vid_isp]
     mov bx, [vid_icp]
@@ -597,6 +608,11 @@ vid_hud:
     jc .drew
     dec byte [vid_left]
     jnz .l
+    call vid_gwait                  ; the round robin's turn drew nothing:
+    jz .nd                          ; the gauge, if it waits
+    call vid_gk
+    jc .gd
+.nd:
     clc
     retf
 .ud:
@@ -608,6 +624,78 @@ vid_hud:
     mov [vid_fdo], al               ; the one the other page replays (vid_follow)
     clc
     retf
+
+; vid_gwait - ZF=0: the shared gauge's word (RRSX_GAUGE / GVAL, AX) moved
+; since its last look (DX the bits that did), and the blocks are the round
+; robin's (not under the console form: the gauge is a block's)
+vid_gwait:
+    mov ax, [vid_iv + VIV_X + RRSX_GAUGE]
+    mov dx, ax
+    xor dx, [vid_gkey]
+    jz .x
+    cmp byte [vid_cown], 0
+    je .y
+    xor cx, cx                      ; (ZF)
+.x:
+    ret
+.y:
+    or dx, dx
+    ret
+
+; vid_gk - vid_gwait's AX, DX: looked at (vid_kgauge) - the label only when
+; the source moved, or locked HOT's blink (the value's bit 3). CF=1 = redrawn
+vid_gk:
+    mov [vid_gkey], ax
+    mov al, 1
+    or dl, dl
+    jnz .l
+    cmp byte [vid_gkey], RRGA_HOTL
+    jne .b
+    test dh, 8
+    jz .b
+.l:
+    mov al, 3
+.b:
+    mov [vid_fgd], al
+    ; (on into vid_kgauge)
+
+; vid_kgauge - THE SHARED GAUGE's two instruments, its bar and (vid_fgd
+; bit 1) its label - the layout's LAST TWO (rrpanel.py asserts it) - looked
+; at on this page's caches; vid_fgd is what the follower owes (vid_follow).
+; CF=1 = one was redrawn. Only with the blocks the round robin's (vid_ni the
+; whole count)
+vid_kgauge:
+    mov al, [vid_ni]
+    sub al, 2
+    push ax
+    mov ah, RPI_SIZE
+    mul ah
+    add ax, [vid_ib]
+    xchg ax, si
+    pop ax
+    mov ah, RP_CACHE
+    mul ah
+    add ax, [vid_icb]
+    xchg ax, bx
+    xor cx, cx
+    test byte [vid_fgd], 2
+    jz .b
+    push si
+    push bx
+    call vid_k1                     ; the label (JMP DRW HOT CHG, the blink)
+    pop bx
+    pop si
+    sbb cl, cl
+.b:
+    push cx
+    add si, RPI_SIZE
+    add bx, RP_CACHE
+    call vid_k1                     ; the bar
+    pop cx
+    jc .x
+    shl cl, 1                       ; (CF: the label was)
+.x:
+    ret
 
 ; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form - the
 ; COMPACT SCAN - owns the lower console's right block (REGULUS-SPEC 17.12)
@@ -1663,20 +1751,34 @@ vid_fstrip:
     pop si
 .ce:
     mov cx, di
-    sub cx, bx                      ; CX = the characters
+    sub cx, bx                      ; CX = the characters, at BX
     mov ax, [si + RPI_LEN]
     sub ax, cx
-    shr ax, 1
-    mov di, vid_tb
-    add di, ax
+    shr ax, 1                       ; AX = the blanks before them
     push si
-    mov si, bx
     push ds
     pop es
-    rep movsb                       ; (forwards: the source lies after)
+    mov si, bx
+    mov di, vid_tb
+    add di, ax                      ; DI = their place, centred
+    mov dx, cx
+    cmp di, si
+    jbe .fw
+    add si, cx                      ; a SHORT text's place lies after where
+    dec si                          ; it was built: copied BACKWARDS. Forwards
+    add di, cx                      ; it read its own first bytes again - the
+    dec di                          ; strip's KESTREL alone (no local object,
+    std                             ; or an enemy beside a station) came out
+.fw:                                ; KESKESKESK (2026-12-07)
+    rep movsb
+    cld
+    mov di, vid_tb                  ; blanks before it...
+    mov cx, ax
+    mov al, ' '
+    rep stosb
+    add di, dx                      ; ...and after
     mov cx, vid_tb + RP_TEXTMAX
     sub cx, di
-    mov al, ' '
     rep stosb
     pop si
     ret
@@ -2331,7 +2433,7 @@ vid_fhud:
     mov al, [vid_one]               ; two pages: the next page's follower owed
     xor al, 1
     mov [vid_fdue], al
-    mov byte [vid_fdo], 0FFh        ; (nothing redrawn yet)
+    mov word [vid_fdo], 0FFh        ; (nothing redrawn yet; vid_fgd 0)
     jmp vid_hud
 .same:
     cmp byte [vid_fdue], 0
@@ -2348,14 +2450,23 @@ vid_follow:
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG
     jnz .x
     call vid_dfl
-    mov al, [vid_fdo]
-    cmp al, 0FFh
-    je .x
     push es                         ; THE COMPACT SCAN put up since the
     mov es, [rr_ctx + RRC_SCENE]    ; leader's pass (NAV's frame, between
     cmp byte [es:RRSI + RRSI_CONS], 0   ; the two): an instrument under it
     pop es                          ; is not replayed over it - the
-    je .r                           ; Hercules' PWR over a scan (2026-12-07)
+    mov al, [vid_fdo]               ; Hercules' PWR over a scan (2026-12-07)
+    jne .c
+    cmp byte [vid_fgd], 0           ; THE SHARED GAUGE the leader looked at
+    je .g                           ; (vid_kgauge), from the same copy
+    call vid_kgauge
+    mov al, [vid_fdo]
+.g:
+    cmp al, 0FFh
+    jne .r
+    jmp short .x
+.c:
+    cmp al, 0FFh
+    je .x
     mov si, [vid_ph]
     mov ah, [si + RPH_NURG]
     cmp al, ah

@@ -1317,6 +1317,11 @@ def blocks_last(inst, box):
     out = u + [i for i in rest if not in_block(i, box)] + [i for i in rest if in_block(i, box)]
     assert sum(in_block(i, box) for i in rest) == RP_NBLOCK, \
         ("RP_NBLOCK: the instruments in the right block", sum(in_block(i, box) for i in rest))
+    # THE SHARED GAUGE is the LAST TWO, its label then its bar: VID looks at
+    # them by place whenever RRSX_GAUGE / GVAL move (vid_kgauge, 13.3.1)
+    assert [(i["type"] in (IT_TEXT, IT_STEXT) and i["src"] == TS_GAUGE) for i in out[-2:]] \
+        == [True, False] and out[-1]["type"] == IT_HBAR and out[-1]["src"] == SRC["gauge"], \
+        "the shared gauge's label and bar are the layout's last two (vid_kgauge)"
     return out
 
 

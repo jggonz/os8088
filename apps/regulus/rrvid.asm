@@ -831,6 +831,7 @@ VVAR vid_hseg, 2                ; the hidden one's
 VVAR vid_dseg, 2                ; the one the HUD writes
 VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
 VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
+VVAR vid_fgd, 1                 ; ...and the shared gauge (vid_kgauge): one word
 VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_glyph, 8               ; ONE glyph, out of TABLES (rr_glyph8, 13.4)
