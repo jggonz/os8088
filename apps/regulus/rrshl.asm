@@ -648,7 +648,15 @@ sh_tbox:
     mov byte [sh_tpil], 1
     mov byte [es:di], ' '
     inc di
-    mov si, sh_pilot
+    mov al, [sh_trc + RRRS_META + RRMS_LBG] ; THE LAST RUN'S PILOT (H5:
+    cmp al, RRSHP_BGS           ; a live run's own, NEW RUN writes it; a
+    jb .pg                      ; fresh slot's 0, the default)
+    xor ax, ax
+.pg:
+    mov ah, SH_PILOTB
+    mul ah
+    add ax, sh_pilot
+    xchg si, ax
     mov al, TS_NAME
     call sh_bstr
     mov al, [sh_trc + RRRS_META + RRMS_LCLASS]

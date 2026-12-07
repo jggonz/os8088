@@ -118,6 +118,7 @@ def one(tag, machine):
         RF.shot(m, tag, "d0-newrun-docked")
         # 1. THE REFIT LOSS
         if d["mode"] == K["RRMO_STATION"]:
+            RG.intro_past(m, p)         # (the tutorial and the talk first: H7)
             leave(m, p, tag, "the docked start")
             why, srun = saved(m, p, tag, "the save on LEAVE")
             check(why == R.SW_OK and srun[G.run_at("run_flags") + 1] == 0,

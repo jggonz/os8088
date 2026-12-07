@@ -133,7 +133,7 @@ HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
         "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",)}
 TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
-         "HELP": "H", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10"}
+         "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10"}
 
 
 def spine_keys(path=SPINE):
@@ -422,7 +422,7 @@ def topic_selfcheck():
         assert ships[(2, c)]["title"] == nm, nm
     assert (3, 0) in ships and (1, 0) in ships and (4, 0) in ships and (5, 0) in ships
     tut = unpack_topic(topic_bytes("TUTOR"))["entries"]
-    assert sorted(tut) == [(1, i) for i in range(5)], "five tutorial pages"
+    assert sorted(tut) == [(1, i) for i in range(6)], "six tutorial pages (H-S24's five and STATIONS, H7)"
     for bg in range(rrship.BG_N):                     # every background talks
         assert (1, bg << 4) in unpack_topic(topic_bytes("STORY"))["entries"]
         assert (3, bg) in ships

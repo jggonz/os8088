@@ -644,6 +644,20 @@ def nr_pages(m, p, what):
         NK.key(p, "Enter", "NEW RUN: past %s" % step)
 
 
+def intro_past(m, p):
+    """THE ARRIVAL'S PAGES (REGULUS-SPEC 19.13.1, Wave H7): a NEW RUN's first
+    station opens the tutorial (a slot's first run) and the backstory talk
+    over the station screen; Esc skips each (the RUN block's run_intro 1 ->
+    2 -> 0). -> the presses it took"""
+    n = 0
+    while run_block(m, p)[G.run_at("run_intro")] and n < 3:
+        NK.key(p, "Escape", "past the arrival's pages (run_intro %d)"
+               % run_block(m, p)[G.run_at("run_intro")])
+        p.wait_ticks(4)
+        n += 1
+    return n
+
+
 def undock(m, p, tag):
     """NEW RUN starts DOCKED (RR_ABI 72): once its save is written, the
     STATION screen - Esc LEAVEs (the launch, the save on the way out); back
@@ -656,6 +670,7 @@ def undock(m, p, tag):
                  "save (want STATION: a run starts docked)" % (tag, p.block()["mode"])):
         return
     p.wait_ticks(4)
+    intro_past(m, p)
     NK.key(p, "Escape", "LEAVE the home station")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
     try:

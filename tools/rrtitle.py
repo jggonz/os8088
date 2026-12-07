@@ -340,7 +340,8 @@ def emit(outdir):
     L.append('sh_slabs: db ' + ', '.join("'%s'" % n for n, _k in STAT_BARS))
     L.append('sh_croles: db ' + ', '.join("'%-8s'" % c['role'][:8] for c in SHIP.CLASSES))
     import rrface as F
-    L.append("sh_pilot: db '%s', 0" % F.OWN_PILOT)
+    L.append("sh_pilot: db " + ", ".join("'%-7s', 0" % n[:7] for n in PILOT_NAMES))
+    L.append("SH_PILOTB equ 8")
     for ad in ("lo", "herc"):
         b = R.pack_scene({"backdrop": planet_bd("herc" if ad == "herc" else "cga")})
         db('sh_tbd%s' % ad, b[K["RRSC_BD"]:K["RRSC_BD"] + R.KEEP_REC])
@@ -369,9 +370,18 @@ CHOICE_W = 14          # a choice's value (SH_CHW)
 OWN_PILOT_NAME = None
 
 
-def _pilot():
-    import rrface as F
-    return F.OWN_PILOT
+PILOT_NAMES = ["VANCE"]  # the pilot of each BACKGROUND (rrship.BACKGROUNDS;
+                         # rrface.OWN_PILOT's art is the only portrait yet)
+assert len(PILOT_NAMES) == SHIP.BG_N
+
+
+def _pilot(meta=None):
+    """THE LAST RUN'S PILOT (H5, the owner: "per run, not per save slot ...
+    when you don't have an active run, its the last one's pick, or the
+    default for a brand new slot"): META's last_bg - a live run's own, NEW
+    RUN writes it - out of range the default"""
+    bg = meta["last_bg"] if meta else 0
+    return PILOT_NAMES[bg if bg < SHIP.BG_N else 0]
 
 
 def _cname(c):
@@ -393,8 +403,8 @@ def licence_lines(n, why, rec, fwhy=0):
         L[2] = A("NO PILOT", SLOT["LAB"] | SHA_DIM)
     else:
         pilot = True
-        L[0] += [(" ", 0)] + A(_pilot(), SLOT["NAME"])
         m, st = rec["meta"], rec["state"]
+        L[0] += [(" ", 0)] + A(_pilot(m), SLOT["NAME"])
         cls = m["last_class"]
         if st == SHIP.SS_LIVE:
             sh = SHIP.ship_unpack(rec["run"][SHIP.run3_at("run_ship"):SHIP.run3_at("run_ship") + SHIP.SHIP_SIZE])
