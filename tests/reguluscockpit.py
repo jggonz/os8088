@@ -503,10 +503,11 @@ def stop(m, p):
     p.wait_ticks(3)
 
 
-def kill_ahead(m, p, tag, where):
+def kill_ahead(m, p, tag, where, before=None):
     """A gunship 200 m dead ahead (the spawn record, NAV's way in at an
     interception), pinned - AI frozen, still, shield 0, hull 1 - and killed
-    by the player's own fire (Space held) -> a debris field was born."""
+    by the player's own fire (Space held) -> a debris field was born.
+    before(): called with it pinned, before the fire (scan_fight)."""
     stl = p.block()["segs"]["STATE"] << 4
     o = K["RRST_NAV"] + S.nvb()["SPAWN"]
     M.heap_read(m, lambda mm: mm.write(
@@ -522,6 +523,8 @@ def kill_ahead(m, p, tag, where):
         mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
         mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
     M.heap_read(m, pin, "the enemy pinned")
+    if before:
+        before()
     m.key("Space", down=True, up=False)
     try:
         M.until(m, lambda mm: mm.read(stl + S.offs_of("thing"), 1)[0] == S.TK_FIELD
@@ -534,6 +537,84 @@ def kill_ahead(m, p, tag, where):
     th = m.read(stl + S.offs_of("thing"), 1)[0]
     return check(th == S.TK_FIELD, "%s: %s: the pinned gunship (hull 1) under the "
                  "player's fire and no debris field (thing 0 kind %d)" % (tag, where, th))
+
+
+def scan_fight(m, p, tag, adapter, npg):
+    """THE S RULE IN A FIGHT (REGULUS-SPEC 17.12; the owner: "first S if the
+    smaller panel is autodrawn... second S if the first S brings up the
+    smaller scan"), the gunship pinned in contact: the FIRST S opens the
+    COMPACT scan - the lower console's RIGHT block alone (rrpanel.form_box),
+    the enemy's hull, shield and weapons - and leaves SPD, NRG and PWR live;
+    the SECOND S the FULL scan (mode PANEL) with the compact one standing; S
+    closes it - SYSTEM, the compact scan the panel again, NO MODE SET (the
+    geometry's generation as it was) and on every page, six frame ends, the
+    right block as the compact scan drew it (the Hercules' PWR was replayed
+    over it by the follower page, 2026-12-07); Esc puts it away."""
+    import regulusnavkeys as NK
+    import rrtext as TX
+    sl = p.block()["segs"]["SCENE"] << 4
+    M.until(m, lambda mm: NK.nav_now(mm, p).flags & NK.N.NVF_CONTACT, "the contact",
+            guest=10.0)
+    p.wait_ticks(30)                    # (your own lock, if it comes, stands:
+    card = Card(m, adapter) if adapter != "p16" else None      # not a NEW threat)
+    bx, by, bw, bh = RP.form_box("herc" if adapter == "herc" else "lo")
+    g0 = NK.geom_gen(m, p)
+    key(p, "KeyS")
+    M.until(m, lambda mm: NK.panel(mm, p)[0] == 1, "the compact scan", guest=10.0)
+    p.wait_ticks(6)
+    c = NK.panel(m, p)
+    txt = bytes(m.read(sl + K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"]))
+    keys = set()
+    i = txt.index(b"\0") + 1
+    while txt[i]:
+        keys.add(txt[i])
+        i = txt.index(b"\0", i) + 1
+    check(c[:3] == (1, K["RRPS_SCAN_FIGHT"], K["RRPF_CONSOLE"])
+          and {TX.FIELDS.index(f) + 1 for f in ("hull", "shield", "weapons")} <= keys,
+          "%s: the first S in contact: (cons, situation, form) %r, the entry's keys %r - "
+          "want the COMPACT scan (1, SCAN_FIGHT, CONSOLE) with HULL, SHIELD and WEAPONS"
+          % (tag, c[:3], sorted(keys)))
+    form = [card.pixels(pg, bx, by, bw, bh) for pg in range(npg)] if card else None
+    shot = os.environ.get("RFSHOTS")
+    key(p, "KeyS")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
+    p.wait_ticks(10)
+    c = NK.panel(m, p)
+    check(c[0] == 1, "%s: the second S opened the full scan and took the compact one "
+          "down (RRSI_CONS %d)" % (tag, c[0]))
+    key(p, "KeyS")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the full scan", 20.0)
+    bad = []
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": frame_end()}])
+    try:
+        for k in range(6):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+            if card:
+                for pg in range(npg):
+                    if card.pixels(pg, bx, by, bw, bh) != form[pg]:
+                        bad.append((k, pg))
+    finally:
+        m.breakpoints([])
+        m.run()
+    g1 = NK.geom_gen(m, p)
+    c = NK.panel(m, p)
+    if shot:
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(shot, "%s-scan-fight-back.png" % tag), wd, ht, data)
+    check(g1 == g0, "%s: the full scan's return in a fight was a MODE SET (generation "
+          "%d -> %d)" % (tag, g0, g1))
+    check(c[:3] == (1, K["RRPS_SCAN_FIGHT"], K["RRPF_CONSOLE"]),
+          "%s: after the full scan (cons, situation, form) %r: want the compact scan "
+          "back (1, SCAN_FIGHT, CONSOLE)" % (tag, c[:3]))
+    check(not bad, "%s: the right block differs from the compact scan as drawn at "
+          "(frame end, page) %r - an instrument drawn over it" % (tag, bad))
+    key(p, "Escape")
+    M.until(m, lambda mm: NK.panel(mm, p)[0] == 0, "Esc: the compact scan away", guest=10.0)
+    print("reguluscockpit: %s: S in a fight - the compact scan (the right block), S: "
+          "the full scan over it, S: back with no mode set, the block untouched on "
+          "%d page(s), Esc: away" % (tag, npg), flush=True)
 
 
 def contact_leg(tag, machine, adapter, vidlst, npg):
@@ -562,7 +643,8 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
               "%s: at HIGHDOCK the TGT well reads %r by page (want %r), flags %02X "
               "(want LOCAL), the local object kind %d" % (
                   tag, [q["name"] for q in pg], stn, fl, st.lkind))
-        if kill_ahead(m, p, tag, "at HIGHDOCK"):
+        if kill_ahead(m, p, tag, "at HIGHDOCK",
+                      lambda: scan_fight(m, p, tag, adapter, npg)):
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
                 q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
             check(fl & K["RRSIF_LOCAL"] and not fl & K["RRSIF_FIELD"]

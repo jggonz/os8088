@@ -3,8 +3,9 @@
 ; REGULUS-SPEC 17.12 in both its forms, the system MAP and the DOCK screen.
 ;
 ; %included by rrscr.asm, NAV's SCREENS module (slot M3, REGULUS-SPEC
-; 17.21: until RR_ABI 17 they were rrnav.asm's). THE SCREENS OWN THE PANEL: the CONSOLE form is drawn here
-; over the lower console's two blocks (their pixels saved first, in MODELS
+; 17.21: until RR_ABI 17 they were rrnav.asm's). THE SCREENS OWN THE PANEL: the CONSOLE form - the
+; COMPACT SCAN (17.12.2) - is drawn here over the lower console's RIGHT
+; block, rrpanel's own box (its pixels saved first, in MODELS
 ; above the panel text, and put back at the close), while VID leaves the
 ; instruments in them alone (RRSI_CONS); the VIEWFINDER form takes the 3D
 ; view in mode PANEL, its text drawn here and its turning object R3D's
@@ -24,6 +25,17 @@
 NVP_SAVE    equ 6144            ; MODELS: the console form's save-under (and,
                                 ; the viewfinder's, its message slot's)
 NVP_SAVEMAX equ RRP_OFF - NVP_SAVE   ; (up to the PROPS, RR_ABI 23)
+NVP_CMAX    equ 5632            ; the compact scan's save at most: Hercules'
+                                ; two pages, mode 0Dh's two of four planes
+NVP_MSAVE   equ NVP_SAVE + NVP_CMAX ; the message slot's (the viewfinder's
+                                ; hint): past it, so a compact scan standing
+                                ; through a full one keeps its own (17.12)
+%if NV_CRW_HERC * NV_CRH_HERC * 2 > NVP_CMAX || NV_CRW_LO * NV_CRH_LO * 8 > NVP_CMAX
+ %error "NVP_CMAX: the compact scan's save-under does not fit"
+%endif
+%if NVP_CMAX + 20 * 8 * 2 * 4 > NVP_SAVEMAX
+ %error "NVP_MSAVE: the message slot's save-under does not fit"
+%endif
 NVP_MW      equ 64              ; the line mask: bytes a row...
 NVP_MH      equ 12              ; ...rows
 NVC_BG      equ 0               ; colour roles: nv_colh, nv_colc, nv_colp
@@ -42,6 +54,11 @@ NVP_TTN     equ 3               ; a hail's teletype: characters a frame
 NVP_DWELL   equ 27              ; a POI's console form: the crosshair on it
                                 ; 0.75 s first
 NVP_FW      equ 0               ; a line's FLOW: fields
+NVP_FSHIP   equ (1 << RRT_F_HULL) | (1 << RRT_F_SHIELD) | (1 << RRT_F_WEAPONS) | (1 << RRT_F_SPEED) | (1 << RRT_F_THREAT)
+                                ; a SHIP's compact scan: its fields (nv_fsel)
+%if RRT_F_HULL > 15 || RRT_F_SHIELD > 15 || RRT_F_WEAPONS > 15 || RRT_F_SPEED > 15 || RRT_F_THREAT > 15
+ %error "NVP_FSHIP: a field's key past bit 15"
+%endif
 %define LY(x) (x)
 
 ; the layouts: x in 8-pixel bytes, y in screen rows (17.12's boxes)
@@ -66,32 +83,36 @@ LY_SY   equ 34
 LY_SW   equ 36
 LY_SH   equ 38
 LY_LW   equ 40                  ; a field's label: cells
-LY_CL   equ 42                  ; the console form's left block: x, y, w, h
-LY_CR   equ 50                  ; ...its right block
-LY_MX   equ 58                  ; the message slot: x byte, y (20 8x8 cells):
+LY_CR   equ 42                  ; THE COMPACT SCAN's box, the console form:
+                                ; x, y, w, h - the lower console's RIGHT block
+                                ; (rrpanel.form_bytes, via rrnav.inc's NV_CR*)
+LY_MX   equ 50                  ; the message slot: x byte, y (20 8x8 cells):
                                 ; the cockpit's own (NV_MSG*, rrship.msg_slot)
-LY_MY   equ 60
-LY_SUBX equ 62                  ; the sub-window in VIEW bytes of R3D's format:
-LY_SUBW equ 64                  ;   x, w (CGA: 4-pixel bytes)
-LY_MAPW equ 66                  ; the map: the plot's width, height, the list's x
-LY_MAPH equ 68
-LY_MAPL equ 70
-LY_MKX  equ 72                  ;   the plot's scale, x and y (/65536 su)
-LY_MKY  equ 74
+LY_MY   equ 52
+LY_SUBX equ 54                  ; the sub-window in VIEW bytes of R3D's format:
+LY_SUBW equ 56                  ;   x, w (CGA: 4-pixel bytes)
+LY_MAPW equ 58                  ; the map: the plot's width, height, the list's x
+LY_MAPH equ 60
+LY_MAPL equ 62
+LY_MKX  equ 64                  ;   the plot's scale, x and y (/65536 su)
+LY_MKY  equ 66
 nv_lyh:                         ; Hercules 720 x 348
     dw 17, 16, 56, 208, 12, 2, 0, 10
     dw 43, 32, 29, 12, 17, 156, 56, 6
     dw 19, 32, 22, 120, 10
-    dw 1, 256, 32, 72, 56, 252, 32, 86
+    dw NV_CRX_HERC, NV_CRY_HERC, NV_CRW_HERC, NV_CRH_HERC
     dw NV_MSGX_HERC, NV_MSGY_HERC, 2, 22    ; (the message slot: rrship.msg_slot)
     dw 480, 320, 61, 929, 600
 nv_lylo:                        ; 320 x 200: CGA and mode 0Dh
     dw 4, 8, 32, 128, 10, 1, 1, 6
     dw 19, 24, 16, 12, 4, 100, 32, 6
     dw 6, 24, 12, 72, 10
-    dw 0, 152, 14, 41, 25, 152, 15, 41
+    dw NV_CRX_LO, NV_CRY_LO, NV_CRW_LO, NV_CRH_LO
     dw NV_MSGX_LO, NV_MSGY_LO, 4, 24        ; (the message slot: rrship.msg_slot)
     dw 224, 176, 28, 421, 333
+%if nv_lylo - nv_lyh != LY_MKY + 2
+ %error "nv_lyh: a word per LY_* offset"
+%endif
 ; colours by role (NVC_*): Hercules 0/0FFh bytes, CGA 2-bit, mode 0Dh 4-bit
 nv_colh:    db 0, 0FFh, 0FFh, 0, 0FFh, 0, 0FFh, 0FFh
 nv_colc:    db 0, 1, 3, 0, 1, 0, 3, 2
@@ -104,6 +125,8 @@ nv_dbl2:    db 000h, 005h, 00Ah, 00Fh, 050h, 055h, 05Ah, 05Fh
 nv_s_scan:  db 'SCAN ', 0
 nv_s_comm:  db 'COMM ', 0
 nv_s_hint:  db 'S:CLOSE  PGDN:MORE', 0
+nv_s_cfoot: db 'S:FULL SCAN  ESC:CLOSE', 0   ; THE COMPACT SCAN's foot: the next S
+nv_s_cfsk:  db 'S:CLOSE', 0                  ; (...a Skirmish's: no full scan there)
 nv_s_hint2: db 'UP/DN  ENTER:CHOOSE', 0
 nv_s_hint3: db 'ENTER OR ESC: LEAVE', 0
 nv_s_dock:  db 'DOCK ', 0
@@ -761,6 +784,7 @@ nv_fstart:
     mov [nv_fsi], si
     xor ax, ax
     mov [nv_fval], ax
+    mov [nv_fseen], ax
     mov [nv_fstg], al
     mov [nv_fpara], al
     mov [nv_fany], al
@@ -799,6 +823,21 @@ nv_fline:
     jmp .again
 .fk:
     inc si
+    cmp al, 16                  ; NO KEY TWICE (a live HULL, then the entry's
+    jae .fk1                    ; own), and a compact scan's choice of them
+    mov cl, al                  ; (nv_fsel: a ship's hull, shield, weapons)
+    mov bx, 1
+    shl bx, cl
+    test [nv_fseen], bx
+    jnz .fsk
+    mov dx, [nv_fsel]
+    or dx, dx
+    jz .fk0
+    test dx, bx
+    jz .fsk
+.fk0:
+    or [nv_fseen], bx
+.fk1:
     dec al
     push si                     ; the label (nv_tlab's AL'th)
     push es
@@ -842,6 +881,15 @@ nv_fline:
 .fm:
     mov [nv_fval], si
     jmp .draw
+.fsk:
+    cmp byte [es:si], 0         ; (a field passed over: to its value's end)
+    je .fs1
+    inc si
+    jmp short .fsk
+.fs1:
+    inc si
+    mov [nv_fsi], si
+    jmp .again
 .para:
     cmp byte [nv_fpara], 0      ; (the paragraph's first line: a blank one
     jne .pp                     ; between it and the fields - unless the

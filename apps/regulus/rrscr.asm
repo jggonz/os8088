@@ -89,6 +89,7 @@ sc_init:
     mov byte [nv_lmode], 0FFh
     mov byte [nv_gal], 0        ; (the system map; no ring passage asked)
     mov byte [nv_gringl], 0
+    mov word [nv_pfull], 0      ; (no full scan asked, no compact one held)
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
     and al, RRDF_RESUME
@@ -441,5 +442,11 @@ nv_gtb      equ nv_gq + 32          ; 64: a line being made
 nv_xdst     equ nv_gtb + 64         ; db THE EXPANDER's gate: its node, 0FFh
 nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
 nv_xdn      equ nv_xsec + 2         ; 9: ...its name
-SC_BSS      equ nv_xdn + 9 - rr_image_end
+; THE COMPACT SCAN (17.12, the cockpit's part 2)
+nv_pfull    equ nv_xdn + 9          ; db 1: the next nv_popen is the FULL scan
+nv_chold    equ nv_pfull + 1        ; db 1: a compact scan stands under it
+nv_hold     equ nv_chold + 1        ; 4: nv_psit .. nv_pkid as they stood
+nv_fsel     equ nv_hold + 4         ; dw the flow's fields: a key's bit (0 all)
+nv_fseen    equ nv_fsel + 2         ; dw ...and the keys shown (none twice)
+SC_BSS      equ nv_fseen + 2 - rr_image_end
     RR_MODULE_END SC_BSS
