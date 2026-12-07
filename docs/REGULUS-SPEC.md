@@ -166,6 +166,34 @@ build; proposals, NOT built):
 | the kernel's 8x8 glyphs, `RR_GLYPH_BYTES` (512) | the bss of the video module (VID, VP or VIDC), SHL, SCR and DBG, each copied by `RRSV_GLYPHS` at INIT | up to 4 copies, 2,048 bytes in slots where 512 would do | one copy, taken once at the door into the spare tail of a shared segment (TABLES has 8,192 - the ART's 6,303 = 1,889 bytes after the ART is read), named by a context word | saves 1,536 bytes of slot bss when all four are loaded; costs each text loop an ES (or DS swap) for the glyph read - a segment override is 2 cycles and a byte a glyph row, and every module's text routine changes |
 | `rrnav.py`'s tables (`rrnav.inc`, 2,085 bytes), the shared arithmetic (`rrnavm.inc`, 845) and R3D's geometry table (`rrgeom.inc`, 54) | both NAV's and SCR's images (17.21 shares them as SOURCE) | twice in the module cache and twice in the slots: about 2,984 bytes each way | the tables as a part (`OP_ASSET`) read at the door into a shared segment both reach through a context word, as the TEXT is into MODELS; the arithmetic stays duplicated (code is cheaper copied than called across a module boundary: section 3, rule 5) | saves about 2,085 bytes of cache and of SCR's slot; costs an override on every table read in NAV's tick (`nv_cosq`, `nv_atan`, `nv_ease` are DS-relative now) and a part row |
 
+### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34)
+
+COMPOSE's frame (`RR_COMP_PIX` 256 to `RRD_LRECT` + 1,020: about 15KB) is
+drawn only where R3D composes: CGA (R3DC) and a Hercules beside a colour
+card (R3DH). A VGA or an EGA (R3DP, VP's pages) and a lone Hercules (R3DK,
+the hidden page) use its first 256 bytes alone - the dirty list, `RRD_HSEG`,
+`RRD_DREW`. So 15KB of the claim is idle on those two machines. **What
+stands in the way is the order of events**: the carve is granted when the
+package LOADS, before its window exists, and the adapter is known only at a
+door (`OSAPI_FSX_CAPS` on the window's display) and can change between two
+doors (a window moved to another display: `rr_cfor`). The part table cannot
+size a row after that, by the standard's own rule (SPEC.md 20.12.4: no
+`OP_LAZY | OP_ZERO` - a lazy scratch part is `OSAPI_MEM_CLAIM` with extra
+steps; `OP_OPT` is refused or granted at launch, not by adapter).
+
+What it would take: COMPOSE's frame as an `OSAPI_MEM_CLAIM` made at the door
+on a machine that composes (and given back at a door that does not), its
+256-byte header kept in the carve; the claim's word in `rr_segd` and
+`rr_rlist` (a selector on kern_mega, its paragraph in a real-mode bracket),
+declared movable with a `ret` proc (nothing holds a word inside it between
+doors), and a refusal at the door - a machine that launched may not find
+16KB at a later door, a failure the game has not had since everything moved
+into the launch claim. About 60-100 spine bytes. What it buys: 15KB of free
+heap on a VGA, an EGA and a lone Hercules - and **nothing under the ceiling**,
+which the composing machines bind (the owner: "not really getting us total
+RAM to develop with"). Left for the day the VGA machine's free heap is the
+question.
+
 ### 2.3 The ceiling
 
 **The ceiling is 440KB, and it is measured** (2026-12-06), on the machine
