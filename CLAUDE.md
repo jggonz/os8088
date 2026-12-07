@@ -502,6 +502,23 @@ user gives a different workflow. `apps/wirefleet/` and its SPEC.md section
   the feature. "kern_mega frees it instead" or "not on mega" is a gap to
   close, never "by design" - unless the owner has agreed to that one gap.
   Name kern_mega's rows beside kern_big's when you verify.
+- **On kern_mega, RAM IS RAM** (the owner, 2026-12-07). kern_big is a
+  real-mode OS: memory above 640KB really is special there, reachable only
+  through XMS copies, so a byte moved out of conventional memory is a byte
+  saved. kern_mega is a PROTECTED-MODE OS: its own `.cold` and `.mega` run
+  from above 1MB, and so can packages, so a byte gained above 640KB is worth
+  almost exactly what a byte gained below it is. **Count kern_mega's bytes
+  in EVERY section they are kept in** - `.text`, `.bss`, `.lowbss`,
+  `.cold` AND `.mega` - when pricing a change or quoting what a size pass
+  saved, and never headline a kern_mega figure that leaves `.mega` out.
+  "Moved above 1MB" is not "saved" on kern_mega, and "it is only `.mega`"
+  is not "free". `MEGA_RESIDENT` is still the line the BUDGET binds
+  (conventional memory after the switch); it is not the measure of what a
+  change costs. A kernel bytes report states kern_mega's all-sections
+  figure first (docs/reports/KERNEL-BYTES-SINCE-SQUASH-2026-12-07.md is the
+  first that does). This rule has been relitigated in round after round:
+  size pass 3 saved about 6KB on kern_mega, and a report that summed only
+  the sections that matter on kern_big called it 2.4KB.
 - **kern_mega-only package code is the ARM's, never the shipped build's**
   (SPEC.md 20.18). The owner's rule:
   *"mega specific work that more than trivially increases the disk size is
