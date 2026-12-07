@@ -8,17 +8,19 @@ threshold edited, a check deleted, a module the Makefile forgot to hand it) is
 caught by something that is not the gate:
 
   * tools/rrbudget.py passes on the tree's spine and modules, and FAILS on a
-    doctored module over 90% of its slot and on one built with another ABI
-    (the gate's own red arm, run every time);
+    doctored module that no longer fits a 64KB segment, on one built with
+    another ABI and on a module whose need disagrees with the slot table the
+    spine was assembled with; it only WARNS (a WATCH line, rc 0) on one past
+    40KB (the owner, 2026-12-07: the one FAIL is the real limit);
   * every module's header is a module's ('RRM1', the ABI, a slot that exists,
     an image length equal to the part, ds_cell and the context block zero as
     shipped, the context block straight after the verbs), its verb table has
     INIT/EXIT/INFO/SELFTEST plus every verb its SLOT CLASS defines
     (REGULUS-SPEC 4.2), and every verb lands inside its image past the
     context block;
-  * no module's image + bss is over 90% of its slot, the spine's image + bss
-    is under RR_SPINE_MAX (16KB), and the spine carries its debug block at
-    RR_DBG_OFF with the ABI;
+  * every module fits a 64KB segment (image + bss, and image + the loader's
+    room), the spine's image + bss fits its segment, and the spine carries
+    its debug block at RR_DBG_OFF with the ABI;
   * the spine's module directory (rr_mdir, read out of the ASSEMBLED spine
     through its listing, and again through the debug block's RRDB_MDIR, which
     is how the gate finds it) names each module's id, slot, part row and
@@ -26,9 +28,11 @@ caught by something that is not the gate:
     STITCHED package's part there, unpacked, is that module's binary byte for
     byte, with that id and slot in its header - so what was gated is what
     ships;
-  * the carve's rows are OP_ZERO scratch of exactly the slot, shared segment
-    and module cache ROW KB rrabi.inc says (REGULUS-SPEC 2's table), and the
-    total is the launch claim;
+  * the carve's rows are OP_ZERO scratch of exactly the KB this row DERIVES
+    for each slot from the stitched modules' own headers (REGULUS-SPEC 2:
+    the largest occupant's image + bss or image + RR_LOAD_ROOM, rounded up to
+    a KB; 1 for a slot no module is built for), and the shared segment and
+    module cache rows rrabi.inc says, and the total is the launch claim;
   * THE MODULE CACHE (REGULUS-SPEC 7.4), by this row's own model of the door
     and not the gate's: every machine's PIN set fits the rows, first fit in
     the directory's order; every module with alternates is marked so and no
@@ -138,15 +142,20 @@ def audit_module(name, b):
         if not code0 <= v < image:
             bad.append("%s: verb %d is at %d, outside its code (%d..%d)"
                        % (name, i, v, code0, image))
-    cap = K["RRS_%s_KB" % sname] * 1024
-    if 100.0 * (image + bss) / cap > 90.0:
-        bad.append("%s: image + bss %d is %.1f%% of slot %s's %d - over 90%%"
-                   % (name, image + bss, 100.0 * (image + bss) / cap, sname,
-                      cap))
-    if image + K["RR_LOAD_ROOM"] > cap:
-        bad.append("%s: image %d leaves the loader under %d bytes of slot %s"
-                   % (name, image, K["RR_LOAD_ROOM"], sname))
+    if max(image + bss, image + K["RR_LOAD_ROOM"]) > 65536:
+        bad.append("%s: image %d + bss %d (or the loader's %d) is over a 64KB "
+                   "segment" % (name, image, bss, K["RR_LOAD_ROOM"]))
     return bad
+
+
+def slot_kb(heads):
+    """This row's own derivation of the slot table (REGULUS-SPEC 2) from
+    [(slot, image, bss)]: by slot, KB."""
+    out = [1] * len(SLOTS)
+    for slot, image, bss in heads:
+        n = max(image + bss, image + K["RR_LOAD_ROOM"])
+        out[slot] = max(out[slot], -(-n // 1024))
+    return out
 
 
 def audit_spine(b):
@@ -154,9 +163,9 @@ def audit_spine(b):
     if b[:2] != b"O8":
         return ["spine: not a package image"]
     image, bss = struct.unpack_from("<HH", b, 8)
-    if image + bss > K["RR_SPINE_MAX"]:
-        bad.append("spine: image + bss %d, over RR_SPINE_MAX %d"
-                   % (image + bss, K["RR_SPINE_MAX"]))
+    if image + bss > 65536:
+        bad.append("spine: image + bss %d, over its 64KB segment"
+                   % (image + bss))
     o = K["RR_DBG_OFF"]
     if b[o:o + 4] != b"RRDB":
         bad.append("spine: no 'RRDB' at RR_DBG_OFF %d" % o)
@@ -180,14 +189,15 @@ def run_gate(spine, mods, abi=None):
     """tools/rrbudget.py over a spine and modules; `abi`: a doctored copy of
     rrabi.inc to read the budgets from (its ABI_INC, patched in a child)."""
     gate = os.path.join(ROOT, "tools", "rrbudget.py")
+    sp = ["--spine", spine] if spine else []
     if abi is None:
-        cmd = [sys.executable, gate, "--spine", spine] + mods
+        cmd = [sys.executable, gate] + sp + mods
     else:
         cmd = [sys.executable, "-c",
                "import sys, runpy; sys.argv = sys.argv[1:]; "
-               "g = runpy.run_path(%r); g['equs'].__defaults__ = (%r,); "
+               "g = runpy.run_path(%r); g['equs'].__defaults__ = (%r, None); "
                "sys.exit(g['main']())" % (gate, abi),
-               gate, "--spine", spine] + mods
+               gate] + sp + mods
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -225,7 +235,13 @@ def main():
 
     # --- the carve: rows 0..12 - the slots, the shared segments and the
     # module cache (REGULUS-SPEC 7.4) -----------------------------------------
-    want_kb = [K["RRS_%s_KB" % s] for s in SLOTS] + \
+    heads = []
+    for _mid, _slot, row, _cls in dirs:
+        if row < len(rows):
+            pb = part_bytes(raw, rows[row])
+            if pb[:4] == b"RRM1":
+                heads.append((pb[6], u16(pb, 8), u16(pb, 10)))
+    want_kb = slot_kb(heads) + \
               [K["RR_%s_KB" % s] for s in SEGS] + \
               [K["RR_CACHE%d_KB" % r] for r in range(K["RR_NCROW"])]
     got_kb = [r["zkb"] for r in rows[:len(want_kb)]]
@@ -337,7 +353,7 @@ def main():
                  "cannot be brought in"),
                 ("a cache row over one segment", {"RR_CACHE1_KB": 68},
                  "one segment"),
-                ("a launch claim over the ceiling", {"RRS_M2_KB": 400},
+                ("a launch claim over the ceiling", {"RR_STATE_KB": 400},
                  "launch claim")):
             if edits is None:
                 continue
@@ -356,15 +372,15 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         victim = max(mods, key=lambda p: os.path.getsize(p))
         b = bytearray(open(victim, "rb").read())
-        cap = K["RRS_%s_KB" % SLOTS[b[6]]] * 1024
-        over = bytearray(b)
-        struct.pack_into("<H", over, 10, int(cap * 0.95) - len(b))
+        over = bytearray(b)             # image + bss one byte past 64KB
+        struct.pack_into("<H", over, 10, 65537 - len(b))
         wrong = bytearray(b)
         wrong[5] = (K["RR_ABI"] + 1) & 0xFF
         verbs = bytearray(b)
         struct.pack_into("<H", verbs, K["RRH_VERBS"], len(b) + 2)
         for tag, img, gate_sees, mine in (
-                ("over 90%", over, "90%", "over 90%"),
+                ("over a 64KB segment", over, "64KB segment",
+                 "64KB segment"),
                 ("wrong abi", wrong, "abi", "abi"),
                 ("verb outside its image", verbs, None, "verb 0")):
             p = os.path.join(tmp, "doctored.bin")
@@ -378,10 +394,30 @@ def main():
             check(any(mine in q for q in probs),
                   "this row's own audit refuses a module %s (%s)"
                   % (tag, probs), "the row's red arm")
+        # THE WATCH (REGULUS-SPEC 2): past 40KB a WARNING in the table and
+        # NOT a failure - the owner's "fail at 52KB just means a 52KB limit"
+        watch = bytearray(b)
+        struct.pack_into("<H", watch, 10, 41 * 1024 - len(b))
+        p = os.path.join(tmp, "watched.bin")
+        open(p, "wb").write(watch)
+        rc, out = run_gate(None, [p])
+        check("WATCH module" in out and rc == 0, "rrbudget WATCHES a 41KB module and fails "
+            "nothing for it", "the watch is a warning, never a limit:\n" + out)
+        # A SLOT TABLE THAT DISAGREES WITH THE BUILD: the spine assembled
+        # for these modules, one module grown a KB past its slot
+        grown = bytearray(b)
+        struct.pack_into("<H", grown, 10, u16(b, 10) + 2048)
+        p = os.path.join(tmp, os.path.basename(victim))
+        open(p, "wb").write(grown)
+        rc, out = run_gate(spine_p, [m if m != victim else p for m in mods])
+        check(rc != 0 and "stale rrlayout.inc" in out, "rrbudget refuses a "
+              "spine whose slot table these modules disagree with (rc %d)"
+              % rc, "a slot smaller than its module would be overrun:\n"
+              + out)
         big = bytearray(spine)
-        struct.pack_into("<H", big, 10, K["RR_SPINE_MAX"] - u16(spine, 8) + 1)
-        check(any("RR_SPINE_MAX" in q for q in audit_spine(bytes(big))),
-              "this row's own audit refuses a spine one byte over 12KB")
+        struct.pack_into("<H", big, 10, 65536 - u16(spine, 8) + 1)
+        check(any("64KB" in q for q in audit_spine(bytes(big))),
+              "this row's own audit refuses a spine one byte over 64KB")
     done("t_regulus_budget")
 
 

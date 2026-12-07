@@ -18,8 +18,8 @@
 ;   * the debug block, at RR_DBG_OFF, and the taps
 ;
 ; NOTHING GAME-SPECIFIC GOES HERE. If a routine knows what a ship is, it is in
-; the wrong segment. The budget is RR_SPINE_MAX (16KB of image + bss) and the
-; %error at the foot of this file is the gate.
+; the wrong segment. tools/rrbudget.py prints its size every build and WATCHES
+; it past 40KB; the %error at the foot of this file is its segment's end.
 ; =============================================================================
 %include "os88api.inc"
     OS88_HEADER 'Regulus Run', rr_entry, OS88_F_ICON | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
@@ -32,6 +32,8 @@
     dw 0x1e78, 0x3e7c, 0x7ffe, 0x7ffe, 0x63c6, 0x4182, 0x0180, 0x0000
     OS88_ICON16_END
 %include "rrabi.inc"
+%include "rrlayout.inc"         ; RRS_*_KB: the DERIVED slot table (rrbudget.py
+                                ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
@@ -1253,10 +1255,14 @@ rr_mload:
 ; Clobbers BX
 rr_ldcap:
     xor bh, bh
-    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10
-    shl dh, 1
-    shl dh, 1
+    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10 (a 64KB
+    shl dh, 1                   ; slot, the derived table's limit, is
+    shl dh, 1                   ; 0FFFFh: rrbudget allows it)
     xor dl, dl
+    or dx, dx
+    jnz .c
+    dec dx
+.c:
     mov [rr_ld_cap], dx
     shl bx, 1
     mov es, [rr_segd + bx]
@@ -3016,6 +3022,6 @@ RRVAR rr_kmap, KEYMAP_BYTES     ; OSAPI_KEY_MAP's answer, a tick at a time
 RRVAR rr_obuf, RR_OFSZ          ; the options file, read or about to be written
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
-%if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > RR_SPINE_MAX
- %error "THE SPINE IS OVER ITS 16KB BUDGET (RR_SPINE_MAX): it holds nothing game-specific - move the routine to a module (docs/REGULUS-SPEC.md 2)"
+%if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > 65536
+ %error "THE SPINE NO LONGER FITS ITS SEGMENT: it holds nothing game-specific - move the routine to a module (docs/REGULUS-SPEC.md 2)"
 %endif

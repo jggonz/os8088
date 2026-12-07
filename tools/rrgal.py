@@ -1129,7 +1129,7 @@ RUN_LAYOUT = [
     ('run_stage', 512, 'the next system\'s record, generated during the lane'),
     ('run_work', 512, 'the galaxy generator\'s scratch, at NEW RUN and CONTINUE only (G4)'),
 ]
-RUN_MAX = 7168 - 5440
+RUN_MAX = 9216 - 5440            # RRST_PRIV - RRST_RUN (RR_ABI 34: 7168 before)
 RUN_SAVED = 'run_nodes'         # the save file holds the block up to this field (the cache regenerates)
 RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest is scratch
 RUNF_ALIVE = 1                  # run_flags: the run is on
