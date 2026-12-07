@@ -486,7 +486,12 @@ def page_check(m, p, st, lst, tag):
     one: drawn on a page out of sight and copied at the end, it would still
     show the last open's class or the flight."""
     herc = tag.startswith("herc")
-    x0, y0, pw = (136, 16, 112) if herc else (32, 8, 64)
+    # (MartyPC's Hercules picture starts 16 pixels into the card's line: the
+    # view's x 136 is the picture's 120. Read at 136 the region ran 16
+    # pixels past the panel's gutter into the grid area, whose hull - an
+    # ATLAS's reaches the area's left edge, a WREN's does not - is drawn
+    # after st_right: the "76 pixels" the row once allowed for)
+    x0, y0, pw = (120, 16, 112) if herc else (32, 8, 64)
     sw, sh_ = (720, 350) if herc else (320, 200)
     seg = st.seg()
     hs = holds()
@@ -512,7 +517,7 @@ def page_check(m, p, st, lst, tag):
         m.run()
         a, b = panel(mid, w1, h1), panel(end, w1, h1)
         bad = sum(1 for u, v in zip(a, b) if u != v)
-        check(bad < 200, "%s: open %d (%s) drew out of sight: %d of the panel's pixels on the glass "
+        check(bad == 0, "%s: open %d (%s) drew out of sight: %d of the panel's pixels on the glass "
               "a frame after it was put were not yet its own" % (tag, rep + 1, name, bad))
         m.key("KeyI")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
