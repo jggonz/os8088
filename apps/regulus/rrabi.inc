@@ -215,22 +215,24 @@ RRFA_OV         equ 22          ;   overlays: db x byte, db row, db bytes, db
 RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 
 ; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW OP_ZERO rows after the shared
-; segments, a DIRECTORY over them (RRCD_*): the modules this machine loads
-; held EXPANDED, filled at the door, so no load inside the bracket reads the
-; disk. A row is one segment: <= 64. An image lies whole in one row.
-; tools/rrbudget.py places one machine's modules as the door does and fails
-; the build when its PIN set and its largest KEEP module do not fit.
-; Sized (RR_ABI 17, the owner's 2026-12-06 direction) so that EVERY machine
-; keeps at least rrbudget's CACHE_SPARE_KB (24) spare beside all it loads:
-; the tightest, Hercules + colour, held 86,864 then and kept 27,824. Row 1
-; grew 48 -> 64 at RR_ABI 31 (REGULUS-SPEC 2, 7.4): NAV's lane and galaxy and
-; SCR's map had taken the spare to 8,880, and the rule was restored.
+; segments, a DIRECTORY over them (RRCD_*): the KEEP modules held EXPANDED,
+; filled at the door, so no load inside the bracket reads the disk. A row is
+; one segment: <= 64. An image lies whole in one row. The rows' KB are
+; DERIVED (RR_ABI 34): rrbudget.py --emit packs every KEEP module, first fit
+; in the directory's order, and writes RR_CACHE0_KB, RR_CACHE1_KB into the
+; spine's rrlayout.inc. The PIN modules are not here: they stay in their
+; slots (RRMC_PIN)
 RR_NCROW        equ 2
-RR_CACHE0_KB    equ 64
-RR_CACHE1_KB    equ 64
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
-RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
-                                ; first, never evicted
+RRMC_PIN        equ 0           ; every bracket of this machine runs it:
+                                ; RESIDENT in its slot from the first door to
+                                ; the window's close, NEVER cached (RR_ABI 34:
+                                ; its INIT must take the image its EXIT left)
+RRMC_FRESH      equ 2           ; a PIN module whose INIT needs a PRISTINE
+                                ; image (R3D: it converts its models in place
+                                ; and saves patch sites as assembled): CACHED,
+                                ; never evicted, copied at every load - the
+                                ; class every PIN module had until RR_ABI 34
 RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
                                 ; evicted least recently LOADED first
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
@@ -879,7 +881,9 @@ RRI_CMISS       equ 18          ; dw loads it could not, inside a bracket: each
                                 ;   a RETURN DOOR (REGULUS-SPEC 7.4)
 RRI_CEVICT      equ 20          ; dw images evicted to make room
 RRI_DOORS       equ 22          ; dw brackets entered since launch
-RRI_SIZE        equ 24
+RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
+                                ;   copy, no read (REGULUS-SPEC 7.4, RR_ABI 34)
+RRI_SIZE        equ 26
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused.
                                 ;   AL | RRP_NOW: no wait - selected, and on a

@@ -78,6 +78,7 @@ vid_init:
     call vid_artld                  ; is the ART in TABLES (13.5)
     call vid_optap                  ; (the plain HUD verb)
 vid_exit:                           ; a flipping mode: page 0 back first
+    call vid_rest                   ; (the image as assembled: 7.4)
 %ifdef VIDB_HERC
     cmp byte [vid_flip], 0          ; (rrvidhud.inc; REGULUS-SPEC 8.4)
     je vid_ok

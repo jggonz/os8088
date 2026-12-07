@@ -34,12 +34,14 @@ caught by something that is not the gate:
     a KB; 1 for a slot no module is built for), and the shared segment and
     module cache rows rrabi.inc says, and the total is the launch claim;
   * THE MODULE CACHE (REGULUS-SPEC 7.4), by this row's own model of the door
-    and not the gate's: every machine's PIN set fits the rows, first fit in
-    the directory's order; every module with alternates is marked so and no
-    other is; DBG and NAV are KEEP and nothing a flight's mode rows name is;
-    and the gate REFUSES a tree whose cache rows are too small for the PIN
-    set, one whose largest KEEP module cannot be brought in, and one whose
-    launch claim passes the ceiling - each from a doctored copy of rrabi.inc.
+    and not the gate's: the cache rows are the KB this row derives (every
+    machine's KEEP and FRESH modules, first fit in 40KB rows); every
+    machine's cached set fits them; every module with alternates is marked
+    so and no other is; DBG, NAV and SCR are KEEP, the R3D builds FRESH and
+    the rest of a flight's modules PIN - resident in a slot of their own
+    (RR_ABI 34); and the gate REFUSES a KEEP module put in a PIN module's
+    slot, a launch claim past the ceiling (a doctored rrabi.inc) and a spine
+    whose cache rows its KEEP modules have outgrown.
 
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
@@ -202,6 +204,49 @@ def run_gate(spine, mods, abi=None):
     return r.returncode, r.stdout + r.stderr
 
 
+def machines(dirs):
+    """Every pick of one alternate a slot (a superset of rrbudget's
+    MACHINES: this row's own, deliberately wider)."""
+    import itertools
+    per = {}
+    for mid, slot, _row, cls in dirs:
+        if cls & K["RRMC_ALT"]:
+            per.setdefault(slot, []).append(mid)
+    return [set(p) for p in itertools.product(*per.values())]
+
+
+def cached(dirs, pick):
+    """What a machine's cache holds (REGULUS-SPEC 7.4): KEEP and FRESH,
+    never PIN."""
+    return [mid for mid, _slot, _row, cls in dirs
+            if cls & (K["RRMC_KEEP"] | K["RRMC_FRESH"])
+            and (not cls & K["RRMC_ALT"] or mid in pick)]
+
+
+def cache_kb(dirs, isize):
+    """This row's derivation of the cache rows: the machines that the
+    BUILD names (rrbudget.MACHINES: the alternates loaded together), first
+    fit into rows of 40KB, a row the most any machine fills, KB-rounded."""
+    import rrbudget
+    picks = [{K[n] for n in pair} for _l, pair in rrbudget.MACHINES]
+    for cap in (40 * 64, 4096):
+        most, left = [0] * K["RR_NCROW"], False
+        for pick in picks:
+            top = [0] * K["RR_NCROW"]
+            for mid in cached(dirs, pick):
+                n = (isize[mid] + 15) // 16
+                for r in range(len(top)):
+                    if top[r] + n <= cap:
+                        top[r] += n
+                        break
+                else:
+                    left = True
+            most = [max(a, b) for a, b in zip(most, top)]
+        if not left:
+            break
+    return [max(1, -(-t * 16 // 1024)) for t in most]
+
+
 def fits(paras, caps):
     """First fit of `paras` (in order) into rows of `caps` paragraphs: this
     row's own model of the door's fill (REGULUS-SPEC 7.4) -> the ones left
@@ -235,15 +280,16 @@ def main():
 
     # --- the carve: rows 0..12 - the slots, the shared segments and the
     # module cache (REGULUS-SPEC 7.4) -----------------------------------------
-    heads = []
-    for _mid, _slot, row, _cls in dirs:
+    heads, isize = [], {}
+    for mid, _slot, row, _cls in dirs:
         if row < len(rows):
             pb = part_bytes(raw, rows[row])
             if pb[:4] == b"RRM1":
                 heads.append((pb[6], u16(pb, 8), u16(pb, 10)))
+                isize[mid] = u16(pb, 8)
     want_kb = slot_kb(heads) + \
               [K["RR_%s_KB" % s] for s in SEGS] + \
-              [K["RR_CACHE%d_KB" % r] for r in range(K["RR_NCROW"])]
+              cache_kb(dirs, isize)
     got_kb = [r["zkb"] for r in rows[:len(want_kb)]]
     eq(got_kb, want_kb, "the carve's scratch KB, rows 0..%d"
        % (len(want_kb) - 1),
@@ -306,30 +352,46 @@ def main():
               "an alternate is one of SEVERAL a machine picks one of; a "
               "slot whose modules take turns (M1) has none")
     cls_of = {mid: cls for mid, slot, row, cls in dirs}
-    for n in ("RRM_DBG", "RRM_NAV"):
+    PINC = K["RRMC_KEEP"] | K["RRMC_FRESH"]
+    for n in ("RRM_DBG", "RRM_NAV", "RRM_SCR"):
         check(cls_of.get(K[n], 0) & KEEP, "%s is a KEEP module" % n,
               "a mode or tool module may be evicted; REGULUS-SPEC 7.4")
-    for n in ("RRM_VID", "RRM_VP", "RRM_FLT", "RRM_R3D", "RRM_SND", "RRM_SHL"):
-        check(not cls_of.get(K[n], KEEP) & KEEP, "%s is a PIN module" % n,
-              "every bracket runs it: it is never evicted")
+    for n in ("RRM_VID", "RRM_VP", "RRM_VIDC", "RRM_FLT", "RRM_SND",
+              "RRM_SHL"):
+        check(not cls_of.get(K[n], PINC) & PINC, "%s is a PIN module" % n,
+              "every bracket runs it and it is RESIDENT in its slot (RR_ABI "
+              "34): never cached")
+    for n in ("RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH"):
+        check(cls_of.get(K[n], 0) & K["RRMC_FRESH"], "%s is FRESH" % n,
+              "R3D converts its models in place and saves patch sites at "
+              "INIT: its every load wants the pristine copy (7.4)")
+    for mid, slot, row, cls in dirs:            # a PIN module's slot is its
+        if cls & PINC:                          # own and its alternates'
+            continue
+        for m2, s2, _r2, c2 in dirs:
+            check(s2 != slot or m2 == mid or cls & c2 & ALT,
+                  "PIN module 0x%02X shares slot %s only with its "
+                  "alternates (0x%02X there)" % (mid, SLOTS[slot], m2),
+                  "a PIN module is resident: another occupant overwrites it")
     size = {part_id: len(open(pth, "rb").read()) for part_id, pth in
             ((open(pth, "rb").read()[4], pth) for pth in by_name.values())}
-    caps = [K["RR_CACHE%d_KB" % r] * 64 for r in range(K["RR_NCROW"])]
+    cbase = len(SLOTS) + len(SEGS)
+    caps = [r["zkb"] * 64 for r in rows[cbase:cbase + K["RR_NCROW"]]]
     check(all(c <= 4096 for c in caps), "every cache row is one segment "
           "(%s paragraphs)" % caps)
-    alts = [[m for m, c in ms if c & ALT] for ms in per_slot.values()
-            if any(c & ALT for m, c in ms)]
     worst = 0
-    for pick in itertools.product(*alts):
-        pins = [(size[mid] + 15) // 16 for mid, slot, row, cls in dirs
-                if not cls & KEEP and (not cls & ALT or mid in pick)]
-        worst = max(worst, sum(pins))
-        check(not fits(pins, caps), "the PIN set of the machine that loads "
-              "%s fits the cache rows (%d paragraphs into %s)"
-              % ([hex(m) for m in pick], sum(pins), caps),
-              "a PIN module the cache cannot hold is read at every door")
-    print("t_regulus_budget: the largest PIN set is %d bytes of the cache's "
-          "%d" % (worst * 16, sum(caps) * 16))
+    for pick in machines(dirs):
+        if not any({K[n] for n in pair} == pick for _l, pair in
+                   __import__("rrbudget").MACHINES):
+            continue
+        held = [(size[mid] + 15) // 16 for mid in cached(dirs, pick)]
+        worst = max(worst, sum(held))
+        check(not fits(held, caps), "the cached set (KEEP and FRESH) of the "
+              "machine that loads %s fits the cache rows (%d paragraphs into "
+              "%s)" % ([hex(m) for m in pick], sum(held), caps),
+              "a module the cache cannot hold is a miss at every load")
+    print("t_regulus_budget: the largest cached set is %d bytes of the "
+          "cache's %d" % (worst * 16, sum(caps) * 16))
 
     # --- the gate itself, and its red arm ----------------------------------
     mods = list(by_name.values())
@@ -340,35 +402,41 @@ def main():
           "the gate printed its per-machine cache table",
           "no table means it never found the directory: the cache rule is "
           "not being checked:\n" + out)
+    import rrbudget
+    kk = rrbudget.equs()
+    rrbudget.equs(rrbudget.SPINE_ASM, kk)
+    kk.update({"RR_CACHE%d_KB" % r: caps[r] // 64
+               for r in range(K["RR_NCROW"])})
+    imgs = {mid: size[mid] for mid in size}
+    nms = {mid: "0x%02X" % mid for mid in size}
+    shared = [(mid, K["RRS_V"] if mid == K["RRM_DBG"] else slot, row, cls)
+              for mid, slot, row, cls in dirs]
+    _l, bad = rrbudget.cache_check(kk, shared, imgs, nms)
+    check(any("shares slot" in b for b in bad), "rrbudget refuses a KEEP "
+          "module put in a PIN module's slot (%s)" % bad,
+          "the PIN module would be overwritten at a mode change")
     with tempfile.TemporaryDirectory() as tmp:
         src = open(ABI_INC, encoding="utf-8").read()
-        biggest_keep = max(size[m] for m, c in cls_of.items() if c & KEEP)
-        for tag, edits, sees in (
-                ("cache rows too small for the PIN set",
-                 {"RR_CACHE0_KB": 24, "RR_CACHE1_KB": 24}, "PIN module"),
-                ("no room to bring a KEEP module in",
-                 {"RR_CACHE0_KB": (worst * 16 + 1023) // 1024,
-                  "RR_CACHE1_KB": max(1, biggest_keep // 1024 - 1)}
-                 if worst * 16 <= 64 * 1024 and biggest_keep >= 2048 else None,
-                 "cannot be brought in"),
-                ("a cache row over one segment", {"RR_CACHE1_KB": 68},
-                 "one segment"),
-                ("a launch claim over the ceiling", {"RR_STATE_KB": 400},
-                 "launch claim")):
-            if edits is None:
-                continue
-            txt = src
-            for name, val in edits.items():
-                txt, n = re.subn(r"^(%s\s+equ\s+)\d+" % name,
-                                 lambda m: m.group(1) + str(val), txt,
-                                 flags=re.M)
-                check(n == 1, "doctoring rrabi.inc: %s found once" % name)
-            pth = os.path.join(tmp, "rrabi.inc")
-            open(pth, "w", encoding="utf-8").write(txt)
-            rc, out = run_gate(spine_p, mods, abi=pth)
-            check(rc != 0 and sees in out,
-                  "rrbudget refuses %s (rc %d)" % (tag, rc),
-                  "a gate that passes this would let it ship:\n" + out)
+        txt, n = re.subn(r"^(RR_STATE_KB\s+equ\s+)\d+",
+                         lambda m: m.group(1) + "400", src, flags=re.M)
+        check(n == 1, "doctoring rrabi.inc: RR_STATE_KB found once")
+        pth = os.path.join(tmp, "rrabi.inc")
+        open(pth, "w", encoding="utf-8").write(txt)
+        rc, out = run_gate(spine_p, mods, abi=pth)
+        check(rc != 0 and "launch claim" in out, "rrbudget refuses a launch "
+              "claim over the ceiling (rc %d)" % rc,
+              "a gate that passes this would let it ship:\n" + out)
+        # a KEEP module grown 16KB: the spine's cache rows are stale
+        nav = [pth for pth in mods if open(pth, "rb").read()[4]
+               == K["RRM_NAV"]][0]
+        nb = bytearray(open(nav, "rb").read()) + bytes(16384)
+        struct.pack_into("<H", nb, 8, len(nb))
+        p2 = os.path.join(tmp, os.path.basename(nav))
+        open(p2, "wb").write(nb)
+        rc, out = run_gate(spine_p, [p2 if m == nav else m for m in mods])
+        check(rc != 0 and "cache rows of" in out, "rrbudget refuses a spine "
+              "whose cache rows its KEEP modules have outgrown (rc %d)" % rc,
+              "the door's fill would leave a module out:\n" + out)
     with tempfile.TemporaryDirectory() as tmp:
         victim = max(mods, key=lambda p: os.path.getsize(p))
         b = bytearray(open(victim, "rb").read())

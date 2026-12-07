@@ -199,8 +199,10 @@ arena on MartyPC's 640KB machines with no driver: 544 to 546KB.
 READAHEAD_KB - MARGIN_KB`) and fails the build when the launch claim and the
 spine pass it. It counts the spine at its own size rounded up to a KB.
 
-**At `RR_ABI` 34, the slots derived: the launch claim is 330KB** (slots 138,
-shared segments 64, the cache 128) **and the spine 10: 340 of 440, 100KB of
+**At `RR_ABI` 34**, the slots derived (2.1): the launch claim 330KB (slots
+138, shared segments 64, the cache 128); then the PIN modules resident in
+their slots and the cache derived (7.4): **262KB** (slots 138, shared
+segments 64, the cache 40 + 20) **and the spine 10: 272 of 440, 168KB of
 headroom** (20.5 at `RR_ABI` 31, when the claim was 410 and the spine counted
 at its 16KB budget).
 
@@ -635,7 +637,8 @@ one word and does nothing else. Inside, `rr_main`:
    spine copies that record into every context block;
 3. the frame loop;
 4. on the way out: every loaded module's EXIT, `os88real_swap`, return.
-   **Every slot is empty outside the bracket.**
+   **Every slot's occupant has EXITed outside the bracket**; a PIN slot keeps
+   its image for the next door (7.4).
 
 ### 6.2 The frame loop
 
@@ -703,7 +706,7 @@ and (last bullet) what has been run:
   (SPEC.md 53.2.3: `OSAPI_FILE_READ_AT` and `OSAPI_DECOMP` are not in the
   real-mode table), so **no load inside the bracket reads the disk, on any
   kernel**: the door fills the MODULE CACHE (section 7.4), and a load is a
-  copy out of it - F10's DBG, a mode's module, the host's `RRMB_LOAD`. A
+  copy out of it, or for a PIN module the image already in its slot - F10's DBG, a mode's module, the host's `RRMB_LOAD`. A
   load the cache cannot answer is THE RETURN DOOR (7.4): the game leaves
   the bracket, reads the part at the door and comes back. It is the one
   path on every kernel - kern_big does not read inside the bracket either -
@@ -1232,10 +1235,11 @@ nothing else in the spine knows the set's members. A host reads the
 directory through the debug block (`RRDB_MDIR`, `RRDB_NMOD`); the budget
 gate does.
 
-`rr_mload` (AL = a module id) maps the id, EXITs the slot's occupant and
-COPIES the image out of the module cache into the slot (7.4). When the
-cache does not hold it: at the door the part is read into the slot with
-`op_into` (and kept in the cache if there is room); inside the bracket
+`rr_mload` (AL = a module id) maps the id, EXITs the slot's occupant and,
+for a PIN module still resident in its slot, moves nothing; anything else
+it COPIES out of the module cache into the slot (7.4). When neither holds
+it: at the door the part is read into the slot with `op_into` (and a KEEP
+or FRESH one kept in the cache if there is room); inside the bracket
 nothing is read - the load answers `RRE_AGAIN` and the game goes by the
 return door (7.4). Then it checks, in this order: the magic, the id, the
 slot, `image` = the part's length (`RRE_MAGIC`); the abi (`RRE_ABI`); image
@@ -1271,7 +1275,9 @@ other's bytes (`rrbudget.py --props` holds the offsets).
 2. `regulus.asm`: a lazy row at the end of the part table (and the count in
    `OS88_PARTS_BEGIN`), and a line in `rr_mdir` naming its slot, its row
    and its CLASS: `RRMC_PIN` if every bracket of the machine runs it,
-   `RRMC_KEEP` if it is a mode's or a tool's; `| RRMC_ALT` and the door's
+   `RRMC_KEEP` if it is a mode's or a tool's (`RRMC_FRESH` for one every
+   bracket runs whose INIT cannot take the image its EXIT left - 7.4's
+   PIN rule); `| RRMC_ALT` and the door's
    line if it is an alternate (7.1).
 3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**. (A
    module built more than once from one source, as R3D is - 11.5 - has a
@@ -1286,63 +1292,106 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    `tools/rrprobe.py`, DBG's `dg_slotn` and `dg_vch`, and
    `t_regulus_budget` (its `SLOTS` and `CLASS_VERBS`). Slot M3 (17.21) is
    the worked example.
-5. A cache row's size if `tools/rrbudget.py` says the cache no longer holds
-   what one machine loads (section 7.4).
+5. Nothing for its size: its slot and the cache rows are derived (2.1,
+   7.4). A PIN module's slot must be its own (7.4).
 
 Nothing else changes, because modules never call each other.
 
-### 7.4 The module cache
+### 7.4 The module cache, and the resident PIN modules
 
-**The modules this machine loads are held EXPANDED in the launch claim and
-no load inside the bracket reads the disk, on any kernel** (6.3). The
-cache is `RR_NCROW` (2) `OP_ZERO` rows of the carve - 64KB and 64KB,
-`RR_CACHE0_KB` and `RR_CACHE1_KB`, 128KB (64 + 48 from `RR_ABI` 17 to 30,
-56 + 40 from Wave N6 to
-`RR_ABI` 16, and 56 + 32 before it) - and a DIRECTORY over them. Their
-words are in `rr_segd` after the shared segments and in `rr_rlist`, so a
-real-mode bracket on kern_mega reaches each at its paragraph; they are not
-shared segments and no module sees them.
-
-**Why rows.** A segment ends at 64KB, and at `RR_ABI` 9 one machine's
-modules were 54,592 bytes of the one 57,344-byte row (95.2%) with NAV, the
-per-adapter video split and the portraits still to come. An image lies
-WHOLE in one row; a row fills upward and is closed up when an image leaves
-it, so a row has no holes. A third row is a constant and a part row.
-
-**The directory** (`rr_cdir`, `RRCD_*`, 8 bytes an `rr_mdir` row; a host
-reads it through `RRDB_CDIR`): dw the image's paragraph in its row (0FFFFh:
-not held), dw its length, db its row, db its id, dw the LOAD CLOCK when it
-was last stored or loaded. `RRDB_CTOP` is each row's paragraphs in use.
+**No load inside the bracket reads the disk, on any kernel** (6.3). What a
+load needs is where it lives before the bracket starts: a PIN module in its
+own SLOT, everything else in the MODULE CACHE (`RR_ABI` 34; until then the
+cache held a second, pristine copy of every module the machine loads, the
+slots' occupants included - 101 to 104KB of which about 68KB were the five
+PIN modules, held twice for no purpose: the owner, 2026-12-07).
 
 **The classes** (`rr_mdir`'s fourth byte):
 
-| class | modules | rule |
-|---|---|---|
-| `RRMC_PIN` | what every bracket of this machine runs: its slot V and W2 alternates, FLT, SND, SHL | cached at the door, never evicted |
-| `RRMC_KEEP` | mode and tool modules: NAV, SCR, DBG; later GAL, STN, OUT, MIS | cached at the door while it fits beside the rest; evicted **least recently LOADED first** |
+| class | modules | where it lives | rule |
+|---|---|---|---|
+| `RRMC_PIN` | every bracket of the machine runs it: VID (VP, VIDC), FLT, SND, SHL | its SLOT, from the first door to the window's close (`rr_sres`) | read off the disk into its slot when it is not there (the first door; a window moved to a display with other alternates), NEVER cached; a load is the checks, the bss zeroed and INIT on the image its last EXIT left |
+| `RRMC_FRESH` | every bracket runs it and its INIT needs a PRISTINE image: R3D's four builds | the cache, never evicted | a load is a copy out of the cache (what every PIN module had until `RR_ABI` 34) |
+| `RRMC_KEEP` | mode and tool modules: NAV, SCR, DBG; later GAL, STN, OUT, MIS | the cache while it fits | evicted **least recently LOADED first**; a load is a copy |
 
-**The fill** (`rr_cfill`, at every door, before the mode's loads; the slots
-are all empty at a door): every directory row that is this machine's
-(`rr_mine`: no alternate, or its slot's chosen one) and is not held, in the
-directory's order - the file's, so the reads walk the file forwards. Room
-is looked for FIRST, from the part table's length (`rr_croom`: the first
-row with that many paragraphs free). A PIN module that finds none evicts
-KEEP images until it has room; so does the one module a bracket came back
+**The PIN rule: INIT takes the image its EXIT left.** A module that patches
+its own code (11.3, 5.4's applied options) or keeps state in initialised data
+is resident only if its INIT, run on the image a used EXIT left, gives what
+it gives on a pristine one. Two modules needed a line for it: SND's INIT
+writes its control block (`sn_ctl`, 14.4) back as assembled - the host's
+request, the flags, the counters - and VID's EXIT (`vid_rest`, rrvidhud.inc:
+VID, VIDC and VP) puts back the three sites it patches in its own code (the
+message line's two doors, which its INIT saves "as assembled", the hit
+lamp's `JNE` and the first pass's `CALL`). FLT and SHL needed nothing: FLT's
+INIT applies the options afresh and SHL patches nothing. **R3D is FRESH**:
+its INIT converts the models in place once a load (`r3_conv`, in its image)
+and saves its ink sites as assembled into bss (`r3_fsv`), and its cores are
+patched every frame; making it resident is R3D's work (its INIT split into
+"once an image" and "every load", its EXIT putting `r3_iltab`'s patches out)
+and would take its 21-22KB out of the cache. `regulusmods` holds every PIN
+module to the rule: the PIN slots' images at the bracket's entry (a
+breakpoint on `rr_main`, every INIT done, no frame run) at the first door and
+at a later door after a flight, a return door and the title must be equal
+byte for byte, the spine's `ds_cell` and context block aside - which SND
+failed with its control block unwritten (`0054`, `0058`: the flags and the
+service counter) and passes with it.
+
+**A PIN module's slot is its own** (and its alternates'): another occupant
+would overwrite the resident image at a mode change and make the next door
+a disk read. `rrbudget.py` refuses a directory where a PIN module shares a
+slot with anything but its alternates. GAL, STN, OUT and MIS are planned for
+slot M1 beside SHL: when the first of them is built, SHL becomes KEEP (or
+one of them takes a slot of its own) - the gate says so the day it happens.
+
+**The rows.** `RR_NCROW` (2) `OP_ZERO` rows of the carve, their KB DERIVED
+(2.1): for every machine, its cached modules (KEEP, and its FRESH alternate)
+first fit in the directory's order into rows of 40KB (the WATCH line; of a
+segment's 64KB if they do not fit so), a row the most any machine puts in
+it, rounded up to a KB - `RR_CACHE0_KB`, `RR_CACHE1_KB` in `rrlayout.inc`.
+**No spare is kept**: a module that grows, or a new KEEP module, grows the
+rows at the next build (the owner: "take what it needs, only"), so a miss is
+never the price of growth; it happens only when the host evicts (a test) or
+the window moves to a display with other alternates. An image lies WHOLE in
+one row; a row fills upward and is closed up when an image leaves it, so a
+row has no holes. A third row is a constant, a part row and a word of the
+debug block. Their words are in `rr_segd` after the shared segments and in
+`rr_rlist`, so a real-mode bracket on kern_mega reaches each at its
+paragraph; they are not shared segments and no module sees them.
+
+**The directory** (`rr_cdir`, `RRCD_*`, 8 bytes an `rr_mdir` row; a host
+reads it through `RRDB_CDIR`): dw the image's paragraph in its row (0FFFFh:
+not held - always, for a PIN module), dw its length, db its row, db its id,
+dw the LOAD CLOCK when it was last stored or loaded. `RRDB_CTOP` is each
+row's paragraphs in use. The INFO record counts the parts read
+(`RRI_CREAD`), the loads the cache answered (`RRI_CLOAD`), the loads a
+resident PIN image answered (`RRI_CRES`, `RR_ABI` 34), the misses and the
+evictions.
+
+**The fill** (`rr_cfill`, at every door, before the mode's loads; every
+slot's occupant has EXITed at a door): every directory row that is this
+machine's (`rr_mine`: no alternate, or its slot's chosen one) and is not
+where it lives, in the directory's order - the file's, so the reads walk it
+forwards. A PIN module not resident in its slot is read into it with
+`op_into` and marked resident (`rr_sres`). A KEEP or FRESH one: room is
+looked for FIRST, from the part table's length (`rr_croom`: the first row
+with that many paragraphs free); a FRESH module that finds none evicts KEEP
+images until it has room, and so does the one module a bracket came back
 for (`rr_want`); **any other KEEP module that finds no room is not read at
-all** and stays out. Then the part is read with `op_into` INTO ITS OWN
-SLOT, the read buffer it always was, and its image copied to the room
-found. A fill made for other alternates than this door's (`rr_cfor`
-against `rr_alt`: the window moved to another display) empties the cache
-first. Otherwise a second door reads nothing.
+all** and stays out. Then the part is read INTO ITS OWN SLOT, the read
+buffer it always was, and its image copied to the room found. A fill made
+for other alternates than this door's (`rr_cfor` against `rr_alt`: the
+window moved to another display) empties the cache first; `rr_sres` tells a
+slot holding the other alternate. Otherwise a later door reads nothing.
 
-**A load** is the cache's image copied to the slot (`rep movsw`), the
-entry's stamp set from the load clock, then 7.1's checks, the bss zeroed
-and INIT. The cache is never written by a module: one that patches its own
-code (R3D, 11.3) or converts its tables in place does so in its SLOT, and
-the next load starts from the pristine image.
+**A load** (`rr_mload`): a PIN module resident in its slot - nothing moved;
+anything else - the cache's image copied to the slot (`rep movsw`), the
+entry's stamp set from the load clock; then 7.1's checks, the bss zeroed and
+INIT. The cache is never written by a module. A load that fails leaves its
+slot holding no resident image, so the next door reads the module again.
 
-**A MISS, and the return door.** A load inside the bracket of a module the
-cache does not hold:
+**A MISS, and the return door.** A load inside the bracket of a module that
+is not where it lives (a KEEP module evicted; in principle a PIN module whose
+slot holds another alternate, which no bracket asks for):
 
 1. `rr_mload` notes the module (`rr_want`), counts the miss
    (`RRI_CMISS`), asks for the bracket's end and answers CF=1, AL =
@@ -1353,139 +1402,66 @@ cache does not hold:
 3. The door (6.1) writes a file write the bracket deferred (its bytes are
    in a slot about to be reused), takes its own segments afresh, sets
    `RRDF_RESUME`, and runs `rr_cfill` - which evicts for `rr_want` and reads
-   that one part - then loads the mode's modules and `rr_want` if the mode
-   does not name it (F10's DBG), and enters the bracket again.
+   that one part - then loads the mode's modules (the PIN ones from their
+   slots) and `rr_want` if the mode does not name it (F10's DBG), and enters
+   the bracket again.
 
 STATE, SCENE and the rest of the launch claim are untouched, so the flight
 is where it was; what a module kept in its own bss is not, which is what
 `RRDF_RESUME` is for: **an INIT that would set shared state up afresh
 leaves it when the flag is set** (it is clear again once the bracket runs).
-FLT's INIT does not honour it yet - it starts a new fight - and that is
-Wave N2's first line (17.16).
 
 **It is the ONE path, on every kernel.** On kern_big a miss could read the
 part from inside the bracket; it does not. A real-mode bracket on kern_mega
 cannot (6.3), so that path would be a second one, exercised only on the
-kernel the tests run least - and the first kern_mega run of this path
-found a fault no kern_big run could (6.3). One path costs the spine less
-(the read inside the bracket, its sound hush and its error arm are gone)
-and costs the player a second door, 1.6 to 2.2 s on the 5150, at a moment
-the design already pauses: docking, the map, the debugger.
+kernel the tests run least. On kern_mega the slots are claims like the
+cache rows (LDT selectors at the door, their paragraphs in a real-mode
+bracket through `rr_rlist`), so a resident image is reached the same way in
+either kind of bracket; nothing about residency is a segment sum.
 
 **The gate** (`tools/rrbudget.py`, every `make regulus`): it reads the
-directory out of the assembled spine and DOES WHAT THE DOOR DOES - the same
-first fit over the rows in the directory's order, the same eviction and
-closing up - for every MACHINE: the pairs of alternates the door picks
-together (its `MACHINES`, the table below; an alternate no machine names is
-simulated with every alternate of the other slots, so a new one is never
-unchecked). It fails the build when
-a PIN module is not held after the fill, when a KEEP module could not be
-brought in by a miss with every other KEEP image evicted, or when a row is
-over 64KB; it prints a FORECAST when a KEEP module does not fit beside the
-rest (the day a miss can happen), and a WARNING when the tightest machine
-has under 24KB to spare (`CACHE_SPARE_KB`; 16KB until `RR_ABI` 17). `t_regulus_budget` is its second reader, with a
-model of its own.
+directory out of the assembled spine (and holds it to the source's, which
+`--emit` sized the rows from) and DOES WHAT THE DOOR DOES - the same first
+fit over the rows in the directory's order, the same eviction and closing
+up - for every MACHINE (its `MACHINES`: the pairs of alternates the door
+picks together; an alternate no machine names is simulated with every
+alternate of the other slots). It fails when a FRESH module is not held
+after the fill, when a KEEP module could not be brought in by a miss with
+every other KEEP image evicted, when a PIN module shares its slot, and when
+the spine's rows are not the ones these modules derive; it prints a
+FORECAST when a KEEP module does not fit beside the rest.
+`t_regulus_budget` is its second reader, with a model of its own.
 
-**What each machine holds at `RR_ABI` 31** (`rrbudget`, of 131,072: 64 +
-64KB; every module the machine loads, NAV, SCR and DBG included):
+**What each machine holds at `RR_ABI` 34** (`rrbudget`, rows 40 + 20KB):
 
-| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
-|---|---|---|---|---|---|---|
-| a lone Hercules (8.4) | VIDH | R3DK | 63,888 | 41,824 | 25,360 | 23,712 |
-| a Hercules beside a colour card | VIDH | R3DH | 58,928 | 46,880 | **25,264** | 18,656 |
-| CGA | VIDC | R3DC | 59,056 | 43,696 | 28,320 | 21,840 |
-| VGA, EGA (mode 0Dh) | VP | R3DP | 63,168 | 42,192 | 25,712 | 23,344 |
+| machine | slot V (resident) | slot W2 (cached) | row 0 | row 1 | spare |
+|---|---|---|---|---|---|
+| a lone Hercules (8.4) | VIDH | R3DK | 40,336 | 19,920 | 1,184 |
+| a Hercules beside a colour card | VIDH | R3DH | 40,432 | 19,920 | 1,088 |
+| CGA | VIDC | R3DC | 39,952 | 19,920 | 1,568 |
+| VGA, EGA (mode 0Dh) | VP | R3DP | 40,704 | 19,920 | 816 |
 
-(With 48KB in row 1, `RR_ABI` 29: the same rows, 8,880 to 11,936 spare.)
+Row 0: R3D's build, DBG and SCR; row 1: NAV. (At `RR_ABI` 31 the rows were
+64 + 64KB and held 103,424 to 106,496 bytes, 24KB kept spare.)
 
-**At `RR_ABI` 17** (every module the machine loads,
-NAV and SCR included, held at the door), of 114,688 (64 + 48KB):
+**Measured on the 5150** (MartyPC's twins, the 360KB disk, the same system
+disk, guest seconds off the cycle counter and the FDC's own counts; the
+first door is Enter at the window to the title's first frame, a later door
+out and in again, a return door NAV unloaded and evicted and `SYSTEM` asked
+for; 2026-12-07, `RR_ABI` 31's tree against this one):
 
-| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
-|---|---|---|---|---|---|---|
-| a lone Hercules (8.4) | VIDH | R3DK | 64,304 | 22,464 | 27,920 | 26,688 |
-| a Hercules beside a colour card | VIDH | R3DH | 64,400 | 22,464 | 27,824 | 26,688 |
-| CGA | VIDC | R3DC | 64,288 | 19,584 | 30,816 | 29,568 |
-| VGA, EGA (mode 0Dh) | VP | R3DP | 63,888 | 22,464 | 28,336 | 26,688 |
-
-A third row stays a constant and a part row away, as the size of a future
-module asks; no row is over its 64KB. The history below is kept for the
-measurements taken against it.
-
-At `RR_ABI` 11 (Wave 7's cockpit merged, NAV a 313-byte stub), of 90,112:
-
-| machine | slot V | slot W2 | row 0 | row 1 | spare | the largest image that still fits |
-|---|---|---|---|---|---|---|
-| a lone Hercules (8.4) | VIDH | R3DH | 55,152 | 0 | 34,960 | 32,768 |
-| a Hercules beside a colour card | VIDH | R3D | 55,200 | 0 | 34,912 | 32,768 |
-| CGA | VIDC | R3DC | 52,272 | 0 | 37,840 | 32,768 |
-| VGA, EGA (mode 0Dh) | VP | R3DP | 55,072 | 0 | 35,040 | 32,768 |
-
-With NAV at its predicted 10.7KB of image (17.11) the tightest machine
-keeps 24KB and row 1 holds NAV with 21KB beside it: Phase 2 has no miss.
-(At `RR_ABI` 10, before the cockpit: 54,240, 54,304, 53,888 with the
-unsplit VID, and 52,144. The VID split, 13, took 1.5KB off the Hercules
-machines and 4.3KB off the CGA; the flash and the marks, 11.3.2, added
-0.5KB to each R3D build and the readout, portraits and comms, 13.5, 1.9KB
-to VIDH, 2.4KB to VP and 2.2KB to VIDC. The portraits' and comms' DATA is
-not here: it is the ART, in TABLES.) The spine is 8,143 bytes of image and
-576 of bss, 71.0% of its 12KB (8,057 and 568 before VIDC's row and the
-ART's read; 7,652, 62.3%, before slot M2, the directory, the return door
-and the second key reader).
-
-**Measured on the 5150** (MartyPC's twins, the 360KB disk, guest seconds
-off the cycle counter and the FDC's own counts; this tree against its
-parent commit, the same kernel, system disk and harness, 2026-12-06):
-
-| | Hercules before | after | CGA before | after |
+| | CGA, `RR_ABI` 31 | CGA, 34 | Hercules, 31 | Hercules, 34 |
 |---|---|---|---|---|
-| the first door (Enter to the first frame) | 8.02 s, 10 reads, 84 sectors | 7.98 s, 10 reads, 82 sectors | 6.72 s, 9 reads, 76 sectors | 7.02 s, 10 reads, 83 sectors |
-| every later door | 2.17 s, none | 2.32 s, none | 1.30 s, none | 1.37 s, none |
-| F10, DBG in | 0.13 s, none | 0.43 s, none | 0.40 s, none | 0.15 s, none |
-| a return door (NAV evicted, `SYSTEM` asked for) | - | 1.85 s, 2 reads, 12 sectors | - | 1.57 s, 2 reads, 12 sectors |
+| the first door | 11.53 s: 20 reads, 198 sectors | **10.85 s**: 18 reads, 197 sectors | 11.90 s: 20 reads, 202 sectors | **11.68 s**: 19 reads, 202 sectors |
+| a later door | 1.68 s, none | **1.43 s**, none | 2.25 s, none | **2.20 s**, none |
+| a return door | 3.18 s, 3 reads, 30 sectors | **2.83 s**, 2 reads, 30 sectors | 4.08 s, 3 reads, 36 sectors | **3.88 s**, 3 reads, 36 sectors |
 
-(VGA, the XT: 7.47 s, 1.73 s and 1.90 s. The first door reads one part
-more, NAV's 249 packed bytes; the rest is run-to-run - F10's two figures
-swap between the columns with where the debugger's first window falls.
-The first door was 5.6 to 5.9 s when the cache was introduced: the modules
-have grown by a third since.) A return door for the real NAV reads about
-14 sectors more than the stub's.
-
-**Re-measured after the screens' split (`RR_ABI` 17-18, 2026-12-06)**, the
-same harness (the first door is Enter at the window to the title's first
-frame; a later door out and in again; a return door NAV evicted and
-`SYSTEM` asked for), MartyPC's guest seconds and its FDC's counts:
-
-| | CGA, parts LZB | CGA, parts LZ4 | Hercules, parts LZB | Hercules, parts LZ4 |
-|---|---|---|---|---|
-| the first door | 10.85 s: 15 reads, 144 sectors, 2.48 s of seek and transfer | **8.60 s**: 14 reads, 151 sectors, 2.51 s | 12.27 s: 17 reads, 152 sectors, 2.80 s | **9.68 s**: 14 reads, 152 sectors, 2.80 s |
-| a later door | 1.33 s, none | 1.35 s, none | 1.85 s, none | 2.00 s, none |
-| a return door | 2.47 s, 1 read, 16 sectors | 2.05 s | 3.10 s, 1 read, 9 sectors | 2.83 s |
-
-**Where the first door's seconds go** (CGA, LZ4): 2.5 s are the disk (14
-`int 13h` calls, 151 sectors: the parts this machine's door loads, the
-art and the text, and the FAT reads that find them); about 1.35 s is what every door costs (the mode set,
-the modules' INITs, the cockpit's first pass - the later door's figure);
-the remaining ~4.7 s is unpacking some 90KB and copying it into the slots
-and the cache. **LZB's bit decoder was 2.25 s of that on CGA and 2.6 s on
-Hercules**, so the parts are LZ4 now (the image, 8KB, stays LZB): the
-package grows 15.7KB, on disks with 228KB free. That brings CGA's first
-door under 9 s and not Hercules's (9.68 s: its R3DH and VIDH are the
-largest builds, and its first pass draws more). Not done - ESTIMATES, not
-measured: a module the first frame does not need (SCR, DBG) read on demand
-rather than at the first door, its unpacking and its reads moved to a
-return door at the first M or F10; the art read lazily (the portraits'
-part, when a COMM first shows); the parts read in file order in one pass
-(a revolution saved a part, ~0.2 s).
-
-**Under pressure** (a test build, never shipped: rows of 36 + 25KB and the
-NAV stub padded to 8.7KB, so NAV and DBG cannot both be held; CGA): the
-gate printed the forecast; the first door read six parts and NOT NAV, into
-both rows; `SYSTEM` was a miss - DBG evicted from the middle of row 0, FLT
-and SND closed up over it, NAV read and stored, back in `SYSTEM` in 2.15 s
-with the flight running from the images that had moved; then F10 was a
-miss - NAV evicted, DBG read, the bracket back in `SYSTEM` with DBG in slot
-X1 in 1.8 s; counters 2 misses, 2 evictions, 9 parts read in all.
+Residency costs no door anything: a PIN module's later load moves nothing
+where it was a `rep movsw` of 8 to 16KB, which is the 0.05 to 0.35 s the
+later and return doors gained; the first door no longer copies the PIN
+images into the cache. (The figures of 2026-12-06 - first doors of 8.6 and
+9.7 s - were taken with the art and the modules a third smaller and the FDC
+counted differently; the comparison here is the two trees on one harness.)
 
 ## 8. Video
 

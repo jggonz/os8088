@@ -1148,6 +1148,18 @@ rr_mload:
     call rr_munload             ; (AL = the slot)
     mov bl, [rr_ld_slot]
     call rr_ldcap               ; ES = the slot, rr_ld_cap its bytes
+    mov si, [rr_ld_row]         ; A PIN MODULE (7.4, RR_ABI 34) is RESIDENT:
+    test byte [si + 3], RRMC_KEEP | RRMC_FRESH ; its slot holds the image its last
+    jnz .ck                     ; EXIT left (rr_sres), and its INIT takes
+    mov bl, [rr_ld_slot]        ; that - no copy, no read
+    xor bh, bh
+    mov al, [rr_ld_id]
+    cmp [rr_sres + bx], al
+    jne .miss                   ; not there yet: read it (at the door)
+    inc word [rr_info + RRI_CRES]
+    mov cx, [es:RRH_IMAGE]
+    jmp short .got
+.ck:
     mov bx, [rr_ld_row]
     sub bx, rr_mdir
     shl bx, 1                   ; BX = its entry of the cache directory
@@ -1190,8 +1202,8 @@ rr_mload:
 .door:
     mov si, [rr_ld_row]
     mov ah, RRCR_MUST           ; (cached if there is room; it evicts
-    call rr_cread               ; nothing - the fill did, for rr_want alone)
-    jc .fail
+    call rr_cread               ; nothing - the fill did, for rr_want alone;
+    jc .fail                    ; a PIN module is never cached: rr_cread)
 .got:
     mov al, RRE_MAGIC
     cmp word [es:RRH_MAGIC], 'RR'
@@ -1246,6 +1258,9 @@ rr_mload:
     je .fail                    ; door's "insert the disk", K5)
     mov al, RRE_INIT
 .fail:
+    mov bl, [rr_ld_slot]        ; a failed load leaves no image anybody may
+    xor bh, bh                  ; take as resident
+    mov byte [rr_sres + bx], 0
     mov [rr_dbg + RRDB_ERR], al
     stc
 .ok:
@@ -1277,13 +1292,16 @@ rr_ldcap:
 ; copy out (rr_mload) and the host's rr_cevid.
 ; -----------------------------------------------------------------------------
 
-; rr_cfill - at the door: every module this machine loads (rr_mine) that the
-; cache does not hold, in the directory's order - the file's, so the reads
-; walk it forwards - read into its own slot (empty at a door, and the read
-; buffer it always was) and stored. A PIN module evicts KEEP images to get
-; in, and so does the module a bracket came back for (rr_want); any other
-; KEEP module that finds no room is NOT READ. Emptied first when it was
-; filled for other alternates (the window moved to another display).
+; rr_cfill - at the door: every module this machine loads (rr_mine) that is
+; not where it lives, in the directory's order - the file's, so the reads
+; walk it forwards. A PIN module lives in its SLOT (RR_ABI 34): one that is
+; not resident there (rr_sres: the first door, or the window moved to a
+; display with other alternates) is read into it and stays, never cached. A
+; KEEP module lives in the cache: read into its own slot (empty at a door,
+; and the read buffer it always was) and stored; the module a bracket came
+; back for (rr_want) evicts KEEP images to get in, any other KEEP module
+; that finds no room is NOT READ. The cache is emptied first when it was
+; filled for other alternates.
 ; CF=1: a read failed, AL and RRDB_ERR = the RRE_*. Clobbers all but DS
 rr_cfill:
     push ds
@@ -1314,14 +1332,24 @@ rr_cfill:
     je .x                       ; (CF = 0)
     call rr_mine
     jne .n                      ; another machine's alternate: not held
+    mov ax, (RRCR_SLOT << 8) | RRMC_KEEP | RRMC_FRESH
+    test [si + 3], al
+    jnz .kp
+    mov bl, [si + 1]            ; PIN: resident in its slot already?
+    xor bh, bh
+    mov al, [si]
+    cmp [rr_sres + bx], al
+    je .n
+    jmp short .rd
+.kp:
     mov bx, si
     sub bx, rr_mdir
     shl bx, 1
     cmp word [rr_cdir + bx + RRCD_PARA], 0FFFFh
     jne .n                      ; held already
-    mov ax, (RRCR_EVICT << 8) | RRMC_KEEP
-    test [si + 3], al
-    jz .rd                      ; PIN
+    mov ah, RRCR_EVICT
+    test byte [si + 3], RRMC_FRESH
+    jnz .rd                     ; FRESH: in, whatever it evicts
     mov al, [si]
     cmp al, [rr_want]
     je .rd                      ; the KEEP module a bracket came back for
@@ -1397,13 +1425,24 @@ rr_assld:                       ; ES = its segment, AH its letter, AL its row,
 ; ES:0, ES = the slot. CF=1: AL = an RRE_*. Clobbers everything but DS
 RRCR_EVICT  equ 1               ; KEEP images may be evicted for it
 RRCR_MUST   equ 2               ; read it even if the cache cannot hold it
+RRCR_SLOT   equ 4               ; a PIN module: into its slot, never cached
 rr_cread:
     mov [rr_ld_row], si
+    test byte [si + 3], RRMC_KEEP | RRMC_FRESH ; (a PIN module, whoever
+    jnz .k                      ; asks: read for its slot alone, 7.4)
+    or ah, RRCR_SLOT | RRCR_MUST
+.k:
     mov [rr_crf], ah
+    mov bl, [si + 1]            ; the slot is about to be overwritten: it
+    xor bh, bh                  ; holds no resident image until this read
+    mov byte [rr_sres + bx], 0  ; is a PIN module's (below)
     mov al, [si + 2]
     call op_row                 ; SI -> the part's row
     mov ax, [si + OP_R_LEN]
     mov [rr_crlen], ax
+    mov word [rr_crrow], 0FFFFh
+    test byte [rr_crf], RRCR_SLOT
+    jnz .rd
     add ax, 15
     mov cl, 4
     shr ax, cl
@@ -1428,6 +1467,14 @@ rr_cread:
     stc
     ret
 .st:
+    test byte [rr_crf], RRCR_SLOT
+    jz .st2
+    mov si, [rr_ld_row]         ; a PIN module, read: RESIDENT from now on
+    mov bl, [si + 1]            ; (rr_mload checks the image as for any load)
+    xor bh, bh
+    mov al, [si]
+    mov [rr_sres + bx], al
+.st2:
     mov bx, [rr_crrow]
     cmp bx, 0FFFFh
     je .ok
@@ -2697,23 +2744,25 @@ rr_mine:
 .x:
     ret
 
-; THE MODULE DIRECTORY: db id, slot, the part's row, its class (RRMC_PIN or
-; RRMC_KEEP, | RRMC_ALT for one of its slot's alternates). A new module is a
+; THE MODULE DIRECTORY: db id, slot, the part's row, its class (RRMC_PIN,
+; RRMC_FRESH or RRMC_KEEP, | RRMC_ALT for one of its slot's alternates).
+; RRMC_PIN is RESIDENT in its slot and so must take, at INIT, the image its
+; EXIT left (7.4): `regulusmods` holds every one to that. A new module is a
 ; line here, a row in the part table below, a --part in the Makefile's rule
 ; and a line in $(RRMODS) - REGULUS-SPEC 7.3 is the checklist. A new
 ; ALTERNATE is the same and the door's line that picks it (rr_fly).
 RRMD_SIZE   equ 4
 rr_mdir:
     db RRM_VID,  RRS_V,  RR_ROW_MOD + 0,  RRMC_PIN | RRMC_ALT
-    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 1,  RRMC_PIN | RRMC_ALT
+    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 1,  RRMC_FRESH | RRMC_ALT
     db RRM_DBG,  RRS_X1, RR_ROW_MOD + 2,  RRMC_KEEP
     db RRM_FLT,  RRS_W1, RR_ROW_MOD + 3,  RRMC_PIN
     db RRM_SND,  RRS_S,  RR_ROW_MOD + 4,  RRMC_PIN
     db RRM_SHL,  RRS_M1, RR_ROW_MOD + 5,  RRMC_PIN
     db RRM_VP,   RRS_V,  RR_ROW_MOD + 6,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_PIN | RRMC_ALT
+    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7,  RRMC_FRESH | RRMC_ALT
+    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8,  RRMC_FRESH | RRMC_ALT
+    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_FRESH | RRMC_ALT
     db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_KEEP
     db RRM_VIDC, RRS_V,  RR_ROW_MOD + 11, RRMC_PIN | RRMC_ALT
     db RRM_SCR,  RRS_M3, RR_ROW_MOD + 12, RRMC_KEEP
@@ -3001,6 +3050,8 @@ RRVAR rr_vper, 2                ; (0 not measured), none to be had, and a
 RRVAR rr_vnone, 1               ; flip pending
 RRVAR rr_lpend, 1
 RRVAR rr_cfor, RR_NSLOT         ; the rr_alt the cache was filled for; 0s empty
+RRVAR rr_sres, RR_NSLOT         ; by slot: the PIN module whose image it holds
+                                ; as its EXIT left it (7.4, RR_ABI 34); 0 none
 RRVAR rr_cdir, RR_NMOD * RRCD_SIZE  ; THE CACHE DIRECTORY: an RRCD_* entry a
                                 ; rr_mdir row (0FFFFh in RRCD_PARA: not held)
 RRVAR rr_cclk, 2                ; the load clock (RRCD_STAMP: eviction's order)

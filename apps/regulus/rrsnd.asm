@@ -132,6 +132,16 @@ sn_init:
     push ds
     pop es
     cld
+    mov di, sn_ctl                  ; THE CONTROL BLOCK AS ASSEMBLED: SND is
+    mov ax, 0FFFFh                  ; RESIDENT (REGULUS-SPEC 7.4, RR_ABI 34),
+    stosw                           ; so its INIT takes the image its last
+    xor ax, ax                      ; EXIT left - no request, the flags, the
+    stosw                           ; backend, no song or effect, the counters
+    dec ax                          ; from 0, as a fresh copy had them
+    stosw
+    inc ax
+    mov cx, (RRSNC_SIZE - 6) / 2
+    rep stosw
     mov di, ch_pat                  ; no patch known on any channel
     mov cx, 8
     mov al, 0FFh
