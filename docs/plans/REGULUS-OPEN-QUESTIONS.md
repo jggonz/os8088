@@ -1,0 +1,357 @@
+# Regulus Run: the open questions for the owner
+
+**Compiled 2026-12-07, at `9fba4e30b` (`RR_ABI` 81, `RR_SIMVER` 36), for
+the owner's play test.** The owner: *"Started testing ... please compile a
+list of questions you hit."* Every question below is one the owner has not
+answered yet, gathered from four places: the plans' own question lists
+([REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md) 7,
+[REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md) 11.8 and 12.8,
+[REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Owed*), the disk and RAM study's
+questions ([../reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md)
+8), the diary's and the SPEC's "for the owner" notes since 2026-12-07
+([../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md),
+[../REGULUS-SPEC.md](../REGULUS-SPEC.md)), and the waves' reports to the
+manager, some of which were written down nowhere else until now.
+
+**How to read one.** Each is numbered once (Q1 to Q83) and says what the
+game does TODAY (the default if nothing is decided), the manager's
+recommendation where one was made, and where it is written (`SPEC n` is
+REGULUS-SPEC section n; `SHIPS Qn`, `WEAPONS Q-xn` the plans' own numbers).
+"Built as proposed" means the game already does the recommended thing and
+the question is only whether to keep it. Every balance number is the
+host's BOT (it does not aim like a person) or invented for the play test.
+
+**Not questions** (so not here): reported bugs, which are being fixed -
+*"Buying Sub fuel doesn't refill the meter bar until I exit the station"*
+is in progress - and work that is decided and simply not built yet
+(REGULUS-PLAN's *Open work, in order*).
+
+**Answered already, so closed here**: the disk and RAM study's 1, 2, 4 and
+5 (the renderer deltas built, the module cache gone, one 360KB disk, DBG a
+debug build's only), SHIPS Q13 (an interim nose gun: the guns were built,
+wave A2), and REGULUS-SPEC 18.22's "death deletes the save" (the owner:
+death UPDATES the save).
+
+---
+
+## Decide first
+
+These change what gets built next. The rest can wait for the play test.
+
+- **Q1 The Crown Store's stock and the perks.** The New Run screens are
+  being redesigned now (a New Run hub, a Crown Store with item tiles, a
+  pilot picker, a perk select). Nothing yet says what the store SELLS or
+  what a PERK is: today the Exchange and PERKS pages are stubs (`PERK SLOTS
+  0`), and the only priced thing is a class unlock (`LOCKED 300 CROWNS`),
+  which nothing can buy yet.
+  The candidates are WEAPONS-PLAN 12.4's: class unlocks, perk slots and
+  perks, jump-fuel capacity +10 (four levels; "first", as the stranding's
+  way out), a third utility slot, starter credits, a background, a starting
+  upgrade or utility, subspace capacity, a REPRIEVE at the start, galaxy
+  scan +1, the WREN's own improvements. Which go in the first store, and
+  which perks exist? (SPEC 15.10; WEAPONS-PLAN 12.4.)
+- **Q2 Run entry: time or memory.** Starting a run takes about **6.2 / 8.4
+  / 7.7 s** (CGA / Hercules / VGA, a WREN), because the inventory module
+  is read back off the disk under `LOADING...` after the cockpit is
+  composed - which saves 24KB of RAM. The alternative weighed: give the
+  composer a home of its own, saving 13KB instead of 24 and costing **no
+  time** (about 1.5-1.9 s off the entry). Which? (SPEC 7.4, 13.2.1; the
+  diary, *The module cache goes*.)
+- **Q3 Combat Form B for the small scan.** In a fight a lock or a missile
+  warning CLOSES the small scan today. Build the four-line Form B that
+  leaves the readout row live, so the scan stays up? (SPEC 17.12.2; SHIPS
+  Q9.)
+- **Q4 Fuel: is a stranded WREN too common?** With today's numbers a WREN
+  with the starter 500 CR and NO income is STRANDED in **143 of 300**
+  galaxies on the way to REGULUS (the bot; 31 inside its first three
+  lanes). The stocking odds are 224, 224, 176, 176, 128, 128, 80, 80 of
+  256 by tier (the home's first station and refineries always stock), the
+  tanks Q43's. Play-test first, or soften now (better odds, a
+  bigger WREN tank, the Crown Store's tank first)? (SPEC 19.18.2,
+  18.20.1; WEAPONS Q-F3; the diary, *Fuel, wave F1*.)
+- **Q5 A pod during a fight.** A pod is NOT drawn while an enemy is alive:
+  the scene has two object places and the enemy takes the pod's. A third
+  object place would draw both - renderer bytes in all four R3D builds.
+  Worth it? (SPEC 19.10.1.)
+- **Q6 The guns' tracer dots look like stars** on CGA and Hercules. A
+  different ink on CGA and a short dash on Hercules? And four dots a gun or
+  eight (eight costs renderer memory in four builds)? Today: four
+  two-pixel dots, the beams' ink. (SPEC 12.7.10; WEAPONS-PLAN 9.5.)
+- **Q7 A weapon fitted at a station arrives with an EMPTY rack.** The
+  armoury records the weapon, not its rounds, so you must REARM after a
+  fit. REARM it automatically on the fit (charging the rounds)? (SPEC
+  19.18.6.)
+- **Q8 The first-person mode's memory**: its own slot (RAM, no door), or
+  swapped into the flight's and renderer's slots (a return door reading
+  ~35KB on the way back to the ship)? It decides how RAM is planned for
+  everything after. Headroom today: about 155KB of the 454KB ceiling.
+  (The disk and RAM study's question 3; REGULUS-PLAN 16.1.)
+
+---
+
+## Flight and weapons
+
+- **Q9 STARLING's ammunition**: a rack of 8 (four pairs) and a reserve of
+  16 (two racks). Built as proposed. (SHIPS Q12; WEAPONS-PLAN 10.3; SPEC
+  12.7.3.)
+- **Q10 The ARC guns hold their fire** outside their arc. WARDEN and
+  SCEPTRE fire only when the target is inside the arc and range, so no
+  round is spent on nothing. The other reading: they fire on the key and
+  miss. Today: hold. (SPEC 12.7.10; the diary, *wave A2*.)
+- **Q11 CRESSET's shield split does nothing**: +2 against shields on a
+  3-damage beam rounds back to 3 (`3 x 10 >> 3`). Raise its damage, its
+  split, or leave it? (SPEC 12.7.11; the diary, *wave A3*.)
+- **Q12 PALL's EMP**: it holds the target's shield recharge off for 7 s and
+  costs 100 energy. Right numbers? (SPEC 12.7.11.)
+- **Q13 A jammed runner's escape countdown.** A slower runner caught by the
+  jammer turns to fight and gives up fleeing; if it runs again its jump
+  countdown starts again IN FULL (a faster one's is only paused while
+  inside 4 km). Keep? (SPEC 12.7.12.)
+- **Q14 THISTLE's cue**: it fires itself, with its lamp winking and
+  FOWLER's spray drawn, and has no sound of its own. Give it a sound or a
+  cue? (SPEC 12.7.12, 13.3.4.)
+- **Q15 The utility lamps and notes are silent** (`MANTLE UP`, `JAMMER
+  ON`, `THEY TURN TO FIGHT` ...). Should they sound? (SPEC 13.3.4.)
+- **Q16 THISTLE and TUSK as UTILITIES**, not weapons. Built so; the
+  recommendation was utilities (they need no key and no mount). (WEAPONS
+  Q-U9, 11.5.)
+- **Q17 The aim cap**: FOCUS to grade 2 (+8), SQUIRE +12, +20 stacked.
+  Built; the owner's play test. (WEAPONS Q-U10, 11.6, 12.1.)
+- **Q18 The shared gauge's priority**: the drive's spool shows over a
+  weapon's heat or draw, and MANTLE is kept off the gauge. Built so.
+  (WEAPONS Q-G1, 12.5.)
+- **Q19 The scan's tiers either side of 8 km**: beyond it CONTACT, the
+  class and the tier; inside, the weapons by name, the utility, hull and
+  shields. Specified, not built (A4's SCR half): confirm before it is.
+  Today any ship in contact scans at any range. (WEAPONS Q-U11, 11.3; SPEC
+  12.7.8, 17.12.2.)
+- **Q20 A power SPILL?** Should the plant's shield share go to the guns
+  while the shield is full? Recommended: not yet (it changes every fight;
+  a balance lever). (SHIPS Q2.)
+- **Q21 The rest of the first weapon list**, which was cut off after "a
+  gatling": anything else you had in mind? (WEAPONS Q8.)
+
+## Enemies
+
+- **Q22 The enemies' fits by tier** (all INVENTED for the play test):
+  fighter VIGIL from tier 2, STARLING from 5; gunship SERPENTINE from 4
+  (standing in for CULVERIN), ROOK from 5; raider PALL from 3, THRESHER
+  from 6; cutter VIGIL from 4, STARLING from 6; picket WARDEN from 4;
+  frigate ROOK from 5, THRESHER from 6. (SPEC 19.9.2.)
+- **Q23 MANTLE on the enemy**: the gunship from tier 4 and the frigate
+  from tier 3, pressed by the AI under a quarter shields. On the host
+  those fights outlast 6,000 ticks. Keep, move up a tier, or weaken?
+  (SPEC 19.9.2.)
+- **Q24 Weapon drops**: a kill's pod holds one of the dead ship's weapons
+  at 1 in 8 (tier 0) rising to 1 in 4 (tier 7); SCEPTRE 1 in 32 from tier
+  5. (SPEC 19.10.3.)
+- **Q25 An enemy VIGIL rarely overheats**: at its own fire rate it locks
+  only in a long stream. Fire it faster (which starves its missile mount)
+  or accept? (The diary, *wave A5*.)
+- **Q26 The enemy's guns are drawn as a beam line**, not tracer dots.
+  Dots for enemies too? (SPEC 12.7.14.)
+- **Q27 The promotion tiers are placeholders**: an encounter's fighter or
+  gunship becomes a cutter, a picket from tier 2, a frigate from 3, by
+  faction. Fine until spawns are reworked from what a system generates?
+  (SPEC 19.9.1; REGULUS-PLAN 16.1.)
+- **Q28 Civil traffic and non-combat encounters need a design of their
+  own** (an NPC state besides attack; a hail with outcomes; a pirate who
+  takes payment; a seller; a stranded ship that buys fuel). Start that
+  plan now, after the New Run screens, or after F2? Not planned today; the
+  civil hull rows exist. (REGULUS-PLAN *Open work* row 22.)
+
+## Stations and economy
+
+- **Q29 The station price and odds table** to tune (`rrship.STN_NUM`, every
+  number in one place): a hull point 2 CR, a breached section 40, a flare
+  30, jump / subspace fuel 5 / 2 CR a unit; the price level 100-130% by
+  tier, +-12% per station; a station pays 75% of its price; a fit or swap
+  10% of the value, at least 25 CR; an upgrade's grade g 200 x (2g - 1)
+  CR; services offered REPAIR 94%, REARM 81%, OUTFIT 63%, MARKET 88%.
+  (SPEC 19.18.2.)
+- **Q30 Upgrading a stock mount makes it that weapon**, with the weapon's
+  own rack from then on (a WREN's stock LURCHER rack of 2 becomes 3).
+  Keep? (SPEC 19.18.5.)
+- **Q31 LEAVE saves every time** you launch from a station (a floppy
+  write each time). Keep, or save only when something changed? (SPEC
+  19.18.6.)
+- **Q32 Launching clears the utilities' cooldowns** (MANTLE ready again
+  after a dock). Keep? (SPEC 19.18.6.)
+- **Q33 Should the station hail you again after a launch** (its name and
+  range back in the TGT well, the hail panel)? (SPEC 13.5.1, 19.18.6.)
+- **Q34 CONTINUE resumes where the save says** - docked if it was saved
+  docked, in flight if saved in flight. Or always docked? (SPEC 19.18.6;
+  the diary, *The dock*.)
+- **Q35 Starter credits by background or by class?** Today 500 for every
+  start. Recommended: by background (the class is already the trade-off).
+  (SHIPS Q1.)
+- **Q36 GLEANER is not sold** until salvage exists. Keep it out of the
+  shops until then? (WEAPONS Q-U6.)
+- **Q37 Repair prices** (2 CR a hull point, 40 a section, so a WREN's full
+  repair is 300 of its 500). Built as proposed. (SHIPS Q4.)
+
+## Fuel
+
+- **Q38 No credits at a stocking station**: STRANDED today means "no
+  station here stocks jump fuel"; a ship with no money beside a station
+  that sells it is NOT stranded (it could sell cargo). Should no credits
+  count too? (SPEC 18.20.1.)
+- **Q39 The interim guard** (until F2): an empty subspace tank may still
+  jump to a STATION in the system. Should it also let a short tank reach a
+  GATE? (WEAPONS Q-F5, 12.8; SPEC 17.8.1.)
+- **Q40 The `!` after the jump pips** shows at one lane of fuel or none.
+  Right threshold? (SPEC 13.3.2.)
+- **Q41 The SUB bar's LOW state** is drawn as an alternate (reverse)
+  pattern, not a blink, because a blink costs a redraw every few frames.
+  Keep? (SPEC 13.3.2.)
+- **Q42 A lane costs 10** jump fuel. (SPEC 18.20.1; WEAPONS-PLAN 12.2.)
+- **Q43 The tanks** (jump / subspace, WREN, KITE, CORSAIR, MASTIFF,
+  PILGRIM, ATLAS, LANTERN, MAGPIE): jump 30 / 30 / 40 / 40 / 60 / 80 / 50
+  / 50, subspace 40 / 30 / 40 / 40 / 60 / 80 / 60 / 50. (SPEC 19.18.2,
+  13.3.2; WEAPONS-PLAN 12.2.)
+- **Q44 F2's numbers** for when it is built: the subspace roll's odds
+  (DRIFT, ADRIFT), the TANKER's 3x price and its cargo-for-fuel trade, the
+  pirate's 10-20 units. (WEAPONS Q-F4, 12.2.)
+
+## Cockpit and HUD
+
+- **Q45 The full scan in a fight**: the second S opens the full scan and
+  PAUSES the fight. Should it stay off inside escape range (2.5 km)?
+  (SPEC 17.12.2; SHIPS Q8.)
+- **Q46 Closing a small scan**: is Esc the only way to close a small scan
+  that S opened, or should S close it too? (SPEC 17.12.2; SHIPS Q10.)
+- **Q47 The cockpit composer's time**: 1.3-3.3 s against a 0.4-1.5 s
+  target after two speed rounds, and +1 cluster on the disk for the last
+  one. Accept, or spend more (disk or RAM) on it? (SPEC 13.2.1.)
+- **Q48 The shared gauge lags** up to 6-7 frames on the two-page adapters
+  (a lone Hercules, VGA). Closing it costs about 6k cycles a frame on
+  Hercules. Accept the lag? (SPEC 13.3.1; the diary, *The gauge on two
+  pages*.)
+
+## Inventory
+
+- **Q49 STN's unrolled text loops**: +1.6KB of STN for the inventory's
+  open speed (576 bytes of it the unrolled loops). Keep, or roll some
+  back? (SHIPS Q11; SPEC 19.14.3.)
+- **Q50 The inventory's open is over budget**: WREN 375 / 514 / 368 ms,
+  ATLAS about 650 / 800 / 650 ms (CGA / Hercules / VGA) against 0.3 / 0.5
+  / 0.3 s. The page draws in on the glass. Acceptable, or another round?
+  (SPEC 19.14.3; REGULUS-PLAN 16.1's draw-once row.)
+
+## Title, new run and the arrival
+
+- **Q51 The front screen's open**: 417 / 584 / 623 ms (CGA / Hercules /
+  VGA) against about 300. Accept? (SPEC 15.9.5, 15.9.7.)
+- **Q52 VGA's title open shows ~222 transient pixels** (a 16-cell scanline
+  between its planes). Accept? (SPEC 15.9.7.)
+- **Q53 A New Run page's open is 0.4-0.6 s** (a step between pages 115-243
+  ms). Accept, or hold it to the redesign? (SPEC 15.10.)
+- **Q54 The topics kept in RAM**: the four text topics are held in a 5KB
+  store (a warning past 12KB) so a page never has to leave the game to
+  read words. Decided provisionally by the manager; keep? (SHIPS Q14; SPEC
+  19.11.2.)
+- **Q55 What turns on the title**: the selected slot's class (an empty
+  slot's WREN). Recommended was the slot's unlocked classes in turn. Keep
+  the built form? (SHIPS Q5; SPEC 15.9.)
+- **Q56 T at the station replays the talk**, and is not on the menu: the
+  menu is full on the 320-wide screens (fifteen lines). Fine as a key
+  only? (SPEC 19.12, 19.13.1.)
+- **Q57 H is refused outside a run** (`HELP IN A RUN ONLY`), the title
+  included: SHL has no room for a second copy of the pages. Acceptable?
+  (SPEC 19.13.1.)
+- **Q58 The tutorial's sixth page, STATIONS**: added beside the five
+  planned. Keep? (SPEC 19.13.1.)
+- **Q59 Esc in the arrival's tutorial goes on to the talk** (the talk is
+  then once a run). Should Esc skip both? (SPEC 19.13.1.)
+- **Q60 The dockmaster has no portrait** (a frame and a `?`) and the talk
+  has no closing words of yours. Art and words wanted? (SPEC 19.13.1.)
+- **Q61 All topic text is a first draft** (ship descriptions, the tutorial,
+  VANCE's talk, the station's words). Rewrite yourself, or review ours?
+  (SPEC 19.11.1.)
+- **Q62 A player livery**: KITE and CORSAIR wear the pirates' colours.
+  Recommended: steel and glass for every flyable hull once pirates fly the
+  same models. (SHIPS Q6.)
+- **Q63 The demo inside the title's view**: recorded as an option "we may
+  do or not". Still wanted? (SPEC 15.9.4.)
+
+## Pods and breach
+
+- **Q64 A near pod is expensive on CGA**: 134k cycles a frame (28 ms) with
+  a pod 150 m ahead beside a station, nearly all the pod's faces. A
+  smaller model? (SPEC 19.10.2.)
+- **Q65 The breach note cannot say what was lost**: the message line has
+  20 cells, so it reads `HULL BREACH`; the HOLD tab shows the `DMG` cell.
+  A second note, or fine? (SPEC 19.5.1.)
+- **Q66 A pod does not come back** when you return to its area (its loot
+  record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
+  Q7; SPEC 19.10.1.)
+- **Q67 Breach thresholds**: a section lost below 2/3 and 1/3 of the hull,
+  empty or not. Built as recommended (the alternative: only filled cells).
+  (SHIPS Q3; SPEC 19.5.1.)
+
+## Memory and disk
+
+- **Q68 The whole game on one 360KB disk** is the goal (decided); it is
+  193 of 354 clusters today, with the first-person mode, missions, factions
+  and F2 still to come. Any limit you want held for the space game alone
+  before they land? (REGULUS-PLAN 16.1, *Where we are*.)
+- **Q69 Retire slot X2** (REC, never built; 1KB)? It renumbers slots M2-M4
+  in every tool and the debug block for one kilobyte. The study recommends
+  retiring it; the module-cache wave left it. (SPEC 2; the study's item 6.)
+- **Q70 Does `REGULUS.O88` join the shipped image set** (`$(SHIPIMGS)`),
+  or stay an on-demand disk until the merge? (REGULUS-PLAN 13.)
+
+## Tests, performance and hardware
+
+- **Q71 The N8 frame-budget levers**, none pulled: interlace by default,
+  the planet ceiling 900, `BIG_SCALE`, the body held at the fight band's
+  ceiling, NAV's marks on alternate frames, the face set-up. A fight before
+  a planet misses 15 fps on every adapter. Which, if any? (SPEC 17.9.3,
+  17.9.4.)
+- **Q72 The gate fly-through** runs at about 5-7 fps for a second or two
+  ("still fine as it is, probably"). Old-minus-new erasing and span
+  coherence were weighed, not built. Still fine? (SPEC 11.3.3.)
+- **Q73 The eye-line turn's cost**: 3.75k cycles an object (2.9k in a
+  fight) against the 1.5k you had in mind, under which an exact turn
+  cannot go. Accept? (SPEC 11.3.4.)
+- **Q74 The worst tick**: you accepted "~14.2k" against a 13,000 budget,
+  but the guest's measured worst is ~20,400. Still accepted? (SPEC
+  12.5.3.)
+- **Q75 The Skirmish with a backdrop**: after the speed pass a planet
+  misses 15 fps only on CGA and a nebula on all three (F4 FAST NEBULA is
+  the opt-in cut). Accept, or the gunship's model economy you declined?
+  (SPEC 6.5.)
+- **Q76 The viewfinder's first frame** costs 1.4-1.6M cycles: "a design
+  question, not waste" (a view not drawn whole when it opens). Accept?
+  (SPEC 17.9.4.)
+- **Q77 A prop's conversion frame** (~170-325k cycles when S opens the
+  viewfinder on it): moving it earlier needs an `RR_ABI` step. Worth it?
+  (SPEC 17.9.4, 11.6.)
+- **Q78 The debris field near**: 24.5k on CGA against 20k, accepted then.
+  Still? (SPEC 12.10.7.)
+- **Q79 Nothing has run on a real machine**: not the 5150, not an EGA, not
+  a 286 with 640KB under kern_mega. Ask for a field run now (whose time, on
+  which machine), or after the New Run screens? (docs/FIELD-MACHINES.md;
+  REGULUS-PLAN *Owed*.)
+- **Q80 kern_mega's session**: Phases 2-4a never run in a protected-mode
+  bracket, STN's screens never on kern_mega. Before the merge, or now?
+  (REGULUS-PLAN *Owed*.)
+- **Q81 The test rule**: agents run no soak they did not just write; soaks
+  find regressions, fixed every few rounds (your rule). Which rounds -
+  after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
+- **Q82 Locked playback, the debug script file and `RRBENCH.TXT`** were
+  planned and not built (DBG has two mailbox commands). Still wanted, or
+  drop? (REGULUS-PLAN 6.2, 6.3, 7.)
+- **Q83 The memorial**: META's award is a `CROWNS +n` line on RESULT; the
+  stub META screen G-S12 asked for is not built. Fold it into the Crown
+  Store redesign? (SPEC 18.22, 19.15.)
+
+---
+
+**Counts by area**: decide first 8 (Q1-Q8: one each from title and new run,
+memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
+flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
+9 (Q29-Q37); fuel 7 (Q38-Q44); cockpit and HUD 4 (Q45-Q48); inventory 2
+(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
+(Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
+13 (Q71-Q83). **83 in all.**
