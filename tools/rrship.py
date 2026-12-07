@@ -778,6 +778,435 @@ def run_choices(why, rec):
     return ['NEW RUN']
 
 # ---------------------------------------------------------------------------
+# THE VIEW SCREENS (REGULUS-SPEC 19.14; Wave H4): what STN draws, as text.
+# The guest's inventory and station screens (apps/regulus/rrstn.asm) are
+# held to these by t_regulus_stn under unicorn, line by line and cell by
+# cell. Two FORMS: 'lo' (320 x 200: CGA, EGA, VGA) and 'herc' (720 x 348);
+# a form differs in its widths only (VIEW_TEXT), never in its words.
+# ---------------------------------------------------------------------------
+
+VIEW_TEXT = {'lo': dict(panel=8, title=32, detail=24),
+             'herc': dict(panel=14, title=56, detail=42)}
+PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
+                        # rows under the title: 128 / 8 - 1, 208 / 8 - 1)
+KIND_WORD = {S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}
+TABS = ('HOLD', 'SHIP', 'PARTS')        # H-S23: the title row's tab strip
+TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
+STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'OUTFIT', 'MISSIONS', 'LEAVE')
+M_BUY, M_SELL, M_REPAIR, M_REARM, M_OUTFIT, M_MISSIONS, M_LEAVE = range(7)
+STN_LIVE = (M_SELL, M_REPAIR, M_LEAVE)  # built in 4a; the rest GREYED with
+STN_WHY = {M_BUY: 'NO MARKET HERE YET',  # a plain fact (grey a fact, never
+           M_REARM: 'NO MUNITIONS YET',  # a guess: CLAUDE.md, SPEC.md 47)
+           M_OUTFIT: 'NO OUTFITTER YET',
+           M_MISSIONS: 'NO MISSIONS YET'}
+STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
+INV_FOOT = 'E:EJECT TAB I:CLOSE'
+SELL_FOOT = 'ENTER:SELL ESC:MENU'
+FOOT_W = 20
+
+
+def armour_pct(armour):
+    return armour * 100 // 256
+
+
+def fit_view(cls, parts):
+    """The fitted ship as the screens read it: (dict, mass) - fitted()'s
+    armour clamped to ARMOUR_MAX (the derivation's step 3)."""
+    d, mass = fitted(cls, parts)
+    d['armour'] = min(S.ARMOUR_MAX, d['armour'])
+    return d, mass
+
+
+def load_pcts(cls, parts, cargo):
+    """SPD and TRN as a percentage of the unladen ship (H-S16): the loaded
+    speed_max and turn_rate (derive's step 4) x 100 / the unladen ones."""
+    d, mass = fit_view(cls, parts)
+    f = load_factor(min(mass, 255), cargo)
+    spd = (d['speed_max'] * f) >> 8
+    trn = max(TURN_MIN, (d['turn_rate'] * f) >> 8)
+    return spd * 100 // d['speed_max'], trn * 100 // d['turn_rate']
+
+
+def _line(label, value='', align='R', w=8, inv=-1, warn=False, grey=False):
+    """A panel line: (text, split, inv, warn, grey) - cells [0, split) in the
+    LABEL ink, the rest in the VALUE ink; `inv` a cell drawn inverted."""
+    if align == 'L':
+        t = (label + value).ljust(w)
+    else:
+        t = label + value.rjust(w - len(label))
+    assert len(t) == w, (label, value, w)
+    return (t, len(label), inv, warn, grey)
+
+
+def hold_counts(h, mask, hdmg):
+    """(cells holding something, usable cells) - the title's HOLD n/m."""
+    use = [i for i in range(CELLS) if usable(mask, hdmg, i)]
+    return sum(1 for i in use if h[i][0]), len(use)
+
+
+def run_view(run):
+    """The fields the screens read out of a v3 RUN block's saved part."""
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP3_SIZE])
+    return dict(ship=sh, cls=sh['cls'],
+                hold=hold_of(run[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS]),
+                credits=struct.unpack_from('<I', run, run3_at('run_credits'))[0],
+                gseed=struct.unpack_from('<H', run, run3_at('run_gseed'))[0],
+                jumps=struct.unpack_from('<H', run, run3_at('run_jumps'))[0],
+                kills=struct.unpack_from('<H', run, run3_at('run_kills'))[0])
+
+
+def inv_panel(v, form='lo'):
+    """THE SHIP STATUS PANEL (H-S18), the left quarter in flight: a line a
+    text row, PANEL_LINES of them (the rest blank)."""
+    w = VIEW_TEXT[form]['panel']
+    sh, k = v['ship'], v['cls']
+    c = CLASSES[k]
+    d, mass = fit_view(k, sh['parts'])
+    cargo = hold_mass(v['hold'])
+    spd, trn = load_pcts(k, sh['parts'], cargo)
+    gun, alt = d['w']
+    altw = KIND_WORD[alt['kind']]
+    if alt['kind'] == S.WK_MSL:
+        n = sh['ammo'][1]
+        altw = ('MSL%d' % n) if n < 10 else ('M%d' % n)
+    used, cap = hold_counts(v['hold'], c['mask'], sh['hdmg'])
+    pwr = w - 3
+    L = [_line('', c['name'], 'L', w),
+         _line(c['role'], '', 'L', w),
+         _line('ARM', '%d%%' % armour_pct(d['armour']), w=w),
+         _line('PWR', 'SBW', w=w, inv=pwr + {0: 1, 1: 0, 2: 2}[sh['route']]),
+         _line('GUN', KIND_WORD[gun['kind']], w=w),
+         _line('ALT', altw, w=w),
+         _line('SPD', '%d%%' % spd, w=w, warn=spd < 100),
+         _line('TRN', '%d%%' % trn, w=w, warn=trn < 100),
+         _line('CGO', '%dT' % cargo, w=w),
+         _line('CREDITS', '', 'L', w),
+         _line('', '%d' % v['credits'], w=w),
+         _line('RUN', '%04X' % v['gseed'], w=w),
+         _line('JUMPS', '%d' % v['jumps'], w=w),
+         _line('KILLS', '%d' % v['kills'], w=w),
+         _line('HOLD', '%d/%d' % (used, cap), w=w)]
+    return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
+
+
+def inv_title(v, tab=0, form='lo', station=False):
+    """The view's row 0: the tab strip (or STATION) at the left, the class
+    and HOLD n/m right-aligned. -> (text, (a, b) the cells shown un-inverted:
+    the tab in front, or None)."""
+    w = VIEW_TEXT[form]['title']
+    c = CLASSES[v['cls']]
+    used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
+    left = ' STATION' if station else ' HOLD  SHIP  PARTS'
+    right = '%s %d/%d ' % (c['name'], used, cap)
+    return left + right.rjust(w - len(left)), None if station else TAB_AT[tab]
+
+
+def inv_cell(v, i):
+    """A hold cell's two 3-character lines and its kind (H-S18, H-S21):
+    'void' outside the mask (not drawn), 'dmg' breached (a hatch), 'empty',
+    'item', 'msn' (mission cargo: the mission ink)."""
+    mask = CLASSES[v['cls']]['mask']
+    if not mask >> i & 1:
+        return ('', '', 'void')
+    if v['ship']['hdmg'] >> i & 1:
+        return ('DMG', '   ', 'dmg')
+    it, n = v['hold'][i]
+    if not it:
+        return (' - ', '   ', 'empty')
+    return (ITEMS[it]['label'], '%3d' % n, 'msn' if ITEMS[it]['flags'] & ITF_MISSION else 'item')
+
+
+def inv_detail(v, i, form='lo'):
+    """The detail line under the grid for the cursor's cell (19.14)."""
+    w = VIEW_TEXT[form]['detail']
+    kind = inv_cell(v, i)[2]
+    if kind == 'dmg':
+        t = 'BREACHED: REPAIR IT'
+    elif kind == 'empty':
+        t = 'EMPTY'
+    else:
+        it, n = v['hold'][i]
+        x = ITEMS[it]
+        tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
+                else '%dCR' % (n * x['value']))
+        t = '%d %s  %dT  %s' % (n, x['name'], n * x['mass'], tail)
+    return t[:w].ljust(w)
+
+
+def inv_eject_ask(v, i, second=False, form='lo'):
+    """E's confirmations (H-S19): `EJECT n LBL? Y/N`, then for mission
+    cargo or a KEEP item a second (the owner: a mission dump cancels it)."""
+    w = VIEW_TEXT[form]['detail']
+    it, n = v['hold'][i]
+    x = ITEMS[it]
+    if not second:
+        t = 'EJECT %d %s? Y/N' % (n, x['label'])
+    elif x['flags'] & ITF_MISSION:
+        t = 'CANCELS ITS MISSION! Y/N'
+    else:
+        t = 'IT IS YOURS. EJECT? Y/N'
+    return t[:w].ljust(w)
+
+
+def eject_needs_second(it):
+    return bool(ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP))
+
+
+def inv_ejected(n, it, form='lo'):
+    return ('EJECTED %d %s' % (n, ITEMS[it]['label']))[:VIEW_TEXT[form]['detail']].ljust(
+        VIEW_TEXT[form]['detail'])
+
+
+def eject_request(run, i, node):
+    """THE EJECT'S REQUEST (this half of H4; the pod in the world is H6):
+    the cell emptied in the hold, the first loot record that is not LIVE
+    written (node, item, count, LF_LIVE | LF_POD), and RRSL_POD = that
+    record + 1 (0: all sixteen live - the pod is lost, the cell emptied
+    anyway). -> (the new saved part, RRSL_POD)."""
+    b = bytearray(run)
+    hb = run3_at('run_hold') + 2 * i
+    it, n = b[hb], b[hb + 1]
+    b[hb] = b[hb + 1] = 0
+    lo = run3_at('run_loot')
+    pod = 0
+    for k in range(LOOT_N):
+        if not b[lo + 4 * k + 3] & LF_LIVE:
+            b[lo + 4 * k:lo + 4 * k + 4] = bytes((node, it, n, LF_LIVE | LF_POD))
+            pod = k + 1
+            break
+    return bytes(b), pod
+
+
+INV_KEYS = {'up': 0x4800, 'down': 0x5000, 'left': 0x4B00, 'right': 0x4D00}
+
+
+def inv_step(mask, i, key):
+    """The cursor over the cells that exist (the class's mask; a breached
+    cell is still a cell): Left/Right the next mask cell of the row that
+    way, Up/Down the next row that way that has one, at the column nearest
+    (the left one on a tie). No cell that way: it stays."""
+    r, c = divmod(i, LAT_W)
+    if key in ('left', 'right'):
+        d = -1 if key == 'left' else 1
+        cc = c + d
+        while 0 <= cc < LAT_W:
+            if mask >> (r * LAT_W + cc) & 1:
+                return r * LAT_W + cc
+            cc += d
+        return i
+    d = -1 if key == 'up' else 1
+    rr = r + d
+    while 0 <= rr < LAT_H:
+        cols = [k for k in range(LAT_W) if mask >> (rr * LAT_W + k) & 1]
+        if cols:
+            return rr * LAT_W + min(cols, key=lambda k: (abs(k - c), k))
+        rr += d
+    return i
+
+
+def inv_first(mask):
+    """Where the cursor starts: the first mask cell."""
+    return next(i for i in range(CELLS) if mask >> i & 1)
+
+
+def ship_page(v, form='lo'):
+    """The SHIP tab's lines (H-S23), the right three quarters, from its row 1."""
+    w = VIEW_TEXT[form]['detail']
+    sh, k = v['ship'], v['cls']
+    d, mass = fit_view(k, sh['parts'])
+    cargo = hold_mass(v['hold'])
+    dr = (d['drive'] * 1000 + 1820) // 3641
+    L = ['HULL    %d/%d' % (sh['hull'], d['hull_max']),
+         'SHIELD  %d/%d' % (sh['shield'], d['shield_max']),
+         'ENERGY  %d/%d' % (sh['energy'], d['energy_max']),
+         'ARMOUR  %d%%' % armour_pct(d['armour']),
+         'PLANT   %d %s' % (d['plant'], S.ROUTE_NAMES[sh['route']]),
+         'DRIVE   %d.%dS' % (dr // 10, dr % 10),
+         'MASS    %dT' % (mass + cargo),
+         'FLARES  %d' % sh['flares']]
+    return [t[:w].ljust(w) for t in L]
+
+
+def parts_page(v, form='lo'):
+    """The PARTS tab (H-S23): the six part slots, read-only in 4a."""
+    w = VIEW_TEXT[form]['detail']
+    L = []
+    for s_, pid in enumerate(v['ship']['parts']):
+        L.append(('%-7s%s' % (PS_NAMES[s_], PARTS[pid]['name'] if pid else 'STOCK'))[:w].ljust(w))
+    return L
+
+
+def sell(credits, h, i):
+    """SELL at a station (H-S22, this phase): the cell's stack at its base
+    value, credits saturating at CR_MAX; mission cargo and KEEP items are
+    not for sale. -> (credits, hold, sold)."""
+    it, n = h[i]
+    if not it or ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP):
+        return credits, list(h), False
+    h = list(h)
+    h[i] = (0, 0)
+    return min(CR_MAX, credits + n * ITEMS[it]['value']), h, True
+
+
+def stn_panel(v, sel, new=None, form='lo'):
+    """THE STATION MENU (H-S22) in the left quarter: the seven entries (the
+    greyed ones a fact), the selection inverted, then the bank before and
+    after the choice under the cursor (`new`, None: blank), the hull and
+    the breached sections."""
+    w = VIEW_TEXT[form]['panel']
+    sh = v['ship']
+    L = []
+    for k, name in enumerate(STN_MENU):
+        L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1, grey=k not in STN_LIVE))
+    L += [_line('', '', 'L', w),
+          _line('CR', '', 'L', w), _line('', '%d' % v['credits'], w=w),
+          _line('NEW', '', 'L', w), _line('', '' if new is None else '%d' % new, w=w),
+          _line('', '', 'L', w),
+          _line('HULL', '%d' % sh['hull'], w=w),
+          _line('BREACH', '%d' % bin(sh['hdmg']).count('1'), w=w)]
+    return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
+
+
+def stn_detail(v, sel, cell=None, form='lo'):
+    """The detail line at a station: the choice under the cursor - a greyed
+    one's reason, REPAIR's price, SELL's (cell None: the menu's own line)."""
+    w = VIEW_TEXT[form]['detail']
+    sh = v['ship']
+    hmax = CLASSES[v['cls']]['hull_max']
+    if sel in STN_WHY:
+        t = STN_WHY[sel]
+    elif sel == M_REPAIR:
+        c = repair_cost(sh['hull'], hmax, sh['hdmg'])
+        t = 'NOTHING TO REPAIR' if not c else 'REPAIR ALL %dCR' % c
+    elif sel == M_LEAVE:
+        t = 'ENTER: LEAVE THE DOCK'
+    elif cell is None:
+        t = 'ENTER: CHOOSE A STACK'
+    else:
+        it, n = v['hold'][cell]
+        kind = inv_cell(v, cell)[2]
+        if kind == 'dmg':
+            t = 'BREACHED: REPAIR IT'
+        elif kind == 'empty':
+            t = 'EMPTY'
+        elif ITEMS[it]['flags'] & (ITF_MISSION | ITF_KEEP):
+            t = 'NOT FOR SALE'
+        else:
+            t = 'SELL %d %s %dCR' % (n, ITEMS[it]['name'], n * ITEMS[it]['value'])
+    return t[:w].ljust(w)
+
+
+def stn_new(v, sel, cell=None):
+    """NEW, the bank after the choice under the cursor: REPAIR's, SELL's on
+    a stack it would sell; else None (blank)."""
+    sh = v['ship']
+    if sel == M_REPAIR:
+        hmax = CLASSES[v['cls']]['hull_max']
+        if not repair_cost(sh['hull'], hmax, sh['hdmg']):
+            return None
+        return repair(v['credits'], sh['hull'], hmax, sh)[0]
+    if sel == M_SELL and cell is not None:
+        cr, _, ok = sell(v['credits'], v['hold'], cell)
+        return cr if ok else None
+    return None
+
+
+# STN's generated data (rrstn.inc): a class record, then the outlines
+STNC = [('name', '8s'), ('role', '8s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
+        ('speed', 'H'), ('turn', 'B'), ('hull', 'H'), ('shield', 'H'), ('energy', 'H'),
+        ('armour', 'B'), ('plant', 'B'), ('drive', 'B'), ('mass', 'B'), ('gun', 'B'),
+        ('alt', 'B'), ('out0', 'H'), ('out1', 'H')]
+STNC_FMT = '<' + ''.join(f for _, f in STNC)
+STNC_SIZE = struct.calcsize(STNC_FMT)
+STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
+        ('drive', 'B'), ('name', '10s')]
+STNP_FMT = '<' + ''.join(f for _, f in STNP)
+STNP_SIZE = struct.calcsize(STNP_FMT)
+OUT_FORMS = (('lo', 'cga'), ('herc', 'herc'))
+
+
+def stn_layout(cls, form):
+    """A class's hold drawn in a form (19.14; rrshipart's art): -> (gx, gy,
+    pw, ph, polygons) in the grid area's pixels, x and gx HALVED on
+    Hercules (its area is 320 wide: a byte holds 0..255)."""
+    import rrshipart as A
+    ad = dict(OUT_FORMS)[form]
+    c = A.CLASSES[cls]
+    cells = [(i % LAT_W, i // LAT_W) for i in range(CELLS) if CLASSES[cls]['mask'] >> i & 1]
+    zoom, pitch = A.prove_mask(c, cells, ad)
+    W, H = A.AREA[ad]['w'], A.AREA[ad]['h']
+    polys = A.pixel_outline(c[1], ad, zoom)
+    g = A.grid(ad, c[2], A.raster(polys, W, H), pitch)
+    gx, gy = g[(0, 0)][:2]
+    if form == 'herc':
+        gx //= 2
+        polys = [[(x // 2, y) for x, y in q] for q in polys]
+    return gx, gy, pitch[0], pitch[1], polys
+
+
+def emit_stn(outdir):
+    """build/rrgen/rrstn.inc for STN (never committed): the item table, the
+    parts, a record a class with its two outlines (REGULUS-SPEC 19.14)."""
+    import rrshipart as A
+    assert [c[0] for c in A.CLASSES] == CLASS_NAMES
+    L = ['; rrstn.inc - generated by tools/rrship.py stn (REGULUS-SPEC 19.14). DO NOT EDIT.',
+         'STN_NCLASS equ %d' % CLASS_N, 'STN_NITEM equ %d' % ITEM_N, 'STN_NPART equ %d' % PART_N,
+         'STN_ITEMSZ equ %d' % ITEM_SIZE, 'STNC_SIZE equ %d' % STNC_SIZE, 'STNP_SIZE equ %d' % STNP_SIZE,
+         'STN_CRMAX equ %d' % CR_MAX, 'STN_ARMMAX equ %d' % S.ARMOUR_MAX, 'STN_FMIN equ %d' % F_MIN,
+         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN,
+         'STN_RHULL equ %d' % REPAIR_HULL_CR, 'STN_RCELL equ %d' % REPAIR_CELL_CR,
+         'STN_BRK0 equ %d' % BREACH_AT[0], 'STN_BRK1 equ %d' % BREACH_AT[1],
+         'ITF_MISSION equ %d' % ITF_MISSION, 'ITF_KEEP equ %d' % ITF_KEEP, 'ITF_PART equ %d' % ITF_PART]
+    off = 0
+    for n, f in STNC:
+        L.append('STNC_%s equ %d' % (n.upper(), off))
+        off += struct.calcsize('<' + f)
+    off = 0
+    for n, f in STNP:
+        L.append('STNP_%s equ %d' % (n.upper(), off))
+        off += struct.calcsize('<' + f)
+    L.append('stn_items:')
+    for i in range(ITEM_N):
+        L.append('    db %s' % ', '.join(str(x) for x in item_bytes(i)))
+    L.append('stn_parts:')
+    for pid in range(PART_N):
+        p = PARTS[pid] or dict(slot=0, mass=0, name='STOCK')
+        b = struct.pack(STNP_FMT, p['slot'], p['mass'], p.get('plant', 0), p.get('armour', 0),
+                        p.get('shield_max', 0), p.get('drive', 0), p['name'].encode().ljust(10, b'\0'))
+        L.append('    db %s' % ', '.join(str(x) for x in b))
+    L.append('stn_classes:')
+    for k, c in enumerate(CLASSES):
+        lat = A.CLASSES[k][2]
+        L.append('    db ' + ', '.join(str(x) for x in c['name'].encode().ljust(8, b'\0')))
+        L.append('    db ' + ', '.join(str(x) for x in c['role'].encode().ljust(8, b'\0')))
+        L.append('    dd 0x%08X' % c['mask'])
+        L.append('    db %d, %d' % lat)
+        L.append('    dw %d' % c['speed_max'])
+        L.append('    db %d' % c['turn_rate'])
+        L.append('    dw %d, %d, %d' % (c['hull_max'], c['shield_max'], c['energy_max']))
+        L.append('    db %d, %d, %d, %d, %d, %d' % (c['armour'], c['plant'], c['drive'], c['mass'],
+                                                  c['w'][0]['kind'], c['w'][1]['kind']))
+        L.append('    dw stn_out%d_0, stn_out%d_1' % (k, k))
+    total = 0
+    for k in range(CLASS_N):
+        for fi, (form, _) in enumerate(OUT_FORMS):
+            gx, gy, pw, ph, polys = stn_layout(k, form)
+            b = [gx, gy, pw, ph, len(polys)]
+            for q in polys:
+                b.append(len(q))
+                for x, y in q:
+                    b += [x, y]
+            assert all(0 <= x <= 255 for x in b)
+            total += len(b)
+            L.append('stn_out%d_%d: db %s' % (k, fi, ', '.join(str(x) for x in b)))
+    L.append('STN_OUTBYTES equ %d' % total)
+    os.makedirs(outdir, exist_ok=True)
+    with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
+        f.write('\n'.join(L) + '\n')
+    return total
+
+
+# ---------------------------------------------------------------------------
 # emit (Wave H2 on: rrship.inc, never committed)
 # ---------------------------------------------------------------------------
 
@@ -1049,6 +1478,9 @@ def main():
             print(' | '.join(box_lines(n, why, rec)))
     elif a.cmd == 'emit':
         emit(a.args[0])
+    elif a.cmd == 'stn':
+        n = emit_stn(a.args[0])
+        print('rrship: rrstn.inc, the outlines %d bytes' % n)
     else:
         ap.print_help()
 

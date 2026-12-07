@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 37          ; the spine refuses a module built with another
+RR_ABI          equ 39          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -116,7 +116,15 @@ RR_ABI          equ 37          ; the spine refuses a module built with another
                                 ; back every site it patches (r3_sites), INIT
                                 ; converting the models once an image (7.4);
                                 ; 37: RRO_FACET and RRSF_FACET - the nebula's
-                                ; blobs with fewer sides, an option (5.3)
+                                ; blobs with fewer sides, an option (5.3);
+                                ; (38 Wave H2's); 39: Wave H4's first half -
+                                ; slot M4 and STN (RRM_STN, RRMC_KEEP), the
+                                ; mode rows HOLD and STATION, RRMF_KEYM4 and a
+                                ; third place in the key queue, the debug
+                                ; block's tenth slot (RRDB_* from SLOTID on
+                                ; renumbered), the link's RRSL_HOLD and
+                                ; RRSL_POD (RRSL_SIZE 20), H4's staging of the
+                                ; RUN block v3 (RRST_RUN3, REGULUS-SPEC 19.14)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -135,7 +143,9 @@ RRM_REC         equ 7           ; slot X2  the black box
 RRM_NAV         equ 8           ; slot M2  the system: navigation, the jump,
                                 ;          the map (REGULUS-SPEC 17; Phase 2)
 RRM_GAL         equ 9           ; slot M1  (Phase 3)
-RRM_STN         equ 10          ; slot M1  (Phase 4)
+RRM_STN         equ 10          ; slot M4  the STATION and the HOLD's screens:
+                                ;          the inventory, the station menu
+                                ;          (REGULUS-SPEC 19.13, 19.14; Wave H4)
 RRM_OUT         equ 11          ; slot M1  (Phase 4)
 RRM_MIS         equ 12          ; slot M1  (Phase 5)
 RRM_VP          equ 13          ; slot V   video on a VGA or an EGA: mode 0Dh in
@@ -170,7 +180,10 @@ RRS_X2          equ 6
 RRS_M2          equ 7           ; the SECOND mode slot: a mode module that runs
                                 ; BESIDE the world and M1 (NAV; later MIS)
 RRS_M3          equ 8           ; the THIRD: NAV's screens (SCR), beside NAV
-RR_NSLOT        equ 9
+RRS_M4          equ 9           ; the FOURTH: STN, the view screens of the
+                                ; hold and the station (REGULUS-SPEC 19.13),
+                                ; named only by the rows HOLD and STATION
+RR_NSLOT        equ 10
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -479,7 +492,15 @@ RRSL_NHOLD      equ 12          ; db 1: a run's save note holds the message
                                 ;   another note of SHL's replaces it; NAV
                                 ;   writes none of its untimed lines (a hail,
                                 ;   an offer, the selection) while it is set
-RRSL_SIZE       equ 14
+                                ; (14, 15, 16: RRSL_ROUTE, RRSL_PSTAT,
+                                ;   RRSL_LAUNCH - Waves H2 and H7, 19.13)
+RRSL_HOLD       equ 17          ; db what STN opens (19.13): 1 HOLD, 2 STATION,
+                                ;   3 TUTOR, 4 STORY - its mode row says which
+                                ;   today; a later wave's PAGES row reads it
+RRSL_POD        equ 18          ; db an EJECT's request (19.10): a loot record
+                                ;   of the run + 1, 0 none - STN writes it, and
+                                ;   FLT's tick takes it (EVT_POD, Wave H6)
+RRSL_SIZE       equ 20
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -878,9 +899,10 @@ RRSV_SNDWAKE    equ 14          ; BL = an RRSEG_* (0FFh none), DI = an offset:
 RRSV_KEY        equ 15          ; -> AX = the next key the frames took from the
                                 ;   BIOS ring (int 16h's AX), 0 = none. Each MODE
                                 ;   SLOT has its own place in the queue (the
-                                ;   caller is told by its DS): M1 and M3 each see
-                                ;   every key once. The queue is the mode's OWNER
-                                ;   slot's to empty (M1; M3 under RRMF_KEYM3): the
+                                ;   caller is told by its DS): M1, M3 and M4 each
+                                ;   see every key once. The queue is the mode's
+                                ;   OWNER slot's to empty (M1; M3 under
+                                ;   RRMF_KEYM3, M4 under RRMF_KEYM4): the
                                 ;   other reads what is there in its own stage of
                                 ;   the frame. Only in a mode with RRMF_KEYS
 RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
@@ -1055,20 +1077,20 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_*
-RRDB_FSXM       equ 55          ; db the FSXM_* mode, RRG_NOMODE outside
-RRDB_CROSS      equ 56          ; db boundary crossings, the last whole frame
-RRDB_NTICK      equ 57          ; db ticks the last frame caught up
-RRDB_NMOD       equ 58          ; db rows of the module directory (and of RRDB_CDIR)
-RRDB_MB         equ 60          ; the mailbox, RRMB_*
-RRDB_TRACE      equ 70          ; dw RRSV_TRACE's last word
-RRDB_INFO       equ 72          ; dw the INFO record's offset in this segment
+RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_*
+RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
+RRDB_CROSS      equ 59          ; db boundary crossings, the last whole frame
+RRDB_NTICK      equ 60          ; db ticks the last frame caught up
+RRDB_NMOD       equ 61          ; db rows of the module directory (and of RRDB_CDIR)
+RRDB_MB         equ 62          ; the mailbox, RRMB_*
+RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word
+RRDB_INFO       equ 74          ; dw the INFO record's offset in this segment
                                 ;    (RRI_*: what RRSV_INFO answers a module)
-RRDB_CDIR       equ 74          ; dw the cache directory's (RRCD_*)
-RRDB_CTOP       equ 76          ; RR_NCROW x dw: paragraphs used of each cache row
-RRDB_MDIR       equ 80          ; dw the module directory's offset: RRDB_NMOD rows
+RRDB_CDIR       equ 76          ; dw the cache directory's (RRCD_*)
+RRDB_CTOP       equ 78          ; RR_NCROW x dw: paragraphs used of each cache row
+RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
-RRDB_SIZE       equ 82
+RRDB_SIZE       equ 84
 %if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR != RRDB_CTOP + 2 * RR_NCROW
  %error "rrabi: the debug block's slot and cache arrays overlap their neighbours"
 %endif
@@ -1328,6 +1350,42 @@ RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
 RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
 RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
 RRRN_SIZE       equ 1690
+; H4's STAGING OF THE RUN BLOCK v3 (REGULUS-SPEC 19.6, 19.14; Wave H4's
+; first half, RR_ABI 39). Until Wave H1 flips rrgal.RUN_V to 3 the v2 block
+; above has no v3 ship record, credits or hold, and no format may move. So
+; STN reads and writes those fields at their v3 OFFSETS (RRR3_*) from
+; RRST_RUN3: a 228-byte image of the v3 saved part right after the v2
+; block, zero at launch, written by a test (and by nothing else today). The
+; HEAD (0..25) is the same in both layouts and STN reads it at RRST_RUN.
+; THE JOIN (H1): RRST_RUN3 becomes RRST_RUN, the RRR3_* become RRRN_* of the
+; same values and RRST_DSTAT moves to RRST_RUN + 1780 - no STN code changes
+RRST_RUN3       equ RRST_RUN + RRRN_SIZE
+RRR3_SHIP       equ 26          ; 32: the SHIP RECORD v3 (rrship.SHIP3):
+RRS3_SET        equ 0           ;   db 1: a ship
+RRS3_CLASS      equ 1           ;   db the class, 0..5 (rrship.CLASSES)
+RRS3_HULL       equ 2           ;   dw hull
+RRS3_SHIELD     equ 4           ;   dw shield
+RRS3_ENERGY     equ 6           ;   dw energy
+RRS3_AMMO       equ 8           ;   db x 2 rounds by mount
+RRS3_FLARES     equ 10          ;   db flares
+RRS3_ROUTE      equ 11          ;   db the routing: 0 BAL, 1 SHD, 2 WPN
+RRS3_PARTS      equ 12          ;   db x 6 the fitted parts (0 stock)
+RRS3_BRK        equ 18          ;   db the breach thresholds taken
+RRS3_HDMG       equ 20          ;   dd the breached cells
+RRR3_CREDITS    equ 58          ; dd the run's bank (at most 9,999,999)
+RRR3_BG         equ 62          ; db the background
+RRR3_INTRO      equ 63          ; db the arrival's step
+RRR3_HOLD       equ 64          ; 64: the hold, 32 x (db item, db count)
+RRR3_PERKS      equ 128         ; 4
+RRR3_LOOT       equ 132         ; 64: 16 loot records (node, item, count, flags)
+RRR3_HOOKS      equ 196         ; 32
+RRR3_SAVED      equ 228         ; the saved part's length
+RRLF_LIVE       equ 1           ; a loot record's flags (19.10)
+RRLF_POD        equ 2
+RRST_DSTAT      equ RRST_RUN3 + RRR3_SAVED  ; 44: the derived STAT22 (19.3)
+%if RRST_DSTAT + 44 > RRST_PRIV
+ %error "rrabi: H4's staging of the RUN block v3 runs into FLT's scratch"
+%endif
 %if RRST_NAV + RRNV_MAX > RRST_SIMMAX || RRST_RUN + RRRN_SIZE > RRST_PRIV
  %error "rrabi: Phase 2's part of STATE overlaps its neighbours"
 %endif
@@ -1347,7 +1405,9 @@ RRMO_MAP        equ 7           ; the system map: NAV's screen, no tick
 RRMO_DOCK       equ 8           ; an interaction's screen (docked): no tick
 RRMO_PANEL      equ 9           ; a PANEL that takes the view (17.12): no tick
 RRMO_LANE       equ 10          ; a LANE between systems (18.20): NAV ticks
-RR_NMODE        equ 11
+RRMO_HOLD       equ 11          ; the INVENTORY in the view (STN, 19.13): no tick
+RRMO_STATION    equ 12          ; the STATION screen in the view (STN): no tick
+RR_NMODE        equ 13
 ; the mode flags (the spine's rr_modeflg, a byte a row)
 RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules
@@ -1358,6 +1418,8 @@ RRMF_KEYM3      equ 8           ; the key queue's owner is slot M3 (NAV's
 RRMF_CKPT       equ 16          ; its frame keeps VID's cockpit as a VSET mode
                                 ; drew it: a VSET mode entered from it sets no
                                 ; video mode (JUMP -> SYSTEM, Wave N4)
+RRMF_KEYM4      equ 32          ; the key queue's owner is slot M4 (STN: the
+                                ; hold's and the station's screens, 19.13)
 
 ; --- the PANEL's situations (REGULUS-SPEC 17.12): which FORM a situation
 ; uses is a table of the panel's module (situation -> form), never a test

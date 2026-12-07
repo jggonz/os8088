@@ -617,7 +617,9 @@ dg_row6:
     push bx
     cmp bl, RRS_X1                  ; (X1 is DBG itself, REC is not built
     je .sk                          ; for X2, and nine slots do not fit the
-    cmp bl, RRS_X2                  ; row's 40 cells)
+    cmp bl, RRS_X2                  ; row's 40 cells - nor ten: M4, STN's,
+    je .sk                          ; is left out too, 19.13)
+    cmp bl, RRS_M4
     je .sk
     shl bx, 1
     mov ax, [dg_slotn + bx]
@@ -963,7 +965,8 @@ dg_s_rec:   db 'REC ', 0
 dg_s_max:   db '/1024 TK ', 0
 dg_s_t0:    db 'T0 ', 0
 dg_s_ck:    db 'CK ', 0
-dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m6, dg_m7, dg_m8, dg_m9, dg_m10, dg_m11, dg_m5
+dg_modes:   dw dg_m0, dg_m1, dg_m2, dg_m3, dg_m4, dg_m6, dg_m7, dg_m8, dg_m9, dg_m10, dg_m11
+            dw dg_m12, dg_m13, dg_m5
 %if ($ - dg_modes) != (RR_NMODE + 1) * 2
  %error "DBG: a name for every RRMO_* and one for anything else"
 %endif
@@ -979,8 +982,10 @@ dg_m8:      db 'MAP', 0
 dg_m9:      db 'DOCK', 0
 dg_m10:     db 'PANEL', 0
 dg_m11:     db 'LANE', 0
-dg_slotn:   db 'V.W1W2M1S.X1X2M2M3??'   ; by RRS_*: two characters ('.' = one)
-dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', 'TF??', 'TF??', '????'
+dg_m12:     db 'HOLD', 0
+dg_m13:     db 'STATION', 0
+dg_slotn:   db 'V.W1W2M1S.X1X2M2M3M4??'   ; by RRS_*: two characters ('.' = one)
+dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'T???', 'TF??', 'TF??', 'TF??', '????'
                                     ; by slot, verbs 4..7: V's PRESENT, HUD,
                                     ; PICK, SETUP; W1's and M1's TICK and
                                     ; FRAME; W2's DRAW; S's SERVICE; the taps

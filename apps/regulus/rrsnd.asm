@@ -1556,6 +1556,8 @@ sn_msong:                           ; rrabi.inc RRMO_*
     db SONG_STATION                 ; docked
     db SONG_SYSTEM                  ; the panel
     db SONG_LANE                    ; a lane (18.20: the arrival's sting ends it)
+    db SONG_SYSTEM                  ; the hold (19.13: the system's, not restarted)
+    db SONG_STATION                 ; the station
 %if ($ - sn_msong) != RR_NMODE
  %error "sn_msong: one song per RRMO_*"
 %endif
