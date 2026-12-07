@@ -24,7 +24,9 @@
 ;   segment (page 0), ES:DI = the buffer, CX = its bytes; DS = this part's
 ;   data half. Out: CF=0 CX = the stream's bytes; CF=1 none (the format is
 ;   not this part's, or the stream did not fit). Clobbers AX BX DX SI BP;
-;   keeps DS, ES, DI. Mode 0Dh: leaves the map mask 0Fh, read map 0.
+;   keeps DS, ES, DI. DX = a RAM canvas's offset in BX's segment (the CGA
+;   and mode 0Dh: 16,000 bytes, mode 0Dh's two planes a pass), or 0: the
+;   card itself (Hercules only - mode 0Dh on the card is refused, CF=1).
 ;   NOTHING THROUGH CS (REGULUS-SPEC 3 rule 3).
 ; =============================================================================
     cpu 8086
@@ -49,7 +51,7 @@ ck_psvc:    dw 0, 0                         ; word (segment 0: none) and RRSV's
 
 ; per format: dw w, h, stride, banks-1 (mask), db bank shift, x shift, bpp,
 ; tile bytes, tile row bytes, planes, view x0b, x1b (bytes), dw view y0, y1,
-; dw the tiles
+; dw the tiles, the UP masks (rrpanel.py encode's umask: a plane's bands)
 CKF_W       equ 0
 CKF_H       equ 2
 CKF_STR     equ 4
@@ -65,22 +67,23 @@ CKF_VX1     equ 15
 CKF_VY0     equ 16
 CKF_VY1     equ 18
 CKF_TILES   equ 20
-CKF_SIZE    equ 22
+CKF_MASK    equ 22
+CKF_SIZE    equ 24
 ck_fmts:
 %ifdef CK_HERC
     db RRF_1BPP
     dw 720, 348, 90, 3
     db 2, 3, 1, 8, 1, 1, 17, 72
-    dw 16, 223, ck_tiles_herc
+    dw 16, 223, ck_tiles_herc, ck_umask_herc
 %else
     db RRF_2BPP
     dw 320, 200, 80, 1
     db 1, 2, 2, 16, 2, 1, 8, 71
-    dw 8, 135, ck_tiles_cga
+    dw 8, 135, ck_tiles_cga, ck_umask_cga
     db RRF_PLANAR16
     dw 320, 200, 40, 0
     db 0, 3, 1, 32, 1, 4, 4, 35
-    dw 8, 135, ck_tiles_p16
+    dw 8, 135, ck_tiles_p16, ck_umask_p16
 %endif
     db 0FFh
 
@@ -140,15 +143,27 @@ ck_main:
     mov cx, CKF_SIZE
     rep movsb
     mov cl, [ck_f + CKF_XSH]                ; (ck_plot's pixel: the mask of
-    mov al, 1                               ; a byte's pixel bits, and its
-    shl al, cl                              ; first pixel's)
+    mov ax, 1                               ; a byte's pixel bits, and each
+    shl ax, cl                              ; pixel's mask, ck_pmt)
     dec ax
-    mov [ck_pmsk], al
-    mov byte [ck_ptop], 80h
+    mov [ck_pmsk], ax
+    mov bl, 80h
+    mov bh, 0C0h
     cmp byte [ck_f + CKF_BPP], 1
     je .pt
-    mov byte [ck_ptop], 0C0h
+    mov bl, bh
 .pt:
+    mov di, ck_pmt
+    mov cx, 8
+.pm:
+    mov [di], bl
+    inc di
+    shr bl, 1
+    cmp byte [ck_f + CKF_BPP], 1
+    je .pq
+    shr bl, 1
+.pq:
+    loop .pm
     cmp word [ck_base], 0                   ; A CANVAS IN RAM (DX not 0: the CGA
     je .rt0                                 ; and mode 0Dh draw into COMPOSE's
     mov word [ck_f + CKF_BMASK], 0          ; idle frame, a plane at a time,
@@ -165,31 +180,24 @@ ck_main:
     inc ax
     cmp ax, [ck_f + CKF_H]
     jb .rt
+    call ck_vmk
+    mov ax, [ck_f + CKF_STR]                ; TWO PLANES A PASS on mode 0Dh:
+    mul word [ck_f + CKF_H]                 ; the canvas holds 16,000 bytes,
+    mov [ck_po], ax                         ; the second plane's rows ck_po on
+    mov byte [ck_np], 1                     ; - the raster's setup paid once
+    cmp byte [ck_f + CKF_PLANES], 1         ; for both
+    je .np
+    cmp word [ck_base], 0
+    je .bad                                 ; (planar: in RAM only)
+    mov byte [ck_np], 2
+.np:
     mov byte [ck_plane], 0
 .plane:
     mov word [ck_mlast], 0FFFFh               ; (the plane's tiles: look again)
     cmp word [ck_base], 0
-    je .card
-    call ck_clear                           ; the RAM canvas black, as a mode
-    jmp short .one                          ; set leaves the card
-.card:
-    cmp byte [ck_f + CKF_PLANES], 1
     je .one
-    mov dx, 3C4h                            ; mode 0Dh: write and read this
-    mov al, 2                               ; plane alone (map mask, read
-    out dx, al                              ; map select)
-    inc dx
-    mov cl, [ck_plane]
-    mov al, 1
-    shl al, cl
-    out dx, al
-    mov dx, 3CEh
-    mov al, 4
-    out dx, al
-    inc dx
-    mov al, [ck_plane]
-    out dx, al
-.one:
+    call ck_clear                           ; the RAM canvas black, as a mode
+.one:                                       ; set leaves the card
     mov ax, [ck_f + CKF_TILES]
     mov cl, [ck_plane]
     xor ch, ch
@@ -202,24 +210,24 @@ ck_main:
     call ck_run                             ; then the ship's
     mov si, [ck_sops]
     call ck_run
-    call ck_enc                             ; THE ENCODER: the card -> the
-    inc byte [ck_plane]                     ; stream
+    call ck_enc                             ; THE ENCODER: the canvas -> the
+    inc byte [ck_plane]                     ; stream, each plane of the pass
+    cmp byte [ck_np], 1
+    je .pn
+    mov ax, [ck_po]                         ; (the second plane's rows)
+    call ck_rowadd
+    call ck_enc
+    inc byte [ck_plane]
+    mov ax, [ck_po]
+    neg ax
+    call ck_rowadd
+.pn:
     mov al, [ck_plane]
     cmp al, [ck_f + CKF_PLANES]
     jb .plane
     cmp word [ck_base], 0
-    je .cd
-    call ck_clear                           ; (COMPOSE's frame left black)
-    jmp short .done
-.cd:
-    cmp byte [ck_f + CKF_PLANES], 1
     je .done
-    mov dx, 3C4h                            ; every plane written again,
-    mov ax, 0F02h                           ; plane 0 read
-    out dx, ax
-    mov dx, 3CEh
-    mov ax, 0004h
-    out dx, ax
+    call ck_clear                           ; (COMPOSE's frame left black)
 .done:
     pop es
     pop di
@@ -386,13 +394,146 @@ ck_rows:                                    ; CX rows of [ck_x0, ck_x1] in AL
     jbe .y1
     mov cx, dx
 .y1:
-    mov bp, ax                              ; BP = the row
     push si
+    mov bp, ax                              ; BP = the first row
     push cx
     call ck_mtile                           ; SI -> the material's tile
-    mov di, ck_tp                           ; ck_tp: its eight rows' byte
-    mov cx, 8                               ; pairs, in the order the span's
-.tp:                                        ; first byte takes them
+    call ck_tpair                           ; ck_tp: its rows' byte pairs
+    pop cx
+    mov si, bp
+    shl si, 1
+    mov bx, si
+    and bx, 14
+    add bx, ck_tp                           ; BX -> the first row's pair
+    add si, ck_rowt                         ; SI -> its offset
+    shl cx, 1
+    add cx, si
+    mov [ck_re], cx                         ; (past the last row's)
+    mov dx, [ck_sm]                         ; DL, DH: the ends' keep masks
+    mov es, [ck_card]
+    mov bp, [ck_sb]
+    cmp word [ck_sn], 0
+    jne .w
+    cmp byte [ck_np], 1                     ; ONE BYTE A ROW (a line down:
+    jne .o2                                 ; most of the rectangles' rows)
+.o1:
+    mov di, [si]
+    inc si
+    inc si
+    add di, bp
+    mov al, [bx]
+    mov ah, [es:di]
+    xor ah, al
+    and ah, dl
+    xor ah, al
+    mov [es:di], ah
+    inc bx
+    inc bx
+    and bl, 0EFh                            ; (ck_tp: 32-aligned, 8 words)
+    cmp si, [ck_re]
+    jb .o1
+    pop si
+    ret
+.o2:
+    mov di, [si]
+    inc si
+    inc si
+    add di, bp
+    mov al, [bx]
+    mov ah, [es:di]
+    xor ah, al
+    and ah, dl
+    xor ah, al
+    mov [es:di], ah
+    add di, [ck_po]                         ; (the pass's second plane)
+    mov al, [bx + 16]
+    mov ah, [es:di]
+    xor ah, al
+    and ah, dl
+    xor ah, al
+    mov [es:di], ah
+    inc bx
+    inc bx
+    and bl, 0EFh
+    cmp si, [ck_re]
+    jb .o2
+    pop si
+    ret
+.w:
+    mov di, [si]                            ; THE RECTANGLE'S ROWS: the row's
+    inc si                                  ; offset and its tile pair
+    inc si
+    add di, bp
+    mov ax, [bx]
+    call ck_wst
+    cmp byte [ck_np], 1
+    je .w1
+    mov di, [si - 2]
+    add di, bp
+    add di, [ck_po]
+    mov ax, [bx + 16]
+    call ck_wst
+.w1:
+    inc bx
+    inc bx
+    and bl, 0EFh
+    cmp si, [ck_re]
+    jb .w
+    pop si
+.x:
+    ret
+
+; ck_wst - a span of more than one byte at ES:DI: AX the tile's pair (the
+; first byte's in AL), DL / DH the ends' keep masks, [ck_sn] its bytes - 1
+ck_wst:
+    mov cl, [es:di]
+    xor cl, al
+    and cl, dl
+    xor cl, al
+    mov [es:di], cl
+    inc di
+    xchg al, ah
+    mov cx, [ck_sn]
+    dec cx
+    shr cx, 1
+    rep stosw
+    jnc .l
+    stosb
+    xchg al, ah
+.l:
+    mov cl, [es:di]
+    xor cl, al
+    and cl, dh
+    xor cl, al
+    mov [es:di], cl
+    ret
+
+; ck_tpair - SI -> the material's tile: ck_tp its eight rows' byte pairs in
+; the order the span's first byte takes them, for each plane of the pass
+; (the second's 16 bytes on: mode 0Dh's tile is a plane's 8 rows, then the
+; next's)
+ck_tpair:
+    mov di, ck_tp
+    cmp byte [ck_f + CKF_TROW], 1
+    jne .w
+    mov cl, [ck_np]                         ; (a byte a row: both of the pair,
+    shl cl, 1                               ; and no parity)
+    shl cl, 1
+    shl cl, 1
+    xor ch, ch
+.b:
+    lodsb
+    mov ah, al
+    mov [di], ax
+    inc di
+    inc di
+    loop .b
+    ret
+.w:
+    mov dl, [ck_np]
+.p:
+    mov cx, 8
+.tp:
     mov ax, [si]
     cmp byte [ck_f + CKF_TROW], 1
     jne .t2
@@ -409,58 +550,8 @@ ck_rows:                                    ; CX rows of [ck_x0, ck_x1] in AL
     mov [di], ax
     add di, 2
     loop .tp
-    pop cx
-    mov si, bp
-    shl si, 1
-    add si, ck_rowt                         ; SI -> the first row's offset
-    mov dx, [ck_sm]                         ; DL, DH: the ends' inverse masks
-    mov es, [ck_card]
-.r:                                         ; THE RECTANGLE'S ROWS: no setup
-    push cx                                 ; but the row's offset and its
-    mov di, [si]                            ; tile pair
-    add di, [ck_sb]
-    inc si
-    inc si
-    mov bx, bp
-    and bx, 7
-    shl bx, 1
-    mov ax, [ck_tp + bx]
-    inc bp
-    mov cx, [ck_sn]
-    jcxz .one
-    mov bl, [es:di]
-    xor bl, al
-    and bl, dl
-    xor bl, al
-    mov [es:di], bl
-    inc di
-    dec cx
-    xchg al, ah
-    shr cx, 1
-    rep stosw
-    jnc .l
-    stosb
-    xchg al, ah
-.l:
-    mov bl, [es:di]
-    xor bl, al
-    and bl, dh
-    xor bl, al
-    mov [es:di], bl
-    pop cx
-    loop .r
-    pop si
-.x:
-    ret
-.one:
-    mov bl, [es:di]
-    xor bl, al
-    and bl, dl
-    xor bl, al
-    mov [es:di], bl
-    pop cx
-    loop .r
-    pop si
+    dec dl
+    jnz .p
     ret
 
 ; ck_poll - THE SOUND SERVICE POINT from the composer's loops (REGULUS-SPEC
@@ -595,15 +686,13 @@ ck_path:                                    ; db m, dw x, y, db n, nibbles
 .v:
     xor dl, 1
     xor ah, ah
-    mov cl, 3
-    div cl                                  ; AL = dx + 1, AH = dy + 1
-    mov cl, ah
+    shl ax, 1
+    mov bx, ax
+    mov al, [ck_pdt + bx]                   ; (v / 3 - 1, v mod 3 - 1)
     cbw
-    dec ax
     add [ck_x0], ax
-    mov al, cl
+    mov al, [ck_pdt + bx + 1]
     cbw
-    dec ax
     add [ck_y], ax
     call ck_plot
     pop cx
@@ -618,9 +707,6 @@ ck_path:                                    ; db m, dw x, y, db n, nibbles
 ; in [ck_ptile]'s material - one byte read and written, no span's setup.
 ; ES = the canvas. Keeps CX DX SI
 ck_plot:
-    push cx
-    push dx
-    push si
     mov ax, [ck_x0]
     cmp byte [ck_mir], 0
     je .n
@@ -629,46 +715,48 @@ ck_plot:
     dec ax
 .n:
     cmp ax, [ck_f + CKF_W]
-    jae .x                                  ; (unsigned: left of 0 too)
+    jae .r                                  ; (unsigned: left of 0 too)
     mov bx, [ck_y]
     cmp bx, [ck_f + CKF_H]
-    jae .x
-    mov dx, bx
-    and dx, 7                               ; the tile's row
+    jae .r
+    push cx
+    push si
+    mov si, bx
+    and si, 7                               ; the tile's row
     shl bx, 1
     mov di, [ck_rowt + bx]
-    mov cl, [ck_f + CKF_XSH]
     mov bx, ax
-    shr bx, cl
-    add di, bx                              ; the byte
-    mov si, [ck_ptile]
+    and bx, [ck_pmsk]                       ; the pixel in its byte
+    mov cl, [ck_f + CKF_XSH]
+    shr ax, cl
+    add di, ax                              ; the byte
     cmp byte [ck_f + CKF_TROW], 1
     je .t1
-    shl dx, 1
-    test bl, 1
+    shl si, 1
+    test al, 1
     jz .t1
-    inc dx
+    inc si
 .t1:
-    add si, dx
+    add si, [ck_ptile]
     mov ah, [si]                            ; AH = the tile's byte
-    mov cl, al
-    and cl, [ck_pmsk]                       ; the pixel in its byte
-    cmp byte [ck_f + CKF_BPP], 1
-    je .b
-    shl cl, 1
-.b:
-    mov al, [ck_ptop]
-    shr al, cl                              ; AL = its mask
+    mov al, [ck_pmt + bx]                   ; AL = the pixel's mask
+    mov cl, [ck_np]
+.pl:
     mov bl, [es:di]
     mov bh, bl
     xor bl, ah
     and bl, al
     xor bl, bh
     mov [es:di], bl
+    dec cl
+    jz .x
+    add di, [ck_po]                         ; (the pass's second plane)
+    mov ah, [si + 8]
+    jmp short .pl
 .x:
     pop si
-    pop dx
     pop cx
+.r:
     ret
 
 ck_trap:                                    ; db m, dw y0, db n, dd x0, x1,
@@ -760,44 +848,42 @@ ck_spany:
     je .t1
     shl si, 1
 .t1:
-    add si, [ck_tptr]
+    add si, [ck_tptr]                       ; SI -> the tile's row
+    shl bx, 1
+    mov di, [ck_rowt + bx]
+    add di, [ck_sb]
+    mov dx, [ck_sm]                         ; DL, DH: the ends' keep masks
+    mov es, [ck_card]
+    mov cl, [ck_np]
+.pl:                                        ; each plane of the pass
+    push cx
+    push di
     mov ax, [si]                            ; AL = an even byte's, AH = odd's
     cmp byte [ck_f + CKF_TROW], 1
     jne .t2
     mov ah, al
 .t2:
-    shl bx, 1
-    mov di, [ck_rowt + bx]
-    add di, [ck_sb]
     test byte [ck_sb], 1
     jz .ev
     xchg al, ah                             ; (an odd first byte)
 .ev:
-    mov bx, [ck_sm]                         ; BL, BH: the ends' INVERSE masks
-    mov cx, [ck_sn]
-    mov es, [ck_card]
-    jcxz .one
-    mov dl, [es:di]                         ; the first byte: AL where the mask
-    xor dl, al                              ; is, the card elsewhere
-    and dl, bl
-    xor dl, al
-    mov [es:di], dl
-    inc di
-    dec cx
-    xchg al, ah                             ; AL = the next byte's
-    shr cx, 1
-    rep stosw
-    jnc .l
-    stosb
-    xchg al, ah
-.l:
-    mov bl, bh
-.one:
-    mov dl, [es:di]
-    xor dl, al
-    and dl, bl
-    xor dl, al
-    mov [es:di], dl
+    cmp word [ck_sn], 0
+    jne .w
+    mov cl, [es:di]                         ; one byte: both ends' mask
+    xor cl, al
+    and cl, dl
+    xor cl, al
+    mov [es:di], cl
+    jmp short .nx
+.w:
+    call ck_wst
+.nx:
+    pop di
+    pop cx
+    add di, [ck_po]
+    add si, 8                               ; (mode 0Dh: the next plane's)
+    dec cl
+    jnz .pl
     pop di
     pop si
 .r:
@@ -870,14 +956,27 @@ ck_spanx:
     stc
     ret
 
-; ck_clear - the RAM canvas, a plane's rows, to zeros
+; ck_rowadd - AX added to every row's offset (ck_rowt)
+ck_rowadd:
+    mov si, ck_rowt
+    mov cx, [ck_f + CKF_H]
+.l:
+    add [si], ax
+    inc si
+    inc si
+    loop .l
+    ret
+
+; ck_clear - the RAM canvas, the pass's planes' rows, to zeros
 ck_clear:
     push es
     mov es, [ck_card]
     mov di, [ck_base]
-    mov ax, [ck_f + CKF_STR]
-    mul word [ck_f + CKF_H]
-    mov cx, ax
+    mov cx, [ck_po]
+    cmp byte [ck_np], 1
+    je .c
+    shl cx, 1
+.c:
     shr cx, 1
     xor ax, ax
     rep stosw
@@ -904,11 +1003,36 @@ ck_lineoff:
 
 ; =============================================================================
 ; THE ENCODER (tools/rrpanel.py encode is this, decision for decision): the
-; card's rows, this plane's, as LIT FILL SKIP UP ROW ROWS. DS ours, ES the
-; card throughout; a compare of two card rows swaps DS for its string op
+; canvas's rows, this plane's, as LIT FILL SKIP UP ROW ROWS. DS ours, ES the
+; canvas throughout, DI the byte being encoded; a row's stream is built in
+; ck_obuf (BP its end) and copied out at the row's end (ck_rowout: the
+; buffer's bound). A row is HASHED once (ck_hashes), so ROW / ROWS compare
+; two words and only an equal pair compares whole rows; UP looks at the
+; row's candidates (the RSET rows above, their offsets from this row worked
+; out once a row) a word at a time, and a candidate that matches the two
+; first bytes is compared on only when it can beat the best so far (its byte
+; at x + best first) - so a literal position costs a word compare a
+; candidate. The view is zeros on the canvas (culled on the host, the
+; canvas cleared), so a SKIP is a run of zeros and the view's band only
+; limits UP and FILL at its left edge.
 ; =============================================================================
+%macro CK_EMIT 0                            ; AL to the row's stream
+    mov [ds:bp], al
+    inc bp
+%endmacro
+
 ck_enc:
+    mov ax, [ck_f + CKF_H]                  ; this plane's UP masks
+    add ax, CK_UBAND - 1
+    mov cl, 3
+    shr ax, cl
+    shl ax, 1
+    mul byte [ck_plane]
+    add ax, [ck_f + CKF_MASK]
+    mov [ck_mptr], ax
     mov es, [ck_card]
+    call ck_hashes
+    call ck_dtab
     mov word [ck_y], 0
 .row:
     call ck_poll                            ; (a row: the sound keeps time)
@@ -919,45 +1043,59 @@ ck_enc:
 .r0:
     mov bx, ax
     shl bx, 1
-    add bx, ck_rowt
-    mov [ck_rp], bx                         ; -> this row's offset
-    mov dx, [bx]
-    mov [ck_row], dx
-    mov byte [ck_rin], 0                    ; the row is in the view's band
-    cmp ax, [ck_f + CKF_VY0]
+    mov [ck_yi], bx                         ; BX = 2y
+    mov dx, [ck_rowt + bx]
+    mov [ck_rowp], dx                       ; the row's first byte
+    mov cx, dx
+    add cx, [ck_f + CKF_STR]
+    mov [ck_rend], cx                       ; ...its end
+    mov [ck_vs], cx                         ; ...and the view's left edge:
+    cmp ax, [ck_f + CKF_VY0]                ; the row's end outside the band
     jb .r1
     cmp ax, [ck_f + CKF_VY1]
     ja .r1
-    mov byte [ck_rin], 1
+    mov cl, [ck_f + CKF_VX0]
+    xor ch, ch
+    add cx, dx
+    mov [ck_vs], cx
 .r1:
-    ; ROW / ROWS: the first r of the list (ck_rset) whose row is this one
+    mov bp, ck_obuf
+    mov si, [ck_y]                          ; THE BAND'S MASK: the rows of the
+    mov cl, 3                               ; list ROW and UP look at here
+    shr si, cl                              ; (rrpanel.py: what any ship's ROW
+    shl si, 1                               ; or UP chose), those above the
+    add si, [ck_mptr]                       ; row only
+    mov cx, [si]
+    cmp word [ck_y], 32
+    jae .vm
+    and cx, [ck_vmask + bx]
+.vm:
+    mov [ck_rmask], cx
+    ; ROW / ROWS: the first r of them whose row is this one (the hashes
+    ; first, the rows themselves on an equal pair)
     mov si, ck_rset
+    mov dx, [ck_hash + bx]
 .rw:
+    or cx, cx
+    jnz .rw1
+    jmp .norow
+.rw1:
     lodsb
-    or al, al
-    jz .nr0
+    shr cx, 1
+    jnc .rw
     xor ah, ah
     mov [ck_r], ax
-    cmp ax, [ck_y]
-    ja .nr0                                 ; (no row that far up)
     shl ax, 1
-    mov bx, [ck_rp]
-    sub bx, ax
-    push si
-    mov si, [bx]
-    mov di, dx
-    mov cx, [ck_f + CKF_STR]
-    push ds
-    push es
-    pop ds
-    repe cmpsb
-    pop ds
-    pop si
+    mov di, bx
+    sub di, ax                              ; DI = 2(y - r)
+    cmp dx, [ck_hash + di]
     jne .rw
-    jmp short .same
-.nr0:
-    jmp .norow
-.same:
+    mov ax, [ck_rowt + di]
+    mov di, [ck_rowp]
+    push cx
+    call ck_rcmp
+    pop cx
+    jne .rw
     mov word [ck_k], 1                      ; how many rows on are each the
 .rk:                                        ; row r up
     mov ax, [ck_y]
@@ -966,157 +1104,190 @@ ck_enc:
     jae .rkd
     cmp word [ck_k], 255
     jae .rkd
-    mov bx, [ck_k]
-    shl bx, 1
-    add bx, [ck_rp]
-    mov di, [bx]
-    mov ax, [ck_r]
-    shl ax, 1
-    sub bx, ax
-    mov si, [bx]
-    mov cx, [ck_f + CKF_STR]
-    push ds
-    push es
-    pop ds
-    repe cmpsb
-    pop ds
+    mov di, ax
+    shl di, 1                               ; DI = 2(y + k)
+    mov si, di
+    sub si, [ck_r]
+    sub si, [ck_r]                          ; SI = 2(y + k - r)
+    mov ax, [ck_hash + di]
+    cmp ax, [ck_hash + si]
+    jne .rkd
+    mov ax, [ck_rowt + si]
+    mov di, [ck_rowt + di]
+    call ck_rcmp
     jne .rkd
     inc word [ck_k]
     jmp short .rk
 .rkd:
     mov al, 0FFh
-    call ck_emit
+    CK_EMIT
     mov al, [ck_r]
     cmp word [ck_k], 2
     jb .r2
     or al, 80h
-    call ck_emit
+    CK_EMIT
     mov al, [ck_k]
-    call ck_emit
+    CK_EMIT
     mov ax, [ck_k]
     add [ck_y], ax
+    call ck_rowout
     jmp .row
 .r2:
-    call ck_emit
+    CK_EMIT
     inc word [ck_y]
+    call ck_rowout
     jmp .row
 .norow:
-    mov si, ck_rset                         ; THE ROW'S UP CANDIDATES, once a
-    mov di, ck_cand                         ; row: each r of the list the row
-    xor bx, bx                              ; has above it, its row's offset
-.nc:                                        ; (ck_cand) and r (ck_candr)
-    lodsb
-    or al, al
+    mov dx, [ck_rmask]                      ; THE ROW'S UP CANDIDATES: the
+    mov si, [ck_y]                          ; mask's, each its row's offset
+    and si, [ck_f + CKF_BMASK]              ; from this one's (ck_cd) and r
+    shl si, 1                               ; (ck_cd + CK_CR), out of this
+    mov si, [ck_dtp + si]                   ; bank's table (ck_dtab)
+    mov di, ck_cd
+    xor cx, cx
+.nc:
+    or dx, dx
     jz .nd
-    xor ah, ah
-    cmp ax, [ck_y]
-    ja .nd
-    mov [ck_candr + bx], al
-    shl ax, 1
-    push bx
-    mov bx, [ck_rp]
-    sub bx, ax
-    mov ax, [bx]
-    pop bx
+    shr dx, 1
+    jnc .nn
+    mov ax, [si]
     mov [di], ax
-    add di, 2
-    inc bx
+    mov al, [si + CK_CR]
+    mov [di + CK_CR], al
+    inc di
+    inc di
+    inc cx
+.nn:
+    inc si
+    inc si
     jmp short .nc
 .nd:
-    mov [ck_nc], bx
-    mov word [ck_x], 0
+    mov [ck_nc], cx
+    mov di, [ck_rowp]                       ; DI -> the row's first byte
     mov word [ck_litn], 0
 .op:
-    mov ax, [ck_x]
-    mov cx, [ck_f + CKF_STR]
-    sub cx, ax
-    ja .o1
+    cmp di, [ck_rend]
+    jb .o1
     call ck_flush
+    call ck_rowout
     inc word [ck_y]
     jmp .row
 .o1:
-    ; SKIP: zeros at most 64 (the view's bytes are zeros: the void drawn last)
+    mov al, [es:di]
+    or al, al
+    jnz .nz
+    ; SKIP: the zeros from here, 64 at most (the view's bytes are zeros)
+    mov cx, [ck_rend]
+    sub cx, di
     cmp cx, 64
     jbe .z1
     mov cx, 64
 .z1:
-    mov di, [ck_row]
-    add di, ax
     mov dx, cx
-    mov al, 0
+    push di
     repe scasb
     je .z2
     inc cx
 .z2:
+    pop di
     sub dx, cx                              ; DX = z
-    mov bx, [ck_x]
-    call ck_inview
-    jc .skip
     cmp dx, 2
     jae .skip
-    cmp dx, 1
-    jne .up
     cmp word [ck_litn], 0
-    jne .up
+    jne .nz                                 ; (one zero after a literal: a byte)
 .skip:
     push dx
     call ck_flush
     pop dx
-    add [ck_x], dx
+    add di, dx
     mov al, dl
     dec ax
     or al, 80h
-    call ck_emit
+    CK_EMIT
     jmp .op
-.up:
-    ; the limit: the row's end and (in the band, left of it) the view
-    mov ax, [ck_f + CKF_STR]
-    sub ax, [ck_x]
-    cmp byte [ck_rin], 0
-    je .l1
-    mov bl, [ck_f + CKF_VX0]
-    xor bh, bh
-    cmp [ck_x], bx
-    jae .l1
-    sub bx, [ck_x]
-    cmp ax, bx
-    jbe .l1
-    mov ax, bx
+.nz:
+    mov cx, [ck_vs]                         ; the limit: the row's end and
+    cmp di, cx                              ; (in the band, left of it) the
+    jb .l1                                  ; view
+    mov cx, [ck_rend]
 .l1:
-    mov [ck_lim], ax
-    ; UP: of the list's rows above, the longest match (63 at most), the
-    ; nearest of equals; a row whose first byte differs is passed over by
-    ; one compare
-    mov word [ck_bu], 0
-    mov dx, [ck_row]
-    mov di, [ck_x]
-    add dx, di                              ; DX -> this byte, DI = x
-    mov bx, dx
-    mov ah, [es:bx]                         ; AH = it
-    mov si, ck_cand                         ; (the row's candidates: .norow)
+    sub cx, di
+    cmp cx, 3
+    jb .lit                                 ; (no UP nor FILL of 3 fits)
+    ; FILL: the run of this byte, at most 64 (a byte unlike the next: 1)
+    mov [ck_fb], al
+    mov dx, 1
+    cmp al, [es:di + 1]
+    jne .f1
+    cmp cx, 64
+    jbe .fc
+    mov cx, 64
+.fc:
+    mov dx, cx
+    push di
+    repe scasb
+    je .fe
+    inc cx
+.fe:
+    pop di
+    sub dx, cx                              ; DX = f
+    mov cx, [ck_vs]
+    cmp di, cx
+    jb .f2
+    mov cx, [ck_rend]
+.f2:
+    sub cx, di                              ; (the limit again)
+.f1:
+    mov [ck_f1], dx
+    cmp cx, 63
+    jbe .l2
+    mov cx, 63
+.l2:
+    mov [ck_cap], cx
+    ; UP: of the candidates, the longest match (63 at most), the nearest of
+    ; equals - one that does not match the first two bytes is passed over
+    ; by one compare, and one that does is compared on only if its byte at
+    ; x + best matches too: it must be longer than the best so far, which
+    ; starts at 2 (UP wants 3) or f - 1 (UP wants f at least: one shorter
+    ; can not be taken, whatever the others are)
+    dec dx
+    cmp dx, 2
+    jae .b0
+    mov dx, 2
+.b0:
+    mov [ck_bu], dx
+    cmp dx, cx
+    jae .ud                                 ; (no candidate can be longer)
+    mov si, ck_cd
     mov cx, [ck_nc]
     jcxz .ud
+    mov dx, [es:di]
 .ur:
-    mov bx, [si]                            ; BX = row y - r
-    inc si
-    inc si
-    cmp ah, [es:bx + di]
+    lodsw
+    xchg ax, bx
+    cmp dx, [es:bx + di]
     je .um
 .un:
     loop .ur
     jmp short .ud
 .um:
-    push si                                 ; the first byte matches: the run
-    push di
     push cx
-    lea si, [bx + di]
-    mov di, dx
-    mov cx, [ck_lim]
-    cmp cx, 63
-    jbe .uc
-    mov cx, 63
-.uc:
-    mov bx, cx
+    mov cx, [ck_bu]
+    push di
+    add di, cx
+    mov al, [es:di]
+    cmp al, [es:bx + di]
+    pop di
+    jne .uz
+    push si
+    push di
+    lea si, [bx + di + 2]
+    inc di
+    inc di
+    mov cx, [ck_cap]
+    dec cx
+    dec cx
+    mov ax, cx
     push ds
     push es
     pop ds
@@ -1125,51 +1296,39 @@ ck_enc:
     je .ue
     inc cx                                  ; (the mismatch ended it)
 .ue:
-    sub bx, cx                              ; BX = k
-    pop cx
+    sub ax, cx
+    inc ax
+    inc ax                                  ; AX = k
     pop di
     pop si
-    cmp bx, [ck_bu]
-    jbe .un
-    mov [ck_bu], bx
-    mov bx, si                              ; r: the candidate's, by its place
-    sub bx, ck_cand + 2
-    shr bx, 1
-    mov bl, [ck_candr + bx]
-    xor bh, bh
-    mov [ck_br], bx
+    cmp ax, [ck_bu]
+    jbe .uz
+    mov [ck_bu], ax
+    cmp ax, [ck_cap]
+    mov al, [si + CK_CR - 2]                ; r: the candidate's
+    mov [ck_br], al
+    jae .uy                                 ; (none can be longer now)
+.uz:
+    pop cx
     jmp short .un
+.uy:
+    pop cx
 .ud:
-    ; FILL: the run of this byte, at most 64
-    mov di, [ck_row]
-    add di, [ck_x]
-    mov cx, [ck_lim]
-    cmp cx, 64
-    jbe .fc
-    mov cx, 64
-.fc:
-    mov al, [es:di]
-    mov [ck_fb], al
-    mov dx, cx
-    repe scasb
-    je .fe
-    inc cx
-.fe:
-    sub dx, cx                              ; DX = f
+    mov dx, [ck_f1]
     mov ax, [ck_bu]
     cmp ax, 3
     jb .nf
     cmp ax, dx
     jb .nf
-    call ck_flush                           ; UP
-    mov al, [ck_bu]
+    push ax                                 ; UP
+    call ck_flush
+    pop ax
+    add di, ax
     dec ax
     or al, 0C0h
-    call ck_emit
+    CK_EMIT
     mov al, [ck_br]
-    call ck_emit
-    mov ax, [ck_bu]
-    add [ck_x], ax
+    CK_EMIT
     jmp .op
 .nf:
     cmp dx, 3
@@ -1177,39 +1336,145 @@ ck_enc:
     push dx
     call ck_flush                           ; FILL
     pop dx
-    add [ck_x], dx
+    add di, dx
     mov al, dl
     dec ax
     or al, 40h
-    call ck_emit
+    CK_EMIT
     mov al, [ck_fb]
-    call ck_emit
+    CK_EMIT
     jmp .op
 .lit:
     cmp word [ck_litn], 0
-    jne .l2
-    mov ax, [ck_x]
-    mov [ck_litx], ax
-.l2:
+    jne .t2
+    mov [ck_litx], di
+.t2:
     inc word [ck_litn]
-    inc word [ck_x]
+    inc di
     jmp .op
 
-; ck_inview - BX = a byte x -> CF=1 in the view (this row's band)
-ck_inview:
-    cmp byte [ck_rin], 0
-    je .n
-    cmp bl, [ck_f + CKF_VX0]
-    jb .n
-    cmp bl, [ck_f + CKF_VX1]
-    ja .n
-    stc
-    ret
+; ck_dtab - for each bank's row (y & CKF_BMASK; one on a RAM canvas) the
+; offset of the row r up from it, each r of the list, and r (ck_dt, ck_dtp):
+; the same for every row of that bank once the list's rows are all above it,
+; and the mask keeps the rest out (ck_vmask)
+ck_dtab:
+    mov di, ck_dt
+    xor dx, dx
+.p:
+    mov bx, dx
+    shl bx, 1
+    mov [ck_dtp + bx], di
+    add bx, ck_rowt + 64                    ; BX -> row 32 + the bank
+    mov si, ck_rset
+.i:
+    lodsb
+    or al, al
+    jz .n
+    mov [di + CK_CR], al
+    xor ah, ah
+    shl ax, 1
+    push bx
+    sub bx, ax
+    mov ax, [bx]
+    pop bx
+    sub ax, [bx]
+    mov [di], ax
+    inc di
+    inc di
+    jmp short .i
 .n:
-    clc
+    mov bx, dx
+    shl bx, 1
+    mov di, [ck_dtp + bx]
+    add di, 2 * CK_CR
+    inc dx
+    cmp dx, [ck_f + CKF_BMASK]
+    jbe .p
     ret
 
-; ck_flush - the pending literal bytes, in chunks of 64
+; ck_vmk - ck_vmask: for each row 0..31 the list's bits whose r it has above
+ck_vmk:
+    mov di, ck_vmask
+    xor dx, dx
+.y:
+    xor bx, bx
+    mov cx, 1
+    mov si, ck_rset
+.i:
+    lodsb
+    or al, al
+    jz .s
+    cmp al, dl
+    ja .s
+    or bx, cx
+    shl cx, 1
+    jmp short .i
+.s:
+    mov [di], bx
+    inc di
+    inc di
+    inc dx
+    cmp dx, 32
+    jb .y
+    ret
+
+; ck_hashes - every row's hash (ck_hash): a word sum with a rotate, five
+; words a step (the strides are 80, 40 and 90 bytes)
+ck_hashes:
+    push ds
+    push ds
+    push es
+    pop ds
+    pop es                                  ; DS = the canvas, ES = ours
+    mov cx, [es:ck_f + CKF_H]
+    mov ax, [es:ck_f + CKF_STR]
+    mov bl, 10
+    div bl
+    xor ah, ah
+    mov bp, ax                              ; BP = steps a row
+    mov bx, ck_rowt
+    mov di, ck_hash
+.r:
+    mov si, [es:bx]
+    inc bx
+    inc bx
+    push cx
+    mov cx, bp
+    xor dx, dx
+.w:
+%rep 5
+    lodsw
+    rol dx, 1
+    add dx, ax
+%endrep
+    loop .w
+    mov ax, dx
+    stosw
+    pop cx
+    loop .r
+    push es
+    push ds
+    pop es
+    pop ds
+    pop ax                                  ; (the DS pushed: ours again)
+    ret
+
+; ck_rcmp - AX, DI = two canvas rows: ZF=1 equal. Keeps BX BP
+ck_rcmp:
+    push si
+    mov si, ax
+    mov cx, [ck_f + CKF_STR]
+    shr cx, 1
+    push ds
+    push es
+    pop ds
+    repe cmpsw
+    pop ds
+    pop si
+    ret
+
+; ck_flush - the pending literal bytes into the row's stream, in chunks of
+; 64. Keeps DI
 ck_flush:
 .l:
     mov cx, [ck_litn]
@@ -1221,36 +1486,52 @@ ck_flush:
     sub [ck_litn], cx
     mov al, cl
     dec ax
-    call ck_emit
-    mov si, [ck_row]
-    add si, [ck_litx]
+    CK_EMIT
+    push di
+    mov si, [ck_litx]
     add [ck_litx], cx
-.b:
-    mov al, [es:si]
-    inc si
-    call ck_emit
-    loop .b
+    mov di, bp
+    add bp, cx
+    push ds
+    push es
+    pop ds
+    pop es
+    rep movsb
+    push ds
+    push es
+    pop ds
+    pop es
+    pop di
     jmp short .l
 .x:
     ret
 
-; ck_emit - AL to the stream. Keeps all
-; but flags
-ck_emit:                                    ; (the buffer holds the largest
-    push di                                 ; ship's stream: rrvidhud.inc's
-    push es                                 ; %error on RP_ABUF. The bound is
-    les di, [ck_optr]                       ; for the card the encoder reads
-    cmp di, [ck_oend]                       ; not being the art - a Hercules
-    jae .o                                  ; page 0 with bytes in the view
-    stosb                                   ; once wrote past the buffer: the
-    mov [ck_optr], di                       ; rest is dropped, ck_ovf set,
-.x:                                         ; CF=1 out and no key)
-    pop es
-    pop di
-    ret
-.o:
+; ck_rowout - the row's stream (ck_obuf to BP) to the buffer. The buffer
+; holds the largest ship's stream (rrvidhud.inc's %error on RP_ABUF); the
+; bound is for the canvas not being the art - a Hercules page 0 with bytes
+; in the view once wrote past it: what does not fit is dropped, ck_ovf set,
+; CF=1 out and no key. Keeps DI
+ck_rowout:
+    mov cx, bp
+    sub cx, ck_obuf
+    jcxz .x
+    push es
+    push di
+    les di, [ck_optr]
+    mov ax, [ck_oend]
+    sub ax, di
+    cmp cx, ax
+    jbe .o
+    mov cx, ax
     mov byte [ck_ovf], 1
-    jmp short .x
+.o:
+    mov si, ck_obuf
+    rep movsb
+    mov [ck_optr], di
+    pop di
+    pop es
+.x:
+    ret
 
 ; the data: tiles, the ship rows, the ops (rrck?.inc)
 %ifdef CK_HERC
@@ -1258,9 +1539,18 @@ ck_emit:                                    ; (the buffer holds the largest
 %else
  %include "rrckl.inc"
 %endif
+ck_pdt:                                     ; a PATH's step: dx, dy by v
+%assign ck_v 0
+%rep 9
+    db ck_v / 3 - 1, ck_v % 3 - 1
+ %assign ck_v ck_v + 1
+%endrep
 ck_rset:    db CK_RSET, 0                   ; the rows up UP and ROW look at
                                             ; (rrpanel.py RSET), in order
 ck_ship_fmt equ ck_fmtsel
+%if CK_UBAND != 8
+ %error "ck_enc's band is 8 rows (a shift of 3): rrpanel.py UBAND"
+%endif
 ck_end:
 
 ; --- bss: past the part, still in COMPOSE --------------------------------
@@ -1269,7 +1559,6 @@ ck_fmtsel   resb 1                          ; (CK_ENTRY's AH)
 ck_plane    resb 1
 ck_mir      resb 1
 ck_ovf      resb 1
-ck_rin      resb 1
 ck_m        resb 1
 ck_f        resb CKF_SIZE
 ck_optr     resw 1                      ; (dword: the offset, then the
@@ -1293,31 +1582,52 @@ ck_b        resw 1
 ck_tb       resw 1
 ck_t0       resw 2
 ck_t1       resw 2
-ck_row      resw 1
 ck_r        resw 1
 ck_k        resw 1
-ck_x        resw 1
-ck_lim      resw 1
+ck_yi       resw 1                      ; 2y: the row's index in the tables
+ck_rowp     resw 1                      ; the row's first byte, its end, and
+ck_rend     resw 1                      ; the view's left edge on it (the
+ck_vs       resw 1                      ; end outside the view's band)
+ck_f1       resw 1                      ; (the FILL's run)
+ck_cap      resw 1
 ck_bu       resw 1
-ck_br       resw 1
+ck_br       resb 1
 ck_fb       resb 1
-            resb 1
 ck_litx     resw 1
 ck_litn     resw 1
-ck_rp       resw 1
 ck_sb       resw 1
 ck_sn       resw 1
 ck_sm       resw 1
 ck_tptr     resw 1
 ck_base     resw 1
-ck_tp       resw 8
-ck_cand     resw 16                     ; the row's UP candidates' offsets
-ck_candr    resb 16                     ; ...their r
+            alignb 32
+ck_tp       resw 16                     ; (32-aligned: ck_rows wraps a row's
+                                        ; pair pointer with AND 0EFh)
+ck_re       resw 1
+CK_CR       equ 24
+ck_cd       resb 2 * CK_CR              ; the row's UP candidates: dw its
+                                        ; row's offset from this row, and
+                                        ; (CK_CR on) db its r
 ck_nc       resw 1
+ck_mptr     resw 1                      ; this plane's ROW masks
+ck_po       resw 1                      ; a plane's bytes: the pass's second
+ck_np       resb 1                      ; plane's offset; the pass's planes
+            resb 1
+ck_rmask    resw 1                      ; ...this row's
+ck_dtp      resw 4                      ; ck_dtab's table, each bank's row
+ck_dt       resb 4 * 2 * CK_CR
+ck_vmask    resw 32
 ck_ptile    resw 1
-ck_pmsk     resb 1
-ck_ptop     resb 1
+ck_pmsk     resw 1
+ck_pmt      resb 8                      ; ck_plot: a pixel's mask by its place
 ck_mlast    resb 1
             resb 1
 ck_rowt     resw 348
+ck_hash     resw 348                    ; every row's hash (ck_hashes)
+ck_obuf     resb 192                    ; a row's stream (2 bytes a byte at
+                                        ; most: LIT 1, then a byte UP can't
+                                        ; take), copied out at its end
 ck_bssend:
+%if ck_bssend - ck_end > 2304
+ %error "the composer's bss is past tools/rrbudget.py's CK_BSS"
+%endif

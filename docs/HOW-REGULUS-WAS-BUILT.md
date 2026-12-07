@@ -4138,6 +4138,46 @@ and `regulusexact`, once each at the end. Looked at on CGA, VGA and
 Hercules. **Not tested**: an enemy with a gun (none has one before A5);
 STARLING's pair (A3).
 
+## Run entry, faster: the composer profiled (2026-12-07)
+
+**The ask.** The cockpit composer at run entry took 2.1 s on the CGA,
+5.3 s on the VGA and 4.4 s on Hercules (PILGRIM, MartyPC) against a target
+of under 1 s and 1.5 s - without shipping the 24 encoded streams (39-55KB)
+and without more resident RAM.
+
+**Measured first.** One profile a composition under Unicorn
+(`tools/rrckemu.py`'s harness, each instruction priced as an 8088's bytes x
+4 or its clocks; the estimate read 0.74-0.81 of MartyPC's time). The
+encoder was half the time and more (56 / 43 / 51%): every literal position
+checked twelve candidate rows, and every row twelve whole-row compares. The
+raster's rectangle rows were the next (17 / 26 / 14%) - and on the VGA the
+whole op list was walked four times, once a plane. Overdraw was measured
+too (2.3-2.8x the pixels), but only 23% of the CGA's rectangle rows are
+hidden whole, so culling it on the host was left alone.
+
+**What was built** (REGULUS-SPEC 13.2.1, *THE FAST COMPOSER*): the host
+ships a 12-bit mask a band of eight rows - the rows any ship's ROW or UP
+chose there - so the guest looks at 3-6 candidates instead of twelve and
+the streams cannot move (asserted at every build); rows are hashed once;
+FILL is counted first so a candidate must beat it; the VGA draws two
+planes a pass; one-byte-wide rectangle rows have their own loop; paths
+step out of a table. Every stream is byte for byte what it was.
+
+**Rejected on measurement.** Keeping only the one to four most-used rows a
+band: +4 to +21% resident bytes, the Hercules' worst ship to 5.2KB - over
+its buffer. A host-computed "plan" of decisions: it is the stream less its
+literal bytes, hundreds of bytes a ship, 24 of them - the disk the owner
+had asked not to spend. Replaying the ops at every redraw: a redraw would
+cost what the raster costs, a second or more, at every mode set.
+
+**Measured after** (MartyPC, the composer's far call, WREN / PILGRIM): CGA
+1.28 / 1.46 s (was 1.76 / 2.10), VGA 2.76 / 3.25 s (4.28 / 5.34), Hercules
+2.91 / 3.27 s (4.13 / 4.45). A third to two fifths off - and NOT the
+target: the rest is spread thin (the encoder's ~30 instructions a position
+before any candidate, the span store's memory operands, the Hercules card's
+wait states). The two parts cost 1,150 bytes more packed (the masks 338
+bytes raw, the code 510), one more cluster on the 360KB disk.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -5581,6 +5581,34 @@ twelve rows up of `RSET` (1-8, 12, 16, 24, 32 - 1-5% more bytes than 1..32
 for a shorter run entry), and ROWS (`FF 80h|r n`: the next n rows each
 the row r up) is new in VID's and VP's decoders.
 
+**THE FAST COMPOSER** (the run-entry follow-up, 2026-12-07; no format
+change, every stream byte for byte what it was). THE ROW MASKS: for each
+band of `UBAND` (8) rows, and each plane, the bits of `RSET` that any of
+the eight ships' ROW or UP chose there (`ck_umask_<adapter>`, a word a
+band, in the part: 25 / 100 / 44 words for the CGA / mode 0Dh / Hercules);
+ROW and UP look at those rows alone. Since every ship's choice is in its
+band's mask, the longest match (and the nearest of equals) and the first
+equal row are what they were over all twelve - `rrpanel.ck_family` encodes
+every ship with and without the masks and asserts the streams equal. The
+guest HASHES every row once (a word sum with a rotate) and compares whole
+rows only on an equal pair; works out each bank's candidate offsets once a
+plane (`ck_dtab`: on a RAM canvas the row r up is always r strides back, on
+a Hercules it depends on y & 3); counts FILL first, so a candidate must be
+longer than max(2, f - 1) to count, and is passed over by one word compare
+(its first two bytes) or one byte compare (its byte at x + the best so
+far); builds a row's stream in a buffer (`ck_obuf`) and copies it out at
+the row's end, the buffer's bound there (`ck_rowout`: what does not fit is
+dropped, `ck_ovf`, CF=1, as `ck_emit` did). The raster: mode 0Dh draws TWO
+PLANES A PASS (the 16,000-byte canvas holds both, the second's rows
+`ck_po` on: the ops are walked twice, not four times - and the card path
+for mode 0Dh is gone, the spine never took it); a rectangle's rows of one
+byte (the lines down: 2,293 of 3,951 rect rows on the CGA) have a loop of
+their own, the wider ones a shared span store (`ck_wst`) and their tile
+pairs built once a rectangle for the pass's planes; a path's step comes out
+of a table (no `DIV`), a pixel's mask too (no shifts). The bss grew to
+2,094 bytes (the hashes, the row buffer, the tables; `rrbudget.py`'s
+`CK_BSS` 2,304, `%error` in the part): slot M4 holds it under STN's need.
+
 **WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
 we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
 middle of the 3D view before the far call and takes it off after it
@@ -5671,7 +5699,24 @@ XT's VGA, all 4.77 MHz; disk and bytes from the build):
 | the composer part, packed on disk (lz4) | 5.7 KB (with VGA) | | 7.6 KB |
 | run entry: the composer, CORSAIR / PILGRIM (part 1) | 1.92 / 2.81 s | 5.73 s / - | 4.61 / 5.86 s |
 | ...after the follow-up (a rectangle's row loop, one-pixel paths, the UP candidates once a row, the view culled on the host) | 1.34 / 1.99 s | 3.82 / 5.08 s | 3.48 / 4.25 s |
+| THE FAST COMPOSER, measured: the composer's far call, WREN / PILGRIM, before -> after | 1.76 / 2.10 -> 1.28 / 1.46 s | 4.28 / 5.34 -> 2.76 / 3.25 s | 4.13 / 4.45 -> 2.91 / 3.27 s |
+| ...the mailbox's FLIGHT request to the first flight frame's end, before -> after | 2.21 / 2.54 -> 1.71 / 1.87 s | 5.08 / 6.19 -> 3.55 / 4.07 s | 5.21 / 5.53 -> 4.01 / 4.36 s |
+| ...the parts, packed (lz4), before -> after | 6,092 -> 6,729 bytes (CGA and VGA) | | 8,859 -> 9,372 bytes |
 | the predicted run entry (the mock-ups' revision 5) | 0.4 s | 0.7 s | 1.3-1.5 s |
+| the follow-up's target (the owner's) | under 1 s | under 1.5 s | under 1.5 s |
+
+THE FAST COMPOSER's profile (Unicorn, instructions priced on the 8088 as
+bytes x 4 or the instruction's clocks, an ESTIMATE that read 0.74-0.81 of
+MartyPC's measured time; PILGRIM): before, the encoder was 56 / 43 / 51%
+(CGA / VGA / Hercules) of the composer and the raster's rectangle rows
+17 / 26 / 14%; after, the encoder is 39 / 33 / 38% (its candidates' word
+compares the largest single loop: 5-6 of the twelve rows a position on
+the Hercules after the masks), and the raster's rows and span stores 21 /
+29 / 17%, the Hercules' paths' pixels 17%. The targets are NOT met: what
+is left is spread over the encoder's per-position path (about 30
+instructions a position before the candidates), the span store's per-row
+setup on the 8088's memory operands, and the Hercules card's wait states
+(its measured/estimated ratio is 1.36 where the RAM canvases' are 1.25).
 
 The run entry is 4-5x the prediction: the raster's span loop (a row of a
 rectangle is ~40 instructions of setup before its stores, and the layout
