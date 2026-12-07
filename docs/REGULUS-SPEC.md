@@ -4662,6 +4662,30 @@ the gap rather than stuck. The next service skips the missed time and
 re-keys each music channel whose note still has `SN_REKEY` (4) periods to
 run, so the music resumes in tempo.
 
+**THE CLOCK is 16 bits and wraps, and only DIFFERENCES are compared.**
+`sn_now` counts periods from 0 at a door (SND's bss is zeroed at every
+load, the resident one's too: 7.4), so it passes 8000h **15 min 0 s** into
+a bracket and wraps at 30 min, and every due on it - a note's, a
+pattern's, an effect step's, the next service's - is asked "still to come?"
+as the SIGN of due - NOW (`SN_DIFF`: the subtraction, then `or reg, reg`,
+so a `JG`/`JLE` reads the difference alone). The owner's report, 2026-12-07:
+*"after sitting still for a couple minutes, the music 'hung up' on a note,
+and stopped"* (a system flight after an interception's kill, the AdLib): a
+bare `sub reg, bp` left OF set whenever the due and NOW straddled 8000h,
+and the `JG`/`JLE` after it then compared the two as SIGNED NUMBERS - a due
+just past 8000h read as already over while NOW was just short of it. From
+the first such due to NOW's own crossing every service started the next
+pattern and read all of it as past, keying nothing off and nothing on: the
+notes sounding held and two to four bars went by unplayed. `system` across
+the turn held its sub and pads **494 periods (13.6 s)** on MartyPC's 5150
+with its AdLib, and `rrsong.py idle` with the old compare finds keys held
+up to 1,536 periods (42 s); on the speaker, whose tones end themselves,
+it was silence. It happened at 15 min into any bracket and again every
+30 min - sitting still is when nothing else covers it. Since `SN_DIFF` (8
+sites, 16 bytes) the music crosses 8000h and 0 as anywhere else, and
+`Player` keeps the same 16-bit clock (`d16`, `Player.later`), so the host
+model wraps where the module does.
+
 ### 14.3 What plays
 
 | | FM chip | speaker |
@@ -4913,6 +4937,39 @@ ticks, 5 x track`, a track `{note, ticks}`, `{60h rest | 61h hold, ticks}`,
 `{62h, patch}`, `{63h, level}`, `{64h}` before a slurred note, `0FFh` the end.
 The order list is `db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting.
 
+**Every song loops or is a sting that hands over to one.** A song with no
+`|` loops to its top; `rrsong.py` refuses an order list whose `|` has no
+pattern after it (the end mark would loop to itself, and `mus_tick` with
+it, for ever), one with both `|` and `end`, a pattern after `end`, and a
+song with no order list. SND refuses at assembly a mode's song (`sn_msong`)
+that is a sting or a transition's, NAV's or a result's that is not one, so
+a sting's end always starts a looping song (or none, where the speaker may
+not play music). As built, what every piece does and what comes after it:
+
+| piece | length | loops | its loop | after it |
+|---|---|---|---|---|
+| `title` | 43.9 s, 20 bars | yes | the top, 43.9 s | itself |
+| `combat` | 35.2 s, 20 bars | yes | the top, 35.2 s | itself |
+| `system` | 70.3 s, 20 bars | yes | the top, 70.3 s | itself |
+| `jump` | 11.4 s, 7 bars | yes | bar 4 (4.4 s in): the 7.0 s drive | itself (cut by `arrive`) |
+| `lane` | 8.8 s, 5 bars | yes | bar 5 (7.0 s in): the 1.8 s B7 bar | itself (cut by `arrive`) |
+| `station` | 55.4 s, 28 bars | yes | the top, 55.4 s | itself |
+| `arrive` | 2.6 s, 1 bar | once | - | `system` |
+| `intercept` | 1.8 s, 1 bar | once | - | `combat` (the fight it announces) |
+| `hail` | 1.8 s, 1 bar | once | - | `system` (the panel's) |
+| `victory` | 3.1 s, 1.75 bars | once | - | `system` (an interception's kill); a Skirmish's: `title` (RESULT comes 1.5 s into it) |
+| `death` | 4.4 s, 2 bars | once | - | `title` (RESULT) |
+
+**THE LONG IDLE RUN** (`rrsong.py idle`, run by `regulussong`): every
+piece left alone for ten minutes of song time on both backends - a sting
+with the song after it above - serviced as the spine services it (the next
+call when the last one's sleep is over), from SND's clock at 0, 7C18h and
+FC18h (27 s before each of its turns). Each must still be playing at the
+end, hold no key longer than its longest written chain, end on the song it
+should, and play the SAME, service for service, from all three clocks -
+which is what the 8000h defect broke (14.2, THE CLOCK). Its red arm is
+`Player` with the old compare.
+
 The tracks, all original to this game (`rrsong.py check`: tempo, key,
 bars, ranges, density, stuck notes; `stats`: bytes and cost; the nominal
 schedule, one service a period, the song's patches at INIT not counted):
@@ -4932,10 +4989,10 @@ schedule, one service a period, the song's patches at INIT not counted):
 | `death` | D minor | 2 bars, 4.4 s | a slow descent, A7 to Dm | 3.2 | 8.6, 1.6 | 1.4 | 87 |
 
 Songs 3,526 bytes, patches (25) 275, effects (21) 976, the note tables 384:
-5,161 bytes of SND's 8,142-byte image, which with its bss (329) is 68.9%
+5,161 bytes of SND's 8,180-byte image, which with its bss (329) is 69.2%
 of the 12KB slot (`rrbudget`, after NAV's tones and `lane`, from 7,328: +316
 the song, +310 the eight tones and their patch, +188 the code and tables
-that raise them; bss +5). Every song stays resident: a per-mode load would save ~2KB the
+that raise them; bss +5; then 8,164 to 8,180 for `SN_DIFF`, 14.2). Every song stays resident: a per-mode load would save ~2KB the
 slot does not need and cost a read at a mode change. The speaker's
 arrangement is the `spk` channel, its `spk2` where that rests: every
 melody line kept between A3 and A5 (880 Hz), no arpeggio on the speaker

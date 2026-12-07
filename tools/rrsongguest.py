@@ -7,6 +7,7 @@ minutes a machine.
     python3 tools/rrsongguest.py modes   [-m MACHINE]
     python3 tools/rrsongguest.py cost    [-m MACHINE] [-s ...] [--secs S]
     python3 tools/rrsongguest.py all     [-m MACHINE]          # the three, one boot
+    python3 tools/rrsongguest.py clock   [-m MACHINE] [-s system] [--secs S] [--before S]
 
 PARITY: the game at its SETUP screen (the title would start the attract
 demo after 20 s, a fight with effects), the host's song request (RRSNC_REQ, 14.4)
@@ -20,6 +21,16 @@ again by Player with the same AX, and its register pairs (its tone calls)
 must be the guest's, pair for pair, service for service. A sting is
 requested as a sting and runs on into the song wanted after it (none here),
 so its END is checked too.
+
+CLOCK (`clock [-s system] [--secs 25] [--before 10]`): PARITY across the
+turn of SND's 16-bit clock at 8000h - SND's clock (`sn_now`) set to --before
+seconds short of it as the song is requested, Player set to the same - and
+the RED ARM in the same pass: a Player deciding "still to come?" as the
+module did before SN_DIFF (the due and NOW compared as signed numbers) must
+DIFFER from the guest over that stretch, or the leg cannot see the defect
+(REGULUS-SPEC 14.2, THE CLOCK). Then THE DOOR: Esc to the title, Esc out of
+the game, Enter in again - the title song from its top, SND's clock from 0,
+its order list moving and its writes coming.
 
 MODES: the mailbox's mode rows (RRMB_MODE) and RRSNC_SONG after each: SYSTEM
 plays `system`, JUMP `jump`, JUMP -> SYSTEM the `arrive` sting and then
@@ -246,7 +257,16 @@ def capture(s, spk, on_service):
         resume(m)
 
 
-def parity(src, s, spk, songs, secs):
+def operands_later(pl):
+    """a Player that decides "still to come?" as rrsnd.asm did before SN_DIFF:
+    the due and NOW compared as signed numbers (JG / JLE after a bare SUB) -
+    wrong while the two straddle 8000h (REGULUS-SPEC 14.2, THE CLOCK)"""
+    s16 = lambda x: ((x & 0xFFFF) ^ 0x8000) - 0x8000
+    pl.later = lambda due: s16(due) > s16(pl.now)
+    return pl
+
+
+def parity(src, s, spk, songs, secs, clock=None):
     nums = song_nums()
     names = {v: k for k, v in nums.items()}
     nloop = sum(1 for x in src.songs if x.loop != rrsong.LOOP_ONESHOT)
@@ -261,7 +281,11 @@ def parity(src, s, spk, songs, secs):
         ticks = rrsong.song_ticks(song)[0]
         target = int((secs or (ticks / rrsong.TICK_HZ + (1.5 if oneshot else 0))) * rrsong.TICK_HZ)
         between_services(s)
+        if clock is not None:           # SND's clock set: the song starts at
+            s.m.write((s.seg << 4) + s.image + s.bss["sn_now"],   # it
+                      struct.pack("<H", clock & 0xFFFF))
         pl = player_from_guest(src, s, spk)
+        old = operands_later(player_from_guest(src, s, spk)) if clock is not None else None
         s.poke_ctl("RRSNC_REQ", [nums[name]])
         st = dict(k=0, bad=0, pairs=0, per=0)
         fmt = (lambda x: "%d/%d" % x) if spk else (lambda x: "%02X=%02X" % x)
@@ -272,6 +296,10 @@ def parity(src, s, spk, songs, secs):
                 kw["sting" if nums[name] >= nloop else "want"] = name
             pairs, tones, _ = pl.service(n, **kw)
             mine = tones if spk else pairs
+            if old is not None:         # (the RED ARM: the old compare, the
+                op, ot, _ = old.service(n, **kw)    # same services)
+                if [tuple(x) for x in (ot if spk else op)] != [tuple(x) for x in out]:
+                    st["old"] = st.get("old", 0) + 1
             st["k"] += 1
             st["per"] += n
             st["pairs"] += len(out)
@@ -290,12 +318,57 @@ def parity(src, s, spk, songs, secs):
                  "EQUAL" if not st["bad"] else "%d services DIFFER" % st["bad"],
                  (", the sting over: song %s" % (pl.song.name if pl.song else "none")) if oneshot else ""),
               flush=True)
+        if clock is not None:
+            print("rrsongguest: clock %-9s %s: from %04Xh to %04Xh; the old compare "
+                  "(operands, not the difference) %s" % (name, "spk" if spk else "fm",
+                  clock & 0xFFFF, pl.now, "DIFFERS in %d services" % st["old"]
+                  if st.get("old") else "plays the same"), flush=True)
+            if not (clock & 0xFFFF) < 0x8000 <= pl.now:
+                fail("%s: the stretch %04Xh-%04Xh does not cross 8000h"
+                     % (name, clock & 0xFFFF, pl.now))
+            if not st.get("old"):
+                fail("%s: RED ARM - the old compare plays the same across 8000h, so "
+                     "the leg cannot see the defect" % name)
         if oneshot and pl.song is not None:
             fail("%s: Player still plays %s after the sting" % (name, pl.song.name))
         if oneshot and s.song() != 0xFF:
             fail("%s: the guest's song is %d after the sting" % (name, s.song()))
         request(s, 0xFE, 6)
     return names
+
+
+def door(ui, s, spk):
+    """THE DOOR (REGULUS-SPEC 7.4: SND is RESIDENT, its bss zeroed and its
+    INIT run at every door): from SETUP out of the game to its window and in
+    again - the title song from its top on SND's clock from 0, and playing
+    (register pairs or tone calls, and its order list moving)"""
+    m, p = s.m, s.p
+    nums = song_nums()
+    for name, what, want in (("Escape", "SETUP -> TITLE", lambda d: d["mode"] == K["RRMO_TITLE"]),
+                             ("Escape", "out", lambda d: not d["bracket"])):
+        M.key_taken(m, name, ui=False, tail=0.1, what=what)
+        p.wait(want, what, 30.0)
+    M.until(m, lambda mm: mm.read(mm.sym("fsx_task"), 1) == b"\xff",
+            "the kernel to close the FSX bracket", guest=20.0)
+    ui.still()
+    m.key("Enter")
+    p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_TITLE"] and d["frames"] > 0,
+           "the door again", 40.0)
+    s.refresh()
+    u = lambda n: struct.unpack("<H", s.var(n, 2))[0]
+    cnt = lambda: struct.unpack("<H", s.ctlb("RRSNC_NCALL" if spk else "RRSNC_NPAIR", 2))[0]
+    now0, c0 = u("sn_now"), cnt()
+    p.wait_ticks(int(5 * rrsong.TICK_HZ), guest=30.0)
+    hdr = u("sn_song")
+    top = struct.unpack("<H", s.rd(hdr + 10, 2))[0] if hdr else 0
+    ent, c1 = u("sn_ord") - top, cnt()
+    print("rrsongguest: door: song %d (title %d), SND's clock %d at the door's "
+          "first look, order entry %d and %d %s 5 s on"
+          % (s.song(), nums["title"], now0, ent, (c1 - c0) & 0xFFFF,
+             "tone calls" if spk else "register pairs"), flush=True)
+    if s.song() != nums["title"] or now0 > 10 * rrsong.TICK_HZ or ent < 2 or c1 == c0:
+        fail("door: the title song after a door: song %d, clock %d, entry %d, %d new"
+             % (s.song(), now0, ent, (c1 - c0) & 0xFFFF))
 
 
 def modes(src, s):
@@ -416,10 +489,12 @@ def cost(src, s, songs, secs):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("parity", "modes", "cost", "all"))
+    ap.add_argument("what", choices=("parity", "modes", "cost", "all", "clock"))
     ap.add_argument("-m", "--machine", default="os8088_5150_herc_sb_gla")
     ap.add_argument("-s", "--songs", default="")
     ap.add_argument("--secs", type=float, default=0.0)
+    ap.add_argument("--before", type=float, default=10.0,
+                    help="clock: the song starts this many seconds before 8000h")
     a = ap.parse_args(argv)
     src = rrsong.Source()
     for f in MUSIC:
@@ -437,6 +512,10 @@ def main(argv=None):
               % (a.machine, "speaker" if spk else "FM", s.seg, s.image, s.ctl), flush=True)
         if a.what in ("parity", "all"):
             parity(src, s, spk, songs, a.secs)
+        if a.what == "clock":
+            parity(src, s, spk, a.songs.split(",") if a.songs else ["system"],
+                   a.secs or 25.0, clock=0x8000 - int(a.before * rrsong.TICK_HZ))
+            door(ui, s, spk)
         if a.what in ("modes", "all") and not spk:
             modes(src, s)
         if a.what in ("cost", "all"):

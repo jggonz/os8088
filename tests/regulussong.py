@@ -18,6 +18,20 @@ register pair for register pair, on an AdLib and on the speaker
   * GUEST, the speaker (os8088_5150_herc_gla): the same for `title` and
     `system`, the tone calls compared.
 
+  * THE LONG IDLE RUN (REGULUS-SPEC 14.2's THE CLOCK, 14.5), HOST:
+    `rrsong.idle` - every song, and every sting with the song that follows
+    it in play, left alone for ten minutes on both backends from SND's clock
+    at 0 and just short of each of its turns: it never ends, never holds a
+    key past its longest written chain, and plays the same service for
+    service whatever the clock read. RED ARM: Player deciding "still to
+    come?" by the operands (the module before SN_DIFF, the owner's "hung up
+    on a note, and stopped") is refused;
+  * THE CLOCK, GUEST, one leg a backend (the AdLib on the Hercules 5150, the
+    speaker on the CGA 5150): rrsongguest's `clock` - `system` across SND's
+    clock's turn at 8000h EQUAL to Player, the old compare DIFFERING over the
+    same services (the leg reaches the defect), then a DOOR - out of the
+    game and in again - and the title song from its top on a clock from 0.
+
   * NAV'S TONES (REGULUS-SPEC 14.3, `RR_ABI` 21), HOST: SND's view of the
     NAV block (its SN_NVB_*, SN_NM_*, SN_NVF_OVERLAY) is rrnav.py's, the
     cues RRCUE_* are rrnav's RF_* number for number, sn_cuefx gives each of
@@ -36,7 +50,7 @@ register pair for register pair, on an AdLib and on the speaker
     JAMMED) - each read off SND's control block (RRSNC_LAST, cleared before
     each key, RRSNC_NFX, the song) and the NAV block, logged step by step.
 
-`python3 tests/regulussong.py [parity] [cga] [adlib]` runs the host half and
+`python3 tests/regulussong.py [parity] [clock] [cga] [adlib]` runs the host half and
 the guest legs named (all of them with none).
 
 The guest half IS rrsongguest's parity (a measurement tool, run here as a
@@ -116,6 +130,31 @@ def host():
                         return len(names)
     check(False, "RED ARM: no song had a note to move out of its key")
     return len(names)
+
+
+def idle_host():
+    """THE LONG IDLE RUN on the host, and its red arm"""
+    src = source()
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        n = rrsong.idle(src)
+    out = buf.getvalue()
+    runs = len(re.findall(r"^idle ", out, re.M))
+    check(n == 0 and runs == 2 * len(src.songs),
+          "rrsong idle: %d finding(s) over %d runs:\n%s" % (n, runs, out[-1500:]))
+    s16 = lambda x: ((x & 0xFFFF) ^ 0x8000) - 0x8000
+    good = rrsong.Player.later
+    rrsong.Player.later = lambda self, due: s16(due) > s16(self.now)
+    try:
+        with redirect_stdout(io.StringIO()):
+            nr = rrsong.idle(src, 120.0)
+    finally:
+        rrsong.Player.later = good
+    check(nr > 0, "RED ARM: the operands' compare across 8000h passes rrsong idle")
+    return runs
+
+
+CLOCK = (("os8088_5150_herc_sb_gla", "fm"), ("os8088_5150_cga_gla", "speaker"))
 
 
 # --- NAV'S TONES -------------------------------------------------------------
@@ -414,6 +453,34 @@ def guest():
                     print("regulussong: %s" % ln[len("rrsongguest: "):], flush=True)
 
 
+def clock_guest():
+    """rrsongguest's `clock` on each backend, build/ reads pointed at the
+    run's tree"""
+    import rrsongguest as G
+    with tempfile.TemporaryDirectory() as farm:
+        os.symlink(os.path.dirname(os.path.abspath(os88build.at("build/rrsnd.lst"))),
+                   os.path.join(farm, "build"))
+        os.symlink(os.path.join(ROOT, "apps"), os.path.join(farm, "apps"))
+        G.ROOT = farm
+        for machine, kind in CLOCK:
+            G.FAILS[:] = []
+            buf = io.StringIO()
+            try:
+                with redirect_stdout(buf):
+                    rc = G.main(["clock", "-m", machine])
+            except SystemExit as e:
+                rc = e.code
+            out = buf.getvalue()
+            check(rc == 0 and re.search(r"parity system\s+\w+: .*EQUAL$", out, re.M)
+                  and re.search(r"the old compare .* DIFFERS in \d+ services", out)
+                  and "rrsongguest: door: " in out
+                  and ("backend FM" in out) == (kind == "fm"),
+                  "%s (%s): rrsongguest clock rc %s:\n%s" % (machine, kind, rc, out[-1500:]))
+            for ln in out.split("\n"):
+                if re.match(r"rrsongguest: (parity|clock|door)", ln):
+                    print("regulussong: %s: %s" % (kind, ln[len("rrsongguest: "):]), flush=True)
+
+
 def main():
     need(SYSIMG)
     need(GAMEIMG)
@@ -421,12 +488,18 @@ def main():
     n = host()
     print("regulussong: rrsong check: %d songs, no finding; the red arm "
           "refused" % n, flush=True)
+    runs = idle_host()
+    print("regulussong: the long idle run, host: %d runs of ten minutes, every "
+          "song and sting on both backends from three clocks, no finding; the "
+          "red arm refused" % runs, flush=True)
     nav_host()
     print("regulussong: NAV's tones, host: SND's NAV block is rrnav's, the "
           "cues its RF_*, %d tones keyed 300 ms at most, lane loops; the red "
           "arm refused" % len(NAVTONES), flush=True)
     if not only or "parity" in only:
         guest()
+    if not only or "clock" in only:
+        clock_guest()
     import os88marty as M
     import os88ui
     import rrprobe

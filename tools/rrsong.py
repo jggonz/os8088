@@ -333,7 +333,17 @@ class Source:
                         m = re.match(r"^(\w+)([+-]\d+)?$", t)
                         if not m or m.group(1) not in song.patterns:
                             raise SongError("order: no pattern %s" % t)
+                        if song.loop == LOOP_ONESHOT:
+                            raise SongError("order: a pattern after `end`")
                         song.order.append((m.group(1), int(m.group(2) or 0)))
+                    # EVERY SONG LOOPS or is a STING that hands over (14.3):
+                    # a loop point with no pattern after it would send
+                    # mus_tick round the order list's end mark for ever, and
+                    # a `|` before `end` is a loop that never plays
+                    if "|" in w[1:] and "end" in w[1:]:
+                        raise SongError("order: `|` and `end` - a loop or a sting, not both")
+                    if song.loop != LOOP_ONESHOT and song.loop >= len(song.order):
+                        raise SongError("order: no pattern after the loop point `|`")
                 else:
                     raise SongError("unknown directive %s" % w[0])
             except (SongError, KeyError, ValueError, IndexError) as e:
@@ -355,6 +365,8 @@ class Source:
             for ch in range(NCH_MUS):
                 if ch not in song.chans:
                     raise SongError("song %s: channel %d has no patch" % (song.name, ch))
+            if not song.order:
+                raise SongError("song %s: no order list" % song.name)
 
     def patches_by_idx(self):
         return sorted(self.patches.values(), key=lambda p: p.idx)
@@ -557,6 +569,11 @@ SN_REKEY = 4                           # ...after a HUSH, a note this long is re
 FXF_FIRST, FXF_CHAIN = 1, 2
 
 
+def d16(x):
+    """x as SND's 16-bit clock holds a difference: wrapped to -32768..32767"""
+    return ((x + 0x8000) & 0xFFFF) - 0x8000
+
+
 class Player:
     """rrsnd.asm's sequencer and effect channels, written again: SERVICE by
     SERVICE, each handed the rate PERIODS since the last one (REGULUS-SPEC
@@ -594,6 +611,13 @@ class Player:
         self.spkok = True                  # the speaker may play music (the
                                            # mode's RRSNI_SPKMUS, or the host's)
         self.music_on = True               # the MUSIC option (5.4)
+
+    # --- THE CLOCK (REGULUS-SPEC 14.2): 16 bits, as sn_now is, and wraps ---
+    def later(self, due):
+        """is `due` still to come? The DIFFERENCE's sign (rrsnd.asm's
+        SN_DIFF), never the two values compared as signed numbers - which is
+        wrong whenever they straddle 8000h (the 15-minute bug)"""
+        return d16(due - self.now) > 0
 
     # --- the chip's shadows -------------------------------------------------
     def wr(self, code, val, ch):
@@ -715,7 +739,7 @@ class Player:
         sn_target, which a sting waits out); `sting` a sting started
         (a mode's transition, the fight's result: sn_stplay); `fx` the
         effects its events start, in the order sn_events starts them"""
-        self.now += n
+        self.now = (self.now + n) & 0xFFFF
         if n > SN_GAP:
             self.drop()
         if play is not False:
@@ -737,9 +761,9 @@ class Player:
         if not self.spk:
             self.wrote = bool(out)
         nx = self.fxn
-        if self.song is not None and self.next - nx < 0:
+        if self.song is not None and d16(self.next - nx) < 0:
             nx = self.next
-        sleep = min(SN_SLEEPMAX, max(0, nx - self.now - 1))
+        sleep = min(SN_SLEEPMAX, max(0, d16(nx - self.now) - 1))
         return out, tones, sleep
 
     def tick(self):
@@ -758,12 +782,12 @@ class Player:
     # --- the effects --------------------------------------------------------
     def fm_fx(self):
         now = self.now
-        self.fxn = now + SN_SLEEPMAX + 1
+        self.fxn = (now + SN_SLEEPMAX + 1) & 0xFFFF
         for g in range(NGROUP):
             f = self.fx[g]
             if f is None:
                 continue
-            if f["due"] - now > 0:
+            if self.later(f["due"]):
                 cand = f["due"]
             else:
                 ch = FX_CH0 + g
@@ -786,20 +810,20 @@ class Player:
                     f["i"] += 1
                     for code, val in w:
                         self.wr(code, val, ch)
-                    f["due"] += ticks
-                    if f["due"] - now > 0:
+                    f["due"] = (f["due"] + ticks) & 0xFFFF
+                    if self.later(f["due"]):
                         cand = f["due"]
                         break
-            if cand is not None and cand - self.fxn < 0:
+            if cand is not None and d16(cand - self.fxn) < 0:
                 self.fxn = cand
 
     def spk_fx(self):
         now = self.now
-        self.fxn = now + SN_SLEEPMAX + 1
+        self.fxn = (now + SN_SLEEPMAX + 1) & 0xFFFF
         f = self.spkfx
         if f is None:
             return
-        if f["due"] - now > 0:
+        if self.later(f["due"]):
             self.fxn = f["due"]
             return
         while True:
@@ -808,9 +832,9 @@ class Player:
                 return
             ticks, hz = f["steps"][f["i"]]
             f["i"] += 1
-            f["due"] += ticks
-            left = f["due"] - now
-            if left <= 0:
+            f["due"] = (f["due"] + ticks) & 0xFFFF
+            left = d16(f["due"] - now)
+            if not self.later(f["due"]):
                 continue
             if hz:
                 self.tone(hz, (left + 1) >> 1)
@@ -819,11 +843,11 @@ class Player:
 
     # --- the music ----------------------------------------------------------
     def music(self):
-        if self.song is None or self.next - self.now > 0:
+        if self.song is None or self.later(self.next):
             return
         now = self.now
         while True:
-            if self.pdue - now <= 0:
+            if not self.later(self.pdue):
                 if self.oi >= len(self.order):
                     if self.song.loop == LOOP_ONESHOT:
                         self.play(None)        # the sting is over: silence,
@@ -834,16 +858,16 @@ class Player:
                 self.oi += 1
                 length, tracks = self.pats[o]
                 start = self.pdue
-                self.pdue = start + length
+                self.pdue = (start + length) & 0xFFFF
                 self.ptr = [[t, 0] for t in tracks]
                 self.due = [start] * NCH_MUS
-            dmin = self.pdue - now
+            dmin = d16(self.pdue - now)
             for ch in range(NCH_MUS):
-                if self.due[ch] - now <= 0:
+                if not self.later(self.due[ch]):
                     self.mu_ev(ch)
-                dmin = min(dmin, self.due[ch] - now)
+                dmin = min(dmin, d16(self.due[ch] - now))
             if dmin > 0:
-                self.next = now + dmin
+                self.next = (now + dmin) & 0xFFFF
                 return
 
     def mu_ev(self, ch):
@@ -870,16 +894,16 @@ class Player:
                 if not self.spk:
                     self.wr(0x41, (self.pl[self.cpatch[ch]].regs[6] & 0xC0) | arg, ch)
                 continue
-            self.due[ch] += arg
+            self.due[ch] = (self.due[ch] + arg) & 0xFFFF
             if op != EV_HOLD:
                 pend, pleg, self.leg = op, self.leg, False
-            if self.due[ch] - now <= 0:
+            if not self.later(self.due[ch]):
                 continue                   # over already: the next event
             if pend is None:
                 return                     # only holds: what sounds goes on
             self.cur[ch] = pend
             if self.spk:
-                self.spk_note(ch, pend, self.due[ch] - now)
+                self.spk_note(ch, pend, d16(self.due[ch] - now))
                 return
             if not pleg:
                 self.keyoff(ch)
@@ -925,7 +949,7 @@ class Player:
             op = self.cur[ch]
             if op >= EV_REST:
                 continue
-            left = self.due[ch] - self.now
+            left = d16(self.due[ch] - self.now)
             if left < SN_REKEY:
                 continue
             if not self.spk:
@@ -1068,12 +1092,14 @@ class Opl:
         return out
 
 
-def render(src, what, name, spk, secs, rate=11025, seq=()):
+def render(src, what, name, spk, secs, rate=11025, seq=(), clock=0):
     """-> (rate, samples). `seq` is a SCRIPT instead of one song: [(secs,
     name)], each a song WANTED from then (the mode's) or a STING started
     then - what SND does at a mode change, e.g. a jump, its arrival and the
-    system's song: [(0, "jump"), (6, "arrive"), (6, "system")]"""
+    system's song: [(0, "jump"), (6, "arrive"), (6, "system")]. `clock` is
+    SND's clock at the start (16 bits: 0x7E00 renders its turn at 8000h)"""
     p = Player(src, spk)
+    p.now = clock & 0xFFFF
     samples, opl = [], Opl(rate)
     acc, sq_phase, tone_left, tone_hz = 0.0, 0.0, 0, 0
     stings = {x.name for x in src.songs if x.loop == LOOP_ONESHOT}
@@ -1307,6 +1333,104 @@ def check(src):
     return bad
 
 
+# WHAT FOLLOWS EACH STING IN PLAY (REGULUS-SPEC 14.3's tables): the song the
+# mode wants when it ends - the one `idle` hands it over to
+STING_THEN = {"arrive": "system", "intercept": "combat", "hail": "system",
+              "victory": "system", "death": "title"}
+IDLE_SECS = 600.0
+IDLE_CLOCKS = (0, 0x8000 - 1000, 0x10000 - 1000)   # SND's clock at the start:
+                                                   # 0, and 27 s before each
+                                                   # of the clock's two turns
+
+
+def idle_run(src, name, then, spk, clock, periods):
+    """`name` started at SND's clock `clock` (a sting, with `then` the song
+    wanted after it) and left alone for `periods`, serviced as the spine
+    services it - the next call when the last one's sleep has passed. ->
+    [(periods since the start, its AX, its pairs, its tone calls)], Player"""
+    p = Player(src, spk=spk)
+    p.now = clock & 0xFFFF
+    p.want = then
+    p.play(name)
+    p.out, p.tones = [], []
+    log, t, sleep = [], 0, 0
+    while t < periods:
+        n = sleep + 1
+        t += n
+        out, tones, sleep = p.service(n)
+        log.append((t, n, tuple(out), tuple(tones)))
+    return log, p
+
+
+def idle(src, secs=IDLE_SECS, quiet=False):
+    """THE LONG IDLE RUN (REGULUS-SPEC 14.5): every song, and every sting
+    with what follows it in play, left alone for `secs` of song time on both
+    backends, from SND's clock at 0 and just short of each of its turns
+    (8000h, 10000h). The music must never end (a key-on or a tone in the last
+    two of the longest pattern), never hold a key longer than its song's
+    longest written chain, and play the SAME, service for service, whatever
+    the clock read when it started - so the clock's wrap is inaudible.
+    -> the number of findings"""
+    src.check()
+    bad = 0
+    names = {s.name: s for s in src.songs}
+    periods = int(secs * TICK_HZ)
+    for spk in (False, True):
+        for song in src.ordered_songs():
+            oneshot = song.loop == LOOP_ONESHOT
+            then = STING_THEN.get(song.name) if oneshot else song.name
+            find = []
+            if then is None or then not in names or names[then].loop == LOOP_ONESHOT:
+                find.append("a sting with no looping song to hand over to")
+                then = None
+            last = names[then] if then else song
+            limit = max(longest_chain(song), longest_chain(last)) + 1
+            plen = max(song_patterns(last)[0], key=lambda x: x[0])[0]
+            ref = None
+            for clock in IDLE_CLOCKS:
+                log, p = idle_run(src, song.name, then, spk, clock, periods)
+                at = " (from clock %04Xh)" % clock if clock else ""
+                down, longest, lastkey = [None] * NCH_MUS, 0, 0
+                for t, _, out, tones in log:
+                    for reg, val in out:
+                        if 0xB0 <= reg < 0xB0 + NCH_MUS:
+                            ch = reg - 0xB0
+                            if val & 0x20:
+                                lastkey = t
+                                if down[ch] is None:
+                                    down[ch] = t
+                            elif down[ch] is not None:
+                                longest = max(longest, t - down[ch])
+                                down[ch] = None
+                    if any(hz for hz, _ in tones):
+                        lastkey = t
+                for ch in range(NCH_MUS):
+                    if down[ch] is not None:
+                        longest = max(longest, periods - down[ch])
+                if longest > limit + SN_SLEEPMAX:
+                    find.append("a key held %d periods, the longest written is %d%s"
+                                % (longest, limit - 1, at))
+                if lastkey < periods - 2 * plen:
+                    find.append("silent from %.1f s%s" % (lastkey / TICK_HZ, at))
+                if (p.song.name if p.song else None) != then:
+                    find.append("ends playing %s, not %s%s"
+                                % (p.song.name if p.song else "nothing", then, at))
+                if ref is None:
+                    ref = log
+                elif log != ref:
+                    i = next((i for i, (x, y) in enumerate(zip(log, ref)) if x != y),
+                             min(len(log), len(ref)))
+                    find.append("from clock %04Xh it plays differently, from %.1f s (service %d)"
+                                % (clock, ref[min(i, len(ref) - 1)][0] / TICK_HZ, i))
+            if not quiet:
+                print("idle %-3s %-9s %-7s then %-8s %5.0f s, clocks %s: %s"
+                      % ("spk" if spk else "fm", song.name, "sting" if oneshot else "loop",
+                         then or "-", secs, " ".join("%04X" % c for c in IDLE_CLOCKS),
+                         "; ".join(find) or "plays on, the same"))
+            bad += len(find)
+    return bad
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1323,11 +1447,16 @@ def main(argv=None):
     w.add_argument("--seq", default="", help="a script: NAME@SECS,... - a song wanted "
                    "from then, or a sting started then (render's `seq`)")
     w.add_argument("--peak", type=float, default=0.0)
+    w.add_argument("--clock", type=lambda x: int(x, 0), default=0,
+                   help="SND's clock at the start (e.g. 0x7d00: across its turn at 8000h)")
     w.add_argument("files", nargs="+")
     s = sub.add_parser("stats")
     s.add_argument("files", nargs="+")
     c = sub.add_parser("check")
     c.add_argument("files", nargs="+")
+    i = sub.add_parser("idle")
+    i.add_argument("--secs", type=float, default=IDLE_SECS)
+    i.add_argument("files", nargs="+")
     a = ap.parse_args(argv)
     src = Source()
     try:
@@ -1339,6 +1468,8 @@ def main(argv=None):
             stats(src)
         elif a.cmd == "check":
             return 1 if check(src) else 0
+        elif a.cmd == "idle":
+            return 1 if idle(src, a.secs) else 0
         else:
             src.check()
             seq = [(float(x.split("@")[1]), x.split("@")[0]) for x in a.seq.split(",") if x]
@@ -1352,7 +1483,7 @@ def main(argv=None):
                 pats, order = song_patterns(song)
                 secs = sum(pats[o][0] for o in order) / TICK_HZ
             rate, samples = render(src, "song" if a.song else "sfx", a.song or a.sfx, a.spk, secs,
-                                   a.rate, seq)
+                                   a.rate, seq, a.clock)
             write_wav(a.out, rate, samples, a.peak)
             print("rrsong: %s, %.1f s" % (a.out, len(samples) / float(rate)))
     except SongError as ex:

@@ -1092,6 +1092,64 @@ and seen red; door times and the int 13h table, once, on MartyPC's 5150; a
 look at the HUD on CGA and VGA. Not run: the game on the QEMU machine the
 ceiling's free heap was measured on.
 
+## 2026-12-07 - The note that hung: SND's clock at 8000h
+
+The owner, on the CGA 5150 with its AdLib, sitting still beside a debris
+field after an interception's kill: *"After sitting still for a couple
+minutes, the music 'hung up' on a note, and stopped. Do we have proper
+music loops?"*
+
+**The loops were fine.** Every song either loops (to its top, or `jump`
+and `lane` to a later bar) or is a sting that ends by starting the song
+the mode wants. Ten minutes of every piece through `rrsong.py`'s `Player`
+on both backends kept playing, and no key stayed down past its written
+length. The host model could not see the defect, because its clock was a
+Python integer that never wraps.
+
+**The clock did.** SND keeps time in rate periods on a 16-bit word
+(`sn_now`, 36.4 a second, zeroed at every door). Every due was tested with
+`sub ax, bp` and then `jg` or `jle`. Those jumps read the overflow flag,
+so they compare the two values as signed numbers rather than asking
+whether the difference is positive. That gives the same answer everywhere
+except where the due and NOW straddle 8000h. There, a due just past 8000h
+read as already over while NOW was just short of it. Each service then
+started the next pattern, read every event in it as past, and keyed
+nothing off and nothing on, until NOW crossed too. MartyPC showed it once
+the clock was set to 700 periods before 8000h and `system` was asked for:
+at 7FDFh the order list jumped from bar 6 to bar 9, no register was written
+for 494 periods (13.6 s), and channels 0, 2, 3 and 4 stayed keyed the whole
+time. So it happens 15 minutes into a bracket, and every 30 minutes after.
+Sitting still did not cause it. Sitting still is just when nothing else
+covers the sound.
+
+**The fix** is `SN_DIFF`: the subtraction, then `or reg, reg`, so the
+jump reads the sign of the difference alone. It is used at eight sites and
+costs 16 bytes of the slot. `Player` now keeps a 16-bit clock too (`d16`,
+`Player.later`), so the model wraps where the module does. A Player built
+with the old compare matched the old guest service for service across
+8000h.
+
+**The checks.** `rrsong.py idle` leaves every piece, each sting followed by
+the song after it, for ten minutes on both backends from three clock
+values: 0, and 27 s short of 8000h and of 0. Each run must keep playing,
+hold no key too long, and sound the same from every start. With the old
+compare it finds keys held up to 42 s. `rrsongguest.py clock` plays
+`system` across 8000h in the guest, compared with `Player` pair for pair.
+In the same pass a Player with the old compare must differ from the guest,
+which proves the leg reached the defect. The leg then takes a door: out
+of the game and back in, where the title song starts from its top on a
+clock from 0. Both now run in `regulussong`. `rrsong.py` also refuses a
+loop point with no pattern after it, `|` together with `end`, and a pattern
+after `end`. SND refuses, at assembly, a mode's song that is a sting.
+
+Tested: the guest leg on the AdLib (Hercules 5150) and the speaker (CGA
+5150), equal after the fix; with `SN_DIFF`'s `or` taken out, the AdLib leg
+went red (21 services differed, and the old-compare Player matched the
+guest exactly); the host idle run and its red arm. WAV renders of `system`
+across 8000h, before and after, were made for the owner. Not tested: the
+owner's machine itself, and a whole 15-minute bracket played through
+without setting the clock.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the
