@@ -5135,9 +5135,10 @@ the key's lookup, not the scheme.
 it as hull does; the target's empty with no target); `TS_ROUTE` all three
 words with the routed one INVERSE (bit 7 of a cell, 13.4), URGENT (the
 fourth, `NURGENT` 4: `vid_ukey` compares `RRSX_ROUTE` too, so a press is
-drawn in the next pass) - and while the console form covers the left block
-the urgent pass counts it out (`vid_cons`), so the form is never drawn
-over; it is drawn when the form gives the block back; `TS_CRED` (the run's
+drawn in the next pass) - the second urgent one since the cockpit's part 2
+(17.12.2: the compact scan takes the right block alone, so the routing is
+never under it; WARN and LOCK, the last two, are, and the urgent pass counts
+them out while it stands); `TS_CRED` (the run's
 credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 ` - ` and the local object's under `RRSIF_LOCAL`, centred in 20 cells),
 `TS_CARGO` (the hold's cells used / the class's cells); `TS_FPS` at the top
@@ -5644,7 +5645,10 @@ block - not done here, FLT being another wave's.
   track over [L, old), each pixel once.
 - **The panel's console form** (17.12): `RRSI_CONS` counts the last
   `RP_NBLOCK` instruments (`rrpanel.blocks_last`) out of the round robin
-  (`vid_cons`, a compare in a pass that saw the block move).
+  and the last `RP_NUNDER` urgent ones out of the urgent pass (`vid_cons`,
+  a compare in a pass that saw the block move); since the cockpit's part 2
+  (17.12.2) they are the RIGHT block's - `RP_NBLOCK` 5, `RP_NUNDER` 2
+  (WARN, LOCK) - counted by where they lie (`rrpanel.in_block`), not by name.
 - **The scanner with no enemy** shows NAV's selection (17.6): `vid_kscan`'s
   no-target arm takes the dot when `RRSIF_NOTGT` and a RANGE are there.
 - **THE CONTACT RULE** (the owner, 2026-12-06: *"when approaching a station
@@ -7534,7 +7538,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **J** | held, bit 13 | engage the drive; in a jump, abort | NAV's tick, on the press |
 | **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10) | NAV's tick, on the press |
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
-| **S** | typed | SCAN: in contact the target's class in the CONSOLE form (again: closes it); else the selection's DEEP scan in the VIEWFINDER (17.12) - a POI's console form up or not; in the viewfinder: closes it | NAV |
+| **S** | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
@@ -8844,7 +8848,10 @@ way. VID had about 400 bytes left (VIDH at 87.4% of its slot), and a VID
 that drew the console form would have needed its text engine, the wrap,
 the options and the save in all three of its builds. So:
 
-- **The CONSOLE form** is drawn by NAV's FRAME straight onto the card over
+- **The CONSOLE form** (*the cockpit's part 2, 2026-12-07: the COMPACT
+  SCAN, over the RIGHT block alone - 17.12.2 supersedes the places, sizes
+  and counts in this paragraph and the boxes' table below*) is drawn by
+  NAV's FRAME straight onto the card over
   the lower console's LEFT and RIGHT blocks (the layout's `LY_CL`, `LY_CR`:
   320x200 the blocks at bytes 0-13 and 25-39 of rows 152-192; Hercules
   bytes 1-32 of rows 256-327 and 56-87 of rows 252-337), on every page of a
@@ -8929,7 +8936,9 @@ enemy in contact"; the owner's own example - a pirate offering to be paid
 to go away, answered in the viewfinder - is in contact from the moment of
 the interception (the enemy spawns 10 km out), and the simulation stands
 still while the viewfinder is open, so it cannot blind a player who is not
-yet fighting. S in contact is always `SCAN_FIGHT` (the console form).
+yet fighting. S in contact is always `SCAN_FIGHT` (the console form) -
+and, since 17.12.2, a SECOND S the enemy's full scan in the viewfinder,
+asked for (`nv_pfull`): the simulation paused, the owner's S rule.
 
 **The hails** (`nv_hupd`, cosmetic, NAV's bss): arriving at a POI with a
 `TK_HAIL` entry - the flight's start counts as one - raises the station's
@@ -8979,6 +8988,135 @@ window's: its box is filled black before a planet or a portrait is drawn
 in it (once, at the open).
 
 **What it costs** - 17.20.
+
+#### 17.12.2 The compact scan and the S rule (the cockpit's part 2, 2026-12-07)
+
+The owner, in the cockpit's design rounds: *"nav/non-viewfinder scans only
+take the right panel"*; the S key - *"First S if the smaller panel is
+autodrawn... Second S if the first S brings up the smaller scan"*; and
+*"we should be able to scan at 8km anyway"*. And his report on the
+Hercules build (2026-12-07): *"Shield/Balance/Weapon on herc is drawing
+over the scan after returning from the full scan. Also, that is redrawing
+the whole screen - not just the viewfinder and mini-scan."*
+
+**THE COMPACT SCAN** is the CONSOLE form, in the lower console's RIGHT block
+alone: the TGT block (the target's name and range, the readout row: the
+rounds, LOCK, the warning, the shared gauge). SPD, NRG and the routing - the
+left block - stay live under every scan. Its box is rrpanel's own: the
+right block's bevel is recorded as `formbox` where the layout draws it,
+`rrpanel.form_box` asserts it is one box on every ship and adapter of a
+layout (the eight cockpits' art differs, never the layout: 13.2.1), and
+`form_bytes` (every 8-pixel byte the bevel touches) reaches NAV as
+`rrnav.inc`'s `NV_CR*` - the message slot's one-source rule, so the box
+moves with the panel. Part 1 moved the blocks 8 px in (16 on Hercules) and
+2 down; NAV's boxes had stood at the old places (bytes 0-13 and 25-39 of
+rows 152-192), a defect of `LY_MY`'s class. `LY_CL` is gone.
+
+| | 320x200 (CGA, mode 0Dh) | Hercules |
+|---|---|---|
+| the box: 8-px bytes, rows | 24-38 (x 192-311), 154-194 | 54-85 (x 432-687), 252-337 |
+| the title bar | 10 rows, 8x8 glyphs, 15 cells | 12 rows, 8x8, 32 cells |
+| the lines | 4 x 30 cells (the small font, 6 rows) | 6 x 32 cells (10 rows) |
+| the foot (the last line) | `S:FULL SCAN  ESC:CLOSE` (a Skirmish's `S:CLOSE`), the labels' colour | the same |
+| cells drawn at the open | 15 + 150 = 165 | 32 + 224 = 256 |
+| the save-under (`NVP_SAVE`) | CGA 1,230 bytes, mode 0Dh 4,920 (2 pages x 4 planes) | 5,504 (2 pages) |
+| it was (both blocks) | 320 cells; CGA 2,378, mode 0Dh 9,512 bytes | 436 cells; 10,112 bytes |
+
+`RRSI_CONS` counts the block's instruments out of VID's round robin
+(`RP_NBLOCK` 5, was 7: SPD and NRG are live) and **WARN and LOCK** out of its
+urgent pass (`RP_NUNDER` 2): the urgent order is HIT, ROUTE, WARN, LOCK
+(`rrpanel.blocks_last` sorts by `in_block` - the instrument's first pixel in
+the box - and asserts it, so a field the art adds to the block is counted
+out with it). A fight's form still closes at the next threat (a lock, a
+missile, a hit): the mock-ups' Form B, the readout row live under a
+four-line form, is not built.
+
+**What it shows.** A POI's: its fields, live RANGE and DANGER first, then
+the paragraph, to what fits. A SHIP's (`nv_fsel`, `NVP_FSHIP`): HULL and
+SHIELD live (value/maximum), WEAPONS, SPEED, THREAT - what the simulation
+knows today; the class, faction and pilot are the full scan's. No field key
+is shown twice in any flow (`nv_fseen`): the entry's own HULL and SHIELD
+after the live ones are passed over, in the viewfinder too. Scanning has no
+range gate - any ship in contact (an interception spawns 10 km out; the
+checks scan at 8 km and at 200 m) - and the detail tiers beyond that are
+not decided.
+
+**THE S RULE** (`nv_kscan`):
+
+| what is up | S |
+|---|---|
+| a compact scan that came by itself (a POI's: the overlay, the crosshair on it) | the FULL scan, in the viewfinder; the compact one STANDS under it |
+| nothing, in contact (a fight) | the enemy's COMPACT scan (`SCAN_FIGHT`) |
+| the fight's compact scan | the enemy's FULL scan (`SCAN_DEEP` of the ship, asked for by `nv_pfull`: a viewfinder in contact, the simulation paused in mode `PANEL`), the compact one standing under it |
+| nothing, out of contact | the selection's FULL scan (`NO DESTINATION` without one) |
+| a hail's console form | down |
+| the viewfinder | closes it: SYSTEM, and the compact scan that stood under it is the panel again |
+| a Skirmish (mode FLIGHT: no viewfinder there) | the compact scan; again: down |
+
+Esc puts a compact scan away (a POI's until the selection moves). **The
+compact scan STANDS through the full one** (`nv_chold`, `nv_hold`): its
+pixels never leave the card, `RRSI_CONS` stays 1, the viewfinder's message
+slot is saved past its save-under (`NVP_MSAVE` = `NVP_SAVE` + 5,632), and
+the viewfinder's close (`nv_hrest`) makes it the panel again - its
+situation, its record, a fight's 8 s counted from the close. A mode set
+since (a DOCK outcome, F10) takes it: `RRSI_CONS` 0 and the block VID's
+again (`nv_hdrop2`).
+
+**THE HERCULES DEFECT, and the whole screen.** Two causes, both found by
+driving it on MartyPC:
+
+1. **The return was a MODE SET.** S in the viewfinder closed it
+   (`nv_kpanel` -> `nv_vclose`: a SYSTEM request), and the same frame's
+   `nv_fpanel` - the mode still PANEL, the form gone - closed it AGAIN: a
+   second SYSTEM request, SYSTEM after SYSTEM, which `rr_setmode` takes as a
+   mode entered from one that did not keep the cockpit (`RRMF_CKPT` is
+   PANEL's, not SYSTEM's) and sets the video mode afresh. Every adapter,
+   every return: the screen black, the cockpit composed and expanded, every
+   instrument's first pass. `nv_vclose` now asks once a frame (the link's
+   `RRSL_VBACK`, which it sets, is the token). With no mode set the CGA's
+   view was left as the viewfinder drew it - R3D on one page composes and
+   copies only what it draws - so `nv_vclose` puts the view black on a
+   one-page card first, STN's `st_close` rule; on a paged card R3D makes
+   both views black and whole itself (`r3_nvdoor`). That black is the one
+   place a pixel of the view is written twice, once, at the close.
+2. **PWR over the scan: the FOLLOWER.** After that mode set the POI form
+   came back at once (the dwell held), and on a mode that flips VID's
+   follower page replays the instrument its leader redrew the frame before
+   (`vid_follow`, `vid_fdo`) - the routing, redrawn on one page before NAV's
+   frame put the form up, was replayed onto the other over it. The CGA has
+   one page (no follower); VGA's first frames did not meet it in the runs
+   looked at. `vid_follow` now reads `RRSI_CONS` LIVE and replays nothing
+   that lies under the form (an index in the last `RP_NBLOCK`, or the
+   urgent ones' last `RP_NUNDER`) - and PWR is under no form now.
+
+**Measured** (MartyPC 4.77 MHz, `flicker` over the 40 frames after S, a
+POI's compact scan up and the full scan open; the 3D view runs throughout,
+so its pixels are in every count - "changed px" is the sum over the frames):
+
+| the full scan's return | frames that changed | changed px | worst transient | the transient pixels' box |
+|---|---|---|---|---|
+| CGA (WREN), before | 27 | 55,694 | 14,674 | the whole screen (0-639 x 0-198) |
+| CGA (WREN), after | 11 | 11,720 | 32 | the view and the message slot (66-567 x 14-135) |
+| VGA (ATLAS), before | 30 | 363,954 | 64,180 | the whole screen (0-639 x 0-397) |
+| VGA (ATLAS), after | 7 | 25,420 | 52 | the view and the message slot (108-573 x 42-251) |
+| Hercules (CORSAIR), before | 24 (rows 6-29 of the capture) | | 22,382 | the whole screen (0-703 x 2-349) |
+| Hercules (CORSAIR), after | 9 | 15,509 | 523 | the view and the message slot (126-509 x 18-221) |
+
+(The captures' x and y are the rendered raster's: 640 wide on 320x200, 400
+rows on VGA.) The compact scan itself is never redrawn on the return. Bytes:
+SCR +341 of image and +10 of bss (16,131 -> 16,472), VIDH +54 (8,349 ->
+8,403), VP +54 (8,330 -> 8,384), VIDC +10 (8,019 -> 8,029: one page, no
+follower); NAV 0.
+
+`tests/regulusnavkeys.py` (`scan_return`: CGA, VGA - a POI's) and
+`tests/reguluscockpit.py` (`scan_fight`: CGA, Hercules, VGA - a pinned
+gunship 200 m ahead) hold the S rule and the return: no mode set (the
+geometry's generation, `RRG_GEN`, as it was), the compact scan the panel
+again, the lower console (navkeys) or the right block on every page at six
+frame ends (cockpit, CGA and Hercules) as the compact scan drew it. With
+`nv_vclose`'s once-a-frame test broken on purpose the generation moves and
+both go red (CGA 6 -> 7, Hercules 2 -> 3, and the right block differs on
+both pages at every frame end).
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
@@ -13070,7 +13208,8 @@ G, and now P, I, H - all listed for the keyboard rework.
   `RRSA` at 594): `TS_ROUTE` (`rrpanel.py`), three cells `BAL`/`SHD`/`WPN` -
   on 320x200 beside the frame rate under the energy gauge, on Hercules
   under the energy gauge with a `PWR` label; both in the left block the
-  console form covers (`RP_NBLOCK` 7). It is a round-robin instrument
+  console form covered (`RP_NBLOCK` 7) until the cockpit's part 2 (17.12.2:
+  the compact scan takes the right block alone, and PWR stays live). It is a round-robin instrument
   (13.3): measured 1-10 frames to redraw on CGA, 1-55 on VGA, 25-81 card
   frames on Hercules after a press; the NOTE (`POWER TO SHIELDS`, ...)
   says it at once.
@@ -13363,7 +13502,7 @@ adapter: an open or a Tab costs more than a quarter second everywhere
 (below), so its progress is better seen than hidden. With two pages
 (Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
 (`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
-(`st_copyall`); CGA has one page. Until now it always drew page 0, which
+(`st_copyall`; *no copy since 19.14.3*); CGA has one page. Until now it always drew page 0, which
 the flight's flip parity left shown one open in two (Hercules: the owner's
 report; mode 0Dh: never shown). `regulushold` opens and closes four times
 at once, the class alternating, and holds the glass's panel a frame after
@@ -13444,6 +13583,106 @@ left is per-ROW and per-RUN overhead in STN's general run writer, not the
 fill: R3D's cores are one loop over a span list made for them. The text
 is now the open's largest part (`st_r2`, `st_blit`, `st_run1`: about 290 ms
 of the WREN's 620 on CGA).
+
+#### 19.14.3 The inventory's speed pass: renderer-shaped rows, text in one pass
+
+Five changes, every screen pixel-identical to the build before (a unicorn
+harness that runs STN's real drawing for every class on CGA, a lone
+Hercules and a modelled mode 0Dh - set/reset, bit mask, map mask, latches
+- and compares the card's page 0 after an open, a cursor, each Tab, a
+PARTS cursor and the station's keys):
+
+- **The hull's rows** (`st_hint`, `st_hrow`): the active edges are kept
+  SORTED by x - an edge joins in its x's place, and after a row each is
+  stepped by addition and sifted back (the list is nearly sorted), the
+  ended dropped - so ONE sweep makes the row's spans merged: a polygon's
+  two edges toggle its bit (rrship's outlines are convex in y, two edges a
+  polygon a row; checked over all eight classes and both forms), a span
+  opens where the first polygon is entered and closes where the last is
+  left. No polygon interval, no per-row sort, no merge. The row is filled
+  whole from the spans by a filler of its own: the columns between a span's
+  ends `REP STOS`, a column two spans share or a span shares with black
+  made from the first/last-pixel tables and written once, only the row's
+  first column READ (the gutter's pixels). Mode 0Dh writes the row as a
+  1-bit mask with set/reset 0 on the planes the hull's ink has not
+  (`ST_PAPER0`: the paper is colour 0 in all three formats, asserted).
+  CGA's byte table is two byte tables (`st_e16l`, `st_e16h`: BX the value,
+  no shift).
+- **The text** (`st_run1`, `st_tatt`, `st_tblt`): a run's cells are made
+  into CARD bytes once - the glyph's row through the format's table and the
+  attribute's AND and XOR, a space its paper, eight rows unrolled - into a
+  canvas of rows (`st_cv`, `ST_TSTR` 64 bytes a row), and each row is put
+  with one `REP MOVS`: a text cell is a whole card column, so no mask and no
+  read. On 1bpp and CGA a run takes ANY attributes (the AND/XOR made again
+  where the attribute changes), so a panel line is one run, not a label
+  and a value; mode 0Dh's run is one attribute: the planes ink and paper
+  share by set/reset, the ink's own take the glyph, the paper's own the
+  inverse (a second pass only for an ink and paper each with a plane the
+  other lacks - no attribute STN has). SHL's `sh_mrun` (15.9.7) is the same
+  idea for its pages; the two stay separate (STN's canvas is per card
+  format and its cache per cell; neither module may assemble the other's).
+- **The puts** (`st_blit`): a SOLID source - a fill, the hull's pattern -
+  is a value a row (`st_bsol`: the ends read and masked, the rest `REP
+  STOS`); a source in whole card columns (SHIP's outline) has no masks
+  (`st_balg`; 1bpp's ink on black and mode 0Dh's ink-only planes a `REP
+  MOVSB`). A frame's VERTICAL line is a pixel a row stepped down the banks
+  (`st_vln`). A CELL is put in bands: its paper solid above and below the
+  text's rows, the canvas only for those.
+- **SHIP's outline** from the rows' SPANS, not bit rows: an outline pixel
+  is a span's pixel unless it lies in the span shrunk by one and in a span
+  of the row above and of the row below (`st_orow`, `st_oedge`; touching
+  spans merged first, so the 4-neighbour rule is the bitwise one exactly).
+- **No page copy.** STN draws on the page on the glass (19.14.1), nothing
+  flips while its rows run (`rr_mhold`: STN's FRAME alone) and R3D makes
+  both pages' views afresh at the close (`RRSLH_VIEW`), so copying each
+  open, Tab and key to the hidden page bought nothing: gone, with the dirty
+  rectangle. The close still copies the foot strip it put back.
+
+Also fixed: `st_cell`'s count took AH from the last glyph row it drew (a
+glyph with a lit eighth row would print a 5-digit count over `st_vb`'s
+start into the panel's cache); and `regulushold`'s page check read the
+Hercules panel at the card's x 136 where MartyPC's picture puts it at 120,
+so its region ran past the gutter into an ATLAS's hull, drawn after
+`st_right` - the "76 pixels" it allowed. It is exact again (0 pixels).
+
+Measured (MartyPC guest cycles, ms at 4.77 MHz, WREN / ATLAS, the
+`regulushold` scenario; "before" is `8d73a7398`):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| open | 620 / 943 -> **375 / 652** | 1,051 / 1,413 -> **514 / 796** | 711 / 1,066 -> **368 / 650** |
+| ... the hull's rows (`st_edges`..`st_hfr`) | 214 / 228 -> 124 / 149 | 305 / 317 -> 178 / 211 | 197 / 215 -> 118 / 145 |
+| ... before them (geometry, rules, title, panel) | 231 / 237 -> 126 / 134 | 420 / 427 -> 188 / 195 | 279 / 286 -> 125 / 131 |
+| ... after them (frames, cells, detail, foot) | 175 / 478 -> 124 / 370 | 327 / 669 -> 148 / 390 | 236 / 565 -> 126 / 374 |
+| a HOLD cursor move | 44 / 28 -> 38 / 30 | 88 / 38 -> 43 / 33 | 71 / 34 -> 39 / 34 |
+| Tab to SHIP | 422 / 447 -> **284 / 297** | 887 / 922 -> **366 / 380** | 561 / 586 -> **231 / 241** |
+| Tab to PARTS | 322 / 324 -> **180 / 180** | 817 / 818 -> **324 / 326** | 462 / 461 -> **155 / 155** |
+| a PARTS cursor move | 48 / 47 -> 40 / 40 | 113 / 113 -> 87 / 88 | 63 / 63 -> 39 / 39 |
+| Tab back to HOLD | 417 / 736 -> 264 / 539 | 682 / 1,042 -> 346 / 627 | 461 / 815 -> 258 / 536 |
+| station open | 600 / 918 -> 365 / 637 | 1,041 / 1,397 -> 503 / 783 | 696 / 1,048 -> 364 / 632 |
+| the close | 211 / 209 -> 213 / 211 | 320 / 317 -> 324 / 317 | 223 / 214 -> 227 / 223 |
+
+Both Tabs are now under the pre-tabs figures (SHIP 301 / 780 / 444, PARTS
+254 / 716 / 381). The WREN opens meet none of the budgets (0.3 / 0.5 /
+0.3 s) yet - CGA 375, Hercules 514, VGA 368 - and the ATLAS's are about
+twice them. **Where it goes now** (unicorn's instruction profile of an
+ATLAS open on CGA, MartyPC's split above): the hull's rows a quarter
+(`st_hint` about 220 instructions a row: the active edges' 32-bit steps
+and the sweep, four to eight edges; R3D's cores step two), the 28 cells
+nearly half (`st_cvg` placing each glyph at a pixel x, `st_r2` and the
+band puts), the text a sixth. The renderer's ~37 ms WREN hull is not
+reached: the walk still costs about 2,000 cycles a row against the fill's
+~1,500. The next steps, unbuilt: the sweep and the step in one pass with
+the x beside each pointer in the list, and a cell's text through the
+aligned path where its x allows it.
+
+**Bytes**: STN's image 13,770 -> 15,392 (+1,622: the unrolled text loops
+576, the solid and whole-column puts 533, the text's put and attributes
+411, the hull's filler 369, the frame line 208, the banded cells 179, the
+span outline 130; the old run writer, row puts, sort, dirty rectangle and
+page copy -950), bss 6,298 -> 6,175. Slot M4 (STN's need,
+image + bss) 20 -> 22 KB and the module cache's one row 14 -> 16 KB
+(`rrbudget`): the launch claim +4 KB, headroom 175 KB. No `RR_ABI` change.
 
 ### 19.15 Currency and names
 

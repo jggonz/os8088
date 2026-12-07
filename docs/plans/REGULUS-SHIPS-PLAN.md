@@ -12,6 +12,18 @@ contract is SPEC 19**, written in H0. Where this plan and the SPEC differ, the
 SPEC is right. The model for how a phase plan is written is
 [REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md).
 
+**Where it stands at the end of 2026-12-07 (`8fcdd5201`, `RR_ABI` 49):**
+H0, H1 and H2 are BUILT; H4's screens are BUILT (the inventory, its tabs,
+the station screen, one pod an area's record) and joined to the real run;
+H3, H5, H6 and H7 are NOT STARTED; the hulls' wiring is IN PROGRESS on its
+own branch. Side tracks grew out of this phase and are rows of section 6:
+the per-ship cockpits, run entry's `LOADING...`, the front screen's Layout
+A, the flight-kind cleanup, the renderer deltas, the scans and the
+inventory's third speed round (BUILT); the fuel instruments and the hulls'
+wiring (IN PROGRESS). Section 6.3 is the status of every story;
+[REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Open work, in order* is everything
+left, in order, with the weapons plan's waves beside it.
+
 This phase moves a step back from the overall plan's Phase 4 (Stations: trade,
 outfitting, the economy). It builds what a station, salvage and trade will
 need to make sense: **ships that differ, a hold, credits, and a front end of
@@ -134,7 +146,9 @@ measured is proposed **for balance**, and `rrship.py` holds each in one place.
 Every story is a user-visible outcome with how it is verified. *Verify* names
 the host check first and then the guest row. Rows marked **(new)** are for
 the trailing test agent (6.2); **(exists)** rows change their expectations.
-Nothing here is ticked.
+A box is ticked when the story is BUILT on `claude/space-combat-sim-plan-ghcnlx`;
+a story that is partly built says what is missing in a *Status* line, and
+section 6.3 has every story's status in one table.
 
 ### 2.1 Slots and the front screen
 
@@ -222,14 +236,16 @@ Nothing here is ticked.
   `rrship.derive_fields`; `regulusflight` 3c flies each against a tiered
   enemy equal to the reference every step. The enemy TIER rule is built
   (the spawn record's faction byte, bits 5-7).
-- [ ] **H-S13 Armour.** Hull damage, after the shields have taken what they
+- [x] **H-S13 Armour.** Hull damage, after the shields have taken what they
   can, is reduced: `rem -= (rem x armour) >> 8`, at least 1. The ship
   status panel shows it as a percentage. *Verify:* `rrsim` lockstep with
   FLT over hits on every class. **The rule is built (H2)**: `regulusflight`
   3c hits both hulls of every class equal to the reference, with a red arm
   without armour; PIERCE reserved (SPEC 19.2.1). Open: the panel's
-  percentage (H4).
-- [ ] **H-S14 Power plant and routing.** The plant feeds shield recharge
+  percentage (H4). *Status (end of 2026-12-07): BUILT - the panel's `ARM
+  n%` is the fitted ship's (SPEC 19.14), and the cockpit shows ARMOUR as a
+  third gauge (SPEC 13.2.1).*
+- [x] **H-S14 Power plant and routing.** The plant feeds shield recharge
   and weapon energy; **P** cycles BALANCED -> SHIELDS -> WEAPONS. The NOTE
   says `POWER TO SHIELDS` etc., and a three-cell HUD field shows `BAL`,
   `SHD` or `WPN`. RECORDED (`EVT_ROUTE`), saved in the ship record.
@@ -238,7 +254,8 @@ Nothing here is ticked.
   link's `RRSL_ROUTE`, FLT's EVT_ROUTE, the NOTE, the cockpit's `TS_ROUTE`
   field on three adapters; `regulus-route` (four presses, F9 replayed).
   Open: "saved in the ship record" and CONTINUE's restore (H1/H5's v3
-  record).
+  record). *Status (end of 2026-12-07): BUILT - the routing is saved in the
+  ship record (`RRSH_ROUTE`) and restored at CONTINUE (SPEC 19.7.1).*
 - [x] **H-S15 The jump drive by class.** The spool, the escape spool and
   the drop-out recharge follow the class's `drive`: the KITE escapes in
   1.5 s, the MASTIFF and ATLAS in 4.0 s. *Verify:* `rrnav --selfcheck`;
@@ -250,6 +267,10 @@ Nothing here is ticked.
   the load factor; the status panel shows `SPD 78%  TRN 78%`. *Verify:*
   `rrship.derive` against the guest's include under unicorn
   (`regulus-hold-exact` (new)).
+  *Status (end of 2026-12-07): PARTLY - the rule is FLT's (H2), STN hands
+  FLT the loaded block after every eject and sale, and the panel shows SPD
+  and TRN in the warning ink; missing: `rrderive.inc` (a fitted part's
+  effects) and the load applied at CONTINUE and a run's start (H5).*
 
 ### 2.4 The hold, credits, the inventory and the station
 
@@ -257,6 +278,10 @@ Nothing here is ticked.
   to 9,999,999. A new run starts with its background's starter credits
   (500). Credits are a run's currency and are lost with the run; CROWNS
   are the currency outside a run (the owner). *Verify:* `rrship.new_run`.
+  *Status (end of 2026-12-07): PARTLY - `run_credits` is in the RUN block
+  v3 and saved, shown in the cockpit's top strip, spent by REPAIR and
+  earned by SELL; missing: the starter credits - a guest NEW RUN starts
+  with 0, `rrship.new_run` with 500 (H5's background page).*
 - [ ] **H-S18 The INVENTORY, inside the viewscreen (I).** In a run, in
   `SYSTEM` out of contact, **I** opens it. The cockpit frame is KEPT: the
   screen is drawn inside the view only (the concept's layout A in the
@@ -278,6 +303,13 @@ Nothing here is ticked.
   cursor's stack), the items' glyphs (no icon font), a real run's hold (the
   join, after H1), the cheap exit (`CKPT`, SPEC 19.13). The open costs
   0.76-1.7 s, over the budgets (SPEC 19.14's table).*
+  *Status (end of 2026-12-07): PARTLY - BUILT and joined to the real run
+  (H1's join), with the cheap close, the tabs and the panel's final rows;
+  missing: Enter's marking of several cells, the items' icons (no icon
+  font), SHIP's call-outs, and the open's time - after the third speed
+  round 375 / 514 / 368 ms for the WREN on CGA / Hercules / VGA and about
+  twice the budgets for the ATLAS, against 0.3 / 0.5 / 0.3 s (SPEC
+  19.14.3).*
 - [ ] **H-S19 Eject leaves a pod.** **E** ejects the marked cells (or the
   cursor's) after `EJECT 3 CELLS?  Y/N`; a mission item asks again and
   CANCELS its mission. The cells empty, the mass falls (`EVT_PSTAT`), and a
@@ -292,6 +324,8 @@ Nothing here is ticked.
   put them in the existing pod" - ONE POD AN AREA of up to 4 stacks (a
   group of loot records, SPEC 19.10), a fifth eject refused; E takes the
   cursor's stack ("this is probably fine"). Built in STN; the pod is H6's.*
+  *Status (end of 2026-12-07): PARTLY - STN's half built; the pod in the
+  world is H6 (NOT STARTED).*
 - [ ] **H-S20 Pick a pod up INTO the hold.** Flying into a pod (inside its
   radius, under the docking speed) takes its cargo into the hold by
   `hold_put` when it fits (`EVT_PICK`), else `HOLD FULL`. **S** on a pod
@@ -305,6 +339,8 @@ Nothing here is ticked.
   *H4's first half: the inventory draws a breached cell (`DMG`, a hatch)
   and REPAIR mends it; the breach's APPLICATION (SCR, outside the tick) is
   the join's.*
+  *Status (end of 2026-12-07): PARTLY - the hull's fall still loses no
+  section: the application in SCR is not built.*
 - [ ] **H-S22 The station screen.** Docked at a STATION, the same view with
   a menu in the left quarter: `HOLD`, `REPAIR`, `PARTS`, `MARKET`,
   `MISSIONS`, `PILOT`, `LAUNCH`. REPAIR mends the hull and breached sections
@@ -315,6 +351,10 @@ Nothing here is ticked.
   `REPAIR`, `REARM`, `OUTFIT`, `MISSIONS`, `LEAVE`): REPAIR and SELL live
   with the bank before and after, the other four greyed with a fact, LEAVE
   back to SYSTEM; entered by the mailbox until NAV's dock opens it.*
+  *Status (end of 2026-12-07): PARTLY - the screen and the per-station
+  service mask (`RRSL_SVC`, SPEC 19.13) are built; docking still opens
+  Phase 2's placeholder (H7), and BUY, REARM, OUTFIT and MISSIONS are
+  greyed until the weapons' A4, fuel's F1 and Phases 4b and 5.*
 - [x] **H-S23 Tabs.** The view's title row is a tab strip (`HOLD  SHIP
   PARTS`, Tab cycles) where a screen needs more than one page ("can do
   different screens in tabs if needed"); the PARTS tab is reserved and shows
@@ -757,16 +797,35 @@ screen after them draws words), the station is built with the hold
 
 | wave | delivers | stories | can start | parallel with |
 |---|---|---|---|---|
-| **H0 contracts** | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
+| **H0 contracts** (BUILT 2026-12-07) | SPEC 19 and its amends; `rrship.py`; `rrsim.py` (STAT 22 behind `LAYOUT`, power, armour, events 5-9), `RR_SIMVER` 22; `rrnav.py` (drive, `launch`); `rrgal.py` (RUN v3 layout behind `RUN_V`, save through `rrship`); `t_regulus_ship` | - | now | - |
 | **H1 the slots** (BUILT, `RR_ABI` 40) | **flips `rrgal.RUN_V` to 3** (`rrabi.inc`'s `RRRN_*`, `RRRS_*`); the spine: `REGULUS.SAV`, the per-slot fence, `RRSV_RUN` 3-6, `od_write_at`, the file image; SHL's title: the slot box, 1-9, D and Y, the two choices, ABANDON, `RRO_SLOT`, `CROWNS` | H-S1 to H-S5 | after H0 **and after the SHL/SCR text-drawing rework lands** | H2, H3 |
 | **H2 six ships in the simulation** (BUILT 2026-12-07: eight classes, `RR_SIMVER` 23, `RR_ABI` 38) | **flips `rrsim.LAYOUT` to 22** (FLT: STAT, power, routing, armour, events 5-6; NAV: the drive and the spawn's tier; the enemy tier rule); VID x3 and `rrpanel.py` (`TS_ROUTE`); recordings regenerated, `RR_SIMVER` 23 | H-S12 to H-S15 | after H0 | H1, H3 |
-| **H3 text topics** | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
-| **H4 STN: the hold and the station** | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
-| **H5 the new-run flow** | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
-| **H6 pods** | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
-| **H7 the arrival** | modes HELP and STORY (STN), H, `run_intro`; NEW RUN and CONTINUE start docked; NAV's launch (`EVT_LAUNCH`) | H-S24 to H-S26 | after H4 and H5 | H6 |
-| **H-art** | DONE for the hulls, masks and outlines (REGULUS-SHIPS-ART, merged); left: the topic texts' placeholder words, a player livery (Q6) | H-S27 | now | all |
-| **H9 the pass** | the regulus soak union, `test-full`, kern_mega (a slot saved in a real-mode bracket), every screen's cost against section 5 on three adapters, the owner's look | every story's last box | last | - |
+| **H3 text topics** (NOT STARTED) | `rrtext.py` topics (TUTOR, STORY, SHIPS, STATION), the spine's topic read at a door, the mode rows' `topic` byte | - | after H0 (spine edits after H1's) | H1, H2 |
+| **H4 STN: the hold and the station** (PARTLY: the screens BUILT, `RR_ABI` 39-49 - the inventory, the tabs, the station screen with SELL, REPAIR and the service mask, eject into one pod an area, the cheap close; NOT built: the breach applied in SCR, `rrderive.inc`, the station reached by docking (H7); the open over budget) | the new module (slot M4), rows HOLD and STATION, `RRMF_KEYM4`; the inventory in the view, eject, the breach (SCR), the station menu with REPAIR, PARTS stub, tabs; SCR's I; writes the v3 fields H1's layout made room for | H-S16 to H-S19, H-S21 to H-S23 | STN's file after H0 against a poked RUN block; the joining after H1, H2 and H3 | H5 |
+| **H5 the new-run flow** (NOT STARTED) | SHL's pages, ship select with locks, debug mode; `rrderive.inc`; the RUN block's new fields; the NEW RUN save; CONTINUE applies class, routing, parts and `RRST_DSTAT` | H-S6 to H-S11 | after H1, H2, H3 | H4 |
+| **H6 pods** (NOT STARTED; STN's eject side built in H4) | `EVT_POD`, `EVT_PICK`, the `TK_POD` thing in FLT, pick-up into the hold, the pod's scan | H-S19 (the pod), H-S20 | after H2 and H4 | H7 |
+| **H7 the arrival** (NOT STARTED) | modes HELP and STORY (STN), H, `run_intro`; NEW RUN and CONTINUE start docked; NAV's launch (`EVT_LAUNCH`) | H-S24 to H-S26 | after H4 and H5 | H6 |
+| **H-art** | DONE for the hulls, masks and outlines (REGULUS-SHIPS-ART, merged; the outlines and masks drawn by STN); the hulls' WIRING into the flight is IN PROGRESS on its own branch; left: the topic texts' placeholder words, a player livery (Q6) | H-S27 | now | all |
+| **H9 the pass** (NOT STARTED) | the regulus soak union, `test-full`, kern_mega (a slot saved in a real-mode bracket), every screen's cost against section 5 on three adapters, the owner's look | every story's last box | last | - |
+
+**The side tracks** that grew out of these waves, each from an owner's
+request during them (REGULUS-PLAN 16.1 has the words):
+
+| side track | delivers | status (end of 2026-12-07) | left |
+|---|---|---|---|
+| **Cockpit part 1** | a cockpit for each class in one layout, stored as ops and composed at run entry (SPEC 13.2.1); ARMOUR a third gauge, the routing as three words, the top strip (credits, place, cargo), the HIT lamp, FPS on F7 | BUILT (`RR_ABI` 41, follow-up measured) | run entry 1.3-5.1 s against 0.4-1.5 predicted |
+| **Run entry** | `LOADING...` while the composer runs, the sound serviced through it and NAV's generators (SPEC 13.2.1) | BUILT | NEW RUN's first save under `LOADING...`: IN PROGRESS (with the fuel instruments) |
+| **The shared gauge** | one bar, one source: `JMP`, `CHG` (NAV's), `DRW`, `HOT` (FLT's, the weapons') (SPEC 13.3.1) | PARTLY (`RR_ABI` 45): `JMP` and `CHG` | `DRW` and `HOT` with weapons A3 |
+| **VGA portraits' edges** | the portraits no longer cut the view's outline on mode 0Dh (SPEC 13.2.1) | BUILT | - |
+| **The front screen, Layout A** | the licence card, the centred title and crowns, the planet behind the ship (R3D's KEEP rule and the dust's exclusion box), the plate's stats, colour on VGA, a run of several colours, the plate's flash after a demo fixed (SPEC 15.9, 11.3.5) | BUILT (`RR_ABI` 42 on) | the open 417 / 584 / 623 ms against ~300; ~222 transient pixels on VGA's open; a lone Hercules' idle title 6.8k cycles over the ship alone |
+| **A flight is what it is** | EMPTY, SKIRMISH and SYSTEM flights set up as themselves, the pilot an id per spawned enemy (`RRSX_TPILOT`), the music and START lines right at a run's start (SPEC 12.8.1, 13.5.2) | BUILT (`RR_ABI` 43, `RR_SIMVER` 24) | pilots per faction (one pilot, KRAG) |
+| **The tabs rebuilt** | HOLD, SHIP, PARTS with one frame and one panel, PARTS' cursor, the station's service mask, the cargo load back on HOLD, the hull filled whole, the open on the page on the glass (SPEC 19.14.1, 19.14.2) | BUILT (`RR_ABI` 44 on) | the open's time |
+| **The disk and RAM** | R3D's and VID's other builds and SCR as deltas, NAV and SCR resident, DBG in a debug package only (SPEC 7.5, 16) | BUILT (`RR_ABI` 49): 163 of 354 clusters, 275KB of 454 | - |
+| **The hulls wired** | the five new classes fly their own models; CUTTER, PICKET and FRIGATE as enemies; the civil hull rows | IN PROGRESS | - |
+| **Cockpit fuel** | the two fuels' instruments, placement C, every cockpit's art reworked round them; NEW RUN's first save under `LOADING...`; a fix to the top strip's place name | IN PROGRESS | the tanks themselves are F1 (WEAPONS-PLAN 12.2) |
+| **Cockpit part 2, the scans** | the compact scan in the right block alone, the S rule, the full scan's return redrawing the view and the message slot only, Hercules' routing no longer over the scan (SPEC 17.12.2) | BUILT | combat Form B; the strip's `KESKESKESK` with a station and an enemy at once; questions Q8-Q10 |
+| **The inventory's speed, round 3** | the hull's rows from sorted active edges and a filler of its own, the text in one pass, solid and whole-column puts, no page copy (SPEC 19.14.3) | BUILT (STN +1,622 bytes, the claim +4KB) | the opens still over budget; SHIP's call-outs; question Q11 |
+| **Weapons A0** | STATE re-laid, the weapon and utility table, the fitted ship v4, the save v4 (WEAPONS-PLAN 9.4, 12.8) | IN PROGRESS | A1-A4 and F1 before shops |
 
 **What can run in parallel next (after H0):** H2 (FLT, NAV, VID, VP,
 `rrpanel.py`: no file of H1's) and H3's host half (`rrtext.py` topics) at
@@ -815,6 +874,34 @@ switch whose default is today's bytes**:
 | `regulus-intro` (new) | the tutorial once a slot, H, the story once a run, docked start, launch replayed |
 | `regulus-save-exact`, `regulus-run-save`, `regulus-run-new`, `regulus-gen-setup`, `regulusexact`, `regulusflight`, `regulusnavkeys`, `t_regulus_sim`, `regulusmega` (exist) | re-pathed for the menu, the slot file, the six classes |
 
+### 6.3 Where each story stands (end of 2026-12-07, `8fcdd5201`)
+
+| story | status | what is missing |
+|---|---|---|
+| H-S1 to H-S5 the slots and the front screen | BUILT (H1; the box became Layout A's licence card, SPEC 15.9) | - |
+| H-S6 the meta store page (stub) | NOT STARTED | H5 |
+| H-S7 ship select | NOT STARTED | H5; a NEW RUN flies the WREN today |
+| H-S8 background (stub) | NOT STARTED | H5, H3's STORY topic; the owner widened it to a PILOT and background pick that sets the portrait, per run (REGULUS-PLAN 16.1) |
+| H-S9 perks (stub) | NOT STARTED | H5 |
+| H-S10 the galaxy seed shown | NOT STARTED | H5; today's seed page is G4's |
+| H-S11 debug mode | NOT STARTED | H5 |
+| H-S12 the classes fly differently | BUILT (H2, eight classes) | - |
+| H-S13 armour | BUILT | - |
+| H-S14 power plant and routing | BUILT | - |
+| H-S15 the jump drive by class | BUILT | - |
+| H-S16 cargo slows the ship | PARTLY | `rrderive.inc`; the load at CONTINUE and a run's start |
+| H-S17 credits | PARTLY | the starter credits (H5) |
+| H-S18 the inventory | PARTLY | marking several cells, icons, SHIP's call-outs, the open's time |
+| H-S19 eject leaves a pod | PARTLY | the pod in the world (H6) |
+| H-S20 pick a pod up | NOT STARTED | H6 |
+| H-S21 hull breach | PARTLY | the breach applied in SCR |
+| H-S22 the station screen | PARTLY | opened by docking (H7); REARM, REFUEL, the swap fee (weapons A4, F1); BUY, MARKET (4b) |
+| H-S23 tabs | BUILT (rebuilt to the owner's recommended set, SPEC 19.14.1) | the PARTS tab goes live in weapons A4 |
+| H-S24 tutorial pages and H | NOT STARTED | H7, H3's TUTOR topic |
+| H-S25 the backstory | NOT STARTED | H7, H3's STORY topic |
+| H-S26 start docked, and launch | NOT STARTED | H7 |
+| H-S27 the hulls and outlines | PARTLY | the outlines and masks are drawn by STN; the hulls' wiring into the flight is IN PROGRESS |
+
 ---
 
 ## 7. Open questions for the owner, each with a recommendation
@@ -846,6 +933,25 @@ Still open:
 - **Q7 A pod's life.** Recommend a pod stays in its area until it is picked
   up or the ship leaves the area; its loot record survives the departure
   (for dead drops), so Phase 5 can put it back on a return.
+
+Raised during the side tracks (2026-12-07), still open:
+
+- **Q8 The full scan in a fight.** The second S pauses the fight in a full
+  scan (SPEC 17.12.2): should it stay off inside escape range?
+- **Q9 Combat Form B.** Build the four-line form that leaves the readout
+  row live, so that a lock or a missile no longer closes the small scan?
+- **Q10 Closing a small scan.** Is Esc the only way to close a small scan
+  that S opened?
+- **Q11 STN's unrolled text loops.** The third speed round's +1.6KB of
+  STN's image (576 bytes of it the unrolled text loops) for its open's
+  speed (SPEC 19.14.3): keep, or roll some back?
+- **Q12 STARLING's ammunition** (WEAPONS-PLAN 10.3): a rack of 8 and a
+  reserve of 16?
+- **Q13 An interim nose gun**: WARDEN as the nose gun until wave A2
+  builds the guns (WEAPONS-PLAN 12.8)?
+
+Q12 and Q13 are the weapons plan's; they are listed here because that
+plan's question list is being extended on wave A0's branch.
 
 ---
 
@@ -894,6 +1000,21 @@ Then the answers of 2026-12-07, in the owner's words:
 | The dock: "Will need a station dock, yes. I'll let you plan the order from what we know, and what we know is coming up." | the wave order of section 6 |
 | (the ship art pass, merged 2026-12-07) | WREN, PILGRIM, ATLAS on their own hulls; the 8 x 4 lattice with the art's masks and ATLAS at 28 (3.7); outlines per adapter form (SPEC 19.14); three enemy hulls (3.5) |
 | "status column" was not clear | renamed **the ship status panel** (the left quarter of the inventory screen); what it shows is H-S18 |
+
+And during Wave H4 and its follow-ups (2026-12-07). Rows marked
+*(relayed)* were given to a re-sync rather than found in the record's own
+words:
+
+| the owner | what it moved |
+|---|---|
+| "If they eject multiple things in one area, just put them in the existing pod, unless we can afford to draw multiple pods at once"; E takes the cursor's stack: "Yes, this is probably fine" | ONE POD AN AREA, a group of loot records of up to four stacks, a fifth eject refused (SPEC 19.10); built in STN |
+| "Yes, go ahead with the optimizations" | the cheap close: no mode set on leaving the inventory (SPEC 19.13) |
+| "we can drop the total displays here" (once the cockpit's top strip shows them) | the panel's rows became HULL, FIX and DRV; credits and cargo in the strip (SPEC 19.14) |
+| ATLAS keeps its 28-cell hold: aligned cells were measured and did not pay *(relayed)* | the holds unchanged (SPEC 19.14's byte-aligned cells) |
+| "Recommended set looks good" (the tab designs) *(relayed; the record has "recommended set")* | HOLD, SHIP (the schematic) and PARTS (the list), one frame and one panel (SPEC 19.14.1) |
+| Repair, rearm and refuel are a STATION's services only, never flight's; stations offer varying sets; the parts list may be reused at a station *(relayed)* | the service mask `RRSL_SVC` (SPEC 19.13), the greyed entry's fact (19.14.1) |
+| An open slower than about a quarter second draws on the visible page, as its progress *(relayed)*; "draw each pixel once" means to the SCREEN (REGULUS-PLAN 16.1) | STN draws on the page on the glass, the hull's rows filled whole (SPEC 19.14.1, 19.14.2) |
+| CGO in the cockpit's top strip may give way to fuel; the cargo total back on the cargo screen *(relayed)* | the cargo load on HOLD's title (SPEC 19.14.1) |
 
 ---
 

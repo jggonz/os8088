@@ -25,7 +25,9 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      Tab a new one) until it is MERIDIAN - the planet no zone covers from
      HIGHDOCK (rrnav.risk_pct 0), so the arrival is certain whatever seed
      the real clock gave the generator; its console form up, M and M back:
-     the form as it was on every frame, both pages (form_round_map);
+     the form as it was on every frame, both pages (form_round_map); S:
+     the FULL scan over the compact one, S: back - the compact scan
+     standing, no mode set, the console as it was (scan_return);
   5. J (held): NAV spools (NM_SPOOL), the spine goes to mode JUMP, and with
      no key held the ship ARRIVES: the spine back in SYSTEM, NAV in
      NM_AREA, here = MERIDIAN, the first area item MERIDIAN pinned within
@@ -544,6 +546,68 @@ def form_round_map(m, p, tag):
           "drawn over the form" % (tag, len(bad), bad, len(before)))
 
 
+def geom_gen(m, p):
+    """The adapter geometry's GENERATION (RRG_GEN, bumped at every mode set:
+    the whole cockpit drawn again) - SCR's context's copy, slot M3."""
+    def rd(mm):
+        seg = p.block()["slots"]["M3"][0]
+        ctx = struct.unpack("<H", bytes(mm.read((seg << 4) + K["RRH_CTX"], 2)))[0]
+        return mm.read((seg << 4) + ctx + K["RRC_GEOM"] + K["RRG_GEN"], 1)[0]
+    return M.heap_read(m, rd, "the geometry's generation")
+
+
+def panel(m, p):
+    """(RRSI_CONS, RRSP_SIT, RRSP_FORM, the mode) now."""
+    seg = p.block()["segs"]["SCENE"]
+    return (m.read((seg << 4) + K["RRSI"] + K["RRSI_CONS"], 1)[0],
+            m.read((seg << 4) + K["RRSP"] + K["RRSP_SIT"], 1)[0],
+            m.read((seg << 4) + K["RRSP"] + K["RRSP_FORM"], 1)[0], p.block()["mode"])
+
+
+def scan_return(m, p, tag):
+    """THE S RULE and THE FULL SCAN'S RETURN (REGULUS-SPEC 17.12; the owner,
+    2026-12-07: "returning from the full scan ... is redrawing the whole
+    screen - not just the viewfinder and mini-scan"): MERIDIAN's COMPACT scan
+    up by itself (the overlay, the crosshair on it), the FIRST S opens the
+    FULL scan (mode PANEL) with the compact one standing (RRSI_CONS 1); S
+    closes it: SYSTEM again, the compact scan the panel again (POI,
+    CONSOLE), NO MODE SET (the geometry's generation as it was - the return
+    redraws the view, not the cockpit: a second SYSTEM request made it a
+    mode set) and the lower console on every frame end, both pages, as it
+    stood before S."""
+    M.until(m, lambda mm: panel(mm, p)[0] == 1, "MERIDIAN's compact scan", guest=10.0)
+    p.wait_ticks(10)
+    before = set(lowers(m, p, 4))
+    g0 = geom_gen(m, p)
+    key(p, "KeyS", "S: the full scan, the compact one up")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
+    p.wait_ticks(6)
+    c = panel(m, p)
+    check(c[0] == 1, "%s: S on the compact scan opened the full one and took the "
+          "compact one down (RRSI_CONS %d): it stands under the full scan" % (tag, c[0]))
+    key(p, "KeyS", "S: the full scan down")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the full scan", 20.0)
+    f0 = p.block()["frames"]
+    p.wait(lambda d: d["frames"] >= f0 + 4, "four frames", 20.0)
+    after = lowers(m, p, 6)
+    g1 = geom_gen(m, p)
+    c = panel(m, p)
+    bad = [k for k, a in enumerate(after) if a not in before]
+    RF.shot(m, tag, "k2s-full-scan-back")
+    check(g1 == g0, "%s: the full scan's return was a MODE SET (generation %d -> %d): "
+          "the whole cockpit drawn again, not the view alone" % (tag, g0, g1))
+    check(c[:3] == (1, K["RRPS_POI"], K["RRPF_CONSOLE"]) and c[3] == K["RRMO_SYSTEM"],
+          "%s: after the full scan the panel is (cons %d, situation %d, form %d, mode "
+          "%d): want the compact scan back as it stood (1, POI, CONSOLE, SYSTEM)" % ((tag,) + c))
+    check(len(before) <= 2 and not bad, "%s: after the full scan %d of 6 frame ends "
+          "show a lower console the compact scan did not have before S (frames %r) - "
+          "something redrawn over it, or the console drawn again" % (tag, len(bad), bad))
+    if g1 == g0 and not bad:
+        print("regulusnavkeys: %s: S on MERIDIAN's compact scan - the full scan over it, "
+              "S back: the compact scan stands, no mode set, the console untouched"
+              % tag, flush=True)
+
+
 def contact(m, p):
     """At a frame's end: (the sim state, the instrument block's flags, its
     RANGE, the RNG readout's pixels on the glass)."""
@@ -978,6 +1042,7 @@ def one(tag, machine):
             return
         RF.shot(m, tag, "k2-selected")
         form_round_map(m, p, tag)
+        scan_return(m, p, tag)
         # J: the spool, the jump, the arrival
         nv = hold(m, p, "KeyJ", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP),
                   "J to start the spool")
