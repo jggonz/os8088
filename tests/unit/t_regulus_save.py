@@ -94,9 +94,13 @@ def mapped(src, inc, want):
         out = os.path.join(d, "w.bin")
         with open(w, "w") as f:
             f.write("[map symbols %s]\n%%include \"%s\"\n" % (mp, os.path.abspath(src)))
-        cmd = ["nasm", "-f", "bin", "-w+error"] + ["-I" + i + "/" for i in inc] + ["-o", out, w]
-        subprocess.run(cmd, check=True, cwd=ROOT)
-        got = open(out, "rb").read()
+        for knob in ([], ["-DRR_DEBUG"]):  # (the spine of a debug package,
+            cmd = (["nasm", "-f", "bin", "-w+error"] + knob   # make RRDEBUG=1)
+                   + ["-I" + i + "/" for i in inc] + ["-o", out, w])
+            subprocess.run(cmd, check=True, cwd=ROOT)
+            got = open(out, "rb").read()
+            if got == want:
+                break
         off, _sect, _equ = os88sym._parse_map(mp)
     if got != want:
         raise SystemExit("t_regulus_save: %s assembled here differs from the tree's" % src)

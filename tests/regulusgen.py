@@ -957,16 +957,24 @@ def run_one(tag, machine):
         check(p.block()["slots"]["X1"][1] == 0, "%s: plain F10 loaded %r into X1 (it "
               "is the run's save, 18.22)" % (tag, p.block()["slots"]["X1"]))
         shift_f10(m, p, "Shift+F10: the debugger in")
-        try:
-            p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
-        except M.MartyError as e:
-            check(False, "%s: Shift+F10: %s" % (tag, e))
-        RF.shot(m, tag, "r3-dbg")
-        shift_f10(m, p, "Shift+F10: the debugger out")
-        try:
-            p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
-        except M.MartyError as e:
-            check(False, "%s: Shift+F10 again: %s" % (tag, e))
+        if not DEBUG:                   # THE RELEASE PACKAGE HAS NO DBG (the
+            p.wait_ticks(6)             # owner, 2026-12-07; REGULUS-SPEC 16):
+            b = p.block()               # the key is nothing - no load, no error
+            check(b["slots"]["X1"][1] == 0 and b["err"] == 0 and b["bracket"],
+                  "%s: Shift+F10 in the release package: X1 %r, RRDB_ERR %d "
+                  "(want nothing loaded, no error)" % (tag, b["slots"]["X1"],
+                                                      b["err"]))
+        else:
+            try:
+                p.wait(lambda d: d["slots"]["X1"][1] == K["RRM_DBG"], "DBG in X1", 10.0)
+            except M.MartyError as e:
+                check(False, "%s: Shift+F10: %s" % (tag, e))
+            RF.shot(m, tag, "r3-dbg")
+            shift_f10(m, p, "Shift+F10: the debugger out")
+            try:
+                p.wait(lambda d: d["slots"]["X1"][1] == 0, "X1 empty", 10.0)
+            except M.MartyError as e:
+                check(False, "%s: Shift+F10 again: %s" % (tag, e))
         to_title(p)
         p.wait_ticks(2)
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
@@ -2605,10 +2613,18 @@ def scr_link(m, p):
     return m.read((seg << 4) + K["RRSL"] + K["RRSL_LANE"], 1)[0]
 
 
+DEBUG = False
+
+
 def main():
+    global DEBUG
+    args = sys.argv[1:]
+    if "--debug" in args:               # THE DEBUG PACKAGE (make RRDEBUG=1,
+        args.remove("--debug")          # REGULUS-SPEC 16): Shift+F10 loads DBG
+        DEBUG = True
+        rrprobe.debug_package()
     need(RF.SYSIMG)
     need(RF.GAMEIMG)
-    args = sys.argv[1:]
     if args and args[0] == "run":       # the row regulus-run-new
         only = args[1:] or [t for t, _ in MACHINES]
         for tag, machine in MACHINES:

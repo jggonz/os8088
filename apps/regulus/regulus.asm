@@ -78,7 +78,12 @@ RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
 RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
 RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
-RR_ROW_ART      equ RR_ROW_MOD + 14         ; ...and the ART (13.5)
+%ifdef RR_DEBUG                             ; the modules' rows: DBG's the last
+RR_NMODP        equ 14                      ; of them, and only in a DEBUG
+%else                                       ; package (make RRDEBUG=1: the
+RR_NMODP        equ 13                      ; owner, 2026-12-07 - DBG is not
+%endif                                      ; a release feature, REGULUS-SPEC 16)
+RR_ROW_ART      equ RR_ROW_MOD + RR_NMODP   ; ...and the ART (13.5)
 RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT (17.12)
 RR_ROW_PROPS    equ RR_ROW_TEXT + 1         ; ...and the PROPS (11.6)
 RR_ROW_CKL      equ RR_ROW_PROPS + 1        ; ...the cockpit composers: the
@@ -871,10 +876,15 @@ rr_optv:    db RRS_W1, RRV_W1_OPTS      ; FLT: the packet's flag, the dust
 ; drew over VID's console and SHL's screen, and a new geometry generation is
 ; what makes both draw whole again (REGULUS-SPEC 16)
 rr_dbgtog:
+%ifdef RR_DEBUG
     cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
     jne rr_dbgoff
     mov al, RRM_DBG
     jmp rr_mload
+%else
+    clc                         ; (a release package has no DBG: the key is
+    ret                         ; nothing - make RRDEBUG=1 builds one that has)
+%endif
 rr_dbgoff:
     mov al, RRS_X1
     call rr_munload
@@ -1173,8 +1183,8 @@ rr_setmode:
 rr_mload:
     call rr_mapid               ; AL = this machine's id, SI -> its row
     jnc .found
-    mov al, RRE_NOMOD
-    jmp .fail
+    mov al, RRE_NOMOD           ; (no row: no slot whose image to forget)
+    jmp .fail2
 .found:
     mov [rr_ld_id], al
     mov [rr_ld_row], si
@@ -1296,6 +1306,7 @@ rr_mload:
     mov bl, [rr_ld_slot]        ; a failed load leaves no image anybody may
     xor bh, bh                  ; take as resident
     mov byte [rr_sres + bx], 0
+.fail2:
     mov [rr_dbg + RRDB_ERR], al
     stc
 .ok:
@@ -1828,13 +1839,16 @@ rr_cread:
     mov si, [rr_ld_row]
     mov bl, [si + 1]
     call rr_ldcap
-    mov al, [si + 2]
-    call op_row
-    mov di, op_name
-    mov al, [op_table + OP_T_FMT]
-    call op_into                ; CX = the image's bytes, at ES:0
-    inc word [rr_info + RRI_CREAD]  ; (INC keeps CF)
-    jnc .st
+    call rr_into                ; CX = the part's bytes, at ES:0
+    jc .er
+    mov si, [rr_ld_row]
+    test byte [si + 3], RRMC_DELTA
+    jz .st
+    call rr_dbase               ; a DELTA (7.5): its base, resident or read
+    jc .er                      ; into slot M1...
+    call rr_dapply              ; ...and its bytes added: CX = the module's
+    jmp short .st
+.er:
     mov bx, ax                  ; an OPI_E_* -> its RRE_*
     mov al, [rr_opie + bx - 1]
     stc
@@ -1892,6 +1906,104 @@ rr_cread:
 .ok:
     clc
 .x:
+    ret
+
+; THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49). An RRMC_DELTA row's part is
+; tools/rrdelta.py's: [0, L) the module with every byte under an aligned run
+; its own minus its BASE's (mod 256), then n runs of dw target offset, dw
+; base offset, dw length, then dw the base's id, dw L. The part is read into
+; the module's slot as any module's is; the base is RESIDENT in a slot of its
+; own (SCR's NAV, read first: the directory's order) or its part is read into
+; slot M1, RR_DSLOT (an alternate's base, the slot's other build: M1 is empty
+; at the first door - SHL comes after every alternate in the directory - and
+; at a later door that reads one, the window moved to another display, SHL
+; is read again after it). The runs never cover the base's header or context
+; block, which the spine writes. The slot then holds the module byte for
+; byte: nothing at draw time knows. rrbudget sizes M1 and holds the order.
+RR_DSLOT    equ RRS_M1
+
+; rr_dbase - ES = the module's slot, CX = its delta part's bytes at ES:0:
+; rr_dbs = the base's segment - where it lives, or RR_DSLOT with its part
+; read there. ES, CX kept. CF=1 AX = an OPI_E_*. Clobbers the rest but DS
+rr_dbase:
+    push es
+    push cx
+    mov bx, cx
+    mov al, [es:bx - 4]         ; the base's id
+    call rr_mfind               ; SI -> its row
+    mov ax, OPI_E_ROW
+    jc .no
+    mov bl, [si + 1]
+    xor bh, bh
+    mov al, [si]
+    cmp [rr_sres + bx], al      ; resident where it lives (never the module's
+    jne .rd                     ; own slot: rr_cread forgot that one)
+    shl bx, 1
+    jmp short .ok
+.rd:
+    push si
+    mov al, RR_DSLOT            ; (at a door nothing is loaded there; an
+    call rr_munload             ; EXIT if a load ever reads in the bracket)
+    pop si
+    mov byte [rr_sres + RR_DSLOT], 0
+    mov bl, RR_DSLOT
+    call rr_ldcap               ; ES = the scratch, DX = its bytes
+    call rr_into
+    jc .no
+    mov bx, RR_DSLOT * 2
+.ok:
+    mov ax, [rr_segd + bx]
+    mov [rr_dbs], ax
+    clc
+.no:
+    pop cx
+    pop es
+    ret
+; rr_into - SI -> a directory row, ES = a segment, DX = its bytes: the row's
+; part read there (op_into), counted (RRI_CREAD). CF=1 AX = an OPI_E_*
+rr_into:
+    inc word [rr_info + RRI_CREAD]
+    mov al, [si + 2]
+    call op_row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    jmp op_into
+
+; rr_dapply - ES = the slot, CX = the delta part's bytes at ES:0, the base at
+; [rr_dbs]: every run's base bytes added, a word a step. CX = the module's
+; bytes out. Clobbers AX, BX, DX, SI, DI, BP
+rr_dapply:
+    push ds
+    mov bx, cx
+    mov dx, [es:bx - 2]         ; DX = L, the module's length
+    lea bp, [bx - 4]            ; BP = the runs' end (a number: no [bp] here)
+    mov bx, dx                  ; BX -> the first run
+    mov ds, [rr_dbs]            ; DS:SI the base, ES:DI the module
+    cld
+.r:
+    cmp bx, bp
+    jae .x
+    mov di, [es:bx]
+    mov si, [es:bx + 2]
+    mov cx, [es:bx + 4]
+    add bx, 6
+    shr cx, 1
+    jnc .w
+    lodsb                       ; (an odd run: its first byte alone)
+    add [es:di], al
+    inc di
+.w:
+    jcxz .r
+.l:
+    lodsw                       ; mod 256 a byte: no carry between them
+    add al, [es:di]
+    add ah, [es:di + 1]
+    stosw
+    loop .l
+    jmp short .r
+.x:
+    pop ds
+    mov cx, dx
     ret
 
 ; rr_croom - AX = paragraphs wanted: rr_crrow = the first cache row with
@@ -3340,8 +3452,8 @@ rr_slotkb:
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
-rr_ccap:    dw RR_CACHE0_KB * 64, RR_CACHE1_KB * 64 ; the cache rows, paragraphs
-%if ($ - rr_ccap) != RR_NCROW * 2 || RR_CACHE0_KB > 64 || RR_CACHE1_KB > 64
+rr_ccap:    dw RR_CACHE0_KB * 64 ; the cache's row, paragraphs (RR_ABI 49: one)
+%if ($ - rr_ccap) != RR_NCROW * 2 || RR_CACHE0_KB > 64
  %error "rr_ccap: a size per cache row, and a row is one segment"
 %endif
 rr_kslot:   db RRS_M1 * 2 + 1, RRS_M3 * 2 + 1, RRS_M4 * 2 + 1 ; the key queue's
@@ -3404,22 +3516,32 @@ rr_mine:
 ; line here, a row in the part table below, a --part in the Makefile's rule
 ; and a line in $(RRMODS) - REGULUS-SPEC 7.3 is the checklist. A new
 ; ALTERNATE is the same and the door's line that picks it (rr_fly).
+; An RRMC_DELTA row's part is a delta against another module (REGULUS-SPEC
+; 7.5, rr_dbase): an alternate's against its slot's whole build (the BASE,
+; VID and R3D), read into slot M1 (RR_DSLOT) - so every alternate comes
+; BEFORE M1's occupant, which is then read after them and never twice - and
+; each delta just before its base, so the reads walk the file forwards; SCR's
+; against NAV, resident in M2 when SCR is read (NAV is the row before). The
+; order is rrbudget.py's to hold.
 RRMD_SIZE   equ 4
+RRMC_ADEL   equ RRMC_PIN | RRMC_ALT | RRMC_DELTA
 rr_mdir:
-    db RRM_VID,  RRS_V,  RR_ROW_MOD + 0,  RRMC_PIN | RRMC_ALT
-    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 1,  RRMC_PIN | RRMC_ALT
-    db RRM_DBG,  RRS_X1, RR_ROW_MOD + 2,  RRMC_KEEP
-    db RRM_FLT,  RRS_W1, RR_ROW_MOD + 3,  RRMC_PIN
-    db RRM_SND,  RRS_S,  RR_ROW_MOD + 4,  RRMC_PIN
-    db RRM_SHL,  RRS_M1, RR_ROW_MOD + 5,  RRMC_PIN
-    db RRM_VP,   RRS_V,  RR_ROW_MOD + 6,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8,  RRMC_PIN | RRMC_ALT
-    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9,  RRMC_PIN | RRMC_ALT
-    db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_KEEP
-    db RRM_VIDC, RRS_V,  RR_ROW_MOD + 11, RRMC_PIN | RRMC_ALT
-    db RRM_SCR,  RRS_M3, RR_ROW_MOD + 12, RRMC_KEEP
-    db RRM_STN,  RRS_M4, RR_ROW_MOD + 13, RRMC_KEEP
+    db RRM_VIDC, RRS_V,  RR_ROW_MOD + 0,  RRMC_ADEL
+    db RRM_VP,   RRS_V,  RR_ROW_MOD + 1,  RRMC_ADEL
+    db RRM_VID,  RRS_V,  RR_ROW_MOD + 2,  RRMC_PIN | RRMC_ALT   ; the BASE
+    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 3,  RRMC_ADEL
+    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 4,  RRMC_ADEL
+    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 5,  RRMC_ADEL
+    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 6,  RRMC_PIN | RRMC_ALT   ; the BASE
+    db RRM_FLT,  RRS_W1, RR_ROW_MOD + 7,  RRMC_PIN
+    db RRM_SND,  RRS_S,  RR_ROW_MOD + 8,  RRMC_PIN
+    db RRM_SHL,  RRS_M1, RR_ROW_MOD + 9,  RRMC_PIN
+    db RRM_NAV,  RRS_M2, RR_ROW_MOD + 10, RRMC_PIN               ; (KEEP until
+    db RRM_SCR,  RRS_M3, RR_ROW_MOD + 11, RRMC_PIN | RRMC_DELTA  ; RR_ABI 49)
+    db RRM_STN,  RRS_M4, RR_ROW_MOD + 12, RRMC_KEEP
+%ifdef RR_DEBUG
+    db RRM_DBG,  RRS_X1, RR_ROW_MOD + 13, RRMC_PIN               ; a DEBUG build's
+%endif
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE   ; (rr_cdir: an entry a row)
     db 0
 
@@ -3612,27 +3734,28 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 12 COMPOSE
       OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 13 TABLES
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 14 MODELS
-      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE0_KB     ; 15 the module cache, row 0
-      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE1_KB     ; 16 ...and row 1
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dh.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrdbg.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rrflt.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrsnd.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrshl.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rrvp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rr3dc.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rr3dp.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rr3dk.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 27 build/rrnav.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 28 build/rrvidc.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 29 build/rrscr.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 30 build/rrstn.bin
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 31 the ART (rr_artld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 32 the TEXT (rr_artld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 33 the PROPS (rr_artld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 34 the composer, LO (rr_ckld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 35 the composer, Hercules
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE0_KB     ; 15 the module cache's row
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvidc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvid.bin (a BASE)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dk.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dh.bin (a BASE)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rrflt.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 24 build/rrsnd.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rrshl.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rrnav.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 27 build/rrscr.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 28 build/rrstn.bin
+%ifdef RR_DEBUG
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 29 build/rrdbg.bin (DEBUG)
+%endif
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the ART (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the TEXT (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the PROPS (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -3720,6 +3843,7 @@ RRVAR rr_crow, 1                ; rr_cdrop: the row it closes up
 RRVAR rr_crp, 2                 ; rr_cread: the paragraphs it wants
 RRVAR rr_crrow, 2               ; ...the cache row found (x 2), 0FFFFh none
 RRVAR rr_crlen, 2               ; ...the part's length, by the table
+RRVAR rr_dbs, 2                 ; rr_dbase: the delta's base's segment (7.5)
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
 RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)

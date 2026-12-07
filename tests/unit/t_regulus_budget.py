@@ -37,11 +37,17 @@ caught by something that is not the gate:
     and not the gate's: the cache rows are the KB this row derives (every
     machine's KEEP and FRESH modules, first fit in 40KB rows); every
     machine's cached set fits them; every module with alternates is marked
-    so and no other is; DBG, NAV and SCR are KEEP, and the rest of a
-    flight's modules PIN - resident in a slot of their own (RR_ABI 34; the
-    R3D builds since 36); and the gate REFUSES a KEEP module put in a PIN module's
+    so and no other is; STN is KEEP, and every other module PIN - resident
+    in a slot of its own (RR_ABI 34; the R3D builds since 36; NAV and SCR
+    since 49), DBG in no row (a debug package's alone); and the gate REFUSES a KEEP module put in a PIN module's
     slot, a launch claim past the ceiling (a doctored rrabi.inc) and a spine
-    whose cache rows its KEEP modules have outgrown.
+    whose cache rows its KEEP modules have outgrown;
+  * THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a DELTA row's part is not a
+    module but tools/rrdelta.py's delta against its slot's first row; this
+    row rebuilds it (its own applier) and holds the result to the module
+    binary, and derives the slot it is read into from the PART's length and
+    slot M1, the scratch the base is read into, from every base
+    (t_regulus_delta is the deltas' own row).
 
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
@@ -152,12 +158,29 @@ def audit_module(name, b):
 
 def slot_kb(heads):
     """This row's own derivation of the slot table (REGULUS-SPEC 2) from
-    [(slot, image, bss)]: by slot, KB."""
+    [(slot, image, bss, bytes read)]: by slot, KB. What is read into a slot
+    is the image, a delta's part (7.5) or, in M1, a base."""
     out = [1] * len(SLOTS)
-    for slot, image, bss in heads:
-        n = max(image + bss, image + K["RR_LOAD_ROOM"])
+    for slot, image, bss, read in heads:
+        n = max(image + bss, max(image, read) + K["RR_LOAD_ROOM"])
         out[slot] = max(out[slot], -(-n // 1024))
     return out
+
+
+def undelta(part, base):
+    """A DELTA part (REGULUS-SPEC 7.5) applied to its base, by this row's
+    own reading: [0, L) the module less the base under each run, then dw
+    target, dw base, dw length a run, then dw the base's id, dw L."""
+    L = u16(part, len(part) - 2)
+    y = bytearray(part[:L])
+    for i in range((len(part) - 4 - L) // 6):
+        t, b, n = struct.unpack_from("<HHH", part, L + 6 * i)
+        for j in range(n):
+            y[t + j] = (y[t + j] + base[b + j]) & 255
+    return bytes(y)
+
+
+DELTA_ARGS = []
 
 
 def audit_spine(b):
@@ -192,6 +215,8 @@ def run_gate(spine, mods, abi=None):
     rrabi.inc to read the budgets from (its ABI_INC, patched in a child)."""
     gate = os.path.join(ROOT, "tools", "rrbudget.py")
     sp = ["--spine", spine] if spine else []
+    if spine:
+        sp += [a for p in DELTA_ARGS for a in ("--delta", p)]
     if abi is None:
         cmd = [sys.executable, gate] + sp + mods
     else:
@@ -280,12 +305,22 @@ def main():
 
     # --- the carve: rows 0..12 - the slots, the shared segments and the
     # module cache (REGULUS-SPEC 7.4) -----------------------------------------
-    heads, isize = [], {}
-    for mid, _slot, row, _cls in dirs:
+    heads, isize, image_of = [], {}, {}
+    row_of = {mid: row for mid, _slot, row, _cls in dirs}
+    for mid, slot, row, cls in dirs:
         if row < len(rows):
             pb = part_bytes(raw, rows[row])
+            read = len(pb)
+            if cls & K["RRMC_DELTA"]:
+                base = part_bytes(raw, rows[row_of[u16(pb, len(pb) - 4)]])
+                pb = undelta(pb, base)
+                heads.append((K["RRS_M1"], len(base), 0, len(base)))
+                DELTA_ARGS.append(os.path.join(d, "%s.rrd" % [
+                    n for n in os.listdir(d) if n.endswith(".bin")
+                    and open(os.path.join(d, n), "rb").read() == pb][0][:-4]))
+            image_of[row] = pb
             if pb[:4] == b"RRM1":
-                heads.append((pb[6], u16(pb, 8), u16(pb, 10)))
+                heads.append((pb[6], u16(pb, 8), u16(pb, 10), read))
                 isize[mid] = u16(pb, 8)
     want_kb = slot_kb(heads) + \
               [K["RR_%s_KB" % s] for s in SEGS] + \
@@ -315,7 +350,7 @@ def main():
                    % row)
         if not ok:
             continue
-        part = part_bytes(raw, rows[row])
+        part = image_of.get(row) or part_bytes(raw, rows[row])
         check(rows[row]["flags"] & os88parts.EQU["OP_LAZY"],
               "part %d (module 0x%02X) is LAZY" % (row, mid),
               "a module is read by the spine into its slot, not at launch")
@@ -353,15 +388,19 @@ def main():
               "slot whose modules take turns (M1) has none")
     cls_of = {mid: cls for mid, slot, row, cls in dirs}
     PINC = K["RRMC_KEEP"] | K["RRMC_FRESH"]
-    for n in ("RRM_DBG", "RRM_NAV", "RRM_SCR", "RRM_STN"):
+    for n in ("RRM_STN",):
         check(cls_of.get(K[n], 0) & KEEP, "%s is a KEEP module" % n,
-              "a mode or tool module may be evicted; REGULUS-SPEC 7.4")
+              "it shares slot M4 with the cockpit composer; REGULUS-SPEC 7.4")
     for n in ("RRM_VID", "RRM_VP", "RRM_VIDC", "RRM_FLT", "RRM_SND",
-              "RRM_SHL", "RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH"):
+              "RRM_SHL", "RRM_R3D", "RRM_R3DC", "RRM_R3DP", "RRM_R3DH",
+              "RRM_NAV", "RRM_SCR"):
         check(not cls_of.get(K[n], PINC) & PINC, "%s is a PIN module" % n,
-              "every bracket runs it and it is RESIDENT in its slot (RR_ABI "
-              "34; R3D's builds since 36, their EXIT putting back every site "
-              "they patch): never cached")
+              "it is RESIDENT in its slot (RR_ABI 34; R3D's builds since 36, "
+              "their EXIT putting back every site they patch; NAV and "
+              "SCR since 49, neither writing its own image): never cached")
+    check(K["RRM_DBG"] not in cls_of, "the release package has no DBG row",
+          "DBG is not a release feature (the owner, 2026-12-07): only a "
+          "make RRDEBUG=1 package carries it (REGULUS-SPEC 16)")
     for mid, slot, row, cls in dirs:            # a PIN module's slot is its
         if cls & PINC:                          # own and its alternates'
             continue
@@ -406,7 +445,7 @@ def main():
                for r in range(K["RR_NCROW"])})
     imgs = {mid: size[mid] for mid in size}
     nms = {mid: "0x%02X" % mid for mid in size}
-    shared = [(mid, K["RRS_V"] if mid == K["RRM_DBG"] else slot, row, cls)
+    shared = [(mid, K["RRS_V"] if mid == K["RRM_STN"] else slot, row, cls)
               for mid, slot, row, cls in dirs]
     _l, bad = rrbudget.cache_check(kk, shared, imgs, nms)
     check(any("shares slot" in b for b in bad), "rrbudget refuses a KEEP "
@@ -425,7 +464,7 @@ def main():
               "a gate that passes this would let it ship:\n" + out)
         # a KEEP module grown 16KB: the spine's cache rows are stale
         nav = [pth for pth in mods if open(pth, "rb").read()[4]
-               == K["RRM_NAV"]][0]
+               == K["RRM_STN"]][0]
         nb = bytearray(open(nav, "rb").read()) + bytes(16384)
         struct.pack_into("<H", nb, 8, len(nb))
         p2 = os.path.join(tmp, os.path.basename(nav))

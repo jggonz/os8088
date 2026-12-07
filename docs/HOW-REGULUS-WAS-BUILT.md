@@ -3644,6 +3644,55 @@ from the front screen), rrtitlebench for the dust. The VGA open's transient
 pixels went from 0-128 to ~222 (a 16-cell scanline between its planes);
 not removed. The EGA, a real 5150 and a real VGA were not used.
 
+## One renderer on the disk, the rest as what differs (`RR_ABI` 49, 2026-12-07)
+
+**The question** was the owner's: *"Could the different renderers share
+most of their code once, and only need to load the differences? They could
+still end up in one 'slot' in ram for performance."* The disk and RAM study
+had measured that four R3D builds were 40% of `REGULUS.O88`, and that a
+byte diff of two builds found little in common - not because the code
+differs, but because nearly every shared routine names an address that
+moved. The assembler already knew the answer: its listing says which
+source line emitted which bytes. Lining the two listings up line by line
+(same source text, same length) finds 26,000 of R3DC's 27,765 bytes in
+R3D. Store those as "the same as R3D's, plus this small step" and the
+step is mostly zero, which LZ4 packs to almost nothing.
+
+**What was built.** `tools/rrdelta.py` writes a build as a delta (the
+image in its own order, the aligned bytes as differences, a list of runs,
+the base's id) and refuses to write one that does not rebuild the module
+byte for byte. The spine reads the delta into the module's slot as it
+reads any module, reads the base into slot M1 (empty at the first door),
+and adds the base's bytes in one pass - 113 bytes of code. The slot ends up
+holding exactly what nasm assembled, so nothing at draw time knows. The
+base is R3D's Hercules-beside-a-colour-card build: the cheapest base by
+the measurement (39,985 packed bytes for the four, against 40,986-45,765
+for the others), and the owner's 5150 is the machine that pays nothing.
+VID's two other builds went the same way, and then SCR against NAV - NAV
+is already sitting in its own slot when SCR is read, so that one costs no
+extra read at all.
+
+**The cache that held everything twice.** The same study found the module
+cache never saved memory: sized to hold every mode module on every
+machine, it was a 38KB second copy of NAV, SCR and the debugger. NAV and
+SCR now live in their own slots like the renderer does. The rule that
+allows it - INIT must give on a used image what it gives on a fresh one -
+was checked the direct way: after a flight, every EXIT and a door, their
+images are compared with the built files byte for byte.
+
+**The debugger left the release.** The owner decided mid-work that DBG
+is a developer's tool: *"it doesn't have to fit on the release disk (you
+can test debug builds off a 720k disk), or in ram."* `make regulusdebug`
+builds a package with it into its own tree; the shipped one has no DBG at
+all, and Shift+F10 there does nothing.
+
+**Measured** (host, one tree each side, origin's work merged):
+`REGULUS.O88` 223,788 -> 163,228 bytes - **222 -> 163 of the 360KB disk's
+354 clusters**, 59 back toward the owner's goal of the whole game,
+first-person missions included, on one 360KB disk. The launch claim and
+the spine 314 -> 275KB of the 454KB ceiling. Door times on MartyPC are in
+REGULUS-SPEC 7.5.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

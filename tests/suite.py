@@ -3973,10 +3973,23 @@ SOAK = [
         "and each part IS the gated binary; the carve's rows are the slot "
         "and cache-row KB this row DERIVES from the modules (RR_ABI 34) and "
         "the segment KB rrabi.inc says; the module cache (7.4): classes "
-        "(PIN resident, R3D FRESH, KEEP), a PIN slot its own, every "
+        "(PIN resident - NAV, SCR too since RR_ABI 49, no DBG row - STN KEEP; a "
+        "DELTA row rebuilt from its base, 7.5), a PIN slot its own, every "
         "machine's cached set fits the rows by this row's own model, and the "
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
         "claim over the ceiling. Red arms in the row",
+        needs=("nasm",)),
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 10.0,
+        "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
+        "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
+        "delta part, unpacked out of REGULUS.O88 and applied to its base's "
+        "part by this row's own applier (the guest's walk: an odd byte, "
+        "then words, mod 256), IS the built module byte for byte; every "
+        "delta row an alternate whose slot's first row is whole and BEFORE "
+        "slot M1's occupant (the base's scratch); the slots hold the reads; "
+        "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
+        "order and a run past the base refused here and by `rrdelta.py "
+        "--check`, a doctored delta and a late delta refused by rrbudget",
         needs=("nasm",)),
     Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
@@ -4017,7 +4030,7 @@ SOAK = [
         "12.8, 17.7 (RR_SIMVER 8): a SYSTEM flight - no enemy, the station "
         "bumped, both blocks equal after every step and FRAME's objects "
         "equal to rrsim.frame_objects with RRSIF_NOTGT; a RETURN DOOR mid-"
-        "flight (NAV evicted) that CONTINUES the flight; a spawn record "
+        "flight (STN evicted, the HOLD asked for, I back: RR_ABI 49) that CONTINUES the flight; a spawn record "
         "poked into the NAV block and the fight it starts, stepped equal; "
         "the arbiter walked through its three states packet for packet; "
         "19 (Wave H2): the EIGHT classes loaded as fights against tiered "
@@ -4175,8 +4188,8 @@ SOAK = [
         "title's N opens NEW RUN (SHL's seed 2A17h), Enter: the RUN block to "
         "RUN_KEPT and RRST_SYS equal `rrgal.py newrun 2A17` byte for byte, "
         "run_node the home node, NAV at its station; plain F10 loads nothing "
-        "(it saves the run, 18.22), Shift+F10 loads DBG into X1 and takes it "
-        "out; Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
+        "(it saves the run, 18.22), Shift+F10 loads NOTHING (the release "
+        "package has no DBG, REGULUS-SPEC 16; regulus-run-new-debug has); Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return); every slot empty after. Red: SHL's "
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
@@ -4193,6 +4206,17 @@ SOAK = [
         "the interception)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # THE DEBUG PACKAGE (REGULUS-SPEC 16; the owner, 2026-12-07: DBG is not
+    # a release feature): these rows build `make RRDEBUG=1` into a private
+    # tree (rrprobe.debug_package) and boot ITS REGULUS.O88 - the only rows
+    # that load DBG
+    Row("regulus-run-new-debug", "soak",
+        py("tests/regulusgen.py", "run", "--debug", "cga"), 22.0,
+        "REGULUS-SPEC 16, 18.17 on the DEBUG package (make RRDEBUG=1, a "
+        "private tree), CGA: regulus-run-new's run with Shift+F10 loading DBG "
+        "into X1 and taking it out",
+        needs=("marty", "nasm"),
+        wants=("build/os8088-360.img",)),
     Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
         "REGULUS-SPEC 18.22 (Wave G7) in SLOT 1 of REGULUS.SAV since Wave H1 "
         "(19.7), by KEYS on CGA, Hercules and VGA: a "
@@ -4440,23 +4464,38 @@ SOAK = [
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmods", "soak", py("tests/regulusmods.py"), 70.0,
-        "REGULUS-SPEC 7.4, 6, 17.17, CGA, a lone Hercules and VGA: the guest's "
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 115.0,
+        "REGULUS-SPEC 7.4, 7.5, 6, 17.17, CGA, a lone Hercules and VGA: "
+        "every part the first door reads into a slot (rr_cread's .st: "
+        "after a DELTA's runs are added - VIDC/VP, R3DC/R3DH/R3DP against "
+        "VIDH and R3D, SCR against NAV) its BUILT module byte for byte; "
+        "the guest's "
         "module cache directory EXACTLY rrbudget.Cache's model of the "
         "door's fill (each module held or not, its row, its paragraph, its "
         "image length the built header's) at the first door, after "
-        "RRMB_EVICT NAV (the row closed up) and after the miss's store; a "
-        "PIN module's eviction refused; SYSTEM by keys from the cache with "
-        "no part read; the RETURN DOOR reading ONE part with the flight on "
+        "RRMB_EVICT STN (NAV and SCR are PIN since RR_ABI 49) and after the "
+        "miss's store; a PIN module's eviction refused (FLT, NAV); SYSTEM by "
+        "keys with NAV and SCR resident, no part read; the HOLD's RETURN "
+        "DOOR reading ONE part, and back in SYSTEM the flight on "
         "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
         "later door reading nothing; NO PIN module in the cache and each "
         "PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
         "(a breakpoint on rr_main) at the later door byte for byte the first "
         "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34) - "
         "R3D's build among them since RR_ABI 36 (r3_exit, tools/rrsites.py's "
-        "table); red with r3_exit's walk skipped (R3DC's image differs)",
+        "table); red with r3_exit's walk skipped (R3DC's image differs); "
+        "after the return door NAV's and SCR's images their BUILT ones (they "
+        "write nothing into themselves: the PIN rule); no DBG row (16)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmods-debug", "soak", py("tests/regulusmods.py", "--debug", "cga"),
+        95.0,
+        "REGULUS-SPEC 7.4, 7.5, 16 on the DEBUG package (make RRDEBUG=1, a "
+        "private tree), CGA: regulusmods with DBG - read at the first door "
+        "its built image byte for byte, loaded into X1 and out, and after "
+        "the return door RESIDENT in X1 with its built image (PIN)",
+        needs=("marty", "nasm"),
+        wants=("build/os8088-360.img",)),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
         "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
         "and STATION screens in the viewscreen by keys on CGA, a lone "
@@ -4514,10 +4553,12 @@ SOAK = [
         "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
         "skirmish flight (VP flipping - its page read with the frame count in "
         "one stop until an odd frame step - the portraits on, the mailbox), "
-        "keys held, F9, F10 in and out; SYSTEM BY KEYS (the area row, N, Tab to "
-        "MERIDIAN, J, the jump and the arrival); a forced miss and the "
-        "RETURN DOOR back into a real-mode bracket with one part read and "
-        "the flight continued; Esc out, a door reading nothing and in it A "
+        "keys held, F9, Shift+F10 loading nothing (no DBG in a release "
+        "package); the R3DP and VP DELTAS rebuilt at the door (7.5); SYSTEM "
+        "BY KEYS (the area row, N, Tab to "
+        "MERIDIAN, J, the jump and the arrival); a forced miss (STN) and the "
+        "RETURN DOOR back into a real-mode bracket with one part read and, "
+        "I back to SYSTEM, the flight continued; Esc out, a door reading nothing and in it A "
         "LANE (NEW RUN 2A17, RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
