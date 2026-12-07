@@ -3991,6 +3991,49 @@ seed, the run as WREN and its first save against rrship.new_run.
 transient pixels (none on CGA or Hercules). The rows that start a run by
 keys were re-pathed through the pages with debug mode on.
 
+## Arms, wave A1: the split, and the weapons that were only numbers (2026-12-07)
+
+**The user story.** With the table in place (A0), the first weapons the
+owner picked that need nothing new from the engine should fly, and every
+hit should honour the weapon's SPLIT - more against shields, or more
+against hull - so that a shield-stripping bolt and an armour-breaking
+torpedo already feel different before any new mechanic lands.
+
+**Decisions and what they rest on.**
+
+- **The split's arithmetic is the raw damage, carried through.** The plan
+  said "one MUL a part, and one DIV to carry the remainder into the hull's
+  scale". Done literally on the SCALED remainder it rounds twice and a
+  2-point THRESHER on a bare hull would do 1, so the rule works in raw
+  units: the shields take (dmg x s) >> 3; if they cannot, the hull takes
+  ((dmg x s - 8 x shield) x h) DIV (8 x s) - with no shield that is exactly
+  (dmg x h) >> 3. Every product stays under 64K, so FLT does it in 16 bits.
+- **A shield of 0 never "holds" a hit.** A tiny hit scaled down can round
+  to 0; without the guard a shieldless ship would be immune to it.
+- **Split 0 is the old code path, untouched.** Every stock ship and every
+  enemy has split 0 today, so every recording replayed tick for tick: the
+  regenerated files differ from the old ones in one byte, the version.
+- **Which weapons are "data"?** LONGSHANKS, SERPENTINE - and ROOK, whose
+  lock and turn A0 already read from its record, so only its split was
+  owed. Everything else in the roster waits on a mechanic of its own.
+- **A fitted player has a name.** No class carries these weapons as
+  stock, and the guest's own derivation of a fitted mount is the PARTS
+  wave's, so the recordings needed a way to say "a CORSAIR with a
+  LONGSHANKS": `corsair.lsh`, `atlas.x.rok`. The bot flies any of them
+  unchanged - it already reads its aim and fire rules off the record.
+
+**Measured** (MartyPC, CGA, the planet scene, a MASTIFF with SERPENTINE
+against the same fit on the tree before): the split costs +71 cycles a
+frame on the mean of the ticks, nothing at the worst tenth. FLT +84 bytes.
+
+**Tested**: `rrsim --selfcheck` (eight worked hits), the regulus unit rows
+(the fitted recordings with a red arm: the reference without the split
+parts from them), and once at the end `regulusflight` (its new 3d leg: the
+three fitted ships lock-stepped against `rrsim`, with the split and the
+stock mount as red arms) and `regulusexact`. Looked at on CGA, VGA and
+Hercules: LONGSHANKS's two lines, SERPENTINE's bolt, ROOK's mark.
+**Not tested**: a fitted weapon chosen on the guest (A4).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
