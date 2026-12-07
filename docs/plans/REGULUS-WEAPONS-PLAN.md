@@ -2719,9 +2719,22 @@ tested; unticked = in the contract only, for the wave named.**
   lock and turn flown (one missile a press: PAIR is A3's); the ATLAS
   re-swept (12.7.10.2). Measured on CGA: the dots cost less than the lines
   they replace; FLT +675 bytes. The enemy's fire reads no FX yet (A5).
+- [x] **A3 (`RR_SIMVER` 30, `RR_ABI` 67; SPEC 12.7.11): HEAT** (VIGIL,
+  CRESSET: `lead` a shot, 192 locks for 5.3 s; the block's `pheat`),
+  **DRAW** (ARBALEST: held to a 64-tick draw, loosed on the release, dmg +
+  draw / 3, pierce draw x 2 to 128), **NOVA** (CORONA: all the energy,
+  energy / 8 all round in 2 km, the enemy's missiles there killed), **PAIR**
+  (STARLING's two a press), **EMP** (PALL: the shield delay 7 s, 100
+  energy), **TRUE** (LODESTONE: no flare decoys it), **the racks' refill**
+  (`EVT_RELOAD` 11, from the ship record's reserves when a run's encounter
+  ends), plan 10.3's flares; the gauge's `DRW` and `HOT` (and `HOT`
+  blinking while locked). Measured: FLT +751 bytes; HEAT +1.4k cycles a
+  frame in the ticks on CGA, the frame 11.8k lower on the mean (a locked
+  beam draws nothing). Not built: LODESTONE's round back a jump (NAV, A6);
+  CORONA's burst of lines (drawn as a beam until A6); the enemy's heat bytes
+  (A5).
 - [ ] Still to build:
-  HEAT, DRAW, PAIR (STARLING's two a press), EMP, TRUE, the racks' refill, `EVT_RELOAD`, plan 10.3's
-  flare counts (A3); the utilities' rules (A3u); the PARTS screen, swaps,
+  the utilities' rules (A3u); the PARTS screen, swaps,
   upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
   (A4); fuel's fields in the NAV block, `rrnav.py`'s costs, STRANDED (F1);
   ADRIFT (F2).

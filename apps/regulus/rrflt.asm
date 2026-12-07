@@ -170,6 +170,7 @@ SCV SC_nl, 2                        ; FRAME: lines written
 SCV SC_x0, 2
 SCV SC_y0, 2
 SCV SC_zero, 10                     ; the origin: a player bolt's position
+SCV SC_ppos, 10                     ; (RR_SIMVER 30) a PAIR's second missile's
 ; COSMETIC, outside the block and its CRC: what the ticks since the last
 ; FRAME did, for the dust and the beam lines (REGULUS-SPEC 12.4)
 SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
@@ -749,6 +750,7 @@ fl_tick:
 ; fresh segment, whose start state has the choice. DS = STATE, ES = ours.
 ; Clobbers AX BX CX DX SI DI
 fl_link:
+    call fl_reload
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     xor cx, cx
@@ -830,6 +832,66 @@ fl_link:
     jbe .m
     mov [bx], ax
 .m:
+    ret
+
+; fl_reload - THE RACKS' REFILL (RR_SIMVER 30, rrsim reload, REGULUS-SPEC
+; 12.7.11; plan 10.3): at the end of a tick, in a RUN's SYSTEM flight with no
+; enemy and no result, each mount whose rack (its record's `ammo`) is short
+; takes rounds from its RESERVE (the run's ship record, RRSH_RSV - the ship
+; flown being the record's), and the ring records EVT_RELOAD: (0, 11 | rack
+; 0 << 8), (0, rack 1 | flares << 8). DS = STATE, ES = ours. Clobbers AX BX
+; CX DX SI DI
+fl_reload:
+    mov al, [FS_flags]
+    and al, FSF_SYS | FSF_ENEMY
+    cmp al, FSF_SYS
+    jne .x
+    cmp byte [FS_result], 0
+    jne .x
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    cmp byte [RRST_RUN + RRRN_SHIP + RRSH_SET], 1
+    jne .x
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    cmp al, [es:fl_sp]
+    jne .x
+    xor dx, dx                      ; DL: something moved
+    mov si, FS_pstat + FSS_w + FSW_ammo
+    mov di, FS_pammo
+    mov bx, RRST_RUN + RRRN_SHIP + RRSH_RSV
+    call .m
+    add si, FSW_SIZE
+    inc di
+    inc bx
+    inc bx
+    call .m
+    or dl, dl
+    jz .x
+    mov bl, 2
+    call fl_evroom
+    jc .x
+    mov dl, FEVT_RELOAD
+    mov dh, [FS_pammo]
+    call fl_evput
+    mov dx, [FS_pammo + 1]          ; (rack 1, then the flares: FS_pflare
+    call fl_evput                   ; follows FS_pammo)
+.x:
+    ret
+.m:                                 ; SI -> a rack's size, DI -> its rounds,
+    mov al, [si]                    ; BX -> its reserve
+    sub al, [di]
+    jbe .mx
+    xor ah, ah                      ; AX = short by
+    cmp ax, [bx]
+    jbe .mt
+    mov ax, [bx]
+.mt:
+    or ax, ax
+    jz .mx
+    add [di], al
+    sub [bx], ax
+    inc dx
+.mx:
     ret
 
 ; fl_evroom - BL records an event needs: CF = 0 when the ring has them; CF =
@@ -1588,7 +1650,10 @@ fl_sim:
     call fl_pseek
 .pf:
     test byte [SC_inp + 1], (FIN_FIRE1 | FIN_FIRE2 | FIN_FLARE) >> 8
-    jz .s11
+    jnz .pf1
+    cmp word [FS_pheat], 0          ; (RR_SIMVER 30: a DRAW let go is a
+    je .s11                         ; shot; a heat byte costs the call)
+.pf1:
     call fl_pfire
     ; --- 11a a missile's steer; 11 the slots: move, then hit -----------
 .s11:
@@ -1606,6 +1671,15 @@ fl_sim:
 %endmacro
     FL_DEC0 FS_pcool                ; the player's: every tick
     FL_DEC0 FS_pcool + 1
+    cmp word [FS_pheat], 0          ; (RR_SIMVER 30) a HEAT mount cools
+    je .hc
+    mov si, FS_pheat
+    mov bx, FS_pstat + FSS_w
+    call fl_cool
+    inc si
+    add bx, FSW_SIZE
+    call fl_cool
+.hc:
     FL_DEC0 FS_pfcool
     cmp byte [FS_ph], 2             ; everything else on phase 2, by 3
     je .ha
@@ -2240,6 +2314,7 @@ fl_dmge:
 ; fl_bdmg - rrsim beam_damage(): SI -> the weapon -> AX
 fl_bdmg:
     mov al, [si + FSW_dmg]
+fl_bdmga:                           ; (AL = the damage: ARBALEST's loosed)
     xor ah, ah
     mov bx, ax
     shr bx, 1                       ; dmg >> 1
@@ -2454,6 +2529,14 @@ fl_decoy:
     and al, FFK_ENEMY
     cmp al, dl
     je .n                           ; the dropper's own
+    mov al, [FS_estat + FSS_w + FSW_SIZE + FSW_kind]
+    or dl, dl                       ; (RR_SIMVER 30) a TRUE missile takes no
+    jz .tr                          ; draw: its owner's alt (the player
+    mov al, [FS_pstat + FSS_w + FSW_SIZE + FSW_kind]    ; dropped: the
+.tr:                                ; enemy's)
+    and al, FWK_FXMASK
+    cmp al, FWK_MFX_TRUE << FWK_FXSH
+    je .n
     call fl_draw                    ; DRAW
     cmp al, FDECOY_CH
     jae .n
@@ -2626,21 +2709,14 @@ fl_zero:
 ; fl_pfire - rrsim tick() step 10: mounts 0, 1 on input bits 8, 9, then a
 ; flare on bit 11
 fl_pfire:
-    test byte [SC_inp + 1], FIN_FIRE1 >> 8
-    jz .m2
-    cmp byte [FS_pcool], 0          ; (the mount's own test, early)
-    jne .m2
     mov si, FS_pstat + FSS_w
     mov di, FS_pcool
-    call .m
-.m2:
-    test byte [SC_inp + 1], FIN_FIRE2 >> 8
-    jz .fl
-    cmp byte [FS_pcool + 1], 0
-    jne .fl
+    mov ah, FIN_FIRE1 >> 8
+    call .k
     mov si, FS_pstat + FSS_w + FSW_SIZE
     mov di, FS_pcool + 1
-    call .m
+    mov ah, FIN_FIRE2 >> 8
+    call .k
 .fl:
     test byte [SC_inp + 1], FIN_FLARE >> 8
     jz .x
@@ -2663,7 +2739,16 @@ fl_pfire:
     or word [SC_ev2], FEV2_P_FLARE
     xor al, al
     jmp fl_decoy
-.m:                                 ; SI -> the mount, DI -> its cooldown
+.k:                                 ; SI -> the mount, DI -> its cooldown,
+    mov al, [si + FSW_kind]         ; AH its key's bit (the input's high
+    and al, FWK_MASK | FWK_FXMASK   ; byte)
+    cmp al, FWK_BEAM | (FWK_FX_DRAW << FWK_FXSH)
+    je .draw
+    test [SC_inp + 1], ah           ; (the mount's own tests, early)
+    jz .x
+    cmp byte [di], 0
+    jne .x
+.m:
     mov al, [si + FSW_kind]
     or al, al                       ; (FWK_NONE is 0)
     jz .x
@@ -2687,17 +2772,42 @@ fl_pfire:
     jne .bolt
     and ah, FWK_FXMASK              ; (RR_SIMVER 28: a beam's FX)
     cmp ah, FWK_FX_ARC << FWK_FXSH  ; an ARC fires only on a target inside
-    jne .bf                         ; its arc and range
+    jne .bh                         ; its arc and range
     push cx
     call .arc
     pop cx
     jnc .x
+    jmp short .bf
+.bh:
+    cmp ah, FWK_FX_HEAT << FWK_FXSH ; (RR_SIMVER 30) a HEAT mount LOCKED
+    jne .bf                         ; fires nothing until it is cold
+    cmp byte [di + FS_pheat - FS_pcool], FHEAT_MAX
+    jae .x
 .bf:
     mov al, [si + FSW_cool]
     mov [di], al
+    cmp ah, FWK_FX_NOVA << FWK_FXSH ; (RR_SIMVER 30) a NOVA spends ALL the
+    jne .be                         ; energy (DX: it, for the damage)
+    mov cx, [FS_penergy]
+    mov dx, cx
+.be:
     sub [FS_penergy], cx
     call .rnd
+    cmp ah, FWK_FX_HEAT << FWK_FXSH ; (RR_SIMVER 30) HEAT: `lead` a shot;
+    jne .bv                         ; at HEAT_MAX the mount locks (255)
+    mov al, [di + FS_pheat - FS_pcool]
+    add al, [si + FSW_lead]
+    jc .hl
+    cmp al, FHEAT_MAX
+    jb .hs
+.hl:
+    mov al, 255
+.hs:
+    mov [di + FS_pheat - FS_pcool], al
+.bv:
     or word [SC_ev], FEV_P_BEAM
+    cmp ah, FWK_FX_NOVA << FWK_FXSH
+    je .nova
     cmp ah, FWK_FX_ARC << FWK_FXSH  ; ...and hits
     je .hit
     cmp ah, FWK_FX_BURST << FWK_FXSH
@@ -2723,9 +2833,94 @@ fl_pfire:
     call fl_beam
     jnc .x
 .hit:
-    mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
-    mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
+.hitd:                              ; AX = the damage
+    mov bx, [si + FSW_pierce]       ; (the beam's own pierce and split:
+    mov [SC_pierce], bx             ; 19.2.1, RR_SIMVER 27)
+    call fl_dmge
+    or ax, FEV_P_BEAM_HIT
+    or [SC_ev], ax
+    ret
+.nova:                              ; (RR_SIMVER 30, rrsim nova) DX = the
+    mov cl, 3                       ; energy it had: energy / 8, to 255, to
+    shr dx, cl                      ; the enemy inside range x 128, and every
+    or dh, dh                       ; enemy missile inside it on each axis
+    jz .nv                          ; spent
+    mov dl, 255
+.nv:
+    push dx
+    call fl_nova
+    pop ax
+    xor ah, ah
+    test byte [FS_flags], FSF_ENEMY
+    jz .x
+    mov bh, [si + FSW_range]
+    xor bl, bl
+    shr bx, 1
+    cmp [SC_r], bx
+    jae .x
+    jmp short .hitd
+.draw:                              ; (RR_SIMVER 30, rrsim player_fire) THE
+    mov bx, di                      ; DRAW: held, cool 0 and the energy, it
+    add bx, FS_pheat - FS_pcool     ; grows a tick to `lead`, each growing
+    mov dl, [bx]                    ; tick spending `energy`; let go with a
+    test [SC_inp + 1], ah           ; draw, it is LOOSED
+    jz .loose
+    cmp byte [di], 0
+    jne .x
+    cmp dl, [si + FSW_lead]
+    jae .x
+    mov cl, [si + FSW_energy]
+    xor ch, ch
+    cmp [FS_penergy], cx
+    jb .x
+    sub [FS_penergy], cx
+    inc byte [bx]
+    ret
+.loose:
+    or dl, dl
+    jz .x
+    mov byte [bx], 0
+    mov al, [si + FSW_cool]
+    mov [di], al
+    or word [SC_ev], FEV_P_BEAM
+    test byte [FS_flags], FSF_ENEMY ; the beam's test
+    jz .x
+    mov ah, [si + FSW_range]
+    xor al, al
+    shr ax, 1
+    cmp [SC_r], ax
+    jae .x
+    push dx
+    mov ax, [SC_px]
+    mov bx, [SC_py]
+    xor cx, cx
+    call fl_rlen
+    mov bx, [SC_pz]
+    mov cl, [FS_estat + FSS_hit_radius]
+    mov ch, [si + FSW_area]
+    call fl_beam
+    pop dx
+    jnc .x
+    mov al, dl                      ; dmg + draw / 3, to 255
+    xor ah, ah
+    mov bl, 3
+    div bl
+    add al, [si + FSW_dmg]
+    jnc .l1
+    mov al, 255
+.l1:
+    shl dl, 1                       ; pierce: draw x 2, to its own
+    jnc .l2
+    mov dl, 255
+.l2:
+    cmp dl, [si + FSW_pierce]
+    jbe .l3
+    mov dl, [si + FSW_pierce]
+.l3:
+    mov dh, [si + FSW_split]
+    mov [SC_pierce], dx             ; (and SC_split)
+    call fl_bdmga
     call fl_dmge
     or ax, FEV_P_BEAM_HIT
     or [SC_ev], ax
@@ -2826,6 +3021,121 @@ fl_pfire:
     dec byte [di + FS_pammo - FS_pcool]
     mov byte [FS_plock], 0
     or word [SC_ev2], FEV2_P_MSL
+    mov al, [si + FSW_kind]         ; (RR_SIMVER 30) a PAIR: a second,
+    and al, FWK_FXMASK              ; PAIR_DX to the right, while a round
+    cmp al, FWK_MFX_PAIR << FWK_FXSH ; and a slot are left (SC_vel, DX kept)
+    jne .px
+    cmp byte [di + FS_pammo - FS_pcool], 0
+    je .px
+    xor ax, ax
+    mov [SC_ppos], ax
+    mov [SC_ppos + 2], ax
+    mov [SC_ppos + 4], ax
+    mov [SC_ppos + 6], ax
+    mov [SC_ppos + 8], al
+    mov byte [SC_ppos + 1], FPAIR_DX
+    mov word [SC_spos], SC_ppos
+    mov al, FFK_MSL | FFK_MOUNT1
+    call fl_spawnx
+    jc .px
+    dec byte [di + FS_pammo - FS_pcool]
+.px:
+    ret
+
+; fl_nova - rrsim nova() (RR_SIMVER 30): SI -> CORONA's mount: every enemy
+; missile with its position inside range x 128 hu on each axis is spent
+; (EV2_FIZZLE). Keeps SI DI; clobbers AX BX CX
+fl_nova:
+    mov ch, [si + FSW_range]
+    xor cl, cl
+    shr cx, 1
+    mov bx, FS_bolt
+.l:
+    cmp byte [bx + FSB_life], 0
+    je .n
+    mov al, [bx + FSB_flags]
+    and al, FFK_MSL | FFK_ENEMY
+    cmp al, FFK_MSL | FFK_ENEMY
+    jne .n
+    mov ax, [bx + FSB_pos + 1]
+    call .ab
+    jae .n
+    mov ax, [bx + FSB_pos + 4]
+    call .ab
+    jae .n
+    mov ax, [bx + FSB_pos + 7]
+    call .ab
+    jae .n
+    mov byte [bx + FSB_life], 0
+    or word [SC_ev2], FEV2_FIZZLE
+.n:
+    add bx, FSB_SIZE
+    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .l
+    ret
+.ab:                                ; |AX| against CX, unsigned
+    or ax, ax
+    jns .ab1
+    neg ax
+.ab1:
+    cmp ax, cx
+    ret
+
+; fl_emp - rrsim emp() (RR_SIMVER 30): BX -> a missile slot that hit. With
+; its owner's alt's fx EMP (PALL) the target's shield delay is EMP_DELAY and
+; EMP_DRAIN of its energy goes. Keeps BX SI DI; clobbers AX
+fl_emp:
+    push bx
+    push si
+    push di
+    test byte [bx + FSB_flags], FFK_ENEMY
+    mov si, FS_pstat + FSS_w + FSW_SIZE ; the player's missile: the enemy hit
+    mov di, FS_edelay
+    mov bx, FS_eenergy
+    jz .o
+    mov si, FS_estat + FSS_w + FSW_SIZE
+    mov di, FS_pdelay
+    mov bx, FS_penergy
+.o:
+    mov al, [si + FSW_kind]
+    and al, FWK_FXMASK
+    cmp al, FWK_MFX_EMP << FWK_FXSH
+    jne .x
+    mov byte [di], FEMP_DELAY
+    mov ax, [bx]
+    sub ax, FEMP_DRAIN
+    jae .e
+    xor ax, ax
+.e:
+    mov [bx], ax
+.x:
+    pop di
+    pop si
+    pop bx
+    ret
+
+; fl_cool - rrsim tick_end's heat (RR_SIMVER 30): SI -> a mount's heat byte,
+; BX -> the mount. A HEAT beam's: -1 a tick under HEAT_MAX; LOCKED, one a
+; phase-2 tick and cold (0) under it. Keeps BX SI; clobbers AX
+fl_cool:
+    mov al, [si]
+    or al, al
+    jz .x
+    mov ah, [bx + FSW_kind]
+    and ah, FWK_MASK | FWK_FXMASK
+    cmp ah, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .x
+    cmp al, FHEAT_MAX
+    jb .d
+    cmp byte [FS_ph], 2
+    jne .x
+    cmp al, FHEAT_MAX
+    jne .d
+    mov byte [si], 0
+    ret
+.d:
+    dec byte [si]
+.x:
     ret
 
 ; fl_bolts - rrsim tick() step 11: half the slots a tick (0, 2 on even
@@ -2980,6 +3290,7 @@ fl_bolts:
     test byte [bx + FSB_flags], FFK_MSL
     jz .n
     or [SC_ev2], ax
+    call fl_emp
 .n:
     add bx, 2 * FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
@@ -5520,10 +5831,15 @@ fl_extras:
     mov al, [FS_estat + FSS_armour] ; data - RRSX_PARM, RRSX_EARM), and THE
     mov ah, [FS_epilot]             ; TARGET'S PILOT (RR_ABI 43, RRSX_TPILOT):
     mov [es:RRSX + RRSX_EARM], ax   ; 0 with no enemy
-    mov word [es:RRSX + RRSX_GAUGE], 0  ; THE SHARED GAUGE (RR_ABI 45): none
-                                    ; of FLT's yet (its gauge weapon's, the
-                                    ; weapons wave); NAV's FRAME puts the
-                                    ; drive's over it (13.3.1)
+    mov si, FS_pstat + FSS_w        ; THE SHARED GAUGE (RR_ABI 45, 13.3.1):
+    mov bx, FS_pheat                ; the gauge weapon's (RR_SIMVER 30, A3) -
+    call fl_gauge                   ; at most one is fitted (rrship
+    jnz .gw                         ; gauge_ok); NAV's FRAME puts the
+    add si, FSW_SIZE                ; drive's over it
+    inc bx
+    call fl_gauge
+.gw:
+    mov [es:RRSX + RRSX_GAUGE], ax  ; (and RRSX_GVAL)
     xor bx, bx                      ; THE FUEL INSTRUMENTS (RR_ABI 50,
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_SET   ; 13.3.2): the class the
     jz .fj                          ; cockpit is composed for (rr_ckpose's:
@@ -5568,6 +5884,48 @@ fl_extras:
     ret
 
 fl_jcap:    db FS_PJCAP             ; a class's jump tank in lanes (rrship)
+
+; fl_gauge - SI -> a player mount, BX -> its heat byte -> AL the gauge's
+; source (RRGA_*), AH its value, ZF = 0 when the mount owns the gauge: a
+; DRAW with a draw (RRGA_DRW, draw x 4 to 255), a HEAT with heat (RRGA_HOT,
+; the heat; locked RRGA_HOTL, (heat - HEAT_MAX) x 4 + 3: full at the lock,
+; falling as it cools). Clobbers DX
+fl_gauge:
+    xor ax, ax
+    mov dl, [bx]
+    or dl, dl
+    jz .x
+    mov dh, [si + FSW_kind]
+    and dh, FWK_MASK | FWK_FXMASK
+    cmp dh, FWK_BEAM | (FWK_FX_DRAW << FWK_FXSH)
+    je .d
+    cmp dh, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    jne .z
+    mov al, RRGA_HOT
+    cmp dl, FHEAT_MAX
+    jb .v
+    mov al, RRGA_HOTL
+    sub dl, FHEAT_MAX
+    shl dl, 1
+    shl dl, 1
+    add dl, 3
+    jmp short .v
+.d:
+    mov al, RRGA_DRW
+    shl dl, 1
+    jc .f
+    shl dl, 1
+    jnc .v
+.f:
+    mov dl, 255
+.v:
+    mov ah, dl
+    or al, al
+    ret
+.z:
+    xor ax, ax
+.x:
+    ret
 
 ; fl_s5 - AX -> AX = AX SAR 5, to +-127 (a planet's night: the high word
 ; of its sums, rrsim.night_vec). Clobbers CL

@@ -369,7 +369,7 @@ CLASSES = [
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=1, util=[0, 0],
-         dmg_bonus=0, flares=2, drive=130, mass=40, mask=0x00000707, unlock=0),
+         dmg_bonus=0, flares=4, drive=130, mass=40, mask=0x00000707, unlock=0),
     dict(name='KITE', role='LIGHT', model=S.SHIPS['raider']['model'],
          speed_max=4200, rev_max=1000, accel=72, turn_k=3, turn_rate=160,
          shield_max=80, shield_delay=80, hull_max=80, armour=13, plant=6,
@@ -381,26 +381,26 @@ CLASSES = [
          shield_max=150, shield_delay=110, hull_max=120, armour=26, plant=5,
          energy_max=400, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
-         mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=3,
+         mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=4,
          drive=109, mass=45, mask=0x00000303, unlock=400),
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
          speed_max=2000, rev_max=600, accel=24, turn_k=5, turn_rate=171,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
-         dmg_bonus=64, flares=4, drive=145, mass=90, mask=0x00000707, unlock=600),
+         dmg_bonus=64, flares=5, drive=145, mass=90, mask=0x00000707, unlock=600),
     dict(name='PILGRIM', role='RUNNER', model=MDL_HULL['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=4, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
     dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
          fit=[_fit(W_WARDEN), None], mounts=(SZ_M, SZ_H), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=8, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=12, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
     # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
@@ -418,7 +418,7 @@ CLASSES = [
          shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
          energy_max=420, hit_radius=24, bump=80,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_M), uslots=2,
-         util=[U_GLEANER, 0], dmg_bonus=0, flares=3, drive=120, mass=60, mask=0x000F0F0F,
+         util=[U_GLEANER, 0], dmg_bonus=0, flares=4, drive=120, mass=60, mask=0x000F0F0F,
          unlock=400, salvage=128),
 ]
 for _c in CLASSES:
@@ -2852,8 +2852,11 @@ def selfcheck():
     # 2. CORSAIR is today's player fighter but its armour (REGULUS-SHIPS-PLAN 3.2)
     s, f = stat_of(derive(CORSAIR)), S.SHIPS['fighter']
     for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max', 'shield_delay',
-              'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'flares', 'drive'):
+              'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'drive'):
         check(getattr(s, k) == f[k], 'CORSAIR %s %d, today\'s fighter %d' % (k, getattr(s, k), f[k]))
+    # ...but its flares, which plan 10.3 sized for four fights (RR_ABI 67, A3)
+    check([c['flares'] for c in CLASSES] == [4, 6, 4, 5, 5, 12, 8, 4],
+          'the classes\' flares are not plan 10.3\'s')
     # ...and its mounts are FLINT + RATE 1 + RANGE 1 and LURCHER x3 (plan
     # 9.3, RR_ABI 53): today's fighter's numbers but FLINT's energy (9, was
     # 8) and area (14, was 16) - the re-fit, on purpose

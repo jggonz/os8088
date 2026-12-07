@@ -3297,9 +3297,28 @@ sh_save:
     jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
     cmp al, FEVT_PSTAT              ; EVT_PSTAT (RR_ABI 38): FLT's (0, 6) and
     je .pst                         ; 22 records of two bytes
+    cmp al, FEVT_RELOAD             ; EVT_RELOAD (RR_SIMVER 30): (0, 11 | a)
+    je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
     call sh_sysrec
+    jmp short .rec
+.rl:
+    xor al, al
+    stosb
+    mov al, FEVT_RELOAD
+    stosb
+    mov al, 3
+    stosb
+    mov al, ah
+    stosb
+    mov si, [sh_rp]
+    add word [sh_rp], 3
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    inc si
+    movsw
+    pop ds
     jmp short .rec
 .pst:                               ; -> (0, 6, 44, the block)
     xor al, al
@@ -3318,7 +3337,7 @@ sh_save:
     movsw
     loop .pw
     pop ds
-    jmp short .rec
+    jmp .rec
 .ln:
     xor al, al
     stosb
@@ -3331,7 +3350,7 @@ sh_save:
     mov al, [sh_inw]
     and al, 7Fh
     stosb
-    jmp short .rec
+    jmp .rec
 .ev:
     xor al, al
     stosb
