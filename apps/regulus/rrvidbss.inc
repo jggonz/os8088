@@ -7,6 +7,8 @@
 ; cannot drift apart.
 ; =============================================================================
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
+VVAR vid_hld, 1                 ; 1: RRV_V_HELD's pass - the message line is
+                                ; the held screen's (REGULUS-SPEC 19.13)
 VVAR vid_unk, 1                 ; the UTILITY NOTE last seen (RR_ABI 79, 13.3.4)
 VVAR vid_ckey, 1                ; THE CONTACT TARGET and RANGE name: vid_tgt
                                 ; | RRSI_FLAGS' NOTGT, LOCAL, FIELD (13.3)

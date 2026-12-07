@@ -3871,7 +3871,9 @@ rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
     db RRM_STN                  ; STN's screens in the view; nothing ticks and
     db 0FFh                     ; nothing else draws - a dialog's pause (the
     db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)
-    db 0FFh
+    db RRS_V, RRV_V_HELD        ; ...and the COCKPIT kept true round them: a
+    db 0FFh                     ; purchase's cells (STN's st_hud) on every
+                                ; page, the message line STN's (RR_ABI 82)
 rr_mpanel:                      ; THE PANEL (REGULUS-SPEC 17.12): a text
     RR_ALLN                     ; facility whose placement is not decided.
     db 0FFh                     ; This row hosts the kind that takes the VIEW:

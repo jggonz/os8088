@@ -6431,6 +6431,11 @@ instrument (the console form leaves the message line's rows alone), so they
 are looked at by the round robin; VID's instrument caches grew to 26
 (`RP_MAXINST`, 64 bytes of bss a page).
 
+**Docked** (`RR_ABI` 82, 19.18.9): STN writes these four cells from the
+ship RECORD after a purchase, as NAV's FRAME will once LEAVE has put the
+record's tanks onto the block, and `RRV_V_HELD` draws them under the
+station screen - a REFUEL fills the pips and the bar before LEAVE.
+
 **The contract the fuel wave fills in** (*filled: F1, `RR_ABI` 77 - see
 the end of this section*). Until F1 (the weapons plan 12.2,
 11/12's wave table) nothing spends fuel, so FLT's FRAME writes FULL tanks
@@ -15904,3 +15909,57 @@ two slot rows and the form's, and the form's keys only the form's rows
 build's shape again (two slot rows and the pane: 40 / 87 / 39 ms in
 19.14.3). Those three rows are not re-measured here (one run of a row, the
 owner's rule); expect them lower by the slot rows' share.
+
+#### 19.18.9 The cockpit while docked (`RR_ABI` 82)
+
+The owner, play-testing: *"Buying Sub fuel doesn't refill the meter bar
+until I exit the station."* The STATION row keeps the cockpit round the
+screen (19.13), but its instruments are cells FLT's and NAV's FRAMEs write
+out of the flight's blocks (13.3, 13.3.2), and in that row nothing but
+STN's FRAME ran - while the truth docked is the SHIP RECORD (19.18.6). So
+every instrument a station changes stood still until LEAVE: the HULL gauge
+after REPAIR, `TS_AMMO`'s flares and racks after REARM or a fit, the JMP
+pips and the SUB bar after REFUEL, the credits and the cargo count in the
+status strip after any purchase, and the maxima after OUTFIT.
+`regulus-dock` was written red first (all five, CGA and Hercules).
+
+The fix is two halves, one a producer and one a drawer, and neither
+touches a block or the ring:
+
+- **STN publishes the cells** (`st_hud`, from `st_pstat`, which every
+  purchase now reaches - `st_refit` calls it too): the player's RRSI and
+  RRSX cells written as the FRAMEs will write them once LEAVE has put the
+  record on the blocks (`rrship.refit_data`, `rrsim.frame_publish`,
+  `rrnav.fuel_inst`) - hull, shield and energy, each the least of the
+  record's and the DERIVED maximum (the hull at least 1), the maxima, the
+  speed's maximum, ARM, the racks (`0FFh` on energy), the flares, the
+  utility LAMPS with their cooldowns cleared, and in a run's flight
+  (`NVF_FUEL`) the tanks; `RRFU_SLOW` is kept as it stood (the selected
+  jump's cost is NAV's) and NAV's FRAME settles it after LEAVE. Only when
+  `st_dock` brought the record up to the flight (`st_live`). The derive
+  runs into `RRST_DSTAT` with `RRSL_PSTAT` 1 as BUY's always did; LEAVE
+  re-derives whenever `RRSL_REFIT` is set and clears both, so the block,
+  the ring, the replay and the save are byte for byte what they were
+  (`t_regulus_stn`'s `leave` holds every cell to the references, two red
+  arms).
+- **VID draws them under the held view**: the HOLD and STATION rows run
+  `RRV_V_HELD` (V's verb 10) after STN's FRAME. It is V.HUD's pass with
+  three differences: nothing flips there, so on a two-page mode it draws
+  BOTH pages in the one call - any replay the flight still owed the hidden
+  page, the leader there, then its follower on the glass, from the same
+  copy (13.3's pages in step); the MESSAGE LINE is not looked at
+  (`vid_hld`: STN's foot strip is on it, and `st_close` puts back the
+  pixels VID's cache still describes); and the round robin is kept going
+  (`vid_clean` 0) so what moved outside the block - the credits, the hold
+  - is found within N / 3 passes. The portraits are not animated in it.
+  In flight nothing changed: `RRV_V_HUD`'s path is the bytes it was but
+  for the message key's one compare.
+
+Measured on MartyPC (`regulus-dock`, every adapter, NEW RUN's WREN docked
+at the home's first station, hull 60, no flares, a lane's jump fuel, 5
+units of sub): after REPAIR, REARM and REFUEL and a BUY, with the screen
+still up, every page's caches show the full HULL gauge, `F4`, three filled
+pips, the full SUB bar, the bank and the cargo count - within 30 frame
+ends of the key, before LEAVE. Bytes: STN +319 (st_hud 230 and its lamp
+table 16; slot M4 crosses to 35KB), VIDH +128, VP +115, VIDC +40, the
+spine +2, VID's bss +1.

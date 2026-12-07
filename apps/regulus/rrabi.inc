@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 81          ; the spine refuses a module built with another
+RR_ABI          equ 82          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -271,6 +271,10 @@ RR_ABI          equ 81          ; the spine refuses a module built with another
                                 ; eutil, eutim, etier (RR_SIMVER 36); a kill
                                 ; pod's tloot LOOT_KILL | the tier; SCR's
                                 ; weapon drop (rrloadt's rl_kmodel, rl_kdrop)
+                                ; 82: the cockpit while docked (REGULUS-SPEC
+                                ; 19.18.9): RRV_V_HELD in the HOLD and STATION
+                                ; rows, STN writing the player's RRSI / RRSX
+                                ; cells from the ship record (st_hud)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1044,6 +1048,10 @@ RRV_V_OPTS      equ 8           ; V: the options changed (REGULUS-SPEC 5.4:
 RRV_V_PANEL     equ 9           ; V: RESERVED (REGULUS-SPEC 17.12) - the
                                 ;    console form of the panel, if V.HUD
                                 ;    cannot carry it. No V answers it yet
+RRV_V_HELD      equ 10          ; V: the HUD under a HELD view (HOLD,
+                                ;    STATION; RR_ABI 82, REGULUS-SPEC 19.13):
+                                ;    every page at once, nothing flipped, the
+                                ;    message line left to the screen
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
 RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
 RRV_W1_OPTS     equ 6           ; W1: the options changed (REGULUS-SPEC 5.4)

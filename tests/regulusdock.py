@@ -18,6 +18,14 @@ lone Hercules and an XT's VGA, a real run from NEW RUN:
   3. Esc (saved, the title), CONTINUE: FLT's block the derived ship again,
      the hull as saved.
 
+THE COCKPIT WHILE DOCKED (REGULUS-SPEC 19.18.9, RR_ABI 82; the owner's
+"buying Sub fuel doesn't refill the meter bar until I exit the station"):
+in 1 the flares and both tanks are drawn down too, and after each of
+REPAIR, REARM and REFUEL - the station screen still up - VID's instrument
+caches on EVERY page show the purchase (the HULL bar full, the flares'
+digit, every JMP pip filled, the SUB bar full, the credits); in 2 the BUY's
+unit is in the status strip's cargo count before LEAVE.
+
 RFSHOTS=dir keeps the screens.
 
     python3 tests/regulusdock.py [--only cga|herc|vga]
@@ -38,6 +46,8 @@ import regulushold as RH                                    # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
+import reguluscockpit as RC                                 # noqa: E402
+import rrpanel as RP                                        # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrship as R                                          # noqa: E402
 import rrsim as S                                           # noqa: E402
@@ -89,6 +99,75 @@ def leave(m, p, tag, what):
     return st0
 
 
+VIDS = {"cga": ("cga", "build/rrvidc.lst", 1), "herc": ("herc", "build/rrvid.lst", 2),
+        "vga": ("p16", "build/rrvp.lst", 2)}
+
+
+class Hud(object):
+    """VID's instrument caches, each page's set, read at a frame's end
+    (reguluscockpit's method): the HULL and SUB bars' lengths in pixels,
+    the JMP pips', AMMO's, CREDITS' and CARGO's cells."""
+    def __init__(self, m, p, tag):
+        adapter, lst, npg = VIDS[tag]
+        _, inst, _ = RP.build(adapter, "wren")
+        txt = (RP.IT_TEXT, RP.IT_STEXT)
+        bar = (RP.IT_HBAR, RP.IT_VBAR)
+
+        def find(f):
+            return next((n, i) for n, i in enumerate(inst) if f(i))
+        self.ins = dict(
+            hull=find(lambda i: i["type"] in bar and i["src"] == RP.SRC["hull"]),
+            sub=find(lambda i: i["type"] in bar and i["src"] == RP.SRC["subspace"]),
+            jump=find(lambda i: i["type"] in txt and i["src"] == RP.TS_JUMP),
+            ammo=find(lambda i: i["type"] in txt and i["src"] == RP.TS_AMMO),
+            cred=find(lambda i: i["type"] in txt and i["src"] == RP.TS_CRED),
+            cargo=find(lambda i: i["type"] in txt and i["src"] == RP.TS_CARGO))
+        self.sets = [RC.lst_imm(lst, "vid_ic")] + ([RC.lst_imm(lst, "vid_ic2")] if npg > 1 else [])
+        self.m, self.p = m, p
+
+    def full(self, what):
+        return self.ins[what][1]["len"]
+
+    def read(self):
+        m, p = self.m, self.p
+        m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": RC.frame_end()}])
+        try:
+            for _ in range(2):
+                if m.stopped():
+                    m.run()
+                M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+            vseg = p.block()["slots"]["V"][0] << 4
+            pages = []
+            for base in self.sets:
+                pg = {}
+                for k, (n, i) in self.ins.items():
+                    c = vseg + base + n * RC.RP_CACHE
+                    if i["type"] in (RP.IT_TEXT, RP.IT_STEXT):
+                        pg[k] = bytes(m.read(c + RC.RPC_TEXT, RP.TEXTLEN[i["src"]]))
+                    else:
+                        pg[k] = struct.unpack("<H", bytes(m.read(c + RC.RPC_D, 2)))[0]
+                pages.append(pg)
+        finally:
+            m.breakpoints([])
+            m.run()
+        return pages
+
+    def until(self, ok, tries=30):
+        """Frame ends until ok(page) on every page -> the last pages."""
+        for _ in range(tries):
+            pages = self.read()
+            if all(ok(pg) for pg in pages):
+                break
+        return pages
+
+
+def to_entry(m, p, seg, sel, k, what):
+    while m.read((seg << 4) + sel, 1)[0] < k:
+        stn_key(p, "ArrowDown", "to " + what)
+    while m.read((seg << 4) + sel, 1)[0] > k:
+        stn_key(p, "ArrowUp", "to " + what)
+
+
 def one(tag, machine):
     SP, SH = RG._maps()
     nf = len(FAILS)
@@ -126,7 +205,14 @@ def one(tag, machine):
                   % (tag, why, srun[G.run_at("run_flags") + 1]))
             RF.shot(m, tag, "d1-launched")
         hmax = R.stat_of(R.derive(R.WREN)).hull_max
+        fmax = R.stat_of(R.derive(R.WREN)).flares
         RG.state_poke(m, p, S.offs_of("phull"), struct.pack("<H", 60))
+        RG.state_poke(m, p, S.offs_of("pflare"), b"\0")    # (REARM: the flares)
+        o = S.nvb()                     # (REFUEL: a lane's jump fuel, a little sub)
+        jcap = RG.state_read(m, p, K["RRST_NAV"], o['SIZE'])[o['JCAP']]
+        RG.state_poke(m, p, K["RRST_NAV"] + o['JFUEL'], bytes([R.LANE_FUEL, 5]))
+        RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_credits"),   # (the bank
+                      struct.pack("<I", 20000))     # for every service and the BUY)
         RG.state_poke(m, p, K["RRST_RUN"] + G.run_at("run_ship") + 2, struct.pack("<H", 60))
         cr0 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
         sc = p.block()["segs"]["SCENE"] << 4
@@ -136,12 +222,43 @@ def one(tag, machine):
                "STATION (the mailbox)", 20.0)
         p.wait_ticks(6)
         seg = p.block()["slots"]["M4"][0]
-        while m.read((seg << 4) + sel, 1)[0] < R.M_REPAIR:
-            stn_key(p, "ArrowDown", "to REPAIR")
-        while m.read((seg << 4) + sel, 1)[0] > R.M_REPAIR:
-            stn_key(p, "ArrowUp", "to REPAIR")
+        hud = Hud(m, p, tag)
+        h0 = hud.until(lambda pg: True, 1)
+        RF.shot(m, tag, "h0-docked-worn")
+        check(all(pg["hull"] < hud.full("hull") and pg["sub"] < hud.full("sub") for pg in h0),
+              "%s: docked worn: the HULL and SUB bars %r (want short of %d, %d)"
+              % (tag, [(pg["hull"], pg["sub"]) for pg in h0], hud.full("hull"), hud.full("sub")))
+        to_entry(m, p, seg, sel, R.M_REPAIR, "REPAIR")
         stn_key(p, "Enter", "REPAIR")
         RF.shot(m, tag, "d2-repaired")
+        pg = hud.until(lambda pg: pg["hull"] == hud.full("hull"))
+        RF.shot(m, tag, "h1-repaired")
+        check(all(x["hull"] == hud.full("hull") for x in pg),
+              "%s: REPAIR, docked: the cockpit's HULL bar %r px on the pages (want %d: full "
+              "before LEAVE)" % (tag, [x["hull"] for x in pg], hud.full("hull")))
+        to_entry(m, p, seg, sel, R.M_REARM, "REARM")
+        stn_key(p, "Enter", "REARM")
+        fd = str(min(9, fmax)).encode()
+        pg = hud.until(lambda pg: (b"F" + fd) in pg["ammo"])
+        RF.shot(m, tag, "h2-rearmed")
+        check(all((b"F" + fd) in x["ammo"] for x in pg),
+              "%s: REARM, docked: the cockpit's AMMO %r (want F%s)"
+              % (tag, [x["ammo"] for x in pg], fd.decode()))
+        to_entry(m, p, seg, sel, R.M_REFUEL, "REFUEL")
+        stn_key(p, "Enter", "REFUEL")
+        lanes = jcap // R.LANE_FUEL
+        cr = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
+        pg = hud.until(lambda pg: pg["jump"].count(bytes([RP.RP_PIPF])) == lanes
+                       and pg["sub"] == hud.full("sub") and str(cr).encode() in pg["cred"])
+        RF.shot(m, tag, "h3-refuelled")
+        check(all(x["jump"].count(bytes([RP.RP_PIPF])) == lanes and x["sub"] == hud.full("sub")
+                  for x in pg),
+              "%s: REFUEL, docked: the cockpit's JMP pips %r, SUB bar %r px (want %d filled, %d "
+              "px: before LEAVE)" % (tag, [x["jump"] for x in pg], [x["sub"] for x in pg],
+                                     lanes, hud.full("sub")))
+        check(all(str(cr).encode() in x["cred"] for x in pg),
+              "%s: the services, docked: the cockpit's credits %r (want %d)"
+              % (tag, [x["cred"] for x in pg], cr))
         rb = RG.run_block(m, p)
         check(struct.unpack_from("<H", rb, G.run_at("run_ship") + 2)[0] == hmax
               and struct.unpack_from("<I", rb, R.run3_at("run_credits"))[0] < cr0,
@@ -189,6 +306,12 @@ def one(tag, machine):
         stn_key(p, "Enter", "BUY: the market")
         stn_key(p, "Enter", "buy one unit")
         RF.shot(m, tag, "d4-bought")
+        hb = RG.run_block(m, p)[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS]
+        used = sum(1 for it, n in R.hold_of(hb) if it)
+        pg = Hud(m, p, tag).until(lambda pg: pg["cargo"].lstrip().startswith(b"%d/" % used))
+        check(all(x["cargo"].lstrip().startswith(b"%d/" % used) for x in pg),
+              "%s: BUY, docked: the cockpit's CARGO %r (want %d/..)"
+              % (tag, [x["cargo"] for x in pg], used))
         stn_key(p, "Escape", "the menu")
         h0 = R.hold_of(rb[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS])
         rb = RG.run_block(m, p)

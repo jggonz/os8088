@@ -237,6 +237,7 @@ st_oprep:
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
     call st_slots               ; (the slots: PARTS', OUTFIT's)
+    mov byte [st_live], 0
     cmp byte [st_scr], 0
     je .ns
     call st_dock                ; DOCKED: the record brought up to the flight
@@ -347,6 +348,7 @@ st_dock:
     mov [es:si + RRSH_SFUEL], ah
 .t:
     call rd_reprieve            ; (a REPRIEVE spent in flight stays spent)
+    mov byte [st_live], 1       ; (st_hud: the cockpit shows the record)
 .d:
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
@@ -3172,6 +3174,7 @@ st_service:
 st_refit:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_pstat               ; (and the cockpit's cells: st_hud)
     call st_panel
     call st_detail
     jmp st_copyall
@@ -5243,9 +5246,155 @@ st_pstat:
     mov di, RRST_DSTAT
     call rd_derive
     pop bp
+    push ax
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 1
+    call st_hud
+    pop ax
     ret
+
+; st_hud - THE COCKPIT WHILE DOCKED (REGULUS-SPEC 19.18.9): the station
+; screen keeps the cockpit round it, and FLT's and NAV's FRAMEs - which
+; write its instruments' cells out of the flight's blocks - do not run in
+; the STATION row, while the truth docked is the SHIP RECORD. So after each
+; purchase (st_pstat: AL the record's putil, RRST_DSTAT the derived block)
+; the player's cells are written as the FRAMEs will write them once LEAVE
+; has put the record onto the blocks (st_leave, rrship.refit_data): each
+; value the least of the record's and the derived maximum, the hull at
+; least 1; the maxima, the ARM rating, the racks (an energy mount 0FFh),
+; the flares, the utility lamps with their cooldowns cleared, and in a
+; run's flight the tanks (RRFU_SLOW as it stood: the selected jump's cost
+; is NAV's). VID's held pass (RRV_V_HELD) draws what moved. Only when
+; st_dock brought the record up to the flight (st_live). Writes SCENE's
+; RRSI and RRSX only - never a block, never the ring - so a replay, LEAVE
+; and the save are what they were. Clobbers BX CX DX SI DI ES
+st_hud:
+    cmp byte [st_live], 0
+    je .x0
+    mov es, [rr_ctx + RRC_STATE]
+    mov dh, al                  ; THE LAMPS (rrsim frame_util, utim 0): a
+    mov ch, 2                   ; slot's kind (putil's nibble), its label;
+.u:                             ; DL slot 0's low, slot 1's high
+    mov bl, dh
+    and bx, 0Fh
+    mov al, [bx + st_ulamp]
+    cmp bl, FUK_COURSER
+    jne .u1
+    mov bx, [es:FS_pspeed]      ; BRN: LIT over speed_max
+    cmp bx, [es:RRST_DSTAT + FSS_speed_max]
+    jle .u1
+    or al, RRUL_LIT
+.u1:
+    mov cl, 4
+    shl al, cl
+    shr dl, cl
+    or dl, al
+    shr dh, cl
+    dec ch
+    jnz .u
+    push ds
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ds, [rr_ctx + RRC_STATE]
+    mov [es:RRSX + RRSX_UTIL], dl
+    mov si, RRST_RUN + RRRN_SHIP
+    mov di, RRSI + RRSI_SHIELD
+    mov bx, RRST_DSTAT + FSS_shield_max
+    mov ax, [si + RRSH_SHIELD]
+    call .w
+    mov ax, [si + RRSH_HULL]    ; (RRSI_HULL, FSS_hull_max follow)
+    call .w
+    or ax, ax
+    jnz .h
+    inc word [es:RRSI + RRSI_HULL]
+.h:
+    mov di, RRSI + RRSI_ENERGY
+    mov ax, [si + RRSH_ENERGY]
+    dec bx                      ; (FSS_energy_max follows hull_max)
+    dec bx
+    call .w
+    mov ax, [RRST_DSTAT + FSS_speed_max]
+    mov [es:RRSI + RRSI_SPEED + 2], ax
+    mov al, [RRST_DSTAT + FSS_armour]
+    mov [es:RRSX + RRSX_PARM], al
+    mov di, RRSX + RRSX_PAMMO
+    mov ax, [si + RRSH_AMMO]
+    push ax
+    mov dl, [RRST_DSTAT + FSS_w + FSW_ammo]
+    call .a
+    pop ax
+    mov al, ah
+    mov dl, [RRST_DSTAT + FSS_w + FSW_SIZE + FSW_ammo]
+    call .a
+    mov al, [si + RRSH_FLARES]
+    mov dl, [RRST_DSTAT + FSS_flares]
+    call .m
+    mov [es:RRSX + RRSX_PFLARE], al
+    test byte [RRST_NAV + FNV_FLAGS], RRNVF_FUEL
+    jz .x
+    mov bl, [es:RRSX + RRSX_FUELF]  ; THE TANKS (rrnav.fuel_inst)
+    and bl, RRFU_SLOW
+    mov al, [si + RRSH_JFUEL]
+    mov dl, [RRST_NAV + FNV_JCAP]
+    call .m
+    cmp al, 2 * STN_LANEF
+    jae .j
+    or bl, RRFU_JLOW
+.j:
+    mov cl, STN_LANEF
+    xor ah, ah
+    div cl
+    mov [es:RRSX + RRSX_JFUEL], al
+    mov al, dl
+    xor ah, ah
+    div cl
+    mov [es:RRSX + RRSX_JCAP], al
+    mov dl, [RRST_NAV + FNV_JCAP + 1]
+    xor ax, ax
+    or dl, dl
+    jz .s
+    mov al, [si + RRSH_SFUEL]
+    call .m
+    mov ah, 255
+    mul ah
+    div dl
+.s:
+    mov ah, bl
+    mov [es:RRSX + RRSX_SFUEL], ax  ; (and RRSX_FUELF)
+.x:
+    pop ds
+.x0:
+    ret
+.w:                             ; [ES:DI] = min(AX, [BX]), then [BX]; DI on,
+    cmp ax, [bx]                ; BX on by 4; AX the value
+    jbe .w1
+    mov ax, [bx]
+.w1:
+    stosw
+    push ax
+    mov ax, [bx]
+    stosw
+    pop ax
+    add bx, 4
+    ret
+.a:                             ; a rack, AL, at most the fit's DL: 0FFh on
+    or dl, dl                   ; energy (FLT's FL_AMMO)
+    jnz .a1
+    mov al, 0FFh
+    jmp short .a2
+.a1:
+    call .m
+.a2:
+    stosb
+    ret
+.m:                             ; AL = min(AL, DL)
+    cmp al, dl
+    jbe .m1
+    mov al, dl
+.m1:
+    ret
+st_ulamp:                       ; a utility kind's lamp, its cooldown 0
+    db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
+    times 7 db 0
 
 ; st_sell - SELL the cursor's stack: the bank, the cell; their fields redrawn
 st_sell:
@@ -8971,5 +9120,7 @@ st_fx1      equ st_fy0 + 2
 st_fy1      equ st_fx1 + 2
 st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
 st_gkeep    equ st_plen + ST_PROWS ; db st_geo's page chosen (until a new open)
-ST_BSS      equ st_gkeep + 1 - rr_image_end
+st_live     equ st_gkeep + 1    ; db 1: st_dock brought the record up to the
+                                ;   flight - st_hud's cells are the record's
+ST_BSS      equ st_live + 1 - rr_image_end
     RR_MODULE_END ST_BSS
