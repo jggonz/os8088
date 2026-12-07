@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 67          ; the spine refuses a module built with another
+RR_ABI          equ 70          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -223,6 +223,14 @@ RR_ABI          equ 67          ; the spine refuses a module built with another
                                 ; PAIR, EMP, TRUE; FLT's gauge weapon in
                                 ; RRSX_GAUGE (DRW, HOT, HOT locked); the
                                 ; racks' refill (EVT_RELOAD 11, FLT's link)
+                                ; field moved)
+                                ; (66-69 other waves'); 70: THE MODULE CACHE
+                                ; GONE (REGULUS-SPEC 7.4) - STN resident in
+                                ; slot M4 (RRMC_KEEP: a module that shares its
+                                ; slot with the cockpit composer), RR_NCROW,
+                                ; RRCD_* and RRMC_FRESH retired, the debug
+                                ; block's RRDB_CDIR now RRDB_SRES (RRDB_CTOP
+                                ; gone), RRI_CPARA and RRI_CLOAD always 0
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -337,29 +345,24 @@ RRFA_FR         equ 6           ;   8 x (db eyes, db mouth): overlay indices
 RRFA_OV         equ 22          ;   overlays: db x byte, db row, db bytes, db
 RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 
-; THE MODULE CACHE (REGULUS-SPEC 7.4): RR_NCROW OP_ZERO rows after the shared
-; segments, a DIRECTORY over them (RRCD_*): the KEEP modules held EXPANDED,
-; filled at the door, so no load inside the bracket reads the disk. A row is
-; one segment: <= 64. An image lies whole in one row. The rows' KB are
-; DERIVED (RR_ABI 34): rrbudget.py --emit packs every KEEP module, first fit
-; in the directory's order, and writes RR_CACHE0_KB (one a row) into the
-; spine's rrlayout.inc. The PIN modules are not here: they stay in their
-; slots (RRMC_PIN)
-RR_NCROW        equ 1               ; (2 until RR_ABI 49: NAV, SCR and DBG
-                                    ; are PIN now and STN alone is cached)
+; THE MODULE CACHE is gone (RR_ABI 70, REGULUS-SPEC 7.4): every module
+; lives in its own SLOT, resident from the read that put it there to the
+; window's close, so no load inside the bracket reads the disk and nothing
+; is held twice. (RR_ABI 34-69: RR_NCROW OP_ZERO rows held a second copy of
+; the modules that shared a slot - STN alone at the end.)
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; RESIDENT in its slot from the first door to
                                 ; the window's close, NEVER cached (RR_ABI 34:
                                 ; its INIT must take the image its EXIT left)
-RRMC_FRESH      equ 2           ; a PIN module whose INIT needs a PRISTINE
-                                ; image: CACHED, never evicted, copied at
-                                ; every load - the class every PIN module had
-                                ; until RR_ABI 34, and R3D's until 36. No
-                                ; module is FRESH now; the door and the gate
-                                ; still keep the class
-RRMC_KEEP       equ 1           ; a mode or tool module: cached while it fits,
-                                ; evicted least recently LOADED first
+RRMC_KEEP       equ 1           ; RESIDENT in its slot like a PIN module
+                                ; (the same rule: INIT takes the image its EXIT
+                                ; left), but the slot is SHARED with the cockpit
+                                ; composer (STN's M4, 13.2.1): the door's fill
+                                ; does not read it - its load does, at a door,
+                                ; and a load inside the bracket of one the
+                                ; composer displaced is the RETURN DOOR. The
+                                ; host may forget its image (RRMB_EVICT)
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
                                 ; loads ONE of them, the door's pick (rr_alt)
 RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
@@ -368,14 +371,6 @@ RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
                                 ; 7.5): the base read into slot M1, this part
                                 ; into its slot, the runs added - the slot then
                                 ; holds the build byte for byte
-; THE CACHE DIRECTORY (RRDB_CDIR in the spine's segment): an entry a module
-; directory row, in rr_mdir's order, RRDB_NMOD of them
-RRCD_PARA       equ 0           ; dw its paragraph in its row; 0FFFFh not held
-RRCD_LEN        equ 2           ; dw the image's bytes
-RRCD_ROW        equ 4           ; db the cache row it lies in
-RRCD_ID         equ 5           ; db the module's id (RRM_*)
-RRCD_STAMP      equ 6           ; dw the load clock when it was last loaded
-RRCD_SIZE       equ 8
 
 ; --- SCENE: the simulation -> renderer packet (REGULUS-SPEC 11) --------------
 ; tools/rrrender.py's scene dict as bytes; rrrender.pack_scene/unpack_scene
@@ -1157,14 +1152,14 @@ RRI_SND         equ 5           ; db RRSNI_* (the spine's rr_sndf)
 RRI_FM          equ 6           ; db SND_OPL2 / SND_OPL3
 RRI_TDBG        equ 8           ; dd PIT counts X1's tap verb has taken (the
                                 ;   spine adds, X1 clears)
-RRI_CPARA       equ 12          ; dw paragraphs of the module cache filled
+RRI_CPARA       equ 12          ; dw 0 (the module cache's fill until RR_ABI 70)
 RRI_CREAD       equ 14          ; dw module parts read off the disk since launch
-RRI_CLOAD       equ 16          ; dw loads the cache answered (a copy)
+RRI_CLOAD       equ 16          ; dw 0 (a copy out of the cache until RR_ABI 70)
 RRI_CMISS       equ 18          ; dw loads it could not, inside a bracket: each
                                 ;   a RETURN DOOR (REGULUS-SPEC 7.4)
-RRI_CEVICT      equ 20          ; dw images evicted to make room
+RRI_CEVICT      equ 20          ; dw resident images forgotten (RRMB_EVICT)
 RRI_DOORS       equ 22          ; dw brackets entered since launch
-RRI_CRES        equ 24          ; dw loads a RESIDENT PIN image answered: no
+RRI_CRES        equ 24          ; dw loads a RESIDENT image answered: no
                                 ;   copy, no read (REGULUS-SPEC 7.4, RR_ABI 34)
 RRI_TOPIC       equ 26          ; db the TOPIC the window holds (RRK_*, 0
                                 ;   none: REGULUS-SPEC 19.11, RR_ABI 55)
@@ -1320,8 +1315,8 @@ RRE_NOVERB      equ 9           ; rr_mcall: empty slot, or no such verb
 RRE_VIDEO       equ 10          ; no mode this adapter and VID agree on
 RRE_SEGS        equ 11          ; a part has no segment (the carve is wrong)
 RRE_QUEUE       equ 12          ; the request queue was full
-RRE_AGAIN       equ 13          ; NOT a failure: the module is not in the cache,
-                                ; so the game leaves the bracket, reads it at
+RRE_AGAIN       equ 13          ; NOT a failure: the module is not resident
+                                ; in its slot, so the game leaves the bracket, reads it at
                                 ; the door and comes back (the RETURN DOOR,
                                 ; REGULUS-SPEC 7.4). Never left in RRDB_ERR
 
@@ -1344,19 +1339,21 @@ RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_*
 RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
 RRDB_CROSS      equ 59          ; db boundary crossings, the last whole frame
 RRDB_NTICK      equ 60          ; db ticks the last frame caught up
-RRDB_NMOD       equ 61          ; db rows of the module directory (and of RRDB_CDIR)
+RRDB_NMOD       equ 61          ; db rows of the module directory
 RRDB_MB         equ 62          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word
 RRDB_INFO       equ 74          ; dw the INFO record's offset in this segment
                                 ;    (RRI_*: what RRSV_INFO answers a module)
-RRDB_CDIR       equ 76          ; dw the cache directory's (RRCD_*)
-RRDB_CTOP       equ 78          ; RR_NCROW x dw: paragraphs used of each cache row
-                                ;    (room for two: one spare since RR_ABI 49)
+RRDB_SRES       equ 76          ; dw rr_sres's offset: RR_NSLOT x db, by slot,
+                                ;    the module whose image it holds as its last
+                                ;    EXIT left it (0 none: the slot holds nothing
+                                ;    resident). 78..81 spare (RR_ABI 70: the
+                                ;    cache directory and its rows' tops were here)
 RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
 RRDB_SIZE       equ 84
-%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_CTOP + 2 * RR_NCROW
- %error "rrabi: the debug block's slot and cache arrays overlap their neighbours"
+%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_SRES + 2
+ %error "rrabi: the debug block's slot arrays overlap their neighbours"
 %endif
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
                                 ; rate periods the sound service point has not
@@ -1500,9 +1497,10 @@ RRMB_STEP       equ 7           ; ARG0 = an input word, ARG1 = n: n ticks with
 RRMB_OPT        equ 8           ; ARG0 = an option (RRO_*), ARG1 = its value:
                                 ; RRSV_OPTSET's change, not kept for the file
                                 ; (a host never pokes the record: 5.4)
-RRMB_EVICT      equ 9           ; ARG0 = a module id: its image out of the cache
-                                ; (a test's way to a miss) -> RES0 = 0, or
-                                ; RRE_NOMOD: not held, or a PIN module
+RRMB_EVICT      equ 9           ; ARG0 = a module id: its RESIDENT image
+                                ; forgotten (a test's way to a miss; the cache
+                                ; until RR_ABI 70) -> RES0 = 0, or RRE_NOMOD:
+                                ; not resident, or a PIN module
 RRMB_DBG0       equ 16          ; the first command that is DBG's
 RRMB_DBG_INFO   equ 16          ; -> RES0 = DBG's version, RES1 = fuzz left
 RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's

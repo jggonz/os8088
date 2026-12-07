@@ -19,12 +19,12 @@ module does not depend on its own slot's size), so a size-only change is no
 RR_ABI bump.
 
 The gate (`--spine`) prints the whole table every build - every slot, its
-occupant, used and idle; every shared segment's used and size; the cache;
-the launch claim against the ceiling - and FAILS only at a REAL limit:
+occupant, used and idle; every shared segment's used and size; the launch
+claim against the ceiling - and FAILS only at a REAL limit:
 
   * a module's image + bss, or its image and the loader's room, no longer
-    fits a 64KB segment; a shared segment's contents past its size; a cache
-    row over 64KB; the spine past its 64KB;
+    fits a 64KB segment; a shared segment's contents past its size; the
+    spine past its 64KB;
   * the spine was assembled with a slot table these modules disagree with;
   * the launch claim and the spine pass CEILING_KB, what the game may claim
     on the machine the owner named (REGULUS-SPEC 2);
@@ -32,9 +32,10 @@ the launch claim against the ceiling - and FAILS only at a REAL limit:
     or the file's length is not the image its header claims; a module's
     listing shows a direct far call - a kernel cell: every kernel call is
     the spine's (REGULUS-SPEC 3);
-  * THE MODULE CACHE cannot hold what a machine needs (REGULUS-SPEC 7.4):
-    this tool DOES WHAT THE DOOR DOES (rr_cfill, rr_croom, rr_cevict) for
-    every MACHINE;
+  * a module SHARES its slot with another module that is not one of its
+    alternates (REGULUS-SPEC 7.4: every module is RESIDENT in its slot since
+    RR_ABI 70, when the module cache went; only the cockpit composer may
+    share a slot, a KEEP module's);
   * THE ART / THE PROPS are not the files their tools write, or do not fit
     their segments with the loader's room;
   * THE RENDERER DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): an RRMC_DELTA row
@@ -47,7 +48,7 @@ the launch claim against the ceiling - and FAILS only at a REAL limit:
 
 and it WARNS - every build, in the table, not a line that scrolls away -
 when any one 64KB segment's worth (a module's image + bss, a shared segment,
-a cache row, the spine) passes WATCH_KB, naming what would have to be split:
+the spine) passes WATCH_KB, naming what would have to be split:
 that is years of notice to plan the split, not a limit (the owner: "the
 warning is good to keep, so we can plan times to do work as needed").
 """
@@ -66,7 +67,7 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
 CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
-                                # shared segment, a cache row, the spine
+                                # shared segment, the spine
 # THE 64KB WATCH (the owner, 2026-12-07: no early FAIL line - "the warning
 # is good to keep, so we can plan times to do work as needed"): a WARNING,
 # in the table, when one segment's worth passes this. 40KB of 64 leaves
@@ -90,11 +91,9 @@ FREE_KB, RAH_CHUNKS, MARGIN_KB = 504, 4, 32
 READAHEAD_KB = (RAH_CHUNKS * 9 + 1) // 2        # 4.5KB a chunk, rounded up
 CEILING_KB = FREE_KB - READAHEAD_KB - MARGIN_KB  # 504 - 18 - 32 = 454
 # THE MACHINES: the alternates the door picks TOGETHER (regulus.asm rr_fly;
-# REGULUS-SPEC 7.4's table), by RRM_* name. The cache is simulated for these
-# and not for every product of the slots' alternates, which would pair what
-# no machine loads (VIDC with a Hercules renderer) and gate the build on it.
-# An alternate no machine here names is still simulated, with every
-# alternate of the other slots - safe, and a prompt to add its machine.
+# REGULUS-SPEC 7.4's table), by RRM_* name. (The module cache was simulated
+# for these until RR_ABI 70; tests/regulusmods.py still names its machine by
+# them.)
 MACHINES = (("lone Hercules", ("RRM_VID", "RRM_R3DH")),
             ("Hercules + colour", ("RRM_VID", "RRM_R3D")),
             ("CGA", ("RRM_VIDC", "RRM_R3DC")),
@@ -228,43 +227,6 @@ def machines(k, mdir_rows):
     return out
 
 
-def cached(k, mdir_rows, pick):
-    """The directory rows a machine's cache holds: every KEEP module, and
-    its FRESH ones (REGULUS-SPEC 7.4); never a PIN module, which is
-    resident in its slot."""
-    return [(mid, slot, cls) for mid, slot, cls in mdir_rows
-            if cls & (k["RRMC_KEEP"] | k["RRMC_FRESH"])
-            and (not cls & k["RRMC_ALT"] or mid in pick)]
-
-
-def cache_layout(paths, k, mdir_rows):
-    """The DERIVED cache rows (REGULUS-SPEC 7.4): for every machine, its
-    cached modules (`cached`), first fit in the directory's order into rows
-    of WATCH_KB each (of a segment's 64KB when they do not fit so); a row is
-    the most any machine puts in it, rounded up to a KB (1 at least) ->
-    [KB a row]."""
-    paras = {}
-    for p in paths:
-        h = header(p)
-        if h:
-            paras[h[1]] = (h[5] + 15) // 16
-    for cap in (WATCH_KB * 64, 4096):       # rows under the WATCH if the
-        most, left = [0] * k["RR_NCROW"], 0  # rows hold them so, else full
-        for _label, pick in machines(k, mdir_rows) or [("", frozenset())]:
-            top = [0] * k["RR_NCROW"]
-            for mid, _slot, _cls in cached(k, mdir_rows, pick):
-                for r in range(len(top)):
-                    if mid in paras and top[r] + paras[mid] <= cap:
-                        top[r] += paras[mid]
-                        break
-                else:
-                    left += mid in paras
-            most = [max(a, b) for a, b in zip(most, top)]
-        if not left:
-            break
-    return [max(1, (t * 16 + 1023) // 1024) for t in most], None
-
-
 def emit(path, paths, k, cockpits=(), dparts=None):
     """Write the slot table the spine assembles with - only if it changed,
     so an edit that crosses no KB line reassembles nothing."""
@@ -282,10 +244,6 @@ def emit(path, paths, k, cockpits=(), dparts=None):
         who = ", ".join("%s %d" % (m, n) for m, n in occ) or "no module"
         lines.append("RRS_%s_KB%s equ %d ; %s" % (s, " " * (4 - len(s)), kb,
                                                   who))
-    rows, where = cache_layout(paths, k, src_mdir(k))
-    for r, kb in enumerate(rows):
-        lines.append("RR_CACHE%d_KB equ %d ; the most any machine's KEEP and "
-                     "FRESH modules fill, first fit (7.4)" % (r, kb))
     skb, why = state_kb(k, os.path.dirname(path))
     if skb is None:
         raise SystemExit("rrbudget: " + why)
@@ -453,55 +411,6 @@ def seg_use(k, art, props, gen=None):
     return out
 
 
-class Cache(object):
-    """The module cache as the spine runs it (regulus.asm rr_cfill, rr_croom,
-    rr_cevict, rr_cdrop): rows that fill upward, first fit, and a KEEP image
-    evicted least recently loaded first, its row closed up over it."""
-
-    def __init__(self, caps):
-        self.caps = list(caps)              # paragraphs a row
-        self.rows = [[] for _ in caps]      # [id, paras, stamp, keep]
-        self.clock = 0
-        self.evicted = 0
-
-    def top(self, r):
-        return sum(e[1] for e in self.rows[r])
-
-    def held(self, mid):
-        return any(e[0] == mid for row in self.rows for e in row)
-
-    def evict(self, but):
-        best = None
-        for r, row in enumerate(self.rows):
-            for e in row:
-                if e[3] and e[0] != but and (best is None
-                                             or e[2] <= best[1][2]):
-                    best = (r, e)
-        if best is None:
-            return False
-        self.rows[best[0]].remove(best[1])  # (closed up: a row is a list)
-        self.evicted += 1
-        return True
-
-    def store(self, mid, paras, keep, may_evict):
-        while True:
-            for r, cap in enumerate(self.caps):
-                if cap - self.top(r) >= paras:
-                    self.clock += 1
-                    self.rows[r].append([mid, paras, self.clock, keep])
-                    return True
-            if not (may_evict and self.evict(mid)):
-                return False
-
-    def fill(self, mods, want=None):
-        """rr_cfill: `mods` is this machine's directory rows in order,
-        (id, paras, keep). -> the ids not held afterwards."""
-        for mid, paras, keep in mods:
-            if not self.held(mid):
-                self.store(mid, paras, keep, not keep or mid == want)
-        return [m[0] for m in mods if not self.held(m[0])]
-
-
 def delta_check(k, dirs, paths, dparts):
     """-> (lines, failures) for the deltas (REGULUS-SPEC 7.5). A delta's base
     is the module its trailer names: in the delta's own slot (an alternate's
@@ -513,7 +422,7 @@ def delta_check(k, dirs, paths, dparts):
     import rrdelta
     out, bad = [], []
     D, ALT = k["RRMC_DELTA"], k["RRMC_ALT"]
-    PINC = k["RRMC_KEEP"] | k["RRMC_FRESH"]
+    PINC = k["RRMC_KEEP"]
     byid = {}
     for p in paths:
         h = header(p)
@@ -580,94 +489,39 @@ def delta_check(k, dirs, paths, dparts):
     return out, bad
 
 
-def cache_check(k, dirs, images, names):
-    """-> (lines to print, failures). `images`: {id: image bytes} of the
-    modules handed to this run; `names`: {id: name}."""
-    import itertools
+def slot_check(k, dirs, images, names):
+    """-> (lines to print, failures). Every module is RESIDENT in its slot
+    (REGULUS-SPEC 7.4; RR_ABI 70, the module cache gone): a slot it shares
+    with anything but its own alternates would overwrite it at a mode change
+    and turn the next load into a return door. Only the cockpit composer -
+    not a module - shares one, a KEEP module's (13.2.1). `images`: {id:
+    image bytes} of the modules handed to this run; `names`: {id: name}."""
     out, bad = [], []
-    caps = [k["RR_CACHE%d_KB" % r] * 64 for r in range(k["RR_NCROW"])]
-    for r, c in enumerate(caps):
-        if c > 64 * 64:
-            bad.append("RR_CACHE%d_KB is %d: a cache row is one segment, "
-                       "64KB at most (REGULUS-SPEC 7.4)" % (r, c // 64))
     rows = [(mid, slot, cls) for mid, slot, _row, cls in dirs
             if mid in images]
-    if not rows:
-        return out, bad
-    # A PIN module is RESIDENT in its slot across doors (RR_ABI 34): a slot
-    # it shares with anything but its own alternates would overwrite it at
-    # a mode change and turn the next door into a disk read
+    keep = []
     for mid, slot, cls in rows:
-        if cls & (k["RRMC_KEEP"] | k["RRMC_FRESH"]):
-            continue
+        if cls & ~(k["RRMC_KEEP"] | k["RRMC_ALT"] | k["RRMC_DELTA"]):
+            bad.append("%s: class %02X - not PIN or KEEP (RRMC_FRESH went "
+                       "with the module cache, RR_ABI 70)" % (names[mid], cls))
+        if cls & k["RRMC_KEEP"]:
+            keep.append("%s in %s" % (names[mid], SLOT_NAMES[slot]))
+            if slot != k["RRS_M4"]:
+                bad.append("the KEEP module %s is in slot %s: KEEP is the "
+                           "class of the module whose slot the cockpit "
+                           "composer shares, M4 (REGULUS-SPEC 7.4, 13.2.1)"
+                           % (names[mid], SLOT_NAMES[slot]))
         for m2, s2, c2 in rows:
             if s2 == slot and m2 != mid and not (cls & c2 & k["RRMC_ALT"]):
-                bad.append("the PIN module %s shares slot %s with %s, which "
-                           "is not one of its alternates: a PIN module is "
-                           "resident in its slot (REGULUS-SPEC 7.4) - give "
-                           "the other a slot of its own, or make both KEEP"
+                bad.append("the module %s shares slot %s with %s, which is "
+                           "not one of its alternates: every module is "
+                           "RESIDENT in its slot (REGULUS-SPEC 7.4) - give "
+                           "the other a slot of its own"
                            % (names[mid], SLOT_NAMES[slot], names[m2]))
-    alts = {}
-    for mid, slot, cls in rows:
-        if cls & k["RRMC_ALT"]:
-            alts.setdefault(slot, []).append(mid)
-    slots = sorted(alts)
-    worst_spare = None
-    out.append("rrbudget: module cache: %d rows, %s KB - the KEEP and FRESH "
-               "modules (a PIN one lives in its slot); by machine:"
-               % (len(caps), " + ".join(str(c // 64) for c in caps)))
-    known = [(label, frozenset(k[n] for n in pair)) for label, pair in MACHINES]
-    named = frozenset().union(*[ids for _label, ids in known])
-    picks = []
-    for pick in itertools.product(*[alts[s] for s in slots]):
-        label = [lb for lb, ids in known if ids == frozenset(pick)]
-        if label:
-            picks.append((pick, label[0] + ": "))
-        elif not set(pick) <= named:
-            picks.append((pick, "(no machine names it) "))
-    for pick, label in picks:
-        mine = [(mid, (images[mid] + 15) // 16, bool(cls & k["RRMC_KEEP"]))
-                for mid, slot, cls in cached(k, rows, pick)]
-        tag = label + (" + ".join(names[m] for m in pick)
-                       or "(no alternates)")
-        c = Cache(caps)
-        out_ids = c.fill(mine)
-        used = [c.top(r) * 16 for r in range(len(caps))]
-        free = [caps[r] * 16 - used[r] for r in range(len(caps))]
-        spare = sum(free)
-        worst_spare = spare if worst_spare is None else min(worst_spare,
-                                                            spare)
-        out.append("rrbudget:   %-33s %s = %6d of %d (%.1f%%), spare %d, "
-                   "largest image that still fits %d"
-                   % (tag, " + ".join("%5d" % u for u in used), sum(used),
-                      sum(caps) * 16, 100.0 * sum(used) / (sum(caps) * 16),
-                      spare, max(free)))
-        for mid, paras, keep in mine:
-            if mid in out_ids and not keep:
-                bad.append("the module cache: on %s the FRESH module %s (%d "
-                           "bytes) is not held after the door's fill - raise "
-                           "a cache row (REGULUS-SPEC 7.4)"
-                           % (tag, names[mid], paras * 16))
-        for mid in out_ids:
-            if any(m[0] == mid and m[2] for m in mine):
-                out.append("rrbudget:   FORECAST on %s: the KEEP module %s "
-                           "does not fit beside the rest - a load of it is a "
-                           "MISS, an eviction and a return door"
-                           % (tag, names[mid]))
-        # a miss must always be answerable: every KEEP module, wanted alone
-        for mid, paras, keep in mine:
-            if not keep:
-                continue
-            c2 = Cache(caps)
-            c2.fill(mine)
-            if not c2.held(mid):
-                c2.fill(mine, want=mid)
-            if not c2.held(mid):
-                bad.append("the module cache: on %s the KEEP module %s (%d "
-                           "bytes) cannot be brought in even with every "
-                           "other KEEP image evicted - raise a cache row "
-                           "(REGULUS-SPEC 7.4)" % (tag, names[mid],
-                                                   paras * 16))
+    out.append("rrbudget: no module cache (RR_ABI 70): every module resident "
+               "in its own slot; %s, the cockpit composer's slot too (a "
+               "composer read displaces it: a run's entry reads it back, "
+               "7.4)" % (", ".join(keep) or "no KEEP module"))
     return out, bad
 
 
@@ -700,9 +554,6 @@ def main():
                        "rrgen")         # (no spine: the tree's own build)
     skb, why = state_kb(k, gen)
     k["RR_STATE_KB"] = skb or 0
-    crows, _where = cache_layout(a.modules, k, src_mdir(k))
-    for r, kb in enumerate(crows):
-        k["RR_CACHE%d_KB" % r] = kb
     rows, bad, watch = [], [], []
     dirs, sp = [], None
     if a.spine:
@@ -714,16 +565,9 @@ def main():
             want = [lay[s][0] for s in SLOT_NAMES]
             cv = carve(sb)
             got = cv[:len(SLOT_NAMES)]
-            c0 = len(SLOT_NAMES) + len(SEG_NAMES)
-            if cv[c0:c0 + k["RR_NCROW"]] != crows:
-                bad.append("the spine was assembled with cache rows of %s KB "
-                           "and these modules' KEEP set packs into %s - a "
-                           "stale rrlayout.inc (REGULUS-SPEC 7.4)"
-                           % (cv[c0:c0 + k["RR_NCROW"]], crows))
             if [(d[0], d[1], d[3]) for d in dirs] != src_mdir(k):
                 bad.append("the spine's assembled module directory is not "
-                           "its source's rr_mdir - --emit sized the cache "
-                           "from a table the spine does not hold")
+                           "its source's rr_mdir")
             if skb is None:
                 bad.append(why)
             elif cv[len(SLOT_NAMES)] != skb:
@@ -796,7 +640,7 @@ def main():
             if mid not in [d[0] for d in dirs]:
                 bad.append("%s: id 0x%02X is in no row of the spine's module "
                            "directory (rr_mdir)" % (names[mid], mid))
-        lines, b = cache_check(k, dirs, images, names)
+        lines, b = slot_check(k, dirs, images, names)
         for line in lines:
             print(line)
         bad += b
@@ -805,11 +649,6 @@ def main():
             for line in lines:
                 print(line)
             bad += b
-        for r in range(k["RR_NCROW"]):
-            if k["RR_CACHE%d_KB" % r] > WATCH_KB:
-                watch.append("cache row %d: %d KB of its 64KB - a third row "
-                             "is a constant and a part row (7.4)"
-                             % (r, k["RR_CACHE%d_KB" % r]))
     if art is not None:
         a_b = open(a.art, "rb").read()
         cap = k["RR_TABLES_KB"] * 1024
@@ -862,14 +701,13 @@ def main():
                        % (ck, len(b), room))
     kb = sum(lay[s][0] for s in SLOT_NAMES)
     skb = sum(k["RR_%s_KB" % s] for s in SEG_NAMES)
-    ckb = sum(k["RR_CACHE%d_KB" % r] for r in range(k["RR_NCROW"]))
     tkb, tbytes = topics_kb(gen)
     spkb = (sum(sp) + 1023) // 1024 if sp else 0
-    tot = kb + skb + ckb + tkb + spkb
+    tot = kb + skb + tkb + spkb
     print("rrbudget: launch claim %d KB (slots %d, shared segments %d, "
-          "module cache %d, topic store %d) + the spine %d = %d KB of the ceiling %d "
+          "topic store %d) + the spine %d = %d KB of the ceiling %d "
           "(%d - read-ahead %d - margin %d): headroom %d KB"
-          % (kb + skb + ckb + tkb, kb, skb, ckb, tkb, spkb, tot, CEILING_KB, FREE_KB,
+          % (kb + skb + tkb, kb, skb, tkb, spkb, tot, CEILING_KB, FREE_KB,
              READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
     if tbytes > TOPIC_WATCH:
         watch.append("the topic store is %d bytes, past %d: revisit holding the "
