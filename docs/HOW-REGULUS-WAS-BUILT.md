@@ -889,6 +889,64 @@ the old corners, all four paths; the planet bench at rest and rolling on
 each adapter; and KESTREL by keys, GORSE then ASH (a near-half phase),
 with E held through a full turn before and after on CGA, Hercules and VGA.
 
+## 2026-12-07 - The memory rework (RR_ABI 34)
+
+The launch claim had reached 410KB, 20.5KB under the ceiling, and most of
+it was reserve: every slot kept 30-40% idle against its 75% line, and the
+module cache held a second, pristine copy of every module the machine
+loads, two thirds of it the five modules already sitting in their slots.
+The owner's direction: *take what it needs, only, and when we need more,
+grow it* - keep segments split up as the game develops, and warn early
+enough to plan a split, rather than hold space nobody uses. Five items,
+one commit each (REGULUS-SPEC 2, 7.4, 13.4).
+
+**The slots size themselves.** `rrbudget.py --emit` reads the modules'
+headers and writes the slot table the spine assembles with: each slot is
+its largest occupant rounded up to a KB. Only the spine sees it, so a module
+that grows changes no ABI. The gate now fails only at a real limit (a 64KB
+segment, the ceiling) and prints a WATCH line past 40KB. Slots went from
+220KB to 138KB.
+
+**No second copy.** Making the PIN modules resident in their slots across
+doors needed one rule: INIT on the image its last EXIT left must equal INIT
+on a pristine one. A breakpoint at `rr_main` showed which modules broke it.
+FLT and SHL passed as they stood. SND kept its control block in its image,
+so its INIT now rewrites it. VID left three self-patched sites behind, so
+its EXIT now puts them back. R3D converts its models in place and saves its
+ink sites into bss, so it stays cached (class FRESH). That is R3D's work to
+do another day. The cache now holds R3D and the KEEP modules in 40 + 20KB,
+down from 128KB, and its size is derived too. Doors got no slower: a CGA
+later door went from 1.68 s to 1.43 s, because no module is copied any more.
+
+**COMPOSE per machine** was weighed and not built. The carve is granted
+before the window exists, and the adapter is known only at a door. A
+door-time claim would free 15KB on VGA and a lone Hercules and nothing under
+the ceiling.
+
+**The glyphs, once.** The kernel's 8x8 glyphs now live in TABLES' last
+512 bytes, filled at the door, instead of in four modules' bss. That saved
+2KB of claim. rrnav's tables stay in both NAV and SCR, because a shared
+copy would put a segment override into NAV's tick.
+
+**The read-ahead.** The owner asked whether the game's reads even use the
+kernel's read-ahead. They do: the door's fill took 33 `int 13h` calls with
+no read-ahead and 19 with three or more chunks, 16.1 s against 11.1 s on
+the CGA 5150. The knee is 4 chunks, so the door now commands 4 and gives
+the kernel AUTO back on the way out. The ceiling keeps 18KB for it instead
+of 32: 440 -> 454KB.
+
+**Where it landed:** a 260KB claim plus a 10KB spine against a 454KB
+ceiling, which is 184KB of headroom. At the door on MartyPC's 640KB
+machines, 274.5KB of heap is free where there was 125.
+
+Tested: `t_regulus_budget`, with its new red arms (a module past 64KB, a
+stale slot table, a KEEP module in a PIN slot, outgrown cache rows, a WATCH
+that warns without failing); `regulusmods` on CGA and a lone Hercules, with
+the PIN image check and no PIN module in the cache, each broken on purpose
+and seen red; door times and the int 13h table, once, on MartyPC's 5150; a
+look at the HUD on CGA and VGA. Not run: the game on the QEMU machine the
+ceiling's free heap was measured on.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

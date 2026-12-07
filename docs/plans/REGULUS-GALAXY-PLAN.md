@@ -857,12 +857,13 @@ flight is replayable on its own, which is what the tests need.
 | SHL | 60.1% | + the RUN row, META and Regulus stubs: about 1KB |
 | STATE | RUN reserved | RUN 1,178 bytes, inside its reservation |
 | TEXT part | 2,997 of 4,608 | + templates 1,396 = 4,393 |
-| launch claim | 306KB of 440KB | unchanged unless the split adds a slot **[split]** |
+| launch claim | 306KB of 440KB | unchanged unless the split adds a slot **[split]** (as built: 410KB at `RR_ABI` 31; 260KB of a 454KB ceiling at `RR_ABI` 34, the slots and cache derived - REGULUS-SPEC 2) |
 | REGULUS.O88 | 124,310 bytes, 125 of 354 clusters on 360KB | + about 5KB of code and data: about 130 clusters |
 | new files | - | `REGULUS.RUN` in `SYSTEM/APPDATA` (3 sectors) |
 
 **The cache.** The tightest machine has 15,392 bytes spare, which already
-WARNs (under 16KB). Phase 3 adds no cached module of its own **[split]**:
+WARNs (under 16KB). (Since `RR_ABI` 34 there is no spare line: the cache
+holds the KEEP modules and R3D only, sized by the build - REGULUS-SPEC 7.4.) Phase 3 adds no cached module of its own **[split]**:
 the generator rides in NAV, and the map in NAV's screens module.
 
 **kern_mega.** Generation, the galaxy and the lane are pure computation

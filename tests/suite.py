@@ -3964,17 +3964,19 @@ SOAK = [
     # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
     Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 3.5,
         "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
-        "off a private-tree build - rrbudget passes and still REFUSES a "
-        "doctored module over 90% / with another ABI; every module header "
-        "and verb table well-formed for its slot class, no slot over 90%, "
-        "the spine under 12KB with its debug block; rr_mdir (read out of the "
-        "assembled spine) agrees with each stitched part's header, and each "
-        "part IS the gated binary; the carve's rows are the slot, segment "
-        "and cache-row KB rrabi.inc says; the module cache (7.4): classes, "
-        "alternates, every machine's PIN set fits the rows by this row's own "
-        "model, and the gate refuses rows too small, a KEEP module that "
-        "cannot be brought in and a claim over the ceiling. Red arms in "
-        "the row",
+        "off a private-tree build - rrbudget passes, REFUSES a doctored "
+        "module past a 64KB segment / with another ABI / grown past the "
+        "slot table the spine was assembled with, and only WATCHES (rc 0) "
+        "one past 40KB; every module header and verb table well-formed for "
+        "its slot class, the spine with its debug block; rr_mdir (read out "
+        "of the assembled spine) agrees with each stitched part's header, "
+        "and each part IS the gated binary; the carve's rows are the slot "
+        "and cache-row KB this row DERIVES from the modules (RR_ABI 34) and "
+        "the segment KB rrabi.inc says; the module cache (7.4): classes "
+        "(PIN resident, R3D FRESH, KEEP), a PIN slot its own, every "
+        "machine's cached set fits the rows by this row's own model, and the "
+        "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
+        "claim over the ceiling. Red arms in the row",
         needs=("nasm",)),
     Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
@@ -4317,7 +4319,10 @@ SOAK = [
         "PIN module's eviction refused; SYSTEM by keys from the cache with "
         "no part read; the RETURN DOOR reading ONE part with the flight on "
         "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
-        "later door reading nothing",
+        "later door reading nothing; NO PIN module in the cache and each "
+        "PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
+        "(a breakpoint on rr_main) at the later door byte for byte the first "
+        "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,

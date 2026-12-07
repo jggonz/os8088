@@ -128,20 +128,58 @@ fails only past its segment.
 growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 `RR_ABI` 17, 27, 28 and 31 grew W2, V, M1, M2, M3 and the cache by hand).
 
-### 2.2 The table (`make regulus`, `RR_ABI` 34, before 7.4's resident PIN modules)
+### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 
-| slot | KB | occupant(s): need (image + bss, or image + 1,536) | idle |
+| slot | KB | occupant(s): need (image + bss, or image + 1,536) | idle at the largest |
 |---|---|---|---|
-| V | 15 | VID 14,728; VP 13,394; VIDC 11,637 | 632 |
-| W1 | 18 | FLT 17,719 (image 16,183 + the loader's room) | 713 |
-| W2 | 31 | R3DK 31,482; R3DH 30,674; R3DP 30,529; R3DC 28,882 | 262 |
-| M1 | 19 | SHL 19,147 | 309 |
-| S | 10 | SND 9,682 | 558 |
-| X1 | 5 | DBG 4,146 | 974 |
-| X2 | 1 | (nothing: REC is not built) | 1,024 |
-| M2 | 21 | NAV 21,441 | 63 |
-| M3 | 18 | SCR 18,270 | 162 |
-| **slots** | **138** (220 at `RR_ABI` 31) | | |
+| V | 14 (20 at `RR_ABI` 31) | VID 14,265; VP 12,927; VIDC 11,171 | 71 |
+| W1 | 18 (28) | FLT 17,719 (image 16,183 + the loader's room) | 713 |
+| W2 | 31 (44) | R3DK 31,482; R3DH 30,674; R3DP 30,529; R3DC 28,882 | 262 |
+| M1 | 19 (32) | SHL 18,623 | 833 |
+| S | 10 (12) | SND 9,700 | 540 |
+| X1 | 4 (16) | DBG 3,722 | 374 |
+| X2 | 1 (8) | (nothing: REC is not built) | 1,024 |
+| M2 | 21 (32) | NAV 21,441 | 63 |
+| M3 | 18 (28) | SCR 17,752 | 680 |
+| **slots** | **136** (220) | | |
+
+**The map, machine by machine** (bytes in use of each block as that machine
+runs it - a slot's occupant's image + bss, COMPOSE's frame or its 256-byte
+header, the cache's images; the launch claim is one shape on every machine,
+2.2.1):
+
+| block | KB | CGA | VGA, EGA | a lone Hercules | Hercules + colour |
+|---|---|---|---|---|---|
+| slot V | 14 | VIDC 11,171 | VP 12,927 | VIDH 14,265 | VIDH 14,265 |
+| slot W1 | 18 | FLT 16,699 | FLT 16,699 | FLT 16,699 | FLT 16,699 |
+| slot W2 | 31 | R3DC 28,882 | R3DP 30,529 | R3DK 31,482 | R3DH 30,674 |
+| slot M1 | 19 | SHL 18,623 | = | = | = |
+| slot S | 10 | SND 8,493 | = | = | = |
+| slot X1 | 4 | DBG 3,657 (when loaded) | = | = | = |
+| slot X2 | 1 | - | - | - | - |
+| slot M2 | 21 | NAV 20,002 | = | = | = |
+| slot M3 | 18 | SCR 17,752 | = | = | = |
+| **slots, used of 139,264** | 136 | 125,279 | 128,682 | 130,973 | 130,165 |
+| STATE | 10 | 7,130 + FLT's scratch | = | = | = |
+| SCENE | 2 | 1,550 | = | = | = |
+| COMPOSE | 16 | 15,356 | 256 | 256 | 15,356 |
+| TABLES | 8 | the ART 6,303, the glyphs 512 | = | = | = |
+| MODELS | 28 | the TEXT to 6,144, the PROPS 8,162 at 16,384 | = | = | = |
+| cache row 0 | 40 | R3DC, DBG, SCR: 39,968 | R3DP, DBG, SCR: 40,720 | R3DK, DBG, SCR: 40,352 | R3DH, DBG, SCR: 40,448 |
+| cache row 1 | 20 | NAV 19,920 | = | = | = |
+| **the launch claim** | **260** | | | | |
+| the spine's region (image + bss) | 10 | 9,842 | = | = | = |
+| **claim + spine** | **270 of the 454 ceiling: 184KB of headroom** | | | | |
+| free heap at the door, MartyPC's 640KB machines, no driver (`RRI_FREE`) | | **274.5KB** (125.0 at `RR_ABI` 31) | 274.5 (125.0; the XT's VGA) | 277.0 (127.5) | - |
+
+What the claim spends idle, the largest occupant of each slot counted: 4,560
+bytes of slots in KB rounding and X2's 1KB; about 15KB of COMPOSE on a VGA, an
+EGA and a lone Hercules (2.2.1); 752 to 1,568 bytes of the cache's rows;
+STATE's 3,110 beyond the run block before FLT's scratch; SCENE's 498; MODELS'
+4,126; TABLES' 1,377 between the ART and the glyphs. From `RR_ABI` 31: slots
+220 -> 136KB (2.1, and 2KB of D's glyphs), the cache 128 -> 60KB (7.4),
+STATE +2KB, the ceiling 440 -> 454 (2.3) - **the claim 410 -> 260KB and the
+headroom 20.5 -> 184KB**.
 
 | shared segment | size | used | what |
 |---|---|---|---|
@@ -278,12 +316,15 @@ ceiling keeps 18KB for it rather than the whole 32 - **13.5KB the game may
 now claim**, 14 under the KB-rounded ceiling. At `.out` the door puts the
 width back to `DSK_RAH_AUTO`: the caller owns that (18.95.8).
 
-**At `RR_ABI` 34**, the slots derived (2.1): the launch claim 330KB (slots
-138, shared segments 64, the cache 128); then the PIN modules resident in
-their slots and the cache derived (7.4): **262KB** (slots 138, shared
-segments 64, the cache 40 + 20) **and the spine 10: 272 of 440, 168KB of
-headroom** (20.5 at `RR_ABI` 31, when the claim was 410 and the spine counted
-at its 16KB budget).
+**At `RR_ABI` 34**, step by step: the slots derived (2.1) 410 -> 330KB; the
+PIN modules resident in their slots and the cache derived (7.4) -> 262KB;
+the glyphs once (2.2) -> **260KB** (slots 136, shared segments 64, the cache
+40 + 20) **and the spine 10: 270 of the 454KB ceiling, 184KB of headroom**
+(20.5 at `RR_ABI` 31, when the claim was 410, the ceiling 440 and the spine
+counted at its 16KB budget). NOT run: the game on the QEMU machine the free
+heap was measured on (a `SYSTEM.CFG` wanting the four drivers is a disk this
+tree has no tool to write); the door's `RRI_FREE` on MartyPC's machines is
+the map's last row.
 
 ## 3. The five rules a module lives by
 
