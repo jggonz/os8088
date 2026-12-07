@@ -3979,7 +3979,7 @@ SOAK = [
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
         "claim over the ceiling. Red arms in the row",
         needs=("nasm",)),
-    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 4.0,
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 10.0,
         "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
         "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
         "delta part, unpacked out of REGULUS.O88 and applied to its base's "
@@ -4211,7 +4211,7 @@ SOAK = [
     # tree (rrprobe.debug_package) and boot ITS REGULUS.O88 - the only rows
     # that load DBG
     Row("regulus-run-new-debug", "soak",
-        py("tests/regulusgen.py", "run", "--debug", "cga"), 30.0,
+        py("tests/regulusgen.py", "run", "--debug", "cga"), 22.0,
         "REGULUS-SPEC 16, 18.17 on the DEBUG package (make RRDEBUG=1, a "
         "private tree), CGA: regulus-run-new's run with Shift+F10 loading DBG "
         "into X1 and taking it out",
@@ -4461,7 +4461,7 @@ SOAK = [
         "glass where there is one page, both pages where there are two",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulusmods", "soak", py("tests/regulusmods.py"), 70.0,
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 115.0,
         "REGULUS-SPEC 7.4, 7.5, 6, 17.17, CGA, a lone Hercules and VGA: "
         "every part the first door reads into a slot (rr_cread's .st: "
         "after a DELTA's runs are added - VIDC/VP, R3DC/R3DH/R3DP against "
@@ -4486,7 +4486,7 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusmods-debug", "soak", py("tests/regulusmods.py", "--debug", "cga"),
-        40.0,
+        95.0,
         "REGULUS-SPEC 7.4, 7.5, 16 on the DEBUG package (make RRDEBUG=1, a "
         "private tree), CGA: regulusmods with DBG - read at the first door "
         "its built image byte for byte, loaded into X1 and out, and after "

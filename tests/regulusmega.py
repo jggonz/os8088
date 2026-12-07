@@ -586,14 +586,14 @@ def main():
         want(b and b.get("cread") == cread and b.get("err") == 0,
              "10. the second door read no part (RRI_CREAD %s -> %s)"
              % (cread, b and b.get("cread")))
-        box.key("shift+F10")
+        box.key("shift+F10")            # (a release package: no DBG, 16)
         gsleep(2)
         b = show("F10 (2)")
-        want(b and (b.get("flags", 0) & 2) and b["slotid"][5] == 6,
-             "10. Shift+F10 on the title loads DBG")
-        shot("09-door2-dbg")
-        box.key("shift+F10")
-        gsleep(1)
+        want(b and not (b.get("flags", 0) & 2) and b["slotid"][5] == 0
+             and b.get("err") == 0,
+             "10. Shift+F10 on the title loads nothing (no DBG in a release "
+             "package)")
+        shot("09-door2-f10")
         lane_leg()
         box.key("Escape")
         box.until(lambda: not box.in_fsx() or box.faults(),

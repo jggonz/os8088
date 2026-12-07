@@ -32,7 +32,7 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      the station, RRSIF_NOTGT). THE RETURN DOOR: slot M4 unloaded and STN
      evicted (NAV is resident since RR_ABI 49: the cache's one KEEP module
      is STN), the HOLD asked for - RRE_AGAIN, the bracket left and entered
-     again with RRDF_RESUME - and I back to SYSTEM; the flight CONTINUED:
+     again with RRDF_RESUME - and SYSTEM asked for again; the flight CONTINUED:
      the guest's blocks
      equal the reference advanced by the ticks the clock ran meanwhile (no
      keys: input 0), never a fresh setup. A SPAWNED FIGHT: a spawn record
@@ -412,7 +412,9 @@ def system(m, p, tag):
     check(r == K["RRE_AGAIN"] and p.cache()["doors"] > doors,
           "%s: the HOLD with STN evicted did not go by the return door (RES0 "
           "%04X)" % (tag, r))
-    key(p, "KeyI", K["RRMO_SYSTEM"], "I: the hold closed, back in SYSTEM")
+    r = p.mode("SYSTEM")                    # back to the flight: NAV and
+    check(r == 0, "%s: RRMB_MODE SYSTEM from the HOLD answered %04X"  # SCR
+          % (tag, r))                        # resident, no door
     mailbox(p, K["RRMB_HOST"], 1)
     _, st = state_block(m, p)
     gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]
