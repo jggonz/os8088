@@ -1,10 +1,15 @@
 # REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
-**Status (end of 2026-12-07): the owner has PICKED (sections 9-12); wave
-A0 is IN PROGRESS on its own branch, which adds the contract (SPEC 12.7)
-and this plan's section 13 when it lands; of the rest only the shared
-gauge's `JMP` and `CHG` are built (12.5). The order of what is left is
-REGULUS-PLAN's *Open work, in order*.** Sections 1-7 are the WEAPONS (a menu of
+**Status (late 2026-12-07, `9fba4e30b`, `RR_SIMVER` 36, `RR_ABI` 81): the
+owner has PICKED (sections 9-12) and the waves before shops are BUILT -
+A0, A1, A2, A3, A3u, A4's STN half and flight half, A5 and fuel F1
+(section 13; the contract is SPEC 12.7.1-12.7.14, 13.3.1-13.3.4, 18.20.1,
+19.9.2, 19.10.3, 19.18).** Not built: A4's kits, parts swapped, the
+passives' readers and the 8 km scan's tiers; F2 (after shops); A6 (the
+rares' own looks, with Phase 5). The owner is play-testing; every question
+still open for the owner is in
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md), and the order of
+what is left is REGULUS-PLAN's *Open work, in order*. Sections 1-7 are the WEAPONS (a menu of
 28); **section 8 is the UTILITY SLOT and its menu of 24**, added at the
 owner's request the same day; **section 9 is the owner's PICK of sixteen
 weapons** and what it changes (the classes re-fitted, the gatling's dots,
@@ -14,7 +19,7 @@ ammunition for four fights, FUEL); **section 11 is the owner's pick of the
 UTILITIES** (seventeen, the shield and plant upgrade path, the base 8 km
 scan); **section 12 is the third round** (two fuels and running out, the
 upgrade and swap model, the shared gauge, CROWNS, the jammer at 4 km,
-weight); **section 13 is what wave A0 BUILT** (2026-12-07). Where a later section and an earlier one
+weight); **section 13 is what the waves BUILT** (A0 to A5 and F1, 2026-12-07). Where a later section and an earlier one
 differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
@@ -920,7 +925,9 @@ recordings keep flying every weapon.
 
 ## 7. Open questions for the owner, each with a recommendation
 
-*After the owner's pick, section 9.9 says which of these are answered.*
+*After the owner's pick, section 9.9 says which of these are answered; what
+is still open is 12.8's list, and every open question is now in
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md).*
 
 - **Q1 Which weapons?** Tick the menu. Recommend the twelve marked `[x]`
   (with the three that exist: fifteen), which cover every role of the
@@ -1379,7 +1386,8 @@ one of the two moves to a topic (Q7).
 ### 8.8 Open questions for the owner (utilities)
 
 *Q-U2, Q-U3 and Q-U7 were answered in section 10 (10.2, 10.5); Q-U1 (which
-utilities) in section 11.*
+utilities) in section 11; what is still open is 12.8's list and
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md).*
 
 - **Q-U1 Which utilities?** Recommend the eight marked: the owner's four
   (MANTLE, PORTCULLIS, GLEANER, PANNIER), THISTLE, TINKER, COURSER and
@@ -1779,7 +1787,8 @@ FLINT drew two every few frames; the guns' dots ~4k a frame while firing.
 ### 9.9 Open questions, after the pick
 
 *Answered by the owner on 2026-12-07: section 10. What remains open is
-10.6.*
+12.8's list (in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) with
+every other).*
 
 Answered and closed: section 7's Q1 (which weapons), Q2 (the rares), Q6
 (the ATLAS's arc: the front hemisphere, with THISTLE - 9.3). Still open
@@ -2357,6 +2366,9 @@ U, V and B are on the key rework's list.
 - **Q-U11 The 8 km scan's two tiers** (11.3): `CONTACT` and the tier
   beyond 8 km, the full scan inside.
 
+*12.8 is the later list; every one still open is in
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md).*
+
 Closed by this round: Q-U1 (which utilities), Q7 (names on a scan: a table
 in SCR, 11.3).
 
@@ -2644,7 +2656,9 @@ speed) stays as it is.
 | A5, A6 | as 10.6 |
 | the meta-store phase | **12.4's candidates**, with jump-fuel capacity first (the stranding's way out) |
 
-**Before shops**: A0-A4 and F1. F2 can follow.
+**Before shops**: A0-A4 and F1. F2 can follow. *As built (section 13):
+A0-A3u, A4's two halves, A5 and F1 BUILT; A4's kits, swaps, the passives'
+readers and the 8 km tiers, F2 and A6 not.*
 
 **Answered and closed by this round**: Q-W7 (MASTIFF's bonus is the
 owner's play test, unchanged), Q-U4 (weight), Q-U5 (a third slot: a CROWNS
@@ -2652,25 +2666,30 @@ candidate), Q5 (upgrades belong; slots swap for a fee), Q-F1 and Q-F2
 (two tanks; running out as 12.2), Q-W8 (pierce to a limit), Q-W9 (4 km;
 9/8 stands).
 
-**Still open:**
+**Still open** - each now numbered in
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) (given in
+brackets), with the waves' own questions on the arms beside them (Q6, Q9-Q19,
+Q22-Q26 there). Q-F3, Q-F5, Q-G1 and Q-S1 are BUILT as recommended, for the
+play test:
 
-- **Q8** the rest of the first, cut-off weapon list.
-- **Q-U6** GLEANER not sold until salvage lands.
-- **Q-U9** THISTLE and TUSK as utilities (recommended, 11.5).
-- **Q-U10** the aim cap (the owner's play test, 12.1).
-- **Q-U11** the scan's two tiers either side of 8 km (11.3).
-- **Q-F3** the stocking odds by tier and the always-stocks rules (12.2).
+- **Q8** the rest of the first, cut-off weapon list (Q21).
+- **Q-U6** GLEANER not sold until salvage lands (Q36).
+- **Q-U9** THISTLE and TUSK as utilities (recommended, 11.5; built so: Q16).
+- **Q-U10** the aim cap (the owner's play test, 12.1; Q17).
+- **Q-U11** the scan's two tiers either side of 8 km (11.3; Q19).
+- **Q-F3** the stocking odds by tier and the always-stocks rules (12.2; Q4).
 - **Q-F4** the subspace roll's odds, the tanker's 3x premium and its
-  cargo-for-fuel trade, the pirate's 10-20 units (12.2).
+  cargo-for-fuel trade, the pirate's 10-20 units (12.2; Q44).
 - **Q-F5** the interim rule until F2: an empty subspace tank may still jump
-  to a station in the same system.
+  to a station in the same system (built so; whether it should reach a gate
+  too is Q39).
 - **Q-G1** the gauge's priority (the drive's spool over the weapon) and
-  MANTLE kept off it (12.5).
-- **Q-S1** the swap fee: 10% of the value, at least 25 CR (12.3).
+  MANTLE kept off it (12.5; Q18).
+- **Q-S1** the swap fee: 10% of the value, at least 25 CR (12.3; in Q29's table).
 
 ---
 
-## 13. Built: wave A0 (2026-12-07, `RR_SIMVER` 25, `RR_ABI` 53)
+## 13. Built: wave A0 (2026-12-07, `RR_SIMVER` 25, `RR_ABI` 53) and the waves after it, to A5 and F1 (`RR_SIMVER` 36, `RR_ABI` 81)
 
 The contract is SPEC 12.7.1-12.7.8 (with 12.3, 19.6 and 19.7 amended);
 where it and this plan differ, the SPEC is right. **Ticked = built and
@@ -2742,10 +2761,12 @@ tested; unticked = in the contract only, for the wave named.**
   `putil` and `utim`; HAUBERK, QUIVER and SQUIRE as derive terms (SQUIRE
   stacking with FOCUS to +20), PANNIER's cells, GLEANER's salvage, WARHORN's
   and HUSH's odds, PRIESTHOLE and MASTHEAD as `rrship.util_terms` numbers.
-  Not built: the HUD's utility lamps and NOTEs (the cockpit's), the record's
-  utilities flown (A4's `rrderive.inc`), REPRIEVE emptying the record's slot
-  (A4), the passives' readers (STN, NAV, salvage, the map), MASTHEAD (later),
-  the enemy's active utility (A5).
+  Not built then: the HUD's utility lamps and NOTEs, the record's utilities
+  flown and REPRIEVE emptying the record's slot - all BUILT since (A4's
+  flight half below; SPEC 12.7.13, `RR_ABI` 72), and the enemy's active
+  utility (A5, BUILT below); still not built: the passives' readers (STN's
+  PRIESTHOLE, NAV's WARHORN and HUSH, PANNIER's cells, GLEANER with
+  salvage) and MASTHEAD (later).
 - [x] **F1 (`RR_SIMVER` 35, `RR_ABI` 77; SPEC 13.3.2, 17.8.1, 18.20.1,
   19.18.4): FUEL** - the two tanks in the NAV block (taken from the ship
   record at a run's set-up, CONTINUE and launch; given back at every save
@@ -2761,11 +2782,16 @@ tested; unticked = in the contract only, for the wave named.**
   record's draw (STN's), shared as `rrfuel.inc` by NAV and SCR - no GENVER
   move. `EVT_REFIT` carries the tanks (12 bytes); `EVT_FUEL` is left to
   F2's tanker. Measured on the host: the economy table (the diary, F1).
-- [ ] Still to build:
-  the PARTS screen, swaps,
-  upgrades bought, the ARMOURY's items, the 8 km scan, weight as cargo only
-  (A4); a known destination's jump-fuel stock on the galaxy map (with the
-  map's scan phase); ADRIFT and the rest of the subspace roll (F2).
+- [x] **A4's two halves** (below: STN's, `RR_ABI` 62; the derived ship
+  flown, `RR_ABI` 72; the flight's lamps and notes, `RR_ABI` 79) and **A5**
+  (below, `RR_SIMVER` 36, `RR_ABI` 81).
+- [ ] Still to build: A4's KITS (no kit item exists yet), PARTS SWAPPED
+  (PLANT, DRIVE, ARMOUR, SHIELD), the passives' readers and the 8 km scan's
+  tiers (SCR); a known destination's jump-fuel stock on the galaxy map
+  (with the map's scan phase); ADRIFT and the rest of the subspace roll
+  (F2); A6's rares' own looks (CORONA's lines, LODESTONE's round back a
+  jump). (Weight as cargo only and the upgrades, fits and ARMOURY at a
+  station are BUILT.)
 
 **A4's FLIGHT half BUILT** (`RR_ABI` 79, `RR_SIMVER` unchanged at 35: no
 tick rule moved; SPEC 13.3.4): the UTILITY LAMPS - `RRSX_UTIL`, a nibble a
@@ -2821,5 +2847,6 @@ station (12.3: upgrades bought and belonging, a weapon or utility fitted
 from the hold for 10% / 25 CR, the old one into that cell, an upgraded one
 an ARMOURY instance), REARM (racks and reserves at each weapon's round
 price, flares), REFUEL (both tanks, jump fuel by the stocking rule) and
-the market. Not built: kits, parts swapped, the passives, the flight
-flying the fitted record (`rrderive.inc`), fuel spent (F1's NAV half).
+the market. Not built then: kits, parts swapped, the passives, the flight
+flying the fitted record and fuel spent - the last two BUILT since
+(`rrderive.inc`, `RR_ABI` 72, SPEC 12.7.13; F1 above).

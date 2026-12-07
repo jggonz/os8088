@@ -1,28 +1,29 @@
 # Regulus Run ship art: the flyable hulls, the enemy hulls and the hold outlines
 
 Status: **models authored and proved, and WIRED** (authored 2026-12-07,
-wave H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S25;
+wave H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S27;
 wired the same day, `RR_ABI` 58 / `RR_SIMVER` 26: PROPS ids 30-37 in
-`rrmodel.PROP_IDS`, REGULUS-SPEC 11.6.1 and 19.9.1 - the rest of this
-paragraph is how it stood before). The
-`.rrm` sources are in `apps/regulus/models/ships/`. No model id, no PROPS row, no part,
-no table names them yet: the wiring is another wave's. They are outside
-`models/` (which `t_regulus_model` holds equal to `RRMDL_*`) and outside
-`models/props/` (which `rrmodel.py props` packs whole), so the build and
-its gates do not see them. `rrmodel.py --selfcheck` compiles and proves
-them with the shipped models and props; `rrshipart.py --selfcheck` holds
-them to the flyable ships' budgets and the station's ceiling, and proves
-the hold masks inside the outlines.
+`rrmodel.PROP_IDS`, REGULUS-SPEC 11.6.1 and 19.9.1). The `.rrm` sources are
+in `apps/regulus/models/ships/`; the five new classes fly their own hulls,
+CUTTER, PICKET and FRIGATE fly as enemies, and the hold's outlines and masks
+are drawn by STN (REGULUS-SPEC 19.14). `rrmodel.py --selfcheck` compiles
+and proves them with the shipped models and props; `rrshipart.py
+--selfcheck` holds them to the flyable ships' budgets and the station's
+ceiling, and proves the hold masks inside the outlines. *Before the wiring*
+no model id, PROPS row, part or table named them, and the build and its
+gates did not see them - the sections below were written then and describe
+the art, which has not changed.
 
 The class names are the owner's (2026-12-07): WREN, KITE, CORSAIR,
-MASTIFF, PILGRIM and ATLAS. REGULUS-SHIPS-PLAN 3.1 still calls three of
-them HALBERD, DROVER and CARAVEL. **LANTERN and MAGPIE are in this phase
-too** (the owner, 2026-12-07: "no reason not to have all we plan to in"):
-their sketches were finished into flyable hulls in a second pass (section
-1.1), with masks proved; `rrshipart.LATER` holds them apart from
-`rrshipart.CLASSES` only because `tools/rrship.py`'s selfcheck compares
-that list to its own six, and the two rows move across when rrship gives
-ids 6 and 7 their stats.
+MASTIFF, PILGRIM and ATLAS (REGULUS-SHIPS-PLAN 3.1 called three of them
+HALBERD, DROVER and CARAVEL before the owner's answer; SHIPS-PLAN 8 records
+it). **LANTERN and MAGPIE are in this phase too** (the owner, 2026-12-07:
+"no reason not to have all we plan to in"): their sketches were finished
+into flyable hulls in a second pass (section 1.1), with masks proved; all
+eight are `rrshipart.CLASSES` since H2 gave ids 6 and 7 their stats (the
+separate `LATER` list is gone). Still open for this art: a player livery
+(KITE and CORSAIR wear the pirates' colours;
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) Q62).
 
 ## 1. The hulls
 
