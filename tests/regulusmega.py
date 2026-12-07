@@ -266,7 +266,9 @@ def main():
         for byte, the RUN block's node and from, at the gate named for the
         node left - then Esc: the run saved, the TITLE."""
         import rrgal as G
-        box.key("n")
+        box.key("2")                    # SLOT 2 (19.7): selected, no disk
+        gsleep(1)
+        box.key("Return")               # NEW RUN, the empty slot's first choice
         gsleep(1)
         box.key("Return")
         b = to_mode(K["RRMO_SYSTEM"], "NEW RUN 2A17 -> fly")
@@ -362,6 +364,8 @@ def main():
         shot("02-title")
 
         # --- 3. setup -----------------------------------------------------
+        box.key("Down")                 # QUICK SKIRMISH (19.7.1: the front screen's second choice)
+        gsleep(0.5)
         box.key("Return")
         box.until(lambda: (blk() or {}).get("mode") == 1 or box.faults(),
                   "setup", 60)
@@ -631,17 +635,32 @@ def main():
             # 10b's Esc saved the run: kern_mega's DEFERRED write (18.22,
             # RRSV_DEFER in a real-mode bracket), off C: and through
             # rrgal's fence - LIVE, at the node the lane arrived at
+            # - the SLOT FILE (19.7): the whole file written at the exit, slot
+            # 2 (selected by its key) LIVE at the lane's end, the other
+            # eight EMPTY, and the selection kept in REGULUS.CFG
             import rrgal as G
-            sv = os.path.join(out, "regulus.run")
-            r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.RUN",
+            import rrship as RS
+            sv = os.path.join(out, "regulus.sav")
+            r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.SAV",
                                 sv], env=env, capture_output=True, text=True)
-            why, rec = G.load_save(open(sv, "rb").read() if r.returncode == 0 else None)
-            want(why == G.RW_OK and rec["state"] == G.RS_LIVE
-                 and rec["run"][G.run_at("run_node")] == LANE["to"],
-                 "11. 10b's Esc wrote REGULUS.RUN after the bracket: rrgal's fence "
-                 "%s, state %s, node %s (want OK, LIVE, %d; %s)"
-                 % (why, rec and rec["state"], rec and rec["run"][G.run_at("run_node")],
-                    LANE["to"], r.stderr.strip()))
+            sl = RS.load_save(open(sv, "rb").read() if r.returncode == 0 else None)
+            why, rec = sl[1]
+            others = [w for k, (w, _) in enumerate(sl) if k != 1]
+            want(why == RS.SW_OK and rec["state"] == RS.SS_LIVE
+                 and rec["run"][G.run_at("run_node")] == LANE["to"]
+                 and others == [RS.SW_EMPTY] * 8,
+                 "11. 10b's Esc wrote REGULUS.SAV after the bracket: slot 2 by rrship's "
+                 "fence %s, state %s, node %s, the others %s (want OK, LIVE, %d, all "
+                 "EMPTY; %s)" % (why, rec and rec["state"],
+                                 rec and rec["run"][G.run_at("run_node")], others,
+                                 LANE["to"], r.stderr.strip()))
+            cf = os.path.join(out, "regulus.cfg")
+            r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.CFG",
+                                cf], env=env, capture_output=True, text=True)
+            cfg = open(cf, "rb").read() if r.returncode == 0 else b""
+            want(len(cfg) == 4 + K["RRO_NOPT"] and cfg[4 + K["RRO_SLOT"]] == 1,
+                 "11. REGULUS.CFG keeps the selected slot (RRO_SLOT 1: slot 2): %r"
+                 % cfg.hex())
     except Exception as e:
         FAILS.append("exception: %s" % e)
         print("regulusmega: EXCEPTION %s" % e, flush=True)

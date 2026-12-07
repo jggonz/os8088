@@ -3024,6 +3024,75 @@ carries for its bars), NAV +22, VIDH +89, VIDC +56, VP +56.
 **Not tested here:** kern_mega (H9's pass), a real 5150; the ship status
 panel, the save and CONTINUE's routing (H1, H4, H5).
 
+## 2026-12-07 - Nine save slots and a new front screen (Wave H1, `RR_ABI` 40)
+
+**The story.** The owner: *"The front splash says which Save Slot you have
+selected. Change slots with 1-9. If no save exists, one gets created. A
+slot can be deleted with D and a confirmation."* And: *"Unlocks are per
+slot - a slot is a save, and a save has its own progression."* Wave H1 of
+REGULUS-SHIPS-PLAN builds that half of Phase 4a: `REGULUS.SAV` with nine
+slots, the title rebuilt round them, and the RUN block moved to its v3
+layout so the waves after it (the hold, credits, the new-run pages) have
+room to write.
+
+**What the screen is.** Under REGULUS RUN, four rows: the selected slot's
+box on the left (`SLOT 3`, `RUN AT NOMAR`, `JUMPS 0  WREN`, `CROWNS 0`)
+and two choices on the right, picked with the arrows and Enter "as on the
+options screen today": NEW RUN or, on a live slot, CONTINUE with ABANDON
+RUN a Left/Right away; and QUICK SKIRMISH, which is the old SETUP. The
+last row is the hint, and also the place a question is asked (`DELETE SLOT
+3?  Y DELETES  ANY KEY KEEPS`, `ABANDON THE RUN AT NOMAR?  Y/N`) and an
+answer given (`RUN ABANDONED  CROWNS +10`). It is a row table like SHL's
+other pages (15.8), so a key redraws only the cells it changed: Down and
+Up are 36 glyph cells, a slot key the one digit.
+
+**Decisions made on the way** (each in SPEC 19.7.1):
+
+- A slot cannot be written at the seed page's Enter, because the RUN
+  block does not exist until NAV makes it at the run's door. So NEW RUN's
+  save is the save F10 makes, two frames into the run's first SYSTEM
+  flight - `SAVING RUN`, then `RUN SAVED` - with the new pilot's META.
+- Until H5's ship select, a NEW RUN flies class 0, the one class a new
+  pilot owns, whatever SETUP's YOU row last chose. CONTINUE flies the
+  record's class.
+- ABANDON borrows CONTINUE's way in: the slot's run into STATE, ALIVE
+  cleared, the award paid as a death and counted as an abandon. One thing
+  had to be kept by hand: CONT zeroes the galaxy head in STATE (NAV
+  regenerates it), so the spine puts the record's own head back when it
+  packs an abandon - otherwise the record would differ from
+  `rrship.run_end`'s in four bytes nobody reads.
+- The confirmation text was shortened to fit the CGA's forty cells.
+- The owner's late change (eight classes, not six) moved META's unlocked
+  classes from a byte to a WORD before any code read it, and the guest's
+  fence takes the class count from a file generated out of `rrship.py`
+  (`rrshipf.inc`), so LANTERN and MAGPIE arriving in H2 move the fence
+  and the box's class names with them.
+
+**The write.** `OSAPI_FILE_WRITE_AT` wants the offset on a cluster, so the
+spine writes the cluster that holds the slot, out of its in-memory image of
+the whole file, through a new `od_write_at` in `apps/os88data.inc` (behind
+a define, so the other packages' bytes do not move). The first write of a
+session is the whole file, exactly as `od_write`'s always was.
+
+**Measured on MartyPC, 360KB floppies** (SPEC 19.7.2): the session's first
+write, the whole file, 1.40-1.53 s and six `int 13h` calls; every later
+save, the slot's cluster in place, 0.53-0.69 s and three; a delete
+0.59-0.72 s and two; the load 0.44 s and one. Picking a slot with 1-9
+makes no disk call at all - the row counts the floppy controller from
+outside to prove it.
+
+**What the tests found.** The unicorn row ran the fence on each slot
+alone, so it passed; the first MartyPC run of the new keys row hung on
+the second launch. The slot loop in the load kept its counter in CX, and
+the fence used CX for the hold's walk. The host row now runs the whole
+load too, with the kernel's read answered by the test, and its red arm is
+exactly that bug. The ABANDON galaxy-head difference above was the keys
+row's catch as well.
+
+**Tested:** `regulus-save-exact` (host), `regulus-slots` on CGA, Hercules
+and VGA, red by hand (the slot key not sent); the rest of the regulus rows
+in the wave's one scoped soak.
+
 ## 2026-12-07 - Wave H4's first half: the hold and the station in the viewscreen (`RR_ABI` 39)
 
 **The story.** The owner chose the concept's layout A *inside* the

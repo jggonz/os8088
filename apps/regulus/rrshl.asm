@@ -46,6 +46,7 @@
 
 %define FSIM_NOAREAS                ; (the areas' names, not FLT's table)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
+%include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -74,6 +75,9 @@ SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
                                     ; width whatever it says)
 S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
 S_F8        equ 42h
+SH_BOXN     equ 4                   ; the slot box: lines...
+SH_BOXW     equ 20                  ; ...of cells (rrship.BOX_W 19 and a margin)
+SH_CHW      equ 14                  ; a choice's value, cells
 SH_NOPTR    equ 6                   ; the options (sh_otab's rows, checked there)
 ; sh_save's answers (AX)
 SV_PEND     equ 0FFFEh              ; a checkpoint is still being worked out
@@ -107,6 +111,7 @@ sh_init:
     mov byte [sh_nser], 0
     mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
     mov word [sh_nrun], 0
+    mov word [sh_tsel], 0           ; (the front screen's first choice)
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -313,7 +318,13 @@ sh_geom:
 ; the modes
 ; =============================================================================
 
-; --- TITLE -------------------------------------------------------------------
+; --- TITLE (REGULUS-SPEC 19.7.1, Wave H1: the front screen) -----------------
+; The selected save SLOT's box at the left of four lines and the two choices
+; beside it - the run (CONTINUE or ABANDON RUN on a live slot, Left and Right
+; flip them; NEW RUN otherwise) and QUICK SKIRMISH - chosen with Up, Down and
+; Enter as on the options page. 1-9 select a slot (no disk: the nine records
+; are the spine's, in memory), D deletes it after Y, O the options, Esc
+; quits. The hint row is also the confirmation's and a message's
 sh_title:
     cmp byte [sh_cfg], 1            ; (the OPTIONS and NEW RUN pages are the
     je sh_config                    ; title's: sh_cfg 1, 2)
@@ -322,10 +333,10 @@ sh_title:
     jne .on
     mov byte [sh_ent], 1
     call sh_note0
-    call sh_fact                    ; the RUN row's fact (18.22)
-    mov byte [sh_tgen], 0
-    call sh_blink
-    mov [sh_blk], al
+    xor ax, ax
+    mov [sh_tgen], al
+    mov [sh_tcf], ax                ; (and sh_tmsg: no confirmation, no message)
+    call sh_tbox
     mov si, sh_pg_title
     call sh_popen
     mov byte [sh_rend], 0
@@ -337,43 +348,15 @@ sh_title:
     jz .nk
     mov dx, [sh_now]
     mov [sh_idle], dx
-    cmp al, K_ENTER
-    jne .o
-    mov al, RRMO_SETUP
-    jmp sh_mode_go
-.o:
-    mov dl, al                      ; O: the options page
-    or dl, 20h
-    cmp dl, 'o'
-    jne .n
-    mov word [sh_ent], 0100h        ; (sh_ent 0, sh_cfg 1: drawn whole)
-    ret
-.n:
-    cmp dl, 'n'                     ; N: NEW RUN (18.17)
-    jne .c
-    mov word [sh_ent], 0200h
-    ret
-.c:
-    cmp dl, 'c'                     ; C: CONTINUE, when there is a run to
-    jne .e                          ; continue (greyed, nothing: 18.22)
-    jmp sh_cont
-.e:
-    cmp al, K_ESC
-    jne .nk
-    RR_SVC RRSV_QUIT
-    ret
+    call sh_tkey                    ; CF=1: the screen is left
+    jc .x
+    call sh_pdraw                   ; (the rows a key changed: 15.8)
 .nk:
     mov ax, [sh_now]
     sub ax, [sh_idle]
     cmp ax, SH_IDLE
-    jb .bl
+    jb .sc
     call sh_demo_go
-.bl:
-    call sh_blink                   ; PRESS ENTER, on and off: its row drawn
-    cmp al, [sh_blk]                ; only when its state changes
-    je .sc
-    mov [sh_blk], al
-    call sh_pdraw
 .sc:
     mov ax, [sh_now]                ; the ship on show: a new one every 512
     mov cl, 9                       ; ticks, of the three
@@ -383,13 +366,470 @@ sh_title:
     div bx
     mov al, dl
     jmp sh_scene
+.x:
+    ret
 
-; sh_blink - AL = PRESS ENTER's state now, 1 on (16 ticks each)
-sh_blink:
-    mov ax, [sh_now]
-    mov cl, 4
-    shr ax, cl
-    and al, 1
+; sh_tkey - AX = a key on the title. CF=1 when it leaves the screen
+sh_tkey:
+    cmp byte [sh_tcf], 0            ; A CONFIRMATION is modal: Y does it,
+    je .k0                          ; any other key keeps (19.12)
+    jmp sh_tconf
+.k0:
+    mov byte [sh_tmsg], 0           ; (a message goes with the next key)
+    mov dl, al
+    sub dl, '1'                     ; 1-9: THE SLOT, selected - no disk
+    cmp dl, RRSS_N - 1
+    ja .d
+    add dl, 1
+    mov al, RRRQ_SEL
+    RR_SVC RRSV_RUN
+    jmp .new
+.d:
+    mov dl, al
+    or dl, 20h
+    cmp dl, 'd'                     ; D: DELETE, after Y
+    jne .o
+    call sh_tsw
+    cmp al, RRSW_EMPTY
+    jne .dc
+    mov si, sh_s_isempt             ; SLOT 3 IS EMPTY
+    jmp sh_tsay
+.dc:
+    mov byte [sh_tcf], 1
+    mov si, sh_s_delq               ; DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS
+    jmp sh_tsay
+.o:
+    cmp dl, 'o'                     ; O: the options page
+    jne .es
+    mov word [sh_ent], 0100h        ; (sh_ent 0, sh_cfg 1: drawn whole)
+    stc
+    ret
+.es:
+    cmp al, K_ESC
+    jne .ud
+    RR_SVC RRSV_QUIT
+    stc
+    ret
+.ud:
+    cmp ah, S_UP                    ; the two choices
+    je .flip
+    cmp ah, S_DOWN
+    jne .lr
+.flip:
+    xor byte [sh_tsel], 1
+    ret
+.lr:
+    cmp ah, S_LEFT                  ; CONTINUE / ABANDON RUN, on a live slot
+    je .lr2
+    cmp ah, S_RIGHT
+    jne .en
+.lr2:
+    cmp byte [sh_tsel], 0
+    jne .x
+    cmp byte [sh_tlive], 0
+    je .x
+    xor byte [sh_tsub], 1
+    ret
+.en:
+    cmp al, K_ENTER
+    jne .x
+    cmp byte [sh_tsel], 0
+    je .run
+    mov al, RRMO_SETUP              ; QUICK SKIRMISH: today's setup
+    call sh_mode_go
+    stc
+    ret
+.run:
+    cmp byte [sh_tlive], 0
+    je .nr
+    cmp byte [sh_tsub], 0
+    jne .ab
+    call sh_cont                    ; CONTINUE
+    stc
+    ret
+.ab:
+    mov byte [sh_tcf], 2            ; ABANDON RUN, after Y: ABANDON THE RUN
+    mov si, sh_s_abq                ; AT NOMAR?  Y/N
+    call sh_tsay
+    mov si, sh_tnm
+    call sh_nm8
+    mov si, sh_s_abq2
+    call sh_cpy
+    mov byte [di], 0
+    clc
+    ret
+.nr:
+    mov word [sh_ent], 0200h        ; NEW RUN: the seed page (H5's pages
+    stc                             ; come before it)
+    ret
+.new:                               ; a slot changed: its box, the first
+    mov word [sh_tsel], 0           ; choice (and sh_tsub: CONTINUE)
+    jmp sh_tbox
+.x:
+    clc
+    ret
+
+; sh_tconf - the confirmation's key (AL): Y does it, anything else keeps
+sh_tconf:
+    mov bl, [sh_tcf]
+    xor cx, cx
+    mov [sh_tcf], cx                ; (and sh_tmsg: the question goes)
+    or al, 20h
+    cmp al, 'y'
+    jne .x
+    cmp bl, 1
+    jne .ab
+    mov al, RRRQ_DEL                ; DELETE: the slot zeroed and written
+    RR_SVC RRSV_RUN
+    jc .f
+    mov si, sh_s_deled              ; SLOT 3 DELETED
+    call sh_tsay
+    jmp short .b
+.ab:
+    call sh_abandon                 ; ABANDON: ended, paid as a death
+    jc .f
+    mov si, sh_s_aband
+    call sh_tsay                    ; RUN ABANDONED  CROWNS +35
+    mov ax, [sh_meta + RRMS_LAST]
+    call sh_tdec
+    jmp short .b
+.f:
+    call sh_rsmsg                   ; NO SYSTEM\APPDATA, ... FAILED Enn
+    call sh_tsay
+.b:
+    mov word [sh_tsel], 0
+    call sh_tbox
+.x:
+    clc
+    ret
+
+; sh_tsay - SI -> a NUL-ended message (< 40) for the hint row. Leaves DI
+; past it in sh_tm (sh_tdec appends)
+sh_tsay:
+    push ds
+    pop es
+    mov di, sh_tm
+    mov byte [sh_tmsg], 1
+.l:
+    lodsb
+    cmp al, '#'                     ; '#': the slot's digit
+    jne .s
+    mov al, [sh_tslot]
+.s:
+    stosb
+    or al, al
+    jnz .l
+    dec di
+    clc
+    ret
+sh_tdec:                            ; AX appended in decimal to sh_tm
+    call sh_dec
+    mov byte [di], 0
+    ret
+
+; sh_tsw - AL = the selected slot's RRSW_*, ES = the spine's segment, BX =
+; the slot less one
+sh_tsw:
+    mov es, [rr_ctx + RRC_SDS]
+    mov bl, [es:RR_OPT_OFF + RRO_SLOT]
+    xor bh, bh
+    mov al, [es:RR_RUN_OFF + RRSAV_SW + bx]
+    ret
+
+; sh_tbox - the SLOT box's four lines (rrship.box_lines) into sh_box, 20
+; cells each, out of the selected slot's record; sh_tlive, sh_tslot, sh_tnm
+sh_tbox:
+    push ds
+    pop es
+    mov di, sh_box                  ; blanks first
+    mov cx, SH_BOXN * SH_BOXW
+    mov al, ' '
+    rep stosb
+    call sh_tsw                     ; AL = RRSW_*, BX = the slot less one
+    mov dl, al
+    mov al, bl
+    add al, '1'
+    mov [sh_tslot], al
+    mov byte [sh_tlive], 0
+    mov ah, bl                      ; the record: the image + (slot - 1) x 512
+    xor al, al
+    shl ax, 1
+    add ax, [es:RR_RUN_OFF + RRSAV_IMG]
+    xchg si, ax
+    mov dh, [es:RR_RUN_OFF + RRSAV_WHY]
+    push ds                         ; what the box needs, out of the spine
+    push es
+    push ds
+    pop es
+    pop ds
+    mov di, sh_trc
+    mov cx, (RRRS_RUN + RRRN_SHIP + RRSH_SIZE) / 2
+    rep movsw                       ; (the head, META and the run's head)
+    pop ds
+    push ds
+    pop es
+    mov di, sh_box + 1              ; line 0: SLOT 3
+    mov si, sh_s_slot
+    call sh_cpy
+    mov al, [sh_tslot]
+    stosb
+    mov di, sh_box + SH_BOXW + 1    ; line 1: the state
+    mov si, sh_s_bnread
+    cmp dl, RRSW_BAD
+    jne .b1
+    cmp dh, RRRW_ERR
+    je .cp
+    mov si, sh_s_bdmg
+    jmp .cp
+.b1:
+    mov si, sh_s_bempty
+    cmp dl, RRSW_EMPTY
+    je .cp
+    mov al, [sh_trc + RRRS_STATE]
+    cmp al, RRS_LIVE
+    je .live
+    mov si, sh_s_bnew
+    cmp al, RRS_FRESH
+    je .ok
+    mov si, sh_s_blast              ; LAST RUN: KILLED / REGULUS / ABANDONED
+    call sh_cpy
+    mov al, [sh_trc + RRRS_STATE]
+    mov si, sh_s_killed
+    cmp al, RRS_KILLED
+    je .ok
+    mov si, sh_s_regul
+    cmp al, RRS_WON
+    je .ok
+    mov si, sh_s_babnd
+.ok:
+    call sh_cpy
+    mov di, sh_box + 2 * SH_BOXW + 1    ; line 2: SHIPS 1/8 (the classes
+    mov si, sh_s_ships              ; unlocked of RRSHP_CLASSES)
+    call sh_cpy
+    mov ax, [sh_trc + RRRS_META + RRMS_UNLOCKED]
+    xor bx, bx
+    mov cx, RRSHP_CLASSES
+.u:
+    shr ax, 1
+    adc bx, 0
+    loop .u
+    xchg ax, bx
+    call sh_dec
+    mov al, '/'
+    stosb
+    mov ax, RRSHP_CLASSES
+    call sh_dec
+    jmp short .cr
+.live:
+    mov byte [sh_tlive], 1
+    mov si, sh_s_brun               ; RUN AT NOMAR
+    call sh_cpy
+    mov si, sh_trc + RRRS_NAME
+    call sh_nm8
+    push di
+    mov si, sh_trc + RRRS_NAME      ; (the name, for ABANDON's question)
+    mov di, sh_tnm
+    movsw
+    movsw
+    movsw
+    movsw
+    pop di
+    mov di, sh_box + 2 * SH_BOXW + 1    ; line 2: JUMPS 3  WREN
+    mov si, sh_s_bjumps
+    call sh_cpy
+    mov ax, [sh_trc + RRRS_RUN + RRRN_JUMPS]
+    call sh_dec
+    mov al, ' '
+    stosb
+    stosb
+    mov al, [sh_trc + RRRS_RUN + RRRN_SHIP + RRSH_CLASS]
+    mov ah, 8
+    mul ah
+    add ax, rrshp_cname
+    xchg si, ax
+    mov cx, 8
+.cn:
+    lodsb
+    cmp al, ' '
+    je .cr
+    stosb
+    loop .cn
+.cr:
+    mov di, sh_box + 3 * SH_BOXW + 1    ; line 3: CROWNS 140
+    mov si, sh_s_crown
+    call sh_cpy
+    mov ax, [sh_trc + RRRS_META + RRMS_PTS]
+    jmp sh_dec
+.cp:
+    jmp sh_cpy                      ; (neither writes a NUL)
+
+; sh_nm8 - DS:SI -> 8 bytes NUL-padded: copied to ES:DI up to the NUL
+sh_nm8:
+    mov cx, 8
+.l:
+    lodsb
+    or al, al
+    jz .x
+    stosb
+    loop .l
+.x:
+    ret
+
+; sh_f_slot - a title row (rrshlpg.inc): the box's line SHR_I (20 cells), then
+; beside lines 0 and 1 the two choices (18 cells: "< CONTINUE       >"), the
+; selected one in SHA_SEL, its arrows when Left and Right do something
+sh_f_slot:
+    mov bl, [bx + SHR_I]
+    xor bh, bh
+    push bx
+    mov al, SH_BOXW
+    mul bl
+    add ax, sh_box
+    xchg si, ax
+    mov al, C_TEXT
+    or bl, bl
+    jnz .a
+    mov al, C_HI                    ; (SLOT 3 in cyan)
+.a:
+    mov cx, SH_BOXW
+    call sh_lstrn
+    pop bx
+    cmp bl, 1
+    jbe .ch
+    mov al, C_TEXT
+    mov cx, SH_CHW + 4
+    jmp sh_lsp
+.ch:
+    mov si, sh_s_qskirm             ; line 1: QUICK SKIRMISH
+    or bl, bl
+    jnz .v
+    mov si, sh_s_newr               ; line 0: NEW RUN, or the live run's two
+    cmp byte [sh_tlive], 0
+    je .v
+    mov si, sh_s_contn
+    cmp byte [sh_tsub], 0
+    je .v
+    mov si, sh_s_abrun
+.v:
+    mov al, C_TEXT
+    mov dx, sh_s_2sp                ; (no arrows)
+    cmp bl, [sh_tsel]
+    jne .w
+    mov al, SHA_SEL
+    or bl, bl
+    jnz .w
+    cmp byte [sh_tlive], 0
+    je .w
+    mov dx, sh_s_lt
+.w:
+    push si
+    mov si, dx
+    mov cx, 2
+    call sh_lstrn
+    pop si
+    mov cx, SH_CHW
+    call sh_lstrn
+    mov si, sh_s_2sp
+    cmp dx, sh_s_lt
+    jne .c
+    mov si, sh_s_gt
+.c:
+    mov cx, 2
+    jmp sh_lstrn
+
+; sh_f_thint - the title's last row: the hint, or the confirmation asked or a
+; message (sh_tm), or GENERATING... once CONTINUE is taken
+sh_f_thint:
+    mov si, sh_s_fgen
+    cmp byte [sh_tgen], 0
+    jne .lo
+    mov si, sh_s_esc
+    cmp byte [sh_tmsg], 0
+    je .lo
+    mov si, sh_tm
+    mov al, C_HI
+    jmp sh_lstr
+.lo:
+    mov al, C_ALT
+    jmp sh_lstr
+
+; sh_abandon - ABANDON RUN (19.7, H-S4): the live slot's run into STATE
+; (RRSV_RUN's CONT), ended there - ALIVE cleared - and paid AS A DEATH,
+; counted in `abandons` (rrship.run_end), then RRRQ_ABANDON writes the slot.
+; out RRSV_RUN's CF, AX
+sh_abandon:
+    mov al, RRRQ_CONT
+    RR_SVC RRSV_RUN
+    jc .x
+    call sh_mload
+    mov es, [rr_ctx + RRC_STATE]
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_ALIVE & 0FFh
+    call sh_award                   ; AX = the award, CX = the systems
+    mov bx, RRMS_ABANDONS
+    call sh_pay
+    push ds
+    pop es
+    mov di, sh_meta
+    mov al, RRRQ_ABANDON
+    RR_SVC RRSV_RUN
+.x:
+    ret
+
+; sh_mload - the selected slot's META into sh_meta (64 bytes); a slot with no
+; record the fence kept gives a NEW PILOT's (WREN, the one background)
+sh_mload:
+    call sh_tsw                     ; ES = the spine's, BX = the slot less one
+    push ax
+    mov ah, bl
+    xor al, al
+    shl ax, 1
+    add ax, [es:RR_RUN_OFF + RRSAV_IMG]
+    add ax, RRRS_META
+    xchg si, ax
+    push ds
+    push es
+    push ds
+    pop es
+    pop ds
+    mov di, sh_meta
+    mov cx, RRMS_SIZE / 2
+    rep movsw
+    pop ds
+    pop ax
+    cmp al, RRSW_OK
+    je .x
+    mov di, sh_meta                 ; (ES = ours)
+    mov cx, RRMS_SIZE / 2
+    xor ax, ax
+    rep stosw
+    inc ax
+    mov [sh_meta + RRMS_UNLOCKED], ax
+    mov [sh_meta + RRMS_BGUNL], ax
+.x:
+    ret
+
+; sh_pay - a run's end paid into sh_meta (rrship.run_end): AX = the award,
+; CX = the systems visited, BX = the counter (RRMS_DEATHS, _WINS,
+; _ABANDONS), ES = STATE. Clobbers AX
+sh_pay:
+    mov [sh_meta + RRMS_LAST], ax
+    add [sh_meta + RRMS_PTS], ax    ; the CROWNS, saturating
+    jnc .m
+    mov word [sh_meta + RRMS_PTS], 0FFFFh
+.m:
+    add word [sh_meta + RRMS_RUNS], 1
+    sbb word [sh_meta + RRMS_RUNS], 0
+    add word [sh_meta + bx], 1
+    sbb word [sh_meta + bx], 0
+    cmp cx, [sh_meta + RRMS_BSYS]
+    jbe .b1
+    mov [sh_meta + RRMS_BSYS], cx
+.b1:
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]
+    cmp ax, [sh_meta + RRMS_BJUMPS]
+    jbe .b2
+    mov [sh_meta + RRMS_BJUMPS], ax
+.b2:
     ret
 
 ; --- SETUP -------------------------------------------------------------------
@@ -849,6 +1289,18 @@ sh_flight:
     mov byte [sh_rsq], 0
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
+    cmp byte [sh_rnq], 0            ; NEW RUN's slot written (19.7, H-S10):
+    je .nn                          ; its first flying frames, once NAV has
+                                    ; made the block - the save F10 makes,
+                                    ; as RRRQ_NEW with the new pilot's META;
+                                    ; armed again at every flying mode's
+                                    ; entry until it is made (a map opened
+                                    ; in the first frames does not lose it)
+    mov byte [sh_rsx], 0
+    mov byte [sh_rsq], SH_RSWAIT + 1
+    mov si, sh_s_rsave
+    call sh_nhold
+.nn:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
     xor al, al                      ; F10 on a map or in the dock (SCR's,
@@ -1043,6 +1495,21 @@ sh_runtk:
     jnz .x
     call sh_ship                    ; the ship as it is, into the block
     mov al, RRRQ_SAVE
+    cmp byte [sh_rnq], 0
+    je .sg
+    mov byte [sh_rnq], 0            ; NEW RUN's: the slot's META (a new
+    call sh_mload                   ; pilot's on an empty slot) with the
+    or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; tutorial marked, the class
+    mov es, [rr_ctx + RRC_STATE]    ; and background remembered
+    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS - 1]
+    mov [sh_meta + RRMS_LCLASS], ah
+    mov al, [es:RRST_RUN + RRRN_BG]
+    mov [sh_meta + RRMS_LBG], al
+    push ds
+    pop es
+    mov di, sh_meta
+    mov al, RRRQ_NEW
+.sg:
     RR_SVC RRSV_RUN
     call sh_rsmsg
     call sh_nhold                   ; (its answer holds the line too)
@@ -1198,17 +1665,8 @@ sh_f_rrhead:
 ; handed to the spine's RRSV_RUN END with the block - and the file written;
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
 sh_rrun:
-    mov es, [rr_ctx + RRC_SDS]      ; META as the record holds it
-    push ds
-    push es
-    push ds
-    pop es
-    pop ds
-    mov si, SR + RRRS_META
-    mov di, sh_meta
-    mov cx, 8
-    rep movsw
-    pop ds
+    mov byte [sh_rnq], 0            ; (END writes the slot whatever it held)
+    call sh_mload                   ; META as the slot holds it
     mov es, [rr_ctx + RRC_STATE]
     call sh_ship                    ; the ship as it ended, into the block
     call sh_award                   ; (CX = systems, for the summary)
@@ -1226,24 +1684,7 @@ sh_rrun:
     jz .k2
     mov bx, RRMS_WINS
 .k2:
-    mov [sh_meta + RRMS_LAST], ax
-    add [sh_meta + RRMS_MERIT], ax
-    jnc .m
-    mov word [sh_meta + RRMS_MERIT], 0FFFFh
-.m:
-    add word [sh_meta + RRMS_RUNS], 1
-    sbb word [sh_meta + RRMS_RUNS], 0
-    add word [sh_meta + bx], 1
-    sbb word [sh_meta + bx], 0
-    cmp cx, [sh_meta + RRMS_BSYS]
-    jbe .b1
-    mov [sh_meta + RRMS_BSYS], cx
-.b1:
-    mov ax, [es:RRST_RUN + RRRN_JUMPS]
-    cmp ax, [sh_meta + RRMS_BJUMPS]
-    jbe .b2
-    mov [sh_meta + RRMS_BJUMPS], ax
-.b2:
+    call sh_pay
     push ds
     pop es
     mov di, sh_meta
@@ -1260,7 +1701,11 @@ sh_rrun:
 
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
-; shield, energy, the mounts' rounds, flares. Clobbers AX
+; shield, energy, the mounts' rounds, flares and the power routing (19.6:
+; H1). Clobbers AX
+%if RRSH_ROUTE != RRSH_FLARES + 1
+ %error "sh_ship writes the flares and the routing as one word"
+%endif
 sh_ship:
     mov ah, [es:RRST_SCEN + RRSN_PLAYER]
     mov al, 1
@@ -1274,7 +1719,8 @@ sh_ship:
     mov ax, [es:FS_pammo]
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO], ax
     mov al, [es:FS_pflare]
-    mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
+    mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
     ret
 
 ; sh_award - ES = STATE: AX = the merit the run's end pays (rrgal.meta_award:
@@ -1385,7 +1831,7 @@ sh_rlines:
     stosb
     mov ax, [sh_rsec]
     call sh_2dig
-    mov si, sh_s_merit
+    mov si, sh_s_crowns
     call sh_cpy
     mov ax, [sh_meta + RRMS_LAST]
     call sh_dec
@@ -1673,7 +2119,9 @@ sh_newrun:
     call sh_pdraw                   ; as wide, so 18.18's pause says what it
     mov byte [sh_cfg], 0            ; is (18.19)            ; with the galaxy's seed (NAV: 18.17)
     call sh_scen0
-    mov ax, [sh_rseed]
+    mov byte [es:RRST_SCEN + RRSN_PLAYER], 0    ; the starter: the only class
+    mov byte [sh_rnq], 1            ; a new pilot flies (19.1; H5's ship select
+    mov ax, [sh_rseed]              ; chooses), and the slot's save owed
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
@@ -1706,136 +2154,6 @@ sh_f_gal:
     call sh_lstrn
     jmp sh_lclose
 
-; --- THE TITLE'S RUN ROW (REGULUS-SPEC 18.22) -------------------------------
-; sh_live - ES = the spine's segment: CF=0 when its RUN RECORD holds a LIVE
-; run (a file the fence kept, state RS_LIVE)
-SR          equ RR_RUN_OFF + RRRS_REC   ; the file's bytes in the spine
-sh_live:
-    mov es, [rr_ctx + RRC_SDS]
-    cmp byte [es:RR_RUN_OFF], RRRW_OK
-    jne .no
-    cmp byte [es:SR + RRRS_STATE], RRS_LIVE
-    jne .no
-    clc
-    ret
-.no:
-    stc
-    ret
-
-; sh_f_run - the title's RUN row, `C CONTINUE   N NEW RUN` (22 cells), its
-; CONTINUE greyed when there is no live run
-sh_f_run:
-    call sh_live
-    sbb al, al                      ; 0FFh: greyed
-    and al, SHA_DIM
-    or al, [sh_lat]
-    mov si, sh_s_cont
-    call sh_lstr
-    mov al, [sh_lat]
-    mov si, sh_s_newr
-    jmp sh_lstr
-
-; sh_f_fact - under it, the FACT (rrgal.title_fact, sh_fact's), or
-; GENERATING... once C is taken (36 cells either way)
-sh_f_fact:
-    mov si, sh_fbuf
-    cmp byte [sh_tgen], 0
-    je .f
-    mov si, sh_s_fgen
-.f:
-    jmp sh_lstr
-
-; sh_f_press - PRESS ENTER, or its cells blank (sh_blk)
-sh_f_press:
-    mov si, sh_s_press
-    cmp byte [sh_blk], 0
-    jne .p
-    mov cx, 11
-    jmp sh_lsp
-.p:
-    jmp sh_lstr
-
-; sh_fact - the fact line into sh_fbuf, centred in SH_FACTN cells: the live
-; run's seed, node and lanes, or why there is none (rrgal.title_fact)
-sh_fact:
-    mov es, [rr_ctx + RRC_SDS]      ; (what it needs, out of the spine)
-    mov al, [es:RR_RUN_OFF]
-    mov ah, [es:SR + RRRS_STATE]
-    mov [sh_rwhy], ax
-    mov ax, [es:SR + RRRS_RUN + RRRN_GSEED]
-    mov [sh_rgs], ax
-    mov ax, [es:SR + RRRS_RUN + RRRN_JUMPS]
-    mov [sh_rjm], ax
-    push ds
-    push es
-    push ds
-    pop es
-    pop ds
-    mov si, SR + RRRS_NAME
-    mov di, sh_rnm
-    movsw
-    movsw
-    movsw
-    movsw
-    pop ds
-    mov di, sh_fraw
-    mov ax, [sh_rwhy]
-    mov si, sh_s_fnone
-    cmp al, RRRW_NONE
-    je .cp
-    mov si, sh_s_fbad
-    cmp al, RRRW_BAD
-    je .cp
-    mov si, sh_s_ferr
-    cmp al, RRRW_OK
-    jne .cp
-    mov si, sh_s_fkill
-    cmp ah, RRS_KILLED
-    je .cp
-    mov si, sh_s_fwon
-    cmp ah, RRS_WON
-    je .cp
-    mov si, sh_s_gal                ; GALAXY 2A17  AT NOMAR  JUMPS 3
-    mov cx, 7
-    rep movsb
-    mov dx, [sh_rgs]
-    call sh_hex4
-    mov si, sh_s_at
-    call sh_cpy
-    mov si, sh_rnm
-    mov cx, 8
-.nm:
-    lodsb
-    or al, al
-    jz .nd
-    stosb
-    loop .nm
-.nd:
-    mov si, sh_s_jumps
-    call sh_cpy
-    mov ax, [sh_rjm]
-    call sh_dec
-    jmp short .z
-.cp:
-    call sh_cpy
-.z:
-    mov cx, di
-    sub cx, sh_fraw                 ; (36 at most: a name is 8)
-    mov di, sh_fbuf
-    push cx
-    mov cx, SH_FACTN
-    mov al, ' '
-    rep stosb
-    mov byte [di], 0
-    pop cx
-    mov di, SH_FACTN
-    sub di, cx
-    shr di, 1
-    add di, sh_fbuf
-    mov si, sh_fraw
-    rep movsb
-    ret
-
 ; sh_dec - AX in decimal at ES:DI, no leading zero. Clobbers AX BX CX DX
 sh_dec:
     xor cx, cx
@@ -1855,17 +2173,16 @@ sh_dec:
     loop .o
     ret
 
-; sh_cont - C on the title: CONTINUE (18.22) - the record's run into STATE
+; sh_cont - CONTINUE on the title (18.22, 19.7) - the record's run into STATE
 ; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
-    call sh_live
-    jc .x
+    mov byte [sh_rnq], 0
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
     jc .x
     push ax
-    mov byte [sh_tgen], 1           ; GENERATING... over the fact
+    mov byte [sh_tgen], 1           ; GENERATING... over the hint
     call sh_pdraw
     call sh_scen0
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS] ; the saved ship's class
@@ -2718,13 +3035,16 @@ L_RS1       equ 48                  ; a run's RESULT: the summary's lines,
 L_RS2       equ 50
 L_RSM       equ 52                  ; its message line
 L_RSH       equ 54                  ; and its hint
+L_T0        equ 56                  ; the title's slot rows (19.7.1)...
+L_TP        equ 58                  ; ...db their pitch
 sh_lcga:                            ; 320x200: below the view, rows 138..199
-    dw 140, 0202h, 177, 189
+    dw 140, 0202h, 177, 191
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
     dw 139, 8, 192                  ; (six lines of 30 cells: 40 px margins)
     dw 158, 167, 162, 171, 180, 190
+    dw 158, 8                       ; (four rows 158..189, the hint 191)
 sh_lherc:                           ; 720x348: rows 226..347
     dw 236, 0304h, 300, 318
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
@@ -2732,18 +3052,21 @@ sh_lherc:                           ; 720x348: rows 226..347
     dw 254
     dw 236, 15, 332
     dw 274, 286, 278, 290, 302, 318
+    dw 274, 11                      ; (four rows 274..315, the hint 318)
 
 ; THE PAGES (rrshlpg.inc, REGULUS-SPEC 15.8): dw the selection's byte, then
 ; a row each - y, pitch, its multiple, kind, attribute, scale, first cell,
 ; item, text - and SH_NO. A row is a line of the screen nothing else shares
 ; (no two rows' scanlines overlap: the opening's black goes round each)
-sh_pg_title:
+sh_pg_title:                        ; THE FRONT SCREEN (19.7.1)
     SHPAGE sh_nosel
     SHROW L_TY,  SH_NO, 0, 0,      C_TEXT, L_THS, SH_NO, 0, sh_s_title
-    SHROW L_RN,  SH_NO, 0, SHK_FN, C_TEXT, SH_NO, SH_NO, 0, sh_f_run
-    SHROW L_RF,  SH_NO, 0, SHK_FN, C_ALT,  SH_NO, SH_NO, 0, sh_f_fact
-    SHROW L_PY,  SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_press
-    SHROW L_HY,  SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_esc
+%assign shi 0
+%rep SH_BOXN
+    SHROW L_T0,  L_TP, shi, SHK_FN, C_TEXT, SH_NO, SH_NO, shi, sh_f_slot
+ %assign shi shi + 1
+%endrep
+    SHROW L_HY,  SH_NO, 0, SHK_FN, C_ALT,  SH_NO, SH_NO, 0, sh_f_thint
     SHEND
 sh_pg_opts:                         ; (a row an option: sh_otab's order)
     SHPAGE sh_orow
@@ -2789,22 +3112,34 @@ sh_pg_rrun:                         ; a run's (18.22)
     SHEND
 
 sh_s_title: db 'REGULUS RUN', 0
-sh_s_press: db 'PRESS ENTER', 0
-sh_s_esc:   db 'ENTER SKIRMISH  O OPTIONS  ESC QUITS', 0
-sh_s_cont:  db 'C CONTINUE', 0     ; the RUN row (18.22): 10 cells...
-sh_s_newr:  db '   N NEW RUN', 0   ; ...and 12, centred as one of 22
-sh_s_fnone: db 'NO SAVED RUN', 0   ; the fact under it (rrgal.title_fact)
-sh_s_fbad:  db 'SAVED RUN REFUSED', 0
-sh_s_ferr:  db 'SAVED RUN NOT READ', 0
-sh_s_fkill: db 'LAST RUN: KILLED', 0
-sh_s_fwon:  db 'LAST RUN: REGULUS REACHED', 0
+sh_s_esc:   db '1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT', 0
+sh_s_newr:  db 'NEW RUN       '     ; the choices (SH_CHW each)
+sh_s_contn: db 'CONTINUE      '
+sh_s_abrun: db 'ABANDON RUN   '
+sh_s_qskirm: db 'QUICK SKIRMISH'
+sh_s_slot:  db 'SLOT ', 0           ; the box (rrship.box_lines)
+sh_s_bnread: db 'SAVE NOT READ', 0
+sh_s_bdmg:  db 'SLOT DAMAGED', 0
+sh_s_bempty: db 'EMPTY', 0
+sh_s_bnew:  db 'NEW PILOT', 0
+sh_s_blast: db 'LAST RUN: ', 0
+sh_s_babnd: db 'ABANDONED', 0
+sh_s_ships: db 'SHIPS ', 0
+sh_s_brun:  db 'RUN AT ', 0
+sh_s_bjumps: db 'JUMPS ', 0
+sh_s_crown: db 'CROWNS ', 0
+sh_s_isempt: db 'SLOT # IS EMPTY', 0 ; the hint row's ('#' the slot)
+sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  ANY KEY KEEPS', 0
+sh_s_deled: db 'SLOT # DELETED', 0
+sh_s_aband: db 'RUN ABANDONED  CROWNS +', 0
+sh_s_abq:   db 'ABANDON THE RUN AT ', 0
+sh_s_abq2:  db '?  Y/N', 0
 sh_s_fgen:  db '            GENERATING...           ', 0 ; (SH_FACTN)
-sh_s_at:    db '  AT ', 0
 sh_s_jumps: db '  JUMPS ', 0
 sh_s_sys2:  db '  SYSTEMS ', 0
 sh_s_kills: db 'KILLS ', 0
 sh_s_rtime: db '  TIME ', 0
-sh_s_merit: db '  MERIT +', 0
+sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
 sh_s_killed: db 'KILLED', 0
 sh_s_regul: db 'REGULUS', 0
 sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
@@ -2896,6 +3231,7 @@ SH_BDN      equ $ - sh_cfgbd
 sh_f01:     db 01h
 sh_f80:     db 80h
 sh_zero:    times SH_BUFN db 0
+    RRSHP_NAMES                     ; the classes' names, 8 cells (rrshipf.inc)
 sh_sint:                            ; sin, s2.14, a quarter turn in 64ths
     dw 0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756
     dw 5139, 5520, 5897, 6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434
@@ -2939,7 +3275,6 @@ SV sh_mp, 1
 SV sh_tx, 2
 SV sh_tn, 2
 SV sh_y, 2
-SV sh_blk, 1
 SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
@@ -2990,7 +3325,7 @@ SV sh_rsx, 1                        ; ...and to the title after it (Esc)
 SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
 SV sh_clk, 2                        ; the tick counter at SHL's last frame
 SV sh_rres, 1                       ; a fight's RESULT: its result 0..4
-SV sh_tgen, 1                       ; the title's fact: GENERATING...
+SV sh_tgen, 1                       ; the title's hint: GENERATING...
 SV sh_ngen, 1                       ; NEW RUN's hint: GENERATING...
 ; THE PAGES (rrshlpg.inc, 15.8)
 SV sh_page, 2                       ; the page on the card...
@@ -3032,17 +3367,24 @@ SV sh_mrow, 128                     ; a scanline's mask bytes...
 SV sh_crow, 128                     ; ...and its card bytes (CGA's, two inks')
 SV sh_bcA, 64                       ; a bar's scanlines in both phases
 SV sh_bcB, 64
-SV sh_rwhy, 2                       ; the record's why and state (sh_fact)
 SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
 SV sh_rjm, 2
 SV sh_rki, 2
 SV sh_rsys, 2
 SV sh_rmin, 2                       ; ...its time
 SV sh_rsec, 2
-SV sh_rnm, 8                        ; the record's node name
-SV sh_meta, 16                      ; the META a run's end hands the spine
-SV sh_fraw, 40                      ; the fact line, as built...
-SV sh_fbuf, SH_FACTN + 1            ; ...and centred
+SV sh_meta, RRMS_SIZE               ; the slot's META a run's end hands the spine
+SV sh_tsel, 1                       ; THE FRONT SCREEN (19.7.1): the choice...
+SV sh_tsub, 1                       ; ...CONTINUE 0 or ABANDON RUN 1 (sh_tsel + 1)
+SV sh_tcf, 1                        ; ...a confirmation: 1 DELETE, 2 ABANDON
+SV sh_tmsg, 1                       ; ...sh_tm on the hint row (sh_tcf + 1)
+SV sh_tlive, 1                      ; ...the slot holds a live run
+SV sh_tslot, 1                      ; ...its digit
+SV sh_tnm, 8                        ; ...its run's node
+SV sh_tm, 44                        ; ...the hint row's words
+SV sh_box, SH_BOXN * SH_BOXW        ; ...the box's lines
+SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
+SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
 SV sh_rl2, 44
     RR_MODULE_END SB

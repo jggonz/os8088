@@ -545,8 +545,13 @@ fl_shipin:
 .f:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES]
     cmp al, [es:FS_pflare]
-    jae .x
+    jae .r
     mov [es:FS_pflare], al
+.r:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
+    cmp al, 3                       ; saved (19.6, H1; the fence keeps it
+    jae .x                          ; under 3, rrsim ROUTE_N)
+    mov [es:FS_proute], al
 .x:
     ret
 

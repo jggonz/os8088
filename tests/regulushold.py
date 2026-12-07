@@ -3,9 +3,9 @@
 half): the INVENTORY and the STATION screen in the cockpit's viewscreen, by
 keys, on the emulated 5150 with CGA, a lone Hercules and an XT's VGA.
 
-STN is not yet joined to the game's flow (Wave H4's second half): the RUN
-block is v2 until Wave H1, so the row POKES H4's staging of the v3 fields
-(rrabi.inc RRST_RUN3: the ship record, the credits, the hold) and the head's
+STN is not yet joined to the game's whole flow (Wave H4's second half): the
+row POKES the RUN block v3's fields (rrabi.inc RRST_RUN3, which is RRST_RUN
+since Wave H1: the ship record, the credits, the hold) and the head's
 seed, jumps and kills, from a SYSTEM flight (SETUP's area, the cockpit
 drawn), and enters the screens through the debug mailbox (RRMB_MODE HOLD,
 STATION) - the way a later wave's dock and SCR's I will. For WREN (6 cells)
@@ -235,7 +235,8 @@ def mode_raw(m, p, row):
 
 def poke(m, p, r3, gseed, jumps, kills):
     st = p.block()["segs"]["STATE"] << 4
-    m.write(st + K["RRST_RUN3"], r3)
+    m.write(st + K["RRST_RUN3"] + 26, r3[26:])  # (RRST_RUN3 is RRST_RUN since H1:
+                                                # the head - 'RN', the flags - kept)
     m.write(st + K["RRST_RUN"] + 4, struct.pack("<H", gseed))
     m.write(st + K["RRST_RUN"] + 14, struct.pack("<HH", kills, jumps))
 
@@ -276,6 +277,7 @@ def one(tag, machine, form, lst):
         m.key("Enter")
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 60.0)
         p.wait_ticks(5)
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")

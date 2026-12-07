@@ -4085,18 +4085,30 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
         needs=("nasm", "unicorn")),
-    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 8.0,
-        "REGULUS-SPEC 18.22 (Wave G7): the RUN SAVE as ASSEMBLED, under "
-        "unicorn's 8086, against tools/rrgal.py's save half: the spine's "
-        "rr_rfence and rr_rsum equal load_save and run_sum on 36 good records "
-        "(live, killed, won), every single-bit flip of three (4,128) and 12 "
-        "field refusals; rr_sv_run SAVE, END and CONT, deferred as kern_mega's "
-        "real-mode bracket defers them, equal save_bytes, run_end's and "
-        "continue_block; SHL's sh_award and sh_rlines equal meta_award and "
-        "result_lines (saturation, the clock's cap); NAV's CONTINUE "
-        "(SELFTEST DH 3, rg_cont) equals continue_run on 12 seeds x 4 nodes "
-        "and keeps the cache on a second call. Red arms: rr_rsum with ROR, "
-        "sh_award with RRMT_SYS + 1",
+    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 12.0,
+        "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
+        "ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "
+        "rrgal.py: the spine's slot fence (rr_sfence, rr_scheck, rr_ssum) "
+        "equals rrship.load_slot on good records of every state and class "
+        "(holds, parts, breaches, credits), every single-bit flip of three "
+        "(12,288) - a refused record zeroed ALONE - and 26 meaning refusals "
+        "with the sum made good (a locked class, an old version 2, the slot "
+        "not its position, a class past the table in debug mode, ...); "
+        "rr_rload with od_read answered here: no file, a doctored slot among "
+        "good ones, short, long, a read error; rr_sv_run SEL, NEW, SAVE, CONT, "
+        "END, ABANDON and DEL on selected slots, deferred as kern_mega's "
+        "real-mode bracket defers them, equal rrship's image with the "
+        "neighbours untouched; od_write_at as assembled (its doors answered "
+        "here): the first write the whole file, then ONE OSAPI_FILE_WRITE_AT "
+        "a slot whose span is rrship.write_window's on 512- to 4,096-byte "
+        "clusters, a stale stamp or a refusal the whole file again; SHL's "
+        "sh_tbox equals box_lines, sh_award and sh_pay run_end's META, "
+        "sh_rlines result_lines (CROWNS +n); FLT's fl_shipin; NAV's CONTINUE "
+        "(SELFTEST DH 3) equals continue_run on 12 seeds x 4 nodes. Red arms: "
+        "rr_ssum with ROR, the fence's class limit + 1, rr_sv_run forgetting "
+        "its slot, rr_sfence not keeping CX, od_write_at's end not past the "
+        "record, sh_award with RRMT_SYS + 1, sh_ship's SET, sh_rsmsg's FERR, "
+        "fl_shipin a ret",
         needs=("nasm", "unicorn")),
     Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 33.0,
         "REGULUS-SPEC 18.20 (Wave G6), 18.25.2: the LANE in the ASSEMBLED rrnav.bin "
@@ -4171,21 +4183,23 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
-        "REGULUS-SPEC 18.22 (Wave G7), by KEYS on CGA, Hercules and VGA: a "
-        "fresh disk's title says NO SAVED RUN, CONTINUE greyed and C refused; "
-        "NEW RUN 2A17, one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
+        "REGULUS-SPEC 18.22 (Wave G7) in SLOT 1 of REGULUS.SAV since Wave H1 "
+        "(19.7), by KEYS on CGA, Hercules and VGA: a "
+        "fresh disk's nine slots EMPTY, the box rrship.box_lines', NEW RUN the "
+        "first choice; NEW RUN 2A17 (its slot written at the run's first "
+        "frames, the session's first write: the whole file, timed), one LANE flown (F10 inside it: SAVE AFTER THE LANE, "
         "nothing written), 2 kills poked: F10's note RUN SAVED and the "
-        "spine's record equal rrgal.save_bytes; Esc saves again and goes to "
+        "spine's slot equal rrship.slot_bytes; Esc saves again and goes to "
         "the title (the fact: the far node, JUMPS 1); "
-        "REGULUS.RUN off B: (flushed) is the record; the window closed and "
-        "opened again reads it back; C CONTINUEs at the lane's far end: the "
+        "REGULUS.SAV off B: (flushed) is the spine's image and no REGULUS.RUN; the window closed and "
+        "opened again reads it back; Enter CONTINUEs at the lane's far end: the "
         "block, RRST_SYS and NAV's station equal rrgal.continue_run, and for "
         "48 ticks no portrait speaks with no enemy there (18.25.3: red with "
         "VID speaking START on a SYSTEM flight's setup); Esc "
         "inside a second lane saves the node it left and C continues there; "
         "the hull 0: RESULT KILLED, "
-        "the record save_bytes(run_end), RESULT's lines result_lines', the "
-        "title LAST RUN: KILLED and C refused; NEW RUN: F10 on the system "
+        "the record rrship.run_end's, RESULT's lines result_lines' (CROWNS +n), the "
+        "box LAST RUN: KILLED and NEW RUN the first choice; NEW RUN: F10 on the system "
         "MAP (RR_ABI 31) goes to SYSTEM and saves there, the note HOLDING the "
         "line (RRSL_NHOLD) under a hail raised beneath it and the hail's line "
         "back after; the hail answered, DOCK, F10 saves again from there; "
@@ -4195,12 +4209,36 @@ SOAK = [
         "JUMPS 8; "
         "WON, META runs 2 deaths 1 wins 1. The F10 and Esc writes "
         "and the load timed (MartyPC cycles, the FDC's counts). On the first "
-        "machine a SCRATCH copy of B: with one META byte flipped: SAVED RUN "
-        "REFUSED, the record zero, C refused. Red: sh_rlines reading the "
+        "machine a SCRATCH copy of B: with one META byte of slot 1 flipped: "
+        "SLOT DAMAGED, the record zero, NEW RUN offered. Red: sh_rlines reading the "
         "caller's ES (the defect this row found first) fails it on RESULT's "
         "lines (GALAXY 0000, JUMPS 21845); NAV's hold test (nv_note's jne) "
         "a NOP fails the held note; SHL's take of RRSL_SAVE a NOP fails the "
         "map's F10",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-slots", "soak", py("tests/regulusgen.py", "slots"), 115.0,
+        "REGULUS-SPEC 19.7 (Wave H1, H-S1 to H-S5), the FRONT SCREEN by KEYS on "
+        "CGA, Hercules and VGA: a fresh disk's nine slots EMPTY (the file's why "
+        "NONE), slot 1 selected; D on an empty slot says SLOT 3 IS EMPTY; 3 "
+        "selects slot 3 with NO disk call (the FDC counted from outside) and "
+        "its box equals rrship.box_lines; NEW RUN there (Enter, Enter) writes "
+        "it LIVE (the session's first write: the whole file, timed), F10 its "
+        "cluster in place (timed) equal rrship.slot_bytes, Esc to the title - "
+        "slot 3 LIVE, the other eight zero; 5 and a NEW RUN there leave slot "
+        "3's bytes untouched; out of the bracket REGULUS.SAV off B: is the "
+        "spine's image and REGULUS.CFG's RRO_SLOT 4; launched again (the load "
+        "timed) slot 5 is still selected and slots 3 and 5 LIVE; 3, Enter "
+        "CONTINUEs slot 3's run (continue_run); Right, Enter asks ABANDON THE "
+        "RUN AT <node>?  Y/N, Y writes rrship.run_end's ABANDONED (CROWNS "
+        "paid, abandons 1), the hint RUN ABANDONED  CROWNS +n, NEW RUN the "
+        "first choice, slot 5 untouched; D asks DELETE SLOT 3?, K keeps it, "
+        "D and Y zero it (timed) and say SLOT 3 DELETED. On the first machine "
+        "a SCRATCH copy of B: with one byte of slot 5's run flipped: slot 5 "
+        "SLOT DAMAGED (zeroed, the box says so) while slot 3 loads and offers "
+        "CONTINUE. Red (H1, by hand): SHL's RRRQ_SEL not sent (the slot not "
+        "selected) fails the box and every later step; the spine's rr_sfence "
+        "not keeping CX hangs the second launch's load",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,
