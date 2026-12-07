@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrckp.asm - REGULUS RUN, the COCKPIT COMPOSER
 ;
-; The run-entry part (docs/REGULUS-SPEC.md 13.2.1): the cockpits of all eight
+; The run-entry part (REGULUS-SPEC 13.2.1): the cockpits of all eight
 ; ships for one layout family as the composer's OPS (tools/rrpanel.py
 ; --emit: build/rrgen/rrckl.inc for the CGA and mode 0Dh, rrckh.inc for
 ; Hercules), and the code that draws the picked ship's ops onto the card

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """regulusckart - Regulus Run's per-ship COCKPITS composed at run entry
-(docs/REGULUS-SPEC.md 13.2.1, 13.2), on the emulated 5150's CGA, a lone
+(REGULUS-SPEC 13.2.1, 13.2), on the emulated 5150's CGA, a lone
 Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
 
   1. EVERY SHIP: the scenario's class (RRSN_PLAYER) set, the mode FLIGHT by

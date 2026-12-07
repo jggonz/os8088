@@ -4354,6 +4354,19 @@ SOAK = [
         "rrface's own rectangles",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusckart", "soak", py("tests/regulusckart.py"), 900.0,
+        "REGULUS-SPEC 13.2.1, 13.2, the cockpits' part 1: on a 5150 CGA, a "
+        "lone Hercules and the XT's VGA, every ship's cockpit composed at "
+        "the flight's mode set by the run-entry composer in slot M4 - the "
+        "art buffer's key and stream byte for byte tools/rrpanel.py's own, "
+        "the card's art (outside the view, instruments, labels, portraits) "
+        "pixel for pixel rrpanel's picture on every page; a mode change away "
+        "and back keeps it; F7 (F12) puts FPS up and takes it down with the "
+        "metal under it back; P's routing taken by VID's urgent pass within "
+        "a frame. RRCK_BREAK=1 writes a byte of the buffer wrong (red arm). "
+        "tools/rrckemu.py holds all 24 streams under Unicorn on the host",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulussong", "soak", py("tests/regulussong.py"), 105.0,
         "REGULUS-SPEC 14.4-14.6: `rrsong.check` over every song (key, whole "
         "beats, no stuck note, the loop on a bar line) with no finding and "
