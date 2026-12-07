@@ -250,6 +250,9 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     b[26:58] = RS.ship_pack(sh)
     struct.pack_into("<I", b, 58, credits)
     b[64:128] = RS.hold_bytes(hold)
+    struct.pack_into("<H", b, 4, 0x2A17)     # THE HEAD (the block is one since
+    b[6] = 3                                 # H1: RRST_RUN3 is RRST_RUN): the
+    struct.pack_into("<HH", b, 14, 7, 4)     # seed, node, kills, jumps
     return b
 
 
