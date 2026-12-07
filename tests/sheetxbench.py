@@ -277,7 +277,7 @@ def main():
             # package's own flag, in the guest's seconds.
             os88marty.until(m, lambda _: m.read(
                 seg * 16 + SH["sh_macro_running"], 1)[0] == 0,
-                "macro run %d to finish" % (i + 1), poll=0.5, guest=120)
+                "macro run %d to finish" % (i + 1), guest=120)
             os88marty.settle(m, limit=240)
             msg = u16(m.read(seg * 16 + SH["sh_msg"], 2))
             got.setdefault("macromsg", []).append(
