@@ -169,6 +169,14 @@ O_SIZE      equ O_VB + R3_MAXV * V_SIZE
 
 R3_DMARGIN  equ 2                   ; rrrender DISC_MARGIN
 R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
+%macro R3SHL12 0                    ; DX:AX = AX << 12, signed: IMUL's
+    mov dx, ax                      ; product by 4096 in under half its
+    mov cl, 4                       ; cycles. Clobbers CL
+    sar dx, cl
+    mov ah, al
+    shl ah, cl
+    xor al, al
+%endmacro
 %macro R3SHR4 0                     ; AX = DX:AX >> 4, unsigned
  %rep 4
     shr dx, 1
@@ -191,6 +199,7 @@ r3_ok:
 ; and note where every hull's first face lies (r3_hfp).
 ; =============================================================================
 r3_init:
+    mov word [r3_pcvk], 0           ; (no level: r3_pcv made afresh)
     cmp byte [r3_conv], 0
     jne r3_ok
     mov byte [r3_conv], 1
@@ -6375,6 +6384,9 @@ R3VAR r3_pcC, R3_PMAXC * 4
 R3VAR r3_pvb, R3_PMAXP * V_SIZE
 R3VAR r3_pfo, 1                     ; ...a face's planes to cut by,
 R3VAR r3_psv, 6                     ; ...and the bytes r3_pdraw patched
+R3VAR r3_pcv, 2 * 24                ; ...4 (cn . v0) by face (r3_pcvfill),
+R3VAR r3_pcvp, 2                    ; the next face's, and the level and
+R3VAR r3_pcvk, 3                    ; prop they were made for
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last

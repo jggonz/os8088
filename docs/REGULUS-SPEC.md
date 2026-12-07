@@ -2382,6 +2382,41 @@ and `regulusprops` (the guest's packet carries `RRSOL_PERSP` on every gate
 frame under `RING_PERSP`, at its true range, never LARGE; six passage
 frames of each gate replayed exact).
 
+#### 11.3.3.1 The gate frame's waste (2026-12-07)
+
+A gate frame was profiled (`RRNAVPLAN=props rrbench nav`, frames 560 and
+577 of the passage single-stepped, by linear address, by routine). Frame
+577 on CGA, 1,065k cycles: the span cores 31%, the erase 6.5%, VID's copy
+of COMPOSE 15.5%, this section's arithmetic (clip, project, face test,
+edge set-up) 34%, the rest 13%; Hercules 1,265k: 45%, 13.5%, -, 30%; VGA
+875k: 38%, 4.9%, -, 41%. The cores cost about 600 cycles a face-row over
+540-880 rows whose spans average 3-9 bytes. SPAN COHERENCE (drawing only a
+face's change from the frame its page last held) was weighed and NOT built:
+on the host, 0-9% of a face's rows are unchanged even at the bench's two
+ticks a frame, so it saves only the middles' bytes and its bookkeeping costs
+as much. What was built is waste taken out, the pixels unchanged:
+
+- **The arithmetic** (the first round): `r3_pvis`'s constant half, 4 (cn
+  . v0), is the MODEL's - made once into `r3_pcv` by `r3_pcvfill` and
+  made again only when the level or the guest slot's prop changes
+  (`r3_pcvk`); c << 12 in `r3_pside` and `r3_pfv` by shifts (`R3SHL12`),
+  not `IMUL` by 4096; `r3_pcut`'s normalisation a byte at a time while the
+  sum is 2^23 or more, and its `>> 14` two shifts left instead of a shift by
+  CL 14. (Each unclipped vertex was already projected once a frame, into
+  `O_VB`.)
+- **The clamp-free core a face at a time** (1bpp and 2bpp; planar has one
+  core): an object with a vertex out is drawn by the clamping core, but a
+  face whose every corner is `NOCLAMP_MARGIN` pixels inside the view's sides
+  cannot leave them (`rrrender.persp_noclamp`, which `draw_mesh` asserts
+  under the selfcheck's raw spans), so `r3_pcore` switches the core, and its
+  ink, for that face.
+
++240 bytes an image (R3DP +121) and +53 of bss. Measured (the same script,
+89 passage frames, mean / worst tenth): CGA 533 / 1,007k -> 516 / 964k,
+Hercules 600 / 1,231k -> 581 / 1,184k, VGA 437 / 825k -> 424 / 798k - some
+4%. `rrexact` props (its 25 `PR persp` scenes) exact on all four cores and
+the glass.
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by

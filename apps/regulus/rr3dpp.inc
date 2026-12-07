@@ -257,8 +257,7 @@ r3_ptn:
 ; planes' bits, T z - (c << 12) < 0 then T z + (c << 12) < 0. Clobbers AX,
 ; CX, DX, BP.
 r3_pside:
-    mov dx, 4096
-    imul dx
+    R3SHL12                         ; DX:AX = c << 12
     mov cx, ax
     mov bp, dx                      ; BP:CX = c << 12
     mov ax, [r3_q]
@@ -336,8 +335,8 @@ r3_pfv:
     imul word [si + 4]
     push dx
     push ax                         ; T z
-    mov ax, 4096
-    imul cx                         ; c << 12
+    mov ax, cx
+    R3SHL12                         ; c << 12
     test bl, 1
     jz .p
     neg dx                          ; (1 and 3: minus it)
@@ -379,6 +378,18 @@ r3_pcut:
     add ax, cx
     adc dx, bx                      ; DX:AX = the sum
 .sh:
+    cmp dx, 80h                     ; the sum at least 2^23: eight of the
+    jb .sb                          ; steps below at once, a byte's move
+    mov al, ah
+    mov ah, dl
+    mov dl, dh
+    xor dh, dh
+    mov cl, ch
+    mov ch, bl
+    mov bl, bh
+    xor bh, bh
+    jmp short .sh
+.sb:
     or dx, dx
     jnz .s1
     test ah, 80h
@@ -388,7 +399,7 @@ r3_pcut:
     rcr ax, 1
     shr bx, 1
     rcr cx, 1
-    jmp short .sh
+    jmp short .sb
 .s2:
     xchg ax, cx                     ; CX = the sum, AX = |a| (under it)
     mov dx, 16384
@@ -403,13 +414,11 @@ r3_pcut:
     mov ax, [bx]
     sub ax, [si]
     imul cx
-    push cx
-    mov cl, 14
-    shr ax, cl
-    shl dx, 1
-    shl dx, 1
-    or ax, dx
-    pop cx
+    shl ax, 1                       ; DX:AX >> 14, its low word: two steps
+    rcl dx, 1                       ; left and the high word (a shift by CL
+    shl ax, 1                       ; 14 is 64 cycles)
+    rcl dx, 1
+    xchg ax, dx
     add ax, [si]
     mov [di], ax
     inc si
@@ -627,6 +636,9 @@ r3_ppoly:
     pop cx
     add si, 4
     loop .sp
+%if R3_P16 == 0
+    call r3_pcore
+%endif
     mov ax, di
     sub ax, r3_pvb
     shr ax, 1
@@ -670,33 +682,12 @@ r3_pvis:
     imul word [di + O_ZT + 4]
     add bx, ax
     adc cx, dx
-    push cx
-    push bx
-    mov al, [si + 8]                ; its first corner's model place
-    shr al, 1
-    shr al, 1
-    mov ah, 3
-    mul ah
-    mov bx, [di + O_LV]
-    add bx, ax
-    xor cx, cx                      ; CX = cn . v0
-%assign k 0
-%rep 3
-    mov al, [bx + R3_LVHDR + k]
-    call r3_pcn
-    mov dl, al
-    mov al, [si + 2 + k]
-    call r3_pcn
-    imul dl
-    add cx, ax
- %assign k k + 1
-%endrep
-    shl cx, 1
-    shl cx, 1
-    mov ax, cx
+    mov di, [r3_pcvp]               ; 4 (cn . v0): the model's, made once
+    mov ax, [di]                    ; (r3_pcvfill)
+    inc di
+    inc di
+    mov [r3_pcvp], di
     cwd
-    pop bx
-    pop cx
     add ax, bx
     adc dx, cx
     pop di
@@ -778,6 +769,7 @@ r3_pdraw:
     mov byte [..@r3_ford], 0E9h
     mov word [..@r3_ford + 1], r3_pord - (..@r3_ford + 3)
     mov word [..@r3_pcl - 2], r3_ppoly - ..@r3_pcl
+    call r3_pcvfill
     call r3_drawob0
     mov ax, [r3_psv]
     mov [..@r3_fvis], ax
@@ -789,3 +781,122 @@ r3_pdraw:
     mov [..@r3_ford + 2], al
     mov word [..@r3_pcl - 2], r3_poly - ..@r3_pcl
     ret
+
+; r3_pcvfill - BX -> the PERSP object's record: r3_pcv = 4 (cn . v0) by face,
+; v0 each face's first corner (r3_pvis's constant half, the MODEL's alone),
+; made again only when the level or the guest slot's prop differs from the
+; last made (r3_pcvk); r3_pcvp at face 0. Keeps BX
+r3_pcvfill:
+    mov word [r3_pcvp], r3_pcv
+    mov ax, [bx + O_LV]
+    mov dl, [r3_gid]
+    cmp ax, [r3_pcvk]
+    jne .f
+    cmp dl, [r3_pcvk + 2]
+    je .x
+.f:
+    mov [r3_pcvk], ax
+    mov [r3_pcvk + 2], dl
+    push bx
+    mov di, ax
+    mov cl, [di + 1]                ; the faces (r3_drawobj's .f walk)
+    xor ch, ch
+    mov si, [bx + O_HFP]
+    mov si, [si]
+    mov di, r3_pcv
+.l:
+    push cx
+    mov al, [si + 8]                ; its first corner's model place
+    shr al, 1
+    shr al, 1
+    mov ah, 3
+    mul ah
+    mov bx, [r3_pcvk]
+    add bx, ax
+    xor cx, cx                      ; CX = cn . v0
+%assign k 0
+%rep 3
+    mov al, [bx + R3_LVHDR + k]
+    call r3_pcn
+    mov dl, al
+    mov al, [si + 2 + k]
+    call r3_pcn
+    imul dl
+    add cx, ax
+ %assign k k + 1
+%endrep
+    shl cx, 1
+    shl cx, 1
+    mov [di], cx
+    inc di
+    inc di
+    mov al, [si + 1]                ; the next face
+    xor ah, ah
+    add si, ax
+    add si, 8
+    pop cx
+    loop .l
+    pop bx
+.x:
+    ret
+
+%if R3_P16 == 0
+; r3_pcore - the face's CORE (1bpp, 2bpp): an object with a corner out is
+; drawn by the clamping core, but a face whose every corner (r3_pcC) is
+; R3_NCM pixels inside the view's sides cannot leave them (rrrender
+; persp_noclamp, mesh_noclamp's rule a face at a time; the selfcheck asserts
+; it), so the free core draws it - the same spans, some 40 cycles a row
+; fewer - its patterns made the face's ink if they are not (r3_drawobj's
+; .face). Keeps DI; clobbers AX, BX, CX, DX, SI
+r3_pcore:
+    mov bx, [r3_pob]
+    cmp byte [bx + O_NC], 0         ; (the object's core is free already)
+    jne .x
+    mov dx, [r3_w]
+    sub dx, R3_NCM - 1
+    mov cl, 4
+    shl dx, cl                      ; DX = (W - 3) 16: px <= W - 4 below it
+    mov bx, r3_pcC
+    mov cx, [r3_pn]
+    mov al, 1                       ; AL = the core: free...
+.c:
+    mov si, [bx]                    ; (V_X16 = 16 px + its 1/16)
+    cmp si, R3_NCM * 16
+    jl .cl
+    cmp si, dx
+    jl .cn
+.cl:
+    xor al, al                      ; ...unless a corner is near a side
+    jmp short .cs
+.cn:
+    add bx, 4
+    loop .c
+.cs:
+    cmp al, [r3_core]
+    je .x
+    mov [r3_core], al
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    add bx, R3_CVT
+    mov [r3_cvtp], bx
+    shl al, 1
+    mov bl, al                      ; BX = 2 core
+    xor bh, bh
+    mov si, [r3_fkp]
+    mov al, [si - 1]                ; the face's ink (r3_drawobj's .face
+    cmp al, [r3_pink + bx]          ; read it there)
+    je .x
+    mov [r3_pink + bx], al
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, [r3_inks]
+    xchg ax, si
+    push di
+    call [R3_PATV + bx]
+    pop di
+.x:
+    ret
+%endif

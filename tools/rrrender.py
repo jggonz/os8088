@@ -608,7 +608,22 @@ def draw_mesh(fr, t, flash=False):
             shade = T.shade_of(sn[0] * lo[0] + sn[1] * lo[1] + sn[2] * lo[2])
             pts = persp_poly(t, f) if per else [sv[i] for i in f["idx"]]
             if pts:
+                n0 = len(fr.raw) if fr.raw is not None else 0
                 polygon(fr, pts, FLASH_INK if flash else T.ink(f["mat"], shade))
+                if per and fr.raw is not None and persp_noclamp(pts, fr.g):
+                    assert all(x0 >= x1 or (x0 >= 0 and x1 <= fr.w)
+                               for _, x0, x1 in fr.raw[n0:]), "persp_noclamp"
+
+
+def persp_noclamp(pts, g):
+    """A PERSP face R3D draws with the clamp-free core (r3_pcore, 1bpp and
+    2bpp; REGULUS-SPEC 11.3.3): every corner's px NOCLAMP_MARGIN inside the
+    view's sides - mesh_noclamp's rule a face at a time, the corners those
+    persp_poly hands polygon() (the edges' pieces lie between them).
+    draw_mesh asserts under the selfcheck's raw list that no span of such a
+    face leaves [0, w): the core is a cost, never a picture."""
+    xs = [(p[1] + 128) >> 8 for p in pts]
+    return min(xs) >= NOCLAMP_MARGIN and max(xs) <= g["w"] - NOCLAMP_MARGIN
 
 
 def edge_slope(dx16, dy):
