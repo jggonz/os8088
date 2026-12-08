@@ -2524,13 +2524,48 @@ def salvage_units(trad, tseed, k, bonus):
     return (u * (256 + bonus) + 128) >> 8
 
 
-def salv_due(thing, speed, contact):
-    """Whether SCR salvages this thing now: a FIELD with salvage left
-    (TF_SALV), the player inside it (TF_IN), no load's animation running,
-    under the docking speed, out of contact - pod_due's conditions."""
+def salv_reach(thing):
+    """(RR_SIMVER 46, REGULUS-SPEC 12.10.10.1) A field's SALVAGE REACH, hu: the
+    radius it is DRAWN with (rrsim.fd_field's rad) - trad << 4 + tage >>
+    FD_DRIFT, the pieces' drift - so a ship among the pieces is in it. (The
+    rule was TF_IN, trad << 4 alone: a fighter's field drawn 95 m round a
+    ship that it measured 64 m.) Under 256 (rrsim's emit asserts it)."""
+    return (thing.trad << 4) + (thing.tage >> S.FD_DRIFT)
+
+
+def salv_pick(things, speed, contact):
+    """R by a debris field (REGULUS-SPEC 12.10.10.1; SCR's and NAV's
+    nv_fsalvq): the things in order - the first FIELD with salvage left
+    (TF_SALV) decides: in contact, ENEMY NEAR; with the ship inside its
+    reach (trange < salv_reach), a load's animation running: 0 (nothing,
+    no note), at or over the docking speed TOO FAST, else ITS LOAD; outside
+    the reach, TOO FAR - unless a later field decides. No field with
+    salvage: NOTHING TO SALVAGE. -> (n, 0) the field to take, or (None,
+    the refusal)."""
     import rrnav as N_
-    return thing.tkind == S.TK_FIELD and thing.tflags & (S.TF_SALV | S.TF_IN | S.TF_ANIM) == \
-        S.TF_SALV | S.TF_IN and abs(speed) < N_.DOCK_SPEED and not contact
+    why = N_.RF_NOSALV
+    for n, t in enumerate(things):
+        if t.tkind != S.TK_FIELD or not t.tflags & S.TF_SALV:
+            continue
+        if contact:
+            return None, N_.RF_SENEMY
+        if t.trange >= salv_reach(t):
+            why = N_.RF_SFAR
+            continue
+        if t.tflags & S.TF_ANIM:
+            return None, 0
+        if abs(speed) >= N_.DOCK_SPEED:
+            return None, N_.RF_SFAST
+        return n, 0
+    return None, why
+
+
+def salv_due(thing, speed, contact):
+    """Whether SCR salvages this thing now (and NAV's line offers it): a
+    FIELD with salvage left (TF_SALV), the ship inside its reach
+    (salv_reach), no load's animation running, under the docking speed, out
+    of contact - salv_pick's take."""
+    return salv_pick([thing], speed, contact)[0] == 0
 
 
 def salvage_take(run, thing):

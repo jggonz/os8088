@@ -11,11 +11,14 @@ offer (SCRAP with the bonus, ROCK without; the place WORKED in its run
 record; RRSL_SALV SALV_LOCAL | WORK_POD by the place's key; SCRAP SALVAGED,
 ROCK MINED), for every class and a sweep of system seeds and POIs; a worked
 place says NOTHING TO SALVAGE and changes nothing. The refusals: a FULL
-hold says HOLD FULL and changes nothing; too fast, in contact, outside the
-field, its animation running, no salvage left, nothing on offer - nothing
-(NOTHING TO SALVAGE); outside a run NO HOLD. Red arms: rl_csalv zeroed
+hold says HOLD FULL and changes nothing; too fast (TOO FAST TO SALVAGE), in
+contact (ENEMY NEAR), outside the field's reach (TOO FAR TO SALVAGE), its
+animation running (no note), no salvage left or nothing on offer (NOTHING TO
+SALVAGE) change nothing (RR_SIMVER 46, 12.10.10.1: rrship.salv_pick; THE
+REACH, the field's drawn radius, swept at its edge); outside a run NO HOLD. Red arms: rl_csalv zeroed
 (MAGPIE's bonus gone) and RL_GLNB's add skipped must part from the
-reference, and so must RL_WKBELT made the wreck's base.
+reference, and so must RL_WKBELT made the wreck's base and the reach
+without the pieces' drift (the rule before RR_SIMVER 46).
 """
 import os
 import re
@@ -109,7 +112,9 @@ def run(img, at, run_part, thing, speed, contact, place=None, inrun=True):
     t = bytearray(Q["FST_SIZE"])
     if thing is not None:
         t[Q["FST_tkind"]], t[Q["FST_tflags"]], t[Q["FST_trad"]] = thing.tkind, thing.tflags, thing.trad
+        t[Q["FST_tage"]] = thing.tage
         struct.pack_into("<H", t, Q["FST_tseed"], thing.tseed)
+        struct.pack_into("<H", t, Q["FST_trange"], thing.trange)
     uc.mem_write(st + Q["FS_thing"], bytes(t))
     uc.mem_write(st + Q["FS_pspeed"], struct.pack("<h", speed))
     nv = Q["RRST_NAV"] + Q["NVB_FLAGS"]
@@ -142,11 +147,32 @@ def a_run(cls, util=None, fill=None):
     return bytes(b)
 
 
-def field(trad, tseed, k, flags=S.TF_SALV | S.TF_IN):
+def field(trad, tseed, k, flags=S.TF_SALV | S.TF_IN, trange=0, tage=0):
     th = S.Rec(S.THING)
     th.tkind, th.trad, th.tseed = S.TK_FIELD, trad, tseed
     th.tflags = flags | (k << 3)
+    th.trange, th.tage = trange, tage
     return th
+
+
+def reach_sweep(img, at):
+    """(RR_SIMVER 46, 12.10.10.1) THE REACH: R at the edge of a field's drawn
+    radius - every radius, three ages, a step inside and at it - against
+    rrship.salv_pick: the load taken inside, TOO FAR at it. -> the misses"""
+    bad = []
+    run_ = a_run(0)
+    for trad in (8, 10, 12):
+        for tage in (0, 101, 255):
+            r = R.salv_reach(field(trad, 0, 0, tage=tage))
+            for tr in (0, r - 1, r, r + 40):
+                th = field(trad, 0x5A35, 0, S.TF_SALV, tr, tage)
+                n, why = R.salv_pick([th], 0, False)
+                got, sv, ps, note = run(img, at, run_, th, 0, False)
+                ok = (sv == 1 and ps == 2 and note == N.RF_SALVAGED) if n == 0 \
+                    else (got == run_ and sv == 0 and note == why)
+                if not ok:
+                    bad.append((trad, tage, tr, n, why, sv, note))
+    return bad
 
 
 def sweep(img, at, quick=False):
@@ -214,17 +240,31 @@ def main():
                      % (len(bad), nw, bad[:3]))
     # the refusals: nothing moves
     run_ = a_run(0)
-    for why, th, sp, ct in (("too fast", field(12, 0, 0), N.DOCK_SPEED, False),
-                            ("reversing too fast", field(12, 0, 0), -N.DOCK_SPEED, False),
-                            ("in contact", field(12, 0, 0), 0, True),
-                            ("outside it", field(12, 0, 0, S.TF_SALV), 0, False),
-                            ("its animation running", field(12, 0, 0, S.TF_SALV | S.TF_IN | 0x20), 0, False),
-                            ("no salvage left", field(12, 0, 0, S.TF_IN), 0, False)):
-        dueref = R.salv_due(th, sp, ct)
+    for why, th, sp, ct, want in (
+            ("too fast", field(12, 0, 0), N.DOCK_SPEED, False, N.RF_SFAST),
+            ("reversing too fast", field(12, 0, 0), -N.DOCK_SPEED, False, N.RF_SFAST),
+            ("in contact", field(12, 0, 0), 0, True, N.RF_SENEMY),
+            ("outside it", field(12, 0, 0, S.TF_SALV, 192), 0, False, N.RF_SFAR),
+            ("its animation running", field(12, 0, 0, S.TF_SALV | S.TF_IN | 0x20), 0, False, 0),
+            ("no salvage left", field(12, 0, 0, S.TF_IN), 0, False, N.RF_NOSALV)):
+        n_, wref = R.salv_pick([th], sp, ct)
         got, sv, ps, note = run(bytes(img), at, run_, th, sp, ct)
-        if dueref or got != run_ or sv or ps or note != N.RF_NOSALV:
-            FAILS.append("%s: the guest salvaged (RRSL_SALV %d, PSTAT %d, note %d; reference due %r)"
-                         % (why, sv, ps, note, dueref))
+        if n_ is not None or wref != want or got != run_ or sv or ps or note != want:
+            FAILS.append("%s: RRSL_SALV %d, PSTAT %d, note %d (want nothing taken and note %d; "
+                         "rrship.salv_pick %r)" % (why, sv, ps, note, want, (n_, wref)))
+    bad = reach_sweep(bytes(img), at)
+    if bad:
+        FAILS.append("the reach differs from rrship.salv_pick: %d cases, the first %r" % (len(bad), bad[:3]))
+    red = bytearray(img)    # `mov cl, FFD_DRIFT` -> 8: the reach without the drift (TF_IN's)
+    lst = open(LST, errors="replace").read().split("\n")
+    hit = 0
+    for ln in lst:
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<\d+>)?\s*mov cl, FFD_DRIFT", ln)
+        if m:
+            red[int(m.group(1), 16) + 1] = 8
+            hit += 1
+    if hit != 1 or not reach_sweep(bytes(red), at):
+        FAILS.append("red arm: the reach without the pieces' drift must part (%d found)" % hit)
     got, sv, ps, note = run(bytes(img), at, run_, field(12, 0, 0), 0, False, inrun=False)
     if got != run_ or sv or ps or note != N.RF_NOHOLD:
         FAILS.append("outside a run: want NO HOLD and nothing (note %d)" % note)
@@ -279,7 +319,7 @@ def main():
     print("t_regulus_salv: ok - SCR's R equals rrship.salvage_take in %d cases "
           "(8 classes, four fits, three radii, three loads, seven seeds) and rrship.work_take "
           "at a wreck and a belt in %d (then NOTHING TO SALVAGE); the refusals and a full "
-          "hold change nothing; the three red arms part" % (n, nw))
+          "hold change nothing, each with its reason; the reach at its edge; the four red arms part" % (n, nw))
 
 
 if __name__ == "__main__":

@@ -228,9 +228,11 @@ nv_pldel:
 ; nv_ksalv - R, THE SALVAGE KEY (RR_ABI 96, REGULUS-SPEC 12.10.10; the owner:
 ; "Salvage should be a key"), SYSTEM: in a run (else NO HOLD), nothing while
 ; the link holds a request FLT's tick has not taken (the press is lost), then
-; a debris FIELD's load (nv_fsalvq: inside it, under the docking speed, out
-; of contact - nv_salv), else here's WRECK or BELT on offer and not worked
-; this run (NVF_OFFER, IA_SALVAGE - nv_kwork), else NOTHING TO SALVAGE
+; a debris FIELD's load (nv_fsalvq: inside its reach, under the docking
+; speed, out of contact - nv_salv), else here's WRECK or BELT on offer and
+; not worked this run (NVF_OFFER, IA_SALVAGE - nv_kwork), else why not
+; (12.10.10.1: TOO FAST, TOO FAR, ENEMY NEAR - TO SALVAGE - or NOTHING TO
+; SALVAGE; nothing while a load's animation runs)
 nv_ksalv:
     mov es, [rr_ctx + RRC_STATE]
     mov al, NVRF_NOHOLD
@@ -249,6 +251,7 @@ nv_ksalv:
     mov ds, ax                  ; (rrnavm.inc: DS = STATE)
     call nv_fsalvq              ; SI -> the field, DL = it + 1
     jnc .fd
+    push ax                     ; (AL: why not, 12.10.10.1)
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .no
     mov al, [NV + NVB_HERE]
@@ -256,11 +259,14 @@ nv_ksalv:
     jc .no
     cmp byte [si + 12], NV_IA_SALVAGE
     jne .no
+    pop cx
     pop ds
     jmp nv_kwork
 .no:
+    pop ax
     pop ds
-    mov al, NVRF_NOSALV
+    or al, al                   ; (0: a load's animation runs - nothing)
+    jz .x
 .rf:
     jmp nv_refuse2
 .fd:

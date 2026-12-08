@@ -6,6 +6,13 @@ its lone Hercules and the XT's VGA, the game on its own clock.
 
 A NEW RUN (2A17, the WREN), the home station LEFT; then:
 
+  0. (RR_SIMVER 46, 12.10.10.1: the owner's report) WHAT A PLAYER MEETS
+     AFTER A KILL - a fighter's field 200 m off: no offer, R says TOO FAR TO
+     SALVAGE; 80 m off, among its drawn pieces and outside the old rule's
+     radius: R:SALVAGE DEBRIS and R's load (RED: NOTHING TO SALVAGE, no
+     offer); a field that rolled no salvage gone at the end of its
+     explosion (RED: it stood as a target with nothing in it);
+
   1. a gunship's DEBRIS FIELD with salvage put 50 m ahead and the ship
      stopped (one paused write - the harness's, not the game's: a kill's
      field is a draw away from holding salvage): the line offers R:SALVAGE
@@ -111,6 +118,104 @@ def put_field(m, p, n):
         m.write(st + K["RRST_NAV"] + S.nvb()["SEL"], b"\xff")
     finally:
         m.run()
+
+
+def put_thing(m, p, n, th, speed=0):
+    """Thing n made `th` (rrsim's record), the ship at `speed`, nothing
+    selected - one paused write."""
+    st = p.block()["segs"]["STATE"] << 4
+    buf = bytearray()
+    S._pack_into(buf, th, S.THING)
+    m.pause()
+    try:
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", speed))
+        m.write(st + Q["FS_thing"] + n * Q["FST_SIZE"], bytes(buf))
+        m.write(st + K["RRST_NAV"] + S.nvb()["SEL"], b"\xff")
+    finally:
+        m.run()
+
+
+def a_kill_field(flags, z, tage=255):
+    """A FIGHTER's field (trad 8, rrsim.FIELD_RAD[0]) as a kill leaves it,
+    aged `tage`, `z` hu ahead."""
+    th = S.Rec(S.THING)
+    th.tkind, th.tflags, th.tsrc, th.tage = S.TK_FIELD, flags, 0, tage
+    th.trad, th.tseed = S.FIELD_RAD[0], 0x1234
+    th.T = [0, 0, z << 8]
+    th.tloot = th.tmodel = 0xFF
+    th.trange = z
+    return th
+
+
+def edge_leg(m, p, tag):
+    """0. (RR_SIMVER 46, 12.10.10.1; the owner's report, 2026-12-08: "R says
+    nothing to salvage, even though I'm in front of a debris field - and no
+    note for a key to press") WHAT A PLAYER MEETS AFTER A KILL. A fighter's
+    field 80 m off (160 hu: among its drawn pieces, outside the old rule's
+    trad << 4 = 128) with its salvage: the line offers R:SALVAGE DEBRIS and R
+    takes a load (RED: the TF_IN rule said NOTHING TO SALVAGE and offered
+    nothing); the same field 200 m off: R says TOO FAR TO SALVAGE and the
+    line offers nothing; a kill's field that rolled NO salvage, still in its
+    explosion: gone at EXPL_T (RED: it stood, drawn, a target, answering
+    NOTHING TO SALVAGE)."""
+    run0 = RPOD.run_part(m, p)
+    put_thing(m, p, 0, a_kill_field(S.TF_SALV, 400))
+    p.wait_ticks(8)
+    check(not RG.note(m, p).startswith(b"R:"), "%s: a field 200 m off: the line offers %r"
+          % (tag, RG.note(m, p)))
+    press_r(m, p, tag, "R: 200 m off")
+    try:
+        M.until(m, lambda mm: b"TOO FAR TO SALVAGE" in RG.note(mm, p), "TOO FAR", guest=5.0)
+    except M.MartyError:
+        pass
+    check(b"TOO FAR TO SALVAGE" in RG.note(m, p) and RPOD.hold_of(RPOD.run_part(m, p))
+          == RPOD.hold_of(run0), "%s: R 200 m off: note %r (want TOO FAR TO SALVAGE, nothing "
+          "taken)" % (tag, RG.note(m, p)))
+    p.wait_ticks(10)
+    shot(m, tag, "0a-too-far")
+    p.wait_ticks(N_NOTE_T())
+    th = a_kill_field(S.TF_SALV, 160)
+    put_thing(m, p, 0, th)
+    ok = offer(m, p, b"R:SALVAGE DEBRIS", tag)
+    p.wait_ticks(12)
+    shot(m, tag, "0b-offer-80m")
+    press_r(m, p, tag, "R: 80 m off")
+    try:
+        M.until(m, lambda mm: RPOD.hold_of(RPOD.run_part(mm, p)) != RPOD.hold_of(run0),
+                "the load at 80 m", guest=10.0)
+    except M.MartyError:
+        pass
+    want, how, u = R.salvage_take(run0, th)
+    check(ok and how == R.SV_TAKEN and RPOD.hold_of(RPOD.run_part(m, p)) == RPOD.hold_of(want),
+          "%s: a fighter's field 80 m off: the hold %r (want rrship.salvage_take's %r: %d "
+          "SCRAP), note %r" % (tag, RPOD.hold_of(RPOD.run_part(m, p))[:8],
+                               RPOD.hold_of(want)[:8], u, RG.note(m, p)))
+    shot(m, tag, "0c-salvaged-80m")
+    try:
+        M.until(m, lambda mm: not any(t["kind"] for t in things(mm, p)),
+                "the one-load field consumed", guest=10.0)
+    except M.MartyError:
+        check(False, "%s: the field's last load taken, the field stands: %r" % (tag, things(m, p)))
+    put_thing(m, p, 0, a_kill_field(0, 160, tage=20))
+    p.wait_ticks(4)
+    check(things(m, p)[0]["kind"] == S.TK_FIELD, "%s: an empty field in its explosion went "
+          "early: %r" % (tag, things(m, p)))
+    try:
+        M.until(m, lambda mm: not any(t["kind"] for t in things(mm, p)),
+                "the empty field gone at EXPL_T", guest=5.0)
+    except M.MartyError:
+        check(False, "%s: a field that rolled no salvage stands past its explosion: %r"
+              % (tag, things(m, p)))
+    shot(m, tag, "0d-empty-gone")
+    RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(R.hold_bytes(RPOD.hold_of(run0))))
+    p.wait_ticks(N_NOTE_T())
+    print("regulussalv: %s: a fighter's field 80 m off offered and salvaged (%d SCRAP), 200 m "
+          "off TOO FAR TO SALVAGE, an empty one gone with its explosion" % (tag, u), flush=True)
+
+
+def N_NOTE_T():
+    import rrnav as N
+    return N.NOTE_T + 4
 
 
 def at_frame_end(m, p, frames=1):
@@ -293,6 +398,7 @@ def one(tag, machine):
             return
         p.wait_ticks(8)
         g, _ = RFR.geometry(m, p)
+        edge_leg(m, p, tag)
         # 1. the first load: offered, nothing taken without the key, then R
         run0 = RPOD.run_part(m, p)
         put_field(m, p, 0)

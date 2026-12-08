@@ -589,6 +589,30 @@ from building it:
   few for the choice. Wanted, and in which order? (SPEC 17.12.4.)
   - **ANSWERED** (the owner, 2026-12-08): no other second dots; no change.
 
+- **Q180 The salvage REACH** (`RR_SIMVER` 46, SPEC 12.10.10.1): a load is
+  in reach inside the radius the field is DRAWN with - a fighter's 64 m at
+  the kill growing to 95 m as its pieces drift, a raider's 80-111 m, a
+  gunship's 96-127 m - stopped (under the docking speed) and out of
+  contact. Wider (say +32 m, so "beside it" counts), or as built?
+  *Recommend: as built - what you see is what you can take, and R now says
+  TOO FAR TO SALVAGE outside it.*
+- **Q181 An empty kill leaves NO field** (the owner's rule, *"If it visually
+  shows it, there should be an action you can take on it"*: built as
+  option (a)): the explosion plays and the pieces go with it, so 3 fighter
+  kills in 8 (1 gunship in 8, 1 raider in 4) leave nothing to salvage - the
+  economy is unchanged. The other choice was (b): every field at least one
+  load (the roll then one load or more), which pays more for kills. (a) as
+  built, or (b)?
+- **Q182 The dead pilot's hail.** After a kill, the pilot's `C:ANSWER`
+  stands on the line for the rest of its 15 s (`KRAG C:ANSWER` over the
+  wreck he left). The salvage offer now comes before a hail, so it is no
+  longer hidden; should a kill also drop its pilot's hail? (Comms, 20.x; not
+  changed here.)
+- **Q183 Say it before R?** The line offers `R:SALVAGE DEBRIS` only when R
+  would take; too fast or too far, it says nothing until R is pressed (then
+  TOO FAST/TOO FAR TO SALVAGE). A standing hint (`SLOW DOWN TO SALVAGE`
+  inside a field at speed) would cost NAV ~30 bytes. Wanted?
+
 ## The station's detail panel (2026-12-08, `RR_ABI` 96)
 
 - **Q97 SELL has no panel yet. ANSWERED (2026-12-08):** *"We probably need
