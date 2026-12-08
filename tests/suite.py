@@ -4042,6 +4042,18 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
+    # (2026-12-08: measured ~20 s wall on a loaded 4-core box: the selfcheck
+    # three times and an 8-run batch twice, a table of two-sample fights)
+    Row("t_regulus_play", "soak", py("tests/unit/t_regulus_play.py"), 25.0,
+        "docs/REGULUS-PLAYBOT.md: tools/rrplay.py, the host PLAYBOT - its "
+        "selfcheck (a fight on rrsim's tick deterministic, the fitted table's "
+        "odds what it holds, every parley way rrtalk.play's own with one "
+        "paying exactly the demand and a broke player only fighting, a whole "
+        "run deterministic, a lane on the last lane's fuel into a dry system "
+        "STRANDED and on two not, the knobs, the perfect-play bound); a "
+        "8-run batch identical serial and on two workers, every run ending "
+        "with a known reason, the report's sections; red arms: sys_stocks "
+        "always YES and rrtalk.greyed lost each fail the selfcheck"),
     Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
         "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
         "in the game, past the build's own art_check - the data group's "

@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""t_regulus_play - Regulus Run's PLAYBOT (tools/rrplay.py,
+docs/REGULUS-PLAYBOT.md): the host tool that plays whole runs over the game's
+reference models to show what the balance needs. Not shipped software, so
+nothing here reads the build; it holds the tool to the models it claims to
+use:
+
+  * `rrplay.selfcheck()` - a fight on rrsim's tick is deterministic and ends
+    in a known result; the fight table fits and its odds read what it holds;
+    every way through a parley `talk_ways` finds is what `rrtalk.play` gives
+    for its keys, one PAYS exactly the demand, a broke player with no cargo
+    can only fight; a whole run is deterministic and leaves home; a lane on
+    the last lane's jump fuel into a system with nothing for sale STRANDS
+    (18.20.1) and the same lane on two lanes' fuel does not; a knob scales
+    and restores; the perfect-play bound finds a route;
+  * a small BATCH (two galaxies, two classes, both policies, a fitted table
+    of two samples, no cache) gives the same results run serially and on two
+    workers, every run ends with a known reason, and the report carries its
+    sections;
+  * RED ARMS: the stranded rule made always-stocked (`rrship.sys_stocks` ->
+    True) fails the selfcheck's fuel proof; a talk whose greying is lost
+    (`rrtalk.greyed` -> None) lets a broke player 'pay', and the selfcheck
+    sees it.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, eq, done                         # noqa: E402
+import json                                                 # noqa: E402
+import rrplay as P                                          # noqa: E402
+import rrship as SH                                         # noqa: E402
+import rrtalk as TK                                         # noqa: E402
+
+check(P.selfcheck(quiet=True), "rrplay.selfcheck() passes",
+      "the playbot's proofs: fights, the table, talks, runs, the fuel rule, knobs")
+
+ENDS = ("regulus", "killed", "stranded", "substuck", "gave_up", "broke")
+seeds = [3, 5]
+kw = dict(samples=2, cache=None)
+one, _ = P.batch(seeds, [SH.WREN, SH.CORSAIR], ["beeline", "careful"], jobs=1, **kw)
+two, _ = P.batch(seeds, [SH.WREN, SH.CORSAIR], ["beeline", "careful"], jobs=2, **kw)
+strip = lambda rs: json.dumps([dict(r, wall=0) for r in rs], sort_keys=True)
+eq(len(one), 8, "the batch ran every (galaxy, class, policy)")
+check(strip(one) == strip(two), "a batch on two workers is the serial batch",
+      "runs are deterministic from their seeds whatever the process")
+for r in one:
+    check(r["end"] in ENDS, "run %04X %s %s ends with a known reason" % (r["gseed"], r["cls"], r["policy"]),
+          got=r["end"])
+    check(r["lanes"] >= 1 and r["cols"] and r["crowns"] > 0,
+          "run %04X %s %s left home and earned CROWNS" % (r["gseed"], r["cls"], r["policy"]))
+txt = P.report(one, "t_regulus_play")
+for sec in ("WIN RATE", "TOP REASONS", "RESOURCES ON ARRIVAL", "MONEY", "FIGHTS", "MECHANICS USED"):
+    check(sec in txt, "the report has its %s section" % sec)
+
+# RED ARM 1: every system stocks jump fuel - the stranded proof must fail
+real = SH.sys_stocks
+SH.sys_stocks = lambda rec, home=False: True
+try:
+    check(not P.selfcheck(quiet=True), "RED: a sys_stocks that always says YES fails the selfcheck",
+          "the stranded proof reads the game's rule, not its own")
+finally:
+    SH.sys_stocks = real
+
+# RED ARM 2: a talk's greying lost - a broke player can 'pay', the selfcheck sees it
+real_g = TK.greyed
+TK.greyed = lambda c, ch: None
+try:
+    check(not P.selfcheck(quiet=True), "RED: rrtalk.greyed lost fails the selfcheck",
+          "talk_ways takes only the choices the guest would let a player take")
+finally:
+    TK.greyed = real_g
+
+check(P.selfcheck(quiet=True), "the selfcheck passes again with the rules restored")
+done("t_regulus_play")
