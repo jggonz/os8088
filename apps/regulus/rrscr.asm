@@ -471,6 +471,8 @@ nv_hpass    equ nv_hstk + 1         ; db its pass
 nv_hit      equ nv_hpass + 1        ; db, db: the item, the count left
 nv_pmsk     equ nv_hit + 2          ; dd the usable cells
 nv_brlost   equ nv_pmsk + 4         ; db a section lost this frame (nv_breach)
-nv_salvl    equ nv_brlost + 1       ; db the field (thing + 1) that said HOLD FULL
-SC_BSS      equ nv_salvl + 1 - rr_image_end
+nv_wkey     equ nv_brlost + 1       ; dw (12.10.10) the place's KEY, nv_kwork's
+nv_wpoi     equ nv_wkey + 2         ; db ...its POI
+nv_wkind    equ nv_wpoi + 1         ; db ...its kind
+SC_BSS      equ nv_wkind + 1 - rr_image_end
     RR_MODULE_END SC_BSS

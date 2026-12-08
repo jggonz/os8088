@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 39          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 40          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -446,6 +446,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    tick); an exhausted field is consumed when
                         #    its animation ends; FRAME draws the pieces
                         #    flying into the hatch (fx_salv)
+                        # 40: SALVAGE BY KEY, WRECKS AND BELTS (REGULUS-SPEC
+                        #    12.10.10): EVT_SALVAGE's byte SALV_LOCAL | WORK_POD
+                        #    - the LOCAL OBJECT worked (a wreck salvaged, a belt
+                        #    mined): a TK_WORK thing (4) carries the animation
+                        #    and is dropped at its end (work); WORK_POD a pod
+                        #    too, LOOT_KILL, its tseed the block's seed
+                        #    (pod_born's new seed). No draw
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -690,8 +697,9 @@ BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
                                 # missile decoyed, bits 4-5 its flare's slot
         ('dmg', 'u8'),
         ('aux', 'u16')]         # a missile: its steer's scale q (msl_aim)
-THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD (later
-                                # 2 a cargo POD, 3 a WRECK)
+THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD, 2 a cargo
+                                # POD, (3 a WRECK: reserved), 4 a WORK's
+                                # animation (RR_SIMVER 40)
          ('tflags', 'u8'),      # TF_*: SALV, CARGO (rolled at the kill),
                                 # IN (the player inside it, phase 0)
          ('tsrc', 'u8'),        # what made it: the dead ship's RRMDL_*
@@ -1090,6 +1098,10 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 # debris field's first numbers - by the dead ship's model (RRMDL_* 0 fighter,
 # 1 gunship, 2 raider): its radius (16 hu) and its loot chances (/256 a draw)
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
+TK_WORK = 4                     # (RR_SIMVER 40, 12.10.10) the local object WORKED:
+                                # a thing that is only a salvage's animation
+SALV_LOCAL, WORK_POD = 0x80, 0x01   # EVT_SALVAGE's byte for it (a field's is its
+                                # index), and its bit: a cargo pod too
 TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
 TF_LOADS = 0x18                 # (RR_SIMVER 39, 12.10.9) a field's LOADS TAKEN, 0..3
 TF_ANIM = 0xE0                  # ...its SALVAGE ANIMATION, steps left (0 none)
@@ -2878,6 +2890,43 @@ def salvage(st, n):
     C(mem=4, alu=10)
 
 
+def thing_new(st):
+    """The thing a new one goes in (field_born's and pod_born's rule): the
+    first empty, else over the OLDEST (the greatest tage, the first of
+    equals) -> its index."""
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        n += 1
+    if n == TH_N:
+        n = 0
+        for i in range(1, TH_N):
+            if st.thing[i].tage > st.thing[n].tage:
+                n = i
+    return n
+
+
+def work(st, b):
+    """EVT_SALVAGE with SALV_LOCAL (RR_SIMVER 40, REGULUS-SPEC 12.10.10): the
+    LOCAL OBJECT was WORKED - a wreck salvaged or a belt mined, by SCR outside
+    the tick. A TK_WORK thing (thing_new's place, every byte 0 but: tflags
+    SALV_ANIM << 5, tseed the block's seed) is the salvage's animation:
+    things_tick steps it and drops it at its end (no TF_SALV), FRAME draws it
+    as a field's (fx_salv). With WORK_POD a cargo POD too: pod_born(LOOT_KILL,
+    the same seed) - behind the ship as an eject's, holding what a tier-0
+    kill's pod holds (rrship.kill_cargo of that seed). No draw."""
+    if not SALV_RULE:
+        return
+    n = thing_new(st)
+    th = Rec(THING)
+    th.tkind = TK_WORK
+    th.tflags = SALV_ANIM << 5
+    th.tseed = st.seed
+    st.thing[n] = th
+    C(mem=14, alu=8)
+    if b & WORK_POD:
+        pod_born(st, LOOT_KILL, st.seed)
+
+
 def field_born(st):
     """Step 14, the kill (RR_SIMVER 10): the dead enemy leaves a debris
     FIELD where it died - into the first empty thing, else over the OLDEST
@@ -3662,14 +3711,15 @@ POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
 POD_RULE = True         # (red arms' switch: no kill pod, a pod an eject)
 
 
-def pod_born(st, group):
+def pod_born(st, group, seed=0):
     """EVT_POD (19.10, RR_SIMVER 33): THE AREA'S POD for loot GROUP `group`
     (1..15: STN's eject, rrship.eject_request) - ONE POD AN AREA: when a
     TK_POD thing with tloot == group stands, nothing changes. Else a TK_POD
     thing POD_BACK behind the player, into the first empty thing, else over
     the OLDEST (field_born's rule): T = (0, 0, -POD_BACK), tsrc 0, trad
-    POD_RAD, tage 0, tseed 0, tloot the group, tmodel MDL_POD, trange
-    rlen(T). No draw. -> the thing's index."""
+    POD_RAD, tage 0, tseed `seed` (0 an eject's; a WORK's, RR_SIMVER 40:
+    the block's seed), tloot the group, tmodel MDL_POD, trange rlen(T). No
+    draw. -> the thing's index."""
     for n in range(TH_N):
         if st.thing[n].tkind == TK_POD and st.thing[n].tloot == group & 0xFF and POD_RULE:
             return n
@@ -3683,6 +3733,7 @@ def pod_born(st, group):
                 n = i
     th = Rec(THING)
     th.tkind = TK_POD
+    th.tseed = seed
     th.T = [0, 0, (-POD_BACK) << 8]
     th.trad = POD_RAD
     th.tloot = group & 0xFF
@@ -3798,6 +3849,8 @@ def apply_event(st, eid, data):
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
         thing_drop(st, data[0])
+    elif eid == EVT_SALVAGE and len(data) == 1 and data[0] & SALV_LOCAL and LAYOUT == 22:
+        work(st, data[0])
     elif eid == EVT_SALVAGE and len(data) == 1 and data[0] < TH_N and LAYOUT == 22:
         salvage(st, data[0])
     elif eid in EVENT_HOOKS:
@@ -4765,6 +4818,22 @@ def layout_selfcheck(n=1200):
         if len(lines) != SALV_NP or any(not (0 <= v < 160) for ln in lines for v in ln[0::2]) \
                 or any(not (0 <= v < 100) for ln in lines for v in ln[1::2]):
             bad.append('fx_salv: %d pieces, every end on the view: %r' % (len(lines), lines))
+        # A WORK (RR_SIMVER 40, 12.10.10): the local object salvaged or mined -
+        # a TK_WORK thing animates and is gone at its end; WORK_POD a pod too,
+        # LOOT_KILL, the block's seed; RED ARM: SALV_RULE off makes nothing
+        wk = new_system('fighter', 3)
+        apply_event(wk, EVT_SALVAGE, bytes([SALV_LOCAL | WORK_POD]))
+        if (wk.thing[0].tkind, wk.thing[0].tflags >> 5, wk.thing[0].tseed) != (TK_WORK, SALV_ANIM, wk.seed) \
+                or (wk.thing[1].tkind, wk.thing[1].tloot, wk.thing[1].tseed) != (TK_POD, LOOT_KILL, wk.seed):
+            bad.append('work: a TK_WORK thing and its pod (LOOT_KILL, the seed)')
+        lines = []
+        frame_things(wk, FrameState(), 0, (160, 100, 100, 100), lambda ln, ink: lines.append(ln), [])
+        if len(lines) != SALV_NP:
+            bad.append('work: FRAME draws its %d pieces (%d)' % (SALV_NP, len(lines)))
+        for _ in range(8 * SALV_ANIM + 8):
+            tick(wk, 0)
+        if wk.thing[0].tkind != TK_POD or wk.thing[1].tkind:
+            bad.append('work: the animation thing must be gone at its end, the pod kept')
         # THE PODS (RR_SIMVER 33, 19.10): ONE POD AN AREA - a second EVT_POD
         # of the group makes nothing, another group's a second pod; a kill's
         # pod only into an EMPTY thing; FRAME draws the pod as object 0
@@ -5727,6 +5796,9 @@ def frame_things(st, fs, fev, g, add, marks, fields=None):
     for th in st.thing:
         if not th.tkind:
             break
+        if th.tkind == TK_WORK and th.tflags & TF_ANIM:
+            fx_salv(st, th, g, add)     # (RR_SIMVER 40) a wreck's, a belt's
+            continue
         if th.tkind != TK_FIELD:
             continue
         c = [th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8]
@@ -6151,7 +6223,8 @@ def emit(outdir):
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
-              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV'):
+              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
+              'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     for i, (x, y) in enumerate(SALV_SRC):   # (RR_SIMVER 39) a salvage's starts

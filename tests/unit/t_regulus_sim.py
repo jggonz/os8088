@@ -64,6 +64,9 @@ SALVNAME = re.compile(r"^salvage-([a-z]+)-s(\d+)\.rrc$")   # SALVAGE (RR_SIMVER
 #   39, REGULUS-SPEC 12.10.9): rrship.salvage_flight - a run's ship slowed to
 #   a stop inside a gunship's debris field, its three loads into the hold as
 #   SCRAP (EVT_SALVAGE, EVT_PSTAT) and the field consumed
+WORKNAME = re.compile(r"^work-([a-z]+)-s(\d+)\.rrc$")   # A WRECK SALVAGED (RR_SIMVER
+#   40, REGULUS-SPEC 12.10.10): rrship.work_flight - the SALVAGE KEY at a
+#   wreck: EVT_SALVAGE SALV_LOCAL | WORK_POD, the animation thing and a pod
 BREACHNAME = re.compile(r"^breach-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")  # THE BREACH
 #   (H-S21, REGULUS-SPEC 19.5): rrship.breach_flight - a laden run's ship
 #   in a fight, a section lost at each threshold, its EVT_PSTAT
@@ -131,6 +134,10 @@ def regenerate(path):
     if m:
         import rrship
         return rrship.salvage_flight(m.group(1), int(m.group(2)))[0]
+    m = WORKNAME.match(os.path.basename(path))
+    if m:
+        import rrship
+        return rrship.work_flight(m.group(1), int(m.group(2)))[0]
     m = GENNAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -297,6 +304,7 @@ def main():
     fits = [p for p in RECS if NAME.match(os.path.basename(p))      # (A3u: a CLASS
             and not PODNAME.match(os.path.basename(p))
             and not SALVNAME.match(os.path.basename(p))
+            and not WORKNAME.match(os.path.basename(p))
             and not PJUMPNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
@@ -405,6 +413,25 @@ def main():
                 setattr(rrsim, nm, kv)
             check(not okr, "%s: red arm: %s = %r parts the reference from it (%s)"
                   % (name, nm, v, msgr), "the recording never takes a load")
+    # --- A WORK (RR_SIMVER 40, 12.10.10): a wreck salvaged, its pod -------------
+    works = [p for p in RECS if WORKNAME.match(os.path.basename(p))]
+    check(works, "a work-* recording (the SALVAGE KEY at a wreck, its pod)",
+          "EVT_SALVAGE's SALV_LOCAL form is replayed by none else")
+    for path in works:
+        name = os.path.basename(path)
+        data = open(path, "rb").read()
+        okp, msgp, stp = rrsim.play(data)
+        check(okp and stp.thing[0].tkind == rrsim.TK_POD and stp.thing[0].tloot == rrsim.LOOT_KILL
+              and not stp.thing[1].tkind,
+              "%s: the animation played and gone, the pod standing (%s)" % (name, msgp))
+        kv = rrsim.SALV_RULE
+        rrsim.SALV_RULE = False
+        try:
+            okr, msgr, _ = rrsim.play(data)
+        finally:
+            rrsim.SALV_RULE = kv
+        check(not okr, "%s: red arm: SALV_RULE off parts the reference from it (%s)" % (name, msgr),
+              "the recording never works a place")
     killed = []
     rrsim.POD_RULE = False
     try:
