@@ -4130,6 +4130,14 @@ SOAK = [
         "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_podlist", "soak", py("tests/unit/t_regulus_podlist.py"), 7.0,
+        "REGULUS-SPEC 19.10.5 (RR_ABI 104): THE SYSTEM'S PODS - SCR's assembled "
+        "nv_plist (rrpod.inc) under unicorn's 8086 against rrship.pods_sync: "
+        "3,000 random lists, HEREs and things (the run part and RRSL_PODB byte "
+        "for byte), one eject's pod left, found again (put back, its group HERE) "
+        "and picked up, the seventh pod dropping the oldest. Red arm in the row: "
+        "step 1 cut to one entry must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
         "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
         "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
@@ -4700,7 +4708,7 @@ SOAK = [
         "flies it at once. FEASTSHOTS=dir "
         "keeps the screens. Red: st_tcond's has comparing the wrong way "
         "round feeds a hungry player and greys a fed one; st_ttake not "
-        "reading st_tleft leaves the overflow unsaid (measured 98 s)",
+        "reading st_tleft leaves the overflow unsaid (measured 142 s)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
@@ -4731,13 +4739,20 @@ SOAK = [
         "(rrship.pod_lines); eased in under the docking speed: SCR's pick-up - "
         "CARGO TAKEN, the hold and loot records rrship.pod_take's, the thing "
         "gone; RED: a second pod with the hold filled says HOLD FULL and the pod "
-        "and its record stay; then the BREACH (19.5). RR_ABI 95 (13.5.1): THE POD "
+        "and its record stay; then the BREACH (19.5) - HULL BREACH, then (19.5.2, "
+        "Q65) WHAT IT LOST, rrship.breach_note, at rrnav.NOTE_BREACH_T and for "
+        "NOTE_LOST_T ticks. RR_ABI 95 (13.5.1): THE POD "
         "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
         "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
         "pod's own style on every page, the station's again after the pick-up. "
         "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
         "the old rule: the selection's full scan), its line with the value; S out "
         "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "RR_ABI 104 (19.10.5): THE SYSTEM'S PODS - the eject's pod listed IN at "
+        "the station's POI, a map jump away (the entry OUT, no pod) and back (the "
+        "pod PUT BACK: EVT_PODBACK, IN, its record HERE), F9's flight replayed "
+        "by rrnav.play_system; every step after it on the pod put back, the "
+        "list empty after the pick-up. "
         "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
         "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
         "selection's (the pod there); the local scan's RANGE the real distance "

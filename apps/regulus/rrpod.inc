@@ -23,6 +23,8 @@
 SCP_LOOT    equ RRST_RUN + RRRN_LOOT
 SCP_HOLD    equ RRST_RUN + RRRN_HOLD
 SCP_SHIP    equ RRST_RUN + RRRN_SHIP
+SCP_PODS    equ RRST_RUN + RRRN_PODS
+SCP_PEND    equ SCP_PODS + RRPOD_N * RRPOD_ENT
 
 ; nv_pods - every SYSTEM frame (sc_frame). Clobbers everything but DS
 nv_pods:
@@ -35,13 +37,192 @@ nv_pods:
     or al, [es:RRSL + RRSL_PICK]
     or al, [es:RRSL + RRSL_PSTAT]
     or al, [es:RRSL + RRSL_SALV]
+    or al, [es:RRSL + RRSL_PODB]
     pop es
     jnz .x                      ; (a request FLT's tick has not yet taken)
+    call nv_plist               ; (RR_ABI 104) the system's pods
+    jc .x                       ; (one put back: the rest a frame later)
     call nv_breach
     jc .x                       ; (a section lost: the rest a frame later)
     call nv_psweep
     jmp nv_ptake                ; (SALVAGE is the key's: nv_ksalv, 12.10.10)
 .x:
+    ret
+
+; nv_plist - THE SYSTEM'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5; rrship.
+; pods_sync is normative): the RUN block's list follows the area's pods -
+; 1. an IN entry not of HERE goes OUT (the area was left); with HERE a POI,
+; 2. an IN entry whose pod stands no more is dropped (the rest move up),
+; 3. a standing pod's entry of HERE is IN - none, a new one at the end (the
+; list full: the oldest dropped first), 4. a thing empty, the first OUT entry
+; of HERE is IN and PUT BACK (the link's RRSL_PODB; an eject's group's loot
+; records HERE again). ES = STATE. CF=1: one put back. Clobbers AX BX CX DX
+; SI DI
+nv_plist:
+    mov dl, [es:NV + NVB_HERE]
+    mov di, SCP_PODS
+    mov cx, RRPOD_N
+.o:
+    mov al, [es:di + 1]
+    test al, RRPODF_IN
+    jz .on
+    and al, RRPODF_POI
+    cmp al, dl
+    je .on
+    and byte [es:di + 1], ~RRPODF_IN & 0FFh
+.on:
+    add di, RRPOD_ENT
+    loop .o
+    cmp dl, RRPODF_POI
+    ja .no                      ; (open space: never listed)
+    mov di, SCP_PODS            ; 2.
+.d:
+    cmp byte [es:di], 0
+    je .d9
+    test byte [es:di + 1], RRPODF_IN
+    jz .dn
+    mov si, FS_thing
+.dt:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .dt1
+    call nv_plsame
+    je .dn                      ; (it stands)
+.dt1:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .dt
+    call nv_pldel
+    jmp short .d
+.dn:
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .d
+.d9:
+    mov si, FS_thing            ; 3.
+.t:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .tn
+    mov di, SCP_PODS
+.te:
+    cmp byte [es:di], 0
+    je .tnew
+    mov al, [es:di + 1]
+    and al, RRPODF_POI
+    cmp al, dl
+    jne .te1
+    call nv_plsame
+    je .tin
+.te1:
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .te
+    mov di, SCP_PODS            ; full: the oldest dropped
+    call nv_pldel
+    mov di, SCP_PEND - RRPOD_ENT
+.tnew:
+    mov al, [es:si + FST_tloot]
+    mov ah, dl
+    mov [es:di], ax
+    mov al, [es:si + FST_tsrc]
+    mov [es:di + 2], al
+    mov ax, [es:si + FST_tseed]
+    mov [es:di + 3], ax
+.tin:
+    or byte [es:di + 1], RRPODF_IN
+.tn:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .t
+    mov si, FS_thing            ; 4.
+.e:
+    cmp byte [es:si + FST_tkind], 0
+    je .re
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .e
+.no:
+    clc
+    ret
+.re:
+    mov di, SCP_PODS
+.r:
+    cmp byte [es:di], 0
+    je .no
+    cmp [es:di + 1], dl         ; (of HERE and OUT)
+    je .rq
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .r
+    jmp short .no
+.rq:
+    or byte [es:di + 1], RRPODF_IN
+    mov al, [es:di]
+    mov ah, [es:di + 2]
+    mov bx, [es:di + 3]
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_PODB], al
+    mov [es:RRSL + RRSL_PODB + 1], bx
+    mov [es:RRSL + RRSL_PODB + 3], ah
+    pop es
+    test al, RL_LOOTKILL
+    jnz .rx
+    xor bx, bx                  ; an eject's: its group's records HERE
+.g:
+    mov ah, [es:SCP_LOOT + bx + 3]
+    mov ch, ah
+    and ch, RRLF_LIVE | RRLF_POD
+    cmp ch, RRLF_LIVE | RRLF_POD
+    jne .gn
+    mov cl, 4
+    shr ah, cl
+    cmp ah, al
+    jne .gn
+    or byte [es:SCP_LOOT + bx + 3], RRLF_HERE
+.gn:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .g
+.rx:
+    stc
+    ret
+
+; nv_plsame - ES:SI -> a thing, ES:DI -> a list entry: ZF=1 when the entry
+; names it (tloot, tsrc, tseed). Clobbers AX
+nv_plsame:
+    mov al, [es:si + FST_tloot]
+    cmp al, [es:di]
+    jne .x
+    mov al, [es:si + FST_tsrc]
+    cmp al, [es:di + 2]
+    jne .x
+    mov ax, [es:si + FST_tseed]
+    cmp ax, [es:di + 3]
+.x:
+    ret
+
+; nv_pldel - ES:DI -> a list entry: dropped, the rest moved up, the last
+; zeroed. Keeps CX DX SI DI; clobbers AX
+nv_pldel:
+    push cx
+    push si
+    push di
+    push ds
+    push es
+    pop ds
+    mov si, di
+    add si, RRPOD_ENT
+    mov cx, SCP_PEND
+    sub cx, si
+    cld
+    rep movsb
+    mov cx, RRPOD_ENT
+    xor al, al
+    rep stosb
+    pop ds
+    pop di
+    pop si
+    pop cx
     ret
 
 ; nv_ksalv - R, THE SALVAGE KEY (RR_ABI 96, REGULUS-SPEC 12.10.10; the owner:
@@ -242,7 +423,8 @@ nv_sbonus:
 ; SECTION is lost - the (key mod n)th of the n usable unbreached cells, key =
 ; gseed ^ ((jumps & 0FFFh) << 4) ^ (k x 9E37h), k the count - its contents
 ; gone, its bit in hdmg, the count up. Any lost: RRSL_PSTAT 2 (FLT re-derives
-; the load), the note HULL BREACH, CF=1. ES = STATE. Clobbers AX BX CX DX SI
+; the load), the note HULL BREACH and the link's RRSL_LOSS what was lost
+; (19.5.2), CF=1. ES = STATE. Clobbers AX BX CX DX SI DI
 nv_breach:
     mov byte [nv_brlost], 0
     mov bx, [es:FS_pstat + FSS_hull_max]
@@ -297,7 +479,9 @@ nv_breach:
     jmp short .f
 .hit:
     shl si, 1
-    mov word [es:SCP_HOLD + si], 0  ; the section's contents LOST
+    xor ax, ax
+    xchg ax, [es:SCP_HOLD + si] ; the section's contents LOST (and kept
+    mov [nv_brloss], ax         ; for the line: 19.5.2)
     shr si, 1
     mov cx, si                  ; its bit into hdmg
     mov ax, 1
@@ -310,13 +494,14 @@ nv_breach:
 .b1:
     or [es:SCP_SHIP + RRSH_HDMG], ax
     or [es:SCP_SHIP + RRSH_HDMG + 2], dx
-    mov byte [nv_brlost], 1
+    inc byte [nv_brlost]
 .nx:
     pop dx
     jmp .l
 .done:
     cmp byte [nv_brlost], 0
     je .no
+    call nv_brnote
     push es
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 2
@@ -341,6 +526,70 @@ nv_breach:
 .bx:
     ret
 
+; nv_brnote - WHAT THE BREACH LOST (19.5.2, Q65; rrship.breach_note) into the
+; link's RRSL_LOSS for NAV's line: '4 ORE LOST' (nv_brloss: the count, the
+; bare item's label), 'EMPTY SECTION LOST', or '2 SECTIONS LOST' (nv_brlost
+; past 1). Made in nv_dbuf (a draw's row scratch). ES = STATE, kept.
+; Clobbers AX BX CX DX SI DI
+nv_brnote:
+    mov di, nv_dbuf
+    mov al, [nv_brlost]
+    cmp al, 1
+    je .one
+    xor ah, ah
+    call nv_sdec
+    mov si, nv_s_bsecs
+    jmp short .t
+.one:
+    mov ax, [nv_brloss]
+    mov si, nv_s_bempty
+    or al, al
+    jz .t
+    call nv_ibare               ; AL = the bare item, AH the count
+    push ax
+    mov al, ah
+    xor ah, ah
+    call nv_sdec
+    mov byte [di], ' '
+    inc di
+    pop ax
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, rl_ilab
+    mov cx, 3
+    call .c
+    jmp short .l
+.t:
+    call .s                     ; the words, then ' LOST' and its NUL
+.l:
+    mov si, nv_s_blost
+    call .s
+    mov [di], al
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov si, nv_dbuf
+    mov di, RRSL + RRSL_LOSS
+    mov cx, RRSI_NOTEN / 2
+    cld
+    rep movsw
+    pop es
+    ret
+.s:
+    mov cx, RRSI_NOTEN          ; DS:SI NUL-ended -> DS:DI (AL 0 after)
+.c:
+    lodsb
+    or al, al
+    jz .r
+    mov [di], al
+    inc di
+    loop .c
+.r:
+    ret
+nv_s_bempty: db 'EMPTY SECTION', 0
+nv_s_bsecs:  db ' SECTIONS', 0
+nv_s_blost:  db ' LOST', 0
 ; nv_pthing - AL = a loot group (or LOOT_KILL): CF=0 when a TK_POD thing
 ; with that tloot stands. ES = STATE. Clobbers SI
 nv_pthing:

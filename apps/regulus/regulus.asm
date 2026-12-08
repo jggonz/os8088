@@ -7,7 +7,7 @@
 ; the game that ever calls the kernel:
 ;
 ;   * the identity: the header, the window, every callback (SPEC.md 20.12.5)
-;   * the launch claim: ten module SLOTS, five shared DATA segments and the
+;   * the launch claim: nine module SLOTS, five shared DATA segments and the
 ;     topic store, all OP_ZERO parts of one carve, granted or refused before
 ;     a sector is read
 ;   * the module manager: a lazy part read into its slot (os88pinto.inc) AT THE
@@ -104,7 +104,7 @@ RR_TEXT_MAX     equ 7168                    ; MODELS' bytes the TEXT may use (wi
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz %%no
     mov ax, %1                  ; (AH = 0: no stage)
     call rr_tap
@@ -174,10 +174,6 @@ rr_paint:
     jc .x
     mov [rr_ww], cx
     mov [rr_wh], dx
-    mov si, rr_about_t
-    mov cl, RR_TXTN
-    cmp byte [rr_abon], 0
-    jne .t
     cmp byte [rr_wtno], 0       ; inside the door (a bracket's restore): no
     je .pic                     ; picture is read now - the door's end paints
     mov byte [rr_wtpend], 1     ; once, when the bracket is over (rr_fly)
@@ -186,12 +182,19 @@ rr_paint:
     call rr_wtget               ; ES = the picture
     jc .bare
     call rr_wtdraw
-    jnc .x
+    jnc .ab
 .bare:
     mov si, rr_bare_t
     mov cl, RR_BAREN
-.t:
     call rr_tface
+.ab:
+    cmp byte [rr_abon], 0       ; THE ABOUT CARD last, over the picture
+    je .x                       ; (SPEC.md 12.2, 20.5.1: os88ui's, the
+    mov bp, sp                  ; kernel's region armed for this paint)
+    mov es, [bp]                ; (ES = the kernel's again: the entry's)
+    mov bx, [rr_win]
+    mov si, rr_ablines
+    call os88ui_about_d
 .x:
     pop es
     pop bp
@@ -513,8 +516,11 @@ rr_wsize:
     call OSAPI_WM_PREFER
     ret
 
-rr_about:                       ; the ABOUT slot (SPEC.md 12.2)
-    mov byte [rr_abon], 1
+rr_about:                       ; the ABOUT slot (SPEC.md 12.2): the
+    mov byte [rr_abon], 1       ; system's card, os88ui's (REGULUS-SPEC
+    mov bx, [rr_win]            ; 15.11; the owner, Q143: "about card to
+    mov si, rr_ablines          ; its normal spot") - the next key, click or
+    jmp os88ui_about            ; paint takes it down (rr_onkey)
 rr_repaint:
     push ax
     push bx
@@ -856,15 +862,6 @@ rr_main:
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
     mov al, RRT_STAGE           ; after each, and the sound wherever a period
     call rr_run                 ; is owed (rr_run's rr_sndpt)
-    cmp byte [rr_vhmsg], 0      ; NEW RUN's first save written (SHL, last in
-    je .vh                      ; the frame, cleared RRDF_VHOLD): LOADING...
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; off the held view, which
-    jnz .vh                     ; nothing has drawn, before the next frame
-    mov byte [rr_vhmsg], 0      ; draws it (19.7)
-    call rr_ckaf
-    xor cl, cl
-    call rr_ckmsg
-.vh:
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
     RR_TAP RRT_FRAME_END
@@ -910,13 +907,6 @@ rr_run:
     inc si
     inc si
     mov [rr_lp], si
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .c                       ; no renderer, no VID (the view held under
-    cmp bl, RRS_V               ; LOADING..., 19.7)
-    je .nt
-    cmp bl, RRS_W2
-    je .nt
-.c:
     mov ax, [rr_inp]
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
@@ -925,7 +915,7 @@ rr_run:
     or al, al
     jz .nt
     inc byte [rr_tapn]
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz .nt
     mov si, [rr_lp]             ; AH = the stage just run: slot << 4 | verb
     mov ah, [si - 2]
@@ -1010,14 +1000,14 @@ rr_hush:
     pop bp
     ret
 
-; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's and X2's tap verbs,
-; when they are home. X1's is TIMED (REGULUS-SPEC 9): it is handed the PIT
+; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's tap verb, when it is
+; home. X1's is TIMED (REGULUS-SPEC 9): it is handed the PIT
 ; counts since its previous call returned, less the sound service's (SI low,
 ; DI high) and the sound service's (CX), and its own time goes to RRI_TDBG
 rr_tap:
     mov [rr_tapv], ax
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
-    jz .rec
+    jz .x
     call rr_clock
     mov [rr_tnow], ax
     mov [rr_tnow + 2], dx
@@ -1040,13 +1030,6 @@ rr_tap:
     sbb dx, [rr_tnow + 2]
     add [rr_info + RRI_TDBG], ax
     adc [rr_info + RRI_TDBG + 2], dx
-.rec:
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_REC
-    jz .x
-    mov ax, [rr_tapv]
-    mov dx, [rr_dbg + RRDB_TICKS]
-    mov bx, RRS_X2 | (RRV_X2_TAP << 8)
-    call rr_mcall
 .x:
     ret
 
@@ -1450,13 +1433,6 @@ rr_video:
     mov al, [rr_geom + RRG_MODE]
     mov [rr_dbg + RRDB_FSXM], al
     call rr_bindall             ; ...-> everyone's
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .nh                      ; LOADING... in the view it holds (19.7),
-    mov byte [rr_vhmsg], 1      ; on page 0 after VID's SETUP
-    call rr_ckaf
-    mov cl, 0FFh
-    call rr_ckmsg
-.nh:
     clc
     ret
 .none:
@@ -3061,15 +3037,11 @@ rr_dbgsync:
     cmp si, RR_NSLOT
     jb .l
     mov al, [rr_dbg + RRDB_FLAGS]
-    and al, ~(RRDF_DBG | RRDF_REC) & 0xFF
+    and al, ~RRDF_DBG & 0xFF
     cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
     je .nd
     or al, RRDF_DBG
 .nd:
-    cmp byte [rr_slnv + RRS_X2 * 2 + 1], 0
-    je .nr
-    or al, RRDF_REC
-.nr:
     mov [rr_dbg + RRDB_FLAGS], al
     ret
 
@@ -4452,22 +4424,28 @@ RRW_SHORT   equ 88              ; --selfcheck holds to these
 rr_sizes:   times 6 dw 0        ; OSAPI_WM_PREFER's table, filled by rr_wsize
                                 ; (in the image: the kernel reads it at use)
 
-; the text faces (rr_tface): lines of RR_TXTW cells
+; the text face (rr_tface): lines of RR_TXTW cells
 RR_TXTW     equ 26
-RR_TXTN     equ 5
 RR_BAREN    equ 2
-rr_about_t:
-    db 'Regulus Run               ', 0
-    db 'A space combat game for   ', 0
-    db 'os8088, in development.   ', 0
-    db 'Esc returns, S-F10 debugs ', 0
-    db 'F9 a flight, F10 the run  ', 0
 rr_bare_t:                      ; the face with no picture
     db 'Regulus Run               ', 0
     db 'Press Enter to fly        ', 0
-%if ($ - rr_about_t) != (RR_TXTN + RR_BAREN) * (RR_TXTW + 1)
- %error "rr_about_t and rr_bare_t are lines of RR_TXTW cells each"
+%if ($ - rr_bare_t) != RR_BAREN * (RR_TXTW + 1)
+ %error "rr_bare_t is lines of RR_TXTW cells each"
 %endif
+; THE ABOUT CARD's lines (os88ui.inc, OS88UI_ABPACK: end to end, each with its
+; NUL, OS88UI_ABEND after the last; the owner, Q143)
+rr_ablines:
+    db 'Regulus Run', 0
+    db 'A space combat game', 0
+    db 'for os8088', 0
+    db 0
+    db 'Contributed by Elendilon', 0
+    db OS88UI_ABEND
+%define OS88UI_ABOUT            ; the standard About card and nothing else
+%define OS88UI_NOBTN            ; (no standard button in the window)
+%define OS88UI_ABPACK
+%include "os88ui.inc"
 
 TOASTSTR rr_t_small, 'Needs kern_big or mega'
 TOASTSTR rr_t_mod, 'A game module failed'
@@ -4492,13 +4470,13 @@ rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
-    db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
+    db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB
     db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
 rr_srow:                        ; by slot: its CARVE ROW (7.6: the flight
-    db 0, 4, 1, 7, 8, 2, 3, 5, 6, 9 ; half's W1 M2 M3, the shell half's M1 S M4,
+    db 0, 3, 1, 6, 7, 2, 4, 5, 8    ; half's W1 M2 M3, the shell half's M1 S M4,
                                 ; each a block of rows that lie together)
 rr_kslot:   db RRS_M1 * 2 + 1, RRS_M3 * 2 + 1, RRS_M4 * 2 + 1 ; the key queue's
                                 ; owner: rr_slnv's offset of its id, M1, M3, M4
@@ -4671,13 +4649,22 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
 %if ($ - rr_modetop) != RR_NMODE
  %error "rr_modetop: a byte per RRMO_*"
 %endif
+; A row's occupants are RR_NSLOT bytes BY SLOT NUMBER (V W1 W2 M1 S X1 M2 M3
+; M4 - RR_ABI 107 took X2's out of the middle: RR_OCC fails the assembly on
+; a row of the wrong length)
+%macro RR_OCC 1
+ %if ($ - %1) != RR_NSLOT
+  %error "a mode row's occupants: one byte a slot, RR_NSLOT of them"
+ %endif
+%endmacro
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
-%endmacro                       ; needs, in every row - never NAV (M2, M3, M4
-                                ; as they are)
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0 ; flight
+    RR_OCC %%o                  ; needs, in every row - never NAV (M2, M3, M4
+%endmacro                       ; as they are)
 %macro RR_ALLN 0                ; ...and of a SYSTEM's: the same, NAV and its
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV, RRM_SCR, 0
-%endmacro                       ; screens (REGULUS-SPEC 17.21); M4 as it is
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0
+    RR_OCC %%o                  ; screens (REGULUS-SPEC 17.21); M4 as it is
+%endmacro
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
 rr_msetup:                      ; ship to turn and draws its own screen
     RR_ALL
@@ -4750,8 +4737,9 @@ rr_mdock:                       ; screens draw the card themselves; nothing
     db RRS_M3, RRV_M_FRAME
     db 0FFh
 rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV, RRM_SCR
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR
     db RRM_STN                  ; STN's screens in the view; nothing ticks and
+    RR_OCC rr_mhold
     db 0FFh                     ; nothing else draws - a dialog's pause (the
     db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)
     db RRS_V, RRV_V_HELD        ; ...and the COCKPIT kept true round them: a
@@ -4792,28 +4780,27 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 1  slot W2
       OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 2  slot X1
-      OS88_PART OP_SEG, OP_ZERO, RRS_X2_KB          ; 3  slot X2
-      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 4  slot W1 - THE FLIGHT
-      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 5  slot M2   HALF'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 6  slot M3   (7.6)
-      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 7  slot M1 - THE SHELL
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 8  slot S    HALF'S
-      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 9  slot M4   BLOCK
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 12 COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 13 TABLES (and
+      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 3  slot W1 - THE FLIGHT
+      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 4  slot M2   HALF'S BLOCK
+      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 5  slot M3   (7.6)
+      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 6  slot M1 - THE SHELL
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 7  slot S    HALF'S
+      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 8  slot M4   BLOCK
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 9  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 10 SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 11 COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 12 TABLES (and
                                                     ; THE PILOT STORE, 21.8)
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 14 MODELS
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvidc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvid.bin (a BASE)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dk.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dh.bin (a BASE)
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 13 MODELS
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrvidc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvid.bin (a BASE)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rr3dc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dk.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dh.bin (a BASE)
 %ifdef RR_DEBUG
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrdbg.bin (DEBUG)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrdbg.bin (DEBUG)
 %endif
 %rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
       OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; the DATA, the flight half,
@@ -4954,7 +4941,6 @@ RRVAR rr_fu, 4                  ; the fence: the cells usable...
 RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
 RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
-RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
 RRVAR rr_wtseg, 2               ; THE WINDOW'S PICTURE (15.11): its claim, 0 none
 RRVAR rr_wtrow, 1               ; ...the part row it holds
 RRVAR rr_wtno, 1                ; ...set through the door: no picture is read

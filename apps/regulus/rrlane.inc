@@ -154,7 +154,13 @@ nv_t_lane0:
     jmp nv_t_sel
 .go:
     call nv_depart
-    mov byte [NV + NVB_MODE], NM_LANE
+    xor ax, ax                  ; (RR_ABI 104, 19.10.5) the system's pods
+    mov di, RN + RRRN_PODS      ; are left with it: the list emptied
+    mov cx, RRPOD_N * RRPOD_ENT / 2
+    call g_fill
+    mov al, [NV + NVB_HERE]     ; (RR_ABI 104, 18.22.1) the PLACE a save in
+    mov [RN + RRRN_PLACE], al   ; the lane resumes at: the gate it was
+    mov byte [NV + NVB_MODE], NM_LANE   ; entered at (SHL's sh_ship skips it)
     xor ax, ax
     mov [NV + NVB_JT], ax
     mov al, [NV + NVB_LLEN]         ; jn = lane_ticks(llen): 218 + ((len -
@@ -287,26 +293,7 @@ nv_larrive:
     mov [NV + NVB_P + 4], ax
     mov [NV + NVB_P0 + 4], ax
     mov [NV + NVB_PS + 4], ax
-    mov al, [si + 5]                ; THE LOCAL OBJECT: the gate (local_object)
-    mov [FS_lkind], al
-    mov bl, al
-    mov al, [si + 8]
-    call nv_lmdl
-    mov [FS_lmodel], al
-    sub al, NV_MBUMP0
-    jb .kb
-    cbw
-    xchg ax, bx
-    shl bx, 1
-    mov ax, [es:nv_mbump + bx]
-    jmp short .bp
-.kb:
-    xor bh, bh
-    shl bx, 1
-    mov ax, [es:nv_lbump + bx]
-.bp:
-    mov [FS_lbump], ax
-    call nv_lface                   ; its facing (RR_SIMVER 19)
+    call nv_lobj                    ; THE LOCAL OBJECT: the gate (local_object)
     xor ax, ax                      ; ...BEHIND: (0, 0, -ARRIVE_HU)
     mov [FS_L], ax
     mov [FS_L + 2], ax

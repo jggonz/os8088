@@ -723,20 +723,14 @@ st_key:
     pop ax
     cmp al, 27
     je .k
-    push ax
-    and al, 0DFh
-    cmp al, 'D'
-    pop ax
+    call st_popk
     je .k
 .q1:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
 .n:
-    push ax                     ; D: the popup (st_popopen says where)
-    and al, 0DFh
-    cmp al, 'D'
-    pop ax
+    call st_popk                ; D or Enter: the popup (st_popopen says where)
     jne .n1
     jmp st_popopen
 .n1:
@@ -744,6 +738,21 @@ st_key:
     je st_kinv
     jmp st_kstn
 .k:
+    ret
+
+; st_popk - AX = a key -> ZF set when it is the POPUP's key (19.18.14): D,
+; or Enter on the inventory (st_scr 0: its HOLD and PARTS tabs; the station's
+; SELL grid sells on Enter) - rrship.pop_opens
+st_popk:
+    cmp al, 13
+    jne .d
+    cmp byte [st_scr], 0
+    ret
+.d:
+    push ax
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
     ret
 
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
