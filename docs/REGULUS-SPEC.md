@@ -21879,3 +21879,299 @@ only), `t_regulus_save`, `rrship.py --selfcheck`, `rrgal.py --selfcheck`.
 The launch's stamp is the same routine at a fourth call site and has no
 row of its own (the host's `Run` flies no dock).
 
+
+### 21.15 INTEL: what the player has LEARNED of systems not seen (`RR_ABI` 112, REGULUS.SAV v9; normative: `rrgal.intel_cands`, `intel_pick`; `rrship.market_key`, `key_prices`; `rrtalk`'s `learn` and `canlearn`; NAV's `in_resolve`, the shared `rrintel.inc`; SCR's intel page)
+
+The owner (2026-12-08), before MISSIONS, ENCOUNTERS and TRADING: *"We
+need the ability to 'learn' of future system stats, trade prices, high
+value points of interest (which we also need to implement), and encounter
+locations."* This section is the KNOWLEDGE half: what the run has been
+TOLD. Where an encounter or a high-value point of interest IS - a SITE,
+its record, its kinds and its own KNOWN bit - is the SITES contract's
+(its own section); intel only asks that contract's service to mark a site
+known and to count a node's known sites.
+
+#### 21.15.1 The model: four ways to know a node
+
+| a node is | what the map shows | why |
+|---|---|---|
+| UNSCANNED | its name only on the map; the head `UNSCANNED n LANES AWAY` | nothing known |
+| SCANNED (in reach, 21.11) | the FORECAST: percentages | the scanners |
+| HEARD (intel, below) | the ACTUAL facts, as a visited node's (21.14), and `HEARD` on the way's line | someone told you |
+| VISITED / HERE | the actual facts (21.14) | you were there |
+
+Knowledge comes in KINDS, each a bit of the node's INTEL BYTE, each
+granted on its own:
+
+| bit | kind | what it grants | stored |
+|---|---|---|---|
+| 0 `IN_STATS` | STATS | the node's FACTS as if visited - stations, FUEL SOLD, the four services, the hazards (21.14's three lines), whatever the scanners' reach | `RRRN_FACTS` (the 21.14 record, unchanged) |
+| 1 `IN_PRICES` | PRICES | what its markets ask and pay | `RRRN_MKEY` (21.15.4) |
+| 2 `IN_SITES` | SITES | one or every site of the node known (the sites contract's KNOWN bits); this bit says only that intel has named a site there | the sites contract's |
+| 3-6 | - | reserved (a later kind; 21.15.1's learn-time stamp) | - |
+| 7 `IN_PEND` | (not a kind) | NAV owes the node a GENERATION: its facts and market key are not yet stamped (21.15.5) | - |
+
+**The display's rule**: the actual facts are shown for HERE, for a
+VISITED node holding a record, and for a node whose `IN_STATS` is set and
+whose record is stamped (`IN_PEND` clear) - never for a node merely
+stamped (NAV stamps the facts and the key together, so a PRICES-only
+grant also stamps facts it does not show). PRICES are shown for HERE, a
+VISITED node and an `IN_PRICES` node, whenever the key is valid.
+
+**Staleness - what can a heard fact get wrong?** Nothing today. A
+system's record is a pure function of the galaxy seed and the node
+(18.17); its stations' services, stock and prices are pure functions of
+the record (19.18.1); a market has no supply or demand (19.18.7). The
+one thing that changes while a run lasts is JUMP FUEL - and only by the
+player buying it at that dock (19.18.10). A node never visited has sold
+nothing to anyone, so its heard `FUEL SOLD YES` is exactly as true as a
+visited one's. So a heard fact is a SNAPSHOT AT LEARN TIME that cannot
+yet differ from the truth, and the marker says PROVENANCE, not age: the
+way's line reads `HEARD  n LANES AWAY` where a visited node's reads
+`VISITED  n LANES AWAY` - one word, in cells the line already has, no new
+mechanism. **When something does start to change** (the trading wave's
+supply and demand, a station destroyed), the stamp gains a time: a few
+bits of the run's clock beside the key (the intel byte's bits 3-6 are
+kept free for it), and the word becomes `HEARD 2H AGO`.
+
+#### 21.15.2 The bytes (the RUN block's saved part, `RR_ABI` 112)
+
+After `RRRN_FACTS` (362, 48 bytes):
+
+| at | bytes | field |
+|---|---|---|
+| 410 `RRRN_INTEL` | 32 | a node's INTEL BYTE (21.15.1), node n at n |
+| 442 `RRRN_MKEY` | 64 | a node's MARKET KEY, dw (21.15.4), node n at 2n |
+| 506 `RRRN_NODES` | ... | (moved 96 up: every `RRRN_*` after it 96 up) |
+
+The saved part grows **410 -> 506 bytes**; `RRRN_SIZE` 2010 -> 2106;
+STATE's idle 310 -> 214. **The slot record grows 512 -> 1,024 bytes**
+(`RRRS_SIZE`, `rrship.SL_SIZE`; `RRRS_SUM` at 1,022, the `rol` sum over
+the 511 words before it; `REGULUS.SAV` 4,608 -> **9,216** bytes, nine
+records of 1,024, slot n at `(n - 1) x 1024` - on a 1KB-cluster floppy
+exactly one cluster a slot, so a save is still one `od_write_at`;
+`RRRS_V` / `SL_VER` **9**, an older file's records refused as BAD - the
+game is unreleased). The record's RUN part may grow to **926 bytes**
+(1,022 - 96): the SITES contract appends its saved bytes after
+`RRRN_MKEY`, and missions after it. The spine holds the whole file:
++4,608 bytes of its bss (the launch claim's spine line). Why 1,024 and
+not 768: the next three features (sites, missions, trading) all save run
+state; 1,024 is one cluster a slot and leaves 420 bytes for them.
+
+#### 21.15.3 HOW YOU LEARN: the talk ops (normative `rrtalk.OPS`, `cond`, `act`)
+
+    choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+    choice BUY A CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+
+| op | code | operands | does |
+|---|---|---|---|
+| `canlearn K W` | 0Ch (a CONDITION) | db kinds, db where | WHERE (below) resolves to a node lacking one of the KINDS - greyed `NOTHING NEW` (a listed reason) when none |
+| `learn K W` | 37h (an ACTION) | db kinds, db where | the node WHERE resolves to has the KINDS granted; the next node is drawn with the result in the foot strip, and `{PLACE}` in its text is that node's name |
+
+**KINDS** (written `stats`, `prices`, `sites`, joined with `+`): the
+byte's bits 0-2 as 21.15.1's (`stats+prices` 3). **A node LACKS a kind**
+when the run does not know it: STATS when the node is not HERE, not
+VISITED and its `IN_STATS` clear; PRICES the same with `IN_PRICES`; SITES
+when the sites contract's service says the node has a site not yet known
+(until that contract lands, SITES is RESERVED: `--check` refuses it in a
+shipped talk, the reference plays it as never lacking).
+
+**WHERE** - talks are written without knowing the galaxy, so a place is a
+RELATION to where you are, resolved in the run (one byte, `rel << 5 |
+arg`):
+
+| written | rel | the candidates (nodes lacking a kind of K) | the pick |
+|---|---|---|---|
+| `route` | 0 | the nodes of the SHORTEST ROUTE from here to REGULUS, here excluded, REGULUS included (from here, each step the LOWEST-numbered neighbour one hop nearer REGULUS) | the FIRST on the route |
+| `near N` (N 1..7) | 1 | every node 1..N lanes from here | the DRAW |
+| `faction F` (F by its word: `MERIDIAN`, `GORSE`, `SCALLYWAGS`, `FEDS`, `ORG`, `KLANG`) | 2 | every node but here whose PRIMARY is F (the node record's byte 3, bits 0-2) | the NEAREST; among equals the DRAW |
+| `goal` | 3 | REGULUS | it |
+| `here` | 4 | the node you are in | it (for SITES: a dockmaster names a site in this system) |
+| (reserved) | 5 `fuel` | the nearest node with JUMP FUEL - not resolvable without generating every candidate; it waits for 21.13's DEPOT guarantee (a node bit), and `--check` refuses it | - |
+
+**THE DRAW** (deterministic, host and guest alike): `s = rrgal.mix(gseed,
+here << 8 | where)`, one LCG step (`s x 25173 + 13849`), `d` its high
+byte; of the `n` candidates in NODE ORDER the pick is candidate `(d x n)
+>> 8`. The same talk at the same place draws the same `d`; a node once
+learned leaves the candidates, so asking again names another - and
+`canlearn` greys the choice when none is left. No draw from the
+simulation's stream (20.9): a grant is not an event.
+
+**THE RESULT IS SAID, NEVER SILENT**: the node the choice goes to is drawn
+with the FOOT STRIP (20 cells, until a key) reading `CHART: <NAME>` (STATS
+in the kinds), else `PRICES: <NAME>`, else `SITES: <NAME>`, or `NOTHING
+NEW` when WHERE resolved to nothing (a `learn` without its `canlearn`).
+LEFT BEHIND's and AT ITS MAX's words, when a choice did those too, win
+(`st_tleft`: they say what was lost). And **`{PLACE}`** (token 05h, 8
+cells at its widest) in a text is the last learned node's name. `--check`
+refuses a `learn` in a choice that ENDS the talk (there is no next node to
+say it on), a kind or place it does not know, and `near` outside 1..7.
+
+#### 21.15.4 TRADE PRICES: what varies, and the MARKET KEY
+
+**What a market's prices are** (19.18.1, 19.18.7): an item's ask at a
+station is its value x (the LEVEL of the system's tier, 100..130%, + the
+item's own variation there, -12..+12%) / 100; what the station pays is
+75% of its own ask. No supply, no demand, nothing moves.
+
+**Measured** (`rrgal`'s galaxies 1-30, 837 nodes, 786 with a market; the
+five goods; every ordered pair of nodes): an ask runs **86% to 141%** of
+the good's value; a bid 64% to 106%. Of 22,568 ordered pairs, **10%**
+have a good bought at the first and sold at the second for a profit, at
+most **18%** of its value; of the 5,668 pairs within two lanes, **1%**
+(52), the median gain 3%, the best 6%. **So knowing prices elsewhere is
+worth little for HAULING today** - the 75% resale eats almost every spread
+- and worth something for SELLING what you did not buy (salvage, a
+wreck's goods, a grant): the best bid for a good across a galaxy is up to
+1.65 x its worst. That is a finding for the trading wave, not a decision
+here: the display is built for the second use and the key is general
+enough for the first.
+
+**Prices are deterministic per node, so the key stores WHERE the markets
+are, not the prices.** The system seed is `rrgal.mix(gseed, node)`
+(18.17); a station's record seed `mix(sysseed, poi)`; its market, stock
+and every price follow from that seed, the tier and two flags. What needs
+the generated SYSTEM is only which POIs are stations - so NAV stamps it,
+once, where the record is in hand (21.15.5), and anything can price the
+node from two bytes:
+
+    RRRN_MKEY[n], dw: bits 0-3 the first station's POI, 4-7 the second's,
+    8-11 the third's (0: none; POI 0 is the star), bits 12-14 that
+    station is a YARD (19.18.12: always a market), bit 15 VALID
+
+(the HOME node's first station - everything offered - is the run's home,
+known). `rrship.key_prices(gseed, node, tier, home, key)` -> per good
+(ORE, FOOD, MEDICINE, MACHINES, LUXURIES): the LOWEST ask among the
+markets that stock it and the HIGHEST bid among the markets, in CR.
+**Cost on the 8088**: at most three stations x (2 MULs for the seed, 10
+LCG steps, 5 prices' MUL and DIV) - about 9,000 cycles, ~2 ms, against a
+map step's 60-70 ms mean; computed only when the map's INTEL page draws a
+node with a valid key. Nothing is cached: the key is the cache.
+
+**What is shown** (the INTEL page, 21.15.6): the two goods the node PAYS
+the most for against their value - `PAYS   LUXURIES 154  MEDICINE 92` -
+and the two it SELLS cheapest against their value - `SELLS  ORE 26  FOOD
+23`, in CR a unit; `NO MARKET` when none; `PRICES NOT KNOWN` without the
+key or the bit. **For the trading wave, proposed and not built**: STN's
+market marks a good in the hold for which a KNOWN node pays more than
+this station (`BETTER AT KIKELYR 154`, the detail panel's line) - STN
+already makes station records (`st_srec`) and needs only `key_prices`'
+loop over the keyed nodes (~32 x 2 ms worst, once at the page's open);
+and a `HAUL` line on the intel page, the best good to carry from HERE to
+the selection. Both are cheap on this key and wait for the wave that
+makes hauling pay.
+
+#### 21.15.5 Resolution: NAV stamps the node (normative `rrship.node_facts`, `market_key`)
+
+A grant needs the node's FACTS and KEY, and both need its generated
+system - NAV's generator (slot M2: 71 to 205 ms a system on the 8088,
+18.16), which no other module may call (3, rule 2). So **a grant writes
+bits, and NAV does the work at its next safe tick**:
+
+1. THE GRANT (`in_grant`, `rrintel.inc` - SHARED SOURCE, included by any
+   module that grants: STN's talk, later SCR's beacon and a mission's
+   reward): the kinds' bits into the node's intel byte; for STATS or
+   PRICES on a node neither HERE nor VISITED, `IN_PEND` too and the
+   link's **`RRSL_INTEL`** (SCENE, `RRSL` byte 50: `RRSL_SIZE` 51) set to
+   1. This is "the NAV service" for non-talk code: bits and a link byte,
+   as every request to NAV already is (17.21).
+2. THE RESOLUTION (`in_resolve`, NAV): a TICK in a run's SYSTEM flight,
+   no lane under way (`RRLN_GEN` 0), no area build running (`NP_BTAG` 0),
+   that finds `RRSL_INTEL` set: for each node with `IN_PEND`, `rg_node`
+   makes its system in `RRST_SYS`, `fa_stamp` stamps its facts and its
+   key, `IN_PEND` cleared; then `rg_node` makes HERE again - `RRST_SYS` is
+   a pure function of the node and constant while in it (17.2), so making
+   it again IS restoring it, and no 512-byte copy is needed - and NAV's
+   derived tables are invalidated exactly as an ARRIVAL invalidates them
+   (`NP_TAG`, `NP_BTAG`, `NP_HAS`: the generator's work area is theirs,
+   18.14). `RRSL_INTEL` cleared.
+3. CONTINUE (`nv_reinit` in a run) sets `RRSL_INTEL`: a save made between
+   a grant and its resolution resolves at the first tick.
+
+**When it happens, in play**: a grant at a station (docked) resolves at
+the LAUNCH's first flight tick; a grant in a hail or a parley (mode HOLD)
+at the tick the talk gives back. The galaxy map is a flight screen, so
+the node is stamped before it can be opened. **What it costs**: two
+generations, 142 to 410 ms on the 8088 (predicted from 18.16, not
+measured), once a grant - at a launch or a talk's close, both screen
+changes already - and a few ticks of rebuilt sky (the overlay's markers
+are re-made, as after an arrival). Several nodes at once cost one
+generation more each. **Determinism**: a grant and its resolution write
+only the RUN block's intel, facts and key - none is in the simulation's
+start state, its CRC or a recording - and NAV's derived scratch, which is
+outside every CRC and rebuilt from the record; `RR_SIMVER` does not move.
+
+**The stamp** (`fa_stamp`, 21.14, extended): while it walks the record's
+stations it also writes the node's key (the stations' POIs in record
+order, the YARD bits from its `fa_yard`, VALID) - so HERE, every visited
+node and every resolved node have a key, at every place 21.14 stamps
+(NEW RUN's home, every arrival, every launch).
+
+#### 21.15.6 The galaxy map (SCR, `rrgmap.inc`; amends 21.11, 21.11.2)
+
+**The node's MARK** (`nv_gnodes`), in order: REGULUS the star; VISITED
+filled (3 x 3); **HEARD - `IN_STATS` set, not visited - an X** (the 3 x 3
+corners and the centre: `nv_g_hrd`), in the value ink; SCANNED hollow;
+UNSCANNED the plus, dim. The X is not the plus turned on its own: on CGA
+and VGA it is five pixels on the diagonals against five on the axes and
+it is in the value ink where the plus is dim; on Hercules each dot is two
+pixels wide (21.11.2), so the X's arms read as two short dashes a row
+against the plus's bar and stem.
+
+**A HEARD node's lines** (the scan page): the head as a scanned node's
+(`> NAME  DANGER d  PRIMARY ...`), the three stat lines its ACTUAL facts
+(`nv_gfact` takes `IN_STATS` as it takes VISITED), and the way's line
+`HEARD  n LANES AWAY  m HOPS TO REGULUS` - so a node beyond reach says WHY
+it is known in the line that says how far it is.
+
+**THE INTEL PAGE** (`I` on the map; `I` again the scan page): lines 1 to
+3 of the selection are:
+
+| line | words |
+|---|---|
+| 1 | `PAYS   g1 p1  g2 p2` - the two goods it pays most for, against their value (CR a unit, values); or `NO MARKET`; or `PRICES NOT KNOWN` |
+| 2 | `SELLS  g1 p1  g2 p2` - the two it sells cheapest, against their value (blank when none is stocked, or line 1 is not prices) |
+| 3 | `SITES  ...` - the sites contract's words for the node's known sites by kind, in words; until it lands, blank |
+
+Lines 0 and 4 are the scan page's. The page is a state of the map
+(`nv_gpage`), kept across steps; the foot reads `ARROWS LOOK  I INTEL  M
+SYSTEM  G BACK` on the scan page and `... I SCAN ...` on the intel page.
+A toggle is three lines through the cache (21.11.2: only the cells that
+changed) and the foot; a step on the intel page prices the selection (~2
+ms) before its lines. Every line keeps rule B's colours (a price is a
+value) and a column (the goods from cell 7). The widest is 37 cells
+(`PAYS   LUXURIES 154  MEDICINE 120`), inside Hercules' 64.
+
+#### 21.15.7 The first users
+
+- **ANY NEWS?** - every faction's station RE-HAIL (21.3: C at a greeted
+  station) gains `ANY NEWS? : canlearn stats near 1; learn stats near 1
+  -> NEWS`: the dockmaster's rumour of a neighbour, in the faction's
+  voice, `{PLACE}` its name; greyed `NOTHING NEW` when every neighbour is
+  known.
+- **A CHART** - the same RE-HAIL's `BUY A CHART : need CR 60; canlearn
+  stats+prices near 2; learn stats+prices near 2 -> CHART`: a node within
+  two lanes, its facts and its prices, for 60 CR. (There is no clean
+  place in the station's MENU for a purchase that is neither a service
+  nor a good - MISSIONS is the reserved row - so the talk is the shop;
+  missions will sell or award charts there.)
+- **A BEACON** (proposed, 21.15.9): S on a system's beacon grants `stats
+  near 1` - a free rumour a system.
+
+#### 21.15.8 kern_mega and versions
+
+Nothing here is kernel-dependent: module code, STATE and the save file's
+bytes, the same on kern_big, kern_small and kern_mega. `RR_ABI` 111 ->
+112 (`RRRN_*` after `RRRN_FACTS` moved, `RRSL_INTEL`, the slot record),
+REGULUS.SAV v9; `RR_SIMVER`, `GENVER` and `GALVER` do not move (the
+simulation, the generator and the galaxy are untouched).
+
+#### 21.15.9 Open, and what depends on the SITES contract
+
+- `learn sites ...`, `IN_SITES`, the intel page's line 3 and the SITES
+  candidates' test wait for the SITES contract's service (mark a site of
+  a node known; count a node's known sites by kind; whether a node has a
+  site not yet known).
+- The beacon's grant (21.15.7) is proposed: SCR's `nv_kscan` on a BEACON
+  POI, `in_grant` with `stats near 1`, its NOTE `CHART: <NAME>`.
+- `fuel` as a place waits for the DEPOT guarantee (21.13).
