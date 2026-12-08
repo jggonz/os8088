@@ -34,6 +34,7 @@
     cpu 8086
 %include "os88api.inc"
 %include "rrabi.inc"
+%include "rrkeys.inc"             ; the typed keys' scancodes (REGULUS-SPEC 19.12.2)
 
     RR_MODULE RRM_SHL, RRS_M1
         RR_VERB sh_init             ; 0 INIT
@@ -84,8 +85,8 @@ SH_RSWAIT   equ 2                   ; frames from SAVING RUN to the write: the
                                     ; note on the glass before the disk stalls
 SH_FACTN    equ 36                  ; the title's fact line, cells (opaque: one
                                     ; width whatever it says)
-S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
-S_F8        equ 42h
+S_F1        equ 3Bh                 ; F1..F8: the F keys sh_krank ranks (F2-F6
+S_F8        equ 42h                 ; the options, 5.3; F1 HELP; F8 PAUSE)
 SH_BOXN     equ 4                   ; the slot box (the LICENCE CARD, 15.9): lines...
 SH_BOXT     equ 15                  ; ...of text cells (rrtitle.LIC_W)
 SH_BOXB     equ 16                  ; ...in a buffer of these (one spare)
@@ -140,12 +141,43 @@ sh_init:
     retf
 
 ; =============================================================================
+; sh_skeys - THE SCREENS' F KEYS (REGULUS-SPEC 19.12.2): SHL's TICK verb in a
+; mode that is not DEMO - the stage the screens' rows (MAP, DOCK, PANEL,
+; HOLD, STATION) run after their owner's FRAME. Every key queued, read from
+; M1's own place (the owner reads the same keys and leaves these alone):
+; F2-F6 an option, F9 the recording, F10 THE RUN SAVED IN PLACE. SHL's own
+; mode (sh_mode) stays the flight's: the screen is not SHL's
+; =============================================================================
+sh_skeys:
+    RR_SVC RRSV_KEY
+    or ax, ax
+    jz .x
+    cmp ah, RRKY_SAVE
+    jne .r
+    call sh_rsnow
+    jmp short sh_skeys
+.r:
+    cmp ah, RRKY_REC                ; (truncated to the last checkpoint: no
+    jne .f                          ; tick works one out in a screen)
+    xor al, al
+    call sh_save
+    call sh_smsg
+    call sh_nhold                   ; (held: the screen's owner says it)
+    jmp short sh_skeys
+.f:
+    call sh_fkey
+    jmp short sh_skeys
+.x:
+    clc
+    retf
+
+; =============================================================================
 ; TICK - the demo's input. AX = the keys' word, DX = ticks
 ; =============================================================================
 sh_tick:
     mov es, [rr_ctx + RRC_SDS]
     cmp byte [es:RR_DBG_OFF + RRDB_MODE], RRMO_DEMO
-    jne .x
+    jne sh_skeys                    ; (a screen's row: its F keys)
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
     jnz .x                          ; FLT takes the start state this tick
@@ -268,8 +300,8 @@ sh_keys:
     jmp short .all
 .x:
     ret
-; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 and F10 2, an F key 1,
-; else 0
+; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 and F10 2, an F key, Z
+; or P 1, else 0
 sh_krank:
     mov cl, 3
     cmp al, K_ESC
@@ -287,10 +319,9 @@ sh_krank:
     cmp ah, S_F8
     jbe .r
 .z:
-    push ax                         ; P ranks with an F key (RR_ABI 38): a
-    and al, 0DFh                    ; held key's repeat ahead of it in the
-    cmp al, 'P'                     ; queue does not take its frame
-    pop ax
+    cmp ah, RRKY_ROUTE              ; Z and P rank with an F key (RR_ABI 38):
+    je .r                           ; a held key's repeat ahead of it in the
+    cmp ah, RRKY_PAUSE_2             ; queue does not take its frame
     je .r
     xor cl, cl
 .r:
@@ -454,9 +485,9 @@ sh_tkey:
     jmp sh_tconf
 .k0:
     mov byte [sh_tmsg], 0           ; (a message goes with the next key)
-    mov dl, al
-    sub dl, '1'                     ; 1-9: THE SLOT, selected - no disk
-    cmp dl, RRSS_N - 1
+    mov dl, ah                      ; 1-9: THE SLOT, selected - no disk; the
+    sub dl, 2                       ; TOP ROW's scancodes, so the keypad's
+    cmp dl, RRSS_N - 1              ; arrows with Num Lock on are arrows
     ja .d
     add dl, 1
     mov al, RRRQ_SEL
@@ -474,7 +505,7 @@ sh_tkey:
     jmp sh_tsay
 .dc:
     mov byte [sh_tcf], 1
-    mov si, sh_s_delq               ; DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS
+    mov si, sh_s_delq               ; DELETE SLOT 3?  Y DELETES  N KEEPS
     jmp sh_tsay
 .o:
     cmp dl, 'o'                     ; O: the options page
@@ -547,13 +578,13 @@ sh_tkey:
     clc
     ret
 
-; sh_tconf - the confirmation's key (AL): Y does it, anything else keeps
+; sh_tconf - the confirmation's key (AX): Y or Enter does it, anything else
+; keeps (REGULUS-SPEC 19.12.2)
 sh_tconf:
     mov bl, [sh_tcf]
     xor cx, cx
     mov [sh_tcf], cx                ; (and sh_tmsg: the question goes)
-    or al, 20h
-    cmp al, 'y'
+    call sh_yes
     jne .x
     cmp bl, 1
     jne .ab
@@ -579,6 +610,15 @@ sh_tconf:
     call sh_tbox
 .x:
     clc
+    ret
+
+; sh_yes - AX = a key -> ZF=1 when it answers a question YES: Y or Enter
+; (REGULUS-SPEC 19.12.2; N, Esc, anything else: no). Keeps every register
+sh_yes:
+    cmp al, K_ENTER
+    je .x
+    cmp ah, RRKY_YES
+.x:
     ret
 
 ; sh_tsay - SI -> a NUL-ended message (< 40) for the hint row. Leaves DI
@@ -1488,6 +1528,8 @@ sh_scen0:
 ; one off the tick counter (18.10) -> CF=1 when the seed changed. Clobbers
 ; AX CX DX
 sh_hexkey:
+    cmp ah, 47h                     ; (the keypad, Num Lock on or off: its
+    jae .no                         ; arrows are arrows - 19.12.2)
     cmp al, 'r'
     je .roll
     cmp al, 'R'
@@ -1832,10 +1874,15 @@ sh_flight:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
+    mov es, [rr_ctx + RRC_SCENE]    ; a HELD note - a save made in a screen
+    cmp byte [es:RRSL + RRSL_NHOLD], 0  ; (19.12.2), whose way back sets the
+    jne .nh                         ; video mode afresh - outlives the entry
     call sh_note0
+.nh:
     mov byte [sh_res], 0
     mov byte [sh_svq], 0
     mov byte [sh_rsq], 0
+    mov byte [sh_lvq], 0            ; (no LEAVE? asked: 19.12.2)
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
     mov es, [rr_ctx + RRC_SCENE]
@@ -1851,14 +1898,37 @@ sh_flight:
     mov ax, [sh_key]
     or ax, ax                       ; no key (most frames): one test, and no
     jz .k2                          ; option's key is looked for (5.4)
+    mov es, [rr_ctx + RRC_SDS]      ; PAUSED (REGULUS-SPEC 19.12.2): the key
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_PAUSE ; answers LEAVE?, or
+    jz .k0                          ; resumes - and does nothing else
+    cmp byte [sh_lvq], 0
+    je .res
+    cmp al, K_ESC                   ; LEAVE? Y, Enter or a second Esc: yes
+    je .lv
+    call sh_yes
+    jne .res
+.lv:
+    mov byte [sh_lvq], 0
+    mov al, 1
+    jmp short .rsv
+.res:
+    mov byte [sh_lvq], 0            ; N, anything else: the flight on
+    xor al, al
+    RR_SVC RRSV_PAUSE
+    call sh_note0
+    jmp .k2
+.k0:
     cmp al, K_ESC
     jne .k1
     mov es, [rr_ctx + RRC_SCENE]    ; an Esc NAV took (it closed a panel:
     cmp byte [es:RRSP + RRSP_HOLD], 0 ; RRSP_HOLD, N6) is not SHL's
     jne .k2
-    call sh_inrun                   ; a RUN's Esc saves it and leaves for
-    mov al, 1                       ; the title (18.22); a Skirmish's and
-    jnc .rsv                        ; SYS's is SETUP, as ever
+    call sh_inrun                   ; a RUN's Esc asks LEAVE? Y/N, the flight
+    jc .stp                         ; PAUSED (19.12.2): yes saves it and leaves
+    mov byte [sh_lvq], 1            ; for the title (18.22); a Skirmish's and
+    mov si, sh_s_leaveq             ; SYS's is SETUP, as ever
+    jmp short .pz
+.stp:
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:
@@ -1890,13 +1960,25 @@ sh_flight:
     cmp ah, S_F9
     jne .kf
     mov byte [sh_svq], 1
-    jmp short .k2
+    jmp .k2
 .kf:
-    mov dl, al                      ; P: THE POWER ROUTING (RR_ABI 38, 19.12)
-    and dl, 0DFh                    ; in every flying mode - a press for FLT's
-    cmp dl, 'P'                     ; next tick in the link (RRSL_ROUTE: it
-    jne .kf1                        ; records EVT_ROUTE), and the NOTE says
-    mov es, [rr_ctx + RRC_SCENE]    ; what the routing will be
+    cmp ah, RRKY_PAUSE              ; F8 or P: PAUSE (19.12.2) - the frames
+    je .pa                          ; go on, no tick, the sound hushed, any
+    cmp ah, RRKY_PAUSE_2             ; key resumes
+    jne .kr
+.pa:
+    mov si, sh_s_paused
+.pz:
+    mov al, 1
+    RR_SVC RRSV_PAUSE
+    call sh_nhold
+    jmp .k2
+.kr:
+    cmp ah, RRKY_ROUTE              ; Z: THE POWER ROUTING (RR_ABI 38, 19.12;
+    jne .kf1                        ; P until 19.12.2) in every flying mode -
+                                    ; a press for FLT's next tick in the link
+                                    ; (RRSL_ROUTE: it records EVT_ROUTE), and
+    mov es, [rr_ctx + RRC_SCENE]    ; the NOTE says what the routing will be
     inc byte [es:RRSL + RRSL_ROUTE]
     mov al, [es:RRSL + RRSL_ROUTE]
     mov es, [rr_ctx + RRC_STATE]
@@ -1910,13 +1992,11 @@ sh_flight:
     mov si, ax
     jmp .say
 .kf1:
-    mov dl, al                      ; U and V: THE UTILITY KEYS (RR_ABI 69,
-    and dl, 0DFh                    ; 12.7.12; for now, plan 10.5) - a press
-    mov dh, 1                       ; of slot 0 or 1 for FLT's next tick in
-    cmp dl, 'U'                     ; the link (RRSL_UTIL: it records
-    je .ku                          ; EVT_UTIL)
-    mov dh, 2
-    cmp dl, 'V'
+    mov dh, 1                       ; 1 and 2: THE UTILITY KEYS (RR_ABI 69,
+    cmp ah, RRKY_UTIL1              ; 12.7.12; U and V until 19.12.2) - a
+    je .ku                          ; press of slot 0 or 1 for FLT's next
+    mov dh, 2                       ; tick in the link (RRSL_UTIL: it
+    cmp ah, RRKY_UTIL2              ; records EVT_UTIL)
     jne .kf2
 .ku:
     mov es, [rr_ctx + RRC_SCENE]
@@ -1926,9 +2006,9 @@ sh_flight:
     cmp byte [sh_mode], RRMO_FLIGHT ; X in a SKIRMISH (RR_ABI 19, 17.21; S until
                                     ; WASD, 19.12.1): the
     jne .kg                         ; enemy's scan - SCR into slot M3 (a held
-    mov dl, al                      ; module is no request; a miss is a
-    and dl, 0DFh                    ; return door) and the link's RRSL_SSCAN
-    cmp dl, 'X'                     ; for its FRAME, which takes it
+                                    ; module is no request; a miss is a
+                                    ; return door) and the link's RRSL_SSCAN
+    cmp ah, RRKY_SCAN               ; for its FRAME, which takes it
     jne .kg
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 1
@@ -1936,7 +2016,7 @@ sh_flight:
     RR_SVC RRSV_MODREQ
     jmp short .k2
 .kg:
-    call sh_fkey                    ; F1, F2: a graphics option (5.3)
+    call sh_fkey                    ; F2-F6: an option (5.3, 19.12.2)
 .k2:
     call sh_notet
     mov es, [rr_ctx + RRC_STATE]
@@ -2069,6 +2149,29 @@ sh_runtk:
     je .x
     dec byte [sh_rsq]
     jnz .x
+    call sh_rsave
+    cmp byte [sh_rsx], 0
+    je .x
+    mov al, RRMO_TITLE              ; Esc's: saved, to the title
+    call sh_mode_go
+    stc
+    ret
+.x:
+    clc
+    ret
+
+; sh_rsnow - F10 in a screen (REGULUS-SPEC 19.12.2): the RUN saved in place,
+; now (no countdown: the screen draws no note); outside a run NO RUN
+sh_rsnow:
+    call sh_inrun
+    jnc sh_rsave
+    mov si, sh_s_norun
+    jmp sh_nhold
+
+; sh_rsave - THE RUN'S SAVE (18.22), ES = STATE: the ship as it is into the
+; block, the slot written (NEW RUN's first: the slot LIVE, its META), the
+; answer the NOTE, held
+sh_rsave:
     call sh_ship                    ; the ship as it is, into the block
     mov al, RRRQ_SAVE
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_SAVE
@@ -2089,16 +2192,7 @@ sh_runtk:
 .sg:
     RR_SVC RRSV_RUN
     call sh_rsmsg
-    call sh_nhold                   ; (its answer holds the line too)
-    cmp byte [sh_rsx], 0
-    je .x
-    mov al, RRMO_TITLE              ; Esc's: saved, to the title
-    call sh_mode_go
-    stc
-    ret
-.x:
-    clc
-    ret
+    jmp sh_nhold                    ; (its answer holds the line too)
 
 SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
 
@@ -2557,6 +2651,9 @@ sh_ship:
 .set:
     mov al, 1
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_SET], ax
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0   ; DOCKED (F10 at a station,
+    jne .pl                         ; 19.12.2): the record is AHEAD of the
+                                    ; flight (19.18.6) - only the place
     mov ax, [es:FS_phull]
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], ax
     mov ax, [es:FS_pshield]
@@ -2568,6 +2665,7 @@ sh_ship:
     mov al, [es:FS_pflare]
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
+.pl:
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_LANE
     je .np                          ; ...and WHERE (RR_ABI 104, 18.22.1):
     mov al, [es:RRST_NAV + FNV_HERE] ; NAV's HERE and P, CONTINUE's place
@@ -4215,7 +4313,7 @@ sh_s_brun2: db 'RUN: ', 0           ; the card (15.9, rrtitle.licence_lines)
 sh_s_bat:   db 'AT ', 0
 sh_s_bnopil: db 'NO PILOT', 0
 sh_s_isempt: db 'SLOT # IS EMPTY', 0 ; the hint row's ('#' the slot)
-sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  ANY KEY KEEPS', 0
+sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  N KEEPS', 0
 sh_s_deled: db 'SLOT # DELETED', 0
 sh_s_aband: db 'RUN ABANDONED  CROWNS +', 0
 sh_s_abq:   db 'ABANDON THE RUN AT ', 0
@@ -4242,6 +4340,8 @@ sh_s_pwr:   db 'POWER BALANCED', 0, 0, 0    ; P's NOTE by the routing to come
             db 'POWER TO WEAPONS', 0        ; SH_PWRN bytes
 SH_PWRN     equ 17
 sh_s_nolane: db 'SAVE AFTER THE LANE', 0 ; (F10 in a lane: Esc saves there)
+sh_s_paused: db 'PAUSED', 0          ; (F8, P: any key resumes - 19.12.2)
+sh_s_leaveq: db 'LEAVE? Y/N', 0      ; (a run's Esc: Y, Enter or Esc leaves)
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
@@ -4283,17 +4383,17 @@ sh_fname:   db 'FLIGHT00.RRC', 0
 ; cells), dw the note's words, dw its two values (three characters each)
 SH_OSZ      equ 8
 SH_OLAB     equ 19
-sh_otab:    db RRO_ILACE, S_F1
+sh_otab:    db RRO_ILACE, RRKY_OPT1     ; F2 (F1 is HELP: 19.12.2)
             dw sh_s_o0, sh_s_n0, sh_s_offon
-            db RRO_DUST, S_F1 + 1
+            db RRO_DUST, RRKY_OPT1 + 1  ; F3
             dw sh_s_o1, sh_s_n1, sh_s_dust
-            db RRO_SOUND, 0
-            dw sh_s_o2, 0, sh_s_offon
+            db RRO_SOUND, RRKY_SOUND    ; F6: SOUND (19.12.2; MUSIC has no key)
+            dw sh_s_o2, sh_s_n2, sh_s_offon
             db RRO_MUSIC, 0
             dw sh_s_o3, 0, sh_s_offon
-            db RRO_NOFACE, S_F1 + 2     ; F3: 0 = ON (an old file's byte)
+            db RRO_NOFACE, RRKY_OPT1 + 2 ; F4: 0 = ON (an old file's byte)
             dw sh_s_o4, sh_s_n4, sh_s_onoff
-            db RRO_FACET, S_F1 + 3      ; F4: FAST BACKDROPS (5.3, 11.7)
+            db RRO_FACET, RRKY_OPT1 + 3 ; F5: FAST BACKDROPS (5.3, 11.7)
             dw sh_s_o5, sh_s_n5, sh_s_offon
 SH_NOPT     equ ($ - sh_otab) / SH_OSZ
 sh_ochk     equ 1 / (SH_NOPT == SH_NOPTR)   ; (a division by zero: they differ)
@@ -4305,6 +4405,7 @@ sh_s_o4:    db 'PORTRAITS, COMMS   '
 sh_s_o5:    db 'FAST BACKDROPS     '
 sh_s_n0:    db 'INTERLACE ', 0
 sh_s_n1:    db 'STAR DUST ', 0
+sh_s_n2:    db 'SOUND ', 0
 sh_s_n4:    db 'PORTRAITS ', 0
 sh_s_n5:    db 'FAST BACKDROPS ', 0
 sh_s_3sp:   db '   '
@@ -4422,6 +4523,7 @@ SV sh_ylen, 2                       ; the system record's bytes in it (N6)
 SV sh_dim, 1                        ; text GREYED (18.22: a checkerboard)
 SV sh_rsq, 1                        ; frames to a run's save (0 none)...
 SV sh_rsx, 1                        ; ...and to the title after it (Esc)
+SV sh_lvq, 1                        ; LEAVE? asked, the flight paused (19.12.2)
 SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
 SV sh_clk, 2                        ; the tick counter at SHL's last frame
 SV sh_rres, 1                       ; a fight's RESULT: its result 0..4

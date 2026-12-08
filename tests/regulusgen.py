@@ -218,11 +218,22 @@ def to_setup(p):
                 raise
 
 
+def leave_q(p, what="the flight: LEAVE?"):
+    """A RUN's Esc asks LEAVE? Y/N with the flight PAUSED (REGULUS-SPEC
+    19.12.2): pressed, and the pause waited for (on the FRAMES - a paused
+    flight's tick counter stands still)"""
+    NK.key(p, "Escape", what)
+    return p.wait(lambda d: d["paused"] or d["mode"] in (K["RRMO_TITLE"], K["RRMO_SETUP"]),
+                  "LEAVE? (paused)", 20.0)
+
+
 def to_title(p):
-    """Out of a RUN's flight: Esc saves the run and goes to the TITLE
-    (REGULUS-SPEC 18.22); a flight that is not a run's goes to SETUP, and a
-    second Esc to the title."""
-    NK.key(p, "Escape", "the flight -> TITLE")
+    """Out of a RUN's flight: Esc asks LEAVE?, a second Esc saves the run and
+    goes to the TITLE (REGULUS-SPEC 18.22, 19.12.2); a flight that is not a
+    run's goes to SETUP at once, and a second Esc to the title."""
+    d = leave_q(p, "the flight -> LEAVE? or SETUP")
+    if d["paused"] and d["mode"] not in (K["RRMO_TITLE"], K["RRMO_SETUP"]):
+        NK.key(p, "Escape", "LEAVE? a second Esc: yes -> TITLE")
     d = p.wait(lambda d: d["mode"] in (K["RRMO_TITLE"], K["RRMO_SETUP"]), "TITLE", 20.0)
     if d["mode"] == K["RRMO_SETUP"]:
         NK.key(p, "Escape", "SETUP -> TITLE")
@@ -2294,8 +2305,7 @@ def map_f10(m, p, tag, meta):
     NK.key(p, "KeyM", "M: the map")
     p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 10.0)
     p.wait_ticks(3)
-    NK.key(p, "F10", "F10 on the map")
-    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the map's F10", 10.0)
+    NK.key(p, "F10", "F10 on the map: the run saved IN PLACE (REGULUS-SPEC 19.12.2)")
     try:
         M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "RUN SAVED", guest=8.0)
     except M.MartyError:
@@ -2308,6 +2318,10 @@ def map_f10(m, p, tag, meta):
     check(link(m, p, "RRSL_SAVE") == 0 and link(m, p, "RRSL_NHOLD") == 1,
           "%s: F10 on the map: the link's SAVE %d NHOLD %d (want 0, 1: taken, the line "
           "held)" % (tag, link(m, p, "RRSL_SAVE"), link(m, p, "RRSL_NHOLD")))
+    check(p.block()["mode"] == K["RRMO_MAP"], "%s: F10 on the map: still the map (mode %d; "
+          "it went back to SYSTEM to save until 19.12.2)" % (tag, p.block()["mode"]))
+    NK.key(p, "KeyM", "M: back from the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the map", 10.0)
     m.pause()
     try:
         seg, mid = p.block()["slots"]["M3"]
@@ -2540,7 +2554,9 @@ def save_one(tag, machine, fence=False):
                               sh[10]) == SHIP_WANT,
               "%s: F10: the record's SHIP %s (want SET, %r: rrgal.ship_record)"
               % (tag, sh.hex(), SHIP_WANT))
-        # 3. Esc: SAVING RUN, the save, the title - CONTINUE live
+        # 3. Esc: LEAVE? (19.12.2), Esc again: SAVING RUN, the save, the
+        # title - CONTINUE live
+        check(leave_q(p)["paused"], "%s: Esc in a run's flight asked LEAVE? (paused)" % tag)
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("Escape"), "Esc's write")
         cost(tag, "Esc's save (in place: the cluster)", r)
@@ -2639,7 +2655,8 @@ def save_one(tag, machine, fence=False):
         b0 = bytearray(run_block(m, p))
         nv0 = NK.nav_now(m, p)
         lane_go(m, p, g["nodes"][to]["nb"][0])
-        NK.key(p, "Escape", "Esc in the lane")
+        leave_q(p, "Esc in the lane: LEAVE?")
+        NK.key(p, "Escape", "LEAVE? Esc: yes")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE from the lane", 20.0)
         p.wait_ticks(3)
         why, rec = rrec(p)
@@ -3014,7 +3031,7 @@ def slots_one(tag, machine, fence=False):
         # 8. D: the question, a key that is not Y keeps; D, Y deletes
         NK.key(p, "KeyD", "D: delete?")
         p.wait_ticks(3)
-        hint_is(m, p, SH, tag, "DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS", "D's question")
+        hint_is(m, p, SH, tag, "DELETE SLOT 3?  Y DELETES  N KEEPS", "D's question")
         RF.shot(m, tag, "h1-8-delete-q")
         NK.key(p, "KeyK", "K: kept")
         p.wait_ticks(3)

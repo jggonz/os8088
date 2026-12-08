@@ -1388,11 +1388,9 @@ nv_gstep:
 nv_kgal:
     cmp al, 27
     je .stay
-    mov bl, al
-    and bl, 0DFh
-    cmp bl, 'G'
+    cmp ah, RRKY_GALAXY
     je .stay
-    cmp bl, 'M'
+    cmp ah, RRKY_MAP
     jne .mv
     mov byte [nv_gal], 0        ; the system map, whole, this frame
     mov byte [nv_mst], 0
@@ -1401,9 +1399,7 @@ nv_kgal:
     mov dh, 4
     cmp al, 9                   ; Tab
     je .st
-    or al, al
-    jnz .x
-    xor dh, dh
+    xor dh, dh                  ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 4Dh                 ; Right
     je .st
     inc dh

@@ -8,7 +8,7 @@ and from then on only keys, the game on its own clock:
 
   1. Enter, Down, Enter, Enter: the door, QUICK SKIRMISH's SETUP, a Skirmish (SETUP's default:
      CORSAIR v gunship); the routing is BALANCED (FS_proute 0, RRSX_ROUTE 0);
-  2. P four times, each waited for in the GUEST's state: the routing walks
+  2. Z (P until REGULUS-SPEC 19.12.2) four times, each waited for in the GUEST's state: the routing walks
      BAL -> SHD -> WPN -> BAL -> SHD (FLT took the link's press at a tick's
      end, RRSL_ROUTE back to 0), the NOTE says POWER TO SHIELDS / WEAPONS /
      BALANCED, and RRSX_ROUTE follows it;
@@ -131,7 +131,7 @@ def one(tag, machine, adapter, sw, sh):
         want = [0]
         lag = []
         for k in range(1, PRESSES + 1):
-            key(p, "KeyP", "P: the routing")
+            key(p, rrprobe.keyname(K["RRKY_ROUTE"]), "Z: the routing (P until REGULUS-SPEC 19.12.2)")
             box = {}
 
             def took(mm, k=k):
@@ -143,7 +143,7 @@ def one(tag, machine, adapter, sw, sh):
                 pass
             r = box.get("r") or route_now(m, p)
             check(r[0] == k % 3 and r[2] == 0 and r[3] == NOTES[k % 3],
-                  "%s: P %d: routing %d (want %d), the link %d, the NOTE %r"
+                  "%s: Z %d: routing %d (want %d), the link %d, the NOTE %r"
                   % (tag, k, r[0], k % 3, r[2], r[3]))
             r = route_now(m, p)
             check(r[1] == k % 3 or r[1] == (k - 1) % 3, "%s: P %d: RRSX_ROUTE %d"

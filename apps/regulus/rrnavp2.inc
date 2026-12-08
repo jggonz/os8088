@@ -1063,25 +1063,28 @@ nv_ksys:
     mov byte [es:RRSP + RRSP_HOLD], 1
 .x:
     ret
-.l:
-    and al, 0DFh
-    cmp al, 'X'                 ; X: SCAN (S until WASD, 19.12.1)
-    je nv_kscan
-    cmp al, 'C'
+.l:                            ; (by SCANCODE, rrkeys.inc: with Ctrl
+    cmp ah, RRKY_SCAN           ; - the alt mount - held too, 19.12.2)
+    je nv_kscan                 ; X: SCAN (S until WASD, 19.12.1)
+    cmp ah, RRKY_HAIL
     je nv_kcomm
-    cmp al, 'I'                 ; I: the inventory (19.12; rrscri.inc)
+    cmp ah, RRKY_HOLD           ; I: the inventory (19.12; rrscri.inc)
     je nv_kinv
-    cmp al, 'H'                 ; H: the tutorial pages (19.12; rrscri.inc)
+    cmp ah, RRKY_HELP           ; F1, H: the tutorial pages (19.12, 19.12.2;
+    je .h                       ; rrscri.inc)
+    cmp ah, RRKY_HELP_2
+.h:
     je nv_khelp
-    cmp al, 'R'                 ; R: THE SALVAGE KEY (12.10.10; rrpod.inc)
+    cmp ah, RRKY_SALVAGE        ; R: THE SALVAGE KEY (12.10.10; rrpod.inc)
     je nv_ksalv
-    mov ah, 0                   ; M: the system map, G: the galaxy's (18.19)
-    cmp al, 'M'
+    mov al, 0                   ; M: the system map, G: the galaxy's (18.19)
+    cmp ah, RRKY_MAP
     je .m
-    inc ah
-    cmp al, 'G'
+    inc ax
+    cmp ah, RRKY_GALAXY
     jne .x
 .m:
+    mov ah, al
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jnz nv_refuse               ; (no map in a fight: NAV OFFLINE)
@@ -1298,17 +1301,14 @@ nv_kcomm:
 nv_kpanel:
     cmp al, 27
     je nv_vclose
-    mov bl, al
-    and bl, 0DFh
-    cmp bl, 'X'
+    cmp ah, RRKY_SCAN
     je nv_vclose
-    cmp bl, 'C'
+    cmp ah, RRKY_HAIL
     je nv_vclose
     cmp al, 0Dh
     je .ent
-    or al, al
-    jnz .x
-    mov al, 1
+    mov al, 1                   ; (the arrows by SCANCODE: the keypad's
+                                ; with Num Lock on too, 19.12.2)
     cmp ah, 51h                 ; PgDn
     je .pg
     cmp ah, 4Dh                 ; Right

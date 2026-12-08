@@ -253,7 +253,7 @@ def one(ad):
         why, rec = recs[2]
         key(p, "KeyD", "D on slot 3")
         compare(m, p, ad, fnt, dict(n=3, why=why, rec=rec,
-                                    msg="DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS"), tag, "the D question")
+                                    msg="DELETE SLOT 3?  Y DELETES  N KEEPS"), tag, "the D question")
         key(p, "KeyN", "N keeps")
         compare(m, p, ad, fnt, dict(n=3, why=why, rec=rec), tag, "kept")
         key(p, "ArrowRight", "ABANDON RUN")

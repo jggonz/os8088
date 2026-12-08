@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 110         ; the spine refuses a module built with another
+RR_ABI          equ 111         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -390,6 +390,13 @@ RR_ABI          equ 110         ; the spine refuses a module built with another
                                 ; 110: THE FACTS OF THE SYSTEMS SEEN (21.14):
                                 ; RRRN_FACTS 48 bytes in the saved part, every
                                 ; RRRN_* after it 48 up, RRRS_V 8
+                                ; 111: THE KEYMAP (REGULUS-SPEC 19.12.2, Q160-Q169):
+                                ; RRSV_PAUSE (27, RRSV_COUNT 28) and RRDF_PAUSE
+                                ; (80h): a paused frame runs no tick and no
+                                ; sound service; SHL's TICK verb is the
+                                ; screens' F keys outside DEMO (the screen
+                                ; rows' M1.TICK); rrkeys.inc's scancodes
+                                ; (110 left to the branch's other wave)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1515,7 +1522,10 @@ RRSV_TENTRY     equ 26          ; AL = a TOPIC (RRK_*), BL = a kind, BH = an
                                 ;   STORE (no read, any bracket); CF=1 the store
                                 ;   has no such topic or entry, or it is longer
                                 ;   than the room (REGULUS-SPEC 19.11.3, RR_ABI 102)
-RRSV_COUNT      equ 27
+RRSV_PAUSE      equ 27          ; AL = 1: PAUSE - RRDF_PAUSE set, SND's HUSH;
+                                ;   AL = 0: resume (REGULUS-SPEC 19.12.2). A
+                                ;   mode change resumes by itself
+RRSV_COUNT      equ 28
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -1785,6 +1795,9 @@ RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ;   first save, made under LOADING... with the
                                 ;   view held. RR_ABI 104 made the launch's save
                                 ;   the first, so nothing is held: RRRNF_SAVE)
+RRDF_PAUSE      equ 128         ; PAUSED (REGULUS-SPEC 19.12.2, RRSV_PAUSE): the
+                                ; loop runs no tick (as RRDF_HOST) and no sound
+                                ; service; any mode change clears it
 RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
