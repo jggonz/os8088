@@ -805,15 +805,8 @@ vid_derive:
 .z:
     xor al, al
 .x:
-    call vid_dunote                 ; a UTILITY NOTE (RR_ABI 79, 13.3.4),
-                                    ; while FLT's FRAME holds it:
-    cmp cl, RRUN_COUNT              ; over every other line, the NOTE's too
-    jae .xn
-    test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
-    jz .xn
-    mov al, cl
-    add al, 11                      ; (vid_m11..)
-    jmp short .xm
+    call vid_dunote                 ; THE MISSILE WARNING, or a UTILITY NOTE
+    jc .xm                          ; (13.3.5, 13.3.4): over every other line
 .xn:
     cmp byte [vid_iv + RRSI_NOTE], 0    ; the mode module's NOTE, over all
     je .xm                          ; of them (REGULUS-SPEC 15.5)
@@ -878,14 +871,21 @@ vid_aim:                            ; DL = a field's source: the round robin's
     mov [vid_isp], si
     mov [vid_icp], bx
     ret
-; vid_dunote - vid_derive's UTILITY NOTE (RR_ABI 79): -> CL = RRSX_UNOTE - 1;
-; a new one aims the round robin at the message line (vid_aim), so a note
-; held 24 frames is drawn in its first. Keeps AX
+; vid_dunote - vid_derive's MISSILE WARNING (13.3.5) and UTILITY NOTE
+; (RR_ABI 79, 13.3.4), from a LIVE RRSX: CF and AL = the line when one of
+; them stands - the warning (RRSX_WARN's RRSXW_MSL) over everything, then a
+; note while FLT's FRAME holds it, over the rest, the NOTE's too - else NC
+; and AL kept. A change of either aims the round robin at the message line
+; (vid_aim), so a note held 24 frames is drawn in its first, and the
+; warning - or the line it covered, once it is gone - in the frame it
+; changed. Keeps AH
 vid_dunote:
     mov cl, [vid_iv + VIV_X + RRSX_UNOTE]
-    cmp cl, [vid_unk]
+    mov ch, [vid_iv + VIV_X + RRSX_WARN]
+    and ch, RRSXW_MSL
+    cmp cx, [vid_unk]
     je .x
-    mov [vid_unk], cl
+    mov [vid_unk], cx
     push ax
     push cx
     mov dl, TS_MSG
@@ -893,7 +893,23 @@ vid_dunote:
     pop cx
     pop ax
 .x:
+    test byte [vid_iv + VIV_X + RRSX_FLAGS], RRSIF_LIVE
+    jz .no
+    or ch, ch
+    jz .u
+    mov al, VID_MWARN
+    stc
+    ret
+.u:
     dec cl
+    cmp cl, RRUN_COUNT
+    jae .no
+    mov al, cl
+    add al, 11                      ; (vid_m11..)
+    stc
+    ret
+.no:
+    clc
     ret
 ; vid_ptsel - [vid_ptg], a pilot id: side 1's asset into vid_ast - nobody
 ; the blank portrait, a pilot the ART's target portrait (today's ART holds
@@ -2827,6 +2843,8 @@ vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
 vid_msgs:   dw vid_m0, vid_m1, vid_m2, vid_m3, vid_m4, vid_m5, vid_m6, vid_m7
             dw vid_m8, vid_m9, vid_m10
             dw vid_m11, vid_m12, vid_m13, vid_m14, vid_m15    ; (RRUN_*: 13.3.4)
+            dw vid_m16
+VID_MWARN   equ 16                  ; the MISSILE WARNING's line (13.3.5)
 vid_m0:     db 0
 vid_m1:     db 'TARGET DESTROYED', 0
 vid_m2:     db 'SHIP DESTROYED', 0
@@ -2843,6 +2861,7 @@ vid_m12:    db 'JAMMER ON', 0       ; rrsim RRUN_TEXT
 vid_m13:    db 'JAMMER OFF', 0
 vid_m14:    db 'THEY TURN TO FIGHT', 0
 vid_m15:    db 'THEY OUTRANGE YOU', 0
+vid_m16:    db 'MSL! MISSILE ON YOU', 0     ; (13.3.5: the warning, B3)
 vid_s_lock: db 'LOCK'
 vid_s_gauge: db 'JMPDRWHOTHOTCHG'  ; RRGA_JMP .. RRGA_CHG (13.3.1)
 vid_s_ulamp: db 'MNTJAMBRNTHSRPV'  ; RRUL_MNT .. RRUL_RPV (13.3.4)
