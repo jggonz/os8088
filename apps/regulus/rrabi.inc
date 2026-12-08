@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 104         ; the spine refuses a module built with another
+RR_ABI          equ 105         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -363,6 +363,14 @@ RR_ABI          equ 104         ; the spine refuses a module built with another
                                 ; it), a POI's byte 10 its area's faction, the
                                 ; RUN block's node record tier | sec2 << 4,
                                 ; primary | sec1 << 3 | froll << 6
+                                ; 105 (built as 103): THE SAVE'S PLACE AND THE SYSTEM'S PODS
+                                ; (REGULUS-SPEC 18.22.1, 19.10.5, 19.18.10):
+                                ; no save at NEW RUN (RRRNF_SAVE, RRRNF_FRESH;
+                                ; RRDF_VHOLD retired), the launch's writes the
+                                ; slot; RRRN_PLACE (CONTINUE resumes there);
+                                ; RRRN_PODS and RRSL_PODB (EVT_PODBACK,
+                                ; RR_SIMVER 45); 36 stations' records; the
+                                ; block 1,962, REGULUS.SAV v7 (RRRS_V)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -847,7 +855,13 @@ RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9)
                                 ; FLT's link takes it (EVT_SALVAGE) and writes 0;
                                 ; RR_ABI 96 (12.10.10): 80h the LOCAL OBJECT
                                 ; worked (a wreck, a belt), | 1 with a pod
-RRSL_SIZE       equ 26
+RRSL_PODB       equ 26          ; 4: A LISTED POD PUT BACK (RR_ABI 104, REGULUS-
+                                ; SPEC 19.10.5): db tloot (0 none), dw tseed,
+                                ; db tsrc - SCR's nv_plist writes it as the
+                                ; ship returns to the pod's area; FLT's link
+                                ; takes it (rrsim pod_back, EVT_PODBACK) and
+                                ; writes 0
+RRSL_SIZE       equ 30
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -1681,7 +1695,9 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 6           ;   (6: RR_ABI 93, NEW RUN's store: META's perk slots 1 at birth, the
+RRRS_V          equ 7           ;   (7: RR_ABI 104, 36 stations' records, the place, the system's pods:
+                                ;   the RUN part 362 bytes)
+                                ;   (6: RR_ABI 93, NEW RUN's store: META's perk slots 1 at birth, the
                                 ;   jump tank level and upgrades in store[0..1], run_perks)
                                 ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
@@ -1734,13 +1750,10 @@ RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does
-RRDF_VHOLD      equ 128         ; NEW RUN's FIRST SAVE is owed (RR_ABI 50,
-                                ;   REGULUS-SPEC 19.7): SHL sets it with the
-                                ;   run's request and clears it once the save
-                                ;   is written; while it stands the spine runs
-                                ;   no W2 and no V verb of a frame (the view
-                                ;   held, LOADING... on it), so the write's
-                                ;   pause is LOADING's, before the world shows
+                                ; (128 was RRDF_VHOLD, RR_ABI 50-102: NEW RUN's
+                                ;   first save, made under LOADING... with the
+                                ;   view held. RR_ABI 104 made the launch's save
+                                ;   the first, so nothing is held: RRRNF_SAVE)
 RRDF_FPS        equ 64          ; F7: VID shows FRAMES A SECOND at the top
                                 ; right (REGULUS-SPEC 13.2), off by default
 RRDF_RESUME     equ 32          ; a RETURN DOOR's loads (REGULUS-SPEC 7.4): the
@@ -1943,7 +1956,15 @@ RRRN_FROM       equ 7           ; db the node they came from, 0FFh none
 RRRN_FLAGS      equ 8           ; dw RRRNF_*
 RRRNF_ALIVE     equ 1           ;   the run is on
 RRRNF_REGULUS   equ 2           ;   it reached REGULUS (G7)
-RRRNF_SAVE      equ 4           ;   a save is owed (G7)
+RRRNF_SAVE      equ 4           ;   NEW RUN's slot is owed its FIRST save -
+                                ;   the launch's (RR_ABI 104, REGULUS-SPEC
+                                ;   18.22.1): NAV's rg_newrun sets it, SHL's
+                                ;   save writes RRRQ_NEW and clears it
+RRRNF_FRESH     equ 32          ;   NEW RUN's SET-UP is owed (RR_ABI 104): the
+                                ;   pilot, the bank, the cargo, the docked
+                                ;   start - SHL's first frame (sh_nset) clears
+                                ;   it. Both stand in STATE, so a return door
+                                ;   keeps them; CONTINUE clears both (rg_cont)
 RRRNF_STRANDED  equ 16          ;   it ended STRANDED: no jump fuel (F1, 18.20.1)
 RRNVF_FUEL      equ 64          ; the NAV block's flags (rrnav NVF_FUEL, NVF_STRAND;
 RRNVF_STRAND    equ 128         ;   rrnavq.inc checks them): its tanks count; the
@@ -1994,31 +2015,48 @@ RRRN_PERKS      equ 136         ; 4 (RR_ABI 93, 15.10): the PERKS picked
                                 ;   the JUMP TANK's CROWNS level (0..4:
                                 ;   RR_JTANK)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
-RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
-                                ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 12 x
+RRRN_STNS       equ 204         ; 72: THE STATIONS' RUN RECORDS (RR_ABI 83,
+                                ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 36 x
                                 ; (db flags | node, db poi << 4 | jump-fuel
-                                ; lanes sold), filled from the first
-RRSTR_N         equ 12
+                                ; lanes sold), filled from the first (12
+                                ; until RR_ABI 104)
+RRSTR_N         equ 36
 RRFS_LIVE       equ 80h         ; a record's flags: in use,
 RRFS_GREET      equ 40h         ;   the station has hailed the player,
 RRFS_SPARE      equ 20h         ;   the place's own once-only bit:
 RRFS_WORKED     equ RRFS_SPARE  ;   a WRECK or BELT worked (RR_ABI 96, 12.10.10);
 RRFS_NODE       equ 1Fh         ;   the node, 0..31
-RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
+RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,
                                 ;   saved with the run; a talk's set/clear
-RRRN_HOOKS      equ 230         ; 6 (reserved)
-RRRN_ARMOURY    equ 236         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
+RRRN_HOOKS      equ 278         ; 6 (reserved)
+RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items
                                 ; 240..247 (REGULUS-SPEC 12.7.5, 19.18.11)
 RRARM_SIZE      equ 5
 RRARM_ROUNDS    equ 3
-RRRN_NODES      equ 276         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRRN_PLACE      equ 324         ; 8: WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-
+                                ; SPEC 18.22.1): db NAV's HERE (0FFh open
+                                ; space), db 0, dw x 3 its P - SHL's sh_ship
+                                ; writes it at every save; CONTINUE resumes
+                                ; there (NAV's nv_reinit), not at the first
+                                ; station
+RRRN_PODS       equ 332         ; 30: THE SYSTEM'S PODS (RR_ABI 104, REGULUS-
+                                ; SPEC 19.10.5; rrship.pods_sync): RRPOD_N x
+                                ; (db tloot (0 free), db POI | RRPODF_IN, db
+                                ; tsrc, dw tseed) - SCR's nv_plist keeps it,
+                                ; a lane empties it, CONTINUE marks all out
+RRPOD_N         equ 6
+RRPOD_ENT       equ 5
+RRPODF_IN       equ 80h         ;   the pod STANDS in its area (a thing)
+RRPODF_POI      equ 0Fh
+RRRN_NODES      equ 362         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 276 bytes)
-RRRN_NAMES      equ 532         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 788         ; 16: the lane in flight (G6), RRLN_*:
+                                ; part ends here (RRRS_RUN's 362 bytes; 276
+                                ; until RR_ABI 104)
+RRRN_NAMES      equ 618         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 874         ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -2029,15 +2067,15 @@ RRLN_SETUPS     equ 2           ;   dw RRST_SETUPS (RRST_FIGHTS before RR_ABI
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)
-RRRN_STAGE      equ 804         ; 512: the next system's record (G6)
-RRRN_WORK       equ 1316        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 1828        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 890         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1402        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 1914        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SIZE       equ 1876
+RRRN_SIZE       equ 1962
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -2073,8 +2111,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (276, RR_ABI 88)
-%if RRR3_SAVED != 276 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (362, RR_ABI 104)
+%if RRR3_SAVED != 362 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,

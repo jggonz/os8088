@@ -77,7 +77,7 @@ rg_newrun:
     mov cl, [G_HOME]
     mov [RN + RRRN_NODE], cl
     mov byte [RN + RRRN_FROM], 0FFh
-    mov byte [RN + RRRN_FLAGS], RRRNF_ALIVE
+    mov byte [RN + RRRN_FLAGS], RRRNF_ALIVE | RRRNF_SAVE | RRRNF_FRESH
     mov ax, 1                   ; home visited: 1 << home, 32 bits
     xor dx, dx
     xor ch, ch
@@ -280,7 +280,7 @@ rg_runok:
     jne .no
     cmp word [RN + RRRN_VER], RG_GALVER | (RG_GENVER << 8)
     jne .no
-    cmp word [RN + RRRN_FLAGS], RRRNF_ALIVE
+    cmp word [RN + RRRN_FLAGS], RRRNF_ALIVE | RRRNF_SAVE | RRRNF_FRESH
     jne .no
     mov dl, [RN + RRRN_GAL + 1]
     cmp [RN + RRRN_NODE], dl
@@ -319,10 +319,19 @@ rg_runok:
 ; the cache zeroed past the saved part, the galaxy of run_gseed into it,
 ; run_gal written, a node past the galaxy's count held to home (the fence's
 ; other half); then the node's system into RRST_SYS - unless the TICK after
-; INIT finds it there. Clobbers everything but DS, ES, BP
+; INIT finds it there. Unmade, too (RR_ABI 104): NEW RUN's two flags cleared
+; (never resumed) and the system's pods all OUT (rrship.pods_out - none
+; stands yet). Clobbers everything but DS, ES, BP
 rg_cont:
     cmp byte [RN + RRRN_GAL], 0
     jne .made
+    and byte [RN + RRRN_FLAGS], ~(RRRNF_SAVE | RRRNF_FRESH) & 0FFh
+    mov di, RN + RRRN_PODS + 1
+    mov cx, RRPOD_N
+.po:
+    and byte [di], ~RRPODF_IN & 0FFh
+    add di, RRPOD_ENT
+    loop .po
     xor ax, ax
     mov di, RN + RRRN_NODES
     mov cx, (RRRN_LANE - RRRN_NODES) / 2

@@ -271,7 +271,8 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
               util=list(getattr(parts, 'util', (0, 0))),
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
     for n, e in enumerate(getattr(parts, 'arm', ())):
-        b[236 + RS.ARM_SIZE * n:236 + RS.ARM_SIZE * (n + 1)] = RS.armoury_bytes([e])
+        a0 = RS.run3_at('run_armoury')     # (284 since RR_ABI 104; 236 before)
+        b[a0 + RS.ARM_SIZE * n:a0 + RS.ARM_SIZE * (n + 1)] = RS.armoury_bytes([e])
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
     b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)

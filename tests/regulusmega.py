@@ -285,11 +285,11 @@ def main():
         # CORSAIR in the art buffer, so NEW RUN's WREN wants the composer,
         # which a real-mode bracket cannot read - rr_ckpose leaves by the
         # return door, and SHL is INITed
-        # again on the way back in. NEW RUN's pending first save must come
-        # through it (RRDF_VHOLD rebuilt under RRDF_RESUME, the pilot in
-        # STATE's RRST_NPIL): the door taken, then RRDF_VHOLD clear in the
-        # bracket after it. Red before RR_ABI 78: SHL's sh_rnq came back 0,
-        # the save was never made and LOADING... held the view for ever
+        # again on the way back in. NEW RUN's pending SET-UP must come
+        # through it (RR_ABI 104: the RUN block's RUNF_FRESH, the pilot in
+        # STATE's RRST_NPIL): the door taken, then the run DOCKED. Red before
+        # RR_ABI 78: SHL's pending save came back 0 and LOADING... held the
+        # view for ever; since 104 there is no save at the start at all
         mbox(K["RRMB_EVICT"], K["RRM_CK"])  # (RR_ABI 87: the composer stays
         b0 = blk() or {}                    # home - forget it, so the run's
         m4 = (b0.get("sres") or [0] * NS)[K["RRS_M4"]]  # cockpit asks the
@@ -298,21 +298,19 @@ def main():
         try:
             box.until(lambda: (lambda b: b and b.get("doors", 0) > doors0
                                and box.in_fsx() and b.get("frames", 0) > 3
-                               and not b.get("flags", 0) & K["RRDF_VHOLD"])(blk())
-                      or box.faults(), "NEW RUN's first save after the "
+                               and b.get("mode") == K["RRMO_STATION"])(blk())
+                      or box.faults(), "NEW RUN docked after the "
                       "composer's return door", 90)
         except RuntimeError:
             pass
         bb = blk() or {}
         want(m4 == K["RRM_STN"] and bb.get("doors", 0) > doors0
-             and not bb.get("flags", 0) & K["RRDF_VHOLD"] and bb.get("err") == 0,
+             and bb.get("mode") == K["RRMO_STATION"] and bb.get("err") == 0,
              "10b. NEW RUN with STN in M4: the composer's RETURN DOOR (doors %s "
-             "-> %s, M4 held %s) and the run's first save made after it "
-             "(RRDF_VHOLD %s: set = LOADING... for ever)"
-             % (doors0, bb.get("doors"), m4,
-                bool(bb.get("flags", 0) & K["RRDF_VHOLD"])))
-        # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its save is
-        # written, then the home STATION - with, a slot's first run, the
+             "-> %s, M4 held %s) and the run's set-up made after it, docked "
+             "(mode %s)" % (doors0, bb.get("doors"), m4, bb.get("mode")))
+        # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its set-up is
+        # made (no save there since RR_ABI 104), then the home STATION - with, a slot's first run, the
         # arrival's pages over it (19.13.1: RUN's run_intro 1 -> 2 -> 0, Esc
         # each). Waiting on SYSTEM here caught that window or did not; the
         # STATION is waited for, its pages passed, and LEAVE taken
@@ -324,9 +322,7 @@ def main():
             docked = False
         bb = blk() or {}
         want(docked, "10b. NEW RUN starts DOCKED at the home station (19.7, RR_ABI 72) - "
-             "mode %s, RRDF_VHOLD %s (held: NEW RUN's first save never made, "
-             "LOADING... in the view)" % (bb.get("mode"),
-                                          bool(bb.get("flags", 0) & K["RRDF_VHOLD"])))
+             "mode %s (its set-up never made)" % (bb.get("mode"),))
         if docked:
             intro = K["RRST_RUN"] + G.run_at("run_intro")
             for _ in range(3):
