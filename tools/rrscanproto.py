@@ -668,7 +668,7 @@ SCREEN_ENTRY = {"station": "HIGHDOCK", "ship": "GUNSHIP", "comm": "KRAG_HAIL", "
 SCREEN_MODEL = {"station": "station", "ship": "gunship"}
 MSGLINE = {"station": "HIGHDOCK STATN 12KM", "ship": "SCAN: GUNSHIP", "comm": "HAIL: KRAG",
            "planet": "ASH   PLANET 4120KM"}
-MSGLINE_B = "S:CLOSE  PGDN:MORE"
+MSGLINE_B = "X:CLOSE  PGDN:MORE"   # (S until WASD, REGULUS-SPEC 19.12.1)
 
 
 def title_of(e):
@@ -794,7 +794,7 @@ def compose(adp, base, cand, fsize, screen, t=0, n=16, chars=None, zooms=None):
         s.frame(x + 1, y + 1, w - 2, h - 2, ink["edge"])
         pad = 4 if kl == "lo" else 6
         tx, ty, tw, th = x + pad, y + pad, w - 2 * pad, h - 2 * pad
-        hh = draw_title(s, adp, tx, ty, tw, font, title_of(e), "S:CLOSE")
+        hh = draw_title(s, adp, tx, ty, tw, font, title_of(e), "X:CLOSE")
         ty += hh + 1
         th -= hh + 1
         if kl == "herc":

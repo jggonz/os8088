@@ -165,16 +165,20 @@ NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_r
 SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
              0x12: "E", 0x1E: "A", 0x2C: "Z", 0x39: "SPACE", 0x1D: "CTRL",
              0x2D: "X", 0x0F: "TAB", 0x21: "F", 0x31: "N", 0x24: "J",
-             0x1C: "ENTER", 0x30: "B"}
+             0x1C: "ENTER", 0x30: "B", 0x11: "W", 0x1F: "S", 0x20: "D"}
 HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
         "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",),
         "BURN": ("BURN",)}
-TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
+TYPED = {"MAP": "M", "SCAN": "X", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
          "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10",
          "SALVAGE": "R",        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
          "GALAXY": "G"}         # (18.19: the galaxy map, in a run)
+# (SCAN: X since WASD, REGULUS-SPEC 19.12.1 - S is the throttle down now)
+# THE THROTTLE'S TWO SETTINGS (19.12.1): held keys in no input bit, read out
+# of the spine's RRK_STOP and RRK_FULL lines as rr_keys is
+SETTINGS = {"STOP": "RRK_STOP", "FULL": "RRK_FULL"}
 
 
 def spine_keys(path=SPINE):
@@ -184,6 +188,16 @@ def spine_keys(path=SPINE):
         m = re.match(r"\s*RRKEY\s+(0x[0-9A-Fa-f]+|\d+)\s*,\s*RRIN_(\w+)", line)
         if m:
             out.append((int(m.group(1), 0), m.group(2)))
+    return out
+
+
+def spine_settings(path=SPINE):
+    """the spine's RRK_* settings keys: {RRK name: scancode}"""
+    out = {}
+    for line in open(path):
+        m = re.match(r"\s*(RRK_\w+)\s+equ\s+(0x[0-9A-Fa-f]+|\d+)", line)
+        if m:
+            out[m.group(1)] = int(m.group(2), 0)
     return out
 
 
@@ -200,6 +214,9 @@ def keys():
         else:
             out[name] = " OR ".join(by[bits[0]])
             out[name + "/"] = "/".join(by[bits[0]])
+    sk = spine_settings()
+    for name, rrk in SETTINGS.items():
+        out[name] = out[name + "/"] = SCAN_NAME[sk[rrk]]
     out.update(TYPED)
     out.update({k + "/": v for k, v in TYPED.items()})
     return out
@@ -578,7 +595,7 @@ def topic_selfcheck():
     for bg in range(rrship.BG_N):                     # every background talks
         assert (1, rrtalk.START("STORY%d" % bg)) in unpack_topic(topic_bytes("STORY"))["entries"]
         assert (3, bg) in ships
-    assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
+    assert K["THRUST"] == "W AND S" and K["FIRE2"] == "CTRL" and (K["STOP"], K["FULL"]) == ("A", "D")
     sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
     for (k, i), e in sh["entries"].items():                # limits (15.10)
         if k == TOPICS["SHIPS"][1].index("SCAN") + 1:
