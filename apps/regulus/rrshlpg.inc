@@ -1356,8 +1356,8 @@ sh_mrun:
     mov dx, 0FF55h
 .d:
     mov di, [sh_mdi]
-    mov cl, [sh_mnr]
-    xor ch, ch
+    mov ch, [sh_mnr]                ; CH = the rows, CL = 4 (a nibble's shift)
+    mov cl, 4
     mov bx, [sh_mcur]               ; (CGA: the table; 1bpp: X, P)
     cmp byte [sh_bpc], 1
     je .h
@@ -1368,17 +1368,15 @@ sh_mrun:
     xor dl, dh
     mov ah, al
     and ah, 0Fh
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    shr al, cl
     xlat
     xchg al, ah
     xlat
     xchg al, ah
     mov [di], ax
     add di, SH_MOS
-    loop .cg
+    dec ch
+    jnz .cg
     add word [sh_mdi], 2
     jmp .nx
 .h:                                 ; 1bpp: (glyph AND X) XOR P
@@ -1393,37 +1391,34 @@ sh_mrun:
     xor al, bh
     mov [di], al
     add di, SH_MOS
-    loop .h1
-    inc word [sh_mdi]
-    jmp .nx
+    dec ch
+    jnz .h1
+    jmp short .n1
 .h2:                                ; (15.10) twice across: each nibble
-    push bp                         ; doubled (sh_dbl), two bytes
-    mov bp, bx
+    and dl, bl                      ; doubled (sh_dbl), two bytes; X in the
+    and dh, bl                      ; grey's mask (greyed after the doubling,
+    mov al, bh                      ; as sh_run0), P in BP's two bytes
+    mov ah, bh
+    push bp
+    xchg ax, bp
+    mov bx, sh_dbl
 .h2l:
     mov al, [es:si]
     inc si
-    mov bl, al
-    and bx, 0F0h
-    shr bx, 1
-    shr bx, 1
-    shr bx, 1
-    shr bx, 1
-    mov ah, [sh_dbl + bx]
+    mov ah, al
     and al, 0Fh
-    mov bl, al
-    mov al, [sh_dbl + bx]
-    xchg al, ah                     ; (AL the left byte)
-    and al, dl                      ; (GREYED after the doubling, as sh_run0)
+    xlat
+    xchg al, ah
+    shr al, cl
+    xlat                            ; (AL the left byte)
+    and al, dl
     and ah, dl
     xor dl, dh
-    mov bx, bp
-    and al, bl
-    and ah, bl
-    xor al, bh
-    xor ah, bh
+    xor ax, bp
     mov [di], ax
     add di, SH_MOS
-    loop .h2l
+    dec ch
+    jnz .h2l
     pop bp
     add word [sh_mdi], 2
     jmp short .nx
