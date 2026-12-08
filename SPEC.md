@@ -222549,7 +222549,12 @@ that holds a `00-VIDS.TXT` - `herc/`, `cga/` and `vga/`, the owner's - as
   exception, the owner's (2026-11-16): the CGA disk leaves the Browser
   off**, and its `BROWSER.HTM` with it. Wire Arena and Browser 1.7 put the
   derived install 10 clusters past the ST11R volume, and the 5150 that
-  disk is for has no network card.
+  disk is for has no network card. **A second, the owner's (2026-12-08): it leaves
+  off what an 8088 with CGA cannot use** - `CDROM.DRV`, `COLDHMA.SYS`,
+  `XMEM.DRV`, `CPWIDE.DRV` and `VESA.DRV`, 24.3.1.6's list for the 360KB
+  system disk without `JOYSTICK.DRV`, since a 5150 can have a game port.
+  The derived install had grown 19 clusters past the volume; the five are
+  20.
 - **A shortcut on the desktop for the guide and every demo video**
   (2026-11-09, the owner's layout): `tools/os88deskcfg.py` writes a
   SYSTEM.CFG that is 26.8.6's trailer behind a settings head carrying ONE
