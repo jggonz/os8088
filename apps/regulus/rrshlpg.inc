@@ -640,21 +640,22 @@ sh_line:
 .f0:                                ; them before; the line's scale taken,
     mov ah, [sh_mrmr]               ; only each cell's attribute asked
     mov bl, [sh_ln]
+    mov si, cx
+    add si, sh_la + 1
 .fx:
     inc cx
     dec ah
     jz .fe
     cmp cl, bl
     jae .fe
-    mov si, cx
-    mov al, [sh_la + si]
+    lodsb
+    test al, SHA_SKIP | SHA_RAMP | SHA_OWN
+    jz .fx
     test al, SHA_SKIP
     jnz .fx
     test al, SHA_RAMP
     jnz .fe
-    test al, SHA_OWN
-    jz .fx
-    test byte [sh_lc + si], 80h
+    test byte [si - 1 - SH_LMAX], 80h
     jz .fx
 .fe:
     jmp .mr
@@ -1293,7 +1294,6 @@ sh_mrun:
     lea ax, [si + SH_LMAX]          ; (sh_wsrs: the attributes)
     mov [sh_mat], ax
     mov byte [sh_mlat], SHA_SKIP    ; (no colours made yet)
-    mov byte [sh_pgon], 0
     mov al, [sh_lsc + 1]            ; the glyph rows it shows: 8, or a short
     mov ah, 8                       ; TALL row's
     test al, SH_TALL
