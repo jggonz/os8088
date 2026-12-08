@@ -2894,7 +2894,7 @@ nv_fsys:
     mov bl, al
     cmp bl, 0FFh
     je .mk
-    call nv_full                ; (an arrival's: here, FULL - 11.7.2)
+    call nv_full                ; (the drop-out's subject FULL - 11.7.2)
     xor bh, bh
     call nv_ddisc
     jmp short .mk
@@ -2946,7 +2946,7 @@ nv_fsys:
     mov [NP_D + 4], ax
     mov ax, [si - 2]
     mov bl, [si - 4]
-    call nv_full                ; THE ARRIVED BODY FULL (11.7.2)
+    call nv_full                ; THE SUBJECT FULL (11.7.2)
     mov di, 6                   ; the light as displayed (NP_DISP)
     call nv_bdw
 .mk:
@@ -2991,15 +2991,24 @@ nv_fsys:
 .xx:
     ret
 
-; nv_full - THE ARRIVED BODY IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav
-; arrived_full): BL = the POI whose backdrop this SYSTEM frame writes. When
-; it is HERE (the body the player jumped to and is at) and no enemy is
-; present, the packet's RRSF_FACET (FAST BACKDROPS, FLT's from the option)
-; is cleared - this one backdrop in its FULL form; every other body, the
-; galaxy, a jump and a fight keep the option's. The packet holds ONE
-; backdrop, so the flag is that body's. DS = STATE, ES = SCENE
+; nv_full - THE SUBJECT IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav
+; arrived_full): BL = the POI whose backdrop this frame writes (a SYSTEM
+; frame's pick or drop-out disc, a JUMP's destination disc). The SUBJECT is
+; HERE (the body arrived at), else - here FFh: a jump, its drop-out, the
+; open space an abort or an interception left - the DESTINATION. When BL is
+; the subject and no enemy is present, the packet's RRSF_FACET (FAST
+; BACKDROPS: FLT's flags, or nv_pkflg's for a packet NAV writes whole) is
+; cleared - this one backdrop FULL; every other body, the galaxy and any
+; frame with an enemy keep the option's. The packet holds ONE backdrop, so
+; the flag is that body's. The one place this is decided. DS = STATE, ES =
+; SCENE. Clobbers BH
 nv_full:
-    cmp bl, [NV + NVB_HERE]
+    mov bh, [NV + NVB_HERE]
+    cmp bh, 0FFh
+    jne .s
+    mov bh, [NV + NVB_DEST]
+.s:
+    cmp bl, bh
     jne .r
     test byte [FS_flags], FSF_ENEMY
     jnz .r
@@ -3176,6 +3185,7 @@ nv_fjump:
     ; NV_STREAK_T (then dots: N3's measured costs, 17.9.1)
     mov byte [NP_W4], RRSNXF_STREAK
     mov bl, [NV + NVB_DEST]
+    call nv_full                ; THE SUBJECT FULL (11.7.2): the zoom in
     xor bh, bh
     mov [NP_AP], bx             ; the mark's selection: the destination
     call nv_ddisc
