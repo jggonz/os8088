@@ -64,6 +64,26 @@ SH_BUFN     equ 128                 ; a row buffer's bytes (cells)
 C_HI        equ 1                   ; CGA's colours (palette 1): cyan,
 C_ALT       equ 2                   ;   magenta,
 C_TEXT      equ 3                   ;   white. 1bpp: anything but 0 is lit
+; PROTOTYPE (proto-colour, the owner's "a bit of colour" for the shell's
+; one-colour pages): SETUP, OPTIONS and both RESULTs are colour-slot pages
+; (SHPF_MAP, the title's slots). SHCOL picks the rule a label and a value
+; follow - 1: labels grey, values white (the title's licence card); 2:
+; labels cyan, values white (the flight's panels, scans and the tutorial's
+; keys); 3: labels white, values cyan (the values coloured)
+%ifndef SHCOL
+ %define SHCOL 2
+%endif
+%if SHCOL == 1
+SH_CL       equ TS_LAB
+SH_CV       equ TS_VAL
+%elif SHCOL == 2
+SH_CL       equ TS_CYAN
+SH_CV       equ TS_VAL
+%else
+SH_CL       equ TS_VAL
+SH_CV       equ TS_NAME
+%endif
+SH_CK       equ TS_CYAN             ; a KEY (an option's F key): the keys' cyan
 K_ENTER     equ 13
 K_ESC       equ 27
 S_UP        equ 48h                 ; scancodes
@@ -1060,6 +1080,10 @@ sh_f_thint:
     je .go
     mov si, sh_tm
 .go:
+;   (falls into sh_fbar)
+; sh_fbar - DS:SI the FOOT BAR's words, '|' around a key (PROTOTYPE: every
+; shell page's hint is the title's bar)
+sh_fbar:
     push si
     xor cx, cx                      ; its cells: every character but '|'
 .n:
@@ -1101,6 +1125,60 @@ sh_f_thint:
     pop cx                          ; ...the right pad
     mov al, TS_FWORD
     jmp sh_lsp
+
+sh_f_shint:                         ; (PROTOTYPE) the hints as foot bars
+    mov si, sh_s_shint
+    jmp sh_fbar
+sh_f_ohint:
+    mov si, sh_s_ohint
+    jmp sh_fbar
+sh_f_rhint:
+    mov si, sh_s_rhint
+    jmp sh_fbar
+sh_f_rrhint:
+    mov si, sh_s_rrhint
+    jmp sh_fbar
+
+; sh_ac - AL = the slot a cell wants -> AL = the row's own attribute when
+; it is the selected item (TS_SEL, the whole row), else AL (PROTOTYPE)
+sh_ac:
+    cmp byte [sh_lon], 0
+    je .x
+    mov al, [sh_lat]
+.x:
+    ret
+
+; sh_lnum - DS:SI NUL-ended: its digits, ':' and '+' in SH_CV, the rest in
+; SH_CL (PROTOTYPE: a summary line's numbers its values)
+sh_f_rl1:
+    mov si, sh_rl1
+    jmp short sh_lnum
+sh_f_rl2:
+    mov si, sh_rl2
+    jmp short sh_lnum
+sh_f_rtime:
+    mov si, sh_s_time
+sh_lnum:
+    lodsb
+    or al, al
+    jz .x
+    mov ah, SH_CV
+    cmp al, ':'
+    je .v
+    cmp al, '+'
+    je .v
+    cmp al, '0'
+    jb .l
+    cmp al, '9'
+    jbe .v
+.l:
+    mov ah, SH_CL
+.v:
+    mov [di + SH_LMAX], ah
+    stosb
+    jmp short sh_lnum
+.x:
+    ret
 
 ; sh_f_pname - the plate's name (15.9): the class's, black on cyan, 9 cells
 sh_f_pname:
@@ -1460,7 +1538,8 @@ sh_f_ship:
     mul bl
     add ax, sh_s_you
     mov si, ax
-    mov al, [sh_lat]
+    mov al, SH_CL
+    call sh_ac
     mov cx, 6
     call sh_lstrn
     call sh_lopen
@@ -1503,7 +1582,8 @@ sh_f_ship:
     pop di
     mov si, sh_tbuf
     mov cx, 8
-    mov al, [sh_lat]
+    mov al, SH_CV
+    call sh_ac
     call sh_lstrn
     jmp sh_lclose
 
@@ -1583,10 +1663,24 @@ sh_stats:
 .d:
     mov [sh_bkey + bx], dx
     mov [sh_bkey + bx + 2], al
+    push ax
     mov ah, 0
     call sh_col
     mov byte [sh_ink2], C_TEXT
     call sh_mask1
+    pop ax                          ; (PROTOTYPE) mode 0Dh in colour: the
+    cmp byte [sh_pmapd], 2          ; bar's planes its slot's role, yours
+    jne .b1                         ; cyan, theirs TS_BAR2's
+    mov bx, TS_CYAN
+    cmp al, C_HI
+    je .b0
+    mov bx, TS_BAR2
+.b0:
+    add bx, [sh_cmap]
+    mov al, [bx]
+    and ax, 0Fh
+    call sh_pgset
+.b1:
     mov bl, [sh_bi]
     call sh_barxy
     mov bx, [sh_lay]
@@ -1594,6 +1688,7 @@ sh_stats:
     mov cx, [bx + L_BW]
     mov bx, [sh_blen]
     call sh_bar
+    mov byte [sh_pgon], 0
 .nx:
     inc byte [sh_bi]
     cmp byte [sh_bi], 5
@@ -1623,11 +1718,12 @@ sh_f_bars:
     cmp bl, 5
     jb .lab
     mov si, sh_s_yours              ; the sixth place: whose (11 cells)
+    mov al, TS_CYAN                 ; (PROTOTYPE: its bars' colour on VGA)
     cmp byte [sh_row], 0
     je .w
     mov si, sh_s_theirs
+    mov al, TS_BAR2
 .w:
-    mov al, C_ALT
     call sh_lstr
     mov si, [sh_lay]
     mov cx, [si + L_BW]
@@ -1639,7 +1735,7 @@ sh_f_bars:
     mul bl
     add ax, sh_s_labs
     mov si, ax
-    mov al, C_TEXT
+    mov al, SH_CL
     call sh_lstr
     mov si, [sh_lay]
     mov cx, [si + L_BW]
@@ -2341,15 +2437,16 @@ sh_f_rhead:
 ; sh_f_rrhead - a run's end: KILLED or REGULUS
 sh_f_rrhead:
     mov si, sh_s_killed
-    mov al, C_ALT
-    cmp byte [sh_rend], 3
+    mov al, TS_BAR3                 ; (PROTOTYPE: killed red, stranded
+    cmp byte [sh_rend], 3           ; yellow, REGULUS the title's ramp)
     jne .r
     mov si, sh_s_strand             ; (F1)
+    mov al, TS_BAR1
 .r:
     cmp byte [sh_rend], 2
     jne .t
     mov si, sh_s_regul
-    mov al, C_HI
+    mov al, TS_VAL | SHA_RAMP
 .t:
     jmp sh_lstr
 
@@ -2732,7 +2829,8 @@ sh_f_opt:
     add ax, sh_otab
     mov si, ax
     push si
-    mov al, [sh_lat]
+    mov al, SH_CK
+    call sh_ac
     mov cl, [si + 1]                ; its F key and a blank, or three blanks
     mov si, sh_s_3sp
     or cl, cl
@@ -2749,13 +2847,16 @@ sh_f_opt:
     push si
     mov si, [si + 2]
     mov cx, SH_OLAB
+    mov al, SH_CL
+    call sh_ac
     call sh_lstrn
     call sh_lopen
     pop si
     call sh_oval                    ; DX -> its value's three characters
     mov si, dx
     mov cx, 3
-    mov al, [sh_lat]
+    mov al, SH_CV
+    call sh_ac
     call sh_lstrn
     jmp sh_lclose
 
@@ -3998,25 +4099,25 @@ sh_pg_title:                        ; THE FRONT SCREEN (19.7.1, 15.9: Layout A)
 %endrep
     SHEND
 sh_pg_opts:                         ; (a row an option: sh_otab's order)
-    SHPAGE sh_orow
-    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_opts
-    SHROW L_CHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_ohint
+    SHPAGE sh_orow, SHPF_MAP
+    SHROW L_HDR, SH_NO, 0, 0,      TS_CYAN, SH_NO, SH_NO, 0, sh_s_opts
+    SHROW L_CHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_ohint
 %assign shi 0
 %rep SH_NOPTR
-    SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, shi, sh_f_opt
+    SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, shi, sh_f_opt
  %assign shi shi + 1
 %endrep
     SHEND
 sh_pg_setup:
-    SHPAGE sh_row
-    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_skirm
-    SHROW L_SHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_shint
-    SHROW L_R0,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 0, sh_f_ship
-    SHROW L_R1,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 1, sh_f_ship
-    SHROW L_R2,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 2, sh_f_ship
-    SHROW L_B0,  L_BP, 0, SHK_FN, C_TEXT, SH_NO, L_BX0, 0, sh_f_bars
-    SHROW L_B0,  L_BP, 1, SHK_FN, C_TEXT, SH_NO, L_BX0, 1, sh_f_bars
-    SHROW L_B0,  L_BP, 2, SHK_FN, C_TEXT, SH_NO, L_BX0, 2, sh_f_bars
+    SHPAGE sh_row, SHPF_MAP
+    SHROW L_HDR, SH_NO, 0, 0,      TS_CYAN, SH_NO, SH_NO, 0, sh_s_skirm
+    SHROW L_SHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_shint
+    SHROW L_R0,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 0, sh_f_ship
+    SHROW L_R1,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 1, sh_f_ship
+    SHROW L_R2,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 2, sh_f_ship
+    SHROW L_B0,  L_BP, 0, SHK_FN, TS_VAL, SH_NO, L_BX0, 0, sh_f_bars
+    SHROW L_B0,  L_BP, 1, SHK_FN, TS_VAL, SH_NO, L_BX0, 1, sh_f_bars
+    SHROW L_B0,  L_BP, 2, SHK_FN, TS_VAL, SH_NO, L_BX0, 2, sh_f_bars
     SHEND
 sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
     SHPAGE sh_nosel, SHPF_MAP | SHPF_FULL   ; screen, a row a grid row
@@ -4032,19 +4133,19 @@ sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
  %error "sh_pg_nr: a ship's three lines (rrtext.py NR_LINES)"
 %endif
 sh_pg_res:                          ; a fight's RESULT
-    SHPAGE sh_nosel
+    SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rhead
-    SHROW L_RT,  SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_s_time
-    SHROW L_RH,  SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rhint
-    SHROW L_RM,  SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHROW L_RT,  SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rtime
+    SHROW L_RH,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rhint
+    SHROW L_RM,  SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
 sh_pg_rrun:                         ; a run's (18.22)
-    SHPAGE sh_nosel
+    SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
-    SHROW L_RS1, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl1
-    SHROW L_RS2, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl2
-    SHROW L_RSH, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rrhint
-    SHROW L_RSM, SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHROW L_RS1, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl1
+    SHROW L_RS2, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl2
+    SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rrhint
+    SHROW L_RSM, SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
 
 sh_s_title: db 'REGULUS RUN', 0
@@ -4080,7 +4181,7 @@ sh_s_killed: db 'KILLED', 0
 sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
 sh_s_nojf:  db 'NO JUMP FUEL AT ', 0
 sh_s_regul: db 'REGULUS', 0
-sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
+sh_s_rrhint: db '|ENTER| TITLE  |F9| SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
 sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
@@ -4096,8 +4197,8 @@ sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
                                     ; space: 18.10's 8)
-sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
-sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
+sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
+sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
@@ -4113,7 +4214,8 @@ sh_s_yours: db 'YOUR SHIP  ', 0
 sh_s_theirs: db 'THE ENEMY  ', 0
 sh_s_time:  db 'FIGHT TIME 00:00', 0
 sh_rstr:    dw sh_s_r0, sh_s_r1, sh_s_r2, sh_s_r3, sh_s_r4
-sh_rcol:    db C_TEXT, C_TEXT, C_ALT, C_HI, C_HI
+sh_rcol:    db TS_VAL, TS_BAR0, TS_BAR3, TS_BAR1, TS_BAR1 ; (PROTOTYPE: over, won
+                                    ; green, destroyed red, escaped/lost yellow)
 sh_s_r0:    db 'FIGHT OVER', 0
 sh_s_r1:    db 'YOU WON', 0
 sh_s_r2:    db 'DESTROYED', 0
@@ -4161,7 +4263,7 @@ sh_s_offon: db 'OFFON '
 sh_s_onoff: db 'ON OFF'
 sh_s_dust:  db '16 12 '
 sh_s_opts:  db 'OPTIONS', 0
-sh_s_ohint: db 'ARROWS CHANGE  ESC BACK', 0
+sh_s_ohint: db '|ARROWS| CHANGE  |ESC| BACK', 0
 ; the options page's planet (the PLANET area's, rrsim.AREAS): the backdrop
 ; record from its kind to the blob's ink
 sh_cfgbd:   db RRBD_PLANET, 1, 60, 40, 9 * 8 + 1, 0, 0, 0
