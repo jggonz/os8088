@@ -4097,6 +4097,14 @@ SOAK = [
         "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
+        "REGULUS-SPEC 12.10.9 (RR_SIMVER 39): SCR's SALVAGE - the assembled "
+        "rrscr.bin's nv_salv under unicorn's 8086 against rrship.salvage_take for "
+        "every class, four fits (GLEANER in a slot, the stock one emptied, two), "
+        "three radii, three loads and seven seeds; the refusals (too fast, in "
+        "contact, outside, animating, no salvage) and a full hold (HOLD FULL, the "
+        "latch) change nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
         "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "
