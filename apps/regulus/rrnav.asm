@@ -4470,8 +4470,8 @@ nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
 NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)
 NV_PILOTS                       ; (...and who flies an interceptor)
-%if G_CEN + 4 * RG_GSECTORS > GW + 512
- %error "rrgalg: the sectors' centres pass run_work"
+%if G_OTH + 6 > GW + 512
+ %error "rrgalg: the node roll's list passes run_work"
 %endif
 
 nv_rep      equ rr_image_end

@@ -69,7 +69,11 @@ RG_NGC      equ NP + 373        ; db the context's gates
 RG_TKB      equ NP + 374        ; dw -> the names taken (rg_taken, rg_keep)
 RG_TKN      equ NP + 376        ; db how many there are room for
 RG_STARP    equ NP + 378        ; dw -> the context's star name (DS)
-%if RG_STARP + 2 > NP_V
+RG_S1       equ NP + 380        ; db the context's first SECONDARY (0 none; GENVER 6)
+RG_S2       equ NP + 381        ; db ...its second
+RG_FODD     equ NP + 382        ; db its JUMP FUEL ODDS (0: the tier's; the head's byte 15)
+RG_NK       equ NP + 383        ; db the non-home stations met (21.5)
+%if RG_NK + 1 > NP_V
  %error "rrgen: the work area reaches NAV's scratch vectors"
 %endif
 
@@ -105,6 +109,8 @@ RGK_COMET   equ 9
 %endmacro
 rg_gen:
     mov byte [RG_CTX], 0
+    mov word [RG_S1], 0         ; (standalone: no secondaries, the tier's
+    mov byte [RG_FODD], 0       ; fuel odds)
 rg_genc:
     cld
     mov word [RG_TKB], RG_NAMES
@@ -153,6 +159,11 @@ rg_genc:
     pop si
     pop bx
     mov [si + 11], dl
+    cmp byte [si + 5], RGK_STATION
+    je .zs                      ; (GENVER 6, 21.5) ANY OTHER POI's faction:
+    call rg_zfac                ; its zone's table's
+    mov [si + 10], al
+.zs:
     inc bx
     jmp short .z
 .x:
@@ -816,6 +827,7 @@ rg_attempt:
     jmp .pl
     ; 5. the stations, beside their hosts in ascending planet index
 .st:
+    mov byte [RG_NK], 0
     xor bx, bx
 .s0:
     cmp bl, [RG_NPL]
@@ -857,10 +869,33 @@ rg_attempt:
     call rg_pick
     mov al, [RG_FAC]            ; the owner: the context's, or drawn
     or al, al
-    jnz .s3
+    jnz .s3g
     RG_RNG RG_NOWN
     mov si, ax
     mov al, [es:rg_own + si]
+    jmp short .s3
+.s3s:                           ; (GENVER 6, 21.5) a non-home station k is
+    mov bl, [RG_NK]             ; its secondary k's, 3 in 4 (mix(seed,
+    cmp bl, 2                   ; 5300h + k) & RG_SECSTN)
+    jae .s3
+    inc byte [RG_NK]
+    xor bh, bh
+    mov ah, [RG_S1 + bx]
+    or ah, ah
+    jz .s3
+    push ax
+    add bx, 5300h
+    mov ax, [RG_CSEED]
+    call g_mix
+    test al, RG_SECSTN
+    pop ax
+    jz .s3
+    mov al, ah
+    jmp short .s3
+.s3g:
+    mov bx, [RG_I]              ; the context's: the primary's, unless
+    cmp bl, [RG_ORD]            ; not the home station's
+    jne .s3s
 .s3:
     push ax
     RG_RNG 5                    ; z: the planet's + span(0, 4) - 2
@@ -1098,7 +1133,7 @@ rg_attempt:
     and al, 3Fh
     or al, 80h
     mov [SYP + 9], al
-    ; 10. the zones, first match
+    ; 10. the zones, first match - each OWNED (GENVER 6, 21.5): its table
 .zones:
     mov al, [RG_N]
     mov [SY + 3], al
@@ -1109,12 +1144,17 @@ rg_attempt:
     mov bx, [RG_TIERP]
     mov al, [es:bx + RGT_D_PATROL]
     mov byte [RG_NZ], 0
-    mov bx, 1                   ; the home planet's patrol
-    mov dx, 1500
+    mov bx, 1                   ; the home planet's patrol (the primary's:
+    mov dx, 1500                ; table 0)
     call rg_disc
-    cmp byte [RG_BELT], 0       ; the belt's ring round the sun
-    je .z1
-    mov byte [di], 11h
+    cmp byte [RG_BELT], 0       ; the belt's ring round the sun: the first
+    je .z1                      ; secondary's
+    mov al, 11h
+    cmp byte [RG_S1], 0
+    jne .zb
+    mov al, 01h
+.zb:
+    mov [di], al
     mov byte [di + 1], 0
     mov bl, [RG_BB]
     xor bh, bh
@@ -1128,11 +1168,28 @@ rg_attempt:
     mov [di + 4], ax
     mov bx, [RG_TIERP]
     mov al, [es:bx + RGT_D_RING]
+    xor bx, bx                  ; a ROCK FIELD (21.10): cover, half the danger
+.zr:
+    cmp byte [SYP + bx + 5], RGK_BELT
+    je .zr1
+    add bx, 16
+    jmp short .zr
+.zr1:
+    cmp byte [SYP + bx + 15], RG_FORM_ROCKS
+    jne .zr2
+    shr al, 1
+.zr2:
     mov [di + 6], al
     add di, 8
     inc byte [RG_NZ]
 .z1:
-    mov word [di], 0222h        ; the gate lane: home station -> first gate
+    mov al, RG_FEDS             ; the gate lane: THE FEDS' where they are
+    call rg_tab
+    mov cl, 4
+    shl al, cl
+    or al, 2
+    mov [di], al
+    mov byte [di + 1], 2        ; home station -> first gate
     mov al, [RG_G0]
     mov [di + 2], al
     mov word [di + 4], 900
@@ -1141,8 +1198,8 @@ rg_attempt:
     mov [di + 6], al
     add di, 8
     inc byte [RG_NZ]
-    mov bx, 3                   ; every other station's planet, to 5 zones
-.z2:
+    mov bx, 3                   ; every other station's planet, to 5 zones:
+.z2:                            ; its station's faction's
     cmp bl, [SY + 3]
     jae .z3
     cmp byte [RG_NZ], 5
@@ -1151,12 +1208,19 @@ rg_attempt:
     cmp byte [si + 5], RGK_STATION
     jne .z4
     push bx
+    mov al, [si + 10]
+    call rg_tab
+    push ax
     mov bl, [si + 13]
     mov si, [RG_TIERP]
     mov al, [es:si + RGT_D_PATROL]
     add al, 12
     mov dx, 1800
     call rg_disc
+    pop ax
+    mov cl, 4
+    shl al, cl
+    or [di - 8], al
     pop bx
 .z4:
     inc bx
@@ -1169,22 +1233,109 @@ rg_attempt:
     call rg_disc
     mov al, [RG_NZ]
     mov [SY + 4], al
-    ; 11. the tables: ENC_BASE, min(8 shift, w0 - 32) moved from row 0 to 1
+    mov dl, 10h                 ; A SECONDARY WITH NO AREA: the gate lane,
+.za:                            ; else the inner disc, while the primary's
+    mov bx, RG_S1 - 1
+    mov al, dl
+    mov cl, 4
+    shr al, cl
+    xor ah, ah
+    add bx, ax
+    cmp byte [bx], 0
+    je .zt
+    mov si, di
+    mov cl, [RG_NZ]
+.zh:
+    sub si, 8
+    mov al, [si]
+    and al, 0F0h
+    cmp al, dl
+    je .zn                      ; (it has one)
+    dec cl
+    jnz .zh
+    mov si, di
+    mov cl, [RG_NZ]
+.zl:
+    sub si, 8
+    cmp byte [si], 2            ; the lane, the primary's
+    je .zg
+    dec cl
+    jnz .zl
+    cmp byte [di - 8], 0        ; the inner disc, the primary's
+    jne .zn
+    lea si, [di - 8]
+.zg:
+    or [si], dl
+.zn:
+    add dl, 10h
+    cmp dl, 30h
+    jb .za
+.zt:
+    cmp byte [RG_NEB], 0        ; A NEBULA (21.10): every danger x 1.5
+    je .zt9
+    mov si, di
+    mov cl, [RG_NZ]
+.zt1:
+    sub si, 8
+    mov al, [si + 7]            ; (a disc's danger: byte 7; a ring's and
+    mov bl, [si]                ; a lane's: byte 6)
+    and bl, 15
+    jz .zt2
+    mov al, [si + 6]
+.zt2:
+    mov ah, al
+    shr ah, 1
+    add al, ah
+    or bl, bl
+    jz .zt3
+    mov [si + 6], al
+    jmp short .zt4
+.zt3:
+    mov [si + 7], al
+.zt4:
+    dec cl
+    jnz .zt1
+.zt9:
+    ; 11. the tables, one a faction (21.5): the primary's (ENC_PRIMARY, a
+    ; row of 0), each secondary's (ENC_SECOND, the primary's fighters at
+    ; RG_ENCOVL); min(8 shift, w0 - 32) moved from row 0 to 1
+    mov al, [RG_FAC]
+    or al, al
+    jnz .tp
+    mov al, RG_SCWFAC
+.tp:
+    mov [RG_W], al              ; (the primary, P)
     mov bx, [RG_TIERP]
     mov dl, [es:bx + RGT_SHIFT]
     mov cl, 3
     shl dl, cl
-    mov si, rg_enc
-    mov cx, 3
+    mov byte [SY + 5], 0
+    mov si, rg_encp
+    mov ah, [RG_W]
 .t1:
-    push cx
-    mov cx, 8
+    push si
+    mov cx, 3
 .t2:
-    mov ax, [es:si]
-    mov [di], ax
-    add si, 2
-    add di, 2
+    mov al, [es:si]             ; weight, faction, slot, profile
+    mov [di], al
+    mov [di + 1], ah
+    mov al, [es:si + 1]
+    mov [di + 2], al
+    mov al, [es:si + 2]
+    mov [di + 3], al
+    add si, 3
+    add di, 4
     loop .t2
+    xor ax, ax
+    mov [di], ax
+    mov [di + 2], ax
+    cmp byte [SY + 5], 0
+    je .t2b
+    mov byte [di], RG_ENCOVL
+    mov al, [RG_W]
+    mov [di + 1], al
+.t2b:
+    add di, 4
     mov al, [di - 16]
     sub al, 32
     cmp al, dl
@@ -1193,21 +1344,38 @@ rg_attempt:
 .t3:
     sub [di - 16], al
     add [di - 12], al
-    pop cx
-    loop .t1
+    pop si
+    inc byte [SY + 5]
+    cmp byte [RG_FAC], 0        ; (standalone: one table)
+    je .th
+    mov bl, [SY + 5]
+    xor bh, bh
+    mov ah, [RG_S1 + bx - 1]
+    or ah, ah
+    jz .th
+    mov si, rg_encs
+    cmp bl, 3
+    jb .t1
     ; the head
+.th:
     mov word [SY], 'RS'
     mov byte [SY + 2], 1
-    mov byte [SY + 5], 3
     mov bx, [RG_TIERP]
     mov al, [es:bx + RGT_D_OPEN]
+    cmp byte [RG_NEB], 0
+    je .hd
+    mov ah, al
+    shr ah, 1
+    add al, ah
+.hd:
     mov [SY + 7], al
     mov byte [SY + 9], RG_GENVER
     mov ax, [RG_CSEED]
     mov [SY + 10], ax
     mov ax, [RG_TIER]           ; (the tier, the faction)
     mov [SY + 13], ax
-    mov byte [SY + 15], RG_RULESET
+    mov al, [RG_FODD]           ; (GENVER 6) the jump fuel odds
+    mov [SY + 15], al
     ; the names, after the tables
     mov si, RG_NAMES
     mov cl, [SY + 3]
@@ -1219,6 +1387,62 @@ rg_attempt:
     pop es
     rep movsw
     pop es
+    ret
+
+; rg_zfac - DL = a zone of the record (0FFh: open space): AL = the faction
+; of its table (the table's first row's; open space the record's own
+; table's). Keeps BX SI
+rg_zfac:
+    push bx
+    push si
+    push cx
+    mov al, [SY + 3]
+    mov ah, 16
+    mul ah
+    mov si, ax                  ; SI = the zones, less SYP
+    mov al, [SY + 8]            ; (open space: the record's own table)
+    cmp dl, 0FFh
+    je .o
+    mov bl, dl
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    mov al, [SYP + si + bx]
+    mov cl, 4
+    shr al, cl
+.o:
+    mov ah, 16
+    mul ah
+    mov bx, ax                  ; BX = 16 x the table
+    mov al, [SY + 4]
+    mov ah, 8
+    mul ah
+    add si, ax                  ; SI = the tables, less SYP
+    mov al, [SYP + si + bx + 1]
+    pop cx
+    pop si
+    pop bx
+    ret
+
+; rg_tab - AL = a faction -> AL = its table (21.5): 1, 2 the context's
+; secondaries; 0 the primary's, and any faction that holds none. Keeps all
+; else
+rg_tab:
+    cmp byte [RG_FAC], 0
+    je .z
+    cmp al, [RG_S1]
+    je .one
+    cmp al, [RG_S2]
+    je .two
+.z:
+    xor al, al
+    ret
+.one:
+    mov al, 1
+    ret
+.two:
+    mov al, 2
     ret
 
 ; rg_disc - DI -> a zone: a disc round POI BX's x, y (0: the origin), radius

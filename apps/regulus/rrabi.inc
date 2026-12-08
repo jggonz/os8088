@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 104         ; the spine refuses a module built with another
+RR_ABI          equ 105         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -356,11 +356,17 @@ RR_ABI          equ 104         ; the spine refuses a module built with another
                                 ; 103: A TALK'S REQUIREMENT (REGULUS-SPEC
                                 ; 20.13): the ops HAS, TAKE, GIVE (06h, 29h,
                                 ; 2Ah: a RESOURCE byte and an amount), the
-                                ; grey's reason made (rrtk_why 0FFh); 104:
-                                ; THINGS AS RESOURCES (20.13.1): parts,
-                                ; weapons, utilities granted as a purchase
-                                ; lands, ROOM (07h, was IFROOM: a resource
-                                ; and an amount), LEFT BEHIND said
+                                ; grey's reason made (rrtk_why 0FFh)
+                                ; 104: THE FACTION AREAS (REGULUS-SPEC 21.5,
+                                ; 21.10, 21.11; GENVER 6, GALVER 3): RRST_SYS
+                                ; head byte 15 the jump fuel odds (STN reads
+                                ; it), a POI's byte 10 its area's faction, the
+                                ; RUN block's node record tier | sec2 << 4,
+                                ; primary | sec1 << 3 | froll << 6
+                                ; 105: THINGS AS TALK RESOURCES (20.13.1):
+                                ; parts, weapons, utilities granted as a
+                                ; purchase lands, ROOM (07h, was IFROOM: a
+                                ; resource and an amount), LEFT BEHIND said
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -227,8 +227,8 @@ def line_attrs(ln):
     w = len(t)
     if inv == -3:                   # the NAME PLATE: the line in the title's
         return bytes([attr(R["BG"], R["LAB"], grey)] * w)   # block
-    if inv == -2:
-        return bytes([attr(R["BG"], R["HOT"], grey)] * w)
+    if inv == -2:                   # the selection; GREYED too: AT_GSEL, solid
+        return bytes([attr(R["BG"], R["VAL"] if grey else R["HOT"])] * w)   # (19.14)
     out = []
     for i in range(w):
         if i < split:
@@ -1406,8 +1406,9 @@ def main():
     red(img, lst, "a section's price", r"mov ax, STN_NRCELL", "st_srec",
         lambda b: b[:-2] + bytes([b[-2] + 1, b[-1]]),
         lambda s: [station(s, c, "lo", rnd=random.Random(7)) for c in cs if c[2]])
-    red(img, lst, "the jump fuel's odds", r"cmp al, \[stn_jstock \+ si\]", "st_srec",
-        lambda b: b[:-2] + bytes([b[-2], (b[-1] + 1) & 0xFF]), lambda s: records(s, random.Random(9)))
+    red(img, lst, "the jump fuel's odds (the system's, 21.10)", r"mov ah, \[es:RRST_SYS \+ 15\]",
+        "st_srec", lambda b: b[:-2] + bytes([(b[-2] - 1) & 0xFF, b[-1]]),
+        lambda s: records(s, random.Random(9)))
     red(img, lst, "a station's price variation", r"mov ah, STN_NVARY \* 2 \+ 1", "st_iprice",
         lambda b: b[:-1] + bytes([b[-1] + 2]),
         lambda s: [market(s, c, "lo", random.Random(5)) for c in cs[::4]])

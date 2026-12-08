@@ -49,7 +49,7 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     the choice greyed, its row reading "LABEL (NEED N RES)", until the run
     holds N of RES, and taking it spends them. RES a RESOURCE's name (RES
     below: a trade good by its item name - FOOD, ORE ... - or CR, the run's
-    credits; since RR_ABI 104 a THING too - a part, a weapon or a utility,
+    credits; since RR_ABI 105 a THING too - a part, a weapon or a utility,
     `_` for a space: PLANT_MK2), counted UNFITTED in the hold (an instance
     as its bare item); N a whole number, a thing's 1..8 (CR: $0 / $1 too).
     `give RES N` is the opposite, an outcome that grants (credits to
@@ -170,7 +170,7 @@ BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 # append; 240 .. 247 are the armoury's instances, never a resource), 248 ..
 # 255 the run's own quantities. name -> (id, guest?). One the guest has no
 # code for is RESERVED: --check refuses it in a shipped talk. Of the items,
-# the TRADE GOODS and (RR_ABI 104, 20.13.1) the THINGS - every part, weapon
+# the TRADE GOODS and (RR_ABI 105, 20.13.1) the THINGS - every part, weapon
 # and utility, written with '_' for a space; EFFECTS and CRATE (the
 # background's and a mission's) are never a resource.
 import rrship as _RS    # noqa: E402

@@ -41,7 +41,7 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 5              # the generator's version: byte 9 of the record head
+GENVER = 6              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
@@ -57,6 +57,12 @@ GENVER = 5              # the generator's version: byte 9 of the record head
 #                         template kind, byte 15 of the POI; a belt's ROCK
 #                         FIELD, a wreck's DERELICT, a COMET and the
 #                         system's DECORATION (17.1.2, 17.1.3)
+#                         6 (2026-12-08, REGULUS-SPEC 21.5, 21.10): FACTION
+#                         AREAS - a station's owner (the primary, or a
+#                         secondary), the zones' tables by owner, every
+#                         POI's faction byte, the NEBULA's and the ROCK
+#                         FIELD's dangers; the head's byte 15 the system's
+#                         JUMP FUEL ODDS (the rule set retired to 0)
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -164,8 +170,9 @@ TIERS = [
 # ENCOUNTER TABLES: KESTREL's three as the base rows (open, belt, lane);
 # a tier moves 8 * shift of weight from row 0 (the fighter) to row 1 (the
 # gunship). faction 0 in a row is "the system's own": the record's byte
-# 14, its sector's holder (GENVER 4, RR_SIMVER 44, REGULUS-SPEC 19.9.4 -
-# rrnav.row_faction; later the RULES' and the areas', 21.5). The gate
+# 14, the system's PRIMARY (GENVER 4, RR_SIMVER 44, REGULUS-SPEC 19.9.4 -
+# rrnav.row_faction). ENC_BASE is KESTREL's history; a generated system's
+# tables are its factions' AREAS (GENVER 6, 21.5: ENC_PRIMARY, ENC_SECOND). The gate
 # lane is patrolled by the holder, so every faction's ladder is flown
 # somewhere: the open and the belt stay the scavengers'.
 ENC_BASE = [
@@ -173,7 +180,25 @@ ENC_BASE = [
     [(64, 3, 0, 0), (160, 3, 2, 2), (32, 3, 1, 1), (0, 0, 0, 0)],      # belt raiders
     [(96, 0, 0, 0), (32, 3, 2, 2), (128, 0, 1, 1), (0, 0, 0, 0)],      # lane: its holder's
 ]
-OWN_FACTIONS = (1, 2)           # station owners today (MERIDIAN, GORSE CO)
+OWN_FACTIONS = (1, 2)           # a STANDALONE system's station owners (MERIDIAN, GORSE CO)
+
+# FACTION AREAS (GENVER 6, REGULUS-SPEC 21.5): a system's TABLES are its
+# factions' - table 0 the PRIMARY's (the holder: open space, the inner
+# disc, the home patrol, its stations' patrols), table k the k'th
+# SECONDARY's (its areas: the belt ring, the patrol of a station it owns,
+# the gate lane for THE FEDS) - each four rows (weight, faction, the
+# ladder SLOT, profile). A secondary's area lies in the primary's system,
+# so its fourth row is the primary's fighters: where two areas meet,
+# either faction can interdict. A STANDALONE system (SETUP's: no galaxy,
+# faction 0) has one table, SCALLYWAGS' (STANDALONE_FAC).
+ENC_PRIMARY = ((128, 0, 0), (96, 2, 2), (32, 1, 1))    # (weight, slot, profile)
+ENC_SECOND = ((96, 0, 0), (72, 2, 2), (24, 1, 1))      # ...and (64, the primary, 0, 0)
+ENC_OVERLAP = 64
+STANDALONE_FAC = 3              # (rrfac F_SCW)
+SEC_STATION = 3                 # (mask of mix(seed, 0x5300 + k)): a non-home station k
+#                                 is its secondary k's unless this is 0 (3 in 4)
+NEB_DANGER_SH = 1               # (21.10) a NEBULA: every danger + danger >> this (x1.5)
+ROCKS_DANGER_SH = 1             # (21.10) a ROCK FIELD: its ring's danger >> this (cover)
 
 # PROPS: a local kind's model by (kind, variant) (REGULUS-SPEC 18.7). A
 # STATION's row is not read since GENVER 2: its model is STATION_MODEL's
@@ -375,12 +400,15 @@ def poi(name, kind, x, y, z, **k):
 # THE CONTEXT: what generation reads besides the seed
 # =====================================================================
 
-def context(sseed, tier=1, faction=0, name=None, gates=None, ruleset=RULESET):
+def context(sseed, tier=1, faction=0, name=None, gates=None, ruleset=RULESET, sec=(), fuel=0):
     """A generation context. `gates`: [(bearing 1/1024 turn, name)] - the
     galaxy's lanes; None = SETUP's standalone system (one LANEGATE, or two).
-    `name`: the system's (the galaxy's node name); None = from the seed."""
+    `name`: the system's (the galaxy's node name); None = from the seed.
+    `faction`: the PRIMARY (0: standalone, the stations draw theirs);
+    `sec`: the SECONDARY factions, 0..2 (21.5); `fuel`: the system's JUMP
+    FUEL ODDS, of 256 a station (0: the tier's, rrship FUEL jstock; 21.10)."""
     return dict(seed=sseed & 0xFFFF, tier=tier, faction=faction, name=name, gates=gates,
-                ruleset=ruleset)
+                ruleset=ruleset, sec=tuple(sec), fuel=fuel)
 
 
 # =====================================================================
@@ -482,6 +510,7 @@ def attempt(st, ctx, minimal=False):
     hosts = sorted(order[:nst])
     home_host = order[0]
     stations = {}
+    nk = 0                                      # non-home stations met
     for i in hosts:
         p = planets[i]
         off = (p['r'] * 5 >> 1) + st.span(40, 120)
@@ -490,6 +519,10 @@ def attempt(st, ctx, minimal=False):
         wix = st.pick_ix
         taken.add(w)
         fac = ctx['faction'] or OWN_FACTIONS[st.range(len(OWN_FACTIONS))]
+        if ctx['faction'] and i != home_host:   # (GENVER 6, 21.5) a secondary's?
+            if nk < len(ctx['sec']) and mix(ctx['seed'], 0x5300 + nk) & SEC_STATION:
+                fac = ctx['sec'][nk]
+            nk += 1
         stations[i] = poi(w, N.K_STATION, p['x'] + dx, p['y'] + dy, p['z'] + st.span(0, 4) - 2,
                           ia=N.IA_DOCK, faction=fac, model=station_model(wix, fac))
     # the record: sun; the home planet and its station first (nav_init
@@ -580,35 +613,61 @@ def attempt(st, ctx, minimal=False):
     if not minimal and st.chance(tier['gal']):
         pois[0]['aux'] = 0x80 | (st.draw() & 0x3F)
     # --- 8. zones, FIRST MATCH: the home patrol, the belt ring, the gate
-    #     lane, the other stations' patrols, the inner disc
+    #     lane, the other stations' patrols, the inner disc - each OWNED by
+    #     a faction (GENVER 6, 21.5): its table is that faction's
+    P = ctx['faction'] or STANDALONE_FAC
+    tf = [P] + [f for f in ctx['sec'] if ctx['faction']]       # the tables' factions
+    def tab(f):
+        return tf.index(f) if f in tf else 0
     home = next(i for i, p in enumerate(pois) if p['kind'] == N.K_STATION)
     hp = pois[pois[home]['parent']]
-    zones = [dict(shape=(N.Z_DISC, hp['x'], hp['y'], 1500), danger=tier['d_patrol'], enc=0,
-                  name=hp['name'][:4] + ' PATROL')]
+    zones = [dict(shape=(N.Z_DISC, hp['x'], hp['y'], 1500), danger=tier['d_patrol'],
+                  enc=tab(pois[home]['faction']), name=hp['name'][:4] + ' PATROL')]
     if belt:
         lo_, hi_ = BANDS[beltband]
-        zones.append(dict(shape=(N.Z_RING, 0, lo_ - 300, hi_ + 300), danger=tier['d_ring'], enc=1,
-                          name=pois[next(i for i, p in enumerate(pois) if p['kind'] == N.K_BELT)]['name']))
-    zones.append(dict(shape=(N.Z_LANE, home, gate_at[0], 900), danger=tier['d_lane'], enc=2,
+        bi = next(i for i, p in enumerate(pois) if p['kind'] == N.K_BELT)
+        zones.append(dict(shape=(N.Z_RING, 0, lo_ - 300, hi_ + 300),
+                          danger=tier['d_ring'] >> (ROCKS_DANGER_SH if pois[bi].get('form') == N.FORM_ROCKS else 0),
+                          enc=min(1, len(tf) - 1), name=pois[bi]['name']))
+    zones.append(dict(shape=(N.Z_LANE, home, gate_at[0], 900), danger=tier['d_lane'], enc=tab(4),
                       name='GATE LANE'))
     for i, p in enumerate(pois):
         if p['kind'] == N.K_STATION and i != home and len(zones) < MAX_ZONE_GEN - 1:
             q = pois[p['parent']]
             zones.append(dict(shape=(N.Z_DISC, q['x'], q['y'], 1800), danger=tier['d_patrol'] + 12,
-                              enc=0, name=q['name'][:4] + ' PATROL'))
+                              enc=tab(p['faction']), name=q['name'][:4] + ' PATROL'))
     zones.append(dict(shape=(N.Z_DISC, 0, 0, 3000), danger=tier['d_inner'], enc=0, name='INNER'))
-    # --- 9. the encounter tables: the base rows, shifted by the tier
+    for k in range(1, len(tf)):                 # a secondary with no area takes
+        if not any(z['enc'] == k for z in zones):   # the gate lane, else the
+            for z in [z for z in zones if z['shape'][0] == N.Z_LANE] + [zones[-1]]:
+                if z['enc'] == 0:               # inner disc, while the primary's
+                    z['enc'] = k
+                    break
+    open_d = tier['d_open']
+    if neb:                                     # (21.10) a NEBULA: x1.5 everywhere
+        open_d += open_d >> NEB_DANGER_SH
+        for z in zones:
+            z['danger'] += z['danger'] >> NEB_DANGER_SH
+    # --- 9. the encounter tables: one a faction, shifted by the tier
     encs = []
-    for e in ENC_BASE:
-        rows = [list(r) for r in e]
+    for k, f in enumerate(tf):
+        rows = [[w, f, sl, pr] for w, sl, pr in (ENC_PRIMARY if k == 0 else ENC_SECOND)]
+        rows.append([0, 0, 0, 0] if k == 0 else [ENC_OVERLAP, P, 0, 0])
         mv = min(8 * tier['shift'], rows[0][0] - 32)
         rows[0][0] -= mv
         rows[1][0] += mv
         encs.append([tuple(r) for r in rows])
+    # --- 9b. every POI's FACTION byte (21.5): a station's its owner's, any
+    #     other's the faction of the zone it lies in (its table's first row),
+    #     open space the primary's
+    sy_ = dict(pois=pois, zones=zones, danger=open_d, enc=0)
+    for p in pois:
+        if p['kind'] != N.K_STATION:
+            p['faction'] = encs[N.zone_of(sy_, (p['x'], p['y']))[2]][0][1]
     C(mem=24, alu=24)
     return dict(name=sname, seed=ctx['seed'], light=0, pois=pois, zones=zones,
-                danger=tier['d_open'], enc=0, encs=encs, genver=GENVER, tier=ctx['tier'],
-                faction=ctx['faction'], ruleset=ctx['ruleset'])
+                danger=open_d, enc=0, encs=encs, genver=GENVER, tier=ctx['tier'],
+                faction=ctx['faction'], ruleset=ctx['ruleset'], fuel=ctx['fuel'])
 
 
 def check(sy):
@@ -645,12 +704,12 @@ def check(sy):
 
 def system_bytes(sy):
     """rrnav.system_bytes, with GENVER in byte 9 and tier, faction and the
-    rule set in bytes 13..15 (REGULUS-SPEC 17.2's zero bytes, proposed)."""
+    jump fuel odds in bytes 13..15 (REGULUS-SPEC 18.3; 21.10)."""
     b = bytearray(N.system_bytes(sy))
     b[9] = sy.get('genver', 0)
     b[13] = sy.get('tier', 0)
     b[14] = sy.get('faction', 0)
-    b[15] = sy.get('ruleset', 0)
+    b[15] = sy.get('fuel', 0)             # (GENVER 6) the jump fuel odds
     return bytes(b)
 
 
@@ -856,7 +915,7 @@ def _fuel_of(sy, i, home, sold=0):
     p = sy['pois'][i]
     first = next((k for k, q in enumerate(sy['pois']) if q['kind'] == N.K_STATION), None)
     return int(SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), p.get('model', 0),
-                                p.get('faction', 0), home and i == first) > sold)
+                                p.get('faction', 0), home and i == first, sy.get('fuel', 0)) > sold)
 
 
 def template_for(sy, i):
@@ -942,17 +1001,34 @@ def panel_text(sy, i, dest=None, secs=None):
 # THE GALAXY (stage 2): a seeded graph of nodes, each a system's context
 # =====================================================================
 
-GALVER = 2              # 2 (REGULUS-SPEC 21): six sectors, a faction each
+GALVER = 3              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
+#                         3 (21.5, 21.10): no sectors - each node rolls a
+#                         PRIMARY and 0..2 SECONDARY factions, its DANGER
+#                         TIER round its column, its JUMP FUEL class
 G_COLS, G_ROWS, G_CELL = 8, 4, 32      # map units: 256 x 128
 G_LANE_MAX = 60                         # map units: the longest extra lane
 G_EXTRA = 96                            # odds of 256 an extra lane is tried
 G_DEG = 4                               # gates in a system, at most
 G_MINHOPS = 7
-G_SECTORS = 6
-SECTOR_FACTIONS = (1, 2, 4, 3, 5, 6)    # (rrfac) a sector's HOLDER: MERIDIAN, GORSE CO,
-                                        # THE FEDS, SCALLYWAGS, THE ORG, THE KLANG - every
-                                        # faction holds one sector (REGULUS-SPEC 21.4;
-                                        # the second faction and the areas: 21.5)
+# THE NODE'S ROLL (GALVER 3, REGULUS-SPEC 21.5, 21.10): six draws on the
+# node's own stream, Stream(sseed ^ NODE_SALT), always all six, in this
+# order: the PRIMARY (1 + range(6): every faction anywhere - the map is too
+# small for territories), how many SECONDARIES (NSEC[range(8)]), the first
+# (of the five others, in id order), the second (of the four left), the
+# TIER's roll (TIER_DELTA[range(16)] on the column: never up in columns 0
+# and 1 - home and its neighbours - never down in 6 and 7, Regulus' approach),
+# the FUEL roll (0..3: FUEL_CLASS's last term). PROVISIONAL numbers, one table.
+NODE_SALT = 0x4641
+NSEC = (0, 1, 1, 1, 1, 2, 2, 2)                  # 1/8 none, 1/2 one, 3/8 two
+TIER_DELTA = (-2, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2)
+TIER_NOUP = 1                   # columns <= this never roll up
+TIER_NODOWN = 6                 # columns >= this never roll down
+# THE JUMP FUEL CLASS (21.10): (tier >> 1) + FUEL_FAC[primary] + the roll
+# - 1, 0..7; a station of the system stocks jump fuel when its draw is under
+# FUEL_ODDS[class] (/256; rrship.station_jamt) - a SHORTAGE: rare overall,
+# likelier deeper in, GORSE CO's refiners the likeliest, SCALLYWAGS the least
+FUEL_FAC = (0, 1, 2, -2, 0, 1, 0)                # by faction id (rrfac)
+FUEL_ODDS = (1, 12, 24, 40, 60, 84, 112, 144)    # of 256, a station (1: dry; 0 is the record's "the tier's")
 
 
 LANE_T0, LANE_T1 = 218, 328     # a lane's transit, ticks: 6 s and 9 s (36.41 a
@@ -1089,22 +1165,46 @@ def _galaxy_attempt(st, gseed):
     for a, b in lanes:
         nodes[a]['nb'].append(b)
         nodes[b]['nb'].append(a)
-    # --- 4. sectors: G_SECTORS seeded centres, nearest wins
-    cen = [(st.range(256), st.range(128)) for _ in range(G_SECTORS)]
+    # --- 4. each node's roll (GALVER 3): its own stream, after its seed
     names = set()
     for i, nd in enumerate(nodes):
-        nd['sector'] = min(range(G_SECTORS), key=lambda k: (nd['x'] - cen[k][0]) ** 2 + (nd['y'] - cen[k][1]) ** 2)
-        C(mul=2 * G_SECTORS, alu=6 * G_SECTORS)
-        nd['tier'] = min(len(TIERS) - 1, nd['col'])
-        nd['faction'] = SECTOR_FACTIONS[nd['sector']]
         nd['sseed'] = mix(gseed, i)
+        node_roll(nd)
         # the node's name is the system's: its own stream, so the map can
         # name a node without generating its system
         nm = 'REGULUS' if i == reg else make_name(Stream(nd['sseed'] ^ 0x4E4D), names, maxlen=7)
         names.add(nm)
         nd['name'] = nm
     lens = [(a, b, isqrt(d2(a, b))) for a, b in lanes]
-    return dict(seed=gseed, nodes=nodes, lanes=lens, home=home, regulus=reg, centres=cen)
+    return dict(seed=gseed, nodes=nodes, lanes=lens, home=home, regulus=reg)
+
+
+def node_roll(nd):
+    """THE NODE'S ROLL (GALVER 3): nd['sseed'] and nd['col'] -> its primary
+    `faction`, secondaries `sec`, `tier`, fuel roll `froll` and `fuel` class."""
+    st = Stream(nd['sseed'] ^ NODE_SALT)
+    p = 1 + st.range(6)
+    ns = NSEC[st.range(8)]
+    others = [f for f in range(1, 7) if f != p]
+    s1 = others[st.range(5)]
+    others.remove(s1)
+    s2 = others[st.range(4)]
+    dt = TIER_DELTA[st.range(16)]
+    fr = st.range(4)
+    c = nd['col']
+    if c <= TIER_NOUP:
+        dt = min(dt, 0)
+    if c >= TIER_NODOWN:
+        dt = max(dt, 0)
+    nd['faction'] = p
+    nd['sec'] = [s1, s2][:ns]
+    nd['tier'] = max(0, min(len(TIERS) - 1, c + dt))
+    nd['froll'] = fr
+    nd['fuel'] = fuel_class(nd['tier'], p, fr)
+
+
+def fuel_class(tier, primary, froll):
+    return max(0, min(7, (tier >> 1) + FUEL_FAC[primary] + froll - 1))
 
 
 def hops(g, a=None):
@@ -1145,7 +1245,8 @@ def node_context(g, i):
         b = atan2_10(o['x'] - nd['x'], nd['y'] - o['y'])      # map y is down
         gates.append((b, ('>' + o['name'])[:8]))
     gates.sort()
-    return context(nd['sseed'], tier=nd['tier'], faction=nd['faction'], name=nd['name'], gates=gates)
+    return context(nd['sseed'], tier=nd['tier'], faction=nd['faction'], name=nd['name'], gates=gates,
+                   sec=nd['sec'], fuel=FUEL_ODDS[nd['fuel']])
 
 
 def fanned(gates):
@@ -1208,12 +1309,15 @@ def check_placement(g):
 
 
 def galaxy_bytes(g):
-    """The galaxy cache in the RUN block: 8 bytes a node (x, y, tier|sector,
-    faction, 4 neighbours, 0xFF none) and the names, 8 each."""
+    """The galaxy cache in the RUN block: 8 bytes a node (x, y, tier | the
+    second secondary << 4, the primary | the first secondary << 3 | the fuel
+    roll << 6 (GALVER 3), 4 neighbours, 0xFF none) and the names, 8 each."""
     b = bytearray()
     for nd in g['nodes']:
         nb = nd['nb'] + [0xFF] * (4 - len(nd['nb']))
-        b += bytes([nd['x'], nd['y'], nd['tier'] | nd['sector'] << 4, nd['faction']] + nb)
+        sc = nd['sec'] + [0, 0]
+        b += bytes([nd['x'], nd['y'], nd['tier'] | sc[1] << 4,
+                    nd['faction'] | sc[0] << 3 | nd['froll'] << 6] + nb)
     for nd in g['nodes']:
         b += nd['name'].encode().ljust(8, b'\0')
     return bytes(b)
@@ -1900,7 +2004,7 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limite
 
         def jleft(i):
             a = SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), pois[i]['model'],
-                                 pois[i]['faction'], home and i == first)
+                                 pois[i]['faction'], home and i == first, sy.get('fuel', 0))
             return max(0, a - SH_.fsold_get(tbl, at, i)) if limited else (99 if a else 0)
         stocking = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION and jleft(i)]
         stations = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
@@ -1919,7 +2023,8 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limite
             here = stop
         if here in stations:
             st = SH_.station_rec(sy['seed'], here, sy.get('tier', 0), pois[here]['model'],
-                                 pois[here]['faction'], home and here == stations[0])
+                                 pois[here]['faction'], home and here == stations[0],
+                                 fodds=sy.get('fuel', 0))
             if not st['svc'] & SH_.SVC_JFUEL:
                 pj = SH_.price(st, SH_.FUEL['price_j'])
                 buy = min(SH_.jtank_of(cls) - jf, cr // pj, jleft(here) * SH_.LANE_FUEL)
@@ -2287,12 +2392,120 @@ def run_state(g, path_len=3):
 # from Regulus (the map's own shape - no scan needed). REGULUS is always
 # named: it is the goal.
 FOG_SCAN_LANES = 1      # a node this many lanes from you, or fewer, is scanned
+SCAN_REACH_MAX = 3      # (21.11) the scanner's reach, lanes: 1 + the ship's
+#                         SENSOR (rrship: the LANTERN 1, MASTHEAD +1), at most this
 
 
-def scanned(g, visited, at):
-    """The nodes whose scan the map shows (FOG_SCAN_LANES)."""
+def scan_reach(cls=0, utils=None):
+    """THE SCANNER'S REACH in lanes (REGULUS-SPEC 21.11): 1, the LANTERN 2,
+    the LANTERN with a MASTHEAD 3 (any other hull with one: 2)."""
+    import rrship as SH_
+    return min(SCAN_REACH_MAX, FOG_SCAN_LANES + SH_.util_terms(cls, utils)['sensor'])
+
+
+def scanned(g, visited, at, reach=FOG_SCAN_LANES):
+    """The nodes whose scan the map shows: visited, or `reach` lanes from
+    here or fewer."""
     d = hops(g, at)
-    return set(visited) | {i for i, n in d.items() if n <= FOG_SCAN_LANES}
+    return set(visited) | {i for i, n in d.items() if n <= reach}
+
+
+# THE GALAXY SCAN (REGULUS-SPEC 21.11): what a scanned node's lines say -
+# its primary and secondaries, its DANGER (the tier the node rolled, 1..8),
+# and CHANCES, every one worked out from the generator's own odds for that
+# tier (and the node's fuel class), never read off the system: a scan is a
+# forecast, and the system is one draw of it. Station counts are the tier's
+# span (rrgal TIERS 'st'; the planets' cap can only lower it); a service's
+# chance is that of at least one station offering it, the count uniform on
+# that span (rrship STN_NUM's odds); FUEL that of at least one station
+# stocking jump fuel (FUEL_ODDS[class]); NEBULA, PULSAR (a third of a star's
+# forms), ROCK FIELD (a belt's form) and SALVAGE (a belt or a wreck: rock to
+# mine, scrap to take) the tier's odds - the record's cap ignored.
+# Percents rounded half up. The HOME system reads 100 for fuel and every
+# service: its first station has everything.
+SCAN_SVC = ('REPAIR', 'REARM', 'OUTFIT', 'MARKET')
+
+
+def _pct(p):
+    return int(p * 100 + 0.5)
+
+
+def _p_any(odds, lo, hi):
+    return sum(1 - (1 - odds / 256) ** n for n in range(lo, hi + 1)) / (hi - lo + 1)
+
+
+# a star with a form is a PULSAR this often: range(3) == its index in FORMS_SUN
+_PULSAR_OF = sum((d * 3) >> 8 == N.FORMS_SUN.index(N.BT.KIND_ID["pulsar"])
+                 for d in range(256)) / 256
+
+
+def scans_jammed(sy):
+    """(21.10) A PULSAR's system: its star (POI 0) has the pulsar form, and
+    every scan is refused there (RF_SCANJAM) - the S key, the system map's
+    short scan. The guest's test: nv_jammed (SCR)."""
+    return (sy['pois'][0].get('form', 0) & 15) == N.BT.KIND_ID["pulsar"]
+
+
+def scan_tier(t):
+    """-> [stations lo, hi, REPAIR, REARM, OUTFIT, MARKET, NEBULA, PULSAR,
+    ROCK FIELD, SALVAGE] for tier t (percents)."""
+    import rrship as SH_
+    r = TIERS[t]
+    lo, hi = r['st']
+    svc = [_pct(_p_any(SH_.STN_NUM['odds_' + k.lower()], lo, hi)) for k in SCAN_SVC]
+    b, w = r['belt'] / 256, r['wreck'] / 256
+    return [lo, hi] + svc + [_pct(r['neb'] / 256), _pct(r['xstar'] / 256 * _PULSAR_OF),
+                             _pct(b * r['xbelt'] / 256), _pct(1 - (1 - b) * (1 - w))]
+
+
+def scan_fuel(t, c):
+    lo, hi = TIERS[t]['st']
+    return _pct(_p_any(FUEL_ODDS[c], lo, hi))
+
+
+# The three stat lines as TEMPLATES, the guest's too (rrnav emit: nv_gstpl):
+# a byte 1..11 is a value of scan_values' vector, in decimal (k: index k-1);
+# SCAN_SPAN the stations' span, 'lo' or 'lo-hi'
+SCAN_SPAN = 0x10
+SCAN_TPL = ('STATIONS \x10  FUEL \x0b%  SALVAGE \x0a%',
+            'REPAIR \x03%  REARM \x04%  OUTFIT \x05%  MARKET \x06%',
+            'NEBULA \x07%  PULSAR \x08%  ROCK FIELD \x09%')
+
+
+def scan_values(g, i):
+    """-> scan_tier(tier) + [FUEL] for node i; the HOME's fuel and services 100."""
+    nd = g['nodes'][i]
+    v = scan_tier(nd['tier']) + [scan_fuel(nd['tier'], nd['fuel'])]
+    if i == g['home']:
+        v[2:6] = [100] * 4
+        v[10] = 100
+    return v
+
+
+def scan_lines(g, i):
+    """The three stat lines of node i's scan (21.11): SCAN_TPL expanded."""
+    v = scan_values(g, i)
+    out = []
+    for t in SCAN_TPL:
+        o = ''
+        for ch in t:
+            c = ord(ch)
+            if c == SCAN_SPAN:
+                o += '%d' % v[0] if v[0] == v[1] else '%d-%d' % (v[0], v[1])
+            elif c < 32:
+                o += '%d' % v[c - 1]
+            else:
+                o += ch
+        out.append(o)
+    return out
+
+
+def scan_head(g, i):
+    nd = g['nodes'][i]
+    t = '> %s  DANGER %d  %s' % (nd['name'], nd['tier'] + 1, N.FACTIONS[nd['faction']])
+    if nd['sec']:
+        t += '  ALSO ' + ', '.join(N.FACTIONS[f] for f in nd['sec'])
+    return t
 
 
 def route_fuel(g, at, sel, jfuel):
@@ -2305,36 +2518,39 @@ def route_fuel(g, at, sel, jfuel):
     return cost, cost > jfuel
 
 
-def node_info(g, visited, at, sel, jfuel=None):
-    """The info lines for the selection (stage 2's map; REGULUS-SPEC 18.12).
-    `jfuel`: a run's jump tank (the tanks counting, F1): the third line of
-    any other node ends '  JUMP FUEL c/h' - the route's cost, what is held
-    (route_fuel), drawn in the warning ink when it is SHORT (18.20.1)."""
-    out = _node_info(g, visited, at, sel)
+GM_INFO = 5             # the info lines under the map (21.11; 3 until GALVER 3)
+
+
+def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES):
+    """The GM_INFO info lines for the selection (REGULUS-SPEC 18.12, 21.11):
+    the head (name, DANGER, the factions), the three stat lines, the way
+    there. `jfuel`: a run's jump tank (the tanks counting, F1): the last
+    line of any other node ends '  JUMP FUEL c/h' - the route's cost, what
+    is held (route_fuel), drawn in the warning ink when it is SHORT
+    (18.20.1). `reach`: the scanner's (scan_reach)."""
+    out = _node_info(g, visited, at, sel, reach)
     rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
     if rf is not None:
-        out[2] += '  JUMP FUEL %d/%d' % (rf[0], jfuel)
+        out[4] += '  JUMP FUEL %d/%d' % (rf[0], jfuel)
     return out
 
 
-def _node_info(g, visited, at, sel):
-    nd, sn = g['nodes'][at], g['nodes'][sel]
-    sc = scanned(g, visited, at)
+def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES):
+    sc = scanned(g, visited, at, reach)
     L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
     away = hops(g, at)[sel]
     toreg = hops(g, sel)[g['regulus']]
-    head = 'AT %s  TIER %d  SECTOR %d' % (nd['name'], nd['tier'] + 1, nd['sector'] + 1)
     if sel == at:
-        return [head, 'YOU ARE HERE', '%d HOPS TO REGULUS' % toreg]
+        return [scan_head(g, sel)] + scan_lines(g, sel) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
     if sel in sc:
-        two = '> %s  TIER %d  %s' % (sn['name'], sn['tier'] + 1, N.FACTIONS[sn['faction']])
-        three = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
-                 ('VISITED  %d LANES AWAY  %d HOPS TO REGULUS' % (away, toreg)))
-    else:
-        nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
-        two = '> %s  %d LANES AWAY' % (nm, away)
-        three = 'NO SCAN: NOT ON A LANE FROM HERE' if sel != g['regulus'] else 'THE GOAL'
-    return [head, two, three]
+        last = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
+                ('%s%d LANES AWAY  %d HOPS TO REGULUS' % ('VISITED  ' if sel in visited else '',
+                                                         away, toreg)))
+        return [scan_head(g, sel)] + scan_lines(g, sel) + [last]
+    nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
+    return ['> %s  %d LANES AWAY' % (nm, away),
+            'NO SCAN: BEYOND YOUR SCANNERS' if sel != g['regulus'] else 'THE GOAL', '', '',
+            '%d HOPS TO REGULUS' % toreg]
 
 
 # THE GALAXY MAP's text and keys as the guest has them (REGULUS-SPEC 18.19,
@@ -2532,7 +2748,7 @@ def galaxy_map(g, ad, visited, at, sel):
     if herc:
         lx = ox + 256 * 2 + 12
         y = oy
-        for i, s in enumerate(info[:3]):
+        for i, s in enumerate(info[:-1]):
             for part in s.split('  '):
                 txt(lx, y, part, col['text'] if i < 2 else col['sub'])
                 y += 7 * tk
@@ -2547,7 +2763,7 @@ def galaxy_map(g, ad, visited, at, sel):
             txt(lx, y, '%s%-8s T%d' % (m, g['nodes'][i]['name'], g['nodes'][i]['tier'] + 1),
                 col['text'] if i in (at, sel) else col['sub'])
             y += 7 * tk
-        txt(8, sh - 8 * tk, info[3], col['sub'])
+        txt(8, sh - 8 * tk, info[-1], col['sub'])
     else:
         y = oy + 128 + 4
         for i, s in enumerate(info):
@@ -2973,7 +3189,7 @@ def parse_record(rec):
         encs.append(rows)
         at += 16
     sy = dict(name=pois[0]['name'], seed=seed, light=light, pois=pois, zones=zones,
-              danger=danger, enc=enc, encs=encs, genver=genver, tier=tier, faction=fac, ruleset=rs,
+              danger=danger, enc=enc, encs=encs, genver=genver, tier=tier, faction=fac, ruleset=0, fuel=rs,
               standalone=all(p['kind'] != N.K_GATE or p['name'] in ('LANEGATE', 'FARGATE') for p in pois))
     return sy
 
@@ -3255,7 +3471,6 @@ def emit_tables(outdir):
             [c['shade'][0], c['shade'][1] - c['shade'][0] + 1, c['bands']]
     db('rg_classes', rows, 8)
     eq('RG_NCLASS', len(PLANET_CLASSES))
-    db('rg_enc', [v for e in ENC_BASE for r in e for v in r], 16)
     db('rg_own', OWN_FACTIONS)
     db('rg_kmodel', [v for k in (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK)
                      for v in KIND_MODEL[k]], 4)
@@ -3288,7 +3503,7 @@ def emit_tables(outdir):
                        ('rg_wwrk', WRECK_WORDS), ('rg_wcmt', COMET_WORDS)):
         assert all(len(w) <= 8 for w in lst)
         db(label, [c for w in lst for c in w.encode().ljust(8, b'\0')], 16)
-    # THE GALAXY (18.17, G4): its constants and the sectors' factions
+    # THE GALAXY (18.17, G4): its constants and the node roll's tables (21.1)
     eq('RG_GALVER', GALVER, 'the RUN block\'s run_ver')
     eq('RG_GCOLS', G_COLS)
     eq('RG_GROWS', G_ROWS)
@@ -3297,10 +3512,24 @@ def emit_tables(outdir):
     eq('RG_GEXTRA', G_EXTRA)
     eq('RG_GDEG', G_DEG)
     eq('RG_GMINHOPS', G_MINHOPS)
-    eq('RG_GSECTORS', G_SECTORS)
     eq('RG_GATE_SEP', GATE_SEP)
-    assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32 and G_SECTORS <= 7   # (rrgalg G_CEN)
-    db('rg_secfac', SECTOR_FACTIONS)
+    assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32
+    # THE NODE'S ROLL (GALVER 3, 21.5, 21.10)
+    eq('RG_NSALT', NODE_SALT)
+    eq('RG_TNOUP', TIER_NOUP)
+    eq('RG_TNODN', TIER_NODOWN)
+    db('rg_nsec', NSEC)
+    db('rg_tdelta', [d & 0xFF for d in TIER_DELTA], 16)
+    db('rg_ffac', [d & 0xFF for d in FUEL_FAC])
+    db('rg_fodds', FUEL_ODDS)
+    # THE AREAS (GENVER 6, 21.5): the tables' rows and the effects
+    db('rg_encp', [x for r in ENC_PRIMARY for x in r])
+    db('rg_encs', [x for r in ENC_SECOND for x in r])
+    eq('RG_ENCOVL', ENC_OVERLAP)
+    eq('RG_SCWFAC', STANDALONE_FAC)
+    eq('RG_SECSTN', SEC_STATION)
+    eq('RG_FEDS', 4)
+    assert NEB_DANGER_SH == 1 and ROCKS_DANGER_SH == 1     # (rrgen: one shift each)
     L.append("rg_sreg:    db 'REGULUS', 0")
     L.append("rg_sgate:   db 'LANEGATE'")
     L.append("rg_sfar:    db 'FARGATE', 0")
@@ -3468,9 +3697,10 @@ def dump_galaxy(gx):
           % (gx['seed'], GALVER, len(gx['nodes']), len(gx['lanes']), len(gx['lanes']) - len(gx['nodes']) + 1,
              gx['nodes'][gx['home']]['name'], d[gx['regulus']], gx['tries'], gx['draws'], len(galaxy_bytes(gx))))
     for i, nd in enumerate(gx['nodes']):
-        print('  %2d %-8s (%3d,%3d) col %d tier %d sector %d %-10s seed %04X hops %2d  lanes %s' % (
-            i, nd['name'], nd['x'], nd['y'], nd['col'], nd['tier'], nd['sector'],
-            N.FACTIONS[nd['faction']], nd['sseed'], d[i],
+        print('  %2d %-8s (%3d,%3d) col %d tier %d %-10s +%-22s fuel %d seed %04X hops %2d  lanes %s' % (
+            i, nd['name'], nd['x'], nd['y'], nd['col'], nd['tier'],
+            N.FACTIONS[nd['faction']], ','.join(N.FACTIONS[f] for f in nd['sec']), nd['fuel'],
+            nd['sseed'], d[i],
             ' '.join('%s(%d)' % (gx['nodes'][j]['name'], next(l for a, b, l in gx['lanes'] if {a, b} == {i, j}))
                      for j in nd['nb'])))
 

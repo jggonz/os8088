@@ -3,7 +3,7 @@
 (docs/REGULUS-SPEC.md 21; docs/plans/REGULUS-FACTIONS-PLAN.md, approved by
 the owner 2026-12-08). Every other tool reads its faction and pilot facts
 here - rrnav's FACTIONS (the map's and the panel's word), rrgal's
-FACTION_WORDS, FACTION_STATION and SECTOR_FACTIONS, rrtalk's pilot names and
+FACTION_WORDS and FACTION_STATION and its node roll (21.1), rrtalk's pilot names and
 talk tables, rrface's pilot list, rrsim's PILOT_NAMES - so a faction or a
 pilot is one row here and nowhere else. Standard library only.
 

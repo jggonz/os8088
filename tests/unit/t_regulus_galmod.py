@@ -23,7 +23,7 @@ system, DL the node, of the galaxy in the block):
     does not generate the galaxy twice (rg_runok: its instructions are a
     fraction of INIT's);
   * the INSTRUCTIONS a NEW RUN runs (mean, worst), printed;
-  * RED ARM: rg_secfac (the sectors' factions) doctored in the image must
+  * RED ARM: rg_tdelta (the node roll's tier deltas, 21.1) doctored in the image must
     DIFFER from the reference - the row can fail.
 
     python3 tests/unit/t_regulus_galmod.py [--seeds N]
@@ -49,7 +49,7 @@ SEEDS = 16
 # found by rrgal.galaxy over every seed from 0: the first four refused by a
 # node's DEGREE, the first four by HOPS (home to REGULUS under 7), the first
 # four that take three attempts
-HARD = [57, 670, 4629, 4806, 8, 13, 106, 107, 2475, 3556, 6896, 9142]   # (GALVER 2)
+HARD = [57, 670, 4629, 4806, 8, 13, 106, 107, 623, 1651, 2533, 5342]   # (GALVER 3)
 
 
 def seedlist(n):
@@ -183,15 +183,16 @@ def main():
     print("t_regulus_galmod: instructions a NEW RUN (galaxy, fields, home system): mean %d "
           "over %d seeds, worst %d (seed %04X, of the hard ones too)"
           % (mean, len(ins), alln[-1][0], alln[-1][1]))
-    # RED ARM: the sectors' factions doctored
-    row = bytes(G.SECTOR_FACTIONS) + b"REGULUS\0"
+    # RED ARM: the node roll's tier deltas doctored (REGULUS-SPEC 21.1)
+    row = bytes(d & 0xFF for d in G.TIER_DELTA) + bytes(f & 0xFF for f in G.FUEL_FAC)
     at = img.find(row)
-    if check(at > 0 and img.count(row) == 1, "rg_secfac is in rrnav.bin once",
+    if check(at > 0 and img.count(row) == 1, "rg_tdelta is in rrnav.bin once",
              "the red arm would patch nothing"):
         red = bytearray(img)
-        red[at] ^= 7
+        for k in range(5, 11):
+            red[at + k] = 2
         rb, _ = run(bytes(red), seeds[:4], nodes=False)
-        check(rb, "RED ARM: a doctored sector faction table DIFFERS from the reference",
+        check(rb, "RED ARM: a doctored tier delta table DIFFERS from the reference",
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_galmod: red arm: %s" % rb[0])
