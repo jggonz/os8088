@@ -633,10 +633,13 @@ sh_line:
     mov dx, cx
     cmp byte [sh_lgrid], 0          ; (15.10) FRESH: every cell sh_mok takes,
     je .ext                         ; whatever its attribute, one run up to
-    call sh_mok                     ; [sh_mrmr] - a grid row is one or two
-    jnc .ext                        ; runs, its blanks in them (sh_mrun);
-    mov ah, [sh_mrmr]               ; the line's scale taken, only each
-    mov bl, [sh_ln]                 ; cell's attribute asked (sh_mok's)
+    test al, SHA_SKIP               ; [sh_mrmr] - a grid row is one run,
+    jnz .f0                         ; its blanks in it and its SKIP cells
+    call sh_mok                     ; (the ship's window) blank in slot 0,
+    jnc .ext                        ; black (sh_mrun) as the opening blacked
+.f0:                                ; them before; the line's scale taken,
+    mov ah, [sh_mrmr]               ; only each cell's attribute asked
+    mov bl, [sh_ln]
 .fx:
     inc cx
     dec ah
@@ -645,7 +648,9 @@ sh_line:
     jae .fe
     mov si, cx
     mov al, [sh_la + si]
-    test al, SHA_SKIP | SHA_RAMP
+    test al, SHA_SKIP
+    jnz .fx
+    test al, SHA_RAMP
     jnz .fe
     test al, SHA_OWN
     jz .fx
@@ -818,31 +823,10 @@ sh_line:
     shl ax, 1
 .mbx:
     ret
-.skip:                              ; SKIP: not the line's - but FRESH (the
-    cmp byte [sh_lgrid], 0          ; ship's window, 15.10) black, as the
-    je .same                        ; opening blacked it before
-    mov dx, cx
-.sk:
-    inc cx
-    cmp cl, [sh_ln]
-    jae .sf
-    mov si, cx
-    test byte [sh_la + si], SHA_SKIP
-    jnz .sk
-.sf:
-    push cx
-    sub cx, dx
-    mov al, [sh_lsc]
-    mul cl
-    xchg ax, bx                     ; BX = its cells
-    mov al, [sh_lsc]
-    mul dl
-    add ax, [sh_lx]
-    xchg ax, dx                     ; DX = the first
-    call .mf
-    pop cx
-    mov bx, [sh_ce]
-    jmp .scan
+.skip:                              ; SKIP: not the line's - but FRESH, in
+    cmp byte [sh_lgrid], 0          ; the run (.start)
+    je .same
+    jmp .start
 
 ; sh_mok - (15.9.7) AL = glyph SI's attribute: CF = 1 when it may share a run
 ; of several colours - the line at 1 across, the cell not SKIP, not RAMP
@@ -1363,6 +1347,8 @@ sh_mrun:
     mov al, [si]
     mov [sh_mlch], al
     xor ah, ah
+    test bl, SHA_SKIP               ; (15.10: a FRESH row's SKIP cell, blank)
+    jnz .bl
     test bl, SHA_OWN
     jz .k0
     mov dx, ds                      ; SHL's own: 8 bytes each at sh_own
@@ -1731,7 +1717,10 @@ sh_wsrs:
     ret
 .k:                                 ; cell BX: AL = its colours, DH = 1 a blank
     mov al, [si + bx]
-    mov dh, 0
+    mov dh, 1
+    test al, SHA_SKIP
+    jnz .k1
+    dec dh
     test al, SHA_OWN
     jnz .k1
     cmp byte [si + bx - SH_LMAX], ' '
