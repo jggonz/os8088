@@ -416,6 +416,15 @@ sh_tview:
     mov di, RRSC_DUSTX
     mov cx, 4
     rep movsw
+    cmp byte [sh_nnavx], 0          ; (15.10) back from NEW RUN's pages: the
+    je .x                           ; first packet ends R3D's sub-window -
+    mov byte [sh_nnavx], 0          ; the whole view again, black (17.9)
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    xor ax, ax
+    mov [es:RRSNX + RRSNX_NMARK], ax
+    mov [es:RRSNX + RRSNX_SUBX], ax
+    mov [es:RRSNX + RRSNX_SUBW], ax
+.x:
     ret
 
 ; sh_tkey - AX = a key on the title. CF=1 when it leaves the screen
@@ -1190,6 +1199,7 @@ sh_mload:
     inc ax
     mov [sh_meta + RRMS_UNLOCKED], ax
     mov [sh_meta + RRMS_BGUNL], ax
+    mov [sh_meta + RRMS_PERKS], al  ; (one perk slot: 15.10)
 .x:
     ret
 
@@ -2046,9 +2056,114 @@ sh_nrun3:
     loop .c
     mov al, [es:RRST_SCEN + RRSN_PLAYER]
     call sh_nlocked
-    jnc .x
+    jnc sh_nperk
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_DEBUG
-.x:
+;   (falls into sh_nperk)
+
+; sh_nperk - (15.10) NEW RUN's store in its first save (rrship.run_start_terms,
+; new_run): the STARTER PURSE's and each picked perk's credits, each picked
+; UTILITY perk fitted in the first slot the class leaves free that takes it
+; (its hull and flares added), the jump tank FULL at the CROWNS level,
+; run_perks the picks (STATE's RRST_NPICK, 3 bits each) and the level.
+; ES = STATE, sh_meta the slot's. Clobbers AX BX CX DX SI
+sh_nperk:
+    mov ax, [es:RRST_NPICK]         ; the picks into run_perks[0..2]
+    mov cx, 3
+    xor si, si
+.u:
+    mov bl, al
+    and bl, 7
+    mov [es:RRST_RUN + RRRN_PERKS + si], bl
+    push cx
+    mov cl, 3
+    shr ax, cl
+    pop cx
+    inc si
+    loop .u
+    call nr_jtank                   ; run_perks[3] the tank's level
+    mov [es:RRST_RUN + RRRN_PERKS + 3], al
+    mov ah, 10                      ; the jump tank full: the class's + 10 a
+    mul ah                          ; level (rrship.jtank_of)
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    xor bh, bh
+    mov dl, [nr_jcap + bx]
+    add al, dl
+    jnc .j
+    mov al, 255
+.j:
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
+    jz .p
+    add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
+    adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+.p:
+    xor si, si                      ; each pick
+.k:
+    mov al, [es:RRST_RUN + RRRN_PERKS + si]
+    or al, al
+    jz .n
+    cmp al, RRCK_PERKSN
+    ja .n
+    add al, RRCK_PERKS0 - 1
+    call nr_ent
+    mov al, [bx + RRCE_OP]
+    cmp al, RROP_CREDITS
+    jne .ut
+    mov ax, [bx + RRCE_FIT]         ; (a credits entry's amount)
+    add [es:RRST_RUN + RRRN_CREDITS], ax
+    adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jmp short .n
+.ut:
+    cmp al, RROP_UTIL
+    jne .n
+    mov dx, [bx + RRCE_FIT]         ; the slots that take it: class x 2 + k
+    mov cl, [es:RRST_SCEN + RRSN_PLAYER]
+    shl cl, 1
+    shr dx, cl
+    mov al, [bx + RRCE_ARG]
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    xor bh, bh
+    shl bx, 1                       ; BX -> the class's stock utilities
+    xor cx, cx                      ; CX = k
+.f:
+    cmp byte [rrshp_cutil + bx], 0  ; free: no stock, nothing fitted, takes it
+    jne .fn
+    push bx
+    mov bx, cx
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], 0
+    pop bx
+    jne .fn
+    test dl, 1
+    jz .fn
+    push bx                         ; fitted: its hull and flares
+    mov bx, cx
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], al
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov al, [rrshp_uterm + bx]
+    xor ah, ah
+    add [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], ax
+    jnc .h
+    mov word [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], 0FFFFh
+.h:
+    mov al, [rrshp_uterm + bx + 1]
+    add [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
+    jnc .fl
+    mov byte [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], 255
+.fl:
+    pop bx
+    jmp short .n
+.fn:
+    shr dx, 1
+    inc bx
+    inc cx
+    cmp cx, 2
+    jb .f
+.n:
+    inc si
+    cmp si, 3
+    jb .k
     ret
 
 ; sh_rsmsg - RRSV_RUN's answer (CF, AX) -> SI -> its words: RUN SAVED, RUN

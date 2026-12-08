@@ -82,6 +82,7 @@ sh_newrun:
     mov byte [sh_nseq], 1           ; the first walk
     mov al, NP_SHIPS
     call nr_open
+    call nr_show
     jmp short .sc
 .on:
     mov ax, [sh_key]
@@ -116,7 +117,7 @@ nr_show:
 ; (RRSLH_VIEW: the window black, no history) so the ship drawn before is
 ; never erased over the new page's cells; a new window does that itself
 nr_scene:
-    mov bl, 1                       ; BL = the window: 1 the hub's, 2 SHIPS'
+    mov bx, 1                       ; BX = the window: 1 the hub's, 2 SHIPS'
     mov al, [sh_npg]
     cmp al, NP_HUB
     je .w
@@ -1115,6 +1116,10 @@ nr_port:
 .t:
     mov ah, [si + bx]
     xor al, al
+    or ah, ah                       ; (320 x 200: the shared one is SHL's
+    jnz .p                          ; glyphs in BAROFF - rrtitle.nr_tiles)
+    mov ax, TG_SIL0 << 8 | TS_BAROFF
+.p:
     mov cx, 0403h
     jmp nr_pic
 nr_tlo:     db NRT_LO_V, NRT_LO_K, NRT_LO_S
@@ -1310,7 +1315,7 @@ nr_hub:
     mov ax, 0301h
     mov cl, TS_NAME
     call nr_put
-    call nr_role
+    call nr_roles
     mov ax, 0401h
     mov cl, TS_LAB
     call nr_put
@@ -1555,8 +1560,8 @@ nr_frac:
     mov cl, TS_LAB
     jmp nr_d
 
-; nr_role - SI -> the class [sh_ncls]'s role. BL the class: nr_role1
-nr_role:
+; nr_roles - SI -> the class [sh_ncls]'s role. BL the class: nr_role1
+nr_roles:
     mov bl, [sh_ncls]
 nr_role1:
     xor bh, bh
@@ -2077,8 +2082,10 @@ nr_row:
     mov si, [sh_nsc]
     mov cx, 5
 .sx:
-    and byte [si + NR_COLS], SHA_OWN
-    or byte [si + NR_COLS], TS_SEL
+    mov al, [si + NR_COLS]          ; (the attribute: SHA_OWN kept)
+    and al, SHA_OWN
+    or al, TS_SEL
+    mov [si + NR_COLS], al
     inc si
     loop .sx
 .two:

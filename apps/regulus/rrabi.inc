@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 87          ; the spine refuses a module built with another
+RR_ABI          equ 89          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -1322,6 +1322,13 @@ RRRQ_NEW        equ 5           ;   ES:DI -> the new pilot's META: as END
                                 ;   (the slot's first LIVE write)
 RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
                                 ;   the record's node name kept
+RRRQ_META       equ 7           ;   (RR_ABI 89, 15.10) ES:DI -> the slot's
+                                ;   META: copied into its record (one the
+                                ;   fence kept: else CF=1), the record's sum
+                                ;   made again; DL bit 0: written (else in
+                                ;   memory only - NEW RUN's first save, or
+                                ;   the pages' Esc, writes it). The record's
+                                ;   run is untouched
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -1509,7 +1516,9 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 4           ;   (4: RR_ABI 53, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
+RRRS_V          equ 6           ;   (6: RR_ABI 89, NEW RUN's store: META's perk slots 1 at birth, the
+                                ;   jump tank level and upgrades in store[0..1], run_perks)
+                                ;   (4: RR_ABI 53, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
@@ -1689,6 +1698,20 @@ RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
                                 ;   it (sh_nrun3). In STATE, not SHL's bss: a
                                 ;   return door between the two (the composer
                                 ;   wanted with STN in M4) INITs SHL again
+RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 89,
+                                ;   15.10): three of 3 bits, the first lowest
+                                ;   (a perk's number + 1, 0 none) - SHL writes
+                                ;   it at START RUN, the first save reads it
+                                ;   (sh_nrun3), across a return door as
+                                ;   RRST_NPIL is
+%if RRST_NPICK < RRST_NPIL + 1 || RRST_NPICK + 2 > 1056
+ %error "rrabi: RRST_NPICK overlaps"
+%endif
+%ifdef RRST_TALK
+ %if RRST_TALK + 8 > RRST_NPICK && RRST_TALK < RRST_NPICK + 2
+  %error "rrabi: RRST_NPICK overlaps RRST_TALK"
+ %endif
+%endif
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before

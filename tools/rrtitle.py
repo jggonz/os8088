@@ -232,10 +232,10 @@ TT_CROWN, TT_PORT = 0x80, 0x81
 
 def nr_own():
     """(REGULUS-SPEC 15.10) NEW RUN's own glyphs after the title's: rrnrart's
-    marks, icons and ship silhouettes (its SIL cells are not drawn: the
-    shared portrait is a tile)"""
+    marks, icons, ship silhouettes and the shared portrait (SIL: on 320 x
+    200 it is these glyphs in slot BAROFF, its pixels the tile's would be)"""
     import rrnrart as ART
-    return [(n, g) for n, g in ART.nr_own() if not n.startswith("SIL")]
+    return ART.nr_own()
 
 
 def ad_lay(ad):
@@ -329,6 +329,13 @@ def nr_tiles(ad):
         px = N.port_pixels(ad, p, met)
         if p == 0 and px == portrait_pixels(ad):
             first[k] = 0x81
+            continue
+        if k == "S" and ad != "herc":       # (the glyphs SIL0.., checked below)
+            import rrnrart as ART
+            bm = ART.silhouette_bitmap()
+            ink = {"cga": 2, "vga": ROLE["grey1"]}[ad]
+            assert px == [[ink if v else 0 for v in row] for row in bm], ad
+            first[k] = 0
             continue
         first[k] = 0x80 + base + len(out)
         for r in range(4):

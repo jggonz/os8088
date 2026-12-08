@@ -1503,7 +1503,7 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 4                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY
+SL_VER = 6                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
@@ -1536,6 +1536,7 @@ def meta_new():
     m = {k: (bytes(16) if f == '16s' else bytes(20) if f == '20s' else 0) for k, f in META}
     m['unlocked'] = 1           # WREN, always
     m['bg_unlocked'] = 1        # VANCE, met
+    m['perk_slots'] = 1         # (SL_VER 6, 15.10) one perk slot at birth
     return m
 
 
@@ -1716,6 +1717,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
         struct.pack_into('<H', b, run3_at('run_flags'), fl | RUNF_DEBUG)
     t = run_start_terms(cls, bg, meta if meta is not None else meta_new(), picks)
     sh = ship_fresh(cls)
+    sh['jfuel'] = jtank_of(cls, t['perks'][3])     # (15.10) the CROWNS tank, full
     sh['util'] = t['utils']                         # (15.10) the perks' utilities,
     sh['hull'] = min(0xFFFF, sh['hull'] + t['hull'])    # their hull and flares
     sh['flares'] = min(255, sh['flares'] + t['flares'])
@@ -3793,8 +3795,10 @@ def emit_fence(outdir):
     for i, e in enumerate(CATALOGUE):
         bit = e['arg'] if e['kind'] == CK_SHIP else PERK_IDS.index(i) if e['kind'] == CK_PERK else 0
         fit = fit_mask(e['arg'], util_ok) if e['op'] == OP_UTIL else 0
+        if e['op'] == OP_CREDITS:       # (RRCE_FIT: a credits entry's amount)
+            fit = e['arg']
         L.append('    db %d, %d\n    dw %d\n    db %d, %d, %d, %d\n    dw %d  ; %s'
-                 % (e['kind'], e['op'], e['price'], e['arg'], e['pre_i'], e['flag'], bit, fit, e['name']))
+                 % (e['kind'], e['op'], e['price'], e['arg'] & 255, e['pre_i'], e['flag'], bit, fit, e['name']))
     L.append('rrshp_uterm:      ; by utility: db the hull and the flares a start fit adds')
     for u in range(U_N):
         t = UTILITIES[u]['terms'] if u else {}

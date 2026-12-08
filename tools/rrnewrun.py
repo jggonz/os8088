@@ -822,14 +822,37 @@ def port_pixels(ad, p, met):
     return out
 
 
+LAY_H = {"lo": 200, "herc": 348}
+
+
 def render(ad, pg, tick=40):
     """the page's pixels, an RGB image (PIL)"""
     from PIL import Image
+    L = lay(ad)
+    img = render_px(ad, pg, tick)
+    im = Image.new("RGB", (L["W"], L["H"]))
+    im.putdata([rgb_of(ad, v) for row in img for v in row])
+    return im
+
+
+def view_rect(ad, pg):
+    """the ship's sub-window on the screen (x, y, w, h), or None"""
+    if not pg.sub:
+        return None
+    return sub_rect(ad, "hub" if pg.name == "hub" else "ships")[0]
+
+
+def render_px(ad, pg, tick=40, ship=True, fnt=None):
+    """the page's pixels: rows of card values (CGA 0..3, Hercules 0/1, mode
+    0Dh the Regulus-16 index) - what SHL and R3D put on the card"""
     L = lay(ad)
     W, H = L["W"], L["H"]
     cm = TT._cmap(ad)
     img = [[0] * W for _ in range(H)]
     F = font()
+    if fnt is not None:         # (the guest's own 64 glyphs, ' '..'_': TABLES')
+        F = dict(F)
+        F.update({32 + k: g for k, g in enumerate(fnt)})
 
     def glyph_rows(ch):
         if isinstance(ch, tuple):
@@ -871,7 +894,7 @@ def render(ad, pg, tick=40):
             for x, v in enumerate(row):
                 img[y0 + y][x0 + x] = v
     # the ship in its sub-window
-    if pg.sub:
+    if pg.sub and ship:
         x0, y0, rows = ship_pixels(ad, "hub" if pg.name == "hub" else "ships", pg.subcls, tick)
         for y, row in enumerate(rows):
             for x, v in enumerate(row):
@@ -907,9 +930,7 @@ def render(ad, pg, tick=40):
     for k, (ch, at) in enumerate(cells):
         ink, pp = cm[at & 15]
         cell(fx + 8 * k, fy, F[ord(ch)], ink, pp, False, 1, 8)
-    im = Image.new("RGB", (W, H))
-    im.putdata([rgb_of(ad, v) for row in img for v in row])
-    return im
+    return img
 
 
 # =====================================================================
@@ -1005,6 +1026,7 @@ def emit(outdir):
     L.append("nr_pstart: dw " + ", ".join(sref(start_words(k)) for k in range(S.PILOT_N)))
     L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
     L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
+    L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0)
     L.append("nr_pn6: db " + ", ".join("'%s'" % q["name"].center(6) for q in S.PILOTS))
     psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
     L[1:1] = ["NR_PSL2 equ %d" % psl[2], "NR_PSL3 equ %d" % psl[3]]
