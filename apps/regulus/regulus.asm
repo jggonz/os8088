@@ -494,15 +494,6 @@ rr_main:
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
     mov al, RRT_STAGE           ; after each, and the sound wherever a period
     call rr_run                 ; is owed (rr_run's rr_sndpt)
-    cmp byte [rr_vhmsg], 0      ; NEW RUN's first save written (SHL, last in
-    je .vh                      ; the frame, cleared RRDF_VHOLD): LOADING...
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; off the held view, which
-    jnz .vh                     ; nothing has drawn, before the next frame
-    mov byte [rr_vhmsg], 0      ; draws it (19.7)
-    call rr_ckaf
-    xor cl, cl
-    call rr_ckmsg
-.vh:
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
     RR_TAP RRT_FRAME_END
@@ -548,13 +539,6 @@ rr_run:
     inc si
     inc si
     mov [rr_lp], si
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .c                       ; no renderer, no VID (the view held under
-    cmp bl, RRS_V               ; LOADING..., 19.7)
-    je .nt
-    cmp bl, RRS_W2
-    je .nt
-.c:
     mov ax, [rr_inp]
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
@@ -1085,13 +1069,6 @@ rr_video:
     mov al, [rr_geom + RRG_MODE]
     mov [rr_dbg + RRDB_FSXM], al
     call rr_bindall             ; ...-> everyone's
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .nh                      ; LOADING... in the view it holds (19.7),
-    mov byte [rr_vhmsg], 1      ; on page 0 after VID's SETUP
-    call rr_ckaf
-    mov cl, 0FFh
-    call rr_ckmsg
-.nh:
     clc
     ret
 .none:
@@ -4566,7 +4543,6 @@ RRVAR rr_fu, 4                  ; the fence: the cells usable...
 RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
 RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
-RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > 65536

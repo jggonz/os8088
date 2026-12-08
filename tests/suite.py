@@ -4130,6 +4130,14 @@ SOAK = [
         "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_podlist", "soak", py("tests/unit/t_regulus_podlist.py"), 7.0,
+        "REGULUS-SPEC 19.10.5 (RR_ABI 103): THE SYSTEM'S PODS - SCR's assembled "
+        "nv_plist (rrpod.inc) under unicorn's 8086 against rrship.pods_sync: "
+        "3,000 random lists, HEREs and things (the run part and RRSL_PODB byte "
+        "for byte), one eject's pod left, found again (put back, its group HERE) "
+        "and picked up, the seventh pod dropping the oldest. Red arm in the row: "
+        "step 1 cut to one entry must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
         "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
         "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
@@ -4708,6 +4716,11 @@ SOAK = [
         "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
         "the old rule: the selection's full scan), its line with the value; S out "
         "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "RR_ABI 103 (19.10.5): THE SYSTEM'S PODS - the eject's pod listed IN at "
+        "the station's POI, a map jump away (the entry OUT, no pod) and back (the "
+        "pod PUT BACK: EVT_PODBACK, IN, its record HERE), F9's flight replayed "
+        "by rrnav.play_system; every step after it on the pod put back, the "
+        "list empty after the pick-up. "
         "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
         "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
         "selection's (the pod there); the local scan's RANGE the real distance "

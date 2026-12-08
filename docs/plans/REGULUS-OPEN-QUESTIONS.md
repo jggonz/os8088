@@ -294,6 +294,14 @@ These change what gets built next. The rest can wait for the play test.
 - **Q31 LEAVE saves every time** you launch from a station (a floppy
   write each time). Keep, or save only when something changed? (SPEC
   19.18.6.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Keep
+    the save - its a 'you left a thing' interaction point that makes sense
+    to the user. However, it does mean we can take out the 'run started'
+    save - because they have to exit the station on a run start, and that
+    saves."* LEAVE keeps its save; NEW RUN writes nothing at its start (its
+    set-up only, docked) and the launch's save is the run's first, the one
+    that writes the slot (SPEC 18.22.1). Every path a new run takes docks
+    first - the home always has a station - so none skips it.
 - **Q32 Launching clears the utilities' cooldowns** (MANTLE ready again
   after a dock). Keep? (SPEC 19.18.6.)
 - **Q33 Should the station hail you again after a launch** (its name and
@@ -301,6 +309,15 @@ These change what gets built next. The rest can wait for the play test.
 - **Q34 CONTINUE resumes where the save says** - docked if it was saved
   docked, in flight if saved in flight. Or always docked? (SPEC 19.18.6;
   the diary, *The dock*.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"they
+    should be at the same system coords they saved at (though exact
+    position inside the area doesn't matter). I kept getting shunted to
+    'Anchor' - not every system needs an 'Anchor' and that is a free
+    teleport we don't want to give them."* Every save keeps NAV's HERE and
+    P (`run_place`); CONTINUE resumes at that POI, or in open space at that
+    P, docked if saved docked (SPEC 18.22.1). The shunt was NAV putting
+    every CONTINUE at the system's first station, and ANCHOR is only one of
+    the sixteen words a station's name is made of.
 - **Q35 Starter credits by background or by class?** Today 500 for every
   start. Recommended: by background (the class is already the trade-off).
   (SHIPS Q1.)
@@ -319,6 +336,11 @@ These change what gets built next. The rest can wait for the play test.
 - **Q85 The stations' run records keep 12 stations** (24 bytes); the
   thirteenth drops the oldest, which then has its stock back and would
   hail again. Enough? (SPEC 19.18.10.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Lets
+    double to 24, or if its only a few bytes, 36 since we're going to have
+    to add a good chunk of things (like comets, rock fields, etc)."* **36**
+    (72 bytes, 48 more): the save's slot record had the room, so the file
+    did not grow (SPEC 19.18.10's amendment).
 - **Q86 REFUEL's page steps**: a lane of jump fuel, 5 units of subspace a
   Left / Right, F fills both, and it opens filled (Enter at once is the old
   REFUEL ALL). Keep? (SPEC 19.18.10.)
@@ -419,6 +441,17 @@ These change what gets built next. The rest can wait for the play test.
 - **Q63 The demo inside the title's view**: recorded as an option "we may
   do or not". Still wanted? (SPEC 15.9.4.)
 
+- **Q115 A NEW RUN quit before its first launch is not saved** (2026-12-08,
+  `RR_ABI` 103): the run's first save is LEAVE's, so a player who quits
+  the game from the home station never wrote the slot - it shows what it
+  held (EMPTY, or the last run's end) and the pilot's choices are gone.
+  As built (the owner's rule: the launch saves), or save on quit too?
+  (SPEC 18.22.1.)
+- **Q116 A save in a LANE resumes at the gate it was entered from**, in the
+  system left (the run's node: the lane is not crossed until its arrival,
+  18.22). As built, or at the far gate of the system it was bound for?
+  (SPEC 18.22.1.)
+
 ## Factions and pilots (2026-12-08, `RR_ABI` 98)
 
 The factions plan's twelve questions are answered (its section 7). Open
@@ -444,9 +477,34 @@ from building it:
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103, `RR_SIMVER`
+    45): *"Can we easily persist it just while they are in the current
+    system? Aka, one list of pods, limited total count?"* One list of six
+    pods for the current system, saved, cleared by a lane, the oldest
+    dropped: each the POI it lies at and the thing's own bytes, so a pod
+    left at an area is PUT BACK when the ship returns and is scanned and
+    taken as a fresh one (SPEC 19.10.5). Pods in open space are not listed
+    (Q114).
 - **Q67 Breach thresholds**: a section lost below 2/3 and 1/3 of the hull,
   empty or not. Built as recommended (the alternative: only filled cells).
   (SHIPS Q3; SPEC 19.5.1.)
+- **Q111 An eject's loot records outlive its listed pod.** A pod's
+  stacks are loot records (16 in a run, 15 groups); when its list entry is
+  dropped (a seventh pod, a lane) the records stay LIVE and unreachable -
+  19.10.1's "dead drops" for Phase 5 - so a run that ejects and leaves
+  enough pods meets NO LOOT RECORD FREE. Free them when the entry goes
+  (recommended, until the dead drops have a design), or as built? (SPEC
+  19.10.5.)
+- **Q112 Six pods a system**, the oldest dropped by a seventh. Enough, or
+  more (5 bytes each, the slot record has 52 to spare)? (SPEC 19.10.5.)
+- **Q113 Two pods put back in one area lie together**, 60 m behind the
+  ship: the pick-up takes one, and the second waits until the ship has
+  left both and come back in (one answer a pod a visit). Spread them
+  (FLT bytes: its slot has 15 left), or as built? (SPEC 19.10.5.)
+- **Q114 A pod in OPEN SPACE is not listed** (an interception's drop, an
+  abort): no jump goes back to a point that is no POI, so it is lost when
+  you jump away, as before. Most kills happen there. List it under the
+  nearest POI instead, or as built? (SPEC 19.10.5.)
 
 ## Earning credits (2026-12-08, `RR_ABI` 95 and 96)
 
@@ -569,6 +627,10 @@ from building it:
   oldest record - a station then re-stocks its jump fuel and hails again,
   or a wreck can be worked again. A bigger table (a save version), a
   separate one, or as built? (SPEC 12.10.10, 19.18.10.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08, with Q85; `RR_ABI`
+    103): *"Lets double to 24, or if its only a few bytes, 36 since we're
+    going to have to add a good chunk of things (like comets, rock fields,
+    etc)."* The shared table is 36 records (REGULUS.SAV v7).
 - **Q105 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
   station; SCRAP is 8, ORE 30); ORE's icon, no yard's rate. A different
   name or icon, a better price, a buyer that pays more (a refinery, as a

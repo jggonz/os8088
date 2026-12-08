@@ -2411,6 +2411,42 @@ def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     st.lrange = S_.rlen(0, 0, ARRIVE_HU)
 
 
+def first_local(st, sy, h):
+    """A SYSTEM flight's FIRST TICK (RR_SIMVER 45, REGULUS-SPEC 18.22.1; NAV's
+    nv_lfirst): the local object is HERE's - a CL_LOCAL POI's kind, model, bump
+    and facing (where the setup put it: ARRIVE_HU dead ahead, its range); at a
+    body or in open space (h None) none at all. FLT's setup puts a station
+    there whatever HERE is; a CONTINUE resumes anywhere (nav_resume)."""
+    if h is None or is_body(sy['pois'][h]):
+        st.lkind = st.lmodel = 0
+        st.L = [0, 0, 0]
+        st.lbump = st.lrange = 0
+        st.lfc = st.lfs = 0
+        return
+    p = sy['pois'][h]
+    st.lkind = p['kind']
+    st.lmodel = local_model(p['model'])
+    st.lbump = S.local_bump(p['kind'], st.lmodel)
+    st.lfc, st.lfs = local_facing(p, bool(sy.get('genver')))
+
+
+def nav_resume(sy, here, P):
+    """CONTINUE's NAV block (RR_ABI 103, REGULUS-SPEC 18.22.1; NAV's rg_cont and
+    nv_reinit): at the saved HERE when it is a POI of the record - nav_init(sy,
+    at=here), its own place - else in OPEN SPACE at the saved P: here 0FFh,
+    P = P0 = Ps = P, the area built at P with nothing pinned. -> bytearray"""
+    if here is not None and here < len(sy['pois']):
+        return nav_init(sy, at=here)
+    nv = NavView(bytearray(nav_block_layout()[1]))
+    nv.flags = NVF_START
+    nv.keys = NV_KEYS
+    nv.sel = nv.dest = nv.tbest = nv.lane = 0xFF
+    nv.here = 0xFF
+    nv.P = nv.P0 = nv.Ps = list(P)
+    nv.set_items(make_area(sy, list(P))['items'])
+    return nv.b
+
+
 def depart(st):
     """A jump begins: the encounter is left behind (rrsim.despawn: no enemy,
     none of its slots) and so is the local object."""
@@ -2535,6 +2571,7 @@ def nav_tick(st, sy, inp):
     if flags & NVF_START:
         flags &= ~NVF_START
         h = opt(nv.here)
+        first_local(st, sy, h)          # (RR_SIMVER 45) the local object HERE's
         tgt = pois[h]['parent'] if h is not None and pois[h]['parent'] is not None else sy['light']
         if dirs[tgt] is not None:
             W = rebase(W, dirs[tgt])

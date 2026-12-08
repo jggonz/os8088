@@ -808,15 +808,15 @@ def intro_past(m, p):
 
 
 def undock(m, p, tag):
-    """NEW RUN starts DOCKED (RR_ABI 72): once its save is written, the
-    STATION screen - Esc LEAVEs (the launch, the save on the way out); back
-    in SYSTEM with that save's note gone"""
+    """NEW RUN starts DOCKED (RR_ABI 72): once its set-up is made, the
+    STATION screen - Esc LEAVEs (the launch, the save on the way out: the
+    run's FIRST, RR_ABI 103); back in SYSTEM with that save's note gone"""
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
     except M.MartyError:
         pass
     if not check(p.block()["mode"] == K["RRMO_STATION"], "%s: NEW RUN: mode %d after its "
-                 "save (want STATION: a run starts docked)" % (tag, p.block()["mode"])):
+                 "set-up (want STATION: a run starts docked)" % (tag, p.block()["mode"])):
         return
     p.wait_ticks(4)
     intro_past(m, p)
@@ -859,10 +859,17 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
               "%s: NEW RUN's save: the run's DOCK %d (want the first station + 1)"  # 66)
               % (tag, blk[fd]))
         blk[fd] = wb[fd]
-        fl = G.run_at("run_flags")      # (a locked class: RUNF_DEBUG, 19.7)
-        check(bool(blk[fl] & R.RUNF_DEBUG) == bool(cls),
-              "%s: NEW RUN's run_flags %02X (want RUNF_DEBUG %s)" % (tag, blk[fl], bool(cls)))
+        fl = G.run_at("run_flags")      # (a locked class: RUNF_DEBUG, 19.7; the
+        check(bool(blk[fl] & R.RUNF_DEBUG) == bool(cls)     # set-up made, RR_ABI 103:
+              and blk[fl] & (G.RUNF_FRESH | G.RUNF_SAVE) == G.RUNF_SAVE,  # its first
+              "%s: NEW RUN's run_flags %02X (want RUNF_DEBUG %s, SAVE owed, FRESH "  # save owed)
+              "done)" % (tag, blk[fl], bool(cls)))
         blk[fl] = wb[fl]
+        pl = G.run_at("run_place")      # (and the PLACE, sh_ship's: the home
+        hs = R.first_station(raw[K["RRST_SYS"]:K["RRST_SYS"] + 512])    # station)
+        check(blk[pl] == hs, "%s: NEW RUN's run_place HERE %d (want the home station %d)"
+              % (tag, blk[pl], hs))
+        blk[pl:pl + 8] = wb[pl:pl + 8]
         _g, nb, _r = R.new_run(cls, 0, gseed, R.meta_new())  # (and the pilot's
         for f, n in (("run_bg", 1), ("run_credits", 4), ("run_intro", 1),   # fields:
                      ("run_hold", 2 * R.CELLS)):                            # 15.10)
@@ -1217,7 +1224,9 @@ def run_one(tag, machine):
         # rr_ckpose leaves by the return door and SHL is INITed again before
         # the run's first save. The save
         # must still be made and the run must still dock. Red before 78:
-        # the view held under LOADING... for ever, never docked
+        # the view held under LOADING... for ever, never docked. Since RR_ABI
+        # 103 there is no save at the start: the SET-UP must survive the
+        # door (RUNF_FRESH in the RUN block) and the launch saves
         nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)", cls=1)
         r = p.command("evict", K["RRM_CK"])
         check(r[0] == 0, "%s: RRMB_EVICT RRM_CK (the composer's home) answered "
@@ -1234,18 +1243,21 @@ def run_one(tag, machine):
         check(order[:2] == ["gen", "video"], "%s: a second NEW RUN (NAV resident): %r - "
               "want the galaxy made BEFORE the cockpit's mode set (18.17: M2 emptied, NAV's "
               "INIT makes it, the page and GENERATING... on the glass)" % (tag, order))
-        try:
-            p.wait(lambda d: d["bracket"] and not d["flags"] & K["RRDF_VHOLD"]
-                   and p.cache(d)["doors"] > doors0, "NEW RUN's first save after "
+        fl = G.run_at("run_flags")      # (RR_ABI 103: the set-up is the RUN
+        try:                            # block's RUNF_FRESH, so a door loses it not)
+            p.wait(lambda d: d["bracket"] and p.cache(d)["doors"] > doors0
+                   and d["mode"] == K["RRMO_STATION"], "NEW RUN docked after "
                    "the composer's return door", 60.0)
         except M.MartyError:
             pass
         d = p.block()
-        check(p.cache(d)["doors"] > doors0 and not d["flags"] & K["RRDF_VHOLD"],
+        rf = run_block(m, p)[fl]
+        check(p.cache(d)["doors"] > doors0 and d["mode"] == K["RRMO_STATION"]
+              and rf & (G.RUNF_FRESH | G.RUNF_SAVE) == G.RUNF_SAVE,
               "%s: NEW RUN as KITE, the composer's home forgotten: its RETURN DOOR "
-              "(doors %d -> %d) and the run's first save after it (RRDF_VHOLD %s: "
-              "set = LOADING... for ever)" % (tag, doors0, p.cache(d)["doors"],
-                                             bool(d["flags"] & K["RRDF_VHOLD"])))
+              "(doors %d -> %d), the run's set-up made after it and docked (mode %d, "
+              "run_flags %02X: want FRESH done, its first save owed)"
+              % (tag, doors0, p.cache(d)["doors"], d["mode"], rf))
         if fly_run(m, p, tag, RSEED, cyc, cls=1) is None:
             return
         to_title(p)
@@ -2417,19 +2429,51 @@ def save_one(tag, machine, fence=False):
         box_is(m, p, SH, tag, "a fresh disk")
         RF.shot(m, tag, "s0-title-nosave")
         title_new(m, p, SH, tag, "no save")
-        # 2. NEW RUN 2A17 - the slot written LIVE at the run's first frames
+        # 2. NEW RUN 2A17 - NO write at its start (RR_ABI 103, 18.22.1: the
+        # slot EMPTY while the run sits docked); LEAVE's launch writes it LIVE
         # (the session's first write: the whole file) - one LANE flown (G6:
         # node, from, jumps and visited move at the arrival) - F10 inside it
         # refused - and 2 kills poked; then F10
         nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)")
         p.wait_ticks(2)
-        spine = p.block()["spine"]
-        r = timed(m, spine, SP["rr_rwrite"], svc_back,
-                  lambda: m.key("Enter"), "NEW RUN's write")
-        cost(tag, "NEW RUN's save (the session's first: the whole file)", r)
-        if fly_run(m, p, tag, 0x2A17, None) is None:
+        NK.key(p, "Enter", "NEW RUN 2A17")
+        if fly_run(m, p, tag, 0x2A17, None, docked=True) is None:
             return
         g = G.galaxy(0x2A17)
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(4)
+        intro_past(m, p)
+        fw, sw, _ = sav(p)
+        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS
+              and p.block()["mode"] == K["RRMO_STATION"],
+              "%s: NEW RUN docked at home: the file's why %d, the slots %r, mode %d (want "
+              "NOTHING written yet - RR_ABI 103: the launch's save is the first)"
+              % (tag, fw, sw, p.block()["mode"]))
+        spine = p.block()["spine"]
+        r = timed(m, spine, SP["rr_rwrite"], svc_back,
+                  lambda: m.key("Escape"), "LEAVE's write")
+        cost(tag, "LEAVE's save, NEW RUN's first (the session's first: the whole file)", r)
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        try:
+            M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "LEAVE's save", guest=8.0)
+            M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0, "the note to go", guest=8.0)
+        except M.MartyError:
+            pass
+        why, rec = rrec(p)
+        wy, rc = R.load_slot(rec, 1)
+        hs = R.first_station(bytes(G.new_run(0x2A17)[2]))
+        rb = rc["run"] if wy == R.SW_OK else bytes(R.RUN_SAVED)
+        check(why == R.SW_OK and wy == R.SW_OK and rc["state"] == R.SS_LIVE
+              and rc["meta"] == meta and rb[G.run_at("run_flags") + 1] == 0
+              and not rb[G.run_at("run_flags")] & (G.RUNF_SAVE | G.RUNF_FRESH)
+              and G.run_place(rb)[0] == hs,
+              "%s: LEAVE: slot 1 (why %d, rrship %d) is not NEW RUN's LIVE record in flight "
+              "at the home station %d (META %r, DOCK %d, flags %02X, place %r)"
+              % (tag, why, wy, hs, rc and rc.get("meta"), rb[G.run_at("run_flags") + 1],
+                 rb[G.run_at("run_flags")], G.run_place(rb)))
         # the SHIP (18.22): worn before the lane, so the lane must carry it
         # and the save and CONTINUE give it back
         o = S.offs_of
@@ -2539,10 +2583,13 @@ def save_one(tag, machine, fence=False):
                   "%s: CONTINUE: RRST_SYS is not the saved node's system" % tag)
             node = wb[G.run_at("run_node")]
             sx = G.generate(G.node_context(gg, node))
-            hi = next(i for i, q in enumerate(sx["pois"]) if not N.is_body(q))
-            check(nv.here == hi and st.lkind == N.K_STATION and nv.mode == N.NM_AREA,
-                  "%s: CONTINUE: NAV here %d mode %d, the local object %d (want node %d's "
-                  "station %d, AREA)" % (tag, nv.here, nv.mode, st.lkind, node, hi))
+            hi, _P = G.continue_place(wb, sx)       # (RR_ABI 103, 18.22.1: WHERE
+            hk = sx["pois"][hi]["kind"] if hi is not None else 0    # it was saved -
+            check(hi is not None and nv.here == hi and st.lkind == hk   # the lane's
+                  and hk == N.K_GATE and nv.mode == N.NM_AREA,          # far gate -
+                  "%s: CONTINUE: NAV here %d mode %d, the local object %d (want node %d's "  # never
+                  "POI %s where it was saved, a GATE, AREA - not the first station)"    # the
+                  % (tag, nv.here, nv.mode, st.lkind, node, hi))   # first station)
             check(node == to and node != g["home"],
                   "%s: CONTINUE at node %d (want %d, the lane's far end)" % (tag, node, to))
             cls = G.ship_class(wb, S.player_class("CORSAIR"))   # (a CLASS: 23)
@@ -2624,11 +2671,11 @@ def save_one(tag, machine, fence=False):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, 0x2A17, None) is None:
             return
-        try:                            # (NEW RUN's own save first, and its
+        try:                            # (NEW RUN's first save - LEAVE's since
             M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "NEW RUN's save",
-                    guest=8.0)          # note's hold gone - 19.7.1: so the map's
-            M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0,  # RUN SAVED
-                    "NEW RUN's note to go", guest=8.0)  # is its own, not that one)
+                    guest=8.0)          # RR_ABI 103 - and its note's hold gone:
+            M.until(m, lambda mm: link(mm, p, "RRSL_NHOLD") == 0,  # so the map's RUN
+                    "NEW RUN's note to go", guest=8.0)  # SAVED is its own, not that one)
         except M.MartyError:
             pass
         meta = R.load_slot(rrec(p)[1], 1)[1]["meta"] if rrec(p)[0] == R.SW_OK else meta
@@ -2730,27 +2777,52 @@ def slot_key(m, p, SH, tag, n):
 
 def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
     """NEW RUN in the selected (empty) slot by keys: Enter on the first choice,
-    Enter on the seed page; the run's flight, NEW RUN's save made (the
-    selected slot's record a LIVE run of `gseed`) -> True"""
+    Enter on the seed page; the run's flight -> True. Since RR_ABI 103
+    (REGULUS-SPEC 18.22.1) NEW RUN writes NOTHING at its start - the run sits
+    docked with its first save owed (RUNF_SAVE) and LEAVE's launch writes the
+    slot. `docked`: left docked, the slot NOT yet written (checked); else
+    undocked, the selected slot's record a LIVE run of `gseed`. `timed_as`
+    (the spine's map, the cost's label): that first write - LEAVE's - timed"""
     title_new(m, p, SH, tag, "before NEW RUN")
     nr_pages(m, p, "NEW RUN (the first choice)")
     p.wait_ticks(2)
+    n = selected(p)
+    before = rrec(p, n)
+    NK.key(p, "Enter", "NEW RUN %04X -> fly" % gseed)
+    if fly_run(m, p, tag, gseed, None, docked or timed_as is not None) is None:
+        return False
+    if docked:
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        except M.MartyError:
+            pass
+        rf = run_block(m, p)
+        gs = struct.unpack_from("<H", rf, G.run_at("run_gseed"))[0]
+        return check(rrec(p, n) == before and gs == gseed
+                     and rf[G.run_at("run_flags")] & G.RUNF_SAVE,
+                     "%s: NEW RUN docked: slot %d %s, the block's galaxy %04X, flags %02X "
+                     "(want the slot untouched - its first save is the launch's - %04X, "
+                     "RUNF_SAVE owed)" % (tag, n, "untouched" if rrec(p, n) == before
+                                          else "WRITTEN", gs, rf[G.run_at("run_flags")],
+                                          gseed))
     if timed_as is not None:
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(4)
+        intro_past(m, p)
         lst = "build/regulus.lst"
         r = timed(m, p.block()["spine"], timed_as[0]["rr_rwrite"],
                   after_call(lst, r"call \[rr_svtab \+ bx\]"),
-                  lambda: m.key("Enter"), "NEW RUN's write")
+                  lambda: m.key("Escape"), "LEAVE's write (NEW RUN's first)")
         cost(tag, timed_as[1], r)
-    else:
-        NK.key(p, "Enter", "NEW RUN %04X -> fly" % gseed)
-    if fly_run(m, p, tag, gseed, None, docked) is None:
-        return False
-    # NEW RUN's save is LOADING's (18.22, RR_ABI 50) and the run starts
-    # DOCKED (RR_ABI 72): undocked, LEAVE's own save has come and gone
-    # (undock waited it out) and the line is the home station's hail, so the
-    # NOTE is not what says the save was made (19.7.1: "the save is made and
-    # the record and file written whether it is seen or not"). The RECORD is:
-    # the selected slot LIVE, this galaxy's run
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+    # undocked, LEAVE's save has come and gone (undock waited it out) and the
+    # line is the home station's hail, so the NOTE is not what says the save
+    # was made (19.7.1: "the save is made and the record and file written
+    # whether it is seen or not"). The RECORD is: the selected slot LIVE,
+    # this galaxy's run
     try:
         M.until(m, lambda mm: rrec(p)[0] == R.SW_OK, "NEW RUN's record", guest=8.0)
     except M.MartyError:

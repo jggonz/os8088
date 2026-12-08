@@ -798,6 +798,73 @@ def nav_cont(img, seeds):
     return bad, ins
 
 
+def nav_place(img, seeds):
+    """CONTINUE WHERE IT WAS SAVED (RR_ABI 103, REGULUS-SPEC 18.22.1): NAV's
+    INIT on a CONTINUE's scenario (nv_reinit after rg_cont) against
+    rrnav.nav_resume - the saved HERE a station, a gate, another local POI, a
+    body (pinned), open space at a P, and a hostile HERE past the record's
+    POIs (open space): NAV's HERE, P, P0, Ps and the area's items. And the
+    first TICK's local object (nv_lfirst, rrnav.first_local): HERE's kind,
+    or none. -> [problems], cases"""
+    import rrnav as N
+    bad, n = [], 0
+    sc = K["RRST_SCEN"]
+    fl = K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
+    lay = dict((nm, (at, sz)) for nm, at, sz in N.nav_block_layout()[0])
+    for s in seeds:
+        g, b, _ = G.new_run(s)
+        for node in (g["home"], g["regulus"]):
+            sy = G.generate(G.node_context(g, node))
+            pois = sy["pois"]
+            loc = [i for i, q in enumerate(pois) if not N.is_body(q)]
+            bod = [i for i, q in enumerate(pois) if N.is_body(q)]
+            gate = [i for i in loc if pois[i]["kind"] == N.K_GATE]
+            places = [(loc[0], [0, 0, 0]), (loc[-1], [0, 0, 0]), (bod[-1], [0, 0, 0]),
+                      (0xFF, [1234, -2345, 96]), (200, [-500, 700, -32])]
+            if gate:
+                places.append((gate[0], [9, 9, 9]))
+            for here, P in places:
+                blk = bytearray(b)
+                blk[G.run_at("run_node")] = node
+                blk[G.run_at("run_ship")] = 1           # (a ship record, WREN's)
+                blk = bytearray(G.put_place(bytes(blk), here, P))
+                rec = R.load_slot(R.slot_bytes(1, R.SS_LIVE, R.meta_new(), bytes(blk), b"X"), 1)[1]
+                nav = T.Nav(img)
+                nav.poke(RUN, bytes(KEPT))
+                nav.poke(RUN, G.continue_block(rec))
+                nav.poke(SYS, bytes(512))
+                nav.poke(sc + K["RRSN_FLAGS"], [fl])
+                nav.call(K["RRV_INIT"])
+                nvb = bytes(nav.mu.mem_read((T.STATE << 4) + K["RRST_NAV"], N.nav_block_layout()[1]))
+                h, PP = G.continue_place(bytes(blk), sy)
+                want = N.nav_resume(sy, h, PP)
+                n += 1
+                for f in ("here", "P", "P0", "Ps", "nitem", "item"):
+                    at, sz = lay[f]
+                    if nvb[at:at + sz] != bytes(want[at:at + sz]):
+                        bad.append("seed %04X node %d place %r: NAV's %s %s, nav_resume %s"
+                                   % (s, node, (here, P), f, nvb[at:at + sz].hex(),
+                                      bytes(want[at:at + sz]).hex()))
+                        break
+                else:
+                    nav.poke(sc + K["RRSN_FLAGS"], [fl & ~K["RRSNF_NEW"]])  # FLT's setup's
+                    st = RS.new_system(nav=bytes(nvb))                     # station ahead
+                    sim = bytearray(RS.pack(st))
+                    nav.poke(0, bytes(sim[:RS.STATE_SIZE]))
+                    nav.call(K["RRV_M_TICK"], 0)
+                    after = RS.unpack_into(RS.Rec(RS.STATE), RS.STATE, bytes(
+                        nav.mu.mem_read(T.STATE << 4, RS.STATE_SIZE)))
+                    ref = RS.unpack_into(RS.Rec(RS.STATE), RS.STATE, bytes(sim[:RS.STATE_SIZE]))
+                    N.first_local(ref, sy, h)
+                    if (after.lkind, after.lmodel, after.lbump, after.lfc, after.lfs) != \
+                            (ref.lkind, ref.lmodel, ref.lbump, ref.lfc, ref.lfs):
+                        bad.append("seed %04X node %d place %r: the first tick's local object "
+                                   "%r, first_local %r" % (s, node, (here, P),
+                                                           (after.lkind, after.lmodel, after.lbump),
+                                                           (ref.lkind, ref.lmodel, ref.lbump)))
+    return bad, n
+
+
 def main():
     nseeds = SEEDS
     if "--seeds" in sys.argv:
@@ -865,6 +932,11 @@ def main():
     if ins:
         print("  CONTINUE: %d instructions mean, %d worst (the galaxy and the node's system)"
               % (sum(ins) // len(ins), max(ins)))
+    bad, n = nav_place(nvimg, seeds[:4])
+    check(not bad, "NAV's CONTINUE resumes WHERE IT WAS SAVED (nv_reinit, rrnav.nav_resume) "
+          "on %d places - a station, a local POI, a gate, a body, open space, a hostile "
+          "HERE - and the first tick's local object is rrnav.first_local's" % n,
+          "REGULUS-SPEC 18.22.1: " + "; ".join(bad[:3]))
     # RED ARMS
     i = spimg.index(b"\xD1\xC2", SS["rr_ssum"])             # rol dx, 1
     red = bytearray(spimg)

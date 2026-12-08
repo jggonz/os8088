@@ -120,13 +120,13 @@ sh_init:
     mov byte [sh_vredo], 0
     mov word [sh_pend], sh_cache    ; (no page on the card yet)
     mov byte [sh_dkq], SH_DKWAIT    ; A RUN'S START, THROUGH A DOOR (RR_ABI
-    mov es, [rr_ctx + RRC_SDS]      ; 78, 7.4, 18.22): a docked start is owed
-    mov al, [es:RR_DBG_OFF + RRDB_FLAGS] ; whenever the run's DOCK byte says so
-    and al, RRDF_RESUME | RRDF_VHOLD ; in flight (sh_dockgo refuses a 0), and
-    cmp al, RRDF_RESUME | RRDF_VHOLD ; NEW RUN's first save is owed while the
-    jne .nr                         ; spine's RRDF_VHOLD stands - a return
-    inc byte [sh_rnq]               ; door (the composer, STN in M4) zeroed
-.nr:                                ; both bytes with this bss
+                                    ; 78, 7.4, 18.22): a docked start is owed
+                                    ; whenever the run's DOCK byte says so in
+                                    ; flight (sh_dockgo refuses a 0); NEW RUN's
+                                    ; set-up and first save are the RUN
+                                    ; block's (RRRNF_FRESH, RRRNF_SAVE: RR_ABI
+                                    ; 103), so a door that zeroes this bss
+                                    ; loses neither
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -348,7 +348,6 @@ sh_title:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
-    call sh_vfree                   ; (a run that never flew: no view held)
     mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
@@ -1730,18 +1729,6 @@ sh_flight:
     mov byte [sh_rsq], 0
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
-    cmp byte [sh_rnq], 0            ; NEW RUN's slot written (19.7, H-S10):
-    je .nn                          ; its first flying frames, once NAV has
-                                    ; made the block - the save F10 makes,
-                                    ; as RRRQ_NEW with the new pilot's META;
-                                    ; armed again at every flying mode's
-                                    ; entry until it is made (a map opened
-                                    ; in the first frames does not lose it)
-    mov byte [sh_rsx], 0            ; (this frame's: the view is held -
-    mov byte [sh_rsq], 1            ; RRDF_VHOLD - so the write's pause is
-    mov si, sh_s_rsave              ; LOADING's, not the world's: 19.7)
-    call sh_nhold
-.nn:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
 .on:
@@ -1848,12 +1835,11 @@ sh_flight:
     call sh_runtk                   ; a run's counters, REGULUS, the save
     jc .x                           ; (a mode asked for)
     cmp byte [sh_dkq], 0            ; A RUN'S START DOCKED (RR_ABI 72): NEW
-    je .r0                          ; RUN, once its save is written; CONTINUE
-    mov al, [sh_rnq]                ; of a run saved docked - SH_DKWAIT
-    or al, [sh_rsq]                 ; flying frames after the save, so the
-    jnz .r0                         ; cockpit's fields are drawn once (the
-    dec byte [sh_dkq]               ; view was held until the save, 19.7)
-    jnz .r0
+    je .r0                          ; RUN, once its set-up is made (RR_ABI
+    cmp byte [sh_rsq], 0            ; 103: no save - the launch's is its
+    jne .r0                         ; first); CONTINUE of a run saved docked -
+    dec byte [sh_dkq]               ; SH_DKWAIT flying frames, so the cockpit's
+    jnz .r0                         ; fields are drawn once
     call sh_dockgo
     jnc .x
 .r0:
@@ -1930,6 +1916,12 @@ sh_runtk:
     jc .x
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_ALIVE
     jz .x
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_FRESH
+    jz .ck                          ; NEW RUN's SET-UP, its first frame (RR_ABI
+    push dx                         ; 103): what its first save did, without
+    call sh_nset                    ; the write
+    pop dx
+.ck:
     add [es:RRST_RUN + RRRN_CLOCK], dx
     adc word [es:RRST_RUN + RRRN_CLOCK + 2], 0
     cmp byte [sh_mode], RRMO_SYSTEM ; (JUMP has no FLT frame: its packet
@@ -1969,14 +1961,13 @@ sh_runtk:
     jnz .x
     call sh_ship                    ; the ship as it is, into the block
     mov al, RRRQ_SAVE
-    cmp byte [sh_rnq], 0
-    je .sg
-    mov byte [sh_rnq], 0            ; NEW RUN's: the slot's META (a new
-    call sh_dock1                   ; (saved DOCKED at home's first station)
-    call sh_mload                   ; pilot's on an empty slot) with the
-    call sh_nrun3                   ; (the run's pilot, bank, cargo: H5)
-    or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; tutorial marked, the class
-    mov es, [rr_ctx + RRC_STATE]    ; and background remembered
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_SAVE
+    jz .sg                          ; NEW RUN's FIRST save (the launch's, RR_ABI
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_SAVE & 0FFh ; 103): the slot
+    call sh_mload                   ; written LIVE, its META (a new pilot's on
+    or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; an empty slot) with the
+    mov es, [rr_ctx + RRC_STATE]    ; tutorial marked, the class and the
+                                    ; background remembered
     mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS - 1]
     mov [sh_meta + RRMS_LCLASS], ah
     mov al, [es:RRST_RUN + RRRN_BG]
@@ -1987,7 +1978,6 @@ sh_runtk:
     mov al, RRRQ_NEW
 .sg:
     RR_SVC RRSV_RUN
-    call sh_vfree                   ; (the view shown again: 19.7)
     call sh_rsmsg
     call sh_nhold                   ; (its answer holds the line too)
     cmp byte [sh_rsx], 0
@@ -2001,6 +1991,21 @@ sh_runtk:
     ret
 
 SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
+
+; sh_nset - NEW RUN's SET-UP (RR_ABI 103, REGULUS-SPEC 18.22.1), in the run's
+; first frame, RRRNF_FRESH: the ship into the block (its reserves and tanks,
+; sh_ship), DOCKED at home's first station (sh_dock1), the pilot, bank,
+; cargo and arrival's step (sh_nrun3, with the slot's META) - what NEW RUN's
+; save did before it, and no write: RRRNF_SAVE stands until the run's first
+; save, the launch's, writes the slot. ES = STATE, kept
+sh_nset:
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_FRESH & 0FFh
+    call sh_ship
+    call sh_dock1
+    call sh_mload
+    call sh_nrun3
+    mov es, [rr_ctx + RRC_STATE]
+    ret
 
 ; sh_dock1 - NEW RUN starts DOCKED (REGULUS-SPEC 18.22, H-S26; RR_ABI 72): the
 ; RUN block's DOCK byte the system record's first STATION + 1 (0: none).
@@ -2358,8 +2363,6 @@ sh_f_rrhead:
 ; handed to the spine's RRSV_RUN END with the block - and the file written;
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
 sh_rrun:
-    mov byte [sh_rnq], 0            ; (END writes the slot whatever it held)
-    call sh_vfree
     call sh_mload                   ; META as the slot holds it
     mov es, [rr_ctx + RRC_STATE]
     call sh_ship                    ; the ship as it ended, into the block
@@ -2400,7 +2403,7 @@ sh_rrun:
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
 ; shield, energy, the mounts' rounds, flares and the power routing (19.6:
-; H1). Clobbers AX
+; H1); and the place (run_place: NAV's HERE and P, RR_ABI 103). Clobbers AX
 %if RRSH_ROUTE != RRSH_FLARES + 1
  %error "sh_ship writes the flares and the routing as one word"
 %endif
@@ -2439,6 +2442,18 @@ sh_ship:
     mov al, [es:FS_pflare]
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
+    cmp byte [es:RRST_NAV + FNV_MODE], FNM_LANE
+    je .np                          ; ...and WHERE (RR_ABI 103, 18.22.1):
+    mov al, [es:RRST_NAV + FNV_HERE] ; NAV's HERE and P, CONTINUE's place
+    xor ah, ah                      ; (in a LANE: the gate NAV wrote at its
+    mov [es:RRST_RUN + RRRN_PLACE], ax  ; entry)
+    mov ax, [es:RRST_NAV + FNV_P]
+    mov [es:RRST_RUN + RRRN_PLACE + 2], ax
+    mov ax, [es:RRST_NAV + FNV_P + 2]
+    mov [es:RRST_RUN + RRRN_PLACE + 4], ax
+    mov ax, [es:RRST_NAV + FNV_P + 4]
+    mov [es:RRST_RUN + RRRN_PLACE + 6], ax
+.np:
     test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_FUEL  ; ...and the TANKS (F1:
     jz .r                           ; NAV's block, a run's flight)
     mov ax, [es:RRST_NAV + FNV_JFUEL]
@@ -2851,13 +2866,8 @@ sh_ngo:
     shl ax, cl
     or al, [sh_npk]
     mov [es:RRST_NPICK], ax
-    mov byte [sh_dkq], SH_DKWAIT    ; (and then docked)
-    mov byte [sh_rnq], 1            ; the slot's save owed - made in the
-    push es                         ; system's FIRST frame, the view held
-    mov es, [rr_ctx + RRC_SDS]      ; under LOADING... till then (19.7)
-    or byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_VHOLD
-    pop es
-    mov ax, [sh_rseed]
+    mov byte [sh_dkq], SH_DKWAIT    ; (and then docked; no save until the
+    mov ax, [sh_rseed]              ; launch's - RR_ABI 103, 18.22.1)
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
@@ -3027,9 +3037,7 @@ sh_dec:
 ; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
-    mov byte [sh_rnq], 0
     mov byte [sh_dkq], SH_DKWAIT    ; (docked when it was saved docked)
-    call sh_vfree
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
     jc .x
@@ -3064,18 +3072,6 @@ sh_rungo:
     RR_SVC RRSV_MODREQ
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
-
-; sh_vfree - RRDF_VHOLD off: NEW RUN's first save is written (or owed no
-; more), and the spine runs the renderer and VID again (19.7). Keeps every
-; register and the flags
-sh_vfree:
-    pushf
-    push es
-    mov es, [rr_ctx + RRC_SDS]
-    and byte [es:RR_DBG_OFF + RRDB_FLAGS], ~RRDF_VHOLD & 0FFh
-    pop es
-    popf
-    ret
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end
@@ -3261,10 +3257,34 @@ sh_save:
     je .rft                         ; 6 records of two bytes
     cmp al, FEVT_RELOAD             ; EVT_RELOAD (RR_SIMVER 30): (0, 11 | a)
     je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
+    cmp al, FEVT_PODBACK            ; EVT_PODBACK (RR_SIMVER 45): (0, 15 | t),
+    je .pb                          ; (0, seed), (0, src) -> (0, 15, 4, ...)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
     call sh_sysrec
     jmp short .rec
+.pb:                                ; -> (0, 15, 4, tloot, tseed, tsrc)
+    mov al, 4
+    call .rl1
+    mov si, [sh_rp]
+    add word [sh_rp], 6
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    inc si
+    movsw
+    inc si
+    movsb
+    pop ds
+    jmp .rec
+.rl1:                               ; (0, the event, AL bytes, AH)
+    push ax
+    xor al, al
+    stosb
+    mov al, [sh_inw]
+    stosb
+    pop ax
+    stosw
+    ret
 .rl:
     xor al, al
     stosb
@@ -4411,7 +4431,6 @@ SV sh_tcls, 1                       ; ...its class (sh_tpil + 1: the view's ship
 SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
                                     ; wait (1, 2: frames; 0 drawn)
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
-SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
 SV sh_dkq, 1                        ; a run's start DOCKED owed (RR_ABI 72)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
 SV sh_rl2, 44

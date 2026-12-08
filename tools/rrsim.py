@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 44          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 45          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -482,6 +482,14 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (rrnav.row_faction), resolved ONCE in the spawn
                         #    record's faction byte - the ladder, the parley
                         #    and the pilot pick all read the resolved one
+                        # 45: THE SYSTEM'S PODS AND THE PLACE (RR_ABI 103,
+                        #    REGULUS-SPEC 19.10.5, 18.22.1): EVT_PODBACK -
+                        #    a listed pod put back in its area (pod_back);
+                        #    and a SYSTEM flight's FIRST TICK makes the local
+                        #    object HERE's (rrnav.nav_tick step 6: a local
+                        #    POI's kind, model, bump and facing; none at a
+                        #    body or in open space), so a CONTINUE starts
+                        #    where it was saved
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -3790,6 +3798,10 @@ EVT_SALVAGE = 14        # 1 byte (RR_SIMVER 39, REGULUS-SPEC 12.10.9): an area
 EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
                         # mounts' racks and the flares, as FLT's link left them
                         # when a SYSTEM flight's encounter ended (reload())
+EVT_PODBACK = 15        # 4 bytes (RR_SIMVER 45, REGULUS-SPEC 19.10.5): db tloot,
+                        # dw tseed, db tsrc - a pod of the system's list put
+                        # back in its area as the ship returns (pod_back);
+                        # FLT records it from the link's RRSL_PODB (SCR's)
 EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
@@ -3829,6 +3841,27 @@ def pod_born(st, group, seed=0):
     th.trange = rlen(0, 0, POD_BACK)
     st.thing[n] = th
     return n
+
+
+def pod_back(st, tloot, tseed, tsrc):
+    """EVT_PODBACK (RR_SIMVER 45, 19.10.5): A LISTED POD PUT BACK - the area the
+    ship is in holds it again (SCR's rrship.pods_sync asked, outside the tick).
+    Into thing_new's thing - the first empty, else over the OLDEST (SCR asks
+    only while one is empty, so nothing is displaced but by a race): a
+    TK_POD where an eject's is born (T = (0, 0, -POD_BACK)), trad POD_RAD,
+    tmodel MDL_POD, trange rlen(T), and the pod's own tloot, tseed and tsrc -
+    so what it holds (rrship.pod_stacks) is what it held. No draw."""
+    n = thing_new(st)
+    th = Rec(THING)
+    th.tkind = TK_POD
+    th.tsrc = tsrc & 0xFF
+    th.tseed = tseed & 0xFFFF
+    th.T = [0, 0, (-POD_BACK) << 8]
+    th.trad = POD_RAD
+    th.tloot = tloot & 0xFF
+    th.tmodel = MDL_POD
+    th.trange = rlen(0, 0, POD_BACK)
+    st.thing[n] = th
 
 
 def kill_pod(st, field):
@@ -3935,6 +3968,8 @@ def apply_event(st, eid, data):
         talk_event(st, data[0])
     elif eid == EVT_POD and len(data) == 1:
         pod_born(st, data[0])
+    elif eid == EVT_PODBACK and len(data) == 4:
+        pod_back(st, data[0], data[1] | data[2] << 8, data[3])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
         thing_drop(st, data[0])
     elif eid == EVT_SALVAGE and len(data) == 1 and data[0] & SALV_LOCAL and LAYOUT == 22:
@@ -6301,6 +6336,8 @@ def emit(outdir):
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FNV_FLAGS equ %d' % nvb()['FLAGS'], 'FNV_JFUEL equ %d' % nvb()['JFUEL'],
          'FNV_SFUEL equ %d' % nvb()['SFUEL'], 'FNV_JCAP equ %d' % nvb()['JCAP'],
+         'FNV_HERE equ %d' % nvb()['HERE'], 'FNV_P equ %d' % nvb()['P'], 'FNV_MODE equ %d' % nvb()['MODE'],
+         'FEVT_PODBACK equ %d' % EVT_PODBACK,
 
          'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
          'FEVT_ROUTE equ %d' % EVT_ROUTE, 'FEVT_PSTAT equ %d' % EVT_PSTAT,

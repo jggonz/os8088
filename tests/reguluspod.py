@@ -9,6 +9,14 @@ station LEFT; then:
   1. I, E, Y, I: the cursor's stack EJECTED (STN) - the loot record LIVE |
      POD | HERE of group 1, and at FLT's next tick the AREA'S POD: a TK_POD
      thing of tloot 1, model RRMDL_POD;
+  1a. THE SYSTEM'S PODS (RR_ABI 103, 19.10.5; the owner: "one list of
+     pods, limited total count"): the pod listed IN at the station's POI
+     (run_pods); a JUMP by the map to the nearest other POI - the entry
+     OUT, no pod there; a jump BACK - the pod PUT BACK (SCR's RRSL_PODB,
+     FLT's EVT_PODBACK: a TK_POD of tloot 1 again), the entry IN, the loot
+     record HERE again; F9's FLIGHT00.RRC replayed by rrnav.play_system
+     (the EVT_PODBACK in it, the replay's pod the guest's). Every step after
+     this one - the scanner, S, the pick-up - is on the POD PUT BACK;
   1b. THE POD ON THE SCANNER (RR_ABI 95, 13.5.1): beside the home station
      the contact is the POD (it wins over the local object) - FLT's block
      NOTGT | FIELD | POD, RANGE the pod's trange; VID's caches on every page
@@ -138,6 +146,101 @@ def hold_of(run):
 def loot_of(run):
     lo = R.run3_at("run_loot")
     return [tuple(run[lo + 4 * k:lo + 4 * k + 4]) for k in range(R.LOOT_N)]
+
+
+def pods_of(run):
+    return R.pods_list(run)
+
+
+def jump_to(m, p, tag, sy, target):
+    """M, Down to POI `target`, J (Enter on VGA), the jump to its end"""
+    npoi = len(sy["pois"])
+    M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    NK.key(p, "KeyM", "M: the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(4)
+    nv = NK.nav_now(m, p)
+    sel = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    for _ in range((target - sel) % npoi):
+        NK.key(p, "ArrowDown", "Down: the map's choice")
+    p.wait_ticks(4)
+    NK.key(p, "KeyJ" if tag == "cga" else "Enter", "engage from the map")
+    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
+            "J to spool", guest=10.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA and NK.nav_now(mm, p).here
+            == target, "the jump to %d" % target, guest=120.0)
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+    p.wait_ticks(6)
+
+
+def list_round(m, p, tag):
+    """1a: the pod left at the station's POI and found again (19.10.5)"""
+    import subprocess
+    import tempfile
+    import rrgal as G
+    g = G.galaxy(0x2A17)
+    sy = G.generate(G.node_context(g, g["home"]))
+    h = NK.nav_now(m, p).here
+    run = run_part(m, p)
+    check(pods_of(run) == [(1, h, True, 0, 0)], "%s: the eject's pod listed: %r (want "
+          "[(1, %d, IN, 0, 0)])" % (tag, pods_of(run), h))
+    ph = N.ppos(sy["pois"][h])
+    far = min((i for i in range(len(sy["pois"])) if i != h),
+              key=lambda i: sum((a - b) ** 2 for a, b in zip(N.ppos(sy["pois"][i]), ph)))
+    jump_to(m, p, tag, sy, far)
+    run = run_part(m, p)
+    check(pods_of(run) == [(1, h, False, 0, 0)]
+          and not any(t["kind"] == S.TK_POD for t in things(m, p)),
+          "%s: at POI %d: the list %r, things %r (want the entry OUT, no pod)"
+          % (tag, far, pods_of(run), things(m, p)))
+    shot(m, tag, "1a-away")
+    jump_to(m, p, tag, sy, h)
+    try:
+        M.until(m, lambda mm: any(t["kind"] == S.TK_POD for t in things(mm, p)),
+                "the pod put back", guest=6.0)
+    except M.MartyError:
+        pass
+    run = run_part(m, p)
+    th = things(m, p)
+    lt = [r for r in loot_of(run) if r[3] & R.LF_LIVE]
+    check(pods_of(run) == [(1, h, True, 0, 0)]
+          and [t["loot"] for t in th if t["kind"] == S.TK_POD] == [1]
+          and lt and lt[0][3] == R.LF_LIVE | R.LF_POD | R.LF_HERE | 1 << R.LF_GSH,
+          "%s: back at POI %d: the list %r, things %r, loot %r (want the pod put back "
+          "IN, a TK_POD of group 1, its record HERE)" % (tag, h, pods_of(run), th, lt))
+    shot(m, tag, "1a-back")
+    NK.key(p, "F9", "F9: the flight with the pod put back")
+    p.wait_ticks(120)
+    with tempfile.TemporaryDirectory() as td:
+        img, rrc = os.path.join(td, "b.img"), os.path.join(td, "f.rrc")
+        m.pause()
+        try:
+            m.flush(1, path=img)
+        finally:
+            m.run()
+        r = subprocess.run(["mcopy", "-o", "-i", img, "::FLIGHT00.RRC", rrc],
+                           env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+                           capture_output=True, text=True)
+        if not check(r.returncode == 0, "%s: F9 wrote no FLIGHT00.RRC on B: (%s)"
+                     % (tag, r.stderr.strip())):
+            return
+        data = open(rrc, "rb").read()
+    evs = []
+    try:
+        ok, msg, fin = N.play_system(data, events=evs)
+    except AssertionError as e:
+        ok, msg, fin = False, "rrnav parted: %s" % e, None
+    pb = [e for e in evs if e[1] == S.EVT_PODBACK]
+    check(ok and pb and pb[-1][2] == bytes((1, 0, 0, 0)) and fin
+          and [t.tloot for t in fin.thing if t.tkind == S.TK_POD] == [1],
+          "%s: F9's flight replayed by rrnav.play_system: %s, EVT_PODBACK %r, the "
+          "replay's pods %r (want (1, 0, 0, 0) and the pod of group 1)"
+          % (tag, msg, pb, fin and [(t.tkind, t.tloot) for t in fin.thing]))
+    print("reguluspod: %s: the pod left at POI %d, gone at POI %d, PUT BACK on the return "
+          "(the list IN, its record HERE); F9's EVT_PODBACK replays on the host: %s"
+          % (tag, h, far, msg), flush=True)
 
 
 def pod_ahead(m, p, n, z, sel=None):
@@ -440,9 +543,16 @@ def one(tag, machine):
                      and th[pods[0]]["model"] == S.MDL_POD,
                      "%s: the area's pod: things %r" % (tag, th)):
             return
-        n = pods[0]
         print("reguluspod: %s: ejected FOOD 4 - loot group 1, the pod thing %d born "
-              "behind the ship" % (tag, n), flush=True)
+              "behind the ship" % (tag, pods[0]), flush=True)
+        # 1a. the system's list: away and back - every step after is on the
+        # pod PUT BACK
+        list_round(m, p, tag)
+        pods = [n for n, t in enumerate(things(m, p)) if t["kind"] == S.TK_POD]
+        if not check(len(pods) == 1, "%s: no pod after the return: %r" % (tag, things(m, p))):
+            return
+        n = pods[0]
+        run1 = run_part(m, p)
         # 1b. the pod on the scanner, beside the home station
         ck = RC.Cockpit(m, p, *CKP[tag])
         rng = radar(m, p, tag, True, ck)
@@ -497,6 +607,9 @@ def one(tag, machine):
         run2 = run_part(m, p)
         note = RG.note(m, p)
         exp, how, _ = R.pod_take(run1, 1, 0)
+        p.wait_ticks(2)
+        check(not pods_of(run_part(m, p)), "%s: the pod taken: still listed %r (19.10.5)"
+              % (tag, pods_of(run_part(m, p))))
         check(hold_of(run2) == hold_of(exp) and loot_of(run2) == loot_of(exp)
               and how == R.PK_TAKEN and b"CARGO TAKEN" in note,
               "%s: the pick-up: hold %r loot %r note %r (want %r)" % (
