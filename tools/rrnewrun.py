@@ -245,6 +245,36 @@ def can_start(st):
     return True, ""
 
 
+def walk_next(st, p):
+    """THE WALK (the owner, 2026-12-08: "we can skip them if they don't have
+    enough crowns to buy anything on the screen, and if they don't have any
+    perk unlocked to pick for their slot"): the page after p on the first
+    walk - UPGRADES skipped when nothing on it is affordable, PERKS when no
+    perk is owned and none is affordable; both stay the hub's to open."""
+    m = st["meta"]
+    k = SEQ.index(p) + 1 if p in SEQ else len(SEQ)
+    while k < len(SEQ):
+        q = SEQ[k]
+        if q == P_UPG and not any(S.CATALOGUE[i]["kind"] == S.CK_UPG for i in affordable(m)):
+            k += 1
+            continue
+        if q == P_PERKS and not any(S.cat_owned(m, i) for i in S.PERK_IDS) \
+                and not any(S.CATALOGUE[i]["kind"] == S.CK_PERK for i in affordable(m)):
+            k += 1
+            continue
+        return q
+    return P_HUB
+
+
+def ships_pick(st, cur):
+    """SHIPS' cursor (the owner: "the cursor on an owned ship can select it;
+    or on an unowned ship, they haven't selected one yet"): -> the run's
+    class, or None (nothing selected: the hub greys START RUN with the
+    reason, the browsed class shown NOT OWNED)"""
+    c = S.CATALOGUE[S.cat_page(S.CK_SHIP)[cur]]["arg"]
+    return c if ship_owned(st["meta"], c) or st["debug"] else None
+
+
 def affordable(m):
     return [i for i in range(S.CAT_N) if not S.cat_owned(m, i) and S.cat_open(m, i)
             and S.CATALOGUE[i]["price"] <= m["pts"]]
@@ -807,6 +837,10 @@ def check():
                                        "basis": TT.basis(ang), "range": SHIP_DIST[key]}], "light": TT.LIGHT}
                     b = R.render(sc, g).slots[1]
                     assert b is not None, (ad, key, m, ang, "the ship is not in its window")
+    first = state(S.meta_new())
+    assert walk_next(first, P_PILOT) == P_HUB, "a first run skips UPGRADES and PERKS"
+    rich = state(dict(S.meta_new(), pts=150))
+    assert walk_next(rich, P_PILOT) == P_UPG and walk_next(rich, P_UPG) == P_PERKS
     print("rrnewrun: %d page states - every text inside its box; the ship views hold" % n)
     return True
 

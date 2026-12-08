@@ -54,6 +54,12 @@ These change what gets built next. The rest can wait for the play test.
     design and balance work; not ready for it quite yet (likely comes after
     missions/encounters)."* Meanwhile the New Run screens are being built
     with a PLACEHOLDER catalogue, as a framework the real stock drops into.
+  - **NARROWED** (2026-12-08): the framework is decided and drawn - one
+    catalogue table (`rrship.CATALOGUE`: kind, name, price, prerequisite,
+    effect op and operand), the walk, the combined buy-and-pick pages
+    (REGULUS-PLAN 16.1). What is left of Q1 is WHICH items and perks: the
+    placeholders are six perks (fitted utilities and credits), four jump
+    tank levels, two perk slots and a starter purse.
 - **Q2 Run entry: time or memory.** Starting a run takes about **6.2 / 8.4
   / 7.7 s** (CGA / Hercules / VGA, a WREN), because the inventory module
   is read back off the disk under `LOADING...` after the cockpit is
@@ -312,6 +318,9 @@ These change what gets built next. The rest can wait for the play test.
   between its planes). Accept? (SPEC 15.9.7.)
 - **Q53 A New Run page's open is 0.4-0.6 s** (a step between pages 115-243
   ms). Accept, or hold it to the redesign? (SPEC 15.10.)
+  - **ANSWERED** (the owner, 2026-12-08, of the redesign's storyboards):
+    *"0.3-0.8 is better than 1-1.8. So faster drawing as the first try."*
+    The redesigned pages are held to 0.3-0.8 s (REGULUS-PLAN 16.1).
 - **Q54 The topics kept in RAM**: the four text topics are held in a 5KB
   store (a warning past 12KB) so a page never has to leave the game to
   read words. Decided provisionally by the manager; keep? (SHIPS Q14; SPEC
