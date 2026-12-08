@@ -66,14 +66,18 @@ words (`Needs kern_big or mega`):
   ABANDON RUN) and QUICK SKIRMISH; 1-9 pick a slot, D deletes one, O is
   the options page, and after 20 s the attract demo plays a recorded
   Skirmish fight in the cockpit.
-- **NEW RUN's five pages** (SPEC 15.10, Wave H5): the Crown Exchange (a
-  stub), the ship (turning in the view, locked classes shown with their
-  price), the pilot (VANCE, and a card waiting for art), the perks (a
-  stub) and the galaxy seed (typed only in debug mode); Esc steps back. A
-  run starts with the pilot, 500 credits and full tanks, DOCKED at the home
-  station, its first save made under `LOADING...`. **The owner has asked
-  for these screens to be redesigned** (16.1: a New Run hub, a Crown Store
-  with items, a pilot picker, a perk select): prototypes are in progress.
+- **NEW RUN's pages and the hub** (SPEC 15.10, `RR_ABI` 89, the owner's
+  approved storyboard of 2026-12-08): SHIPS, PILOT, UPGRADES, PERKS - the
+  first walk skipping UPGRADES and PERKS when there is nothing to buy or
+  fit - then the HUB with START RUN. Each page both BUYS for CROWNS (a
+  question first; written with the run's first save, or at Esc to the
+  title through `RRRQ_META`) and PICKS for this run; the ship turns in an
+  R3D sub-window. The catalogue's perks and upgrades are placeholders; the
+  jump tank's level is real in flight (NAV, STN). A run starts with the
+  pilot, his credits, the purse and perks picked, DOCKED at the home
+  station. Opens measure 0.70-0.74 s CGA, 0.85-1.05 s VGA, 1.11-1.30 s
+  Hercules against the owner's 0.3-0.8 s: CGA meets it, the other two
+  do not yet (SPEC 15.10 names the levers left).
 - **Nine save slots** (SPEC 19.6, 19.7): `SYSTEM\APPDATA\REGULUS.SAV`, one
   pilot a slot with its own META and its own run (the fitted ship record
   v4, credits, the hold, the loot records, the ARMOURY). Written on F10, on
@@ -125,7 +129,7 @@ words (`Needs kern_big or mega`):
   debug package (`make regulusdebug`, SPEC 16).
 
 **In progress** (on branches, not at `9fba4e30b`): the New Run screens'
-redesign (prototypes), and the owner's bug *"Buying Sub fuel doesn't
+faster opening on Hercules and VGA (SPEC 15.10), and the owner's bug *"Buying Sub fuel doesn't
 refill the meter bar until I exit the station"*.
 
 ### Each phase's real state

@@ -4932,6 +4932,43 @@ and delta units (with red checks for a group WATCH and a data group read
 after its host), and the rows `regulusmods`, `regulusmega` and
 `regulus-topic` once each.
 
+## NEW RUN's pages, built (2026-12-08, `RR_ABI` 89)
+
+**The story.** The owner approved a storyboard - SHIPS, PILOT, UPGRADES,
+PERKS, then a HUB with START RUN - drawn by a host model,
+`tools/rrnewrun.py`, before any guest code existed. The guest was written
+to that model function by function, and the row `regulus-newrun` holds the
+glass to it pixel for pixel on CGA, Hercules and VGA.
+
+**What the debugging found.** The first build froze on Enter: the machine
+HALTed with interrupts off inside the attract demo's recording. A
+memory-write breakpoint on that address caught `nr_sp` writing a grid row
+there: the right panel's entry was read with the wrong page in BL
+(`nr_cur` assumed a caller's register), so SHIPS took an UPGRADES name of
+eleven letters, its eight-cell pad went negative and the blank-filler ran
+65,535 cells round the segment, over the code. The second: the walk sent
+PILOT straight to the hub (a fall-through in `nr_walk`). After those, the
+row's remaining reds were the row's own: a KILLED slot is paid 10 CROWNS
+by `run_end`, so the expected state has to come from the record, not the
+META the test began with.
+
+**The measurements and the decision.** The owner asked for 0.3-0.8 s. CGA
+opens in 0.70-0.74 s; VGA 0.85-1.05 s; Hercules 1.11-1.30 s. Breakpoint
+cycle counts on Hercules showed the black of both pages at 227 ms and
+5,500-6,500 cycles for every 16 x 13 cell, most of it converting glyph
+rows on the 8088. Built: blanks never drawn, and several-colour runs at 2
+across. Left, with their prices, in SPEC 15.10: the panel edges as fills,
+and a doubling table that SHL's slot (503 bytes idle) cannot hold.
+
+**The jump tank made real** in flight with one line in each of NAV and STN
+(`RR_JTANK`, `RR_JROW` macros in `rrabi.inc`); STN's class row is copied
+per station open so a table is never written twice.
+
+**Tested**: `regulus-newrun` on three adapters; `regulus-title`,
+`regulus-run-new`, `regulus-slots`, `regulus-save-exact` once each.
+Pictures of every page and state on each adapter, with the built hub and
+SHIPS beside the storyboard, were made for the owner.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

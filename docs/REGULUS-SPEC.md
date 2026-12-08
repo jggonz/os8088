@@ -8598,75 +8598,153 @@ what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
 
-### 15.10 NEW RUN's pages (as built, Wave H5, `RR_ABI` 56)
+### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 89, 2026-12-08)
 
-*Supersedes the seed page of 18.17 and REGULUS-SHIPS-PLAN H-S6 to H-S11's
-page list; 19.7.1's NEW RUN's save is amended below.* Enter on the title's
-NEW RUN opens **one row-table page, `sh_pg_nr`, of five STEPS** (so a step
-changes only the cells that differ, 15.8): **THE EXCHANGE** (the Crown
-Exchange, a stub: the coin and the slot's CROWNS, its two lines), **YOUR
-SHIP** (the eight classes in CLASS order by Left and Right; a class the
-slot's META has not unlocked shows `LOCKED 300 CROWNS` - the price
-`rrship.CLASSES`' `unlock`, `rrshp_unlock` - and its Enter says `THE
-EXCHANGE UNLOCKS IT` on the foot bar), **YOUR PILOT** (the pilots,
-`rrship.BACKGROUNDS`, and one more card that waits for art: NO PILOT's
-frame, `NO PILOT YET`, whose Enter says `NO PILOT HERE YET`), **PERKS** (a
-stub: `PERK SLOTS 0`) and **THE GALAXY** (the seed). Enter goes on, **Esc
-steps back one, Esc on THE EXCHANGE is the title**. It starts on the slot's
-last class if unlocked (else WREN) and its last pilot.
+*Supersedes the five-step page of Wave H5 (`RR_ABI` 56: THE EXCHANGE, YOUR
+SHIP, YOUR PILOT, PERKS, THE GALAXY), the seed page of 18.17 and
+REGULUS-SHIPS-PLAN H-S6 to H-S11's page list; 19.7.1's NEW RUN's save is
+amended below.* The design is the owner's approved storyboard (2026-12-08:
+*"Hub and screens look good."*), drawn by the host model
+**`tools/rrnewrun.py`**, which is to these pages what `rrtitle.py` is to
+the title: `press()` is the keys, `page()` the cells, `render_px()` the
+pixels, and the row `regulus-newrun` holds the guest to it pixel for pixel
+outside the ship's sub-window. `python3 tools/rrnewrun.py --check` builds
+642 page states (every catalogue entry under the cursor, the buy question,
+0-3 picks, three slot histories, every class on the hub, every pilot) and
+fails on any text outside its declared box; the Makefile runs it before
+`--emit` writes SHL's tables (`build/rrgen/rrnewrun.inc`: the words,
+icons, the pilots' cards, the sub-windows, the classes' jump tanks).
 
-**The page** is Layout A's (15.9): the step's heading where the title is
-(at its scale, a crown each side; centred, so a shorter heading blacks
-the ends the longer one before it left - `sh_line`'s `.ends`, measured
-clean on both of a lone Hercules' pages, so the 12-cell padding H5 put on
-every heading is gone, Wave H7), FOUR CARD ROWS where the licence card is - each the
-portrait's column (`L_TPC`: VANCE's tiles on the pilot step, NO PILOT's
-frame for the empty card, blank elsewhere), a blank, then the line: row 0
-the step's HEADER (the coin and CROWNS; the class's name and its role, or
-LOCKED and the price; the pilot's name and his line; `GALAXY 2A17`), rows
-1-3 the entry's first three lines - the FOOT BAR (the step's keys, a
-message, or `GENERATING...`) and the PLATE in the view, the chosen class's
-name and bars, the class turning behind it. The words are the SHIPS topic's
-(19.11), copied at each step out of MODELS' window (`sh_nrprep`, through
-`RRSV_TOPIC`, a copy out of the store) in the card's form: narrow 34 on
-320-wide cards, wide 57 on Hercules - 6 + 1 + 57 cells is SHL's line buffer
-(`SH_LMAX` 64; at 58 the 65th glyph overwrote the first cell's attribute,
-which the row's Hercules check found). `rrtext.py` holds every SHIPS entry
-to the page: title, two blanks and sub inside the narrow width, at most
-three narrow lines. `tools/rrtitle.py`'s `newrun_rows` is the model.
+**The order and the walk.** Enter on the title's NEW RUN opens
+**SHIPS -> PILOT -> UPGRADES -> PERKS -> the HUB** (`walk_next`, `nr_walk`).
+UPGRADES comes before PERKS because the 2nd and 3rd perk slots are bought
+there. The first walk **skips UPGRADES when nothing on it is affordable,
+and PERKS when no perk is owned and none is affordable**; both stay the
+hub's to open. Once the hub is reached, Tab and a page's Enter-take go back
+to it. A strip on row 0 names the four steps (the current inverse) and the
+slot's CROWNS at the right; the hub has the 2x NEW RUN heading in its place.
 
-**The seed** is ROLLED off the tick counter as the pages open (SETUP's R
-rule, `sh_hexkey`); in **DEBUG mode** (`RRO_DEBUG`, read as the pages open)
-it is not rolled - SHL's last seed stays - and 0-F type it on THE GALAXY
-(its keys line `0-F SEED  ENTER LAUNCH  ESC BACK`), and a locked class may
-be taken. Not built of H-S11: the title's `DEBUG` corner and Shift+F10
-turning it on.
+| page | arrows | Enter | Tab | Esc |
+|---|---|---|---|---|
+| SHIPS | Up/Down: the class. **The cursor is the run's ship** when owned; on an unowned one nothing is selected | owned: take it, on. Unowned and affordable: the BUY QUESTION (`ENTER BUY CORSAIR FOR 400  ESC NO` on the foot bar; Enter buys, Esc not). Too dear: `NEED 180 MORE CROWNS`; prerequisite missing: `FIRST BUY ...` | on / the hub | the title (first walk) / the hub |
+| PILOT | Left/Right: the card | a met pilot: take, on. Not met: nothing (`MEET THEM IN A RUN`) | on / hub | SHIPS / hub |
+| UPGRADES | Up/Down | buy (the question) | on / hub | PILOT / hub |
+| PERKS | Up/Down | owned: FIT or UNFIT (a tick; FITTING fills, `NO FREE PERK SLOT`); unowned: buy | the hub | UPGRADES / hub |
+| HUB | the four panels and START RUN (`HUB_MOVE`, 2x2 + 1) | a panel's page; START RUN starts | - | the title |
 
-**Enter on THE GALAXY** starts the run as before (`GENERATING...`, the
-view held under LOADING, `RRSNF_RUN`) flying the chosen class
-(`RRSN_PLAYER`). **NEW RUN's save** (19.7.1, the system's first frame) now
-writes, before the slot's META is marked (`sh_nrun3`, `rrship.new_run`):
-`run_bg` the pilot, `run_credits` the pilot's (500, `rrshp_bgcr`),
-`run_intro` 1 (the tutorial due) or 2 once META has shown it, the pilot's
-cargo in the class's hold (`rrshp_bghold`: `hold_put`'s cells, FOOD 4 and
-EFFECTS 1 for VANCE), and `RRRNF_DEBUG` when a locked class was taken in
-debug mode - *moved from 19.6*: the flag marks a run that NEEDS the pass,
-not every run begun in debug mode, so the fence's rule is what it guards.
-META's `last_class` and `last_bg` follow, as before. The licence card names
-the one pilot there is; with a second pilot's art it reads `last_bg`.
+On the hub **S** starts from any target, and the cursor opens on START RUN.
+START RUN is **greyed with the reason on the line below** when the run's
+class is not owned (`BUY THE MASTIFF OR PICK AN OWNED SHIP` - the cursor
+left on an unowned ship), the pilot not met or more picks than slots
+(`nr_can`, `can_start`; the last two are guards the keys cannot reach). In
+DEBUG mode (`RRO_DEBUG`) the seed is not rolled, 0-F type it on the hub
+(`SEED 2A17` on its last line, a `DEBUG` mark) and a locked class may be
+taken (`RRRNF_DEBUG`, 19.7). The pilots are a framework: VANCE met, the
+five others locked, *met in a run*.
+
+**The store.** Every page both BUYS for CROWNS and PICKS for this run.
+The catalogue is `tools/rrship.py`'s (`CATALOGUE`, `rrshp_cat`: kind, op,
+price, argument, prerequisite, flag, bit, fit; 10 bytes a row): the eight
+SHIPS (WREN always owned; the rest at `rrship` unlock prices), six PERKS
+(placeholders: IRON HULL a fitted HAUBERK, FLARE RACK a QUIVER, STEADY BEAM
+a SQUIRE, MANTLE, WIDE HOLD a PANNIER - fitted at the run's start in the
+first utility slot the class leaves free that takes it, with its hull and
+flare terms; NEST EGG +300 credits) and seven UPGRADES (JUMP TANK I-IV
++10 jump fuel a level, PERK SLOT 2 and 3, STARTER PURSE +250 credits a
+run). *Not built:* a perk the run's class has no free utility slot for
+(LANTERN, WREN, PILGRIM, ATLAS for WIDE HOLD) is fitted silently as nothing;
+the page says only `NEEDS A FREE UTILITY SLOT` in the perk's description,
+not a greyed reason for the class in hand (the model has no such state yet). **A purchase changes META in memory only** (`nr_buy`: the
+CROWNS spent, the bit or level set, then `RRRQ_META` with DL 0 copies the
+slot's META into its record in the spine's image and remakes the record's
+sum): NEW RUN's first save writes it with the run, and **Esc to the title
+after a purchase writes the slot's record once** (`nr_leave`: `RRRQ_META`
+with DL 1). META holds totals, so nothing can be lost or counted twice by
+either path. A return door between a purchase and that write loses no
+purchase - it is already in the spine's image - only the early write.
+
+**The page mechanism** (15.8, extended). A page is a 40 x 24 GRID of cells
+(`sh_grid`: a row's 40 characters, then their 40 attributes), composed
+whole for every key (`nr_compose`) and shown through ONE row-table page
+(`sh_pg_nr`: the 24 grid rows, the hub's heading, the foot bar;
+`SH_NLINE` 26), so a key draws only the cells that changed. The page is
+**FULL** (`SHPF_FULL`): no view frame, the screen black but its rows, and a
+grid row (`SHK_GRID`) opens as 40 blank cells in its cache, so only the
+cells that are not blank are drawn. The rows sit on the model's grid
+through four layout words (`L_NY0` row 0's y, `L_NP` the pitch, `L_NS` the
+scale, `L_NX` the first cell): a cell is 8 x 8 on the 320 x 200 cards; on
+Hercules **16 x 13 at (40, 8)** - the glyph twice across, its last row
+repeated below (`SH_TALL`), so one design serves the three adapters.
+**Several-colour runs at 2 across** (15.9.7's `sh_mrun`, extended): on a
+1bpp card a row at scale 2 is drawn as runs of mixed attributes, each glyph
+row's nibbles doubled through `sh_dbl` (the greyed checkerboard applied
+after the doubling, as `sh_run0` does), at most `sh_mrmx / 2` cells a run
+(`sh_mrmr`, per row).
+
+**The ship in view** is R3D's, in a SUB-WINDOW of the title's unchanged
+view (17.9): the hub's cells 10-17 x rows 3-8, SHIPS' 22-33 x rows 3-10;
+each inside the view on both screens (on Hercules the view is cells 6-34 x
+rows 2-17). `nr_scene` gives every frame's packet `RRSF_NAVX` with the
+window (`nr_sub`, by card) and the class (the hub's the run's, SHIPS' the
+cursor's), no dust, no markers; the grid's cells over it are `SHA_SKIP`.
+A page that opens with the window R3D already has sets `RRSLH_VIEW` (the
+window black, no history) so the ship drawn before is never erased over
+the new page's cells; a new window does that itself; PILOT, UPGRADES and
+PERKS send no packet. Leaving for the title sends one packet with no window
+(`sh_nnavx`).
+
+**NEW RUN's save** (19.7.1, amended, `sh_nrun3` and `sh_nperk`,
+`rrship.new_run`): as before (`run_bg`, the pilot's credits, `run_intro`,
+the pilot's cargo, `RRRNF_DEBUG`), then the store: the picks from STATE's
+**`RRST_NPICK`** (1054, dw: three picks of 3 bits, a perk's number + 1,
+the first lowest - in STATE, not SHL's bss, so a return door between START
+RUN and the save loses nothing, as `RRST_NPIL`; `rrabi.inc` asserts it
+clear of `RRST_NPIL` and the conversations' `RRST_TALK` 1046-1053) into
+`run_perks[0..2]`, the JUMP TANK's level into `run_perks[3]` and the tank
+filled to the class's capacity at that level (`rrship.jtank_of`), the
+STARTER PURSE's and NEST EGG's credits, each picked utility perk fitted
+(its hull and flares added). **In flight the level is real**: NAV's
+`nv_tanks` and STN's class row add 10 a level to the class's tank
+(`RR_JTANK`, `RR_JROW` in `rrabi.inc`: one line in each of `rrnav.asm` and
+`rrstn.asm`; the level is fenced at 4).
 
 **Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
-slot): the page opened from the title **405 ms CGA, 602 ms Hercules, 605
-ms VGA** (one frame drawing; the plan's budget 0.6 s); a step or a choice
-**115-165 ms CGA, 132-207 Hercules, 123-243 VGA**; Esc to the title 428 /
-598 / 640 ms. Transient pixels outside the view: **0 on CGA and Hercules**
-at every step; on VGA (mode 0Dh, plane by plane) 124 at the open, 0-76 at a
-step, 178 back to the title - the title's own open's kind (15.9.5).
+slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): **not met on Hercules or VGA yet**.
 
-**Rows**: `regulus-newrun` (every step on three adapters pixel for pixel,
-the refusals, the run and its first save), and the NEW RUN paths of
-`regulusgen.py`'s rows and `regulusmega` re-pathed: `nr_pages` turns debug
-mode on (the seed stays 2A17) and Enters through the four steps.
+| step | CGA | Hercules | VGA (mode 0Dh) |
+|---|---|---|---|
+| SHIPS opens (from the title) | 736 ms | 1,177 ms | 961 ms |
+| PILOT / HUB / PERKS / UPGRADES open | 695-728 ms | 1,111-1,298 ms | 851-1,051 ms |
+| SHIPS Up/Down | 276-279 ms | 365-368 ms | 331-342 ms |
+| PILOT Left/Right | 287-290 ms | 400-403 ms | 400-414 ms |
+| PERKS / UPGRADES Down | 174-178 ms | 220-231 ms | 189-203 ms |
+| HUB arrow | 93 ms | 104 ms | 94 ms |
+| Esc to the title | 471 ms | 735 ms | 676 ms |
+
+Every open is one frame drawing; the glass settles in 43-75 frames. Transient
+pixels outside the view: 0 at every cursor step on CGA and Hercules, 0-92 on
+VGA; at an open 890-2,026 (CGA), 938-2,638 (Hercules), 2,046-4,290 (VGA) -
+the page drawn over the black, row by row, across the frames it takes. **Where
+Hercules' 1.18 s goes** (breakpoint cycles, SHIPS opening): the screen's black
+on both pages 1.08 M cycles (227 ms), the rows' composing and diffing 0.31 M,
+26 several-colour runs (343 cells) 1.86 M, 41 single-attribute runs (320
+cells) 2.10 M - about 5,500-6,500 cycles a 16 x 13 cell, most of it the glyph
+rows' conversion (some 300 cycles a glyph row a cell on the 8088). Built of
+the levers: blank cells not drawn (`SHK_GRID`), several-colour runs at 2
+across. Not built: the panel edges as 1-pixel fills (about 190 cells of 640,
+some 0.9 M cycles on Hercules - the horizontal runs are byte-aligned and
+could be `sh_fill`s in the ink, which `sh_fground` cannot yet give), a
+256-word doubling table for 2-across glyph rows (512 bytes SHL's slot does
+not have: M1 503 bytes idle), and mode 0Dh's plane-group writes.
+
+**Rows**: `regulus-newrun` (A: a fresh slot's walk and the hub; B: a
+KILLED slot with 1,250 CROWNS - a class bought through the question, JUMP
+TANK III, two perks fitted, a third refused, one unfitted, Esc writing the
+purchases, NEW RUN again showing them; C on CGA: debug mode, a locked class,
+two picks, the seed typed, S, and the first save against `rrship.new_run`);
+`regulusgen.py`'s `nr_pages` (debug mode, Enter, the class's Downs, Tab,
+Tab to the hub; the caller's Enter starts) re-paths every row that starts a
+run.
 
 ## 16. The debugger (DBG, slot X1)
 
@@ -14443,6 +14521,22 @@ adds the FIT rules (12.7.3): mount k is 0, `0FFh` or a weapon whose fit mask
 (`rrshp_fwfit`) has the bit class x 2 + k; utility slot k is 0, `0FFh` or a
 utility whose mask (`rrshp_fufit`) has it; the four parts as before. States
 6 STRANDED and 7 ADRIFT (12.7.8) are refused until their waves.
+
+*Amended (`RR_ABI` 89, 15.10):* the slot record is **version 6** (`SL_VER`,
+`RRRS_V`; 5 was the ARMOURY's rounds, `RR_ABI` 88), and version 5 is
+refused as BAD (nothing is shipped). META's **`perk_slots` is 1 at birth**
+(`meta_new`, and the spine's new pilot: `RRRQ_NEW` writes it), 2 and 3
+bought; **`store[0]`** is the JUMP TANK's CROWNS level (0..4) and
+**`store[1]`** the upgrades' flags (bit 0 the STARTER PURSE);
+`perks_owned` a bit a perk (`rrshp_cat`'s `RRCE_BIT`). The RUN part's
+`run_perks` (4 bytes, reserved until now) holds the three picks (a perk's
+number + 1) and the tank's level; the fence refuses a level over 4 nowhere
+yet - the readers (`RR_JTANK`) fence it. A new spine request,
+**`RRRQ_META`** (7), copies a caller's META into the selected slot's record
+(one the fence kept, else CF=1) and remakes its sum; DL bit 0 writes the
+file, else memory only. **The catalogue** (`rrship.CATALOGUE`, emitted as
+`rrshp_cat` in `rrshipf.inc`): 8 ships, 6 perks, 7 upgrades - prices and
+effects are placeholders but the ships' unlock prices (15.10).
 
 **`SYSTEM\APPDATA\REGULUS.SAV`**, exactly **4,608** bytes: nine slot
 records of 512, slot n at `(n - 1) x 512`, no file head (each record
